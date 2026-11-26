@@ -19,6 +19,57 @@ use pw_remote::ssh::{RemoteAskpass, SshBackend, SshParts};
 /// 페어링 표에 남기는 이 기기의 이름(`[A-Za-z0-9._-]` — 원격의 `pitwall-relay pair` 가 받는 글자).
 pub const DEVICE_NAME: &str = "pitwall-desktop";
 
+/// 측정 번들의 문(cargo feature `perf-remote`, 18-m7-plan M7-26 메인 판정). 기본 · 출시 빌드에서 참이 되면
+/// `scripts/perf-features.mjs`(`mise run lint`)가 실패한다.
+const PERF_REMOTE: bool = cfg!(feature = "perf-remote");
+
+/// 이 Desktop 의 기기 키를 둘 곳과 그 종류(`"keychain"` · `"memory"`). **측정 번들(`perf`)이 측정 모드(`measuring` —
+/// `PITWALL_PERF_MARK`)로 뜬 때만** 메모리다 — 회마다 임시 `$DATA` 로 뜨는 측정 앱이 사람의 로그인 키체인에 항목을 남기거나(새 인스턴스
+/// 키마다 하나) 빌드마다 바뀌는 서명 때문에 키체인 허용 창을 띄우지 않게. 둘 중 하나만으로는 키체인 그대로다.
+fn device_keys(
+    instance_key: &str,
+    perf: bool,
+    measuring: bool,
+) -> (Arc<dyn pw_link::DeviceKeyStore>, &'static str) {
+    if perf && measuring {
+        (Arc::new(MemoryKeys::default()), "memory")
+    } else {
+        (
+            Arc::new(KeychainKeyStore::for_instance(instance_key)),
+            "keychain",
+        )
+    }
+}
+
+/// 프로세스 메모리에만 있는 기기 키(측정 번들 — [`device_keys`]). 처음 읽을 때 OS 난수로 만들고 같은 프로세스에서는 같은 키다. 앱이
+/// 끝나면 사라지므로 원격의 페어링 표에는 회마다 새 키가 하나씩 남는다(측정 자리는 하네스가 지운다).
+#[derive(Default)]
+struct MemoryKeys {
+    seed: std::sync::Mutex<Option<[u8; 32]>>,
+}
+
+impl pw_link::DeviceKeyStore for MemoryKeys {
+    fn load_or_create(&self) -> Result<pw_link::DeviceKey, pw_link::device::KeyStoreError> {
+        let mut seed = self
+            .seed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if seed.is_none() {
+            let mut fresh = [0u8; 32];
+            std::io::Read::read_exact(
+                &mut std::fs::File::open("/dev/urandom")
+                    .map_err(|e| pw_link::device::KeyStoreError(e.to_string()))?,
+                &mut fresh,
+            )
+            .map_err(|e| pw_link::device::KeyStoreError(e.to_string()))?;
+            *seed = Some(fresh);
+        }
+        Ok(pw_link::DeviceKey::from_seed(
+            seed.as_ref().expect("set above"),
+        ))
+    }
+}
+
 /// 관리자에 SSH 백엔드를 붙인다. 받기 클라이언트를 만들지 못하면 경고만 — 원격 호스트를 쓸 수 없을 뿐 앱은 뜬다.
 pub fn attach(
     remote: &RemoteHosts,
@@ -51,8 +102,9 @@ fn backend(
     instance_key: &str,
     fetch: HttpsFetch,
 ) -> SshBackend {
+    let measuring = std::env::var_os(crate::perf::MARK_ENV).is_some();
     SshBackend::new(SshParts {
-        keys: Arc::new(KeychainKeyStore::for_instance(instance_key)),
+        keys: device_keys(instance_key, PERF_REMOTE, measuring).0,
         dist: paths.cache.join("relay-dist"),
         fetch: Arc::new(fetch),
         askpass: Some(Arc::new(RemoteAskpass::new(
@@ -67,6 +119,33 @@ fn backend(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pw_link::DeviceKeyStore as _;
+
+    /// 메모리 기기 키는 측정 번들(feature)과 측정 모드(변수)가 **둘 다** 있을 때만이다 — 하나만으로는 키체인(18-m7-plan M7-26 메인
+    /// 판정 ① · ③). 메모리 키는 같은 저장소에서 같고 저장소마다 다르며, 키체인을 부르지 않는다(사람의 키체인에 쓰지 않는다 — ⑤).
+    #[test]
+    fn only_the_perf_bundle_in_measurement_mode_keeps_the_device_key_in_memory() {
+        assert_eq!(device_keys("k", true, true).1, "memory");
+        assert_eq!(device_keys("k", true, false).1, "keychain");
+        assert_eq!(device_keys("k", false, true).1, "keychain");
+        assert_eq!(device_keys("k", false, false).1, "keychain");
+        assert_eq!(PERF_REMOTE, cfg!(feature = "perf-remote"));
+        let store = MemoryKeys::default();
+        let a = store.load_or_create().unwrap().public();
+        assert_eq!(store.load_or_create().unwrap().public(), a);
+        assert_ne!(MemoryKeys::default().load_or_create().unwrap().public(), a);
+        // 메모리 저장소의 길에는 키체인 호출이 없다(소스로 본다 — 실제로 부르면 사람의 키체인에 항목이 생긴다).
+        let source = include_str!("remote.rs");
+        let body = source
+            .split("impl pw_link::DeviceKeyStore for MemoryKeys")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .unwrap();
+        assert!(
+            !body.contains("keyring") && !body.contains("Keychain"),
+            "{body}"
+        );
+    }
 
     /// 앱의 Host 는 원격 호스트 관리자를 갖고, SSH 백엔드를 붙이면 목록을 읽을 수 있다(「쓸 수 없음」 경고가 사라진다). 키체인은
     /// 붙이기만 해서는 읽지 않는다 — 이 시험이 사람의 키체인을 건드리지 않는다.

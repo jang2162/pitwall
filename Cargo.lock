@@ -5372,6 +5372,7 @@ dependencies = [
  "pw-lsp",
  "pw-mcp",
  "pw-open-with",
+ "pw-release",
  "pw-remote",
  "pw-rpc",
  "pw-run",
@@ -6246,9 +6247,11 @@ version = "0.0.0"
 dependencies = [
  "libc",
  "pw-core",
+ "pw-link",
  "pw-mcp",
  "serde",
  "serde_json",
+ "toml 1.1.8+spec-1.1.0",
  "url",
 ]
 

@@ -14,6 +14,11 @@ path = "src/main.rs"
 # M3-21 측정 번들 전용 — 기본으로 꺼져 있다. 켜면 측정 모드(`PITWALL_PERF_MARK` + `PITWALL_PERF_FAKE_DB`)에서 postgres 자리에 가짜
 # 드라이버를 둔다(src/perf_fake_db.rs). 출시 번들에는 가짜 코드가 들지 않는다. 이 이름은 scripts/perf-m3.mjs 의 `FAKE_FEATURE` 와 같다.
 perf-fake-db = ["pw-db-driver/test-support", "dep:pw-db-types"]
+# M7-26 측정 번들 전용 — 기본으로 꺼져 있다(scripts/perf-features.mjs 가 기본 · 출시 빌드 · release.yml 에 들지 않는지 본다). 켜면
+# release 빌드도 ① `PITWALL_RELAY_DEV_DIST` 가 있을 때 그 폴더의 개발 Relay 를 원격에 올리고(pw-release `perf-dev-dist`) ② 측정 모드
+# (`PITWALL_PERF_MARK`)에서 기기 키를 메모리에만 둔다(src/remote.rs — 사람의 키체인에 쓰지 않는다). scripts/perf-m7.mjs 의
+# `REMOTE_FEATURE` 와 같은 이름.
+perf-remote = ["dep:pw-release", "pw-release/perf-dev-dist"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.2", features = [] }
@@ -27,6 +32,8 @@ pw-db-driver = { path = "../../../crates/pw-db-driver" }
 # 가짜 드라이버의 객체 · 열 정의(`perf-fake-db` 에서만).
 pw-db-types = { path = "../../../crates/pw-db-types", optional = true }
 pw-diag = { path = "../../../crates/pw-diag" }
+# 측정 번들의 개발 Relay 받기 문(`perf-remote` 에서만 — feature `perf-dev-dist` 를 켜려고 둔다, 코드는 부르지 않는다).
+pw-release = { path = "../../../crates/pw-release", optional = true }
 pw-ext = { path = "../../../crates/pw-ext" }
 pw-fs = { path = "../../../crates/pw-fs" }
 pw-git = { path = "../../../crates/pw-git" }

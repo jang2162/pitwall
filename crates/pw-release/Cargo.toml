@@ -6,6 +6,12 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# M7-26 측정 번들 전용 — 기본으로 꺼져 있다(scripts/perf-features.mjs 가 기본 · 출시 빌드에 들지 않는지 본다). 켜면 release 빌드도
+# `PITWALL_RELAY_DEV_DIST` 가 **주어졌을 때만** 그 폴더의 개발 Relay(서명 없는 매니페스트)를 원격에 올린다(`relay::source`). 데스크톱의
+# `perf-remote` 가 켠다 — 다른 크레이트 · feature 가 켜면 그 검사가 실패한다.
+perf-dev-dist = []
+
 [dependencies]
 # Relay 매니페스트 서명(minisign 서명 · 공개키 파일의 base64 — updater 와 같은 꼴, src/relay.rs).
 base64 = "0.22.1"

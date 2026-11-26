@@ -385,10 +385,12 @@ pub enum Source {
 
 /// 이 빌드의 Relay 출처. **release 빌드(`debug_assertions` 꺼짐)는 늘 [`Source::Signed`]** 다 — 환경 변수 · 설정으로 개발 빌드
 /// 갈래를 켜는 길이 없다(desktop `instance.rs` 의 `TEST_KEY_ENV` 와 같은 꼴). debug 빌드는 [`DEV_DIST_ENV`] 가 있으면 그 폴더, 없으면
-/// 이 워크스페이스의 [`DEV_DIST_DIR`].
+/// 이 워크스페이스의 [`DEV_DIST_DIR`]. 하나뿐인 예외는 측정 번들(feature `perf-dev-dist` — [`PERF_DEV_DIST`], 18-m7-plan M7-26 메인
+/// 판정)이다: 그 feature 로 지은 release 빌드만 [`DEV_DIST_ENV`] 가 **주어졌을 때** 그 폴더를 쓴다(기본 폴더로 떨어지지 않는다).
 pub fn source() -> Source {
     source_for(
         DEV_BUILDS,
+        PERF_DEV_DIST,
         std::env::var_os(DEV_DIST_ENV).as_deref(),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
     )
@@ -398,11 +400,19 @@ pub fn source() -> Source {
 /// `a_release_build_ignores_the_dev_build_variable` 이 `mise run test-release` 에서 실패한다.
 const DEV_BUILDS: bool = cfg!(debug_assertions);
 
-/// [`source`] 의 판정. `debug` 는 부르는 빌드가 debug 인가. 모듈 밖에 공개하지 않는다 — `debug = true` 를 넘겨 release 빌드에서
-/// [`DevDist`] 를 얻는 길이 없게.
-fn source_for(debug: bool, env: Option<&OsStr>, workspace: &Path) -> Source {
+/// 측정 번들의 문(feature `perf-dev-dist` — 데스크톱의 `perf-remote` 만 켠다). 기본 · 출시 빌드에서 참이 되면
+/// `scripts/perf-features.mjs`(`mise run lint`) 가 실패한다.
+const PERF_DEV_DIST: bool = cfg!(feature = "perf-dev-dist");
+
+/// [`source`] 의 판정. `debug` 는 부르는 빌드가 debug 인가, `perf` 는 측정 번들 feature 로 지었는가. 모듈 밖에 공개하지 않는다 —
+/// `debug = true` 를 넘겨 release 빌드에서 [`DevDist`] 를 얻는 길이 없게.
+fn source_for(debug: bool, perf: bool, env: Option<&OsStr>, workspace: &Path) -> Source {
     if !debug {
-        return Source::Signed;
+        // 측정 번들도 변수가 있을 때만이다 — feature 하나로는(변수 없이) 서명 매니페스트 그대로.
+        return match env.filter(|v| perf && !v.is_empty()) {
+            Some(dir) => Source::Dev(DevDist(PathBuf::from(dir))),
+            None => Source::Signed,
+        };
     }
     let dir = match env.filter(|v| !v.is_empty()) {
         Some(dir) => PathBuf::from(dir),
@@ -421,16 +431,42 @@ mod tests {
     fn the_release_branch_never_takes_the_dev_build() {
         let ws = Path::new("/ws");
         let dir = Path::new("/elsewhere/relay-dist");
-        assert_eq!(source_for(false, Some(dir.as_os_str()), ws), Source::Signed);
-        assert_eq!(source_for(false, None, ws), Source::Signed);
-        let Source::Dev(dist) = source_for(true, Some(dir.as_os_str()), ws) else {
+        assert_eq!(
+            source_for(false, false, Some(dir.as_os_str()), ws),
+            Source::Signed
+        );
+        assert_eq!(source_for(false, false, None, ws), Source::Signed);
+        let Source::Dev(dist) = source_for(true, false, Some(dir.as_os_str()), ws) else {
             panic!("debug follows the variable");
         };
         assert_eq!(dist.dir(), dir);
-        let Source::Dev(dist) = source_for(true, Some("".as_ref()), ws) else {
+        let Source::Dev(dist) = source_for(true, false, Some("".as_ref()), ws) else {
             panic!("an empty variable is unset");
         };
         assert_eq!(dist.dir(), ws.join(DEV_DIST_DIR));
         assert_eq!(DEV_BUILDS, cfg!(debug_assertions));
+    }
+
+    /// 측정 번들(feature `perf-dev-dist`)의 release 판정: **feature 와 변수가 둘 다 있을 때만** 그 폴더다. 변수만(feature 없음) ·
+    /// feature 만(변수 없음 · 빈 변수)은 서명 매니페스트 그대로 — 기본 폴더로 떨어지지 않는다(18-m7-plan M7-26 메인 판정 ① · ③).
+    #[test]
+    fn the_perf_bundle_takes_the_dev_build_only_with_the_feature_and_the_variable() {
+        let ws = Path::new("/ws");
+        let dir = Path::new("/elsewhere/relay-dist");
+        let Source::Dev(dist) = source_for(false, true, Some(dir.as_os_str()), ws) else {
+            panic!("the perf bundle follows the variable");
+        };
+        assert_eq!(dist.dir(), dir);
+        assert_eq!(source_for(false, true, None, ws), Source::Signed);
+        assert_eq!(
+            source_for(false, true, Some("".as_ref()), ws),
+            Source::Signed
+        );
+        assert_eq!(
+            source_for(false, false, Some(dir.as_os_str()), ws),
+            Source::Signed,
+            "without the feature the variable does nothing"
+        );
+        assert_eq!(PERF_DEV_DIST, cfg!(feature = "perf-dev-dist"));
     }
 }
