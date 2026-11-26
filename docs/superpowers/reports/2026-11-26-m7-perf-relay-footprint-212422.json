@@ -1,0 +1,57 @@
+{
+  "schema": "pitwall-perf-m7/1",
+  "binary_bytes": 57241176,
+  "first_status_ms": 32.769863,
+  "idle_rss_kib": 27780,
+  "kind": "relay-footprint",
+  "logs_kib": 8,
+  "pid": 66,
+  "project_rss_kib": 32400,
+  "remote": {
+    "load": "0.54 2.14 1.79 1/225 167",
+    "uname": "Linux aarch64"
+  },
+  "state_kib_without_logs": 228,
+  "status_polls": 1,
+  "two_versions_bytes": 114482352,
+  "summary": {
+    "verdict": [
+      {
+        "what": "idle RSS, no project",
+        "value": 27.1,
+        "unit": "MiB",
+        "limit": 30,
+        "within": true
+      },
+      {
+        "what": "RSS, one project (no LSP)",
+        "value": 31.6,
+        "unit": "MiB",
+        "limit": 80,
+        "within": true
+      },
+      {
+        "what": "daemon start → first status",
+        "value": 32.8,
+        "unit": "ms",
+        "limit": 300,
+        "within": true
+      },
+      {
+        "what": "binary, one version",
+        "value": 54.6,
+        "unit": "MiB",
+        "limit": 56,
+        "within": true
+      },
+      {
+        "what": "state without logs",
+        "value": 0.2,
+        "unit": "MiB",
+        "limit": 10,
+        "within": true
+      }
+    ]
+  },
+  "target": "relay-live container"
+}

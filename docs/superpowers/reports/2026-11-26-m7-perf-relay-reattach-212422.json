@@ -1,0 +1,41 @@
+{
+  "schema": "pitwall-perf-m7/1",
+  "kind": "relay-reattach",
+  "remote": {
+    "load": "0.38 1.95 1.74 1/230 399",
+    "uname": "Linux aarch64"
+  },
+  "runs": [
+    {
+      "connected_ms_upper": 107.010791,
+      "cut": "docker pause",
+      "index": 0,
+      "output_resumed_ms": 106.996666,
+      "same_link": true
+    },
+    {
+      "connected_ms_upper": 80.850792,
+      "cut": "docker pause",
+      "index": 1,
+      "output_resumed_ms": 80.836375,
+      "same_link": true
+    },
+    {
+      "connected_ms_upper": 71.20899999999999,
+      "cut": "docker pause",
+      "index": 2,
+      "output_resumed_ms": 71.169042,
+      "same_link": true
+    }
+  ],
+  "summary": {
+    "reattach": {
+      "runs": 3,
+      "median_ms": 80.836375,
+      "min_ms": 71.169042,
+      "max_ms": 106.996666,
+      "same_link": true
+    }
+  },
+  "target": "relay-live container"
+}
