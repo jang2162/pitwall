@@ -28,6 +28,7 @@ import type { RemoteStatus } from "@pitwall/rpc-client";
 import type { EditorView } from "@codemirror/view";
 
 import { switchCheckout } from "./git/git-branch-feature";
+import { activeWorktreeStore } from "./open-with/active-worktree";
 import {
   hideGitLog,
   openGitLog,
@@ -144,10 +145,18 @@ export function declineTrust(doc: Document): boolean {
   return true;
 }
 
-/** 프로젝트 트리에서 원격 체크아웃의 `path` 행(`data-path` 가 `pitwall-remote://` 로 시작). */
-export function remoteTreeRow(doc: Document, path: string): HTMLElement | null {
-  const row = treeRow(doc, path);
-  return row?.getAttribute("data-path")?.startsWith(REMOTE_PREFIX) ? row : null;
+/**
+ * 프로젝트 트리에서 원격 체크아웃의 `path`(체크아웃 기준 `/` 경로) 행. 트리의 `data-path` 는 활성 체크아웃 연결이 돌려준 그 머신의
+ * 경로 그대로이거나(`root` — 원격 체크아웃의 절대 경로, 시나리오 인자) 창 안 꼴(`pitwall-remote://<머신>/…`)이다. 로컬 체크아웃의
+ * 같은 이름 행은 고르지 않는다.
+ */
+export function remoteTreeRow(doc: Document, path: string, root?: string): HTMLElement | null {
+  for (const row of doc.querySelectorAll<HTMLElement>("[data-tool-window=project] [data-path]")) {
+    const at = (row.getAttribute("data-path") ?? "").replaceAll("\\", "/");
+    if (at.startsWith(REMOTE_PREFIX) && at.endsWith(`/${path}`)) return row;
+    if (root !== undefined && at === `${root.replace(/\/+$/, "")}/${path}`) return row;
+  }
+  return null;
 }
 
 function dblclick(el: Element) {
@@ -157,7 +166,7 @@ function dblclick(el: Element) {
 /** 트리에서 `TYPING_PATH` 를 열고 그 에디터를 돌려준다. `remote` 면 원격 체크아웃의 행만 본다. */
 async function openTypingFile(env: ScenarioEnv, remote: boolean): Promise<EditorView> {
   const { doc } = env;
-  const row = (path: string) => (remote ? remoteTreeRow(doc, path) : treeRow(doc, path));
+  const row = (path: string) => (remote ? remoteTreeRow(doc, path, env.arg) : treeRow(doc, path));
   const wait = remote ? REMOTE_WAIT_MS : 30_000;
   if (!row(TYPING_PATH)) dblclick(await until(env, "the perf folder", () => row("perf"), wait));
   dblclick(await until(env, `${TYPING_PATH} in the project tree`, () => row(TYPING_PATH), wait));
@@ -289,15 +298,23 @@ async function toRemote(env: ScenarioEnv, client: RpcClient): Promise<() => void
       // 창이 묶음 목록을 다시 읽어 그 머신의 멤버를 알 때까지 기다리지 않는다 — 열기 요청은 그 뒤에 그 머신 연결을 연다.
       switchCheckout(machine);
       let declined = 0;
+      const seen = () => {
+        const paths = [...env.doc.querySelectorAll("[data-tool-window=project] [data-path]")]
+          .slice(0, 3)
+          .map((r) => r.getAttribute("data-path"));
+        return `active checkout ${JSON.stringify(activeWorktreeStore.getState().top)}, tree rows ${JSON.stringify(paths)}, trust declined ${declined}`;
+      };
       await poll(
         env,
         "the remote checkout in the project tree",
         () => {
           if (declineTrust(env.doc)) declined++;
-          return remoteTreeRow(env.doc, "perf") ?? remoteTreeRow(env.doc, "dir0");
+          return remoteTreeRow(env.doc, "perf", path) ?? remoteTreeRow(env.doc, "dir0", path);
         },
         REMOTE_WAIT_MS,
-      );
+      ).catch((e: unknown) => {
+        throw new Error(`${e instanceof Error ? e.message : String(e)} (${seen()})`);
+      });
       await env.report("checkout_switched", { ms: ms(env.now() - t), trustDeclined: declined });
     });
     return () => link.release();

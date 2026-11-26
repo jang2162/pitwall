@@ -102,6 +102,13 @@ it("declines the remote trust prompt with its first button and finds only remote
   remote.dataset.path = "pitwall-remote://m-1/Users/me/pitwall-perf-m7/graph/perf";
   tree.replaceChildren(remote);
   expect(remoteTreeRow(document, "perf")).toBe(remote);
+  // 활성 체크아웃 연결은 그 머신의 경로 그대로를 돌려준다 — 원격 체크아웃 뿌리 아래의 행이면 원격이다.
+  const raw = document.createElement("div");
+  raw.dataset.path = "/Users/me/pitwall-perf-m7/graph/perf";
+  tree.replaceChildren(local, raw);
+  expect(remoteTreeRow(document, "perf")).toBeNull();
+  expect(remoteTreeRow(document, "perf", "/Users/me/pitwall-perf-m7/graph")).toBe(raw);
+  expect(remoteTreeRow(document, "perf", "/Users/me/pitwall-perf-m7/graph/")).toBe(raw);
 });
 
 it("summarizes values as median and max", () => {

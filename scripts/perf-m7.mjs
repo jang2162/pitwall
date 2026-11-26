@@ -818,7 +818,9 @@ async function main(argv) {
   } finally {
     if (remote?.created && target) {
       // 데몬을 먼저 끈다(쓰는 중에 지우지 않게) — remoteCleanup 도 다시 끈다(이미 없으면 아무것도 하지 않는다).
-      run("ssh", [...sshArgs(target), remoteCleanup([], true)]);
+      const first = parseCleanup(
+        run("ssh", [...sshArgs(target), remoteCleanup([], true)]).stdout ?? "",
+      );
       const shared = {};
       for (const [d, start] of Object.entries(remote.shared ?? {})) {
         const now = parseSnapshot(
@@ -843,6 +845,8 @@ async function main(argv) {
         kept: o.keepRemote,
         removable: remote.created,
         ...parseCleanup(r.stdout ?? ""),
+        // 먼저 끈 데몬(정리 전에) — 아래 `killed` 는 그 뒤에 남아 있던 것이다.
+        killedFirst: first.killed,
         shared,
       };
       console.log(`perf-m7: remote cleanup ${JSON.stringify(conditions.remoteCleanup)}`);
