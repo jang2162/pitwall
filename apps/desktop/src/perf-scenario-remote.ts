@@ -377,10 +377,8 @@ export async function runRemoteScenario(env: ScenarioEnv, scenario: RemoteScenar
       );
       await env.report("remote_typing", remote);
     } else if (scenario === "remote-git-graph") {
-      await env.report(
-        "remote_git_graph",
-        await step("remote_git_graph", () => gitGraph(env, true)),
-      );
+      const graph = await step("remote_git_graph", () => gitGraph(env, true));
+      await env.report("remote_git_graph", graph);
     } else {
       await env.report("remote_fuzzy", await step("remote_fuzzy", () => fuzzy(env, true)));
     }
