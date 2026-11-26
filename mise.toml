@@ -64,6 +64,8 @@ run = [
   "node --test scripts/perf-m5.test.mjs",
   # M6-22 측정 스크립트(scripts/perf-m6.mjs)의 단계 · 복사 이름 — 앱 없이 돈다.
   "node --test scripts/perf-m6.test.mjs",
+  # M7-26 측정 스크립트(scripts/perf-m7.mjs)의 단계 · 인자 · M7-P13 판정 · 픽스처 명령 · 복사 이름 · dry-run — 앱 · 도커 · SSH 없이 돈다.
+  "node --test scripts/perf-m7.test.mjs",
   # 실 DB 시험 실행 개수 검사(scripts/db-live.mjs)의 판정 — 실 DB 없이 돈다.
   "node --test scripts/db-live.test.mjs",
   # 실 언어 서버 시험 실행 개수 검사(scripts/lsp-live.mjs)의 판정 · 설정 읽기 — 실 서버 없이 돈다.
@@ -255,6 +257,17 @@ run = "node scripts/perf-m5.mjs"
 description = "M6-22 측정(콜드 스타트 · 유휴 메모리 + 빈 프로젝트의 프로세스 · 실행 콘솔 · 디버그 어댑터 끝)을 돌리고 결과를 보고서 폴더로 복사"
 depends = ["install-deps"]
 run = "node scripts/perf-m6.mjs"
+
+# M7-26 측정 한 번에(CONTRIBUTING.md 「성능 기준선」 의 「M7 측정」): ① 원격을 쓰지 않는 Desktop(perf-m6 와 같은 번들 · `empty` ·
+# `idle-procs`, 그리고 전역 설정에 원격 호스트를 적은 `idle-remote` — 자손 · 앱의 인터넷 소켓이 없어야 한다), ② Relay 유휴 RSS · 기동 →
+# 첫 응답 · 원격 디스크와 ⑤ 끊김 뒤 실행 출력이 이어지기까지(apps/relay/tests/live.rs 의 측정 시험 — `--remote user@host[:port]` 또는
+# 없으면 relay-live 컨테이너, `--relay-bin` 은 그 대상의 Relay 바이너리), `--remote` 면 ④ 의 원격 픽스처(10만 커밋 · 10만 파일)를 만든다.
+# ③ 원격 탭 타이핑 · ④ 스트림 측정은 앱 안 시나리오가 아직 없어 재지 않는다. 결과는 docs/superpowers/reports/ 로 복사한다.
+# 예: `mise run perf-m7 -- --max-load 4.5 --relay-bin target/relay-dist/pitwall-relay-<판>-linux-aarch64`, `-- --dry-run`.
+[tasks.perf-m7]
+description = "M7-26 측정(원격을 쓰지 않는 Desktop + Relay 가벼움 · 다시 붙기 + 원격 픽스처)을 돌리고 결과를 보고서 폴더로 복사"
+depends = ["install-deps"]
+run = "node scripts/perf-m7.mjs"
 
 # Linguist `samples/`(36MB, 저장소에 넣지 않는다)를 고정 커밋에서 받아 pw-lang 의 일치율 시험을 돌린다(네트워크 필요).
 # 받은 samples 는 target/linguist-samples/<커밋>/ 에 두고 다시 받지 않는다. 기본 `test` 에서는 빠진다(`#[ignore]`).

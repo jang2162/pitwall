@@ -137,8 +137,8 @@ const cores = () => Number(must("sysctl", ["-n", "hw.ncpu"]).trim());
 const busy = () => busyProcesses(must("ps", ["-Ao", "pcpu=,pid=,comm="]));
 const hidIdle = () => hidIdleSecs(run("ioreg", ["-c", "IOHIDSystem", "-d", "4"]).stdout ?? "");
 
-/** 화면이 풀리고 화면 구성이 기준선이고 1분 load average 가 `maxLoad` 이하가 될 때까지 기다린다. */
-async function waitForStart(label, maxLoad) {
+/** 화면이 풀리고 화면 구성이 기준선이고 1분 load average 가 `maxLoad` 이하가 될 때까지 기다린다(perf-m7 도 쓴다). */
+export async function waitForStart(label, maxLoad) {
   const started = Date.now();
   let lockedSecs = 0;
   let displaySecs = 0;

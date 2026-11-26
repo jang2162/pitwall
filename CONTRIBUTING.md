@@ -46,6 +46,7 @@ mise trust && mise install && pnpm install
 | M2-22 실기 측정 한 번에(`perf-git` + git 저장소 프로젝트의 콜드 스타트 · 유휴 메모리, 결과를 보고서 폴더로 복사)                                                                                                      | `mise run perf-m2`                        |
 | M4-19 실기 측정 한 번에(LSP · 심볼 · 콜드 스타트 · 유휴 메모리, 결과를 보고서 폴더로 복사 — 아래 「성능 기준선」 의 「LSP 시나리오」)                                                                                 | `mise run perf-m4`                        |
 | M5-22 측정 한 번에(빈 프로젝트 콜드 스타트 · 유휴 메모리 + CLI 벽시계 · MCP 세션 메모리 기록, 결과를 보고서 폴더로 복사 — 아래 「성능 기준선」 의 「M5 기록 항목」)                                                   | `mise run perf-m5`                        |
+| M7-26 측정 한 번에(원격을 쓰지 않는 Desktop · Relay 가벼움 · 다시 붙기 · 원격 픽스처, 결과를 보고서 폴더로 복사 — 아래 「성능 기준선」 의 「M7 측정」. `-- --dry-run` 은 단계만 찍는다)                               | `mise run perf-m7`                        |
 
 하위 단위만 돌릴 때:
 
@@ -225,6 +226,18 @@ git 저장소를 프로젝트로 잴 때는(M2-22) `--project <폴더>` 를 준�
 - **`run-flood`.** 신뢰로 등록한 빈 프로젝트에 `shell` 실행 구성 하나(`pw-perf-flood --rate 10000000 --secs 30` — 로그 꼴의 줄을 10 ms 마다 100 KB, 쓴 양을 `flood.json` 에 남긴다)를 적고 앱 안 시나리오 `run-flood`(`apps/desktop/src/perf-scenario-run.ts` 머리 주석이 정본)가 타이틀바의 실행을 누른다(첫 실행 확인이 뜨면 [실행]). 웹뷰는 콘솔에 첫 출력이 쓰인 때부터 20초 동안 rAF 간격(판정은 스크롤과 같은 `withinVsync` ≥ 0.95 · `vsyncMs` ≤ 17) · rAF 콜백 시간 · 메인 스레드 막힘 · 그린 바이트를 재고, 드라이버는 띄운 때부터 콘솔이 따라잡은 뒤 15초까지 1초마다 `pitwall` · WebContent 의 footprint 를 잰다. Host 몫은 「`run_started` 앞 마지막 표본」 대비 최댓값이고, Host 로그 버퍼 총량(64 MiB — 결정 M6-P3) 안이면 안이다(실행 중 링 하나는 8 MiB). 3회.
 - **`debug-end`.** 어댑터(`[dap.<id>] path` 로 끼운다)마다 실행 구성 하나(`[debug]` launch — 대상은 codelldb 가 `cc` 로 지은 C, js-debug 가 Node 스크립트, debugpy 가 설치기 venv 의 python 스크립트)를 적고 앱 안 시나리오 `debug-end` 가 첫 프레임 3초 뒤(위 로그인 셸이 끝난 뒤) 타이틀바의 디버그를 누른다. 끝맺음 둘: `exit`(대상이 1초 뒤 스스로 끝난다 — 시각은 웹뷰가 세션 끝을 본 때), `stop`(대상이 60초 자고 시나리오가 4초 뒤 디버그 툴 윈도우의 중지와 같은 함수를 부른다 — 시각은 부른 때). 드라이버가 25 ms 마다 앱의 자손 프로세스를 보아 `debug_starting` 앞에 자손이 없었는지, 그 뒤 생긴 자손(어댑터 · 대상)이 모두 사라진 때까지가 2초 안인지 본다. 어댑터 셋 × 끝맺음 둘 × 3회. java-debug 는 jdtls 안에서 돌아 따로 뜨는 어댑터 프로세스가 없어 재지 않는다.
 - **보지 않는 것.** 사람이 친 키 · 스크롤(콘솔을 위로 올린 채의 출력), 실행 여러 개, 콘솔 검색 · 레벨 필터, 디버그 중 멈춤 · 스텝, attach 구성, `debug_state` 등 MCP 경로. 시나리오가 찾는 DOM(`[data-testid=run-start]` · `run-debug` · `run-confirm-dialog`)과 창별 객체(`windowRuns` · `windowDebug`)가 바뀌면 시나리오가 단계 이름과 함께 실패한다 — 고친 뒤 처음 잴 때는 `mise run perf-m6 -- --short` 로 끝까지 도는지 먼저 본다.
+
+### M7 측정
+
+`mise run perf-m7`(`scripts/perf-m7.mjs`)는 18-m7-plan.md M7-26 을 잰다. 단계는 둘로 갈린다 — 이 기기(macOS)의 앱을 띄우는 단계는 perf-m6 와 같은 번들 · 드라이버 · 기다림(화면 잠금 · 화면 구성 · 1분 load)을 쓰고, Relay 단계는 SSH 대상에서 `apps/relay/tests/live.rs` 의 측정 시험(`measure_relay_*` — `#[ignore]` 이고 relay-live 잡의 필터 `live_relay` 에 들지 않는다)을 돌려 `PW_PERF_M7 <json>` 줄을 읽는다. 결과 복사(`…-m7-perf-<종류>[-short]-<시각>`, 조건 파일 `…-m7-perf-conditions-…`)는 perf-m6 와 같은 꼴이다. `--dry-run` 은 단계마다 띄울 명령만 찍는다.
+
+- **대상.** `--remote user@host[:port]`(맥미니 등 — 호스트 키가 사람의 `~/.ssh/known_hosts` 에 있어야 하고 키는 `--identity`, 기본 `~/.ssh/id_ed25519`. ssh 는 `-F /dev/null` 로 사람의 설정을 읽지 않는다). 없으면 relay-live 컨테이너(`scripts/relay-live.mjs` 와 같은 이미지 · 실행마다 새 키)를 띄우고 끝나면 끈다. `--relay-bin` 은 그 대상 OS · 아키텍처의 Relay(`relay` 프로필 — 컨테이너는 도커 호스트 아키텍처의 Linux musl). 원격에 `git` · `sha256sum` 이 있어야 한다(준비 확인 `live_relay_ready`).
+- **`empty` · `idle-procs`.** M6 측정과 같다(M6 기준선과 견준다 — 원격을 쓰지 않는 Desktop 이 무거워지지 않았는가).
+- **`idle-remote`.** `idle-procs` 와 같은데 그 회의 전역 설정에 원격 호스트 하나(`[[remote_hosts]]` — `--remote` 의 호스트, 없으면 풀리지 않는 `perf-remote.invalid`)를 적고 띄운다. 붙지 않았으므로 자손(`ssh`) · `run-ports` 에 더해 앱 프로세스의 인터넷 소켓(`lsof -i`, 1초마다)이 하나도 없어야 「nothing spawned」 다. 소켓은 원격 호스트를 적은 회에서만 판정에 든다.
+- **`relay-footprint`(②).** `tests/footprint.rs`(M7-04 — 같은 기기)와 같은 방법을 대상에서: 데몬을 띄운 때부터 `status` 가 성공할 때까지(원격 시계, 5 ms 마다), 3초 뒤 `ps -o rss`(프로젝트 없음), 링크로 붙어 프로젝트 하나(`crates/pw-relay` 사본, git 저장소)를 등록하고 파일 검색 · git 상태를 읽은 3초 뒤 `ps -o rss`(LSP 없이), 바이너리 크기와 네 뿌리의 `du`(로그 `$STATE/relay/logs` 제외). 판정은 메인 판정 M7-P13 의 출발값(「미만」). 「2판」 은 바이너리 크기의 두 배로 적는다.
+- **`relay-reattach`(⑤).** 원격 실행 하나(0.1초마다 한 줄)를 `run.attach` 로 받는 동안 전송을 끊고, 되살린 때부터 그 스트림에 다음 출력이 오기까지를 잰다. 컨테이너는 `docker pause`(링크가 `Reconnecting` 을 본 뒤 1초 더 얼림 → `unpause` 가 기준), SSH 대상은 이 기기의 `ssh` 프로세스를 죽인 때가 기준. 3회. 목표는 없다(기록).
+- **`stream-fixture`(④ 준비, `--remote` 때만).** `target/perf-git/graph`(`mise run perf-git-repos`)를 git bundle 로 올려 원격 `~/pw-perf-m7/graph` 로 clone(commit-graph 를 쓴다), `~/pw-perf-m7/files` 에 빈 파일 10만 개(100 폴더 × 1000).
+- **재지 않는 것.** ③ 원격 탭 타이핑 지연과 ④ 원격 git 그래프 첫 화면 · 원격 퍼지 검색은 앱이 원격 체크아웃을 여는 앱 안 시나리오가 아직 없어 단계(`remote-typing` · `stream`)만 있다 — `--only` 로 고르면 「not measured」 를 적고 종료 코드 3 이다.
 
 ## RPC 타입 생성
 

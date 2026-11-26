@@ -6,7 +6,9 @@
 //! - `idle-procs`(①): 미신뢰로 등록한 빈 프로젝트(실행 · 디버그를 쓰지 않는다)를 띄우고 첫 프레임 `--settle-secs` 뒤부터
 //!   `--window-secs` 동안 앱 프로세스(`pitwall` — Host 가 든다)의 깨어남(유휴 · 인터럽트) · CPU 시간, 스레드 수 · 이름, 앱의 자손
 //!   프로세스를 1초마다 본다. 실행 관리자의 포트 폴링 스레드(`run-ports`)와 자손 프로세스가 없어야 한다 — 감지 · 포트 폴링 · 실행
-//!   관리자가 빈 프로젝트에서 아무것도 띄우지 않는다.
+//!   관리자가 빈 프로젝트에서 아무것도 띄우지 않는다. `--remote-host <주소>`(18-m7-plan M7-26 ①)는 그 회의 전역 설정에 원격 호스트
+//!   하나(`[[remote_hosts]]`)를 적고 띄운다 — 설정돼 있어도 붙지 않았으면 링크 · `ssh` 가 없어야 하므로, 자손에 더해 앱 프로세스의
+//!   인터넷 소켓(`lsof -i`)도 1초마다 보고 하나라도 있으면 「something spawned」 다.
 //! - `run-flood`(②): 신뢰로 등록한 빈 프로젝트에 실행 구성 하나(`shell` — `pw-perf-flood` 가 초당 `--flood-rate` 바이트를
 //!   `--flood-secs` 초)를 적고 앱 안 시나리오 `run-flood`(src/perf-scenario-run.ts)로 띄운다. 웹뷰가 콘솔의 프레임을 재고, 이
 //!   드라이버는 1초마다 앱 프로세스(`pitwall` — Host)의 footprint · 스레드 · 자손을 잰다. 실행이 끝난 뒤 `--after-secs` 더 잰다.
@@ -77,7 +79,12 @@ mod report {
             .flat_map(|r| r["descendants"].as_array().cloned().unwrap_or_default())
             .collect();
         let ports = all().any(|r| r["ports_thread_seen"] == json!(true));
-        let no_spawn = descendants.is_empty() && !ports;
+        // 소켓은 원격 호스트를 적은 회(M7-26 ①)에서만 판정에 든다 — M6 의 판정(자손 · 포트 폴링)은 그대로다.
+        let remote = all().any(|r| r["remote_host"].is_string());
+        let sockets: Vec<Value> = all()
+            .flat_map(|r| r["sockets"].as_array().cloned().unwrap_or_default())
+            .collect();
+        let no_spawn = descendants.is_empty() && !ports && !(remote && !sockets.is_empty());
         json!({
             "idle_wakeups_per_s": stats(&nums(all(), |r| r["host"]["idle_wakeups_per_s"].as_f64())),
             "interrupt_wakeups_per_s": stats(&nums(all(), |r| r["host"]["interrupt_wakeups_per_s"].as_f64())),
@@ -87,8 +94,27 @@ mod report {
             "pitwall_mb": stats(&nums(valid(runs), |r| r["pitwall_mb"].as_f64())),
             "descendants": descendants,
             "ports_thread_seen": ports,
+            "remote_host_configured": remote,
+            "sockets": sockets,
             "verdict": if all().next().is_none() { "no valid run" } else if no_spawn { "nothing spawned" } else { "something spawned" },
         })
+    }
+
+    /// `lsof -nP -a -p <pid> -i -F n` 출력의 소켓 이름(`n` 줄 — `127.0.0.1:5000->10.0.0.2:22` 꼴).
+    pub(super) fn lsof_sockets(out: &str) -> Vec<String> {
+        out.lines()
+            .filter_map(|l| l.strip_prefix('n'))
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// 원격 호스트 하나를 적은 전역 설정(`[[remote_hosts]]` — `pw_link::remote_hosts`).
+    pub(super) fn remote_settings(address: &str) -> String {
+        format!(
+            "schema = 1\n[[remote_hosts]]\nnickname = \"perf-remote\"\nhost = {}\n",
+            serde_json::to_string(address).unwrap_or_default()
+        )
     }
 
     /// 표본들에서 `before` 앞(기준) · 전체 최댓값 · 마지막.
@@ -257,10 +283,12 @@ mod report {
         match result["kind"].as_str() {
             Some("idle-procs") => {
                 out.push_str(&format!(
-                    "- verdict: **{}** (descendant processes {}, `{PORTS_THREAD}` thread seen {})\n- `pitwall` idle wakeups/s {}, interrupt wakeups/s {}, CPU ms/s {}, threads {}\n- app instance footprint {} MB, `pitwall` {} MB\n\n",
+                    "- verdict: **{}** (descendant processes {}, `{PORTS_THREAD}` thread seen {}, remote host configured {}, internet sockets of `pitwall` {})\n- `pitwall` idle wakeups/s {}, interrupt wakeups/s {}, CPU ms/s {}, threads {}\n- app instance footprint {} MB, `pitwall` {} MB\n\n",
                     s["verdict"].as_str().unwrap_or("?"),
                     s["descendants"].as_array().map_or(0, Vec::len),
                     s["ports_thread_seen"],
+                    s["remote_host_configured"],
+                    s["sockets"].as_array().map_or(0, Vec::len),
                     range2(&s["idle_wakeups_per_s"]),
                     range2(&s["interrupt_wakeups_per_s"]),
                     range2(&s["cpu_ms_per_s"]),
@@ -397,6 +425,8 @@ mod drive {
         pub endings: Vec<String>,
         /// `idle-procs` 의 프로젝트를 신뢰로 등록한다(실행 구성 없이 — 신뢰 프로젝트는 열 때 런타임 환경을 읽는다).
         pub trusted: bool,
+        /// `idle-procs` 의 전역 설정에 적을 원격 호스트 주소(M7-26 ① — 붙지 않는다).
+        pub remote_host: Option<String>,
     }
 
     fn scenario(name: &str) -> [(OsString, OsString); 1] {
@@ -411,6 +441,15 @@ mod drive {
     /// 앱 프로세스 하나의 깨어남 · CPU · 스레드.
     fn host_probe(pid: u32) -> Option<(macos::Usage, Vec<String>)> {
         Some((macos::usage(pid)?, macos::thread_names(pid)))
+    }
+
+    /// 앱 프로세스의 인터넷 소켓(`lsof -i` — TCP · UDP, 듣는 것 · 붙은 것 모두).
+    fn sockets(pid: u32) -> Vec<String> {
+        let out = std::process::Command::new("lsof")
+            .args(["-nP", "-a", "-p", &pid.to_string(), "-i", "-F", "n"])
+            .output();
+        out.map(|o| super::lsof_sockets(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default()
     }
 
     fn descendants_named(pid: u32) -> Vec<Value> {
@@ -428,6 +467,14 @@ mod drive {
         let mut runs = Vec::new();
         for i in 0..opts.runs {
             let run = instance::setup(scratch, &format!("run-{i}"), opts.trusted)?;
+            if let Some(address) = &opts.remote_host {
+                std::fs::create_dir_all(&run.paths.config).map_err(|e| e.to_string())?;
+                std::fs::write(
+                    run.paths.config.join("settings.toml"),
+                    super::remote_settings(address),
+                )
+                .map_err(|e| e.to_string())?;
+            }
             let load_start = instance::load1();
             let app = match instance::launch(&opts.binary, &run, &[]) {
                 Ok(app) => app,
@@ -450,6 +497,7 @@ mod drive {
             let threads_start = macos::thread_names(app.pid).len();
             let mut seen: Vec<Value> = Vec::new();
             let mut ports = false;
+            let mut sockets_seen: Vec<String> = Vec::new();
             for s in 1..=opts.window_secs {
                 locked |= instance::idle_until(t0 + Duration::from_secs(s));
                 for d in descendants_named(app.pid) {
@@ -460,6 +508,11 @@ mod drive {
                 ports |= macos::thread_names(app.pid)
                     .iter()
                     .any(|n| n == super::PORTS_THREAD);
+                for socket in sockets(app.pid) {
+                    if !sockets_seen.contains(&socket) {
+                        sockets_seen.push(socket);
+                    }
+                }
             }
             let secs = t0.elapsed().as_secs_f64();
             let (u1, names) = host_probe(app.pid).ok_or("cannot read the app process")?;
@@ -497,6 +550,7 @@ mod drive {
                     "thread_names": super::name_counts(&names),
                 },
                 "descendants": seen, "ports_thread_seen": ports,
+                "remote_host": opts.remote_host, "sockets": sockets_seen,
                 "excluded": instance::excluded(locked, hidden),
                 "load1_start": load_start, "load1_end": load_end, "shutdown": down,
             }));
@@ -927,6 +981,7 @@ fn parse(args: &[String]) -> Result<drive::Opts, String> {
         adapters: vec!["codelldb".into(), "js-debug".into(), "debugpy".into()],
         endings: vec!["exit".into(), "stop".into()],
         trusted: false,
+        remote_host: None,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -946,6 +1001,7 @@ fn parse(args: &[String]) -> Result<drive::Opts, String> {
             "--flood-secs" => opts.flood_secs = number("--flood-secs")?.max(1),
             "--after-secs" => opts.after_secs = number("--after-secs")?,
             "--trusted" => opts.trusted = true,
+            "--remote-host" => opts.remote_host = Some(value()?.clone()),
             "--dap-dir" => opts.dap_dir = std::path::PathBuf::from(value()?),
             "--adapters" => opts.adapters = value()?.split(',').map(str::to_owned).collect(),
             "--endings" => opts.endings = value()?.split(',').map(str::to_owned).collect(),
@@ -969,8 +1025,9 @@ fn measure(opts: &drive::Opts) -> Result<u8, String> {
     std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
     let definition = match opts.kind.as_str() {
         "idle-procs" => format!(
-            "per run a fresh app on an empty {} project (no run configuration, no debug); from first frame + {}s for {}s: `pitwall` (the app process — the Host is in it) idle and interrupt wakeups and CPU time (rusage deltas), its threads by name, and the app's descendant processes every 1 s; {} runs",
+            "per run a fresh app on an empty {} project (no run configuration, no debug){}; from first frame + {}s for {}s: `pitwall` (the app process — the Host is in it) idle and interrupt wakeups and CPU time (rusage deltas), its threads by name, and the app's descendant processes every 1 s; {} runs",
             if opts.trusted { "trusted" } else { "untrusted" },
+            opts.remote_host.as_ref().map_or(String::new(), |a| format!(", the global settings name one remote host `{a}` (never connected) and the app's internet sockets (`lsof -i`) are watched too")),
             opts.settle_secs,
             opts.window_secs,
             opts.runs
@@ -1174,6 +1231,35 @@ mod tests {
         assert_eq!(
             idle_summary(&[run(json!([]), true)])["verdict"],
             json!("something spawned")
+        );
+    }
+
+    #[test]
+    fn with_a_remote_host_any_internet_socket_is_something_spawned() {
+        let run = |remote: Option<&str>, sockets: serde_json::Value| json!({"excluded": null, "descendants": [], "ports_thread_seen": false, "remote_host": remote, "sockets": sockets, "host": {}});
+        assert_eq!(
+            idle_summary(&[run(Some("perf.invalid"), json!([]))])["verdict"],
+            json!("nothing spawned")
+        );
+        assert_eq!(
+            idle_summary(&[run(
+                Some("perf.invalid"),
+                json!(["10.0.0.1:50000->10.0.0.2:22"])
+            )])["verdict"],
+            json!("something spawned")
+        );
+        // 원격 호스트를 적지 않은 회(M6 의 idle-procs)는 소켓으로 판정하지 않는다.
+        assert_eq!(
+            idle_summary(&[run(None, json!(["127.0.0.1:1"]))])["verdict"],
+            json!("nothing spawned")
+        );
+        assert_eq!(
+            lsof_sockets("p123\nf9\nn127.0.0.1:5000->10.0.0.2:22\nf10\nn*:7000\n"),
+            ["127.0.0.1:5000->10.0.0.2:22", "*:7000"]
+        );
+        assert!(
+            remote_settings("mini.local")
+                .contains("[[remote_hosts]]\nnickname = \"perf-remote\"\nhost = \"mini.local\"")
         );
     }
 

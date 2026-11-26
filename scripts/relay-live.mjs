@@ -69,14 +69,14 @@ function run(command, args) {
   return result.stdout;
 }
 
-function dockerAvailable() {
+export function dockerAvailable() {
   const result = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {
     encoding: "utf8",
   });
   return !result.error && result.status === 0;
 }
 
-function startContainer(name, out) {
+export function startContainer(name, out) {
   makeKeys(out);
   run("docker", [
     "run",

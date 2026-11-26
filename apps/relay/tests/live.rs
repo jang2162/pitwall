@@ -1157,3 +1157,307 @@ fn live_relay_forwards_a_container_http_server() {
         host.detach();
     });
 }
+
+// ---- 측정(18-m7-plan M7-26 ② · ⑤) ----------------------------------------------------------------------------------------
+//
+// 손으로(또는 `scripts/perf-m7.mjs` 가) 돌리는 측정이다 — 판정하지 않고 `PW_PERF_M7 <json>` 한 줄을 stdout 에 낸다(하네스가 읽는다).
+// `#[ignore]` 이고 이름이 `live_relay_` 로 시작하지 않아 relay-live 잡(필터 `live_relay`)에 들지 않는다. 대상은 relay-live 컨테이너
+// 또는 `--remote` 로 준 SSH 대상(맥미니 등 — 하네스가 `PW_TEST_RELAY_SSH_URL` · `PW_TEST_RELAY_SSH_DIR` 을 맞춘다).
+
+/// 원격에서 나노초 시각을 내는 셸 함수(GNU · busybox `date +%N`, 없으면 macOS 의 perl).
+const NOW_NS: &str = r#"now() { d=$(date +%s%N 2>/dev/null); case "$d" in ''|*N) perl -MTime::HiRes=time -e 'printf("%.0f\n", time()*1e9)';; *) printf '%s\n' "$d";; esac; }"#;
+
+fn emit(kind: &str, mut value: Value) {
+    value["kind"] = json!(kind);
+    value["remote"] = json!({
+        "uname": Remote::from_env().sh("uname -sm").trim(),
+        "load": Remote::from_env().sh("cat /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg").trim(),
+    });
+    println!("PW_PERF_M7 {value}");
+}
+
+fn rss_kib_remote(remote: &Remote, pid: u64) -> u64 {
+    remote
+        // busybox `ps`(alpine)는 `-p` 가 없다 — Linux 는 /proc 의 VmRSS(KiB, `ps -o rss` 와 같은 값), 아니면 `ps`.
+        .sh(&format!(
+            "if [ -r /proc/{pid}/status ]; then awk '/^VmRSS/ {{print $2}}' /proc/{pid}/status; else ps -o rss= -p {pid}; fi"
+        ))
+        .trim()
+        .parse()
+        .expect("ps rss")
+}
+
+/// `du -sk` 한 자리(없으면 0).
+fn du_kib(remote: &Remote, path: &str) -> u64 {
+    remote
+        .sh(&format!("du -sk '{path}' 2>/dev/null | cut -f1; true"))
+        .trim()
+        .parse()
+        .unwrap_or(0)
+}
+
+/// 이 저장소의 `crates/pw-relay` 를 원격 `<dir>/pw-relay` 로 올리고 git 저장소로 만든다(footprint.rs 가 로컬에서 쓰는 프로젝트와 같은 것).
+fn upload_project(site: &Site, dir: &str) -> String {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates");
+    let tar = tempfile::NamedTempFile::new().unwrap();
+    let status = Command::new("tar")
+        .arg("-C")
+        .arg(&crates)
+        .args(["--exclude", "target", "-cf"])
+        .arg(tar.path())
+        .arg("pw-relay")
+        .env("COPYFILE_DISABLE", "1")
+        .status()
+        .unwrap();
+    assert!(status.success(), "tar");
+    site.remote.sh(&format!("mkdir -p '{dir}'"));
+    site.remote
+        .sh_with_input(&format!("tar -xf - -C '{dir}'"), tar.path());
+    let repo = format!("{dir}/pw-relay");
+    site.remote.sh(&format!(
+        "git init -q -b main '{repo}' && git -C '{repo}' -c user.name=t -c user.email=t@t add -A && git -C '{repo}' -c user.name=t -c user.email=t@t commit -qm one"
+    ));
+    repo
+}
+
+/// ② 유휴 RSS(프로젝트 없음 · 프로젝트 하나 LSP 없이) · 데몬 기동 → 첫 `status` 응답 · 원격 디스크. 방법은 `tests/footprint.rs`(M7-04 —
+/// 같은 기기) 그대로를 SSH 대상에서: 데몬을 띄운 때부터 `status` 가 성공할 때까지를 원격 시계로 잰다(5 ms 마다 다시 — SSH 왕복이 들지
+/// 않는다), 3초 쉰 뒤 `ps -o rss`, 링크로 붙어 프로젝트 하나(`crates/pw-relay` 사본)를 등록하고 파일 검색 · git 상태를 읽고 3초 뒤
+/// `ps -o rss`. 디스크는 바이너리 크기와 네 뿌리의 `du`(로그 `$STATE/relay/logs` 를 뺀다).
+#[test]
+#[ignore = "measurement (M7-26) — scripts/perf-m7.mjs runs it"]
+fn measure_relay_footprint_over_ssh() {
+    let site = Site::new("measure-footprint");
+    site.install();
+    let key = Arc::new(DeviceKey::generate().unwrap());
+    site.configure(&[&key]);
+    let b = &site.base;
+    let started = site.remote.sh(&format!(
+        "{NOW_NS}; t0=$(now); {daemon} </dev/null >/dev/null 2>'{b}/daemon.err' & pid=$!; i=0; \
+         until {status} >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 2000 ] && exit 9; sleep 0.005; done; \
+         t1=$(now); echo \"$pid $((t1-t0)) $i\"",
+        daemon = site.relay("daemon"),
+        status = site.relay("status"),
+    ));
+    let mut parts = started.split_whitespace();
+    let pid: u64 = parts.next().unwrap().parse().unwrap();
+    let first_ns: u64 = parts.next().unwrap().parse().unwrap();
+    let polls: u64 = parts.next().unwrap().parse().unwrap();
+    std::thread::sleep(Duration::from_secs(3));
+    let idle = rss_kib_remote(&site.remote, pid);
+    let repo = upload_project(&site, &format!("{b}/work"));
+    let with_project = runtime().block_on(async {
+        let host = RemoteHost::new(
+            "measure",
+            site.transport(),
+            identity(key),
+            Expect::FirstContact,
+            LinkLimits::default(),
+        );
+        host.attach().await.unwrap();
+        assert_eq!(
+            site.status().unwrap()["pid"],
+            json!(pid),
+            "proxy reached another daemon"
+        );
+        let (id, mut window) = project_window(&host, &repo).await;
+        window
+            .call("search.files", json!({"projectId": id, "query": "rs"}))
+            .await;
+        window.call("git.status", json!({"projectId": id})).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let rss = rss_kib_remote(&site.remote, pid);
+        drop(window);
+        host.detach();
+        rss
+    });
+    let binary_bytes: u64 = site
+        .remote
+        .sh(&format!("wc -c < '{}'", site.bin()))
+        .trim()
+        .parse()
+        .unwrap();
+    let roots: u64 = ["config", "data", "state", "cache"]
+        .iter()
+        .map(|r| du_kib(&site.remote, &format!("{b}/{r}")))
+        .sum();
+    let logs = du_kib(&site.remote, &format!("{b}/state/relay/logs"));
+    emit(
+        "relay-footprint",
+        json!({
+            "binary_bytes": binary_bytes,
+            "two_versions_bytes": binary_bytes * 2,
+            "state_kib_without_logs": roots.saturating_sub(logs),
+            "logs_kib": logs,
+            "first_status_ms": first_ns as f64 / 1e6,
+            "status_polls": polls,
+            "idle_rss_kib": idle,
+            "project_rss_kib": with_project,
+            "pid": pid,
+        }),
+    );
+}
+
+/// `RpcError` 를 그대로 받는 호출(첫 실행 확인 7001 을 보기 위해).
+async fn call_raw(rpc: &mut Rpc, method: &str, params: Value) -> Value {
+    rpc.next += 1;
+    let id = rpc.next;
+    rpc.conn
+        .sink
+        .send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+    loop {
+        let frame = tokio::time::timeout(Duration::from_secs(120), rpc.conn.source.recv())
+            .await
+            .unwrap_or_else(|_| panic!("{method}: no reply"))
+            .unwrap_or_else(|| panic!("{method}: closed"));
+        if frame["id"] == json!(id) {
+            return frame;
+        }
+    }
+}
+
+/// ⑤ 다시 붙기: 원격 실행 하나(0.1초마다 한 줄)의 출력을 `run.attach` 로 받는 동안 전송을 끊고, 되살린 때부터 그 스트림에 다음 출력이
+/// 올 때까지(그리고 링크가 `Connected` 로 돌아올 때까지)를 잰다. 끊는 법: 컨테이너면 `docker pause`(네트워크가 조용해짐 — 링크가
+/// `Reconnecting` 을 본 뒤 1초 더 얼려 두고 `unpause` 한 때가 기준), SSH 대상이면 이 기기의 `ssh` 프로세스를 죽인다(그때가 기준).
+/// 회 수는 `PW_PERF_RUNS`(기본 3).
+#[test]
+#[ignore = "measurement (M7-26) — scripts/perf-m7.mjs runs it"]
+fn measure_relay_reattach_over_ssh() {
+    let container = std::env::var("PW_TEST_RELAY_CONTAINER")
+        .ok()
+        .filter(|v| !v.is_empty());
+    let runs: usize = std::env::var("PW_PERF_RUNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(3);
+    let site = Site::new("measure-reattach");
+    site.install();
+    let key = Arc::new(DeviceKey::generate().unwrap());
+    site.configure(&[&key]);
+    let project = format!("{}/work/tick", site.base);
+    site.remote.sh(&format!(
+        "mkdir -p '{project}/.pitwall/run' && printf '%s\\n' 'name = \"tick\"' 'type = \"shell\"' 'command = \"while :; do date +%s; sleep 0.1; done\"' > '{project}/.pitwall/run/tick.toml'"
+    ));
+    let results = runtime().block_on(async {
+        let host = RemoteHost::new(
+            "measure",
+            site.transport(),
+            identity(key),
+            Expect::FirstContact,
+            quick_limits(),
+        );
+        host.attach().await.unwrap();
+        let mut welcome = Rpc::new(host.connect(Caller::new(Role::Owner)).await.unwrap());
+        let created = welcome
+            .call("project.create", json!({"root": project}))
+            .await;
+        let id = created["id"].as_str().unwrap().to_owned();
+        welcome
+            .call("project.setTrust", json!({"id": id, "trusted": true}))
+            .await;
+        let mut window = Rpc::new(
+            host.connect(Caller {
+                role: Role::Owner,
+                scope: ConnectionScope::Project(id.clone()),
+                window: Some("measure".into()),
+            })
+            .await
+            .unwrap(),
+        );
+        let start = json!({"projectId": id, "configId": "tick"});
+        let mut frame = call_raw(&mut window, "run.start", start.clone()).await;
+        if frame["error"]["code"] == json!(7001) {
+            let mut confirmed = start.clone();
+            confirmed["confirmed"] = frame["error"]["data"]["hash"].clone();
+            frame = call_raw(&mut window, "run.start", confirmed).await;
+        }
+        assert!(frame.get("error").is_none(), "run.start: {frame}");
+        let run_id = frame["result"]["runId"].as_str().unwrap().to_owned();
+        let opened = window
+            .call("run.attach", json!({"runId": run_id}))
+            .await;
+        let stream = opened["streamId"].clone();
+        window.conn.sink.send(json!({"jsonrpc": "2.0", "method": "stream.credit", "params": {"streamId": stream, "credit": 1_000_000}}));
+        // 출력이 온 시각을 채널로(받는 쪽이 끊김 동안에도 계속 읽는다).
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Instant>();
+        let Connection { sink, mut source } = window.conn;
+        let reader = AbortOnDrop(tokio::spawn(async move {
+            while let Some(frame) = source.recv().await {
+                if frame["method"] == "stream.chunk"
+                    && frame["params"]["streamId"] == stream
+                    && frame["params"]["data"]["kind"] == "output"
+                {
+                    let _ = tx.send(Instant::now());
+                }
+            }
+        }));
+        tokio::time::timeout(Duration::from_secs(30), rx.recv())
+            .await
+            .expect("no run output")
+            .unwrap();
+        let mut state = host.state();
+        let mut out = Vec::new();
+        for i in 0..runs {
+            let link = host.link().unwrap();
+            let restored = if let Some(container) = &container {
+                let docker = |verb: &str| {
+                    let ok = Command::new("docker")
+                        .args([verb, container])
+                        .status()
+                        .unwrap()
+                        .success();
+                    assert!(ok, "docker {verb}");
+                };
+                docker("pause");
+                tokio::time::timeout(
+                    Duration::from_secs(30),
+                    state.wait_for(|s| *s == LinkState::Reconnecting),
+                )
+                .await
+                .expect("the link did not notice the pause")
+                .unwrap();
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                while rx.try_recv().is_ok() {}
+                docker("unpause");
+                Instant::now()
+            } else {
+                while rx.try_recv().is_ok() {}
+                let pattern = format!("{}/pitwall-relay", site.base);
+                let (head, last) = pattern.split_at(pattern.len() - 1);
+                let killed = Command::new("pkill")
+                    .args(["-f", &format!("{head}[{last}]' proxy")])
+                    .status()
+                    .unwrap()
+                    .success();
+                assert!(killed, "no local ssh process to cut");
+                Instant::now()
+            };
+            let output = tokio::time::timeout(Duration::from_secs(60), rx.recv())
+                .await
+                .expect("the run output did not resume within 60 s")
+                .unwrap();
+            tokio::time::timeout(
+                Duration::from_secs(60),
+                state.wait_for(|s| matches!(s, LinkState::Connected { .. })),
+            )
+            .await
+            .expect("no reattach within 60 s")
+            .unwrap();
+            let connected = Instant::now();
+            out.push(json!({
+                "index": i,
+                "cut": if container.is_some() { "docker pause" } else { "kill ssh" },
+                "output_resumed_ms": output.saturating_duration_since(restored).as_secs_f64() * 1000.0,
+                "connected_ms_upper": connected.saturating_duration_since(restored).as_secs_f64() * 1000.0,
+                "same_link": Arc::ptr_eq(&link, &host.link().unwrap()),
+            }));
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+        drop(reader);
+        drop(sink);
+        drop(welcome);
+        host.detach();
+        out
+    });
+    emit("relay-reattach", json!({"runs": results}));
+}
