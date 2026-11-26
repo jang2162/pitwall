@@ -1,0 +1,70 @@
+{
+  "app": "target/release/perf-m7-remote/Pitwall.app",
+  "definition": "per run a fresh measurement bundle (release + cargo feature perf-remote) on the local repository (untrusted); the in-app scenario measures the local checkout, connects the remote host over SSH (installing the dev relay and pairing on first contact), adds the remote checkout of the same repository to the window's bundle, switches the active checkout to it and measures it the same way (apps/desktop/src/perf-scenario-remote.ts)",
+  "environment": {
+    "commit": "4f20d49c5642c0fab728ae3d0dd43b6e74f44661",
+    "dirty": true,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "kind": "remote-typing",
+  "project": "/Users/jang2162/orca/workspaces/pitwall/m7-26b/target/perf-git/graph",
+  "remote": "jang2162@byeonghyeon-ui-Macmini.local:22",
+  "remote_path": "/Users/jang2162/pitwall-perf-m7/graph",
+  "runs": [
+    {
+      "cold_start_ms": 2085.723876953125,
+      "done": false,
+      "error": "{\"message\":\"timed out waiting for the remote checkout in the project tree\",\"step\":\"checkout_switched\"}",
+      "hidden": false,
+      "index": 0,
+      "load1_end": 22.38,
+      "load1_start": 16.9,
+      "marks": {
+        "local_typing": {
+          "blocks": {
+            "maxMs": 16,
+            "over50": 0,
+            "samples": 3872
+          },
+          "dispatchMaxMs": 3,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "remote_connected": {
+          "ms": 7092,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_member_added": {
+          "bundleId": "b-342a0c9eee1ee36b",
+          "members": 2,
+          "ms": 98
+        },
+        "scenario_error": {
+          "message": "timed out waiting for the remote checkout in the project tree",
+          "step": "checkout_switched"
+        }
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m7/1",
+  "summary": {
+    "completed": 0,
+    "connect_ms": [],
+    "errors": [
+      "{\"message\":\"timed out waiting for the remote checkout in the project tree\",\"step\":\"checkout_switched\"}"
+    ],
+    "local": [],
+    "remote": [],
+    "runs": 1
+  }
+}

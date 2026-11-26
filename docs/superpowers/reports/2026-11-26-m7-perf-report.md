@@ -1,8 +1,8 @@
-# M7 성능 · 가벼움 확인 — M7-26 (초안, 1단계)
+# M7 성능 · 가벼움 확인 — M7-26 (초안, 2단계)
 
 이 문서는 잰 시점의 기록이다. 측정 방법은 `CONTRIBUTING.md` 「성능 기준선」 의 「M7 측정」(`mise run perf-m7` — `scripts/perf-m7.mjs`), 완료 기준은 `docs/design/18-m7-plan.md` 의 M7-26 행, 견줄 값은 ① M6 끝 측정 [`2026-11-19-m6-perf-report.md`](2026-11-19-m6-perf-report.md) · M5 끝 표, ② 메인 판정 M7-P13 의 출발값이다.
 
-**1단계(2026-11-26)에서 잰 것은 ② Linux(relay-live 컨테이너)와 ⑤(같은 컨테이너)뿐이다.** ① 은 기기가 기준선 조건이 아니라 재지 않았고, ② macOS · ④ 는 맥미니의 SSH 주소가 오면, ③ · ④ 측정은 앱 안 시나리오가 생기면 잰다.
+**1단계(2026-11-26)에서 잰 것은 ② Linux(relay-live 컨테이너)와 ⑤(같은 컨테이너)뿐이다. 2단계(같은 날)는 맥미니(LAN SSH)를 대상으로 ② macOS · ⑤ 를 재고, ③ · ④ 의 앱 안 시나리오를 짓고 한 번 돌려 보았다.** ① 은 이 기기가 기준선 조건이 아니라 재지 않았고, ③ · ④ 의 원격 값은 아직 없다 — 앱 안 단계가 체크아웃 바꾸기에서 멈췄고, 고친 뒤 다시 돌리려 하자 macOS 「로컬 네트워크」 허용이 풀려 앱의 ssh 가 맥미니에 붙지 못했다(§6).
 
 ## 0. 판정 요약
 
@@ -15,10 +15,15 @@
 | ② 데몬 기동 → 첫 `status` — Linux | < 300 ms | **32.8 ms** | **판정 안 함**(목표 안) — 같은 까닭 |
 | ② 원격 디스크: 바이너리 한 판 — Linux aarch64 | < 56 MiB | 54.6 MiB(thin LTO). CI 의 x86_64 `relay` 프로필은 **55.9 MiB**(58,589,576 B) | **판정 안 함** — thin LTO. x86_64 는 상한까지 0.1 MiB(§2 관찰) |
 | ② 원격 디스크: 상태(로그 제외) — Linux | < 10 MiB | 0.2 MiB(로그 8 KiB) | **판정 안 함**(목표 안) — 데몬 한 번 · 프로젝트 하나 뒤 |
-| ② 같은 것들 — macOS arm64(맥미니) | 위와 같다 | — | **남음** — 맥미니 SSH 주소. `--remote user@host --relay-bin <macOS arm64 relay>` |
-| ③ 원격 탭 타이핑 지연 = 로컬 탭 | 로컬 `typing` 과 같다 | — | **남음** — 앱이 원격 체크아웃 탭을 열어 치는 앱 안 시나리오(하네스 단계 `remote-typing` 은 「not measured」) |
-| ④ 원격 git 그래프 첫 화면(10만 커밋) · 원격 퍼지 검색(10만 파일) | 06 「성능 목표」 의 로컬 값(참고) | — | **남음** — 원격 대상 + 앱 안 시나리오. 픽스처를 원격에 만드는 단계(`stream-fixture`)는 있다 |
+| ② Relay 유휴 RSS, 프로젝트 없음 — macOS arm64(맥미니) | < 30 MiB | **28.8 MiB** | **목표 안** — `relay` 프로필(배포물과 같은 프로필) · 맥미니 load 1.9 (§2b) |
+| ② Relay RSS, 프로젝트 하나(LSP 없이) — macOS | < 80 MiB | **36.1 MiB** | **목표 안** |
+| ② 데몬 기동 → 첫 `status` — macOS | < 300 ms | **56.3 ms** | **목표 안** |
+| ② 원격 디스크: 바이너리 한 판 — macOS arm64 | < 56 MiB | **44.7 MiB**(46,829,120 B), 2판 89.3 MiB | **목표 안** |
+| ② 원격 디스크: 상태(로그 제외) — macOS | < 10 MiB | **0.2 MiB**(로그 4 KiB) | **목표 안** |
+| ③ 원격 탭 타이핑 지연 = 로컬 탭 | 로컬 `typing` 과 같다 | 로컬만: dispatch p50 1 ms · 최대 3 ms, 메인 스레드 막힘 최대 16 ms(50 ms 넘는 것 0, 300키) — 원격 — | **남음** — 앱 안 시나리오 `remote-typing` 은 지었다. 1회 돌림에서 체크아웃 바꾸기가 멈췄고(고침, 실기 미확인), 다시 돌릴 때 로컬 네트워크 허용이 풀렸다(§6). 이 기기 load 16.9 — 「판정 안 함 — 이 기기 조건」 |
+| ④ 원격 git 그래프 첫 화면(10만 커밋) · 원격 퍼지 검색(10만 파일) | 06 「성능 목표」 의 로컬 값(참고 — < 500 ms · 키 입력당 < 30 ms) | — | **남음** — 시나리오 `remote-git-graph` · `remote-fuzzy` 와 맥미니 픽스처(`~/pitwall-perf-m7/graph` 99,840 커밋 · `files` 10만 파일)는 있다. 아직 돌리지 않음(§6) |
 | ⑤ 끊김 뒤 다시 붙어 실행 출력이 이어지기까지 — Linux 컨테이너 | 목표 없음(기록) | **중앙값 81 ms**(71 – 107, 3회, 매번 같은 링크로 이어 붙음) | 기록 — 링크 수준(앱 화면 아님, §3) |
+| ⑤ 같은 것 — 맥미니(LAN SSH, 이 기기의 `ssh` 를 죽여 끊음) | 목표 없음(기록) | **중앙값 167 ms**(164 – 170, 3회, 매번 같은 링크) | 기록 — 링크 수준. 이 기기 load 12.4(측정 쪽 조건 아님) |
 
 ## 1. 조건
 
@@ -52,6 +57,24 @@
 
 **관찰(판정 밖).** CI(run 45581582423, main `9c1fa038`)의 Linux x86_64 `relay` 프로필 바이너리가 **58,589,576 B = 55.9 MiB 로 상한 56.0 MiB 까지 0.1 MiB** 다. Relay 에 무엇이든 더하는 다음 변경이 `relay-build` 의 상한 검사에서 실패할 수 있다.
 
+## 2b. ② Relay — macOS arm64(맥미니, 2단계)
+
+[`…-relay-footprint-215509.json`](2026-11-26-m7-perf-relay-footprint-215509.json) · [`.summary.md`](2026-11-26-m7-perf-relay-footprint-215509.summary.md) · 조건 [`…-conditions-215509.json`](2026-11-26-m7-perf-conditions-215509.json). 방법은 §2 와 같다. 대상 `jang2162@byeonghyeon-ui-Macmini.local`(LAN, mDNS), Darwin arm64, 측정 때 원격 load 1.88 · 1.93 · 1.88. 바이너리는 이 기기에서 `mise run relay-build`(`relay` 프로필 — fat LTO · opt-level z · strip, 배포물과 같은 프로필)로 지은 `pitwall-relay-0.0.0-macos-aarch64`(46,829,120 B). 원격의 측정 자리는 `~/pitwall-perf-m7/t-measure-*`(측정 시험의 `PW_TEST_RELAY_REMOTE_DIR`) — 끝나고 지웠다(§6).
+
+| 항목 | macOS arm64 맥미니(이번) | macOS arm64(M7-04, 이 기기) | M7-P13 |
+| --- | --- | --- | --- |
+| 유휴 RSS, 프로젝트 없음 | 28.8 MiB | 22.9 MiB | < 30 |
+| RSS, 프로젝트 하나(LSP 없이) | 36.1 MiB | 32.5 MiB | < 80 |
+| 기동 → 첫 `status` | 56.3 ms | 23 ms | < 300 |
+| 바이너리 한 판 | 44.7 MiB | 41.2 MiB | < 56 |
+| 상태(로그 제외) | 0.2 MiB | — | < 10 |
+
+판정: 다섯 모두 목표 안. 유휴 RSS 는 상한까지 1.2 MiB 다 — M7-04 의 22.9 MiB 보다 5.9 MiB 크다(그 사이 M7-05 ~ M7-25 가 Relay 에 기능을 더했다). 바이너리도 41.2 → 44.7 MiB 로 컸다.
+
+## 3b. ⑤ 다시 붙기 — 맥미니(LAN SSH, 2단계)
+
+[`…-relay-reattach-215509.json`](2026-11-26-m7-perf-relay-reattach-215509.json) · [`.summary.md`](2026-11-26-m7-perf-relay-reattach-215509.summary.md). SSH 대상이라 컨테이너를 얼리는 대신 이 기기의 `ssh … proxy` 프로세스를 죽인 때부터 다음 실행 출력까지: 164 · 167 · 170 ms(중앙값 167), 세 번 모두 같은 링크로 이어 붙었다. 끊김을 알아채는 시간은 들지 않는다(죽인 쪽이 바로 안다) — 컨테이너의 81 ms 보다 큰 것은 새 SSH 연결(LAN 왕복 · 키 교환)이 드는 까닭으로 본다.
+
 ## 3. ⑤ 다시 붙기 — Linux 컨테이너
 
 [`…-relay-reattach-212422.json`](2026-11-26-m7-perf-relay-reattach-212422.json) · [`.summary.md`](2026-11-26-m7-perf-relay-reattach-212422.summary.md). 원격 실행 하나(`while :; do date +%s; sleep 0.1; done`)를 `run.attach` 로 받는 동안 `docker pause` 로 컨테이너를 얼리고(네트워크가 조용해짐), 링크가 `Reconnecting` 을 본 뒤 1초 더 얼려 두었다가 `unpause` 한 때부터 그 스트림에 다음 출력이 올 때까지를 잰다. `quick_limits`(ping 1 s · dead_after 5 s — relay-live 의 끊김 시나리오와 같다).
@@ -68,14 +91,28 @@
 
 | 부품 | 자리 |
 | --- | --- |
-| 한 번에 돌리기 | `mise run perf-m7`(`scripts/perf-m7.mjs`, 시험 `scripts/perf-m7.test.mjs`) — 단계 `empty` · `idle-procs` · `idle-remote` · `relay-footprint` · `relay-reattach` · `stream-fixture`(`--remote` 때), 「재지 않음」 단계 `remote-typing` · `stream` |
+| 한 번에 돌리기 | `mise run perf-m7`(`scripts/perf-m7.mjs`, 시험 `scripts/perf-m7.test.mjs`) — 단계 `empty` · `idle-procs` · `idle-remote` · `relay-footprint` · `relay-reattach`, `--remote` 때 `stream-fixture` · `remote-typing` · `remote-git-graph` · `remote-fuzzy` |
+| ③ · ④ 앱 안 시나리오 | `apps/desktop/src/perf-scenario-remote.ts`(같은 창에서 로컬 → `remote.connect` → `bundle.addMember` → 체크아웃 바꾸기 → 원격, 같은 방법), 드라이버 `pw-perf-m7`(`crates/pw-perf/src/bin`). **재는 빌드는 제품 빌드(release) + cargo feature `perf-remote`**(측정 번들 `target/release/perf-m7-remote/Pitwall.app`) — 그 feature 로만 개발 Relay 받기(`PITWALL_RELAY_DEV_DIST`)와 메모리 기기 키(측정 모드)가 열린다. 지킴 `scripts/perf-features.mjs`(`mise run lint`) |
 | ① 원격 설정 있음 | `pw-perf-m6 idle-procs --remote-host <주소>`(전역 설정에 `[[remote_hosts]]` 하나, 앱의 인터넷 소켓 `lsof -i` 를 1초마다) |
 | ② · ⑤ | `apps/relay/tests/live.rs` 의 `measure_relay_footprint_over_ssh` · `measure_relay_reattach_over_ssh`(`#[ignore]`, `PW_PERF_M7 <json>` 줄) |
-| ④ 픽스처 | `stream-fixture` — `target/perf-git/graph` 의 git bundle → 원격 `~/pw-perf-m7/graph`(commit-graph), 원격 셸로 `~/pw-perf-m7/files` 10만 파일 |
+| ④ 픽스처 | `stream-fixture` — `target/perf-git/graph` · `target/perf-m7-files`(10만 파일, 커밋 하나)의 git bundle → 원격 `~/pitwall-perf-m7/graph` · `files`(clone, commit-graph). 원격 체크아웃이 로컬 프로젝트와 같은 저장소여야 묶음에 더해진다(M7-10) |
 
 ## 5. 남은 측정 — 무엇이 필요한가
 
 - **① (이 기기)**: 기준선 조건에서 `mise run perf-m7 -- --max-load 4.5 --only empty,idle-procs,idle-remote`(번들 빌드 포함). 앱이 앞에 뜨고 키 · 마우스 입력은 보내지 않는다.
-- **② macOS · ⑤ SSH**: 맥미니 주소, 호스트 키를 이 기기 `~/.ssh/known_hosts` 에, macOS arm64 `relay` 프로필 바이너리(`mise run relay-build`). 맥미니에 `sha256sum` 이 있어야 한다(설치 확인이 쓴다 — 없으면 `live_relay_ready` 가 실패로 알린다). `mise run perf-m7 -- --remote <user@host> --relay-bin target/relay-dist/pitwall-relay-<판>-macos-aarch64 --only relay-footprint,relay-reattach,stream-fixture`.
+- **② macOS · ⑤ SSH**(2단계에서 잼 — 아래는 다시 잴 때): 맥미니 주소, 호스트 키를 이 기기 `~/.ssh/known_hosts` 에, macOS arm64 `relay` 프로필 바이너리(`mise run relay-build`). 맥미니에 `sha256sum` 이 있어야 한다(설치 확인이 쓴다 — 없으면 `live_relay_ready` 가 실패로 알린다). `mise run perf-m7 -- --remote <user@host> --relay-bin target/relay-dist/pitwall-relay-<판>-macos-aarch64 --only relay-footprint,relay-reattach,stream-fixture`.
 - **② Linux 판정**: fat LTO 로 지은 배포물(위 §2).
-- **③ · ④**: 앱이 원격 호스트에 붙어 그 체크아웃의 탭 · git 그래프 · 퍼지 검색을 여는 앱 안 시나리오(`apps/desktop/src/perf-scenario*.ts` 꼴)와 그것을 띄우는 드라이버 단계.
+- **③ · ④**: 측정 번들에 「로컬 네트워크」 허용을 준 뒤(§6) `mise run perf-m7 -- --remote <user@host> --only stream-fixture,remote-typing,remote-git-graph,remote-fuzzy`(측정 번들 · `pw-perf-m7` 을 짓는다 — 짓고 나면 허용을 다시 받는다). 앱이 앞에 뜬다(키 · 마우스 입력은 보내지 않는다 — 웹뷰 안 이벤트). 앱 쪽(이 기기)은 기준선 조건(①과 같다)에서만 판정한다.
+
+## 6. 2단계 — 앱 안 원격 시나리오를 돌려 본 것(판정 안 함 — 이 기기 조건)
+
+| 실행(시각) | 결과 | 기록 |
+| --- | --- | --- |
+| `222000` | `local_typing` ✓(dispatch p50 1 ms · 최대 3 ms, 막힘 최대 16 ms · 50 ms 넘는 것 0, 300키 5,001줄 파일) → `remote_connected` ✓ **7.1 s**(ssh → install → handshake — 개발 Relay 를 처음 올리고 SSH 페어링까지) → `remote_member_added` ✓ 98 ms → `checkout_switched` ✗ 5분 시간 초과 | [`…-remote-typing-short-222000.json`](2026-11-26-m7-perf-remote-typing-short-222000.json), 픽스처 [`…-stream-fixture-short-222000`](2026-11-26-m7-perf-stream-fixture-short-222000.summary.md), 조건 [`…-conditions-short-222000.json`](2026-11-26-m7-perf-conditions-short-222000.json). 이 기기 load 16.9 |
+| `223441`(앞 둘 `223105` · `223216` 도 같아 결과 파일은 지웠다) | `remote_connected` ✗ — 연결 로그 「ssh: connect to host byeonghyeon-ui-macmini.local port 22: Undefined error: 0」 | [`…-remote-typing-short-223441.json`](2026-11-26-m7-perf-remote-typing-short-223441.json) |
+
+- **체크아웃 바꾸기가 멈춘 까닭(추정 · 고침 · 실기 미확인).** 시나리오는 원격 트리의 행을 창 안 꼴(`pitwall-remote://<머신>/…`)의 `data-path` 로만 알아봤다. 파일 트리는 활성 체크아웃 연결이 돌려준 그 머신의 경로(`/Users/…/pitwall-perf-m7/graph/perf`)를 그대로 쓴다(`file-tree/project-view.tsx` — `fs.list` 의 경로). 원격 체크아웃 뿌리(시나리오 인자) 아래의 행도 원격으로 보게 고쳤고(`remoteTreeRow`), 다시 멈추면 시간 초과 글에 활성 체크아웃 열쇠와 트리 행 셋을 싣는다.
+- **로컬 네트워크 허용.** macOS 는 앱(과 앱이 띄운 `ssh`)이 LAN 주소에 붙을 때 그 앱의 「로컬 네트워크」 허용을 요구한다. 허용이 없거나 거절되면 `ssh` 가 「connect to host … port 22: Undefined error: 0」 으로 끝난다 — 사람에게는 원인이 보이지 않는다(Pitwall 은 「ssh could not connect」 로만 보인다). 같은 명령을 터미널에서 돌리면 붙는다(터미널 앱의 허용). 측정 번들은 ad-hoc 서명이라 **다시 지을 때마다 서명이 바뀌어 허용이 풀린다**(첫 번들 `222000` 은 붙었고, 다시 지은 번들은 세 번 모두 막혔다). 사람이 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크」 에서 측정 번들을 켜야 한다.
+- **제품 쪽 후속(이월 메모에 넣을 문장).** 「macOS 에서 LAN 원격 호스트에 붙을 때 `ssh` 가 `connect to host … : Undefined error: 0`(EHOSTUNREACH 없이 errno 0)으로 끝나면 로컬 네트워크 개인정보 차단으로 알아보고, 연결 진단(웰컴 「원격」 · 체크아웃 추가)에 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켜세요」 안내를 띄운다(`pw_remote` 의 `RemoteFailureKind` 에 그 갈래 — M7-08 진단). 서명이 바뀌는 판 올림 뒤에도 허용이 풀릴 수 있다.」
+- **맥미니에 남긴 것.** 실행마다 끝에 정리했다: 시작 때 없던 `~/.local/share/pitwall` · `~/.config/pitwall` · `~/.local/state/pitwall` 을 지우고, 시작 때 있던 `~/.cache/pitwall`(사람의 Pitwall 캐시 — `registry/` 하나)은 새 최상위 항목이 없어 지운 것이 없고 지문이 시작과 같았다(「바뀜」 없음). `~/pitwall-perf-m7`(픽스처 · 측정 자리 — 222000 끝에 201,220 KiB, 그 뒤 108,664 KiB)을 지웠다. 정리 뒤 남은 경로 없음 · `pgrep -f pitwall-relay` 빈 것(조건 파일의 `remoteCleanup`). ② · ⑤ 실행(`215509`)은 정리를 넣기 전이라 `~/pitwall-perf-m7/t-measure-*`(92,556 KiB)가 남았다가 다음 실행 끝에 함께 지워졌다.
+- **사람의 키체인.** 측정 번들은 측정 모드에서 기기 키를 메모리에만 둔다. 실행 전 로그인 키체인의 「Pitwall Device Key」 항목 0개, `222000` 이 붙은(페어링한) 뒤에도 0개(`security dump-keychain` 의 서비스 이름 세기).

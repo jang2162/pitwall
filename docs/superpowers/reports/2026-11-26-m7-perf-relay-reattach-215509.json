@@ -1,0 +1,41 @@
+{
+  "schema": "pitwall-perf-m7/1",
+  "kind": "relay-reattach",
+  "remote": {
+    "load": "{ 1.99 1.95 1.89 }",
+    "uname": "Darwin arm64"
+  },
+  "runs": [
+    {
+      "connected_ms_upper": 163.623166,
+      "cut": "kill ssh",
+      "index": 0,
+      "output_resumed_ms": 163.60250000000002,
+      "same_link": true
+    },
+    {
+      "connected_ms_upper": 167.075917,
+      "cut": "kill ssh",
+      "index": 1,
+      "output_resumed_ms": 167.05479200000002,
+      "same_link": true
+    },
+    {
+      "connected_ms_upper": 170.190125,
+      "cut": "kill ssh",
+      "index": 2,
+      "output_resumed_ms": 170.168667,
+      "same_link": true
+    }
+  ],
+  "summary": {
+    "reattach": {
+      "runs": 3,
+      "median_ms": 167.05479200000002,
+      "min_ms": 163.60250000000002,
+      "max_ms": 170.168667,
+      "same_link": true
+    }
+  },
+  "target": "jang2162@byeonghyeon-ui-Macmini.local:22"
+}

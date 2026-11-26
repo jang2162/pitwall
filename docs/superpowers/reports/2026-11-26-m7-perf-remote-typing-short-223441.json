@@ -1,0 +1,57 @@
+{
+  "app": "target/release/perf-m7-remote/Pitwall.app",
+  "definition": "per run a fresh measurement bundle (release + cargo feature perf-remote) on the local repository (untrusted); the in-app scenario measures the local checkout, connects the remote host over SSH (installing the dev relay and pairing on first contact), adds the remote checkout of the same repository to the window's bundle, switches the active checkout to it and measures it the same way (apps/desktop/src/perf-scenario-remote.ts)",
+  "environment": {
+    "commit": "99495fa9939d21123922ff52edb022742155f05b",
+    "dirty": true,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "kind": "remote-typing",
+  "project": "/Users/jang2162/orca/workspaces/pitwall/m7-26b/target/perf-git/graph",
+  "remote": "jang2162@byeonghyeon-ui-Macmini.local:22",
+  "remote_path": "/Users/jang2162/pitwall-perf-m7/graph",
+  "runs": [
+    {
+      "cold_start_ms": 2098.781982421875,
+      "done": false,
+      "error": "{\"message\":\"the link failed: {\\\"kind\\\":\\\"ssh\\\",\\\"message\\\":\\\"ssh could not connect\\\",\\\"stage\\\":\\\"ssh\\\"}; log: ssh: connecting to perf-remote (ssh jang2162@byeonghyeon-ui-Macmini.local:22) | ssh: ssh: connecting and probing the remote platform | ssh: Ssh failed: ssh could not connect\\nssh: connect to host byeonghyeon-ui-macmini.local port 22: Undefined error: 0\",\"step\":\"remote_connected\"}",
+      "hidden": false,
+      "index": 0,
+      "load1_end": 15.51,
+      "load1_start": 20.52,
+      "marks": {
+        "local_typing": {
+          "blocks": {
+            "maxMs": 14,
+            "over50": 0,
+            "samples": 3894
+          },
+          "dispatchMaxMs": 2,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "scenario_error": {
+          "message": "the link failed: {\"kind\":\"ssh\",\"message\":\"ssh could not connect\",\"stage\":\"ssh\"}; log: ssh: connecting to perf-remote (ssh jang2162@byeonghyeon-ui-Macmini.local:22) | ssh: ssh: connecting and probing the remote platform | ssh: Ssh failed: ssh could not connect\nssh: connect to host byeonghyeon-ui-macmini.local port 22: Undefined error: 0",
+          "step": "remote_connected"
+        }
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m7/1",
+  "summary": {
+    "completed": 0,
+    "connect_ms": [],
+    "errors": [
+      "{\"message\":\"the link failed: {\\\"kind\\\":\\\"ssh\\\",\\\"message\\\":\\\"ssh could not connect\\\",\\\"stage\\\":\\\"ssh\\\"}; log: ssh: connecting to perf-remote (ssh jang2162@byeonghyeon-ui-Macmini.local:22) | ssh: ssh: connecting and probing the remote platform | ssh: Ssh failed: ssh could not connect\\nssh: connect to host byeonghyeon-ui-macmini.local port 22: Undefined error: 0\",\"step\":\"remote_connected\"}"
+    ],
+    "local": [],
+    "remote": [],
+    "runs": 1
+  }
+}

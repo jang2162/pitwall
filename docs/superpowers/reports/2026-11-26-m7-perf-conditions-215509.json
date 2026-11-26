@@ -1,0 +1,29 @@
+{
+  "started": "2026-11-26T12:55:09.941Z",
+  "commit": "ee66c84aee57ccee409250a96f0e561778446cd7",
+  "dirty": true,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 15,
+  "target": "jang2162@byeonghyeon-ui-Macmini.local:22",
+  "relayBin": "/Users/jang2162/orca/workspaces/pitwall/m7-26b/target/relay-dist/pitwall-relay-0.0.0-macos-aarch64",
+  "steps": [
+    {
+      "kind": "relay-footprint",
+      "startedAt": "2026-11-26T12:55:10.164Z",
+      "loadAtStart": "{ 8.01 13.92 18.15 }",
+      "exit": 0,
+      "endedAt": "2026-11-26T12:56:56.316Z",
+      "loadAtEnd": "{ 12.44 14.70 18.02 }"
+    },
+    {
+      "kind": "relay-reattach",
+      "startedAt": "2026-11-26T12:56:56.319Z",
+      "loadAtStart": "{ 12.44 14.70 18.02 }",
+      "exit": 0,
+      "endedAt": "2026-11-26T12:57:11.837Z",
+      "loadAtEnd": "{ 10.65 14.19 17.78 }"
+    }
+  ],
+  "ended": "2026-11-26T12:57:11.841Z"
+}

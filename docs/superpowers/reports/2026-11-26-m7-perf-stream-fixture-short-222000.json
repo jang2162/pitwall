@@ -1,0 +1,14 @@
+{
+  "schema": "pitwall-perf-m7/1",
+  "kind": "stream-fixture",
+  "target": "jang2162@byeonghyeon-ui-Macmini.local:22",
+  "graph": {
+    "commits": 99840,
+    "files": 11002
+  },
+  "files": {
+    "commits": 1,
+    "files": 100000
+  },
+  "path": "~/pitwall-perf-m7"
+}

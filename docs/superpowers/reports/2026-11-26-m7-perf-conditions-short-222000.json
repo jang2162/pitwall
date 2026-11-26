@@ -1,0 +1,145 @@
+{
+  "started": "2026-11-26T13:20:00.567Z",
+  "commit": "4f20d49c5642c0fab728ae3d0dd43b6e74f44661",
+  "dirty": true,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 60,
+  "target": "jang2162@byeonghyeon-ui-Macmini.local:22",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "stream-fixture",
+      "startedAt": "2026-11-26T13:20:01.158Z",
+      "loadAtStart": "{ 18.41 18.33 18.70 }",
+      "endedAt": "2026-11-26T13:20:19.420Z",
+      "loadAtEnd": "{ 16.90 18.03 18.58 }"
+    },
+    {
+      "kind": "remote-typing",
+      "startedAt": "2026-11-26T13:20:19.423Z",
+      "loadAtStart": [
+        16.9,
+        18.03,
+        18.58
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 76.6,
+          "pid": 50805,
+          "command": "/Users/jang2162/.npm/_npx/febab48ff478372d/node_modules/@colbymchenry/codegraph-darwin-arm64/node"
+        },
+        {
+          "cpu": 60.3,
+          "pid": 381,
+          "command": "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds"
+        },
+        {
+          "cpu": 59.2,
+          "pid": 38769,
+          "command": "/Applications/OpenClaw.app/Contents/MacOS/OpenClaw"
+        },
+        {
+          "cpu": 35.8,
+          "pid": 717,
+          "command": "/usr/libexec/trustd"
+        },
+        {
+          "cpu": 21.5,
+          "pid": 84294,
+          "command": "/Users/jang2162/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/rustc"
+        },
+        {
+          "cpu": 21.3,
+          "pid": 84284,
+          "command": "/Users/jang2162/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/rustc"
+        },
+        {
+          "cpu": 20.8,
+          "pid": 84310,
+          "command": "/Users/jang2162/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/rustc"
+        }
+      ],
+      "hidIdleAtStart": 339,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-typing",
+        "--project",
+        "target/perf-git/graph",
+        "--remote",
+        "jang2162@byeonghyeon-ui-Macmini.local:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/graph",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "1",
+        "--out",
+        "target/perf/m7-remote-typing-short-2026-11-26-222000"
+      ],
+      "exit": 3,
+      "endedAt": "2026-11-26T13:26:03.286Z",
+      "loadAtEnd": "{ 22.38 29.68 24.20 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall"
+    ],
+    "killed": [],
+    "fixtureKiB": 201220,
+    "left": [],
+    "relayProcesses": [],
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-11-26T13:26:07.704Z"
+}
