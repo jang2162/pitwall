@@ -28,6 +28,9 @@ export const PERF_SCENARIOS = [
   "classes",
   "run-flood",
   "debug-end",
+  "remote-typing",
+  "remote-git-graph",
+  "remote-fuzzy",
 ] as const;
 export type PerfScenario = (typeof PERF_SCENARIOS)[number];
 
@@ -37,6 +40,13 @@ export function perfScenarioRequested(search: string): PerfScenario | undefined 
   if (params.get("perf") !== "1") return undefined;
   const name = params.get("perfScenario");
   return PERF_SCENARIOS.find((s) => s === name);
+}
+
+/** 측정하는 쪽이 시나리오에 준 인자(`perfArg` — src-tauri/src/perf.rs `SCENARIO_ARG_ENV`). 측정 모드가 아니면 없다. */
+export function perfScenarioArg(search: string): string | undefined {
+  const params = new URLSearchParams(search);
+  if (params.get("perf") !== "1") return undefined;
+  return params.get("perfArg") ?? undefined;
 }
 
 /** 문서의 가려짐. 시험은 가짜를 넘긴다. */

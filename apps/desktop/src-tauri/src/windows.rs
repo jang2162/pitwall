@@ -301,8 +301,9 @@ pub fn open_project_as<R: Runtime>(
         return Ok((window, false));
     }
     pending.reset(&label, (!open.is_empty()).then(|| open.clone()));
+    let perf = crate::perf::project_query(app);
     let mut query = vec![("project", project_id)];
-    query.extend(crate::perf::project_query(app));
+    query.extend(perf.iter().map(|(k, v)| (*k, v.as_str())));
     build_titled(
         app,
         WindowKind::Project,

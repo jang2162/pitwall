@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -10,13 +11,22 @@ import {
   FIXTURE_FILES,
   P13,
   PLACEHOLDER_HOST,
-  fixtureCommands,
+  REMOTE_APP,
+  REMOTE_FEATURE,
+  REMOTE_PITWALL_DIRS,
+  appSpawn,
+  fixtureCommand,
+  fixtureFiles,
   knownHostsQuery,
   measurements,
   parseArgs,
   parseMeasured,
+  parseCleanup,
   parseRemote,
   reattachSummary,
+  relayTomlCommand,
+  remoteCleanup,
+  remoteDirsProbe,
   relaySpawn,
   relayVerdict,
   reportCopies,
@@ -42,20 +52,34 @@ test("the default run is the M6 desktop steps, the configured-remote idle step a
   assert.equal(arg(by["idle-remote"].args, "--remote-host"), PLACEHOLDER_HOST);
   assert.ok(by["idle-remote"].args.includes("idle-procs"));
   assert.equal(by["relay-reattach"].runs, 3);
-  // 대상이 있으면 그 주소를 적고 픽스처 단계가 든다.
+  // 대상이 있으면 그 주소를 적고 픽스처 단계와 앱 안 원격 단계(③ · ④)가 든다.
   const remote = measurements({ short: true, remote: parseRemote("me@mini.local") });
   assert.deepEqual(
     remote.map((s) => s.kind),
-    ["empty", "idle-procs", "idle-remote", "relay-footprint", "relay-reattach", "stream-fixture"],
+    [
+      "empty",
+      "idle-procs",
+      "idle-remote",
+      "relay-footprint",
+      "relay-reattach",
+      "stream-fixture",
+      "remote-typing",
+      "remote-git-graph",
+      "remote-fuzzy",
+    ],
   );
   assert.equal(arg(remote[2].args, "--remote-host"), "mini.local");
   assert.equal(arg(remote[1].args, "--runs"), "1");
   assert.equal(remote[4].runs, 1);
-  // 「재지 않음」 단계는 고를 때만 들고, 모르는 이름은 거절한다.
   assert.deepEqual(
-    measurements({ only: ["remote-typing", "stream"] }).map((s) => s.where),
-    ["pending", "pending"],
+    remote.filter((s) => s.where === "app").map((s) => [s.repo, s.runs]),
+    [
+      ["graph", 1],
+      ["graph", 1],
+      ["files", 1],
+    ],
   );
+  assert.equal(measurements({ only: ["remote-fuzzy"] })[0].runs, 3);
   assert.throws(() => measurements({ only: ["nope"] }), /unknown step nope/);
 });
 
@@ -98,6 +122,7 @@ test("relay steps run the measurement test after the readiness check against the
     PW_TEST_RELAY_SSH_DIR: "d",
     PW_TEST_RELAY_BIN: "/r",
     PW_TEST_RELAY_CONTAINER: "c",
+    PW_TEST_RELAY_REMOTE_DIR: "pitwall-perf-m7",
     PW_PERF_RUNS: "3",
   });
   // SSH 대상(맥미니)은 컨테이너가 없다 — 시험은 ssh 를 죽여 끊는다.
@@ -136,22 +161,106 @@ test("the relay footprint is judged against the M7-P13 starting values", () => {
   );
 });
 
-test("the remote fixture makes a 100k-file tree and clones the graph repository from stdin", () => {
-  const c = fixtureCommands();
+test("the remote fixture clones each repository from a bundle on stdin", () => {
+  const c = fixtureCommand("graph");
   assert.equal(FIXTURE_FILES, 100_000);
-  assert.match(c.repo, /cat > "\$HOME\/pw-perf-m7"\/graph\.bundle/);
-  assert.match(c.repo, /commit-graph write --reachable/);
-  assert.match(c.files, /\$i -lt 100 \]; do mkdir/);
-  assert.match(c.files, /\$j -lt 1000 \]; do/);
-  // 작은 수로 실제로 돌려 본다(이 기기의 sh — HOME 을 임시 폴더로).
-  const home = fileURLToPath(new URL(`../target/perf-m7-test-${process.pid}/`, import.meta.url));
-  const r = spawnSync("sh", ["-c", fixtureCommands(2000).files], {
-    env: { ...process.env, HOME: home },
+  assert.match(c, /cat > "\$HOME\/pitwall-perf-m7"\/graph\.bundle/);
+  assert.match(c, /commit-graph write --reachable/);
+  // 실제로 돌려 본다(이 기기의 sh · git — HOME 을 임시 폴더로, 작은 저장소 하나).
+  const scratch = fileURLToPath(new URL(`../target/perf-m7-test-${process.pid}/`, import.meta.url));
+  const src = `${scratch}src`;
+  const sh = (cmd, opts = {}) => spawnSync("sh", ["-c", cmd], { encoding: "utf8", ...opts });
+  assert.equal(
+    sh(
+      `mkdir -p '${src}/a' && cd '${src}' && git init -q -b main && : > a/x.txt && : > y.txt && git add -A && git -c user.name=t -c user.email=t@t commit -qm one && git bundle create '${scratch}b' --all 2>/dev/null`,
+    ).status,
+    0,
+  );
+  const r = spawnSync("sh", ["-c", fixtureCommand("files")], {
+    env: { ...process.env, HOME: `${scratch}home` },
+    input: readFileSync(`${scratch}b`),
     encoding: "utf8",
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout.trim(), "2000");
-  spawnSync("rm", ["-rf", home]);
+  assert.equal(r.stdout.trim(), "1 2");
+  spawnSync("rm", ["-rf", scratch]);
+});
+
+test("the 100k-file repository has the names the fuzzy scenario looks for", () => {
+  const files = fixtureFiles();
+  assert.equal(files.length, 100_000);
+  assert.equal(new Set(files).size, 100_000);
+  const source = readFileSync(
+    new URL("../apps/desktop/src/perf-scenario-remote.ts", import.meta.url),
+    "utf8",
+  );
+  const queries = [...source.matchAll(/"(dir\d+\/file_\d{3}\.txt)"/g)].map((m) => m[1]);
+  assert.equal(queries.length, 10);
+  for (const q of queries) assert.ok(files.includes(q), q);
+});
+
+test("the in-app steps run the measurement bundle against the remote checkout of the same repository", () => {
+  const remote = parseRemote("me@mini.local");
+  const [typing, , fuzzy] = measurements({
+    only: ["remote-typing", "remote-git-graph", "remote-fuzzy"],
+  });
+  const s = appSpawn(typing, { remote, home: "/Users/me", identity: "/k" }, "target/perf/x");
+  assert.ok(s.command.endsWith("target/release/pw-perf-m7"));
+  assert.equal(arg(s.args, "--app"), REMOTE_APP);
+  assert.notEqual(REMOTE_APP, APP);
+  assert.equal(REMOTE_FEATURE, "perf-remote");
+  assert.ok(s.args.includes("remote-typing"));
+  assert.equal(arg(s.args, "--project"), "target/perf-git/graph");
+  assert.equal(arg(s.args, "--remote"), "me@mini.local:22");
+  assert.equal(arg(s.args, "--remote-path"), "/Users/me/pitwall-perf-m7/graph");
+  assert.equal(arg(s.args, "--relay-dist"), "target/relay-dist");
+  assert.equal(arg(s.args, "--out"), "target/perf/x");
+  assert.equal(arg(s.args, "--runs"), "3");
+  const f = appSpawn(fuzzy, { remote, home: "/Users/me", identity: "/k" }, "o");
+  assert.equal(arg(f.args, "--project"), "target/perf-m7-files");
+  assert.equal(arg(f.args, "--remote-path"), "/Users/me/pitwall-perf-m7/files");
+});
+
+test("the remote cleanup removes only what was not there at the start, and reports what is left", () => {
+  assert.deepEqual(REMOTE_PITWALL_DIRS, [
+    ".local/share/pitwall",
+    ".config/pitwall",
+    ".local/state/pitwall",
+    ".cache/pitwall",
+  ]);
+  const scratch = fileURLToPath(
+    new URL(`../target/perf-m7-clean-${process.pid}/`, import.meta.url),
+  );
+  const home = `${scratch}home`;
+  const sh = (cmd) =>
+    spawnSync("sh", ["-c", cmd], { env: { ...process.env, HOME: home }, encoding: "utf8" });
+  // 시작: .cache/pitwall 은 사람의 것(있었다), 나머지는 측정이 만든 것.
+  sh(
+    `mkdir -p "$HOME/.cache/pitwall/registry" "$HOME/.local/share/pitwall/relay" "$HOME/.config/pitwall/relay" "$HOME/pitwall-perf-m7/graph" && echo x > "$HOME/pitwall-perf-m7/graph/f"`,
+  );
+  assert.deepEqual(sh(remoteDirsProbe()).stdout.trim().split("\n"), [
+    ".local/share/pitwall",
+    ".config/pitwall",
+    ".cache/pitwall",
+  ]);
+  const created = [".local/share/pitwall", ".config/pitwall", ".local/state/pitwall"];
+  const out = parseCleanup(sh(remoteCleanup(created)).stdout);
+  assert.deepEqual(out.left, []);
+  assert.ok(out.fixtureKiB > 0);
+  assert.equal(sh(remoteDirsProbe()).stdout.trim(), ".cache/pitwall", "the human's folder stays");
+  assert.equal(sh(`ls "$HOME"`).stdout.includes("pitwall-perf-m7"), false);
+  // 지울 목록에 기본 자리 밖의 것은 받지 않는다.
+  assert.throws(() => remoteCleanup([".ssh"]), /not a measurement directory/);
+  // --keep-remote 는 지우지 않는다.
+  sh(`mkdir -p "$HOME/pitwall-perf-m7"`);
+  assert.deepEqual(parseCleanup(sh(remoteCleanup([], true)).stdout).left, ["pitwall-perf-m7"]);
+  // relay.toml 의 roots 는 측정 폴더 하나다.
+  sh(relayTomlCommand("/Users/me"));
+  assert.equal(
+    readFileSync(`${home}/.config/pitwall/relay/relay.toml`, "utf8"),
+    'schema = 1\nroots = ["/Users/me/pitwall-perf-m7"]\n',
+  );
+  spawnSync("rm", ["-rf", scratch]);
 });
 
 test("results are copied to dated m7 report names", () => {
@@ -181,7 +290,7 @@ test("--dry-run prints every step without measuring", () => {
       "--remote",
       "me@mini.local",
       "--only",
-      "idle-remote,relay-footprint,stream-fixture,stream",
+      "idle-remote,relay-footprint,stream-fixture,remote-git-graph",
     ],
     { encoding: "utf8" },
   );
@@ -191,5 +300,8 @@ test("--dry-run prints every step without measuring", () => {
   assert.match(lines[0], /^perf-m7: idle-remote: .*pw-perf-m6 .*--remote-host mini\.local/);
   assert.match(lines[1], /^perf-m7: relay-footprint on me@mini\.local:22: cargo nextest run/);
   assert.match(lines[2], /^perf-m7: stream-fixture on me@mini\.local:22: /);
-  assert.match(lines[3], /^perf-m7: stream: not measured — needs /);
+  assert.match(
+    lines[3],
+    /^perf-m7: remote-git-graph \(bundle with --features perf-remote\): .*pw-perf-m7 /,
+  );
 });

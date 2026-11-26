@@ -30,6 +30,7 @@
 import { EditorView } from "@codemirror/view";
 
 import { ROW_HEIGHT } from "./git/log/graph-render";
+import { perfScenarioArg } from "./perf-mark";
 import { type FrameWork, installFrameWork, scrollFrames } from "./perf-frames";
 
 export const SCENARIOS = [
@@ -44,6 +45,9 @@ export const SCENARIOS = [
   "classes",
   "run-flood",
   "debug-end",
+  "remote-typing",
+  "remote-git-graph",
+  "remote-fuzzy",
 ] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
@@ -86,6 +90,8 @@ export interface ScenarioEnv {
   watchBlocks(): BlockProbe;
   /** 「다 받았다」 로 볼, 행 수가 늘지 않은 시간. */
   settleMs?: number;
+  /** 측정하는 쪽이 준 인자(`perfArg` — 원격 시나리오의 원격 경로, src-tauri/src/perf.rs `SCENARIO_ARG_ENV`). */
+  arg?: string;
   /** Git 로그 · diff · 체크아웃(1~4)까지만 돈다 — 헤드리스 스모크(perf/git-log/scenario-bench.tsx)의 가짜 Host 에는 거터 · 커밋 목록이 없다. */
   logOnly?: boolean;
 }
@@ -222,25 +228,35 @@ const cmd9 = () =>
     cancelable: true,
   });
 
-async function gitLogOpen(env: ScenarioEnv) {
+/**
+ * ⌘9 로 Git 로그를 열어 첫 짧은 해시를 그린 뒤 다음 프레임까지를 잰다(1 — 원격 시나리오 perf-scenario-remote.ts 도 같은 방법으로 원격
+ * 체크아웃을 잰다). 표시는 부르는 쪽이 남긴다. `timeoutMs` 는 첫 행을 기다리는 시간.
+ */
+export async function openGitLog(env: ScenarioEnv, timeoutMs = 30_000) {
   const { doc } = env;
   const hash = watchFirstHash(env.now);
   try {
     const started = env.now();
     doc.body.dispatchEvent(cmd9());
-    const drawn = await until(env, "the first log row", hash.first, 30_000);
+    const drawn = await until(env, "the first log row", hash.first, timeoutMs);
     await env.work.frame();
     const list = doc.querySelector<HTMLElement>(LIST)!;
-    await env.report("git_log_open", {
+    const data = {
       openMs: ms(env.now() - started),
       firstDrawMs: ms(drawn.at - started),
       firstHash: drawn.text,
       viewport: { width: list.clientWidth, height: list.clientHeight },
-    });
-    return { list, started };
+    };
+    return { list, started, data };
   } finally {
     hash.restore();
   }
+}
+
+async function gitLogOpen(env: ScenarioEnv) {
+  const { list, started, data } = await openGitLog(env);
+  await env.report("git_log_open", data);
+  return { list, started };
 }
 
 /** 툴 윈도우를 위로 키운다: 목록에 포커스를 두고 ⌃⌥⇧↑ 를 높이가 세 번 연달아 그대로일 때까지(최대 `STRETCH_MAX` 번) 넣는다. */
@@ -404,6 +420,13 @@ async function gutterMark(env: ScenarioEnv, log: HTMLElement): Promise<EditorVie
 }
 
 async function typing(env: ScenarioEnv, view: EditorView) {
+  await env.report("typing", await typingStats(env, view));
+}
+
+/**
+ * 6 의 타이핑을 하고 잰 값을 돌려준다(표시는 부르는 쪽 — 원격 시나리오가 로컬 · 원격 탭을 같은 방법으로 잰다). 넣은 글자는 지운다.
+ */
+export async function typingStats(env: ScenarioEnv, view: EditorView) {
   const start = view.state.doc.line(TYPING_LINE).to;
   view.dispatch({ selection: { anchor: start } });
   await env.sleep(300);
@@ -424,13 +447,13 @@ async function typing(env: ScenarioEnv, view: EditorView) {
   // 넣은 글자를 지워 디스크와 같게 둔다 — 끌 때 미저장 확인이 뜨지 않게.
   view.dispatch({ changes: { from: start, to: start + TYPING_KEYS }, userEvent: "delete" });
   dispatch.sort((a, b) => a - b);
-  await env.report("typing", {
+  return {
     keys: TYPING_KEYS,
     lines: view.state.doc.lines,
     blocks,
     dispatchP50Ms: ms(dispatch[Math.floor(dispatch.length / 2)]!),
     dispatchMaxMs: ms(dispatch.at(-1)!),
-  });
+  };
 }
 
 const COMMIT_LIST = "[data-commit-list]";
@@ -563,6 +586,15 @@ export async function runScenario(
       // DB 시나리오(perf-scenario-db.ts)는 그때 불러온다.
       const db = await import("./perf-scenario-db");
       await (scenario === "db" ? db.runDbScenario(env) : db.runDbIdleScenario(env));
+    } else if (
+      scenario === "remote-typing" ||
+      scenario === "remote-git-graph" ||
+      scenario === "remote-fuzzy"
+    ) {
+      // 원격 체크아웃 시나리오(perf-scenario-remote.ts, M7-26 ③ · ④)도 그때 불러온다.
+      const remote = await import("./perf-scenario-remote");
+      env.arg = perfScenarioArg(window.location.search);
+      await remote.runRemoteScenario(env, scenario);
     } else if (scenario === "run-flood" || scenario === "debug-end") {
       // 실행 · 디버그 시나리오(perf-scenario-run.ts, M6-22)도 그때 불러온다.
       const run = await import("./perf-scenario-run");

@@ -30,6 +30,10 @@ pub const PARENT_ENV: &str = "PITWALL_PERF_PARENT";
 /// 프로젝트 창이 첫 프레임 뒤에 돌릴 시나리오. 측정 모드([`MARK_ENV`])에서만 읽는다.
 pub const SCENARIO_ENV: &str = "PITWALL_PERF_SCENARIO";
 
+/// 시나리오의 인자 하나(원격 시나리오의 원격 체크아웃 경로 — src/perf-scenario-remote.ts). 시나리오가 있을 때만 읽고
+/// [`scenario_arg`] 를 지난 값만 창 주소(`perfArg`)에 붙는다.
+pub const SCENARIO_ARG_ENV: &str = "PITWALL_PERF_SCENARIO_ARG";
+
 /// 아는 시나리오(src/perf-scenario.ts 의 `SCENARIOS` — `db` · `db-idle` 은 src/perf-scenario-db.ts, `lsp` 부터 `classes` 까지는
 /// src/perf-scenario-lsp.ts, `run-flood` · `debug-end` 는 src/perf-scenario-run.ts). 모르는 이름은 무시한다 — 창 주소에는 이 목록의 값만 들어간다.
 pub const SCENARIOS: &[&str] = &[
@@ -44,6 +48,9 @@ pub const SCENARIOS: &[&str] = &[
     "classes",
     "run-flood",
     "debug-end",
+    "remote-typing",
+    "remote-git-graph",
+    "remote-fuzzy",
 ];
 
 /// 시나리오가 남기는 표시 이름(src/perf-scenario.ts · src/perf-scenario-db.ts · src/perf-scenario-lsp.ts 의 `env.report` — 시험이 그 두 파일과 같은지 본다). 하네스가 판정에 쓰는
@@ -96,6 +103,16 @@ pub const SCENARIO_EVENTS: &[&str] = &[
     "debug_starting",
     "debug_running",
     "debug_ended",
+    // 원격 체크아웃 시나리오(M7-26 ③ · ④, src/perf-scenario-remote.ts).
+    "local_typing",
+    "remote_typing",
+    "local_git_graph",
+    "remote_git_graph",
+    "local_fuzzy",
+    "remote_fuzzy",
+    "remote_connected",
+    "remote_member_added",
+    "checkout_switched",
 ];
 
 /// 시나리오 표시 하나의 `data` 상한(JSON 바이트). 가장 큰 것(스크롤 통계)이 1 KiB 남짓이다.
@@ -107,11 +124,15 @@ const QUERY: (&str, &str) = ("perf", "1");
 /// 시나리오를 알리는 쿼리 이름(src/perf-mark.tsx 의 `perfScenarioRequested`).
 const SCENARIO_QUERY: &str = "perfScenario";
 
+/// 시나리오 인자의 쿼리 이름(src/perf-mark.tsx 의 `perfScenarioArg`).
+const SCENARIO_ARG_QUERY: &str = "perfArg";
+
 /// 표시 파일. `None` 이면 측정 모드가 아니다.
 pub struct PerfMarks {
     file: Option<PathBuf>,
     parent: Option<u32>,
     scenario: Option<&'static str>,
+    scenario_arg: Option<String>,
 }
 
 impl PerfMarks {
@@ -123,10 +144,13 @@ impl PerfMarks {
         let scenario = file
             .as_ref()
             .and_then(|_| scenario_named(&std::env::var(SCENARIO_ENV).ok()?));
+        let scenario_arg =
+            scenario.and_then(|_| scenario_arg(std::env::var(SCENARIO_ARG_ENV).ok()?));
         Self {
             file,
             parent,
             scenario,
+            scenario_arg,
         }
     }
 
@@ -136,6 +160,7 @@ impl PerfMarks {
             file,
             parent: None,
             scenario: None,
+            scenario_arg: None,
         }
     }
 
@@ -172,6 +197,12 @@ fn scenario_named(name: &str) -> Option<&'static str> {
     SCENARIOS.iter().copied().find(|s| *s == name)
 }
 
+/// 창 주소에 붙일 시나리오 인자: 1 ~ 1024 바이트, 제어 문자 없음. 아니면 없다.
+fn scenario_arg(value: String) -> Option<String> {
+    (!value.is_empty() && value.len() <= 1024 && !value.chars().any(char::is_control))
+        .then_some(value)
+}
+
 /// 표시 한 줄(개행 포함). 형식은 `crates/pw-perf` 의 `Mark` 가 읽는다. `data` 는 있을 때만 싣는다.
 fn mark_line(
     event: &str,
@@ -193,12 +224,18 @@ fn mark_line(
 }
 
 /// 프로젝트 창 주소에 더할 쿼리. 측정 모드가 아니면 없다.
-pub fn project_query<R: Runtime>(app: &AppHandle<R>) -> Vec<(&'static str, &'static str)> {
+pub fn project_query<R: Runtime>(app: &AppHandle<R>) -> Vec<(&'static str, String)> {
     let Some(marks) = app.try_state::<PerfMarks>().filter(|m| m.file.is_some()) else {
         return Vec::new();
     };
-    let mut query = vec![QUERY];
-    query.extend(marks.scenario.map(|s| (SCENARIO_QUERY, s)));
+    let mut query = vec![(QUERY.0, QUERY.1.to_owned())];
+    query.extend(marks.scenario.map(|s| (SCENARIO_QUERY, s.to_owned())));
+    query.extend(
+        marks
+            .scenario
+            .and(marks.scenario_arg.clone())
+            .map(|a| (SCENARIO_ARG_QUERY, a)),
+    );
     query
 }
 
@@ -303,6 +340,7 @@ mod tests {
             include_str!("../../src/perf-scenario-db.ts"),
             include_str!("../../src/perf-scenario-lsp.ts"),
             include_str!("../../src/perf-scenario-run.ts"),
+            include_str!("../../src/perf-scenario-remote.ts"),
         ];
         let mut used: Vec<&str> = sources
             .iter()
@@ -408,7 +446,7 @@ mod tests {
 
         let app = tauri::test::mock_app();
         app.manage(PerfMarks::at(Some(PathBuf::from("/tmp/marks.jsonl"))));
-        assert_eq!(project_query(app.handle()), [("perf", "1")]);
+        assert_eq!(project_query(app.handle()), [("perf", "1".to_owned())]);
     }
 
     /// 시나리오는 측정 모드에서만, 아는 이름만 주소에 붙는다.
@@ -423,10 +461,11 @@ mod tests {
             file: Some(PathBuf::from("/tmp/marks.jsonl")),
             parent: None,
             scenario: Some("git"),
+            scenario_arg: None,
         });
         assert_eq!(
             project_query(app.handle()),
-            [("perf", "1"), ("perfScenario", "git")]
+            [("perf", "1".to_owned()), ("perfScenario", "git".to_owned())]
         );
 
         let app = tauri::test::mock_app();
@@ -434,7 +473,44 @@ mod tests {
             file: None,
             parent: None,
             scenario: Some("git"),
+            scenario_arg: Some("/x".into()),
         });
         assert_eq!(project_query(app.handle()), []);
+    }
+
+    /// 시나리오 인자(M7-26 원격 시나리오의 원격 경로)는 측정 모드 · 시나리오가 있을 때만, 제어 문자 없는 1 ~ 1024 바이트만 붙는다.
+    #[test]
+    fn a_scenario_argument_joins_only_with_a_scenario() {
+        assert_eq!(
+            scenario_arg("/home/p/graph".into()).as_deref(),
+            Some("/home/p/graph")
+        );
+        assert_eq!(scenario_arg(String::new()), None);
+        assert_eq!(scenario_arg("/a\nb".into()), None);
+        assert_eq!(scenario_arg("x".repeat(1025)), None);
+
+        let app = tauri::test::mock_app();
+        app.manage(PerfMarks {
+            file: Some(PathBuf::from("/tmp/marks.jsonl")),
+            parent: None,
+            scenario: Some("remote-typing"),
+            scenario_arg: Some("/home/p/graph".into()),
+        });
+        assert_eq!(
+            project_query(app.handle()),
+            [
+                ("perf", "1".to_owned()),
+                ("perfScenario", "remote-typing".to_owned()),
+                ("perfArg", "/home/p/graph".to_owned())
+            ]
+        );
+        let app = tauri::test::mock_app();
+        app.manage(PerfMarks {
+            file: Some(PathBuf::from("/tmp/marks.jsonl")),
+            parent: None,
+            scenario: None,
+            scenario_arg: Some("/home/p/graph".into()),
+        });
+        assert_eq!(project_query(app.handle()), [("perf", "1".to_owned())]);
     }
 }

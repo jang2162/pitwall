@@ -137,7 +137,7 @@ impl Site {
     fn new(name: &str) -> Self {
         let remote = Remote::from_env();
         let home = remote.sh("printf %s \"$HOME\"");
-        let base = format!("{home}/t-{name}");
+        let base = format!("{}/t-{name}", site_root(&home));
         // 앞 실행이 남긴 데몬 · 파일을 치운다(같은 컨테이너로 다시 돌릴 때).
         remote.sh(&format!(
             "{}; rm -rf '{base}' && mkdir -p '{base}/work'",
@@ -247,6 +247,26 @@ impl Site {
             remote: self.remote.clone(),
             command: self.relay("proxy"),
         })
+    }
+}
+
+/// 원격 시험 자리들의 뿌리: `PW_TEST_RELAY_REMOTE_DIR`(원격 `$HOME` 아래 상대 경로 — 측정 하네스가 사람 기기의 한 폴더에 모은다,
+/// `scripts/perf-m7.mjs` 의 `REMOTE_FIXTURE`), 없으면 `$HOME`. 글자는 `[A-Za-z0-9._-]` 만 받는다(원격 셸의 작은따옴표 안에 든다).
+fn site_root(home: &str) -> String {
+    match std::env::var("PW_TEST_RELAY_REMOTE_DIR")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
+        Some(dir) => {
+            assert!(
+                dir.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                    && !dir.starts_with('.'),
+                "PW_TEST_RELAY_REMOTE_DIR must be one plain folder name under $HOME, got {dir:?}"
+            );
+            format!("{home}/{dir}")
+        }
+        None => home.to_owned(),
     }
 }
 

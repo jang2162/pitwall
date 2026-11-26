@@ -21,3 +21,8 @@ url = "2.5.8"
 [target."cfg(target_os = \"macos\")".dependencies]
 # 프로세스 목록 · `phys_footprint` · responsible pid · sysctl.
 libc = "0.2.190"
+
+[dev-dependencies]
+# `pw-perf-m7` 의 원격 호스트 설정 글이 앱의 읽기(`pw_link::remote_hosts`)를 그대로 지나는지 본다 — 둘 다 워크스페이스에 이미 있다.
+pw-link = { path = "../pw-link", features = ["bootstrap"] }
+toml = "1.1.8"

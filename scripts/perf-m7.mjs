@@ -13,9 +13,17 @@
 //      apps/relay/tests/live.rs 의 측정 시험을 SSH 대상에서 돈다. 대상은 `--remote`(맥미니 등 — `~/.ssh/known_hosts` 에 호스트 키가
 //      있어야 한다, 키는 `--identity`) 또는 없으면 relay-live 컨테이너(scripts/relay-live.mjs 와 같은 이미지 · 키 만들기). `--relay-bin`
 //      은 그 대상의 OS · 아키텍처 바이너리(컨테이너는 도커 호스트 아키텍처의 Linux musl). 이 단계는 화면을 기다리지 않고 load 를 적는다.
-//   ③ `remote-typing` · ④ `stream` 은 앱이 원격 체크아웃을 여는 앱 안 시나리오가 아직 없어 **재지 않는다**(「남음」 으로 적는다).
-//      ④ 의 픽스처는 `stream-fixture` 가 원격에 만든다(10만 커밋 저장소 — `mise run perf-git-repos` 의 graph 를 git bundle 로 올려
-//      clone, 10만 파일 폴더 — 원격 셸로).
+//   ③ `remote-typing` · ④ `remote-git-graph` · `remote-fuzzy`(`--remote` 때만)는 앱 안 시나리오(apps/desktop/src/perf-scenario-remote.ts
+//      — 같은 창에서 로컬 체크아웃을 재고 원격 체크아웃으로 바꿔 같은 방법으로 잰다)를 `pw-perf-m7` 이 돈다. 앱은 **측정 번들**이다:
+//      제품 번들과 같은 release 빌드에 cargo feature `REMOTE_FEATURE` 만 켠 것(`REMOTE_APP` — 제품 번들 자리에는 남기지 않는다). 그
+//      feature 로 지은 앱만 `PITWALL_RELAY_DEV_DIST`(`target/relay-dist` — `mise run relay-build`)의 개발 Relay 를 원격에 올리고 측정
+//      모드에서 기기 키를 메모리에만 둔다(사람의 키체인에 쓰지 않는다). 픽스처는 `stream-fixture` 가 원격 `~/<REMOTE_FIXTURE>/` 에
+//      만든다(10만 커밋 저장소 — `mise run perf-git-repos` 의 graph, 10만 파일 저장소 — `filesFixture` 가 `FILES_REPO` 에 만든 것, 둘 다
+//      git bundle 로 올려 clone).
+//   원격(`--remote`)에는 `~/<REMOTE_FIXTURE>/` 한 폴더에만 측정 파일을 둔다. 앱 안 단계는 앱의 설치기가 Relay 를 원격 기본 자리
+//   (`REMOTE_PITWALL_DIRS`)에 올리므로, 시작할 때 그 자리들이 **하나라도 있으면 측정 전에 멈춘다**(사람의 Pitwall 을 건드리지
+//   않게). 끝나면(성공 · 실패 모두) 원격의 Relay 데몬을 pid 로 끄고, 시작 때 없던 그 자리와 `~/<REMOTE_FIXTURE>/`(크기를 적고)를
+//   지운 뒤 남은 것이 없는지 조건 파일(`remoteCleanup`)에 적는다(`--keep-remote` 면 지우지 않는다).
 //   끝나면(실패해도) 끝난 단계마다 `result.json` · `summary.md` 를 `docs/superpowers/reports/<날짜>-m7-perf-<종류>[-short]-<시각>.…`
 //   로 복사하고 조건(커밋 · OS · 단계별 load · 대상)을 `…-m7-perf-conditions[-short]-<시각>.json` 에 남긴다.
 //
@@ -53,8 +61,24 @@ export const P13 = {
   stateMiB: 10,
 };
 /** 원격 픽스처 자리(원격 `$HOME` 아래). */
-export const REMOTE_FIXTURE = "pw-perf-m7";
+export const REMOTE_FIXTURE = "pitwall-perf-m7";
 export const FIXTURE_FILES = 100_000;
+/** 측정 번들의 cargo feature(apps/desktop/src-tauri/Cargo.toml 「features」 와 같은 이름 — scripts/perf-features.mjs 가 지킨다). */
+export const REMOTE_FEATURE = "perf-remote";
+/** 측정 번들 자리(제품 번들 `BUNDLE` 과 가른다). */
+export const REMOTE_APP = "target/release/perf-m7-remote/Pitwall.app";
+export const M7_DRIVER = "target/release/pw-perf-m7";
+/** 개발 Relay 폴더(`mise run relay-build` — `pw_release::relay::DEV_DIST_DIR`). */
+export const RELAY_DIST = "target/relay-dist";
+/** 10만 파일 저장소(로컬 — `filesFixture`). */
+export const FILES_REPO = "target/perf-m7-files";
+/** 앱의 설치기가 쓰는 원격 기본 자리(원격 `$HOME` 아래 — Relay 의 `AppPaths`, XDG 꼴). */
+export const REMOTE_PITWALL_DIRS = [
+  ".local/share/pitwall",
+  ".config/pitwall",
+  ".local/state/pitwall",
+  ".cache/pitwall",
+];
 
 export function parseArgs(argv) {
   const o = {
@@ -66,6 +90,7 @@ export function parseArgs(argv) {
     remote: undefined,
     identity: join(homedir(), ".ssh", "id_ed25519"),
     relayBin: undefined,
+    keepRemote: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -84,6 +109,7 @@ export function parseArgs(argv) {
     } else if (a === "--remote") o.remote = parseRemote(value());
     else if (a === "--identity") o.identity = resolve(value());
     else if (a === "--relay-bin") o.relayBin = resolve(value());
+    else if (a === "--keep-remote") o.keepRemote = true;
     else throw new Error(`unknown argument ${a}`);
   }
   return o;
@@ -132,20 +158,11 @@ export function measurements({ short, only, remote }) {
       runs: short ? 1 : 3,
     },
     { kind: "stream-fixture", where: "fixture" },
-    {
-      kind: "remote-typing",
-      where: "pending",
-      needs:
-        "an in-app scenario that connects a remote host and types into a tab of its checkout (the local `typing` scenario of perf-scenario.ts on a remote checkout)",
-    },
-    {
-      kind: "stream",
-      where: "pending",
-      needs:
-        "an in-app scenario that opens the remote 100k-commit graph and the 100k-file fuzzy search over the link (the fixture is ready after stream-fixture)",
-    },
+    { kind: "remote-typing", where: "app", repo: "graph", runs: short ? 1 : 3 },
+    { kind: "remote-git-graph", where: "app", repo: "graph", runs: short ? 1 : 3 },
+    { kind: "remote-fuzzy", where: "app", repo: "files", runs: short ? 1 : 3 },
   ];
-  if (!only) return all.filter((s) => s.where !== "pending" && (s.where !== "fixture" || remote));
+  if (!only) return all.filter((s) => (s.where !== "fixture" && s.where !== "app") || remote);
   for (const kind of only)
     if (!all.some((m) => m.kind === kind))
       throw new Error(`--only: unknown step ${kind} (${all.map((m) => m.kind).join(", ")})`);
@@ -160,6 +177,39 @@ export function stepSpawn(step, out) {
       args: ["run", "-q", "--release", "-p", "pw-perf", "--", ...step.args, "--out", out],
     };
   return { command: join(root, DRIVER), args: [...step.args, "--out", out] };
+}
+
+/** 앱 안 원격 단계(`pw-perf-m7`)의 명령. `home` 은 원격 `$HOME`, `remote` 는 parseRemote 의 것. */
+export function appSpawn(step, { remote, home, identity }, out) {
+  const local = step.repo === "graph" ? "target/perf-git/graph" : FILES_REPO;
+  return {
+    command: join(root, M7_DRIVER),
+    args: [
+      "--app",
+      REMOTE_APP,
+      step.kind,
+      "--project",
+      local,
+      "--remote",
+      `${remote.user}@${remote.host}:${remote.port}`,
+      "--remote-path",
+      `${home}/${REMOTE_FIXTURE}/${step.repo}`,
+      "--relay-dist",
+      RELAY_DIST,
+      "--ssh-arg",
+      "-i",
+      "--ssh-arg",
+      identity,
+      "--ssh-arg",
+      "-o",
+      "--ssh-arg",
+      "IdentitiesOnly=yes",
+      "--runs",
+      String(step.runs),
+      "--out",
+      out,
+    ],
+  };
 }
 
 /** Relay 단계: nextest 인자와 환경(`target` 은 { url, dir, container? }). 준비 확인(`live_relay_ready`)을 먼저 돈다(-j 1, 이름순). */
@@ -188,6 +238,8 @@ export function relaySpawn(step, target, relayBin) {
       PW_TEST_RELAY_SSH_DIR: target.dir,
       PW_TEST_RELAY_BIN: relayBin,
       PW_TEST_RELAY_CONTAINER: target.container ?? "",
+      // 원격의 시험 자리(`~/<이것>/t-<이름>`)를 픽스처와 같은 한 폴더에 모은다 — 사람이 쓰는 기기(맥미니)의 홈을 흩뜨리지 않게.
+      PW_TEST_RELAY_REMOTE_DIR: REMOTE_FIXTURE,
       PW_PERF_RUNS: String(step.runs),
     },
   };
@@ -255,13 +307,63 @@ export function relayMarkdown(kind, m, conditions) {
   return `${head}- restore → next run output: median ${s.median_ms?.toFixed(0)} ms (${s.min_ms?.toFixed(0)} – ${s.max_ms?.toFixed(0)}), ${s.runs} runs, same link every time ${s.same_link}\n\n| run | cut | restore → output ms | restore → Connected ms (upper) | same link |\n|---|---|---|---|---|\n${rows}\n`;
 }
 
-/** ④ 픽스처를 원격에 만드는 셸 명령 둘(저장소는 bundle 을 stdin 으로 받는다). */
-export function fixtureCommands(files = FIXTURE_FILES) {
+/** ④ 픽스처: 원격 `~/<REMOTE_FIXTURE>/<name>` 에 stdin 의 git bundle 을 clone 하는 셸 명령(끝에 커밋 수 · 파일 수를 낸다). */
+export function fixtureCommand(name) {
   const base = `"$HOME/${REMOTE_FIXTURE}"`;
+  return `set -e; mkdir -p ${base}; rm -rf ${base}/${name} ${base}/${name}.bundle; cat > ${base}/${name}.bundle; git clone -q ${base}/${name}.bundle ${base}/${name}; git -C ${base}/${name} commit-graph write --reachable; rm ${base}/${name}.bundle; echo "$(git -C ${base}/${name} rev-list --count HEAD) $(git -C ${base}/${name} ls-files | wc -l | tr -d ' ')"`;
+}
+
+/** 10만 파일 저장소의 경로들(`dir<i>/file_<jjj>.txt` — perf-scenario-remote.ts 의 `FUZZY_QUERIES` 가 이 꼴을 찾는다). */
+export function fixtureFiles(files = FIXTURE_FILES) {
+  const out = [];
+  for (let i = 0; i < files / 1000; i++)
+    for (let j = 0; j < 1000; j++) out.push(`dir${i}/file_${String(j).padStart(3, "0")}.txt`);
+  return out;
+}
+
+/** 원격 기본 자리 중 있는 것을 한 줄에 하나 내는 셸 명령. */
+export function remoteDirsProbe() {
+  return REMOTE_PITWALL_DIRS.map((d) => `if [ -e "$HOME/${d}" ]; then echo '${d}'; fi`).join("; ");
+}
+
+/**
+ * 끝 정리의 셸 명령: 그 머신의 측정 Relay 데몬(설치 자리 · 측정 자리의 바이너리)을 pid 로 끄고, `created`(시작 때 없던 기본 자리)와
+ * `~/<REMOTE_FIXTURE>`(크기를 먼저 낸다)를 지운 뒤 남은 것을 낸다. `keep` 이면 끄기만 한다.
+ */
+export function remoteCleanup(created, keep = false) {
+  for (const d of created)
+    if (!REMOTE_PITWALL_DIRS.includes(d)) throw new Error(`not a measurement directory: ${d}`);
+  const pattern = `$HOME/(${REMOTE_FIXTURE}/t-[^/]*|\\.local/share/pitwall/relay)/pitwall-relay`;
+  const lines = [
+    `pids=$(pgrep -f "${pattern}" || true); echo "killed: $pids"; if [ -n "$pids" ]; then kill $pids 2>/dev/null || true; sleep 1; kill -9 $pids 2>/dev/null || true; fi`,
+    `echo "fixture_kib: $(du -sk "$HOME/${REMOTE_FIXTURE}" 2>/dev/null | cut -f1)"`,
+  ];
+  if (!keep) {
+    for (const d of created) lines.push(`rm -rf "$HOME/${d}"`);
+    lines.push(`rm -rf "$HOME/${REMOTE_FIXTURE}"`);
+  }
+  lines.push(
+    `echo "left: $(for d in ${[...created, REMOTE_FIXTURE].join(" ")}; do [ -e "$HOME/$d" ] && printf '%s ' "$d"; done)"`,
+    `echo "relay_processes: $(pgrep -f pitwall-relay | tr '\\n' ' ')"`,
+  );
+  return lines.join("; ");
+}
+
+/** `remoteCleanup` 출력 읽기. */
+export function parseCleanup(text) {
+  const field = (name) =>
+    (text.split("\n").find((l) => l.startsWith(`${name}:`)) ?? "").slice(name.length + 1).trim();
   return {
-    repo: `set -e; mkdir -p ${base}; rm -rf ${base}/graph ${base}/graph.bundle; cat > ${base}/graph.bundle; git clone -q ${base}/graph.bundle ${base}/graph; git -C ${base}/graph commit-graph write --reachable; rm ${base}/graph.bundle; git -C ${base}/graph rev-list --count HEAD`,
-    files: `set -e; d=${base}/files; rm -rf "$d"; mkdir -p "$d"; cd "$d"; i=0; while [ $i -lt ${files / 1000} ]; do mkdir "dir$i"; j=0; while [ $j -lt 1000 ]; do : > "dir$i/file_$j.txt"; j=$((j+1)); done; i=$((i+1)); done; find . -type f | wc -l`,
+    killed: field("killed").split(/\s+/).filter(Boolean).map(Number),
+    fixtureKiB: Number(field("fixture_kib")) || 0,
+    left: field("left").split(/\s+/).filter(Boolean),
+    relayProcesses: field("relay_processes").split(/\s+/).filter(Boolean).map(Number),
   };
+}
+
+/** 원격 Relay 의 `relay.toml`(`roots` 는 측정 폴더 하나) 을 쓰는 셸 명령. */
+export function relayTomlCommand(home) {
+  return `mkdir -p "$HOME/.config/pitwall/relay" && printf '%s\\n' 'schema = 1' 'roots = ["${home}/${REMOTE_FIXTURE}"]' > "$HOME/.config/pitwall/relay/relay.toml"`;
 }
 
 /** 끝난 단계마다 보고서 폴더로 옮길 [원본, 대상] 쌍. */
@@ -365,6 +467,63 @@ function buildBundle() {
   }
 }
 
+/**
+ * 측정 번들(`REMOTE_FEATURE`)을 짓고 `REMOTE_APP` 으로 옮긴다. tauri 는 제품 번들과 같은 자리(`BUNDLE`)에 내므로 옮긴 뒤 그 자리를
+ * 지운다 — 측정 번들이 제품 번들 자리에 남아 섞이지 않게. `pw-perf` 의 바이너리(`pw-perf-m7`)도 짓는다.
+ */
+function buildRemoteBundle() {
+  const args = [
+    "--filter",
+    "@pitwall/desktop",
+    "tauri",
+    "build",
+    "--bundles",
+    "app",
+    "--features",
+    REMOTE_FEATURE,
+  ];
+  console.log(`perf-m7: pnpm ${args.join(" ")}`);
+  const r = spawnSync("pnpm", args, { cwd: root, stdio: "inherit" });
+  if (r.status !== 0)
+    throw new Error(`building the measurement bundle failed (exit ${r.status ?? r.signal})`);
+  const dest = join(root, REMOTE_APP);
+  rmSync(dest, { recursive: true, force: true });
+  mkdirSync(dirname(dest), { recursive: true });
+  must("ditto", [join(root, BUNDLE), dest]);
+  rmSync(join(root, BUNDLE), { recursive: true, force: true });
+  must("cargo", ["build", "--release", "-p", "pw-perf", "--bins"]);
+}
+
+/** `FILES_REPO` 에 10만 파일 저장소(커밋 하나)를 만든다. 이미 있으면 그대로(파일 수와 커밋을 본다). */
+function filesFixture() {
+  const dir = join(root, FILES_REPO);
+  const ok = run("git", ["-C", dir, "rev-parse", "-q", "--verify", "HEAD"]);
+  if (ok.status === 0) {
+    const n = Number(must("sh", ["-c", `git -C '${dir}' ls-files | wc -l`]).trim());
+    if (n === FIXTURE_FILES) return;
+  }
+  rmSync(dir, { recursive: true, force: true });
+  const files = fixtureFiles();
+  for (const f of files) {
+    const path = join(dir, f);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, "");
+  }
+  must("git", ["init", "-q", "-b", "main", dir]);
+  must("git", ["-C", dir, "add", "-A"]);
+  must("git", [
+    "-C",
+    dir,
+    "-c",
+    "user.name=perf",
+    "-c",
+    "user.email=perf@invalid",
+    "commit",
+    "-qm",
+    "100k files",
+  ]);
+}
+
 async function main(argv) {
   const o = parseArgs(argv);
   const steps = measurements(o);
@@ -397,15 +556,33 @@ async function main(argv) {
         );
       } else if (step.where === "fixture") {
         console.log(
-          `perf-m7: ${step.kind} on ${targetLabel}: git bundle of target/perf-git/graph → ~/${REMOTE_FIXTURE}/graph, ${FIXTURE_FILES} files → ~/${REMOTE_FIXTURE}/files`,
+          `perf-m7: ${step.kind} on ${targetLabel}: git bundles of target/perf-git/graph → ~/${REMOTE_FIXTURE}/graph and ${FILES_REPO} (${FIXTURE_FILES} files) → ~/${REMOTE_FIXTURE}/files`,
         );
-      } else console.log(`perf-m7: ${step.kind}: not measured — needs ${step.needs}`);
+      } else {
+        const s = appSpawn(
+          step,
+          { remote: o.remote, home: "<remote $HOME>", identity: o.identity },
+          outOf(step.kind),
+        );
+        console.log(
+          `perf-m7: ${step.kind} (bundle with --features ${REMOTE_FEATURE}): ${s.command} ${s.args.join(" ")}`,
+        );
+      }
     }
     return 0;
   }
   const local = steps.filter((s) => s.where === "local");
-  const relay = steps.filter((s) => s.where === "relay" || s.where === "fixture");
-  if (local.length && process.platform !== "darwin")
+  const apps = steps.filter((s) => s.where === "app");
+  const relay = steps.filter((s) => s.where !== "local");
+  if (apps.length && !o.remote)
+    throw new Error(
+      "the in-app remote steps need --remote (target/relay-dist has no Linux relay for the container)",
+    );
+  if (apps.length && !existsSync(join(root, RELAY_DIST, "relay-manifest.json")))
+    throw new Error(
+      `${RELAY_DIST}/relay-manifest.json is missing — run \`mise run relay-build\` first`,
+    );
+  if ((local.length || apps.length) && process.platform !== "darwin")
     throw new Error(`the local steps are macOS only; this is ${process.platform}`);
   if (steps.some((s) => s.where === "relay") && !o.relayBin)
     throw new Error("--relay-bin <relay binary for the target> is required");
@@ -433,14 +610,29 @@ async function main(argv) {
   const done = [];
   let worst = 0;
   let container;
+  let remote;
+  let target;
   try {
     // Relay 단계의 시험은 nextest 가 그 자리에서 짓는다(대상 URL 이 cfg 를 켠다 — apps/relay/build.rs).
     if (o.build && local.length) buildBundle();
+    if (o.build && apps.length) buildRemoteBundle();
     save();
-    let target;
     if (relay.length) {
-      if (o.remote) target = remoteTarget(o.remote, o.identity);
-      else {
+      if (o.remote) {
+        target = remoteTarget(o.remote, o.identity);
+        remote = { home: must("ssh", [...sshArgs(target), 'printf %s "$HOME"']).trim() };
+        // 앱 안 단계는 앱의 설치기가 원격 기본 자리를 쓴다 — 시작 때 하나라도 있으면 측정 전에 멈춘다(사람의 Pitwall 일 수 있다).
+        remote.existing = must("ssh", [...sshArgs(target), remoteDirsProbe()])
+          .split("\n")
+          .filter(Boolean);
+        conditions.remoteDirsAtStart = remote.existing;
+        save();
+        if (apps.length && remote.existing.length)
+          throw new Error(
+            `the remote already has ${remote.existing.map((d) => `~/${d}`).join(", ")} — the in-app steps would install a relay there; stopping before measuring (ask first)`,
+          );
+        remote.created = REMOTE_PITWALL_DIRS.filter((d) => !remote.existing.includes(d));
+      } else {
         if (!dockerAvailable())
           throw new Error(
             "docker is not available for the relay-live container (or give --remote)",
@@ -456,18 +648,32 @@ async function main(argv) {
     }
     for (const step of steps) {
       const out = outOf(step.kind);
-      if (step.where === "pending") {
-        console.error(`perf-m7: ${step.kind}: not measured — needs ${step.needs}`);
-        conditions.steps.push({ kind: step.kind, notMeasured: step.needs });
-        worst = Math.max(worst, 3);
-        save();
-        continue;
-      }
       const record = { kind: step.kind, startedAt: new Date().toISOString(), loadAtStart: load() };
       conditions.steps.push(record);
       if (step.where === "local") {
         Object.assign(record, await waitForStart(step.kind, maxLoad));
         const spawn = stepSpawn(step, out);
+        record.args = spawn.args;
+        save();
+        console.log(`perf-m7: ${step.kind}: ${spawn.command} ${spawn.args.join(" ")}`);
+        const r = spawnSync(spawn.command, spawn.args, { cwd: root, stdio: "inherit" });
+        record.exit = r.status;
+        if (r.status !== 0 && r.status !== 3)
+          throw new Error(
+            `${step.kind} failed (exit ${r.status ?? r.signal}); results stay in ${out}`,
+          );
+        if (r.status === 3) worst = Math.max(worst, 3);
+      } else if (step.where === "app") {
+        Object.assign(record, await waitForStart(step.kind, maxLoad));
+        if (!remote.relayToml) {
+          must("ssh", [...sshArgs(target), relayTomlCommand(remote.home)]);
+          remote.relayToml = true;
+        }
+        const spawn = appSpawn(
+          step,
+          { remote: o.remote, home: remote.home, identity: o.identity },
+          out,
+        );
         record.args = spawn.args;
         save();
         console.log(`perf-m7: ${step.kind}: ${spawn.command} ${spawn.args.join(" ")}`);
@@ -517,29 +723,37 @@ async function main(argv) {
           }),
         );
       } else {
-        const bundle = join(root, "target", "perf-m7-graph.bundle");
         if (!existsSync(join(root, "target/perf-git/graph")))
           throw new Error("target/perf-git/graph is missing — run `mise run perf-git-repos` first");
-        must("git", ["-C", "target/perf-git/graph", "bundle", "create", bundle, "--all"]);
-        const cmd = fixtureCommands();
-        const commits = must("ssh", [...sshArgs(target), cmd.repo], {
-          stdio: [openSync(bundle), "pipe", "pipe"],
-        }).trim();
-        const files = must("ssh", [...sshArgs(target), cmd.files]).trim();
-        rmSync(bundle, { force: true });
+        filesFixture();
+        const made = {};
+        for (const [name, from] of [
+          ["graph", "target/perf-git/graph"],
+          ["files", FILES_REPO],
+        ]) {
+          const bundle = join(root, "target", `perf-m7-${name}.bundle`);
+          must("git", ["-C", from, "bundle", "create", bundle, "--all"]);
+          const [commits, files] = must("ssh", [...sshArgs(target), fixtureCommand(name)], {
+            stdio: [openSync(bundle), "pipe", "pipe"],
+          })
+            .trim()
+            .split(/\s+/)
+            .map(Number);
+          rmSync(bundle, { force: true });
+          made[name] = { commits, files };
+        }
         mkdirSync(join(root, out), { recursive: true });
         const result = {
           schema: "pitwall-perf-m7/1",
           kind: step.kind,
           target: target.label,
-          commits: Number(commits),
-          files: Number(files),
+          ...made,
           path: `~/${REMOTE_FIXTURE}`,
         };
         writeFileSync(join(root, out, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
         writeFileSync(
           join(root, out, "summary.md"),
-          `## M7 fixture: ${step.kind}\n\n- target: ${target.label}\n- ~/${REMOTE_FIXTURE}/graph: ${commits} commits (commit-graph written)\n- ~/${REMOTE_FIXTURE}/files: ${files} files\n`,
+          `## M7 fixture: ${step.kind}\n\n- target: ${target.label}\n- ~/${REMOTE_FIXTURE}/graph: ${made.graph.commits} commits, ${made.graph.files} files (commit-graph written)\n- ~/${REMOTE_FIXTURE}/files: ${made.files.commits} commit, ${made.files.files} files\n`,
         );
       }
       record.endedAt = new Date().toISOString();
@@ -555,6 +769,16 @@ async function main(argv) {
     conditions.error = e.message;
     worst = 1;
   } finally {
+    if (remote?.created && target) {
+      const r = run("ssh", [...sshArgs(target), remoteCleanup(remote.created, o.keepRemote)]);
+      conditions.remoteCleanup = {
+        exit: r.status,
+        kept: o.keepRemote,
+        removable: remote.created,
+        ...parseCleanup(r.stdout ?? ""),
+      };
+      console.log(`perf-m7: remote cleanup ${JSON.stringify(conditions.remoteCleanup)}`);
+    }
     if (container) {
       spawnSync("docker", ["stop", container], { encoding: "utf8" });
       console.log(`perf-m7: stopped ${container}`);
