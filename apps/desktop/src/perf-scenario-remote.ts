@@ -276,7 +276,18 @@ async function toRemote(env: ScenarioEnv, client: RpcClient): Promise<() => void
     client.stream("remote.connect", { name: HOST_NAME }, { signal }),
   );
   try {
-    const machine = await step("remote_connected", () => link.machine(env));
+    const machine = await step("remote_connected", () =>
+      link.machine(env).catch(async (e: unknown) => {
+        // 연결 로그(ssh stderr 의 끝 — askpass 답은 없다, M7-08 ④)의 마지막 몇 줄을 싣는다: 「ssh could not connect」 만으로는 까닭이 안 보인다.
+        const log = await client.call("remote.log", { name: HOST_NAME }).catch(() => []);
+        const tail = log
+          .slice(-4)
+          .map((l) => `${l.stage ?? "-"}: ${l.text}`)
+          .join(" | ")
+          .slice(-1500);
+        throw new Error(`${e instanceof Error ? e.message : String(e)}; log: ${tail}`);
+      }),
+    );
     await env.report("remote_connected", { ms: ms(env.now() - started), stages: link.stages });
     await step("remote_member_added", async () => {
       const t = env.now();
