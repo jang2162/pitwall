@@ -27,6 +27,9 @@ import {
   relayTomlCommand,
   remoteCleanup,
   remoteDirsProbe,
+  parseSnapshot,
+  removeNewEntries,
+  snapshotCommand,
   relaySpawn,
   relayVerdict,
   reportCopies,
@@ -279,6 +282,41 @@ test("results are copied to dated m7 report names", () => {
     ],
   );
   for (const [from] of pairs) assert.ok(from.startsWith("target/perf/m7-"), from);
+});
+
+test("a shared folder keeps what was there at the start; only new top-level entries go", () => {
+  const scratch = fileURLToPath(
+    new URL(`../target/perf-m7-shared-${process.pid}/`, import.meta.url),
+  );
+  const home = `${scratch}home`;
+  const sh = (cmd) =>
+    spawnSync("sh", ["-c", cmd], { env: { ...process.env, HOME: home }, encoding: "utf8" });
+  sh(
+    `mkdir -p "$HOME/.cache/pitwall/registry/x" "${scratch}outside" && echo r > "$HOME/.cache/pitwall/registry/x/registry.json" && echo keep > "${scratch}outside/f"`,
+  );
+  const start = parseSnapshot(sh(snapshotCommand(".cache/pitwall")).stdout);
+  assert.deepEqual(start.entries, ["registry"]);
+  assert.equal(start.fingerprint.length, 64);
+  // 측정이 만든 것: 폴더 하나, 이름에 따옴표 · 빈칸이 든 파일, 바깥을 가리키는 심링크(링크만 지워야 한다).
+  sh(
+    `mkdir -p "$HOME/.cache/pitwall/relay/dist" && : > "$HOME/.cache/pitwall/it's a file" && ln -s "${scratch}outside" "$HOME/.cache/pitwall/link"`,
+  );
+  const now = parseSnapshot(sh(snapshotCommand(".cache/pitwall")).stdout);
+  const { added, command } = removeNewEntries(".cache/pitwall", start.entries, now.entries);
+  assert.deepEqual(added.sort(), ["it's a file", "link", "relay"]);
+  const after = parseSnapshot(sh(command).stdout);
+  assert.deepEqual(after.entries, ["registry"]);
+  assert.equal(after.fingerprint, start.fingerprint, "unchanged");
+  assert.equal(readFileSync(`${scratch}outside/f`, "utf8"), "keep\n", "the link's target stays");
+  // 시작 때 있던 것이 바뀌면 지문이 다르다(지우지 않고 「바뀜」).
+  sh(`echo changed > "$HOME/.cache/pitwall/registry/x/registry.json"`);
+  const changed = parseSnapshot(
+    sh(removeNewEntries(".cache/pitwall", start.entries, ["registry"]).command).stdout,
+  );
+  assert.notEqual(changed.fingerprint, start.fingerprint);
+  assert.deepEqual(changed.entries, ["registry"]);
+  assert.throws(() => snapshotCommand(".ssh"), /not a shared directory/);
+  spawnSync("rm", ["-rf", scratch]);
 });
 
 test("--dry-run prints every step without measuring", () => {

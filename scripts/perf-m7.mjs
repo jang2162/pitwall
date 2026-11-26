@@ -21,7 +21,8 @@
 //      만든다(10만 커밋 저장소 — `mise run perf-git-repos` 의 graph, 10만 파일 저장소 — `filesFixture` 가 `FILES_REPO` 에 만든 것, 둘 다
 //      git bundle 로 올려 clone).
 //   원격(`--remote`)에는 `~/<REMOTE_FIXTURE>/` 한 폴더에만 측정 파일을 둔다. 앱 안 단계는 앱의 설치기가 Relay 를 원격 기본 자리
-//   (`REMOTE_PITWALL_DIRS`)에 올리므로, 시작할 때 그 자리들이 **하나라도 있으면 측정 전에 멈춘다**(사람의 Pitwall 을 건드리지
+//   (`REMOTE_PITWALL_DIRS`)에 올리므로, 시작할 때 그 자리들이 **하나라도 있으면 측정 전에 멈춘다**(`SHARED_DIRS` 만 예외 —
+//   시작 때의 최상위 항목을 적어 두고 끝에 새 항목만 지운다. 사람의 Pitwall 을 건드리지
 //   않게). 끝나면(성공 · 실패 모두) 원격의 Relay 데몬을 pid 로 끄고, 시작 때 없던 그 자리와 `~/<REMOTE_FIXTURE>/`(크기를 적고)를
 //   지운 뒤 남은 것이 없는지 조건 파일(`remoteCleanup`)에 적는다(`--keep-remote` 면 지우지 않는다).
 //   끝나면(실패해도) 끝난 단계마다 `result.json` · `summary.md` 를 `docs/superpowers/reports/<날짜>-m7-perf-<종류>[-short]-<시각>.…`
@@ -319,6 +320,46 @@ export function fixtureFiles(files = FIXTURE_FILES) {
   for (let i = 0; i < files / 1000; i++)
     for (let j = 0; j < 1000; j++) out.push(`dir${i}/file_${String(j).padStart(3, "0")}.txt`);
   return out;
+}
+
+/**
+ * 시작 때 있어도 되는 기본 자리(사람의 Pitwall 캐시 — 메인 판정 2026-11-26). 그 폴더 자체와 시작 때 있던 최상위 항목은 건드리지 않고,
+ * 끝에 **시작 때 목록에 없던 최상위 항목만** 지운다(이름 비교 — 심링크는 링크만). 시작 때 있던 항목이 측정 중에 바뀌었으면 지우지
+ * 않고 「바뀜」 으로 적는다(`ls -lAR` 의 지문).
+ */
+export const SHARED_DIRS = [".cache/pitwall"];
+
+/** 그 자리의 최상위 항목(한 줄에 하나, 앞에 `entry:`)과 시작 때 항목들의 지문(`fingerprint:`)을 내는 셸 명령. */
+export function snapshotCommand(dir) {
+  if (!SHARED_DIRS.includes(dir)) throw new Error(`not a shared directory: ${dir}`);
+  return `cd "$HOME/${dir}" && ls -A | sed 's/^/entry:/' && echo "fingerprint:$(ls -lAR . | (shasum -a 256 2>/dev/null || sha256sum) | cut -c1-64)"`;
+}
+
+/** `snapshotCommand` 출력 읽기. */
+export function parseSnapshot(text) {
+  const lines = text.split("\n");
+  return {
+    entries: lines.filter((l) => l.startsWith("entry:")).map((l) => l.slice("entry:".length)),
+    fingerprint: (lines.find((l) => l.startsWith("fingerprint:")) ?? "").slice(
+      "fingerprint:".length,
+    ),
+  };
+}
+
+/** 셸 작은따옴표 글. */
+const quote = (text) => `'${text.replaceAll("'", `'\\''`)}'`;
+
+/**
+ * 시작 때 없던 최상위 항목만 지우는 셸 명령(`rm -rf` 는 심링크를 따라가지 않고 링크만 지운다). 그 뒤 시작 때 있던 항목들만의 지문을
+ * 낸다 — 시작 지문과 같은 꼴로 견주려고 새 항목을 지운 뒤에 잰다.
+ */
+export function removeNewEntries(dir, start, now) {
+  if (!SHARED_DIRS.includes(dir)) throw new Error(`not a shared directory: ${dir}`);
+  const added = now.filter(
+    (e) => !start.includes(e) && e !== "" && !e.includes("/") && e !== "." && e !== "..",
+  );
+  const rm = added.map((e) => `rm -rf "$HOME/${dir}"/${quote(e)}`);
+  return { added, command: [...rm, snapshotCommand(dir)].join("; ") };
 }
 
 /** 원격 기본 자리 중 있는 것을 한 줄에 하나 내는 셸 명령. */
@@ -627,10 +668,16 @@ async function main(argv) {
           .filter(Boolean);
         conditions.remoteDirsAtStart = remote.existing;
         save();
-        if (apps.length && remote.existing.length)
+        const blocking = remote.existing.filter((d) => !SHARED_DIRS.includes(d));
+        if (apps.length && blocking.length)
           throw new Error(
-            `the remote already has ${remote.existing.map((d) => `~/${d}`).join(", ")} — the in-app steps would install a relay there; stopping before measuring (ask first)`,
+            `the remote already has ${blocking.map((d) => `~/${d}`).join(", ")} — the in-app steps would install a relay there; stopping before measuring (ask first)`,
           );
+        remote.shared = {};
+        for (const d of remote.existing.filter((x) => SHARED_DIRS.includes(x)))
+          remote.shared[d] = parseSnapshot(must("ssh", [...sshArgs(target), snapshotCommand(d)]));
+        conditions.remoteSharedAtStart = remote.shared;
+        save();
         remote.created = REMOTE_PITWALL_DIRS.filter((d) => !remote.existing.includes(d));
       } else {
         if (!dockerAvailable())
@@ -770,12 +817,33 @@ async function main(argv) {
     worst = 1;
   } finally {
     if (remote?.created && target) {
+      // 데몬을 먼저 끈다(쓰는 중에 지우지 않게) — remoteCleanup 도 다시 끈다(이미 없으면 아무것도 하지 않는다).
+      run("ssh", [...sshArgs(target), remoteCleanup([], true)]);
+      const shared = {};
+      for (const [d, start] of Object.entries(remote.shared ?? {})) {
+        const now = parseSnapshot(
+          run("ssh", [...sshArgs(target), snapshotCommand(d)]).stdout ?? "",
+        );
+        const { added, command } = removeNewEntries(d, start.entries, now.entries);
+        const after = o.keepRemote
+          ? now
+          : parseSnapshot(run("ssh", [...sshArgs(target), command]).stdout ?? "");
+        shared[d] = {
+          startEntries: start.entries,
+          added,
+          removed: o.keepRemote ? [] : added,
+          leftEntries: after.entries,
+          // 새 항목을 지운 뒤의 지문이 시작과 다르면 시작 때 있던 것이 측정 중에 바뀌었다(지우지 않는다).
+          changed: !o.keepRemote && after.fingerprint !== start.fingerprint,
+        };
+      }
       const r = run("ssh", [...sshArgs(target), remoteCleanup(remote.created, o.keepRemote)]);
       conditions.remoteCleanup = {
         exit: r.status,
         kept: o.keepRemote,
         removable: remote.created,
         ...parseCleanup(r.stdout ?? ""),
+        shared,
       };
       console.log(`perf-m7: remote cleanup ${JSON.stringify(conditions.remoteCleanup)}`);
     }
