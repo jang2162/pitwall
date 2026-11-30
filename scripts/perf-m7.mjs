@@ -367,16 +367,33 @@ export function remoteDirsProbe() {
   return REMOTE_PITWALL_DIRS.map((d) => `if [ -e "$HOME/${d}" ]; then echo '${d}'; fi`).join("; ");
 }
 
+/** 원격에서 지금 도는 Relay 프로세스의 pid 들(공백으로). 대괄호는 이 명령을 돈 셸 자신이 걸리지 않게 한다. */
+export function relayPidsProbe() {
+  return "pgrep -f 'pitwall-rela[y]' | tr '\\n' ' '; true";
+}
+
+/** `relayPidsProbe` 출력 → pid 들. */
+export const parsePids = (text) => (text ?? "").split(/\s+/).filter(Boolean).map(Number);
+
 /**
- * 끝 정리의 셸 명령: 그 머신의 측정 Relay 데몬(설치 자리 · 측정 자리의 바이너리)을 pid 로 끄고, `created`(시작 때 없던 기본 자리)와
- * `~/<REMOTE_FIXTURE>`(크기를 먼저 낸다)를 지운 뒤 남은 것을 낸다. `keep` 이면 끄기만 한다.
+ * 끝 정리의 셸 명령: **이 측정이 띄운** Relay 데몬(측정 자리 `~/<REMOTE_FIXTURE>/t-*` · 앱 설치 자리의 바이너리)을 pid 로 끄고,
+ * `created`(시작 때 없던 기본 자리)와 `~/<REMOTE_FIXTURE>`(크기를 먼저 낸다)를 지운 뒤 남은 것을 낸다. `keep` 이면 끄기만 한다.
+ *
+ * `spare` — 사람의 것을 건드리지 않는다(리뷰 F2): `pids` 는 시작 때 이미 돌던 Relay(그 pid 는 끄지 않고 `spared` 로 적는다),
+ * `installExisted` 는 시작 때 `~/.local/share/pitwall` 가 있었는가(있었으면 그 설치 자리의 데몬은 아예 고르지 않는다 — 측정 중에
+ * 사람이 띄운 것일 수 있다).
  */
-export function remoteCleanup(created, keep = false) {
+export function remoteCleanup(created, keep = false, spare = { pids: [], installExisted: false }) {
   for (const d of created)
     if (!REMOTE_PITWALL_DIRS.includes(d)) throw new Error(`not a measurement directory: ${d}`);
-  const pattern = `$HOME/(${REMOTE_FIXTURE}/t-[^/]*|\\.local/share/pitwall/relay)/pitwall-relay`;
+  for (const p of spare.pids)
+    if (!Number.isInteger(p) || p <= 0) throw new Error(`not a pid: ${p}`);
+  const where = spare.installExisted
+    ? `${REMOTE_FIXTURE}/t-[^/]*`
+    : `(${REMOTE_FIXTURE}/t-[^/]*|\\.local/share/pitwall/relay)`;
+  const pattern = `$HOME/${where}/pitwall-relay`;
   const lines = [
-    `pids=$(pgrep -f "${pattern}" || true); echo "killed: $pids"; if [ -n "$pids" ]; then kill $pids 2>/dev/null || true; sleep 1; kill -9 $pids 2>/dev/null || true; fi`,
+    `spare=" ${spare.pids.join(" ")} "; found=$(pgrep -f "${pattern}" || true); pids=""; spared=""; for p in $found; do case "$spare" in *" $p "*) spared="$spared $p" ;; *) pids="$pids $p" ;; esac; done; echo "killed:$pids"; echo "spared:$spared"; if [ -n "$pids" ]; then kill $pids 2>/dev/null || true; sleep 1; kill -9 $pids 2>/dev/null || true; fi`,
     `echo "fixture_kib: $(du -sk "$HOME/${REMOTE_FIXTURE}" 2>/dev/null | cut -f1)"`,
   ];
   if (!keep) {
@@ -385,7 +402,7 @@ export function remoteCleanup(created, keep = false) {
   }
   lines.push(
     `echo "left: $(for d in ${[...created, REMOTE_FIXTURE].join(" ")}; do [ -e "$HOME/$d" ] && printf '%s ' "$d"; done)"`,
-    `echo "relay_processes: $(pgrep -f pitwall-relay | tr '\\n' ' ')"`,
+    `echo "relay_processes: $(${relayPidsProbe().replace("; true", "")})"`,
   );
   return lines.join("; ");
 }
@@ -396,6 +413,7 @@ export function parseCleanup(text) {
     (text.split("\n").find((l) => l.startsWith(`${name}:`)) ?? "").slice(name.length + 1).trim();
   return {
     killed: field("killed").split(/\s+/).filter(Boolean).map(Number),
+    spared: field("spared").split(/\s+/).filter(Boolean).map(Number),
     fixtureKiB: Number(field("fixture_kib")) || 0,
     left: field("left").split(/\s+/).filter(Boolean),
     relayProcesses: field("relay_processes").split(/\s+/).filter(Boolean).map(Number),
@@ -682,6 +700,13 @@ async function main(argv) {
         conditions.remoteSharedAtStart = remote.shared;
         save();
         remote.created = REMOTE_PITWALL_DIRS.filter((d) => !remote.existing.includes(d));
+        // 시작 때 이미 돌던 Relay(사람의 것일 수 있다)와 설치 자리가 있었는지 — 정리는 이것들을 끄지 않는다(리뷰 F2).
+        remote.spare = {
+          pids: parsePids(must("ssh", [...sshArgs(target), relayPidsProbe()])),
+          installExisted: remote.existing.includes(".local/share/pitwall"),
+        };
+        conditions.remoteRelayAtStart = remote.spare;
+        save();
       } else {
         if (!dockerAvailable())
           throw new Error(
@@ -822,7 +847,7 @@ async function main(argv) {
     if (remote?.created && target) {
       // 데몬을 먼저 끈다(쓰는 중에 지우지 않게) — remoteCleanup 도 다시 끈다(이미 없으면 아무것도 하지 않는다).
       const first = parseCleanup(
-        run("ssh", [...sshArgs(target), remoteCleanup([], true)]).stdout ?? "",
+        run("ssh", [...sshArgs(target), remoteCleanup([], true, remote.spare)]).stdout ?? "",
       );
       const shared = {};
       for (const [d, start] of Object.entries(remote.shared ?? {})) {
@@ -842,7 +867,10 @@ async function main(argv) {
           changed: !o.keepRemote && after.fingerprint !== start.fingerprint,
         };
       }
-      const r = run("ssh", [...sshArgs(target), remoteCleanup(remote.created, o.keepRemote)]);
+      const r = run("ssh", [
+        ...sshArgs(target),
+        remoteCleanup(remote.created, o.keepRemote, remote.spare),
+      ]);
       conditions.remoteCleanup = {
         exit: r.status,
         kept: o.keepRemote,
@@ -850,6 +878,9 @@ async function main(argv) {
         ...parseCleanup(r.stdout ?? ""),
         // 먼저 끈 데몬(정리 전에) — 아래 `killed` 는 그 뒤에 남아 있던 것이다.
         killedFirst: first.killed,
+        // 시작 때 이미 돌던 것이라 끄지 않은 Relay(사람의 것일 수 있다 — 보고서에 적는다).
+        spared: [...new Set([...first.spared, ...parseCleanup(r.stdout ?? "").spared])],
+        installExistedAtStart: remote.spare.installExisted,
         shared,
       };
       console.log(`perf-m7: remote cleanup ${JSON.stringify(conditions.remoteCleanup)}`);

@@ -1,7 +1,7 @@
 // scripts/perf-m7.mjs 의 단계 · 인자 · 판정 · 복사 이름 — 앱 · 도커 · SSH 없이 돈다.
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -27,6 +27,8 @@ import {
   relayTomlCommand,
   remoteCleanup,
   remoteDirsProbe,
+  parsePids,
+  relayPidsProbe,
   parseSnapshot,
   removeNewEntries,
   snapshotCommand,
@@ -317,6 +319,63 @@ test("a shared folder keeps what was there at the start; only new top-level entr
   assert.deepEqual(changed.entries, ["registry"]);
   assert.throws(() => snapshotCommand(".ssh"), /not a shared directory/);
   spawnSync("rm", ["-rf", scratch]);
+});
+
+test("the cleanup stops only the relays this measurement started, never one that ran at the start", async () => {
+  const scratch = fileURLToPath(new URL(`../target/perf-m7-f2-${process.pid}/`, import.meta.url));
+  const home = `${scratch}home`;
+  const env = { ...process.env, HOME: home };
+  const sh = (cmd) => spawnSync("sh", ["-c", cmd], { env, encoding: "utf8" });
+  spawnSync("mkdir", ["-p", `${home}/.local/share/pitwall/relay`, `${home}/pitwall-perf-m7/t-a`]);
+  // 가짜 데몬: argv[0] 만 Relay 자리인 sleep(pgrep -f 가 보는 것은 명령줄이다).
+  const fake = (path) =>
+    spawn("bash", ["-c", 'exec -a "$0" sleep 60', path], { env, stdio: "ignore", detached: true });
+  const alive = (p) => {
+    try {
+      process.kill(p, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 300));
+  const human = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-human`);
+  await settle();
+  const start = parsePids(sh(relayPidsProbe()).stdout);
+  assert.ok(start.includes(human.pid), "the probe sees a relay that runs at the start");
+  const children = [human];
+  try {
+    // ① 설치 자리가 시작 때 없었다: 측정이 띄운 것(설치 자리 · 측정 자리)만 끄고, 시작 때 돌던 것은 남긴다.
+    const installed = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-dev-0.0.0`);
+    const site = fake(`${home}/pitwall-perf-m7/t-a/pitwall-relay`);
+    children.push(installed, site);
+    await settle();
+    let out = parseCleanup(
+      sh(remoteCleanup([], true, { pids: start, installExisted: false })).stdout,
+    );
+    assert.deepEqual(out.killed.sort(), [installed.pid, site.pid].sort());
+    assert.deepEqual(out.spared, [human.pid]);
+    await settle();
+    assert.ok(alive(human.pid), "the relay that ran at the start is left alone");
+    assert.ok(!alive(installed.pid) && !alive(site.pid));
+    // ② 설치 자리가 시작 때 있었다: 그 자리의 데몬은 새것이라도 고르지 않는다(사람이 띄운 것일 수 있다) — 측정 자리만 끈다.
+    const later = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-dev-0.0.0`);
+    const site2 = fake(`${home}/pitwall-perf-m7/t-a/pitwall-relay`);
+    children.push(later, site2);
+    await settle();
+    out = parseCleanup(sh(remoteCleanup([], true, { pids: start, installExisted: true })).stdout);
+    assert.deepEqual(out.killed, [site2.pid]);
+    assert.deepEqual(out.spared, []);
+    await settle();
+    assert.ok(alive(later.pid) && alive(human.pid));
+    assert.throws(
+      () => remoteCleanup([], true, { pids: ["1; rm -rf /"], installExisted: false }),
+      /not a pid/,
+    );
+  } finally {
+    for (const c of children) if (alive(c.pid)) process.kill(c.pid, "SIGKILL");
+    spawnSync("rm", ["-rf", scratch]);
+  }
 });
 
 test("--dry-run prints every step without measuring", () => {
