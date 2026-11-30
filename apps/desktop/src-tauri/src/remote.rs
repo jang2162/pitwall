@@ -55,13 +55,10 @@ impl pw_link::DeviceKeyStore for MemoryKeys {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if seed.is_none() {
+            // `/dev/urandom` 을 직접 열면 Windows 에서 「경로를 찾을 수 없다」(os error 3)다 — OS 난수 API 를 쓴다.
             let mut fresh = [0u8; 32];
-            std::io::Read::read_exact(
-                &mut std::fs::File::open("/dev/urandom")
-                    .map_err(|e| pw_link::device::KeyStoreError(e.to_string()))?,
-                &mut fresh,
-            )
-            .map_err(|e| pw_link::device::KeyStoreError(e.to_string()))?;
+            getrandom::fill(&mut fresh)
+                .map_err(|e| pw_link::device::KeyStoreError(e.to_string()))?;
             *seed = Some(fresh);
         }
         Ok(pw_link::DeviceKey::from_seed(
