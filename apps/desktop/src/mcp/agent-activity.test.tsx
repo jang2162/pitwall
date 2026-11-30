@@ -403,7 +403,8 @@ it("draws only the visible rows of a 5,000-row log, reading it page by page", as
   // 400 px / 22 px + 앞뒤 여분만.
   expect(logRows().length).toBeGreaterThan(0);
   expect(logRows().length).toBeLessThanOrEqual(45);
-});
+  // 시한만 늘린다(사람의 판정 2026-11-30): Windows 녹색 값 2.25 ~ 3.88 s 가 기본 5 s 에 붙어 러너 꼬리에 넘어졌다(CI run 46377702853).
+}, 15_000);
 
 it("shows the result in words, with started rows as end unknown, the time taken and the approval", async () => {
   host.audit = [
