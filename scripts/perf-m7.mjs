@@ -488,6 +488,9 @@ function sshArgs(target) {
     `UserKnownHostsFile=${join(target.dir, "known_hosts")}`,
     "-o",
     "StrictHostKeyChecking=yes",
+    // 대상이 잠들었거나 이름이 풀리지 않으면 바로 실패한다(없으면 첫 명령이 끝없이 기다렸다 — 2026-11-30).
+    "-o",
+    "ConnectTimeout=15",
     userHost,
   ];
 }
