@@ -14,7 +14,7 @@ import type {
   Project,
   ProjectTrust,
 } from "@pitwall/rpc-client";
-import { act } from "react";
+import { act as reactAct } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -211,8 +211,24 @@ const keymapNative: KeymapNative = {
 };
 
 let root: Root | undefined;
+/** 지금 시험의 중단 신호(시한을 넘기면 선다)와 아직 끝나지 않은 `act` 수 — 아래 `act` 머리 주석. */
+let signal: AbortSignal | undefined;
+let acting = 0;
 
-beforeEach(() => {
+/**
+ * React `act` 를 세며 부른다. 시한을 넘긴 시험의 몸은 멈추지 않고 계속 돈다 — 그 `act()` 가 `afterEach` 의 unmount · 다음 시험의
+ * `act()` 와 겹치면 React 의 act 범위가 어긋나 뒤 시험이 모두 빈 `<div>` 에서 첫 화면을 못 그린다(CI run 46377702853 — 5,000행 시험
+ * 하나의 시한 넘김이 뒤 11개를 「expected null not to be null」 로 넘어뜨렸다). 그래서 선 신호를 보면 새 `act` 를 열지 않고 던지고,
+ * `afterEach` 는 열린 `act` 가 다 닫히기를 기다린다 — 시한 넘김은 그 시험 하나의 실패로 남는다.
+ */
+function act<T>(callback: () => T): Promise<Awaited<T>> {
+  signal?.throwIfAborted();
+  acting++;
+  return Promise.resolve(reactAct(callback) as Promise<Awaited<T>>).finally(() => acting--);
+}
+
+beforeEach((context) => {
+  signal = context.signal;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -230,8 +246,9 @@ beforeEach(() => {
     });
 });
 
-afterEach(() => {
-  act(() => root?.unmount());
+afterEach(async () => {
+  await vi.waitFor(() => expect(acting).toBe(0));
+  reactAct(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
   vi.restoreAllMocks();
