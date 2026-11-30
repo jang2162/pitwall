@@ -20,8 +20,8 @@
 | ② 데몬 기동 → 첫 `status` — macOS | < 300 ms | **56.3 ms** | **목표 안** |
 | ② 원격 디스크: 바이너리 한 판 — macOS arm64 | < 56 MiB | **44.7 MiB**(46,829,120 B), 2판 89.3 MiB | **목표 안** |
 | ② 원격 디스크: 상태(로그 제외) — macOS | < 10 MiB | **0.2 MiB**(로그 4 KiB) | **목표 안** |
-| ③ 원격 탭 타이핑 지연 = 로컬 탭 | 로컬 `typing` 과 같다 | 로컬만: dispatch p50 1 ms · 최대 3 ms, 메인 스레드 막힘 최대 16 ms(50 ms 넘는 것 0, 300키) — 원격 — | **남음** — 앱 안 시나리오 `remote-typing` 은 지었다. 1회 돌림에서 체크아웃 바꾸기가 멈췄고(고침, 실기 미확인), 다시 돌릴 때 로컬 네트워크 허용이 풀렸다(§6). 이 기기 load 16.9 — 「판정 안 함 — 이 기기 조건」 |
-| ④ 원격 git 그래프 첫 화면(10만 커밋) · 원격 퍼지 검색(10만 파일) | 06 「성능 목표」 의 로컬 값(참고 — < 500 ms · 키 입력당 < 30 ms) | — | **남음** — 시나리오 `remote-git-graph` · `remote-fuzzy` 와 맥미니 픽스처(`~/pitwall-perf-m7/graph` 99,840 커밋 · `files` 10만 파일)는 있다. 아직 돌리지 않음(§6) |
+| ③ 원격 탭 타이핑 지연 = 로컬 탭 | 로컬 `typing` 과 같다 | 로컬만: dispatch p50 1 ms · 최대 3 ms, 메인 스레드 막힘 최대 16 ms(50 ms 넘는 것 0, 300키) — 원격 — | **남음 — 같은 LAN 에서 한 회**(측정 번들 그대로, 로컬 네트워크 허용 필요). 1회 돌림에서 체크아웃 바꾸기가 멈췄고(고침, 실기 미확인), 다시 돌릴 때 로컬 네트워크 허용이 풀렸다(§6). 로컬 값은 이 기기 load 16.9 — 「판정 안 함 — 이 기기 조건」 |
+| ④ 원격 git 그래프 첫 화면(10만 커밋) · 원격 퍼지 검색(10만 파일) | 06 「성능 목표」 의 로컬 값(참고 — < 500 ms · 키 입력당 < 30 ms) | — | **남음 — 같은 LAN 에서 한 회**(측정 번들 그대로, 로컬 네트워크 허용 필요). 시나리오 `remote-git-graph` · `remote-fuzzy` 와 픽스처 단계(`graph` 99,840 커밋 · `files` 10만 파일 — 맥미니에 만들어 봄)는 있다(§6) |
 | ⑤ 끊김 뒤 다시 붙어 실행 출력이 이어지기까지 — Linux 컨테이너 | 목표 없음(기록) | **중앙값 81 ms**(71 – 107, 3회, 매번 같은 링크로 이어 붙음) | 기록 — 링크 수준(앱 화면 아님, §3) |
 | ⑤ 같은 것 — 맥미니(LAN SSH, 이 기기의 `ssh` 를 죽여 끊음) | 목표 없음(기록) | **중앙값 167 ms**(164 – 170, 3회, 매번 같은 링크) | 기록 — 링크 수준. 이 기기 load 12.4(측정 쪽 조건 아님) |
 
@@ -102,13 +102,14 @@
 - **① (이 기기)**: 기준선 조건에서 `mise run perf-m7 -- --max-load 4.5 --only empty,idle-procs,idle-remote`(번들 빌드 포함). 앱이 앞에 뜨고 키 · 마우스 입력은 보내지 않는다.
 - **② macOS · ⑤ SSH**(2단계에서 잼 — 아래는 다시 잴 때): 맥미니 주소, 호스트 키를 이 기기 `~/.ssh/known_hosts` 에, macOS arm64 `relay` 프로필 바이너리(`mise run relay-build`). 맥미니에 `sha256sum` 이 있어야 한다(설치 확인이 쓴다 — 없으면 `live_relay_ready` 가 실패로 알린다). `mise run perf-m7 -- --remote <user@host> --relay-bin target/relay-dist/pitwall-relay-<판>-macos-aarch64 --only relay-footprint,relay-reattach,stream-fixture`.
 - **② Linux 판정**: fat LTO 로 지은 배포물(위 §2).
-- **③ · ④**: 측정 번들에 「로컬 네트워크」 허용을 준 뒤(§6) `mise run perf-m7 -- --remote <user@host> --only stream-fixture,remote-typing,remote-git-graph,remote-fuzzy`(측정 번들 · `pw-perf-m7` 을 짓는다 — 짓고 나면 허용을 다시 받는다). 앱이 앞에 뜬다(키 · 마우스 입력은 보내지 않는다 — 웹뷰 안 이벤트). 앱 쪽(이 기기)은 기준선 조건(①과 같다)에서만 판정한다.
+- **③ · ④(남음 — 같은 LAN 에서 한 회)**: 이 기기와 맥미니가 같은 LAN 일 때(2026-11-30 에는 이 기기가 다른 망이라 닿지 않았다), 측정 번들을 다시 짓지 않고 `mise run perf-m7 -- --short --no-build --max-load 60 --remote jang2162@byeonghyeon-ui-Macmini.local --only stream-fixture,remote-typing,remote-git-graph,remote-fuzzy`. 처음이면 측정 번들에 「로컬 네트워크」 허용을 준 뒤(§6). 번들을 다시 지어야 하면 `mise run perf-m7 -- --remote <user@host> --only stream-fixture,remote-typing,remote-git-graph,remote-fuzzy`(측정 번들 · `pw-perf-m7` 을 짓는다 — 짓고 나면 허용을 다시 받는다). 앱이 앞에 뜬다(키 · 마우스 입력은 보내지 않는다 — 웹뷰 안 이벤트). 앱 쪽(이 기기)은 기준선 조건(①과 같다)에서만 판정한다.
 
 ## 6. 2단계 — 앱 안 원격 시나리오를 돌려 본 것(판정 안 함 — 이 기기 조건)
 
 | 실행(시각) | 결과 | 기록 |
 | --- | --- | --- |
 | `222000` | `local_typing` ✓(dispatch p50 1 ms · 최대 3 ms, 막힘 최대 16 ms · 50 ms 넘는 것 0, 300키 5,001줄 파일) → `remote_connected` ✓ **7.1 s**(ssh → install → handshake — 개발 Relay 를 처음 올리고 SSH 페어링까지) → `remote_member_added` ✓ 98 ms → `checkout_switched` ✗ 5분 시간 초과 | [`…-remote-typing-short-222000.json`](2026-11-26-m7-perf-remote-typing-short-222000.json), 픽스처 [`…-stream-fixture-short-222000`](2026-11-26-m7-perf-stream-fixture-short-222000.summary.md), 조건 [`…-conditions-short-222000.json`](2026-11-26-m7-perf-conditions-short-222000.json). 이 기기 load 16.9 |
+| 2026-11-30 `150619` | 원격에 닿지 않음 — 이 기기가 맥미니와 다른 망(en0 192.168.100.203, 맥미니 192.168.0.236)이라 mDNS 이름이 풀리지 않았다. 하네스의 첫 ssh 가 30분 기다렸다 → `ConnectTimeout=15` 를 넣었다. 원격에는 아무것도 만들지 않았다 | 조건 파일은 지웠다(단계 없음) |
 | `223441`(앞 둘 `223105` · `223216` 도 같아 결과 파일은 지웠다) | `remote_connected` ✗ — 연결 로그 「ssh: connect to host byeonghyeon-ui-macmini.local port 22: Undefined error: 0」 | [`…-remote-typing-short-223441.json`](2026-11-26-m7-perf-remote-typing-short-223441.json) |
 
 - **체크아웃 바꾸기가 멈춘 까닭(추정 · 고침 · 실기 미확인).** 시나리오는 원격 트리의 행을 창 안 꼴(`pitwall-remote://<머신>/…`)의 `data-path` 로만 알아봤다. 파일 트리는 활성 체크아웃 연결이 돌려준 그 머신의 경로(`/Users/…/pitwall-perf-m7/graph/perf`)를 그대로 쓴다(`file-tree/project-view.tsx` — `fs.list` 의 경로). 원격 체크아웃 뿌리(시나리오 인자) 아래의 행도 원격으로 보게 고쳤고(`remoteTreeRow`), 다시 멈추면 시간 초과 글에 활성 체크아웃 열쇠와 트리 행 셋을 싣는다.
