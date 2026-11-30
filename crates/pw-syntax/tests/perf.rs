@@ -1,4 +1,4 @@
-//! 강조 성능(`docs/design/12-m1-plan.md` M1-10 완료 기준): 5,000줄 Rust 파일의 첫 파싱 + 화면 범위 강조가 100 ms 안, 한 글자
+//! 강조 성능(`docs/design/12-m1-plan.md` M1-10 완료 기준): 5,000줄 Rust 파일의 첫 파싱 + 화면 범위 강조가 100 ms 안(새 서비스 7회의 중앙값 — `judge_first_screens`), 한 글자
 //! 편집 뒤 재강조가 16 ms 안(50회 중 넘김 한 번까지 · 중앙값 4 ms 아래 — `judge_edits`). 에디터 첫 화면 강조의 서버 몫(M1-17, `measure_editor_first_screen`). 그리고 상한 · 메모리의 측정(`measure_*` — 단언 없이 수치만 찍는다): 정상 5 MiB 문서의 첫 파싱,
 //! 오류 회복이 폭주하는 문서가 끝나는 시간, 큰 편집, 문법을 올리는 시간 · 올리고 내린 메모리. release 로 잰다 — debug 빌드는
 //! tree-sitter · 문법의 C 코드가 최적화되지 않는다. 앱과 같게 `wasm` 기능 없이 잰다. 기본 시험에서는 빠진다(`#[ignore]`):
@@ -26,6 +26,8 @@ const LINES: usize = 5_000;
 /// 화면 한 장(줄 수).
 const SCREEN: usize = 60;
 const EDITS: usize = 50;
+/// 문법 올리기를 포함한 첫 화면을 잴 횟수(회마다 새 서비스).
+const COLD_RUNS: usize = 7;
 
 fn syntax() -> Syntax {
     Syntax::new(Arc::new(Registry::from_roots(
@@ -80,14 +82,25 @@ fn a_5000_line_rust_file_highlights_within_budget() {
     assert_eq!(text.lines().count(), LINES);
     let screen = line_start(&text, SCREEN);
 
-    // 문법을 처음 올리는 것까지 포함한 첫 화면.
-    let s = syntax();
-    let started = Instant::now();
-    open(&s, "cold", &text);
-    let loaded = started.elapsed();
-    let spans = highlight(&s, "cold", 0, screen);
-    let cold = started.elapsed();
-    assert!(spans > 0);
+    // 문법을 처음 올리는 것까지 포함한 첫 화면 — 회마다 새 서비스(새 Registry)라 문법을 다시 올린다(문법 캐시는 서비스마다다 —
+    // 회마다 올린 문법이 0 → 1 인 것으로 본다). 표본이 하나면 공유 러너의 콜드 I/O 한 번에 넘어지므로(CI run 46377702853 —
+    // 168 ms, 이 기기 13 ms) 여러 번 재 중앙값으로 판정한다(사람의 판정 2026-11-30 — 전에는 한 번 잰 값 < 100 ms).
+    let mut colds = Vec::with_capacity(COLD_RUNS);
+    let mut loads = Vec::with_capacity(COLD_RUNS);
+    let mut s = None;
+    for _ in 0..COLD_RUNS {
+        let fresh = syntax();
+        assert_eq!(fresh.loaded_grammars(), 0);
+        let started = Instant::now();
+        open(&fresh, "cold", &text);
+        loads.push(started.elapsed());
+        let spans = highlight(&fresh, "cold", 0, screen);
+        colds.push(started.elapsed());
+        assert!(spans > 0);
+        assert_eq!(fresh.loaded_grammars(), 1);
+        s = Some(fresh);
+    }
+    let s = s.expect("한 번 이상 돈다");
 
     // 문법이 이미 올라간 뒤에 연 문서의 첫 화면.
     let started = Instant::now();
@@ -129,19 +142,50 @@ fn a_5000_line_rust_file_highlights_within_budget() {
     let max = *sorted.last().unwrap();
 
     println!(
-        "5000-line Rust: first screen incl. grammar load {cold:?} (open + load {loaded:?}); \
+        "5000-line Rust: first screen incl. grammar load {colds:?} (open + load {loads:?}); \
          first screen with the grammar loaded {warm:?}; \
          one-char edit + re-highlight median {median:?}, max {max:?} over {EDITS} edits"
     );
-    assert!(
-        cold < Duration::from_millis(100),
-        "first screen took {cold:?}"
-    );
+    if let Err(why) = judge_first_screens(&colds) {
+        panic!("{why}");
+    }
     // 공유 러너가 한 번 멈춘 것(CI run 45519711273 — 중앙값 1.5 ms 에 한 번만 136 ms)은 넘기고, 두 번 이상 넘김과 평소 속도의
     // 회귀(중앙값)는 잡는다(사람의 판정 2026-11-25 — 전에는 최댓값 < 16 ms).
     if let Err(why) = judge_edits(&times) {
         panic!("{why}");
     }
+}
+
+/// 문법 올리기를 포함한 첫 화면의 판정: `COLD_RUNS` 번 잰 것의 중앙값이 100 ms 아래. 실패 글에 중앙값과 모든 표본을 싣는다.
+fn judge_first_screens(times: &[Duration]) -> Result<(), String> {
+    const BUDGET: Duration = Duration::from_millis(100);
+    let mut sorted = times.to_vec();
+    sorted.sort();
+    let median = sorted[sorted.len() / 2];
+    if median < BUDGET {
+        return Ok(());
+    }
+    Err(format!(
+        "first screen over budget: median {median:?} (< {BUDGET:?}) of {} runs, samples: {times:?}",
+        times.len()
+    ))
+}
+
+/// 판정이 실제로 갈린다 — 한 번 튐(CI 의 168 ms)은 통과, 넷이 넘어 중앙값이 넘으면 실패.
+#[test]
+fn the_first_screen_judgement_allows_one_spike_but_not_a_slow_median() {
+    let ms = Duration::from_millis;
+    let mut one = vec![ms(13); COLD_RUNS];
+    one[0] = ms(168);
+    assert_eq!(judge_first_screens(&one), Ok(()));
+
+    let mut slow = one.clone();
+    for t in &mut slow[1..4] {
+        *t = ms(101);
+    }
+    let why = judge_first_screens(&slow).expect_err("중앙값 101 ms 가 지났다");
+    assert!(why.contains("median 101ms"), "{why}");
+    assert!(why.contains("168ms") && why.contains("13ms"), "{why}");
 }
 
 /// 한 글자 편집 + 다시 강조의 판정: 16 ms 를 넘은 것이 한 번 이하이고 중앙값이 4 ms 아래. 실패 글에 중앙값 · 넘은 횟수 · 최댓값 ·
