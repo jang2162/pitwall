@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { featureProblems, textProblems } from "./perf-features.mjs";
+import { allFeaturesIn, featureProblems, miseTask, textProblems } from "./perf-features.mjs";
 
 /** 지금 꼴의 메타데이터(필요한 칸만). `edit` 로 한 곳을 바꾼다. */
 function metadata(edit = () => {}) {
@@ -101,5 +101,65 @@ test("release build files must not name the perf features", () => {
       ".github/workflows/release.yml names perf-remote",
       "apps/desktop/src-tauri/tauri.release.conf.json names perf-dev-dist",
     ],
+  );
+});
+
+test("the perf feature names are caught in every mixed spelling of --features and -F", () => {
+  for (const line of [
+    'cargo build --features "wasm,perf-remote"',
+    "cargo build --features=wasm perf-remote",
+    "cargo build --features wasm,pitwall-desktop/perf-remote",
+    "cargo build -F perf-dev-dist",
+    "cargo build -Fpw-release/perf-dev-dist",
+    "tauri build -- -F wasm,perf-remote",
+  ])
+    assert.equal(
+      textProblems((f) => (f === "scripts/relay-build.mjs" ? line : undefined)).length,
+      1,
+      line,
+    );
+});
+
+test("--all-features in a release build file is a problem; in mise.toml only inside a release task", () => {
+  for (const line of [
+    'tauri build "${args[@]}" -- --all-features',
+    "run: cargo build --release --all-features",
+    '["cargo", "rustc", "--all-features", "--profile", "relay"]',
+    "cargo build --all-features=",
+  ])
+    assert.ok(allFeaturesIn(line), line);
+  for (const line of [
+    "# the tests use --all-features",
+    "  // --all-features here",
+    "--all-features-x",
+    "x--all-features",
+  ])
+    assert.ok(!allFeaturesIn(line), line);
+  assert.deepEqual(
+    textProblems((f) =>
+      f === ".github/workflows/release.yml"
+        ? 'run: pnpm tauri build "${args[@]}" -- --all-features'
+        : undefined,
+    ),
+    [".github/workflows/release.yml builds with --all-features"],
+  );
+  const mise = [
+    "[tasks.test-rust]",
+    'run = ["cargo nextest run --workspace --all-features --no-tests=fail"]',
+    "",
+    "[tasks.lint]",
+    'run = ["cargo clippy --workspace --all-targets --all-features -- -D warnings"]',
+    "",
+    "[tasks.test-release]",
+    'run = "cargo nextest run --release -p pw-release --all-features"',
+    "",
+    "[tasks.perf]",
+    "# perf builds the default bundle (never --all-features)",
+    'run = ["pnpm --filter @pitwall/desktop tauri build --bundles app"]',
+  ].join("\n");
+  assert.equal(miseTask(mise, "lint").split("\n").length, 3);
+  assert.deepEqual(
+    textProblems((f) => (f === "mise.toml" ? mise : undefined)),
+    ["mise.toml task test-release builds with --all-features"],
   );
 });

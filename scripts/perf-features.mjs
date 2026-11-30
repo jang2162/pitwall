@@ -9,7 +9,10 @@
 //   ② 워크스페이스의 어느 feature 든 그것을 켠다 — 허용은 데스크톱 `perf-remote` 가 pw-release `perf-dev-dist` 를 켜는 한 줄뿐이다.
 //   ③ 어느 크레이트의 의존성 선언이 그것을 `features = [...]` 로 켠다.
 //   ④ 출시 빌드를 정하는 파일(`RELEASE_FILES` — release.yml · ci.yml · mise.toml · tauri 설정 · relay-build.mjs · 워크스페이스
-//      Cargo.toml · .cargo/config.toml)에 그 이름이 나온다. 그 feature 로 짓는 것은 scripts/perf-m7.mjs 하나다.
+//      Cargo.toml · .cargo/config.toml)에 그 이름이 나온다(`--features a,perf-remote` · `-F perf-remote` · `-Fpitwall-desktop/perf-remote`
+//      처럼 섞인 꼴도 이름이 든다). 그 feature 로 짓는 것은 scripts/perf-m7.mjs 하나다.
+//   ⑤ 같은 파일이 `--all-features` 로 짓는다 — 이름 없이 모든 측정 feature(`perf-remote` · `perf-fake-db`)를 켠다. `mise.toml` 은
+//      시험 · 린트가 정당하게 쓰므로 출시에 닿는 태스크(`RELEASE_TASKS`)의 블록만 본다. 주석 줄(`#` · `//`)은 빌드에 닿지 않아 보지 않는다.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -38,6 +41,27 @@ export const RELEASE_FILES = [
   "apps/desktop/package.json",
   "scripts/relay-build.mjs",
 ];
+
+/** `mise.toml` 에서 출시 빌드에 닿는 태스크(제품 · Relay 빌드, release 시험, 제품 번들 측정). */
+export const RELEASE_TASKS = ["build", "relay-build", "test-relay", "test-release", "perf"];
+
+/** 주석이 아닌 줄에서 `--all-features` 를 쓰는가(따옴표 · `=` 꼴 포함). */
+export function allFeaturesIn(text) {
+  return text
+    .split("\n")
+    .filter((l) => !/^\s*(#|\/\/)/.test(l))
+    .some((l) => /(^|[^\w-])--all-features(?![\w-])/.test(l));
+}
+
+/** `mise.toml` 의 `[tasks.<name>]` 블록(다음 `[` 머리 줄 전까지). 없으면 undefined. */
+export function miseTask(text, name) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => l.trim() === `[tasks.${name}]`);
+  if (start < 0) return undefined;
+  let end = lines.findIndex((l, i) => i > start && l.startsWith("["));
+  if (end < 0) end = lines.length;
+  return lines.slice(start, end).join("\n");
+}
 
 /** `item`(feature 목록의 한 항목)이 지키는 feature 를 켜는가 — `perf-remote` · `dep/feat` · `dep?/feat` 꼴. */
 function enables(pkgName, item) {
@@ -101,6 +125,13 @@ export function textProblems(read, files = RELEASE_FILES) {
     if (text === undefined) continue;
     for (const name of Object.values(GUARDED))
       if (text.includes(name)) problems.push(`${file} names ${name}`);
+    if (file === "mise.toml") {
+      for (const task of RELEASE_TASKS) {
+        const block = miseTask(text, task);
+        if (block !== undefined && allFeaturesIn(block))
+          problems.push(`mise.toml task ${task} builds with --all-features`);
+      }
+    } else if (allFeaturesIn(text)) problems.push(`${file} builds with --all-features`);
   }
   return problems;
 }
