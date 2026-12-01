@@ -83,8 +83,10 @@ const host = vi.hoisted(() => ({
     installed: string;
     available: string;
     confirmRequired: boolean;
-    checksum: "pinned" | "none";
+    checksum: "pinned" | "vendor" | "none";
   }[],
+  /** 참이면 `tools.update` 가 「설치되지 않음」(4006)이다 — 설치본이 아닌 곳에서 찾은 서버. */
+  updateNotInstalled: false,
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -217,6 +219,29 @@ function handle(
         outcome: "installed",
         checksum: "pinned",
         taskId: 7,
+        joined: false,
+      });
+      return true;
+    }
+    case "tools.update": {
+      record();
+      if (host.updateNotInstalled) {
+        fail(4006, "the tool is not installed", { name: p.name });
+        return true;
+      }
+      const c = p.confirmed as { version: string } | null;
+      if (host.consent && c?.version !== host.consent.version) {
+        fail(4001, "confirmation required", { ...host.consent, rejected: c ? "changed" : null });
+        return true;
+      }
+      host.consent = undefined;
+      reply({
+        name: p.name,
+        version: "271.3588.0",
+        previous: "263.7084.0",
+        outcome: "installed",
+        checksum: "vendor",
+        taskId: 8,
         joined: false,
       });
       return true;
@@ -492,6 +517,7 @@ beforeEach(() => {
   host.setLocalRefusal = undefined;
   host.trust = "trusted";
   host.updates = [];
+  host.updateNotInstalled = false;
   activeWorktreeStore.setState({ top: undefined });
   localStorage.clear();
   // happy-dom 은 DOM 선택을 바꾸는 그 자리에서 `selectionchange` 를 동기로 보낸다(브라우저는 나중에 보낸다). 줄 수가 바뀌는 편집이면
@@ -597,6 +623,7 @@ it("shows each server state in its own words and mark, not colour alone", async 
     [{ kind: "ready" }, { title: "인덱싱", message: null, percentage: 42 }],
     [{ kind: "failed", message: "boom" }, null],
     [{ kind: "crashed" }, null],
+    [{ kind: "expired", mason: "basedpyright" }, null],
     [{ kind: "restartNeeded" }, null],
     [{ kind: "restartSuggested" }, null],
     [{ kind: "notInstalled", mason: "basedpyright" }, null],
@@ -623,6 +650,7 @@ it("shows each server state in its own words and mark, not colour alone", async 
     "progress",
     "failed",
     "crashed",
+    "expired",
     "restartNeeded",
     "restartSuggested",
     "notInstalled",
@@ -640,6 +668,7 @@ it("shows each server state in its own words and mark, not colour alone", async 
     "ready",
     "progress",
     "failed",
+    "expired",
     "notInstalled",
     "runtimeMissing",
     "untrusted",
@@ -830,6 +859,74 @@ it("installs a missing server only through the confirmation dialog, then starts 
   ]);
   expect(item()!.dataset.state).toBe("ready");
   expect(banner()!.hidden).toBe(true);
+});
+
+// 결정 D86: 만료된 서버(kotlin-server EAP 빌드의 30일 만료)는 「서버가 죽었다」 가 아니라 만료 안내와 그 자리의 [업데이트] — 배너 ·
+// 팝업 모두. [다시 시작] 은 없다(같은 까닭으로 다시 끝난다). [업데이트] 는 확인 흐름을 지나 `tools.update` 하고 만료된 인스턴스를
+// 다시 띄운다.
+it("offers an update in place of a restart for an expired server, then starts it again", async () => {
+  await mount();
+  host.instances.Python = [instance("basedpyright", { kind: "expired", mason: "basedpyright" })];
+  host.consent = {
+    name: "basedpyright",
+    version: "271.3588.0",
+    licenses: ["MIT"],
+    sourceDomains: ["download.jetbrains.com"],
+    size: null,
+    checksum: "vendor",
+    note: null,
+    rejected: null,
+  };
+  await open(WORDS, 1, 1);
+  await settle();
+  expect(item()!.dataset.state).toBe("expired");
+  expect(item()!.textContent).toContain(T.status.expired);
+  expect(banner()!.dataset.kind).toBe("expired");
+  expect(banner()!.textContent).toContain(T.popup.expiredDetail("basedpyright"));
+  expect(bannerButtons()).toEqual(["update"]);
+  await click(item());
+  const row = document.querySelector<HTMLElement>('[data-testid="lsp-status-instance"]')!;
+  expect(row.querySelector('[data-testid="lsp-status-detail"]')!.textContent).toBe(
+    T.popup.expiredDetail("basedpyright"),
+  );
+  expect(row.querySelector('[data-testid="lsp-status-restart"]')).toBeNull();
+  expect(row.querySelector('[data-testid="lsp-status-update"]')).toBeTruthy();
+  await click(document.querySelector('[data-testid="lsp-status-close"]'));
+
+  await click(banner()!.querySelector('[data-action="update"]'));
+  // 배포처 체크섬(같은 서버)을 고정 해시와 다르게 보인다.
+  expect(
+    dialog()!.querySelector<HTMLElement>('[data-testid="tool-confirm-integrity"]')!.dataset
+      .checksum,
+  ).toBe("vendor");
+  expect(dialog()!.querySelector('[data-testid="tool-confirm-integrity"]')!.textContent).toBe(
+    T.confirm.integrityVendor,
+  );
+  expect(called("lsp.server.restart")).toEqual([]);
+  await click(dialog()!.querySelector('[data-testid="tool-confirm-accept"]'));
+  await settle();
+  expect(called("tools.update").map((c) => c.name)).toEqual(["basedpyright", "basedpyright"]);
+  expect(called("tools.install")).toEqual([]);
+  expect(called("lsp.server.restart")).toEqual([
+    { projectId: "p1", worktree: null, server: "basedpyright", root: ROOT },
+  ]);
+  expect(item()!.dataset.state).toBe("ready");
+  expect(banner()!.hidden).toBe(true);
+});
+
+// 설치본이 아닌 곳(PATH · 설정 경로)에서 찾은 만료 서버면 업데이트할 설치본이 없다 — 설치로 넘어간다.
+it("installs when an expired server was not installed by Pitwall", async () => {
+  await mount();
+  host.instances.Python = [instance("basedpyright", { kind: "expired", mason: "basedpyright" })];
+  host.updateNotInstalled = true;
+  await open(WORDS, 1, 1);
+  await settle();
+  await click(banner()!.querySelector('[data-action="update"]'));
+  await settle();
+  expect(called("tools.update")).toHaveLength(1);
+  expect(called("tools.install").map((c) => c.name)).toEqual(["basedpyright"]);
+  expect(called("lsp.server.restart")).toHaveLength(1);
+  expect(item()!.dataset.state).toBe("ready");
 });
 
 it("calls nothing more when the confirmation is cancelled", async () => {

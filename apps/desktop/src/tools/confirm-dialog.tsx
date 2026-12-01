@@ -184,7 +184,11 @@ export function ToolConfirmDialog({
               data-checksum={request.checksum}
               className={request.checksum === "none" ? "text-ui-accent" : undefined}
             >
-              {request.checksum === "pinned" ? T.integrityPinned : T.integrityNone}
+              {request.checksum === "pinned"
+                ? T.integrityPinned
+                : request.checksum === "vendor"
+                  ? T.integrityVendor
+                  : T.integrityNone}
             </dd>
             <dt className="text-ui-muted-foreground">{T.size}</dt>
             <dd data-testid="tool-confirm-size">

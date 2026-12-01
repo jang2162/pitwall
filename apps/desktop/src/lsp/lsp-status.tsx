@@ -24,6 +24,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import type { DockviewApi } from "dockview-react";
 import {
   Ban,
+  CalendarX,
   CircleCheck,
   CircleX,
   Download,
@@ -104,6 +105,8 @@ export function describeState(instance: LspInstanceStatus, T: ToolsStrings["stat
       };
     case "crashed":
       return { kind: "crashed", label: T.crashed, Icon: CircleX, warning: true };
+    case "expired":
+      return { kind: "expired", label: T.expired, Icon: CalendarX, warning: true };
     case "failed":
       return { kind: "failed", label: T.error, Icon: CircleX, warning: true };
     case "stopped":
@@ -124,8 +127,12 @@ export function describeState(instance: LspInstanceStatus, T: ToolsStrings["stat
   }
 }
 
-/** 띄울 수 없는 까닭의 문장(런타임 없음 · 미신뢰 · 실패 · 죽음 반복). 없으면 `undefined`. */
-export function stateDetail(state: LspInstanceState, T: ToolsStrings): string | undefined {
+/** 띄울 수 없는 까닭의 문장(런타임 없음 · 미신뢰 · 실패 · 죽음 반복 · 만료). 없으면 `undefined`. */
+export function stateDetail(
+  state: LspInstanceState,
+  T: ToolsStrings,
+  server = "",
+): string | undefined {
   switch (state.kind) {
     case "runtimeMissing": {
       const hint = runtimeHint(state.tool, state.needed);
@@ -137,6 +144,8 @@ export function stateDetail(state: LspInstanceState, T: ToolsStrings): string | 
       return T.popup.failedDetail(state.message);
     case "crashed":
       return T.popup.crashedDetail;
+    case "expired":
+      return T.popup.expiredDetail(server);
     default:
       return undefined;
   }
@@ -171,7 +180,7 @@ function InstanceRow({
   );
   const installing = useStore(win.store, (s) => s.installing[instance.server] === true);
   const found = foundText(info, P);
-  const detail = stateDetail(instance.state, T);
+  const detail = stateDetail(instance.state, T, instance.server);
   const kind = instance.state.kind;
   const running =
     kind === "ready" ||
@@ -227,16 +236,30 @@ function InstanceRow({
             {installing ? T.banner.installing(instance.server) : P.install}
           </button>
         )}
-        {kind !== "untrusted" && kind !== "notInstalled" && kind !== "runtimeMissing" && (
+        {instance.state.kind === "expired" && (
           <button
             type="button"
-            data-testid="lsp-status-restart"
+            data-testid="lsp-status-update"
             className={BUTTON}
-            onClick={() => void win.restart(instance, worktree)}
+            disabled={installing}
+            onClick={() => void win.update(instance.server, worktree)}
           >
-            {P.restart}
+            {installing ? T.banner.installing(instance.server) : P.update}
           </button>
         )}
+        {kind !== "untrusted" &&
+          kind !== "notInstalled" &&
+          kind !== "runtimeMissing" &&
+          kind !== "expired" && (
+            <button
+              type="button"
+              data-testid="lsp-status-restart"
+              className={BUTTON}
+              onClick={() => void win.restart(instance, worktree)}
+            >
+              {P.restart}
+            </button>
+          )}
         {running && (
           <button
             type="button"

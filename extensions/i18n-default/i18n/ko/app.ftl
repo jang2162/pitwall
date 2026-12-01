@@ -257,6 +257,7 @@ lsp-status-progress = { $title } { $percent }%
 lsp-status-progress-unknown = { $title }…
 lsp-status-error = 오류
 lsp-status-crashed = 오류 — 멈춤
+lsp-status-expired = 만료됨 — 업데이트 필요
 lsp-status-restart-needed = 다시 시작 필요
 lsp-status-restart-suggested = 다시 시작 제안
 lsp-status-not-installed = 설치 필요
@@ -287,6 +288,7 @@ lsp-status-disable = 이 프로젝트에서 끄기
 lsp-status-enable = 이 프로젝트에서 켜기
 lsp-status-ask-again = 설치 안내 다시 보기
 lsp-status-install = 설치…
+lsp-status-update = 업데이트
 lsp-status-close = 닫기
 # $file: 쓴 개인 설정 파일
 lsp-status-disabled-note = { $file } 에 적었다 — 커밋되지 않는 개인 설정
@@ -298,6 +300,8 @@ lsp-status-log-truncated = 앞부분은 생략했다(끝 256 KiB)
 # $message: 띄우지 못한 까닭
 lsp-status-failed-detail = 띄우지 못했다: { $message }
 lsp-status-crashed-detail = 3분 안에 다섯 번 죽어 멈췄다 — [다시 시작] 으로 다시 띄운다
+lsp-status-expired-detail = { $server } 언어 서버가 만료됐다(미리 보기 빌드는 빌드 날짜부터 30일 뒤 멈춘다). [업데이트] 가 최신 판을 설치하고 다시 띄운다.
+lsp-status-update-failed = { $server } 를 업데이트하지 못했다
 
 ## 서버를 띄울 수 없는 까닭(배너 · 팝업)
 
@@ -333,6 +337,7 @@ tools-confirm-source = 받을 곳
 tools-confirm-integrity = 무결성
 tools-confirm-integrity-pinned = Pitwall 이 고정한 SHA-256 으로 확인한다
 tools-confirm-integrity-none = 체크섬 없음 — 받은 파일을 확인할 고정 해시가 없다
+tools-confirm-integrity-vendor = 배포처 체크섬으로 확인한다(받는 파일과 같은 서버의 값 — 전송 · 미러 · CDN 의 변조는 막지만 그 서버의 침해는 막지 못한다). 체크섬을 받지 못하면 설치하지 않는다
 tools-confirm-size = 받을 크기
 tools-confirm-size-unknown = 알 수 없음
 tools-confirm-note = 참고
@@ -361,6 +366,7 @@ tools-col-servers = 쓰는 서버
 tools-col-actions = 작업
 tools-checksum-pinned = 고정 해시
 tools-checksum-none = 체크섬 없음
+tools-checksum-vendor = 배포처 체크섬(같은 서버)
 # $version: 이전 판
 tools-previous = 이전 판 { $version }
 # $problem: 쓸 수 없는 까닭

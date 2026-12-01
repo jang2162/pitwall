@@ -256,6 +256,7 @@ lsp-status-progress = { $title } { $percent }%
 lsp-status-progress-unknown = { $title }…
 lsp-status-error = Error
 lsp-status-crashed = Error — stopped
+lsp-status-expired = Expired — update needed
 lsp-status-restart-needed = Restart needed
 lsp-status-restart-suggested = Restart suggested
 lsp-status-not-installed = Not installed
@@ -286,6 +287,7 @@ lsp-status-disable = Turn Off in This Project
 lsp-status-enable = Turn On in This Project
 lsp-status-ask-again = Offer the Install Again
 lsp-status-install = Install…
+lsp-status-update = Update
 lsp-status-close = Close
 # $file: the personal settings file written
 lsp-status-disabled-note = Written to { $file } — personal settings that are not committed
@@ -297,6 +299,8 @@ lsp-status-log-truncated = The beginning is left out (last 256 KiB)
 # $message: why it could not start
 lsp-status-failed-detail = Could not start: { $message }
 lsp-status-crashed-detail = It died five times within three minutes — Restart starts it again
+lsp-status-expired-detail = The { $server } build has expired (preview builds stop working 30 days after their build date). Update installs the latest version and starts it again.
+lsp-status-update-failed = Could not update { $server }
 
 ## Why a server cannot start (banner and popup)
 
@@ -332,6 +336,7 @@ tools-confirm-source = Source
 tools-confirm-integrity = Integrity
 tools-confirm-integrity-pinned = Checked against a SHA-256 pinned by Pitwall
 tools-confirm-integrity-none = No checksum — there is no pinned hash to check the download against
+tools-confirm-integrity-vendor = Checked against the distributor's checksum (from the same server as the download — it catches transfer, mirror or CDN tampering, not a compromised server). Not installed if the checksum cannot be fetched
 tools-confirm-size = Download size
 tools-confirm-size-unknown = Unknown
 tools-confirm-note = Note
@@ -360,6 +365,7 @@ tools-col-servers = Used by
 tools-col-actions = Actions
 tools-checksum-pinned = Pinned hash
 tools-checksum-none = No checksum
+tools-checksum-vendor = Distributor checksum (same server)
 # $version: previous version
 tools-previous = Previous { $version }
 # $problem: why it cannot be used

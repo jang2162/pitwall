@@ -322,7 +322,11 @@ export function ToolsSection() {
                     data-testid="tools-checksum"
                     className={item.checksum === "none" ? "text-ui-accent" : undefined}
                   >
-                    {item.checksum === "pinned" ? T.checksumPinned : T.checksumNone}
+                    {item.checksum === "pinned"
+                      ? T.checksumPinned
+                      : item.checksum === "vendor"
+                        ? T.checksumVendor
+                        : T.checksumNone}
                   </td>
                   <td>{users(item.name)}</td>
                   <td className="flex flex-wrap gap-1">

@@ -7,6 +7,8 @@
 // - `runtimeMissing`: 「서버용 <도구> <판> 이상이 필요하다 — `mise install <도구>@<판>`(프로젝트 고정은 바꾸지 않는다)」. 설치
 //   단추가 없다 — Pitwall 은 런타임을 설치하지 않는다(D26 · 결정 M4-D6).
 // - `untrusted`: 「프로젝트를 신뢰해야 언어 서버를 켠다 [신뢰…]」.
+// - `expired`(06-roadmap.md 결정 D86 — kotlin-server EAP 빌드의 30일 만료): 「<이름> 언어 서버가 만료됐다 … [업데이트]」. [업데이트] 는
+//   확인 흐름을 지나 최신 판을 설치하고 그 서버를 다시 띄운다. 관리자는 만료된 서버를 스스로 다시 띄우지 않는다(재시작 폭주 없음).
 //
 // 상태는 창의 상태 표(status-window.ts)를 `doc.services` 로 찾아 본다 — 창이 붙지 않았으면(시험 · 파일 창) 배너가 없다. 라이선스 ·
 // 서버 이름 같은 registry · 설정의 글은 `textContent` 로만 넣는다(HTML 로 해석하지 않는다).
@@ -22,7 +24,7 @@ const BUTTON =
   "flex-none rounded-sm border border-ui-border px-2 py-px text-ui-foreground hover:bg-ui-hover disabled:opacity-50";
 
 export interface BannerView {
-  kind: "notInstalled" | "runtimeMissing" | "untrusted";
+  kind: "notInstalled" | "runtimeMissing" | "untrusted" | "expired";
   server: string;
   text: string;
   /** 단추(라벨, 동작). */
@@ -52,6 +54,23 @@ export function bannerFor(win: LspStatusWindow, doc: LspDocument): BannerView | 
         server: instance.server,
         text: T.runtimeMissing(hint.name, s.needed, hint.install),
         buttons: [],
+      };
+    }
+    if (s.kind === "expired") {
+      const server = instance.server;
+      const installing = state.installing[server] === true;
+      return {
+        kind: "expired",
+        server,
+        text: installing ? T.banner.installing(server) : T.popup.expiredDetail(server),
+        buttons: [
+          {
+            id: "update",
+            label: T.popup.update,
+            disabled: installing,
+            run: () => void win.update(server, doc.worktree),
+          },
+        ],
       };
     }
     if (s.kind === "notInstalled" && s.mason) {

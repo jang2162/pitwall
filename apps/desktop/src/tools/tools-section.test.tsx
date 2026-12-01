@@ -302,6 +302,7 @@ it("lists installed tools with version, license, size, checksum and the servers 
   host.installed = [
     installed("basedpyright", { previous: "0.9.0" }),
     installed("ruff", { checksum: "none", size: 512, licenses: ["MIT", "LicenseRef-x"] }),
+    installed("kotlin-lsp", { checksum: "vendor", kind: "generic" }),
   ];
   await mount();
   const row = (name: string) =>
@@ -324,6 +325,11 @@ it("lists installed tools with version, license, size, checksum and the servers 
   expect(row("ruff").querySelector('[data-testid="tools-checksum"]')!.textContent).toBe(
     T.manage.checksumNone,
   );
+  // 배포처 체크섬(결정 D86 — 같은 서버)은 고정 해시와 다르게 보인다.
+  expect(row("kotlin-lsp").querySelector('[data-testid="tools-checksum"]')!.textContent).toBe(
+    T.manage.checksumVendor,
+  );
+  expect(T.manage.checksumVendor).not.toBe(T.manage.checksumPinned);
   expect(row("ruff").querySelector('[data-testid="tools-license"]')!.textContent).toBe(
     "MIT · LicenseRef-x",
   );

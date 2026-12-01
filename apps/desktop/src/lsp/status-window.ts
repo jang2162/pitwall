@@ -94,6 +94,11 @@ export interface LspStatusWindow {
   refresh(): Promise<void>;
   serverInfo(server: string, worktree: string | undefined): LspServerInfo | undefined;
   install(server: string, worktree: string | undefined): Promise<void>;
+  /**
+   * 만료된 서버(`expired` — 06-roadmap.md 결정 D86)를 업데이트하고 다시 띄운다: `tools.update`(설치본이 없으면 — 다른 곳에서 찾은
+   * 서버 — `tools.install`)를 확인 흐름으로 부르고, 끝나면 그 서버의 `expired` 인스턴스마다 `lsp.server.restart`.
+   */
+  update(server: string, worktree: string | undefined): Promise<void>;
   dontAsk(server: string, worktree: string | undefined): Promise<void>;
   /** 「묻지 않기」 를 되돌린다(`install_prompt = true`). */
   askAgain(server: string, worktree: string | undefined): Promise<void>;
@@ -364,6 +369,40 @@ export function createStatusWindow(deps: StatusWindowDeps): LspStatusWindow {
           level: "error",
           title: T.banner.failed(mason),
           body: runtime ? T.manage.runtimeMissing(runtime) : message(e),
+        });
+      } finally {
+        set((s) => {
+          const { [server]: _done, ...installing } = s.installing;
+          return { installing };
+        });
+      }
+    },
+    async update(server, worktree) {
+      const expired = instancesOf(server, worktree).find((i) => i.state.kind === "expired");
+      const mason =
+        (expired?.state.kind === "expired" ? expired.state.mason : null) ??
+        serverInfo(server, worktree)?.mason;
+      const T = deps.strings();
+      if (!mason || store.getState().installing[server]) return;
+      set((s) => ({ installing: { ...s.installing, [server]: true } }));
+      try {
+        let done;
+        try {
+          done = await changeTool(services.call, ask, "update", mason);
+        } catch (e) {
+          if (!(e instanceof RpcCallError && e.code === TOOLS_ERROR.NOT_INSTALLED)) throw e;
+          done = await changeTool(services.call, ask, "install", mason);
+        }
+        if (!done) return;
+        for (const instance of instancesOf(server, worktree))
+          if (instance.state.kind === "expired")
+            await services.call("lsp.server.restart", control(instance, worktree));
+        await refresh();
+      } catch (e) {
+        deps.notify({
+          level: "error",
+          title: T.popup.updateFailed(server),
+          body: message(e),
         });
       } finally {
         set((s) => {
