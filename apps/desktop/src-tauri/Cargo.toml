@@ -59,7 +59,7 @@ tauri-plugin-dialog = "2.8.3"
 tauri-plugin-opener = "2.7.2"
 tauri-plugin-single-instance = "2.5.4"
 # 자동 업데이트(src/update.rs). 받은 패키지를 tauri.conf.json 의 공개 키로 검증해 설치한다.
-tauri-plugin-updater = "2.14.0"
+tauri-plugin-updater = "2.14.1"
 # preview 채널이 GitHub API 의 릴리스 목록에서 매니페스트를 고른다(src/update.rs). updater 와 같은 버전 · TLS 구성(rustls,
 # 암호 제공자는 ring)이라 크레이트가 늘지 않는다. updater 처럼 첫 요청 전에 ring 제공자를 기본으로 건다.
 reqwest = { version = "0.13.5", default-features = false, features = [
@@ -72,7 +72,7 @@ semver = "1.0.28"
 tracing = "0.1.44"
 # `pitwall tool` 의 MCP 클라이언트(src/tool_cli.rs) — 서버(pw-mcp)와 같은 버전. 손으로 쓴 요청 대신 rmcp 의 클라이언트를 쓴다:
 # 버전 협상 · 취소 알림 · 쪽 넘기기를 서버와 같은 구현으로 맞춘다. `client` 기능이 더하는 크레이트는 tokio-stream 하나다.
-rmcp = { version = "3.9.0", default-features = false, features = ["client", "transport-async-rw"] }
+rmcp = { version = "3.12.0", default-features = false, features = ["client", "transport-async-rw"] }
 # `pitwall mcp` · `pitwall tool` 은 Tauri 를 띄우지 않으므로 자기 런타임을 만든다(io-std: stdio 를 MCP 로 쓴다). sync: 업데이트
 # 대화상자의 답을 기다린다. signal: `pitwall tool` 이 Ctrl+C 로 호출을 취소한다.
 tokio = { workspace = true, features = [
@@ -102,7 +102,7 @@ tokio = { workspace = true, features = ["time", "rt", "macros", "test-util"] }
 tempfile = "3.27.0"
 # MCP 툴 왕복 도우미(src/mcp_tests.rs): 진짜 MCP 클라이언트로 앱 Host 의 세션에 붙고 감사 로그 행을 읽는다. 버전 · 기능은 pw-mcp 의
 # 시험 의존과 같게 둔다.
-rmcp = { version = "3.9.0", default-features = false, features = [
+rmcp = { version = "3.12.0", default-features = false, features = [
   "client",
   "server",
   "transport-async-rw",
