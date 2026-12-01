@@ -694,6 +694,12 @@ impl LanguageServer {
     }
 
     /// 서버 프로세스의 pid(unix 는 프로세스 그룹 id 와 같다).
+    /// 서버 프로세스를 거뒀다(그 뒤로는 그룹에 신호를 보내지 않는다). 끝 알림([`Self::exited`])보다 먼저 선다 — 만료 표지를 보는
+    /// 서버는 거둔 뒤 남은 stderr 를 읽고 나서 끝을 알린다.
+    pub fn reaped(&self) -> bool {
+        self.shared.reaped.load(Ordering::SeqCst)
+    }
+
     pub fn pid(&self) -> Option<u32> {
         self.pid
     }
@@ -1184,14 +1190,18 @@ async fn wait_loop(
     let status = child.wait().await;
     // 서버가 끝났다 — 그룹에 남은 자손(빌드 · 데몬)을 끝내고, 그 뒤로는 신호를 보내지 않는다.
     shared.kill_tree();
-    // 끝나기 직전에 찍은 stderr(만료 표지 등)를 끝을 알리기 전에 다 읽는다 — 그룹을 끝냈으니 곧 EOF 다. 파이프를 쥔 채 그룹을 떠난
-    // 자손이 있어도 끝 알림이 늦어지지 않게 시한을 둔다.
-    if let Some(task) = stderr_task {
-        let _ = tokio::time::timeout(STDERR_DRAIN, task).await;
-    }
+    // 거뒀다 — 곧바로 알린다. 이 뒤로 그룹 id 가 다른 프로세스에 다시 쓰일 수 있어 신호를 보내지 않는다(아래 stderr 비우기를 기다리는
+    // 동안에도 — 리뷰 F3).
     shared.reaped.store(true, Ordering::SeqCst);
     // 그룹을 끝냈다 — 강제 종료 뒤 거두기의 기록을 지운다.
     drop(lock(&shared.record).take());
+    // 만료 표지를 보는 서버만: 끝나기 직전에 찍은 stderr 를 끝을 알리기 전에 다 읽는다 — 그룹을 끝냈으니 곧 EOF 다. 파이프를 쥔 채
+    // 그룹을 떠난 자손이 있어도 끝 알림이 늦어지지 않게 시한을 둔다. 다른 서버의 끝 알림은 늦추지 않는다.
+    if shared.stderr_marker.is_some()
+        && let Some(task) = stderr_task
+    {
+        let _ = tokio::time::timeout(STDERR_DRAIN, task).await;
+    }
     let code = status
         .as_ref()
         .ok()

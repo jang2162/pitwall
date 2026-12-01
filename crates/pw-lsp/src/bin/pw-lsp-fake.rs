@@ -72,6 +72,7 @@ impl Fake {
                     std::process::exit(*code);
                 }
                 Action::SpawnChild { seconds } => self.spawn_child(*seconds),
+                Action::HoldStderr { seconds } => hold_stderr(*seconds),
                 Action::StderrFlood { bytes, newline } => {
                     use std::io::Write as _;
                     let chunk = vec![b'a'; 64 * 1024];
@@ -279,4 +280,23 @@ async fn main() -> ExitCode {
         std::future::pending::<()>().await;
     }
     ExitCode::SUCCESS
+}
+
+/// stderr 를 물려받은 자식을 다른 프로세스 그룹에 띄운다(`--sleep`) — 서버 그룹을 끝내도 stderr 파이프가 열려 있다. 유닉스만.
+fn hold_stderr(seconds: u64) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        let Ok(me) = std::env::current_exe() else {
+            return;
+        };
+        let _ = std::process::Command::new(me)
+            .args(["--sleep", &seconds.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .process_group(0)
+            .spawn();
+    }
+    #[cfg(not(unix))]
+    let _ = seconds;
 }

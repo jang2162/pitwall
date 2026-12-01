@@ -574,6 +574,40 @@ async fn an_expired_build_stops_and_waits_for_an_update() {
     assert_eq!(env.manager.spawn_count(), 2);
 }
 
+/// 리뷰 F4: 실제 kotlin-server 처럼 긴 stderr 끝에 만료 표지를 찍고 끝나도 `expired` 다 — 관리자는 끝 알림 전에 남은 stderr 를 다
+/// 읽는다(비우기가 없으면 끝 알림이 표지보다 먼저 와 보통 죽음으로 다시 띄운다).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expiry_mark_after_a_long_stderr_is_still_seen() {
+    let env = Env::new(EnvOptions::default());
+    env.fake(
+        "kotlin-lsp",
+        Scenario {
+            start: vec![
+                Action::StderrFlood {
+                    bytes: 4 * 1024 * 1024,
+                    newline: true,
+                },
+                Action::Stderr {
+                    text: "This build of kotlin-server has expired.".into(),
+                },
+                Action::Exit { code: 7 },
+            ],
+            ..incremental()
+        },
+    );
+    let mut win = env.window();
+    win.open(&env, &env.file("Main.kt", ""), "Kotlin", "").await;
+    env.wait_state(
+        "kotlin-lsp",
+        LspInstanceState::Expired {
+            mason: Some("kotlin-lsp".into()),
+        },
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(env.manager.spawn_count(), 1, "{:?}", env.states());
+}
+
 /// 표지의 반쪽은 만료가 아니다 — 종료 코드 7 만(다른 까닭의 실패), stderr 글만(다른 코드)이면 보통 죽음처럼 물러나 다시 띄운다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn half_an_expiry_mark_is_an_ordinary_death() {

@@ -627,3 +627,53 @@ async fn dropping_the_handle_kills_the_tree() {
     drop(f);
     assert!(eventually(SOON, || common::group_members(pid).is_empty()).await);
 }
+
+/// 리뷰 F3: 서버를 거두면 끝 알림을 기다리지 않고 곧바로 「거둠」 이 선다 — 만료 표지를 보는 서버가 남은 stderr 를 비우는 동안(그룹을
+/// 떠난 자손이 파이프를 쥐면 시한 1 s 까지)에도 거둔 그룹에 신호를 보내지 않는다. 비우기가 끝나면 끝을 알리고 표지를 싣는다.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reaped_server_is_marked_reaped_before_the_stderr_drain_ends() {
+    let p = project();
+    let scenario = Scenario {
+        start: vec![
+            Action::HoldStderr { seconds: 5 },
+            Action::Stderr {
+                text: "This build of kotlin-server has expired.".into(),
+            },
+            Action::Exit { code: 7 },
+        ],
+        ..Scenario::default()
+    };
+    let path = scenario.write(&p.base, "drain").unwrap();
+    let server = pw_lsp::LanguageServer::spawn(
+        &p.grant,
+        common::fake_spec(&p.root, &path),
+        pw_lsp::ServerOptions {
+            stderr_marker: Some("has expired".into()),
+            ..pw_lsp::ServerOptions::default()
+        },
+    )
+    .await
+    .unwrap();
+    let pid = libc::pid_t::try_from(server.pid().unwrap()).unwrap();
+    // 거둬지면(좀비도 아니면) kill(pid, 0) 이 ESRCH 다.
+    let gone = || {
+        // SAFETY: 신호 0 은 보내지 않고 있는지만 본다.
+        let missing = unsafe { libc::kill(pid, 0) } == -1;
+        missing && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    };
+    assert!(eventually(Duration::from_secs(10), gone).await);
+    // 자손이 stderr 를 쥐고 있어 비우기는 1 s 시한까지 간다 — 그동안 끝 알림은 아직이고 「거둠」 은 이미 섰다.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        server.exit_status().is_none(),
+        "the drain should still be waiting"
+    );
+    assert!(
+        server.reaped(),
+        "reaped must be set as soon as the server is reaped"
+    );
+    let exit = server.exited().await;
+    assert_eq!(exit.code, Some(7));
+    assert!(exit.stderr_marked);
+}
