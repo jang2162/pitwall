@@ -193,7 +193,8 @@ impl Syntax {
     }
 
     /// 문서를 연다(같은 id 는 바꾼다). 블로킹이다(문법을 처음 쓰면 올린다). 언어의 문법이 없거나 크기 상한을 넘으면 열지 않는다
-    /// (같은 id 의 앞 문서도 닫는다). 문법을 올리지 못하면 internal 오류다.
+    /// (같은 id 의 앞 문서도 닫는다). 그 언어의 내장 문법을 이 빌드가 뺐으면([`crate::native::left_out`]) `Unsupported` 로 끈다.
+    /// 문법을 올리지 못하면 internal 오류다.
     pub fn open(&self, params: SyntaxOpenParams) -> Result<SyntaxOpenResult, RpcError> {
         let SyntaxOpenParams {
             doc_id,
@@ -211,6 +212,13 @@ impl Syntax {
         else {
             return not_opened(None);
         };
+        if language
+            .builtin_grammar
+            .as_deref()
+            .is_some_and(crate::native::left_out)
+        {
+            return not_opened(Some(SyntaxOff::Unsupported));
+        }
         if text.len() as u64 > EDITABLE_MAX {
             return not_opened(Some(SyntaxOff::TooLarge));
         }

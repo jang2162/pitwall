@@ -650,3 +650,85 @@ fn a_query_that_never_checks_in_is_left_at_the_budget() {
     // 쿼리를 기다리면 30초다.
     assert!(took < Duration::from_secs(15), "waited {took:?}");
 }
+
+/// 내장 언어 확장의 (언어, 문법 이름, 정의 쿼리 `tags.scm` 이 있는가).
+fn builtin_grammars() -> Vec<(pw_ext::ResolvedLanguage, String, bool)> {
+    let registry = Registry::from_roots(&Version::new(0, 0, 0), pw_ext::builtin::roots());
+    let found: Vec<_> = registry
+        .resolved_languages()
+        .filter_map(|language| {
+            let grammar = language.builtin_grammar.clone()?;
+            let tags = language
+                .queries
+                .as_ref()
+                .and_then(|q| q.join("tags.scm").ok())
+                .is_some_and(|f| f.root.size(&f.path).is_ok());
+            Some((language, grammar, tags))
+        })
+        .collect();
+    assert!(found.len() >= 19, "{}", found.len());
+    found
+}
+
+/// 강조 전용 목록(`native::HIGHLIGHT_ONLY` — Relay 가 빼는 문법)이 정의 쿼리 없는 문법과 같다: 목록의 문법에 `tags.scm` 이 생기면
+/// (심볼 색인이 쓰게 되면) Relay 의 원격 색인에서 그 언어가 조용히 빠지므로 여기서 실패한다. 목록 밖의 문법에는 정의 쿼리가 있다.
+#[test]
+fn the_highlight_only_grammars_are_exactly_those_without_a_tags_query() {
+    for (language, grammar, tags) in builtin_grammars() {
+        let listed = crate::native::HIGHLIGHT_ONLY.contains(&grammar.as_str());
+        assert_eq!(
+            listed, !tags,
+            "{} (grammar `{grammar}`): listed as highlight-only {listed}, has tags.scm {tags}",
+            language.id
+        );
+    }
+}
+
+/// 기본 빌드(데스크톱 앱)는 강조 전용 문법도 모두 링크한다.
+#[cfg(feature = "highlight-grammars")]
+#[test]
+fn the_default_build_links_every_builtin_grammar() {
+    for (language, grammar, _) in builtin_grammars() {
+        assert!(!crate::native::left_out(&grammar), "{grammar}");
+        assert!(
+            crate::native::language(&grammar).is_some(),
+            "{} (grammar `{grammar}`) is not linked",
+            language.id
+        );
+    }
+}
+
+/// `highlight-grammars` 를 끈 빌드(Relay): 강조 전용 문법의 언어는 `Unsupported` 로 답하고(조용히 강조 없는 문서로 열지 않는다),
+/// 색인에 쓰는 문법은 그대로 연다. `mise run test-rust` 가 이 시험만 `--no-default-features` 로 따로 돌린다(`--all-features` 에서는
+/// 컴파일되지 않는다).
+#[cfg(not(feature = "highlight-grammars"))]
+#[test]
+fn without_highlight_grammars_their_languages_answer_unsupported() {
+    let s = syntax();
+    let mut left_out = 0;
+    for (language, grammar, _) in builtin_grammars() {
+        let opened = open_result(&s, "doc", &language.linguist, "x\n".to_owned());
+        if crate::native::HIGHLIGHT_ONLY.contains(&grammar.as_str()) {
+            left_out += 1;
+            assert!(crate::native::language(&grammar).is_none(), "{grammar}");
+            assert_eq!(
+                (opened.grammar, opened.off),
+                (None, Some(SyntaxOff::Unsupported)),
+                "{}",
+                language.linguist
+            );
+            assert_eq!(s.document_count(), 0, "{}", language.linguist);
+        } else {
+            assert_eq!(
+                (opened.grammar.as_deref(), opened.off),
+                (Some(grammar.as_str()), None),
+                "{}",
+                language.linguist
+            );
+        }
+    }
+    assert!(
+        left_out >= crate::native::HIGHLIGHT_ONLY.len(),
+        "{left_out}"
+    );
+}

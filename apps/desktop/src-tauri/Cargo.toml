@@ -41,6 +41,9 @@ pw-fs = { path = "../../../crates/pw-fs" }
 pw-git = { path = "../../../crates/pw-git" }
 # Host 조립(18-m7-plan M7-01): 기능 크레이트의 메서드 등록은 pw-host 가 한다 — 앱은 부품만 넣는다(src/main.rs 의 `local_host_parts`).
 pw-host = { path = "../../../crates/pw-host" }
+# 강조에만 쓰는 문법(sql · markdown · yaml 등)을 앱에 링크한다 — pw-host 는 이 기능 없이 의존하므로 앱이 켠다(Relay 에는 없다,
+# crates/pw-syntax/Cargo.toml 의 `highlight-grammars`).
+pw-syntax = { path = "../../../crates/pw-syntax", features = ["highlight-grammars"] }
 pw-i18n = { path = "../../../crates/pw-i18n" }
 # 원격 호스트(M7-08): 기기 키(키체인 — `KeychainKeyStore`)와 Relay 받기(`HttpsFetch`).
 pw-link = { path = "../../../crates/pw-link", features = ["bootstrap"] }

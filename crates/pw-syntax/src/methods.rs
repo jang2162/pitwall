@@ -54,6 +54,9 @@ pub enum SyntaxOff {
     TimedOut,
     /// 파서가 끝까지 가지 못했다(문법의 오류 — WASM 문법이면 trap).
     Failed,
+    /// 이 머신의 Host 에 그 언어의 문법이 링크되어 있지 않다 — Relay 는 강조에만 쓰는 문법을 빼고 짓는다(원격 탭의 강조는 Desktop
+    /// 의 로컬 Host 가 한다, 18-m7-plan M7-11 ⑥). `syntax.open` 만 이것으로 답한다.
+    Unsupported,
 }
 
 /// 바꾸기 하나: `from..to` 를 `insert` 로.

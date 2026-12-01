@@ -11762,7 +11762,12 @@ export type SyntaxOff =
 /**  파싱이나 강조 쿼리가 시간 상한을 넘었다. */
 "timedOut" | 
 /**  파서가 끝까지 가지 못했다(문법의 오류 — WASM 문법이면 trap). */
-"failed";
+"failed" | 
+/**
+ *  이 머신의 Host 에 그 언어의 문법이 링크되어 있지 않다 — Relay 는 강조에만 쓰는 문법을 빼고 짓는다(원격 탭의 강조는 Desktop
+ *  의 로컬 Host 가 한다, 18-m7-plan M7-11 ⑥). `syntax.open` 만 이것으로 답한다.
+ */
+"unsupported";
 
 export type SyntaxOpenParams = {
 	/**  클라이언트가 정한 문서 id. 같은 id 로 다시 열면 앞 문서를 버리고 새로 연다(어긋났을 때 다시 맞추는 길). */

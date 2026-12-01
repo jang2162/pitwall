@@ -11,6 +11,22 @@ publish.workspace = true
 # 되돌림). 시험 · 린트는 켜고 돈다(`mise run test` · `lint` 의 `--all-features`). wasmtime C API 크레이트의 빌드 스크립트가 cmake 를
 # 부른다(mise.toml).
 wasm = ["tree-sitter/wasm"]
+# 강조에만 쓰는 문법(정의 쿼리 `tags.scm` 이 없어 심볼 색인 `pw-index` 가 쓰지 않는 9개 — bash · css · dockerfile · html · json ·
+# markdown · sql · toml · yaml). 데스크톱 앱이 켠다(기본 기능). Relay 는 켜지 않는다 — 원격 탭의 강조도 Desktop 의 로컬 Host 가 하므로
+# (18-m7-plan M7-11 ⑥) Relay 에서는 쓰는 곳이 없고, 문법 표가 바이너리 상한(M7-P13)의 몫을 크게 차지한다(약 4.3 MB). 꺼진 빌드의
+# `syntax.open` 은 그 언어를 `SyntaxOff::Unsupported` 로 답한다. pw-host · pw-index 는 기본 기능 없이 의존한다 — 그쪽이 켜면 Relay
+# 에도 켜진다(`crates/pw-host/tests/deps.rs` 가 본다).
+default = ["highlight-grammars"]
+highlight-grammars = [
+  "dep:tree-sitter-bash",
+  "dep:tree-sitter-css",
+  "dep:tree-sitter-html",
+  "dep:tree-sitter-json",
+  "dep:tree-sitter-md",
+  "dep:tree-sitter-sequel",
+  "dep:tree-sitter-toml-ng",
+  "dep:tree-sitter-yaml",
+]
 
 [dependencies]
 pw-ext = { path = "../pw-ext" }
@@ -30,28 +46,28 @@ tree-sitter = "0.27.1"
 tree-sitter-language = "0.1.9"
 # 내장 문법(결정 M1-D3). 판본은 출처표 scripts/grammars.toml 의 태그 · 커밋과 같다(`mise run lint` 가 Cargo.lock 과 견준다).
 # 모두 MIT, C 소스를 cc 로 정적 링크한다.
-tree-sitter-bash = "=0.25.1"
+tree-sitter-bash = { version = "=0.25.1", optional = true }
 tree-sitter-c = "=0.24.2"
 tree-sitter-cpp = "=0.23.4"
-tree-sitter-css = "=0.25.0"
+tree-sitter-css = { version = "=0.25.0", optional = true }
 tree-sitter-go = "=0.25.0"
-tree-sitter-html = "=0.23.2"
+tree-sitter-html = { version = "=0.23.2", optional = true }
 tree-sitter-java = "=0.23.5"
 tree-sitter-javascript = "=0.25.0"
-tree-sitter-json = "=0.24.8"
+tree-sitter-json = { version = "=0.24.8", optional = true }
 # crates.io 판본(0.3.8)이 옛 tree-sitter 크레이트(links = "tree-sitter")에 직접 의존해 0.27 과 한 빌드에 들어가지 못한다 — 그
 # 뒤 tree-sitter-language 로 바꾼 커밋(0.4.0, 태그 · crates.io 없음)을 고정한다. crates.io 에 0.4 이상이 올라오면 그쪽으로
 # 옮기고 deny.toml 의 allow-git 에서 뺀다.
 tree-sitter-kotlin = { git = "https://github.com/fwcd/tree-sitter-kotlin", rev = "c10ad83a66c76855e006496db3bdb002afc49203" }
-tree-sitter-md = { version = "=0.5.3", default-features = false }
+tree-sitter-md = { version = "=0.5.3", default-features = false, optional = true }
 tree-sitter-python = "=0.25.0"
 tree-sitter-rust = "=0.24.2"
 # sequel 0.3.11 의 build-dependency `cc = "~1.2.1"` 이 워크스페이스의 cc 를 1.2.x 로 묶는다(Cargo.lock: 1.2.67, main 은 1.8.0).
 # sequel 이 cc 제약을 풀면 `cargo update -p cc` 로 다시 올린다.
-tree-sitter-sequel = "=0.3.11"
-tree-sitter-toml-ng = "=0.7.0"
+tree-sitter-sequel = { version = "=0.3.11", optional = true }
+tree-sitter-toml-ng = { version = "=0.7.0", optional = true }
 tree-sitter-typescript = "=0.23.2"
-tree-sitter-yaml = "=0.7.2"
+tree-sitter-yaml = { version = "=0.7.2", optional = true }
 
 [build-dependencies]
 # Dockerfile 문법의 C 소스(grammars/dockerfile/)를 빌드한다.

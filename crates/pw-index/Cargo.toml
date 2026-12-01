@@ -18,7 +18,8 @@ pw-fs = { path = "../pw-fs" }
 pw-lang = { path = "../pw-lang" }
 pw-rpc = { path = "../pw-rpc" }
 # 앱에 링크한 내장 문법(`builtin_grammar` → tree-sitter 언어). 쿼리 파일 크기 상한도 함께 쓴다.
-pw-syntax = { path = "../pw-syntax" }
+# 정의 쿼리가 있는 문법만 쓴다 — 강조 전용 문법(`highlight-grammars`)을 켜지 않는다(켜면 Relay 에도 들어간다).
+pw-syntax = { path = "../pw-syntax", default-features = false }
 schemars = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

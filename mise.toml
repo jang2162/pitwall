@@ -46,6 +46,8 @@ description = "Rust 테스트(nextest · doctest)"
 # 코드도 시험한다(pw-syntax 의 `wasm` — 외부 확장의 문법 WASM 경로).
 run = [
   "cargo nextest run --workspace --all-features --no-tests=fail",
+  # Relay 처럼 강조 전용 문법(pw-syntax 의 `highlight-grammars`)을 끈 빌드의 답 — `--all-features` 에서는 이 시험이 없다.
+  "cargo nextest run -p pw-syntax --no-default-features --no-tests=fail without_highlight_grammars_their_languages_answer_unsupported",
   "cargo test --workspace --all-features --doc",
 ]
 

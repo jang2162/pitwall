@@ -131,3 +131,103 @@ fn the_relay_does_not_link_the_ssh_bootstrap() {
     let desktop = pw_link_features_of("pitwall-desktop");
     assert!(desktop.contains("bootstrap"), "{desktop}");
 }
+
+/// `cargo tree -p <패키지> -e normal,build` 의 패키지 이름(Relay 빌드 스크립트 `scripts/relay-build.mjs` 의 `cargo rustc -p
+/// pitwall-relay` 와 같은 기능 해석).
+fn tree_names(package: &str, target: &str) -> BTreeSet<String> {
+    let output = std::process::Command::new(env!("CARGO"))
+        .args([
+            "tree",
+            "--offline",
+            "-e",
+            "normal,build",
+            "--prefix",
+            "none",
+        ])
+        .args([
+            "-f",
+            "{p}",
+            "--target",
+            target,
+            "-p",
+            package,
+            "--manifest-path",
+        ])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{package} {target}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|l| l.split_whitespace().next())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `cargo tree -p <패키지> -i pw-syntax` 의 첫 줄(pw-syntax 와 그 패키지에서 켜진 기능).
+fn pw_syntax_features_of(package: &str) -> String {
+    let output = std::process::Command::new(env!("CARGO"))
+        .args(["tree", "--offline", "-e", "normal,build", "-i", "pw-syntax"])
+        .args(["-f", "{p} [{f}]", "-p", package, "--manifest-path"])
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    let first = text.lines().next().unwrap_or_default().to_owned();
+    assert!(first.starts_with("pw-syntax "), "{text}");
+    first
+}
+
+/// 강조에만 쓰는 문법의 크레이트(Dockerfile 은 pw-syntax 의 build.rs 가 짓는다 — 기능으로 본다).
+const HIGHLIGHT_ONLY_CRATES: [&str; 8] = [
+    "tree-sitter-bash",
+    "tree-sitter-css",
+    "tree-sitter-html",
+    "tree-sitter-json",
+    "tree-sitter-md",
+    "tree-sitter-sequel",
+    "tree-sitter-toml-ng",
+    "tree-sitter-yaml",
+];
+
+/// 사람의 판정(ci-fix13, Relay 크기 상한 M7-P13): **Relay 바이너리에는 강조에만 쓰는 문법(pw-syntax 의 `highlight-grammars`)이
+/// 들지 않는다** — 원격 탭의 강조는 Desktop 의 로컬 Host 가 한다(18-m7-plan M7-11 ⑥). 같은 그래프의 다른 크레이트가 그 기능을 켜면
+/// (기능 합집합) Relay 에도 켜지므로 Relay 의 그래프 그대로 본다. 데스크톱 앱에는 켜져 있다 — 이 시험이 기능을 실제로 읽는지도 본다.
+#[test]
+fn the_relay_does_not_link_the_highlight_only_grammars() {
+    let relay = pw_syntax_features_of("pitwall-relay");
+    assert!(!relay.contains("highlight-grammars"), "{relay}");
+    let desktop = pw_syntax_features_of("pitwall-desktop");
+    assert!(desktop.contains("highlight-grammars"), "{desktop}");
+
+    let mut targets: Vec<String> = pw_release::relay::PLATFORMS
+        .iter()
+        .map(|p| p.rust_target.to_owned())
+        .collect();
+    let host = host_triple();
+    if !targets.contains(&host) {
+        targets.push(host);
+    }
+    for target in &targets {
+        let names = tree_names("pitwall-relay", target);
+        // 그래프를 실제로 따라갔는지: 색인에 쓰는 문법은 남는다.
+        for kept in ["pw-syntax", "tree-sitter-rust", "tree-sitter-kotlin"] {
+            assert!(names.contains(kept), "{target}: {kept} not in {names:?}");
+        }
+        let linked: Vec<_> = HIGHLIGHT_ONLY_CRATES
+            .iter()
+            .filter(|name| names.contains(**name))
+            .collect();
+        assert!(linked.is_empty(), "{target}: the relay links {linked:?}");
+    }
+}

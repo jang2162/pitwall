@@ -7,6 +7,10 @@ use std::path::PathBuf;
 fn main() {
     let dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("grammars/dockerfile");
     println!("cargo:rerun-if-changed={}", dir.display());
+    // Dockerfile 은 강조에만 쓰는 문법이다 — `highlight-grammars` 기능(Cargo.toml)이 꺼진 빌드(Relay)에는 링크하지 않는다.
+    if env::var_os("CARGO_FEATURE_HIGHLIGHT_GRAMMARS").is_none() {
+        return;
+    }
 
     let mut build = cc::Build::new();
     build
