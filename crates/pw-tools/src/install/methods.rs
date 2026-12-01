@@ -415,14 +415,21 @@ pub fn updates_of(r: &ToolsInstaller) -> Result<ToolsUpdates, RpcError> {
     let mut items = Vec::new();
     for (name, record) in r.installed()? {
         let Ok(record) = record else { continue };
-        let index = r.registry().index_for(&name);
+        // 고정하지 않는 번들은 최신 registry 에서 풀릴 때만, 설치본보다 새 판만 알린다(리뷰 F1 — 고정 판 · 스냅숏의 만료본으로
+        // 「내려가는 업데이트」 를 내지 않는다).
+        let Ok(index) = r.registry().installable_index(&name) else {
+            continue;
+        };
         let Some(package) = index.get(&name) else {
             continue;
         };
         let Ok(resolved) = package.resolve(target, r.registry().overrides().get(&name)) else {
             continue;
         };
-        if resolved.version == record.current {
+        if resolved.version == record.current
+            || (r.registry().pinned().is_unpinned(&name)
+                && crate::unpinned::is_newer(&resolved.version, &record.current) != Some(true))
+        {
             continue;
         }
         let licenses = r.notes().effective(&name, &package.licenses);

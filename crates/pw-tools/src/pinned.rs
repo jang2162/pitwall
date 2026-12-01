@@ -256,6 +256,11 @@ pub fn check(
         if !pinned.is_bundled(name) {
             problems.push(format!("unpinned package {name} is not bundled"));
         }
+        if crate::unpinned::allowed_hosts(name).is_none() {
+            problems.push(format!(
+                "unpinned package {name} is not one decision D86 allows (crates/pw-tools/src/unpinned.rs ALLOWED)"
+            ));
+        }
     }
     for name in &pinned.bundled {
         let Some(pkg) = snapshot.iter().find(|p| &p.name == name) else {
@@ -274,13 +279,25 @@ pub fn check(
             }
             for target in ToolTarget::ALL {
                 match pkg.resolve(Some(target), overrides.get(name)) {
-                    Ok(r) if !matches!(r.source, ToolSource::Files { .. }) => {
-                        problems.push(format!(
-                            "unpinned package {name} {target}: only downloaded files can be checked against the distributor's checksum"
-                        ));
-                        break;
-                    }
-                    Ok(_) | Err(ToolUnsupported::Target | ToolUnsupported::Expression { .. }) => {}
+                    Ok(r) => match &r.source {
+                        ToolSource::Files { files } => {
+                            for f in files {
+                                if !crate::unpinned::host_allowed(name, &f.url) {
+                                    problems.push(format!(
+                                        "unpinned package {name} {target}: {} is not one of its allowed hosts",
+                                        f.url
+                                    ));
+                                }
+                            }
+                        }
+                        _ => {
+                            problems.push(format!(
+                                "unpinned package {name} {target}: only downloaded files can be checked against the distributor's checksum"
+                            ));
+                            break;
+                        }
+                    },
+                    Err(ToolUnsupported::Target | ToolUnsupported::Expression { .. }) => {}
                     Err(e) => {
                         problems.push(format!("bundled package {name} is unsupported: {e}"));
                         break;

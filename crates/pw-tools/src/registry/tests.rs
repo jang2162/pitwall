@@ -714,6 +714,14 @@ async fn without_the_latest_registry_the_unpinned_bundle_falls_back() {
     // 받은 최신 판이 없으면 지금 판(이 시험에서는 고정 판을 받기 전이라 내장 스냅숏)이다.
     let fallback = r.index_for("kotlin-lsp");
     assert!(Arc::ptr_eq(&fallback, &r.index()));
+    // 보이기는 지금 판으로 물러나지만 설치 · 업데이트는 하지 않는다(리뷰 F1 — 내장 정의는 만료본일 수 있다).
+    let refused = r.installable_index("kotlin-lsp").unwrap_err();
+    assert!(refused.contains("check the network"), "{refused}");
+    // 다른 번들은 그대로 지금 판에서 설치한다.
+    assert!(Arc::ptr_eq(
+        &r.installable_index("rust-analyzer").unwrap(),
+        &r.index()
+    ));
 
     // 마지막으로 받은 최신 판의 캐시가 있으면 그것.
     f.seed_cache(OLD, "old-marker", 1_700_000_000_000);
@@ -742,6 +750,7 @@ async fn without_the_latest_registry_the_unpinned_bundle_falls_back() {
         "a stale latest registry is checked again"
     );
     assert_eq!(r2.index_for("kotlin-lsp").version, OLD);
+    assert_eq!(r2.installable_index("kotlin-lsp").unwrap().version, OLD);
 
     // 한 시간 안에는 다시 받지 않고, 지나면 다시 받는다.
     r.ensure_for("kotlin-lsp").await;
@@ -754,7 +763,7 @@ async fn without_the_latest_registry_the_unpinned_bundle_falls_back() {
     assert_eq!(r.index_for("kotlin-lsp").version, tag);
 }
 
-/// 「최신」 모드면 지금 판이 이미 최신이다 — 따로 받지 않는다.
+/// 「최신」 모드면 지금 판을 받으며 적은 최신 판(`latest.json`)의 캐시를 읽는다 — 다시 받지 않는다.
 #[tokio::test]
 async fn latest_mode_uses_the_one_latest_index_for_the_unpinned_bundle() {
     let f = Fixture::new().await;
@@ -767,5 +776,5 @@ async fn latest_mode_uses_the_one_latest_index_for_the_unpinned_bundle() {
     r.ensure_for("kotlin-lsp").await;
     assert_eq!(f.server.hits("/api/latest"), 1);
     assert_eq!(r.index_for("kotlin-lsp").version, tag);
-    assert!(Arc::ptr_eq(&r.index_for("kotlin-lsp"), &r.index()));
+    assert_eq!(r.installable_index("kotlin-lsp").unwrap().version, tag);
 }

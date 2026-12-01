@@ -243,7 +243,12 @@ pub fn register(router: &mut Router, registry: Arc<ToolsRegistry>) {
             move |_ctx, params: ToolsRegistryGetParams| {
                 let r = Arc::clone(&registry);
                 async move {
-                    r.ensure_for(&params.name).await;
+                    // 읽기 등급이라 최신 registry 받기(고정하지 않는 번들)를 기다리지 않는다 — 뒤에서 받고 지금 판으로 답한다(리뷰 권고).
+                    r.ensure().await;
+                    if r.pinned().is_unpinned(&params.name) {
+                        let (bg, name) = (Arc::clone(&r), params.name.clone());
+                        tokio::spawn(async move { bg.ensure_for(&name).await });
+                    }
                     get_in(&r, &params.name)
                 }
             },

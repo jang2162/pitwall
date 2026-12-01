@@ -10,8 +10,50 @@
 //! 기록 · 표시한다. 대조값을 못 얻으면(오프라인 · 404 · 꼴이 틀림) 설치하지 않는다 — 「체크섬 없음」 으로 설치하는 길은 없다.
 //!
 //! 대조값을 얻는 곳은 [`expected_sha256`] 하나다. 더 강한 출처(서명 · 다른 서버의 값)로 바꿀 때는 이 함수만 바꾼다.
+//!
+//! 고정하지 않아도 되는 패키지와 그 정의가 받을 수 있는 호스트는 [`ALLOWED`] 가 정한다(리뷰 권고 — D86 이 허락한 범위 밖으로
+//! 넓어지지 않게, 받은 최신 registry 가 주소를 다른 호스트로 바꾸면 그 판을 설치하지 않게). 리다이렉트는 받기 규칙(HTTPS 만)을
+//! 따른다 — 이 목록은 정의의 주소만 본다(관측된 리다이렉트 대상 `download-cdn.jetbrains.com` 도 목록에 둔다, 확인 2026-12-01).
 
 use crate::fetch::{FetchError, Fetcher};
+
+/// 고정하지 않아도 되는 패키지(06-roadmap.md 결정 D86) → 그 정의의 받을 주소가 가리켜도 되는 호스트. `registry.toml` 의 `unpinned`
+/// 는 이 안에 있어야 한다(`registry_tool check`).
+pub const ALLOWED: &[(&str, &[&str])] = &[
+    (
+        "kotlin-lsp",
+        &["download.jetbrains.com", "download-cdn.jetbrains.com"],
+    ),
+    // 설치기 시험의 가짜 패키지(가짜 서버 주소).
+    #[cfg(test)]
+    ("demo", &["fake.test"]),
+];
+
+/// `name` 이 고정하지 않아도 되는 패키지면 그 호스트 목록.
+pub fn allowed_hosts(name: &str) -> Option<&'static [&'static str]> {
+    ALLOWED.iter().find(|(n, _)| *n == name).map(|(_, h)| *h)
+}
+
+/// 받을 주소 `url` 이 `name` 의 허용 호스트인가.
+pub fn host_allowed(name: &str, url: &str) -> bool {
+    let Some(hosts) = allowed_hosts(name) else {
+        return false;
+    };
+    url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        .is_some_and(|h| hosts.contains(&h.as_str()))
+}
+
+/// 판 `candidate` 가 `installed` 보다 새가. 두 판의 숫자 마디(첫 숫자부터 `.` 로 나눈 것 — `kotlin-lsp/v271.3588.0` → 271 · 3588 · 0)를
+/// 견준다. 어느 쪽이든 그 꼴이 아니면 `None`(견줄 수 없다).
+pub fn is_newer(candidate: &str, installed: &str) -> Option<bool> {
+    fn parts(v: &str) -> Option<Vec<u64>> {
+        let start = v.find(|c: char| c.is_ascii_digit())?;
+        v[start..].split('.').map(|p| p.parse().ok()).collect()
+    }
+    Some(parts(candidate)? > parts(installed)?)
+}
 
 /// `<주소>.sha256` 의 상한(바이트). `sha256sum` 꼴 한 줄 — 64자 해시와 파일 이름.
 const MAX_CHECKSUM_BYTES: usize = 4 * 1024;
@@ -52,6 +94,40 @@ pub fn parse_checksum(body: &[u8]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compares_versions_and_hosts() {
+        assert_eq!(
+            is_newer("kotlin-lsp/v271.3588.0", "kotlin-lsp/v263.7084.0"),
+            Some(true)
+        );
+        assert_eq!(
+            is_newer("kotlin-lsp/v263.7084.0", "kotlin-lsp/v271.3588.0"),
+            Some(false)
+        );
+        assert_eq!(
+            is_newer("kotlin-lsp/v271.3588.0", "kotlin-lsp/v271.3588.0"),
+            Some(false)
+        );
+        assert_eq!(
+            is_newer("kotlin-lsp/v271.10.0", "kotlin-lsp/v271.9.0"),
+            Some(true)
+        );
+        assert_eq!(is_newer("latest", "kotlin-lsp/v271.3588.0"), None);
+        assert!(host_allowed(
+            "kotlin-lsp",
+            "https://download.jetbrains.com/language-server/kotlin-server/1/x.tar.gz"
+        ));
+        assert!(!host_allowed("kotlin-lsp", "https://evil.example/x.tar.gz"));
+        assert!(!host_allowed(
+            "kotlin-lsp",
+            "https://download.jetbrains.com.evil.example/x"
+        ));
+        assert!(!host_allowed(
+            "rust-analyzer",
+            "https://download.jetbrains.com/x"
+        ));
+    }
 
     #[test]
     fn reads_the_vendor_checksum_line() {

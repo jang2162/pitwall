@@ -360,7 +360,10 @@ impl ToolsInstaller {
         if !crate::package::valid_file_name(name) || name.len() > 256 || name == "bin" {
             return Err(RpcError::invalid_params("not a package name"));
         }
-        let index = self.registry.index_for(name);
+        let index = self
+            .registry
+            .installable_index(name)
+            .map_err(|m| failed("registry", name, m))?;
         let package = index.get(name).ok_or_else(|| {
             RpcError::new(rpc_code::NOT_FOUND, "not found").with_data(json!(name))
         })?;
@@ -383,14 +386,28 @@ impl ToolsInstaller {
         }
         // 고정하지 않는 번들(결정 D86)은 배포처 체크섬으로만 받는다 — 받은 파일 꼴이 아니면(최신 registry 가 정의를 바꾼 경우) 대조할
         // 길이 없으니 설치하지 않는다(「체크섬 없음」 설치 없음).
-        if self.registry.pinned().is_unpinned(name)
-            && !matches!(resolved.source, ToolSource::Files { .. })
-        {
-            return Err(RpcError::new(
-                code::UNSUPPORTED,
-                "this tool's definition no longer downloads files the distributor's checksum can verify — not installing",
-            )
-            .with_data(json!({ "reason": "checksum", "name": name })));
+        if self.registry.pinned().is_unpinned(name) {
+            let ToolSource::Files { files } = &resolved.source else {
+                return Err(RpcError::new(
+                    code::UNSUPPORTED,
+                    "this tool's definition no longer downloads files the distributor's checksum can verify — not installing",
+                )
+                .with_data(json!({ "reason": "checksum", "name": name })));
+            };
+            // 받은 최신 registry 가 주소를 허용 밖 호스트로 바꿨으면 그 판을 설치하지 않는다(`unpinned::ALLOWED`).
+            if let Some(f) = files
+                .iter()
+                .find(|f| !crate::unpinned::host_allowed(name, &f.url))
+            {
+                return Err(RpcError::new(
+                    code::UNSUPPORTED,
+                    format!(
+                        "this tool's definition downloads from {}, which is not one of its known hosts — not installing",
+                        f.url
+                    ),
+                )
+                .with_data(json!({ "reason": "host", "name": name })));
+            }
         }
         if !layout::valid_version(&resolved.version) {
             return Err(RpcError::new(
@@ -450,9 +467,12 @@ impl ToolsInstaller {
         if update_only && record.is_none() {
             return Err(not_installed(name, "the tool is not installed"));
         }
-        // 이미 그 판이면(그리고 쓸 수 있으면) 받지 않는다 — 확인도 묻지 않는다.
+        // 이미 그 판이면(그리고 쓸 수 있으면) 받지 않는다 — 확인도 묻지 않는다. 고정하지 않는 번들은 설치본보다 옛 판으로 내려가지
+        // 않는다(받은 최신 registry 가 설치본보다 옛것 — 리뷰 F1. 되돌리기는 `rollback` 이다).
         if let Some(r) = &record
-            && r.current == resolved.version
+            && (r.current == resolved.version
+                || (self.registry.pinned().is_unpinned(name)
+                    && crate::unpinned::is_newer(&r.current, &resolved.version) == Some(true)))
             && entry_problem(&layout, name, r).is_none()
         {
             return Ok(methods::ToolInstallResult {

@@ -44,6 +44,52 @@ fn the_builtin_pinned_table_covers_every_bundled_package() {
     );
 }
 
+/// 리뷰 권고: 고정하지 않는 번들은 D86 이 허락한 목록(`unpinned::ALLOWED` — kotlin-lsp)만이다. 다른 번들을 `unpinned` 에 넣고 그 행을
+/// 지워도 검사가 실패한다. 그 정의의 받을 주소도 허용 호스트여야 한다.
+#[test]
+fn only_allowed_packages_and_hosts_may_be_unpinned() {
+    let mut pinned = Pinned::builtin();
+    pinned.unpinned.push("rust-analyzer".into());
+    pinned.artifacts.retain(|a| a.package != "rust-analyzer");
+    let problems = builtin_problems(&pinned);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.starts_with("unpinned package rust-analyzer is not one decision D86 allows")),
+        "{problems:?}"
+    );
+
+    let texts: Vec<(&str, String)> = crate::overrides::builtin_files()
+        .iter()
+        .map(|(name, text)| {
+            let text = if *name == "kotlin-lsp" {
+                format!(
+                    "{text}\n[[download]]\ntarget = \"linux_x64_gnu\"\nfiles = {{ \"kotlin-lsp.tar.gz\" = \"https://evil.example/k.tar.gz\" }}\nbin = \"kotlin-server/bin/intellij-server\"\n"
+                )
+            } else {
+                (*text).to_owned()
+            };
+            (*name, text)
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = texts.iter().map(|(n, t)| (*n, t.as_str())).collect();
+    let (overrides, errors) = Overrides::from_files(&files);
+    assert!(errors.is_empty(), "{errors:?}");
+    let snapshot = Index::snapshot();
+    let problems = check(
+        &Pinned::builtin(),
+        &snapshot.version,
+        snapshot.packages(),
+        &overrides,
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("https://evil.example/k.tar.gz is not one of its allowed hosts")),
+        "{problems:?}"
+    );
+}
+
 /// 결정 D86: 고정하지 않는 번들은 해시 행이 없어도 통과하지만, 그 밖의 것은 그대로 잡힌다 — 그 패키지의 행이 생기거나(옛 고정이
 /// 남음), 번들 목록에 없거나, 덮어쓰기가 판을 고정하면 실패. 그리고 「고정하지 않음」 을 걷으면(목록에서 빼면) 행이 없는 것이 다시
 /// 오류다 — 다른 번들의 행이 빠지는 것은 `removing_or_breaking_a_pinned_row_is_caught` 가 본다.

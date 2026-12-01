@@ -30,16 +30,31 @@ fn demo_pkg(version: &str) -> Value {
     )
 }
 
-/// `demo` 가 번들이지만 고정하지 않는 registry(고정 행 없음).
+/// 판 `version` 의 `demo` 하나로 된 색인.
+fn demo_index(version: &str) -> Index {
+    Index::from_snapshot_json(
+        &json!({"registry": format!("latest-{version}"), "packages": [demo_pkg(version)]})
+            .to_string(),
+    )
+    .unwrap()
+}
+
+/// `demo` 가 번들이지만 고정하지 않는 registry(고정 행 없음). 내장 스냅숏(지금 판)은 `version`, 받은 최신 registry 도 `version`.
 fn unpinned_registry(version: &str) -> Arc<ToolsRegistry> {
-    let json = json!({"registry": "test", "packages": [demo_pkg(version)]}).to_string();
+    let r = unpinned_registry_without_latest(version);
+    r.replace_unpinned_index_for_tests(demo_index(version));
+    r
+}
+
+/// 최신 registry 를 받지 못한 registry — 지금 판(고정 판 · 내장 스냅숏)에만 `demo` 의 `version` 이 있다.
+fn unpinned_registry_without_latest(version: &str) -> Arc<ToolsRegistry> {
     let mut pinned = pinned_toml(&[]);
     pinned.bundled = vec!["demo".into()];
     pinned.unpinned = vec!["demo".into()];
     Arc::new(ToolsRegistry::with_parts(
         pinned,
         Overrides::default(),
-        Index::from_snapshot_json(&json).unwrap(),
+        demo_index(version),
     ))
 }
 
@@ -176,12 +191,9 @@ async fn consent_is_asked_again_once_when_pinned_becomes_vendor() {
     // 새 판(여전히 `vendor`)은 묻지 않는다.
     let body2 = demo_archive("v2");
     serve(&fx, "2.0.0", &body2, Some(line_for(&body2, "2.0.0")));
-    installer.registry().replace_index_for_tests(
-        Index::from_snapshot_json(
-            &json!({"registry": "test2", "packages": [demo_pkg("2.0.0")]}).to_string(),
-        )
-        .unwrap(),
-    );
+    installer
+        .registry()
+        .replace_unpinned_index_for_tests(demo_index("2.0.0"));
     let updated = installer
         .install(&settings_grant(), "demo", None, None, true)
         .await
@@ -203,12 +215,9 @@ async fn an_unpinned_bundle_updates_and_rolls_back() {
     install(&installer).await.unwrap();
     assert!(methods::updates_of(&installer).unwrap().items.is_empty());
 
-    installer.registry().replace_index_for_tests(
-        Index::from_snapshot_json(
-            &json!({"registry": "test2", "packages": [demo_pkg("2.0.0")]}).to_string(),
-        )
-        .unwrap(),
-    );
+    installer
+        .registry()
+        .replace_unpinned_index_for_tests(demo_index("2.0.0"));
     let updates = methods::updates_of(&installer).unwrap();
     assert_eq!(updates.items.len(), 1);
     let u = &updates.items[0];
@@ -260,8 +269,73 @@ async fn an_unpinned_bundle_that_is_not_a_file_download_is_refused() {
         Overrides::default(),
         Index::from_snapshot_json(&json).unwrap(),
     ));
+    registry.replace_unpinned_index_for_tests(Index::from_snapshot_json(&json).unwrap());
     let installer = fx.installer(registry, Limits::default());
     let err = install(&installer).await.unwrap_err();
     assert_eq!(err.code, code::UNSUPPORTED, "{err:?}");
     assert_eq!(err.data.as_ref().unwrap()["reason"], "checksum");
+}
+
+/// 리뷰 F1: 최신 registry 를 받지 못했으면(지금 판 · 내장 스냅숏의 정의만 있다) 설치하지 않는다 — 그 정의는 이미 만료된 EAP 빌드일 수
+/// 있다. 까닭은 「최신 registry 를 받지 못했다 — 네트워크」 이고(단계 `registry`) 아무것도 받지 않는다. 업데이트 알림도 내지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_the_latest_registry_the_built_in_definition_is_not_installed() {
+    let fx = Fx::new().await;
+    let body = demo_archive("v1");
+    serve(&fx, "1.0.0", &body, Some(line_for(&body, "1.0.0")));
+    let installer = fx.installer(unpinned_registry_without_latest("1.0.0"), Limits::default());
+    let err = install(&installer).await.unwrap_err();
+    assert_eq!(err.code, code::INSTALL_FAILED, "{err:?}");
+    assert_eq!(err.data.as_ref().unwrap()["stage"], "registry");
+    assert!(err.message.contains("check the network"), "{}", err.message);
+    assert_eq!(fx.server.total(), 0, "nothing is downloaded");
+    assert!(methods::updates_of(&installer).unwrap().items.is_empty());
+}
+
+/// 리뷰 F1: 받은 최신 registry 의 판이 설치본보다 옛것이면 업데이트로 알리지 않고, 설치 · 업데이트를 불러도 내려가지 않는다(받지
+/// 않는다). 되돌리기는 `rollback` 이다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_older_latest_version_is_not_an_update() {
+    let fx = Fx::new().await;
+    let v1 = demo_archive("v1");
+    let v2 = demo_archive("v2");
+    serve(&fx, "1.0.0", &v1, Some(line_for(&v1, "1.0.0")));
+    serve(&fx, "2.0.0", &v2, Some(line_for(&v2, "2.0.0")));
+    let installer = fx.installer(unpinned_registry("2.0.0"), Limits::default());
+    fx.consent(&installer, "demo");
+    install(&installer).await.unwrap();
+    installer
+        .registry()
+        .replace_unpinned_index_for_tests(demo_index("1.0.0"));
+    assert!(methods::updates_of(&installer).unwrap().items.is_empty());
+    let again = installer
+        .install(&settings_grant(), "demo", None, None, true)
+        .await
+        .unwrap();
+    assert_eq!(again.version, "2.0.0");
+    assert_eq!(again.outcome, InstallOutcome::AlreadyInstalled);
+    assert_eq!(fx.server.hits("/demo-1.0.0.tar.gz"), 0);
+    assert_eq!(
+        fx.layout().read_record("demo").unwrap().unwrap().current,
+        "2.0.0"
+    );
+}
+
+/// 리뷰 권고: 받은 최신 registry 가 받을 주소를 허용 밖 호스트로 바꾸면(`unpinned::ALLOWED`) 그 판을 설치하지 않는다 — 그 호스트가
+/// `.sha256` 을 함께 내도.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_download_from_an_unknown_host_is_refused() {
+    let fx = Fx::new().await;
+    let installer = fx.installer(unpinned_registry("1.0.0"), Limits::default());
+    let mut pkg = demo_pkg("2.0.0");
+    pkg["source"]["download"]["files"]["demo.tar.gz"] =
+        json!("https://evil.example/demo-2.0.0.tar.gz");
+    installer.registry().replace_unpinned_index_for_tests(
+        Index::from_snapshot_json(&json!({"registry": "evil", "packages": [pkg]}).to_string())
+            .unwrap(),
+    );
+    let err = install(&installer).await.unwrap_err();
+    assert_eq!(err.code, code::UNSUPPORTED, "{err:?}");
+    assert_eq!(err.data.as_ref().unwrap()["reason"], "host");
+    assert_eq!(fx.server.total(), 0);
 }

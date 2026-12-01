@@ -6,8 +6,9 @@
 //! **고정하지 않는 번들**(`registry.toml` 의 `unpinned` — 06-roadmap.md 결정 D86, kotlin-lsp): 고정 모드에서도 이 패키지만은 최신
 //! registry 의 정의를 쓴다([`ToolsRegistry::index_for`]). 최신 판은 그 패키지가 필요할 때만 받는다([`ToolsRegistry::ensure_for`] —
 //! 설치 · 업데이트 · 조회, 설치본이 있을 때의 `tools.updates`) — Kotlin 을 쓰지 않는 Desktop 은 이것 때문에 네트워크를 쓰지 않는다.
-//! 받기 · 캐시는 「최신」 모드와 같다(`checksums.txt` 확인, 하루 한 번, 실패하면 한 시간 뒤). 못 받으면 마지막 캐시, 그것도 없으면
-//! 지금 판(고정 판의 캐시 · 내장 스냅숏)의 정의로 물러난다.
+//! 받기 · 캐시는 「최신」 모드와 같다(`checksums.txt` 확인, 하루 한 번, 실패하면 한 시간 뒤). 못 받으면 마지막으로 받은 최신 판의
+//! 캐시(`latest.json` 의 판)를 쓰고, 그것도 없으면 그 패키지는 설치 · 업데이트하지 않는다([`ToolsRegistry::installable_index`] — 고정
+//! 판 · 내장 스냅숏의 정의는 이미 만료된 EAP 빌드일 수 있다, 리뷰 F1). 보이기([`ToolsRegistry::index_for`])는 지금 판으로 물러난다.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -166,24 +167,44 @@ impl ToolsRegistry {
         }
     }
 
-    /// 패키지 `name` 을 풀 판. 고정하지 않는 번들(결정 D86)이고 고정 모드면 받아 둔 최신 판(그 패키지가 있을 때), 아니면 지금 판.
+    /// 패키지 `name` 을 **보일** 판. 고정하지 않는 번들(결정 D86)이면 받아 둔 최신 판(그 패키지가 있을 때), 아니면 지금 판 — 설치 ·
+    /// 업데이트는 이것이 아니라 [`Self::installable_index`] 로 고른다.
     pub fn index_for(&self, name: &str) -> Arc<Index> {
-        if self.pinned.is_unpinned(name)
-            && self.mode() == RegistryMode::Pinned
-            && let Some(latest) = self.unpinned_index.read().unwrap().clone()
-            && latest.get(name).is_some()
-        {
-            return latest;
-        }
-        self.index()
+        self.latest_for(name).unwrap_or_else(|| self.index())
     }
 
-    /// 패키지 `name` 을 풀기 전에 부른다: 지금 판을 준비하고([`Self::ensure`]), 고정하지 않는 번들이면 고정 모드에서도 최신 판을
-    /// 읽고 · 받는다(받기를 기다린다 — 하루 한 번, 실패하면 한 시간 뒤). 받기가 실패해도 오류가 아니다 — [`Self::index_for`] 가
-    /// 마지막 캐시 · 지금 판으로 물러난다.
+    /// 고정하지 않는 번들의 최신 판(받았거나, 마지막으로 받은 최신 판의 캐시). 없으면 `None`.
+    fn latest_for(&self, name: &str) -> Option<Arc<Index>> {
+        if !self.pinned.is_unpinned(name) {
+            return None;
+        }
+        self.unpinned_index
+            .read()
+            .unwrap()
+            .clone()
+            .filter(|latest| latest.get(name).is_some())
+    }
+
+    /// 패키지 `name` 을 설치 · 업데이트할 판. 고정하지 않는 번들은 **최신 registry 에서 풀릴 때만**이다 — 고정 판 · 내장 스냅숏의
+    /// 정의는 그 Pitwall 판을 만들 때의 것이라 이미 만료된 EAP 빌드일 수 있다(빌드 날짜가 정의에 없어 알 수 없다 — 리뷰 F1). 그때는
+    /// 사람에게 보일 까닭(네트워크)을 돌려준다.
+    pub fn installable_index(&self, name: &str) -> Result<Arc<Index>, String> {
+        if !self.pinned.is_unpinned(name) {
+            return Ok(self.index());
+        }
+        self.latest_for(name).ok_or_else(|| {
+            format!(
+                "could not get the latest tool registry for {name} — the definition built into Pitwall may be an expired preview build, so it is not installed from it; check the network and try again"
+            )
+        })
+    }
+
+    /// 패키지 `name` 을 풀기 전에 부른다: 지금 판을 준비하고([`Self::ensure`]), 고정하지 않는 번들이면 모드와 상관없이 최신 판을
+    /// 읽고 · 받는다(받기를 기다린다 — 하루 한 번, 실패하면 한 시간 뒤). 받기가 실패해도 오류가 아니다 — 마지막으로 받은 최신 판의
+    /// 캐시가 있으면 그것, 없으면 [`Self::installable_index`] 가 까닭을 낸다.
     pub async fn ensure_for(self: &Arc<Self>, name: &str) {
         self.ensure().await;
-        if self.pinned.is_unpinned(name) && self.mode() == RegistryMode::Pinned {
+        if self.pinned.is_unpinned(name) {
             self.refresh_unpinned().await;
         }
     }
@@ -232,18 +253,10 @@ impl ToolsRegistry {
         let ok = result.is_ok();
         match result {
             Ok(index) => *self.unpinned_index.write().unwrap() = Some(Arc::new(index)),
+            // 받아 둔 최신 판(또는 시작 때 읽은, 마지막으로 받은 최신 판의 캐시)은 그대로 둔다. 「마지막 캐시」(`load_last`)로는 물러나지
+            // 않는다 — 고정 판의 캐시일 수 있고 그 정의는 만료본일 수 있다(리뷰 F1).
             Err(e) => {
                 tracing::warn!(target: "pw_tools", "latest registry for the unpinned bundle: {e}");
-                if self.unpinned_index.read().unwrap().is_none() {
-                    let cache = host.cache.clone();
-                    let fallback = tokio::task::spawn_blocking(move || cache.load_last())
-                        .await
-                        .ok()
-                        .flatten();
-                    if let Some(index) = fallback {
-                        *self.unpinned_index.write().unwrap() = Some(Arc::new(index));
-                    }
-                }
             }
         }
         *last = Some((now, ok));
@@ -310,6 +323,12 @@ impl ToolsRegistry {
         self.fetcher
             .get_or_init(|| Fetcher::new().map_err(|e| e.to_string()))
             .clone()
+    }
+
+    /// 시험: 고정하지 않는 번들이 쓸 최신 판을 둔다(최신 registry 를 받은 것과 같다).
+    #[cfg(test)]
+    pub(crate) fn replace_unpinned_index_for_tests(&self, index: Index) {
+        *self.unpinned_index.write().unwrap() = Some(Arc::new(index));
     }
 
     /// 시험: 지금 판을 바꾼다(설치 중에 registry 가 바뀐 경우 — M4-04 리뷰 F9).
