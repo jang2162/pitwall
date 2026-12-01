@@ -22,7 +22,7 @@ pub mod template;
 pub use manifest::{
     ADAPTER_HOST, AdapterStart, DEFAULT_INITIALIZE_TIMEOUT, DapRequest, DapTransport,
     DebugAdapterDecl, Diagnostic, KeymapKind, LanguageServerDecl, LspFeature, LspServerRuntime,
-    Manifest, NameRef, Pos, ResolveHint, RuntimeRequirement, Severity, fill_request,
+    Manifest, NameRef, Pos, ResolveHint, RuntimeRequirement, ServerExpiry, Severity, fill_request,
     template_slots,
 };
 pub use registry::{
@@ -123,6 +123,16 @@ mod tests {
             .filter(|(_, secs)| *secs != 10)
             .collect();
         assert_eq!(timeouts, [("jdtls", 60), ("kotlin-lsp", 60)]);
+        // 만료 표지는 kotlin-lsp 만(EAP 빌드 — 06-roadmap.md 결정 D86).
+        let expiring: Vec<(&str, i32, &str)> = registry
+            .language_servers()
+            .filter_map(|(_, s)| {
+                s.expiry
+                    .as_ref()
+                    .map(|e| (s.id.as_str(), e.exit_code, e.stderr.as_str()))
+            })
+            .collect();
+        assert_eq!(expiring, [("kotlin-lsp", 7, "has expired")]);
     }
 
     #[test]

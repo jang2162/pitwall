@@ -30,3 +30,6 @@ root_markers = [
 # 둘 동시)에서 kotlin-lsp 의 `initialize` 시험은 5.6 – 7.8 s 로 10 s 에 가깝다(jdtls 와 같은 까닭 — 15-m4-plan.md 「jdtls 첫 기동의
 # `initialize`」 행).
 initialize_timeout = 60
+# kotlin-server 는 EAP 빌드라 빌드 날짜 + 30일에 시작하자마자 이 글을 찍고 종료 코드 7 로 끝난다 — 다시 띄우지 않고 업데이트를 권한다
+# (docs/design/06-roadmap.md 결정 D86). 실제 글: "This build of kotlin-server has expired. … The EAP build has expired, exiting".
+expiry = { exit_code = 7, stderr = "has expired" }

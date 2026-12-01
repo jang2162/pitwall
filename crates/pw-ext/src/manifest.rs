@@ -221,6 +221,18 @@ pub struct LanguageServerDecl {
     /// 시작 실패로 둔다. 없으면 [`DEFAULT_INITIALIZE_TIMEOUT`] — JVM 서버(jdtls · kotlin-lsp)처럼 첫 답까지 JVM 기동을 기다리는
     /// 서버만 늘린다(CI 러너에서 jdtls 5 – 14 s, 15-m4-plan.md 「jdtls 첫 기동의 `initialize`」 행).
     pub initialize_timeout: Duration,
+    /// 배포물의 만료 표지(`expiry = { exit_code, stderr }`). 서버가 이 종료 코드로 끝나고 그 전에 stderr 의 한 줄에 이 글이 있었으면
+    /// 서버 관리자가 `expired` 로 두고 다시 띄우지 않는다 — 기간이 정해진 EAP 빌드(kotlin-server, 06-roadmap.md 결정 D86). 없으면(기본)
+    /// 만료를 보지 않는다.
+    pub expiry: Option<ServerExpiry>,
+}
+
+/// 언어 서버의 만료 표지 — 둘 다 맞아야 만료다(종료 코드만으로는 다른 실패와 갈리지 않는다).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerExpiry {
+    pub exit_code: i32,
+    /// stderr 한 줄에 들어 있을 글(대소문자 그대로).
+    pub stderr: String,
 }
 
 /// 언어 서버 정의의 `initialize_timeout` 이 없을 때의 시한.
@@ -793,6 +805,9 @@ impl Parser<'_> {
                 }
             },
         );
+        let expiry = f
+            .table(self, "expiry", false)
+            .map(|(table, span)| self.expiry(table, span, &what));
         f.finish(self);
         Some(LanguageServerDecl {
             pos: self.pos(&at),
@@ -813,7 +828,47 @@ impl Parser<'_> {
             format_unreliable_while_progress,
             project_jdk_setting,
             initialize_timeout: initialize_timeout?,
+            expiry: expiry.flatten(),
         })
+    }
+
+    /// `expiry = { exit_code = <정수>, stderr = "<글>" }`. 둘 다 있어야 한다.
+    fn expiry(&mut self, table: &dyn TableLike, span: Span, what: &str) -> Option<ServerExpiry> {
+        let mut exit_code = None;
+        let mut stderr = None;
+        for (key, item) in table.iter() {
+            let at = key_span(table, key).or_else(|| item.span());
+            match key {
+                "exit_code" => match item.as_integer().and_then(|c| i32::try_from(c).ok()) {
+                    Some(c) => exit_code = Some(c),
+                    None => self.error(
+                        item.span().or(at),
+                        format!("{what}: `expiry.exit_code` must be an exit code (integer)"),
+                    ),
+                },
+                "stderr" => match item.as_str() {
+                    Some(t) if !t.trim().is_empty() => stderr = Some(t.to_owned()),
+                    _ => self.error(
+                        item.span().or(at),
+                        format!("{what}: `expiry.stderr` must be non-empty text"),
+                    ),
+                },
+                other => self.warn(
+                    at.or_else(|| span.clone()),
+                    format!("{what}: unknown key `expiry.{other}` is ignored"),
+                ),
+            }
+        }
+        match (exit_code, stderr) {
+            (Some(exit_code), Some(stderr)) => Some(ServerExpiry { exit_code, stderr }),
+            _ => {
+                self.error(
+                    span,
+                    format!("{what}: `expiry` needs both `exit_code` and `stderr`"),
+                );
+                None
+            }
+        }
     }
 
     /// 문자열 배열을 그 자리(배열이면 각 요소의 자리)와 함께.
@@ -1564,6 +1619,7 @@ project_local_options = { "tsserver.path" = "node_modules/typescript/lib" }
 format_unreliable_while_progress = ["Roots Scanned", "Loading"]
 project_jdk_setting = "java.configuration.runtimes"
 initialize_timeout = 60
+expiry = { exit_code = 7, stderr = "has expired" }
 
 [contributes.language_servers.ts.settings]
 typescript = { inlayHints = { enabled = true }, ratio = 0.5, when = 1979-05-27 }
@@ -1652,6 +1708,39 @@ list = [1, "two", [false]]
             Some("java.configuration.runtimes")
         );
         assert_eq!(s.initialize_timeout, Duration::from_secs(60));
+        assert_eq!(
+            s.expiry,
+            Some(ServerExpiry {
+                exit_code: 7,
+                stderr: "has expired".into()
+            })
+        );
+    }
+
+    /// `expiry` 는 둘 다 있어야 하고 꼴이 맞아야 한다 — 반쪽짜리 표지는 오류다(종료 코드만으로 만료를 정하지 않는다).
+    #[test]
+    fn an_expiry_needs_an_exit_code_and_stderr_text() {
+        for (value, wanted) in [
+            ("{ exit_code = 7 }", "needs both"),
+            ("{ stderr = \"x\" }", "needs both"),
+            (
+                "{ exit_code = \"7\", stderr = \"x\" }",
+                "must be an exit code",
+            ),
+            (
+                "{ exit_code = 7, stderr = \" \" }",
+                "must be non-empty text",
+            ),
+        ] {
+            let (_, diagnostics) = parse(&format!(
+                "{MINIMAL}\n[contributes.language_servers.ra]\nlanguages = [\"rust\"]\ncommand = \"rust-analyzer\"\nexpiry = {value}\n"
+            ));
+            let errors = errors(&diagnostics);
+            assert!(
+                errors.iter().any(|e| e.contains(wanted)),
+                "{value}: {errors:?}"
+            );
+        }
     }
 
     #[test]

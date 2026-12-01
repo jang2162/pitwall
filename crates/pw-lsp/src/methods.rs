@@ -139,6 +139,10 @@ pub enum LspInstanceState {
     RestartSuggested,
     /// Stopped after crashing 5 times within 3 minutes — only `lsp.server.restart` starts it again.
     Crashed,
+    /// The server's build has expired (it exited with the definition's expiry exit code and stderr text — the
+    /// kotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and
+    /// `lsp.server.restart` is called. `mason` is the package to update.
+    Expired { mason: Option<String> },
     /// Stopped by the person (`lsp.server.stop`).
     Stopped,
     /// Not started because the project is not trusted (decision M4-D8).

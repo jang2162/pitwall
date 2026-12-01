@@ -75,6 +75,8 @@ pub const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
 const FRAME_OVERHEAD: usize = 64;
 /// 동시에 처리하는 서버 → 클라이언트 요청 수.
 pub const MAX_SERVER_REQUESTS: usize = 64;
+/// 서버가 끝난 뒤 남은 stderr 를 읽으며 끝 알림을 미루는 시한(만료 표지가 끝 알림보다 늦게 읽히지 않게).
+const STDERR_DRAIN: Duration = Duration::from_secs(1);
 /// stderr 한 줄에서 쥐는 바이트(UI 로그의 줄 상한과 같다).
 pub const MAX_STDERR_LINE: usize = 8 * 1024;
 
@@ -159,6 +161,8 @@ pub struct Exit {
     /// 종료 코드. 신호로 끝났으면 없다.
     pub code: Option<i32>,
     pub reason: ExitReason,
+    /// 끝나기 전에 stderr 의 한 줄에 [`ServerOptions::stderr_marker`] 가 있었다(만료 표지 — 서버 관리자가 종료 코드와 함께 본다).
+    pub stderr_marked: bool,
 }
 
 /// 서버에서 온 것 중 부른 쪽(서버 관리자 — M4-05)이 받는 것.
@@ -226,6 +230,8 @@ pub struct ServerOptions {
     pub events: Option<mpsc::Sender<ServerEvent>>,
     /// 강제 종료 뒤 거두기의 기록부(`crate::ledger`). 없으면 기록하지 않는다.
     pub ledger: Option<Arc<Ledger>>,
+    /// stderr 의 한 줄에 이 글이 있으면 [`Exit::stderr_marked`] 를 세운다(정의의 만료 표지 — 06-roadmap.md 결정 D86). 없으면 보지 않는다.
+    pub stderr_marker: Option<String>,
 }
 
 /// `initialize` 의 선택.
@@ -308,6 +314,9 @@ struct Shared {
     events: Option<mpsc::Sender<ServerEvent>>,
     handlers: Handlers,
     tree: ProcessTree,
+    stderr_marker: Option<String>,
+    /// stderr 에 [`Self::stderr_marker`] 가 있었다.
+    stderr_marked: AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -654,6 +663,8 @@ impl LanguageServer {
             events: options.events,
             handlers: options.handlers,
             tree,
+            stderr_marker: options.stderr_marker.filter(|m| !m.is_empty()),
+            stderr_marked: AtomicBool::new(false),
         });
         if let Some(log) = &shared.log {
             log.line(
@@ -668,10 +679,9 @@ impl LanguageServer {
         if let Some(stdout) = stdout {
             tokio::spawn(read_loop(Arc::clone(&shared), stdout));
         }
-        if let Some(stderr) = stderr {
-            tokio::spawn(stderr_loop(Arc::clone(&shared), stderr));
-        }
-        tokio::spawn(wait_loop(Arc::clone(&shared), child, exit_tx));
+        let stderr_task =
+            stderr.map(|stderr| tokio::spawn(stderr_loop(Arc::clone(&shared), stderr)));
+        tokio::spawn(wait_loop(Arc::clone(&shared), child, exit_tx, stderr_task));
         Ok(Self { shared, exit, pid })
     }
 
@@ -891,6 +901,7 @@ impl LanguageServer {
                 return Exit {
                     code: None,
                     reason: ExitReason::Exited,
+                    stderr_marked: self.shared.stderr_marked.load(Ordering::SeqCst),
                 };
             }
         }
@@ -1078,6 +1089,11 @@ async fn stderr_loop(shared: Arc<Shared>, mut stderr: ChildStderr) {
     let mut buf = vec![0u8; 64 * 1024];
     let mut emit = |line: &str| {
         tracing::trace!(target: "pw_lsp", server = %shared.server_id, stderr = %line);
+        if let Some(marker) = &shared.stderr_marker
+            && line.contains(marker.as_str())
+        {
+            shared.stderr_marked.store(true, Ordering::SeqCst);
+        }
         if let Some(log) = &shared.log {
             log.line(Line::Stderr, line);
         }
@@ -1159,10 +1175,20 @@ impl LineCutter {
     }
 }
 
-async fn wait_loop(shared: Arc<Shared>, mut child: Child, exit: watch::Sender<Option<Exit>>) {
+async fn wait_loop(
+    shared: Arc<Shared>,
+    mut child: Child,
+    exit: watch::Sender<Option<Exit>>,
+    stderr_task: Option<tokio::task::JoinHandle<()>>,
+) {
     let status = child.wait().await;
     // 서버가 끝났다 — 그룹에 남은 자손(빌드 · 데몬)을 끝내고, 그 뒤로는 신호를 보내지 않는다.
     shared.kill_tree();
+    // 끝나기 직전에 찍은 stderr(만료 표지 등)를 끝을 알리기 전에 다 읽는다 — 그룹을 끝냈으니 곧 EOF 다. 파이프를 쥔 채 그룹을 떠난
+    // 자손이 있어도 끝 알림이 늦어지지 않게 시한을 둔다.
+    if let Some(task) = stderr_task {
+        let _ = tokio::time::timeout(STDERR_DRAIN, task).await;
+    }
     shared.reaped.store(true, Ordering::SeqCst);
     // 그룹을 끝냈다 — 강제 종료 뒤 거두기의 기록을 지운다.
     drop(lock(&shared.record).take());
@@ -1186,7 +1212,11 @@ async fn wait_loop(shared: Arc<Shared>, mut child: Child, exit: watch::Sender<Op
     if reason == ExitReason::Exited {
         tracing::warn!(target: "pw_lsp", server = %shared.server_id, instance = %shared.instance, ?status, "language server exited on its own");
     }
-    let done = Exit { code, reason };
+    let done = Exit {
+        code,
+        reason,
+        stderr_marked: shared.stderr_marked.load(Ordering::SeqCst),
+    };
     let _ = exit.send(Some(done.clone()));
     shared.emit(ServerEvent::Exited(done));
 }

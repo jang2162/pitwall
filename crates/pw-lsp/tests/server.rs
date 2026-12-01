@@ -500,6 +500,7 @@ async fn server_requests_are_answered_and_messages_are_routed() {
             handlers,
             events: Some(tx),
             ledger: None,
+            stderr_marker: None,
         },
     )
     .await

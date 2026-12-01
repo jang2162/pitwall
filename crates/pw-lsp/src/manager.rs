@@ -125,6 +125,9 @@ impl Default for ManagerOptions {
     }
 }
 
+/// `initialize` 가 실패한 만료 표지 있는 서버의 끝을 기다리는 시한(끝난 까닭으로 만료를 가른다).
+const EXPIRY_EXIT_WAIT: Duration = Duration::from_secs(3);
+
 /// 기본 유휴 시한(분).
 pub const DEFAULT_IDLE_SHUTDOWN_MINUTES: u64 = 10;
 
@@ -374,6 +377,8 @@ struct Instance {
     config: Option<Arc<ServerConfig>>,
     /// 실행 파일을 Pitwall 설치본(`$DATA/tools`)에서 찾았으면 그 Mason 패키지(도구 제거 전에 멈출 서버를 고른다).
     installed: Option<String>,
+    /// 지금 서버의 만료 표지(종료 코드와 Mason 패키지) — 그 서버가 띄울 때의 정의에서.
+    expiry: Option<(i32, Option<String>)>,
     sync: SyncKind,
     progress: Tracker,
     /// 프로젝트(활성 워크트리면 그 워크트리) 루트의 실제 경로 — 감시 전달은 이 루트의 `fs.changed` 만 받는다.
@@ -406,6 +411,7 @@ impl Instance {
             idle: None,
             config: None,
             installed: None,
+            expiry: None,
             sync: SyncKind {
                 change: TextDocumentSyncKind::FULL,
                 save: None,
@@ -1353,6 +1359,7 @@ impl LspManager {
                 handlers,
                 events: Some(events_tx),
                 ledger: Some(Arc::clone(&host.ledger)),
+                stderr_marker: prepared.expiry.as_ref().map(|(e, _)| e.stderr.clone()),
             },
         )
         .await;
@@ -1381,6 +1388,10 @@ impl LspManager {
             match state.instances.get_mut(&key) {
                 Some(instance) if instance.generation == generation => {
                     instance.server = Some(Arc::clone(&server));
+                    instance.expiry = prepared
+                        .expiry
+                        .as_ref()
+                        .map(|(e, mason)| (e.exit_code, mason.clone()));
                     true
                 }
                 _ => false,
@@ -1398,6 +1409,11 @@ impl LspManager {
             Ok(_) => {}
             Err(e) => {
                 tracing::warn!(target: "pw_lsp", project = %key.project_id, server = %key.server, %e, "language server failed to initialize");
+                // 만료 표지가 있는 서버는 끝난 까닭(종료 코드 · stderr)을 보고 판정한다 — `initialize` 는 출력이 닫힐 때 실패하므로 끝 알림이
+                // 아직 오지 않았을 수 있다.
+                if prepared.expiry.is_some() {
+                    let _ = tokio::time::timeout(EXPIRY_EXIT_WAIT, server.exited()).await;
+                }
                 self.failed(&key, generation, Some(&server));
                 return;
             }
@@ -1661,41 +1677,57 @@ impl LspManager {
             {
                 return;
             }
-            let now = Instant::now();
-            instance.crashes.push_back(now);
-            while instance
-                .crashes
-                .front()
-                .is_some_and(|t| now.duration_since(*t) > options.crash_window)
+            // 만료(정의의 표지 — 종료 코드 + stderr 글): 다시 띄워도 같은 까닭으로 끝나므로 곧바로 멈추고 업데이트를 권한다(재시작 폭주
+            // 없음 — 06-roadmap.md 결정 D86).
+            if let Some((code, mason)) = instance.expiry.clone()
+                && instance
+                    .server
+                    .as_ref()
+                    .and_then(|s| s.exit_status())
+                    .is_some_and(|exit| exit.code == Some(code) && exit.stderr_marked)
             {
-                instance.crashes.pop_front();
-            }
-            if instance.crashes.len() >= options.crash_limit {
-                // 죽은 서버거나 `initialize` 에 실패한(시한을 넘긴 — 아직 살아 있을 수 있는) 서버다.
-                if let Some(taken) = instance.take_server(LspInstanceState::Crashed) {
+                if let Some(taken) = instance.take_server(LspInstanceState::Expired { mason }) {
                     taken.server.kill();
                 }
-                tracing::warn!(target: "pw_lsp", project = %key.project_id, server = %key.server, deaths = instance.crashes.len(), "language server keeps dying; not starting it again");
+                tracing::warn!(target: "pw_lsp", project = %key.project_id, server = %key.server, code, "language server build has expired; not starting it again");
                 None
             } else {
-                let deaths = instance.crashes.len();
-                if let Some(taken) = instance.take_server(LspInstanceState::Starting) {
-                    taken.server.kill();
+                let now = Instant::now();
+                instance.crashes.push_back(now);
+                while instance
+                    .crashes
+                    .front()
+                    .is_some_and(|t| now.duration_since(*t) > options.crash_window)
+                {
+                    instance.crashes.pop_front();
                 }
-                let holder = instance
-                    .holders
-                    .iter()
-                    .filter_map(|s| sessions.get(s))
-                    .find(|h| !h.closed.is_cancelled())
-                    .cloned();
-                let exp = u32::try_from(deaths.saturating_sub(1))
-                    .unwrap_or(u32::MAX)
-                    .min(16);
-                let delay = options
-                    .backoff_base
-                    .saturating_mul(1 << exp)
-                    .min(options.backoff_max);
-                Some((instance.generation, holder, delay))
+                if instance.crashes.len() >= options.crash_limit {
+                    // 죽은 서버거나 `initialize` 에 실패한(시한을 넘긴 — 아직 살아 있을 수 있는) 서버다.
+                    if let Some(taken) = instance.take_server(LspInstanceState::Crashed) {
+                        taken.server.kill();
+                    }
+                    tracing::warn!(target: "pw_lsp", project = %key.project_id, server = %key.server, deaths = instance.crashes.len(), "language server keeps dying; not starting it again");
+                    None
+                } else {
+                    let deaths = instance.crashes.len();
+                    if let Some(taken) = instance.take_server(LspInstanceState::Starting) {
+                        taken.server.kill();
+                    }
+                    let holder = instance
+                        .holders
+                        .iter()
+                        .filter_map(|s| sessions.get(s))
+                        .find(|h| !h.closed.is_cancelled())
+                        .cloned();
+                    let exp = u32::try_from(deaths.saturating_sub(1))
+                        .unwrap_or(u32::MAX)
+                        .min(16);
+                    let delay = options
+                        .backoff_base
+                        .saturating_mul(1 << exp)
+                        .min(options.backoff_max);
+                    Some((instance.generation, holder, delay))
+                }
             }
         };
         self.publish(&key.project_id);
@@ -2969,6 +3001,8 @@ struct Prepared {
     initialize_timeout: Duration,
     /// 설치본에서 찾았으면 그 Mason 패키지.
     installed: Option<String>,
+    /// 정의의 만료 표지와 Mason 패키지(`expired` 의 업데이트 안내 — 06-roadmap.md 결정 D86).
+    expiry: Option<(pw_ext::ServerExpiry, Option<String>)>,
 }
 
 /// 파일 감시 전달의 태스크가 관리자에게 묻는 손잡이(그 인스턴스 · 시도).
@@ -3065,6 +3099,11 @@ fn prepare(servers: &LspServers, key: &InstanceKey) -> Result<Prepared, LspInsta
         },
         initialization_options: setup.initialization_options.clone(),
         initialize_timeout: setup.definition.initialize_timeout,
+        expiry: setup
+            .definition
+            .expiry
+            .clone()
+            .map(|e| (e, setup.definition.mason.clone())),
         config: setup.config,
         merged,
         installed,
@@ -3072,12 +3111,16 @@ fn prepare(servers: &LspServers, key: &InstanceKey) -> Result<Prepared, LspInsta
 }
 
 /// 이미 있는 인스턴스에 문서를 여는 김에 다시 띄워 볼 상태인가 — 띄우지 못한 까닭(미신뢰 · 미설치 · 런타임 없음 · 꺼짐 · 실패)이
-/// 그새 풀렸을 수 있다. 뜨는 중 · 떠 있음 · 사람이 멈춤 · 죽음 반복(`crashed`)은 아니다.
+/// 그새 풀렸을 수 있다. 뜨는 중 · 떠 있음 · 사람이 멈춤 · 죽음 반복(`crashed`) · 만료(`expired` — 업데이트 뒤 `lsp.server.restart`)는
+/// 아니다.
 fn retry_on_open(state: &LspInstanceState) -> bool {
     !state.is_running()
         && !matches!(
             state,
-            LspInstanceState::Starting | LspInstanceState::Crashed | LspInstanceState::Stopped
+            LspInstanceState::Starting
+                | LspInstanceState::Crashed
+                | LspInstanceState::Expired { .. }
+                | LspInstanceState::Stopped
         )
 }
 

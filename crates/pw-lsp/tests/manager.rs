@@ -524,6 +524,83 @@ async fn a_server_failing_initialize_counts_as_a_death() {
     assert_eq!(env.manager.spawn_count(), 5);
 }
 
+/// kotlin-server 만료본이 실제로 하는 일(실측 — 263.7084.0, 2026-12-01): `initialize` 를 받기 전에 stderr 에 이 줄을 찍고 7 로 끝난다.
+fn expired_kotlin(code: i32, text: &str) -> Scenario {
+    Scenario {
+        start: vec![Action::Stderr { text: text.into() }, Action::Exit { code }],
+        ..incremental()
+    }
+}
+
+/// 만료(정의의 표지 — 종료 코드 7 + stderr 「has expired」, 06-roadmap.md 결정 D86): 곧바로 `expired`(Mason 이름과 함께)이고 다시
+/// 띄우지 않는다 — 물러남 재기동도, 문서를 다시 열어도. 업데이트 뒤 `lsp.server.restart` 만 다시 띄운다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_build_stops_and_waits_for_an_update() {
+    let env = Env::new(EnvOptions::default());
+    env.fake(
+        "kotlin-lsp",
+        expired_kotlin(7, "This build of kotlin-server has expired."),
+    );
+    let file = env.file("Main.kt", "");
+    let mut win = env.window();
+    win.open(&env, &file, "Kotlin", "").await;
+    env.wait_state(
+        "kotlin-lsp",
+        LspInstanceState::Expired {
+            mason: Some("kotlin-lsp".into()),
+        },
+    )
+    .await;
+    assert_eq!(env.manager.spawn_count(), 1);
+    // 물러남(첫 1 s)을 지나도 다시 띄우지 않는다.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(env.manager.spawn_count(), 1, "{:?}", env.states());
+    win.open(&env, &env.file("Other.kt", ""), "Kotlin", "")
+        .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(env.manager.spawn_count(), 1, "{:?}", env.states());
+    // 업데이트한 서버(같은 자리의 시나리오를 만료되지 않는 것으로 바꾼다)를 `lsp.server.restart` 가 띄운다.
+    incremental()
+        .write(&env.base.join("fake"), "kotlin-lsp")
+        .unwrap();
+    let root = env.manager.status(&env.id).instances[0].root.clone();
+    win.call(
+        "lsp.server.restart",
+        json!({ "projectId": env.id, "server": "kotlin-lsp", "root": root }),
+    )
+    .await
+    .unwrap();
+    env.wait_state("kotlin-lsp", LspInstanceState::Ready).await;
+    assert_eq!(env.manager.spawn_count(), 2);
+}
+
+/// 표지의 반쪽은 만료가 아니다 — 종료 코드 7 만(다른 까닭의 실패), stderr 글만(다른 코드)이면 보통 죽음처럼 물러나 다시 띄운다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn half_an_expiry_mark_is_an_ordinary_death() {
+    for (code, text) in [
+        (7, "Exception in thread main"),
+        (1, "This build of kotlin-server has expired."),
+    ] {
+        let env = Env::new(EnvOptions::default());
+        env.fake("kotlin-lsp", expired_kotlin(code, text));
+        let mut win = env.window();
+        win.open(&env, &env.file("Main.kt", ""), "Kotlin", "").await;
+        assert!(
+            eventually(Duration::from_secs(10), || env.manager.spawn_count() >= 2).await,
+            "code {code}: {:?}",
+            env.states()
+        );
+        assert!(
+            !matches!(
+                env.state_of("kotlin-lsp"),
+                Some(LspInstanceState::Expired { .. })
+            ),
+            "code {code}: {:?}",
+            env.states()
+        );
+    }
+}
+
 // ---- ⑥ 창 닫힘 ------------------------------------------------------------------------------------------------------------------
 
 /// ⑥ 창(연결)을 닫으면 2 s 안에 그 창의 서버 pid(와 그 자손)가 모두 없다. 다른 창의 서버는 그대로다.
