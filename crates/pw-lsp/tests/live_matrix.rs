@@ -1288,7 +1288,7 @@ mod kotlin_lsp {
     use super::live;
     use super::live::KOTLIN as S;
 
-    /// kotlin-lsp 의 포맷 결과(v263.7084.0 — IntelliJ 의 Kotlin 공식 서식).
+    /// kotlin-lsp 의 포맷 결과(v263.7084.0 · v271.3588.0 — IntelliJ 의 Kotlin 공식 서식).
     const FORMATTED: &str = "// 흐트러진 서식(포맷).\n\
         package fixture\n\
         \n\

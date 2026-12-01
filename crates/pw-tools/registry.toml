@@ -722,52 +722,52 @@ hash_from = "github-api"
 
 [[artifact]]
 package = "kotlin-lsp"
-version = "kotlin-lsp/v263.7084.0"
+version = "kotlin-lsp/v271.3588.0"
 target = "darwin_arm64"
 name = "kotlin-lsp.zip"
-url = "https://download.jetbrains.com/language-server/kotlin-server/263.7084.0/kotlin-server-263.7084.0-aarch64.sit"
-sha256 = "b403bf8a54bd458e3ba6731cf8abb3340be08b439c03576dfc02b13faf3694b8"
-size = 360201117
+url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0-aarch64.sit"
+sha256 = "db72f02b4a70936133d66ffbe7540bbed1da3740ab4822dc6684edd04e51b296"
+size = 365630939
 hash_from = "vendor-sha256"
 
 [[artifact]]
 package = "kotlin-lsp"
-version = "kotlin-lsp/v263.7084.0"
+version = "kotlin-lsp/v271.3588.0"
 target = "darwin_x64"
 name = "kotlin-lsp.zip"
-url = "https://download.jetbrains.com/language-server/kotlin-server/263.7084.0/kotlin-server-263.7084.0.sit"
-sha256 = "b29c393a5e541153d03d626e7946268437e358a667a5f914a126dbb4007664b1"
-size = 362158609
+url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.sit"
+sha256 = "75685e727b7bb0adcc9d17d9a955d108e4bf6e6c19a6ec838d97315da50cb85a"
+size = 367589528
 hash_from = "vendor-sha256"
 
 [[artifact]]
 package = "kotlin-lsp"
-version = "kotlin-lsp/v263.7084.0"
+version = "kotlin-lsp/v271.3588.0"
 target = "linux_x64_gnu"
 name = "kotlin-lsp.tar.gz"
-url = "https://download.jetbrains.com/language-server/kotlin-server/263.7084.0/kotlin-server-263.7084.0.tar.gz"
-sha256 = "ae0c4b01e17ab73a4a5227a78ea99e6dcbe3e499600315b22759a4e4cddd11df"
-size = 368521225
+url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.tar.gz"
+sha256 = "0232cf959ff59e138c7ce2e8665018ca4622cad1088d63aa727e5b4f6ce73717"
+size = 375052873
 hash_from = "vendor-sha256"
 
 [[artifact]]
 package = "kotlin-lsp"
-version = "kotlin-lsp/v263.7084.0"
+version = "kotlin-lsp/v271.3588.0"
 target = "linux_x64_musl"
 name = "kotlin-lsp.tar.gz"
-url = "https://download.jetbrains.com/language-server/kotlin-server/263.7084.0/kotlin-server-263.7084.0.tar.gz"
-sha256 = "ae0c4b01e17ab73a4a5227a78ea99e6dcbe3e499600315b22759a4e4cddd11df"
-size = 368521225
+url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.tar.gz"
+sha256 = "0232cf959ff59e138c7ce2e8665018ca4622cad1088d63aa727e5b4f6ce73717"
+size = 375052873
 hash_from = "vendor-sha256"
 
 [[artifact]]
 package = "kotlin-lsp"
-version = "kotlin-lsp/v263.7084.0"
+version = "kotlin-lsp/v271.3588.0"
 target = "win_x64"
 name = "kotlin-lsp.zip"
-url = "https://download.jetbrains.com/language-server/kotlin-server/263.7084.0/kotlin-server-263.7084.0.win.zip"
-sha256 = "be3bc4ef430cde315e6a83900ffb5d9cc454a36aabe9dd3ba7d4141b2d628164"
-size = 363435395
+url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.win.zip"
+sha256 = "ef08ed2c0453e34a99214e6f1185de300c83a11971ad232762cad745f37f46ec"
+size = 368758361
 hash_from = "vendor-sha256"
 
 [[artifact]]
