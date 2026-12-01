@@ -13,6 +13,8 @@ import {
   exitCode,
   filterExpr,
   filterName,
+  InstallFailed,
+  failure,
   installArgs,
   installedProgram,
   judge,
@@ -175,6 +177,34 @@ test("run counts, exit codes and the installer call", () => {
     () => installedProgram(JSON.stringify({ ...JSON.parse(out), checksum: "none" }), "kotlin-lsp"),
     /without a pinned hash/,
   );
+  // 고정하지 않는 번들(결정 D86)은 `vendor`(배포처 체크섬)여야 하고, 「체크섬 없음」 · 다른 상태는 받기 실패다.
+  const vendor = JSON.stringify({ ...JSON.parse(out), checksum: "vendor", registryVersion: "r9" });
+  assert.equal(installedProgram(vendor, "kotlin-lsp", "vendor").registry, "r9");
+  assert.throws(() => installedProgram(vendor, "kotlin-lsp"), /without a pinned hash/);
+  assert.throws(
+    () =>
+      installedProgram(
+        JSON.stringify({ ...JSON.parse(out), checksum: "none" }),
+        "kotlin-lsp",
+        "vendor",
+      ),
+    /checksum none, expected vendor/,
+  );
+});
+
+// 받기 실패와 시험 실패를 나눈다(결정 D86 — kotlin-lsp 는 시험 시점의 최신을 받는다).
+test("a failed download is reported apart from a failed test", () => {
+  const download = failure(
+    "kotlin_lsp",
+    new InstallFailed("tools_install kotlin-lsp failed (exit 1)"),
+  );
+  assert.equal(download.ok, false);
+  assert.equal(download.stage, "install");
+  assert.match(download.message, /download\/install failed — the tests did not run/);
+  const other = failure("kotlin_lsp", new Error("cargo nextest list failed"));
+  assert.equal(other.stage, undefined);
+  assert.doesNotMatch(other.message, /download/);
+  assert.equal(exitCode([download]), 1);
 });
 
 // crates/pw-lsp/tests 의 live 시험 함수 이름(`fn live_lsp_…`). 표지(cfg)와 무관하게 글에서 센다 — 실 서버 없이 표와 시험이 맞는지 본다.

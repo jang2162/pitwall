@@ -150,6 +150,10 @@ bin = "ruff"
 package = "jdtls"
 bin = "jdtls"
 
+# kotlin-lsp 는 판을 고정하지 않는다(06-roadmap.md 결정 D86 — EAP 빌드가 빌드 날짜 + 30일에 만료). 설치기가 그때의 최신 registry 판을
+# 받아 배포처 `<주소>.sha256` 과 대조한다 — 결과의 체크섬 상태가 `vendor` 여야 한다(그 밖의 서버는 기본 `pinned`). 시험 시점의 최신을
+# 받으므로 네트워크 · 비결정이다 — 받기가 실패하면 스크립트가 「받기 실패(시험은 돌지 않았다)」 로 시험 실패와 나눠 알린다.
 [install.kotlin_lsp]
 package = "kotlin-lsp"
 bin = "kotlin-lsp"
+checksum = "vendor"

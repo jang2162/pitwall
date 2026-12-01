@@ -7,7 +7,9 @@
 // CI 의 `lsp-live` 잡이 서버마다 한 단계씩(`--ci --install`), `mise run test-lsp` 가 전부를 한 번에 부른다. 서버마다:
 //   1. 실행 파일 경로: PW_TEST_LSP_<서버>, 없으면 PW_TEST_TOOLS_DIR/bin/<실행 파일>(설치기의 실행 링크 폴더). 둘 다 없고 `--install`
 //      이면 Pitwall 의 설치기로 받는다 — `cargo run -q -p pw-tools --example tools_install -- <패키지> <$DATA> <$STATE>`(앱과 같은
-//      고정 registry 판 · 고정 해시 · 풀기 검사, `$DATA` · `$STATE` 는 PW_LSP_SERVERS_DIR — 기본 target/lsp-servers/ — 아래). 아니면
+//      고정 registry 판 · 고정 해시 · 풀기 검사, `$DATA` · `$STATE` 는 PW_LSP_SERVERS_DIR — 기본 target/lsp-servers/ — 아래). kotlin-lsp 는
+//      판을 고정하지 않는다(06-roadmap.md 결정 D86) — 그때의 최신 registry 판을 받아 배포처 체크섬과 대조한다(lsp-live.toml 의
+//      `checksum = "vendor"`). 받기가 실패하면 판정 줄이 `FAIL(install)` — 「받기 실패, 시험은 돌지 않았다」 로 시험 실패와 나뉜다. 아니면
 //      로컬은 「건너뜀」 으로 알리고 통과로 세지 않는다(모두 건너뛰었으면 종료 코드 3). `--ci` 인데 경로가 없으면 실패다.
 //   2. `cargo nextest list` 로 필터가 고른 시험을 세고, `cargo nextest run --no-tests=fail` 로 돌린다 — 필터가 0개를 고르면 실패다.
 //   3. 돈 수(nextest 의 Summary 줄)가 고른 수와 같은지, 하한 이상인지 본다.
@@ -240,18 +242,27 @@ export function installArgs(pkg, dir) {
   ];
 }
 
-/** 설치 결과 JSON(`{name, version, checksum, bins}`)에서 실행 파일 경로. 없으면 오류. */
-export function installedProgram(stdout, bin) {
+/**
+ * 설치 결과 JSON(`{name, version, checksum, registryVersion, bins}`)에서 실행 파일 경로. 없으면 오류. 체크섬 상태는 `checksum`
+ * 이어야 한다 — 기본 `pinned`(고정 해시), 고정하지 않는 번들은 lsp-live.toml 의 `[install.<서버>] checksum = "vendor"`(결정 D86).
+ * 어느 쪽이든 「체크섬 없음」(`none`)은 실패다.
+ */
+export function installedProgram(stdout, bin, checksum = "pinned") {
   const out = JSON.parse(stdout);
   const program = out.bins?.[bin];
   if (typeof program !== "string")
     throw new Error(`the installer gave no ${bin} for ${out.name}: ${stdout.trim()}`);
-  if (out.checksum !== "pinned")
+  if (out.checksum !== checksum)
     throw new Error(
-      `${out.name} ${out.version} was installed without a pinned hash (${out.checksum})`,
+      checksum === "pinned"
+        ? `${out.name} ${out.version} was installed without a pinned hash (${out.checksum})`
+        : `${out.name} ${out.version} was installed with checksum ${out.checksum}, expected ${checksum}`,
     );
-  return { program, name: out.name, version: out.version };
+  return { program, name: out.name, version: out.version, registry: out.registryVersion };
 }
+
+/** 서버를 받지 못했다 — 시험은 돌지 않았다(시험 실패와 나눠 보고한다). */
+export class InstallFailed extends Error {}
 
 /** 폴더의 바이트(링크는 따라가지 않는다). */
 function folderBytes(dir) {
@@ -275,14 +286,22 @@ function install(server, spec) {
     maxBuffer: 16 * 1024 * 1024,
     stdio: ["ignore", "pipe", "inherit"],
   });
-  if (result.error) throw result.error;
+  if (result.error) throw new InstallFailed(result.error.message);
   if (result.status !== 0)
-    throw new Error(`tools_install ${spec.package} failed (exit ${result.status})`);
-  const { program, name, version } = installedProgram(result.stdout, spec.bin);
+    throw new InstallFailed(
+      `tools_install ${spec.package} failed (exit ${result.status}) — see the installer output above`,
+    );
+  let installed;
+  try {
+    installed = installedProgram(result.stdout, spec.bin, spec.checksum ?? "pinned");
+  } catch (e) {
+    throw new InstallFailed(e.message);
+  }
+  const { program, name, version, registry } = installed;
   const folder = join(dir, "data", "tools", name);
   const mb = existsSync(folder) ? (folderBytes(folder) / 1e6).toFixed(1) : "?";
   console.log(
-    `   ${name} ${version}: ${((Date.now() - started) / 1000).toFixed(1)} s, install folder ${mb} MB — ${program}`,
+    `   ${name} ${version} (registry ${registry ?? "?"}): ${((Date.now() - started) / 1000).toFixed(1)} s, install folder ${mb} MB — ${program}`,
   );
   return program;
 }
@@ -360,6 +379,19 @@ async function runTarget(server, config, { ci, install: wantInstall }) {
   });
 }
 
+/**
+ * 단계 밖으로 나온 오류의 판정 줄. 받기 실패(`InstallFailed`)는 「시험은 돌지 않았다」 로 시험 실패와 나눈다 — 고정하지 않는 번들
+ * (kotlin-lsp — 결정 D86)은 시험 시점의 최신을 받으므로 배포처 · registry 쪽 문제로 받지 못할 수 있다. CI 면 GitHub 주석도 단다.
+ */
+export function failure(server, e, ci = false) {
+  if (e instanceof InstallFailed) {
+    const message = `${server}: download/install failed — the tests did not run: ${e.message}`;
+    if (ci) console.log(`::error title=lsp-live ${server} download failed::${e.message}`);
+    return { ok: false, stage: "install", message };
+  }
+  return { ok: false, message: `${server}: ${e.message}` };
+}
+
 async function main(argv) {
   const ci = argv.includes("--ci");
   const install = argv.includes("--install");
@@ -376,12 +408,14 @@ async function main(argv) {
       results.push(await runTarget(server, config, { ci, install }));
     } catch (e) {
       if (e instanceof Interrupted) throw e;
-      results.push({ ok: false, message: `${server}: ${e.message}` });
+      results.push(failure(server, e, ci));
     }
   }
   console.log("\n== lsp-live summary");
   for (const r of results)
-    console.log(`${r.ok ? (r.skipped ? "SKIP" : "PASS") : "FAIL"}  ${r.message}`);
+    console.log(
+      `${r.ok ? (r.skipped ? "SKIP" : "PASS") : r.stage === "install" ? "FAIL(install)" : "FAIL"}  ${r.message}`,
+    );
   const skipped = results.filter((r) => r.skipped).length;
   if (skipped > 0)
     console.log(
