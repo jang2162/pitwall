@@ -13,7 +13,7 @@ publish.workspace = true
 wasm = ["tree-sitter/wasm"]
 # 강조에만 쓰는 문법(정의 쿼리 `tags.scm` 이 없어 심볼 색인 `pw-index` 가 쓰지 않는 9개 — bash · css · dockerfile · html · json ·
 # markdown · sql · toml · yaml). 데스크톱 앱이 켠다(기본 기능). Relay 는 켜지 않는다 — 원격 탭의 강조도 Desktop 의 로컬 Host 가 하므로
-# (18-m7-plan M7-11 ⑥) Relay 에서는 쓰는 곳이 없고, 문법 표가 바이너리 상한(M7-P13)의 몫을 크게 차지한다(약 4.3 MB). 꺼진 빌드의
+# (18-m7-plan M7-11 ⑥) Relay 에서는 쓰는 곳이 없고, 바이너리 상한(M7-P13)의 몫을 크게 차지한다(x86_64 musl 에서 4,483,840 B — 2026-12-01). 꺼진 빌드의
 # `syntax.open` 은 그 언어를 `SyntaxOff::Unsupported` 로 답한다. pw-host · pw-index 는 기본 기능 없이 의존한다 — 그쪽이 켜면 Relay
 # 에도 켜진다(`crates/pw-host/tests/deps.rs` 가 본다).
 default = ["highlight-grammars"]
