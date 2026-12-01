@@ -16,14 +16,14 @@ use tokio_util::sync::CancellationToken;
 use super::matching::{LOWERED_DIVISOR, utf16_positions};
 use super::*;
 use crate::scope::Roots;
-use crate::watch::{FsChanged, FsWatchParams, Watch};
+use crate::watch::{FsChangeKind, FsChanged, FsWatchParams, Watch};
 
 /// 완료 기준: 파일을 만들거나 지우면 이 안에 결과에 반영된다.
 const REFLECTED: Duration = Duration::from_millis(500);
 
-/// 반영 시간이 아니라 반영 여부만 보는 시험의 기다림 상한. macOS CI 는 FSEvents 가 500 ms 를 넘겨 오기도 한다(CI run 46604939202 의
-/// `changing_an_ignore_file_rewalks_its_folder` — 같은 판의 이웃 시험도 2 s 남짓 걸렸다). 500 ms 기준은 [`REFLECTED`] 를 쓰는 시험이 본다.
-const SETTLED: Duration = Duration::from_secs(5);
+/// OS 감시가 변경을 알리기를 기다리는 상한 — 「멈추지 않는다」 감시다(알림이 끝내 오지 않을 때만 걸린다). 알림이 늦게 오는 것
+/// (macOS CI 의 FSEvents — run 46604939202 에서 500 ms 를 넘겼다)은 인덱스의 일이 아니므로, 반영 시간은 알림이 온 뒤부터 잰다.
+const NOTICED: Duration = Duration::from_secs(10);
 
 type Hook = Box<dyn Fn() + Send>;
 
@@ -169,6 +169,30 @@ async fn until(
             return None;
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+/// `rel`(루트 기준 `/` 경로)이 든 `fs.changed`(또는 루트 전체를 다시 보라는 `rescan`)가 올 때까지 기다린 시간. `removed` 면 그
+/// 경로가 `Removed` 로 온 것만 센다 — 앞 쓰기의 늦은 알림(만들기 · 고치기가 나뉘어 오기도 한다)을 지움의 알림으로 보지 않게.
+/// [`NOTICED`] 안에 오지 않으면 실패한다.
+async fn noticed(changes: &mut pw_core::bus::Subscription, rel: &str, removed: bool) -> Duration {
+    let started = Instant::now();
+    loop {
+        let left = NOTICED.saturating_sub(started.elapsed());
+        let got = tokio::time::timeout(left, changes.recv()).await;
+        let Ok(Some(received)) = got else {
+            panic!("no fs.changed for {rel} within {NOTICED:?}");
+        };
+        let Received::Event(event) = received else {
+            return started.elapsed();
+        };
+        let changed: FsChanged = serde_json::from_value(event.payload.clone()).unwrap();
+        let hit = changed.paths.iter().zip(&changed.kinds).any(|(p, kind)| {
+            Path::new(p).ends_with(rel) && (!removed || *kind == FsChangeKind::Removed)
+        });
+        if changed.rescan || hit {
+            return started.elapsed();
+        }
     }
 }
 
@@ -507,14 +531,31 @@ async fn changing_an_ignore_file_rewalks_its_folder() {
     assert!(index.ready(&id, &root).await);
     assert!(all_files(&index, &id).await.contains("web/scratch.tmp"));
 
+    // 버스의 `fs.changed` 를 인덱스와 함께 받는다 — 규칙 파일의 알림이 온 뒤부터 반영 시간을 잰다.
+    let mut changes = f.bus.subscribe(
+        Filter::all()
+            .scope(Scope::Project(id.clone()))
+            .topics([TOPIC_CHANGED]),
+    );
+
     write(&root.join("web/.gitignore"), "*.tmp\n");
-    let took = until(&index, &id, "scratch", "web/scratch.tmp", false, SETTLED).await;
-    assert!(took.is_some(), "새로 ignore 된 파일이 빠진다");
+    let heard = noticed(&mut changes, "web/.gitignore", false).await;
+    eprintln!("fs.changed for web/.gitignore (removed: false) after {heard:?}");
+    let took = until(&index, &id, "scratch", "web/scratch.tmp", false, REFLECTED).await;
+    assert!(
+        took.is_some(),
+        "새로 ignore 된 파일이 알림({heard:?} 뒤) 뒤 {REFLECTED:?} 안에 빠진다"
+    );
     assert!(all_files(&index, &id).await.contains("web/keep.js"));
 
     fs::remove_file(root.join("web/.gitignore")).unwrap();
-    let took = until(&index, &id, "scratch", "web/scratch.tmp", true, SETTLED).await;
-    assert!(took.is_some(), "ignore 가 풀리면 다시 든다");
+    let heard = noticed(&mut changes, "web/.gitignore", true).await;
+    eprintln!("fs.changed for web/.gitignore (removed: true) after {heard:?}");
+    let took = until(&index, &id, "scratch", "web/scratch.tmp", true, REFLECTED).await;
+    assert!(
+        took.is_some(),
+        "ignore 가 풀리면 알림({heard:?} 뒤) 뒤 {REFLECTED:?} 안에 다시 든다"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
