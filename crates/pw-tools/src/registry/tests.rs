@@ -778,3 +778,25 @@ async fn latest_mode_uses_the_one_latest_index_for_the_unpinned_bundle() {
     assert_eq!(r.index_for("kotlin-lsp").version, tag);
     assert_eq!(r.installable_index("kotlin-lsp").unwrap().version, tag);
 }
+
+/// 리뷰 F1: 최신 registry 를 받지 못했을 때 「마지막 캐시」(`load_last`)로 물러나지 않는다 — 그것은 고정 판의 캐시일 수 있고 그
+/// kotlin-lsp 정의는 만료본일 수 있다. 마지막으로 받은 최신 판(`latest.json`)이 없으면 설치하지 않는다.
+#[tokio::test]
+async fn the_pinned_cache_is_not_a_latest_registry() {
+    let f = Fixture::new().await;
+    f.server.route("/api/latest", Reply::Status(503));
+    let kotlin = Value::Object(Index::snapshot().get("kotlin-lsp").unwrap().raw().clone());
+    let pinned_json = serde_json::to_vec(&json!([kotlin])).unwrap();
+    let pinned_zip = zip_of(&[("registry.json", &pinned_json)]);
+    let r = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    r.refresh().await;
+    assert_eq!(r.index().origin, RegistryOrigin::Cache);
+    assert!(r.index().get("kotlin-lsp").is_some());
+    r.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+    assert!(r.installable_index("kotlin-lsp").is_err());
+    // 앱을 다시 띄워도 같다(고정 판 캐시를 최신으로 읽지 않는다).
+    let r2 = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    r2.ensure_for("kotlin-lsp").await;
+    assert!(r2.installable_index("kotlin-lsp").is_err());
+}
