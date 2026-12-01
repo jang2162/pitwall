@@ -36484,6 +36484,26 @@
                 "type": "object"
               },
               {
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "properties": {
+                  "kind": {
+                    "const": "expired",
+                    "type": "string"
+                  },
+                  "mason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mason"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "Stopped by the person (`lsp.server.stop`).",
                 "properties": {
                   "kind": {
@@ -37858,6 +37878,26 @@
                 "type": "object"
               },
               {
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "properties": {
+                  "kind": {
+                    "const": "expired",
+                    "type": "string"
+                  },
+                  "mason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mason"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "Stopped by the person (`lsp.server.stop`).",
                 "properties": {
                   "kind": {
@@ -38194,6 +38234,26 @@
                 },
                 "required": [
                   "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "properties": {
+                  "kind": {
+                    "const": "expired",
+                    "type": "string"
+                  },
+                  "mason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mason"
                 ],
                 "type": "object"
               },
@@ -39099,6 +39159,26 @@
                 "type": "object"
               },
               {
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "properties": {
+                  "kind": {
+                    "const": "expired",
+                    "type": "string"
+                  },
+                  "mason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mason"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "Stopped by the person (`lsp.server.stop`).",
                 "properties": {
                   "kind": {
@@ -39376,6 +39456,26 @@
                 },
                 "required": [
                   "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "properties": {
+                  "kind": {
+                    "const": "expired",
+                    "type": "string"
+                  },
+                  "mason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mason"
                 ],
                 "type": "object"
               },
@@ -40030,6 +40130,26 @@
                 },
                 "required": [
                   "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "properties": {
+                  "kind": {
+                    "const": "expired",
+                    "type": "string"
+                  },
+                  "mason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "mason"
                 ],
                 "type": "object"
               },
@@ -57286,12 +57406,24 @@
             ]
           },
           "ToolChecksum": {
-            "description": "받을 것의 고정 해시 여부.",
-            "enum": [
-              "pinned",
-              "none"
-            ],
-            "type": "string"
+            "description": "받을 것의 무결성 확인 — 강한 것부터.",
+            "oneOf": [
+              {
+                "const": "pinned",
+                "description": "Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17).",
+                "type": "string"
+              },
+              {
+                "const": "vendor",
+                "description": "배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다.",
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "description": "대조할 값이 없다(「체크섬 없음」).",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -57391,12 +57523,24 @@
             "type": "object"
           },
           "ToolChecksum": {
-            "description": "받을 것의 고정 해시 여부.",
-            "enum": [
-              "pinned",
-              "none"
-            ],
-            "type": "string"
+            "description": "받을 것의 무결성 확인 — 강한 것부터.",
+            "oneOf": [
+              {
+                "const": "pinned",
+                "description": "Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17).",
+                "type": "string"
+              },
+              {
+                "const": "vendor",
+                "description": "배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다.",
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "description": "대조할 값이 없다(「체크섬 없음」).",
+                "type": "string"
+              }
+            ]
           },
           "ToolInstalledInfo": {
             "description": "설치본 하나.",
@@ -57841,12 +57985,24 @@
             ]
           },
           "ToolChecksum": {
-            "description": "받을 것의 고정 해시 여부.",
-            "enum": [
-              "pinned",
-              "none"
-            ],
-            "type": "string"
+            "description": "받을 것의 무결성 확인 — 강한 것부터.",
+            "oneOf": [
+              {
+                "const": "pinned",
+                "description": "Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17).",
+                "type": "string"
+              },
+              {
+                "const": "vendor",
+                "description": "배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다.",
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "description": "대조할 값이 없다(「체크섬 없음」).",
+                "type": "string"
+              }
+            ]
           },
           "ToolDeprecation": {
             "properties": {
@@ -58206,7 +58362,7 @@
                 "type": "null"
               }
             ],
-            "description": "이 기기에서 받을 것 전부에 고정 해시가 있으면 `pinned`, 아니면 `none`(결정 M4-D17 의 「체크섬 없음」 — 번들 밖, 「최신」\n모드의 새 판, 판은 같은데 주소가 바뀐 정의). 지원하지 않는 패키지면 `null`."
+            "description": "이 기기에서 받을 것 전부에 고정 해시가 있으면 `pinned`, 고정하지 않는 번들(kotlin-lsp — 06-roadmap.md 결정 D86)이면\n`vendor`(배포처 체크섬과 대조), 아니면 `none`(결정 M4-D17 의 「체크섬 없음」 — 번들 밖, 「최신」 모드의 새 판, 판은 같은데\n주소가 바뀐 정의). 지원하지 않는 패키지면 `null`."
           },
           "deprecation": {
             "anyOf": [
@@ -58913,12 +59069,24 @@
             ]
           },
           "ToolChecksum": {
-            "description": "받을 것의 고정 해시 여부.",
-            "enum": [
-              "pinned",
-              "none"
-            ],
-            "type": "string"
+            "description": "받을 것의 무결성 확인 — 강한 것부터.",
+            "oneOf": [
+              {
+                "const": "pinned",
+                "description": "Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17).",
+                "type": "string"
+              },
+              {
+                "const": "vendor",
+                "description": "배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다.",
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "description": "대조할 값이 없다(「체크섬 없음」).",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -59101,12 +59269,24 @@
             ]
           },
           "ToolChecksum": {
-            "description": "받을 것의 고정 해시 여부.",
-            "enum": [
-              "pinned",
-              "none"
-            ],
-            "type": "string"
+            "description": "받을 것의 무결성 확인 — 강한 것부터.",
+            "oneOf": [
+              {
+                "const": "pinned",
+                "description": "Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17).",
+                "type": "string"
+              },
+              {
+                "const": "vendor",
+                "description": "배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다.",
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "description": "대조할 값이 없다(「체크섬 없음」).",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -59171,12 +59351,24 @@
       "result": {
         "$defs": {
           "ToolChecksum": {
-            "description": "받을 것의 고정 해시 여부.",
-            "enum": [
-              "pinned",
-              "none"
-            ],
-            "type": "string"
+            "description": "받을 것의 무결성 확인 — 강한 것부터.",
+            "oneOf": [
+              {
+                "const": "pinned",
+                "description": "Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17).",
+                "type": "string"
+              },
+              {
+                "const": "vendor",
+                "description": "배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다.",
+                "type": "string"
+              },
+              {
+                "const": "none",
+                "description": "대조할 값이 없다(「체크섬 없음」).",
+                "type": "string"
+              }
+            ]
           },
           "ToolUpdateInfo": {
             "description": "업데이트가 있는 설치본.",

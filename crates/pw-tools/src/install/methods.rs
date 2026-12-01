@@ -288,6 +288,16 @@ pub fn register(router: &mut Router, installer: Arc<ToolsInstaller>) {
             let r = Arc::clone(&updates);
             async move {
                 r.registry().ensure().await;
+                // 설치본이 있는 고정하지 않는 번들(kotlin-lsp — 결정 D86)만 최신 registry 를 받아 견준다.
+                let unpinned: Vec<String> = r
+                    .installed()?
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .filter(|name| r.registry().pinned().is_unpinned(name))
+                    .collect();
+                for name in unpinned {
+                    r.registry().ensure_for(&name).await;
+                }
                 updates_of(&r)
             }
         })
@@ -405,6 +415,7 @@ pub fn updates_of(r: &ToolsInstaller) -> Result<ToolsUpdates, RpcError> {
     let mut items = Vec::new();
     for (name, record) in r.installed()? {
         let Ok(record) = record else { continue };
+        let index = r.registry().index_for(&name);
         let Some(package) = index.get(&name) else {
             continue;
         };
@@ -416,11 +427,7 @@ pub fn updates_of(r: &ToolsInstaller) -> Result<ToolsUpdates, RpcError> {
         }
         let licenses = r.notes().effective(&name, &package.licenses);
         let domains = source_domains(&resolved);
-        let checksum = if r.registry().pinned().pinned_for(&resolved).is_some() {
-            ToolChecksum::Pinned
-        } else {
-            ToolChecksum::None
-        };
+        let (_, checksum) = r.registry().integrity(&resolved);
         let confirm_required = !store
             .get(&name)
             .is_some_and(|c| consent::covers(&c, &licenses, &domains, checksum));

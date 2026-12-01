@@ -67,6 +67,7 @@ impl Fixture {
                 json_sha256: sha256_hex(json),
             },
             bundled: Pinned::builtin().bundled,
+            unpinned: Pinned::builtin().unpinned,
             artifacts: Vec::new(),
             patched: Vec::new(),
         };
@@ -524,8 +525,11 @@ async fn get_pairs_pinned_hashes_with_what_will_be_downloaded() {
     let real = ToolsRegistry::new();
     for name in Pinned::builtin().bundled {
         let d = get_in(&real, &name).unwrap();
-        if name == "kotlin-lsp" && target == ToolTarget::LinuxArm64Gnu {
-            assert_eq!(d.checksum, None);
+        if name == "kotlin-lsp" {
+            // 고정하지 않는 번들(결정 D86) — 고정 행 없이 배포처 체크섬. linux_arm64 는 registry 정의의 오타로 지원하지 않는다.
+            let want = (target != ToolTarget::LinuxArm64Gnu).then_some(ToolChecksum::Vendor);
+            assert_eq!(d.checksum, want);
+            assert!(d.pinned.is_empty());
             continue;
         }
         assert_eq!(d.checksum, Some(ToolChecksum::Pinned), "{name}");
@@ -606,4 +610,162 @@ fn set_mode_writes_only_the_registry_key() {
     }
     // 붙지 않은 registry 는 쓰지 않는다.
     assert!(ToolsRegistry::new().set_mode(RegistryMode::Latest).is_err());
+}
+
+/// 최신 registry 판 `tag` 를 가짜 서버에 둔다(`/api/latest` · `checksums.txt` · zip).
+fn serve_latest(f: &Fixture, tag: &str, json: &[u8]) {
+    let zip = zip_of(&[("registry.json", json)]);
+    f.server.route(
+        "/api/latest",
+        Reply::Body(serde_json::to_vec(&json!({"tag_name": tag})).unwrap()),
+    );
+    f.server.route(
+        &format!("/download/{tag}/checksums.txt"),
+        Reply::Body(
+            format!(
+                "{}  registry.json\n{}  registry.json.zip\n",
+                sha256_hex(json),
+                sha256_hex(&zip)
+            )
+            .into_bytes(),
+        ),
+    );
+    f.server.route(
+        &format!("/download/{tag}/registry.json.zip"),
+        Reply::Body(zip),
+    );
+}
+
+/// 내장 스냅숏의 kotlin-lsp · rust-analyzer 정의의 판만 바꾼 registry.json(최신 판 흉내).
+fn latest_json_with_new_versions() -> Vec<u8> {
+    let snapshot = Index::snapshot();
+    let mut kotlin = Value::Object(snapshot.get("kotlin-lsp").unwrap().raw().clone());
+    kotlin["source"]["id"] = json!("pkg:generic/Kotlin/kotlin-lsp@kotlin-lsp/v999.1.0");
+    let mut ra = Value::Object(snapshot.get("rust-analyzer").unwrap().raw().clone());
+    ra["source"]["id"] = json!("pkg:github/rust-lang/rust-analyzer@2099-01-01");
+    serde_json::to_vec(&json!([kotlin, ra])).unwrap()
+}
+
+/// 결정 D86: 고정 모드에서도 고정하지 않는 번들(kotlin-lsp)만 최신 registry 의 정의로 풀린다 — 다른 번들(rust-analyzer)은 고정
+/// 판 그대로. 최신 판은 그 패키지가 필요할 때만 받는다(Kotlin 을 쓰지 않으면 네트워크를 쓰지 않는다), 하루에 한 번이고 앱을 다시
+/// 띄워도 하루 안에 받은 판을 쓴다.
+#[tokio::test]
+async fn pinned_mode_resolves_only_the_unpinned_bundle_from_the_latest_registry() {
+    let f = Fixture::new().await;
+    let tag = "2026-12-01-fresh-tag";
+    serve_latest(&f, tag, &latest_json_with_new_versions());
+    let pinned_json = registry_json("pinned-marker");
+    let pinned_zip = zip_of(&[("registry.json", &pinned_json)]);
+    let r = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    let target = Some(ToolTarget::LinuxX64Gnu);
+
+    // Kotlin 이 필요 없는 길(지금 판 · 다른 패키지)은 최신 판을 받지 않는다.
+    r.refresh().await;
+    r.ensure_for("rust-analyzer").await;
+    assert_eq!(f.server.hits("/api/latest"), 0);
+    let snapshot_kotlin = r.index_for("kotlin-lsp");
+    assert_ne!(snapshot_kotlin.version, tag);
+
+    r.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+    let kotlin = r.index_for("kotlin-lsp");
+    assert_eq!(kotlin.version, tag);
+    let resolved = kotlin
+        .get("kotlin-lsp")
+        .unwrap()
+        .resolve(target, None)
+        .unwrap();
+    assert_eq!(resolved.version, "kotlin-lsp/v999.1.0");
+    // 다른 번들은 고정 판 — 최신 판에 더 새 판이 있어도.
+    let ra = r.index_for("rust-analyzer");
+    assert_eq!(ra.version, PINNED);
+    assert_eq!(r.index().version, PINNED);
+    // `get` 도 같은 판을 본다.
+    assert_eq!(get_in(&r, "kotlin-lsp").unwrap().registry_version, tag);
+    assert_eq!(
+        get_in(&r, "rust-analyzer").unwrap().registry_version,
+        PINNED
+    );
+
+    // 하루 안에는 다시 받지 않는다 — 앱을 다시 띄워도(캐시의 latest.json).
+    f.advance(Duration::from_secs(23 * 3600));
+    r.ensure_for("kotlin-lsp").await;
+    let r2 = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    r2.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+    assert_eq!(r2.index_for("kotlin-lsp").version, tag);
+    // 하루가 지나면 다시 본다.
+    f.advance(Duration::from_secs(2 * 3600));
+    r.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 2);
+}
+
+/// 결정 D86: 최신 registry 를 받지 못하면(오프라인 · API 막힘) 마지막 캐시, 그것도 없으면 지금 판(고정 판 · 내장 스냅숏)의 정의로
+/// 물러난다 — 오류가 아니다(설치의 무결성은 배포처 체크섬이 따로 본다). 실패 뒤 한 시간이 지나면 다시 받는다.
+#[tokio::test]
+async fn without_the_latest_registry_the_unpinned_bundle_falls_back() {
+    let f = Fixture::new().await;
+    f.server.route("/api/latest", Reply::Status(503));
+    let pinned_json = registry_json("pinned-marker");
+    let pinned_zip = zip_of(&[("registry.json", &pinned_json)]);
+    let r = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    r.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+    // 받은 최신 판이 없으면 지금 판(이 시험에서는 고정 판을 받기 전이라 내장 스냅숏)이다.
+    let fallback = r.index_for("kotlin-lsp");
+    assert!(Arc::ptr_eq(&fallback, &r.index()));
+
+    // 마지막으로 받은 최신 판의 캐시가 있으면 그것.
+    f.seed_cache(OLD, "old-marker", 1_700_000_000_000);
+    let mut kotlin = Value::Object(Index::snapshot().get("kotlin-lsp").unwrap().raw().clone());
+    kotlin["source"]["id"] = json!("pkg:generic/Kotlin/kotlin-lsp@kotlin-lsp/v271.0.0");
+    let cached = serde_json::to_vec(&json!([kotlin])).unwrap();
+    std::fs::write(f.cache_dir(OLD).join("registry.json"), &cached).unwrap();
+    std::fs::write(
+        f.cache_dir(OLD).join("meta.json"),
+        serde_json::to_vec(&json!({"version": OLD, "fetchedAtMs": 1_700_000_000_000u64,
+            "zipSha256": "0".repeat(64), "jsonSha256": sha256_hex(&cached)}))
+        .unwrap(),
+    )
+    .unwrap();
+    // 그 캐시가 마지막으로 본 최신 판이다(하루가 넘게 지났다 — 다시 받으려다 실패한다).
+    std::fs::write(
+        f.cache.path().join("registry").join("latest.json"),
+        serde_json::to_vec(&json!({"checkedAtMs": 1_700_000_000_000u64, "version": OLD})).unwrap(),
+    )
+    .unwrap();
+    let r2 = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    r2.ensure_for("kotlin-lsp").await;
+    assert_eq!(
+        f.server.hits("/api/latest"),
+        2,
+        "a stale latest registry is checked again"
+    );
+    assert_eq!(r2.index_for("kotlin-lsp").version, OLD);
+
+    // 한 시간 안에는 다시 받지 않고, 지나면 다시 받는다.
+    r.ensure_for("kotlin-lsp").await;
+    let before = f.server.hits("/api/latest");
+    f.advance(Duration::from_secs(61 * 60));
+    let tag = "2026-12-01-back-online";
+    serve_latest(&f, tag, &latest_json_with_new_versions());
+    r.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), before + 1);
+    assert_eq!(r.index_for("kotlin-lsp").version, tag);
+}
+
+/// 「최신」 모드면 지금 판이 이미 최신이다 — 따로 받지 않는다.
+#[tokio::test]
+async fn latest_mode_uses_the_one_latest_index_for_the_unpinned_bundle() {
+    let f = Fixture::new().await;
+    let tag = "2026-12-01-fresh-tag";
+    let json = latest_json_with_new_versions();
+    serve_latest(&f, tag, &json);
+    let zip = zip_of(&[("registry.json", &json)]);
+    let r = f.registry(RegistryMode::Latest, &zip, &json, None);
+    r.refresh().await;
+    r.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+    assert_eq!(r.index_for("kotlin-lsp").version, tag);
+    assert!(Arc::ptr_eq(&r.index_for("kotlin-lsp"), &r.index()));
 }

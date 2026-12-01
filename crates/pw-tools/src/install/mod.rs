@@ -165,6 +165,8 @@ enum Toolchain {
 struct Plan {
     resolved: ResolvedTool,
     pinned: Option<Vec<Artifact>>,
+    /// 받은 것을 무엇과 대조하나(`pinned` 면 [`Self::pinned`], `vendor` 면 배포처 체크섬 — 결정 D86).
+    checksum: ToolChecksum,
     licenses: Vec<String>,
     registry_version: String,
     toolchain: Toolchain,
@@ -358,7 +360,7 @@ impl ToolsInstaller {
         if !crate::package::valid_file_name(name) || name.len() > 256 || name == "bin" {
             return Err(RpcError::invalid_params("not a package name"));
         }
-        let index = self.registry.index();
+        let index = self.registry.index_for(name);
         let package = index.get(name).ok_or_else(|| {
             RpcError::new(rpc_code::NOT_FOUND, "not found").with_data(json!(name))
         })?;
@@ -379,6 +381,17 @@ impl ToolsInstaller {
             )
             .with_data(json!({ "reason": "bin", "name": name })));
         }
+        // 고정하지 않는 번들(결정 D86)은 배포처 체크섬으로만 받는다 — 받은 파일 꼴이 아니면(최신 registry 가 정의를 바꾼 경우) 대조할
+        // 길이 없으니 설치하지 않는다(「체크섬 없음」 설치 없음).
+        if self.registry.pinned().is_unpinned(name)
+            && !matches!(resolved.source, ToolSource::Files { .. })
+        {
+            return Err(RpcError::new(
+                code::UNSUPPORTED,
+                "this tool's definition no longer downloads files the distributor's checksum can verify — not installing",
+            )
+            .with_data(json!({ "reason": "checksum", "name": name })));
+        }
         if !layout::valid_version(&resolved.version) {
             return Err(RpcError::new(
                 code::UNSUPPORTED,
@@ -396,6 +409,7 @@ impl ToolsInstaller {
         resolved: &ResolvedTool,
         licenses: &[String],
         pinned: Option<&[&Artifact]>,
+        checksum: ToolChecksum,
     ) -> methods::ToolConfirmRequired {
         methods::ToolConfirmRequired {
             name: resolved.name.clone(),
@@ -403,11 +417,7 @@ impl ToolsInstaller {
             licenses: licenses.to_vec(),
             source_domains: source_domains(resolved),
             size: pinned.map(|rows| rows.iter().map(|a| a.size).sum()),
-            checksum: if pinned.is_some() {
-                ToolChecksum::Pinned
-            } else {
-                ToolChecksum::None
-            },
+            checksum,
             note: self.notes.get(&resolved.name).map(|n| n.note.clone()),
             rejected: None,
         }
@@ -423,7 +433,7 @@ impl ToolsInstaller {
         update_only: bool,
     ) -> Result<methods::ToolInstallResult, RpcError> {
         let host = self.host()?.clone();
-        self.registry.ensure().await;
+        self.registry.ensure_for(name).await;
         let (resolved, licenses, registry_version) = self.resolve(name)?;
         if let Some(v) = version
             && v != resolved.version
@@ -456,13 +466,11 @@ impl ToolsInstaller {
             });
         }
 
-        let pinned_owned: Option<Vec<Artifact>> = self
-            .registry
-            .pinned()
-            .pinned_for(&resolved)
-            .map(|rows| rows.into_iter().cloned().collect());
+        let (pinned_rows, checksum) = self.registry.integrity(&resolved);
+        let pinned_owned: Option<Vec<Artifact>> =
+            pinned_rows.map(|rows| rows.into_iter().cloned().collect());
         let pinned_refs: Option<Vec<&Artifact>> = pinned_owned.as_ref().map(|v| v.iter().collect());
-        let mut ask = self.confirm_values(&resolved, &licenses, pinned_refs.as_deref());
+        let mut ask = self.confirm_values(&resolved, &licenses, pinned_refs.as_deref(), checksum);
         let store = ConsentStore::new(&host.state_dir);
         let consented = store
             .get(name)
@@ -520,6 +528,7 @@ impl ToolsInstaller {
         let plan = Plan {
             resolved,
             pinned: pinned_owned,
+            checksum,
             licenses,
             registry_version,
             toolchain,
@@ -916,6 +925,15 @@ impl ToolsInstaller {
                 .create_new(true)
                 .open(&path)
                 .map_err(|e| failed("download", name, e.to_string()))?;
+            // 배포처 체크섬(결정 D86)은 받기 전에 얻는다 — 못 얻으면 큰 파일을 받지 않고 설치하지 않는다.
+            let expected = match plan.checksum {
+                ToolChecksum::Vendor => Some(
+                    crate::unpinned::expected_sha256(&fetcher, &self.fetch_url(&f.url))
+                        .await
+                        .map_err(|m| failed("checksum", name, m))?,
+                ),
+                ToolChecksum::Pinned | ToolChecksum::None => None,
+            };
             self.log(name, &format!("download {}", f.url));
             let got = fetcher
                 .download(&self.fetch_url(&f.url), &mut out, remaining, |n| {
@@ -947,6 +965,18 @@ impl ToolsInstaller {
             if let Some(rows) = &plan.pinned {
                 check_pinned(rows, f, &got.sha256).map_err(|m| failed("checksum", name, m))?;
             }
+            if let Some(expected) = &expected
+                && *expected != got.sha256
+            {
+                return Err(failed(
+                    "checksum",
+                    name,
+                    format!(
+                        "{} has SHA-256 {} but the distributor's checksum is {expected} — not installing",
+                        f.name, got.sha256
+                    ),
+                ));
+            }
             unpacker
                 .unpack(out, &f.name, f.format, f.dest.as_deref())
                 .map_err(|e| failed("unpack", name, e.to_string()))?;
@@ -961,12 +991,7 @@ impl ToolsInstaller {
         unpacker
             .finish()
             .map_err(|e| failed("unpack", name, e.to_string()))?;
-        let checksum = if plan.pinned.is_some() {
-            ToolChecksum::Pinned
-        } else {
-            ToolChecksum::None
-        };
-        Ok((fetched, checksum))
+        Ok((fetched, plan.checksum))
     }
 
     /// npm: 설치 폴더에 `npm install --prefix …` 하고 `package-lock.json` 의 `integrity` 를 고정 값과 대조한다.

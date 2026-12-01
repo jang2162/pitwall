@@ -8305,6 +8305,12 @@ export type LspInstanceState =
 { kind: "restartSuggested" } | 
 /**  Stopped after crashing 5 times within 3 minutes — only `lsp.server.restart` starts it again. */
 { kind: "crashed" } | 
+/**
+ *  The server's build has expired (it exited with the definition's expiry exit code and stderr text — the
+ *  kotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and
+ *  `lsp.server.restart` is called. `mason` is the package to update.
+ */
+{ kind: "expired"; mason: string | null } | 
 /**  Stopped by the person (`lsp.server.stop`). */
 { kind: "stopped" } | 
 /**  Not started because the project is not trusted (decision M4-D8). */
@@ -12031,8 +12037,14 @@ export type ToolBroken = {
 	problem: string,
 };
 
-/**  받을 것의 고정 해시 여부. */
-export type ToolChecksum = "pinned" | "none";
+/**  받을 것의 무결성 확인 — 강한 것부터. */
+export type ToolChecksum = 
+/**  Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17). */
+"pinned" | 
+/**  배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다. */
+"vendor" | 
+/**  대조할 값이 없다(「체크섬 없음」). */
+"none";
 
 /**  [`super::code::CONFIRM_REQUIRED`](4001)의 `data`. */
 export type ToolConfirmRequired = {
@@ -12130,8 +12142,9 @@ export type ToolPackageDetail = {
 	/**  받을 것과 (이름, 주소)로 짝지은 고정 해시. `checksum` 이 `pinned` 일 때만 차 있다. */
 	pinned: PinnedFile[],
 	/**
-	 *  이 기기에서 받을 것 전부에 고정 해시가 있으면 `pinned`, 아니면 `none`(결정 M4-D17 의 「체크섬 없음」 — 번들 밖, 「최신」
-	 *  모드의 새 판, 판은 같은데 주소가 바뀐 정의). 지원하지 않는 패키지면 `null`.
+	 *  이 기기에서 받을 것 전부에 고정 해시가 있으면 `pinned`, 고정하지 않는 번들(kotlin-lsp — 06-roadmap.md 결정 D86)이면
+	 *  `vendor`(배포처 체크섬과 대조), 아니면 `none`(결정 M4-D17 의 「체크섬 없음」 — 번들 밖, 「최신」 모드의 새 판, 판은 같은데
+	 *  주소가 바뀐 정의). 지원하지 않는 패키지면 `null`.
 	 */
 	checksum: ToolChecksum | null,
 	/**  이 정의를 읽은 registry 판. */

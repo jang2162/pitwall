@@ -11,6 +11,7 @@ mod launcher;
 mod locator;
 #[cfg(unix)]
 mod npm_pip;
+mod unpinned;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -285,8 +286,8 @@ impl Fx {
     /// 확인을 미리 남긴다(확인 다이얼로그를 지난 것과 같다).
     pub fn consent(&self, installer: &ToolsInstaller, name: &str) {
         let resolved = installer.resolve(name).unwrap();
-        let rows = installer.registry().pinned().pinned_for(&resolved.0);
-        let ask = installer.confirm_values(&resolved.0, &resolved.1, rows.as_deref());
+        let (rows, checksum) = installer.registry().integrity(&resolved.0);
+        let ask = installer.confirm_values(&resolved.0, &resolved.1, rows.as_deref(), checksum);
         ConsentStore::new(&self.state())
             .record(
                 name,

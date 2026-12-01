@@ -1,14 +1,11 @@
 # kotlin-lsp: 언어 확장의 서버 정의(extensions/lang-kotlin — M4-02)는 `command = "kotlin-lsp"` 로 찾는데 Mason 정의의 `bin` 이름은
 # `intellij-server` 다. 정의는 그대로 두고 이 별칭으로 맞춘다(메인 결정 — 15-m4-plan.md M4-03 리뷰 X1).
 #
-# 판: kotlin-server 는 EAP 빌드라 빌드 날짜(lib/language-server.main.jar 의 idea/IntelliJServerApplicationInfo.xml `<build date>`)
-# 부터 30일 뒤 시작하자마자 "This build of kotlin-server has expired" 를 찍고 종료 코드 7 로 끝난다. 고정 registry 판
-# (2026-11-01-batty-dew)의 263.7084.0(빌드 2026-10-14)은 2026-11-13 에 만료돼 lsp-live(ubuntu) 의 kotlin 시험이 모두 실패했다.
-# registry 판을 통째로 올리지 않고 이 판만 덮는다 — 주소 · bin 은 registry 의 표현식을 그대로 쓴다(`{{version}}` 이 이 값).
-# 271.3588.0 의 빌드 날짜는 2026-11-23 16:38 — 2026-12-23 쯤 다시 만료된다. 올릴 때는 `version` 만 바꾸고
-# `node scripts/tools-registry-bump.mjs bump <지금 registry 판>` 으로 고정 해시를 다시 적는다(CONTRIBUTING.md 「도구 registry」).
-reason = "the language extension launches `kotlin-lsp`, the Mason definition names the binary `intellij-server`; the pinned registry's kotlin-server EAP build expired 30 days after its build date"
-version = "kotlin-lsp/v271.3588.0"
+# 판은 덮지 않는다(06-roadmap.md 결정 D86): kotlin-server 는 EAP 빌드라 빌드 날짜(lib/language-server.main.jar 의
+# idea/IntelliJServerApplicationInfo.xml `<build date>`)부터 30일 뒤 시작하자마자 "This build of kotlin-server has expired" 를 찍고
+# 종료 코드 7 로 끝난다 — 판을 고정하면 한 달마다 썩는다(263.7084.0 이 2026-11-13 에 만료). 그래서 kotlin-lsp 는 registry.toml 의
+# `unpinned` 이고 받을 판은 앱이 받은 최신 registry 의 정의를 따른다. 여기에 `version` 을 적으면 `registry_tool check` 가 실패한다.
+reason = "the language extension launches `kotlin-lsp`, the Mason definition names the binary `intellij-server`"
 
 [bin_alias]
 kotlin-lsp = "intellij-server"

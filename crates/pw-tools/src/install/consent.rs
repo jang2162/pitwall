@@ -82,8 +82,8 @@ pub struct ConsentEntry {
     /// 확인할 때의 판(참고 — 판만 바뀐 것은 다시 묻지 않는다).
     pub version: String,
     pub confirmed_at_ms: u64,
-    /// 확인할 때 받을 것에 고정 해시가 있었나. `pinned` 로 확인한 패키지가 「체크섬 없음」 판이 되면 다시 묻는다(메인 결정 —
-    /// 리뷰 F3). 이 칸이 없는 기록은 `pinned` 로 확인한 것으로 본다(더 묻는 쪽).
+    /// 확인할 때 받을 것의 무결성. 그보다 약한 판(`pinned` → `vendor` → `none`)이 되면 다시 묻는다(메인 결정 — 리뷰 F3, 결정
+    /// D86). 이 칸이 없는 기록은 `pinned` 로 확인한 것으로 본다(더 묻는 쪽).
     #[serde(default)]
     pub checksum: Option<ToolChecksum>,
 }
@@ -173,7 +173,8 @@ pub fn covers(
 ) -> bool {
     sorted(&entry.licenses) == sorted(licenses)
         && sorted(&entry.source_domains) == sorted(domains)
-        && (checksum == ToolChecksum::Pinned || entry.checksum == Some(ToolChecksum::None))
+        // 확인한 때보다 약한 무결성이면 다시 묻는다(`pinned` → `vendor` → `none` — 결정 D86). 칸이 없는 기록은 `pinned` 로 본다.
+        && checksum.strength() >= entry.checksum.unwrap_or(ToolChecksum::Pinned).strength()
 }
 
 fn sorted(list: &[String]) -> Vec<String> {

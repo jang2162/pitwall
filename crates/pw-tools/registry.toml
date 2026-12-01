@@ -16,6 +16,10 @@ bundled = [
   "typescript-language-server",
 ]
 
+# 번들이지만 판 · 해시를 고정하지 않는 패키지(06-roadmap.md 결정 D86 — EAP 빌드가 빌드 날짜 + 30일에 만료). 아래에 행이 없다 —
+# 판은 앱이 받은 최신 registry 를 따르고, 설치기는 배포처 <주소>.sha256 과 대조한다(crates/pw-tools/src/unpinned.rs).
+unpinned = ["kotlin-lsp"]
+
 [registry]
 version = "2026-11-01-batty-dew"
 url = "https://github.com/mason-org/mason-registry/releases/download/2026-11-01-batty-dew/registry.json.zip"
@@ -719,56 +723,6 @@ url = "https://github.com/microsoft/vscode-js-debug/releases/download/v1.140.0/j
 sha256 = "27dab92937ec1ab35821ae955aac867544fe06a1b6307229049f2d789af10968"
 size = 1249709
 hash_from = "github-api"
-
-[[artifact]]
-package = "kotlin-lsp"
-version = "kotlin-lsp/v271.3588.0"
-target = "darwin_arm64"
-name = "kotlin-lsp.zip"
-url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0-aarch64.sit"
-sha256 = "db72f02b4a70936133d66ffbe7540bbed1da3740ab4822dc6684edd04e51b296"
-size = 365630939
-hash_from = "vendor-sha256"
-
-[[artifact]]
-package = "kotlin-lsp"
-version = "kotlin-lsp/v271.3588.0"
-target = "darwin_x64"
-name = "kotlin-lsp.zip"
-url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.sit"
-sha256 = "75685e727b7bb0adcc9d17d9a955d108e4bf6e6c19a6ec838d97315da50cb85a"
-size = 367589528
-hash_from = "vendor-sha256"
-
-[[artifact]]
-package = "kotlin-lsp"
-version = "kotlin-lsp/v271.3588.0"
-target = "linux_x64_gnu"
-name = "kotlin-lsp.tar.gz"
-url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.tar.gz"
-sha256 = "0232cf959ff59e138c7ce2e8665018ca4622cad1088d63aa727e5b4f6ce73717"
-size = 375052873
-hash_from = "vendor-sha256"
-
-[[artifact]]
-package = "kotlin-lsp"
-version = "kotlin-lsp/v271.3588.0"
-target = "linux_x64_musl"
-name = "kotlin-lsp.tar.gz"
-url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.tar.gz"
-sha256 = "0232cf959ff59e138c7ce2e8665018ca4622cad1088d63aa727e5b4f6ce73717"
-size = 375052873
-hash_from = "vendor-sha256"
-
-[[artifact]]
-package = "kotlin-lsp"
-version = "kotlin-lsp/v271.3588.0"
-target = "win_x64"
-name = "kotlin-lsp.zip"
-url = "https://download.jetbrains.com/language-server/kotlin-server/271.3588.0/kotlin-server-271.3588.0.win.zip"
-sha256 = "ef08ed2c0453e34a99214e6f1185de300c83a11971ad232762cad745f37f46ec"
-size = 368758361
-hash_from = "vendor-sha256"
 
 [[artifact]]
 package = "ruff"

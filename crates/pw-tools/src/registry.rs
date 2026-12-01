@@ -2,6 +2,12 @@
 //!
 //! 처음 불릴 때 캐시를 읽고(디스크만), 가져오기(네트워크)는 뒤에서 돈다 — 호출을 기다리게 하지 않는다. 다시 가져오는 때: 아직
 //! 한 번도 안 했을 때, 설정의 `[tools] registry` 가 바뀌었을 때, 최신 모드에서 하루가 지났을 때, 실패한 뒤 한 시간이 지났을 때.
+//!
+//! **고정하지 않는 번들**(`registry.toml` 의 `unpinned` — 06-roadmap.md 결정 D86, kotlin-lsp): 고정 모드에서도 이 패키지만은 최신
+//! registry 의 정의를 쓴다([`ToolsRegistry::index_for`]). 최신 판은 그 패키지가 필요할 때만 받는다([`ToolsRegistry::ensure_for`] —
+//! 설치 · 업데이트 · 조회, 설치본이 있을 때의 `tools.updates`) — Kotlin 을 쓰지 않는 Desktop 은 이것 때문에 네트워크를 쓰지 않는다.
+//! 받기 · 캐시는 「최신」 모드와 같다(`checksums.txt` 확인, 하루 한 번, 실패하면 한 시간 뒤). 못 받으면 마지막 캐시, 그것도 없으면
+//! 지금 판(고정 판의 캐시 · 내장 스냅숏)의 정의로 물러난다.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -11,7 +17,10 @@ use pw_core::config::ConfigStore;
 
 use crate::fetch::Fetcher;
 use crate::index::{Index, RegistryOrigin};
+use crate::methods::ToolChecksum;
 use crate::overrides::Overrides;
+use crate::package::ResolvedTool;
+use crate::pinned::Artifact;
 use crate::pinned::Pinned;
 use crate::source::{self, Cache, Endpoints, LATEST_CHECK_INTERVAL_MS, RegistryMode};
 
@@ -32,7 +41,6 @@ fn ms(t: SystemTime) -> u64 {
 #[derive(Clone)]
 enum ModeSource {
     Config(ConfigStore),
-    #[cfg_attr(not(test), allow(dead_code))]
     Fixed(RegistryMode),
 }
 
@@ -63,6 +71,10 @@ pub struct ToolsRegistry {
     snapshot: Arc<Index>,
     index: RwLock<Arc<Index>>,
     state: Mutex<RefreshState>,
+    /// 고정 모드에서 고정하지 않는 번들이 쓰는 최신 판(받았거나 캐시에서 읽었으면).
+    unpinned_index: RwLock<Option<Arc<Index>>>,
+    /// 그 최신 판을 마지막으로 받아 본 (때, 성공). 잠금이 받기를 하나로 줄 세운다.
+    unpinned_refresh: tokio::sync::Mutex<Option<(SystemTime, bool)>>,
     clock: Clock,
 }
 
@@ -91,6 +103,8 @@ impl ToolsRegistry {
             index: RwLock::new(Arc::clone(&snapshot)),
             snapshot,
             state: Mutex::new(RefreshState::default()),
+            unpinned_index: RwLock::new(None),
+            unpinned_refresh: tokio::sync::Mutex::new(None),
             clock: Arc::new(SystemTime::now),
         }
     }
@@ -103,12 +117,17 @@ impl ToolsRegistry {
         });
     }
 
-    #[cfg(test)]
-    pub(crate) fn attach_fixed(&self, cache_dir: PathBuf, mode: RegistryMode) {
+    /// 캐시 폴더만 붙이고 모드는 정해 둔다(설정을 읽지 않는 곳 — 설치 예제 `tools_install` · 시험). 두 번째부터는 무시한다.
+    pub fn attach_cache(&self, cache_dir: PathBuf, mode: RegistryMode) {
         let _ = self.host.set(Attached {
             cache: Cache::new(cache_dir.join("registry")),
             mode: ModeSource::Fixed(mode),
         });
+    }
+
+    #[cfg(test)]
+    pub(crate) fn attach_fixed(&self, cache_dir: PathBuf, mode: RegistryMode) {
+        self.attach_cache(cache_dir, mode);
     }
 
     #[cfg(test)]
@@ -130,6 +149,104 @@ impl ToolsRegistry {
     /// 지금 쓰는 판.
     pub fn index(&self) -> Arc<Index> {
         Arc::clone(&self.index.read().unwrap())
+    }
+
+    /// 풀린 패키지의 무결성 확인: 고정 해시 행(있으면)과 체크섬 상태. 고정하지 않는 번들(결정 D86)은 행 없이 `vendor` — 설치기가
+    /// 배포처 체크섬([`crate::unpinned::expected_sha256`])과 대조하고, 받은 파일 꼴이 아니면 설치를 거절한다.
+    pub fn integrity<'a>(
+        &'a self,
+        resolved: &ResolvedTool,
+    ) -> (Option<Vec<&'a Artifact>>, ToolChecksum) {
+        if self.pinned.is_unpinned(&resolved.name) {
+            return (None, ToolChecksum::Vendor);
+        }
+        match self.pinned.pinned_for(resolved) {
+            Some(rows) => (Some(rows), ToolChecksum::Pinned),
+            None => (None, ToolChecksum::None),
+        }
+    }
+
+    /// 패키지 `name` 을 풀 판. 고정하지 않는 번들(결정 D86)이고 고정 모드면 받아 둔 최신 판(그 패키지가 있을 때), 아니면 지금 판.
+    pub fn index_for(&self, name: &str) -> Arc<Index> {
+        if self.pinned.is_unpinned(name)
+            && self.mode() == RegistryMode::Pinned
+            && let Some(latest) = self.unpinned_index.read().unwrap().clone()
+            && latest.get(name).is_some()
+        {
+            return latest;
+        }
+        self.index()
+    }
+
+    /// 패키지 `name` 을 풀기 전에 부른다: 지금 판을 준비하고([`Self::ensure`]), 고정하지 않는 번들이면 고정 모드에서도 최신 판을
+    /// 읽고 · 받는다(받기를 기다린다 — 하루 한 번, 실패하면 한 시간 뒤). 받기가 실패해도 오류가 아니다 — [`Self::index_for`] 가
+    /// 마지막 캐시 · 지금 판으로 물러난다.
+    pub async fn ensure_for(self: &Arc<Self>, name: &str) {
+        self.ensure().await;
+        if self.pinned.is_unpinned(name) && self.mode() == RegistryMode::Pinned {
+            self.refresh_unpinned().await;
+        }
+    }
+
+    async fn refresh_unpinned(&self) {
+        let Some(host) = self.host.get().cloned() else {
+            return;
+        };
+        let mut last = self.unpinned_refresh.lock().await;
+        let now = (self.clock)();
+        if self.unpinned_index.read().unwrap().is_none() {
+            // 앱을 다시 띄운 경우: 하루 안에 본 최신 판이 캐시에 있으면 그것을 쓴다(디스크만).
+            let cache = host.cache.clone();
+            let loaded = tokio::task::spawn_blocking(move || {
+                let state = cache.latest_state()?;
+                cache.load(&state.version).ok().map(|index| (state, index))
+            })
+            .await
+            .ok()
+            .flatten();
+            if let Some((state, index)) = loaded {
+                *self.unpinned_index.write().unwrap() = Some(Arc::new(index));
+                if last.is_none()
+                    && ms(now).saturating_sub(state.checked_at_ms) < LATEST_CHECK_INTERVAL_MS
+                {
+                    *last = Some((now, true));
+                }
+            }
+        }
+        let due = match *last {
+            None => true,
+            Some((at, ok)) => {
+                let age = now.duration_since(at).unwrap_or_default();
+                (!ok && age >= RETRY_AFTER) || age.as_millis() as u64 >= LATEST_CHECK_INTERVAL_MS
+            }
+        };
+        if !due {
+            return;
+        }
+        let result = match self.fetcher() {
+            Ok(fetcher) => {
+                source::fetch_latest(&fetcher, &self.endpoints, &host.cache, ms(now)).await
+            }
+            Err(e) => Err(e),
+        };
+        let ok = result.is_ok();
+        match result {
+            Ok(index) => *self.unpinned_index.write().unwrap() = Some(Arc::new(index)),
+            Err(e) => {
+                tracing::warn!(target: "pw_tools", "latest registry for the unpinned bundle: {e}");
+                if self.unpinned_index.read().unwrap().is_none() {
+                    let cache = host.cache.clone();
+                    let fallback = tokio::task::spawn_blocking(move || cache.load_last())
+                        .await
+                        .ok()
+                        .flatten();
+                    if let Some(index) = fallback {
+                        *self.unpinned_index.write().unwrap() = Some(Arc::new(index));
+                    }
+                }
+            }
+        }
+        *last = Some((now, ok));
     }
 
     pub fn mode(&self) -> RegistryMode {

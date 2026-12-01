@@ -219,8 +219,12 @@ fn kotlin_lsp_is_confirmed_with_the_license_note() {
         )
         .unwrap();
     let licenses = installer.notes().effective("kotlin-lsp", &package.licenses);
-    let rows = installer.registry().pinned().pinned_for(&resolved);
-    let ask = installer.confirm_values(&resolved, &licenses, rows.as_deref());
+    let (rows, checksum) = installer.registry().integrity(&resolved);
+    // 고정하지 않는 번들(결정 D86) — 고정 행 없이 배포처 체크섬.
+    assert!(rows.is_none());
+    assert_eq!(checksum, crate::methods::ToolChecksum::Vendor);
+    let ask = installer.confirm_values(&resolved, &licenses, rows.as_deref(), checksum);
+    assert_eq!(ask.checksum, crate::methods::ToolChecksum::Vendor);
     assert_eq!(
         ask.licenses,
         vec![
@@ -233,8 +237,8 @@ fn kotlin_lsp_is_confirmed_with_the_license_note() {
         ask.source_domains,
         vec!["download.jetbrains.com".to_owned()]
     );
-    assert_eq!(ask.checksum, ToolChecksum::Pinned);
-    assert!(ask.size.unwrap() > 300_000_000);
+    // 크기는 고정 표에만 있다 — 고정하지 않는 번들은 모른다.
+    assert_eq!(ask.size, None);
     // 다른 패키지는 Mason 의 것 그대로.
     assert_eq!(
         installer.notes().effective("ruff", &["MIT".to_owned()]),

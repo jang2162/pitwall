@@ -6,7 +6,9 @@
 //       ② crates/pw-tools/snapshot/bundled.json(기본 번들 패키지의 정의만 — 내장 스냅숏)
 //       ③ crates/pw-tools/tests/fixtures/registry.json.zip(고정 판 전체 — 파싱 표 시험의 입력)
 //       ④ registry.toml 의 [[artifact]](기본 번들 패키지의 (판, 대상, 파일)별 SHA-256 · 크기)
-//       를 다시 쓰고 `check` 를 돌린다. 번들 목록(`bundled`)은 지금 registry.toml 의 것을 쓴다.
+//       를 다시 쓰고 `check` 를 돌린다. 번들 목록(`bundled`) · 고정하지 않는 번들(`unpinned` — 06-roadmap.md 결정 D86, kotlin-lsp)은
+//       지금 registry.toml 의 것을 쓴다. `unpinned` 패키지는 스냅숏에 정의만 넣고 ④ 의 행을 만들지 않는다(판은 앱이 받은 최신 registry,
+//       무결성은 배포처 `<주소>.sha256` — crates/pw-tools/src/unpinned.rs).
 //   node scripts/tools-registry-bump.mjs check
 //       registry.toml 이 스냅숏의 번들 패키지를 모두 덮는지(`mise run lint` 와 같다 — 네트워크 없이 돈다).
 //
@@ -106,11 +108,28 @@ async function hashByDownload(url) {
   return { sha256: hash.digest("hex"), size, hash_from: "download" };
 }
 
+/** registry.toml 글에서 최상위 문자열 목록 `key = [...]` 을 읽는다. 없으면 `undefined`. */
+export function tomlList(text, key) {
+  const m = text.match(new RegExp(`^${key}\\s*=\\s*\\[([^\\]]*)\\]`, "m"));
+  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : undefined;
+}
+
 /** 지금 registry.toml 에서 `bundled` 목록을 읽는다. */
 function bundledList() {
-  const m = readFileSync(TOML, "utf8").match(/^bundled\s*=\s*\[([^\]]*)\]/m);
-  if (!m) fail("registry.toml has no `bundled = [...]`");
-  return [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]);
+  return (
+    tomlList(readFileSync(TOML, "utf8"), "bundled") ??
+    fail("registry.toml has no `bundled = [...]`")
+  );
+}
+
+/** 지금 registry.toml 에서 `unpinned` 목록을 읽는다(없으면 빈 목록). */
+function unpinnedList() {
+  return tomlList(readFileSync(TOML, "utf8"), "unpinned") ?? [];
+}
+
+/** `registry_tool plan` 의 행 중 해시를 고정할 것 — 고정하지 않는 번들(`unpinned`)의 행은 뺀다. */
+export function rowsToPin(rows, unpinned) {
+  return rows.filter((row) => !unpinned.includes(row.package));
 }
 
 const githubReleases = new Map();
@@ -377,7 +396,7 @@ export function patchedBlocks(text) {
   return [...text.matchAll(/^\[\[patched\]\]\n(?:^(?!\[).*\n?)*/gm)].map((m) => m[0].trimEnd());
 }
 
-function writeToml(registry, bundled, artifacts) {
+function writeToml(registry, bundled, unpinned, artifacts) {
   const patched = patchedBlocks(readFileSync(TOML, "utf8"));
   const order = (a) =>
     [a.package, a.target === "any" ? "" : a.target, a.dist ?? "", a.name].join("\0");
@@ -388,7 +407,15 @@ function writeToml(registry, bundled, artifacts) {
 
 # 기본 번들 패키지(결정 M4-D1 ~ D5). 내장 스냅숏에 묶이고 아래에 해시를 고정한다. 바꾸면 bump 를 다시 돌린다.
 bundled = [${bundled.map(q).join(", ")}]
-
+${
+  unpinned.length
+    ? `
+# 번들이지만 판 · 해시를 고정하지 않는 패키지(06-roadmap.md 결정 D86 — EAP 빌드가 빌드 날짜 + 30일에 만료). 아래에 행이 없다 —
+# 판은 앱이 받은 최신 registry 를 따르고, 설치기는 배포처 <주소>.sha256 과 대조한다(crates/pw-tools/src/unpinned.rs).
+unpinned = [${unpinned.map(q).join(", ")}]
+`
+    : ""
+}
 [registry]
 version = ${q(registry.version)}
 url = ${q(registry.url)}
@@ -462,9 +489,11 @@ async function bump(tagArg, downloadAll) {
   copyFileSync(zipPath, FIXTURE);
 
   const plan = JSON.parse(tool("plan", SNAPSHOT));
+  const unpinned = unpinnedList();
+  for (const name of unpinned) console.error(`${name}: unpinned — no hashes (decision D86)`);
   const artifacts = [];
   const done = new Set();
-  for (const row of plan.rows) {
+  for (const row of rowsToPin(plan.rows, unpinned)) {
     if (row.unsupported) {
       console.error(
         `${row.package} ${row.target}: unsupported (${row.unsupported.reason}) — no pin`,
@@ -502,6 +531,7 @@ async function bump(tagArg, downloadAll) {
   writeToml(
     { version: tag, url: `${base}/registry.json.zip`, sha256: zipSha, json_sha256: jsonSha },
     bundled,
+    unpinned,
     artifacts,
   );
   console.log(

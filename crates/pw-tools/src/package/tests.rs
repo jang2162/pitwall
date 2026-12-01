@@ -785,24 +785,15 @@ fn a_bin_alias_follows_the_resolved_path_on_every_target() {
             Err(e) => assert_eq!(t, ToolTarget::LinuxArm64Gnu, "{t}: {e}"),
         }
     }
-    // 덮어쓰기는 판만 바꾼다(EAP 만료 — overrides/kotlin-lsp.toml 머리 주석): 주소는 registry 의 표현식에 덮은 판을 넣은 것이다.
+    // 덮어쓰기는 별칭만이다 — 판 · 주소는 registry 의 정의 그대로(06-roadmap.md 결정 D86: kotlin-lsp 의 판은 최신 registry 를
+    // 따른다. 덮어쓰기에 판을 적으면 `registry_tool check` 가 실패한다).
+    assert_eq!(over.version, None);
     let plain = kotlin.resolve(Some(ToolTarget::DarwinArm64), None).unwrap();
     let aliased = kotlin
         .resolve(Some(ToolTarget::DarwinArm64), Some(over))
         .unwrap();
-    assert_eq!(Some(&aliased.version), over.version.as_ref());
-    assert_ne!(aliased.version, plain.version);
-    let number = |v: &str| v.strip_prefix("kotlin-lsp/v").unwrap().to_owned();
-    let (from, to) = (number(&plain.version), number(&aliased.version));
-    let (ToolSource::Files { files: plain }, ToolSource::Files { files: aliased }) =
-        (&plain.source, &aliased.source)
-    else {
-        panic!()
-    };
-    assert_eq!(aliased.len(), 1);
-    assert_eq!(aliased[0].name, plain[0].name);
-    assert_eq!(aliased[0].url, plain[0].url.replace(&from, &to));
-    assert_ne!(aliased[0].url, plain[0].url);
+    assert_eq!(aliased.version, plain.version);
+    assert_eq!(aliased.source, plain.source);
     // 없는 `bin` 을 가리키는 별칭 · 경로 꼴 이름은 형식 오류.
     for text in [
         "reason = \"x\"\n[bin_alias]\nkotlin-lsp = \"missing\"\n",

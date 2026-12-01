@@ -134,9 +134,11 @@ fn check(toml: &Path, snapshot: &Path) -> ExitCode {
     );
     if problems.is_empty() {
         println!(
-            "registry {}: {} bundled packages, {} pinned files",
+            "registry {}: {} bundled packages ({} unpinned: {}), {} pinned files",
             pinned.registry.version,
             pinned.bundled.len(),
+            pinned.unpinned.len(),
+            pinned.unpinned.join(", "),
             pinned.artifacts.len()
         );
         ExitCode::SUCCESS

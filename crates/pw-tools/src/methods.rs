@@ -143,8 +143,9 @@ pub struct ToolPackageDetail {
     pub resolved: Option<ResolvedTool>,
     /// 받을 것과 (이름, 주소)로 짝지은 고정 해시. `checksum` 이 `pinned` 일 때만 차 있다.
     pub pinned: Vec<PinnedFile>,
-    /// 이 기기에서 받을 것 전부에 고정 해시가 있으면 `pinned`, 아니면 `none`(결정 M4-D17 의 「체크섬 없음」 — 번들 밖, 「최신」
-    /// 모드의 새 판, 판은 같은데 주소가 바뀐 정의). 지원하지 않는 패키지면 `null`.
+    /// 이 기기에서 받을 것 전부에 고정 해시가 있으면 `pinned`, 고정하지 않는 번들(kotlin-lsp — 06-roadmap.md 결정 D86)이면
+    /// `vendor`(배포처 체크섬과 대조), 아니면 `none`(결정 M4-D17 의 「체크섬 없음」 — 번들 밖, 「최신」 모드의 새 판, 판은 같은데
+    /// 주소가 바뀐 정의). 지원하지 않는 패키지면 `null`.
     pub checksum: Option<ToolChecksum>,
     /// 이 정의를 읽은 registry 판.
     pub registry_version: String,
@@ -159,14 +160,29 @@ pub struct ToolsRegistrySetModeParams {
     pub mode: RegistryMode,
 }
 
-/// 받을 것의 고정 해시 여부.
+/// 받을 것의 무결성 확인 — 강한 것부터.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
 #[serde(rename_all = "camelCase")]
 pub enum ToolChecksum {
+    /// Pitwall 이 바이너리에 고정한 해시(기본 번들 — 결정 M4-D17).
     Pinned,
+    /// 배포처가 파일 옆에 올린 `<주소>.sha256`(같은 서버 — 고정하지 않는 번들, 06-roadmap.md 결정 D86). 못 얻으면 설치하지 않는다.
+    Vendor,
+    /// 대조할 값이 없다(「체크섬 없음」).
     None,
+}
+
+impl ToolChecksum {
+    /// 강한 정도(`pinned` > `vendor` > `none`). 확인 기록보다 약해지면 다시 묻는다.
+    pub fn strength(self) -> u8 {
+        match self {
+            ToolChecksum::Pinned => 2,
+            ToolChecksum::Vendor => 1,
+            ToolChecksum::None => 0,
+        }
+    }
 }
 
 rpc_method! {
@@ -227,7 +243,7 @@ pub fn register(router: &mut Router, registry: Arc<ToolsRegistry>) {
             move |_ctx, params: ToolsRegistryGetParams| {
                 let r = Arc::clone(&registry);
                 async move {
-                    r.ensure().await;
+                    r.ensure_for(&params.name).await;
                     get_in(&r, &params.name)
                 }
             },
@@ -326,7 +342,7 @@ pub fn search_in(
 }
 
 pub fn get_in(r: &ToolsRegistry, name: &str) -> Result<ToolPackageDetail, RpcError> {
-    let index = r.index();
+    let index = r.index_for(name);
     let p = index.get(name).ok_or_else(|| {
         RpcError::new(code::NOT_FOUND, "not found").with_data(serde_json::Value::String(
             name.chars().take(MAX_QUERY_BYTES).collect(),
@@ -336,8 +352,8 @@ pub fn get_in(r: &ToolsRegistry, name: &str) -> Result<ToolPackageDetail, RpcErr
     let resolved = p.resolve(target, r.overrides().get(&p.name)).ok();
     let (pinned, checksum) = match &resolved {
         None => (Vec::new(), None),
-        Some(res) => match r.pinned().pinned_for(res) {
-            Some(rows) => (
+        Some(res) => match r.integrity(res) {
+            (Some(rows), checksum) => (
                 rows.into_iter()
                     .map(|a| PinnedFile {
                         name: a.name.clone(),
@@ -347,9 +363,9 @@ pub fn get_in(r: &ToolsRegistry, name: &str) -> Result<ToolPackageDetail, RpcErr
                         target: a.target.clone(),
                     })
                     .collect(),
-                Some(ToolChecksum::Pinned),
+                Some(checksum),
             ),
-            None => (Vec::new(), Some(ToolChecksum::None)),
+            (None, checksum) => (Vec::new(), Some(checksum)),
         },
     };
     Ok(ToolPackageDetail {

@@ -19,8 +19,13 @@ pub const PINNED_TOML: &str = include_str!("../registry.toml");
 #[serde(deny_unknown_fields)]
 pub struct Pinned {
     pub registry: PinnedRegistry,
-    /// 기본 번들 패키지(결정 M4-D1 ~ D5). 내장 스냅숏에 묶이고 해시를 고정한다.
+    /// 기본 번들 패키지(결정 M4-D1 ~ D5). 내장 스냅숏에 묶이고 해시를 고정한다([`Self::unpinned`] 는 빼고).
     pub bundled: Vec<String>,
+    /// 번들이지만 판 · 해시를 고정하지 않는 패키지(06-roadmap.md 결정 D86 — kotlin-lsp). `bundled` 에도 있어야 한다. 받을 판은 최신
+    /// registry 의 정의를 따르고([`crate::ToolsRegistry::index_for`]), 무결성은 배포처 체크섬([`crate::unpinned`])이다. 이 패키지의
+    /// `[[artifact]]` 행은 두지 않는다.
+    #[serde(default)]
+    pub unpinned: Vec<String>,
     #[serde(default, rename = "artifact")]
     pub artifacts: Vec<Artifact>,
     /// 받은 배포물 안 jar 를 Pitwall 이 고친 결과의 고정 해시(결정 D71 — [`crate::patches`]). `scripts/java-debug-patch.mjs build`
@@ -110,6 +115,11 @@ impl Pinned {
 
     pub fn is_bundled(&self, name: &str) -> bool {
         self.bundled.iter().any(|b| b == name)
+    }
+
+    /// 번들이지만 판 · 해시를 고정하지 않는 패키지인가(결정 D86).
+    pub fn is_unpinned(&self, name: &str) -> bool {
+        self.unpinned.iter().any(|b| b == name)
     }
 
     /// 그 패키지 · 판 · 대상의 고정 해시(대상이 `any` 인 것 포함).
@@ -242,11 +252,43 @@ pub fn check(
         problems.push("registry.url is not https".into());
     }
     let mut versions: BTreeSet<(String, String)> = BTreeSet::new();
+    for name in &pinned.unpinned {
+        if !pinned.is_bundled(name) {
+            problems.push(format!("unpinned package {name} is not bundled"));
+        }
+    }
     for name in &pinned.bundled {
         let Some(pkg) = snapshot.iter().find(|p| &p.name == name) else {
             problems.push(format!("bundled package {name} is not in the snapshot"));
             continue;
         };
+        if pinned.is_unpinned(name) {
+            // 고정하지 않는 번들(결정 D86): 해시를 요구하지 않는다. 정의는 스냅숏에 있고(오프라인 첫 실행에도 「어디서 받는지」 안다)
+            // 배포처 체크섬을 얻을 수 있는 꼴(github · generic 파일)이어야 한다 — npm · PyPI 는 배포처 체크섬의 길이 없다.
+            if let Some(o) = overrides.get(name)
+                && o.version.is_some()
+            {
+                problems.push(format!(
+                    "unpinned package {name}: overrides/{name}.toml pins a version — remove `version` so the latest registry decides"
+                ));
+            }
+            for target in ToolTarget::ALL {
+                match pkg.resolve(Some(target), overrides.get(name)) {
+                    Ok(r) if !matches!(r.source, ToolSource::Files { .. }) => {
+                        problems.push(format!(
+                            "unpinned package {name} {target}: only downloaded files can be checked against the distributor's checksum"
+                        ));
+                        break;
+                    }
+                    Ok(_) | Err(ToolUnsupported::Target | ToolUnsupported::Expression { .. }) => {}
+                    Err(e) => {
+                        problems.push(format!("bundled package {name} is unsupported: {e}"));
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
         for target in ToolTarget::ALL {
             let resolved = match pkg.resolve(Some(target), overrides.get(name)) {
                 Ok(r) => r,
@@ -340,7 +382,12 @@ pub fn check(
         }
     }
     for a in &pinned.artifacts {
-        if !pinned.is_bundled(&a.package) {
+        if pinned.is_unpinned(&a.package) {
+            problems.push(format!(
+                "artifact {} is for {} which is unpinned — its version follows the latest registry",
+                a.name, a.package
+            ));
+        } else if !pinned.is_bundled(&a.package) {
             problems.push(format!(
                 "artifact {} is for {} which is not bundled",
                 a.name, a.package

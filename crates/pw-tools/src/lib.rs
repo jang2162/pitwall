@@ -9,6 +9,7 @@
 //! - [`source`] · [`fetch`]: 산출물 받기(HTTPS 만 · 상한) · 해시 확인 · `$CACHE/registry/<판>/` 캐시 · 「최신」 모드.
 //! - [`patches`]: 받은 jar 를 Pitwall 이 고친 클래스로 바꾸는 패치(결정 D71 — java-debug 를 127.0.0.1 에만).
 //! - [`registry`] · [`methods`]: Host 의 상태와 `tools.registry.*` RPC.
+//! - [`unpinned`]: 고정하지 않는 번들(kotlin-lsp — 06-roadmap.md 결정 D86)의 배포처 체크섬.
 //!
 //! 설치 쪽(15-m4-plan.md M4-04 · 결정 M4-D17 · D18):
 //! - [`install`]: 설치기(`github` · `generic` · `npm` · `pypi`), `$DATA/tools` 배치 · 설치 기록, 라이선스 · 출처 확인 기록,
@@ -27,6 +28,7 @@ pub mod purl;
 pub mod registry;
 pub mod source;
 pub mod target;
+pub mod unpinned;
 
 #[cfg(test)]
 mod test_http;

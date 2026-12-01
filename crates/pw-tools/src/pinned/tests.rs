@@ -18,10 +18,12 @@ fn builtin_problems(pinned: &Pinned) -> Vec<String> {
 fn the_builtin_pinned_table_covers_every_bundled_package() {
     let pinned = Pinned::builtin();
     assert_eq!(builtin_problems(&pinned), Vec::<String>::new());
-    // 번들 패키지가 모두 고정 표에 행을 가진다.
+    // 번들 패키지가 모두 고정 표에 행을 가진다 — 고정하지 않는 번들(결정 D86)은 행이 없다.
+    assert_eq!(pinned.unpinned, ["kotlin-lsp"]);
     for name in &pinned.bundled {
-        assert!(
+        assert_eq!(
             pinned.artifacts.iter().any(|a| &a.package == name),
+            !pinned.is_unpinned(name),
             "{name}"
         );
     }
@@ -39,6 +41,84 @@ fn the_builtin_pinned_table_covers_every_bundled_package() {
             "rust-analyzer",
             "typescript-language-server"
         ]
+    );
+}
+
+/// 결정 D86: 고정하지 않는 번들은 해시 행이 없어도 통과하지만, 그 밖의 것은 그대로 잡힌다 — 그 패키지의 행이 생기거나(옛 고정이
+/// 남음), 번들 목록에 없거나, 덮어쓰기가 판을 고정하면 실패. 그리고 「고정하지 않음」 을 걷으면(목록에서 빼면) 행이 없는 것이 다시
+/// 오류다 — 다른 번들의 행이 빠지는 것은 `removing_or_breaking_a_pinned_row_is_caught` 가 본다.
+#[test]
+fn the_unpinned_bundle_is_exempt_only_from_its_own_hashes() {
+    let pinned = Pinned::builtin();
+    let snapshot = Index::snapshot();
+    let kotlin_row = Artifact {
+        package: "kotlin-lsp".into(),
+        version: snapshot
+            .get("kotlin-lsp")
+            .unwrap()
+            .resolve(Some(ToolTarget::LinuxX64Gnu), None)
+            .unwrap()
+            .version,
+        target: "linux_x64_gnu".into(),
+        name: "kotlin-lsp.tar.gz".into(),
+        url: "https://download.jetbrains.com/x.tar.gz".into(),
+        sha256: "a".repeat(64),
+        size: 1,
+        hash_from: "vendor-sha256".into(),
+        integrity: None,
+        dist: None,
+        dist_version: None,
+    };
+    let mut with_row = pinned.clone();
+    with_row.artifacts.push(kotlin_row);
+    assert!(
+        builtin_problems(&with_row)
+            .iter()
+            .any(|p| p.contains("kotlin-lsp which is unpinned")),
+        "{:?}",
+        builtin_problems(&with_row)
+    );
+
+    let mut not_bundled = pinned.clone();
+    not_bundled.bundled.retain(|b| b != "kotlin-lsp");
+    assert!(
+        builtin_problems(&not_bundled)
+            .iter()
+            .any(|p| p == "unpinned package kotlin-lsp is not bundled"),
+        "{:?}",
+        builtin_problems(&not_bundled)
+    );
+
+    let mut pinned_again = pinned.clone();
+    pinned_again.unpinned.clear();
+    assert!(
+        builtin_problems(&pinned_again)
+            .iter()
+            .any(|p| p.starts_with("kotlin-lsp ") && p.contains("no pinned hash")),
+        "{:?}",
+        builtin_problems(&pinned_again)
+    );
+
+    let texts: Vec<(&str, String)> = crate::overrides::builtin_files()
+        .iter()
+        .map(|(name, text)| {
+            let text = if *name == "kotlin-lsp" {
+                format!("version = \"kotlin-lsp/v1.0.0\"\n{text}")
+            } else {
+                (*text).to_owned()
+            };
+            (*name, text)
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = texts.iter().map(|(n, t)| (*n, t.as_str())).collect();
+    let (overrides, errors) = Overrides::from_files(&files);
+    assert!(errors.is_empty(), "{errors:?}");
+    let problems = check(&pinned, &snapshot.version, snapshot.packages(), &overrides);
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.contains("overrides/kotlin-lsp.toml pins a version")),
+        "{problems:?}"
     );
 }
 
@@ -200,6 +280,7 @@ fn bundled_debug_adapters_need_pinned_hashes() {
     assert_eq!(packages.len(), 4);
     let mut pinned = Pinned::builtin();
     pinned.bundled = ADAPTERS.iter().map(|s| (*s).to_owned()).collect();
+    pinned.unpinned.clear();
     pinned.artifacts.clear();
     let overrides = Overrides::default();
     let problems = check(&pinned, &index.version, &packages, &overrides);
