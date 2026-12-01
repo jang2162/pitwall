@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
@@ -58,7 +59,10 @@ test("the default run is the M6 desktop steps, the configured-remote idle step a
   assert.ok(by["idle-remote"].args.includes("idle-procs"));
   assert.equal(by["relay-reattach"].runs, 3);
   // 대상이 있으면 그 주소를 적고 픽스처 단계와 앱 안 원격 단계(③ · ④)가 든다.
-  const remote = measurements({ short: true, remote: parseRemote("me@mini.local") });
+  const remote = measurements({
+    short: true,
+    remote: parseRemote("me@mini.local"),
+  });
   assert.deepEqual(
     remote.map((s) => s.kind),
     [
@@ -89,8 +93,16 @@ test("the default run is the M6 desktop steps, the configured-remote idle step a
 });
 
 test("arguments: --remote takes user@host[:port], the rest are checked", () => {
-  assert.deepEqual(parseRemote("me@mini.local"), { user: "me", host: "mini.local", port: 22 });
-  assert.deepEqual(parseRemote("me@10.0.0.2:2222"), { user: "me", host: "10.0.0.2", port: 2222 });
+  assert.deepEqual(parseRemote("me@mini.local"), {
+    user: "me",
+    host: "mini.local",
+    port: 22,
+  });
+  assert.deepEqual(parseRemote("me@10.0.0.2:2222"), {
+    user: "me",
+    host: "10.0.0.2",
+    port: 2222,
+  });
   assert.throws(() => parseRemote("mini.local"), /user@host/);
   assert.throws(() => parseRemote("me@host;rm"), /user@host/);
   const o = parseArgs([
@@ -103,7 +115,8 @@ test("arguments: --remote takes user@host[:port], the rest are checked", () => {
     "4.5",
   ]);
   assert.equal(o.remote.port, 2200);
-  assert.ok(o.relayBin.endsWith("/bin"));
+  // 로컬 경로는 path.resolve 로 만든다 — Windows 시험 기기에선 구분자가 `\` 다(CI 12판).
+  assert.equal(o.relayBin, resolve("bin"));
   assert.equal(o.maxLoad, 4.5);
   assert.throws(() => parseArgs(["--max-load", "0"]), /positive/);
   assert.throws(() => parseArgs(["--what"]), /unknown argument/);
@@ -210,7 +223,9 @@ test("the in-app steps run the measurement bundle against the remote checkout of
     only: ["remote-typing", "remote-git-graph", "remote-fuzzy"],
   });
   const s = appSpawn(typing, { remote, home: "/Users/me", identity: "/k" }, "target/perf/x");
-  assert.ok(s.command.endsWith("target/release/pw-perf-m7"));
+  // 로컬 경로는 path.join 으로 붙인다 — Windows 시험 기기에선 구분자가 `\` 다(CI 12판, perf-m6 시험과 같게).
+  assert.ok(s.command.endsWith(normalize("target/release/pw-perf-m7")), s.command);
+  // 원격 쪽 경로는 OS 와 무관하게 `/` 다.
   assert.equal(arg(s.args, "--app"), REMOTE_APP);
   assert.notEqual(REMOTE_APP, APP);
   assert.equal(REMOTE_FEATURE, "perf-remote");
@@ -238,7 +253,10 @@ test("the remote cleanup removes only what was not there at the start, and repor
   );
   const home = `${scratch}home`;
   const sh = (cmd) =>
-    spawnSync("sh", ["-c", cmd], { env: { ...process.env, HOME: home }, encoding: "utf8" });
+    spawnSync("sh", ["-c", cmd], {
+      env: { ...process.env, HOME: home },
+      encoding: "utf8",
+    });
   // 시작: .cache/pitwall 은 사람의 것(있었다), 나머지는 측정이 만든 것.
   sh(
     `mkdir -p "$HOME/.cache/pitwall/registry" "$HOME/.local/share/pitwall/relay" "$HOME/.config/pitwall/relay" "$HOME/pitwall-perf-m7/graph" && echo x > "$HOME/pitwall-perf-m7/graph/f"`,
@@ -292,7 +310,10 @@ test("a shared folder keeps what was there at the start; only new top-level entr
   );
   const home = `${scratch}home`;
   const sh = (cmd) =>
-    spawnSync("sh", ["-c", cmd], { env: { ...process.env, HOME: home }, encoding: "utf8" });
+    spawnSync("sh", ["-c", cmd], {
+      env: { ...process.env, HOME: home },
+      encoding: "utf8",
+    });
   sh(
     `mkdir -p "$HOME/.cache/pitwall/registry/x" "${scratch}outside" && echo r > "$HOME/.cache/pitwall/registry/x/registry.json" && echo keep > "${scratch}outside/f"`,
   );
@@ -321,62 +342,116 @@ test("a shared folder keeps what was there at the start; only new top-level entr
   spawnSync("rm", ["-rf", scratch]);
 });
 
-test("the cleanup stops only the relays this measurement started, never one that ran at the start", async () => {
-  const scratch = fileURLToPath(new URL(`../target/perf-m7-f2-${process.pid}/`, import.meta.url));
-  const home = `${scratch}home`;
-  const env = { ...process.env, HOME: home };
-  const sh = (cmd) => spawnSync("sh", ["-c", cmd], { env, encoding: "utf8" });
-  spawnSync("mkdir", ["-p", `${home}/.local/share/pitwall/relay`, `${home}/pitwall-perf-m7/t-a`]);
-  // 가짜 데몬: argv[0] 만 Relay 자리인 sleep(pgrep -f 가 보는 것은 명령줄이다).
-  const fake = (path) =>
-    spawn("bash", ["-c", 'exec -a "$0" sleep 60', path], { env, stdio: "ignore", detached: true });
-  const alive = (p) => {
-    try {
-      process.kill(p, 0);
-      return true;
-    } catch {
-      return false;
-    }
+test("the cleanup picks the relays to stop by pid: the ones running at the start are spared", () => {
+  // 진짜 프로세스 없이 고르는 판정만 본다 — pgrep · kill · sleep 을 셸 함수로 갈아 끼운다(Windows 의 sh 에서도 돈다).
+  // kill 은 하네스가 `2>/dev/null` 로 부르므로 fd 3(= stderr)에 적는다.
+  // 가짜 pgrep: 설치 자리를 찾는 패턴이면 11 22 33, 측정 자리만이면 11 33 을 낸다.
+  const run = (spare) => {
+    const fakes = `pgrep() { case "$2" in *'.local/share/pitwall/relay'*) echo "11 22 33" ;; *) echo "11 33" ;; esac; }; kill() { echo "kill $*" >&3; }; sleep() { :; }; exec 3>&2; `;
+    const r = spawnSync("sh", ["-c", fakes + remoteCleanup([], true, spare)], {
+      env: { ...process.env, HOME: "/nonexistent-perf-m7-home" },
+      encoding: "utf8",
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return {
+      ...parseCleanup(r.stdout),
+      kills: r.stderr.trim().split("\n").filter(Boolean),
+    };
   };
-  const settle = () => new Promise((r) => setTimeout(r, 300));
-  const human = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-human`);
-  await settle();
-  const start = parsePids(sh(relayPidsProbe()).stdout);
-  assert.ok(start.includes(human.pid), "the probe sees a relay that runs at the start");
-  const children = [human];
-  try {
-    // ① 설치 자리가 시작 때 없었다: 측정이 띄운 것(설치 자리 · 측정 자리)만 끄고, 시작 때 돌던 것은 남긴다.
-    const installed = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-dev-0.0.0`);
-    const site = fake(`${home}/pitwall-perf-m7/t-a/pitwall-relay`);
-    children.push(installed, site);
-    await settle();
-    let out = parseCleanup(
-      sh(remoteCleanup([], true, { pids: start, installExisted: false })).stdout,
-    );
-    assert.deepEqual(out.killed.sort(), [installed.pid, site.pid].sort());
-    assert.deepEqual(out.spared, [human.pid]);
-    await settle();
-    assert.ok(alive(human.pid), "the relay that ran at the start is left alone");
-    assert.ok(!alive(installed.pid) && !alive(site.pid));
-    // ② 설치 자리가 시작 때 있었다: 그 자리의 데몬은 새것이라도 고르지 않는다(사람이 띄운 것일 수 있다) — 측정 자리만 끈다.
-    const later = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-dev-0.0.0`);
-    const site2 = fake(`${home}/pitwall-perf-m7/t-a/pitwall-relay`);
-    children.push(later, site2);
-    await settle();
-    out = parseCleanup(sh(remoteCleanup([], true, { pids: start, installExisted: true })).stdout);
-    assert.deepEqual(out.killed, [site2.pid]);
-    assert.deepEqual(out.spared, []);
-    await settle();
-    assert.ok(alive(later.pid) && alive(human.pid));
-    assert.throws(
-      () => remoteCleanup([], true, { pids: ["1; rm -rf /"], installExisted: false }),
-      /not a pid/,
-    );
-  } finally {
-    for (const c of children) if (alive(c.pid)) process.kill(c.pid, "SIGKILL");
-    spawnSync("rm", ["-rf", scratch]);
-  }
+  let out = run({ pids: [33], installExisted: false });
+  assert.deepEqual(out.killed, [11, 22]);
+  assert.deepEqual(out.spared, [33]);
+  assert.deepEqual(out.kills, ["kill 11 22", "kill -9 11 22"]);
+  // 설치 자리가 시작 때 있었다: 그 자리의 데몬(22)은 고르지 않는다.
+  out = run({ pids: [33], installExisted: true });
+  assert.deepEqual(out.killed, [11]);
+  assert.deepEqual(out.spared, [33]);
+  // 시작 때 돌던 것뿐이면 아무것도 끄지 않는다.
+  out = run({ pids: [11, 33], installExisted: true });
+  assert.deepEqual(out.killed, []);
+  assert.deepEqual(out.kills, []);
+  assert.deepEqual(parsePids(" 11 22\n33 "), [11, 22, 33]);
+  assert.throws(
+    () => remoteCleanup([], true, { pids: ["1; rm -rf /"], installExisted: false }),
+    /not a pid/,
+  );
+  assert.throws(() => remoteCleanup([".ssh"], false), /not a measurement directory/);
 });
+
+test(
+  "the cleanup stops only the relays this measurement started, never one that ran at the start",
+  {
+    // 가짜 데몬을 bash `exec -a` · pgrep · kill 로 띄우고 찾는다 — 하네스처럼 Unix 원격을 전제한다.
+    // Windows 에는 pgrep 이 없고 MSYS pid 와 node 의 pid 가 다르다. 고르는 판정은 위 시험이 Windows 에서도 본다.
+    skip:
+      process.platform === "win32" &&
+      "needs Unix processes (pgrep, exec -a), like the remote it measures",
+  },
+  async () => {
+    const scratch = fileURLToPath(new URL(`../target/perf-m7-f2-${process.pid}/`, import.meta.url));
+    const home = `${scratch}home`;
+    const env = { ...process.env, HOME: home };
+    const sh = (cmd) => spawnSync("sh", ["-c", cmd], { env, encoding: "utf8" });
+    spawnSync("mkdir", ["-p", `${home}/.local/share/pitwall/relay`, `${home}/pitwall-perf-m7/t-a`]);
+    // 가짜 데몬: argv[0] 만 Relay 자리인 sleep(pgrep -f 가 보는 것은 명령줄이다).
+    const fake = (path) =>
+      spawn("bash", ["-c", 'exec -a "$0" sleep 60', path], {
+        env,
+        stdio: "ignore",
+        detached: true,
+      });
+    const alive = (p) => {
+      try {
+        process.kill(p, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const settle = () => new Promise((r) => setTimeout(r, 300));
+    const human = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-human`);
+    await settle();
+    const start = parsePids(sh(relayPidsProbe()).stdout);
+    assert.ok(start.includes(human.pid), "the probe sees a relay that runs at the start");
+    const children = [human];
+    try {
+      // ① 설치 자리가 시작 때 없었다: 측정이 띄운 것(설치 자리 · 측정 자리)만 끄고, 시작 때 돌던 것은 남긴다.
+      const installed = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-dev-0.0.0`);
+      const site = fake(`${home}/pitwall-perf-m7/t-a/pitwall-relay`);
+      children.push(installed, site);
+      await settle();
+      let out = parseCleanup(
+        sh(remoteCleanup([], true, { pids: start, installExisted: false })).stdout,
+      );
+      assert.deepEqual(out.killed.sort(), [installed.pid, site.pid].sort());
+      assert.deepEqual(out.spared, [human.pid]);
+      await settle();
+      assert.ok(alive(human.pid), "the relay that ran at the start is left alone");
+      assert.ok(!alive(installed.pid) && !alive(site.pid));
+      // ② 설치 자리가 시작 때 있었다: 그 자리의 데몬은 새것이라도 고르지 않는다(사람이 띄운 것일 수 있다) — 측정 자리만 끈다.
+      const later = fake(`${home}/.local/share/pitwall/relay/pitwall-relay-dev-0.0.0`);
+      const site2 = fake(`${home}/pitwall-perf-m7/t-a/pitwall-relay`);
+      children.push(later, site2);
+      await settle();
+      out = parseCleanup(sh(remoteCleanup([], true, { pids: start, installExisted: true })).stdout);
+      assert.deepEqual(out.killed, [site2.pid]);
+      assert.deepEqual(out.spared, []);
+      await settle();
+      assert.ok(alive(later.pid) && alive(human.pid));
+      assert.throws(
+        () =>
+          remoteCleanup([], true, {
+            pids: ["1; rm -rf /"],
+            installExisted: false,
+          }),
+        /not a pid/,
+      );
+    } finally {
+      for (const c of children) if (alive(c.pid)) process.kill(c.pid, "SIGKILL");
+      spawnSync("rm", ["-rf", scratch]);
+    }
+  },
+);
 
 test("--dry-run prints every step without measuring", () => {
   const r = spawnSync(
