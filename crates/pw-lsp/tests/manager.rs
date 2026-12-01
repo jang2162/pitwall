@@ -574,20 +574,19 @@ async fn an_expired_build_stops_and_waits_for_an_update() {
     assert_eq!(env.manager.spawn_count(), 2);
 }
 
-/// 리뷰 F4: 실제 kotlin-server 처럼 긴 stderr 끝에 만료 표지를 찍고 끝나도 `expired` 다 — 관리자는 끝 알림 전에 남은 stderr 를 다
-/// 읽는다(비우기가 없으면 끝 알림이 표지보다 먼저 와 보통 죽음으로 다시 띄운다).
+/// 리뷰 F4: 만료 표지가 끝 알림보다 늦게 읽혀도 `expired` 다 — 관리자는 끝을 알리기 전에 남은 stderr 를 다 읽는다(비우기가 없으면
+/// 끝 알림이 표지보다 먼저 와 보통 죽음으로 다시 띄운다). 실제 kotlin-server 는 긴 stderr 끝에 표지를 찍고 바로 끝나 이 경합이 열린다
+/// — 시험은 서버가 끝난 뒤 200 ms 에 표지가 오게 해 경합을 늘 진 쪽으로 만든다(유닉스만 — 다른 그룹의 자식이 stderr 를 쥔다).
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_expiry_mark_after_a_long_stderr_is_still_seen() {
+async fn an_expiry_mark_read_after_the_exit_is_still_seen() {
     let env = Env::new(EnvOptions::default());
     env.fake(
         "kotlin-lsp",
         Scenario {
             start: vec![
-                Action::StderrFlood {
-                    bytes: 4 * 1024 * 1024,
-                    newline: true,
-                },
-                Action::Stderr {
+                Action::StderrLater {
+                    ms: 200,
                     text: "This build of kotlin-server has expired.".into(),
                 },
                 Action::Exit { code: 7 },

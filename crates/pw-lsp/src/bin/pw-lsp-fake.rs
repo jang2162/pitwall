@@ -72,7 +72,10 @@ impl Fake {
                     std::process::exit(*code);
                 }
                 Action::SpawnChild { seconds } => self.spawn_child(*seconds),
-                Action::HoldStderr { seconds } => hold_stderr(*seconds),
+                Action::HoldStderr { seconds } => hold_stderr(&["--sleep", &seconds.to_string()]),
+                Action::StderrLater { ms, text } => {
+                    hold_stderr(&["--say-later", &ms.to_string(), text]);
+                }
                 Action::StderrFlood { bytes, newline } => {
                     use std::io::Write as _;
                     let chunk = vec![b'a'; 64 * 1024];
@@ -195,10 +198,20 @@ impl Fake {
 async fn main() -> ExitCode {
     // `pw-lsp-fake --sleep <초>`: 그만큼 자고 끝난다(`Action::SpawnChild` 의 자식).
     let mut args = std::env::args();
-    if args.nth(1).as_deref() == Some("--sleep") {
-        let seconds = args.next().and_then(|s| s.parse().ok()).unwrap_or(0);
-        std::thread::sleep(Duration::from_secs(seconds));
-        return ExitCode::SUCCESS;
+    match args.nth(1).as_deref() {
+        Some("--sleep") => {
+            let seconds = args.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            std::thread::sleep(Duration::from_secs(seconds));
+            return ExitCode::SUCCESS;
+        }
+        // `pw-lsp-fake --say-later <ms> <글>`: 그만큼 자고 stderr 에 한 줄(`Action::StderrLater` 의 자식).
+        Some("--say-later") => {
+            let ms = args.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+            std::thread::sleep(Duration::from_millis(ms));
+            eprintln!("{}", args.next().unwrap_or_default());
+            return ExitCode::SUCCESS;
+        }
+        _ => {}
     }
     let Some(path) = std::env::args_os().nth(1).map(PathBuf::from) else {
         eprintln!("usage: pw-lsp-fake <scenario.json>");
@@ -282,8 +295,9 @@ async fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// stderr 를 물려받은 자식을 다른 프로세스 그룹에 띄운다(`--sleep`) — 서버 그룹을 끝내도 stderr 파이프가 열려 있다. 유닉스만.
-fn hold_stderr(seconds: u64) {
+/// stderr 를 물려받은 자식(`args` — `--sleep` · `--say-later`)을 다른 프로세스 그룹에 띄운다 — 서버 그룹을 끝내도 stderr 파이프가
+/// 열려 있다. 유닉스만.
+fn hold_stderr(args: &[&str]) {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;
@@ -291,12 +305,12 @@ fn hold_stderr(seconds: u64) {
             return;
         };
         let _ = std::process::Command::new(me)
-            .args(["--sleep", &seconds.to_string()])
+            .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .process_group(0)
             .spawn();
     }
     #[cfg(not(unix))]
-    let _ = seconds;
+    let _ = args;
 }

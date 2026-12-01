@@ -106,6 +106,9 @@ pub enum Action {
     Sleep { ms: u64 },
     /// 곧바로 이 코드로 끝난다(죽음).
     Exit { code: i32 },
+    /// stderr 를 물려받은 자식을 다른 프로세스 그룹에 띄워 `ms` 뒤에 stderr 에 `text` 한 줄을 찍게 한다(유닉스만) — 서버가 끝난 뒤에
+    /// 도착하는 stderr(끝 알림 전 stderr 비우기 시험).
+    StderrLater { ms: u64, text: String },
     /// stderr 를 물려받은 채 **다른** 프로세스 그룹에서 `seconds` 동안 사는 자식을 띄운다(유닉스만) — 서버를 거두고 그룹을 끝내도
     /// stderr 파이프가 닫히지 않는다(끝난 뒤 stderr 비우기의 시한 시험).
     HoldStderr { seconds: u64 },
