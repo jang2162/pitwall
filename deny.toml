@@ -15,6 +15,13 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus 5 from tauri-plugin-opener/single-instance; remove when they move to zbus 6" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus 5 from tauri-plugin-opener/single-instance; remove when they move to zbus 6" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus 5 from tauri-plugin-opener/single-instance; remove when they move to zbus 6" },
+  # curve25519-dalek AVX-512 백엔드의 스칼라 곱 오류(x86_64). 남은 것은 pw-link 의 코드 페어링 PAKE(spake2 0.4)가 끌어오는
+  # dalek 4.1.3 이다 — spake2 의 정식판은 0.4.0 이 최신이고, dalek 5 로 가는 판은 prerelease(0.5.0-pre.0)뿐이다. 무시하는 이유:
+  # ① 4.0.0 ~ 4.1.3 은 nightly 로 컴파일할 때만 AVX-512 백엔드가 켜진다(공지 본문). ② 툴체인은 rust-toolchain.toml 의 stable
+  # 1.99.0 고정이다. ③ 저장소 어디에도 `curve25519_dalek_backend` cfg · `target-cpu` · RUSTFLAGS 덮어쓰기가 없다. ④ 그래서
+  # spake2 가 상대의 Edwards 점에 스칼라 곱을 하는 경로를 쓰지만 취약한 백엔드를 타지 않는다. 약점: 이 ID 는 dalek 5 쪽(ed25519-dalek
+  # · snow)에 다시 생겨도 덮는다 — 그쪽은 지금 고친 판 5.1.0 이라 해당 없다. spake2 가 dalek 5 로 정식판을 내면 올리고 걷는다.
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via spake2 0.4 (pw-link pairing); AVX-512 backend only on nightly, we pin stable 1.99.0; remove when spake2 ships a stable release on dalek 5" },
 ]
 # 업스트림이 고쳐 ignore 가 낡으면 경고로 드러낸다.
 unused-ignored-advisory = "warn"
