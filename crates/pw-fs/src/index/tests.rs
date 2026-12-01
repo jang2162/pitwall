@@ -21,6 +21,10 @@ use crate::watch::{FsChanged, FsWatchParams, Watch};
 /// 완료 기준: 파일을 만들거나 지우면 이 안에 결과에 반영된다.
 const REFLECTED: Duration = Duration::from_millis(500);
 
+/// 반영 시간이 아니라 반영 여부만 보는 시험의 기다림 상한. macOS CI 는 FSEvents 가 500 ms 를 넘겨 오기도 한다(CI run 46604939202 의
+/// `changing_an_ignore_file_rewalks_its_folder` — 같은 판의 이웃 시험도 2 s 남짓 걸렸다). 500 ms 기준은 [`REFLECTED`] 를 쓰는 시험이 본다.
+const SETTLED: Duration = Duration::from_secs(5);
+
 type Hook = Box<dyn Fn() + Send>;
 
 /// 루트별로 처음부터 걷기를 마친 뒤 · 바꿔 끼우기 전에 부를 것(시험 프로세스 안의 다른 시험과 섞이지 않게 루트로 가른다).
@@ -504,12 +508,12 @@ async fn changing_an_ignore_file_rewalks_its_folder() {
     assert!(all_files(&index, &id).await.contains("web/scratch.tmp"));
 
     write(&root.join("web/.gitignore"), "*.tmp\n");
-    let took = until(&index, &id, "scratch", "web/scratch.tmp", false, REFLECTED).await;
+    let took = until(&index, &id, "scratch", "web/scratch.tmp", false, SETTLED).await;
     assert!(took.is_some(), "새로 ignore 된 파일이 빠진다");
     assert!(all_files(&index, &id).await.contains("web/keep.js"));
 
     fs::remove_file(root.join("web/.gitignore")).unwrap();
-    let took = until(&index, &id, "scratch", "web/scratch.tmp", true, REFLECTED).await;
+    let took = until(&index, &id, "scratch", "web/scratch.tmp", true, SETTLED).await;
     assert!(took.is_some(), "ignore 가 풀리면 다시 든다");
 }
 
