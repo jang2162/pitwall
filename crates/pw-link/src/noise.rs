@@ -332,4 +332,60 @@ mod tests {
         assert!(read.is_ok());
         assert!(got.is_empty(), "a tampered message reached the link");
     }
+
+    /// 틀린 핸드셰이크 메시지 하나로 그 핸드셰이크는 끝난다: 받은 쪽은 오류를 내고 상태를 버려 연결을 닫으며, 다음 메시지를
+    /// 기다리지 않는다(RUSTSEC-2026-0626 — 오류 뒤 같은 `HandshakeState` 를 다시 쓰는 길이 없어야 한다).
+    #[tokio::test]
+    async fn a_bad_handshake_message_ends_the_handshake_and_closes_the_link() {
+        let (desktop, relay) = (
+            DeviceKey::generate().unwrap(),
+            DeviceKey::generate().unwrap(),
+        );
+        // Relay → Desktop 방향의 첫 메시지(← e, ee, s, es — 암호화된 정적 키)의 끝 바이트를 뒤집는다.
+        let (a, mid_a) = tokio::io::duplex(1 << 20);
+        let (mid_b, b) = tokio::io::duplex(1 << 20);
+        let (mut ma_r, mut ma_w) = tokio::io::split(mid_a);
+        let (mut mb_r, mut mb_w) = tokio::io::split(mid_b);
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut ma_r, &mut mb_w).await;
+            let _ = mb_w.shutdown().await;
+        });
+        tokio::spawn(async move {
+            let mut first = true;
+            loop {
+                let mut len = [0u8; 2];
+                if mb_r.read_exact(&mut len).await.is_err() {
+                    break;
+                }
+                let mut msg = vec![0u8; usize::from(u16::from_be_bytes(len))];
+                if mb_r.read_exact(&mut msg).await.is_err() {
+                    break;
+                }
+                if std::mem::take(&mut first) {
+                    *msg.last_mut().unwrap() ^= 1;
+                }
+                if ma_w.write_all(&len).await.is_err() || ma_w.write_all(&msg).await.is_err() {
+                    break;
+                }
+            }
+            let _ = ma_w.shutdown().await;
+        });
+        let (left, right) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(
+                initiate(LinkStream::split(a), &desktop),
+                respond(LinkStream::split(b), &relay)
+            )
+        })
+        .await
+        .expect("a bad handshake message left the handshake waiting");
+        let err = left
+            .err()
+            .expect("the initiator accepted a bad handshake message");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        // Desktop 이 상태와 스트림을 버렸으니 Relay 는 셋째 메시지 대신 끝을 본다.
+        let err = right
+            .err()
+            .expect("the responder finished without the third message");
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+    }
 }
