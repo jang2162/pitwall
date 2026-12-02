@@ -1,0 +1,139 @@
+{
+  "app": "target/release/perf-m6/Pitwall.app",
+  "definition": "per run a fresh app on an empty untrusted project (no run configuration, no debug); from first frame + 10s for 30s: `pitwall` (the app process — the Host is in it) idle and interrupt wakeups and CPU time (rusage deltas), its threads by name, and the app's descendant processes every 1 s; 1 runs",
+  "environment": {
+    "commit": "bfe4a7174714817df067887552352c3bed1409bb",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "hid_idle_now_s": 441.0,
+  "hid_idle_start_s": 401.0,
+  "kind": "idle-procs",
+  "runs": [
+    {
+      "app_pid": 45682,
+      "cold_start_ms": 521.423095703125,
+      "descendants": [],
+      "excluded": null,
+      "footprint_mb": 279.269888,
+      "group": {
+        "epoch_ms": 1796182341494.752,
+        "footprint_mb": 279.269888,
+        "processes": [
+          {
+            "footprint_mb": 180.60196,
+            "name": "com.apple.WebKit.WebContent",
+            "pid": 45685,
+            "rss_mb": 235.618304
+          },
+          {
+            "footprint_mb": 61.048176,
+            "name": "pitwall",
+            "pid": 45682,
+            "rss_mb": 165.527552
+          },
+          {
+            "footprint_mb": 24.986368,
+            "name": "com.apple.WebKit.GPU",
+            "pid": 45684,
+            "rss_mb": 25.870336
+          },
+          {
+            "footprint_mb": 5.472712,
+            "name": "com.apple.audio.SandboxHelper",
+            "pid": 45687,
+            "rss_mb": 11.534336
+          },
+          {
+            "footprint_mb": 4.915728,
+            "name": "com.apple.WebKit.Networking",
+            "pid": 45686,
+            "rss_mb": 9.191424
+          },
+          {
+            "footprint_mb": 2.244944,
+            "name": "SetStoreUpdateService",
+            "pid": 45683,
+            "rss_mb": 9.535488
+          }
+        ],
+        "rss_mb": 457.27744
+      },
+      "host": {
+        "cpu_ms_per_s": 0.98,
+        "idle_wakeups_per_s": 0.13,
+        "interrupt_wakeups_per_s": 8.51,
+        "thread_names": {
+          "(unnamed)": 3,
+          "JavaScriptCore libpas scavenger": 1,
+          "Log work queue": 1,
+          "WebCore: Scrolling": 1,
+          "com.apple.NSEventThread": 1,
+          "main": 1,
+          "notify-rs fsevents loop": 2,
+          "pw-fs-watch": 1,
+          "pw-index-events": 1,
+          "tokio-rt-worker": 16
+        },
+        "threads_end": 28,
+        "threads_start": 32,
+        "window_s": 30.081877542
+      },
+      "index": 0,
+      "load1_end": 3.08,
+      "load1_start": 4.81,
+      "pitwall_mb": 61.048176,
+      "ports_thread_seen": false,
+      "remote_host": null,
+      "shutdown": {
+        "signals": []
+      },
+      "sockets": []
+    }
+  ],
+  "schema": "pitwall-perf-m6/1",
+  "summary": {
+    "cpu_ms_per_s": {
+      "max": 0.98,
+      "median": 0.98,
+      "min": 0.98,
+      "n": 1
+    },
+    "descendants": [],
+    "footprint_mb": {
+      "max": 279.269888,
+      "median": 279.269888,
+      "min": 279.269888,
+      "n": 1
+    },
+    "idle_wakeups_per_s": {
+      "max": 0.13,
+      "median": 0.13,
+      "min": 0.13,
+      "n": 1
+    },
+    "interrupt_wakeups_per_s": {
+      "max": 8.51,
+      "median": 8.51,
+      "min": 8.51,
+      "n": 1
+    },
+    "pitwall_mb": {
+      "max": 61.048176,
+      "median": 61.048176,
+      "min": 61.048176,
+      "n": 1
+    },
+    "ports_thread_seen": false,
+    "remote_host_configured": false,
+    "sockets": [],
+    "threads": {
+      "max": 28.0,
+      "median": 28.0,
+      "min": 28.0,
+      "n": 1
+    },
+    "verdict": "nothing spawned"
+  }
+}

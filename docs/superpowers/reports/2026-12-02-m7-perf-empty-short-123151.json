@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "definitions": {
+    "start": "wall clock just before the harness spawns `<bundle>/Contents/MacOS/pitwall <project>` (CLI cold start of a registered project)",
+    "end": "the project window's `perf_first_frame` mark: second requestAnimationFrame after the first React commit, timestamped by the app on receipt",
+    "idle": "memory sampled idle_secs after the first-frame mark; a run whose window was hidden at any time before the sample, or whose screen was locked, is excluded",
+    "memory": "sum of phys_footprint (Activity Monitor's Memory column) over the processes whose responsible pid is the app instance (the app and the WebKit WebContent/GPU/Networking it requested); the launch is spawned with responsibility disclaimed so that this group is the instance alone",
+    "cache": "warm disk cache, new processes: no purge between runs; warm-up runs and excluded runs (window hidden before its first frame, screen locked) are recorded but left out of the medians"
+  },
+  "build": {
+    "profile": "release",
+    "app": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/m7-26d/target/release/perf-m6/Pitwall.app",
+    "binary": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/m7-26d/target/release/perf-m6/Pitwall.app/Contents/MacOS/pitwall"
+  },
+  "commit": {
+    "sha": "bfe4a7174714817df067887552352c3bed1409bb",
+    "dirty": false
+  },
+  "os": {
+    "name": "macOS",
+    "version": "27.2.1",
+    "build": "26B131"
+  },
+  "hardware": {
+    "model": "Mac17,9",
+    "cpu": "Apple M5 Pro",
+    "cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "settings": {
+    "runs": 1,
+    "warmup": 0,
+    "idle_secs": 10,
+    "project": null,
+    "label": "default bundle, empty project"
+  },
+  "runs": [
+    {
+      "index": 0,
+      "warmup": false,
+      "excluded": null,
+      "cold_start_ms": 2123.3818359375,
+      "launcher_main_ms": 1076.372802734375,
+      "app_main_ms": 1266.145751953125,
+      "launcher_pid": 43998,
+      "app_pid": 44272,
+      "group": 44272,
+      "detached": true,
+      "memory": {
+        "footprint_bytes": 248386216,
+        "rss_bytes": 495222784,
+        "processes": [
+          {
+            "pid": 44295,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 151110808,
+            "rss_bytes": 279003136
+          },
+          {
+            "pid": 44272,
+            "name": "pitwall",
+            "footprint_bytes": 59491768,
+            "rss_bytes": 159760384
+          },
+          {
+            "pid": 44292,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 24953624,
+            "rss_bytes": 26099712
+          },
+          {
+            "pid": 44310,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5521864,
+            "rss_bytes": 11567104
+          },
+          {
+            "pid": 44302,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 5030440,
+            "rss_bytes": 9224192
+          },
+          {
+            "pid": 44285,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2277712,
+            "rss_bytes": 9568256
+          }
+        ]
+      },
+      "leftovers": [],
+      "killed": false
+    }
+  ],
+  "valid_runs": 1,
+  "warning": null,
+  "summary": {
+    "cold_start_ms": {
+      "median": 2123.3818359375,
+      "min": 2123.3818359375,
+      "max": 2123.3818359375,
+      "n": 1
+    },
+    "app_main_ms": {
+      "median": 1266.145751953125,
+      "min": 1266.145751953125,
+      "max": 1266.145751953125,
+      "n": 1
+    },
+    "footprint_bytes": {
+      "median": 248386216.0,
+      "min": 248386216.0,
+      "max": 248386216.0,
+      "n": 1
+    },
+    "rss_bytes": {
+      "median": 495222784.0,
+      "min": 495222784.0,
+      "max": 495222784.0,
+      "n": 1
+    }
+  },
+  "targets": {
+    "cold_start_ms": 1500.0,
+    "idle_footprint_bytes": 300000000,
+    "cold_start_met": false,
+    "idle_footprint_met": true
+  }
+}

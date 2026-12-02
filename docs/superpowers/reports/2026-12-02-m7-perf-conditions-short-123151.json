@@ -1,0 +1,111 @@
+{
+  "started": "2026-12-02T03:31:51.106Z",
+  "commit": "bfe4a7174714817df067887552352c3bed1409bb",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 40,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-02T03:31:51.152Z",
+      "loadAtStart": [
+        5.82,
+        6.34,
+        5.21
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 27.1,
+          "pid": 424,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 381,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "--label",
+        "default bundle, empty project",
+        "--runs",
+        "1",
+        "--warmup",
+        "0",
+        "--out",
+        "target/perf/m7-empty-short-2026-12-02-123151"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T03:32:10.341Z",
+      "loadAtEnd": "{ 5.05 6.14 5.16 }"
+    },
+    {
+      "kind": "idle-procs",
+      "startedAt": "2026-12-02T03:32:10.344Z",
+      "loadAtStart": [
+        5.05,
+        6.14,
+        5.16
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 65.1,
+          "pid": 45325,
+          "command": "/System/Library/PrivateFrameworks/WorkflowKit.framework/XPCServices/BackgroundShortcutRunner.xpc/Contents/MacOS/BackgroundShortcutRunner"
+        },
+        {
+          "cpu": 26.5,
+          "pid": 87350,
+          "command": "/System/Library/PrivateFrameworks/VoiceShortcuts.framework/Versions/A/Support/siriactionsd"
+        }
+      ],
+      "hidIdleAtStart": 400,
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--runs",
+        "1",
+        "--out",
+        "target/perf/m7-idle-procs-short-2026-12-02-123151"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T03:32:51.741Z",
+      "loadAtEnd": "{ 3.08 5.48 4.96 }"
+    }
+  ],
+  "ended": "2026-12-02T03:32:51.744Z"
+}
