@@ -272,9 +272,9 @@ it("applies a keymap.toml change without a restart and syncs the menu", async ()
     "config.error",
     "project.changed",
     "runtime.changed",
-    "mcp.sessionsChanged",
-    "mcp.activity",
   ]);
+  // owner 만의 MCP 토픽은 따로 구독한다(18-m7-plan M7-29 — rpc/host.tsx `OWNER_ONLY`).
+  expect(host.hostSubscriptions).toContainEqual(["mcp.sessionsChanged", "mcp.activity"]);
   expect(native.syncMenu).toHaveBeenLastCalledWith(
     expect.objectContaining({ "action.find": "Super+Shift+KeyA", "settings.open": "Super+Comma" }),
   );
