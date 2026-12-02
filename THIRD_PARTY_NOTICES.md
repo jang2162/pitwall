@@ -8697,7 +8697,7 @@ SOFTWARE.
 
 ### MIT License (MIT)
 
-Used by: snow 0.10.1
+Used by: snow 0.10.3
 
 ```text
 MIT License
