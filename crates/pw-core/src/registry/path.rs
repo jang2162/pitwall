@@ -7,9 +7,12 @@
 //! - 없는 부분(아직 만들지 않은 파일 등)은 가장 깊은 있는 조상까지만 실제 경로로 바꾸고 나머지는 글자 그대로 잇는다.
 //!   그 나머지의 `..` 는 글자로 푼다 — 없는 구성 요소는 심링크일 수 없으므로 글자로 푸는 것이 맞다. 예외: 대상이 없는(끊어진)
 //!   심링크는 있지만 `canonicalize` 가 실패해 링크 이름이 글자 그대로 남는다 — 그 경로를 여는 쪽(`fs.*`)이 열 때 다시 판정한다.
+//! - 워크트리 꼭대기([`worktree_root`])만 앞의 `~` · `~/…` 를 **이 Host 프로세스의** 홈으로 펼친다([`expand_home`] —
+//!   18-m7-plan M7-30). 다른 머신을 겨누는 CLI `--checkout mini:~/work/p` 의 `~` 는 그 머신의 Relay Host 가 그 머신의 홈으로 푼다.
 //! - Windows 에서 `canonicalize` 가 붙이는 verbatim 접두(`\\?\C:\…`)는 걷는다([`simplify`]). 저장 · 표시 · 다른 프로세스
 //!   (터미널 cwd, 외부 도구 인자)로 넘기는 경로가 모두 이것이고, `cmd.exe` 등은 그 접두를 받지 못한다.
 
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -68,8 +71,20 @@ pub enum WorktreeRootError {
 /// 활성 워크트리(`ActiveWorktree::top`) 안에서 프로젝트 루트에 대응하는 폴더 — `ActiveWorktree::root` 와 같은 계산이다. 창은 워크트리의
 /// 꼭대기만 알므로, 그 워크트리를 인자로 받는 RPC(터미널 · 외부 도구 · 언어 판별)가 Host 에서 이것으로 루트를 정한다. `top` 은
 /// 정규화한 뒤 [`worktree_link`] 로 본다(그래야 `project_root` 와의 접두 비교가 맞다). git 은 실행하지 않는다.
+///
+/// `top` 의 앞 `~` 는 이 프로세스의 홈으로 펼친다([`expand_home`]). 펼친 뒤의 판정은 같다 — 등록된 프로젝트의 워크트리가 아니면
+/// [`WorktreeRootError::NotOurs`] 다. `pw_fs` 의 워크트리 인자도 이 함수를 지난다.
 pub fn worktree_root(project_root: &Path, top: &Path) -> Result<PathBuf, WorktreeRootError> {
-    let top = normalize(top).map_err(|PathRejected::Relative| WorktreeRootError::Relative)?;
+    worktree_root_in(project_root, top, etcetera::home_dir().ok().as_deref())
+}
+
+fn worktree_root_in(
+    project_root: &Path,
+    top: &Path,
+    home: Option<&Path>,
+) -> Result<PathBuf, WorktreeRootError> {
+    let top = expand_home_in(top, home);
+    let top = normalize(&top).map_err(|PathRejected::Relative| WorktreeRootError::Relative)?;
     let link = worktree_link(&top).ok_or(WorktreeRootError::NotOurs)?;
     let rel = project_root
         .strip_prefix(&link.main_top)
@@ -80,6 +95,40 @@ pub fn worktree_root(project_root: &Path, top: &Path) -> Result<PathBuf, Worktre
     } else {
         link.worktree_top.join(rel)
     })
+}
+
+/// 앞의 `~`(그것만)와 `~/…`(Windows 는 `~\…` 도)를 이 프로세스의 홈으로 펼친다(18-m7-plan M7-30 — 다른 머신의 경로는 그 머신
+/// Host 가 그 머신의 홈으로). `~user` · 가운데의 `~` · `~~` 는 그대로다. 홈을 모르거나 비었거나 절대 경로가 아니면, 또는 `~/` 뒤가
+/// 절대 경로(`~//etc` · `~/C:\x`)면 펼치지 않는다 — 그대로 두면 상대 경로라 지금처럼 거절된다(다른 곳으로 떨어지지 않는다).
+pub fn expand_home(path: &Path) -> Cow<'_, Path> {
+    expand_home_in(path, etcetera::home_dir().ok().as_deref())
+}
+
+fn expand_home_in<'a>(path: &'a Path, home: Option<&Path>) -> Cow<'a, Path> {
+    let Some(text) = path.to_str() else {
+        return Cow::Borrowed(path);
+    };
+    let rest = if text == "~" {
+        Some("")
+    } else {
+        text.strip_prefix("~/")
+            .or_else(|| cfg!(windows).then(|| text.strip_prefix("~\\")).flatten())
+    };
+    let (Some(rest), Some(home)) = (rest, home) else {
+        return Cow::Borrowed(path);
+    };
+    if home.as_os_str().is_empty() || !home.is_absolute() {
+        return Cow::Borrowed(path);
+    }
+    let rest = Path::new(rest);
+    if rest.has_root()
+        || rest
+            .components()
+            .any(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+    {
+        return Cow::Borrowed(path);
+    }
+    Cow::Owned(home.join(rest))
 }
 
 /// Windows verbatim 경로를 보통 경로로 바꾼다. 다른 OS 에서는 그대로 돌려준다.
@@ -167,6 +216,62 @@ mod tests {
             worktree_root(&main, &other),
             Err(WorktreeRootError::NotOurs)
         );
+    }
+
+    /// M7-30(A9): 워크트리 꼭대기의 앞 `~` 는 그 Host 의 홈으로 펼친다 — 펼친 뒤 판정은 그대로라 등록 밖이면 `NotOurs` 다.
+    #[test]
+    fn a_tilde_worktree_is_expanded_into_this_host_s_home_and_judged_as_before() {
+        use crate::config::gitdir::tests::fake_repo;
+        let tmp = tempfile::tempdir().unwrap();
+        let (main, wt) = fake_repo(tmp.path());
+        let main = normalize(&main).unwrap();
+        let home = normalize(tmp.path()).unwrap();
+        let wt = normalize(&wt).unwrap();
+        let rel = wt.strip_prefix(&home).unwrap();
+        let tilde = Path::new("~").join(rel);
+        assert_eq!(worktree_root_in(&main, &tilde, Some(&home)), Ok(wt.clone()));
+        // 홈 안이지만 등록된 워크트리가 아닌 곳, 홈 밖으로 올라가는 경로는 지금처럼 거절이다.
+        fs::create_dir_all(home.join("other")).unwrap();
+        for outside in ["~", "~/other", "~/../x"] {
+            assert_eq!(
+                worktree_root_in(&main, Path::new(outside), Some(&home)),
+                Err(WorktreeRootError::NotOurs),
+                "{outside}"
+            );
+        }
+        // 홈을 모르면 펼치지 않는다 — 상대 경로 거절.
+        assert_eq!(
+            worktree_root_in(&main, &tilde, None),
+            Err(WorktreeRootError::Relative)
+        );
+    }
+
+    #[test]
+    fn only_a_leading_tilde_alone_or_before_a_separator_is_expanded() {
+        let home = if cfg!(windows) {
+            Path::new(r"C:\Users\me")
+        } else {
+            Path::new("/home/me")
+        };
+        let expand = |p: &str| expand_home_in(Path::new(p), Some(home)).into_owned();
+        assert_eq!(expand("~"), home);
+        assert_eq!(expand("~/work/p"), home.join("work/p"));
+        for kept in [
+            "~user/p", "~~", "~~/p", "a/~/p", "/abs/~/p", "~//etc", "", "work",
+        ] {
+            assert_eq!(expand(kept), Path::new(kept), "{kept:?}");
+        }
+        if cfg!(windows) {
+            assert_eq!(expand(r"~\work"), home.join("work"));
+            assert_eq!(expand(r"~/C:\x"), Path::new(r"~/C:\x"));
+        }
+        // 홈이 없거나 비었거나 상대 경로면 그대로.
+        for home in [None, Some(Path::new("")), Some(Path::new("me"))] {
+            assert_eq!(
+                expand_home_in(Path::new("~/p"), home).into_owned(),
+                Path::new("~/p")
+            );
+        }
     }
 
     /// 아무 폴더에 메인 저장소를 가리키는 `.git` 파일을 만들어도 워크트리로 받지 않는다 — 그 저장소의 `worktrees/<이름>/gitdir` 이

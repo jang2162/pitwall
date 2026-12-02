@@ -830,6 +830,54 @@ fn a_worktree_lease_watches_the_worktree_root() {
     );
 }
 
+/// M7-30(A9): 워크트리 인자의 앞 `~` 는 이 Host 의 홈으로 펼친다(다른 머신의 Relay Host 면 그 머신의 홈) — 펼친 뒤에도 워크트리가
+/// 아닌 폴더는 거절이다. `pw_fs` 도 `pw_core::registry::path::worktree_root` 를 지난다.
+#[cfg(unix)]
+#[test]
+fn a_tilde_worktree_is_this_host_s_home() {
+    let f = Fixture::new();
+    // SAFETY: 이 시험은 제 프로세스에서 돈다(nextest). 픽스처는 아직 환경을 읽는 스레드를 띄우지 않았다.
+    unsafe { std::env::set_var("HOME", &f.base) };
+    let main = f.base.join("repo");
+    fs::create_dir_all(main.join(".git/worktrees/wt")).unwrap();
+    let id = f.project(&main.join("app"));
+    let wt = f.base.join("wt");
+    fs::create_dir_all(wt.join("app")).unwrap();
+    fs::write(
+        wt.join(".git"),
+        format!("gitdir: {}\n", main.join(".git/worktrees/wt").display()),
+    )
+    .unwrap();
+    fs::write(main.join(".git/worktrees/wt/commondir"), "../..\n").unwrap();
+    fs::write(
+        main.join(".git/worktrees/wt/gitdir"),
+        format!("{}\n", wt.join(".git").display()),
+    )
+    .unwrap();
+    let watch = f.watch(Options::default());
+    let mut lease = watch
+        .acquire(&FsWatchParams {
+            project_id: id.clone(),
+            worktree: Some("~/wt".into()),
+        })
+        .unwrap();
+    assert_eq!(
+        lease.snapshot().roots[0].path,
+        wt.join("app").display().to_string()
+    );
+    for outside in ["~", "~/../x", "~user/wt"] {
+        assert!(
+            watch
+                .acquire(&FsWatchParams {
+                    project_id: id.clone(),
+                    worktree: Some(outside.into()),
+                })
+                .is_err(),
+            "{outside}"
+        );
+    }
+}
+
 /// RPC: 첫 항목(감시 방식)이 온 뒤의 변경은 놓치지 않고, 세션이 닫히면(창이 닫힘) 감시를 놓는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_stream_holds_the_watch_until_the_session_closes() {

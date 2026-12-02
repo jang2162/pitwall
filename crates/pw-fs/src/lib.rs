@@ -39,7 +39,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use pw_core::registry::methods::rpc_error;
-use pw_core::registry::path::{normalize, worktree_link};
+use pw_core::registry::path;
 use pw_core::registry::state::scope_may_write;
 use pw_core::registry::{Project, Registry as Projects};
 use pw_rpc::{ConnectionScope, FileScope, RpcError, code};
@@ -451,27 +451,17 @@ pub fn content(force_bytes: bool, judgment: &Judgment, raw: &[u8], start: usize)
     }
 }
 
-/// 활성 워크트리 안의 프로젝트 루트(`ActiveWorktree::root` 와 같은 계산). `top` 이 그 프로젝트의 워크트리가 아니면 invalid params.
+/// 활성 워크트리 안의 프로젝트 루트(`ActiveWorktree::root` 와 같은 계산 — [`path::worktree_root`] 그대로, 앞의 `~` 펼치기 포함).
+/// `top` 이 그 프로젝트의 워크트리가 아니면 invalid params.
 fn worktree_root(project: &Project, top: &str) -> Result<PathBuf, RpcError> {
-    let not_ours = || {
-        RpcError::invalid_params(format!(
+    path::worktree_root(project.root(), Path::new(top)).map_err(|e| match e {
+        path::WorktreeRootError::Relative => {
+            RpcError::invalid_params(format!("worktree `{top}` must be an absolute path"))
+        }
+        path::WorktreeRootError::NotOurs => RpcError::invalid_params(format!(
             "`{top}` is not a worktree of project `{}`",
             project.id
-        ))
-    };
-    let top = normalize(Path::new(top)).map_err(|_| {
-        RpcError::invalid_params(format!("worktree `{top}` must be an absolute path"))
-    })?;
-    let link = worktree_link(&top).ok_or_else(not_ours)?;
-    let rel = project
-        .root()
-        .strip_prefix(&link.main_top)
-        .map_err(|_| not_ours())?;
-    // 빈 상대 경로를 `join` 하면 끝에 구분자가 붙는다.
-    Ok(if rel.as_os_str().is_empty() {
-        link.worktree_top
-    } else {
-        link.worktree_top.join(rel)
+        )),
     })
 }
 
