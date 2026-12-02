@@ -318,7 +318,7 @@ export function createStatusWindow(deps: StatusWindowDeps): LspStatusWindow {
   const listen = () => services.subscribe([LSP_STATUS_TOPIC, CONFIG_CHANGED], schedule);
   let unsubscribe = listen();
   // 링크가 끊기면 `offline`, 다시 붙으면 모두 다시 읽는다(끊긴 사이의 설치 · 상태 바뀜은 이벤트로 오지 않았다). 그 머신 길의 구독은
-  // 끊긴 연결에 붙은 채 새 연결로 옮겨 가지 않는다(lsp/project-subscriptions.ts) — 다시 붙으면 새로 건다.
+  // 새 연결로 옮겨 가지만(lsp/project-subscriptions.ts — M7-35) 이 표는 `services` 가 그 길이 아닐 때(시험의 가짜)도 맞게 다시 건다.
   const unlink = deps.link?.subscribe(() => {
     const offline = !deps.link!.connected();
     if (offline === store.getState().offline) return;

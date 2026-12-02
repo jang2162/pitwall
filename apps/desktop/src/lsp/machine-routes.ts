@@ -10,8 +10,7 @@
 // - 창 전역 편집 표(edit-window.ts)는 창의 이 머신 `services` 로 찾는다 — 다른 머신 문서의 `services` 는 그 표에 없으므로 여러 파일
 //   편집(rename · 코드 액션의 workspace edit)은 그 문서에서 붙지 않는다(M8 이후). 상태바 · 설치 배너는 머신마다 상태 표를 이 길의
 //   `services` 로 만든다(M7-31 — status-window.ts · lsp-status.tsx `followMachineWindows`).
-// - 구독은 붙은 연결에 남는다 — 링크가 정말 끊겨 새 연결이 생기면 그 전에 건 구독은 옮겨 가지 않는다(project-subscriptions.ts). 상태
-//   표는 다시 붙을 때 스스로 다시 건다.
+// - 링크가 정말 끊겨 새 연결이 생기면 그 전에 건 구독은 새 연결로 옮겨 간다(project-subscriptions.ts — 18-m7-plan M7-35).
 
 import type { RpcClient } from "@pitwall/rpc-client";
 import type { StoreApi } from "zustand/vanilla";
