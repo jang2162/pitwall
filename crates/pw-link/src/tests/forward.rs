@@ -187,6 +187,60 @@ async fn a_readonly_link_cannot_open_a_forward() {
     assert_eq!(accepted.load(Ordering::SeqCst), 0);
 }
 
+/// 18-m7-plan C3: Desktop 자신의 owner 이른 거절 — Relay 도 같은 글로 거절하므로, 무엇이든 받는 손으로 짠 Relay(그 링크의 role 은
+/// readonly)에 붙여 Desktop 이 `forward` 틀을 보내지 않고 곧바로 거절하는지 본다. 이른 거절이 없으면 틀이 Relay 에 닿고 답을
+/// 기다린다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_desktop_itself_refuses_a_forward_on_a_readonly_link() {
+    let relay_key = DeviceKey::generate().unwrap();
+    let (transport, acceptor) = transport::memory(64 * 1024);
+    let remote = Arc::new(desktop_for(transport, &relay_key));
+    let attach = {
+        let remote = Arc::clone(&remote);
+        tokio::spawn(async move { remote.attach().await })
+    };
+    let mut framed = raw_relay(&acceptor, &relay_key, Role::Readonly).await;
+    attach.await.unwrap().expect("attach");
+    let (_client, socket) = local_pair().await;
+    let forwarding = {
+        let remote = Arc::clone(&remote);
+        tokio::spawn(async move {
+            remote
+                .forward(ForwardTo::new("127.0.0.1", 5173), socket)
+                .await
+        })
+    };
+    // 손으로 짠 Relay 는 `forward` 틀이 오면 받아 준다 — 그러면 Desktop 은 거절하지 않고 이어 버린다.
+    let relay = tokio::spawn(async move {
+        while let Some(frame) = raw_read(&mut framed).await {
+            if frame.kind == Kind::Forward {
+                framed
+                    .write
+                    .write(&LinkFrame::new(frame.channel, Kind::Accepted, frame.body))
+                    .await
+                    .unwrap();
+                return true;
+            }
+        }
+        false
+    });
+    let refused = tokio::time::timeout(WAIT, forwarding)
+        .await
+        .expect("the forward waited on the relay")
+        .unwrap()
+        .unwrap_err();
+    assert!(
+        matches!(&refused, HostError::Refused(why) if why == "port forwarding needs an owner device"),
+        "{refused:?}"
+    );
+    assert_eq!(remote.link().unwrap().channel_count(), 0);
+    remote.detach();
+    assert!(
+        !relay.await.unwrap(),
+        "the desktop sent a forward frame on a readonly link"
+    );
+}
+
 /// 포워딩은 Desktop → Relay 한 방향이다. Relay(털린 원격의 같은 uid 프로세스가 Relay 자리에 섰다고 본다)가 Desktop 쪽으로
 /// `forward` 를 보내도 Desktop 은 이 컴퓨터의 루프백 서비스에 TCP 를 열지 않고 링크를 끊는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
