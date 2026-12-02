@@ -473,6 +473,60 @@ async fn a_relay_that_closes_its_links_says_bye_and_the_desktop_does_not_resume(
     );
 }
 
+/// 데몬이 끝나는 때가 마침 Relay 가 `welcome` 을 쓴 뒤 · 링크를 이어 붙기 표에 넣기 전이어도 그 링크는 `bye` 를 받는다 — Desktop 에게는
+/// 이미 붙은 링크다. 예전에는 `close_all` 이 빈 표를 보고 끝나 그 링크가 남았다(Desktop 은 끊김으로 보고 이어 붙기를 했다).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_link_not_yet_held_when_the_relay_closes_still_gets_bye() {
+    let fx = resumable(quick());
+    fx.resumes.set_gap(Duration::from_millis(300));
+    fx.remote.attach().await.unwrap();
+    assert!(fx.resumes.is_empty(), "the gap did not hold the link back");
+    let state = fx.remote.state();
+    // 데몬은 `close_all` 이 돌아오면 끝난다 — 그 전에 이 링크도 닫고 `bye` 를 내보내야 한다. 그러니 `close_all` 은 그 링크가 표에
+    // 드는 때(지연 300 ms 뒤)까지 돌아오지 않는다. 하한만 본다(부하는 이것을 늦출 뿐이다).
+    let started = std::time::Instant::now();
+    fx.resumes.close_all().await;
+    assert!(
+        started.elapsed() >= Duration::from_millis(150),
+        "close_all returned before the link it had to close was held"
+    );
+    let closed = wait_state(state, |s| matches!(s, LinkState::Disconnected { .. })).await;
+    assert_eq!(
+        closed,
+        LinkState::Disconnected {
+            reason: CloseReason::PeerClosed
+        }
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        fx.transport.opens.load(Ordering::SeqCst),
+        1,
+        "the desktop tried to resume"
+    );
+}
+
+/// 닫기를 시작한 뒤 핸드셰이크를 마친 링크(데몬이 끝나는 동안 받던 것)도 표에 드는 즉시 `bye` 를 받는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_link_that_arrives_after_the_relay_began_closing_gets_bye() {
+    let fx = resumable(quick());
+    fx.resumes.close_all().await;
+    let state = fx.remote.state();
+    fx.remote.attach().await.unwrap();
+    let closed = wait_state(state, |s| matches!(s, LinkState::Disconnected { .. })).await;
+    assert_eq!(
+        closed,
+        LinkState::Disconnected {
+            reason: CloseReason::PeerClosed
+        }
+    );
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        fx.transport.opens.load(Ordering::SeqCst),
+        1,
+        "the desktop tried to resume"
+    );
+}
+
 /// 리뷰 2.1: 이어 붙기의 `welcome` 이 Desktop 에 닿지 않아도(그 전송이 죽음) 옛 토큰으로 한 번 더 이어 붙는다 — 새 토큰은 Desktop 의
 /// 틀이 새 전송으로 와야 확정된다. 확정 전 옛 토큰은 그 한 번의 다시 시도에만 받고 세 번째는 거절, 확정 뒤에는 거절한다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

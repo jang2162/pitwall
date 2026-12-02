@@ -66,7 +66,35 @@ impl RelayParts {
 
 /// 이어 붙을 수 있는 링크들과 그 토큰(18-m7-plan M7-09 ①). 링크가 닫히면 빠진다.
 #[derive(Clone, Default)]
-pub struct Resumes(Arc<Mutex<Vec<Held>>>);
+pub struct Resumes(Arc<ResumesInner>);
+
+#[derive(Default)]
+struct ResumesInner {
+    held: Mutex<Vec<Held>>,
+    /// [`Resumes::close_all`] 가 불렸다. `held` 의 잠금 안에서만 읽고 쓴다 — 그래야 등록과 닫기가 한 순서로 본다.
+    closing: std::sync::atomic::AtomicBool,
+    /// `welcome` 을 쓰기 시작했지만 아직 `held` 에 넣지 않은 새 링크의 수([`Admission`]). `held` 의 잠금 안에서만 바꾼다.
+    admitting: std::sync::atomic::AtomicUsize,
+    admitted: tokio::sync::Notify,
+    /// 시험: `welcome` 과 등록 사이에 끼울 지연(그 틈의 경합을 넓힌다).
+    #[cfg(test)]
+    gap: Mutex<std::time::Duration>,
+}
+
+/// 새 링크가 `welcome` 을 쓰기 전에 받는 표시 — 등록하거나(그 뒤) 실패해 버려지면 빠진다. [`Resumes::close_all`] 은 이것이 모두
+/// 빠지기를 기다린다 — `welcome` 은 나갔지만 아직 표에 없는 링크도 `bye` 를 받게.
+struct Admission(Resumes);
+
+impl Drop for Admission {
+    fn drop(&mut self) {
+        let _held = self.0.lock();
+        self.0
+            .0
+            .admitting
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        self.0.0.admitted.notify_waiters();
+    }
+}
 
 /// 링크 하나의 토큰들. `current` 는 상대가 가졌다고 확인된 토큰, `pending` 은 이어 붙기의 `welcome` 으로 건넸지만 상대가 받았는지
 /// 아직 모르는 토큰이다 — 새 전송으로 상대의 틀이 오면 확정한다([`Resumes::confirm`]). 확정 전에 그 전송이 죽으면(welcome 을 잃음)
@@ -84,13 +112,34 @@ struct Held {
 
 impl Resumes {
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Held>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn register(&self, key: PublicKey, role: Role, token: ResumeToken, mux: Mux) -> u64 {
+    /// 새 링크의 `welcome` 을 쓰기 전에 부른다.
+    fn admit(&self) -> Admission {
+        let _held = self.lock();
+        self.0
+            .admitting
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Admission(self.clone())
+    }
+
+    /// 표에 넣는다. [`Resumes::close_all`] 이 이미 불렸으면 곧바로 닫는다(상대에게 `bye`).
+    fn register(
+        &self,
+        _admission: Admission,
+        key: PublicKey,
+        role: Role,
+        token: ResumeToken,
+        mux: Mux,
+    ) -> u64 {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.lock().push(Held {
+        let mut held = self.lock();
+        if self.0.closing.load(std::sync::atomic::Ordering::SeqCst) {
+            mux.shutdown(CloseReason::Local);
+        }
+        held.push(Held {
             id,
             key,
             role,
@@ -100,6 +149,19 @@ impl Resumes {
             mux,
         });
         id
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_gap(&self, gap: std::time::Duration) {
+        *self.0.gap.lock().unwrap() = gap;
+    }
+
+    #[cfg(test)]
+    async fn gap(&self) {
+        let gap = *self.0.gap.lock().unwrap();
+        if !gap.is_zero() {
+            tokio::time::sleep(gap).await;
+        }
     }
 
     fn forget(&self, id: u64) {
@@ -161,12 +223,31 @@ impl Resumes {
 
     /// 링크를 모두 닫고 상대에게 `bye` 가 나갈 때까지(링크마다 1초 남짓까지) 기다린다 — 데몬이 끝날 때 부른다. 그러지 않으면
     /// Desktop 이 끊김으로 보고 이어 붙기를 되풀이하며, 그 전송(ssh 의 proxy)이 끝난 데몬을 다시 띄운다.
+    ///
+    /// `welcome` 을 썼지만 아직 표에 넣지 않은 링크도 기다렸다가 닫는다 — 그 링크는 Desktop 에게 이미 붙은 것이다. 닫기 시작한
+    /// 뒤 표에 들어오는 링크는 [`Resumes::register`] 가 곧바로 닫는다.
     pub async fn close_all(&self) {
-        let muxes: Vec<Mux> = self.lock().iter().map(|h| h.mux.clone()).collect();
-        for mux in &muxes {
-            mux.shutdown(CloseReason::Local);
-        }
         let all = async {
+            {
+                let _held = self.lock();
+                self.0
+                    .closing
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            loop {
+                let admitted = self.0.admitted.notified();
+                {
+                    let _held = self.lock();
+                    if self.0.admitting.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+                        break;
+                    }
+                }
+                admitted.await;
+            }
+            let muxes: Vec<Mux> = self.lock().iter().map(|h| h.mux.clone()).collect();
+            for mux in &muxes {
+                mux.shutdown(CloseReason::Local);
+            }
             for mux in &muxes {
                 mux.drained().await;
             }
@@ -347,13 +428,17 @@ async fn serve_inner(
         return resume_link(framed, resume, &proven, parts, on_proven).await;
     }
     let token = ResumeToken::generate().map_err(|e| ServeError::Io(e.to_string()))?;
+    // `welcome` 이 나가면 Desktop 에게는 링크가 섰다 — 그 뒤 표에 넣기 전의 `close_all` 도 이 링크를 기다리게 먼저 표시한다.
+    let admission = parts.resumes.admit();
     write_welcome(&mut framed, proven.role, Some(token.clone()), None).await?;
+    #[cfg(test)]
+    parts.resumes.gap().await;
     framed.read.set_max_body(pw_wire::MAX_BODY_BYTES);
     on_proven(&proven);
     let (mux, mut inbox) = Mux::start_resumable(framed, parts.limits);
     let held = parts
         .resumes
-        .register(proven.key, proven.role, token, mux.clone());
+        .register(admission, proven.key, proven.role, token, mux.clone());
     let closed = mux.closed();
 
     // 페어링이 바뀌면 끊는다(핸드셰이크 뒤에 이미 바뀌었으면 `changed` 가 곧바로 깬다).
