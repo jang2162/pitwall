@@ -327,19 +327,19 @@ M7-01 ~ 25 는 병합됐고 CI 는 20/20 녹색이다. M7-26 은 ① 유휴 메�
 
 **C. 시험의 구분력(되돌려도 통과한 자리 — 코드는 맞다)**
 
-모두 열림(보고서 기준 — 하나씩 코드에서 다시 보지 않았다). 묶어서 **M7-36**.
+묶어서 **M7-36** — **모두 닫힘(2026-12-02, M7-36)**: 자리마다 되돌려 시험이 실패하는 것을 보았다. 겹친 방어 둘은 함께 되돌려 실패한다(C6 세션 상한), `device_keys` 부르는 자리(C8)는 `--all-features` 에서 되돌린 코드가 원본과 같아 따로 증명할 수 없다(보고서 m7-36).
 
 | # | 자리 | 출처 |
 |---|---|---|
-| C1 | `Connected { machine: m }` 의 `m == machine` · 원격만 묶음의 거절(`routing` 을 `local_project().or(member.project_id)` 로) | m7-18-review R3, m7-18-delta-review R7 |
-| C2 | `mcp.target` 의 「에이전트 범위 연결만」 — 문 · `agent_grant` 둘 다 걷어도 통과 | m7-20-review R1 |
-| C3 | Desktop 의 owner 이른 거절(`DesktopLink::forward`) — Relay 가 같은 글로 거절 | m7-22-review R-c |
-| C4 | `serve_pair` 의 `!bound.is_peer(&hello.key)` · 코드 시도 잠금 동시성 | m7-23-review R1 · R2 |
-| C5 | 증명 전 QUIC 자원 상한(`transport_config`) · 광고가 LAN 인터페이스에서만 · `daemon --resident` 유휴 무시 · 뒤 판 데몬의 포트 다시 묶기 | m7-24-review R2 · R6 |
-| C6 | HTTP 가 없는 Host 의 `httpEnabled` 거절 · 인증된 연결 실패를 늦추지 않음 · 세션 상한 · 묶음 배열 문구 | m7-25-delta-review R1 · R2, m7-25-review R4 |
-| C7 | `scripts/relay-build.test.mjs` `--out` · `relay-live.test.mjs` `--bin` 의 `resolve` — 입력이 절대 경로라 POSIX 에서 항등 | ci-fix8-review 2 |
-| C8 | `device_keys` 부르는 자리(측정 번들) · `remoteCleanup` 이 `~/pitwall-perf-m7` 를 시작 때 보지 않음 · 스냅숏 실패를 「새 항목 없음」 으로 적음 | m7-26b-review 1 · 2 · 3 |
-| C9 | pw-lsp `an_edit_from_another_instance_of_the_same_server_is_not_applied` 의 가짜 녹색(부하로 3초 넘으면 다른 까닭으로 통과) · i18n 「다른 설정 변경은 무시」 를 따로 보지 않음 | ci-fix5-review R3, ci-fix3-review R2 |
+| C1 | `Connected { machine: m }` 의 `m == machine` · 원격만 묶음의 거절(`routing` 을 `local_project().or(member.project_id)` 로) | m7-18-review R3, m7-18-delta-review R7 — **닫힘** — `machines_tests.rs` 세 시험(머신 일치 세 자리), 원격만 묶음은 9a1d4378 · 72e08f2a |
+| C2 | `mcp.target` 의 「에이전트 범위 연결만」 — 문 · `agent_grant` 둘 다 걷어도 통과 | m7-20-review R1 — **닫힘** — 문은 860cf4fe, `agent_grant` 는 `the_target_itself_refuses_a_connection_that_is_not_an_agent_session` |
+| C3 | Desktop 의 owner 이른 거절(`DesktopLink::forward`) — Relay 가 같은 글로 거절 | m7-22-review R-c — **닫힘** — `the_desktop_itself_refuses_a_forward_on_a_readonly_link`(무엇이든 받는 Relay) |
+| C4 | `serve_pair` 의 `!bound.is_peer(&hello.key)` · 코드 시도 잠금 동시성 | m7-23-review R1 · R2 — **닫힘** — 27a33549 |
+| C5 | 증명 전 QUIC 자원 상한(`transport_config`) · 광고가 LAN 인터페이스에서만 · `daemon --resident` 유휴 무시 · 뒤 판 데몬의 포트 다시 묶기 | m7-24-review R2 · R6 — **닫힘** — QUIC 상한 728b3df6, 광고 주소 · 다시 묶기 · 상주는 M7-36(mDNS 데몬의 인터페이스 켜기 자체는 실기) |
+| C6 | HTTP 가 없는 Host 의 `httpEnabled` 거절 · 인증된 연결 실패를 늦추지 않음 · 세션 상한 · 묶음 배열 문구 | m7-25-delta-review R1 · R2, m7-25-review R4 — **닫힘** — HTTP 없는 Host · 늦추지 않음 6a059335, 묶음 문구 44920012, 세션 상한은 겹침(둘을 함께 되돌리면 실패) |
+| C7 | `scripts/relay-build.test.mjs` `--out` · `relay-live.test.mjs` `--bin` 의 `resolve` — 입력이 절대 경로라 POSIX 에서 항등 | ci-fix8-review 2 — **닫힘** — aed215b3(상대 경로 입력) |
+| C8 | `device_keys` 부르는 자리(측정 번들) · `remoteCleanup` 이 `~/pitwall-perf-m7` 를 시작 때 보지 않음 · 스냅숏 실패를 「새 항목 없음」 으로 적음 | m7-26b-review 1 · 2 · 3 — **닫힘** — 측정 자리 시작 검사 · `snapshotFailed` 는 스크립트를 고쳐 시험(M7-36), `device_keys` 자리는 증명 불가(`--all-features`) |
+| C9 | pw-lsp `an_edit_from_another_instance_of_the_same_server_is_not_applied` 의 가짜 녹색(부하로 3초 넘으면 다른 까닭으로 통과) · i18n 「다른 설정 변경은 무시」 를 따로 보지 않음 | ci-fix5-review R3, ci-fix3-review R2 — **닫힘** — 8a4f70b6(사건으로 끝나는 명령) · 14fdbc8a |
 | C10 | `unpinned` 목록의 허용 범위 — **닫힘**: `ALLOWED`(`crates/pw-tools/src/unpinned.rs`)가 패키지 · 호스트를 정한다 | kotlin-unpin-review R1 |
 
 **D. Windows — 실기로 보지 않은 것**(Windows 기기 없음 — CI 시험만)
@@ -401,7 +401,7 @@ M7-27 ~ 38 은 가칭이다. 행 꼴은 「1」 과 같고, 완료 기준은 「
 | **M7-33** | 원격 `sql` 실행의 비밀 | B4. `run.sql.start` 가 `connectionId` 를 싣게 하고 `SECRET_FLOWS` 에 줄 — 「판정 필요」 2 뒤 **정함(M7-33)**: `RunSqlStartParams.connectionId` 는 필수이고 Host 가 구성의 `connection` 과 견준다(다르면 연결 전 invalid params). `SECRET_FLOWS` 에 `("run.sql.start", Read)`. 에이전트의 `run.tool.start` 는 그대로 묻지 않는다. 사슬(`run.start`)의 `sql` 단계는 연결을 싣지 않아 원격에서 비밀을 받지 못한다(넘김) | 판정 2 | 원격 `sql` 구성이 Desktop 의 비밀로 붙는다 · 감사 · 로그에 비밀 없음 |
 | **M7-34** | 도구 받기의 호스트 | B5 · B6. 리다이렉트마다 `unpinned::host_allowed` · `tools.registry.get` 은 캐시로 답하고 받기는 뒤로 **구현(2026-12-02)**: 받기(`Fetcher`)가 리다이렉트를 직접 따라가며 주소마다 호출별 허용 호스트(`Fetcher::only_hosts` · `HostCheck`)를 보고, 거절한 주소에는 보내지 않는다(`FetchError::HostNotAllowed`). 설치기는 배포처 체크섬으로 받는 번들(`vendor`)의 파일 · `.sha256` 받기에만 건다 — 고정 해시 번들은 해시가 바이트를 보므로 걸지 않는다. `tools.registry.get` 은 마지막으로 받은 최신 판의 캐시를 디스크에서 읽어 답하고(`ToolsRegistry::load_unpinned_cache` — 받기의 잠금을 잡지 않는다) 받기는 뒤에서 하나만(`methods::get_cached` · `ToolsRegistry::ensure_for_in_background`). 리다이렉트를 직접 따라가므로 시한은 받기 전체(사슬 · 본문)에 하나다(`Fetcher` 의 `total` — 설치용은 쉬는 시간 시한) | — | 허용 밖 호스트로 리다이렉트하면 설치하지 않는다(검사를 걷으면 실패) |
 | **M7-35** | 작은 경합 | B7 · B8 · B9 · B10. `hold_if_not_by_user` 류 원자 API, 머신별 풀 잠금, 포워딩 상태를 같은 잠금 안에서, HTTP `regenerate` 를 `apply` 잠금 아래 · 닫힘을 기다림. **구현(2026-12-02)**: `RemoteHosts::hold_for_agent` 를 `hold_for_agent_if_not_by_user`(사람이 끊어 둔 호스트면 `None` — 판정 · 쓰기 · `agentSessions` 수 올리기가 슬롯 잠금 하나)로 바꿨다, `pw_mcp::checkout::Pool` 은 머신마다 칸 잠금, 포워딩은 상태 판정과 표 넣기를 슬롯 잠금 안에서(`push_if_linked`, 잠금 차례 슬롯 → 표) 하고 실행 탭 포워딩은 링크가 서 있지 않으면 듣기 전에 거절, HTTP 의 두 가지는 ea97d5fc 가 이미 고쳐 시험만 더했다. 더해 웹뷰 `lsp/project-subscriptions.ts` 가 연결이 바뀌면 살아 있는 구독을 옛 연결에서 걷고 새 연결에 다시 건다(M7-31 리뷰 R5 — 진단 · 문제 패널 · 상태 표 · 편집 표 · 문서 보이기가 쓴다) | — | 경합마다 끼워 넣기 시험(가짜 지연) |
-| **M7-36** | 시험 구분력 | C1 ~ C9 | M7-35 뒤(같은 파일 — pw-remote · pw-mcp) | 자리마다 되돌리면 실패하는 시험 |
+| **M7-36** | 시험 구분력 | C1 ~ C9. **구현(2026-12-02)**: 항목마다 「이미 닫힘 / 이번에 시험 / 겹침」 으로 판정했다(C 표). 새 시험 — Desktop 머신 일치(C1), `Mcp::target` 의 둘째 겹(C2), Desktop 의 owner 이른 거절(C3), 광고 주소 · 다시 묶기 · 상주 데몬(C5, 상주는 사건으로 견준다). C8 은 `scripts/perf-m7.mjs` 를 고쳤다(시작 때 `~/pitwall-perf-m7` 가 있으면 멈추고 시작 때 없던 것만 지움, 공유 폴더 스냅숏 실패는 `snapshotFailed` 로 적고 지우지 않음 — 메인 판정) | M7-35 뒤(같은 파일 — pw-remote · pw-mcp) | 자리마다 되돌리면 실패하는 시험 |
 | **M7-37** | Windows 포트 판정 공용화 | D1 ~ D3. `listened` · `listener_ports` · `probe` 를 한 자리로(공용 크레이트의 `cfg(windows)` 모듈 — 주인을 이 행이 정한다), IPv6 표 오류 중 「지원 안 함」 만 빈 표, `PermissionDenied` 를 `PortInUse` 로 **정함(M7-37)**: 주인은 `pw_link::port` — pw-mcp 가 이미 pw-link 에 기대고(그 반대는 없다) pw-link 는 tauri 를 들이지 않아 Relay 의 의존 규칙(`pw-host/tests/deps.rs`)이 그대로다. 표 읽기 · 떠보기(`exclusive` · `listened` · `listener_ports` · `probe`)와 「쓰는 중」 판정(`in_use` — `PermissionDenied` 는 Windows 만)을 pw-link `forward::bind` · pw-mcp `http::bind` 가 함께 부른다. IPv6 표 읽기 오류는 그 기기에 IPv6 루프백이 없을 때만 빈 표(`without_ipv6_is_empty`), 그 밖은 거절 | — | Windows CI 의 두 가족 홀더 시험이 pw-mcp 에도. macOS 교차 clippy |
 | **M7-38** | 문서 · 지침 반영 | 「7.4」 의 제안 가운데 사람이 고른 것. `.superpowers/handoff/m7-worker-contract.md` 는 저장소 밖이라 코디네이터가 고친다 | 판정 6 | `mise run lint` · 문서 링크 |
 
