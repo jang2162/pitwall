@@ -86,6 +86,16 @@ vi.mock("../tauri-transport", async () => {
           });
         const path = String(params.path ?? "");
         const version = (p: string) => `v:${files.get(p)}`;
+        // 실제 Host 처럼 그 머신이 모르는 프로젝트 id 의 파일 읽기는 invalid params(실기 F-4 — 앞 머신의 프로젝트 id 로 묻으면).
+        if (
+          (m.method.startsWith("fs.") || m.method === "lang.detect") &&
+          params.projectId !== undefined &&
+          params.projectId !== (machine === "local" ? "p1" : "r1")
+        )
+          return send({
+            id: m.id,
+            error: { code: -32602, message: `unknown project \`${String(params.projectId)}\`` },
+          });
         // 다른 머신의 신뢰는 그 머신 레지스트리의 그 머신 프로젝트(`r1`)만 안다 — 다른 id 는 실제 Host 처럼 invalid params.
         if (
           machine !== "local" &&
@@ -795,8 +805,10 @@ it("opens the add-checkout screen for this window's bundle from the branch popup
   await settle();
   const dialog = document.querySelector("[data-testid=add-checkout-dialog]");
   expect(dialog?.textContent).toContain("「demo」 에 다른 머신의 체크아웃을 더합니다");
-  // 이미 그 묶음의 멤버인 머신(mini)은 고를 수 없다 — 다른 머신이 없다.
-  expect(dialog?.textContent).toContain("고를 머신이 없다");
+  // 이미 그 묶음의 멤버인 머신(mini)은 고를 수 없다 — 다른 머신이 없다. 까닭은 「먼저 연결하라」 가 아니라 「한 머신에 체크아웃
+  // 하나」 다(실기 O-2 — mini 는 붙어 있다).
+  expect(dialog?.textContent).toContain("연결해 본 머신마다 이 프로젝트의 체크아웃이 이미 있다");
+  expect(dialog?.textContent).not.toContain("먼저 한 번 연결한다");
 });
 
 // 이월(M7-12 ① — 18-m7-plan M7-11b): 활성 체크아웃이 다른 머신이면 그 머신 프로젝트의 신뢰를 묻는다. 다이얼로그 문장에 그 머신 이름이
@@ -840,4 +852,38 @@ it("shows another machine's git password prompt with that machine's name", async
     return found;
   });
   expect(text).toContain("mini 의 git · ssh 가 묻는다");
+});
+
+// 실기 F-4: 활성 체크아웃을 다른 머신으로 갔다가 돌아와도 파일 트리는 그 머신의 루트를 **그 머신 연결 · 그 머신 프로젝트로** 읽는다 —
+// 앞 머신의 프로젝트 id 로 묻어 「Could not read: invalid params」 로 멈추지 않는다. 두 번째부터는 루트(`project.get`)를 이미 읽어
+// 둬 루트가 곧바로 온다 — 그때 연결 · 프로젝트가 늦게 옮겨지면 깨졌다.
+it("reads the file tree on each machine with that machine's project after switching back and forth", async () => {
+  const isTree = (el: HTMLElement) => el.getAttribute("role") === "tree";
+  const layout = (["offsetHeight", "clientHeight"] as const).map((prop) =>
+    vi.spyOn(HTMLElement.prototype, prop, "get").mockImplementation(function (this: HTMLElement) {
+      return isTree(this) ? 600 : 0;
+    }),
+  );
+  fake.files.get("local")!.set("/work/demo/only-local.txt", "l");
+  fake.files.get(MINI)!.set("/work/demo/only-mini.txt", "m");
+  await mount();
+  await act(async () => void dock!.getPanel("project")?.api.setActive());
+  const row = (path: string) => document.querySelector<HTMLElement>(`[data-path="${path}"]`);
+  const treeError = () => document.querySelector("[role=tree]")?.textContent?.includes("-32602");
+  await vi.waitFor(() => expect(row("/work/demo/only-local.txt")).not.toBeNull());
+  for (const [checkout, mine, theirs] of [
+    [REMOTE_MAIN, "/work/demo/only-mini.txt", "/work/demo/only-local.txt"],
+    [checkoutKey({ machine: "local" }), "/work/demo/only-local.txt", "/work/demo/only-mini.txt"],
+    [REMOTE_MAIN, "/work/demo/only-mini.txt", "/work/demo/only-local.txt"],
+    [checkoutKey({ machine: "local" }), "/work/demo/only-local.txt", "/work/demo/only-mini.txt"],
+  ] as const) {
+    await push(checkout === REMOTE_MAIN ? { worktree: REMOTE_MAIN } : { mainCheckout: true });
+    await vi.waitFor(() => expect(row(mine)).not.toBeNull());
+    expect(row(theirs)).toBeNull();
+    expect(treeError()).toBeFalsy();
+  }
+  for (const spy of layout) spy.mockRestore();
+  // 어느 머신에도 다른 머신의 프로젝트 id 로 파일을 묻지 않았다.
+  expect(fake.calls.get("local")!.filter((c) => c.params.projectId === "r1")).toEqual([]);
+  expect(fake.calls.get(MINI)!.filter((c) => c.params.projectId === "p1")).toEqual([]);
 });

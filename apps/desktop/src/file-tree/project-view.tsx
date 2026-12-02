@@ -172,11 +172,17 @@ export function useProjectView({
   const worktree = useActiveWorktree();
   const model = windowFileTree();
 
+  // 루트와 그 루트를 읽을 연결 · 프로젝트는 **함께** 바꾼다(실기 F-4): 활성 체크아웃을 바꾸면 새 머신의 루트가 (이미 읽어 둔
+  // `project.get` 으로) 효과 안에서 곧바로 오는데, 연결 · 프로젝트를 따로 늦게 옮기면 새 루트를 앞 머신 연결 · 프로젝트로 읽어
+  // invalid params 로 멈추고 회복하지 않는다. 연결이 바뀌면 같은 경로라도 다시 읽는다 — 두 머신의 같은 경로는 다른 폴더다.
   const name = useTreeRoot(client, projectId, worktree, (root) => {
-    treeScope.setState({ worktree });
+    const before = treeScope.getState();
+    const moved = before.client !== client || before.projectId !== projectId;
+    treeScope.setState({ client, projectId, worktree });
+    if (moved) void model.setRoot(undefined);
     void model.setRoot(root);
   });
-  useEffect(() => treeScope.setState({ client, projectId, name }), [client, projectId, name]);
+  useEffect(() => treeScope.setState({ name }), [name]);
 
   useEffect(() => {
     if (!client) return;
