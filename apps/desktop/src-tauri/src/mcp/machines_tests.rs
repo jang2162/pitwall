@@ -271,3 +271,68 @@ fn machine_names_are_this_desktops_aliases_and_bundles_take_desktop_ids_only() {
     assert_eq!(machines.bundle("0123456789abcdef").unwrap(), None);
     assert_eq!(machines.bundle("b-0123456789abcdef").unwrap(), None);
 }
+
+/// 기억한 머신 id 가 바뀐 뒤(이 호스트 이름이 이제 다른 머신 `OTHER` 를 기억) 링크 상태가 아직 옛 머신 `MINI` 를 말하는 꼴 — 진짜 ssh
+/// 백엔드는 핸드셰이크에서 기억한 id 를 견주지만 가짜는 보지 않아, `DesktopMachines` 자신의 머신 일치 검사만 남는다(18-m7-plan C1).
+const OTHER: &str = "SHA256:other";
+
+/// 사람이 붙여 둔 링크가 다른 머신으로 답하고 있으면 에이전트는 그 링크를 쥐지 않고 사람에게 넘긴다 — 쥐었다면 라우터에서야
+/// 「그 머신이 없다」 로 떨어졌을 것이다(`link` 의 첫 `m == machine`).
+#[tokio::test]
+async fn a_held_link_that_answers_as_another_machine_is_not_taken() {
+    let f = fixture(None, true);
+    let window = f.remote.hold("mini").unwrap();
+    let mut status = f.remote.watch("mini");
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        status.wait_for(|s| matches!(s, RemoteStatus::Connected { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    f.registry.remember_remote_machine("mini", OTHER).unwrap();
+    let message = needs_person(f.machines().connect(OTHER).await);
+    assert!(message.contains("answers as another machine"), "{message}");
+    assert_eq!(f.remote.list().hosts[0].agent_sessions, 0);
+    assert_eq!(f.connects(), 1, "새 링크를 열었다");
+    drop(window);
+}
+
+/// 조용히 연 링크가 다른 머신으로 서면 「올라오지 않았다」 로 끝난다(`link` 의 기다림 안 `m == machine`) — 그 링크를 세션이 쥐지 않는다.
+#[tokio::test]
+async fn a_quiet_link_that_comes_up_as_another_machine_is_not_held() {
+    let f = fixture(Some(true), false);
+    f.registry.remember_remote_machine("mini", OTHER).unwrap();
+    let refused = f.machines().connect(OTHER).await;
+    match refused {
+        Err(MachineError::Unreachable(m)) => {
+            assert!(m.contains("did not come up"), "{m}");
+        }
+        Err(other) => panic!("expected Unreachable, got {other:?}"),
+        Ok(_) => panic!("expected Unreachable, got a link"),
+    }
+    assert_eq!(f.connects(), 1);
+    assert_eq!(f.remote.list().hosts[0].agent_sessions, 0);
+}
+
+/// `checkout_list` 의 상태도 같은 검사다: 링크가 다른 머신으로 붙어 있으면 그 머신은 「붙음」 이 아니다(`link_state` 의 `m == machine`).
+#[tokio::test]
+async fn a_link_to_another_machine_is_not_reported_connected() {
+    let f = fixture(None, true);
+    let window = f.remote.hold("mini").unwrap();
+    let mut status = f.remote.watch("mini");
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        status.wait_for(|s| matches!(s, RemoteStatus::Connected { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(f.machines().link_state(MINI).await, LinkState::Connected);
+    f.registry.remember_remote_machine("mini", OTHER).unwrap();
+    assert_eq!(
+        f.machines().link_state(OTHER).await,
+        LinkState::Disconnected
+    );
+    drop(window);
+}
