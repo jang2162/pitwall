@@ -114,7 +114,7 @@ welcome-remote-stage-daemon = Daemon
 welcome-remote-stage-handshake = Handshake
 # Stage marks (18-m7-plan M7-30)
 welcome-remote-stage-skipped = Not tried on this connection
-welcome-remote-stage-fell-back = Tried; it did not come up, so the connection went over SSH
+welcome-remote-stage-fell-back = Tried; it did not come up, so the connection moved on to SSH
 welcome-remote-status-idle = Disconnected
 welcome-remote-status-by-user = Disconnected by you
 welcome-remote-status-connecting = Connecting — { $stage }

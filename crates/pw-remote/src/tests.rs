@@ -165,7 +165,12 @@ impl Backend for Fake {
                 Outcome::Hang => std::future::pending().await,
                 Outcome::Fail(e) => Err(e),
                 Outcome::Link(machine) => {
-                    progress(Progress::Via(crate::RemoteVia::Direct));
+                    // 직접 연결을 해 본 붙기는 직접 연결로, 아니면 SSH 로 섰다.
+                    progress(Progress::Via(if self.tries_direct.load(Ordering::SeqCst) {
+                        crate::RemoteVia::Direct
+                    } else {
+                        crate::RemoteVia::Ssh
+                    }));
                     let (tx, rx) = oneshot::channel();
                     let link = Arc::new(FakeLink {
                         closed_by_us: AtomicBool::new(false),
@@ -274,6 +279,7 @@ fn connected(s: &RemoteStatus) -> bool {
 #[tokio::test(start_paused = true)]
 async fn the_list_and_the_status_event_say_how_the_link_stands() {
     let s = setup();
+    s.fake.tries_direct.store(true, Ordering::SeqCst);
     let mut events = s
         .bus
         .subscribe(pw_core::bus::Filter::all().topics([crate::TOPIC_STATUS]));
@@ -306,36 +312,98 @@ async fn the_list_and_the_status_event_say_whether_a_direct_connection_was_tried
     let mut events = s
         .bus
         .subscribe(pw_core::bus::Filter::all().topics([crate::TOPIC_STATUS]));
-    let connected_event = |events: &mut pw_core::bus::Subscription| {
-        let mut saw = None;
+    // 그동안 낸 알림의 (상태, 해 봄, 섰음).
+    let drain = |events: &mut pw_core::bus::Subscription| {
+        let mut out = Vec::new();
         while let Some(pw_core::bus::Received::Event(event)) = events.try_recv() {
             if let Ok(changed) =
                 serde_json::from_value::<crate::RemoteStatusChanged>(event.payload.clone())
-                && matches!(changed.status, RemoteStatus::Connected { .. })
             {
-                saw = Some(changed.direct_tried);
+                out.push((changed.status, changed.direct_tried, changed.direct_stood));
             }
         }
-        saw
+        out
     };
-    assert!(!s.remote.list().hosts[0].direct_tried);
+    let path = |s: &Setup| {
+        let host = &s.remote.list().hosts[0];
+        (host.direct_tried, host.direct_stood)
+    };
+    assert_eq!(path(&s), (false, false));
 
     s.fake.tries_direct.store(true, Ordering::SeqCst);
-    let _use = s.remote.hold("mini").unwrap();
+    let use_ = s.remote.hold("mini").unwrap();
     until(&s.remote, connected).await;
-    assert!(s.remote.list().hosts[0].direct_tried);
-    assert_eq!(connected_event(&mut events), Some(true));
+    assert_eq!(path(&s), (true, true));
+    let seen = drain(&mut events);
+    assert!(
+        seen.iter().any(
+            |(st, tried, stood)| matches!(st, RemoteStatus::Connected { .. }) && *tried && *stood
+        ),
+        "{seen:?}"
+    );
 
-    // 다음 붙기는 직접 연결 없이 SSH 로 바로(아는 주소를 잊은 호스트).
+    // 리뷰 F1: 직접 연결로 선 링크가 닫혀도 그 붙기는 직접 연결로 섰다 — 다시 붙기를 기다리는 알림 · 목록이 그렇게 말한다.
     s.fake.tries_direct.store(false, Ordering::SeqCst);
     s.fake.last_link().drop_link();
     until(&s.remote, |st| {
         matches!(st, RemoteStatus::Reconnecting { .. })
     })
     .await;
+    assert_eq!(path(&s), (true, true));
+    let seen = drain(&mut events);
+    assert!(
+        seen.iter().any(
+            |(st, tried, stood)| matches!(st, RemoteStatus::Reconnecting { .. })
+                && *tried
+                && *stood
+        ),
+        "{seen:?}"
+    );
+
+    // 다음 붙기는 직접 연결 없이 SSH 로 바로(아는 주소를 잊은 호스트) — 해 봄 · 섰음 둘 다 거짓으로 돌아온다.
     until(&s.remote, connected).await;
-    assert!(!s.remote.list().hosts[0].direct_tried);
-    assert_eq!(connected_event(&mut events), Some(false));
+    assert_eq!(path(&s), (false, false));
+    let seen = drain(&mut events);
+    assert!(
+        seen.iter().any(
+            |(st, tried, stood)| matches!(st, RemoteStatus::Connected { .. }) && !*tried && !*stood
+        ),
+        "{seen:?}"
+    );
+
+    // 리뷰 R3: 사람이 끊었다가 다시 붙을 때 첫 `connecting` 알림부터 지난 붙기의 길을 싣지 않는다.
+    s.fake.tries_direct.store(true, Ordering::SeqCst);
+    let _again_direct = {
+        drop(use_);
+        until(&s.remote, |st| {
+            matches!(st, RemoteStatus::Disconnected { .. })
+        })
+        .await;
+        let u = s.remote.hold("mini").unwrap();
+        until(&s.remote, connected).await;
+        u
+    };
+    assert_eq!(path(&s), (true, true));
+    drain(&mut events);
+    s.fake.tries_direct.store(false, Ordering::SeqCst);
+    drop(_again_direct);
+    until(&s.remote, |st| {
+        matches!(st, RemoteStatus::Disconnected { .. })
+    })
+    .await;
+    drain(&mut events);
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let seen = drain(&mut events);
+    assert!(
+        seen.iter().all(|(st, tried, stood)| {
+            !matches!(
+                st,
+                RemoteStatus::Connecting { .. } | RemoteStatus::Connected { .. }
+            ) || (!*tried && !*stood)
+        }),
+        "{seen:?}"
+    );
 }
 
 /// 코드 입력 화면(`remote.pairDirect`): 페어링이 끝나면 전역 설정에 직접 연결 전용 항목이 더해지고 그 머신 id 를 기억한다. 이미 있는

@@ -482,11 +482,20 @@ fn a_local_network_block_is_told_apart_from_other_ssh_failures() {
         "ssh: connect to host mini port 22: Connection refused\n",
         "ssh: connect to host mini port 22: Operation timed out\n",
         "Welcome! (connect to host mini: Undefined error: 0 is just a banner)\nkex_exchange_identification: read: Connection reset by peer\n",
+        // 리뷰 R1: 「connect to host」 없이 그 글로 끝나는 줄.
+        "ssh: getaddrinfo: Undefined error: 0\n",
+        // 리뷰 R2: 원격 배너가 그 줄을 흉내 내도 ssh 의 마지막 오류가 다르면 그대로.
+        "ssh: connect to host mini port 22: Undefined error: 0\nConnection closed by 192.168.0.236 port 22\n",
     ] {
         let e = connect(other);
         assert_eq!(e.kind, RemoteFailureKind::Ssh, "{other:?}");
         assert_eq!(e.message, "ssh could not connect");
     }
+    // 리뷰 R2: 로그인 실패가 먼저다 — 같은 stderr 에 그 줄이 있어도 `Permission denied` 면 `Auth`.
+    let e = connect(
+        "ssh: connect to host mini port 22: Undefined error: 0\ndev@mini: Permission denied (password).\n",
+    );
+    assert_eq!(e.kind, RemoteFailureKind::Auth);
 }
 
 #[cfg(test)]

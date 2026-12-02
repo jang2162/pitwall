@@ -117,7 +117,8 @@ fn expand_home_in<'a>(path: &'a Path, home: Option<&Path>) -> Cow<'a, Path> {
     let (Some(rest), Some(home)) = (rest, home) else {
         return Cow::Borrowed(path);
     };
-    if home.as_os_str().is_empty() || !home.is_absolute() {
+    // 빈 홈도 절대 경로가 아니라 여기서 걸린다.
+    if !home.is_absolute() {
         return Cow::Borrowed(path);
     }
     let rest = Path::new(rest);

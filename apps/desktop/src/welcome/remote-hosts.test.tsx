@@ -21,11 +21,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
+import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { stageMarks } from "./remote-hosts";
+import { welcomeStrings } from "./strings";
 import type { WelcomeNative } from "./native";
 
 declare global {
@@ -269,6 +271,7 @@ function mini(
     lastLink: null,
     via: null,
     directTried: false,
+    directStood: false,
     directPort: 7420,
     ssh: true,
   };
@@ -446,7 +449,7 @@ it("asks the remote ssh host key question with 취소 focused first and answers 
 });
 
 it("marks the stages from the status", () => {
-  const overSsh = { directTried: false, via: "ssh" } as const;
+  const overSsh = { directTried: false, directStood: false };
   // 직접 연결을 해 보지 않고 SSH 로 붙었다 — 직접 연결은 ✓ 가 아니다(M7-30).
   expect(stageMarks({ state: "connected", machine: "m" }, overSsh)).toEqual({
     direct: "skipped",
@@ -457,17 +460,21 @@ it("marks the stages from the status", () => {
   });
   // 해 보았으나 서지 않아 SSH 로 넘어갔다.
   expect(
-    stageMarks({ state: "connected", machine: "m" }, { directTried: true, via: "ssh" }),
+    stageMarks({ state: "connected", machine: "m" }, { directTried: true, directStood: false }),
   ).toMatchObject({ direct: "fellBack", ssh: "done" });
   expect(
-    stageMarks({ state: "connecting", stage: "install" }, { directTried: true, via: null }),
+    stageMarks(
+      { state: "connecting", stage: "install" },
+      { directTried: true, directStood: false },
+    ),
   ).toMatchObject({ direct: "fellBack", ssh: "done", install: "active" });
   expect(
-    stageMarks({ state: "connecting", stage: "ssh" }, { directTried: false, via: null }).direct,
+    stageMarks({ state: "connecting", stage: "ssh" }, { directTried: false, directStood: false })
+      .direct,
   ).toBe("skipped");
   // 직접 연결로 붙었다 — SSH · 설치 · 데몬은 거치지 않았다.
   expect(
-    stageMarks({ state: "resuming", machine: "m" }, { directTried: true, via: "direct" }),
+    stageMarks({ state: "resuming", machine: "m" }, { directTried: true, directStood: true }),
   ).toEqual({
     direct: "done",
     ssh: "skipped",
@@ -475,9 +482,32 @@ it("marks the stages from the status", () => {
     daemon: "skipped",
     handshake: "done",
   });
+  // 리뷰 F1: 직접 연결로 선 뒤의 실패(링크 닫힘 · 이미 다른 이름으로 붙은 머신)도 직접 연결은 ✓, SSH 쪽은 거치지 않았다.
+  const stoodDirect = { directTried: true, directStood: true };
+  for (const status of [
+    {
+      state: "reconnecting",
+      attempt: 1,
+      retryInMs: 1000,
+      error: { stage: "handshake", kind: "link", message: "the link closed" },
+    },
+    {
+      state: "disconnected",
+      byUser: false,
+      error: { stage: "handshake", kind: "alreadyConnected", message: "x" },
+    },
+  ] satisfies RemoteStatus[])
+    expect(stageMarks(status, stoodDirect)).toEqual({
+      direct: "done",
+      ssh: "skipped",
+      install: "skipped",
+      daemon: "skipped",
+      handshake: "failed",
+    });
   // 직접 연결 단계에서의 실패 · 진행은 그대로.
   expect(
-    stageMarks({ state: "connecting", stage: "direct" }, { directTried: true, via: null }).direct,
+    stageMarks({ state: "connecting", stage: "direct" }, { directTried: true, directStood: false })
+      .direct,
   ).toBe("active");
   expect(
     stageMarks(
@@ -486,7 +516,7 @@ it("marks the stages from the status", () => {
         byUser: false,
         error: { stage: "direct", kind: "link", message: "x" },
       },
-      { directTried: true, via: null },
+      { directTried: true, directStood: false },
     ).direct,
   ).toBe("failed");
   expect(
@@ -517,7 +547,7 @@ it("does not tick a direct connection that was not tried", async () => {
   root = undefined;
   document.body.innerHTML = "";
   host.connects.clear();
-  host.hosts = [{ ...mini(), via: "direct", directTried: true }];
+  host.hosts = [{ ...mini(), via: "direct", directTried: true, directStood: true }];
   await connectMini();
   expect(stageMark("direct")).toBe("done");
   expect(document.querySelector("[data-stage=direct]")!.textContent).toContain("✓");
@@ -542,6 +572,15 @@ it("tells the person to allow the local network when macOS blocked it", async ()
   expect(said).toContain("SSH 단계에서 실패");
   expect(said).toContain("개인정보 보호 및 보안 → 로컬 네트워크");
   expect(button("다시 시도")).toBeDefined();
+});
+
+// 리뷰 R5: en 문장도 할 일(설정 경로)을 말한다.
+it("names the Local Network setting in English too", () => {
+  const T = welcomeStrings(bundledTranslator("en")).remote;
+  expect(T.failure.localNetworkBlocked).toContain(
+    "System Settings → Privacy & Security → Local Network",
+  );
+  expect(T.stageFellBack).toContain("moved on to SSH");
 });
 
 const OLD: RemoteOldRelay = {

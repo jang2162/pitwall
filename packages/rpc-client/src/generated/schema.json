@@ -47030,6 +47030,11 @@
                   "null"
                 ]
               },
+              "directStood": {
+                "default": false,
+                "description": "마지막(또는 지금) 붙기에서 직접 연결 링크가 섰나 — 선 뒤에 실패해도(링크 닫힘 · 이미 붙은 머신) 참이다. 진단 칸이 그\n붙기에서 거치지 않은 SSH 단계를 ✓ 로 보이지 않게(18-m7-plan M7-30 리뷰 F1).",
+                "type": "boolean"
+              },
               "directTried": {
                 "default": false,
                 "description": "마지막(또는 지금) 붙기에서 직접 연결을 해 보았나(18-m7-plan M7-30). 진단 칸이 해 보지 않은 「직접 연결」 을 ✓ 로 보이지\n않게 — 아는 직접 연결 주소가 없으면 QUIC 없이 SSH 로 바로 간다(M7-24 리뷰 F3).",
@@ -47109,6 +47114,7 @@
               "lastLink",
               "via",
               "directTried",
+              "directStood",
               "directPort",
               "ssh"
             ],

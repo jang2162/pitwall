@@ -51,18 +51,20 @@ export const STAGES: readonly RemoteStage[] = ["direct", "ssh", "install", "daem
  * 서지 않아 SSH 로 넘어간 직접 연결이다(18-m7-plan M7-30 — 해 보지 않은 단계를 ✓ 로 보이지 않는다). */
 export type StageMark = "done" | "active" | "failed" | "pending" | "skipped" | "fellBack";
 
-/** 이번 붙기가 지난 길: 직접 연결을 해 보았나(`RemoteHostInfo.directTried`)와 붙었으면 무엇으로(`via`). */
-export type StagePath = { directTried: boolean; via: RemoteVia | null };
+/** 이번 붙기가 지난 길: 직접 연결을 해 보았나(`RemoteHostInfo.directTried`), 직접 연결 링크가 섰나(`directStood` — 선 뒤에 링크가
+ * 닫히거나 핸드셰이크 뒤에 거절돼도 참, M7-30 리뷰 F1). */
+export type StagePath = { directTried: boolean; directStood: boolean };
 
 /** 상태에서 단계마다의 표시: 지금 단계 앞은 끝남, 실패한 단계는 실패. 다만 해 보지 않은 단계는 끝남이 아니다(`path`). */
 export function stageMarks(status: RemoteStatus, path: StagePath): Record<RemoteStage, StageMark> {
   const marks = byStatus(status);
   if (marks.direct === "done") {
-    const direct =
-      (status.state === "connected" || status.state === "resuming") && path.via === "direct";
-    marks.direct = !path.directTried ? "skipped" : direct ? "done" : "fellBack";
-    if (path.directTried && direct)
-      for (const stage of ["ssh", "install", "daemon"] as const) marks[stage] = "skipped";
+    const stood = path.directTried && path.directStood;
+    marks.direct = !path.directTried ? "skipped" : stood ? "done" : "fellBack";
+    // 직접 연결로 섰으면 SSH 쪽 단계는 거치지 않았다(그 뒤의 실패 · 진행과 무관하게).
+    if (stood)
+      for (const stage of ["ssh", "install", "daemon"] as const)
+        if (marks[stage] === "done") marks[stage] = "skipped";
   }
   return marks;
 }
@@ -383,6 +385,7 @@ function HostRow({
     new Intl.DateTimeFormat(locales[0], { dateStyle: "short", timeStyle: "short" }).format(at);
   const target = `${host.user ? `${host.user}@` : ""}${host.host}${host.port ? `:${host.port}` : ""}`;
   const directTried = host.directTried ?? false;
+  const directStood = host.directStood ?? false;
   const failed =
     (status.state === "disconnected" && status.error !== null) || status.state === "reconnecting";
   const live =
@@ -463,7 +466,7 @@ function HostRow({
       {using && live && holdsAfterDisconnect(status) && (
         <span className="text-[11px] text-ui-muted-foreground">{T.disconnectHolds}</span>
       )}
-      <Stages status={status} path={{ directTried, via }} T={T} />
+      <Stages status={status} path={{ directTried, directStood }} T={T} />
       {using && status.state === "connected" && (
         <Relays name={host.name} canResident={host.ssh} T={T} onError={onError} />
       )}

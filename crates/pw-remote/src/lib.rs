@@ -341,6 +341,8 @@ struct Slot {
     via: Option<RemoteVia>,
     /// 마지막(또는 지금) 붙기에서 직접 연결을 해 보았나(18-m7-plan M7-30 — 진단 칸). 붙기 한 번마다 거짓에서 시작한다.
     direct_tried: bool,
+    /// 그 붙기에서 직접 연결 링크가 섰나(M7-30 리뷰 F1 — 선 뒤의 실패에도 참). `direct_tried` 와 같이 붙기마다 거짓에서.
+    direct_stood: bool,
 }
 
 impl Slot {
@@ -358,6 +360,7 @@ impl Slot {
             forwarder: None,
             via: None,
             direct_tried: false,
+            direct_stood: false,
         }
     }
 }
@@ -609,7 +612,7 @@ impl RemoteHosts {
             .map(|e| {
                 let (machine, last_link) = self.last_link(&e.name);
                 let status = self.status(&e.name);
-                let (via, direct_tried) = {
+                let (via, direct_tried, direct_stood) = {
                     let slots = lock(&self.inner.slots);
                     let slot = slots.get(&e.name);
                     let via = match status {
@@ -618,12 +621,17 @@ impl RemoteHosts {
                         }
                         _ => None,
                     };
-                    (via, slot.is_some_and(|s| s.direct_tried))
+                    (
+                        via,
+                        slot.is_some_and(|s| s.direct_tried),
+                        slot.is_some_and(|s| s.direct_stood),
+                    )
                 };
                 RemoteHostInfo {
                     status,
                     via,
                     direct_tried,
+                    direct_stood,
                     direct_port: e.direct,
                     ssh: e.ssh,
                     name: e.name,
@@ -864,6 +872,7 @@ impl RemoteHosts {
                     status,
                     via,
                     direct_tried: slot.direct_tried,
+                    direct_stood: slot.direct_stood,
                 },
             );
         }
@@ -895,7 +904,9 @@ impl RemoteHosts {
             driver.abort();
         }
         let generation = slot.generation;
+        // 첫 `connecting` 알림이 지난 붙기의 길을 싣지 않게(아래 `attempt` 의 되돌림은 알림을 내지 않는다).
         slot.direct_tried = false;
+        slot.direct_stood = false;
         self.set_status(
             name,
             slot,
@@ -1054,6 +1065,7 @@ impl RemoteHosts {
         // 직접 연결 시도 여부는 붙기 한 번마다 새로 — 지난 바퀴의 시도가 이번 진단 칸에 남지 않게(다음 단계 알림이 실어 낸다).
         self.update(name, generation, |slot| {
             slot.direct_tried = false;
+            slot.direct_stood = false;
             None
         });
         let _attempting = Attempting::new(self);
@@ -1084,6 +1096,7 @@ impl RemoteHosts {
             Progress::Via(via) => {
                 self.update(name, generation, |slot| {
                     slot.via = Some(via);
+                    slot.direct_stood = via == RemoteVia::Direct;
                     None
                 });
                 self.note(

@@ -101,6 +101,52 @@ fn agent() -> Caller {
     Caller::agent(Role::Owner)
 }
 
+/// M7-30 리뷰 F2: `worktree: "~/…"` 는 이 Host 의 홈으로 펼친 꼭대기를 창 요청에 싣는다 — 판정과 창 요청이 같은 값을 쓴다.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_tilde_worktree_opens_with_the_expanded_top() {
+    use crate::config::gitdir::tests::fake_repo;
+    let tmp = tempfile::tempdir().unwrap();
+    let base = normalize(tmp.path()).unwrap();
+    // SAFETY: 이 시험은 제 프로세스에서 돈다(nextest). 홈을 읽는 다른 스레드가 아직 없다.
+    unsafe { std::env::set_var("HOME", &base) };
+    let (main, wt) = fake_repo(&base);
+    let (main, wt) = (normalize(&main).unwrap(), normalize(&wt).unwrap());
+    let requests = OpenRequests::default();
+    let opener = Arc::new(FakeOpener::default());
+    requests.attach(opener.clone());
+    let host = LocalHost::builder("local")
+        .config(AppPaths::under(&base.join("app")))
+        .open_requests(requests)
+        .build();
+    let id = host
+        .registry()
+        .unwrap()
+        .create(NewProject {
+            root: main.clone(),
+            ..NewProject::default()
+        })
+        .unwrap()
+        .id;
+    let rel = wt.strip_prefix(&base).unwrap().display().to_string();
+    let mut conn = Conn::open(&host, agent()).await;
+    conn.call(json!({ "projectId": id, "worktree": format!("~/{rel}") }))
+        .await
+        .unwrap();
+    let taken = opener.taken();
+    assert_eq!(taken.len(), 1);
+    assert_eq!(
+        taken[0].worktree.as_deref(),
+        Some(wt.display().to_string().as_str())
+    );
+    // 펼친 뒤에도 워크트리가 아니면 거절이다.
+    assert!(
+        conn.call(json!({ "projectId": id, "worktree": "~" }))
+            .await
+            .is_err()
+    );
+}
+
 #[tokio::test]
 async fn a_request_inside_the_root_lands_in_the_openers_queue() {
     let f = fixture();

@@ -113,7 +113,7 @@ welcome-remote-stage-install = 설치
 welcome-remote-stage-daemon = 데몬
 welcome-remote-stage-handshake = 핸드셰이크
 welcome-remote-stage-skipped = 이번 연결에서 해 보지 않았다
-welcome-remote-stage-fell-back = 해 보았으나 서지 않아 SSH 로 붙었다
+welcome-remote-stage-fell-back = 해 보았으나 서지 않아 SSH 로 넘어갔다
 welcome-remote-status-idle = 끊김
 welcome-remote-status-by-user = 끊음
 # $stage: 지금 단계 이름

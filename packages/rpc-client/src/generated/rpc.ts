@@ -9890,6 +9890,11 @@ export type RemoteHostInfo = {
 	 *  않게 — 아는 직접 연결 주소가 없으면 QUIC 없이 SSH 로 바로 간다(M7-24 리뷰 F3).
 	 */
 	directTried?: boolean,
+	/**
+	 *  마지막(또는 지금) 붙기에서 직접 연결 링크가 섰나 — 선 뒤에 실패해도(링크 닫힘 · 이미 붙은 머신) 참이다. 진단 칸이 그
+	 *  붙기에서 거치지 않은 SSH 단계를 ✓ 로 보이지 않게(18-m7-plan M7-30 리뷰 F1).
+	 */
+	directStood?: boolean,
 	/**  직접 연결의 포트(해 보지 않으면 `null`). */
 	directPort?: number | null,
 	/**  SSH 로 붙을 수 있는가(`false` 면 직접 연결만 — 코드로 페어링한 수동 배치 Relay). */

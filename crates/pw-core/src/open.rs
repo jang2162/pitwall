@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::registry::Registry;
 use crate::registry::agent::agent_grant;
-use crate::registry::path::{WorktreeRootError, normalize, worktree_root};
+use crate::registry::path::{WorktreeRootError, expand_home, normalize, worktree_root};
 
 pub mod desks;
 
@@ -257,9 +257,12 @@ pub fn prepare(
     let grant = agent_grant(scope, registry, &params.project_id)?;
     let project = grant.project();
     let worktree = params.worktree.as_deref().filter(|w| !w.is_empty());
-    let root = match worktree {
+    // 앞의 `~` 는 한 번만 펼쳐 판정 · 창 요청 둘 다에 그 값을 쓴다 — 원문을 다시 정규화하면 판정이 받은 `~/…` 를 아래에서
+    // 「절대 경로 아님」 으로 거절한다(18-m7-plan M7-30 리뷰 F2).
+    let expanded = worktree.map(|top| (top, expand_home(Path::new(top)).into_owned()));
+    let root = match &expanded {
         None => project.root().to_path_buf(),
-        Some(top) => worktree_root(project.root(), Path::new(top)).map_err(|e| match e {
+        Some((top, path)) => worktree_root(project.root(), path).map_err(|e| match e {
             WorktreeRootError::Relative => {
                 RpcError::invalid_params(format!("worktree `{top}` must be an absolute path"))
             }
@@ -281,8 +284,8 @@ pub fn prepare(
     }
     let file = path.map(|p| inside(&root, p)).transpose()?;
     // 창은 워크트리 꼭대기를 받는다(`ActiveWorktree.top`). 정규화해 둔다 — 상대 경로는 위에서 거절됐다.
-    let worktree = worktree
-        .map(|top| normalize(Path::new(top)).map(|t| t.display().to_string()))
+    let worktree = expanded
+        .map(|(_, path)| normalize(&path).map(|t| t.display().to_string()))
         .transpose()
         .map_err(|_| RpcError::invalid_params("worktree must be an absolute path"))?;
     Ok(OpenRequest {
