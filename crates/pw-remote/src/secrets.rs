@@ -9,7 +9,7 @@
 //! - **청이 댄 그 창 요청 하나에만 답한다**(18-m7-plan M7-12 리뷰 F1). Relay 는 청에 그 비밀을 부른 창의 요청(창 label · 요청
 //!   id — `pw_rpc::current_call`)을 싣는다. [`SecretDesk::gate`] 가 원격 Host 를 감싸, 그 머신의 프로젝트로 연 창 연결(`Project`
 //!   범위 · 창 label 이 있는 것)이 보내는 요청 가운데 **비밀이 필요한 메서드**([`SECRET_FLOWS`] — 연결 열기 · 연결 시험 · 탐색 ·
-//!   쪽 읽기 · 비밀 넣기 · 지우기 · 연결 지우기)만, 아직 답이 오지 않은 동안 센다([`Flights`]). 답하는 것은 ① 그 요청이 지금
+//!   쪽 읽기 · `sql` 실행 구성 · 비밀 넣기 · 지우기 · 연결 지우기)만, 아직 답이 오지 않은 동안 센다([`Flights`]). 답하는 것은 ① 그 요청이 지금
 //!   기다리는 중이고 ② 표에 있는 메서드이고 ③ 청의 연결이 그 요청의 연결이고 ④ 청의 종류(읽기 · 두기 · 지우기)가 그 메서드의
 //!   것이고 ⑤ 그 요청이 아직 청을 쓰지 않았고(한 번) ⑥ 보낸 지 [`FLIGHT_LIMIT`] 안일 때뿐이다. 창이 저절로 보내는 읽기
 //!   (`db.connection.get` · `db.connection.marks` 등)는 표에 없어 Relay 가 그 답을 붙잡아도 아무 청도 열지 못한다. 에이전트 범위 ·
@@ -74,6 +74,9 @@ pub const SECRET_FLOWS: &[(&str, SecretUse)] = &[
     ("db.secret.set", SecretUse::Store),
     ("db.secret.clear", SecretUse::Remove),
     ("db.connection.delete", SecretUse::Remove),
+    // 실행 구성의 `sql`(18-m7-plan M7-33 · 판정 7.5-2): 사람이 창에서 돌리는 그 구성의 연결 하나(`connectionId` — Host 가 구성과
+    // 견준다). 에이전트의 `run.tool.start` 는 에이전트 범위라 세지 않는다.
+    ("run.sql.start", SecretUse::Read),
 ];
 
 /// 요청 하나가 청을 열 수 있는 시간(요청을 보낸 뒤). Relay 가 답을 붙잡아 기다림을 늘려도 이 뒤에는 열지 않는다.

@@ -1058,7 +1058,7 @@ async fn a_session_allowance_for_a_persons_sql_run_reaches_only_that_content() {
         .window_call(
             &alpha,
             "run.sql.start",
-            json!({ "projectId": alpha, "configId": "seed" }),
+            json!({ "projectId": alpha, "configId": "seed", "connectionId": "lite" }),
         )
         .await
         .unwrap();

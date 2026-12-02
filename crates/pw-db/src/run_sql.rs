@@ -504,6 +504,10 @@ pub struct RunSqlStartParams {
     pub worktree: Option<String>,
     /// `sql` 구성 id(`.pitwall/run/<id>.toml`).
     pub config_id: String,
+    /// 그 구성의 연결(`connection`). Host 는 구성을 읽어 이 값과 견주고 다르면 연결하지 않고 invalid params 다. 원격 체크아웃이면
+    /// Desktop 의 비밀 관문(`pw_remote::secrets::SECRET_FLOWS` — 18-m7-plan M7-33)이 이 칸으로 이 요청이 열 연결을 알아, 그 연결의
+    /// 비밀 읽기 하나에만 답한다.
+    pub connection_id: String,
     /// 앞 호출의 `3001` 을 사람이 확인한 증거(`risk-confirm.tsx` 가 돌려준 그대로).
     #[serde(default)]
     pub confirmed: Option<DbConfirmed>,
@@ -1306,11 +1310,12 @@ async fn start_from_window(
     window: Option<String>,
     params: RunSqlStartParams,
 ) -> Result<RunInfo, RpcError> {
-    let (s, project, worktree, id) = (
+    let (s, project, worktree, id, connection) = (
         Arc::clone(sessions),
         params.project_id.clone(),
         params.worktree.clone(),
         params.config_id.clone(),
+        params.connection_id.clone(),
     );
     // 미신뢰 프로젝트는 구성을 읽기 전에 거절한다(연결하지 않는다 — M6-P6).
     let target = blocking(move || {
@@ -1342,13 +1347,21 @@ async fn start_from_window(
                 "run config `{id}` runs other configurations first (`before`); start it with run.start"
             )));
         }
-        SqlRunTarget::of(&project.id, worktree.as_deref(), &loaded.id, &loaded.config).ok_or_else(
-            || {
-                RpcError::invalid_params(format!(
-                    "run config `{id}` is not an sql configuration; start it with run.start"
-                ))
-            },
-        )
+        let target =
+            SqlRunTarget::of(&project.id, worktree.as_deref(), &loaded.id, &loaded.config)
+                .ok_or_else(|| {
+                    RpcError::invalid_params(format!(
+                        "run config `{id}` is not an sql configuration; start it with run.start"
+                    ))
+                })?;
+        // 창이 실은 연결이 구성의 연결이어야 한다(M7-33) — 원격 Desktop 은 실린 연결의 비밀에만 답하므로, 다르면 열기 전에 알린다.
+        if target.connection != connection {
+            return Err(RpcError::invalid_params(format!(
+                "run config `{id}` runs on connection `{}`, not `{connection}`",
+                target.connection
+            )));
+        }
+        Ok(target)
     })
     .await?;
     let plan = sessions.plan_sql_run(&grant, &target).await?;

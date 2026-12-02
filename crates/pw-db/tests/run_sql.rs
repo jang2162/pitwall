@@ -105,7 +105,19 @@ impl Env {
         id: &str,
         confirmed: Option<Value>,
     ) -> Result<Value, RpcError> {
-        let mut params = json!({ "projectId": self.f.id, "configId": id });
+        // 창은 그 구성의 연결을 싣는다(M7-33) — 구성 파일의 `connection`(없으면 `dev`).
+        let connection = fs::read_to_string(self.f.root.join(format!(".pitwall/run/{id}.toml")))
+            .ok()
+            .and_then(|text| {
+                text.lines().find_map(|line| {
+                    line.strip_prefix("connection = \"")
+                        .and_then(|rest| rest.strip_suffix('"'))
+                        .map(str::to_owned)
+                })
+            })
+            .unwrap_or_else(|| "dev".to_owned());
+        let mut params =
+            json!({ "projectId": self.f.id, "configId": id, "connectionId": connection });
         if let Some(c) = confirmed {
             params["confirmed"] = c;
         }

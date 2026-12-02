@@ -410,6 +410,35 @@ it("shows unseen content before running it, Cancel focused first, and runs with 
   void dialog;
 });
 
+it("runs an sql configuration with its connection, so a remote desktop answers that connection's secret (M7-33)", async () => {
+  host.list = {
+    ...structuredClone(LIST),
+    configs: [
+      {
+        id: "seed",
+        config: {
+          name: "Seed",
+          type: "sql",
+          connection: "lite",
+          files: ["seed.sql"],
+          env: {},
+          envFile: [],
+        },
+        layers: [{ origin: "shared", path: "/main/.pitwall/run/seed.toml" }],
+      },
+    ],
+  };
+  await mount();
+  host.handlers["run.sql.start"] = () => ({
+    result: runInfo({ runId: "r7", config: "seed", name: "Seed" }),
+  });
+  await click(byTestId("run-start"));
+  expect(calls("run.start")).toEqual([]);
+  expect(calls("run.sql.start").map((c) => c.params)).toEqual([
+    { projectId: "p1", worktree: null, configId: "seed", connectionId: "lite", confirmed: null },
+  ]);
+});
+
 it("asks the same question when a tab reruns changed content", async () => {
   await mount();
   host.handlers["run.restart"] = (p) =>

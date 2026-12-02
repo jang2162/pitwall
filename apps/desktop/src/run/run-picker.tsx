@@ -128,7 +128,8 @@ function useLauncher(
         if (entry.config.type === "sql" && (entry.config.before ?? []).length === 0) {
           const started = await startSqlRun(
             (params) => client.call("run.sql.start", params),
-            { projectId, worktree, configId: entry.id },
+            // 구성의 연결을 싣는다 — 원격 체크아웃이면 Desktop 의 비밀 관문이 이 연결의 비밀에만 답한다(M7-33).
+            { projectId, worktree, configId: entry.id, connectionId: entry.config.connection },
             risk.confirm,
           );
           run = started.kind === "started" ? started.run : undefined;

@@ -63,6 +63,13 @@ rpc_method! {
         result: Vec<Option<String>>,
         tier: Read,
     }
+
+    /// 시험용(사람이 `sql` 실행 구성을 돌리는 요청 자리 — M7-33).
+    ProbeSqlRun: "run.sql.start" {
+        params: ProbeParams,
+        result: Vec<Option<String>>,
+        tier: Read,
+    }
 }
 
 type ProbeFuture = std::pin::Pin<
@@ -113,7 +120,8 @@ pub(crate) fn relay_host(id: &str, secrets: &DesktopSecrets) -> LocalHost {
             router
                 .unary(ProbeOpen, probe_handler(s.clone()))
                 .unary(ProbeMarks, probe_handler(s.clone()))
-                .unary(ProbeClear, probe_handler(s));
+                .unary(ProbeClear, probe_handler(s.clone()))
+                .unary(ProbeSqlRun, probe_handler(s));
         })
         .build()
 }
@@ -367,6 +375,58 @@ async fn another_machine_link_gets_none_of_this_machines_secrets() {
     assert_eq!(probe(&b.gated, window(), "dev", "dev").await, json!([null]));
     let a = setup(A, store_with(&entries)).await;
     assert_eq!(probe(&a.gated, window(), "dev", "dev").await, json!([ITEM]));
+}
+
+/// M7-33(판정 7.5-2): 창이 돌리는 `sql` 실행 구성(`run.sql.start` — 실은 `connectionId` 가 그 구성의 연결)은 그 연결의 비밀 읽기
+/// 하나를 연다. 그 실행의 머신 링크로만 간다 — 다른 머신(B)으로 증명된 링크의 같은 요청은 A 의 비밀을 받지 못한다. 다른 연결의
+/// 청 · 지우기 청 · 두 번째 청 · 에이전트 범위(MCP `run_start` 가 그 Relay 에 보내는 흐름)는 열지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_window_sql_run_reads_only_its_connections_secret_on_its_machine() {
+    let run = |host: &Arc<dyn Host>, caller: Caller, connection: &'static str, extra: Value| {
+        let host = Arc::clone(host);
+        async move { probe_with(&host, caller, "run.sql.start", connection, "dev", extra).await }
+    };
+    let a = setup(A, a_dev()).await;
+    assert_eq!(
+        run(&a.gated, window(), "dev", Value::Null).await,
+        json!([ITEM])
+    );
+    assert!(a.flights.is_empty());
+    // 실은 연결이 아닌 연결의 비밀 · 지우기 · 두 번째 청은 거절.
+    assert_eq!(
+        run(&a.gated, window(), "other", Value::Null).await,
+        json!([null])
+    );
+    let remove = run(&a.gated, window(), "dev", json!({ "op": "remove" }));
+    assert_eq!(remove.await, json!([null]));
+    let twice = run(&a.gated, window(), "dev", json!({ "times": 2 }));
+    assert_eq!(twice.await, json!([ITEM, null]));
+    let agent = Caller {
+        role: Role::Owner,
+        scope: ConnectionScope::Agent,
+        window: Some(LABEL.into()),
+    };
+    assert_eq!(
+        run(&a.gated, agent, "dev", Value::Null).await,
+        json!([null])
+    );
+    assert_eq!(
+        a.store
+            .raw(&machine_account(A, P, "dev", DbSecretKey::Password))
+            .as_deref(),
+        Some(ITEM)
+    );
+
+    // 같은 Desktop 의 키체인(A 의 비밀 · 로컬 비밀)을 다른 머신 B 의 링크로 — 같은 창 · 프로젝트 · 연결을 대도 받지 못한다.
+    let entries = [
+        (machine_account(A, P, "dev", DbSecretKey::Password), ITEM),
+        (account(P, "dev", DbSecretKey::Password), "local-item"),
+    ];
+    let b = setup(B, store_with(&entries)).await;
+    assert_eq!(
+        run(&b.gated, window(), "dev", Value::Null).await,
+        json!([null])
+    );
 }
 
 fn request(id: u64, op: SecretRequestOp) -> SecretRequest {
@@ -694,6 +754,7 @@ fn the_secret_flows_are_exactly_these() {
             ("db.secret.set", Store),
             ("db.secret.clear", Remove),
             ("db.connection.delete", Remove),
+            ("run.sql.start", Read),
         ]
     );
 }

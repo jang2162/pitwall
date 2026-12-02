@@ -90,10 +90,14 @@ it("asks, then calls again with the person's confirmation", async () => {
     return RUN;
   };
   const questions: RiskConfirmQuestion[] = [];
-  const started = await startSqlRun(call, { projectId: "p", configId: "seed" }, async (q) => {
-    questions.push(q);
-    return { grade: q.request.grade, statementsHash: q.request.statementsHash, name: "Prod" };
-  });
+  const started = await startSqlRun(
+    call,
+    { projectId: "p", configId: "seed", connectionId: "prod" },
+    async (q) => {
+      questions.push(q);
+      return { grade: q.request.grade, statementsHash: q.request.statementsHash, name: "Prod" };
+    },
+  );
   expect(started).toEqual({ kind: "started", run: RUN });
   expect(questions).toHaveLength(1);
   expect(calls[0]?.confirmed).toBe(null);
@@ -113,10 +117,14 @@ it("a file changed after the confirmation asks again with the new contents", asy
     return RUN;
   };
   const hashes: string[] = [];
-  const started = await startSqlRun(call, { projectId: "p", configId: "seed" }, async (q) => {
-    hashes.push(q.request.statementsHash);
-    return { grade: q.request.grade, statementsHash: q.request.statementsHash, name: "Prod" };
-  });
+  const started = await startSqlRun(
+    call,
+    { projectId: "p", configId: "seed", connectionId: "prod" },
+    async (q) => {
+      hashes.push(q.request.statementsHash);
+      return { grade: q.request.grade, statementsHash: q.request.statementsHash, name: "Prod" };
+    },
+  );
   expect(started.kind).toBe("started");
   expect(hashes).toEqual(["h-1", "h-2"]);
 });
@@ -129,7 +137,7 @@ it("cancelling the question does not run it", async () => {
   };
   const started = await startSqlRun(
     call,
-    { projectId: "p", configId: "seed" },
+    { projectId: "p", configId: "seed", connectionId: "prod" },
     async () => undefined,
   );
   expect(started).toEqual({ kind: "cancelled" });
@@ -147,7 +155,7 @@ it("other refusals are thrown as they are", async () => {
       async () => {
         throw refusal;
       },
-      { projectId: "p", configId: "seed" },
+      { projectId: "p", configId: "seed", connectionId: "prod" },
       async () => undefined,
     ),
   ).rejects.toBe(refusal);
@@ -169,7 +177,7 @@ it("the question opens the SQL console's risk dialog, with the connection name t
           if (n === 1) throw confirmError(asked());
           return RUN;
         },
-        { projectId: "p", configId: "seed" },
+        { projectId: "p", configId: "seed", connectionId: "prod" },
         risk.confirm,
       ).then((r) => results.push(r));
       // eslint-disable-next-line react-hooks/exhaustive-deps

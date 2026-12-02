@@ -10755,6 +10755,12 @@ export type RunSqlStartParams = {
 	worktree?: string | null,
 	/**  `sql` 구성 id(`.pitwall/run/<id>.toml`). */
 	configId: string,
+	/**
+	 *  그 구성의 연결(`connection`). Host 는 구성을 읽어 이 값과 견주고 다르면 연결하지 않고 invalid params 다. 원격 체크아웃이면
+	 *  Desktop 의 비밀 관문(`pw_remote::secrets::SECRET_FLOWS` — 18-m7-plan M7-33)이 이 칸으로 이 요청이 열 연결을 알아, 그 연결의
+	 *  비밀 읽기 하나에만 답한다.
+	 */
+	connectionId: string,
 	/**  앞 호출의 `3001` 을 사람이 확인한 증거(`risk-confirm.tsx` 가 돌려준 그대로). */
 	confirmed?: DbConfirmed | null,
 };

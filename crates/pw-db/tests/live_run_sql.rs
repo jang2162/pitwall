@@ -77,7 +77,7 @@ fn config(f: &Fixture, id: &str, files: &[(&str, String)], transaction: &str) {
 
 /// 사람이 돌린다(확인을 물으면 받은 해시로 한 번 확인한다). 끝날 때까지 기다려 콘솔 글.
 async fn run(f: &Fixture, w: &mut Conn, runs: &Runs, id: &str) -> String {
-    let params = json!({ "projectId": f.id, "configId": id });
+    let params = json!({ "projectId": f.id, "configId": id, "connectionId": "dev" });
     let info = match w.call("run.sql.start", params.clone()).await {
         Ok(info) => info,
         Err(asked) if asked.code == code::CONFIRM_REQUIRED => {
