@@ -1,0 +1,134 @@
+{
+  "started": "2026-12-02T02:57:44.067Z",
+  "commit": "11f71b54607db75ef590228c65ef1a243baebc6b",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-02T02:59:49.979Z",
+      "loadAtStart": [
+        3.95,
+        5.32,
+        3.86
+      ],
+      "waitedSecs": 91,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 90,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 335,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "--label",
+        "default bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-2026-12-02-115744"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T03:03:04.488Z",
+      "loadAtEnd": "{ 1.79 4.25 3.61 }"
+    },
+    {
+      "kind": "idle-procs",
+      "startedAt": "2026-12-02T03:03:04.491Z",
+      "loadAtStart": [
+        1.79,
+        4.25,
+        3.61
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 28,
+          "pid": 424,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 439,
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-idle-procs-2026-12-02-115744"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T03:05:07.553Z",
+      "loadAtEnd": "{ 1.42 3.30 3.32 }"
+    },
+    {
+      "kind": "idle-remote",
+      "startedAt": "2026-12-02T03:05:07.556Z",
+      "loadAtStart": [
+        1.42,
+        3.3,
+        3.32
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 562,
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--remote-host",
+        "perf-remote.invalid",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-idle-remote-2026-12-02-115744"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T03:07:10.195Z",
+      "loadAtEnd": "{ 1.34 2.68 3.07 }"
+    }
+  ],
+  "ended": "2026-12-02T03:07:10.197Z"
+}

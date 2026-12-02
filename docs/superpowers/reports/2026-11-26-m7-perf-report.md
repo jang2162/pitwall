@@ -1,15 +1,18 @@
-# M7 성능 · 가벼움 확인 — M7-26 (초안, 2단계)
+# M7 성능 · 가벼움 확인 — M7-26 (초안, 3단계)
 
 이 문서는 잰 시점의 기록이다. 측정 방법은 `CONTRIBUTING.md` 「성능 기준선」 의 「M7 측정」(`mise run perf-m7` — `scripts/perf-m7.mjs`), 완료 기준은 `docs/design/18-m7-plan.md` 의 M7-26 행, 견줄 값은 ① M6 끝 측정 [`2026-11-19-m6-perf-report.md`](2026-11-19-m6-perf-report.md) · M5 끝 표, ② 메인 판정 M7-P13 의 출발값이다.
 
 **1단계(2026-11-26)에서 잰 것은 ② Linux(relay-live 컨테이너)와 ⑤(같은 컨테이너)뿐이다. 2단계(같은 날)는 맥미니(LAN SSH)를 대상으로 ② macOS · ⑤ 를 재고, ③ · ④ 의 앱 안 시나리오를 짓고 한 번 돌려 보았다.** ① 은 이 기기가 기준선 조건이 아니라 재지 않았고, ③ · ④ 의 원격 값은 아직 없다 — 앱 안 단계가 체크아웃 바꾸기에서 멈췄고, 고친 뒤 다시 돌리려 하자 macOS 「로컬 네트워크」 허용이 풀려 앱의 ssh 가 맥미니에 붙지 못했다(§6).
 
+**3단계(2026-12-02)는 ① 을 기준선 조건에서 재고(§7), ③ · ④ 를 맥미니에 NetBird(WireGuard 터널) 경유 SSH 로 한 회씩 돌렸다(§8).** ① 콜드 스타트는 M6 끝 안, **유휴 메모리는 M6 끝 값을 넘어 「실패」** 로 적는다(원인 §7). ③ 은 원격 = 로컬, ④ 는 원격 값을 참고로 싣는다.
+
 ## 0. 판정 요약
 
 | 항목 | 목표 | 이번 값 | 판정 |
 | --- | --- | --- | --- |
-| ① 원격을 쓰지 않는 Desktop 콜드 스타트 · 유휴 메모리 | M6 끝과 같은 범위(기준선 조건에서 다시 — M6 은 판정 안 함, M5 끝 467 ms · 234.9 MB) | — | **남음** — 기준선 조건(내장 화면 하나 · 입력 없음 · load ≤ 4.5 · 무거운 프로세스 없음 · 깨끗한 커밋)이 필요. `mise run perf-m7 -- --max-load 4.5 --only empty,idle-procs,idle-remote` |
-| ① 원격 호스트가 설정돼 있어도 링크 · ssh 가 없다 | `idle-remote`: 자손 0 · `run-ports` 없음 · 앱의 인터넷 소켓 0 | — | **남음** — 위와 같은 실행(하네스는 있다, 실제 앱으로는 아직 돌리지 않음) |
+| ① 원격을 쓰지 않는 Desktop 콜드 스타트 | M6 끝과 같은 범위(M6 528 ms — 판정 안 함 조건, M5 끝 467 ms) | **493 ms**(485 – 526, 유효 5) | **목표 안** — M6 끝보다 35 ms 짧다. M5 끝보다는 26 ms(5.6 %) 길다(§7) |
+| ① 원격을 쓰지 않는 Desktop 유휴 메모리 | M6 끝과 같은 범위(M6 230.4 MB — 판정 안 함 조건, M5 끝 234.9 MB) | **252.2 MB**(249.4 – 338.5, 유효 5) | **실패 — M6 끝 값을 21.8 MB(9.5 %) 넘는다**(M5 끝 대비 +17.3 MB). 늘어난 것은 WebContent(웹뷰)다 — `pitwall` 프로세스는 M6 와 같다(§7 원인) |
+| ① 원격 호스트가 설정돼 있어도 링크 · ssh 가 없다 | `idle-remote`: 자손 0 · `run-ports` 없음 · 앱의 인터넷 소켓 0 | 자손 0 · `run-ports` 없음(3회 모두). **인터넷 소켓은 회마다 2개** — GitHub(`github.com` · CDN 185.199.110.133, 443)로, 원격 호스트가 없는 `idle-procs` 에서도 같다 | **링크 · ssh 없음 — 목표 안.** 하네스의 엄격 판정(소켓 0)은 「something spawned」 — 소켓은 원격이 아니라 도구 registry 가져오기로 본다(§7 관찰) |
 | ② Relay 유휴 RSS, 프로젝트 없음 — Linux | < 30 MiB | **27.1 MiB** | **판정 안 함**(목표 안) — `relay` 프로필이 아닌 thin LTO 빌드(§2) |
 | ② Relay RSS, 프로젝트 하나(LSP 없이) — Linux | < 80 MiB | **31.6 MiB** | **판정 안 함**(목표 안) — 같은 까닭 |
 | ② 데몬 기동 → 첫 `status` — Linux | < 300 ms | **32.8 ms** | **판정 안 함**(목표 안) — 같은 까닭 |
@@ -20,8 +23,8 @@
 | ② 데몬 기동 → 첫 `status` — macOS | < 300 ms | **56.3 ms** | **목표 안** |
 | ② 원격 디스크: 바이너리 한 판 — macOS arm64 | < 56 MiB | **44.7 MiB**(46,829,120 B), 2판 89.3 MiB | **목표 안** |
 | ② 원격 디스크: 상태(로그 제외) — macOS | < 10 MiB | **0.2 MiB**(로그 4 KiB) | **목표 안** |
-| ③ 원격 탭 타이핑 지연 = 로컬 탭 | 로컬 `typing` 과 같다 | 로컬만: dispatch p50 1 ms · 최대 3 ms, 메인 스레드 막힘 최대 16 ms(50 ms 넘는 것 0, 300키) — 원격 — | **남음 — 같은 LAN 에서 한 회**(측정 번들 그대로, 로컬 네트워크 허용 필요). 1회 돌림에서 체크아웃 바꾸기가 멈췄고(고침, 실기 미확인), 다시 돌릴 때 로컬 네트워크 허용이 풀렸다(§6). 로컬 값은 이 기기 load 16.9 — 「판정 안 함 — 이 기기 조건」 |
-| ④ 원격 git 그래프 첫 화면(10만 커밋) · 원격 퍼지 검색(10만 파일) | 06 「성능 목표」 의 로컬 값(참고 — < 500 ms · 키 입력당 < 30 ms) | — | **남음 — 같은 LAN 에서 한 회**(측정 번들 그대로, 로컬 네트워크 허용 필요). 시나리오 `remote-git-graph` · `remote-fuzzy` 와 픽스처 단계(`graph` 99,840 커밋 · `files` 10만 파일 — 맥미니에 만들어 봄)는 있다(§6) |
+| ③ 원격 탭 타이핑 지연 = 로컬 탭 | 로컬 `typing` 과 같다 | 같은 창 · 같은 방법(300키): 로컬 dispatch p50 1 ms · 최대 6 ms · 막힘 최대 17 ms, **원격 1 ms · 3 ms · 14 ms**, 50 ms 넘는 것 둘 다 0 | **목표 안 — 원격 = 로컬**(맥미니, NetBird 경유 SSH · 이 기기 load 2.8, §8). 체크아웃 바꾸기 고침(`remoteTreeRow`)도 실기에서 통과 |
+| ④ 원격 git 그래프 첫 화면(10만 커밋) · 원격 퍼지 검색(10만 파일) | 06 「성능 목표」 의 로컬 값(참고 — < 500 ms · 키 입력당 < 30 ms) | 그래프: ⌘9 → 첫 해시 **34 ms**(로컬 86), 모든 행(100,003) 16.8 s(로컬 0.57 s). 퍼지: 첫 질의 **83 ms**(로컬 32), 이어진 질의 p50 50 ms · 최대 100 ms(로컬 33 · 35) | **참고로 싣는다**(목표는 로컬 값). 그래프 첫 화면은 500 ms 안. 퍼지는 키 입력당 30 ms 를 넘는다 — 링크 왕복(NetBird 터널)이 든다(§8) |
 | ⑤ 끊김 뒤 다시 붙어 실행 출력이 이어지기까지 — Linux 컨테이너 | 목표 없음(기록) | **중앙값 81 ms**(71 – 107, 3회, 매번 같은 링크로 이어 붙음) | 기록 — 링크 수준(앱 화면 아님, §3) |
 | ⑤ 같은 것 — 맥미니(LAN SSH, 이 기기의 `ssh` 를 죽여 끊음) | 목표 없음(기록) | **중앙값 167 ms**(164 – 170, 3회, 매번 같은 링크) | 기록 — 링크 수준. 이 기기 load 12.4(측정 쪽 조건 아님) |
 
@@ -99,10 +102,10 @@
 
 ## 5. 남은 측정 — 무엇이 필요한가
 
-- **① (이 기기)**: 기준선 조건에서 `mise run perf-m7 -- --max-load 4.5 --only empty,idle-procs,idle-remote`(번들 빌드 포함). 앱이 앞에 뜨고 키 · 마우스 입력은 보내지 않는다.
+- **① (이 기기)**: 3단계에서 잼(§7). 다시 잴 때 `mise run perf-m7 -- --max-load 4.5 --only empty,idle-procs,idle-remote`(번들 빌드 포함). 앱이 앞에 뜨고 키 · 마우스 입력은 보내지 않는다.
 - **② macOS · ⑤ SSH**(2단계에서 잼 — 아래는 다시 잴 때): 맥미니 주소, 호스트 키를 이 기기 `~/.ssh/known_hosts` 에, macOS arm64 `relay` 프로필 바이너리(`mise run relay-build`). 맥미니에 `sha256sum` 이 있어야 한다(설치 확인이 쓴다 — 없으면 `live_relay_ready` 가 실패로 알린다). `mise run perf-m7 -- --remote <user@host> --relay-bin target/relay-dist/pitwall-relay-<판>-macos-aarch64 --only relay-footprint,relay-reattach,stream-fixture`.
 - **② Linux 판정**: fat LTO 로 지은 배포물(위 §2).
-- **③ · ④(남음 — 같은 LAN 에서 한 회)**: 이 기기와 맥미니가 같은 LAN 일 때(2026-11-30 에는 이 기기가 다른 망이라 닿지 않았다), 측정 번들을 다시 짓지 않고 `mise run perf-m7 -- --short --no-build --max-load 60 --remote jang2162@byeonghyeon-ui-Macmini.local --only stream-fixture,remote-typing,remote-git-graph,remote-fuzzy`. 처음이면 측정 번들에 「로컬 네트워크」 허용을 준 뒤(§6). 번들을 다시 지어야 하면 `mise run perf-m7 -- --remote <user@host> --only stream-fixture,remote-typing,remote-git-graph,remote-fuzzy`(측정 번들 · `pw-perf-m7` 을 짓는다 — 짓고 나면 허용을 다시 받는다). 앱이 앞에 뜬다(키 · 마우스 입력은 보내지 않는다 — 웹뷰 안 이벤트). 앱 쪽(이 기기)은 기준선 조건(①과 같다)에서만 판정한다.
+- **③ · ④**: 3단계에서 맥미니에 NetBird 경유로 한 회씩 잼(§8). 같은 LAN(mDNS) 에서 다시 잴 때는 측정 번들에 「로컬 네트워크」 허용이 필요하다(§6) — NetBird 경로(utun)에서는 허용 창이 뜨지 않았고 필요하지 않았다. 명령은 `mise run perf-m7 -- --short --no-build --max-load 60 --remote <user@host> --only stream-fixture,remote-typing,remote-git-graph,remote-fuzzy`.
 
 ## 6. 2단계 — 앱 안 원격 시나리오를 돌려 본 것(판정 안 함 — 이 기기 조건)
 
@@ -117,3 +120,69 @@
 - **제품 쪽 후속(이월 메모에 넣을 문장).** 「macOS 에서 LAN 원격 호스트에 붙을 때 `ssh` 가 `connect to host … : Undefined error: 0`(EHOSTUNREACH 없이 errno 0)으로 끝나면 로컬 네트워크 개인정보 차단으로 알아보고, 연결 진단(웰컴 「원격」 · 체크아웃 추가)에 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켜세요」 안내를 띄운다(`pw_remote` 의 `RemoteFailureKind` 에 그 갈래 — M7-08 진단). 서명이 바뀌는 판 올림 뒤에도 허용이 풀릴 수 있다.」
 - **맥미니에 남긴 것.** 실행마다 끝에 정리했다: 시작 때 없던 `~/.local/share/pitwall` · `~/.config/pitwall` · `~/.local/state/pitwall` 을 지우고, 시작 때 있던 `~/.cache/pitwall`(사람의 Pitwall 캐시 — `registry/` 하나)은 새 최상위 항목이 없어 지운 것이 없고 지문이 시작과 같았다(「바뀜」 없음). `~/pitwall-perf-m7`(픽스처 · 측정 자리 — 222000 끝에 201,220 KiB, 그 뒤 108,664 KiB)을 지웠다. 정리 뒤 남은 경로 없음 · `pgrep -f pitwall-relay` 빈 것(조건 파일의 `remoteCleanup`). ② · ⑤ 실행(`215509`)은 정리를 넣기 전이라 `~/pitwall-perf-m7/t-measure-*`(92,556 KiB)가 남았다가 다음 실행 끝에 함께 지워졌다.
 - **사람의 키체인.** 측정 번들은 측정 모드에서 기기 키를 메모리에만 둔다. 실행 전 로그인 키체인의 「Pitwall Device Key」 항목 0개, `222000` 이 붙은(페어링한) 뒤에도 0개(`security dump-keychain` 의 서비스 이름 세기).
+
+## 7. 3단계 — ① Desktop 기준선(2026-12-02)
+
+[`…-empty-115744.json`](2026-12-02-m7-perf-empty-115744.json) · [`.summary.md`](2026-12-02-m7-perf-empty-115744.summary.md) · [`…-idle-procs-115744`](2026-12-02-m7-perf-idle-procs-115744.summary.md) · [`…-idle-remote-115744`](2026-12-02-m7-perf-idle-remote-115744.summary.md) · 조건 [`…-conditions-115744.json`](2026-12-02-m7-perf-conditions-115744.json).
+
+| 조건 | 값 |
+| --- | --- |
+| 커밋 | `11f71b54`(main `b6214e59` + 이 행의 하네스 고침 · 3단계 원격 기록) — `dirty` false. 앱 코드는 main 그대로 |
+| 시각(KST) | 2026-12-02 11:59:50 – 12:07:10(실행 `115744`) |
+| 화면 | 내장 Color LCD 하나(3024 × 1964 Retina, 1512 × 982 @ 120 Hz) — M5 기준선과 같다. 단계마다 같았다 |
+| 사람 입력 | 없음 — `HIDIdleTime` 이 단계 시작마다 335 · 439 · 562 초로 줄지 않고 늘었다 |
+| 화면 잠금 | 아님(기다린 잠금 0초) |
+| 부하 | 1분 load: 번들 빌드 뒤 13.65 에서 4.5 아래가 되기까지 하네스가 90초 기다림 → `empty` 시작 3.95, `idle-procs` 1.79, `idle-remote` 1.42, 끝 1.34. 시작 때 CPU 상위는 WindowServer 28 % 뿐 |
+| 기기 · OS | Mac17,9 · Apple M5 Pro · 15 CPU · 48 GiB · macOS 27.2.1 (26B131) — M5 · M6 끝과 같다 |
+
+| 항목 | 이번(기준선 조건) | M6 끝(외부 2560 × 1440 두 대 · 입력 있음 — 판정 안 함) | M5 끝(기준선 조건) |
+| --- | --- | --- | --- |
+| 콜드 스타트 중앙값 | **493 ms**(485 – 526) | 528 ms(526 – 580, 유효 3) | 467 ms |
+| 유휴 메모리 중앙값(phys_footprint, 앱 + WebKit) | **252.2 MB**(249.4 – 338.5) | 230.4 MB(228.5 – 273.6) | 234.9 MB |
+| — WebContent(전형 회) | 145 – 150 MB | 128 – 132 MB | 136 – 137 MB |
+| — `pitwall` | 67 – 69 MB | 67.5 – 69 MB | 59 – 61 MB |
+| — WebKit GPU | 20.8 – 25.0 MB | 17.4 – 18.2 MB | 20.7 – 24.9 MB |
+| 유휴 자손(`idle-procs` · `idle-remote`) | 0 · 0 | 0 | — |
+
+**판정: 콜드 스타트 목표 안, 유휴 메모리 실패**(18 M7-26 완료 기준 「①의 값이 M6 기준선을 넘으면 실패」 — 허용폭이 적혀 있지 않아 중앙값 그대로 견줌).
+
+**원인(프로세스별 비교 — 코드를 짚은 것은 아니다).**
+
+- `pitwall`(Rust 프로세스 — Host 가 그 안에 있다)은 M6 끝과 같다(67 – 69 MB). M5 → M6 에서 이미 +8 MB 였다.
+- 늘어난 것은 **WebContent(웹뷰 JS 힙 · DOM)** 다. 같은 내장 화면의 M5 끝보다 약 +10 MB(136 → 146 MB 남짓). M7 이 프런트에 더한 원격 화면(웰컴 「원격」 · 체크아웃 추가 · 원격 상태 · 원격 트리 등)의 번들 · 초기 상태로 본다 — 무엇이 몇 MB 인지는 재지 않았다(다음 행이 할 일: 웹뷰 힙 스냅숏을 M6 끝 커밋과 견줘 원격 쪽 모듈이 빈 프로젝트에서도 올라오는지 본다).
+- M6 끝 값(230.4 MB)이 작은 것은 일부 **화면 조건 차이**다 — 외부 1x 화면이라 WebContent(128 – 132 MB) · GPU(17 – 18 MB)가 내장 Retina 화면의 M5(136 · 21 – 25 MB)보다 작게 나왔다. 그래서 이번 252.2 MB 는 M6 대비 +21.8 MB 지만 같은 화면 조건의 M5 대비로는 +17.3 MB 다.
+- 5회 중 2회(338.5 · 282.2 MB)는 WebContent 만 커진 회다(237.6 · 180.9 MB) — M5 · M6 에도 있던 꼴(GC 시점)이라 중앙값에는 들지 않는다.
+
+**관찰(판정 밖) — 새 프로필의 기동이 GitHub 로 나간다.** `idle-procs` · `idle-remote` 모두 회마다 `pitwall` 의 인터넷 소켓 2개(`github.com` 20.200.245.247:443 · GitHub CDN 185.199.110.133:443)가 유휴 창에 열려 있었다. 업데이트 시작 확인은 이 실행에서 꺼져 있었다(`update check on startup is off for this run` — 코어 로그). 주소 꼴(github.com 릴리스 → CDN 리다이렉트)과 캐시가 없는 새 측정 프로필이라는 점에서 **도구 registry 고정 판 가져오기**(`pw-tools` `RegistryService::ensure` → `fetch_pinned` — 고정 판 캐시가 없으면 받는다)로 추정한다 — 로그에 그 줄이 없어 확인하지 않았다. 원격 호스트 설정과 무관하고 ssh · 링크가 아니므로 ① 의 「링크 · ssh 가 없다」 는 목표 안으로 본다. 다만 하네스는 소켓이 있으면 `verdict` 를 「something spawned」 로 적는다(자손 0 인데도) — 판정 글이 원인을 가린다.
+
+## 8. 3단계 — ③ · ④ 원격(맥미니, NetBird 경유, 2026-12-02)
+
+대상 `jang2162@mac-mini.vpn.develma.com`(NetBird IP 10.90.65.122 — **WireGuard 터널 경유 SSH, LAN 이 아니다**. 지연이 같은 LAN 과 다를 수 있다). 측정 번들 `target/release/perf-m7-remote/Pitwall.app` 은 2026-11-26 에 지은 그대로(다시 짓지 않음). 맥미니 1분 load 시작 ≈ 1.2. 이 기기: 내장 화면 하나, 1분 load 2.4 – 3.0, 잠금 아님.
+
+| 실행 | 결과 | 기록 |
+| --- | --- | --- |
+| `115016` | `stream-fixture` ✓ → `remote-typing` ✗ **기동 실패**(「no first frame in 60 s … window hidden 1x」 — 앱 창이 첫 프레임 전에 가려졌다. 단계 시작 `HIDIdleTime` 59 초 — 사람이 기기를 막 떠나던 때) → `remote-git-graph` ✓ → `remote-fuzzy` ✓ | [`…-remote-git-graph-short-115016`](2026-12-02-m7-perf-remote-git-graph-short-115016.summary.md) · [`…-remote-fuzzy-short-115016`](2026-12-02-m7-perf-remote-fuzzy-short-115016.summary.md) · [`…-remote-typing-short-115016`](2026-12-02-m7-perf-remote-typing-short-115016.summary.md)(실패 기록) · 조건 [`…-conditions-short-115016.json`](2026-12-02-m7-perf-conditions-short-115016.json) |
+| `115332` | `stream-fixture` ✓ → `remote-typing` ✓(위 실패 단계만 다시) | [`…-remote-typing-short-115332`](2026-12-02-m7-perf-remote-typing-short-115332.summary.md) · 조건 [`…-conditions-short-115332.json`](2026-12-02-m7-perf-conditions-short-115332.json)(`dirty` true — 앞 실행의 기록 파일이 커밋 전이었다. 앱 · 하네스는 `2ddc11ea` 그대로) |
+
+| ③ 타이핑(300키, 같은 창) | 로컬 | 원격 |
+| --- | --- | --- |
+| dispatch p50 | 1 ms | 1 ms |
+| dispatch 최대 | 6 ms | 3 ms |
+| 메인 스레드 막힘 최대 | 17 ms | 14 ms |
+| 50 ms 넘는 막힘 | 0 | 0 |
+
+| ④ | 로컬 | 원격 |
+| --- | --- | --- |
+| git 그래프 ⌘9 → 첫 해시 | 86 ms | 34 ms |
+| ⌘9 → 다음 프레임 | 152 ms | 67 ms |
+| ⌘9 → 모든 행(1초 멈춤까지) | 568 ms | 16,767 ms |
+| 퍼지 첫 질의 → 첫 결과 프레임 | 32 ms | 83 ms |
+| 이어진 질의 p50 · 최대 | 33 · 35 ms | 50 · 100 ms |
+
+연결(설치 · 페어링 · 링크): 타이핑 14.6 s · 그래프 17.7 s · 퍼지 3.2 s(이미 설치된 Relay 에 붙음).
+
+- **③ 판정: 원격 = 로컬.** 키 입력은 링크를 기다리지 않는다(설계대로 — 문서가 웹뷰에 있다).
+- **④ 읽는 법.** 그래프 첫 화면은 원격이 로컬보다 빠르게 나왔다(첫 쪽이 작게 먼저 오는 스트림 — 로컬은 같은 창에서 먼저 돌아 캐시가 차갑다). 모든 행이 오기까지는 16.8 s 로 길다 — 10만 행을 터널로 받는다(첫 화면 목표 밖, 참고). 퍼지는 질의마다 링크 왕복이 들어 키 입력당 50 – 100 ms 다. 이 측정의 로컬 값(32 – 35 ms)도 「질의 → 결과 첫 프레임」 이라 06 의 「키 입력당 < 30 ms」(검색 계산) 와 같은 잣대는 아니다.
+- **로컬 네트워크 허용.** NetBird 경로(utun 인터페이스 · 10.90/16)에서는 허용 창이 뜨지 않았고 앱의 ssh 가 바로 붙었다 — macOS 의 「로컬 네트워크」 차단은 LAN 주소에만 걸린다고 본다(§6 의 LAN 실패와 대조).
+- **맥미니 정리 — 하네스 버그를 찾아 고침.** 두 실행 모두 끝에 시작 때 없던 `~/.local/share/pitwall` · `~/.config/pitwall` · `~/.local/state/pitwall` · `~/pitwall-perf-m7`(109,488 KiB)를 지웠고 `~/.cache/pitwall` 은 새 항목 없음 · 지문 같음(「바뀜」 없음)이었다. 그러나 **Relay 데몬은 「killed」 라 적히고도 살아 있었다**(70921 · 71726). 맥미니의 로그인 셸이 zsh 라 정리 줄의 따옴표 없는 `$pids` · `$found` 가 낱말로 쪼개지지 않아 `kill` 이 인자 하나로 실패했다(오류는 `2>/dev/null` 로 묻힘) — zsh 에서는 「시작 때 돌던 것은 끄지 않는다」 비교도 깨져 사람의 데몬까지 끌 목록에 들어갔다(그 `kill` 도 같은 까닭으로 실패). 두 데몬은 측정이 띄운 것(설치 자리가 시작 때 없었다)이라 pid 로 껐고, 끝에 맥미니에 `pitwall-relay` 프로세스 없음 · 위 경로 없음을 확인했다. 하네스는 명령 치환으로 펼치게 고쳤다(`remoteCleanup`, 시험을 sh · zsh 두 셸로 — 옛 구현은 zsh 갈래만 실패). 2단계(2026-11-26)의 `remoteCleanup` 기록도 같은 까닭으로 「killed」 가 실제와 달랐을 수 있다.
+
