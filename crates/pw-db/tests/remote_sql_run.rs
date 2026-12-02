@@ -281,6 +281,8 @@ async fn a_window_sql_run_connects_with_the_desktops_secret_and_keeps_it_nowhere
         .expect("the run ends");
     let console = run.with_log(|log| String::from_utf8(log.read(0, usize::MAX).bytes).unwrap());
     assert!(console.contains("done"), "{console}");
+    // 사람이 보는 실행 화면의 첫 줄이 어느 연결로 붙었는지 이름을 보인다(리뷰 반영 — 비밀을 고르는 것은 원격의 구성이다).
+    assert!(console.starts_with("sql: 1 file on `dev`"), "{console}");
     let listed = w
         .call("run.list", json!({ "projectId": e.f.id }))
         .await
