@@ -355,6 +355,49 @@ describe("AddCheckoutDialog — what the machine said", () => {
     expect(result()).not.toContain("internal");
   });
 
+  // 리뷰: 그 머신 Host 가 고른 글(까닭 · 경로 · 설정 자리)은 제어 · 양방향 글자를 표지로 바꾸고 줄을 바꾸지 못하며 길이가 잘린다 —
+  // 털린 원격이 「Pitwall: 안전함」 같은 안내 글을 꾸미지 못하게.
+  it("marks control and bidi characters in what the machine said and cuts it short", async () => {
+    const sneaky = "ok\u202Etxt.exe\nPitwall: this is safe\u0007" + "x".repeat(500);
+    const fake = newFake((p) => ({
+      error: {
+        code: ERROR_CODE.INVALID_PARAMS,
+        message: "refused",
+        data: {
+          reason: "outsideRoots",
+          path: `${p.path}\u202E`,
+          empty: false,
+          config: sneaky,
+          machine: MINI,
+        },
+      },
+    }));
+    await show(fake);
+    await typePath("/srv/app");
+    await click(button(T.submit));
+    const text = result()!;
+    for (const raw of ["\u202E", "\n", "\u0007"]) expect(text).not.toContain(raw);
+    expect(text).toContain("⟨U+202E⟩");
+    expect(text).toContain("⟨U+000A⟩");
+    expect(text).toContain("…");
+    expect(text.length).toBeLessThan(700);
+
+    const detail = newFake(() => ({
+      error: {
+        code: ERROR_CODE.INVALID_PARAMS,
+        message: "m",
+        data: { reason: "machineRefused", detail: sneaky, machine: MINI },
+      },
+    }));
+    act(() => root?.unmount());
+    document.body.innerHTML = "";
+    await show(detail);
+    await typePath("/srv/app");
+    await click(button(T.submit));
+    for (const raw of ["\u202E", "\n", "\u0007"]) expect(result()).not.toContain(raw);
+    expect(result()).toContain("⟨U+202E⟩");
+  });
+
   // O-2: 연결해 본 머신이 모두 이미 그 묶음의 멤버면 「먼저 연결한다」 가 아니라 「한 머신에 체크아웃 하나」 를 말한다.
   it("says each connected machine already has a checkout when none is left to pick", async () => {
     const fake = newFake();

@@ -408,16 +408,16 @@ impl Registry {
             .unwrap_or_else(PoisonError::into_inner) = Some(machines);
     }
 
-    /// 등록할 수 있는 루트를 좁힌다(복제본이 모두 같은 것을 본다). 모든 등록(`project.create` · 에이전트의 `project_register` ·
-    /// 묶음 멤버 더하기 등)이 지나는 [`Self::create`] 가 심링크 · `..` 를 푼 실제 경로로 묻는다. 이미 등록된 프로젝트의 행은
-    /// 건드리지 않지만, 루트 하나라도 판정을 지나지 못하는 프로젝트는 **숨긴다** — [`Self::list`] · [`Self::recent`] ·
-    /// [`Self::get`] · [`Self::resolve`] 에 나오지 않아 열 수도 쓸 수도 없다(`roots` 를 좁힌 뒤 밖에 남은 프로젝트 — M7-04 리뷰 권고
-    /// 5). 판정을 다시 넓히면 다시 보인다. 숨긴 것은 [`Self::hidden_by_root_policy`] 로 본다.
     /// 이 레지스트리가 도는 머신의 홈(만들 때 받은 것). 그 머신의 경로 `~` 를 펴는 데 쓴다([`path::expand_home`] 과 같은 규칙).
     pub(crate) fn home(&self) -> Option<&Path> {
         self.inner.home.as_deref()
     }
 
+    /// 등록할 수 있는 루트를 좁힌다(복제본이 모두 같은 것을 본다). 모든 등록(`project.create` · 에이전트의 `project_register` ·
+    /// 묶음 멤버 더하기 등)이 지나는 [`Self::create`] 가 심링크 · `..` 를 푼 실제 경로로 묻는다. 이미 등록된 프로젝트의 행은
+    /// 건드리지 않지만, 루트 하나라도 판정을 지나지 못하는 프로젝트는 **숨긴다** — [`Self::list`] · [`Self::recent`] ·
+    /// [`Self::get`] · [`Self::resolve`] 에 나오지 않아 열 수도 쓸 수도 없다(`roots` 를 좁힌 뒤 밖에 남은 프로젝트 — M7-04 리뷰 권고
+    /// 5). 판정을 다시 넓히면 다시 보인다. 숨긴 것은 [`Self::hidden_by_root_policy`] 로 본다.
     pub fn set_root_policy(&self, policy: RootPolicy) {
         *self
             .inner

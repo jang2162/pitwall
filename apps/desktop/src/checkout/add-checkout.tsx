@@ -26,6 +26,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAppStrings } from "../i18n/app-strings";
+import { agentLine } from "../mcp/agent-text";
 import { useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
 import { useRpcQueryOn } from "../rpc/host";
@@ -104,10 +105,12 @@ export function addOutcomeText(
     if (e.code === ERROR_CODE.CANCELLED) return { kind: "refused", text: T.cancelled };
     if (data.reason === "machineUnavailable") return { kind: "refused", text: T.unavailable };
     const on = typeof data.machine === "string" ? name(data.machine) : undefined;
+    // 아래 경로 · 설정 자리 · 까닭은 그 머신 Host 가 고른 글이다 — 털린 원격이 안내 글을 꾸미지 못하게 제어 · 양방향 · 0폭 글자를
+    // 표지로 바꾸고 줄바꿈을 막고 길이를 자른다(승인 다이얼로그가 에이전트 글에 쓰는 규칙 — mcp/agent-text.ts `agentLine`).
     // 그 머신 Relay 의 `roots` 밖(실기 F-2): 경계는 그 머신의 relay.toml 에서 넓힌다(RPC 로 쓰지 않는다 — M7-P5). 그 파일을 짚는다.
     if (data.reason === "outsideRoots" && on !== undefined) {
-      const path = typeof data.path === "string" ? data.path : "";
-      const config = typeof data.config === "string" ? data.config : RELAY_TOML;
+      const path = typeof data.path === "string" ? agentLine(data.path) : "";
+      const config = typeof data.config === "string" ? agentLine(data.config) : RELAY_TOML;
       return {
         kind: "refused",
         text: data.empty === true ? T.noRoots(on, path, config) : T.outsideRoots(on, path, config),
@@ -115,12 +118,13 @@ export function addOutcomeText(
     }
     // 그 머신이 거절한 까닭(실기 F-1 — `internal error` 한 마디가 아니라 그 머신의 문장).
     if (typeof data.detail === "string") {
+      const detail = agentLine(data.detail);
       return {
         kind: "refused",
-        text: on !== undefined ? T.refused(on, data.detail) : T.failed(data.detail),
+        text: on !== undefined ? T.refused(on, detail) : T.failed(detail),
       };
     }
-    return { kind: "refused", text: T.failed(e.message) };
+    return { kind: "refused", text: T.failed(agentLine(e.message)) };
   }
   return { kind: "refused", text: T.failed(e instanceof Error ? e.message : String(e)) };
 }

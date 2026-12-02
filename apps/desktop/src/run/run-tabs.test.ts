@@ -293,6 +293,7 @@ describe("run tabs", () => {
 
   // 실기 F-6: 다른 머신 실행의 콘솔이 그 머신 연결이 생기기 전에 화면에 붙으면(붙기 순서 · 그 머신 연결이 닫혔다 다시 열린 틈)
   // 받기를 시작하지 못한다 — 그 뒤 연결이 생겨도 그대로 빈칸이었다. 연결이 생기면 처음부터 받는다.
+  // 이 순서는 코드에서 찾은 가정이다 — 실기 F-6 의 원인인지는 확정하지 못했다(18-m7-plan 「6」 3번 「실기 재확인 필요」).
   it("starts a remote console that was shown before its machine connected once the machine connects", async () => {
     const MINI = "SHA256:mini";
     const run = runInfo({ runId: "r1" });
