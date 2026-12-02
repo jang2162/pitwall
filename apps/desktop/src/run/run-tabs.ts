@@ -216,10 +216,13 @@ export class RunConsole {
     this.stream = stream;
   }
 
-  /** 그 머신 연결이 다시 생겼다: 끊긴 스트림이면 받은 끝부터 다시 받는다. */
+  /**
+   * 그 머신 연결이 (다시) 생겼다: 끊긴 스트림이면 받은 끝부터, 화면에 붙었는데 연결이 없어 받기를 시작하지 못한 콘솔이면 처음부터
+   * 받는다(실기 F-6 — 그 머신 연결보다 먼저 화면에 붙은 원격 실행의 콘솔이 내내 빈칸이었다).
+   */
   hostChanged(): void {
-    if (this.lost === undefined || this.stream || !this.view.isOpen) return;
-    const since = this.lost;
+    if (this.stream || !this.view.isOpen) return;
+    const since = this.lost ?? 0;
     this.lost = undefined;
     this.start(since);
   }

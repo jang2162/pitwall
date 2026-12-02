@@ -291,6 +291,29 @@ describe("run tabs", () => {
     expect(term.buffer.active.getLine(0)?.translateToString(true)).toBe("before reload");
   });
 
+  // 실기 F-6: 다른 머신 실행의 콘솔이 그 머신 연결이 생기기 전에 화면에 붙으면(붙기 순서 · 그 머신 연결이 닫혔다 다시 열린 틈)
+  // 받기를 시작하지 못한다 — 그 뒤 연결이 생겨도 그대로 빈칸이었다. 연결이 생기면 처음부터 받는다.
+  it("starts a remote console that was shown before its machine connected once the machine connects", async () => {
+    const MINI = "SHA256:mini";
+    const run = runInfo({ runId: "r1" });
+    tabs.upsert(run, MINI);
+    const key = `${MINI}/r1`;
+    const box = document.createElement("div");
+    document.body.append(box);
+    tabs.console(key)!.attach(box);
+    await settle();
+    expect(host.attaches).toEqual([]);
+    tabs.connect(host.client, run.projectId, MINI);
+    await settle();
+    expect(host.attaches).toEqual([{ runId: "r1", since: 0 }]);
+    host.attached(run);
+    host.output("r1", 0, "line 1\r\n");
+    await settle(20);
+    const term = tabs.console(key)!.term;
+    expect(term.buffer.active.getLine(0)?.translateToString(true)).toBe("line 1");
+    box.remove();
+  });
+
   it("close only ended runs, and keep a closed one closed after a reload", async () => {
     tabs.upsert(runInfo({ runId: "live" }));
     tabs.close("live");
