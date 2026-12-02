@@ -395,6 +395,9 @@ struct Inner {
     /// 시험이 포워딩의 듣기를 연 뒤 · 표에 넣기 전에 끼워 넣는 멈춤(들어왔다고 알림, 풀림 — 18-m7-plan B9).
     #[cfg(test)]
     forward_gap: Mutex<Option<Gate>>,
+    /// 시험이 포워딩의 상태 판정 뒤 · 표 넣기 전에 부르는 것(그 둘이 한 잠금인지 가른다 — 18-m7-plan B9, M7-35 리뷰).
+    #[cfg(test)]
+    forward_insert: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -479,6 +482,8 @@ impl RemoteHosts {
                 forwards: Mutex::default(),
                 #[cfg(test)]
                 forward_gap: Mutex::default(),
+                #[cfg(test)]
+                forward_insert: Mutex::default(),
             }),
         }
     }

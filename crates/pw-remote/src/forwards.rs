@@ -367,6 +367,11 @@ impl RemoteHosts {
             drop(entry);
             return None;
         }
+        // 시험: 판정과 넣기 사이에 끊김을 들이민다 — 슬롯 잠금을 쥐고 있으므로 끊김은 넣기 뒤로 밀려 이 항목을 닫는다.
+        #[cfg(test)]
+        if let Some(between) = lock(&self.inner.forward_insert).take() {
+            between();
+        }
         let mut table = lock(&self.inner.forwards);
         table.next_id += 1;
         entry.info.id = table.next_id;

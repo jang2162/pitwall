@@ -499,3 +499,49 @@ async fn a_run_forward_is_not_opened_while_the_link_is_down() {
         .await
         .expect("it listened while the link was down");
 }
+
+/// 18-m7-plan B9(M7-35 리뷰): 상태 판정과 표 넣기는 한 슬롯 잠금이다. 그 사이에 다른 스레드가 끊으면 끊김은 넣기 뒤로 밀려 방금 넣은
+/// 포워딩을 닫는다. 두 잠금으로 가르면 끊김이 틈에 먼저 지나가고 끊긴 뒤에 항목이 들어가 듣는 소켓이 남는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_disconnect_between_the_check_and_the_insert_still_closes_the_forward() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let remote = s.remote.clone();
+    let (done_tx, done) = std::sync::mpsc::channel();
+    *lock(&s.remote.inner.forward_insert) = Some(Box::new(move || {
+        std::thread::spawn(move || {
+            remote.disconnect("mini").unwrap();
+            let _ = done_tx.send(());
+        });
+        // 끊는 스레드가 잠금 앞에 설(또는 틈이면 지나갈) 시간.
+        std::thread::sleep(Duration::from_millis(300));
+    }));
+    let forward = s.remote.open_forward("mini", echo, Some(port)).await;
+    tokio::task::spawn_blocking(move || done.recv_timeout(Duration::from_secs(10)))
+        .await
+        .unwrap()
+        .expect("the disconnect did not finish");
+    assert_eq!(
+        s.remote.status("mini"),
+        RemoteStatus::Disconnected {
+            by_user: true,
+            error: None
+        }
+    );
+    assert!(
+        s.remote.forwards(None).is_empty(),
+        "a forward outlived the disconnect: {:?}",
+        s.remote.forwards(None)
+    );
+    if let Ok(forward) = &forward {
+        assert!(
+            forward.watch.borrow().is_none(),
+            "the run forward stream did not end"
+        );
+    }
+    drop(forward);
+    port_is_free(port).await;
+}
