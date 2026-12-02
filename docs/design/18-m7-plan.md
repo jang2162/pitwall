@@ -276,3 +276,203 @@ M7-D1 ~ D13 은 **사용자 결정**이다(2026-11-21 — 열셋 모두 권고�
 13. **직접 연결**: 대상이 이 MacBook(①)이고 둘이 같은 tailnet 일 때만 — QUIC 로 붙음(연결 진단의 전송 표시) → `ssh target lsof` 로 7420 이 Tailscale · LAN 주소에만 → 맥미니 기기 화면에서 해제 → 곧바로 끊김. QUIC 포트를 막으면 SSH 로 떨어짐. `localhost`(②)이거나 같은 tailnet 이 아니면 「못 봄」
 14. **Desktop 여럿**: 맥미니에서 Desktop 을 둘 띄운다 — 둘째는 다른 `PITWALL_*_DIR`(release 빌드는 기본이 아닌 `$DATA` 면 단일 인스턴스 키가 갈린다 — `instance.rs` 머리 주석). 둘 다 pid 로 고르고, 창을 바꿀 때 `AXRaise` 를 보낸다(AGENTS.md). 둘째도 같은 `target` 에 붙어 같은 프로젝트 창을 엶(SSH 자동 페어링으로 키가 둘) → 10 의 원격 에이전트 승인이 두 Desktop 에 뜸 → 한쪽에서 허용하면 다른 쪽 다이얼로그가 닫힘 → `pitwall-relay open` 과 프로젝트 없는 요청은 마지막으로 입력한 Desktop 에만
 15. **Streamable HTTP**: 맥미니 설정 창에서 켬 → 주소 · 토큰 → 토큰 없이 `curl` 401, `-H 'Origin: http://evil.example'` 403, 토큰으로 `tools/list` → 앱을 다시 띄워도 같은 토큰 → 「새로 만들기」 뒤 옛 토큰 401 → 끄면 포트 LISTEN 없음
+
+## 7. M7 마무리 (2026-12-02 — 남은 일 · 제안 행)
+
+M7-01 ~ 25 는 병합됐고 CI 는 20/20 녹색이다. M7-26 은 ① 유휴 메모리 기준선 다시 재기만 남았다(사람이 기기를 비울 때 — 이 절 밖). 이 절은 행마다 쌓인 「아직 없다」 · 보고서의 「넘김 · 권고 · 지침 제안」 · 이월 메모(`.superpowers/handoff/m7-carry-notes.md`)를 한 표로 모은 것이다. 기준 커밋 `a5d3f3c3`. 「닫힘」 은 코드를 열어 확인한 것만 적었고, 확인하지 않은 것은 「열림(보고서 기준)」 이다. 출처의 보고서는 `.superpowers/handoff/reports/` 아래 파일 이름이다(gitignore — 병합 뒤 지워질 수 있으니 항목 글이 자립하게 썼다).
+
+### 7.1 남은 일
+
+크기: 작음(한 크레이트 · 하루 안) · 중간(웹뷰 + 백엔드 또는 두 크레이트) · 큼(설계 판단이 남음). 제안의 행 번호는 「7.3」 이다.
+
+**A. 사람에게 보이는 빈자리**
+
+| # | 항목 | 출처 | 사람에게 보이는 영향 | 보안 영향 | 크기 | 제안 |
+|---|---|---|---|---|---|---|
+| A1 | 묶음의 비활성 원격 멤버 머신의 `git.prompts` 를 창이 듣지 않는다 — `GitPrompts` 는 활성 체크아웃 머신 하나만 듣는다(`layout/project-window.tsx` 1140줄) | 이월 메모 「M7-19 판정」, m7-19-report 5절 | 에이전트가 활성이 아닌 원격 체크아웃으로 `checkout_send` 하면 미저장 확인에서 2006 으로 끝나고 「그 체크아웃을 활성으로 열라」 를 받는다(`server/checkout_tools.rs` 467줄). 「1. 목표」 9번 시나리오(mini 로 보내고 거기서 테스트)가 여기 걸린다. 원격 askpass 질문도 활성이 아니면 뜨지 않는다 | 없음(닫힌 쪽 — 막힌다) | 중간 | **M7-27** — 실기 9 를 막는다 |
+| A2 | 창에서 걷힌 다른 머신 디버그 세션의 표시 · 끝내기 | M7-21 행 「아직 없다」, m7-21-delta-review R3, 이월 메모 「M7-21 병합 뒤」 | 활성 체크아웃을 바꾸면 그 머신의 디버그 세션(멈춘 채일 수도)이 화면에서 사라지고, 끝낼 길은 그 머신을 다시 활성으로 두는 것뿐이다. 멈춘 프로세스가 원격에 남는다 | 낮음(사람이 띄운 세션이 보이지 않게 남음 — 디버그 포트는 그 머신 루프백) | 중간 | **M7-28** — 상태바 · 디버그 툴 윈도우에 「<머신> 에 디버그 세션 n」 과 [끝내기](그 머신 연결로 `run.stop`) |
+| A3 | 머신별 「에이전트 활동」 패널 — 감사를 머신마다 그 머신 연결로 읽는 RPC 는 있으나(`the_audit_is_the_relays_own_and_read_over_the_link`) 패널에 머신 고르기가 없다(M7-P11) | 이월 메모 「M7-21 병합 뒤」(M7-20 리뷰 R2), m7-20-report 5절 | 원격 에이전트(`pitwall-relay mcp`)가 한 일을 Desktop 에서 볼 수 없다 — 「6」 10번의 「에이전트 활동 의 target 칸」 을 확인할 화면이 없다 | 중간(감사를 사람이 못 보면 승인 뒤 무엇이 돌았는지 확인 못 함) | 중간 | **M7-29** |
+| A4 | 감사의 승인 방식에 `machine` 이 없다 — 머신 허용이 `session` 으로 적힌다 | m7-18-review R1 | 패널에서 「머신 허용으로 지나감」 과 「열쇠 세션 허용」 을 가를 수 없다 | 낮음(기록은 사실이고 해석 규칙만 없다) | 작음(감사 DB 이전 — `audit.rs` 다음 판) | **M7-29** 에 묶음. 그 전까지 05 「다른 머신을 겨누는 호출」 「지금 구현」 에 「원격 행의 `session` 은 `write`·`exec` 면 머신 허용, `read` 면 그 열쇠 허용」 |
+| A5 | 원격 호스트 패널에 「에이전트 세션이 쓰는 중」 이 없다 — 세션이 링크를 쥐면 창이 없어도 링크가 남는다 | m7-18-review R5 | 창을 다 닫았는데 원격 링크 · 데몬이 살아 있는 까닭이 화면에 없다 | 없음 | 작음 | **M7-29** |
+| A6 | OS 알림을 누르면 같은 요청 id 의 이 Desktop 허브 · 원격 허브 둘 다 다시 열린다 — 알림 표에 머신이 없다 | m7-20-report 5절 | 드물게 엉뚱한 다이얼로그가 앞에 뜬다 | 없음 | 작음 | **M7-29** |
+| A7 | 로컬 네트워크 허용이 없을 때 ssh 「`connect to host … port 22: Undefined error: 0`」 를 알아보지 않는다 — 지금은 「ssh could not connect」 로만 보인다(`pw_remote` 에 그 갈래 없음 — `Undefined error` 검색 0건) | m7-26b-report 5절 | macOS 에서 LAN 원격 호스트가 처음엔 이유 없이 안 붙는다. 앱 서명이 바뀌면(판 올림) 허용이 풀려 다시 생긴다 | 없음 | 작음 | **M7-30** — `RemoteFailureKind` 에 갈래 + 연결 진단에 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켜세요」 |
+| A8 | 연결 진단 단계 칸의 「직접 연결」 이 해 보지 않았어도 ✓ | m7-24-report 5절 | 직접 연결이 됐다고 잘못 읽힌다 | 없음 | 작음 | **M7-30** — 상태에 시도 여부를 싣는다 |
+| A9 | CLI `--checkout mini:~/work/pitwall` 의 `~` 를 그대로 보낸다 | m7-18-review R6 | 「1」 8번 예가 원격 툴의 절대 경로 요구에 걸려 오류일 수 있다(실기 미확인) | 없음 | 작음 | **M7-30** — Relay 가 펼치거나 문서 예를 절대 경로로 |
+| A10 | `Reconnecting` 중 [끊기] 는 Relay 가 2분 쥔다 — 화면 문장이 없다 | 이월 메모 「M7-09 리뷰 반영」 권고 7 | 끊었는데 원격 터미널 · 실행이 2분 남는다 | 없음 | 작음 | **M7-30**(M7-14 가 했는지 코드 미확인 — 행이 먼저 본다) |
+| A11 | 원격 문서의 LSP 남은 것 — 여러 파일 편집(rename · 코드 액션 — `editsHere` 가 「아직 없다」 로 거절), 상태바 · 설치 배너(창 전역 표가 이 머신 `services` 로 찾음 → **그 머신 언어 서버를 설치하는 화면 길이 없다**), 언어 서버 토큰의 외부 소스 탭(이 머신 연결로 `lsp.document.read` → 실패로 보임), 연결이 바뀐 뒤 그 머신 구독 다시 걸기 | M7-21 행 「아직 없다」, m7-21-report 5절, m7-21-review R3 | 원격 체크아웃에서 rename 이 안 되고, 언어 서버가 없는 원격 머신에서는 설치 안내가 뜨지 않는다(결정 M7-D7 의 「그 머신에서 받는다」 동의 길이 LSP 에는 화면이 없다) | 없음 | 큼 | **M7-31** 설치 배너 · 상태바(D7 을 채운다). 여러 파일 편집 · 외부 소스 탭은 **M8 이후**(웹뷰 문서가 정본인 구조에서 원격 workspace edit 의 판정이 따로 든다) |
+| A12 | 원격만인 묶음의 「열었음」 시각, 묶음 이름 · 즐겨찾기 · 태그 RPC, 로컬 멤버를 뺀 뒤 열린 `project-b-…` 창, 다른 머신 체크아웃의 신뢰 상태바 항목 | M7-11b 행 「아직 없다」 | 최근 목록 순서가 원격만 묶음에서 어긋나고 묶음 이름을 바꿀 수 없다. 신뢰는 묻기만 한다 | 없음 | 중간 | **M8 이후** — 원격 선의 쓰임을 막지 않는다 |
+| A13 | 설정 포워딩을 더하면 지금 붙은 링크에 곧바로 열지 않는다(다음 붙음 때) · 포워딩 목록에 연결 수 · 바이트 없음 | m7-22-report 5절 | 설정을 저장해도 포워딩이 안 열려 보인다 | 없음 | 작음 | **M8 이후**(안내 문장만이면 M7-30) |
+| A14 | 상주 단위가 그 판 바이너리를 가리킨다 — 새 판 뒤 다시 골라야 한다는 안내 없음. Linux 상주의 `loginctl enable-linger` 안내가 터미널에만 | m7-24-report 5절 | 판 올림 뒤 상주가 옛 판으로 남는다 | 없음 | 작음 | **M7-30** 안내 문장. 단위를 판 독립으로 바꾸는 것은 **M8 이후** |
+| A15 | 판이 갈린 데몬 둘이면 직접 연결 포트(7420)는 먼저 뜬 판이 쥐고 뒤 판의 Desktop 은 SSH 로 떨어진다 | m7-24-report 5절 | 판 바꾸기 동안 직접 연결이 안 된다(SSH 로는 된다) | 없음 | 중간 | **M8 이후** |
+| A16 | kotlin-lsp 만료 서버가 PATH · 설정 경로의 실행 파일이면 [업데이트] 뒤에도 다시 만료로 보인다. 최신 registry 에 새 판이 없을 때(`AlreadyInstalled`) 「새 판이 아직 없다」 표시 없음 | kotlin-unpin-report 5절 · review R3 | 「업데이트했는데 그대로」 | 없음 | 작음 | **M8 이후**(M7 원격과 무관) |
+
+**B. 보안 · 정합**
+
+| # | 항목 | 출처 | 사람에게 보이는 영향 | 보안 영향 | 크기 | 제안 |
+|---|---|---|---|---|---|---|
+| B1 | 틀 상한을 넘는 응답 하나가 그 채널(= 그 머신의 멤버 연결 전체)을 닫는다(`crates/pw-link/src/mux.rs` 667줄 「a message larger than the frame limit; closing the channel」) | 이월 메모 「M7-13 범위」 「링크 후속」 | 큰 응답 하나(큰 검색 결과 · 큰 git 출력)에 그 머신의 파일 · git · 터미널이 한꺼번에 끊기고 다시 붙는다. 큰 파일은 M7-13b 가 조각으로 피했지만 다른 메서드는 아니다 | 낮음(가용성 — 원격 쪽이 응답을 키워 Desktop 연결을 끊을 수 있다) | 중간 | **M7-32** — 그 요청만 오류로 끝낸다 |
+| B2 | 보낼 쪽 메모리 상한이 둘(채널 `send_buffer` · 링크 `send_budget`), 멈춘 상태의 `send_buffer` 넘기 시험 없음, 포워딩 paced 의 링크 예산 갈래 시험 없음 | 이월 메모 「M7-09 리뷰 반영」 권고 5 · 6, m7-22-review R-b | 없음(지금 기본값에서는 닿지 않는다 — 계산 확인) | 낮음 | 작음 | **M7-32** |
+| B3 | `Mux::reader` 의 「닫힌 뒤 읽은 틀」 갈래가 linger 를 거치지 않아 `bye` 를 잃으면 Relay 가 그 링크를 120초 쥔다 | ci-fix4-review R1 | 유령 링크가 유휴 종료를 늦춘다 | 없음 | 작음 | **M7-32** |
+| B4 | 원격 `run.sql.start` 는 비밀을 받지 못한다 — `SECRET_FLOWS`(`crates/pw-remote/src/secrets.rs` 62줄)에 줄이 없다. `run.sql.start` 가 `connectionId` 를 싣지 않는 것을 먼저 정해야 한다 | m7-12-report(120줄 — 이월 메모에 빠짐), m7-21-report 5 · 8절 | 원격 체크아웃의 `sql` 실행 구성이 암호 있는 DB 에 붙지 못한다 | 없음(닫힌 쪽) | 중간 | **M7-33** — 「판정 필요」 2 |
+| B5 | kotlin-lsp 의 받기 주소는 허용 호스트(`download.jetbrains.com` · `download-cdn.jetbrains.com`)로 막지만 **리다이렉트 대상은 보지 않는다**(`crates/pw-tools/src/unpinned.rs` 머리 — 「이 목록은 정의의 주소만 본다」) | kotlin-unpin-review R2 | 없음 | 낮음(HTTPS 와 배포처 체크섬이 남는다 — 대조값도 같은 서버라 리다이렉트를 따라간 서버가 둘 다 내면 지난다) | 작음 | **M7-34** — 받기가 리다이렉트 마다 그 호스트를 같은 목록으로 본다 |
+| B6 | `tools.registry.get`(Read — Mobile · Readonly 포함)이 kotlin-lsp 에 대해 최신 registry 받기를 **기다린다** | kotlin-unpin-review R4 | 읽기 권한 클라이언트가 Host 의 네트워크 받기를 일으킨다(하루 한 번) | 낮음 | 작음 | **M7-34** |
+| B7 | `DesktopMachines::link` 의 경합 — 상태를 본 뒤 `hold()` 전에 사람이 끊으면 에이전트가 방금 닫은 링크를 다시 연다 | m7-18-review R2 | 사람이 끊은 호스트가 다시 붙는다(좁은 창) | 낮음(사람의 「끊음」 이 지켜지지 않는다) | 작음 | **M7-35** |
+| B8 | `Pool::get` 이 연결을 여는 동안(최대 30초) 풀 전체 잠금 — 다른 머신 호출이 막힌다 | m7-18-review R4 | 한 머신이 느리면 다른 머신 툴도 멈춘다 | 없음 | 작음 | **M7-35** |
+| B9 | 포워딩 열기 — 상태 확인과 표 넣기 사이 틈, `open_forward` 는 상태를 보지 않음(`reconnecting` 중 bind) | m7-22-review R-a | 끊긴 뒤에도 듣는 소켓이 다음 붙음까지 남는다 | 낮음(다른 머신으로 새지 않음 — `machineChanged` 가 닫는다) | 작음 | **M7-35** |
+| B10 | MCP HTTP — `regenerate` 와 `apply` 경합(새 토큰을 보였는데 옛 토큰으로 듣는다), 「끄면 닫는다」 가 비동기 | m7-25-review R1 · R2 | 「토큰 새로 만들기」 직후 옛 토큰이 잠깐 산다 | 중간(옛 토큰이 끊기지 않는 좁은 창) | 작음 | **M7-35** |
+| B11 | 「가져오기」 방향은 원본 커밋의 추적 `core.hooksPath` 훅이 **이 머신에서** 돈다 — 사람이 그 커밋을 읽기 전에(사람의 가져오기 화면) | 이월 메모 「묶음 5 병합 때」, m7-19-report 「이월 메모 처리」 | 사람의 가져오기에는 「훅이 돈다」 표시가 없다(에이전트 갈래는 M7-19 가 승인 화면에 싣는다) | 중간(받은 코드가 이 머신에서 돈다 — Owner 가 고른 일이지만 화면이 말하지 않는다) | 작음 | **M7-27** 에 묶음 — 가져오기 확인에 같은 문장. 「판정 필요」 3 |
+| B12 | 되돌리기 · apply 의 듣기 스트림 등록과 reset 미저장 확인 사이 경합(실제 Host 로 재지 않음 — 2006 가능) | 이월 메모 「묶음 5 병합 때」 | 드물게 되돌리기가 2006 | 없음 | 작음 | relay-live · 실기에서 본 뒤 정한다 |
+| B13 | 대기 코드 태우기 — 직접 연결 포트에 닿는 누구든 틀린 코드 세 번으로 대기 코드를 끝낸다 · IPv6 주소별 자리 상한은 주소 하나 단위(/64 아님) | m7-23-review R4, m7-24-review R5, m7-24-report 5절 | 페어링이 「코드 만료」 로 실패한다 | 낮음(무차별 대입 방지의 대가 — 08 「페어링」 대가 줄에 적힘) | — | **버림**(설계의 대가). IPv6 /64 는 M8 이후 |
+| B14 | 같은 기기 프로세스가 인증 전 연결 64개를 5초마다 다시 열어 MCP HTTP 새 연결을 막는다 · 승인 대기 요청도 연결 하나를 쥔다 | m7-25-delta-review R3, m7-25-review R3 | 로컬 에이전트가 HTTP 로 못 붙는다 | 낮음(같은 기기 · 토큰 경계) | — | **버림**(루프백 서버의 한계) — 05 「상한」 에 문장이 있는지 「7.4」 D 가 대조 |
+
+**C. 시험의 구분력(되돌려도 통과한 자리 — 코드는 맞다)**
+
+모두 열림(보고서 기준 — 하나씩 코드에서 다시 보지 않았다). 묶어서 **M7-36**.
+
+| # | 자리 | 출처 |
+|---|---|---|
+| C1 | `Connected { machine: m }` 의 `m == machine` · 원격만 묶음의 거절(`routing` 을 `local_project().or(member.project_id)` 로) | m7-18-review R3, m7-18-delta-review R7 |
+| C2 | `mcp.target` 의 「에이전트 범위 연결만」 — 문 · `agent_grant` 둘 다 걷어도 통과 | m7-20-review R1 |
+| C3 | Desktop 의 owner 이른 거절(`DesktopLink::forward`) — Relay 가 같은 글로 거절 | m7-22-review R-c |
+| C4 | `serve_pair` 의 `!bound.is_peer(&hello.key)` · 코드 시도 잠금 동시성 | m7-23-review R1 · R2 |
+| C5 | 증명 전 QUIC 자원 상한(`transport_config`) · 광고가 LAN 인터페이스에서만 · `daemon --resident` 유휴 무시 · 뒤 판 데몬의 포트 다시 묶기 | m7-24-review R2 · R6 |
+| C6 | HTTP 가 없는 Host 의 `httpEnabled` 거절 · 인증된 연결 실패를 늦추지 않음 · 세션 상한 · 묶음 배열 문구 | m7-25-delta-review R1 · R2, m7-25-review R4 |
+| C7 | `scripts/relay-build.test.mjs` `--out` · `relay-live.test.mjs` `--bin` 의 `resolve` — 입력이 절대 경로라 POSIX 에서 항등 | ci-fix8-review 2 |
+| C8 | `device_keys` 부르는 자리(측정 번들) · `remoteCleanup` 이 `~/pitwall-perf-m7` 를 시작 때 보지 않음 · 스냅숏 실패를 「새 항목 없음」 으로 적음 | m7-26b-review 1 · 2 · 3 |
+| C9 | pw-lsp `an_edit_from_another_instance_of_the_same_server_is_not_applied` 의 가짜 녹색(부하로 3초 넘으면 다른 까닭으로 통과) · i18n 「다른 설정 변경은 무시」 를 따로 보지 않음 | ci-fix5-review R3, ci-fix3-review R2 |
+| C10 | `unpinned` 목록의 허용 범위 — **닫힘**: `ALLOWED`(`crates/pw-tools/src/unpinned.rs`)가 패키지 · 호스트를 정한다 | kotlin-unpin-review R1 |
+
+**D. Windows — 실기로 보지 않은 것**(Windows 기기 없음 — CI 시험만)
+
+| # | 항목 | 출처 |
+|---|---|---|
+| D1 | 포워딩 · MCP HTTP 의 `SO_EXCLUSIVEADDRUSE` 떠보기와 듣기 표 — 다른 프로세스의 와일드카드 듣기 위 bind 거절, 우리 앞 듣기의 `TIME_WAIT`, Hyper-V · WinNAT 제외 포트에서 `WSAEACCES` 가 `PortInUse` 가 아니라 `Bind` 로 나감 | 이월 메모 「M7-21 병합 뒤」(M7-22), ci-fix3-review R4, ci-fix4-review R2 |
+| D2 | IPv6 가 꺼진 Windows 에서 IPv4 포워딩 · MCP HTTP 가 통째로 `Bind` 로 거절될 수 있음(`GetExtendedTcpTable(AF_INET6)` 를 먼저 `?`) | ci-fix5-review R1 |
+| D3 | 판정 함수 `listened` · `listener_ports` 가 `pw-link/src/forward.rs` 와 `pw-mcp/src/http.rs` 에 글자 그대로 복사 — pw-mcp 시험에 두 가족 `::` 홀더 경우 없음 | ci-fix5-review R2 |
+| D4 | MCP HTTP 토큰 파일 권한(ACL 을 보지 않음 — `$STATE` 가 사용자 프로필 아래라는 가정) | m7-25-report 5절 |
+| D5 | ConPTY 시작 질의 답(`StartupQuery`) · 브레이크포인트 저장 · 감사 DB 판 올림 잠금(LockFileEx) · 원격 열기의 POSIX 경로 판정 — CI 시험만 | ci-fix2-report, ci-fix7-report |
+| D6 | `pw-relay` · `apps/relay` 는 `#![cfg(unix)]` 라 Windows 교차 clippy 가 아무것도 보지 않는다(Windows 원격은 M7 밖 — 결정 M7-D4) | m7-24-report 8절 |
+
+D1 · D2 · D3 은 **M7-37**(D3 공용화 + D2 빈 표 처리 + 시험), 실기는 「판정 필요」 4.
+
+**E. 실기 · relay-live 로 남긴 것**(코드가 아니라 확인 몫 — 「6」 시나리오를 돌릴 때 함께 본다)
+
+- 이어 붙기 뒤 디버그 토큰 생존 · 원격 디버그 끝 틈(m7-21-report 5절), 컨테이너 사이 QUIC(m7-24), 실제 Tailscale CLI 경로(`/Applications/Tailscale.app/Contents/MacOS/Tailscale` 추정) · 실제 mDNS(m7-24), busybox `nc -l -p` 꼴(m7-22), 실제 에이전트 클라이언트의 Streamable HTTP(m7-25), 공유 연결이 살아 있을 때 Relay 설치 · 판 바꾸기의 사람 질문 유무(m7-18), 체크아웃 바꾸기 고침 `remoteTreeRow`(m7-26b), M7-26 ③ · ④ 원격 값(같은 LAN 한 회 — m7-26b), 원격 Host 의 Kotlin 설치(kotlin-unpin)
+- `relay-live` 페어링 답의 id 를 기대로 되돌리는 변이를 가짜 Relay 가 못 잡는다 — 실제 Relay 핸드셰이크 시험 한 줄(이월 메모 「M7-08 리뷰 반영」)
+
+**F. CI · 운영 · 가벼움**
+
+| # | 항목 | 출처 | 제안 |
+|---|---|---|---|
+| F1 | Relay 유휴 RSS 여유 1.2 MiB(맥미니 28.8 / 30 MiB), M7-P13 의 「잰 값」(22.9 MiB · 41.2 MiB) 고치기 | m7-26b-report 5절 | M7-26 ① 과 함께 — 「판정 필요」 5 |
+| F2 | x86_64 Relay 크기 여유(m7-26 때 55.9 / 56.0 MiB — ci-fix13 이 강조 전용 문법을 Relay 에서 뺀 뒤 값은 이 절이 다시 재지 않았다) | m7-26-report, ci-fix13-report | 다음 CI `relay-build` 값을 18 M7-P13 에 적는다 |
+| F3 | GitHub Actions 캐시 상한(9.5 / 10 GB) — 축출로 복원 0 이 반복 | ci-fix8-report · review 1 | 「판정 필요」 6 |
+| F4 | 개발 기기에서 Linux Relay 배포물 · 측정을 얻는 길 — `relay-live` 잡이 바이너리를 아티팩트로 남기거나 `measure_relay_*` 를 함께 | m7-26-report 8절 | M7-38(문서 · CI 한 줄) |
+| F5 | 「남은 흔들림」 — `handover a_headless_session_hands_over_when_the_app_starts`(M7-19 리뷰 반영의 전체 실행에서 두 번 더), `pw-run` openpty(PTY 고갈), `pw-db-driver` tunnel, vitest 동시 빌드 시한 초과 | 이월 메모 「흔들림」, m7-19-report | M7-38 이 CONTRIBUTING 「남은 흔들림」 줄을 대조해 더한다 |
+
+### 7.2 닫힘 — 코드에서 확인한 것
+
+| 항목 | 닫은 곳 |
+|---|---|
+| Desktop 의 「코드 입력」 화면(수동 배치 Relay 에 붙이기) | M7-24 ⑦ — `apps/desktop/src/welcome/remote-direct.tsx`(`codeDigits` · 입력 칸), `pw_remote` 의 코드 페어링 메서드 |
+| 기기 해제 때 그 기기의 포워딩 채널 닫힘 | M7-24 — `crates/pw-relay/tests/devices.rs` `unpairing_closes_the_forwarding_channels_of_that_device` |
+| 기기 해제가 열린 구독 · 링크를 끊음(M7-02 리뷰 권고 4) | M7-23 — `unpairing_cuts_links_subscriptions_terminals_and_resumes_at_once` |
+| 약한 Ed25519 키 거르기(M7-23 리뷰 R5) | `crates/pw-link/src/device.rs` 82줄 `is_weak` |
+| LAN 검색 결과는 사설 · 링크 로컬 주소만(M7-24 리뷰 R4 ①) | `crates/pw-remote/src/ssh/discover.rs` `local_network` · 시험 `lan_results_take_local_network_addresses_only` |
+| 상주 끄기가 서비스 관리자 실패를 삼킴(M7-24 리뷰 R1) | `crates/pw-relay/src/resident.rs` `off` — 실패면 파일을 남기고 오류 |
+| 가져오기 · 보내기의 대상 훅을 에이전트 승인 화면에 싣기, 가져오기 허용을 원본 머신별로 | M7-19 리뷰 반영(`Remember::Key { key: "from:<원본>" }`) |
+| 원격만인 묶음의 에이전트 승인 | M7-20 후속 ③(`mcp.target`, 묶음 id 로 듣기) |
+| kotlin-lsp 고정 해제의 허용 패키지 · 호스트 | `crates/pw-tools/src/unpinned.rs` `ALLOWED` |
+| advisories RUSTSEC-2026-0620 | `deny.toml` ignore(커밋 `798bdd0f`, 사람 판정 A) |
+| `agent-activity.test.tsx` 5,000행 시험 시한(ci-fix11 의 결정 필요) | 그 시험에 `15_000` |
+
+### 7.3 제안하는 M7 마무리 행
+
+M7-27 ~ 38 은 가칭이다. 행 꼴은 「1」 과 같고, 완료 기준은 「되돌리면 실패하는 시험」 이다. **M8 이후로 넘기는 것**: A11 의 여러 파일 편집 · 외부 소스 탭, A12, A13(안내 빼고), A14 의 판 독립 단위, A15, A16, B13 의 IPv6 /64. **버림**: B13 · B14(설계의 대가 — 문서에 적힌 채로).
+
+| ID | 작업 | 내용 | 선행 | 완료 기준 · 시험 |
+|---|---|---|---|---|
+| **M7-27** | 비활성 원격 멤버의 git 질문 | A1 · B11. 창이 묶음의 원격 멤버 머신마다 `git.prompts` 를 듣는다(활성 체크아웃과 무관 — 그 머신 링크가 붙어 있는 동안). 미저장 확인은 그 머신의 열린 문서로 판정한다. 사람의 「가져오기」 확인에 「원본 커밋의 추적 훅이 이 머신에서 돈다」 를 에이전트 갈래와 같은 문장으로 | — | 웹뷰: 활성이 로컬인 창에서 원격 멤버의 미저장 질문이 뜨고 답이 그 머신으로 간다(듣기를 활성만으로 되돌리면 실패). Rust: 비활성 원격 대상 `checkout_send` 가 2006 없이 맞춘다. 가져오기 확인 글 단언 |
+| **M7-28** | 숨은 원격 디버그 세션 | A2. 상태바 · 디버그 툴 윈도우에 「<머신> 에 디버그 세션 n」 과 [끝내기](그 머신 연결로 `run.stop`). 세션 목록은 그 머신의 `run.list` 로 다시 읽는다 | — | 웹뷰: 활성을 바꾼 뒤 표시가 남고 [끝내기] 가 그 머신 연결로만 간다(이 머신 연결의 `run.stop` 0 — 되돌리면 실패). M7-21 의 `clientFor` 판정을 넓히지 않는다 |
+| **M7-29** | 에이전트 활동 — 머신별 | A3 · A4 · A5 · A6. 패널의 머신 고르기(그 머신 연결로 `mcp.audit.list`), 감사 승인 방식 `machine`(`audit.rs` 다음 판 이전 — `CHECK`), 원격 호스트 패널의 「에이전트 세션이 쓰는 중」, 알림 표에 머신 | — | 감사 이전 시험(옛 판 파일 → 새 판, `machine` 행), 웹뷰: 머신을 바꾸면 그 연결로만 읽는다. `mcp.activity` · `mcp.sessionsChanged` 를 `[Owner]` 로 좁힐지(이월 메모 M7-02 권고 1 · 2)도 여기서 정한다 |
+| **M7-30** | 연결 진단 · 안내 | A7 · A8 · A9 · A10 · A14(안내) · A13(안내). `RemoteFailureKind` 에 로컬 네트워크 차단 갈래(ssh stderr 의 `Undefined error: 0` · macOS), 직접 연결 시도 여부, `~` 펼치기(Relay 쪽에서 — 그 머신 `$HOME`), 문장들 | — | Rust: stderr 표본 → 그 갈래(문장을 지우면 실패). 웹뷰: 시도하지 않은 직접 연결은 ✓ 가 아니다 |
+| **M7-31** | 원격 언어 서버 설치 · 상태 | A11 의 앞 절반. 상태바 · 설치 배너를 문서의 머신 `services` 로 찾는다. 동의 다이얼로그에 대상 머신 이름(결정 M7-D7 — 디버그 어댑터와 같은 꼴) | — | 웹뷰: 원격 문서에서 배너가 그 머신 연결로 `tools.install` 을 부른다(이 머신 연결로 되돌리면 실패) |
+| **M7-32** | 링크 — 큰 응답 · 보낼 쪽 상한 | B1 · B2 · B3. 틀 상한을 넘는 응답은 그 요청만 오류(`-32xxx`, 채널 유지). 상한 둘의 시험, `reader` 의 linger | — | 큰 응답 하나 뒤 같은 채널의 다음 요청이 돈다(채널 닫기로 되돌리면 실패). 멈춘 채 `send_buffer` 넘기 · 포워딩 예산 갈래 시험 |
+| **M7-33** | 원격 `sql` 실행의 비밀 | B4. `run.sql.start` 가 `connectionId` 를 싣게 하고 `SECRET_FLOWS` 에 줄 — 「판정 필요」 2 뒤 | 판정 2 | 원격 `sql` 구성이 Desktop 의 비밀로 붙는다 · 감사 · 로그에 비밀 없음 |
+| **M7-34** | 도구 받기의 호스트 | B5 · B6. 리다이렉트마다 `unpinned::host_allowed` · `tools.registry.get` 은 캐시로 답하고 받기는 뒤로 | — | 허용 밖 호스트로 리다이렉트하면 설치하지 않는다(검사를 걷으면 실패) |
+| **M7-35** | 작은 경합 | B7 · B8 · B9 · B10. `hold_if_not_by_user` 류 원자 API, 머신별 풀 잠금, 포워딩 상태를 같은 잠금 안에서, HTTP `regenerate` 를 `apply` 잠금 아래 · 닫힘을 기다림 | — | 경합마다 끼워 넣기 시험(가짜 지연) |
+| **M7-36** | 시험 구분력 | C1 ~ C9 | M7-35 뒤(같은 파일 — pw-remote · pw-mcp) | 자리마다 되돌리면 실패하는 시험 |
+| **M7-37** | Windows 포트 판정 공용화 | D1 ~ D3. `listened` · `listener_ports` · `probe` 를 한 자리로(공용 크레이트의 `cfg(windows)` 모듈 — 주인을 이 행이 정한다), IPv6 표 오류 중 「지원 안 함」 만 빈 표, `PermissionDenied` 를 `PortInUse` 로 | — | Windows CI 의 두 가족 홀더 시험이 pw-mcp 에도. macOS 교차 clippy |
+| **M7-38** | 문서 · 지침 반영 | 「7.4」 의 제안 가운데 사람이 고른 것. `.superpowers/handoff/m7-worker-contract.md` 는 저장소 밖이라 코디네이터가 고친다 | 판정 7 | `mise run lint` · 문서 링크 |
+
+나란히 돌기: **27 · 28 · 30 · 32 · 34 · 37 은 서로 겹치지 않는다** — 27 은 `git/git-prompts.tsx` · `layout/project-window.tsx` · `pw-mcp` checkout 툴, 28 은 `debug/` · 상태바, 30 은 `pw-remote` 진단 · `welcome/`, 32 는 `pw-link/src/mux.rs`, 34 는 `pw-tools`, 37 은 `pw-link/src/forward.rs` · `pw-mcp/src/http.rs`. 겹침: **28 과 27 은 `project-window.tsx` 에 한 줄씩**(상태바 자리 · `GitPrompts` 자리 — 다른 줄이라 병합 충돌만 손으로), **29 와 36 은 `pw-mcp`**(29 의 감사 이전이 먼저), **35 와 37 은 포워딩 · HTTP 듣기**(37 먼저 — 함수가 옮겨 간다), **31 과 28 은 상태바**(같은 묶음에 두지 않는다). 33 은 판정 뒤. 공유 부품의 주인은 「2」 의 표 그대로다 — 새로 주인을 정할 것은 M7-37 의 포트 판정 모듈 하나.
+
+권하는 순서: 묶음 ① 27 · 30 · 32 · 34 · 37(실기 9 를 막는 27 이 앞) → 묶음 ② 28 · 29 · 35 → 묶음 ③ 31 · 36 · 33(판정 뒤) → 38 은 아무 때나(문서만).
+
+### 7.4 쌓인 지침 제안 — 어느 문서 어느 절에 무슨 문장
+
+보고서의 문장을 그대로 옮겼다. 「반영」 은 기준 커밋에서 그 문서를 검색해 본 것이다.
+
+**A. `.superpowers/handoff/m7-worker-contract.md`(저장소 밖 — 코디네이터)**
+
+1. 「검증」 의 구분력 줄 뒤(m7-20-report 8절, m7-25-report 8절이 되풀이): 「되돌려도 통과하면 먼저 두 번째 가드가 있는지 찾는다. 있으면 그 가드가 닿지 않는 입력을 시험에 더해 첫 가드를 따로 실증하고, 그런 입력이 없으면 둘을 함께 되돌린 결과와 「겹친 가드」 라고 적는다.」 — 없음
+2. 「보고」 7(m7-21-report 8절): `git diff --name-only main..HEAD` → `git diff --name-only main...HEAD`(세 점) — 없음
+3. 「경계」 의 공유 struct 줄 뒤(m7-18-report 8절): 「`$STATE/mcp/audit.db` 의 열 값(`approval` · `outcome`)을 더하는 것도 이전이다(`CHECK`)」 — 없음
+4. 「기기 부하」(m7-20-report 8절): 「긴 행은 완료 기준 하나를 마칠 때마다 진짜 커밋을 남긴다 — 재시작이면 작업 트리의 편집만 남거나 그것도 없다」 — 없음
+5. 「검증」(m7-23-report 8절): 「바이너리 크레이트(`apps/relay` 등)의 일반 코드를 고쳤으면 `cargo check -p <바이너리> --bins` 나 `mise run relay-build` 를 한 번 돈다」(dev 의존이 가린다) — 없음
+6. 「다른 플랫폼」(m7-24-report 8절): 「`cfg(unix)` 크레이트(pw-relay · apps/relay)는 Windows clippy 가 비어 있다 — 그 크레이트의 유닉스 전용 API 는 이 검사로 잡히지 않는다」. 같은 절(ci-fix2-report): 「교차 clippy 의 가짜 C 도구는 `PATH` 에 `cc` 를 두지 않는다 — `CC_x86_64_pc_windows_msvc` · `AR_…`(msvc ar 는 `-out:<경로>` 인자)로만 준다」 — 없음
+7. 「검증」(m7-03-report 8절): 「되돌린 시험이 바쁜 루프로 멈출 수 있다 — nextest 에 시한이 없으니 되돌리기를 『닫지 않고 멈추기』 꼴로 고른다」
+8. 「실기 확인은 하지 않는다」 옆(m7-26b-report 8절): 「측정 하네스가 앱을 띄우는 것은 브리프가 허락할 때만」
+9. 「앞 행들이 남긴 것」(m7-19-report 8절): 「세션 툴(`pw_mcp::session_tools`)은 `Catalog::linked()` 에 없고 machines 있는 앱 세션만 `with_session_tools()` 로 더한다 — 세션 툴을 보는 시험은 `mcp_tests::with_machines` 의 카탈로그를 쓴다」(CONTRIBUTING 「명령」 에도)
+10. 이월 메모에 빠진 줄(m7-21-report 8절): 「M7-21 또는 후속: 원격 `run.sql.start` 의 비밀」 — 이 절 B4 가 받는다
+
+**B. `CONTRIBUTING.md`**
+
+1. 「명령」 의 relay-live 줄 아래(m7-22-report 8절): 「`apps/relay/tests/live.rs` 를 고쳤으면 `PW_TEST_RELAY_SSH_URL=ssh://x@127.0.0.1:1 mise exec -- cargo test -p pitwall-relay --test live --no-run` 으로 컴파일만이라도 본다」 — 없음(`no-run` 0건)
+2. 「명령」 의 `test-relay` 줄 아래(ci-fix3-report, ci-fix4-review 「지침」): 이 기기(colima)에서 relay-live 를 돌리는 도커 명령(`rust:1.99-alpine` 에서 aarch64 musl 빌드, 볼륨 `pw-relay-target` · `pw-relay-cargo`, 홈 아래 폴더) — 없음
+3. 「남은 흔들림」 근처(ci-fix13-report): Relay x86_64 musl 크기를 colima 없이 재는 법(`cargo-zigbuild` 래퍼 · `rust-lld` · `-z pack-relative-relocs`, CI 와 0.25% 차) — 없음
+4. 「의존성과 라이선스」(advisories-report 7절): 「Relay 크기 여유가 작아 의존성 변경 때 x86_64 크기를 로컬에서 재기 어렵다 — macOS 비교값을 적고 relay-live 를 본다」(F2 값을 다시 잰 뒤)
+5. 「남은 흔들림」(m7-25-report 8절): 「같은 포트를 다시 바인드하는 시험은 클라이언트가 먼저 닫게 한다(서버가 먼저 닫으면 `SO_REUSEADDR` 없는 다시 바인드가 `TIME_WAIT` 로 막힌다)」 — 없음
+6. 「남은 흔들림」(ci-fix11-report): 「vitest 파일 하나에서 한 시험이 시한을 넘긴 뒤 뒤 시험이 모두 첫 화면 waitFor 에서 실패하면 연쇄다 — 시한을 넘긴 시험의 `act()` 가 계속 돌며 다음 시험과 겹친다. 첫 실패(Test timed out)만 보고, 그 파일에 `agent-activity.test.tsx` 의 `act` 감싸개(중단 신호 + 열린 act 수)를 둔다」
+7. 「남은 흔들림」 또는 시험 규칙(ci-fix2-report): 「실행(run) 시험의 셸 명령은 Windows 에서 PowerShell `-Command` 로 돈다 — `true` · `printf` · `$VAR` 를 쓰지 않는다」 — 없음
+8. 「남은 흔들림」 handover 줄(m7-19-report 리뷰 반영 검증): 「M7-19 리뷰 반영(2026-11-24)에서 전체 실행의 12번째에서 같은 문구로 두 번 — 단독은 매번 통과」
+9. 「성능 기준선 → M7 측정」(m7-26b-report 8절): 「시나리오의 `env.report("<이름>", …)` 는 이름까지 한 줄에 둔다 — 값이 길면 변수에 먼저 담는다」 · 「LAN 대상(맥미니)에 붙는 앱 안 단계는 측정 번들에 macOS 「로컬 네트워크」 허용이 있어야 한다. 번들을 다시 지으면 허용이 풀린다 — 실패하면 연결 로그가 `connect to host … : Undefined error: 0` 이다」(허용 뒤 확인되면) — 둘 다 없음
+10. 「M7 측정」 원격 대상(m7-26c-report 6절): 「원격에 보내는 셸 명령은 그 계정의 로그인 셸(macOS 기본 zsh)이 읽는다. 따옴표 없는 `$var` 를 낱말로 쪼개는 데 기대지 말고 `$(…)` 를 펼치거나 `sh -c` 로 감싼다. 시험은 sh 와 zsh 두 셸로 돌린다」
+11. 「성능 기준선」(m7-26d-report 8절): 「유휴 메모리의 WebContent 는 회마다 수십 MB 흔들린다(GC 시점) — 프로세스별 값을 함께 보고, 앱 코드 변경 없이 판정이 바뀌면 표본 방식을 의심한다」 — 없음(「수십 MB 흔들」 0건)
+12. 「RPC 타입 생성」(m7-24-report 8절): `skip_serializing_if` 를 넣으면 무엇이 실패하는지 한 줄 — 생성기로 확인한 뒤
+13. release timing 잡 설명(ci-fix7-report): 「release timing 잡은 실패한 판에만 측정 줄이 남는다 — 앞 판 숫자가 필요하면 nextest 의 `success-output = "immediate"` 를 켜야 한다」(판정 필요)
+
+**C. `docs/design/18-m7-plan.md`(이 문서)**
+
+1. M7-18 행 「정함」 끝(m7-21-report 8절): 「`run_restart` · `run_stop` 처럼 워크트리를 받지 않는 툴은 `checkout` 을 받지 않는다 — 다른 머신 실행을 다시 띄우거나 멈추는 에이전트 길은 없다」 — 없음
+2. 「4. 착수 전 준비물 · 결정」(m7-19-report 8절): 「창 범위 쓰기 RPC 를 MCP 세션이 부르는 행은 그 Host 에 계획 메서드(해시)를 두고 입력을 `Planned` 로 감싸 `Agent` 범위에서 대조한다 — `scope_may_write` 를 넓히지 않는다(M7-19 메인 판정)」
+3. M7-19 ④ 「M7 끝의 MCP 툴 수는 「2」 의 마지막 줄」 — 「2」 에 그 줄이 없다. 구절을 지우거나 「M7 끝의 앱 MCP 툴 — `mcp_tests::APP_TOOLS`」 를 「2」 끝에(m7-19-report 8절)
+4. 「공유 부품의 주인」 `remote.*` 줄 셋째 칸 끝(m7-22-report 8절): 「M7-22 는 포워딩 메서드(`remote.forward*` · `remote.forwards.list`)와 붙음 · 끊김 갈고리를 더한다(상태 값 · 전이는 바꾸지 않는다)」
+5. M7-14 행 ③ 끝(m7-22-report 8절): 「자리의 시험(꺼진 단추)은 M7-22 가 켜면서 바꾼다」
+6. 메인 판정 「쓰는 포트 덮지 않음」(M7-22) 줄 끝(m7-25-report 8절): 「오래 사는 듣기(MCP HTTP 등)는 바인드가 `AddrInUse` 면 짧은 간격으로 다시 해 본다 — 그 포트의 `TIME_WAIT` 가 재시작 직후 바인드를 막는다(M7-25)」. M7-25 행 ④ 「`Host` 머리도 같은 둘」 에 「(`::1` 에도 들으면 `[::1]:<port>` 도)」
+7. M7-23 행(m7-23-report 8절): 「틀린 코드 세 번이면 버린다」 에 「시도는 코드 하나에 대해 Relay 전체에서(연결 넘어) 세고, Relay 가 PAKE 답을 보내기 전에 센다」. ① 의 「Noise 핸드셰이크에서 거절」 을 「Noise 세션 위 첫 핸드셰이크에서」 로. 메인 판정 M7-P14 의존에 `spake2`(06 · 18 모두 0건)
+8. M7-24 행(m7-24-report 8절, m7-23-review 「지침」): 「처음 붙는 호스트는 직접 연결을 하지 않는다」 · 「붙을 때마다 고른다(옮겨 타지 않는다)」, 그리고 「`FileCodeBook` 은 동기 호출 — `spawn_blocking` …, 주소별 증명 전 자리 상한이 코드 태우기의 완화다」(M7-24 가 구현으로 했는지는 행 글과 대조)
+9. M7-20 행 ③(m7-20-report 8절): 프로젝트 없는 요청의 「마지막 입력」 을 이 행이 `open.listen` 질의로 고른다(후속 ① 이 그렇게 했다 — 사실대로)
+10. M7-P15 「까닭」 칸(m7-22-review R-d): 「원격 머신을 경유지로 쓰는 것은 사람의 설정일 때만이다」 는 좁힌 뒤로 낡았다 — 설정도 루프백만
+11. M7-07 「옛 판 끝내기」 근처(ci-fix10-review 2): 「정리는 옛 바이너리의 `status` 를 부르므로 ci-fix10 이전 판의 macOS 바쁜 데몬은 여전히 3 을 낼 수 있다」(배포된 판이 있으면)
+
+**D. 다른 설계 문서**
+
+1. `05-mcp.md` 「다른 머신을 겨누는 호출」 「지금 구현」(m7-18-review R1): 「원격 행의 `session` 은 `write`·`exec` 면 머신 허용, `read` 면 그 열쇠 허용」(M7-29 전까지)
+2. `05-mcp.md` Relay CLI 허용 문장(m7-20-review R3): 「어느 Desktop 의 창이든」
+3. `05-mcp.md` 「상한」 끝(m7-25-delta-review R3 · m7-25-review R3): 「같은 기기의 프로세스는 인증 전 연결 64개를 5초마다 다시 열어 새 연결을 막을 수 있다. 루프백이라 상대별 상한이 없고, 막지 못하는 것으로 둔다」 · 「승인을 기다리는 요청도 연결 하나를 쥔다」 — 「인증 전 연결」 2건이 이미 있다, 같은 뜻인지 대조
+4. `05-mcp.md` 「감사 로그」 의 「여러 프로세스 …」 뒤(ci-fix7-review 2): 「앞 판 파일의 판 올림은 프로세스 사이에서도 한 번에 하나다 — 판 올림만 `audit.db-upgrade` 의 OS 파일 잠금(권고 잠금이라 이 잠금을 아는 판끼리만 줄을 선다)을 쥐고 … 평상 쓰기는 이 잠금을 쥐지 않는다」. 감사 「지금 구현」 의 판 문장을 「넷째 판이다(둘째 … 셋째 … 넷째 …)」 로(m7-25-review R6). 감사 DB 가 WAL 이 아니라 rollback 저널 + `synchronous=FULL` 이라는 것(ci-fix3-review R1)
+5. `08-remote-mobile.md` 「연결 방식」(m7-24-review R3): 「VPN · 컨테이너 브리지의 사설 주소도 든다 — 좁히려면 `interfaces = ["tailscale"]`」. 「페어링」(m7-23-review R6)의 코드가 M7-24 전엔 쓰이지 않는다는 문장은 M7-24 병합으로 낡았다 — 걷는다
+6. `08-remote-mobile.md` 「로컬 / 원격 역할 분담」(ci-fix13-report): 「Relay 바이너리는 강조에만 쓰는 문법을 링크하지 않는다 — 그 언어의 `syntax.open` 은 `unsupported`」
+7. `07` §4.4 「Kotlin 예외」 「한계」(kotlin-unpin-review R2): 리다이렉트 대상 호스트를 보지 않는다는 한 줄(M7-34 전까지)
+8. 공용 지침(`guideline propose` — `docs/guideline/base` 의 zsh 함정 자리, m7-18-report 8절): 「명령을 변수에 담아 넘기지 말고 함수로 감싼다(zsh 는 `$T` 를 낱말로 가르지 않는다)」. 원격 셸 명령의 `pkill -f <글>` 은 그 글이 셸 명령줄에도 있다(끝 글자를 `[x]` 로 — ci-fix3-report)
+
+### 7.5 판정 필요
+
+1. **마무리 행을 M7 안에서 닫는가.** 권고: M7-27 · 30 · 32 는 M7 안(27 은 「1」 9번 시나리오를, 32 는 원격 쓰임 전체를 막는다). 28 · 29 · 31 · 34 · 35 · 37 도 M7 안(원격 선 · 에이전트 선의 화면 빈자리 · 작은 경합). 36 · 38 은 M7 안에서 가볍게. A12 ~ A16 · B13 IPv6 는 M8 이후. 실기(「6」)는 27 · 28 · 29 · 30 병합 뒤에 돌리면 9 · 10 · 11 을 한 번에 본다
+2. **원격 `sql` 실행의 비밀(B4).** ① `run.sql.start` 가 `connectionId` 를 싣고 `SECRET_FLOWS` 에 줄(권고 — 로컬 `sql` 과 같은 비밀 길) ② 원격 `sql` 구성은 암호 없는 연결만 — 문서에 적고 M8 이후
+3. **사람의 「가져오기」 확인에 훅 문장(B11).** ① 넣는다(권고 — 에이전트 갈래와 같은 사실을 사람에게도) ② 사람은 Owner 라 넣지 않는다(M7-17 판단 그대로)
+4. **Windows 실기(D).** Windows 기기가 없다. ① CI 시험만으로 받아들이고 D1 · D2 를 「확인하지 못함」 으로 08 「포트 포워딩」 에 적는다(권고) ② v1.0 전에 Windows 실기 한 회
+5. **Relay 가벼움(F1 · F2).** 유휴 RSS 여유 1.2 MiB. ① M7-26 ① 재기 때 M7-P13 「잰 값」 을 새 값으로 고치고 상한은 그대로(권고) ② 상한을 올린다 — 무엇이 커졌는지 먼저 본다
+6. **CI 캐시 상한(F3).** ① `save-if: main` + live 잡 몇의 Rust 캐시 끄기(권고 — ci-fix8 리뷰) ② 그대로
+7. **지침 제안(「7.4」).** 권고: A 1 · 2 · 5 · 6, B 1 · 2 · 5 · 6 · 7, C 전부, D 1 · 3 · 4 는 넣는다(다음 행이 같은 자리에서 다시 넘어진 것들 — A1 은 두 번 나왔다). 나머지는 그 일이 다시 생길 때
