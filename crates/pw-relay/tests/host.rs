@@ -79,8 +79,17 @@ async fn project_create_registers_only_inside_the_roots() {
             json!(pw_rpc::code::INVALID_PARAMS),
             "{error}"
         );
+        // 화면이 그 머신의 relay.toml 을 짚어 안내하도록 까닭 · 자리를 싣는다(실기 F-2).
+        assert_eq!(error["data"]["reason"], json!("outsideRoots"), "{error}");
         assert!(
-            error["data"].as_str().unwrap().contains("relay.toml"),
+            error["message"].as_str().unwrap().contains("relay.toml"),
+            "{error}"
+        );
+        assert!(
+            error["data"]["config"]
+                .as_str()
+                .unwrap()
+                .ends_with("relay.toml"),
             "{error}"
         );
     }
