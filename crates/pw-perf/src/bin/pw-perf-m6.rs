@@ -7,8 +7,9 @@
 //!   `--window-secs` 동안 앱 프로세스(`pitwall` — Host 가 든다)의 깨어남(유휴 · 인터럽트) · CPU 시간, 스레드 수 · 이름, 앱의 자손
 //!   프로세스를 1초마다 본다. 실행 관리자의 포트 폴링 스레드(`run-ports`)와 자손 프로세스가 없어야 한다 — 감지 · 포트 폴링 · 실행
 //!   관리자가 빈 프로젝트에서 아무것도 띄우지 않는다. `--remote-host <주소>`(18-m7-plan M7-26 ①)는 그 회의 전역 설정에 원격 호스트
-//!   하나(`[[remote_hosts]]`)를 적고 띄운다 — 설정돼 있어도 붙지 않았으면 링크 · `ssh` 가 없어야 하므로, 자손에 더해 앱 프로세스의
-//!   인터넷 소켓(`lsof -i`)도 1초마다 보고 하나라도 있으면 「something spawned」 다.
+//!   하나(`[[remote_hosts]]`)를 적고 띄운다 — 설정돼 있어도 붙지 않았으면 링크 · `ssh` 가 없어야 한다. 어느 회든 앱 프로세스의
+//!   인터넷 소켓(`lsof -i`)도 1초마다 보고 하나라도 있으면 판정이 「internet sockets open」 이다(자손 · 포트 폴링은 「something
+//!   spawned」, 둘 다면 둘 다 적는다) — 빈 프로젝트의 유휴 앱은 네트워크로 나가지 않는다.
 //! - `run-flood`(②): 신뢰로 등록한 빈 프로젝트에 실행 구성 하나(`shell` — `pw-perf-flood` 가 초당 `--flood-rate` 바이트를
 //!   `--flood-secs` 초)를 적고 앱 안 시나리오 `run-flood`(src/perf-scenario-run.ts)로 띄운다. 웹뷰가 콘솔의 프레임을 재고, 이
 //!   드라이버는 1초마다 앱 프로세스(`pitwall` — Host)의 footprint · 스레드 · 자손을 잰다. 실행이 끝난 뒤 `--after-secs` 더 잰다.
@@ -79,12 +80,21 @@ mod report {
             .flat_map(|r| r["descendants"].as_array().cloned().unwrap_or_default())
             .collect();
         let ports = all().any(|r| r["ports_thread_seen"] == json!(true));
-        // 소켓은 원격 호스트를 적은 회(M7-26 ①)에서만 판정에 든다 — M6 의 판정(자손 · 포트 폴링)은 그대로다.
+        // 인터넷 소켓은 모든 회에서 판정에 든다 — 빈 프로젝트의 유휴 앱은 네트워크로 나가지 않는다(M7-26 ①, 06 D56). 판정 글은
+        // 자손 · 포트 폴링(「something spawned」)과 소켓(「internet sockets open」)을 나눠 적는다 — 소켓만 있을 때 「spawned」 로
+        // 적으면 원인을 가린다(M7-26c).
         let remote = all().any(|r| r["remote_host"].is_string());
         let sockets: Vec<Value> = all()
             .flat_map(|r| r["sockets"].as_array().cloned().unwrap_or_default())
             .collect();
-        let no_spawn = descendants.is_empty() && !ports && !(remote && !sockets.is_empty());
+        let spawned = !descendants.is_empty() || ports;
+        let verdict = match (all().next().is_none(), spawned, !sockets.is_empty()) {
+            (true, _, _) => "no valid run",
+            (false, true, true) => "something spawned, internet sockets open",
+            (false, true, false) => "something spawned",
+            (false, false, true) => "internet sockets open",
+            (false, false, false) => "nothing spawned",
+        };
         json!({
             "idle_wakeups_per_s": stats(&nums(all(), |r| r["host"]["idle_wakeups_per_s"].as_f64())),
             "interrupt_wakeups_per_s": stats(&nums(all(), |r| r["host"]["interrupt_wakeups_per_s"].as_f64())),
@@ -96,7 +106,7 @@ mod report {
             "ports_thread_seen": ports,
             "remote_host_configured": remote,
             "sockets": sockets,
-            "verdict": if all().next().is_none() { "no valid run" } else if no_spawn { "nothing spawned" } else { "something spawned" },
+            "verdict": verdict,
         })
     }
 
@@ -1235,23 +1245,36 @@ mod tests {
     }
 
     #[test]
-    fn with_a_remote_host_any_internet_socket_is_something_spawned() {
-        let run = |remote: Option<&str>, sockets: serde_json::Value| json!({"excluded": null, "descendants": [], "ports_thread_seen": false, "remote_host": remote, "sockets": sockets, "host": {}});
+    fn any_internet_socket_is_named_apart_from_a_spawn() {
+        let run = |remote: Option<&str>, desc: serde_json::Value, sockets: serde_json::Value| json!({"excluded": null, "descendants": desc, "ports_thread_seen": false, "remote_host": remote, "sockets": sockets, "host": {}});
         assert_eq!(
-            idle_summary(&[run(Some("perf.invalid"), json!([]))])["verdict"],
+            idle_summary(&[run(Some("perf.invalid"), json!([]), json!([]))])["verdict"],
             json!("nothing spawned")
         );
         assert_eq!(
             idle_summary(&[run(
                 Some("perf.invalid"),
+                json!([]),
                 json!(["10.0.0.1:50000->10.0.0.2:22"])
             )])["verdict"],
-            json!("something spawned")
+            json!("internet sockets open")
         );
-        // 원격 호스트를 적지 않은 회(M6 의 idle-procs)는 소켓으로 판정하지 않는다.
+        // 원격 호스트를 적지 않은 회(`idle-procs`)도 소켓을 판정한다 — 빈 프로젝트 기동이 GitHub 로 나가던 것(M7-26c).
         assert_eq!(
-            idle_summary(&[run(None, json!(["127.0.0.1:1"]))])["verdict"],
-            json!("nothing spawned")
+            idle_summary(&[run(
+                None,
+                json!([]),
+                json!(["10.0.0.1:50571->20.200.245.247:443"])
+            )])["verdict"],
+            json!("internet sockets open")
+        );
+        assert_eq!(
+            idle_summary(&[run(
+                None,
+                json!([{"pid": 5, "name": "ssh"}]),
+                json!(["127.0.0.1:1"])
+            )])["verdict"],
+            json!("something spawned, internet sockets open")
         );
         assert_eq!(
             lsof_sockets("p123\nf9\nn127.0.0.1:5000->10.0.0.2:22\nf10\nn*:7000\n"),
