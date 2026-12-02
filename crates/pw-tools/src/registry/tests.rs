@@ -836,3 +836,49 @@ async fn get_answers_the_unpinned_bundle_from_the_cache_without_waiting_for_the_
     }
     assert_eq!(f.server.hits("/api/latest"), 2);
 }
+
+/// M7-34 리뷰 권고 2: 받기가 매달린 동안 조회가 거듭돼도 뒤 받기는 하나만 돈다 — 조회마다 task 가 받기의 잠금 뒤에 줄 서지 않는다
+/// (뒤 task 는 registry 를 하나씩 쥐므로 그 수로 센다).
+#[tokio::test]
+async fn repeated_gets_keep_one_background_fetch() {
+    let f = Fixture::new().await;
+    f.server.route("/api/latest", Reply::Hang);
+    let kotlin = Value::Object(Index::snapshot().get("kotlin-lsp").unwrap().raw().clone());
+    let pinned_json = serde_json::to_vec(&json!([kotlin])).unwrap();
+    let pinned_zip = zip_of(&[("registry.json", &pinned_json)]);
+    let r = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    // 지금 판을 먼저 받아 둔다(그 받기 task 가 registry 를 쥐지 않게).
+    r.refresh().await;
+    for _ in 0..5 {
+        get_cached(&r, "kotlin-lsp").await.unwrap();
+    }
+    assert_eq!(
+        Arc::strong_count(&r),
+        2,
+        "one background fetch holds the registry"
+    );
+    for _ in 0..200 {
+        if f.server.hits("/api/latest") >= 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(f.server.hits("/api/latest"), 1);
+}
+
+/// M7-34 리뷰 권고 3: 최신 판의 캐시가 없으면 `get` 은 지금 판(고정 판 · 내장 스냅숏)의 정의로 곧 답한다 — 받기 서버가 답하지
+/// 않아도. 그 정의로 설치하지는 않는다(`installable_index`, 리뷰 F1).
+#[tokio::test]
+async fn without_a_cached_latest_registry_get_answers_from_the_current_index() {
+    let f = Fixture::new().await;
+    f.server.route("/api/latest", Reply::Hang);
+    let pinned_json = registry_json("pinned-marker");
+    let pinned_zip = zip_of(&[("registry.json", &pinned_json)]);
+    let r = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    let detail = tokio::time::timeout(Duration::from_secs(10), get_cached(&r, "kotlin-lsp"))
+        .await
+        .expect("answers without waiting for the latest registry")
+        .unwrap();
+    assert_eq!(detail.registry_version, r.index().version);
+    assert!(r.installable_index("kotlin-lsp").is_err());
+}

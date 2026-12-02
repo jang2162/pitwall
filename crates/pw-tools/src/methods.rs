@@ -344,8 +344,7 @@ pub async fn get_cached(r: &Arc<ToolsRegistry>, name: &str) -> Result<ToolPackag
     r.ensure().await;
     if r.pinned().is_unpinned(name) {
         r.load_unpinned_cache().await;
-        let (bg, name) = (Arc::clone(r), name.to_owned());
-        tokio::spawn(async move { bg.ensure_for(&name).await });
+        r.ensure_for_in_background(name);
     }
     get_in(r, name)
 }

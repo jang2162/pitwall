@@ -69,6 +69,9 @@ pub struct Fetcher {
     client: reqwest::Client,
     loopback_http: bool,
     hosts: Option<HostCheck>,
+    /// 받기 하나(리다이렉트 사슬과 본문 전체)의 시한. 클라이언트의 시한은 요청(hop)마다 걸리므로 리다이렉트를 직접 따라가는
+    /// 지금은 따로 둔다 — 없으면 hop 수만큼 길어진다(M7-34 리뷰 권고 1). 쉬는 시간 시한만 두는 설치용은 `None`.
+    total: Option<Duration>,
 }
 
 /// `https://` 이거나, 시험에서만 `http://127.0.0.1`.
@@ -146,10 +149,15 @@ impl Fetcher {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| FetchError::Network(e.to_string()))?;
+        let total = match timeouts {
+            Timeouts::Total(timeout) => Some(timeout),
+            Timeouts::Idle(_) => None,
+        };
         Ok(Fetcher {
             client,
             loopback_http,
             hosts: None,
+            total,
         })
     }
 
@@ -210,8 +218,33 @@ impl Fetcher {
         }
     }
 
+    /// 받기 전체를 [`Self::total`] 시한 안에 둔다.
+    async fn within_total<T>(
+        &self,
+        work: impl Future<Output = Result<T, FetchError>>,
+    ) -> Result<T, FetchError> {
+        match self.total {
+            Some(total) => tokio::time::timeout(total, work).await.unwrap_or_else(|_| {
+                Err(FetchError::Network(format!(
+                    "the download took longer than {} s",
+                    total.as_secs_f32()
+                )))
+            }),
+            None => work.await,
+        }
+    }
+
     /// `url` 을 받아 바이트로. `limit` 을 넘으면 받다가 멈춘다.
     pub async fn get(
+        &self,
+        url: &str,
+        limit: usize,
+        accept: Option<&str>,
+    ) -> Result<Vec<u8>, FetchError> {
+        self.within_total(self.get_inner(url, limit, accept)).await
+    }
+
+    async fn get_inner(
         &self,
         url: &str,
         limit: usize,
@@ -250,6 +283,17 @@ impl Fetcher {
     /// 흘려 받다가 넘으면 그 자리에서 멈춘다). `progress` 는 받은 조각마다 그 바이트 수로 불린다. 실패하면 파일에 쓴 것은 부르는
     /// 쪽이 지운다.
     pub async fn download(
+        &self,
+        url: &str,
+        file: &mut std::fs::File,
+        limit: u64,
+        progress: impl FnMut(u64),
+    ) -> Result<Downloaded, FetchError> {
+        self.within_total(self.download_inner(url, file, limit, progress))
+            .await
+    }
+
+    async fn download_inner(
         &self,
         url: &str,
         file: &mut std::fs::File,

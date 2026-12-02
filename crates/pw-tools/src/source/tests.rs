@@ -111,6 +111,33 @@ async fn only_hosts_checks_every_redirect_before_sending() {
     );
 }
 
+/// M7-34 리뷰 권고 1: 리다이렉트를 직접 따라가도 시한은 받기 전체에 하나다 — hop 하나하나는 시한 안이어도 사슬 전체가 넘으면
+/// 멈춘다(hop 마다의 시한만이면 hop 수만큼 길어진다).
+#[tokio::test]
+async fn the_timeout_covers_the_whole_redirect_chain() {
+    let server = FakeServer::start().await;
+    let hop = Duration::from_millis(400);
+    server.route("/a", Reply::SlowRedirect(server.url("/b"), hop));
+    server.route("/b", Reply::SlowRedirect(server.url("/c"), hop));
+    server.route("/c", Reply::SlowRedirect(server.url("/ok"), hop));
+    server.route("/ok", Reply::Body(b"done".to_vec()));
+    let f = Fetcher::for_loopback_tests_with_timeout(Duration::from_millis(1000));
+    let err = f.get(&server.url("/a"), 1024, None).await.unwrap_err();
+    assert!(matches!(err, FetchError::Network(_)), "{err:?}");
+    assert_eq!(server.hits("/ok"), 0, "the chain stopped before its end");
+    let mut file = tempfile::tempfile().unwrap();
+    assert!(matches!(
+        f.download(&server.url("/a"), &mut file, 1024, |_| {}).await,
+        Err(FetchError::Network(_))
+    ));
+    // 사슬 하나는 시한 안이면 끝까지 간다.
+    let roomy = Fetcher::for_loopback_tests_with_timeout(Duration::from_secs(20));
+    assert_eq!(
+        roomy.get(&server.url("/c"), 1024, None).await.unwrap(),
+        b"done"
+    );
+}
+
 #[tokio::test]
 async fn fetch_stops_at_the_size_limit_and_the_timeout() {
     let server = FakeServer::start().await;

@@ -11,6 +11,7 @@
 //! 판 · 내장 스냅숏의 정의는 이미 만료된 EAP 빌드일 수 있다, 리뷰 F1). 보이기([`ToolsRegistry::index_for`])는 지금 판으로 물러난다.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -79,6 +80,8 @@ pub struct ToolsRegistry {
     /// 디스크에서 읽은 그 최신 판의 캐시를 마지막으로 확인한 때(`latest.json` 의 `checkedAtMs`). 잠금은 디스크 읽기만 줄 세운다 —
     /// 받기(네트워크)를 기다리지 않고 캐시로 답하는 길([`Self::load_unpinned_cache`])이 받기의 잠금을 잡지 않게.
     unpinned_disk: tokio::sync::Mutex<Option<u64>>,
+    /// 뒤로 돌린 최신 판 받기([`Self::ensure_for_in_background`])가 도는 중인가 — 하나만 돌린다.
+    unpinned_background: Arc<AtomicBool>,
     clock: Clock,
 }
 
@@ -110,6 +113,7 @@ impl ToolsRegistry {
             unpinned_index: RwLock::new(None),
             unpinned_refresh: tokio::sync::Mutex::new(None),
             unpinned_disk: tokio::sync::Mutex::new(None),
+            unpinned_background: Arc::new(AtomicBool::new(false)),
             clock: Arc::new(SystemTime::now),
         }
     }
@@ -240,6 +244,29 @@ impl ToolsRegistry {
                 *checked = Some(state.checked_at_ms);
             }
         }
+    }
+
+    /// 고정하지 않는 번들이면 최신 판 받기를 뒤에서 시작한다 — 이미 뒤에서 돌고 있으면 아무것도 하지 않는다(그 결과가 같은 것을
+    /// 채운다). 받기가 매달린 동안 조회마다 task 가 받기의 잠금 뒤에 줄 서지 않게 한다(M7-34 리뷰 권고 2).
+    pub fn ensure_for_in_background(self: &Arc<Self>, name: &str) {
+        if !self.pinned.is_unpinned(name) {
+            return;
+        }
+        if self.unpinned_background.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        struct Done(Arc<AtomicBool>);
+        impl Drop for Done {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let done = Done(Arc::clone(&self.unpinned_background));
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let _done = done;
+            this.refresh_unpinned().await;
+        });
     }
 
     async fn refresh_unpinned(&self) {

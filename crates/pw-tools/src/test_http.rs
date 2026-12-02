@@ -20,6 +20,8 @@ pub enum Reply {
     Redirect(String),
     /// 답하지 않고 기다린다.
     Hang,
+    /// 기다린 뒤 3xx 와 `Location`(느린 리다이렉트 사슬 — 받기 전체의 시한을 시험한다).
+    SlowRedirect(String, Duration),
     /// 200 과 본문을 4 KiB 씩, 조각 사이에 기다리며 보낸다(`Content-Length` 있음 — 받는 중에 취소 · 합류를 시험한다).
     Trickle(Vec<u8>, Duration),
 }
@@ -87,6 +89,13 @@ impl FakeServer {
                             "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                         )
                         .into_bytes(),
+                        Reply::SlowRedirect(to, pause) => {
+                            tokio::time::sleep(pause).await;
+                            format!(
+                                "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            )
+                            .into_bytes()
+                        }
                         Reply::Hang => {
                             tokio::time::sleep(Duration::from_secs(3600)).await;
                             return;
