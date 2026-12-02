@@ -2,7 +2,7 @@
 // 의 Host 이름), 상태가 바뀌면(`remote.status`) 다시 읽는다. [연결] 은 `remote.connect` 스트림을 이 창이 여는 동안 그 호스트를
 // 「쓴다」 — 창이 닫히거나 탭을 떠나면 놓고, 쓰는 것이 모두 없어지면 Host 가 링크를 닫는다(연결은 쓰는 머신만).
 //
-// - 진단 칸: SSH → 설치 → 데몬 → 핸드셰이크 단계와 실패한 단계, 「연결 로그」(`remote.log` — ssh stderr 끝부분, askpass 답은 없다).
+// - 진단 칸: 직접 연결 → SSH → 설치 → 데몬 → 핸드셰이크 단계와 실패한 단계(해 보지 않은 단계는 ✓ 가 아니다 — `stageMarks`), 「연결 로그」(`remote.log` — ssh stderr 끝부분, askpass 답은 없다).
 //   로그 · 실패 글은 원격이 준 글이 섞일 수 있어 그대로(번역 없이) 글자로만 보인다 — Host 가 제어 · 양방향 글자를 뺐다.
 // - 머신이 바뀌었으면(`machineChanged`) 두 id 를 보이고 [이 머신을 새로 믿기] 만 둔다(메인 판정 M7-P6).
 // - 붙은 뒤에는 그 링크에서 본 원격 Relay(`remote.relays` — 붙을 때마다 조사 · 정리가 한 번 돈다, 18-m7-plan M7-07b)를 보인다:
@@ -47,10 +47,27 @@ const BUTTON =
 
 export const STAGES: readonly RemoteStage[] = ["direct", "ssh", "install", "daemon", "handshake"];
 
-export type StageMark = "done" | "active" | "failed" | "pending";
+/** `skipped` 는 이번 붙기가 건너뛴 단계(해 보지 않은 직접 연결 · 직접 연결로 붙어 거치지 않은 SSH 단계), `fellBack` 은 해 보았으나
+ * 서지 않아 SSH 로 넘어간 직접 연결이다(18-m7-plan M7-30 — 해 보지 않은 단계를 ✓ 로 보이지 않는다). */
+export type StageMark = "done" | "active" | "failed" | "pending" | "skipped" | "fellBack";
 
-/** 상태에서 단계마다의 표시: 지금 단계 앞은 끝남, 실패한 단계는 실패. */
-export function stageMarks(status: RemoteStatus): Record<RemoteStage, StageMark> {
+/** 이번 붙기가 지난 길: 직접 연결을 해 보았나(`RemoteHostInfo.directTried`)와 붙었으면 무엇으로(`via`). */
+export type StagePath = { directTried: boolean; via: RemoteVia | null };
+
+/** 상태에서 단계마다의 표시: 지금 단계 앞은 끝남, 실패한 단계는 실패. 다만 해 보지 않은 단계는 끝남이 아니다(`path`). */
+export function stageMarks(status: RemoteStatus, path: StagePath): Record<RemoteStage, StageMark> {
+  const marks = byStatus(status);
+  if (marks.direct === "done") {
+    const direct =
+      (status.state === "connected" || status.state === "resuming") && path.via === "direct";
+    marks.direct = !path.directTried ? "skipped" : direct ? "done" : "fellBack";
+    if (path.directTried && direct)
+      for (const stage of ["ssh", "install", "daemon"] as const) marks[stage] = "skipped";
+  }
+  return marks;
+}
+
+function byStatus(status: RemoteStatus): Record<RemoteStage, StageMark> {
   const marks = (at: number, last: StageMark): Record<RemoteStage, StageMark> =>
     Object.fromEntries(
       STAGES.map((s, i) => [s, i < at ? "done" : i === at ? last : "pending"]),
@@ -212,16 +229,25 @@ function Resident({
       });
   };
   return (
-    <label className="flex items-center gap-1">
-      <input
-        type="checkbox"
-        data-testid="remote-resident"
-        checked={status.data.resident}
-        disabled={busy}
-        onChange={(e) => set(e.currentTarget.checked)}
-      />
-      {T.resident}
-    </label>
+    <>
+      <label className="flex items-center gap-1">
+        <input
+          type="checkbox"
+          data-testid="remote-resident"
+          checked={status.data.resident}
+          disabled={busy}
+          onChange={(e) => set(e.currentTarget.checked)}
+        />
+        {T.resident}
+      </label>
+      {/* 상주 단위는 이 판의 Relay 바이너리를 가리킨다 — 판을 올리면 다시 골라야 한다. Linux 는 로그아웃 뒤에도 살리려면 linger 가
+          따로 든다(`resident on` 이 터미널에만 말하던 것 — 18-m7-plan M7-30 · A14). */}
+      {status.data.resident && (
+        <span data-testid="remote-resident-hint" className="text-ui-muted-foreground">
+          {T.residentHint}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -250,8 +276,16 @@ function HostUse({ name, onStatus }: { name: string; onStatus(status: RemoteStat
   return null;
 }
 
-function Stages({ status, T }: { status: RemoteStatus; T: WelcomeStrings["remote"] }) {
-  const marks = stageMarks(status);
+function Stages({
+  status,
+  path,
+  T,
+}: {
+  status: RemoteStatus;
+  path: StagePath;
+  T: WelcomeStrings["remote"];
+}) {
+  const marks = stageMarks(status, path);
   return (
     <ol aria-label={T.stages} className="flex gap-2 text-[11px]">
       {STAGES.map((stage) => (
@@ -262,12 +296,23 @@ function Stages({ status, T }: { status: RemoteStatus; T: WelcomeStrings["remote
           className={
             marks[stage] === "failed"
               ? "text-ui-accent"
-              : marks[stage] === "pending"
-                ? "text-ui-muted-foreground"
-                : ""
+              : marks[stage] === "done" || marks[stage] === "active"
+                ? ""
+                : "text-ui-muted-foreground"
+          }
+          title={
+            marks[stage] === "skipped"
+              ? T.stageSkipped
+              : marks[stage] === "fellBack"
+                ? T.stageFellBack
+                : undefined
           }
         >
-          {{ done: "✓ ", active: "… ", failed: "✕ ", pending: "" }[marks[stage]]}
+          {
+            { done: "✓ ", active: "… ", failed: "✕ ", pending: "", skipped: "– ", fellBack: "↷ " }[
+              marks[stage]
+            ]
+          }
           {T.stage[stage]}
         </li>
       ))}
@@ -337,6 +382,7 @@ function HostRow({
   const when = (at: number) =>
     new Intl.DateTimeFormat(locales[0], { dateStyle: "short", timeStyle: "short" }).format(at);
   const target = `${host.user ? `${host.user}@` : ""}${host.host}${host.port ? `:${host.port}` : ""}`;
+  const directTried = host.directTried ?? false;
   const failed =
     (status.state === "disconnected" && status.error !== null) || status.state === "reconnecting";
   const live =
@@ -417,7 +463,7 @@ function HostRow({
       {using && live && holdsAfterDisconnect(status) && (
         <span className="text-[11px] text-ui-muted-foreground">{T.disconnectHolds}</span>
       )}
-      <Stages status={status} T={T} />
+      <Stages status={status} path={{ directTried, via }} T={T} />
       {using && status.state === "connected" && (
         <Relays name={host.name} canResident={host.ssh} T={T} onError={onError} />
       )}

@@ -112,6 +112,8 @@ welcome-remote-stage-ssh = SSH
 welcome-remote-stage-install = 설치
 welcome-remote-stage-daemon = 데몬
 welcome-remote-stage-handshake = 핸드셰이크
+welcome-remote-stage-skipped = 이번 연결에서 해 보지 않았다
+welcome-remote-stage-fell-back = 해 보았으나 서지 않아 SSH 로 붙었다
 welcome-remote-status-idle = 끊김
 welcome-remote-status-by-user = 끊음
 # $stage: 지금 단계 이름
@@ -127,6 +129,7 @@ welcome-remote-failed = { $stage } 단계에서 실패
 welcome-remote-failure-host-key-changed = 호스트 키가 바뀌었다 — ssh 가 거절했다. known_hosts 는 직접 고친다.
 welcome-remote-failure-host-key-not-accepted = 호스트 키를 받지 않았다.
 welcome-remote-failure-ssh = ssh 가 붙지 못했다(연결 · 인증).
+welcome-remote-failure-local-network-blocked = macOS 가 Pitwall 의 로컬 네트워크 접근을 막았다. 시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켜고 [다시 시도] 한다. 앱을 새 판으로 올리면 다시 꺼질 수 있다.
 welcome-remote-failure-auth = ssh 가 로그인하지 못했다(암호 취소 · 틀린 답 · 받는 키 없음) — [다시 시도] 로 다시 묻는다.
 welcome-remote-failure-unsupported = 지원하지 않는 원격 플랫폼이다 — 아무것도 올리지 않았다.
 welcome-remote-failure-install = Relay 설치 · 페어링이 실패했다.
@@ -196,6 +199,7 @@ welcome-remote-devices-code-hint = 새 기기에서 이 코드를 입력한다 �
 welcome-remote-via-direct = 직접 연결(QUIC)
 welcome-remote-via-ssh = SSH
 welcome-remote-resident = 이 머신에 상주시키기 (로그인할 때 Relay 를 띄운다 — 끄면 SSH 로 띄울 때만 산다)
+welcome-remote-resident-hint = 이 판의 Relay 를 띄운다. Pitwall 을 새 판으로 올리면 껐다가 다시 켠다. Linux 에서 로그아웃 뒤에도 살리려면 `loginctl enable-linger` 가 따로 든다.
 welcome-remote-devices-wide = 이 Relay 는 모든 인터페이스(공인 주소 포함)에서 직접 연결을 받는다 — relay.toml 의 [listen] interfaces 에 "all" 이 있다.
 # $addresses: 듣는 주소들
 welcome-remote-devices-listening = 직접 연결을 받는 주소: { $addresses }

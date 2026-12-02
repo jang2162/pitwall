@@ -135,6 +135,7 @@ export function welcomeStrings(t: Translate) {
         hostKeyChanged: t("welcome-remote-failure-host-key-changed"),
         hostKeyNotAccepted: t("welcome-remote-failure-host-key-not-accepted"),
         ssh: t("welcome-remote-failure-ssh"),
+        localNetworkBlocked: t("welcome-remote-failure-local-network-blocked"),
         auth: t("welcome-remote-failure-auth"),
         unsupported: t("welcome-remote-failure-unsupported"),
         install: t("welcome-remote-failure-install"),
@@ -152,6 +153,8 @@ export function welcomeStrings(t: Translate) {
       master: t("welcome-remote-master"),
       logTitle: (name: string) => t("welcome-remote-log-title", { name }),
       logEmpty: t("welcome-remote-log-empty"),
+      stageSkipped: t("welcome-remote-stage-skipped"),
+      stageFellBack: t("welcome-remote-stage-fell-back"),
       disconnectHolds: t("welcome-remote-disconnect-holds"),
       old: {
         title: t("welcome-remote-old-title"),
@@ -176,6 +179,7 @@ export function welcomeStrings(t: Translate) {
         ssh: t("welcome-remote-via-ssh"),
       } satisfies Record<RemoteVia, string>,
       resident: t("welcome-remote-resident"),
+      residentHint: t("welcome-remote-resident-hint"),
       direct: {
         open: t("welcome-remote-direct-open"),
         title: t("welcome-remote-direct-title"),

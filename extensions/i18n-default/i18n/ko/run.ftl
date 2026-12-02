@@ -77,6 +77,7 @@ run-port-forward-failed = 포워딩하지 못했다: { $message }
 
 run-forwards-title = 포트 포워딩
 run-forwards-empty = 포트 포워딩이 없다
+run-forwards-next-connect = 설정에 더한 포워딩은 그 호스트에 다음에 붙을 때 열린다.
 # 포워딩 하나. $local: 이 컴퓨터의 주소, $remote: 원격 머신의 주소, $host: 원격 호스트 이름
 run-forwards-row = { $local } → { $host } 의 { $remote }
 run-forwards-origin-settings = 설정

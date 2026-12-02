@@ -4,6 +4,7 @@
 //
 // 줄마다 이 컴퓨터의 주소 → 그 머신의 주소, 어디서 왔나(설정 · 실행), 열지 못한 설정의 포워딩은 그 까닭(루프백이 아님 · 로컬 포트가
 // 쓰임)을 보인다. [끄기] 는 `remote.forward.close` — 실행 탭의 것이면 그 창의 스트림이 끝나고, 설정의 것은 다음에 붙을 때 다시 연다.
+// 설정에 새로 더한 포워딩도 지금 붙은 링크에는 열리지 않고 다음에 붙을 때 열린다 — 목록 아래 그 안내(18-m7-plan M7-30 · A13).
 
 import type { RemoteForward } from "@pitwall/rpc-client";
 import { useQueryClient } from "@tanstack/react-query";
@@ -72,7 +73,12 @@ export function ForwardList({
   const [error, setError] = useState<string>();
   if (forwards.length === 0)
     return name === undefined ? (
-      <p className="px-2 py-1 text-ui-muted-foreground">{T.empty}</p>
+      <div className="flex flex-col px-2 py-1 text-ui-muted-foreground">
+        <p>{T.empty}</p>
+        <p data-testid="remote-forwards-next" className="text-[11px]">
+          {T.nextConnect}
+        </p>
+      </div>
     ) : null;
   return (
     <section aria-label={T.title} data-testid="remote-forwards" className="flex flex-col gap-0.5">
@@ -128,6 +134,9 @@ export function ForwardList({
           {error}
         </span>
       )}
+      <span data-testid="remote-forwards-next" className="text-[11px] text-ui-muted-foreground">
+        {T.nextConnect}
+      </span>
     </section>
   );
 }

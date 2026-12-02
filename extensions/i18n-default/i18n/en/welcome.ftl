@@ -112,6 +112,9 @@ welcome-remote-stage-ssh = SSH
 welcome-remote-stage-install = Install
 welcome-remote-stage-daemon = Daemon
 welcome-remote-stage-handshake = Handshake
+# Stage marks (18-m7-plan M7-30)
+welcome-remote-stage-skipped = Not tried on this connection
+welcome-remote-stage-fell-back = Tried; it did not come up, so the connection went over SSH
 welcome-remote-status-idle = Disconnected
 welcome-remote-status-by-user = Disconnected by you
 welcome-remote-status-connecting = Connecting — { $stage }
@@ -123,6 +126,8 @@ welcome-remote-failed = Failed at { $stage }
 welcome-remote-failure-host-key-changed = The host key changed and ssh refused. Fix known_hosts yourself.
 welcome-remote-failure-host-key-not-accepted = The host key was not accepted.
 welcome-remote-failure-ssh = ssh could not connect (network or sign-in).
+# macOS local network privacy (18-m7-plan M7-30): ssh ends with "connect to host … Undefined error: 0"
+welcome-remote-failure-local-network-blocked = macOS blocked Pitwall from the local network. Turn Pitwall on in System Settings → Privacy & Security → Local Network, then Retry. An app update can turn it off again.
 welcome-remote-failure-auth = ssh could not sign in (prompt cancelled, wrong answer or no accepted key) — Retry asks again.
 welcome-remote-failure-unsupported = The remote platform is not supported — nothing was uploaded.
 welcome-remote-failure-install = Installing or pairing the relay failed.
@@ -190,6 +195,7 @@ welcome-remote-devices-code-hint = Enter this code on the new device — until {
 welcome-remote-via-direct = Direct (QUIC)
 welcome-remote-via-ssh = SSH
 welcome-remote-resident = Keep the relay running on this machine (starts with the login — off, it lives only while started over SSH)
+welcome-remote-resident-hint = It starts this version's relay. After updating Pitwall, turn it off and on again. On Linux it keeps running after you log out only with `loginctl enable-linger`.
 welcome-remote-devices-wide = This relay accepts direct links on every interface, public addresses included — relay.toml [listen] interfaces has "all".
 # $addresses: the listening addresses
 welcome-remote-devices-listening = Direct links on: { $addresses }

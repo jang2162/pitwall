@@ -67,6 +67,7 @@ export function runStrings(t: Translate) {
     forwards: {
       title: t("run-forwards-title"),
       empty: t("run-forwards-empty"),
+      nextConnect: t("run-forwards-next-connect"),
       row: (local: string, remote: string, host: string) =>
         t("run-forwards-row", { local, remote, host }),
       origin: {

@@ -268,6 +268,7 @@ function mini(
     status,
     lastLink: null,
     via: null,
+    directTried: false,
     directPort: 7420,
     ssh: true,
   };
@@ -445,21 +446,102 @@ it("asks the remote ssh host key question with 취소 focused first and answers 
 });
 
 it("marks the stages from the status", () => {
-  expect(stageMarks({ state: "connected", machine: "m" })).toEqual({
-    direct: "done",
+  const overSsh = { directTried: false, via: "ssh" } as const;
+  // 직접 연결을 해 보지 않고 SSH 로 붙었다 — 직접 연결은 ✓ 가 아니다(M7-30).
+  expect(stageMarks({ state: "connected", machine: "m" }, overSsh)).toEqual({
+    direct: "skipped",
     ssh: "done",
     install: "done",
     daemon: "done",
     handshake: "done",
   });
+  // 해 보았으나 서지 않아 SSH 로 넘어갔다.
   expect(
-    stageMarks({
-      state: "reconnecting",
-      attempt: 2,
-      retryInMs: 2000,
-      error: { stage: "ssh", kind: "ssh", message: "x" },
-    }).ssh,
+    stageMarks({ state: "connected", machine: "m" }, { directTried: true, via: "ssh" }),
+  ).toMatchObject({ direct: "fellBack", ssh: "done" });
+  expect(
+    stageMarks({ state: "connecting", stage: "install" }, { directTried: true, via: null }),
+  ).toMatchObject({ direct: "fellBack", ssh: "done", install: "active" });
+  expect(
+    stageMarks({ state: "connecting", stage: "ssh" }, { directTried: false, via: null }).direct,
+  ).toBe("skipped");
+  // 직접 연결로 붙었다 — SSH · 설치 · 데몬은 거치지 않았다.
+  expect(
+    stageMarks({ state: "resuming", machine: "m" }, { directTried: true, via: "direct" }),
+  ).toEqual({
+    direct: "done",
+    ssh: "skipped",
+    install: "skipped",
+    daemon: "skipped",
+    handshake: "done",
+  });
+  // 직접 연결 단계에서의 실패 · 진행은 그대로.
+  expect(
+    stageMarks({ state: "connecting", stage: "direct" }, { directTried: true, via: null }).direct,
+  ).toBe("active");
+  expect(
+    stageMarks(
+      {
+        state: "disconnected",
+        byUser: false,
+        error: { stage: "direct", kind: "link", message: "x" },
+      },
+      { directTried: true, via: null },
+    ).direct,
   ).toBe("failed");
+  expect(
+    stageMarks(
+      {
+        state: "reconnecting",
+        attempt: 2,
+        retryInMs: 2000,
+        error: { stage: "ssh", kind: "ssh", message: "x" },
+      },
+      overSsh,
+    ).ssh,
+  ).toBe("failed");
+});
+
+// M7-30(A8): 진단 칸은 해 보지 않은 직접 연결에 ✓ 를 그리지 않는다 — 목록의 `directTried` 를 따른다.
+it("does not tick a direct connection that was not tried", async () => {
+  host.hosts = [{ ...mini(), via: "ssh", directTried: false }];
+  host.relays = relaysOf([]);
+  await connectMini();
+  const direct = document.querySelector("[data-stage=direct]")!;
+  expect(direct.getAttribute("data-mark")).toBe("skipped");
+  expect(direct.textContent).not.toContain("✓");
+  expect(direct.getAttribute("title")).toBe("이번 연결에서 해 보지 않았다");
+  expect(stageMark("ssh")).toBe("done");
+
+  act(() => root?.unmount());
+  root = undefined;
+  document.body.innerHTML = "";
+  host.connects.clear();
+  host.hosts = [{ ...mini(), via: "direct", directTried: true }];
+  await connectMini();
+  expect(stageMark("direct")).toBe("done");
+  expect(document.querySelector("[data-stage=direct]")!.textContent).toContain("✓");
+  expect(stageMark("ssh")).toBe("skipped");
+});
+
+// M7-30(A7): macOS 로컬 네트워크 차단은 할 일(시스템 설정의 로컬 네트워크)을 사람의 말로 보인다.
+it("tells the person to allow the local network when macOS blocked it", async () => {
+  await openRemoteTab();
+  await click(button("연결")!);
+  await vi.waitFor(() => expect(host.connects.size).toBe(1));
+  await push({
+    state: "disconnected",
+    byUser: false,
+    error: {
+      stage: "ssh",
+      kind: "localNetworkBlocked",
+      message: "macOS blocked this app from the local network",
+    },
+  });
+  const said = document.querySelector("[data-testid=remote-status]")!.textContent;
+  expect(said).toContain("SSH 단계에서 실패");
+  expect(said).toContain("개인정보 보호 및 보안 → 로컬 네트워크");
+  expect(button("다시 시도")).toBeDefined();
 });
 
 const OLD: RemoteOldRelay = {
@@ -687,6 +769,10 @@ it("lists the host's port forwards with the reason a setting was not opened and 
   expect(rows[1]!.querySelector("[data-testid=remote-forward-why]")?.textContent).toContain(
     "0.0.0.0",
   );
+  // 설정에 새로 더한 포워딩은 다음에 붙을 때 열린다는 안내(M7-30 · A13).
+  expect(document.querySelector("[data-testid=remote-forwards-next]")!.textContent).toBe(
+    "설정에 더한 포워딩은 그 호스트에 다음에 붙을 때 열린다.",
+  );
   await click(rows[0]!.querySelector("[data-testid=remote-forward-off]")!);
   expect(host.calls.find((c) => c.method === "remote.forward.close")?.params).toEqual({ id: 1 });
 });
@@ -897,8 +983,20 @@ it("makes the relay resident only when the person ticks it, and really turns it 
       true,
     ),
   );
+  // 상주가 켜지면 판 올림 · Linux linger 안내(M7-30 · A14).
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-testid=remote-resident-hint]")!.textContent).toContain(
+      "loginctl enable-linger",
+    ),
+  );
+  expect(document.querySelector("[data-testid=remote-resident-hint]")!.textContent).toContain(
+    "새 판으로 올리면 껐다가 다시 켠다",
+  );
   await click(document.querySelector("[data-testid=remote-resident]")!);
   await vi.waitFor(() => expect(host.resident).toBe(false));
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-testid=remote-resident-hint]")).toBeNull(),
+  );
 });
 
 it("has no resident box for a direct-only host", async () => {
