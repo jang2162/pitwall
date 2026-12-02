@@ -1716,4 +1716,112 @@ mod tests {
             a.reason()
         );
     }
+
+    /// 링크 틀(`LinkFrame::encode`)이 정확히 `len` 바이트인 응답. `pad` 글자를 늘려 맞춘다.
+    fn response_of(channel: u32, len: usize) -> Value {
+        let body = |pad: usize| json!({"jsonrpc": "2.0", "id": 7, "result": "x".repeat(pad)});
+        let overhead = LinkFrame::new(channel, Kind::Msg, body(0)).encode().len();
+        let value = body(len - overhead);
+        assert_eq!(
+            LinkFrame::new(channel, Kind::Msg, value.clone())
+                .encode()
+                .len(),
+            len
+        );
+        value
+    }
+
+    /// 보낼 쪽의 틀 상한 판정은 받는 쪽(`pw-wire` — 본문이 상한보다 크면 거절)과 한 바이트도 어긋나지 않는다: 정확히 상한인 틀은
+    /// 상대에 닿고, 한 바이트 넘는 틀은 같은 id 의 `messageTooLarge` 오류로 바뀐다(18-m7-plan 7.1 B1 — M7-32 리뷰 권고 1).
+    #[tokio::test]
+    async fn the_frame_limit_is_the_same_byte_on_both_sides() {
+        let (a, b) = framed_pair();
+        let (a, _) = Mux::start(a, LinkLimits::default());
+        let (b, _) = Mux::start(b, LinkLimits::default());
+        a.add_channel(1).unwrap();
+        let (mut rx, _) = b.add_channel(1).unwrap();
+        let limit = pw_wire::MAX_BODY_BYTES;
+        assert!(a.send_msg(1, response_of(1, limit)));
+        let got = tokio::time::timeout(Duration::from_secs(30), rx.recv())
+            .await
+            .expect("the frame at the limit did not arrive")
+            .unwrap();
+        assert!(
+            got.get("result").is_some(),
+            "the frame at the limit was refused"
+        );
+        drop(got);
+        assert!(a.send_msg(1, response_of(1, limit + 1)));
+        let got = tokio::time::timeout(Duration::from_secs(30), rx.recv())
+            .await
+            .expect("no answer for the frame past the limit")
+            .unwrap();
+        assert_eq!(got["id"], 7);
+        assert_eq!(got["error"]["data"]["reason"], "messageTooLarge", "{got}");
+        assert_eq!(got["error"]["data"]["bytes"], json!(limit + 1));
+        assert!(a.reason().is_none() && b.reason().is_none());
+    }
+
+    /// 틀 상한을 넘는 id 없는 메시지(스트림 청크 · 이벤트 · 알림)는 받을 쪽이 끝을 알 길이 없어 조용히 버리지 않고 그 채널을
+    /// 닫는다 — 상대는 `close` 를 받고, 다른 채널과 링크는 남는다(M7-32 리뷰 F1).
+    #[tokio::test]
+    async fn a_message_without_an_id_past_the_frame_limit_closes_its_channel() {
+        let (a, mut peer) = framed_pair();
+        let (a, _) = Mux::start(a, LinkLimits::default());
+        let _one = a.add_channel(1).unwrap();
+        let _two = a.add_channel(2).unwrap();
+        let chunk = json!({
+            "jsonrpc": "2.0",
+            "method": "stream.chunk",
+            "params": {"streamId": 1, "data": "x".repeat(pw_wire::MAX_BODY_BYTES)},
+        });
+        assert!(!a.send_msg(1, chunk));
+        assert!(!a.has_channel(1));
+        assert!(a.has_channel(2));
+        let closed = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let (frame, _) = peer.read.read().await.unwrap().expect("link closed");
+                if frame.kind == Kind::Close {
+                    return frame.channel;
+                }
+            }
+        })
+        .await
+        .expect("the peer was not told the channel closed");
+        assert_eq!(closed, 1);
+        assert!(a.reason().is_none());
+    }
+
+    /// 이쪽에서 답한 큰 요청의 오류는 상대가 보낸 것이 아니므로 창 · 받기 예산을 쓰지 않고, 꺼내도 `credit` 이 나가지 않는다 — 나가면
+    /// 상대 창이 받지 않은 바이트만큼 부푼다(M7-32 리뷰 권고 2).
+    #[tokio::test]
+    async fn an_answer_made_here_takes_no_window() {
+        let limits = LinkLimits::default();
+        let (a, mut peer) = framed_pair();
+        let (a, _) = Mux::start(a, limits);
+        let (mut rx, _) = a.add_channel(1).unwrap();
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "test.echo",
+            "params": {"text": "x".repeat(pw_wire::MAX_BODY_BYTES)},
+        });
+        assert!(a.send_msg(1, request));
+        let answer = rx.recv().await.unwrap();
+        assert_eq!(answer["error"]["data"]["reason"], "messageTooLarge");
+        {
+            let state = lock(&a);
+            let chan = state.channels.get(&1).unwrap();
+            assert_eq!(chan.recv_remaining, i64::try_from(limits.window).unwrap());
+            assert_eq!(chan.recv_consumed, 0);
+            assert_eq!(state.budget_used, limits.window);
+        }
+        // 상대에는 아무것도 가지 않았다(요청도 `credit` 도).
+        let nothing = tokio::time::timeout(Duration::from_millis(300), peer.read.read()).await;
+        assert!(
+            nothing.is_err(),
+            "the peer got {:?}",
+            nothing.map(|r| r.map(|f| f.map(|(f, _)| f.kind)))
+        );
+    }
 }
