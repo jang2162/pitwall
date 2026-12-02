@@ -366,7 +366,6 @@ D1 · D2 · D3 은 **M7-37**(D3 공용화 + D2 빈 표 처리 + 시험), 실기�
 |---|---|---|---|
 | F1 | Relay 유휴 RSS 여유 1.2 MiB(맥미니 28.8 / 30 MiB), M7-P13 의 「잰 값」(22.9 MiB · 41.2 MiB) 고치기 | m7-26b-report 5절 | M7-26 ① 과 함께 — 「판정 필요」 5 |
 | F2 | x86_64 Relay 크기 여유(m7-26 때 55.9 / 56.0 MiB — ci-fix13 이 강조 전용 문법을 Relay 에서 뺀 뒤 값은 이 절이 다시 재지 않았다) | m7-26-report, ci-fix13-report | 다음 CI `relay-build` 값을 18 M7-P13 에 적는다 |
-| F3 | GitHub Actions 캐시 상한(9.5 / 10 GB) — 축출로 복원 0 이 반복 | ci-fix8-report · review 1 | 「판정 필요」 6 |
 | F4 | 개발 기기에서 Linux Relay 배포물 · 측정을 얻는 길 — `relay-live` 잡이 바이너리를 아티팩트로 남기거나 `measure_relay_*` 를 함께 | m7-26-report 8절 | M7-38(문서 · CI 한 줄) |
 | F5 | 「남은 흔들림」 — `handover a_headless_session_hands_over_when_the_app_starts`(M7-19 리뷰 반영의 전체 실행에서 두 번 더), `pw-run` openpty(PTY 고갈), `pw-db-driver` tunnel, vitest 동시 빌드 시한 초과 | 이월 메모 「흔들림」, m7-19-report | M7-38 이 CONTRIBUTING 「남은 흔들림」 줄을 대조해 더한다 |
 
@@ -383,6 +382,7 @@ D1 · D2 · D3 은 **M7-37**(D3 공용화 + D2 빈 표 처리 + 시험), 실기�
 | 가져오기 · 보내기의 대상 훅을 에이전트 승인 화면에 싣기, 가져오기 허용을 원본 머신별로 | M7-19 리뷰 반영(`Remember::Key { key: "from:<원본>" }`) |
 | 원격만인 묶음의 에이전트 승인 | M7-20 후속 ③(`mcp.target`, 묶음 id 로 듣기) |
 | kotlin-lsp 고정 해제의 허용 패키지 · 호스트 | `crates/pw-tools/src/unpinned.rs` `ALLOWED` |
+| GitHub Actions 캐시 상한(F3 — 9.5 / 10 GB, 축출로 복원 0) | ci-cache 커밋 `ab99d536` — live 잡 넷의 Rust 캐시를 껐다. 그 뒤 CI 20/20 녹색 |
 | advisories RUSTSEC-2026-0620 | `deny.toml` ignore(커밋 `798bdd0f`, 사람 판정 A) |
 | `agent-activity.test.tsx` 5,000행 시험 시한(ci-fix11 의 결정 필요) | 그 시험에 `15_000` |
 
@@ -403,7 +403,7 @@ M7-27 ~ 38 은 가칭이다. 행 꼴은 「1」 과 같고, 완료 기준은 「
 | **M7-35** | 작은 경합 | B7 · B8 · B9 · B10. `hold_if_not_by_user` 류 원자 API, 머신별 풀 잠금, 포워딩 상태를 같은 잠금 안에서, HTTP `regenerate` 를 `apply` 잠금 아래 · 닫힘을 기다림 | — | 경합마다 끼워 넣기 시험(가짜 지연) |
 | **M7-36** | 시험 구분력 | C1 ~ C9 | M7-35 뒤(같은 파일 — pw-remote · pw-mcp) | 자리마다 되돌리면 실패하는 시험 |
 | **M7-37** | Windows 포트 판정 공용화 | D1 ~ D3. `listened` · `listener_ports` · `probe` 를 한 자리로(공용 크레이트의 `cfg(windows)` 모듈 — 주인을 이 행이 정한다), IPv6 표 오류 중 「지원 안 함」 만 빈 표, `PermissionDenied` 를 `PortInUse` 로 | — | Windows CI 의 두 가족 홀더 시험이 pw-mcp 에도. macOS 교차 clippy |
-| **M7-38** | 문서 · 지침 반영 | 「7.4」 의 제안 가운데 사람이 고른 것. `.superpowers/handoff/m7-worker-contract.md` 는 저장소 밖이라 코디네이터가 고친다 | 판정 7 | `mise run lint` · 문서 링크 |
+| **M7-38** | 문서 · 지침 반영 | 「7.4」 의 제안 가운데 사람이 고른 것. `.superpowers/handoff/m7-worker-contract.md` 는 저장소 밖이라 코디네이터가 고친다 | 판정 6 | `mise run lint` · 문서 링크 |
 
 나란히 돌기: **27 · 28 · 30 · 32 · 34 · 37 은 서로 겹치지 않는다** — 27 은 `git/git-prompts.tsx` · `layout/project-window.tsx` · `pw-mcp` checkout 툴, 28 은 `debug/` · 상태바, 30 은 `pw-remote` 진단 · `welcome/`, 32 는 `pw-link/src/mux.rs`, 34 는 `pw-tools`, 37 은 `pw-link/src/forward.rs` · `pw-mcp/src/http.rs`. 겹침: **28 과 27 은 `project-window.tsx` 에 한 줄씩**(상태바 자리 · `GitPrompts` 자리 — 다른 줄이라 병합 충돌만 손으로), **29 와 36 은 `pw-mcp`**(29 의 감사 이전이 먼저), **35 와 37 은 포워딩 · HTTP 듣기**(37 먼저 — 함수가 옮겨 간다), **31 과 28 은 상태바**(같은 묶음에 두지 않는다). 33 은 판정 뒤. 공유 부품의 주인은 「2」 의 표 그대로다 — 새로 주인을 정할 것은 M7-37 의 포트 판정 모듈 하나.
 
@@ -474,5 +474,4 @@ M7-27 ~ 38 은 가칭이다. 행 꼴은 「1」 과 같고, 완료 기준은 「
 3. **사람의 「가져오기」 확인에 훅 문장(B11).** ① 넣는다(권고 — 에이전트 갈래와 같은 사실을 사람에게도) ② 사람은 Owner 라 넣지 않는다(M7-17 판단 그대로)
 4. **Windows 실기(D).** Windows 기기가 없다. ① CI 시험만으로 받아들이고 D1 · D2 를 「확인하지 못함」 으로 08 「포트 포워딩」 에 적는다(권고) ② v1.0 전에 Windows 실기 한 회
 5. **Relay 가벼움(F1 · F2).** 유휴 RSS 여유 1.2 MiB. ① M7-26 ① 재기 때 M7-P13 「잰 값」 을 새 값으로 고치고 상한은 그대로(권고) ② 상한을 올린다 — 무엇이 커졌는지 먼저 본다
-6. **CI 캐시 상한(F3).** ① `save-if: main` + live 잡 몇의 Rust 캐시 끄기(권고 — ci-fix8 리뷰) ② 그대로
-7. **지침 제안(「7.4」).** 권고: A 1 · 2 · 5 · 6, B 1 · 2 · 5 · 6 · 7, C 전부, D 1 · 3 · 4 는 넣는다(다음 행이 같은 자리에서 다시 넘어진 것들 — A1 은 두 번 나왔다). 나머지는 그 일이 다시 생길 때
+6. **지침 제안(「7.4」).** 권고: A 1 · 2 · 5 · 6, B 1 · 2 · 5 · 6 · 7, C 전부, D 1 · 3 · 4 는 넣는다(다음 행이 같은 자리에서 다시 넘어진 것들 — A1 은 두 번 나왔다). 나머지는 그 일이 다시 생길 때
