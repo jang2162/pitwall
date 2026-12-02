@@ -2,6 +2,7 @@ import { createMemoryTransportPair, type HostInfo, RpcClient } from "@pitwall/rp
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { hostInvalidations } from "./host";
 import { connectEventInvalidation, type InvalidationRule } from "./invalidation";
 import { rpcQueryKey, rpcQueryOptions } from "./queries";
 
@@ -12,13 +13,19 @@ interface FakeHostOptions {
   holdInfo?: boolean;
   /** events.subscribe 에 답한 직후, 같은 흐름에서 이 토픽의 이벤트를 하나 보낸다. */
   emitRightAfterSubscribe?: string;
+  /** 이 토픽이 하나라도 든 구독은 통째로 거절한다(readonly 연결의 owner 만 토픽 — pw_rpc 의 `events.subscribe`). */
+  refuse?: readonly string[];
 }
 
 /**
  * host.info · events.subscribe/unsubscribe · request.cancel 만 아는 가짜 Host. `emit` 으로 구독자에게 이벤트를 보낸다.
  * memory transport 는 프레임마다 마이크로태스크 하나로 건네므로, 연달아 보낸 프레임은 그 순서대로 따로 도착한다.
  */
-function fakeHost({ holdInfo = false, emitRightAfterSubscribe }: FakeHostOptions = {}) {
+function fakeHost({
+  holdInfo = false,
+  emitRightAfterSubscribe,
+  refuse = [],
+}: FakeHostOptions = {}) {
   const [clientSide, serverSide] = createMemoryTransportPair();
   const subscriptions = new Map<number, { projectId?: string; topics: string[] }>();
   let nextSubscription = 1;
@@ -57,6 +64,8 @@ function fakeHost({ holdInfo = false, emitRightAfterSubscribe }: FakeHostOptions
       case "events.subscribe": {
         const id = nextSubscription++;
         const sub = message.params as { projectId?: string; topics: string[] };
+        if (sub.topics.some((t) => refuse.includes(t)))
+          return send({ id: message.id, error: { code: -32003, message: "permission denied" } });
         subscriptions.set(id, sub);
         reply({ subscriptionId: id });
         if (emitRightAfterSubscribe)
@@ -249,6 +258,45 @@ describe("connectEventInvalidation", () => {
     await settle();
     expect(host.subscriptions.size).toBe(0);
     expect(host.infoCalls).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  // 18-m7-plan M7-29: `mcp.activity` · `mcp.sessionsChanged` 는 owner 만의 토픽이다. Host 범위 묶음은 그 둘을 따로 구독해, readonly 연결이
+  // 그 구독을 거절받아도 설정 · 프로젝트 토픽은 받는다(구독은 토픽 하나라도 막히면 통째로 거절된다 — m7-02-review 권고 1).
+  it("keeps the host topics when the owner-only MCP topics are refused", async () => {
+    const owner = ["mcp.activity", "mcp.sessionsChanged"];
+    const { host, unsubscribe } = setup({ refuse: owner });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const invalidation = connectEventInvalidation(
+      host.client,
+      queryClient,
+      null,
+      hostInvalidations(HOST),
+    );
+    await invalidation.ready;
+    const topics = [...host.subscriptions.values()].flatMap((s) => s.topics);
+    expect(topics).toEqual(
+      expect.arrayContaining(["config.changed", "config.error", "project.changed"]),
+    );
+    expect(topics.some((t) => owner.includes(t))).toBe(false);
+    invalidation.dispose();
+    unsubscribe();
+  });
+
+  it("opens one subscription per rule group", async () => {
+    const { host, unsubscribe } = setup();
+    const invalidation = connectEventInvalidation(host.client, queryClient, null, [
+      hostChanged,
+      { topic: "a.b", keys: [], group: "x" },
+      { topic: "c.d", keys: [], group: "x" },
+    ]);
+    await invalidation.ready;
+    expect([...host.subscriptions.values()].map((s) => s.topics)).toEqual([
+      ["host.changed"],
+      ["a.b", "c.d"],
+    ]);
+    invalidation.dispose();
+    await vi.waitFor(() => expect(host.subscriptions.size).toBe(0));
     unsubscribe();
   });
 });

@@ -22,6 +22,9 @@ export const RPC_INVALIDATIONS: readonly InvalidationRule[] = [];
  * 레지스트리가 바뀌면(만들기 · 고치기 · 지우기 · 열기 · 신뢰, crates/pw-core/src/registry/mod.rs 의 `TOPIC_CHANGED`) 프로젝트
  * 목록을 다시 부른다 — 다른 창 · CLI 가 바꾼 것도 웰컴 창에 보인다.
  */
+/** owner 만 받는 토픽의 구독 묶음(`InvalidationRule.group`). */
+export const OWNER_ONLY = "owner";
+
 export function hostInvalidations(host: string): readonly InvalidationRule[] {
   // 설정 창 「MCP」(M5-15)의 값과 툴 판정도 전역 설정에서 온다 — 다른 창 · 편집기가 settings.toml 을 고쳐도 보인다.
   const config = [
@@ -54,8 +57,10 @@ export function hostInvalidations(host: string): readonly InvalidationRule[] {
     { topic: "config.error", keys: config },
     { topic: "project.changed", keys: projects },
     { topic: "runtime.changed", keys: runtime },
-    { topic: "mcp.sessionsChanged", keys: mcpSessions },
-    { topic: "mcp.activity", keys: mcpActivity },
+    // 둘은 owner 만의 토픽이다(짝 메서드 `mcp.sessions` · `mcp.audit.list` 가 Owner — 18-m7-plan M7-29). 따로 구독해 readonly ·
+    // mobile 연결에서 거절돼도 위 토픽은 받는다(구독은 토픽 하나라도 막히면 통째로 거절된다 — rpc/invalidation.ts).
+    { topic: "mcp.sessionsChanged", keys: mcpSessions, group: OWNER_ONLY },
+    { topic: "mcp.activity", keys: mcpActivity, group: OWNER_ONLY },
   ];
 }
 

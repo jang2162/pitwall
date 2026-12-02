@@ -657,6 +657,40 @@ async fn mcp_audit_list_refuses_agent_connections() {
     assert_refuses_agent("mcp.audit.list", json!({})).await;
 }
 
+/// `mcp.activity` · `mcp.sessionsChanged` 는 owner 만 구독한다(18-m7-plan M7-29 — 짝 메서드가 Owner). readonly · mobile 연결은
+/// 그 토픽이 든 구독을 통째로 거절받고, 다른 토픽만의 구독은 연다(웹뷰는 둘을 따로 구독한다 — rpc/host.tsx `OWNER_ONLY`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mcp_topics_are_for_owners_only() {
+    let f = Fixture::new();
+    let owner = f.window().await;
+    for topic in ["mcp.activity", "mcp.sessionsChanged"] {
+        assert!(
+            owner
+                .call("events.subscribe", json!({"topics": [topic]}))
+                .await
+                .is_ok(),
+            "owner: {topic}"
+        );
+        for role in [Role::Readonly, Role::Mobile] {
+            let other = f.window_as(Caller::new(role)).await;
+            let refused = other
+                .call(
+                    "events.subscribe",
+                    json!({"topics": ["config.changed", topic]}),
+                )
+                .await;
+            assert!(refused.is_err(), "{role:?}: {topic}");
+            assert!(
+                other
+                    .call("events.subscribe", json!({"topics": ["config.changed"]}))
+                    .await
+                    .is_ok(),
+                "{role:?}: config.changed"
+            );
+        }
+    }
+}
+
 /// 행 수가 `limit` 의 정확한 배수면 마지막 쪽의 `nextCursor` 가 `null` 이다 — 빈 쪽이 하나 더 생기지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn audit_list_ends_without_an_empty_page_on_an_exact_multiple() {

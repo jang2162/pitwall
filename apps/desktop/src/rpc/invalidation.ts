@@ -4,6 +4,10 @@
 // 구독이 열리면 규칙의 키를 한 번 무효화한다 — 구독 전에 받아 둔 응답은 그 사이의 이벤트를 놓쳤을 수 있다.
 // 구독 하나는 범위 하나만 받는다(crates/pw-rpc/src/events.rs 머리 주석). 프로젝트 이벤트와 Host 범위 이벤트(전역 설정
 // 변경 등)를 둘 다 받는 창은 이것을 범위마다 한 번씩 부른다.
+//
+// 구독은 토픽 하나라도 호출자의 role 에 열려 있지 않으면 통째로 거절된다(pw_rpc 의 `events.subscribe`). 좁은 role 의 토픽(`[Owner]` 만
+// — 예: `mcp.activity`)은 규칙에 `group` 을 달아 따로 구독한다 — 그 구독이 거절돼도(readonly · mobile 연결) 다른 토픽은 받는다
+// (18-m7-plan M7-29, m7-02-review 권고 1).
 
 import type { EventMessage, RpcClient, Subscription } from "@pitwall/rpc-client";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
@@ -14,6 +18,11 @@ export interface InvalidationRule {
   keys: readonly QueryKey[];
   /** 이벤트 payload 로 무효화할 키를 좁힌다. 없으면 `keys` 를 쓴다. */
   narrow?(event: EventMessage): readonly QueryKey[];
+  /**
+   * 구독 묶음. 같은 묶음의 토픽은 한 구독으로 연다. role 이 좁은 토픽(`[Owner]` 만)은 이름을 달아 따로 연다 — 머리 주석. 없으면 기본
+   * 묶음이다.
+   */
+  group?: string;
 }
 
 export interface EventInvalidation {
@@ -23,8 +32,30 @@ export interface EventInvalidation {
   dispose(): void;
 }
 
-/** `projectId` 가 `null` 이면 Host 범위를 구독한다. */
+/** `projectId` 가 `null` 이면 Host 범위를 구독한다. 규칙의 `group` 마다 구독 하나다. */
 export function connectEventInvalidation(
+  client: RpcClient,
+  queryClient: QueryClient,
+  projectId: string | null,
+  rules: readonly InvalidationRule[],
+): EventInvalidation {
+  const groups = new Map<string, InvalidationRule[]>();
+  for (const rule of rules) {
+    const key = rule.group ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), rule]);
+  }
+  const parts = [...groups.values()].map((group) =>
+    subscribeGroup(client, queryClient, projectId, group),
+  );
+  return {
+    ready: Promise.all(parts.map((p) => p.ready)).then(() => {}),
+    dispose() {
+      for (const p of parts) p.dispose();
+    },
+  };
+}
+
+function subscribeGroup(
   client: RpcClient,
   queryClient: QueryClient,
   projectId: string | null,

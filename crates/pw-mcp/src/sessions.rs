@@ -24,11 +24,14 @@ use serde::{Deserialize, Serialize};
 use crate::approval::Approvals;
 
 /// 세션이 열리거나 닫혔다. payload [`McpSessionsChanged`], Host 범위.
+///
+/// 이 토픽과 [`TOPIC_ACTIVITY`] 는 owner 만 받는다(18-m7-plan M7-29 — m7-02-review 권고 2): 받은 창이 다시 읽는 짝 메서드(`mcp.sessions`
+/// · `mcp.audit.list`)가 Owner 만이라, 다른 role 에는 「에이전트가 지금 움직인다」 는 메타정보만 샌다.
 pub const TOPIC_SESSIONS_CHANGED: &str = "mcp.sessionsChanged";
-pw_rpc::rpc_event!(TOPIC_SESSIONS_CHANGED, roles: [Owner, Mobile, Readonly]);
+pw_rpc::rpc_event!(TOPIC_SESSIONS_CHANGED, roles: [Owner]);
 /// 감사 로그에 새 행이 쓰였다. payload [`McpActivity`], 그 프로젝트 범위(프로젝트 없는 호출은 Host 범위).
 pub const TOPIC_ACTIVITY: &str = "mcp.activity";
-pw_rpc::rpc_event!(TOPIC_ACTIVITY, roles: [Owner, Mobile, Readonly]);
+pw_rpc::rpc_event!(TOPIC_ACTIVITY, roles: [Owner]);
 
 /// 열린 세션 하나(`mcp.sessions` 의 원소). M5-11 이후 행이 칸을 더할 자리다 — 칸은 기본값을 가진 뒤에 더한다.
 #[derive(
