@@ -1,0 +1,136 @@
+{
+  "started": "2026-12-02T02:53:32.592Z",
+  "commit": "2ddc11ea2b6fe32bc7e16c1228ab00e342ac61d8",
+  "dirty": true,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 60,
+  "target": "jang2162@mac-mini.vpn.develma.com:22",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "stream-fixture",
+      "startedAt": "2026-12-02T02:53:33.613Z",
+      "loadAtStart": "{ 3.07 2.73 2.50 }",
+      "endedAt": "2026-12-02T02:53:50.088Z",
+      "loadAtEnd": "{ 2.76 2.67 2.48 }"
+    },
+    {
+      "kind": "remote-typing",
+      "startedAt": "2026-12-02T02:53:50.097Z",
+      "loadAtStart": [
+        2.76,
+        2.67,
+        2.48
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 24.6,
+          "pid": 424,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 20.8,
+          "pid": 5037,
+          "command": "/Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper"
+        }
+      ],
+      "hidIdleAtStart": 26,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-typing",
+        "--project",
+        "target/perf-git/graph",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/graph",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "1",
+        "--out",
+        "target/perf/m7-remote-typing-short-2026-12-02-115332"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T02:55:12.786Z",
+      "loadAtEnd": "{ 1.99 2.48 2.43 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteRelayAtStart": {
+    "pids": [
+      70921
+    ],
+    "installExisted": false
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall"
+    ],
+    "killed": [
+      70921
+    ],
+    "spared": [],
+    "fixtureKiB": 109488,
+    "left": [],
+    "relayProcesses": [
+      70921,
+      71726
+    ],
+    "killedFirst": [
+      70921
+    ],
+    "installExistedAtStart": false,
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-12-02T02:55:18.878Z"
+}

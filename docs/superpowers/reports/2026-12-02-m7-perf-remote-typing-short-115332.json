@@ -1,0 +1,106 @@
+{
+  "app": "target/release/perf-m7-remote/Pitwall.app",
+  "definition": "per run a fresh measurement bundle (release + cargo feature perf-remote) on the local repository (untrusted); the in-app scenario measures the local checkout, connects the remote host over SSH (installing the dev relay and pairing on first contact), adds the remote checkout of the same repository to the window's bundle, switches the active checkout to it and measures it the same way (apps/desktop/src/perf-scenario-remote.ts)",
+  "environment": {
+    "commit": "2ddc11ea2b6fe32bc7e16c1228ab00e342ac61d8",
+    "dirty": true,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "kind": "remote-typing",
+  "project": "/Users/jang2162/orca/workspaces/pitwall/m7-26b/target/perf-git/graph",
+  "remote": "jang2162@mac-mini.vpn.develma.com:22",
+  "remote_path": "/Users/jang2162/pitwall-perf-m7/graph",
+  "runs": [
+    {
+      "cold_start_ms": 502.897216796875,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 0,
+      "load1_end": 1.99,
+      "load1_start": 2.76,
+      "marks": {
+        "checkout_switched": {
+          "ms": 101,
+          "trustDeclined": 1
+        },
+        "local_typing": {
+          "blocks": {
+            "maxMs": 17,
+            "over50": 0,
+            "samples": 3840
+          },
+          "dispatchMaxMs": 6,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "remote_connected": {
+          "ms": 14647,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_member_added": {
+          "bundleId": "b-6d6ad74f98b928ef",
+          "members": 2,
+          "ms": 90
+        },
+        "remote_typing": {
+          "blocks": {
+            "maxMs": 14,
+            "over50": 0,
+            "samples": 3856
+          },
+          "dispatchMaxMs": 3,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m7/1",
+  "summary": {
+    "completed": 1,
+    "connect_ms": [
+      14647
+    ],
+    "errors": [],
+    "local": [
+      {
+        "blocks": {
+          "maxMs": 17,
+          "over50": 0,
+          "samples": 3840
+        },
+        "dispatchMaxMs": 6,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      }
+    ],
+    "remote": [
+      {
+        "blocks": {
+          "maxMs": 14,
+          "over50": 0,
+          "samples": 3856
+        },
+        "dispatchMaxMs": 3,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      }
+    ],
+    "runs": 1
+  }
+}

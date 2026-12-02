@@ -1,0 +1,106 @@
+{
+  "app": "target/release/perf-m7-remote/Pitwall.app",
+  "definition": "per run a fresh measurement bundle (release + cargo feature perf-remote) on the local repository (untrusted); the in-app scenario measures the local checkout, connects the remote host over SSH (installing the dev relay and pairing on first contact), adds the remote checkout of the same repository to the window's bundle, switches the active checkout to it and measures it the same way (apps/desktop/src/perf-scenario-remote.ts)",
+  "environment": {
+    "commit": "2ddc11ea2b6fe32bc7e16c1228ab00e342ac61d8",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "kind": "remote-git-graph",
+  "project": "/Users/jang2162/orca/workspaces/pitwall/m7-26b/target/perf-git/graph",
+  "remote": "jang2162@mac-mini.vpn.develma.com:22",
+  "remote_path": "/Users/jang2162/pitwall-perf-m7/graph",
+  "runs": [
+    {
+      "cold_start_ms": 558.677001953125,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 0,
+      "load1_end": 2.57,
+      "load1_start": 1.89,
+      "marks": {
+        "checkout_switched": {
+          "ms": 254,
+          "trustDeclined": 1
+        },
+        "local_git_graph": {
+          "allRowsMs": 568,
+          "firstDrawMs": 86,
+          "firstHash": "42743392",
+          "openMs": 152,
+          "rows": 100003,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_connected": {
+          "ms": 17672,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_git_graph": {
+          "allRowsMs": 16767,
+          "firstDrawMs": 34,
+          "firstHash": "42743392",
+          "openMs": 67,
+          "rows": 100003,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_member_added": {
+          "bundleId": "b-b9862170788ae367",
+          "members": 2,
+          "ms": 148
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m7/1",
+  "summary": {
+    "completed": 1,
+    "connect_ms": [
+      17672
+    ],
+    "errors": [],
+    "local": [
+      {
+        "allRowsMs": 568,
+        "firstDrawMs": 86,
+        "firstHash": "42743392",
+        "openMs": 152,
+        "rows": 100003,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      }
+    ],
+    "remote": [
+      {
+        "allRowsMs": 16767,
+        "firstDrawMs": 34,
+        "firstHash": "42743392",
+        "openMs": 67,
+        "rows": 100003,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      }
+    ],
+    "runs": 1
+  }
+}

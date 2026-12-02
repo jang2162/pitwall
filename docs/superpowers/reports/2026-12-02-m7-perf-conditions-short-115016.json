@@ -1,0 +1,249 @@
+{
+  "started": "2026-12-02T02:50:16.975Z",
+  "commit": "2ddc11ea2b6fe32bc7e16c1228ab00e342ac61d8",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 60,
+  "target": "jang2162@mac-mini.vpn.develma.com:22",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "stream-fixture",
+      "startedAt": "2026-12-02T02:50:19.535Z",
+      "loadAtStart": "{ 2.53 2.40 2.37 }",
+      "endedAt": "2026-12-02T02:50:36.199Z",
+      "loadAtEnd": "{ 2.42 2.38 2.36 }"
+    },
+    {
+      "kind": "remote-typing",
+      "startedAt": "2026-12-02T02:50:36.208Z",
+      "loadAtStart": [
+        2.47,
+        2.39,
+        2.36
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 32.9,
+          "pid": 10230,
+          "command": "/Users/jang2162/Applications/IntelliJ IDEA.app/Contents/MacOS/idea"
+        },
+        {
+          "cpu": 26.1,
+          "pid": 424,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 59,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-typing",
+        "--project",
+        "target/perf-git/graph",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/graph",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "1",
+        "--out",
+        "target/perf/m7-remote-typing-short-2026-12-02-115016"
+      ],
+      "exit": 3,
+      "endedAt": "2026-12-02T02:51:37.523Z",
+      "loadAtEnd": "{ 1.89 2.25 2.31 }"
+    },
+    {
+      "kind": "remote-git-graph",
+      "startedAt": "2026-12-02T02:51:37.527Z",
+      "loadAtStart": [
+        1.89,
+        2.25,
+        2.31
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 26.3,
+          "pid": 424,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 121,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-git-graph",
+        "--project",
+        "target/perf-git/graph",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/graph",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "1",
+        "--out",
+        "target/perf/m7-remote-git-graph-short-2026-12-02-115016"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T02:52:16.509Z",
+      "loadAtEnd": "{ 3.00 2.50 2.40 }"
+    },
+    {
+      "kind": "remote-fuzzy",
+      "startedAt": "2026-12-02T02:52:16.511Z",
+      "loadAtStart": [
+        3,
+        2.5,
+        2.4
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 33.3,
+          "pid": 43259,
+          "command": "/Users/jang2162/.local/bin/claude"
+        }
+      ],
+      "hidIdleAtStart": 160,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-fuzzy",
+        "--project",
+        "target/perf-m7-files",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/files",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "1",
+        "--out",
+        "target/perf/m7-remote-fuzzy-short-2026-12-02-115016"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T02:53:17.727Z",
+      "loadAtEnd": "{ 3.10 2.71 2.49 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteRelayAtStart": {
+    "pids": [],
+    "installExisted": false
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall"
+    ],
+    "killed": [
+      70921
+    ],
+    "spared": [],
+    "fixtureKiB": 109488,
+    "left": [],
+    "relayProcesses": [
+      70921
+    ],
+    "killedFirst": [
+      70921
+    ],
+    "installExistedAtStart": false,
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-12-02T02:53:24.865Z"
+}
