@@ -126,6 +126,9 @@ impl RemoteHosts {
         local_port: Option<u16>,
     ) -> Result<ForwardUse, ForwardOpenError> {
         self.entry(name).map_err(ForwardOpenError::Remote)?;
+        if !linked(&self.status(name)) {
+            return Err(not_linked());
+        }
         let to = ForwardTo::new(DEFAULT_REMOTE_HOST, remote_port);
         to.check()
             .map_err(|e| ForwardOpenError::Remote(RemoteError::Conflict(e)))?;
@@ -140,29 +143,24 @@ impl RemoteHosts {
             .map_err(|e| ForwardOpenError::Bind(e.to_string()))?;
         let (tx, rx) = watch::channel(None);
         let task = self.spawn_accept(name, listener, to.clone());
-        let id = {
-            let mut table = lock(&self.inner.forwards);
-            table.next_id += 1;
-            let id = table.next_id;
-            let info = RemoteForward {
-                id,
-                name: name.to_owned(),
-                origin: RemoteForwardOrigin::Run,
-                local_host: local.ip().to_string(),
-                local_port: local.port(),
-                remote_host: to.host.clone(),
-                remote_port,
-                state: RemoteForwardState::Listening,
-            };
-            tx.send_replace(Some(info.clone()));
-            table.entries.push(Entry {
-                info,
+        self.gap().await;
+        let id = self
+            .push_if_linked(Entry {
+                info: RemoteForward {
+                    id: 0,
+                    name: name.to_owned(),
+                    origin: RemoteForwardOrigin::Run,
+                    local_host: local.ip().to_string(),
+                    local_port: local.port(),
+                    remote_host: to.host.clone(),
+                    remote_port,
+                    state: RemoteForwardState::Listening,
+                },
                 task: Some(task),
                 watch: Some(tx),
                 setting: None,
-            });
-            id
-        };
+            })
+            .ok_or_else(not_linked)?;
         self.publish_forwards(name);
         self.note(
             name,
@@ -329,22 +327,11 @@ impl RemoteHosts {
                     )
                 }
             };
+            self.gap().await;
             // 여는 사이에 링크가 끊겼으면 두지 않는다(끊길 때 닫은 것을 되살리지 않게).
-            if !matches!(
-                self.status(name),
-                crate::RemoteStatus::Connected { .. } | crate::RemoteStatus::Resuming { .. }
-            ) {
-                if let Some(task) = task {
-                    task.abort();
-                }
-                return;
-            }
-            let mut table = lock(&self.inner.forwards);
-            table.next_id += 1;
-            let id = table.next_id;
-            table.entries.push(Entry {
+            let pushed = self.push_if_linked(Entry {
                 info: RemoteForward {
-                    id,
+                    id: 0,
                     name: name.to_owned(),
                     origin: RemoteForwardOrigin::Settings,
                     local_host,
@@ -357,10 +344,49 @@ impl RemoteHosts {
                 watch: None,
                 setting: Some(setting),
             });
+            if pushed.is_none() {
+                break;
+            }
             changed = true;
         }
         if changed {
             self.publish_forwards(name);
+        }
+    }
+
+    /// 링크가 붙어 있을 때만(`connected` · `resuming`) 표에 넣고 그 id 를 준다. 상태 판정과 넣기가 슬롯 잠금 안이다 — 끊김
+    /// (`set_status`)이 같은 잠금 안에서 그 호스트의 표를 닫으므로, 끊긴 뒤에 들어가 듣는 소켓이 남는 일이 없다(18-m7-plan B9).
+    /// 넣지 못하면 `entry` 를 버린다(듣기가 끝난다). 잠금 차례는 늘 슬롯 → 표다.
+    fn push_if_linked(&self, mut entry: Entry) -> Option<u64> {
+        let slots = lock(&self.inner.slots);
+        let up = slots
+            .get(&entry.info.name)
+            .is_some_and(|s| linked(&s.status.borrow()));
+        if !up {
+            drop(slots);
+            drop(entry);
+            return None;
+        }
+        let mut table = lock(&self.inner.forwards);
+        table.next_id += 1;
+        entry.info.id = table.next_id;
+        if let Some(watch) = &entry.watch {
+            watch.send_replace(Some(entry.info.clone()));
+        }
+        let id = entry.info.id;
+        table.entries.push(entry);
+        Some(id)
+    }
+
+    /// 듣기를 연 뒤 · 표에 넣기 전. 시험이 끊김을 끼워 넣는 자리다(프로덕션에서는 아무것도 하지 않는다).
+    async fn gap(&self) {
+        #[cfg(test)]
+        {
+            let gate = lock(&self.inner.forward_gap).take();
+            if let Some((entered, go)) = gate {
+                let _ = entered.send(());
+                let _ = go.await;
+            }
         }
     }
 
@@ -427,4 +453,18 @@ impl RemoteHosts {
             );
         }
     }
+}
+
+/// 포워딩을 둘 수 있는 상태(링크가 섰거나 이어 붙는 중 — 채널이 그대로).
+fn linked(status: &crate::RemoteStatus) -> bool {
+    matches!(
+        status,
+        crate::RemoteStatus::Connected { .. } | crate::RemoteStatus::Resuming { .. }
+    )
+}
+
+fn not_linked() -> ForwardOpenError {
+    ForwardOpenError::Remote(RemoteError::Conflict(
+        "the remote host is not connected; connect it first".into(),
+    ))
 }

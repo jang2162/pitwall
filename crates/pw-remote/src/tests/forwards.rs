@@ -390,3 +390,104 @@ async fn removing_one_forward_from_the_settings_closes_only_that_one() {
         .await
         .expect("the removed forward still listens");
 }
+
+/// 포워딩의 듣기를 연 뒤 · 표에 넣기 전에 멈추게 한다. 들어오면 첫째가 풀리고, 둘째를 보내면 이어 간다(18-m7-plan B9).
+fn gap(s: &Setup) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
+    let (entered_tx, entered) = oneshot::channel();
+    let (go, go_rx) = oneshot::channel();
+    *lock(&s.remote.inner.forward_gap) = Some((entered_tx, go_rx));
+    (entered, go)
+}
+
+/// 듣는 소켓이 닫혔는가 — 그 포트에 다시 들을 수 있을 때까지 잠깐 기다린다(듣기 태스크는 abort 뒤에 끝난다).
+async fn port_is_free(port: u16) {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while TcpListener::bind(("127.0.0.1", port)).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("a forward still listens after the link went down");
+}
+
+/// 18-m7-plan B9: 설정의 포워딩이 듣기를 연 뒤 · 표에 넣기 전에 사람이 끊으면, 끊긴 뒤에 항목이 들어가 듣는 소켓이 남지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_configured_forward_bound_while_the_link_goes_down_is_not_kept() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    *lock(&s.fake.port_forwards) = vec![ForwardSetting {
+        local_port: port,
+        remote_port: echo,
+        remote_host: None,
+        local_host: None,
+    }];
+    let (entered, go) = gap(&s);
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    entered.await.unwrap();
+    s.remote.disconnect("mini").unwrap();
+    go.send(()).unwrap();
+    port_is_free(port).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(
+        s.remote.forwards(None).is_empty(),
+        "a forward was kept after the link went down: {:?}",
+        s.remote.forwards(None)
+    );
+}
+
+/// 18-m7-plan B9: 실행 탭의 포워딩이 듣기를 연 뒤 · 표에 넣기 전에 링크가 끊기면(다시 붙는 중) 열지 않고 오류로 끝난다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_forward_bound_while_the_link_drops_is_refused() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    s.fake.push(Outcome::Hang);
+    let (entered, go) = gap(&s);
+    let remote = s.remote.clone();
+    let open = tokio::spawn(async move { remote.open_forward("mini", echo, Some(port)).await });
+    entered.await.unwrap();
+    s.fake.last_link().drop_link();
+    until(&s.remote, |st| !connected(st)).await;
+    go.send(()).unwrap();
+    let result = open.await.unwrap();
+    assert!(
+        matches!(
+            result,
+            Err(ForwardOpenError::Remote(RemoteError::Conflict(_)))
+        ),
+        "{:?}",
+        result.as_ref().map(|f| f.id)
+    );
+    assert!(s.remote.forwards(None).is_empty());
+    port_is_free(port).await;
+}
+
+/// 18-m7-plan B9: 링크가 다시 붙는 중이면 실행 탭의 포워딩은 듣지 않고 곧 오류다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_forward_is_not_opened_while_the_link_is_down() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    s.fake.push(Outcome::Hang);
+    s.fake.last_link().drop_link();
+    until(&s.remote, |st| !connected(st)).await;
+    let result = s.remote.open_forward("mini", echo, Some(port)).await;
+    assert!(
+        matches!(
+            result,
+            Err(ForwardOpenError::Remote(RemoteError::Conflict(_)))
+        ),
+        "{:?}",
+        result.as_ref().map(|f| f.id)
+    );
+    assert!(s.remote.forwards(None).is_empty());
+    TcpListener::bind(("127.0.0.1", port))
+        .await
+        .expect("it listened while the link was down");
+}

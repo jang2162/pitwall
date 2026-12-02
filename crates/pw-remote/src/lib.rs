@@ -385,6 +385,14 @@ struct Inner {
     desk: RwLock<Option<Arc<secrets::SecretDesk>>>,
     /// 포트 포워딩 표(18-m7-plan M7-22).
     forwards: Mutex<forwards::Forwards>,
+    /// 시험이 포워딩의 듣기를 연 뒤 · 표에 넣기 전에 끼워 넣는 멈춤(들어왔다고 알림, 풀림 — 18-m7-plan B9).
+    #[cfg(test)]
+    forward_gap: Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            tokio::sync::oneshot::Receiver<()>,
+        )>,
+    >,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -467,6 +475,8 @@ impl RemoteHosts {
                 attempting: Mutex::new(0),
                 desk: RwLock::default(),
                 forwards: Mutex::default(),
+                #[cfg(test)]
+                forward_gap: Mutex::default(),
             }),
         }
     }
