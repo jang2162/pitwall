@@ -707,7 +707,46 @@ async fn a_commit_added_after_the_recheck_does_not_go() {
     assert_eq!(here, planned, "계획 뒤에 더한 커밋이 갔다");
 }
 
-/// 메인 판정 Q2: 대상 체크아웃을 듣는 창이 없으면(활성 체크아웃이 아님) 영어 툴 오류이고 대상 브랜치 · HEAD 는 그대로다.
+/// M7-27(A1): 창은 활성이 아닌 원격 멤버도 그 머신 링크가 붙어 있는 동안 듣는다 — 세션이 링크를 막 열었으면 창이 듣기를 여는 데
+/// 잠깐 걸린다. 받기가 끝나 맞추기가 「듣는 창 없음」(2006)을 받은 뒤에 창이 듣기 시작해도 보내기는 그 창에 묻고 맞춘다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_send_lands_when_the_window_starts_listening_after_the_link_is_up() {
+    let mut b = Bundle::new(true);
+    let session = b.session().await;
+    let commit = b.feature("a.txt");
+    let call = spawn_call(&session, "checkout_send", send_args("mini"));
+    let request = next_request(&mut b.window).await;
+    b.answer(request.id, McpApprovalAnswer::Once);
+    // 받기가 끝났다(전용 ref) — 곧바로 부른 맞추기는 듣는 창이 없어 2006 이다. 그 뒤에 창이 듣기 시작한다.
+    let incoming = |repo: &TestRepo| {
+        repo.try_git_in(
+            repo.root(),
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "refs/pitwall/incoming/local/feat",
+            ],
+        )
+        .status
+        .success()
+    };
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while !incoming(&b.mini.repo) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("받기가 끝나지 않았다");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(b.mini.branch("feat"), None, "창 없이 맞췄다");
+    let _mini_window = prompts_window(&b.mini).await;
+    let result = call.await.unwrap();
+    assert_eq!(mark(&result), Mark::ok(), "{}", text(&result));
+    assert_eq!(b.mini.branch("feat").as_deref(), Some(commit.as_str()));
+}
+
+/// 메인 판정 Q2: 대상 체크아웃을 듣는 창이 없으면(그 머신을 듣는 창이 끝내 없음) 영어 툴 오류이고 대상 브랜치 · HEAD 는 그대로다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_target_without_a_window_is_not_changed() {
     let mut b = Bundle::new(true);
@@ -720,7 +759,7 @@ async fn a_target_without_a_window_is_not_changed() {
     let result = call.await.unwrap();
     assert_eq!(mark(&result).outcome, Outcome::Error, "{}", text(&result));
     assert!(
-        text(&result).contains("make it the active checkout")
+        text(&result).contains("open the Pitwall window of this project and call again")
             && text(&result).contains("`refs/pitwall/incoming/local/feat`"),
         "{}",
         text(&result)
