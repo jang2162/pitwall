@@ -1,0 +1,102 @@
+{
+  "started": "2026-12-02T03:33:32.940Z",
+  "commit": "4af3dc47a9653615d7849589394265cdfd6bef95",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-02T03:33:32.981Z",
+      "loadAtStart": [
+        2.02,
+        4.9,
+        4.77
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 42.9,
+          "pid": 424,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 483,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "--label",
+        "default bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-2026-12-02-123332"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T03:35:14.647Z",
+      "loadAtEnd": "{ 1.89 4.03 4.44 }"
+    },
+    {
+      "kind": "idle-procs",
+      "startedAt": "2026-12-02T03:35:14.650Z",
+      "loadAtStart": [
+        1.89,
+        4.03,
+        4.44
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 61.9,
+          "pid": 522,
+          "command": "/usr/libexec/syspolicyd"
+        }
+      ],
+      "hidIdleAtStart": 585,
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-idle-procs-2026-12-02-123332"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T03:37:17.374Z",
+      "loadAtEnd": "{ 2.54 3.50 4.17 }"
+    }
+  ],
+  "ended": "2026-12-02T03:37:17.378Z"
+}
