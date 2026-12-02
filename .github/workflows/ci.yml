@@ -470,6 +470,15 @@ jobs:
       - name: relay build (x86_64 musl)
         run: mise run relay-build -- --target x86_64-unknown-linux-musl
 
+      # 지은 배포 바이너리 하나를 남긴다(18-m7-plan 7.1 F4) — 개발 기기에서는 fat LTO Linux 빌드가 Docker 메모리에 막혀
+      # 측정(`measure_relay_*`)할 바이너리를 얻기 어렵다. live 시험 전에 올려 시험이 실패해도 남는다.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: relay-linux-x86_64
+          path: target/relay-dist/pitwall-relay-*-linux-x86_64
+          if-no-files-found: error
+          retention-days: 7
+
       - name: relay-live
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "pitwall-relay") | .version')
