@@ -408,7 +408,7 @@ async fn policy_auto_does_not_reach_another_machine() {
     assert_eq!(r.mini.runs(), 0);
 }
 
-/// ③ 머신 허용 뒤 같은 머신의 `exec` · `write` 는 묻지 않고(감사의 승인 방식 `session` · 인자 요약에 그 머신), 다른 머신과 이 머신은 묻는다. 연결은 머신마다 하나다.
+/// ③ 머신 허용 뒤 같은 머신의 `exec` · `write` 는 묻지 않고(감사의 승인 방식 `machine` — 18-m7-plan M7-29 · 인자 요약에 그 머신), 다른 머신과 이 머신은 묻는다. 연결은 머신마다 하나다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_machine_allowance_reaches_that_machine_only() {
     let r = Remote::new();
@@ -461,9 +461,9 @@ async fn a_machine_allowance_reaches_that_machine_only() {
     assert_eq!(
         approvals,
         [
-            Some("session"),
-            Some("session"),
-            Some("session"),
+            Some("machine"),
+            Some("machine"),
+            Some("machine"),
             None,
             None
         ]
@@ -674,6 +674,17 @@ async fn a_per_call_approval_asks_after_a_machine_allowance() {
         Mark::ok()
     );
     assert!(window.quiet());
+    // 감사가 둘을 가른다: 머신 허용은 `machine`, 그 머신의 열쇠 허용은 `session`(18-m7-plan M7-29).
+    let approvals: Vec<_> = r.audit(4).into_iter().map(|row| row.4).collect();
+    assert_eq!(
+        approvals.iter().map(Option::as_deref).collect::<Vec<_>>(),
+        [
+            Some("machine"),
+            Some("session"),
+            Some("session"),
+            Some("session")
+        ]
+    );
 }
 
 /// ⑪ 다른 머신의 프로젝트 id 를 `projectId` 로 주면 거절한다 — 그 머신에 붙지도 툴을 부르지도 않는다. 묶음 id 는 받는다.
@@ -777,6 +788,12 @@ async fn the_cli_machine_allowance_lasts_while_the_window_is_open() {
         Mark::ok()
     );
     assert!(window.quiet());
+    // CLI 의 머신 허용도 `machine` 이다 — CLI 인지는 행의 클라이언트로 보인다(18-m7-plan M7-29).
+    let approvals: Vec<_> = r.audit(2).into_iter().map(|row| row.4).collect();
+    assert_eq!(
+        approvals.iter().map(Option::as_deref).collect::<Vec<_>>(),
+        [Some("machine"), Some("machine")]
+    );
     drop(window);
     let mut reopened = r.f.window(&r.f.alpha);
     let third = r.agent(pw_mcp::server::CLI_CLIENT).await;

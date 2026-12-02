@@ -1124,13 +1124,13 @@ impl Session {
         let cli = self.is_cli();
         let routing = aim.routing.as_str();
         if by_machine {
-            // 감사의 승인 방식은 `session` 이다 — 이 세션 동안의 허용이고, 대상 머신은 같은 행의 인자 요약(`checkout`)에 있다.
-            // 승인 방식 열의 `CHECK` 를 넓히려면 감사 파일을 새 판으로 옮겨야 한다(audit.rs 「셋째 판」 의 꼴) — 하지 않았다.
+            // 감사의 승인 방식은 `machine` 이다(감사 다섯째 판 — 18-m7-plan M7-29). 세션의 허용인지 CLI 의 창 허용인지는 행의
+            // 클라이언트로, 대상 머신은 인자 요약(`checkout`)으로 보인다.
             if self.machine_allows(routing, &aim.machine) {
-                return Ok(AuditApproval::Session);
+                return Ok(AuditApproval::Machine);
             }
             if cli && route.cli_machine_allowed(routing, &aim.machine) {
-                return Ok(AuditApproval::Window);
+                return Ok(AuditApproval::Machine);
             }
         }
         let key = if tier == Tier::Read {
@@ -1196,11 +1196,7 @@ impl Session {
                         .unwrap_or_else(PoisonError::into_inner)
                         .insert((routing.to_owned(), aim.machine.clone()));
                 }
-                Ok(if cli {
-                    AuditApproval::Window
-                } else {
-                    AuditApproval::Session
-                })
+                Ok(AuditApproval::Machine)
             }
             McpApprovalAnswer::Session => {
                 if let Some(key) = key {

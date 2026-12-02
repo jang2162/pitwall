@@ -33,7 +33,7 @@ pub const DIR: &str = "mcp";
 pub const FILE_NAME: &str = "audit.db";
 const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// 판 올림 잠금([`upgrade_lock`])을 기다리는 상한 — 판 올림 단계마다 busy 대기 한 번(2초 × 단계 4 = 8초).
+/// 판 올림 잠금([`upgrade_lock`])을 기다리는 상한 — 판 올림 단계마다 busy 대기 한 번(2초 × 단계 5 = 10초).
 ///
 /// busy 2초는 문장 하나가 SQLite 잠금을 기다리는 상한이고 그대로다. 이것은 다른 문제 — 다른 프로세스의 판 올림 **전체**를 기다리는
 /// 상한이다. 쥔 쪽은 단계마다 쓰기 잠금을 busy 2초까지 기다릴 수 있으므로, 잠금 없이 단계마다 다투던 때 한 연결이 기다릴 수
@@ -79,6 +79,9 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 ///   표의 `sqlite_sequence` 값(지운 가장 큰 id 까지 센 값)을 새 표로 넘긴다 — 옮긴 행의 가장 큰 id 로 되돌아가지 않는다.
 /// - 넷째 판: 전송 칸 `transport`(18-m7-plan M7-25 ⑥ — 메인 판정 2026-11-24). `ALTER TABLE ... ADD COLUMN` 한 줄이라 행 · id 를
 ///   옮기지 않는다. 판 올림은 다른 판과 같이 한 트랜잭션이다(실패하면 셋째 판 그대로).
+/// - 다섯째 판: 승인 방식 `machine`(18-m7-plan M7-29 — 「이 세션 동안 이 머신 허용」 · CLI 의 머신 허용으로 지나간 다른 머신 호출).
+///   셋째 판의 꼴로 표를 새로 만들어 옮긴다. 옛 행은 그대로다 — 넷째 판까지 머신 허용은 `session` · `window` 로 적혔고 다시
+///   해석하지 않는다.
 const MIGRATIONS: &[&str] = &[
     "CREATE TABLE calls (
          id          INTEGER PRIMARY KEY,
@@ -140,6 +143,32 @@ const MIGRATIONS: &[&str] = &[
      CREATE INDEX calls_at ON calls(at);",
     // 넷째 판: 세션의 전송(`socket` · `stdio` · `http` · `relay-socket` — 18-m7-plan M7-25 ⑥). 옛 행은 `NULL`(모름)이다.
     "ALTER TABLE calls ADD COLUMN transport TEXT;",
+    // 다섯째 판: 승인 방식 `machine`(18-m7-plan M7-29 — 다른 머신 호출의 머신 허용). 셋째 판과 같이 표를 새로 만들어 행 · id ·
+    // `sqlite_sequence` 를 옮긴다. 옛 행의 값은 다시 해석하지 않는다(넷째 판까지의 머신 허용은 `session` · `window` 그대로).
+    "CREATE TABLE calls_v5 (
+         id          INTEGER PRIMARY KEY AUTOINCREMENT,
+         at          INTEGER NOT NULL,
+         session     TEXT NOT NULL,
+         client      TEXT,
+         project_id  TEXT,
+         tool        TEXT NOT NULL,
+         args        TEXT NOT NULL,
+         outcome     TEXT NOT NULL CHECK (outcome IN ('ok', 'error', 'denied', 'started')),
+         detail      TEXT,
+         result_size INTEGER,
+         duration_ms INTEGER NOT NULL,
+         approval    TEXT CHECK (approval IN ('auto', 'once', 'session', 'window', 'policy', 'machine')),
+         plan_hash   TEXT,
+         transport   TEXT
+     );
+     INSERT INTO calls_v5 SELECT id, at, session, client, project_id, tool, args, outcome, detail, result_size,
+         duration_ms, approval, plan_hash, transport FROM calls;
+     DELETE FROM sqlite_sequence WHERE name = 'calls_v5';
+     INSERT INTO sqlite_sequence (name, seq) SELECT 'calls_v5', seq FROM sqlite_sequence WHERE name = 'calls';
+     DROP TABLE calls;
+     ALTER TABLE calls_v5 RENAME TO calls;
+     CREATE INDEX calls_project_at ON calls(project_id, at);
+     CREATE INDEX calls_at ON calls(at);",
 ];
 
 /// 지금 판(`PRAGMA user_version`).
@@ -218,6 +247,10 @@ pub enum AuditApproval {
     /// 툴이 05 「권한 모델」 의 규칙(사람이 본 실행 구성 · `sql` 구성의 조회만)으로 묻지 않았다 — 계획의 `policyAuto`(17-m6-plan
     /// M6-10 ③).
     Policy,
+    /// 다른 머신을 겨눈 호출이 그 머신의 허용으로 지나갔다 — 「이 세션 동안 이 머신 허용」 과 CLI 의 「창이 열려 있는 동안 이 머신
+    /// 허용」(어느 쪽인지는 행의 클라이언트로 보인다, 05 「다른 머신을 겨누는 호출」). 다섯째 판(18-m7-plan M7-29) 전의 머신 허용
+    /// 행은 `session` · `window` 다.
+    Machine,
 }
 
 impl AuditApproval {
@@ -228,6 +261,7 @@ impl AuditApproval {
             Self::Session,
             Self::Window,
             Self::Policy,
+            Self::Machine,
         ]
         .into_iter()
         .find(|a| a.as_str() == s)
@@ -240,6 +274,7 @@ impl AuditApproval {
             Self::Session => "session",
             Self::Window => "window",
             Self::Policy => "policy",
+            Self::Machine => "machine",
         }
     }
 }
@@ -1223,7 +1258,7 @@ mod tests {
         let log = AuditLog::at(file.clone());
         let rows = all(&log);
         assert_eq!(version(&file), SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 4);
+        assert_eq!(SCHEMA_VERSION, 5);
         let kept: Vec<(i64, &str, Outcome)> = rows
             .iter()
             .map(|r| (r.id, r.tool.as_str(), r.outcome))
@@ -1284,7 +1319,7 @@ mod tests {
         let log = AuditLog::at(file.clone());
         let rows = all(&log);
         assert_eq!(version(&file), SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 4);
+        assert_eq!(SCHEMA_VERSION, 5);
         type Kept<'a> = (i64, Option<AuditApproval>, Option<&'a str>, Option<&'a str>);
         let kept: Vec<Kept> = rows
             .iter()
@@ -1354,6 +1389,101 @@ mod tests {
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(ids, [5]);
+    }
+
+    /// 넷째 판 파일(M7-29 전의 앱이 쓴 것)을 열면 다섯째 판으로 올라가 행 · id · 승인 · 전송 칸이 그대로 남는다 — 옛 `session` 행을
+    /// 다시 해석하지 않는다. 넷째 판은 `machine` 을 받지 않고, 올린 뒤에는 받는다. 올리기 전에 지운 가장 큰 id 도 다시 쓰지 않는다.
+    #[test]
+    fn a_fourth_version_file_keeps_its_rows_and_takes_the_machine_approval() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("audit.db");
+        {
+            let conn = Connection::open(&file).unwrap();
+            for step in &MIGRATIONS[..4] {
+                conn.execute_batch(step).unwrap();
+            }
+            conn.pragma_update(None, "user_version", 4).unwrap();
+            for (id, approval, transport) in [
+                (2, Some("session"), Some("relay-socket")),
+                (6, Some("window"), None),
+                (8, None, Some("stdio")),
+                (11, Some("once"), None),
+            ] {
+                conn.execute(
+                    "INSERT INTO calls (id, at, session, client, project_id, tool, args, outcome, duration_ms, approval, plan_hash, transport)
+                     VALUES (?1, 1000, 's0', 'c 1', 'p1', 't', '{\"checkout\":\"mini:/w\"}', 'ok', 3, ?2, ?3, ?4)",
+                    params![id, approval, approval.map(|_| "sha256:h"), transport],
+                )
+                .unwrap();
+            }
+            conn.execute("DELETE FROM calls WHERE id = 11", []).unwrap();
+            assert!(
+                conn.execute(
+                    "INSERT INTO calls (at, session, tool, args, outcome, duration_ms, approval)
+                     VALUES (1, 's', 't', '{}', 'ok', 0, 'machine')",
+                    [],
+                )
+                .is_err(),
+                "넷째 판은 machine 을 받지 않는다"
+            );
+        }
+        let log = AuditLog::at(file.clone());
+        let rows = all(&log);
+        assert_eq!(version(&file), SCHEMA_VERSION);
+        assert_eq!(SCHEMA_VERSION, 5);
+        type Kept<'a> = (
+            i64,
+            Option<AuditApproval>,
+            Option<&'a str>,
+            Option<&'a str>,
+            &'a str,
+        );
+        let kept: Vec<Kept> = rows
+            .iter()
+            .map(|r| {
+                (
+                    r.id,
+                    r.approval,
+                    r.plan_hash.as_deref(),
+                    r.transport.as_deref(),
+                    r.args.as_str(),
+                )
+            })
+            .collect();
+        let args = r#"{"checkout":"mini:/w"}"#;
+        assert_eq!(
+            kept,
+            [
+                (
+                    2,
+                    Some(AuditApproval::Session),
+                    Some("sha256:h"),
+                    Some("relay-socket"),
+                    args
+                ),
+                (6, Some(AuditApproval::Window), Some("sha256:h"), None, args),
+                (8, None, None, Some("stdio"), args),
+            ]
+        );
+        let id = log
+            .begin(&Entry {
+                approval: Some(AuditApproval::Machine),
+                plan_hash: Some("sha256:m".into()),
+                transport: Some("socket".into()),
+                ..entry("checkout_send", Some("p1"))
+            })
+            .unwrap();
+        assert_eq!(id, 12, "지운 가장 큰 id(11) 뒤에서 이어진다");
+        let last = all(&log).pop().unwrap();
+        assert_eq!(
+            (last.approval, last.transport.as_deref()),
+            (Some(AuditApproval::Machine), Some("socket"))
+        );
+        // 다시 열어도 판을 또 올리지 않고 행이 그대로다.
+        drop(log);
+        let again = AuditLog::separate(file.clone());
+        assert_eq!(all(&again).len(), 4);
+        assert_eq!(version(&file), SCHEMA_VERSION);
     }
 
     /// 둘째 판 파일(M5 의 앱이 쓴 것)을 열면 셋째 판으로 올라가 행 · 승인 칸이 그대로 남고, 승인 방식 `policy` 를 쓸 수 있다.
