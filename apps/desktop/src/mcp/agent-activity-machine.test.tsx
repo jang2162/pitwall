@@ -353,9 +353,10 @@ it("reads the picked machine's audit over that machine's connection only", async
   expect(localAfter).toEqual([]);
   expect(calls(MINI, "mcp.sessions").length).toBeGreaterThan(0);
   // 새 행은 그 머신 연결의 구독으로 온다.
-  const sub = fake.subs.findLast(
-    (s) => s.machine === MINI && s.projectId === "r1" && s.topics.includes("mcp.activity"),
-  );
+  // 마지막 것 — StrictMode 가 먼저 연 구독은 정리됐다.
+  const sub = fake.subs
+    .filter((s) => s.machine === MINI && s.projectId === "r1" && s.topics.includes("mcp.activity"))
+    .at(-1);
   expect(sub).toBeDefined();
   fake.audit.get(MINI)!.push(row(3, { projectId: "r1", tool: "checkout_send" }));
   await act(async () =>

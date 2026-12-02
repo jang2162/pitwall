@@ -12,7 +12,7 @@ import { isBundleRowId, useCheckoutHost, useCheckoutHosts } from "../checkout/ch
 import { useHost } from "../rpc/host";
 import { agentLine } from "./agent-text";
 import { ApprovalDialog } from "./approval-dialog";
-import { type ApprovalNative, tauriApprovalNative } from "./approval-native";
+import { type ApprovalNative, type ApprovalNotice, tauriApprovalNative } from "./approval-native";
 import {
   answerApproval,
   approvalStore,
@@ -52,11 +52,16 @@ export function useApprovalClock(store: ApprovalStore = approvalStore): number {
 }
 
 /** OS 알림의 글: 「<에이전트>가 <툴> 승인을 기다린다」. 에이전트가 보낸 이름은 한 줄 규칙으로 걸러 짧게. */
-export function noticeOf(request: McpApprovalRequest, T: McpStrings["approval"]) {
+export function noticeOf(
+  request: McpApprovalRequest,
+  T: McpStrings["approval"],
+  origin?: string,
+): ApprovalNotice {
   const agent =
     request.client === null ? T.notifyAgent : agentLine(request.client, NOTICE_NAME_CHARS);
   return {
     request: request.id,
+    machine: origin ?? null,
     title: T.notifyTitle,
     body: T.notifyBody(agent, agentLine(request.tool, NOTICE_NAME_CHARS)),
   };
@@ -173,11 +178,18 @@ export function WindowApprovals({
   useEffect(
     () =>
       listenApprovals(client, projectId, store, (request) =>
-        native.notify(noticeOf(request, strings.current)),
+        native.notify(noticeOf(request, strings.current, origin)),
       ),
-    [client, projectId, store, native],
+    [client, projectId, store, native, origin],
   );
-  useEffect(() => native.onReveal((id) => reveal(store, id)), [native, store]);
+  // 알림은 그 허브의 것만 연다 — 같은 요청 id 의 다른 머신 허브 다이얼로그는 열지 않는다(18-m7-plan M7-29).
+  useEffect(
+    () =>
+      native.onReveal((r) => {
+        if ((r.machine ?? undefined) === origin) reveal(store, r.request);
+      }),
+    [native, store, origin],
+  );
   useEffect(() => (origin === undefined ? undefined : listening(origin, store)), [origin, store]);
   const now = useApprovalClock(store);
   const state = useStore(store);

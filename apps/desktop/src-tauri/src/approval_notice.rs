@@ -10,8 +10,9 @@
 //!   다른 스레드에 맡겨 그 결과를 돌려주지 않는다 — OS 설정에서 끈 알림 · 알림 서버가 거절한 알림을 알 길이 없다. 그래서 알림을
 //!   대신하는 길(알림이 안 될 때만 주의 요청)이 아니라 둘 다 한다. 알림을 만들지도 못하면(권한 없음으로 답함 · 준비 실패) 주의
 //!   요청만 남는다.
-//! - 사람이 알림을 누르면(`tap`) 그 창을 앞으로 가져오고 그 창에 [`REVEAL_EVENT`](요청 id)를 보낸다 — 웹뷰가 그 다이얼로그를 다시
-//!   연다(Esc 로 닫았던 것이어도).
+//! - 사람이 알림을 누르면(`tap`) 그 창을 앞으로 가져오고 그 창에 [`REVEAL_EVENT`]([`ApprovalReveal`] — 요청 id 와 요청이 온 머신)를
+//!   보낸다 — 웹뷰가 **그 머신 허브의** 그 다이얼로그만 다시 연다(Esc 로 닫았던 것이어도). 요청 id 는 허브마다 세므로 이 Desktop 허브와
+//!   다른 머신 Relay 의 허브가 같은 id 를 낼 수 있다 — 머신이 없으면 엉뚱한 허브의 다이얼로그가 함께 열린다(18-m7-plan M7-29).
 //!
 //! 알림의 글은 웹뷰가 지금 언어로 만들고 에이전트가 보낸 이름은 웹뷰가 거른다(`src/mcp/agent-text.ts`). 여기서는 길이만 다시 묶고
 //! 제어 · 보이지 않는 글자를 U+FFFD 로 바꾼다 — 지우면 웹뷰가 드러내려던 흉내(`claude` + 0폭 공백 + `code`)를 오히려 감춘다.
@@ -22,8 +23,18 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State, UserAttentionType, WebviewWindow};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
 
-/// 알림을 누른 창에 보내는 이벤트(payload 는 요청 id). `src/mcp/approval-native.ts` 의 `REVEAL_EVENT` 와 같다.
+/// 알림을 누른 창에 보내는 이벤트(payload [`ApprovalReveal`]). `src/mcp/approval-native.ts` 의 `REVEAL_EVENT` 와 같다.
 pub const REVEAL_EVENT: &str = "mcp-approval-reveal";
+
+/// [`REVEAL_EVENT`] 의 payload — 누른 알림의 요청. 웹뷰 `src/mcp/approval-native.ts` 의 `ApprovalReveal` 와 같은 꼴.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApprovalReveal {
+    /// 요청 id(그 머신 허브의 것).
+    pub request: u64,
+    /// 요청이 온 머신 — 다른 머신 Relay 의 허브면 그 머신 id, 이 Desktop 의 허브면 `null`.
+    pub machine: Option<String>,
+}
 
 /// 알림 제목 · 본문의 글자 상한.
 const NOTICE_CHARS: usize = 200;
@@ -58,6 +69,8 @@ pub struct Arrival<'a> {
     pub in_front: bool,
     /// 요청 id.
     pub request: u64,
+    /// 요청이 온 머신(다른 머신 Relay 의 허브). 이 Desktop 의 허브면 `None`.
+    pub machine: Option<&'a str>,
     pub title: &'a str,
     pub body: &'a str,
 }
@@ -73,8 +86,8 @@ struct NoticeState {
     next: i32,
     /// 알렸고 아직 앞에 오지 않은 창(label).
     announced: HashSet<String>,
-    /// 낸 알림 id → (창 label, 요청 id). 창이 앞에 오거나 닫히면 그 창의 것을 지운다.
-    shown: HashMap<i32, (String, u64)>,
+    /// 낸 알림 id → (창 label, 요청). 창이 앞에 오거나 닫히면 그 창의 것을 지운다.
+    shown: HashMap<i32, (String, ApprovalReveal)>,
 }
 
 impl ApprovalNotices {
@@ -93,6 +106,7 @@ impl ApprovalNotices {
             window,
             in_front,
             request,
+            machine,
             title,
             body,
         } = arrival;
@@ -110,7 +124,11 @@ impl ApprovalNotices {
             let id = state.next;
             match notifier.show(id, &clean(title), &clean(body)) {
                 Ok(()) => {
-                    state.shown.insert(id, (window.to_owned(), request));
+                    let reveal = ApprovalReveal {
+                        request,
+                        machine: machine.map(str::to_owned),
+                    };
+                    state.shown.insert(id, (window.to_owned(), reveal));
                     notice = Notice::Notified;
                 }
                 Err(error) => {
@@ -131,8 +149,8 @@ impl ApprovalNotices {
         state.shown.retain(|_, (w, _)| w != window);
     }
 
-    /// 사람이 알림 `id` 를 눌렀다 — 그 창과 요청.
-    pub fn tapped(&self, id: i32) -> Option<(String, u64)> {
+    /// 사람이 알림 `id` 를 눌렀다 — 그 창과 요청(머신과 함께).
+    pub fn tapped(&self, id: i32) -> Option<(String, ApprovalReveal)> {
         self.lock().shown.get(&id).cloned()
     }
 }
@@ -180,12 +198,14 @@ impl<R: Runtime> Notifier for PluginNotifier<R> {
     }
 }
 
-/// 웹뷰: 이 창에 승인 요청 `request` 가 왔다(`src/mcp/approval-native.ts`).
+/// 웹뷰: 이 창에 승인 요청 `request` 가 왔다(`src/mcp/approval-native.ts`). `machine` 은 그 요청을 낸 허브의 머신(이 Desktop 이면
+/// 없음).
 #[tauri::command]
 pub async fn mcp_approval_notify<R: Runtime>(
     window: WebviewWindow<R>,
     notices: State<'_, ApprovalNotices>,
     request: u64,
+    machine: Option<String>,
     title: String,
     body: String,
 ) -> Result<(), ()> {
@@ -196,6 +216,7 @@ pub async fn mcp_approval_notify<R: Runtime>(
             window: window.label(),
             in_front,
             request,
+            machine: machine.as_deref(),
             title: &title,
             body: &body,
         },
@@ -229,7 +250,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-fn reveal<R: Runtime>(app: &AppHandle<R>, label: &str, request: u64) {
+fn reveal<R: Runtime>(app: &AppHandle<R>, label: &str, request: ApprovalReveal) {
     let Some(window) = app.get_webview_window(label) else {
         return;
     };
@@ -288,11 +309,26 @@ mod tests {
         notifier: &FakeNotifier,
         attention: &Cell<u32>,
     ) -> Notice {
+        announce_from(
+            notices, window, in_front, request, None, notifier, attention,
+        )
+    }
+
+    fn announce_from(
+        notices: &ApprovalNotices,
+        window: &str,
+        in_front: bool,
+        request: u64,
+        machine: Option<&str>,
+        notifier: &FakeNotifier,
+        attention: &Cell<u32>,
+    ) -> Notice {
         notices.announce(
             Arrival {
                 window,
                 in_front,
                 request,
+                machine,
                 title: "Pitwall approval request",
                 body: "agent is waiting for approval of fake_write",
             },
@@ -329,7 +365,16 @@ mod tests {
         assert_eq!(shown[0].1, "Pitwall approval request");
         assert_eq!(shown[0].2, "agent is waiting for approval of fake_write");
         // 누르면 그 창과 요청.
-        assert_eq!(notices.tapped(shown[0].0), Some(("project-1".into(), 1)));
+        assert_eq!(
+            notices.tapped(shown[0].0),
+            Some((
+                "project-1".into(),
+                ApprovalReveal {
+                    request: 1,
+                    machine: None
+                }
+            ))
+        );
         // 앞에 오기 전의 다음 요청은 알리지 않는다. 다른 창은 따로 센다.
         assert_eq!(
             announce(&notices, "project-1", false, 2, &notifier, &attention),
@@ -390,6 +435,43 @@ mod tests {
             Notice::Attention
         );
         assert_eq!(attention.get(), 1);
+    }
+
+    /// 알림 표에 머신이 있다(18-m7-plan M7-29): 다른 머신 Relay 의 허브가 낸 요청의 알림을 누르면 그 머신과 요청 id 가 함께 간다 —
+    /// 같은 id 의 이 Desktop 허브 요청과 갈린다. payload 는 웹뷰가 읽는 꼴(`{ request, machine }`, 이 Desktop 이면 `null`)이다.
+    #[test]
+    fn a_tapped_notice_carries_the_machine_of_its_hub() {
+        let notices = ApprovalNotices::default();
+        let notifier = FakeNotifier::new(true);
+        let attention = Cell::new(0);
+        let mini = "SHA256:mini";
+        assert_eq!(
+            announce_from(
+                &notices,
+                "project-1",
+                false,
+                1,
+                Some(mini),
+                &notifier,
+                &attention
+            ),
+            Notice::Notified
+        );
+        assert_eq!(
+            announce_from(&notices, "project-2", false, 1, None, &notifier, &attention),
+            Notice::Notified
+        );
+        let shown = notifier.shown.borrow().clone();
+        let (_, remote) = notices.tapped(shown[0].0).unwrap();
+        let (_, local) = notices.tapped(shown[1].0).unwrap();
+        assert_eq!(
+            serde_json::to_value(&remote).unwrap(),
+            serde_json::json!({"request": 1, "machine": mini})
+        );
+        assert_eq!(
+            serde_json::to_value(&local).unwrap(),
+            serde_json::json!({"request": 1, "machine": null})
+        );
     }
 
     #[test]

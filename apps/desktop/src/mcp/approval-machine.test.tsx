@@ -17,8 +17,8 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import { bundledLocalization, bundledTranslator } from "../i18n/testing";
 import { HostConnectionProvider } from "../rpc/host";
 import { act, endTest, it } from "../test-support/ended-test";
-import type { ApprovalNative } from "./approval-native";
-import { createApprovalStore } from "./approvals";
+import type { ApprovalNative, ApprovalNotice, ApprovalReveal } from "./approval-native";
+import { createApprovalStore, currentRequest, dismiss } from "./approvals";
 import { WindowApprovals } from "./approvals-host";
 import { PendingApprovals } from "./pending-approvals";
 import { mcpStrings } from "./strings";
@@ -245,4 +245,72 @@ it("lists another machine's agent request beside this Desktop's one with the sam
   act(() => rows[1]!.click());
   expect(mini.getState().front).toBe(1);
   expect(local.getState().front).toBeUndefined();
+});
+
+// 18-m7-plan M7-29: OS 알림을 누르면 그 알림을 낸 허브의 다이얼로그만 다시 열린다. 이 Desktop 의 허브와 mini Relay 의 허브가 같은 요청
+// id(1)를 냈고 둘 다 Esc 로 닫혀 있다 — mini 의 알림을 누르면 mini 의 것만, 이 Desktop 의 알림을 누르면 이 Desktop 의 것만 열린다.
+it("a tapped notification reopens only the dialog of the hub that sent it", async () => {
+  const here = fakeHost();
+  const there = fakeHost();
+  const local = createApprovalStore();
+  const mini = createApprovalStore();
+  const notices: ApprovalNotice[] = [];
+  const listeners = new Set<(reveal: ApprovalReveal) => void>();
+  const shared: ApprovalNative = {
+    notify: (notice) => notices.push(notice),
+    onReveal: (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+  const tap = (reveal: ApprovalReveal) => act(() => listeners.forEach((l) => l(reveal)));
+  const element = document.createElement("div");
+  document.body.append(element);
+  root = createRoot(element);
+  await act(async () =>
+    root!.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HostConnectionProvider
+          connection={{ target: { hostId: "local" }, key: "host:local", client: here.client }}
+        >
+          <LocalizationProvider l10n={bundledLocalization("ko")}>
+            <WindowApprovals client={here.client} projectId="p1" native={shared} store={local} />
+            <WindowApprovals
+              client={there.client}
+              projectId="r1"
+              native={shared}
+              store={mini}
+              origin={MINI}
+              yieldTo={[local]}
+            />
+          </LocalizationProvider>
+        </HostConnectionProvider>
+      </QueryClientProvider>,
+    ),
+  );
+  await here.push({ kind: "open", request: request({ machine: null, tool: "here_tool" }) });
+  await there.push({ kind: "open", request: request({ machine: null, tool: "there_tool" }) });
+  await settle();
+  expect(notices.map((n) => [n.request, n.machine])).toEqual([
+    [1, null],
+    [1, MINI],
+  ]);
+  act(() => {
+    dismiss(local, 1);
+    dismiss(mini, 1);
+  });
+  expect(currentRequest(local.getState())).toBeUndefined();
+  expect(currentRequest(mini.getState())).toBeUndefined();
+
+  tap({ request: 1, machine: MINI });
+  await settle();
+  expect(currentRequest(mini.getState())?.tool).toBe("there_tool");
+  expect(currentRequest(local.getState())).toBeUndefined();
+  expect(dialog()!.textContent).toContain("there_tool");
+
+  act(() => dismiss(mini, 1));
+  tap({ request: 1, machine: null });
+  await settle();
+  expect(currentRequest(local.getState())?.tool).toBe("here_tool");
+  expect(currentRequest(mini.getState())).toBeUndefined();
 });

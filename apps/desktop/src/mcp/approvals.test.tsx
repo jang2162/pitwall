@@ -21,7 +21,7 @@ import { bundledLocalization, bundledTranslator } from "../i18n/testing";
 import { act, endTest, it } from "../test-support/ended-test";
 import { agentBlock } from "./agent-text";
 import { ARM_DELAY_MS, STATEMENTS_SHOWN } from "./approval-dialog";
-import type { ApprovalNative, ApprovalNotice } from "./approval-native";
+import type { ApprovalNative, ApprovalNotice, ApprovalReveal } from "./approval-native";
 import { createApprovalStore, type ApprovalStore } from "./approvals";
 import { CLOCK_MS, WindowApprovals } from "./approvals-host";
 import { LISTED, PendingApprovals } from "./pending-approvals";
@@ -106,7 +106,7 @@ function fakeHost() {
 
 function fakeNative() {
   const notices: ApprovalNotice[] = [];
-  let listener: ((id: number) => void) | undefined;
+  let listener: ((reveal: ApprovalReveal) => void) | undefined;
   const native: ApprovalNative = {
     notify: (notice) => notices.push(notice),
     onReveal: (l) => {
@@ -114,7 +114,11 @@ function fakeNative() {
       return () => (listener = undefined);
     },
   };
-  return { native, notices, reveal: (id: number) => act(() => listener?.(id)) };
+  return {
+    native,
+    notices,
+    reveal: (id: number) => act(() => listener?.({ request: id, machine: null })),
+  };
 }
 
 function request(over: Partial<McpApprovalRequest> = {}): McpApprovalRequest {
@@ -623,7 +627,12 @@ it("every new request asks for an OS notification; clicking it reopens that dial
   const f = await mount();
   await f.push(open(request({ id: 3, client: null, tool: "project_register" })));
   expect(f.notices).toEqual([
-    { request: 3, title: T.notifyTitle, body: T.notifyBody(T.notifyAgent, "project_register") },
+    {
+      request: 3,
+      machine: null,
+      title: T.notifyTitle,
+      body: T.notifyBody(T.notifyAgent, "project_register"),
+    },
   ]);
   press("Escape", dialog());
   expect(dialog()).toBeNull();
