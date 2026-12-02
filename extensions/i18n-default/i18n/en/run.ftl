@@ -60,7 +60,7 @@ run-port-remote = Port { $port } on { $machine } — not reachable from this com
 run-port-forward = Forward to Local
 # While the forward is being opened
 run-port-forward-opening = Forwarding…
-# A forwarded port: the chip opens this computer's loopback address. $url: http://localhost:<local port>
+# A forwarded port: the chip opens the loopback address the forward listens on. $url: http://127.0.0.1:<local port> (or http://[::1]:<local port>)
 run-port-forwarded = Forwarded — open { $url }
 run-port-forward-stop = Stop forwarding
 # The local port is taken on this computer. $port: port number

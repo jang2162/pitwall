@@ -1110,8 +1110,10 @@ it("shows a remote run's port as that machine's port and never opens it on this 
     return b!;
   });
   expect(forwarded.dataset.localPort).toBe("5173");
+  // 실제로 묶은 주소를 연다 — `localhost` 는 다른 가족의 루프백(그 포트의 다른 서버)으로 갈 수 있다(실기 F-5).
+  expect(forwarded.title).toContain("http://127.0.0.1:5173");
   await click(forwarded);
-  expect(opened).toEqual(["http://localhost:5173"]);
+  expect(opened).toEqual(["http://127.0.0.1:5173"]);
   spy.mockRestore();
   // [멈추기] 는 스트림을 닫는다 — Host 가 포워딩을 닫는다.
   await click(document.querySelector("[data-testid=run-port-forward-stop]"));

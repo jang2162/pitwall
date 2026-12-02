@@ -61,7 +61,7 @@ run-port-remote = { $machine } 의 포트 { $port } — 이 컴퓨터에서는 �
 run-port-forward = 로컬로 포워딩
 # 포워딩을 여는 중
 run-port-forward-opening = 포워딩하는 중…
-# 포워딩한 포트 — 칩이 이 컴퓨터의 루프백 주소를 연다. $url: http://localhost:<로컬 포트>
+# 포워딩한 포트 — 칩이 포워딩이 실제로 듣는 루프백 주소를 연다. $url: http://127.0.0.1:<로컬 포트>(또는 http://[::1]:<로컬 포트>)
 run-port-forwarded = 포워딩함 — { $url } 열기
 run-port-forward-stop = 포워딩 멈추기
 # 이 컴퓨터에서 그 로컬 포트를 이미 쓴다. $port: 포트 번호

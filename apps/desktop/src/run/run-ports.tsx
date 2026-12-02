@@ -6,7 +6,8 @@
 //
 // **다른 머신의 실행**(18-m7-plan M7-14 ③): 그 포트는 그 머신의 포트다 — `localhost` 로 열면 이 컴퓨터의 같은 번호(다른 프로그램)가
 // 열린다. 그래서 다른 머신의 칩은 브라우저를 열지 않고 「<머신> 의 포트」 라고 글로 보이며, 옆에 「로컬로 포워딩」 단추를 둔다
-// (M7-22 — port-forwards.ts). 포워딩하면 칩 옆에 이 컴퓨터의 루프백 주소가 생기고 그것을 누르면 브라우저로 연다. 로컬 포트가 이미
+// (M7-22 — port-forwards.ts). 포워딩하면 칩 옆에 이 컴퓨터의 루프백 주소(실제로 묶은 `127.0.0.1` · `[::1]` — `localhost` 가
+// 아니다, 실기 F-5)가 생기고 그것을 누르면 브라우저로 연다. 로컬 포트가 이미
 // 쓰이면 그 사실과 다른 포트를 고르는 칸을 보인다. 상태바는 머신마다 따로 모은다(두 머신의 같은 번호를 하나로 합치지 않는다).
 
 import type { RunInfo, RunPort } from "@pitwall/rpc-client";
@@ -23,6 +24,11 @@ import { isLive, type RunTab, windowRuns } from "./run-tabs";
 import { useRunStrings } from "./strings";
 
 const EMPTY_NAMES: ReadonlyMap<string, string> = new Map();
+
+/** 포워딩이 실제로 듣는 주소의 URL(`127.0.0.1` 이면 `http://127.0.0.1:<port>`, `::1` 이면 `http://[::1]:<port>`). */
+export function forwardedUrl(localHost: string, localPort: number): string {
+  return `http://${localHost.includes(":") ? `[${localHost}]` : localHost}:${localPort}`;
+}
 
 /** 칩이 여는 주소. */
 export function portUrl(port: RunPort): string {
@@ -111,7 +117,9 @@ function ForwardControl({
   };
   const state = entry?.state;
   if (state?.kind === "on") {
-    const url = `http://localhost:${state.forward.localPort}`;
+    // 실제로 묶은 주소를 연다(실기 F-5): `localhost` 는 이름 풀이 순서에 따라 다른 가족의 루프백(그 포트의 다른 서버)으로 갈 수
+    // 있다 — 포워딩은 한 가족의 루프백에만 듣는다.
+    const url = forwardedUrl(state.forward.localHost, state.forward.localPort);
     return (
       <span className="flex items-center gap-0.5">
         <button

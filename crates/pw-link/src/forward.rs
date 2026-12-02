@@ -19,7 +19,7 @@
 //! - 한쪽 TCP 가 읽기 끝(EOF)을 보면 상대에게 `eof` 를 보내고 상대는 자기 TCP 의 쓰기를 닫는다(반쪽 닫기 — 요청을 보내고 쓰기를
 //!   닫는 클라이언트도 답을 받는다). 두 방향이 다 끝나면 채널을 순서대로 닫는다. TCP 오류 · 채널 닫힘은 곧바로 양쪽을 닫는다.
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -173,17 +173,52 @@ pub async fn bind(addr: SocketAddr) -> Result<TcpListener, ForwardError> {
             ForwardError::Bind(e.to_string())
         }
     };
-    let socket = if addr.is_ipv4() {
-        TcpSocket::new_v4()
-    } else {
-        TcpSocket::new_v6()
+    // OS 가 고른 포트(0)는 다른 가족의 루프백에서 쓰는 중일 수 있다 — 그러면 그 포트를 놓고 다시 고른다.
+    for _ in 0..PICK_TRIES {
+        let socket = if addr.is_ipv4() {
+            TcpSocket::new_v4()
+        } else {
+            TcpSocket::new_v6()
+        }
+        .map_err(failed)?;
+        socket.set_reuseaddr(false).map_err(failed)?;
+        #[cfg(windows)]
+        crate::port::exclusive(&socket, addr).map_err(failed)?;
+        socket.bind(addr).map_err(failed)?;
+        let port = socket.local_addr().map_err(failed)?.port();
+        match other_loopback_free(addr.ip(), port) {
+            Ok(()) => return socket.listen(1024).map_err(failed),
+            Err(e) if addr.port() == 0 && crate::port::in_use(&e) => continue,
+            Err(e) if crate::port::in_use(&e) => return Err(ForwardError::PortInUse(port)),
+            Err(e) => return Err(ForwardError::Bind(e.to_string())),
+        }
     }
-    .map_err(failed)?;
-    socket.set_reuseaddr(false).map_err(failed)?;
-    #[cfg(windows)]
-    crate::port::exclusive(&socket, addr).map_err(failed)?;
-    socket.bind(addr).map_err(failed)?;
-    socket.listen(1024).map_err(failed)
+    Err(ForwardError::Bind(
+        "no free port on both loopback addresses".into(),
+    ))
+}
+
+/// OS 가 고른 포트가 다른 가족 루프백에서 쓰이면 다시 고르는 횟수.
+const PICK_TRIES: usize = 8;
+
+/// 다른 가족의 루프백(`127.0.0.1` 이면 `::1`, 거꾸로도)의 같은 포트를 이 컴퓨터의 다른 프로세스가 쥐었는가(실기 F-5). 쥐었으면
+/// 「쓰는 중」 이다 — 한쪽만 묶으면 `localhost:<포트>` 가 이름 풀이 순서에 따라 그 프로세스(예: `[::1]` 에만 듣는 vite)로 가서,
+/// 포워딩을 연다는 링크가 다른 서버를 연다. 떠보기는 `SO_REUSEADDR` 없이 바인드만 하고(듣지 않는다 — `TIME_WAIT` 도 남기지
+/// 않는다) 곧 놓는다. 그 가족의 루프백이 이 기기에 없으면(IPv6 를 끈 기기) 비었다고 본다.
+fn other_loopback_free(ours: IpAddr, port: u16) -> std::io::Result<()> {
+    let (socket, other) = match ours {
+        IpAddr::V4(_) => (TcpSocket::new_v6(), IpAddr::V6(Ipv6Addr::LOCALHOST)),
+        IpAddr::V6(_) => (TcpSocket::new_v4(), IpAddr::V4(Ipv4Addr::LOCALHOST)),
+    };
+    let Ok(socket) = socket else {
+        return Ok(());
+    };
+    socket.set_reuseaddr(false)?;
+    match socket.bind(SocketAddr::new(other, port)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrNotAvailable => Ok(()),
+        Err(e) => Err(e),
+    }
 }
 
 /// 한 방향이 끝난 꼴.
@@ -336,6 +371,10 @@ mod tests {
                 ("::", true, "127.0.0.1"),
                 ("::", true, "::1"),
                 ("::1", false, "::1"),
+                // 실기 F-5: 다른 가족의 루프백만 쥔 포트도 「쓰는 중」 이다 — `[::1]` 에만 듣는 vite 옆에 `127.0.0.1` 만 묶으면
+                // `localhost:<포트>` 가 그 vite 로 간다. 거꾸로도 같다.
+                ("::1", false, "127.0.0.1"),
+                ("127.0.0.1", false, "::1"),
             ]);
             if cfg!(windows) {
                 cases.extend([("::", false, "127.0.0.1"), ("::", false, "::1")]);
@@ -362,6 +401,19 @@ mod tests {
                     .contains(&format!("port {port} is already in use"))
             );
         }
+    }
+
+    /// 실기 F-5: 두 가족 모두 빈 포트면 묶고 둘 다 남이 쓰지 않는다 — 떠본 다른 가족의 루프백은 놓아 둔다(그 포트에 남이 바로 듣고
+    /// 우리 포워딩을 놓으면 다시 쓸 수 있다). OS 가 고르는 포트(0)도 두 가족에서 빈 포트다.
+    #[tokio::test]
+    async fn bind_leaves_the_other_loopback_free_and_picks_a_port_free_on_both() {
+        let listener = bind("127.0.0.1:0".parse().unwrap()).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        if std::net::TcpListener::bind("[::1]:0").is_ok() {
+            let other = std::net::TcpListener::bind(("::1", port));
+            assert!(other.is_ok(), "the probe kept [::1]:{port}: {other:?}");
+        }
+        drop(listener);
     }
 
     /// Windows: 남이 배타(`SO_EXCLUSIVEADDRUSE`)로 쥔 포트도 「쓰는 중」 이다 — 떠보기 · 바인드의 `WSAEACCES`(`PermissionDenied`)를
