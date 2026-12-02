@@ -14,6 +14,7 @@ import {
   PLACEHOLDER_HOST,
   REMOTE_APP,
   REMOTE_FEATURE,
+  REMOTE_FIXTURE,
   REMOTE_PITWALL_DIRS,
   appSpawn,
   fixtureCommand,
@@ -28,6 +29,8 @@ import {
   relayTomlCommand,
   remoteCleanup,
   remoteDirsProbe,
+  sharedCleanup,
+  startBlocking,
   parsePids,
   relayPidsProbe,
   parseSnapshot,
@@ -277,8 +280,14 @@ test("the remote cleanup removes only what was not there at the start, and repor
     ".local/share/pitwall",
     ".config/pitwall",
     ".cache/pitwall",
+    "pitwall-perf-m7",
   ]);
-  const created = [".local/share/pitwall", ".config/pitwall", ".local/state/pitwall"];
+  const created = [
+    ".local/share/pitwall",
+    ".config/pitwall",
+    ".local/state/pitwall",
+    REMOTE_FIXTURE,
+  ];
   const out = parseCleanup(sh(remoteCleanup(created)).stdout);
   assert.deepEqual(out.left, []);
   assert.ok(out.fixtureKiB > 0);
@@ -288,7 +297,17 @@ test("the remote cleanup removes only what was not there at the start, and repor
   assert.throws(() => remoteCleanup([".ssh"]), /not a measurement directory/);
   // --keep-remote 는 지우지 않는다.
   sh(`mkdir -p "$HOME/pitwall-perf-m7"`);
-  assert.deepEqual(parseCleanup(sh(remoteCleanup([], true)).stdout).left, ["pitwall-perf-m7"]);
+  assert.deepEqual(parseCleanup(sh(remoteCleanup([REMOTE_FIXTURE], true)).stdout).left, [
+    "pitwall-perf-m7",
+  ]);
+  // 18-m7-plan C8: 시작 때 있던 측정 자리(`created` 에 없음)는 끝 정리가 지우지 않는다.
+  const kept = parseCleanup(sh(remoteCleanup([".config/pitwall"])).stdout);
+  assert.deepEqual(kept.left, []);
+  assert.equal(
+    sh(`ls "$HOME"`).stdout.includes("pitwall-perf-m7"),
+    true,
+    "a folder that was there stays",
+  );
   // relay.toml 의 roots 는 측정 폴더 하나다.
   sh(relayTomlCommand("/Users/me"));
   assert.equal(
@@ -296,6 +315,59 @@ test("the remote cleanup removes only what was not there at the start, and repor
     'schema = 1\nroots = ["/Users/me/pitwall-perf-m7"]\n',
   );
   spawnSync("rm", ["-rf", scratch]);
+});
+
+test("a measurement folder already on the remote stops the run before measuring", () => {
+  // 18-m7-plan C8: `~/pitwall-perf-m7` 는 원격 단계가 모두 쓴다 — 시작 때 있으면 앱 안 단계가 없어도 멈춘다(지우지 않는다).
+  assert.deepEqual(startBlocking([REMOTE_FIXTURE], { apps: false }), [REMOTE_FIXTURE]);
+  assert.deepEqual(startBlocking([".cache/pitwall", REMOTE_FIXTURE], { apps: true }), [
+    REMOTE_FIXTURE,
+  ]);
+  // 기본 자리는 앱 안 단계가 있을 때만, 공유 폴더는 늘 멈추지 않는다.
+  assert.deepEqual(startBlocking([".config/pitwall", ".cache/pitwall"], { apps: false }), []);
+  assert.deepEqual(startBlocking([".config/pitwall", ".cache/pitwall"], { apps: true }), [
+    ".config/pitwall",
+  ]);
+});
+
+test("a shared folder whose snapshot fails is written as failed and nothing in it is removed", () => {
+  // 18-m7-plan C8: 가짜 ssh — 끝 스냅숏이 실패(255)하면 「새 항목 없음」(added: []) 이 아니라 snapshotFailed 이고 지우는 명령을 보내지
+  // 않는다.
+  const start = { entries: ["registry"], fingerprint: "a".repeat(64) };
+  const sent = [];
+  const failed = sharedCleanup(
+    ".cache/pitwall",
+    start,
+    (command) => {
+      sent.push(command);
+      return { status: 255, stdout: "" };
+    },
+    false,
+  );
+  assert.equal(failed.snapshotFailed, true);
+  assert.notDeepEqual(failed.added, []);
+  assert.deepEqual(failed.removed, []);
+  assert.equal(sent.length, 1, "only the snapshot was sent");
+  assert.ok(!sent.some((c) => c.includes("rm -rf")), sent.join("\n"));
+  // 스냅숏이 되면 새 항목만 지운다(대조).
+  const answers = [
+    { status: 0, stdout: `entry:registry\nentry:relay\nfingerprint:${"b".repeat(64)}\n` },
+    { status: 0, stdout: `entry:registry\nfingerprint:${"a".repeat(64)}\n` },
+  ];
+  sent.length = 0;
+  const done = sharedCleanup(
+    ".cache/pitwall",
+    start,
+    (command) => {
+      sent.push(command);
+      return answers.shift();
+    },
+    false,
+  );
+  assert.equal(done.snapshotFailed, undefined);
+  assert.deepEqual(done.removed, ["relay"]);
+  assert.equal(done.changed, false);
+  assert.ok(sent[1].includes("rm -rf"), sent.join("\n"));
 });
 
 test("results are copied to dated m7 report names", () => {

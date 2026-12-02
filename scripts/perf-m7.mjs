@@ -23,11 +23,12 @@
 //      모드에서 기기 키를 메모리에만 둔다(사람의 키체인에 쓰지 않는다). 픽스처는 `stream-fixture` 가 원격 `~/<REMOTE_FIXTURE>/` 에
 //      만든다(10만 커밋 저장소 — `mise run perf-git-repos` 의 graph, 10만 파일 저장소 — `filesFixture` 가 `FILES_REPO` 에 만든 것, 둘 다
 //      git bundle 로 올려 clone).
-//   원격(`--remote`)에는 `~/<REMOTE_FIXTURE>/` 한 폴더에만 측정 파일을 둔다. 앱 안 단계는 앱의 설치기가 Relay 를 원격 기본 자리
+//   원격(`--remote`)에는 `~/<REMOTE_FIXTURE>/` 한 폴더에만 측정 파일을 둔다 — 시작 때 그 폴더가 이미 있으면 측정 전에 멈춘다(지우지
+//   않는다). 앱 안 단계는 앱의 설치기가 Relay 를 원격 기본 자리
 //   (`REMOTE_PITWALL_DIRS`)에 올리므로, 시작할 때 그 자리들이 **하나라도 있으면 측정 전에 멈춘다**(`SHARED_DIRS` 만 예외 —
 //   시작 때의 최상위 항목을 적어 두고 끝에 새 항목만 지운다. 사람의 Pitwall 을 건드리지
-//   않게). 끝나면(성공 · 실패 모두) 원격의 Relay 데몬을 pid 로 끄고, 시작 때 없던 그 자리와 `~/<REMOTE_FIXTURE>/`(크기를 적고)를
-//   지운 뒤 남은 것이 없는지 조건 파일(`remoteCleanup`)에 적는다(`--keep-remote` 면 지우지 않는다).
+//   않게). 끝나면(성공 · 실패 모두) 원격의 Relay 데몬을 pid 로 끄고, 시작 때 없던 그 자리와 `~/<REMOTE_FIXTURE>/`(크기를 적고)만
+//   지운 뒤(공유 폴더의 지금 스냅숏을 얻지 못하면 `snapshotFailed` 로 적고 그 폴더는 지우지 않는다) 남은 것이 없는지 조건 파일(`remoteCleanup`)에 적는다(`--keep-remote` 면 지우지 않는다).
 //   끝나면(실패해도) 끝난 단계마다 `result.json` · `summary.md` 를 `docs/superpowers/reports/<날짜>-m7-perf-<종류>[-short]-<시각>.…`
 //   로 복사하고 조건(커밋 · OS · 단계별 load · 대상)을 `…-m7-perf-conditions[-short]-<시각>.json` 에 남긴다.
 //
@@ -374,9 +375,41 @@ export function removeNewEntries(dir, start, now) {
   return { added, command: [...rm, snapshotCommand(dir)].join("; ") };
 }
 
-/** 원격 기본 자리 중 있는 것을 한 줄에 하나 내는 셸 명령. */
+/**
+ * 끝 정리에서 공유 폴더 하나(`SHARED_DIRS`)를 다룬다. `ssh(command)` 는 원격에서 돌려 `{ status, stdout }` 를 낸다. 지금 스냅숏을
+ * 얻지 못하면(ssh 상태가 0 이 아님) 「새 항목 없음」 이 아니라 `snapshotFailed` 로 적고 아무것도 지우지 않는다(18-m7-plan C8).
+ */
+export function sharedCleanup(dir, start, ssh, keep) {
+  const snap = ssh(snapshotCommand(dir));
+  if (snap.status !== 0)
+    return { startEntries: start.entries, snapshotFailed: true, added: null, removed: [] };
+  const now = parseSnapshot(snap.stdout ?? "");
+  const { added, command } = removeNewEntries(dir, start.entries, now.entries);
+  const after = keep ? now : parseSnapshot(ssh(command).stdout ?? "");
+  return {
+    startEntries: start.entries,
+    added,
+    removed: keep ? [] : added,
+    leftEntries: after.entries,
+    // 새 항목을 지운 뒤의 지문이 시작과 다르면 시작 때 있던 것이 측정 중에 바뀌었다(지우지 않는다).
+    changed: !keep && after.fingerprint !== start.fingerprint,
+  };
+}
+
+/** 원격 기본 자리와 측정 자리(`~/<REMOTE_FIXTURE>`) 중 있는 것을 한 줄에 하나 내는 셸 명령. */
 export function remoteDirsProbe() {
-  return REMOTE_PITWALL_DIRS.map((d) => `if [ -e "$HOME/${d}" ]; then echo '${d}'; fi`).join("; ");
+  return [...REMOTE_PITWALL_DIRS, REMOTE_FIXTURE]
+    .map((d) => `if [ -e "$HOME/${d}" ]; then echo '${d}'; fi`)
+    .join("; ");
+}
+
+/**
+ * 시작 때 있으면 측정 전에 멈추게 하는 자리(`remoteDirsProbe` 의 결과에서). 측정 자리 `~/<REMOTE_FIXTURE>` 는 원격 단계가 모두
+ * 쓰므로 늘 멈춘다 — 그 이름의 폴더가 사람의 것일 수 있다(18-m7-plan C8, 지우지 않는다). 기본 자리(공유 폴더 밖)는 앱의 설치기가
+ * 쓰는 앱 안 단계가 있을 때만 멈춘다.
+ */
+export function startBlocking(existing, { apps }) {
+  return existing.filter((d) => d === REMOTE_FIXTURE || (apps && !SHARED_DIRS.includes(d)));
 }
 
 /** 원격에서 지금 도는 Relay 프로세스의 pid 들(공백으로). 대괄호는 이 명령을 돈 셸 자신이 걸리지 않게 한다. */
@@ -389,7 +422,7 @@ export const parsePids = (text) => (text ?? "").split(/\s+/).filter(Boolean).map
 
 /**
  * 끝 정리의 셸 명령: **이 측정이 띄운** Relay 데몬(측정 자리 `~/<REMOTE_FIXTURE>/t-*` · 앱 설치 자리의 바이너리)을 pid 로 끄고,
- * `created`(시작 때 없던 기본 자리)와 `~/<REMOTE_FIXTURE>`(크기를 먼저 낸다)를 지운 뒤 남은 것을 낸다. `keep` 이면 끄기만 한다.
+ * `created`(시작 때 없던 기본 자리 · `~/<REMOTE_FIXTURE>` — 그 크기는 먼저 낸다)만 지운 뒤 남은 것을 낸다. `keep` 이면 끄기만 한다.
  *
  * `spare` — 사람의 것을 건드리지 않는다(리뷰 F2): `pids` 는 시작 때 이미 돌던 Relay(그 pid 는 끄지 않고 `spared` 로 적는다),
  * `installExisted` 는 시작 때 `~/.local/share/pitwall` 가 있었는가(있었으면 그 설치 자리의 데몬은 아예 고르지 않는다 — 측정 중에
@@ -397,7 +430,8 @@ export const parsePids = (text) => (text ?? "").split(/\s+/).filter(Boolean).map
  */
 export function remoteCleanup(created, keep = false, spare = { pids: [], installExisted: false }) {
   for (const d of created)
-    if (!REMOTE_PITWALL_DIRS.includes(d)) throw new Error(`not a measurement directory: ${d}`);
+    if (!REMOTE_PITWALL_DIRS.includes(d) && d !== REMOTE_FIXTURE)
+      throw new Error(`not a measurement directory: ${d}`);
   for (const p of spare.pids)
     if (!Number.isInteger(p) || p <= 0) throw new Error(`not a pid: ${p}`);
   const where = spare.installExisted
@@ -411,10 +445,9 @@ export function remoteCleanup(created, keep = false, spare = { pids: [], install
   ];
   if (!keep) {
     for (const d of created) lines.push(`rm -rf "$HOME/${d}"`);
-    lines.push(`rm -rf "$HOME/${REMOTE_FIXTURE}"`);
   }
   lines.push(
-    `echo "left: $(for d in ${[...created, REMOTE_FIXTURE].join(" ")}; do [ -e "$HOME/$d" ] && printf '%s ' "$d"; done)"`,
+    `echo "left: $(for d in ${created.join(" ")}; do [ -e "$HOME/$d" ] && printf '%s ' "$d"; done)"`,
     `echo "relay_processes: $(${relayPidsProbe().replace("; true", "")})"`,
   );
   return lines.join("; ");
@@ -703,17 +736,19 @@ async function main(argv) {
           .filter(Boolean);
         conditions.remoteDirsAtStart = remote.existing;
         save();
-        const blocking = remote.existing.filter((d) => !SHARED_DIRS.includes(d));
-        if (apps.length && blocking.length)
+        const blocking = startBlocking(remote.existing, { apps: apps.length > 0 });
+        if (blocking.length)
           throw new Error(
-            `the remote already has ${blocking.map((d) => `~/${d}`).join(", ")} — the in-app steps would install a relay there; stopping before measuring (ask first)`,
+            `the remote already has ${blocking.map((d) => `~/${d}`).join(", ")} — the measurement would write there${blocking.includes(REMOTE_FIXTURE) ? ` (~/${REMOTE_FIXTURE} is the measurement folder and is removed at the end)` : " (the in-app steps install a relay there)"}; stopping before measuring, nothing removed (ask first)`,
           );
         remote.shared = {};
         for (const d of remote.existing.filter((x) => SHARED_DIRS.includes(x)))
           remote.shared[d] = parseSnapshot(must("ssh", [...sshArgs(target), snapshotCommand(d)]));
         conditions.remoteSharedAtStart = remote.shared;
         save();
-        remote.created = REMOTE_PITWALL_DIRS.filter((d) => !remote.existing.includes(d));
+        remote.created = [...REMOTE_PITWALL_DIRS, REMOTE_FIXTURE].filter(
+          (d) => !remote.existing.includes(d),
+        );
         // 시작 때 이미 돌던 Relay(사람의 것일 수 있다)와 설치 자리가 있었는지 — 정리는 이것들을 끄지 않는다(리뷰 F2).
         remote.spare = {
           pids: parsePids(must("ssh", [...sshArgs(target), relayPidsProbe()])),
@@ -864,23 +899,13 @@ async function main(argv) {
         run("ssh", [...sshArgs(target), remoteCleanup([], true, remote.spare)]).stdout ?? "",
       );
       const shared = {};
-      for (const [d, start] of Object.entries(remote.shared ?? {})) {
-        const now = parseSnapshot(
-          run("ssh", [...sshArgs(target), snapshotCommand(d)]).stdout ?? "",
+      for (const [d, start] of Object.entries(remote.shared ?? {}))
+        shared[d] = sharedCleanup(
+          d,
+          start,
+          (command) => run("ssh", [...sshArgs(target), command]),
+          o.keepRemote,
         );
-        const { added, command } = removeNewEntries(d, start.entries, now.entries);
-        const after = o.keepRemote
-          ? now
-          : parseSnapshot(run("ssh", [...sshArgs(target), command]).stdout ?? "");
-        shared[d] = {
-          startEntries: start.entries,
-          added,
-          removed: o.keepRemote ? [] : added,
-          leftEntries: after.entries,
-          // 새 항목을 지운 뒤의 지문이 시작과 다르면 시작 때 있던 것이 측정 중에 바뀌었다(지우지 않는다).
-          changed: !o.keepRemote && after.fingerprint !== start.fingerprint,
-        };
-      }
       const r = run("ssh", [
         ...sshArgs(target),
         remoteCleanup(remote.created, o.keepRemote, remote.spare),
