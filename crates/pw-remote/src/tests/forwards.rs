@@ -466,7 +466,7 @@ async fn a_run_forward_bound_while_the_link_drops_is_refused() {
     port_is_free(port).await;
 }
 
-/// 18-m7-plan B9: 링크가 다시 붙는 중이면 실행 탭의 포워딩은 듣지 않고 곧 오류다.
+/// 18-m7-plan B9: 링크가 다시 붙는 중이면 실행 탭의 포워딩은 듣기를 열기 전에 오류다(reconnecting 중 bind 하지 않는다).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_run_forward_is_not_opened_while_the_link_is_down() {
     let s = setup();
@@ -477,7 +477,15 @@ async fn a_run_forward_is_not_opened_while_the_link_is_down() {
     s.fake.push(Outcome::Hang);
     s.fake.last_link().drop_link();
     until(&s.remote, |st| !connected(st)).await;
-    let result = s.remote.open_forward("mini", echo, Some(port)).await;
+    // 듣기를 열었으면 여기서 멈춘다 — 듣기 전에 거절해야 시한 안에 끝난다.
+    let (mut entered, _go) = gap(&s);
+    let result = tokio::time::timeout(
+        Duration::from_secs(5),
+        s.remote.open_forward("mini", echo, Some(port)),
+    )
+    .await
+    .expect("it opened a listener while the link was down");
+    assert!(entered.try_recv().is_err());
     assert!(
         matches!(
             result,
