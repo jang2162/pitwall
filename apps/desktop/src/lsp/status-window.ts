@@ -178,6 +178,19 @@ export function servesDoc(win: LspStatusWindow, doc: { machine?: string }): bool
   return (doc.machine ?? LOCAL_MACHINE) === win.machine;
 }
 
+/**
+ * 문서를 맡는 표(상태바 항목이 그 문서에서 그릴 표): `doc.services` 의 표가 그 문서의 머신 것일 때만. 길이 없는 머신의 문서는 이
+ * 머신 `services` 를 쥐므로 이 머신 표가 찾아지지만 맡지 않는다(`servesDoc`) — 상태바가 이 머신의 「준비」 를 보이거나 팝업의
+ * [설치…] 가 이 머신에 깔지 않게.
+ */
+export function statusWindowForDoc(doc: {
+  services: LspServices;
+  machine?: string;
+}): LspStatusWindow | undefined {
+  const win = windows.get(doc.services);
+  return win && servesDoc(win, doc) ? win : undefined;
+}
+
 export function docKey(doc: StatusDoc): string {
   return `${doc.worktree ?? ""}\u0000${doc.path}\u0000${doc.language}`;
 }

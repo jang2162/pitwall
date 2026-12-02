@@ -19,6 +19,7 @@
 
 import { type Panel, showPanel } from "@codemirror/view";
 
+import { LOCAL_MACHINE } from "../checkout/checkout";
 import type { LspEditorFeature } from "./features";
 import type { LspDocument } from "./lsp-sessions";
 import { type LspStatusWindow, docKey, servesDoc, watchStatusWindow } from "./status-window";
@@ -63,7 +64,12 @@ function stateBanner(win: LspStatusWindow, doc: LspDocument): BannerView | undef
       kind: "untrusted",
       server: untrusted.server,
       text: T.untrusted,
-      buttons: [{ id: "trust", label: T.trust, run: () => win.trust() }],
+      // 창의 신뢰 액션은 이 머신 프로젝트의 것이다 — 다른 머신 문서에서는 그 머신의 미신뢰를 풀지 못해 단추를 두지 않는다(M7-31 리뷰
+      // R4). 글은 머신 이름을 앞에 붙여 그 머신의 일임을 보인다(`onMachine`).
+      buttons:
+        win.machine === LOCAL_MACHINE
+          ? [{ id: "trust", label: T.trust, run: () => win.trust() }]
+          : [],
     };
   for (const instance of instances) {
     const s = instance.state;

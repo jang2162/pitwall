@@ -63,8 +63,7 @@ import {
   createStatusWindow,
   docKey,
   type LspStatusWindow,
-  servesDoc,
-  statusWindowOf,
+  statusWindowForDoc,
   type StatusDoc,
   type StatusWindowDeps,
 } from "./status-window";
@@ -203,7 +202,8 @@ function InstanceRow({
     s.servers[worktree ?? ""]?.find((i) => i.id === instance.server),
   );
   const installing = useStore(win.store, (s) => s.installing[instance.server] === true);
-  // 그 머신의 링크가 끊긴 동안은 그 머신에 설치하지 않는다(M7-31).
+  // 그 머신의 링크가 끊긴 동안은 그 머신에 가는 동작(설치 · 다시 시작 · 멈춤 · 로그 · 개인 설정)을 끈다(M7-31, 리뷰 R3 — 누르면
+  // 다시 붙기를 30초까지 기다렸다 늦게 돌거나 실패 알림이 뜬다).
   const offline = useStore(win.store, (s) => s.offline);
   const found = foundText(info, P);
   const detail = stateDetail(instance.state, T, instance.server);
@@ -246,7 +246,8 @@ function InstanceRow({
         </p>
       )}
       <div className="flex flex-wrap gap-1">
-        {kind === "untrusted" && (
+        {/* 창의 신뢰 액션은 이 머신 프로젝트의 것이다 — 다른 머신의 미신뢰는 풀지 못해 단추를 두지 않는다(M7-31 리뷰 R4). */}
+        {kind === "untrusted" && win.machine === LOCAL_MACHINE && (
           <button type="button" className={BUTTON} onClick={() => win.trust()}>
             {T.trust}
           </button>
@@ -281,6 +282,7 @@ function InstanceRow({
               type="button"
               data-testid="lsp-status-restart"
               className={BUTTON}
+              disabled={offline}
               onClick={() => void win.restart(instance, worktree)}
             >
               {P.restart}
@@ -291,6 +293,7 @@ function InstanceRow({
             type="button"
             data-testid="lsp-status-stop"
             className={BUTTON}
+            disabled={offline}
             onClick={() => void win.stop(instance, worktree)}
           >
             {P.stop}
@@ -300,6 +303,7 @@ function InstanceRow({
           type="button"
           data-testid="lsp-status-log"
           className={BUTTON}
+          disabled={offline}
           onClick={() => void win.openLog(instance, worktree)}
         >
           {P.log}
@@ -309,6 +313,7 @@ function InstanceRow({
             type="button"
             data-testid="lsp-status-disable"
             className={BUTTON}
+            disabled={offline}
             onClick={() => void win.disable(instance.server, worktree)}
           >
             {P.disable}
@@ -319,6 +324,7 @@ function InstanceRow({
             type="button"
             data-testid="lsp-status-enable"
             className={BUTTON}
+            disabled={offline}
             onClick={() => void win.enable(instance.server, worktree)}
           >
             {P.enable}
@@ -329,6 +335,7 @@ function InstanceRow({
             type="button"
             data-testid="lsp-status-ask-again"
             className={BUTTON}
+            disabled={offline}
             onClick={() => void win.askAgain(instance.server, worktree)}
           >
             {P.askAgain}
@@ -555,7 +562,7 @@ function activeDoc(
  * 창의 묶음 멤버인 다른 머신마다 표를 둔다(18-m7-plan M7-31). 표는 그 머신 길(`sessions.route`)의 `services` 로 만든다 — 그 머신
  * 문서가 쥔 것과 같은 것이라 배너가 `doc.services` 로 찾는다. 멤버에서 빠지거나 그 머신의 프로젝트가 바뀌면 걷는다. 해제 함수.
  */
-function followMachineWindows(
+export function followMachineWindows(
   hosts: CheckoutHosts,
   sessions: LspSessions,
   group: StoreApi<StatusGroupState>,
@@ -757,8 +764,7 @@ export function useLspStatusUi(
     let live = true;
     const refresh = () => {
       const doc = activeDoc(workspace);
-      const found = doc && statusWindowOf(doc.services);
-      const win = found && servesDoc(found, doc) ? found : undefined;
+      const win = doc && statusWindowForDoc(doc);
       const key = win && doc ? `${win.machine}\u0000${docKey(doc)}` : undefined;
       if (key === current && win === shownOn) return;
       current = key;

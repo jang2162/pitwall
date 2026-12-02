@@ -624,6 +624,9 @@ it("shows Disconnected with Install off while that machine's link is down and re
     "[data-testid=lsp-status-install]",
   );
   expect(popupInstall?.disabled).toBe(true);
+  // 그 머신에 가는 다른 동작도 끈다(리뷰 R3 — 누르면 다시 붙기를 기다렸다 늦게 돈다).
+  for (const id of ["lsp-status-log", "lsp-status-disable"])
+    expect(document.querySelector<HTMLButtonElement>(`[data-testid=${id}]`)?.disabled).toBe(true);
   await click(popupInstall);
   await click(document.querySelector("[data-testid=lsp-status-close]"));
   expect(calls(MINI, "tools.install")).toHaveLength(0);
