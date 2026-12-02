@@ -1,0 +1,104 @@
+{
+  "started": "2026-12-02T04:03:04.974Z",
+  "commit": "1341ecff191f77d98d28e8e089919d3e1ff86009",
+  "dirty": false,
+  "app": "target/release/perf-m6/Pitwall.app",
+  "tag": "m7-26d",
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-02T04:03:05.018Z",
+      "loadAtStart": [
+        4.44,
+        6.79,
+        6.37
+      ],
+      "waitedSecs": 153,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 150,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 34.6,
+          "pid": 10230,
+          "command": "/Users/jang2162/Applications/IntelliJ IDEA.app/Contents/MacOS/idea"
+        }
+      ],
+      "hidIdleAtStart": 0,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "--label",
+        "m7-26d bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-m7-26d-2026-12-02-130304"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T04:09:19.499Z",
+      "loadAtEnd": "{ 4.53 5.62 5.94 }"
+    },
+    {
+      "kind": "idle-procs",
+      "startedAt": "2026-12-02T04:09:19.502Z",
+      "loadAtStart": [
+        4.26,
+        5.5,
+        5.89
+      ],
+      "waitedSecs": 15,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 15,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 44.1,
+          "pid": 424,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 0,
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-idle-procs-m7-26d-2026-12-02-130304"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T04:11:37.934Z",
+      "loadAtEnd": "{ 11.42 7.24 6.49 }"
+    }
+  ],
+  "ended": "2026-12-02T04:11:37.936Z"
+}

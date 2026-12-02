@@ -1,0 +1,740 @@
+{
+  "app": "target/release/perf-m6/Pitwall.app",
+  "definition": "per run a fresh app on an empty untrusted project (no run configuration, no debug); from first frame + 10s for 30s: `pitwall` (the app process — the Host is in it) idle and interrupt wakeups and CPU time (rusage deltas), its threads by name, the app's descendant processes and internet sockets (`lsof -i`) every 1 s; idle memory (phys_footprint, app + WebKit) sampled at first frame + 10s and every 10 s after it (three samples at most, all kept per process), the run's value is the sample with the least sum; 3 runs",
+  "environment": {
+    "commit": "1341ecff191f77d98d28e8e089919d3e1ff86009",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "hid_idle_now_s": 122.0,
+  "hid_idle_start_s": 0.0,
+  "kind": "idle-procs",
+  "runs": [
+    {
+      "app_pid": 19214,
+      "cold_start_ms": 533.291748046875,
+      "descendants": [],
+      "excluded": null,
+      "footprint_mb": 213.881296,
+      "group": {
+        "epoch_ms": 1796184606106.4292,
+        "footprint_mb": 213.881296,
+        "processes": [
+          {
+            "footprint_mb": 126.010424,
+            "name": "com.apple.WebKit.WebContent",
+            "pid": 19218,
+            "rss_mb": 235.962368
+          },
+          {
+            "footprint_mb": 60.671368,
+            "name": "pitwall",
+            "pid": 19214,
+            "rss_mb": 164.82304
+          },
+          {
+            "footprint_mb": 14.582528,
+            "name": "com.apple.WebKit.GPU",
+            "pid": 19217,
+            "rss_mb": 26.066944
+          },
+          {
+            "footprint_mb": 5.472712,
+            "name": "com.apple.audio.SandboxHelper",
+            "pid": 19220,
+            "rss_mb": 11.534336
+          },
+          {
+            "footprint_mb": 4.915704,
+            "name": "com.apple.WebKit.Networking",
+            "pid": 19219,
+            "rss_mb": 9.191424
+          },
+          {
+            "footprint_mb": 2.22856,
+            "name": "SetStoreUpdateService",
+            "pid": 19216,
+            "rss_mb": 9.535488
+          }
+        ],
+        "rss_mb": 457.1136
+      },
+      "host": {
+        "cpu_ms_per_s": 0.76,
+        "idle_wakeups_per_s": 0.0,
+        "interrupt_wakeups_per_s": 8.85,
+        "thread_names": {
+          "(unnamed)": 4,
+          "JavaScriptCore libpas scavenger": 1,
+          "Log work queue": 1,
+          "WebCore: Scrolling": 1,
+          "com.apple.NSEventThread": 1,
+          "main": 1,
+          "notify-rs fsevents loop": 2,
+          "pw-fs-watch": 1,
+          "pw-index-events": 1,
+          "tokio-rt-worker": 16
+        },
+        "threads_end": 29,
+        "threads_start": 34,
+        "window_s": 30.071713375
+      },
+      "index": 0,
+      "load1_end": 7.93,
+      "load1_start": 4.26,
+      "memory_at_secs": 30,
+      "memory_samples": [
+        {
+          "at_secs": 10,
+          "footprint_mb": 274.158032,
+          "group": {
+            "epoch_ms": 1796184586071.364,
+            "footprint_mb": 274.158032,
+            "processes": [
+              {
+                "footprint_mb": 179.766328,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 19218,
+                "rss_mb": 236.109824
+              },
+              {
+                "footprint_mb": 60.818824,
+                "name": "pitwall",
+                "pid": 19214,
+                "rss_mb": 164.90496
+              },
+              {
+                "footprint_mb": 20.890368,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 19217,
+                "rss_mb": 26.083328
+              },
+              {
+                "footprint_mb": 5.472712,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 19220,
+                "rss_mb": 11.534336
+              },
+              {
+                "footprint_mb": 4.98124,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 19219,
+                "rss_mb": 9.25696
+              },
+              {
+                "footprint_mb": 2.22856,
+                "name": "SetStoreUpdateService",
+                "pid": 19216,
+                "rss_mb": 9.535488
+              }
+            ],
+            "rss_mb": 457.424896
+          },
+          "pitwall_mb": 60.818824
+        },
+        {
+          "at_secs": 20,
+          "footprint_mb": 225.69416,
+          "group": {
+            "epoch_ms": 1796184596103.2769,
+            "footprint_mb": 225.69416,
+            "processes": [
+              {
+                "footprint_mb": 137.741368,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 19218,
+                "rss_mb": 235.978752
+              },
+              {
+                "footprint_mb": 60.753288,
+                "name": "pitwall",
+                "pid": 19214,
+                "rss_mb": 164.872192
+              },
+              {
+                "footprint_mb": 14.582528,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 19217,
+                "rss_mb": 26.066944
+              },
+              {
+                "footprint_mb": 5.472712,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 19220,
+                "rss_mb": 11.534336
+              },
+              {
+                "footprint_mb": 4.915704,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 19219,
+                "rss_mb": 9.191424
+              },
+              {
+                "footprint_mb": 2.22856,
+                "name": "SetStoreUpdateService",
+                "pid": 19216,
+                "rss_mb": 9.535488
+              }
+            ],
+            "rss_mb": 457.179136
+          },
+          "pitwall_mb": 60.753288
+        },
+        {
+          "at_secs": 30,
+          "footprint_mb": 213.881296,
+          "group": {
+            "epoch_ms": 1796184606106.4292,
+            "footprint_mb": 213.881296,
+            "processes": [
+              {
+                "footprint_mb": 126.010424,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 19218,
+                "rss_mb": 235.962368
+              },
+              {
+                "footprint_mb": 60.671368,
+                "name": "pitwall",
+                "pid": 19214,
+                "rss_mb": 164.82304
+              },
+              {
+                "footprint_mb": 14.582528,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 19217,
+                "rss_mb": 26.066944
+              },
+              {
+                "footprint_mb": 5.472712,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 19220,
+                "rss_mb": 11.534336
+              },
+              {
+                "footprint_mb": 4.915704,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 19219,
+                "rss_mb": 9.191424
+              },
+              {
+                "footprint_mb": 2.22856,
+                "name": "SetStoreUpdateService",
+                "pid": 19216,
+                "rss_mb": 9.535488
+              }
+            ],
+            "rss_mb": 457.1136
+          },
+          "pitwall_mb": 60.671368
+        }
+      ],
+      "pitwall_mb": 60.671368,
+      "ports_thread_seen": false,
+      "remote_host": null,
+      "shutdown": {
+        "signals": []
+      },
+      "sockets": []
+    },
+    {
+      "app_pid": 24762,
+      "cold_start_ms": 556.47119140625,
+      "descendants": [],
+      "excluded": null,
+      "footprint_mb": 208.179712,
+      "group": {
+        "epoch_ms": 1796184646952.848,
+        "footprint_mb": 208.179712,
+        "processes": [
+          {
+            "footprint_mb": 122.274896,
+            "name": "com.apple.WebKit.WebContent",
+            "pid": 24765,
+            "rss_mb": 250.986496
+          },
+          {
+            "footprint_mb": 58.7708,
+            "name": "pitwall",
+            "pid": 24762,
+            "rss_mb": 164.380672
+          },
+          {
+            "footprint_mb": 14.517016,
+            "name": "com.apple.WebKit.GPU",
+            "pid": 24764,
+            "rss_mb": 25.821184
+          },
+          {
+            "footprint_mb": 5.472712,
+            "name": "com.apple.audio.SandboxHelper",
+            "pid": 24767,
+            "rss_mb": 11.534336
+          },
+          {
+            "footprint_mb": 4.932112,
+            "name": "com.apple.WebKit.Networking",
+            "pid": 24766,
+            "rss_mb": 9.027584
+          },
+          {
+            "footprint_mb": 2.212176,
+            "name": "SetStoreUpdateService",
+            "pid": 24763,
+            "rss_mb": 9.50272
+          }
+        ],
+        "rss_mb": 471.252992
+      },
+      "host": {
+        "cpu_ms_per_s": 0.8,
+        "idle_wakeups_per_s": 0.07,
+        "interrupt_wakeups_per_s": 9.01,
+        "thread_names": {
+          "(unnamed)": 3,
+          "JavaScriptCore libpas scavenger": 1,
+          "Log work queue": 1,
+          "WebCore: Scrolling": 1,
+          "com.apple.NSEventThread": 1,
+          "main": 1,
+          "notify-rs fsevents loop": 2,
+          "pw-fs-watch": 1,
+          "pw-index-events": 1,
+          "tokio-rt-worker": 16
+        },
+        "threads_end": 28,
+        "threads_start": 33,
+        "window_s": 30.061473959
+      },
+      "index": 1,
+      "load1_end": 5.78,
+      "load1_start": 7.93,
+      "memory_at_secs": 30,
+      "memory_samples": [
+        {
+          "at_secs": 10,
+          "footprint_mb": 286.708224,
+          "group": {
+            "epoch_ms": 1796184626917.02,
+            "footprint_mb": 286.708224,
+            "processes": [
+              {
+                "footprint_mb": 194.200656,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 24765,
+                "rss_mb": 251.199488
+              },
+              {
+                "footprint_mb": 58.983792,
+                "name": "pitwall",
+                "pid": 24762,
+                "rss_mb": 164.49536
+              },
+              {
+                "footprint_mb": 20.824856,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 24764,
+                "rss_mb": 25.837568
+              },
+              {
+                "footprint_mb": 5.472712,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 24767,
+                "rss_mb": 11.534336
+              },
+              {
+                "footprint_mb": 5.014032,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 24766,
+                "rss_mb": 9.109504
+              },
+              {
+                "footprint_mb": 2.212176,
+                "name": "SetStoreUpdateService",
+                "pid": 24763,
+                "rss_mb": 9.50272
+              }
+            ],
+            "rss_mb": 471.678976
+          },
+          "pitwall_mb": 58.983792
+        },
+        {
+          "at_secs": 20,
+          "footprint_mb": 262.083048,
+          "group": {
+            "epoch_ms": 1796184636951.983,
+            "footprint_mb": 262.083048,
+            "processes": [
+              {
+                "footprint_mb": 176.04716,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 24765,
+                "rss_mb": 250.92096
+              },
+              {
+                "footprint_mb": 58.901872,
+                "name": "pitwall",
+                "pid": 24762,
+                "rss_mb": 164.478976
+              },
+              {
+                "footprint_mb": 14.517016,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 24764,
+                "rss_mb": 25.821184
+              },
+              {
+                "footprint_mb": 5.472712,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 24767,
+                "rss_mb": 11.534336
+              },
+              {
+                "footprint_mb": 4.932112,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 24766,
+                "rss_mb": 9.027584
+              },
+              {
+                "footprint_mb": 2.212176,
+                "name": "SetStoreUpdateService",
+                "pid": 24763,
+                "rss_mb": 9.50272
+              }
+            ],
+            "rss_mb": 471.28576
+          },
+          "pitwall_mb": 58.901872
+        },
+        {
+          "at_secs": 30,
+          "footprint_mb": 208.179712,
+          "group": {
+            "epoch_ms": 1796184646952.848,
+            "footprint_mb": 208.179712,
+            "processes": [
+              {
+                "footprint_mb": 122.274896,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 24765,
+                "rss_mb": 250.986496
+              },
+              {
+                "footprint_mb": 58.7708,
+                "name": "pitwall",
+                "pid": 24762,
+                "rss_mb": 164.380672
+              },
+              {
+                "footprint_mb": 14.517016,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 24764,
+                "rss_mb": 25.821184
+              },
+              {
+                "footprint_mb": 5.472712,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 24767,
+                "rss_mb": 11.534336
+              },
+              {
+                "footprint_mb": 4.932112,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 24766,
+                "rss_mb": 9.027584
+              },
+              {
+                "footprint_mb": 2.212176,
+                "name": "SetStoreUpdateService",
+                "pid": 24763,
+                "rss_mb": 9.50272
+              }
+            ],
+            "rss_mb": 471.252992
+          },
+          "pitwall_mb": 58.7708
+        }
+      ],
+      "pitwall_mb": 58.7708,
+      "ports_thread_seen": false,
+      "remote_host": null,
+      "shutdown": {
+        "signals": []
+      },
+      "sockets": []
+    },
+    {
+      "app_pid": 28935,
+      "cold_start_ms": 542.996826171875,
+      "descendants": [],
+      "excluded": null,
+      "footprint_mb": 217.682456,
+      "group": {
+        "epoch_ms": 1796184687756.577,
+        "footprint_mb": 217.682456,
+        "processes": [
+          {
+            "footprint_mb": 126.092392,
+            "name": "com.apple.WebKit.WebContent",
+            "pid": 28945,
+            "rss_mb": 239.566848
+          },
+          {
+            "footprint_mb": 62.358872,
+            "name": "pitwall",
+            "pid": 28935,
+            "rss_mb": 166.821888
+          },
+          {
+            "footprint_mb": 16.565016,
+            "name": "com.apple.WebKit.GPU",
+            "pid": 28944,
+            "rss_mb": 25.739264
+          },
+          {
+            "footprint_mb": 5.489096,
+            "name": "com.apple.audio.SandboxHelper",
+            "pid": 28947,
+            "rss_mb": 11.55072
+          },
+          {
+            "footprint_mb": 4.915752,
+            "name": "com.apple.WebKit.Networking",
+            "pid": 28946,
+            "rss_mb": 9.109504
+          },
+          {
+            "footprint_mb": 2.261328,
+            "name": "SetStoreUpdateService",
+            "pid": 28942,
+            "rss_mb": 9.568256
+          }
+        ],
+        "rss_mb": 462.35648
+      },
+      "host": {
+        "cpu_ms_per_s": 0.84,
+        "idle_wakeups_per_s": 0.0,
+        "interrupt_wakeups_per_s": 8.85,
+        "thread_names": {
+          "(unnamed)": 2,
+          "JavaScriptCore libpas scavenger": 1,
+          "Log work queue": 1,
+          "WebCore: Scrolling": 1,
+          "com.apple.NSEventThread": 1,
+          "main": 1,
+          "notify-rs fsevents loop": 2,
+          "pw-fs-watch": 1,
+          "pw-index-events": 1,
+          "tokio-rt-worker": 16
+        },
+        "threads_end": 27,
+        "threads_start": 31,
+        "window_s": 30.061818042
+      },
+      "index": 2,
+      "load1_end": 11.42,
+      "load1_start": 5.78,
+      "memory_at_secs": 30,
+      "memory_samples": [
+        {
+          "at_secs": 10,
+          "footprint_mb": 280.384024,
+          "group": {
+            "epoch_ms": 1796184667716.752,
+            "footprint_mb": 280.384024,
+            "processes": [
+              {
+                "footprint_mb": 180.290664,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 28945,
+                "rss_mb": 239.69792
+              },
+              {
+                "footprint_mb": 62.440792,
+                "name": "pitwall",
+                "pid": 28935,
+                "rss_mb": 166.821888
+              },
+              {
+                "footprint_mb": 24.970008,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 28944,
+                "rss_mb": 25.755648
+              },
+              {
+                "footprint_mb": 5.489096,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 28947,
+                "rss_mb": 11.55072
+              },
+              {
+                "footprint_mb": 4.932136,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 28946,
+                "rss_mb": 9.125888
+              },
+              {
+                "footprint_mb": 2.261328,
+                "name": "SetStoreUpdateService",
+                "pid": 28942,
+                "rss_mb": 9.568256
+              }
+            ],
+            "rss_mb": 462.52032
+          },
+          "pitwall_mb": 62.440792
+        },
+        {
+          "at_secs": 20,
+          "footprint_mb": 226.38236,
+          "group": {
+            "epoch_ms": 1796184677742.877,
+            "footprint_mb": 226.38236,
+            "processes": [
+              {
+                "footprint_mb": 134.80868,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 28945,
+                "rss_mb": 239.599616
+              },
+              {
+                "footprint_mb": 62.342488,
+                "name": "pitwall",
+                "pid": 28935,
+                "rss_mb": 166.739968
+              },
+              {
+                "footprint_mb": 16.565016,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 28944,
+                "rss_mb": 25.739264
+              },
+              {
+                "footprint_mb": 5.489096,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 28947,
+                "rss_mb": 11.55072
+              },
+              {
+                "footprint_mb": 4.915752,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 28946,
+                "rss_mb": 9.109504
+              },
+              {
+                "footprint_mb": 2.261328,
+                "name": "SetStoreUpdateService",
+                "pid": 28942,
+                "rss_mb": 9.568256
+              }
+            ],
+            "rss_mb": 462.307328
+          },
+          "pitwall_mb": 62.342488
+        },
+        {
+          "at_secs": 30,
+          "footprint_mb": 217.682456,
+          "group": {
+            "epoch_ms": 1796184687756.577,
+            "footprint_mb": 217.682456,
+            "processes": [
+              {
+                "footprint_mb": 126.092392,
+                "name": "com.apple.WebKit.WebContent",
+                "pid": 28945,
+                "rss_mb": 239.566848
+              },
+              {
+                "footprint_mb": 62.358872,
+                "name": "pitwall",
+                "pid": 28935,
+                "rss_mb": 166.821888
+              },
+              {
+                "footprint_mb": 16.565016,
+                "name": "com.apple.WebKit.GPU",
+                "pid": 28944,
+                "rss_mb": 25.739264
+              },
+              {
+                "footprint_mb": 5.489096,
+                "name": "com.apple.audio.SandboxHelper",
+                "pid": 28947,
+                "rss_mb": 11.55072
+              },
+              {
+                "footprint_mb": 4.915752,
+                "name": "com.apple.WebKit.Networking",
+                "pid": 28946,
+                "rss_mb": 9.109504
+              },
+              {
+                "footprint_mb": 2.261328,
+                "name": "SetStoreUpdateService",
+                "pid": 28942,
+                "rss_mb": 9.568256
+              }
+            ],
+            "rss_mb": 462.35648
+          },
+          "pitwall_mb": 62.358872
+        }
+      ],
+      "pitwall_mb": 62.358872,
+      "ports_thread_seen": false,
+      "remote_host": null,
+      "shutdown": {
+        "signals": []
+      },
+      "sockets": []
+    }
+  ],
+  "schema": "pitwall-perf-m6/1",
+  "summary": {
+    "cpu_ms_per_s": {
+      "max": 0.84,
+      "median": 0.8,
+      "min": 0.76,
+      "n": 3
+    },
+    "descendants": [],
+    "footprint_mb": {
+      "max": 217.682456,
+      "median": 213.881296,
+      "min": 208.179712,
+      "n": 3
+    },
+    "idle_wakeups_per_s": {
+      "max": 0.07,
+      "median": 0.0,
+      "min": 0.0,
+      "n": 3
+    },
+    "interrupt_wakeups_per_s": {
+      "max": 9.01,
+      "median": 8.85,
+      "min": 8.85,
+      "n": 3
+    },
+    "pitwall_mb": {
+      "max": 62.358872,
+      "median": 60.671368,
+      "min": 58.7708,
+      "n": 3
+    },
+    "ports_thread_seen": false,
+    "remote_host_configured": false,
+    "sockets": [],
+    "threads": {
+      "max": 29.0,
+      "median": 28.0,
+      "min": 27.0,
+      "n": 3
+    },
+    "verdict": "nothing spawned"
+  }
+}

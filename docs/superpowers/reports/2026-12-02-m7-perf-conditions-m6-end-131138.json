@@ -1,0 +1,92 @@
+{
+  "started": "2026-12-02T04:11:38.033Z",
+  "commit": "1341ecff191f77d98d28e8e089919d3e1ff86009",
+  "dirty": true,
+  "app": "target/perf-old/m6-end/Pitwall.app",
+  "tag": "m6-end",
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-02T04:11:38.080Z",
+      "loadAtStart": [
+        4.22,
+        5.87,
+        6.03
+      ],
+      "waitedSecs": 92,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 90,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 213,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/perf-old/m6-end/Pitwall.app",
+        "--label",
+        "m6-end bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-m6-end-2026-12-02-131138"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T04:16:52.959Z",
+      "loadAtEnd": "{ 8.52 7.28 6.58 }"
+    },
+    {
+      "kind": "idle-procs",
+      "startedAt": "2026-12-02T04:16:52.962Z",
+      "loadAtStart": [
+        4.03,
+        6.23,
+        6.24
+      ],
+      "waitedSecs": 61,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 60,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 77,
+      "args": [
+        "--app",
+        "target/perf-old/m6-end/Pitwall.app",
+        "idle-procs",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-idle-procs-m6-end-2026-12-02-131138"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-02T04:19:56.314Z",
+      "loadAtEnd": "{ 7.13 6.31 6.24 }"
+    }
+  ],
+  "ended": "2026-12-02T04:19:56.317Z"
+}
