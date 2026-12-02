@@ -264,6 +264,7 @@ lsp-status-runtime-missing = Runtime missing
 lsp-status-untrusted = Untrusted
 lsp-status-disabled = Off
 lsp-status-stopped = Stopped
+lsp-status-offline = Disconnected
 # $count: other servers serving the same document
 lsp-status-more = +{ $count }
 # $server: server id
@@ -320,6 +321,9 @@ lsp-banner-dont-ask = Don't Ask in This Project
 # $server: server name
 lsp-banner-installing = Installing { $server }…
 lsp-banner-failed = Could not install: { $message }
+# Banner and notices of another machine's document (M7-31). $machine is the Desktop alias of that machine.
+lsp-banner-on-machine = { $machine }: { $text }
+lsp-banner-offline = { $machine } is disconnected — the language server status is read again once it reconnects
 
 ## License and source confirmation (first time only — decision M4-D2)
 

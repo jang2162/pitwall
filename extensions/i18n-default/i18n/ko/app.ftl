@@ -265,6 +265,7 @@ lsp-status-runtime-missing = 런타임 없음
 lsp-status-untrusted = 미신뢰
 lsp-status-disabled = 꺼짐
 lsp-status-stopped = 멈춤
+lsp-status-offline = 연결 끊김
 # $count: 같은 문서를 맡는 다른 서버 수
 lsp-status-more = +{ $count }
 # $server: 서버 id
@@ -321,6 +322,9 @@ lsp-banner-dont-ask = 이 프로젝트에서 묻지 않기
 # $server: 서버 이름
 lsp-banner-installing = { $server } 설치 중…
 lsp-banner-failed = 설치하지 못했다: { $message }
+# 다른 머신 문서의 배너 · 알림(18-m7-plan M7-31) — 머신 이름은 Desktop 별명이다.
+lsp-banner-on-machine = { $machine }: { $text }
+lsp-banner-offline = { $machine } 연결 끊김 — 다시 붙으면 언어 서버 상태를 다시 읽는다
 
 ## 라이선스 · 출처 확인 다이얼로그(처음 한 번 — 결정 M4-D2)
 

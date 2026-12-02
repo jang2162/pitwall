@@ -174,6 +174,11 @@ export interface LspSessions {
   acquire(path: string, language: string, worktree?: string): LspHandle;
   /** 창이 `lsp.status` 이벤트를 받았다 — 열린 문서의 능력 칸을 다시 묻는다. */
   statusChanged(): void;
+  /**
+   * 그 머신의 언어 서버 길(이 머신이면 창의 길). 문서가 쓰는 것과 같은 `services` 다 — 머신마다의 상태 표(status-window.ts)가 그
+   * `services` 로 붙는다(18-m7-plan M7-31). 길이 없는 머신(묶음 멤버가 아님)이면 `undefined`.
+   */
+  route(machine: string): LspRoute | undefined;
 }
 
 /** 한 머신의 언어 서버 길: 그 머신의 프로젝트 id 와 그 머신 연결로 가는 문서 RPC · 기능 RPC · 이벤트. */
@@ -515,5 +520,6 @@ export function createLspSessions(deps: LspSessionsDeps): LspSessions {
     statusChanged() {
       for (const session of pool.values()) session.refresh();
     },
+    route: (machine) => (machine === LOCAL_MACHINE ? local : deps.machine?.(machine)),
   };
 }

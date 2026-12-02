@@ -8,6 +8,10 @@
 // 표 · 동작은 창의 상태 표(status-window.ts)에 있다. 확인 다이얼로그 · 로그 대화상자도 항목 컴포넌트가 그린다(항목은 창이 사는 동안
 // 마운트돼 있다 — 보일 것이 없으면 단추만 그리지 않는다).
 //
+// 머신마다 표(18-m7-plan M7-31): 이 머신 표 하나와 창의 묶음 멤버인 다른 머신마다 표 하나(그 머신 길의 `services` — `sessions.route`).
+// 항목은 활성 탭 문서의 머신 표를 그리고, 다른 머신이면 그 머신 이름을 붙인다. 확인 다이얼로그는 그 설치를 부른 표의 머신을 싣는다
+// (Desktop 별명 — `ToolConfirmDialog` 의 `machine`, 디버그 어댑터 설치와 같은 꼴). 그 머신의 링크가 끊기면 항목은 「연결 끊김」 이다.
+//
 // 업데이트 알림: 하루 한 번 `tools.updates` 를 보고 업데이트가 있으면 알림(기록에 남는다)을 낸다. 마지막으로 본 때는 이 앱의 웹뷰
 // 저장소에 두고, 부르기 **전에** 적어 자리를 잡는다 — 세션 복원으로 창 여럿이 함께 떠도 먼저 적은 창만 묻는다(실패하면 되돌려 다음에
 // 다시 묻는다). 저장소를 못 쓰면 모듈 변수에 둬 그 창 안에서 하루 한 번이다(창마다 한 번은 더 알릴 수 있다).
@@ -38,7 +42,11 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
+import { createStore, type StoreApi } from "zustand/vanilla";
 
+import { LOCAL_MACHINE } from "../checkout/checkout";
+import { type CheckoutHosts, useCheckoutHosts } from "../checkout/checkout-hosts";
+import { useMachineName } from "../checkout/machine-mark";
 import { useEditorWorkspace, type EditorWorkspace } from "../editor/editor-workspace";
 import { editorContext } from "../editor/extensions/context";
 import { useI18n } from "../i18n/i18n-provider";
@@ -50,12 +58,15 @@ import { ToolConfirmDialog } from "../tools/confirm-dialog";
 import { runtimeHint } from "../tools/install";
 import { type ToolsStrings, useToolsStrings } from "../tools/strings";
 import { TRUST_ACTION } from "../trust/trust";
+import type { LspServices, LspSessions } from "./lsp-sessions";
 import {
   createStatusWindow,
   docKey,
   type LspStatusWindow,
+  servesDoc,
   statusWindowOf,
   type StatusDoc,
+  type StatusWindowDeps,
 } from "./status-window";
 
 /** 「도구 관리 열기」 액션 id. */
@@ -157,10 +168,23 @@ function foundText(info: LspServerInfo | undefined, T: ToolsStrings["popup"]) {
   return { found: T.foundIn[r.step], version: r.version ?? T.unknown, path: r.path };
 }
 
-function useWindowStatus(): LspStatusWindow | undefined {
-  const workspace = useEditorWorkspace();
-  const services = workspace.lsp?.services;
-  return services ? statusWindowOf(services) : undefined;
+/** 창의 머신마다 표(이 머신 표가 먼저)와 활성 탭 문서의 표. */
+export interface StatusGroupState {
+  windows: readonly LspStatusWindow[];
+  active?: LspStatusWindow;
+}
+
+/** 창(이 머신 `services`)마다 표 묶음. */
+const groups = new WeakMap<LspServices, StoreApi<StatusGroupState>>();
+
+/** 창의 표 묶음. 창이 붙지 않았으면(파일 창 · Host 없음) 없다. */
+export function statusGroupOf(services: LspServices): StoreApi<StatusGroupState> | undefined {
+  return groups.get(services);
+}
+
+function useStatusGroup(): StoreApi<StatusGroupState> | undefined {
+  const services = useEditorWorkspace().lsp?.services;
+  return services ? groups.get(services) : undefined;
 }
 
 function InstanceRow({
@@ -179,6 +203,8 @@ function InstanceRow({
     s.servers[worktree ?? ""]?.find((i) => i.id === instance.server),
   );
   const installing = useStore(win.store, (s) => s.installing[instance.server] === true);
+  // 그 머신의 링크가 끊긴 동안은 그 머신에 설치하지 않는다(M7-31).
+  const offline = useStore(win.store, (s) => s.offline);
   const found = foundText(info, P);
   const detail = stateDetail(instance.state, T, instance.server);
   const kind = instance.state.kind;
@@ -230,7 +256,7 @@ function InstanceRow({
             type="button"
             data-testid="lsp-status-install"
             className={BUTTON}
-            disabled={installing}
+            disabled={installing || offline}
             onClick={() => void win.install(instance.server, worktree)}
           >
             {installing ? T.banner.installing(instance.server) : P.install}
@@ -241,7 +267,7 @@ function InstanceRow({
             type="button"
             data-testid="lsp-status-update"
             className={BUTTON}
-            disabled={installing}
+            disabled={installing || offline}
             onClick={() => void win.update(instance.server, worktree)}
           >
             {installing ? T.banner.installing(instance.server) : P.update}
@@ -405,6 +431,7 @@ function ConfirmFromWindow({ win }: { win: LspStatusWindow }) {
       request={pending.request}
       kind={pending.kind}
       detail={pending.detail}
+      machine={win.machine}
       openUrl={(url) => win.services.openExternal?.(url)}
       onAnswer={(ok) => {
         win.store.setState({ confirm: undefined });
@@ -429,9 +456,27 @@ function ItemFor({ win }: { win: LspStatusWindow }) {
       {popup && active && activeKey && (
         <StatusPopup win={win} doc={{ ...active, key: activeKey }} />
       )}
+    </>
+  );
+}
+
+/** 표 하나의 대화상자(로그 · 설치 확인) — 활성 문서의 표가 아니어도 그 표의 설치가 묻는 확인은 그린다. */
+function DialogsFor({ win }: { win: LspStatusWindow }) {
+  return (
+    <>
       <LogDialog win={win} />
       <ConfirmFromWindow win={win} />
     </>
+  );
+}
+
+/** 다른 머신 표의 머신 이름(Desktop 별명). */
+function MachineLabel({ machine }: { machine: string }) {
+  const name = useMachineName();
+  return (
+    <span data-testid="status-lsp-machine" className="text-ui-muted-foreground">
+      {name(machine)}
+    </span>
   );
 }
 
@@ -446,36 +491,123 @@ function ItemButton({
   more: number;
   T: ToolsStrings;
 }) {
+  const offline = useStore(win.store, (s) => s.offline);
   const view = describeState(instance, T.status);
+  const remote = win.machine !== LOCAL_MACHINE;
   return (
     <button
       type="button"
       data-testid="status-lsp"
       data-state={view.kind}
+      data-machine={win.machine}
+      {...(offline && { "data-link": "disconnected" })}
       title={T.status.hint(instance.server)}
       onClick={() => win.store.setState({ popup: true })}
-      className={`flex items-center gap-1 rounded-sm px-1 hover:bg-ui-hover ${view.warning ? "text-ui-accent" : ""}`}
+      className={`flex items-center gap-1 rounded-sm px-1 hover:bg-ui-hover ${view.warning || offline ? "text-ui-accent" : ""}`}
     >
       <view.Icon size={11} aria-hidden data-icon={view.kind} />
       <span>{instance.server}</span>
-      <span data-testid="status-lsp-label">{view.label}</span>
+      {remote && <MachineLabel machine={win.machine} />}
+      <span data-testid="status-lsp-label">{offline ? T.status.offline : view.label}</span>
       {more > 0 && <span className="text-ui-muted-foreground">{T.status.more(more)}</span>}
     </button>
   );
 }
 
-/** 상태바 항목. 창의 상태 표가 없으면(파일 창 · Host 없음) 그리지 않는다. */
-export function LspStatusItem() {
-  const win = useWindowStatus();
-  return win ? <ItemFor win={win} /> : null;
+function GroupItem({ group }: { group: StoreApi<StatusGroupState> }) {
+  const windows = useStore(group, (s) => s.windows);
+  const active = useStore(group, (s) => s.active);
+  return (
+    <>
+      {active && <ItemFor win={active} />}
+      {windows.map((win) => (
+        <DialogsFor key={win.machine} win={win} />
+      ))}
+    </>
+  );
 }
 
-/** 지금 활성 탭의 LSP 문서. */
-function activeDoc(workspace: EditorWorkspace): StatusDoc | undefined {
+/** 상태바 항목. 창의 상태 표가 없으면(파일 창 · Host 없음) 그리지 않는다. */
+export function LspStatusItem() {
+  const group = useStatusGroup();
+  return group ? <GroupItem group={group} /> : null;
+}
+
+/** 지금 활성 탭의 LSP 문서와 그 문서의 `services`(머신 — 그 머신의 표를 찾는다). */
+function activeDoc(
+  workspace: EditorWorkspace,
+): (StatusDoc & { services: LspServices; machine?: string }) | undefined {
   const panel = workspace.activeTab();
   const view = panel && workspace.view(panel.id);
   const doc = view?.state.facet(editorContext)?.lsp;
-  return doc ? { path: doc.path, language: doc.language, worktree: doc.worktree } : undefined;
+  return doc
+    ? {
+        path: doc.path,
+        language: doc.language,
+        worktree: doc.worktree,
+        services: doc.services,
+        machine: doc.machine,
+      }
+    : undefined;
+}
+
+/**
+ * 창의 묶음 멤버인 다른 머신마다 표를 둔다(18-m7-plan M7-31). 표는 그 머신 길(`sessions.route`)의 `services` 로 만든다 — 그 머신
+ * 문서가 쥔 것과 같은 것이라 배너가 `doc.services` 로 찾는다. 멤버에서 빠지거나 그 머신의 프로젝트가 바뀌면 걷는다. 해제 함수.
+ */
+function followMachineWindows(
+  hosts: CheckoutHosts,
+  sessions: LspSessions,
+  group: StoreApi<StatusGroupState>,
+  deps: () => Omit<StatusWindowDeps, "services" | "projectId" | "machine" | "link">,
+): () => void {
+  const made = new Map<string, LspStatusWindow>();
+  const sync = () => {
+    const members = hosts.store.getState().directory.members;
+    let changed = false;
+    for (const [machine, win] of made) {
+      const route = members.has(machine) ? sessions.route(machine) : undefined;
+      if (route?.services === win.services) continue;
+      win.dispose();
+      made.delete(machine);
+      changed = true;
+    }
+    for (const machine of members.keys()) {
+      if (machine === LOCAL_MACHINE || made.has(machine)) continue;
+      const route = sessions.route(machine);
+      if (!route) continue;
+      made.set(
+        machine,
+        createStatusWindow({
+          ...deps(),
+          services: route.services,
+          projectId: route.projectId,
+          machine,
+          link: {
+            connected: () => hosts.connection(machine).client !== undefined,
+            subscribe: (listener) => hosts.store.subscribe(listener),
+          },
+        }),
+      );
+      changed = true;
+    }
+    if (!changed) return;
+    const local = group.getState().windows.find((w) => w.machine === LOCAL_MACHINE);
+    const windows = [...(local ? [local] : []), ...made.values()];
+    const active = group.getState().active;
+    group.setState({
+      windows,
+      active: active && windows.includes(active) ? active : undefined,
+    });
+  };
+  const off = hosts.store.subscribe(sync);
+  sync();
+  return () => {
+    off();
+    for (const win of made.values()) win.dispose();
+    const local = group.getState().windows.filter((w) => w.machine === LOCAL_MACHINE);
+    group.setState({ windows: local, active: undefined });
+  };
 }
 
 /** 저장소를 못 쓸 때 마지막으로 본 때(epoch ms). 창(웹뷰) 하나에 하나다. */
@@ -574,12 +706,14 @@ export function useLspStatusUi(
   const notify = useNotify();
   const { registry } = useKeymap();
   const { client } = useHost();
+  const hosts = useCheckoutHosts();
+  const machineName = useMachineName();
   // 창의 언어를 읽은 뒤에 알린다(그 전에는 폴백 언어다).
   const languageReady = useI18n().setting !== undefined;
-  const latest = useRef({ strings, notify, registry });
-  latest.current = { strings, notify, registry };
+  const latest = useRef({ strings, notify, registry, machineName });
+  latest.current = { strings, notify, registry, machineName };
   const sessions = workspace.lsp;
-  const [win, setWin] = useState<LspStatusWindow>();
+  const [group, setGroup] = useState<StoreApi<StatusGroupState>>();
 
   useEffect(() => {
     if (!sessions || projectId === undefined) return;
@@ -591,27 +725,49 @@ export function useLspStatusUi(
       trust: () => void latest.current.registry.run(TRUST_ACTION),
       openSettings: () => void latest.current.registry.run(SETTINGS_ACTION),
     });
-    setWin(created);
+    const made = createStore<StatusGroupState>()(() => ({ windows: [created] }));
+    groups.set(sessions.services, made);
+    setGroup(made);
     return () => {
       created.dispose();
-      setWin(undefined);
+      if (groups.get(sessions.services) === made) groups.delete(sessions.services);
+      setGroup(undefined);
     };
   }, [sessions, projectId]);
 
-  // 활성 탭 문서를 쫓는다(탭 바뀜 · 뷰가 생김 — 문서는 뷰를 구성할 때 붙는다).
+  // 다른 머신의 표(묶음 멤버마다).
   useEffect(() => {
-    if (!win) return;
+    if (!group || !sessions || !hosts) return;
+    return followMachineWindows(hosts, sessions, group, () => ({
+      strings: () => latest.current.strings,
+      notify: (input) => latest.current.notify(input),
+      trust: () => void latest.current.registry.run(TRUST_ACTION),
+      openSettings: () => void latest.current.registry.run(SETTINGS_ACTION),
+      machineName: (machine) => latest.current.machineName(machine),
+    }));
+  }, [group, sessions, hosts]);
+
+  // 활성 탭 문서를 쫓는다(탭 바뀜 · 뷰가 생김 — 문서는 뷰를 구성할 때 붙는다). 그 문서의 머신 표에 단다 — 다른 머신의 표가 늦게
+  // 생기면(묶음을 읽은 뒤) 다시 본다.
+  useEffect(() => {
+    if (!group) return;
     let release: (() => void) | undefined;
     let current: string | undefined;
+    let shownOn: LspStatusWindow | undefined;
     let live = true;
     const refresh = () => {
       const doc = activeDoc(workspace);
-      const key = doc && docKey(doc);
-      if (key === current) return;
+      const found = doc && statusWindowOf(doc.services);
+      const win = found && servesDoc(found, doc) ? found : undefined;
+      const key = win && doc ? `${win.machine}\u0000${docKey(doc)}` : undefined;
+      if (key === current && win === shownOn) return;
       current = key;
       release?.();
-      release = doc ? win.track(doc) : undefined;
-      win.setActive(doc);
+      shownOn?.setActive(undefined);
+      release = win && doc ? win.track(doc) : undefined;
+      win?.setActive(doc);
+      shownOn = win;
+      if (group.getState().active !== win) group.setState({ active: win });
     };
     const later = () =>
       queueMicrotask(() => {
@@ -619,17 +775,22 @@ export function useLspStatusUi(
       });
     refresh();
     const offCursor = workspace.onCursor(later);
+    const offGroup = group.subscribe((s, before) => {
+      if (s.windows !== before.windows) later();
+    });
     const active = api?.onDidActivePanelChange(later);
     const removed = api?.onDidRemovePanel(later);
     return () => {
       live = false;
       offCursor();
+      offGroup();
       active?.dispose();
       removed?.dispose();
       release?.();
-      win.setActive(undefined);
+      shownOn?.setActive(undefined);
+      group.setState({ active: undefined });
     };
-  }, [win, workspace, api]);
+  }, [group, workspace, api]);
 
   // 업데이트 알림(하루 한 번 — 창이 떠 있는 동안 한 시간마다 다시 본다). Host 에 붙은 뒤에 묻는다.
   useEffect(() => {

@@ -7,9 +7,11 @@
 // - 부를 때 그 머신이 붙을 때까지 기다린다(`CheckoutHosts.client` — 그 머신의 탭이 머신을 쥐고 있다, project-window.tsx
 //   `useTabMachines`). 붙지 못하면 그 요청이 실패한다(기능 행이 조용히 비운다 — 결정 M4-D8).
 // - 이벤트 구독은 그 머신의 연결이 생기거나 바뀔 때 붙인다(project-subscriptions.ts — 생기기 전에 건 구독은 기다린다).
-// - 창 전역 표(편집 · 상태 — edit-window.ts · status-window.ts)는 창의 이 머신 `services` 로 찾는다 — 다른 머신 문서의 `services` 는
-//   그 표에 없으므로 여러 파일 편집(rename · 코드 액션의 workspace edit) · 상태바 · 설치 배너는 그 문서에서 붙지 않는다(이 행에서
-//   하지 않음 — 보고서 「5」).
+// - 창 전역 편집 표(edit-window.ts)는 창의 이 머신 `services` 로 찾는다 — 다른 머신 문서의 `services` 는 그 표에 없으므로 여러 파일
+//   편집(rename · 코드 액션의 workspace edit)은 그 문서에서 붙지 않는다(M8 이후). 상태바 · 설치 배너는 머신마다 상태 표를 이 길의
+//   `services` 로 만든다(M7-31 — status-window.ts · lsp-status.tsx `followMachineWindows`).
+// - 구독은 붙은 연결에 남는다 — 링크가 정말 끊겨 새 연결이 생기면 그 전에 건 구독은 옮겨 가지 않는다(project-subscriptions.ts). 상태
+//   표는 다시 붙을 때 스스로 다시 건다.
 
 import type { RpcClient } from "@pitwall/rpc-client";
 import type { StoreApi } from "zustand/vanilla";

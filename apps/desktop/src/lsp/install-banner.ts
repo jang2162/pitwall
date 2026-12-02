@@ -12,12 +12,16 @@
 //
 // 상태는 창의 상태 표(status-window.ts)를 `doc.services` 로 찾아 본다 — 창이 붙지 않았으면(시험 · 파일 창) 배너가 없다. 라이선스 ·
 // 서버 이름 같은 registry · 설정의 글은 `textContent` 로만 넣는다(HTML 로 해석하지 않는다).
+//
+// 다른 머신의 문서(18-m7-plan M7-31): `doc.services` 는 그 머신 길의 것이라 그 머신의 표를 찾는다 — 상태도 [설치] 도 그 머신 연결로
+// 간다. 글 앞에 그 머신 이름을 붙인다. 그 머신의 링크가 끊기면 「연결 끊김」 이고 [설치] · [업데이트] · [묻지 않기] · [신뢰…] 가
+// 꺼진다. 그 머신의 표는 창이 묶음을 읽은 뒤에 생길 수 있어 표가 생기기를 기다린다(`watchStatusWindow`).
 
 import { type Panel, showPanel } from "@codemirror/view";
 
 import type { LspEditorFeature } from "./features";
 import type { LspDocument } from "./lsp-sessions";
-import { type LspStatusWindow, docKey, statusWindowOf } from "./status-window";
+import { type LspStatusWindow, docKey, servesDoc, watchStatusWindow } from "./status-window";
 import { runtimeHint } from "../tools/install";
 
 const BUTTON =
@@ -27,12 +31,28 @@ export interface BannerView {
   kind: "notInstalled" | "runtimeMissing" | "untrusted" | "expired";
   server: string;
   text: string;
+  /** 그 머신의 링크가 끊겼다 — 글은 「연결 끊김」, 그 머신에 가는 단추는 꺼진다. */
+  offline?: boolean;
   /** 단추(라벨, 동작). */
   buttons: { id: string; label: string; disabled?: boolean; run(): void }[];
 }
 
 /** 이 문서의 배너. 보일 것이 없으면 `undefined`. */
 export function bannerFor(win: LspStatusWindow, doc: LspDocument): BannerView | undefined {
+  if (!servesDoc(win, doc)) return undefined;
+  const view = stateBanner(win, doc);
+  if (!view) return undefined;
+  if (!win.store.getState().offline) return { ...view, text: win.onMachine(view.text) };
+  // 링크가 끊겼다: 마지막으로 읽은 상태의 배너를 「연결 끊김」 으로 — 그 머신에 가는 단추는 끈다(설정 창은 이 머신의 것이라 둔다).
+  return {
+    ...view,
+    offline: true,
+    text: win.strings().banner.offline(win.machineName()),
+    buttons: view.buttons.map((b) => (b.id === "settings" ? b : { ...b, disabled: true })),
+  };
+}
+
+function stateBanner(win: LspStatusWindow, doc: LspDocument): BannerView | undefined {
   const state = win.store.getState();
   const tracked = state.docs[docKey(doc)];
   const T = win.strings();
@@ -118,16 +138,21 @@ function bannerPanel(doc: LspDocument): Panel {
   dom.className =
     "pw-lsp-banner flex flex-none flex-wrap items-center gap-2 border-b border-ui-accent bg-ui-panel px-2 py-1 text-[12px]";
   dom.hidden = true;
-  const win = statusWindowOf(doc.services);
+  let win: LspStatusWindow | undefined;
   let release: (() => void) | undefined;
   let unsubscribe: (() => void) | undefined;
+  let unwatch: (() => void) | undefined;
   let shown = "";
   const render = () => {
-    if (!win) return;
-    const view = bannerFor(win, doc);
+    const view = win && bannerFor(win, doc);
     // 같은 내용이면 다시 그리지 않는다(포커스를 잃지 않게).
     const signature = view
-      ? JSON.stringify([view.kind, view.text, view.buttons.map((b) => [b.id, b.label, b.disabled])])
+      ? JSON.stringify([
+          view.kind,
+          view.text,
+          view.offline,
+          view.buttons.map((b) => [b.id, b.label, b.disabled]),
+        ])
       : "";
     if (signature === shown) return;
     shown = signature;
@@ -136,6 +161,9 @@ function bannerPanel(doc: LspDocument): Panel {
     if (!view) return;
     dom.dataset.kind = view.kind;
     dom.dataset.server = view.server;
+    dom.dataset.machine = win!.machine;
+    if (view.offline) dom.dataset.link = "disconnected";
+    else delete dom.dataset.link;
     const text = document.createElement("span");
     text.className = "min-w-0 flex-1";
     text.textContent = view.text;
@@ -155,12 +183,21 @@ function bannerPanel(doc: LspDocument): Panel {
     dom,
     top: true,
     mount() {
-      if (!win) return;
-      release = win.track({ path: doc.path, language: doc.language, worktree: doc.worktree });
-      unsubscribe = win.store.subscribe(render);
-      render();
+      unwatch = watchStatusWindow(doc.services, (next) => {
+        if (next === win) return;
+        unsubscribe?.();
+        release?.();
+        unsubscribe = release = undefined;
+        win = next;
+        if (win && servesDoc(win, doc)) {
+          release = win.track({ path: doc.path, language: doc.language, worktree: doc.worktree });
+          unsubscribe = win.store.subscribe(render);
+        }
+        render();
+      });
     },
     destroy() {
+      unwatch?.();
       unsubscribe?.();
       release?.();
     },

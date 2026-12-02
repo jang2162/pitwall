@@ -26,6 +26,7 @@ export function toolsStrings(t: Translate) {
       untrusted: t("lsp-status-untrusted"),
       disabled: t("lsp-status-disabled"),
       stopped: t("lsp-status-stopped"),
+      offline: t("lsp-status-offline"),
       more: (count: number) => t("lsp-status-more", { count }),
       hint: (server: string) => t("lsp-status-hint", { server }),
     },
@@ -74,6 +75,8 @@ export function toolsStrings(t: Translate) {
       dontAsk: t("lsp-banner-dont-ask"),
       installing: (server: string) => t("lsp-banner-installing", { server }),
       failed: (message: string) => t("lsp-banner-failed", { message }),
+      onMachine: (machine: string, text: string) => t("lsp-banner-on-machine", { machine, text }),
+      offline: (machine: string) => t("lsp-banner-offline", { machine }),
     },
     confirm: {
       title: (name: string, version: string) => t("tools-confirm-title", { name, version }),
