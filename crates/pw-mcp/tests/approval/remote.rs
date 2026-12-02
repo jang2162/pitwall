@@ -27,6 +27,8 @@ struct Machine {
     registry: Registry,
     project: String,
     root: PathBuf,
+    /// 그 머신 Host 의 `mcp.*` — `Mcp::target` 을 문 없이 바로 부르는 시험이 쓴다(18-m7-plan C2).
+    mcp: Arc<Mcp>,
 }
 
 impl Machine {
@@ -77,6 +79,7 @@ impl Machine {
             registry,
             project,
             root,
+            mcp,
         }
     }
 
@@ -1256,4 +1259,34 @@ async fn only_an_agent_connection_asks_for_a_target() {
     }
     let agent = ask(Caller::agent(Role::Owner)).await.unwrap();
     assert_eq!(agent["exposed"], true, "{agent}");
+}
+
+/// 18-m7-plan C2: `mcp.target` 의 둘째 겹(`Mcp::target` 의 `agent_grant`)을 문 없이 본다 — 핸들러 앞 문은 위 시험이 본다. 창 ·
+/// Host · 파일 범위로 바로 부르면 `notAgentSession` 이고, 에이전트 범위는 받는다(대조).
+#[test]
+fn the_target_itself_refuses_a_connection_that_is_not_an_agent_session() {
+    let machine = Machine::new("SHA256:mini", true);
+    let params: pw_mcp::methods::McpTargetParams = serde_json::from_value(json!({
+        "projectId": machine.project,
+        "tool": "fake_echo",
+    }))
+    .unwrap();
+    for scope in [
+        ConnectionScope::Host,
+        ConnectionScope::Project(machine.project.clone()),
+        Caller::file(Role::Owner, "/tmp/x".into()).scope,
+    ] {
+        let refused = machine.mcp.target(&scope, &params).unwrap_err();
+        assert_eq!(refused.code, pw_rpc::code::PERMISSION_DENIED, "{scope:?}");
+        assert_eq!(
+            refused.data.as_ref().map(|d| d["reason"].clone()),
+            Some(json!("notAgentSession")),
+            "{scope:?}"
+        );
+    }
+    let agent = machine
+        .mcp
+        .target(&ConnectionScope::Agent, &params)
+        .unwrap();
+    assert!(agent.exposed);
 }
