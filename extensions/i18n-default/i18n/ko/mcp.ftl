@@ -35,6 +35,10 @@ mcp-activity-approvals-open = { $agent }의 { $tool } 승인 다이얼로그 열
 mcp-activity-log-title = 호출 로그
 # 감사 로그는 이 프로젝트의 행과 프로젝트 없는 행을 함께 보인다(설정 > MCP 의 툴별 「최근 호출 수」 는 이 프로젝트의 행만 센다)
 mcp-activity-log-scope = 이 프로젝트의 호출과 프로젝트 없는 호출
+# 패널이 읽을 호출 로그의 머신: 이 Desktop 또는 창 묶음의 다른 머신(그 머신 링크로 읽는다)
+mcp-activity-machine = 머신
+# 고른 머신의 링크가 붙어 있지 않다 — 패널이 링크를 열지는 않는다
+mcp-activity-machine-offline = 연결 안 됨. 이 머신에 붙으면 에이전트 활동을 읽는다.
 mcp-activity-column-time = 시각
 mcp-activity-column-client = 클라이언트
 mcp-activity-column-tool = 툴
@@ -53,6 +57,8 @@ mcp-activity-approval-session = 세션 동안
 mcp-activity-approval-window = 창이 열린 동안
 # 툴이 자기 규칙(사람이 본 실행 구성 · 조회만 하는 sql 구성)으로 묻지 않은 호출
 mcp-activity-approval-policy = 규칙
+# 다른 머신을 겨눈 호출이 그 머신의 허용(이 세션 동안 · 창이 열린 동안의 CLI)으로 지나갔다
+mcp-activity-approval-machine = 머신 허용
 # 승인을 지나지 않은 호출(read · 거절)
 mcp-activity-approval-none = 없음
 # 프로젝트 없는 호출의 표지

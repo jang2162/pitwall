@@ -34,10 +34,18 @@ import { Trash2 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
+import { LOCAL_MACHINE } from "../checkout/checkout";
+import {
+  useCheckoutHosts,
+  useLinkedCheckoutHost,
+  useRemoteMembers,
+} from "../checkout/checkout-hosts";
+import { useMachineName } from "../checkout/machine-mark";
 import { useI18n } from "../i18n/i18n-provider";
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
-import { useHost, useRpcQuery } from "../rpc/host";
+import { useActiveMachine } from "../open-with/active-worktree";
+import { type HostConnection, HostConnectionProvider, useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { type AuditLog, createAuditLog } from "./audit-log";
 import { useMcpProjectId } from "./mcp-status";
@@ -253,21 +261,87 @@ export function AgentActivityToolWindow({ api }: IDockviewPanelProps) {
 }
 
 function AgentActivity({ api, projectId }: { api: DockviewPanelApi; projectId: string }) {
-  const { client, key } = useHost();
+  const T = useMcpStrings().activity;
+  const context = useHost();
+  const hosts = useCheckoutHosts();
+  const active = useActiveMachine();
+  const members = useRemoteMembers();
+  // 고르지 않았으면 활성 체크아웃의 머신(창의 문맥 연결 — 그 머신 프로젝트 id)이다.
+  const [picked, setPicked] = useState<string>();
+  const machine = picked ?? active;
+  // 활성이 아닌 머신은 지켜보기로만 연다 — 링크를 열지 않는다(붙어 있지 않으면 「연결 안 됨」, D56).
+  const watched = useLinkedCheckoutHost(machine);
+  const follow = hosts === undefined || machine === active;
+  const connection: HostConnection = follow ? context : watched;
+  const machineProject = follow ? projectId : watched.projectId;
+  const choices = useMemo(() => {
+    const local = hosts?.connection(LOCAL_MACHINE).projectId;
+    return [
+      ...(local !== undefined || active === LOCAL_MACHINE ? [LOCAL_MACHINE] : []),
+      ...members,
+    ];
+  }, [hosts, members, active]);
+  const offline = connection.client === undefined || machineProject === undefined;
   return (
     <>
       <PendingApprovals projectId={projectId} />
-      <ConnectedAgents projectId={projectId} />
-      {client && (
-        <CallLog
-          key={`${key}\n${projectId}`}
-          api={api}
-          client={client}
-          host={key}
-          projectId={projectId}
-        />
+      {choices.length > 1 && (
+        <MachinePicker machines={choices} machine={machine} onPick={setPicked} />
+      )}
+      {offline && machine !== LOCAL_MACHINE ? (
+        <p
+          data-testid="mcp-machine-offline"
+          className="flex-none px-2 py-1 text-[12px] text-ui-muted-foreground"
+        >
+          {T.machineOffline}
+        </p>
+      ) : (
+        // 패널의 읽기(세션 · 툴 목록 · 감사)는 모두 고른 머신의 연결로만 간다 — 문맥을 그 연결로 바꾼다.
+        <HostConnectionProvider connection={connection}>
+          {machineProject !== undefined && <ConnectedAgents projectId={machineProject} />}
+          {connection.client && machineProject !== undefined && (
+            <CallLog
+              key={`${connection.key}\n${machineProject}`}
+              api={api}
+              client={connection.client}
+              host={connection.key}
+              projectId={machineProject}
+            />
+          )}
+        </HostConnectionProvider>
       )}
     </>
+  );
+}
+
+/** 감사를 읽을 머신(18-m7-plan M7-29 — M7-P11): 이 Desktop 과 창 묶음의 다른 머신 멤버. */
+function MachinePicker({
+  machines,
+  machine,
+  onPick,
+}: {
+  machines: readonly string[];
+  machine: string;
+  onPick: (machine: string) => void;
+}) {
+  const T = useMcpStrings().activity;
+  const name = useMachineName();
+  return (
+    <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-1 text-[12px]">
+      <select
+        data-testid="mcp-machine"
+        aria-label={T.machine}
+        className={SELECT}
+        value={machine}
+        onChange={(e) => onPick(e.target.value)}
+      >
+        {machines.map((m) => (
+          <option key={m} value={m}>
+            {name(m)}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 

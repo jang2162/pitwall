@@ -37,6 +37,8 @@ export function mcpStrings(t: Translate) {
         t("mcp-activity-approvals-open", { agent, tool }),
       logTitle: t("mcp-activity-log-title"),
       logScope: t("mcp-activity-log-scope"),
+      machine: t("mcp-activity-machine"),
+      machineOffline: t("mcp-activity-machine-offline"),
       column: {
         time: t("mcp-activity-column-time"),
         client: t("mcp-activity-column-client"),
@@ -58,6 +60,7 @@ export function mcpStrings(t: Translate) {
         session: t("mcp-activity-approval-session"),
         window: t("mcp-activity-approval-window"),
         policy: t("mcp-activity-approval-policy"),
+        machine: t("mcp-activity-approval-machine"),
       } satisfies Record<AuditApproval, string>,
       approvalNone: t("mcp-activity-approval-none"),
       noProject: t("mcp-activity-no-project"),

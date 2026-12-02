@@ -46,6 +46,10 @@ mcp-activity-approvals-open = Open the approval dialog for { $tool } from { $age
 mcp-activity-log-title = Call log
 # The audit log shows this project's rows together with rows without a project (the per-tool recent call count in Settings > MCP counts this project's rows only)
 mcp-activity-log-scope = Calls on this project and calls without a project
+# Picks whose call log the panel reads: this Desktop or another machine of the window's bundle (read over that machine's link)
+mcp-activity-machine = Machine
+# The picked machine's link is not up; the panel does not open it
+mcp-activity-machine-offline = Not connected. Connect to this machine to read its agent activity.
 mcp-activity-column-time = Time
 mcp-activity-column-client = Client
 mcp-activity-column-tool = Tool
@@ -64,6 +68,8 @@ mcp-activity-approval-session = session
 mcp-activity-approval-window = while window open
 # The tool skipped the question by its own rule (a run configuration the person has seen, a read-only sql configuration)
 mcp-activity-approval-policy = by rule
+# The call that targeted another machine passed by that machine's allowance (this session, or the CLI while the window is open)
+mcp-activity-approval-machine = machine allowed
 # Calls that did not pass approval (read, refused)
 mcp-activity-approval-none = none
 # Marks a call without a project

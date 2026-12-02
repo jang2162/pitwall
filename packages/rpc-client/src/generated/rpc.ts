@@ -2288,7 +2288,13 @@ export type AuditApproval =
  *  툴이 05 「권한 모델」 의 규칙(사람이 본 실행 구성 · `sql` 구성의 조회만)으로 묻지 않았다 — 계획의 `policyAuto`(17-m6-plan
  *  M6-10 ③).
  */
-"policy";
+"policy" | 
+/**
+ *  다른 머신을 겨눈 호출이 그 머신의 허용으로 지나갔다 — 「이 세션 동안 이 머신 허용」 과 CLI 의 「창이 열려 있는 동안 이 머신
+ *  허용」(어느 쪽인지는 행의 클라이언트로 보인다, 05 「다른 머신을 겨누는 호출」). 다섯째 판(18-m7-plan M7-29) 전의 머신 허용
+ *  행은 `session` · `window` 다.
+ */
+"machine";
 
 export type AuditOutcome = "ok" | 
 /**  툴은 불렸고 실패했다(RPC 오류). */
