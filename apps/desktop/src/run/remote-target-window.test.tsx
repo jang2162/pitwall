@@ -627,7 +627,7 @@ beforeEach(() => {
 afterEach(async () => {
   await endTest();
   // 창별 디버그 세션(모듈 변수) — 끝나지 않은 세션이 다음 시험에 남지 않게.
-  windowDebug().store.setState({ sessions: [], activeRunId: undefined });
+  windowDebug().store.setState({ sessions: [], activeRunId: undefined, elsewhere: [] });
   windowDebug().current.setState({ frame: undefined });
   await reactAct(async () => root?.unmount());
   await reactAct(async () => windowTerminals().disposeAll());
@@ -1676,6 +1676,88 @@ it("drops another machine's debug session when the active checkout moves here, a
   );
   await vi.waitFor(() => expect(calls(MINI, "fs.stat").length).toBeGreaterThan(miniStats));
   expect(calls("local", "fs.stat").length).toBe(localStats);
+});
+
+// 18-m7-plan M7-28: 활성 체크아웃을 이 머신으로 바꾸면 그 머신 세션은 창에서 걷히지만(M7-21 B1) 상태바 · 디버그 툴 윈도우에
+// 「mini 에 디버그 세션 1」 과 [끝내기] 가 남는다. 수는 그 머신의 `run.list` 로 다시 읽은 것이고, [끝내기] 는 그 머신 연결로만
+// `run.stop` 을 보낸다 — 이 머신 연결(지금 디버그 연결)의 `run.stop` 은 0. 끝내면 표시가 걷힌다.
+const elsewhereRows = () => [
+  ...document.querySelectorAll<HTMLElement>(`[data-elsewhere-debug="${MINI}"]`),
+];
+const statusRow = () =>
+  document.querySelector<HTMLElement>(
+    `[data-status-item=debugElsewhere] [data-elsewhere-debug="${MINI}"]`,
+  );
+
+async function moveHere() {
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  await vi.waitFor(() => expect(byTestId("run-picker")?.textContent).toContain("Dev (local)"));
+}
+
+it("keeps another machine's debug session in view after the active checkout moves and ends it over that machine's connection only", async () => {
+  await stopOnMini("/work/demo/src/app.py");
+  const lists = calls(MINI, "run.list").length;
+  await moveHere();
+  expect(windowDebug().store.getState().sessions).toEqual([]);
+  // 상태바와 디버그 툴 윈도우(시작 때 열렸다) 둘 다에.
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  expect(elsewhereRows()).toHaveLength(2);
+  expect(
+    document.querySelector(`[data-tool-window] [data-elsewhere-debug="${MINI}"]`),
+  ).not.toBeNull();
+  // 그 머신의 `run.list` 로 다시 읽었다.
+  expect(calls(MINI, "run.list").length).toBeGreaterThan(lists);
+
+  await click(statusRow()!.querySelector("[data-testid=elsewhere-debug-end]"));
+  await vi.waitFor(() =>
+    expect(calls(MINI, "run.stop").map((c) => c.params)).toEqual([{ runId: "d1" }]),
+  );
+  expect(calls("local", "run.stop")).toHaveLength(0);
+  // 끝낸 뒤 그 머신의 `run.list` 에 디버그 세션이 없다 — 표시가 걷힌다.
+  await vi.waitFor(() => expect(elsewhereRows()).toHaveLength(0));
+  expect(windowDebug().store.getState().elsewhere).toEqual([]);
+});
+
+it("shows nothing for another machine whose run.list has no debug session left", async () => {
+  await stopOnMini("/work/demo/src/app.py");
+  // 그 머신에서 세션이 이미 끝났다(창은 모른다 — 기억한 목록이 아니라 그 머신의 `run.list` 를 믿는다).
+  for (const r of fake.runs.get(MINI)!) r.state = "exited";
+  const lists = calls(MINI, "run.list").length;
+  await moveHere();
+  await vi.waitFor(() => expect(calls(MINI, "run.list").length).toBeGreaterThan(lists));
+  await settle();
+  expect(elsewhereRows()).toHaveLength(0);
+  await vi.waitFor(() => expect(windowDebug().store.getState().elsewhere).toEqual([]));
+});
+
+it("turns End off while that machine's link is down and reads its sessions again once it reconnects", async () => {
+  await stopOnMini("/work/demo/src/app.py");
+  await moveHere();
+  await vi.waitFor(() => expect(statusRow()?.dataset.link).toBe("connected"));
+  await link({
+    state: "reconnecting",
+    attempt: 1,
+    retryInMs: 1000,
+    error: { stage: "handshake", kind: "link", message: "the link closed" },
+  });
+  await vi.waitFor(() => expect(statusRow()?.dataset.link).toBe("disconnected"));
+  expect(statusRow()!.textContent).toContain("mini 에 디버그 세션 — 연결 끊김");
+  const end = statusRow()!.querySelector<HTMLButtonElement>("[data-testid=elsewhere-debug-end]")!;
+  expect(end.disabled).toBe(true);
+  await click(end);
+  expect(calls(MINI, "run.stop")).toHaveLength(0);
+  expect(calls("local", "run.stop")).toHaveLength(0);
+
+  // 끊긴 동안 그 머신에 디버그 세션이 하나 더 생겼다 — 다시 붙으면 그 머신에서 다시 읽어 둘이다.
+  fake.runs.get(MINI)!.push({ ...fake.runs.get(MINI)![0]!, runId: "d2" });
+  const lists = calls(MINI, "run.list").length;
+  await link({ state: "connected", machine: MINI });
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 2"));
+  expect(calls(MINI, "run.list").length).toBeGreaterThan(lists);
+  expect(
+    statusRow()!.querySelector<HTMLButtonElement>("[data-testid=elsewhere-debug-end]")!.disabled,
+  ).toBe(false);
 });
 
 // M7-21 리뷰 F2: 원격 세션의 브레이크포인트 목록에서 연 항목(열린 문서가 아닌 줄 — 루트 + 상대 경로)은 그 머신의 파일로 연다.

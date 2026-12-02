@@ -81,8 +81,32 @@ export interface WatchValue {
   error?: string;
 }
 
+/**
+ * 창에서 걷힌 다른 머신의 디버그 세션(18-m7-plan M7-28). 창은 머신만 기억한다 — 세션은 그 머신 연결의 `run.list` 로 다시 읽은
+ * 것뿐이다(창이 기억한 목록을 믿지 않는다). `link`: `reading` 은 아직 읽지 못함(그리지 않는다), `disconnected` 는 그 머신 연결이
+ * 없다(「연결 끊김」 — [끝내기] 를 끈다).
+ */
+export interface ElsewhereSessions {
+  machine: string;
+  link: "reading" | "connected" | "disconnected";
+  /** 그 머신의 `run.list` 에서 읽은 끝나지 않은 디버그 실행. */
+  runIds: string[];
+}
+
+/** 다른 머신 디버그 세션을 따라가는 연결(그 머신의 멤버 연결과 그 머신 프로젝트 id). */
+interface ElsewhereLink {
+  client: DebugClient;
+  projectId: string;
+  read(): Promise<void>;
+}
+
+/** 다른 머신 세션이 바뀌었는지 듣는 토픽 — 바뀌면 `run.list` 를 다시 읽는다. */
+const ELSEWHERE_TOPICS = ["run.started", "run.exited", "debug.ended"] as const;
+
 export interface DebugState {
   connected: boolean;
+  /** 창에서 걷힌 다른 머신의 디버그 세션(M7-28). */
+  elsewhere: ElsewhereSessions[];
   sessions: DebugSessionView[];
   activeRunId: string | undefined;
   threads: DebugThread[];
@@ -143,6 +167,7 @@ function message(e: unknown): string {
 export class DebugSessions {
   readonly store: StoreApi<DebugState> = createStore<DebugState>(() => ({
     connected: false,
+    elsewhere: [],
     sessions: [],
     activeRunId: undefined,
     threads: [],
@@ -161,6 +186,8 @@ export class DebugSessions {
   private deps: DebugDeps | undefined;
   /** 멈춤 · 계속이 겹치면 늦은 것만 화면에 — 읽기마다 차례. */
   private epoch = 0;
+  /** 다른 머신 세션을 따라가는 그 머신의 연결(M7-28). 연결이 없는 머신은 없다. */
+  private readonly elsewhereLinks = new Map<string, ElsewhereLink>();
 
   setDeps(deps: DebugDeps) {
     const first = !this.deps;
@@ -177,6 +204,8 @@ export class DebugSessions {
     this.forgetOtherMachines();
     // 이 연결의 머신 — 이 연결로 받은 세션(이벤트 · `run.list`)은 이 머신의 것이다(리뷰 반영 2 D1: 기록할 때의 활성 머신이 아니다).
     const machine = this.deps?.machine ?? LOCAL_MACHINE;
+    // 이 머신의 세션은 이제 창이 따라간다(`run.list` 로 다시 보인다) — 「다른 머신에 있음」 표시에서 걷는다(M7-28).
+    this.settleElsewhere(machine);
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     void client
@@ -253,7 +282,11 @@ export class DebugSessions {
       ...(opts.confirmed != null && { confirmed: opts.confirmed }),
       ...(opts.sqlConfirmed != null && { sqlConfirmed: opts.sqlConfirmed }),
     });
-    if (this.deps?.client !== deps.client) return started;
+    if (this.deps?.client !== deps.client) {
+      // 창은 그 머신에서 벗어났다 — 그 머신에 남은 세션으로 보인다(M7-28).
+      this.hideOn([machine]);
+      return started;
+    }
     this.add(started.run, started.adapter, machine);
     this.select(started.run.runId);
     deps.reveal?.();
@@ -427,6 +460,102 @@ export class DebugSessions {
     const active = kept.some((s) => s.runId === activeRunId) ? activeRunId : undefined;
     if (active === undefined) this.clearFrames();
     this.store.setState({ sessions: kept, activeRunId: active });
+    // 걷은 세션 중 끝나지 않은 것이 있던 머신은 「<머신> 에 디버그 세션 n」 으로 남긴다(M7-28) — 그 수는 그 머신에서 다시 읽는다.
+    this.hideOn(
+      sessions.filter((s) => s.machine !== machine && s.state !== "ended").map((s) => s.machine),
+    );
+  }
+
+  /** 그 머신들을 「다른 머신에 있음」 으로 둔다(이미 있으면 그대로). 지금 디버그 연결의 머신은 두지 않는다. */
+  private hideOn(machines: readonly string[]) {
+    const here = this.deps?.machine ?? LOCAL_MACHINE;
+    const elsewhere = [...this.store.getState().elsewhere];
+    for (const machine of machines) {
+      if (machine === here || elsewhere.some((e) => e.machine === machine)) continue;
+      elsewhere.push({ machine, link: "reading", runIds: [] });
+    }
+    this.store.setState({ elsewhere });
+  }
+
+  /** 그 머신을 「다른 머신에 있음」 에서 걷는다. */
+  private settleElsewhere(machine: string) {
+    const { elsewhere } = this.store.getState();
+    if (!elsewhere.some((e) => e.machine === machine)) return;
+    this.store.setState({ elsewhere: elsewhere.filter((e) => e.machine !== machine) });
+  }
+
+  private patchElsewhere(machine: string, patch: Partial<ElsewhereSessions>) {
+    this.store.setState({
+      elsewhere: this.store
+        .getState()
+        .elsewhere.map((e) => (e.machine === machine ? { ...e, ...patch } : e)),
+    });
+  }
+
+  /**
+   * 창에서 걷힌 그 머신 세션을 **그 머신의 연결**(`client` — 창의 그 머신 멤버 연결, `projectId` 는 그 머신 프로젝트)로 따라간다
+   * (18-m7-plan M7-28). 그 머신의 `run.list` 로 세션을 다시 읽고, 실행이 시작 · 끝나면 다시 읽는다. 끝나지 않은 디버그 실행이 없으면
+   * 표시를 걷는다. 연결이 없으면(링크가 끊김) 「연결 끊김」 — 다시 붙어 새 연결로 부르면 다시 읽는다. 해제 함수.
+   */
+  followElsewhere(
+    machine: string,
+    client: DebugClient | undefined,
+    projectId: string | undefined,
+  ): () => void {
+    if (!client || projectId === undefined) {
+      this.patchElsewhere(machine, { link: "disconnected" });
+      return () => {};
+    }
+    let disposed = false;
+    let unsubscribe: (() => Promise<void>) | undefined;
+    const read = async () => {
+      try {
+        const { runs } = await client.call("run.list", { projectId });
+        if (disposed) return;
+        const runIds = runs
+          .filter((r) => r.kind === "debug" && r.state !== "exited")
+          .map((r) => r.runId);
+        if (runIds.length === 0) this.settleElsewhere(machine);
+        else this.patchElsewhere(machine, { link: "connected", runIds });
+      } catch (e) {
+        if (disposed) return;
+        console.warn("[debug] could not read the debug sessions on", machine, e);
+        this.patchElsewhere(machine, { link: "disconnected" });
+      }
+    };
+    const link: ElsewhereLink = { client, projectId, read };
+    this.elsewhereLinks.set(machine, link);
+    void client
+      .subscribe({ projectId, topics: [...ELSEWHERE_TOPICS] }, () => {
+        if (!disposed) void read();
+      })
+      .then((s) => {
+        if (disposed) void s.unsubscribe().catch(() => {});
+        else unsubscribe = s.unsubscribe;
+      })
+      .catch((e: unknown) => console.warn("[debug] could not follow", machine, e));
+    void read();
+    return () => {
+      disposed = true;
+      if (this.elsewhereLinks.get(machine) === link) this.elsewhereLinks.delete(machine);
+      void unsubscribe?.().catch(() => {});
+    };
+  }
+
+  /**
+   * 창에서 걷힌 그 머신의 디버그 세션을 모두 끝낸다 — **그 머신의 연결로만** `run.stop`(M7-28). 지금 디버그 연결(`clientFor`)은 쓰지
+   * 않는다. 연결이 없으면 던진다. 끝낸 뒤 그 머신의 `run.list` 를 다시 읽는다.
+   */
+  async endElsewhere(machine: string): Promise<void> {
+    const link = this.elsewhereLinks.get(machine);
+    const entry = this.store.getState().elsewhere.find((e) => e.machine === machine);
+    if (!link || !entry || entry.link !== "connected")
+      throw new Error("the machine of the debug session is not connected");
+    try {
+      for (const runId of entry.runIds) await link.client.call("run.stop", { runId });
+    } finally {
+      await link.read();
+    }
   }
 
   private add(run: RunInfo, adapter: string, machine: string) {

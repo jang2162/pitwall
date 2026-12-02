@@ -150,6 +150,7 @@ import { McpStatus } from "../mcp/mcp-status";
 import { RuntimeStatus } from "../runtime/runtime-status";
 import { useRunClosePrompt } from "../run/run-close";
 import { DebugFeature } from "../debug/debug-feature";
+import { ElsewhereDebugFeature } from "../debug/elsewhere-sessions";
 import { DebugToolWindow } from "../debug/debug-tool-window";
 import { RunFeature } from "../run/run-feature";
 import { RunPickerFeature } from "../run/run-picker";
@@ -1228,6 +1229,8 @@ function ProjectWindowBody({
                     </Fragment>
                     {/* 실행 · 터미널은 머신마다 자기 연결로 붙는다 — 활성 체크아웃이 바뀌어도 다시 그리지 않는다(M7-14). */}
                     {projectId !== undefined && <RunFeature projectId={projectId} />}
+                    {/* 창에서 걷힌 다른 머신의 디버그 세션 — 활성 체크아웃이 바뀌어도 남는다(M7-28). */}
+                    <ElsewhereDebugFeature />
                     <TerminalFeature api={api} />
                     {/* 「원격 체크아웃 추가…」(브랜치 팝업 끝 — 18-m7-plan M7-11b ①). 창의 묶음에 더한다. */}
                     <AddCheckoutFeature windowProject={windowProject} />

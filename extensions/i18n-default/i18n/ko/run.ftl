@@ -282,6 +282,12 @@ debug-too-deep = (너무 깊어 보이지 않는다)
 debug-read-failed = 읽지 못했다: { $message }
 debug-start-failed = 디버그를 시작하지 못했다
 debug-control-failed = 디버거가 하지 못했다
+# 활성 체크아웃을 옮긴 뒤 다른 머신에 남은 디버그 세션. $machine: 그 머신 이름, $count: 세션 수
+debug-elsewhere-sessions = { $machine } 에 디버그 세션 { $count }
+debug-elsewhere-disconnected = { $machine } 에 디버그 세션 — 연결 끊김
+debug-elsewhere-end = 끝내기
+debug-elsewhere-end-title = { $machine } 의 디버그 세션을 끝낸다
+debug-elsewhere-end-failed = { $machine } 의 디버그 세션을 끝내지 못했다
 # $file: 파일 이름, $line: 줄 번호
 debug-bp-title = 브레이크포인트 · { $file }:{ $line }
 debug-bp-enabled = 켬

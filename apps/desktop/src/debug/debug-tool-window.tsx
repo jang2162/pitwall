@@ -14,6 +14,7 @@ import { useStore } from "zustand";
 
 import { useNotify } from "../notifications/notifications";
 import { type DebugSessions, windowDebug } from "./debug-session";
+import { ElsewhereDebugRows } from "./elsewhere-sessions";
 import { type DebugStrings, useDebugStrings } from "./strings";
 import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
@@ -40,11 +41,28 @@ export function DebugPanel({ sessions }: { sessions: DebugSessions }) {
   const tab = state.view;
   const active = state.sessions.find((s) => s.runId === state.activeRunId);
 
+  // 창에서 걷힌 다른 머신의 세션(M7-28) — 이 창의 세션과 상관없이 맨 위에.
+  const elsewhere = (
+    <ElsewhereDebugRows
+      sessions={sessions}
+      className="flex-none border-b border-ui-border px-2 py-0.5"
+    />
+  );
   if (!state.connected) {
-    return <Centered>{T.noHost}</Centered>;
+    return (
+      <>
+        {elsewhere}
+        <Centered>{T.noHost}</Centered>
+      </>
+    );
   }
   if (!active) {
-    return <Centered>{T.noSession}</Centered>;
+    return (
+      <>
+        {elsewhere}
+        <Centered>{T.noSession}</Centered>
+      </>
+    );
   }
   const live = active.state !== "ended";
   const paused = active.state === "stopped";
@@ -59,6 +77,7 @@ export function DebugPanel({ sessions }: { sessions: DebugSessions }) {
 
   return (
     <>
+      {elsewhere}
       <div
         role="toolbar"
         aria-label={T.sessions}

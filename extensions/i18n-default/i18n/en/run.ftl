@@ -286,6 +286,15 @@ debug-too-deep = (too deep to show)
 debug-read-failed = Could not read: { $message }
 debug-start-failed = Could not start debugging
 debug-control-failed = The debugger did not do it
+# A debug session left on another machine after the active checkout moved away. $machine: that machine's name, $count: sessions
+debug-elsewhere-sessions = { $count ->
+    [one] 1 debug session on { $machine }
+   *[other] { $count } debug sessions on { $machine }
+}
+debug-elsewhere-disconnected = Debug session on { $machine } — disconnected
+debug-elsewhere-end = End
+debug-elsewhere-end-title = End the debug sessions on { $machine }
+debug-elsewhere-end-failed = Could not end the debug sessions on { $machine }
 # $file: file name, $line: line number
 debug-bp-title = Breakpoint · { $file }:{ $line }
 debug-bp-enabled = Enabled

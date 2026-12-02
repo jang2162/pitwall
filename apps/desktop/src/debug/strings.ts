@@ -42,6 +42,15 @@ export function debugStrings(t: Translate) {
     readFailed: (message: string) => t("debug-read-failed", { message }),
     startFailed: t("debug-start-failed"),
     controlFailed: t("debug-control-failed"),
+    /** 창에서 걷힌 다른 머신의 디버그 세션(18-m7-plan M7-28). */
+    elsewhere: {
+      sessions: (machine: string, count: number) =>
+        t("debug-elsewhere-sessions", { machine, count }),
+      disconnected: (machine: string) => t("debug-elsewhere-disconnected", { machine }),
+      end: t("debug-elsewhere-end"),
+      endTitle: (machine: string) => t("debug-elsewhere-end-title", { machine }),
+      endFailed: (machine: string) => t("debug-elsewhere-end-failed", { machine }),
+    },
     /** 디버그 소스 탭(루트 밖 프레임 — 리뷰 F1). */
     source: {
       outside: t("debug-source-outside"),
