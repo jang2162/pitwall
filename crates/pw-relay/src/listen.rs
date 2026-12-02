@@ -421,6 +421,33 @@ mod tests {
         assert_eq!(closed.len(), 2);
     }
 
+    /// 18-m7-plan C5: 묶지 못한 주소는 다음 바퀴에 다시 묶어 본다 — 옛 판 데몬이 포트를 쥐었다가 끝나면 뒤 판 데몬이 그 포트를
+    /// 이어받는다(판 바꾸기, M7-24 보고서 「판이 갈린 데몬 둘」).
+    #[test]
+    fn a_port_taken_in_one_round_is_bound_in_the_next() {
+        let mut listening: Listening<u32> = Listening::new(7420);
+        let wanted = ips(&["192.168.1.20", "100.88.0.1"]);
+        let taken: IpAddr = "192.168.1.20".parse().unwrap();
+        let first = listening.reconcile(
+            &wanted,
+            |addr| {
+                if addr.ip() == taken {
+                    Err(std::io::Error::from(std::io::ErrorKind::AddrInUse))
+                } else {
+                    Ok(1)
+                }
+            },
+            |_| {},
+        );
+        assert_eq!(first.failed.len(), 1);
+        assert_eq!(listening.addresses().len(), 1);
+        // 인터페이스는 그대로다 — 옛 판이 끝나 포트가 풀렸다.
+        let second = listening.reconcile(&wanted, |_| Ok(2), |_| {});
+        assert_eq!(second.opened, vec![SocketAddr::new(taken, 7420)]);
+        assert!(second.failed.is_empty());
+        assert_eq!(listening.addresses().len(), 2);
+    }
+
     #[test]
     fn advertising_needs_a_lan_choice() {
         assert!(ListenConfig::default().advertises());

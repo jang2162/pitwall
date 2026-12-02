@@ -124,3 +124,76 @@ fn resident_on_and_off_write_and_remove_the_unit() {
     );
     assert_eq!(status(home)["resident"], false);
 }
+
+fn write_idle_config(home: &Path) {
+    let config = home.join("config/relay");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("relay.toml"),
+        "schema = 1\n[idle]\nexit_after = 1\n[listen]\ninterfaces = []\n",
+    )
+    .unwrap();
+}
+
+/// 데몬이 소켓으로 답할 때까지 기다린다(`status` 가 성공).
+fn wait_until_serving(home: &Path, child: &mut std::process::Child) {
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            panic!("the daemon ended before serving: {status:?}");
+        }
+        if relay(home, &["status", "--json"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+        {
+            return;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the daemon did not serve"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// 18-m7-plan C5: `daemon --resident` 는 `[idle] exit_after` 를 따르지 않는다. 시각을 재지 않고 사건으로 견준다 — 상주 데몬이 먼저
+/// 답하기 시작한 뒤 같은 설정(유휴 1초)의 보통 데몬을 띄우고, 보통 데몬이 유휴로 끝나기를 기다린다. 상주가 유휴를 따른다면 먼저
+/// 떴으니 그때는 이미 끝났다.
+#[test]
+fn a_resident_daemon_outlives_the_idle_exit() {
+    let resident_dir = tempfile::tempdir().unwrap();
+    let plain_dir = tempfile::tempdir().unwrap();
+    let (resident_home, plain_home) = (resident_dir.path(), plain_dir.path());
+    write_idle_config(resident_home);
+    write_idle_config(plain_home);
+    let mut resident = relay(resident_home, &["daemon", "--resident"])
+        .spawn()
+        .unwrap();
+    wait_until_serving(resident_home, &mut resident);
+    let mut plain = relay(plain_home, &["daemon"]).spawn().unwrap();
+    wait_until_serving(plain_home, &mut plain);
+    let started = Instant::now();
+    loop {
+        if let Some(status) = plain.try_wait().unwrap() {
+            assert!(status.success(), "{status:?}");
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the idle daemon did not exit"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let ended = resident.try_wait().unwrap();
+    // 끝내기 전에 판정을 기록하고, 상주 데몬은 시험이 끈다(SIGTERM).
+    if ended.is_none() {
+        unsafe {
+            libc::kill(resident.id() as libc::pid_t, libc::SIGTERM);
+        }
+        let _ = resident.wait();
+    }
+    assert_eq!(ended, None, "the resident daemon ended on the idle exit");
+    assert!(unit_files(resident_home).is_empty());
+}

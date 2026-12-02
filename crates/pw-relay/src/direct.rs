@@ -91,3 +91,51 @@ fn lan_addresses(found: &[Address], listening: &[SocketAddr]) -> Vec<IpAddr> {
         .filter(|ip| found.iter().any(|a| a.ip == *ip && listen::is_lan(a)))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn address(interface: &str, ip: &str) -> Address {
+        Address {
+            interface: interface.to_owned(),
+            ip: ip.parse().unwrap(),
+        }
+    }
+
+    /// 18-m7-plan C5: 광고는 듣는 주소 가운데 LAN 주소에만 낸다 — `"all"` 로 공인 · Tailscale · CGNAT 주소에서도 들어도 그 주소들은
+    /// 광고 대상이 아니다(mDNS 데몬은 이 주소의 인터페이스만 켠다 — `Advertiser::set`).
+    #[test]
+    fn only_listening_lan_addresses_are_advertised() {
+        let found = vec![
+            address("en0", "192.168.1.20"),
+            address("en1", "203.0.113.7"),
+            address("en1", "2001:db8::7"),
+            address("eth1", "100.70.1.2"),
+            address("tailscale0", "100.88.0.1"),
+            address("utun4", "fd7a:115c:a1e0::1234"),
+            address("docker0", "172.17.0.1"),
+            address("en3", "fd12:3456::9"),
+            address("en4", "10.0.0.5"),
+        ];
+        // 듣는 주소(`all`) — 10.0.0.5 는 찾았지만 듣지 못했다(포트를 다른 것이 쥠).
+        let listening: Vec<SocketAddr> = [
+            "192.168.1.20",
+            "203.0.113.7",
+            "2001:db8::7",
+            "100.70.1.2",
+            "100.88.0.1",
+            "fd7a:115c:a1e0::1234",
+            "172.17.0.1",
+            "fd12:3456::9",
+        ]
+        .iter()
+        .map(|ip| SocketAddr::new(ip.parse().unwrap(), 7420))
+        .collect();
+        let advertised: Vec<IpAddr> = ["192.168.1.20", "172.17.0.1", "fd12:3456::9"]
+            .iter()
+            .map(|ip| ip.parse().unwrap())
+            .collect();
+        assert_eq!(lan_addresses(&found, &listening), advertised);
+    }
+}
