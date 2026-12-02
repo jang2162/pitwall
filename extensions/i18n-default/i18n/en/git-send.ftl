@@ -26,6 +26,8 @@ git-send-uncommitted = The source has uncommitted changes — they do not go
 # $runs: runs, $terminals: terminals
 git-send-target-busy = { $runs } runs and { $terminals } terminals are running in the target checkout — this does not stop them
 git-send-no-force = If the target branch has diverged, the send stops instead of overwriting it
+# The receive confirmation (18-m7-plan M7-27 · B11) — the same fact as the agent approval's "Git hooks". $to: the target machine's name
+git-send-receive-hooks = Git runs the hooks of the repository on { $to } while it fetches, switches and fast-forwards. If its core.hooksPath points into the work tree, those are hooks that come with the received commits
 git-send-go = Send
 git-send-go-receive = Receive
 

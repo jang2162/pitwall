@@ -32,6 +32,8 @@ export function gitSendStrings(t: Translate) {
       uncommitted: t("git-send-uncommitted"),
       busy: (runs: number, terminals: number) => t("git-send-target-busy", { runs, terminals }),
       noForce: t("git-send-no-force"),
+      /** 가져오기에만 — 받은 커밋의 훅이 대상에서 돈다(M7-27 · B11). */
+      receiveHooks: (to: string) => t("git-send-receive-hooks", { to }),
       send: t("git-send-go"),
       receive: t("git-send-go-receive"),
     },

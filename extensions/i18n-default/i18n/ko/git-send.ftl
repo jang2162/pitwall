@@ -25,6 +25,8 @@ git-send-uncommitted = 원본에 커밋하지 않은 변경이 있다 — 그 �
 # $runs: 실행 수, $terminals: 터미널 수
 git-send-target-busy = 대상 체크아웃에서 실행 { $runs }개 · 터미널 { $terminals }개가 돌고 있다 — 막지 않는다
 git-send-no-force = 대상 브랜치가 갈라졌으면 덮지 않고 멈춘다
+# 가져오기 확인(18-m7-plan M7-27 · B11). 에이전트 갈래의 승인 화면 「Git hooks」 와 같은 사실이다. $to: 대상 머신 이름
+git-send-receive-hooks = { $to } 의 git 이 가져오기 · 전환 · fast-forward 하며 그 저장소의 훅을 돌린다. core.hooksPath 가 작업 트리 안을 가리키면 그것은 가져오는 커밋에 딸려 온 훅이다
 git-send-go = 보내기
 git-send-go-receive = 가져오기
 

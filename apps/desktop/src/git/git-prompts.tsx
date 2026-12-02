@@ -13,6 +13,11 @@
 //   알아보고 [취소] · [예] 로 그린다. 처음 포커스는 [취소] 이고 [예] 는 `yes` 를 돌려준다. 지문 글은 그대로 보인다.
 // - 질문이 닫히면(`closed` — 다른 창이 답함 · 시간 초과 · 쓰기가 끝남) 다이얼로그를 내린다.
 //
+// - **묶음의 다른 머신 멤버**(18-m7-plan M7-27): 창은 활성 체크아웃과 무관하게 다른 머신 멤버마다 그 머신 연결로 듣는다
+//   (`MemberGitPrompts` — 링크를 쥐지 않고, 그 머신 링크가 붙어 있는 동안만). 에이전트가 활성이 아닌 원격 체크아웃으로 보낼 때
+//   (`checkout_send`) 그 머신의 미저장 확인 · askpass 가 이 창에 온다. 미저장 확인은 그 머신의 열린 문서(그 머신 접두)로 판정한다.
+//   활성 체크아웃 머신은 활성의 `GitPrompts` 가 듣는다 — 한 머신을 두 번 듣지 않는다(한 질문에 다이얼로그가 둘 뜨지 않게).
+//
 // 비밀(askpass 의 답)은 로그 · 상태 · 알림에 남기지 않는다 — 다이얼로그를 내리면 칸도 사라지고, 답하지 못한 실패는 값 없이 경고만
 // 남긴다.
 
@@ -29,8 +34,10 @@ import type { EditorWorkspace } from "../editor/editor-workspace";
 import { joinPath, separatorOf } from "../file-tree/tree-model";
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
-import { useHost } from "../rpc/host";
+import { HostConnectionProvider, useHost } from "../rpc/host";
 import { LOCAL_MACHINE, qualify } from "../checkout/checkout";
+import { useLinkedCheckoutHost, useRemoteMembers } from "../checkout/checkout-hosts";
+import { useMachineName } from "../checkout/machine-mark";
 
 const LOG = "[git]";
 const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
@@ -317,5 +324,40 @@ export function GitPrompts({
   };
   return (
     <AskpassDialog key={current.promptId} prompt={current} machine={machine} onAnswer={answer} />
+  );
+}
+
+/**
+ * 창 묶음의 다른 머신 멤버마다 그 머신의 `git.prompts` 를 듣는다(머리 주석 「묶음의 다른 머신 멤버」). `active` 는 활성 체크아웃의
+ * 머신 — 그 머신은 활성의 `GitPrompts` 가 듣으므로 뺀다. 링크를 쥐지 않는다 — 그 머신 링크가 붙어 있는 동안만 듣는다.
+ */
+export function MemberGitPrompts({
+  active,
+  workspace,
+}: {
+  active: string;
+  workspace: UnsavedGuard;
+}) {
+  const members = useRemoteMembers();
+  return members
+    .filter((machine) => machine !== active)
+    .map((machine) => (
+      <LinkedMemberPrompts key={machine} machine={machine} workspace={workspace} />
+    ));
+}
+
+function LinkedMemberPrompts({ machine, workspace }: { machine: string; workspace: UnsavedGuard }) {
+  const conn = useLinkedCheckoutHost(machine);
+  const name = useMachineName()(machine);
+  if (!conn.client || conn.projectId === undefined) return null;
+  return (
+    <HostConnectionProvider connection={conn}>
+      <GitPrompts
+        projectId={conn.projectId}
+        workspace={workspace}
+        machine={name}
+        machineId={machine}
+      />
+    </HostConnectionProvider>
   );
 }

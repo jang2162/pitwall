@@ -113,6 +113,8 @@ export interface FakeGitHost {
   /** 그 연결의 스트림 하나가 취소됐다(`stream.cancel`). */
   cancel(conn: FakeConnection, streamId: number): void;
   listeners(): number;
+  /** 듣는 첫 연결에 미저장 확인을 묻는다(그 머신의 `apply` 가 하듯 — 에이전트의 보내기). 듣는 연결이 없으면 `undefined`(2006). */
+  ask(paths: string[] | null): Promise<{ kind: string } | undefined>;
 }
 
 const error = (code: number, message: string, data: unknown = null) => ({ code, message, data });
@@ -147,6 +149,7 @@ export function createGitHost(repo: FakeRepo): FakeGitHost {
   const host: FakeGitHost = {
     repo,
     listeners: () => listening.size,
+    ask,
     cancel(conn, streamId) {
       for (const l of listening)
         if (l.conn === conn && l.streamId === streamId) listening.delete(l);

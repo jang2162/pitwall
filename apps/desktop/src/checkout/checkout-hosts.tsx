@@ -11,9 +11,14 @@
 //   닫는다. 아무도 쓰지 않으면 스트림을 닫는다 — 그 머신을 쓰는 것이 모두 닫히면 Host 가 링크를 닫는다.
 // - 머신의 호스트 이름(`remote.connect` 의 `name`)과 별명은 `remote.hosts.list` 의 기억한 머신 id 로 찾는다. 모르면 스트림 없이
 //   멤버 연결만 연다(이미 붙은 링크).
+// - **지켜보기**(`watch` — 18-m7-plan M7-27): 링크를 쥐지 않고, 그 머신 링크가 **이미 붙어 있는 동안만** 멤버 연결을 연다(다른 누가 —
+//   에이전트 세션 · 다른 창 — 붙여 둔 링크). 붙음은 `remote.hosts.list` 의 상태(`connected` · `resuming` 의 머신 id)로 보고,
+//   `remote.status` 이벤트에 다시 읽는다. 창이 묶음의 다른 머신 멤버마다 `git.prompts` 를 듣는 데 쓴다 — 쓰지 않는 머신의 링크를
+//   열지 않는다(D56). 같은 머신을 쓰는(`retain`) 쪽이 있으면 그 연결을 같이 본다.
 
 import type { ProjectBundle, RemoteHostList, RemoteStatus } from "@pitwall/rpc-client";
 import { RpcClient } from "@pitwall/rpc-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -26,7 +31,8 @@ import {
   useOptionalHost,
   useRpcQueryOn,
 } from "../rpc/host";
-import { hostKey } from "../rpc/queries";
+import { connectEventInvalidation } from "../rpc/invalidation";
+import { hostKey, rpcQueryKey } from "../rpc/queries";
 import { connectHost, type HostTarget, type TauriConnection } from "../tauri-transport";
 import { LOCAL_MACHINE } from "./checkout";
 
@@ -45,6 +51,8 @@ export interface CheckoutConnection extends HostConnection {
 export interface CheckoutDirectory {
   members: ReadonlyMap<string, string>;
   hostNames: ReadonlyMap<string, string>;
+  /** 링크가 지금 붙어 있는 머신(`remote.hosts.list` 의 `connected` · `resuming`) — 누가 쥐었든. 지켜보기(`watch`)가 본다. */
+  linked: ReadonlySet<string>;
 }
 
 /** 창 id(`?project=` — 로컬 프로젝트 id 또는 묶음 id)의 묶음. */
@@ -68,10 +76,29 @@ export function hostNamesOf(list: RemoteHostList | undefined): Map<string, strin
   return out;
 }
 
+/** 링크가 지금 붙어 있는 머신 id(`connected` · `resuming` — 이어 붙는 동안도 채널은 산다). */
+export function linkedOf(list: RemoteHostList | undefined): Set<string> {
+  const out = new Set<string>();
+  for (const h of list?.hosts ?? [])
+    if (h.status.state === "connected" || h.status.state === "resuming") out.add(h.status.machine);
+  return out;
+}
+
+interface Running {
+  abort: AbortController;
+  member?: TauriConnection;
+  /** 멤버 연결을 여는 중(두 번 열지 않게). */
+  opening?: boolean;
+  /** `retain` 의 붙기(링크를 쥐는 스트림이 돈다)인가. 아니면 지켜보기만 — 링크를 쥐지 않는다. */
+  held: boolean;
+}
+
 interface Remote {
   users: number;
+  /** 지켜보는 수(`watch`). */
+  watchers: number;
   /** 지금 도는 붙기(스트림 · 멤버 연결). 없으면 멈춤. */
-  running?: { abort: AbortController; member?: TauriConnection };
+  running?: Running;
   client?: RpcClient;
   status?: RemoteStatus;
 }
@@ -91,6 +118,10 @@ export interface CheckoutHosts {
   setDirectory(directory: CheckoutDirectory): void;
   /** 그 머신을 쓰기 시작한다(연결을 연다). 돌려준 함수로 놓는다 — 마지막으로 놓으면 닫는다. */
   retain(machine: string): () => void;
+  /**
+   * 그 머신을 지켜본다(머리 주석 「지켜보기」): 링크를 쥐지 않고, 링크가 이미 붙어 있는 동안만 멤버 연결을 연다. 돌려준 함수로 놓는다.
+   */
+  watch(machine: string): () => void;
   /** 그 머신의 지금 연결. */
   connection(machine: string): CheckoutConnection;
   /**
@@ -113,14 +144,19 @@ export function createCheckoutHosts(
   const store = createStore<State>()(() => ({
     local: undefined,
     link: undefined,
-    directory: { members: new Map(), hostNames: new Map() },
+    directory: { members: new Map(), hostNames: new Map(), linked: new Set() },
     remote: {},
   }));
 
   function publish() {
     const remote: Record<string, Omit<Remote, "running">> = {};
     for (const [machine, r] of remotes)
-      remote[machine] = { users: r.users, client: r.client, status: r.status };
+      remote[machine] = {
+        users: r.users,
+        watchers: r.watchers,
+        client: r.client,
+        status: r.status,
+      };
     store.setState({ remote });
   }
 
@@ -136,9 +172,10 @@ export function createCheckoutHosts(
     if (member) void member.close();
   }
 
-  async function openMember(machine: string, r: Remote, run: NonNullable<Remote["running"]>) {
+  async function openMember(machine: string, r: Remote, run: Running) {
     const target = memberTarget(machine);
-    if (!target || run.member || run.abort.signal.aborted) return;
+    if (!target || run.member || run.opening || run.abort.signal.aborted) return;
+    run.opening = true;
     try {
       const conn = await connect(target);
       if (run.abort.signal.aborted || r.running !== run) {
@@ -156,15 +193,32 @@ export function createCheckoutHosts(
       publish();
     } catch (e) {
       console.warn(LOG, "could not open the checkout connection", machine, e);
+    } finally {
+      run.opening = false;
     }
   }
 
-  /** 쓰는 머신이고 아직 멈춰 있으면 붙기를 시작한다(로컬 연결 · 묶음을 읽은 뒤에). */
+  /**
+   * 그 머신의 붙기를 지금 쓰임에 맞춘다(로컬 연결 · 묶음을 읽은 뒤에). 쓰는(`retain`) 쪽이 있으면 링크를 쥐는 스트림을 돌린다 —
+   * 지켜보기로 이미 연 멤버 연결은 그대로 둔다. 지켜보기만 있으면 링크가 붙어 있는 동안만 멤버 연결을 두고, 떨어지면 닫는다.
+   */
   function run(machine: string) {
     const r = remotes.get(machine);
+    if (!r || !started || !memberTarget(machine)) return;
+    if (r.users === 0) {
+      if (r.watchers === 0) return;
+      if (!store.getState().directory.linked.has(machine)) {
+        if (r.running) halt(r);
+        return;
+      }
+      r.running ??= { abort: new AbortController(), held: false };
+      if (!r.running.held) void openMember(machine, r, r.running);
+      return;
+    }
     const local = store.getState().link;
-    if (!r || r.users === 0 || r.running || !started || !local || !memberTarget(machine)) return;
-    const running = { abort: new AbortController() } as NonNullable<Remote["running"]>;
+    if (!local || r.running?.held) return;
+    const running: Running = r.running ?? { abort: new AbortController(), held: true };
+    running.held = true;
     r.running = running;
     const name = store.getState().directory.hostNames.get(machine);
     if (name === undefined) {
@@ -223,7 +277,7 @@ export function createCheckoutHosts(
     },
     retain(machine) {
       if (machine === LOCAL_MACHINE) return () => {};
-      const r = remotes.get(machine) ?? { users: 0 };
+      const r = remotes.get(machine) ?? { users: 0, watchers: 0 };
       remotes.set(machine, r);
       r.users++;
       run(machine);
@@ -234,6 +288,27 @@ export function createCheckoutHosts(
         released = true;
         r.users--;
         if (r.users === 0) {
+          // 링크를 놓는다. 지켜보는 쪽이 남았으면 링크가 아직 붙어 있는 동안 지켜보기로 다시 연다.
+          halt(r);
+          if (r.watchers === 0) remotes.delete(machine);
+          else run(machine);
+        }
+        publish();
+      };
+    },
+    watch(machine) {
+      if (machine === LOCAL_MACHINE) return () => {};
+      const r = remotes.get(machine) ?? { users: 0, watchers: 0 };
+      remotes.set(machine, r);
+      r.watchers++;
+      run(machine);
+      publish();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        r.watchers--;
+        if (r.users === 0 && r.watchers === 0) {
           halt(r);
           remotes.delete(machine);
         }
@@ -410,6 +485,15 @@ export function CheckoutHostsProvider({
   const bundles = useRpcQueryOn(local, "bundle.list", null, { retry: false });
   const names = useRpcQueryOn(link, "remote.hosts.list", null, { retry: false });
   const bundle = windowBundle(bundles.data, windowId);
+  const queryClient = useQueryClient();
+  // 링크 상태가 바뀌면 호스트 목록(붙음 — 지켜보기)을 다시 읽는다. `remote.status` 는 owner 만의 토픽이라 Host 범위 연결로 듣는다.
+  useEffect(() => {
+    if (!link.client) return;
+    const invalidation = connectEventInvalidation(link.client, queryClient, null, [
+      { topic: "remote.status", keys: [rpcQueryKey(link.key, "remote.hosts.list")] },
+    ]);
+    return () => invalidation.dispose();
+  }, [link.client, link.key, queryClient]);
   useEffect(() => {
     hosts.start();
     return () => hosts.stop();
@@ -420,6 +504,7 @@ export function CheckoutHostsProvider({
     hosts.setDirectory({
       members: new Map(bundle?.members.map((m) => [m.machine, m.projectId])),
       hostNames: hostNamesOf(names.data),
+      linked: linkedOf(names.data),
     });
   }, [hosts, bundle, names.data]);
   const settled = bundles.data !== undefined || bundles.error != null;
@@ -478,9 +563,38 @@ export function useCheckoutHost(checkout: { machine: string } | string): Checkou
 const FALLBACK = createStore<State>()(() => ({
   local: undefined,
   link: undefined,
-  directory: { members: new Map(), hostNames: new Map() },
+  directory: { members: new Map(), hostNames: new Map(), linked: new Set() },
   remote: {},
 }));
+
+/**
+ * 그 머신 체크아웃의 연결을 **지켜보기로**(`CheckoutHosts.watch`) — 링크를 쥐지 않는다. 링크가 붙어 있는 동안만 `client` 가 있다.
+ * 체크아웃 공급자 밖이면 클라이언트 없는 연결이다(지켜볼 묶음이 없다).
+ */
+export function useLinkedCheckoutHost(machine: string): CheckoutConnection {
+  const hosts = useCheckoutHosts();
+  useEffect(() => hosts?.watch(machine), [hosts, machine]);
+  const remote = useStore(hosts?.store ?? FALLBACK, (s) => s.remote[machine]);
+  const directory = useStore(hosts?.store ?? FALLBACK, (s) => s.directory);
+  return useMemo(
+    () =>
+      hosts?.connection(machine) ?? {
+        ...NO_HOST,
+        machine,
+        projectId: undefined,
+      },
+    // 둘은 `connection` 이 읽는 store 칸이다 — 바뀌면 다시 만든다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hosts, machine, remote, directory],
+  );
+}
+
+/** 창 묶음의 다른 머신 멤버(머신 id). 체크아웃 공급자 밖이면 없다. */
+export function useRemoteMembers(): readonly string[] {
+  const hosts = useCheckoutHosts();
+  const members = useStore(hosts?.store ?? FALLBACK, (s) => s.directory.members);
+  return useMemo(() => [...members.keys()].filter((m) => m !== LOCAL_MACHINE), [members]);
+}
 
 /** 활성 체크아웃의 연결을 그 아래 기능의 문맥(`useHost`)으로 둔다. */
 export function ActiveCheckoutHost({

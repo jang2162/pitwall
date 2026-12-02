@@ -12,8 +12,9 @@
 // - 진행은 상태바의 이 항목(보낸 바이트 / 전체, 취소)에 보인다. 대상 Host 의 작업(`receive` · `apply` 의 Task)은 그 Host 의 것이라 대상이
 //   이 머신일 때만 창의 작업 항목에 나온다(창의 작업 표는 이 머신 연결만 구독한다 — 메인 판정 2026-11-23).
 // - **대상 연결에서도 `git.prompts` 를 듣는다**(M7-16 보고 5): 바뀌는 경로가 있는 `apply` 는 대상 프로젝트 창의 미저장 확인을 거친다 —
-//   듣는 창이 없으면 아무것도 하지 않고 실패한다. 대상이 활성 체크아웃이면 창의 `GitPrompts` 가 이미 듣고, 아니면 이 기능이 확인 ·
-//   보내기 동안 그 머신 연결로 듣는다(질문의 경로에 그 머신 접두를 붙여 미저장 문서를 찾는다).
+//   듣는 창이 없으면 아무것도 하지 않고 실패한다. 대상이 활성 체크아웃이면 창의 `GitPrompts` 가 듣고, 아니면 창의
+//   `MemberGitPrompts`(git-prompts.tsx — 링크가 붙어 있는 동안 다른 머신 멤버마다 듣는다, M7-27)가 듣는다. 이 기능은 확인 · 보내기 ·
+//   되돌리기 동안 그 머신을 쓴다(`TargetHold` — 링크를 쥔다). 질문의 경로에 그 머신 접두를 붙여 미저장 문서를 찾는다.
 // - 끝 알림: 맞췄으면 [거기서 실행](`run.chooseIn`) · [거기서 터미널](`terminal.newTabIn`) — **그 액션이 인자를 받을 때만**
 //   (`needsArgs` · `isAvailable`, 메인 판정 2026-11-23: 인자를 모르는 액션을 부르면 활성 체크아웃 — 엉뚱한 머신에서 연다). 이미 있던
 //   브랜치를 올렸으면 [되돌리기] — 대상 연결로 `git.reset`(keep, `expected` = 맞춘 끝 · `expectedRef` = 그 브랜치)이라 그사이
@@ -22,7 +23,9 @@
 // - 멈춤(갈라짐 · 그사이 움직임 · git 의 거절)은 덮지 않는다: 알림에 까닭 · git 원문 · 「받은 커밋은 `refs/pitwall/incoming/…` 에
 //   있다」 를 보인다.
 // - 대상 머신의 git 훅: 맞추기(merge --ff-only · switch)는 대상에서 git 이 하는 대로 훅을 돌린다(08). 사람의 보내기는 Owner 가 그
-//   머신에서 이미 할 수 있는 일이라 새 권한이 아니어서 확인에 따로 알리지 않는다(M7-17 보고 — 에이전트 갈래는 M7-19).
+//   머신에서 이미 할 수 있는 일이라 새 권한이 아니어서 확인에 따로 알리지 않는다(M7-17 보고 — 에이전트 갈래는 M7-19). **가져오기**는
+//   다른 머신의 커밋이 가져온 추적 훅이 사람이 그 커밋을 읽기 전에 대상(활성 체크아웃)에서 돈다 — 확인에 에이전트 승인 화면의
+//   「Git hooks」 와 같은 문장을 대상 머신 이름으로 싣는다(18-m7-plan M7-27 · B11, 판정 2026-12-02).
 
 import type { Action, ActionRegistry } from "@pitwall/keymap";
 import type { CheckoutRef, GitWorktree, ProjectBundle } from "@pitwall/rpc-client";
@@ -40,18 +43,16 @@ import {
   useLocalHost,
 } from "../../checkout/checkout-hosts";
 import { MachineMark, TargetMachineProvider, useMachineName } from "../../checkout/machine-mark";
-import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useKeymap, useKeymapPopup, useRegisterActions } from "../../keymap/keymap-provider";
 import { useNotify } from "../../notifications/notifications";
 import type { NotificationAction } from "../../notifications/notifications";
 import { useActiveMachine, useActiveWorktree } from "../../open-with/active-worktree";
-import { HostConnectionProvider, useRpcQueryOn } from "../../rpc/host";
+import { useRpcQueryOn } from "../../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../../status-bar/status-bar";
 import { SEARCH_ITEM_CLASS } from "../../ui/search-popup";
 import { BUTTON, SHEET, useGitDialogs } from "../dialogs/git-dialogs";
 import { useGitDialogStrings } from "../dialogs/strings";
 import { errorText, shortHash, undoMove } from "../dialogs/undo";
-import { GitPrompts } from "../git-prompts";
 import { SendCancelled, type SendResult, sendCommits } from "./send-flow";
 import { type GitSendStrings, useGitSendStrings } from "./strings";
 
@@ -385,6 +386,11 @@ function SendConfirm({
             <p data-send-note="busy">{T.confirm.busy(busyRuns.length, busyTerminals.length)}</p>
           )}
           <p className="text-ui-muted-foreground">{T.confirm.noForce}</p>
+          {plan.direction === "receive" && (
+            <p data-send-note="hooks" data-machine={plan.target.machine}>
+              {T.confirm.receiveHooks(name(plan.target.machine))}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" className={BUTTON} onClick={onCancel}>
               {D.common.cancel}
@@ -405,22 +411,13 @@ function SendConfirm({
   );
 }
 
-/** 대상 머신 연결의 `git.prompts`(머리 주석). 대상이 활성 체크아웃 머신이면 창의 것이 이미 듣는다 — 부르는 쪽이 거른다. */
-function TargetPrompts({ machine }: { machine: string }) {
-  const workspace = useEditorWorkspace();
-  const conn = useCheckoutHost(machine);
-  const name = useMachineName()(machine);
-  if (conn.projectId === undefined) return null;
-  return (
-    <HostConnectionProvider connection={conn}>
-      <GitPrompts
-        projectId={conn.projectId}
-        workspace={workspace}
-        machine={name}
-        machineId={machine}
-      />
-    </HostConnectionProvider>
-  );
+/**
+ * 대상 머신을 쓴다 — 확인 · 보내기 · 되돌리기 동안 그 링크를 쥔다(머리 주석). 듣기는 창의 `MemberGitPrompts` 가 그 링크로 한다 — 여기서
+ * 또 들으면 한 질문에 다이얼로그가 둘 뜬다(M7-27). 활성 체크아웃 머신은 부르는 쪽이 거른다.
+ */
+function TargetHold({ machine }: { machine: string }) {
+  useCheckoutHost(machine);
+  return null;
 }
 
 // ── 끝 ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -521,8 +518,8 @@ export function GitSendFeature() {
   const [stage, setStage] = useState<Stage>();
   /**
    * 되돌리는 중인 대상 머신(겹치면 여럿). 되돌리기(`git.reset` keep)는 작업 트리 쓰기라 대상 Host 가 그 프로젝트의 `git.prompts` 를
-   * 듣는 창에 미저장 확인을 묻는다 — 듣는 창이 없으면 `2006` 으로 하지 않는다(M7-17 리뷰 B1). 그래서 되돌리기가 끝날 때까지 그 머신의
-   * 듣기(`TargetPrompts`)를 둔다. 보내기의 듣기와 같은 수명 규칙이다(확인 · 보내기 동안).
+   * 듣는 창에 미저장 확인을 묻는다 — 듣는 창이 없으면 `2006` 으로 하지 않는다(M7-17 리뷰 B1). 그래서 되돌리기가 끝날 때까지 그 머신을
+   * 쓴다(`TargetHold` — 링크가 붙어 있으니 창의 `MemberGitPrompts` 가 듣는다). 보내기와 같은 수명 규칙이다(확인 · 보내기 동안).
    */
   const [undoing, setUndoing] = useState<readonly string[]>([]);
   useStatusBarItem({ id: "gitSend", ...STATUS_SLOTS.gitSend, component: SendProgressItem });
@@ -664,7 +661,8 @@ export function GitSendFeature() {
     notify({ ...text, ...(buttons.length > 0 && { actions: buttons }) });
   };
 
-  // 대상 머신의 `git.prompts` 듣기 — 확인 · 보내기 동안의 대상과 되돌리는 중인 대상. 활성 체크아웃 머신은 창의 것이 이미 듣는다.
+  // 대상 머신 쥐기 — 확인 · 보내기 동안의 대상과 되돌리는 중인 대상(그동안 창의 `MemberGitPrompts` 가 그 머신을 듣는다). 활성
+  // 체크아웃 머신은 창의 것이 이미 쓴다.
   const listening = [
     ...new Set([
       ...(stage && stage.kind !== "pick" ? [stage.plan.target.machine] : []),
@@ -692,7 +690,7 @@ export function GitSendFeature() {
         />
       )}
       {listening.map((machine) => (
-        <TargetPrompts key={machine} machine={machine} />
+        <TargetHold key={machine} machine={machine} />
       ))}
       <TargetMachineProvider machine={undoMachine ?? LOCAL_MACHINE}>
         {dialogs.element}

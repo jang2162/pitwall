@@ -41,6 +41,12 @@ const fake = vi.hoisted(() => ({
   lastTarget: null as unknown,
   /** `bundle.setLastSendTarget` 의 파라미터. */
   setLast: [] as unknown[],
+  /** `remote.hosts.list` 가 보이는 mini 의 링크 상태 — 다른 누가(에이전트 세션) 붙여 둔 링크면 `connected`(M7-27). */
+  miniStatus: { state: "disconnected", byUser: false, error: null } as Record<string, unknown>,
+  /** 창이 연 `remote.connect`(링크 쥐기)의 수. */
+  connects: 0,
+  /** Host 범위 연결의 구독자에게 이벤트를 보낸다(`remote.status`). */
+  emit: [] as ((topic: string, payload: unknown) => void)[],
 }));
 
 vi.mock("../../tauri-transport", async () => {
@@ -148,7 +154,7 @@ vi.mock("../../tauri-transport", async () => {
                   port: null,
                   source: "sshConfig",
                   machine: MINI_ID,
-                  status: { state: "disconnected", byUser: false, error: null },
+                  status: fake.miniStatus,
                   lastLink: null,
                 },
               ],
@@ -156,6 +162,7 @@ vi.mock("../../tauri-transport", async () => {
             });
           case "remote.connect": {
             if (machine !== "local") break;
+            fake.connects += 1;
             const streamId = next++;
             reply({ streamId });
             return send({
@@ -248,8 +255,19 @@ vi.mock("../../tauri-transport", async () => {
                 documentation: false,
               })),
             });
-          case "events.subscribe":
-            return reply({ subscriptionId: next++ });
+          case "events.subscribe": {
+            const subscriptionId = next++;
+            const sub = params as { projectId?: string; topics: string[] };
+            if (scope.kind === "host")
+              fake.emit.push((topic, payload) => {
+                if (!sub.topics.includes(topic)) return;
+                send({
+                  method: "events.event",
+                  params: { subscriptionId, projectId: null, topic, payload },
+                });
+              });
+            return reply({ subscriptionId });
+          }
           case "events.unsubscribe":
             return reply(null);
         }
@@ -305,6 +323,9 @@ beforeEach(() => {
   ]);
   fake.lastTarget = null;
   fake.setLast = [];
+  fake.miniStatus = { state: "disconnected", byUser: false, error: null };
+  fake.connects = 0;
+  fake.emit = [];
   activeWorktreeStore.setState({ top: undefined });
   resetWindowFileTree();
   localStorage.clear();
@@ -418,6 +439,8 @@ it("names both real machines in the confirmation and writes only through the tar
   expect(to.dataset.machine).toBe(MINI);
   expect(to.textContent).toContain("mini");
   expect(dialog.querySelector("h2")?.textContent).toContain("feat");
+  // 훅 문장은 가져오기에만 싣는다(M7-27 · B11 — 사람의 보내기는 M7-17 판단 그대로).
+  expect(dialog.querySelector("[data-send-note=hooks]")).toBeNull();
   // 원본의 커밋 안 한 변경 · 대상에서 도는 실행을 알린다(막지 않는다).
   expect(dialog.querySelector("[data-send-note=uncommitted]")).not.toBeNull();
   expect(dialog.querySelector("[data-send-note=busy]")?.textContent).toContain(
@@ -544,6 +567,12 @@ it("asks about the remote checkout's unsaved document when receiving into it", a
   expect(confirm()!.querySelector<HTMLElement>("[data-send-side=대상]")!.dataset.machine).toBe(
     MINI,
   );
+  // 가져오기 확인은 받은 커밋의 추적 훅이 대상 머신에서 돈다고 말한다 — 에이전트 승인 화면의 「Git hooks」 와 같은 문장(M7-27 · B11).
+  const hooks = confirm()!.querySelector<HTMLElement>("[data-send-note=hooks]");
+  expect(hooks?.dataset.machine).toBe(MINI);
+  expect(hooks?.textContent).toBe(
+    "mini 의 git 이 가져오기 · 전환 · fast-forward 하며 그 저장소의 훅을 돌린다. core.hooksPath 가 작업 트리 안을 가리키면 그것은 가져오는 커밋에 딸려 온 훅이다",
+  );
   await act(async () => go.click());
   // 맞추기가 바꿀 `src/main.rs` 는 그 머신의 미저장 문서다 — 묻는다.
   await vi.waitFor(() =>
@@ -651,4 +680,95 @@ it("opens Run There and Terminal There on the target checkout", async () => {
     ["run.chooseIn", { checkout: { machine: MINI, worktree: null } }],
     ["terminal.newTabIn", { checkout: { machine: MINI, worktree: null } }],
   ]);
+});
+
+// ── 활성이 아닌 다른 머신 멤버의 git 질문(18-m7-plan M7-27 · A1) ──────────────────────────────────────────────────────────────
+// 에이전트의 `checkout_send` 가 활성이 아닌 원격 체크아웃(mini)으로 보내면 그 머신 Host 의 `apply` 가 mini 프로젝트를 듣는 창에
+// 미저장 확인을 묻는다. 창은 활성 체크아웃과 무관하게 붙어 있는 다른 머신 멤버마다 듣는다 — 링크를 쥐지 않는다(D56).
+
+/** mini 의 링크를 다른 누가(에이전트 세션) 붙여 두었다 · 떼었다 — `remote.status` 로 알린다. */
+async function miniLink(state: "connected" | "disconnected") {
+  fake.miniStatus =
+    state === "connected" ? { state, machine: MINI } : { state, byUser: false, error: null };
+  await act(async () => {
+    for (const emit of fake.emit) emit("remote.status", { name: "mini", status: fake.miniStatus });
+  });
+  await settle();
+}
+
+it("listens to a linked member machine that is not active, without holding its link, and stops when the link goes", async () => {
+  await mount();
+  await settle();
+  expect(mini.listeners()).toBe(0);
+  // 에이전트 세션이 mini 링크를 붙였다 — 창은 쥐지 않고 듣기만 한다.
+  await miniLink("connected");
+  await vi.waitFor(() => expect(mini.listeners()).toBe(1));
+  expect(fake.connects).toBe(0);
+  // 열린 mini 문서가 없다 — 묻지 않고 진행으로 답한다(답은 mini 로 간다).
+  expect(await mini.ask(["src/main.rs"])).toEqual({ kind: "proceed" });
+  // 링크가 떨어지면 그 연결도 닫는다.
+  await miniLink("disconnected");
+  await vi.waitFor(() => expect(mini.listeners()).toBe(0));
+});
+
+it("asks, in a window whose active checkout is local, about an unsaved document of the linked member and answers that machine", async () => {
+  await mount();
+  // 이 머신의 같은 경로 문서를 고쳐 둔다 — mini 의 질문에 걸리면 안 된다(머신 접두로 가른다).
+  await act(
+    async () => void openTab(dock!, { path: FILE, worktree: checkoutKey({ machine: "local" }) }),
+  );
+  const localView = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>(".cm-editor")]
+      .map((e) => EditorView.findFromDOM(e)!)
+      .find((v) => v.state.doc.toString().includes("local text"));
+    expect(found).toBeDefined();
+    return found!;
+  });
+  await act(async () =>
+    localView.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
+  );
+  await miniLink("connected");
+  await vi.waitFor(() => expect(mini.listeners()).toBe(1));
+  expect(await mini.ask(["src/main.rs"])).toEqual({ kind: "proceed" });
+  expect(document.querySelector("[data-testid=unsaved-dialog]")).toBeNull();
+
+  // mini 의 같은 경로 문서를 고쳐 둔다 — 이제 묻는다. [취소] 는 mini 의 그 질문에 `cancel` 로 간다.
+  await act(
+    async () =>
+      void openTab(dock!, { path: qualify(MINI, FILE), worktree: checkoutKey({ machine: MINI }) }),
+  );
+  const remoteView = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>(".cm-editor")]
+      .map((e) => EditorView.findFromDOM(e)!)
+      .find((v) => v.state.doc.toString().includes("remote text"));
+    expect(found).toBeDefined();
+    return found!;
+  });
+  await act(async () =>
+    remoteView.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
+  );
+  await settle();
+  // 탭이 mini 를 써도(링크를 쥔다) 듣기는 하나다.
+  expect(mini.listeners()).toBe(1);
+  const answer = mini.ask(["src/main.rs"]);
+  const dialog = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-testid=unsaved-dialog]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  const cancel = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.textContent === "취소",
+  )!;
+  await act(async () => cancel.click());
+  await expect(answer).resolves.toEqual({ kind: "cancel" });
+  expect(local.listeners()).toBe(1);
+});
+
+it("does not listen twice to the active member machine", async () => {
+  await miniLink("connected");
+  await mount();
+  await push({ worktree: checkoutKey({ machine: MINI }), file: qualify(MINI, FILE) });
+  await vi.waitFor(() => expect(mini.listeners()).toBe(1));
+  await settle();
+  expect(mini.listeners()).toBe(1);
 });
