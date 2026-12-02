@@ -3,7 +3,12 @@
 //! registry 산출물(M4-03)이 쓰고, 설치기(M4-04)가 같은 규칙 위에 넓힌다 — [`Fetcher::download`] 는 파일로 흘려 쓰며 SHA-256 을
 //! 함께 세고, 설치용 클라이언트([`Fetcher::for_install`])는 전체 시한 대신 쉬는 시간 시한을 둔다(수백 MB 를 받는 동안 끊지 않게).
 //! 받은 바이트는 미신뢰다 — 해시 확인은 부르는 쪽이 한다.
+//!
+//! 리다이렉트는 reqwest 에 맡기지 않고 직접 따라간다 — 주소마다(첫 주소와 리다이렉트 마다) 「HTTPS 만」 과 호출별 허용 호스트
+//! ([`Fetcher::only_hosts`])를 보고, 거절한 주소에는 요청을 보내지 않는다. reqwest 의 리다이렉트 정책은 클라이언트에 하나라
+//! 호출마다 다른 호스트 목록을 둘 수 없다(M7-34).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -20,6 +25,8 @@ pub enum FetchError {
     TooManyRedirects,
     /// `https://` 가 아니다(리다이렉트 대상 포함).
     Insecure(String),
+    /// 호출이 정한 허용 호스트([`Fetcher::only_hosts`]) 밖이다(리다이렉트 대상 포함). 그 호스트.
+    HostNotAllowed(String),
     /// 상한을 넘었다.
     TooLarge { limit: usize },
     /// 2xx 가 아닌 답.
@@ -35,6 +42,12 @@ impl std::fmt::Display for FetchError {
         match self {
             FetchError::TooManyRedirects => write!(f, "more than {MAX_REDIRECTS} redirects"),
             FetchError::Insecure(url) => write!(f, "refusing a non-https URL: {url}"),
+            FetchError::HostNotAllowed(host) => {
+                write!(
+                    f,
+                    "refusing {host}, which is not one of the known hosts for this download"
+                )
+            }
             FetchError::TooLarge { limit } => write!(f, "response is larger than {limit} bytes"),
             FetchError::Status(code) => write!(f, "server answered {code}"),
             FetchError::Network(e) => write!(f, "network error: {e}"),
@@ -48,10 +61,14 @@ impl std::error::Error for FetchError {}
 /// 리다이렉트를 따라가는 횟수의 상한.
 pub const MAX_REDIRECT_HOPS: usize = MAX_REDIRECTS;
 
+/// 호출별 허용 호스트 검사([`Fetcher::only_hosts`]): 받을 주소(첫 주소 · 리다이렉트 대상)를 받아 허용이면 참.
+pub type HostCheck = Arc<dyn Fn(&reqwest::Url) -> bool + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Fetcher {
     client: reqwest::Client,
     loopback_http: bool,
+    hosts: Option<HostCheck>,
 }
 
 /// `https://` 이거나, 시험에서만 `http://127.0.0.1`.
@@ -111,16 +128,6 @@ impl Fetcher {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
-        let policy = reqwest::redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() > MAX_REDIRECTS {
-                attempt.error(FetchError::TooManyRedirects)
-            } else if !allowed(attempt.url(), loopback_http) {
-                let url = attempt.url().to_string();
-                attempt.error(FetchError::Insecure(url))
-            } else {
-                attempt.follow()
-            }
-        });
         let mut builder = reqwest::Client::builder();
         if loopback_http {
             // 시험의 가짜 서버(127.0.0.1)에 사람 · CI 의 프록시 설정이 끼지 않게.
@@ -136,13 +143,71 @@ impl Fetcher {
         };
         let client = builder
             .user_agent(concat!("pitwall/", env!("CARGO_PKG_VERSION")))
-            .redirect(policy)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| FetchError::Network(e.to_string()))?;
         Ok(Fetcher {
             client,
             loopback_http,
+            hosts: None,
         })
+    }
+
+    /// 같은 클라이언트로, 받을 주소마다(첫 주소 · 리다이렉트 대상) `check` 가 허락한 호스트만 받는 받기. 거절하면
+    /// [`FetchError::HostNotAllowed`] 이고 그 주소에는 요청을 보내지 않는다.
+    pub fn only_hosts(&self, check: HostCheck) -> Fetcher {
+        Fetcher {
+            hosts: Some(check),
+            ..self.clone()
+        }
+    }
+
+    /// 주소 하나를 보낸다 — 리다이렉트(301 · 302 · 303 · 307 · 308)는 상한([`MAX_REDIRECTS`])까지 따라가며, 보내기 전마다 주소를
+    /// 검사한다. 답의 상태는 부르는 쪽이 본다.
+    async fn send(&self, url: &str, accept: Option<&str>) -> Result<reqwest::Response, FetchError> {
+        let mut current =
+            reqwest::Url::parse(url).map_err(|_| FetchError::Insecure(url.to_owned()))?;
+        let mut redirects = 0;
+        loop {
+            if !allowed(&current, self.loopback_http) {
+                return Err(FetchError::Insecure(if redirects == 0 {
+                    url.to_owned()
+                } else {
+                    current.to_string()
+                }));
+            }
+            if let Some(check) = &self.hosts
+                && !check(&current)
+            {
+                return Err(FetchError::HostNotAllowed(
+                    current.host_str().unwrap_or_default().to_owned(),
+                ));
+            }
+            let mut request = self.client.get(current.clone());
+            if let Some(accept) = accept {
+                request = request.header("Accept", accept);
+            }
+            let response = request.send().await.map_err(|e| classify(&e))?;
+            let follow = matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308);
+            let Some(location) = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .filter(|_| follow)
+            else {
+                return Ok(response);
+            };
+            if redirects >= MAX_REDIRECTS {
+                return Err(FetchError::TooManyRedirects);
+            }
+            current = location
+                .to_str()
+                .ok()
+                .and_then(|l| current.join(l).ok())
+                .ok_or_else(|| {
+                    FetchError::Network("a redirect without a usable Location".into())
+                })?;
+            redirects += 1;
+        }
     }
 
     /// `url` 을 받아 바이트로. `limit` 을 넘으면 받다가 멈춘다.
@@ -152,15 +217,7 @@ impl Fetcher {
         limit: usize,
         accept: Option<&str>,
     ) -> Result<Vec<u8>, FetchError> {
-        let parsed = reqwest::Url::parse(url).map_err(|_| FetchError::Insecure(url.to_owned()))?;
-        if !allowed(&parsed, self.loopback_http) {
-            return Err(FetchError::Insecure(url.to_owned()));
-        }
-        let mut request = self.client.get(parsed);
-        if let Some(accept) = accept {
-            request = request.header("Accept", accept);
-        }
-        let mut response = request.send().await.map_err(|e| classify(&e))?;
+        let mut response = self.send(url, accept).await?;
         let status = response.status();
         if !status.is_success() {
             return Err(FetchError::Status(status.as_u16()));
@@ -200,16 +257,7 @@ impl Fetcher {
         mut progress: impl FnMut(u64),
     ) -> Result<Downloaded, FetchError> {
         use std::io::Write as _;
-        let parsed = reqwest::Url::parse(url).map_err(|_| FetchError::Insecure(url.to_owned()))?;
-        if !allowed(&parsed, self.loopback_http) {
-            return Err(FetchError::Insecure(url.to_owned()));
-        }
-        let mut response = self
-            .client
-            .get(parsed)
-            .send()
-            .await
-            .map_err(|e| classify(&e))?;
+        let mut response = self.send(url, None).await?;
         let status = response.status();
         if !status.is_success() {
             return Err(FetchError::Status(status.as_u16()));
@@ -249,7 +297,7 @@ enum Timeouts {
     Idle(Duration),
 }
 
-/// 리다이렉트 정책이 낸 [`FetchError::Insecure`] 를 꺼낸다.
+/// reqwest 오류 안에 [`FetchError`] 가 있으면 그것, 아니면 네트워크 오류.
 fn classify(e: &reqwest::Error) -> FetchError {
     let mut source: Option<&dyn std::error::Error> = Some(e);
     while let Some(s) = source {

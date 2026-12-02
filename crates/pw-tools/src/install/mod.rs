@@ -194,10 +194,25 @@ pub(crate) type AfterDownload = Arc<dyn Fn(&Path) + Send + Sync>;
 #[derive(Clone)]
 struct TestNetwork {
     fetcher: Fetcher,
-    /// 정의의 `https://<앞>` 을 가짜 서버로 바꾼다.
-    rewrite: (String, String),
+    /// 정의의 `https://<앞>` 을 가짜 서버로 바꾼다(앞에서부터 처음 맞는 것). 받기의 허용 호스트 검사는 거꾸로 바꿔 본다.
+    rewrite: Vec<(String, String)>,
     /// 받기를 마친 뒤 · 풀기 전에 받은 파일 경로로 부른다(리뷰 F5 시험 — 그 사이에 파일을 바꾼다).
     after_download: Option<AfterDownload>,
+}
+
+/// 시험의 주소 바꾸기: 정의 → 가짜 서버(`back` 이면 가짜 서버 → 정의). 맞는 짝이 없으면 `None`.
+#[cfg(test)]
+fn test_rewrite(pairs: &[(String, String)], url: &str, back: bool) -> Option<String> {
+    pairs.iter().find_map(|(definition, server)| {
+        let (from, to) = if back {
+            (server, definition)
+        } else {
+            (definition, server)
+        };
+        url.strip_prefix(from.as_str())
+            .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            .map(|rest| format!("{to}{rest}"))
+    })
 }
 
 fn now_ms() -> u64 {
@@ -272,9 +287,18 @@ impl ToolsInstaller {
     pub(crate) fn with_test_network(mut self, fetcher: Fetcher, rewrite: (String, String)) -> Self {
         self.test = Some(TestNetwork {
             fetcher,
-            rewrite,
+            rewrite: vec![rewrite],
             after_download: None,
         });
+        self
+    }
+
+    /// 시험: 정의의 `from`(예: `https://cdn.fake.test`)을 다른 가짜 서버 `to` 로도 바꾼다.
+    #[cfg(test)]
+    pub(crate) fn with_test_alias(mut self, from: &str, to: &str) -> Self {
+        if let Some(t) = &mut self.test {
+            t.rewrite.push((from.to_owned(), to.to_owned()));
+        }
         self
     }
 
@@ -347,11 +371,30 @@ impl ToolsInstaller {
     fn fetch_url(&self, url: &str) -> String {
         #[cfg(test)]
         if let Some(t) = &self.test
-            && let Some(rest) = url.strip_prefix(&t.rewrite.0)
+            && let Some(out) = test_rewrite(&t.rewrite, url, false)
         {
-            return format!("{}{rest}", t.rewrite.1);
+            return out;
         }
         url.to_owned()
+    }
+
+    /// 고정하지 않는 번들(결정 D86)의 받기가 따라갈 수 있는 호스트: 첫 주소와 리다이렉트 마다 `unpinned::host_allowed`. 고정 해시가
+    /// 있는 번들은 걸지 않는다 — 받은 바이트를 고정 해시가 보므로 어느 호스트에서 왔든 다른 파일은 설치되지 않는다.
+    fn host_check(&self, name: &str) -> crate::fetch::HostCheck {
+        let name = name.to_owned();
+        #[cfg(test)]
+        let rewrite = self
+            .test
+            .as_ref()
+            .map(|t| t.rewrite.clone())
+            .unwrap_or_default();
+        Arc::new(move |url: &url::Url| {
+            #[cfg(test)]
+            if let Some(original) = test_rewrite(&rewrite, url.as_str(), true) {
+                return crate::unpinned::host_allowed(&name, &original);
+            }
+            crate::unpinned::host_allowed(&name, url.as_str())
+        })
     }
 
     /// 이 기기에서 그 패키지가 받을 것 · 실행할 것과 그 확인 값.
@@ -921,7 +964,12 @@ impl ToolsInstaller {
         dir: &Path,
     ) -> Result<(Vec<FetchedFile>, ToolChecksum), RpcError> {
         let name = &plan.resolved.name;
-        let fetcher = self.fetcher().map_err(|e| failed("download", name, e))?;
+        let mut fetcher = self.fetcher().map_err(|e| failed("download", name, e))?;
+        // 배포처 체크섬으로 받는 번들(결정 D86)은 정의의 주소뿐 아니라 리다이렉트 마다 허용 호스트를 본다(M7-34 — 리다이렉트를 따라간
+        // 서버가 파일과 체크섬을 함께 내면 대조가 지나므로).
+        if plan.checksum == ToolChecksum::Vendor {
+            fetcher = fetcher.only_hosts(self.host_check(name));
+        }
         let downloads = dir.parent().unwrap_or(dir).join(format!(
             ".download-{}-{}",
             layout::version_dir_name(&plan.resolved.version),
@@ -966,6 +1014,14 @@ impl ToolsInstaller {
                 })
                 .await
                 .map_err(|e| match e {
+                    FetchError::HostNotAllowed(host) => failed(
+                        "download",
+                        name,
+                        format!(
+                            "the download of {} was redirected to {host}, which is not one of this tool's known hosts — not installing",
+                            f.name
+                        ),
+                    ),
                     FetchError::TooLarge { .. } => failed(
                         "download",
                         name,

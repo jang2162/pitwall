@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::fetch::sha256_hex;
-use crate::methods::{ToolsRegistrySearchParams, get_in, search_in, status_of};
+use crate::methods::{ToolsRegistrySearchParams, get_cached, get_in, search_in, status_of};
 use crate::pinned::PinnedRegistry;
 use crate::target::ToolTarget;
 use crate::test_http::{FakeServer, Reply, zip_of};
@@ -799,4 +799,40 @@ async fn the_pinned_cache_is_not_a_latest_registry() {
     let r2 = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
     r2.ensure_for("kotlin-lsp").await;
     assert!(r2.installable_index("kotlin-lsp").is_err());
+}
+
+/// M7-34(kotlin-unpin-review R4): `tools.registry.get` 은 읽기 등급이라 최신 registry 받기를 기다리지 않는다 — 앱을 다시 띄운 뒤에도
+/// 마지막으로 받은 최신 판의 캐시(디스크)로 답하고, 받기(하루가 지나 다시 볼 때)는 뒤에서 돈다. 받기 서버가 답하지 않아도 곧 답한다.
+#[tokio::test]
+async fn get_answers_the_unpinned_bundle_from_the_cache_without_waiting_for_the_network() {
+    let f = Fixture::new().await;
+    let tag = "2026-12-01-fresh-tag";
+    serve_latest(&f, tag, &latest_json_with_new_versions());
+    let pinned_json = registry_json("pinned-marker");
+    let pinned_zip = zip_of(&[("registry.json", &pinned_json)]);
+    // 한 번 받아 캐시(`latest.json` 과 그 판)를 남긴다.
+    let first = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    first.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+
+    // 하루가 지났고(다시 볼 때다) 받기 서버는 답하지 않는다. 앱을 다시 띄운 Host 의 첫 조회.
+    f.advance(Duration::from_secs(25 * 3600));
+    f.server.route("/api/latest", Reply::Hang);
+    let r = f.registry(RegistryMode::Pinned, &pinned_zip, &pinned_json, None);
+    let detail = tokio::time::timeout(Duration::from_secs(10), get_cached(&r, "kotlin-lsp"))
+        .await
+        .expect("answers without waiting for the latest registry")
+        .unwrap();
+    assert_eq!(
+        detail.registry_version, tag,
+        "answered from the cached latest registry"
+    );
+    // 받기는 뒤에서 시작했다(답하지 않는 서버에 닿았다).
+    for _ in 0..200 {
+        if f.server.hits("/api/latest") == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(f.server.hits("/api/latest"), 2);
 }

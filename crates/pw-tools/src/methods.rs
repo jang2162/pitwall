@@ -242,15 +242,7 @@ pub fn register(router: &mut Router, registry: Arc<ToolsRegistry>) {
             ToolsRegistryGetMethod,
             move |_ctx, params: ToolsRegistryGetParams| {
                 let r = Arc::clone(&registry);
-                async move {
-                    // 읽기 등급이라 최신 registry 받기(고정하지 않는 번들)를 기다리지 않는다 — 뒤에서 받고 지금 판으로 답한다(리뷰 권고).
-                    r.ensure().await;
-                    if r.pinned().is_unpinned(&params.name) {
-                        let (bg, name) = (Arc::clone(&r), params.name.clone());
-                        tokio::spawn(async move { bg.ensure_for(&name).await });
-                    }
-                    get_in(&r, &params.name)
-                }
+                async move { get_cached(&r, &params.name).await }
             },
         );
 }
@@ -344,6 +336,18 @@ pub fn search_in(
         .map(|p| summary(r, p, target))
         .collect();
     Ok(ToolsRegistrySearch { items, truncated })
+}
+
+/// `tools.registry.get` 의 답. 읽기 등급(Mobile · Readonly 포함)이라 네트워크를 기다리지 않는다 — 고정하지 않는 번들(결정 D86)은
+/// 마지막으로 받은 최신 판의 캐시(디스크)로 답하고 최신 registry 받기는 뒤로 돌린다(M7-34, 리뷰 권고 kotlin-unpin R4).
+pub async fn get_cached(r: &Arc<ToolsRegistry>, name: &str) -> Result<ToolPackageDetail, RpcError> {
+    r.ensure().await;
+    if r.pinned().is_unpinned(name) {
+        r.load_unpinned_cache().await;
+        let (bg, name) = (Arc::clone(r), name.to_owned());
+        tokio::spawn(async move { bg.ensure_for(&name).await });
+    }
+    get_in(r, name)
 }
 
 pub fn get_in(r: &ToolsRegistry, name: &str) -> Result<ToolPackageDetail, RpcError> {

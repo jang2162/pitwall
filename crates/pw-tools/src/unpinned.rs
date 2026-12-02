@@ -12,8 +12,10 @@
 //! 대조값을 얻는 곳은 [`expected_sha256`] 하나다. 더 강한 출처(서명 · 다른 서버의 값)로 바꿀 때는 이 함수만 바꾼다.
 //!
 //! 고정하지 않아도 되는 패키지와 그 정의가 받을 수 있는 호스트는 [`ALLOWED`] 가 정한다(리뷰 권고 — D86 이 허락한 범위 밖으로
-//! 넓어지지 않게, 받은 최신 registry 가 주소를 다른 호스트로 바꾸면 그 판을 설치하지 않게). 리다이렉트는 받기 규칙(HTTPS 만)을
-//! 따른다 — 이 목록은 정의의 주소만 본다(관측된 리다이렉트 대상 `download-cdn.jetbrains.com` 도 목록에 둔다, 확인 2026-12-01).
+//! 넓어지지 않게, 받은 최신 registry 가 주소를 다른 호스트로 바꾸면 그 판을 설치하지 않게). 정의의 주소뿐 아니라 받기(파일과
+//! `.sha256`)의 **리다이렉트 마다** 그 호스트를 이 목록으로 본다 — 설치기가 받기에 호출별 허용 호스트를 건다
+//! ([`crate::fetch::Fetcher::only_hosts`], M7-34). 관측된 리다이렉트 대상 `download-cdn.jetbrains.com` 이 목록에 있다(확인
+//! 2026-12-01).
 
 use crate::fetch::{FetchError, Fetcher};
 
@@ -26,7 +28,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ),
     // 설치기 시험의 가짜 패키지(가짜 서버 주소).
     #[cfg(test)]
-    ("demo", &["fake.test"]),
+    ("demo", &["fake.test", "cdn.fake.test"]),
 ];
 
 /// `name` 이 고정하지 않아도 되는 패키지면 그 호스트 목록.
@@ -68,6 +70,9 @@ pub async fn expected_sha256(fetcher: &Fetcher, url: &str) -> Result<String, Str
         .map_err(|e| match e {
             FetchError::Status(code) => format!(
                 "the distributor publishes no checksum for this file ({checksum_url}: HTTP {code}) — not installing"
+            ),
+            FetchError::HostNotAllowed(host) => format!(
+                "the distributor's checksum ({checksum_url}) was redirected to {host}, which is not one of this tool's known hosts — not installing"
             ),
             e => format!(
                 "could not get the distributor's checksum ({checksum_url}: {e}) — not installing; check the network and try again"

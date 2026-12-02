@@ -267,10 +267,24 @@ impl Fx {
         limits: Limits,
         after_download: Option<AfterDownload>,
     ) -> Arc<ToolsInstaller> {
+        self.installer_aliased(registry, limits, after_download, &[])
+    }
+
+    /// 정의의 다른 호스트(`aliases` 의 앞 — 예: `https://cdn.fake.test`)도 가짜 서버(뒤)로 바꾸는 설치기.
+    pub fn installer_aliased(
+        &self,
+        registry: Arc<ToolsRegistry>,
+        limits: Limits,
+        after_download: Option<AfterDownload>,
+        aliases: &[(&str, &str)],
+    ) -> Arc<ToolsInstaller> {
         let mut installer = ToolsInstaller::with_limits(registry, limits).with_test_network(
             Fetcher::for_install_loopback_tests(),
             (FAKE.to_owned(), self.server.base.clone()),
         );
+        for (from, to) in aliases {
+            installer = installer.with_test_alias(from, to);
+        }
         if let Some(hook) = after_download {
             installer = installer.with_after_download(hook);
         }

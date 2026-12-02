@@ -1,5 +1,6 @@
 //! 받기(HTTPS 만 · 리다이렉트 · 크기 · 시한) · zip 풀기(폴더 밖 이름 · 링크 · 폭탄) · `checksums.txt` · 태그 꼴.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -62,6 +63,51 @@ async fn fetch_refuses_non_https_urls_and_redirects() {
     assert_eq!(
         f.get(&server.url("/missing"), 1024, None).await,
         Err(FetchError::Status(404))
+    );
+}
+
+/// M7-34: 호출별 허용 호스트(`Fetcher::only_hosts`)는 첫 주소와 리다이렉트 마다 보고, 거절한 주소에는 요청을 보내지 않는다. 허용
+/// 안의 다른 호스트로의 리다이렉트는 따라간다. 걸지 않은 받기는 그대로다.
+#[tokio::test]
+async fn only_hosts_checks_every_redirect_before_sending() {
+    let (a, b, c) = (
+        FakeServer::start().await,
+        FakeServer::start().await,
+        FakeServer::start().await,
+    );
+    b.route("/ok", Reply::Body(b"from b".to_vec()));
+    c.route("/ok", Reply::Body(b"from c".to_vec()));
+    a.route("/to-b", Reply::Redirect(b.url("/ok")));
+    a.route("/to-c", Reply::Redirect(c.url("/ok")));
+    let allowed: Vec<String> = [&a, &b].iter().map(|s| s.base.clone()).collect();
+    let check: crate::fetch::HostCheck = Arc::new(move |u: &reqwest::Url| {
+        let origin = u.origin().ascii_serialization();
+        allowed.contains(&origin)
+    });
+    let plain = Fetcher::for_loopback_tests();
+    let only = plain.only_hosts(check);
+    assert_eq!(
+        only.get(&a.url("/to-b"), 1024, None).await.unwrap(),
+        b"from b"
+    );
+    assert!(matches!(
+        only.get(&a.url("/to-c"), 1024, None).await,
+        Err(FetchError::HostNotAllowed(_))
+    ));
+    assert!(matches!(
+        only.get(&c.url("/ok"), 1024, None).await,
+        Err(FetchError::HostNotAllowed(_))
+    ));
+    let mut file = tempfile::tempfile().unwrap();
+    assert!(matches!(
+        only.download(&a.url("/to-c"), &mut file, 1024, |_| {})
+            .await,
+        Err(FetchError::HostNotAllowed(_))
+    ));
+    assert_eq!(c.total(), 0, "nothing is sent to a refused host");
+    assert_eq!(
+        plain.get(&a.url("/to-c"), 1024, None).await.unwrap(),
+        b"from c"
     );
 }
 

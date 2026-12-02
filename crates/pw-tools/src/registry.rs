@@ -76,6 +76,9 @@ pub struct ToolsRegistry {
     unpinned_index: RwLock<Option<Arc<Index>>>,
     /// 그 최신 판을 마지막으로 받아 본 (때, 성공). 잠금이 받기를 하나로 줄 세운다.
     unpinned_refresh: tokio::sync::Mutex<Option<(SystemTime, bool)>>,
+    /// 디스크에서 읽은 그 최신 판의 캐시를 마지막으로 확인한 때(`latest.json` 의 `checkedAtMs`). 잠금은 디스크 읽기만 줄 세운다 —
+    /// 받기(네트워크)를 기다리지 않고 캐시로 답하는 길([`Self::load_unpinned_cache`])이 받기의 잠금을 잡지 않게.
+    unpinned_disk: tokio::sync::Mutex<Option<u64>>,
     clock: Clock,
 }
 
@@ -106,6 +109,7 @@ impl ToolsRegistry {
             state: Mutex::new(RefreshState::default()),
             unpinned_index: RwLock::new(None),
             unpinned_refresh: tokio::sync::Mutex::new(None),
+            unpinned_disk: tokio::sync::Mutex::new(None),
             clock: Arc::new(SystemTime::now),
         }
     }
@@ -209,30 +213,48 @@ impl ToolsRegistry {
         }
     }
 
+    /// 고정하지 않는 번들이 쓸 최신 판을 아직 들고 있지 않으면, 마지막으로 받은 최신 판의 캐시(`latest.json` 의 판)를 읽는다 —
+    /// 디스크만, 네트워크를 쓰지 않는다(받는 중이어도 기다리지 않는다). 읽기 등급의 조회(`tools.registry.get`)가 앱을 다시 띄운 뒤
+    /// 에도 받기를 기다리지 않고 캐시로 답하게 한다(M7-34).
+    pub async fn load_unpinned_cache(&self) {
+        let Some(host) = self.host.get().cloned() else {
+            return;
+        };
+        let mut checked = self.unpinned_disk.lock().await;
+        if self.unpinned_index.read().unwrap().is_some() {
+            return;
+        }
+        let cache = host.cache.clone();
+        let loaded = tokio::task::spawn_blocking(move || {
+            let state = cache.latest_state()?;
+            cache.load(&state.version).ok().map(|index| (state, index))
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some((state, index)) = loaded {
+            let mut slot = self.unpinned_index.write().unwrap();
+            // 그 사이에 받은 판이 있으면 그것을 둔다.
+            if slot.is_none() {
+                *slot = Some(Arc::new(index));
+                *checked = Some(state.checked_at_ms);
+            }
+        }
+    }
+
     async fn refresh_unpinned(&self) {
         let Some(host) = self.host.get().cloned() else {
             return;
         };
         let mut last = self.unpinned_refresh.lock().await;
         let now = (self.clock)();
-        if self.unpinned_index.read().unwrap().is_none() {
-            // 앱을 다시 띄운 경우: 하루 안에 본 최신 판이 캐시에 있으면 그것을 쓴다(디스크만).
-            let cache = host.cache.clone();
-            let loaded = tokio::task::spawn_blocking(move || {
-                let state = cache.latest_state()?;
-                cache.load(&state.version).ok().map(|index| (state, index))
-            })
-            .await
-            .ok()
-            .flatten();
-            if let Some((state, index)) = loaded {
-                *self.unpinned_index.write().unwrap() = Some(Arc::new(index));
-                if last.is_none()
-                    && ms(now).saturating_sub(state.checked_at_ms) < LATEST_CHECK_INTERVAL_MS
-                {
-                    *last = Some((now, true));
-                }
-            }
+        // 앱을 다시 띄운 경우: 하루 안에 본 최신 판이 캐시에 있으면 그것을 쓴다(디스크만).
+        self.load_unpinned_cache().await;
+        if last.is_none()
+            && let Some(checked_at) = *self.unpinned_disk.lock().await
+            && ms(now).saturating_sub(checked_at) < LATEST_CHECK_INTERVAL_MS
+        {
+            *last = Some((now, true));
         }
         let due = match *last {
             None => true,

@@ -2,7 +2,7 @@
 //! 설치하지 않는다(「체크섬 없음」 설치 없음). 업데이트 · 되돌리기는 다른 번들과 같다.
 
 use crate::methods::ToolChecksum;
-use crate::test_http::Reply;
+use crate::test_http::{FakeServer, Reply};
 
 use super::*;
 
@@ -338,4 +338,74 @@ async fn a_download_from_an_unknown_host_is_refused() {
     assert_eq!(err.code, code::UNSUPPORTED, "{err:?}");
     assert_eq!(err.data.as_ref().unwrap()["reason"], "host");
     assert_eq!(fx.server.total(), 0);
+}
+
+/// M7-34: 받기가 허용 호스트(`unpinned::ALLOWED`) 밖으로 리다이렉트되면 그 주소에 요청을 보내지 않고 설치하지 않는다 — 리다이렉트를
+/// 따라간 서버가 파일과 `.sha256` 을 함께 내면 배포처 체크섬 대조가 지나므로. 파일 · 체크섬 받기 둘 다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_redirect_off_the_known_hosts_is_not_installed() {
+    for redirected in ["file", "checksum"] {
+        let fx = Fx::new().await;
+        let elsewhere = FakeServer::start().await;
+        let body = demo_archive("v1");
+        // 다른 서버는 파일과 맞는 체크섬을 함께 낸다(그 서버를 믿으면 대조가 지난다).
+        elsewhere.route("/demo-1.0.0.tar.gz", Reply::Body(body.clone()));
+        elsewhere.route(
+            "/demo-1.0.0.tar.gz.sha256",
+            Reply::Body(line_for(&body, "1.0.0").into_bytes()),
+        );
+        serve(&fx, "1.0.0", &body, Some(line_for(&body, "1.0.0")));
+        let path = if redirected == "file" {
+            "/demo-1.0.0.tar.gz"
+        } else {
+            "/demo-1.0.0.tar.gz.sha256"
+        };
+        fx.server.route(path, Reply::Redirect(elsewhere.url(path)));
+        let installer = fx.installer(unpinned_registry("1.0.0"), Limits::default());
+        fx.consent(&installer, "demo");
+        let err = install(&installer).await.unwrap_err();
+        assert_eq!(err.code, code::INSTALL_FAILED, "{redirected}: {err:?}");
+        assert!(
+            err.message.contains("not one of this tool's known hosts"),
+            "{redirected}: {}",
+            err.message
+        );
+        assert_eq!(
+            elsewhere.total(),
+            0,
+            "{redirected}: nothing is sent off the known hosts"
+        );
+        assert!(fx.layout().read_record("demo").unwrap().is_none());
+        assert!(!fx.layout().version_dir("demo", "1.0.0").exists());
+    }
+}
+
+/// M7-34: 허용 호스트 안의 리다이렉트(`download.jetbrains.com` → `download-cdn.jetbrains.com` 꼴 — 여기서는 `fake.test` →
+/// `cdn.fake.test`)는 따라가 설치한다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_redirect_within_the_known_hosts_installs() {
+    let fx = Fx::new().await;
+    let cdn = FakeServer::start().await;
+    let body = demo_archive("v1");
+    cdn.route("/files/demo-1.0.0.tar.gz", Reply::Body(body.clone()));
+    cdn.route(
+        "/files/demo-1.0.0.tar.gz.sha256",
+        Reply::Body(line_for(&body, "1.0.0").into_bytes()),
+    );
+    for path in ["/demo-1.0.0.tar.gz", "/demo-1.0.0.tar.gz.sha256"] {
+        fx.server
+            .route(path, Reply::Redirect(cdn.url(&format!("/files{path}"))));
+    }
+    let installer = fx.installer_aliased(
+        unpinned_registry("1.0.0"),
+        Limits::default(),
+        None,
+        &[("https://cdn.fake.test", &cdn.base)],
+    );
+    fx.consent(&installer, "demo");
+    let result = install(&installer).await.unwrap();
+    assert_eq!(result.outcome, InstallOutcome::Installed);
+    assert_eq!(result.checksum, ToolChecksum::Vendor);
+    assert_eq!(cdn.hits("/files/demo-1.0.0.tar.gz"), 1);
+    assert_eq!(cdn.hits("/files/demo-1.0.0.tar.gz.sha256"), 1);
 }

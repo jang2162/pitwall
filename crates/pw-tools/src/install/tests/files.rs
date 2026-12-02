@@ -166,6 +166,28 @@ async fn a_redirect_to_http_fails() {
     assert!(!fx.layout().version_dir("demo", "1.0.0").exists());
 }
 
+/// M7-34: 고정 해시가 있는 번들은 리다이렉트의 호스트를 보지 않는다 — 받은 바이트를 고정 해시가 보므로 어느 호스트에서 왔든 다른
+/// 파일은 설치되지 않는다(호스트 제한은 배포처 체크섬으로 받는 번들만).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pinned_bundle_follows_a_redirect_to_another_host() {
+    let fx = Fx::new().await;
+    let mirror = crate::test_http::FakeServer::start().await;
+    let body = demo_archive("v1");
+    mirror.route("/real.tar.gz", Reply::Body(body.clone()));
+    fx.server.route(
+        "/demo-1.tar.gz",
+        Reply::Redirect(mirror.url("/real.tar.gz")),
+    );
+    let installer = fx.installer(
+        demo_registry("1.0.0", "/demo-1.tar.gz", &body, true),
+        Limits::default(),
+    );
+    fx.consent(&installer, "demo");
+    let result = install(&installer).await.unwrap();
+    assert_eq!(result.outcome, InstallOutcome::Installed);
+    assert_eq!(mirror.hits("/real.tar.gz"), 1);
+}
+
 /// ③ 받기 상한 + 1 바이트(크기를 알리는 답 · 알리지 않는 답)와 풀린 크기 상한 + 1 바이트에서 멈추고 폴더가 지워진다. 상한과 같으면
 /// 설치된다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
