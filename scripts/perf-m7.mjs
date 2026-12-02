@@ -393,7 +393,8 @@ export function remoteCleanup(created, keep = false, spare = { pids: [], install
     : `(${REMOTE_FIXTURE}/t-[^/]*|\\.local/share/pitwall/relay)`;
   const pattern = `$HOME/${where}/pitwall-relay`;
   const lines = [
-    `spare=" ${spare.pids.join(" ")} "; found=$(pgrep -f "${pattern}" || true); pids=""; spared=""; for p in $found; do case "$spare" in *" $p "*) spared="$spared $p" ;; *) pids="$pids $p" ;; esac; done; echo "killed:$pids"; echo "spared:$spared"; if [ -n "$pids" ]; then kill $pids 2>/dev/null || true; sleep 1; kill -9 $pids 2>/dev/null || true; fi`,
+    // 원격 로그인 셸이 zsh(macOS 기본)여도 낱말이 쪼개지게 변수 대신 명령 치환(`$(…)`)을 펼친다 — zsh 는 따옴표 없는 `$var` 를 쪼개지 않는다.
+    `spare=" ${spare.pids.join(" ")} "; pids=""; spared=""; for p in $(pgrep -f "${pattern}"); do case "$spare" in *" $p "*) spared="$spared $p" ;; *) pids="$pids $p" ;; esac; done; echo "killed:$pids"; echo "spared:$spared"; if [ -n "$pids" ]; then kill $(echo $pids) 2>/dev/null || true; sleep 1; kill -9 $(echo $pids) 2>/dev/null || true; fi`,
     `echo "fixture_kib: $(du -sk "$HOME/${REMOTE_FIXTURE}" 2>/dev/null | cut -f1)"`,
   ];
   if (!keep) {

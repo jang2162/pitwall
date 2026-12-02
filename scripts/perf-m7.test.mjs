@@ -342,41 +342,49 @@ test("a shared folder keeps what was there at the start; only new top-level entr
   spawnSync("rm", ["-rf", scratch]);
 });
 
-test("the cleanup picks the relays to stop by pid: the ones running at the start are spared", () => {
-  // 진짜 프로세스 없이 고르는 판정만 본다 — pgrep · kill · sleep 을 셸 함수로 갈아 끼운다(Windows 의 sh 에서도 돈다).
-  // kill 은 하네스가 `2>/dev/null` 로 부르므로 fd 3(= stderr)에 적는다.
-  // 가짜 pgrep: 설치 자리를 찾는 패턴이면 11 22 33, 측정 자리만이면 11 33 을 낸다.
-  const run = (spare) => {
-    const fakes = `pgrep() { case "$2" in *'.local/share/pitwall/relay'*) echo "11 22 33" ;; *) echo "11 33" ;; esac; }; kill() { echo "kill $*" >&3; }; sleep() { :; }; exec 3>&2; `;
-    const r = spawnSync("sh", ["-c", fakes + remoteCleanup([], true, spare)], {
-      env: { ...process.env, HOME: "/nonexistent-perf-m7-home" },
-      encoding: "utf8",
-    });
-    assert.equal(r.status, 0, r.stderr);
-    return {
-      ...parseCleanup(r.stdout),
-      kills: r.stderr.trim().split("\n").filter(Boolean),
-    };
-  };
-  let out = run({ pids: [33], installExisted: false });
-  assert.deepEqual(out.killed, [11, 22]);
-  assert.deepEqual(out.spared, [33]);
-  assert.deepEqual(out.kills, ["kill 11 22", "kill -9 11 22"]);
-  // 설치 자리가 시작 때 있었다: 그 자리의 데몬(22)은 고르지 않는다.
-  out = run({ pids: [33], installExisted: true });
-  assert.deepEqual(out.killed, [11]);
-  assert.deepEqual(out.spared, [33]);
-  // 시작 때 돌던 것뿐이면 아무것도 끄지 않는다.
-  out = run({ pids: [11, 33], installExisted: true });
-  assert.deepEqual(out.killed, []);
-  assert.deepEqual(out.kills, []);
-  assert.deepEqual(parsePids(" 11 22\n33 "), [11, 22, 33]);
-  assert.throws(
-    () => remoteCleanup([], true, { pids: ["1; rm -rf /"], installExisted: false }),
-    /not a pid/,
+// 원격 명령은 그 사람의 로그인 셸이 읽는다 — macOS 기본은 zsh 라 따옴표 없는 `$var` 를 낱말로 쪼개지 않는다(맥미니 2026-12-02:
+// 정리가 「killed」 라 적고도 데몬을 끄지 못했다). zsh 가 있는 곳에서는 두 셸 모두로 돌린다.
+const hasZsh = spawnSync("zsh", ["-c", "true"]).status === 0;
+for (const shell of ["sh", "zsh"])
+  test(
+    `the cleanup picks the relays to stop by pid: the ones running at the start are spared (${shell})`,
+    { skip: shell === "zsh" && !hasZsh && "no zsh here" },
+    () => {
+      // 진짜 프로세스 없이 고르는 판정만 본다 — pgrep · kill · sleep 을 셸 함수로 갈아 끼운다(Windows 의 sh 에서도 돈다).
+      // kill 은 하네스가 `2>/dev/null` 로 부르므로 fd 3(= stderr)에 적는다.
+      // 가짜 pgrep: 설치 자리를 찾는 패턴이면 11 22 33, 측정 자리만이면 11 33 을 낸다.
+      const run = (spare) => {
+        const fakes = `pgrep() { case "$2" in *'.local/share/pitwall/relay'*) echo "11 22 33" ;; *) echo "11 33" ;; esac; }; kill() { echo "kill $*" >&3; }; sleep() { :; }; exec 3>&2; `;
+        const r = spawnSync(shell, ["-c", fakes + remoteCleanup([], true, spare)], {
+          env: { ...process.env, HOME: "/nonexistent-perf-m7-home" },
+          encoding: "utf8",
+        });
+        assert.equal(r.status, 0, r.stderr);
+        return {
+          ...parseCleanup(r.stdout),
+          kills: r.stderr.trim().split("\n").filter(Boolean),
+        };
+      };
+      let out = run({ pids: [33], installExisted: false });
+      assert.deepEqual(out.killed, [11, 22]);
+      assert.deepEqual(out.spared, [33]);
+      assert.deepEqual(out.kills, ["kill 11 22", "kill -9 11 22"]);
+      // 설치 자리가 시작 때 있었다: 그 자리의 데몬(22)은 고르지 않는다.
+      out = run({ pids: [33], installExisted: true });
+      assert.deepEqual(out.killed, [11]);
+      assert.deepEqual(out.spared, [33]);
+      // 시작 때 돌던 것뿐이면 아무것도 끄지 않는다.
+      out = run({ pids: [11, 33], installExisted: true });
+      assert.deepEqual(out.killed, []);
+      assert.deepEqual(out.kills, []);
+      assert.deepEqual(parsePids(" 11 22\n33 "), [11, 22, 33]);
+      assert.throws(
+        () => remoteCleanup([], true, { pids: ["1; rm -rf /"], installExisted: false }),
+        /not a pid/,
+      );
+      assert.throws(() => remoteCleanup([".ssh"], false), /not a measurement directory/);
+    },
   );
-  assert.throws(() => remoteCleanup([".ssh"], false), /not a measurement directory/);
-});
 
 test(
   "the cleanup stops only the relays this measurement started, never one that ran at the start",
