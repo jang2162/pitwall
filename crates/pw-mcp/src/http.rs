@@ -214,6 +214,24 @@ struct Inner {
     /// 설정을 다시 읽어 맞추는 일을 한 번에 하나씩.
     apply: tokio::sync::Mutex<()>,
     cancel: CancellationToken,
+    /// 시험이 끼워 넣는 멈춤 · 지연(18-m7-plan B10).
+    #[cfg(test)]
+    gaps: Gaps,
+}
+
+/// 시험이 끼워 넣는 것(18-m7-plan B10).
+#[cfg(test)]
+#[derive(Default)]
+struct Gaps {
+    /// 여는 중 토큰을 읽은 뒤 · 상태에 올리기 전에 멈춘다(들어왔다고 알림, 풀림).
+    open: Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            tokio::sync::oneshot::Receiver<()>,
+        )>,
+    >,
+    /// 듣기가 멈춘 뒤 리스너를 놓기까지의 지연.
+    close: Mutex<Option<Duration>>,
 }
 
 #[derive(Default)]
@@ -244,6 +262,8 @@ impl Http {
                 state: Mutex::new(State::default()),
                 apply: tokio::sync::Mutex::new(()),
                 cancel,
+                #[cfg(test)]
+                gaps: Gaps::default(),
             }),
         };
         let watcher = http.clone();
@@ -313,6 +333,14 @@ impl Http {
                 tracing::warn!(%e, "cannot read or create the mcp http token; the http endpoint does not listen");
                 McpHttpProblem::TokenUnavailable
             })?;
+        #[cfg(test)]
+        {
+            let gate = self.inner.gaps.open.lock().unwrap().take();
+            if let Some((entered, go)) = gate {
+                let _ = entered.send(());
+                let _ = go.await;
+            }
+        }
         let listeners = listen(port).await?;
         let stop = self.inner.cancel.child_token();
         let server = front::Server::new(
@@ -325,11 +353,17 @@ impl Http {
         let listening = listeners
             .into_iter()
             .map(|listener| {
-                tokio::spawn(front::accept_loop(
-                    Arc::clone(&server),
-                    listener,
-                    stop.clone(),
-                ))
+                let (server, stop) = (Arc::clone(&server), stop.clone());
+                #[cfg(test)]
+                let linger = *self.inner.gaps.close.lock().unwrap();
+                tokio::spawn(async move {
+                    front::accept_loop(server, &listener, stop).await;
+                    #[cfg(test)]
+                    if let Some(linger) = linger {
+                        tokio::time::sleep(linger).await;
+                    }
+                    drop(listener);
+                })
             })
             .collect();
         tokio::spawn(front::reap_idle(Arc::clone(&server), stop.clone()));
@@ -515,6 +549,149 @@ mod tests {
             assert_eq!(s.port, None, "{bad}");
             assert!(w.is_some());
         }
+    }
+
+    /// `[mcp.http]` 를 읽는 끝점 하나(가짜 Host 위).
+    struct Fixture {
+        _tmp: tempfile::TempDir,
+        paths: pw_core::config::AppPaths,
+        host: Arc<pw_core::LocalHost>,
+        http: Http,
+        port: u16,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let tmp = tempfile::tempdir().unwrap();
+            let paths = pw_core::config::AppPaths::under(tmp.path());
+            let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .port();
+            let host = Arc::new(
+                pw_core::LocalHost::builder("local")
+                    .config(paths.clone())
+                    .build(),
+            );
+            let router = Arc::new(pw_core::HostRouter::new());
+            router.add_host(host.clone()).unwrap();
+            let services = Arc::new(Services {
+                router,
+                host_id: "local".into(),
+                paths: paths.clone(),
+                global: host.config().unwrap().global.clone(),
+                bus: host.bus().clone(),
+                audit: Arc::new(crate::audit::AuditLog::under_state(&paths.state)),
+                catalog: Arc::new(crate::Catalog::linked().routed_by(host.router())),
+                approval: crate::policy::Approval::Unavailable,
+                transport: TRANSPORT,
+                host_kind: crate::HostKind::App,
+                sessions: crate::sessions::Sessions::new(),
+                machines: None,
+            });
+            // 설정 이벤트를 따라가는 태스크 없이 — 시험이 `apply` 를 부른다.
+            let http = Http {
+                inner: Arc::new(Inner {
+                    parts: HttpParts {
+                        services,
+                        tokens: TokenFile::under_state(&paths.state),
+                        default_port: port,
+                        connections: Connections::default(),
+                        limits: Limits::default(),
+                        settings_window: true,
+                    },
+                    state: Mutex::new(State::default()),
+                    apply: tokio::sync::Mutex::new(()),
+                    cancel: CancellationToken::new(),
+                    gaps: Gaps::default(),
+                }),
+            };
+            Self {
+                _tmp: tmp,
+                paths,
+                host,
+                http,
+                port,
+            }
+        }
+
+        fn set_enabled(&self, enabled: bool) {
+            std::fs::create_dir_all(&self.paths.config).unwrap();
+            std::fs::write(
+                self.paths.config.join("settings.toml"),
+                format!(
+                    "schema = 1\n[mcp.http]\nenabled = {enabled}\nport = {}\n",
+                    self.port
+                ),
+            )
+            .unwrap();
+            self.host.config().unwrap().global.reload().unwrap();
+        }
+    }
+
+    /// 18-m7-plan B10(m7-25 리뷰 R2): 켜는 중(토큰을 읽은 뒤 · 듣기 전)에 「토큰 새로 만들기」 가 오면, 끝난 뒤 듣는 서버의 토큰은
+    /// 파일 · 창에 보인 새 토큰이다 — 옛 토큰으로 듣는 서버가 남지 않는다. 다시 만들기가 맞추기와 같은 잠금을 잡아야 지켜진다.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn regenerating_while_it_opens_leaves_no_server_on_the_old_token() {
+        let f = Fixture::new();
+        f.set_enabled(true);
+        let (entered_tx, entered) = tokio::sync::oneshot::channel();
+        let (go, go_rx) = tokio::sync::oneshot::channel();
+        *f.http.inner.gaps.open.lock().unwrap() = Some((entered_tx, go_rx));
+        let apply = tokio::spawn({
+            let http = f.http.clone();
+            async move { http.apply().await }
+        });
+        entered.await.unwrap();
+        let regenerate = tokio::spawn({
+            let http = f.http.clone();
+            async move { http.regenerate().await.unwrap() }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        go.send(()).unwrap();
+        apply.await.unwrap();
+        let fresh = regenerate.await.unwrap();
+        assert!(f.http.status().listening);
+        let file = f.http.inner.parts.tokens.read().unwrap().unwrap();
+        assert_eq!(
+            file.reveal(),
+            fresh.reveal(),
+            "the file has the shown token"
+        );
+        let serving = f.http.state().running.as_ref().unwrap().server.token();
+        assert_eq!(
+            serving.reveal(),
+            fresh.reveal(),
+            "the server listens with a token the window no longer shows"
+        );
+        f.set_enabled(false);
+        f.http.apply().await;
+    }
+
+    /// 18-m7-plan B10(m7-25 리뷰 R1): 끄는 `apply` 가 돌아온 뒤에는 그 포트에 연결이 붙지 않는다 — 리스너를 놓는 것이 늦어도(가짜
+    /// 지연) 기다린다.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn after_turning_it_off_nothing_connects() {
+        let f = Fixture::new();
+        *f.http.inner.gaps.close.lock().unwrap() = Some(Duration::from_millis(500));
+        f.set_enabled(true);
+        f.http.apply().await;
+        assert!(f.http.status().listening);
+        assert!(
+            tokio::net::TcpStream::connect(("127.0.0.1", f.port))
+                .await
+                .is_ok()
+        );
+        f.set_enabled(false);
+        f.http.apply().await;
+        assert!(!f.http.status().listening);
+        assert!(
+            tokio::net::TcpStream::connect(("127.0.0.1", f.port))
+                .await
+                .is_err(),
+            "it still accepts after it was turned off"
+        );
     }
 
     /// 듣는 주소는 루프백뿐이다.

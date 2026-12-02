@@ -97,7 +97,7 @@ impl Server {
 /// 닫는다.
 pub(super) async fn accept_loop(
     server: Arc<Server>,
-    listener: TcpListener,
+    listener: &TcpListener,
     stop: CancellationToken,
 ) {
     loop {
