@@ -9,6 +9,18 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use tokio::net::TcpSocket;
 
+/// 듣기 · 떠보기의 실패가 「그 포트를 쓰는 중」 인가. `AddrInUse` 는 어디서나 그렇다. `PermissionDenied` 는 Windows 에서만 —
+/// 남이 그 포트를 배타(`SO_EXCLUSIVEADDRUSE`)로 쥐었을 때(`WSAEACCES`)이고, Unix 에서는 특권 포트 거부라 쓰는 중이 아니다.
+/// 포트 포워딩([`crate::forward::bind`])과 MCP HTTP(`pw_mcp::http`)가 함께 쓴다.
+pub fn in_use(e: &std::io::Error) -> bool {
+    in_use_on(e.kind(), cfg!(windows))
+}
+
+fn in_use_on(kind: std::io::ErrorKind, windows: bool) -> bool {
+    kind == std::io::ErrorKind::AddrInUse
+        || (windows && kind == std::io::ErrorKind::PermissionDenied)
+}
+
 /// 다른 프로그램처럼 `held` 의 빈 포트를 쥔다. `::` 는 `dual` 이면 두 가족을 함께 듣는 소켓이다 — macOS · Linux 의 기본이고,
 /// Windows 는 기본이 IPv6 만이라(`IPV6_V6ONLY` 켜짐) 끈다. `dual` 이 아니면 각 OS 의 기본 그대로다(v6 전용은 Windows 만 시험에 쓴다).
 /// 시험용(pw-link · pw-mcp 의 가림 시험이 같은 홀더를 쓴다) — 실패하면 멈춘다.
@@ -41,6 +53,23 @@ pub fn hold(held: &str, dual: bool) -> std::net::TcpListener {
         };
         assert_eq!(rc, 0, "{}", std::io::Error::last_os_error());
     }
+    socket.bind(addr).unwrap();
+    socket.listen(16).unwrap().into_std().unwrap()
+}
+
+/// Windows: 다른 프로그램처럼 `held` 의 빈 포트를 배타(`SO_EXCLUSIVEADDRUSE`)로 쥔다 — 그 위의 떠보기 · 바인드는
+/// `WSAEACCES`(`PermissionDenied`)로 실패할 수 있고, 그것도 「쓰는 중」 이어야 한다([`in_use`]). 시험용 — 실패하면 멈춘다.
+#[cfg(windows)]
+#[doc(hidden)]
+pub fn hold_exclusive(held: &str) -> std::net::TcpListener {
+    let addr = SocketAddr::new(held.parse().unwrap(), 0);
+    let socket = if addr.is_ipv4() {
+        TcpSocket::new_v4()
+    } else {
+        TcpSocket::new_v6()
+    }
+    .unwrap();
+    set_exclusive(&socket).unwrap();
     socket.bind(addr).unwrap();
     socket.listen(16).unwrap().into_std().unwrap()
 }
@@ -223,7 +252,18 @@ fn ipv6_loopback() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::without_ipv6_is_empty;
+    use super::{in_use_on, without_ipv6_is_empty};
+    use std::io::ErrorKind;
+
+    /// `PermissionDenied` 는 Windows 에서만 「쓰는 중」 이다 — Unix 의 특권 포트 거부를 「쓰는 중」 으로 바꾸지 않는다.
+    #[test]
+    fn permission_denied_is_in_use_only_on_windows() {
+        assert!(in_use_on(ErrorKind::AddrInUse, false));
+        assert!(in_use_on(ErrorKind::AddrInUse, true));
+        assert!(in_use_on(ErrorKind::PermissionDenied, true));
+        assert!(!in_use_on(ErrorKind::PermissionDenied, false));
+        assert!(!in_use_on(ErrorKind::AddrNotAvailable, true));
+    }
 
     /// IPv6 표를 못 읽었을 때: IPv6 가 없는 기기면 빈 표, IPv6 가 있으면 그 오류(거절)다. 읽었으면 IPv6 여부를 묻지 않는다.
     #[test]

@@ -453,11 +453,8 @@ fn ipv6_loopback() -> bool {
 
 fn bind(addr: SocketAddr) -> Result<TcpListener, McpHttpProblem> {
     let failed = |e: io::Error| {
-        // `PermissionDenied` 는 Windows 에서 남이 그 포트를 배타(`SO_EXCLUSIVEADDRUSE`)로 쥔 것(`WSAEACCES`)이다 — 같은 「쓰는 중」.
-        // Unix 의 `PermissionDenied`(특권 포트)는 쓰는 중이 아니다.
-        if e.kind() == io::ErrorKind::AddrInUse
-            || (cfg!(windows) && e.kind() == io::ErrorKind::PermissionDenied)
-        {
+        // 「쓰는 중」 판정은 포트 포워딩과 한 자리다(`pw_link::port::in_use`).
+        if pw_link::port::in_use(&e) {
             tracing::warn!(
                 port = addr.port(),
                 "the mcp http port is in use on this computer"
@@ -557,6 +554,22 @@ mod tests {
             if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
                 assert!(listen(port).await.is_ok(), "{addr} released");
             }
+        }
+    }
+
+    /// Windows: 남이 배타(`SO_EXCLUSIVEADDRUSE`)로 쥔 포트도 「쓰는 중」 이다 — `WSAEACCES`(`PermissionDenied`)를 `BindFailed` 로
+    /// 내보내지 않는다(18-m7-plan M7-37).
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn it_reports_an_exclusively_held_port_as_in_use() {
+        for addr in ["0.0.0.0", "127.0.0.1"] {
+            let holder = pw_link::port::hold_exclusive(addr);
+            let port = holder.local_addr().unwrap().port();
+            assert_eq!(
+                listen(port).await.map(|_| ()).unwrap_err(),
+                McpHttpProblem::PortInUse,
+                "{addr} held exclusively"
+            );
         }
     }
 }

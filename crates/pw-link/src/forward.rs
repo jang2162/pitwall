@@ -167,11 +167,7 @@ pub async fn bind(addr: SocketAddr) -> Result<TcpListener, ForwardError> {
         return Err(ForwardError::NotLoopback(addr.ip().to_string()));
     }
     let failed = |e: std::io::Error| {
-        // `PermissionDenied` 는 Windows 에서 남이 그 포트를 배타(`SO_EXCLUSIVEADDRUSE`)로 쥔 것(`WSAEACCES`)이다 — 사람에게는
-        // 같은 「쓰는 중」 이다. Unix 의 `PermissionDenied`(특권 포트)는 쓰는 중이 아니다.
-        if e.kind() == std::io::ErrorKind::AddrInUse
-            || (cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied)
-        {
+        if crate::port::in_use(&e) {
             ForwardError::PortInUse(addr.port())
         } else {
             ForwardError::Bind(e.to_string())
@@ -364,6 +360,26 @@ mod tests {
             assert!(
                 err.to_string()
                     .contains(&format!("port {port} is already in use"))
+            );
+        }
+    }
+
+    /// Windows: 남이 배타(`SO_EXCLUSIVEADDRUSE`)로 쥔 포트도 「쓰는 중」 이다 — 떠보기 · 바인드의 `WSAEACCES`(`PermissionDenied`)를
+    /// `Bind` 로 내보내지 않는다(18-m7-plan M7-37).
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn bind_reports_an_exclusively_held_port_as_in_use() {
+        for held in ["0.0.0.0", "127.0.0.1"] {
+            let holder = crate::port::hold_exclusive(held);
+            let port = holder.local_addr().unwrap().port();
+            let err = bind(local_addr(None, port).unwrap())
+                .await
+                .map(|_| ())
+                .unwrap_err();
+            assert_eq!(
+                err,
+                ForwardError::PortInUse(port),
+                "{held} held exclusively"
             );
         }
     }
