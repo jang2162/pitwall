@@ -121,10 +121,9 @@ fn expand_home_in<'a>(path: &'a Path, home: Option<&Path>) -> Cow<'a, Path> {
         return Cow::Borrowed(path);
     }
     let rest = Path::new(rest);
-    if rest.has_root()
-        || rest
-            .components()
-            .any(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+    if rest
+        .components()
+        .any(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
     {
         return Cow::Borrowed(path);
     }
