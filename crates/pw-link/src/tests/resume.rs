@@ -453,6 +453,9 @@ async fn a_suspended_link_of_an_unpaired_device_does_not_resume() {
 async fn a_relay_that_closes_its_links_says_bye_and_the_desktop_does_not_resume() {
     let fx = resumable(quick());
     fx.remote.attach().await.unwrap();
+    // Relay 는 `welcome` 을 쓴 뒤에 링크를 이어 붙기 표에 넣는다 — `attach` 가 돌아온 때 아직 없을 수 있고, 그 사이의
+    // `close_all` 은 닫을 링크가 없어 `bye` 를 보내지 않는다(CI run 46832487737).
+    eventually("the link was not held", || fx.resumes.len() == 1).await;
     let state = fx.remote.state();
     fx.resumes.close_all().await;
     let closed = wait_state(state, |s| matches!(s, LinkState::Disconnected { .. })).await;
