@@ -102,6 +102,18 @@ struct FakeMachines {
     break_target: std::sync::atomic::AtomicU8,
     /// 연 연결마다 끊는 단추(링크가 끊김 — 리뷰 F3).
     cuts: Mutex<Vec<CancellationToken>>,
+    /// 살아 있는 링크 쥐기(`MachineLink::hold`) 수 — 세션이 끝나면 0 이어야 한다(18-m7-plan M7-29 — 원격 호스트 패널의 「에이전트 세션이
+    /// 쓰는 중」 이 이것으로 센다).
+    holds: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// 링크 쥐기 — 버리면 센 수를 줄인다.
+struct Held(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// `project.trust` 를 없는 메서드로 바꿔 보내는 연결 — 그 Host 가 오류로 답한다.
@@ -209,9 +221,10 @@ impl Machines for FakeMachines {
                     cut,
                 }),
             };
+            self.holds.fetch_add(1, Ordering::SeqCst);
             Ok(MachineLink {
                 connection,
-                hold: Box::new(()),
+                hold: Box::new(Held(self.holds.clone())),
             })
         })
     }
@@ -262,6 +275,7 @@ impl Remote {
             break_trust: AtomicBool::new(false),
             break_target: std::sync::atomic::AtomicU8::new(0),
             cuts: Mutex::default(),
+            holds: Arc::default(),
         });
         Self {
             f,
@@ -754,6 +768,28 @@ async fn a_machine_that_needs_a_person_to_connect_is_refused() {
         text(&result)
     );
     assert_eq!(r.mini.runs(), 0);
+}
+
+/// 세션이 쥔 머신 링크는 세션이 끝나면(클라이언트가 떠남) 놓인다 — 원격 호스트 패널의 「에이전트 세션이 쓰는 중」 이 남지 않는다
+/// (18-m7-plan M7-29 · m7-18-review R5).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_machine_link_a_session_holds_is_released_when_the_session_ends() {
+    let r = Remote::new();
+    let _window = r.f.window(&r.f.alpha);
+    let agent = r.agent("agent").await;
+    let done = agent
+        .call("fake_echo", on("mini", json!({"tag": "x"})))
+        .await;
+    assert_eq!(mark(&done), Mark::ok());
+    assert_eq!(r.machines.holds.load(Ordering::SeqCst), 1);
+    drop(agent);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while r.machines.holds.load(Ordering::SeqCst) != 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the session kept holding the machine link after it ended");
 }
 
 /// CLI 의 머신 허용은 「이 프로젝트 창이 열려 있는 동안 CLI 에 이 머신 허용」 이다 — 다음 CLI 세션에도 닿고, 창을 닫으면 사라진다.

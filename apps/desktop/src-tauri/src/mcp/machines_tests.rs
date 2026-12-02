@@ -185,7 +185,10 @@ async fn a_quiet_link_is_opened_for_the_session_and_released_with_it() {
         }
     );
     assert_eq!(f.remote.prompts().pending(), 0);
+    // 원격 호스트 패널의 「에이전트 세션이 쓰는 중」(18-m7-plan M7-29).
+    assert_eq!(f.remote.list().hosts[0].agent_sessions, 1);
     drop(link);
+    assert_eq!(f.remote.list().hosts[0].agent_sessions, 0);
     // 쓰는 것이 없으니 링크를 닫는다(D56 「쓰는 머신만」).
     assert_eq!(f.remote.status("mini"), RemoteStatus::idle());
 }
@@ -205,6 +208,11 @@ async fn a_connected_machine_is_held_without_a_new_link() {
     .unwrap();
     let link = f.machines().connect(MINI).await.expect("held");
     assert_eq!(f.connects(), 1, "새 링크를 열었다");
+    assert_eq!(
+        f.remote.list().hosts[0].agent_sessions,
+        1,
+        "창의 쓰기는 세지 않는다"
+    );
     drop(window);
     assert!(
         matches!(f.remote.status("mini"), RemoteStatus::Connected { .. }),

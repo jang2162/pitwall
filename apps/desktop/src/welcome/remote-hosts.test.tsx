@@ -1056,3 +1056,27 @@ it("warns in the device section when the relay listens on every interface", asyn
     "203.0.113.7:7420",
   );
 });
+
+// 18-m7-plan M7-29 · m7-18-review R5: 이 창이 쓰지 않아도(스트림 없음) 에이전트 세션이 링크를 쥐면 그 까닭이 보인다. 세션이 놓으면
+// (`remote.status` 뒤 다시 읽은 목록의 수 0) 사라진다.
+it("says when agent sessions hold the host's link though no window uses it", async () => {
+  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:mini" }), agentSessions: 2 }];
+  await openRemoteTab();
+  const badge = await vi.waitFor(() => {
+    const el = document.querySelector<HTMLElement>("[data-testid=remote-agents]");
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  expect(badge.textContent).toBe("에이전트 세션 2개가 쓰는 중");
+  expect(badge.title).toContain("창을 모두 닫아도");
+  expect(host.connects.size).toBe(0);
+});
+
+it("shows no agent mark when no agent session holds the link", async () => {
+  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:mini" }), agentSessions: 0 }];
+  await openRemoteTab();
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-testid=remote-status]")).not.toBeNull(),
+  );
+  expect(document.querySelector("[data-testid=remote-agents]")).toBeNull();
+});

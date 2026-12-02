@@ -275,6 +275,53 @@ fn connected(s: &RemoteStatus) -> bool {
     matches!(s, RemoteStatus::Connected { .. })
 }
 
+/// 에이전트 세션의 쓰기(18-m7-plan M7-29 · m7-18-review R5): 목록의 `agentSessions` 로 세고, 수가 바뀌면 상태가 같아도 `remote.status`
+/// 를 한 번 더 낸다. 창이 놓아도 세션이 쥐면 링크가 남고, 세션의 쓰기를 버리면(세션이 끝남) 수가 0 으로 돌아가며 링크를 닫는다.
+#[tokio::test(start_paused = true)]
+async fn agent_sessions_are_counted_and_announced_until_they_let_go() {
+    let s = setup();
+    let mut events = s
+        .bus
+        .subscribe(pw_core::bus::Filter::all().topics([crate::TOPIC_STATUS]));
+    let agents_in = |events: &mut pw_core::bus::Subscription| {
+        let mut seen = Vec::new();
+        while let Some(pw_core::bus::Received::Event(event)) = events.try_recv() {
+            let changed: crate::RemoteStatusChanged =
+                serde_json::from_value(event.payload.clone()).unwrap();
+            seen.push(changed.agent_sessions);
+        }
+        seen
+    };
+    let window = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 0);
+    let _ = agents_in(&mut events);
+
+    let agent = s.remote.hold_for_agent("mini").unwrap();
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 1);
+    assert_eq!(
+        agents_in(&mut events),
+        [1],
+        "상태가 같아도 수가 바뀌면 한 번 더 낸다"
+    );
+    let second = s.remote.hold_for_agent("mini").unwrap();
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 2);
+    drop(second);
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 1);
+    let _ = agents_in(&mut events);
+
+    // 창이 놓아도 세션이 쥐어 링크가 남는다 — 창의 쓰기는 세지 않는다.
+    drop(window);
+    assert!(connected(&s.remote.status("mini")));
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 1);
+    assert_eq!(agents_in(&mut events), Vec::<u32>::new());
+
+    drop(agent);
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 0);
+    assert_eq!(s.remote.status("mini"), RemoteStatus::idle());
+    assert!(agents_in(&mut events).contains(&0));
+}
+
 /// 무엇으로 붙었는지(18-m7-plan M7-24 ④)는 붙어 있는 동안 목록 · 상태 이벤트에 보이고, 끊기면 지워진다.
 #[tokio::test(start_paused = true)]
 async fn the_list_and_the_status_event_say_how_the_link_stands() {

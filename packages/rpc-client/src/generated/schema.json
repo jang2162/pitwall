@@ -47024,6 +47024,13 @@
           "RemoteHostInfo": {
             "description": "원격 호스트 하나(`remote.hosts.list`).",
             "properties": {
+              "agentSessions": {
+                "default": 0,
+                "description": "이 호스트의 링크를 쥔 에이전트 세션 수(다른 머신을 겨눈 MCP 호출 — 18-m7-plan M7-29). 창이 모두 닫혀도 이것이 0 이 아니면\n링크가 남는다 — 원격 호스트 패널이 「에이전트 세션이 쓰는 중」 으로 보인다.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "directPort": {
                 "default": null,
                 "description": "직접 연결의 포트(해 보지 않으면 `null`).",
@@ -47120,6 +47127,7 @@
               "via",
               "directTried",
               "directStood",
+              "agentSessions",
               "directPort",
               "ssh"
             ],

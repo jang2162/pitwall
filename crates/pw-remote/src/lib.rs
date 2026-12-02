@@ -324,6 +324,9 @@ struct HostParts {
 struct Slot {
     status: watch::Sender<RemoteStatus>,
     uses: usize,
+    /// `uses` 가운데 에이전트 세션의 것([`RemoteHosts::hold_for_agent`]). 원격 호스트 패널의 「에이전트 세션이 쓰는 중」(18-m7-plan
+    /// M7-29) — 창이 없는데 링크가 남는 까닭이다.
+    agents: usize,
     by_user: bool,
     /// 붙기 한 바퀴마다 는다 — 버린 바퀴의 태스크가 상태를 덮지 않게.
     generation: u64,
@@ -350,6 +353,7 @@ impl Slot {
         Self {
             status: watch::Sender::new(RemoteStatus::idle()),
             uses: 0,
+            agents: 0,
             by_user: false,
             generation: 0,
             driver: None,
@@ -439,11 +443,13 @@ impl Default for RemoteHosts {
 pub struct Use {
     hosts: RemoteHosts,
     name: String,
+    /// 에이전트 세션의 쓰기인가([`RemoteHosts::hold_for_agent`]).
+    agent: bool,
 }
 
 impl Drop for Use {
     fn drop(&mut self) {
-        self.hosts.release(&self.name);
+        self.hosts.release(&self.name, self.agent);
     }
 }
 
@@ -612,7 +618,7 @@ impl RemoteHosts {
             .map(|e| {
                 let (machine, last_link) = self.last_link(&e.name);
                 let status = self.status(&e.name);
-                let (via, direct_tried, direct_stood) = {
+                let (via, direct_tried, direct_stood, agent_sessions) = {
                     let slots = lock(&self.inner.slots);
                     let slot = slots.get(&e.name);
                     let via = match status {
@@ -625,6 +631,7 @@ impl RemoteHosts {
                         via,
                         slot.is_some_and(|s| s.direct_tried),
                         slot.is_some_and(|s| s.direct_stood),
+                        slot.map_or(0, |s| u32::try_from(s.agents).unwrap_or(u32::MAX)),
                     )
                 };
                 RemoteHostInfo {
@@ -632,6 +639,7 @@ impl RemoteHosts {
                     via,
                     direct_tried,
                     direct_stood,
+                    agent_sessions,
                     direct_port: e.direct,
                     ssh: e.ssh,
                     name: e.name,
@@ -668,10 +676,25 @@ impl RemoteHosts {
 
     /// 그 호스트를 쓰기 시작한다. 링크가 없으면 붙는다. 사람이 끊어 둔 호스트도 다시 붙는다(새로 쓰겠다는 것이 사람의 뜻이다).
     pub fn hold(&self, name: &str) -> Result<Use, RemoteError> {
+        self.hold_as(name, false)
+    }
+
+    /// [`Self::hold`] — 에이전트 세션이 쓴다(그 머신을 겨눈 호출의 링크, `apps/desktop` 의 `DesktopMachines`). 목록의
+    /// `agentSessions` 로 세고, 수가 바뀌면 지금 상태로 `remote.status` 를 한 번 더 내서 패널이 다시 읽게 한다. 버리면(세션이 끝나거나
+    /// 죽어 세션의 풀이 버려지면) 수가 준다.
+    pub fn hold_for_agent(&self, name: &str) -> Result<Use, RemoteError> {
+        self.hold_as(name, true)
+    }
+
+    fn hold_as(&self, name: &str, agent: bool) -> Result<Use, RemoteError> {
         self.entry(name)?;
         let mut slots = lock(&self.inner.slots);
         let slot = slots.entry(name.to_owned()).or_insert_with(Slot::new);
         slot.uses += 1;
+        if agent {
+            slot.agents += 1;
+            self.publish_status(name, slot);
+        }
         let idle = slot.driver.as_ref().is_none_or(|d| d.is_finished()) && slot.link.is_none();
         let stuck = matches!(*slot.status.borrow(), RemoteStatus::MachineChanged { .. });
         if (idle || slot.by_user) && !stuck {
@@ -682,15 +705,20 @@ impl RemoteHosts {
         Ok(Use {
             hosts: self.clone(),
             name: name.to_owned(),
+            agent,
         })
     }
 
-    fn release(&self, name: &str) {
+    fn release(&self, name: &str, agent: bool) {
         let mut slots = lock(&self.inner.slots);
         let Some(slot) = slots.get_mut(name) else {
             return;
         };
         slot.uses = slot.uses.saturating_sub(1);
+        if agent {
+            slot.agents = slot.agents.saturating_sub(1);
+            self.publish_status(name, slot);
+        }
         if slot.uses > 0 {
             return;
         }
@@ -859,6 +887,13 @@ impl RemoteHosts {
         ) {
             self.close_host_forwards(name);
         }
+        self.publish_status(name, slot);
+    }
+
+    /// 지금 상태를 `remote.status` 로 낸다 — 상태가 바뀔 때, 그리고 에이전트 세션의 쓰기 수가 바뀔 때(상태는 같아도 패널이 목록을
+    /// 다시 읽게 — 18-m7-plan M7-29).
+    fn publish_status(&self, name: &str, slot: &Slot) {
+        let status = slot.status.borrow().clone();
         let via = match status {
             RemoteStatus::Connected { .. } | RemoteStatus::Resuming { .. } => slot.via,
             _ => None,
@@ -873,6 +908,7 @@ impl RemoteHosts {
                     via,
                     direct_tried: slot.direct_tried,
                     direct_stood: slot.direct_stood,
+                    agent_sessions: u32::try_from(slot.agents).unwrap_or(u32::MAX),
                 },
             );
         }

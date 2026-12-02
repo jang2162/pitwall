@@ -11,6 +11,8 @@
 //   붙어 있으면 그 수와 「그 연결도 끊긴다」 를 보이고 단추 글도 다르다. 원격의 `pitwall` 명령 링크(`~/.local/bin/pitwall`)는 사람이
 //   고를 때만 둔다(`remote.linkCommand` — 메인 판정 M7-P12).
 // - 호스트 줄마다 그 호스트의 포트 포워딩 목록 · [끄기](`ForwardList` — 18-m7-plan M7-22 ⑤).
+// - 에이전트 세션이 그 호스트의 링크를 쥐고 있으면(`agentSessions` — 다른 머신을 겨눈 MCP 호출, 18-m7-plan M7-29) 「에이전트 세션 n 이
+//   쓰는 중」 을 보인다. 창이 모두 닫혀도 링크 · 데몬이 남는 까닭이다. 수가 바뀌면 Host 가 `remote.status` 를 한 번 더 낸다.
 // - 직접 연결(18-m7-plan M7-24): 붙으면 무엇으로 붙었는지(`via` — 직접 연결(QUIC) · SSH)를 보인다. 직접 연결이 안 되어 SSH 로
 //   떨어졌으면 SSH 다. SSH 로 닿는 호스트에는 [이 머신에 상주시키기](`remote.resident` — 사람이 고를 때만, 결정 M7-D2). 수동 배치
 //   Relay 는 [코드로 Relay 붙이기…](`DirectPair` — 검색 · 주소 · 6자리 코드)로 더한다.
@@ -419,6 +421,16 @@ function HostRow({
             className="flex-none rounded-sm border border-ui-border px-1 text-[11px]"
           >
             {T.via[via]}
+          </span>
+        )}
+        {(host.agentSessions ?? 0) > 0 && (
+          // 에이전트 세션이 이 호스트의 링크를 쥐고 있다 — 창을 다 닫아도 링크 · 데몬이 남는 까닭(18-m7-plan M7-29 · m7-18-review R5).
+          <span
+            data-testid="remote-agents"
+            title={T.agentsHint}
+            className="flex-none rounded-sm border border-ui-border px-1 text-[11px]"
+          >
+            {T.agents(host.agentSessions ?? 0)}
           </span>
         )}
         {status.state === "machineChanged" ? (

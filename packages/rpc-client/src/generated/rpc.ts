@@ -9901,6 +9901,11 @@ export type RemoteHostInfo = {
 	 *  붙기에서 거치지 않은 SSH 단계를 ✓ 로 보이지 않게(18-m7-plan M7-30 리뷰 F1).
 	 */
 	directStood?: boolean,
+	/**
+	 *  이 호스트의 링크를 쥔 에이전트 세션 수(다른 머신을 겨눈 MCP 호출 — 18-m7-plan M7-29). 창이 모두 닫혀도 이것이 0 이 아니면
+	 *  링크가 남는다 — 원격 호스트 패널이 「에이전트 세션이 쓰는 중」 으로 보인다.
+	 */
+	agentSessions?: number,
 	/**  직접 연결의 포트(해 보지 않으면 `null`). */
 	directPort?: number | null,
 	/**  SSH 로 붙을 수 있는가(`false` 면 직접 연결만 — 코드로 페어링한 수동 배치 Relay). */

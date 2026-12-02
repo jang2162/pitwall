@@ -178,6 +178,8 @@ export function welcomeStrings(t: Translate) {
         direct: t("welcome-remote-via-direct"),
         ssh: t("welcome-remote-via-ssh"),
       } satisfies Record<RemoteVia, string>,
+      agents: (count: number) => t("welcome-remote-agents", { count }),
+      agentsHint: t("welcome-remote-agents-hint"),
       resident: t("welcome-remote-resident"),
       residentHint: t("welcome-remote-resident-hint"),
       direct: {
