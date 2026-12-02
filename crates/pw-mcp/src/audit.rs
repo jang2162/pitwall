@@ -1486,6 +1486,60 @@ mod tests {
         assert_eq!(version(&file), SCHEMA_VERSION);
     }
 
+    /// 다섯째 판 올림이 **마지막 문장에서** 실패하면(여기서는 색인 이름 `calls_at` 을 뷰가 쥐어 끝의 `CREATE INDEX` 가 실패 — 그 앞의
+    /// 옮기기 · `DROP` · `RENAME` 은 이미 돈 뒤) 판 · 행 · 승인 칸이 넷째 판 그대로다 — 표를 새로 만들어 옮기는 단계 전체가 한
+    /// 트랜잭션이다(리뷰 R1). 열기는 오류이고 파일을 고치지 않는다.
+    #[test]
+    fn a_failed_fifth_version_step_leaves_the_fourth_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("audit.db");
+        {
+            let conn = Connection::open(&file).unwrap();
+            for step in &MIGRATIONS[..4] {
+                conn.execute_batch(step).unwrap();
+            }
+            for (id, approval) in [(3, Some("session")), (5, None)] {
+                conn.execute(
+                    "INSERT INTO calls (id, at, session, tool, args, outcome, duration_ms, approval, transport)
+                     VALUES (?1, 1000, 's0', 't', '{}', 'ok', 0, ?2, 'socket')",
+                    params![id, approval],
+                )
+                .unwrap();
+            }
+            // 넷째 판의 색인 `calls_at` 을 지우고 그 이름을 뷰가 쥔다 — 다섯째 판의 마지막 문장만 실패한다.
+            conn.execute_batch("DROP INDEX calls_at; CREATE VIEW calls_at AS SELECT 1;")
+                .unwrap();
+            conn.pragma_update(None, "user_version", 4).unwrap();
+        }
+        let log = AuditLog::at(file.clone());
+        assert!(log.record(&entry("t", None)).is_err());
+        assert_eq!(version(&file), 4, "실패한 판 올림은 판을 올리지 않는다");
+        let conn = Connection::open(&file).unwrap();
+        let rows: Vec<(i64, Option<String>, Option<String>)> = conn
+            .prepare("SELECT id, approval, transport FROM calls ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                (3, Some("session".into()), Some("socket".into())),
+                (5, None, Some("socket".into())),
+            ]
+        );
+        // 옛 표의 `CHECK` 가 그대로다(넷째 판은 `machine` 을 받지 않는다).
+        assert!(
+            conn.execute(
+                "INSERT INTO calls (at, session, tool, args, outcome, duration_ms, approval)
+                 VALUES (1, 's', 't', '{}', 'ok', 0, 'machine')",
+                [],
+            )
+            .is_err()
+        );
+    }
+
     /// 둘째 판 파일(M5 의 앱이 쓴 것)을 열면 셋째 판으로 올라가 행 · 승인 칸이 그대로 남고, 승인 방식 `policy` 를 쓸 수 있다.
     /// 올리기 전에 지운 가장 큰 id 도 다시 쓰지 않는다(`sqlite_sequence` 를 넘긴다).
     #[test]

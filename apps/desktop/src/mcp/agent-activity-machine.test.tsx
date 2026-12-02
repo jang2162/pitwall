@@ -42,6 +42,8 @@ const fake = vi.hoisted(() => ({
     topics: string[];
     projectId: string | undefined;
   }[],
+  /** 묶음에서 mini 를 뺐다(그 뒤 `bundle.list` 에 mini 멤버가 없다). */
+  miniGone: false,
 }));
 
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -135,7 +137,9 @@ vi.mock("../tauri-transport", async () => {
                 implicit: false,
                 members: [
                   { machine: "local", projectId: "p1", lastTarget: null },
-                  { machine: MINI_ID, projectId: "r1", lastTarget: null },
+                  ...(fake.miniGone
+                    ? []
+                    : [{ machine: MINI_ID, projectId: "r1", lastTarget: null }]),
                   { machine: BOX_ID, projectId: "r2", lastTarget: null },
                 ],
               },
@@ -247,6 +251,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?window=project&project=p1");
   for (const machine of ["local", MINI, BOX]) fake.calls.set(machine, []);
   fake.subs = [];
+  fake.miniGone = false;
   fake.audit = new Map([
     ["local", [row(1, { tool: "git_status" }), row(2, { tool: "fs_read" })]],
     [
@@ -398,4 +403,34 @@ it("shows Not connected for a machine without a link and does not open one", asy
   await pick("local");
   await vi.waitFor(() => expect(tools().join(" ")).toContain("git_status"));
   expect(calls("local", "mcp.audit.list").length).toBeGreaterThan(localAudit);
+});
+
+// 리뷰 R2: 고른 머신의 링크(멤버 연결)는 남았는데 그 머신이 묶음에서 빠져 프로젝트 id 가 없으면 빈 패널이 아니라 「연결 안 됨」 이다 —
+// 프로젝트 id 없이 그 연결로 읽지 않는다.
+it("shows Not connected when the picked machine keeps its link but leaves the bundle", async () => {
+  await openPanel();
+  await vi.waitFor(() => expect(picker()).not.toBeNull());
+  await pick(MINI);
+  await vi.waitFor(() => expect(tools().join(" ")).toContain("run_start"));
+  const miniAudit = calls(MINI, "mcp.audit.list").length;
+  fake.miniGone = true;
+  // 묶음이 바뀌었다 — 창의 Host 범위 구독에 `project.changed` 를 보내 `bundle.list` 를 다시 읽게 한다.
+  await act(async () => {
+    for (const sub of fake.subs.filter(
+      (s) =>
+        s.machine === "local" && s.projectId === undefined && s.topics.includes("project.changed"),
+    ))
+      sub.send({
+        method: "events.event",
+        params: { subscriptionId: sub.id, topic: "project.changed", payload: { kind: "bundle" } },
+      });
+  });
+  await settle();
+  await vi.waitFor(() =>
+    expect(panel()!.querySelector("[data-testid=mcp-machine-offline]")?.textContent).toBe(
+      T.machineOffline,
+    ),
+  );
+  expect(panel()!.querySelector("[data-testid=mcp-call-log]")).toBeNull();
+  expect(calls(MINI, "mcp.audit.list")).toHaveLength(miniAudit);
 });

@@ -306,9 +306,11 @@ async fn agent_sessions_are_counted_and_announced_until_they_let_go() {
     );
     let second = s.remote.hold_for_agent("mini").unwrap();
     assert_eq!(s.remote.list().hosts[0].agent_sessions, 2);
+    let _ = agents_in(&mut events);
+    // 하나가 놓여도 링크가 남으면(상태 그대로) 줄어든 수로 한 번 더 낸다(리뷰 F1).
     drop(second);
     assert_eq!(s.remote.list().hosts[0].agent_sessions, 1);
-    let _ = agents_in(&mut events);
+    assert_eq!(agents_in(&mut events), [1]);
 
     // 창이 놓아도 세션이 쥐어 링크가 남는다 — 창의 쓰기는 세지 않는다.
     drop(window);
