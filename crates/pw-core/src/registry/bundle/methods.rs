@@ -109,7 +109,7 @@ rpc_method! {
     }
 }
 
-fn add_error(e: AddMemberError) -> RpcError {
+pub(crate) fn add_error(e: AddMemberError) -> RpcError {
     match e {
         AddMemberError::Registry(e) => rpc_error(e),
         AddMemberError::MachineUnavailable(machine) => RpcError::new(
@@ -117,7 +117,32 @@ fn add_error(e: AddMemberError) -> RpcError {
             format!("machine `{machine}` is not connected"),
         )
         .with_data(serde_json::json!({ "reason": "machineUnavailable", "machine": machine })),
-        AddMemberError::Machine(e) => RpcError::internal(e),
+        // 이 머신에서 읽지 못한 것(git 읽기 등) — 문장을 메시지에 둔다(`internal error` 한 마디로 감추지 않는다, 실기 F-1).
+        AddMemberError::Machine(e) => RpcError::new(code::INTERNAL_ERROR, e.clone())
+            .with_data(serde_json::json!({ "reason": "machineRead", "detail": e })),
+        // 그 머신 Host 의 거절: 코드는 그대로, 데이터에 머신을 더한다. `reason` 이 있으면(예: `outsideRoots`) 그대로 둬 화면이 옮긴다.
+        AddMemberError::Remote {
+            machine,
+            code,
+            message,
+            data,
+        } => {
+            let detail = match &data {
+                Some(serde_json::Value::String(text)) => text.clone(),
+                _ => message.clone(),
+            };
+            let mut data = match data {
+                Some(serde_json::Value::Object(map)) if map.contains_key("reason") => map,
+                _ => {
+                    let mut map = serde_json::Map::new();
+                    map.insert("reason".into(), "machineRefused".into());
+                    map.insert("detail".into(), detail.clone().into());
+                    map
+                }
+            };
+            data.insert("machine".into(), machine.into());
+            RpcError::new(code, detail).with_data(serde_json::Value::Object(data))
+        }
         AddMemberError::TimedOut { seconds } => RpcError::new(
             code::CANCELLED,
             format!("checking the checkout took longer than {seconds} s"),

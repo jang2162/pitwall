@@ -457,6 +457,12 @@ checkout-add-changed = The project's checkouts changed while checking — add it
 checkout-add-timed-out = Stopped: Pitwall could not tell within { $seconds } seconds whether it is the same repository. The history is very large or the machine is slow — try again
 checkout-add-cancelled = Adding was cancelled
 checkout-add-cancelled-added = Cancelled, but it was already attaching — the checkout was added (the branch popup lists it)
+# $machine: machine name, $path: the path on that machine, $config: that machine's relay.toml
+checkout-add-outside-roots = { $path } is outside the folders { $machine } lets Pitwall use. On { $machine }, add it (or a folder above it) to `roots` in { $config } — the next Add picks it up, no restart needed
+checkout-add-no-roots = { $machine } does not let Pitwall use any folder yet. On { $machine }, add { $path } (or a folder above it) to `roots` in { $config } — the next Add picks it up, no restart needed
+# $machine: machine name, $detail: that machine's reason
+checkout-add-refused = { $machine } refused: { $detail }
+checkout-add-all-taken = Every machine you have connected to already has a checkout of this project — one checkout per machine. To use another folder there, make it a worktree of that checkout
 checkout-add-unavailable = Pitwall is not connected to that machine — connect from Remote Hosts and try again
 # $message: why it failed
 checkout-add-failed = Could not add the checkout: { $message }

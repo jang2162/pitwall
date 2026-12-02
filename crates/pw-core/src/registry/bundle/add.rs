@@ -118,6 +118,14 @@ pub enum AddMemberError {
     MachineUnavailable(String),
     /// 그 머신에서 읽지 못했다.
     Machine(String),
+    /// 그 머신의 Host 가 거절했다 — 그 오류의 코드 · 문장 · 데이터를 그대로 싣는다(실기 F-1 · F-2: 까닭을 `internal error` 로
+    /// 뭉개지 않는다). `data` 의 `reason`(예: `outsideRoots`)으로 화면이 사람의 말로 옮긴다.
+    Remote {
+        machine: String,
+        code: i32,
+        message: String,
+        data: Option<serde_json::Value>,
+    },
     /// 판정이 [`AddWatch::timeout`] 안에 끝나지 않았다. 아무 머신에도 쓰지 않았다.
     TimedOut {
         seconds: u64,
@@ -138,6 +146,9 @@ impl std::fmt::Display for AddMemberError {
             AddMemberError::Registry(e) => e.fmt(f),
             AddMemberError::MachineUnavailable(m) => write!(f, "machine `{m}` is not connected"),
             AddMemberError::Machine(e) => f.write_str(e),
+            AddMemberError::Remote {
+                machine, message, ..
+            } => write!(f, "{machine}: {message}"),
             AddMemberError::TimedOut { seconds } => {
                 write!(f, "checking the checkout took longer than {seconds} s")
             }
@@ -531,7 +542,13 @@ impl BundleMachine for LocalMachine {
         let stop = StopOnDrop::default();
         let flag = Arc::clone(&stop.0);
         let read = self.run(move |registry| {
-            let path = crate::registry::existing_dir(&path)?;
+            // `~` · `~/…` 는 **이 머신**(이 Host 가 도는 머신)의 홈이다(18-m7-plan M7-30 — 다른 머신의 경로는 그 머신 Host 가 그 머신
+            // 홈으로 편다, 실기 F-1). 홈은 레지스트리를 만들 때 받은 그 머신의 것. 판정 뒤로는 펼친 절대 경로(`CheckoutFacts::path`)만
+            // 쓴다.
+            let path = crate::registry::existing_dir(&crate::registry::path::expand_home_in(
+                &path,
+                registry.home(),
+            ))?;
             let repository = history::repository(&path).map_err(git)?;
             let history = match &repository {
                 Some(_) => history::bottoms(&path, &flag)

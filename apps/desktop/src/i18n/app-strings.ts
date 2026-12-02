@@ -150,6 +150,14 @@ export function appStrings(t: Translate) {
       cancelled: t("checkout-add-cancelled"),
       cancelledButAdded: t("checkout-add-cancelled-added"),
       unavailable: t("checkout-add-unavailable"),
+      /** 그 머신의 Relay `roots` 밖(실기 F-2 — 경계는 그 머신의 relay.toml 에서 넓힌다). */
+      outsideRoots: (machine: string, path: string, config: string) =>
+        t("checkout-add-outside-roots", { machine, path, config }),
+      noRoots: (machine: string, path: string, config: string) =>
+        t("checkout-add-no-roots", { machine, path, config }),
+      refused: (machine: string, detail: string) => t("checkout-add-refused", { machine, detail }),
+      /** 연결해 본 머신마다 이미 멤버가 있다(O-2 — 한 머신에 체크아웃 하나). */
+      allTaken: t("checkout-add-all-taken"),
       failed: (message: string) => t("checkout-add-failed", { message }),
     },
     theme: {

@@ -74,6 +74,7 @@ pub fn assemble_serving(
         pw_i18n::Catalog::from_registry(&extensions),
         pw_i18n::I18n::system_locales(),
     ));
+    let assembled_paths = paths.clone();
     let assembled = pw_host::assemble_relay(HostParts {
         id: HOST_ID.into(),
         diagnostics: Arc::new(pw_diag::Diagnostics::new(
@@ -103,7 +104,12 @@ pub fn assemble_serving(
         tokio,
     });
     if let Some(registry) = assembled.host.registry() {
-        registry.set_root_policy(Roots::new(&config.roots).policy());
+        // `relay.toml` 이 바뀌면 다음 판정이 다시 읽는다(`followed_policy` — 실기 F-2).
+        registry.set_root_policy(crate::roots::followed_policy(
+            crate::paths::relay_toml(&assembled_paths),
+            pw_core::config::PathEnv::current().home,
+            Roots::new(&config.roots),
+        ));
         warn_hidden(registry);
     }
     assembled

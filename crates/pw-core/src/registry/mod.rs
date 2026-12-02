@@ -257,6 +257,12 @@ pub enum RegistryError {
         reason: String,
     },
     InvalidName,
+    /// 루트 판정([`Registry::set_root_policy`])이 그 경로를 받지 않는다 — Relay 의 `relay.toml` `roots` 밖(18-m7-plan M7-06 ⑦).
+    /// 화면이 그 머신의 설정 파일을 짚어 안내하도록 [`RootRefusal`] 을 싣는다.
+    OutsideRoots {
+        path: PathBuf,
+        refusal: RootRefusal,
+    },
     /// 레지스트리 파일에 쓸 수 없는 상태다([`StorageStatus`] 가 `readOnly` · `memory`). 쓴 것이 종료 때 사라지지 않게 거절한다.
     Unavailable(String),
     Db(String),
@@ -275,6 +281,9 @@ impl fmt::Display for RegistryError {
                 write!(f, "{}: {reason}", path.display())
             }
             RegistryError::InvalidName => f.write_str("project name must not be empty"),
+            RegistryError::OutsideRoots { path, refusal } => {
+                write!(f, "{}: {}", path.display(), refusal.reason)
+            }
             RegistryError::Unavailable(reason) => {
                 write!(f, "the project registry cannot be saved: {reason}")
             }
@@ -314,9 +323,21 @@ struct Inner {
     root_policy: std::sync::RwLock<Option<RootPolicy>>,
 }
 
-/// 등록할 루트(정규화한 실제 경로)를 받는가. 받지 않으면 그 까닭(사람이 읽는 영어 한 줄). Relay 는 `relay.toml` 의 `roots` 안만
+/// 등록할 루트(정규화한 실제 경로)를 받는가. 받지 않으면 그 까닭([`RootRefusal`]). Relay 는 `relay.toml` 의 `roots` 안만
 /// 받는다(18-m7-plan M7-04 ③ — 원격 머신의 경계는 그 머신의 사람이 정한다, 메인 판정 M7-P5).
-pub type RootPolicy = Arc<dyn Fn(&Path) -> Result<(), String> + Send + Sync>;
+pub type RootPolicy = Arc<dyn Fn(&Path) -> Result<(), RootRefusal> + Send + Sync>;
+
+/// 루트 판정이 받지 않은 까닭. 경계는 그 머신의 사람이 그 머신의 파일로 넓힌다 — RPC 로 넓히지 않는다(M7-P5) — 그래서 화면은
+/// 고칠 파일(`config`)을 짚어 안내한다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RootRefusal {
+    /// 사람이 읽는 영어 한 줄.
+    pub reason: String,
+    /// 허용 목록이 비었다(처음 설치한 Relay).
+    pub empty: bool,
+    /// 그 머신의 허용 목록 파일(`relay.toml`). 모르면 `None`.
+    pub config: Option<PathBuf>,
+}
 
 /// 잠긴 파일을 다루는 시간. 기본값은 [`store`] 의 상수다. 시험은 짧게 준다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,6 +413,11 @@ impl Registry {
     /// 건드리지 않지만, 루트 하나라도 판정을 지나지 못하는 프로젝트는 **숨긴다** — [`Self::list`] · [`Self::recent`] ·
     /// [`Self::get`] · [`Self::resolve`] 에 나오지 않아 열 수도 쓸 수도 없다(`roots` 를 좁힌 뒤 밖에 남은 프로젝트 — M7-04 리뷰 권고
     /// 5). 판정을 다시 넓히면 다시 보인다. 숨긴 것은 [`Self::hidden_by_root_policy`] 로 본다.
+    /// 이 레지스트리가 도는 머신의 홈(만들 때 받은 것). 그 머신의 경로 `~` 를 펴는 데 쓴다([`path::expand_home`] 과 같은 규칙).
+    pub(crate) fn home(&self) -> Option<&Path> {
+        self.inner.home.as_deref()
+    }
+
     pub fn set_root_policy(&self, policy: RootPolicy) {
         *self
             .inner
@@ -508,9 +534,9 @@ impl Registry {
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         if let Some(policy) = policy {
-            policy(&root).map_err(|reason| RegistryError::InvalidPath {
-                path: new.root.clone(),
-                reason,
+            policy(&root).map_err(|refusal| RegistryError::OutsideRoots {
+                path: root.clone(),
+                refusal,
             })?;
         }
         let root_text = utf8(&root)?.to_owned();

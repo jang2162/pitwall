@@ -306,6 +306,17 @@ pub fn rpc_error(e: RegistryError) -> RpcError {
             RpcError::new(code::STORAGE_UNAVAILABLE, "storage unavailable")
                 .with_data(serde_json::Value::String(e.to_string()))
         }
+        // 화면이 「그 머신의 `relay.toml` 에 넣으라」 고 안내한다(18-m7-plan M7-06 ⑦ — 경계는 그 머신에서 넓힌다).
+        RegistryError::OutsideRoots { path, refusal } => RpcError::new(
+            code::INVALID_PARAMS,
+            format!("{}: {}", path.display(), refusal.reason),
+        )
+        .with_data(serde_json::json!({
+            "reason": "outsideRoots",
+            "path": path.display().to_string(),
+            "empty": refusal.empty,
+            "config": refusal.config.map(|c| c.display().to_string()),
+        })),
         _ => RpcError::invalid_params(e.to_string()),
     }
 }

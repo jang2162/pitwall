@@ -454,6 +454,12 @@ checkout-add-changed = 확인하는 사이 프로젝트의 체크아웃이 바�
 checkout-add-timed-out = { $seconds }초 안에 같은 저장소인지 확인하지 못해 멈췄다. 역사가 아주 크거나 그 머신이 느리다 — 다시 해 본다
 checkout-add-cancelled = 추가를 취소했다
 checkout-add-cancelled-added = 취소했지만 이미 붙이는 단계였다 — 체크아웃이 더해졌다(브랜치 팝업에 나온다)
+# $machine: 머신 이름, $path: 그 머신의 경로, $config: 그 머신의 relay.toml
+checkout-add-outside-roots = { $path } 는 { $machine } 가 Pitwall 에 허락한 폴더 밖이다. { $machine } 에서 { $config } 의 `roots` 에 그 폴더(또는 그 위 폴더)를 넣는다 — 다시 띄우지 않아도 다음 [추가] 가 읽는다
+checkout-add-no-roots = { $machine } 는 아직 Pitwall 에 허락한 폴더가 없다. { $machine } 에서 { $config } 의 `roots` 에 { $path }(또는 그 위 폴더)를 넣는다 — 다시 띄우지 않아도 다음 [추가] 가 읽는다
+# $machine: 머신 이름, $detail: 그 머신이 말한 까닭
+checkout-add-refused = { $machine } 가 거절했다: { $detail }
+checkout-add-all-taken = 연결해 본 머신마다 이 프로젝트의 체크아웃이 이미 있다 — 한 머신에는 체크아웃 하나. 그 머신의 다른 폴더를 쓰려면 그 체크아웃의 워크트리로 만든다
 checkout-add-unavailable = 그 머신에 연결되어 있지 않다 — 원격 호스트에서 연결한 뒤 다시 한다
 # $message: 실패 이유
 checkout-add-failed = 체크아웃을 더하지 못했다: { $message }

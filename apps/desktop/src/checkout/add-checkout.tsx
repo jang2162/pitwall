@@ -42,6 +42,9 @@ const FIELD =
 
 type Strings = ReturnType<typeof useAppStrings>["checkoutAdd"];
 
+/** Relay 가 설정 자리를 싣지 않았을 때 보이는 그 머신의 relay.toml(pw-relay `paths::relay_toml` 의 기본 자리). */
+const RELAY_TOML = "~/.config/pitwall/relay/relay.toml";
+
 /** 한 번 부른 결과의 화면 꼴. `added` 면 대화상자가 닫힌다. */
 export type AddResult =
   | { kind: "added"; bundle: ProjectBundle }
@@ -84,7 +87,15 @@ export function addOutcomeText(
   }
   const e = done.error;
   if (e instanceof RpcCallError) {
-    const data = (e.data ?? {}) as { reason?: unknown; seconds?: unknown };
+    const data = (e.data ?? {}) as {
+      reason?: unknown;
+      seconds?: unknown;
+      machine?: unknown;
+      path?: unknown;
+      config?: unknown;
+      empty?: unknown;
+      detail?: unknown;
+    };
     if (e.code === ERROR_CODE.CANCELLED && data.reason === "judgeTimedOut")
       return {
         kind: "refused",
@@ -92,6 +103,23 @@ export function addOutcomeText(
       };
     if (e.code === ERROR_CODE.CANCELLED) return { kind: "refused", text: T.cancelled };
     if (data.reason === "machineUnavailable") return { kind: "refused", text: T.unavailable };
+    const on = typeof data.machine === "string" ? name(data.machine) : undefined;
+    // 그 머신 Relay 의 `roots` 밖(실기 F-2): 경계는 그 머신의 relay.toml 에서 넓힌다(RPC 로 쓰지 않는다 — M7-P5). 그 파일을 짚는다.
+    if (data.reason === "outsideRoots" && on !== undefined) {
+      const path = typeof data.path === "string" ? data.path : "";
+      const config = typeof data.config === "string" ? data.config : RELAY_TOML;
+      return {
+        kind: "refused",
+        text: data.empty === true ? T.noRoots(on, path, config) : T.outsideRoots(on, path, config),
+      };
+    }
+    // 그 머신이 거절한 까닭(실기 F-1 — `internal error` 한 마디가 아니라 그 머신의 문장).
+    if (typeof data.detail === "string") {
+      return {
+        kind: "refused",
+        text: on !== undefined ? T.refused(on, data.detail) : T.failed(data.detail),
+      };
+    }
     return { kind: "refused", text: T.failed(e.message) };
   }
   return { kind: "refused", text: T.failed(e instanceof Error ? e.message : String(e)) };
@@ -173,6 +201,8 @@ export function AddCheckoutDialog({
   const hosts = useRpcQueryOn(link, "remote.hosts.list", null, { retry: false });
   const taken = new Set(bundle?.members.map((m) => m.machine));
   const choices = machineChoices(hosts.data?.hosts ?? [], taken);
+  // 고를 머신이 없는 까닭: 연결해 본 머신(머신 id 를 안다)이 있는데 모두 이미 묶음 멤버면 「한 머신에 체크아웃 하나」 다(O-2).
+  const allTaken = machineChoices(hosts.data?.hosts ?? [], new Set()).length > 0;
   const [picked, setPicked] = useState<string>();
   const machine = fixed ?? picked ?? choices[0]?.machine;
   const [path, setPath] = useState("");
@@ -257,7 +287,7 @@ export function AddCheckoutDialog({
               </span>
             ) : choices.length === 0 ? (
               <span id={ids.machine} role="status">
-                {T.noMachines}
+                {allTaken ? T.allTaken : T.noMachines}
               </span>
             ) : (
               <select

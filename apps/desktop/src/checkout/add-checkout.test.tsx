@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, vi } from "vitest";
 import { act, endTest, it } from "../test-support/ended-test";
 import { appStrings } from "../i18n/app-strings";
 import { bundledLocalization, bundledTranslator } from "../i18n/testing";
+import { HostConnectionProvider } from "../rpc/host";
 import { AddCheckoutDialog, addOutcomeText, machineChoices } from "./add-checkout";
 
 declare global {
@@ -54,6 +55,8 @@ interface Fake {
   judge?: (params: AddBundleMemberParams) => object | undefined;
   /** `bundle.list` 의 답. 없으면 그 메서드가 없다. */
   bundles?: ProjectBundle[];
+  /** `remote.hosts.list` 의 호스트(머신 id). 없으면 그 메서드가 없다. */
+  hosts?: { name: string; machine: string | null }[];
 }
 
 function fakeHost(fake: Fake): RpcClient {
@@ -68,6 +71,23 @@ function fakeHost(fake: Fake): RpcClient {
       return;
     }
     if (m.method === "bundle.list" && fake.bundles) return send({ id: m.id, result: fake.bundles });
+    if (m.method === "remote.hosts.list" && fake.hosts)
+      return send({
+        id: m.id,
+        result: {
+          hosts: fake.hosts.map((h) => ({
+            name: h.name,
+            host: `${h.name}.lan`,
+            user: null,
+            port: null,
+            source: "sshConfig",
+            machine: h.machine,
+            status: { state: "disconnected", byUser: false, error: null },
+            lastLink: null,
+          })),
+          warnings: [],
+        },
+      });
     if (m.method !== "bundle.addMember")
       return send({ id: m.id, error: { code: ERROR_CODE.METHOD_NOT_FOUND, message: m.method } });
     const params = m.params as AddBundleMemberParams;
@@ -113,24 +133,36 @@ async function settle() {
   for (let i = 0; i < 5; i++) await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-async function show(fake: Fake, over: { bundle?: ProjectBundle | undefined } = {}) {
+async function show(fake: Fake, over: { bundle?: ProjectBundle | undefined; pick?: boolean } = {}) {
   const added: ProjectBundle[] = [];
   const closed = vi.fn();
   const client = fakeHost(fake);
   const element = document.createElement("div");
   document.body.append(element);
   root = createRoot(element);
+  // `pick` 이면 머신을 정해 두지 않고 고른다 — 머신 목록(`remote.hosts.list`)은 창의 Host 범위 연결(여기서는 같은 가짜)로 읽는다.
+  const dialogElement = (
+    <AddCheckoutDialog
+      client={client}
+      bundle={"bundle" in over ? over.bundle : BUNDLE}
+      machine={over.pick ? undefined : MINI}
+      onClose={closed}
+      onAdded={(b) => added.push(b)}
+    />
+  );
   await act(async () =>
     root!.render(
       <LocalizationProvider l10n={bundledLocalization("ko")}>
         <QueryClientProvider client={new QueryClient()}>
-          <AddCheckoutDialog
-            client={client}
-            bundle={"bundle" in over ? over.bundle : BUNDLE}
-            machine={MINI}
-            onClose={closed}
-            onAdded={(b) => added.push(b)}
-          />
+          {over.pick ? (
+            <HostConnectionProvider
+              connection={{ target: { hostId: "local" }, key: "local", client }}
+            >
+              {dialogElement}
+            </HostConnectionProvider>
+          ) : (
+            dialogElement
+          )}
         </QueryClientProvider>
       </LocalizationProvider>,
     ),
@@ -280,6 +312,70 @@ describe("AddCheckoutDialog", () => {
     await click(button(T.submit));
     expect(fake.calls[0]!.params.bundleId).toBeNull();
     expect(added.map((b) => b.id)).toEqual(["b-2"]);
+  });
+});
+
+describe("AddCheckoutDialog — what the machine said", () => {
+  // 실기 F-2: 그 머신 Relay 의 `roots` 가 비었으면 「internal error」 가 아니라, 그 머신의 relay.toml 에 넣으라고 그 파일 자리와 함께
+  // 말한다(경계는 그 머신에서 넓힌다 — RPC 로 쓰지 않는다). 그 머신 이름을 싣는다.
+  it("points at that machine's relay.toml when its roots allow nothing", async () => {
+    const config = "/Users/me/.config/pitwall/relay/relay.toml";
+    const fake = newFake((p) => ({
+      error: {
+        code: ERROR_CODE.INVALID_PARAMS,
+        message: `${p.path}: this machine allows no project folders yet`,
+        data: { reason: "outsideRoots", path: p.path, empty: true, config, machine: MINI },
+      },
+    }));
+    await show(fake);
+    await typePath("/Users/me/work/app");
+    await click(button(T.submit));
+    expect(result()).toBe(T.noRoots(MINI, "/Users/me/work/app", config));
+    expect(result()).toContain(config);
+    expect(result()).not.toContain("(-32");
+  });
+
+  // 실기 F-1: 그 머신이 거절한 까닭(`~` 를 펴지 못함 · 절대 경로 아님 등)은 그 머신의 문장으로 보인다 — 「internal error」 가 아니다.
+  it("shows the machine's own reason instead of an internal error", async () => {
+    const fake = newFake(() => ({
+      error: {
+        code: ERROR_CODE.INVALID_PARAMS,
+        message: "~/work/app: path must be absolute",
+        data: {
+          reason: "machineRefused",
+          detail: "~/work/app: path must be absolute",
+          machine: MINI,
+        },
+      },
+    }));
+    await show(fake);
+    await typePath("~/work/app");
+    await click(button(T.submit));
+    expect(result()).toBe(T.refused(MINI, "~/work/app: path must be absolute"));
+    expect(result()).not.toContain("internal");
+  });
+
+  // O-2: 연결해 본 머신이 모두 이미 그 묶음의 멤버면 「먼저 연결한다」 가 아니라 「한 머신에 체크아웃 하나」 를 말한다.
+  it("says each connected machine already has a checkout when none is left to pick", async () => {
+    const fake = newFake();
+    fake.hosts = [{ name: "mini", machine: MINI }];
+    await show(fake, {
+      pick: true,
+      bundle: {
+        ...BUNDLE,
+        members: [...BUNDLE.members, { machine: MINI, projectId: "r1", lastTarget: null }],
+      },
+    });
+    await settle();
+    expect(dialog()!.querySelector("[role=status]")?.textContent).toBe(T.allTaken);
+  });
+
+  it("asks to connect first when no machine was ever connected", async () => {
+    const fake = newFake();
+    fake.hosts = [{ name: "never", machine: null }];
+    await show(fake, { pick: true });
+    await settle();
+    expect(dialog()!.querySelector("[role=status]")?.textContent).toBe(T.noMachines);
   });
 });
 

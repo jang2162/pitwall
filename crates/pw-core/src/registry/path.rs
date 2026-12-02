@@ -104,7 +104,7 @@ pub fn expand_home(path: &Path) -> Cow<'_, Path> {
     expand_home_in(path, etcetera::home_dir().ok().as_deref())
 }
 
-fn expand_home_in<'a>(path: &'a Path, home: Option<&Path>) -> Cow<'a, Path> {
+pub(crate) fn expand_home_in<'a>(path: &'a Path, home: Option<&Path>) -> Cow<'a, Path> {
     let Some(text) = path.to_str() else {
         return Cow::Borrowed(path);
     };

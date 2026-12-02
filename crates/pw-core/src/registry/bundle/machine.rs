@@ -169,6 +169,16 @@ fn host_scope(ctx: &Ctx) -> Result<(), RpcError> {
 fn machine_error(e: AddMemberError) -> RpcError {
     match e {
         AddMemberError::Registry(e) => crate::registry::methods::rpc_error(e),
+        AddMemberError::Remote {
+            code,
+            message,
+            data,
+            ..
+        } => RpcError {
+            code,
+            message,
+            data,
+        },
         other => RpcError::invalid_params(other.to_string()),
     }
 }
@@ -289,14 +299,24 @@ impl HostMachine {
                 continue;
             }
             if let Some(error) = frame.get("error") {
+                // 그 머신의 오류를 그대로 싣는다 — 까닭(`data`)을 잃지 않는다(실기 F-1 · F-2).
+                let code = error
+                    .get("code")
+                    .and_then(Value::as_i64)
+                    .and_then(|c| i32::try_from(c).ok())
+                    .unwrap_or(code::INTERNAL_ERROR);
                 let message = error
                     .get("message")
                     .and_then(Value::as_str)
-                    .unwrap_or("the remote machine refused");
-                return Err(AddMemberError::Machine(format!(
-                    "{}: {message}",
-                    self.machine
-                )));
+                    .unwrap_or("the remote machine refused")
+                    .to_owned();
+                let data = error.get("data").cloned().filter(|d| !d.is_null());
+                return Err(AddMemberError::Remote {
+                    machine: self.machine.clone(),
+                    code,
+                    message,
+                    data,
+                });
             }
             let result = frame.get("result").cloned().unwrap_or(Value::Null);
             return serde_json::from_value(result).map_err(|e| {

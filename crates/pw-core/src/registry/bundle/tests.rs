@@ -1283,3 +1283,107 @@ async fn a_bundle_window_keeps_its_state_through_becoming_a_row_and_writes_only_
         Err(RegistryError::NotFound(_))
     ));
 }
+
+// 실기 F-1: 「체크아웃 추가」 의 경로 `~/…` 는 **그 머신**의 홈으로 편다(18-m7-plan M7-30) — 그 머신의 레지스트리가 아는 홈이다.
+// Desktop 의 홈이 아니다(Desktop 홈 아래에는 그 경로가 없다). 펼친 절대 경로로 등록한다.
+#[tokio::test]
+async fn a_tilde_path_is_expanded_with_that_machines_home() {
+    const HOMED: &str = "SHA256:homed-fingerprint";
+    let f = Fixture::new();
+    let home = f.path("homed-home");
+    let homed = Registry::new(
+        AppPaths::under(&f.base.join("homed-app")),
+        Some(home.clone()),
+        EventBus::new(DEFAULT_CAPACITY),
+    );
+    let mut machines: HashMap<String, Arc<dyn BundleMachine>> = f
+        .fakes
+        .iter()
+        .map(|(id, m)| (id.clone(), m.clone() as Arc<dyn BundleMachine>))
+        .collect();
+    machines.insert(HOMED.into(), Arc::new(LocalMachine::new(homed.clone())));
+    f.desktop.set_remote_machines(Arc::new(Remotes(machines)));
+    let local = f.repo("local/app", "one");
+    let p = f.project(&f.desktop, &local);
+    let remote = f.clone(&local, "homed-home/work/app", None);
+
+    let outcome = add_member(&f.desktop, AddTo::Bundle(&p.id), HOMED, "~/work/app", false)
+        .await
+        .unwrap();
+    let bundle = added(outcome);
+    let registered = homed.list().unwrap();
+    assert_eq!(registered.len(), 1);
+    assert_eq!(registered[0].roots, [remote.display().to_string()]);
+    assert_eq!(
+        bundle.member(HOMED).map(|m| m.project_id.clone()),
+        Some(registered[0].id.clone())
+    );
+}
+
+// 실기 F-1 · F-2: 그 머신 Host 의 거절은 까닭을 잃지 않고 화면까지 온다 — `internal error` 로 뭉개지 않는다. `roots` 밖이면 코드는
+// invalid params, 데이터에 `reason: outsideRoots` · 그 머신의 `relay.toml` 자리 · 머신 id. 그 밖의 거절(절대 경로가 아님)도 그
+// 머신의 문장을 싣는다.
+#[tokio::test]
+async fn a_refusal_from_that_machines_host_keeps_its_reason() {
+    use crate::{Host, LocalHost};
+    use pw_rpc::code;
+
+    let f = Fixture::new();
+    let mini = LocalHost::with_config("mini", AppPaths::under(&f.base.join("mini-host")));
+    mini.registry()
+        .unwrap()
+        .set_root_policy(Arc::new(|_: &Path| {
+            Err(crate::registry::RootRefusal {
+                reason: "this machine allows no project folders yet".into(),
+                empty: true,
+                config: Some(PathBuf::from("/home/me/.config/pitwall/relay/relay.toml")),
+            })
+        }));
+    let mini_host: Arc<dyn Host> = Arc::new(mini);
+    let behind = Arc::new(machine::HostMachine::new(MINI, mini_host));
+    f.desktop
+        .set_remote_machines(Arc::new(Remotes(HashMap::from([(
+            MINI.to_owned(),
+            behind as Arc<dyn BundleMachine>,
+        )]))));
+    let local = f.repo("local/app", "one");
+    let p = f.project(&f.desktop, &local);
+    let remote = f.clone(&local, "mini/app", None);
+
+    let e = add_member(
+        &f.desktop,
+        AddTo::Bundle(&p.id),
+        MINI,
+        remote.to_str().unwrap(),
+        false,
+    )
+    .await
+    .unwrap_err();
+    let shown = methods::add_error(e);
+    assert_eq!(shown.code, code::INVALID_PARAMS, "{shown:?}");
+    let data = shown.data.clone().unwrap();
+    assert_eq!(data["reason"], "outsideRoots", "{shown:?}");
+    assert_eq!(data["empty"], true);
+    assert_eq!(data["config"], "/home/me/.config/pitwall/relay/relay.toml");
+    assert_eq!(data["machine"], MINI);
+    assert!(
+        shown.message.contains("allows no project folders"),
+        "{shown:?}"
+    );
+
+    let e = add_member(
+        &f.desktop,
+        AddTo::Bundle(&p.id),
+        MINI,
+        "relative/app",
+        false,
+    )
+    .await
+    .unwrap_err();
+    let shown = methods::add_error(e);
+    assert_eq!(shown.code, code::INVALID_PARAMS, "{shown:?}");
+    let data = shown.data.clone().unwrap();
+    assert_eq!(data["reason"], "machineRefused", "{shown:?}");
+    assert_eq!(data["machine"], MINI);
+    assert!(shown.message.contains("must be absolute"), "{shown:?}");
+}
