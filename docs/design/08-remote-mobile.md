@@ -140,7 +140,7 @@ exit_after = "30m"                 # 링크 · 실행 · 터미널이 없으면 
 stop_lsp_after = "30m"
 ```
 
-`roots` 가 없으면 아무것도 등록하지 않는다. `relay.toml`(`$CONFIG/relay/relay.toml`)은 그 머신의 사람이 쓰거나, 처음 「체크아웃 추가」 때 Desktop 이 사람에게 물어 SSH 로 쓴다 — RPC 로는 쓰지 않는다. `[idle] exit_after`(기본 30분)(18-m7-plan M7-04 · M7-06). 지금 읽는 키는 `schema` · `name` · `roots` · `[idle]` · `[listen]`(`port` · `interfaces` — `tailscale` · `lan` · `all` · `advertise`)이다 — 모르는 키 · 틀린 값이면 데몬이 뜨지 않는다(18-m7-plan M7-24). `roots` 를 좁히면 이미 등록된 밖의 프로젝트는 지우지 않고 숨긴다 — 목록 · 열기 · 경로 풀기에 나오지 않고, 데몬이 시작할 때 그 수와 루트를 경고로 남긴다. `roots` 를 다시 넓히면 보인다(18-m7-plan M7-12).
+`roots` 가 없으면 아무것도 등록하지 않는다. `relay.toml`(`$CONFIG/relay/relay.toml`)은 그 머신의 사람이 쓴다 — Desktop 은 RPC 로도 SSH 로도 쓰지 않는다(원격 설정 쓰기는 그 머신에서 — M7-P5, 18-m7-plan M7-25 B1 과 같은 결). 「체크아웃 추가」 가 `roots` 밖 경로면 그 머신 Host 의 거절(`outsideRoots` — 그 머신의 `relay.toml` 자리를 싣는다)을 받아 「그 머신의 그 파일의 `roots` 에 넣으라」 고 안내한다. 데몬은 `relay.toml` 이 바뀌면 다음 등록 판정에서 다시 읽는다(수정 시각 · 크기를 본다 — 데몬을 다시 띄우지 않는다. 틀린 값으로 바뀌면 앞의 `roots` 를 그대로 쓰고 경고. 구현 `pw_relay::roots::followed_policy`, 실기 F-2). 경로의 `~` 는 그 머신 Host 가 그 머신의 홈으로 편다(실기 F-1). `[idle] exit_after`(기본 30분)(18-m7-plan M7-04 · M7-06). 지금 읽는 키는 `schema` · `name` · `roots` · `[idle]` · `[listen]`(`port` · `interfaces` — `tailscale` · `lan` · `all` · `advertise`)이다 — 모르는 키 · 틀린 값이면 데몬이 뜨지 않는다(18-m7-plan M7-24). `roots` 를 좁히면 이미 등록된 밖의 프로젝트는 지우지 않고 숨긴다 — 목록 · 열기 · 경로 풀기에 나오지 않고, 데몬이 시작할 때 그 수와 루트를 경고로 남긴다. `roots` 를 다시 넓히면 보인다(18-m7-plan M7-12).
 
 ## 5. 원격 기능 범위
 
