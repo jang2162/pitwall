@@ -116,18 +116,24 @@ impl Resumes {
     }
 
     /// 새 링크의 `welcome` 을 쓰기 전에 부른다.
-    fn admit(&self) -> Admission {
+    ///
+    /// [`Resumes::close_all`] 이 불린 뒤면 `None` — 그 링크는 `welcome` 없이 끊는다(Desktop 에게는 붙은 적이 없는 연결이다). 닫는
+    /// 동안에도 직접 연결의 accept 는 돌므로, 받으면 닫기가 새 입장을 끝없이 기다리거나 그 `bye` 가 나가기 전에 데몬이 끝난다.
+    fn admit(&self) -> Option<Admission> {
         let _held = self.lock();
+        if self.0.closing.load(std::sync::atomic::Ordering::SeqCst) {
+            return None;
+        }
         self.0
             .admitting
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Admission(self.clone())
+        Some(Admission(self.clone()))
     }
 
     /// 표에 넣는다. [`Resumes::close_all`] 이 이미 불렸으면 곧바로 닫는다(상대에게 `bye`).
     fn register(
         &self,
-        _admission: Admission,
+        admission: Admission,
         key: PublicKey,
         role: Role,
         token: ResumeToken,
@@ -148,6 +154,9 @@ impl Resumes {
             pending: None,
             mux,
         });
+        // 표 잠금을 먼저 놓는다 — `Admission` 의 drop 이 같은 잠금을 잡는다.
+        drop(held);
+        drop(admission);
         id
     }
 
@@ -224,16 +233,21 @@ impl Resumes {
     /// 링크를 모두 닫고 상대에게 `bye` 가 나갈 때까지(링크마다 1초 남짓까지) 기다린다 — 데몬이 끝날 때 부른다. 그러지 않으면
     /// Desktop 이 끊김으로 보고 이어 붙기를 되풀이하며, 그 전송(ssh 의 proxy)이 끝난 데몬을 다시 띄운다.
     ///
-    /// `welcome` 을 썼지만 아직 표에 넣지 않은 링크도 기다렸다가 닫는다 — 그 링크는 Desktop 에게 이미 붙은 것이다. 닫기 시작한
-    /// 뒤 표에 들어오는 링크는 [`Resumes::register`] 가 곧바로 닫는다.
+    /// 표의 링크는 닫는 중을 세우는 같은 잠금 안에서 **먼저** 닫는다 — 입장 하나가 오래 걸려도(시한 없는 `welcome` 쓰기) 이미
+    /// 붙은 링크의 `bye` 가 그것을 기다리지 않게. `welcome` 을 썼지만 아직 표에 넣지 않은 링크는 [`Resumes::register`] 가 닫는
+    /// 중을 보고 곧바로 닫으며, 여기서는 그 입장이 빠지기를 기다린 뒤 표의 모든 링크가 drain 되기를 기다린다. 닫기 시작한 뒤의
+    /// 입장은 [`Resumes::admit`] 이 거절한다.
     pub async fn close_all(&self) {
-        let all = async {
-            {
-                let _held = self.lock();
-                self.0
-                    .closing
-                    .store(true, std::sync::atomic::Ordering::SeqCst);
+        {
+            let held = self.lock();
+            self.0
+                .closing
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            for h in held.iter() {
+                h.mux.shutdown(CloseReason::Local);
             }
+        }
+        let all = async {
             loop {
                 let admitted = self.0.admitted.notified();
                 {
@@ -245,9 +259,6 @@ impl Resumes {
                 admitted.await;
             }
             let muxes: Vec<Mux> = self.lock().iter().map(|h| h.mux.clone()).collect();
-            for mux in &muxes {
-                mux.shutdown(CloseReason::Local);
-            }
             for mux in &muxes {
                 mux.drained().await;
             }
@@ -429,7 +440,11 @@ async fn serve_inner(
     }
     let token = ResumeToken::generate().map_err(|e| ServeError::Io(e.to_string()))?;
     // `welcome` 이 나가면 Desktop 에게는 링크가 섰다 — 그 뒤 표에 넣기 전의 `close_all` 도 이 링크를 기다리게 먼저 표시한다.
-    let admission = parts.resumes.admit();
+    let Some(admission) = parts.resumes.admit() else {
+        return Err(ServeError::Io(
+            "the relay is closing; the link was not admitted".to_owned(),
+        ));
+    };
     write_welcome(&mut framed, proven.role, Some(token.clone()), None).await?;
     #[cfg(test)]
     parts.resumes.gap().await;

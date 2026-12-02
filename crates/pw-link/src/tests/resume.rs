@@ -486,9 +486,16 @@ async fn a_link_not_yet_held_when_the_relay_closes_still_gets_bye() {
     // 드는 때(지연 300 ms 뒤)까지 돌아오지 않는다. 하한만 본다(부하는 이것을 늦출 뿐이다).
     let started = std::time::Instant::now();
     fx.resumes.close_all().await;
+    let took = started.elapsed();
     assert!(
-        started.elapsed() >= Duration::from_millis(150),
+        took >= Duration::from_millis(150),
         "close_all returned before the link it had to close was held"
+    );
+    // 위로도 본다 — 입장이 빠질 때의 깨움을 잃으면 `close_all` 은 자기 2 s 시한으로야 깨고, 그래도 `register` 가 닫아 주므로
+    // 나머지 단언은 통과한다.
+    assert!(
+        took < Duration::from_millis(1_800),
+        "close_all waited out its deadline instead of being woken: {took:?}"
     );
     let closed = wait_state(state, |s| matches!(s, LinkState::Disconnected { .. })).await;
     assert_eq!(
@@ -505,25 +512,71 @@ async fn a_link_not_yet_held_when_the_relay_closes_still_gets_bye() {
     );
 }
 
-/// 닫기를 시작한 뒤 핸드셰이크를 마친 링크(데몬이 끝나는 동안 받던 것)도 표에 드는 즉시 `bye` 를 받는다.
+/// 닫기를 시작한 뒤 핸드셰이크를 마친 링크(데몬이 끝나는 동안 직접 연결의 accept 가 받던 것)는 받지 않는다 — `welcome` 없이
+/// 끊으므로 Desktop 에게는 붙은 적이 없는 연결이고, 닫기는 그것을 기다리지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_link_that_arrives_after_the_relay_began_closing_gets_bye() {
-    let fx = resumable(quick());
+async fn a_link_that_arrives_after_the_relay_began_closing_is_not_admitted() {
+    // 가짜 전송은 Relay 쪽이 끝나도 Desktop 에게 끝을 넘기지 않는다 — Desktop 은 핸드셰이크 시한(`dead_after`)으로 끝을 안다.
+    let fx = resumable(LinkLimits {
+        dead_after: Duration::from_secs(2),
+        ..quick()
+    });
     fx.resumes.close_all().await;
-    let state = fx.remote.state();
+    assert!(
+        fx.remote.attach().await.is_err(),
+        "a closing relay admitted a link"
+    );
+    assert!(fx.resumes.is_empty(), "a closing relay held a link");
+    eventually("the relay did not end the refused transport", || {
+        fx.serve_results
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| matches!(r, Err(ServeError::Io(_))))
+    })
+    .await;
+}
+
+/// 리뷰 F1: 등록 중인 링크 하나가 오래 걸려도(시한 없는 `welcome` 쓰기) 이미 붙은 링크는 곧바로 `bye` 를 받는다. 예전에는 표의
+/// 링크를 그 입장이 빠진 뒤에야 닫아, 입장이 `close_all` 의 2 s 시한을 넘기면 하나도 닫지 못했다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_slow_admission_does_not_keep_the_bye_from_a_held_link() {
+    let fx = resumable(quick());
     fx.remote.attach().await.unwrap();
-    let closed = wait_state(state, |s| matches!(s, LinkState::Disconnected { .. })).await;
+    eventually("the link was not held", || fx.resumes.len() == 1).await;
+    let held = fx.remote.state();
+    // 같은 기기의 두 번째 링크를 `welcome` 뒤 · 등록 전에 5 s 묶는다.
+    fx.resumes.set_gap(Duration::from_secs(5));
+    let second = RemoteHost::new(
+        "mini-2",
+        Arc::clone(&fx.transport) as Arc<dyn crate::Transport>,
+        Arc::new(DesktopIdentity {
+            key: Arc::clone(&fx.desktop_key),
+            versions: versions(),
+        }),
+        Expect::Machine(fx.relay_key.id()),
+        quick(),
+    );
+    second.attach().await.unwrap();
+    assert_eq!(
+        fx.resumes.len(),
+        1,
+        "the gap did not hold the second link back"
+    );
+    let resumes = fx.resumes.clone();
+    tokio::spawn(async move { resumes.close_all().await });
+    // 묶인 입장(5 s)보다 짧게 본다 — 그 입장을 기다린 뒤에야 닫으면 여기서 시한이 난다.
+    let closed = tokio::time::timeout(
+        Duration::from_secs(3),
+        wait_state(held, |s| matches!(s, LinkState::Disconnected { .. })),
+    )
+    .await
+    .expect("the held link got no bye while another link was still being admitted");
     assert_eq!(
         closed,
         LinkState::Disconnected {
             reason: CloseReason::PeerClosed
         }
-    );
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(
-        fx.transport.opens.load(Ordering::SeqCst),
-        1,
-        "the desktop tried to resume"
     );
 }
 
