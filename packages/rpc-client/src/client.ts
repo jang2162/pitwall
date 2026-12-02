@@ -55,13 +55,48 @@ type Notify = <M extends keyof ClientNotifications>(
 // 입력이 `null` 일 수 있는 메서드(Rust 의 `()` · `Option`)는 params 를 생략할 수 있다. 생략하면 `null` 을 보낸다.
 type Args<P, O> = null extends P ? [params?: P, options?: O] : [params: P, options?: O];
 
+// 오류를 사람이 읽는 문장으로 바꾸는 쪽(창의 UI 언어 — apps/desktop 의 i18n). 없거나 `undefined` 를 내면 와이어의 `message` 그대로다.
+let describer: ((error: RpcError) => string | undefined) | undefined;
+
+/**
+ * [`RpcCallError`] 의 `message` 를 만들 쪽을 건다(창 하나에 하나 — 언어가 바뀌면 다시 건다). 이미 만든 오류는 바뀌지 않는다. 뗄
+ * 함수를 돌려준다(그 사이 다른 것이 걸렸으면 그대로 둔다).
+ */
+export function setRpcErrorDescriber(
+  describe: (error: RpcError) => string | undefined,
+): () => void {
+  describer = describe;
+  return () => {
+    if (describer === describe) describer = undefined;
+  };
+}
+
+/**
+ * 요청이나 응답 하나가 링크 틀 상한(64 MiB)을 넘어 그 요청만 끝났다(crates/pw-link `mux.rs` `too_large` — M7-32). 다른 머신의
+ * 연결에서만 난다. `data` 는 `{ reason: "messageTooLarge", bytes, limit }` 이다.
+ */
+export function isMessageTooLarge(error: RpcError): error is RpcError & {
+  data: { reason: "messageTooLarge"; bytes: number; limit: number };
+} {
+  const data = error.data;
+  return (
+    error.code === ERROR_CODE.INTERNAL_ERROR &&
+    typeof data === "object" &&
+    data !== null &&
+    !Array.isArray(data) &&
+    data.reason === "messageTooLarge" &&
+    typeof data.bytes === "number" &&
+    typeof data.limit === "number"
+  );
+}
+
 /** 서버가 돌려준 JSON-RPC 오류. */
 export class RpcCallError extends Error {
   readonly code: number;
   readonly data: JsonValue | undefined;
 
   constructor(error: RpcError) {
-    super(`${error.message} (${error.code})`);
+    super(describer?.(error) ?? `${error.message} (${error.code})`);
     this.name = "RpcCallError";
     this.code = error.code;
     this.data = error.data;

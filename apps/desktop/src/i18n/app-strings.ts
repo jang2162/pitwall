@@ -196,6 +196,11 @@ export function appStrings(t: Translate) {
         exited: (code: string) => t("open-with-problem-exited", { code }),
       },
     },
+    rpcErrors: {
+      /** 링크 틀 상한을 넘어 그 요청만 끝났다. `size` · `limit` 은 단위를 붙인 크기(UI 언어의 숫자 꼴). */
+      messageTooLarge: (size: string, limit: string) =>
+        t("rpc-error-message-too-large", { size, limit }),
+    },
   };
 }
 

@@ -5,8 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createMemoryTransportPair,
   isBusyError,
+  isMessageTooLarge,
   RpcCallError,
   RpcClient,
+  setRpcErrorDescriber,
   type Transport,
 } from "../src";
 import { ERROR_CODE } from "../src/generated/rpc";
@@ -302,6 +304,45 @@ describe("RpcClient abort signals", () => {
     server.notify("stream.end", { streamId: 1, status: "completed" });
     for await (const _ of stream) void _;
     expect(remove).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 링크 틀 상한을 넘은 요청 · 응답은 그 요청만 `INTERNAL_ERROR` + `data.reason = "messageTooLarge"` 로 끝난다(crates/pw-link mux.rs).
+describe("messageTooLarge", () => {
+  const tooLarge = {
+    code: ERROR_CODE.INTERNAL_ERROR,
+    message: "the response is 70000000 bytes, over the 67108864 byte link frame limit",
+    data: { reason: "messageTooLarge", bytes: 70000000, limit: 67108864 },
+  };
+
+  it("is told by its code and data", () => {
+    expect(isMessageTooLarge(tooLarge)).toBe(true);
+    expect(isMessageTooLarge({ ...tooLarge, code: ERROR_CODE.CONFLICT })).toBe(false);
+    expect(isMessageTooLarge({ ...tooLarge, data: "messageTooLarge" })).toBe(false);
+    expect(isMessageTooLarge({ ...tooLarge, data: { reason: "other", bytes: 1, limit: 1 } })).toBe(
+      false,
+    );
+  });
+
+  it("takes its message from the describer the window set, until it is removed", async () => {
+    const { client, server } = setup();
+    const remove = setRpcErrorDescriber((e) =>
+      isMessageTooLarge(e) ? `too large: ${e.data.bytes}` : undefined,
+    );
+    try {
+      const call = client.call("fixture.fail");
+      await settle();
+      server.fail(1, tooLarge.code, tooLarge.message, tooLarge.data);
+      await expect(call).rejects.toMatchObject({ message: "too large: 70000000" });
+      // 다른 오류는 와이어의 문장 그대로다.
+      const other = client.call("fixture.fail");
+      await settle();
+      server.fail(2, ERROR_CODE.CONFLICT, "changed on disk");
+      await expect(other).rejects.toMatchObject({ message: "changed on disk (-32004)" });
+    } finally {
+      remove();
+    }
+    expect(new RpcCallError(tooLarge).message).toBe(`${tooLarge.message} (-32603)`);
   });
 });
 

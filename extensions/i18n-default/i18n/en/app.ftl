@@ -456,3 +456,8 @@ checkout-add-cancelled-added = Cancelled, but it was already attaching — the c
 checkout-add-unavailable = Pitwall is not connected to that machine — connect from Remote Hosts and try again
 # $message: why it failed
 checkout-add-failed = Could not add the checkout: { $message }
+
+## RPC errors shown to people (packages/rpc-client `setRpcErrorDescriber` — the window's language).
+
+# A request or answer over the link frame limit failed alone (crates/pw-link mux.rs — M7-32). $size: its size, $limit: the limit (both with units)
+rpc-error-message-too-large = This request or its answer ({ $size }) is over the { $limit } limit of the link to the other machine, so only this request failed. Narrow it (fewer files, a smaller range) and try again.

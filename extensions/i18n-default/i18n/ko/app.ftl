@@ -453,3 +453,8 @@ checkout-add-cancelled-added = 취소했지만 이미 붙이는 단계였다 —
 checkout-add-unavailable = 그 머신에 연결되어 있지 않다 — 원격 호스트에서 연결한 뒤 다시 한다
 # $message: 실패 이유
 checkout-add-failed = 체크아웃을 더하지 못했다: { $message }
+
+## 사람에게 보이는 RPC 오류(packages/rpc-client `setRpcErrorDescriber` — 창의 언어).
+
+# 요청이나 응답이 링크 틀 상한을 넘어 그 요청만 실패했다(crates/pw-link mux.rs — M7-32). $size: 그 크기, $limit: 상한(둘 다 단위 포함)
+rpc-error-message-too-large = 이 요청이나 그 응답({ $size })이 다른 머신과의 링크 한도 { $limit } 를 넘어 이 요청만 실패했다. 범위를 좁혀(파일 수 · 범위) 다시 한다.

@@ -3,17 +3,21 @@
 // `i18n.setLanguage` 로 바꿨든 같은 길이다. 응답 전 · 실패하면 번들 리소스로 그린다(localization.ts).
 
 import type { UiLogger } from "@pitwall/logger";
-import type { LanguageInfo } from "@pitwall/rpc-client";
+import { type LanguageInfo, setRpcErrorDescriber } from "@pitwall/rpc-client";
 import { LocalizationProvider } from "@fluent/react";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from "react";
 
 import { useHost, useRpcQuery } from "../rpc/host";
+import { appStrings } from "./app-strings";
 import {
   BUNDLED_RESOURCES,
   buildLocalization,
+  FALLBACK,
   initialLocales,
   type Resource,
+  translator,
 } from "./localization";
+import { rpcErrorDescriber } from "./rpc-errors";
 
 // 마지막으로 받은 언어 순서. 같은 origin 의 창들이 함께 쓰고, 다음 창의 첫 그림을 그 언어로 그린다. 저장소가 막혀도 동작한다.
 const REMEMBERED_KEY = "pitwall.i18n.locales";
@@ -81,6 +85,12 @@ export function I18nProvider({
     [resources, locales, log],
   );
   const chosen = locales.join(",");
+  // 이 창에서 나는 RPC 오류의 사람 문장(i18n/rpc-errors.ts). 언어가 바뀌면 다시 건다 — 이미 난 오류는 그대로다.
+  useEffect(
+    () =>
+      setRpcErrorDescriber(rpcErrorDescriber(appStrings(translator(l10n)), locales[0] ?? FALLBACK)),
+    [l10n, locales],
+  );
   useEffect(() => {
     if (!state) return;
     remember(state.locales);
