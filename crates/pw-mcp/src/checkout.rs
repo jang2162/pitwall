@@ -178,9 +178,12 @@ pub struct RemoteLink {
 }
 
 /// 세션의 연결 풀(머신 id → 연결). 로컬 Host 연결은 세션의 `client` 이고 여기 들지 않는다.
+///
+/// 잠금은 머신마다다(18-m7-plan B8): 한 머신의 링크를 여는 동안(최대 Desktop 의 `CONNECT_WAIT`) 다른 머신 호출은 막히지 않는다.
+/// 표 잠금은 그 머신 칸을 찾는 동안만 쥔다.
 #[derive(Default)]
 pub struct Pool {
-    links: tokio::sync::Mutex<HashMap<String, Arc<RemoteLink>>>,
+    links: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<Option<Arc<RemoteLink>>>>>>,
 }
 
 impl Pool {
@@ -190,24 +193,36 @@ impl Pool {
         machines: &dyn Machines,
         machine: &str,
     ) -> Result<Arc<RemoteLink>, MachineError> {
-        let mut links = self.links.lock().await;
-        if let Some(link) = links.get(machine)
+        let slot = Arc::clone(
+            self.links
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .entry(machine.to_owned())
+                .or_default(),
+        );
+        let mut link = slot.lock().await;
+        if let Some(link) = link.as_ref()
             && !link.client.closed()
         {
             return Ok(Arc::clone(link));
         }
         let MachineLink { connection, hold } = machines.connect(machine).await?;
-        let link = Arc::new(RemoteLink {
+        let opened = Arc::new(RemoteLink {
             client: HostClient::new(connection),
             _hold: hold,
         });
-        links.insert(machine.to_owned(), Arc::clone(&link));
-        Ok(link)
+        *link = Some(Arc::clone(&opened));
+        Ok(opened)
     }
 
-    /// 연 머신 수(시험).
+    /// 연 머신 수(시험). 지금 여는 중인 머신은 세지 않는다(그 칸 잠금을 기다리지 않는다).
     pub async fn opened(&self) -> usize {
-        self.links.lock().await.len()
+        self.links
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .filter(|slot| slot.try_lock().is_ok_and(|link| link.is_some()))
+            .count()
     }
 }
 
@@ -227,6 +242,90 @@ mod tests {
 
     fn args(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()
+    }
+
+    /// 답하지 않는 연결(닫히지 않는다).
+    struct Quiet;
+
+    impl pw_core::FrameSink for Quiet {
+        fn send(&self, _frame: Value) {}
+    }
+
+    impl pw_core::FrameSource for Quiet {
+        fn recv(&mut self) -> BoxFuture<'_, Option<Value>> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    /// `slow` 를 여는 것은 풀릴 때까지 멈춘다(링크가 붙기를 기다리는 것 — 경합 끼워 넣기, 18-m7-plan B8).
+    struct Gated {
+        entered: tokio::sync::Notify,
+        go: tokio::sync::Notify,
+        connects: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl Machines for Gated {
+        fn bundle(&self, _project_id: &str) -> Result<Option<ProjectBundle>, String> {
+            Ok(None)
+        }
+        fn bundles(&self) -> Result<Vec<ProjectBundle>, String> {
+            Ok(Vec::new())
+        }
+        fn machine_id(&self, name: &str) -> Option<String> {
+            Some(name.to_owned())
+        }
+        fn machine_name(&self, machine: &str) -> Option<String> {
+            Some(machine.to_owned())
+        }
+        fn connect<'a>(
+            &'a self,
+            machine: &'a str,
+        ) -> BoxFuture<'a, Result<MachineLink, MachineError>> {
+            Box::pin(async move {
+                self.connects.lock().unwrap().push(machine.to_owned());
+                if machine == "slow" {
+                    self.entered.notify_one();
+                    self.go.notified().await;
+                }
+                Ok(MachineLink {
+                    connection: Connection {
+                        sink: Box::new(Quiet),
+                        source: Box::new(Quiet),
+                    },
+                    hold: Box::new(()),
+                })
+            })
+        }
+    }
+
+    /// 한 머신이 붙는 동안 다른 머신의 연결은 기다리지 않는다. 같은 머신을 동시에 여는 호출은 여전히 하나만 연다.
+    #[tokio::test]
+    async fn a_slow_machine_does_not_hold_up_another() {
+        let machines = Arc::new(Gated {
+            entered: tokio::sync::Notify::new(),
+            go: tokio::sync::Notify::new(),
+            connects: std::sync::Mutex::default(),
+        });
+        let pool = Arc::new(Pool::default());
+        let slow = |pool: Arc<Pool>, machines: Arc<Gated>| {
+            tokio::spawn(async move { pool.get(&*machines, "slow").await.map(drop) })
+        };
+        let first = slow(Arc::clone(&pool), Arc::clone(&machines));
+        machines.entered.notified().await;
+        let second = slow(Arc::clone(&pool), Arc::clone(&machines));
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            pool.get(&*machines, "fast"),
+        )
+        .await
+        .expect("another machine waited for the slow one")
+        .unwrap();
+        assert_eq!(pool.opened().await, 1);
+        machines.go.notify_one();
+        first.await.unwrap().unwrap();
+        second.await.unwrap().unwrap();
+        assert_eq!(*machines.connects.lock().unwrap(), ["slow", "fast"]);
+        assert_eq!(pool.opened().await, 2);
     }
 
     #[test]
