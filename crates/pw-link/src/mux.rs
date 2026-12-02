@@ -14,6 +14,12 @@
 //! - **보내기 버퍼 상한**: 창이 없어 못 보낸 틀이 채널마다 [`LinkLimits::send_buffer`] 를 넘으면 그 채널을 닫는다(빈 버퍼에는 틀
 //!   하나를 크기와 무관하게 받는다 — 큰 응답 하나로 채널이 닫히지 않게). 닫힌 채널은 Host 쪽에서 그 연결이 닫힌다(진행 중 요청 ·
 //!   스트림 취소 · 구독 걷기 — `pw_core::host` 의 계약).
+//! - **틀 상한을 넘는 메시지**(`pw-wire` 64 MiB): 요청 · 응답이면 채널을 닫지 않고 그 요청만 오류로 끝낸다([`Mux::send_msg`] —
+//!   큰 응답 하나가 그 머신의 연결 전체를 끊지 않게). id 없는 메시지는 그 채널을 닫는다.
+//! - **보낼 쪽 메모리 상한은 둘이다**: 창이 없어 쌓인 채널 메시지의 합(`send_used` ≤ [`LinkLimits::send_budget`] — 넘긴 메시지의
+//!   채널만 닫는다)과, 이어 붙을 수 있는 링크에서 보냈지만 `ack` 받지 못한 다시 보낼 줄(`replay_bytes` ≤
+//!   [`LinkLimits::send_budget`] — 넘으면 링크를 끊는다). 따로 세므로 링크 하나의 보낼 쪽 메모리는 그 둘의 합(기본 512 MiB)까지다.
+//!   다시 보낼 줄은 `ack`(창의 반마다 · 하트비트마다)로 작게 유지된다.
 //! - **하트비트**: 양쪽이 [`LinkLimits::ping_every`] 마다 `ping` 을 보내고, [`LinkLimits::dead_after`] 동안 아무 틀도 받지 못하면
 //!   링크를 끊긴 것으로 보고 전송을 닫는다(계획 재리뷰 F-g — M7-09 의 이어 붙기 시한이 여기서 시작된다). 쓰기가 막힌 전송(상대가
 //!   읽지 않음)에서도 하트비트는 따로 돈다.
@@ -620,10 +626,60 @@ impl Mux {
         self.shared.wake.notify_one();
     }
 
-    /// 채널에 메시지 하나를 보낸다. 채널이 없으면 버린다. 보내기 버퍼가 상한을 넘으면 그 채널을 닫고 거짓.
+    /// 채널에 메시지 하나를 보낸다. 채널이 없으면 버린다. 보내기 버퍼가 상한을 넘으면 그 채널을 닫고 거짓. 틀 상한을 넘는
+    /// 메시지는 [`Self::too_large`] 를 본다.
     pub(crate) fn send_msg(&self, channel: u32, body: Value) -> bool {
-        let bytes = LinkFrame::new(channel, Kind::Msg, body).encode();
+        let frame = LinkFrame::new(channel, Kind::Msg, body);
+        let bytes = frame.encode();
+        if bytes.len() > pw_wire::MAX_BODY_BYTES {
+            return self.too_large(channel, &frame.body, bytes.len());
+        }
         matches!(self.queue_msg(channel, bytes, false), Queued::Sent)
+    }
+
+    /// 틀 상한을 넘는 메시지(18-m7-plan 7.1 B1): 채널(= Host 연결 하나 — 그 머신의 파일 · git · 터미널이 함께 쓴다)을 닫지 않고 그
+    /// 요청만 오류(`INTERNAL_ERROR`, `data.reason = "messageTooLarge"`)로 끝낸다. 응답이면 같은 id 의 오류 응답을 대신 보내고, 요청이면
+    /// 상대에 보내지 않고 이쪽 받는 쪽에 오류 응답을 넣는다. id 없는 메시지(알림 · 스트림 청크 · 이벤트)는 받을 쪽이 끝을 알 길이
+    /// 없어 예전처럼 채널을 닫는다.
+    fn too_large(&self, channel: u32, body: &Value, len: usize) -> bool {
+        let id = body.get("id").filter(|id| !id.is_null());
+        let request = body.get("method").is_some();
+        let Some(id) = id else {
+            tracing::debug!(target: "pw_link", channel, len, "a message without an id is larger than the frame limit; closing the channel");
+            self.close_channel(channel, "message larger than the frame limit");
+            return false;
+        };
+        let error = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {
+                "code": pw_rpc::code::INTERNAL_ERROR,
+                "message": format!(
+                    "the {} is {len} bytes, over the {} byte link frame limit",
+                    if request { "request" } else { "response" },
+                    pw_wire::MAX_BODY_BYTES
+                ),
+                "data": { "reason": "messageTooLarge", "bytes": len, "limit": pw_wire::MAX_BODY_BYTES },
+            },
+        });
+        tracing::debug!(target: "pw_link", channel, len, request, "a message is larger than the frame limit; answering it with an error");
+        if request {
+            return self.answer_here(channel, &error);
+        }
+        let bytes = LinkFrame::new(channel, Kind::Msg, error).encode();
+        matches!(self.queue_msg(channel, bytes, false), Queued::Sent)
+    }
+
+    /// 이쪽 받는 쪽에 메시지 하나를 넣는다(상대가 보낸 것이 아니다 — 창 · 받기 예산을 쓰지 않고, 꺼내도 `credit` 이 나가지 않는다).
+    fn answer_here(&self, channel: u32, message: &Value) -> bool {
+        let Ok(raw) = RawValue::from_string(message.to_string()) else {
+            return false;
+        };
+        let state = lock(&self.shared.state);
+        state
+            .channels
+            .get(&channel)
+            .is_some_and(|chan| chan.inbound.send((raw, 0)).is_ok())
     }
 
     /// 채널에 메시지 하나를 보내되, 보내기 버퍼가 찼으면 **채널을 닫지 않고 자리가 날 때까지 기다린다**(포워딩 — 18-m7-plan M7-22 ④).
@@ -1020,7 +1076,9 @@ impl Mux {
                     if !self.count(generation, frame.kind, len) {
                         drop(gate);
                         // 틀을 읽는 사이에 닫혔다(`shutdown` — `state.shut`) — 닫힘 갈래와 같이 `bye` 가 나갈 때까지 쥔다.
-                        if closed.is_cancelled() {
+                        // `closed` 가 아니라 `reason` 을 본다: `shutdown` 은 `reason` → `state.shut` → `closed` 순으로 세우므로,
+                        // `shut` 을 보고 거짓이 된 그 사이에 `closed` 는 아직 취소되지 않았을 수 있다(18-m7-plan 7.1 B3).
+                        if self.shared.reason.get().is_some() {
                             return self.linger(read).await;
                         }
                         return;
@@ -1466,5 +1524,196 @@ mod tests {
         assert!(a.has_channel(1));
         assert!(!a.has_channel(2));
         assert!(lock(&a).send_used <= limits.send_budget);
+    }
+
+    /// 읽기 쪽이 버려지면 세운다.
+    struct FlagOnDrop<R> {
+        read: R,
+        dropped: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl<R> Drop for FlagOnDrop<R> {
+        fn drop(&mut self) {
+            self.dropped
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    impl<R: tokio::io::AsyncRead + Unpin> tokio::io::AsyncRead for FlagOnDrop<R> {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::pin::Pin::new(&mut self.read).poll_read(cx, buf)
+        }
+    }
+
+    /// `shutdown` 이 `state.shut` 을 세우고 `closed` 를 취소하기 전 그 사이에 reader 가 틀을 읽어도 읽기 쪽을 곧바로 버리지 않고
+    /// linger 를 거친다 — 버리면 ssh 자식이 끝나 `bye` 를 잃고 Relay 가 그 링크를 `resume_within` 동안 쥔다(18-m7-plan 7.1 B3,
+    /// ci-fix4 리뷰 R1). 그 사이를 손으로 세운다(`reason` · `shut` 은 섰고 `closed` 는 아직).
+    #[tokio::test]
+    async fn a_frame_read_in_the_middle_of_a_shutdown_still_lingers() {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let (read, write) = tokio::io::split(ours);
+        let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stream = LinkStream::new(
+            FlagOnDrop {
+                read,
+                dropped: std::sync::Arc::clone(&dropped),
+            },
+            write,
+        );
+        let (a, _) = Mux::start(Framed::new(stream), LinkLimits::default());
+        let mut peer = Framed::new(LinkStream::split(theirs));
+        a.shared.reason.set(super::CloseReason::Local).unwrap();
+        lock(&a).shut = true;
+        assert!(!a.closed().is_cancelled());
+        peer.write
+            .write(&LinkFrame::control(Kind::Ping, Value::Null))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(
+            !dropped.load(std::sync::atomic::Ordering::SeqCst),
+            "the reader dropped its half before the bye could go out"
+        );
+        // linger 는 시한(2초)으로 묶인다.
+        until("the reader held its half past the linger", || {
+            dropped.load(std::sync::atomic::Ordering::SeqCst)
+        })
+        .await;
+    }
+
+    /// 전송을 잃고 멈춘 동안(이어 붙기)에도 채널의 보내기 버퍼 상한은 선다 — 넘긴 채널만 닫히고 링크는 멈춘 채 다른 채널을 쥔다
+    /// (18-m7-plan 7.1 B2, M7-09 리뷰 권고 6).
+    #[tokio::test]
+    async fn a_suspended_link_closes_only_the_channel_past_its_send_buffer() {
+        let limits = LinkLimits {
+            send_buffer: 32 * 1024,
+            ..LinkLimits::default()
+        };
+        let (a, peer) = framed_pair();
+        let (a, _) = Mux::start_resumable(a, limits);
+        let _one = a.add_channel(1).unwrap();
+        let _two = a.add_channel(2).unwrap();
+        drop(peer);
+        let mut phase = a.phase();
+        tokio::time::timeout(
+            Duration::from_secs(5),
+            phase.wait_for(|p| *p == super::Phase::Suspended),
+        )
+        .await
+        .expect("the link did not suspend")
+        .unwrap();
+        let chunk = json!("x".repeat(20 * 1024));
+        assert!(a.send_msg(1, chunk.clone()));
+        assert!(a.send_msg(2, chunk.clone()));
+        assert!(
+            !a.send_msg(1, chunk),
+            "a suspended link queued past the channel's send buffer"
+        );
+        assert!(!a.has_channel(1));
+        assert!(a.has_channel(2));
+        assert_eq!(*a.phase().borrow(), super::Phase::Suspended);
+        assert!(a.reason().is_none());
+        assert!(lock(&a).send_used <= limits.send_buffer);
+    }
+
+    /// 포워딩의 보내기(paced)는 링크 보내기 예산이 모자라면 채널을 닫지 않고 기다리고, 자리가 나면 보낸다 — 채널 하나로는 창이
+    /// 먼저 막아 예산에 닿지 않으므로 채널 셋으로 채운다(18-m7-plan 7.1 B2, m7-22 리뷰 R-b).
+    #[tokio::test]
+    async fn paced_sends_wait_for_the_link_send_budget() {
+        let limits = LinkLimits {
+            window: 16 * 1024,
+            send_budget: 25 * 1024,
+            ..LinkLimits::default()
+        };
+        // 상대는 읽기만 하고 창은 손으로 돌려준다.
+        let (a, peer) = framed_pair();
+        let (a, _) = Mux::start(a, limits);
+        let Framed {
+            read: mut peer_read,
+            write: mut peer_write,
+        } = peer;
+        tokio::spawn(async move { while let Ok(Some(_)) = peer_read.read().await {} });
+        let channels: Vec<_> = (1..=3).map(|c| a.add_channel(c).unwrap()).collect();
+        let chunk = json!("x".repeat(10 * 1024));
+        let paced = |channel| {
+            let (a, chunk) = (a.clone(), chunk.clone());
+            async move {
+                tokio::time::timeout(Duration::from_secs(5), a.send_msg_paced(channel, chunk))
+                    .await
+                    .expect("a paced send waited past its window")
+            }
+        };
+        // 채널마다 하나는 창으로 나가고 하나는 창이 없어 쌓인다(10 KiB 씩 — 둘째 채널까지 20 KiB).
+        for channel in 1..=2 {
+            assert!(paced(channel).await);
+            assert!(paced(channel).await);
+        }
+        // 셋째 채널의 첫 틀은 창에는 들어가지만 링크 예산(25 KiB)을 넘는다 — 기다린다.
+        let third = tokio::spawn({
+            let (a, chunk) = (a.clone(), chunk.clone());
+            async move { a.send_msg_paced(3, chunk).await }
+        });
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(
+            !third.is_finished(),
+            "the paced send went past the link send budget"
+        );
+        assert!(
+            a.has_channel(3),
+            "a paced send closed its channel on the link send budget"
+        );
+        assert!(lock(&a).send_used <= limits.send_budget);
+        // 채널 1 에 창을 돌려주면 쌓인 틀이 나가 예산에 자리가 난다.
+        peer_write
+            .write(&LinkFrame::new(
+                1,
+                Kind::Credit,
+                json!({"bytes": 64 * 1024}),
+            ))
+            .await
+            .unwrap();
+        let sent = tokio::time::timeout(Duration::from_secs(5), third)
+            .await
+            .expect("the paced send did not go out once the budget had room")
+            .unwrap();
+        assert!(sent);
+        assert!(a.has_channel(3));
+        drop(channels);
+    }
+
+    /// 다시 보낼 줄(보냈지만 `ack` 받지 못한 틀)은 링크 보내기 예산을 넘으면 링크를 끊는다 — 받았다고 하지 않는 상대에게 보낼 쪽
+    /// 메모리가 끝없이 늘지 않게(18-m7-plan 7.1 B2, M7-09 리뷰 권고 5 — 쌓인 메시지와 따로 센다).
+    #[tokio::test]
+    async fn a_peer_that_never_acknowledges_breaks_the_link_at_the_send_budget() {
+        let limits = LinkLimits {
+            send_budget: 64 * 1024,
+            ..LinkLimits::default()
+        };
+        // 상대는 읽기만 하고 `ack` 를 보내지 않는다.
+        let (a, mut peer) = framed_pair();
+        let (a, _) = Mux::start_resumable(a, limits);
+        tokio::spawn(async move { while let Ok(Some(_)) = peer.read.read().await {} });
+        let _rx = a.add_channel(1).unwrap();
+        let chunk = json!("x".repeat(30 * 1024));
+        for _ in 0..3 {
+            if !a.send_msg(1, chunk.clone()) {
+                break;
+            }
+            // 쌓인 메시지(`send_used`)가 아니라 다시 보낼 줄이 차게 한 틀씩 내보낸다.
+            until("the frame did not go out", || lock(&a).send_used == 0).await;
+        }
+        until("the link kept frames nobody acknowledged", || {
+            a.reason().is_some()
+        })
+        .await;
+        assert!(
+            matches!(a.reason(), Some(super::CloseReason::Protocol(why)) if why.contains("acknowledge")),
+            "{:?}",
+            a.reason()
+        );
     }
 }

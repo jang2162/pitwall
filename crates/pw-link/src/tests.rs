@@ -839,6 +839,91 @@ async fn wait_state(
     .expect("the link state did not arrive")
 }
 
+// ── 틀 상한을 넘는 응답 · 요청은 그 요청만 오류로 끝난다(18-m7-plan 7.1 B1 — M7-32) ──────────────────────────────────────
+
+/// 틀 상한을 넘는 메시지의 오류: `INTERNAL_ERROR`, `data.reason = "messageTooLarge"`.
+fn assert_too_large(error: &Value) {
+    assert_eq!(
+        error["code"],
+        json!(pw_rpc::code::INTERNAL_ERROR),
+        "{error}"
+    );
+    assert_eq!(error["data"]["reason"], "messageTooLarge", "{error}");
+    assert_eq!(
+        error["data"]["limit"],
+        json!(pw_wire::MAX_BODY_BYTES),
+        "{error}"
+    );
+}
+
+/// 원격 Host 의 응답 하나가 틀 상한을 넘어도 채널(= 그 머신의 Host 연결)을 닫지 않는다 — 그 요청만 오류이고 같은 채널의 다음
+/// 요청 · 진행 중 스트림 · 다른 채널은 돈다. 예전에는 채널을 닫아 그 연결의 요청 · 스트림 · 구독이 한꺼번에 끝났다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_response_past_the_frame_limit_fails_only_that_request() {
+    let fx = fixture(Setup::default());
+    fx.attach().await;
+    let mut client = Client::open(&*fx.remote, Caller::new(Role::Owner)).await;
+    let mut other = Client::open(&*fx.remote, Caller::new(Role::Owner)).await;
+    // 같은 채널에 스트림 하나를 걸어 둔다 — 채널이 닫히면 이것도 끊긴다.
+    let opened = client
+        .call(1, "test.ticks", json!({"count": 3, "gapMs": 0}))
+        .await
+        .unwrap();
+    let stream_id = opened["streamId"].as_u64().unwrap();
+    let bytes = u32::try_from(pw_wire::MAX_BODY_BYTES).unwrap() + 1;
+    let error = client
+        .call(2, "test.big", json!({ "bytes": bytes }))
+        .await
+        .expect_err("a response past the frame limit came through");
+    assert_too_large(&error);
+    assert_eq!(
+        client
+            .call(3, "test.echo", json!({"text": "after"}))
+            .await
+            .unwrap()["text"],
+        "after"
+    );
+    client.notify("stream.credit", json!({"streamId": stream_id, "credit": 8}));
+    let (chunks, status) = client.drain_stream(stream_id).await;
+    assert_eq!(chunks, vec![json!(0), json!(1), json!(2)]);
+    assert_eq!(status, "completed");
+    assert_eq!(
+        other
+            .call(1, "test.echo", json!({"text": "other"}))
+            .await
+            .unwrap()["text"],
+        "other"
+    );
+    assert_eq!(fx.relay_host.connects(), 2, "the channel was reopened");
+    assert_eq!(fx.remote.link().unwrap().channel_count(), 2);
+}
+
+/// Desktop 이 보내는 요청 하나가 틀 상한을 넘으면 Relay 로 보내지 않고 이쪽에서 그 요청만 오류로 답한다 — 채널은 그대로다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_past_the_frame_limit_fails_here_and_keeps_the_channel() {
+    let fx = fixture(Setup::default());
+    fx.attach().await;
+    let mut client = Client::open(&*fx.remote, Caller::new(Role::Owner)).await;
+    let text = "x".repeat(pw_wire::MAX_BODY_BYTES);
+    let error = client
+        .call(1, "test.echo", json!({ "text": text }))
+        .await
+        .expect_err("a request past the frame limit came through");
+    assert_too_large(&error);
+    assert!(
+        error["message"].as_str().unwrap().contains("request"),
+        "{error}"
+    );
+    assert_eq!(
+        client
+            .call(2, "test.echo", json!({"text": "after"}))
+            .await
+            .unwrap()["text"],
+        "after"
+    );
+    assert_eq!(fx.relay_host.connects(), 1);
+}
+
 // ── ⑤ 보내기 버퍼를 채운 채널만 닫히고 다른 채널은 돈다 ────────────────────────────────────────────────────────────────
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

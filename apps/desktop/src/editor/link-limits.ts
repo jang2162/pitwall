@@ -1,6 +1,7 @@
 // 다른 머신에 보내는 메시지 하나의 상한(18-m7-plan M7-13 · M7-13b). 다른 머신의 RPC 는 링크 틀 하나에 실리고, 틀 상한
-// (`pw_wire::MAX_BODY_BYTES` 64 MiB)을 넘는 메시지는 그 **채널을 닫는다**(crates/pw-link/src/mux.rs) — 그 머신의 멤버 연결 전체가
-// 끊겨 그 머신의 다른 탭 · 터미널까지 끊긴다. 다른 머신 문서의 통째 읽기 · 큰 쓰기는 조각으로 한다(editor/link-chunks.ts).
+// (`pw_wire::MAX_BODY_BYTES` 64 MiB)을 넘는 요청 · 응답은 그 요청만 오류(`INTERNAL_ERROR`, `data.reason = "messageTooLarge"`)로
+// 끝난다(crates/pw-link/src/mux.rs — M7-32. 그 전에는 채널을 닫아 그 머신의 멤버 연결 전체가 끊겼다). 오류라도 내용을 못 받으므로
+// 다른 머신 문서의 통째 읽기 · 큰 쓰기는 조각으로 한다(editor/link-chunks.ts).
 // Rust 의 정본이 없는 값이라 limits.ts(pw-fs 와 견주는 기준값)와 따로 둔다.
 
 const MIB = 1024 * 1024;
