@@ -297,14 +297,22 @@ async fn agent_sessions_are_counted_and_announced_until_they_let_go() {
     assert_eq!(s.remote.list().hosts[0].agent_sessions, 0);
     let _ = agents_in(&mut events);
 
-    let agent = s.remote.hold_for_agent("mini").unwrap();
+    let agent = s
+        .remote
+        .hold_for_agent_if_not_by_user("mini")
+        .unwrap()
+        .unwrap();
     assert_eq!(s.remote.list().hosts[0].agent_sessions, 1);
     assert_eq!(
         agents_in(&mut events),
         [1],
         "상태가 같아도 수가 바뀌면 한 번 더 낸다"
     );
-    let second = s.remote.hold_for_agent("mini").unwrap();
+    let second = s
+        .remote
+        .hold_for_agent_if_not_by_user("mini")
+        .unwrap()
+        .unwrap();
     assert_eq!(s.remote.list().hosts[0].agent_sessions, 2);
     let _ = agents_in(&mut events);
     // 하나가 놓여도 링크가 남으면(상태 그대로) 줄어든 수로 한 번 더 낸다(리뷰 F1).
@@ -322,6 +330,31 @@ async fn agent_sessions_are_counted_and_announced_until_they_let_go() {
     assert_eq!(s.remote.list().hosts[0].agent_sessions, 0);
     assert_eq!(s.remote.status("mini"), RemoteStatus::idle());
     assert!(agents_in(&mut events).contains(&0));
+}
+
+/// 사람이 끊어 둔 호스트는 에이전트 세션이 쥐지 못한다 — 판정과 쓰기 · 수 올리기가 한 잠금이다(18-m7-plan B7). 쥐지 못하면 쓰기 ·
+/// `agentSessions` 가 그대로고 다시 붙지 않는다.
+#[tokio::test(start_paused = true)]
+async fn an_agent_does_not_hold_a_host_a_person_disconnected() {
+    let s = setup();
+    let window = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    s.remote.disconnect("mini").unwrap();
+    assert!(
+        s.remote
+            .hold_for_agent_if_not_by_user("mini")
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 0);
+    assert_eq!(
+        s.remote.status("mini"),
+        RemoteStatus::Disconnected {
+            by_user: true,
+            error: None
+        }
+    );
+    drop(window);
 }
 
 /// 무엇으로 붙었는지(18-m7-plan M7-24 ④)는 붙어 있는 동안 목록 · 상태 이벤트에 보이고, 끊기면 지워진다.

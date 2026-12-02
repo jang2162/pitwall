@@ -20,6 +20,8 @@ const MINI: &str = "SHA256:mini";
 /// 가짜 ssh: `check` 는 정한 답, `connect` 는 센 뒤 링크를 낸다(진짜로는 여기서 암호 · 호스트 키를 물을 수 있다).
 struct FakeSsh {
     master: Option<bool>,
+    /// 있으면 `check` 가 들어왔다고 알리고 풀릴 때까지 기다린다(경합 끼워 넣기 — 18-m7-plan B7).
+    check_gate: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
     connects: AtomicUsize,
     closed: Mutex<Vec<oneshot::Sender<String>>>,
     paths: AppPaths,
@@ -66,7 +68,14 @@ impl Backend for FakeSsh {
 
     fn check<'a>(&'a self, _entry: &'a HostEntry) -> BoxFuture<'a, Option<bool>> {
         let master = self.master;
-        Box::pin(async move { master })
+        let gate = self.check_gate.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some((entered, go)) = gate {
+                let _ = entered.send(());
+                let _ = go.await;
+            }
+            master
+        })
     }
 }
 
@@ -94,6 +103,7 @@ fn fixture(master: Option<bool>, remembered: bool) -> Fixture {
     remote.attach_router(Arc::clone(&router));
     let ssh = Arc::new(FakeSsh {
         master,
+        check_gate: Mutex::default(),
         connects: AtomicUsize::new(0),
         closed: Mutex::default(),
         paths: AppPaths::under(&tmp.path().join("remote")),
@@ -167,6 +177,32 @@ async fn a_machine_never_connected_or_disconnected_by_a_person_is_not_opened() {
     let message = needs_person(f.machines().connect(MINI).await);
     assert!(message.contains("disconnected in Pitwall"), "{message}");
     assert_eq!(f.connects(), 0);
+}
+
+/// 18-m7-plan B7: 링크가 없어 ssh 공유 연결을 보는(`check`) 동안 사람이 끊으면, 그 뒤 에이전트가 링크를 다시 열지 않는다 — 상태를 본
+/// 것은 `check` 앞이다. 끊음 판정이 쥐기와 같은 잠금 안에 있어야 지켜진다.
+#[tokio::test]
+async fn a_person_disconnecting_while_the_agent_checks_is_not_undone() {
+    let f = fixture(Some(true), true);
+    let (entered_tx, entered) = oneshot::channel();
+    let (go, go_rx) = oneshot::channel();
+    *f.ssh.check_gate.lock().unwrap() = Some((entered_tx, go_rx));
+    let machines = f.machines();
+    let connect = tokio::spawn(async move { machines.connect(MINI).await });
+    entered.await.unwrap();
+    f.remote.disconnect("mini").unwrap();
+    go.send(()).unwrap();
+    let message = needs_person(connect.await.unwrap());
+    assert!(message.contains("disconnected in Pitwall"), "{message}");
+    assert_eq!(f.connects(), 0, "사람이 끊은 링크를 다시 열었다");
+    assert_eq!(f.remote.list().hosts[0].agent_sessions, 0);
+    assert_eq!(
+        f.remote.status("mini"),
+        RemoteStatus::Disconnected {
+            by_user: true,
+            error: None
+        }
+    );
 }
 
 #[tokio::test]

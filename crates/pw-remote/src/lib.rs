@@ -324,7 +324,7 @@ struct HostParts {
 struct Slot {
     status: watch::Sender<RemoteStatus>,
     uses: usize,
-    /// `uses` 가운데 에이전트 세션의 것([`RemoteHosts::hold_for_agent`]). 원격 호스트 패널의 「에이전트 세션이 쓰는 중」(18-m7-plan
+    /// `uses` 가운데 에이전트 세션의 것([`RemoteHosts::hold_for_agent_if_not_by_user`]). 원격 호스트 패널의 「에이전트 세션이 쓰는 중」(18-m7-plan
     /// M7-29) — 창이 없는데 링크가 남는 까닭이다.
     agents: usize,
     by_user: bool,
@@ -443,7 +443,7 @@ impl Default for RemoteHosts {
 pub struct Use {
     hosts: RemoteHosts,
     name: String,
-    /// 에이전트 세션의 쓰기인가([`RemoteHosts::hold_for_agent`]).
+    /// 에이전트 세션의 쓰기인가([`RemoteHosts::hold_for_agent_if_not_by_user`]).
     agent: bool,
 }
 
@@ -679,16 +679,26 @@ impl RemoteHosts {
         self.hold_as(name, false)
     }
 
-    /// [`Self::hold`] — 에이전트 세션이 쓴다(그 머신을 겨눈 호출의 링크, `apps/desktop` 의 `DesktopMachines`). 목록의
-    /// `agentSessions` 로 세고, 수가 바뀌면 지금 상태로 `remote.status` 를 한 번 더 내서 패널이 다시 읽게 한다. 버리면(세션이 끝나거나
-    /// 죽어 세션의 풀이 버려지면) 수가 준다.
-    pub fn hold_for_agent(&self, name: &str) -> Result<Use, RemoteError> {
-        self.hold_as(name, true)
+    /// [`Self::hold`] — 에이전트 세션이 쓴다(그 머신을 겨눈 호출의 링크, `apps/desktop` 의 `DesktopMachines`). 다만 사람이 끊어 둔
+    /// 호스트(`by_user`)는 쥐지 않고 `None` 이다 — 에이전트는 사람의 「끊음」 을 풀지 않는다. 그 판정과 쓰기 · `agentSessions` 수
+    /// 올리기가 한 잠금 안이라, 호출자가 상태를 본 뒤 사람이 끊어도 다시 붙지 않는다(18-m7-plan B7). 수가 바뀌면 지금 상태로
+    /// `remote.status` 를 한 번 더 내서 패널이 다시 읽게 한다. 버리면(세션이 끝나거나 죽어 세션의 풀이 버려지면) 수가 준다.
+    pub fn hold_for_agent_if_not_by_user(&self, name: &str) -> Result<Option<Use>, RemoteError> {
+        self.entry(name)?;
+        let mut slots = lock(&self.inner.slots);
+        if slots.get(name).is_some_and(|s| s.by_user) {
+            return Ok(None);
+        }
+        Ok(Some(self.hold_locked(&mut slots, name, true)))
     }
 
     fn hold_as(&self, name: &str, agent: bool) -> Result<Use, RemoteError> {
         self.entry(name)?;
         let mut slots = lock(&self.inner.slots);
+        Ok(self.hold_locked(&mut slots, name, agent))
+    }
+
+    fn hold_locked(&self, slots: &mut HashMap<String, Slot>, name: &str, agent: bool) -> Use {
         let slot = slots.entry(name.to_owned()).or_insert_with(Slot::new);
         slot.uses += 1;
         if agent {
@@ -701,12 +711,11 @@ impl RemoteHosts {
             slot.by_user = false;
             self.start(name, slot);
         }
-        drop(slots);
-        Ok(Use {
+        Use {
             hosts: self.clone(),
             name: name.to_owned(),
             agent,
-        })
+        }
     }
 
     fn release(&self, name: &str, agent: bool) {

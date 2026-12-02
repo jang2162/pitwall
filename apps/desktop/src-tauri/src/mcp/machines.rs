@@ -80,8 +80,9 @@ impl DesktopMachines {
                 if m == machine =>
             {
                 return remote
-                    .hold_for_agent(&name)
-                    .map_err(|e| MachineError::Unreachable(e.to_string()));
+                    .hold_for_agent_if_not_by_user(&name)
+                    .map_err(|e| MachineError::Unreachable(e.to_string()))?
+                    .ok_or_else(|| first("it was disconnected in Pitwall"));
             }
             RemoteStatus::Connected { .. } | RemoteStatus::Resuming { .. } => {
                 return Err(first("it answers as another machine"));
@@ -109,9 +110,11 @@ impl DesktopMachines {
                 "opening the link may ask for a password or a host key",
             ));
         }
+        // 위에서 본 상태는 `check` 를 기다리는 동안 낡는다 — 사람이 그사이 끊었으면 쥐지 않는다(판정과 쥐기가 한 잠금, 18-m7-plan B7).
         let held = remote
-            .hold_for_agent(&name)
-            .map_err(|e| MachineError::Unreachable(e.to_string()))?;
+            .hold_for_agent_if_not_by_user(&name)
+            .map_err(|e| MachineError::Unreachable(e.to_string()))?
+            .ok_or_else(|| first("it was disconnected in Pitwall"))?;
         // `hold` 가 붙기를 시작하며 상태를 「붙는 중」 으로 둔다 — 그 뒤의 끊김 · 다른 머신은 그 붙기의 실패다.
         let mut status = remote.watch(&name);
         let connected = tokio::time::timeout(self.wait, async {
