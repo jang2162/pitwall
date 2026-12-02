@@ -450,5 +450,44 @@ async fn a_wrong_or_cancelled_password_is_a_sign_in_failure() {
     }
 }
 
+// M7-30(A7): macOS 가 로컬 네트워크 접근을 막으면 ssh 가 「connect to host … : Undefined error: 0」 으로 끝난다(m7-26b 의 실측
+// 줄). 그 갈래로 알아보고 사람에게 할 일(시스템 설정의 로컬 네트워크)을 말한다 — 저절로 다시 붙지 않는다(허용 없이는 같은 실패).
+// 같은 글자가 연결 실패 줄이 아닌 곳에 있거나(원격 배너 등) 다른 연결 실패면 그대로 `ssh` 다.
+#[test]
+fn a_local_network_block_is_told_apart_from_other_ssh_failures() {
+    let connect = |stderr: &str| {
+        ssh_error(
+            RemoteStage::Ssh,
+            SshError::Connect {
+                stderr: stderr.to_owned(),
+            },
+        )
+    };
+    for sample in [
+        "ssh: connect to host byeonghyeon-ui-Macmini.local port 22: Undefined error: 0\n",
+        "debug1: Connecting to 192.168.0.236 [192.168.0.236] port 22.\r\nssh: connect to host 192.168.0.236 port 22: Undefined error: 0\r\n",
+    ] {
+        let e = connect(sample);
+        assert_eq!(e.kind, RemoteFailureKind::LocalNetworkBlocked, "{sample:?}");
+        assert_eq!(e.stage, RemoteStage::Ssh);
+        assert!(
+            e.message.contains("Local Network") && e.message.contains("Privacy & Security"),
+            "{}",
+            e.message
+        );
+        assert!(!e.kind.retryable());
+        assert_eq!(e.detail.as_deref(), Some(sample));
+    }
+    for other in [
+        "ssh: connect to host mini port 22: Connection refused\n",
+        "ssh: connect to host mini port 22: Operation timed out\n",
+        "Welcome! (connect to host mini: Undefined error: 0 is just a banner)\nkex_exchange_identification: read: Connection reset by peer\n",
+    ] {
+        let e = connect(other);
+        assert_eq!(e.kind, RemoteFailureKind::Ssh, "{other:?}");
+        assert_eq!(e.message, "ssh could not connect");
+    }
+}
+
 #[cfg(test)]
 mod direct;

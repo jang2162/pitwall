@@ -577,6 +577,9 @@ fn ssh_error(stage: RemoteStage, e: SshError) -> ConnectError {
         SshError::Connect { stderr } if auth_failed(stderr) => {
             (RemoteFailureKind::Auth, Some(stderr.clone()))
         }
+        SshError::Connect { stderr } if local_network_blocked(stderr) => {
+            (RemoteFailureKind::LocalNetworkBlocked, Some(stderr.clone()))
+        }
         SshError::Connect { stderr } | SshError::TimedOut { stderr, .. } => {
             (RemoteFailureKind::Ssh, Some(stderr.clone()))
         }
@@ -589,6 +592,9 @@ fn ssh_error(stage: RemoteStage, e: SshError) -> ConnectError {
         SshError::HostKeyNotAccepted { .. } => "the remote host key was not accepted".into(),
         SshError::Connect { .. } if kind == RemoteFailureKind::Auth => {
             "ssh could not sign in".into()
+        }
+        SshError::Connect { .. } if kind == RemoteFailureKind::LocalNetworkBlocked => {
+            "macOS blocked this app from the local network; turn Pitwall on under System Settings > Privacy & Security > Local Network".into()
         }
         SshError::Connect { .. } => "ssh could not connect".into(),
         SshError::TimedOut { seconds, .. } => format!("ssh did not finish in {seconds} s"),
@@ -603,6 +609,16 @@ fn ssh_error(stage: RemoteStage, e: SshError) -> ConnectError {
 /// ssh 의 인증 실패 문장(OpenSSH `sshconnect2.c` — 「Permission denied (publickey,password).」).
 fn auth_failed(stderr: &str) -> bool {
     stderr.contains("Permission denied")
+}
+
+/// macOS 의 로컬 네트워크 개인정보 차단: 앱에 허용이 없으면 LAN 주소로의 `connect()` 가 errno 0 으로 실패해 ssh 가
+/// 「`ssh: connect to host <h> port <p>: Undefined error: 0`」 로 끝난다(m7-26b 실측). 그 줄 꼴(연결 실패 줄이 그 글로 끝남)만
+/// 본다 — 글자가 어디 섞였다는 것만으로 갈래가 바뀌지 않게. 이 갈래는 안내만 바꾼다(다시 붙기를 멈출 뿐 아무것도 열지 않는다).
+fn local_network_blocked(stderr: &str) -> bool {
+    stderr.lines().any(|line| {
+        let line = line.trim_end();
+        line.contains("connect to host ") && line.ends_with(": Undefined error: 0")
+    })
 }
 
 fn install_error(stage: RemoteStage, e: InstallError) -> ConnectError {

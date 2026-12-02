@@ -44,6 +44,10 @@ pub enum RemoteFailureKind {
     HostKeyNotAccepted,
     /// ssh 가 붙지 못했다(연결 · 시간 초과) 또는 ssh 를 띄우지 못했다.
     Ssh,
+    /// macOS 가 이 앱의 로컬 네트워크 접근을 막았다 — ssh 가 「`connect to host … port 22: Undefined error: 0`」 로 끝난다(LAN
+    /// 주소만). 사람이 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크」 에서 Pitwall 을 켜야 붙는다 — 저절로 다시 하지 않는다.
+    /// 앱 서명이 바뀌면(판 올림 · 다시 지음) 허용이 풀려 다시 생길 수 있다(18-m7-plan M7-30).
+    LocalNetworkBlocked,
     /// ssh 가 로그인하지 못했다(암호 질문을 취소했거나 틀린 답 · 받는 키가 없음). 저절로 다시 하지 않는다 — 다시 하면 같은 질문을
     /// 되풀이한다.
     Auth,
@@ -167,6 +171,10 @@ pub struct RemoteHostInfo {
     /// 지금 링크가 무엇으로 붙었나(붙어 있을 때만 — 18-m7-plan M7-24 ④).
     #[serde(default)]
     pub via: Option<RemoteVia>,
+    /// 마지막(또는 지금) 붙기에서 직접 연결을 해 보았나(18-m7-plan M7-30). 진단 칸이 해 보지 않은 「직접 연결」 을 ✓ 로 보이지
+    /// 않게 — 아는 직접 연결 주소가 없으면 QUIC 없이 SSH 로 바로 간다(M7-24 리뷰 F3).
+    #[serde(default)]
+    pub direct_tried: bool,
     /// 직접 연결의 포트(해 보지 않으면 `null`).
     #[serde(default)]
     pub direct_port: Option<u16>,
@@ -263,6 +271,9 @@ pub struct RemoteStatusChanged {
     /// 붙어 있으면 무엇으로 붙었나.
     #[serde(default)]
     pub via: Option<RemoteVia>,
+    /// 마지막(또는 지금) 붙기에서 직접 연결을 해 보았나([`RemoteHostInfo::direct_tried`]).
+    #[serde(default)]
+    pub direct_tried: bool,
 }
 
 #[derive(

@@ -56,6 +56,8 @@ struct Fake {
     gone: AtomicBool,
     /// 코드 페어링(`pair_direct`)을 부른 수.
     direct_pairs: AtomicUsize,
+    /// 참이면 붙기가 직접 연결 단계부터 한다(아는 직접 연결 주소가 있는 호스트 — 18-m7-plan M7-30).
+    tries_direct: AtomicBool,
 }
 
 /// 가짜 링크의 포워더: 「원격 머신」 이 이 컴퓨터라고 보고 `127.0.0.1:<원격 포트>` 로 곧바로 잇는다.
@@ -145,6 +147,9 @@ impl Backend for Fake {
         Box::pin(async move {
             self.connects.fetch_add(1, Ordering::SeqCst);
             lock(&self.expects).push(expect.map(str::to_owned));
+            if self.tries_direct.load(Ordering::SeqCst) {
+                progress(Progress::Stage(RemoteStage::Direct));
+            }
             for stage in [
                 RemoteStage::Ssh,
                 RemoteStage::Install,
@@ -291,6 +296,46 @@ async fn the_list_and_the_status_event_say_how_the_link_stands() {
     })
     .await;
     assert_eq!(s.remote.list().hosts[0].via, None);
+}
+
+/// M7-30(A8): 목록 · 상태 알림은 그 붙기에서 직접 연결을 해 보았는지 싣는다 — 진단 칸이 해 보지 않은 「직접 연결」 을 ✓ 로 보이지
+/// 않게. 붙기마다 새로 정한다: 직접 연결을 해 본 뒤 다음 붙기가 바로 SSH 면 거짓으로 돌아온다.
+#[tokio::test(start_paused = true)]
+async fn the_list_and_the_status_event_say_whether_a_direct_connection_was_tried() {
+    let s = setup();
+    let mut events = s
+        .bus
+        .subscribe(pw_core::bus::Filter::all().topics([crate::TOPIC_STATUS]));
+    let connected_event = |events: &mut pw_core::bus::Subscription| {
+        let mut saw = None;
+        while let Some(pw_core::bus::Received::Event(event)) = events.try_recv() {
+            if let Ok(changed) =
+                serde_json::from_value::<crate::RemoteStatusChanged>(event.payload.clone())
+                && matches!(changed.status, RemoteStatus::Connected { .. })
+            {
+                saw = Some(changed.direct_tried);
+            }
+        }
+        saw
+    };
+    assert!(!s.remote.list().hosts[0].direct_tried);
+
+    s.fake.tries_direct.store(true, Ordering::SeqCst);
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    assert!(s.remote.list().hosts[0].direct_tried);
+    assert_eq!(connected_event(&mut events), Some(true));
+
+    // 다음 붙기는 직접 연결 없이 SSH 로 바로(아는 주소를 잊은 호스트).
+    s.fake.tries_direct.store(false, Ordering::SeqCst);
+    s.fake.last_link().drop_link();
+    until(&s.remote, |st| {
+        matches!(st, RemoteStatus::Reconnecting { .. })
+    })
+    .await;
+    until(&s.remote, connected).await;
+    assert!(!s.remote.list().hosts[0].direct_tried);
+    assert_eq!(connected_event(&mut events), Some(false));
 }
 
 /// 코드 입력 화면(`remote.pairDirect`): 페어링이 끝나면 전역 설정에 직접 연결 전용 항목이 더해지고 그 머신 id 를 기억한다. 이미 있는
