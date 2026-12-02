@@ -274,14 +274,22 @@ export class DebugSessions {
     // `run.list` 로 보인다.
     const deps = this.need();
     const machine = deps.machine ?? LOCAL_MACHINE;
-    const started = await deps.client.call("debug.start", {
-      projectId: deps.projectId,
-      configId,
-      ...(opts.worktree !== undefined && { worktree: opts.worktree }),
-      ...(opts.profile !== undefined && { profile: opts.profile }),
-      ...(opts.confirmed != null && { confirmed: opts.confirmed }),
-      ...(opts.sqlConfirmed != null && { sqlConfirmed: opts.sqlConfirmed }),
-    });
+    let started: DebugStarted;
+    try {
+      started = await deps.client.call("debug.start", {
+        projectId: deps.projectId,
+        configId,
+        ...(opts.worktree !== undefined && { worktree: opts.worktree }),
+        ...(opts.profile !== undefined && { profile: opts.profile }),
+        ...(opts.confirmed != null && { confirmed: opts.confirmed }),
+        ...(opts.sqlConfirmed != null && { sqlConfirmed: opts.sqlConfirmed }),
+      });
+    } catch (e) {
+      // 답을 기다리는 사이 창이 그 머신에서 벗어나면 그 연결이 닫혀 답을 잃는다 — 세션은 그 머신에 생겼을 수 있다. 그 머신에 남은
+      // 세션으로 두고, 없으면 그 머신의 `run.list` 가 걷는다(M7-28 리뷰 F1).
+      if (this.deps?.client !== deps.client) this.hideOn([machine]);
+      throw e;
+    }
     if (this.deps?.client !== deps.client) {
       // 창은 그 머신에서 벗어났다 — 그 머신에 남은 세션으로 보인다(M7-28).
       this.hideOn([machine]);
@@ -496,12 +504,20 @@ export class DebugSessions {
    * 창에서 걷힌 그 머신 세션을 **그 머신의 연결**(`client` — 창의 그 머신 멤버 연결, `projectId` 는 그 머신 프로젝트)로 따라간다
    * (18-m7-plan M7-28). 그 머신의 `run.list` 로 세션을 다시 읽고, 실행이 시작 · 끝나면 다시 읽는다. 끝나지 않은 디버그 실행이 없으면
    * 표시를 걷는다. 연결이 없으면(링크가 끊김) 「연결 끊김」 — 다시 붙어 새 연결로 부르면 다시 읽는다. 해제 함수.
+   *
+   * `member` 가 거짓이면(그 머신이 창의 묶음에서 빠짐 — 다시 붙을 길이 없다) 표시를 걷는다: 끌 수 없는 「연결 끊김」 이 창이 닫힐
+   * 때까지 남지 않게(M7-28 리뷰 R1).
    */
   followElsewhere(
     machine: string,
     client: DebugClient | undefined,
     projectId: string | undefined,
+    member = true,
   ): () => void {
+    if (!member) {
+      this.settleElsewhere(machine);
+      return () => {};
+    }
     if (!client || projectId === undefined) {
       this.patchElsewhere(machine, { link: "disconnected" });
       return () => {};
@@ -544,18 +560,20 @@ export class DebugSessions {
 
   /**
    * 창에서 걷힌 그 머신의 디버그 세션을 모두 끝낸다 — **그 머신의 연결로만** `run.stop`(M7-28). 지금 디버그 연결(`clientFor`)은 쓰지
-   * 않는다. 연결이 없으면 던진다. 끝낸 뒤 그 머신의 `run.list` 를 다시 읽는다.
+   * 않는다. 연결이 없으면 던진다. 끝낸 뒤 그 머신의 `run.list` 를 다시 읽는다. 하나가 실패해도 나머지는 보내고(리뷰 R3), 실패가
+   * 있으면 끝에 던진다.
    */
   async endElsewhere(machine: string): Promise<void> {
     const link = this.elsewhereLinks.get(machine);
     const entry = this.store.getState().elsewhere.find((e) => e.machine === machine);
     if (!link || !entry || entry.link !== "connected")
       throw new Error("the machine of the debug session is not connected");
-    try {
-      for (const runId of entry.runIds) await link.client.call("run.stop", { runId });
-    } finally {
-      await link.read();
-    }
+    const results = await Promise.allSettled(
+      entry.runIds.map((runId) => link.client.call("run.stop", { runId })),
+    );
+    await link.read();
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
   }
 
   private add(run: RunInfo, adapter: string, machine: string) {

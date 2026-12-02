@@ -11,20 +11,30 @@
 
 import { useEffect } from "react";
 import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 
-import { useCheckoutHost } from "../checkout/checkout-hosts";
+import { LOCAL_MACHINE } from "../checkout/checkout";
+import { useCheckoutHost, useCheckoutHosts } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
 import { useNotify } from "../notifications/notifications";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
 import { type DebugSessions, type ElsewhereSessions, windowDebug } from "./debug-session";
 import { useDebugStrings } from "./strings";
 
+const NO_DIRECTORY = createStore<undefined>(() => undefined);
+
 /** 그 머신을 쓰며 그 머신 연결로 세션을 따라간다(그리는 것 없음). */
 function FollowMachine({ machine, sessions }: { machine: string; sessions: DebugSessions }) {
   const conn = useCheckoutHost(machine);
+  // 그 머신이 창의 묶음 멤버인가. 묶음을 아직 읽지 못했으면(멤버 표가 빔) 멤버로 본다.
+  const hosts = useCheckoutHosts();
+  const member = useStore(hosts?.store ?? NO_DIRECTORY, (s) => {
+    const members = s?.directory.members;
+    return machine === LOCAL_MACHINE || !members || members.size === 0 || members.has(machine);
+  });
   useEffect(
-    () => sessions.followElsewhere(machine, conn.client, conn.projectId),
-    [sessions, machine, conn.client, conn.projectId],
+    () => sessions.followElsewhere(machine, conn.client, conn.projectId, member),
+    [sessions, machine, conn.client, conn.projectId, member],
   );
   return null;
 }

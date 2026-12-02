@@ -173,6 +173,8 @@ describe("a debug start that outlives a checkout switch", () => {
     await starting;
     // 이 창에는 그 세션이 없다 — 새 머신 세션으로도, 이 창이 지금 붙지 않은 머신의 세션으로도(그 머신으로 돌아가면 `run.list`).
     expect(sessions.store.getState().sessions).toEqual([]);
+    // 그 머신에 남은 세션으로는 보인다(M7-28 리뷰 F1 — 답이 온 갈래).
+    expect(sessions.store.getState().elsewhere.map((e) => e.machine)).toEqual([MINI]);
     await sessions.stop().catch(() => {});
     await sessions.control("next").catch(() => {});
     expect(here.calls("run.stop")).toHaveLength(0);
@@ -206,5 +208,46 @@ describe("a debug start that outlives a checkout switch", () => {
     await expect(sessions.stop()).rejects.toThrow(/another machine/);
     expect(here.calls("run.stop")).toHaveLength(0);
     expect(here.calls("debug.scopes")).toHaveLength(0);
+  });
+});
+
+// M7-28 리뷰 R1 · R3: 창에서 걷힌 다른 머신 세션의 표시.
+describe("elsewhere sessions", () => {
+  const hidden = () => ({ machine: MINI, link: "reading" as const, runIds: [] });
+
+  it("drops a machine that left the window's bundle instead of keeping it disconnected", () => {
+    const sessions = new DebugSessions();
+    sessions.store.setState({ elsewhere: [hidden()] });
+    sessions.followElsewhere(MINI, undefined, undefined, true)();
+    expect(sessions.store.getState().elsewhere).toEqual([
+      expect.objectContaining({ machine: MINI, link: "disconnected" }),
+    ]);
+    sessions.followElsewhere(MINI, undefined, undefined, false)();
+    expect(sessions.store.getState().elsewhere).toEqual([]);
+  });
+
+  it("still stops the other sessions when one run.stop fails, and reports the failure", async () => {
+    const sessions = new DebugSessions();
+    sessions.store.setState({ elsewhere: [hidden()] });
+    const run = (runId: string) => ({ runId, kind: "debug", state: "running" });
+    const call = vi.fn(async (method: string, params: { runId?: string }) => {
+      if (method === "run.list") return { runs: [run("d1"), run("d2")] };
+      if (params.runId === "d1") throw new Error("d1 would not stop");
+      return run(params.runId!);
+    });
+    const client = {
+      call,
+      subscribe: vi.fn(async () => ({ unsubscribe: async () => {} })),
+    } as never;
+    const stop = sessions.followElsewhere(MINI, client, "r1");
+    await vi.waitFor(() =>
+      expect(sessions.store.getState().elsewhere[0]).toMatchObject({ runIds: ["d1", "d2"] }),
+    );
+    await expect(sessions.endElsewhere(MINI)).rejects.toThrow("d1 would not stop");
+    expect(call.mock.calls.filter(([m]) => m === "run.stop").map(([, p]) => p)).toEqual([
+      { runId: "d1" },
+      { runId: "d2" },
+    ]);
+    stop();
   });
 });

@@ -80,6 +80,8 @@ const fake = vi.hoisted(() => ({
   adapterMissing: new Map<string, boolean>(),
   /** 머신 → 저장된 브레이크포인트(`debug.breakpoints.list` 의 `files`). */
   breakpoints: new Map<string, unknown[]>(),
+  /** 있으면 `debug.start` 의 답을 이것이 풀릴 때까지 붙잡는다(실행은 그 머신에 이미 생긴다 — M7-28 리뷰 F1). */
+  holdDebugStart: undefined as Promise<void> | undefined,
   /** 머신 → 멈춘 프레임(`debug.stack`). */
   frames: new Map<string, unknown[]>(),
   /** 구독(연결 · 번호 · 토픽 · 프로젝트). */
@@ -315,6 +317,10 @@ vi.mock("../tauri-transport", async () => {
               kind: "debug",
             };
             fake.runs.get(machine)!.push(run);
+            if (fake.holdDebugStart) {
+              void fake.holdDebugStart.then(() => reply({ run, adapter: "debugpy" }));
+              return;
+            }
             return reply({ run, adapter: "debugpy" });
           }
           case "debug.threads":
@@ -595,6 +601,7 @@ beforeEach(() => {
   }
 
   fake.subs = [];
+  fake.holdDebugStart = undefined;
   fake.runLogs = new Map();
   fake.conns = new Map();
   fake.links = [];
@@ -1676,6 +1683,9 @@ it("drops another machine's debug session when the active checkout moves here, a
   );
   await vi.waitFor(() => expect(calls(MINI, "fs.stat").length).toBeGreaterThan(miniStats));
   expect(calls("local", "fs.stat").length).toBe(localStats);
+  // 그 머신이 다시 활성이면 「다른 머신에 있음」 표시는 걷힌다 — 패널의 세션과 겹쳐 보이지 않는다(M7-28 리뷰 F1).
+  expect(windowDebug().store.getState().elsewhere).toEqual([]);
+  expect(document.querySelectorAll("[data-elsewhere-debug]")).toHaveLength(0);
 });
 
 // 18-m7-plan M7-28: 활성 체크아웃을 이 머신으로 바꾸면 그 머신 세션은 창에서 걷히지만(M7-21 B1) 상태바 · 디버그 툴 윈도우에
@@ -1755,9 +1765,58 @@ it("turns End off while that machine's link is down and reads its sessions again
   await link({ state: "connected", machine: MINI });
   await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 2"));
   expect(calls(MINI, "run.list").length).toBeGreaterThan(lists);
-  expect(
-    statusRow()!.querySelector<HTMLButtonElement>("[data-testid=elsewhere-debug-end]")!.disabled,
-  ).toBe(false);
+  const again = statusRow()!.querySelector<HTMLButtonElement>("[data-testid=elsewhere-debug-end]")!;
+  expect(again.disabled).toBe(false);
+  // [끝내기] 는 그 머신의 둘 다 끝낸다(M7-28 리뷰 F1).
+  await click(again);
+  await vi.waitFor(() =>
+    expect(calls(MINI, "run.stop").map((c) => c.params)).toEqual([
+      { runId: "d1" },
+      { runId: "d2" },
+    ]),
+  );
+  await vi.waitFor(() => expect(elsewhereRows()).toHaveLength(0));
+});
+
+// M7-28 리뷰 F1: 그 머신에서 디버그 실행이 스스로 끝나면(`run.exited`) 그 머신의 `run.list` 를 다시 읽어 표시를 걷는다.
+it("drops the display when the session ends by itself on that machine", async () => {
+  await stopOnMini("/work/demo/src/app.py");
+  await moveHere();
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  const run = fake.runs.get(MINI)!.find((r) => r.runId === "d1")!;
+  run.state = "exited";
+  await emit(MINI, "run.exited", run);
+  await vi.waitFor(() => expect(elsewhereRows()).toHaveLength(0));
+  expect(calls(MINI, "run.stop")).toHaveLength(0);
+});
+
+// M7-28 리뷰 F1: 그 머신의 디버그가 아닌 실행은 세지 않고 [끝내기] 도 그것을 멈추지 않는다.
+it("counts and ends only the debug runs on that machine, not its other runs", async () => {
+  fake.runs.get(MINI)!.push({ ...RUN(MINI, "r1", null), runId: "p1" });
+  await stopOnMini("/work/demo/src/app.py");
+  await moveHere();
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  await click(statusRow()!.querySelector("[data-testid=elsewhere-debug-end]"));
+  await vi.waitFor(() => expect(elsewhereRows()).toHaveLength(0));
+  expect(calls(MINI, "run.stop").map((c) => c.params)).toEqual([{ runId: "d1" }]);
+});
+
+// M7-28 리뷰 F1(M7-21 리뷰 반영 2 D1): `debug.start` 의 답이 오기 전에 활성을 옮기면 그 세션은 창에 기록되지 않지만, 그 머신에
+// 남은 세션으로는 보인다.
+it("shows a session whose start answered after the active checkout moved away", async () => {
+  let release!: () => void;
+  fake.holdDebugStart = new Promise((r) => (release = r));
+  await mount();
+  await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await settle();
+  await vi.waitFor(() => expect(byTestId("run-picker")?.textContent).toContain("Dev (mini)"));
+  await act(async () => void registry().run("debug.current"));
+  await vi.waitFor(() => expect(calls(MINI, "debug.start")).toHaveLength(1));
+  await moveHere();
+  await act(async () => release());
+  await settle();
+  expect(windowDebug().store.getState().sessions).toEqual([]);
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
 });
 
 // M7-21 리뷰 F2: 원격 세션의 브레이크포인트 목록에서 연 항목(열린 문서가 아닌 줄 — 루트 + 상대 경로)은 그 머신의 파일로 연다.
