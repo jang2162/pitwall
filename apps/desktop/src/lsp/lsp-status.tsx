@@ -723,7 +723,18 @@ export function useLspStatusUi(
   const [group, setGroup] = useState<StoreApi<StatusGroupState>>();
 
   useEffect(() => {
-    if (!sessions || projectId === undefined) return;
+    if (!sessions) return;
+    // 원격만인 묶음 창(이 머신 프로젝트가 없다 — M7-11b)은 이 머신 표 없이 묶음을 둔다 — 다른 머신의 표(아래)가 그 머신 문서를
+    // 맡는다(실기 F-3: 묶음이 없으면 다른 머신의 표도 붙지 않았다).
+    if (projectId === undefined) {
+      const made = createStore<StatusGroupState>()(() => ({ windows: [] }));
+      groups.set(sessions.services, made);
+      setGroup(made);
+      return () => {
+        if (groups.get(sessions.services) === made) groups.delete(sessions.services);
+        setGroup(undefined);
+      };
+    }
     const created = createStatusWindow({
       services: sessions.services,
       projectId,
@@ -800,7 +811,8 @@ export function useLspStatusUi(
 
   // 업데이트 알림(하루 한 번 — 창이 떠 있는 동안 한 시간마다 다시 본다). Host 에 붙은 뒤에 묻는다.
   useEffect(() => {
-    if (!sessions || !client || !languageReady) return;
+    // 이 머신 프로젝트가 없는 창(원격만인 묶음)은 이 머신 길이 거절한다 — 묻지 않는다.
+    if (!sessions || !client || !languageReady || projectId === undefined) return;
     let live = true;
     const check = () =>
       void checkToolUpdates({
@@ -818,7 +830,7 @@ export function useLspStatusUi(
       live = false;
       clearInterval(timer);
     };
-  }, [sessions, client, languageReady]);
+  }, [sessions, client, languageReady, projectId]);
 
   const actions = useMemo<Action[]>(
     () => [

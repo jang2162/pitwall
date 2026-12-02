@@ -129,7 +129,12 @@ import { MachineMark, TargetMachineProvider, useMachineName } from "../checkout/
 import { AddCheckoutFeature } from "../checkout/add-checkout";
 import { type OpenWithTarget, REVEAL_TOOLS, useOpenWith } from "../open-with/open-with";
 import { DbStatus } from "../db/safety/db-status";
-import { LSP_STATUS_TOPIC, snippetHighlighter } from "../lsp/lsp-sessions";
+import {
+  LSP_STATUS_TOPIC,
+  type LspServices,
+  type LspSource,
+  snippetHighlighter,
+} from "../lsp/lsp-sessions";
 import { useLspStatusUi } from "../lsp/lsp-status";
 import { useLspNavigation } from "../lsp/navigation-host";
 import { createOutsideSources } from "../lsp/outside-sources";
@@ -726,25 +731,29 @@ function useWindowEditor(
         highlights: (params) => host().call("syntax.highlights", params),
         close: (params) => host().call("syntax.close", params),
       },
-      ...(projectId !== undefined && {
-        lsp: {
-          projectId,
-          source: {
-            open: (params) => host().call("lsp.document.open", params),
-            change: (params) => host().call("lsp.document.change", params),
-            save: (params) => host().call("lsp.document.save", params),
-            close: (params) => host().call("lsp.document.close", params),
-            capabilities: (params) => host().call("lsp.document.capabilities", params),
-          },
-          services: {
-            call: (method, params, options) => host().call(method, params, options),
-            subscribe: (topics, listener) => subscriptions!.subscribe(topics, listener),
-            ...lspShared,
-          },
-          // 다른 머신의 탭은 그 머신의 언어 서버로(18-m7-plan M7-21 ⑥ — lsp/machine-routes.ts).
-          machine: machineLspRoutes(() => latest.current.hosts, lspShared),
-        },
-      }),
+      // 원격만인 묶음 창(이 머신 프로젝트가 없다 — M7-11b)도 다른 머신 탭의 언어 서버 길(`machine`)은 둔다(실기 F-3). 이 머신의 길은
+      // 그 창에 없다 — 이 머신 문서는 열지 않고(`off`) 이 머신 Host 에 묻지 않는다(`noLocalProject`).
+      lsp: {
+        ...(projectId !== undefined
+          ? {
+              projectId,
+              source: {
+                open: (params) => host().call("lsp.document.open", params),
+                change: (params) => host().call("lsp.document.change", params),
+                save: (params) => host().call("lsp.document.save", params),
+                close: (params) => host().call("lsp.document.close", params),
+                capabilities: (params) => host().call("lsp.document.capabilities", params),
+              },
+              services: {
+                call: (method, params, options) => host().call(method, params, options),
+                subscribe: (topics, listener) => subscriptions!.subscribe(topics, listener),
+                ...lspShared,
+              },
+            }
+          : noLocalProject(lspShared)),
+        // 다른 머신의 탭은 그 머신의 언어 서버로(18-m7-plan M7-21 ⑥ — lsp/machine-routes.ts).
+        machine: machineLspRoutes(() => latest.current.hosts, lspShared),
+      },
       outside,
       confirmUnsaved: (paths) => latest.current.ask(paths),
       onCloseAborted: () =>
@@ -757,6 +766,35 @@ function useWindowEditor(
   });
   useLspNavigation(workspace, outside, projectId);
   return { workspace, stat: statRef.current! };
+}
+
+/**
+ * 이 머신 프로젝트가 없는 창(원격만인 묶음 — M7-11b)의 이 머신 언어 서버 길: 문서 RPC · 기능 RPC 를 Host 에 보내지 않고 권한 없음으로
+ * 거절한다 — 세션은 그 문서를 열지 않는다(`off`). 다른 머신의 탭은 이 길이 아니라 그 머신 길로 간다.
+ */
+function noLocalProject(shared: Omit<LspServices, "call" | "subscribe">): {
+  projectId: string;
+  source: LspSource;
+  services: LspServices;
+} {
+  const refuse = () =>
+    Promise.reject(
+      new RpcCallError({
+        code: ERROR_CODE.PERMISSION_DENIED,
+        message: "this window has no checkout on this machine",
+      }),
+    );
+  return {
+    projectId: "",
+    source: {
+      open: refuse,
+      change: refuse,
+      save: refuse,
+      close: refuse,
+      capabilities: refuse,
+    },
+    services: { call: refuse, subscribe: () => () => {}, ...shared },
+  };
 }
 
 /**
@@ -1228,7 +1266,8 @@ function ProjectWindowBody({
                       )}
                     </Fragment>
                     {/* 실행 · 터미널은 머신마다 자기 연결로 붙는다 — 활성 체크아웃이 바뀌어도 다시 그리지 않는다(M7-14). */}
-                    {projectId !== undefined && <RunFeature projectId={projectId} />}
+                    {/* 원격만인 묶음 창도 붙는다 — 그 창의 실행은 모두 다른 머신의 것이다(실기 F-3). */}
+                    <RunFeature projectId={projectId} />
                     {/* 창에서 걷힌 다른 머신의 디버그 세션 — 활성 체크아웃이 바뀌어도 남는다(M7-28). */}
                     <ElsewhereDebugFeature />
                     <TerminalFeature api={api} />

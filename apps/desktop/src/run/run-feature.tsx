@@ -76,8 +76,8 @@ export function RunFeature({
   projectId,
   tabs = windowRuns(),
 }: {
-  /** 이 머신의 프로젝트 id(체크아웃 공급자 밖 · 이 머신에 붙기 전). */
-  projectId: string;
+  /** 이 머신의 프로젝트 id(체크아웃 공급자 밖 · 이 머신에 붙기 전). 원격만인 묶음 창은 없다 — 실행은 모두 다른 머신의 것이다. */
+  projectId: string | undefined;
   tabs?: RunTabs;
 }) {
   const T = useRunStrings();
@@ -95,27 +95,26 @@ export function RunFeature({
   const [riskMachine, setRiskMachine] = useState(LOCAL_MACHINE);
   const appearance = useTheme((s) => s.appearance);
 
-  if (client) {
-    tabs.setDeps({
-      client,
-      projectId: localProject,
-      takesKey,
-      opensLink: (e) => (platform === "mac" ? e.metaKey : e.ctrlKey),
-      openFile: (target) => void workspace.open(target),
-      openUrl: (url) =>
-        void openUrl(url).catch((e: unknown) => console.warn("[run] link not opened", e)),
-      exitedLine: T.exitedLine,
-      droppedLine: T.droppedLine,
-      failedLine: T.attachFailed,
-      linkHint: terminalStrings.linkHint,
-      log: (message) => console.info("[run]", message),
-      askSql: async (data, machine) => {
-        setRiskMachine(machine);
-        const answer = await risk.confirm(sqlRunQuestion(data));
-        return answer === undefined || answer === "busy" ? undefined : answer;
-      },
-    });
-  }
+  // 콘솔이 쓰는 지금 값(키 · 링크 · 문자열)은 이 머신 프로젝트가 없어도 넣는다 — 다른 머신의 실행 탭도 이것으로 그린다(실기 F-3).
+  // 이 머신의 연결 · 프로젝트는 있을 때만이다.
+  tabs.setDeps({
+    ...(client && localProject !== undefined && { client, projectId: localProject }),
+    takesKey,
+    opensLink: (e) => (platform === "mac" ? e.metaKey : e.ctrlKey),
+    openFile: (target) => void workspace.open(target),
+    openUrl: (url) =>
+      void openUrl(url).catch((e: unknown) => console.warn("[run] link not opened", e)),
+    exitedLine: T.exitedLine,
+    droppedLine: T.droppedLine,
+    failedLine: T.attachFailed,
+    linkHint: terminalStrings.linkHint,
+    log: (message) => console.info("[run]", message),
+    askSql: async (data, machine) => {
+      setRiskMachine(machine);
+      const answer = await risk.confirm(sqlRunQuestion(data));
+      return answer === undefined || answer === "busy" ? undefined : answer;
+    },
+  });
 
   // 따라갈 머신: 이 머신, 활성 체크아웃, 실행의 대상 체크아웃, 탭이 열린 머신.
   const active = useActiveMachine();

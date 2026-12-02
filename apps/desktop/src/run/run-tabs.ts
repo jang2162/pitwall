@@ -53,7 +53,10 @@ export interface RunTab {
 export interface RunTabsState {
   tabs: RunTab[];
   activeKey: string | undefined;
-  /** Host 에 붙었다(`connect`). 툴 윈도우는 이것으로 「연결 안 됨」 을 가린다 — 창의 Host context 를 따로 읽지 않는다. */
+  /**
+   * 어느 머신에든 붙었다(`connect`). 툴 윈도우는 이것으로 「연결 안 됨」 을 가린다 — 창의 Host context 를 따로 읽지 않는다. 이 머신만
+   * 보지 않는다: 원격만인 묶음 창은 이 머신에 붙지 않는다(실기 F-3).
+   */
   connected: boolean;
 }
 
@@ -61,9 +64,12 @@ export type RunClient = Pick<RpcClient, "call" | "stream" | "subscribe">;
 
 /** 탭 · 콘솔이 쓰는 지금 값. 창이 렌더마다 바꿔 넣는다(`setDeps`). */
 export interface RunDeps {
-  /** 이 머신의 연결 · 프로젝트(이 머신에 붙기 전 · 시험). 다른 머신은 `connect` 로 붙은 연결을 쓴다. */
-  client: RunClient;
-  projectId: string;
+  /**
+   * 이 머신의 연결 · 프로젝트(이 머신에 붙기 전 · 시험). 다른 머신은 `connect` 로 붙은 연결을 쓴다. 이 머신 프로젝트가 없는 창(원격만인
+   * 묶음)은 없다.
+   */
+  client?: RunClient;
+  projectId?: string;
   /** 창의 키맵이 이 keydown 을 가져가는가(src/terminal/terminal-keys.ts). */
   takesKey(e: KeyboardEvent): boolean;
   opensLink(e: MouseEvent): boolean;
@@ -125,7 +131,9 @@ export class RunConsole {
     /** 이 콘솔의 머신 연결(없으면 붙지 않음). */
     private readonly place: () => RunPlace | undefined = () => {
       const d = deps();
-      return d && { client: d.client, projectId: d.projectId };
+      return d?.client && d.projectId !== undefined
+        ? { client: d.client, projectId: d.projectId }
+        : undefined;
     },
     readonly machine: string = LOCAL_MACHINE,
   ) {
@@ -347,7 +355,7 @@ export class RunTabs {
   placeOf(machine: string): RunPlace | undefined {
     const connected = this.connections.get(machine);
     if (connected) return { client: connected.client, projectId: connected.projectId };
-    if (machine === LOCAL_MACHINE && this.deps)
+    if (machine === LOCAL_MACHINE && this.deps?.client && this.deps.projectId !== undefined)
       return { client: this.deps.client, projectId: this.deps.projectId };
     return undefined;
   }
@@ -397,11 +405,11 @@ export class RunTabs {
       void unsubscribe?.().catch(() => {});
       if (this.connections.get(machine)?.stop === stop) {
         this.connections.delete(machine);
-        this.store.setState({ connected: this.connections.has(LOCAL_MACHINE) });
+        this.store.setState({ connected: this.connections.size > 0 });
       }
     };
     this.connections.set(machine, { client, projectId, stop });
-    if (machine === LOCAL_MACHINE) this.store.setState({ connected: true });
+    this.store.setState({ connected: true });
     for (const c of this.consoles.values()) if (c.machine === machine) c.hostChanged();
     return stop;
   }

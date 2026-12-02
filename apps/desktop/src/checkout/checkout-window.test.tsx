@@ -53,6 +53,8 @@ const fake = vi.hoisted(() => ({
   remotePrompt: undefined as string | undefined,
   /** 연결 대상(JSON) → 받은 호출(메서드 · 인자). */
   byTarget: new Map<string, { method: string; params: Record<string, unknown> }[]>(),
+  /** `lang.detect` 가 내는 언어(없으면 `null` — 언어 서버에 열지 않는다). */
+  language: null as string | null,
 }));
 
 vi.mock("../tauri-transport", async () => {
@@ -345,13 +347,17 @@ vi.mock("../tauri-transport", async () => {
           case "lang.detect":
             return reply({
               files: (params.files as unknown[]).map(() => ({
-                language: null,
+                language: fake.language,
                 source: "extension",
                 vendored: false,
                 generated: false,
                 documentation: false,
               })),
             });
+          case "run.list":
+            if (params.projectId !== (machine === "local" ? "p1" : "r1"))
+              return send({ id: m.id, error: { code: -32001, message: "not this project" } });
+            return reply({ runs: [] });
           case "events.subscribe":
             return reply({ subscriptionId: next++ });
           case "events.unsubscribe":
@@ -405,6 +411,7 @@ beforeEach(() => {
   fake.byTarget = new Map();
   fake.remoteClaim = false;
   fake.remotePrompt = undefined;
+  fake.language = null;
   fake.bundles = [
     {
       id: "b-1",
@@ -886,4 +893,58 @@ it("reads the file tree on each machine with that machine's project after switch
   // 어느 머신에도 다른 머신의 프로젝트 id 로 파일을 묻지 않았다.
   expect(fake.calls.get("local")!.filter((c) => c.params.projectId === "r1")).toEqual([]);
   expect(fake.calls.get(MINI)!.filter((c) => c.params.projectId === "p1")).toEqual([]);
+});
+
+// 실기 F-3: 원격만인 묶음 창(이 머신 체크아웃이 없다)에서도 그 머신 파일의 언어 서버 상태는 그 머신에 묻고(M7-31 의 표), 실행 툴
+// 윈도우는 그 머신 연결로 실행을 따라간다 — 「Host 에 연결되지 않았다」 가 아니다. 이 머신 Host 에 언어 서버 · 실행을 묻지 않는다.
+it("asks that machine for language servers and runs in a remote-only bundle window", async () => {
+  window.history.replaceState(null, "", "/?window=project&project=b-2");
+  fake.bundles = [
+    {
+      id: "b-2",
+      name: "farm",
+      favorite: false,
+      tags: [],
+      openedAt: null,
+      implicit: false,
+      members: [{ machine: MINI, projectId: "r1", lastTarget: null }],
+    },
+  ];
+  fake.language = "Rust";
+  fake.files.get(MINI)!.set("/work/demo/src/farm.rs", "fn main() {}");
+  await mount();
+  await vi.waitFor(() => expect(activeWorktreeStore.getState().top).toBe(REMOTE_MAIN));
+  const member = () => fake.byTarget.get(JSON.stringify({ member: { host: MINI, project: "r1" } }));
+  const asked = (method: string) =>
+    (member() ?? []).filter((c) => c.method === method).map((c) => c.params);
+
+  // 실행: 그 머신 연결 · 그 머신 프로젝트로 목록을 읽고, 툴 윈도우는 「연결 안 됨」 이 아니다.
+  await vi.waitFor(() => expect(asked("run.list")).toContainEqual({ projectId: "r1" }));
+  await act(async () => void dock!.getPanel("run")?.api.setActive());
+  await settle();
+  const runWindow = document.querySelector("[data-tool-window=run]");
+  expect(runWindow?.textContent).not.toContain("Host 에 연결되지 않았다");
+  expect(runWindow?.textContent).toContain("아직 실행한 것이 없다");
+
+  // 언어 서버: 그 머신 파일을 열면 그 머신의 언어 서버에 열고, 상태 표가 그 머신에 그 문서의 상태를 묻는다.
+  await push({ file: qualify(MINI, "/work/demo/src/farm.rs"), worktree: REMOTE_MAIN });
+  await vi.waitFor(() => expect(viewWith("fn main")).toBeDefined());
+  await vi.waitFor(() =>
+    expect(asked("lsp.status.document")).toContainEqual(
+      expect.objectContaining({
+        projectId: "r1",
+        path: "/work/demo/src/farm.rs",
+        language: "Rust",
+      }),
+    ),
+  );
+  expect(asked("lsp.document.open")).toContainEqual(
+    expect.objectContaining({ projectId: "r1", path: "/work/demo/src/farm.rs" }),
+  );
+  // 이 머신 Host 에는 언어 서버 · 실행을 묻지 않았다(이 창에는 이 머신 프로젝트가 없다).
+  const own = [...fake.byTarget.entries()]
+    .filter(([target]) => !target.includes("member"))
+    .flatMap(([, calls]) => calls)
+    .filter((c) => c.method.startsWith("lsp.") || c.method.startsWith("run."));
+  expect(own).toEqual([]);
 });
