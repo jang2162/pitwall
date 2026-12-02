@@ -286,20 +286,7 @@ pub fn register(router: &mut Router, installer: Arc<ToolsInstaller>) {
         })
         .unary(ToolsUpdatesMethod, move |_ctx, ()| {
             let r = Arc::clone(&updates);
-            async move {
-                r.registry().ensure().await;
-                // 설치본이 있는 고정하지 않는 번들(kotlin-lsp — 결정 D86)만 최신 registry 를 받아 견준다.
-                let unpinned: Vec<String> = r
-                    .installed()?
-                    .into_iter()
-                    .map(|(name, _)| name)
-                    .filter(|name| r.registry().pinned().is_unpinned(name))
-                    .collect();
-                for name in unpinned {
-                    r.registry().ensure_for(&name).await;
-                }
-                updates_of(&r)
-            }
+            async move { self::updates(&r).await }
         })
         .unary(ToolsLogMethod, move |_ctx, params: ToolsNameParams| {
             let r = Arc::clone(&log);
@@ -406,6 +393,28 @@ pub fn list_of(r: &ToolsInstaller) -> Result<ToolsList, RpcError> {
         unreadable,
         installing,
     })
+}
+
+/// `tools.updates`. 웹뷰가 창을 띄울 때마다(하루 한 번) 부르므로 **설치본이 없으면 네트워크를 쓰지 않는다** — 캐시만 읽고(디스크)
+/// registry 를 받지 않는다. 견줄 설치본이 없어 답은 늘 비고, 받으면 빈 프로젝트 기동이 GitHub 로 나간다(M7-26 ① — 고정 판 캐시가
+/// 없는 새 프로필의 기동마다 github.com · CDN 소켓 2개, 06 D56 가벼움). 설치본이 있으면 지금 판을 준비하고, 그중 고정하지 않는
+/// 번들(kotlin-lsp — 결정 D86)만 최신 registry 를 받아 견준다.
+pub async fn updates(r: &Arc<ToolsInstaller>) -> Result<ToolsUpdates, RpcError> {
+    let installed = r.installed()?;
+    if installed.is_empty() {
+        r.registry().load_local().await;
+        return updates_of(r);
+    }
+    r.registry().ensure().await;
+    let unpinned: Vec<String> = installed
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| r.registry().pinned().is_unpinned(name))
+        .collect();
+    for name in unpinned {
+        r.registry().ensure_for(&name).await;
+    }
+    updates_of(r)
 }
 
 pub fn updates_of(r: &ToolsInstaller) -> Result<ToolsUpdates, RpcError> {

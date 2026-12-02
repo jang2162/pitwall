@@ -12,6 +12,7 @@ mod locator;
 #[cfg(unix)]
 mod npm_pip;
 mod unpinned;
+mod updates;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
