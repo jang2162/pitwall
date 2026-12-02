@@ -45,6 +45,8 @@ const fake = vi.hoisted(() => ({
   miniStatus: { state: "disconnected", byUser: false, error: null } as Record<string, unknown>,
   /** 창이 연 `remote.connect`(링크 쥐기)의 수. */
   connects: 0,
+  /** 창이 연 mini 멤버 연결의 수. */
+  memberConnects: 0,
   /** Host 범위 연결의 구독자에게 이벤트를 보낸다(`remote.status`). */
   emit: [] as ((topic: string, payload: unknown) => void)[],
 }));
@@ -59,6 +61,7 @@ vi.mock("../../tauri-transport", async () => {
       const member =
         "member" in target ? (target.member as { host: string; project: string }) : undefined;
       const machine = member ? member.host : "local";
+      if (member) fake.memberConnects += 1;
       const scope =
         "hostId" in target
           ? ({ kind: "host" } as const)
@@ -325,6 +328,7 @@ beforeEach(() => {
   fake.setLast = [];
   fake.miniStatus = { state: "disconnected", byUser: false, error: null };
   fake.connects = 0;
+  fake.memberConnects = 0;
   fake.emit = [];
   activeWorktreeStore.setState({ top: undefined });
   resetWindowFileTree();
@@ -771,4 +775,91 @@ it("does not listen twice to the active member machine", async () => {
   await vi.waitFor(() => expect(mini.listeners()).toBe(1));
   await settle();
   expect(mini.listeners()).toBe(1);
+});
+
+// 리뷰 F1: 비활성 멤버의 askpass 다이얼로그에는 그 머신 줄이 있다 — 털린 원격의 「Password for …」 가 이 Mac 의 질문처럼 보이지
+// 않게(M7-15). 답은 그 머신 연결로만 간다.
+it("names the member machine on its askpass dialog and answers only that machine", async () => {
+  await miniLink("connected");
+  await mount();
+  await vi.waitFor(() => expect(mini.listeners()).toBe(1));
+  const answer = mini.askpass("Password for 'https://git.example.com':");
+  const dialog = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-testid=git-askpass-dialog]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(dialog.querySelector("[data-testid=git-askpass-machine]")?.textContent).toContain("mini");
+  const cancel = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.textContent === "취소",
+  )!;
+  await act(async () => cancel.click());
+  await expect(answer).resolves.toEqual({ kind: "cancel" });
+  expect(local.repo.calls.some((c) => c.method === "git.prompt.answer")).toBe(false);
+});
+
+// 리뷰 P1: 이 머신의 askpass 에 답하는 중에 온 다른 머신의 askpass 는 위로 뜨지 않고 차례를 기다린다.
+it("shows one askpass dialog at a time across machines", async () => {
+  await miniLink("connected");
+  await mount();
+  await vi.waitFor(() => expect(mini.listeners()).toBe(1));
+  const here = local.askpass("Password for 'https://here.example.com':");
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll("[data-testid=git-askpass-dialog]")).toHaveLength(1),
+  );
+  const there = mini.askpass("Password for 'https://there.example.com':");
+  await settle();
+  const dialogs = () => [
+    ...document.querySelectorAll<HTMLElement>("[data-testid=git-askpass-dialog]"),
+  ];
+  expect(dialogs()).toHaveLength(1);
+  expect(dialogs()[0]!.textContent).toContain("here.example.com");
+  expect(dialogs()[0]!.querySelector("[data-testid=git-askpass-machine]")).toBeNull();
+  const cancelIn = (dialog: HTMLElement) =>
+    [...dialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "취소",
+    )!;
+  await act(async () => cancelIn(dialogs()[0]!).click());
+  await expect(here).resolves.toEqual({ kind: "cancel" });
+  await vi.waitFor(() => expect(dialogs()[0]?.textContent).toContain("there.example.com"));
+  expect(dialogs()).toHaveLength(1);
+  expect(dialogs()[0]!.querySelector("[data-testid=git-askpass-machine]")?.textContent).toContain(
+    "mini",
+  );
+  await act(async () => cancelIn(dialogs()[0]!).click());
+  await expect(there).resolves.toEqual({ kind: "cancel" });
+});
+
+// 리뷰 F2 · P3: 사람의 보내기가 mini 를 쥐었다 놓아도(링크는 다른 누가 쥐어 붙은 채) 지켜보기 듣기가 남고, 멤버 연결을 다시 열지
+// 않는다.
+it("keeps listening to a linked member after a send there lets go of it, on the same connection", async () => {
+  await miniLink("connected");
+  await mount();
+  await vi.waitFor(() => expect(mini.listeners()).toBe(1));
+  const opened = fake.memberConnects;
+  await sendTo(MINI);
+  await vi.waitFor(() => expect(mini.repo.branches.get("feat")).toBe("c1"));
+  await vi.waitFor(() => expect(toastWith("mini 에 만들고 체크아웃했다")).toBeDefined());
+  await settle();
+  expect(mini.listeners()).toBe(1);
+  expect(fake.memberConnects).toBe(opened);
+});
+
+// 리뷰 P4: 가져오기 확인의 en 문장은 에이전트 승인 화면의 「Git hooks」 문장(pw-mcp `checkout_tools.rs`)과 같다 — 가져오는 쪽이라
+// 「sent」 가 「received」 이고 끝 마침표가 없는 것만 다르다.
+it("words the receive hooks note like the agent approval's Git hooks line", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const rust = read("../../../../../crates/pw-mcp/src/server/checkout_tools.rs").replace(
+    /\\\n\s*/g,
+    "",
+  );
+  const agent = /"(Git runs the hooks[^"]*)"/.exec(rust)?.[1];
+  expect(agent).toBeDefined();
+  const en = /^git-send-receive-hooks = (.*)$/m.exec(
+    read("../../../../../extensions/i18n-default/i18n/en/git-send.ftl"),
+  )?.[1];
+  expect(en).toBe(
+    agent!.replace("{}", "{ $to }").replace("the sent commits.", "the received commits"),
+  );
 });

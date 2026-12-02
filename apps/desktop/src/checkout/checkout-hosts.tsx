@@ -91,6 +91,8 @@ interface Running {
   opening?: boolean;
   /** `retain` 의 붙기(링크를 쥐는 스트림이 돈다)인가. 아니면 지켜보기만 — 링크를 쥐지 않는다. */
   held: boolean;
+  /** 링크를 쥐는 `remote.connect` 스트림. 쥐기를 놓을 때 이것만 끊고 멤버 연결은 지켜보기로 넘길 수 있다. */
+  stream?: AbortController;
 }
 
 interface Remote {
@@ -225,14 +227,16 @@ export function createCheckoutHosts(
       void openMember(machine, r, running);
       return;
     }
+    const stream = new AbortController();
+    running.stream = stream;
     void (async () => {
       try {
         for await (const status of local.stream(
           "remote.connect",
           { name },
-          { signal: running.abort.signal },
+          { signal: stream.signal },
         )) {
-          if (running.abort.signal.aborted) return;
+          if (stream.signal.aborted) return;
           r.status = status;
           if (status.state === "connected") void openMember(machine, r, running);
           // 링크가 이어 붙는 동안(`resuming` — M7-09 ①)은 멤버 연결을 그대로 둔다: 채널 · 스트림은 링크가 이어 붙이면 그대로 산다.
@@ -242,12 +246,13 @@ export function createCheckoutHosts(
           publish();
         }
       } catch (e) {
-        if (!running.abort.signal.aborted) console.warn(LOG, "the link stream ended", machine, e);
+        if (!stream.signal.aborted) console.warn(LOG, "the link stream ended", machine, e);
       }
     })();
   }
 
   function halt(r: Remote) {
+    r.running?.stream?.abort();
     r.running?.abort.abort();
     closeMember(r);
     r.running = undefined;
@@ -288,10 +293,20 @@ export function createCheckoutHosts(
         released = true;
         r.users--;
         if (r.users === 0) {
-          // 링크를 놓는다. 지켜보는 쪽이 남았으면 링크가 아직 붙어 있는 동안 지켜보기로 다시 연다.
-          halt(r);
-          if (r.watchers === 0) remotes.delete(machine);
-          else run(machine);
+          const watched =
+            r.watchers > 0 && r.running && store.getState().directory.linked.has(machine);
+          if (watched && r.running) {
+            // 링크(스트림)만 놓는다 — 멤버 연결은 닫지 않고 지켜보기로 넘긴다. 닫았다 다시 열면 그 틈에 온 질문이 듣는 창 없이
+            // 2006 으로 끝난다(M7-27 리뷰 P3). 링크가 이로써 닫히면 멤버 연결의 닫힘 · `linked` 가 지켜보기를 걷는다.
+            r.running.stream?.abort();
+            r.running.stream = undefined;
+            r.running.held = false;
+            r.status = undefined;
+            run(machine);
+          } else {
+            halt(r);
+            if (r.watchers === 0) remotes.delete(machine);
+          }
         }
         publish();
       };

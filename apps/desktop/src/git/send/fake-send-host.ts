@@ -115,6 +115,8 @@ export interface FakeGitHost {
   listeners(): number;
   /** 듣는 첫 연결에 미저장 확인을 묻는다(그 머신의 `apply` 가 하듯 — 에이전트의 보내기). 듣는 연결이 없으면 `undefined`(2006). */
   ask(paths: string[] | null): Promise<{ kind: string } | undefined>;
+  /** 듣는 첫 연결에 askpass(`secret`)를 묻는다(그 머신의 git · ssh 가 하듯). 듣는 연결이 없으면 `undefined`. */
+  askpass(text: string): Promise<{ kind: string; value?: string } | undefined>;
 }
 
 const error = (code: number, message: string, data: unknown = null) => ({ code, message, data });
@@ -129,7 +131,7 @@ export function createGitHost(repo: FakeRepo): FakeGitHost {
   const mayWrite = (conn: FakeConnection, projectId: unknown) =>
     conn.scope.kind === "project" && conn.scope.projectId === projectId;
 
-  function ask(paths: string[] | null): Promise<{ kind: string } | undefined> {
+  function prompt(request: object): Promise<{ kind: string; value?: string } | undefined> {
     const first = [...listening][0];
     if (!first) return Promise.resolve(undefined);
     const promptId = nextPrompt++;
@@ -137,19 +139,21 @@ export function createGitHost(repo: FakeRepo): FakeGitHost {
       method: "stream.chunk",
       params: {
         streamId: first.streamId,
-        data: {
-          kind: "open",
-          prompt: { promptId, request: { kind: "unsaved", workTree: repo.workTree, paths } },
-        },
+        data: { kind: "open", prompt: { promptId, request } },
       },
     });
     return new Promise((resolve) => answers.set(promptId, resolve));
+  }
+
+  function ask(paths: string[] | null): Promise<{ kind: string } | undefined> {
+    return prompt({ kind: "unsaved", workTree: repo.workTree, paths });
   }
 
   const host: FakeGitHost = {
     repo,
     listeners: () => listening.size,
     ask,
+    askpass: (text) => prompt({ kind: "askpass", text, hint: "secret" }),
     cancel(conn, streamId) {
       for (const l of listening)
         if (l.conn === conn && l.streamId === streamId) listening.delete(l);

@@ -17,6 +17,9 @@
 //   (`MemberGitPrompts` — 링크를 쥐지 않고, 그 머신 링크가 붙어 있는 동안만). 에이전트가 활성이 아닌 원격 체크아웃으로 보낼 때
 //   (`checkout_send`) 그 머신의 미저장 확인 · askpass 가 이 창에 온다. 미저장 확인은 그 머신의 열린 문서(그 머신 접두)로 판정한다.
 //   활성 체크아웃 머신은 활성의 `GitPrompts` 가 듣는다 — 한 머신을 두 번 듣지 않는다(한 질문에 다이얼로그가 둘 뜨지 않게).
+// - **askpass 는 창 전체에서 한 번에 하나다**(M7-27 리뷰 P1): 머신마다 `GitPrompts` 가 자기 큐를 갖지만 다이얼로그는 차례
+//   (`askpassTurn`)를 받은 하나만 그린다 — 사람이 이 머신 질문에 암호를 치는 중에 다른 머신의 모달이 위로 떠 포커스를 가져가지
+//   않게. 다른 머신 질문의 다이얼로그에는 늘 그 머신 줄이 있다.
 //
 // 비밀(askpass 의 답)은 로그 · 상태 · 알림에 남기지 않는다 — 다이얼로그를 내리면 칸도 사라지고, 답하지 못한 실패는 값 없이 경고만
 // 남긴다.
@@ -29,6 +32,8 @@ import type {
   RpcClient,
 } from "@pitwall/rpc-client";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
+import { createStore } from "zustand/vanilla";
 
 import type { EditorWorkspace } from "../editor/editor-workspace";
 import { joinPath, separatorOf } from "../file-tree/tree-model";
@@ -138,6 +143,9 @@ export function listenGitPrompts(
 }
 
 const CANCEL: GitPromptAnswer = { kind: "cancel" };
+
+/** 창의 askpass 차례(머리 주석) — 열린 질문이 있는 `GitPrompts` 가 줄을 서고, 맨 앞만 다이얼로그를 그린다. 창(웹뷰)마다 하나다. */
+const askpassTurn = createStore<{ queue: readonly symbol[] }>()(() => ({ queue: [] }));
 
 /**
  * ssh 의 호스트 키 확인 질문인가(OpenSSH `sshconnect.c` 의 문장 — 힌트 없이 온다). 글의 **맨 앞**에서만 본다 — 원격이 고르는
@@ -303,6 +311,14 @@ export function GitPrompts({
   const [askpass, setAskpass] = useState<readonly AskpassPrompt[]>([]);
   const latest = useRef(workspace);
   latest.current = workspace;
+  const [turn] = useState(() => Symbol("askpass"));
+  const waiting = askpass.length > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    askpassTurn.setState((s) => ({ queue: [...s.queue, turn] }));
+    return () => askpassTurn.setState((s) => ({ queue: s.queue.filter((t) => t !== turn) }));
+  }, [waiting, turn]);
+  const mine = useStore(askpassTurn, (s) => s.queue[0] === turn);
   useEffect(() => {
     if (!client) return;
     setAskpass([]);
@@ -313,7 +329,7 @@ export function GitPrompts({
     });
   }, [client, projectId, machineId]);
   const current = askpass[0];
-  if (!current || !client) return null;
+  if (!current || !client || !mine) return null;
   const answer = (reply: GitPromptAnswer) => {
     setAskpass((queue) => queue.filter((p) => p.promptId !== current.promptId));
     client
