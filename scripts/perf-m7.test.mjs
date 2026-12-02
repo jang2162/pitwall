@@ -118,6 +118,18 @@ test("arguments: --remote takes user@host[:port], the rest are checked", () => {
   // 로컬 경로는 path.resolve 로 만든다 — Windows 시험 기기에선 구분자가 `\` 다(CI 12판).
   assert.equal(o.relayBin, resolve("bin"));
   assert.equal(o.maxLoad, 4.5);
+  const old = parseArgs(["--app", "target/perf-old/m5/Pitwall.app", "--tag", "m5-end"]);
+  assert.equal(old.build, false);
+  assert.equal(old.tag, "m5-end");
+  const [empty, idle] = measurements({ only: ["empty", "idle-procs"], app: old.app, tag: old.tag });
+  assert.deepEqual(empty.args.slice(0, 4), [
+    "--app",
+    "target/perf-old/m5/Pitwall.app",
+    "--label",
+    "m5-end bundle, empty project",
+  ]);
+  assert.deepEqual(idle.args.slice(0, 2), ["--app", "target/perf-old/m5/Pitwall.app"]);
+  assert.throws(() => parseArgs(["--tag", "M5 end"]), /--tag/);
   assert.throws(() => parseArgs(["--max-load", "0"]), /positive/);
   assert.throws(() => parseArgs(["--what"]), /unknown argument/);
   assert.equal(knownHostsQuery({ host: "mini", port: 22 }), "mini");

@@ -9,6 +9,10 @@ pub const TARGET_COLD_START_MS: f64 = 1500.0;
 /// 06 의 「300MB」 는 300 × 10^6 바이트로 본다(MB 보다 엄격한 쪽). 요약도 MB(10^6) 로 적는다.
 pub const TARGET_IDLE_FOOTPRINT_BYTES: u64 = 300 * MB;
 const MB: u64 = 1_000_000;
+/// 유휴 메모리를 뜨는 때(첫 프레임 뒤 초). 회의 값은 이 표본 중 합이 가장 작은 것이다 — WebContent 는 GC · 해제 시점으로 같은 코드에서도
+/// 회마다 수십 MB 흔들려(M7-26d 의 `123332` — 같은 웹뷰 코드에서 186 – 237 MB, 앞 실행 145 – 150) 표본 하나는 「코드가 무거워졌는가」 를
+/// 가르지 못한다. 가장 작은 값은 그 시점에 실제로 붙들고 있던 것의 위쪽 한계다(사람 판정 2026-12-02).
+pub const IDLE_SAMPLES_SECS: [u64; 3] = [10, 20, 30];
 const GIB: u64 = 1 << 30;
 
 /// 무엇에서 무엇까지 쟀는가. 결과 파일만 받은 사람도 읽을 수 있게 결과에 함께 싣는다(정본은 CONTRIBUTING.md
@@ -16,7 +20,7 @@ const GIB: u64 = 1 << 30;
 pub const DEFINITIONS: Definitions = Definitions {
     start: "wall clock just before the harness spawns `<bundle>/Contents/MacOS/pitwall <project>` (CLI cold start of a registered project)",
     end: "the project window's `perf_first_frame` mark: second requestAnimationFrame after the first React commit, timestamped by the app on receipt",
-    idle: "memory sampled idle_secs after the first-frame mark; a run whose window was hidden at any time before the sample, or whose screen was locked, is excluded",
+    idle: "memory sampled at each of idle_samples_secs after the first-frame mark (every sample is recorded per process); the run's value is the sample with the least sum; a run whose window was hidden at any time before the last sample, or whose screen was locked, is excluded",
     memory: "sum of phys_footprint (Activity Monitor's Memory column) over the processes whose responsible pid is the app instance (the app and the WebKit WebContent/GPU/Networking it requested); the launch is spawned with responsibility disclaimed so that this group is the instance alone",
     cache: "warm disk cache, new processes: no purge between runs; warm-up runs and excluded runs (window hidden before its first frame, screen locked) are recorded but left out of the medians",
 };
@@ -83,6 +87,9 @@ pub struct Settings {
     pub runs: usize,
     pub warmup: usize,
     pub idle_secs: u64,
+    /// 유휴 메모리 표본을 뜬 때(첫 프레임 뒤 초) — [`IDLE_SAMPLES_SECS`]. 회의 `memory` 는 그중 합이 가장 작은 표본이다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub idle_samples_secs: Vec<u64>,
     /// `--project` 로 연 폴더(없으면 회마다 만든 빈 프로젝트). 기준선이 어떤 프로젝트의 것인지 결과가 말해야 한다(M2-22).
     pub project: Option<String>,
     /// 사람이 붙인 이름(`--label` — 예: 같은 측정을 두 번들로 잴 때 어느 번들인지, M3-21).
@@ -114,7 +121,11 @@ pub struct Run {
     pub group: u32,
     /// 띄운 프로세스와 첫 프레임을 낸 프로세스가 다른가(CLI 콜드 스타트는 앱을 떼어 다시 띄운다).
     pub detached: bool,
+    /// 이 회의 유휴 메모리 — 표본이 여럿이면 합이 가장 작은 것([`least_sample`]).
     pub memory: Memory,
+    /// 유휴 표본 전부(뜬 때 · 프로세스별 값). 판정은 `memory`(가장 작은 합)로 한다.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub memory_samples: Vec<MemorySample>,
     /// 끄고 나서도 남은 프로세스(pid). 비어야 한다.
     pub leftovers: Vec<u32>,
     /// SIGTERM 으로 끝나지 않아 SIGKILL 을 보냈는가.
@@ -126,6 +137,43 @@ pub struct Memory {
     pub footprint_bytes: u64,
     pub rss_bytes: u64,
     pub processes: Vec<Process>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MemorySample {
+    /// 첫 프레임 뒤 초.
+    pub at_secs: u64,
+    pub memory: Memory,
+}
+
+/// 유휴 표본의 때: `--idle-samples` 가 있으면 그것, `--idle-secs S` 만 있으면 `[S]`(예전 방식 — 표본 하나), 둘 다 없으면
+/// [`IDLE_SAMPLES_SECS`]. 비거나 0 이 든 목록은 거절하고 오름차순 · 중복 없이 둔다.
+pub fn idle_samples_of(
+    samples: Option<Vec<u64>>,
+    idle_secs: Option<u64>,
+) -> Result<Vec<u64>, String> {
+    let mut list = match (samples, idle_secs) {
+        (Some(list), _) => list,
+        (None, Some(s)) => vec![s],
+        (None, None) => IDLE_SAMPLES_SECS.to_vec(),
+    };
+    if list.is_empty() || list.contains(&0) {
+        return Err("--idle-samples needs seconds above 0".into());
+    }
+    list.sort_unstable();
+    list.dedup();
+    Ok(list)
+}
+
+/// 합(`footprint_bytes`)이 가장 작은 표본. 같으면 이른 것.
+pub fn least_sample(samples: &[MemorySample]) -> Option<&MemorySample> {
+    samples.iter().reduce(|best, s| {
+        if s.memory.footprint_bytes < best.memory.footprint_bytes {
+            s
+        } else {
+            best
+        }
+    })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -237,6 +285,35 @@ pub fn environment(build: &Build, commit: &Commit, os: &Os, hw: &Hardware) -> St
     )
 }
 
+/// 회 표의 footprint 칸: 판정 값(가장 작은 합), 표본이 여럿이면 뒤에 표본마다의 합.
+fn footprint_cell(run: &Run) -> String {
+    let least = mb(run.memory.footprint_bytes as f64);
+    if run.memory_samples.len() < 2 {
+        return least;
+    }
+    let all: Vec<String> = run
+        .memory_samples
+        .iter()
+        .map(|s| format!("{}s {}", s.at_secs, mb(s.memory.footprint_bytes as f64)))
+        .collect();
+    format!("{least} ({})", all.join(" · "))
+}
+
+/// 요약의 「idle =」 글: 표본이 여럿이면 그 때들과 「가장 작은 합」.
+fn idle_label(settings: &Settings) -> String {
+    match settings.idle_samples_secs.as_slice() {
+        [] => format!("{}s after the first frame", settings.idle_secs),
+        [one] => format!("{one}s after the first frame"),
+        many => format!(
+            "least sum of the samples at {} s after the first frame",
+            many.iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(" · ")
+        ),
+    }
+}
+
 pub fn markdown(report: &Report) -> String {
     let mut out = String::new();
     let push = |out: &mut String, line: String| {
@@ -266,7 +343,7 @@ pub fn markdown(report: &Report) -> String {
     push(
         &mut out,
         format!(
-            "- runs: {} measured ({} valid, {} excluded) + {} warm-up · idle = {}s after the first frame · MB = 10^6 bytes",
+            "- runs: {} measured ({} valid, {} excluded) + {} warm-up · idle = {} · MB = 10^6 bytes",
             report.settings.runs,
             report.valid_runs,
             report
@@ -275,7 +352,7 @@ pub fn markdown(report: &Report) -> String {
                 .filter(|r| !r.warmup && r.excluded.is_some())
                 .count(),
             report.settings.warmup,
-            report.settings.idle_secs
+            idle_label(&report.settings)
         ),
     );
     if let Some(project) = &report.settings.project {
@@ -377,7 +454,7 @@ pub fn markdown(report: &Report) -> String {
                     .map_or(String::new(), |why| format!(" (excluded: {why})")),
                 run.cold_start_ms,
                 run.app_main_ms.map_or("?".into(), |v| format!("{v:.0}")),
-                mb(run.memory.footprint_bytes as f64),
+                footprint_cell(run),
                 mb(run.memory.rss_bytes as f64),
                 names.join(" · ")
             ),
@@ -417,9 +494,74 @@ mod tests {
                 rss_bytes: footprint * 2,
                 processes: Vec::new(),
             },
+            memory_samples: Vec::new(),
             leftovers: Vec::new(),
             killed: false,
         }
+    }
+
+    fn mem(footprint: u64) -> Memory {
+        Memory {
+            footprint_bytes: footprint,
+            rss_bytes: 0,
+            processes: Vec::new(),
+        }
+    }
+
+    /// 유휴 메모리는 10 · 20 · 30 초 표본 중 합이 가장 작은 것이다(같으면 이른 것). 표본은 모두 결과에 남고 요약 칸에 보인다.
+    #[test]
+    fn the_idle_value_is_the_least_sample_and_every_sample_is_kept() {
+        let samples: Vec<MemorySample> = [(10, 300 * MB), (20, 250 * MB), (30, 260 * MB)]
+            .into_iter()
+            .map(|(at_secs, b)| MemorySample {
+                at_secs,
+                memory: mem(b),
+            })
+            .collect();
+        assert_eq!(least_sample(&samples).unwrap().at_secs, 20);
+        let tie = [
+            MemorySample {
+                at_secs: 10,
+                memory: mem(5),
+            },
+            MemorySample {
+                at_secs: 20,
+                memory: mem(5),
+            },
+        ];
+        assert_eq!(least_sample(&tie).unwrap().at_secs, 10);
+        assert!(least_sample(&[]).is_none());
+
+        let mut r = report(None);
+        r.settings.idle_samples_secs = IDLE_SAMPLES_SECS.to_vec();
+        r.runs[0].memory = least_sample(&samples).unwrap().memory.clone();
+        r.runs[0].memory_samples = samples;
+        r.summary = summarize_runs(&r.runs);
+        let md = markdown(&r);
+        assert!(
+            md.contains("idle = least sum of the samples at 10 · 20 · 30 s after the first frame"),
+            "{md}"
+        );
+        assert!(
+            md.contains("| 250.0 (10s 300.0 · 20s 250.0 · 30s 260.0) |"),
+            "{md}"
+        );
+        assert_eq!(r.summary.footprint_bytes.unwrap().median, (250 * MB) as f64);
+        let json = serde_json::to_value(&r).unwrap();
+        assert_eq!(json["runs"][0]["memory_samples"][2]["at_secs"], 30);
+        assert_eq!(json["settings"]["idle_samples_secs"][1], 20);
+    }
+
+    #[test]
+    fn idle_sample_times_default_to_ten_twenty_thirty() {
+        assert_eq!(idle_samples_of(None, None).unwrap(), [10, 20, 30]);
+        assert_eq!(idle_samples_of(None, Some(15)).unwrap(), [15]);
+        assert_eq!(
+            idle_samples_of(Some(vec![30, 10, 10]), Some(5)).unwrap(),
+            [10, 30]
+        );
+        assert!(idle_samples_of(Some(vec![]), None).is_err());
+        assert!(idle_samples_of(Some(vec![0, 10]), None).is_err());
     }
 
     #[test]
@@ -513,6 +655,7 @@ mod tests {
                 runs: 1,
                 warmup: 0,
                 idle_secs: 10,
+                idle_samples_secs: Vec::new(),
                 project: project.map(str::to_owned),
                 label: None,
                 db_connection: None,

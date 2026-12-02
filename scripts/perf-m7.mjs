@@ -3,6 +3,9 @@
 //
 //   node scripts/perf-m7.mjs [--only <종류>,…] [--short] [--dry-run] [--no-build] [--max-load <1분 load>]
 //                            [--remote <user@host[:port]>] [--identity <개인 키>] [--relay-bin <원격에 올릴 Relay>]
+//                            [--app <지어 둔 번들> --tag <이름>]
+//   `--app` 은 다른 커밋에서 지어 둔 번들(옛 기준선)을 지금 하네스로 잰다(짓지 않는다). `--tag` 는 보고서 이름 꼬리(`…-<종류>-<tag>-…`)와
+//   조건 파일의 `tag`(번들이 어느 커밋의 것인지 — 조건의 `commit` 은 하네스의 커밋이다).
 //   (`mise run perf-m7 -- …`)
 //
 // 차례:
@@ -92,6 +95,8 @@ export function parseArgs(argv) {
     identity: join(homedir(), ".ssh", "id_ed25519"),
     relayBin: undefined,
     keepRemote: false,
+    app: undefined,
+    tag: undefined,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -111,7 +116,14 @@ export function parseArgs(argv) {
     else if (a === "--identity") o.identity = resolve(value());
     else if (a === "--relay-bin") o.relayBin = resolve(value());
     else if (a === "--keep-remote") o.keepRemote = true;
-    else throw new Error(`unknown argument ${a}`);
+    else if (a === "--app") {
+      // 이미 지어 둔 다른 번들(옛 커밋의 기준선 등)을 같은 하네스로 잰다 — 짓지 않는다.
+      o.app = value();
+      o.build = false;
+    } else if (a === "--tag") {
+      o.tag = value();
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(o.tag)) throw new Error("--tag wants [a-z0-9-]");
+    } else throw new Error(`unknown argument ${a}`);
   }
   return o;
 }
@@ -124,8 +136,8 @@ export function parseRemote(text) {
 }
 
 /** 측정 단계. `where`: local(이 기기의 앱) · relay(SSH 대상) · fixture(원격 준비) · pending(아직 재지 않음). */
-export function measurements({ short, only, remote }) {
-  const app = ["--app", APP];
+export function measurements({ short, only, remote, app: bundle = APP, tag }) {
+  const app = ["--app", bundle];
   const runs = (n) => ["--runs", String(short ? 1 : n)];
   const all = [
     {
@@ -135,7 +147,7 @@ export function measurements({ short, only, remote }) {
       args: [
         ...app,
         "--label",
-        "default bundle, empty project",
+        tag ? `${tag} bundle, empty project` : "default bundle, empty project",
         ...(short ? ["--runs", "1", "--warmup", "0"] : []),
       ],
     },
@@ -594,7 +606,7 @@ async function main(argv) {
   const pad = (n) => String(n).padStart(2, "0");
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const stamp = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  const suffix = o.short ? "-short" : "";
+  const suffix = `${o.short ? "-short" : ""}${o.tag ? `-${o.tag}` : ""}`;
   const outOf = (kind) => `target/perf/m7-${kind}${suffix}-${date}-${stamp}`;
   const targetLabel = o.remote
     ? `${o.remote.user}@${o.remote.host}:${o.remote.port}`
@@ -655,6 +667,7 @@ async function main(argv) {
     started: now.toISOString(),
     commit: must("git", ["rev-parse", "HEAD"]).trim(),
     dirty: must("git", ["status", "--porcelain"]).trim() !== "",
+    ...(o.app ? { app: o.app, tag: o.tag ?? null } : {}),
     os:
       process.platform === "darwin"
         ? `${must("sw_vers", ["-productVersion"]).trim()} (${must("sw_vers", ["-buildVersion"]).trim()})`

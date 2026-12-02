@@ -51,11 +51,12 @@ mod measure {
     use pw_perf::macos;
     use pw_perf::marks::{self, Mark};
     use pw_perf::report::{
-        Build, Commit, DEFINITIONS, Hardware, Memory, Os, Process, Report, Run, Settings, markdown,
-        summarize_runs, targets, too_few_valid, valid_runs,
+        Build, Commit, DEFINITIONS, Hardware, Memory, MemorySample, Os, Process, Report, Run,
+        Settings, idle_samples_of, least_sample, markdown, summarize_runs, targets, too_few_valid,
+        valid_runs,
     };
 
-    const USAGE: &str = "usage: pw-perf --app <Pitwall.app | binary> [--runs N] [--warmup N] [--idle-secs S] [--timeout-secs S] [--out DIR] [--project DIR | --db-idle --pg HOST:PORT/DB] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --git-repo <synth repo> [--git-repo <synth repo> ...] [--checkout BRANCH] [--scenario-timeout-secs S] [--runs N] [--warmup N] [--out DIR]\n       pw-perf --app <Pitwall.app | binary> --db [--fake-db | --pg HOST:PORT/DB] [--redis HOST:PORT] [--scenario-timeout-secs S] [--runs N] [--warmup N] [--out DIR] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --scenario <lsp | lsp-typing | lsp-typing-off> [--lsp-fake <pw-perf-lsp>] [--runs N] [--warmup N] [--out DIR] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --scenario <symbols | classes> --project <synthetic repo> [--runs N] [--warmup N] [--out DIR] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --scenario lsp-idle --project DIR --lsp-server <server binary> [--idle-secs S] [--scenario-timeout-secs S] [--runs N] [--warmup N] [--out DIR] [--label TEXT]";
+    const USAGE: &str = "usage: pw-perf --app <Pitwall.app | binary> [--runs N] [--warmup N] [--idle-samples 10,20,30 | --idle-secs S] [--timeout-secs S] [--out DIR] [--project DIR | --db-idle --pg HOST:PORT/DB] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --git-repo <synth repo> [--git-repo <synth repo> ...] [--checkout BRANCH] [--scenario-timeout-secs S] [--runs N] [--warmup N] [--out DIR]\n       pw-perf --app <Pitwall.app | binary> --db [--fake-db | --pg HOST:PORT/DB] [--redis HOST:PORT] [--scenario-timeout-secs S] [--runs N] [--warmup N] [--out DIR] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --scenario <lsp | lsp-typing | lsp-typing-off> [--lsp-fake <pw-perf-lsp>] [--runs N] [--warmup N] [--out DIR] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --scenario <symbols | classes> --project <synthetic repo> [--runs N] [--warmup N] [--out DIR] [--label TEXT]\n       pw-perf --app <Pitwall.app | binary> --scenario lsp-idle --project DIR --lsp-server <server binary> [--idle-secs S] [--scenario-timeout-secs S] [--runs N] [--warmup N] [--out DIR] [--label TEXT]";
 
     /// 앱이 측정하는 프로세스(이 하네스)의 pid 를 받는 변수(`apps/desktop/src-tauri/src/perf.rs` 의 `PARENT_ENV`).
     const PARENT_ENV: &str = "PITWALL_PERF_PARENT";
@@ -100,6 +101,8 @@ mod measure {
         runs: usize,
         warmup: usize,
         idle: Duration,
+        /// 유휴 메모리 표본을 뜨는 때(첫 프레임 뒤 초, 오름차순). 기본 `IDLE_SAMPLES_SECS`, `--idle-secs S` 면 `[S]` 하나.
+        idle_samples: Vec<u64>,
         timeout: Duration,
         out: PathBuf,
         /// 임시 프로젝트 대신 등록할 폴더(기준선을 git 저장소 프로젝트로 잰다 — M2-22).
@@ -131,6 +134,8 @@ mod measure {
         let mut runs = 5;
         let mut warmup = 1;
         let mut idle = 10;
+        let mut explicit_idle = false;
+        let mut idle_samples: Option<Vec<u64>> = None;
         let mut timeout = 60;
         let mut out = None;
         let mut project = None;
@@ -157,7 +162,17 @@ mod measure {
                 "--app" => app = Some(PathBuf::from(value()?)),
                 "--runs" => runs = number(value()?)? as usize,
                 "--warmup" => warmup = number(value()?)? as usize,
-                "--idle-secs" => idle = number(value()?)?,
+                "--idle-secs" => {
+                    idle = number(value()?)?;
+                    explicit_idle = true;
+                }
+                "--idle-samples" => {
+                    let list = value()?
+                        .split(',')
+                        .map(|v| v.trim().parse::<u64>().map_err(|e| format!("{flag}: {e}")))
+                        .collect::<Result<Vec<u64>, String>>()?;
+                    idle_samples = Some(list);
+                }
                 "--timeout-secs" => timeout = number(value()?)?,
                 "--out" => out = Some(PathBuf::from(value()?)),
                 "--project" => project = Some(PathBuf::from(value()?)),
@@ -295,6 +310,8 @@ mod measure {
             runs,
             warmup,
             idle: Duration::from_secs(idle),
+            idle_samples: idle_samples_of(idle_samples, explicit_idle.then_some(idle))
+                .map_err(|e| format!("{e}\n{USAGE}"))?,
             timeout: Duration::from_secs(timeout),
             out,
             project,
@@ -446,6 +463,7 @@ mod measure {
                 runs: opts.runs,
                 warmup: opts.warmup,
                 idle_secs: opts.idle.as_secs(),
+                idle_samples_secs: opts.idle_samples.clone(),
                 project: opts.project.as_ref().map(|p| p.display().to_string()),
                 label: opts.label.clone(),
                 db_connection: opts.connections.first().filter(|_| opts.db_idle).map(|c| {
@@ -1001,26 +1019,36 @@ mod measure {
         let (launcher, t0) = (launch.pid, launch.t0);
         let read_marks = || marks::parse(&std::fs::read_to_string(&dir.marks).unwrap_or_default());
 
-        // 유휴: 표본 시각까지 기다리며 신호와 화면 잠금을 본다(중간에 잠겼다 풀린 것도 잡는다).
-        let sample_at = Instant::now() + opts.idle;
+        // 유휴: 표본 시각마다 기다리며 신호와 화면 잠금을 본다(중간에 잠겼다 풀린 것도 잡는다). 회의 값은 합이 가장 작은 표본이다
+        // (`IDLE_SAMPLES_SECS` 머리 주석 — WebContent 가 GC 시점으로 흔들린다).
+        let base = Instant::now();
         let mut locked = false;
         let mut next_lock_check = Instant::now();
-        while Instant::now() < sample_at {
-            check_interrupted()?;
-            if Instant::now() >= next_lock_check {
-                locked |= screen_locked()?;
-                next_lock_check = Instant::now() + Duration::from_millis(500);
+        let mut samples = Vec::new();
+        let mut sampled_epoch = epoch_ms();
+        for &at_secs in &opts.idle_samples {
+            let sample_at = base + Duration::from_secs(at_secs);
+            while Instant::now() < sample_at {
+                check_interrupted()?;
+                if Instant::now() >= next_lock_check {
+                    locked |= screen_locked()?;
+                    next_lock_check = Instant::now() + Duration::from_millis(500);
+                }
+                std::thread::sleep(Duration::from_millis(50));
             }
-            std::thread::sleep(Duration::from_millis(50));
+            locked |= screen_locked()?;
+            sampled_epoch = epoch_ms();
+            let memory = sample(group);
+            if !memory.processes.iter().any(|p| p.pid == app_pid) {
+                return Err(format!(
+                    "run {index}: the app {app_pid} exited before the idle sample at {at_secs}s"
+                ));
+            }
+            samples.push(MemorySample { at_secs, memory });
         }
-        locked |= screen_locked()?;
-        let sampled_epoch = epoch_ms();
-        let memory = sample(group);
-        if !memory.processes.iter().any(|p| p.pid == app_pid) {
-            return Err(format!(
-                "run {index}: the app {app_pid} exited before the idle sample"
-            ));
-        }
+        let memory = least_sample(&samples)
+            .map(|s| s.memory.clone())
+            .ok_or_else(|| format!("run {index}: no idle sample"))?;
         let all = read_marks();
         let hidden_before_sample = all
             .iter()
@@ -1029,7 +1057,7 @@ mod measure {
         let excluded = if frame.hidden == Some(true) {
             Some("window hidden before its first frame".to_owned())
         } else if hidden_before_sample {
-            Some("window hidden before the idle sample".to_owned())
+            Some("window hidden before the last idle sample".to_owned())
         } else if locked {
             Some("screen locked during the run".to_owned())
         } else {
@@ -1049,6 +1077,7 @@ mod measure {
             group,
             detached: app_pid != launcher,
             memory,
+            memory_samples: samples,
             leftovers: Vec::new(),
             killed: false,
         })

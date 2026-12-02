@@ -110,6 +110,28 @@ mod report {
         })
     }
 
+    /// 유휴 메모리 표본 하나(`instance::sample` 의 묶음): 뜬 때 · 합 · `pitwall` 몫 · 프로세스별 값.
+    pub(super) fn memory_sample(at_secs: u64, app_pid: u32, group: Value) -> Value {
+        let pitwall_mb = group["processes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|p| p["pid"] == json!(app_pid))
+            .filter_map(|p| p["footprint_mb"].as_f64())
+            .sum::<f64>();
+        json!({"at_secs": at_secs, "footprint_mb": group["footprint_mb"], "pitwall_mb": pitwall_mb, "group": group})
+    }
+
+    /// 합(`footprint_mb`)이 가장 작은 표본(같으면 이른 것) — 회의 유휴 메모리(사람 판정 2026-12-02, `pw_perf::report::IDLE_SAMPLES_SECS`).
+    pub(super) fn least_memory(samples: &[Value]) -> Value {
+        let mb = |v: &Value| v["footprint_mb"].as_f64().unwrap_or(f64::INFINITY);
+        samples
+            .iter()
+            .reduce(|best, s| if mb(s) < mb(best) { s } else { best })
+            .cloned()
+            .unwrap_or(Value::Null)
+    }
+
     /// `lsof -nP -a -p <pid> -i -F n` 출력의 소켓 이름(`n` 줄 — `127.0.0.1:5000->10.0.0.2:22` 꼴).
     pub(super) fn lsof_sockets(out: &str) -> Vec<String> {
         out.lines()
@@ -501,7 +523,13 @@ mod drive {
             };
             let mut locked =
                 instance::idle_until(Instant::now() + Duration::from_secs(opts.settle_secs));
-            let group = instance::sample(&instance::members(app.group));
+            // 유휴 메모리 표본: 첫 프레임 뒤 `settle` · +10 · +20 초(기본 10 · 20 · 30 — `pw_perf::report::IDLE_SAMPLES_SECS`). 회의 값은
+            // 합이 가장 작은 표본이다(WebContent 가 GC 시점으로 흔들린다).
+            let take = |at_secs: u64| {
+                let group = instance::sample(&instance::members(app.group));
+                super::report::memory_sample(at_secs, app.pid, group)
+            };
+            let mut samples = vec![take(opts.settle_secs)];
             let (u0, _) = host_probe(app.pid).ok_or("cannot read the app process")?;
             let t0 = Instant::now();
             let threads_start = macos::thread_names(app.pid).len();
@@ -510,6 +538,9 @@ mod drive {
             let mut sockets_seen: Vec<String> = Vec::new();
             for s in 1..=opts.window_secs {
                 locked |= instance::idle_until(t0 + Duration::from_secs(s));
+                if s % 10 == 0 && samples.len() < 3 {
+                    samples.push(take(opts.settle_secs + s));
+                }
                 for d in descendants_named(app.pid) {
                     if !seen.iter().any(|x| x["pid"] == d["pid"]) {
                         seen.push(d);
@@ -533,13 +564,7 @@ mod drive {
             instance::keep(&run, &opts.out.join(format!("run-{i}")));
             let per_s =
                 |a: u64, b: u64| ((b.saturating_sub(a)) as f64 / secs * 100.0).round() / 100.0;
-            let pitwall_mb = group["processes"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|p| p["pid"] == json!(app.pid))
-                .filter_map(|p| p["footprint_mb"].as_f64())
-                .sum::<f64>();
+            let least = super::report::least_memory(&samples);
             eprintln!(
                 "pw-perf-m6: idle-procs run {i}: cold {:.0} ms, idle wakeups {:.2}/s, threads {}, descendants {}{}",
                 app.frame_ms,
@@ -550,7 +575,8 @@ mod drive {
             );
             runs.push(json!({
                 "index": i, "cold_start_ms": app.frame_ms, "app_pid": app.pid,
-                "footprint_mb": group["footprint_mb"], "pitwall_mb": pitwall_mb, "group": group,
+                "footprint_mb": least["footprint_mb"], "pitwall_mb": least["pitwall_mb"],
+                "memory_at_secs": least["at_secs"], "group": least["group"], "memory_samples": samples,
                 "host": {
                     "window_s": secs,
                     "idle_wakeups_per_s": per_s(u0.idle_wakeups, u1.idle_wakeups),
@@ -1035,11 +1061,14 @@ fn measure(opts: &drive::Opts) -> Result<u8, String> {
     std::fs::create_dir_all(&scratch).map_err(|e| e.to_string())?;
     let definition = match opts.kind.as_str() {
         "idle-procs" => format!(
-            "per run a fresh app on an empty {} project (no run configuration, no debug){}; from first frame + {}s for {}s: `pitwall` (the app process — the Host is in it) idle and interrupt wakeups and CPU time (rusage deltas), its threads by name, and the app's descendant processes every 1 s; {} runs",
+            "per run a fresh app on an empty {} project (no run configuration, no debug){}; from first frame + {}s for {}s: `pitwall` (the app process — the Host is in it) idle and interrupt wakeups and CPU time (rusage deltas), its threads by name, the app's descendant processes and internet sockets (`lsof -i`) every 1 s; idle memory (phys_footprint, app + WebKit) sampled at first frame + {}s and every 10 s after it (three samples at most, all kept per process), the run's value is the sample with the least sum; {} runs",
             if opts.trusted { "trusted" } else { "untrusted" },
-            opts.remote_host.as_ref().map_or(String::new(), |a| format!(", the global settings name one remote host `{a}` (never connected) and the app's internet sockets (`lsof -i`) are watched too")),
+            opts.remote_host.as_ref().map_or(String::new(), |a| format!(
+                ", the global settings name one remote host `{a}` (never connected)"
+            )),
             opts.settle_secs,
             opts.window_secs,
+            opts.settle_secs,
             opts.runs
         ),
         "run-flood" => format!(
@@ -1242,6 +1271,27 @@ mod tests {
             idle_summary(&[run(json!([]), true)])["verdict"],
             json!("something spawned")
         );
+    }
+
+    #[test]
+    fn the_idle_memory_is_the_least_of_the_samples() {
+        let group = |total: f64, app: f64| json!({"footprint_mb": total, "processes": [{"pid": 7, "footprint_mb": app}, {"pid": 8, "footprint_mb": total - app}]});
+        let samples = [
+            memory_sample(10, 7, group(300.0, 60.0)),
+            memory_sample(20, 7, group(250.0, 59.0)),
+            memory_sample(30, 7, group(250.0, 58.0)),
+        ];
+        assert_eq!(samples[0]["pitwall_mb"], json!(60.0));
+        let least = least_memory(&samples);
+        assert_eq!(
+            (
+                least["at_secs"].clone(),
+                least["footprint_mb"].clone(),
+                least["pitwall_mb"].clone()
+            ),
+            (json!(20), json!(250.0), json!(59.0))
+        );
+        assert!(least_memory(&[]).is_null());
     }
 
     #[test]
