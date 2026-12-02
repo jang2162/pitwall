@@ -55,6 +55,8 @@ const fake = vi.hoisted(() => ({
   byTarget: new Map<string, { method: string; params: Record<string, unknown> }[]>(),
   /** `lang.detect` 가 내는 언어(없으면 `null` — 언어 서버에 열지 않는다). */
   language: null as string | null,
+  /** 다른 머신 프로젝트(`r1`)의 루트. */
+  remoteRoot: "/work/demo",
 }));
 
 vi.mock("../tauri-transport", async () => {
@@ -120,7 +122,7 @@ vi.mock("../tauri-transport", async () => {
               id: "r1",
               name: "demo-on-mini",
               host: "local",
-              roots: ["/work/demo"],
+              roots: [fake.remoteRoot],
               favorite: false,
               tags: [],
               configMode: "repository",
@@ -412,6 +414,7 @@ beforeEach(() => {
   fake.remoteClaim = false;
   fake.remotePrompt = undefined;
   fake.language = null;
+  fake.remoteRoot = "/work/demo";
   fake.bundles = [
     {
       id: "b-1",
@@ -871,18 +874,20 @@ it("reads the file tree on each machine with that machine's project after switch
       return isTree(this) ? 600 : 0;
     }),
   );
+  // 실기처럼 두 머신의 루트가 다르다(같은 경로면 루트가 바뀌지 않아 드러나지 않는다).
+  fake.remoteRoot = "/srv/demo";
   fake.files.get("local")!.set("/work/demo/only-local.txt", "l");
-  fake.files.get(MINI)!.set("/work/demo/only-mini.txt", "m");
+  fake.files.get(MINI)!.set("/srv/demo/only-mini.txt", "m");
   await mount();
   await act(async () => void dock!.getPanel("project")?.api.setActive());
   const row = (path: string) => document.querySelector<HTMLElement>(`[data-path="${path}"]`);
   const treeError = () => document.querySelector("[role=tree]")?.textContent?.includes("-32602");
   await vi.waitFor(() => expect(row("/work/demo/only-local.txt")).not.toBeNull());
   for (const [checkout, mine, theirs] of [
-    [REMOTE_MAIN, "/work/demo/only-mini.txt", "/work/demo/only-local.txt"],
-    [checkoutKey({ machine: "local" }), "/work/demo/only-local.txt", "/work/demo/only-mini.txt"],
-    [REMOTE_MAIN, "/work/demo/only-mini.txt", "/work/demo/only-local.txt"],
-    [checkoutKey({ machine: "local" }), "/work/demo/only-local.txt", "/work/demo/only-mini.txt"],
+    [REMOTE_MAIN, "/srv/demo/only-mini.txt", "/work/demo/only-local.txt"],
+    [checkoutKey({ machine: "local" }), "/work/demo/only-local.txt", "/srv/demo/only-mini.txt"],
+    [REMOTE_MAIN, "/srv/demo/only-mini.txt", "/work/demo/only-local.txt"],
+    [checkoutKey({ machine: "local" }), "/work/demo/only-local.txt", "/srv/demo/only-mini.txt"],
   ] as const) {
     await push(checkout === REMOTE_MAIN ? { worktree: REMOTE_MAIN } : { mainCheckout: true });
     await vi.waitFor(() => expect(row(mine)).not.toBeNull());
