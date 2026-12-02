@@ -219,17 +219,19 @@ struct Inner {
     gaps: Gaps,
 }
 
+/// 시험의 멈춤: 들어왔다고 알리는 것, 풀림을 기다리는 것.
+#[cfg(test)]
+type Gate = (
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<()>,
+);
+
 /// 시험이 끼워 넣는 것(18-m7-plan B10).
 #[cfg(test)]
 #[derive(Default)]
 struct Gaps {
     /// 여는 중 토큰을 읽은 뒤 · 상태에 올리기 전에 멈춘다(들어왔다고 알림, 풀림).
-    open: Mutex<
-        Option<(
-            tokio::sync::oneshot::Sender<()>,
-            tokio::sync::oneshot::Receiver<()>,
-        )>,
-    >,
+    open: Mutex<Option<Gate>>,
     /// 듣기가 멈춘 뒤 리스너를 놓기까지의 지연.
     close: Mutex<Option<Duration>>,
 }

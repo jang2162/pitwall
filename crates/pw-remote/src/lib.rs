@@ -369,6 +369,13 @@ impl Slot {
     }
 }
 
+/// 시험의 멈춤: 들어왔다고 알리는 것, 풀림을 기다리는 것.
+#[cfg(test)]
+type Gate = (
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<()>,
+);
+
 struct Inner {
     slots: Mutex<HashMap<String, Slot>>,
     backend: RwLock<Option<Arc<dyn Backend>>>,
@@ -387,12 +394,7 @@ struct Inner {
     forwards: Mutex<forwards::Forwards>,
     /// 시험이 포워딩의 듣기를 연 뒤 · 표에 넣기 전에 끼워 넣는 멈춤(들어왔다고 알림, 풀림 — 18-m7-plan B9).
     #[cfg(test)]
-    forward_gap: Mutex<
-        Option<(
-            tokio::sync::oneshot::Sender<()>,
-            tokio::sync::oneshot::Receiver<()>,
-        )>,
-    >,
+    forward_gap: Mutex<Option<Gate>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

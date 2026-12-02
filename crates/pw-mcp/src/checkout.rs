@@ -183,8 +183,11 @@ pub struct RemoteLink {
 /// 표 잠금은 그 머신 칸을 찾는 동안만 쥔다.
 #[derive(Default)]
 pub struct Pool {
-    links: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<Option<Arc<RemoteLink>>>>>>,
+    links: std::sync::Mutex<HashMap<String, LinkSlot>>,
 }
+
+/// 머신 하나의 칸 — 여는 동안 그 머신만 잠근다.
+type LinkSlot = Arc<tokio::sync::Mutex<Option<Arc<RemoteLink>>>>;
 
 impl Pool {
     /// 그 머신의 연결. 없으면 연다 — 같은 머신을 동시에 여는 호출은 하나만 연다.
