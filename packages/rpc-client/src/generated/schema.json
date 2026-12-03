@@ -33723,12 +33723,20 @@
               "string",
               "null"
             ]
+          },
+          "shortSecrets": {
+            "description": "개인 파일의 값 가운데 짧아서(6글자 미만) 응답 · 오류에서 가려지지 않는 변수의 이름 — 화면이 경고한다. 보낸 URL 의 그 자리는\n가린다.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
           "environments",
           "sharedFile",
-          "privateFile"
+          "privateFile",
+          "shortSecrets"
         ],
         "type": "object"
       },
@@ -33988,7 +33996,7 @@
             "oneOf": [
               {
                 "const": "crossOriginBody",
-                "description": "307 · 308 이 다른 origin 으로 본문을 다시 보내라 했다 — 보내지 않았다.",
+                "description": "다른 origin 으로 본문을 다시 보내야 하는 단계였다 — 보내지 않았다.",
                 "type": "string"
               },
               {

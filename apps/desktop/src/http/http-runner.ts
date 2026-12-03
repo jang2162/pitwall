@@ -29,6 +29,10 @@ export interface HttpStrings {
   redirect: (status: number, url: string) => string;
   /** 리다이렉트를 멈춘 까닭. */
   redirectStopped: { crossOriginBody: string; downgrade: string };
+  /** ▶ 풍선: 풀지 못했다(옛 목적지를 지우고 까닭과 머신을 보인다). */
+  resolveFailed: (message: string, machine: string) => string;
+  /** 짧아서 응답에서 가려지지 않는 개인 값의 이름(쉼표로 이은 글). */
+  shortSecrets: (names: string) => string;
   environment: string;
   noEnvironment: string;
   insecure: string;
@@ -191,9 +195,12 @@ class HttpPanel implements Panel {
         if (this.destroyed) return;
         for (const name of envs.environments)
           this.select.append(el("option", { value: name }, name));
-        if (envs.privateFile !== null) {
+        const hints: string[] = [];
+        if (envs.privateFile !== null) hints.push(T.privateHint);
+        if (envs.shortSecrets.length > 0) hints.push(T.shortSecrets(envs.shortSecrets.join(", ")));
+        if (hints.length > 0) {
           this.hint.hidden = false;
-          this.hint.textContent = T.privateHint;
+          this.hint.textContent = hints.join(" · ");
         }
       },
       (e: unknown) => console.warn("[http] environments not read", e),
@@ -223,7 +230,11 @@ class HttpPanel implements Panel {
       target.title = title;
       target.setAttribute("aria-label", title);
     } catch (e) {
-      console.warn("[http] request not resolved", e);
+      if (this.destroyed) return;
+      // 옛 목적지를 남기지 않는다 — 글 · 환경이 바뀌어 풀지 못하면 앞서 풀린 URL 은 이제 틀린 것이다(델타 리뷰 R4).
+      const title = T.resolveFailed(e instanceof Error ? e.message : String(e), machine);
+      target.title = title;
+      target.setAttribute("aria-label", title);
     }
   }
 

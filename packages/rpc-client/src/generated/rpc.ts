@@ -7483,6 +7483,11 @@ export type HttpEnvironments = {
 	sharedFile: string | null,
 	/**  쓰는 개인 환경 파일(`http-client.private.env.json`)의 절대 경로. 없으면 `null` — 화면이 「git 에 올리지 않는다」 를 안내한다. */
 	privateFile: string | null,
+	/**
+	 *  개인 파일의 값 가운데 짧아서(6글자 미만) 응답 · 오류에서 가려지지 않는 변수의 이름 — 화면이 경고한다. 보낸 URL 의 그 자리는
+	 *  가린다.
+	 */
+	shortSecrets: string[],
 };
 
 export type HttpEnvironmentsParams = {
@@ -10044,7 +10049,7 @@ export type RedirectStep = {
 
 /**  리다이렉트를 따르지 않고 멈춘 까닭(그 3xx 를 답으로 돌려준다). */
 export type RedirectStop = 
-/**  307 · 308 이 다른 origin 으로 본문을 다시 보내라 했다 — 보내지 않았다. */
+/**  다른 origin 으로 본문을 다시 보내야 하는 단계였다 — 보내지 않았다. */
 "crossOriginBody" | 
 /**  https 에서 http 로 내려가라 했다 — 보내지 않았다. */
 "downgrade";

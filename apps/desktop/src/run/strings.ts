@@ -234,6 +234,9 @@ export function runStrings(t: Translate) {
         crossOriginBody: t("http-redirect-cross-origin-body"),
         downgrade: t("http-redirect-downgrade"),
       },
+      resolveFailed: (message: string, machine: string) =>
+        t("http-resolve-failed", { message, machine }),
+      shortSecrets: (names: string) => t("http-short-secrets", { names }),
       environment: t("http-environment"),
       noEnvironment: t("http-no-environment"),
       insecure: t("http-insecure"),

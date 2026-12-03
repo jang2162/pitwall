@@ -32,6 +32,8 @@ const STRINGS: HttpStrings = {
     crossOriginBody: "stopped: body to another host",
     downgrade: "stopped: https to http",
   },
+  resolveFailed: (msg, m) => `cannot resolve: ${msg} — from ${m}`,
+  shortSecrets: (names) => `short: ${names}`,
   environment: "Environment",
   noEnvironment: "(none)",
   insecure: "Skip TLS",
@@ -85,15 +87,23 @@ function response(over: Partial<HttpResponse> = {}): HttpResponse {
   };
 }
 
-const ENVS: HttpEnvironments = { environments: ["dev"], sharedFile: null, privateFile: "/p/x" };
+const ENVS: HttpEnvironments = {
+  environments: ["dev"],
+  sharedFile: null,
+  privateFile: "/p/x",
+  shortSecrets: ["pin"],
+};
 
 function fakeHost(reply: () => HttpResponse = () => response()) {
   const sent: HttpSendRequest[] = [];
   const resolved: HttpSendRequest[] = [];
+  const resolveFails: boolean[] = [];
   const host: EditorHttp = {
     resolve: (r) => {
       resolved.push(r);
-      return Promise.resolve({ method: "POST", url: "http://api.test/items?t=••••••" });
+      return resolveFails.at(-1)
+        ? Promise.reject(new Error("variable `nope` is not defined"))
+        : Promise.resolve({ method: "POST", url: "http://api.test/items?t=••••••" });
     },
     strings: STRINGS,
     runnerFor: (l) => (l === "HTTP" ? "http" : undefined),
@@ -104,7 +114,7 @@ function fakeHost(reply: () => HttpResponse = () => response()) {
       return Promise.resolve(reply());
     },
   };
-  return { host, sent, resolved };
+  return { host, sent, resolved, resolveFails };
 }
 
 const views: EditorView[] = [];
@@ -226,6 +236,31 @@ describe("where a request goes (V1-26 review F1 · B1)", () => {
     expect(resolved.map((r) => r.line)).toEqual([8]);
     expect(second.title).toBe("Send POST http://api.test/items?t=•••••• from Dev Box");
     expect(sent).toEqual([]);
+  });
+
+  it("a failed resolve drops the old target from the tooltip and says why", async () => {
+    const { host, resolveFails } = fakeHost();
+    const view = open(host);
+    const mark = view.dom.querySelectorAll<HTMLElement>("[data-http-run]")[1]!;
+    mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await settle();
+    await settle();
+    expect(mark.title).toBe("Send POST http://api.test/items?t=•••••• from Dev Box");
+    resolveFails.push(true);
+    mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await settle();
+    await settle();
+    expect(mark.title).toBe("cannot resolve: variable `nope` is not defined — from Dev Box");
+    expect(mark.getAttribute("aria-label")).toBe(mark.title);
+  });
+
+  it("warns which short private values stay unmasked in responses", async () => {
+    const { host } = fakeHost();
+    const view = open(host);
+    await settle();
+    expect(view.dom.querySelector("[data-http-private-hint]")!.textContent).toBe(
+      "keep the private file out of git · short: pin",
+    );
   });
 
   it("the panel shows the sent URL, every redirect step and why a redirect was stopped", async () => {
