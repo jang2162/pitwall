@@ -1917,23 +1917,41 @@ it("shows the remote read again when a push cancelled too late fails", async () 
   expect(rejected.textContent).toContain("원격의 refs/heads/main 는 지금 dddddddd 이다");
 });
 
-// V1-01 리뷰 B1: Host 가 git 을 끈 사이에 팩 보내기가 시작됐으면 「취소됨」 에 다시 읽은 원격을 싣는다 — 말없이 닫지 않고 알린다.
-it("tells what the remote has when the push was stopped just as it started sending", async () => {
+// V1-01 델타 리뷰 F1: Host 가 git 을 끈 사이에 팩 보내기가 시작됐으면 보냈는지 모른다(`2103` · `outcomeUnknown`). 창은 「취소됨」 이라
+// 하지 않고 다이얼로그에 남아 그렇다고 보이며, 끈 직후의 원격은 「그 뒤 바뀔 수 있다」 와 함께 적고, [원격 다시 읽기] 가 그 머신에서
+// 가져와 다시 센다.
+it("says it is not sure whether it was pushed when the push was stopped as it started sending, and reads the remote again", async () => {
   await mount();
   const dialog = await pushOnMini();
   await click(dialog.querySelector("[data-answer=cancel]"));
   await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
   await act(async () =>
-    remoteGit("git.push")!.fail(-32002, "cancelled", {
+    remoteGit("git.push")!.fail(2103, "unknown", {
+      reason: "outcomeUnknown",
       afterCancel: { remoteCommit: "e".repeat(40), unread: null },
     }),
   );
   await settle();
-  expect(byTestId("git-push-dialog")).toBeNull();
-  await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("취소했다 — 다만 그 사이에 보내기 시작했다"),
+  const unknown = await vi.waitFor(() => {
+    const u = byTestId("git-push-unknown");
+    expect(u).not.toBeNull();
+    return u!;
+  });
+  expect(unknown.textContent).toContain("보냈는지 확실하지 않다");
+  expect(unknown.textContent).toContain(
+    "끈 직후 원격의 refs/heads/main 는 eeeeeeee 이었다 — 원격이 그 뒤에 바꿀 수 있다",
   );
-  expect(document.body.textContent).toContain("원격의 refs/heads/main 는 지금 eeeeeeee 이다");
+  expect(byTestId("git-push-dialog")!.textContent).not.toContain("취소했다");
+  await click(
+    [...unknown.querySelectorAll("button")].find((b) => b.textContent === "원격 다시 읽기"),
+  );
+  await vi.waitFor(() => expect(remoteGit("git.fetch")).toBeDefined());
+  expect(remoteGit("git.fetch")!.machine).toBe(MINI);
+  await act(async () => remoteGit("git.fetch")!.reply({ workTree: "/work/demo" }));
+  await settle();
+  await vi.waitFor(() =>
+    expect(byTestId("git-push-reread")?.textContent).toBe("원격에 refs/heads/main 가 없다"),
+  );
 });
 
 // V1-01 리뷰 F2: 실패로 끝나도 그 머신을 놓는다.

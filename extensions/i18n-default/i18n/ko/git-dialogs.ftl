@@ -130,7 +130,12 @@ git-push-done = { $branch } → { $remote } : { $remoteRef } 푸시함
 git-push-done-refspec = 보낸 것: { $refspec }
 git-push-cancelling = 취소하는 중…
 git-push-too-late = 취소할 수 없었다 — 이미 보내기 시작했다
-git-push-cancel-unsure = 취소했다 — 다만 그 사이에 보내기 시작했다
+git-push-outcome-unknown = 보냈는지 확실하지 않다 — 끄는 사이에 보내기를 시작했다. 원격을 다시 읽어 확인한다
+# $remoteRef: 원격의 ref, $commit: 끈 직후 읽은 짧은 해시
+git-push-remote-right-after = 끈 직후 원격의 { $remoteRef } 는 { $commit } 이었다 — 원격이 그 뒤에 바꿀 수 있다
+# $remoteRef: 원격의 ref
+git-push-remote-right-after-gone = 끈 직후 원격에 { $remoteRef } 가 없었다 — 원격이 그 뒤에 만들 수 있다
+git-push-reread = 원격 다시 읽기
 # $remoteRef: 원격의 ref, $commit: 끝난 뒤 다시 읽은 짧은 해시
 git-push-remote-now = 원격의 { $remoteRef } 는 지금 { $commit } 이다
 # $remoteRef: 원격의 ref

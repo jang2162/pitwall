@@ -94,7 +94,11 @@ export function gitDialogStrings(t: Translate) {
       doneRefspec: (refspec: string) => t("git-push-done-refspec", { refspec }),
       cancelling: t("git-push-cancelling"),
       tooLate: t("git-push-too-late"),
-      cancelUnsure: t("git-push-cancel-unsure"),
+      outcomeUnknown: t("git-push-outcome-unknown"),
+      rightAfter: (remoteRef: string, commit: string) =>
+        t("git-push-remote-right-after", { remoteRef, commit }),
+      rightAfterGone: (remoteRef: string) => t("git-push-remote-right-after-gone", { remoteRef }),
+      reread: t("git-push-reread"),
       remoteNow: (remoteRef: string, commit: string) =>
         t("git-push-remote-now", { remoteRef, commit }),
       remoteGone: (remoteRef: string) => t("git-push-remote-gone", { remoteRef }),

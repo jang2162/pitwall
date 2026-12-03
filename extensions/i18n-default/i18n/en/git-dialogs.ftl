@@ -134,7 +134,12 @@ git-push-done = Pushed { $branch } → { $remote } : { $remoteRef }
 git-push-done-refspec = Sent { $refspec }
 git-push-cancelling = Cancelling…
 git-push-too-late = Could not cancel — the push had already started sending
-git-push-cancel-unsure = Cancelled — but it had started sending by then
+git-push-outcome-unknown = Not sure whether it was pushed — it started sending while being stopped. Read the remote again to check
+# $remoteRef: ref on the remote, $commit: short hash read right after stopping
+git-push-remote-right-after = Right after stopping, { $remoteRef } on the remote was at { $commit } — the remote may still change it
+# $remoteRef: ref on the remote
+git-push-remote-right-after-gone = Right after stopping, the remote had no { $remoteRef } — the remote may still create it
+git-push-reread = Read Remote Again
 # $remoteRef: ref on the remote, $commit: short hash read again after it ended
 git-push-remote-now = { $remoteRef } on the remote is now at { $commit }
 # $remoteRef: ref on the remote

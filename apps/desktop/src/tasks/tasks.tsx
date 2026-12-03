@@ -236,7 +236,7 @@ function TaskRow({ task }: { task: TaskInfo }) {
       <ProgressBar progress={task.progress} label={title} />
       {value !== undefined && <span>{Math.round(value * 100)}%</span>}
       {/* 팩을 보내기 시작한 push 처럼 멈출 수 없는 작업 — 취소 단추 대신 그렇다고 보인다(V1-01). */}
-      {!task.cancellable ? (
+      {task.cancellable === false ? (
         <span data-uncancellable="" className="text-ui-muted-foreground">
           {T.uncancellable}
         </span>

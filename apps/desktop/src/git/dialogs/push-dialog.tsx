@@ -38,6 +38,8 @@ import { GIT_FAILED, errorText, shortHash } from "./undo";
 
 /** `crates/pw-git/src/remote/mod.rs` 의 `code::PUSH_REFUSED`. */
 export const PUSH_REFUSED = 2102;
+/** `code::PUSH_OUTCOME_UNKNOWN` — 끄는 사이에 팩을 보내기 시작해 보냈는지 모른다(`data.reason: "outcomeUnknown"`). */
+export const PUSH_OUTCOME_UNKNOWN = 2103;
 /** 보낼 커밋을 보이는 수. */
 export const COMMITS_SHOWN = 100;
 
@@ -72,7 +74,18 @@ export function afterCancelLine(
   return T.remoteNow(remoteRef, shortHash(after.remoteCommit));
 }
 
-/** `data.afterCancel` — 지점 뒤에 취소된 push 의 실패(`2004`), 또는 끈 사이에 팩이 시작된 「취소됨」. */
+/** 끈 직후 읽은 원격(2103) — 그 뒤 원격이 바꿀 수 있다고 함께 적는다. */
+function rightAfterLine(
+  T: GitDialogStrings["push"],
+  after: GitPushAfterCancel,
+  remoteRef: string,
+): string {
+  if (after.unread !== null) return T.remoteUnread(after.unread);
+  if (after.remoteCommit === null) return T.rightAfterGone(remoteRef);
+  return T.rightAfter(remoteRef, shortHash(after.remoteCommit));
+}
+
+/** `data.afterCancel` — 지점 뒤에 취소된 push 의 실패(`2004`), 또는 보냈는지 모름(`2103`). */
 function failedAfterCancel(e: RpcCallError): GitPushAfterCancel | undefined {
   const data = e.data;
   if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
@@ -111,6 +124,13 @@ export function PushDialog({
   const [input, setInput] = useState<PushInput>(initial);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [notice, setNotice] = useState<string>();
+  // 보냈는지 모름(2103): 끈 직후 읽은 원격 · 다시 읽은 결과.
+  const [unknown, setUnknown] = useState<{
+    remoteRef: string;
+    remote: string;
+    after: GitPushAfterCancel | undefined;
+    reread?: string;
+  }>();
   const [rejected, setRejected] = useState<string>();
   const [setUpstream, setSetUpstream] = useState(false);
   const [force, setForce] = useState(false);
@@ -187,6 +207,7 @@ export function PushDialog({
     setSending(true);
     setNotice(undefined);
     setRejected(undefined);
+    setUnknown(undefined);
     const abort = new AbortController();
     sendingCall.current = abort;
     const release = deps.hold?.();
@@ -220,18 +241,11 @@ export function PushDialog({
       setSending(false);
       setCancelling(false);
       // 팩을 보내기 전의 취소 — Host 가 git 을 끝냈다.
-      if (abort.signal.aborted && e instanceof RpcCallError && e.code === ERROR_CODE.CANCELLED) {
-        onClose();
-        // git 을 끈 사이에 팩을 보내기 시작했다 — Host 가 다시 읽은 원격을 알린다(말없이 닫지 않는다).
-        const after = failedAfterCancel(e);
-        if (after)
-          deps.notify({
-            level: "warning",
-            title: P.cancelUnsure,
-            body: afterCancelLine(P, after, remoteRef),
-          });
-        return;
-      }
+      if (abort.signal.aborted && e instanceof RpcCallError && e.code === ERROR_CODE.CANCELLED)
+        return onClose();
+      // git 을 끈 사이에 팩을 보내기 시작했다 — 보냈는지 모른다. 「취소됨」 이라 하지 않고 다이얼로그에 남아 다시 읽게 한다.
+      if (e instanceof RpcCallError && e.code === PUSH_OUTCOME_UNKNOWN)
+        return setUnknown({ remoteRef, remote: plan.remote, after: failedAfterCancel(e) });
       // 연결이 끊겼다 — 보냈는지 모른다.
       if (!(e instanceof RpcCallError)) return setNotice(P.unknown);
       if (e instanceof RpcCallError && e.code === ERROR_CODE.CONFLICT) return replan(P.changed);
@@ -251,6 +265,24 @@ export function PushDialog({
     }
   };
 
+  // [원격 다시 읽기]: 그 원격을 가져와(`git.fetch`) 같은 계획을 다시 세어 원격 추적 ref 가 가리키는 커밋을 보인다.
+  const reread = async () => {
+    if (!unknown) return;
+    const { remoteRef, remote } = unknown;
+    try {
+      await deps.client.call("git.fetch", { ...base, remote, prune: false });
+      const fresh = await deps.client.call("git.push.plan", { ...base, ...input });
+      const commit = fresh.lease?.commit ?? null;
+      setUnknown({
+        ...unknown,
+        reread:
+          commit === null ? P.remoteGone(remoteRef) : P.remoteNow(remoteRef, shortHash(commit)),
+      });
+    } catch (e) {
+      setUnknown({ ...unknown, reread: P.remoteUnread(errorText(e)) });
+    }
+  };
+
   const commits = load.kind === "ready" ? load.commits : undefined;
   return (
     <Dialog.Root open onOpenChange={(open) => !open && cancel()}>
@@ -259,6 +291,26 @@ export function PushDialog({
         <Dialog.Content data-testid="git-push-dialog" className={SHEET}>
           <Dialog.Title className="text-sm font-semibold">{P.title}</Dialog.Title>
           <Dialog.Description className="sr-only">{P.title}</Dialog.Description>
+          {unknown && (
+            <div role="alert" data-testid="git-push-unknown" className="flex flex-col gap-1">
+              <p className="text-ui-accent">{P.outcomeUnknown}</p>
+              {unknown.after && (
+                <p className="text-[12px]">{rightAfterLine(P, unknown.after, unknown.remoteRef)}</p>
+              )}
+              {unknown.reread && (
+                <p data-testid="git-push-reread" className="text-[12px]">
+                  {unknown.reread}
+                </p>
+              )}
+              <button
+                type="button"
+                className={`${BUTTON} self-start`}
+                onClick={() => void reread()}
+              >
+                {P.reread}
+              </button>
+            </div>
+          )}
           {notice && (
             <p role="alert" data-testid="git-push-notice" className="text-ui-accent">
               {notice}
