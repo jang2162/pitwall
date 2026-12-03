@@ -302,15 +302,21 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
     });
 }
 
-/// 지점 뒤에 취소된 push 의 실패에 다시 읽은 원격을 싣는다(`data.afterCancel` — `2004` 의 `data` 는 객체다).
+/// 취소된 push 의 실패 · 「취소됨」 에 다시 읽은 원격을 싣는다(`data.afterCancel`).
 fn failed_after_cancel(
     mut error: pw_rpc::RpcError,
     after: Option<GitPushAfterCancel>,
 ) -> pw_rpc::RpcError {
-    if let (Some(after), Some(serde_json::Value::Object(data))) = (after, error.data.as_mut())
-        && let Ok(after) = serde_json::to_value(after)
-    {
-        data.insert("afterCancel".to_owned(), after);
+    let Some(after) = after.and_then(|after| serde_json::to_value(after).ok()) else {
+        return error;
+    };
+    match error.data.as_mut() {
+        Some(serde_json::Value::Object(data)) => {
+            data.insert("afterCancel".to_owned(), after);
+        }
+        // 「취소됨」(`-32002`)에는 `data` 가 없다.
+        None => error.data = Some(serde_json::json!({ "afterCancel": after })),
+        Some(_) => {}
     }
     error
 }

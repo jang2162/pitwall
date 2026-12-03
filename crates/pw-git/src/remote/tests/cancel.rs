@@ -125,7 +125,12 @@ fn remote_that_holds_after_the_pack(f: &WriteFixture, accept: bool) -> (PathBuf,
     let ssh = base.join("fake-ssh");
     executable(
         &ssh,
-        format!("#!/bin/sh\nexec git receive-pack '{}'\n", bare.display()),
+        // 진짜 ssh 서버처럼 원격은 push 의 프로세스 그룹 밖에서 돌고 SIGPIPE 는 기본값이다 — push 를 끝내도 원격은 받은 팩으로
+        // ref 를 바꿀 수 있다(리뷰 B1 의 실험 꼴).
+        format!(
+            "#!/bin/sh\nexec perl -e 'setpgrp(0,0); $SIG{{PIPE}}=\"DEFAULT\"; exec @ARGV' git receive-pack '{}'\n",
+            bare.display()
+        ),
     );
     f.repo
         .git(&["remote", "add", "origin", "ssh://example.invalid/repo.git"]);
@@ -137,9 +142,11 @@ fn remote_that_holds_after_the_pack(f: &WriteFixture, accept: bool) -> (PathBuf,
     (hook_pid, release, bare)
 }
 
-/// push 를 보내 원격 훅이 팩을 받고 멈출 때까지 · 되돌릴 수 없는 지점을 지날 때까지 기다린 뒤 취소한다. 취소가 git 을 끝내지 않는
-/// 것을 본 뒤 훅을 풀고 답을 돌려준다.
+/// push 를 보내 원격 훅이 팩을 받고 멈추자마자(진행 문구 「보내는 중」 을 기다리지 않고) 취소한다. 판정이 폴링 값에 기대지 않는
+/// 것을 보려고 폴링 간격을 1분으로 키운다 — 취소를 받은 그 자리에서 다시 읽어야 팩을 보내기 시작한 것을 안다(리뷰 B1). 취소가 git 을
+/// 끝내지 않기로 정한 것(진행 문구)을 본 뒤 훅을 풀고 답을 돌려준다.
 async fn cancel_after_the_pack(f: &WriteFixture, hook_pid: &Path, release: &Path) -> Value {
+    crate::remote::PACK_START_POLL_MS.store(60_000, std::sync::atomic::Ordering::Relaxed);
     let _window = proceed(f);
     let host = host(f);
     let mut connection = connect(&host, f).await;
@@ -148,26 +155,54 @@ async fn cancel_after_the_pack(f: &WriteFixture, hook_pid: &Path, release: &Path
         fs::read_to_string(hook_pid).is_ok_and(|p| p.ends_with('\n'))
     })
     .await;
-    until("the push passes its point of no return", || {
+    connection.sink.send(cancel_request());
+    until("the push decides not to stop git", || {
         f.tasks
             .running(Some(&f.project))
             .iter()
             .any(|task| task.progress.message.as_deref() == Some(crate::remote::SENDING))
     })
     .await;
-    let hook: i32 = fs::read_to_string(hook_pid)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
-
-    connection.sink.send(cancel_request());
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(alive(hook), "the cancel ended the push after its pack");
-    assert_eq!(f.tasks.running(Some(&f.project)).len(), 1);
-
     fs::write(release, "").unwrap();
     answer(&mut connection).await
+}
+
+/// Task 목록의 [취소] 도 팩을 보내기 시작한 push 를 끝내지 않는다(Task 진행 문구 「can no longer be cancelled」 와 같다 — 리뷰 F1).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_task_cancel_after_the_pack_starts_does_not_end_git_push() {
+    let f = WriteFixture::new(true);
+    let (hook_pid, release, bare) = remote_that_holds_after_the_pack(&f, true);
+    let tip = f.repo.commit_file("new.txt", "new\n", "new");
+    let _window = proceed(&f);
+    let host = host(&f);
+    let mut connection = connect(&host, &f).await;
+    connection.sink.send(request("git.push", &f));
+    until("the remote holds the received pack", || {
+        fs::read_to_string(&hook_pid).is_ok_and(|p| p.ends_with('\n'))
+    })
+    .await;
+    let running = f.tasks.running(Some(&f.project));
+    assert!(f.tasks.cancel(running[0].task_id));
+    // 끝냈으면 곧 「취소됨」 이 온다 — 훅이 잡고 있는 동안 답이 없어야 한다.
+    assert!(
+        tokio::time::timeout(Duration::from_millis(500), answer(&mut connection))
+            .await
+            .is_err(),
+        "the task cancel ended the push after its pack"
+    );
+    fs::write(&release, "").unwrap();
+    let answer = answer(&mut connection).await;
+    assert_eq!(
+        answer["result"]["remoteRef"],
+        json!("refs/heads/main"),
+        "{answer}"
+    );
+    assert_eq!(
+        f.repo
+            .git_in(&bare, &["rev-parse", "refs/heads/main"])
+            .trim(),
+        tip
+    );
 }
 
 /// 팩을 보내기 시작한 뒤의 취소는 push 를 끝내지 않는다: 원격이 받은 것을 앱이 모르게 되지 않게 끝까지 보내고, 그 결과(보냄)로

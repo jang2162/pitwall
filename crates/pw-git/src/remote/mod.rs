@@ -388,29 +388,79 @@ async fn read_remote_ref(
     }
 }
 
-/// git 을 돌리며 팩 보내기가 시작되면([`pack_start`]) 되돌릴 수 없는 지점을 세운다. 그 파일을 만들지 못하면 지점 없이 돈다 —
-/// 그러면 끝까지 취소할 수 있다(지금까지와 같다).
-async fn output_marking_pack_start(
+/// push 의 git 이 어떻게 끝났는가([`send_watched`]).
+enum Sent {
+    /// git 이 끝났다(성공이든 실패든 — 그 결과가 참이다).
+    Done(crate::cli::Output),
+    /// 멈춤 요청에 끝냈고, git 이 끝난 뒤 다시 읽어도 팩 보내기가 시작되지 않았다 — 아무것도 보내지 않았다.
+    Stopped,
+    /// 멈춤 요청에 끝냈는데 그 사이에 팩 보내기가 시작됐다 — 원격이 받았는지 모른다.
+    StoppedUnsure,
+}
+
+/// push 의 git 을 돌린다. 멈춤 판정을 넘겨받아([`crate::write::WriteCtx::take_over_cancel`]) 멈춤 요청(부른 쪽의 취소 · Task 취소)을
+/// 받으면 **그 자리에서** trace2 파일을 끝까지 다시 읽는다([`pack_start`] — `child_start` 는 fork 전에 버퍼 없이 쓰인다):
+///
+/// - 팩 보내기가 아직 시작되지 않았으면 git 을 끝낸다. 끝난 뒤(프로세스 그룹이 모두 끝나 더 쓰는 쪽이 없다) 한 번 더 읽어, 그
+///   사이에 시작됐으면 [`Sent::StoppedUnsure`].
+/// - 시작됐거나 판정할 수 없으면(trace2 파일을 만들지 못함) 끄지 않고 끝을 기다린다 — 그 결과가 답이다.
+///
+/// git 이 먼저 끝났으면 그 결과다. 「취소됨」 은 보내지 않았다고 확실할 때만이다(V1-01 리뷰 B1). 폴링은 Task 진행 문구([`SENDING`])만
+/// 바꾼다 — 판정은 폴링 값을 쓰지 않는다.
+async fn send_watched(
     ctx: &crate::write::WriteCtx,
     command: crate::cli::GitCommand,
-) -> Result<crate::cli::Output, WriteError> {
-    let Ok(mut watch) = pack_start::PackStart::create() else {
-        return ctx.output(command).await;
+) -> Result<Sent, WriteError> {
+    if !ctx.take_over_cancel() {
+        return Err(WriteError::Cancelled);
+    }
+    let mut watch = pack_start::PackStart::create().ok();
+    let command = match &watch {
+        Some(watch) => {
+            let mut env = command.env().to_vec();
+            env.retain(|(name, _)| name != pack_start::TRACE_VAR);
+            env.push(watch.env());
+            command.with_env(env)
+        }
+        None => command,
     };
-    let mut env = command.env().to_vec();
-    env.retain(|(name, _)| name != pack_start::TRACE_VAR);
-    env.push(watch.env());
-    let output = ctx.output(command.with_env(env));
+    let stop_git = tokio_util::sync::CancellationToken::new();
+    let output = ctx.output_with(command, &stop_git);
     tokio::pin!(output);
-    let mut marked = false;
+    // 한 번 본 시작은 남는다(`PackStart::started` 는 새로 쌓인 줄만 본다).
+    let mut started = false;
+    let seen = |watch: &mut Option<pack_start::PackStart>, started: &mut bool| {
+        if let Some(watch) = watch.as_mut()
+            && watch.started()
+        {
+            *started = true;
+        }
+        *started
+    };
+    let mut asked = false;
     loop {
         tokio::select! {
-            output = &mut output => return output,
-            () = tokio::time::sleep(PACK_START_POLL), if !marked => {
-                if watch.started() {
-                    marked = true;
-                    // 거짓이면 부른 쪽이 이미 취소했다 — 지켜보기가 git 을 끝내고 `output` 이 `Cancelled` 로 돌아온다.
-                    ctx.pass_point(SENDING);
+            biased;
+            output = &mut output => {
+                return match output {
+                    Ok(output) => Ok(Sent::Done(output)),
+                    Err(WriteError::Cancelled) if stop_git.is_cancelled() => {
+                        Ok(if seen(&mut watch, &mut started) { Sent::StoppedUnsure } else { Sent::Stopped })
+                    }
+                    Err(e) => Err(e),
+                };
+            }
+            () = ctx.stop_requested(), if !asked => {
+                asked = true;
+                if watch.is_some() && !seen(&mut watch, &mut started) {
+                    stop_git.cancel();
+                } else {
+                    ctx.report(SENDING);
+                }
+            }
+            () = tokio::time::sleep(pack_start_poll()), if watch.is_some() && !started => {
+                if seen(&mut watch, &mut started) {
+                    ctx.report(SENDING);
                 }
             }
         }
@@ -420,8 +470,20 @@ async fn output_marking_pack_start(
 /// 팩을 보내기 시작한 push 의 Task 진행 문구(그 뒤로는 취소해도 멈추지 않는다).
 pub const SENDING: &str = "git push: sending (can no longer be cancelled)";
 
-/// trace2 파일을 보는 간격.
-const PACK_START_POLL: std::time::Duration = std::time::Duration::from_millis(20);
+/// trace2 파일을 보는 간격(진행 문구만 — 판정은 멈춤 요청 때 다시 읽는다). 시험이 키워 판정이 폴링에 기대지 않는 것을 본다.
+#[cfg(not(test))]
+fn pack_start_poll() -> std::time::Duration {
+    std::time::Duration::from_millis(20)
+}
+
+#[cfg(test)]
+pub(crate) static PACK_START_POLL_MS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(20);
+
+#[cfg(test)]
+fn pack_start_poll() -> std::time::Duration {
+    std::time::Duration::from_millis(PACK_START_POLL_MS.load(std::sync::atomic::Ordering::Relaxed))
+}
 
 /// `git.push`. 대상은 [`target::plan`] 이 셈한다 — `remote_ref` 가 있으면 그것. `expected` 가 있으면 셈한 원격 · 대상이 그것과
 /// 같을 때만 보낸다(아니면 [`pw_rpc::code::CONFLICT`]). `lease` 가 있으면 force push 다(창이 경고한 뒤에만, 결정 M2-D6 ①).
@@ -517,15 +579,27 @@ pub(crate) async fn push_for(
                 return Err(target_moved(&actual));
             }
         }
-        let output = output_marking_pack_start(
+        let sent = send_watched(
             &ctx,
             ctx.git()
                 .args(push_args(&plan, set_upstream, lease.as_deref())),
         )
         .await?;
-        // 여기까지 왔는데 부른 쪽이 취소했으면 그 취소는 지점 뒤였다(앞이었으면 git 이 끝나 `Cancelled` 로 돌아왔다).
+        let remote_now = || read_remote_ref(&ctx, &plan.remote, &plan.remote_ref);
+        let output = match sent {
+            Sent::Done(output) => output,
+            Sent::Stopped => return Err(WriteError::Cancelled),
+            // 끈 사이에 팩 보내기가 시작됐다 — 원격이 받았는지 다시 읽어 「취소됨」 에 싣는다.
+            Sent::StoppedUnsure => {
+                *after_slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(remote_now().await);
+                return Err(WriteError::Cancelled);
+            }
+        };
+        // 부른 쪽이 취소했는데 git 이 끝까지 갔다(팩을 보내기 시작한 뒤였다) — 다시 읽은 원격을 싣는다.
         let after_cancel = if ctx.cancelled_by_caller() {
-            Some(read_remote_ref(&ctx, &plan.remote, &plan.remote_ref).await)
+            Some(remote_now().await)
         } else {
             None
         };
