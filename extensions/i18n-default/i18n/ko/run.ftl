@@ -330,3 +330,22 @@ action-debug-evaluate = 식 평가
 ## 사슬(before · 복합 구성 — run-chain.tsx)
 run-chain-failed = { $config } 이(가) { $step } 에서 멈췄다 — 남은 것은 띄우지 않았다: { $message }
 run-chain-stopped = { $config } 을(를) { $step } 에서 멈췄다 — 남은 것은 띄우지 않았다
+
+## .http 요청(19-v1-plan V1-26) — .http 파일의 ▶ 거터와 응답 패널.
+
+http-send = { $machine }에서 이 요청 보내기
+http-sends-from = 보내는 곳: { $machine }
+http-environment = 환경
+http-no-environment = (없음)
+http-insecure = TLS 인증서 검증 건너뛰기
+http-insecure-warning = 이 요청은 TLS 인증서를 검증하지 않고 보냈습니다
+http-private-hint = http-client.private.env.json 의 비밀은 이 머신에만 둡니다 — 그 파일은 git 에 올리지 마세요(.gitignore)
+http-idle = 요청 옆의 ▶ 을 누르면 보냅니다
+http-sending = 보내는 중…
+http-failed = 보내지 못했습니다: { $message }
+http-elapsed = { $ms } ms
+http-truncated = 응답을 { $limit }에서 잘랐습니다 — 나머지는 받지 않았습니다
+http-binary = 바이너리 본문({ $size })은 보이지 않습니다
+http-handlers-skipped = 응답 처리 스크립트(> …)는 돌리지 않습니다
+http-body = 본문
+http-headers = 머리

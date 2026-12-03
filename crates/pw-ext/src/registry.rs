@@ -10,7 +10,8 @@ use serde_json::Value;
 use crate::builtin;
 use crate::manifest::{
     DebugAdapterDecl, Diagnostic, ExternalToolDecl, KeymapDecl, KeymapKind, LanguageDecl,
-    LanguageServerDecl, Manifest, PathRef, Pos, Severity, TranslationDecl, parse_manifest,
+    LanguageServerDecl, Manifest, PathRef, Pos, RunnerDecl, Severity, TranslationDecl,
+    parse_manifest,
 };
 use crate::source::{EntryKind, ExtensionRoot, MANIFEST, RelPath, SourceError};
 
@@ -166,6 +167,7 @@ impl Registry {
         }
         registry.check_server_languages();
         registry.check_adapter_references();
+        registry.check_runner_languages();
         for d in &registry.diagnostics {
             match d.severity {
                 Severity::Error => tracing::error!(target: "pw_ext", "{d}"),
@@ -183,6 +185,7 @@ impl Registry {
         }
         registry.check_server_languages();
         registry.check_adapter_references();
+        registry.check_runner_languages();
         registry
     }
 
@@ -265,6 +268,19 @@ impl Registry {
 
     pub fn debug_adapter(&self, id: &str) -> Option<(&Extension, &DebugAdapterDecl)> {
         self.debug_adapters().find(|(_, a)| a.id == id)
+    }
+
+    /// 실행기 기여(19-v1-plan V1-26). 등록 순서다. 내장 확장의 것만 있다(언어 서버 정의와 같은 까닭 — 실행기는 앱에 링크된
+    /// 코드를 이름으로 고른다).
+    pub fn runners(&self) -> impl Iterator<Item = (&Extension, &RunnerDecl)> {
+        self.extensions
+            .iter()
+            .flat_map(|e| e.manifest.contributes.runners.iter().map(move |r| (e, r)))
+    }
+
+    /// 언어 id 의 실행기. 여럿이면 먼저 등록된 것이다.
+    pub fn runner_for_language(&self, language: &str) -> Option<(&Extension, &RunnerDecl)> {
+        self.runners().find(|(_, r)| r.language.name == language)
     }
 
     pub fn languages(&self) -> impl Iterator<Item = (&Extension, &LanguageDecl)> {
@@ -401,6 +417,7 @@ impl Registry {
                 self.drop_grammars(&file, &mut manifest);
                 self.drop_language_servers(&file, &mut manifest);
                 self.drop_debug_adapters(&file, &mut manifest);
+                self.drop_runners(&file, &mut manifest);
             }
             self.extensions.push(Extension {
                 manifest,
@@ -501,6 +518,13 @@ impl Registry {
                 .debug_adapter(&a.id)
                 .map(|(e, _)| e.manifest.id.as_str());
             check("debug adapter", &a.id, a.pos, owner);
+        }
+        for r in &c.runners {
+            let owner = self
+                .runners()
+                .find(|(_, x)| x.id == r.id)
+                .map(|(e, _)| e.manifest.id.as_str());
+            check("runner", &r.id, r.pos, owner);
         }
         // 언어 태그는 대소문자를 가리지 않는다(BCP 47) — `KO` 팩이 내장 `ko` 옆에 따로 등록되지 않게. 한 매니페스트 안에서
         // 대소문자만 다른 두 표(`ko` · `KO`)도 겹침이다(TOML 은 둘을 다른 키로 본다).
@@ -682,6 +706,49 @@ impl Registry {
                 ),
             });
         }
+    }
+
+    /// 내장이 아닌 확장의 실행기 기여도 등록하지 않는다(19-v1-plan §5 Q3 ① — 실행기는 앱에 링크된 코드를 고르므로 외부 확장이
+    /// 그 코드를 다른 언어에 걸게 하지 않는다. 외부 확장의 실행기는 M8 의 L2 WASM 으로).
+    fn drop_runners(&mut self, file: &str, manifest: &mut Manifest) {
+        for runner in std::mem::take(&mut manifest.contributes.runners) {
+            self.diagnostics.push(Diagnostic {
+                severity: Severity::Warning,
+                file: file.to_owned(),
+                pos: runner.pos,
+                message: format!(
+                    "runner `{}`: runners are loaded only from built-in extensions for now; it is not registered",
+                    runner.id
+                ),
+            });
+        }
+    }
+
+    /// 실행기가 가리키는 언어가 등록돼 있는지 모두 읽은 뒤에 본다. 없으면 경고하고 그 실행기를 뺀다.
+    fn check_runner_languages(&mut self) {
+        let known: Vec<String> = self.languages().map(|(_, l)| l.id.clone()).collect();
+        let mut warnings = Vec::new();
+        for extension in &mut self.extensions {
+            let file = extension
+                .root
+                .display(Some(&RelPath::parse(MANIFEST).expect("constant path")));
+            extension.manifest.contributes.runners.retain(|runner| {
+                let found = known.contains(&runner.language.name);
+                if !found {
+                    warnings.push(Diagnostic {
+                        severity: Severity::Warning,
+                        file: file.clone(),
+                        pos: runner.language.pos,
+                        message: format!(
+                            "runner `{}`: language `{}` is not provided by any extension; the runner is not registered",
+                            runner.id, runner.language.name
+                        ),
+                    });
+                }
+                found
+            });
+        }
+        self.diagnostics.extend(warnings);
     }
 
     /// 디버그 어댑터가 가리키는 언어 · 언어 서버(`start.lsp`)가 등록돼 있는지 모두 읽은 뒤에 본다. 없는 언어는 경고하고 그
@@ -1503,6 +1570,59 @@ mod tests {
                 file.display()
             )]
         );
+    }
+
+    /// 내장 `lang-http` 가 `.http` 언어에 코어 실행기 `http` 를 건다(19-v1-plan V1-26).
+    #[test]
+    fn the_builtin_http_language_has_the_http_runner() {
+        let registry = Registry::from_roots(&engine(), builtin::roots());
+        let (owner, runner) = registry.runner_for_language("http").unwrap();
+        assert_eq!(
+            (
+                owner.manifest.id.as_str(),
+                runner.builtin.name.as_str(),
+                registry.runners().count()
+            ),
+            ("dev.pitwall.lang-http", "http", 1)
+        );
+    }
+
+    /// 사용자 확장의 실행기는 등록하지 않는다(내장 확장만 — 07 §2). 없는 언어를 가리키는 실행기도 빠진다.
+    #[test]
+    fn runners_come_only_from_builtin_extensions_and_known_languages() {
+        let dir = tempfile::tempdir().unwrap();
+        let body = "[contributes.languages.plain]\nlinguist = \"Plain\"\n[contributes.runners.my-run]\nlanguage = \"plain\"\nbuiltin = \"http\"\n";
+        let user = ext(
+            dir.path(),
+            "run",
+            &[("extension.toml", &manifest("dev.example.run", "*", body))],
+        );
+        let mut roots = builtin::roots();
+        roots.push(user);
+        let registry = Registry::from_roots(&engine(), roots);
+        assert!(registry.runner_for_language("plain").is_none());
+        assert!(registry.language_for_linguist("Plain").is_some());
+        assert!(
+            messages(&registry)
+                .iter()
+                .any(|m| m.ends_with("runner `my-run`: runners are loaded only from built-in extensions for now; it is not registered")),
+            "{:?}",
+            messages(&registry)
+        );
+
+        let (parsed, diagnostics) = crate::manifest::parse_manifest(
+            &manifest(
+                "dev.example.run",
+                "*",
+                "[contributes.runners.x]\nlanguage = \"nope\"\nbuiltin = \"http\"\n",
+            ),
+            "x",
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let mut registry = Registry::from_roots(&engine(), builtin::roots());
+        registry.extensions[0].manifest.contributes.runners = parsed.unwrap().contributes.runners;
+        registry.check_runner_languages();
+        assert!(registry.runners().all(|(_, r)| r.id != "x"));
     }
 
     /// 내장 서버와 같은 id 를 정의한 확장은 통째로 거절된다(07 「레지스트리」 표 「겹침」 행) — 먼저 등록된 내장이 이긴다.

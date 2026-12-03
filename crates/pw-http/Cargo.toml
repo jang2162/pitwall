@@ -1,0 +1,44 @@
+[package]
+name = "pw-http"
+description = "Pitwall HTTP request files: parsing .http blocks, environment files, variables, and sending one request from the person's editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# 19-v1-plan V1-26 · §5 Q3 ①: `.http` 확장(extensions/lang-http)의 실행기 기여(`[contributes.runners.http]`)가 고르는 코어 실행기다.
+# pw-host 가 등록하므로 Relay 바이너리에도 든다(원격 체크아웃의 요청은 그 머신에서 보낸다). 아래 의존은 모두 pw-host 의 그래프에
+# 이미 있는 판 · 기능이다(reqwest · rustls 는 pw-tools 와 같다) — Relay 크기에 크레이트가 늘지 않는다(보고서 V1-26).
+[dependencies]
+pw-core = { path = "../pw-core" }
+pw-ext = { path = "../pw-ext" }
+pw-rpc = { path = "../pw-rpc" }
+reqwest = { version = "0.13.5", default-features = false, features = [
+  "rustls-no-provider",
+  "system-proxy",
+] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+# 시험이 내장 확장 레지스트리를 앱 버전으로 만든다.
+semver = "1.0.28"
+tempfile = "3.27.0"
+tokio = { workspace = true, features = [
+  "rt",
+  "rt-multi-thread",
+  "macros",
+  "net",
+  "io-util",
+  "time",
+] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = [
+  "fmt",
+  "registry",
+  "std",
+] }

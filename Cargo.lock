@@ -6008,6 +6008,7 @@ dependencies = [
  "pw-ext",
  "pw-fs",
  "pw-git",
+ "pw-http",
  "pw-i18n",
  "pw-index",
  "pw-lang",
@@ -6028,6 +6029,26 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "pw-http"
+version = "0.0.0"
+dependencies = [
+ "pw-core",
+ "pw-ext",
+ "pw-rpc",
+ "reqwest",
+ "rustls",
+ "schemars 1.2.3",
+ "semver",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -6338,6 +6359,7 @@ dependencies = [
  "pw-ext",
  "pw-fs",
  "pw-git",
+ "pw-http",
  "pw-i18n",
  "pw-index",
  "pw-lang",

@@ -341,3 +341,22 @@ action-debug-evaluate = Evaluate Expression
 ## 사슬(before · 복합 구성 — run-chain.tsx)
 run-chain-failed = { $config } stopped at { $step }; the rest did not start: { $message }
 run-chain-stopped = { $config } was stopped at { $step }; the rest did not start
+
+## .http requests (19-v1-plan V1-26) — the ▶ gutter and the response panel of a .http file.
+
+http-send = Send this request from { $machine }
+http-sends-from = Sends from: { $machine }
+http-environment = Environment
+http-no-environment = (none)
+http-insecure = Skip TLS certificate verification
+http-insecure-warning = TLS certificate verification was off for this request
+http-private-hint = Secrets in http-client.private.env.json stay on this machine — keep that file out of git (.gitignore)
+http-idle = Press ▶ next to a request to send it
+http-sending = Sending…
+http-failed = Not sent: { $message }
+http-elapsed = { $ms } ms
+http-truncated = Response cut at { $limit } — the rest was not received
+http-binary = Binary body ({ $size }) is not shown
+http-handlers-skipped = Response handler scripts (> …) are not run
+http-body = Body
+http-headers = Headers

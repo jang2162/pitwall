@@ -93,6 +93,7 @@ pub struct Contributes {
     pub translations: Vec<TranslationDecl>,
     pub language_servers: Vec<LanguageServerDecl>,
     pub debug_adapters: Vec<DebugAdapterDecl>,
+    pub runners: Vec<RunnerDecl>,
 }
 
 /// `[contributes.themes.<id>]`. 파일 형식은 07 「3. 테마」 「형식」 행 — `id` 는 표 이름과 같아야 한다.
@@ -135,6 +136,20 @@ pub struct LanguageDecl {
     /// 폴더.
     pub queries: Option<PathRef>,
     pub line_comment: Option<String>,
+}
+
+/// `[contributes.runners.<id>]` — 언어의 파일을 「보내는」 실행기(19-v1-plan V1-26 · §5 Q3 ①, 07 §2). 실행 코드는 확장에 없고
+/// 앱에 링크된 코어 실행기(`builtin` — 지금은 `http` 하나, `crates/pw-http`)를 이름으로 고른다. 그래서 내장 확장의 것만 등록한다
+/// (레지스트리 — 외부 확장의 실행기는 M8 의 L2 WASM 으로). 실행기가 걸린 언어의 문서에만 에디터가 ▶ 을 그리고, Host 는 그 언어에
+/// 이 기여가 없으면 보내기를 거절한다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunnerDecl {
+    pub id: String,
+    pub pos: Option<Pos>,
+    /// 이 실행기가 맡는 언어 id(`[contributes.languages.<id>]` — 이 확장이나 다른 확장의 것).
+    pub language: NameRef,
+    /// 앱에 링크된 실행기의 이름.
+    pub builtin: NameRef,
 }
 
 /// 이름 하나와 그 값의 위치.
@@ -626,6 +641,28 @@ impl Parser<'_> {
                     for (id, entry, at) in self.entries(entries, kind, kind_span, is_segment) {
                         if let Some(decl) = self.debug_adapter(id, entry, at) {
                             out.debug_adapters.push(decl);
+                        }
+                    }
+                }
+                "runners" => {
+                    for (id, entry, at) in self.entries(entries, kind, kind_span, is_segment) {
+                        let mut f = Fields::new(entry, at.clone(), &format!("runner `{id}`"));
+                        let language = f.string(self, "language", true);
+                        let builtin = f.string(self, "builtin", true);
+                        f.finish(self);
+                        if let (Some((language, l)), Some((builtin, b))) = (language, builtin) {
+                            out.runners.push(RunnerDecl {
+                                pos: self.pos(&at),
+                                id,
+                                language: NameRef {
+                                    name: language,
+                                    pos: self.pos(&l),
+                                },
+                                builtin: NameRef {
+                                    name: builtin,
+                                    pos: self.pos(&b),
+                                },
+                            });
                         }
                     }
                 }

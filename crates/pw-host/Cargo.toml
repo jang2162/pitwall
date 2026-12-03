@@ -25,6 +25,8 @@ pw-diag = { path = "../pw-diag" }
 pw-ext = { path = "../pw-ext" }
 pw-fs = { path = "../pw-fs" }
 pw-git = { path = "../pw-git" }
+# `.http` 요청 보내기(`http.*`, 19-v1-plan V1-26). Relay 에도 든다 — 원격 체크아웃의 요청은 그 머신에서 보낸다.
+pw-http = { path = "../pw-http" }
 pw-i18n = { path = "../pw-i18n" }
 # 심볼 인덱스(`index.*`, M4-15).
 pw-index = { path = "../pw-index" }

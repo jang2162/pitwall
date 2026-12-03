@@ -33674,6 +33674,314 @@
       ],
       "tier": "read"
     },
+    "http.environments": {
+      "description": "`.http` 파일이 쓰는 환경 파일과 환경 이름(값은 싣지 않는다).",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "path"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "environments": {
+            "description": "두 파일에 적힌 환경 이름(`$shared` 빼고), 이름순.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "privateFile": {
+            "description": "쓰는 개인 환경 파일(`http-client.private.env.json`)의 절대 경로. 없으면 `null` — 화면이 「git 에 올리지 않는다」 를 안내한다.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sharedFile": {
+            "description": "쓰는 공유 환경 파일(`http-client.env.json`)의 절대 경로. 없으면 `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "environments",
+          "sharedFile",
+          "privateFile"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
+    "http.runners": {
+      "description": "`http` 실행기가 걸린 언어 id.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
+      },
+      "result": {
+        "$defs": {
+          "HttpRunnerLanguage": {
+            "description": "실행기가 걸린 언어 하나.",
+            "properties": {
+              "id": {
+                "description": "확장의 언어 id(`http.send` 의 `language`).",
+                "type": "string"
+              },
+              "linguist": {
+                "description": "그 언어의 Linguist 이름(에디터의 문서 언어와 견준다).",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "linguist"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "languages": {
+            "description": "`http` 실행기가 걸린 언어.",
+            "items": {
+              "$ref": "#/$defs/HttpRunnerLanguage"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "languages"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner",
+        "mobile",
+        "readonly"
+      ],
+      "tier": "read"
+    },
+    "http.send": {
+      "description": "`.http` 파일의 요청 블록 하나를 이 Host 에서 보낸다(사람이 ▶ 을 누를 때 — 그 프로젝트 창만, 신뢰한 프로젝트만).",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "environment": {
+            "default": null,
+            "description": "환경 이름. 없으면 `$shared` 만.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "insecure": {
+            "default": false,
+            "description": "TLS 인증서 검증을 끈다(사람이 고른 것 — 응답의 `insecure` 로 화면이 경고한다).",
+            "type": "boolean"
+          },
+          "language": {
+            "description": "문서의 언어 id(에디터가 판별한 것). 그 언어에 실행기 기여가 있어야 보낸다.",
+            "type": "string"
+          },
+          "line": {
+            "description": "보낼 블록 안의 줄(1부터) — 그 블록 하나만 보낸다.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "`.http` 파일의 절대 경로(이 Host 의 경로). 환경 파일을 그 폴더에서 프로젝트 루트까지 찾는다.",
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "text": {
+            "description": "에디터의 글(저장 전 편집 포함).",
+            "type": "string"
+          },
+          "timeoutSecs": {
+            "default": null,
+            "description": "시한(초, 1 ~ 300). 없으면 30.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "worktree": {
+            "default": null,
+            "description": "창의 활성 워크트리 꼭대기(`ActiveWorktree.top`). 있으면 `path` 가 그 워크트리 안이어야 한다.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "path",
+          "language",
+          "text",
+          "line"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "HttpHeader": {
+            "description": "응답 머리 하나.",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "`http.send` 의 답.",
+        "properties": {
+          "binary": {
+            "description": "본문이 UTF-8 이 아니다(글로 그리지 않는다).",
+            "type": "boolean"
+          },
+          "body": {
+            "description": "본문 글(UTF-8 로 읽힐 때만 — 가렸다). 바이너리면 `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bodyBytes": {
+            "description": "읽은 본문 바이트 수(상한까지).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "elapsedMs": {
+            "description": "첫 바이트를 보낸 때부터 본문을 다 읽을 때까지(밀리초).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "finalUrl": {
+            "description": "리다이렉트를 따랐으면 마지막 URL(가렸다). 아니면 `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handlersSkipped": {
+            "description": "본문 끝의 응답 처리기를 돌리지 않았다.",
+            "type": "boolean"
+          },
+          "headers": {
+            "description": "받은 차례 그대로(같은 이름이 여럿일 수 있다). 값은 가렸다.",
+            "items": {
+              "$ref": "#/$defs/HttpHeader"
+            },
+            "type": "array"
+          },
+          "insecure": {
+            "description": "TLS 검증을 끄고 보냈다(화면이 경고한다).",
+            "type": "boolean"
+          },
+          "maxBody": {
+            "description": "읽는 상한(바이트).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "method": {
+            "description": "보낸 메서드.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "상태의 이유 글(`OK` 등). 모르는 코드면 `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "truncated": {
+            "description": "상한에서 잘랐다 — 나머지는 받지 않았다.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "보낸 URL(변수를 푼 뒤 — 비밀은 가렸다).",
+            "type": "string"
+          },
+          "version": {
+            "description": "`HTTP/1.1` 등.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "url",
+          "finalUrl",
+          "status",
+          "reason",
+          "version",
+          "headers",
+          "body",
+          "binary",
+          "bodyBytes",
+          "truncated",
+          "maxBody",
+          "elapsedMs",
+          "insecure",
+          "handlersSkipped"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "exec"
+    },
     "i18n.get": {
       "description": "지금 쓸 UI 언어와 그 Fluent 리소스, 등록된 언어 목록.",
       "kind": "unary",

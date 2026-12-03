@@ -239,6 +239,10 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
     // 그 세션의 프로젝트 · 루트에 떠 있는 인스턴스에만 보낸다.
     debugger.attach_language_servers(Arc::new(lsp.clone()) as Arc<dyn pw_lsp_servers::LspCommands>);
     let debugger_methods = debugger.clone();
+    // `.http` 요청 보내기(`http.*`, 19-v1-plan V1-26). 실행기는 확장의 실행기 기여(`lang-http`)가 고른다. 레지스트리는 Host 를 만든
+    // 뒤 붙인다(신뢰 · 프로젝트 루트).
+    let http = Arc::new(pw_http::methods::Http::new(Arc::clone(&extensions)));
+    let http_methods = Arc::clone(&http);
     // 구문 강조(`syntax.*`). 문법 엔진은 처음 문서를 열 때 만든다.
     let syntax = Arc::new(pw_syntax::Syntax::new(Arc::clone(&extensions)));
     // git(`git.*`, M2). 읽기는 gix, 쓰기는 런타임 환경으로 띄우는 git CLI 다.
@@ -326,6 +330,7 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
         .methods(move |router| pw_run::config::methods::register(router, run_config_methods))
         .methods(move |router| pw_run::runs::methods::register(router, run_methods))
         .methods(move |router| pw_debug::methods::register(router, debugger_methods))
+        .methods(move |router| pw_http::methods::register(router, http_methods))
         .methods(move |router| pw_syntax::methods::register(router, syntax))
         .methods(move |router| pw_git::methods::register(router, git_methods))
         .methods(move |router| pw_git::write::register(router, git_write_methods))
@@ -426,6 +431,10 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
                 paths: config.paths.clone(),
                 projects: projects.clone(),
                 bus: host.bus().clone(),
+            });
+            // `.http` 보내기는 레지스트리(프로젝트 루트 · 신뢰)를 쓴다.
+            http.attach(pw_http::methods::HostParts {
+                projects: projects.clone(),
             });
             // 화면에서 저장한 실행 구성은 창의 실행과 같은 풀기로 「사람이 본 구성」 이 된다(M6-07 ④).
             run_configs.attach_runs(runs.clone());

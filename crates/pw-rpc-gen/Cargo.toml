@@ -19,6 +19,7 @@ pw-diag = { path = "../pw-diag" }
 pw-ext = { path = "../pw-ext" }
 pw-fs = { path = "../pw-fs" }
 pw-git = { path = "../pw-git" }
+pw-http = { path = "../pw-http" }
 pw-i18n = { path = "../pw-i18n" }
 # 심볼 인덱스(15-m4-plan.md M4-15): `index.*`.
 pw-index = { path = "../pw-index" }

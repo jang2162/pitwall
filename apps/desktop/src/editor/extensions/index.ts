@@ -33,6 +33,7 @@ import type { EditorView, Panel } from "@codemirror/view";
 import type { Judgment } from "@pitwall/rpc-client";
 
 import type { EditorDebug } from "../../debug/breakpoint-gutter";
+import type { EditorHttp } from "../../http/http-runner";
 import type { EditorGit } from "../../git/gutter/gutter-extension";
 import type { LspDocument } from "../../lsp/lsp-sessions";
 import { base } from "./base";
@@ -40,6 +41,7 @@ import { editorContext } from "./context";
 import { blame } from "./blame";
 import { cursorReport } from "./cursor-report";
 import { debug } from "./debug";
+import { http } from "./http";
 import type { SyntaxSessions } from "../syntax-sessions";
 import { editing } from "./editing";
 import { gitGutter } from "./git-gutter";
@@ -113,6 +115,11 @@ export interface EditorFeatureContext {
    * M6-18). 프로젝트 창의 파일 탭만 있다.
    */
   readonly debug?: { readonly host: EditorDebug; readonly worktree: string | undefined };
+  /**
+   * 창의 `.http` 호스트와 이 탭을 연 워크트리(`http` — ▶ 거터 · 응답 패널, src/http/http-runner.ts, 19-v1-plan V1-26). 프로젝트 창의
+   * 파일 탭만 있다.
+   */
+  readonly http?: { readonly host: EditorHttp; readonly worktree: string | undefined };
 }
 
 export interface EditorFeature {
@@ -130,6 +137,8 @@ export const EDITOR_FEATURES: readonly EditorFeature[] = [
   // 거터 칸은 확장 차례로 놓인다 — 브레이크포인트 칸을 줄 번호(`base`) 왼쪽에.
   debug,
   base,
+  // ▶ 칸은 줄 번호 오른쪽(실행기가 걸린 언어의 문서만).
+  http,
   theme,
   highlight,
   readOnly,

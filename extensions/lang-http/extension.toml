@@ -16,3 +16,9 @@ linguist = "HTTP"
 builtin_grammar = "http"
 queries = "queries/http"
 line_comment = "#"
+
+# 보내기(19-v1-plan V1-26 · §5 Q3 ①): 실행 코드는 확장에 없다 — 앱에 링크된 코어 실행기 `http`(crates/pw-http)를 이 언어에 건다.
+# 이 기여가 없으면 에디터가 ▶ 을 그리지 않고 Host 도 보내기를 거절한다. 실행기 기여는 내장 확장만 쓴다(07 §2).
+[contributes.runners.http]
+language = "http"
+builtin = "http"

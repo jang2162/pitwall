@@ -22,8 +22,8 @@ pub mod template;
 pub use manifest::{
     ADAPTER_HOST, AdapterStart, DEFAULT_INITIALIZE_TIMEOUT, DapRequest, DapTransport,
     DebugAdapterDecl, Diagnostic, KeymapKind, LanguageServerDecl, LspFeature, LspServerRuntime,
-    Manifest, NameRef, Pos, ResolveHint, RuntimeRequirement, ServerExpiry, Severity, fill_request,
-    template_slots,
+    Manifest, NameRef, Pos, ResolveHint, RunnerDecl, RuntimeRequirement, ServerExpiry, Severity,
+    fill_request, template_slots,
 };
 pub use registry::{
     Appearance, Extension, LoadOptions, LoadedTheme, LoadedTranslation, Registry, ResolvedFile,

@@ -1,0 +1,691 @@
+//! 19-v1-plan V1-26 완료 기준(Rust): 가짜 HTTP 서버로 요청 → 응답(변수 · 환경 치환 포함), 개인 환경 값이 응답 · 로그 · 오류에
+//! 없다, 미신뢰는 거절, 응답 상한에서 자른다, 실행기 기여가 없으면 보내지 않는다, 그 프로젝트 창만 보낸다.
+
+use std::fs;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use pw_core::bus::{DEFAULT_CAPACITY, EventBus};
+use pw_core::config::AppPaths;
+use pw_core::registry::path::normalize;
+use pw_core::registry::{NewProject, Registry as Projects};
+use pw_rpc::{Caller, ConnectionScope, EventHub, Id, Outbound, Response, Role, Router, Session};
+use semver::Version;
+use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use crate::methods::{HostParts, Http, code_http, register};
+use crate::parse::{ParseErrorKind, parse};
+use crate::send::{Limits, Options};
+
+// --- 가짜 HTTP 서버 -------------------------------------------------------------------------------------------------------------
+
+/// 받은 요청(머리 + 본문 원문)을 모으고 `respond` 의 답을 돌려준다. `None` 이면 답하지 않고 연결을 잡고 있는다(시한 시험).
+struct Server {
+    addr: SocketAddr,
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+impl Server {
+    async fn start(respond: impl Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static) -> Server {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let respond = Arc::new(respond);
+        let log = Arc::clone(&seen);
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let respond = Arc::clone(&respond);
+                let log = Arc::clone(&log);
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let head_end = loop {
+                        let n = socket.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                        if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            break i + 4;
+                        }
+                    };
+                    let head = String::from_utf8_lossy(&buf[..head_end]).to_lowercase();
+                    let length = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length:"))
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    while buf.len() < head_end + length {
+                        let n = socket.read(&mut chunk).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    }
+                    let raw = String::from_utf8_lossy(&buf).into_owned();
+                    log.lock().unwrap().push(raw.clone());
+                    match respond(&raw) {
+                        Some(bytes) => {
+                            let _ = socket.write_all(&bytes).await;
+                            let _ = socket.shutdown().await;
+                        }
+                        None => tokio::time::sleep(Duration::from_secs(60)).await,
+                    }
+                });
+            }
+        });
+        Server { addr, seen }
+    }
+
+    fn requests(&self) -> Vec<String> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+fn reply(status: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
+    let mut out = format!(
+        "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        body.len()
+    );
+    for (k, v) in headers {
+        out.push_str(&format!("{k}: {v}\r\n"));
+    }
+    out.push_str("\r\n");
+    let mut bytes = out.into_bytes();
+    bytes.extend_from_slice(body);
+    bytes
+}
+
+// --- Host 쪽 ------------------------------------------------------------------------------------------------------------------
+
+struct Fixture {
+    tmp: tempfile::TempDir,
+    projects: Projects,
+    http: Arc<Http>,
+    project: String,
+    root: PathBuf,
+}
+
+const SECRET: &str = "s3cr3t-T0KEN-xyz";
+
+fn builtin() -> Arc<pw_ext::Registry> {
+    Arc::new(pw_ext::Registry::from_roots(
+        &Version::new(0, 0, 0),
+        pw_ext::builtin::roots(),
+    ))
+}
+
+impl Fixture {
+    fn new() -> Self {
+        Self::with(builtin(), Limits::default())
+    }
+
+    fn with(extensions: Arc<pw_ext::Registry>, limits: Limits) -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::under(&tmp.path().join("app"));
+        let projects = Projects::new(paths, None, EventBus::new(DEFAULT_CAPACITY));
+        let http = Arc::new(Http::with_options(
+            extensions,
+            Options {
+                insecure: false,
+                limits,
+                system_proxy: false,
+            },
+        ));
+        http.attach(HostParts {
+            projects: projects.clone(),
+        });
+        let mut f = Fixture {
+            tmp,
+            projects,
+            http,
+            project: String::new(),
+            root: PathBuf::new(),
+        };
+        let (project, root) = f.project("project", true);
+        f.project = project;
+        f.root = root;
+        f
+    }
+
+    fn project(&self, name: &str, trusted: bool) -> (String, PathBuf) {
+        let root = self.tmp.path().join(name);
+        fs::create_dir_all(&root).unwrap();
+        let id = self
+            .projects
+            .create(NewProject {
+                root: root.clone(),
+                ..NewProject::default()
+            })
+            .unwrap()
+            .id;
+        if trusted {
+            self.projects.set_trust(&id, true).unwrap();
+        }
+        (id, normalize(&root).unwrap())
+    }
+
+    fn write(&self, rel: &str, text: &str) -> PathBuf {
+        let path = self.root.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, text).unwrap();
+        path
+    }
+
+    fn client(&self, scope: ConnectionScope) -> Client {
+        let mut router = Router::new();
+        register(&mut router, Arc::clone(&self.http));
+        let (session, rx) = Session::new(
+            Arc::new(router),
+            EventHub::new(),
+            Caller {
+                role: Role::Owner,
+                scope,
+                window: Some("project-window".into()),
+            },
+        );
+        Client {
+            session,
+            rx,
+            next_id: 1,
+        }
+    }
+
+    fn window(&self) -> Client {
+        self.client(ConnectionScope::Project(self.project.clone()))
+    }
+
+    fn send_params(&self, path: &Path, text: &str, line: u32, env: Option<&str>) -> Value {
+        json!({
+            "projectId": self.project,
+            "path": path.display().to_string(),
+            "language": "http",
+            "text": text,
+            "line": line,
+            "environment": env,
+        })
+    }
+}
+
+struct Client {
+    session: Session,
+    rx: UnboundedReceiver<Outbound>,
+    next_id: i64,
+}
+
+impl Client {
+    async fn call(&mut self, method: &str, params: Value) -> Response {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.session
+            .handle_value(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        loop {
+            let message = tokio::time::timeout(Duration::from_secs(20), self.rx.recv())
+                .await
+                .expect("timed out")
+                .expect("session closed");
+            if let Outbound::Response(r) = message
+                && r.id == Id::Number(id)
+            {
+                return r;
+            }
+        }
+    }
+
+    async fn ok(&mut self, method: &str, params: Value) -> Value {
+        let r = self.call(method, params).await;
+        r.result_as::<Value>()
+            .unwrap_or_else(|e| panic!("{method}: {e:?}"))
+    }
+
+    async fn err(&mut self, method: &str, params: Value) -> pw_rpc::RpcError {
+        let r = self.call(method, params).await;
+        r.outcome.expect_err("expected an error")
+    }
+}
+
+/// 공유 · 개인 환경 파일(개인 파일의 토큰이 비밀).
+fn environments(f: &Fixture, addr: SocketAddr) {
+    f.write(
+        "http-client.env.json",
+        &format!(r#"{{"$shared": {{"host": "127.0.0.1:{}"}}, "dev": {{"user": "dev-user"}}, "prod": {{"user": "prod-user"}}}}"#, addr.port()),
+    );
+    f.write(
+        "http-client.private.env.json",
+        &format!(r#"{{"dev": {{"token": "{SECRET}"}}}}"#),
+    );
+}
+
+const FILE: &str = "\
+@base = http://{{host}}
+
+### first
+GET {{base}}/first
+X-Which: first
+
+### second
+# @name create
+POST {{base}}/items?user={{user}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{\"owner\": \"{{user}}\", \"n\": 1}
+
+> {% client.test(\"ok\", () => true) %}
+";
+
+/// 1. ▶ 은 그 블록 하나만 보낸다 — 파일 변수 · 공유 · 개인 환경이 풀린 채로. 응답은 상태 · 머리 · 본문 · 시간을 싣는다.
+#[tokio::test]
+async fn sends_only_the_block_under_the_line_with_file_and_environment_variables() {
+    let server = Server::start(|_| {
+        Some(reply(
+            "201 Created",
+            &[("X-Answer", "yes")],
+            br#"{"id": 7}"#,
+        ))
+    })
+    .await;
+    let f = Fixture::new();
+    environments(&f, server.addr);
+    let path = f.write("api/items.http", FILE);
+    let mut c = f.window();
+    // 둘째 블록의 본문 줄(13)을 골랐다.
+    let r = c
+        .ok("http.send", f.send_params(&path, FILE, 13, Some("dev")))
+        .await;
+    let seen = server.requests();
+    assert_eq!(seen.len(), 1, "only one block is sent: {seen:?}");
+    let raw = &seen[0];
+    assert!(
+        raw.starts_with("POST /items?user=dev-user HTTP/1.1\r\n"),
+        "{raw}"
+    );
+    assert!(
+        raw.contains(&format!("authorization: Bearer {SECRET}\r\n")),
+        "{raw}"
+    );
+    assert!(raw.ends_with(r#"{"owner": "dev-user", "n": 1}"#), "{raw}");
+    assert!(
+        !raw.contains("client.test"),
+        "the response handler is not sent: {raw}"
+    );
+    assert_eq!(r["status"], 201);
+    assert_eq!(r["reason"], "Created");
+    assert_eq!(r["body"], r#"{"id": 7}"#);
+    assert_eq!(r["handlersSkipped"], true);
+    assert_eq!(r["truncated"], false);
+    assert!(r["elapsedMs"].is_u64());
+    assert!(
+        r["headers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["name"] == "x-answer" && h["value"] == "yes"),
+        "{r}"
+    );
+
+    // 첫 블록(줄 4) — 다른 환경 · 개인 값 없이.
+    let r = c
+        .ok("http.send", f.send_params(&path, FILE, 4, Some("prod")))
+        .await;
+    assert_eq!(r["status"], 201);
+    let seen = server.requests();
+    assert_eq!(seen.len(), 2);
+    assert!(
+        seen[1].starts_with("GET /first HTTP/1.1\r\n"),
+        "{}",
+        seen[1]
+    );
+    assert!(seen[1].contains("x-which: first\r\n"), "{}", seen[1]);
+}
+
+/// 2. 개인 환경 파일의 값은 응답(서버가 되돌려 준 머리 · 본문 · 보낸 URL) · 로그 · 오류에 남지 않는다. 공유 값은 가리지 않는다.
+#[tokio::test]
+async fn private_environment_values_stay_out_of_the_response_logs_and_errors() {
+    // 받은 요청을 본문 · 머리로 그대로 되돌려 준다(echo 서버).
+    let server = Server::start(|raw| {
+        let auth = raw
+            .lines()
+            .find_map(|l| l.strip_prefix("authorization: "))
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+        Some(reply("200 OK", &[("X-Echo", &auth)], raw.as_bytes()))
+    })
+    .await;
+    let f = Fixture::new();
+    environments(&f, server.addr);
+    let text = "GET http://{{host}}/echo?t={{token}}&u={{user}}\nAuthorization: Bearer {{token}}\n";
+    let path = f.write("echo.http", text);
+
+    let logs = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let writer = Arc::clone(&logs);
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .with_writer(move || Capture(Arc::clone(&writer)))
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    let mut c = f.window();
+    let r = c
+        .ok("http.send", f.send_params(&path, text, 1, Some("dev")))
+        .await;
+    // 서버는 비밀을 받았다(보내기는 된다).
+    assert!(server.requests()[0].contains(SECRET));
+    let shown = r.to_string();
+    assert!(
+        !shown.contains(SECRET),
+        "the secret is in the response: {shown}"
+    );
+    assert!(
+        shown.contains("dev-user"),
+        "shared values are not masked: {shown}"
+    );
+    assert!(shown.contains(crate::vars::MASK), "{shown}");
+
+    // 오류: 닫힌 포트로 — 오류 글에 비밀이 없다.
+    let closed = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let bad = format!("GET http://127.0.0.1:{closed}/x?t={{{{token}}}}\n");
+    let e = c
+        .err("http.send", f.send_params(&path, &bad, 1, Some("dev")))
+        .await;
+    assert_eq!(e.code, code_http::REQUEST_FAILED);
+    assert!(!format!("{e:?}").contains(SECRET), "{e:?}");
+
+    // 변수 오류도 이름만.
+    let e = c
+        .err(
+            "http.send",
+            f.send_params(
+                &path,
+                "GET http://{{host}}/{{token}}{{nope}}\n",
+                1,
+                Some("dev"),
+            ),
+        )
+        .await;
+    assert_eq!(e.data.as_ref().unwrap()["reason"], "variable");
+    assert!(!format!("{e:?}").contains(SECRET), "{e:?}");
+
+    let logs = String::from_utf8(logs.lock().unwrap().clone()).unwrap();
+    assert!(logs.contains("request sent"), "the log is captured: {logs}");
+    assert!(!logs.contains(SECRET), "the secret is in the log: {logs}");
+}
+
+struct Capture(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Capture {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// 3. 미신뢰 프로젝트는 보내지 않는다(실행 구성과 같은 `untrusted`).
+#[tokio::test]
+async fn an_untrusted_project_sends_nothing() {
+    let server = Server::start(|_| Some(reply("200 OK", &[], b"ok"))).await;
+    let mut f = Fixture::new();
+    let (project, root) = f.project("untrusted", false);
+    f.project = project;
+    f.root = root;
+    let text = format!("GET http://{}/x\n", server.addr);
+    let path = f.write("a.http", &text);
+    let e = f
+        .window()
+        .err("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(e.code, pw_rpc::code::PERMISSION_DENIED);
+    assert_eq!(e.data.as_ref().unwrap()["reason"], "untrusted");
+    assert!(server.requests().is_empty());
+}
+
+/// 4. 그 프로젝트 창만 보낸다 — 에이전트(MCP 세션) · Host 연결 · 다른 프로젝트 창은 거절이고 아무것도 나가지 않는다.
+#[tokio::test]
+async fn only_the_projects_own_window_sends() {
+    let server = Server::start(|_| Some(reply("200 OK", &[], b"ok"))).await;
+    let f = Fixture::new();
+    let (other, _) = f.project("other", true);
+    let text = format!("GET http://{}/x\n", server.addr);
+    let path = f.write("a.http", &text);
+    for scope in [
+        ConnectionScope::Agent,
+        ConnectionScope::Host,
+        ConnectionScope::Project(other),
+    ] {
+        let e = f
+            .client(scope.clone())
+            .err("http.send", f.send_params(&path, &text, 1, None))
+            .await;
+        assert_eq!(e.code, pw_rpc::code::PERMISSION_DENIED, "{scope:?}");
+    }
+    assert!(server.requests().is_empty());
+    // 창은 된다.
+    f.window()
+        .ok("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(server.requests().len(), 1);
+}
+
+/// 5. 응답 본문은 상한에서 자른다(나머지는 받지 않는다).
+#[tokio::test]
+async fn the_response_body_is_cut_at_the_limit() {
+    let big = "x".repeat(5000);
+    let server = Server::start(move |_| Some(reply("200 OK", &[], big.as_bytes()))).await;
+    let f = Fixture::with(
+        builtin(),
+        Limits {
+            max_body: 1024,
+            ..Limits::default()
+        },
+    );
+    let text = format!("GET http://{}/big\n", server.addr);
+    let path = f.write("a.http", &text);
+    let r = f
+        .window()
+        .ok("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(r["truncated"], true);
+    assert_eq!(r["bodyBytes"], 1024);
+    assert_eq!(r["maxBody"], 1024);
+    assert_eq!(r["body"].as_str().unwrap().len(), 1024);
+}
+
+/// 6. 리다이렉트는 따른다 — `# @no-redirect` 면 3xx 를 그대로.
+#[tokio::test]
+async fn redirects_are_followed_unless_the_request_says_no_redirect() {
+    let server = Server::start(|raw| {
+        Some(if raw.starts_with("GET /from ") {
+            reply("302 Found", &[("Location", "/to")], b"")
+        } else {
+            reply("200 OK", &[], b"landed")
+        })
+    })
+    .await;
+    let f = Fixture::new();
+    let text = format!(
+        "GET http://{}/from\n\n###\n# @no-redirect\nGET http://{}/from\n",
+        server.addr, server.addr
+    );
+    let path = f.write("a.http", &text);
+    let mut c = f.window();
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(
+        (r["status"].clone(), r["body"].clone()),
+        (json!(200), json!("landed"))
+    );
+    assert!(r["finalUrl"].as_str().unwrap().ends_with("/to"), "{r}");
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 5, None))
+        .await;
+    assert_eq!(r["status"], 302);
+    assert_eq!(r["finalUrl"], Value::Null);
+}
+
+/// 7. 시한을 넘으면 실패(`timeout`).
+#[tokio::test]
+async fn a_request_past_its_timeout_fails() {
+    let server = Server::start(|_| None).await;
+    let f = Fixture::new();
+    let text = format!("GET http://{}/slow\n", server.addr);
+    let path = f.write("a.http", &text);
+    let mut params = f.send_params(&path, &text, 1, None);
+    params["timeoutSecs"] = json!(1);
+    let e = f.window().err("http.send", params).await;
+    assert_eq!(e.code, code_http::REQUEST_FAILED);
+    assert_eq!(e.data.as_ref().unwrap()["reason"], "timeout");
+}
+
+/// 8. 실행기 기여가 없으면(확장을 뺐다) 보내지 않는다 — `.http` 의 실행기는 확장이 건다(D88 · Q3 ①).
+#[tokio::test]
+async fn without_the_runner_contribution_nothing_is_sent() {
+    let server = Server::start(|_| Some(reply("200 OK", &[], b"ok"))).await;
+    let roots = pw_ext::builtin::roots()
+        .into_iter()
+        .filter(|r| r.display(None) != "builtin:lang-http");
+    let f = Fixture::with(
+        Arc::new(pw_ext::Registry::from_roots(&Version::new(0, 0, 0), roots)),
+        Limits::default(),
+    );
+    let text = format!("GET http://{}/x\n", server.addr);
+    let path = f.write("a.http", &text);
+    let mut c = f.window();
+    let e = c
+        .err("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(e.data.as_ref().unwrap()["reason"], "noRunner");
+    assert!(server.requests().is_empty());
+    assert_eq!(
+        c.ok("http.runners", Value::Null).await["languages"],
+        json!([])
+    );
+    // 내장 확장이 있으면 `http` 가 실행기 언어다.
+    let g = Fixture::new();
+    assert_eq!(
+        g.window().ok("http.runners", Value::Null).await["languages"],
+        json!([{ "id": "http", "linguist": "HTTP" }])
+    );
+}
+
+/// 9. TLS 검증 끄기는 사람이 그 요청에 고른 것뿐이고 응답에 실려 화면이 경고한다. 파일 밖(프로젝트 밖) 경로는 거절.
+#[tokio::test]
+async fn insecure_is_reported_back_and_paths_outside_the_project_are_refused() {
+    let server = Server::start(|_| Some(reply("200 OK", &[], b"ok"))).await;
+    let f = Fixture::new();
+    let text = format!("GET http://{}/x\n", server.addr);
+    let path = f.write("a.http", &text);
+    let mut c = f.window();
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(r["insecure"], false);
+    let mut params = f.send_params(&path, &text, 1, None);
+    params["insecure"] = json!(true);
+    let r = c.ok("http.send", params).await;
+    assert_eq!(r["insecure"], true);
+    let outside = f.tmp.path().join("elsewhere.http");
+    fs::write(&outside, &text).unwrap();
+    let e = c
+        .err("http.send", f.send_params(&outside, &text, 1, None))
+        .await;
+    assert_eq!(e.code, pw_rpc::code::INVALID_PARAMS);
+    assert_eq!(server.requests().len(), 2);
+}
+
+/// 10. `http.environments` — 이름과 파일만(값은 싣지 않는다). 가까운 폴더의 파일이 이긴다.
+#[tokio::test]
+async fn environments_list_names_and_files_without_values() {
+    let f = Fixture::new();
+    environments(&f, "127.0.0.1:1".parse().unwrap());
+    let path = f.write("api/a.http", "GET http://x\n");
+    let near = f.write("api/http-client.env.json", r#"{"local": {"a": "1"}}"#);
+    let r = f
+        .window()
+        .ok(
+            "http.environments",
+            json!({ "projectId": f.project, "path": path.display().to_string() }),
+        )
+        .await;
+    assert_eq!(r["environments"], json!(["dev", "local"]));
+    assert_eq!(r["sharedFile"], json!(near.display().to_string()));
+    assert_eq!(
+        r["privateFile"],
+        json!(
+            f.root
+                .join("http-client.private.env.json")
+                .display()
+                .to_string()
+        )
+    );
+    assert!(!r.to_string().contains(SECRET));
+}
+
+// --- 파일 읽기 ----------------------------------------------------------------------------------------------------------------
+
+#[test]
+fn blocks_split_on_separators_and_keep_their_line_ranges() {
+    let file = parse(FILE);
+    assert_eq!(file.blocks.len(), 3);
+    assert_eq!(file.vars.len(), 1);
+    // 머리 블록(변수만)은 요청이 아니다.
+    assert_eq!(
+        file.blocks[0].request.as_ref().unwrap_err().kind,
+        ParseErrorKind::NoRequest
+    );
+    let second = file.request_at(13).unwrap().as_ref().unwrap();
+    assert_eq!(
+        (second.line, second.first_line, second.last_line),
+        (9, 7, 16)
+    );
+    assert_eq!(second.method, "POST");
+    assert_eq!(second.headers.len(), 2);
+    assert!(second.handlers_skipped);
+    let first = file.request_at(3).unwrap().as_ref().unwrap();
+    assert_eq!(
+        (first.method.as_str(), first.url.as_str()),
+        ("GET", "{{base}}/first")
+    );
+    assert_eq!(first.body, None);
+}
+
+#[test]
+fn a_bare_url_is_a_get_and_continuation_lines_extend_it() {
+    let file = parse("https://example.com/a\n    ?x=1\n    &y=2\nAccept: */*\n");
+    let r = file.request_at(1).unwrap().as_ref().unwrap();
+    assert_eq!(
+        (r.method.as_str(), r.url.as_str()),
+        ("GET", "https://example.com/a?x=1&y=2")
+    );
+    assert_eq!(r.headers, [("Accept".to_owned(), "*/*".to_owned())]);
+}
+
+#[test]
+fn file_bodies_and_bad_headers_are_refused() {
+    let file = parse("POST http://x\n\n< ./secret.json\n");
+    assert_eq!(
+        file.request_at(1).unwrap().as_ref().unwrap_err().kind,
+        ParseErrorKind::ExternalBody
+    );
+    let file = parse("GET http://x\nnot a header\n");
+    assert_eq!(
+        file.request_at(1).unwrap().as_ref().unwrap_err().kind,
+        ParseErrorKind::BadHeader
+    );
+}

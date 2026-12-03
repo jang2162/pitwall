@@ -884,6 +884,18 @@ export type UnaryMethods = {
 	 */
 	"host.ping": { params: PingParams; result: Pong };
 	/**
+	 * `.http` 파일이 쓰는 환경 파일과 환경 이름(값은 싣지 않는다).
+	 */
+	"http.environments": { params: HttpEnvironmentsParams; result: HttpEnvironments };
+	/**
+	 * `http` 실행기가 걸린 언어 id.
+	 */
+	"http.runners": { params: null; result: HttpRunners };
+	/**
+	 * `.http` 파일의 요청 블록 하나를 이 Host 에서 보낸다(사람이 ▶ 을 누를 때 — 그 프로젝트 창만, 신뢰한 프로젝트만).
+	 */
+	"http.send": { params: HttpSendParams; result: HttpResponse };
+	/**
 	 * 지금 쓸 UI 언어와 그 Fluent 리소스, 등록된 언어 목록.
 	 */
 	"i18n.get": { params: null; result: I18nState };
@@ -2026,6 +2038,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"host.demoTask": {"name":"host.demoTask","kind":"stream","tier":"read","roles":["owner","mobile","readonly"],"params":"DemoTaskParams","output":"DemoTaskUpdate","doc":" 진행률을 내는 데모 작업을 띄우고 그 진행을 스트림으로 보낸다. 스트림을 취소하면 작업도 취소된다.\n Task · 이벤트 버스 · 스트림 취소가 transport 끝까지 이어지는지 확인하는 용도다.\n","mcp":null,"fileScope":false},
 	"host.info": {"name":"host.info","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"HostInfo","doc":" Host 의 종류 · 버전 · OS.\n","mcp":null,"fileScope":true},
 	"host.ping": {"name":"host.ping","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"PingParams","output":"Pong","doc":" 연결 확인. 받은 `nonce` 와 응답한 Host 의 id 를 돌려준다.\n","mcp":null,"fileScope":true},
+	"http.environments": {"name":"http.environments","kind":"unary","tier":"read","roles":["owner"],"params":"HttpEnvironmentsParams","output":"HttpEnvironments","doc":" `.http` 파일이 쓰는 환경 파일과 환경 이름(값은 싣지 않는다).\n","mcp":null,"fileScope":false},
+	"http.runners": {"name":"http.runners","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"HttpRunners","doc":" `http` 실행기가 걸린 언어 id.\n","mcp":null,"fileScope":false},
+	"http.send": {"name":"http.send","kind":"unary","tier":"exec","roles":["owner"],"params":"HttpSendParams","output":"HttpResponse","doc":" `.http` 파일의 요청 블록 하나를 이 Host 에서 보낸다(사람이 ▶ 을 누를 때 — 그 프로젝트 창만, 신뢰한 프로젝트만).\n","mcp":null,"fileScope":false},
 	"i18n.get": {"name":"i18n.get","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"I18nState","doc":" 지금 쓸 UI 언어와 그 Fluent 리소스, 등록된 언어 목록.\n","mcp":null,"fileScope":true},
 	"i18n.setLanguage": {"name":"i18n.setLanguage","kind":"unary","tier":"write","roles":["owner"],"params":"SetLanguageParams","output":"()","doc":" UI 언어 설정(전역 `settings.toml` 의 `ui.language`)을 바꾼다. 그 키만 고쳐 쓰고 설정을 다시 읽는다 — 열린 창 ·\n 메뉴는 `config.changed` 로 바뀐다. 모르는 언어면 invalid params, 파일을 고칠 수 없으면(TOML 이 깨졌다 등) 쓰지\n 않고 오류다.\n","mcp":null,"fileScope":true},
 	"index.file.symbols": {"name":"index.file.symbols","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"IndexFileSymbolsParams","output":"IndexFileSymbols","doc":" 파일 하나의 심볼(아웃라인 · 파일 구조 팝업의 대체 — 언어 서버가 없거나 준비 전 · 미신뢰일 때, M4-10). `text` 를 주면 그\n 내용을, 아니면 색인에 있는 것을(없으면 디스크에서 읽어) 쓴다.\n","mcp":null,"fileScope":false},
@@ -7453,6 +7468,93 @@ export type HostInfo = {
 	version: string,
 	os: string,
 	arch: string,
+};
+
+export type HttpEnvironments = {
+	/**  두 파일에 적힌 환경 이름(`$shared` 빼고), 이름순. */
+	environments: string[],
+	/**  쓰는 공유 환경 파일(`http-client.env.json`)의 절대 경로. 없으면 `null`. */
+	sharedFile: string | null,
+	/**  쓰는 개인 환경 파일(`http-client.private.env.json`)의 절대 경로. 없으면 `null` — 화면이 「git 에 올리지 않는다」 를 안내한다. */
+	privateFile: string | null,
+};
+
+export type HttpEnvironmentsParams = {
+	projectId: string,
+	worktree?: string | null,
+	path: string,
+};
+
+/**  응답 머리 하나. */
+export type HttpHeader = {
+	name: string,
+	value: string,
+};
+
+/**  `http.send` 의 답. */
+export type HttpResponse = {
+	/**  보낸 메서드. */
+	method: string,
+	/**  보낸 URL(변수를 푼 뒤 — 비밀은 가렸다). */
+	url: string,
+	/**  리다이렉트를 따랐으면 마지막 URL(가렸다). 아니면 `null`. */
+	finalUrl: string | null,
+	status: number,
+	/**  상태의 이유 글(`OK` 등). 모르는 코드면 `null`. */
+	reason: string | null,
+	/**  `HTTP/1.1` 등. */
+	version: string,
+	/**  받은 차례 그대로(같은 이름이 여럿일 수 있다). 값은 가렸다. */
+	headers: HttpHeader[],
+	/**  본문 글(UTF-8 로 읽힐 때만 — 가렸다). 바이너리면 `null`. */
+	body: string | null,
+	/**  본문이 UTF-8 이 아니다(글로 그리지 않는다). */
+	binary: boolean,
+	/**  읽은 본문 바이트 수(상한까지). */
+	bodyBytes: number,
+	/**  상한에서 잘랐다 — 나머지는 받지 않았다. */
+	truncated: boolean,
+	/**  읽는 상한(바이트). */
+	maxBody: number,
+	/**  첫 바이트를 보낸 때부터 본문을 다 읽을 때까지(밀리초). */
+	elapsedMs: number,
+	/**  TLS 검증을 끄고 보냈다(화면이 경고한다). */
+	insecure: boolean,
+	/**  본문 끝의 응답 처리기를 돌리지 않았다. */
+	handlersSkipped: boolean,
+};
+
+/**  실행기가 걸린 언어 하나. */
+export type HttpRunnerLanguage = {
+	/**  확장의 언어 id(`http.send` 의 `language`). */
+	id: string,
+	/**  그 언어의 Linguist 이름(에디터의 문서 언어와 견준다). */
+	linguist: string,
+};
+
+export type HttpRunners = {
+	/**  `http` 실행기가 걸린 언어. */
+	languages: HttpRunnerLanguage[],
+};
+
+export type HttpSendParams = {
+	projectId: string,
+	/**  창의 활성 워크트리 꼭대기(`ActiveWorktree.top`). 있으면 `path` 가 그 워크트리 안이어야 한다. */
+	worktree?: string | null,
+	/**  `.http` 파일의 절대 경로(이 Host 의 경로). 환경 파일을 그 폴더에서 프로젝트 루트까지 찾는다. */
+	path: string,
+	/**  문서의 언어 id(에디터가 판별한 것). 그 언어에 실행기 기여가 있어야 보낸다. */
+	language: string,
+	/**  에디터의 글(저장 전 편집 포함). */
+	text: string,
+	/**  보낼 블록 안의 줄(1부터) — 그 블록 하나만 보낸다. */
+	line: number,
+	/**  환경 이름. 없으면 `$shared` 만. */
+	environment?: string | null,
+	/**  TLS 인증서 검증을 끈다(사람이 고른 것 — 응답의 `insecure` 로 화면이 경고한다). */
+	insecure?: boolean,
+	/**  시한(초, 1 ~ 300). 없으면 30. */
+	timeoutSecs?: number | null,
 };
 
 /**  `git.diff` 의 hunk 하나와 그 안에서 고른 줄. */

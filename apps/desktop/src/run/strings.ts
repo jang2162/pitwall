@@ -7,6 +7,7 @@ import type { RunExit, RunState } from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../i18n/localization";
+import { formatBytes, type HttpStrings } from "../http/http-runner";
 import { agentLine } from "../mcp/agent-text";
 
 /**
@@ -221,6 +222,26 @@ export function runStrings(t: Translate) {
       deleteFailed: (message: string) => t("run-editor-delete-failed", { message }),
       kept: t("run-editor-kept"),
     },
+    /** `.http` 의 ▶ 거터 · 응답 패널(19-v1-plan V1-26). */
+    http: {
+      send: (machine: string) => t("http-send", { machine }),
+      sendsFrom: (machine: string) => t("http-sends-from", { machine }),
+      environment: t("http-environment"),
+      noEnvironment: t("http-no-environment"),
+      insecure: t("http-insecure"),
+      insecureWarning: t("http-insecure-warning"),
+      privateHint: t("http-private-hint"),
+      idle: t("http-idle"),
+      sending: t("http-sending"),
+      failed: (message: string) => t("http-failed", { message }),
+      elapsed: (ms: number) => t("http-elapsed", { ms }),
+      size: (bytes: number) => formatBytes(bytes),
+      truncated: (limit: string) => t("http-truncated", { limit }),
+      binary: (size: string) => t("http-binary", { size }),
+      handlersSkipped: t("http-handlers-skipped"),
+      body: t("http-body"),
+      headers: t("http-headers"),
+    } satisfies HttpStrings,
     /** 설정 창 「실행」 페이지(M6-07 ③). */
     settings: {
       title: t("run-settings-title"),

@@ -159,6 +159,7 @@ import { DebugFeature } from "../debug/debug-feature";
 import { ElsewhereDebugFeature } from "../debug/elsewhere-sessions";
 import { DebugToolWindow } from "../debug/debug-tool-window";
 import { RunFeature } from "../run/run-feature";
+import { HttpFeature } from "../http/http-feature";
 import { RunPickerFeature } from "../run/run-picker";
 import { windowRuns } from "../run/run-tabs";
 import { RunToolWindow } from "../run/run-tool-window";
@@ -1283,6 +1284,8 @@ function ProjectWindowBody({
                     {/* 실행 · 터미널은 머신마다 자기 연결로 붙는다 — 활성 체크아웃이 바뀌어도 다시 그리지 않는다(M7-14). */}
                     {/* 원격만인 묶음 창도 붙는다 — 그 창의 실행은 모두 다른 머신의 것이다(실기 F-3). */}
                     <RunFeature projectId={projectId} />
+                    {/* `.http` 의 ▶ — 문서의 머신 연결로 보낸다(19-v1-plan V1-26). */}
+                    <HttpFeature projectId={projectId} />
                     {/* 창에서 걷힌 다른 머신의 디버그 세션 — 활성 체크아웃이 바뀌어도 남는다(M7-28). */}
                     <ElsewhereDebugFeature />
                     <TerminalFeature api={api} />

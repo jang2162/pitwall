@@ -17,6 +17,7 @@ use pw_diag as _;
 use pw_ext as _;
 use pw_fs as _;
 use pw_git as _;
+use pw_http as _;
 use pw_i18n as _;
 use pw_index as _;
 use pw_lang as _;

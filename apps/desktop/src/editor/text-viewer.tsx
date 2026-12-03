@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { debugEditorHost } from "../debug/editor-host";
+import { httpEditorHost } from "../http/editor-host";
 import { gitGutterHost } from "../git/gutter/host-store";
 import { type LspDocument, lspEligible } from "../lsp/lsp-sessions";
 import { machineOf } from "../checkout/checkout";
@@ -95,6 +96,11 @@ function useFeatureContext(
     () => (debugHost && fileTab ? { host: debugHost, worktree } : undefined),
     [debugHost, fileTab, worktree],
   );
+  const httpHost = httpEditorHost((s) => s.host);
+  const http = useMemo(
+    () => (httpHost && fileTab ? { host: httpHost, worktree } : undefined),
+    [httpHost, fileTab, worktree],
+  );
   return useMemo(
     () =>
       live && judgment && readOnly !== undefined
@@ -113,6 +119,7 @@ function useFeatureContext(
             ...(git && { git }),
             ...(lsp && { lsp }),
             ...(debug && { debug }),
+            ...(http && { http }),
           }
         : undefined,
     [
@@ -129,6 +136,7 @@ function useFeatureContext(
       git,
       lsp,
       debug,
+      http,
     ],
   );
 }
