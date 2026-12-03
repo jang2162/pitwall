@@ -14,7 +14,7 @@
 //! 1. 승인 표 없이 오면 **아무것도 쓰지 않고**(`.pitwall/.gitignore` 줄도) 계획을 만든다: 쓸 파일 · 그 키의 바꾸기 전 값과 뒤 값 ·
 //!    파일 앞뒤 내용(diff). 해시는 파일의 앞 내용을 덮는다. 이미 그 값이면 승인을 묻지 않고 `changed: false` 로 돌아온다.
 //! 2. 승인 표가 맞으면 계획 때 만든 내용 그대로 쓴다([`write::apply_planned`]) — 그 사이 파일이 바뀌었으면 쓰지 않고
-//!   `PERMISSION_DENIED`(`planChanged`).
+//!    `PERMISSION_DENIED`(`planChanged`).
 //!
 //! `shared` 는 저장소에 커밋되는 파일이라 계획에 그 표시를 두고 `auto_approve` · 세션 허용을 쓰지 않는다 — 늘 사람에게 묻는다
 //! (V1-22 메인 판정 2026-12-03).
