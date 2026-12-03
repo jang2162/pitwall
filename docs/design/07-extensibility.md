@@ -167,7 +167,8 @@ dir = "i18n/ko"                             # 그 언어의 Fluent 리소스(.ft
 | 언어 주입 규칙 | 코드 안 SQL/정규식/HTML 하이라이트 | 없음 |
 
 - 기본 언어도 모두 이 구조의 "내장 확장"으로 제공 → 언어 추가 시 코어 수정 불필요
-- 내장 언어(결정 M1-D3 의 19개)는 `extensions/lang-<문법>/` 이다. 문법은 앱에 네이티브로 링크한다(결정 M1-D2 의 되돌림 — 12-m1-plan.md §4): 문법 크레이트(crates.io, Kotlin 은 고정 커밋의 git 의존성)와 저장소에 넣은 C 소스(Dockerfile, `crates/pw-syntax/grammars/`)다. 강조 쿼리는 원본 저장소의 고정 커밋에서 이어 붙인 생성물이라 저장소에 커밋하고, 출처표 `scripts/grammars.toml`(저장소 · 태그 · 커밋 · 크레이트 판본 · 라이선스 · 해시)을 고쳐 `mise run grammars` 로 다시 만든다 — `mise run lint` 가 커밋된 파일과 출처표의 해시, 크레이트 판본과 `Cargo.lock` 을 견준다(CONTRIBUTING.md 「tree-sitter 문법」). JSON 확장은 같은 문법으로 Linguist 「JSON with Comments」 도 기여한다
+- 내장 언어(결정 M1-D3 의 19개와 `.http` 의 HTTP — 19-v1-plan V1-25)는 `extensions/lang-<문법>/` 이다. 문법은 앱에 네이티브로 링크한다(결정 M1-D2 의 되돌림 — 12-m1-plan.md §4): 문법 크레이트(crates.io, Kotlin 은 고정 커밋의 git 의존성)와 저장소에 넣은 C 소스(Dockerfile · HTTP, `crates/pw-syntax/grammars/`)다. 강조 쿼리는 원본 저장소의 고정 커밋에서 이어 붙인 생성물이라 저장소에 커밋하고, 출처표 `scripts/grammars.toml`(저장소 · 태그 · 커밋 · 크레이트 판본 · 라이선스 · 해시)을 고쳐 `mise run grammars` 로 다시 만든다 — `mise run lint` 가 커밋된 파일과 출처표의 해시, 크레이트 판본과 `Cargo.lock` 을 견준다(CONTRIBUTING.md 「tree-sitter 문법」). JSON 확장은 같은 문법으로 Linguist 「JSON with Comments」 도 기여한다
+- **HTTP(`.http`, D88 — 19-v1-plan V1-25)**: 내장 확장 `extensions/lang-http`, 문법은 rest-nvim/tree-sitter-http(MIT)의 C 소스, 강조 전용(Relay 에 들지 않는다 — `pw-syntax` 의 `highlight-grammars`). 판별은 Linguist 의 「HTTP」(`.http`)다. **`.rest` 는 Linguist 에서 reStructuredText** 이고 확장이 기여한 확장자는 Linguist 가 판정하지 못한 파일에만 쓰이므로(§4.3 판별 순서 5) HTTP 로 판별되지 않는다 — 사람이 설정 `[languages.mapping] "*.rest" = "HTTP"` 로 바꾼다. 원본 강조 쿼리는 본문을 언어 주입으로 칠하는데 주입이 없으므로, 머리 값 · 본문 · 변수 참조를 칠하는 보충 쿼리(`scripts/queries/http/highlights.scm`)를 원본 뒤에 잇는다 — 본문은 한 토큰(`markup.raw`)이다
 - 구문 분석은 Host 의 `pw-syntax` 가 한다: 문서 세션 RPC(`syntax.open` · `syntax.edit` · `syntax.highlights` · `syntax.close`, 위치는 UTF-16)로 텍스트와 편집을 받아 증분 파싱하고, 요청한 범위의 구문 토큰 구간만 돌려준다. 언어 주입(`injections.scm`)은 아직 없다 — 주입될 자리(HTML 의 `<script>`, Markdown 의 코드 블록 · 인라인)는 바깥 문법의 강조만 받는다
 - 한 문서가 서비스를 붙잡지 않게 하는 상한(`crates/pw-syntax/src/service.rs` 머리 주석이 정본):
   - **크기:** 결정 M1-D9 의 「편집 + 강조」 범위(5 MiB 이하, 1만 자 넘는 줄 없음)를 서버가 지킨다. 넘는 문서는 열지 않고, 편집으로 넘어가면 그 문서의 강조를 끈다. 끈 까닭은 결과의 `off`(`tooLarge` · `longLine` · `timedOut` · `failed`)로 알리고, 끈 문서는 다시 열기 전까지 강조하지 않는다
@@ -179,7 +180,7 @@ dir = "i18n/ko"                             # 그 언어의 Fluent 리소스(.ft
 
 - 지금 앱은 문법 WASM 을 올리지 않는다 — 내장 문법은 네이티브이고, WASM 경로는 `pw-syntax` 의 `wasm` 기능(시험만 켠다)에 남겨 둔 외부 확장(M8)용이다. 아래는 그 경로를 켤 때의 경계다
 - **문법 WASM 의 실행 시간에는 상한이 없다.** 파싱의 진행 콜백은 WASM 호출(렉서 · 외부 스캐너) 안쪽을 끊지 못한다. wasmtime 의 epoch · fuel 은 tree-sitter(0.27)가 막는다 — `ts_wasm_store_new` 가 wasmtime `Store` 를 안에서 만들고 곧바로 stdlib 초기화 WASM 을 부르는데, 새 `Store` 의 epoch 시한 · fuel 은 0 이라 엔진에 켜는 순간 저장소 생성이 trap 으로 실패하고, `Store` 를 밖으로 내주는 API 도 없다. 무한 루프 문법 하나가 그 문법의 파서 잠금을 영영 쥐고 CPU 코어 하나를 계속 먹는다
-- 그래서 **문법은 내장 확장의 것만 받는다**(§2 「레지스트리」 「내용」 행). 내장 문법 19개는 앱에 링크한 네이티브 문법이고 출처 · 커밋 · 판본이 고정돼 있다(`scripts/grammars.toml`). 외부 확장이 문법을 기여하기 전(설치 흐름 §6 · M8)에 upstream API 나 tree-sitter 패치로 저장소에 epoch 시한을 걸 수 있게 해 이 제한을 푼다
+- 그래서 **문법은 내장 확장의 것만 받는다**(§2 「레지스트리」 「내용」 행). 내장 문법 20개는 앱에 링크한 네이티브 문법이고 출처 · 커밋 · 판본이 고정돼 있다(`scripts/grammars.toml`). 외부 확장이 문법을 기여하기 전(설치 흐름 §6 · M8)에 upstream API 나 tree-sitter 패치로 저장소에 epoch 시한을 걸 수 있게 해 이 제한을 푼다
 - 그 밖의 경계: 문법 WASM 의 import 는 tree-sitter 가 주는 `env.*`(메모리 · 문자열 함수 · 렉서 콜백)뿐이라 파일 · 네트워크 · WASI 가 없다. WASM trap 은 그 파싱의 실패(`failed`)로 끝나고 프로세스를 죽이지 않는다. 저장소 하나의 선형 메모리 상한은 128 MiB 다(tree-sitter `wasm_store.c`) — 문법마다 저장소가 따로라 한 문법이 다른 문법의 메모리를 건드리지 못한다
 
 ### 4.3 언어 판별 — GitHub Linguist 데이터 (D28)

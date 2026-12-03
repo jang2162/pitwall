@@ -346,6 +346,8 @@ Orca는 작업마다 별도 `git worktree` 디렉터리를 만들기 때문에, 
 | F13-7 | 확장 관리 UI, 로컬/Git URL 설치, 개발 모드 핫 리로드 | P1 |
 | F13-8 | UI 패널 확장 (격리 웹뷰), 공개 레지스트리 | P2 (v2) |
 
+`.http` 언어(D88 — 19-v1-plan V1-25)는 내장 언어 확장 `lang-http` 다. `.http` 파일만 HTTP 로 판별한다 — `.rest` 는 Linguist(GitHub)와 같이 reStructuredText 이고, 사람이 설정 `[languages.mapping] "*.rest" = "HTTP"` 로 바꿀 수 있다(07 §4.2). 요청 보내기 · 기능 행은 V1-26 · V1-27.
+
 ## 기본 레이아웃
 
 > 화면별 상세 와이어프레임은 [10-ui.md](10-ui.md) §2
