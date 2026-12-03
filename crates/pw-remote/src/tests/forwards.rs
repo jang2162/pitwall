@@ -546,28 +546,32 @@ async fn a_disconnect_between_the_check_and_the_insert_still_closes_the_forward(
     port_is_free(port).await;
 }
 
-/// 19-v1-plan V1-07 · G3: 붙은 뒤 설정에 포워딩을 더하면(`config.changed`) 다음 붙음 없이 곧바로 듣는다.
+/// 19-v1-plan V1-07 · G3: 붙은 뒤 설정에 포워딩을 더하면(`config.changed`) 다음 붙음 없이 곧바로 듣는다. 붙을 때의 열기가 끝난
+/// 것(첫 포워딩이 목록에 있음)을 본 뒤에 더한다 — 그 열기가 늦게 돌아 더한 것을 집어 가면 감시가 없어도 통과하므로.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_forward_added_to_the_settings_opens_on_the_current_link() {
     let s = setup();
     let echo = echo_server().await;
-    let port = free_port().await;
-    let _use = s.remote.hold("mini").unwrap();
-    until(&s.remote, connected).await;
-    assert!(s.remote.forwards(None).is_empty());
-    *lock(&s.fake.port_forwards) = vec![ForwardSetting {
-        local_port: port,
+    let (first, added) = (free_port().await, free_port().await);
+    let setting = |local_port| ForwardSetting {
+        local_port,
         remote_port: echo,
         remote_host: None,
         local_host: None,
-    }];
+    };
+    *lock(&s.fake.port_forwards) = vec![setting(first)];
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    forwards_until(&s.remote, |f| f.len() == 1).await;
+    *lock(&s.fake.port_forwards) = vec![setting(first), setting(added)];
     s.bus
         .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
         .unwrap();
-    let list = forwards_until(&s.remote, |f| f.len() == 1).await;
-    assert_eq!(list[0].origin, RemoteForwardOrigin::Settings);
-    assert_eq!(list[0].state, RemoteForwardState::Listening);
-    assert_eq!(round_trip(port, b"now").await, b"now");
+    let list = forwards_until(&s.remote, |f| f.len() == 2).await;
+    assert_eq!(list[1].local_port, added);
+    assert_eq!(list[1].origin, RemoteForwardOrigin::Settings);
+    assert_eq!(list[1].state, RemoteForwardState::Listening);
+    assert_eq!(round_trip(added, b"now").await, b"now");
     assert_eq!(
         s.fake.connects.load(Ordering::SeqCst),
         1,
@@ -578,7 +582,7 @@ async fn a_forward_added_to_the_settings_opens_on_the_current_link() {
         .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(s.remote.forwards(None).len(), 1);
+    assert_eq!(s.remote.forwards(None).len(), 2);
 }
 
 /// 19-v1-plan V1-07: 목록의 줄마다 이은 연결 수 · 두 방향 바이트. 연결 하나(5 바이트를 보내고 돌려받음) 뒤 1 · 10.
