@@ -487,7 +487,7 @@ fn a_star_does_not_take_a_fixed_key_name() {
         .unwrap();
 }
 
-/// 공유 파일이 링크면(또는 `.pitwall` 이 프로젝트 밖으로 풀리면) 쓰지 않는다(리뷰 F2).
+/// 공유 파일이 링크면, 또는 `.pitwall` 이 프로젝트 밖으로 풀리면 쓰지 않는다(리뷰 F2).
 #[cfg(unix)]
 #[test]
 fn a_linked_shared_file_is_not_written() {
@@ -502,6 +502,17 @@ fn a_linked_shared_file_is_not_written() {
         .unwrap_err();
     assert_eq!(e.code, code::CONFLICT, "{e:?}");
     assert_eq!(read(&outside), "schema = 1\n");
+
+    // `.pitwall` 폴더 자체가 프로젝트 밖을 가리키는 링크 — 파일은 링크가 아니라 `write_key` 의 링크 거절로는 막히지 않는다.
+    let g = fixture(ConfigMode::Repository);
+    let elsewhere = g._tmp.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, g.root.join(PROJECT_DIR)).unwrap();
+    let e = g
+        .set(ConfigScope::Shared, "sample.count", Some(json!(4)))
+        .unwrap_err();
+    assert_eq!(e.code, code::CONFLICT, "{e:?}");
+    assert!(!elsewhere.join("project.toml").exists());
 }
 
 /// git 이 추적하는 `project.local.toml` 은 개인 설정이 아니라 쓰지 않는다(리뷰 F2).

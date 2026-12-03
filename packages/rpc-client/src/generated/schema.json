@@ -1643,6 +1643,9 @@
               "layers": {
                 "$ref": "#/$defs/KeyLayers"
               },
+              "remoteWritable": {
+                "type": "boolean"
+              },
               "scope": {
                 "$ref": "#/$defs/KeyScope"
               },
@@ -1665,6 +1668,7 @@
               "description",
               "secret",
               "agentWritable",
+              "remoteWritable",
               "sync"
             ],
             "type": "object"

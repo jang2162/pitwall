@@ -11521,6 +11521,7 @@ export type SettingKeyInfo = {
 	description: KeyDescription,
 	secret: boolean,
 	agentWritable: boolean,
+	remoteWritable: boolean,
 	sync: KeySync,
 };
 
