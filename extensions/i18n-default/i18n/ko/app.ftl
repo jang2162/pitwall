@@ -450,6 +450,8 @@ checkout-add-no-common = { $machine } 의 체크아웃과 공통 커밋이 없�
 checkout-add-shallow = 얕은 클론이라 { $machine } 의 체크아웃과 같은 저장소인지 알 수 없다 — 더 깊이 가져온 뒤 다시 한다
 checkout-add-other-bundle = 그 체크아웃은 이미 다른 프로젝트에 묶여 있다
 checkout-add-changed = 확인하는 사이 프로젝트의 체크아웃이 바뀌었다 — 다시 추가한다
+# $machine: 그 머신 이름 — 개인 전용 프로젝트인데 그 머신의 Pitwall 이 개인 전용으로 만들지 못한다(결정 D87)
+checkout-add-config-mode = 이 프로젝트는 설정을 저장소 밖에 둔다(개인 전용) — { $machine } 의 Pitwall 은 그렇게 만들지 못하는 옛 판이다. 업데이트한 뒤 다시 한다
 # $seconds: 시간 상한(초)
 checkout-add-timed-out = { $seconds }초 안에 같은 저장소인지 확인하지 못해 멈췄다. 역사가 아주 크거나 그 머신이 느리다 — 다시 해 본다
 checkout-add-cancelled = 추가를 취소했다

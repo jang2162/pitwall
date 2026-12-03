@@ -28,6 +28,8 @@ struct FakeMachine {
     large: bool,
     gate: Option<Arc<tokio::sync::Barrier>>,
     registers: AtomicUsize,
+    /// 설정 모드를 모르는 옛 Host 인 척한다(결정 D87).
+    old_host: std::sync::atomic::AtomicBool,
 }
 
 impl BundleMachine for FakeMachine {
@@ -51,13 +53,27 @@ impl BundleMachine for FakeMachine {
             self.inner.reaches_files(path, limit)
         }
     }
-    fn register<'a>(&'a self, path: &'a str) -> MachineFuture<'a, String> {
+    fn register<'a>(
+        &'a self,
+        path: &'a str,
+        mode: crate::registry::ConfigMode,
+    ) -> MachineFuture<'a, super::add::Registered> {
         Box::pin(async move {
             self.registers.fetch_add(1, Ordering::SeqCst);
             if let Some(gate) = &self.gate {
                 let _ = tokio::time::timeout(Duration::from_secs(1), gate.wait()).await;
             }
-            self.inner.register(path).await
+            let mut made = self.inner.register(path, mode).await?;
+            // 설정 모드를 모르는 옛 Host 흉내 — 모드를 무시하고 기본으로 만들고 알리지 않는다.
+            if self.old_host.load(Ordering::SeqCst) {
+                self.inner.unregister(&made.project_id).await?;
+                made = self
+                    .inner
+                    .register(path, crate::registry::ConfigMode::default())
+                    .await?;
+                made.config_mode = None;
+            }
+            Ok(made)
         })
     }
     fn unregister<'a>(&'a self, project_id: &'a str) -> MachineFuture<'a, ()> {
@@ -109,6 +125,7 @@ impl Fixture {
                 large,
                 gate: gate.clone(),
                 registers: AtomicUsize::new(0),
+                old_host: std::sync::atomic::AtomicBool::new(false),
             })
         };
         let fakes = HashMap::from([(MINI.to_owned(), fake(&mini)), (PC.to_owned(), fake(&pc))]);
@@ -1002,7 +1019,11 @@ impl BundleMachine for Hanging {
     fn reaches_files<'a>(&'a self, _: &'a str, _: u64) -> MachineFuture<'a, bool> {
         Box::pin(async { Ok(false) })
     }
-    fn register<'a>(&'a self, _: &'a str) -> MachineFuture<'a, String> {
+    fn register<'a>(
+        &'a self,
+        _: &'a str,
+        _: crate::registry::ConfigMode,
+    ) -> MachineFuture<'a, super::add::Registered> {
         Box::pin(async { panic!("a judgement that never ends must not register") })
     }
     fn unregister<'a>(&'a self, _: &'a str) -> MachineFuture<'a, ()> {
@@ -1388,4 +1409,96 @@ async fn a_refusal_from_that_machines_host_keeps_its_reason() {
     assert_eq!(data["reason"], "machineRefused", "{shown:?}");
     assert_eq!(data["machine"], MINI);
     assert!(shown.message.contains("must be absolute"), "{shown:?}");
+}
+
+/// 개인 전용으로 바꾼 로컬 프로젝트(`p`)와 그 저장소의 MINI 클론.
+fn personal_with_clone(f: &Fixture) -> (Project, PathBuf) {
+    let local = f.repo("local/app", "one");
+    let p = f.project(&f.desktop, &local);
+    f.desktop
+        .update(
+            &p.id,
+            crate::registry::ProjectPatch {
+                config_mode: Some(crate::registry::ConfigMode::Personal),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let remote = f.clone(&local, "mini/app", None);
+    (p, remote)
+}
+
+/// 결정 D87(실기 3회차 O-15): 개인 전용 묶음에 더한 원격 체크아웃은 그 머신에서도 개인 전용으로 등록된다 — 저장소 `.pitwall/` 을
+/// 읽지 않는다.
+#[tokio::test]
+async fn a_checkout_added_to_a_personal_bundle_is_registered_personal_on_that_machine() {
+    let f = Fixture::new();
+    let (p, remote) = personal_with_clone(&f);
+    added(f.add(AddTo::Bundle(&p.id), MINI, &remote).await);
+    let registered = f.mini.list().unwrap();
+    assert_eq!(registered.len(), 1);
+    assert_eq!(
+        registered[0].config_mode,
+        crate::registry::ConfigMode::Personal
+    );
+}
+
+/// D87: 그 머신에 이미 있던 프로젝트는 묶음에 들어도 모드를 바꾸지 않는다(화면이 다른 모드를 알린다).
+#[tokio::test]
+async fn an_existing_project_on_that_machine_keeps_its_mode() {
+    let f = Fixture::new();
+    let (p, remote) = personal_with_clone(&f);
+    let before = f.project(&f.mini, &remote);
+    assert_eq!(before.config_mode, crate::registry::ConfigMode::Repository);
+    added(f.add(AddTo::Bundle(&p.id), MINI, &remote).await);
+    assert_eq!(
+        f.mini.get(&before.id).unwrap().config_mode,
+        crate::registry::ConfigMode::Repository
+    );
+}
+
+/// D87: 설정 모드를 모르는 옛 Host 는 기본(저장소)으로 만든다 — 개인 전용 묶음이면 그 등록을 되돌리고 더하지 않는다.
+#[tokio::test]
+async fn an_old_host_that_cannot_make_a_personal_project_is_refused() {
+    let f = Fixture::new();
+    let (p, remote) = personal_with_clone(&f);
+    f.fakes[MINI].old_host.store(true, Ordering::SeqCst);
+    let outcome = f.add(AddTo::Bundle(&p.id), MINI, &remote).await;
+    assert_eq!(
+        outcome,
+        AddMemberOutcome::Rejected {
+            reason: AddMemberRejection::ConfigModeUnsupported {
+                machine: MINI.to_owned()
+            }
+        }
+    );
+    assert!(
+        f.mini.list().unwrap().is_empty(),
+        "the registration was undone"
+    );
+}
+
+/// D87: 다른 머신의 Host(`machine.register` RPC)를 지나도 개인 전용으로 등록된다 — 모드가 와이어로 간다.
+#[tokio::test]
+async fn a_personal_mode_reaches_the_machine_behind_a_host() {
+    use crate::LocalHost;
+    let f = Fixture::new();
+    let mini_host: Arc<dyn crate::Host> = Arc::new(LocalHost::with_config(
+        "mini",
+        AppPaths::under(&f.base.join("mini-app")),
+    ));
+    let behind = Arc::new(machine::HostMachine::new(MINI, mini_host));
+    f.desktop
+        .set_remote_machines(Arc::new(Remotes(HashMap::from([(
+            MINI.to_owned(),
+            behind as Arc<dyn BundleMachine>,
+        )]))));
+    let (p, remote) = personal_with_clone(&f);
+    added(f.add(AddTo::Bundle(&p.id), MINI, &remote).await);
+    let registered = f.mini.list().unwrap();
+    assert_eq!(registered.len(), 1);
+    assert_eq!(
+        registered[0].config_mode,
+        crate::registry::ConfigMode::Personal
+    );
 }

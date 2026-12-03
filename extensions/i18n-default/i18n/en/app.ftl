@@ -453,6 +453,8 @@ checkout-add-no-common = It shares no commit with the checkout on { $machine } �
 checkout-add-shallow = It is a shallow clone, so Pitwall cannot tell whether it matches the checkout on { $machine } — fetch deeper and try again
 checkout-add-other-bundle = That checkout already belongs to another project
 checkout-add-changed = The project's checkouts changed while checking — add it again
+# $machine: that machine's name — this project is Personal only and that machine's Pitwall cannot make it so (decision D87)
+checkout-add-config-mode = This project keeps its settings outside the repository (Personal only), and the Pitwall on { $machine } is too old to do the same — update it and try again
 # $seconds: the time limit in seconds
 checkout-add-timed-out = Stopped: Pitwall could not tell within { $seconds } seconds whether it is the same repository. The history is very large or the machine is slow — try again
 checkout-add-cancelled = Adding was cancelled

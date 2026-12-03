@@ -105,6 +105,8 @@ const fake = vi.hoisted(() => ({
   miniLeft: false,
   /** 참이면 `bundle.list` 가 실패한다. */
   bundleFails: false,
+  /** 머신 → 그 머신 프로젝트의 설정 모드(`project.get` · `run.config.list`). */
+  modes: new Map<string, string>(),
   /** 답을 기다리는 `git.pull`(머신 · 요청 id · 답하기). */
   pulls: [] as { machine: string; id: number; reply(result: unknown): void }[],
 }));
@@ -201,7 +203,7 @@ vi.mock("../tauri-transport", async () => {
               roots: ["/work/demo"],
               favorite: false,
               tags: [],
-              configMode: "repository",
+              configMode: fake.modes.get(machine) ?? "repository",
               slug: "demo",
               createdAt: 1,
               openedAt: null,
@@ -444,7 +446,10 @@ vi.mock("../tauri-transport", async () => {
             fake.pulls.push({ machine, id: m.id!, reply });
             return;
           case "run.config.list":
-            return reply(LIST_OF(machine));
+            return reply({
+              ...LIST_OF(machine),
+              configMode: fake.modes.get(machine) ?? "repository",
+            });
           case "run.list":
             return reply({ runs: fake.runs.get(machine)!.filter((r) => r.projectId === project) });
           case "run.start": {
@@ -634,6 +639,7 @@ beforeEach(() => {
   fake.pulls = [];
   fake.miniLeft = false;
   fake.bundleFails = false;
+  fake.modes = new Map();
   activeWorktreeStore.setState({ top: undefined });
   terminalTarget().setState({ chosen: undefined });
   runTarget().setState({ chosen: undefined });
@@ -1796,6 +1802,32 @@ it("names the agent's client on another machine's run tab, with hidden character
   const title = runTabs()[0]!.getAttribute("title")!;
   expect(title).toContain("에이전트가 띄움(e2e⟨U+202E⟩m7c 0.1)");
   expect(title).not.toContain("\u202E");
+});
+
+// 결정 D87(실기 3회차 O-15): 그 머신에 이미 있던 프로젝트를 더한 멤버는 모드가 다를 수 있다 — 실행 선택기가 알린다. 같으면 없다.
+it("says when another machine's checkout reads the repository's settings while this project is Personal only", async () => {
+  fake.modes.set("local", "personal");
+  await mount();
+  await choose("run-target", REMOTE_MAIN);
+  await vi.waitFor(() => expect(byTestId("run-picker")?.textContent).toContain("Dev (mini)"));
+  await click(byTestId("run-picker"));
+  const note = await vi.waitFor(() => {
+    const n = byTestId("run-config-mode-differs");
+    expect(n).not.toBeNull();
+    return n!;
+  });
+  expect(note.textContent).toBe(
+    "mini 의 이 체크아웃은 저장소 설정(.pitwall/)을 읽는다 — 이 컴퓨터의 프로젝트는 개인 전용이다.",
+  );
+});
+
+it("says nothing about the settings mode when the machines agree", async () => {
+  await mount();
+  await choose("run-target", REMOTE_MAIN);
+  await vi.waitFor(() => expect(byTestId("run-picker")?.textContent).toContain("Dev (mini)"));
+  await click(byTestId("run-picker"));
+  await settle();
+  expect(byTestId("run-config-mode-differs")).toBeNull();
 });
 
 /** 그 머신 연결의 그 토픽 구독에 이벤트를 보낸다. */

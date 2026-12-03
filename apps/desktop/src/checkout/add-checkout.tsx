@@ -82,6 +82,8 @@ export function addOutcomeText(
           return T.otherBundle;
         case "bundleChanged":
           return T.changed;
+        case "configModeUnsupported":
+          return T.configMode(name(r.machine));
       }
     })();
     return { kind: "refused", text };

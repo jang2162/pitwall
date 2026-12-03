@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use super::history::{self, HistoryBottoms};
 use super::{Attached, LOCAL_MACHINE, ProjectBundle};
-use crate::registry::{NewProject, Registry, RegistryError};
+use crate::registry::{ConfigMode, NewProject, Registry, RegistryError};
 
 /// 이 수 이상의 파일이 있는 원격 경로는 경고한다(F9-10).
 pub const LARGE_DIRECTORY_FILES: u64 = 100_000;
@@ -98,10 +98,17 @@ pub trait BundleMachine: Send + Sync {
     ) -> MachineFuture<'a, Vec<String>>;
     /// `path` 아래 파일이 `limit` 개 이상인가(`.git` 은 세지 않는다).
     fn reaches_files<'a>(&'a self, path: &'a str, limit: u64) -> MachineFuture<'a, bool>;
-    /// 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 만들고 id 를 돌려준다.
-    fn register<'a>(&'a self, path: &'a str) -> MachineFuture<'a, String>;
+    /// 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 `mode`(설정 모드 — 묶음 로컬 멤버의 것, 결정 D87)로 만든다.
+    fn register<'a>(&'a self, path: &'a str, mode: ConfigMode) -> MachineFuture<'a, Registered>;
     /// [`Self::register`] 로 만든 프로젝트를 지운다 — 붙이기가 거절돼 그 등록을 되돌릴 때만 부른다(폴더는 건드리지 않는다).
     fn unregister<'a>(&'a self, project_id: &'a str) -> MachineFuture<'a, ()>;
+}
+
+/// [`BundleMachine::register`] 의 결과: 만든 프로젝트와 그 머신이 알린 설정 모드(모드를 모르는 옛 Host 는 알리지 않는다 — `None`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Registered {
+    pub project_id: String,
+    pub config_mode: Option<ConfigMode>,
 }
 
 /// 다른 머신들. 링크가 생기는 행이 구현해 [`Registry::set_remote_machines`] 로 넣는다.
@@ -183,6 +190,8 @@ pub enum AddMemberRejection {
     InOtherBundle { bundle_id: String },
     /// 판정하는 사이 묶음이 바뀌었다(다른 더하기가 먼저 끝났다). 묶음을 다시 읽고 다시 더한다. `bundleId` 는 지금 그 묶음.
     BundleChanged { bundle_id: String },
+    /// 그 머신이 프로젝트를 묶음의 설정 모드(개인 전용)로 만들지 못했다 — 설정 모드를 모르는 옛 Pitwall 이다(결정 D87). 등록은 되돌렸다.
+    ConfigModeUnsupported { machine: String },
 }
 
 /// 「체크아웃 추가」 의 결과.
@@ -444,7 +453,27 @@ async fn attach(
     let registered = facts.project.is_none();
     let project_id = match facts.project.clone() {
         Some(id) => id,
-        None => target.register(&facts.path).await?,
+        None => {
+            // 새로 등록하는 멤버는 묶음 로컬 멤버의 설정 모드로 만든다(결정 D87 — 개인 전용 묶음의 원격도 저장소 `.pitwall/` 을 읽지
+            // 않는다). 이미 그 머신에 있는 프로젝트는 바꾸지 않는다.
+            let mode = match bundle.as_ref().and_then(|b| b.local_project()) {
+                Some(local) => {
+                    let local = local.to_owned();
+                    blocking(registry, move |r| Ok(r.get(&local)?.config_mode)).await?
+                }
+                None => ConfigMode::default(),
+            };
+            let made = target.register(&facts.path, mode).await?;
+            // 모드를 모르는 그 머신(옛 Host)은 기본 모드로 만든다 — 개인 전용을 청했는데 그렇게 만들지 못했으면 되돌리고 더하지 않는다
+            // (사람이 저장소 밖에 두기로 한 설정 대신 저장소 설정을 읽는 멤버가 조용히 생기지 않게).
+            if made.config_mode.unwrap_or_default() != mode {
+                target.unregister(&made.project_id).await?;
+                return Ok(rejected(AddMemberRejection::ConfigModeUnsupported {
+                    machine: machine.to_owned(),
+                }));
+            }
+            made.project_id
+        }
     };
     let name = Path::new(&facts.path)
         .file_name()
@@ -600,15 +629,18 @@ impl BundleMachine for LocalMachine {
         self.run(move |registry| Ok(registry.delete(&id)?))
     }
 
-    fn register<'a>(&'a self, path: &'a str) -> MachineFuture<'a, String> {
+    fn register<'a>(&'a self, path: &'a str, mode: ConfigMode) -> MachineFuture<'a, Registered> {
         let root = PathBuf::from(path);
         self.run(move |registry| {
-            Ok(registry
-                .create(NewProject {
-                    root,
-                    ..NewProject::default()
-                })?
-                .id)
+            let project = registry.create(NewProject {
+                root,
+                config_mode: mode,
+                ..NewProject::default()
+            })?;
+            Ok(Registered {
+                project_id: project.id,
+                config_mode: Some(project.config_mode),
+            })
         })
     }
 }

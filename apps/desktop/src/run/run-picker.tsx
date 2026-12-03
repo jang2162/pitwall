@@ -28,6 +28,7 @@ import { useNotify } from "../notifications/notifications";
 import { windowDebug } from "../debug/debug-session";
 import { type Checkout, LOCAL_MACHINE } from "../checkout/checkout";
 import { useCheckoutHost } from "../checkout/checkout-hosts";
+import { useRpcQueryOn } from "../rpc/host";
 import { activeCheckout } from "../open-with/active-worktree";
 import { TargetMachineProvider, useMachineName } from "../checkout/machine-mark";
 import { useToolConfirm } from "../tools/confirm-dialog";
@@ -220,11 +221,14 @@ function useLauncher(
 /** 구성 고르기 팝업. `mode` 가 `run` 이면 고른 구성을 곧바로 띄운다(⌃⌥R). */
 export function RunChooser({
   configs,
+  machine = LOCAL_MACHINE,
   mode,
   onClose,
   onRun,
 }: {
   configs: RunConfigs;
+  /** 목록의 체크아웃 머신. */
+  machine?: string;
   mode: "select" | "run";
   onClose(): void;
   onRun(entry: RunConfigEntry, profile: string | null): void;
@@ -232,6 +236,25 @@ export function RunChooser({
   const T = useRunStrings().picker;
   useKeymapPopup(true);
   const state = useStore(configs.store);
+  // 다른 머신 체크아웃의 설정 모드가 이 머신 프로젝트와 다르면 알린다(그 머신에 이미 있던 프로젝트를 더한 멤버 — 결정 D87).
+  const local = useCheckoutHost(LOCAL_MACHINE);
+  // 다른 머신 목록일 때만 읽는다(연결이 없으면 쿼리는 부르지 않고 기다린다).
+  const asks = machine !== LOCAL_MACHINE && local.projectId !== undefined;
+  const localMode = useRpcQueryOn(
+    { client: asks ? local.client : undefined, key: local.key },
+    "project.get",
+    { id: local.projectId ?? "" },
+    { retry: false },
+  ).data?.configMode;
+  const machineName = useMachineName();
+  const listMode = state.list?.configMode;
+  const otherMode =
+    machine !== LOCAL_MACHINE &&
+    listMode !== undefined &&
+    localMode !== undefined &&
+    listMode !== localMode
+      ? listMode
+      : undefined;
   const { configs: usable, detected, unusable } = configs.groups();
   useEffect(() => {
     void configs.reload();
@@ -252,6 +275,21 @@ export function RunChooser({
       empty={T.empty}
       title={state.error ? T.listFailed(state.error) : undefined}
     >
+      {otherMode !== undefined && (
+        <Command.Item
+          value="note:config-mode"
+          disabled
+          data-testid="run-config-mode-differs"
+          className={SEARCH_ITEM_CLASS}
+        >
+          <TriangleAlert size={12} aria-hidden />
+          <span className="text-[11px] whitespace-normal">
+            {otherMode === "repository"
+              ? T.readsRepository(machineName(machine))
+              : T.personalThere(machineName(machine))}
+          </span>
+        </Command.Item>
+      )}
       {/* 개인 전용 프로젝트는 저장소 `.pitwall/run/` 을 읽지 않는다 — 비어 보이는 까닭(03 「설정 계층」, 실기 3회차 O-15). */}
       {(state.list?.repositorySkipped ?? 0) > 0 && (
         <Command.Item
@@ -618,6 +656,7 @@ export function RunPickerFeature({
       {chooser && (
         <RunChooser
           configs={configs}
+          machine={target.machine}
           mode={chooser}
           onClose={() => {
             setChooser(undefined);

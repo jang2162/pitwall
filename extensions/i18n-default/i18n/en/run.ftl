@@ -142,6 +142,10 @@ run-picker-group-detected = Detected
 run-picker-group-unusable = Cannot be used
 # $count: configuration files in the checkout's .pitwall/run/ that a Personal only project does not read
 run-picker-repository-skipped = Personal only — this project keeps its settings outside the repository, so the { $count } configuration file(s) in .pitwall/run/ are not read.
+# $machine: that machine's name — its checkout reads the repository's settings while this computer's project is Personal only (decision D87)
+run-picker-reads-repository = The checkout on { $machine } reads the repository's settings (.pitwall/); the project on this computer is Personal only.
+# $machine: that machine's name — its checkout is Personal only while this computer's project reads the repository's settings (decision D87)
+run-picker-personal-there = The checkout on { $machine } is Personal only and does not read the repository's settings; the project on this computer reads them.
 run-picker-group-more = More
 # $detector: detector (npm · make · gradle …), $source: file the task came from
 run-picker-detected-from = { $detector } · { $source }

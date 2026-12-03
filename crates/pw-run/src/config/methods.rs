@@ -93,6 +93,10 @@ pub struct RunConfigList {
     /// 개인 전용 프로젝트라 읽지 않은 저장소 구성 파일(`.pitwall/run/*.toml`) 수 — 실행 선택기가 까닭을 보인다(실기 3회차 O-15).
     #[serde(default)]
     pub repository_skipped: u32,
+    /// 그 체크아웃 프로젝트의 설정 모드 — 묶음의 멤버마다 다를 수 있다(이미 있던 프로젝트를 더한 멤버 — 결정 D87). 실행 선택기가 이
+    /// 머신 프로젝트와 다르면 알린다. 이 칸이 없는 옛 Host 의 답은 저장소다.
+    #[serde(default)]
+    pub config_mode: pw_core::registry::ConfigMode,
 }
 
 #[derive(
@@ -368,6 +372,11 @@ impl RunConfigs {
             task_lists: detection.lists,
             problem: set.problem,
             repository_skipped: place.repository_skipped(),
+            config_mode: if place.repository {
+                pw_core::registry::ConfigMode::Repository
+            } else {
+                pw_core::registry::ConfigMode::Personal
+            },
         })
     }
 

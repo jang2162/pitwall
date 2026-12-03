@@ -170,6 +170,23 @@
                   "bundleId"
                 ],
                 "type": "object"
+              },
+              {
+                "description": "그 머신이 프로젝트를 묶음의 설정 모드(개인 전용)로 만들지 못했다 — 설정 모드를 모르는 옛 Pitwall 이다(결정 D87). 등록은 되돌렸다.",
+                "properties": {
+                  "kind": {
+                    "const": "configModeUnsupported",
+                    "type": "string"
+                  },
+                  "machine": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "machine"
+                ],
+                "type": "object"
               }
             ]
           },
@@ -40918,10 +40935,39 @@
       "description": "묶음 판정: 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 만든다.",
       "kind": "unary",
       "params": {
+        "$defs": {
+          "ConfigMode": {
+            "description": "Where the project settings live (design D9).",
+            "oneOf": [
+              {
+                "const": "repository",
+                "description": "The repository's `<root>/.pitwall/`.",
+                "type": "string"
+              },
+              {
+                "const": "personal",
+                "description": "Personal-only `$CONFIG/projects/<slug>/`. The repository's `.pitwall/` is not read.",
+                "type": "string"
+              }
+            ]
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "`machine.register` 의 입력.",
         "properties": {
+          "configMode": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ConfigMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "만들 프로젝트의 설정 모드(묶음 로컬 멤버의 것 — 결정 D87). 없으면 기본(저장소)."
+          },
           "path": {
-            "description": "그 머신의 절대 경로.",
             "type": "string"
           }
         },
@@ -40931,14 +40977,44 @@
         "type": "object"
       },
       "result": {
+        "$defs": {
+          "ConfigMode": {
+            "description": "Where the project settings live (design D9).",
+            "oneOf": [
+              {
+                "const": "repository",
+                "description": "The repository's `<root>/.pitwall/`.",
+                "type": "string"
+              },
+              {
+                "const": "personal",
+                "description": "Personal-only `$CONFIG/projects/<slug>/`. The repository's `.pitwall/` is not read.",
+                "type": "string"
+              }
+            ]
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "configMode": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ConfigMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "만든 프로젝트의 설정 모드. 이 칸이 없는 답은 설정 모드를 모르는 옛 Host 다(결정 D87)."
+          },
           "projectId": {
             "type": "string"
           }
         },
         "required": [
-          "projectId"
+          "projectId",
+          "configMode"
         ],
         "type": "object"
       },
@@ -48938,6 +49014,21 @@
               }
             ]
           },
+          "ConfigMode": {
+            "description": "Where the project settings live (design D9).",
+            "oneOf": [
+              {
+                "const": "repository",
+                "description": "The repository's `<root>/.pitwall/`.",
+                "type": "string"
+              },
+              {
+                "const": "personal",
+                "description": "Personal-only `$CONFIG/projects/<slug>/`. The repository's `.pitwall/` is not read.",
+                "type": "string"
+              }
+            ]
+          },
           "DebugConfig": {
             "additionalProperties": true,
             "description": "`[debug]`. Keys other than `adapter` and `mode` (`program`, `port`, `pid` …) fill the debug adapter's launch or attach\ntemplate and are kept as written.",
@@ -49543,6 +49634,11 @@
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "configMode": {
+            "$ref": "#/$defs/ConfigMode",
+            "default": "repository",
+            "description": "그 체크아웃 프로젝트의 설정 모드 — 묶음의 멤버마다 다를 수 있다(이미 있던 프로젝트를 더한 멤버 — 결정 D87). 실행 선택기가 이\n머신 프로젝트와 다르면 알린다. 이 칸이 없는 옛 Host 의 답은 저장소다."
+          },
           "configs": {
             "description": "쓸 수 있는 구성(id 순).",
             "items": {
@@ -49602,7 +49698,8 @@
           "detectProblems",
           "taskLists",
           "problem",
-          "repositorySkipped"
+          "repositorySkipped",
+          "configMode"
         ],
         "type": "object"
       },

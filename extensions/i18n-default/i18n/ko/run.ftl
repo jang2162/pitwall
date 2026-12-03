@@ -137,6 +137,10 @@ run-picker-group-detected = 감지됨
 run-picker-group-unusable = 쓸 수 없음
 # $count: 개인 전용 프로젝트라 읽지 않은 저장소 .pitwall/run/ 의 구성 파일 수
 run-picker-repository-skipped = 개인 전용 — 이 프로젝트의 설정은 저장소 밖에 두므로 .pitwall/run/ 의 구성 파일 { $count }개를 읽지 않는다.
+# $machine: 그 머신 이름 — 그 체크아웃은 저장소 설정을 읽는데 이 컴퓨터의 프로젝트는 개인 전용이다(결정 D87)
+run-picker-reads-repository = { $machine } 의 이 체크아웃은 저장소 설정(.pitwall/)을 읽는다 — 이 컴퓨터의 프로젝트는 개인 전용이다.
+# $machine: 그 머신 이름 — 그 체크아웃은 개인 전용인데 이 컴퓨터의 프로젝트는 저장소 설정을 읽는다(결정 D87)
+run-picker-personal-there = { $machine } 의 이 체크아웃은 개인 전용이라 저장소 설정을 읽지 않는다 — 이 컴퓨터의 프로젝트는 읽는다.
 run-picker-group-more = 더 보기
 # $detector: 감지기(npm · make · gradle …), $source: 감지 출처 파일 이름
 run-picker-detected-from = { $detector } · { $source }

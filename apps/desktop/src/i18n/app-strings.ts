@@ -146,6 +146,8 @@ export function appStrings(t: Translate) {
       shallow: (machine: string) => t("checkout-add-shallow", { machine }),
       otherBundle: t("checkout-add-other-bundle"),
       changed: t("checkout-add-changed"),
+      /** 개인 전용 묶음인데 그 머신이 설정 모드를 모르는 옛 Pitwall 이다(결정 D87). */
+      configMode: (machine: string) => t("checkout-add-config-mode", { machine }),
       timedOut: (seconds: number) => t("checkout-add-timed-out", { seconds }),
       cancelled: t("checkout-add-cancelled"),
       cancelledButAdded: t("checkout-add-cancelled-added"),

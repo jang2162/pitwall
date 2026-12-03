@@ -85,6 +85,7 @@ async fn the_window_list_counts_the_repository_run_files_a_personal_project_skip
     let shared = list().await;
     assert_eq!(shared["configs"].as_array().unwrap().len(), 1, "{shared}");
     assert_eq!(shared["repositorySkipped"], 0, "{shared}");
+    assert_eq!(shared["configMode"], "repository", "{shared}");
     host.host
         .registry()
         .unwrap()
@@ -102,4 +103,6 @@ async fn the_window_list_counts_the_repository_run_files_a_personal_project_skip
         "{personal}"
     );
     assert_eq!(personal["repositorySkipped"], 1, "{personal}");
+    // 결정 D87: 실행 선택기가 멤버의 모드 차이를 알리도록 그 체크아웃 프로젝트의 모드를 싣는다.
+    assert_eq!(personal["configMode"], "personal", "{personal}");
 }

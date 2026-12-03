@@ -143,6 +143,9 @@ export function runStrings(t: Translate) {
       unusable: (reason: string) => t("run-picker-unusable-reason", { reason }),
       /** 개인 전용 프로젝트라 저장소 `.pitwall/run/` 의 구성을 읽지 않았다(실기 3회차 O-15). */
       repositorySkipped: (count: number) => t("run-picker-repository-skipped", { count }),
+      /** 그 머신 체크아웃의 설정 모드가 이 머신 프로젝트와 다르다(결정 D87). */
+      readsRepository: (machine: string) => t("run-picker-reads-repository", { machine }),
+      personalThere: (machine: string) => t("run-picker-personal-there", { machine }),
       listFailed: (message: string) => t("run-picker-list-failed", { message }),
       startFailed: (message: string) => t("run-start-failed", { message }),
     },

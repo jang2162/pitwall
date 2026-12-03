@@ -15,9 +15,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::add::{AddMemberError, BundleMachine, CheckoutFacts, LocalMachine, MachineFuture};
+use super::add::{
+    AddMemberError, BundleMachine, CheckoutFacts, LocalMachine, MachineFuture, Registered,
+};
 use super::history::HistoryBottoms;
-use crate::registry::Registry;
+use crate::registry::{ConfigMode, Registry};
 use crate::{Host, HostError};
 
 #[derive(
@@ -103,6 +105,21 @@ pub struct MachineReaches {
 #[serde(rename_all = "camelCase")]
 pub struct MachineRegistered {
     pub project_id: String,
+    /// 만든 프로젝트의 설정 모드. 이 칸이 없는 답은 설정 모드를 모르는 옛 Host 다(결정 D87).
+    #[serde(default)]
+    pub config_mode: Option<ConfigMode>,
+}
+
+/// `machine.register` 의 입력.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineRegisterParams {
+    pub path: String,
+    /// 만들 프로젝트의 설정 모드(묶음 로컬 멤버의 것 — 결정 D87). 없으면 기본(저장소).
+    #[serde(default)]
+    pub config_mode: Option<ConfigMode>,
 }
 
 rpc_method! {
@@ -140,7 +157,7 @@ rpc_method! {
 
     /// 묶음 판정: 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 만든다.
     pub MachineRegister: "machine.register" {
-        params: MachinePathParams,
+        params: MachineRegisterParams,
         result: MachineRegistered,
         tier: Write,
         roles: [Owner],
@@ -240,12 +257,18 @@ pub fn register(router: &mut Router, registry: &Registry) {
         },
     );
     let m = Arc::clone(&local);
-    router.unary(MachineRegister, move |ctx, p: MachinePathParams| {
+    router.unary(MachineRegister, move |ctx, p: MachineRegisterParams| {
         let m = Arc::clone(&m);
         async move {
             host_scope(&ctx)?;
-            let project_id = m.register(&p.path).await.map_err(machine_error)?;
-            Ok(MachineRegistered { project_id })
+            let made = m
+                .register(&p.path, p.config_mode.unwrap_or_default())
+                .await
+                .map_err(machine_error)?;
+            Ok(MachineRegistered {
+                project_id: made.project_id,
+                config_mode: made.config_mode,
+            })
         }
     });
     let m = local;
@@ -379,12 +402,18 @@ impl BundleMachine for HostMachine {
         })
     }
 
-    fn register<'a>(&'a self, path: &'a str) -> MachineFuture<'a, String> {
+    fn register<'a>(&'a self, path: &'a str, mode: ConfigMode) -> MachineFuture<'a, Registered> {
         Box::pin(async move {
             let made: MachineRegistered = self
-                .call("machine.register", json!({ "path": path }))
+                .call(
+                    "machine.register",
+                    json!({ "path": path, "configMode": mode }),
+                )
                 .await?;
-            Ok(made.project_id)
+            Ok(Registered {
+                project_id: made.project_id,
+                config_mode: made.config_mode,
+            })
         })
     }
 

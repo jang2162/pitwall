@@ -1105,7 +1105,7 @@ export type UnaryMethods = {
 	/**
 	 * 묶음 판정: 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 만든다.
 	 */
-	"machine.register": { params: MachinePathParams; result: MachineRegistered };
+	"machine.register": { params: MachineRegisterParams; result: MachineRegistered };
 	/**
 	 * 묶음 판정: `machine.register` 로 만든 프로젝트를 지운다(거절된 더하기의 되돌리기 — 폴더는 그대로).
 	 */
@@ -2021,7 +2021,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"machine.inspect": {"name":"machine.inspect","kind":"unary","tier":"read","roles":["owner"],"params":"MachinePathParams","output":"MachineCheckoutFacts","doc":" 묶음 판정: 그 머신의 한 경로의 사실(정규화한 경로 · 공용 git 폴더 · 역사 바닥 · 그 경로를 루트로 가진 프로젝트).\n","mcp":null,"fileScope":false},
 	"machine.projectRoot": {"name":"machine.projectRoot","kind":"unary","tier":"read","roles":["owner"],"params":"MachineProjectParams","output":"MachineProjectRoot","doc":" 묶음 판정: 그 머신 프로젝트의 주 루트.\n","mcp":null,"fileScope":false},
 	"machine.reachesFiles": {"name":"machine.reachesFiles","kind":"unary","tier":"read","roles":["owner"],"params":"MachineReachesFilesParams","output":"MachineReaches","doc":" 묶음 판정: `path` 아래 파일이 `limit` 개 이상인가(`.git` 은 세지 않는다).\n","mcp":null,"fileScope":false},
-	"machine.register": {"name":"machine.register","kind":"unary","tier":"write","roles":["owner"],"params":"MachinePathParams","output":"MachineRegistered","doc":" 묶음 판정: 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 만든다.\n","mcp":null,"fileScope":false},
+	"machine.register": {"name":"machine.register","kind":"unary","tier":"write","roles":["owner"],"params":"MachineRegisterParams","output":"MachineRegistered","doc":" 묶음 판정: 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 만든다.\n","mcp":null,"fileScope":false},
 	"machine.unregister": {"name":"machine.unregister","kind":"unary","tier":"write","roles":["owner"],"params":"MachineProjectParams","output":"()","doc":" 묶음 판정: `machine.register` 로 만든 프로젝트를 지운다(거절된 더하기의 되돌리기 — 폴더는 그대로).\n","mcp":null,"fileScope":false},
 	"mcp.approval.answer": {"name":"mcp.approval.answer","kind":"unary","tier":"write","roles":["owner"],"params":"McpApprovalAnswerParams","output":"()","doc":" 승인 요청의 답. 프로젝트 요청은 그 프로젝트 창의 연결만, 프로젝트 없는 요청은 그 요청을 받은 창의 연결만 답한다.\n 이미 끝난 요청이면 not found, 그 요청이 받지 않는 답이면 invalid params.\n","mcp":null,"fileScope":false},
 	"mcp.approvals": {"name":"mcp.approvals","kind":"stream","tier":"read","roles":["owner"],"params":"McpApprovalsParams","output":"McpApprovalEvent","doc":" 창이 떠 있는 동안 열어 두는 승인 요청 스트림(16-m5-plan M5-12). 열 때 아직 대기 중인 그 창의 요청이 먼저 온다. 프로젝트\n 요청은 그 프로젝트 창에만, 프로젝트 없는 요청은 가장 최근에 앞에 있던 창 하나에 온다. `projectId` 는 그 프로젝트 창의\n 연결만 줄 수 있다.\n","mcp":null,"fileScope":false},
@@ -2253,7 +2253,9 @@ export type AddMemberRejection =
 /**  그 머신 프로젝트가 멤버 둘 이상인 다른 묶음에 있다. */
 { kind: "inOtherBundle"; bundleId: string } | 
 /**  판정하는 사이 묶음이 바뀌었다(다른 더하기가 먼저 끝났다). 묶음을 다시 읽고 다시 더한다. `bundleId` 는 지금 그 묶음. */
-{ kind: "bundleChanged"; bundleId: string };
+{ kind: "bundleChanged"; bundleId: string } | 
+/**  그 머신이 프로젝트를 묶음의 설정 모드(개인 전용)로 만들지 못했다 — 설정 모드를 모르는 옛 Pitwall 이다(결정 D87). 등록은 되돌렸다. */
+{ kind: "configModeUnsupported"; machine: string };
 
 /**  저장 이름의 끝으로 정한 형식. */
 export type ArchiveFormat = "tarGz" | "tarXz" | "tar" | "zip" | 
@@ -8822,8 +8824,17 @@ export type MachineReachesFilesParams = {
 	limit: number,
 };
 
+/**  `machine.register` 의 입력. */
+export type MachineRegisterParams = {
+	path: string,
+	/**  만들 프로젝트의 설정 모드(묶음 로컬 멤버의 것 — 결정 D87). 없으면 기본(저장소). */
+	configMode?: ConfigMode | null,
+};
+
 export type MachineRegistered = {
 	projectId: string,
+	/**  만든 프로젝트의 설정 모드. 이 칸이 없는 답은 설정 모드를 모르는 옛 Host 다(결정 D87). */
+	configMode?: ConfigMode | null,
 };
 
 /**  [`TOPIC_ACTIVITY`] 의 payload. */
@@ -10463,6 +10474,11 @@ export type RunConfigList = {
 	problem: string | null,
 	/**  개인 전용 프로젝트라 읽지 않은 저장소 구성 파일(`.pitwall/run/*.toml`) 수 — 실행 선택기가 까닭을 보인다(실기 3회차 O-15). */
 	repositorySkipped?: number,
+	/**
+	 *  그 체크아웃 프로젝트의 설정 모드 — 묶음의 멤버마다 다를 수 있다(이미 있던 프로젝트를 더한 멤버 — 결정 D87). 실행 선택기가 이
+	 *  머신 프로젝트와 다르면 알린다. 이 칸이 없는 옛 Host 의 답은 저장소다.
+	 */
+	configMode?: ConfigMode,
 };
 
 export type RunConfigListParams = {

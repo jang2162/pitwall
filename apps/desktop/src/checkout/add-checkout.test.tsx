@@ -439,6 +439,12 @@ describe("addOutcomeText", async () => {
       kind: "refused",
       text: T.secondClone,
     });
+    // 결정 D87: 개인 전용 묶음인데 그 머신이 옛 Pitwall 이라 개인 전용으로 만들지 못했다.
+    expect(refused({ kind: "configModeUnsupported", machine: MINI })).toEqual({
+      kind: "refused",
+      text: T.configMode("mini"),
+    });
+    expect(T.configMode("mini")).toContain("mini");
   });
 
   it("tells a timeout, a cancel, an unreachable machine and other errors apart", async () => {
