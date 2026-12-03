@@ -187,19 +187,16 @@ pub fn settings_get(
     })
 }
 
+/// 레이어마다의 값(아래부터).
+pub(super) type Layers = Vec<(SettingLayer, Map<String, Value>)>;
+
 /// 전역 설정과(`project` 가 있으면) 그 프로젝트의 `root` 체크아웃 설정을 디스크에서 쓰지 않고 읽어 레이어 값 · 파일 목록으로.
 /// `settings_get` 과 설정 창의 `config.values`(V1-21)가 같은 읽기를 쓴다.
 pub(super) fn read_layers(
     paths: &AppPaths,
     project: Option<(&Project, &Path)>,
-) -> Result<
-    (
-        Vec<(SettingLayer, Map<String, Value>)>,
-        Vec<SettingsFileInfo>,
-    ),
-    RpcError,
-> {
-    let mut layers: Vec<(SettingLayer, Map<String, Value>)> = Vec::new();
+) -> Result<(Layers, Vec<SettingsFileInfo>), RpcError> {
+    let mut layers: Layers = Vec::new();
     let mut files = Vec::new();
     let global = ConfigSource::global(paths)
         .without_writes()
