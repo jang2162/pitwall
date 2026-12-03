@@ -7,6 +7,9 @@
 //   이 길은 프레임 · 소스를 보지 않고 끝내기만 한다.
 // - 그 머신 링크가 끊기면 「연결 끊김」 이고 [끝내기] 는 꺼진다. 다시 붙으면 새 연결로 다시 읽는다.
 // - 따라가는 동안 그 머신을 쓴다(`useCheckoutHost` — 링크를 쥔다). 세션이 다 끝나면 놓는다.
+// - **끝나지 않은 세션이 있는 머신은 활성과 상관없이 쥔다**(`useHoldDebugMachines`, 19-v1-plan V1-12): 활성을 옮기면 활성 체크아웃이
+//   그 머신을 놓고 한 그림 뒤에야 `FollowMachine` 이 잡는다 — 그 틈에 쓰는 수가 0 이 되어 링크가 닫혔다 다시 열렸다. 세션이
+//   창에 있는 동안 미리 쥐어 두면 잡기가 놓기보다 먼저다.
 // - 키맵 액션 · RPC 를 더하지 않는다 — 사람이 이 창에서 누르는 단추뿐이다(에이전트 · 다른 창에서 부르는 길이 없다).
 
 import { useEffect } from "react";
@@ -37,6 +40,40 @@ function FollowMachine({ machine, sessions }: { machine: string; sessions: Debug
     [sessions, machine, conn.client, conn.projectId, member],
   );
   return null;
+}
+
+/**
+ * 끝나지 않은 디버그 세션이 있는 다른 머신(창의 세션 · 걷힌 머신 둘 다)을 쥔다. store 를 구독해 새 머신을 먼저 잡고 빠진 머신을 뒤에
+ * 놓는다 — effect 의존성으로 두면 정리(놓기)가 다른 부품의 잡기보다 먼저 돈다. 세션이 창에서 걷혀 「다른 머신」 으로 옮겨 가는 것은
+ * 한 번의 `setState` 라 그 사이 머신이 목록에서 빠지지 않는다.
+ */
+function useHoldDebugMachines(sessions: DebugSessions) {
+  const hosts = useCheckoutHosts();
+  useEffect(() => {
+    if (!hosts) return;
+    const held = new Map<string, () => void>();
+    const sync = () => {
+      const { sessions: live, elsewhere } = sessions.store.getState();
+      const now = new Set(
+        [
+          ...live.filter((s) => s.state !== "ended").map((s) => s.machine),
+          ...elsewhere.map((e) => e.machine),
+        ].filter((m) => m !== LOCAL_MACHINE),
+      );
+      for (const machine of now) if (!held.has(machine)) held.set(machine, hosts.retain(machine));
+      for (const [machine, release] of held)
+        if (!now.has(machine)) {
+          release();
+          held.delete(machine);
+        }
+    };
+    sync();
+    const off = sessions.store.subscribe(sync);
+    return () => {
+      off();
+      for (const release of held.values()) release();
+    };
+  }, [hosts, sessions]);
 }
 
 /** 머신 하나의 줄 — 「<머신> 에 디버그 세션 n」(또는 「연결 끊김」) 과 [끝내기]. 아직 읽지 못했으면 그리지 않는다. */
@@ -108,6 +145,7 @@ function ElsewhereDebugStatus() {
  */
 export function ElsewhereDebugFeature({ sessions = windowDebug() }: { sessions?: DebugSessions }) {
   const machines = useStore(sessions.store, (s) => s.elsewhere.map((e) => e.machine).join("\n"));
+  useHoldDebugMachines(sessions);
   useStatusBarItem({
     id: "debugElsewhere",
     ...STATUS_SLOTS.debugElsewhere,

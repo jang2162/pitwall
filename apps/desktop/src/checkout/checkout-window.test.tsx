@@ -553,6 +553,27 @@ it("shows the active machine as text in the title and status bars and unmarks it
   await vi.waitFor(() => expect(fake.linkStreams).toBe(0));
 });
 
+// V1-12(18 §7.6 G10): 같은 머신의 두 체크아웃 사이를 옮겨도 그 머신 링크는 닫혔다 다시 열리지 않는다 — 새 체크아웃이 그 머신을
+// 잡은 뒤에 앞 체크아웃이 놓는다. 놓기가 먼저면 쓰는 수가 0 이 되는 틈에 스트림이 닫히고 `remote.connect` 가 다시 불린다.
+it("keeps that machine's link open while the active checkout moves between two checkouts on it", async () => {
+  await mount();
+  await push({ worktree: REMOTE_MAIN, file: REMOTE_FILE });
+  await vi.waitFor(() => expect(viewWith("remote text")).toBeDefined());
+  const connects = () =>
+    (fake.byTarget.get(JSON.stringify({ hostId: "local" })) ?? []).filter(
+      (c) => c.method === "remote.connect",
+    ).length;
+  const before = connects();
+  expect(fake.linkStreams).toBe(1);
+
+  fake.files.get(MINI)!.set("/work/wt2/x.rs", "wt2");
+  await push({ worktree: qualify(MINI, "/work/wt2") });
+  expect(activeWorktreeStore.getState().top).toBe(qualify(MINI, "/work/wt2"));
+  expect(document.querySelector("header [data-machine]")?.textContent).toBe("mini");
+  expect(connects()).toBe(before);
+  expect(fake.linkStreams).toBe(1);
+});
+
 // M7-18: Desktop 의 승인 허브는 활성 체크아웃과 무관하게 창의 이 머신 연결 · 이 머신 프로젝트 id 로 듣는다 — 원격이 활성인 동안에도
 // 이 Desktop 세션의 승인 요청(다른 머신을 겨눈 것 포함 — 묶음의 로컬 멤버 id 로 온다)을 받는다.
 it("keeps hearing this Desktop's approvals on this machine's connection while another machine's checkout is active", async () => {

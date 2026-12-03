@@ -859,10 +859,13 @@ it("starts a terminal on the chosen checkout's machine and keeps it across an ac
   expect(calls("local", "terminal.input")).toHaveLength(0);
 
   // 활성 체크아웃을 그 머신으로, 다시 이 머신으로 바꿔도 터미널 탭은 남는다(탭 묶음에 들지 않는다).
+  const connects = calls("local", "remote.connect").length;
   await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
   await settle();
   await act(async () => projectOpenInbox.push({ mainCheckout: true }));
   await settle();
+  // 셸이 그 머신을 쥐고 있으니 활성이 오가도 링크는 닫혔다 다시 열리지 않는다(19-v1-plan V1-12).
+  expect(calls("local", "remote.connect")).toHaveLength(connects);
   expect(windowTerminals().instance(id)).toBeDefined();
   expect(terminalTabs().some((t) => t.dataset.machineTab === MINI)).toBe(true);
   expect(windowTerminals().instance(id)!.state.kind).toBe("running");
@@ -1116,10 +1119,13 @@ it("runs the chosen checkout's configuration on that machine, names it in the fi
 
   // 활성 체크아웃을 바꿔도 실행 탭은 남고, 중지는 그 머신으로 간다(이 머신에도 같은 번호의 실행이 있다).
   fake.runs.get("local")!.push(RUN("local", "p1", null));
+  const connects = calls("local", "remote.connect").length;
   await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
   await settle();
   await act(async () => projectOpenInbox.push({ mainCheckout: true }));
   await settle();
+  // 실행 탭이 그 머신을 쥐고 있으니 활성이 오가도 링크는 닫혔다 다시 열리지 않는다(19-v1-plan V1-12).
+  expect(calls("local", "remote.connect")).toHaveLength(connects);
   const remoteTab = windowRuns()
     .store.getState()
     .tabs.find((t) => t.machine === MINI)!;
@@ -2313,6 +2319,22 @@ it("keeps another machine's debug session in view after the active checkout move
   // 끝낸 뒤 그 머신의 `run.list` 에 디버그 세션이 없다 — 표시가 걷힌다.
   await vi.waitFor(() => expect(elsewhereRows()).toHaveLength(0));
   expect(windowDebug().store.getState().elsewhere).toEqual([]);
+});
+
+// V1-12(18 §7.6 G10): 그 머신에 끝나지 않은 디버그 세션이 있으면 디버그 기능이 활성과 상관없이 그 머신을 쥔다 — 활성을 옮겨도
+// 그 머신 링크가 닫혔다 다시 열리지 않는다(`remote.connect` 가 다시 불리지 않는다). 세션을 끝내면 놓아 링크가 닫힌다.
+it("keeps the link of a machine with a live debug session open while the active checkout moves away", async () => {
+  await stopOnMini("/work/demo/src/app.py");
+  const connects = calls("local", "remote.connect").length;
+  expect(connects).toBeGreaterThan(0);
+  await moveHere();
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  await settle();
+  expect(calls("local", "remote.connect")).toHaveLength(connects);
+
+  await click(statusRow()!.querySelector("[data-testid=elsewhere-debug-end]"));
+  await vi.waitFor(() => expect(elsewhereRows()).toHaveLength(0));
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
 });
 
 it("shows nothing for another machine whose run.list has no debug session left", async () => {

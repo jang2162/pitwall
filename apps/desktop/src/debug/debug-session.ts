@@ -467,22 +467,29 @@ export class DebugSessions {
     if (kept.length === sessions.length) return;
     const active = kept.some((s) => s.runId === activeRunId) ? activeRunId : undefined;
     if (active === undefined) this.clearFrames();
-    this.store.setState({ sessions: kept, activeRunId: active });
     // 걷은 세션 중 끝나지 않은 것이 있던 머신은 「<머신> 에 디버그 세션 n」 으로 남긴다(M7-28) — 그 수는 그 머신에서 다시 읽는다.
-    this.hideOn(
+    // 세션 걷기와 한 번의 `setState` 로 둔다 — 사이에 그 머신이 두 목록 모두에서 빠지면 그 머신을 쥔 쪽이 놓았다 다시 잡아 링크가
+    // 닫혔다 다시 열린다(elsewhere-sessions.tsx `useHoldDebugMachines`, 19-v1-plan V1-12).
+    const elsewhere = this.withHidden(
       sessions.filter((s) => s.machine !== machine && s.state !== "ended").map((s) => s.machine),
     );
+    this.store.setState({ sessions: kept, activeRunId: active, elsewhere });
   }
 
   /** 그 머신들을 「다른 머신에 있음」 으로 둔다(이미 있으면 그대로). 지금 디버그 연결의 머신은 두지 않는다. */
   private hideOn(machines: readonly string[]) {
+    this.store.setState({ elsewhere: this.withHidden(machines) });
+  }
+
+  /** [`hideOn`] 이 둘 목록. */
+  private withHidden(machines: readonly string[]): ElsewhereSessions[] {
     const here = this.deps?.machine ?? LOCAL_MACHINE;
     const elsewhere = [...this.store.getState().elsewhere];
     for (const machine of machines) {
       if (machine === here || elsewhere.some((e) => e.machine === machine)) continue;
       elsewhere.push({ machine, link: "reading", runIds: [] });
     }
-    this.store.setState({ elsewhere });
+    return elsewhere;
   }
 
   /** 그 머신을 「다른 머신에 있음」 에서 걷는다. */
