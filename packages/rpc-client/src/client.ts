@@ -29,6 +29,12 @@ export type StreamMap = Record<string, { params: unknown; item: unknown }>;
 export interface CallOptions {
   /** 중단하면 `request.cancel` 을 보내고 즉시 `CANCELLED` 로 거부한다. 서버의 늦은 응답은 버린다. */
   signal?: AbortSignal;
+  /**
+   * 참이면 중단해도 `request.cancel` 만 보내고 서버의 답을 기다린다 — 서버가 일을 멈췄으면 `CANCELLED`, 되돌릴 수 없는 지점
+   * (`pw_rpc::PointOfNoReturn`)을 지나 끝까지 갔으면 그 결과다(`git.push` 가 팩을 보내기 시작한 뒤 — 19-v1-plan.md V1-01). 기다림은
+   * 연결이 닫히면 곧바로 끝난다(그 오류로 거부 — 서버가 끝까지 갔는지 모른다). 기본은 거짓.
+   */
+  awaitAnswer?: boolean;
 }
 
 export interface StreamOptions {
@@ -181,6 +187,15 @@ export class RpcClient<U extends UnaryMap = UnaryMethods, S extends StreamMap = 
         return;
       }
       const onAbort = () => {
+        if (options?.awaitAnswer) {
+          if (!this.pending.has(id)) return;
+          try {
+            this.notify(PROTOCOL.REQUEST_CANCEL, { id });
+          } catch {
+            // 보내지 못했으면 서버는 끝까지 간다 — 그 답(또는 연결이 닫힌 오류)을 그대로 기다린다.
+          }
+          return;
+        }
         if (!this.pending.delete(id)) return;
         try {
           this.notify(PROTOCOL.REQUEST_CANCEL, { id });

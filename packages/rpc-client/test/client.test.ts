@@ -275,6 +275,68 @@ describe("RpcClient transport failures", () => {
 });
 
 describe("RpcClient abort signals", () => {
+  it("rejects with CANCELLED right away and drops the late answer without awaitAnswer", async () => {
+    const { client, server } = setup();
+    const abort = new AbortController();
+    const call = client.call("fixture.wait", null, { signal: abort.signal });
+    await settle();
+    abort.abort();
+    await expect(call).rejects.toMatchObject({ code: ERROR_CODE.CANCELLED });
+    expect(server.received.at(-1)).toEqual({
+      jsonrpc: "2.0",
+      method: "request.cancel",
+      params: { id: 1 },
+    });
+  });
+
+  // 되돌릴 수 없는 지점을 지난 서버는 취소에도 끝까지 가 그 결과로 답한다(19-v1-plan.md V1-01).
+  it("keeps waiting after the abort with awaitAnswer and takes the late answer", async () => {
+    const { client, server } = setup();
+    const abort = new AbortController();
+    let settled = false;
+    const call = client.call("fixture.wait", null, { signal: abort.signal, awaitAnswer: true });
+    void call.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await settle();
+    abort.abort();
+    await settle();
+    expect(server.received.at(-1)).toEqual({
+      jsonrpc: "2.0",
+      method: "request.cancel",
+      params: { id: 1 },
+    });
+    expect(settled).toBe(false);
+    server.reply(1, null);
+    await expect(call).resolves.toBeNull();
+  });
+
+  it("rejects with the server's late CANCELLED with awaitAnswer", async () => {
+    const { client, server } = setup();
+    const abort = new AbortController();
+    let settled = false;
+    const call = client.call("fixture.wait", null, { signal: abort.signal, awaitAnswer: true });
+    void call.catch(() => (settled = true));
+    await settle();
+    abort.abort();
+    await settle();
+    expect(settled).toBe(false);
+    server.fail(1, ERROR_CODE.CANCELLED, "cancelled");
+    await expect(call).rejects.toMatchObject({ code: ERROR_CODE.CANCELLED });
+  });
+
+  it("stops waiting when the connection closes after an abort with awaitAnswer", async () => {
+    const [clientSide] = createMemoryTransportPair();
+    const client = new RpcClient<UnaryMethods, StreamMethods>(clientSide);
+    const abort = new AbortController();
+    const call = client.call("fixture.wait", null, { signal: abort.signal, awaitAnswer: true });
+    await settle();
+    abort.abort();
+    clientSide.close();
+    await expect(call).rejects.toThrow("closed");
+  });
+
   it("ends an already-aborted stream without an error and sends nothing", async () => {
     const { client, server } = setup();
     const abort = new AbortController();
