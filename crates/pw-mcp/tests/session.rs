@@ -995,6 +995,32 @@ async fn a_session_in_a_linked_worktree_fills_the_worktree_input() {
     cancel.cancel();
 }
 
+/// 19-v1-plan V1-14(G12): 이 머신을 겨누는 입력의 `worktree` 는 세션이 앞 `~` 를 이 머신의 홈으로 한 번 펼쳐 넘긴다 — Host 의
+/// 세션 · 구성 알림이 `~/wt` 와 `/home/me/wt` 를 같은 키로 본다. `~user` · 가운데의 `~` 는 그대로다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tilde_worktree_reaches_this_host_expanded_once() {
+    let home = PathBuf::from(pw_core::registry::path::worktree_key("~"));
+    assert!(home.is_absolute(), "no home for this process: {home:?}");
+    let (f, _) = fixture_with_test_tools();
+    let (client, _, cancel) = f
+        .connect(SessionRequest {
+            project: Some(f.projects[0].clone()),
+            cwd: None,
+        })
+        .await;
+    let echoed = call(&client, "mcptest_echo", json!({ "worktree": "~/work/wt" })).await;
+    assert_eq!(
+        echoed.structured_content.unwrap()["worktree"],
+        json!(home.join("work/wt").display().to_string())
+    );
+    for kept in ["~other/wt", "/abs/~/wt"] {
+        let echoed = call(&client, "mcptest_echo", json!({ "worktree": kept })).await;
+        assert_eq!(echoed.structured_content.unwrap()["worktree"], json!(kept));
+    }
+    client.cancel().await.unwrap();
+    cancel.cancel();
+}
+
 /// 메인 체크아웃에서 연 세션에는 활성 워크트리가 없다 — `worktree` 를 채우지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_session_in_the_main_checkout_leaves_the_worktree_empty() {

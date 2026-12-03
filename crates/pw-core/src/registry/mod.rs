@@ -413,6 +413,11 @@ impl Registry {
         self.inner.home.as_deref()
     }
 
+    /// 경계에서 받은 워크트리 인자를 키로 쓸 값 — 앞 `~` 를 **이 레지스트리가 도는 머신의** 홈으로 펼친다([`path::worktree_key`]).
+    pub fn worktree_key(&self, top: &str) -> String {
+        path::worktree_key_in(top, self.home())
+    }
+
     /// 등록할 수 있는 루트를 좁힌다(복제본이 모두 같은 것을 본다). 모든 등록(`project.create` · 에이전트의 `project_register` ·
     /// 묶음 멤버 더하기 등)이 지나는 [`Self::create`] 가 심링크 · `..` 를 푼 실제 경로로 묻는다. 이미 등록된 프로젝트의 행은
     /// 건드리지 않지만, 루트 하나라도 판정을 지나지 못하는 프로젝트는 **숨긴다** — [`Self::list`] · [`Self::recent`] ·

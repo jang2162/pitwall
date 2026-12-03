@@ -1935,3 +1935,71 @@ async fn a_closed_window_without_a_tab_rolls_back_at_once_and_says_so() {
     assert_eq!(records[0]["keptMinutes"], 0);
     assert!(records[0]["tabId"].is_null());
 }
+
+/// 19-v1-plan V1-14(G12): `~/…` 로 연 세션과 창의 절대 경로가 같은 키다 — 창의 파일 감시(절대 경로 `worktree`)가 그 워크트리의
+/// `.pitwall/` 변경을 알리면 `~` 로 연 세션도 `configChanged` 가 된다. 홈은 이 프로세스의 것이라(판정 `worktree_root` 가 그것을
+/// 쓴다) 워크트리를 홈 아래 임시 폴더에 만든다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_opened_by_tilde_hears_the_window_s_config_change() {
+    let home = std::path::PathBuf::from(pw_core::registry::path::worktree_key("~"));
+    assert!(home.is_absolute(), "no home for this process: {home:?}");
+    let mut e = env(true);
+    let lite = e.lite.clone();
+    let mut slot = None;
+    // 데스크톱의 레지스트리처럼 그 머신의 홈을 준다.
+    let homed =
+        pw_core::registry::Registry::new(e.f.app.clone(), Some(home.clone()), e.f.bus.clone());
+    e.f.restart_with(homed, |router, connections| {
+        let mut drivers = pw_db::DriverRegistry::new();
+        drivers.register(Arc::new(lite)).unwrap();
+        let sessions = Arc::new(DbSessions::new(Arc::clone(connections), drivers));
+        pw_db::register(router, Arc::clone(&sessions));
+        slot = Some(sessions);
+    });
+    let sessions = slot.unwrap();
+    tokio::spawn(pw_db::session::follow_config(
+        pw_db::session::subscribe_config(&e.f.bus),
+        Arc::clone(&sessions),
+    ));
+    let tmp = tempfile::tempdir_in(&home).unwrap();
+    let rel = tmp.path().strip_prefix(&home).unwrap().join("wt");
+    common::fake_worktree(&e.f.root, &home.join(&rel));
+    // 창이 보내는 꼭대기(절대 경로)와 에이전트 · CLI 가 보내는 `~/…`.
+    let absolute = home.join(&rel).display().to_string();
+    let tilde = format!("~/{}", rel.display());
+    let lite_toml = home.join(&rel).join(".pitwall/db/lite.toml");
+    fs::create_dir_all(lite_toml.parent().unwrap()).unwrap();
+    fs::write(home.join(&rel).join("data.db"), b"").unwrap();
+    fs::write(
+        &lite_toml,
+        "schema = 1\nname = \"lite\"\ndriver = \"sqlite\"\npath = \"data.db\"\n",
+    )
+    .unwrap();
+    let mut w = e.f.window();
+    let opened = w
+        .call(
+            "db.session.open",
+            json!({ "projectId": e.f.id, "worktree": tilde, "connectionId": "lite" }),
+        )
+        .await
+        .unwrap();
+    let session = opened["session"]["sessionId"].as_str().unwrap().to_owned();
+    let mut events =
+        e.f.bus
+            .subscribe(Filter::all().topics(["db.sessionChanged"]));
+    fs::write(
+        &lite_toml,
+        "schema = 1\nname = \"lite\"\ndriver = \"sqlite\"\npath = \"data.db\"\nread_only = true\n",
+    )
+    .unwrap();
+    // 창의 파일 감시가 하는 일(`config::follow_files` → `Connections::refresh`) — 그 창의 절대 경로로.
+    e.f.connections.refresh(&e.f.id, Some(&absolute));
+    let received = tokio::time::timeout(Duration::from_secs(10), events.recv())
+        .await
+        .expect("the session opened by `~` did not hear the change of the same worktree");
+    let Some(Received::Event(event)) = received else {
+        panic!("{received:?}")
+    };
+    assert_eq!(event.payload["session"]["sessionId"], json!(session));
+    assert_eq!(event.payload["notice"]["kind"], "configChanged");
+}

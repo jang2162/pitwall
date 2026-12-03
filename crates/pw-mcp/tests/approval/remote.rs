@@ -586,6 +586,23 @@ async fn without_the_bundle_window_or_machines_another_machine_is_refused() {
     assert_eq!(r.mini.runs(), 0);
 }
 
+/// 19-v1-plan V1-14: 다른 머신을 겨눈 `worktree` 의 `~` 는 이 세션이 펼치지 않는다 — 그 머신 Host 가 그 머신의 홈으로 푼다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tilde_worktree_goes_to_the_remote_host_as_written() {
+    let r = Remote::new();
+    let _window = r.f.window(&r.f.alpha);
+    let agent = r.agent("agent").await;
+    let result = agent
+        .call(
+            "fake_echo",
+            json!({"checkout": {"machine": "mini", "worktree": "~/work/wt"}, "tag": "t"}),
+        )
+        .await;
+    assert_eq!(mark(&result), Mark::ok(), "{}", text(&result));
+    let echoed: Value = serde_json::from_str(&text(&result)).unwrap();
+    assert_eq!(echoed["worktree"], json!("~/work/wt"));
+}
+
 /// ⑦ 원격 Host 로 가는 입력에 `checkout` 이 없다 — 그 머신의 프로젝트 id 와 `worktree` 뿐이고, 그 머신 레지스트리의 `agent_grant` 를
 /// 지난다. ⑨ 감사 인자 요약에 대상 체크아웃(머신 id · 워크트리)이 든다 — 감사는 이 Desktop 의 것이고 프로젝트는 로컬 멤버다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

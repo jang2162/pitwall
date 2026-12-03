@@ -643,6 +643,12 @@ impl Session {
         if !explicit {
             self.fill_worktree(&tool, &mut args, project_id.as_deref());
         }
+        // 세션 입력의 `worktree` 는 여기서 한 번 `~` 를 펼친 값으로 넘긴다 — 그 뒤 Host 의 세션 · 구성 알림 · 디버그 · git 이 모두 같은
+        // 키를 본다(19-v1-plan V1-14). 이 머신을 겨눌 때만이다: 세션은 이 머신(Desktop · 헤드리스 Host)의 프로세스라 그 홈이 이
+        // 머신의 홈이다. 다른 머신을 겨누면 원문 그대로 보내고 그 머신 Host 가 그 머신의 홈으로 푼다.
+        if unlinked.is_none() {
+            expand_worktree(&mut args);
+        }
         // 이 머신 체크아웃이 없는 묶음(원격만)은 이 머신에 그 프로젝트의 설정이 없다 — 그 머신 Host 가 판정한다(붙은 뒤, 아래). 전역
         // 설정만으로 판정하지 않는다(프로젝트에서 막은 툴을 건너뛰게 된다).
         let remote_only = unlinked.as_ref().is_some_and(|u| u.remote_only);
@@ -2479,6 +2485,16 @@ fn bundle_of(
 }
 
 /// 입력 스키마에 [`WORKTREE`] 가 있는가.
+/// 입력의 [`WORKTREE`] 글자열에서 앞 `~` 를 이 프로세스의 홈으로 펼친다([`pw_core::registry::path::worktree_key`]).
+fn expand_worktree(args: &mut Map<String, Value>) {
+    if let Some(Value::String(top)) = args.get_mut(WORKTREE) {
+        let key = pw_core::registry::path::worktree_key(top);
+        if key != *top {
+            *top = key;
+        }
+    }
+}
+
 fn takes_worktree(tool: &Tool) -> bool {
     tool.input_schema_for(false)
         .get("properties")

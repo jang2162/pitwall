@@ -104,6 +104,22 @@ pub fn expand_home(path: &Path) -> Cow<'_, Path> {
     expand_home_in(path, etcetera::home_dir().ok().as_deref())
 }
 
+/// 경계에서 받은 워크트리 인자(`worktree` — 세션 입력 · RPC 입력)를 **키로 쓸 값**으로 — 앞 `~` 를 이 프로세스의 홈으로 한 번
+/// 펼친다([`expand_home`] 의 규칙 그대로, 그 밖은 글자 그대로). `~/wt` 와 `/home/me/wt` 가 같은 키가 된다(19-v1-plan V1-14).
+/// 정규화(심링크 · `..`)는 하지 않는다 — 판정은 [`worktree_root`] 가 한다. 레지스트리를 가진 자리는 그 머신의 홈을 쓰는
+/// [`super::Registry::worktree_key`] 를 쓴다.
+pub fn worktree_key(top: &str) -> String {
+    worktree_key_in(top, etcetera::home_dir().ok().as_deref())
+}
+
+/// [`worktree_key`] 인데 홈을 받는다. 펼친 경로가 UTF-8 이 아니면(홈이 그렇다) 원문 그대로다.
+pub fn worktree_key_in(top: &str, home: Option<&Path>) -> String {
+    match expand_home_in(Path::new(top), home) {
+        Cow::Borrowed(_) => top.to_owned(),
+        Cow::Owned(path) => path.to_str().map_or_else(|| top.to_owned(), str::to_owned),
+    }
+}
+
 pub(crate) fn expand_home_in<'a>(path: &'a Path, home: Option<&Path>) -> Cow<'a, Path> {
     let Some(text) = path.to_str() else {
         return Cow::Borrowed(path);
@@ -272,6 +288,23 @@ mod tests {
                 Path::new("~/p")
             );
         }
+    }
+
+    /// V1-14: 경계의 키는 앞 `~` 만 펼친 글자열이다 — 펼칠 수 없으면 원문 그대로.
+    #[test]
+    fn a_worktree_key_expands_only_a_leading_tilde() {
+        let home = if cfg!(windows) {
+            Path::new(r"C:\Users\me")
+        } else {
+            Path::new("/home/me")
+        };
+        let wt = home.join("wt").display().to_string();
+        assert_eq!(worktree_key_in("~/wt", Some(home)), wt);
+        assert_eq!(worktree_key_in(&wt, Some(home)), wt);
+        for kept in ["~user/wt", "/abs/~/wt", "rel"] {
+            assert_eq!(worktree_key_in(kept, Some(home)), kept);
+        }
+        assert_eq!(worktree_key_in("~/wt", None), "~/wt");
     }
 
     /// 아무 폴더에 메인 저장소를 가리키는 `.git` 파일을 만들어도 워크트리로 받지 않는다 — 그 저장소의 `worktrees/<이름>/gitdir` 이

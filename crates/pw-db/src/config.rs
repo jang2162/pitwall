@@ -806,6 +806,9 @@ impl Connections {
         worktree: Option<&str>,
     ) -> Result<Loaded, RpcError> {
         let host = self.host()?;
+        // 기억(`seen`)의 키는 `~` 를 펼친 값이다 — `~/wt` 로 본 세션과 창의 `/home/me/wt` 파일 감시가 같은 키를 본다(19-v1-plan V1-14).
+        let worktree = worktree.map(|w| host.projects.worktree_key(w));
+        let worktree = worktree.as_deref();
         let project = host.projects.get(project_id).map_err(registry_error)?;
         let root = active_root(&project, worktree)?;
         let config_error = |e: pw_core::config::ConfigError| RpcError::internal(e.to_string());
@@ -914,6 +917,8 @@ impl Connections {
     /// (아무도 목록을 들고 있지 않다).
     pub fn refresh(&self, project_id: &str, worktree: Option<&str>) {
         let Ok(host) = self.host() else { return };
+        let worktree = worktree.map(|w| host.projects.worktree_key(w));
+        let worktree = worktree.as_deref();
         let key = (project_id.to_owned(), worktree.map(str::to_owned));
         if !lock(&self.seen).contains_key(&key) {
             return;
