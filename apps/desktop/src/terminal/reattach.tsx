@@ -5,8 +5,9 @@
 // - 다시 연 창은 **그 머신만** 쥔다(`CheckoutHosts.retain` — 사람이 연 창의 활성 체크아웃과 같은 `remote.connect` 길). 남긴 것이 없는
 //   묶음 창은 지금처럼 다른 머신에 붙지 않는다(D56 「연결은 쓰는 머신만」). 활성 체크아웃과 상관없다.
 // - 붙으면 터미널(`TerminalTabs.follow` — 떼어진 셸)과 실행(`RunFeature` 가 이 머신들도 따라간다 — `run.list`)이 그 머신 탭을 다시
-//   연다. 둘 다 목록을 받으면 상태에서 그 머신을 지우고, 그 머신의 탭(터미널 · 실행)이 하나라도 열려 있는 동안 계속 쥔다 — 탭이
-//   보이는데 링크가 닫혀 다시 끊기지 않게. 마지막 탭이 닫히면 놓는다.
+//   연다. 둘 다 목록을 받으면 상태에서 그 머신을 지우고 이 쥠을 놓는다 — 그때는 다시 열린 탭이 그 머신을 쥐고 있다(터미널 탭은
+//   `TerminalTabs.open` 의 `retain`, 실행 탭은 `RunFeature` 가 탭이 열린 머신을 따라간다). 그 머신의 탭이 하나라도 열려 있는 동안
+//   링크가 남고, 마지막 탭이 닫히면 놓인다 — 탭이 보이는데 링크가 닫혀 다시 끊기지 않게.
 // - 못 붙으면(시한 · 실패 상태 · 다른 머신이 답함) 놓고 창 안에 배너([다시 시도]). 상태의 기록은 남긴다 — 다음에 다시 열 때 또 붙는다.
 //   그 머신이 이제 묶음 멤버가 아니면(빠졌거나 머신 id 가 바뀜) 붙지 않고 배너로 알리고 기록을 지운다.
 
@@ -75,8 +76,6 @@ export class Reattach {
   private deps: ReattachDeps | undefined;
   /** 머신 → 지금 붙기를 멈추는 것. */
   private readonly attempts = new Map<string, () => void>();
-  /** 머신 → 다시 붙은 뒤 탭이 남은 동안의 쥠을 놓는 것. */
-  private readonly holds = new Map<string, () => void>();
 
   /**
    * 창 상태의 남긴 것으로 붙기를 시작한다. `members` 는 창 묶음의 다른 머신 멤버(모르면 `undefined` — 그때는 멤버 판정 없이 붙어 본다).
@@ -101,8 +100,6 @@ export class Reattach {
     return () => {
       for (const stop of this.attempts.values()) stop();
       this.attempts.clear();
-      for (const release of this.holds.values()) release();
-      this.holds.clear();
       if (this.deps === deps) this.deps = undefined;
       this.store.setState({ machines: [] });
     };
@@ -129,8 +126,6 @@ export class Reattach {
   reset(): void {
     for (const stop of this.attempts.values()) stop();
     this.attempts.clear();
-    for (const release of this.holds.values()) release();
-    this.holds.clear();
     this.remaining = [];
     this.deps = undefined;
     this.store.setState({ machines: [], failed: [] });
@@ -178,38 +173,10 @@ export class Reattach {
       finish();
       this.remaining = this.remaining.filter((l) => l.machine !== machine);
       deps.save(this.remaining);
-      this.holdWhileTabs(machine, release, terminals, runs);
+      // 다시 열린 탭이 이미 그 머신을 쥐고 있다(머리 주석).
+      release();
     });
     check();
-  }
-
-  /** 그 머신의 탭(터미널 · 실행)이 하나라도 열려 있는 동안 쥔다. 마지막 탭이 닫히면 놓는다. */
-  private holdWhileTabs(
-    machine: string,
-    release: () => void,
-    terminals: TerminalTabs,
-    runs: RunTabs,
-  ) {
-    const open = () =>
-      terminals.store.getState().tabs.some((t) => t.machine === machine) ||
-      runs.store.getState().tabs.some((t) => t.machine === machine);
-    if (!open()) {
-      release();
-      return;
-    }
-    const stop = () => {
-      offTerminals();
-      offRuns();
-      this.holds.delete(machine);
-      release();
-    };
-    const sync = () => {
-      if (!open()) stop();
-    };
-    const offTerminals = terminals.store.subscribe(sync);
-    const offRuns = runs.store.subscribe(sync);
-    this.holds.get(machine)?.();
-    this.holds.set(machine, stop);
   }
 }
 
