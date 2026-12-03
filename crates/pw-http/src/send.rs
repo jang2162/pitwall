@@ -3,7 +3,8 @@
 //! - **리다이렉트**: 기본은 따른다(최대 [`Limits::max_redirects`]) — reqwest 에 맡기지 않고 여기서 한 단계씩 따른다(V1-26 리뷰 B1).
 //!   요청에 `# @no-redirect` 가 있으면 3xx 를 그대로 돌려준다. 처음 요청과 **다른 origin**(스킴 · 호스트 · 포트 중 하나라도 다름)으로
 //!   넘어가면 그 단계부터 사람이 적은 머리를 **모두** 떼고(`Authorization` 만이 아니라 `X-Api-Key` · `Cookie` 등 전부 — 비밀이 어느
-//!   머리에 있을지 모른다), 본문을 다시 보내야 하는 307 · 308 은 거기서 멈추고([`RedirectStop::CrossOriginBody`]), https → http
+//!   머리에 있을지 모른다), 그 단계가 본문을 다시 보내게 되면(307 · 308, PUT · PATCH · DELETE 의 301 · 302 등 — 상태 코드 ·
+//!   메서드를 따지지 않는다) 거기서 멈추고([`RedirectStop::CrossOriginBody`]), https → http
 //!   강등도 멈춘다([`RedirectStop::Downgrade`]). `Referer` 는 보내지 않는다(같은 origin 이어도 — 쿼리의 비밀이 실리지 않게). 거친
 //!   단계는 [`HttpResponse::redirects`] 로 화면에 보인다.
 //! - **TLS 검증**: 기본은 켠다(플랫폼 검증기 — reqwest 의 rustls). 사람이 그 요청에 「검증 끄기」 를 고르면 끄고, 응답에
@@ -106,7 +107,7 @@ pub struct RedirectStep {
 )]
 #[serde(rename_all = "camelCase")]
 pub enum RedirectStop {
-    /// 307 · 308 이 다른 origin 으로 본문을 다시 보내라 했다 — 보내지 않았다.
+    /// 다른 origin 으로 본문을 다시 보내야 하는 단계였다 — 보내지 않았다.
     CrossOriginBody,
     /// https 에서 http 로 내려가라 했다 — 보내지 않았다.
     Downgrade,
@@ -255,20 +256,35 @@ fn classify(e: reqwest::Error, redactor: &Redactor) -> SendError {
     }
 }
 
-/// 리다이렉트 한 단계를 따라도 되는가: `at` 에서 받은 `status` 가 `next` 를 가리킨다. 따르면 `next` 가 처음 요청(`first`)과 다른
-/// origin 인지(그러면 사람의 머리를 싣지 않는다), 멈추면 그 까닭.
+/// 리다이렉트를 따를 때 다음 단계의 메서드 · 본문: 303 은 GET(HEAD 는 그대로) · 본문 없음, POST 의 301 · 302 도 GET · 본문 없음
+/// (브라우저와 같다). 그 밖에는 그대로 — 본문도 다시 보낸다.
+pub(crate) fn follow_method(
+    status: u16,
+    method: &reqwest::Method,
+    body: Option<&String>,
+) -> (reqwest::Method, Option<String>) {
+    match status {
+        303 if method == reqwest::Method::HEAD => (method.clone(), None),
+        303 => (reqwest::Method::GET, None),
+        301 | 302 if method == reqwest::Method::POST => (reqwest::Method::GET, None),
+        _ => (method.clone(), body.cloned()),
+    }
+}
+
+/// 리다이렉트 한 단계를 따라도 되는가: `at` 에서 `next` 로, 그 단계가 본문을 다시 보내는가(`resends_body` — [`follow_method`] 뒤).
+/// 따르면 `next` 가 처음 요청(`first`)과 다른 origin 인지(그러면 사람의 머리를 싣지 않는다), 멈추면 그 까닭. 규칙은 둘이다 —
+/// https → http 는 멈춘다, 다른 origin 으로 본문을 다시 보내야 하면 멈춘다(상태 코드 · 메서드를 따지지 않는다).
 pub(crate) fn judge(
     at: &reqwest::Url,
     next: &reqwest::Url,
     first: &url::Origin,
-    status: u16,
-    has_body: bool,
+    resends_body: bool,
 ) -> Result<bool, RedirectStop> {
     if at.scheme() == "https" && next.scheme() == "http" {
         return Err(RedirectStop::Downgrade);
     }
     let cross = &next.origin() != first;
-    if matches!(status, 307 | 308) && cross && has_body {
+    if cross && resends_body {
         return Err(RedirectStop::CrossOriginBody);
     }
     Ok(cross)
@@ -334,26 +350,18 @@ pub async fn send(
             else {
                 break response;
             };
-            let cross = match judge(&at, &next, &first, status.as_u16(), body.is_some()) {
+            // 다음 단계의 메서드 · 본문을 먼저 정하고(303 · POST 의 301/302 는 GET · 본문 없음), 그 단계가 본문을 다시 보낼지로
+            // 판정한다 — 상태 코드 · 메서드가 무엇이든 다른 origin 으로 본문을 다시 보내면 멈춘다(V1-26 델타 리뷰 B1').
+            let (next_method, next_body) = follow_method(status.as_u16(), &method, body.as_ref());
+            let cross = match judge(&at, &next, &first, next_body.is_some()) {
                 Ok(cross) => cross,
                 Err(stop) => {
                     stopped = Some(stop);
                     break response;
                 }
             };
-            match status.as_u16() {
-                303 => {
-                    if method != reqwest::Method::HEAD {
-                        method = reqwest::Method::GET;
-                    }
-                    body = None;
-                }
-                301 | 302 if method == reqwest::Method::POST => {
-                    method = reqwest::Method::GET;
-                    body = None;
-                }
-                _ => {}
-            }
+            method = next_method;
+            body = next_body;
             if steps.len() >= limit {
                 return Ok(Err(SendError {
                     reason: SendFailure::Redirect,

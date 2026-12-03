@@ -32,6 +32,14 @@ struct Server {
 
 impl Server {
     async fn start(respond: impl Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static) -> Server {
+        Self::start_slow(Duration::ZERO, respond).await
+    }
+
+    /// 답하기 전에 `delay` 를 쉰다.
+    async fn start_slow(
+        delay: Duration,
+        respond: impl Fn(&str) -> Option<Vec<u8>> + Send + Sync + 'static,
+    ) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -72,6 +80,7 @@ impl Server {
                     }
                     let raw = String::from_utf8_lossy(&buf).into_owned();
                     log.lock().unwrap().push(raw.clone());
+                    tokio::time::sleep(delay).await;
                     match respond(&raw) {
                         Some(bytes) => {
                             let _ = socket.write_all(&bytes).await;
@@ -810,47 +819,223 @@ async fn a_same_origin_redirect_keeps_headers_and_body_but_sends_no_referer() {
     assert!(!second.contains("\r\nreferer:"), "{second}");
 }
 
-/// B1. 리다이렉트 판정: https → http 강등은 멈추고, 다른 origin 의 307 · 308 본문은 멈추고, origin 은 스킴 · 호스트 · 포트로 가른다.
+/// B1 · B1'. 리다이렉트 판정: https → http 강등은 멈추고, 다른 origin 으로 본문을 다시 보내는 단계는 상태 코드 · 메서드와 상관없이
+/// 멈추고, origin 은 스킴 · 호스트 · 포트로 가른다. 다음 단계의 메서드 · 본문(303 · POST 의 301/302 는 GET · 본문 없음).
 #[test]
 fn the_redirect_judgement_stops_downgrades_and_cross_origin_bodies() {
-    use crate::send::{RedirectStop, judge};
+    use crate::send::{RedirectStop, follow_method, judge};
+    use reqwest::Method;
     let u = |s: &str| reqwest::Url::parse(s).unwrap();
     let first = u("https://api.example.com/a").origin();
     let at = u("https://api.example.com/a");
+    let same = u("https://api.example.com/b");
+    let port = u("https://api.example.com:8443/b");
+    let evil = u("https://evil.example.com/b");
     assert_eq!(
-        judge(&at, &u("http://api.example.com/b"), &first, 302, false),
+        judge(&at, &u("http://api.example.com/b"), &first, false),
         Err(RedirectStop::Downgrade)
     );
+    assert_eq!(judge(&at, &same, &first, false), Ok(false));
+    assert_eq!(judge(&at, &same, &first, true), Ok(false));
+    assert_eq!(judge(&at, &port, &first, false), Ok(true));
+    assert_eq!(judge(&at, &evil, &first, false), Ok(true));
     assert_eq!(
-        judge(&at, &u("https://api.example.com/b"), &first, 302, false),
-        Ok(false)
-    );
-    assert_eq!(
-        judge(
-            &at,
-            &u("https://api.example.com:8443/b"),
-            &first,
-            302,
-            false
-        ),
-        Ok(true)
-    );
-    assert_eq!(
-        judge(&at, &u("https://evil.example.com/b"), &first, 302, true),
-        Ok(true)
-    );
-    assert_eq!(
-        judge(&at, &u("https://evil.example.com/b"), &first, 307, true),
+        judge(&at, &evil, &first, true),
         Err(RedirectStop::CrossOriginBody)
     );
     assert_eq!(
-        judge(&at, &u("https://evil.example.com/b"), &first, 308, false),
-        Ok(true)
+        judge(&at, &port, &first, true),
+        Err(RedirectStop::CrossOriginBody)
     );
-    assert_eq!(
-        judge(&at, &u("https://api.example.com/b"), &first, 308, true),
-        Ok(false)
+
+    let body = "b".to_owned();
+    let next = |status, method: Method| {
+        let (m, b) = follow_method(status, &method, Some(&body));
+        (m.to_string(), b.is_some())
+    };
+    assert_eq!(next(303, Method::PUT), ("GET".into(), false));
+    assert_eq!(next(303, Method::HEAD), ("HEAD".into(), false));
+    assert_eq!(next(302, Method::POST), ("GET".into(), false));
+    assert_eq!(next(301, Method::POST), ("GET".into(), false));
+    for method in [Method::PUT, Method::PATCH, Method::DELETE] {
+        for status in [301, 302, 307, 308] {
+            assert_eq!(
+                next(status, method.clone()),
+                (method.to_string(), true),
+                "{method} {status}"
+            );
+        }
+    }
+    assert_eq!(next(307, Method::POST), ("POST".into(), true));
+}
+
+/// B1'. PUT · PATCH · DELETE 가 301 · 302 로 다른 origin 에 보내져도 본문(과 그 안의 비밀)은 가지 않고 멈춘다(델타 리뷰 PoC).
+#[tokio::test]
+async fn a_body_never_follows_a_301_or_302_to_another_origin() {
+    let b = landing().await;
+    let to = format!("http://{}/land", b.addr);
+    let a = Server::start(move |raw| {
+        let status = if raw.starts_with("PATCH") {
+            "301 Moved Permanently"
+        } else {
+            "302 Found"
+        };
+        Some(reply(status, &[("Location", &to)], b""))
+    })
+    .await;
+    let f = Fixture::new();
+    environments(&f, a.addr);
+    let mut text = String::new();
+    for method in ["PUT", "PATCH", "DELETE"] {
+        text.push_str(&format!(
+            "###\n{method} http://{}/x\n\nbody={{{{token}}}}\n\n",
+            a.addr
+        ));
+    }
+    let path = f.write("m.http", &text);
+    let mut c = f.window();
+    for (line, method) in [(2, "PUT"), (7, "PATCH"), (12, "DELETE")] {
+        let r = c
+            .ok("http.send", f.send_params(&path, &text, line, Some("dev")))
+            .await;
+        assert_eq!(r["redirectStopped"], "crossOriginBody", "line {line}: {r}");
+        assert_eq!(r["redirects"], json!([]));
+        assert_eq!(r["method"], method);
+    }
+    let sent = a.requests();
+    assert_eq!(sent.len(), 3);
+    assert!(
+        sent.iter().all(|r| r.contains(&format!("body={SECRET}"))),
+        "{sent:?}"
     );
+    assert!(
+        b.requests().is_empty(),
+        "the body went to the other origin: {:?}",
+        b.requests()
+    );
+}
+
+/// 델타 리뷰 F1'. A → B → A: B 를 거쳐 처음 origin 으로 돌아와도 사람의 머리는 되살아나지 않는다.
+#[tokio::test]
+async fn headers_stay_off_after_leaving_the_first_origin_even_when_coming_back() {
+    let a_port = Arc::new(std::sync::OnceLock::<SocketAddr>::new());
+    let back = Arc::clone(&a_port);
+    let b = Server::start(move |_| {
+        let a = back.get().unwrap();
+        Some(reply(
+            "302 Found",
+            &[("Location", &format!("http://{a}/again"))],
+            b"",
+        ))
+    })
+    .await;
+    let to_b = format!("http://{}/b", b.addr);
+    let a = Server::start(move |raw| {
+        Some(if raw.starts_with("GET /first") {
+            reply("302 Found", &[("Location", &to_b)], b"")
+        } else {
+            reply("200 OK", &[], b"back")
+        })
+    })
+    .await;
+    a_port.set(a.addr).unwrap();
+    let f = Fixture::new();
+    environments(&f, a.addr);
+    let text = format!("GET http://{}/first\nX-Api-Key: {{{{token}}}}\n", a.addr);
+    let path = f.write("aba.http", &text);
+    let r = f
+        .window()
+        .ok("http.send", f.send_params(&path, &text, 1, Some("dev")))
+        .await;
+    assert_eq!(r["body"], "back");
+    let seen = a.requests();
+    assert_eq!(seen.len(), 2);
+    assert!(seen[0].to_lowercase().contains("x-api-key"), "{}", seen[0]);
+    let again = seen[1].to_lowercase();
+    assert!(again.starts_with("get /again"), "{again}");
+    assert!(
+        !again.contains("x-api-key") && !again.contains(&SECRET.to_lowercase()),
+        "{again}"
+    );
+}
+
+/// 델타 리뷰 F1'. 303 뒤의 GET 에는 본문이 없다(같은 origin).
+#[tokio::test]
+async fn a_303_drops_the_body() {
+    let a = Server::start(|raw| {
+        Some(if raw.starts_with("PUT /save") {
+            reply("303 See Other", &[("Location", "/done")], b"")
+        } else {
+            reply("200 OK", &[], b"done")
+        })
+    })
+    .await;
+    let f = Fixture::new();
+    let text = format!(
+        "PUT http://{}/save\nContent-Type: text/plain\n\npayload\n",
+        a.addr
+    );
+    let path = f.write("see.http", &text);
+    let r = f
+        .window()
+        .ok("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(r["body"], "done");
+    let second = a.requests()[1].clone();
+    assert!(second.starts_with("GET /done "), "{second}");
+    assert!(
+        !second.contains("payload") && !second.to_lowercase().contains("content-length: 7"),
+        "{second}"
+    );
+}
+
+/// 델타 리뷰 F1'. 끝없는 리다이렉트는 상한(10)에서 `redirect` 실패이고 요청은 상한 + 1 번이다.
+#[tokio::test]
+async fn endless_redirects_stop_at_the_limit() {
+    let a = Server::start(|_| Some(reply("302 Found", &[("Location", "/loop")], b""))).await;
+    let f = Fixture::new();
+    let text = format!("GET http://{}/loop\n", a.addr);
+    let path = f.write("loop.http", &text);
+    let e = f
+        .window()
+        .err("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(e.code, code_http::REQUEST_FAILED);
+    assert_eq!(e.data.as_ref().unwrap()["reason"], "redirect");
+    assert_eq!(a.requests().len(), 11);
+}
+
+/// 델타 리뷰 F1'. 시한은 리다이렉트 사슬 전체에 걸린다 — 단계마다는 시한 안이어도(0.3 s × 8) 합이 넘으면 끝난다. 요청마다의 시한
+/// (reqwest)이 아니라 전체 시한이 끊었는지는 오류 글로 가른다.
+#[tokio::test]
+async fn the_timeout_covers_the_whole_redirect_chain() {
+    let a = Server::start_slow(Duration::from_millis(300), |raw| {
+        let n: u32 = raw
+            .split_whitespace()
+            .nth(1)
+            .and_then(|p| p.strip_prefix("/hop"))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        Some(if n < 8 {
+            reply("302 Found", &[("Location", &format!("/hop{}", n + 1))], b"")
+        } else {
+            reply("200 OK", &[], b"end")
+        })
+    })
+    .await;
+    let f = Fixture::new();
+    let text = format!("GET http://{}/hop0\n", a.addr);
+    let path = f.write("slow.http", &text);
+    let mut params = f.send_params(&path, &text, 1, None);
+    params["timeoutSecs"] = json!(1);
+    let e = f.window().err("http.send", params).await;
+    assert_eq!(e.data.as_ref().unwrap()["reason"], "timeout");
+    assert!(
+        e.message.contains("no complete response within 1 s"),
+        "{}",
+        e.message
+    );
+    assert!(a.requests().len() < 9, "{}", a.requests().len());
 }
 
 /// F1. `http.resolve` 는 보내지 않고 메서드와 변수를 푼 URL 을 준다 — 개인 환경의 값은 가렸다.
