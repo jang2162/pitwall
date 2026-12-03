@@ -1864,9 +1864,12 @@ it("keeps that machine's connection while a remote push runs and says Pushed whe
   await act(async () => projectOpenInbox.push({ mainCheckout: true }));
   await settle();
   expect(remoteGitCancelled("git.push")).toBe(false);
+  expect(fake.links).toHaveLength(1);
   await act(async () => remoteGit("git.push")!.reply(PUSHED));
   await settle();
   await vi.waitFor(() => expect(document.body.textContent).toContain("푸시함"));
+  // 끝나면 놓는다 — 활성이 이 머신이니 그 머신 링크가 닫힌다.
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
 });
 
 // V1-01: 푸시 다이얼로그의 [취소] 는 그 머신 연결로 그 호출을 취소하고(`request.cancel`) Host 의 답을 기다린다 — 팩을 보내기 전이면
@@ -1878,9 +1881,78 @@ it("cancels the push on that machine with the push dialog's Cancel and closes on
   await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
   expect(dialog.querySelector("[data-answer=cancel]")!.textContent).toBe("취소하는 중…");
   expect(byTestId("git-push-dialog")).not.toBeNull();
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  expect(fake.links).toHaveLength(1);
   await act(async () => remoteGit("git.push")!.fail(-32002, "cancelled"));
   await settle();
   expect(byTestId("git-push-dialog")).toBeNull();
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
+});
+
+// V1-01 리뷰 F2: 팩을 보내기 시작한 뒤 취소한 push 가 실패하면(`2004` + `data.afterCancel`) git 의 원문과 함께 「취소할 수 없었다」
+// 와 다시 읽은 원격을 다이얼로그에 보인다.
+it("shows the remote read again when a push cancelled too late fails", async () => {
+  await mount();
+  const dialog = await pushOnMini();
+  await click(dialog.querySelector("[data-answer=cancel]"));
+  await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
+  await act(async () =>
+    remoteGit("git.push")!.fail(2004, "git push failed", {
+      command: "push",
+      exitCode: 1,
+      stderr: " ! [remote rejected] main -> main (pre-receive hook declined)",
+      stdout: "",
+      afterCancel: { remoteCommit: "d".repeat(40), unread: null },
+    }),
+  );
+  await settle();
+  const rejected = await vi.waitFor(() => {
+    const r = byTestId("git-push-rejected");
+    expect(r).not.toBeNull();
+    return r!;
+  });
+  expect(rejected.textContent).toContain("pre-receive hook declined");
+  expect(rejected.textContent).toContain("취소할 수 없었다 — 이미 보내기 시작했다");
+  expect(rejected.textContent).toContain("원격의 refs/heads/main 는 지금 dddddddd 이다");
+});
+
+// V1-01 리뷰 B1: Host 가 git 을 끈 사이에 팩 보내기가 시작됐으면 「취소됨」 에 다시 읽은 원격을 싣는다 — 말없이 닫지 않고 알린다.
+it("tells what the remote has when the push was stopped just as it started sending", async () => {
+  await mount();
+  const dialog = await pushOnMini();
+  await click(dialog.querySelector("[data-answer=cancel]"));
+  await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
+  await act(async () =>
+    remoteGit("git.push")!.fail(-32002, "cancelled", {
+      afterCancel: { remoteCommit: "e".repeat(40), unread: null },
+    }),
+  );
+  await settle();
+  expect(byTestId("git-push-dialog")).toBeNull();
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("취소했다 — 다만 그 사이에 보내기 시작했다"),
+  );
+  expect(document.body.textContent).toContain("원격의 refs/heads/main 는 지금 eeeeeeee 이다");
+});
+
+// V1-01 리뷰 F2: 실패로 끝나도 그 머신을 놓는다.
+it("lets go of that machine when a remote push fails", async () => {
+  await mount();
+  await pushOnMini();
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  expect(fake.links).toHaveLength(1);
+  await act(async () =>
+    remoteGit("git.push")!.fail(2004, "git push failed", {
+      command: "push",
+      exitCode: 1,
+      stderr: " ! [rejected] main -> main (fetch first)",
+      stdout: "",
+    }),
+  );
+  await settle();
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
 });
 
 // V1-01: 팩을 보내기 시작한 뒤의 취소는 push 를 멈추지 못한다 — Host 가 끝까지 보내 그 결과와 다시 읽은 원격 ref 로 답하고, 창은
@@ -1915,9 +1987,11 @@ it("keeps that machine's connection while a remote fetch runs and says Fetched w
   await act(async () => projectOpenInbox.push({ mainCheckout: true }));
   await settle();
   expect(remoteGitCancelled("git.fetch")).toBe(false);
+  expect(fake.links).toHaveLength(1);
   await act(async () => remoteGit("git.fetch")!.reply({ workTree: "/work/demo" }));
   await settle();
   await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
 });
 
 it("cancels the fetch on that machine with the notification's Cancel", async () => {

@@ -134,6 +134,7 @@ git-push-done = Pushed { $branch } → { $remote } : { $remoteRef }
 git-push-done-refspec = Sent { $refspec }
 git-push-cancelling = Cancelling…
 git-push-too-late = Could not cancel — the push had already started sending
+git-push-cancel-unsure = Cancelled — but it had started sending by then
 # $remoteRef: ref on the remote, $commit: short hash read again after it ended
 git-push-remote-now = { $remoteRef } on the remote is now at { $commit }
 # $remoteRef: ref on the remote

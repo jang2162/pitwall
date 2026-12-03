@@ -72,7 +72,7 @@ export function afterCancelLine(
   return T.remoteNow(remoteRef, shortHash(after.remoteCommit));
 }
 
-/** `2004` 의 `data.afterCancel`(지점 뒤에 취소된 push 의 실패). */
+/** `data.afterCancel` — 지점 뒤에 취소된 push 의 실패(`2004`), 또는 끈 사이에 팩이 시작된 「취소됨」. */
 function failedAfterCancel(e: RpcCallError): GitPushAfterCancel | undefined {
   const data = e.data;
   if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
@@ -220,8 +220,18 @@ export function PushDialog({
       setSending(false);
       setCancelling(false);
       // 팩을 보내기 전의 취소 — Host 가 git 을 끝냈다.
-      if (abort.signal.aborted && e instanceof RpcCallError && e.code === ERROR_CODE.CANCELLED)
-        return onClose();
+      if (abort.signal.aborted && e instanceof RpcCallError && e.code === ERROR_CODE.CANCELLED) {
+        onClose();
+        // git 을 끈 사이에 팩을 보내기 시작했다 — Host 가 다시 읽은 원격을 알린다(말없이 닫지 않는다).
+        const after = failedAfterCancel(e);
+        if (after)
+          deps.notify({
+            level: "warning",
+            title: P.cancelUnsure,
+            body: afterCancelLine(P, after, remoteRef),
+          });
+        return;
+      }
       // 연결이 끊겼다 — 보냈는지 모른다.
       if (!(e instanceof RpcCallError)) return setNotice(P.unknown);
       if (e instanceof RpcCallError && e.code === ERROR_CODE.CONFLICT) return replan(P.changed);
