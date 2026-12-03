@@ -83,11 +83,14 @@ rpc_method! {
     }
 }
 
-/// 쓴 뒤 다시 읽을 것: 전역 저장소와, 열린 프로젝트의 저장소를 찾는 함수(열려 있지 않으면 `None`).
+/// 열린 프로젝트의 설정 저장소를 찾는 함수(열려 있지 않으면 `None`).
+pub type OpenProjectConfig = Arc<dyn Fn(&str) -> Option<ConfigStore> + Send + Sync>;
+
+/// 쓴 뒤 다시 읽을 것: 전역 저장소와, 열린 프로젝트의 저장소를 찾는 함수.
 #[derive(Clone)]
 pub struct Reload {
     pub global: ConfigStore,
-    pub project: Arc<dyn Fn(&str) -> Option<ConfigStore> + Send + Sync>,
+    pub project: OpenProjectConfig,
 }
 
 pub fn register(router: &mut Router, paths: AppPaths, registry: Registry, reload: Reload) {

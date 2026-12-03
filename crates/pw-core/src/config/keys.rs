@@ -396,11 +396,14 @@ pub fn check(
 
 /// `def` 가 `scope` 에 놓일 수 있는가(지우기도 이것을 지난다).
 pub fn check_place(def: &SettingKey, scope: ConfigScope) -> Result<(), KeyRefusal> {
-    let fits = match (scope, def.scope) {
-        (ConfigScope::Global, KeyScope::Global | KeyScope::Both) => true,
-        (ConfigScope::Shared | ConfigScope::Personal, KeyScope::Project | KeyScope::Both) => true,
-        _ => false,
-    };
+    let fits = matches!(
+        (scope, def.scope),
+        (ConfigScope::Global, KeyScope::Global | KeyScope::Both)
+            | (
+                ConfigScope::Shared | ConfigScope::Personal,
+                KeyScope::Project | KeyScope::Both
+            )
+    );
     if !fits {
         return Err(KeyRefusal::Scope { allowed: def.scope });
     }
