@@ -864,6 +864,40 @@ it("shows another machine's git password prompt with that machine's name", async
   expect(text).toContain("mini 의 git · ssh 가 묻는다");
 });
 
+// 실기 2회차 F-7: 원격 체크아웃(활성)의 암호 질문에 넣은 값이 그 머신 연결의 `git.prompt.answer` 에 그대로 실린다 — 빈 값으로 가지
+// 않는다. 넣고 나서 창이 몇 번 다시 그려져도(링크 상태 · 목록 다시 읽기) 칸이 비지 않는다. Rust 쪽 길(Relay askpass → git)은
+// apps/relay/tests/askpass.rs `real_git_over_http_gets_both_answers_from_the_linked_window`.
+it("sends what was typed in another machine's git password prompt to that machine", async () => {
+  const SECRET = "pw-f7-typed-secret";
+  fake.remotePrompt = "Username for 'http://127.0.0.1:18766': ";
+  await mount();
+  await push({ worktree: REMOTE_MAIN });
+  const input = await vi.waitFor(() => {
+    const el = document.querySelector<HTMLInputElement>("[data-testid=git-askpass-dialog] input");
+    if (!el) throw new Error("no askpass dialog");
+    return el;
+  });
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, SECRET);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+  await settle();
+  const submit = document.querySelector<HTMLButtonElement>(
+    "[data-testid=git-askpass-dialog] button[type=submit]",
+  )!;
+  await act(async () => submit.click());
+  await settle();
+  const answers = (target: unknown) =>
+    (fake.byTarget.get(JSON.stringify(target)) ?? [])
+      .filter((c) => c.method === "git.prompt.answer")
+      .map((c) => c.params);
+  expect(answers({ member: { host: MINI, project: "r1" } })).toEqual([
+    { projectId: "r1", promptId: 1, answer: { kind: "askpass", value: SECRET } },
+  ]);
+  expect(answers({ projectId: "p1" })).toEqual([]);
+});
+
 // 실기 F-4: 활성 체크아웃을 다른 머신으로 갔다가 돌아와도 파일 트리는 그 머신의 루트를 **그 머신 연결 · 그 머신 프로젝트로** 읽는다 —
 // 앞 머신의 프로젝트 id 로 묻어 「Could not read: invalid params」 로 멈추지 않는다. 두 번째부터는 루트(`project.get`)를 이미 읽어
 // 둬 루트가 곧바로 온다 — 그때 연결 · 프로젝트가 늦게 옮겨지면 깨졌다.

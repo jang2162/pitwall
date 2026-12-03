@@ -7,6 +7,8 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import type { GitPromptAnswer } from "@pitwall/rpc-client";
+
 import { bundledLocalization } from "../i18n/testing";
 import { AskpassDialog, askpassText, MAX_PROMPT_CHARS } from "./git-prompts";
 
@@ -33,6 +35,7 @@ function render(
   machine: string | undefined,
   locale = "ko",
   text = "Password for 'https://me@git.example': ",
+  onAnswer: (answer: GitPromptAnswer) => void = () => {},
 ) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -44,7 +47,7 @@ function render(
           <AskpassDialog
             prompt={{ promptId: 1, text, hint: "secret" }}
             machine={machine}
-            onAnswer={() => {}}
+            onAnswer={onAnswer}
           />
         </LocalizationProvider>
       </StrictMode>,
@@ -85,4 +88,19 @@ it("cleans a remote question on the desktop as well", () => {
   expect(description).toContain("Password for x: ");
   expect(description).toContain("…");
   expect(description).not.toContain("b".repeat(MAX_PROMPT_CHARS));
+});
+
+// 실기 2회차 F-7: 칸에 보이는 값이 답이다. 접근성 도구(값 설정) · 자동 채우기처럼 `input` 이벤트 없이 칸의 값이 바뀌어도 [확인] 은 그
+// 값을 보낸다 — React 상태만 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다.
+it("answers with what the field holds even when it changed without an input event", () => {
+  const answers: GitPromptAnswer[] = [];
+  render("mini", "ko", "Username for 'http://127.0.0.1:18766': ", (a) => answers.push(a));
+  const input = document.querySelector<HTMLInputElement>("[data-testid=git-askpass-dialog] input")!;
+  input.value = "typed-user";
+  act(() =>
+    document
+      .querySelector<HTMLButtonElement>("[data-testid=git-askpass-dialog] button[type=submit]")!
+      .click(),
+  );
+  expect(answers).toEqual([{ kind: "askpass", value: "typed-user" }]);
 });

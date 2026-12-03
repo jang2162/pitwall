@@ -15,7 +15,9 @@
 //
 // - **묶음의 다른 머신 멤버**(18-m7-plan M7-27): 창은 활성 체크아웃과 무관하게 다른 머신 멤버마다 그 머신 연결로 듣는다
 //   (`MemberGitPrompts` — 링크를 쥐지 않고, 그 머신 링크가 붙어 있는 동안만). 에이전트가 활성이 아닌 원격 체크아웃으로 보낼 때
-//   (`checkout_send`) 그 머신의 미저장 확인 · askpass 가 이 창에 온다. 미저장 확인은 그 머신의 열린 문서(그 머신 접두)로 판정한다.
+//   (`checkout_send`) 그 머신의 미저장 확인이 이 창에 온다 — 보내기의 받기 · 맞추기는 묶음 파일에서만 가져와 askpass 를 끈 채
+//   돈다(M7-16). 그 머신의 askpass 가 여기 오는 것은 그 머신이 활성일 때 시작한 fetch · pull · push 가 활성이 바뀐 뒤 물을 때다
+//   (링크가 붙어 있는 동안만 — 실기 2회차 F-7 판정). 미저장 확인은 그 머신의 열린 문서(그 머신 접두)로 판정한다.
 //   활성 체크아웃 머신은 활성의 `GitPrompts` 가 듣는다 — 한 머신을 두 번 듣지 않는다(한 질문에 다이얼로그가 둘 뜨지 않게).
 // - **askpass 는 창 전체에서 한 번에 하나다**(M7-27 리뷰 P1): 머신마다 `GitPrompts` 가 자기 큐를 갖지만 다이얼로그는 차례
 //   (`askpassTurn`)를 받은 하나만 그린다 — 사람이 이 머신 질문에 암호를 치는 중에 다른 머신의 모달이 위로 떠 포커스를 가져가지
@@ -195,11 +197,13 @@ export function AskpassDialog({
   onAnswer(answer: GitPromptAnswer): void;
 }) {
   const T = useProjectStrings().git.askpass;
-  const [value, setValue] = useState("");
+  // 답은 제출할 때 칸에서 읽는다(React 상태가 아니다 — 실기 2회차 F-7): 접근성 도구의 값 설정 · 자동 채우기는 `input` 이벤트 없이
+  // 칸을 바꿀 수 있고, 상태를 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다. 칸에 보이는 것이 답이다.
+  const field = useRef<HTMLInputElement>(null);
   useKeymapPopup(true);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onAnswer({ kind: "askpass", value });
+    onAnswer({ kind: "askpass", value: field.current?.value ?? "" });
   };
   const text = askpassText(prompt.text);
   const hostKey = prompt.hint === "secret" && isHostKeyQuestion(text);
@@ -247,8 +251,7 @@ export function AskpassDialog({
                 autoComplete="off"
                 spellCheck={false}
                 className="rounded-sm border border-ui-border bg-ui-background px-2 py-1"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
+                ref={field}
               />
               <div className="flex justify-end gap-2">
                 <button type="button" className={BUTTON} onClick={() => onAnswer(CANCEL)}>
