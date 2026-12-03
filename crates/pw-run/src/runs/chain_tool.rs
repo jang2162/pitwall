@@ -360,6 +360,7 @@ impl Runs {
     }
 
     /// 승인을 지난 사슬을 띄운다(다시 실행의 앞 실행은 부른 쪽이 이미 멈췄다). 사슬이 다 띄워지거나 실패할 때까지 기다린다.
+    #[allow(clippy::too_many_arguments)] // 사슬 하나의 계획 · 자리 · 앞 실행 · 띄운 에이전트 이름이다.
     pub(super) async fn launch_chain(
         &self,
         ctx: &Ctx,
