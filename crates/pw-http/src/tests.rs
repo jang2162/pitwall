@@ -476,6 +476,18 @@ async fn only_the_projects_own_window_sends() {
             .err("http.send", f.send_params(&path, &text, 1, None))
             .await;
         assert_eq!(e.code, pw_rpc::code::PERMISSION_DENIED, "{scope:?}");
+        // 환경 이름 · 파일 경로(V1-26 리뷰 F3)와 풀린 URL(F1)도 그 창만 읽는다.
+        for method in ["http.environments", "http.resolve"] {
+            let e = f
+                .client(scope.clone())
+                .err(method, f.send_params(&path, &text, 1, None))
+                .await;
+            assert_eq!(
+                e.code,
+                pw_rpc::code::PERMISSION_DENIED,
+                "{method} {scope:?}"
+            );
+        }
     }
     assert!(server.requests().is_empty());
     // 창은 된다.
@@ -691,4 +703,307 @@ fn file_bodies_and_bad_headers_are_refused() {
         file.request_at(1).unwrap().as_ref().unwrap_err().kind,
         ParseErrorKind::BadHeader
     );
+}
+
+// --- 리뷰 반영(V1-26 리뷰 B1 · F1 · F2 · F3) ------------------------------------------------------------------------------------
+
+/// 다른 origin 으로 받은 요청을 모으는 서버(B) — 무엇이든 200.
+async fn landing() -> Server {
+    Server::start(|_| Some(reply("200 OK", &[], b"landed"))).await
+}
+
+/// B1. 다른 origin 으로의 리다이렉트에는 사람의 머리(모든 머리 — `X-Api-Key` · `Cookie` · `Authorization`)가 따라가지 않고,
+/// Referer 도 없다. 307 · 308 이 다른 origin 으로 본문을 다시 보내라 하면 멈춘다(리뷰어의 PoC 를 뒤집은 것).
+#[tokio::test]
+async fn a_redirect_to_another_origin_carries_no_secret() {
+    let b = landing().await;
+    let to = format!("http://{}/land", b.addr);
+    let a = Server::start(move |raw| {
+        Some(
+            if raw.starts_with("GET /from") || raw.starts_with("POST /post307") {
+                let status = if raw.starts_with("GET") {
+                    "302 Found"
+                } else {
+                    "307 Temporary Redirect"
+                };
+                reply(status, &[("Location", &to)], b"")
+            } else {
+                reply("200 OK", &[], b"same")
+            },
+        )
+    })
+    .await;
+    let f = Fixture::new();
+    environments(&f, a.addr);
+    let text = format!(
+        "GET http://{a}/from?t={{{{token}}}}\nX-Api-Key: {{{{token}}}}\nCookie: s={{{{token}}}}\nAuthorization: Bearer {{{{token}}}}\n\n###\nPOST http://{a}/post307\nContent-Type: text/plain\n\nbody={{{{token}}}}\n",
+        a = a.addr
+    );
+    let path = f.write("r.http", &text);
+    let mut c = f.window();
+
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 1, Some("dev")))
+        .await;
+    assert_eq!(r["status"], 200);
+    let landed = b.requests();
+    assert_eq!(landed.len(), 1, "{landed:?}");
+    let raw = landed[0].to_lowercase();
+    assert!(
+        !raw.contains(&SECRET.to_lowercase()),
+        "a secret followed the redirect: {raw}"
+    );
+    for header in ["x-api-key", "cookie", "authorization", "referer"] {
+        assert!(
+            !raw.contains(&format!("\r\n{header}:")),
+            "{header} followed the redirect: {raw}"
+        );
+    }
+    assert_eq!(r["redirects"][0]["status"], 302);
+    assert_eq!(
+        r["redirects"][0]["url"],
+        json!(format!("http://{}/land", b.addr))
+    );
+    assert_eq!(r["redirectStopped"], Value::Null);
+
+    // 307 + 본문 → 다른 origin: 보내지 않고 그 307 을 돌려준다.
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 7, Some("dev")))
+        .await;
+    assert_eq!(r["status"], 307);
+    assert_eq!(r["redirectStopped"], "crossOriginBody");
+    assert_eq!(
+        b.requests().len(),
+        1,
+        "the body was not sent to the other host"
+    );
+}
+
+/// B1. 같은 origin 의 리다이렉트는 머리 · 본문(307)을 그대로 싣는다 — 다만 Referer 는 없다.
+#[tokio::test]
+async fn a_same_origin_redirect_keeps_headers_and_body_but_sends_no_referer() {
+    let a = Server::start(|raw| {
+        Some(if raw.starts_with("POST /from?") {
+            reply("307 Temporary Redirect", &[("Location", "/to")], b"")
+        } else {
+            reply("200 OK", &[], b"ok")
+        })
+    })
+    .await;
+    let f = Fixture::new();
+    let text = format!(
+        "POST http://{}/from?q=1\nX-Api-Key: k1\n\npayload\n",
+        a.addr
+    );
+    let path = f.write("s.http", &text);
+    let r = f
+        .window()
+        .ok("http.send", f.send_params(&path, &text, 1, None))
+        .await;
+    assert_eq!(r["status"], 200);
+    let seen = a.requests();
+    assert_eq!(seen.len(), 2);
+    let second = seen[1].to_lowercase();
+    assert!(second.starts_with("post /to "), "{second}");
+    assert!(second.contains("x-api-key: k1"), "{second}");
+    assert!(second.ends_with("payload"), "{second}");
+    assert!(!second.contains("\r\nreferer:"), "{second}");
+}
+
+/// B1. 리다이렉트 판정: https → http 강등은 멈추고, 다른 origin 의 307 · 308 본문은 멈추고, origin 은 스킴 · 호스트 · 포트로 가른다.
+#[test]
+fn the_redirect_judgement_stops_downgrades_and_cross_origin_bodies() {
+    use crate::send::{RedirectStop, judge};
+    let u = |s: &str| reqwest::Url::parse(s).unwrap();
+    let first = u("https://api.example.com/a").origin();
+    let at = u("https://api.example.com/a");
+    assert_eq!(
+        judge(&at, &u("http://api.example.com/b"), &first, 302, false),
+        Err(RedirectStop::Downgrade)
+    );
+    assert_eq!(
+        judge(&at, &u("https://api.example.com/b"), &first, 302, false),
+        Ok(false)
+    );
+    assert_eq!(
+        judge(
+            &at,
+            &u("https://api.example.com:8443/b"),
+            &first,
+            302,
+            false
+        ),
+        Ok(true)
+    );
+    assert_eq!(
+        judge(&at, &u("https://evil.example.com/b"), &first, 302, true),
+        Ok(true)
+    );
+    assert_eq!(
+        judge(&at, &u("https://evil.example.com/b"), &first, 307, true),
+        Err(RedirectStop::CrossOriginBody)
+    );
+    assert_eq!(
+        judge(&at, &u("https://evil.example.com/b"), &first, 308, false),
+        Ok(true)
+    );
+    assert_eq!(
+        judge(&at, &u("https://api.example.com/b"), &first, 308, true),
+        Ok(false)
+    );
+}
+
+/// F1. `http.resolve` 는 보내지 않고 메서드와 변수를 푼 URL 을 준다 — 개인 환경의 값은 가렸다.
+#[tokio::test]
+async fn resolve_shows_the_target_without_sending_and_masks_private_values() {
+    let server = Server::start(|_| Some(reply("200 OK", &[], b"ok"))).await;
+    let f = Fixture::new();
+    environments(&f, server.addr);
+    let text = "POST {{host}}/items?u={{user}}&t={{token}}\n";
+    let path = f.write("v.http", text);
+    let r = f
+        .window()
+        .ok("http.resolve", f.send_params(&path, text, 1, Some("dev")))
+        .await;
+    assert_eq!(r["method"], "POST");
+    assert_eq!(
+        r["url"],
+        json!(format!(
+            "http://{}/items?u=dev-user&t={}",
+            server.addr,
+            crate::vars::MASK
+        ))
+    );
+    assert!(server.requests().is_empty());
+}
+
+/// F2. 비밀이 URL · 퍼센트(대 · 소문자) · base64 꼴로 돌아와도 응답 · 오류 · 로그에서 가린다.
+#[tokio::test]
+async fn encoded_forms_of_a_secret_are_masked_too() {
+    const ODD: &str = "a/b+c d=e~Zz9!";
+    const B64: &str = "YS9iK2MgZD1lflp6OSE"; // base64(ODD), 패딩 뺌
+    const BASIC: &str = "dXNlcjphL2IrYyBkPWV+Wno5IQ"; // base64("user:" + ODD)
+    let server = Server::start(|raw| {
+        let body = format!(
+            "{raw}\nupper=a%2Fb%2Bc%20d%3De~Zz9%21\nlower=a%2fb%2bc%20d%3de~Zz9%21\nform=a%2Fb%2Bc+d%3De~Zz9%21\nb64={B64}=\nbasic=Basic {BASIC}==\njson=a\\/b+c d=e~Zz9!"
+        );
+        Some(reply("200 OK", &[("X-B64", B64)], body.as_bytes()))
+    })
+    .await;
+    let f = Fixture::new();
+    f.write("http-client.env.json", r#"{"dev": {}}"#);
+    f.write(
+        "http-client.private.env.json",
+        &format!(
+            r#"{{"dev": {{"odd": {}}}}}"#,
+            serde_json::to_string(ODD).unwrap()
+        ),
+    );
+
+    let logs = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let writer = Arc::clone(&logs);
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .with_writer(move || Capture(Arc::clone(&writer)))
+        .finish();
+    tracing::subscriber::set_global_default(subscriber)
+        .expect("one global subscriber per test process");
+
+    let text = format!("GET http://{}/e/{{{{odd}}}}?v={{{{odd}}}}\n", server.addr);
+    let path = f.write("e.http", &text);
+    let mut c = f.window();
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 1, Some("dev")))
+        .await;
+    // 서버는 URL 파서의 꼴(공백만 %20)로 받았다.
+    assert!(
+        server.requests()[0].contains("?v=a/b+c%20d=e~Zz9!"),
+        "{}",
+        server.requests()[0]
+    );
+    let shown = r.to_string();
+    for form in [
+        "a/b+c%20d=e~Zz9!",
+        "a%2Fb%2Bc%20d%3De~Zz9%21",
+        "a%2fb%2bc%20d%3de~Zz9%21",
+        "a%2Fb%2Bc+d%3De~Zz9%21",
+        B64,
+        &BASIC[4..BASIC.len() - 2],
+        "a\\\\/b+c d=e~Zz9!",
+        ODD,
+    ] {
+        assert!(
+            !shown.contains(form),
+            "`{form}` is in the response: {shown}"
+        );
+    }
+
+    let closed = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let bad = format!("GET http://127.0.0.1:{closed}/{{{{odd}}}}?v={{{{odd}}}}\n");
+    let e = c
+        .err("http.send", f.send_params(&path, &bad, 1, Some("dev")))
+        .await;
+    let e = format!("{e:?}");
+    for form in [ODD, "a/b+c%20d=e~Zz9!", "a%2Fb%2Bc%20d%3De~Zz9%21"] {
+        assert!(!e.contains(form), "`{form}` is in the error: {e}");
+    }
+    let logs = String::from_utf8(logs.lock().unwrap().clone()).unwrap();
+    assert!(logs.contains("request sent"), "{logs}");
+    for form in [ODD, "a/b+c%20d=e~Zz9!", "a%2Fb%2Bc%20d%3De~Zz9%21", B64] {
+        assert!(!logs.contains(form), "`{form}` is in the log: {logs}");
+    }
+}
+
+/// F3. `http.environments` 는 그 창의 프로젝트(와 그 체크아웃) 밖 파일을 읽지 않는다 — 밖의 경로 · 이 프로젝트의 것이 아닌 워크트리는
+/// 거절이고 밖의 환경 파일 이름이 나오지 않는다.
+#[tokio::test]
+async fn environments_never_read_outside_the_project() {
+    let f = Fixture::new();
+    let outside = f.tmp.path().join("elsewhere");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(
+        outside.join("http-client.env.json"),
+        r#"{"leak": {"a": "1"}}"#,
+    )
+    .unwrap();
+    fs::write(outside.join("a.http"), "GET http://x\n").unwrap();
+    let mut c = f.window();
+    let e = c
+        .err(
+            "http.environments",
+            json!({ "projectId": f.project, "path": outside.join("a.http").display().to_string() }),
+        )
+        .await;
+    assert_eq!(e.code, pw_rpc::code::INVALID_PARAMS);
+    assert!(!format!("{e:?}").contains("leak"));
+    let e = c
+        .err(
+            "http.environments",
+            json!({
+                "projectId": f.project,
+                "worktree": outside.display().to_string(),
+                "path": outside.join("a.http").display().to_string(),
+            }),
+        )
+        .await;
+    assert_eq!(e.code, pw_rpc::code::INVALID_PARAMS);
+    // 프로젝트 안의 파일은 루트에서 멈춘다 — 루트 위(`tmp`)의 환경 파일을 읽지 않는다.
+    fs::write(
+        f.tmp.path().join("http-client.env.json"),
+        r#"{"above": {"a": "1"}}"#,
+    )
+    .unwrap();
+    let inside = f.write("deep/a.http", "GET http://x\n");
+    let r = c
+        .ok(
+            "http.environments",
+            json!({ "projectId": f.project, "path": inside.display().to_string() }),
+        )
+        .await;
+    assert_eq!(r["environments"], json!([]));
+    assert_eq!(r["sharedFile"], Value::Null);
 }

@@ -24,6 +24,8 @@ serde_json = { workspace = true }
 specta = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["rt", "time"] }
 tracing = "0.1.44"
+# 리다이렉트의 origin 비교(`url::Origin`)와 가림의 URL 꼴. reqwest 가 쓰는 판이다(pw-tools 도 같다).
+url = "2.5.8"
 
 [dev-dependencies]
 # 시험이 내장 확장 레지스트리를 앱 버전으로 만든다.

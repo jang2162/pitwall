@@ -24,7 +24,14 @@ import {
 
 const STRINGS: HttpStrings = {
   send: (m) => `Send from ${m}`,
-  sendsFrom: (m) => `Sends from: ${m}`,
+  sendTo: (t, m) => `Send ${t} from ${m}`,
+  sendsFrom: (m) => `Sent from ${m}`,
+  request: (t) => `Sent: ${t}`,
+  redirect: (s, u) => `${s} → ${u}`,
+  redirectStopped: {
+    crossOriginBody: "stopped: body to another host",
+    downgrade: "stopped: https to http",
+  },
   environment: "Environment",
   noEnvironment: "(none)",
   insecure: "Skip TLS",
@@ -60,6 +67,8 @@ function response(over: Partial<HttpResponse> = {}): HttpResponse {
     method: "GET",
     url: "http://localhost:8080/items",
     finalUrl: null,
+    redirects: [],
+    redirectStopped: null,
     status: 200,
     reason: "OK",
     version: "HTTP/1.1",
@@ -80,7 +89,12 @@ const ENVS: HttpEnvironments = { environments: ["dev"], sharedFile: null, privat
 
 function fakeHost(reply: () => HttpResponse = () => response()) {
   const sent: HttpSendRequest[] = [];
+  const resolved: HttpSendRequest[] = [];
   const host: EditorHttp = {
+    resolve: (r) => {
+      resolved.push(r);
+      return Promise.resolve({ method: "POST", url: "http://api.test/items?t=••••••" });
+    },
     strings: STRINGS,
     runnerFor: (l) => (l === "HTTP" ? "http" : undefined),
     machine: () => "Dev Box",
@@ -90,7 +104,7 @@ function fakeHost(reply: () => HttpResponse = () => response()) {
       return Promise.resolve(reply());
     },
   };
-  return { host, sent };
+  return { host, sent, resolved };
 }
 
 const views: EditorView[] = [];
@@ -119,7 +133,7 @@ describe("the ▶ gutter of a .http file", () => {
     const marks = view.dom.querySelectorAll<HTMLElement>("[data-http-run]");
     expect(marks.length).toBe(2);
     expect(marks[0]!.title).toBe("Send from Dev Box");
-    expect(view.dom.querySelector("[data-http-machine]")!.textContent).toBe("Sends from: Dev Box");
+    expect(view.dom.querySelector("[data-http-machine]")!.textContent).toBe("Sent from Dev Box");
     // 열기만으로는 아무것도 보내지 않는다.
     await settle();
     expect(sent).toEqual([]);
@@ -197,6 +211,44 @@ describe("the ▶ gutter of a .http file", () => {
     select.value = "dev";
     await httpPanelOf(view)!.send(4);
     expect(sent[0]!.environment).toBe("dev");
+  });
+});
+
+describe("where a request goes (V1-26 review F1 · B1)", () => {
+  it("hovering a marker shows the resolved target and the sending machine without sending", async () => {
+    const { host, sent, resolved } = fakeHost();
+    const view = open(host);
+    const second = view.dom.querySelectorAll<HTMLElement>("[data-http-run]")[1]!;
+    expect(second.title).toBe("Send from Dev Box");
+    second.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await settle();
+    await settle();
+    expect(resolved.map((r) => r.line)).toEqual([8]);
+    expect(second.title).toBe("Send POST http://api.test/items?t=•••••• from Dev Box");
+    expect(sent).toEqual([]);
+  });
+
+  it("the panel shows the sent URL, every redirect step and why a redirect was stopped", async () => {
+    const { host } = fakeHost(() =>
+      response({
+        method: "POST",
+        url: "http://a.test/from?t=••••••",
+        status: 307,
+        redirects: [{ status: 302, url: "http://a.test/next" }],
+        redirectStopped: "crossOriginBody",
+      }),
+    );
+    const view = open(host);
+    await httpPanelOf(view)!.send(8);
+    expect(view.dom.querySelector("[data-http-request]")!.textContent).toBe(
+      "Sent: POST http://a.test/from?t=••••••",
+    );
+    expect(
+      [...view.dom.querySelectorAll("[data-http-redirect]")].map((e) => e.textContent),
+    ).toEqual(["302 → http://a.test/next"]);
+    expect(view.dom.querySelector("[data-http-redirect-stopped]")!.textContent).toBe(
+      "stopped: body to another host",
+    );
   });
 });
 
@@ -286,5 +338,25 @@ describe("the editor host", () => {
       },
     ]);
     expect(editor.machine("/Users/me/app/api.http", undefined)).toBe("This Mac");
+
+    // 보내기 전 풀기도 그 머신의 Host 가 한다(그 머신의 환경 파일).
+    await editor.resolve({
+      path: remotePath,
+      worktree: remoteTree,
+      language: "http",
+      text: FILE,
+      line: 8,
+      environment: "dev",
+      insecure: false,
+    });
+    expect(calls.at(-1)).toEqual({
+      machine: "box",
+      method: "http.resolve",
+      params: expect.objectContaining({
+        projectId: "project-on-box",
+        path: "/srv/app/api.http",
+        line: 8,
+      }),
+    });
   });
 });

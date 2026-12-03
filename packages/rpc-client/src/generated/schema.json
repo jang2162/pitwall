@@ -33737,6 +33737,97 @@
       ],
       "tier": "read"
     },
+    "http.resolve": {
+      "description": "보낼 요청의 메서드와 변수를 푼 URL(개인 환경의 값은 가렸다) — 보내지 않는다. ▶ 을 누르기 전에 어디로 가는지 보인다\n(V1-26 리뷰 F1). `http.send` 와 같은 관문(그 창 · 신뢰 · 실행기)을 지난다.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "environment": {
+            "default": null,
+            "description": "환경 이름. 없으면 `$shared` 만.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "insecure": {
+            "default": false,
+            "description": "TLS 인증서 검증을 끈다(사람이 고른 것 — 응답의 `insecure` 로 화면이 경고한다).",
+            "type": "boolean"
+          },
+          "language": {
+            "description": "문서의 언어 id(에디터가 판별한 것). 그 언어에 실행기 기여가 있어야 보낸다.",
+            "type": "string"
+          },
+          "line": {
+            "description": "보낼 블록 안의 줄(1부터) — 그 블록 하나만 보낸다.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "`.http` 파일의 절대 경로(이 Host 의 경로). 환경 파일을 그 폴더에서 프로젝트 루트까지 찾는다.",
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "text": {
+            "description": "에디터의 글(저장 전 편집 포함).",
+            "type": "string"
+          },
+          "timeoutSecs": {
+            "default": null,
+            "description": "시한(초, 1 ~ 300). 없으면 30.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "worktree": {
+            "default": null,
+            "description": "창의 활성 워크트리 꼭대기(`ActiveWorktree.top`). 있으면 `path` 가 그 워크트리 안이어야 한다.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "path",
+          "language",
+          "text",
+          "line"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "`http.resolve` 의 답.",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "url": {
+            "description": "변수를 푼 URL(스킴이 없으면 `http://` 를 붙인 꼴, 개인 환경의 값은 가렸다).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "url"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
     "http.runners": {
       "description": "`http` 실행기가 걸린 언어 id.",
       "kind": "unary",
@@ -33872,6 +33963,40 @@
               "value"
             ],
             "type": "object"
+          },
+          "RedirectStep": {
+            "description": "따른 리다이렉트 한 단계: 받은 3xx 와 그것이 가리킨 URL(가렸다).",
+            "properties": {
+              "status": {
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "url"
+            ],
+            "type": "object"
+          },
+          "RedirectStop": {
+            "description": "리다이렉트를 따르지 않고 멈춘 까닭(그 3xx 를 답으로 돌려준다).",
+            "oneOf": [
+              {
+                "const": "crossOriginBody",
+                "description": "307 · 308 이 다른 origin 으로 본문을 다시 보내라 했다 — 보내지 않았다.",
+                "type": "string"
+              },
+              {
+                "const": "downgrade",
+                "description": "https 에서 http 로 내려가라 했다 — 보내지 않았다.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -33939,6 +34064,24 @@
               "null"
             ]
           },
+          "redirectStopped": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RedirectStop"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "리다이렉트를 따르지 않고 멈췄으면 그 까닭."
+          },
+          "redirects": {
+            "description": "따른 리다이렉트(차례대로). 없으면 빈 목록.",
+            "items": {
+              "$ref": "#/$defs/RedirectStep"
+            },
+            "type": "array"
+          },
           "status": {
             "format": "uint16",
             "maximum": 65535,
@@ -33962,6 +34105,8 @@
           "method",
           "url",
           "finalUrl",
+          "redirects",
+          "redirectStopped",
           "status",
           "reason",
           "version",

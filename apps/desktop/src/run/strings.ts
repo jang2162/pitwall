@@ -225,7 +225,15 @@ export function runStrings(t: Translate) {
     /** `.http` 의 ▶ 거터 · 응답 패널(19-v1-plan V1-26). */
     http: {
       send: (machine: string) => t("http-send", { machine }),
+      sendTo: (target: string, machine: string) => t("http-send-to", { target, machine }),
       sendsFrom: (machine: string) => t("http-sends-from", { machine }),
+      request: (target: string) => t("http-request", { target }),
+      redirect: (status: number, url: string) =>
+        t("http-redirect", { status: String(status), url }),
+      redirectStopped: {
+        crossOriginBody: t("http-redirect-cross-origin-body"),
+        downgrade: t("http-redirect-downgrade"),
+      },
       environment: t("http-environment"),
       noEnvironment: t("http-no-environment"),
       insecure: t("http-insecure"),

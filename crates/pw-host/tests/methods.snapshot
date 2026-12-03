@@ -171,6 +171,7 @@ host.demoTask Stream Read {Owner, Mobile, Readonly}
 host.info Unary Read {Owner, Mobile, Readonly}
 host.ping Unary Read {Owner, Mobile, Readonly}
 http.environments Unary Read {Owner}
+http.resolve Unary Read {Owner}
 http.runners Unary Read {Owner, Mobile, Readonly}
 http.send Unary Exec {Owner}
 i18n.get Unary Read {Owner, Mobile, Readonly}

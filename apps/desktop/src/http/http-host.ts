@@ -4,6 +4,7 @@
 
 import type {
   HttpEnvironments,
+  HttpResolved,
   HttpResponse,
   HttpRunnerLanguage,
   RpcClient,
@@ -54,20 +55,29 @@ export function createEditorHttp(deps: {
         worktree: place.worktree ?? null,
       });
     },
+    async resolve(request: HttpSendRequest): Promise<HttpResolved> {
+      const place = hostPlace(request.path, request.worktree);
+      const { client, projectId } = await hosts.client(place.machine);
+      return client.call("http.resolve", params(projectId, place, request));
+    },
     async send(request: HttpSendRequest): Promise<HttpResponse> {
       const place = hostPlace(request.path, request.worktree);
       const { client, projectId } = await hosts.client(place.machine);
-      return client.call("http.send", {
-        projectId,
-        worktree: place.worktree ?? null,
-        path: place.path,
-        language: request.language,
-        text: request.text,
-        line: request.line,
-        environment: request.environment ?? null,
-        insecure: request.insecure,
-        timeoutSecs: null,
-      });
+      return client.call("http.send", params(projectId, place, request));
     },
+  };
+}
+
+function params(projectId: string, place: ReturnType<typeof hostPlace>, request: HttpSendRequest) {
+  return {
+    projectId,
+    worktree: place.worktree ?? null,
+    path: place.path,
+    language: request.language,
+    text: request.text,
+    line: request.line,
+    environment: request.environment ?? null,
+    insecure: request.insecure,
+    timeoutSecs: null,
   };
 }

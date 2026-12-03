@@ -11,14 +11,24 @@
 
 import { type EditorState, type Extension, RangeSet, StateField } from "@codemirror/state";
 import { EditorView, gutter, GutterMarker, type Panel, showPanel } from "@codemirror/view";
-import type { HttpEnvironments, HttpResponse } from "@pitwall/rpc-client";
+import type { HttpEnvironments, HttpResolved, HttpResponse } from "@pitwall/rpc-client";
 
 import { requestLines } from "./http-blocks";
 
 /** 패널 · 거터의 문자열(run.ftl 의 `http-*`). */
 export interface HttpStrings {
+  /** ▶ 풍선(풀기 전): 보내는 머신만. */
   send: (machine: string) => string;
+  /** ▶ 풍선(풀린 뒤): 「<메서드 URL> 을 <머신>에서 보냄」. */
+  sendTo: (target: string, machine: string) => string;
+  /** 패널 머리: 보내는 **머신**(목적지가 아니다). */
   sendsFrom: (machine: string) => string;
+  /** 응답의 요청 줄(보낸 메서드 · URL). */
+  request: (target: string) => string;
+  /** 따른 리다이렉트 한 단계. */
+  redirect: (status: number, url: string) => string;
+  /** 리다이렉트를 멈춘 까닭. */
+  redirectStopped: { crossOriginBody: string; downgrade: string };
   environment: string;
   noEnvironment: string;
   insecure: string;
@@ -55,6 +65,8 @@ export interface EditorHttp {
   /** 그 문서를 보내는 머신의 이름(화면에 보인다). */
   machine(path: string, worktree: string | undefined): string;
   environments(path: string, worktree: string | undefined): Promise<HttpEnvironments>;
+  /** 보내지 않고 메서드 · 변수를 푼 URL(개인 환경의 값은 가렸다)을 읽는다(`http.resolve`). ▶ 풍선이 쓴다. */
+  resolve(request: HttpSendRequest): Promise<HttpResolved>;
   /** 그 문서의 머신 연결로 `http.send` 를 부른다. 실패는 `Error`(가린 글). */
   send(request: HttpSendRequest): Promise<HttpResponse>;
   readonly strings: HttpStrings;
@@ -188,21 +200,40 @@ class HttpPanel implements Panel {
     );
   }
 
+  private request(line: number): HttpSendRequest {
+    return {
+      path: this.path,
+      worktree: this.worktree,
+      language: this.language,
+      text: this.view.state.doc.toString(),
+      line,
+      environment: this.select.value === "" ? undefined : this.select.value,
+      insecure: this.insecure.checked,
+    };
+  }
+
+  /** ▶ 풍선에 그 요청이 갈 곳(메서드 · 풀린 URL)과 보내는 머신을 적는다 — 보내지 않는다. 못 풀면 머신만 둔다. */
+  async describe(line: number, target: HTMLElement): Promise<void> {
+    const T = this.host.strings;
+    const machine = this.host.machine(this.path, this.worktree);
+    try {
+      const r = await this.host.resolve(this.request(line));
+      if (this.destroyed) return;
+      const title = T.sendTo(`${r.method} ${r.url}`, machine);
+      target.title = title;
+      target.setAttribute("aria-label", title);
+    } catch (e) {
+      console.warn("[http] request not resolved", e);
+    }
+  }
+
   /** ▶ 을 눌렀다 — 그 줄의 블록 하나를 보낸다. 늦게 온 앞 응답은 버린다. */
   async send(line: number): Promise<void> {
     const seq = ++this.seq;
     this.shown = { kind: "sending" };
     this.render();
     try {
-      const response = await this.host.send({
-        path: this.path,
-        worktree: this.worktree,
-        language: this.language,
-        text: this.view.state.doc.toString(),
-        line,
-        environment: this.select.value === "" ? undefined : this.select.value,
-        insecure: this.insecure.checked,
-      });
+      const response = await this.host.send(this.request(line));
       if (seq !== this.seq || this.destroyed) return;
       this.shown = { kind: "done", response };
     } catch (e) {
@@ -232,6 +263,30 @@ class HttpPanel implements Panel {
         break;
     }
     const r = shown.response;
+    // 어디로 갔는가: 보낸 메서드 · URL(가린 것), 따른 리다이렉트 단계, 멈춘 까닭(V1-26 리뷰 F1 · B1).
+    this.result.append(
+      el(
+        "div",
+        { class: "pw-http-request", "data-http-request": "" },
+        T.request(`${r.method} ${r.url}`),
+      ),
+    );
+    for (const step of r.redirects)
+      this.result.append(
+        el(
+          "div",
+          { class: "pw-http-muted", "data-http-redirect": "" },
+          T.redirect(step.status, step.url),
+        ),
+      );
+    if (r.redirectStopped !== null && r.redirectStopped !== undefined)
+      this.result.append(
+        el(
+          "div",
+          { class: "pw-http-warning", "data-http-redirect-stopped": r.redirectStopped },
+          T.redirectStopped[r.redirectStopped],
+        ),
+      );
     if (r.insecure)
       this.result.append(
         el(
@@ -296,7 +351,12 @@ class HttpPanel implements Panel {
 }
 
 /** 뷰의 패널(시험이 누름을 흉내 낼 때). */
-export function httpPanelOf(view: EditorView): { send(line: number): Promise<void> } | undefined {
+export function httpPanelOf(view: EditorView):
+  | {
+      send(line: number): Promise<void>;
+      describe(line: number, target: HTMLElement): Promise<void>;
+    }
+  | undefined {
   return controllers.get(view);
 }
 
@@ -334,6 +394,20 @@ export function httpRunner(
             .map((n) => new RunMarker(title, n).range(view.state.doc.line(n).from)),
         ),
       domEventHandlers: {
+        // 가리키면 그 요청이 갈 곳을 풀어 풍선에 적는다(보내지 않는다).
+        mouseover(view, _block, event) {
+          const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+            "[data-http-run]",
+          );
+          // 가리킬 때마다 다시 푼다(글 · 환경이 바뀌었을 수 있다) — 푸는 중이면 겹쳐 묻지 않는다.
+          if (!target || target.dataset["httpResolving"] === "1") return false;
+          target.dataset["httpResolving"] = "1";
+          void controllers
+            .get(view)
+            ?.describe(Number(target.dataset["httpRun"]), target)
+            .finally(() => delete target.dataset["httpResolving"]);
+          return false;
+        },
         mousedown(view, block, event) {
           if ((event as MouseEvent).button !== 0) return false;
           const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(

@@ -108,6 +108,17 @@ pub struct HttpRunnerLanguage {
     pub linguist: String,
 }
 
+/// `http.resolve` 의 답.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpResolved {
+    pub method: String,
+    /// 변수를 푼 URL(스킴이 없으면 `http://` 를 붙인 꼴, 개인 환경의 값은 가렸다).
+    pub url: String,
+}
+
 rpc_method! {
     /// `.http` 파일의 요청 블록 하나를 이 Host 에서 보낸다(사람이 ▶ 을 누를 때 — 그 프로젝트 창만, 신뢰한 프로젝트만).
     pub HttpSend: "http.send" {
@@ -121,6 +132,15 @@ rpc_method! {
     pub HttpEnvironmentsMethod: "http.environments" {
         params: HttpEnvironmentsParams,
         result: HttpEnvironments,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// 보낼 요청의 메서드와 변수를 푼 URL(개인 환경의 값은 가렸다) — 보내지 않는다. ▶ 을 누르기 전에 어디로 가는지 보인다
+    /// (V1-26 리뷰 F1). `http.send` 와 같은 관문(그 창 · 신뢰 · 실행기)을 지난다.
+    pub HttpResolve: "http.resolve" {
+        params: HttpSendParams,
+        result: HttpResolved,
         tier: Read,
         roles: [Owner],
     }
@@ -355,8 +375,29 @@ async fn blocking<T: Send + 'static>(
 }
 
 pub fn register(router: &mut Router, http: Arc<Http>) {
-    let (send_http, env_http, runners_http) = (Arc::clone(&http), Arc::clone(&http), http);
+    let (send_http, env_http, resolve_http, runners_http) = (
+        Arc::clone(&http),
+        Arc::clone(&http),
+        Arc::clone(&http),
+        http,
+    );
     router
+        .unary(HttpResolve, move |ctx, params: HttpSendParams| {
+            let http = Arc::clone(&resolve_http);
+            let allowed = scope_may_write(ctx.scope(), &params.project_id);
+            async move {
+                if !allowed {
+                    return Err(window_only(&params.project_id));
+                }
+                let (prepared, redactor, _) = blocking(move || http.prepare(&params)).await?;
+                let url = crate::send::checked_url(&prepared.url)
+                    .map_or_else(|_| prepared.url.clone(), |u| u.to_string());
+                Ok(HttpResolved {
+                    method: prepared.method,
+                    url: redactor.redact(&url),
+                })
+            }
+        })
         .unary(HttpSend, move |ctx, params: HttpSendParams| {
             let http = Arc::clone(&send_http);
             let allowed = scope_may_write(ctx.scope(), &params.project_id);

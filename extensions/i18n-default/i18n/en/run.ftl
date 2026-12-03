@@ -345,7 +345,12 @@ run-chain-stopped = { $config } was stopped at { $step }; the rest did not start
 ## .http requests (19-v1-plan V1-26) — the ▶ gutter and the response panel of a .http file.
 
 http-send = Send this request from { $machine }
-http-sends-from = Sends from: { $machine }
+http-send-to = Send { $target } from { $machine }
+http-request = Sent: { $target }
+http-redirect = { $status } → { $url }
+http-redirect-cross-origin-body = Stopped: the redirect asks to send the request body again to another host — not sent
+http-redirect-downgrade = Stopped: the redirect goes from https to http — not sent
+http-sends-from = Sent from { $machine }
 http-environment = Environment
 http-no-environment = (none)
 http-insecure = Skip TLS certificate verification

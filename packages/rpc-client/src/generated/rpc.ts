@@ -888,6 +888,11 @@ export type UnaryMethods = {
 	 */
 	"http.environments": { params: HttpEnvironmentsParams; result: HttpEnvironments };
 	/**
+	 * 보낼 요청의 메서드와 변수를 푼 URL(개인 환경의 값은 가렸다) — 보내지 않는다. ▶ 을 누르기 전에 어디로 가는지 보인다
+	 * (V1-26 리뷰 F1). `http.send` 와 같은 관문(그 창 · 신뢰 · 실행기)을 지난다.
+	 */
+	"http.resolve": { params: HttpSendParams; result: HttpResolved };
+	/**
 	 * `http` 실행기가 걸린 언어 id.
 	 */
 	"http.runners": { params: null; result: HttpRunners };
@@ -2039,6 +2044,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"host.info": {"name":"host.info","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"HostInfo","doc":" Host 의 종류 · 버전 · OS.\n","mcp":null,"fileScope":true},
 	"host.ping": {"name":"host.ping","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"PingParams","output":"Pong","doc":" 연결 확인. 받은 `nonce` 와 응답한 Host 의 id 를 돌려준다.\n","mcp":null,"fileScope":true},
 	"http.environments": {"name":"http.environments","kind":"unary","tier":"read","roles":["owner"],"params":"HttpEnvironmentsParams","output":"HttpEnvironments","doc":" `.http` 파일이 쓰는 환경 파일과 환경 이름(값은 싣지 않는다).\n","mcp":null,"fileScope":false},
+	"http.resolve": {"name":"http.resolve","kind":"unary","tier":"read","roles":["owner"],"params":"HttpSendParams","output":"HttpResolved","doc":" 보낼 요청의 메서드와 변수를 푼 URL(개인 환경의 값은 가렸다) — 보내지 않는다. ▶ 을 누르기 전에 어디로 가는지 보인다\n (V1-26 리뷰 F1). `http.send` 와 같은 관문(그 창 · 신뢰 · 실행기)을 지난다.\n","mcp":null,"fileScope":false},
 	"http.runners": {"name":"http.runners","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"HttpRunners","doc":" `http` 실행기가 걸린 언어 id.\n","mcp":null,"fileScope":false},
 	"http.send": {"name":"http.send","kind":"unary","tier":"exec","roles":["owner"],"params":"HttpSendParams","output":"HttpResponse","doc":" `.http` 파일의 요청 블록 하나를 이 Host 에서 보낸다(사람이 ▶ 을 누를 때 — 그 프로젝트 창만, 신뢰한 프로젝트만).\n","mcp":null,"fileScope":false},
 	"i18n.get": {"name":"i18n.get","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"I18nState","doc":" 지금 쓸 UI 언어와 그 Fluent 리소스, 등록된 언어 목록.\n","mcp":null,"fileScope":true},
@@ -7491,6 +7497,13 @@ export type HttpHeader = {
 	value: string,
 };
 
+/**  `http.resolve` 의 답. */
+export type HttpResolved = {
+	method: string,
+	/**  변수를 푼 URL(스킴이 없으면 `http://` 를 붙인 꼴, 개인 환경의 값은 가렸다). */
+	url: string,
+};
+
 /**  `http.send` 의 답. */
 export type HttpResponse = {
 	/**  보낸 메서드. */
@@ -7499,6 +7512,10 @@ export type HttpResponse = {
 	url: string,
 	/**  리다이렉트를 따랐으면 마지막 URL(가렸다). 아니면 `null`. */
 	finalUrl: string | null,
+	/**  따른 리다이렉트(차례대로). 없으면 빈 목록. */
+	redirects: RedirectStep[],
+	/**  리다이렉트를 따르지 않고 멈췄으면 그 까닭. */
+	redirectStopped: RedirectStop | null,
 	status: number,
 	/**  상태의 이유 글(`OK` 등). 모르는 코드면 `null`. */
 	reason: string | null,
@@ -10018,6 +10035,19 @@ export type RecentParams = {
 	/**  없으면 20. */
 	limit?: number | null,
 };
+
+/**  따른 리다이렉트 한 단계: 받은 3xx 와 그것이 가리킨 URL(가렸다). */
+export type RedirectStep = {
+	status: number,
+	url: string,
+};
+
+/**  리다이렉트를 따르지 않고 멈춘 까닭(그 3xx 를 답으로 돌려준다). */
+export type RedirectStop = 
+/**  307 · 308 이 다른 origin 으로 본문을 다시 보내라 했다 — 보내지 않았다. */
+"crossOriginBody" | 
+/**  https 에서 http 로 내려가라 했다 — 보내지 않았다. */
+"downgrade";
 
 export type RefKind = "localBranch" | "remoteBranch" | "tag";
 

@@ -334,7 +334,12 @@ run-chain-stopped = { $config } 을(를) { $step } 에서 멈췄다 — 남은 �
 ## .http 요청(19-v1-plan V1-26) — .http 파일의 ▶ 거터와 응답 패널.
 
 http-send = { $machine }에서 이 요청 보내기
-http-sends-from = 보내는 곳: { $machine }
+http-send-to = { $machine }에서 { $target } 보내기
+http-request = 보낸 요청: { $target }
+http-redirect = { $status } → { $url }
+http-redirect-cross-origin-body = 멈춤: 다른 호스트로 본문을 다시 보내야 하는 리다이렉트 — 보내지 않음
+http-redirect-downgrade = 멈춤: https 에서 http 로 내려가는 리다이렉트 — 보내지 않음
+http-sends-from = { $machine }에서 보냄
 http-environment = 환경
 http-no-environment = (없음)
 http-insecure = TLS 인증서 검증 건너뛰기

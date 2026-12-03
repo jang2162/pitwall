@@ -1,6 +1,11 @@
 //! 요청 하나를 보내고 응답을 받는다.
 //!
-//! - **리다이렉트**: 기본은 따른다(최대 [`Limits::max_redirects`]). 요청에 `# @no-redirect` 가 있으면 3xx 를 그대로 돌려준다.
+//! - **리다이렉트**: 기본은 따른다(최대 [`Limits::max_redirects`]) — reqwest 에 맡기지 않고 여기서 한 단계씩 따른다(V1-26 리뷰 B1).
+//!   요청에 `# @no-redirect` 가 있으면 3xx 를 그대로 돌려준다. 처음 요청과 **다른 origin**(스킴 · 호스트 · 포트 중 하나라도 다름)으로
+//!   넘어가면 그 단계부터 사람이 적은 머리를 **모두** 떼고(`Authorization` 만이 아니라 `X-Api-Key` · `Cookie` 등 전부 — 비밀이 어느
+//!   머리에 있을지 모른다), 본문을 다시 보내야 하는 307 · 308 은 거기서 멈추고([`RedirectStop::CrossOriginBody`]), https → http
+//!   강등도 멈춘다([`RedirectStop::Downgrade`]). `Referer` 는 보내지 않는다(같은 origin 이어도 — 쿼리의 비밀이 실리지 않게). 거친
+//!   단계는 [`HttpResponse::redirects`] 로 화면에 보인다.
 //! - **TLS 검증**: 기본은 켠다(플랫폼 검증기 — reqwest 의 rustls). 사람이 그 요청에 「검증 끄기」 를 고르면 끄고, 응답에
 //!   [`HttpResponse::insecure`] 를 실어 화면이 그 응답마다 경고한다. 파일 · 환경 파일로는 끌 수 없다(저장소의 파일이 사람 모르게
 //!   검증을 끄지 않게).
@@ -85,6 +90,28 @@ pub struct HttpHeader {
     pub value: String,
 }
 
+/// 따른 리다이렉트 한 단계: 받은 3xx 와 그것이 가리킨 URL(가렸다).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct RedirectStep {
+    pub status: u16,
+    pub url: String,
+}
+
+/// 리다이렉트를 따르지 않고 멈춘 까닭(그 3xx 를 답으로 돌려준다).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum RedirectStop {
+    /// 307 · 308 이 다른 origin 으로 본문을 다시 보내라 했다 — 보내지 않았다.
+    CrossOriginBody,
+    /// https 에서 http 로 내려가라 했다 — 보내지 않았다.
+    Downgrade,
+}
+
 /// `http.send` 의 답.
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
@@ -97,6 +124,10 @@ pub struct HttpResponse {
     pub url: String,
     /// 리다이렉트를 따랐으면 마지막 URL(가렸다). 아니면 `null`.
     pub final_url: Option<String>,
+    /// 따른 리다이렉트(차례대로). 없으면 빈 목록.
+    pub redirects: Vec<RedirectStep>,
+    /// 리다이렉트를 따르지 않고 멈췄으면 그 까닭.
+    pub redirect_stopped: Option<RedirectStop>,
     pub status: u16,
     /// 상태의 이유 글(`OK` 등). 모르는 코드면 `null`.
     pub reason: Option<String>,
@@ -152,7 +183,7 @@ fn invalid(message: impl Into<String>) -> SendError {
 }
 
 /// http · https 만. 스킴이 없으면 http 로 본다.
-fn checked_url(url: &str) -> Result<reqwest::Url, SendError> {
+pub(crate) fn checked_url(url: &str) -> Result<reqwest::Url, SendError> {
     let url = url.trim();
     let full = if url.contains("://") {
         url.to_owned()
@@ -173,7 +204,7 @@ fn checked_url(url: &str) -> Result<reqwest::Url, SendError> {
     Ok(parsed)
 }
 
-fn client(options: &Options, follow: bool) -> Result<reqwest::Client, SendError> {
+fn client(options: &Options) -> Result<reqwest::Client, SendError> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
@@ -182,11 +213,9 @@ fn client(options: &Options, follow: bool) -> Result<reqwest::Client, SendError>
         .timeout(limits.timeout)
         .connect_timeout(limits.timeout.min(Duration::from_secs(10)))
         .user_agent(concat!("pitwall/", env!("CARGO_PKG_VERSION")))
-        .redirect(if follow {
-            reqwest::redirect::Policy::limited(limits.max_redirects)
-        } else {
-            reqwest::redirect::Policy::none()
-        });
+        // 리다이렉트는 `send` 가 한 단계씩 따른다(머리 · 본문을 origin 마다 고른다). Referer 는 보내지 않는다.
+        .redirect(reqwest::redirect::Policy::none())
+        .referer(false);
     if !options.system_proxy {
         builder = builder.no_proxy();
     }
@@ -226,6 +255,25 @@ fn classify(e: reqwest::Error, redactor: &Redactor) -> SendError {
     }
 }
 
+/// 리다이렉트 한 단계를 따라도 되는가: `at` 에서 받은 `status` 가 `next` 를 가리킨다. 따르면 `next` 가 처음 요청(`first`)과 다른
+/// origin 인지(그러면 사람의 머리를 싣지 않는다), 멈추면 그 까닭.
+pub(crate) fn judge(
+    at: &reqwest::Url,
+    next: &reqwest::Url,
+    first: &url::Origin,
+    status: u16,
+    has_body: bool,
+) -> Result<bool, RedirectStop> {
+    if at.scheme() == "https" && next.scheme() == "http" {
+        return Err(RedirectStop::Downgrade);
+    }
+    let cross = &next.origin() != first;
+    if matches!(status, 307 | 308) && cross && has_body {
+        return Err(RedirectStop::CrossOriginBody);
+    }
+    Ok(cross)
+}
+
 /// 보낸다. `handlers_skipped` 는 답에 그대로 싣는다.
 pub async fn send(
     request: &Prepared,
@@ -239,8 +287,8 @@ pub async fn send(
     })?;
     let method = reqwest::Method::from_bytes(request.method.as_bytes())
         .map_err(|_| invalid(format!("`{}` is not an HTTP method", request.method)))?;
-    let client = client(options, request.follow_redirects)?;
-    let mut builder = client.request(method.clone(), url.clone());
+    let client = client(options)?;
+    let mut headers = reqwest::header::HeaderMap::new();
     for (name, value) in &request.headers {
         let name = reqwest::header::HeaderName::from_bytes(name.as_bytes()).map_err(|_| {
             invalid(format!(
@@ -250,39 +298,100 @@ pub async fn send(
         })?;
         let value = reqwest::header::HeaderValue::from_str(value)
             .map_err(|_| invalid(format!("the value of header `{name}` is not valid")))?;
-        builder = builder.header(name, value);
-    }
-    if let Some(body) = &request.body {
-        builder = builder.body(body.clone());
+        headers.append(name, value);
     }
     let max = options.limits.max_body;
+    let limit = options.limits.max_redirects;
+    let first = url.origin();
     let started = Instant::now();
     let read = async {
-        let mut response = builder.send().await?;
-        let mut body: Vec<u8> = Vec::new();
+        let mut at = url.clone();
+        let mut method = method.clone();
+        let mut body = request.body.clone();
+        // 처음 origin 을 떠난 뒤로는 사람의 머리를 다시 싣지 않는다(돌아와도 — 어디를 거쳤는지 모른다).
+        let mut own_headers = true;
+        let mut steps = Vec::new();
+        let mut stopped = None;
+        let mut response = loop {
+            let mut builder = client.request(method.clone(), at.clone());
+            if own_headers {
+                builder = builder.headers(headers.clone());
+            }
+            if let Some(body) = &body {
+                builder = builder.body(body.clone());
+            }
+            let response = builder.send().await?;
+            let status = response.status();
+            if !request.follow_redirects || !status.is_redirection() {
+                break response;
+            }
+            let Some(next) = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|l| l.to_str().ok())
+                .and_then(|l| at.join(l).ok())
+                .filter(|n| matches!(n.scheme(), "http" | "https"))
+            else {
+                break response;
+            };
+            let cross = match judge(&at, &next, &first, status.as_u16(), body.is_some()) {
+                Ok(cross) => cross,
+                Err(stop) => {
+                    stopped = Some(stop);
+                    break response;
+                }
+            };
+            match status.as_u16() {
+                303 => {
+                    if method != reqwest::Method::HEAD {
+                        method = reqwest::Method::GET;
+                    }
+                    body = None;
+                }
+                301 | 302 if method == reqwest::Method::POST => {
+                    method = reqwest::Method::GET;
+                    body = None;
+                }
+                _ => {}
+            }
+            if steps.len() >= limit {
+                return Ok(Err(SendError {
+                    reason: SendFailure::Redirect,
+                    message: format!("more than {limit} redirects"),
+                }));
+            }
+            own_headers &= !cross;
+            steps.push(RedirectStep {
+                status: status.as_u16(),
+                url: redactor.redact(next.as_str()),
+            });
+            at = next;
+        };
+        let mut bytes: Vec<u8> = Vec::new();
         let mut truncated = false;
         while let Some(chunk) = response.chunk().await? {
-            let room = max - body.len();
+            let room = max - bytes.len();
             if chunk.len() > room {
-                body.extend_from_slice(&chunk[..room]);
+                bytes.extend_from_slice(&chunk[..room]);
                 truncated = true;
                 break;
             }
-            body.extend_from_slice(&chunk);
+            bytes.extend_from_slice(&chunk);
         }
-        Ok::<_, reqwest::Error>((response, body, truncated))
+        Ok::<_, reqwest::Error>(Ok((response, bytes, truncated, steps, stopped)))
     };
-    // 본문 읽기까지 시한 안이다(reqwest 의 `timeout` 이 본문 읽기도 덮지만 상한을 한 번 더 건다).
-    let (response, body, truncated) = tokio::time::timeout(options.limits.timeout, read)
-        .await
-        .map_err(|_| SendError {
-            reason: SendFailure::Timeout,
-            message: format!(
-                "no complete response within {} s",
-                options.limits.timeout.as_secs()
-            ),
-        })?
-        .map_err(|e| classify(e, redactor))?;
+    // 본문 읽기까지 시한 안이다(reqwest 의 `timeout` 이 요청마다 걸리지만 리다이렉트를 합친 전체에 한 번 더 건다).
+    let (response, body, truncated, steps, stopped) =
+        tokio::time::timeout(options.limits.timeout, read)
+            .await
+            .map_err(|_| SendError {
+                reason: SendFailure::Timeout,
+                message: format!(
+                    "no complete response within {} s",
+                    options.limits.timeout.as_secs()
+                ),
+            })?
+            .map_err(|e| classify(e, redactor))??;
     let elapsed = started.elapsed();
     let status = response.status();
     let headers = response
@@ -293,7 +402,7 @@ pub async fn send(
             value: redactor.redact(&String::from_utf8_lossy(value.as_bytes())),
         })
         .collect();
-    let final_url = (response.url() != &url).then(|| redactor.redact(response.url().as_str()));
+    let final_url = steps.last().map(|s| s.url.clone());
     let (text, binary) = match String::from_utf8(body.clone()) {
         Ok(text) => (Some(redactor.redact(&text)), false),
         // 잘린 끝이 UTF-8 문자 가운데일 수 있다 — 그 몇 바이트만 빼고 다시 본다.
@@ -320,6 +429,8 @@ pub async fn send(
         method: method.to_string(),
         url: redactor.redact(url.as_str()),
         final_url,
+        redirects: steps,
+        redirect_stopped: stopped,
         status: status.as_u16(),
         reason: status.canonical_reason().map(str::to_owned),
         version: format!("{:?}", response.version()),
