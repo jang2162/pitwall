@@ -5,7 +5,9 @@ bundle.removeMember Unary Write {Owner}
 bundle.setLastSendTarget Unary Write {Owner}
 cli.status Unary Read {Owner}
 config.get Unary Read {Owner, Mobile, Readonly}
+config.keys Unary Read {Owner}
 config.paths Unary Read {Owner, Mobile, Readonly}
+config.set Unary Write {Owner}
 config.tool.get Unary Read {Owner}
 db.connection.approve Unary Write {Owner}
 db.connection.delete Unary Write {Owner}
