@@ -38,6 +38,46 @@ pub const AUTO_APPROVE: &str = "auto_approve";
 /// `[mcp.policy]` 의 프로덕션 키.
 pub const PRODUCTION: &str = "production";
 
+/// 승인 시한 키의 범위(설정 키 표). 읽기는 0 보다 큰 정수를 다 받는다 — 표는 화면 · 에이전트가 쓰는 값을 하루 안으로 묶는다.
+pub const APPROVAL_TIMEOUT_RANGE: (i64, i64) = (1, 86_400);
+
+// 설정 키 표(`super::keys`, 19-v1-plan V1-20). MCP 정책은 사람의 것이라 에이전트가 쓰지 못한다(05 「프로젝트」 의 `settings_set`).
+crate::setting_keys! {
+    super::keys::SettingKey {
+        key: "mcp.auto_approve",
+        kind: super::keys::KeyKind::ChoiceList(&["read", "write", "exec"]),
+        default: super::keys::KeyDefault::List(&[]),
+        scope: super::keys::KeyScope::Both,
+        layers: super::keys::KeyLayers::Any,
+        ko: "묻지 않고 허용하는 툴 등급. dangerous 는 넣을 수 없다. 커밋되는 공유 설정은 좁히기만 한다",
+        en: "Tool tiers allowed without asking. dangerous cannot be listed. The committed shared settings only narrow it",
+        secret: false,
+        agent_writable: false,
+    },
+    super::keys::SettingKey {
+        key: "mcp.policy.approval_timeout_secs",
+        kind: super::keys::KeyKind::Int { min: APPROVAL_TIMEOUT_RANGE.0, max: APPROVAL_TIMEOUT_RANGE.1 },
+        default: super::keys::KeyDefault::Int(DEFAULT_APPROVAL_TIMEOUT.as_secs() as i64),
+        scope: super::keys::KeyScope::Both,
+        layers: super::keys::KeyLayers::Personal,
+        ko: "에이전트 툴 승인을 기다리는 시간(초)",
+        en: "Seconds to wait for a person to answer an agent tool approval",
+        secret: false,
+        agent_writable: false,
+    },
+    super::keys::SettingKey {
+        key: "mcp.policy.production",
+        kind: super::keys::KeyKind::Choice(&["block", "ask"]),
+        default: super::keys::KeyDefault::Text("block"),
+        scope: super::keys::KeyScope::Both,
+        layers: super::keys::KeyLayers::Personal,
+        ko: "프로덕션 표지가 있는 DB 에 대한 에이전트 툴: block 은 막고, ask 는 사람이 연 연결이면 호출마다 묻는다",
+        en: "Agent tools on a database marked production: block refuses them, ask asks on every call when a person opened the connection",
+        secret: false,
+        agent_writable: false,
+    },
+}
+
 /// `[mcp.policy] production` — 프로덕션 표지가 있는 DB 대상에 대한 에이전트 툴의 정책.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Production {
@@ -338,6 +378,39 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// 설정 키 표의 기본값 · 고르기가 이 읽기의 것과 같다(이 파일의 기본값을 바꾸면 실패한다).
+    #[test]
+    fn the_settings_key_table_matches_the_policy_defaults() {
+        let find = |k: &str| super::super::keys::find(&k.split('.').collect::<Vec<_>>()).unwrap();
+        let policy = read(None, None, None, false).0;
+        assert_eq!(
+            find("mcp.policy.approval_timeout_secs").default.to_json(),
+            Some(json!(policy.approval_timeout.as_secs()))
+        );
+        assert_eq!(
+            find("mcp.policy.production").default.to_json(),
+            Some(json!(policy.production.as_str()))
+        );
+        assert_eq!(
+            find("mcp.auto_approve").default.to_json(),
+            Some(json!(policy.auto_approve))
+        );
+        let super::super::keys::KeyKind::Choice(choices) = find("mcp.policy.production").kind
+        else {
+            panic!("production is a choice");
+        };
+        for choice in choices {
+            let (read_back, warnings) = read(
+                Some(&json!({"policy": {"production": choice}})),
+                None,
+                None,
+                false,
+            );
+            assert_eq!(read_back.production.as_str(), *choice);
+            assert!(warnings.is_empty(), "{warnings:?}");
+        }
+    }
 
     #[test]
     fn production_comes_only_from_the_human_layers() {

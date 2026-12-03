@@ -1,4 +1,4 @@
-//! 설정 RPC. 지금은 읽기만 둔다 — 쓰기는 설정 화면이 키 스키마와 함께 정한다.
+//! 설정 읽기 RPC(`config.paths` · `config.get`). 키 하나 쓰기와 키 표는 [`super::set`](`config.set` · `config.keys`).
 
 use pw_rpc::rpc_method;
 use serde::{Deserialize, Serialize};

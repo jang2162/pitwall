@@ -144,6 +144,21 @@ impl LocalHost {
         // 코어 툴 메서드(결정 M5-D3 — 헤드리스 Host 도 처리한다).
         if let (Some(config), Some(registry)) = (&config, &registry) {
             crate::config::tool::register(&mut router, config.paths.clone(), registry.clone());
+            let open = Arc::clone(&projects);
+            crate::config::set::register(
+                &mut router,
+                config.paths.clone(),
+                registry.clone(),
+                crate::config::set::Reload {
+                    global: config.global.clone(),
+                    project: Arc::new(move |id: &str| {
+                        open.lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .get(id)
+                            .and_then(|ctx| ctx.config().cloned())
+                    }),
+                },
+            );
             crate::registry::tool::register(&mut router, registry.clone());
         }
         // 창을 열 수 있는 Host(앱)만 — 헤드리스 Host 에는 없다(결정 M5-D3 · M5-D24).

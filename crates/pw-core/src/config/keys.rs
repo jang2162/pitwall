@@ -1,0 +1,502 @@
+//! 설정 키 표(`docs/design/19-v1-plan.md` V1-20 — 04 F11-6 · 06 D59): 설정 키마다 키 · 타입 · 기본값 · 허용 범위(전역 · 프로젝트) ·
+//! 레이어(공유 · 개인) · 설명(ko · en) · 비밀 · 「에이전트가 쓸 수 있나」 를 한 자리에 둔다. 설정 창(V1-21)이 그리는 일반 편집기와
+//! 키 하나 쓰기(`config.set` — [`super::set`]), 에이전트의 `settings_set`(V1-22)이 이 표로 판정한다.
+//!
+//! - **기능 크레이트가 자기 키를 등록한다**([`setting_keys!`] — `inventory`). 코어는 기능을 모른다. 표는 링크된 크레이트의 키만
+//!   본다 — 데스크톱 · 헤드리스 Host 바이너리가 모든 기능 크레이트를 링크한다.
+//! - 키는 점으로 이은 마디다. `*` 마디는 아무 이름 하나(`lsp.*.enabled` 의 서버 id, `mcp.tools.*` 의 툴 이름 · glob)다. 이름이
+//!   점 · 공백을 담으면 큰따옴표로 감싼다(`settings_get` 의 `key` 와 같은 꼴 — [`parse_key`]).
+//! - 기본값은 그 기능이 키가 없을 때 쓰는 값이다. 기능의 상수와 같은지는 그 기능 크레이트의 시험이 대조한다(기능의 기본값을 바꾸면
+//!   그 시험이 실패한다). 값이 없으면(`None`) 기능이 그때그때 정한다(설명이 무엇을 쓰는지 적는다 — `[git] path` 는 PATH 의 `git`).
+//! - 타입 판정은 값의 모양(불 · 정수와 범위 · 글 · 고르기 · 목록 · 표)까지다. 그 너머(모르는 툴 · 그룹 이름, 구분자의 글자)는 기능의
+//!   읽기가 경고하고 버린다 — 기능마다의 쓰기 RPC(`db.settings.set` · `mcp.settings.set`)는 그대로 자기 판정을 한다.
+//! - **「에이전트가 쓸 수 있나」**(`agent_writable`)는 05-mcp.md 「프로젝트」 의 `settings_set` 규칙이다: MCP 정책(`[mcp]` 전부) ·
+//!   실행 파일을 정하는 키(`[git] path` · `[open_with.tools]` · `[lsp.<id>]` 의 명령 · `[terminal] shell`) · 비밀은 거짓이다.
+
+use std::collections::HashSet;
+
+use pw_rpc::{JsNumber, JsonValue};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[doc(hidden)]
+pub use pw_rpc::__private::inventory as __inventory;
+
+/// 표의 한 줄. 기능 크레이트가 [`setting_keys!`] 로 등록한다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SettingKey {
+    /// 점으로 이은 키(`db.grid_max_rows`, `lsp.*.enabled`). `*` 마디는 아무 이름 하나.
+    pub key: &'static str,
+    pub kind: KeyKind,
+    pub default: KeyDefault,
+    pub scope: KeyScope,
+    pub layers: KeyLayers,
+    /// 설명(한국어 · 영어). 설정 창이 UI 언어로 고른다.
+    pub ko: &'static str,
+    pub en: &'static str,
+    /// 값이 비밀인가 — 내보내는 곳(감사 · 툴 결과)은 길이만 싣는다.
+    pub secret: bool,
+    /// 에이전트(`settings_set`)가 쓸 수 있는가(모듈 문서).
+    pub agent_writable: bool,
+}
+
+pw_rpc::__private::inventory::collect!(SettingKey);
+
+/// 기능 크레이트가 자기 설정 키를 표에 더한다. 값은 상수 식이어야 한다.
+///
+/// ```ignore
+/// pw_core::setting_keys! {
+///     SettingKey { key: "db.grid_max_rows", kind: KeyKind::Int { min: 1, max: 1_000_000 }, .. },
+/// }
+/// ```
+#[macro_export]
+macro_rules! setting_keys {
+    ($($def:expr),* $(,)?) => {
+        $( $crate::config::keys::__inventory::submit! { $def } )*
+    };
+}
+
+/// 값의 타입.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyKind {
+    Bool,
+    /// 정수, 양 끝 포함.
+    Int {
+        min: i64,
+        max: i64,
+    },
+    Text,
+    /// 이 가운데 하나의 글.
+    Choice(&'static [&'static str]),
+    /// 글의 배열(명령의 argv 등).
+    TextList,
+    /// 이 가운데에서 고른 글의 배열(겹쳐도 된다).
+    ChoiceList(&'static [&'static str]),
+    /// 값이 글인 표(`env`).
+    TextMap,
+    /// 아무 표(언어 서버의 `settings`).
+    Table,
+}
+
+/// 키가 없을 때 기능이 쓰는 값.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyDefault {
+    /// 정해진 값이 없다 — 기능이 그때그때 정한다(설명이 적는다).
+    None,
+    Bool(bool),
+    Int(i64),
+    Text(&'static str),
+    List(&'static [&'static str]),
+}
+
+impl KeyDefault {
+    pub fn to_json(self) -> Option<Value> {
+        match self {
+            KeyDefault::None => None,
+            KeyDefault::Bool(b) => Some(Value::Bool(b)),
+            KeyDefault::Int(n) => Some(Value::from(n)),
+            KeyDefault::Text(t) => Some(Value::from(t)),
+            KeyDefault::List(items) => Some(Value::from(items.to_vec())),
+        }
+    }
+}
+
+/// 키가 놓일 수 있는 설정.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum KeyScope {
+    /// 전역 `settings.toml` 에만(사람의 화면 취향 · 실행할 명령을 정하는 키 · 앱 하나에 하나인 것).
+    Global,
+    /// 프로젝트 설정에만.
+    Project,
+    /// 둘 다 — 프로젝트가 전역을 덮는다.
+    Both,
+}
+
+/// 프로젝트 설정에서 키가 놓일 수 있는 레이어. 전역에만 있는 키는 [`KeyLayers::Any`] 다.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum KeyLayers {
+    /// 커밋되는 공유(`.pitwall/project.toml`)와 개인 둘 다.
+    Any,
+    /// 개인(`project.local.toml` · 개인 전용 `$CONFIG/projects/<slug>/`)에만 — 공유 레이어의 값은 기능이 읽지 않는다.
+    Personal,
+}
+
+/// 쓸 자리(`config.set` 의 `scope`).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum ConfigScope {
+    /// 전역 `$CONFIG/settings.toml`.
+    Global,
+    /// 프로젝트의 커밋되는 `.pitwall/project.toml`(메인 체크아웃).
+    Shared,
+    /// 프로젝트의 개인 파일 — 저장소 프로젝트는 `.pitwall/project.local.toml`, 개인 전용 프로젝트는
+    /// `$CONFIG/projects/<slug>/project.toml`.
+    Personal,
+}
+
+/// 쓰기를 거절한 까닭(`config.set` 의 `INVALID_PARAMS` 의 `data.reason`). 창이 번역한다.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum KeyRefusal {
+    /// 키를 읽을 수 없다(빈 마디 · 닫히지 않은 따옴표).
+    BadKey,
+    /// 표에 없는 키.
+    Unknown,
+    /// 그 설정(전역 · 프로젝트)에 놓이지 않는 키.
+    Scope { allowed: KeyScope },
+    /// 공유 레이어에 놓이지 않는 키(개인에만).
+    Layer,
+    /// 값의 타입이 틀렸다.
+    Type { expected: KeyKindInfo },
+    /// 정수가 범위 밖.
+    Range {
+        #[specta(type = JsNumber)]
+        min: i64,
+        #[specta(type = JsNumber)]
+        max: i64,
+    },
+    /// 고를 수 없는 글.
+    Choice { choices: Vec<String> },
+}
+
+impl KeyRefusal {
+    /// 로그 · 오류 글(영어).
+    pub fn message(&self, key: &str) -> String {
+        match self {
+            KeyRefusal::BadKey => format!("`{key}` is not a valid settings key"),
+            KeyRefusal::Unknown => format!("`{key}` is not a known settings key"),
+            KeyRefusal::Scope { allowed } => {
+                let place = match allowed {
+                    KeyScope::Global => "the global settings",
+                    KeyScope::Project => "project settings",
+                    KeyScope::Both => "the global or project settings",
+                };
+                format!("`{key}` belongs in {place} only")
+            }
+            KeyRefusal::Layer => {
+                format!("`{key}` is read only from personal project settings, not the shared file")
+            }
+            KeyRefusal::Type { expected } => format!("`{key}` must be {}", expected.describe()),
+            KeyRefusal::Range { min, max } => format!("`{key}` must be {min} to {max}"),
+            KeyRefusal::Choice { choices } => {
+                format!("`{key}` must be one of {}", choices.join(", "))
+            }
+        }
+    }
+}
+
+/// [`KeyKind`] 의 직렬화 꼴.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum KeyKindInfo {
+    Bool,
+    Int {
+        #[specta(type = JsNumber)]
+        min: i64,
+        #[specta(type = JsNumber)]
+        max: i64,
+    },
+    Text,
+    Choice {
+        choices: Vec<String>,
+    },
+    TextList,
+    ChoiceList {
+        choices: Vec<String>,
+    },
+    TextMap,
+    Table,
+}
+
+impl KeyKindInfo {
+    fn describe(&self) -> String {
+        match self {
+            KeyKindInfo::Bool => "true or false".to_owned(),
+            KeyKindInfo::Int { min, max } => format!("an integer from {min} to {max}"),
+            KeyKindInfo::Text => "a string".to_owned(),
+            KeyKindInfo::Choice { choices } => format!("one of {}", choices.join(", ")),
+            KeyKindInfo::TextList => "an array of strings".to_owned(),
+            KeyKindInfo::ChoiceList { choices } => {
+                format!("an array of {}", choices.join(", "))
+            }
+            KeyKindInfo::TextMap => "a table of strings".to_owned(),
+            KeyKindInfo::Table => "a table".to_owned(),
+        }
+    }
+}
+
+impl From<KeyKind> for KeyKindInfo {
+    fn from(kind: KeyKind) -> Self {
+        let owned = |c: &[&str]| c.iter().map(|s| (*s).to_owned()).collect();
+        match kind {
+            KeyKind::Bool => KeyKindInfo::Bool,
+            KeyKind::Int { min, max } => KeyKindInfo::Int { min, max },
+            KeyKind::Text => KeyKindInfo::Text,
+            KeyKind::Choice(c) => KeyKindInfo::Choice { choices: owned(c) },
+            KeyKind::TextList => KeyKindInfo::TextList,
+            KeyKind::ChoiceList(c) => KeyKindInfo::ChoiceList { choices: owned(c) },
+            KeyKind::TextMap => KeyKindInfo::TextMap,
+            KeyKind::Table => KeyKindInfo::Table,
+        }
+    }
+}
+
+/// 설명 두 벌.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+pub struct KeyDescription {
+    pub ko: String,
+    pub en: String,
+}
+
+/// `config.keys` 의 한 줄.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingKeyInfo {
+    pub key: String,
+    #[serde(rename = "type")]
+    pub kind: KeyKindInfo,
+    /// 키가 없을 때 기능이 쓰는 값. 없으면 기능이 그때그때 정한다(설명).
+    #[specta(type = Option<JsonValue>)]
+    pub default: Option<Value>,
+    pub scope: KeyScope,
+    pub layers: KeyLayers,
+    pub description: KeyDescription,
+    pub secret: bool,
+    pub agent_writable: bool,
+}
+
+impl From<&SettingKey> for SettingKeyInfo {
+    fn from(k: &SettingKey) -> Self {
+        Self {
+            key: k.key.to_owned(),
+            kind: k.kind.into(),
+            default: k.default.to_json(),
+            scope: k.scope,
+            layers: k.layers,
+            description: KeyDescription {
+                ko: k.ko.to_owned(),
+                en: k.en.to_owned(),
+            },
+            secret: k.secret,
+            agent_writable: k.agent_writable,
+        }
+    }
+}
+
+/// 등록된 키 전부, 키 이름순.
+pub fn all() -> Vec<&'static SettingKey> {
+    let mut keys: Vec<_> = pw_rpc::__private::inventory::iter::<SettingKey>().collect();
+    keys.sort_by(|a, b| a.key.cmp(b.key));
+    keys
+}
+
+/// 두 번 등록된 키(시험이 본다 — 비어야 한다).
+pub fn duplicates() -> Vec<&'static str> {
+    let mut seen = HashSet::new();
+    all()
+        .into_iter()
+        .filter(|k| !seen.insert(k.key))
+        .map(|k| k.key)
+        .collect()
+}
+
+/// 이 키(마디들)에 맞는 줄. 정확한 마디가 `*` 보다 앞선다(`lsp.idle_shutdown_minutes` 와 `lsp.*` 꼴이 함께 있을 때).
+pub fn find(path: &[&str]) -> Option<&'static SettingKey> {
+    let mut best: Option<(&'static SettingKey, usize)> = None;
+    for def in pw_rpc::__private::inventory::iter::<SettingKey>() {
+        let pattern: Vec<&str> = def.key.split('.').collect();
+        if pattern.len() != path.len() {
+            continue;
+        }
+        let mut exact = 0;
+        let fits = pattern.iter().zip(path).all(|(p, s)| {
+            if *p == "*" {
+                !s.is_empty()
+            } else if p == s {
+                exact += 1;
+                true
+            } else {
+                false
+            }
+        });
+        if fits && best.is_none_or(|(_, e)| exact > e) {
+            best = Some((def, exact));
+        }
+    }
+    best.map(|(def, _)| def)
+}
+
+/// 점 키를 마디로 가른다(`mcp.tools."dev.x.*"` → `mcp` · `tools` · `dev.x.*`). 따옴표 마디는 JSON 글 꼴이다(`settings_get` 의
+/// 결과 `key` 와 같은 꼴). 빈 마디 · 닫히지 않은 따옴표 · 따옴표 없이 쓴 허용되지 않는 글자는 `None`.
+pub fn parse_key(key: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    let mut rest = key.trim();
+    loop {
+        let segment;
+        if let Some(after) = rest.strip_prefix('"') {
+            let mut escaped = false;
+            let end = after.char_indices().find_map(|(i, c)| {
+                if escaped {
+                    escaped = false;
+                    None
+                } else if c == '\\' {
+                    escaped = true;
+                    None
+                } else if c == '"' {
+                    Some(i)
+                } else {
+                    None
+                }
+            })?;
+            segment = serde_json::from_str::<String>(&rest[..end + 2]).ok()?;
+            rest = &after[end + 1..];
+        } else {
+            let end = rest.find('.').unwrap_or(rest.len());
+            let bare = &rest[..end];
+            if bare.is_empty()
+                || !bare
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
+                return None;
+            }
+            segment = bare.to_owned();
+            rest = &rest[end..];
+        }
+        if segment.is_empty() {
+            return None;
+        }
+        out.push(segment);
+        if rest.is_empty() {
+            return Some(out);
+        }
+        rest = rest.strip_prefix('.')?;
+    }
+}
+
+/// `def` 를 `scope` 에 `value` 로 써도 되는가. 되면 파일에 쓸 TOML 값.
+pub fn check(
+    def: &SettingKey,
+    scope: ConfigScope,
+    value: &Value,
+) -> Result<toml_edit::Value, KeyRefusal> {
+    check_place(def, scope)?;
+    check_value(def.kind, value)
+}
+
+/// `def` 가 `scope` 에 놓일 수 있는가(지우기도 이것을 지난다).
+pub fn check_place(def: &SettingKey, scope: ConfigScope) -> Result<(), KeyRefusal> {
+    let fits = match (scope, def.scope) {
+        (ConfigScope::Global, KeyScope::Global | KeyScope::Both) => true,
+        (ConfigScope::Shared | ConfigScope::Personal, KeyScope::Project | KeyScope::Both) => true,
+        _ => false,
+    };
+    if !fits {
+        return Err(KeyRefusal::Scope { allowed: def.scope });
+    }
+    if scope == ConfigScope::Shared && def.layers == KeyLayers::Personal {
+        return Err(KeyRefusal::Layer);
+    }
+    Ok(())
+}
+
+/// 값의 타입 판정만.
+pub fn check_value(kind: KeyKind, value: &Value) -> Result<toml_edit::Value, KeyRefusal> {
+    let wrong = || KeyRefusal::Type {
+        expected: kind.into(),
+    };
+    let text_array = |value: &Value| -> Option<Vec<String>> {
+        value
+            .as_array()?
+            .iter()
+            .map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    };
+    match kind {
+        KeyKind::Bool => value.as_bool().map(Into::into).ok_or_else(wrong),
+        KeyKind::Int { min, max } => {
+            let n = value.as_i64().ok_or_else(wrong)?;
+            if (min..=max).contains(&n) {
+                Ok(n.into())
+            } else {
+                Err(KeyRefusal::Range { min, max })
+            }
+        }
+        KeyKind::Text => value.as_str().map(Into::into).ok_or_else(wrong),
+        KeyKind::Choice(choices) => {
+            let text = value.as_str().ok_or_else(wrong)?;
+            if choices.contains(&text) {
+                Ok(text.into())
+            } else {
+                Err(KeyRefusal::Choice {
+                    choices: choices.iter().map(|s| (*s).to_owned()).collect(),
+                })
+            }
+        }
+        KeyKind::TextList => {
+            let items = text_array(value).ok_or_else(wrong)?;
+            Ok(toml_edit::Value::Array(items.into_iter().collect()))
+        }
+        KeyKind::ChoiceList(choices) => {
+            let items = text_array(value).ok_or_else(wrong)?;
+            if let Some(_bad) = items.iter().find(|i| !choices.contains(&i.as_str())) {
+                return Err(KeyRefusal::Choice {
+                    choices: choices.iter().map(|s| (*s).to_owned()).collect(),
+                });
+            }
+            Ok(toml_edit::Value::Array(items.into_iter().collect()))
+        }
+        KeyKind::TextMap => {
+            let map = value.as_object().ok_or_else(wrong)?;
+            let mut table = toml_edit::InlineTable::new();
+            for (k, v) in map {
+                table.insert(k, v.as_str().ok_or_else(wrong)?.into());
+            }
+            Ok(toml_edit::Value::InlineTable(table))
+        }
+        KeyKind::Table => match value {
+            Value::Object(_) => to_toml(value).ok_or_else(wrong),
+            _ => Err(wrong()),
+        },
+    }
+}
+
+/// JSON → TOML 값. `null` 은 TOML 에 없어 `None`.
+fn to_toml(value: &Value) -> Option<toml_edit::Value> {
+    Some(match value {
+        Value::Null => return None,
+        Value::Bool(b) => (*b).into(),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => i.into(),
+            None => n.as_f64()?.into(),
+        },
+        Value::String(s) => s.as_str().into(),
+        Value::Array(items) => toml_edit::Value::Array(
+            items
+                .iter()
+                .map(to_toml)
+                .collect::<Option<toml_edit::Array>>()?,
+        ),
+        Value::Object(map) => {
+            let mut table = toml_edit::InlineTable::new();
+            for (k, v) in map {
+                table.insert(k, to_toml(v)?);
+            }
+            toml_edit::Value::InlineTable(table)
+        }
+    })
+}
+
+#[cfg(test)]
+#[path = "keys_tests.rs"]
+mod tests;
