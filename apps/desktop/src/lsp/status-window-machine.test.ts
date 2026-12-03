@@ -315,3 +315,85 @@ describe("updating an expired server", () => {
     win.dispose();
   });
 });
+
+// 19-v1-plan.md V1-16(18 §7.6 G14): 다른 머신의 설치 · 업데이트가 실패하면 알림 제목 앞에 그 머신 이름이 붙는다(`onMachine`) —
+// 사람이 어느 머신의 서버가 실패했는지 안다. UI 언어(ko · en)마다.
+describe("a failed install or update on another machine", () => {
+  function failing() {
+    const s: LspServices = {
+      call: (async (method: string) => {
+        switch (method) {
+          case "lsp.status.document":
+            return {
+              language: "rust",
+              servers: ["rust-analyzer"],
+              instances: [
+                {
+                  server: "rust-analyzer",
+                  root: "/work/demo",
+                  state: { kind: "expired", mason: "rust-analyzer", external: null },
+                  progress: null,
+                },
+              ],
+            };
+          case "lsp.servers.list":
+            return {
+              servers: [{ id: "rust-analyzer", mason: "rust-analyzer", installPrompt: true }],
+              trusted: true,
+              problem: null,
+              warnings: [],
+            };
+          case "tools.install":
+          case "tools.update":
+            throw new Error("disk full");
+          default:
+            throw new Error(`no ${method}`);
+        }
+      }) as LspServices["call"],
+      subscribe: () => () => {},
+    };
+    return s;
+  }
+
+  for (const [lang, install, update] of [
+    ["ko", "mini: 설치하지 못했다: rust-analyzer", "mini: rust-analyzer 를 업데이트하지 못했다"],
+    ["en", "mini: Could not install: rust-analyzer", "mini: Could not update rust-analyzer"],
+  ] as const) {
+    it(`puts the machine name in front of the failure title (${lang})`, async () => {
+      const s = failing();
+      const titles: string[] = [];
+      const win = createStatusWindow({
+        ...base(),
+        strings: () => toolsStrings(bundledTranslator(lang)),
+        notify: (n) => void titles.push(n.title),
+        services: s,
+        projectId: "r1",
+        machine: MINI,
+        machineName: () => "mini",
+      });
+      win.track(doc(MINI, s));
+      await settle();
+      await win.install("rust-analyzer", undefined);
+      await win.update("rust-analyzer", undefined);
+      expect(titles).toEqual([install, update]);
+      win.dispose();
+    });
+  }
+
+  // 이 머신의 실패는 이름을 붙이지 않는다(위 시험이 이름을 늘 붙이는 쪽으로 깨지지 않게).
+  it("leaves this machine's failure title as it is", async () => {
+    const s = failing();
+    const titles: string[] = [];
+    const win = createStatusWindow({
+      ...base(),
+      notify: (n) => void titles.push(n.title),
+      services: s,
+      projectId: "p1",
+    });
+    win.track(doc("local", s));
+    await settle();
+    await win.install("rust-analyzer", undefined);
+    expect(titles).toEqual(["설치하지 못했다: rust-analyzer"]);
+    win.dispose();
+  });
+});
