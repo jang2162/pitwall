@@ -57,7 +57,7 @@ crate::setting_keys! {
     super::keys::SettingKey {
         key: "mcp.policy.approval_timeout_secs",
         kind: super::keys::KeyKind::Int { min: APPROVAL_TIMEOUT_RANGE.0, max: APPROVAL_TIMEOUT_RANGE.1 },
-        default: super::keys::KeyDefault::Int(DEFAULT_APPROVAL_TIMEOUT.as_secs() as i64),
+        default: super::keys::KeyDefault::Int(300),
         scope: super::keys::KeyScope::Both,
         layers: super::keys::KeyLayers::Personal,
         ko: "에이전트 툴 승인을 기다리는 시간(초)",
