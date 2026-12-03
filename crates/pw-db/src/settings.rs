@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use pw_core::config::ConfigStore;
-use pw_core::config::keys::{KeyDefault, KeyKind, KeyScope, SettingKey};
+use pw_core::config::keys::{KeyDefault, KeyKind, SettingKey};
 use pw_db_types::CellLimit;
 use pw_rpc::{JsNumber, JsonValue, Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
@@ -493,6 +493,8 @@ pub(crate) fn register(router: &mut Router, settings: Arc<crate::config::Connect
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    use pw_core::config::keys::KeyScope;
 
     use super::*;
 

@@ -4,7 +4,7 @@
 //! 「에이전트가 쓸 수 있나」: `update.channel` 은 받아 설치할 앱 실행 파일을 정하고, `diagnostics.crash_reports` 는 사람이 고르는
 //! 외부 전송 동의(D22 opt-in)라 둘 다 거짓이다.
 
-use pw_core::config::keys::{KeyDefault, KeyKind, KeyLayers, KeyScope, SettingKey};
+use pw_core::config::keys::{KeyDefault, KeyKind, SettingKey};
 
 /// `[editor] font_size` 의 범위(`apps/desktop/src/editor/editor-font.ts` 의 `FONT_SIZE_RANGE`).
 const FONT_SIZE: (i64, i64) = (6, 72);
