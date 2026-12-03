@@ -313,6 +313,7 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("Dockerfile", "Dockerfile"),
     ("go.go", "Go"),
     ("html.html", "HTML"),
+    ("http.http", "HTTP"),
     ("java.java", "Java"),
     ("javascript.js", "JavaScript"),
     ("json.json", "JSON"),

@@ -40,8 +40,8 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 ### tree-sitter grammars (built-in language extensions)
 
-- Files: `extensions/lang-<grammar>/queries/<grammar>/highlights.scm` (the repositories' highlight queries concatenated with a header naming each source; TypeScript and TSX also include tree-sitter-javascript's queries, C++ includes tree-sitter-c's) and, for the grammars whose repository ships one, `extensions/lang-<grammar>/queries/<grammar>/tags.scm` (the repositories' tags queries, used by the symbol index `crates/pw-index`: Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++; TypeScript and TSX also include tree-sitter-javascript's tags query, as their `tree-sitter.json` does). Each extension folder carries the upstream `LICENSE` (and `LICENSE-<grammar>` for borrowed queries). The parsers are linked into the app natively: most as their crates.io crates and Kotlin as a git dependency (both listed in `THIRD_PARTY_NOTICES.md`), while Dockerfile's C sources are copied into `crates/pw-syntax/grammars/dockerfile/` (`parser.c`, `scanner.c`, `tree_sitter/{alloc,array,parser}.h` and `LICENSE` from the repository's `src/`, built by `crates/pw-syntax/build.rs`). `crates/pw-syntax/tests/wasm/json.wasm` is a test input compiled from tree-sitter-json with `tree-sitter build --wasm` (tree-sitter CLI 0.27.1) and is not shipped. The source table is `scripts/grammars.toml`; `node scripts/grammars.mjs build` regenerates the files.
-- Changes: TypeScript and TSX concatenate their highlight query files in a different order than the repository's `tree-sitter.json` (the base JavaScript queries first); the query texts and the copied C sources are unmodified. The Rust, TypeScript, TSX and Java `tags.scm` files append supplementary definitions written for Pitwall (`scripts/queries/{rust,typescript,java}/tags.scm`, under Pitwall's own MIT license, marked by a `Pitwall scripts/…` header in the generated file) after the unmodified upstream queries.
+- Files: `extensions/lang-<grammar>/queries/<grammar>/highlights.scm` (the repositories' highlight queries concatenated with a header naming each source; TypeScript and TSX also include tree-sitter-javascript's queries, C++ includes tree-sitter-c's) and, for the grammars whose repository ships one, `extensions/lang-<grammar>/queries/<grammar>/tags.scm` (the repositories' tags queries, used by the symbol index `crates/pw-index`: Rust, TypeScript, TSX, JavaScript, Python, Go, Java, Kotlin, C, C++; TypeScript and TSX also include tree-sitter-javascript's tags query, as their `tree-sitter.json` does). Each extension folder carries the upstream `LICENSE` (and `LICENSE-<grammar>` for borrowed queries). The parsers are linked into the app natively: most as their crates.io crates and Kotlin as a git dependency (both listed in `THIRD_PARTY_NOTICES.md`), while Dockerfile's and HTTP's C sources are copied into `crates/pw-syntax/grammars/dockerfile/` and `crates/pw-syntax/grammars/http/` (`parser.c`, `scanner.c` where the grammar has an external scanner (HTTP has none), `tree_sitter/{alloc,array,parser}.h` and `LICENSE` from the repository's `src/`, built by `crates/pw-syntax/build.rs`). `crates/pw-syntax/tests/wasm/json.wasm` is a test input compiled from tree-sitter-json with `tree-sitter build --wasm` (tree-sitter CLI 0.27.1) and is not shipped. The source table is `scripts/grammars.toml`; `node scripts/grammars.mjs build` regenerates the files.
+- Changes: TypeScript and TSX concatenate their highlight query files in a different order than the repository's `tree-sitter.json` (the base JavaScript queries first); the query texts and the copied C sources are unmodified. The Rust, TypeScript, TSX and Java `tags.scm` files append supplementary definitions written for Pitwall (`scripts/queries/{rust,typescript,java}/tags.scm`, under Pitwall's own MIT license, marked by a `Pitwall scripts/…` header in the generated file) after the unmodified upstream queries. The HTTP `highlights.scm` likewise appends `scripts/queries/http/highlights.scm` (header values, request bodies and variable references, which the upstream query leaves to language injection).
 - License: MIT for every grammar repository. The highlight queries shipped by tree-sitter-kotlin and tree-sitter-markdown state that they are based on nvim-treesitter (Apache-2.0, notice at the end of this section).
 
 | Grammar    | Source                                                       | Tag       | Commit                                     | Linked as                             |
@@ -63,6 +63,7 @@ OTHER DEALINGS IN THE SOFTWARE.
 | CSS        | https://github.com/tree-sitter/tree-sitter-css               | `v0.25.0` | `dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f` | crate `tree-sitter-css` 0.25.0        |
 | SQL        | https://github.com/DerekStride/tree-sitter-sql               | `v0.3.11` | `7b51ecda191d36b92f5a90a8d1bc3faef1c7b8b8` | crate `tree-sitter-sequel` 0.3.11     |
 | Dockerfile | https://github.com/camdencheek/tree-sitter-dockerfile        | `v0.2.0`  | `868e44ce378deb68aac902a9db68ff82d2299dd0` | copied C sources                      |
+| HTTP       | https://github.com/rest-nvim/tree-sitter-http                | (none)    | `db8b4398de90b6d0b6c780aba96aaa2cd8e9202c` | copied C sources                      |
 | C          | https://github.com/tree-sitter/tree-sitter-c                 | `v0.24.2` | `b780e47fc780ddc8da13afa35a3f4ed5c157823d` | crate `tree-sitter-c` 0.24.2          |
 | C++        | https://github.com/tree-sitter/tree-sitter-cpp               | `v0.23.4` | `f41e1a044c8a84ea9fa8577fdd2eab92ec96de02` | crate `tree-sitter-cpp` 0.23.4        |
 
@@ -345,6 +346,30 @@ SOFTWARE.
 The MIT License (MIT)
 
 Copyright (c) 2021 Camden Cheek
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+#### tree-sitter-http — MIT
+
+```text
+Copyright (c) 2021 NTBBloodbath
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

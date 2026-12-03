@@ -137,7 +137,10 @@ function sha256(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
-/** 문법 저장소의 `src/` 에서 저장소에 넣는 C 소스(`vendor`). 파서 · 외부 스캐너와 그것이 include 하는 헤더다. */
+/**
+ * 문법 저장소의 `src/` 에서 저장소에 넣는 C 소스(`vendor`). 파서 · 외부 스캐너와 그것이 include 하는 헤더다. 외부 스캐너가 없는
+ * 문법은 출처표에 `scanner = false` 를 적는다(`vendorFiles`).
+ */
 const VENDOR_FILES = [
   "parser.c",
   "scanner.c",
@@ -146,10 +149,16 @@ const VENDOR_FILES = [
   "tree_sitter/parser.h",
 ];
 
+/** 그 문법이 저장소에 넣는 C 소스. */
+function vendorFiles(grammar) {
+  return grammar.scanner === false ? VENDOR_FILES.filter((f) => f !== "scanner.c") : VENDOR_FILES;
+}
+
 /** `dir` 아래 넣은 C 소스와 LICENSE 를 한 해시로: 파일마다 `<경로>\0<SHA-256>\n` 을 이어 붙인 것의 SHA-256. */
-function vendorHash(dir) {
+function vendorHash(grammar, dir) {
   const h = createHash("sha256");
-  for (const rel of [...VENDOR_FILES, "LICENSE"]) h.update(`${rel}\0${sha256(join(dir, rel))}\n`);
+  for (const rel of [...vendorFiles(grammar), "LICENSE"])
+    h.update(`${rel}\0${sha256(join(dir, rel))}\n`);
   return h.digest("hex");
 }
 
@@ -227,12 +236,12 @@ function buildOne(grammar, byId, out) {
   if (grammar.vendor) {
     const vendor = join(out, grammar.vendor);
     rmSync(vendor, { recursive: true, force: true });
-    for (const rel of VENDOR_FILES) {
+    for (const rel of vendorFiles(grammar)) {
       mkdirSync(dirname(join(vendor, rel)), { recursive: true });
       copyFileSync(join(dir, "src", rel), join(vendor, rel));
     }
     copyFileSync(join(src, "LICENSE"), join(vendor, "LICENSE"));
-    hashes.vendor_sha256 = vendorHash(vendor);
+    hashes.vendor_sha256 = vendorHash(grammar, vendor);
   }
 
   const licenses = new Map([[grammar.repo, grammar]]);
@@ -326,12 +335,12 @@ function check() {
     }
     if (g.vendor) {
       const dir = join(root, g.vendor);
-      const missing = [...VENDOR_FILES, "LICENSE"].filter((rel) => !existsSync(join(dir, rel)));
+      const missing = [...vendorFiles(g), "LICENSE"].filter((rel) => !existsSync(join(dir, rel)));
       if (missing.length > 0) {
         problems.push(
           `${g.id}: ${dir} is missing ${missing.join(", ")} — run \`mise run grammars\``,
         );
-      } else if (vendorHash(dir) !== g.vendor_sha256) {
+      } else if (vendorHash(g, dir) !== g.vendor_sha256) {
         problems.push(
           `${g.id}: the C sources in ${dir} do not match vendor_sha256 — ${regenerate}`,
         );

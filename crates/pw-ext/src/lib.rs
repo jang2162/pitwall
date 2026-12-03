@@ -53,6 +53,7 @@ mod tests {
             "dockerfile",
             "go",
             "html",
+            "http",
             "java",
             "javascript",
             "json",
@@ -196,7 +197,7 @@ mod tests {
     fn builtin_extensions_load_without_diagnostics() {
         let registry = builtin_registry();
         assert_eq!(registry.diagnostics(), []);
-        assert_eq!(registry.extensions().len(), 23);
+        assert_eq!(registry.extensions().len(), 24);
     }
 
     #[test]

@@ -296,3 +296,19 @@ tags = ["queries/tags.scm"]
 license = "MIT"
 highlights_sha256 = "e78eb14e4c5aa62409fe49579d10728d9271aa3d8ff4a8df6ea3ea252cfb2139"
 tags_sha256 = "c429340cb3a95d983dfdff55bd9caf7927c893ad0ea248c20dc9088573e8e218"
+
+[[grammar]]
+id = "http"
+extension = "lang-http"
+repo = "https://github.com/rest-nvim/tree-sitter-http"
+# 마지막 태그(v3.0) 뒤의 main — 응답 노드를 요청 밖으로 옮긴 커밋(be0b6a6)과 그 뒤 손질까지. crates.io 의 `tree-sitter-http`
+# (0.1.0)는 원본 저장소가 올린 것이 아니고 출처 저장소 표기도 없어 쓰지 않는다 — C 소스를 넣고 build.rs 로 빌드한다.
+commit = "db8b4398de90b6d0b6c780aba96aaa2cd8e9202c"
+vendor = "crates/pw-syntax/grammars/http"
+# 외부 스캐너가 없는 문법이다(src/ 에 scanner.c 가 없다).
+scanner = false
+# 원본 쿼리는 본문 · 머리 값을 잡지 않는다(본문은 injections.scm 의 주입으로 칠하는데 Pitwall 에는 주입이 없다 — 07 §4.2).
+highlights = ["queries/highlights.scm", "pitwall:queries/http/highlights.scm"]
+license = "MIT"
+vendor_sha256 = "ce40528c6b6a71131ff648486186f66da00042e5e157c790bc257e0a63f6ba11"
+highlights_sha256 = "495540aee2a783ed3b4097a5c13328f70e2d28899fd4e43ea25f225a17cf60a5"

@@ -188,7 +188,7 @@ fn pw_syntax_features_of(package: &str) -> String {
     first
 }
 
-/// 강조에만 쓰는 문법의 크레이트(Dockerfile 은 pw-syntax 의 build.rs 가 짓는다 — 기능으로 본다).
+/// 강조에만 쓰는 문법의 크레이트(Dockerfile · HTTP 는 pw-syntax 의 build.rs 가 짓는다 — 기능으로 본다).
 const HIGHLIGHT_ONLY_CRATES: [&str; 8] = [
     "tree-sitter-bash",
     "tree-sitter-css",

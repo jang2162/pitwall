@@ -1,4 +1,4 @@
-//! 앱에 링크한 내장 문법(결정 M1-D3 의 19개). 내장 언어 확장의 `builtin_grammar` 가 여기의 이름을 가리킨다. 판본 · 출처는
+//! 앱에 링크한 내장 문법(결정 M1-D3 의 19개와 V1-25 의 HTTP). 내장 언어 확장의 `builtin_grammar` 가 여기의 이름을 가리킨다. 판본 · 출처는
 //! `scripts/grammars.toml` 이고, 문법 크레이트는 `Cargo.toml`, 저장소에 넣은 C 소스는 `build.rs` 가 빌드한다.
 
 use tree_sitter::Language;
@@ -7,19 +7,25 @@ use tree_sitter_language::LanguageFn;
 #[cfg(feature = "highlight-grammars")]
 unsafe extern "C" {
     fn tree_sitter_dockerfile() -> *const ();
+    fn tree_sitter_http() -> *const ();
 }
 
 /// SAFETY: `build.rs` 가 tree-sitter CLI 가 만든 Dockerfile 파서(`grammars/dockerfile/parser.c`)를 링크한다.
 #[cfg(feature = "highlight-grammars")]
 const DOCKERFILE: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_dockerfile) };
 
+/// SAFETY: `build.rs` 가 tree-sitter CLI 가 만든 HTTP 파서(`grammars/http/parser.c`)를 링크한다.
+#[cfg(feature = "highlight-grammars")]
+const HTTP: LanguageFn = unsafe { LanguageFn::from_raw(tree_sitter_http) };
+
 /// 강조에만 쓰는 문법 — 정의 쿼리(`tags.scm`)가 없어 심볼 색인이 쓰지 않는다. `highlight-grammars` 기능이 꺼진 빌드(Relay)에는 없다
 /// (Cargo.toml 의 그 기능 주석).
-pub const HIGHLIGHT_ONLY: [&str; 9] = [
+pub const HIGHLIGHT_ONLY: [&str; 10] = [
     "bash",
     "css",
     "dockerfile",
     "html",
+    "http",
     "json",
     "markdown",
     "sql",
@@ -40,6 +46,8 @@ const GRAMMARS: &[(&str, LanguageFn)] = &[
     ("go", tree_sitter_go::LANGUAGE),
     #[cfg(feature = "highlight-grammars")]
     ("html", tree_sitter_html::LANGUAGE),
+    #[cfg(feature = "highlight-grammars")]
+    ("http", HTTP),
     ("java", tree_sitter_java::LANGUAGE),
     ("javascript", tree_sitter_javascript::LANGUAGE),
     #[cfg(feature = "highlight-grammars")]

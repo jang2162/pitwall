@@ -1,0 +1,18 @@
+# HTTP 요청 파일(`.http`) 언어. 앱에 묶이는 내장 확장이다(crates/pw-ext 「내장 확장」). queries/ · LICENSE* 는 생성물이다 —
+# 출처표 scripts/grammars.toml 을 고치고 `mise run grammars` 로 다시 만든다.
+#
+# 판별은 Linguist 의 「HTTP」(확장자 `.http`)를 그대로 쓴다. `.rest` 는 Linguist 에서 reStructuredText 이고 확장이 기여한 확장자는
+# Linguist 가 판정하지 못한 파일에만 쓰이므로(07 §4.3) 여기에 적지 않는다 — `.rest` 를 HTTP 로 열려면 설정
+# `[languages.mapping] "*.rest" = "HTTP"`.
+id = "dev.pitwall.lang-http"
+name = "HTTP"
+version = "0.1.0"
+engines = { pitwall = "*" }
+authors = ["Pitwall contributors"]
+license = "MIT"
+
+[contributes.languages.http]
+linguist = "HTTP"
+builtin_grammar = "http"
+queries = "queries/http"
+line_comment = "#"

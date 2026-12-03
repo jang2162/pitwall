@@ -1,0 +1,16 @@
+@host = https://example.com
+
+### 사용자 목록
+# @name listUsers
+GET {{host}}/api/users?page=2 HTTP/1.1
+Accept: application/json
+
+### 사용자 만들기
+POST {{host}}/api/users
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "morpheus",
+  "job": "leader"
+}

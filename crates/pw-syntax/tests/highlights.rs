@@ -12,7 +12,8 @@ use semver::Version;
 /// (픽스처 파일, Linguist 이름, 언어 기여 id, 반드시 나와야 하는 토큰).
 const CASES: &[(&str, &str, &str, &[SyntaxToken])] = {
     use SyntaxToken::{
-        Comment, ConstantBuiltin, Keyword, MarkupHeading, Number, Property, String, Tag,
+        Comment, Constant, ConstantBuiltin, FunctionMethod, Keyword, MarkupHeading, MarkupRaw,
+        Number, Property, String, StringSpecial, Tag,
     };
     &[
         ("bash.sh", "Shell", "bash", &[Comment, Keyword, String]),
@@ -32,6 +33,21 @@ const CASES: &[(&str, &str, &str, &[SyntaxToken])] = {
         ),
         ("go.go", "Go", "go", &[Comment, Keyword, String, Number]),
         ("html.html", "HTML", "html", &[Comment, Tag, String]),
+        // 요청 줄(메서드 · URL) · 머리 · 본문(V1-25). 키워드는 `# @name` 의 `@name` 이다.
+        (
+            "http.http",
+            "HTTP",
+            "http",
+            &[
+                Comment,
+                Keyword,
+                FunctionMethod,
+                StringSpecial,
+                Constant,
+                String,
+                MarkupRaw,
+            ],
+        ),
         (
             "java.java",
             "Java",
