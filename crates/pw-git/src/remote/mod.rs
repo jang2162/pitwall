@@ -45,6 +45,11 @@ pub mod code {
     /// git 이 거절할 push 라 아무것도 보내지 않았다(`data` 는 [`super::GitPushRefusal`] — 까닭 · 설명 · 고를 만한 대상). 창은 대상을
     /// 골라 `remoteRef` 로 명시해 다시 부른다.
     pub const PUSH_REFUSED: i32 = 2102;
+    /// 취소로 git 을 끈 사이에 팩 보내기가 시작됐다 — 원격이 받았는지 모른다(「취소됨」 이 아니다). `data` 는
+    /// `{ reason: "outcomeUnknown", afterCancel }`(`afterCancel` 은 끈 직후 다시 읽은 원격 — 그 뒤 바뀔 수 있다).
+    pub const PUSH_OUTCOME_UNKNOWN: i32 = 2103;
+    /// [`PUSH_OUTCOME_UNKNOWN`] 의 `data.reason`.
+    pub const OUTCOME_UNKNOWN: &str = "outcomeUnknown";
 }
 
 /// 응답 · 알림에 싣는 원격: 주소(`<scheme>://`)면 사용자 정보(`user:token@`)를 지운다. 이름 · scp 꼴(`git@host:path`)은 그대로다.
@@ -353,7 +358,7 @@ pub struct Pushed {
 
 /// 되돌릴 수 없는 지점(팩 보내기 시작 — [`pack_start`]) 뒤에 온 취소는 push 를 멈추지 못한다. push 가 끝난 뒤 그 원격 ref 를 원격에서
 /// 다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에, git 을 끈 사이에 팩
-/// 보내기가 시작됐으면 `-32002`(취소됨)의 `data.afterCancel` 에 싣는다.
+/// 보내기가 시작됐으면 `2103`(보냈는지 모름)의 `data.afterCancel` 에 싣는다 — 끈 직후에 읽은 것이라 그 뒤 원격이 바뀔 수 있다.
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
@@ -374,7 +379,29 @@ async fn read_remote_ref(
     let command = ctx
         .git()
         .args(["ls-remote", "--end-of-options", remote, remote_ref]);
-    match ctx.run(command).await {
+    // 막은 Task 라 Task 취소로는 멈추지 않는다 — 답하지 않는 원격에서 답이 끝없이 늦지 않게 상한을 둔다(넘으면 읽지 못함).
+    let stop = tokio_util::sync::CancellationToken::new();
+    let read = match tokio::time::timeout(REMOTE_READ_LIMIT, ctx.output_with(command, &stop)).await
+    {
+        Ok(result) => result.and_then(|output| {
+            if output.status.success() {
+                Ok(output)
+            } else {
+                Err(WriteError::failed("ls-remote", &output))
+            }
+        }),
+        Err(_) => {
+            stop.cancel();
+            return GitPushAfterCancel {
+                remote_commit: None,
+                unread: Some(format!(
+                    "the remote did not answer within {} s",
+                    REMOTE_READ_LIMIT.as_secs()
+                )),
+            };
+        }
+    };
+    match read {
         Ok(output) => GitPushAfterCancel {
             remote_commit: String::from_utf8_lossy(&output.stdout)
                 .lines()
@@ -389,6 +416,9 @@ async fn read_remote_ref(
         },
     }
 }
+
+/// 취소 뒤 원격을 다시 읽는 상한.
+const REMOTE_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// push 의 git 이 어떻게 끝났는가([`send_watched`]).
 enum Sent {
@@ -417,6 +447,10 @@ async fn send_watched(
         return Err(WriteError::Cancelled);
     }
     let mut watch = pack_start::PackStart::create().ok();
+    #[cfg(test)]
+    if NO_TRACE.load(std::sync::atomic::Ordering::Relaxed) {
+        watch = None;
+    }
     let command = match &watch {
         Some(watch) => {
             let mut env = command.env().to_vec();
@@ -454,7 +488,12 @@ async fn send_watched(
             }
             () = ctx.stop_requested(), if !asked => {
                 asked = true;
-                if watch.is_some() && !seen(&mut watch, &mut started) {
+                #[cfg(test)]
+                let racing = STOP_RACES_THE_PACK.load(std::sync::atomic::Ordering::Relaxed);
+                #[cfg(not(test))]
+                let racing = false;
+                // `racing`(시험): 다시 읽기가 시작을 놓친 것처럼 — 읽은 뒤 · 끄기 전에 팩이 나간 경합을 사건으로 만든다.
+                if watch.is_some() && (racing || !seen(&mut watch, &mut started)) {
                     stop_git.cancel();
                 } else {
                     ctx.no_longer_cancellable(SENDING);
@@ -481,6 +520,16 @@ fn pack_start_poll() -> std::time::Duration {
 #[cfg(test)]
 pub(crate) static PACK_START_POLL_MS: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(20);
+
+/// 시험: trace2 파일을 만들지 못한 것처럼(판정 불가).
+#[cfg(test)]
+pub(crate) static NO_TRACE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// 시험: 멈춤 요청 때 다시 읽기가 시작을 놓친 것처럼(끈 사이에 팩이 나간 경합 — `Sent::StoppedUnsure`).
+#[cfg(test)]
+pub(crate) static STOP_RACES_THE_PACK: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 #[cfg(test)]
 fn pack_start_poll() -> std::time::Duration {
@@ -594,13 +643,16 @@ pub(crate) async fn push_for(
                 ctx.end_cancelled();
                 return Err(WriteError::Cancelled);
             }
-            // 끈 사이에 팩 보내기가 시작됐다 — 원격이 받았는지 다시 읽어 「취소됨」 에 싣는다.
+            // 끈 사이에 팩 보내기가 시작됐다 — 보냈는지 모른다. 「취소됨」 이라 하지 않고(Task 도 취소로 끝내지 않는다 — 실패 알림이
+            // 이 문장을 보인다) 끈 직후 다시 읽은 원격을 싣는다.
             Sent::StoppedUnsure => {
                 *after_slot
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(remote_now().await);
-                ctx.end_cancelled();
-                return Err(WriteError::Cancelled);
+                return Err(WriteError::Rpc(RpcError::new(
+                    code::PUSH_OUTCOME_UNKNOWN,
+                    "the push was stopped as it started sending; whether the remote took it is unknown — read the remote again",
+                ).with_data(serde_json::json!({ "reason": code::OUTCOME_UNKNOWN }))));
             }
         };
         // 부른 쪽이 취소했는데 git 이 끝까지 갔다(팩을 보내기 시작한 뒤였다) — 다시 읽은 원격을 싣는다.

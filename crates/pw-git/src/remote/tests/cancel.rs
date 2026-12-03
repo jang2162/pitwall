@@ -10,6 +10,9 @@ use pw_core::{Host, LocalHost};
 use pw_rpc::{Caller, Role};
 use serde_json::{Value, json};
 
+use pw_core::bus::{Filter, Received};
+use pw_core::task::{TOPIC_FINISHED, TaskFinishedEvent, TaskStatus};
+
 use super::{alive, hanging_remote, proceed, until, until_ssh_runs};
 use crate::testing::write::WriteFixture;
 
@@ -52,16 +55,20 @@ async fn answer(connection: &mut pw_core::Connection) -> Value {
 }
 
 /// 원격이 답하지 않는 `method` 를 부른 쪽이 취소하면 git(과 원격 도우미) · Task 가 끝나고, 연결을 닫으면 끝나지 않는다.
+/// 두 취소 모두 Task 는 「취소됨」 으로 끝난다(실패 알림이 뜨지 않는다 — push 는 막은 Task 를 `end_cancelled` 로 끝낸다).
 async fn caller_cancel_ends_but_a_closed_connection_does_not(method: &str) {
     let f = WriteFixture::new(true);
     let pid_file = hanging_remote(&f);
     let _window = proceed(&f);
     let host = host(&f);
+    let mut finished = f.bus.subscribe(Filter::all().topics([TOPIC_FINISHED]));
 
     let mut connection = connect(&host, &f).await;
     connection.sink.send(request(method, &f));
     let helper = until_ssh_runs(&pid_file).await;
-    assert_eq!(f.tasks.running(Some(&f.project)).len(), 1);
+    let running = f.tasks.running(Some(&f.project));
+    assert_eq!(running.len(), 1);
+    let first = running[0].task_id;
     connection.sink.send(cancel_request());
     assert_eq!(
         answer(&mut connection).await["error"]["code"],
@@ -72,6 +79,11 @@ async fn caller_cancel_ends_but_a_closed_connection_does_not(method: &str) {
         f.tasks.running(Some(&f.project)).is_empty()
     })
     .await;
+    assert_eq!(
+        finished_status(&mut finished, first).await,
+        TaskStatus::Cancelled,
+        "the caller's cancel ends the {method} task as cancelled"
+    );
 
     fs::remove_file(&pid_file).unwrap();
     let connection = connect(&host, &f).await;
@@ -84,6 +96,96 @@ async fn caller_cancel_ends_but_a_closed_connection_does_not(method: &str) {
     assert_eq!(running.len(), 1);
     assert!(f.tasks.cancel(running[0].task_id));
     until("git ends", || !alive(helper)).await;
+    assert_eq!(
+        finished_status(&mut finished, running[0].task_id).await,
+        TaskStatus::Cancelled,
+        "the task cancel ends the {method} task as cancelled"
+    );
+}
+
+/// `task` 의 `task.finished` 상태.
+async fn finished_status(finished: &mut pw_core::bus::Subscription, task: u64) -> TaskStatus {
+    loop {
+        let Received::Event(event) = tokio::time::timeout(Duration::from_secs(10), finished.recv())
+            .await
+            .expect("no task.finished in time")
+            .expect("bus closed")
+        else {
+            continue;
+        };
+        let event: TaskFinishedEvent = serde_json::from_value(event.payload.clone()).unwrap();
+        if event.task_id == task {
+            return event.status;
+        }
+    }
+}
+
+/// trace2 파일을 만들지 못하면 팩을 보내기 시작했는지 판정할 수 없다 — 멈춤 요청에도 git 을 끄지 않는다(리뷰 R6). 부른 쪽의 취소도
+/// 같은 판정(`stop_requested`)을 지난다 — 여기서는 Task 취소로 본다(부른 쪽 취소는 끝난 뒤 이 답하지 않는 원격을 다시 읽는다).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_push_that_cannot_tell_whether_it_is_sending_does_not_stop_git() {
+    crate::remote::NO_TRACE.store(true, std::sync::atomic::Ordering::Relaxed);
+    let f = WriteFixture::new(true);
+    let pid_file = hanging_remote(&f);
+    let _window = proceed(&f);
+    let host = host(&f);
+    let mut connection = connect(&host, &f).await;
+    connection.sink.send(request("git.push", &f));
+    let helper = until_ssh_runs(&pid_file).await;
+    let task = f.tasks.running(Some(&f.project))[0].task_id;
+    assert!(f.tasks.cancel(task));
+    until("the push says it can no longer be cancelled", || {
+        f.tasks
+            .running(Some(&f.project))
+            .iter()
+            .any(|t| t.task_id == task && !t.cancellable)
+    })
+    .await;
+    assert!(alive(helper), "a cancel ended a push it could not judge");
+    // 이 시험이 git 을 끝낸다(가짜 ssh 와 git 의 프로세스 그룹 전체) — git 은 그 실패로 끝나고 그것이 답이다(「취소됨」 이 아니다).
+    // SAFETY: getpgid(2) · kill(2) 로 이 시험이 띄운 git 의 프로세스 그룹만 끝낸다.
+    unsafe {
+        let group = libc::getpgid(helper);
+        assert!(group > 1);
+        libc::kill(-group, libc::SIGKILL);
+    }
+    let answer = answer(&mut connection).await;
+    assert_eq!(
+        answer["error"]["code"],
+        json!(crate::write::code::GIT_FAILED),
+        "{answer}"
+    );
+}
+
+/// 다시 읽은 뒤 · 끄기 전에 팩이 나간 경합(시험 스위치로 사건을 만든다): 끈 뒤 다시 읽어 시작을 보면 보냈는지 모른다 — 「취소됨」
+/// (`-32002`)이 아니라 `2103` · `outcomeUnknown` 과 끈 직후 다시 읽은 원격으로 답한다(델타 리뷰 F1 판정).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_push_stopped_as_its_pack_starts_says_the_outcome_is_unknown() {
+    crate::remote::PACK_START_POLL_MS.store(60_000, std::sync::atomic::Ordering::Relaxed);
+    crate::remote::STOP_RACES_THE_PACK.store(true, std::sync::atomic::Ordering::Relaxed);
+    let f = WriteFixture::new(true);
+    let (hook_pid, release, _bare) = remote_that_holds_after_the_pack(&f, true);
+    f.repo.commit_file("new.txt", "new\n", "new");
+    let _window = proceed(&f);
+    let host = host(&f);
+    let mut connection = connect(&host, &f).await;
+    connection.sink.send(request("git.push", &f));
+    until("the remote holds the received pack", || {
+        fs::read_to_string(&hook_pid).is_ok_and(|p| p.ends_with('\n'))
+    })
+    .await;
+    connection.sink.send(cancel_request());
+    let answer = answer(&mut connection).await;
+    fs::write(&release, "").unwrap();
+    let error = &answer["error"];
+    assert_ne!(error["code"], json!(pw_rpc::code::CANCELLED), "{answer}");
+    assert_eq!(
+        error["code"],
+        json!(crate::remote::code::PUSH_OUTCOME_UNKNOWN),
+        "{answer}"
+    );
+    assert_eq!(error["data"]["reason"], json!("outcomeUnknown"));
+    assert!(error["data"]["afterCancel"].is_object(), "{answer}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -171,8 +273,6 @@ async fn cancel_after_the_pack(f: &WriteFixture, hook_pid: &Path, release: &Path
 /// 남고 실제 결과(완료)로 끝난다(리뷰 F1 · 판정 — `pw_core::task` 의 막기).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_task_cancel_after_the_pack_starts_keeps_the_row_and_ends_with_the_result() {
-    use pw_core::bus::{Filter, Received};
-    use pw_core::task::{TOPIC_FINISHED, TaskFinishedEvent, TaskStatus};
     crate::remote::PACK_START_POLL_MS.store(60_000, std::sync::atomic::Ordering::Relaxed);
     let f = WriteFixture::new(true);
     let (hook_pid, release, bare) = remote_that_holds_after_the_pack(&f, true);

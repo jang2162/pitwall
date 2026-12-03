@@ -59,12 +59,13 @@ impl PackStart {
         (TRACE_VAR.into(), self.path.clone().into_os_string())
     }
 
-    /// 지난번 뒤로 쌓인 사건을 읽어 `pack-objects` 를 띄웠는지 본다. 읽지 못하면 거짓(다음에 다시 본다).
+    /// 지난번 뒤로 쌓인 사건을 읽어 `pack-objects` 를 띄웠는지 본다. 읽지 못하면 참 — 판정할 수 없으면 시작한 것으로 본다(멈춤
+    /// 판정이 git 을 끄지 않게).
     pub fn started(&mut self) -> bool {
         // 파일 위치는 지난번에 읽은 끝이다 — 그 뒤만 읽는다.
         let mut chunk = Vec::new();
         if self.file.read_to_end(&mut chunk).is_err() {
-            return false;
+            return true;
         }
         self.partial.extend_from_slice(&chunk);
         let Some(end) = self.partial.iter().rposition(|b| *b == b'\n') else {
