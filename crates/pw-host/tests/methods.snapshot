@@ -170,6 +170,9 @@ git.worktrees Unary Read {Owner}
 host.demoTask Stream Read {Owner, Mobile, Readonly}
 host.info Unary Read {Owner, Mobile, Readonly}
 host.ping Unary Read {Owner, Mobile, Readonly}
+http.environments Unary Read {Owner}
+http.runners Unary Read {Owner, Mobile, Readonly}
+http.send Unary Exec {Owner}
 i18n.get Unary Read {Owner, Mobile, Readonly}
 i18n.setLanguage Unary Write {Owner}
 index.file.symbols Unary Read {Owner, Mobile, Readonly}
