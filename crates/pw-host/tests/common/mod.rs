@@ -19,6 +19,17 @@ pub fn assemble(
     pw_host::assemble(parts(dir, secrets, tokio))
 }
 
+/// [`assemble`] 과 같되 창 label 이 `settings` 이면 설정 창이다(`config.set` · 도구 설치의 창 판정을 보는 시험).
+pub fn assemble_with_settings_window(
+    dir: &Path,
+    secrets: Arc<dyn SecretStore>,
+    tokio: tokio::runtime::Handle,
+) -> Assembled {
+    let mut parts = parts(dir, secrets, tokio);
+    parts.settings_window = Arc::new(|label: &str| label == "settings");
+    pw_host::assemble(parts)
+}
+
 /// [`assemble`] 과 같되 Relay 의 Host(`pw_host::assemble_relay`).
 pub fn assemble_relay(
     dir: &Path,

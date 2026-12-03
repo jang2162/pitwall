@@ -592,3 +592,57 @@ async fn the_rpc_writes_and_reloads_the_global_settings() {
         "{frame}"
     );
 }
+
+/// 프로젝트 창이 Host 범위 연결을 열어도(데스크톱 `caller_for` 는 그것을 준다) 설정 창 label 이 아니면 다른 프로젝트 · 자기
+/// 프로젝트의 공유 · 개인 어느 것도 쓰지 못한다 — 설정 창인지는 연결 범위가 아니라 창 label 이 정한다(델타 리뷰 D1).
+#[test]
+fn a_project_window_on_a_host_connection_writes_nothing() {
+    for (target, project) in [
+        (ConfigScope::Shared, Some("b")),
+        (ConfigScope::Personal, Some("b")),
+        (ConfigScope::Shared, Some("a")),
+    ] {
+        let e = gate(
+            ConnectionScope::Host,
+            Some("project-a"),
+            "sample.count",
+            target,
+            project,
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(reason(e), "notSettingsWindow", "{target:?} {project:?}");
+    }
+    let e = gate(
+        ConnectionScope::Host,
+        None,
+        "sample.count",
+        ConfigScope::Shared,
+        Some("b"),
+        false,
+    )
+    .unwrap_err();
+    assert_eq!(reason(e), "noWindow");
+    // 같은 쓰기를 설정 창은 한다.
+    assert!(
+        gate(
+            ConnectionScope::Host,
+            Some("settings"),
+            "sample.count",
+            ConfigScope::Shared,
+            Some("b"),
+            false
+        )
+        .is_ok()
+    );
+}
+
+/// 글자 그대로 `"*"` 인 이름(`mcp.tools."*"` 꼴 — 모든 툴의 glob)은 `*` 줄의 이름으로 쓴다(델타 리뷰 R1).
+#[test]
+fn a_literal_star_name_is_a_name() {
+    let f = fixture(ConfigMode::Repository);
+    f.set(ConfigScope::Shared, r#"sample."*".on"#, Some(json!(true)))
+        .unwrap();
+    let shared = read(&f.root.join(PROJECT_DIR).join("project.toml"));
+    assert!(shared.contains(r#"[sample."*"]"#), "{shared}");
+}

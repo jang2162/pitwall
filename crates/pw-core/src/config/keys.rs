@@ -432,7 +432,9 @@ pub fn find(path: &[&str]) -> Option<&'static SettingKey> {
 fn is_fixed_name(rows: &[&'static SettingKey], parent: &[&str], name: &str) -> bool {
     rows.iter().any(|def| {
         let pattern: Vec<&str> = def.key.split('.').collect();
+        // 다른 줄의 그 자리가 `*` 면 고정 이름이 아니다 — 글자 그대로 `"*"` 인 이름(`mcp.tools."*"` — 모든 툴의 glob)도 받는다.
         pattern.len() > parent.len()
+            && pattern[parent.len()] != "*"
             && pattern[parent.len()] == name
             && pattern.iter().zip(parent).all(|(p, s)| *p == "*" || p == s)
     })

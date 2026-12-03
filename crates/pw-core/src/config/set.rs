@@ -12,8 +12,10 @@
 //!   반영하지만 화면이 쓰고 바로 읽을 때 늦지 않게.
 //! - **누가 쓰는가**([`caller_may_write`], V1-20 리뷰 B1 · F3 메인 판정): MCP 세션(에이전트 범위)은 거절한다 — 에이전트의 쓰기는
 //!   승인을 지나는 `settings_set`(V1-22)이다. 단일 파일 창도 거절한다. **전역 범위 쓰기와 사람만 정하는 키**(에이전트가 쓰지 못하는
-//!   키 — 실행 파일을 정하는 키 · MCP 정책)는 Host 범위의 설정 창만 쓴다(`tools.install` 의 `tool_grant` 와 같은 결). 프로젝트 창은
-//!   자기 프로젝트의 공유 · 개인 범위만 쓴다. **Relay 의 Host**(그 머신에 붙는 연결은 모두 링크다)는 표가 `remote_writable` 로 연
+//!   키 — 실행 파일을 정하는 키 · MCP 정책)와 다른 프로젝트 쓰기는 설정 창만 쓴다. **설정 창은 연결 범위가 아니라 transport 가 준
+//!   그 창의 label 로 정한다** — 프로젝트 창도 Host 범위 연결을 열 수 있으므로 Host 범위에서는 설정 창 label 이 아니면 아무것도
+//!   쓰지 못한다(`tools.install` 의 `tool_grant` 와 같은 결). 프로젝트 창은 `Project` 범위 연결로 자기 프로젝트의 공유 · 개인 범위만
+//!   쓴다. **Relay 의 Host**(그 머신에 붙는 연결은 모두 링크다)는 표가 `remote_writable` 로 연
 //!   키만 받고 나머지는 `editOnThatMachine`(18-m7-plan M7-25 와 같은 오류)이다 — 지금은 연 키가 없다.
 
 use std::path::{Path, PathBuf};
@@ -183,17 +185,21 @@ pub fn caller_may_write(
     }
     let settings_only = params.scope == ConfigScope::Global || !def.agent_writable;
     match scope {
+        // Host 범위 연결은 어느 창이든 열 수 있다(데스크톱 `ipc.rs` `caller_for` — 프로젝트 창도 이 머신 Host 를 고르면 Host
+        // 범위다). 그래서 Host 범위에서는 키 · 자리와 상관없이 **설정 창 label**(transport 가 정한 값 — 웹뷰가 주장할 수 없다)만
+        // 받는다(`tool_grant` 와 같은 결, V1-20 델타 리뷰 D1). 프로젝트 창의 쓰기는 `Project` 범위 연결로만 온다.
         ConnectionScope::Host => match window {
             Some(label) if (policy.settings_window)(label) => Ok(()),
-            Some(_) if settings_only => Err(denied(
-                "only the settings window may write the global settings or a key that picks a program",
+            Some(_) => Err(denied(
+                "only the settings window may write settings through a host connection; a project window \
+                 writes its own project's settings through its project connection",
                 "notSettingsWindow",
             )),
-            None if settings_only && !policy.relay => Err(denied(
-                "only the settings window may write the global settings or a key that picks a program",
+            None if !policy.relay => Err(denied(
+                "only the settings window may write settings through a host connection",
                 "noWindow",
             )),
-            _ => Ok(()),
+            None => Ok(()),
         },
         ConnectionScope::Project(own) => {
             if let Some(id) = params.project_id.as_deref().filter(|id| id != own) {
