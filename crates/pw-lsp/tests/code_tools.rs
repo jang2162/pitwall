@@ -777,6 +777,12 @@ async fn when_the_owner_closes_a_remaining_window_wins_over_the_agent() {
         "{:?}",
         sent(&record, "textDocument/didChange")
     );
+    // 그사이에도 에이전트의 디스크 글이 서버 텍스트가 된 적이 없다(창 A 의 미저장 편집을 덮지 않는다) — 가드가 없으면 B 가 닫힐 때
+    // 에이전트 몫(`agent-…` 가 `lsp-…` 보다 앞선다)이 주인이 되어 디스크 글을 보내고, 에이전트가 끝날 때 다시 A 로 돌아온다.
+    let disk_sent = sent(&record, "textDocument/didChange")
+        .iter()
+        .any(|m| m["params"]["contentChanges"][0]["text"] == "fn f() {} // disk\n");
+    assert!(!disk_sent, "{:?}", sent(&record, "textDocument/didChange"));
     assert_eq!(opens_and_closes(&record, &file_uri), (1, 0));
 }
 
