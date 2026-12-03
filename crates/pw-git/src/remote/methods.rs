@@ -197,9 +197,10 @@ rpc_method! {
 rpc_method! {
     /// push: 로컬 브랜치 하나를 그 원격 ref 로(대상은 `git.push.plan` 과 같은 계산). upstream 설정 선택. force 는
     /// `forceWithLease` 뿐이다. git 이 거절할 대상이면 `2102`, `expectedTarget` 와 대상이 다르면 `-32004`, 원격이 앞서 있으면
-    /// git 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)는 팩을 보내기 시작하기 전까지만 git 을 끝낸다 —
-    /// 그 뒤의 취소에는 끝까지 보낸 결과로 답하고 다시 읽은 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의
-    /// `data.afterCancel`).
+    /// git 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)와 Task 취소는 받은 그 자리에서 팩을 보내기
+    /// 시작하지 않았다고 확실할 때만 git 을 끝낸다(`-32002`) — 아니면 끝까지 보낸 결과로 답하고, 부른 쪽이 취소했으면 다시 읽은
+    /// 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의 `data.afterCancel`). 끈 사이에 팩 보내기가 시작됐으면 `-32002` 의
+    /// `data.afterCancel` 에 싣는다.
     pub GitPushMethod: "git.push" {
         params: GitPushParams,
         result: GitPushResult,

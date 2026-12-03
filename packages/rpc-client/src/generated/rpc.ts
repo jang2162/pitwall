@@ -688,9 +688,10 @@ export type UnaryMethods = {
 	/**
 	 * push: 로컬 브랜치 하나를 그 원격 ref 로(대상은 `git.push.plan` 과 같은 계산). upstream 설정 선택. force 는
 	 * `forceWithLease` 뿐이다. git 이 거절할 대상이면 `2102`, `expectedTarget` 와 대상이 다르면 `-32004`, 원격이 앞서 있으면
-	 * git 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)는 팩을 보내기 시작하기 전까지만 git 을 끝낸다 —
-	 * 그 뒤의 취소에는 끝까지 보낸 결과로 답하고 다시 읽은 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의
-	 * `data.afterCancel`).
+	 * git 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)와 Task 취소는 받은 그 자리에서 팩을 보내기
+	 * 시작하지 않았다고 확실할 때만 git 을 끝낸다(`-32002`) — 아니면 끝까지 보낸 결과로 답하고, 부른 쪽이 취소했으면 다시 읽은
+	 * 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의 `data.afterCancel`). 끈 사이에 팩 보내기가 시작됐으면 `-32002` 의
+	 * `data.afterCancel` 에 싣는다.
 	 */
 	"git.push": { params: GitPushParams; result: GitPushResult };
 	/**
@@ -1945,7 +1946,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.prompt.answer": {"name":"git.prompt.answer","kind":"unary","tier":"write","roles":["owner"],"params":"GitPromptAnswerParams","output":"()","doc":" 질문의 답. 그 프로젝트 창의 연결만 답할 수 있다. 처음 온 답만 받는다 — 이미 끝난 질문이면 not found, 종류에 맞지 않는\n 답이면 invalid params.\n","mcp":null,"fileScope":false},
 	"git.prompts": {"name":"git.prompts","kind":"stream","tier":"read","roles":["owner"],"params":"GitPromptsParams","output":"GitPromptEvent","doc":" 프로젝트 창이 떠 있는 동안 열어 두는 질문 스트림: askpass 입력과 쓰기 전 미저장 확인. 열 때 아직 열린 질문이 먼저 온다.\n 그 프로젝트 창의 연결만 열 수 있다. 듣는 창이 없으면 askpass 는 바로 실패하고, 작업 트리를 바꾸는 쓰기는 하지 않는다\n (`2006`). 묻는 도중 창이 닫히면 askpass 는 실패하고 미저장 확인은 진행한다.\n","mcp":null,"fileScope":false},
 	"git.pull": {"name":"git.pull","kind":"unary","tier":"write","roles":["owner"],"params":"GitPullParams","output":"GitPullResult","doc":" pull(merge 또는 rebase). 작업 트리 전체가 미저장 확인 대상이다. 충돌로 멈추면 `stopped: true` 와 그 진행 중 작업.\n","mcp":null,"fileScope":false},
-	"git.push": {"name":"git.push","kind":"unary","tier":"write","roles":["owner"],"params":"GitPushParams","output":"GitPushResult","doc":" push: 로컬 브랜치 하나를 그 원격 ref 로(대상은 `git.push.plan` 과 같은 계산). upstream 설정 선택. force 는\n `forceWithLease` 뿐이다. git 이 거절할 대상이면 `2102`, `expectedTarget` 와 대상이 다르면 `-32004`, 원격이 앞서 있으면\n git 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)는 팩을 보내기 시작하기 전까지만 git 을 끝낸다 —\n 그 뒤의 취소에는 끝까지 보낸 결과로 답하고 다시 읽은 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의\n `data.afterCancel`).\n","mcp":null,"fileScope":false},
+	"git.push": {"name":"git.push","kind":"unary","tier":"write","roles":["owner"],"params":"GitPushParams","output":"GitPushResult","doc":" push: 로컬 브랜치 하나를 그 원격 ref 로(대상은 `git.push.plan` 과 같은 계산). upstream 설정 선택. force 는\n `forceWithLease` 뿐이다. git 이 거절할 대상이면 `2102`, `expectedTarget` 와 대상이 다르면 `-32004`, 원격이 앞서 있으면\n git 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)와 Task 취소는 받은 그 자리에서 팩을 보내기\n 시작하지 않았다고 확실할 때만 git 을 끝낸다(`-32002`) — 아니면 끝까지 보낸 결과로 답하고, 부른 쪽이 취소했으면 다시 읽은\n 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의 `data.afterCancel`). 끈 사이에 팩 보내기가 시작됐으면 `-32002` 의\n `data.afterCancel` 에 싣는다.\n","mcp":null,"fileScope":false},
 	"git.push.commits": {"name":"git.push.commits","kind":"unary","tier":"read","roles":["owner"],"params":"GitPushCommitsParams","output":"GitPushCommits","doc":" 푸시 다이얼로그의 보낼 커밋: `base..refs/heads/<branch>`(`base` 가 없으면 그 원격의 원격 추적 ref 전부를 뺀다). gix 로만\n 읽는다(미신뢰 프로젝트에서도 프로세스 0). 없는 브랜치 · 커밋이면 invalid params.\n","mcp":null,"fileScope":false},
 	"git.push.plan": {"name":"git.push.plan","kind":"unary","tier":"read","roles":["owner"],"params":"GitPushPlanParams","output":"GitPushPlanResult","doc":" push 계획: `git.push` 가 같은 입력으로 보낼 곳 · 터미널과의 차이 · force 의 기대값 · 거절 이유. gix 로만 읽는다(미신뢰\n 프로젝트에서도 프로세스 0). 푸시 다이얼로그(M2-20)가 보내기 전에 보인다.\n","mcp":null,"fileScope":false},
 	"git.rebase": {"name":"git.rebase","kind":"unary","tier":"write","roles":["owner"],"params":"GitRebaseParams","output":"GitHistoryResult","doc":" 비대화형 rebase(`git rebase <upstream> [<branch>]`). 충돌이면 `outcome: stopped` 와 진행 중 작업, 끝나면 `moved` 가 그 브랜치의\n 이전 끝.\n","mcp":null,"fileScope":false},
@@ -6475,7 +6476,8 @@ export type GitPullResult = {
 
 /**
  *  되돌릴 수 없는 지점(팩 보내기 시작 — [`pack_start`]) 뒤에 온 취소는 push 를 멈추지 못한다. push 가 끝난 뒤 그 원격 ref 를 원격에서
- *  다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에 싣는다.
+ *  다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에, git 을 끈 사이에 팩
+ *  보내기가 시작됐으면 `-32002`(취소됨)의 `data.afterCancel` 에 싣는다.
  */
 export type GitPushAfterCancel = {
 	/**  원격의 그 ref 가 가리키는 커밋. 원격에 그 ref 가 없으면 `null`. */

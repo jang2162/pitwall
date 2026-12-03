@@ -15,8 +15,9 @@
 //!   해시는 전체 16진 해시만 받는다(빈 기대값 = 「원격에 없어야 한다」 도 받지 않는다).
 //!
 //! 취소: 셋 다 RPC 를 부른 쪽의 취소(`request.cancel` — 다이얼로그의 [취소])가 git 을 끝낸다(`GitWrite::run_for_call`). 연결이 닫힌
-//! 것은 끝내지 않는다. push 만은 팩을 보내기 시작하면([`pack_start`]) 되돌릴 수 없는 지점을 세워 그 뒤의 취소로는 멈추지 않고, 끝난
-//! 뒤 원격 ref 를 다시 읽어 결과에 싣는다([`GitPushAfterCancel`]) — 원격이 받았는지 모르는 채로 「취소했다」 고 답하지 않게.
+//! 것은 끝내지 않는다. push 만은 취소 판정을 넘겨받아(`send_watched`) 부른 쪽의 취소 · Task 취소를 받은 그 자리에서 팩 보내기가
+//! 시작됐는지 다시 읽고([`pack_start`]) 시작하지 않았을 때만 끈다. 시작했으면 끝까지 가고 원격 ref 를 다시 읽어 싣는다
+//! ([`GitPushAfterCancel`]) — 원격이 받았는지 모르는 채로 「취소했다」 고 답하지 않게.
 
 pub mod methods;
 pub mod pack_start;
@@ -351,7 +352,8 @@ pub struct Pushed {
 }
 
 /// 되돌릴 수 없는 지점(팩 보내기 시작 — [`pack_start`]) 뒤에 온 취소는 push 를 멈추지 못한다. push 가 끝난 뒤 그 원격 ref 를 원격에서
-/// 다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에 싣는다.
+/// 다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에, git 을 끈 사이에 팩
+/// 보내기가 시작됐으면 `-32002`(취소됨)의 `data.afterCancel` 에 싣는다.
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]

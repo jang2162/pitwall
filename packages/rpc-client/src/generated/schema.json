@@ -27267,7 +27267,7 @@
       "tier": "write"
     },
     "git.push": {
-      "description": "push: 로컬 브랜치 하나를 그 원격 ref 로(대상은 `git.push.plan` 과 같은 계산). upstream 설정 선택. force 는\n`forceWithLease` 뿐이다. git 이 거절할 대상이면 `2102`, `expectedTarget` 와 대상이 다르면 `-32004`, 원격이 앞서 있으면\ngit 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)는 팩을 보내기 시작하기 전까지만 git 을 끝낸다 —\n그 뒤의 취소에는 끝까지 보낸 결과로 답하고 다시 읽은 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의\n`data.afterCancel`).",
+      "description": "push: 로컬 브랜치 하나를 그 원격 ref 로(대상은 `git.push.plan` 과 같은 계산). upstream 설정 선택. force 는\n`forceWithLease` 뿐이다. git 이 거절할 대상이면 `2102`, `expectedTarget` 와 대상이 다르면 `-32004`, 원격이 앞서 있으면\ngit 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)와 Task 취소는 받은 그 자리에서 팩을 보내기\n시작하지 않았다고 확실할 때만 git 을 끝낸다(`-32002`) — 아니면 끝까지 보낸 결과로 답하고, 부른 쪽이 취소했으면 다시 읽은\n원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의 `data.afterCancel`). 끈 사이에 팩 보내기가 시작됐으면 `-32002` 의\n`data.afterCancel` 에 싣는다.",
       "kind": "unary",
       "params": {
         "$defs": {
@@ -27361,7 +27361,7 @@
       "result": {
         "$defs": {
           "GitPushAfterCancel": {
-            "description": "되돌릴 수 없는 지점(팩 보내기 시작 — [`pack_start`]) 뒤에 온 취소는 push 를 멈추지 못한다. push 가 끝난 뒤 그 원격 ref 를 원격에서\n다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에 싣는다.",
+            "description": "되돌릴 수 없는 지점(팩 보내기 시작 — [`pack_start`]) 뒤에 온 취소는 push 를 멈추지 못한다. push 가 끝난 뒤 그 원격 ref 를 원격에서\n다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에, git 을 끈 사이에 팩\n보내기가 시작됐으면 `-32002`(취소됨)의 `data.afterCancel` 에 싣는다.",
             "properties": {
               "remoteCommit": {
                 "description": "원격의 그 ref 가 가리키는 커밋. 원격에 그 ref 가 없으면 `null`.",
