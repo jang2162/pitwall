@@ -14,7 +14,7 @@ use std::time::Duration;
 use pw_core::open::OpenRequests;
 use pw_core::{Connection, Host, LocalHost};
 use pw_git::testing::TestRepo;
-use pw_git::testing::write::WriteFixture;
+use pw_git::testing::write::{BasicAuthServer, WriteFixture};
 use pw_git::write::{Askpass, WriteRequest};
 use pw_link::transport::{self, MemoryAcceptor};
 use pw_link::{
@@ -136,8 +136,23 @@ impl Rpc {
 /// 원격 git 쓰기의 askpass 질문이 링크의 **그 프로젝트 창 연결에만** 간다 — 같은 링크의 다른 프로젝트 창 연결은 듣기만 하고 받지
 /// 못하고, Host 범위 연결은 듣지도 못한다. 그 창의 답이 진짜 `pitwall-relay askpass` 를 지나 git 에 닿는다(시험 ①). 쓰기가 끝난
 /// 뒤 그 토큰으로 온 질문은 거절된다(시험 ②). 도우미가 기다리는 동안 증명 전 자리를 쥐지 않는다.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_remote_git_password_question_reaches_only_that_project_window() {
+/// Relay 쪽(git 쓰기 Host · 데몬 · 데몬 소켓 옆의 진짜 `pitwall-relay askpass` 도우미)과 그것에 링크로 붙은 Desktop(메모리 전송).
+/// 풀 때 `_through` · `_lock` · 폴더도 이름으로 묶는다 — `..` 로 남기면 그 자리에서 버려져 도우미가 꺼진다.
+struct Linked {
+    f: WriteFixture,
+    other: String,
+    daemon: Daemon,
+    remote: RemoteHost,
+    socket: PathBuf,
+    uid: u32,
+    shutdown: tokio_util::sync::CancellationToken,
+    _through: pw_git::write::askpass::Through,
+    _lock: pw_relay::socket::DaemonLock,
+    _sock_dir: tempfile::TempDir,
+    _other_root: tempfile::TempDir,
+}
+
+async fn linked() -> Linked {
     let askpass = Askpass::default();
     let f = WriteFixture::with_repo(TestRepo::with_commit(), true, askpass.clone());
     let other_root = tempfile::tempdir().unwrap();
@@ -219,6 +234,36 @@ async fn a_remote_git_password_question_reaches_only_that_project_window() {
     );
     remote.attach().await.unwrap();
 
+    Linked {
+        f,
+        other,
+        daemon,
+        remote,
+        socket,
+        uid,
+        shutdown,
+        _through,
+        _lock: lock,
+        _sock_dir: sock_dir,
+        _other_root: other_root,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_remote_git_password_question_reaches_only_that_project_window() {
+    let Linked {
+        f,
+        other,
+        daemon,
+        remote,
+        socket,
+        uid,
+        shutdown,
+        _through,
+        _lock,
+        _sock_dir,
+        ..
+    } = linked().await;
     let mut window = Rpc::open(&remote, ConnectionScope::Project(f.project.clone())).await;
     window.listen(&f.project).await.unwrap();
     let mut other_window = Rpc::open(&remote, ConnectionScope::Project(other.clone())).await;
@@ -296,6 +341,72 @@ async fn a_remote_git_password_question_reaches_only_that_project_window() {
     .unwrap_err();
     assert!(late.contains("does not belong"), "{late}");
     assert!(window.prompt(Duration::from_millis(300)).await.is_none());
+    shutdown.cancel();
+}
+
+/// 진짜 git 의 HTTP 인증이 링크를 지난다(F-7 — 실기 2회차의 「입력한 답이 원격 git 에 빈 값으로 닿는다」 의심). git 이 `Username for …`
+/// 를 묻고 창이 답하면 다음 질문이 그 사용자명을 담은 `Password for 'http://<사용자>@…'` 이고, 두 답이 서버의 `Authorization` 머리에
+/// 그대로 닿는다. 같은 Desktop 의 로컬 길 대조는 `apps/desktop/src-tauri/tests/askpass.rs` 의
+/// `real_git_over_http_sends_both_answers_of_the_window` 다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn real_git_over_http_gets_both_answers_from_the_linked_window() {
+    const USER: &str = "pw-relay-user";
+    let Linked {
+        f,
+        remote,
+        shutdown,
+        _through,
+        _lock,
+        _sock_dir,
+        ..
+    } = linked().await;
+    let mut window = Rpc::open(&remote, ConnectionScope::Project(f.project.clone())).await;
+    window.listen(&f.project).await.unwrap();
+
+    let http = BasicAuthServer::start().await;
+    let url = http.url.clone();
+    let request = WriteRequest {
+        askpass: true,
+        ..f.request("test git ls-remote")
+    };
+    let ls = tokio::spawn({
+        let write = Arc::clone(&f.write);
+        async move {
+            write
+                .run(request, |ctx| async move {
+                    ctx.run(ctx.git().args(["ls-remote", &url])).await.map(drop)
+                })
+                .await
+        }
+    });
+
+    let mut texts = Vec::new();
+    for value in [USER, SECRET] {
+        let prompt = window
+            .prompt(WAIT)
+            .await
+            .unwrap_or_else(|| panic!("no question after {texts:?}"));
+        texts.push(prompt["request"]["text"].as_str().unwrap().to_owned());
+        window.send(
+            "git.prompt.answer",
+            json!({"projectId": f.project, "promptId": prompt["promptId"], "answer": {"kind": "askpass", "value": value}}),
+        );
+    }
+    assert!(ls.await.unwrap().is_err(), "the server always says 401");
+    assert!(
+        texts[0].starts_with("Username for 'http://127.0.0.1:"),
+        "{texts:?}"
+    );
+    assert!(
+        texts[1].starts_with(&format!("Password for 'http://{USER}@127.0.0.1:")),
+        "git on the relay did not get the username: {texts:?}"
+    );
+    assert!(
+        http.authorizations()
+            .contains(&Some(BasicAuthServer::basic(USER, SECRET))),
+        "the server never got the answers: {:?}",
+        http.authorizations()
+    );
     shutdown.cancel();
 }
 

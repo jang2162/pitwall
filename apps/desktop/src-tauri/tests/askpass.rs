@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use pw_core::bus::{Filter, Received};
 use pw_git::testing::TestRepo;
-use pw_git::testing::write::{Window, WriteFixture, credential_remote};
+use pw_git::testing::write::{BasicAuthServer, Window, WriteFixture, credential_remote};
 use pw_git::write::{
     Askpass, AskpassHint, GitPromptAnswer, GitPromptRequest, WriteError, WriteRequest,
 };
@@ -155,4 +155,73 @@ async fn the_window_answer_reaches_git_through_pitwall_askpass_and_not_the_log()
         "the log file is written: {log}"
     );
     assert_eq!(files_containing(&f.app, SECRET), Vec::<PathBuf>::new());
+}
+
+/// 진짜 git 의 HTTP 인증(18-m7-plan F-7 대조): git 이 `Username for …` · `Password for …` 를 차례로 묻고, 창의 두 답이 그대로 서버의
+/// `Authorization` 머리에 닿는다 — 빈 값으로 가지 않는다. 원격(Relay) 길의 같은 시험은 `apps/relay/tests/askpass.rs` 에 있다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn real_git_over_http_sends_both_answers_of_the_window() {
+    const USER: &str = "pw-e2e-user";
+    let askpass = Askpass::default();
+    let f = WriteFixture::with_repo(TestRepo::with_commit(), true, askpass.clone());
+    let _server = tokio::spawn(askpass.clone().serve(
+        f.app.join("state").join("run").join("askpass.sock"),
+        PathBuf::from(env!("CARGO_BIN_EXE_pitwall")),
+    ));
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while askpass.socket().is_none() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the askpass socket did not open"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let window = Window::open(&f.write, &f.project, |request| match request {
+        GitPromptRequest::Askpass { text, .. } if text.starts_with("Username") => {
+            Some(GitPromptAnswer::Askpass { value: USER.into() })
+        }
+        GitPromptRequest::Askpass { .. } => Some(GitPromptAnswer::Askpass {
+            value: SECRET.into(),
+        }),
+        GitPromptRequest::Unsaved { .. } => Some(GitPromptAnswer::Proceed),
+    });
+    let http = BasicAuthServer::start().await;
+    let url = http.url.clone();
+    let result = f
+        .write
+        .run(
+            WriteRequest {
+                askpass: true,
+                ..f.request("test git ls-remote")
+            },
+            |ctx| async move { ctx.run(ctx.git().args(["ls-remote", &url])).await.map(drop) },
+        )
+        .await;
+    assert!(
+        matches!(result, Err(WriteError::Failed { .. })),
+        "{result:?}"
+    );
+    let texts: Vec<String> = window
+        .seen()
+        .into_iter()
+        .map(|r| match r {
+            GitPromptRequest::Askpass { text, .. } => text,
+            GitPromptRequest::Unsaved { .. } => "unsaved".into(),
+        })
+        .collect();
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    assert!(
+        texts[0].starts_with("Username for 'http://127.0.0.1:"),
+        "{texts:?}"
+    );
+    assert!(
+        texts[1].starts_with(&format!("Password for 'http://{USER}@127.0.0.1:")),
+        "git did not get the username: {texts:?}"
+    );
+    assert!(
+        http.authorizations()
+            .contains(&Some(BasicAuthServer::basic(USER, SECRET))),
+        "the server never got the answers: {:?}",
+        http.authorizations()
+    );
 }
