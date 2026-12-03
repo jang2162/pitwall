@@ -42,6 +42,7 @@ it("assembles one extension per feature, in list order", () => {
     "context",
     "debug",
     "base",
+    "http",
     "theme",
     "highlight",
     "readOnly",

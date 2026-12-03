@@ -373,7 +373,10 @@ async fn private_environment_values_stay_out_of_the_response_logs_and_errors() {
         .with_ansi(false)
         .with_writer(move || Capture(Arc::clone(&writer)))
         .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    // 전역 구독자 — 준비 단계(`spawn_blocking` 스레드)의 로그도 잡는다. nextest 는 시험마다 프로세스가 따로다; 같은 프로세스에서
+    // 이미 걸려 있으면(cargo test) 이 시험의 캡처는 비고 아래 「캡처가 됐다」 단언이 알린다.
+    tracing::subscriber::set_global_default(subscriber)
+        .expect("one global subscriber per test process");
 
     let mut c = f.window();
     let r = c
