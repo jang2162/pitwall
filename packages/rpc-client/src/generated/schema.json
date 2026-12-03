@@ -1424,6 +1424,243 @@
       ],
       "tier": "read"
     },
+    "config.keys": {
+      "description": "설정 키 표 — 등록된 키마다 타입 · 기본값 · 범위 · 레이어 · 설명(ko · en) · 비밀 · 에이전트가 쓸 수 있나. 키 이름순.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
+      },
+      "result": {
+        "$defs": {
+          "KeyDescription": {
+            "description": "설명 두 벌.",
+            "properties": {
+              "en": {
+                "type": "string"
+              },
+              "ko": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ko",
+              "en"
+            ],
+            "type": "object"
+          },
+          "KeyKindInfo": {
+            "description": "[`KeyKind`] 의 직렬화 꼴.",
+            "oneOf": [
+              {
+                "properties": {
+                  "kind": {
+                    "const": "bool",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "int",
+                    "type": "string"
+                  },
+                  "max": {
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "min": {
+                    "format": "int64",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "min",
+                  "max"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "text",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "choices": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "kind": {
+                    "const": "choice",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "choices"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "textList",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "choices": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "kind": {
+                    "const": "choiceList",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "choices"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "textMap",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "table",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "KeyLayers": {
+            "description": "프로젝트 설정에서 키가 놓일 수 있는 레이어. 전역에만 있는 키는 [`KeyLayers::Any`] 다.",
+            "oneOf": [
+              {
+                "const": "any",
+                "description": "커밋되는 공유(`.pitwall/project.toml`)와 개인 둘 다.",
+                "type": "string"
+              },
+              {
+                "const": "personal",
+                "description": "개인(`project.local.toml` · 개인 전용 `$CONFIG/projects/<slug>/`)에만 — 공유 레이어의 값은 기능이 읽지 않는다.",
+                "type": "string"
+              }
+            ]
+          },
+          "KeyScope": {
+            "description": "키가 놓일 수 있는 설정.",
+            "oneOf": [
+              {
+                "const": "global",
+                "description": "전역 `settings.toml` 에만(사람의 화면 취향 · 실행할 명령을 정하는 키 · 앱 하나에 하나인 것).",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트 설정에만.",
+                "type": "string"
+              },
+              {
+                "const": "both",
+                "description": "둘 다 — 프로젝트가 전역을 덮는다.",
+                "type": "string"
+              }
+            ]
+          },
+          "SettingKeyInfo": {
+            "description": "`config.keys` 의 한 줄.",
+            "properties": {
+              "agentWritable": {
+                "type": "boolean"
+              },
+              "default": {
+                "description": "키가 없을 때 기능이 쓰는 값. 없으면 기능이 그때그때 정한다(설명)."
+              },
+              "description": {
+                "$ref": "#/$defs/KeyDescription"
+              },
+              "key": {
+                "type": "string"
+              },
+              "layers": {
+                "$ref": "#/$defs/KeyLayers"
+              },
+              "scope": {
+                "$ref": "#/$defs/KeyScope"
+              },
+              "secret": {
+                "type": "boolean"
+              },
+              "type": {
+                "$ref": "#/$defs/KeyKindInfo"
+              }
+            },
+            "required": [
+              "key",
+              "type",
+              "default",
+              "scope",
+              "layers",
+              "description",
+              "secret",
+              "agentWritable"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "items": {
+          "$ref": "#/$defs/SettingKeyInfo"
+        },
+        "type": "array"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
     "config.paths": {
       "description": "해석된 `$CONFIG`/`$DATA`/`$STATE`/`$CACHE`. 설정 화면의 「설정 폴더 열기」 · 「경로 복사」 가 쓴다.",
       "kind": "unary",
@@ -1462,6 +1699,84 @@
         "readonly"
       ],
       "tier": "read"
+    },
+    "config.set": {
+      "description": "설정 키 하나를 전역 · 프로젝트 공유 · 프로젝트 개인 파일에 쓴다(`value: null` 이면 지운다). 표가 판정한다 — 표에 없는 키 ·\n그 자리에 놓이지 않는 키 · 타입이 틀린 값은 쓰지 않고 `INVALID_PARAMS`(`data` 는 `ConfigSetRefused`). 쓴 뒤 그 설정을 다시\n읽는다(`config.changed`).",
+      "kind": "unary",
+      "params": {
+        "$defs": {
+          "ConfigScope": {
+            "description": "쓸 자리(`config.set` 의 `scope`).",
+            "oneOf": [
+              {
+                "const": "global",
+                "description": "전역 `$CONFIG/settings.toml`.",
+                "type": "string"
+              },
+              {
+                "const": "shared",
+                "description": "프로젝트의 커밋되는 `.pitwall/project.toml`(메인 체크아웃).",
+                "type": "string"
+              },
+              {
+                "const": "personal",
+                "description": "프로젝트의 개인 파일 — 저장소 프로젝트는 `.pitwall/project.local.toml`, 개인 전용 프로젝트는\n`$CONFIG/projects/<slug>/project.toml`.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "key": {
+            "description": "점 키(`db.grid_max_rows`, `lsp.rust-analyzer.enabled`). 점 · 공백이 든 이름은 큰따옴표로 감싼다.",
+            "type": "string"
+          },
+          "projectId": {
+            "default": null,
+            "description": "`shared` · `personal` 이면 그 프로젝트. `global` 이면 없어야 한다.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "$ref": "#/$defs/ConfigScope",
+            "description": "쓸 자리: 전역 · 프로젝트 공유 · 프로젝트 개인."
+          },
+          "value": {
+            "default": null,
+            "description": "새 값. `null` 이면 그 키를 지운다(기본값으로)."
+          }
+        },
+        "required": [
+          "scope",
+          "key"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "changed": {
+            "description": "바꿨으면 참. 이미 그 값(지우기면 이미 없음)이면 거짓.",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "고친(또는 고칠) 파일.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "write"
     },
     "config.tool.get": {
       "description": "Read settings keys without writing to disk. Without `projectId` (`null`) the global settings; with it, that\nproject's merged settings (project settings over the global ones). `key` (a `table.key` prefix) narrows the\nresult. Each value carries the layer it came from (builtin · global · shared · personal). Values whose key name\npoints at a secret are redacted. Other values are as in the settings files — the same reach as an agent reading\nthe files directly.",

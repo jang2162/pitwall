@@ -37,9 +37,19 @@ export type UnaryMethods = {
 	 */
 	"config.get": { params: ConfigGetParams; result: ConfigView };
 	/**
+	 * 설정 키 표 — 등록된 키마다 타입 · 기본값 · 범위 · 레이어 · 설명(ko · en) · 비밀 · 에이전트가 쓸 수 있나. 키 이름순.
+	 */
+	"config.keys": { params: null; result: SettingKeyInfo[] };
+	/**
 	 * 해석된 `$CONFIG`/`$DATA`/`$STATE`/`$CACHE`. 설정 화면의 「설정 폴더 열기」 · 「경로 복사」 가 쓴다.
 	 */
 	"config.paths": { params: null; result: ConfigPathsInfo };
+	/**
+	 * 설정 키 하나를 전역 · 프로젝트 공유 · 프로젝트 개인 파일에 쓴다(`value: null` 이면 지운다). 표가 판정한다 — 표에 없는 키 ·
+	 * 그 자리에 놓이지 않는 키 · 타입이 틀린 값은 쓰지 않고 `INVALID_PARAMS`(`data` 는 `ConfigSetRefused`). 쓴 뒤 그 설정을 다시
+	 * 읽는다(`config.changed`).
+	 */
+	"config.set": { params: ConfigSetParams; result: ConfigSetResult };
 	/**
 	 * Read settings keys without writing to disk. Without `projectId` (`null`) the global settings; with it, that
 	 * project's merged settings (project settings over the global ones). `key` (a `table.key` prefix) narrows the
@@ -1809,7 +1819,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"bundle.setLastSendTarget": {"name":"bundle.setLastSendTarget","kind":"unary","tier":"write","roles":["owner"],"params":"SetLastSendTargetParams","output":"ProjectBundle","doc":" 원본 멤버마다 마지막 보내기 대상을 적는다(보내기 화면이 다음에 먼저 고른다).\n","mcp":null,"fileScope":false},
 	"cli.status": {"name":"cli.status","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"CliStatus","doc":" 「Orca 에서 Pitwall 열기」 안내의 검사(04 F8-6): 설치 위치의 심링크가 이 앱을 가리키는가, 로그인 셸 PATH 로 찾은\n `pitwall` 이 이 앱인가. 처음이면 로그인 셸을 기다린다(최대 5초 남짓).\n","mcp":null,"fileScope":false},
 	"config.get": {"name":"config.get","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"ConfigGetParams","output":"ConfigView","doc":" 병합된 설정 스냅숏. `projectId` 가 없으면 전역(`$CONFIG`), 있으면 그 프로젝트(설정을 붙여 연 프로젝트만).\n","mcp":null,"fileScope":true},
+	"config.keys": {"name":"config.keys","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<SettingKeyInfo>","doc":" 설정 키 표 — 등록된 키마다 타입 · 기본값 · 범위 · 레이어 · 설명(ko · en) · 비밀 · 에이전트가 쓸 수 있나. 키 이름순.\n","mcp":null,"fileScope":false},
 	"config.paths": {"name":"config.paths","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"ConfigPathsInfo","doc":" 해석된 `$CONFIG`/`$DATA`/`$STATE`/`$CACHE`. 설정 화면의 「설정 폴더 열기」 · 「경로 복사」 가 쓴다.\n","mcp":null,"fileScope":false},
+	"config.set": {"name":"config.set","kind":"unary","tier":"write","roles":["owner"],"params":"ConfigSetParams","output":"ConfigSetResult","doc":" 설정 키 하나를 전역 · 프로젝트 공유 · 프로젝트 개인 파일에 쓴다(`value: null` 이면 지운다). 표가 판정한다 — 표에 없는 키 ·\n 그 자리에 놓이지 않는 키 · 타입이 틀린 값은 쓰지 않고 `INVALID_PARAMS`(`data` 는 `ConfigSetRefused`). 쓴 뒤 그 설정을 다시\n 읽는다(`config.changed`).\n","mcp":null,"fileScope":false},
 	"config.tool.get": {"name":"config.tool.get","kind":"unary","tier":"read","roles":["owner"],"params":"SettingsGetToolParams","output":"SettingsGetToolResult","doc":" Read settings keys without writing to disk. Without `projectId` (`null`) the global settings; with it, that\n project's merged settings (project settings over the global ones). `key` (a `table.key` prefix) narrows the\n result. Each value carries the layer it came from (builtin · global · shared · personal). Values whose key name\n points at a secret are redacted. Other values are as in the settings files — the same reach as an agent reading\n the files directly.\n","mcp":{"group":"project","name":"settings_get"},"fileScope":false},
 	"db.connection.approve": {"name":"db.connection.approve","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionApproveParams","output":"()","doc":" 사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의\n (값, 대상). 지금 설정에서 나오는 것과 같을 때만\n 기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의\n 연결 + 신뢰한 프로젝트만.\n","mcp":null,"fileScope":false},
 	"db.connection.delete": {"name":"db.connection.delete","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionParams","output":"()","doc":" 연결 설정 파일(공유 · 개인 둘 다)과 그 연결의 비밀 · 확인 기록을 지운다. 그 프로젝트 창의 연결만.\n","mcp":null,"fileScope":false},
@@ -2617,6 +2629,36 @@ export type ConfigPathsInfo = {
 	data: string,
 	state: string,
 	cache: string,
+};
+
+/**  쓸 자리(`config.set` 의 `scope`). */
+export type ConfigScope = 
+/**  전역 `$CONFIG/settings.toml`. */
+"global" | 
+/**  프로젝트의 커밋되는 `.pitwall/project.toml`(메인 체크아웃). */
+"shared" | 
+/**
+ *  프로젝트의 개인 파일 — 저장소 프로젝트는 `.pitwall/project.local.toml`, 개인 전용 프로젝트는
+ *  `$CONFIG/projects/<slug>/project.toml`.
+ */
+"personal";
+
+export type ConfigSetParams = {
+	/**  쓸 자리: 전역 · 프로젝트 공유 · 프로젝트 개인. */
+	scope: ConfigScope,
+	/**  `shared` · `personal` 이면 그 프로젝트. `global` 이면 없어야 한다. */
+	projectId?: string | null,
+	/**  점 키(`db.grid_max_rows`, `lsp.rust-analyzer.enabled`). 점 · 공백이 든 이름은 큰따옴표로 감싼다. */
+	key: string,
+	/**  새 값. `null` 이면 그 키를 지운다(기본값으로). */
+	value?: JsonValue | null,
+};
+
+export type ConfigSetResult = {
+	/**  고친(또는 고칠) 파일. */
+	path: string,
+	/**  바꿨으면 참. 이미 그 값(지우기면 이미 없음)이면 거짓. */
+	changed: boolean,
 };
 
 /**  스냅숏: 파일 id 마다 병합된 값과, 이번 읽기에서 생긴 알림. */
@@ -7464,6 +7506,31 @@ export type Judgment = {
 	highlight: boolean,
 };
 
+/**  설명 두 벌. */
+export type KeyDescription = {
+	ko: string,
+	en: string,
+};
+
+/**  [`KeyKind`] 의 직렬화 꼴. */
+export type KeyKindInfo = { kind: "bool" } | { kind: "int"; min: number; max: number } | { kind: "text" } | { kind: "choice"; choices: string[] } | { kind: "textList" } | { kind: "choiceList"; choices: string[] } | { kind: "textMap" } | { kind: "table" };
+
+/**  프로젝트 설정에서 키가 놓일 수 있는 레이어. 전역에만 있는 키는 [`KeyLayers::Any`] 다. */
+export type KeyLayers = 
+/**  커밋되는 공유(`.pitwall/project.toml`)와 개인 둘 다. */
+"any" | 
+/**  개인(`project.local.toml` · 개인 전용 `$CONFIG/projects/<slug>/`)에만 — 공유 레이어의 값은 기능이 읽지 않는다. */
+"personal";
+
+/**  키가 놓일 수 있는 설정. */
+export type KeyScope = 
+/**  전역 `settings.toml` 에만(사람의 화면 취향 · 실행할 명령을 정하는 키 · 앱 하나에 하나인 것). */
+"global" | 
+/**  프로젝트 설정에만. */
+"project" | 
+/**  둘 다 — 프로젝트가 전역을 덮는다. */
+"both";
+
 export type KeymapContributionKind = 
 /**  전체 키맵. 기본 키맵 대신 하나를 고른다. */
 "base" | 
@@ -11436,6 +11503,19 @@ export type SettingEntry = {
 	 *  inside it) is hidden.
 	 */
 	redacted: boolean,
+};
+
+/**  `config.keys` 의 한 줄. */
+export type SettingKeyInfo = {
+	key: string,
+	type: KeyKindInfo,
+	/**  키가 없을 때 기능이 쓰는 값. 없으면 기능이 그때그때 정한다(설명). */
+	default: JsonValue | null,
+	scope: KeyScope,
+	layers: KeyLayers,
+	description: KeyDescription,
+	secret: boolean,
+	agentWritable: boolean,
 };
 
 /**  The layer a value came from. From the bottom (applied first): `builtin` → `global` → `shared` → `personal`. */
