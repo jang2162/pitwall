@@ -109,6 +109,7 @@ impl LocalHost {
             read_only_registry: false,
             open_requests: None,
             extensions: Vec::new(),
+            config_writes: None,
         }
     }
 
@@ -118,6 +119,7 @@ impl LocalHost {
         read_only_registry: bool,
         open_requests: Option<crate::open::OpenRequests>,
         extensions: Vec<Extension>,
+        config_writes: Option<crate::config::set::WritePolicy>,
     ) -> Self {
         let hub = EventHub::new();
         let bus = EventBus::with_rpc_hub(DEFAULT_CAPACITY, hub.clone());
@@ -158,6 +160,7 @@ impl LocalHost {
                             .and_then(|ctx| ctx.config().cloned())
                     }),
                 },
+                config_writes.unwrap_or_default(),
             );
             crate::registry::tool::register(&mut router, registry.clone());
         }
@@ -297,6 +300,7 @@ pub struct LocalHostBuilder {
     read_only_registry: bool,
     open_requests: Option<crate::open::OpenRequests>,
     extensions: Vec<Extension>,
+    config_writes: Option<crate::config::set::WritePolicy>,
 }
 
 impl LocalHostBuilder {
@@ -322,6 +326,15 @@ impl LocalHostBuilder {
         self
     }
 
+    /// `config.set` 을 누가 쓸 수 있는가(설정 창 판정 · Relay 인가). 없으면 가장 막는 쪽([`WritePolicy::default`]).
+    ///
+    /// [`WritePolicy::default`]: crate::config::set::WritePolicy
+    #[must_use]
+    pub fn config_writes(mut self, policy: crate::config::set::WritePolicy) -> Self {
+        self.config_writes = Some(policy);
+        self
+    }
+
     /// `host.*` · `config.*` · `project.*` 에 더해 붙일 메서드. 여러 번 부르면 부른 순서대로 붙는다.
     #[must_use]
     pub fn methods(mut self, extend: impl FnOnce(&mut Router) + 'static) -> Self {
@@ -336,6 +349,7 @@ impl LocalHostBuilder {
             self.read_only_registry,
             self.open_requests,
             self.extensions,
+            self.config_writes,
         )
     }
 }

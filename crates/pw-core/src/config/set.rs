@@ -10,8 +10,11 @@
 //!   파일은 [`ConfigSource::prepare_local_write`] 로 — git 이 추적하는 `.local.toml` 은 쓰지 않는다.
 //! - 쓴 뒤 그 설정을 다시 읽는다(전역은 Host 의 저장소, 프로젝트는 열린 프로젝트의 저장소 — 부르는 쪽이 넘긴 `reload`). 파일 감시도
 //!   반영하지만 화면이 쓰고 바로 읽을 때 늦지 않게.
-//! - 사람의 창만 부른다: MCP 세션(에이전트 범위)은 거절한다 — 에이전트의 쓰기는 승인을 지나는 `settings_set`(V1-22)이다. 프로젝트
-//!   창은 자기 프로젝트와 전역만 쓴다. 단일 파일 창은 부르지 못한다.
+//! - **누가 쓰는가**([`caller_may_write`], V1-20 리뷰 B1 · F3 메인 판정): MCP 세션(에이전트 범위)은 거절한다 — 에이전트의 쓰기는
+//!   승인을 지나는 `settings_set`(V1-22)이다. 단일 파일 창도 거절한다. **전역 범위 쓰기와 사람만 정하는 키**(에이전트가 쓰지 못하는
+//!   키 — 실행 파일을 정하는 키 · MCP 정책)는 Host 범위의 설정 창만 쓴다(`tools.install` 의 `tool_grant` 와 같은 결). 프로젝트 창은
+//!   자기 프로젝트의 공유 · 개인 범위만 쓴다. **Relay 의 Host**(그 머신에 붙는 연결은 모두 링크다)는 표가 `remote_writable` 로 연
+//!   키만 받고 나머지는 `editOnThatMachine`(18-m7-plan M7-25 와 같은 오류)이다 — 지금은 연 키가 없다.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,7 +23,7 @@ use pw_rpc::{ConnectionScope, JsonValue, Router, RpcError, code, rpc_method};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::keys::{self, ConfigScope, KeyRefusal, SettingKeyInfo};
+use super::keys::{self, ConfigScope, KeyRefusal, SettingKey, SettingKeyInfo};
 use super::write::{self, Links, WriteError};
 use super::{AppPaths, ConfigStore};
 use crate::registry::{ConfigMode, Registry, RegistryError};
@@ -86,6 +89,24 @@ rpc_method! {
 /// 열린 프로젝트의 설정 저장소를 찾는 함수(열려 있지 않으면 `None`).
 pub type OpenProjectConfig = Arc<dyn Fn(&str) -> Option<ConfigStore> + Send + Sync>;
 
+/// 누가 쓸 수 있는가(조립하는 쪽이 넘긴다 — `pw_host`). 기본은 가장 막는 쪽이다: 설정 창이 없고, 링크 쓰기를 받는 Host 가 아니다.
+#[derive(Clone)]
+pub struct WritePolicy {
+    /// 창 label 이 설정 창인가.
+    pub settings_window: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    /// 이 Host 가 Relay 인가 — 연결이 모두 링크로 오므로 `remote_writable` 키만 받는다.
+    pub relay: bool,
+}
+
+impl Default for WritePolicy {
+    fn default() -> Self {
+        Self {
+            settings_window: Arc::new(|_| false),
+            relay: false,
+        }
+    }
+}
+
 /// 쓴 뒤 다시 읽을 것: 전역 저장소와, 열린 프로젝트의 저장소를 찾는 함수.
 #[derive(Clone)]
 pub struct Reload {
@@ -93,19 +114,22 @@ pub struct Reload {
     pub project: OpenProjectConfig,
 }
 
-pub fn register(router: &mut Router, paths: AppPaths, registry: Registry, reload: Reload) {
+pub fn register(
+    router: &mut Router,
+    paths: AppPaths,
+    registry: Registry,
+    reload: Reload,
+    policy: WritePolicy,
+) {
     router.unary(ConfigKeys, |_ctx, ()| async move {
         Ok(keys::all().into_iter().map(SettingKeyInfo::from).collect())
     });
     router.unary(ConfigSet, move |ctx, params: ConfigSetParams| {
-        let (paths, registry, reload, scope) = (
-            paths.clone(),
-            registry.clone(),
-            reload.clone(),
-            ctx.scope().clone(),
-        );
+        let gate = row(&params)
+            .and_then(|def| caller_may_write(ctx.scope(), ctx.window(), def, &params, &policy));
+        let (paths, registry, reload) = (paths.clone(), registry.clone(), reload.clone());
         async move {
-            caller_may_write(&scope, &params)?;
+            gate?;
             let project = params.project_id.clone();
             let result = tokio::task::spawn_blocking(move || set(&paths, &registry, &params))
                 .await
@@ -125,41 +149,99 @@ pub fn register(router: &mut Router, paths: AppPaths, registry: Registry, reload
     });
 }
 
-/// 연결이 이 쓰기를 해도 되는가(모듈 문서).
-fn caller_may_write(scope: &ConnectionScope, params: &ConfigSetParams) -> Result<(), RpcError> {
+fn denied(message: impl Into<String>, reason: &str) -> RpcError {
+    RpcError::new(code::PERMISSION_DENIED, message)
+        .with_data(serde_json::json!({ "reason": reason }))
+}
+
+/// 연결이 이 키를 이 자리에 써도 되는가(모듈 문서). `window` 는 연결을 연 창의 label.
+pub fn caller_may_write(
+    scope: &ConnectionScope,
+    window: Option<&str>,
+    def: &SettingKey,
+    params: &ConfigSetParams,
+    policy: &WritePolicy,
+) -> Result<(), RpcError> {
     match scope {
-        ConnectionScope::Host => Ok(()),
-        ConnectionScope::Project(own) => match &params.project_id {
-            Some(id) if id != own => Err(RpcError::new(
-                code::PERMISSION_DENIED,
-                format!("a window of project `{own}` cannot write the settings of project `{id}`"),
+        ConnectionScope::File(_) => return Err(RpcError::outside_file_scope("config.set")),
+        ConnectionScope::Agent => {
+            return Err(denied(
+                "an agent session cannot call config.set; use the settings_set tool",
+                "agentSession",
+            ));
+        }
+        ConnectionScope::Host | ConnectionScope::Project(_) => {}
+    }
+    if policy.relay && !def.remote_writable {
+        return Err(denied(
+            format!(
+                "`{}` of this machine is changed only on that machine: edit its settings file there",
+                params.key
+            ),
+            "editOnThatMachine",
+        ));
+    }
+    let settings_only = params.scope == ConfigScope::Global || !def.agent_writable;
+    match scope {
+        ConnectionScope::Host => match window {
+            Some(label) if (policy.settings_window)(label) => Ok(()),
+            Some(_) if settings_only => Err(denied(
+                "only the settings window may write the global settings or a key that picks a program",
+                "notSettingsWindow",
+            )),
+            None if settings_only && !policy.relay => Err(denied(
+                "only the settings window may write the global settings or a key that picks a program",
+                "noWindow",
             )),
             _ => Ok(()),
         },
-        ConnectionScope::File(_) => Err(RpcError::outside_file_scope("config.set")),
-        ConnectionScope::Agent => Err(RpcError::new(
-            code::PERMISSION_DENIED,
-            "an agent session cannot call config.set; use the settings_set tool",
-        )
-        .with_data(serde_json::json!({ "reason": "agentSession" }))),
+        ConnectionScope::Project(own) => {
+            if let Some(id) = params.project_id.as_deref().filter(|id| id != own) {
+                return Err(denied(
+                    format!(
+                        "a window of project `{own}` cannot write the settings of project `{id}`"
+                    ),
+                    "otherProject",
+                ));
+            }
+            if settings_only {
+                return Err(denied(
+                    "a project window writes only its project's shared and personal settings, and not a key that \
+                     picks a program; use the settings window",
+                    "notSettingsWindow",
+                ));
+            }
+            Ok(())
+        }
+        ConnectionScope::File(_) | ConnectionScope::Agent => unreachable!("refused above"),
     }
 }
 
-/// `config.set` 본체(블로킹 — 파일 IO).
+/// 표의 줄(없으면 `config.set` 과 같은 거절).
+fn row(params: &ConfigSetParams) -> Result<&'static SettingKey, RpcError> {
+    let segments =
+        keys::parse_key(&params.key).ok_or_else(|| refusal(&params.key, KeyRefusal::BadKey))?;
+    let path: Vec<&str> = segments.iter().map(String::as_str).collect();
+    keys::find(&path).ok_or_else(|| refusal(&params.key, KeyRefusal::Unknown))
+}
+
+fn refusal(key: &str, reason: KeyRefusal) -> RpcError {
+    RpcError::invalid_params(reason.message(key)).with_data(
+        serde_json::to_value(ConfigSetRefused {
+            key: key.to_owned(),
+            reason,
+        })
+        .unwrap_or(Value::Null),
+    )
+}
+
+/// `config.set` 본체(블로킹 — 파일 IO). 연결의 판정([`caller_may_write`])은 부르는 쪽이 먼저 한다.
 pub fn set(
     paths: &AppPaths,
     registry: &Registry,
     params: &ConfigSetParams,
 ) -> Result<ConfigSetResult, RpcError> {
-    let refused = |reason: KeyRefusal| {
-        RpcError::invalid_params(reason.message(&params.key)).with_data(
-            serde_json::to_value(ConfigSetRefused {
-                key: params.key.clone(),
-                reason,
-            })
-            .unwrap_or(Value::Null),
-        )
-    };
+    let refused = |reason: KeyRefusal| refusal(&params.key, reason);
     let segments = keys::parse_key(&params.key).ok_or_else(|| refused(KeyRefusal::BadKey))?;
     let path: Vec<&str> = segments.iter().map(String::as_str).collect();
     let def = keys::find(&path).ok_or_else(|| refused(KeyRefusal::Unknown))?;

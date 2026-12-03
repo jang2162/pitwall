@@ -3,6 +3,14 @@ use std::fs;
 use serde_json::json;
 
 use super::*;
+
+// 시험용 줄: `sample.program`(사람만 — 에이전트가 쓰지 못함), `sample.remote`(링크로 Relay 에 써도 됨).
+crate::setting_keys! {
+    SettingKey::new("sample.program", keys::KeyKind::Text, "시험", "test").scope(keys::KeyScope::Both),
+    SettingKey::new("sample.remote", keys::KeyKind::Bool, "시험", "test")
+        .remote_writable()
+        .agent_writable(),
+}
 use crate::bus::{DEFAULT_CAPACITY, EventBus};
 use crate::config::PROJECT_DIR;
 use crate::registry::NewProject;
@@ -240,29 +248,278 @@ fn project_ids_follow_the_scope() {
     );
 }
 
-#[test]
-fn only_a_persons_window_may_write() {
-    let params = |project_id: Option<&str>| ConfigSetParams {
-        scope: ConfigScope::Global,
+fn policy(relay: bool) -> WritePolicy {
+    WritePolicy {
+        settings_window: Arc::new(|label: &str| label == "settings"),
+        relay,
+    }
+}
+
+fn gate(
+    scope: ConnectionScope,
+    window: Option<&str>,
+    key: &str,
+    target: ConfigScope,
+    project_id: Option<&str>,
+    relay: bool,
+) -> Result<(), RpcError> {
+    let params = ConfigSetParams {
+        scope: target,
         project_id: project_id.map(str::to_owned),
-        key: "sample.flag".to_owned(),
+        key: key.to_owned(),
         value: None,
     };
-    assert!(caller_may_write(&ConnectionScope::Host, &params(None)).is_ok());
-    assert!(caller_may_write(&ConnectionScope::Project("a".into()), &params(Some("a"))).is_ok());
-    assert!(caller_may_write(&ConnectionScope::Project("a".into()), &params(None)).is_ok());
-    assert_eq!(
-        caller_may_write(&ConnectionScope::Project("a".into()), &params(Some("b")))
-            .unwrap_err()
-            .code,
-        code::PERMISSION_DENIED
+    let def = row(&params).unwrap();
+    caller_may_write(&scope, window, def, &params, &policy(relay))
+}
+
+fn reason(e: RpcError) -> String {
+    assert_eq!(e.code, code::PERMISSION_DENIED, "{e:?}");
+    e.data
+        .and_then(|d| d.get("reason").and_then(Value::as_str).map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// 에이전트 · 단일 파일 창은 거절, 다른 프로젝트의 창도 거절(V1-20 리뷰 F2 — 파일 범위).
+#[test]
+fn only_a_persons_window_may_write() {
+    let p = |id: &str| ConnectionScope::Project(id.into());
+    assert!(
+        gate(
+            p("a"),
+            None,
+            "sample.count",
+            ConfigScope::Shared,
+            Some("a"),
+            false
+        )
+        .is_ok()
     );
     assert_eq!(
-        caller_may_write(&ConnectionScope::Agent, &params(None))
+        reason(
+            gate(
+                p("a"),
+                None,
+                "sample.count",
+                ConfigScope::Shared,
+                Some("b"),
+                false
+            )
             .unwrap_err()
-            .code,
-        code::PERMISSION_DENIED
+        ),
+        "otherProject"
     );
+    assert_eq!(
+        reason(
+            gate(
+                ConnectionScope::Agent,
+                None,
+                "sample.count",
+                ConfigScope::Shared,
+                Some("a"),
+                false
+            )
+            .unwrap_err()
+        ),
+        "agentSession"
+    );
+    let file = pw_rpc::Caller::file(pw_rpc::Role::Owner, PathBuf::from("/x/a.txt")).scope;
+    let e = gate(
+        file,
+        None,
+        "sample.count",
+        ConfigScope::Shared,
+        Some("a"),
+        false,
+    )
+    .unwrap_err();
+    assert_eq!(e.code, code::PERMISSION_DENIED);
+    assert_eq!(e.data.unwrap()["scope"], json!("file"));
+}
+
+/// 전역 범위와 사람만 정하는 키(에이전트가 쓰지 못하는 키)는 설정 창만 쓴다 — 프로젝트 창은 그 프로젝트의 공유 · 개인만(리뷰 F3).
+#[test]
+fn the_global_settings_and_program_keys_take_the_settings_window() {
+    let p = || ConnectionScope::Project("a".into());
+    // 설정 창은 전역도, 사람만 정하는 키도 쓴다.
+    assert!(
+        gate(
+            ConnectionScope::Host,
+            Some("settings"),
+            "sample.flag",
+            ConfigScope::Global,
+            None,
+            false
+        )
+        .is_ok()
+    );
+    assert!(
+        gate(
+            ConnectionScope::Host,
+            Some("settings"),
+            "sample.program",
+            ConfigScope::Personal,
+            Some("a"),
+            false
+        )
+        .is_ok()
+    );
+    // 프로젝트 창: 전역은 안 되고, 자기 프로젝트의 에이전트가 쓸 수 있는 키는 된다.
+    assert_eq!(
+        reason(
+            gate(
+                p(),
+                Some("project-a"),
+                "sample.count",
+                ConfigScope::Global,
+                None,
+                false
+            )
+            .unwrap_err()
+        ),
+        "notSettingsWindow"
+    );
+    assert!(
+        gate(
+            p(),
+            Some("project-a"),
+            "sample.count",
+            ConfigScope::Personal,
+            Some("a"),
+            false
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        reason(
+            gate(
+                p(),
+                Some("project-a"),
+                "sample.program",
+                ConfigScope::Personal,
+                Some("a"),
+                false
+            )
+            .unwrap_err()
+        ),
+        "notSettingsWindow"
+    );
+    // 설정 창이 아닌 Host 범위 창 · 창 없는 Host 연결도 전역은 쓰지 못한다.
+    assert_eq!(
+        reason(
+            gate(
+                ConnectionScope::Host,
+                Some("welcome"),
+                "sample.flag",
+                ConfigScope::Global,
+                None,
+                false
+            )
+            .unwrap_err()
+        ),
+        "notSettingsWindow"
+    );
+    assert_eq!(
+        reason(
+            gate(
+                ConnectionScope::Host,
+                None,
+                "sample.flag",
+                ConfigScope::Global,
+                None,
+                false
+            )
+            .unwrap_err()
+        ),
+        "noWindow"
+    );
+}
+
+/// Relay 의 Host 는 링크로 오는 쓰기를 표가 연 키만 받는다 — 설정 창 label 이어도(리뷰 B1).
+#[test]
+fn a_relay_takes_only_the_keys_open_to_remote_writes() {
+    let e = gate(
+        ConnectionScope::Host,
+        Some("settings"),
+        "sample.flag",
+        ConfigScope::Global,
+        None,
+        true,
+    )
+    .unwrap_err();
+    assert_eq!(reason(e), "editOnThatMachine");
+    assert!(
+        gate(
+            ConnectionScope::Host,
+            Some("settings"),
+            "sample.remote",
+            ConfigScope::Global,
+            None,
+            true
+        )
+        .is_ok()
+    );
+    // 같은 키가 Desktop 에서는 된다.
+    assert!(
+        gate(
+            ConnectionScope::Host,
+            Some("settings"),
+            "sample.flag",
+            ConfigScope::Global,
+            None,
+            false
+        )
+        .is_ok()
+    );
+}
+
+/// `*` 마디가 같은 부모의 고정 키 이름을 집지 않는다 — 스칼라 키 아래에 표를 만들지 않는다(리뷰 F1).
+#[test]
+fn a_star_does_not_take_a_fixed_key_name() {
+    let f = fixture(ConfigMode::Repository);
+    let e = f
+        .set(ConfigScope::Shared, "sample.flag.on", Some(json!(true)))
+        .unwrap_err();
+    assert_eq!(refusal(&e), KeyRefusal::Unknown);
+    assert!(!f.root.join(PROJECT_DIR).join("project.toml").exists());
+    // 고정 이름이 아닌 마디는 받는다.
+    f.set(ConfigScope::Shared, "sample.rust.on", Some(json!(true)))
+        .unwrap();
+}
+
+/// 공유 파일이 링크면(또는 `.pitwall` 이 프로젝트 밖으로 풀리면) 쓰지 않는다(리뷰 F2).
+#[cfg(unix)]
+#[test]
+fn a_linked_shared_file_is_not_written() {
+    let f = fixture(ConfigMode::Repository);
+    let outside = f._tmp.path().join("outside.toml");
+    fs::write(&outside, "schema = 1\n").unwrap();
+    let dir = f.root.join(PROJECT_DIR);
+    fs::create_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("project.toml")).unwrap();
+    let e = f
+        .set(ConfigScope::Shared, "sample.count", Some(json!(4)))
+        .unwrap_err();
+    assert_eq!(e.code, code::CONFLICT, "{e:?}");
+    assert_eq!(read(&outside), "schema = 1\n");
+}
+
+/// git 이 추적하는 `project.local.toml` 은 개인 설정이 아니라 쓰지 않는다(리뷰 F2).
+#[cfg(unix)]
+#[test]
+fn a_tracked_personal_file_is_not_written() {
+    use crate::config::tracked::tests::git;
+    let f = fixture(ConfigMode::Repository);
+    let local = f.root.join(PROJECT_DIR).join("project.local.toml");
+    fs::create_dir_all(local.parent().unwrap()).unwrap();
+    fs::write(&local, "schema = 1\n").unwrap();
+    git(&f.root, &["init", "-q"]);
+    git(&f.root, &["add", "-f", ".pitwall/project.local.toml"]);
+    let e = f
+        .set(ConfigScope::Personal, "sample.count", Some(json!(4)))
+        .unwrap_err();
+    assert_eq!(e.code, code::CONFLICT, "{e:?}");
+    assert_eq!(read(&local), "schema = 1\n");
 }
 
 /// RPC 로 부르면 쓴 뒤 전역 설정을 다시 읽는다 — 바로 다음 `config.get` 이 새 값이다.
@@ -272,9 +529,12 @@ async fn the_rpc_writes_and_reloads_the_global_settings() {
 
     let tmp = tempfile::tempdir().unwrap();
     let paths = AppPaths::under(tmp.path());
-    let host = crate::LocalHost::with_config("h", paths.clone());
+    let host = crate::LocalHost::builder("h")
+        .config(paths.clone())
+        .config_writes(policy(false))
+        .build();
     let mut conn = host
-        .connect(pw_rpc::Caller::new(pw_rpc::Role::Owner))
+        .connect(pw_rpc::Caller::new(pw_rpc::Role::Owner).in_window("settings"))
         .await
         .unwrap();
     let mut call = async |id: i64, method: &str, params: Value| -> Value {

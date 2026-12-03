@@ -297,8 +297,17 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
     // 기기 관리(`relay.*`, M7-23). Desktop 은 아래에서 걷어 낸다(`DESKTOP_EXCLUDED_PREFIXES`).
     let devices = pw_link::devices::Devices::default();
     let devices_methods = devices.clone();
+    // `config.set` 의 연결 판정(V1-20 리뷰 B1 · F3): 전역 · 실행 파일 키는 설정 창만, Relay 는 링크로 오는 쓰기를 표가 연 키만.
+    let config_writes = pw_core::config::set::WritePolicy {
+        settings_window: {
+            let settings_window = Arc::clone(&settings_window);
+            Arc::new(move |label: &str| settings_window(label))
+        },
+        relay: flavor == Flavor::Relay,
+    };
     let host = LocalHost::builder(id)
         .config(paths)
+        .config_writes(config_writes)
         .open_requests(open_requests)
         .methods(move |router| pw_diag::methods::register(router, diagnostics))
         .methods(move |router| pw_ext::methods::register(router, extensions))

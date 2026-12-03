@@ -26,7 +26,7 @@ pub use pw_rpc::__private::inventory as __inventory;
 ///
 /// 줄은 [`SettingKey::new`] 에서 시작해 기본값과 다른 칸만 고친다(const 빌더). 칸을 더할 때는 `new` 가 기본값을 주므로 이미
 /// 등록된 줄을 고치지 않는다. `new` 의 기본: 기본값 없음 · 전역에만 · 레이어 무관 · 비밀 아님 · **에이전트가 쓰지 못함**(쓸 수
-/// 있는 키가 [`Self::agent_writable`] 로 밝힌다) · 동기화함.
+/// 있는 키가 [`Self::agent_writable`] 로 밝힌다) · 링크로 Relay 에 쓰지 못함 · 동기화함.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingKey {
     /// 점으로 이은 키(`db.grid_max_rows`, `lsp.*.enabled`). `*` 마디는 아무 이름 하나.
@@ -42,6 +42,9 @@ pub struct SettingKey {
     pub secret: bool,
     /// 에이전트(`settings_set`)가 쓸 수 있는가(모듈 문서).
     pub agent_writable: bool,
+    /// 링크로 붙은 다른 기기가 이 머신(Relay)의 이 키를 `config.set` 으로 써도 되는가. 지금은 어느 키도 아니다 — 원격 설정 화면이
+    /// 생기면 키마다 연다(V1-20 리뷰 B1, 18-m7-plan M7-25 의 `editOnThatMachine` 과 같은 결).
+    pub remote_writable: bool,
     /// 기기 사이 설정 동기화(19-v1-plan V1-28 · D89)에 싣는가. 비밀과 기기 고유 값(`settings.local.toml` 에 둘 것)은 싣지 않는다.
     pub sync: KeySync,
 }
@@ -59,6 +62,7 @@ impl SettingKey {
             en,
             secret: false,
             agent_writable: false,
+            remote_writable: false,
             sync: KeySync::Synced,
         }
     }
@@ -82,6 +86,12 @@ impl SettingKey {
     /// 에이전트가 `settings_set` 으로 쓸 수 있다.
     pub const fn agent_writable(mut self) -> Self {
         self.agent_writable = true;
+        self
+    }
+
+    /// 링크로 붙은 기기가 Relay 에서 이 키를 쓸 수 있다.
+    pub const fn remote_writable(mut self) -> Self {
+        self.remote_writable = true;
         self
     }
 
@@ -346,6 +356,7 @@ pub struct SettingKeyInfo {
     pub description: KeyDescription,
     pub secret: bool,
     pub agent_writable: bool,
+    pub remote_writable: bool,
     pub sync: KeySync,
 }
 
@@ -363,6 +374,7 @@ impl From<&SettingKey> for SettingKeyInfo {
             },
             secret: k.secret,
             agent_writable: k.agent_writable,
+            remote_writable: k.remote_writable,
             sync: k.sync,
         }
     }
@@ -386,17 +398,22 @@ pub fn duplicates() -> Vec<&'static str> {
 }
 
 /// 이 키(마디들)에 맞는 줄. 정확한 마디가 `*` 보다 앞선다(`lsp.idle_shutdown_minutes` 와 `lsp.*` 꼴이 함께 있을 때).
+///
+/// `*` 는 **같은 부모 아래 고정 마디 이름을 집지 않는다**: `lsp.lightbulb` 이 줄로 있으면 `lsp.lightbulb.enabled` 는 `lsp.*.enabled`
+/// 가 아니다(없는 키) — 그대로 받으면 스칼라 키 자리에 표를 만든다(V1-20 리뷰 F1).
 pub fn find(path: &[&str]) -> Option<&'static SettingKey> {
+    let rows: Vec<&'static SettingKey> =
+        pw_rpc::__private::inventory::iter::<SettingKey>().collect();
     let mut best: Option<(&'static SettingKey, usize)> = None;
-    for def in pw_rpc::__private::inventory::iter::<SettingKey>() {
+    for def in &rows {
         let pattern: Vec<&str> = def.key.split('.').collect();
         if pattern.len() != path.len() {
             continue;
         }
         let mut exact = 0;
-        let fits = pattern.iter().zip(path).all(|(p, s)| {
+        let fits = pattern.iter().zip(path).enumerate().all(|(i, (p, s))| {
             if *p == "*" {
-                !s.is_empty()
+                !s.is_empty() && !is_fixed_name(&rows, &path[..i], s)
             } else if p == s {
                 exact += 1;
                 true
@@ -409,6 +426,16 @@ pub fn find(path: &[&str]) -> Option<&'static SettingKey> {
         }
     }
     best.map(|(def, _)| def)
+}
+
+/// `parent` 아래 마디 `name` 이 어느 줄의 고정 마디인가(그 줄의 길이와 상관없이).
+fn is_fixed_name(rows: &[&'static SettingKey], parent: &[&str], name: &str) -> bool {
+    rows.iter().any(|def| {
+        let pattern: Vec<&str> = def.key.split('.').collect();
+        pattern.len() > parent.len()
+            && pattern[parent.len()] == name
+            && pattern.iter().zip(parent).all(|(p, s)| *p == "*" || p == s)
+    })
 }
 
 /// 점 키를 마디로 가른다(`mcp.tools."dev.x.*"` → `mcp` · `tools` · `dev.x.*`). 따옴표 마디는 JSON 글 꼴이다(`settings_get` 의

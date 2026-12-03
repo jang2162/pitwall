@@ -1,0 +1,56 @@
+//! 19-v1-plan V1-20 리뷰 B1: 링크로 Relay 에 붙은 owner 가 `config.set` 으로 그 머신의 `[mcp.http]` 를 쓰지 못한다
+//! (`mcp.settings.set` 의 `editOnThatMachine` 과 같은 거절 — 18-m7-plan M7-25). 같은 부름이 Desktop 조립에서는 이 까닭으로 막히지
+//! 않는다(Relay 조립의 판정이라는 것을 보인다).
+
+mod common;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use pw_core::Host as _;
+use pw_rpc::{Caller, Role};
+use serde_json::{Value, json};
+
+async fn set_reason(assembled: &pw_host::Assembled, key: &str) -> Value {
+    let mut conn = assembled
+        .host
+        .connect(Caller::new(Role::Owner).in_window("SHA256:ab/settings"))
+        .await
+        .unwrap();
+    conn.sink.send(json!({
+        "jsonrpc": "2.0", "id": 1, "method": "config.set",
+        "params": {"scope": "global", "key": key, "value": true}
+    }));
+    let frame = tokio::time::timeout(Duration::from_secs(5), conn.source.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    frame["error"]["data"]["reason"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_owner_cannot_turn_on_the_relay_mcp_http_endpoint() {
+    let tmp = tempfile::tempdir().unwrap();
+    let relay = common::assemble_relay(
+        &tmp.path().join("relay"),
+        Arc::new(pw_db::secret::MemorySecretStore::new()),
+        tokio::runtime::Handle::current(),
+    );
+    for key in ["mcp.http.enabled", "db.grid_max_rows"] {
+        assert_eq!(
+            set_reason(&relay, key).await,
+            json!("editOnThatMachine"),
+            "{key}"
+        );
+    }
+    assert!(!tmp.path().join("relay/config/settings.toml").exists());
+    let desktop = common::assemble(
+        &tmp.path().join("desktop"),
+        Arc::new(pw_db::secret::MemorySecretStore::new()),
+        tokio::runtime::Handle::current(),
+    );
+    assert_ne!(
+        set_reason(&desktop, "mcp.http.enabled").await,
+        json!("editOnThatMachine")
+    );
+}
