@@ -126,8 +126,13 @@ pub fn serve_http(
     endpoint
 }
 
-/// `pitwall-relay mcp` 가 붙는다: 데몬이 없으면 데몬 소켓으로 띄우고(`crate::proxy::connect_or_spawn` — 데몬 소켓에 붙은 연결은
-/// 곧바로 닫는다), MCP 소켓이 받을 때까지 [`crate::proxy::SPAWN_DEADLINE`] 기다려 핸드셰이크까지 한다. 헤드리스로 떨어지지 않는다.
+/// `pitwall-relay mcp` 가 붙는다: 데몬이 없으면 데몬 소켓으로 띄우고(`crate::proxy::connect_or_spawn` — 띄운 데몬이
+/// [`crate::proxy::SPAWN_DEADLINE`] 안에 데몬 소켓을 열지 않으면 거기서 끝난다), 데몬이 그 소켓에서 받기 시작할 때까지 기다린 뒤
+/// MCP 소켓에 붙어 핸드셰이크까지 한다. 헤드리스로 떨어지지 않는다.
+///
+/// 데몬은 데몬 소켓을 연 뒤 Host 를 조립하고 MCP 소켓을 열고(또는 열지 못하고) 나서야 데몬 소켓에서 받는다. 그 사이는 기기 부하에
+/// 따라 길어지므로 시간으로 짐작하지 않고, 좁은 명령 `status` 의 답(받기 시작한 사건)을 기다린다 — 답이 오면 MCP 소켓은 이미 열렸거나
+/// 열지 못한 것이다(ci-fix15). [`SERVING_GUARD`] 는 멈춘 데몬에 매달리지 않게 하는 감시일 뿐이다.
 pub async fn connect_or_spawn(
     daemon_socket: &Path,
     mcp_socket: &Path,
@@ -138,23 +143,132 @@ pub async fn connect_or_spawn(
     if let Ok(stream) = pw_mcp::socket::connect(mcp_socket, uid, request.clone()).await {
         return Ok(stream);
     }
-    drop(crate::proxy::connect_or_spawn(daemon_socket, uid, spawn).await?);
-    // 데몬은 데몬 소켓을 연 뒤 MCP 소켓을 연다 — 그 사이를 기다린다.
-    let deadline = tokio::time::Instant::now() + crate::proxy::SPAWN_DEADLINE;
-    loop {
-        match pw_mcp::socket::connect(mcp_socket, uid, request.clone()).await {
-            Ok(stream) => return Ok(stream),
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                return Err(format!("cannot use the relay mcp socket: {e}"));
-            }
-            Err(e) if tokio::time::Instant::now() >= deadline => {
-                return Err(format!(
-                    "the relay daemon did not open its mcp socket {} within {} s ({e})",
-                    mcp_socket.display(),
-                    crate::proxy::SPAWN_DEADLINE.as_secs()
-                ));
-            }
-            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+    let daemon = crate::proxy::connect_or_spawn(daemon_socket, uid, spawn).await?;
+    let serving = tokio::time::timeout(
+        SERVING_GUARD,
+        crate::command::request_on(
+            pw_link::LinkStream::split(daemon),
+            crate::command::Command::Status,
+            serde_json::Value::Null,
+        ),
+    )
+    .await;
+    // 답 없이 닫혀도(증명 전 연결의 상한 · 끝나는 중) 데몬이 받은 것이다 — MCP 소켓에 붙어 보고, 안 되면 그 까닭을 함께 싣는다.
+    let closed = match serving {
+        Ok(Ok(_)) => None,
+        Ok(Err(e)) => Some(e),
+        Err(_) => {
+            return Err(format!(
+                "the relay daemon did not start serving within {} s",
+                SERVING_GUARD.as_secs()
+            ));
         }
+    };
+    pw_mcp::socket::connect(mcp_socket, uid, request)
+        .await
+        .map_err(|e| {
+            let closed =
+                closed.map_or_else(String::new, |c| format!("; the daemon socket said: {c}"));
+            format!(
+                "the relay daemon did not open its mcp socket {} ({e}{closed})",
+                mcp_socket.display()
+            )
+        })
+}
+
+/// 데몬 소켓에 붙은 뒤 데몬이 받기 시작하기를 기다리는 상한 — 「빠르다」 의 기준이 아니라 멈춘 데몬에 매달리지 않게 하는 감시다.
+pub const SERVING_GUARD: std::time::Duration = std::time::Duration::from_secs(60);
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    use super::*;
+
+    /// 데몬 소켓은 열었지만 Host 조립이 [`crate::proxy::SPAWN_DEADLINE`] 보다 오래 걸려 MCP 소켓을 늦게 여는 데몬(CI 의 바쁜 기기 —
+    /// ci-fix15). `mcp` 는 데몬이 받기 시작한 사건을 기다려 붙는다 — 시간으로 짐작해 「MCP 소켓을 열지 않았다」 로 끝내지 않는다.
+    /// 시계는 멈춰 두고(가짜 시계) 조립 시간만 흘린다.
+    #[tokio::test(start_paused = true)]
+    async fn a_daemon_slower_than_the_spawn_deadline_to_open_its_mcp_socket_is_still_joined() {
+        let dir = tempfile::tempdir().unwrap();
+        let uid = crate::socket::current_uid();
+        let daemon_socket = dir.path().join("relay/daemon.sock");
+        let mcp_socket = dir.path().join("relay/run/mcp.sock");
+        let lock = crate::socket::lock(&daemon_socket, uid).unwrap().unwrap();
+        let daemon_listener = crate::socket::bind(&daemon_socket, uid, &lock).unwrap();
+
+        let mcp_path = mcp_socket.clone();
+        let daemon = tokio::spawn(async move {
+            // Host 조립 — 띄우기 기한보다 길다.
+            tokio::time::sleep(crate::proxy::SPAWN_DEADLINE + Duration::from_secs(1)).await;
+            pw_mcp::socket::prepare_dir(mcp_path.parent().unwrap(), uid).unwrap();
+            let mcp = tokio::net::UnixListener::bind(&mcp_path).unwrap();
+            // 그 뒤에야 데몬 소켓에서 받는다(`Daemon::run`).
+            let stream = daemon_listener.accept().await.unwrap();
+            let mut framed = pw_link::frame::Framed::handshake(pw_link::LinkStream::split(stream));
+            let (asked, _) = framed.read.read_value().await.unwrap().unwrap();
+            assert_eq!(asked["kind"], "status", "{asked}");
+            let reply = crate::command::reply_frame(&Ok(serde_json::json!({})));
+            framed
+                .write
+                .write_encoded(&serde_json::to_vec(&reply).unwrap())
+                .await
+                .unwrap();
+            let (agent, _) = mcp.accept().await.unwrap();
+            let mut agent = BufReader::new(agent);
+            let mut hello = String::new();
+            agent.read_line(&mut hello).await.unwrap();
+            agent.get_mut().write_all(b"{\"ok\":true}\n").await.unwrap();
+            agent
+        });
+
+        let joined = connect_or_spawn(
+            &daemon_socket,
+            &mcp_socket,
+            uid,
+            pw_mcp::SessionRequest::default(),
+            || panic!("the daemon socket is open; nothing should be spawned"),
+        )
+        .await;
+        assert!(joined.is_ok(), "{:?}", joined.err());
+        daemon.await.unwrap();
+        drop(lock);
+    }
+
+    /// 데몬이 받기 시작했는데 MCP 소켓이 없으면(열지 못했다) 기다리지 않고 그 소켓 자리와 함께 끝난다.
+    #[tokio::test(start_paused = true)]
+    async fn a_serving_daemon_without_an_mcp_socket_ends_the_join_with_its_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let uid = crate::socket::current_uid();
+        let daemon_socket = dir.path().join("relay/daemon.sock");
+        let mcp_socket = dir.path().join("relay/run/mcp.sock");
+        let lock = crate::socket::lock(&daemon_socket, uid).unwrap().unwrap();
+        let daemon_listener = crate::socket::bind(&daemon_socket, uid, &lock).unwrap();
+        let daemon = tokio::spawn(async move {
+            let stream = daemon_listener.accept().await.unwrap();
+            let mut framed = pw_link::frame::Framed::handshake(pw_link::LinkStream::split(stream));
+            framed.read.read_value().await.unwrap().unwrap();
+            let reply = crate::command::reply_frame(&Ok(serde_json::json!({})));
+            framed
+                .write
+                .write_encoded(&serde_json::to_vec(&reply).unwrap())
+                .await
+                .unwrap();
+        });
+        let error = connect_or_spawn(
+            &daemon_socket,
+            &mcp_socket,
+            uid,
+            pw_mcp::SessionRequest::default(),
+            || panic!("the daemon socket is open; nothing should be spawned"),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("did not open its mcp socket"), "{error}");
+        assert!(error.contains(&mcp_socket.display().to_string()), "{error}");
+        daemon.await.unwrap();
+        drop(lock);
     }
 }

@@ -82,8 +82,14 @@ fn session(program: &Path, root: &Path, args: &[&str]) -> Vec<Value> {
     send(
         json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "remote-agent", "version": "1"}}}),
     );
-    let init: Value =
-        serde_json::from_str(&lines.next().expect("no initialize answer").unwrap()).unwrap();
+    let Some(first) = lines.next() else {
+        // stdout 이 닫혔다 — `mcp` 가 끝났다. 그 까닭(stderr)과 종료 코드를 실패에 싣는다.
+        let status = child.wait().unwrap();
+        let mut said = String::new();
+        std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
+        panic!("no initialize answer: `mcp` ended with {status:?}: {said}");
+    };
+    let init: Value = serde_json::from_str(&first.unwrap()).unwrap();
     assert!(init["result"]["serverInfo"].is_object(), "{init}");
     send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
     send(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}));
