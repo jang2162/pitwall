@@ -168,6 +168,7 @@ pitwall <path>[:line[:col]]
 | F7-9 | 내장 터미널 (프로젝트 루트, 여러 탭) | **P0 — M1에 포함** |
 | F7-10 | 테스트 러너 통합 (트리 결과, 실패 이동) | P2 |
 | F7-11 | 원격 실행 + 포트 포워딩 | P1 |
+| F7-12 | **`.http` 요청 보내기**(D88 — 19-v1-plan V1-26): `.http` 파일(JetBrains HTTP Client · VS Code REST Client 의 공통부 — `###` 블록, `@var = …` 파일 변수, `{{var}}`, 환경 파일 `http-client.env.json`(공유) · `http-client.private.env.json`(개인 — 비밀, git 에 올리지 않는다))의 요청 줄 옆 거터 ▶ 이 **그 블록 하나**를 보내고 에디터 아래 응답 패널에 상태 · 머리 · 본문(글로만 — HTML 을 그리지 않는다, JSON 은 들여쓰기) · 시간을 보인다. 보내는 것은 사람이 ▶ 을 누를 때뿐이다(열기 · 저장으로는 보내지 않는다, 에이전트 툴 없음 — 05). 문서의 머신(원격 체크아웃이면 그 머신)의 Host 가 보내고 패널에 그 머신이 보인다. 미신뢰 프로젝트는 보내지 않는다. 리다이렉트는 따른다(`# @no-redirect` 면 그대로), TLS 검증 끄기는 패널의 체크 상자뿐(응답마다 경고), 본문은 1 MiB 에서 자르고 시한은 30초. 개인 환경 파일의 값은 응답 · 로그 · 오류에서 가린다. 응답 처리 스크립트(`> {% %}`)는 돌리지 않고, 본문을 파일에서 읽는 `< path` 는 거절한다 | P1 (V1) |
 
 ## F8. 다른 환경으로 열기
 
@@ -346,7 +347,7 @@ Orca는 작업마다 별도 `git worktree` 디렉터리를 만들기 때문에, 
 | F13-7 | 확장 관리 UI, 로컬/Git URL 설치, 개발 모드 핫 리로드 | P1 |
 | F13-8 | UI 패널 확장 (격리 웹뷰), 공개 레지스트리 | P2 (v2) |
 
-`.http` 언어(D88 — 19-v1-plan V1-25)는 내장 언어 확장 `lang-http` 다. `.http` 파일만 HTTP 로 판별한다 — `.rest` 는 Linguist(GitHub)와 같이 reStructuredText 이고, 사람이 설정 `[languages.mapping] "*.rest" = "HTTP"` 로 바꿀 수 있다(07 §4.2). 요청 보내기 · 기능 행은 V1-26 · V1-27.
+`.http` 언어(D88 — 19-v1-plan V1-25)는 내장 언어 확장 `lang-http` 다. `.http` 파일만 HTTP 로 판별한다 — `.rest` 는 Linguist(GitHub)와 같이 reStructuredText 이고, 사람이 설정 `[languages.mapping] "*.rest" = "HTTP"` 로 바꿀 수 있다(07 §4.2). 요청 보내기는 F7-12 — 실행 코드는 확장이 아니라 코어 크레이트 `pw-http` 이고 `lang-http` 의 실행기 기여(`[contributes.runners.http]`)가 그것을 이 언어에 건다(07 §2).
 
 ## 기본 레이아웃
 
