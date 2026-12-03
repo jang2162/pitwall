@@ -56,6 +56,8 @@ impl Default for Limits {
 pub struct Prepared {
     pub method: String,
     pub url: String,
+    /// 화면에 보일 URL — 개인 값을 넣은 자리는 길이와 상관없이 가렸다(`vars::Substituted::shown`), 스킴이 없으면 `http://`.
+    pub shown_url: String,
     pub headers: Vec<(String, String)>,
     pub body: Option<String>,
     pub follow_redirects: bool,
@@ -180,6 +182,16 @@ fn invalid(message: impl Into<String>) -> SendError {
     SendError {
         reason: SendFailure::Invalid,
         message: message.into(),
+    }
+}
+
+/// 보일 URL: 스킴이 없으면 `http://` 를 붙인다([`checked_url`] 과 같은 규칙).
+pub fn shown_url(shown: &str) -> String {
+    let t = shown.trim();
+    if t.contains("://") {
+        t.to_owned()
+    } else {
+        format!("http://{t}")
     }
 }
 
@@ -435,7 +447,7 @@ pub async fn send(
     );
     Ok(HttpResponse {
         method: method.to_string(),
-        url: redactor.redact(url.as_str()),
+        url: redactor.redact(&request.shown_url),
         final_url,
         redirects: steps,
         redirect_stopped: stopped,

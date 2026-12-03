@@ -85,6 +85,9 @@ pub struct HttpEnvironments {
     pub shared_file: Option<String>,
     /// 쓰는 개인 환경 파일(`http-client.private.env.json`)의 절대 경로. 없으면 `null` — 화면이 「git 에 올리지 않는다」 를 안내한다.
     pub private_file: Option<String>,
+    /// 개인 파일의 값 가운데 짧아서(6글자 미만) 응답 · 오류에서 가려지지 않는 변수의 이름 — 화면이 경고한다. 보낸 URL 의 그 자리는
+    /// 가린다.
+    pub short_secrets: Vec<String>,
 }
 
 #[derive(
@@ -252,6 +255,7 @@ impl Http {
             environments: set.names(),
             shared_file: show(&files.shared),
             private_file: show(&files.private),
+            short_secrets: set.short_private(),
         })
     }
 
@@ -298,12 +302,14 @@ impl Http {
             .map_or(0, |d| d.as_secs());
         let scope = Scope::new(&parsed.vars, &env, now);
         let mut redactor = Redactor::default();
+        let url = scope
+            .substitute_shown(&request.url, &mut redactor)
+            .map_err(|e| failed("variable", e.0))?;
         let mut sub = |text: &str| {
             scope
                 .substitute(text, &mut redactor)
                 .map_err(|e| failed("variable", e.0))
         };
-        let url = sub(&request.url)?;
         let mut headers = Vec::new();
         for (name, value) in &request.headers {
             headers.push((sub(name)?, sub(value)?));
@@ -311,7 +317,8 @@ impl Http {
         let body = request.body.as_deref().map(&mut sub).transpose()?;
         let prepared = Prepared {
             method: request.method.clone(),
-            url,
+            shown_url: crate::send::shown_url(&url.shown),
+            url: url.text,
             headers,
             body,
             follow_redirects: !request.no_redirect,
@@ -390,11 +397,9 @@ pub fn register(router: &mut Router, http: Arc<Http>) {
                     return Err(window_only(&params.project_id));
                 }
                 let (prepared, redactor, _) = blocking(move || http.prepare(&params)).await?;
-                let url = crate::send::checked_url(&prepared.url)
-                    .map_or_else(|_| prepared.url.clone(), |u| u.to_string());
                 Ok(HttpResolved {
                     method: prepared.method,
-                    url: redactor.redact(&url),
+                    url: redactor.redact(&prepared.shown_url),
                 })
             }
         })

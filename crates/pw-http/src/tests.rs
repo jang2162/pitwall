@@ -1070,7 +1070,7 @@ async fn encoded_forms_of_a_secret_are_masked_too() {
     const BASIC: &str = "dXNlcjphL2IrYyBkPWV+Wno5IQ"; // base64("user:" + ODD)
     let server = Server::start(|raw| {
         let body = format!(
-            "{raw}\nupper=a%2Fb%2Bc%20d%3De~Zz9%21\nlower=a%2fb%2bc%20d%3de~Zz9%21\nform=a%2Fb%2Bc+d%3De~Zz9%21\nb64={B64}=\nbasic=Basic {BASIC}==\njson=a\\/b+c d=e~Zz9!"
+            "{raw}\nupper=a%2Fb%2Bc%20d%3De~Zz9%21\nlower=a%2fb%2bc%20d%3de~Zz9%21\nform=a%2Fb%2Bc+d%3De~Zz9%21\nb64={B64}=\nbasic=Basic {BASIC}==\njson=a\\/b+c d=e~Zz9!\njs=a%2Fb%2Bc%20d%3De~Zz9!\npy=a/b%2Bc%20d%3De~Zz9%21\njava=a%2Fb%2Bc+d%3De%7EZz9%21\nmixed=a%2fb%2Bc%20d%3De%7eZz9%21"
         );
         Some(reply("200 OK", &[("X-B64", B64)], body.as_bytes()))
     })
@@ -1116,6 +1116,10 @@ async fn encoded_forms_of_a_secret_are_masked_too() {
         B64,
         &BASIC[4..BASIC.len() - 2],
         "a\\\\/b+c d=e~Zz9!",
+        "a%2Fb%2Bc%20d%3De~Zz9!",
+        "a/b%2Bc%20d%3De~Zz9%21",
+        "a%2Fb%2Bc+d%3De%7EZz9%21",
+        "a%2fb%2Bc%20d%3De%7eZz9%21",
         ODD,
     ] {
         assert!(
@@ -1191,4 +1195,150 @@ async fn environments_never_read_outside_the_project() {
         .await;
     assert_eq!(r["environments"], json!([]));
     assert_eq!(r["sharedFile"], Value::Null);
+}
+
+// --- 델타 리뷰 반영(R1 · R2 · R3) ----------------------------------------------------------------------------------------------
+
+/// R1. 가림은 퍼센트 · 폼 인코딩을 정규화해 견준다 — 인코더(`encodeURIComponent` · Python `quote` · Java `URLEncoder`)와 16진
+/// 대소문자가 달라도 가린다. 둘레의 글은 남는다.
+#[test]
+fn the_redactor_matches_every_url_encoder() {
+    let mut r = crate::vars::Redactor::default();
+    r.add("a/b+c d=e~Zz9!");
+    let m = crate::vars::MASK;
+    for form in [
+        "a/b+c d=e~Zz9!",
+        "a%2Fb%2Bc%20d%3De~Zz9!",
+        "a/b%2Bc%20d%3De~Zz9%21",
+        "a%2Fb%2Bc+d%3De%7EZz9%21",
+        "a%2fb%2bc%20d%3de%7eZz9%21",
+        "a/b+c+d=e~Zz9!",
+    ] {
+        assert_eq!(
+            r.redact(&format!("x={form}&y=1")),
+            format!("x={m}&y=1"),
+            "{form}"
+        );
+    }
+    assert_eq!(
+        r.redact("a/b+c d=e~Zz9"),
+        "a/b+c d=e~Zz9",
+        "a prefix is not the secret"
+    );
+    assert_eq!(
+        r.redact("한글 a%2Fb%2Bc%20d%3De~Zz9! 끝"),
+        format!("한글 {m} 끝")
+    );
+}
+
+/// R2. 짧은 개인 값(6글자 미만)은 다른 글(응답 본문)에서 부분 문자열로 가리지 않는다 — 우리가 넣은 자리(보낸 URL)는 늘 가리고,
+/// `http.environments` 가 그 이름을 알린다.
+#[tokio::test]
+async fn a_short_secret_is_masked_where_it_was_put_but_not_inside_other_text() {
+    let server = Server::start(|_| {
+        Some(reply(
+            "200 OK",
+            &[],
+            b"{\"id\": 1001, \"env\": \"dev1-developer\"}",
+        ))
+    })
+    .await;
+    let f = Fixture::new();
+    f.write("http-client.env.json", r#"{"dev": {}}"#);
+    f.write(
+        "http-client.private.env.json",
+        &format!(r#"{{"dev": {{"pin": "dev1", "token": "{SECRET}"}}}}"#),
+    );
+    let text = format!(
+        "GET http://{}/x?p={{{{pin}}}}&t={{{{token}}}}\n",
+        server.addr
+    );
+    let path = f.write("short.http", &text);
+    let mut c = f.window();
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 1, Some("dev")))
+        .await;
+    let m = crate::vars::MASK;
+    assert!(
+        server.requests()[0].contains("?p=dev1&t="),
+        "{}",
+        server.requests()[0]
+    );
+    assert_eq!(
+        r["url"],
+        json!(format!("http://{}/x?p={m}&t={m}", server.addr))
+    );
+    assert_eq!(r["body"], "{\"id\": 1001, \"env\": \"dev1-developer\"}");
+    let r = c
+        .ok("http.resolve", f.send_params(&path, &text, 1, Some("dev")))
+        .await;
+    assert_eq!(
+        r["url"],
+        json!(format!("http://{}/x?p={m}&t={m}", server.addr))
+    );
+    let envs = c
+        .ok(
+            "http.environments",
+            json!({ "projectId": f.project, "path": path.display().to_string() }),
+        )
+        .await;
+    assert_eq!(envs["shortSecrets"], json!(["pin"]));
+    assert!(!envs.to_string().contains("dev1"));
+}
+
+/// R3. 환경 파일 · `.http` 파일 · 폴더가 링크로 프로젝트 밖을 가리키면 읽지 않는다.
+#[cfg(unix)]
+#[tokio::test]
+async fn links_out_of_the_project_are_not_read() {
+    use std::os::unix::fs::symlink;
+    let f = Fixture::new();
+    let outside = f.tmp.path().join("leakdir");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(
+        outside.join("http-client.env.json"),
+        r#"{"leaked": {"a": "1"}}"#,
+    )
+    .unwrap();
+    fs::write(
+        outside.join("http-client.private.env.json"),
+        r#"{"leaked": {"k": "secret-value"}}"#,
+    )
+    .unwrap();
+    fs::write(outside.join("o.http"), "GET http://x\n").unwrap();
+    let inside = f.write("sub/a.http", "GET http://x\n");
+    symlink(
+        outside.join("http-client.env.json"),
+        f.root.join("sub/http-client.env.json"),
+    )
+    .unwrap();
+    symlink(
+        outside.join("http-client.private.env.json"),
+        f.root.join("sub/http-client.private.env.json"),
+    )
+    .unwrap();
+    let mut c = f.window();
+    let r = c
+        .ok(
+            "http.environments",
+            json!({ "projectId": f.project, "path": inside.display().to_string() }),
+        )
+        .await;
+    assert_eq!(r["environments"], json!([]), "{r}");
+    assert_eq!(
+        (r["sharedFile"].clone(), r["privateFile"].clone()),
+        (Value::Null, Value::Null)
+    );
+
+    // `.http` 파일 링크 · 밖을 가리키는 폴더 링크.
+    symlink(outside.join("o.http"), f.root.join("o.http")).unwrap();
+    symlink(&outside, f.root.join("dir")).unwrap();
+    for path in [f.root.join("o.http"), f.root.join("dir").join("o.http")] {
+        let e = c
+            .err(
+                "http.environments",
+                json!({ "projectId": f.project, "path": path.display().to_string() }),
+            )
+            .await;
+        assert_eq!(e.code, pw_rpc::code::INVALID_PARAMS, "{path:?}");
+    }
 }

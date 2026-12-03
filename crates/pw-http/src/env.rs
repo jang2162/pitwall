@@ -34,10 +34,10 @@ pub fn find(file: &Path, root: &Path) -> EnvFiles {
     let mut out = EnvFiles::default();
     let mut dir = file.parent();
     while let Some(d) = dir {
-        if out.shared.is_none() && d.join(SHARED_FILE).is_file() {
+        if out.shared.is_none() && inside(&d.join(SHARED_FILE), root) {
             out.shared = Some(d.join(SHARED_FILE));
         }
-        if out.private.is_none() && d.join(PRIVATE_FILE).is_file() {
+        if out.private.is_none() && inside(&d.join(PRIVATE_FILE), root) {
             out.private = Some(d.join(PRIVATE_FILE));
         }
         if d == root || !d.starts_with(root) {
@@ -46,6 +46,12 @@ pub fn find(file: &Path, root: &Path) -> EnvFiles {
         dir = d.parent();
     }
     out
+}
+
+/// 파일이 있고, 링크를 따라간 실제 자리도 `root`(정규화한 프로젝트 · 체크아웃 루트) 안인가. 밖을 가리키는 링크(저장소에 올린
+/// symlink 등)는 없는 파일로 본다 — 읽지 않는다(V1-26 델타 리뷰 R3).
+fn inside(path: &Path, root: &Path) -> bool {
+    path.is_file() && std::fs::canonicalize(path).is_ok_and(|real| real.starts_with(root))
 }
 
 /// 환경 파일을 읽지 못한 까닭. 글에 파일의 값을 싣지 않는다(파일 이름 · 환경 이름 · JSON 의 줄 · 열만).
@@ -87,6 +93,21 @@ impl EnvSet {
             .chain(self.private.keys())
             .filter(|n| *n != SHARED_ENV)
             .cloned()
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// 개인 파일의 변수 가운데 값이 [`crate::vars::MIN_MASK_CHARS`] 글자보다 짧은 것의 이름(모든 환경, 이름순) — 응답에서 가려지지
+    /// 않는다(화면이 알린다). 값은 싣지 않는다.
+    pub fn short_private(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .private
+            .values()
+            .flatten()
+            .filter(|(_, v)| !v.is_empty() && v.chars().count() < crate::vars::MIN_MASK_CHARS)
+            .map(|(k, _)| k.clone())
             .collect();
         names.sort();
         names.dedup();

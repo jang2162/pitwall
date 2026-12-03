@@ -21,102 +21,142 @@ pub const MASK: &str = "••••••";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VarError(pub String);
 
+/// 비밀을 다른 글(응답 머리 · 본문, 서버가 준 URL, 오류)에서 부분 문자열로 가리는 최소 글자 수. 이보다 짧은 비밀(`1` · `dev`)은
+/// 다른 글에서 가리지 않는다 — 흔한 글자를 모두 가리면 응답을 읽을 수 없고, 가린 자리의 무늬가 도리어 값을 드러낸다(V1-26 델타
+/// 리뷰 R2). 우리가 변수를 넣은 자리(보낸 URL 의 그 칸 — [`Substituted::shown`])는 길이와 상관없이 늘 가리고, `http.environments`
+/// 가 짧은 개인 값의 이름을 알려 화면이 「응답에서 가려지지 않는다」 를 보인다.
+pub const MIN_MASK_CHARS: usize = 6;
+
 /// 비밀 값 목록. [`Self::redact`] 가 글에서 그 값을 [`MASK`] 로 바꾼다.
 #[derive(Debug, Clone, Default)]
 pub struct Redactor {
-    secrets: Vec<String>,
+    /// 정규화(퍼센트를 풀고 `+` → 공백)한 비밀 바이트 — 긴 것부터.
+    normalized: Vec<Vec<u8>>,
+    /// 그대로 견줄 꼴(JSON 이스케이프 · base64) — 긴 것부터.
+    exact: Vec<String>,
+}
+
+/// 글을 정규화한다: `%XX`(대 · 소문자 16진)는 그 바이트로, `+`(글자든 `%2B` 든)는 공백으로, 그 밖은 그대로. 정규화한 바이트마다 원래 글의 범위를
+/// 함께 준다. 인코더마다 다른 꼴(`encodeURIComponent` 는 `!` 를 두고, Python `quote` 는 `/` 를 두고, Java `URLEncoder` 는 `~` 를
+/// `%7E` · 공백을 `+` 로, 대소문자가 섞인 16진)이 모두 같은 바이트가 된다.
+fn normalize(text: &str) -> (Vec<u8>, Vec<(usize, usize)>) {
+    let bytes = text.as_bytes();
+    let hex = |b: u8| char::from(b).to_digit(16);
+    let (mut out, mut spans) = (
+        Vec::with_capacity(bytes.len()),
+        Vec::with_capacity(bytes.len()),
+    );
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                    // `+` 는 공백과 같은 칸으로 — 글자 `+` 가 폼 인코딩에서 공백이므로, 둘을 가르지 않아야 `%2B` 와 `+` 가 맞는다.
+                    let b = u8::try_from(h * 16 + l).unwrap_or(0);
+                    out.push(if b == b'+' { b' ' } else { b });
+                    spans.push((i, i + 3));
+                    i += 3;
+                    continue;
+                }
+                out.push(b'%');
+                spans.push((i, i + 1));
+            }
+            b'+' => {
+                out.push(b' ');
+                spans.push((i, i + 1));
+            }
+            b => {
+                out.push(b);
+                spans.push((i, i + 1));
+            }
+        }
+        i += 1;
+    }
+    (out, spans)
 }
 
 impl Redactor {
-    /// 비밀 하나. 서버가 되돌려 준 글 · 보낸 URL · 오류에는 다른 꼴로 다시 나올 수 있어(V1-26 리뷰 F2) 그 꼴들도 함께 넣는다:
-    /// 퍼센트 인코딩(대문자 · 소문자 16진, 공백 `+`, URL 파서가 경로 · 쿼리에 넣는 꼴), JSON 문자열 이스케이프(`\/` 포함), base64(표준 · URL 꼴 — 다른 글 가운데 실린
-    /// 경우도, [`base64_runs`]). 짧은 값(한두 글자)도 가린다 — 응답의 같은 글이 함께 가려질 수 있지만 비밀을 드러내지 않는 쪽을
-    /// 고른다. 잡지 못하는 꼴: 그 밖의 변환(해시 · 다른 인코딩 · 대소문자를 바꾼 글).
+    /// 비밀 하나([`MIN_MASK_CHARS`] 글자 이상만 — 짧은 것은 넣지 않는다). 다른 글에는 다른 꼴로 다시 나올 수 있어 그 꼴들도 함께
+    /// 가린다: 퍼센트 · URL 인코딩은 정규화해 견주고(인코더 · 대소문자와 상관없이 — [`normalize`]), JSON 문자열 이스케이프(`\/`
+    /// 포함)와 base64(표준 · URL 꼴 — 다른 글 가운데 실린 경우도, [`base64_runs`])는 그 꼴 그대로 견준다. 잡지 못하는 꼴: 그 밖의
+    /// 변환(해시 · 다른 인코딩 · 대소문자를 바꾼 글), base64 둘레의 한두 글자.
     pub fn add(&mut self, secret: &str) {
-        if secret.is_empty() {
+        if secret.chars().count() < MIN_MASK_CHARS {
             return;
         }
-        let encoded = percent_encode(secret);
-        let lower = lower_hex(&encoded);
-        let mut forms = vec![
-            secret.to_owned(),
-            encoded.replace("%20", "+"),
-            lower.replace("%20", "+"),
-            encoded,
-            lower,
-            secret.replace('/', "\\/"),
-        ];
+        let (normalized, _) = normalize(secret);
+        if !self.normalized.contains(&normalized) {
+            self.normalized.push(normalized);
+            self.normalized.sort_by_key(|s| std::cmp::Reverse(s.len()));
+        }
+        let mut forms = vec![secret.replace('/', "\\/")];
         if let Ok(json) = serde_json::to_string(secret) {
             forms.push(json[1..json.len() - 1].to_owned());
             forms.push(json[1..json.len() - 1].replace('/', "\\/"));
         }
-        // URL 파서가 쿼리 · 경로에 넣을 때의 꼴 — 공백 · `"` · `<` 등만 인코딩하고 `/` `+` `=` 는 그대로 둔다.
-        if let Ok(u) = url::Url::parse(&format!("http://h/{secret}?{secret}")) {
-            let path = u.path().trim_start_matches('/');
-            // 경로의 `?` · `#` 는 쿼리 · 조각으로 갈려 그 꼴이 아니다 — 쿼리만 쓴다.
-            if !secret.contains(['?', '#']) {
-                forms.push(path.to_owned());
-                forms.push(lower_hex(path));
-            }
-            if let Some(q) = u.query() {
-                forms.push(q.to_owned());
-                forms.push(lower_hex(q));
-            }
-        }
         forms.extend(base64_runs(secret.as_bytes()));
         for s in forms {
-            if !s.is_empty() && !self.secrets.contains(&s) {
-                self.secrets.push(s);
+            if !s.is_empty() && s != secret && !self.exact.contains(&s) {
+                self.exact.push(s);
             }
         }
-        // 긴 것부터 — 한 비밀이 다른 비밀을 품어도 긴 쪽이 통째로 가려진다.
-        self.secrets.sort_by_key(|s| std::cmp::Reverse(s.len()));
+        self.exact.sort_by_key(|s| std::cmp::Reverse(s.len()));
     }
 
     pub fn is_empty(&self) -> bool {
-        self.secrets.is_empty()
+        self.normalized.is_empty()
     }
 
     pub fn redact(&self, text: &str) -> String {
-        let mut out = text.to_owned();
-        for secret in &self.secrets {
+        let mut out = self.redact_normalized(text);
+        for secret in &self.exact {
             if out.contains(secret.as_str()) {
                 out = out.replace(secret.as_str(), MASK);
             }
         }
         out
     }
-}
 
-/// RFC 3986 의 unreserved 밖 바이트를 모두 `%XX` 로.
-fn percent_encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for b in text.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
+    /// 정규화한 글에서 비밀을 찾아 원래 글의 그 범위를 가린다.
+    fn redact_normalized(&self, text: &str) -> String {
+        if self.normalized.is_empty() {
+            return text.to_owned();
         }
-    }
-    out
-}
-
-/// `%XX` 의 16진을 소문자로.
-fn lower_hex(encoded: &str) -> String {
-    let mut out = String::with_capacity(encoded.len());
-    let mut hex = 0;
-    for c in encoded.chars() {
-        if c == '%' {
-            hex = 2;
-            out.push(c);
-        } else if hex > 0 {
-            hex -= 1;
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c);
+        let (norm, spans) = normalize(text);
+        let mut covered = vec![false; text.len()];
+        for secret in &self.normalized {
+            let n = secret.len();
+            let mut i = 0;
+            while i + n <= norm.len() {
+                if &norm[i..i + n] == secret.as_slice() {
+                    let (start, end) = (spans[i].0, spans[i + n - 1].1);
+                    covered[start..end].iter_mut().for_each(|c| *c = true);
+                    i += n;
+                } else {
+                    i += 1;
+                }
+            }
         }
+        if !covered.contains(&true) {
+            return text.to_owned();
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        while i < text.len() {
+            if covered[i] {
+                out.push_str(MASK);
+                while i < text.len() && covered[i] {
+                    i += 1;
+                }
+            } else {
+                // 가린 범위는 정규화 바이트의 경계(원래 글의 문자 경계)에서 끝나므로 여기는 문자 경계다.
+                let ch = text[i..].chars().next().expect("a char boundary");
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+        }
+        out
     }
-    out
 }
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -160,6 +200,13 @@ fn base64_runs(secret: &[u8]) -> Vec<String> {
     out
 }
 
+/// 변수를 푼 글과 그 보이는 꼴(개인 값의 자리는 [`MASK`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Substituted {
+    pub text: String,
+    pub shown: String,
+}
+
 /// 변수를 푸는 자리: 파일 변수와 고른 환경.
 pub struct Scope<'a> {
     file: BTreeMap<&'a str, &'a str>,
@@ -183,7 +230,19 @@ impl<'a> Scope<'a> {
 
     /// `text` 의 `{{…}}` 를 모두 푼다. 개인 파일의 값을 쓰면 `redactor` 에 넣는다.
     pub fn substitute(&self, text: &str, redactor: &mut Redactor) -> Result<String, VarError> {
-        self.expand(text, redactor, 0)
+        self.expand(text, redactor, 0, false)
+    }
+
+    /// [`Self::substitute`] 와 함께, 개인 파일의 값을 넣은 자리를 길이와 상관없이 [`MASK`] 로 둔 보이는 꼴.
+    pub fn substitute_shown(
+        &self,
+        text: &str,
+        redactor: &mut Redactor,
+    ) -> Result<Substituted, VarError> {
+        Ok(Substituted {
+            text: self.expand(text, redactor, 0, false)?,
+            shown: self.expand(text, redactor, 0, true)?,
+        })
     }
 
     fn expand(
@@ -191,6 +250,7 @@ impl<'a> Scope<'a> {
         text: &str,
         redactor: &mut Redactor,
         depth: usize,
+        mask: bool,
     ) -> Result<String, VarError> {
         let mut out = String::with_capacity(text.len());
         let mut rest = text;
@@ -202,14 +262,20 @@ impl<'a> Scope<'a> {
                 return Ok(out);
             };
             let name = after[..close].trim();
-            out.push_str(&self.value(name, redactor, depth)?);
+            out.push_str(&self.value(name, redactor, depth, mask)?);
             rest = &after[close + 2..];
         }
         out.push_str(rest);
         Ok(out)
     }
 
-    fn value(&self, name: &str, redactor: &mut Redactor, depth: usize) -> Result<String, VarError> {
+    fn value(
+        &self,
+        name: &str,
+        redactor: &mut Redactor,
+        depth: usize,
+        mask: bool,
+    ) -> Result<String, VarError> {
         if let Some(dynamic) = name.strip_prefix('$') {
             return match dynamic {
                 "timestamp" => Ok(self.now.to_string()),
@@ -228,11 +294,14 @@ impl<'a> Scope<'a> {
                     "variable `{name}` refers to itself or nests deeper than {MAX_DEPTH}"
                 )));
             }
-            return self.expand(value, redactor, depth + 1);
+            return self.expand(value, redactor, depth + 1, mask);
         }
         if let Some((value, secret)) = self.env.values.get(name) {
             if *secret {
                 redactor.add(value);
+                if mask {
+                    return Ok(MASK.to_owned());
+                }
             }
             return Ok(value.clone());
         }
