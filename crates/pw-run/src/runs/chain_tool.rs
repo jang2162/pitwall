@@ -368,6 +368,7 @@ impl Runs {
         planned: ChainPlanned,
         worktree: Option<String>,
         before: Option<&Before>,
+        client: Option<String>,
     ) -> Result<RunToolStarted, RpcError> {
         let ChainPlanned {
             chain,
@@ -397,8 +398,12 @@ impl Runs {
                 } => {
                     let runs = self.clone();
                     let grant = grant.clone().expect("a process step has a grant");
-                    let (worktree, session, project) =
-                        (worktree.clone(), session.clone(), agent_project.clone());
+                    let (worktree, session, client, project) = (
+                        worktree.clone(),
+                        session.clone(),
+                        client.clone(),
+                        agent_project.clone(),
+                    );
                     let restart_of = before.filter(|b| b.config == key).map(|b| b.run_id.clone());
                     let step_key = key.clone();
                     let project_id = project_id.clone();
@@ -428,10 +433,7 @@ impl Runs {
                                 let info = runs.start_agent_with(
                                     &grant,
                                     spec,
-                                    AgentLaunch {
-                                        session,
-                                        client: None,
-                                    },
+                                    AgentLaunch { session, client },
                                     AgentStart {
                                         size: None,
                                         worktree,
@@ -452,8 +454,12 @@ impl Runs {
                 } => {
                     let runs = self.clone();
                     let sql = self.inner.sql_tool.get().cloned();
-                    let (approved, no_return, session) =
-                        (approved.clone(), no_return.clone(), session.clone());
+                    let (approved, no_return, session, client) = (
+                        approved.clone(),
+                        no_return.clone(),
+                        session.clone(),
+                        client.clone(),
+                    );
                     let step_key = key.clone();
                     let (done_list, project_id) = (Arc::clone(&sql_done), project_id.clone());
                     runs_of.push(ChainStepRun {
@@ -478,10 +484,7 @@ impl Runs {
                                     .launch(
                                         approved,
                                         runs.clone(),
-                                        LaunchedBy::Agent {
-                                            session,
-                                            client: None,
-                                        },
+                                        LaunchedBy::Agent { session, client },
                                         no_return,
                                     )
                                     .await?;
@@ -502,7 +505,7 @@ impl Runs {
             &chain.key,
             LaunchedBy::Agent {
                 session: session.clone(),
-                client: None,
+                client,
             },
             runs_of,
             Some(ctx.cancellation().clone()),

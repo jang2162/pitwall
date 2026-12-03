@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use pw_core::registry::plan::PLANNED_MARK;
+use pw_core::registry::plan::{CLIENT_MARK, PLANNED_MARK};
 use pw_rpc::{McpTool, MethodInfo, MethodKind, Tier};
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
@@ -76,6 +76,9 @@ pub struct Tool {
     /// 입력이 `Planned` 다 — 승인 표 없이 부르면 계획만 만들어 「승인 필요」 로 답한다(`pw_core::registry::plan`). `write`
     /// 이상은 언제나 `true` 다(아니면 카탈로그가 실패한다). `read` 툴도 호출마다 승인을 청하면 `true` 다.
     pub planned: bool,
+    /// 입력이 `WithClient` 다 — 세션이 자기 클라이언트 이름을 예약 키(`pw_core::registry::plan::CLIENT_KEY`)로 싣는다(실행 표지 —
+    /// 실기 3회차 O-14). 스키마 표지 `CLIENT_MARK` 에서 읽고 보이는 스키마에서는 지운다.
+    pub takes_client: bool,
     /// 선언보다 낮게 낼 수 있는 계획 등급([`LOWERED_PLAN_TIERS`]). 비면 계획 등급은 선언 등급과 같아야 한다.
     pub lowered: Vec<Tier>,
     input_schema: Map<String, Value>,
@@ -102,6 +105,7 @@ impl Tool {
             description: description.to_owned(),
             unit_params: false,
             planned: tier != Tier::Read,
+            takes_client: false,
             lowered: Vec::new(),
             input_schema,
             output_schema: output_schema.map(Arc::new),
@@ -155,6 +159,7 @@ impl Tool {
             description: String::new(),
             unit_params: true,
             planned: tier != Tier::Read,
+            takes_client: false,
             lowered: Vec::new(),
             input_schema: Map::new(),
             output_schema: None,
@@ -381,6 +386,7 @@ fn tool(info: &MethodInfo, decl: McpTool) -> Result<Tool, CatalogError> {
         });
     };
     let mut input = root_schema(|g| info.params_schema(g));
+    let takes_client = input.remove(CLIENT_MARK) == Some(Value::Bool(true));
     let planned = input.remove(PLANNED_MARK) == Some(Value::Bool(true));
     if meta.tier != Tier::Read && !planned {
         return Err(CatalogError::Unplanned(meta.name));
@@ -407,6 +413,7 @@ fn tool(info: &MethodInfo, decl: McpTool) -> Result<Tool, CatalogError> {
         description: description(meta.doc),
         unit_params,
         planned,
+        takes_client,
         lowered: Vec::new(),
         input_schema,
         output_schema,

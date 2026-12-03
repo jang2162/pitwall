@@ -41,7 +41,8 @@ use std::time::{Duration, Instant};
 use pw_core::config::{AppPaths, ConfigSource, ConfigStore, TOPIC_CHANGED};
 use pw_core::registry::methods::{PathParams, ProjectIdParams};
 use pw_core::registry::plan::{
-    APPROVAL_KEY, APPROVAL_REQUIRED, ApprovalRequired, ApprovalTicket, Remember, ToolPlan,
+    APPROVAL_KEY, APPROVAL_REQUIRED, ApprovalRequired, ApprovalTicket, CLIENT_KEY, Remember,
+    ToolPlan,
 };
 use pw_core::registry::{ConfigMode, Project, Resolution};
 use pw_core::{EventBus, Filter, HostRouter, Scope, Target};
@@ -573,6 +574,10 @@ impl Session {
         // 승인 표의 자리는 세션만 싣는다 — 에이전트가 보낸 같은 키는 버린다(결정 M5-D30).
         if args.remove(APPROVAL_KEY).is_some() {
             tracing::warn!(tool = name, "dropped an approval key the agent sent");
+        }
+        // 클라이언트 이름의 자리도 세션만 싣는다(실행 표지 — `Tool::takes_client`).
+        if args.remove(CLIENT_KEY).is_some() {
+            tracing::warn!(tool = name, "dropped a client key the agent sent");
         }
         let tool = self
             .visible()
@@ -1685,6 +1690,12 @@ impl Session {
             Value::Null
         } else {
             let mut params = sent(&args);
+            // 실행 표지의 클라이언트 이름 — 다른 머신의 Host 도 같은 입력을 받는다(실기 3회차 O-14).
+            if tool.takes_client
+                && let Some(client) = self.client()
+            {
+                params.insert(CLIENT_KEY.to_owned(), Value::String(client));
+            }
             if let Some(approved) = &approved {
                 params.insert(
                     APPROVAL_KEY.to_owned(),

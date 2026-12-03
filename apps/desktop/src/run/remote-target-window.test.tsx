@@ -1737,6 +1737,22 @@ it("keeps that machine's connection while a remote update runs and says Updated 
   await vi.waitFor(() => expect(document.body.textContent).toContain("업데이트했다"));
 });
 
+// 실기 3회차 O-14: 다른 머신에서 에이전트가 띄운 실행의 탭은 그 세션의 클라이언트 이름을 보인다 — 에이전트가 정한 글이라 승인
+// 다이얼로그와 같은 규칙(`agentLine`)으로 보이지 않는 글자를 표지로 바꾼다.
+it("names the agent's client on another machine's run tab, with hidden characters marked", async () => {
+  fake.runs.get(MINI)!.push({
+    ...RUN(MINI, "r1", null),
+    launchedBy: { kind: "agent", session: "s1", client: "e2e\u202Em7c 0.1" },
+  });
+  await mount();
+  await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await settle();
+  await vi.waitFor(() => expect(runTabs()).toHaveLength(1));
+  const title = runTabs()[0]!.getAttribute("title")!;
+  expect(title).toContain("에이전트가 띄움(e2e⟨U+202E⟩m7c 0.1)");
+  expect(title).not.toContain("\u202E");
+});
+
 /** 그 머신 연결의 그 토픽 구독에 이벤트를 보낸다. */
 async function emit(machine: string, topic: string, payload: unknown) {
   await act(async () => {

@@ -34,7 +34,9 @@ use std::pin::Pin;
 
 use pw_core::registry::agent::{AgentGrant, agent_grant};
 use pw_core::registry::exec::{RunSpec, agent_run_grant};
-use pw_core::registry::plan::{Approved, PlanChange, PlanRules, Planned, Remember, ToolPlan};
+use pw_core::registry::plan::{
+    Approved, PlanChange, PlanRules, Planned, Remember, ToolPlan, WithClient,
+};
 use pw_rpc::{
     ConnectionScope, Ctx, PointOfNoReturn, Router, RpcError, SessionId, Tier, rpc_method,
 };
@@ -131,7 +133,7 @@ rpc_method! {
     /// returns once every step started (`chain` lists the runs). It runs without asking only when the person saw every
     /// configuration of the chain in this content.
     pub RunToolStartMethod: "run.tool.start" {
-        params: Planned<RunToolStartParams>,
+        params: WithClient<Planned<RunToolStartParams>>,
         result: RunToolStarted,
         tier: Dangerous,
         roles: [Owner],
@@ -152,7 +154,7 @@ rpc_method! {
     /// to the old one). The configuration is read again, so the person approves what runs now, the same way as
     /// `run_start`. A run a person started is always asked about.
     pub RunToolRestartMethod: "run.tool.restart" {
-        params: Planned<RunToolRunParams>,
+        params: WithClient<Planned<RunToolRunParams>>,
         result: RunToolStarted,
         tier: Dangerous,
         roles: [Owner],
@@ -444,7 +446,8 @@ impl Runs {
         Ok((resolved, config))
     }
 
-    /// 승인을 지난 계획을 띄운다.
+    /// 승인을 지난 계획을 띄운다. `client` 는 실행 표지의 클라이언트 이름(세션이 실은 것 — 실기 3회차 O-14).
+    #[allow(clippy::too_many_arguments)]
     async fn launch_prepared(
         &self,
         ctx: &Ctx,
@@ -453,6 +456,7 @@ impl Runs {
         prepared: Prepared,
         worktree: Option<String>,
         before: Option<&Before>,
+        client: Option<String>,
     ) -> Result<RunToolStarted, RpcError> {
         if let Some(before) = before {
             self.stop_and_wait(agent.project_id(), &before.run_id)
@@ -460,12 +464,20 @@ impl Runs {
         }
         let launched = AgentLaunch {
             session: format!("{:?}", ctx.session()),
-            client: None,
+            client,
         };
         match prepared {
             Prepared::Chain(chain) => {
-                self.launch_chain(ctx, agent, approved, *chain, worktree, before)
-                    .await
+                self.launch_chain(
+                    ctx,
+                    agent,
+                    approved,
+                    *chain,
+                    worktree,
+                    before,
+                    launched.client,
+                )
+                .await
             }
             Prepared::Process { spec, content } => {
                 let grant = agent_run_grant(agent, &approved)?;
@@ -529,11 +541,12 @@ impl Runs {
         }
     }
 
-    /// `run_start`.
+    /// `run_start`. `client` 는 세션의 클라이언트 이름(`WithClient` — 실행 표지).
     async fn tool_start(
         &self,
         ctx: &Ctx,
         planned: Planned<RunToolStartParams>,
+        client: Option<String>,
     ) -> Result<RunToolStarted, RpcError> {
         let p = &planned.params;
         let agent = {
@@ -554,15 +567,24 @@ impl Runs {
                 None,
             )
             .await?;
-        self.launch_prepared(ctx, &agent, approved, prepared, p.worktree.clone(), None)
-            .await
+        self.launch_prepared(
+            ctx,
+            &agent,
+            approved,
+            prepared,
+            p.worktree.clone(),
+            None,
+            client,
+        )
+        .await
     }
 
-    /// `run_restart`.
+    /// `run_restart`. `client` 는 [`Self::tool_start`] 와 같다.
     async fn tool_restart(
         &self,
         ctx: &Ctx,
         planned: Planned<RunToolRunParams>,
+        client: Option<String>,
     ) -> Result<RunToolStarted, RpcError> {
         let p = &planned.params;
         let agent = {
@@ -601,8 +623,16 @@ impl Runs {
                 Some(&before),
             )
             .await?;
-        self.launch_prepared(ctx, &agent, approved, prepared, worktree, Some(&before))
-            .await
+        self.launch_prepared(
+            ctx,
+            &agent,
+            approved,
+            prepared,
+            worktree,
+            Some(&before),
+            client,
+        )
+        .await
     }
 
     /// `run_stop`(블로킹 아님 — 중지를 보내고 돌아온다).
@@ -846,9 +876,9 @@ pub fn register(router: &mut Router, runs: Runs) {
     router
         .unary(
             RunToolStartMethod,
-            move |ctx, planned: Planned<RunToolStartParams>| {
+            move |ctx, input: WithClient<Planned<RunToolStartParams>>| {
                 let runs = start.clone();
-                async move { runs.tool_start(&ctx, planned).await }
+                async move { runs.tool_start(&ctx, input.inner, input.client).await }
             },
         )
         .unary(
@@ -860,9 +890,9 @@ pub fn register(router: &mut Router, runs: Runs) {
         )
         .unary(
             RunToolRestartMethod,
-            move |ctx, planned: Planned<RunToolRunParams>| {
+            move |ctx, input: WithClient<Planned<RunToolRunParams>>| {
                 let runs = restart.clone();
-                async move { runs.tool_restart(&ctx, planned).await }
+                async move { runs.tool_restart(&ctx, input.inner, input.client).await }
             },
         );
 }

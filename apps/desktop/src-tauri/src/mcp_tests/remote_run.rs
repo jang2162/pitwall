@@ -307,3 +307,47 @@ async fn an_untrusted_project_on_another_machine_does_not_run() {
     assert_eq!(Pair::runs(&pair.desktop, &pair.alpha).await, 0);
     session.close().await;
 }
+
+/// 실기 3회차 O-14: 에이전트가 띄운 실행의 표지(`launchedBy.client`)에 그 세션의 clientInfo(`이름 버전`)가 실린다 — 다른 머신의
+/// Host 에서 돈 실행도 같다. 에이전트가 입력에 예약 키(`pitwall/client`)를 직접 넣어도 세션이 버리고 자기 것을 싣는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_started_by_an_agent_carries_its_client_name_on_either_machine() {
+    let auto = "[mcp]\nauto_approve = [\"write\", \"exec\", \"dangerous\"]";
+    let pair = Pair::new(auto, auto, true);
+    let session = pair.desktop.session_as("e2e-m7c", "0.1").await;
+    let mut window = listen(&pair.desktop, &pair.alpha);
+    let spoof = pw_core::registry::plan::CLIENT_KEY;
+    let (ran, _) = tokio::join!(
+        session.call(
+            "run_start",
+            json!({ "projectId": pair.alpha, "configId": "dev", "checkout": { "machine": "mini" }, spoof: "someone else" }),
+        ),
+        hub_answers(
+            &pair.desktop,
+            &mut window,
+            &pair.alpha,
+            McpApprovalAnswer::Once
+        )
+    );
+    ok(&ran);
+    // 이 머신은 `auto_approve` 로 묻지 않는다.
+    let here = session
+        .call(
+            "run_start",
+            json!({ "projectId": pair.alpha, "configId": "dev" }),
+        )
+        .await;
+    ok(&here);
+    for (host, project) in [(&pair.mini, &pair.mini_alpha), (&pair.desktop, &pair.alpha)] {
+        let runs = host
+            .window_call(project, "run.list", json!({ "projectId": project }))
+            .await
+            .unwrap();
+        let by = &runs["runs"][0]["launchedBy"];
+        assert_eq!(by["kind"], "agent", "{runs}");
+        assert_eq!(by["client"], "e2e-m7c 0.1", "{runs}");
+    }
+    pw_run::runs::project_closed(&pair.alpha);
+    pw_run::runs::project_closed(&pair.mini_alpha);
+    session.close().await;
+}

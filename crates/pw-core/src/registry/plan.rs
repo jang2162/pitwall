@@ -45,6 +45,17 @@ pub const APPROVAL_KEY: &str = "pitwall/approval";
 /// [`Planned`] 입력의 JSON Schema 루트에 붙는 표지. 카탈로그가 읽고 툴 목록에 보이는 스키마에서는 지운다.
 pub const PLANNED_MARK: &str = "x-pitwall-planned";
 
+/// 세션의 클라이언트 이름(MCP `initialize` 의 clientInfo — `이름 버전`)을 싣는 입력의 예약 키([`WithClient`]). 세션만 싣고, 에이전트가
+/// 보낸 같은 키는 세션이 버린다. 실행 표지(`pw_run` 의 `LaunchedBy::Agent { client }`)에 쓴다 — 다른 머신의 Host 도 같은 입력을
+/// 받는다(실기 3회차 O-14). 에이전트가 정한 글이라 보이는 쪽이 거른다(웹뷰 `agentLine`).
+pub const CLIENT_KEY: &str = "pitwall/client";
+
+/// 입력 스키마의 표지: 이 메서드가 [`CLIENT_KEY`] 를 받는다([`WithClient`]). 카탈로그가 읽어 지운다.
+pub const CLIENT_MARK: &str = "x-pitwall-client";
+
+/// [`CLIENT_KEY`] 의 글자 상한(코드 포인트).
+pub const CLIENT_CHARS: usize = 200;
+
 /// 「승인이 있어야 한다」 — 계획을 실은 오류(`data` 는 [`ApprovalRequired`]). `pw-mcp` 의 범위(6001~)다. MCP 세션 안에서만
 /// 쓰이고 에이전트에게 그대로 나가지 않는다(세션이 묻지 못하면 정해진 거절 까닭으로 바꾼다).
 pub const APPROVAL_REQUIRED: i32 = 6001;
@@ -458,6 +469,66 @@ impl<P: Serialize> Serialize for Planned<P> {
     }
 }
 
+/// 세션의 클라이언트 이름을 함께 받는 툴 메서드의 입력: 감싼 입력과 [`CLIENT_KEY`] 의 값. JSON 은 감싼 입력과 같은 object 에 그
+/// 키가 더해진 것이고, 스키마 · TS 타입은 감싼 입력의 것에 표지 [`CLIENT_MARK`] 만 더한 것이다. 이름은 [`CLIENT_CHARS`] 에서 자른다
+/// (거르기는 보이는 쪽이 한다). 문자열이 아니거나 비었으면 없다.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WithClient<P> {
+    pub inner: P,
+    pub client: Option<String>,
+}
+
+impl<'de, P: DeserializeOwned> Deserialize<'de> for WithClient<P> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+        let mut map = Map::<String, Value>::deserialize(deserializer)?;
+        let client = match map.remove(CLIENT_KEY) {
+            Some(Value::String(name)) if !name.trim().is_empty() => {
+                Some(name.chars().take(CLIENT_CHARS).collect())
+            }
+            _ => None,
+        };
+        let inner = serde_json::from_value(Value::Object(map)).map_err(D::Error::custom)?;
+        Ok(Self { inner, client })
+    }
+}
+
+impl<P: Serialize> Serialize for WithClient<P> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::Error;
+        let mut map = match serde_json::to_value(&self.inner).map_err(S::Error::custom)? {
+            Value::Object(map) => map,
+            _ => return Err(S::Error::custom("WithClient input must be an object")),
+        };
+        if let Some(client) = &self.client {
+            map.insert(CLIENT_KEY.to_owned(), Value::String(client.clone()));
+        }
+        map.serialize(serializer)
+    }
+}
+
+impl<P: schemars::JsonSchema> schemars::JsonSchema for WithClient<P> {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        P::schema_name()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let mut schema = P::json_schema(generator);
+        schema.insert(CLIENT_MARK.to_owned(), Value::Bool(true));
+        schema
+    }
+}
+
+impl<P: specta::Type> specta::Type for WithClient<P> {
+    fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
+        P::definition(types)
+    }
+}
+
 impl<P: schemars::JsonSchema> schemars::JsonSchema for Planned<P> {
     fn inline_schema() -> bool {
         true
@@ -616,6 +687,38 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ok.hash(), p.hash);
+    }
+
+    /// 실기 3회차 O-14: 세션이 실은 클라이언트 이름을 입력에서 떼어 받는다(감싼 입력은 모르는 키 없이 읽힌다). 문자열이 아니거나
+    /// 비었으면 없고, 길면 자른다. 스키마는 감싼 입력의 것에 표지만 더한다.
+    #[test]
+    fn with_client_takes_the_client_name_out_of_the_input() {
+        #[derive(Debug, Deserialize, schemars::JsonSchema)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct Strict {
+            project_id: String,
+        }
+        let read: WithClient<Planned<Strict>> = serde_json::from_value(json!({
+            "projectId": "p",
+            CLIENT_KEY: "e2e-m7c 0.1",
+            APPROVAL_KEY: {"hash": "sha256:1"},
+        }))
+        .unwrap();
+        assert_eq!(read.client.as_deref(), Some("e2e-m7c 0.1"));
+        assert_eq!(read.inner.params.project_id, "p");
+        assert!(read.inner.ticket.is_some());
+        for odd in [json!(1), json!(""), json!(null)] {
+            let read: WithClient<Strict> =
+                serde_json::from_value(json!({"projectId": "p", CLIENT_KEY: odd})).unwrap();
+            assert_eq!(read.client, None, "{odd}");
+        }
+        let long: WithClient<Strict> =
+            serde_json::from_value(json!({"projectId": "p", CLIENT_KEY: "가".repeat(500)}))
+                .unwrap();
+        assert_eq!(long.client.unwrap().chars().count(), CLIENT_CHARS);
+        let schema = schemars::schema_for!(WithClient<Planned<Strict>>);
+        assert_eq!(schema.get(CLIENT_MARK), Some(&json!(true)));
+        assert_eq!(schema.get(PLANNED_MARK), Some(&json!(true)));
     }
 
     #[test]

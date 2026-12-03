@@ -54269,6 +54269,7 @@
           "runId"
         ],
         "type": "object",
+        "x-pitwall-client": true,
         "x-pitwall-planned": true
       },
       "result": {
@@ -54552,6 +54553,7 @@
           "configId"
         ],
         "type": "object",
+        "x-pitwall-client": true,
         "x-pitwall-planned": true
       },
       "result": {

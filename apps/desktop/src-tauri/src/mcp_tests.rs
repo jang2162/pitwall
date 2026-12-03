@@ -889,6 +889,27 @@ impl ToolHost {
         ToolSession { client, cancel }
     }
 
+    /// [`Self::session`] 인데 클라이언트가 `initialize` 에 이 이름 · 버전을 댄다(clientInfo).
+    pub async fn session_as(&self, name: &str, version: &str) -> ToolSession {
+        use rmcp::model::{ClientCapabilities, ClientConfig, Implementation};
+        let (server_io, client_io) = tokio::io::duplex(256 * 1024);
+        let cancel = CancellationToken::new();
+        tokio::spawn(pw_mcp::serve(
+            Arc::clone(&self.services),
+            SessionRequest::default(),
+            tokio::io::split(server_io),
+            cancel.clone(),
+        ));
+        let client = ClientConfig::new(
+            ClientCapabilities::default(),
+            Implementation::new(name, version),
+        )
+        .serve(client_io)
+        .await
+        .expect("MCP 세션이 열리지 않았다");
+        ToolSession { client, cancel }
+    }
+
     /// [`Self::session`] 인데 클라이언트 이름이 CLI(`pitwall-cli`)다 — 세션이 CLI 호출로 본다(셋째 답이 「CLI 허용」).
     pub async fn cli_session(&self) -> ToolSession {
         use rmcp::model::{ClientCapabilities, ClientConfig, Implementation};

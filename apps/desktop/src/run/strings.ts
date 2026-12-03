@@ -7,6 +7,14 @@ import type { RunExit, RunState } from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../i18n/localization";
+import { agentLine } from "../mcp/agent-text";
+
+/**
+ * 실행을 띄운 에이전트의 클라이언트 이름(세션의 clientInfo — 에이전트가 정한 글이고 다른 머신의 Host 를 거쳐 온다): 승인 다이얼로그와
+ * 같은 규칙(`agentLine` — 보이지 않는 글자 · 줄바꿈은 표지, 길면 자름)으로 보인다(실기 3회차 O-14).
+ */
+const AGENT_NAME_CHARS = 60;
+const agentName = (client: string) => agentLine(client, AGENT_NAME_CHARS);
 
 export function runStrings(t: Translate) {
   return {
@@ -21,7 +29,9 @@ export function runStrings(t: Translate) {
         : t("run-exit-signal", { signal: exit.signal ?? "?" }),
     launchedByWindow: t("run-launched-by-window"),
     launchedByAgent: (client: string | null) =>
-      t("run-launched-by-agent", { client: client ?? t("run-agent-unknown") }),
+      t("run-launched-by-agent", {
+        client: client === null ? t("run-agent-unknown") : agentName(client),
+      }),
     startedAt: (time: string) => t("run-started-at", { time }),
     closeTab: (name: string) => t("run-close-tab", { name }),
     toolbar: {
@@ -90,7 +100,9 @@ export function runStrings(t: Translate) {
       body: t("run-close-body"),
       human: t("run-close-human"),
       agent: (client: string | null) =>
-        t("run-close-agent", { client: client ?? t("run-agent-unknown") }),
+        t("run-close-agent", {
+          client: client === null ? t("run-agent-unknown") : agentName(client),
+        }),
       confirm: t("run-close-confirm"),
       cancel: t("run-close-cancel"),
     },
