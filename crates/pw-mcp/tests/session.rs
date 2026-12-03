@@ -1004,8 +1004,8 @@ async fn a_tilde_worktree_reaches_this_host_expanded_once() {
     let (f, _) = fixture_with_test_tools();
     let (client, _, cancel) = f
         .connect(SessionRequest {
-            project: Some(f.projects[0].clone()),
-            cwd: None,
+            project: None,
+            cwd: Some(f.work("alpha")),
         })
         .await;
     let echoed = call(&client, "mcptest_echo", json!({ "worktree": "~/work/wt" })).await;
