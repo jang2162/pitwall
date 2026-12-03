@@ -18,17 +18,12 @@ pub const SETTINGS_KEY: &str = "terminal.shell";
 
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 셸은 실행할 명령이라 전역에만 있고 에이전트가 쓰지 못한다.
 pw_core::setting_keys! {
-    pw_core::config::keys::SettingKey {
-        key: SETTINGS_KEY,
-        kind: pw_core::config::keys::KeyKind::TextList,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "터미널에 띄울 셸의 argv. 없으면 $SHELL -l (Windows 는 pwsh, 없으면 powershell)",
-        en: "Argv of the shell a terminal runs. Without it $SHELL -l (pwsh or else powershell on Windows)",
-        secret: false,
-        agent_writable: false,
-    },
+    pw_core::config::keys::SettingKey::new(
+        SETTINGS_KEY,
+        pw_core::config::keys::KeyKind::TextList,
+        "터미널에 띄울 셸의 argv. 없으면 $SHELL -l (Windows 는 pwsh, 없으면 powershell)",
+        "Argv of the shell a terminal runs. Without it $SHELL -l (pwsh or else powershell on Windows)",
+    ),
 }
 
 /// 런타임 환경 위에 덮는 변수.

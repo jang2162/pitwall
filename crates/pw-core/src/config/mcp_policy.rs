@@ -43,39 +43,32 @@ pub const APPROVAL_TIMEOUT_RANGE: (i64, i64) = (1, 86_400);
 
 // 설정 키 표(`super::keys`, 19-v1-plan V1-20). MCP 정책은 사람의 것이라 에이전트가 쓰지 못한다(05 「프로젝트」 의 `settings_set`).
 crate::setting_keys! {
-    super::keys::SettingKey {
-        key: "mcp.auto_approve",
-        kind: super::keys::KeyKind::ChoiceList(&["read", "write", "exec"]),
-        default: super::keys::KeyDefault::List(&[]),
-        scope: super::keys::KeyScope::Both,
-        layers: super::keys::KeyLayers::Any,
-        ko: "묻지 않고 허용하는 툴 등급. dangerous 는 넣을 수 없다. 커밋되는 공유 설정은 좁히기만 한다",
-        en: "Tool tiers allowed without asking. dangerous cannot be listed. The committed shared settings only narrow it",
-        secret: false,
-        agent_writable: false,
-    },
-    super::keys::SettingKey {
-        key: "mcp.policy.approval_timeout_secs",
-        kind: super::keys::KeyKind::Int { min: APPROVAL_TIMEOUT_RANGE.0, max: APPROVAL_TIMEOUT_RANGE.1 },
-        default: super::keys::KeyDefault::Int(300),
-        scope: super::keys::KeyScope::Both,
-        layers: super::keys::KeyLayers::Personal,
-        ko: "에이전트 툴 승인을 기다리는 시간(초)",
-        en: "Seconds to wait for a person to answer an agent tool approval",
-        secret: false,
-        agent_writable: false,
-    },
-    super::keys::SettingKey {
-        key: "mcp.policy.production",
-        kind: super::keys::KeyKind::Choice(&["block", "ask"]),
-        default: super::keys::KeyDefault::Text("block"),
-        scope: super::keys::KeyScope::Both,
-        layers: super::keys::KeyLayers::Personal,
-        ko: "프로덕션 표지가 있는 DB 에 대한 에이전트 툴: block 은 막고, ask 는 사람이 연 연결이면 호출마다 묻는다",
-        en: "Agent tools on a database marked production: block refuses them, ask asks on every call when a person opened the connection",
-        secret: false,
-        agent_writable: false,
-    },
+    super::keys::SettingKey::new(
+        "mcp.auto_approve",
+        super::keys::KeyKind::ChoiceList(&["read", "write", "exec"]),
+        "묻지 않고 허용하는 툴 등급. dangerous 는 넣을 수 없다. 커밋되는 공유 설정은 좁히기만 한다",
+        "Tool tiers allowed without asking. dangerous cannot be listed. The committed shared settings only narrow it",
+    )
+    .default_value(super::keys::KeyDefault::List(&[]))
+    .scope(super::keys::KeyScope::Both),
+    super::keys::SettingKey::new(
+        "mcp.policy.approval_timeout_secs",
+        super::keys::KeyKind::Int { min: APPROVAL_TIMEOUT_RANGE.0, max: APPROVAL_TIMEOUT_RANGE.1 },
+        "에이전트 툴 승인을 기다리는 시간(초)",
+        "Seconds to wait for a person to answer an agent tool approval",
+    )
+    .default_value(super::keys::KeyDefault::Int(300))
+    .scope(super::keys::KeyScope::Both)
+    .layers(super::keys::KeyLayers::Personal),
+    super::keys::SettingKey::new(
+        "mcp.policy.production",
+        super::keys::KeyKind::Choice(&["block", "ask"]),
+        "프로덕션 표지가 있는 DB 에 대한 에이전트 툴: block 은 막고, ask 는 사람이 연 연결이면 호출마다 묻는다",
+        "Agent tools on a database marked production: block refuses them, ask asks on every call when a person opened the connection",
+    )
+    .default_value(super::keys::KeyDefault::Text("block"))
+    .scope(super::keys::KeyScope::Both)
+    .layers(super::keys::KeyLayers::Personal),
 }
 
 /// `[mcp.policy] production` — 프로덕션 표지가 있는 DB 대상에 대한 에이전트 툴의 정책.

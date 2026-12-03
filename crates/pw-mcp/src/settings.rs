@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::audit::{self, DEFAULT_RETENTION_DAYS};
-use pw_core::config::keys::{KeyDefault, KeyKind, KeyLayers, KeyScope, SettingKey};
+use pw_core::config::keys::{KeyDefault, KeyKind, KeyScope, SettingKey};
 
 use crate::catalog::GROUPS;
 use crate::exposure::{Exposure, KEY, Preset};
@@ -41,72 +41,49 @@ pub const MAX_RETENTION_DAYS: u32 = 3650;
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). MCP 노출 · 감사 · HTTP 는 사람의 권한이라 에이전트가 쓰지 못한다(05 「프로젝트」 의
 // `settings_set`). 기본값 · 범위는 읽는 함수와 같아야 한다 — 시험 `the_settings_key_table_matches_the_readers` 가 대조한다.
 pw_core::setting_keys! {
-    SettingKey {
-        key: "mcp.preset",
-        kind: KeyKind::Choice(&["read-only", "standard", "full"]),
-        default: KeyDefault::Text("standard"),
-        scope: KeyScope::Both,
-        layers: KeyLayers::Any,
-        ko: "툴 노출 프리셋: read-only 는 읽기, standard 는 읽기 · 쓰기, full 은 전부. 커밋되는 공유 설정은 좁히기만 한다",
-        en: "Tool exposure preset: read-only exposes read tools, standard read and write, full everything. The committed shared settings only narrow it",
-        secret: false,
-        agent_writable: false,
-    },
-    SettingKey {
-        key: "mcp.tools.*",
-        kind: KeyKind::Bool,
-        default: KeyDefault::None,
-        scope: KeyScope::Both,
-        layers: KeyLayers::Any,
-        ko: "툴 하나(이름 또는 glob)를 켜거나 끈다. 없으면 그룹 · 프리셋을 따른다",
-        en: "Turns one tool (a name or a glob) on or off. Without it the group and preset decide",
-        secret: false,
-        agent_writable: false,
-    },
-    SettingKey {
-        key: "mcp.groups.*",
-        kind: KeyKind::Bool,
-        default: KeyDefault::None,
-        scope: KeyScope::Both,
-        layers: KeyLayers::Any,
-        ko: "툴 그룹(project · run · debug · db · git · code · open_with 등)을 켜거나 끈다. 없으면 프리셋을 따른다",
-        en: "Turns a tool group (project, run, debug, db, git, code, open_with and so on) on or off. Without it the preset decides",
-        secret: false,
-        agent_writable: false,
-    },
-    SettingKey {
-        key: "mcp.audit.retention_days",
-        kind: KeyKind::Int { min: 0, max: 3650 },
-        default: KeyDefault::Int(90),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "MCP 감사 로그를 남겨 두는 날 수. 0 은 지우지 않는다",
-        en: "Days to keep the MCP audit log. 0 keeps it forever",
-        secret: false,
-        agent_writable: false,
-    },
-    SettingKey {
-        key: "mcp.http.enabled",
-        kind: KeyKind::Bool,
-        default: KeyDefault::Bool(false),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "MCP Streamable HTTP 엔드포인트(127.0.0.1, Bearer 토큰)를 켠다",
-        en: "Turns on the MCP Streamable HTTP endpoint (127.0.0.1, bearer token)",
-        secret: false,
-        agent_writable: false,
-    },
-    SettingKey {
-        key: "mcp.http.port",
-        kind: KeyKind::Int { min: 1, max: 65_535 },
-        default: KeyDefault::Int(7425),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "MCP HTTP 엔드포인트의 포트. 없으면 데스크톱 7425 · Relay 7426",
-        en: "Port of the MCP HTTP endpoint. Without it the desktop uses 7425 and a Relay 7426",
-        secret: false,
-        agent_writable: false,
-    },
+    SettingKey::new(
+        "mcp.preset",
+        KeyKind::Choice(&["read-only", "standard", "full"]),
+        "툴 노출 프리셋: read-only 는 읽기, standard 는 읽기 · 쓰기, full 은 전부. 커밋되는 공유 설정은 좁히기만 한다",
+        "Tool exposure preset: read-only exposes read tools, standard read and write, full everything. The committed shared settings only narrow it",
+    )
+    .default_value(KeyDefault::Text("standard"))
+    .scope(KeyScope::Both),
+    SettingKey::new(
+        "mcp.tools.*",
+        KeyKind::Bool,
+        "툴 하나(이름 또는 glob)를 켜거나 끈다. 없으면 그룹 · 프리셋을 따른다",
+        "Turns one tool (a name or a glob) on or off. Without it the group and preset decide",
+    )
+    .scope(KeyScope::Both),
+    SettingKey::new(
+        "mcp.groups.*",
+        KeyKind::Bool,
+        "툴 그룹(project · run · debug · db · git · code · open_with 등)을 켜거나 끈다. 없으면 프리셋을 따른다",
+        "Turns a tool group (project, run, debug, db, git, code, open_with and so on) on or off. Without it the preset decides",
+    )
+    .scope(KeyScope::Both),
+    SettingKey::new(
+        "mcp.audit.retention_days",
+        KeyKind::Int { min: 0, max: 3650 },
+        "MCP 감사 로그를 남겨 두는 날 수. 0 은 지우지 않는다",
+        "Days to keep the MCP audit log. 0 keeps it forever",
+    )
+    .default_value(KeyDefault::Int(90)),
+    SettingKey::new(
+        "mcp.http.enabled",
+        KeyKind::Bool,
+        "MCP Streamable HTTP 엔드포인트(127.0.0.1, Bearer 토큰)를 켠다",
+        "Turns on the MCP Streamable HTTP endpoint (127.0.0.1, bearer token)",
+    )
+    .default_value(KeyDefault::Bool(false)),
+    SettingKey::new(
+        "mcp.http.port",
+        KeyKind::Int { min: 1, max: 65_535 },
+        "MCP HTTP 엔드포인트의 포트. 없으면 데스크톱 7425 · Relay 7426",
+        "Port of the MCP HTTP endpoint. Without it the desktop uses 7425 and a Relay 7426",
+    )
+    .default_value(KeyDefault::Int(7425)),
 }
 
 /// 설정 파일 종류(`settings.toml` 이 부르는 이름 — `pw_core::config::write`).

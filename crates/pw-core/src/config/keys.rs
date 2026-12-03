@@ -23,6 +23,10 @@ use serde_json::Value;
 pub use pw_rpc::__private::inventory as __inventory;
 
 /// 표의 한 줄. 기능 크레이트가 [`setting_keys!`] 로 등록한다.
+///
+/// 줄은 [`SettingKey::new`] 에서 시작해 기본값과 다른 칸만 고친다(const 빌더). 칸을 더할 때는 `new` 가 기본값을 주므로 이미
+/// 등록된 줄을 고치지 않는다. `new` 의 기본: 기본값 없음 · 전역에만 · 레이어 무관 · 비밀 아님 · **에이전트가 쓰지 못함**(쓸 수
+/// 있는 키가 [`Self::agent_writable`] 로 밝힌다) · 동기화함.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SettingKey {
     /// 점으로 이은 키(`db.grid_max_rows`, `lsp.*.enabled`). `*` 마디는 아무 이름 하나.
@@ -38,6 +42,73 @@ pub struct SettingKey {
     pub secret: bool,
     /// 에이전트(`settings_set`)가 쓸 수 있는가(모듈 문서).
     pub agent_writable: bool,
+    /// 기기 사이 설정 동기화(19-v1-plan V1-28 · D89)에 싣는가. 비밀과 기기 고유 값(`settings.local.toml` 에 둘 것)은 싣지 않는다.
+    pub sync: KeySync,
+}
+
+impl SettingKey {
+    /// 줄의 시작 — 나머지 칸은 기본값(타입 문서).
+    pub const fn new(key: &'static str, kind: KeyKind, ko: &'static str, en: &'static str) -> Self {
+        Self {
+            key,
+            kind,
+            default: KeyDefault::None,
+            scope: KeyScope::Global,
+            layers: KeyLayers::Any,
+            ko,
+            en,
+            secret: false,
+            agent_writable: false,
+            sync: KeySync::Synced,
+        }
+    }
+
+    /// 키가 없을 때 기능이 쓰는 값.
+    pub const fn default_value(mut self, default: KeyDefault) -> Self {
+        self.default = default;
+        self
+    }
+
+    pub const fn scope(mut self, scope: KeyScope) -> Self {
+        self.scope = scope;
+        self
+    }
+
+    pub const fn layers(mut self, layers: KeyLayers) -> Self {
+        self.layers = layers;
+        self
+    }
+
+    /// 에이전트가 `settings_set` 으로 쓸 수 있다.
+    pub const fn agent_writable(mut self) -> Self {
+        self.agent_writable = true;
+        self
+    }
+
+    /// 값이 비밀이다 — 에이전트가 쓰지 못하고 동기화하지 않는다.
+    pub const fn secret(mut self) -> Self {
+        self.secret = true;
+        self.agent_writable = false;
+        self.sync = KeySync::NotSynced;
+        self
+    }
+
+    /// 기기마다 다른 값이다(`settings.local.toml` 에 둘 것) — 동기화하지 않는다.
+    pub const fn machine_local(mut self) -> Self {
+        self.sync = KeySync::NotSynced;
+        self
+    }
+}
+
+/// 설정 동기화에 싣는가.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum KeySync {
+    Synced,
+    /// 비밀 · 기기 고유 값.
+    NotSynced,
 }
 
 pw_rpc::__private::inventory::collect!(SettingKey);
@@ -46,7 +117,9 @@ pw_rpc::__private::inventory::collect!(SettingKey);
 ///
 /// ```ignore
 /// pw_core::setting_keys! {
-///     SettingKey { key: "db.grid_max_rows", kind: KeyKind::Int { min: 1, max: 1_000_000 }, .. },
+///     SettingKey::new("db.grid_max_rows", KeyKind::Int { min: 1, max: 1_000_000 }, "…", "…")
+///         .default_value(KeyDefault::Int(100_000))
+///         .agent_writable(),
 /// }
 /// ```
 #[macro_export]
@@ -273,6 +346,7 @@ pub struct SettingKeyInfo {
     pub description: KeyDescription,
     pub secret: bool,
     pub agent_writable: bool,
+    pub sync: KeySync,
 }
 
 impl From<&SettingKey> for SettingKeyInfo {
@@ -289,6 +363,7 @@ impl From<&SettingKey> for SettingKeyInfo {
             },
             secret: k.secret,
             agent_writable: k.agent_writable,
+            sync: k.sync,
         }
     }
 }

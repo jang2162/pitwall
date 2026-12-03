@@ -133,17 +133,14 @@ pub const DEFAULT_IDLE_SHUTDOWN_MINUTES: u64 = 10;
 
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 읽기는 0 이상을 다 받는다 — 표는 하루 안으로 묶는다.
 pw_core::setting_keys! {
-    pw_core::config::keys::SettingKey {
-        key: "lsp.idle_shutdown_minutes",
-        kind: pw_core::config::keys::KeyKind::Int { min: 0, max: 1440 },
-        default: pw_core::config::keys::KeyDefault::Int(10),
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "마지막 문서를 닫은 뒤 언어 서버를 끝내기까지(분)",
-        en: "Minutes a language server keeps running after its last document closes",
-        secret: false,
-        agent_writable: true,
-    },
+    pw_core::config::keys::SettingKey::new(
+        "lsp.idle_shutdown_minutes",
+        pw_core::config::keys::KeyKind::Int { min: 0, max: 1440 },
+        "마지막 문서를 닫은 뒤 언어 서버를 끝내기까지(분)",
+        "Minutes a language server keeps running after its last document closes",
+    )
+    .default_value(pw_core::config::keys::KeyDefault::Int(10))
+    .agent_writable(),
 }
 
 /// Host 를 만든 뒤에 붙이는 것.

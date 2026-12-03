@@ -46,17 +46,12 @@ pub const SETTINGS_KEY: &str = "git.path";
 
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 실행 파일을 정하는 키라 에이전트가 쓰지 못한다(05 「프로젝트」).
 pw_core::setting_keys! {
-    pw_core::config::keys::SettingKey {
-        key: SETTINGS_KEY,
-        kind: pw_core::config::keys::KeyKind::Text,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "git 실행 파일. 없으면 로그인 셸 PATH 의 git",
-        en: "The git executable. Without it, git on the login shell PATH",
-        secret: false,
-        agent_writable: false,
-    },
+    pw_core::config::keys::SettingKey::new(
+        SETTINGS_KEY,
+        pw_core::config::keys::KeyKind::Text,
+        "git 실행 파일. 없으면 로그인 셸 PATH 의 git",
+        "The git executable. Without it, git on the login shell PATH",
+    ),
 }
 
 /// 취소할 때 SIGTERM 뒤 SIGKILL 까지 기다리는 시간.

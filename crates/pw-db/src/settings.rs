@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use pw_core::config::ConfigStore;
-use pw_core::config::keys::{KeyDefault, KeyKind, KeyLayers, KeyScope, SettingKey};
+use pw_core::config::keys::{KeyDefault, KeyKind, KeyScope, SettingKey};
 use pw_db_types::CellLimit;
 use pw_rpc::{JsNumber, JsonValue, Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
@@ -129,83 +129,62 @@ impl DbSettingKey {
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 범위 · 기본값은 위의 판정과 같아야 한다 — 표는 값을 따로 적고 시험
 // `the_settings_key_table_matches_the_db_settings` 가 대조한다(한쪽만 바꾸면 실패한다). 전역에만 있고 에이전트가 쓸 수 있다(실행 파일 · 정책 · 비밀이 아니다).
 pw_core::setting_keys! {
-    SettingKey {
-        key: crate::session::GRID_MAX_ROWS_KEY,
-        kind: KeyKind::Int { min: 1, max: 1_000_000 },
-        default: KeyDefault::Int(100_000),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "DB 결과 그리드가 들고 있는 행의 상한",
-        en: "Most rows a database result grid holds",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: crate::session::GRID_MAX_BYTES_KEY,
-        kind: KeyKind::Int { min: MIB, max: 256 * MIB },
-        default: KeyDefault::Int(64 * MIB),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "DB 결과 그리드가 들고 있는 셀 바이트 합의 상한",
-        en: "Most cell bytes a database result grid holds",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "db.cell_max_bytes",
-        kind: KeyKind::Int { min: 1024, max: 16 * MIB },
-        default: KeyDefault::Int(MIB),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "셀 하나의 상한(넘는 값은 잘려 온다, 바이트)",
-        en: "Largest single cell in bytes; longer values arrive cut",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "db.redis_response_timeout",
-        kind: KeyKind::Int { min: 1, max: 600 },
-        default: KeyDefault::Int(30),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "Redis 응답을 기다리는 시간(초)",
-        en: "Seconds to wait for a Redis reply",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "db.redis_key_separator",
-        kind: KeyKind::Text,
-        default: KeyDefault::Text(":"),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "Redis 키 트리의 구분자 처음 값(1 ~ 8 글자, 공백 · 제어 문자 없이)",
-        en: "Initial separator of the Redis key tree (1 to 8 characters, no whitespace or control characters)",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "db.connect_timeout",
-        kind: KeyKind::Int { min: 1, max: 600 },
-        default: KeyDefault::Int(10),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "연결 설정에 connect_timeout 이 없을 때의 연결 타임아웃(초)",
-        en: "Connect timeout in seconds when a connection sets no connect_timeout",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: crate::session::UNATTENDED_MINUTES_KEY,
-        kind: KeyKind::Int { min: 1, max: UNATTENDED_MINUTES_MAX },
-        default: KeyDefault::Int(10),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "창이 닫힌 뒤 열린 트랜잭션을 남겨 두는 시간(분). 지나면 롤백한다",
-        en: "Minutes an open transaction is kept after its window closes; then it is rolled back",
-        secret: false,
-        agent_writable: true,
-    },
+    SettingKey::new(
+        crate::session::GRID_MAX_ROWS_KEY,
+        KeyKind::Int { min: 1, max: 1_000_000 },
+        "DB 결과 그리드가 들고 있는 행의 상한",
+        "Most rows a database result grid holds",
+    )
+    .default_value(KeyDefault::Int(100_000))
+    .agent_writable(),
+    SettingKey::new(
+        crate::session::GRID_MAX_BYTES_KEY,
+        KeyKind::Int { min: MIB, max: 256 * MIB },
+        "DB 결과 그리드가 들고 있는 셀 바이트 합의 상한",
+        "Most cell bytes a database result grid holds",
+    )
+    .default_value(KeyDefault::Int(64 * MIB))
+    .agent_writable(),
+    SettingKey::new(
+        "db.cell_max_bytes",
+        KeyKind::Int { min: 1024, max: 16 * MIB },
+        "셀 하나의 상한(넘는 값은 잘려 온다, 바이트)",
+        "Largest single cell in bytes; longer values arrive cut",
+    )
+    .default_value(KeyDefault::Int(MIB))
+    .agent_writable(),
+    SettingKey::new(
+        "db.redis_response_timeout",
+        KeyKind::Int { min: 1, max: 600 },
+        "Redis 응답을 기다리는 시간(초)",
+        "Seconds to wait for a Redis reply",
+    )
+    .default_value(KeyDefault::Int(30))
+    .agent_writable(),
+    SettingKey::new(
+        "db.redis_key_separator",
+        KeyKind::Text,
+        "Redis 키 트리의 구분자 처음 값(1 ~ 8 글자, 공백 · 제어 문자 없이)",
+        "Initial separator of the Redis key tree (1 to 8 characters, no whitespace or control characters)",
+    )
+    .default_value(KeyDefault::Text(":"))
+    .agent_writable(),
+    SettingKey::new(
+        "db.connect_timeout",
+        KeyKind::Int { min: 1, max: 600 },
+        "연결 설정에 connect_timeout 이 없을 때의 연결 타임아웃(초)",
+        "Connect timeout in seconds when a connection sets no connect_timeout",
+    )
+    .default_value(KeyDefault::Int(10))
+    .agent_writable(),
+    SettingKey::new(
+        crate::session::UNATTENDED_MINUTES_KEY,
+        KeyKind::Int { min: 1, max: UNATTENDED_MINUTES_MAX },
+        "창이 닫힌 뒤 열린 트랜잭션을 남겨 두는 시간(분). 지나면 롤백한다",
+        "Minutes an open transaction is kept after its window closes; then it is rolled back",
+    )
+    .default_value(KeyDefault::Int(10))
+    .agent_writable(),
 }
 
 /// `[db] unattended_transaction_minutes` 의 표 상한(하루). 읽기(`crate::session`)는 1 이상을 다 받는다 — 표는 화면 · 에이전트가

@@ -26,61 +26,38 @@ pub const SETTINGS_KEY: &str = "open_with";
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 프로젝트 설정은 기본 도구를 고르기만 한다 — 도구의 정의(명령)는 전역에만 있고
 // 실행 파일을 정하는 키라 에이전트가 쓰지 못한다(05 「프로젝트」).
 pw_core::setting_keys! {
-    pw_core::config::keys::SettingKey {
-        key: "open_with.default",
-        kind: pw_core::config::keys::KeyKind::Text,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Both,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "기본 외부 도구(⌘⌥E)의 id. 없으면 「다음에서 열기」 팝업",
-        en: "Id of the default external tool (Cmd+Opt+E). Without it the Open With popup opens",
-        secret: false,
-        agent_writable: true,
-    },
-    pw_core::config::keys::SettingKey {
-        key: "open_with.tools.*.label",
-        kind: pw_core::config::keys::KeyKind::Text,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "외부 도구의 이름. 새 도구에는 있어야 한다",
-        en: "Name of an external tool. A new tool needs one",
-        secret: false,
-        agent_writable: false,
-    },
-    pw_core::config::keys::SettingKey {
-        key: "open_with.tools.*.command",
-        kind: pw_core::config::keys::KeyKind::TextList,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "폴더를 여는 명령의 argv({project_root} 등). 새 도구에는 있어야 한다",
-        en: "Argv that opens a folder ({project_root} and so on). A new tool needs one",
-        secret: false,
-        agent_writable: false,
-    },
-    pw_core::config::keys::SettingKey {
-        key: "open_with.tools.*.file_command",
-        kind: pw_core::config::keys::KeyKind::TextList,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "파일을 여는 명령의 argv({file} · {line} 등)",
-        en: "Argv that opens a file ({file}, {line} and so on)",
-        secret: false,
-        agent_writable: false,
-    },
-    pw_core::config::keys::SettingKey {
-        key: "open_with.tools.*.platforms",
-        kind: pw_core::config::keys::KeyKind::ChoiceList(&["macos", "linux", "windows"]),
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "도구를 쓰는 OS",
-        en: "Operating systems the tool runs on",
-        secret: false,
-        agent_writable: false,
-    },
+    pw_core::config::keys::SettingKey::new(
+        "open_with.default",
+        pw_core::config::keys::KeyKind::Text,
+        "기본 외부 도구(⌘⌥E)의 id. 없으면 「다음에서 열기」 팝업",
+        "Id of the default external tool (Cmd+Opt+E). Without it the Open With popup opens",
+    )
+    .scope(pw_core::config::keys::KeyScope::Both)
+    .agent_writable(),
+    pw_core::config::keys::SettingKey::new(
+        "open_with.tools.*.label",
+        pw_core::config::keys::KeyKind::Text,
+        "외부 도구의 이름. 새 도구에는 있어야 한다",
+        "Name of an external tool. A new tool needs one",
+    ),
+    pw_core::config::keys::SettingKey::new(
+        "open_with.tools.*.command",
+        pw_core::config::keys::KeyKind::TextList,
+        "폴더를 여는 명령의 argv({project_root} 등). 새 도구에는 있어야 한다",
+        "Argv that opens a folder ({project_root} and so on). A new tool needs one",
+    ),
+    pw_core::config::keys::SettingKey::new(
+        "open_with.tools.*.file_command",
+        pw_core::config::keys::KeyKind::TextList,
+        "파일을 여는 명령의 argv({file} · {line} 등)",
+        "Argv that opens a file ({file}, {line} and so on)",
+    ),
+    pw_core::config::keys::SettingKey::new(
+        "open_with.tools.*.platforms",
+        pw_core::config::keys::KeyKind::ChoiceList(&["macos", "linux", "windows"]),
+        "도구를 쓰는 OS",
+        "Operating systems the tool runs on",
+    ),
 }
 
 /// 실행할 수 있는(또는 문제를 알릴) 도구 하나.

@@ -1609,6 +1609,22 @@
               }
             ]
           },
+          "KeySync": {
+            "description": "설정 동기화에 싣는가.",
+            "oneOf": [
+              {
+                "enum": [
+                  "synced"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notSynced",
+                "description": "비밀 · 기기 고유 값.",
+                "type": "string"
+              }
+            ]
+          },
           "SettingKeyInfo": {
             "description": "`config.keys` 의 한 줄.",
             "properties": {
@@ -1633,6 +1649,9 @@
               "secret": {
                 "type": "boolean"
               },
+              "sync": {
+                "$ref": "#/$defs/KeySync"
+              },
               "type": {
                 "$ref": "#/$defs/KeyKindInfo"
               }
@@ -1645,7 +1664,8 @@
               "layers",
               "description",
               "secret",
-              "agentWritable"
+              "agentWritable",
+              "sync"
             ],
             "type": "object"
           }

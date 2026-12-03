@@ -31,50 +31,36 @@ pub const DAP_SETTINGS_KEY: &str = "dap";
 
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 실행 파일 · 인자 · 환경은 에이전트가 쓰지 못한다(05 「프로젝트」).
 pw_core::setting_keys! {
-    pw_core::config::keys::SettingKey {
-        key: "dap.*.enabled",
-        kind: pw_core::config::keys::KeyKind::Bool,
-        default: pw_core::config::keys::KeyDefault::Bool(true),
-        scope: pw_core::config::keys::KeyScope::Both,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "false 면 그 디버그 어댑터를 쓰지 않는다",
-        en: "When false the debug adapter is not used",
-        secret: false,
-        agent_writable: true,
-    },
-    pw_core::config::keys::SettingKey {
-        key: "dap.*.path",
-        kind: pw_core::config::keys::KeyKind::Text,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Both,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "디버그 어댑터 실행 파일. 없으면 언어 서버와 같은 순서로 찾는다",
-        en: "Debug adapter executable. Without it, found in the same order as a language server",
-        secret: false,
-        agent_writable: false,
-    },
-    pw_core::config::keys::SettingKey {
-        key: "dap.*.args",
-        kind: pw_core::config::keys::KeyKind::TextList,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Both,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "정의의 인자를 통째로 바꾼다",
-        en: "Replaces the arguments of the definition",
-        secret: false,
-        agent_writable: false,
-    },
-    pw_core::config::keys::SettingKey {
-        key: "dap.*.env",
-        kind: pw_core::config::keys::KeyKind::TextMap,
-        default: pw_core::config::keys::KeyDefault::None,
-        scope: pw_core::config::keys::KeyScope::Both,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "변수마다 정의의 환경 위에 덮는다",
-        en: "Laid over the definition environment, variable by variable",
-        secret: false,
-        agent_writable: false,
-    },
+    pw_core::config::keys::SettingKey::new(
+        "dap.*.enabled",
+        pw_core::config::keys::KeyKind::Bool,
+        "false 면 그 디버그 어댑터를 쓰지 않는다",
+        "When false the debug adapter is not used",
+    )
+    .default_value(pw_core::config::keys::KeyDefault::Bool(true))
+    .scope(pw_core::config::keys::KeyScope::Both)
+    .agent_writable(),
+    pw_core::config::keys::SettingKey::new(
+        "dap.*.path",
+        pw_core::config::keys::KeyKind::Text,
+        "디버그 어댑터 실행 파일. 없으면 언어 서버와 같은 순서로 찾는다",
+        "Debug adapter executable. Without it, found in the same order as a language server",
+    )
+    .scope(pw_core::config::keys::KeyScope::Both),
+    pw_core::config::keys::SettingKey::new(
+        "dap.*.args",
+        pw_core::config::keys::KeyKind::TextList,
+        "정의의 인자를 통째로 바꾼다",
+        "Replaces the arguments of the definition",
+    )
+    .scope(pw_core::config::keys::KeyScope::Both),
+    pw_core::config::keys::SettingKey::new(
+        "dap.*.env",
+        pw_core::config::keys::KeyKind::TextMap,
+        "변수마다 정의의 환경 위에 덮는다",
+        "Laid over the definition environment, variable by variable",
+    )
+    .scope(pw_core::config::keys::KeyScope::Both),
 }
 
 /// `[dap.<id>]` 가 받는 키. 나머지(언어 서버의 키 포함)는 경고하고 버린다.

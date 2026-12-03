@@ -13,17 +13,14 @@ pub const FALLBACK: &str = "en";
 
 // 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20).
 pw_core::setting_keys! {
-    pw_core::config::keys::SettingKey {
-        key: LANGUAGE_KEY,
-        kind: pw_core::config::keys::KeyKind::Text,
-        default: pw_core::config::keys::KeyDefault::Text("system"),
-        scope: pw_core::config::keys::KeyScope::Global,
-        layers: pw_core::config::keys::KeyLayers::Any,
-        ko: "UI 언어: system(OS 언어를 따른다) 또는 BCP 47 태그(ko, en 등)",
-        en: "UI language: system (follows the OS) or a BCP 47 tag such as ko or en",
-        secret: false,
-        agent_writable: true,
-    },
+    pw_core::config::keys::SettingKey::new(
+        LANGUAGE_KEY,
+        pw_core::config::keys::KeyKind::Text,
+        "UI 언어: system(OS 언어를 따른다) 또는 BCP 47 태그(ko, en 등)",
+        "UI language: system (follows the OS) or a BCP 47 tag such as ko or en",
+    )
+    .default_value(pw_core::config::keys::KeyDefault::Text("system"))
+    .agent_writable(),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

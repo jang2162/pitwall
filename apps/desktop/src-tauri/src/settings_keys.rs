@@ -10,61 +10,43 @@ use pw_core::config::keys::{KeyDefault, KeyKind, KeyLayers, KeyScope, SettingKey
 const FONT_SIZE: (i64, i64) = (6, 72);
 
 pw_core::setting_keys! {
-    SettingKey {
-        key: crate::update::CHANNEL_KEY,
-        kind: KeyKind::Choice(&["stable", "preview"]),
-        default: KeyDefault::Text("stable"),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "자동 업데이트 채널: stable 또는 preview",
-        en: "Automatic update channel: stable or preview",
-        secret: false,
-        agent_writable: false,
-    },
-    SettingKey {
-        key: crate::diag::CRASH_REPORTS_KEY,
-        kind: KeyKind::Bool,
-        default: KeyDefault::Bool(false),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "크래시 때 스택 · 버전 · OS 만 보낸다(경로 · 코드 · 비밀은 빼고, 보내기 전에 내용을 보인다)",
-        en: "On a crash, sends only the stack, version and OS (no paths, code or secrets; shown before sending)",
-        secret: false,
-        agent_writable: false,
-    },
-    SettingKey {
-        key: "editor.font_family",
-        kind: KeyKind::Text,
-        default: KeyDefault::None,
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "코드 글꼴(CSS font-family 값). 없으면 시스템 고정폭(SF Mono → Menlo → Consolas → DejaVu Sans Mono)",
-        en: "Code font (a CSS font-family value). Without it the system monospace font (SF Mono, Menlo, Consolas, DejaVu Sans Mono)",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "editor.font_size",
-        kind: KeyKind::Int { min: FONT_SIZE.0, max: FONT_SIZE.1 },
-        default: KeyDefault::Int(13),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "코드 글꼴 크기(px)",
-        en: "Code font size in pixels",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "lsp.lightbulb",
-        kind: KeyKind::Bool,
-        default: KeyDefault::Bool(true),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "커서 줄에 코드 액션이 있으면 거터에 전구를 둔다",
-        en: "Shows a light bulb in the gutter when the cursor line has code actions",
-        secret: false,
-        agent_writable: true,
-    },
+    SettingKey::new(
+        crate::update::CHANNEL_KEY,
+        KeyKind::Choice(&["stable", "preview"]),
+        "자동 업데이트 채널: stable 또는 preview",
+        "Automatic update channel: stable or preview",
+    )
+    .default_value(KeyDefault::Text("stable")),
+    SettingKey::new(
+        crate::diag::CRASH_REPORTS_KEY,
+        KeyKind::Bool,
+        "크래시 때 스택 · 버전 · OS 만 보낸다(경로 · 코드 · 비밀은 빼고, 보내기 전에 내용을 보인다)",
+        "On a crash, sends only the stack, version and OS (no paths, code or secrets; shown before sending)",
+    )
+    .default_value(KeyDefault::Bool(false)),
+    SettingKey::new(
+        "editor.font_family",
+        KeyKind::Text,
+        "코드 글꼴(CSS font-family 값). 없으면 시스템 고정폭(SF Mono → Menlo → Consolas → DejaVu Sans Mono)",
+        "Code font (a CSS font-family value). Without it the system monospace font (SF Mono, Menlo, Consolas, DejaVu Sans Mono)",
+    )
+    .agent_writable(),
+    SettingKey::new(
+        "editor.font_size",
+        KeyKind::Int { min: FONT_SIZE.0, max: FONT_SIZE.1 },
+        "코드 글꼴 크기(px)",
+        "Code font size in pixels",
+    )
+    .default_value(KeyDefault::Int(13))
+    .agent_writable(),
+    SettingKey::new(
+        "lsp.lightbulb",
+        KeyKind::Bool,
+        "커서 줄에 코드 액션이 있으면 거터에 전구를 둔다",
+        "Shows a light bulb in the gutter when the cursor line has code actions",
+    )
+    .default_value(KeyDefault::Bool(true))
+    .agent_writable(),
 }
 
 #[cfg(test)]
@@ -130,6 +112,11 @@ mod tests {
     #[test]
     fn the_linked_table_holds_every_section() {
         assert_eq!(keys::duplicates(), Vec::<&str>::new());
+        for row in keys::all() {
+            if row.secret {
+                assert_eq!(row.sync, keys::KeySync::NotSynced, "{}", row.key);
+            }
+        }
         for key in [
             "mcp.preset",
             "mcp.auto_approve",

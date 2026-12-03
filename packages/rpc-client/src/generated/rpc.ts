@@ -7531,6 +7531,11 @@ export type KeyScope =
 /**  둘 다 — 프로젝트가 전역을 덮는다. */
 "both";
 
+/**  설정 동기화에 싣는가. */
+export type KeySync = "synced" | 
+/**  비밀 · 기기 고유 값. */
+"notSynced";
+
 export type KeymapContributionKind = 
 /**  전체 키맵. 기본 키맵 대신 하나를 고른다. */
 "base" | 
@@ -11516,6 +11521,7 @@ export type SettingKeyInfo = {
 	description: KeyDescription,
 	secret: boolean,
 	agentWritable: boolean,
+	sync: KeySync,
 };
 
 /**  The layer a value came from. From the bottom (applied first): `builtin` → `global` → `shared` → `personal`. */

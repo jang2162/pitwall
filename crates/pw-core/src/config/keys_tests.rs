@@ -4,61 +4,53 @@ use super::*;
 
 // 시험용 키 — 이 시험 바이너리에만 링크된다(`set_tests` 도 쓴다).
 crate::setting_keys! {
-    SettingKey {
-        key: "sample.flag",
-        kind: KeyKind::Bool,
-        default: KeyDefault::Bool(false),
-        scope: KeyScope::Global,
-        layers: KeyLayers::Any,
-        ko: "시험",
-        en: "test",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "sample.count",
-        kind: KeyKind::Int { min: 1, max: 10 },
-        default: KeyDefault::Int(3),
-        scope: KeyScope::Both,
-        layers: KeyLayers::Any,
-        ko: "시험",
-        en: "test",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "sample.mine",
-        kind: KeyKind::Text,
-        default: KeyDefault::None,
-        scope: KeyScope::Project,
-        layers: KeyLayers::Personal,
-        ko: "시험",
-        en: "test",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "sample.*.on",
-        kind: KeyKind::Bool,
-        default: KeyDefault::Bool(true),
-        scope: KeyScope::Both,
-        layers: KeyLayers::Any,
-        ko: "시험",
-        en: "test",
-        secret: false,
-        agent_writable: true,
-    },
-    SettingKey {
-        key: "sample.count.on",
-        kind: KeyKind::Int { min: 0, max: 1 },
-        default: KeyDefault::None,
-        scope: KeyScope::Both,
-        layers: KeyLayers::Any,
-        ko: "시험",
-        en: "test",
-        secret: false,
-        agent_writable: true,
-    },
+    SettingKey::new("sample.api_token", KeyKind::Text, "시험", "test")
+        .scope(KeyScope::Both)
+        .secret(),
+    SettingKey::new("sample.machine", KeyKind::Text, "시험", "test").machine_local(),
+    SettingKey::new(
+        "sample.flag",
+        KeyKind::Bool,
+        "시험",
+        "test",
+    )
+    .default_value(KeyDefault::Bool(false))
+    .agent_writable(),
+    SettingKey::new(
+        "sample.count",
+        KeyKind::Int { min: 1, max: 10 },
+        "시험",
+        "test",
+    )
+    .default_value(KeyDefault::Int(3))
+    .scope(KeyScope::Both)
+    .agent_writable(),
+    SettingKey::new(
+        "sample.mine",
+        KeyKind::Text,
+        "시험",
+        "test",
+    )
+    .scope(KeyScope::Project)
+    .layers(KeyLayers::Personal)
+    .agent_writable(),
+    SettingKey::new(
+        "sample.*.on",
+        KeyKind::Bool,
+        "시험",
+        "test",
+    )
+    .default_value(KeyDefault::Bool(true))
+    .scope(KeyScope::Both)
+    .agent_writable(),
+    SettingKey::new(
+        "sample.count.on",
+        KeyKind::Int { min: 0, max: 1 },
+        "시험",
+        "test",
+    )
+    .scope(KeyScope::Both)
+    .agent_writable(),
 }
 
 fn path(key: &str) -> Vec<String> {
@@ -190,6 +182,10 @@ fn the_table_is_consistent() {
     assert_eq!(duplicates(), Vec::<&str>::new());
     for def in all() {
         assert!(!(def.secret && def.agent_writable), "{}", def.key);
+        // 비밀은 동기화에 싣지 않는다(19-v1-plan V1-28 — 비밀은 키체인, 기기 사이로 나르지 않는다).
+        if def.secret {
+            assert_eq!(def.sync, KeySync::NotSynced, "{}", def.key);
+        }
         if let Some(default) = def.default.to_json() {
             check_value(def.kind, &default)
                 .unwrap_or_else(|e| panic!("{}: default {default}: {e:?}", def.key));
@@ -204,4 +200,23 @@ fn the_table_is_consistent() {
     ] {
         assert!(!find_key(key).unwrap().agent_writable, "{key}");
     }
+}
+
+/// 새 줄의 기본 칸과, 비밀 · 기기 고유 표시가 동기화를 끈다.
+#[test]
+fn a_new_row_takes_the_defaults_and_secret_rows_are_not_synced() {
+    let row = SettingKey::new("a.b", KeyKind::Bool, "ko", "en");
+    assert_eq!(row.default, KeyDefault::None);
+    assert_eq!(row.scope, KeyScope::Global);
+    assert_eq!(row.layers, KeyLayers::Any);
+    assert!(!row.secret && !row.agent_writable);
+    assert_eq!(row.sync, KeySync::Synced);
+    let secret = row.agent_writable().secret();
+    assert!(secret.secret && !secret.agent_writable);
+    assert_eq!(secret.sync, KeySync::NotSynced);
+    assert_eq!(row.machine_local().sync, KeySync::NotSynced);
+    let token = find_key("sample.api_token").unwrap();
+    assert_eq!((token.secret, token.sync), (true, KeySync::NotSynced));
+    assert_eq!(find_key("sample.machine").unwrap().sync, KeySync::NotSynced);
+    assert_eq!(find_key("sample.flag").unwrap().sync, KeySync::Synced);
 }
