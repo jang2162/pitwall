@@ -19,7 +19,14 @@ tokio = { workspace = true, features = ["rt", "sync", "macros"] }
 tokio-util = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "macros", "time", "test-util"] }
+tokio = { workspace = true, features = [
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "macros",
+  "time",
+  "test-util",
+] }
 schemars = { workspace = true }
 serde_json = { workspace = true }
 specta = { workspace = true }
