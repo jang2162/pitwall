@@ -30,7 +30,7 @@ export function runStrings(t: Translate) {
     launchedByWindow: t("run-launched-by-window"),
     launchedByAgent: (client: string | null) =>
       t("run-launched-by-agent", {
-        client: client === null ? t("run-agent-unknown") : agentName(client),
+        client: client ? agentName(client) : t("run-agent-unknown"),
       }),
     startedAt: (time: string) => t("run-started-at", { time }),
     closeTab: (name: string) => t("run-close-tab", { name }),
@@ -101,7 +101,7 @@ export function runStrings(t: Translate) {
       human: t("run-close-human"),
       agent: (client: string | null) =>
         t("run-close-agent", {
-          client: client === null ? t("run-agent-unknown") : agentName(client),
+          client: client ? agentName(client) : t("run-agent-unknown"),
         }),
       confirm: t("run-close-confirm"),
       cancel: t("run-close-cancel"),

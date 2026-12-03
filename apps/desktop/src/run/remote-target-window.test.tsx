@@ -1543,7 +1543,9 @@ const miniRuns = () =>
 
 // 실기 3회차 O-11: 다른 머신에 셸 · 실행을 두고 닫은 창을 다시 열면 활성 체크아웃이 이 머신이어도 그 머신의 탭이 다시 붙는다.
 it("reattaches the shells and runs it left on another machine when the window reopens with this computer active", async () => {
-  fake.runs.get(MINI)!.push({ ...RUN(MINI, "r1", null), launchedBy: { kind: "agent" } });
+  fake.runs
+    .get(MINI)!
+    .push({ ...RUN(MINI, "r1", null), launchedBy: { kind: "agent", session: "s1", client: null } });
   await mount();
   await openMiniShell();
   await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
