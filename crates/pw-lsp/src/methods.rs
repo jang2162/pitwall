@@ -367,6 +367,8 @@ mod tests {
                 ("lsp.status.get", Tier::Read, false, false),
                 ("lsp.symbols.document", Tier::Read, false, false),
                 ("lsp.tool.diagnostics", Tier::Read, true, false),
+                ("lsp.tool.findReferences", Tier::Read, true, false),
+                ("lsp.tool.gotoDefinition", Tier::Read, true, false),
                 ("lsp.typeDefinition", Tier::Read, false, false),
                 ("lsp.workspaceSymbol", Tier::Read, false, false),
             ]

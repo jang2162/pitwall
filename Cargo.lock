@@ -6144,6 +6144,7 @@ dependencies = [
  "pw-ext",
  "pw-fs",
  "pw-index",
+ "pw-lang",
  "pw-lsp-servers",
  "pw-rpc",
  "pw-runtime",

@@ -40814,6 +40814,384 @@
       ],
       "tier": "read"
     },
+    "lsp.tool.findReferences": {
+      "description": "Where the symbol at a position is used, from the language server, one page at a time: give a file (`path`, absolute\nor relative to the project root) and a `line` · `column` (from 1; columns count UTF-16 code units).\n`includeDeclaration` (default true) also lists the declaration. Results are in path · line · column order;\nlocations inside the project come back relative to the project root with a preview of the line, ones outside it are\nabsolute and `external`. `total` counts every reference; follow `nextCursor` for the rest (each page asks the server\nagain). Uses the language servers a Pitwall window of this project has started and never starts one: with no\nrunning server the result is empty with `unavailable.reason = \"noServer\"`. The file need not be open in a window;\nif it is, its unsaved editor text is what the server sees. An untrusted project runs no language servers\n(`unavailable.reason = \"untrusted\"`).",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "column": {
+            "description": "Column, from 1, in UTF-16 code units.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cursor": {
+            "default": null,
+            "description": "`nextCursor` from the previous page. Empty means from the start.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "includeDeclaration": {
+            "default": null,
+            "description": "Include the declaration itself (default true).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "limit": {
+            "default": null,
+            "description": "References per page, 1 – 1000 (default 100).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "line": {
+            "description": "Line, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "The file: an absolute path, or a path relative to the project root (inside the worktree, for a worktree)\n(`src/lib.rs`).",
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "description": "Top of the worktree (absolute path). Empty means the session's worktree, or else the project's main checkout.\ninvalid params if it is not a worktree of the project.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "path",
+          "line",
+          "column"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "CodeLocation": {
+            "description": "One location. Lines and columns are from 1; columns are in UTF-16 code units.",
+            "properties": {
+              "column": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "endColumn": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "endLine": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "external": {
+                "description": "Outside the project (standard library, dependencies) or not a file.",
+                "type": "boolean"
+              },
+              "line": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path": {
+                "description": "Path relative to the project root (inside the worktree, for a worktree), `/`-separated. If `external`, an\nabsolute path, or the server's URI when it is not a file.",
+                "type": "string"
+              },
+              "preview": {
+                "description": "The text of that line (first 240 characters). Only for files inside the project.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "external",
+              "line",
+              "column",
+              "endLine",
+              "endColumn",
+              "preview"
+            ],
+            "type": "object"
+          },
+          "CodeToolUnavailable": {
+            "description": "Why the language server could not be asked.",
+            "properties": {
+              "message": {
+                "description": "One line saying what the person should do (in English).",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/$defs/CodeToolUnavailableReason"
+              }
+            },
+            "required": [
+              "reason",
+              "message"
+            ],
+            "type": "object"
+          },
+          "CodeToolUnavailableReason": {
+            "oneOf": [
+              {
+                "const": "untrusted",
+                "description": "The project is not trusted, so language servers do not start.",
+                "type": "string"
+              },
+              {
+                "const": "noServer",
+                "description": "No running language server handles this file (none is defined for its language, or no Pitwall window started\none, or it is still starting). This tool never starts a server.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "locations": {
+            "description": "One page of references, in path · line · column order.",
+            "items": {
+              "$ref": "#/$defs/CodeLocation"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "The `cursor` for the next page. `null` on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server": {
+            "description": "Id of the language server that answered.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "description": "All references the server returned (every page).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CodeToolUnavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the language server could not be asked (`locations` is then empty)."
+          }
+        },
+        "required": [
+          "server",
+          "locations",
+          "total",
+          "nextCursor",
+          "unavailable"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
+    "lsp.tool.gotoDefinition": {
+      "description": "Where the symbol at a position is defined, from the language server: give a file (`path`, absolute or relative to\nthe project root) and a `line` · `column` (from 1; columns count UTF-16 code units). Locations inside the project\ncome back relative to the project root with a preview of the line; ones outside it (standard library,\ndependencies) are absolute and `external`. Uses the language servers a Pitwall window of this project has started\n(they start when a file of that language is opened there) and never starts one: with no running server the result\nis empty with `unavailable.reason = \"noServer\"`. The file need not be open in a window; if it is, its unsaved\neditor text is what the server sees. An untrusted project runs no language servers (`unavailable.reason =\n\"untrusted\"`).",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "column": {
+            "description": "Column, from 1, in UTF-16 code units.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "line": {
+            "description": "Line, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "description": "The file: an absolute path, or a path relative to the project root (inside the worktree, for a worktree)\n(`src/lib.rs`).",
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "description": "Top of the worktree (absolute path). Empty means the session's worktree, or else the project's main checkout.\ninvalid params if it is not a worktree of the project.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "path",
+          "line",
+          "column"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "CodeLocation": {
+            "description": "One location. Lines and columns are from 1; columns are in UTF-16 code units.",
+            "properties": {
+              "column": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "endColumn": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "endLine": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "external": {
+                "description": "Outside the project (standard library, dependencies) or not a file.",
+                "type": "boolean"
+              },
+              "line": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path": {
+                "description": "Path relative to the project root (inside the worktree, for a worktree), `/`-separated. If `external`, an\nabsolute path, or the server's URI when it is not a file.",
+                "type": "string"
+              },
+              "preview": {
+                "description": "The text of that line (first 240 characters). Only for files inside the project.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "external",
+              "line",
+              "column",
+              "endLine",
+              "endColumn",
+              "preview"
+            ],
+            "type": "object"
+          },
+          "CodeToolUnavailable": {
+            "description": "Why the language server could not be asked.",
+            "properties": {
+              "message": {
+                "description": "One line saying what the person should do (in English).",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/$defs/CodeToolUnavailableReason"
+              }
+            },
+            "required": [
+              "reason",
+              "message"
+            ],
+            "type": "object"
+          },
+          "CodeToolUnavailableReason": {
+            "oneOf": [
+              {
+                "const": "untrusted",
+                "description": "The project is not trusted, so language servers do not start.",
+                "type": "string"
+              },
+              {
+                "const": "noServer",
+                "description": "No running language server handles this file (none is defined for its language, or no Pitwall window started\none, or it is still starting). This tool never starts a server.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "locations": {
+            "description": "Definitions, in path · line · column order. Empty if the server found none.",
+            "items": {
+              "$ref": "#/$defs/CodeLocation"
+            },
+            "type": "array"
+          },
+          "server": {
+            "description": "Id of the language server that answered.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "More definitions than fit in one response; only the first ones are included.",
+            "type": "boolean"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CodeToolUnavailable"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the language server could not be asked (`locations` is then empty)."
+          }
+        },
+        "required": [
+          "server",
+          "locations",
+          "truncated",
+          "unavailable"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
     "lsp.typeDefinition": {
       "description": "타입 정의로(`textDocument/typeDefinition`).",
       "kind": "unary",

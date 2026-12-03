@@ -26,6 +26,8 @@ pw-core = { path = "../pw-core" }
 pw-ext = { path = "../pw-ext" }
 # 편집 등급 기준값(결정 M1-D9 — 5 MiB · 1만 자 줄).
 pw-fs = { path = "../pw-fs" }
+# 에이전트 위치 툴(19-v1-plan V1-24)이 창이 열지 않은 파일의 언어를 경로로 고른다(`pw_index` 의 색인과 같은 규칙).
+pw-lang = { path = "../pw-lang" }
 # 해석 · 합친 설정 · 서버 환경(`LspServers::setup` — M4-02).
 pw-lsp-servers = { path = "../pw-lsp-servers" }
 # 서버 로그를 구성요소별 회전 파일로(03 「로그 · 진단」).

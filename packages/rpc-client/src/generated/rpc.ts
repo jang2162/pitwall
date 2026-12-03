@@ -1091,6 +1091,29 @@ export type UnaryMethods = {
 	 */
 	"lsp.tool.diagnostics": { params: DiagnosticsToolParams; result: DiagnosticsToolResult };
 	/**
+	 * Where the symbol at a position is used, from the language server, one page at a time: give a file (`path`, absolute
+	 * or relative to the project root) and a `line` · `column` (from 1; columns count UTF-16 code units).
+	 * `includeDeclaration` (default true) also lists the declaration. Results are in path · line · column order;
+	 * locations inside the project come back relative to the project root with a preview of the line, ones outside it are
+	 * absolute and `external`. `total` counts every reference; follow `nextCursor` for the rest (each page asks the server
+	 * again). Uses the language servers a Pitwall window of this project has started and never starts one: with no
+	 * running server the result is empty with `unavailable.reason = "noServer"`. The file need not be open in a window;
+	 * if it is, its unsaved editor text is what the server sees. An untrusted project runs no language servers
+	 * (`unavailable.reason = "untrusted"`).
+	 */
+	"lsp.tool.findReferences": { params: FindReferencesToolParams; result: FindReferencesToolResult };
+	/**
+	 * Where the symbol at a position is defined, from the language server: give a file (`path`, absolute or relative to
+	 * the project root) and a `line` · `column` (from 1; columns count UTF-16 code units). Locations inside the project
+	 * come back relative to the project root with a preview of the line; ones outside it (standard library,
+	 * dependencies) are absolute and `external`. Uses the language servers a Pitwall window of this project has started
+	 * (they start when a file of that language is opened there) and never starts one: with no running server the result
+	 * is empty with `unavailable.reason = "noServer"`. The file need not be open in a window; if it is, its unsaved
+	 * editor text is what the server sees. An untrusted project runs no language servers (`unavailable.reason =
+	 * "untrusted"`).
+	 */
+	"lsp.tool.gotoDefinition": { params: GotoDefinitionToolParams; result: GotoDefinitionToolResult };
+	/**
 	 * 타입 정의로(`textDocument/typeDefinition`).
 	 */
 	"lsp.typeDefinition": { params: LspPositionParams; result: LspLocationsResult };
@@ -2030,6 +2053,8 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"lsp.status.get": {"name":"lsp.status.get","kind":"unary","tier":"read","roles":["owner"],"params":"LspStatusGetParams","output":"LspStatus","doc":" 그 프로젝트의 서버 인스턴스 상태. 바뀔 때마다 `lsp.status` 이벤트로도 나간다. 그 프로젝트 창의 연결만(다른 연결은\n permission denied).\n","mcp":null,"fileScope":false},
 	"lsp.symbols.document": {"name":"lsp.symbols.document","kind":"unary","tier":"read","roles":["owner"],"params":"LspSymbolsDocumentParams","output":"LspDocumentSymbols","doc":" 문서의 심볼(구조 툴 윈도우 · 파일 구조 팝업 — M4-10). 서버의 계층 · 평면 답을 평면 목록 + 부모 색인으로 바꾼다(위치는\n UTF-16 오프셋). 맡을 서버가 없으면(서버 없음 · 준비 전 · 미신뢰) `5001` — 웹뷰는 `index.file.symbols` 로 대신한다. 없는\n 문서 · 다른 연결의 문서는 not found. 서버를 띄우지 않는다.\n","mcp":null,"fileScope":false},
 	"lsp.tool.diagnostics": {"name":"lsp.tool.diagnostics","kind":"unary","tier":"read","roles":["owner"],"params":"DiagnosticsToolParams","output":"DiagnosticsToolResult","doc":" Language server diagnostics (errors, warnings, hints) for a project, one page at a time: files in path order, each\n file's diagnostics most severe first. Filter by one file (`path`, absolute or relative to the project root) and by\n `minSeverity`. Lines and columns start at 1; columns count UTF-16 code units. Only what the language servers have\n published on their own: servers run while the project is open in a Pitwall window (they start when a file of that\n language is opened there), and many servers only report files that are open in the editor, so files nobody opened\n may be missing — an empty list is not proof the project builds. `servers` tells \"no problems\" apart from \"no server\n yet / still starting / still indexing\" (a `progress` means more diagnostics may come). This tool never starts a\n server. An untrusted project runs no language servers: the result is empty with `unavailable.reason = \"untrusted\"`.\n","mcp":{"group":"code","name":"diagnostics"},"fileScope":false},
+	"lsp.tool.findReferences": {"name":"lsp.tool.findReferences","kind":"unary","tier":"read","roles":["owner"],"params":"FindReferencesToolParams","output":"FindReferencesToolResult","doc":" Where the symbol at a position is used, from the language server, one page at a time: give a file (`path`, absolute\n or relative to the project root) and a `line` · `column` (from 1; columns count UTF-16 code units).\n `includeDeclaration` (default true) also lists the declaration. Results are in path · line · column order;\n locations inside the project come back relative to the project root with a preview of the line, ones outside it are\n absolute and `external`. `total` counts every reference; follow `nextCursor` for the rest (each page asks the server\n again). Uses the language servers a Pitwall window of this project has started and never starts one: with no\n running server the result is empty with `unavailable.reason = \"noServer\"`. The file need not be open in a window;\n if it is, its unsaved editor text is what the server sees. An untrusted project runs no language servers\n (`unavailable.reason = \"untrusted\"`).\n","mcp":{"group":"code","name":"find_references"},"fileScope":false},
+	"lsp.tool.gotoDefinition": {"name":"lsp.tool.gotoDefinition","kind":"unary","tier":"read","roles":["owner"],"params":"GotoDefinitionToolParams","output":"GotoDefinitionToolResult","doc":" Where the symbol at a position is defined, from the language server: give a file (`path`, absolute or relative to\n the project root) and a `line` · `column` (from 1; columns count UTF-16 code units). Locations inside the project\n come back relative to the project root with a preview of the line; ones outside it (standard library,\n dependencies) are absolute and `external`. Uses the language servers a Pitwall window of this project has started\n (they start when a file of that language is opened there) and never starts one: with no running server the result\n is empty with `unavailable.reason = \"noServer\"`. The file need not be open in a window; if it is, its unsaved\n editor text is what the server sees. An untrusted project runs no language servers (`unavailable.reason =\n \"untrusted\"`).\n","mcp":{"group":"code","name":"goto_definition"},"fileScope":false},
 	"lsp.typeDefinition": {"name":"lsp.typeDefinition","kind":"unary","tier":"read","roles":["owner"],"params":"LspPositionParams","output":"LspLocationsResult","doc":" 타입 정의로(`textDocument/typeDefinition`).\n","mcp":null,"fileScope":false},
 	"lsp.workspaceSymbol": {"name":"lsp.workspaceSymbol","kind":"unary","tier":"read","roles":["owner"],"params":"LspWorkspaceSymbolParams","output":"LspWorkspaceSymbols","doc":" 프로젝트의 언어 서버들에 `workspace/symbol` 을 묻는다(심볼로 이동 · 클래스로 이동 · SE 「심볼」 탭 — M4-16). 이 창이 문서를 연\n 떠 있는 서버에만 묻고 서버를 띄우지 않는다. 루트 밖 위치는 읽기 토큰과 함께(결정 M4-D13). 미신뢰면 untrusted.\n","mcp":null,"fileScope":false},
 	"machine.contained": {"name":"machine.contained","kind":"unary","tier":"read","roles":["owner"],"params":"MachineContainedParams","output":"MachineCommits","doc":" 묶음 판정: `commits` 가운데 `path` 의 저장소가 가진 것.\n","mcp":null,"fileScope":false},
@@ -2542,6 +2567,39 @@ export type CliStatus = {
 	pathSource: RuntimeSource,
 	pathStatus: RuntimeStatus,
 };
+
+/**  One location. Lines and columns are from 1; columns are in UTF-16 code units. */
+export type CodeLocation = {
+	/**
+	 *  Path relative to the project root (inside the worktree, for a worktree), `/`-separated. If `external`, an
+	 *  absolute path, or the server's URI when it is not a file.
+	 */
+	path: string,
+	/**  Outside the project (standard library, dependencies) or not a file. */
+	external: boolean,
+	line: number,
+	column: number,
+	endLine: number,
+	endColumn: number,
+	/**  The text of that line (first 240 characters). Only for files inside the project. */
+	preview: string | null,
+};
+
+/**  Why the language server could not be asked. */
+export type CodeToolUnavailable = {
+	reason: CodeToolUnavailableReason,
+	/**  One line saying what the person should do (in English). */
+	message: string,
+};
+
+export type CodeToolUnavailableReason = 
+/**  The project is not trusted, so language servers do not start. */
+"untrusted" | 
+/**
+ *  No running language server handles this file (none is defined for its language, or no Pitwall window started
+ *  one, or it is still starting). This tool never starts a server.
+ */
+"noServer";
 
 /**  테이블 · 뷰의 열. */
 export type ColumnInfo = {
@@ -5332,6 +5390,43 @@ export type FileStatus = "added" | "deleted" |
 /**  The type changed (file ↔ symlink ↔ submodule). git's patch shows it as a deletion plus an addition. */
 "typeChanged";
 
+export type FindReferencesToolParams = {
+	projectId: string,
+	/**
+	 *  Top of the worktree (absolute path). Empty means the session's worktree, or else the project's main checkout.
+	 *  invalid params if it is not a worktree of the project.
+	 */
+	worktree?: string | null,
+	/**
+	 *  The file: an absolute path, or a path relative to the project root (inside the worktree, for a worktree)
+	 *  (`src/lib.rs`).
+	 */
+	path: string,
+	/**  Line, from 1. */
+	line: number,
+	/**  Column, from 1, in UTF-16 code units. */
+	column: number,
+	/**  Include the declaration itself (default true). */
+	includeDeclaration?: boolean | null,
+	/**  `nextCursor` from the previous page. Empty means from the start. */
+	cursor?: string | null,
+	/**  References per page, 1 – 1000 (default 100). */
+	limit?: number | null,
+};
+
+export type FindReferencesToolResult = {
+	/**  Id of the language server that answered. */
+	server: string | null,
+	/**  One page of references, in path · line · column order. */
+	locations: CodeLocation[],
+	/**  All references the server returned (every page). */
+	total: number,
+	/**  The `cursor` for the next page. `null` on the last page. */
+	nextCursor: string | null,
+	/**  Why the language server could not be asked (`locations` is then empty). */
+	unavailable: CodeToolUnavailable | null,
+};
+
 /**  A foreign key. */
 export type ForeignKeyInfo = {
 	name: string,
@@ -7219,6 +7314,35 @@ export type GitWritesOff =
 { kind: "tooOld"; version: string } | 
 /**  `git --version` 을 읽지 못했다 — 그 까닭(영어 원문). */
 { kind: "unreadable"; reason: string };
+
+export type GotoDefinitionToolParams = {
+	projectId: string,
+	/**
+	 *  Top of the worktree (absolute path). Empty means the session's worktree, or else the project's main checkout.
+	 *  invalid params if it is not a worktree of the project.
+	 */
+	worktree?: string | null,
+	/**
+	 *  The file: an absolute path, or a path relative to the project root (inside the worktree, for a worktree)
+	 *  (`src/lib.rs`).
+	 */
+	path: string,
+	/**  Line, from 1. */
+	line: number,
+	/**  Column, from 1, in UTF-16 code units. */
+	column: number,
+};
+
+export type GotoDefinitionToolResult = {
+	/**  Id of the language server that answered. */
+	server: string | null,
+	/**  Definitions, in path · line · column order. Empty if the server found none. */
+	locations: CodeLocation[],
+	/**  More definitions than fit in one response; only the first ones are included. */
+	truncated: boolean,
+	/**  Why the language server could not be asked (`locations` is then empty). */
+	unavailable: CodeToolUnavailable | null,
+};
 
 /**
  *  한 행의 그래프. 행의 높이를 위 · 가운데(노드) · 아래로 나누어, 간선은 각각 「윗변 → 노드」, 「노드 → 아랫변」 이다. 곧게

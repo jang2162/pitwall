@@ -198,7 +198,7 @@
 |---|---|---|
 | `diagnostics` | LSP 진단 (파일/프로젝트 단위, 심각도 필터) | read |
 | `symbol_search` | 워크스페이스 심볼 검색 | read |
-| `find_references` / `goto_definition` | 위치 기반 조회 — v1.0 전이다(M5 에 없다 — 06-roadmap.md 결정 D59) | read |
+| `find_references` / `goto_definition` | 위치 기반 조회(06-roadmap.md 결정 D59 — 19-v1-plan V1-24) | read |
 
 **지금 구현**(16-m5-plan M5-08): 툴 메서드 둘 — `diagnostics` 는 `crates/pw-lsp/src/tools.rs`(`lsp.tool.diagnostics`), `symbol_search` 는 `crates/pw-index/src/tools.rs`(`index.tool.symbolSearch`). 둘 다 `read` · 그룹 `code` 이고 UI 의 RPC 와 같은 함수를 부른다. 앱의 Host 만 처리한다 — 헤드리스 `tools/list` 에는 없다(결정 M5-D3). 위치는 둘 다 줄 · 열 1 부터이고 열은 UTF-16 코드 단위다(밑의 RPC 는 LSP 와 같은 0 부터).
 
@@ -211,6 +211,17 @@
 - **서버 · 색인을 만들지 않는다**(결정 M5-D18 · D52 — 미신뢰 · 창 범위 규칙): `diagnostics` 는 그 프로젝트 창이 띄운 언어 서버가 스스로 보낸 진단을 읽기만 한다. 창이 없으면 빈 서버 요약과 빈 목록이다. 열지 않은 파일 전체의 진단 수집은 없다(15-m4-plan.md 「M4 에서 하지 않는 것」) — 툴 설명에 그 한계를 적는다. 미신뢰 프로젝트는 서버가 뜨지 않으므로 빈 목록과 까닭이다. `symbol_search` 의 색인은 창이 `fs.watch` 로 보는 루트에만 있다 — 창이 없으면 `unindexed` 와 `hint` 다. 파싱만 하므로 미신뢰 프로젝트에서도 찾는다(15-m4-plan.md 결정 M4-D8)
 - **쪽**: 둘 다 툴 규약의 `cursor` · `limit` · `nextCursor` 다. `symbol_search` 의 커서는 불투명 글자이고 안에 다음 쪽의 시작 자리(`index.symbols.search` 의 `offset`)가 든다 — 입력에 `offset` 을 두지 않는다(16-m5-plan M5-08 ② 메인 판정 2026-11-14)
 - **응답 크기**: 툴은 결과 JSON 192 KiB(`pw_lsp::tools::RESPONSE_BUDGET` · `pw_index::tools::RESPONSE_BUDGET`, 세션 상한 256 KiB 아래) 안에서 끊고 그 자리부터 `nextCursor` 로 잇는다. `diagnostics` 는 서버만 되돌려 받는 값(`data`) · 받은 길 · 문서 버전을 싣지 않는다
+
+**`goto_definition` · `find_references` 지금 구현**(19-v1-plan V1-24 — `crates/pw-lsp/src/code_tools.rs` 의 `lsp.tool.gotoDefinition` · `lsp.tool.findReferences`, 밑의 길은 `LspManager::ask_file`): `read` · 그룹 `code` · 앱의 Host 만(헤드리스 `tools/list` 에 없다). 관문 · 워크트리 검사(앞 `~` 는 그 Host 의 홈으로 — V1-14) · 서버를 띄우지 않는 규칙(결정 M5-D18)은 위와 같다. UI 의 `lsp.definition` · `lsp.references` 는 창이 연 문서(`docId` · 오프셋)로 묻고, 툴은 파일 경로와 줄 · 열로 묻는다.
+
+| 툴 | 입력(`projectId` · `worktree?` 말고) | 결과 |
+|---|---|---|
+| `goto_definition` | `path`(절대 경로나 프로젝트 루트 기준 상대 경로 — 루트 안의 파일) · `line` · `column`(1 부터, 열은 UTF-16) | 답한 서버 `server`, 정의마다 경로 · `external` · 줄 · 열 · 끝 줄 · 끝 열 · 그 줄 미리보기, 예산을 넘으면 앞쪽만과 `truncated`, 물을 수 없으면 빈 목록과 `unavailable` |
+| `find_references` | 위와 같고 `includeDeclaration?`(기본 참) · `cursor?` · `limit?`(1~1000, 기본 100) | 위와 같은 위치의 한 쪽, 서버가 준 전체 수 `total`, `nextCursor` |
+
+- **창이 열지 않은 파일**(19-v1-plan Q4 ①): 그 파일을 맡을 서버가 떠 있으면 Host 가 디스크에서 읽어 `didOpen` 하고 묻고 `didClose` 한다(답 · 오류 · 취소 어느 끝에서도). 창이 연 파일이면 그 문서의 웹뷰 버전(미저장 편집 기준)으로 묻고 겹쳐 열지 않는다 — 묻는 동안 창이 같은 파일을 열면 창의 문서가 서버 텍스트의 주인이 되고, 묻는 동안 창이 그 문서를 닫아도 서버에서는 닫히지 않는다. 맡을 서버는 창이 그 파일을 열었으면 그 문서의 서버들, 아니면 경로로 고른 언어(`pw_lang` 의 Linguist 단계와 확장의 확장자 — 설정 매핑 · `.gitattributes` 는 보지 않는다, `symbol_search` 색인과 같은 규칙)의 서버 정의와 작업 공간 루트로 찾은 인스턴스다. 떠 있는 서버가 없으면(창이 없다 · 그 언어의 파일을 연 적이 없다 · 뜨는 중) 빈 결과와 `unavailable`(`reason: "noServer"`), 미신뢰면 `reason: "untrusted"` 다. 위치가 묻는 글 밖이면 invalid params 이고 서버에 아무것도 열지 않는다
+- **결과 위치**: 프로젝트 루트(워크트리면 그 안) 안이면 그 루트 기준 상대 경로(`/` 구분), 밖(표준 라이브러리 · 의존성)이면 절대 경로(파일이 아니면 서버의 URI)와 `external: true`. 미리보기(줄의 앞 240 글자)는 루트 안 파일만 단다 — 물은 파일은 물은 글에서. 차례는 경로 · 줄 · 열이고 같은 위치는 하나로 친다
+- **쪽 · 응답 크기**: `find_references` 의 커서는 불투명 글이고 안에 다음 쪽의 시작 자리가 든다 — 쪽마다 서버에 다시 묻는다. 둘 다 결과 JSON 192 KiB(`pw_lsp::tools::RESPONSE_BUDGET`) 안에서 끊는다(첫 위치는 늘 싣는다)
 
 ### 외부 도구
 | 툴 | 설명 | 권한 |

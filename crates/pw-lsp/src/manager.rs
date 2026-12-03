@@ -474,6 +474,10 @@ struct State {
     next_idle: u64,
     /// 프로젝트(인스턴스의 `project_id`)마다 신뢰 세대 — 신뢰가 바뀌었다는 알림을 받거나 미신뢰를 본 때마다 오른다(M4-08 리뷰 M1).
     trust_epochs: HashMap<String, u64>,
+    /// 에이전트의 위치 요청이 잠시 서버에 연 글([`LspManager::ask_file`] — `agent-<n>` → 디스크에서 읽은 글). `Synced::refs` 에 그
+    /// id 로 든다 — 창의 문서(`docs`)가 아니라 `docs` 에는 없다.
+    agent_docs: HashMap<String, Arc<DocText>>,
+    next_agent: u64,
 }
 
 struct Inner {
@@ -1091,16 +1095,15 @@ impl LspManager {
                             json!({ "textDocument": { "uri": doc.uri } }),
                         );
                     }
-                } else if synced.owner == doc_id
-                    && let Some(next) = synced.refs.first().cloned()
-                    && let Some(next_doc) = state.docs.get(&next)
-                {
-                    synced.owner = next.clone();
-                    if next_doc.text.as_str() != doc.text.as_str()
-                        && let Some(server) = server
-                    {
-                        full_change(&server, sync, synced, next_doc);
-                    }
+                } else if synced.owner == doc_id {
+                    hand_over(
+                        server.as_deref(),
+                        sync,
+                        synced,
+                        (&doc.uri, doc.text.as_str()),
+                        &state.docs,
+                        &state.agent_docs,
+                    );
                 }
             }
             if instance.docs.is_empty() {
@@ -2855,6 +2858,338 @@ impl LspManager {
     }
 }
 
+// ---- 에이전트의 위치 요청 ------------------------------------------------------------------------------------------------------
+
+/// 에이전트 툴이 파일 하나의 위치로 묻는 요청(19-v1-plan V1-24 — `goto_definition` · `find_references`, [`LspManager::ask_file`]).
+/// 관문(`agent_grant`) · 신뢰 · 경로 검사는 부른 쪽(`crate::code_tools`)이 마쳤다.
+#[derive(Debug, Clone)]
+pub struct FileRequest<'a> {
+    pub project_id: &'a str,
+    /// 툴이 받은 워크트리(없으면 메인 체크아웃).
+    pub worktree: Option<&'a str>,
+    /// 프로젝트 루트(워크트리면 그 워크트리 안의 프로젝트 루트)의 실제 경로.
+    pub root: &'a Path,
+    /// 루트 안 파일의 실제 경로.
+    pub path: &'a Path,
+    /// 디스크에서 읽은 글 — 창에 열린 문서가 없으면 이것을 서버에 잠시 연다.
+    pub disk: Arc<DocText>,
+    pub feature: LspFeature,
+    /// LSP 메서드(`textDocument/definition`).
+    pub method: &'a str,
+    /// LSP 위치(0 부터, UTF-16) — 묻는 글 밖이면 invalid params.
+    pub position: Position,
+    /// 요청 매개변수에 더할 것(`references` 의 `context`).
+    pub extra: Option<Value>,
+}
+
+/// [`LspManager::ask_file`] 의 답.
+#[derive(Debug, Clone)]
+pub enum FileAnswer {
+    /// 이 파일을 맡을 떠 있는 서버가 없다 — 그 언어의 서버 정의가 없거나, 창이 그 서버를 띄우지 않았거나(창이 없다 · 그 언어의
+    /// 파일을 연 적이 없다 · 유휴로 내렸다), 아직 뜨는 중 · 고장 · 기능을 껐다 · 능력이 없다. 서버를 띄우지 않는다(결정 M5-D18).
+    NoServer {
+        /// 경로로 고른 언어(Linguist 이름). 모르면 `None`.
+        language: Option<String>,
+    },
+    Answered {
+        result: Value,
+        /// 답한 서버 id.
+        server: String,
+        /// 물은 글 — 창이 연 문서면 그 웹뷰 버전(미저장 편집 포함), 아니면 디스크의 글.
+        text: Arc<DocText>,
+        /// 물은 파일의 URI.
+        uri: String,
+    },
+}
+
+/// 에이전트가 잠시 연 글을 닫는다(답을 받았든 · 취소로 버려졌든 — `Drop`).
+struct AgentOpen {
+    manager: LspManager,
+    key: InstanceKey,
+    generation: u64,
+    uri: String,
+    id: String,
+}
+
+impl Drop for AgentOpen {
+    fn drop(&mut self) {
+        self.manager
+            .close_agent(&self.key, self.generation, &self.uri, &self.id);
+    }
+}
+
+/// 위치가 글 안에 있는가(줄이 있고, 열이 그 줄 끝을 넘지 않는다).
+fn inside(text: &DocText, position: Position) -> bool {
+    (position.line as usize) < text.line_count()
+        && text.position(text.offset(position)) == Some(position)
+}
+
+/// 위치 검사의 오류(1 부터로 적는다 — 툴의 입력 꼴).
+fn outside(position: Position) -> RpcError {
+    RpcError::invalid_params(format!(
+        "line {} column {} is outside the file",
+        position.line + 1,
+        position.character + 1
+    ))
+}
+
+/// 워크트리 글을 견줄 꼴 — 앞 `~` 를 이 Host 의 홈으로 펼치고(19-v1-plan V1-14 의 키) 끝의 `/` 를 뗀다.
+fn worktree_identity(worktree: Option<&str>) -> Option<String> {
+    let key = worktree.map(pw_core::registry::path::worktree_key);
+    crate::diagnostics::normalize_worktree(key.as_deref())
+}
+
+impl LspManager {
+    /// 경로(루트 기준 `/` 구분)와 글로 고른 언어의 Linguist 이름(`pw_lang::detect` 의 Linguist 단계와 확장의 확장자 — 설정 매핑 ·
+    /// `.gitattributes` 는 보지 않는다, `pw_index` 의 색인과 같은 규칙).
+    fn detect_language(&self, rel: &str, text: &str) -> Option<String> {
+        let input = pw_lang::Input {
+            repo_path: rel,
+            project_path: rel,
+            head: Some(text),
+        };
+        pw_lang::detect(
+            input,
+            &pw_lang::Attrs::default(),
+            &pw_lang::Mapping::default(),
+            &pw_lang::Contributed::from_registry(&self.inner.extensions),
+        )
+        .language
+    }
+
+    /// 에이전트 툴이 파일 하나의 위치로 서버에 묻는다(19-v1-plan V1-24 · Q4 ①). **서버를 띄우지 않는다**(결정 M5-D18) — 그 파일을
+    /// 맡을 인스턴스(창이 그 파일을 열었으면 그 문서의 인스턴스들, 아니면 경로로 고른 언어의 서버 정의와 작업 공간 루트)가 떠 있을
+    /// 때만 묻고, 없으면 [`FileAnswer::NoServer`].
+    ///
+    /// - 서버에 그 파일이 열려 있으면(창의 문서 — 다른 에이전트 요청이 잠시 연 것도) 그 텍스트(창의 웹뷰 버전 — 미저장 편집
+    ///   기준)로 묻는다. 묻는 동안 그 URI 에 이 요청의 몫(`agent-<n>`)을 더해, 그사이 창이 문서를 닫아도 서버에서 닫히지 않는다.
+    /// - 열려 있지 않으면 디스크의 글을 `didOpen` 하고 묻고, 끝나면 `didClose` 한다. 그사이 창이 같은 파일을 열면 창의 문서가 서버
+    ///   텍스트의 주인이 되고(`Synced` — 서버는 `didOpen` 을 겹쳐 받지 않는다), 이 요청이 끝나도 창의 문서가 남아 닫히지 않는다.
+    /// - 닫기는 답 · 오류 · 취소(퓨처가 버려짐) 어느 끝에서도 한다(`AgentOpen` 의 `Drop`). 그사이 서버가 다시 떴으면(세대가 다르다)
+    ///   새 서버는 그 파일을 받은 적이 없으니 아무것도 보내지 않는다.
+    /// - 위치는 묻는 글 기준으로 검사한다(밖이면 invalid params, 서버에 아무것도 보내지 않는다).
+    pub async fn ask_file(
+        &self,
+        ctx: &Ctx,
+        request: FileRequest<'_>,
+    ) -> Result<FileAnswer, RpcError> {
+        let uri = file_uri(request.path)
+            .ok_or_else(|| RpcError::invalid_params("the file path is not absolute"))?;
+        let want = worktree_identity(request.worktree);
+        let rel = request
+            .path
+            .strip_prefix(request.root)
+            .unwrap_or(request.path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let language = self.detect_language(&rel, request.disk.as_str());
+        let (language_id, defs) = match &language {
+            Some(l) => self.language_servers(l),
+            None => (String::new(), Vec::new()),
+        };
+        let dir = request.path.parent().unwrap_or(request.root);
+        let detected: Vec<InstanceKey> = defs
+            .into_iter()
+            .map(|(_, server, markers)| InstanceKey {
+                project_id: request.project_id.to_owned(),
+                worktree: request.worktree.map(str::to_owned),
+                server,
+                root: crate::root::workspace_root(request.root, dir, &markers),
+            })
+            .collect();
+        let (server, open) = {
+            let mut state = lock(&self.inner.state);
+            let State {
+                docs,
+                instances,
+                agent_docs,
+                next_agent,
+                ..
+            } = &mut *state;
+            // 창이 이 파일을 열었으면 그 문서의 인스턴스들(창이 고른 언어 — 설정 매핑을 따른 것), 아니면 경로로 고른 언어의 것.
+            let opened = docs.values().find(|d| {
+                d.project_id == request.project_id
+                    && d.uri == uri
+                    && d.instances
+                        .iter()
+                        .any(|k| worktree_identity(k.worktree.as_deref()) == want)
+            });
+            let language_id =
+                opened.map_or_else(|| lsp_language_id(&language_id), |d| d.language_id.clone());
+            let mut keys = opened.map_or(detected, |d| d.instances.clone());
+            keys.sort_by_key(|k| instances.get(k).map_or(usize::MAX, |i| i.order));
+            let chosen = keys.iter().find_map(|key| {
+                let (key, instance) = instances.get_key_value(key)?;
+                let server = instance.server.as_ref()?;
+                let usable = instance.state.is_running()
+                    && !instance
+                        .config
+                        .as_ref()
+                        .is_some_and(|c| c.disabled_features.contains(&request.feature))
+                    && server.supports(request.method);
+                usable.then(|| (key.clone(), Arc::clone(server)))
+            });
+            let Some((key, server)) = chosen else {
+                return Ok(FileAnswer::NoServer { language });
+            };
+            let Some(instance) = instances.get_mut(&key) else {
+                return Ok(FileAnswer::NoServer { language });
+            };
+            let text = match instance.synced.get(&uri) {
+                Some(synced) => docs
+                    .get(&synced.owner)
+                    .map(|d| Arc::clone(&d.text))
+                    .or_else(|| agent_docs.get(&synced.owner).cloned())
+                    .unwrap_or_else(|| Arc::clone(&request.disk)),
+                None => Arc::clone(&request.disk),
+            };
+            if !inside(&text, request.position) {
+                return Err(outside(request.position));
+            }
+            *next_agent += 1;
+            let id = format!("agent-{next_agent}");
+            match instance.synced.get_mut(&uri) {
+                Some(synced) => {
+                    synced.refs.insert(id.clone());
+                }
+                None => {
+                    let _ = server.notify_raw(
+                        "textDocument/didOpen",
+                        json!({ "textDocument": {
+                            "uri": uri,
+                            "languageId": language_id,
+                            "version": 0,
+                            "text": request.disk.as_str(),
+                        }}),
+                    );
+                    // 동기화 알림(`on_synced` — 진단 pull)은 부르지 않는다: 잠시 연 파일이다. 창이 같은 파일을 열어 주인이 되면 그
+                    // 문서의 텍스트를 보낼 때 부른다.
+                    instance.synced.insert(
+                        uri.clone(),
+                        Synced {
+                            owner: id.clone(),
+                            refs: BTreeSet::from([id.clone()]),
+                            version: 0,
+                            hook: instance.sync_hook.clone(),
+                        },
+                    );
+                }
+            }
+            agent_docs.insert(id.clone(), Arc::clone(&request.disk));
+            let open = AgentOpen {
+                manager: self.clone(),
+                key,
+                generation: instance.generation,
+                uri: uri.clone(),
+                id,
+            };
+            (server, (open, text))
+        };
+        let (open, text) = open;
+        let mut params = json!({
+            "textDocument": { "uri": uri },
+            "position": request.position,
+        });
+        if let (Some(Value::Object(extra)), Value::Object(map)) = (request.extra, &mut params) {
+            map.extend(extra);
+        }
+        let server_id = open.key.server.clone();
+        let mut retried = false;
+        let result = loop {
+            let options = RequestOptions {
+                timeout: crate::server::DEFAULT_REQUEST_TIMEOUT,
+                cancel: ctx.cancellation().clone(),
+            };
+            match server
+                .request_raw(request.method, params.clone(), options)
+                .await
+            {
+                Ok(result) => break result,
+                Err(RequestError::Server(e))
+                    if !retried
+                        && (e.code == lsp_code::CONTENT_MODIFIED
+                            || e.code == lsp_code::SERVER_CANCELLED) =>
+                {
+                    retried = true;
+                }
+                Err(RequestError::Server(e)) => {
+                    return Err(
+                        RpcError::new(code::SERVER_ERROR, e.message.clone()).with_data(
+                            json!({ "server": server_id, "code": e.code, "message": e.message }),
+                        ),
+                    );
+                }
+                Err(RequestError::Cancelled) => {
+                    return Err(RpcError::new(
+                        rpc_code::CANCELLED,
+                        "the request was cancelled",
+                    ));
+                }
+                Err(
+                    e
+                    @ (RequestError::Timeout | RequestError::Closed(_) | RequestError::Refused(_)),
+                ) => {
+                    return Err(RpcError::new(code::SERVER_UNAVAILABLE, e.to_string())
+                        .with_data(json!({ "server": server_id, "reason": e.to_string() })));
+                }
+                Err(RequestError::Decode(e)) => return Err(RpcError::internal(e)),
+            }
+        };
+        drop(open);
+        Ok(FileAnswer::Answered {
+            result,
+            server: server_id,
+            text,
+            uri,
+        })
+    }
+
+    /// 에이전트 요청의 몫(`id`)을 그 URI 에서 뺀다. 마지막 몫이면 `didClose`, 이 몫이 서버 텍스트의 주인이었으면 남은 쪽에 넘긴다
+    /// ([`hand_over`]). 인스턴스가 그사이 다시 떴으면(세대가 다르다) 아무것도 보내지 않는다.
+    fn close_agent(&self, key: &InstanceKey, generation: u64, uri: &str, id: &str) {
+        let mut state = lock(&self.inner.state);
+        let State {
+            docs,
+            instances,
+            agent_docs,
+            ..
+        } = &mut *state;
+        let leaving = agent_docs.remove(id);
+        let Some(instance) = instances
+            .get_mut(key)
+            .filter(|i| i.generation == generation)
+        else {
+            return;
+        };
+        let (sync, server) = (instance.sync, instance.server.clone());
+        let Some(synced) = instance.synced.get_mut(uri) else {
+            return;
+        };
+        if !synced.refs.remove(id) {
+            return;
+        }
+        if synced.refs.is_empty() {
+            instance.synced.remove(uri);
+            if let Some(server) = server {
+                let _ = server.notify_raw(
+                    "textDocument/didClose",
+                    json!({ "textDocument": { "uri": uri } }),
+                );
+            }
+        } else if synced.owner == id {
+            let leaving = leaving.as_ref().map_or("", |t| t.as_str());
+            hand_over(
+                server.as_deref(),
+                sync,
+                synced,
+                (uri, leaving),
+                docs,
+                agent_docs,
+            );
+        }
+    }
+}
+
 /// 문서를 맡는 인스턴스들(정의 순서 — 결정 M4-D12).
 fn candidates<'a>(
     doc: &Doc,
@@ -3245,18 +3580,69 @@ fn take_over(
 
 /// 문서의 전체 텍스트를 `didChange` 로 보낸다(`Incremental` 서버도 범위 없는 변경을 받는다). 동기화 `None` 서버에는 보내지 않는다.
 fn full_change(server: &LanguageServer, sync: SyncKind, synced: &mut Synced, doc: &Doc) {
+    full_text(
+        server,
+        sync,
+        synced,
+        &doc.uri,
+        doc.text.as_str(),
+        doc.version,
+    );
+}
+
+/// [`full_change`] 의 글 그대로 꼴(에이전트가 잠시 연 글도 — [`LspManager::ask_file`]).
+fn full_text(
+    server: &LanguageServer,
+    sync: SyncKind,
+    synced: &mut Synced,
+    uri: &str,
+    text: &str,
+    wanted: u32,
+) {
     if sync.change == TextDocumentSyncKind::NONE {
         return;
     }
-    let version = synced.next_version(doc.version);
+    let version = synced.next_version(wanted);
     let _ = server.notify_raw(
         "textDocument/didChange",
         json!({
-            "textDocument": { "uri": doc.uri, "version": version },
-            "contentChanges": [{ "text": doc.text.as_str() }],
+            "textDocument": { "uri": uri, "version": version },
+            "contentChanges": [{ "text": text }],
         }),
     );
-    synced.sent(&doc.uri);
+    synced.sent(uri);
+}
+
+/// 서버 텍스트의 주인이 떠났다(`leaving` — 그 URI 와 떠난 글). 남은 쪽 중 창의 문서를 먼저, 없으면 에이전트가 잠시 연 글을 주인으로
+/// 삼고, 그 글이 떠난 글과 다르면 전체 텍스트를 보낸다. 창의 문서를 먼저 고르는 것은 에이전트의 글(디스크)이 창의 미저장 편집을
+/// 덮지 않게다(19-v1-plan Q4 ① — 열린 문서는 웹뷰 버전).
+fn hand_over(
+    server: Option<&LanguageServer>,
+    sync: SyncKind,
+    synced: &mut Synced,
+    (uri, leaving): (&str, &str),
+    docs: &HashMap<String, Doc>,
+    agents: &HashMap<String, Arc<DocText>>,
+) {
+    let Some(next) = synced
+        .refs
+        .iter()
+        .find(|r| docs.contains_key(*r))
+        .or_else(|| synced.refs.first())
+        .cloned()
+    else {
+        return;
+    };
+    let text = docs
+        .get(&next)
+        .map(|d| (Arc::clone(&d.text), d.version))
+        .or_else(|| agents.get(&next).map(|t| (Arc::clone(t), 0)));
+    synced.owner = next;
+    if let (Some((text, version)), Some(server)) = (text, server)
+        && text.as_str() != leaving
+    {
+        full_text(server, sync, synced, uri, text.as_str(), version);
+    }
 }
 
 /// 문서의 편집들(버전, 증분 변경)을 그 문서를 연 서버들에 보낸다(잠금 안 — 머리 주석 「문서 동기화」). `Full` 서버에는 마지막

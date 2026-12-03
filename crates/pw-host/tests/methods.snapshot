@@ -213,6 +213,8 @@ lsp.status.document Unary Read {Owner}
 lsp.status.get Unary Read {Owner}
 lsp.symbols.document Unary Read {Owner}
 lsp.tool.diagnostics Unary Read {Owner}
+lsp.tool.findReferences Unary Read {Owner}
+lsp.tool.gotoDefinition Unary Read {Owner}
 lsp.typeDefinition Unary Read {Owner}
 lsp.workspaceSymbol Unary Read {Owner}
 machine.contained Unary Read {Owner}

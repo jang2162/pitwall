@@ -12,7 +12,7 @@
 //! `lsp.document.capabilities`), 문서 심볼([`symbols`] — `lsp.symbols.document`, M4-10), 상태 항목 · 설치 배너 · 개인 설정
 //! 쓰기([`status`] — M4-17), 서버가 등록한 글롭대로 파일 바뀜 전하기([`watched`] — M4-05b), 작업 공간 심볼([`workspace_symbols`] —
 //! `lsp.workspaceSymbol`, M4-16). 진단 저장 · 문제 툴 윈도우의 Host 쪽(M4-06)은 [`diagnostics`], 그 위의 MCP 툴
-//! `diagnostics`(M5-08)는 [`tools`]. 기능 행(진단 · 내비게이션 · 완성 · 편집 · 포맷 · 심볼)은 자기 모듈을 이 크레이트에 두고
+//! `diagnostics`(M5-08)는 [`tools`], 위치 기반 툴 `goto_definition` · `find_references`(V1-24)는 [`code_tools`]. 기능 행(진단 · 내비게이션 · 완성 · 편집 · 포맷 · 심볼)은 자기 모듈을 이 크레이트에 두고
 //! 서버에는 [`LspManager::request`] 로만 닿는다(15 「공유 부품의 주인」).
 //!
 //! 참고 구현은 읽기만 했다 — VS Code `vscode-languageserver-node`(MIT)의 취소 · 진행 · 동기화 규칙과 LSP 3.17 명세. Zed(GPL) ·
@@ -20,6 +20,7 @@
 
 pub mod bridge;
 pub mod capabilities;
+pub mod code_tools;
 pub mod completion;
 pub mod diagnostics;
 pub mod document;
@@ -49,8 +50,8 @@ pub mod workspace_symbols;
 
 pub use grant::{LspGrant, lsp_grant};
 pub use manager::{
-    DocView, FeatureAnswer, FeatureRequest, HostParts, InstanceKey, LspManager, ManagerOptions,
-    SessionInstance,
+    DocView, FeatureAnswer, FeatureRequest, FileAnswer, FileRequest, HostParts, InstanceKey,
+    LspManager, ManagerOptions, SessionInstance,
 };
 pub use process::LaunchSpec;
 pub use server::{
@@ -69,6 +70,8 @@ pub fn register(router: &mut pw_rpc::Router, manager: &LspManager) {
     let diagnostics = diagnostics::register(router, manager);
     // MCP 툴 `diagnostics`(M5-08)도 같은 저장소를 읽는다.
     tools::register(router, manager, diagnostics.clone());
+    // MCP 툴 `goto_definition` · `find_references`(19-v1-plan V1-24).
+    code_tools::register(router, manager);
     edit::register(router, manager, diagnostics);
     completion::register(router, manager);
     format::register(router, manager);

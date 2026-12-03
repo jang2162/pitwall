@@ -271,7 +271,7 @@ async fn call(
 }
 
 /// `value` 를 직렬화한 크기(배열의 쉼표 포함)만큼 예산을 쓴다. 남은 예산에 들지 않으면 쓰지 않고 `false`.
-fn take(budget: &mut usize, value: &impl Serialize) -> bool {
+pub(crate) fn take(budget: &mut usize, value: &impl Serialize) -> bool {
     let size = serde_json::to_vec(value).map_or(usize::MAX, |v| v.len() + 1);
     if size > *budget {
         return false;
@@ -297,7 +297,10 @@ fn file_path(root: &Path, path: &str) -> String {
 
 /// 프로젝트 루트(워크트리를 주면 그 워크트리 안의 프로젝트 루트). 그 프로젝트의 워크트리가 아니면(상대 경로 · 다른 저장소 · 없는
 /// 폴더) invalid params.
-fn project_root(grant: &AgentGrant, worktree: Option<&str>) -> Result<PathBuf, RpcError> {
+pub(crate) fn project_root(
+    grant: &AgentGrant,
+    worktree: Option<&str>,
+) -> Result<PathBuf, RpcError> {
     let project = grant.project();
     match worktree {
         None => Ok(project.root().to_path_buf()),
@@ -338,7 +341,7 @@ fn item(d: &LspDiagnostic) -> DiagnosticsToolItem {
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, RpcError> + Send + 'static,
 ) -> Result<T, RpcError> {
     tokio::task::spawn_blocking(f)

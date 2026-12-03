@@ -885,7 +885,7 @@ fn position_of(value: &Value) -> Option<Position> {
 }
 
 /// `Location | Location[] | LocationLink[] | null` → (URI, 시작, 끝). 링크는 `targetSelectionRange`(없으면 `targetRange`).
-fn raw_locations(result: &Value) -> Vec<(String, Position, Position)> {
+pub(crate) fn raw_locations(result: &Value) -> Vec<(String, Position, Position)> {
     let items: Vec<&Value> = match result {
         Value::Array(items) => items.iter().collect(),
         Value::Object(_) => vec![result],
