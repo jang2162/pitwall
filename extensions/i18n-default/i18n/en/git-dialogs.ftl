@@ -132,6 +132,15 @@ git-push-pull = Pull…
 git-push-done = Pushed { $branch } → { $remote } : { $remoteRef }
 # $refspec: the refspec sent
 git-push-done-refspec = Sent { $refspec }
+git-push-cancelling = Cancelling…
+git-push-too-late = Could not cancel — the push had already started sending
+# $remoteRef: ref on the remote, $commit: short hash read again after it ended
+git-push-remote-now = { $remoteRef } on the remote is now at { $commit }
+# $remoteRef: ref on the remote
+git-push-remote-gone = The remote has no { $remoteRef }
+# $error: git's text
+git-push-remote-unread = Could not read the remote again: { $error }
+git-push-unknown = Unknown whether it was pushed — the connection was lost. Fetch to read the remote again
 
 ## Pull dialog (⌘T).
 
@@ -151,6 +160,8 @@ git-pull-stopped = Stopped on conflicts — resolve them, then continue or abort
 ## Fetch.
 
 git-fetch-done = Fetched all remotes
+git-fetch-running = Fetching remotes…
+git-fetch-cancel = Cancel
 
 ## Settings window › Git (10-ui S7).
 

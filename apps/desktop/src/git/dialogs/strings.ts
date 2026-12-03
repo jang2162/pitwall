@@ -92,6 +92,13 @@ export function gitDialogStrings(t: Translate) {
       done: (branch: string, remote: string, remoteRef: string) =>
         t("git-push-done", { branch, remote, remoteRef }),
       doneRefspec: (refspec: string) => t("git-push-done-refspec", { refspec }),
+      cancelling: t("git-push-cancelling"),
+      tooLate: t("git-push-too-late"),
+      remoteNow: (remoteRef: string, commit: string) =>
+        t("git-push-remote-now", { remoteRef, commit }),
+      remoteGone: (remoteRef: string) => t("git-push-remote-gone", { remoteRef }),
+      remoteUnread: (error: string) => t("git-push-remote-unread", { error }),
+      unknown: t("git-push-unknown"),
     },
     pull: {
       title: t("git-pull-title"),
@@ -108,6 +115,8 @@ export function gitDialogStrings(t: Translate) {
     },
     fetch: {
       done: t("git-fetch-done"),
+      running: t("git-fetch-running"),
+      cancel: t("git-fetch-cancel"),
     },
     settings: {
       title: t("settings-git-title"),

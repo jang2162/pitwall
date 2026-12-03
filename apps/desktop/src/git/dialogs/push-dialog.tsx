@@ -12,10 +12,15 @@
 // - git 이 거절하면(`2004`, 앞선 원격 등) 그 원문을 다이얼로그에 그대로 보이고 [풀…] 을 단다(`git.pull.open`). 원문을 해석하지
 //   않는다 — 어느 거절이든 [풀…] 을 보인다.
 // - 보낸 뒤에는 결과의 실제 대상(브랜치 → 원격 : 원격 ref)과 보낸 refspec, 터미널과의 차이를 알림으로 보인다.
+// - 보내는 동안은 그 머신을 쥔다(`hold` — 활성 체크아웃을 바꿔도 그 연결이 닫혀 결과를 잃지 않게, 풀 다이얼로그와 같다). [취소]
+//   (Esc · 바깥 누르기)는 그 호출을 취소한다(`request.cancel`). Host 는 팩을 보내기 시작하기 전이면 git 을 끝내고(`CANCELLED` — 닫는다),
+//   그 뒤면 끝까지 보내 그 결과에 다시 읽은 원격 ref(`afterCancel`)를 싣는다 — 그래서 취소한 뒤에도 답을 기다린다(`awaitAnswer`,
+//   「취소하는 중…」). 연결이 끊기면 보냈는지 모른다고 보인다(19-v1-plan.md V1-01).
 
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ERROR_CODE,
+  type GitPushAfterCancel,
   type GitPushCommits,
   type GitPushPlanResult,
   type GitPushTerminal,
@@ -52,6 +57,27 @@ export interface PushDeps {
   notify(input: NotificationInput): void;
   /** [풀…]. 없으면 단추가 없다. */
   pull?: () => void;
+  /** 보내는 동안 그 체크아웃의 머신을 쥔다. 돌려준 함수로 놓는다. */
+  hold?(): () => void;
+}
+
+/** 취소가 늦었을 때(팩을 보내기 시작한 뒤) 끝난 뒤 다시 읽은 원격. */
+export function afterCancelLine(
+  T: GitDialogStrings["push"],
+  after: GitPushAfterCancel,
+  remoteRef: string,
+): string {
+  if (after.unread !== null) return T.remoteUnread(after.unread);
+  if (after.remoteCommit === null) return T.remoteGone(remoteRef);
+  return T.remoteNow(remoteRef, shortHash(after.remoteCommit));
+}
+
+/** `2004` 의 `data.afterCancel`(지점 뒤에 취소된 push 의 실패). */
+function failedAfterCancel(e: RpcCallError): GitPushAfterCancel | undefined {
+  const data = e.data;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
+  const after = (data as Record<string, unknown>).afterCancel;
+  return typeof after === "object" && after !== null ? (after as GitPushAfterCancel) : undefined;
 }
 
 /** 터미널과의 차이를 줄로. */
@@ -89,6 +115,8 @@ export function PushDialog({
   const [setUpstream, setSetUpstream] = useState(false);
   const [force, setForce] = useState(false);
   const [sending, setSending] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const sendingCall = useRef<AbortController>(undefined);
   const [seq, setSeq] = useState(0);
   const latest = useRef(deps);
   latest.current = deps;
@@ -135,6 +163,14 @@ export function PushDialog({
     setSeq((s) => s + 1);
   };
 
+  // 보내는 중이면 그 호출을 취소하고 답을 기다린다 — 아니면 닫는다.
+  const cancel = () => {
+    const call = sendingCall.current;
+    if (!call) return onClose();
+    call.abort();
+    setCancelling(true);
+  };
+
   const send = async () => {
     if (!plan || plan.remoteRef === null) return;
     const remoteRef = plan.remoteRef;
@@ -151,38 +187,63 @@ export function PushDialog({
     setSending(true);
     setNotice(undefined);
     setRejected(undefined);
+    const abort = new AbortController();
+    sendingCall.current = abort;
+    const release = deps.hold?.();
     try {
-      const result = await deps.client.call("git.push", {
-        ...base,
-        ...input,
-        // 계획한 브랜치를 고정한다 — 없으면 Host 가 보낼 때의 HEAD 로 다시 세어, 그사이 체크아웃한 다른 브랜치가 계획의 대상 ·
-        // lease 로 나갈 수 있다(대상이 같으면 expectedTarget 이 막지 못한다).
-        branch: plan.branch,
-        setUpstream,
-        forceWithLease: force ? lease : null,
-        expectedTarget: { remote: plan.remote, remoteRef },
-      });
+      const result = await deps.client.call(
+        "git.push",
+        {
+          ...base,
+          ...input,
+          // 계획한 브랜치를 고정한다 — 없으면 Host 가 보낼 때의 HEAD 로 다시 세어, 그사이 체크아웃한 다른 브랜치가 계획의 대상 ·
+          // lease 로 나갈 수 있다(대상이 같으면 expectedTarget 이 막지 못한다).
+          branch: plan.branch,
+          setUpstream,
+          forceWithLease: force ? lease : null,
+          expectedTarget: { remote: plan.remote, remoteRef },
+        },
+        { signal: abort.signal, awaitAnswer: true },
+      );
       onClose();
+      const after = result.afterCancel;
       deps.notify({
-        level: result.terminal ? "warning" : "info",
+        level: result.terminal || after ? "warning" : "info",
         title: P.done(result.branch, result.remote, result.remoteRef),
         body: [
+          ...(after ? [P.tooLate, afterCancelLine(P, after, result.remoteRef)] : []),
           P.doneRefspec(result.refspec),
           ...(result.terminal ? [P.terminal, ...terminalLines(P, result.terminal)] : []),
         ].join("\n"),
       });
     } catch (e) {
       setSending(false);
+      setCancelling(false);
+      // 팩을 보내기 전의 취소 — Host 가 git 을 끝냈다.
+      if (abort.signal.aborted && e instanceof RpcCallError && e.code === ERROR_CODE.CANCELLED)
+        return onClose();
+      // 연결이 끊겼다 — 보냈는지 모른다.
+      if (!(e instanceof RpcCallError)) return setNotice(P.unknown);
       if (e instanceof RpcCallError && e.code === ERROR_CODE.CONFLICT) return replan(P.changed);
       if (e instanceof RpcCallError && e.code === PUSH_REFUSED) return replan(P.changed);
-      if (e instanceof RpcCallError && e.code === GIT_FAILED) return setRejected(errorText(e));
+      if (e instanceof RpcCallError && e.code === GIT_FAILED) {
+        const after = failedAfterCancel(e);
+        return setRejected(
+          [errorText(e), ...(after ? [P.tooLate, afterCancelLine(P, after, remoteRef)] : [])].join(
+            "\n",
+          ),
+        );
+      }
       setNotice(T.common.failed(P.title) + ": " + errorText(e));
+    } finally {
+      release?.();
+      if (sendingCall.current === abort) sendingCall.current = undefined;
     }
   };
 
   const commits = load.kind === "ready" ? load.commits : undefined;
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open onOpenChange={(open) => !open && cancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="git-push-dialog" className={SHEET}>
@@ -312,8 +373,14 @@ export function PushDialog({
                 {P.pull}
               </button>
             )}
-            <button type="button" className={BUTTON} onClick={onClose}>
-              {T.common.cancel}
+            <button
+              type="button"
+              data-answer="cancel"
+              disabled={cancelling}
+              className={BUTTON}
+              onClick={cancel}
+            >
+              {cancelling ? P.cancelling : T.common.cancel}
             </button>
             <button
               type="button"

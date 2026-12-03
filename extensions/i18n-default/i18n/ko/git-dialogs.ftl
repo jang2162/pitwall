@@ -128,6 +128,15 @@ git-push-pull = 풀…
 git-push-done = { $branch } → { $remote } : { $remoteRef } 푸시함
 # $refspec: 보낸 refspec
 git-push-done-refspec = 보낸 것: { $refspec }
+git-push-cancelling = 취소하는 중…
+git-push-too-late = 취소할 수 없었다 — 이미 보내기 시작했다
+# $remoteRef: 원격의 ref, $commit: 끝난 뒤 다시 읽은 짧은 해시
+git-push-remote-now = 원격의 { $remoteRef } 는 지금 { $commit } 이다
+# $remoteRef: 원격의 ref
+git-push-remote-gone = 원격에 { $remoteRef } 가 없다
+# $error: git 의 원문
+git-push-remote-unread = 원격을 다시 읽지 못했다: { $error }
+git-push-unknown = 보냈는지 알 수 없다 — 연결이 끊겼다. 원격을 다시 읽어(fetch) 확인한다
 
 ## 풀 다이얼로그(⌘T).
 
@@ -147,6 +156,8 @@ git-pull-stopped = 충돌로 멈췄다 — 풀고 나서 커밋 툴 윈도우에
 ## fetch.
 
 git-fetch-done = 원격을 모두 가져왔다
+git-fetch-running = 원격을 가져오는 중…
+git-fetch-cancel = 취소
 
 ## 설정 창 › Git(10-ui S7).
 

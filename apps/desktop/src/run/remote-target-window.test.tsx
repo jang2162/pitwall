@@ -109,6 +109,14 @@ const fake = vi.hoisted(() => ({
   modes: new Map<string, string>(),
   /** 답을 기다리는 `git.pull`(머신 · 요청 id · 답하기). */
   pulls: [] as { machine: string; id: number; reply(result: unknown): void }[],
+  /** 답을 기다리는 `git.push` · `git.fetch`(V1-01). */
+  remoteGits: [] as {
+    method: string;
+    machine: string;
+    id: number;
+    reply(result: unknown): void;
+    fail(code: number, message: string, data?: unknown): void;
+  }[],
 }));
 
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -447,6 +455,24 @@ vi.mock("../tauri-transport", async () => {
             // 답은 시험이 준다(원격의 git 이 도는 동안).
             fake.pulls.push({ machine, id: m.id!, reply });
             return;
+          case "git.push":
+          case "git.fetch":
+            fake.remoteGits.push({ method: m.method, machine, id: m.id!, reply, fail });
+            return;
+          case "git.push.plan":
+            return reply({
+              workTree: "/work/demo",
+              branch: "main",
+              remote: "origin",
+              remoteRef: "refs/heads/main",
+              refspec: "refs/heads/main:refs/heads/main",
+              target: "pushDefault",
+              terminal: null,
+              lease: null,
+              refusal: null,
+            });
+          case "git.push.commits":
+            return reply({ workTree: "/work/demo", commits: [], truncated: false });
           case "run.config.list":
             return reply({
               ...LIST_OF(machine),
@@ -639,6 +665,7 @@ beforeEach(() => {
   fake.listed = [];
   fake.saved = undefined;
   fake.pulls = [];
+  fake.remoteGits = [];
   fake.miniLeft = false;
   fake.bundleFails = false;
   fake.modes = new Map();
@@ -1725,6 +1752,22 @@ const pullCancelled = () =>
 
 /** 활성 체크아웃(MINI)의 업데이트 다이얼로그를 열고 [업데이트] 를 눌러 그 머신에 `git.pull` 을 보낸다. */
 async function updateOnMini() {
+  await activateMini();
+  await act(async () => registry().run("git.pull.open"));
+  await settle();
+  const dialog = await vi.waitFor(() => {
+    const d = byTestId("git-pull-dialog");
+    expect(d).not.toBeNull();
+    return d!;
+  });
+  await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "업데이트"));
+  await vi.waitFor(() => expect(fake.pulls).toHaveLength(1));
+  expect(fake.pulls[0]!.machine).toBe(MINI);
+  return dialog;
+}
+
+/** 활성 체크아웃을 MINI 로 하고 그 브랜치 상태(upstream 있는 `main`)를 둔다. */
+async function activateMini() {
   await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
   await settle();
   windowBranch().set({
@@ -1754,18 +1797,40 @@ async function updateOnMini() {
       broken: [],
     },
   });
-  await act(async () => registry().run("git.pull.open"));
+}
+
+/** 그 머신에 보낸 `method`(`git.push` · `git.fetch`) 하나. */
+const remoteGit = (method: string) => fake.remoteGits.find((g) => g.method === method);
+/** 그 머신에 보낸 `method` 를 취소했는가(`request.cancel` 이 그 요청 id 로 그 머신 연결에 갔다). */
+const remoteGitCancelled = (method: string) =>
+  calls(MINI, "request.cancel").some((c) => c.params.id === remoteGit(method)!.id);
+
+/** 활성 체크아웃(MINI)의 푸시 다이얼로그를 열고 [푸시] 를 눌러 그 머신에 `git.push` 를 보낸다. */
+async function pushOnMini() {
+  await activateMini();
+  await act(async () => registry().run("git.push.open"));
   await settle();
   const dialog = await vi.waitFor(() => {
-    const d = byTestId("git-pull-dialog");
+    const d = byTestId("git-push-dialog");
     expect(d).not.toBeNull();
+    expect(d!.querySelector("[data-testid=git-push-target]")).not.toBeNull();
     return d!;
   });
-  await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "업데이트"));
-  await vi.waitFor(() => expect(fake.pulls).toHaveLength(1));
-  expect(fake.pulls[0]!.machine).toBe(MINI);
+  await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "푸시"));
+  await vi.waitFor(() => expect(remoteGit("git.push")).toBeDefined());
+  expect(remoteGit("git.push")!.machine).toBe(MINI);
   return dialog;
 }
+
+const PUSHED = {
+  workTree: "/work/demo",
+  branch: "main",
+  remote: "origin",
+  remoteRef: "refs/heads/main",
+  refspec: "refs/heads/main:refs/heads/main",
+  terminal: null,
+  afterCancel: null,
+};
 
 // 실기 3회차 O-10: 다른 머신의 업데이트 다이얼로그에서 [취소] 는 그 호출을 취소해(`request.cancel` — Host 가 git 을 끝낸다) 그 머신의
 // git 을 끝낸다. 이 머신과 같은 길이다.
@@ -1790,6 +1855,86 @@ it("keeps that machine's connection while a remote update runs and says Updated 
   );
   await settle();
   await vi.waitFor(() => expect(document.body.textContent).toContain("업데이트했다"));
+});
+
+// V1-01: 푸시하는 동안 활성 체크아웃을 이 머신으로 바꿔도 그 머신 연결을 쥐어 둔다 — 원격 푸시가 끝나면 「푸시함」 알림이 뜬다.
+it("keeps that machine's connection while a remote push runs and says Pushed when it finishes", async () => {
+  await mount();
+  await pushOnMini();
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  expect(remoteGitCancelled("git.push")).toBe(false);
+  await act(async () => remoteGit("git.push")!.reply(PUSHED));
+  await settle();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("푸시함"));
+});
+
+// V1-01: 푸시 다이얼로그의 [취소] 는 그 머신 연결로 그 호출을 취소하고(`request.cancel`) Host 의 답을 기다린다 — 팩을 보내기 전이면
+// Host 가 git 을 끝내고 `CANCELLED` 로 답해 다이얼로그가 닫힌다.
+it("cancels the push on that machine with the push dialog's Cancel and closes once it stopped", async () => {
+  await mount();
+  const dialog = await pushOnMini();
+  await click(dialog.querySelector("[data-answer=cancel]"));
+  await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
+  expect(dialog.querySelector("[data-answer=cancel]")!.textContent).toBe("취소하는 중…");
+  expect(byTestId("git-push-dialog")).not.toBeNull();
+  await act(async () => remoteGit("git.push")!.fail(-32002, "cancelled"));
+  await settle();
+  expect(byTestId("git-push-dialog")).toBeNull();
+});
+
+// V1-01: 팩을 보내기 시작한 뒤의 취소는 push 를 멈추지 못한다 — Host 가 끝까지 보내 그 결과와 다시 읽은 원격 ref 로 답하고, 창은
+// 「취소할 수 없었다」 와 그 원격을 알린다.
+it("says the push could not be cancelled once it was sending, with the remote it read again", async () => {
+  await mount();
+  const dialog = await pushOnMini();
+  await click(dialog.querySelector("[data-answer=cancel]"));
+  await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
+  await act(async () =>
+    remoteGit("git.push")!.reply({
+      ...PUSHED,
+      afterCancel: { remoteCommit: "c".repeat(40), unread: null },
+    }),
+  );
+  await settle();
+  expect(byTestId("git-push-dialog")).toBeNull();
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("취소할 수 없었다 — 이미 보내기 시작했다"),
+  );
+  expect(document.body.textContent).toContain("원격의 refs/heads/main 는 지금 cccccccc 이다");
+});
+
+// V1-01: fetch 도 같다 — 가져오는 동안 그 머신을 쥐어 활성을 바꿔도 「가져왔다」 가 오고, 알림의 [취소] 는 그 머신 연결로 취소한다.
+it("keeps that machine's connection while a remote fetch runs and says Fetched when it finishes", async () => {
+  await mount();
+  await activateMini();
+  await act(async () => registry().run("git.fetch"));
+  await settle();
+  await vi.waitFor(() => expect(remoteGit("git.fetch")).toBeDefined());
+  expect(remoteGit("git.fetch")!.machine).toBe(MINI);
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  expect(remoteGitCancelled("git.fetch")).toBe(false);
+  await act(async () => remoteGit("git.fetch")!.reply({ workTree: "/work/demo" }));
+  await settle();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
+});
+
+it("cancels the fetch on that machine with the notification's Cancel", async () => {
+  await mount();
+  await activateMini();
+  await act(async () => registry().run("git.fetch"));
+  await settle();
+  await vi.waitFor(() => expect(remoteGit("git.fetch")).toBeDefined());
+  const cancel = await vi.waitFor(() => {
+    const button = [
+      ...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button"),
+    ].find((b) => b.textContent === "취소");
+    expect(button).toBeDefined();
+    return button!;
+  });
+  await click(cancel);
+  await vi.waitFor(() => expect(remoteGitCancelled("git.fetch")).toBe(true));
 });
 
 // 실기 3회차 O-14: 다른 머신에서 에이전트가 띄운 실행의 탭은 그 세션의 클라이언트 이름을 보인다 — 에이전트가 정한 글이라 승인

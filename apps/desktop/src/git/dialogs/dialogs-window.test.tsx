@@ -44,6 +44,8 @@ const SEEN = "5ee0000000000000000000000000000000000000";
 const SECRET = "pw-ui-secret-7d21aa";
 
 type Answer = unknown | ((params: Record<string, unknown>) => unknown);
+/** 이 답이면 Host 가 답하지 않고 연결을 닫는다. */
+const DROP = "drop the connection";
 
 const host = vi.hoisted(() => ({
   refs: undefined as unknown as GitRefs,
@@ -132,6 +134,8 @@ vi.mock("../../tauri-transport", async () => {
             typeof answer === "function"
               ? (answer as (p: Record<string, unknown>) => unknown)(params)
               : answer;
+          // 연결이 끊긴다(답 없이).
+          if (value === DROP) return client.close();
           if (value && typeof value === "object" && "error" in value)
             return send({ id: m.id, error: (value as { error: unknown }).error });
           return reply(value);
@@ -500,6 +504,20 @@ it("shows git's rejection when the remote is ahead and offers a pull", async () 
   await click(button(byTestId("git-push-dialog")!, "풀…")!);
   await vi.waitFor(() => expect(byTestId("git-pull-dialog")).not.toBeNull());
   expect(byTestId("git-push-dialog")).toBeNull();
+});
+
+// V1-01: 보내는 중에 연결이 끊기면 원격이 받았는지 모른다 — 「보냈는지 알 수 없다」 를 보인다(취소 · 실패라고 하지 않는다).
+it("says it is unknown whether it was pushed when the connection is lost while sending", async () => {
+  host.answers.set("git.push", DROP);
+  await mount();
+  const dialog = await openPush();
+  await click(button(dialog, "푸시")!);
+  await vi.waitFor(() =>
+    expect(byTestId("git-push-notice")?.textContent).toBe(
+      "보냈는지 알 수 없다 — 연결이 끊겼다. 원격을 다시 읽어(fetch) 확인한다",
+    ),
+  );
+  expect(byTestId("git-push-dialog")).not.toBeNull();
 });
 
 it("force pushes only after the warning dialog, with the plan's lease as the expected remote hash", async () => {
