@@ -156,6 +156,8 @@ pub struct Ctx {
     pub(crate) session: SessionId,
     pub(crate) caller: Caller,
     pub(crate) cancel: CancellationToken,
+    /// 부른 쪽이 이 호출을 취소했다(`request.cancel` — 세션이 토큰을 취소하기 전에 세운다).
+    pub(crate) by_caller: Arc<std::sync::atomic::AtomicBool>,
     /// 세션(연결)의 뿌리 토큰. 핸들러에는 자식만 준다([`Ctx::connection_closed`]) — 핸들러가 연결 전체를 취소하지 못하게.
     pub(crate) closed: CancellationToken,
     pub(crate) events: EventHub,
@@ -209,9 +211,10 @@ impl Ctx {
 
     /// 이 호출이 **부른 쪽의 취소**(`request.cancel`)로 취소됐는가 — 연결이 닫혀 취소된 것(창이 닫힘 · 링크가 끊김)은 아니다.
     /// 부른 쪽이 사라져도 끝까지 가야 하는 일(git 쓰기 — `pw_git::write` 머리 주석 4)이 사람이 누른 [취소] 만 받아 멈추는 데 쓴다.
-    /// 세션이 닫히면 뿌리 토큰이 호출 토큰보다 먼저 취소된다 — 호출 토큰이 취소된 것을 본 뒤에 부르면 둘을 가른다.
+    /// 세션은 `request.cancel` 을 받으면 이 표지를 세운 뒤 호출 토큰을 취소한다 — 호출 토큰이 취소된 것을 본 뒤에 부르면 둘을 가른다.
+    /// 그 뒤 연결이 곧 닫혀도(취소한 쪽이 마지막 쥠을 놓음) 표지는 남는다(리뷰 권고 — 뿌리 토큰으로 가르면 그 경합에서 거짓이었다).
     pub fn cancelled_by_caller(&self) -> bool {
-        self.cancel.is_cancelled() && !self.closed.is_cancelled()
+        self.by_caller.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// 이 호출의 「되돌릴 수 없는 지점」 표지([`PointOfNoReturn`]). 되돌릴 수 없는 효과(DB 커밋)를 내기 직전에 세운다.

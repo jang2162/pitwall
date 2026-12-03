@@ -3,7 +3,7 @@
 use std::collections::hash_map::Entry as MapEntry;
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
@@ -72,7 +72,8 @@ struct Inner {
     // 이벤트에는 백프레셔가 없다 — 느린 소비자의 이벤트는 쌓인다.
     out: UnboundedSender<Outbound>,
     root: CancellationToken,
-    requests: Mutex<HashMap<Id, CancellationToken>>,
+    /// 요청 → 그 취소 토큰과 「부른 쪽이 취소했다」 표지(`request.cancel` 이 토큰보다 먼저 세운다 — [`Ctx::cancelled_by_caller`]).
+    requests: Mutex<HashMap<Id, (CancellationToken, Arc<AtomicBool>)>>,
     streams: Mutex<HashMap<StreamId, StreamEntry>>,
     next_stream: AtomicU64,
     subscriptions: Mutex<HashSet<SubscriptionId>>,
@@ -157,11 +158,17 @@ impl Inner {
         let _ = self.out.send(Outbound::Response(Response { id, outcome }));
     }
 
-    fn ctx(&self, cancel: CancellationToken, point: PointOfNoReturn) -> Ctx {
+    fn ctx(
+        &self,
+        cancel: CancellationToken,
+        point: PointOfNoReturn,
+        by_caller: Arc<AtomicBool>,
+    ) -> Ctx {
         Ctx {
             session: self.id,
             caller: self.caller.clone(),
             cancel,
+            by_caller,
             closed: self.root.clone(),
             events: self.events.clone(),
             point,
@@ -171,7 +178,9 @@ impl Inner {
     fn dispatch(self: &Arc<Self>, m: Incoming) {
         match m.method.as_str() {
             REQUEST_CANCEL => self.control(m, |this, p: CancelRequestParams| {
-                if let Some(token) = lock(&this.requests).get(&p.id) {
+                if let Some((token, by_caller)) = lock(&this.requests).get(&p.id) {
+                    // 표지를 먼저 — 토큰이 취소된 것을 본 쪽은 늘 표지를 본다(연결 닫힘과 가른다).
+                    by_caller.store(true, Ordering::SeqCst);
                     token.cancel();
                 }
                 Ok(())
@@ -290,6 +299,7 @@ impl Inner {
 
     fn call_unary(self: &Arc<Self>, id: Option<Id>, handler: &UnaryFn, params: Value) {
         let token = self.root.child_token();
+        let by_caller = Arc::new(AtomicBool::new(false));
         if let Some(id) = &id {
             match lock(&self.requests).entry(id.clone()) {
                 MapEntry::Occupied(_) => {
@@ -300,18 +310,19 @@ impl Inner {
                     return;
                 }
                 MapEntry::Vacant(slot) => {
-                    slot.insert(token.clone());
+                    slot.insert((token.clone(), Arc::clone(&by_caller)));
                 }
             }
         }
         let point = PointOfNoReturn::new(token.clone());
-        let fut = match invoke(|| handler(self.ctx(token.clone(), point.clone()), params)) {
-            Ok(fut) => fut,
-            Err(e) => {
-                self.finish_request(id, Err(e));
-                return;
-            }
-        };
+        let fut =
+            match invoke(|| handler(self.ctx(token.clone(), point.clone(), by_caller), params)) {
+                Ok(fut) => fut,
+                Err(e) => {
+                    self.finish_request(id, Err(e));
+                    return;
+                }
+            };
         let fut: crate::router::BoxFuture<Result<Value, RpcError>> = match &id {
             Some(request) => Box::pin(CALL.scope(
                 CurrentCall {
@@ -366,7 +377,9 @@ impl Inner {
             out: self.out.clone(),
         };
         let point = PointOfNoReturn::unavailable(token.clone());
-        let fut = match invoke(|| handler(self.ctx(token.clone(), point), params, sink)) {
+        let by_caller = Arc::new(AtomicBool::new(false));
+        let fut = match invoke(|| handler(self.ctx(token.clone(), point, by_caller), params, sink))
+        {
             Ok(fut) => fut,
             Err(e) => {
                 self.reply(id, Err(e));

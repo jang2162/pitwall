@@ -424,3 +424,50 @@ async fn a_cancelled_handler_is_dropped_before_the_cancel_is_answered() {
         "the cancel was answered before the handler was dropped"
     );
 }
+
+rpc_method! {
+    /// 문맥을 내놓고 영원히 기다린다.
+    Held: "test.held" { params: (), result: (), tier: Read }
+}
+
+fn held_router() -> (
+    Router,
+    Arc<std::sync::Mutex<Option<pw_rpc::Ctx>>>,
+    Arc<Notify>,
+) {
+    let slot: Arc<std::sync::Mutex<Option<pw_rpc::Ctx>>> = Arc::default();
+    let started = Arc::new(Notify::new());
+    let mut router = base_router();
+    let (held, notify) = (slot.clone(), started.clone());
+    router.unary(Held, move |ctx, ()| {
+        *held.lock().unwrap() = Some(ctx);
+        notify.notify_one();
+        std::future::pending::<Result<(), RpcError>>()
+    });
+    (router, slot, started)
+}
+
+/// 실기 3회차 O-10 · 리뷰 권고: 부른 쪽의 취소(`request.cancel`) 뒤 곧바로 연결이 닫혀도 「부른 쪽이 취소했다」 로 읽힌다 —
+/// 취소한 창이 마지막 쥠을 놓아 연결이 닫히는 경합. 연결이 닫혀 취소된 호출은 부른 쪽의 취소가 아니다.
+#[tokio::test]
+async fn a_caller_cancel_stays_a_caller_cancel_even_if_the_connection_closes_right_after() {
+    for cancel_first in [true, false] {
+        let (router, slot, started) = held_router();
+        let h = Harness::new(router, Role::Owner);
+        h.request(1, "test.held", Value::Null);
+        timeout(Duration::from_secs(1), started.notified())
+            .await
+            .expect("handler never started");
+        if cancel_first {
+            h.notify("request.cancel", json!({"id": 1}));
+        }
+        h.session.close();
+        let ctx = slot.lock().unwrap().clone().unwrap();
+        assert!(ctx.cancellation().is_cancelled());
+        assert_eq!(
+            ctx.cancelled_by_caller(),
+            cancel_first,
+            "cancel first: {cancel_first}"
+        );
+    }
+}
