@@ -289,11 +289,16 @@ impl RemoteHosts {
 
     /// 설정이 바뀐 뒤: 목록에서 사라진 호스트의 포워딩과, 설정에서 지운 포워딩을 닫는다(18-m7-plan M7-22).
     pub(crate) fn prune_forwards(&self) {
-        let names: std::collections::BTreeSet<String> = lock(&self.inner.forwards)
-            .entries
-            .iter()
-            .map(|e| e.info.name.clone())
-            .collect();
+        // 표의 호스트와 [끄기] 를 기억한 호스트(표가 비어도 그 기억은 설정을 따라 지운다).
+        let names: std::collections::BTreeSet<String> = {
+            let table = lock(&self.inner.forwards);
+            table
+                .entries
+                .iter()
+                .map(|e| e.info.name.clone())
+                .chain(table.turned_off.keys().cloned())
+                .collect()
+        };
         if names.is_empty() {
             return;
         }
@@ -309,10 +314,15 @@ impl RemoteHosts {
         let (entries, _) = backend.hosts(settings);
         for name in names {
             if !entries.iter().any(|e| e.name == name) {
+                lock(&self.inner.forwards).turned_off.remove(&name);
                 self.close_host_forwards(&name);
                 continue;
             }
             let wanted = backend.port_forwards(settings, &name);
+            // 설정에서 지운 것은 [끄기] 기억도 지운다 — 다시 넣으면 새 포워딩이라 연다(V1-07 델타 리뷰 F1-a).
+            if let Some((_, off)) = lock(&self.inner.forwards).turned_off.get_mut(&name) {
+                off.retain(|s| wanted.contains(s));
+            }
             let gone: Vec<u64> = lock(&self.inner.forwards)
                 .entries
                 .iter()
@@ -539,7 +549,13 @@ impl RemoteHosts {
                 .or_insert_with(|| Arc::new(Semaphore::new(MAX_CONNECTIONS))),
         );
         let (hosts, name) = (self.clone(), name.to_owned());
+        #[cfg(test)]
+        let linger = lock(&self.inner.forward_linger).take();
         tokio::spawn(async move {
+            // 소켓을 이 블록의 지역으로 옮긴다 — 아래 시험의 멈춤(뒤에 선언)이 먼저 버려져 소켓을 쥔 채 멈춘다.
+            let listener = listener;
+            #[cfg(test)]
+            let _linger = Linger(linger);
             let mut connections = tokio::task::JoinSet::new();
             loop {
                 tokio::select! {
@@ -581,6 +597,12 @@ impl RemoteHosts {
     /// 그 호스트에서 버린 듣기 태스크가 모두 끝날(듣는 소켓이 닫힐) 때까지 기다린다(리뷰 B1). 새로 듣기를 열기 전에 부른다.
     async fn closed(&self, name: &str) {
         let tasks = lock(&self.closing()).remove(name).unwrap_or_default();
+        #[cfg(test)]
+        if !tasks.is_empty()
+            && let Some(waiting) = lock(&self.inner.forward_waiting).take()
+        {
+            let _ = waiting.send(());
+        }
         for task in tasks {
             let _ = task.await;
         }
@@ -620,4 +642,17 @@ fn not_linked() -> ForwardOpenError {
     ForwardOpenError::Remote(RemoteError::Conflict(
         "the remote host is not connected; connect it first".into(),
     ))
+}
+
+/// 시험: 버려질 때 받을 때까지 멈춘다(그동안 듣는 소켓이 살아 있다).
+#[cfg(test)]
+struct Linger(Option<std::sync::mpsc::Receiver<()>>);
+
+#[cfg(test)]
+impl Drop for Linger {
+    fn drop(&mut self) {
+        if let Some(rx) = self.0.take() {
+            let _ = rx.recv_timeout(std::time::Duration::from_secs(10));
+        }
+    }
 }

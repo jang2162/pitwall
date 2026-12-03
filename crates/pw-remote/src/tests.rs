@@ -50,6 +50,8 @@ struct Fake {
     tidies: AtomicUsize,
     /// 설정의 포트 포워딩(18-m7-plan M7-22).
     port_forwards: Mutex<Vec<pw_link::forward::ForwardSetting>>,
+    /// 설정의 포트 포워딩을 읽은 수(설정 바뀜을 몇 번 처리했나 — V1-07).
+    forward_reads: AtomicUsize,
     /// 포워더가 이은 연결 수.
     carried: Arc<AtomicUsize>,
     /// 참이면 설정에서 호스트를 지운 것처럼 목록이 빈다.
@@ -101,6 +103,7 @@ impl Backend for Fake {
         _settings: Option<&Value>,
         name: &str,
     ) -> Vec<pw_link::forward::ForwardSetting> {
+        self.forward_reads.fetch_add(1, Ordering::SeqCst);
         if name == "mini" {
             lock(&self.port_forwards).clone()
         } else {

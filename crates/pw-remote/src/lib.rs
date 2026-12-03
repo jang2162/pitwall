@@ -402,6 +402,12 @@ struct Inner {
     /// 시험이 포워딩의 상태 판정 뒤 · 표 넣기 전에 부르는 것(그 둘이 한 잠금인지 가른다 — 18-m7-plan B9, M7-35 리뷰).
     #[cfg(test)]
     forward_insert: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// 시험: 다음에 여는 듣기 태스크가 버려질 때 소켓을 쥔 채 이것을 받을 때까지 멈춘다(abort 뒤 닫힘이 늦는 것 — V1-07 리뷰 B1).
+    #[cfg(test)]
+    forward_linger: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+    /// 시험: 새로 듣기를 열기 전에 버린 듣기 태스크를 기다리기 시작하면 알린다(V1-07 리뷰 B1).
+    #[cfg(test)]
+    forward_waiting: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -488,6 +494,10 @@ impl RemoteHosts {
                 forward_gap: Mutex::default(),
                 #[cfg(test)]
                 forward_insert: Mutex::default(),
+                #[cfg(test)]
+                forward_linger: Mutex::default(),
+                #[cfg(test)]
+                forward_waiting: Mutex::default(),
             }),
         }
     }

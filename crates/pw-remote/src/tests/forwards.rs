@@ -708,3 +708,150 @@ async fn a_configured_forward_turned_off_stays_off_until_the_next_connect() {
     let list = forwards_until(&s.remote, |f| f.len() == 2).await;
     assert!(list.iter().any(|f| f.local_port == off));
 }
+
+/// V1-07 델타 리뷰 F1-a: [끄기] 한 설정 포워딩을 설정에서 지웠다가 다시 넣으면 새 포워딩으로 보고 그 링크에서 연다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_turned_off_forward_removed_and_added_back_opens_again() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    let setting = ForwardSetting {
+        local_port: port,
+        remote_port: echo,
+        remote_host: None,
+        local_host: None,
+    };
+    *lock(&s.fake.port_forwards) = vec![setting.clone()];
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let list = forwards_until(&s.remote, |f| f.len() == 1).await;
+    assert!(s.remote.close_forward(list[0].id));
+    let before = s.fake.forward_reads.load(Ordering::SeqCst);
+    lock(&s.fake.port_forwards).clear();
+    settings_changed(&s);
+    // 그 바뀜의 처리(정리 · 열기가 설정을 한 번씩 읽는다)가 끝난 뒤에 다시 넣는다.
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while s.fake.forward_reads.load(Ordering::SeqCst) < before + 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the removal was not handled");
+    *lock(&s.fake.port_forwards) = vec![setting];
+    settings_changed(&s);
+    let list = forwards_until(&s.remote, |f| f.len() == 1).await;
+    assert_eq!(list[0].state, RemoteForwardState::Listening);
+    assert_eq!(round_trip(port, b"back").await, b"back");
+}
+
+/// V1-07 델타 리뷰 R5: `settings` 가 아닌 파일의 바뀜(키맵 등)은 설정 포워딩을 다시 읽지 않는다. 한 번의 `settings` 바뀜이 읽는 수를
+/// 잰 뒤, 키맵 바뀜 + `settings` 바뀜이 같은 수만 읽는지 본다(거르기가 없으면 두 배).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_change_of_the_settings_file_rereads_the_forwards() {
+    let s = setup();
+    let echo = echo_server().await;
+    let setting = |local_port| ForwardSetting {
+        local_port,
+        remote_port: echo,
+        remote_host: None,
+        local_host: None,
+    };
+    let (a, b, c) = (free_port().await, free_port().await, free_port().await);
+    *lock(&s.fake.port_forwards) = vec![setting(a)];
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    forwards_until(&s.remote, |f| f.len() == 1).await;
+
+    let before = s.fake.forward_reads.load(Ordering::SeqCst);
+    *lock(&s.fake.port_forwards) = vec![setting(a), setting(b)];
+    settings_changed(&s);
+    forwards_until(&s.remote, |f| f.len() == 2).await;
+    let one = s.fake.forward_reads.load(Ordering::SeqCst) - before;
+    assert!(one > 0);
+
+    let before = s.fake.forward_reads.load(Ordering::SeqCst);
+    *lock(&s.fake.port_forwards) = vec![setting(a), setting(b), setting(c)];
+    file_changed(&s, "keymap");
+    settings_changed(&s);
+    forwards_until(&s.remote, |f| f.len() == 3).await;
+    assert_eq!(
+        s.fake.forward_reads.load(Ordering::SeqCst) - before,
+        one,
+        "a keymap change reread the forwards"
+    );
+}
+
+/// 버린 듣기 태스크가 소켓을 쥔 채 멈추게 한다(abort 뒤 닫힘이 늦는 것). 보내면 풀린다. 기다림이 시작되면 둘째가 풀린다.
+fn linger(s: &Setup) -> (std::sync::mpsc::Sender<()>, oneshot::Receiver<()>) {
+    let (release, rx) = std::sync::mpsc::channel();
+    *lock(&s.remote.inner.forward_linger) = Some(rx);
+    let (tx, waiting) = oneshot::channel();
+    *lock(&s.remote.inner.forward_waiting) = Some(tx);
+    (release, waiting)
+}
+
+/// V1-07 델타 리뷰 R1: 끊김이 닫은 설정 포워딩의 소켓이 아직 닫히지 않았으면, 다시 붙은 링크의 열기는 그것이 닫히기를 기다린 뒤
+/// 같은 포트를 연다(`portInUse` 로 남지 않는다).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reconnect_waits_for_the_socket_the_disconnect_closed() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    *lock(&s.fake.port_forwards) = vec![ForwardSetting {
+        local_port: port,
+        remote_port: echo,
+        remote_host: None,
+        local_host: None,
+    }];
+    let (release, waiting) = linger(&s);
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    forwards_until(&s.remote, |f| f.len() == 1).await;
+    s.fake.last_link().drop_link();
+    until(&s.remote, |st| !connected(st)).await;
+    tokio::time::timeout(Duration::from_secs(10), waiting)
+        .await
+        .expect("the new link opened without waiting for the old socket")
+        .unwrap();
+    assert!(
+        s.remote.forwards(None).is_empty(),
+        "{:?}",
+        s.remote.forwards(None)
+    );
+    release.send(()).unwrap();
+    let list = forwards_until(&s.remote, |f| f.len() == 1).await;
+    assert_eq!(list[0].state, RemoteForwardState::Listening, "{list:?}");
+    assert_eq!(round_trip(port, b"again").await, b"again");
+}
+
+/// V1-07 델타 리뷰 R2: 실행 탭의 포워딩을 끄고 곧 같은 포트로 다시 열면, 끈 것의 소켓이 닫히기를 기다린 뒤 연다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_forward_reopened_on_the_same_port_waits_for_the_old_socket() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let (release, waiting) = linger(&s);
+    let first = s
+        .remote
+        .open_forward("mini", echo, Some(port))
+        .await
+        .unwrap();
+    // 듣기 태스크가 한 번 돌아 멈춤을 쥐게(돌기 전에 버리면 멈춤 없이 닫힌다).
+    assert_eq!(round_trip(port, b"first").await, b"first");
+    // 그 연결이 끝난 뒤에(받은 소켓도 같은 로컬 포트를 쓴다 — 이 시험은 듣는 소켓만 본다).
+    forwards_until(&s.remote, |f| f.len() == 1 && f[0].bytes == 10).await;
+    assert!(s.remote.close_forward(first.id));
+    drop(first);
+    let remote = s.remote.clone();
+    let again = tokio::spawn(async move { remote.open_forward("mini", echo, Some(port)).await });
+    tokio::time::timeout(Duration::from_secs(10), waiting)
+        .await
+        .expect("the second open did not wait for the old socket")
+        .unwrap();
+    release.send(()).unwrap();
+    let again = again.await.unwrap();
+    assert!(again.is_ok(), "{:?}", again.as_ref().err());
+    assert_eq!(round_trip(port, b"run").await, b"run");
+}
