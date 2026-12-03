@@ -781,6 +781,8 @@ it("lists the host's port forwards with the reason a setting was not opened and 
       remoteHost: "localhost",
       remotePort: 8080,
       state: { state: "listening" },
+      connections: 1,
+      bytes: 2048,
     },
     {
       id: 2,
@@ -794,6 +796,8 @@ it("lists the host's port forwards with the reason a setting was not opened and 
         state: "failed",
         error: { kind: "notLoopback", message: "local_host is not a loopback address" },
       },
+      connections: 0,
+      bytes: 0,
     },
   ];
   await openRemoteTab();
@@ -808,9 +812,14 @@ it("lists the host's port forwards with the reason a setting was not opened and 
   expect(rows[1]!.querySelector("[data-testid=remote-forward-why]")?.textContent).toContain(
     "0.0.0.0",
   );
-  // 설정에 새로 더한 포워딩은 다음에 붙을 때 열린다는 안내(M7-30 · A13).
-  expect(document.querySelector("[data-testid=remote-forwards-next]")!.textContent).toBe(
-    "설정에 더한 포워딩은 그 호스트에 다음에 붙을 때 열린다.",
+  // 듣는 줄에는 이은 연결 수 · 바이트(V1-07), 열지 못한 줄에는 없다.
+  expect(rows[0]!.querySelector("[data-testid=remote-forward-traffic]")?.textContent).toBe(
+    "연결 1 · 2.0 KiB",
+  );
+  expect(rows[1]!.querySelector("[data-testid=remote-forward-traffic]")).toBeNull();
+  // 설정에 새로 더한 포워딩은 붙어 있는 호스트에 곧바로 열린다는 안내(M7-30 · A13 → V1-07 · G3).
+  expect(document.querySelector("[data-testid=remote-forwards-settings-hint]")!.textContent).toBe(
+    "설정에 더한 포워딩은 붙어 있는 호스트에 곧바로 열린다.",
   );
   await click(rows[0]!.querySelector("[data-testid=remote-forward-off]")!);
   expect(host.calls.find((c) => c.method === "remote.forward.close")?.params).toEqual({ id: 1 });

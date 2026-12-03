@@ -4,7 +4,8 @@
 //
 // 줄마다 이 컴퓨터의 주소 → 그 머신의 주소, 어디서 왔나(설정 · 실행), 열지 못한 설정의 포워딩은 그 까닭(루프백이 아님 · 로컬 포트가
 // 쓰임)을 보인다. [끄기] 는 `remote.forward.close` — 실행 탭의 것이면 그 창의 스트림이 끝나고, 설정의 것은 다음에 붙을 때 다시 연다.
-// 설정에 새로 더한 포워딩도 지금 붙은 링크에는 열리지 않고 다음에 붙을 때 열린다 — 목록 아래 그 안내(18-m7-plan M7-30 · A13).
+// 줄마다 이은 연결 수 · 두 방향 바이트(19-v1-plan V1-07 — 목록 이벤트는 연결이 열리고 닫힐 때 온다). 설정에 새로 더한 포워딩은
+// 붙어 있는 호스트에 곧바로 열린다 — 목록 아래 그 안내(M7-30 · A13 의 「다음에 붙을 때」 를 V1-07 · G3 이 바꿨다).
 
 import type { RemoteForward } from "@pitwall/rpc-client";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,6 +16,7 @@ import { useLinkHost } from "../checkout/checkout-hosts";
 import { type HostConnection, useRpcQueryOn } from "../rpc/host";
 import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
+import { formatBytes } from "../tools/install";
 import { useRunStrings } from "./strings";
 
 const LOG = "[forwards]";
@@ -75,8 +77,8 @@ export function ForwardList({
     return name === undefined ? (
       <div className="flex flex-col px-2 py-1 text-ui-muted-foreground">
         <p>{T.empty}</p>
-        <p data-testid="remote-forwards-next" className="text-[11px]">
-          {T.nextConnect}
+        <p data-testid="remote-forwards-settings-hint" className="text-[11px]">
+          {T.fromSettings}
         </p>
       </div>
     ) : null;
@@ -104,6 +106,14 @@ export function ForwardList({
               <span className="flex-none rounded-sm border border-ui-border px-1">
                 {T.origin[f.origin]}
               </span>
+              {f.state.state === "listening" && (
+                <span
+                  data-testid="remote-forward-traffic"
+                  className="flex-none text-ui-muted-foreground tabular-nums"
+                >
+                  {T.traffic(Number(f.connections), formatBytes(Number(f.bytes)))}
+                </span>
+              )}
               {reason && (
                 <span data-testid="remote-forward-why" className="text-ui-accent">
                   {reason}
@@ -134,8 +144,11 @@ export function ForwardList({
           {error}
         </span>
       )}
-      <span data-testid="remote-forwards-next" className="text-[11px] text-ui-muted-foreground">
-        {T.nextConnect}
+      <span
+        data-testid="remote-forwards-settings-hint"
+        className="text-[11px] text-ui-muted-foreground"
+      >
+        {T.fromSettings}
       </span>
     </section>
   );

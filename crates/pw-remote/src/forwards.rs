@@ -12,12 +12,19 @@
 //! - **닫힘**(메인 판정 2026-11-24): 링크가 끊기면(`reconnecting` · `disconnected`) · 머신이 바뀌면(`machineChanged`) · 쓰는 창이 모두
 //!   닫히면 · 설정에서 그 호스트를 지우면 그 호스트의 포워딩을 모두 닫는다(실행 탭의 스트림도 끝난다). 설정에서 지운 포워딩도 닫는다.
 //!   설정의 포워딩은 다음에 붙을 때 다시 연다. **이어 붙는 동안(`resuming` — M7-09)은 둔다** — 채널이 그대로라 연결도 산다.
+//! - **설정에 더하면 곧바로**(19-v1-plan V1-07 · G3): 설정이 바뀌면(`config.changed`) 지금 붙은 호스트의 설정 포워딩을 그 자리에서
+//!   연다 — 다음 붙음을 기다리지 않는다. 한 호스트의 설정 포워딩 열기는 한 번에 하나다(붙을 때 여는 것과 설정이 바뀌어 여는 것이
+//!   같은 포워딩을 두 번 열거나, 옛 링크에서 연 것이 아직 쥔 포트를 새 링크의 것이 `portInUse` 로 보지 않게).
+//! - **링크 세대로 판정**(G18): 표에 넣는 것은 듣기를 열기 시작한 그 링크(세대)가 아직 지금 링크일 때만이다. 끊김 → 곧 다시 붙음이
+//!   여는 사이에 끝나도 옛 링크에서 연 것은 새 링크에 남지 않는다(실행 탭은 오류로 끝나고, 설정의 것은 새 링크가 다시 연다).
+//! - **수치**: 목록의 줄마다 이은 연결 수와 두 방향 바이트(V1-07). 연결이 열리고 닫힐 때 목록 이벤트를 낸다.
 //! - **한 호스트에 동시에 잇는 연결은 [`MAX_CONNECTIONS`] 까지** — 루프백 포트는 이 컴퓨터의 어느 프로세스든 열 수 있으므로, 연결을
 //!   몰아 열어 링크의 채널 상한(창 · 셸 · LSP 의 채널과 같이 쓴다)을 채우지 못하게. 넘는 연결은 곧 닫는다.
 //! - MCP 툴이 없다(메인 판정 M7-P15). RPC 는 owner · Host 범위 연결만이다(`methods.rs`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use pw_core::{BoxFuture, Scope};
 use pw_link::forward::{self, DEFAULT_REMOTE_HOST, ForwardError, ForwardSetting, ForwardTo};
@@ -39,7 +46,13 @@ pub const MAX_CONNECTIONS: usize = 64;
 
 /// 붙은 머신의 링크로 로컬 TCP 연결 하나를 원격 대상에 잇는 것(`pw_link::RemoteHost::forward`). 연결이 끝날 때까지 돈다.
 pub trait Forwarder: Send + Sync {
-    fn carry(&self, socket: TcpStream, to: ForwardTo) -> BoxFuture<'static, Result<(), String>>;
+    /// 두 방향으로 옮긴 바이트를 `bytes` 에 더한다(포워딩 목록의 수치 — 19-v1-plan V1-07).
+    fn carry(
+        &self,
+        socket: TcpStream,
+        to: ForwardTo,
+        bytes: Arc<AtomicU64>,
+    ) -> BoxFuture<'static, Result<(), String>>;
 }
 
 /// 실행 탭 포워딩을 열지 못한 까닭.
@@ -70,6 +83,15 @@ struct Entry {
     watch: Option<watch::Sender<Option<RemoteForward>>>,
     /// 설정의 포워딩이면 그 설정(다시 붙을 때 같은 것을 두 번 열지 않게).
     setting: Option<ForwardSetting>,
+    /// 이은 연결 수 · 바이트(듣기 태스크가 더한다).
+    meter: Arc<Meter>,
+}
+
+/// 포워딩 하나의 수치(19-v1-plan V1-07).
+#[derive(Default)]
+struct Meter {
+    connections: AtomicU64,
+    bytes: Arc<AtomicU64>,
 }
 
 impl Drop for Entry {
@@ -90,6 +112,8 @@ pub(crate) struct Forwards {
     entries: Vec<Entry>,
     /// 호스트마다 동시 연결 상한.
     slots: HashMap<String, Arc<Semaphore>>,
+    /// 호스트마다 설정 포워딩 열기를 한 번에 하나로(붙음 · 설정 바뀜이 겹칠 때).
+    opening: HashMap<String, Arc<tokio::sync::Mutex<()>>>,
 }
 
 /// 실행 탭 포워딩을 쥐는 것. 버리면 닫는다(`remote.forward.open` 스트림이 닫힘).
@@ -113,7 +137,11 @@ impl RemoteHosts {
             .entries
             .iter()
             .filter(|e| name.is_none_or(|n| e.info.name == n))
-            .map(|e| e.info.clone())
+            .map(|e| RemoteForward {
+                connections: e.meter.connections.load(Ordering::Relaxed),
+                bytes: e.meter.bytes.load(Ordering::Relaxed),
+                ..e.info.clone()
+            })
             .collect()
     }
 
@@ -126,9 +154,7 @@ impl RemoteHosts {
         local_port: Option<u16>,
     ) -> Result<ForwardUse, ForwardOpenError> {
         self.entry(name).map_err(ForwardOpenError::Remote)?;
-        if !linked(&self.status(name)) {
-            return Err(not_linked());
-        }
+        let epoch = self.link_epoch(name).ok_or_else(not_linked)?;
         let to = ForwardTo::new(DEFAULT_REMOTE_HOST, remote_port);
         to.check()
             .map_err(|e| ForwardOpenError::Remote(RemoteError::Conflict(e)))?;
@@ -142,24 +168,31 @@ impl RemoteHosts {
             .local_addr()
             .map_err(|e| ForwardOpenError::Bind(e.to_string()))?;
         let (tx, rx) = watch::channel(None);
-        let task = self.spawn_accept(name, listener, to.clone());
+        let meter = Arc::new(Meter::default());
+        let task = self.spawn_accept(name, listener, to.clone(), Arc::clone(&meter));
         self.gap().await;
         let id = self
-            .push_if_linked(Entry {
-                info: RemoteForward {
-                    id: 0,
-                    name: name.to_owned(),
-                    origin: RemoteForwardOrigin::Run,
-                    local_host: local.ip().to_string(),
-                    local_port: local.port(),
-                    remote_host: to.host.clone(),
-                    remote_port,
-                    state: RemoteForwardState::Listening,
+            .push_if_linked(
+                epoch,
+                Entry {
+                    info: RemoteForward {
+                        id: 0,
+                        name: name.to_owned(),
+                        origin: RemoteForwardOrigin::Run,
+                        local_host: local.ip().to_string(),
+                        local_port: local.port(),
+                        remote_host: to.host.clone(),
+                        remote_port,
+                        state: RemoteForwardState::Listening,
+                        connections: 0,
+                        bytes: 0,
+                    },
+                    task: Some(task),
+                    watch: Some(tx),
+                    setting: None,
+                    meter,
                 },
-                task: Some(task),
-                watch: Some(tx),
-                setting: None,
-            })
+            )
             .ok_or_else(not_linked)?;
         self.publish_forwards(name);
         self.note(
@@ -254,8 +287,42 @@ impl RemoteHosts {
         }
     }
 
-    /// 붙은 뒤: 그 호스트의 설정 포워딩을 연다(이미 연 것은 그대로).
-    pub(crate) async fn open_configured_forwards(&self, name: &str) {
+    /// 설정이 바뀐 뒤(`config.changed`): 지운 것을 닫고(`prune_forwards`), 지금 붙은 호스트마다 더한 설정 포워딩을 곧바로 연다
+    /// (19-v1-plan V1-07 · G3).
+    pub(crate) async fn settings_changed(&self) {
+        self.prune_forwards();
+        let linked: Vec<(String, u64)> = lock(&self.inner.slots)
+            .iter()
+            .filter(|(_, slot)| linked(&slot.status.borrow()))
+            .map(|(name, slot)| (name.clone(), slot.link_epoch))
+            .collect();
+        for (name, epoch) in linked {
+            self.open_configured_forwards(&name, epoch).await;
+        }
+    }
+
+    /// 그 호스트가 지금 포워딩을 둘 수 있으면(링크가 섰거나 이어 붙는 중) 그 링크 세대.
+    fn link_epoch(&self, name: &str) -> Option<u64> {
+        lock(&self.inner.slots)
+            .get(name)
+            .filter(|slot| linked(&slot.status.borrow()))
+            .map(|slot| slot.link_epoch)
+    }
+
+    /// 붙은 뒤 · 설정이 바뀐 뒤: 링크 세대 `epoch` 에 그 호스트의 설정 포워딩을 연다(이미 연 것은 그대로). 한 호스트에 한 번에
+    /// 하나씩 돈다.
+    pub(crate) async fn open_configured_forwards(&self, name: &str, epoch: u64) {
+        let opening = Arc::clone(
+            lock(&self.inner.forwards)
+                .opening
+                .entry(name.to_owned())
+                .or_default(),
+        );
+        let _opening = opening.lock().await;
+        // 기다리는 사이에 다른 링크로 바뀌었으면 그 링크의 열기가 따로 돈다.
+        if self.link_epoch(name) != Some(epoch) {
+            return;
+        }
         let Some(backend) = self.backend() else {
             return;
         };
@@ -265,6 +332,10 @@ impl RemoteHosts {
         let settings = snapshot
             .as_ref()
             .and_then(|s| s.get("settings", crate::pw_link_key()));
+        // 설정에서 지운 호스트는 열지 않는다(`prune_forwards` 가 닫은 것을 되살리지 않게).
+        if !backend.hosts(settings).0.iter().any(|e| e.name == name) {
+            return;
+        }
         let wanted = backend.port_forwards(settings, name);
         let mut changed = false;
         for setting in wanted {
@@ -291,12 +362,13 @@ impl RemoteHosts {
                 Ok(addr) => forward::bind(addr).await,
                 Err(e) => Err(e),
             };
+            let meter = Arc::new(Meter::default());
             let (state, task, local_port) = match bound {
                 Ok(listener) => {
                     let port = listener
                         .local_addr()
                         .map_or(setting.local_port, |a| a.port());
-                    let task = self.spawn_accept(name, listener, to.clone());
+                    let task = self.spawn_accept(name, listener, to.clone(), Arc::clone(&meter));
                     (RemoteForwardState::Listening, Some(task), port)
                 }
                 Err(e) => {
@@ -328,22 +400,28 @@ impl RemoteHosts {
                 }
             };
             self.gap().await;
-            // 여는 사이에 링크가 끊겼으면 두지 않는다(끊길 때 닫은 것을 되살리지 않게).
-            let pushed = self.push_if_linked(Entry {
-                info: RemoteForward {
-                    id: 0,
-                    name: name.to_owned(),
-                    origin: RemoteForwardOrigin::Settings,
-                    local_host,
-                    local_port,
-                    remote_host: to.host,
-                    remote_port: to.port,
-                    state,
+            // 여는 사이에 링크가 끊겼으면(다시 붙었어도) 두지 않는다(끊길 때 닫은 것을 되살리지 않게 — G18).
+            let pushed = self.push_if_linked(
+                epoch,
+                Entry {
+                    info: RemoteForward {
+                        id: 0,
+                        name: name.to_owned(),
+                        origin: RemoteForwardOrigin::Settings,
+                        local_host,
+                        local_port,
+                        remote_host: to.host,
+                        remote_port: to.port,
+                        state,
+                        connections: 0,
+                        bytes: 0,
+                    },
+                    task,
+                    watch: None,
+                    setting: Some(setting),
+                    meter,
                 },
-                task,
-                watch: None,
-                setting: Some(setting),
-            });
+            );
             if pushed.is_none() {
                 break;
             }
@@ -354,14 +432,15 @@ impl RemoteHosts {
         }
     }
 
-    /// 링크가 붙어 있을 때만(`connected` · `resuming`) 표에 넣고 그 id 를 준다. 상태 판정과 넣기가 슬롯 잠금 안이다 — 끊김
-    /// (`set_status`)이 같은 잠금 안에서 그 호스트의 표를 닫으므로, 끊긴 뒤에 들어가 듣는 소켓이 남는 일이 없다(18-m7-plan B9).
-    /// 넣지 못하면 `entry` 를 버린다(듣기가 끝난다). 잠금 차례는 늘 슬롯 → 표다.
-    fn push_if_linked(&self, mut entry: Entry) -> Option<u64> {
+    /// 링크가 붙어 있고(`connected` · `resuming`) 그 링크가 듣기를 열기 시작한 링크(세대 `epoch`)일 때만 표에 넣고 그 id 를 준다.
+    /// 판정과 넣기가 슬롯 잠금 안이다 — 끊김(`set_status`)이 같은 잠금 안에서 그 호스트의 표를 닫으므로, 끊긴 뒤에 들어가 듣는
+    /// 소켓이 남는 일이 없다(18-m7-plan B9). 세대를 보므로 끊김 → 곧 다시 붙음이 그 사이에 끝났어도 옛 링크의 것은 들어가지
+    /// 않는다(G18). 넣지 못하면 `entry` 를 버린다(듣기가 끝난다). 잠금 차례는 늘 슬롯 → 표다.
+    fn push_if_linked(&self, epoch: u64, mut entry: Entry) -> Option<u64> {
         let slots = lock(&self.inner.slots);
         let up = slots
             .get(&entry.info.name)
-            .is_some_and(|s| linked(&s.status.borrow()));
+            .is_some_and(|s| s.link_epoch == epoch && linked(&s.status.borrow()));
         if !up {
             drop(slots);
             drop(entry);
@@ -401,6 +480,7 @@ impl RemoteHosts {
         name: &str,
         listener: tokio::net::TcpListener,
         to: ForwardTo,
+        meter: Arc<Meter>,
     ) -> tokio::task::AbortHandle {
         let slots = Arc::clone(
             lock(&self.inner.forwards)
@@ -424,14 +504,20 @@ impl RemoteHosts {
                             continue;
                         };
                         let to = to.clone();
+                        meter.connections.fetch_add(1, Ordering::Relaxed);
+                        let bytes = Arc::clone(&meter.bytes);
                         connections.spawn(async move {
                             let _permit = permit;
-                            if let Err(why) = forwarder.carry(socket, to).await {
+                            if let Err(why) = forwarder.carry(socket, to, bytes).await {
                                 tracing::debug!(target: "pw_remote", %why, "a forwarded connection was refused");
                             }
                         });
+                        hosts.publish_forwards(&name);
                     }
-                    Some(_) = connections.join_next(), if !connections.is_empty() => {}
+                    Some(_) = connections.join_next(), if !connections.is_empty() => {
+                        // 연결이 끝났다 — 바이트가 늘었다.
+                        hosts.publish_forwards(&name);
+                    }
                 }
             }
         })

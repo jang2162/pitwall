@@ -545,3 +545,114 @@ async fn a_disconnect_between_the_check_and_the_insert_still_closes_the_forward(
     drop(forward);
     port_is_free(port).await;
 }
+
+/// 19-v1-plan V1-07 · G3: 붙은 뒤 설정에 포워딩을 더하면(`config.changed`) 다음 붙음 없이 곧바로 듣는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_forward_added_to_the_settings_opens_on_the_current_link() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    assert!(s.remote.forwards(None).is_empty());
+    *lock(&s.fake.port_forwards) = vec![ForwardSetting {
+        local_port: port,
+        remote_port: echo,
+        remote_host: None,
+        local_host: None,
+    }];
+    s.bus
+        .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
+        .unwrap();
+    let list = forwards_until(&s.remote, |f| f.len() == 1).await;
+    assert_eq!(list[0].origin, RemoteForwardOrigin::Settings);
+    assert_eq!(list[0].state, RemoteForwardState::Listening);
+    assert_eq!(round_trip(port, b"now").await, b"now");
+    assert_eq!(
+        s.fake.connects.load(Ordering::SeqCst),
+        1,
+        "it connected again"
+    );
+    // 한 번 더 바뀌어도 같은 것을 두 번 열지 않는다.
+    s.bus
+        .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.remote.forwards(None).len(), 1);
+}
+
+/// 19-v1-plan V1-07: 목록의 줄마다 이은 연결 수 · 두 방향 바이트. 연결 하나(5 바이트를 보내고 돌려받음) 뒤 1 · 10.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_forward_list_counts_connections_and_bytes() {
+    let s = setup();
+    let echo = echo_server().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let forward = s.remote.open_forward("mini", echo, Some(0)).await.unwrap();
+    let info = forward.watch.borrow().clone().unwrap();
+    assert_eq!((info.connections, info.bytes), (0, 0));
+    assert_eq!(round_trip(info.local_port, b"hello").await, b"hello");
+    let list = forwards_until(&s.remote, |f| f.len() == 1 && f[0].bytes == 10).await;
+    assert_eq!(list[0].connections, 1);
+}
+
+/// 18-m7-plan G18: 실행 탭의 포워딩이 듣기를 연 뒤 · 표에 넣기 전에 링크가 끊겼다가 곧 다시 붙으면(상태는 다시 `connected`),
+/// 옛 링크에서 연 것은 새 링크에 남지 않고 오류로 끝난다 — 판정이 상태가 아니라 링크 세대를 본다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_forward_bound_before_a_quick_reconnect_is_not_kept_on_the_new_link() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let (entered, go) = gap(&s);
+    let remote = s.remote.clone();
+    let open = tokio::spawn(async move { remote.open_forward("mini", echo, Some(port)).await });
+    entered.await.unwrap();
+    s.fake.last_link().drop_link();
+    until(&s.remote, |st| !connected(st)).await;
+    until(&s.remote, connected).await;
+    assert_eq!(s.fake.connects.load(Ordering::SeqCst), 2);
+    go.send(()).unwrap();
+    let result = open.await.unwrap();
+    assert!(
+        matches!(
+            result,
+            Err(ForwardOpenError::Remote(RemoteError::Conflict(_)))
+        ),
+        "the forward opened on the old link was kept: {:?}",
+        result.as_ref().map(|f| f.id)
+    );
+    assert!(s.remote.forwards(None).is_empty());
+    port_is_free(port).await;
+}
+
+/// 18-m7-plan G18: 설정의 포워딩이 듣기를 연 뒤 · 표에 넣기 전에 끊김 → 곧 다시 붙음이 끝나면, 옛 링크의 것은 버려지고 새 링크가
+/// 같은 포트를 다시 열어 듣는다 — 옛 것이 아직 쥔 포트를 새 것이 `portInUse` 로 보지 않는다(한 호스트의 열기는 한 번에 하나).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_configured_forward_bound_before_a_quick_reconnect_is_opened_again_by_the_new_link() {
+    let s = setup();
+    let echo = echo_server().await;
+    let port = free_port().await;
+    *lock(&s.fake.port_forwards) = vec![ForwardSetting {
+        local_port: port,
+        remote_port: echo,
+        remote_host: None,
+        local_host: None,
+    }];
+    let (entered, go) = gap(&s);
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    entered.await.unwrap();
+    s.fake.last_link().drop_link();
+    until(&s.remote, |st| !connected(st)).await;
+    until(&s.remote, connected).await;
+    // 새 링크의 열기가 옛 것과 겹쳐 돌 틈.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    go.send(()).unwrap();
+    let list = forwards_until(&s.remote, |f| f.len() == 1).await;
+    assert_eq!(list[0].state, RemoteForwardState::Listening, "{list:?}");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.remote.forwards(None).len(), 1);
+    assert_eq!(round_trip(port, b"new").await, b"new");
+}

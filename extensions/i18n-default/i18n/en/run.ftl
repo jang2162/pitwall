@@ -77,12 +77,17 @@ run-port-forward-failed = Could not forward: { $message }
 run-forwards-title = Port forwards
 run-forwards-empty = No port forwards
 # Under the list (18-m7-plan M7-30): a forward added to the settings is not opened on the link that is already up
-run-forwards-next-connect = Forwards added in the settings open the next time the host connects.
+run-forwards-from-settings = Forwards added in the settings open right away on a connected host.
 # One forward. $local: the address on this computer, $remote: the address on the remote machine, $host: remote host name
 run-forwards-row = { $local } → { $remote } on { $host }
 run-forwards-origin-settings = settings
 run-forwards-origin-run = run
 run-forwards-off = Turn off
+# Connections and bytes a forward carried. $connections: number, $bytes: formatted size (e.g. 1.2 MiB)
+run-forwards-traffic = { $connections ->
+    [one] 1 connection
+   *[other] { $connections } connections
+} · { $bytes }
 # A forward from the settings that was not opened. $host: the configured local_host
 run-forwards-not-loopback = Not opened: forwards listen only on 127.0.0.1 or ::1 (local_host is { $host })
 # $port: the local port

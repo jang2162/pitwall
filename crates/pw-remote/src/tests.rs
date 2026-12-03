@@ -68,6 +68,7 @@ impl Forwarder for DirectForwarder {
         &self,
         mut socket: tokio::net::TcpStream,
         to: pw_link::forward::ForwardTo,
+        bytes: Arc<std::sync::atomic::AtomicU64>,
     ) -> BoxFuture<'static, Result<(), String>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move {
@@ -76,7 +77,9 @@ impl Forwarder for DirectForwarder {
                 .map_err(|e| e.to_string())?;
             tokio::io::copy_bidirectional(&mut socket, &mut remote)
                 .await
-                .map(|_| ())
+                .map(|(up, down)| {
+                    bytes.fetch_add(up + down, Ordering::SeqCst);
+                })
                 .map_err(|e| e.to_string())
         })
     }

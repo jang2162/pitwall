@@ -340,6 +340,9 @@ struct Slot {
     upgrade: Arc<tokio::sync::Mutex<()>>,
     /// 지금 링크로 포워딩 연결을 잇는 것(18-m7-plan M7-22 — 링크가 없으면 없다).
     forwarder: Option<Arc<dyn Forwarder>>,
+    /// 링크가 설 때마다 는다(링크 세대 — 19-v1-plan V1-07 · 18-m7-plan G18). 포워딩은 연 링크의 세대가 지금 세대일 때만 표에
+    /// 들어간다 — 상태(`connected`)만 보면 끊김 → 곧 다시 붙음이 여는 사이에 끝났을 때 옛 링크에서 연 것이 새 링크에 남는다.
+    link_epoch: u64,
     /// 지금(또는 붙는 중인) 링크가 무엇으로 붙었나(18-m7-plan M7-24 ④).
     via: Option<RemoteVia>,
     /// 마지막(또는 지금) 붙기에서 직접 연결을 해 보았나(18-m7-plan M7-30 — 진단 칸). 붙기 한 번마다 거짓에서 시작한다.
@@ -362,6 +365,7 @@ impl Slot {
             relays: None,
             upgrade: Arc::default(),
             forwarder: None,
+            link_epoch: 0,
             via: None,
             direct_tried: false,
             direct_stood: false,
@@ -499,7 +503,8 @@ impl RemoteHosts {
         if let Some(registry) = &registry {
             registry.set_remote_machines(Arc::new(Machines(self.clone())));
         }
-        // 설정이 바뀌면 지운 호스트 · 지운 설정 포워딩을 닫는다(18-m7-plan M7-22).
+        // 설정이 바뀌면 지운 호스트 · 지운 설정 포워딩을 닫고(18-m7-plan M7-22), 더한 설정 포워딩을 지금 붙은 링크에 곧바로 연다
+        // (19-v1-plan V1-07 · G3 — 다음 붙음을 기다리지 않는다).
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let mut changes =
                 bus.subscribe(pw_core::Filter::all().topics([pw_core::config::TOPIC_CHANGED]));
@@ -507,7 +512,7 @@ impl RemoteHosts {
             runtime.spawn(async move {
                 while changes.recv().await.is_some() {
                     let Some(inner) = hosts.upgrade() else { return };
-                    RemoteHosts { inner }.prune_forwards();
+                    RemoteHosts { inner }.settings_changed().await;
                 }
             });
         }
@@ -1265,8 +1270,11 @@ impl RemoteHosts {
         }
         let mut close = Some(close);
         let forwarder = self.backend().and_then(|b| b.forwarder(&machine));
+        let mut epoch = 0;
         let alive = self.update(name, generation, |slot| {
             slot.forwarder = forwarder;
+            slot.link_epoch += 1;
+            epoch = slot.link_epoch;
             slot.link = Some((machine.clone(), close.take().expect("한 번")));
             Some(RemoteStatus::Connected {
                 machine: machine.clone(),
@@ -1294,7 +1302,7 @@ impl RemoteHosts {
         // 설정의 포트 포워딩은 붙을 때 연다(18-m7-plan M7-22 ①).
         {
             let (hosts, name) = (self.clone(), name.to_owned());
-            tokio::spawn(async move { hosts.open_configured_forwards(&name).await });
+            tokio::spawn(async move { hosts.open_configured_forwards(&name, epoch).await });
         }
         // 링크가 이어 붙는 동안은 `resuming`, 이어 붙으면 다시 `connected` 다(M7-14 — 창이 그 머신 탭을 읽기 전용으로 보인다).
         let closed: BoxFuture<'static, String> = match resuming {

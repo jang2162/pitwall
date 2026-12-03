@@ -491,6 +491,13 @@ pub struct RemoteForward {
     pub remote_host: String,
     pub remote_port: u16,
     pub state: RemoteForwardState,
+    /// 이 포워딩이 이은 연결 수(연 뒤로 모두 — 끝난 것도 센다, 상한을 넘어 곧 닫은 것은 빼고 — 19-v1-plan V1-07).
+    #[specta(type = pw_rpc::JsNumber)]
+    pub connections: u64,
+    /// 그 연결들이 두 방향으로 옮긴 바이트(로컬 → 원격 + 원격 → 로컬). 목록을 읽을 때의 값이고, 이벤트는 연결이 열리고 닫힐
+    /// 때만 낸다 — 한 연결이 도는 동안은 다시 읽어야 는다.
+    #[specta(type = pw_rpc::JsNumber)]
+    pub bytes: u64,
 }
 
 /// `remote.forwards` 이벤트 — 그 호스트의 포워딩 목록이 바뀌었다.

@@ -46713,6 +46713,18 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "description": "포트 포워딩 하나(`remote.forwards.list` 의 줄).",
         "properties": {
+          "bytes": {
+            "description": "그 연결들이 두 방향으로 옮긴 바이트(로컬 → 원격 + 원격 → 로컬). 목록을 읽을 때의 값이고, 이벤트는 연결이 열리고 닫힐\n때만 낸다 — 한 연결이 도는 동안은 다시 읽어야 는다.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "connections": {
+            "description": "이 포워딩이 이은 연결 수(연 뒤로 모두 — 끝난 것도 센다, 상한을 넘어 곧 닫은 것은 빼고 — 19-v1-plan V1-07).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "id": {
             "description": "이 앱이 사는 동안 유일한 번호(`remote.forward.close`).",
             "format": "uint64",
@@ -46758,7 +46770,9 @@
           "localPort",
           "remoteHost",
           "remotePort",
-          "state"
+          "state",
+          "connections",
+          "bytes"
         ],
         "type": "object"
       },
@@ -46820,6 +46834,18 @@
           "RemoteForward": {
             "description": "포트 포워딩 하나(`remote.forwards.list` 의 줄).",
             "properties": {
+              "bytes": {
+                "description": "그 연결들이 두 방향으로 옮긴 바이트(로컬 → 원격 + 원격 → 로컬). 목록을 읽을 때의 값이고, 이벤트는 연결이 열리고 닫힐\n때만 낸다 — 한 연결이 도는 동안은 다시 읽어야 는다.",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "connections": {
+                "description": "이 포워딩이 이은 연결 수(연 뒤로 모두 — 끝난 것도 센다, 상한을 넘어 곧 닫은 것은 빼고 — 19-v1-plan V1-07).",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
               "id": {
                 "description": "이 앱이 사는 동안 유일한 번호(`remote.forward.close`).",
                 "format": "uint64",
@@ -46865,7 +46891,9 @@
               "localPort",
               "remoteHost",
               "remotePort",
-              "state"
+              "state",
+              "connections",
+              "bytes"
             ],
             "type": "object"
           },

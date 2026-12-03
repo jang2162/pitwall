@@ -43,6 +43,36 @@ async fn echo_all(mut socket: TcpStream) {
     socket.write_all(&all).await.unwrap();
 }
 
+/// 세는 포워딩(`forward_counted` — 19-v1-plan V1-07 의 목록 수치)은 두 방향으로 옮긴 바이트를 더한다: 보낸 18 + 돌려받은 18.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_counted_forward_adds_the_bytes_of_both_ways() {
+    let fx = fixture(Setup::default());
+    fx.attach().await;
+    let (port, _) = remote_server(echo_all).await;
+    let (mut client, socket) = local_pair().await;
+    let bytes = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let remote = Arc::clone(&fx.remote);
+    let counter = Arc::clone(&bytes);
+    let carried = tokio::spawn(async move {
+        remote
+            .forward_counted(ForwardTo::new("127.0.0.1", port), socket, Some(counter))
+            .await
+    });
+    client.write_all(b"GET / HTTP/1.0\r\n\r\n").await.unwrap();
+    client.shutdown().await.unwrap();
+    let mut got = Vec::new();
+    tokio::time::timeout(WAIT, client.read_to_end(&mut got))
+        .await
+        .expect("the answer did not arrive")
+        .unwrap();
+    tokio::time::timeout(WAIT, carried)
+        .await
+        .expect("the forward did not end")
+        .unwrap()
+        .unwrap();
+    assert_eq!(bytes.load(Ordering::SeqCst), 36);
+}
+
 /// 바이트가 두 방향으로 지나고, 요청을 보낸 뒤 쓰기를 닫는(반쪽 닫기) 클라이언트도 답을 끝까지 받는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_forward_carries_bytes_both_ways_and_keeps_a_half_close() {

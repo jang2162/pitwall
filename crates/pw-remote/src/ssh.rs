@@ -151,11 +151,15 @@ impl crate::Forwarder for LinkForwarder {
         &self,
         socket: tokio::net::TcpStream,
         to: pw_link::forward::ForwardTo,
+        bytes: Arc<std::sync::atomic::AtomicU64>,
     ) -> BoxFuture<'static, Result<(), String>> {
         let remote = self.0.upgrade();
         Box::pin(async move {
             let remote = remote.ok_or("the link is gone")?;
-            remote.forward(to, socket).await.map_err(|e| e.to_string())
+            remote
+                .forward_counted(to, socket, Some(bytes))
+                .await
+                .map_err(|e| e.to_string())
         })
     }
 }

@@ -484,6 +484,16 @@ impl DesktopLink {
     /// 포트 포워딩 채널 하나를 열고(Relay 가 그 머신에서 `to` 로 TCP 를 연다 — 18-m7-plan M7-22) `tcp` 를 그 채널에 잇는다. 연결이
     /// 끝날 때까지 돈다. owner 링크가 아니면 열지 않는다(Relay 도 거절한다 — 메인 판정 M7-P15).
     pub async fn forward(&self, to: &ForwardTo, tcp: TcpStream) -> Result<(), HostError> {
+        self.forward_counted(to, tcp, None).await
+    }
+
+    /// [`Self::forward`] 에 더해 두 방향으로 옮긴 바이트를 `bytes` 에 더한다(포워딩 목록의 수치 — 19-v1-plan V1-07).
+    pub async fn forward_counted(
+        &self,
+        to: &ForwardTo,
+        tcp: TcpStream,
+        bytes: Option<Arc<std::sync::atomic::AtomicU64>>,
+    ) -> Result<(), HostError> {
         if self.role != Role::Owner {
             return Err(HostError::Refused(
                 "port forwarding needs an owner device".to_owned(),
@@ -500,7 +510,7 @@ impl DesktopLink {
                 "the relay answered with another target than asked".to_owned(),
             ));
         }
-        crate::forward::pump(self.mux.clone(), channel, rx, cancel, tcp).await;
+        crate::forward::pump_counted(self.mux.clone(), channel, rx, cancel, tcp, bytes).await;
         Ok(())
     }
 
@@ -636,11 +646,21 @@ impl RemoteHost {
         to: ForwardTo,
         tcp: TcpStream,
     ) -> BoxFuture<'static, Result<(), HostError>> {
+        self.forward_counted(to, tcp, None)
+    }
+
+    /// [`Self::forward`] 에 더해 두 방향으로 옮긴 바이트를 `bytes` 에 더한다(포워딩 목록의 수치 — 19-v1-plan V1-07).
+    pub fn forward_counted(
+        &self,
+        to: ForwardTo,
+        tcp: TcpStream,
+        bytes: Option<Arc<std::sync::atomic::AtomicU64>>,
+    ) -> BoxFuture<'static, Result<(), HostError>> {
         let link = self.link();
         let id = self.id.clone();
         Box::pin(async move {
             let link = link.ok_or(HostError::Disconnected(id))?;
-            link.forward(&to, tcp).await
+            link.forward_counted(&to, tcp, bytes).await
         })
     }
 

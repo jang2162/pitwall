@@ -20,6 +20,8 @@
 //!   닫는 클라이언트도 답을 받는다). 두 방향이 다 끝나면 채널을 순서대로 닫는다. TCP 오류 · 채널 닫힘은 곧바로 양쪽을 닫는다.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -233,10 +235,28 @@ enum Ended {
 pub(crate) async fn pump(
     mux: Mux,
     channel: u32,
-    mut rx: ChannelRx,
+    rx: ChannelRx,
     cancel: CancellationToken,
     tcp: TcpStream,
 ) {
+    pump_counted(mux, channel, rx, cancel, tcp, None).await;
+}
+
+/// [`pump`] 에 더해 두 방향으로 옮긴 바이트(TCP 에서 읽은 것 + TCP 에 쓴 것)를 `bytes` 에 더한다 — 포워딩 목록의 수치
+/// (19-v1-plan V1-07).
+pub(crate) async fn pump_counted(
+    mux: Mux,
+    channel: u32,
+    mut rx: ChannelRx,
+    cancel: CancellationToken,
+    tcp: TcpStream,
+    bytes: Option<Arc<AtomicU64>>,
+) {
+    let count = |n: usize| {
+        if let Some(bytes) = &bytes {
+            bytes.fetch_add(n as u64, Ordering::Relaxed);
+        }
+    };
     let _ = tcp.set_nodelay(true);
     let (mut read, mut write) = tcp.into_split();
     let up = async {
@@ -261,6 +281,7 @@ pub(crate) async fn pump(
                     {
                         return Ended::Closed;
                     }
+                    count(n);
                 }
                 Err(_) => {
                     mux.close_channel(channel, "the connection was reset");
@@ -284,6 +305,7 @@ pub(crate) async fn pump(
                 mux.close_channel(channel, "the connection was reset");
                 return Ended::Closed;
             }
+            count(bytes.len());
         }
         Ended::Closed
     };

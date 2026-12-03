@@ -77,7 +77,7 @@ export function runStrings(t: Translate) {
     forwards: {
       title: t("run-forwards-title"),
       empty: t("run-forwards-empty"),
-      nextConnect: t("run-forwards-next-connect"),
+      fromSettings: t("run-forwards-from-settings"),
       row: (local: string, remote: string, host: string) =>
         t("run-forwards-row", { local, remote, host }),
       origin: {
@@ -85,6 +85,8 @@ export function runStrings(t: Translate) {
         run: t("run-forwards-origin-run"),
       },
       off: t("run-forwards-off"),
+      traffic: (connections: number, bytes: string) =>
+        t("run-forwards-traffic", { connections, bytes }),
       notLoopback: (host: string) => t("run-forwards-not-loopback", { host }),
       portInUse: (port: number) => t("run-forwards-port-in-use", { port: String(port) }),
       failed: (message: string) => t("run-forwards-failed", { message }),

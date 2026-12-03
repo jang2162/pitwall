@@ -285,6 +285,8 @@ vi.mock("../tauri-transport", async () => {
               remoteHost: "localhost",
               remotePort,
               state: { state: "listening" },
+              connections: 0,
+              bytes: 0,
             });
           }
           case "remote.forwards.list":
@@ -1207,6 +1209,8 @@ it("shows the port forwards in the status bar and turns one off over the host co
       remoteHost: "localhost",
       remotePort: 8080,
       state: { state: "listening" },
+      connections: 0,
+      bytes: 0,
     },
   ];
   await mount();
