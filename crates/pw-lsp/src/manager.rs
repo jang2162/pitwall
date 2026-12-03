@@ -131,6 +131,21 @@ const EXPIRY_EXIT_WAIT: Duration = Duration::from_secs(3);
 /// 기본 유휴 시한(분).
 pub const DEFAULT_IDLE_SHUTDOWN_MINUTES: u64 = 10;
 
+// 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 읽기는 0 이상을 다 받는다 — 표는 하루 안으로 묶는다.
+pw_core::setting_keys! {
+    pw_core::config::keys::SettingKey {
+        key: "lsp.idle_shutdown_minutes",
+        kind: pw_core::config::keys::KeyKind::Int { min: 0, max: 1440 },
+        default: pw_core::config::keys::KeyDefault::Int(10),
+        scope: pw_core::config::keys::KeyScope::Global,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "마지막 문서를 닫은 뒤 언어 서버를 끝내기까지(분)",
+        en: "Minutes a language server keeps running after its last document closes",
+        secret: false,
+        agent_writable: true,
+    },
+}
+
 /// Host 를 만든 뒤에 붙이는 것.
 #[derive(Clone)]
 pub struct HostParts {
@@ -3372,6 +3387,20 @@ impl pw_lsp_servers::LspCommands for LspManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn table(key: &str) -> &'static pw_core::config::keys::SettingKey {
+        pw_core::config::keys::find(&key.split('.').collect::<Vec<_>>())
+            .unwrap_or_else(|| panic!("`{key}` is not in the settings key table"))
+    }
+
+    /// 설정 키 표의 `[lsp] idle_shutdown_minutes` 기본값이 관리자의 기본값과 같다.
+    #[test]
+    fn the_settings_key_table_matches_the_idle_default() {
+        assert_eq!(
+            table("lsp.idle_shutdown_minutes").default,
+            pw_core::config::keys::KeyDefault::Int(DEFAULT_IDLE_SHUTDOWN_MINUTES as i64)
+        );
+    }
 
     /// 리뷰 L5: 같은 워크트리를 다르게 적어도(끝의 `/`) 루트(실제 경로)가 같으면 같은 인스턴스다. 루트가 다르면 다르다.
     #[test]

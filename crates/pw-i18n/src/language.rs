@@ -11,6 +11,21 @@ pub const SYSTEM: &str = "system";
 /// 폴백 언어. 고른 언어에 없는 메시지를 채우고, 아무 언어도 맞지 않으면 이것을 쓴다. 내장 확장에 모든 메시지가 있다.
 pub const FALLBACK: &str = "en";
 
+// 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20).
+pw_core::setting_keys! {
+    pw_core::config::keys::SettingKey {
+        key: LANGUAGE_KEY,
+        kind: pw_core::config::keys::KeyKind::Text,
+        default: pw_core::config::keys::KeyDefault::Text("system"),
+        scope: pw_core::config::keys::KeyScope::Global,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "UI 언어: system(OS 언어를 따른다) 또는 BCP 47 태그(ko, en 등)",
+        en: "UI language: system (follows the OS) or a BCP 47 tag such as ko or en",
+        secret: false,
+        agent_writable: true,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LanguageSetting {
     System,
@@ -109,6 +124,20 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn table(key: &str) -> &'static pw_core::config::keys::SettingKey {
+        pw_core::config::keys::find(&key.split('.').collect::<Vec<_>>())
+            .unwrap_or_else(|| panic!("`{key}` is not in the settings key table"))
+    }
+
+    /// 설정 키 표의 `[ui] language` 기본값이 키가 없을 때 읽는 값과 같다.
+    #[test]
+    fn the_settings_key_table_matches_the_language_setting() {
+        assert_eq!(
+            table(LANGUAGE_KEY).default.to_json(),
+            Some(json!(LanguageSetting::from_value(None).unwrap().as_str()))
+        );
+    }
 
     fn strings(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| (*s).to_owned()).collect()

@@ -44,6 +44,21 @@ pub const MIN_VERSION: GitVersion = GitVersion {
 /// 전역 설정(`settings`)에서 git 실행 파일을 덮는 키.
 pub const SETTINGS_KEY: &str = "git.path";
 
+// 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 실행 파일을 정하는 키라 에이전트가 쓰지 못한다(05 「프로젝트」).
+pw_core::setting_keys! {
+    pw_core::config::keys::SettingKey {
+        key: SETTINGS_KEY,
+        kind: pw_core::config::keys::KeyKind::Text,
+        default: pw_core::config::keys::KeyDefault::None,
+        scope: pw_core::config::keys::KeyScope::Global,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "git 실행 파일. 없으면 로그인 셸 PATH 의 git",
+        en: "The git executable. Without it, git on the login shell PATH",
+        secret: false,
+        agent_writable: false,
+    },
+}
+
 /// 취소할 때 SIGTERM 뒤 SIGKILL 까지 기다리는 시간.
 pub const TERM_GRACE: Duration = Duration::from_millis(300);
 
@@ -673,5 +688,18 @@ impl Collector {
             task.abort();
         }
         std::mem::take(&mut *self.buf.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+#[cfg(test)]
+mod settings_key_tests {
+    /// 설정 키 표의 `[git] path`: 정해진 기본값이 없고(없으면 PATH 의 `git`), 전역에만 있고, 실행 파일을 정하니 에이전트가 쓰지
+    /// 못한다.
+    #[test]
+    fn the_settings_key_table_row_for_the_git_path() {
+        let row = pw_core::config::keys::find(&["git", "path"]).expect("git.path in the table");
+        assert_eq!(row.default.to_json(), None);
+        assert_eq!(row.scope, pw_core::config::keys::KeyScope::Global);
+        assert!(!row.agent_writable);
     }
 }

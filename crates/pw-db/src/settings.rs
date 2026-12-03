@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use pw_core::config::ConfigStore;
+use pw_core::config::keys::{KeyDefault, KeyKind, KeyLayers, KeyScope, SettingKey};
 use pw_db_types::CellLimit;
 use pw_rpc::{JsNumber, JsonValue, Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
@@ -124,6 +125,92 @@ impl DbSettingKey {
         }
     }
 }
+
+// 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 범위 · 기본값은 위의 판정과 같아야 한다 — 표는 값을 따로 적고 시험
+// `the_settings_key_table_matches_the_db_settings` 가 대조한다(한쪽만 바꾸면 실패한다). 전역에만 있고 에이전트가 쓸 수 있다(실행 파일 · 정책 · 비밀이 아니다).
+pw_core::setting_keys! {
+    SettingKey {
+        key: crate::session::GRID_MAX_ROWS_KEY,
+        kind: KeyKind::Int { min: 1, max: 1_000_000 },
+        default: KeyDefault::Int(100_000),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "DB 결과 그리드가 들고 있는 행의 상한",
+        en: "Most rows a database result grid holds",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: crate::session::GRID_MAX_BYTES_KEY,
+        kind: KeyKind::Int { min: MIB, max: 256 * MIB },
+        default: KeyDefault::Int(64 * MIB),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "DB 결과 그리드가 들고 있는 셀 바이트 합의 상한",
+        en: "Most cell bytes a database result grid holds",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: "db.cell_max_bytes",
+        kind: KeyKind::Int { min: 1024, max: 16 * MIB },
+        default: KeyDefault::Int(MIB),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "셀 하나의 상한(넘는 값은 잘려 온다, 바이트)",
+        en: "Largest single cell in bytes; longer values arrive cut",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: "db.redis_response_timeout",
+        kind: KeyKind::Int { min: 1, max: 600 },
+        default: KeyDefault::Int(30),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "Redis 응답을 기다리는 시간(초)",
+        en: "Seconds to wait for a Redis reply",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: "db.redis_key_separator",
+        kind: KeyKind::Text,
+        default: KeyDefault::Text(":"),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "Redis 키 트리의 구분자 처음 값(1 ~ 8 글자, 공백 · 제어 문자 없이)",
+        en: "Initial separator of the Redis key tree (1 to 8 characters, no whitespace or control characters)",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: "db.connect_timeout",
+        kind: KeyKind::Int { min: 1, max: 600 },
+        default: KeyDefault::Int(10),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "연결 설정에 connect_timeout 이 없을 때의 연결 타임아웃(초)",
+        en: "Connect timeout in seconds when a connection sets no connect_timeout",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: crate::session::UNATTENDED_MINUTES_KEY,
+        kind: KeyKind::Int { min: 1, max: UNATTENDED_MINUTES_MAX },
+        default: KeyDefault::Int(10),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "창이 닫힌 뒤 열린 트랜잭션을 남겨 두는 시간(분). 지나면 롤백한다",
+        en: "Minutes an open transaction is kept after its window closes; then it is rolled back",
+        secret: false,
+        agent_writable: true,
+    },
+}
+
+/// `[db] unattended_transaction_minutes` 의 표 상한(하루). 읽기(`crate::session`)는 1 이상을 다 받는다 — 표는 화면 · 에이전트가
+/// 쓰는 값을 묶는다.
+pub const UNATTENDED_MINUTES_MAX: i64 = 24 * 60;
 
 /// 키 구분자의 기본값과 글자 수 상한.
 pub const DEFAULT_KEY_SEPARATOR: &str = ":";
@@ -429,6 +516,49 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn table(key: &str) -> &'static SettingKey {
+        pw_core::config::keys::find(&key.split('.').collect::<Vec<_>>())
+            .unwrap_or_else(|| panic!("`{key}` is not in the settings key table"))
+    }
+
+    /// 설정 키 표의 `[db]` 줄이 이 페이지의 범위 · 기본값과 같다(어느 한쪽을 바꾸면 실패한다).
+    #[test]
+    fn the_settings_key_table_matches_the_db_settings() {
+        for key in DbSettingKey::ALL {
+            let row = table(key.file_key());
+            match key.int() {
+                Some(spec) => {
+                    assert_eq!(
+                        row.kind,
+                        KeyKind::Int {
+                            min: spec.min,
+                            max: spec.max
+                        },
+                        "{}",
+                        key.file_key()
+                    );
+                    assert_eq!(
+                        row.default,
+                        KeyDefault::Int(spec.default),
+                        "{}",
+                        key.file_key()
+                    );
+                }
+                None => {
+                    assert_eq!(row.kind, KeyKind::Text);
+                    assert_eq!(row.default, KeyDefault::Text(DEFAULT_KEY_SEPARATOR));
+                }
+            }
+            assert_eq!(row.scope, KeyScope::Global);
+        }
+        // 세션이 읽는 보존 시간: 키가 없을 때의 값과 같다.
+        let row = table(crate::session::UNATTENDED_MINUTES_KEY);
+        assert_eq!(
+            row.default,
+            KeyDefault::Int(crate::session::DEFAULT_UNATTENDED_MINUTES as i64)
+        );
+    }
 
     #[test]
     fn integer_settings_take_only_integers_inside_the_range() {

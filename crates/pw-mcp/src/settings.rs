@@ -27,6 +27,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::audit::{self, DEFAULT_RETENTION_DAYS};
+use pw_core::config::keys::{KeyDefault, KeyKind, KeyLayers, KeyScope, SettingKey};
+
 use crate::catalog::GROUPS;
 use crate::exposure::{Exposure, KEY, Preset};
 use crate::http;
@@ -35,6 +37,77 @@ use crate::policy::{self, AUTO_APPROVE};
 
 /// 설정 창이 쓸 수 있는 감사 보관 일수의 상한(10년, 메인 판정 2026-11-17 — M5-15 리뷰). 0(지우지 않음)은 따로 받는다.
 pub const MAX_RETENTION_DAYS: u32 = 3650;
+
+// 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). MCP 노출 · 감사 · HTTP 는 사람의 권한이라 에이전트가 쓰지 못한다(05 「프로젝트」 의
+// `settings_set`). 기본값 · 범위는 읽는 함수와 같아야 한다 — 시험 `the_settings_key_table_matches_the_readers` 가 대조한다.
+pw_core::setting_keys! {
+    SettingKey {
+        key: "mcp.preset",
+        kind: KeyKind::Choice(&["read-only", "standard", "full"]),
+        default: KeyDefault::Text("standard"),
+        scope: KeyScope::Both,
+        layers: KeyLayers::Any,
+        ko: "툴 노출 프리셋: read-only 는 읽기, standard 는 읽기 · 쓰기, full 은 전부. 커밋되는 공유 설정은 좁히기만 한다",
+        en: "Tool exposure preset: read-only exposes read tools, standard read and write, full everything. The committed shared settings only narrow it",
+        secret: false,
+        agent_writable: false,
+    },
+    SettingKey {
+        key: "mcp.tools.*",
+        kind: KeyKind::Bool,
+        default: KeyDefault::None,
+        scope: KeyScope::Both,
+        layers: KeyLayers::Any,
+        ko: "툴 하나(이름 또는 glob)를 켜거나 끈다. 없으면 그룹 · 프리셋을 따른다",
+        en: "Turns one tool (a name or a glob) on or off. Without it the group and preset decide",
+        secret: false,
+        agent_writable: false,
+    },
+    SettingKey {
+        key: "mcp.groups.*",
+        kind: KeyKind::Bool,
+        default: KeyDefault::None,
+        scope: KeyScope::Both,
+        layers: KeyLayers::Any,
+        ko: "툴 그룹(project · run · debug · db · git · code · open_with 등)을 켜거나 끈다. 없으면 프리셋을 따른다",
+        en: "Turns a tool group (project, run, debug, db, git, code, open_with and so on) on or off. Without it the preset decides",
+        secret: false,
+        agent_writable: false,
+    },
+    SettingKey {
+        key: "mcp.audit.retention_days",
+        kind: KeyKind::Int { min: 0, max: 3650 },
+        default: KeyDefault::Int(90),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "MCP 감사 로그를 남겨 두는 날 수. 0 은 지우지 않는다",
+        en: "Days to keep the MCP audit log. 0 keeps it forever",
+        secret: false,
+        agent_writable: false,
+    },
+    SettingKey {
+        key: "mcp.http.enabled",
+        kind: KeyKind::Bool,
+        default: KeyDefault::Bool(false),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "MCP Streamable HTTP 엔드포인트(127.0.0.1, Bearer 토큰)를 켠다",
+        en: "Turns on the MCP Streamable HTTP endpoint (127.0.0.1, bearer token)",
+        secret: false,
+        agent_writable: false,
+    },
+    SettingKey {
+        key: "mcp.http.port",
+        kind: KeyKind::Int { min: 1, max: 65_535 },
+        default: KeyDefault::Int(7425),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "MCP HTTP 엔드포인트의 포트. 없으면 데스크톱 7425 · Relay 7426",
+        en: "Port of the MCP HTTP endpoint. Without it the desktop uses 7425 and a Relay 7426",
+        secret: false,
+        agent_writable: false,
+    },
+}
 
 /// 설정 파일 종류(`settings.toml` 이 부르는 이름 — `pw_core::config::write`).
 const SETTINGS_KIND: &str = "settings";
@@ -593,6 +666,58 @@ fn flatten(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn table(key: &str) -> &'static SettingKey {
+        pw_core::config::keys::find(&key.split('.').collect::<Vec<_>>())
+            .unwrap_or_else(|| panic!("`{key}` is not in the settings key table"))
+    }
+
+    /// 설정 키 표의 `[mcp]` 줄이 읽는 함수의 기본값 · 범위와 같다(어느 한쪽을 바꾸면 실패한다).
+    #[test]
+    fn the_settings_key_table_matches_the_readers() {
+        assert_eq!(
+            table("mcp.preset").default,
+            KeyDefault::Text(Exposure::default().preset.as_str())
+        );
+        let KeyKind::Choice(presets) = table("mcp.preset").kind else {
+            panic!("preset is a choice");
+        };
+        for name in presets {
+            assert_eq!(Preset::parse(name).map(Preset::as_str), Some(*name));
+        }
+        assert_eq!(
+            table("mcp.audit.retention_days").default,
+            KeyDefault::Int(i64::from(crate::audit::retention_days(None).0))
+        );
+        assert_eq!(
+            table("mcp.audit.retention_days").kind,
+            KeyKind::Int {
+                min: 0,
+                max: i64::from(MAX_RETENTION_DAYS)
+            }
+        );
+        let (http, _) = http::read_settings(None, http::DESKTOP_PORT);
+        assert_eq!(
+            table("mcp.http.enabled").default,
+            KeyDefault::Bool(http.enabled)
+        );
+        assert_eq!(
+            table("mcp.http.port").default,
+            KeyDefault::Int(i64::from(http.port.unwrap()))
+        );
+        // 그룹 키는 이름 하나(별표)다 — 이름의 판정은 읽는 쪽(`GROUPS`)이 한다.
+        assert!(pw_core::config::keys::find(&["mcp", "groups", GROUPS[0]]).is_some());
+        for key in [
+            "mcp.preset",
+            "mcp.tools.x",
+            "mcp.groups.db",
+            "mcp.audit.retention_days",
+            "mcp.http.enabled",
+            "mcp.http.port",
+        ] {
+            assert!(!table(key).agent_writable, "{key}");
+        }
+    }
 
     #[test]
     fn flatten_spreads_one_level_of_tables() {

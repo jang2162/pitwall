@@ -16,6 +16,21 @@ use serde_json::Value;
 /// 전역 설정(`settings`)에서 셸을 덮는 키.
 pub const SETTINGS_KEY: &str = "terminal.shell";
 
+// 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 셸은 실행할 명령이라 전역에만 있고 에이전트가 쓰지 못한다.
+pw_core::setting_keys! {
+    pw_core::config::keys::SettingKey {
+        key: SETTINGS_KEY,
+        kind: pw_core::config::keys::KeyKind::TextList,
+        default: pw_core::config::keys::KeyDefault::None,
+        scope: pw_core::config::keys::KeyScope::Global,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "터미널에 띄울 셸의 argv. 없으면 $SHELL -l (Windows 는 pwsh, 없으면 powershell)",
+        en: "Argv of the shell a terminal runs. Without it $SHELL -l (pwsh or else powershell on Windows)",
+        secret: false,
+        agent_writable: false,
+    },
+}
+
 /// 런타임 환경 위에 덮는 변수.
 pub const TERMINAL_VARS: [(&str, &str); 3] = [
     ("TERM", "xterm-256color"),
@@ -180,6 +195,22 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn table(key: &str) -> &'static pw_core::config::keys::SettingKey {
+        pw_core::config::keys::find(&key.split('.').collect::<Vec<_>>())
+            .unwrap_or_else(|| panic!("`{key}` is not in the settings key table"))
+    }
+
+    /// 설정 키 표의 `[terminal] shell` 이 이 읽기와 같다: 값이 없으면 기본 셸(표의 기본값 없음), 표의 타입(글 배열)이 받는 값을 읽기도
+    /// 받는다.
+    #[test]
+    fn the_settings_key_table_matches_the_shell_setting() {
+        let row = table(SETTINGS_KEY);
+        assert_eq!(row.default.to_json(), None);
+        assert_eq!(configured(None), Ok(None));
+        assert_eq!(row.kind, pw_core::config::keys::KeyKind::TextList);
+        assert!(!row.agent_writable);
+    }
 
     #[test]
     fn the_setting_must_be_a_non_empty_argv() {

@@ -35,6 +35,7 @@ mod perf;
 mod perf_fake_db;
 mod remote;
 mod remote_open;
+mod settings_keys;
 mod shell_command;
 mod tool_cli;
 mod update;

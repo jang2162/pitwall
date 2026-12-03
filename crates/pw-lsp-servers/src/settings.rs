@@ -17,6 +17,89 @@ use serde_json::{Map, Value as Json};
 /// 설정 파일에서 이 기능의 표 이름(`[lsp]`).
 pub const SETTINGS_KEY: &str = "lsp";
 
+// 설정 키 표(`pw_core::config::keys`, 19-v1-plan V1-20). 실행 파일 · 인자 · 환경 · 서버 설정(`settings` 는 서버가 돌릴 명령을 담을 수
+// 있다)은 실행을 정하는 키라 에이전트가 쓰지 못한다(05 「프로젝트」). 기본값 · 고르기는 시험
+// `the_settings_key_table_matches_the_merge` 가 대조한다.
+pw_core::setting_keys! {
+    pw_core::config::keys::SettingKey {
+        key: "lsp.*.enabled",
+        kind: pw_core::config::keys::KeyKind::Bool,
+        default: pw_core::config::keys::KeyDefault::Bool(true),
+        scope: pw_core::config::keys::KeyScope::Both,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "false 면 그 언어 서버를 쓰지 않는다",
+        en: "When false the language server is not used",
+        secret: false,
+        agent_writable: true,
+    },
+    pw_core::config::keys::SettingKey {
+        key: "lsp.*.path",
+        kind: pw_core::config::keys::KeyKind::Text,
+        default: pw_core::config::keys::KeyDefault::None,
+        scope: pw_core::config::keys::KeyScope::Both,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "언어 서버 실행 파일(절대 경로 · PATH 의 이름 · 프로젝트 설정은 루트 기준 상대 경로). 없으면 프로젝트 로컬 → PATH → 설치본",
+        en: "Language server executable (absolute path, a name on PATH, or relative to the root in project settings). Without it: project local, then PATH, then the installed copy",
+        secret: false,
+        agent_writable: false,
+    },
+    pw_core::config::keys::SettingKey {
+        key: "lsp.*.args",
+        kind: pw_core::config::keys::KeyKind::TextList,
+        default: pw_core::config::keys::KeyDefault::None,
+        scope: pw_core::config::keys::KeyScope::Both,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "정의의 인자를 통째로 바꾼다",
+        en: "Replaces the arguments of the definition",
+        secret: false,
+        agent_writable: false,
+    },
+    pw_core::config::keys::SettingKey {
+        key: "lsp.*.env",
+        kind: pw_core::config::keys::KeyKind::TextMap,
+        default: pw_core::config::keys::KeyDefault::None,
+        scope: pw_core::config::keys::KeyScope::Both,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "변수마다 정의의 환경 위에 덮는다",
+        en: "Laid over the definition environment, variable by variable",
+        secret: false,
+        agent_writable: false,
+    },
+    pw_core::config::keys::SettingKey {
+        key: "lsp.*.features.disable",
+        kind: pw_core::config::keys::KeyKind::ChoiceList(&["diagnostics", "hover", "definition", "implementation", "references", "document_symbol", "workspace_symbol", "completion", "signature_help", "rename", "code_action", "formatting"]),
+        default: pw_core::config::keys::KeyDefault::List(&[]),
+        scope: pw_core::config::keys::KeyScope::Both,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "이 서버에 맡기지 않을 기능(정의의 것에 더한다)",
+        en: "Features not handed to this server (added to the definition list)",
+        secret: false,
+        agent_writable: true,
+    },
+    pw_core::config::keys::SettingKey {
+        key: "lsp.*.install_prompt",
+        kind: pw_core::config::keys::KeyKind::Bool,
+        default: pw_core::config::keys::KeyDefault::Bool(true),
+        scope: pw_core::config::keys::KeyScope::Both,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "서버가 없을 때 탭 위 설치 안내를 띄운다",
+        en: "Shows the install banner above a tab when the server is missing",
+        secret: false,
+        agent_writable: true,
+    },
+    pw_core::config::keys::SettingKey {
+        key: "lsp.*.settings",
+        kind: pw_core::config::keys::KeyKind::Table,
+        default: pw_core::config::keys::KeyDefault::None,
+        scope: pw_core::config::keys::KeyScope::Both,
+        layers: pw_core::config::keys::KeyLayers::Any,
+        ko: "workspace/configuration 의 답 — 정의 → 전역 → 프로젝트 순으로 깊게 합친다",
+        en: "Answer to workspace/configuration, deep-merged definition, then global, then project",
+        secret: false,
+        agent_writable: false,
+    },
+}
+
 /// 설정 한 겹(전역 또는 프로젝트)의 `[lsp.<id>]` 하나. 적지 않은 키는 `None` 이다.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ServerSettings {
@@ -329,6 +412,37 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn table(key: &str) -> &'static pw_core::config::keys::SettingKey {
+        pw_core::config::keys::find(&key.split('.').collect::<Vec<_>>())
+            .unwrap_or_else(|| panic!("`{key}` is not in the settings key table"))
+    }
+
+    /// 설정 키 표의 `[lsp.<id>]` 기본값 · 고르기가 합치기의 것과 같다(어느 한쪽을 바꾸면 실패한다).
+    #[test]
+    fn the_settings_key_table_matches_the_merge() {
+        use pw_core::config::keys::{KeyDefault, KeyKind};
+        let config = server_config(&def("{}"), None, None);
+        assert_eq!(
+            table("lsp.x.enabled").default,
+            KeyDefault::Bool(config.enabled)
+        );
+        assert_eq!(
+            table("lsp.x.install_prompt").default,
+            KeyDefault::Bool(install_prompt(None, None))
+        );
+        let KeyKind::ChoiceList(features) = table("lsp.x.features.disable").kind else {
+            panic!("features.disable is a choice list");
+        };
+        let names: Vec<&str> = pw_ext::manifest::LspFeature::ALL
+            .iter()
+            .map(|f| f.key())
+            .collect();
+        assert_eq!(features, names.as_slice());
+        for key in ["path", "args", "env", "settings"] {
+            assert!(!table(&format!("lsp.x.{key}")).agent_writable, "{key}");
+        }
+    }
 
     fn def(settings: &str) -> LanguageServerDecl {
         let source = format!(

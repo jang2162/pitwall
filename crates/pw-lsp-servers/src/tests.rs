@@ -109,6 +109,25 @@ fn configured(value: &str, origin: LspSettingsOrigin) -> Option<ConfiguredPath> 
 
 /// 해석의 다섯 단계(설정 경로 → 프로젝트 로컬 → PATH → 설치본 → 설치 필요)를 한 단계씩 지워 가며 본다 — 언어 서버와 디버그
 /// 어댑터가 같은 표다.
+/// 설정 키 표의 `[dap.<id>] enabled` 기본값이 어댑터 설정 합치기의 것과 같다.
+#[test]
+fn the_settings_key_table_matches_the_adapter_merge() {
+    let config = crate::dap::adapter_config(&adapter_def("x"), None, None);
+    let row = pw_core::config::keys::find(&["dap", "x", "enabled"]).unwrap();
+    assert_eq!(
+        row.default,
+        pw_core::config::keys::KeyDefault::Bool(config.enabled)
+    );
+    for key in ["path", "args", "env"] {
+        assert!(
+            !pw_core::config::keys::find(&["dap", "x", key])
+                .unwrap()
+                .agent_writable,
+            "{key}"
+        );
+    }
+}
+
 #[test]
 fn resolution_follows_settings_project_local_path_installed_then_not_installed() {
     let ts = def("typescript-language-server");

@@ -1,0 +1,195 @@
+//! 데스크톱이 읽는 설정 키의 표 줄(`pw_core::config::keys`, 19-v1-plan V1-20): 업데이트 채널 · 크래시 리포트(이 크레이트가 읽는다)와
+//! 웹뷰가 `config.get` 으로 읽는 키(`[editor]` 글꼴 · `[lsp] lightbulb`). 웹뷰 쪽 기본값은 TS 원본과 대조한다(아래 시험).
+//!
+//! 「에이전트가 쓸 수 있나」: `update.channel` 은 받아 설치할 앱 실행 파일을 정하고, `diagnostics.crash_reports` 는 사람이 고르는
+//! 외부 전송 동의(D22 opt-in)라 둘 다 거짓이다.
+
+use pw_core::config::keys::{KeyDefault, KeyKind, KeyLayers, KeyScope, SettingKey};
+
+/// `[editor] font_size` 의 범위(`apps/desktop/src/editor/editor-font.ts` 의 `FONT_SIZE_RANGE`).
+const FONT_SIZE: (i64, i64) = (6, 72);
+
+pw_core::setting_keys! {
+    SettingKey {
+        key: crate::update::CHANNEL_KEY,
+        kind: KeyKind::Choice(&["stable", "preview"]),
+        default: KeyDefault::Text("stable"),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "자동 업데이트 채널: stable 또는 preview",
+        en: "Automatic update channel: stable or preview",
+        secret: false,
+        agent_writable: false,
+    },
+    SettingKey {
+        key: crate::diag::CRASH_REPORTS_KEY,
+        kind: KeyKind::Bool,
+        default: KeyDefault::Bool(false),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "크래시 때 스택 · 버전 · OS 만 보낸다(경로 · 코드 · 비밀은 빼고, 보내기 전에 내용을 보인다)",
+        en: "On a crash, sends only the stack, version and OS (no paths, code or secrets; shown before sending)",
+        secret: false,
+        agent_writable: false,
+    },
+    SettingKey {
+        key: "editor.font_family",
+        kind: KeyKind::Text,
+        default: KeyDefault::None,
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "코드 글꼴(CSS font-family 값). 없으면 시스템 고정폭(SF Mono → Menlo → Consolas → DejaVu Sans Mono)",
+        en: "Code font (a CSS font-family value). Without it the system monospace font (SF Mono, Menlo, Consolas, DejaVu Sans Mono)",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: "editor.font_size",
+        kind: KeyKind::Int { min: FONT_SIZE.0, max: FONT_SIZE.1 },
+        default: KeyDefault::Int(13),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "코드 글꼴 크기(px)",
+        en: "Code font size in pixels",
+        secret: false,
+        agent_writable: true,
+    },
+    SettingKey {
+        key: "lsp.lightbulb",
+        kind: KeyKind::Bool,
+        default: KeyDefault::Bool(true),
+        scope: KeyScope::Global,
+        layers: KeyLayers::Any,
+        ko: "커서 줄에 코드 액션이 있으면 거터에 전구를 둔다",
+        en: "Shows a light bulb in the gutter when the cursor line has code actions",
+        secret: false,
+        agent_writable: true,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use pw_core::config::keys::{self, KeyDefault, KeyKind};
+
+    fn table(key: &str) -> &'static keys::SettingKey {
+        keys::find(&key.split('.').collect::<Vec<_>>())
+            .unwrap_or_else(|| panic!("`{key}` is not in the settings key table"))
+    }
+
+    /// 표의 기본값이 이 크레이트 · 웹뷰가 키가 없을 때 쓰는 값과 같다(한쪽을 바꾸면 실패한다). 웹뷰 쪽은 TS 원본의 글로 본다 — 그
+    /// 상수의 꼴이 바뀌면 이 시험도 함께 고친다.
+    #[test]
+    fn the_desktop_rows_match_their_readers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = pw_core::config::AppPaths::under(tmp.path());
+        let global = pw_core::config::ConfigStore::open(
+            pw_core::config::ConfigSource::global(&paths)
+                .with_defaults([("settings", "schema = 1\n")]),
+            pw_core::bus::EventBus::new(pw_core::bus::DEFAULT_CAPACITY),
+            pw_core::bus::Scope::Host,
+        );
+        assert_eq!(
+            table(crate::update::CHANNEL_KEY).default,
+            KeyDefault::Text(match crate::update::channel(&global) {
+                crate::update::Channel::Stable => "stable",
+                crate::update::Channel::Preview => "preview",
+            })
+        );
+        assert_eq!(
+            table(crate::diag::CRASH_REPORTS_KEY).default,
+            KeyDefault::Bool(crate::diag::crash_reports_enabled(&global))
+        );
+        let font = include_str!("../../src/editor/editor-font.ts");
+        let KeyKind::Int { min, max } = table("editor.font_size").kind else {
+            panic!("font_size is an integer");
+        };
+        assert!(
+            font.contains(&format!("FONT_SIZE_RANGE = {{ min: {min}, max: {max} }}")),
+            "editor-font.ts FONT_SIZE_RANGE differs from the table"
+        );
+        let KeyDefault::Int(size) = table("editor.font_size").default else {
+            panic!("font_size has a default");
+        };
+        let styles = include_str!("../../src/styles.css");
+        let body = &styles[styles.find("\nbody {").expect("body rule")..];
+        let body = &body[..body.find('}').unwrap()];
+        assert!(
+            body.contains(&format!("font-size: {size}px;")),
+            "the editor inherits the body font size; styles.css differs from the table"
+        );
+        let edit = include_str!("../../src/lsp/edit-ui.tsx");
+        assert_eq!(table("lsp.lightbulb").default, KeyDefault::Bool(true));
+        assert!(
+            edit.contains("settings?.lsp?.lightbulb !== false"),
+            "edit-ui.tsx no longer defaults the light bulb to on"
+        );
+    }
+
+    /// 앱 바이너리에 링크된 표: 겹친 키가 없고, 19-v1-plan V1-20 이 싣게 한 절의 키가 모두 있고(기능 크레이트의 등록이 링크에서
+    /// 빠지지 않았다), 내장 기본값(`BUILTIN_SETTINGS`)의 값이 표의 기본값과 같다.
+    #[test]
+    fn the_linked_table_holds_every_section() {
+        assert_eq!(keys::duplicates(), Vec::<&str>::new());
+        for key in [
+            "mcp.preset",
+            "mcp.auto_approve",
+            "mcp.tools.x",
+            "mcp.groups.db",
+            "mcp.audit.retention_days",
+            "mcp.policy.production",
+            "mcp.http.port",
+            "db.grid_max_rows",
+            "db.unattended_transaction_minutes",
+            "git.path",
+            "ui.language",
+            "editor.font_size",
+            "terminal.shell",
+            "open_with.default",
+            "open_with.tools.zed.command",
+            "update.channel",
+            "diagnostics.crash_reports",
+            "lsp.idle_shutdown_minutes",
+            "lsp.lightbulb",
+            "lsp.rust-analyzer.path",
+            "dap.js-debug.enabled",
+        ] {
+            table(key);
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = pw_core::config::AppPaths::under(tmp.path());
+        let builtin = pw_core::config::ConfigSource::global(&paths).builtin_snapshot();
+        let settings = builtin.file("settings").unwrap().value.clone();
+        let mut checked = 0;
+        for (table_name, values) in settings.as_object().unwrap() {
+            let Some(values) = values.as_object() else {
+                continue;
+            };
+            for (name, value) in values {
+                let Some(row) = keys::find(&[table_name.as_str(), name.as_str()]) else {
+                    assert_eq!(
+                        table_name, "sample",
+                        "{table_name}.{name} is built in but not in the table"
+                    );
+                    continue;
+                };
+                assert_eq!(
+                    row.default.to_json().as_ref(),
+                    Some(value),
+                    "{table_name}.{name}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(checked >= 4, "{checked}");
+        // 에이전트가 쓰지 못하는 키(05 「프로젝트」 의 `settings_set`).
+        for key in [
+            "mcp.preset",
+            "git.path",
+            "open_with.tools.zed.command",
+            "lsp.ra.path",
+            "terminal.shell",
+        ] {
+            assert!(!table(key).agent_writable, "{key}");
+        }
+    }
+}
