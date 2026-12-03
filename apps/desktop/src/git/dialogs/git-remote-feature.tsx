@@ -14,9 +14,10 @@ import type { Action } from "@pitwall/keymap";
 import { type GitRefMove, RpcCallError } from "@pitwall/rpc-client";
 import { useMemo, useRef, useState } from "react";
 
+import { useCheckoutHosts } from "../../checkout/checkout-hosts";
 import { useKeymap, useRegisterActions } from "../../keymap/keymap-provider";
 import { useNotify } from "../../notifications/notifications";
-import { activeWorktree } from "../../open-with/active-worktree";
+import { activeWorktree, useActiveMachine } from "../../open-with/active-worktree";
 import { useHost } from "../../rpc/host";
 import { windowBranch } from "../branch-state";
 import { useGitDialogs } from "./git-dialogs";
@@ -83,6 +84,8 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
   const { registry } = useKeymap();
   const notify = useNotify();
   const dialogs = useGitDialogs();
+  const hosts = useCheckoutHosts();
+  const machine = useActiveMachine();
   const [open, setOpen] = useState<{ kind: "push"; input: PushInput } | { kind: "pull" }>();
 
   // 동작은 누른 때의 값을 읽는다.
@@ -158,7 +161,12 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
       {open?.kind === "pull" && deps && (
         <PullDialog
           onClose={() => setOpen(undefined)}
-          deps={{ ...deps, refs: () => windowBranch().get().refs }}
+          deps={{
+            ...deps,
+            refs: () => windowBranch().get().refs,
+            // 업데이트하는 동안 그 머신을 쥔다 — 활성 체크아웃을 바꿔도 그 연결이 닫히지 않는다(실기 O-10).
+            hold: () => hosts?.retain(machine) ?? (() => {}),
+          }}
         />
       )}
       {dialogs.element}

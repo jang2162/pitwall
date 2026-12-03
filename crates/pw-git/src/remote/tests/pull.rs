@@ -186,3 +186,100 @@ async fn a_pull_without_an_upstream_shows_the_git_text() {
     .unwrap_err();
     assert_eq!(RpcError::from(e).code, pw_rpc::code::INVALID_PARAMS);
 }
+
+/// 원격이 답하지 않는 pull — 가짜 `ssh`(`core.sshCommand`)가 자기 pid 를 적고 오래 잔다. 돌려주는 것은 pid 파일.
+fn hanging_remote(f: &WriteFixture) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let pid = f.repo.base().join("ssh.pid");
+    let ssh = f.repo.base().join("fake-ssh");
+    fs::write(
+        &ssh,
+        format!("#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n", pid.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
+    f.repo
+        .git(&["remote", "add", "origin", "ssh://example.invalid/repo.git"]);
+    f.repo
+        .git(&["config", "core.sshCommand", &ssh.display().to_string()]);
+    f.repo.git(&["config", "branch.main.remote", "origin"]);
+    f.repo
+        .git(&["config", "branch.main.merge", "refs/heads/main"]);
+    pid
+}
+
+async fn until_ssh_runs(pid: &std::path::Path) -> i32 {
+    until("the remote helper runs", || {
+        fs::read_to_string(pid).is_ok_and(|p| p.ends_with('\n'))
+    })
+    .await;
+    fs::read_to_string(pid).unwrap().trim().parse().unwrap()
+}
+
+/// `ready` 가 참이 될 때까지(10초 상한) 기다린다.
+async fn until(what: &str, mut ready: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ready() {
+        assert!(std::time::Instant::now() < deadline, "timed out: {what}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+fn alive(pid: i32) -> bool {
+    // SAFETY: kill(2) 에 신호 0 은 프로세스가 있는지만 본다.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// 실기 3회차 O-10: 업데이트 다이얼로그의 [취소](그 호출의 `request.cancel`)는 그 머신의 git 을 끝낸다. 부른 연결이 닫힌 것(창이
+/// 닫힘 · 활성 체크아웃을 바꿔 그 머신 연결이 닫힘)은 git 을 끝내지 않는다 — 쓰기는 끝까지 간다(`write` 머리 주석 4).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_caller_cancelling_git_pull_ends_git_but_a_closed_connection_does_not() {
+    use pw_core::{Host, LocalHost};
+    use pw_rpc::{Caller, Role};
+    use serde_json::json;
+    use std::time::Duration;
+
+    let f = WriteFixture::new(true);
+    let pid_file = hanging_remote(&f);
+    let _window = proceed(&f);
+    let write = std::sync::Arc::clone(&f.write);
+    let host = LocalHost::builder("local")
+        .methods(move |router| crate::remote::register(router, write))
+        .build();
+    let connect = || {
+        host.connect(Caller {
+            role: Role::Owner,
+            scope: f.caller(),
+            window: None,
+        })
+    };
+    let pull = json!({"jsonrpc": "2.0", "id": 1, "method": "git.pull",
+        "params": {"projectId": f.project, "mode": "merge"}});
+
+    // 부른 쪽의 취소: git(과 그 원격 도우미)이 끝나고 Task 도 끝난다.
+    let connection = connect().await.unwrap();
+    connection.sink.send(pull.clone());
+    let helper = until_ssh_runs(&pid_file).await;
+    assert_eq!(f.tasks.running(Some(&f.project)).len(), 1);
+    connection
+        .sink
+        .send(json!({"jsonrpc": "2.0", "method": "request.cancel", "params": {"id": 1}}));
+    until("git and its helper end", || !alive(helper)).await;
+    until("the write's task ends", || {
+        f.tasks.running(Some(&f.project)).is_empty()
+    })
+    .await;
+
+    // 연결이 닫힘: git 은 계속 돈다(그 Task 를 사람이 취소하는 길은 남는다).
+    fs::remove_file(&pid_file).unwrap();
+    let connection = connect().await.unwrap();
+    connection.sink.send(pull);
+    let helper = until_ssh_runs(&pid_file).await;
+    drop(connection);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(alive(helper), "closing the connection ended git");
+    assert_eq!(f.tasks.running(Some(&f.project)).len(), 1);
+    let task = f.tasks.running(Some(&f.project))[0].task_id;
+    assert!(f.tasks.cancel(task));
+    until("git ends", || !alive(helper)).await;
+}

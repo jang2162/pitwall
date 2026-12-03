@@ -121,6 +121,24 @@ pub async fn pull(
     remote: Option<String>,
     branch: Option<String>,
 ) -> Result<Pulled, WriteError> {
+    pull_for(
+        write, None, caller, project_id, worktree, mode, remote, branch,
+    )
+    .await
+}
+
+/// [`pull`] — `call` 이 있으면 그 호출을 부른 쪽이 취소할 때(업데이트 다이얼로그의 [취소]) git 을 끝낸다(`GitWrite::run_for_call`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn pull_for(
+    write: &Arc<GitWrite>,
+    call: Option<&pw_rpc::Ctx>,
+    caller: ConnectionScope,
+    project_id: String,
+    worktree: Option<String>,
+    mode: GitPullMode,
+    remote: Option<String>,
+    branch: Option<String>,
+) -> Result<Pulled, WriteError> {
     if let Some(remote) = &remote {
         plain("remote", remote)?;
     }
@@ -140,40 +158,42 @@ pub async fn pull(
         changes: Changes::WorkTree,
         askpass: true,
     };
-    write
-        .run(request, move |ctx| async move {
-            let before = ctx.read(|o| crate::write::operation::read(&o.repo)).await?;
-            let mut command = ctx.git().args([
-                "pull",
-                match mode {
-                    GitPullMode::Merge => "--no-rebase",
-                    GitPullMode::Rebase => "--rebase",
-                },
-            ]);
-            if let Some(remote) = remote {
-                command = command.args(["--end-of-options".to_owned(), remote]);
-                command = command.args(branch);
-            }
-            let output = ctx.output(command).await?;
-            let operation = ctx.read(|o| crate::write::operation::read(&o.repo)).await?;
-            if output.status.success() {
-                return Ok(Pulled {
-                    work_tree: work_tree(&ctx),
-                    operation,
-                    stopped: false,
-                });
-            }
-            // 시작 전에 없던 진행 중 작업이 남았으면 충돌로 멈춘 것이다 — 다음은 충돌을 풀고 계속할 차례다.
-            if before.is_none() && operation.is_some() {
-                return Ok(Pulled {
-                    work_tree: work_tree(&ctx),
-                    operation,
-                    stopped: true,
-                });
-            }
-            Err(WriteError::failed("pull", &output))
-        })
-        .await
+    let job = move |ctx: crate::write::WriteCtx| async move {
+        let before = ctx.read(|o| crate::write::operation::read(&o.repo)).await?;
+        let mut command = ctx.git().args([
+            "pull",
+            match mode {
+                GitPullMode::Merge => "--no-rebase",
+                GitPullMode::Rebase => "--rebase",
+            },
+        ]);
+        if let Some(remote) = remote {
+            command = command.args(["--end-of-options".to_owned(), remote]);
+            command = command.args(branch);
+        }
+        let output = ctx.output(command).await?;
+        let operation = ctx.read(|o| crate::write::operation::read(&o.repo)).await?;
+        if output.status.success() {
+            return Ok(Pulled {
+                work_tree: work_tree(&ctx),
+                operation,
+                stopped: false,
+            });
+        }
+        // 시작 전에 없던 진행 중 작업이 남았으면 충돌로 멈춘 것이다 — 다음은 충돌을 풀고 계속할 차례다.
+        if before.is_none() && operation.is_some() {
+            return Ok(Pulled {
+                work_tree: work_tree(&ctx),
+                operation,
+                stopped: true,
+            });
+        }
+        Err(WriteError::failed("pull", &output))
+    };
+    match call {
+        Some(call) => write.run_for_call(call, request, job).await,
+        None => write.run(request, job).await,
+    }
 }
 
 /// 창이 기대하는 push 대상: `git.push.plan` 의 `remote`(주소면 사용자 정보를 지운 것) · `remoteRef` 그대로.

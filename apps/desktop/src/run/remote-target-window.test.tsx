@@ -17,6 +17,7 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import { checkoutKey, qualify } from "../checkout/checkout";
 import { windowDebug } from "../debug/debug-session";
+import { windowBranch } from "../git/branch-state";
 import { resetWindowFileTree } from "../file-tree/project-view";
 import type { KeymapNative } from "../keymap/native";
 import { activeWorktreeStore } from "../open-with/active-worktree";
@@ -100,6 +101,8 @@ const fake = vi.hoisted(() => ({
   listed: [] as Record<string, unknown>[],
   /** 이 머신 Host 의 창 상태(`project.state.get` · `set` — 창을 다시 열 때 이어진다). */
   saved: undefined as unknown,
+  /** 답을 기다리는 `git.pull`(머신 · 요청 id · 답하기). */
+  pulls: [] as { machine: string; id: number; reply(result: unknown): void }[],
 }));
 
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -429,6 +432,10 @@ vi.mock("../tauri-transport", async () => {
               chunk(streamId, { kind: "output", offset: since, data: b64(s.log.slice(since)) });
             return;
           }
+          case "git.pull":
+            // 답은 시험이 준다(원격의 git 이 도는 동안).
+            fake.pulls.push({ machine, id: m.id!, reply });
+            return;
           case "run.config.list":
             return reply(LIST_OF(machine));
           case "run.list":
@@ -617,6 +624,7 @@ beforeEach(() => {
   fake.inUse = new Set();
   fake.listed = [];
   fake.saved = undefined;
+  fake.pulls = [];
   activeWorktreeStore.setState({ top: undefined });
   terminalTarget().setState({ chosen: undefined });
   runTarget().setState({ chosen: undefined });
@@ -1654,6 +1662,79 @@ it("does not connect a machine that is no longer in the bundle and says so in th
   expect(banner.querySelector("[data-action=retry]")).toBeNull();
   expect(calls("local", "remote.connect")).toHaveLength(0);
   await vi.waitFor(() => expect((fake.saved as { leftOn?: unknown }).leftOn).toBeUndefined());
+});
+
+/** 그 머신에 보낸 `git.pull` 을 취소했는가(`request.cancel` 이 그 요청 id 로 그 머신 연결에 갔다). */
+const pullCancelled = () =>
+  calls(MINI, "request.cancel").some((c) => c.params.id === fake.pulls[0]!.id);
+
+/** 활성 체크아웃(MINI)의 업데이트 다이얼로그를 열고 [업데이트] 를 눌러 그 머신에 `git.pull` 을 보낸다. */
+async function updateOnMini() {
+  await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await settle();
+  windowBranch().set({
+    operation: null,
+    refs: {
+      workTree: "/work/demo",
+      head: null,
+      branches: [
+        {
+          name: "main",
+          refName: "refs/heads/main",
+          commit: "a".repeat(40),
+          head: true,
+          upstream: { name: "origin/main", refName: "refs/remotes/origin/main", track: null },
+        },
+      ],
+      remoteBranches: [
+        {
+          remote: "origin",
+          name: "origin/main",
+          refName: "refs/remotes/origin/main",
+          commit: "b".repeat(40),
+        },
+      ],
+      tags: [],
+      unsupported: null,
+      broken: [],
+    },
+  });
+  await act(async () => registry().run("git.pull.open"));
+  await settle();
+  const dialog = await vi.waitFor(() => {
+    const d = byTestId("git-pull-dialog");
+    expect(d).not.toBeNull();
+    return d!;
+  });
+  await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "업데이트"));
+  await vi.waitFor(() => expect(fake.pulls).toHaveLength(1));
+  expect(fake.pulls[0]!.machine).toBe(MINI);
+  return dialog;
+}
+
+// 실기 3회차 O-10: 다른 머신의 업데이트 다이얼로그에서 [취소] 는 그 호출을 취소해(`request.cancel` — Host 가 git 을 끝낸다) 그 머신의
+// git 을 끝낸다. 이 머신과 같은 길이다.
+it("cancels the pull on that machine with the update dialog's Cancel", async () => {
+  await mount();
+  const dialog = await updateOnMini();
+  await click(dialog.querySelector("[data-answer=cancel]"));
+  expect(byTestId("git-pull-dialog")).toBeNull();
+  await vi.waitFor(() => expect(pullCancelled()).toBe(true));
+});
+
+// 실기 3회차 O-10: 업데이트하는 동안 활성 체크아웃을 이 머신으로 바꿔도 그 머신 연결을 쥐어 둔다 — 원격 업데이트가 끝나면
+// 「업데이트했다」 알림이 뜬다.
+it("keeps that machine's connection while a remote update runs and says Updated when it finishes", async () => {
+  await mount();
+  await updateOnMini();
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  expect(pullCancelled()).toBe(false);
+  await act(async () =>
+    fake.pulls[0]!.reply({ workTree: "/work/demo", operation: null, stopped: false }),
+  );
+  await settle();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("업데이트했다"));
 });
 
 /** 그 머신 연결의 그 토픽 구독에 이벤트를 보낸다. */

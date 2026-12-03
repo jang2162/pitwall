@@ -218,8 +218,10 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
     router.unary(GitPullMethod, move |ctx, p: GitPullParams| {
         let (w, caller) = (Arc::clone(&w), ctx.scope().clone());
         async move {
-            let pulled = super::pull(
+            // 업데이트 다이얼로그의 [취소](`request.cancel`)는 git 을 끝낸다 — 연결이 닫힌 것은 아니다(실기 3회차 O-10).
+            let pulled = super::pull_for(
                 &w,
+                Some(&ctx),
                 caller,
                 p.project_id,
                 p.worktree,

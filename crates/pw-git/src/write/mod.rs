@@ -359,7 +359,47 @@ impl GitWrite {
                 "only the project's own window may write to its git repository",
             )));
         }
-        self.run_unchecked(request, job).await
+        self.run_unchecked(request, CancellationToken::new(), job)
+            .await
+    }
+
+    /// [`Self::run`] — 부른 쪽이 그 호출을 취소하면(`request.cancel` — 다이얼로그의 [취소]) 그 쓰기의 Task 를 취소한다(git 이 끝난다,
+    /// 실기 3회차 O-10). 연결이 닫혀 호출이 취소된 것은 멈추지 않는다 — 모듈 머리 주석 4 그대로 쓰기는 끝까지 간다.
+    pub async fn run_for_call<T, F, Fut>(
+        &self,
+        ctx: &pw_rpc::Ctx,
+        request: WriteRequest,
+        job: F,
+    ) -> Result<T, WriteError>
+    where
+        T: Send + 'static,
+        F: FnOnce(WriteCtx) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<T, WriteError>> + Send + 'static,
+    {
+        if !scope_may_write(&request.caller, &request.project_id) {
+            return Err(WriteError::Rpc(RpcError::new(
+                rpc_code::PERMISSION_DENIED,
+                "only the project's own window may write to its git repository",
+            )));
+        }
+        let stop = CancellationToken::new();
+        // 핸들러가 끝나거나 버려지면 지켜보기를 거둔다.
+        let done = CancellationToken::new();
+        let _done = done.clone().drop_guard();
+        let watched = ctx.clone();
+        let stopping = stop.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                () = watched.cancellation().cancelled() => {
+                    if watched.cancelled_by_caller() {
+                        stopping.cancel();
+                    }
+                }
+                () = done.cancelled() => {}
+            }
+        });
+        self.run_unchecked(request, stop, job).await
     }
 
     /// 에이전트 갈래의 쓰기(커밋 보내기의 받기 · 맞추기 — `crate::send::agent`): 범위가 MCP 세션(`ConnectionScope::Agent`)이고
@@ -381,10 +421,17 @@ impl GitWrite {
                 "an approved git write must come from an mcp session",
             )));
         }
-        self.run_unchecked(request, job).await
+        self.run_unchecked(request, CancellationToken::new(), job)
+            .await
     }
 
-    async fn run_unchecked<T, F, Fut>(&self, request: WriteRequest, job: F) -> Result<T, WriteError>
+    /// `stop` 은 이 쓰기 Task 의 부모 토큰이다 — 취소하면 Task 가 취소된다(`run_for_call`).
+    async fn run_unchecked<T, F, Fut>(
+        &self,
+        request: WriteRequest,
+        stop: CancellationToken,
+        job: F,
+    ) -> Result<T, WriteError>
     where
         T: Send + 'static,
         F: FnOnce(WriteCtx) -> Fut + Send + 'static,
@@ -422,10 +469,7 @@ impl GitWrite {
         let (prompts, confirm_timeout, changes) =
             (self.prompts.clone(), self.confirm_timeout, request.changes);
         let worktree = request.worktree;
-        let spawner = tasks.scoped(
-            Scope::Project(repo.target.project_id.clone()),
-            CancellationToken::new(),
-        );
+        let spawner = tasks.scoped(Scope::Project(repo.target.project_id.clone()), stop);
         let (tx, rx) = oneshot::channel();
         spawner.spawn(request.title, move |task| {
             let cancel = task.cancellation().clone();

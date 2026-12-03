@@ -207,6 +207,13 @@ impl Ctx {
         self.closed.child_token()
     }
 
+    /// 이 호출이 **부른 쪽의 취소**(`request.cancel`)로 취소됐는가 — 연결이 닫혀 취소된 것(창이 닫힘 · 링크가 끊김)은 아니다.
+    /// 부른 쪽이 사라져도 끝까지 가야 하는 일(git 쓰기 — `pw_git::write` 머리 주석 4)이 사람이 누른 [취소] 만 받아 멈추는 데 쓴다.
+    /// 세션이 닫히면 뿌리 토큰이 호출 토큰보다 먼저 취소된다 — 호출 토큰이 취소된 것을 본 뒤에 부르면 둘을 가른다.
+    pub fn cancelled_by_caller(&self) -> bool {
+        self.cancel.is_cancelled() && !self.closed.is_cancelled()
+    }
+
     /// 이 호출의 「되돌릴 수 없는 지점」 표지([`PointOfNoReturn`]). 되돌릴 수 없는 효과(DB 커밋)를 내기 직전에 세운다.
     pub fn point_of_no_return(&self) -> PointOfNoReturn {
         self.point.clone()
