@@ -13,8 +13,13 @@
 //!   보내지 않고 [`pw_rpc::code::CONFLICT`] 로 끝낸다. upstream 설정은 선택이다. **force 는 `--force-with-lease=<대상>:<마지막으로 본 원격 해시>` + `--force-if-includes` 한 꼴뿐이다**(결정 M2-D6 ②, [`push_args`])
 //!   — 입력에 `force` 가 없고(모르는 필드는 거절한다), refspec 은 언제나 `refs/heads/` 로 시작해 `+` 가 붙을 자리가 없으며, 기대
 //!   해시는 전체 16진 해시만 받는다(빈 기대값 = 「원격에 없어야 한다」 도 받지 않는다).
+//!
+//! 취소: 셋 다 RPC 를 부른 쪽의 취소(`request.cancel` — 다이얼로그의 [취소])가 git 을 끝낸다(`GitWrite::run_for_call`). 연결이 닫힌
+//! 것은 끝내지 않는다. push 만은 팩을 보내기 시작하면([`pack_start`]) 되돌릴 수 없는 지점을 세워 그 뒤의 취소로는 멈추지 않고, 끝난
+//! 뒤 원격 ref 를 다시 읽어 결과에 싣는다([`GitPushAfterCancel`]) — 원격이 받았는지 모르는 채로 「취소했다」 고 답하지 않게.
 
 pub mod methods;
+pub mod pack_start;
 pub mod target;
 #[cfg(all(test, unix))]
 mod tests;
@@ -74,6 +79,20 @@ pub async fn fetch(
     remote: Option<String>,
     prune: bool,
 ) -> Result<String, WriteError> {
+    fetch_for(write, None, caller, project_id, worktree, remote, prune).await
+}
+
+/// [`fetch`] — `call` 이 있으면 그 호출을 부른 쪽이 취소할 때 git 을 끝낸다([`pull_for`] 와 같다). fetch 는 원격을 바꾸지 않으므로
+/// 되돌릴 수 없는 지점이 없다 — 언제 취소해도 원격 추적 ref 가 덜 바뀐 채로 남을 뿐이다.
+pub(crate) async fn fetch_for(
+    write: &Arc<GitWrite>,
+    call: Option<&pw_rpc::Ctx>,
+    caller: ConnectionScope,
+    project_id: String,
+    worktree: Option<String>,
+    remote: Option<String>,
+    prune: bool,
+) -> Result<String, WriteError> {
     if let Some(remote) = &remote {
         plain("remote", remote)?;
     }
@@ -85,20 +104,22 @@ pub async fn fetch(
         changes: Changes::None,
         askpass: true,
     };
-    write
-        .run(request, move |ctx| async move {
-            let mut command = ctx.git().arg("fetch");
-            if prune {
-                command = command.arg("--prune");
-            }
-            command = match remote {
-                Some(remote) => command.args(["--end-of-options".to_owned(), remote]),
-                None => command.arg("--all"),
-            };
-            ctx.run(command).await?;
-            Ok(work_tree(&ctx))
-        })
-        .await
+    let job = move |ctx: crate::write::WriteCtx| async move {
+        let mut command = ctx.git().arg("fetch");
+        if prune {
+            command = command.arg("--prune");
+        }
+        command = match remote {
+            Some(remote) => command.args(["--end-of-options".to_owned(), remote]),
+            None => command.arg("--all"),
+        };
+        ctx.run(command).await?;
+        Ok(work_tree(&ctx))
+    };
+    match call {
+        Some(call) => write.run_for_call(call, request, job).await,
+        None => write.run(request, job).await,
+    }
 }
 
 /// pull 의 결과.
@@ -325,7 +346,82 @@ pub struct Pushed {
     pub plan: PushPlan,
     /// 터미널의 `git push` 와 다르면 그 내용([`Planned::terminal_difference`]).
     pub terminal: Option<GitPushTerminal>,
+    /// 부른 쪽이 팩을 보내기 시작한 뒤에 취소했다 — 끝까지 보낸 뒤 다시 읽은 원격 ref.
+    pub after_cancel: Option<GitPushAfterCancel>,
 }
+
+/// 되돌릴 수 없는 지점(팩 보내기 시작 — [`pack_start`]) 뒤에 온 취소는 push 를 멈추지 못한다. push 가 끝난 뒤 그 원격 ref 를 원격에서
+/// 다시 읽은 것(`git ls-remote`)이다 — 성공이면 `git.push` 의 결과에, 실패면 `2004` 의 `data.afterCancel` 에 싣는다.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitPushAfterCancel {
+    /// 원격의 그 ref 가 가리키는 커밋. 원격에 그 ref 가 없으면 `null`.
+    pub remote_commit: Option<String>,
+    /// 원격을 읽지 못했다(git 의 원문). 그러면 `remoteCommit` 은 `null` 이고 원격의 상태를 모른다.
+    pub unread: Option<String>,
+}
+
+/// 원격의 `remote_ref` 를 다시 읽는다(`git ls-remote` — 출력은 `<해시>\t<ref>` 줄, 기계 형식).
+async fn read_remote_ref(
+    ctx: &crate::write::WriteCtx,
+    remote: &str,
+    remote_ref: &str,
+) -> GitPushAfterCancel {
+    let command = ctx
+        .git()
+        .args(["ls-remote", "--end-of-options", remote, remote_ref]);
+    match ctx.run(command).await {
+        Ok(output) => GitPushAfterCancel {
+            remote_commit: String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter_map(|line| line.split_once('\t'))
+                .find(|(_, name)| *name == remote_ref)
+                .map(|(hash, _)| hash.to_owned()),
+            unread: None,
+        },
+        Err(e) => GitPushAfterCancel {
+            remote_commit: None,
+            unread: Some(e.task_message()),
+        },
+    }
+}
+
+/// git 을 돌리며 팩 보내기가 시작되면([`pack_start`]) 되돌릴 수 없는 지점을 세운다. 그 파일을 만들지 못하면 지점 없이 돈다 —
+/// 그러면 끝까지 취소할 수 있다(지금까지와 같다).
+async fn output_marking_pack_start(
+    ctx: &crate::write::WriteCtx,
+    command: crate::cli::GitCommand,
+) -> Result<crate::cli::Output, WriteError> {
+    let Ok(mut watch) = pack_start::PackStart::create() else {
+        return ctx.output(command).await;
+    };
+    let mut env = command.env().to_vec();
+    env.retain(|(name, _)| name != pack_start::TRACE_VAR);
+    env.push(watch.env());
+    let output = ctx.output(command.with_env(env));
+    tokio::pin!(output);
+    let mut marked = false;
+    loop {
+        tokio::select! {
+            output = &mut output => return output,
+            () = tokio::time::sleep(PACK_START_POLL), if !marked => {
+                if watch.started() {
+                    marked = true;
+                    // 거짓이면 부른 쪽이 이미 취소했다 — 지켜보기가 git 을 끝내고 `output` 이 `Cancelled` 로 돌아온다.
+                    ctx.pass_point(SENDING);
+                }
+            }
+        }
+    }
+}
+
+/// 팩을 보내기 시작한 push 의 Task 진행 문구(그 뒤로는 취소해도 멈추지 않는다).
+pub const SENDING: &str = "git push: sending (can no longer be cancelled)";
+
+/// trace2 파일을 보는 간격.
+const PACK_START_POLL: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// `git.push`. 대상은 [`target::plan`] 이 셈한다 — `remote_ref` 가 있으면 그것. `expected` 가 있으면 셈한 원격 · 대상이 그것과
 /// 같을 때만 보낸다(아니면 [`pw_rpc::code::CONFLICT`]). `lease` 가 있으면 force push 다(창이 경고한 뒤에만, 결정 M2-D6 ①).
@@ -342,13 +438,47 @@ pub async fn push(
     lease: Option<String>,
     expected: Option<GitPushExpectedTarget>,
 ) -> Result<Pushed, WriteError> {
+    push_for(
+        write,
+        None,
+        caller,
+        project_id,
+        worktree,
+        branch,
+        remote,
+        remote_ref,
+        set_upstream,
+        lease,
+        expected,
+    )
+    .await
+    .map_err(|failed| failed.0)
+}
+
+/// [`push`] — `call` 이 있으면 그 호출을 부른 쪽의 취소가 팩을 보내기 시작하기 전까지 git 을 끝낸다. 그 뒤의 취소는 끝까지 보내고
+/// 원격 ref 를 다시 읽는다([`GitPushAfterCancel`] — 실패면 오류와 함께 돌려준다).
+#[allow(clippy::too_many_arguments)] // RPC 입력의 칸을 그대로 받는다.
+pub(crate) async fn push_for(
+    write: &Arc<GitWrite>,
+    call: Option<&pw_rpc::Ctx>,
+    caller: ConnectionScope,
+    project_id: String,
+    worktree: Option<String>,
+    branch: Option<String>,
+    remote: Option<String>,
+    remote_ref: Option<String>,
+    set_upstream: bool,
+    lease: Option<String>,
+    expected: Option<GitPushExpectedTarget>,
+) -> Result<Pushed, Box<PushFailed>> {
+    let no_after = |e: WriteError| Box::new((e, None));
     check_push_input(branch.as_deref(), remote.as_deref(), remote_ref.as_deref())
-        .map_err(WriteError::Rpc)?;
+        .map_err(|e| no_after(WriteError::Rpc(e)))?;
     if let Some(expected) = &lease
         && !full_hash(expected)
     {
-        return Err(WriteError::Rpc(RpcError::invalid_params(format!(
-            "the force-with-lease hash `{expected}` must be a full hexadecimal object id"
+        return Err(no_after(WriteError::Rpc(RpcError::invalid_params(
+            format!("the force-with-lease hash `{expected}` must be a full hexadecimal object id"),
         ))));
     }
     let request = WriteRequest {
@@ -359,42 +489,71 @@ pub async fn push(
         changes: Changes::None,
         askpass: true,
     };
-    write
-        .run(request, move |ctx| async move {
-            // 잠금 안에서 셈한다 — 셈한 뒤 다른 쓰기가 설정 · ref 를 바꾸지 못한다.
-            let planned = ctx
-                .read(move |o| {
-                    target::plan(
-                        &o.repo,
-                        branch.as_deref(),
-                        remote.as_deref(),
-                        remote_ref.as_deref(),
-                    )
-                })
-                .await?
-                .map_err(|e| WriteError::Rpc(RpcError::invalid_params(e)))?;
-            let plan = planned
-                .ready()
-                .map_err(|refusal| WriteError::Rpc(refused(&refusal)))?;
-            if let Some(expected) = &expected {
-                let actual = GitPushExpectedTarget {
-                    remote: redact(&plan.remote),
-                    remote_ref: plan.remote_ref.clone(),
-                };
-                if actual != *expected {
-                    return Err(target_moved(&actual));
-                }
-            }
-            ctx.run(
-                ctx.git()
-                    .args(push_args(&plan, set_upstream, lease.as_deref())),
-            )
-            .await?;
-            Ok(Pushed {
-                work_tree: work_tree(&ctx),
-                terminal: planned.terminal_difference(),
-                plan,
+    // 실패한 push 의 「취소 뒤 다시 읽은 원격」 — 본문의 오류는 `WriteError` 하나라 따로 넘긴다.
+    let after_failure = Arc::new(std::sync::Mutex::new(None));
+    let after_slot = Arc::clone(&after_failure);
+    let job = move |ctx: crate::write::WriteCtx| async move {
+        // 잠금 안에서 셈한다 — 셈한 뒤 다른 쓰기가 설정 · ref 를 바꾸지 못한다.
+        let planned = ctx
+            .read(move |o| {
+                target::plan(
+                    &o.repo,
+                    branch.as_deref(),
+                    remote.as_deref(),
+                    remote_ref.as_deref(),
+                )
             })
+            .await?
+            .map_err(|e| WriteError::Rpc(RpcError::invalid_params(e)))?;
+        let plan = planned
+            .ready()
+            .map_err(|refusal| WriteError::Rpc(refused(&refusal)))?;
+        if let Some(expected) = &expected {
+            let actual = GitPushExpectedTarget {
+                remote: redact(&plan.remote),
+                remote_ref: plan.remote_ref.clone(),
+            };
+            if actual != *expected {
+                return Err(target_moved(&actual));
+            }
+        }
+        let output = output_marking_pack_start(
+            &ctx,
+            ctx.git()
+                .args(push_args(&plan, set_upstream, lease.as_deref())),
+        )
+        .await?;
+        // 여기까지 왔는데 부른 쪽이 취소했으면 그 취소는 지점 뒤였다(앞이었으면 git 이 끝나 `Cancelled` 로 돌아왔다).
+        let after_cancel = if ctx.cancelled_by_caller() {
+            Some(read_remote_ref(&ctx, &plan.remote, &plan.remote_ref).await)
+        } else {
+            None
+        };
+        if !output.status.success() {
+            *after_slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = after_cancel;
+            return Err(WriteError::failed("push", &output));
+        }
+        Ok(Pushed {
+            work_tree: work_tree(&ctx),
+            terminal: planned.terminal_difference(),
+            plan,
+            after_cancel,
         })
-        .await
+    };
+    let result = match call {
+        Some(call) => write.run_for_call(call, request, job).await,
+        None => write.run(request, job).await,
+    };
+    result.map_err(|e| {
+        let after = after_failure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        Box::new((e, after))
+    })
 }
+
+/// [`push_for`] 의 실패: 오류와, 지점 뒤에 취소됐으면 다시 읽은 원격.
+pub(crate) type PushFailed = (WriteError, Option<GitPushAfterCancel>);

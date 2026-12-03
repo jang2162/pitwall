@@ -18,7 +18,8 @@
 //!    창의 실패 알림 body 로 나간다 — RPC 의 오류([`code::GIT_FAILED`])를 받은 창은 다시 알리지 않는다. 취소(`task.cancel`)는
 //!    git 의 프로세스 그룹에 SIGTERM 을 보내 git 이 잠금 파일을 지우고 끝난 뒤에 저장소 잠금을 놓는다. RPC 를 부른 쪽이 사라져도
 //!    쓰기는 끝까지 간다 — 멈추는 길은 Task 취소와, 부른 쪽이 그 호출을 취소한 것(`request.cancel` — 업데이트 다이얼로그의 [취소],
-//!    [`GitWrite::run_for_call`])이다. 연결이 닫혀 호출이 취소된 것은 멈추지 않는다.
+//!    [`GitWrite::run_for_call`])이다. 연결이 닫혀 호출이 취소된 것은 멈추지 않는다. 본문이 「되돌릴 수 없는 지점」 을 세운 뒤
+//!    ([`WriteCtx::pass_point`] — push 의 팩 보내기 시작)에는 부른 쪽의 취소도 멈추지 않는다 — 끝까지 가서 그 결과로 답한다.
 //! 5. 인증: 인증을 물을 수 있는 쓰기([`WriteRequest::askpass`] — 원격에 닿는 fetch · pull · push 등)만, 소켓을 연 앱이면 쓰기마다
 //!    askpass 토큰을 만들어 git 의 환경에 넣는다([`askpass`]). 그 밖의 쓰기(계속 · 중단 · 커밋 등)의 훅은 도우미를 받지 못한다 —
 //!    저장소의 훅이 진짜와 같은 암호 다이얼로그를 띄우지 못하게. 쓰기가 끝나면 토큰을 버린다.
@@ -360,7 +361,7 @@ impl GitWrite {
                 "only the project's own window may write to its git repository",
             )));
         }
-        self.run_unchecked(request, CancellationToken::new(), job)
+        self.run_unchecked(request, CancellationToken::new(), None, job)
             .await
     }
 
@@ -384,23 +385,25 @@ impl GitWrite {
             )));
         }
         let stop = CancellationToken::new();
+        let call = CallPoint::new(ctx);
         // 핸들러가 끝나거나 버려지면 지켜보기를 거둔다.
         let done = CancellationToken::new();
         let _done = done.clone().drop_guard();
-        let watched = ctx.clone();
+        let watched = call.clone();
         let stopping = stop.clone();
         tokio::spawn(async move {
             tokio::select! {
                 biased;
-                () = watched.cancellation().cancelled() => {
-                    if watched.cancelled_by_caller() {
+                () = watched.ctx.cancellation().cancelled() => {
+                    // 본문이 되돌릴 수 없는 지점을 지났으면(`WriteCtx::pass_point`) 끝까지 간다 — 세션도 핸들러를 기다린다.
+                    if watched.ctx.cancelled_by_caller() && !watched.passed() {
                         stopping.cancel();
                     }
                 }
                 () = done.cancelled() => {}
             }
         });
-        self.run_unchecked(request, stop, job).await
+        self.run_unchecked(request, stop, Some(call), job).await
     }
 
     /// 에이전트 갈래의 쓰기(커밋 보내기의 받기 · 맞추기 — `crate::send::agent`): 범위가 MCP 세션(`ConnectionScope::Agent`)이고
@@ -422,15 +425,16 @@ impl GitWrite {
                 "an approved git write must come from an mcp session",
             )));
         }
-        self.run_unchecked(request, CancellationToken::new(), job)
+        self.run_unchecked(request, CancellationToken::new(), None, job)
             .await
     }
 
-    /// `stop` 은 이 쓰기 Task 의 부모 토큰이다 — 취소하면 Task 가 취소된다(`run_for_call`).
+    /// `stop` 은 이 쓰기 Task 의 부모 토큰이다 — 취소하면 Task 가 취소된다(`run_for_call`). `call` 은 그 호출(`run_for_call`).
     async fn run_unchecked<T, F, Fut>(
         &self,
         request: WriteRequest,
         stop: CancellationToken,
+        call: Option<CallPoint>,
         job: F,
     ) -> Result<T, WriteError>
     where
@@ -500,6 +504,7 @@ impl GitWrite {
                         cancel,
                         task,
                         steps: AtomicU64::new(0),
+                        call,
                     };
                     job(ctx).await
                 }
@@ -680,6 +685,42 @@ pub struct WriteCtx {
     cancel: CancellationToken,
     task: TaskCtx,
     steps: AtomicU64,
+    call: Option<CallPoint>,
+}
+
+/// [`GitWrite::run_for_call`] 의 호출: 그 호출의 문맥과 「되돌릴 수 없는 지점」 을 지났는가.
+#[derive(Clone)]
+struct CallPoint {
+    ctx: pw_rpc::Ctx,
+    /// [`WriteCtx::pass_point`] 가 세운 결과. 세움(`PointOfNoReturn::pass`)과 지켜보기의 판정을 이 잠금 하나로 가른다 — 취소가
+    /// 먼저면 `pass` 가 거짓이라 지켜보기가 git 을 끝내고, 세움이 먼저면 지켜보기가 이 값(참)을 보고 끝내지 않는다.
+    passed: Arc<std::sync::Mutex<bool>>,
+}
+
+impl CallPoint {
+    fn new(ctx: &pw_rpc::Ctx) -> Self {
+        Self {
+            ctx: ctx.clone(),
+            passed: Arc::new(std::sync::Mutex::new(false)),
+        }
+    }
+
+    /// 지났는가(지켜보기가 취소를 본 뒤 부른다 — 그 뒤의 `pass` 는 거짓이다).
+    fn passed(&self) -> bool {
+        *self
+            .passed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn pass(&self) -> bool {
+        let mut passed = self
+            .passed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *passed = self.ctx.point_of_no_return().pass();
+        *passed
+    }
 }
 
 impl WriteCtx {
@@ -705,6 +746,31 @@ impl WriteCtx {
     /// Task 취소. [`WriteCtx::output`] 이 이것으로 git 을 끝낸다.
     pub fn cancellation(&self) -> &CancellationToken {
         &self.cancel
+    }
+
+    /// 「되돌릴 수 없는 지점」 을 세운다 — 본문이 결과를 모르게 되는 일(push 의 팩 보내기)을 시작했다. 그 뒤로는 부른 쪽의 취소
+    /// (`request.cancel`)가 git 을 끝내지 않고, RPC 세션도 핸들러를 끝까지 기다려 그 결과로 답한다(`pw_rpc::PointOfNoReturn`).
+    /// 거짓이면 부른 쪽이 이미 취소했다 — git 은 곧 끝난다. 호출에 묶이지 않은 쓰기([`GitWrite::run`])는 늘 참이다(애초에 부른 쪽의
+    /// 취소를 받지 않는다). Task 취소는 지점과 상관없이 git 을 끝낸다(사람이 Task 를 고른 것이다). 섰으면 Task 진행을 `message` 로
+    /// 바꾼다 — 창의 Task 줄이 「이제 취소해도 멈추지 않는다」 를 보인다.
+    pub fn pass_point(&self, message: &str) -> bool {
+        let passed = self.call.as_ref().is_none_or(CallPoint::pass);
+        if passed {
+            self.task.report(TaskProgress {
+                done: self.steps.load(Ordering::Relaxed),
+                total: None,
+                message: Some(message.to_owned()),
+            });
+        }
+        passed
+    }
+
+    /// 부른 쪽이 이 호출을 취소했는가(`request.cancel`). [`Self::pass_point`] 뒤에 참이면 그 취소는 git 을 끝내지 못했다 — 본문은
+    /// 끝난 뒤의 상태를 다시 읽어 알린다(push 의 원격 ref).
+    pub fn cancelled_by_caller(&self) -> bool {
+        self.call
+            .as_ref()
+            .is_some_and(|call| call.ctx.cancelled_by_caller())
     }
 
     /// 새 git 명령(쓰기 환경 · askpass 포함, 인자 없음).

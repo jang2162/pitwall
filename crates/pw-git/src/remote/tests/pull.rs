@@ -4,7 +4,7 @@
 use std::fs;
 
 use super::super::*;
-use super::{proceed, with_remote};
+use super::{alive, hanging_remote, proceed, until, until_ssh_runs, with_remote};
 use crate::methods::RepoOperation;
 use crate::testing::write::WriteFixture;
 use crate::write::OperationAction;
@@ -185,49 +185,6 @@ async fn a_pull_without_an_upstream_shows_the_git_text() {
     .await
     .unwrap_err();
     assert_eq!(RpcError::from(e).code, pw_rpc::code::INVALID_PARAMS);
-}
-
-/// 원격이 답하지 않는 pull — 가짜 `ssh`(`core.sshCommand`)가 자기 pid 를 적고 오래 잔다. 돌려주는 것은 pid 파일.
-fn hanging_remote(f: &WriteFixture) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let pid = f.repo.base().join("ssh.pid");
-    let ssh = f.repo.base().join("fake-ssh");
-    fs::write(
-        &ssh,
-        format!("#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n", pid.display()),
-    )
-    .unwrap();
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).unwrap();
-    f.repo
-        .git(&["remote", "add", "origin", "ssh://example.invalid/repo.git"]);
-    f.repo
-        .git(&["config", "core.sshCommand", &ssh.display().to_string()]);
-    f.repo.git(&["config", "branch.main.remote", "origin"]);
-    f.repo
-        .git(&["config", "branch.main.merge", "refs/heads/main"]);
-    pid
-}
-
-async fn until_ssh_runs(pid: &std::path::Path) -> i32 {
-    until("the remote helper runs", || {
-        fs::read_to_string(pid).is_ok_and(|p| p.ends_with('\n'))
-    })
-    .await;
-    fs::read_to_string(pid).unwrap().trim().parse().unwrap()
-}
-
-/// `ready` 가 참이 될 때까지(10초 상한) 기다린다.
-async fn until(what: &str, mut ready: impl FnMut() -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while !ready() {
-        assert!(std::time::Instant::now() < deadline, "timed out: {what}");
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-}
-
-fn alive(pid: i32) -> bool {
-    // SAFETY: kill(2) 에 신호 0 은 프로세스가 있는지만 본다.
-    unsafe { libc::kill(pid, 0) == 0 }
 }
 
 /// 실기 3회차 O-10: 업데이트 다이얼로그의 [취소](그 호출의 `request.cancel`)는 그 머신의 git 을 끝낸다. 부른 연결이 닫힌 것(창이

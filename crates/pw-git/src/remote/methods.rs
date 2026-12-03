@@ -7,8 +7,8 @@ use pw_rpc::{Router, rpc_method};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    GitPullMode, GitPushExpectedTarget, GitPushLease, GitPushRefusal, GitPushTargetSource,
-    GitPushTerminal, redact,
+    GitPullMode, GitPushAfterCancel, GitPushExpectedTarget, GitPushLease, GitPushRefusal,
+    GitPushTargetSource, GitPushTerminal, redact,
 };
 use crate::write::{GitWrite, OperationInfo};
 
@@ -117,6 +117,9 @@ pub struct GitPushResult {
     pub refspec: String,
     /// 터미널의 `git push` 가 이 push 와 다르게 할 일. 보통 `null`.
     pub terminal: Option<GitPushTerminal>,
+    /// 팩을 보내기 시작한 뒤에 부른 쪽이 취소했다(그 취소는 push 를 멈추지 못한다) — 끝난 뒤 다시 읽은 원격 ref. 보통 `null`.
+    #[serde(default)]
+    pub after_cancel: Option<GitPushAfterCancel>,
 }
 
 /// push 계획 입력: `git.push` 와 같은 칸(force · upstream 설정을 뺀 것).
@@ -194,7 +197,9 @@ rpc_method! {
 rpc_method! {
     /// push: 로컬 브랜치 하나를 그 원격 ref 로(대상은 `git.push.plan` 과 같은 계산). upstream 설정 선택. force 는
     /// `forceWithLease` 뿐이다. git 이 거절할 대상이면 `2102`, `expectedTarget` 와 대상이 다르면 `-32004`, 원격이 앞서 있으면
-    /// git 의 거절 원문으로 실패한다(`2004`).
+    /// git 의 거절 원문으로 실패한다(`2004`). 부른 쪽의 취소(`request.cancel`)는 팩을 보내기 시작하기 전까지만 git 을 끝낸다 —
+    /// 그 뒤의 취소에는 끝까지 보낸 결과로 답하고 다시 읽은 원격 ref 를 `afterCancel` 에 싣는다(실패면 `2004` 의
+    /// `data.afterCancel`).
     pub GitPushMethod: "git.push" {
         params: GitPushParams,
         result: GitPushResult,
@@ -209,8 +214,17 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
     router.unary(GitFetchMethod, move |ctx, p: GitFetchParams| {
         let (w, caller) = (Arc::clone(&w), ctx.scope().clone());
         async move {
-            let work_tree =
-                super::fetch(&w, caller, p.project_id, p.worktree, p.remote, p.prune).await?;
+            // 부른 쪽의 [취소](`request.cancel`)는 git 을 끝낸다 — 연결이 닫힌 것은 아니다(`git.pull` 과 같다, V1-01).
+            let work_tree = super::fetch_for(
+                &w,
+                Some(&ctx),
+                caller,
+                p.project_id,
+                p.worktree,
+                p.remote,
+                p.prune,
+            )
+            .await?;
             Ok(GitFetchResult { work_tree })
         }
     });
@@ -241,8 +255,9 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
     router.unary(GitPushMethod, move |ctx, p: GitPushParams| {
         let (w, caller) = (Arc::clone(&w), ctx.scope().clone());
         async move {
-            let pushed = super::push(
+            let pushed = super::push_for(
                 &w,
+                Some(&ctx),
                 caller,
                 p.project_id,
                 p.worktree,
@@ -253,7 +268,11 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
                 p.force_with_lease,
                 p.expected_target,
             )
-            .await?;
+            .await
+            .map_err(|failed| {
+                let (e, after) = *failed;
+                failed_after_cancel(e.into(), after)
+            })?;
             Ok(GitPushResult {
                 work_tree: pushed.work_tree,
                 refspec: pushed.plan.refspec(),
@@ -261,6 +280,7 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
                 remote: redact(&pushed.plan.remote),
                 remote_ref: pushed.plan.remote_ref,
                 terminal: pushed.terminal,
+                after_cancel: pushed.after_cancel,
             })
         }
     });
@@ -280,6 +300,19 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
             Ok(plan_result(work_tree, &planned))
         }
     });
+}
+
+/// 지점 뒤에 취소된 push 의 실패에 다시 읽은 원격을 싣는다(`data.afterCancel` — `2004` 의 `data` 는 객체다).
+fn failed_after_cancel(
+    mut error: pw_rpc::RpcError,
+    after: Option<GitPushAfterCancel>,
+) -> pw_rpc::RpcError {
+    if let (Some(after), Some(serde_json::Value::Object(data))) = (after, error.data.as_mut())
+        && let Ok(after) = serde_json::to_value(after)
+    {
+        data.insert("afterCancel".to_owned(), after);
+    }
+    error
 }
 
 /// 계획의 응답 꼴.
