@@ -156,6 +156,20 @@ fn denied(message: impl Into<String>, reason: &str) -> RpcError {
         .with_data(serde_json::json!({ "reason": reason }))
 }
 
+/// 연결이 하려는 일 — 설정 읽기(`config.values`)인가 키 하나 쓰기(`config.set`)인가. 두 메서드가 [`caller_may`] 한 판정을 지난다
+/// (읽기 · 쓰기의 문이 갈라지지 않게 — V1-21).
+#[derive(Clone, Copy)]
+pub enum Access<'a> {
+    /// 설정 값 읽기. 전역은 설정 창만, 프로젝트는 설정 창과 그 프로젝트의 창.
+    Read,
+    /// `key` 를 `scope` 자리에 쓰기. `def` 는 표의 줄.
+    Write {
+        def: &'a SettingKey,
+        key: &'a str,
+        scope: ConfigScope,
+    },
+}
+
 /// 연결이 이 키를 이 자리에 써도 되는가(모듈 문서). `window` 는 연결을 연 창의 label.
 pub fn caller_may_write(
     scope: &ConnectionScope,
@@ -164,26 +178,70 @@ pub fn caller_may_write(
     params: &ConfigSetParams,
     policy: &WritePolicy,
 ) -> Result<(), RpcError> {
+    caller_may(
+        scope,
+        window,
+        Access::Write {
+            def,
+            key: &params.key,
+            scope: params.scope,
+        },
+        params.project_id.as_deref(),
+        policy,
+    )
+}
+
+/// 연결이 `project_id`(없으면 전역)의 설정에 `access` 를 해도 되는가 — `config.set` · `config.values` 의 하나뿐인 연결 판정.
+/// 읽기는 전역이면 「사람만」 자리(설정 창만)로 본다. **Relay 는 링크로 오는 읽기를 모두 거절한다** — 그 머신의 설정 경로 · 값을
+/// 이 Desktop 창에 보일 필요가 아직 없다(V1-21 메인 판정, 쓰기와 같은 `editOnThatMachine`).
+pub fn caller_may(
+    scope: &ConnectionScope,
+    window: Option<&str>,
+    access: Access<'_>,
+    project_id: Option<&str>,
+    policy: &WritePolicy,
+) -> Result<(), RpcError> {
+    let (method, verb) = match access {
+        Access::Read => ("config.values", "read"),
+        Access::Write { .. } => ("config.set", "write"),
+    };
     match scope {
-        ConnectionScope::File(_) => return Err(RpcError::outside_file_scope("config.set")),
+        ConnectionScope::File(_) => return Err(RpcError::outside_file_scope(method)),
         ConnectionScope::Agent => {
+            let tool = match access {
+                Access::Read => "settings_get",
+                Access::Write { .. } => "settings_set",
+            };
             return Err(denied(
-                "an agent session cannot call config.set; use the settings_set tool",
+                format!("an agent session cannot call {method}; use the {tool} tool"),
                 "agentSession",
             ));
         }
         ConnectionScope::Host | ConnectionScope::Project(_) => {}
     }
-    if policy.relay && !def.remote_writable {
-        return Err(denied(
-            format!(
-                "`{}` of this machine is changed only on that machine: edit its settings file there",
-                params.key
-            ),
-            "editOnThatMachine",
-        ));
+    if policy.relay {
+        match access {
+            Access::Write { def, .. } if def.remote_writable => {}
+            Access::Write { key, .. } => {
+                return Err(denied(
+                    format!(
+                        "`{key}` of this machine is changed only on that machine: edit its settings file there"
+                    ),
+                    "editOnThatMachine",
+                ));
+            }
+            Access::Read => {
+                return Err(denied(
+                    "the settings of this machine are read and changed only on that machine",
+                    "editOnThatMachine",
+                ));
+            }
+        }
     }
-    let settings_only = params.scope == ConfigScope::Global || !def.agent_writable;
+    let settings_only = match access {
+        Access::Write { def, scope, .. } => scope == ConfigScope::Global || !def.agent_writable,
+        Access::Read => project_id.is_none(),
+    };
     match scope {
         // Host 범위 연결은 어느 창이든 열 수 있다(데스크톱 `ipc.rs` `caller_for` — 프로젝트 창도 이 머신 Host 를 고르면 Host
         // 범위다). 그래서 Host 범위에서는 키 · 자리와 상관없이 **설정 창 label**(transport 가 정한 값 — 웹뷰가 주장할 수 없다)만
@@ -191,29 +249,33 @@ pub fn caller_may_write(
         ConnectionScope::Host => match window {
             Some(label) if (policy.settings_window)(label) => Ok(()),
             Some(_) => Err(denied(
-                "only the settings window may write settings through a host connection; a project window \
-                 writes its own project's settings through its project connection",
+                format!(
+                    "only the settings window may {verb} settings through a host connection; a project window \
+                     {verb}s its own project's settings through its project connection"
+                ),
                 "notSettingsWindow",
             )),
             None if !policy.relay => Err(denied(
-                "only the settings window may write settings through a host connection",
+                format!("only the settings window may {verb} settings through a host connection"),
                 "noWindow",
             )),
             None => Ok(()),
         },
         ConnectionScope::Project(own) => {
-            if let Some(id) = params.project_id.as_deref().filter(|id| id != own) {
+            if let Some(id) = project_id.filter(|id| id != own) {
                 return Err(denied(
                     format!(
-                        "a window of project `{own}` cannot write the settings of project `{id}`"
+                        "a window of project `{own}` cannot {verb} the settings of project `{id}`"
                     ),
                     "otherProject",
                 ));
             }
             if settings_only {
                 return Err(denied(
-                    "a project window writes only its project's shared and personal settings, and not a key that \
-                     picks a program; use the settings window",
+                    format!(
+                        "a project window {verb}s only its project's shared and personal settings, and not a key \
+                         that picks a program; use the settings window"
+                    ),
                     "notSettingsWindow",
                 ));
             }
@@ -364,30 +426,45 @@ pub(crate) fn locate(
     let source = project
         .config_source(paths, &root)
         .map_err(|e| RpcError::internal(e.to_string()))?;
-    let file_name = format!("{PROJECT_FILE}.toml");
+    let file = project_file(&source, project.config_mode, scope).ok_or_else(|| {
+        RpcError::invalid_params(format!(
+            "project `{project_id}` keeps its settings only in the personal folder; it has no shared settings"
+        ))
+    })?;
     match (scope, project.config_mode) {
         (ConfigScope::Personal, ConfigMode::Personal) => Ok(Target {
-            file: source.dir().join(file_name),
+            file,
             kind: PROJECT_FILE,
             committed: false,
             prepare: Prepare::Follow,
         }),
         (ConfigScope::Personal, ConfigMode::Repository) => Ok(Target {
-            file: source.local_file(PROJECT_FILE),
+            file,
             kind: PROJECT_FILE,
             committed: false,
             prepare: Prepare::Local(source),
         }),
-        (ConfigScope::Shared, ConfigMode::Personal) => Err(RpcError::invalid_params(format!(
-            "project `{project_id}` keeps its settings only in the personal folder; it has no shared settings"
-        ))),
         (_, ConfigMode::Repository) => Ok(Target {
-            file: source.dir().join(file_name),
+            file,
             kind: PROJECT_FILE,
             committed: true,
             prepare: Prepare::Shared(root),
         }),
-        (ConfigScope::Global, _) => unreachable!("handled above"),
+        (_, ConfigMode::Personal) => unreachable!("project_file has no shared file here"),
+    }
+}
+
+/// 프로젝트의 `scope` 자리 파일(쓰기 준비 없이 경로만). 개인 전용 프로젝트의 공유 자리 · 전역은 `None`. [`locate`] 와
+/// `config.values` 의 「파일로 열기」 가 같은 경로를 쓴다 — 쓰는 파일과 여는 파일이 갈라지지 않게.
+pub(super) fn project_file(
+    source: &super::ConfigSource,
+    mode: ConfigMode,
+    scope: ConfigScope,
+) -> Option<PathBuf> {
+    match (scope, mode) {
+        (ConfigScope::Global, _) | (ConfigScope::Shared, ConfigMode::Personal) => None,
+        (ConfigScope::Personal, ConfigMode::Repository) => Some(source.local_file(PROJECT_FILE)),
+        _ => Some(source.dir().join(format!("{PROJECT_FILE}.toml"))),
     }
 }
 

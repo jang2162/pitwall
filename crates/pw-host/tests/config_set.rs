@@ -92,3 +92,42 @@ async fn the_desktop_takes_writes_only_from_its_settings_window() {
         .unwrap();
     assert_eq!(frame["result"]["changed"], json!(true), "{frame}");
 }
+
+/// `config.values`(V1-21): Relay 는 링크로 오는 설정 읽기를 거절한다 — 그 머신의 설정 경로 · 값을 이 Desktop 창에 보이지 않는다
+/// (`config.set` 과 같은 `editOnThatMachine`). Desktop 의 설정 창은 읽는다.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_owner_cannot_read_the_relay_settings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let read = async |assembled: &pw_host::Assembled| -> Value {
+        let mut conn = assembled
+            .host
+            .connect(Caller::new(Role::Owner).in_window("settings"))
+            .await
+            .unwrap();
+        conn.sink.send(json!({
+            "jsonrpc": "2.0", "id": 1, "method": "config.values", "params": {}
+        }));
+        tokio::time::timeout(Duration::from_secs(5), conn.source.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    let relay = common::assemble_relay(
+        &tmp.path().join("relay"),
+        Arc::new(pw_db::secret::MemorySecretStore::new()),
+        tokio::runtime::Handle::current(),
+    );
+    let frame = read(&relay).await;
+    assert_eq!(
+        frame["error"]["data"]["reason"],
+        json!("editOnThatMachine"),
+        "{frame}"
+    );
+    let desktop = common::assemble_with_settings_window(
+        &tmp.path().join("desktop"),
+        Arc::new(pw_db::secret::MemorySecretStore::new()),
+        tokio::runtime::Handle::current(),
+    );
+    let frame = read(&desktop).await;
+    assert!(frame["result"]["entries"].is_array(), "{frame}");
+}

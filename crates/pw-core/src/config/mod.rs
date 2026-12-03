@@ -29,6 +29,7 @@ mod source;
 mod store;
 pub mod tool;
 pub mod tracked;
+pub mod values;
 pub mod write;
 
 pub use paths::{AppPaths, OsFamily, PathEnv, PathError};

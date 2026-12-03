@@ -68,6 +68,12 @@ export type UnaryMethods = {
 	 */
 	"config.tool.set": { params: SettingsSetToolParams; result: SettingsSetToolResult };
 	/**
+	 * 설정 창의 값 읽기: 키마다 값 · 레이어(builtin · global · shared · personal), 읽은 파일, `config.set` 이 자리마다 쓸 파일.
+	 * `projectId` 가 없으면 전역, 있으면 그 프로젝트(메인 체크아웃). 비밀 값은 싣지 않는다(`redacted`). 전역은 설정 창만, 프로젝트는
+	 * 설정 창과 그 프로젝트의 창이 읽는다(`config.set` 과 같은 판정).
+	 */
+	"config.values": { params: ConfigValuesParams; result: ConfigValues };
+	/**
 	 * 사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의
 	 * (값, 대상). 지금 설정에서 나오는 것과 같을 때만
 	 * 기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의
@@ -1859,6 +1865,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"config.set": {"name":"config.set","kind":"unary","tier":"write","roles":["owner"],"params":"ConfigSetParams","output":"ConfigSetResult","doc":" 설정 키 하나를 전역 · 프로젝트 공유 · 프로젝트 개인 파일에 쓴다(`value: null` 이면 지운다). 표가 판정한다 — 표에 없는 키 ·\n 그 자리에 놓이지 않는 키 · 타입이 틀린 값은 쓰지 않고 `INVALID_PARAMS`(`data` 는 `ConfigSetRefused`). 쓴 뒤 그 설정을 다시\n 읽는다(`config.changed`).\n","mcp":null,"fileScope":false},
 	"config.tool.get": {"name":"config.tool.get","kind":"unary","tier":"read","roles":["owner"],"params":"SettingsGetToolParams","output":"SettingsGetToolResult","doc":" Read settings keys without writing to disk. Without `projectId` (`null`) the global settings; with it, that\n project's merged settings (project settings over the global ones). `key` (a `table.key` prefix) narrows the\n result. Each value carries the layer it came from (builtin · global · shared · personal). Values whose key name\n points at a secret are redacted. Other values are as in the settings files — the same reach as an agent reading\n the files directly.\n","mcp":{"group":"project","name":"settings_get"},"fileScope":false},
 	"config.tool.set": {"name":"config.tool.set","kind":"unary","tier":"write","roles":["owner"],"params":"Planned<SettingsSetToolParams>","output":"SettingsSetToolResult","doc":" Change one settings key of a project, in its personal settings (default, not committed) or its shared settings\n (`layer: \"shared\"`, committed to the repository). Needs approval in Pitwall: the request shows the file, the\n value before and after, and the file's diff. Only keys an agent may write: MCP policy (`[mcp]`), keys that pick\n a program to run (`git.path`, `open_with.tools`, language and debug server commands, `terminal.shell`), secrets\n and a few consent keys are refused, and global settings are not written — a person changes those in the\n settings window. `settings_get` shows the current values.\n","mcp":{"group":"project","name":"settings_set"},"fileScope":false},
+	"config.values": {"name":"config.values","kind":"unary","tier":"read","roles":["owner"],"params":"ConfigValuesParams","output":"ConfigValues","doc":" 설정 창의 값 읽기: 키마다 값 · 레이어(builtin · global · shared · personal), 읽은 파일, `config.set` 이 자리마다 쓸 파일.\n `projectId` 가 없으면 전역, 있으면 그 프로젝트(메인 체크아웃). 비밀 값은 싣지 않는다(`redacted`). 전역은 설정 창만, 프로젝트는\n 설정 창과 그 프로젝트의 창이 읽는다(`config.set` 과 같은 판정).\n","mcp":null,"fileScope":false},
 	"db.connection.approve": {"name":"db.connection.approve","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionApproveParams","output":"()","doc":" 사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의\n (값, 대상). 지금 설정에서 나오는 것과 같을 때만\n 기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의\n 연결 + 신뢰한 프로젝트만.\n","mcp":null,"fileScope":false},
 	"db.connection.delete": {"name":"db.connection.delete","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionParams","output":"()","doc":" 연결 설정 파일(공유 · 개인 둘 다)과 그 연결의 비밀 · 확인 기록을 지운다. 그 프로젝트 창의 연결만.\n","mcp":null,"fileScope":false},
 	"db.connection.forgetMarks": {"name":"db.connection.forgetMarks","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionParams","output":"DbConnectionMarkMemory","doc":" 연결 하나의 푼 대상에 기억된 표지를 지운다. 그 프로젝트 창의 연결만 — MCP 세션은 permission denied. 상태 DB 를 쓸 수\n 없으면 storage unavailable(지우지 않는다).\n","mcp":null,"fileScope":false},
@@ -2754,6 +2761,30 @@ export type ConfigSummary = {
 	 *  id. Sorted by name.
 	 */
 	files: string[],
+};
+
+/**  `config.set` 이 한 자리에 쓸 파일. */
+export type ConfigTarget = {
+	scope: ConfigScope,
+	/**  그 머신의 경로. 아직 없을 수 있다(처음 쓸 때 만든다). */
+	path: string,
+	exists: boolean,
+};
+
+export type ConfigValues = {
+	/**  프로젝트의 값이면 그 id, 전역이면 `null`. */
+	projectId: string | null,
+	/**  파일에 적힌 값(잎마다) — 키 이름순. 비밀이면 `value` 는 `null`, `redacted` 는 참. */
+	entries: SettingEntry[],
+	/**  값을 읽은 파일(아래 레이어부터). 내장 기본값은 없다. */
+	files: SettingsFileInfo[],
+	/**  자리마다 `config.set` 이 쓸 파일: 전역은 `global` 하나, 프로젝트는 `shared`(저장소 프로젝트만) · `personal`. */
+	targets: ConfigTarget[],
+};
+
+export type ConfigValuesParams = {
+	/**  없으면 전역 설정, 있으면 그 프로젝트의 병합된 설정(전역 위에 프로젝트). */
+	projectId?: string | null,
 };
 
 /**  지금 적용 중인 설정과, 마지막 다시 읽기의 실패(있으면). 실패해도 `snapshot` 은 직전에 성공한 값이다. */

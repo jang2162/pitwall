@@ -29,7 +29,7 @@ use super::{
     AppPaths, ConfigError, ConfigLayer, ConfigSource, LayerOrigin, LayerValue, LayeredSnapshot,
 };
 use crate::registry::path::{WorktreeRootError, worktree_root};
-use crate::registry::{ConfigMode, Registry};
+use crate::registry::{ConfigMode, Project, Registry};
 use crate::secret::{REDACTED, is_secret_key};
 
 /// 전역 설정 파일 id.
@@ -148,6 +148,57 @@ pub fn settings_get(
     registry: &Registry,
     params: &SettingsGetToolParams,
 ) -> Result<SettingsGetToolResult, RpcError> {
+    let project_id = match &params.project_id {
+        None => {
+            if !matches!(scope, ConnectionScope::Agent) {
+                return Err(not_agent_session());
+            }
+            if params.worktree.is_some() {
+                return Err(RpcError::invalid_params(
+                    "`worktree` needs a `projectId`".to_owned(),
+                ));
+            }
+            None
+        }
+        Some(id) => Some(id),
+    };
+    let (layers, files) = match project_id {
+        None => read_layers(paths, None)?,
+        Some(id) => {
+            let grant = crate::registry::agent::agent_grant(scope, registry, id)?;
+            let project = grant.project();
+            let root = match params.worktree.as_deref().filter(|w| !w.is_empty()) {
+                None => project.root().to_path_buf(),
+                Some(top) => checkout_root(project.root(), top, id)?,
+            };
+            read_layers(paths, Some((project, &root)))?
+        }
+    };
+    let project_id = project_id.cloned();
+    let filter = params
+        .key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty());
+    Ok(SettingsGetToolResult {
+        project_id,
+        entries: entries(&layers, filter),
+        files,
+    })
+}
+
+/// 전역 설정과(`project` 가 있으면) 그 프로젝트의 `root` 체크아웃 설정을 디스크에서 쓰지 않고 읽어 레이어 값 · 파일 목록으로.
+/// `settings_get` 과 설정 창의 `config.values`(V1-21)가 같은 읽기를 쓴다.
+pub(super) fn read_layers(
+    paths: &AppPaths,
+    project: Option<(&Project, &Path)>,
+) -> Result<
+    (
+        Vec<(SettingLayer, Map<String, Value>)>,
+        Vec<SettingsFileInfo>,
+    ),
+    RpcError,
+> {
     let mut layers: Vec<(SettingLayer, Map<String, Value>)> = Vec::new();
     let mut files = Vec::new();
     let global = ConfigSource::global(paths)
@@ -161,54 +212,25 @@ pub fn settings_get(
         &mut layers,
         &mut files,
     );
-    let project_id = match &params.project_id {
-        None => {
-            if !matches!(scope, ConnectionScope::Agent) {
-                return Err(not_agent_session());
-            }
-            if params.worktree.is_some() {
-                return Err(RpcError::invalid_params(
-                    "`worktree` needs a `projectId`".to_owned(),
-                ));
-            }
-            None
-        }
-        Some(id) => {
-            let grant = crate::registry::agent::agent_grant(scope, registry, id)?;
-            let project = grant.project();
-            let root = match params.worktree.as_deref().filter(|w| !w.is_empty()) {
-                None => project.root().to_path_buf(),
-                Some(top) => checkout_root(project.root(), top, id)?,
-            };
-            let source = project
-                .config_source(paths, &root)
-                .map_err(read_error)?
-                .without_writes();
-            let loaded = source.load_layered().map_err(read_error)?;
-            let personal_project = project.config_mode == ConfigMode::Personal;
-            collect(
-                &loaded,
-                PROJECT_FILE,
-                |origin| match origin {
-                    LayerOrigin::Shared if !personal_project => SettingLayer::Shared,
-                    _ => SettingLayer::Personal,
-                },
-                &mut layers,
-                &mut files,
-            );
-            Some(id.clone())
-        }
-    };
-    let filter = params
-        .key
-        .as_deref()
-        .map(str::trim)
-        .filter(|k| !k.is_empty());
-    Ok(SettingsGetToolResult {
-        project_id,
-        entries: entries(&layers, filter),
-        files,
-    })
+    if let Some((project, root)) = project {
+        let source = project
+            .config_source(paths, root)
+            .map_err(read_error)?
+            .without_writes();
+        let loaded = source.load_layered().map_err(read_error)?;
+        let personal_project = project.config_mode == ConfigMode::Personal;
+        collect(
+            &loaded,
+            PROJECT_FILE,
+            |origin| match origin {
+                LayerOrigin::Shared if !personal_project => SettingLayer::Shared,
+                _ => SettingLayer::Personal,
+            },
+            &mut layers,
+            &mut files,
+        );
+    }
+    Ok((layers, files))
 }
 
 /// 스냅숏의 `id` 파일 레이어들을 `layers` · `files` 에 더한다. 내장 기본값은 [`SettingLayer::Builtin`], 나머지는 `of` 가 정한다.
@@ -248,7 +270,7 @@ fn collect(
 /// 레이어들을 아래부터 병합한 값([`merge`])을 키마다 펼치고, 그 키(잎)를 마지막으로 정한 레이어를 붙인다. 병합된 값에 남은 잎은
 /// 그 자리를 잎으로 정한 레이어 가운데 가장 위의 것에서 왔다 — 더 위의 레이어가 조상을 스칼라로 덮었으면 그 잎은 병합된 값에 없고,
 /// 테이블로 덮었으면 키별로 섞여 그 잎은 그대로다.
-fn entries(
+pub(super) fn entries(
     layers: &[(SettingLayer, Map<String, Value>)],
     filter: Option<&str>,
 ) -> Vec<SettingEntry> {
