@@ -381,8 +381,9 @@ async fn read_remote_ref(
         .args(["ls-remote", "--end-of-options", remote, remote_ref]);
     // 막은 Task 라 Task 취소로는 멈추지 않는다 — 답하지 않는 원격에서 답이 끝없이 늦지 않게 상한을 둔다(넘으면 읽지 못함).
     let stop = tokio_util::sync::CancellationToken::new();
-    let read = match tokio::time::timeout(REMOTE_READ_LIMIT, ctx.output_with(command, &stop)).await
-    {
+    let limit = remote_read_limit();
+    // 시한이 지나면 `output_with` 의 future 가 버려진다 — 그 버림이 ls-remote 의 프로세스 그룹을 끝낸다(`crate::cli` 머리 주석).
+    let read = match tokio::time::timeout(limit, ctx.output_with(command, &stop)).await {
         Ok(result) => result.and_then(|output| {
             if output.status.success() {
                 Ok(output)
@@ -394,10 +395,7 @@ async fn read_remote_ref(
             stop.cancel();
             return GitPushAfterCancel {
                 remote_commit: None,
-                unread: Some(format!(
-                    "the remote did not answer within {} s",
-                    REMOTE_READ_LIMIT.as_secs()
-                )),
+                unread: Some(format!("the remote did not answer within {limit:?}")),
             };
         }
     };
@@ -419,6 +417,24 @@ async fn read_remote_ref(
 
 /// 취소 뒤 원격을 다시 읽는 상한.
 const REMOTE_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(15);
+
+#[cfg(not(test))]
+fn remote_read_limit() -> std::time::Duration {
+    REMOTE_READ_LIMIT
+}
+
+/// 시험: 원격 다시 읽기의 상한(ms). 0 이면 [`REMOTE_READ_LIMIT`].
+#[cfg(test)]
+pub(crate) static REMOTE_READ_LIMIT_MS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(test)]
+fn remote_read_limit() -> std::time::Duration {
+    match REMOTE_READ_LIMIT_MS.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => REMOTE_READ_LIMIT,
+        ms => std::time::Duration::from_millis(ms),
+    }
+}
 
 /// push 의 git 이 어떻게 끝났는가([`send_watched`]).
 enum Sent {

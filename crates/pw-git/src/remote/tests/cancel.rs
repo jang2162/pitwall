@@ -228,10 +228,13 @@ fn remote_that_holds_after_the_pack(f: &WriteFixture, accept: bool) -> (PathBuf,
     executable(
         &ssh,
         // 진짜 ssh 서버처럼 원격은 push 의 프로세스 그룹 밖에서 돌고 SIGPIPE 는 기본값이다 — push 를 끝내도 원격은 받은 팩으로
-        // ref 를 바꿀 수 있다(리뷰 B1 의 실험 꼴).
+        // ref 를 바꿀 수 있다(리뷰 B1 의 실험 꼴). `hang-reads` 파일이 있으면 읽기(`ls-remote` 의 upload-pack)는 받기만 하고 답하지
+        // 않는다 — 자기 pid 를 `read.pid` 에 적고 잔다.
         format!(
-            "#!/bin/sh\nexec perl -e 'setpgrp(0,0); $SIG{{PIPE}}=\"DEFAULT\"; exec @ARGV' git receive-pack '{}'\n",
-            bare.display()
+            "#!/bin/sh\ncase \"$*\" in *upload-pack*) if [ -f '{hang}' ]; then echo $$ > '{read_pid}'; exec sleep 60; fi;; esac\nexec perl -e 'setpgrp(0,0); $SIG{{PIPE}}=\"DEFAULT\"; exec @ARGV' git receive-pack '{bare}'\n",
+            hang = base.join("hang-reads").display(),
+            read_pid = base.join("read.pid").display(),
+            bare = bare.display()
         ),
     );
     f.repo
@@ -370,4 +373,49 @@ async fn a_push_that_fails_after_a_late_cancel_says_what_the_remote_has() {
         error["data"]["afterCancel"],
         json!({"remoteCommit": before, "unread": null})
     );
+}
+
+/// 취소 뒤 원격을 다시 읽는 `ls-remote` 는 답하지 않는 원격에서 시한(시험은 300ms 로 줄인다 — 기본 15 s)을 넘으면 그만둔다:
+/// 「보냈는지 모름」(`2103`)이 시한 안에 돌아오고 `afterCancel.unread` 가 그렇다고 적으며, ls-remote(와 가짜 원격)는 남지 않는다.
+/// 시한을 걷으면 가짜 원격이 60 s 자는 동안 답이 없어 시험 자체의 상한(`answer` 의 10 s)으로 실패한다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reading_an_unresponsive_remote_after_a_cancel_gives_up_within_its_limit() {
+    crate::remote::PACK_START_POLL_MS.store(60_000, std::sync::atomic::Ordering::Relaxed);
+    crate::remote::STOP_RACES_THE_PACK.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::remote::REMOTE_READ_LIMIT_MS.store(300, std::sync::atomic::Ordering::Relaxed);
+    let f = WriteFixture::new(true);
+    let (hook_pid, release, _bare) = remote_that_holds_after_the_pack(&f, true);
+    fs::write(f.repo.base().join("hang-reads"), "").unwrap();
+    let read_pid = f.repo.base().join("read.pid");
+    f.repo.commit_file("new.txt", "new\n", "new");
+    let _window = proceed(&f);
+    let host = host(&f);
+    let mut connection = connect(&host, &f).await;
+    connection.sink.send(request("git.push", &f));
+    until("the remote holds the received pack", || {
+        fs::read_to_string(&hook_pid).is_ok_and(|p| p.ends_with('\n'))
+    })
+    .await;
+    connection.sink.send(cancel_request());
+    let answer = answer(&mut connection).await;
+    fs::write(&release, "").unwrap();
+    let error = &answer["error"];
+    assert_eq!(
+        error["code"],
+        json!(crate::remote::code::PUSH_OUTCOME_UNKNOWN),
+        "{answer}"
+    );
+    assert_eq!(error["data"]["reason"], json!("outcomeUnknown"));
+    assert_eq!(
+        error["data"]["afterCancel"]["unread"],
+        json!("the remote did not answer within 300ms"),
+        "{answer}"
+    );
+    // 그 읽기의 가짜 원격(ls-remote 의 프로세스 그룹 안)이 끝났다 — ls-remote 가 남지 않는다.
+    let reader: i32 = fs::read_to_string(&read_pid)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    until("the ls-remote and its remote end", || !alive(reader)).await;
 }
