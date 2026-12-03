@@ -377,8 +377,9 @@ struct Instance {
     config: Option<Arc<ServerConfig>>,
     /// 실행 파일을 Pitwall 설치본(`$DATA/tools`)에서 찾았으면 그 Mason 패키지(도구 제거 전에 멈출 서버를 고른다).
     installed: Option<String>,
-    /// 지금 서버의 만료 표지(종료 코드와 Mason 패키지) — 그 서버가 띄울 때의 정의에서.
-    expiry: Option<(i32, Option<String>)>,
+    /// 지금 서버의 만료 표지(종료 코드와 Mason 패키지) — 그 서버가 띄울 때의 정의에서 — 와 실행 파일이 Pitwall 설치본이 아니면
+    /// 그 경로(`expired` 의 `external`).
+    expiry: Option<(i32, Option<String>, Option<String>)>,
     sync: SyncKind,
     progress: Tracker,
     /// 프로젝트(활성 워크트리면 그 워크트리) 루트의 실제 경로 — 감시 전달은 이 루트의 `fs.changed` 만 받는다.
@@ -1391,7 +1392,7 @@ impl LspManager {
                     instance.expiry = prepared
                         .expiry
                         .as_ref()
-                        .map(|(e, mason)| (e.exit_code, mason.clone()));
+                        .map(|(e, mason)| (e.exit_code, mason.clone(), prepared.external.clone()));
                     true
                 }
                 _ => false,
@@ -1679,14 +1680,16 @@ impl LspManager {
             }
             // 만료(정의의 표지 — 종료 코드 + stderr 글): 다시 띄워도 같은 까닭으로 끝나므로 곧바로 멈추고 업데이트를 권한다(재시작 폭주
             // 없음 — 06-roadmap.md 결정 D86).
-            if let Some((code, mason)) = instance.expiry.clone()
+            if let Some((code, mason, external)) = instance.expiry.clone()
                 && instance
                     .server
                     .as_ref()
                     .and_then(|s| s.exit_status())
                     .is_some_and(|exit| exit.code == Some(code) && exit.stderr_marked)
             {
-                if let Some(taken) = instance.take_server(LspInstanceState::Expired { mason }) {
+                if let Some(taken) =
+                    instance.take_server(LspInstanceState::Expired { mason, external })
+                {
                     taken.server.kill();
                 }
                 tracing::warn!(target: "pw_lsp", project = %key.project_id, server = %key.server, code, "language server build has expired; not starting it again");
@@ -3003,6 +3006,9 @@ struct Prepared {
     installed: Option<String>,
     /// 정의의 만료 표지와 Mason 패키지(`expired` 의 업데이트 안내 — 06-roadmap.md 결정 D86).
     expiry: Option<(pw_ext::ServerExpiry, Option<String>)>,
+    /// 실행 파일을 설치본 밖(설정 경로 · 프로젝트 로컬 · PATH)에서 찾았으면 그 경로. 해석 순서상 그쪽이 설치본보다 먼저라 업데이트가
+    /// 만료를 풀지 못한다 — `expired` 가 [업데이트] 대신 이 경로를 보인다(19-v1-plan.md V1-09).
+    external: Option<String>,
 }
 
 /// 파일 감시 전달의 태스크가 관리자에게 묻는 손잡이(그 인스턴스 · 시도).
@@ -3048,12 +3054,13 @@ fn prepare(servers: &LspServers, key: &InstanceKey) -> Result<Prepared, LspInsta
             &key.root,
         )
         .map_err(|e| LspInstanceState::Failed { message: e.message })?;
-    let (program, installed) = match &setup.resolution {
+    let (program, installed, external) = match &setup.resolution {
         LspResolution::Found { path, step, .. } => (
             path.clone(),
             (*step == LspResolveStep::Installed)
                 .then(|| setup.definition.mason.clone())
                 .flatten(),
+            (*step != LspResolveStep::Installed).then(|| path.display().to_string()),
         ),
         LspResolution::Disabled => return Err(LspInstanceState::Disabled),
         LspResolution::NotInstalled { mason, .. } => {
@@ -3107,6 +3114,7 @@ fn prepare(servers: &LspServers, key: &InstanceKey) -> Result<Prepared, LspInsta
         config: setup.config,
         merged,
         installed,
+        external,
     })
 }
 

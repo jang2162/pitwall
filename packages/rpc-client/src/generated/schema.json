@@ -36501,8 +36501,14 @@
                 "type": "object"
               },
               {
-                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update. `external` is the executable's path when Pitwall\ndid not install it (a configured path · project-local · `PATH`) — an update cannot replace that executable, so the\nperson replaces it there.",
                 "properties": {
+                  "external": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "const": "expired",
                     "type": "string"
@@ -36516,7 +36522,8 @@
                 },
                 "required": [
                   "kind",
-                  "mason"
+                  "mason",
+                  "external"
                 ],
                 "type": "object"
               },
@@ -37895,8 +37902,14 @@
                 "type": "object"
               },
               {
-                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update. `external` is the executable's path when Pitwall\ndid not install it (a configured path · project-local · `PATH`) — an update cannot replace that executable, so the\nperson replaces it there.",
                 "properties": {
+                  "external": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "const": "expired",
                     "type": "string"
@@ -37910,7 +37923,8 @@
                 },
                 "required": [
                   "kind",
-                  "mason"
+                  "mason",
+                  "external"
                 ],
                 "type": "object"
               },
@@ -38255,8 +38269,14 @@
                 "type": "object"
               },
               {
-                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update. `external` is the executable's path when Pitwall\ndid not install it (a configured path · project-local · `PATH`) — an update cannot replace that executable, so the\nperson replaces it there.",
                 "properties": {
+                  "external": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "const": "expired",
                     "type": "string"
@@ -38270,7 +38290,8 @@
                 },
                 "required": [
                   "kind",
-                  "mason"
+                  "mason",
+                  "external"
                 ],
                 "type": "object"
               },
@@ -39176,8 +39197,14 @@
                 "type": "object"
               },
               {
-                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update. `external` is the executable's path when Pitwall\ndid not install it (a configured path · project-local · `PATH`) — an update cannot replace that executable, so the\nperson replaces it there.",
                 "properties": {
+                  "external": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "const": "expired",
                     "type": "string"
@@ -39191,7 +39218,8 @@
                 },
                 "required": [
                   "kind",
-                  "mason"
+                  "mason",
+                  "external"
                 ],
                 "type": "object"
               },
@@ -39477,8 +39505,14 @@
                 "type": "object"
               },
               {
-                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update. `external` is the executable's path when Pitwall\ndid not install it (a configured path · project-local · `PATH`) — an update cannot replace that executable, so the\nperson replaces it there.",
                 "properties": {
+                  "external": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "const": "expired",
                     "type": "string"
@@ -39492,7 +39526,8 @@
                 },
                 "required": [
                   "kind",
-                  "mason"
+                  "mason",
+                  "external"
                 ],
                 "type": "object"
               },
@@ -40151,8 +40186,14 @@
                 "type": "object"
               },
               {
-                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update.",
+                "description": "The server's build has expired (it exited with the definition's expiry exit code and stderr text — the\nkotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and\n`lsp.server.restart` is called. `mason` is the package to update. `external` is the executable's path when Pitwall\ndid not install it (a configured path · project-local · `PATH`) — an update cannot replace that executable, so the\nperson replaces it there.",
                 "properties": {
+                  "external": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "const": "expired",
                     "type": "string"
@@ -40166,7 +40207,8 @@
                 },
                 "required": [
                   "kind",
-                  "mason"
+                  "mason",
+                  "external"
                 ],
                 "type": "object"
               },

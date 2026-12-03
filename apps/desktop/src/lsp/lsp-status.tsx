@@ -155,7 +155,9 @@ export function stateDetail(
     case "crashed":
       return T.popup.crashedDetail;
     case "expired":
-      return T.popup.expiredDetail(server);
+      return state.external
+        ? T.popup.expiredExternal(server, state.external)
+        : T.popup.expiredDetail(server);
     default:
       return undefined;
   }
@@ -263,7 +265,7 @@ function InstanceRow({
             {installing ? T.banner.installing(instance.server) : P.install}
           </button>
         )}
-        {instance.state.kind === "expired" && (
+        {instance.state.kind === "expired" && !instance.state.external && (
           <button
             type="button"
             data-testid="lsp-status-update"
@@ -277,7 +279,8 @@ function InstanceRow({
         {kind !== "untrusted" &&
           kind !== "notInstalled" &&
           kind !== "runtimeMissing" &&
-          kind !== "expired" && (
+          (kind !== "expired" ||
+            (instance.state.kind === "expired" && !!instance.state.external)) && (
             <button
               type="button"
               data-testid="lsp-status-restart"

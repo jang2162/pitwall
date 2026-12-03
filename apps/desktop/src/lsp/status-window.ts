@@ -124,7 +124,9 @@ export interface LspStatusWindow {
   install(server: string, worktree: string | undefined): Promise<void>;
   /**
    * 만료된 서버(`expired` — 06-roadmap.md 결정 D86)를 업데이트하고 다시 띄운다: `tools.update`(설치본이 없으면 — 다른 곳에서 찾은
-   * 서버 — `tools.install`)를 확인 흐름으로 부르고, 끝나면 그 서버의 `expired` 인스턴스마다 `lsp.server.restart`.
+   * 서버 — `tools.install`)를 확인 흐름으로 부르고, 끝나면 그 서버의 `expired` 인스턴스마다 `lsp.server.restart`. Pitwall 이
+   * 설치하지 않은 실행 파일(`expired.external`)이면 아무것도 설치하지 않고 그 경로를 알린다. 최신 판이 이미 있으면(`alreadyInstalled`)
+   * 다시 띄우지 않고 「새 판이 아직 없다」 를 알린다(19-v1-plan.md V1-09).
    */
   update(server: string, worktree: string | undefined): Promise<void>;
   dontAsk(server: string, worktree: string | undefined): Promise<void>;
@@ -477,10 +479,19 @@ export function createStatusWindow(deps: StatusWindowDeps): LspStatusWindow {
     },
     async update(server, worktree) {
       const expired = instancesOf(server, worktree).find((i) => i.state.kind === "expired");
+      const T = deps.strings();
+      // Pitwall 이 설치하지 않은 실행 파일(19-v1-plan.md V1-09): 설치본을 만들어도 해석 순서상 그 실행 파일이 먼저라 다시 만료된다 —
+      // 설치하지 않고 까닭을 알린다.
+      if (expired?.state.kind === "expired" && expired.state.external) {
+        deps.notify({
+          level: "warning",
+          title: onMachine(T.popup.expiredExternal(server, expired.state.external)),
+        });
+        return;
+      }
       const mason =
         (expired?.state.kind === "expired" ? expired.state.mason : null) ??
         serverInfo(server, worktree)?.mason;
-      const T = deps.strings();
       const { installing, offline } = store.getState();
       if (!mason || installing[server] || offline) return;
       set((s) => ({ installing: { ...s.installing, [server]: true } }));
@@ -493,6 +504,11 @@ export function createStatusWindow(deps: StatusWindowDeps): LspStatusWindow {
           done = await changeTool(services.call, ask, "install", mason);
         }
         if (!done) return;
+        // 최신 registry 에도 새 판이 없다 — 다시 띄우면 곧 만료로 돌아온다. 띄우지 않고 알린다.
+        if (done.outcome === "alreadyInstalled") {
+          deps.notify({ level: "warning", title: onMachine(T.popup.noNewerBuild(server)) });
+          return;
+        }
         for (const instance of instancesOf(server, worktree))
           if (instance.state.kind === "expired")
             await services.call("lsp.server.restart", control(instance, worktree));

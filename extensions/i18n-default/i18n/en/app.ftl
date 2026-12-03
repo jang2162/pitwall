@@ -302,6 +302,8 @@ lsp-status-failed-detail = Could not start: { $message }
 lsp-status-crashed-detail = It died five times within three minutes — Restart starts it again
 lsp-status-expired-detail = The { $server } build has expired (preview builds stop working 30 days after their build date). Update installs the latest version and starts it again.
 lsp-status-update-failed = Could not update { $server }
+lsp-status-expired-external = The { $server } build has expired. This server was not installed by Pitwall — { $path }. Replace that executable with a newer build, then Restart.
+lsp-status-no-newer-build = No newer { $server } build yet — the current one has expired too. Update again once a new build is out.
 
 ## Why a server cannot start (banner and popup)
 

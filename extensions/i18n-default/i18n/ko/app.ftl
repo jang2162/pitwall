@@ -303,6 +303,8 @@ lsp-status-failed-detail = 띄우지 못했다: { $message }
 lsp-status-crashed-detail = 3분 안에 다섯 번 죽어 멈췄다 — [다시 시작] 으로 다시 띄운다
 lsp-status-expired-detail = { $server } 언어 서버가 만료됐다(미리 보기 빌드는 빌드 날짜부터 30일 뒤 멈춘다). [업데이트] 가 최신 판을 설치하고 다시 띄운다.
 lsp-status-update-failed = { $server } 를 업데이트하지 못했다
+lsp-status-expired-external = { $server } 언어 서버가 만료됐다. 이 서버는 Pitwall 이 설치한 것이 아니다 — { $path }. 그 실행 파일을 새 판으로 바꾼 뒤 [다시 시작] 한다.
+lsp-status-no-newer-build = { $server } 의 새 판이 아직 없다 — 지금 판도 만료됐다. 새 판이 나오면 다시 업데이트한다.
 
 ## 서버를 띄울 수 없는 까닭(배너 · 팝업)
 

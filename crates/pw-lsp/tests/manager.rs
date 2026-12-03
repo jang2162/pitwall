@@ -7,7 +7,7 @@
 mod common;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -544,10 +544,12 @@ async fn an_expired_build_stops_and_waits_for_an_update() {
     let file = env.file("Main.kt", "");
     let mut win = env.window();
     win.open(&env, &file, "Kotlin", "").await;
+    let external = Some(common::env::fake_program().to_owned());
     env.wait_state(
         "kotlin-lsp",
         LspInstanceState::Expired {
             mason: Some("kotlin-lsp".into()),
+            external: external.clone(),
         },
     )
     .await;
@@ -600,11 +602,115 @@ async fn an_expiry_mark_read_after_the_exit_is_still_seen() {
         "kotlin-lsp",
         LspInstanceState::Expired {
             mason: Some("kotlin-lsp".into()),
+            external: Some(common::env::fake_program().to_owned()),
         },
     )
     .await;
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(env.manager.spawn_count(), 1, "{:?}", env.states());
+}
+
+/// 19-v1-plan.md V1-09: PATH 에서 찾은 만료 서버는 `expired` 에 그 경로(`external`)를 싣는다 — 해석 순서상 PATH 가 설치본보다 먼저라
+/// [업데이트] 가 설치본을 만들어도 만료가 풀리지 않는다. 웹뷰는 이 칸이 있으면 업데이트하지 않고 그 경로를 안내한다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_server_on_the_path_names_its_executable() {
+    let env = Env::new(EnvOptions::default());
+    let dir = env.base.join("fake");
+    fs::create_dir_all(&dir).unwrap();
+    let scenario = expired_kotlin(7, "This build of kotlin-server has expired.")
+        .write(&dir, "kotlin-lsp")
+        .unwrap();
+    let exe = env
+        .bin
+        .join(format!("kotlin-lsp{}", std::env::consts::EXE_SUFFIX));
+    fs::copy(common::env::fake_program(), &exe).unwrap();
+    // 설정에는 인자만 — 실행 파일은 가짜 로그인 셸의 PATH 에서 찾는다.
+    let settings = env.paths.config.join("settings.toml");
+    let text = fs::read_to_string(&settings).unwrap();
+    fs::write(
+        &settings,
+        format!(
+            "{text}[lsp.kotlin-lsp]\nargs = [{}]\n",
+            toml_str(&scenario.display().to_string())
+        ),
+    )
+    .unwrap();
+    env.global.reload().unwrap();
+    let mut win = env.window();
+    win.open(&env, &env.file("Main.kt", ""), "Kotlin", "").await;
+    assert!(
+        eventually(Duration::from_secs(10), || matches!(
+            env.state_of("kotlin-lsp"),
+            Some(LspInstanceState::Expired { .. })
+        ))
+        .await,
+        "{:?}",
+        env.states()
+    );
+    let Some(LspInstanceState::Expired { mason, external }) = env.state_of("kotlin-lsp") else {
+        unreachable!()
+    };
+    assert_eq!(mason.as_deref(), Some("kotlin-lsp"));
+    let external = PathBuf::from(external.expect("a PATH executable is named"));
+    assert_eq!(
+        fs::canonicalize(&external).unwrap(),
+        fs::canonicalize(&exe).unwrap()
+    );
+}
+
+/// 설치본(`$DATA/tools`)에서 찾은 만료 서버는 `external` 이 없다 — [업데이트] 가 그 실행 파일을 바꾼다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_expired_installed_server_has_no_external_path() {
+    use pw_tools::install::{InstallRecord, InstalledVersion, Layout};
+
+    let env = Env::new(EnvOptions::default());
+    let dir = env.base.join("fake");
+    fs::create_dir_all(&dir).unwrap();
+    let scenario = expired_kotlin(7, "This build of kotlin-server has expired.")
+        .write(&dir, "kotlin-lsp")
+        .unwrap();
+    let settings = env.paths.config.join("settings.toml");
+    let text = fs::read_to_string(&settings).unwrap();
+    fs::write(
+        &settings,
+        format!(
+            "{text}[lsp.kotlin-lsp]\nargs = [{}]\n",
+            toml_str(&scenario.display().to_string())
+        ),
+    )
+    .unwrap();
+    env.global.reload().unwrap();
+    let layout = Layout::new(env.base.join("data/tools"));
+    let version_dir = layout.version_dir("kotlin-lsp", "263.7084.0");
+    fs::create_dir_all(version_dir.join("bin")).unwrap();
+    let bin = format!("bin/kotlin-lsp{}", std::env::consts::EXE_SUFFIX);
+    fs::copy(common::env::fake_program(), version_dir.join(&bin)).unwrap();
+    let entry: InstalledVersion = serde_json::from_value(json!({
+        "version": "263.7084.0", "kind": "github", "registryVersion": "test", "sourceUrls": [], "files": [],
+        "checksum": "pinned", "licenses": ["Apache-2.0"], "size": 1, "installedAtMs": 0,
+        "bins": { "kotlin-lsp": bin },
+    }))
+    .unwrap();
+    layout
+        .write_record("kotlin-lsp", &InstallRecord::new("kotlin-lsp", entry))
+        .unwrap();
+    env.servers
+        .set_tools(Arc::new(pw_tools::InstalledTools::new(layout)));
+    let mut win = env.window();
+    win.open(&env, &env.file("Main.kt", ""), "Kotlin", "").await;
+    env.wait_state(
+        "kotlin-lsp",
+        LspInstanceState::Expired {
+            mason: Some("kotlin-lsp".into()),
+            external: None,
+        },
+    )
+    .await;
+}
+
+/// TOML 기본 문자열(경로의 역슬래시 — Windows).
+fn toml_str(s: &str) -> String {
+    toml::Value::String(s.to_owned()).to_string()
 }
 
 /// 표지의 반쪽은 만료가 아니다 — 종료 코드 7 만(다른 까닭의 실패), stderr 글만(다른 코드)이면 보통 죽음처럼 물러나 다시 띄운다.

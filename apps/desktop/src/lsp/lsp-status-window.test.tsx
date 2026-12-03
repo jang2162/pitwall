@@ -87,6 +87,8 @@ const host = vi.hoisted(() => ({
   }[],
   /** 참이면 `tools.update` 가 「설치되지 않음」(4006)이다 — 설치본이 아닌 곳에서 찾은 서버. */
   updateNotInstalled: false,
+  /** `tools.update` 의 결과(`alreadyInstalled` — 최신 registry 에도 새 판이 없다). */
+  updateOutcome: "installed" as "installed" | "alreadyInstalled",
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -239,7 +241,7 @@ function handle(
         name: p.name,
         version: "271.3588.0",
         previous: "263.7084.0",
-        outcome: "installed",
+        outcome: host.updateOutcome,
         checksum: "vendor",
         taskId: 8,
         joined: false,
@@ -518,6 +520,7 @@ beforeEach(() => {
   host.trust = "trusted";
   host.updates = [];
   host.updateNotInstalled = false;
+  host.updateOutcome = "installed";
   activeWorktreeStore.setState({ top: undefined });
   localStorage.clear();
   // happy-dom 은 DOM 선택을 바꾸는 그 자리에서 `selectionchange` 를 동기로 보낸다(브라우저는 나중에 보낸다). 줄 수가 바뀌는 편집이면
@@ -623,7 +626,7 @@ it("shows each server state in its own words and mark, not colour alone", async 
     [{ kind: "ready" }, { title: "인덱싱", message: null, percentage: 42 }],
     [{ kind: "failed", message: "boom" }, null],
     [{ kind: "crashed" }, null],
-    [{ kind: "expired", mason: "basedpyright" }, null],
+    [{ kind: "expired", mason: "basedpyright", external: null }, null],
     [{ kind: "restartNeeded" }, null],
     [{ kind: "restartSuggested" }, null],
     [{ kind: "notInstalled", mason: "basedpyright" }, null],
@@ -866,7 +869,9 @@ it("installs a missing server only through the confirmation dialog, then starts 
 // 다시 띄운다.
 it("offers an update in place of a restart for an expired server, then starts it again", async () => {
   await mount();
-  host.instances.Python = [instance("basedpyright", { kind: "expired", mason: "basedpyright" })];
+  host.instances.Python = [
+    instance("basedpyright", { kind: "expired", mason: "basedpyright", external: null }),
+  ];
   host.consent = {
     name: "basedpyright",
     version: "271.3588.0",
@@ -914,10 +919,12 @@ it("offers an update in place of a restart for an expired server, then starts it
   expect(banner()!.hidden).toBe(true);
 });
 
-// 설치본이 아닌 곳(PATH · 설정 경로)에서 찾은 만료 서버면 업데이트할 설치본이 없다 — 설치로 넘어간다.
-it("installs when an expired server was not installed by Pitwall", async () => {
+// 설치 기록이 없어 업데이트가 「설치되지 않음」(4006)이면 설치로 넘어간다.
+it("installs when there is no installed copy to update", async () => {
   await mount();
-  host.instances.Python = [instance("basedpyright", { kind: "expired", mason: "basedpyright" })];
+  host.instances.Python = [
+    instance("basedpyright", { kind: "expired", mason: "basedpyright", external: null }),
+  ];
   host.updateNotInstalled = true;
   await open(WORDS, 1, 1);
   await settle();
@@ -927,6 +934,58 @@ it("installs when an expired server was not installed by Pitwall", async () => {
   expect(called("tools.install").map((c) => c.name)).toEqual(["basedpyright"]);
   expect(called("lsp.server.restart")).toHaveLength(1);
   expect(item()!.dataset.state).toBe("ready");
+});
+
+// 19-v1-plan.md V1-09: Pitwall 이 설치하지 않은 만료 서버(PATH · 설정 경로 — `expired.external`)는 해석 순서상 그 실행 파일이
+// 설치본보다 먼저라 업데이트가 만료를 풀지 못한다 — [업데이트] 대신 「Pitwall 이 설치한 것이 아니다 — 경로」 와 [다시 시작].
+it("names the executable of an expired server Pitwall did not install, in place of an update", async () => {
+  await mount();
+  const path = "/usr/local/bin/basedpyright";
+  host.instances.Python = [
+    instance("basedpyright", { kind: "expired", mason: "basedpyright", external: path }),
+  ];
+  await open(WORDS, 1, 1);
+  await settle();
+  expect(banner()!.dataset.kind).toBe("expired");
+  expect(banner()!.textContent).toContain(
+    "basedpyright 언어 서버가 만료됐다. 이 서버는 Pitwall 이 설치한 것이 아니다 — /usr/local/bin/basedpyright.",
+  );
+  expect(bannerButtons()).toEqual([]);
+  await click(item());
+  const row = document.querySelector<HTMLElement>('[data-testid="lsp-status-instance"]')!;
+  expect(row.querySelector('[data-testid="lsp-status-detail"]')!.textContent).toBe(
+    T.popup.expiredExternal("basedpyright", path),
+  );
+  expect(row.querySelector('[data-testid="lsp-status-update"]')).toBeNull();
+  expect(row.querySelector('[data-testid="lsp-status-restart"]')).toBeTruthy();
+  expect(called("tools.update")).toEqual([]);
+  expect(called("tools.install")).toEqual([]);
+  const en = toolsStrings(bundledTranslator("en"));
+  expect(en.popup.expiredExternal("basedpyright", path)).toBe(
+    "The basedpyright build has expired. This server was not installed by Pitwall — /usr/local/bin/basedpyright. Replace that executable with a newer build, then Restart.",
+  );
+});
+
+// 최신 registry 에도 새 판이 없으면(`alreadyInstalled`) 다시 띄우지 않는다 — 곧 만료로 돌아온다. 「새 판이 아직 없다」 를 알린다.
+it("says there is no newer build yet when the update finds the latest already installed", async () => {
+  await mount();
+  host.instances.Python = [
+    instance("basedpyright", { kind: "expired", mason: "basedpyright", external: null }),
+  ];
+  host.updateOutcome = "alreadyInstalled";
+  await open(WORDS, 1, 1);
+  await settle();
+  await click(banner()!.querySelector('[data-action="update"]'));
+  await settle();
+  expect(called("tools.update")).toHaveLength(1);
+  expect(called("lsp.server.restart")).toEqual([]);
+  expect(T.popup.noNewerBuild("basedpyright")).toBe(
+    "basedpyright 의 새 판이 아직 없다 — 지금 판도 만료됐다. 새 판이 나오면 다시 업데이트한다.",
+  );
+  expect(toolsStrings(bundledTranslator("en")).popup.noNewerBuild("basedpyright")).toBe(
+    "No newer basedpyright build yet — the current one has expired too. Update again once a new build is out.",
+  );
+  expect(item()!.dataset.state).toBe("expired");
 });
 
 it("calls nothing more when the confirmation is cancelled", async () => {

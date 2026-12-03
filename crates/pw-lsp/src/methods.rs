@@ -141,8 +141,13 @@ pub enum LspInstanceState {
     Crashed,
     /// The server's build has expired (it exited with the definition's expiry exit code and stderr text — the
     /// kotlin-server EAP build ends 30 days after its build date). Not started again until the tool is updated and
-    /// `lsp.server.restart` is called. `mason` is the package to update.
-    Expired { mason: Option<String> },
+    /// `lsp.server.restart` is called. `mason` is the package to update. `external` is the executable's path when Pitwall
+    /// did not install it (a configured path · project-local · `PATH`) — an update cannot replace that executable, so the
+    /// person replaces it there.
+    Expired {
+        mason: Option<String>,
+        external: Option<String>,
+    },
     /// Stopped by the person (`lsp.server.stop`).
     Stopped,
     /// Not started because the project is not trusted (decision M4-D8).

@@ -84,6 +84,15 @@ function stateBanner(win: LspStatusWindow, doc: LspDocument): BannerView | undef
     }
     if (s.kind === "expired") {
       const server = instance.server;
+      // Pitwall 설치본이 아닌 실행 파일(설정 경로 · 프로젝트 로컬 · PATH — 19-v1-plan.md V1-09): 해석 순서상 그쪽이 먼저라 업데이트가
+      // 만료를 풀지 못한다. [업데이트] 대신 그 경로를 보인다.
+      if (s.external)
+        return {
+          kind: "expired",
+          server,
+          text: T.popup.expiredExternal(server, s.external),
+          buttons: [],
+        };
       const installing = state.installing[server] === true;
       return {
         kind: "expired",

@@ -210,3 +210,108 @@ describe("followMachineWindows", () => {
     stop();
   });
 });
+
+/** 만료 상태 하나와 `tools.update` 의 결과를 정하는 가짜 길 — 부른 메서드를 적는다. */
+function expiredServices(external: string | null, outcome: "installed" | "alreadyInstalled") {
+  const calls: string[] = [];
+  const s: LspServices = {
+    call: (async (method: string) => {
+      calls.push(method);
+      switch (method) {
+        case "lsp.status.document":
+          return {
+            language: "rust",
+            servers: ["rust-analyzer"],
+            instances: [
+              {
+                server: "rust-analyzer",
+                root: "/work/demo",
+                state: { kind: "expired", mason: "rust-analyzer", external },
+                progress: null,
+              },
+            ],
+          };
+        case "lsp.servers.list":
+          return {
+            servers: [{ id: "rust-analyzer", mason: "rust-analyzer", installPrompt: true }],
+            trusted: true,
+            problem: null,
+            warnings: [],
+          };
+        case "tools.install":
+        case "tools.update":
+          return { name: "rust-analyzer", version: "1", outcome };
+        case "lsp.server.restart":
+          return null;
+        default:
+          throw new Error(`no ${method}`);
+      }
+    }) as LspServices["call"],
+    subscribe: () => () => {},
+  };
+  return { s, calls };
+}
+
+// 19-v1-plan.md V1-09: 만료된 서버의 [업데이트] 가 「업데이트했는데 그대로」 로 끝나지 않게.
+describe("updating an expired server", () => {
+  // Pitwall 이 설치하지 않은 실행 파일(PATH · 설정 경로)은 해석 순서상 설치본보다 먼저라 설치본을 만들어도 만료가 풀리지 않는다 —
+  // 표는 설치하지 않고 그 경로를 알린다(단추를 거치지 않는 진입점이 생겨도).
+  it("installs nothing for an executable Pitwall did not install and says why", async () => {
+    const { s, calls } = expiredServices("/usr/local/bin/rust-analyzer", "installed");
+    const notes: { level: string; title: string }[] = [];
+    const win = createStatusWindow({
+      ...base(),
+      notify: (n) => void notes.push(n),
+      services: s,
+      projectId: "p1",
+    });
+    win.track(doc("local", s));
+    await settle();
+    await win.update("rust-analyzer", undefined);
+    expect(calls.filter((m) => m.startsWith("tools.") || m === "lsp.server.restart")).toEqual([]);
+    expect(notes).toEqual([
+      {
+        level: "warning",
+        title:
+          "rust-analyzer 언어 서버가 만료됐다. 이 서버는 Pitwall 이 설치한 것이 아니다 — /usr/local/bin/rust-analyzer. 그 실행 파일을 새 판으로 바꾼 뒤 [다시 시작] 한다.",
+      },
+    ]);
+    win.dispose();
+  });
+
+  // 최신 registry 에도 새 판이 없으면(`alreadyInstalled`) 다시 띄우지 않는다 — 곧 만료로 돌아온다.
+  it("does not start the server again when no newer build exists, and says so", async () => {
+    const { s, calls } = expiredServices(null, "alreadyInstalled");
+    const notes: { level: string; title: string }[] = [];
+    const win = createStatusWindow({
+      ...base(),
+      notify: (n) => void notes.push(n),
+      services: s,
+      projectId: "p1",
+    });
+    win.track(doc("local", s));
+    await settle();
+    await win.update("rust-analyzer", undefined);
+    expect(calls).toContain("tools.update");
+    expect(calls).not.toContain("lsp.server.restart");
+    expect(notes).toEqual([
+      {
+        level: "warning",
+        title:
+          "rust-analyzer 의 새 판이 아직 없다 — 지금 판도 만료됐다. 새 판이 나오면 다시 업데이트한다.",
+      },
+    ]);
+    win.dispose();
+  });
+
+  // 새 판을 받았으면 만료된 인스턴스를 다시 띄운다(위 두 갈래가 이 길을 막지 않는다).
+  it("starts the server again after a newer build is installed", async () => {
+    const { s, calls } = expiredServices(null, "installed");
+    const win = createStatusWindow({ ...base(), services: s, projectId: "p1" });
+    win.track(doc("local", s));
+    await settle();
+    await win.update("rust-analyzer", undefined);
+    expect(calls).toContain("lsp.server.restart");
+    win.dispose();
+  });
+});

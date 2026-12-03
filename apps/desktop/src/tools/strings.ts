@@ -60,6 +60,9 @@ export function toolsStrings(t: Translate) {
       failedDetail: (message: string) => t("lsp-status-failed-detail", { message }),
       crashedDetail: t("lsp-status-crashed-detail"),
       expiredDetail: (server: string) => t("lsp-status-expired-detail", { server }),
+      expiredExternal: (server: string, path: string) =>
+        t("lsp-status-expired-external", { server, path }),
+      noNewerBuild: (server: string) => t("lsp-status-no-newer-build", { server }),
     },
     runtimeMissing: (tool: string, needed: string, install: string) =>
       t("lsp-runtime-missing", { tool, needed, install }),
