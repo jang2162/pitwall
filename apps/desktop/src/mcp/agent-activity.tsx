@@ -45,7 +45,14 @@ import { useI18n } from "../i18n/i18n-provider";
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
 import { useActiveMachine } from "../open-with/active-worktree";
-import { type HostConnection, HostConnectionProvider, useHost, useRpcQuery } from "../rpc/host";
+import {
+  type HostConnection,
+  HostConnectionProvider,
+  OWNER_ONLY,
+  useHost,
+  useRpcQuery,
+} from "../rpc/host";
+import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
 import { type AuditLog, createAuditLog } from "./audit-log";
 import { useMcpProjectId } from "./mcp-status";
@@ -260,6 +267,28 @@ export function AgentActivityToolWindow({ api }: IDockviewPanelProps) {
   );
 }
 
+/**
+ * 다른 머신 연결의 세션 목록을 살아 있게 둔다(19-v1-plan V1-13): 그 연결로 `mcp.sessionsChanged`(Host 범위, owner 만의 토픽 —
+ * `OWNER_ONLY` 로 따로 구독)를 듣고 그 연결의 `mcp.sessions` 를 다시 읽는다. 이 머신은 창의 연결(rpc/host.tsx `hostInvalidations`)이
+ * 이미 듣는다. 호출 없이 열린 세션은 `mcp.activity` 가 오지 않아 이것이 없으면 다음 호출까지 보이지 않는다.
+ */
+function useMachineSessions(machine: string, connection: HostConnection) {
+  const queryClient = useQueryClient();
+  const { client, key } = connection;
+  const remote = machine !== LOCAL_MACHINE;
+  useEffect(() => {
+    if (!remote || !client) return;
+    const invalidation = connectEventInvalidation(client, queryClient, null, [
+      {
+        topic: "mcp.sessionsChanged",
+        keys: [rpcQueryKey(key, "mcp.sessions")],
+        group: OWNER_ONLY,
+      },
+    ]);
+    return () => invalidation.dispose();
+  }, [remote, client, key, queryClient]);
+}
+
 function AgentActivity({ api, projectId }: { api: DockviewPanelApi; projectId: string }) {
   const T = useMcpStrings().activity;
   const context = useHost();
@@ -282,6 +311,7 @@ function AgentActivity({ api, projectId }: { api: DockviewPanelApi; projectId: s
     ];
   }, [hosts, members, active]);
   const offline = connection.client === undefined || machineProject === undefined;
+  useMachineSessions(machine, connection);
   return (
     <>
       <PendingApprovals projectId={projectId} />

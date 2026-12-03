@@ -44,6 +44,8 @@ const fake = vi.hoisted(() => ({
   }[],
   /** 묶음에서 mini 를 뺐다(그 뒤 `bundle.list` 에 mini 멤버가 없다). */
   miniGone: false,
+  /** 머신 → 처음 것 뒤에 더 열린 세션의 클라이언트 이름(호출 없음 — `mcp.activity` 가 오지 않는다). */
+  laterSessions: new Map<string, string[]>(),
 }));
 
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -182,6 +184,14 @@ vi.mock("../tauri-transport", async () => {
                 startedAt: 1,
                 calls: 1,
               },
+              ...(fake.laterSessions.get(machine) ?? []).map((client, i) => ({
+                id: `s-${machine}-${i}`,
+                client,
+                projectId: project ?? "p1",
+                transport: "socket",
+                startedAt: 2 + i,
+                calls: 0,
+              })),
             ]);
           case "mcp.tools.list":
             return reply([{ name: "fs_read" }]);
@@ -252,6 +262,7 @@ beforeEach(() => {
   for (const machine of ["local", MINI, BOX]) fake.calls.set(machine, []);
   fake.subs = [];
   fake.miniGone = false;
+  fake.laterSessions = new Map();
   fake.audit = new Map([
     ["local", [row(1, { tool: "git_status" }), row(2, { tool: "fs_read" })]],
     [
@@ -382,6 +393,36 @@ it("reads the picked machine's audit over that machine's connection only", async
       .slice(0, localBefore)
       .filter((c) => c.method === "mcp.audit.list").length,
   );
+});
+
+// V1-13(18 §7.6 G11): 다른 머신을 고른 패널은 그 머신 연결로 `mcp.sessionsChanged`(Host 범위, owner 만의 토픽)를 구독한다 — 호출
+// 없이 열린 새 세션(`mcp.activity` 가 오지 않는다)이 곧 「연결된 에이전트」 에 보인다.
+it("shows a new session on the picked machine at once, before it makes any call", async () => {
+  await openPanel();
+  await pick(MINI);
+  const sessions = () =>
+    [...panel()!.querySelectorAll<HTMLElement>("[data-testid=mcp-session]")].map(
+      (e) => e.textContent ?? "",
+    );
+  await vi.waitFor(() => expect(sessions().join(" ")).toContain("agent-on-mini"));
+  const sub = await vi.waitFor(() => {
+    const found = fake.subs
+      .filter((s) => s.machine === MINI && s.topics.includes("mcp.sessionsChanged"))
+      .at(-1);
+    expect(found).toBeDefined();
+    return found!;
+  });
+  // Host 범위 — 프로젝트를 싣지 않는다.
+  expect(sub.projectId).toBeUndefined();
+  fake.laterSessions.set(MINI, ["codex 0.9"]);
+  await act(async () =>
+    sub.send({
+      method: "events.event",
+      params: { subscriptionId: sub.id, topic: "mcp.sessionsChanged", payload: { count: 2 } },
+    }),
+  );
+  await settle();
+  await vi.waitFor(() => expect(sessions().join(" ")).toContain("codex 0.9"));
 });
 
 it("shows Not connected for a machine without a link and does not open one", async () => {
