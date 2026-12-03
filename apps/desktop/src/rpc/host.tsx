@@ -29,6 +29,8 @@ export function hostInvalidations(host: string): readonly InvalidationRule[] {
   // 설정 창 「MCP」(M5-15)의 값과 툴 판정도 전역 설정에서 온다 — 다른 창 · 편집기가 settings.toml 을 고쳐도 보인다.
   const config = [
     rpcQueryKey(host, "config.get"),
+    // 설정 창의 값 · 레이어(V1-21).
+    rpcQueryKey(host, "config.values"),
     rpcQueryKey(host, "i18n.get"),
     rpcQueryKey(host, "mcp.settings.get"),
     rpcQueryKey(host, "mcp.tools.list"),
