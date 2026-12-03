@@ -510,7 +510,17 @@ impl RemoteHosts {
                 bus.subscribe(pw_core::Filter::all().topics([pw_core::config::TOPIC_CHANGED]));
             let hosts = Arc::downgrade(&self.inner);
             runtime.spawn(async move {
-                while changes.recv().await.is_some() {
+                while let Some(received) = changes.recv().await {
+                    // 원격 호스트는 전역 `settings` 파일에만 있다 — 다른 파일(키맵 · 테마 · 프로젝트)이 바뀐 것은 보지 않는다(V1-07 리뷰
+                    // F1). 이벤트를 놓쳤으면(`Lagged`) 다시 본다.
+                    if let pw_core::Received::Event(event) = &received
+                        && serde_json::from_value::<pw_core::config::ConfigChanged>(
+                            event.payload.clone(),
+                        )
+                        .is_ok_and(|c| !c.changed.iter().any(|id| id == "settings"))
+                    {
+                        continue;
+                    }
                     let Some(inner) = hosts.upgrade() else { return };
                     RemoteHosts { inner }.settings_changed().await;
                 }

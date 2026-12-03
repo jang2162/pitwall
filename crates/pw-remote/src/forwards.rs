@@ -17,6 +17,11 @@
 //!   같은 포워딩을 두 번 열거나, 옛 링크에서 연 것이 아직 쥔 포트를 새 링크의 것이 `portInUse` 로 보지 않게).
 //! - **링크 세대로 판정**(G18): 표에 넣는 것은 듣기를 열기 시작한 그 링크(세대)가 아직 지금 링크일 때만이다. 끊김 → 곧 다시 붙음이
 //!   여는 사이에 끝나도 옛 링크에서 연 것은 새 링크에 남지 않는다(실행 탭은 오류로 끝나고, 설정의 것은 새 링크가 다시 연다).
+//! - **닫힘을 기다리고 연다**(V1-07 리뷰 B1): 항목을 버리면 듣기 태스크는 abort 로 닫히는데 abort 는 비동기라 소켓이 곧바로
+//!   닫히지 않는다. 버린 듣기 태스크를 호스트마다 모아 두고, 새로 듣기를 열기 전에 그것이 끝난 것(소켓 drop)을 기다린다 — 끊김 →
+//!   곧 다시 붙음에서 새 링크가 옛 링크의 소켓을 「쓰는 중」 으로 보고 `portInUse` 로 남지 않게.
+//! - **사람이 끈 설정 포워딩**(리뷰 F1): [끄기] 한 설정 포워딩은 그 링크 세대 동안 다시 열지 않는다 — 설정이 바뀌어도. 다음에 붙을 때
+//!   다시 연다. 설정 바뀜은 전역 `settings` 파일이 바뀐 것만 본다.
 //! - **수치**: 목록의 줄마다 이은 연결 수와 두 방향 바이트(V1-07). 연결이 열리고 닫힐 때 목록 이벤트를 낸다.
 //! - **한 호스트에 동시에 잇는 연결은 [`MAX_CONNECTIONS`] 까지** — 루프백 포트는 이 컴퓨터의 어느 프로세스든 열 수 있으므로, 연결을
 //!   몰아 열어 링크의 채널 상한(창 · 셸 · LSP 의 채널과 같이 쓴다)을 채우지 못하게. 넘는 연결은 곧 닫는다.
@@ -77,8 +82,12 @@ impl std::fmt::Display for ForwardOpenError {
 /// 열린(또는 열지 못한 설정의) 포워딩 하나.
 struct Entry {
     info: RemoteForward,
-    /// 듣기 태스크(받은 연결의 태스크도 그 안에서 돈다 — 버리면 모두 끝난다).
-    task: Option<tokio::task::AbortHandle>,
+    /// 듣기 태스크(받은 연결의 태스크도 그 안에서 돈다 — 버리면 모두 끝난다). 버릴 때 abort 하고 `closing` 에 넘긴다.
+    task: Option<tokio::task::JoinHandle<()>>,
+    /// 버린 듣기 태스크를 넘길 곳(그 호스트의 다음 열기가 기다린다).
+    closing: Closing,
+    /// 이 항목을 넣은 링크 세대.
+    epoch: u64,
     /// 실행 탭 포워딩의 스트림이 보는 것. 닫으면 `None`.
     watch: Option<watch::Sender<Option<RemoteForward>>>,
     /// 설정의 포워딩이면 그 설정(다시 붙을 때 같은 것을 두 번 열지 않게).
@@ -94,10 +103,17 @@ struct Meter {
     bytes: Arc<AtomicU64>,
 }
 
+/// 호스트마다 abort 했지만 아직 끝났다고 보지 못한 듣기 태스크.
+type Closing = Arc<std::sync::Mutex<HashMap<String, Vec<tokio::task::JoinHandle<()>>>>>;
+
 impl Drop for Entry {
     fn drop(&mut self) {
         if let Some(task) = self.task.take() {
             task.abort();
+            let mut closing = lock(&self.closing);
+            let tasks = closing.entry(self.info.name.clone()).or_default();
+            tasks.retain(|t| !t.is_finished());
+            tasks.push(task);
         }
         if let Some(watch) = &self.watch {
             watch.send_replace(None);
@@ -114,6 +130,10 @@ pub(crate) struct Forwards {
     slots: HashMap<String, Arc<Semaphore>>,
     /// 호스트마다 설정 포워딩 열기를 한 번에 하나로(붙음 · 설정 바뀜이 겹칠 때).
     opening: HashMap<String, Arc<tokio::sync::Mutex<()>>>,
+    /// 버린 듣기 태스크(리뷰 B1).
+    closing: Closing,
+    /// 호스트마다 사람이 [끄기] 한 설정 포워딩과 그 링크 세대(리뷰 F1 — 그 세대 동안 다시 열지 않는다).
+    turned_off: HashMap<String, (u64, Vec<ForwardSetting>)>,
 }
 
 /// 실행 탭 포워딩을 쥐는 것. 버리면 닫는다(`remote.forward.open` 스트림이 닫힘).
@@ -160,6 +180,7 @@ impl RemoteHosts {
             .map_err(|e| ForwardOpenError::Remote(RemoteError::Conflict(e)))?;
         let addr = forward::local_addr(None, local_port.unwrap_or(remote_port))
             .map_err(|e| ForwardOpenError::Bind(e.to_string()))?;
+        self.closed(name).await;
         let listener = forward::bind(addr).await.map_err(|e| match e {
             ForwardError::PortInUse(port) => ForwardOpenError::PortInUse(port),
             other => ForwardOpenError::Bind(other.to_string()),
@@ -188,6 +209,8 @@ impl RemoteHosts {
                         bytes: 0,
                     },
                     task: Some(task),
+                    closing: self.closing(),
+                    epoch,
                     watch: Some(tx),
                     setting: None,
                     meter,
@@ -211,6 +234,12 @@ impl RemoteHosts {
     /// 포워딩 하나를 끈다(`remote.forward.close` — 상태바 · 원격 호스트 시트). 실행 탭의 것이면 그 스트림이 끝난다. 설정의 것은
     /// 다시 붙을 때 다시 연다.
     pub fn close_forward(&self, id: u64) -> bool {
+        self.remove_forward(id, true)
+    }
+
+    /// 표에서 하나를 뺀다. `by_user` 면(사람의 [끄기]) 설정의 것을 그 링크 세대 동안 기억한다 — 설정에서 지워 닫는 것은 기억하지
+    /// 않는다(다시 더하면 열리게).
+    fn remove_forward(&self, id: u64, by_user: bool) -> bool {
         let removed = {
             let mut table = lock(&self.inner.forwards);
             table
@@ -222,6 +251,17 @@ impl RemoteHosts {
         match removed {
             Some(entry) => {
                 let name = entry.info.name.clone();
+                if by_user && let Some(setting) = &entry.setting {
+                    let mut table = lock(&self.inner.forwards);
+                    let off = table
+                        .turned_off
+                        .entry(name.clone())
+                        .or_insert_with(|| (entry.epoch, Vec::new()));
+                    if off.0 != entry.epoch {
+                        *off = (entry.epoch, Vec::new());
+                    }
+                    off.1.push(setting.clone());
+                }
                 drop(entry);
                 self.publish_forwards(&name);
                 true
@@ -282,7 +322,7 @@ impl RemoteHosts {
                 .map(|e| e.info.id)
                 .collect();
             for id in gone {
-                self.close_forward(id);
+                self.remove_forward(id, false);
             }
         }
     }
@@ -323,6 +363,7 @@ impl RemoteHosts {
         if self.link_epoch(name) != Some(epoch) {
             return;
         }
+        self.closed(name).await;
         let Some(backend) = self.backend() else {
             return;
         };
@@ -339,10 +380,17 @@ impl RemoteHosts {
         let wanted = backend.port_forwards(settings, name);
         let mut changed = false;
         for setting in wanted {
-            let open = lock(&self.inner.forwards)
-                .entries
-                .iter()
-                .any(|e| e.info.name == name && e.setting.as_ref() == Some(&setting));
+            let open = {
+                let table = lock(&self.inner.forwards);
+                table
+                    .entries
+                    .iter()
+                    .any(|e| e.info.name == name && e.setting.as_ref() == Some(&setting))
+                    || table
+                        .turned_off
+                        .get(name)
+                        .is_some_and(|(at, off)| *at == epoch && off.contains(&setting))
+            };
             if open {
                 continue;
             }
@@ -417,6 +465,8 @@ impl RemoteHosts {
                         bytes: 0,
                     },
                     task,
+                    closing: self.closing(),
+                    epoch,
                     watch: None,
                     setting: Some(setting),
                     meter,
@@ -481,7 +531,7 @@ impl RemoteHosts {
         listener: tokio::net::TcpListener,
         to: ForwardTo,
         meter: Arc<Meter>,
-    ) -> tokio::task::AbortHandle {
+    ) -> tokio::task::JoinHandle<()> {
         let slots = Arc::clone(
             lock(&self.inner.forwards)
                 .slots
@@ -521,7 +571,19 @@ impl RemoteHosts {
                 }
             }
         })
-        .abort_handle()
+    }
+
+    /// 버린 듣기 태스크를 넘길 곳.
+    fn closing(&self) -> Closing {
+        Arc::clone(&lock(&self.inner.forwards).closing)
+    }
+
+    /// 그 호스트에서 버린 듣기 태스크가 모두 끝날(듣는 소켓이 닫힐) 때까지 기다린다(리뷰 B1). 새로 듣기를 열기 전에 부른다.
+    async fn closed(&self, name: &str) {
+        let tasks = lock(&self.closing()).remove(name).unwrap_or_default();
+        for task in tasks {
+            let _ = task.await;
+        }
     }
 
     /// 그 호스트의 지금 링크의 포워더.

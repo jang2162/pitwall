@@ -500,3 +500,4 @@ fn a_local_network_block_is_told_apart_from_other_ssh_failures() {
 
 #[cfg(test)]
 mod direct;
+mod link_forward;

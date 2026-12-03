@@ -7,6 +7,25 @@ use tokio::net::{TcpListener, TcpStream};
 use super::*;
 use pw_link::forward::ForwardSetting;
 
+/// 전역 `settings` 파일이 바뀌었다고 알린다(`config.changed`).
+fn settings_changed(s: &Setup) {
+    file_changed(s, "settings");
+}
+
+/// 그 파일 id 가 바뀌었다고 알린다.
+fn file_changed(s: &Setup, file: &str) {
+    s.bus
+        .publish(
+            Scope::Host,
+            pw_core::config::TOPIC_CHANGED,
+            &pw_core::config::ConfigChanged {
+                changed: vec![file.to_owned()],
+                notices: Vec::new(),
+            },
+        )
+        .unwrap();
+}
+
 /// 지금 비어 있는 루프백 포트 하나.
 async fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
@@ -277,9 +296,7 @@ async fn forwards_close_when_the_host_is_removed_from_the_settings() {
     let s = setup();
     let (_use, _run) = forwarding(&s).await;
     s.fake.gone.store(true, Ordering::SeqCst);
-    s.bus
-        .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
-        .unwrap();
+    settings_changed(&s);
     forwards_until(&s.remote, <[RemoteForward]>::is_empty).await;
 }
 
@@ -379,9 +396,7 @@ async fn removing_one_forward_from_the_settings_closes_only_that_one() {
     until(&s.remote, connected).await;
     forwards_until(&s.remote, |f| f.len() == 2).await;
     *lock(&s.fake.port_forwards) = vec![setting(kept)];
-    s.bus
-        .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
-        .unwrap();
+    settings_changed(&s);
     let left = forwards_until(&s.remote, |f| f.len() == 1).await;
     assert_eq!(left[0].local_port, kept);
     assert_eq!(round_trip(kept, b"still").await, b"still");
@@ -564,9 +579,7 @@ async fn a_forward_added_to_the_settings_opens_on_the_current_link() {
     until(&s.remote, connected).await;
     forwards_until(&s.remote, |f| f.len() == 1).await;
     *lock(&s.fake.port_forwards) = vec![setting(first), setting(added)];
-    s.bus
-        .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
-        .unwrap();
+    settings_changed(&s);
     let list = forwards_until(&s.remote, |f| f.len() == 2).await;
     assert_eq!(list[1].local_port, added);
     assert_eq!(list[1].origin, RemoteForwardOrigin::Settings);
@@ -578,9 +591,7 @@ async fn a_forward_added_to_the_settings_opens_on_the_current_link() {
         "it connected again"
     );
     // 한 번 더 바뀌어도 같은 것을 두 번 열지 않는다.
-    s.bus
-        .publish(Scope::Host, pw_core::config::TOPIC_CHANGED, &"settings")
-        .unwrap();
+    settings_changed(&s);
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(s.remote.forwards(None).len(), 2);
 }
@@ -659,4 +670,41 @@ async fn a_configured_forward_bound_before_a_quick_reconnect_is_opened_again_by_
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(s.remote.forwards(None).len(), 1);
     assert_eq!(round_trip(port, b"new").await, b"new");
+}
+
+/// V1-07 리뷰 F1: 사람이 [끄기] 한 설정 포워딩은 그 링크 동안 설정이 바뀌어도(다른 파일 · `settings` 모두) 다시 열지 않는다. 같은
+/// 바뀜에 더한 포워딩은 열린다(그것을 기다려 바뀜이 처리된 것을 안다). 다음에 붙을 때는 다시 연다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_configured_forward_turned_off_stays_off_until_the_next_connect() {
+    let s = setup();
+    let echo = echo_server().await;
+    let (off, added) = (free_port().await, free_port().await);
+    let setting = |local_port| ForwardSetting {
+        local_port,
+        remote_port: echo,
+        remote_host: None,
+        local_host: None,
+    };
+    *lock(&s.fake.port_forwards) = vec![setting(off)];
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let list = forwards_until(&s.remote, |f| f.len() == 1).await;
+    assert!(s.remote.close_forward(list[0].id));
+    assert!(s.remote.forwards(None).is_empty());
+
+    *lock(&s.fake.port_forwards) = vec![setting(off), setting(added)];
+    file_changed(&s, "keymap");
+    settings_changed(&s);
+    let list = forwards_until(&s.remote, |f| !f.is_empty()).await;
+    assert_eq!(list.len(), 1, "{list:?}");
+    assert_eq!(
+        list[0].local_port, added,
+        "the turned-off forward came back"
+    );
+
+    s.fake.last_link().drop_link();
+    until(&s.remote, |st| !connected(st)).await;
+    until(&s.remote, connected).await;
+    let list = forwards_until(&s.remote, |f| f.len() == 2).await;
+    assert!(list.iter().any(|f| f.local_port == off));
 }
