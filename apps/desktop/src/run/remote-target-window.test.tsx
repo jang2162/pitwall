@@ -22,6 +22,7 @@ import type { KeymapNative } from "../keymap/native";
 import { activeWorktreeStore } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
 import { terminalTarget } from "../terminal/terminal-tool-window";
+import { windowReattach } from "../terminal/reattach";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { act, endTest, it } from "../test-support/ended-test";
 import { createThemeStore } from "../theme/theme-store";
@@ -97,6 +98,8 @@ const fake = vi.hoisted(() => ({
   inUse: new Set<number>(),
   /** `remote.forwards.list` 의 답(설정의 포워딩). */
   listed: [] as Record<string, unknown>[],
+  /** 이 머신 Host 의 창 상태(`project.state.get` · `set` — 창을 다시 열 때 이어진다). */
+  saved: undefined as unknown,
 }));
 
 vi.mock("@tauri-apps/api/webview", () => ({
@@ -201,8 +204,9 @@ vi.mock("../tauri-transport", async () => {
           case "project.trust":
             return reply({ projectId: project, ownerId: project, state: "trusted" });
           case "project.state.get":
-            return reply({ state: null, problem: null });
+            return reply({ state: fake.saved ?? null, problem: null });
           case "project.state.set":
+            fake.saved = params.state;
             return reply(null);
           case "task.list":
             return reply([]);
@@ -612,6 +616,7 @@ beforeEach(() => {
   fake.forwards = [];
   fake.inUse = new Set();
   fake.listed = [];
+  fake.saved = undefined;
   activeWorktreeStore.setState({ top: undefined });
   terminalTarget().setState({ chosen: undefined });
   runTarget().setState({ chosen: undefined });
@@ -640,6 +645,7 @@ afterEach(async () => {
   await reactAct(async () => windowTerminals().disposeAll());
   await reactAct(async () => windowRuns().disposeAll());
   await reactAct(async () => windowForwards().disposeAll());
+  windowReattach().reset();
   root = undefined;
   dock = undefined;
   closeGuard = undefined;
@@ -1485,6 +1491,169 @@ it("offers Keep and Close when only a remote run is left", async () => {
   await click(dialog.querySelector("[data-answer=keep]"));
   expect(await closing).toBe(true);
   expect(calls(MINI, "run.stop")).toHaveLength(0);
+});
+
+/**
+ * 창을 닫고 같은 창을 새로 연다(창 웹뷰의 모듈 값은 새것이다). 다른 머신의 셸 · 실행은 그 머신에 남는다(가짜 Host 의 연결이 닫혀도
+ * 신뢰한 프로젝트의 셸은 떼어진다). 다시 연 창의 활성 체크아웃은 이 머신이다.
+ */
+async function reopen() {
+  await reactAct(async () => root?.unmount());
+  await reactAct(async () => windowTerminals().disposeAll());
+  await reactAct(async () => windowRuns().disposeAll());
+  windowReattach().reset();
+  activeWorktreeStore.setState({ top: undefined });
+  closeGuard = undefined;
+  document.body.innerHTML = "";
+  await mount();
+}
+
+/** 창 닫기 확인에서 그 답을 고른다. 닫혔는가. */
+async function closeWindow(answer: "keep" | "end"): Promise<boolean> {
+  let closing!: Promise<boolean>;
+  await act(async () => {
+    closing = closeGuard!();
+  });
+  await settle();
+  const dialog = await vi.waitFor(() => {
+    const d = byTestId("remote-close-dialog");
+    expect(d).not.toBeNull();
+    return d!;
+  });
+  await click(dialog.querySelector(`[data-answer=${answer}]`));
+  return closing;
+}
+
+const miniTerminals = () =>
+  windowTerminals()
+    .store.getState()
+    .tabs.filter((t) => t.machine === MINI);
+const miniRuns = () =>
+  windowRuns()
+    .store.getState()
+    .tabs.filter((t) => t.machine === MINI);
+
+// 실기 3회차 O-11: 다른 머신에 셸 · 실행을 두고 닫은 창을 다시 열면 활성 체크아웃이 이 머신이어도 그 머신의 탭이 다시 붙는다.
+it("reattaches the shells and runs it left on another machine when the window reopens with this computer active", async () => {
+  fake.runs.get(MINI)!.push({ ...RUN(MINI, "r1", null), launchedBy: { kind: "agent" } });
+  await mount();
+  await openMiniShell();
+  await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await settle();
+  await vi.waitFor(() => expect(miniRuns()).toHaveLength(1));
+  // 활성을 이 머신으로 돌린 뒤 [두고 닫기].
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  expect(await closeWindow("keep")).toBe(true);
+  // 창 상태에는 머신 id 와 종류만 적는다(경로 · 명령 · 출력 없이).
+  expect((fake.saved as { leftOn?: unknown }).leftOn).toEqual([
+    { machine: MINI, kinds: ["terminals", "runs"] },
+  ]);
+
+  await reopen();
+  expect(activeWorktreeStore.getState().top).toBeUndefined();
+  // 활성을 바꾸지 않아도 그 머신의 셸(새로 띄우지 않고 같은 1번)과 실행이 탭으로 다시 붙는다.
+  await vi.waitFor(() => expect(miniTerminals()).toHaveLength(1));
+  await vi.waitFor(() => expect(miniRuns()).toHaveLength(1));
+  expect(windowTerminals().instance(miniTerminals()[0]!.id)!.terminalId).toBe(1);
+  expect(calls(MINI, "terminal.create")).toHaveLength(1);
+  // 다시 붙었으니 기록을 지운다.
+  await vi.waitFor(() => expect((fake.saved as { leftOn?: unknown }).leftOn).toBeUndefined());
+  // 다시 붙은 탭이 머신 표지를 단다.
+  await showTerminal();
+  expect(
+    terminalTabs()
+      .find((t) => t.dataset.machineTab === MINI)
+      ?.querySelector("[data-machine]")?.textContent,
+  ).toBe("mini");
+});
+
+// 실기 3회차 O-12: 다시 붙었지만 아직 화면에 붙지 않은 원격 셸도 창 닫기 확인이 세고, [끝내기] 가 그 머신 연결로 끝낸다.
+it("counts a reattached remote shell that is not on screen when closing the window and ends it with End", async () => {
+  fake.shells.get(MINI)!.set(4, { id: 4, project: "r1", worktree: null, log: "kept\r\n" });
+  await mount();
+  await showTerminal();
+  await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await settle();
+  await vi.waitFor(() => expect(miniTerminals()).toHaveLength(1));
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  // 보던 탭(이 머신)을 빼앗지 않아 그 셸은 아직 붙지 않았다.
+  expect(calls(MINI, "terminal.attach")).toHaveLength(0);
+  let closing!: Promise<boolean>;
+  await act(async () => {
+    closing = closeGuard!();
+  });
+  await settle();
+  const dialog = await vi.waitFor(() => {
+    const d = byTestId("remote-close-dialog");
+    expect(d).not.toBeNull();
+    return d!;
+  });
+  expect(dialog.textContent).toContain("터미널 1개");
+  await click(dialog.querySelector("[data-answer=end]"));
+  expect(await closing).toBe(true);
+  expect(calls(MINI, "terminal.close").map((c) => c.params)).toEqual([{ terminalId: 4 }]);
+  expect(fake.shells.get(MINI)!.has(4)).toBe(false);
+});
+
+// 실기 3회차 O-13: 다시 연 창은 두고 닫은 머신에 링크가 닫혀 있어도 그 머신을 쥐어 다시 붙는다. 못 붙으면 창 안 배너와 [다시 시도].
+it("connects the machine it left things on when the window reopens, and shows a banner with Try Again when it cannot", async () => {
+  fake.shells.get(MINI)!.set(4, { id: 4, project: "r1", worktree: null, log: "" });
+  fake.saved = { version: 1, leftOn: [{ machine: MINI, kinds: ["terminals"] }] };
+  fake.status = {
+    state: "disconnected",
+    byUser: false,
+    error: { stage: "ssh", kind: "ssh", message: "connection refused" },
+  };
+  await mount();
+  // 활성 체크아웃(이 머신)과 상관없이 그 머신 링크를 사람이 연 창과 같은 `remote.connect` 로 쥔다.
+  await vi.waitFor(() => expect(calls("local", "remote.connect")).toHaveLength(1));
+  expect(calls("local", "remote.connect")[0]!.params).toEqual({ name: "mini" });
+  const banner = await vi.waitFor(() => {
+    const b = byTestId("reattach-banner");
+    expect(b).not.toBeNull();
+    return b!;
+  });
+  expect(banner.textContent).toContain("mini 에 다시 붙지 못했다");
+  // 못 붙으면 놓는다(링크를 쥐고 있지 않다). 기록은 남는다 — 다음에 다시 열면 또 붙는다.
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
+  expect((fake.saved as { leftOn?: unknown }).leftOn).toEqual([
+    { machine: MINI, kinds: ["terminals"] },
+  ]);
+  expect(miniTerminals()).toHaveLength(0);
+
+  fake.status = { state: "connected", machine: MINI };
+  await click(banner.querySelector("[data-action=retry]"));
+  await vi.waitFor(() => expect(miniTerminals()).toHaveLength(1));
+  expect(windowTerminals().instance(miniTerminals()[0]!.id)!.terminalId).toBe(4);
+  expect(byTestId("reattach-banner")).toBeNull();
+  await vi.waitFor(() => expect((fake.saved as { leftOn?: unknown }).leftOn).toBeUndefined());
+  // 다시 붙은 탭이 열려 있는 동안 그 머신 링크를 쥐고, 마지막 탭을 닫으면 놓는다.
+  await settle();
+  expect(fake.links).toHaveLength(1);
+  await showTerminal();
+  await click(
+    terminalTabs()
+      .find((t) => t.dataset.machineTab === MINI)!
+      .querySelector<HTMLElement>("button[aria-label$='닫기']"),
+  );
+  await click(byTestId("remote-close-dialog")!.querySelector("[data-answer=end]"));
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
+});
+
+it("does not connect a machine that is no longer in the bundle and says so in the banner", async () => {
+  fake.saved = { version: 1, leftOn: [{ machine: "SHA256:old/id", kinds: ["runs"] }] };
+  await mount();
+  const banner = await vi.waitFor(() => {
+    const b = byTestId("reattach-banner");
+    expect(b).not.toBeNull();
+    return b!;
+  });
+  expect(banner.querySelector("[data-reason]")?.getAttribute("data-reason")).toBe("gone");
+  expect(banner.querySelector("[data-action=retry]")).toBeNull();
+  expect(calls("local", "remote.connect")).toHaveLength(0);
+  await vi.waitFor(() => expect((fake.saved as { leftOn?: unknown }).leftOn).toBeUndefined());
 });
 
 /** 그 머신 연결의 그 토픽 구독에 이벤트를 보낸다. */

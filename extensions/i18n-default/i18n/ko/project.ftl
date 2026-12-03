@@ -563,6 +563,13 @@ remote-close-limit-confirm = 끝내고 두기
 # $message: 그 머신이 알린 이유(미신뢰 프로젝트의 터미널은 둘 수 없다 — 연결과 함께 끝난다)
 remote-close-keep-failed = 그 머신에 두지 못했다: { $message }
 
+# $machine: 그 머신 이름 — 다시 연 창이 두고 닫은 머신에 다시 붙지 못했다(terminal/reattach.tsx)
+remote-reattach-failed = { $machine } 에 다시 붙지 못했다 — 거기 두고 닫은 터미널 · 실행이 보이지 않는다.
+remote-reattach-changed = { $machine } 자리에 다른 머신이 답했다 — 붙지 않았다. 거기 두고 닫은 터미널 · 실행이 보이지 않는다.
+remote-reattach-gone = { $machine } 은 이제 이 프로젝트의 체크아웃이 아니다 — 거기 두고 닫은 터미널 · 실행이 보이지 않는다.
+remote-reattach-retry = 다시 시도
+remote-reattach-dismiss = 닫기
+
 ## 전체에서 찾기(src/search). ⌘⇧F 팝업과 「검색 결과」 툴 윈도우.
 
 action-find-in-files = 전체에서 찾기

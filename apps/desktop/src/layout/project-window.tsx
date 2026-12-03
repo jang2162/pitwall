@@ -35,6 +35,7 @@ import {
   type ComponentType,
   Fragment,
   type ReactNode,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -169,6 +170,7 @@ import {
 } from "../status-bar/status-bar";
 import { TaskProvider, TasksStatusItem, useDemoTaskActions } from "../tasks/tasks";
 import { useRemoteWindowClose } from "../terminal/remote-close";
+import { ReattachBanner, ReattachFeature, windowReattach } from "../terminal/reattach";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-window";
 import { ThemeSwitcher, useTheme } from "../theme/theme-switcher";
@@ -189,7 +191,9 @@ import {
   CLOSE_FLUSH_LIMIT_MS,
   createProjectState,
   hostStateBackend,
+  type LeftOn,
   LOAD_LIMIT_MS,
+  mergeLeftOn,
   type ProjectState,
 } from "./project-state";
 import { useProjectStrings } from "./strings";
@@ -1001,8 +1005,6 @@ function ProjectWindowBody({
   apiRef.current = api;
   const unsaved = useUnsavedPrompt();
   const runClose = useRunClosePrompt(windowRuns(), client, projectId);
-  // 다른 머신에서 도는 셸 · 실행(18-m7-plan M7-14 ⑤ — [끝내기] · [두고 닫기] · [취소]).
-  const remoteClose = useRemoteWindowClose(windowTerminals(), windowRuns());
   const { workspace, stat: statDocument } = useWindowEditor(projectId, log, unsaved.ask);
   const actions = useMemo(
     () =>
@@ -1027,6 +1029,17 @@ function ProjectWindowBody({
   const machineName = useMachineName();
   const windowId = windowProject?.windowId ?? projectId;
   const projectState = useWindowProjectState(windowId);
+  // 다른 머신에서 도는 셸 · 실행(18-m7-plan M7-14 ⑤ — [끝내기] · [두고 닫기] · [취소]). [두고 닫기] 로 남긴 머신은 창 상태에 적어 다시
+  // 연 창이 그 머신에 다시 붙는다 — 이번에 다시 붙지 못한 것도 함께 남긴다(terminal/reattach.tsx — 실기 O-11 · O-13).
+  const remoteClose = useRemoteWindowClose(
+    windowTerminals(),
+    windowRuns(),
+    useCallback(
+      (left: LeftOn[]) =>
+        projectState.store.setLeftOn(mergeLeftOn(windowReattach().unresolved(), left)),
+      [projectState.store],
+    ),
+  );
   // 원격만인 묶음 창은 이 머신 체크아웃이 없다 — 처음 활성 체크아웃은 그 묶음 첫 멤버의 메인 체크아웃이다(세션이 시작하기 전에).
   const remoteStart = remoteOnlyStart(windowProject);
   const activeMachine = useActiveMachine();
@@ -1142,6 +1155,8 @@ function ProjectWindowBody({
               >
                 {(activeProject) => (
                   <div className="flex min-h-0 flex-1 flex-col">
+                    {/* 두고 닫은 다른 머신에 다시 붙지 못했다(실기 O-13). */}
+                    <ReattachBanner />
                     {projectId !== undefined && <OperationBanner placement="editor" />}
                     <div className="flex min-h-0 flex-1">
                       <ToolWindowBar dock="left" api={api} />
@@ -1271,6 +1286,12 @@ function ProjectWindowBody({
                     {/* 창에서 걷힌 다른 머신의 디버그 세션 — 활성 체크아웃이 바뀌어도 남는다(M7-28). */}
                     <ElsewhereDebugFeature />
                     <TerminalFeature api={api} />
+                    {/* 다시 연 창이 두고 닫은 머신에 다시 붙는다 — 활성 체크아웃과 상관없다(실기 O-11). */}
+                    <ReattachFeature
+                      state={projectState.store}
+                      ready={projectState.ready}
+                      windowId={windowId}
+                    />
                     {/* 「원격 체크아웃 추가…」(브랜치 팝업 끝 — 18-m7-plan M7-11b ①). 창의 묶음에 더한다. */}
                     <AddCheckoutFeature windowProject={windowProject} />
                     <StatusBar label={strings.status.label} />

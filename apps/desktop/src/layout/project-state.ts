@@ -79,6 +79,36 @@ export interface ProjectStateFile {
   commitMessages?: string[];
   /** 브랜치 팝업의 즐겨찾기(F5-5) — ref 전체 이름(`refs/heads/…` · `refs/remotes/…`). 지운 브랜치의 이름이 남아도 팝업이 건너뛴다. */
   favoriteBranches?: string[];
+  /**
+   * [두고 닫기] 로 셸 · 실행을 남겨 둔 다른 머신(terminal/reattach.tsx) — 다시 연 창이 그 머신에만 다시 붙는다. 머신 id 와 남긴
+   * 종류뿐이다(경로 · 명령 · 출력은 적지 않는다).
+   */
+  leftOn?: LeftOn[];
+}
+
+/** 남긴 것의 종류. */
+export type LeftKind = "terminals" | "runs";
+
+/** 셸 · 실행을 남겨 둔 머신 하나. `machine` 은 머신 id(별명이 아니다). */
+export interface LeftOn {
+  machine: string;
+  kinds: LeftKind[];
+}
+
+const LEFT_KINDS: readonly LeftKind[] = ["terminals", "runs"];
+
+/** 두 목록을 머신마다 합친다(종류는 합집합, 앞 목록의 차례). */
+export function mergeLeftOn(a: readonly LeftOn[], b: readonly LeftOn[]): LeftOn[] {
+  const out = new Map<string, Set<LeftKind>>();
+  for (const left of [...a, ...b]) {
+    const kinds = out.get(left.machine) ?? new Set<LeftKind>();
+    for (const kind of left.kinds) kinds.add(kind);
+    out.set(left.machine, kinds);
+  }
+  return [...out].map(([machine, kinds]) => ({
+    machine,
+    kinds: LEFT_KINDS.filter((k) => kinds.has(k)),
+  }));
 }
 
 /** 최근 파일 하나(search-everywhere/recent-files.ts 의 `RecentFile` 과 같은 꼴). */
@@ -190,6 +220,21 @@ export function readStateFile(value: unknown): ProjectStateFile | undefined {
         ),
       ]
     : undefined;
+  const leftOn = Array.isArray(value.leftOn)
+    ? mergeLeftOn(
+        [],
+        (value.leftOn as unknown[]).flatMap((l): LeftOn[] =>
+          isObject(l) && typeof l.machine === "string" && l.machine !== "" && Array.isArray(l.kinds)
+            ? [
+                {
+                  machine: l.machine,
+                  kinds: LEFT_KINDS.filter((k) => (l.kinds as unknown[]).includes(k)),
+                },
+              ]
+            : [],
+        ),
+      )
+    : undefined;
   return {
     version: STATE_VERSION,
     ...(value.layout !== undefined && { layout: value.layout }),
@@ -198,6 +243,7 @@ export function readStateFile(value: unknown): ProjectStateFile | undefined {
     ...(recentFiles && { recentFiles }),
     ...(commitMessages && { commitMessages: [...commitMessages] }),
     ...(favoriteBranches && { favoriteBranches }),
+    ...(leftOn && leftOn.length > 0 && { leftOn }),
   };
 }
 
@@ -415,6 +461,16 @@ export function createProjectState({
     favoriteBranches: (): readonly string[] => state.favoriteBranches ?? [],
     setFavoriteBranches(refs: readonly string[]) {
       state.favoriteBranches = [...new Set(refs)];
+      schedule();
+    },
+
+    /** [두고 닫기] 로 셸 · 실행을 남겨 둔 머신(`LeftOn`). */
+    leftOn: (): readonly LeftOn[] => state.leftOn ?? [],
+    setLeftOn(left: readonly LeftOn[]) {
+      const next = mergeLeftOn([], left).filter((l) => l.kinds.length > 0);
+      if (JSON.stringify(next) === JSON.stringify(state.leftOn ?? [])) return;
+      if (next.length === 0) delete state.leftOn;
+      else state.leftOn = next;
       schedule();
     },
 

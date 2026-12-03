@@ -571,6 +571,13 @@ remote-close-limit-confirm = End Them and Keep
 # $message: why the machine refused
 remote-close-keep-failed = Could not keep it on that machine: { $message }
 
+# $machine: that machine's name — the reopened window could not reconnect to where it left terminals and runs (terminal/reattach.tsx)
+remote-reattach-failed = Could not reconnect to { $machine } — the terminals and runs left there are not shown.
+remote-reattach-changed = Another machine answered as { $machine } — not reconnecting; the terminals and runs left there are not shown.
+remote-reattach-gone = { $machine } is no longer a checkout of this project — the terminals and runs left there are not shown.
+remote-reattach-retry = Try Again
+remote-reattach-dismiss = Dismiss
+
 ## Find in files (src/search). The ⌘⇧F popup and the Search Results tool window.
 
 action-find-in-files = Find in Files

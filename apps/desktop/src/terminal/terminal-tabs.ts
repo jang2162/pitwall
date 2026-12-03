@@ -196,6 +196,14 @@ export class TerminalInstance {
     return this.session?.current ?? { kind: "starting" };
   }
 
+  /**
+   * 다시 연 떼어진 셸인데 아직 화면에 붙지 않아 스트림이 없다(보던 탭을 빼앗지 않으려고 뒤에 연 탭 — `TerminalTabs.follow`). 그 셸은
+   * 그 머신에서 돈다 — 닫을 때 센다(실기 O-12).
+   */
+  get adoptedWaiting(): boolean {
+    return this.session === undefined && this.adopted !== undefined && !this.adopted.exited;
+  }
+
   /** 다른 머신의 셸(Host 수명)인가. */
   get remote(): boolean {
     return this.machine !== LOCAL_MACHINE;
@@ -366,6 +374,9 @@ export class TerminalTabs {
   private readonly ending = new Map<string, Set<number>>();
   /** 모두 내릴 때마다 는다 — 그 전에 보낸 목록 요청의 늦은 답이 탭을 다시 열지 않게. */
   private generation = 0;
+  /** 머신 → 떼어진 셸 목록을 받아 탭을 연 연결(`whenListed`). */
+  private readonly listed = new Map<string, unknown>();
+  private readonly listedWaiters = new Set<() => boolean>();
 
   setDeps(deps: TerminalDeps): void {
     this.deps = deps;
@@ -423,7 +434,11 @@ export class TerminalTabs {
   /** 닫기 전에 [끝내기] · [두고 닫기] · [취소] 를 물어야 하는가 — 다른 머신에서 셸이 (아직) 돈다. */
   needsAsk(id: number): boolean {
     const instance = this.instances.get(id);
-    return instance !== undefined && instance.remote && shellAlive(instance.state);
+    return (
+      instance !== undefined &&
+      instance.remote &&
+      (shellAlive(instance.state) || instance.adoptedWaiting)
+    );
   }
 
   /** 다른 머신에서 셸이 도는 탭(창을 닫을 때 묻는다). */
@@ -538,8 +553,27 @@ export class TerminalTabs {
           // 다시 연 셸이 사람이 보던 탭을 빼앗지 않는다.
           if (active !== undefined) this.activate(active);
         }
+        this.listed.set(machine, client);
+        for (const waiter of this.listedWaiters) waiter();
       })
       .catch((e: unknown) => console.warn("[terminal] could not list the detached shells", e));
+  }
+
+  /**
+   * 그 머신의 지금 연결로 떼어진 셸 목록을 받아 탭을 열었으면 풀린다(이미 그랬으면 곧바로). 다시 연 창이 두고 닫은 머신에 다시 붙을
+   * 때 기다린다(reattach.ts).
+   */
+  whenListed(machine: string): Promise<void> {
+    return new Promise((resolve) => {
+      const check = () => {
+        const client = this.hosts?.connection(machine).client;
+        if (client === undefined || this.listed.get(machine) !== client) return false;
+        this.listedWaiters.delete(check);
+        resolve();
+        return true;
+      };
+      if (!check()) this.listedWaiters.add(check);
+    });
   }
 
   disposeAll(): void {
@@ -550,6 +584,7 @@ export class TerminalTabs {
     // Map 은 돌면서 지운 항목을 건너뛸 뿐 순회가 깨지지 않는다.
     for (const id of this.instances.keys()) this.close(id);
     this.seen.clear();
+    this.listed.clear();
     this.kept.clear();
     this.ending.clear();
     this.hosts = hosts;

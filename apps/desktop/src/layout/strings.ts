@@ -458,6 +458,14 @@ export function projectStrings(t: Translate) {
         limitConfirm: t("remote-close-limit-confirm"),
         keepFailed: (message: string) => t("remote-close-keep-failed", { message }),
       },
+      /** 다시 연 창이 두고 닫은 머신에 다시 붙지 못했을 때의 배너(terminal/reattach.tsx — 실기 O-11 · O-13). */
+      reattach: {
+        failed: (machine: string) => t("remote-reattach-failed", { machine }),
+        changed: (machine: string) => t("remote-reattach-changed", { machine }),
+        gone: (machine: string) => t("remote-reattach-gone", { machine }),
+        retry: t("remote-reattach-retry"),
+        dismiss: t("remote-reattach-dismiss"),
+      },
       /** OSC 8 링크의 풍선 도움말 — 터미널 · 실행 콘솔(terminal/xterm-view.ts). */
       linkHint: (url: string, differs: boolean) =>
         t(differs ? "terminal-link-hint-differs" : "terminal-link-hint", { url }),

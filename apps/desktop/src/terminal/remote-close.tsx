@@ -13,6 +13,7 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { TargetMachineLine, TargetMachineProvider } from "../checkout/machine-mark";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import type { LeftOn } from "../layout/project-state";
 import { useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
 import { errorText } from "../run/run-configs";
@@ -220,10 +221,14 @@ export async function keepWithLimit(
  * 창을 닫기 전에 묻는 함수와 그 대화상자: 다른 머신에서 도는 셸 · 실행이 있으면 [끝내기] · [두고 닫기] · [취소]. 이 머신의 실행은
  * 창이 닫히면 Host 가 끝낸다(run-close.tsx 가 따로 묻는다). [두고 닫기] 는 셸을 그 머신에 떼어 두고 실행은 그대로 둔다(그 머신 Host 의
  * 것). `element` 를 창에 그린다.
+ *
+ * 닫기로 정해지면 `onLeft` 에 이번에 남긴 것(머신 · 종류 — [두고 닫기] 일 때만, 아니면 빈 목록)을 알린다. 창이 상태에 적어 두면 다시
+ * 연 창이 그 머신에 다시 붙는다(reattach.tsx — 실기 O-11 · O-13).
  */
 export function useRemoteWindowClose(
   terminals: TerminalTabs,
   runs: RunTabs,
+  onLeft?: (left: LeftOn[]) => void,
 ): { confirm(): Promise<boolean>; element: ReactNode } {
   const T = useProjectStrings().terminal.remoteClose;
   const notify = useNotify();
@@ -231,7 +236,10 @@ export function useRemoteWindowClose(
   const confirm = useCallback(async () => {
     const shells = terminals.remoteAlive();
     const remoteRuns = runs.liveTabs().filter((t) => t.machine !== LOCAL_MACHINE);
-    if (shells.length === 0 && remoteRuns.length === 0) return true;
+    if (shells.length === 0 && remoteRuns.length === 0) {
+      onLeft?.([]);
+      return true;
+    }
     const machines = new Set([
       ...shells.map((id) => terminals.instance(id)?.machine ?? LOCAL_MACHINE),
       ...remoteRuns.map((t) => t.machine),
@@ -249,9 +257,12 @@ export function useRemoteWindowClose(
           runs.stop(t.key).catch((e: unknown) => console.warn("[run] not stopped", e)),
         ),
       ]);
+      onLeft?.([]);
       return true;
     }
+    const left: LeftOn[] = remoteRuns.map((t) => ({ machine: t.machine, kinds: ["runs"] }));
     for (const id of shells) {
+      const machine = terminals.instance(id)?.machine;
       try {
         if (!(await keepWithLimit((endOldest) => terminals.keep(id, endOldest), askLimit)))
           return false;
@@ -259,8 +270,10 @@ export function useRemoteWindowClose(
         notify({ level: "error", title: T.keepFailed(errorText(e)) });
         return false;
       }
+      if (machine !== undefined) left.push({ machine, kinds: ["terminals"] });
     }
+    onLeft?.(left);
     return true;
-  }, [terminals, runs, ask, askLimit, notify, T]);
+  }, [terminals, runs, ask, askLimit, notify, T, onLeft]);
   return { confirm, element };
 }

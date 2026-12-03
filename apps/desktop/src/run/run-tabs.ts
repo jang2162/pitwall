@@ -331,6 +331,9 @@ export class RunTabs {
     string,
     { client: RunClient; projectId: string; stop(): void }
   >();
+  /** 머신 → 실행 목록을 받아 탭을 만든 연결(`whenListed`). */
+  private readonly listed = new Map<string, RunClient>();
+  private readonly listedWaiters = new Set<() => boolean>();
 
   setDeps(deps: RunDeps): void {
     this.deps = deps;
@@ -401,6 +404,8 @@ export class RunTabs {
       .then((list) => {
         if (closed || !list) return;
         for (const run of list.runs) this.upsert(run, machine);
+        this.listed.set(machine, client);
+        for (const waiter of this.listedWaiters) waiter();
       })
       .catch((e: unknown) => console.warn("[run] could not list runs", e));
     const stop = () => {
@@ -415,6 +420,20 @@ export class RunTabs {
     this.store.setState({ connected: true });
     for (const c of this.consoles.values()) if (c.machine === machine) c.hostChanged();
     return stop;
+  }
+
+  /** 그 머신의 지금 연결로 실행 목록을 받아 탭을 만들었으면 풀린다(이미 그랬으면 곧바로 — reattach.ts 가 기다린다). */
+  whenListed(machine: string): Promise<void> {
+    return new Promise((resolve) => {
+      const check = () => {
+        const client = this.connections.get(machine)?.client;
+        if (client === undefined || this.listed.get(machine) !== client) return false;
+        this.listedWaiters.delete(check);
+        resolve();
+        return true;
+      };
+      if (!check()) this.listedWaiters.add(check);
+    });
   }
 
   /**
@@ -568,6 +587,7 @@ export class RunTabs {
     this.dismissed.clear();
     this.localDismissed.clear();
     this.chains.clear();
+    this.listed.clear();
     this.store.setState({ tabs: [], activeKey: undefined, connected: false });
   }
 

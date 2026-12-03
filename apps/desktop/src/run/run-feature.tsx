@@ -26,6 +26,7 @@ import { RunChainNotices } from "./run-chain";
 import { ForwardsStatusItem } from "./forward-list";
 import { RunStatusPorts } from "./run-ports";
 import { linkPaused } from "../terminal/terminal-tabs";
+import { windowReattach } from "../terminal/reattach";
 import { isLive, type RunTabs, windowRuns } from "./run-tabs";
 import { runTarget } from "./run-picker";
 import { useTarget } from "./target";
@@ -116,14 +117,21 @@ export function RunFeature({
     },
   });
 
-  // 따라갈 머신: 이 머신, 활성 체크아웃, 실행의 대상 체크아웃, 탭이 열린 머신.
+  // 따라갈 머신: 이 머신, 활성 체크아웃, 실행의 대상 체크아웃, 탭이 열린 머신, 다시 연 창이 두고 닫은 머신(terminal/reattach.tsx).
   const active = useActiveMachine();
+  const reattaching = useStore(windowReattach().store, (s) => s.machines.join("\u0000"));
   const target = useTarget(runTarget()).machine;
   const tabMachines = useStore(tabs.store, (s) =>
     [...new Set(s.tabs.map((t) => t.machine))].join("\u0000"),
   );
   const machines = [
-    ...new Set([LOCAL_MACHINE, active, target, ...tabMachines.split("\u0000").filter(Boolean)]),
+    ...new Set([
+      LOCAL_MACHINE,
+      active,
+      target,
+      ...tabMachines.split("\u0000").filter(Boolean),
+      ...reattaching.split("\u0000").filter(Boolean),
+    ]),
   ];
 
   useEffect(() => {
