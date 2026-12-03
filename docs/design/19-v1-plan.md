@@ -102,7 +102,7 @@ ID 는 가칭이다. 완료 기준은 **되돌리면 실패하는 시험**이다
 
 | ID | 작업 | 원본 | 할 일 | 선행 | 완료 기준 · 시험 |
 |---|---|---|---|---|---|
-| **V1-24** | `goto_definition` · `find_references` | D59, 05 「코드 인텔리전스」 | 툴 둘 — read, 그룹 `code`, 앱 전용(헤드리스 목록에 없음). 입력 `projectId` · `worktree?` · `path` · `line` · `column`(1 부터, UTF-16), references 는 `includeDeclaration?` · `cursor?`. 결과는 경로(워크트리 기준) · 줄 · 열 · 그 줄 미리보기, 예산 안에서 자르고 `cursor`. **서버를 띄우지 않는다**(M5-D18). 창이 열지 않은 파일은 Q4 의 규칙대로. 다른 머신은 `checkout` 입력(M7 — 세션이 푼다) | Q4 | Rust: 가짜 언어 서버(`pw-lsp` `fake.rs`)로 위치 → 결과(줄 · 열 1 부터 — 0 부터로 되돌리면 실패), 창 없는 프로젝트는 빈 결과와 까닭, 미신뢰는 `unavailable`, 헤드리스 목록에 없음 · 헤드리스 `routed_by` 를 걷으면 실패(계약 「헤드리스 목록의 빈틈」), 예산 넘는 references 에 `cursor` |
+| **V1-24** | `goto_definition` · `find_references` | D59, 05 「코드 인텔리전스」 | 툴 둘 — read, 그룹 `code`, 앱 전용(헤드리스 목록에 없음). 입력 `projectId` · `worktree?` · `path` · `line` · `column`(1 부터, UTF-16), references 는 `includeDeclaration?` · `cursor?`. 결과는 경로(워크트리 기준) · 줄 · 열 · 그 줄 미리보기, 예산 안에서 자르고 `cursor`. **서버를 띄우지 않는다**(M5-D18). 창이 열지 않은 파일은 Q4 의 규칙대로. 다른 머신은 `checkout` 입력(M7 — 세션이 푼다) | Q4 | Rust: 가짜 언어 서버(`pw-lsp` `fake.rs`)로 위치 → 결과(줄 · 열 1 부터 — 0 부터로 되돌리면 실패), 창 없는 프로젝트는 빈 결과와 까닭, 미신뢰는 `unavailable`, 헤드리스 목록에 없음 · 헤드리스 `routed_by` 를 걷으면 실패(계약 「헤드리스 목록의 빈틈」), 예산 넘는 references 에 `cursor`. **닫힘 — `1ad02c66`**(`crates/pw-lsp/src/code_tools.rs` 의 `lsp.tool.gotoDefinition` · `lsp.tool.findReferences`, 밑의 길 `LspManager::ask_file` — 창이 연 파일은 웹뷰 버전, 아니면 디스크의 글을 잠시 `didOpen` · `didClose`. references 는 `limit?`(1~1000) 도 받는다 — 툴 규약, 결과에 `total`) |
 
 ### E. `.http` 확장 (D88)
 
