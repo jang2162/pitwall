@@ -13,6 +13,13 @@ use crate::config::tool::SettingLayer;
 use crate::registry::path::normalize;
 use crate::registry::{ConfigMode, NewProject};
 
+// 이름은 비밀 단어가 아닌데 표가 비밀로 적은 줄 — 이름 판정과 따로 표의 `secret` 을 본다.
+crate::setting_keys! {
+    crate::config::keys::SettingKey::new("sample.plain_word", keys::KeyKind::Text, "시험", "test")
+        .scope(keys::KeyScope::Both)
+        .secret(),
+}
+
 // 표의 시험 키(`sample.api_token`(비밀) · `sample.flag` · `sample.count` · `sample.mine`)는 `keys_tests` 가 등록한다.
 
 struct Fixture {
@@ -185,6 +192,7 @@ fn secret_values_are_not_carried() {
 
 [sample]
 api_token = "s3cret-table"
+plain_word = "s3cret-plain"
 count = 2
 
 [other]
@@ -200,6 +208,7 @@ servers = [{ name = "a", auth = "s3cret-array" }]
     assert!(!text.contains("[redacted]"), "{text}");
     for key in [
         "sample.api_token",
+        "sample.plain_word",
         "other.password",
         "other.env.API_TOKEN",
         "other.servers",
