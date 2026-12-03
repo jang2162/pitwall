@@ -478,6 +478,8 @@ struct State {
     /// id 로 든다 — 창의 문서(`docs`)가 아니라 `docs` 에는 없다.
     agent_docs: HashMap<String, Arc<DocText>>,
     next_agent: u64,
+    /// 인스턴스마다 지금 도는 에이전트 위치 요청 수([`AGENT_REQUESTS_PER_SERVER`] 까지).
+    agent_running: HashMap<InstanceKey, usize>,
 }
 
 struct Inner {
@@ -2860,6 +2862,10 @@ impl LspManager {
 
 // ---- 에이전트의 위치 요청 ------------------------------------------------------------------------------------------------------
 
+/// 서버(인스턴스) 하나에 동시에 도는 에이전트 위치 요청의 상한(V1-24 리뷰 권고 4 — 그 서버는 사람의 편집기와 함께 쓴다). 넘으면
+/// 「바쁨」(`the language server is busy: …` — 웹뷰 `isBusyError` 의 문구).
+pub const AGENT_REQUESTS_PER_SERVER: usize = 4;
+
 /// 에이전트 툴이 파일 하나의 위치로 묻는 요청(19-v1-plan V1-24 — `goto_definition` · `find_references`, [`LspManager::ask_file`]).
 /// 관문(`agent_grant`) · 신뢰 · 경로 검사는 부른 쪽(`crate::code_tools`)이 마쳤다.
 #[derive(Debug, Clone)]
@@ -3004,6 +3010,7 @@ impl LspManager {
                 instances,
                 agent_docs,
                 next_agent,
+                agent_running,
                 ..
             } = &mut *state;
             // 창이 이 파일을 열었으면 그 문서의 인스턴스들(창이 고른 언어 — 설정 매핑을 따른 것), 아니면 경로로 고른 언어의 것.
@@ -3032,6 +3039,13 @@ impl LspManager {
             let Some((key, server)) = chosen else {
                 return Ok(FileAnswer::NoServer { language });
             };
+            let running = agent_running.entry(key.clone()).or_default();
+            if *running >= AGENT_REQUESTS_PER_SERVER {
+                return Err(RpcError::internal(format!(
+                    "the language server is busy: {AGENT_REQUESTS_PER_SERVER} agent requests are already running on {}",
+                    key.server
+                )));
+            }
             let Some(instance) = instances.get_mut(&key) else {
                 return Ok(FileAnswer::NoServer { language });
             };
@@ -3076,6 +3090,7 @@ impl LspManager {
                 }
             }
             agent_docs.insert(id.clone(), Arc::clone(&request.disk));
+            *agent_running.entry(key.clone()).or_default() += 1;
             let open = AgentOpen {
                 manager: self.clone(),
                 key,
@@ -3152,9 +3167,17 @@ impl LspManager {
             docs,
             instances,
             agent_docs,
+            agent_running,
             ..
         } = &mut *state;
         let leaving = agent_docs.remove(id);
+        // 세대와 상관없이 센 것은 돌려준다(그사이 서버가 다시 떠도).
+        if let Some(running) = agent_running.get_mut(key) {
+            *running = running.saturating_sub(1);
+            if *running == 0 {
+                agent_running.remove(key);
+            }
+        }
         let Some(instance) = instances
             .get_mut(key)
             .filter(|i| i.generation == generation)

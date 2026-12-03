@@ -2583,6 +2583,11 @@ export type CodeLocation = {
 	endColumn: number,
 	/**  The text of that line (first 240 characters). Only for files inside the project. */
 	preview: string | null,
+	/**
+	 *  The line text is withheld: the file is ignored (`.gitignore` etc.) or looks like a secret (`.env`, keys,
+	 *  credentials). The location itself is still given.
+	 */
+	previewHidden: boolean,
 };
 
 /**  Why the language server could not be asked. */
@@ -5419,8 +5424,10 @@ export type FindReferencesToolResult = {
 	server: string | null,
 	/**  One page of references, in path · line · column order. */
 	locations: CodeLocation[],
-	/**  All references the server returned (every page). */
+	/**  All references the server returned (every page), up to 10000. */
 	total: number,
+	/**  The server returned more than 10000 references; only the first 10000 (in the server's order) are paged. */
+	truncated: boolean,
 	/**  The `cursor` for the next page. `null` on the last page. */
 	nextCursor: string | null,
 	/**  Why the language server could not be asked (`locations` is then empty). */

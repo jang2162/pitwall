@@ -217,11 +217,11 @@
 | 툴 | 입력(`projectId` · `worktree?` 말고) | 결과 |
 |---|---|---|
 | `goto_definition` | `path`(절대 경로나 프로젝트 루트 기준 상대 경로 — 루트 안의 파일) · `line` · `column`(1 부터, 열은 UTF-16) | 답한 서버 `server`, 정의마다 경로 · `external` · 줄 · 열 · 끝 줄 · 끝 열 · 그 줄 미리보기, 예산을 넘으면 앞쪽만과 `truncated`, 물을 수 없으면 빈 목록과 `unavailable` |
-| `find_references` | 위와 같고 `includeDeclaration?`(기본 참) · `cursor?` · `limit?`(1~1000, 기본 100) | 위와 같은 위치의 한 쪽, 서버가 준 전체 수 `total`, `nextCursor` |
+| `find_references` | 위와 같고 `includeDeclaration?`(기본 참) · `cursor?` · `limit?`(1~1000, 기본 100) | 위와 같은 위치의 한 쪽, 서버가 준 전체 수 `total`(상한을 넘으면 `truncated`), `nextCursor` |
 
 - **창이 열지 않은 파일**(19-v1-plan Q4 ①): 그 파일을 맡을 서버가 떠 있으면 Host 가 디스크에서 읽어 `didOpen` 하고 묻고 `didClose` 한다(답 · 오류 · 취소 어느 끝에서도). 창이 연 파일이면 그 문서의 웹뷰 버전(미저장 편집 기준)으로 묻고 겹쳐 열지 않는다 — 묻는 동안 창이 같은 파일을 열면 창의 문서가 서버 텍스트의 주인이 되고, 묻는 동안 창이 그 문서를 닫아도 서버에서는 닫히지 않는다. 맡을 서버는 창이 그 파일을 열었으면 그 문서의 서버들, 아니면 경로로 고른 언어(`pw_lang` 의 Linguist 단계와 확장의 확장자 — 설정 매핑 · `.gitattributes` 는 보지 않는다, `symbol_search` 색인과 같은 규칙)의 서버 정의와 작업 공간 루트로 찾은 인스턴스다. 떠 있는 서버가 없으면(창이 없다 · 그 언어의 파일을 연 적이 없다 · 뜨는 중) 빈 결과와 `unavailable`(`reason: "noServer"`), 미신뢰면 `reason: "untrusted"` 다. 위치가 묻는 글 밖이면 invalid params 이고 서버에 아무것도 열지 않는다
-- **결과 위치**: 프로젝트 루트(워크트리면 그 안) 안이면 그 루트 기준 상대 경로(`/` 구분), 밖(표준 라이브러리 · 의존성)이면 절대 경로(파일이 아니면 서버의 URI)와 `external: true`. 미리보기(줄의 앞 240 글자)는 루트 안 파일만 단다 — 물은 파일은 물은 글에서. 차례는 경로 · 줄 · 열이고 같은 위치는 하나로 친다
-- **쪽 · 응답 크기**: `find_references` 의 커서는 불투명 글이고 안에 다음 쪽의 시작 자리가 든다 — 쪽마다 서버에 다시 묻는다. 둘 다 결과 JSON 192 KiB(`pw_lsp::tools::RESPONSE_BUDGET`) 안에서 끊는다(첫 위치는 늘 싣는다)
+- **결과 위치**: 프로젝트 루트(워크트리면 그 안) 안이면 그 루트 기준 상대 경로(`/` 구분), 밖(표준 라이브러리 · 의존성)이면 절대 경로(파일이 아니면 서버의 URI)와 `external: true`. 미리보기(줄의 앞 240 글자)는 루트 안 파일만 단다 — 물은 파일은 물은 글에서. **에이전트에게 내용을 내보내면 안 되는 파일 — 무시된 파일(검색 · 목록과 같은 ignore 판정)과 비밀 파일 이름(`.env` · `.env.*`(`.example` · `.sample` · `.template` 은 예외) · 키 · 자격 증명 파일 — 은 위치만 주고 줄은 싣지 않는다(`previewHidden: true`).** 판정은 `pw_fs::agent::hidden` 하나이고 목록은 그 파일의 상수다 — 에이전트에게 파일 내용을 내보내는 자리는 모두 이것을 부른다. 원격 체크아웃에서도 그 머신 Host 의 파일 · 규칙으로 판정한다(19-v1-plan V1-24 리뷰 F1). 차례는 경로 · 줄 · 열이고 같은 위치는 하나로 친다
+- **쪽 · 응답 크기**: `find_references` 의 커서는 불투명 글이고 안에 다음 쪽의 시작 자리가 든다 — 쪽마다 서버에 다시 묻는다. 둘 다 결과 JSON 192 KiB(`pw_lsp::tools::RESPONSE_BUDGET`) 안에서 끊는다(첫 위치는 늘 싣는다). 서버의 답은 `goto_definition` 이 2000 개(`LOCATIONS_LIMIT`), `find_references` 가 10000 개(`REFERENCES_TOTAL_LIMIT`)까지 서버가 준 차례로 다루고 넘으면 `truncated` 다. 한 서버에 에이전트 요청은 4 개까지(`AGENT_REQUESTS_PER_SERVER` — 그 서버는 사람의 편집기와 함께 쓴다), 넘으면 「바쁨」(`the language server is busy: …`)
 
 ### 외부 도구
 | 툴 | 설명 | 권한 |

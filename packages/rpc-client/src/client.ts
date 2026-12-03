@@ -112,9 +112,11 @@ export class RpcCallError extends Error {
 /**
  * Host 의 「바쁨」 사유 문구. crates/pw-fs: `search.files` 는 `file search is busy: …`, `search.text` 는 `search is busy: …`.
  * crates/pw-index: `index.symbols.search` · `index.file.symbols` 는 `the symbol index is busy: …`. crates/pw-fs 의 조각 쓰기
- * `fs.writeChunk` 는 `chunked write is busy: …`(열린 모음 수 상한).
+ * `fs.writeChunk` 는 `chunked write is busy: …`(열린 모음 수 상한). crates/pw-lsp 의 에이전트 위치 툴(`lsp.tool.gotoDefinition` ·
+ * `lsp.tool.findReferences`)은 `the language server is busy: …`(서버마다 에이전트 요청 수 상한).
  */
-const BUSY_DETAIL = /^(?:(?:file )?search|the symbol index|chunked write) is busy\b/;
+const BUSY_DETAIL =
+  /^(?:(?:file )?search|the symbol index|chunked write|the language server) is busy\b/;
 
 /**
  * Host 가 동시 상한에 걸려 요청을 거절했다(「바쁨」, `search.files` · `search.text` · `index.symbols.search` · `index.file.symbols` ·

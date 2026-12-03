@@ -95,7 +95,7 @@ async fn a_definition_comes_back_one_based_from_a_file_no_window_opened() {
             "server": "rust-analyzer",
             "locations": [{
                 "path": "src/lib.rs", "external": false, "line": 2, "column": 8,
-                "endLine": 2, "endColumn": 14, "preview": "pub fn helper() {}",
+                "endLine": 2, "endColumn": 14, "preview": "pub fn helper() {}", "previewHidden": false,
             }],
             "truncated": false,
             "unavailable": null,
@@ -186,11 +186,11 @@ async fn a_file_open_in_a_window_is_asked_with_its_unsaved_text() {
         json!([
             {
                 "path": "src/main.rs", "external": false, "line": 2, "column": 10,
-                "endLine": 2, "endColumn": 16, "preview": "/*a*/    helper();",
+                "endLine": 2, "endColumn": 16, "preview": "/*a*/    helper();", "previewHidden": false,
             },
             {
                 "path": outside_real.display().to_string(), "external": true, "line": 1, "column": 12,
-                "endLine": 1, "endColumn": 15, "preview": null,
+                "endLine": 1, "endColumn": 15, "preview": null, "previewHidden": false,
             },
         ]),
         "{got}"
@@ -556,4 +556,305 @@ async fn a_window_opening_or_closing_the_file_meanwhile_keeps_one_open_on_the_se
         "{:?}",
         opens_and_closes(&record, &file_uri)
     );
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.com",
+            "-c",
+            "init.defaultBranch=main",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+}
+
+/// 정의 답 하나(파일 `path` 의 0 줄).
+fn at_line0(path: &Path) -> Value {
+    json!({ "uri": uri(path), "range": range(0, 0, 3) })
+}
+
+/// 리뷰 F1(판정 2026-12-03): 서버가 `.env` · 무시된 파일 · 키 파일을 가리켜도 위치는 돌려주되 그 줄은 싣지 않고 `previewHidden`
+/// 이다(`pw_fs::agent::hidden`). 예외(`.env.example`)와 보통 파일은 미리보기가 그대로다. 워크트리(원격 체크아웃도 그 머신 Host 에서
+/// 워크트리 루트로 같은 길을 탄다)의 같은 파일도 그 워크트리의 규칙으로 숨긴다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ignored_and_secret_files_give_the_location_without_the_line() {
+    let env = Env::new(EnvOptions::default());
+    let files = [
+        (".env", "API_TOKEN=supersecret123\n"),
+        (".env.example", "API_TOKEN=\n"),
+        ("target/gen.rs", "GENERATED_SECRET\n"),
+        ("keys/server.pem", "-----BEGIN PRIVATE KEY-----\n"),
+        ("src/lib.rs", "pub fn shown() {}\n"),
+    ];
+    for (rel, text) in files {
+        env.file(rel, text);
+    }
+    env.file(".gitignore", "target/\n");
+    git(&env.root, &["init", "-q"]);
+    git(&env.root, &["add", "."]);
+    git(&env.root, &["commit", "-q", "-m", "init"]);
+    git(&env.root, &["worktree", "add", "-q", ".worktrees/w"]);
+    let top = std::fs::canonicalize(env.root.join(".worktrees/w")).unwrap();
+    // 워크트리에는 커밋된 것만 있다 — 무시된 파일 · `.env` 를 그쪽에도 둔다.
+    for (rel, text) in files {
+        let path = top.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let mut reply = Vec::new();
+    for base in [&env.root, &top] {
+        for (rel, _) in files {
+            reply.push(at_line0(&base.join(rel)));
+        }
+    }
+    env.fake(
+        "rust-analyzer",
+        Scenario {
+            capabilities: caps(),
+            ..Scenario::default()
+        }
+        .reply("textDocument/definition", Reply::result(json!(reply))),
+    );
+    let (_win, _doc) = window_with_server(&env, "fn main() {}\n").await;
+    let mut wt = env.window();
+    wt.call(
+        "lsp.document.open",
+        json!({
+            "projectId": env.id, "worktree": top, "path": top.join("src/main.rs"),
+            "language": "Rust", "version": 0, "text": "fn main() {}\n",
+        }),
+    )
+    .await
+    .unwrap();
+    std::fs::write(top.join("src/main.rs"), "fn main() {}\n").unwrap();
+    let mut agent = agent(&env);
+    for worktree in [Value::Null, json!(top)] {
+        let got = agent
+            .call(
+                DEFINITION,
+                json!({ "projectId": env.id, "worktree": worktree, "path": "src/main.rs", "line": 1, "column": 4 }),
+            )
+            .await
+            .unwrap();
+        let by_path: std::collections::BTreeMap<String, (Value, Value)> = got["locations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|l| l["external"] == false)
+            .map(|l| {
+                (
+                    l["path"].as_str().unwrap().to_owned(),
+                    (l["preview"].clone(), l["previewHidden"].clone()),
+                )
+            })
+            .collect();
+        let hidden = (Value::Null, json!(true));
+        assert_eq!(by_path[".env"], hidden, "{worktree}: {got}");
+        assert_eq!(by_path["target/gen.rs"], hidden, "{worktree}: {got}");
+        assert_eq!(by_path["keys/server.pem"], hidden, "{worktree}: {got}");
+        assert_eq!(
+            by_path[".env.example"],
+            (json!("API_TOKEN="), json!(false)),
+            "{worktree}: {got}"
+        );
+        assert_eq!(
+            by_path["src/lib.rs"],
+            (json!("pub fn shown() {}"), json!(false)),
+            "{worktree}: {got}"
+        );
+        assert!(!got.to_string().contains("supersecret123"), "{got}");
+        assert!(!got.to_string().contains("GENERATED_SECRET"), "{got}");
+    }
+}
+
+/// 리뷰 권고 4: 한 서버에 에이전트 요청은 [`AGENT_REQUESTS_PER_SERVER`] 개까지 — 넘는 요청은 「바쁨」 이고, 앞 요청이 끝나면 다시
+/// 받는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn agent_requests_over_the_limit_on_one_server_are_busy() {
+    use pw_lsp::manager::AGENT_REQUESTS_PER_SERVER;
+    let env = Env::new(EnvOptions::default());
+    let record = env.fake(
+        "rust-analyzer",
+        Scenario {
+            capabilities: caps(),
+            ..Scenario::default()
+        }
+        .reply(
+            "textDocument/definition",
+            Reply::result(json!([])).delayed(1500),
+        ),
+    );
+    let (_win, _doc) = window_with_server(&env, "fn main() {}\n").await;
+    let ask = json!({ "projectId": env.id, "path": "src/main.rs", "line": 1, "column": 1 });
+    let mut agents: Vec<Conn> = (0..AGENT_REQUESTS_PER_SERVER)
+        .map(|_| agent(&env))
+        .collect();
+    let ids: Vec<i64> = agents
+        .iter_mut()
+        .map(|a| a.send(DEFINITION, ask.clone()))
+        .collect();
+    assert!(
+        eventually(Duration::from_secs(10), || {
+            sent(&record, "textDocument/definition").len() >= AGENT_REQUESTS_PER_SERVER
+        })
+        .await
+    );
+    let mut extra = agent(&env);
+    let e = extra.call(DEFINITION, ask.clone()).await.unwrap_err();
+    assert_eq!(e.code, code::INTERNAL_ERROR, "{e:?}");
+    assert!(
+        e.data
+            .as_ref()
+            .and_then(Value::as_str)
+            .is_some_and(|d| d.starts_with("the language server is busy")),
+        "{e:?}"
+    );
+    for (a, id) in agents.iter_mut().zip(ids) {
+        a.response(id).await.unwrap();
+    }
+    extra.call(DEFINITION, ask).await.unwrap();
+}
+
+/// 리뷰 권고 5(R4): 창 둘(A · B)과 에이전트가 한 파일을 함께 쥐고 서버 텍스트의 주인(B)이 닫으면, 주인은 에이전트의 디스크 글이
+/// 아니라 남은 창 A 의 미저장 글이 된다 — 서버 텍스트가 A 의 글로 바뀐다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn when_the_owner_closes_a_remaining_window_wins_over_the_agent() {
+    let env = Env::new(EnvOptions::default());
+    let file = env.file("src/f.rs", "fn f() {} // disk\n");
+    let record = env.fake(
+        "rust-analyzer",
+        Scenario {
+            capabilities: caps(),
+            ..Scenario::default()
+        }
+        .reply(
+            "textDocument/definition",
+            Reply::result(json!([])).delayed(800),
+        ),
+    );
+    let (_win, _doc) = window_with_server(&env, "fn main() {}\n").await;
+    let a_text = "fn f() {} // A unsaved\n";
+    let mut a = env.window();
+    a.open(&env, &file, "Rust", a_text).await;
+    let mut b = env.window();
+    let b_doc = b
+        .open(&env, &file, "Rust", "fn f() {} // B unsaved\n")
+        .await;
+    let mut agent = agent(&env);
+    let id = agent.send(
+        DEFINITION,
+        json!({ "projectId": env.id, "path": "src/f.rs", "line": 1, "column": 1 }),
+    );
+    assert!(
+        eventually(Duration::from_secs(10), || {
+            !sent(&record, "textDocument/definition").is_empty()
+        })
+        .await
+    );
+    b.call("lsp.document.close", json!({ "docId": b_doc["docId"] }))
+        .await
+        .unwrap();
+    agent.response(id).await.unwrap();
+    let file_uri = uri(&std::fs::canonicalize(&file).unwrap());
+    assert!(
+        eventually(Duration::from_secs(10), || {
+            sent(&record, "textDocument/didChange")
+                .iter()
+                .rev()
+                .find(|m| m["params"]["textDocument"]["uri"] == file_uri)
+                .is_some_and(|m| m["params"]["contentChanges"][0]["text"] == a_text)
+        })
+        .await,
+        "{:?}",
+        sent(&record, "textDocument/didChange")
+    );
+    assert_eq!(opens_and_closes(&record, &file_uri), (1, 0));
+}
+
+/// 리뷰 권고 7(R7 · R8): 정의가 `LOCATIONS_LIMIT` 을 넘으면 앞쪽만 다루고 `truncated`, 같은 위치는 하나로 친다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn definitions_are_capped_and_deduplicated() {
+    use pw_lsp::navigation::LOCATIONS_LIMIT;
+    let env = Env::new(EnvOptions::default());
+    // 파일이 아닌 URI(미리보기 없음). 정렬하면 `x:0` · `x:1` · `x:10` … 차례다.
+    let many: Vec<Value> = (0..LOCATIONS_LIMIT + 500)
+        .map(|i| json!({ "uri": format!("x:{i}"), "range": range(0, 0, 1) }))
+        .collect();
+    let dup = env.file("src/lib.rs", "pub fn d() {}\n");
+    env.fake(
+        "rust-analyzer",
+        Scenario {
+            capabilities: caps(),
+            ..Scenario::default()
+        }
+        .reply("textDocument/definition", Reply::result(json!(many)))
+        .reply(
+            "textDocument/references",
+            Reply::result(json!([at_line0(&dup), at_line0(&dup), at_line0(&dup)])),
+        ),
+    );
+    let (_win, _doc) = window_with_server(&env, "fn main() {}\n").await;
+    let mut agent = agent(&env);
+    let ask = json!({ "projectId": env.id, "path": "src/main.rs", "line": 1, "column": 1 });
+    let got = agent.call(DEFINITION, ask.clone()).await.unwrap();
+    // 상한은 정렬 전에 서버가 준 차례로 자른다 — `x:2000` 부터는 다뤄지지 않는다(정렬하면 `x:2…` 이 예산 안 앞쪽에 들어온다).
+    let paths: Vec<u64> = got["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["path"].as_str().unwrap()[2..].parse().unwrap())
+        .collect();
+    assert!(!paths.is_empty());
+    assert!(
+        paths.iter().all(|&n| n < LOCATIONS_LIMIT as u64),
+        "{:?}",
+        paths
+            .iter()
+            .filter(|&&n| n >= LOCATIONS_LIMIT as u64)
+            .collect::<Vec<_>>()
+    );
+    assert!(paths.contains(&2), "{paths:?}");
+    assert_eq!(got["truncated"], true);
+    let got = agent.call(REFERENCES, ask).await.unwrap();
+    assert_eq!(got["locations"].as_array().unwrap().len(), 1, "{got}");
+    assert_eq!(got["total"], 1);
+}
+
+/// 리뷰 권고 2: 사용처는 서버가 준 전체 가운데 [`REFERENCES_TOTAL_LIMIT`] 까지만 다루고 `truncated` 를 단다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn references_over_the_total_limit_are_truncated() {
+    use pw_lsp::code_tools::REFERENCES_TOTAL_LIMIT;
+    let env = Env::new(EnvOptions::default());
+    let many: Vec<Value> = (0..REFERENCES_TOTAL_LIMIT + 1)
+        .map(|i| json!({ "uri": format!("x:{i}"), "range": range(0, 0, 1) }))
+        .collect();
+    env.fake(
+        "rust-analyzer",
+        Scenario {
+            capabilities: caps(),
+            ..Scenario::default()
+        }
+        .reply("textDocument/references", Reply::result(json!(many))),
+    );
+    let (_win, _doc) = window_with_server(&env, "fn main() {}\n").await;
+    let mut agent = agent(&env);
+    let got = agent
+        .call(
+            REFERENCES,
+            json!({ "projectId": env.id, "path": "src/main.rs", "line": 1, "column": 1, "limit": 5 }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(got["total"], REFERENCES_TOTAL_LIMIT);
+    assert_eq!(got["truncated"], true);
+    assert_eq!(got["locations"].as_array().unwrap().len(), 5);
 }

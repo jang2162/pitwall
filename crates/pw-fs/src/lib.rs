@@ -14,6 +14,7 @@
 //! - [`watch`]: 파일 감시(M1-06) — `fs.watch` 스트림과 `fs.changed` 이벤트.
 //! - [`index`]: 파일 목록 인덱스와 퍼지 매칭 `search.files`(M1-12).
 
+pub mod agent;
 pub mod bytes;
 pub mod chunks;
 pub mod handle;

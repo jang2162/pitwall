@@ -455,6 +455,16 @@ describe("isBusyError", () => {
     expect(isBusyError(error)).toBe(true);
   });
 
+  it("tells a language server refusing more agent requests as busy", () => {
+    // crates/pw-lsp 의 `LspManager::ask_file` 이 보내는 사유(`lsp.tool.gotoDefinition` · `lsp.tool.findReferences`).
+    const error = new RpcCallError({
+      code: ERROR_CODE.INTERNAL_ERROR,
+      message: "internal error",
+      data: "the language server is busy: 4 agent requests are already running on rust-analyzer",
+    });
+    expect(isBusyError(error)).toBe(true);
+  });
+
   it("tells a chunked write refused for too many open uploads as busy", () => {
     // crates/pw-fs 의 `fs.writeChunk`(chunks.rs `busy`)가 보내는 사유.
     const error = new RpcCallError({

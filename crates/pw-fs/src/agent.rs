@@ -1,0 +1,223 @@
+//! 에이전트에게 파일 내용을 내보내도 되는가(19-v1-plan V1-24 리뷰 F1 — 코디네이터 판정 2026-12-03).
+//!
+//! **에이전트에게 파일 내용(줄 · 미리보기 · 일치한 글)을 내보내는 자리는 모두 [`hidden`] 이나 [`AgentFiles::hidden`] 을 부른다.**
+//! 판정이 여러 벌이면 한쪽만 고쳐져 조용히 갈라진다. 지금 부르는 자리: `pw_lsp::code_tools`(`goto_definition` ·
+//! `find_references` 의 줄 미리보기). 원격 체크아웃에서도 툴은 그 머신의 Host 에서 돌므로 그 머신의 파일 · ignore 규칙으로
+//! 판정한다.
+//!
+//! 숨기는 것(위에서부터 먼저 걸린 까닭):
+//! 1. **루트 밖** — 링크를 따르고 정규화한 실제 경로가 루트 아래가 아니다. 풀 수 없는 경로(없는 파일)도 숨긴다(fail-closed).
+//! 2. **무시됨** — 검색 · 목록 · 감시와 같은 ignore 판정(`crate::ignore_rules` — `.ignore` · `.gitignore` · `info/exclude` ·
+//!    전역 gitignore). 무시된 폴더 아래의 파일도 숨긴다.
+//! 3. **비밀 파일 이름** — [`SECRET_FILE_NAMES`] · [`SECRET_FILE_PREFIXES`] · [`SECRET_FILE_SUFFIXES`] 의 꼴(파일 이름만 본다, 대소문자
+//!    무시). 예외는 [`SECRET_FILE_EXCEPTIONS`]. 경로 조각을 `pw_core::secret` 의 단어로 쪼개 보지 않는다(오탐이 크다 — 판정).
+//!    목록은 `docs/design/05-mcp.md` 「코드 인텔리전스」 가 이 파일을 가리킨다.
+
+use std::path::{Path, PathBuf};
+
+use crate::ignore_rules::IgnoreRules;
+use crate::scope::Roots;
+
+/// 이름이 통째로 이것이면 비밀 파일(소문자로 견준다).
+pub const SECRET_FILE_NAMES: &[&str] = &[
+    ".env",
+    ".npmrc",
+    ".pypirc",
+    ".netrc",
+    ".pgpass",
+    "credentials",
+    "credentials.json",
+];
+
+/// 이름이 이것으로 시작하면 비밀 파일(`.env.local` · `id_rsa` · `id_rsa_work` 등).
+pub const SECRET_FILE_PREFIXES: &[&str] = &[".env.", "id_rsa", "id_ecdsa", "id_ed25519"];
+
+/// 이름이 이것으로 끝나면 비밀 파일.
+pub const SECRET_FILE_SUFFIXES: &[&str] = &[".pem", ".key", ".p12", ".pfx", ".keystore", ".jks"];
+
+/// 위의 꼴에 맞아도 비밀 파일이 아닌 것 — 통째 이름(`.env.example` 등)과 끝(`.pub` — 공개 키).
+pub const SECRET_FILE_EXCEPTIONS: &[&str] = &[".env.example", ".env.sample", ".env.template"];
+const PUBLIC_KEY_SUFFIX: &str = ".pub";
+
+/// 숨기는 까닭.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HiddenReason {
+    /// 루트 밖이거나 실제 경로를 풀 수 없다.
+    OutsideRoot,
+    /// ignore 규칙이 무시한다.
+    Ignored,
+    /// 비밀 파일 이름이다.
+    SecretName,
+}
+
+/// 파일 이름이 비밀 파일 꼴인가(머리 주석 3).
+pub fn is_secret_file_name(name: &str) -> bool {
+    let name = name.to_lowercase();
+    if SECRET_FILE_EXCEPTIONS.contains(&name.as_str()) {
+        return false;
+    }
+    if SECRET_FILE_NAMES.contains(&name.as_str())
+        || SECRET_FILE_SUFFIXES.iter().any(|s| name.ends_with(s))
+    {
+        return true;
+    }
+    // `.pub` 예외는 SSH 키(`id_*`)에만 — 공개 키다.
+    SECRET_FILE_PREFIXES.iter().any(|p| name.starts_with(p))
+        && !(name.starts_with("id_") && name.ends_with(PUBLIC_KEY_SUFFIX))
+}
+
+/// 루트 하나에 대해 여러 파일을 판정한다(ignore 규칙을 폴더마다 한 번 읽는다). 디스크를 읽으니 막히는 자리에서 부른다.
+pub struct AgentFiles {
+    root: Option<PathBuf>,
+    rules: IgnoreRules,
+}
+
+impl AgentFiles {
+    /// `root` 는 프로젝트(워크트리면 그 안의 프로젝트) 루트. 실제 경로로 푼다 — 풀 수 없으면 모든 파일을 숨긴다.
+    pub fn new(root: &Path) -> Self {
+        let root = real(root);
+        let rules = IgnoreRules::new(Roots::new(root.clone()));
+        Self { root, rules }
+    }
+
+    /// `path` 의 내용을 에이전트에게 내보내면 안 되는 까닭. 내보내도 되면 `None`.
+    pub fn hidden(&self, path: &Path) -> Option<HiddenReason> {
+        let (Some(root), Some(path)) = (&self.root, real(path)) else {
+            return Some(HiddenReason::OutsideRoot);
+        };
+        let Ok(rel) = path.strip_prefix(root) else {
+            return Some(HiddenReason::OutsideRoot);
+        };
+        // 루트 아래 폴더부터 차례로 — 무시된 폴더 아래는 그 안의 규칙과 상관없이 무시된다(걷기가 그 폴더에 들어가지 않는 것과 같다).
+        let mut at = root.clone();
+        let parts: Vec<_> = rel.components().collect();
+        for (n, part) in parts.iter().enumerate() {
+            at.push(part);
+            let is_dir = n + 1 < parts.len() || at.is_dir();
+            if self.rules.ignored(&at, is_dir) {
+                return Some(HiddenReason::Ignored);
+            }
+        }
+        let name = path.file_name()?.to_string_lossy();
+        is_secret_file_name(&name).then_some(HiddenReason::SecretName)
+    }
+}
+
+/// [`AgentFiles::hidden`] 한 번.
+pub fn hidden(root: &Path, path: &Path) -> Option<HiddenReason> {
+    AgentFiles::new(root).hidden(path)
+}
+
+fn real(path: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(path)
+        .ok()
+        .map(pw_core::registry::path::simplify)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn secret_file_names_and_their_exceptions() {
+        for secret in [
+            ".env",
+            ".ENV",
+            ".env.local",
+            ".env.production",
+            "server.pem",
+            "tls.key",
+            "cert.p12",
+            "cert.pfx",
+            "id_rsa",
+            "id_rsa_work",
+            "id_ecdsa",
+            "id_ed25519",
+            "id_ed25519_sk",
+            ".npmrc",
+            ".pypirc",
+            ".netrc",
+            ".pgpass",
+            "credentials",
+            "credentials.json",
+            "release.keystore",
+            "debug.jks",
+        ] {
+            assert!(is_secret_file_name(secret), "{secret}");
+        }
+        for plain in [
+            ".env.example",
+            ".env.sample",
+            ".env.template",
+            "id_rsa.pub",
+            "id_ed25519.pub",
+            "keymap.rs",
+            "env.rs",
+            "my.env",
+            "secret_handler.rs",
+            "token.ts",
+            "credentials.rs",
+            "monkey.txt",
+        ] {
+            assert!(!is_secret_file_name(plain), "{plain}");
+        }
+    }
+
+    #[test]
+    fn outside_ignored_and_secret_files_are_hidden() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = fs::canonicalize(tmp.path()).unwrap();
+        let root = base.join("p");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::create_dir_all(root.join("target/debug")).unwrap();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".gitignore"), "target/\n*.log\n").unwrap();
+        for f in [
+            "src/lib.rs",
+            "target/debug/out.rs",
+            "x.log",
+            ".env",
+            ".env.example",
+        ] {
+            fs::write(root.join(f), "x").unwrap();
+        }
+        fs::write(base.join("elsewhere.rs"), "x").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(base.join("elsewhere.rs"), root.join("src/link.rs")).unwrap();
+
+        let files = AgentFiles::new(&root);
+        assert_eq!(files.hidden(&root.join("src/lib.rs")), None);
+        assert_eq!(files.hidden(&root.join(".env.example")), None);
+        assert_eq!(
+            files.hidden(&root.join(".env")),
+            Some(HiddenReason::SecretName)
+        );
+        assert_eq!(
+            files.hidden(&root.join("target/debug/out.rs")),
+            Some(HiddenReason::Ignored)
+        );
+        assert_eq!(
+            files.hidden(&root.join("x.log")),
+            Some(HiddenReason::Ignored)
+        );
+        assert_eq!(
+            files.hidden(&base.join("elsewhere.rs")),
+            Some(HiddenReason::OutsideRoot)
+        );
+        assert_eq!(
+            files.hidden(&root.join("src/none.rs")),
+            Some(HiddenReason::OutsideRoot)
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            files.hidden(&root.join("src/link.rs")),
+            Some(HiddenReason::OutsideRoot)
+        );
+        assert_eq!(
+            hidden(&root, &root.join(".env")),
+            Some(HiddenReason::SecretName)
+        );
+    }
+}

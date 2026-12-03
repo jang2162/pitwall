@@ -40921,6 +40921,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "previewHidden": {
+                "description": "The line text is withheld: the file is ignored (`.gitignore` etc.) or looks like a secret (`.env`, keys,\ncredentials). The location itself is still given.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -40930,7 +40934,8 @@
               "column",
               "endLine",
               "endColumn",
-              "preview"
+              "preview",
+              "previewHidden"
             ],
             "type": "object"
           },
@@ -40990,10 +40995,14 @@
             ]
           },
           "total": {
-            "description": "All references the server returned (every page).",
+            "description": "All references the server returned (every page), up to 10000.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "truncated": {
+            "description": "The server returned more than 10000 references; only the first 10000 (in the server's order) are paged.",
+            "type": "boolean"
           },
           "unavailable": {
             "anyOf": [
@@ -41011,6 +41020,7 @@
           "server",
           "locations",
           "total",
+          "truncated",
           "nextCursor",
           "unavailable"
         ],
@@ -41102,6 +41112,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "previewHidden": {
+                "description": "The line text is withheld: the file is ignored (`.gitignore` etc.) or looks like a secret (`.env`, keys,\ncredentials). The location itself is still given.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -41111,7 +41125,8 @@
               "column",
               "endLine",
               "endColumn",
-              "preview"
+              "preview",
+              "previewHidden"
             ],
             "type": "object"
           },

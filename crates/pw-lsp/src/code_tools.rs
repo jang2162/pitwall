@@ -18,7 +18,7 @@
 //! - **다른 머신**: 툴 입력은 `worktree` 를 받으므로 세션이 `checkout` 을 풀어 그 머신의 Host 로 보낸다(05 「체크아웃」) — 이
 //!   모듈은 그 머신 Host 에서 그 머신의 창이 띄운 서버에 묻는다.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -39,6 +39,9 @@ use crate::uri::uri_path;
 
 /// `find_references` 의 `limit` 상한.
 pub const REFERENCES_LIMIT: u32 = 1000;
+/// `find_references` 가 서버의 답에서 다루는 위치 수의 상한(쪽의 `limit` 과 별개 — 서버가 준 전체를 쪽마다 처리하는 비용을
+/// 묶는다, 리뷰 권고 2). 넘으면 서버가 준 차례로 앞쪽만 다루고 `truncated`.
+pub const REFERENCES_TOTAL_LIMIT: usize = 10_000;
 
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
@@ -104,6 +107,9 @@ pub struct CodeLocation {
     pub end_column: u32,
     /// The text of that line (first 240 characters). Only for files inside the project.
     pub preview: Option<String>,
+    /// The line text is withheld: the file is ignored (`.gitignore` etc.) or looks like a secret (`.env`, keys,
+    /// credentials). The location itself is still given.
+    pub preview_hidden: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -126,8 +132,10 @@ pub struct FindReferencesToolResult {
     pub server: Option<String>,
     /// One page of references, in path · line · column order.
     pub locations: Vec<CodeLocation>,
-    /// All references the server returned (every page).
+    /// All references the server returned (every page), up to 10000.
     pub total: u32,
+    /// The server returned more than 10000 references; only the first 10000 (in the server's order) are paged.
+    pub truncated: bool,
     /// The `cursor` for the next page. `null` on the last page.
     pub next_cursor: Option<String>,
     /// Why the language server could not be asked (`locations` is then empty).
@@ -224,6 +232,10 @@ enum Located {
         locations: Vec<Pending>,
         /// 물은 파일의 실제 경로와 물은 글(그 파일의 미리보기는 이 글에서).
         asked: (PathBuf, Arc<DocText>),
+        /// 프로젝트 루트(워크트리면 그 안)의 실제 경로 — 미리보기를 숨길지 판정한다.
+        root: PathBuf,
+        /// 서버의 답이 `cap` 을 넘어 앞쪽만 다뤘다.
+        capped: bool,
     },
 }
 
@@ -263,6 +275,7 @@ async fn locate(
     feature: LspFeature,
     method: &str,
     extra: Option<Value>,
+    cap: usize,
 ) -> Result<Located, RpcError> {
     if at.line == 0 || at.column == 0 {
         return Err(RpcError::invalid_params("`line` and `column` start at 1"));
@@ -322,46 +335,57 @@ async fn locate(
             uri,
         } => (result, server, text, uri),
     };
-    let mut locations: Vec<Pending> = raw_locations(&result)
-        .into_iter()
-        .map(|(target, start, end)| {
-            let (real, path) = place(&root, &target);
-            let real = if target == uri {
-                Some(file.clone())
-            } else {
-                real
+    // 경로 풀기(`real_path` — 위치마다 시스템 호출)와 정렬은 막히는 쪽에서(리뷰 권고 2).
+    let (locations, capped, root, file) = blocking(move || {
+        let mut raw = raw_locations(&result);
+        let capped = raw.len() > cap;
+        raw.truncate(cap);
+        let mut locations: Vec<Pending> = raw
+            .into_iter()
+            .map(|(target, start, end)| {
+                let (real, path) = place(&root, &target);
+                let real = if target == uri {
+                    Some(file.clone())
+                } else {
+                    real
+                };
+                Pending {
+                    location: CodeLocation {
+                        external: path.is_none(),
+                        path: path.unwrap_or_else(|| display(&target)),
+                        // 서버는 0 부터 — 툴은 1 부터.
+                        line: start.line + 1,
+                        column: start.character + 1,
+                        end_line: end.line + 1,
+                        end_column: end.character + 1,
+                        preview: None,
+                        preview_hidden: false,
+                    },
+                    real,
+                }
+            })
+            .collect();
+        locations.sort_by(|a, b| {
+            let key = |p: &Pending| {
+                (
+                    p.location.external,
+                    p.location.path.clone(),
+                    p.location.line,
+                    p.location.column,
+                )
             };
-            Pending {
-                location: CodeLocation {
-                    external: path.is_none(),
-                    path: path.unwrap_or_else(|| display(&target)),
-                    // 서버는 0 부터 — 툴은 1 부터.
-                    line: start.line + 1,
-                    column: start.character + 1,
-                    end_line: end.line + 1,
-                    end_column: end.character + 1,
-                    preview: None,
-                },
-                real,
-            }
-        })
-        .collect();
-    locations.sort_by(|a, b| {
-        let key = |p: &Pending| {
-            (
-                p.location.external,
-                p.location.path.clone(),
-                p.location.line,
-                p.location.column,
-            )
-        };
-        key(a).cmp(&key(b))
-    });
-    locations.dedup_by(|a, b| a.location == b.location);
+            key(a).cmp(&key(b))
+        });
+        locations.dedup_by(|a, b| a.location == b.location);
+        Ok((locations, capped, root, file))
+    })
+    .await?;
     Ok(Located::Found {
         server,
         locations,
         asked: (file, text),
+        root,
+        capped,
     })
 }
 
@@ -429,35 +453,50 @@ fn display(uri: &str) -> String {
         .map_or_else(|| uri.to_owned(), |p| p.display().to_string())
 }
 
-/// 위치들에 줄 미리보기를 단다 — 물은 파일은 물은 글에서, 루트 안 다른 파일은 디스크에서.
+/// 위치들에 줄 미리보기를 단다 — 물은 파일은 물은 글에서, 루트 안 다른 파일은 디스크에서. 에이전트에게 내용을 내보내면 안 되는
+/// 파일(무시됨 · 비밀 파일 이름 — `pw_fs::agent::hidden`, 리뷰 F1)은 줄을 싣지 않고 `previewHidden` 만 단다. 원격 체크아웃에서도
+/// 이 함수는 그 머신의 Host 에서 돈다 — 그 머신의 파일 · ignore 규칙으로 판정한다.
 async fn with_previews(
     pending: Vec<Pending>,
     (asked, text): &(PathBuf, Arc<DocText>),
+    root: &Path,
 ) -> Vec<CodeLocation> {
     let mut wanted: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
     for p in &pending {
-        if let Some(real) = &p.real
-            && real != asked
-        {
+        if let Some(real) = &p.real {
             wanted
                 .entry(real.clone())
                 .or_default()
                 .push(p.location.line as usize - 1);
         }
     }
-    let previews = tokio::task::spawn_blocking(move || read_previews(wanted))
-        .await
-        .unwrap_or_default();
+    let (asked_path, root) = (asked.clone(), root.to_path_buf());
+    let (hidden, previews) = tokio::task::spawn_blocking(move || {
+        let files = pw_fs::agent::AgentFiles::new(&root);
+        let hidden: HashSet<PathBuf> = wanted
+            .keys()
+            .filter(|path| files.hidden(path).is_some())
+            .cloned()
+            .collect();
+        // 물은 파일은 창의 글일 수 있어 디스크에서 읽지 않는다(아래에서 물은 글로).
+        wanted.retain(|path, _| !hidden.contains(path) && *path != asked_path);
+        (hidden, read_previews(wanted))
+    })
+    .await
+    .unwrap_or_default();
     let asked_lines = split_lines(text.as_str());
     pending
         .into_iter()
         .map(|Pending { real, mut location }| {
             let line = location.line as usize - 1;
-            location.preview = match &real {
-                Some(real) if real == asked => asked_lines.get(line).map(|l| preview(l)),
-                Some(real) => previews.get(&(real.clone(), line)).cloned(),
-                None => None,
-            };
+            match &real {
+                Some(real) if hidden.contains(real) => location.preview_hidden = true,
+                Some(real) if real == asked => {
+                    location.preview = asked_lines.get(line).map(|l| preview(l))
+                }
+                Some(real) => location.preview = previews.get(&(real.clone(), line)).cloned(),
+                None => {}
+            }
             location
         })
         .collect()
@@ -539,9 +578,10 @@ async fn goto_definition(
         LspFeature::Definition,
         "textDocument/definition",
         None,
+        LOCATIONS_LIMIT,
     )
     .await?;
-    let (server, mut pending, asked) = match located {
+    let (server, pending, asked, root, capped) = match located {
         Located::Unavailable(why) => {
             return Ok(GotoDefinitionToolResult {
                 server: None,
@@ -554,11 +594,13 @@ async fn goto_definition(
             server,
             locations,
             asked,
-        } => (server, locations, asked),
+            root,
+            capped,
+        } => (server, locations, asked, root, capped),
     };
-    let mut truncated = pending.len() > LOCATIONS_LIMIT;
-    pending.truncate(LOCATIONS_LIMIT);
-    let all = with_previews(pending, &asked).await;
+    // 정의가 `LOCATIONS_LIMIT` 을 넘으면 서버가 준 차례로 앞쪽만(UI 의 `lsp.definition` 과 같은 상한).
+    let mut truncated = capped;
+    let all = with_previews(pending, &asked, &root).await;
     let mut budget = RESPONSE_BUDGET;
     let mut locations = Vec::with_capacity(all.len());
     for location in all {
@@ -620,14 +662,16 @@ async fn find_references(
         LspFeature::References,
         "textDocument/references",
         Some(json!({ "context": { "includeDeclaration": include } })),
+        REFERENCES_TOTAL_LIMIT,
     )
     .await?;
-    let (server, pending, asked) = match located {
+    let (server, pending, asked, root, capped) = match located {
         Located::Unavailable(why) => {
             return Ok(FindReferencesToolResult {
                 server: None,
                 locations: Vec::new(),
                 total: 0,
+                truncated: false,
                 next_cursor: None,
                 unavailable: Some(why),
             });
@@ -636,7 +680,9 @@ async fn find_references(
             server,
             locations,
             asked,
-        } => (server, locations, asked),
+            root,
+            capped,
+        } => (server, locations, asked, root, capped),
     };
     let total = pending.len();
     let page: Vec<Pending> = pending
@@ -644,7 +690,7 @@ async fn find_references(
         .skip(from)
         .take(limit as usize)
         .collect();
-    let page = with_previews(page, &asked).await;
+    let page = with_previews(page, &asked, &root).await;
     let mut budget = RESPONSE_BUDGET;
     let mut locations = Vec::with_capacity(page.len());
     for location in page {
@@ -660,6 +706,7 @@ async fn find_references(
         server: Some(server),
         locations,
         total: u32::try_from(total).unwrap_or(u32::MAX),
+        truncated: capped,
         next_cursor,
         unavailable: None,
     })
