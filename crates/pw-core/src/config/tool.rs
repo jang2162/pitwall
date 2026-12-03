@@ -406,7 +406,7 @@ fn read_error(e: ConfigError) -> RpcError {
 }
 
 /// MCP 세션이 아닌 연결이 툴 메서드를 불렀다(`agent_grant` 의 거절과 같은 꼴, 프로젝트가 없을 뿐이다).
-fn not_agent_session() -> RpcError {
+pub(crate) fn not_agent_session() -> RpcError {
     RpcError::new(
         code::PERMISSION_DENIED,
         "only an mcp session may call agent tools",

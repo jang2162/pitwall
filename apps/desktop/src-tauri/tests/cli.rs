@@ -187,7 +187,8 @@ fn headless_mcp_serves_read_tools_over_clean_stdio() {
             "project_info",
             "project_list",
             "project_register",
-            "settings_get"
+            "settings_get",
+            "settings_set"
         ]
     );
 

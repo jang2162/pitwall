@@ -147,20 +147,27 @@ impl LocalHost {
         if let (Some(config), Some(registry)) = (&config, &registry) {
             crate::config::tool::register(&mut router, config.paths.clone(), registry.clone());
             let open = Arc::clone(&projects);
+            let reload = crate::config::set::Reload {
+                global: config.global.clone(),
+                project: Arc::new(move |id: &str| {
+                    open.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get(id)
+                        .and_then(|ctx| ctx.config().cloned())
+                }),
+            };
             crate::config::set::register(
                 &mut router,
                 config.paths.clone(),
                 registry.clone(),
-                crate::config::set::Reload {
-                    global: config.global.clone(),
-                    project: Arc::new(move |id: &str| {
-                        open.lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .get(id)
-                            .and_then(|ctx| ctx.config().cloned())
-                    }),
-                },
+                reload.clone(),
                 config_writes.unwrap_or_default(),
+            );
+            crate::config::set_tool::register(
+                &mut router,
+                config.paths.clone(),
+                registry.clone(),
+                reload,
             );
             crate::registry::tool::register(&mut router, registry.clone());
         }

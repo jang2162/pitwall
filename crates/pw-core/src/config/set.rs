@@ -231,7 +231,7 @@ fn row(params: &ConfigSetParams) -> Result<&'static SettingKey, RpcError> {
     keys::find(&path).ok_or_else(|| refusal(&params.key, KeyRefusal::Unknown))
 }
 
-fn refusal(key: &str, reason: KeyRefusal) -> RpcError {
+pub(crate) fn refusal(key: &str, reason: KeyRefusal) -> RpcError {
     RpcError::invalid_params(reason.message(key)).with_data(
         serde_json::to_value(ConfigSetRefused {
             key: key.to_owned(),
@@ -264,19 +264,77 @@ pub fn set(
     })
 }
 
-/// 쓸 파일 · 그 종류(`schema` 판정) · 링크 규칙.
+/// 쓸 파일 · 그 종류(`schema` 판정) · 링크 규칙. 쓰기 전 준비(`.pitwall/.gitignore` 줄)까지 한다.
 fn target(
     paths: &AppPaths,
     registry: &Registry,
     params: &ConfigSetParams,
 ) -> Result<(PathBuf, &'static str, Links), RpcError> {
-    let project_id = match (params.scope, &params.project_id) {
+    let found = locate(paths, registry, params.scope, params.project_id.as_deref())?;
+    let links = found.prepare()?;
+    Ok((found.file, found.kind, links))
+}
+
+/// 키 하나를 쓸 파일([`locate`] — 아직 아무것도 쓰지 않았다).
+pub(crate) struct Target {
+    pub file: PathBuf,
+    /// `schema` 판정에 쓰는 종류.
+    pub kind: &'static str,
+    /// 저장소에 커밋되는 공유 파일인가.
+    pub committed: bool,
+    prepare: Prepare,
+}
+
+/// 쓰기 전에 볼 것.
+enum Prepare {
+    /// 저장소 밖의 사람 파일(전역 · 개인 전용 프로젝트) — 링크를 따라간다.
+    Follow,
+    /// 저장소 안 개인 파일(`ConfigSource::prepare_local_write`).
+    Local(super::ConfigSource),
+    /// 공유 파일 `.pitwall/project.toml` — 그 체크아웃.
+    Shared(PathBuf),
+}
+
+impl Target {
+    /// 판정만 한다 — 쓰지 않는다(승인을 청하는 툴의 계획 단계). 쓸 때의 링크 규칙.
+    pub(crate) fn check(&self) -> Result<Links, RpcError> {
+        match &self.prepare {
+            Prepare::Follow => Ok(Links::Follow),
+            Prepare::Local(source) => source.check_local_write(&self.file).map_err(write_error),
+            Prepare::Shared(root) => write::check_repository_local(root, &self.file)
+                .map(|_| Links::Refuse)
+                .map_err(write_error),
+        }
+    }
+
+    /// 판정하고 쓰기 전 준비를 한다(새 개인 파일이면 `.pitwall/.gitignore` 에 `*.local.toml`). 쓸 때의 링크 규칙.
+    pub(crate) fn prepare(&self) -> Result<Links, RpcError> {
+        match &self.prepare {
+            Prepare::Follow => Ok(Links::Follow),
+            Prepare::Local(source) => source.prepare_local_write(&self.file).map_err(write_error),
+            Prepare::Shared(root) => {
+                shared_write(root, &self.file)?;
+                Ok(Links::Refuse)
+            }
+        }
+    }
+}
+
+/// `scope` 자리의 파일을 찾는다. 아무것도 쓰지 않는다.
+pub(crate) fn locate(
+    paths: &AppPaths,
+    registry: &Registry,
+    scope: ConfigScope,
+    project_id: Option<&str>,
+) -> Result<Target, RpcError> {
+    let project_id = match (scope, project_id) {
         (ConfigScope::Global, None) => {
-            return Ok((
-                paths.config.join(write::SETTINGS_FILE),
-                "settings",
-                Links::Follow,
-            ));
+            return Ok(Target {
+                file: paths.config.join(write::SETTINGS_FILE),
+                kind: "settings",
+                committed: false,
+                prepare: Prepare::Follow,
+            });
         }
         (ConfigScope::Global, Some(_)) => {
             return Err(RpcError::invalid_params(
@@ -296,23 +354,28 @@ fn target(
         .config_source(paths, &root)
         .map_err(|e| RpcError::internal(e.to_string()))?;
     let file_name = format!("{PROJECT_FILE}.toml");
-    match (params.scope, project.config_mode) {
-        (ConfigScope::Personal, ConfigMode::Personal) => {
-            Ok((source.dir().join(file_name), PROJECT_FILE, Links::Follow))
-        }
-        (ConfigScope::Personal, ConfigMode::Repository) => {
-            let file = source.local_file(PROJECT_FILE);
-            let links = source.prepare_local_write(&file).map_err(write_error)?;
-            Ok((file, PROJECT_FILE, links))
-        }
+    match (scope, project.config_mode) {
+        (ConfigScope::Personal, ConfigMode::Personal) => Ok(Target {
+            file: source.dir().join(file_name),
+            kind: PROJECT_FILE,
+            committed: false,
+            prepare: Prepare::Follow,
+        }),
+        (ConfigScope::Personal, ConfigMode::Repository) => Ok(Target {
+            file: source.local_file(PROJECT_FILE),
+            kind: PROJECT_FILE,
+            committed: false,
+            prepare: Prepare::Local(source),
+        }),
         (ConfigScope::Shared, ConfigMode::Personal) => Err(RpcError::invalid_params(format!(
             "project `{project_id}` keeps its settings only in the personal folder; it has no shared settings"
         ))),
-        (_, ConfigMode::Repository) => {
-            let file = source.dir().join(file_name);
-            shared_write(&root, &file)?;
-            Ok((file, PROJECT_FILE, Links::Refuse))
-        }
+        (_, ConfigMode::Repository) => Ok(Target {
+            file: source.dir().join(file_name),
+            kind: PROJECT_FILE,
+            committed: true,
+            prepare: Prepare::Shared(root),
+        }),
         (ConfigScope::Global, _) => unreachable!("handled above"),
     }
 }
@@ -322,7 +385,7 @@ fn shared_write(root: &Path, file: &Path) -> Result<(), RpcError> {
     write::prepare_repository_local(root, file).map_err(write_error)
 }
 
-fn write_error(e: WriteError) -> RpcError {
+pub(crate) fn write_error(e: WriteError) -> RpcError {
     match e {
         WriteError::Refused { .. } | WriteError::Busy { .. } | WriteError::Changed { .. } => {
             RpcError::new(code::CONFLICT, e.to_string())
@@ -331,7 +394,7 @@ fn write_error(e: WriteError) -> RpcError {
     }
 }
 
-fn registry_error(e: RegistryError) -> RpcError {
+pub(crate) fn registry_error(e: RegistryError) -> RpcError {
     match e {
         RegistryError::NotFound(_) => RpcError::invalid_params(e.to_string()),
         e => RpcError::internal(e.to_string()),

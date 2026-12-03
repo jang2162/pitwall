@@ -38,6 +38,7 @@ const PLAN_TIERS: &[(&str, Tier, &[Tier])] = &[
     ("run_start", Dangerous, &[Read, Exec, Dangerous]),
     // 끄기는 늘 `exec`.
     ("run_stop", Exec, &[Exec]),
+    ("settings_set", Write, &[Write]),
 ];
 
 #[test]

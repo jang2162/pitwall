@@ -24,6 +24,7 @@ pub mod migrate;
 pub mod paths;
 pub mod robust;
 pub mod set;
+pub mod set_tool;
 mod source;
 mod store;
 pub mod tool;

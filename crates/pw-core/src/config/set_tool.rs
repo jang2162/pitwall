@@ -1,0 +1,291 @@
+//! `settings_set` 툴 메서드(`docs/design/19-v1-plan.md` V1-22, `docs/design/05-mcp.md` 「프로젝트」). `write`, 그룹 `project`, 코어
+//! 툴이라 헤드리스 Host 에도 붙는다 — `settings_get` 과 짝이고, 헤드리스 세션은 승인 경로가 없어 `headless_write` 로 거절된다.
+//!
+//! - **쓸 수 있는 키**: 설정 키 표([`super::keys`])의 `agent_writable` 이 참인 키만. 거짓인 키(MCP 정책 · 실행 파일을 정하는 키 ·
+//!   비밀 · 사람만 정하는 키)는 승인을 묻기 전에 `PERMISSION_DENIED`(`data.reason = "notAgentWritable"`)다.
+//! - **자리**: 그 프로젝트의 공유(`layer: "shared"` — 커밋되는 `.pitwall/project.toml`)와 개인(`layer: "personal"`, 기본 —
+//!   `project.local.toml` · 개인 전용 프로젝트의 `$CONFIG/projects/<slug>/project.toml`)뿐이다. **전역 설정은 쓰지 않는다** — 전역은
+//!   설정 창만 쓴다(`config.set` 의 `caller_may_write`). `projectId` 가 `null` 이면 거절이다. 표가 그 레이어에 놓지 않는 키(개인에만
+//!   있는 키를 `shared` 로)와 개인 전용 프로젝트의 `shared` 는 `config.set` 과 같은 판정으로 거절한다.
+//! - 관문은 `agent_grant`(MCP 세션 · 레지스트리에 있는 프로젝트). 파일 쓰기라 창 범위 관문이 필요 없다.
+//!
+//! # 두 단계(`crate::registry::plan` 머리 주석)
+//!
+//! 1. 승인 표 없이 오면 **아무것도 쓰지 않고**(`.pitwall/.gitignore` 줄도) 계획을 만든다: 쓸 파일 · 그 키의 바꾸기 전 값과 뒤 값 ·
+//!    파일 앞뒤 내용(diff). 해시는 파일의 앞 내용을 덮는다. 이미 그 값이면 승인을 묻지 않고 `changed: false` 로 돌아온다.
+//! 2. 승인 표가 맞으면 계획 때 만든 내용 그대로 쓴다([`write::apply_planned`]) — 그 사이 파일이 바뀌었으면 쓰지 않고
+//!   `PERMISSION_DENIED`(`planChanged`).
+//!
+//! `shared` 는 저장소에 커밋되는 파일이라 계획에 그 표시를 두고 `auto_approve` · 세션 허용을 쓰지 않는다 — 늘 사람에게 묻는다
+//! (V1-22 메인 판정 2026-12-03).
+//!
+//! 감사 로그에는 값 원문이 남지 않는다 — `pw_mcp::audit` 의 원문 키(`value`)가 글자 수만 남긴다.
+
+use pw_rpc::{ConnectionScope, JsonValue, Router, RpcError, Tier, code, rpc_method};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::AppPaths;
+use super::keys::{self, ConfigScope, KeyRefusal, SettingKey};
+use super::set::{Reload, Target, locate, refusal};
+use super::write::{self, PlannedEdit, WriteError};
+use crate::registry::Registry;
+use crate::registry::plan::{PlanChange, PlanRules, Planned, Remember, ToolPlan};
+
+/// 이 툴 메서드의 RPC 이름.
+const METHOD: &str = "config.tool.set";
+
+/// Which project settings file to write.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsSetLayer {
+    /// The shared project settings committed to the repository (`.pitwall/project.toml`). A person is always asked.
+    Shared,
+    /// The personal project settings that are not committed (`.pitwall/project.local.toml`, or the project file in the
+    /// personal folder for a personal-only project).
+    #[default]
+    Personal,
+}
+
+impl From<SettingsSetLayer> for ConfigScope {
+    fn from(layer: SettingsSetLayer) -> Self {
+        match layer {
+            SettingsSetLayer::Shared => ConfigScope::Shared,
+            SettingsSetLayer::Personal => ConfigScope::Personal,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsSetToolParams {
+    /// The project whose settings to change. When the session has a project, leaving the key out means the session's
+    /// project. Global settings cannot be changed with this tool (`null` is refused).
+    #[serde(default)]
+    pub project_id: Option<String>,
+    /// The settings key, tables and key joined with dots (`db.grid_max_rows`). Quote a name containing dots or spaces
+    /// with double quotes, as `settings_get` does.
+    pub key: String,
+    /// The new value. `null` removes the key from that file (back to the value of the layers below).
+    #[specta(type = Option<JsonValue>)]
+    #[serde(default)]
+    pub value: Option<Value>,
+    /// Which file to write: `personal` (default, not committed) or `shared` (committed to the repository).
+    #[serde(default)]
+    pub layer: Option<SettingsSetLayer>,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsSetToolResult {
+    pub project_id: String,
+    pub key: String,
+    pub layer: SettingsSetLayer,
+    /// The settings file that was (or would have been) changed.
+    pub path: String,
+    /// Whether the file changed. `false` when the key already had that value (no approval was asked).
+    pub changed: bool,
+}
+
+rpc_method! {
+    /// Change one settings key of a project, in its personal settings (default, not committed) or its shared settings
+    /// (`layer: "shared"`, committed to the repository). Needs approval in Pitwall: the request shows the file, the
+    /// value before and after, and the file's diff. Only keys an agent may write: MCP policy (`[mcp]`), keys that pick
+    /// a program to run (`git.path`, `open_with.tools`, language and debug server commands, `terminal.shell`), secrets
+    /// and a few consent keys are refused, and global settings are not written — a person changes those in the
+    /// settings window. `settings_get` shows the current values.
+    pub ConfigToolSet: "config.tool.set" {
+        params: Planned<SettingsSetToolParams>,
+        result: SettingsSetToolResult,
+        tier: Write,
+        roles: [Owner],
+        mcp: { group: "project", name: "settings_set" },
+    }
+}
+
+/// 핸들러를 붙인다. 레지스트리 · 설정 파일을 디스크에서 읽고 쓰므로 블로킹 스레드에서 한다.
+pub fn register(router: &mut Router, paths: AppPaths, registry: Registry, reload: Reload) {
+    router.unary(
+        ConfigToolSet,
+        move |ctx, input: Planned<SettingsSetToolParams>| {
+            let (paths, registry, reload, scope) = (
+                paths.clone(),
+                registry.clone(),
+                reload.clone(),
+                ctx.scope().clone(),
+            );
+            async move {
+                let result = tokio::task::spawn_blocking(move || {
+                    settings_set(&scope, &paths, &registry, &input)
+                })
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))??;
+                if result.changed
+                    && let Some(store) = (reload.project)(&result.project_id)
+                {
+                    // 다시 읽기가 실패해도 쓰기는 끝났다 — 저장소가 그 실패를 알린다(`config.set` 과 같다).
+                    let _ = tokio::task::spawn_blocking(move || store.reload()).await;
+                }
+                Ok(result)
+            }
+        },
+    );
+}
+
+/// 계획 때 정한 쓰기.
+struct PlannedSet {
+    def: &'static SettingKey,
+    target: Target,
+    edit: Option<PlannedEdit>,
+}
+
+/// `settings_set` 의 본체(블로킹).
+pub fn settings_set(
+    scope: &ConnectionScope,
+    paths: &AppPaths,
+    registry: &Registry,
+    input: &Planned<SettingsSetToolParams>,
+) -> Result<SettingsSetToolResult, RpcError> {
+    let params = &input.params;
+    let Some(project_id) = params.project_id.as_deref() else {
+        if !matches!(scope, ConnectionScope::Agent) {
+            return Err(crate::config::tool::not_agent_session());
+        }
+        return Err(denied(
+            "settings_set changes project settings only; a person changes the global settings in the Pitwall settings window",
+            "globalSettings",
+        ));
+    };
+    crate::registry::agent::agent_grant(scope, registry, project_id)?;
+    let layer = params.layer.unwrap_or_default();
+    let planned = plan(paths, registry, project_id, layer, params)?;
+    let result = |changed| SettingsSetToolResult {
+        project_id: project_id.to_owned(),
+        key: params.key.clone(),
+        layer,
+        path: planned.target.file.display().to_string(),
+        changed,
+    };
+    let Some(edit) = &planned.edit else {
+        return Ok(result(false));
+    };
+    // 이 줄 위에는 부작용이 없다 — 승인 표가 없거나 맞지 않으면 계획을 실은 「승인 필요」 로 돌아간다.
+    input.approve(plan_view(&planned, edit, layer, params))?;
+    let links = planned.target.prepare()?;
+    write::apply_planned(edit, links).map_err(|e| match e {
+        WriteError::Changed { .. } => RpcError::new(
+            code::PERMISSION_DENIED,
+            format!("{e}; call settings_set again to see the new plan"),
+        )
+        .with_data(serde_json::json!({ "reason": "planChanged" })),
+        e => super::set::write_error(e),
+    })?;
+    Ok(result(true))
+}
+
+/// 판정하고 고칠 내용을 만든다. 쓰지 않는다.
+fn plan(
+    paths: &AppPaths,
+    registry: &Registry,
+    project_id: &str,
+    layer: SettingsSetLayer,
+    params: &SettingsSetToolParams,
+) -> Result<PlannedSet, RpcError> {
+    let refused = |reason: KeyRefusal| refusal(&params.key, reason);
+    let segments = keys::parse_key(&params.key).ok_or_else(|| refused(KeyRefusal::BadKey))?;
+    let path: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let def = keys::find(&path).ok_or_else(|| refused(KeyRefusal::Unknown))?;
+    if !def.agent_writable {
+        return Err(denied(
+            format!(
+                "`{}` is changed only by a person in the Pitwall settings window (MCP policy, a key that picks a program to run, a secret or a consent)",
+                params.key
+            ),
+            "notAgentWritable",
+        ));
+    }
+    let scope = ConfigScope::from(layer);
+    keys::check_place(def, scope).map_err(refused)?;
+    let value = match &params.value {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(keys::check_value(def.kind, v).map_err(refused)?),
+    };
+    let target = locate(paths, registry, scope, Some(project_id))?;
+    target.check()?;
+    let edit = write::plan_key(&target.file, target.kind, &path, value.as_ref())
+        .map_err(super::set::write_error)?;
+    Ok(PlannedSet { def, target, edit })
+}
+
+/// 승인 요청이 보일 계획. 해시는 입력 · 파일의 앞 내용 · 뒤 내용을 덮는다(파일 변경으로).
+fn plan_view(
+    planned: &PlannedSet,
+    edit: &PlannedEdit,
+    layer: SettingsSetLayer,
+    params: &SettingsSetToolParams,
+) -> ToolPlan {
+    let segments = keys::parse_key(&params.key).unwrap_or_default();
+    let path: Vec<&str> = segments.iter().map(String::as_str).collect();
+    let file = edit.path.display().to_string();
+    let shown = |text: Option<String>| match text {
+        Some(text) => text,
+        None => match planned.def.default.to_json() {
+            Some(default) => format!("(not set here; default {default})"),
+            None => "(not set here)".to_owned(),
+        },
+    };
+    let before = shown(write::value_text(edit.before.as_deref(), &path));
+    let after = shown(write::value_text(Some(&edit.after), &path));
+    let place = if planned.target.committed {
+        "shared project settings — committed to the repository"
+    } else {
+        "personal project settings — not committed"
+    };
+    // 값은 인용해 보인다(`{:?}`) — 키 이름 · 글 값이 줄 구조를 깨지 못하게.
+    let mut builder = ToolPlan::builder(METHOD, Tier::Write, params)
+        .summary(format!("Set {:?} in the {place}", params.key))
+        .change(PlanChange::Text {
+            label: "setting".to_owned(),
+            text: format!(
+                "key: {:?}\nfile: {file:?}\nwhere: {place}\nbefore: {before:?}\nafter: {after:?}",
+                params.key
+            ),
+        })
+        .change(PlanChange::File {
+            path: file.clone(),
+            before: edit.before.clone(),
+            after: Some(edit.after.clone()),
+        })
+        .target("file", &file)
+        .target("layer", &layer);
+    if planned.target.committed {
+        builder = builder.rules(PlanRules {
+            auto_approve: false,
+            remember: Remember::Never,
+            policy_auto: false,
+        });
+    }
+    builder.build()
+}
+
+fn denied(message: impl Into<String>, reason: &str) -> RpcError {
+    RpcError::new(code::PERMISSION_DENIED, message)
+        .with_data(serde_json::json!({ "reason": reason }))
+}
+
+#[cfg(test)]
+#[path = "set_tool_tests.rs"]
+mod tests;

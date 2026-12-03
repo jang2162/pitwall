@@ -156,7 +156,8 @@ async fn a_group_turned_off_drops_all_of_its_tools() {
             "project_list",
             "project_open",
             "project_register",
-            "settings_get"
+            "settings_get",
+            "settings_set"
         ]
     );
     let hidden = client
@@ -183,6 +184,7 @@ async fn an_exact_key_and_a_glob_beat_the_group() {
             "project_open",
             "project_register",
             "settings_get",
+            "settings_set",
             "sql_explain"
         ]
     );
@@ -214,7 +216,8 @@ async fn shared_project_settings_cannot_turn_a_group_on() {
             "project_list",
             "project_open",
             "project_register",
-            "settings_get"
+            "settings_get",
+            "settings_set"
         ]
     );
     client.cancel().await.unwrap();

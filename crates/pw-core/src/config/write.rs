@@ -235,6 +235,16 @@ pub const LOCAL_IGNORE: &str = "*.local.toml";
 ///   하나로 만든다). D9 의 「프로젝트 생성 시 자동 추가」 를 맡는 화면이 아직 없어 개인 파일을 처음 만드는 쓰기가 그 자리다.
 ///   `.gitignore` 가 링크이고 그 줄이 없으면 거절한다(링크 너머를 고치지 않는다).
 pub fn prepare_repository_local(checkout: &Path, file: &Path) -> Result<(), WriteError> {
+    if check_repository_local(checkout, file)? {
+        Ok(())
+    } else {
+        ignore_local_files(&checkout.join(super::PROJECT_DIR))
+    }
+}
+
+/// [`prepare_repository_local`] 의 판정만 — 쓰지 않는다(`.gitignore` 줄도 더하지 않는다). 승인을 청하는 툴(`settings_set`)이 계획
+/// 단계에서 부른다. `file` 이 이미 있으면 참.
+pub fn check_repository_local(checkout: &Path, file: &Path) -> Result<bool, WriteError> {
     let refused = |message: String| WriteError::Refused {
         path: file.to_path_buf(),
         message,
@@ -268,8 +278,8 @@ pub fn prepare_repository_local(checkout: &Path, file: &Path) -> Result<(), Writ
         )));
     }
     match fs::symlink_metadata(file) {
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => ignore_local_files(&config_dir),
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(WriteError::Io {
             path: file.to_path_buf(),
             error,
@@ -396,6 +406,54 @@ pub fn plan_table(
         before,
         after,
     })
+}
+
+/// 설정 파일 `file`(종류 `kind`)의 키 `path` 를 `value` 로 바꾼(`None` 이면 지운) 내용을 만든다. 쓰지 않는다 — [`write_key`] 와
+/// 같은 규칙의 내용을 승인을 청하는 툴(`settings_set`)이 계획의 diff 로 보이고, 승인 뒤 [`apply_planned`] 로 그 내용 그대로 쓴다.
+/// 바뀌는 것이 없으면(이미 그 값 · 지울 키가 없음) `None`.
+pub fn plan_key(
+    file: &Path,
+    kind: &str,
+    path: &[&str],
+    value: Option<&toml_edit::Value>,
+) -> Result<Option<PlannedEdit>, WriteError> {
+    let file = file.to_path_buf();
+    let before = read(&file).map_err(|error| WriteError::Io {
+        path: file.clone(),
+        error,
+    })?;
+    if before.is_none() && value.is_none() {
+        return Ok(None);
+    }
+    let after =
+        with_key(before.as_deref(), kind, path, value).map_err(|message| WriteError::Invalid {
+            path: file.clone(),
+            message,
+        })?;
+    if before.as_deref() == Some(after.as_str()) {
+        return Ok(None);
+    }
+    Ok(Some(PlannedEdit {
+        path: file,
+        before,
+        after,
+    }))
+}
+
+/// 설정 파일 내용 `content` 에서 키 `path` 의 값을 TOML 글로(장식 없이). 없거나 TOML 이 아니면 `None`.
+pub fn value_text(content: Option<&str>, path: &[&str]) -> Option<String> {
+    let doc: DocumentMut = content?.parse().ok()?;
+    let (name, tables) = path.split_last()?;
+    let mut table: &dyn toml_edit::TableLike = doc.as_table();
+    for t in tables {
+        table = table.get(t)?.as_table_like()?;
+    }
+    match table.get(name)? {
+        Item::Value(v) => Some(v.clone().decorated("", "").to_string()),
+        Item::Table(t) => Some(t.clone().into_inline_table().to_string()),
+        Item::ArrayOfTables(a) => Some(a.clone().into_array().to_string()),
+        Item::None => None,
+    }
 }
 
 /// 계획한 내용을 쓴다 — 지금 파일이 계획 때 읽은 [`PlannedEdit::before`] 와 같을 때만. 다르면(없던 파일이 생겼거나 그 반대

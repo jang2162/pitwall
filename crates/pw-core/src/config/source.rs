@@ -389,6 +389,23 @@ impl ConfigSource {
         &self,
         file: &Path,
     ) -> Result<super::write::Links, super::write::WriteError> {
+        self.local_write(file, true)
+    }
+
+    /// [`Self::prepare_local_write`] 의 판정만 — 쓰지 않는다(`.gitignore` 줄도 더하지 않는다). 승인을 청하는 툴(`settings_set`)이
+    /// 계획 단계에서 부른다.
+    pub fn check_local_write(
+        &self,
+        file: &Path,
+    ) -> Result<super::write::Links, super::write::WriteError> {
+        self.local_write(file, false)
+    }
+
+    fn local_write(
+        &self,
+        file: &Path,
+        prepare: bool,
+    ) -> Result<super::write::Links, super::write::WriteError> {
         if !self.repository {
             return Ok(super::write::Links::Follow);
         }
@@ -400,7 +417,11 @@ impl ConfigSource {
                 path: file.to_path_buf(),
                 message: "is not a personal file of this project, not writing it".to_owned(),
             })?;
-        super::write::prepare_repository_local(checkout, file)?;
+        if prepare {
+            super::write::prepare_repository_local(checkout, file)?;
+        } else {
+            super::write::check_repository_local(checkout, file)?;
+        }
         // 추적 파일에 쓴 사람의 값은 개인 레이어가 아니라 먹지 않고, 다음 커밋에 실린다. 받아 온 내용의 파일에 키 하나를 쓰면 내용이
         // 바뀌어 사람의 파일이 되므로, 그 안에 남은 남의 값(넓히는 값)까지 사람의 설정이 된다 — 사람이 손으로 보고 고치게 한다.
         match super::tracked::tracking(checkout, file) {

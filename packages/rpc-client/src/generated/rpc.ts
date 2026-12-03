@@ -59,6 +59,15 @@ export type UnaryMethods = {
 	 */
 	"config.tool.get": { params: SettingsGetToolParams; result: SettingsGetToolResult };
 	/**
+	 * Change one settings key of a project, in its personal settings (default, not committed) or its shared settings
+	 * (`layer: "shared"`, committed to the repository). Needs approval in Pitwall: the request shows the file, the
+	 * value before and after, and the file's diff. Only keys an agent may write: MCP policy (`[mcp]`), keys that pick
+	 * a program to run (`git.path`, `open_with.tools`, language and debug server commands, `terminal.shell`), secrets
+	 * and a few consent keys are refused, and global settings are not written — a person changes those in the
+	 * settings window. `settings_get` shows the current values.
+	 */
+	"config.tool.set": { params: SettingsSetToolParams; result: SettingsSetToolResult };
+	/**
 	 * 사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의
 	 * (값, 대상). 지금 설정에서 나오는 것과 같을 때만
 	 * 기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의
@@ -1849,6 +1858,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"config.paths": {"name":"config.paths","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"ConfigPathsInfo","doc":" 해석된 `$CONFIG`/`$DATA`/`$STATE`/`$CACHE`. 설정 화면의 「설정 폴더 열기」 · 「경로 복사」 가 쓴다.\n","mcp":null,"fileScope":false},
 	"config.set": {"name":"config.set","kind":"unary","tier":"write","roles":["owner"],"params":"ConfigSetParams","output":"ConfigSetResult","doc":" 설정 키 하나를 전역 · 프로젝트 공유 · 프로젝트 개인 파일에 쓴다(`value: null` 이면 지운다). 표가 판정한다 — 표에 없는 키 ·\n 그 자리에 놓이지 않는 키 · 타입이 틀린 값은 쓰지 않고 `INVALID_PARAMS`(`data` 는 `ConfigSetRefused`). 쓴 뒤 그 설정을 다시\n 읽는다(`config.changed`).\n","mcp":null,"fileScope":false},
 	"config.tool.get": {"name":"config.tool.get","kind":"unary","tier":"read","roles":["owner"],"params":"SettingsGetToolParams","output":"SettingsGetToolResult","doc":" Read settings keys without writing to disk. Without `projectId` (`null`) the global settings; with it, that\n project's merged settings (project settings over the global ones). `key` (a `table.key` prefix) narrows the\n result. Each value carries the layer it came from (builtin · global · shared · personal). Values whose key name\n points at a secret are redacted. Other values are as in the settings files — the same reach as an agent reading\n the files directly.\n","mcp":{"group":"project","name":"settings_get"},"fileScope":false},
+	"config.tool.set": {"name":"config.tool.set","kind":"unary","tier":"write","roles":["owner"],"params":"Planned<SettingsSetToolParams>","output":"SettingsSetToolResult","doc":" Change one settings key of a project, in its personal settings (default, not committed) or its shared settings\n (`layer: \"shared\"`, committed to the repository). Needs approval in Pitwall: the request shows the file, the\n value before and after, and the file's diff. Only keys an agent may write: MCP policy (`[mcp]`), keys that pick\n a program to run (`git.path`, `open_with.tools`, language and debug server commands, `terminal.shell`), secrets\n and a few consent keys are refused, and global settings are not written — a person changes those in the\n settings window. `settings_get` shows the current values.\n","mcp":{"group":"project","name":"settings_set"},"fileScope":false},
 	"db.connection.approve": {"name":"db.connection.approve","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionApproveParams","output":"()","doc":" 사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의\n (값, 대상). 지금 설정에서 나오는 것과 같을 때만\n 기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의\n 연결 + 신뢰한 프로젝트만.\n","mcp":null,"fileScope":false},
 	"db.connection.delete": {"name":"db.connection.delete","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionParams","output":"()","doc":" 연결 설정 파일(공유 · 개인 둘 다)과 그 연결의 비밀 · 확인 기록을 지운다. 그 프로젝트 창의 연결만.\n","mcp":null,"fileScope":false},
 	"db.connection.forgetMarks": {"name":"db.connection.forgetMarks","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionParams","output":"DbConnectionMarkMemory","doc":" 연결 하나의 푼 대상에 기억된 표지를 지운다. 그 프로젝트 창의 연결만 — MCP 세션은 permission denied. 상태 DB 를 쓸 수\n 없으면 storage unavailable(지우지 않는다).\n","mcp":null,"fileScope":false},
@@ -11722,6 +11732,43 @@ export type SettingsGetToolResult = {
 	entries: SettingEntry[],
 	/**  The settings files the values were read from (lowest layer first). Built-in defaults are not listed. */
 	files: SettingsFileInfo[],
+};
+
+/**  Which project settings file to write. */
+export type SettingsSetLayer = 
+/**  The shared project settings committed to the repository (`.pitwall/project.toml`). A person is always asked. */
+"shared" | 
+/**
+ *  The personal project settings that are not committed (`.pitwall/project.local.toml`, or the project file in the
+ *  personal folder for a personal-only project).
+ */
+"personal";
+
+export type SettingsSetToolParams = {
+	/**
+	 *  The project whose settings to change. When the session has a project, leaving the key out means the session's
+	 *  project. Global settings cannot be changed with this tool (`null` is refused).
+	 */
+	projectId?: string | null,
+	/**
+	 *  The settings key, tables and key joined with dots (`db.grid_max_rows`). Quote a name containing dots or spaces
+	 *  with double quotes, as `settings_get` does.
+	 */
+	key: string,
+	/**  The new value. `null` removes the key from that file (back to the value of the layers below). */
+	value?: JsonValue | null,
+	/**  Which file to write: `personal` (default, not committed) or `shared` (committed to the repository). */
+	layer?: SettingsSetLayer | null,
+};
+
+export type SettingsSetToolResult = {
+	projectId: string,
+	key: string,
+	layer: SettingsSetLayer,
+	/**  The settings file that was (or would have been) changed. */
+	path: string,
+	/**  Whether the file changed. `false` when the key already had that value (no approval was asked). */
+	changed: boolean,
 };
 
 export type Signature = {

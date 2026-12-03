@@ -143,12 +143,13 @@ fn headless_tool_writes_only_results_to_stdout() {
             "project_info",
             "project_list",
             "project_register",
-            "settings_get"
+            "settings_get",
+            "settings_set"
         ],
         "{stdout}"
     );
     for line in stdout.lines() {
-        let tier = if line.starts_with("project_register ") {
+        let tier = if line.starts_with("project_register ") || line.starts_with("settings_set ") {
             "write"
         } else {
             "read"

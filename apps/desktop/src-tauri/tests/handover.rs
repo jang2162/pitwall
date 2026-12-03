@@ -39,12 +39,13 @@ mod instance;
 
 /// `mcp::handover::CHECK_LOG` 와 같은 문장.
 const CHECK_LOG: &str = "mcp handover: looking for the Pitwall app";
-/// 헤드리스가 내는 코어 툴. `project_register`(write)는 목록에 있고 부르면 `headless_write` 로 거절된다(16-m5-plan M5-16).
-const CORE_TOOLS: [&str; 4] = [
+/// 헤드리스가 내는 코어 툴. `project_register` · `settings_set`(write)은 목록에 있고 부르면 `headless_write` 로 거절된다(16-m5-plan M5-16).
+const CORE_TOOLS: [&str; 5] = [
     "project_info",
     "project_list",
     "project_register",
     "settings_get",
+    "settings_set",
 ];
 
 rpc_method! {
@@ -527,7 +528,12 @@ fn the_app_session_keeps_the_session_project() {
     let (list, _) = mcp.request(1, "tools/list", json!({}));
     assert_eq!(
         tool_names(&list),
-        ["project_info", "project_list", "project_register"],
+        [
+            "project_info",
+            "project_list",
+            "project_register",
+            "settings_set"
+        ],
         "헤드리스 세션에 alpha 의 좁히기가 걸린다"
     );
 
