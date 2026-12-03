@@ -1305,7 +1305,9 @@ async fn a_tilde_path_is_expanded_with_that_machines_home() {
     f.desktop.set_remote_machines(Arc::new(Remotes(machines)));
     let local = f.repo("local/app", "one");
     let p = f.project(&f.desktop, &local);
-    let remote = f.clone(&local, "homed-home/work/app", None);
+    f.clone(&local, "homed-home/work/app", None);
+    // 기대값은 그 머신의 경로 규칙(`Path::join`)으로 만든다 — Windows 에서 등록된 루트는 `\` 로 이어진다.
+    let remote = home.join("work").join("app");
 
     let outcome = add_member(&f.desktop, AddTo::Bundle(&p.id), HOMED, "~/work/app", false)
         .await
