@@ -247,6 +247,7 @@ async fn demo_stream_ends_even_if_its_finish_event_is_dropped() {
                 done,
                 ..TaskProgress::default()
             },
+            cancellable: true,
         };
         host.bus()
             .publish(Scope::Host, TOPIC_PROGRESS, &other)

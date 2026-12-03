@@ -38,6 +38,8 @@ export interface TaskProgressEvent {
   taskId: number;
   title: string;
   progress: TaskProgress;
+  /** 거짓이면 취소 요청이 이 작업을 끝내지 않는다(「취소할 수 없음」 — `TaskCtx::set_cancellable`). 없으면 참. */
+  cancellable?: boolean;
 }
 
 /** `task.finished` 의 payload(`TaskFinishedEvent`). 상태가 펼쳐져 온다. */
@@ -66,12 +68,12 @@ export function createTaskStore(): TaskStore {
   const ended = new Set<number>();
   return createStore<TaskState>()((set) => ({
     tasks: [],
-    progressed({ taskId, title, progress }, projectId) {
+    progressed({ taskId, title, progress, cancellable = true }, projectId) {
       if (ended.has(taskId)) return;
       set((s) => ({
         tasks: [
           ...s.tasks.filter((t) => t.taskId !== taskId),
-          { taskId, title, projectId, progress },
+          { taskId, title, projectId, progress, cancellable },
         ].sort(byId),
       }));
     },
@@ -233,15 +235,22 @@ function TaskRow({ task }: { task: TaskInfo }) {
       </span>
       <ProgressBar progress={task.progress} label={title} />
       {value !== undefined && <span>{Math.round(value * 100)}%</span>}
-      <button
-        type="button"
-        title={T.cancel(title)}
-        aria-label={T.cancel(title)}
-        onClick={cancel}
-        className="flex items-center rounded-sm hover:bg-ui-hover"
-      >
-        <X size={11} aria-hidden />
-      </button>
+      {/* 팩을 보내기 시작한 push 처럼 멈출 수 없는 작업 — 취소 단추 대신 그렇다고 보인다(V1-01). */}
+      {!task.cancellable ? (
+        <span data-uncancellable="" className="text-ui-muted-foreground">
+          {T.uncancellable}
+        </span>
+      ) : (
+        <button
+          type="button"
+          title={T.cancel(title)}
+          aria-label={T.cancel(title)}
+          onClick={cancel}
+          className="flex items-center rounded-sm hover:bg-ui-hover"
+        >
+          <X size={11} aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

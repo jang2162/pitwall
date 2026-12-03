@@ -11975,6 +11975,8 @@ export type TaskInfo = {
 	/**  프로젝트 범위 작업이면 그 프로젝트, Host 범위면 `None`. */
 	projectId: string | null,
 	progress: TaskProgress,
+	/**  거짓이면 `task.cancel` 이 이 작업을 끝내지 않는다(「취소할 수 없음」 — 요청은 기록된다). */
+	cancellable?: boolean,
 };
 
 /**  감지기 하나의 누를 때만 읽는 목록(`run.config.list` 의 `taskLists`). 사람의 누름은 `run.tasks.refresh { detector }`. */

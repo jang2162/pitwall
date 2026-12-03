@@ -299,6 +299,7 @@ export function projectStrings(t: Translate) {
       failed: (title: string) => t("task-failed", { title }),
       startFailed: t("task-start-failed"),
       cancelFailed: t("task-cancel-failed"),
+      uncancellable: t("task-uncancellable"),
       demo: t("action-task-demo"),
       demoInvalid: t("action-task-demo-invalid"),
     },

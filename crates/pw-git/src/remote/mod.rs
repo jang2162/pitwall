@@ -457,12 +457,12 @@ async fn send_watched(
                 if watch.is_some() && !seen(&mut watch, &mut started) {
                     stop_git.cancel();
                 } else {
-                    ctx.report(SENDING);
+                    ctx.no_longer_cancellable(SENDING);
                 }
             }
             () = tokio::time::sleep(pack_start_poll()), if watch.is_some() && !started => {
                 if seen(&mut watch, &mut started) {
-                    ctx.report(SENDING);
+                    ctx.no_longer_cancellable(SENDING);
                 }
             }
         }
@@ -590,12 +590,16 @@ pub(crate) async fn push_for(
         let remote_now = || read_remote_ref(&ctx, &plan.remote, &plan.remote_ref);
         let output = match sent {
             Sent::Done(output) => output,
-            Sent::Stopped => return Err(WriteError::Cancelled),
+            Sent::Stopped => {
+                ctx.end_cancelled();
+                return Err(WriteError::Cancelled);
+            }
             // 끈 사이에 팩 보내기가 시작됐다 — 원격이 받았는지 다시 읽어 「취소됨」 에 싣는다.
             Sent::StoppedUnsure => {
                 *after_slot
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(remote_now().await);
+                ctx.end_cancelled();
                 return Err(WriteError::Cancelled);
             }
         };

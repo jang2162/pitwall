@@ -167,12 +167,17 @@ async fn cancel_after_the_pack(f: &WriteFixture, hook_pid: &Path, release: &Path
     answer(&mut connection).await
 }
 
-/// Task 목록의 [취소] 도 팩을 보내기 시작한 push 를 끝내지 않는다(Task 진행 문구 「can no longer be cancelled」 와 같다 — 리뷰 F1).
+/// Task 목록의 [취소] 도 팩을 보내기 시작한 push 를 끝내지 않는다 — Task 는 「취소할 수 없음」 으로 보이고, 요청은 기록만 되어 행이
+/// 남고 실제 결과(완료)로 끝난다(리뷰 F1 · 판정 — `pw_core::task` 의 막기).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_task_cancel_after_the_pack_starts_does_not_end_git_push() {
+async fn a_task_cancel_after_the_pack_starts_keeps_the_row_and_ends_with_the_result() {
+    use pw_core::bus::{Filter, Received};
+    use pw_core::task::{TOPIC_FINISHED, TaskFinishedEvent, TaskStatus};
+    crate::remote::PACK_START_POLL_MS.store(60_000, std::sync::atomic::Ordering::Relaxed);
     let f = WriteFixture::new(true);
     let (hook_pid, release, bare) = remote_that_holds_after_the_pack(&f, true);
     let tip = f.repo.commit_file("new.txt", "new\n", "new");
+    let mut finished = f.bus.subscribe(Filter::all().topics([TOPIC_FINISHED]));
     let _window = proceed(&f);
     let host = host(&f);
     let mut connection = connect(&host, &f).await;
@@ -181,15 +186,16 @@ async fn a_task_cancel_after_the_pack_starts_does_not_end_git_push() {
         fs::read_to_string(&hook_pid).is_ok_and(|p| p.ends_with('\n'))
     })
     .await;
-    let running = f.tasks.running(Some(&f.project));
-    assert!(f.tasks.cancel(running[0].task_id));
-    // 끝냈으면 곧 「취소됨」 이 온다 — 훅이 잡고 있는 동안 답이 없어야 한다.
-    assert!(
-        tokio::time::timeout(Duration::from_millis(500), answer(&mut connection))
-            .await
-            .is_err(),
-        "the task cancel ended the push after its pack"
-    );
+    let task = f.tasks.running(Some(&f.project))[0].task_id;
+    assert!(f.tasks.cancel(task));
+    until("the push says it can no longer be cancelled", || {
+        f.tasks.running(Some(&f.project)).iter().any(|t| {
+            t.task_id == task
+                && !t.cancellable
+                && t.progress.message.as_deref() == Some(crate::remote::SENDING)
+        })
+    })
+    .await;
     fs::write(&release, "").unwrap();
     let answer = answer(&mut connection).await;
     assert_eq!(
@@ -202,6 +208,24 @@ async fn a_task_cancel_after_the_pack_starts_does_not_end_git_push() {
             .git_in(&bare, &["rev-parse", "refs/heads/main"])
             .trim(),
         tip
+    );
+    let status = loop {
+        let Received::Event(event) = tokio::time::timeout(Duration::from_secs(10), finished.recv())
+            .await
+            .expect("no task.finished in time")
+            .expect("bus closed")
+        else {
+            continue;
+        };
+        let event: TaskFinishedEvent = serde_json::from_value(event.payload.clone()).unwrap();
+        if event.task_id == task {
+            break event.status;
+        }
+    };
+    assert_eq!(
+        status,
+        TaskStatus::Completed,
+        "the row ends with the push's own result"
     );
 }
 

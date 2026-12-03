@@ -10,6 +10,7 @@ const info = (taskId: number, title = `t${taskId}`): TaskInfo => ({
   title,
   projectId: null,
   progress: { done: 0, total: null, message: null },
+  cancellable: true,
 });
 
 const ids = (store: ReturnType<typeof createTaskStore>) =>

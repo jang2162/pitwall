@@ -57179,6 +57179,11 @@
           "TaskInfo": {
             "description": "도는 작업 하나(`task.list` 의 항목).",
             "properties": {
+              "cancellable": {
+                "default": true,
+                "description": "거짓이면 `task.cancel` 이 이 작업을 끝내지 않는다(「취소할 수 없음」 — 요청은 기록된다).",
+                "type": "boolean"
+              },
               "progress": {
                 "$ref": "#/$defs/TaskProgress"
               },
@@ -57202,7 +57207,8 @@
               "taskId",
               "title",
               "projectId",
-              "progress"
+              "progress",
+              "cancellable"
             ],
             "type": "object"
           },

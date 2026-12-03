@@ -261,6 +261,23 @@ it("shows a demo task's progress in the status bar and stops it with the cancel 
   expect(document.querySelector("[data-sonner-toast]")).toBeNull();
 });
 
+// V1-01: 멈출 수 없게 된 작업(팩을 보내기 시작한 push)은 취소 단추 대신 「취소할 수 없음」 을 보인다.
+it("shows a task that can no longer be cancelled without its cancel button", async () => {
+  await mount();
+  await act(async () =>
+    host.emit("task.progress", {
+      taskId: 8,
+      title: "push",
+      progress: { done: 1, total: null, message: "git push: sending (can no longer be cancelled)" },
+      cancellable: false,
+    }),
+  );
+  await settle();
+  const item = statusItem("tasks")!;
+  expect(item.querySelector("[data-uncancellable]")!.textContent).toBe("취소할 수 없음");
+  expect(item.querySelector('button[aria-label="「push」 취소"]')).toBeNull();
+});
+
 it("shows tasks that were already running when the window opened", async () => {
   host.tasks = [
     {
@@ -268,6 +285,7 @@ it("shows tasks that were already running when the window opened", async () => {
       title: "index",
       projectId: null,
       progress: { done: 0, total: null, message: null },
+      cancellable: true,
     },
   ] satisfies TaskInfo[];
   await mount();

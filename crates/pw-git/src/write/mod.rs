@@ -753,12 +753,24 @@ impl WriteCtx {
     /// 본문은 [`Self::stop_requested`] 로 멈춤 요청을 받아, 보내지 않았다고 확실할 때만 git 을 끝낸다([`Self::output_with`]). 거짓이면
     /// 부른 쪽이 이미 취소했다 — 아무것도 시작하지 말고 [`WriteError::Cancelled`] 로 끝낸다. 호출에 묶이지 않은 쓰기([`GitWrite::run`])는
     /// 늘 참이다.
+    /// Task 취소도 넘겨받는다(`TaskCtx::shield` — Task 목록의 [취소] 는 기록만 되고 [`Self::stop_requested`] 로 온다).
     pub fn take_over_cancel(&self) -> bool {
-        self.call.as_ref().is_none_or(CallPoint::pass)
+        self.task.shield() && self.call.as_ref().is_none_or(CallPoint::pass)
     }
 
-    /// 멈춤 요청이 올 때까지 기다린다: Task 취소, 또는 부른 쪽의 취소(`request.cancel` — 연결이 닫힌 것은 아니다). 넘겨받은 본문
-    /// ([`Self::take_over_cancel`])이 쓴다.
+    /// 본문이 멈추기로 했다 — Task 를 「취소됨」 으로 끝낸다(넘겨받았어도).
+    pub fn end_cancelled(&self) {
+        self.task.end_cancelled();
+    }
+
+    /// 이제 멈출 수 없다 — Task 목록에 「취소할 수 없음」 을 보이고 진행 문구를 `message` 로.
+    pub fn no_longer_cancellable(&self, message: &str) {
+        self.task.set_cancellable(false);
+        self.report(message);
+    }
+
+    /// 멈춤 요청이 올 때까지 기다린다: Task 취소(넘겨받았으면 기록된 요청), Task 의 부모 취소, 또는 부른 쪽의 취소(`request.cancel` —
+    /// 연결이 닫힌 것은 아니다). 넘겨받은 본문([`Self::take_over_cancel`])이 쓴다.
     pub async fn stop_requested(&self) {
         let caller = async {
             if let Some(call) = &self.call {
@@ -771,6 +783,7 @@ impl WriteCtx {
         };
         tokio::select! {
             () = self.cancel.cancelled() => {}
+            () = self.task.cancel_requested().cancelled() => {}
             () = caller => {}
         }
     }

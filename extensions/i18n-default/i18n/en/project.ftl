@@ -389,6 +389,7 @@ task-more = +{ $count }
 task-failed = Task failed: { $title }
 task-start-failed = Could not start the task
 task-cancel-failed = Could not cancel the task
+task-uncancellable = Can no longer be cancelled
 # Background task titles sent by the host (`task-title-*` ids).
 task-title-indexing-files = Indexing files
 task-title-bundle-add-member = Checking the checkout's history

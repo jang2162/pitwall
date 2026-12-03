@@ -379,6 +379,7 @@ task-more = +{ $count }
 task-failed = 작업 실패: { $title }
 task-start-failed = 작업을 시작하지 못했다
 task-cancel-failed = 작업을 취소하지 못했다
+task-uncancellable = 취소할 수 없음
 # Host 가 보내는 작업 제목(`task-title-*` id).
 task-title-indexing-files = 파일 목록 만드는 중
 task-title-bundle-add-member = 체크아웃 역사 확인
