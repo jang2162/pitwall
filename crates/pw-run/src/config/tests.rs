@@ -1428,3 +1428,27 @@ fn debug_connect_is_part_of_the_canonical_form() {
     assert_ne!(a.canonical(), b.canonical());
     assert_ne!(a.canonical(), c.canonical());
 }
+
+/// 실기 3회차 O-15: 개인 전용 프로젝트는 저장소 `.pitwall/run/*.toml` 을 읽지 않는다(03 「설정 계층」 — 의도). 그 까닭을 알리려고 읽지
+/// 않은 파일 수를 센다. 저장소 설정을 읽는 프로젝트면 0 이다.
+#[test]
+fn a_personal_project_does_not_read_the_repository_run_files_and_counts_them() {
+    let f = Fixture::new();
+    f.run_file(
+        "dev.toml",
+        "schema = 1\nname = 'Dev'\ntype = 'shell'\ncommand = 'x'\n",
+    );
+    f.run_file(
+        "ticker.toml",
+        "schema = 1\nname = 'Ticker'\ntype = 'shell'\ncommand = 'x'\n",
+    );
+    let shared = f.place();
+    assert_eq!(read(&shared).configs.len(), 2);
+    assert_eq!(shared.repository_skipped(), 0);
+
+    let mut personal = f.project.clone();
+    personal.config_mode = ConfigMode::Personal;
+    let place = RunConfigPlace::new(&f.paths, &personal, None).unwrap();
+    assert!(read(&place).configs.is_empty());
+    assert_eq!(place.repository_skipped(), 2);
+}

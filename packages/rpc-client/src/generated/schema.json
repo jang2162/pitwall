@@ -49572,6 +49572,13 @@
               "null"
             ]
           },
+          "repositorySkipped": {
+            "default": 0,
+            "description": "개인 전용 프로젝트라 읽지 않은 저장소 구성 파일(`.pitwall/run/*.toml`) 수 — 실행 선택기가 까닭을 보인다(실기 3회차 O-15).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "taskLists": {
             "default": [],
             "description": "사람이 「태스크 읽기」 를 눌러야 채워지는 목록(gradle · maven)의 상태 — 창이 그 단추를 보인다(`run.tasks.refresh`).",
@@ -49594,7 +49601,8 @@
           "detected",
           "detectProblems",
           "taskLists",
-          "problem"
+          "problem",
+          "repositorySkipped"
         ],
         "type": "object"
       },
@@ -53522,6 +53530,13 @@
             },
             "type": "array"
           },
+          "note": {
+            "description": "Set when the project keeps its settings outside the repository (\"Personal only\") and the checkout still has\nconfiguration files in `.pitwall/run/`: those files are not read, so their configurations are not listed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "problem": {
             "description": "Why the configuration folder itself could not be read. Its configurations are not listed.",
             "type": [
@@ -53550,7 +53565,8 @@
           "detected",
           "detectProblems",
           "taskLists",
-          "problem"
+          "problem",
+          "note"
         ],
         "type": "object"
       },

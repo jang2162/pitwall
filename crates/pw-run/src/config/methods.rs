@@ -90,6 +90,9 @@ pub struct RunConfigList {
     pub task_lists: Vec<TaskList>,
     /// 구성 폴더 자체를 읽지 못한 까닭. 그 폴더의 구성은 목록에 없다.
     pub problem: Option<String>,
+    /// 개인 전용 프로젝트라 읽지 않은 저장소 구성 파일(`.pitwall/run/*.toml`) 수 — 실행 선택기가 까닭을 보인다(실기 3회차 O-15).
+    #[serde(default)]
+    pub repository_skipped: u32,
 }
 
 #[derive(
@@ -364,6 +367,7 @@ impl RunConfigs {
             detect_problems: detection.problems,
             task_lists: detection.lists,
             problem: set.problem,
+            repository_skipped: place.repository_skipped(),
         })
     }
 

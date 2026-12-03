@@ -252,6 +252,20 @@ export function RunChooser({
       empty={T.empty}
       title={state.error ? T.listFailed(state.error) : undefined}
     >
+      {/* 개인 전용 프로젝트는 저장소 `.pitwall/run/` 을 읽지 않는다 — 비어 보이는 까닭(03 「설정 계층」, 실기 3회차 O-15). */}
+      {(state.list?.repositorySkipped ?? 0) > 0 && (
+        <Command.Item
+          value="note:repository-skipped"
+          disabled
+          data-testid="run-repository-skipped"
+          className={SEARCH_ITEM_CLASS}
+        >
+          <TriangleAlert size={12} aria-hidden />
+          <span className="text-[11px] whitespace-normal">
+            {T.repositorySkipped(state.list!.repositorySkipped!)}
+          </span>
+        </Command.Item>
+      )}
       {usable.length > 0 && (
         <Command.Group heading={T.groupConfigs}>
           {usable.flatMap((entry) =>

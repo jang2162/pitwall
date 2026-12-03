@@ -141,6 +141,8 @@ export function runStrings(t: Translate) {
       debugFailed: (message: string) => t("run-picker-debug-failed", { message }),
       stop: t("run-picker-stop"),
       unusable: (reason: string) => t("run-picker-unusable-reason", { reason }),
+      /** 개인 전용 프로젝트라 저장소 `.pitwall/run/` 의 구성을 읽지 않았다(실기 3회차 O-15). */
+      repositorySkipped: (count: number) => t("run-picker-repository-skipped", { count }),
       listFailed: (message: string) => t("run-picker-list-failed", { message }),
       startFailed: (message: string) => t("run-start-failed", { message }),
     },

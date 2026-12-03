@@ -181,6 +181,9 @@ pub struct RunToolConfigList {
     pub task_lists: Vec<RunToolTaskList>,
     /// Why the configuration folder itself could not be read. Its configurations are not listed.
     pub problem: Option<String>,
+    /// Set when the project keeps its settings outside the repository ("Personal only") and the checkout still has
+    /// configuration files in `.pitwall/run/`: those files are not read, so their configurations are not listed.
+    pub note: Option<String>,
 }
 
 // --- run_status -----------------------------------------------------------------------------------------------------
@@ -407,6 +410,7 @@ impl Runs {
             .ok_or_else(|| RpcError::internal("runs are not attached to a host"))?;
         let place = RunConfigPlace::new(&host.paths, grant.project(), params.worktree.as_deref())?;
         let set = read(&place);
+        let skipped = place.repository_skipped();
         // 창이 아닌 연결의 `run.config.list` 와 같다(M6-05): 프로세스를 띄우는 감지(mise · gradle · maven)는 돌리지 않고 캐시만 읽는다.
         let exec = CacheOnly::new(crate::config::methods::cache_dir(
             &host.paths,
@@ -464,6 +468,14 @@ impl Runs {
                 })
                 .collect(),
             problem: set.problem,
+            // 개인 전용 프로젝트는 저장소 `.pitwall/` 을 읽지 않는다(03 「설정 계층」 — 실기 3회차 O-15).
+            note: (skipped > 0).then(|| {
+                format!(
+                    "This project keeps its settings outside the repository (Personal only), so the {skipped} \
+                     configuration file(s) in this checkout's .pitwall/run/ are not read and not listed. \
+                     Configurations of this project are kept in Pitwall's own settings folder for it."
+                )
+            }),
         })
     }
 

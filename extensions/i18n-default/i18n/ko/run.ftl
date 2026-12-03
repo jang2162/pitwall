@@ -135,6 +135,8 @@ run-picker-empty = 맞는 구성이 없다
 run-picker-group-configs = 구성
 run-picker-group-detected = 감지됨
 run-picker-group-unusable = 쓸 수 없음
+# $count: 개인 전용 프로젝트라 읽지 않은 저장소 .pitwall/run/ 의 구성 파일 수
+run-picker-repository-skipped = 개인 전용 — 이 프로젝트의 설정은 저장소 밖에 두므로 .pitwall/run/ 의 구성 파일 { $count }개를 읽지 않는다.
 run-picker-group-more = 더 보기
 # $detector: 감지기(npm · make · gradle …), $source: 감지 출처 파일 이름
 run-picker-detected-from = { $detector } · { $source }

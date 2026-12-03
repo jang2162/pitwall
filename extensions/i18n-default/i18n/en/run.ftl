@@ -140,6 +140,8 @@ run-picker-empty = No matching configuration
 run-picker-group-configs = Configurations
 run-picker-group-detected = Detected
 run-picker-group-unusable = Cannot be used
+# $count: configuration files in the checkout's .pitwall/run/ that a Personal only project does not read
+run-picker-repository-skipped = Personal only — this project keeps its settings outside the repository, so the { $count } configuration file(s) in .pitwall/run/ are not read.
 run-picker-group-more = More
 # $detector: detector (npm · make · gradle …), $source: file the task came from
 run-picker-detected-from = { $detector } · { $source }

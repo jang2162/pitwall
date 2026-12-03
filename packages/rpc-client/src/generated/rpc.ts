@@ -10461,6 +10461,8 @@ export type RunConfigList = {
 	taskLists?: TaskList[],
 	/**  구성 폴더 자체를 읽지 못한 까닭. 그 폴더의 구성은 목록에 없다. */
 	problem: string | null,
+	/**  개인 전용 프로젝트라 읽지 않은 저장소 구성 파일(`.pitwall/run/*.toml`) 수 — 실행 선택기가 까닭을 보인다(실기 3회차 O-15). */
+	repositorySkipped?: number,
 };
 
 export type RunConfigListParams = {
@@ -10875,6 +10877,11 @@ export type RunToolConfigList = {
 	taskLists: RunToolTaskList[],
 	/**  Why the configuration folder itself could not be read. Its configurations are not listed. */
 	problem: string | null,
+	/**
+	 *  Set when the project keeps its settings outside the repository ("Personal only") and the checkout still has
+	 *  configuration files in `.pitwall/run/`: those files are not read, so their configurations are not listed.
+	 */
+	note: string | null,
 };
 
 export type RunToolConfigListParams = {

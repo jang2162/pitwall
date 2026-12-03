@@ -69,6 +69,27 @@ impl RunConfigPlace {
     pub fn shared_dir(&self) -> PathBuf {
         self.source.dir().join(DIR)
     }
+
+    /// 개인 전용 프로젝트라 읽지 않는 저장소의 구성 파일(`<루트>/.pitwall/run/*.toml`) 수. 개인 전용으로 전환하면 저장소 `.pitwall/` 은
+    /// 읽지 않는다(03-architecture.md 「설정 계층」) — 화면 · 툴이 그 까닭을 알린다(실기 3회차 O-15). 저장소 설정을 읽는 프로젝트면 0.
+    /// 링크는 따르지 않고 파일만 센다.
+    pub fn repository_skipped(&self) -> u32 {
+        if self.repository {
+            return 0;
+        }
+        let Ok(entries) = fs::read_dir(self.root.join(".pitwall").join(DIR)) else {
+            return 0;
+        };
+        let count = entries
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_type().is_ok_and(|t| t.is_file())
+                    && e.path().extension().is_some_and(|x| x == "toml")
+            })
+            .take(10_000)
+            .count();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
 }
 
 /// 레이어 파일 하나.

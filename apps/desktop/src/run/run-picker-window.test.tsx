@@ -289,6 +289,31 @@ it("disables Run for a configuration that cannot be used and shows why", async (
   const item = document.querySelector<HTMLElement>("[data-run-unusable=broken]")!;
   expect(item.getAttribute("data-disabled")).toBe("true");
   expect(item.querySelector("[data-run-unusable-reason]")?.textContent).toContain("rocket");
+  // 저장소 설정을 읽는 프로젝트에는 개인 전용 문장이 없다(실기 3회차 O-15).
+  expect(byTestId("run-repository-skipped")).toBeNull();
+});
+
+// 실기 3회차 O-15: 개인 전용 프로젝트는 저장소 `.pitwall/run/` 을 읽지 않는다(의도 — 03 「설정 계층」). 고르기 팝업이 비어 보이는
+// 까닭을 그 수와 함께 보인다.
+it("says why a Personal only project lists none of the repository's run configurations", async () => {
+  host.list = {
+    ...structuredClone(LIST),
+    configs: [],
+    unusable: [],
+    detected: [],
+    repositorySkipped: 4,
+  };
+  await mount();
+  await click(byTestId("run-picker"));
+  const note = await vi.waitFor(() => {
+    const n = byTestId("run-repository-skipped");
+    expect(n).not.toBeNull();
+    return n!;
+  });
+  expect(note.textContent).toBe(
+    "개인 전용 — 이 프로젝트의 설정은 저장소 밖에 두므로 .pitwall/run/ 의 구성 파일 4개를 읽지 않는다.",
+  );
+  expect(note.getAttribute("data-disabled")).toBe("true");
 });
 
 it("opens the editor with a detected task's values when it is saved as a configuration", async () => {

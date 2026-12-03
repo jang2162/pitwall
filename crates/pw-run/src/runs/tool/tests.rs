@@ -53,6 +53,7 @@ struct Fixture {
     project: String,
     other: String,
     root: PathBuf,
+    projects: Registry,
 }
 
 impl Fixture {
@@ -94,6 +95,7 @@ impl Fixture {
             project,
             other,
             root,
+            projects,
         }
     }
 
@@ -687,4 +689,47 @@ fn config_list_reads_only_the_detection_cache() {
             state: RunToolTaskListState::Read,
         }]
     );
+}
+
+/// 실기 3회차 O-15: 개인 전용 프로젝트의 `run_config_list` 는 저장소 `.pitwall/run/*.toml` 을 읽지 않고(03 「설정 계층」), 빈 목록의
+/// 까닭을 `note` 로 알린다. 저장소 설정을 읽는 프로젝트에는 `note` 가 없다.
+#[test]
+fn config_list_of_a_personal_project_says_why_the_repository_files_are_not_listed() {
+    let f = Fixture::new();
+    let run = f.root.join(".pitwall").join("run");
+    fs::create_dir_all(&run).unwrap();
+    fs::write(
+        run.join("ticker.toml"),
+        "schema = 1\nname = \"Ticker\"\ntype = \"shell\"\ncommand = \"echo tick\"\n",
+    )
+    .unwrap();
+    let list = |f: &Fixture| {
+        f.runs
+            .tool_config_list(
+                &ConnectionScope::Agent,
+                &RunToolConfigListParams {
+                    project_id: f.project.clone(),
+                    worktree: None,
+                },
+            )
+            .unwrap()
+    };
+    let shared = list(&f);
+    assert_eq!(shared.configs.len(), 1);
+    assert_eq!(shared.note, None);
+
+    f.projects
+        .update(
+            &f.project,
+            pw_core::registry::ProjectPatch {
+                config_mode: Some(pw_core::registry::ConfigMode::Personal),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let personal = list(&f);
+    assert!(personal.configs.is_empty(), "{personal:#?}");
+    let note = personal.note.expect("a note says why");
+    assert!(note.contains("Personal only"), "{note}");
+    assert!(note.contains("1 configuration file(s)"), "{note}");
 }
