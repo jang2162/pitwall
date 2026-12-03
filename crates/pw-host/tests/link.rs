@@ -62,6 +62,9 @@ async fn linked_as(
     } else {
         common::assemble
     };
+    // 터미널 시험이 사람의 셸 시작 파일에 기대지 않게(19-v1-plan V1-33).
+    #[cfg(unix)]
+    common::quiet_shell(&base.join("relay"));
     let assembled = assemble(
         &base.join("relay"),
         Arc::new(MemorySecretStore::new()),
@@ -333,7 +336,43 @@ async fn stream_item(window: &mut Connection, kind: &str) -> serde_json::Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_relay_terminal_outlives_the_channel_and_a_new_channel_attaches() {
     let (_tmp, base) = base();
-    let (linked, attached) = linked_as(&base, Some(Role::Owner), true).await;
+    relay_terminal_round_trip(&base).await;
+}
+
+/// 사람의 셸 시작 파일이 무엇을 해도 링크 터미널 시험은 같다(19-v1-plan V1-33). 이 시험은 「사람의 환경」 을 시끄럽게 만든다 —
+/// `HOME` · `ZDOTDIR` · `ENV` 가 첫 입력 줄을 먹는 시작 파일을 가리키고(oh-my-zsh 의 업데이트 질문처럼), `SHELL` 은 그 파일을 읽는
+/// 셸이다. 시험 Host 가 기본 셸(`$SHELL -l`)을 띄우면(`common::quiet_shell` 을 걷으면) `echo` 가 먹혀 실패한다.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_terminal_does_not_depend_on_the_humans_shell_startup_files() {
+    let (_tmp, base) = base();
+    let home = base.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    // zsh 는 한 글자를, sh · bash 는 한 줄을 먹는다 — 어느 쪽이든 `echo AGAIN-…` 이 돌지 않는다.
+    let zsh = "printf 'Update oh-my-zsh? [Y/n] '; read -k 1 -s _answer\n";
+    let sh = "printf 'Update? [Y/n] '; read _answer\n";
+    std::fs::write(home.join(".zshrc"), zsh).unwrap();
+    for file in [".profile", ".bashrc", ".bash_profile", "env.sh"] {
+        std::fs::write(home.join(file), sh).unwrap();
+    }
+    let shell = ["/bin/zsh", "/usr/bin/zsh"]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())
+        .unwrap_or("/bin/sh");
+    // SAFETY: 이 시험은 제 프로세스에서 돈다(nextest). 환경을 읽는 스레드(Host · 로그인 셸)를 띄우기 전에 바꾼다.
+    unsafe {
+        std::env::set_var("HOME", &home);
+        std::env::set_var("ZDOTDIR", &home);
+        std::env::set_var("ENV", home.join("env.sh"));
+        std::env::set_var("SHELL", shell);
+    }
+    relay_terminal_round_trip(&base).await;
+}
+
+/// Relay 조립의 터미널을 열고, 채널을 닫았다가 새 채널로 다시 붙어 입력을 보내고 그 출력을 받는다.
+#[cfg(unix)]
+async fn relay_terminal_round_trip(base: &std::path::Path) {
+    let (linked, attached) = linked_as(base, Some(Role::Owner), true).await;
     attached.unwrap();
     let mut window = linked
         .remote

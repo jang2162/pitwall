@@ -113,6 +113,7 @@ async fn db_driver_list_returns_the_drivers_in_the_parts() {
 async fn the_activity_counts_a_terminal_while_it_runs() {
     let tmp = tempfile::tempdir().unwrap();
     let base = pw_core::registry::path::simplify(std::fs::canonicalize(tmp.path()).unwrap());
+    common::quiet_shell(&base.join("app"));
     let assembled = common::assemble(
         &base.join("app"),
         Arc::new(MemorySecretStore::new()),

@@ -85,3 +85,18 @@ pub async fn call(
         }
     }
 }
+
+/// 시험 Host(앱 폴더 `dir`)의 터미널이 띄울 셸을 사람의 시작 파일을 읽지 않는 `sh` 로 둔다(전역 `[terminal] shell`,
+/// 19-v1-plan V1-33). 기본 셸(`$SHELL -l`)은 이 기기 사람의 `~/.zshrc` 를 읽는다 — oh-my-zsh 의 업데이트 질문이 첫 입력 글자를
+/// 먹어 링크 터미널 시험이 실패했다. `sh -c` 는 시작 파일을 읽지 않고, `ENV`(대화형 sh 가 읽는 파일)를 걷은 뒤 대화형 `sh` 로 바뀐다.
+/// 조립하기 전에 부른다.
+#[cfg(unix)]
+pub fn quiet_shell(dir: &Path) {
+    let config = dir.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(
+        config.join("settings.toml"),
+        "[terminal]\nshell = [\"/bin/sh\", \"-c\", \"unset ENV BASH_ENV; exec /bin/sh -i\"]\n",
+    )
+    .unwrap();
+}
