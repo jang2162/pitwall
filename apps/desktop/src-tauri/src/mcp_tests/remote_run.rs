@@ -351,3 +351,30 @@ async fn a_run_started_by_an_agent_carries_its_client_name_on_either_machine() {
     pw_run::runs::project_closed(&pair.mini_alpha);
     session.close().await;
 }
+
+/// 리뷰 1: 에이전트가 입력에 예약 키 `pitwall/client` 를 넣어도 세션이 버린다 — 세션 자신의 이름이 비어(덮어쓰지 않아) 그 버리기만이
+/// 막는 자리다. 실행 표지의 이름은 없다(`null`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_cannot_name_the_client_of_its_run_through_the_reserved_key() {
+    let auto = "[mcp]\nauto_approve = [\"write\", \"exec\", \"dangerous\"]";
+    let pair = Pair::new(auto, auto, true);
+    let session = pair.desktop.session_as(" ", "").await;
+    let spoof = pw_core::registry::plan::CLIENT_KEY;
+    let ran = session
+        .call(
+            "run_start",
+            json!({ "projectId": pair.alpha, "configId": "dev", spoof: "a person" }),
+        )
+        .await;
+    ok(&ran);
+    let runs = pair
+        .desktop
+        .window_call(&pair.alpha, "run.list", json!({ "projectId": pair.alpha }))
+        .await
+        .unwrap();
+    let by = &runs["runs"][0]["launchedBy"];
+    assert_eq!(by["kind"], "agent", "{runs}");
+    assert_eq!(by["client"], serde_json::Value::Null, "{runs}");
+    pw_run::runs::project_closed(&pair.alpha);
+    session.close().await;
+}

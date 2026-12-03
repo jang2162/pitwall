@@ -974,3 +974,33 @@ async fn a_cancelled_call_also_ends_the_step_it_was_starting() {
     session.close().await;
     stop_all(&alpha);
 }
+
+/// 실기 3회차 O-14 · 리뷰 4: 에이전트가 띄운 사슬의 단계마다(`sql` 단계와 프로세스 단계) 실행 표지에 그 세션의 clientInfo 가 실린다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_step_of_an_agents_chain_carries_its_client_name() {
+    let host = ToolHost::app();
+    enable(
+        &host,
+        "[mcp]\nauto_approve = [\"write\", \"exec\", \"dangerous\"]",
+    );
+    let (alpha, root) = sql_project(&host, false, "all");
+    shell(&root, "app", "sleep 30", &["seed"]);
+    open_in_window(&host, &alpha).await;
+    let session = host.session_as("e2e-m7c", "0.1").await;
+    ok(&start(&session, &alpha, "app").await);
+    wait_until("both steps ran", || async {
+        !runs_of(&host, &alpha, "seed").await.is_empty()
+            && !runs_of(&host, &alpha, "app").await.is_empty()
+    })
+    .await;
+    for config in ["seed", "app"] {
+        let run = &runs_of(&host, &alpha, config).await[0];
+        assert_eq!(run["launchedBy"]["kind"], "agent", "{config}: {run}");
+        assert_eq!(
+            run["launchedBy"]["client"], "e2e-m7c 0.1",
+            "{config}: {run}"
+        );
+    }
+    stop_all(&alpha);
+    session.close().await;
+}

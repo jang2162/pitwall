@@ -263,10 +263,11 @@ it("opens a tab for a run an agent started and counts it in the status bar", asy
 it("asks before closing the window with runs left, Cancel focused first", async () => {
   host.runs = [
     runInfo({ runId: "r1", name: "dev" }),
+    // 클라이언트 이름은 에이전트가 정한 글이다 — 보이지 않는 글자는 표지로 보인다(실기 3회차 O-14, 리뷰 2).
     runInfo({
       runId: "a1",
       name: "e2e",
-      launchedBy: { kind: "agent", session: "s1", client: "claude-code" },
+      launchedBy: { kind: "agent", session: "s1", client: "claude\u202E-code" },
     }),
     runInfo({ runId: "old", state: "exited", exit: { code: 0, signal: null } }),
   ];
@@ -282,7 +283,7 @@ it("asks before closing the window with runs left, Cancel focused first", async 
   const items = [...dialog.querySelectorAll<HTMLElement>("[data-testid=run-close-item]")];
   expect(items.map((i) => [i.dataset.launchedBy, i.textContent])).toEqual([
     ["window", "dev사람이 띄움"],
-    ["agent", "e2e에이전트가 띄움(claude-code)"],
+    ["agent", "e2e에이전트가 띄움(claude⟨U+202E⟩-code)"],
   ]);
   expect(document.activeElement?.textContent).toBe("취소");
   await act(async () => (document.activeElement as HTMLButtonElement).click());

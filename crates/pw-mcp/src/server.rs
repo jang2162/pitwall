@@ -1691,8 +1691,9 @@ impl Session {
         } else {
             let mut params = sent(&args);
             // 실행 표지의 클라이언트 이름 — 다른 머신의 Host 도 같은 입력을 받는다(실기 3회차 O-14).
+            // 이름이 비면(공백뿐) 싣지 않는다 — Host 의 `WithClient` 도 빈 이름은 없는 것으로 읽는다.
             if tool.takes_client
-                && let Some(client) = self.client()
+                && let Some(client) = self.client().filter(|c| !c.trim().is_empty())
             {
                 params.insert(CLIENT_KEY.to_owned(), Value::String(client));
             }

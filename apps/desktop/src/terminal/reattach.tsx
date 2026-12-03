@@ -74,11 +74,14 @@ export class Reattach {
   /** 아직 다시 붙지 못한 남긴 것(붙는 중 · 실패) — 창을 다시 닫을 때 상태에 남긴다. */
   private remaining: LeftOn[] = [];
   private deps: ReattachDeps | undefined;
+  /** 마지막 `begin` 의 묶음 멤버(모르면 없다). */
+  private members: ReadonlySet<string> | undefined;
   /** 머신 → 지금 붙기를 멈추는 것. */
   private readonly attempts = new Map<string, () => void>();
 
   /**
-   * 창 상태의 남긴 것으로 붙기를 시작한다. `members` 는 창 묶음의 다른 머신 멤버(모르면 `undefined` — 그때는 멤버 판정 없이 붙어 본다).
+   * 창 상태의 남긴 것으로 붙기를 시작한다. `members` 는 창 묶음의 다른 머신 멤버. 모르면(`undefined` — 묶음을 읽지 못함) 그 머신이
+   * 아직 멤버인지 가릴 수 없어 붙지 않고 배너로 알린다(기록은 남는다 — 묶음을 다시 읽으면 다시 시작한다, 리뷰 권고).
    * 돌려준 함수로 멈춘다(창이 내려갈 때 — 쥔 것을 모두 놓는다, 상태는 건드리지 않는다).
    */
   begin(
@@ -87,6 +90,7 @@ export class Reattach {
     members: ReadonlySet<string> | undefined,
   ): () => void {
     this.deps = deps;
+    this.members = members;
     const failed: ReattachFailure[] = [];
     this.remaining = [];
     for (const l of left) {
@@ -94,9 +98,17 @@ export class Reattach {
       if (members && !members.has(l.machine)) failed.push({ machine: l.machine, reason: "gone" });
       else this.remaining.push(l);
     }
-    this.store.setState({ machines: [], failed });
+    if (members) this.store.setState({ machines: [], failed });
+    else
+      this.store.setState({
+        machines: [],
+        failed: [
+          ...failed,
+          ...this.remaining.map((l) => ({ machine: l.machine, reason: "unreachable" as const })),
+        ],
+      });
     if (failed.length > 0) deps.save(this.remaining);
-    for (const l of this.remaining) this.attempt(l.machine);
+    if (members) for (const l of this.remaining) this.attempt(l.machine);
     return () => {
       for (const stop of this.attempts.values()) stop();
       this.attempts.clear();
@@ -112,7 +124,8 @@ export class Reattach {
 
   /** 배너의 [다시 시도]. */
   retry(machine: string): void {
-    if (!this.remaining.some((l) => l.machine === machine)) return;
+    // 묶음을 읽지 못했으면 그 머신이 멤버인지 모른다 — 붙지 않는다.
+    if (!this.members || !this.remaining.some((l) => l.machine === machine)) return;
     this.attempt(machine);
   }
 
@@ -128,6 +141,7 @@ export class Reattach {
     this.attempts.clear();
     this.remaining = [];
     this.deps = undefined;
+    this.members = undefined;
     this.store.setState({ machines: [], failed: [] });
   }
 

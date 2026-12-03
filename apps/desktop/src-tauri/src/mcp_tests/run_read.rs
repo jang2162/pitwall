@@ -69,3 +69,37 @@ async fn the_tools_answer_through_a_real_session() {
     assert!(text(&logs).contains("none-1"), "{}", text(&logs));
     session.close().await;
 }
+
+/// 실기 3회차 O-15 · 리뷰 4: 창의 `run.config.list` 는 개인 전용 프로젝트에서 저장소 `.pitwall/run/*.toml` 을 읽지 않고 그 수를
+/// `repositorySkipped` 로 준다(실행 선택기가 까닭을 보인다). 저장소 설정을 읽는 프로젝트는 0 이다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_window_list_counts_the_repository_run_files_a_personal_project_skips() {
+    let host = ToolHost::app();
+    let (alpha, root) = super::run_exec::trusted(&host, "alpha");
+    super::run_exec::sleeper(&root, "ticker", "tick");
+    let list = || async {
+        host.window_call(&alpha, "run.config.list", json!({ "projectId": alpha }))
+            .await
+            .unwrap()
+    };
+    let shared = list().await;
+    assert_eq!(shared["configs"].as_array().unwrap().len(), 1, "{shared}");
+    assert_eq!(shared["repositorySkipped"], 0, "{shared}");
+    host.host
+        .registry()
+        .unwrap()
+        .update(
+            &alpha,
+            pw_core::registry::ProjectPatch {
+                config_mode: Some(pw_core::registry::ConfigMode::Personal),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let personal = list().await;
+    assert!(
+        personal["configs"].as_array().unwrap().is_empty(),
+        "{personal}"
+    );
+    assert_eq!(personal["repositorySkipped"], 1, "{personal}");
+}

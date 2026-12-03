@@ -101,6 +101,10 @@ const fake = vi.hoisted(() => ({
   listed: [] as Record<string, unknown>[],
   /** 이 머신 Host 의 창 상태(`project.state.get` · `set` — 창을 다시 열 때 이어진다). */
   saved: undefined as unknown,
+  /** 참이면 묶음에 MINI 가 없다(그 머신이 묶음에서 빠졌다). */
+  miniLeft: false,
+  /** 참이면 `bundle.list` 가 실패한다. */
+  bundleFails: false,
   /** 답을 기다리는 `git.pull`(머신 · 요청 id · 답하기). */
   pulls: [] as { machine: string; id: number; reply(result: unknown): void }[],
 }));
@@ -215,6 +219,7 @@ vi.mock("../tauri-transport", async () => {
             return reply([]);
           case "bundle.list":
             if (machine !== "local") break;
+            if (fake.bundleFails) return fail(-32603, "bundle list failed");
             return reply([
               {
                 id: "b-1",
@@ -225,7 +230,9 @@ vi.mock("../tauri-transport", async () => {
                 implicit: false,
                 members: [
                   { machine: "local", projectId: "p1", lastTarget: null },
-                  { machine: MINI_ID, projectId: "r1", lastTarget: null },
+                  ...(fake.miniLeft
+                    ? []
+                    : [{ machine: MINI_ID, projectId: "r1", lastTarget: null }]),
                 ],
               },
             ]);
@@ -625,6 +632,8 @@ beforeEach(() => {
   fake.listed = [];
   fake.saved = undefined;
   fake.pulls = [];
+  fake.miniLeft = false;
+  fake.bundleFails = false;
   activeWorktreeStore.setState({ top: undefined });
   terminalTarget().setState({ chosen: undefined });
   runTarget().setState({ chosen: undefined });
@@ -1650,6 +1659,40 @@ it("connects the machine it left things on when the window reopens, and shows a 
   );
   await click(byTestId("remote-close-dialog")!.querySelector("[data-answer=end]"));
   await vi.waitFor(() => expect(fake.links).toHaveLength(0));
+});
+
+// 리뷰 3: 붙는 중에 다시 붙기를 멈추면(그 머신이 묶음에서 빠져 다시 시작) 그 머신의 쥠을 놓는다 — 링크가 남지 않는다(D56).
+it("lets go of the machine when reattaching stops before it connects", async () => {
+  fake.saved = { version: 1, leftOn: [{ machine: MINI, kinds: ["terminals"] }] };
+  fake.status = { state: "connecting", stage: "ssh" };
+  await mount();
+  await vi.waitFor(() => expect(fake.links).toHaveLength(1));
+  fake.miniLeft = true;
+  await emit("local", "project.changed", { kind: "bundle", projectId: "b-1" });
+  await vi.waitFor(() =>
+    expect(
+      byTestId("reattach-banner")?.querySelector("[data-reason]")?.getAttribute("data-reason"),
+    ).toBe("gone"),
+  );
+  await vi.waitFor(() => expect(fake.links).toHaveLength(0));
+});
+
+// 리뷰 권고: 묶음을 읽지 못하면 그 머신이 아직 멤버인지 모른다 — 붙지 않고 배너로 알리고 기록은 남긴다.
+it("does not connect while the bundle cannot be read and keeps the record", async () => {
+  fake.bundleFails = true;
+  fake.saved = { version: 1, leftOn: [{ machine: MINI, kinds: ["terminals"] }] };
+  await mount();
+  const banner = await vi.waitFor(() => {
+    const b = byTestId("reattach-banner");
+    expect(b).not.toBeNull();
+    return b!;
+  });
+  await click(banner.querySelector("[data-action=retry]"));
+  await settle();
+  expect(calls("local", "remote.connect")).toHaveLength(0);
+  expect((fake.saved as { leftOn?: unknown }).leftOn).toEqual([
+    { machine: MINI, kinds: ["terminals"] },
+  ]);
 });
 
 it("does not connect a machine that is no longer in the bundle and says so in the banner", async () => {
