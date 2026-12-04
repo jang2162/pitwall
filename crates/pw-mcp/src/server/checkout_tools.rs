@@ -28,14 +28,6 @@ use crate::session_tools::{
 /// git 쓰기 실행기의 「듣는 창 없음」(`pw_git::write::code::NO_WINDOW`) — 미저장 확인을 물을 창이 없다.
 const NO_WINDOW: i64 = 2006;
 
-/// 맞추기가 「듣는 창 없음」 이면 다시 해 보는 동안(18-m7-plan M7-27). 창은 묶음의 다른 머신 멤버를 그 머신 링크가 **붙어 있는 동안**
-/// 듣는다 — 세션이 막 연 링크면 창이 붙음을 보고 듣기를 여는 데 잠깐 걸린다(링크 상태 이벤트 → 목록 다시 읽기 → 멤버 연결 →
-/// `git.prompts`). 「듣는 창 없음」 은 대상이 아무것도 하지 않은 끝이라(브랜치 · HEAD · 작업 트리 그대로, 받은 커밋은 전용 ref)
-/// 같은 계획 값으로 다시 불러도 된다.
-const WINDOW_GRACE: Duration = Duration::from_secs(5);
-/// [`WINDOW_GRACE`] 동안 다시 부르는 사이.
-const WINDOW_RETRY: Duration = Duration::from_millis(250);
-
 /// `checkout_send` 의 한쪽.
 struct Side {
     /// 머신 id(이 머신이면 `local`).
@@ -785,30 +777,18 @@ impl Session {
         at["commit"] = Value::String(read.commit.clone());
         at["expected"] = serde_json::to_value(&read.tip).expect("커밋 id");
         at[APPROVAL_KEY] = ticket;
-        // 듣는 창이 아직 없으면 [`WINDOW_GRACE`] 동안 다시 부른다(머리 주석 — 창이 막 붙은 링크를 듣기 시작하는 틈).
-        let deadline = tokio::time::Instant::now() + WINDOW_GRACE;
-        let applied = loop {
-            let answer = match dst
-                .call_until_settled("git.send.apply", at.clone(), cancel, SETTLE_AFTER_CANCEL)
-                .await
-            {
-                Settled::Answered(answer)
-                | Settled::AnsweredAfterCancel(answer)
-                | Settled::FinishedBeforeCancel(answer) => answer,
-                Settled::Cancelled | Settled::Unsettled => {
-                    return Err(CallError::Cancelled.into());
-                }
-            };
-            match answer {
-                Err(CallError::Rpc { code, .. })
-                    if code == NO_WINDOW && tokio::time::Instant::now() < deadline =>
-                {
-                    tokio::select! {
-                        () = tokio::time::sleep(WINDOW_RETRY) => {}
-                        () = cancel.cancelled() => return Err(CallError::Cancelled.into()),
-                    }
-                }
-                answer => break answer?,
+        // 대상 Host 는 에이전트의 맞추기에서 듣는 창을 잠깐 기다린다(`pw_git::write::AGENT_WINDOW_GRACE` — 세션이 링크를 막 열어 창이
+        // 아직 듣기 전인 틈, 18-m7-plan M7-27). 같은 Task 안에서 기다리므로 여기서 다시 부르지 않는다 — 다시 부르면 부를 때마다 대상에
+        // 실패한 Task 가 남는다(19-v1-plan V1-11).
+        let applied = match dst
+            .call_until_settled("git.send.apply", at, cancel, SETTLE_AFTER_CANCEL)
+            .await
+        {
+            Settled::Answered(answer)
+            | Settled::AnsweredAfterCancel(answer)
+            | Settled::FinishedBeforeCancel(answer) => answer?,
+            Settled::Cancelled | Settled::Unsettled => {
+                return Err(CallError::Cancelled.into());
             }
         };
         let work_tree = applied

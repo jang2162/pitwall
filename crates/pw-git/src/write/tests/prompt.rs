@@ -290,3 +290,36 @@ fn prompts_and_answers_have_the_documented_wire_format() {
         serde_json::from_value(serde_json::json!({ "kind": "proceed" })).unwrap();
     assert_eq!(proceed, GitPromptAnswer::Proceed);
 }
+
+/// 듣는 창을 기다리기(V1-11): 그 프로젝트의 창이 듣기 시작하면 깨어 참, 다른 프로젝트의 창으로는 깨지 않고 시한이 지나면 거짓.
+#[tokio::test]
+async fn waiting_for_a_listener_wakes_when_that_project_listens() {
+    let prompts = Prompts::default();
+    let late = {
+        let prompts = prompts.clone();
+        tokio::spawn(async move {
+            prompts
+                .wait_listener("p", tokio::time::Instant::now() + LONG)
+                .await
+        })
+    };
+    tokio::task::yield_now().await;
+    let _other = prompts.listen("other-project");
+    tokio::task::yield_now().await;
+    assert!(!late.is_finished(), "다른 프로젝트의 창으로 깼다");
+    let _window = prompts.listen("p");
+    assert!(late.await.unwrap());
+    assert!(
+        prompts
+            .wait_listener("p", tokio::time::Instant::now())
+            .await,
+        "이미 듣는 창이 있으면 곧바로 참"
+    );
+    let start = tokio::time::Instant::now();
+    assert!(
+        !prompts
+            .wait_listener("q", start + Duration::from_millis(50))
+            .await
+    );
+    assert!(start.elapsed() >= Duration::from_millis(50));
+}

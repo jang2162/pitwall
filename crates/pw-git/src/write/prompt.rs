@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 /// askpass 질문을 기다리는 시간. 답이 없으면 askpass 가 실패하고 git 은 인증 실패로 끝난다.
 pub const ASKPASS_TIMEOUT: Duration = Duration::from_secs(120);
@@ -224,6 +224,8 @@ pub enum AnswerError {
 #[derive(Clone, Default)]
 pub struct Prompts {
     inner: Arc<Mutex<State>>,
+    /// 창이 듣기 시작할 때마다 깨운다([`Prompts::wait_listener`]).
+    listening: Arc<Notify>,
 }
 
 #[derive(Default)]
@@ -272,6 +274,8 @@ impl Prompts {
             .entry(project.to_owned())
             .or_default()
             .insert(id, tx);
+        drop(state);
+        self.listening.notify_waiters();
         Listener {
             prompts: self.clone(),
             project: project.to_owned(),
@@ -285,6 +289,22 @@ impl Prompts {
         self.lock().listeners.get(project).map_or(0, |listeners| {
             listeners.values().filter(|tx| !tx.is_closed()).count()
         })
+    }
+
+    /// `project` 를 듣는 창이 생길 때까지 `until` 까지 기다린다. 그때 듣는 창이 있으면 참.
+    pub async fn wait_listener(&self, project: &str, until: tokio::time::Instant) -> bool {
+        loop {
+            // 듣는 창의 수를 보기 전에 깨움을 등록한다 — 그 사이에 듣기 시작한 창을 놓치지 않게.
+            let notified = self.listening.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.listeners(project) > 0 {
+                return true;
+            }
+            if tokio::time::timeout_at(until, notified).await.is_err() {
+                return self.listeners(project) > 0;
+            }
+        }
     }
 
     /// 열린 질문의 수(모든 프로젝트).

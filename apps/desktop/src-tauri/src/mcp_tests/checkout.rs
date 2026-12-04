@@ -708,12 +708,19 @@ async fn a_commit_added_after_the_recheck_does_not_go() {
 }
 
 /// M7-27(A1): 창은 활성이 아닌 원격 멤버도 그 머신 링크가 붙어 있는 동안 듣는다 — 세션이 링크를 막 열었으면 창이 듣기를 여는 데
-/// 잠깐 걸린다. 받기가 끝나 맞추기가 「듣는 창 없음」(2006)을 받은 뒤에 창이 듣기 시작해도 보내기는 그 창에 묻고 맞춘다.
+/// 잠깐 걸린다. 받기가 끝나 맞추기가 듣는 창을 찾지 못한 뒤에 창이 듣기 시작해도 보내기는 그 창에 묻고 맞춘다. V1-11: 그 기다림은
+/// 대상의 맞추기 Task 하나 안에서다 — 대상 Host 에 실패한 `git.send.apply` Task(창의 실패 알림)가 남지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_send_lands_when_the_window_starts_listening_after_the_link_is_up() {
     let mut b = Bundle::new(true);
     let session = b.session().await;
     let commit = b.feature("a.txt");
+    let mut finished = b
+        .mini
+        .tools
+        .host
+        .bus()
+        .subscribe(pw_core::bus::Filter::all().topics([pw_core::task::TOPIC_FINISHED]));
     let call = spawn_call(&session, "checkout_send", send_args("mini"));
     let request = next_request(&mut b.window).await;
     b.answer(request.id, McpApprovalAnswer::Once);
@@ -744,6 +751,22 @@ async fn a_send_lands_when_the_window_starts_listening_after_the_link_is_up() {
     let result = call.await.unwrap();
     assert_eq!(mark(&result), Mark::ok(), "{}", text(&result));
     assert_eq!(b.mini.branch("feat").as_deref(), Some(commit.as_str()));
+    let mut applies = Vec::new();
+    while let Some(received) = finished.try_recv() {
+        let pw_core::bus::Received::Event(e) = received else {
+            panic!("{received:?}");
+        };
+        let event: pw_core::task::TaskFinishedEvent =
+            serde_json::from_value(e.payload.clone()).unwrap();
+        if event.title == "task-title-git-send-apply" {
+            applies.push(event.status);
+        }
+    }
+    assert_eq!(
+        applies,
+        [pw_core::task::TaskStatus::Completed],
+        "맞추기 Task 는 하나이고 실패한 것이 없다"
+    );
 }
 
 /// 메인 판정 Q2: 대상 체크아웃을 듣는 창이 없으면(그 머신을 듣는 창이 끝내 없음) 영어 툴 오류이고 대상 브랜치 · HEAD 는 그대로다.

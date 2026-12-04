@@ -11,7 +11,7 @@
 //!    저장소(연결 워크트리 포함)의 쓰기는 한 줄로 돌고, 읽기는 막지 않는다.
 //! 3. 잠금을 받은 뒤, 작업 트리를 바꾸는 쓰기([`Changes`])면 미저장 문서 확인: 그 프로젝트를 듣는 창에 바뀔 경로를 보내고 답을
 //!    기다린다([`prompt`]). 잠금 안에서 묻는다 — 앞 쓰기를 기다리는 사이 생긴 미저장 편집도 확인에 든다. 묻기 시작할 때 듣는 창이
-//!    없으면 [`WriteError::NoWindow`], 취소 · 시간 초과면 [`WriteError::Cancelled`] 로 아무것도 하지 않는다. 묻는 도중 창이 닫혔으면
+//!    없으면 [`WriteError::NoWindow`](에이전트 갈래는 [`AGENT_WINDOW_GRACE`] 동안 듣는 창을 기다린 뒤), 취소 · 시간 초과면 [`WriteError::Cancelled`] 로 아무것도 하지 않는다. 묻는 도중 창이 닫혔으면
 //!    진행한다(창 닫기가 M1-13 의 확인으로 그 창의 미저장 문서를 이미 처리했다). 그 뒤 `index.lock` 이 있으면 다른 git 이 작업
 //!    중이라 [`WriteError::IndexLocked`] 로 끝낸다(그 파일은 지우지 않는다). 그 뒤 본문(`job`)이 [`WriteCtx`] 로 git 을 돌린다.
 //! 4. 진행은 명령마다 `git <하위 명령>` 이다(git 의 사람용 출력은 해석하지 않는다). 실패면 git 의 stderr 원문이 Task 의 오류가 되어
@@ -75,6 +75,12 @@ pub mod code {
     /// 작업 트리를 바꾸는 쓰기인데 미저장 문서를 확인할 그 프로젝트의 창이 듣고 있지 않다 — 쓰기를 하지 않았다.
     pub const NO_WINDOW: i32 = 2006;
 }
+
+/// 에이전트 갈래의 쓰기([`GitWrite::run_approved`])가 미저장 확인에서 듣는 창을 기다리는 시간. MCP 세션이 다른 머신의 링크를
+/// 막 열었으면 그 머신의 창이 붙음을 보고 듣기를 여는 데(링크 상태 이벤트 → 목록 다시 읽기 → 멤버 연결 → `git.prompts`) 잠깐
+/// 걸린다 — 부른 쪽이 「듣는 창 없음」(`2006`)을 받아 다시 부르면 다시 부를 때마다 대상에 실패한 Task 가 남는다(19-v1-plan V1-11).
+/// 그래서 같은 Task 안에서 기다린다. 창의 쓰기(`run` · `run_for_call`)는 기다리지 않는다 — 부른 창이 곧 듣는 창이다.
+pub const AGENT_WINDOW_GRACE: Duration = Duration::from_secs(5);
 
 /// 쓰기가 작업 트리를 어떻게 바꾸는가 — 미저장 문서 확인의 범위.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -361,7 +367,7 @@ impl GitWrite {
                 "only the project's own window may write to its git repository",
             )));
         }
-        self.run_unchecked(request, CancellationToken::new(), None, job)
+        self.run_unchecked(request, CancellationToken::new(), None, Duration::ZERO, job)
             .await
     }
 
@@ -403,7 +409,8 @@ impl GitWrite {
                 () = done.cancelled() => {}
             }
         });
-        self.run_unchecked(request, stop, Some(call), job).await
+        self.run_unchecked(request, stop, Some(call), Duration::ZERO, job)
+            .await
     }
 
     /// 에이전트 갈래의 쓰기(커밋 보내기의 받기 · 맞추기 — `crate::send::agent`): 범위가 MCP 세션(`ConnectionScope::Agent`)이고
@@ -425,8 +432,14 @@ impl GitWrite {
                 "an approved git write must come from an mcp session",
             )));
         }
-        self.run_unchecked(request, CancellationToken::new(), None, job)
-            .await
+        self.run_unchecked(
+            request,
+            CancellationToken::new(),
+            None,
+            AGENT_WINDOW_GRACE,
+            job,
+        )
+        .await
     }
 
     /// `stop` 은 이 쓰기 Task 의 부모 토큰이다 — 취소하면 Task 가 취소된다(`run_for_call`). `call` 은 그 호출(`run_for_call`).
@@ -435,6 +448,7 @@ impl GitWrite {
         request: WriteRequest,
         stop: CancellationToken,
         call: Option<CallPoint>,
+        window_grace: Duration,
         job: F,
     ) -> Result<T, WriteError>
     where
@@ -490,7 +504,7 @@ impl GitWrite {
                     tokio::select! {
                         biased;
                         () = cancel.cancelled() => return Err(WriteError::Cancelled),
-                        confirmed = confirm_unsaved(&prompts, &repo, changes, confirm_timeout) => confirmed?,
+                        confirmed = confirm_unsaved(&prompts, &repo, changes, confirm_timeout, window_grace) => confirmed?,
                     }
                     let index_lock = repo.git_dir.join("index.lock");
                     if std::fs::symlink_metadata(&index_lock).is_ok() {
@@ -650,6 +664,7 @@ async fn confirm_unsaved(
     repo: &RepoDirs,
     changes: Changes,
     timeout: Duration,
+    window_grace: Duration,
 ) -> Result<(), WriteError> {
     let paths = match changes {
         Changes::None => return Ok(()),
@@ -661,10 +676,17 @@ async fn confirm_unsaved(
         work_tree: display(&repo.target.work_tree),
         paths,
     };
-    match prompts.ask(&repo.target.project_id, request, timeout).await {
-        Ok(GitPromptAnswer::Proceed) | Err(PromptError::WindowLeft) => Ok(()),
-        Err(PromptError::NoWindow) => Err(WriteError::NoWindow),
-        Ok(_) | Err(PromptError::TimedOut) => Err(WriteError::Cancelled),
+    let project = &repo.target.project_id;
+    let until = tokio::time::Instant::now() + window_grace;
+    loop {
+        match prompts.ask(project, request.clone(), timeout).await {
+            Ok(GitPromptAnswer::Proceed) | Err(PromptError::WindowLeft) => return Ok(()),
+            Err(PromptError::NoWindow)
+                if tokio::time::Instant::now() < until
+                    && prompts.wait_listener(project, until).await => {}
+            Err(PromptError::NoWindow) => return Err(WriteError::NoWindow),
+            Ok(_) | Err(PromptError::TimedOut) => return Err(WriteError::Cancelled),
+        }
     }
 }
 
