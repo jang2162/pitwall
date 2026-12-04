@@ -176,8 +176,10 @@ it("saves before going ahead when the person picks save", async () => {
     expect(host.answers).toEqual([{ promptId: 2, answer: { kind: "proceed" } }]),
   );
   expect(w.confirm).toHaveBeenCalledWith([README]);
+  // 사람의 저장이다 — 쓰기 범위(`reach`)를 주지 않아 창이 프로젝트 범위로 쓴다(V1-38 리뷰 F3 — 언어 서버의 저장만 `checkout`).
   expect(w.files.write).toHaveBeenCalledWith(
     expect.objectContaining({ path: README, content: { kind: "text", text: "edited hello\n" } }),
+    undefined,
     undefined,
   );
   stop();
