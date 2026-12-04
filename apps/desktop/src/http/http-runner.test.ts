@@ -238,6 +238,21 @@ describe("where a request goes (V1-26 review F1 · B1)", () => {
     expect(sent).toEqual([]);
   });
 
+  it("shows bidi, control and zero-width characters in a URL as visible marks", async () => {
+    const tricky = "https://good.example\u202emoc.live\u202c@evil.test/x\u200by";
+    const { host } = fakeHost(() =>
+      response({ url: tricky, redirects: [{ status: 302, url: `${tricky}\n2` }] }),
+    );
+    const view = open(host);
+    await httpPanelOf(view)!.send(4);
+    const line = view.dom.querySelector("[data-http-request]")!.textContent!;
+    expect(line).toBe(
+      "Sent: GET https://good.example⟨U+202E⟩moc.live⟨U+202C⟩@evil.test/x⟨U+200B⟩y",
+    );
+    const step = view.dom.querySelector("[data-http-redirect]")!.textContent!;
+    expect(step).not.toMatch(/[\u202a-\u202e\u200b\n]/);
+  });
+
   it("a failed resolve drops the old target from the tooltip and says why", async () => {
     const { host, resolveFails } = fakeHost();
     const view = open(host);

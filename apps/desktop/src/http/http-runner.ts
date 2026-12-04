@@ -13,6 +13,7 @@ import { type EditorState, type Extension, RangeSet, StateField } from "@codemir
 import { EditorView, gutter, GutterMarker, type Panel, showPanel } from "@codemirror/view";
 import type { HttpEnvironments, HttpResolved, HttpResponse } from "@pitwall/rpc-client";
 
+import { agentLine } from "../mcp/agent-text";
 import { requestLines } from "./http-blocks";
 
 /** 패널 · 거터의 문자열(run.ftl 의 `http-*`). */
@@ -131,6 +132,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * 「어디로 보내는가」 를 사람이 판단하는 자리(▶ 풍선 · 패널의 요청 줄 · 리다이렉트 단계)의 URL. Host 가 이미 보이지 않는 글자를
+ * `%XX` 로 바꿔 보내지만, 한 번 더 승인 다이얼로그와 같은 거르기(`agentLine` — 제어 · 양방향 제어 · 0폭 글자를 `⟨U+XXXX⟩` 로, 줄바꿈도
+ * 표지로)를 지난다 — 옛 Host · 다른 머신의 Relay 가 걸러 주지 않아도 뒤집힌 호스트를 보이지 않는다(V1-26 델타 리뷰 2 F4).
+ */
+export function shownUrl(url: string): string {
+  return agentLine(url, 2000);
+}
+
 /** 크기 글(B · KiB · MiB). */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -226,7 +236,7 @@ class HttpPanel implements Panel {
     try {
       const r = await this.host.resolve(this.request(line));
       if (this.destroyed) return;
-      const title = T.sendTo(`${r.method} ${r.url}`, machine);
+      const title = T.sendTo(`${r.method} ${shownUrl(r.url)}`, machine);
       target.title = title;
       target.setAttribute("aria-label", title);
     } catch (e) {
@@ -279,7 +289,7 @@ class HttpPanel implements Panel {
       el(
         "div",
         { class: "pw-http-request", "data-http-request": "" },
-        T.request(`${r.method} ${r.url}`),
+        T.request(`${r.method} ${shownUrl(r.url)}`),
       ),
     );
     for (const step of r.redirects)
@@ -287,7 +297,7 @@ class HttpPanel implements Panel {
         el(
           "div",
           { class: "pw-http-muted", "data-http-redirect": "" },
-          T.redirect(step.status, step.url),
+          T.redirect(step.status, shownUrl(step.url)),
         ),
       );
     if (r.redirectStopped !== null && r.redirectStopped !== undefined)
