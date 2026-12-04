@@ -41,7 +41,8 @@ impl Host for Counted {
 
 struct Linked {
     host: Arc<Counted>,
-    /// 조립한 Host 의 남은 일(터미널의 출력 읽기 상태를 실패 메시지에 싣는다 — 19-v1-plan V1-36).
+    /// 조립한 Host 의 남은 일(터미널의 출력 읽기 상태를 실패 메시지에 싣는다 — 19-v1-plan V1-36). 읽는 `output_state` 가 유닉스에만 있다.
+    #[cfg(unix)]
     activity: pw_host::Activity,
     remote: RemoteHost,
     project: String,
@@ -97,6 +98,7 @@ async fn linked_as(
         inner: assembled.host,
         connects: AtomicUsize::new(0),
     });
+    #[cfg(unix)]
     let activity = assembled.activity;
     let versions = Versions::new("0.0.0", "dev");
     let relay_key = Arc::new(DeviceKey::generate().unwrap());
@@ -144,6 +146,7 @@ async fn linked_as(
     (
         Linked {
             host,
+            #[cfg(unix)]
             activity,
             remote,
             project,
@@ -518,13 +521,26 @@ fn shell_state(pid: u32) -> String {
             .unwrap_or_else(|e| format!("{program}: {e}"))
     };
     let ps = run("ps", &["-o", "stat=,wchan=,tty=", "-p", &pid.to_string()]);
-    let holders = ps
-        .split_whitespace()
-        .nth(2)
-        .filter(|tty| *tty != "??")
+    let holders = held_tty(&ps)
         .map(|tty| run("lsof", &["-F", "pc", &format!("/dev/{tty}")]).replace('\n', " "))
         .unwrap_or_default();
     format!("[{ps}] tty held by [{holders}]")
+}
+
+/// `ps -o stat=,wchan=,tty=` 의 줄에서 제어 터미널 이름. 쥔 터미널이 없으면 macOS 는 `??`, Linux 는 `?` 를 낸다.
+#[cfg(unix)]
+fn held_tty(ps: &str) -> Option<&str> {
+    ps.split_whitespace()
+        .nth(2)
+        .filter(|tty| !matches!(*tty, "??" | "?"))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shell_without_a_terminal_names_none() {
+    assert_eq!(held_tty("Ss+ - ttys004"), Some("ttys004"));
+    assert_eq!(held_tty("Ss - ??"), None);
+    assert_eq!(held_tty("Ss do_wait ?"), None);
 }
 
 #[cfg(unix)]

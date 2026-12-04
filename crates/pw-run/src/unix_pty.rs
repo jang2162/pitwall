@@ -130,8 +130,8 @@ fn start(slave: &OwnedFd, spec: &Spec) -> io::Result<std::process::Child> {
         .stdin(Stdio::from(slave.try_clone()?))
         .stdout(Stdio::from(slave.try_clone()?))
         .stderr(Stdio::from(slave.try_clone()?));
-    // SAFETY: fork 뒤 exec 앞에서 libc 호출만 한다. `close_inherited` 의 디렉터리 읽기는 할당한다 — portable-pty 0.9.0 이 해 온
-    // 그대로다(머리 주석).
+    // SAFETY: fork 뒤 exec 앞에서 libc 호출만 한다. `close_inherited` 의 디렉터리 읽기는 fork 뒤에 할당한다 — portable-pty
+    // 0.9.0 `close_random_fds` 와 같은 꼴이고, 자식은 곧 exec 한다.
     unsafe {
         cmd.pre_exec(|| {
             for signal in [
@@ -228,29 +228,47 @@ fn access(path: &Path, mode: libc::c_int) -> bool {
         .is_ok_and(|p| unsafe { libc::access(p.as_ptr(), mode) } == 0)
 }
 
-/// 사용자 DB 의 항목 하나(`getpwuid_r`).
+/// 사용자 DB 의 항목 하나(`getpwuid_r`). 버퍼가 모자라면(`ERANGE`) 두 배로 키워 다시 하되 [`PASSWD_BUF_MAX`] 에서 멈춘다.
 fn passwd_field(field: impl FnOnce(&libc::passwd) -> *const libc::c_char) -> Option<OsString> {
-    let mut buf = vec![0 as libc::c_char; 4096];
-    // SAFETY: 0 으로 채운 구조체를 getpwuid_r 이 채운다.
-    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
-    let mut found: *mut libc::passwd = std::ptr::null_mut();
-    // SAFETY: 구조체 · 버퍼 · 그 길이 · 결과 포인터를 넘긴다.
-    let err = unsafe {
-        libc::getpwuid_r(
-            libc::getuid(),
-            &raw mut entry,
-            buf.as_mut_ptr(),
-            buf.len(),
-            &raw mut found,
-        )
-    };
-    if err != 0 || found.is_null() {
-        return None;
+    passwd_field_from(PASSWD_BUF_START, field)
+}
+
+const PASSWD_BUF_START: usize = 4096;
+/// 버퍼를 끝없이 키우지 않는다 — 이보다 긴 항목은 없는 것으로 본다(홈 `/`, 셸 `/bin/sh`).
+const PASSWD_BUF_MAX: usize = 1 << 20;
+
+fn passwd_field_from(
+    start: usize,
+    field: impl FnOnce(&libc::passwd) -> *const libc::c_char,
+) -> Option<OsString> {
+    let mut len = start;
+    loop {
+        let mut buf = vec![0 as libc::c_char; len];
+        // SAFETY: 0 으로 채운 구조체를 getpwuid_r 이 채운다.
+        let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut found: *mut libc::passwd = std::ptr::null_mut();
+        // SAFETY: 구조체 · 버퍼 · 그 길이 · 결과 포인터를 넘긴다.
+        let err = unsafe {
+            libc::getpwuid_r(
+                libc::getuid(),
+                &raw mut entry,
+                buf.as_mut_ptr(),
+                buf.len(),
+                &raw mut found,
+            )
+        };
+        if err == libc::ERANGE && len < PASSWD_BUF_MAX {
+            len = (len * 2).min(PASSWD_BUF_MAX);
+            continue;
+        }
+        if err != 0 || found.is_null() {
+            return None;
+        }
+        let ptr = field(&entry);
+        // SAFETY: 성공한 getpwuid_r 의 글 칸은 `buf` 안의 NUL 로 끝나는 글이다(`buf` 가 살아 있는 동안 읽는다).
+        return (!ptr.is_null())
+            .then(|| OsStr::from_bytes(unsafe { CStr::from_ptr(ptr) }.to_bytes()).to_owned());
     }
-    let ptr = field(&entry);
-    // SAFETY: 성공한 getpwuid_r 의 글 칸은 `buf` 안의 NUL 로 끝나는 글이다(`buf` 가 살아 있는 동안 읽는다).
-    (!ptr.is_null())
-        .then(|| OsStr::from_bytes(unsafe { CStr::from_ptr(ptr) }.to_bytes()).to_owned())
 }
 
 fn home_from_passwd() -> PathBuf {
@@ -383,7 +401,15 @@ mod tests {
     use std::process::{Command, Stdio};
     use std::sync::mpsc;
 
-    use super::{hooks, openpty};
+    use super::{PASSWD_BUF_START, hooks, openpty, passwd_field_from};
+
+    /// 버퍼가 모자라 `getpwuid_r` 이 `ERANGE` 로 실패하면 키워 다시 한다 — 한 바이트에서 시작해도 넉넉한 버퍼와 같은 항목을 읽는다.
+    #[test]
+    fn a_short_passwd_buffer_grows_and_retries() {
+        let name = |start| passwd_field_from(start, |e| e.pw_name);
+        let expected = name(PASSWD_BUF_START).expect("this user's passwd entry");
+        assert_eq!(name(1), Some(expected));
+    }
 
     /// 19-v1-plan V1-37: PTY 를 여는 동안 다른 스레드가 띄운 자식은 그 PTY 의 두 끝을 물려받지 않는다. 두 끝을 연 직후에 멈춰 서서
     /// 다른 스레드가 자식을 띄우고 거둘 때까지 기다린다 — portable-pty 처럼 열고 나서 `FD_CLOEXEC` 를 걸면 그 자식의 fd 에 터미널이
