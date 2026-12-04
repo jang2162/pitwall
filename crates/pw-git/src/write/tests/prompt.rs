@@ -308,7 +308,11 @@ async fn waiting_for_a_listener_wakes_when_that_project_listens() {
     tokio::task::yield_now().await;
     assert!(!late.is_finished(), "다른 프로젝트의 창으로 깼다");
     let _window = prompts.listen("p");
-    assert!(late.await.unwrap());
+    // 깨움이 없으면 `LONG` 시한까지 잠든다 — 그보다 훨씬 짧은 상한 안에 끝나야 한다.
+    let woke = tokio::time::timeout(Duration::from_secs(5), late)
+        .await
+        .expect("the listener did not wake the waiter");
+    assert!(woke.unwrap());
     assert!(
         prompts
             .wait_listener("p", tokio::time::Instant::now())

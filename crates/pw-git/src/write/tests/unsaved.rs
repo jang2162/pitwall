@@ -78,11 +78,18 @@ async fn a_checkout_does_not_run_until_the_window_answers_and_cancel_keeps_the_t
     assert_eq!(window.seen().len(), 1);
 }
 
-/// 창이 떠 있는데 스트림만 끊긴 경우도 이것이다 — 확인 없이 작업 트리를 바꾸지 않는다.
+/// 창이 떠 있는데 스트림만 끊긴 경우도 이것이다 — 확인 없이 작업 트리를 바꾸지 않는다. 창의 쓰기는 듣는 창을 기다리지 않는다
+/// (V1-11 — 기다림은 에이전트 갈래 [`AGENT_WINDOW_GRACE`] 만): 기다리면 그 시한을 다 채우고서야 끝난다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_a_listening_window_the_write_fails_and_does_not_run() {
     let f = fixture(None);
+    let started = std::time::Instant::now();
     let (result, ran) = checkout(&f, readme()).await;
+    assert!(
+        started.elapsed() < AGENT_WINDOW_GRACE,
+        "the window's write waited for a listener: {:?}",
+        started.elapsed()
+    );
     assert_eq!(result, Err(WriteError::NoWindow));
     assert!(!ran, "git must not run without a confirmation");
     assert_eq!(branch(&f), "main");

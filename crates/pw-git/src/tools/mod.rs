@@ -112,6 +112,31 @@ pub(crate) fn within_project(
     folder: Option<&str>,
     paths: Option<Vec<String>>,
 ) -> Result<Option<Vec<String>>, RpcError> {
+    within_project_on(folder, paths, cfg!(windows))
+}
+
+/// 입력 경로의 구분자. Windows 에서는 `\` 도 경로 구분자로 읽힐 수 있어 `/` 로 바꾼 뒤 판정하고 그 꼴로 넘긴다 — 그러지 않으면
+/// `app/..\other` 가 `/` 로만 쪼개는 `..` 판정과 폴더 판정을 지나간다. verbatim `\\?\C:\…` 는 `//?/C:/…` 가 되어 절대 경로로
+/// 거절된다. 유닉스에서 `\` 는 이름의 글자라 그대로 둔다.
+pub(crate) fn input_path(path: &str, windows: bool) -> String {
+    if windows {
+        path.replace('\\', "/")
+    } else {
+        path.to_owned()
+    }
+}
+
+/// [`within_project`] 의 몸통 — 시험이 Windows 의 구분자 규칙을 어느 기기에서나 본다.
+fn within_project_on(
+    folder: Option<&str>,
+    paths: Option<Vec<String>>,
+    windows: bool,
+) -> Result<Option<Vec<String>>, RpcError> {
+    let paths = paths.map(|ps| {
+        ps.iter()
+            .map(|p| input_path(p, windows))
+            .collect::<Vec<_>>()
+    });
     let Some(folder) = folder else {
         return Ok(paths);
     };

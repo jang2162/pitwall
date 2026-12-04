@@ -1073,6 +1073,7 @@ async fn git_tools_stay_inside_a_subfolder_project() {
     r.write("app/a.txt", "a\n");
     r.write("other/b.txt", "b\n");
     r.write("other/moved.txt", "m\n");
+    r.write("app/z.txt", "z\n");
     r.commit_all("both");
     r.commit_file("other/only.txt", "o\n", "outside only");
     let wt = r.add_worktree("wt", "feat");
@@ -1083,6 +1084,8 @@ async fn git_tools_stay_inside_a_subfolder_project() {
     r.write("app/new.txt", "n\n");
     r.write("other/new.txt", "n\n");
     r.git(&["mv", "other/moved.txt", "app/moved.txt"]);
+    // 안 → 밖 이름 바꾸기(V1-35 리뷰 B1): 밖의 새 이름은 어디에도 나오지 않고 옛 이름의 지움으로 보인다.
+    r.git(&["mv", "app/z.txt", "other/z-out.txt"]);
     let t = Tools::new("");
     let sub = t.fx.project(&r.root().join("app"));
     let top = t.fx.project(r.root());
@@ -1094,13 +1097,23 @@ async fn git_tools_stay_inside_a_subfolder_project() {
         .unwrap();
     assert_eq!(status.work_tree.as_deref(), r.root().to_str());
     let paths: Vec<_> = status.files.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(paths, ["app/a.txt", "app/moved.txt", "app/new.txt"]);
+    assert_eq!(
+        paths,
+        ["app/a.txt", "app/moved.txt", "app/new.txt", "app/z.txt"]
+    );
     assert!(
         status.files.iter().all(|f| f.orig_path.is_none()),
         "{status:?}"
     );
+    let staged: Vec<_> = status.files.iter().map(|f| f.staged).collect();
+    assert_eq!(
+        staged,
+        [None, Some(GitChange::Added), None, Some(GitChange::Deleted)]
+    );
     let s = &status.summary;
-    assert_eq!((s.staged, s.unstaged, s.untracked), (1, 1, 1));
+    assert_eq!((s.staged, s.unstaged, s.untracked), (2, 1, 1));
+    let text = serde_json::to_string(&status).unwrap();
+    assert!(!text.contains("other/"), "{text}");
     // 꼭대기(`""`)나 폴더를 품는 경로는 그 폴더로 좁혀진다. 밖은 거절.
     let wide: GitStatusToolResult = t
         .call(
@@ -1155,7 +1168,7 @@ async fn git_tools_stay_inside_a_subfolder_project() {
         .iter()
         .map(|f| (f.path.as_str(), f.old_path.as_deref()))
         .collect();
-    assert_eq!(paths, [("app/moved.txt", None)]);
+    assert_eq!(paths, [("app/moved.txt", None), ("app/z.txt", None)]);
     let commits: GitDiffToolResult = t
         .call(
             "git.tool.diff",
@@ -1164,7 +1177,7 @@ async fn git_tools_stay_inside_a_subfolder_project() {
         .await
         .unwrap();
     let paths: Vec<_> = commits.files.iter().map(|f| f.path.as_str()).collect();
-    assert_eq!(paths, ["app/a.txt"]);
+    assert_eq!(paths, ["app/a.txt", "app/z.txt"]);
     let e = t
         .call::<Value>(
             "git.tool.diff",
@@ -1208,6 +1221,15 @@ async fn git_tools_stay_inside_a_subfolder_project() {
         .unwrap();
     assert_eq!(blame["ranges"][0]["subject"], "both");
 
+    let e = t
+        .call::<Value>(
+            "git.tool.blame",
+            json!({"projectId": sub, "path": "app/", "startLine": 1, "endLine": 1}),
+        )
+        .await
+        .unwrap_err();
+    assert!(invalid(e).contains("is the project folder, not a file"));
+
     // 저장소 꼭대기 프로젝트는 그대로 전부.
     let status: GitStatusToolResult = t
         .call("git.tool.status", json!({"projectId": top}))
@@ -1221,7 +1243,8 @@ async fn git_tools_stay_inside_a_subfolder_project() {
             "app/moved.txt",
             "app/new.txt",
             "other/b.txt",
-            "other/new.txt"
+            "other/new.txt",
+            "other/z-out.txt"
         ]
     );
     let log: GitLogToolResult = t
@@ -1305,5 +1328,32 @@ async fn git_blame_withholds_old_names_from_outside_the_project_folder() {
             (1, 6, Some("other/old.txt"), false),
             (7, 7, Some("app/new.txt"), false)
         ]
+    );
+}
+
+/// Windows 의 `\` 구분자(V1-35 리뷰 R3): Windows 규칙에서는 `\` 를 `/` 로 바꾼 뒤 판정하므로 `app/..\other` · verbatim
+/// `\\?\C:\…` 가 폴더 판정을 빠져나가지 못하고, 폴더 안 경로는 `/` 꼴로 넘어간다. 유닉스 규칙에서 `\` 는 이름의 글자다.
+#[test]
+fn backslash_paths_do_not_slip_out_of_the_project_folder() {
+    let on = |path: &str, windows: bool| {
+        super::within_project_on(Some("app"), Some(vec![path.to_owned()]), windows)
+    };
+    assert_eq!(
+        on("app\\x.txt", true).unwrap(),
+        Some(vec!["app/x.txt".to_owned()])
+    );
+    for bad in [
+        "app/..\\other",
+        "app\\..\\other",
+        "\\\\?\\C:\\repo\\other",
+        "other\\b.txt",
+    ] {
+        let e = on(bad, true).unwrap_err();
+        assert_eq!(e.code, code::INVALID_PARAMS, "{bad}");
+    }
+    assert_eq!(
+        on("app/..\\other", false).unwrap(),
+        Some(vec!["app/..\\other".to_owned()]),
+        "유닉스에서는 `app` 안의 이름 하나"
     );
 }

@@ -124,16 +124,7 @@ pub(crate) async fn call(
         })
         .await?;
     if let Some(folder) = &folder {
-        // 폴더 밖에서 옮겨 온 스테이징된 이름 바꾸기의 옛 이름은 싣지 않는다 — 밖의 경로다.
-        for entry in &mut computed.entries {
-            if entry
-                .orig_path
-                .as_deref()
-                .is_some_and(|o| !is_within(o, folder))
-            {
-                entry.orig_path = None;
-            }
-        }
+        computed.entries = confine(computed.entries, folder);
     }
     let repo_params = GitRepoParams {
         project_id: params.project_id,
@@ -170,6 +161,44 @@ pub(crate) async fn call(
         next_cursor,
         unsupported: computed.unsupported,
     })
+}
+
+/// 폴더 경계를 넘는 스테이징된 이름 바꾸기 · 복사 쌍을 안쪽 한 쪽으로(`git_diff` 와 같은 꼴 — diff 는 양쪽 트리를 거른 뒤 견준다).
+/// pathspec 은 쌍의 어느 한 이름에만 맞아도 항목을 남기므로 여기서 다시 본다: 밖 → 안은 더함(옛 이름 없음), 안 → 밖 이름
+/// 바꾸기는 옛 이름의 지움, 안 → 밖 복사는 안쪽이 그대로라 뺀다. 밖의 이름은 어디에도(경로 · 옛 경로 · 수) 남지 않는다.
+fn confine(entries: Vec<GitStatusEntry>, folder: &str) -> Vec<GitStatusEntry> {
+    let mut out: Vec<GitStatusEntry> = entries
+        .into_iter()
+        .filter_map(|mut entry| {
+            let inside = is_within(&entry.path, folder);
+            match entry.orig_path.take() {
+                Some(orig) if is_within(&orig, folder) => {
+                    if inside {
+                        entry.orig_path = Some(orig);
+                        return Some(entry);
+                    }
+                    // 안 → 밖: 이름 바꾸기면 옛 이름이 지워진 것으로, 복사면 안쪽은 그대로다.
+                    (entry.staged == Some(GitChange::Renamed)).then_some(GitStatusEntry {
+                        path: orig,
+                        orig_path: None,
+                        staged: Some(GitChange::Deleted),
+                        unstaged: None,
+                        conflict: None,
+                    })
+                }
+                Some(_) => inside.then(|| {
+                    // 밖 → 안: 더해진 파일로.
+                    if matches!(entry.staged, Some(GitChange::Renamed | GitChange::Copied)) {
+                        entry.staged = Some(GitChange::Added);
+                    }
+                    entry
+                }),
+                None => inside.then_some(entry),
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
 }
 
 fn count(summary: &mut GitStatusSummary, entry: &GitStatusEntry) {

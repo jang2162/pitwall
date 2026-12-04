@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pw_rpc::{ConnectionScope, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use super::{Budget, blocking, grant, outside_project, project_folder};
+use super::{Budget, blocking, grant, input_path, outside_project, project_folder};
 use crate::Git;
 use crate::blame::methods::{BlameOut, GitBlameParams, prepare, run};
 use crate::blame::{BlameChunk, BlameCommit, BlameEngine};
@@ -145,9 +145,17 @@ pub(crate) async fn call(
         );
         blocking(move || project_folder(&g, &id, tree.as_deref())).await?
     };
+    let mut params = params;
+    params.path = input_path(&params.path, cfg!(windows));
     if let Some(folder) = &folder {
         let path = params.path.trim_end_matches('/');
-        if !is_valid(path) || !is_within(path, folder) || path == folder {
+        if path == folder {
+            return Err(RpcError::invalid_params(format!(
+                "`{}` is the project folder, not a file",
+                params.path
+            )));
+        }
+        if !is_valid(path) || !is_within(path, folder) {
             return Err(outside_project(&params.path, folder));
         }
     }
