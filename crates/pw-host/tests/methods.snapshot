@@ -318,6 +318,9 @@ runtime.get Unary Read {Owner}
 runtime.reload Unary Write {Owner}
 search.files Unary Read {Owner, Mobile, Readonly}
 search.text Stream Read {Owner, Mobile, Readonly}
+sync.configure Unary Write {Owner}
+sync.run Unary Write {Owner}
+sync.status Unary Read {Owner}
 syntax.close Unary Read {Owner, Mobile, Readonly}
 syntax.edit Unary Read {Owner, Mobile, Readonly}
 syntax.highlights Unary Read {Owner, Mobile, Readonly}

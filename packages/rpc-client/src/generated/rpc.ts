@@ -1655,6 +1655,19 @@ export type UnaryMethods = {
 	 */
 	"secret.answer": { params: SecretAnswerParams; result: null };
 	/**
+	 * 저장소 주소 · 켜기 · 개인 전용 프로젝트 싣기를 정한다. 설정 창만 부른다(에이전트 · 프로젝트 창 · 링크는 거절).
+	 */
+	"sync.configure": { params: SyncConfigureParams; result: SyncStatus };
+	/**
+	 * 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도
+	 * 쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.
+	 */
+	"sync.run": { params: null; result: SyncReport };
+	/**
+	 * 설정 동기화의 설정 · 마지막 결과. 설정 창만 부른다.
+	 */
+	"sync.status": { params: null; result: SyncStatus };
+	/**
 	 * 문서를 닫는다. 없는 id 도 성공이다.
 	 */
 	"syntax.close": { params: SyntaxCloseParams; result: null };
@@ -2217,6 +2230,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"search.text": {"name":"search.text","kind":"stream","tier":"read","roles":["owner","mobile","readonly"],"params":"SearchTextParams","output":"SearchTextChunk","doc":" 프로젝트 안의 텍스트 검색. 결과를 파일별 묶음 청크로 보내고 마지막에 `done` 청크 하나를 보낸다. 규칙(ignore · 심링크 ·\n 바이너리 · 50 MiB · 벤더/생성 제외 · 결과 상한)은 `pw_fs::search` 머리 주석. 루트 밖 경로 · 빈 질의 · 잘못된 정규식 ·\n 글롭은 invalid params 로, 없는 경로는 `NOT_FOUND` 로 스트림이 `failed` 로 끝난다(청크 없이).\n","mcp":null,"fileScope":false},
 	"secret.answer": {"name":"secret.answer","kind":"unary","tier":"write","roles":["owner"],"params":"SecretAnswerParams","output":"()","doc":" `secret.requests` 로 받은 청의 답. 그 청을 받은 연결의 답만 받는다. Relay 의 Host 에만 있다.\n","mcp":null,"fileScope":false},
 	"secret.requests": {"name":"secret.requests","kind":"stream","tier":"read","roles":["owner"],"params":"()","output":"SecretRequest","doc":" 붙은 Desktop 이 이 머신(Relay)의 비밀 청을 받는 스트림. owner · Host 범위 연결만. 청마다 같은 연결로 `secret.answer` 를 보낸다.\n Relay 의 Host 에만 있다.\n","mcp":null,"fileScope":false},
+	"sync.configure": {"name":"sync.configure","kind":"unary","tier":"write","roles":["owner"],"params":"SyncConfigureParams","output":"SyncStatus","doc":" 저장소 주소 · 켜기 · 개인 전용 프로젝트 싣기를 정한다. 설정 창만 부른다(에이전트 · 프로젝트 창 · 링크는 거절).\n","mcp":null,"fileScope":false},
+	"sync.run": {"name":"sync.run","kind":"unary","tier":"write","roles":["owner"],"params":"()","output":"SyncReport","doc":" 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도\n 쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
+	"sync.status": {"name":"sync.status","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"SyncStatus","doc":" 설정 동기화의 설정 · 마지막 결과. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"syntax.close": {"name":"syntax.close","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"SyntaxCloseParams","output":"()","doc":" 문서를 닫는다. 없는 id 도 성공이다.\n","mcp":null,"fileScope":true},
 	"syntax.edit": {"name":"syntax.edit","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"SyntaxEditParams","output":"SyntaxEditResult","doc":" 문서에 편집을 적용한다(다시 파싱은 다음 `syntax.highlights` 때 바뀐 곳만 한다). 열지 않은 문서는 not found,\n 이미 지난 버전 · 기다리는 편집이 너무 많음 · 앞당겨 온 편집을 버렸음이면 conflict(`data.version` 에 지금 버전 — 다시\n 연다), 범위가 텍스트 밖이면 invalid params(아무것도 바꾸지 않는다). 편집으로 크기 상한을 넘으면 그 문서의 강조를 끄고\n `off` 로 알린다.\n","mcp":null,"fileScope":true},
 	"syntax.highlights": {"name":"syntax.highlights","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"SyntaxHighlightsParams","output":"SyntaxHighlightsResult","doc":" 범위 안의 강조 구간. 열지 않은 문서는 not found, `from > to` 는 invalid params.\n","mcp":null,"fileScope":true},
@@ -12453,6 +12469,100 @@ export type SymbolSearchToolResult = {
 	unindexed: string[],
 	/**  What to do when `unindexed` is not empty (one line of English). */
 	hint: string | null,
+};
+
+export type SyncConfigureParams = {
+	/**  저장소 주소(SSH · https — 암호를 넣은 주소는 받지 않는다). `null` 이면 지운다(끄기도 한다). 주소를 바꾸면 기준을 버린다. */
+	repo?: string | null,
+	enabled: boolean,
+	/**  없으면 그대로. */
+	includeProjects?: boolean | null,
+};
+
+/**
+ *  같은 키가 양쪽에서 다르게 바뀌었다. 값은 TOML 글이고 없으면 `null`. 동기화하지 않는 키(비밀 · 기기 고유)는 병합에 들지 않으므로
+ *  여기 나오지 않는다.
+ */
+export type SyncConflict = {
+	/**  `$CONFIG` 기준 경로(`settings.toml`). */
+	file: string,
+	/**  점 키(`editor.font_size`). */
+	key: string,
+	/**  이 기기 값. */
+	local: string | null,
+	/**  다른 기기(저장소) 값. */
+	remote: string | null,
+	/**  마지막 동기화 때 값. */
+	base: string | null,
+};
+
+/**  실패의 까닭. */
+export type SyncFailReason = 
+/**  저장소 주소가 없거나 꺼져 있다. */
+"notConfigured" | 
+/**  다른 동기화가 도는 중이다. */
+"busy" | 
+/**  git 을 부르지 못했거나 git 이 실패했다(인증 · 네트워크 포함 — 원문은 `message`). */
+"git" | 
+/**  받은 저장소에 링크 · 서브모듈 · 이상한 경로가 있다. 아무것도 하지 않았다. */
+"unsafeRepository" | 
+/**  받은 저장소가 상한보다 크다. 아무것도 하지 않았다. */
+"tooLarge" | 
+/**  이 기기나 저장소의 파일이 TOML · UTF-8 이 아니다 — 쓰지 않았다. */
+"invalidFile" | 
+/**  동기화 중에 이 기기의 파일이 바뀌었다. */
+"fileChanged" | 
+/**  보내는 사이 다른 기기가 먼저 보냈다 — 다시 동기화한다. */
+"remoteMoved" | "io" | "cancelled";
+
+export type SyncFailure = {
+	reason: SyncFailReason,
+	/**  사람에게 보일 원문(영어 · git 의 stderr). */
+	message: string,
+};
+
+/**  받은 파일에 있어 무시한 키(동기화하지 않는 키 — 다른 기기의 옛 앱이 실었을 때). */
+export type SyncIgnoredKey = {
+	file: string,
+	key: string,
+};
+
+/**  동기화 한 번의 결과. */
+export type SyncOutcome = 
+/**  맞췄다(바뀐 것이 없었을 수도 있다). */
+"synced" | 
+/**  같은 키가 양쪽에서 다르게 바뀌어 멈췄다 — 아무 파일도 쓰지 않았고 보내지도 않았다. */
+"conflicts" | 
+/**  실패했다(`error`). */
+"failed";
+
+/**  `sync.run` 의 결과(마지막 결과로 `sync.status` 에도 실린다). */
+export type SyncReport = {
+	outcome: SyncOutcome,
+	/**  끝난 때(유닉스 밀리초). */
+	at?: number,
+	/**  이 기기에서 쓰거나 지운 파일(`$CONFIG` 기준). */
+	written?: string[],
+	/**  저장소로 보냈다. */
+	pushed?: boolean,
+	/**  지금 저장소 커밋(맞췄을 때). */
+	commit?: string | null,
+	conflicts?: SyncConflict[],
+	ignored?: SyncIgnoredKey[],
+	error?: SyncFailure | null,
+};
+
+export type SyncStatus = {
+	/**  저장소 주소. 없으면 정하지 않았다. */
+	repo: string | null,
+	enabled: boolean,
+	/**  개인 전용 프로젝트 설정(`projects/<slug>/`)을 싣는가. */
+	includeProjects: boolean,
+	/**  마지막 동기화 커밋(3방향 병합의 기준). */
+	lastSyncedCommit: string | null,
+	last: SyncReport | null,
+	/**  지금 도는 중. */
+	running: boolean,
 };
 
 export type SyntaxCloseParams = {
