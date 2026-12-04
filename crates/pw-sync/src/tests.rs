@@ -244,6 +244,22 @@ impl Machine {
         self.sync.run(CancellationToken::new()).await.unwrap()
     }
 
+    async fn sync_with(&self, params: SyncRunParams) -> SyncReport {
+        self.sync
+            .run_with(params, CancellationToken::new())
+            .await
+            .unwrap()
+    }
+
+    /// 첫 동기화를 `first` 로.
+    async fn first(&self, first: SyncFirstSync) -> SyncReport {
+        self.sync_with(SyncRunParams {
+            first: Some(first),
+            ..SyncRunParams::default()
+        })
+        .await
+    }
+
     async fn synced(&self) -> SyncReport {
         let report = self.sync().await;
         assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
@@ -544,7 +560,8 @@ async fn files_outside_the_table_stay_in_the_repository_and_are_not_written() {
         ("100644", "settings.toml", b"[ui]\nlanguage = \"ko\"\n"),
     ]);
     b.write("keymap.toml", "schema = 1\n");
-    let report = b.synced().await;
+    let report = b.first(SyncFirstSync::Merge).await;
+    assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
     assert_eq!(report.written, ["settings.toml"]);
     assert_eq!(b.read("settings.local.toml"), None);
     assert!(!b.paths.config.join("README.md").exists());
@@ -807,7 +824,7 @@ async fn a_file_changed_between_merge_and_write_stops_every_write() {
             std::fs::write(&touched, "schema = 1\n# edited by hand\n").unwrap();
         })),
     );
-    let report = b.sync().await;
+    let report = b.first(SyncFirstSync::Merge).await;
     assert_eq!(report.error.unwrap().reason, SyncFailReason::FileChanged);
     assert!(report.written.is_empty());
     assert_eq!(b.read("keymap.toml"), None);
@@ -1232,7 +1249,8 @@ async fn two_synced(lab: &Lab) -> (Machine, Machine) {
     a.write("settings.toml", REVIEW_BASE);
     b.write("settings.toml", REVIEW_BASE);
     a.synced().await;
-    let first = b.synced().await;
+    let first = b.first(SyncFirstSync::Merge).await;
+    assert_eq!(first.outcome, SyncOutcome::Synced, "{first:?}");
     assert!(first.review.is_empty(), "{first:?}");
     (a, b)
 }
@@ -1734,4 +1752,185 @@ async fn worktree_config_cannot_slip_past_the_config_check() {
         error.message
     );
     assert!(!marker.exists());
+}
+
+// --- V1-30: 충돌 고르기 · 첫 동기화의 세 갈래 ---
+
+/// a 와 b 를 맞춘 뒤 a 가 `font_size = 14` · `language = "ko"` 를 보내고 b 가 `font_size = 16` 으로 바꿔 충돌한 상태.
+async fn conflicted(lab: &Lab) -> (Machine, Machine, SyncConflict) {
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    b.synced().await;
+    a.write(
+        "settings.toml",
+        &SETTINGS
+            .replace("font_size = 13", "font_size = 14")
+            .replace("\"en\"", "\"ko\""),
+    );
+    a.synced().await;
+    b.write(
+        "settings.toml",
+        &SETTINGS.replace("font_size = 13", "font_size = 16"),
+    );
+    let report = b.sync().await;
+    assert_eq!(report.outcome, SyncOutcome::Conflicts, "{report:?}");
+    let conflict = report.conflicts[0].clone();
+    (a, b, conflict)
+}
+
+fn resolve(conflict: &SyncConflict, pick: SyncPick) -> SyncRunParams {
+    SyncRunParams {
+        resolutions: vec![SyncResolution {
+            file: conflict.file.clone(),
+            key: conflict.key.clone(),
+            pick,
+            local: conflict.local.clone(),
+            remote: conflict.remote.clone(),
+            base: conflict.base.clone(),
+        }],
+        first: None,
+    }
+}
+
+/// 충돌 키에서 다른 기기 값을 고르면 그 값만 이 기기에 쓰고(다른 키는 보통대로 합친다 · 주석은 남는다) 동기화를 마친다. 고른 값
+/// 대신 이 기기 값으로 두면 실패한다.
+#[tokio::test]
+async fn picking_the_other_machines_value_writes_it_and_finishes_the_sync() {
+    let lab = Lab::new();
+    let (a, b, conflict) = conflicted(&lab).await;
+    let report = b.sync_with(resolve(&conflict, SyncPick::Remote)).await;
+    assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
+    assert_eq!(report.written, ["settings.toml"]);
+    let text = b.read("settings.toml").unwrap();
+    assert!(text.contains("font_size = 14 # pixels"), "{text}");
+    assert!(text.contains("language = \"ko\""), "{text}");
+    assert!(text.contains("# code font"), "{text}");
+    assert_eq!(b.sync.status().unwrap().last_synced_commit, lab.head());
+    // 두 기기가 같은 값으로 맞는다 — 다음 동기화는 할 것이 없다.
+    let again = b.synced().await;
+    assert!(again.written.is_empty() && !again.pushed, "{again:?}");
+    let a_again = a.synced().await;
+    assert!(a_again.written.is_empty(), "{a_again:?}");
+}
+
+/// 이 기기 값을 고르면 이 기기 파일은 그대로 두고 그 값을 보낸다 — 다른 기기가 받는다.
+#[tokio::test]
+async fn picking_this_machines_value_sends_it() {
+    let lab = Lab::new();
+    let (a, b, conflict) = conflicted(&lab).await;
+    let report = b.sync_with(resolve(&conflict, SyncPick::Local)).await;
+    assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
+    assert!(report.pushed, "{report:?}");
+    let text = b.read("settings.toml").unwrap();
+    assert!(text.contains("font_size = 16 # pixels"), "{text}");
+    assert!(text.contains("language = \"ko\""), "{text}");
+    assert!(lab.remote_file("settings.toml").contains("font_size = 16"));
+    a.synced().await;
+    assert!(a.read("settings.toml").unwrap().contains("font_size = 16"));
+}
+
+/// 사람이 본 값이 그 사이 바뀌었으면 고르기를 쓰지 않고 다시 충돌로 멈춘다 — 아무것도 쓰지 않는다.
+#[tokio::test]
+async fn a_pick_made_on_values_that_changed_since_is_not_used() {
+    let lab = Lab::new();
+    let (a, b, conflict) = conflicted(&lab).await;
+    a.write(
+        "settings.toml",
+        &SETTINGS
+            .replace("font_size = 13", "font_size = 20")
+            .replace("\"en\"", "\"ko\""),
+    );
+    a.synced().await;
+    let before = b.read("settings.toml");
+    let head = lab.head();
+    let report = b.sync_with(resolve(&conflict, SyncPick::Remote)).await;
+    assert_eq!(report.outcome, SyncOutcome::Conflicts, "{report:?}");
+    assert_eq!(report.conflicts[0].remote.as_deref(), Some("20"));
+    assert_eq!(b.read("settings.toml"), before);
+    assert_eq!(lab.head(), head);
+}
+
+const OTHER: &str = "schema = 1\n\n[editor]\nfont_size = 16\n";
+
+/// 첫 켜기에서 이 기기와 저장소가 둘 다 설정을 담고 있으면 고르기 전에는 아무것도 쓰지도 보내지도 않는다.
+#[tokio::test]
+async fn the_first_sync_asks_when_both_sides_hold_settings() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    let head = lab.head();
+    b.write("settings.toml", OTHER);
+    let report = b.sync().await;
+    assert_eq!(report.outcome, SyncOutcome::Failed, "{report:?}");
+    assert_eq!(
+        report.error.unwrap().reason,
+        SyncFailReason::FirstSyncChoice
+    );
+    assert_eq!(b.read("settings.toml").as_deref(), Some(OTHER));
+    assert_eq!(lab.head(), head);
+    assert_eq!(b.sync.status().unwrap().last_synced_commit, None);
+}
+
+/// 「저장소 것 받기」: 이 기기 파일이 저장소 것이 되고(저장소에 없는 파일은 지운다) 보낼 것이 없다. 다음 동기화는 묻지 않는다.
+#[tokio::test]
+async fn the_first_sync_can_take_the_repository() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    let head = lab.head();
+    b.write("settings.toml", OTHER);
+    b.write("keymap.toml", "schema = 1\n");
+    let report = b.first(SyncFirstSync::TakeRepository).await;
+    assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
+    assert!(!report.pushed, "{report:?}");
+    let text = b.read("settings.toml").unwrap();
+    assert!(
+        text.contains("font_size = 13") && text.contains("language = \"en\""),
+        "{text}"
+    );
+    assert_eq!(b.read("keymap.toml"), None);
+    assert_eq!(lab.head(), head);
+    b.synced().await;
+}
+
+/// 「이 기기 것으로 덮기」: 저장소가 이 기기 것이 되고(이 기기에 없는 키 · 파일은 지워 보낸다) 이 기기 파일은 그대로다.
+#[tokio::test]
+async fn the_first_sync_can_overwrite_the_repository() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write("settings.toml", SETTINGS);
+    a.write("keymap.toml", "schema = 1\n");
+    a.synced().await;
+    b.write("settings.toml", OTHER);
+    let report = b.first(SyncFirstSync::OverwriteRepository).await;
+    assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
+    assert!(report.pushed && report.written.is_empty(), "{report:?}");
+    assert_eq!(b.read("settings.toml").as_deref(), Some(OTHER));
+    assert_eq!(lab.files(), ["settings.toml"]);
+    let remote = lab.remote_file("settings.toml");
+    assert!(
+        remote.contains("font_size = 16") && !remote.contains("language"),
+        "{remote}"
+    );
+    // 다른 기기는 다음 동기화에서 받는다.
+    a.synced().await;
+    assert_eq!(a.read("keymap.toml"), None);
+    assert!(!a.read("settings.toml").unwrap().contains("language"));
+}
+
+/// 「합치기」: 기준 없이 키 단위로 합친다 — 양쪽이 다른 키는 충돌이다.
+#[tokio::test]
+async fn the_first_sync_can_merge() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    b.write("settings.toml", OTHER);
+    let report = b.first(SyncFirstSync::Merge).await;
+    assert_eq!(report.outcome, SyncOutcome::Conflicts, "{report:?}");
+    assert_eq!(report.conflicts[0].key, "editor.font_size");
+    assert_eq!(report.conflicts[0].base, None);
 }

@@ -17,6 +17,7 @@ use pw_core::config::keys::{self, KeySync};
 use serde_json::Value;
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike};
 
+use crate::SyncPick;
 use crate::targets::FileKind;
 
 /// 키(표 이름들 + 키 이름, 조각마다 그대로).
@@ -130,6 +131,17 @@ pub fn value_in(local: Option<&str>, key: &[String]) -> Option<Value> {
     leaves_of(Some(&doc)).remove(key).map(|x| x.1)
 }
 
+/// 충돌 키에서 사람이 고른 것(점 키 → 고른 쪽과 그때 본 값). 본 값이 지금 값과 같을 때만 쓴다.
+pub type Picks = BTreeMap<String, Pick>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pick {
+    pub pick: SyncPick,
+    pub local: Option<String>,
+    pub remote: Option<String>,
+    pub base: Option<String>,
+}
+
 /// 파일 하나를 병합한다. 셋 중 하나라도 TOML 이 아니면 그 까닭(어느 쪽인가)이다.
 pub fn merge_file(
     kind: FileKind,
@@ -137,6 +149,18 @@ pub fn merge_file(
     local: Option<&str>,
     remote: Option<&str>,
     held: &Held,
+) -> Result<FileMerge, String> {
+    merge_file_with(kind, base, local, remote, held, &Picks::new())
+}
+
+/// [`merge_file`] — 충돌 키 가운데 `picks` 에 있고 사람이 본 값이 지금 값과 같은 키는 고른 값을 양쪽에 둔다(V1-30 충돌 화면).
+pub fn merge_file_with(
+    kind: FileKind,
+    base: Option<&str>,
+    local: Option<&str>,
+    remote: Option<&str>,
+    held: &Held,
+    picks: &Picks,
 ) -> Result<FileMerge, String> {
     let base = parse(base, "the last synced version")?.map(|mut d| {
         strip_not_synced(&mut d, kind);
@@ -162,6 +186,9 @@ pub fn merge_file(
     let mut to_remote: Vec<(KeyPath, Option<Item>)> = Vec::new();
     let mut conflicts = Vec::new();
     let mut holding = Vec::new();
+    // 고른 값(아래 「한쪽 파일이 없을 때」 갈래도 놓아야 한다).
+    let mut picked_local: Vec<(KeyPath, Option<Item>)> = Vec::new();
+    let mut picked_remote: Vec<(KeyPath, Option<Item>)> = Vec::new();
     for key in all {
         let (b, l, r) = (lb.get(key), ll.get(key), lr.get(key));
         let (bc, lc, rc) = (b.map(|x| &x.1), l.map(|x| &x.1), r.map(|x| &x.1));
@@ -188,6 +215,25 @@ pub fn merge_file(
             }
         } else if rc == bc {
             to_remote.push((key.clone(), l.map(|x| x.0.clone())));
+        } else if let Some(pick) = picks.get(&dotted(key)).filter(|p| {
+            // 사람이 본 값이 지금 값 그대로일 때만 — 그 사이 바뀌었으면 다시 충돌로 보인다.
+            p.local == hold.local && p.remote == hold.remote && p.base == b.map(|x| text_of(&x.0))
+        }) {
+            let chosen = match pick.pick {
+                SyncPick::Local => l,
+                SyncPick::Remote => r,
+                SyncPick::Base => b,
+            };
+            let cc = chosen.map(|x| &x.1);
+            let item = chosen.map(|x| x.0.clone());
+            if cc != lc {
+                to_local.push((key.clone(), item.clone()));
+                picked_local.push((key.clone(), item.clone()));
+            }
+            if cc != rc {
+                to_remote.push((key.clone(), item.clone()));
+                picked_remote.push((key.clone(), item));
+            }
         } else {
             conflicts.push(conflict(key, l, r, b));
         }
@@ -205,6 +251,7 @@ pub fn merge_file(
                     for h in &holding {
                         remove(doc.as_item_mut(), &h.key);
                     }
+                    place(&mut doc, &picked_local, &mut conflicts, &lb, &ll, &lr);
                     if has_leaves(&doc) {
                         Change::Write(doc.to_string())
                     } else {
@@ -224,9 +271,16 @@ pub fn merge_file(
             // 저장소에 없는 파일. 기준에도 없으면 이 기기 파일이 처음 가는 것이라 동기화 부분을 서식째 보낸다(보낼 키가 그것
             // 전부다). 기준에 있었으면 저장소가 지운 것이다 — 이 기기 문서를 통째로 보내면 방금 받은 지움과 들고 있는 키가
             // 되살아나므로, 빈 문서에 이 기기의 바뀜(`to_remote`)만 놓는다(델타 리뷰 2 F3).
-            None if lb.is_empty() => match &local_synced {
-                Some(doc) if has_leaves(doc) => Change::Write(doc.to_string()),
-                _ => Change::Keep,
+            None if lb.is_empty() => match local_synced.clone() {
+                Some(mut doc) => {
+                    place(&mut doc, &picked_remote, &mut conflicts, &lb, &ll, &lr);
+                    if has_leaves(&doc) {
+                        Change::Write(doc.to_string())
+                    } else {
+                        Change::Keep
+                    }
+                }
+                None => Change::Keep,
             },
             None => {
                 let mut doc = DocumentMut::new();
@@ -257,15 +311,15 @@ pub fn merge_file(
     })
 }
 
-/// 바뀜을 문서에 놓는다. 놓을 수 없는 키는 충돌로 더한다. 잎이 남지 않으면 지운다.
-fn apply(
+/// 바뀜을 문서에 놓는다. 놓을 수 없는 키는 충돌로 더한다.
+fn place(
     doc: &mut DocumentMut,
     changes: &[(KeyPath, Option<Item>)],
     conflicts: &mut Vec<KeyConflict>,
     lb: &Leaves,
     ll: &Leaves,
     lr: &Leaves,
-) -> Change {
+) {
     for (key, item) in changes {
         let placed = match item {
             Some(item) => set(doc.as_item_mut(), key, item),
@@ -278,6 +332,18 @@ fn apply(
             conflicts.push(conflict(key, ll.get(key), lr.get(key), lb.get(key)));
         }
     }
+}
+
+/// 바뀜을 문서에 놓는다. 놓을 수 없는 키는 충돌로 더한다. 잎이 남지 않으면 지운다.
+fn apply(
+    doc: &mut DocumentMut,
+    changes: &[(KeyPath, Option<Item>)],
+    conflicts: &mut Vec<KeyConflict>,
+    lb: &Leaves,
+    ll: &Leaves,
+    lr: &Leaves,
+) -> Change {
+    place(doc, changes, conflicts, lb, ll, lr);
     if has_leaves(doc) {
         Change::Write(doc.to_string())
     } else {

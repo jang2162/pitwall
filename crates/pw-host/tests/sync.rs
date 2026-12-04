@@ -50,6 +50,15 @@ async fn only_the_settings_window_of_the_desktop_sets_up_sync() {
         ("sync.review.list", Value::Null),
         ("sync.review.accept", json!({})),
         ("sync.review.discard", json!({})),
+        // 충돌 고르기 · 첫 동기화 갈래를 실은 동기화도 같은 관문이다(V1-30).
+        (
+            "sync.run",
+            json!({
+                "resolutions": [{"file": "settings.toml", "key": "editor.font_size", "pick": "remote",
+                    "local": "16", "remote": "14", "base": "13"}],
+                "first": "takeRepository",
+            }),
+        ),
     ] {
         let refused = call(&desktop, "project-a", method, params.clone()).await;
         assert_eq!(

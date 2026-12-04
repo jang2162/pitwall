@@ -77,6 +77,9 @@ pub enum SyncFailReason {
     FileChanged,
     /// 보내는 사이 다른 기기가 먼저 보냈다 — 다시 동기화한다.
     RemoteMoved,
+    /// 이 기기와 저장소가 둘 다 설정을 담고 있는데 함께 동기화한 적이 없다(첫 켜기 · 저장소를 바꾼 뒤) — 사람이
+    /// [`SyncFirstSync`] 를 골라 다시 부른다. 아무것도 쓰지 않았고 보내지도 않았다.
+    FirstSyncChoice,
     Io,
     Cancelled,
 }
@@ -211,6 +214,63 @@ pub struct SyncConfigureParams {
     pub include_projects: Option<bool>,
 }
 
+/// 충돌 키에서 고른 쪽.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncPick {
+    /// 이 기기 값.
+    Local,
+    /// 다른 기기(저장소) 값.
+    Remote,
+    /// 마지막 동기화 때 값.
+    Base,
+}
+
+/// 충돌 하나를 사람이 고른 것. `local` · `remote` · `base` 는 사람이 본 값(`SyncConflict` 그대로)이다 — 그 사이 어느 쪽이든
+/// 바뀌었으면 고르기를 쓰지 않고 다시 충돌로 보인다(본 적 없는 값을 쓰지 않는다).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncResolution {
+    pub file: String,
+    pub key: String,
+    pub pick: SyncPick,
+    pub local: Option<String>,
+    pub remote: Option<String>,
+    pub base: Option<String>,
+}
+
+/// 첫 동기화(이 기기와 저장소가 둘 다 설정을 담고 함께 동기화한 적이 없을 때)를 어떻게 시작하는가.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncFirstSync {
+    /// 이 기기 것으로 저장소를 덮는다(저장소의 다른 값 · 이 기기에 없는 파일은 지워 보낸다).
+    OverwriteRepository,
+    /// 저장소 것을 받는다(이 기기의 다른 값 · 저장소에 없는 파일은 지운다 — 받을 때 검토인 키 · 파일은 검토 대기로 간다).
+    TakeRepository,
+    /// 키 단위로 합친다(기준 없이 — 양쪽이 다른 키는 충돌).
+    Merge,
+}
+
+/// `sync.run` 의 입력. 둘 다 없으면 보통 동기화다.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncRunParams {
+    /// 앞 동기화가 멈춘 충돌에서 사람이 고른 값. 고른 키는 그 값을 양쪽에 두고, 나머지 키는 보통대로 합친다.
+    #[serde(default)]
+    pub resolutions: Vec<SyncResolution>,
+    /// 첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다.
+    #[serde(default)]
+    pub first: Option<SyncFirstSync>,
+}
+
 rpc_method! {
     /// 설정 동기화의 설정 · 마지막 결과. 설정 창만 부른다.
     pub SyncStatusMethod: "sync.status" {
@@ -229,9 +289,11 @@ rpc_method! {
     }
 
     /// 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도
-    /// 쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.
+    /// 쓰지 않고 `conflicts` 로 끝난다 — 사람이 고른 값을 `resolutions` 로 실어 다시 부르면 그 키는 고른 값으로 맞춘다. 이 기기와
+    /// 저장소가 함께 동기화한 적 없이 둘 다 설정을 담고 있으면 `firstSyncChoice` 로 멈춘다 — `first` 를 골라 다시 부른다. 실패도
+    /// 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.
     pub SyncRun: "sync.run" {
-        params: (),
+        params: SyncRunParams,
         result: SyncReport,
         tier: Write,
         roles: [Owner],
@@ -506,8 +568,17 @@ impl SettingsSync {
         Ok(self.status_of(state))
     }
 
-    /// `sync.run` — 사람이 누른 동기화. 꺼져 있으면 하지 않는다.
+    /// 보통 동기화(고르기 없이 — 앱 시작 동기화).
     pub async fn run(&self, cancel: CancellationToken) -> Result<SyncReport, RpcError> {
+        self.run_with(SyncRunParams::default(), cancel).await
+    }
+
+    /// `sync.run` — 사람이 누른 동기화. 꺼져 있으면 하지 않는다.
+    pub async fn run_with(
+        &self,
+        params: SyncRunParams,
+        cancel: CancellationToken,
+    ) -> Result<SyncReport, RpcError> {
         let attached = self.attached()?;
         let Ok(_running) = self.inner.running.try_lock() else {
             return Ok(stamp(SyncReport::failed(engine_failure(
@@ -568,6 +639,8 @@ impl SettingsSync {
             before_write: attached.before_write.as_ref(),
             held: &held,
             device: &device,
+            resolutions: &params.resolutions,
+            first: params.first,
         })
         .await;
         let mut report = stamp(finished.report);
@@ -895,13 +968,13 @@ pub fn register(router: &mut Router, sync: SettingsSync, settings_window: Settin
             sync.review_decide(params, false).await
         }
     });
-    router.unary(SyncRun, move |ctx, ()| {
+    router.unary(SyncRun, move |ctx, params: SyncRunParams| {
         let gate = caller_may_sync(ctx.scope(), ctx.window(), &settings_window);
         let sync = sync.clone();
         let cancel = ctx.cancellation().clone();
         async move {
             gate?;
-            sync.run(cancel).await
+            sync.run_with(params, cancel).await
         }
     });
 }

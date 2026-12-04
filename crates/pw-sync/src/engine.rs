@@ -21,7 +21,10 @@ use crate::merge::{self, Change};
 use crate::repo::{GitError, REMOTE_REF, Repo, TreeEntry, check_url};
 use crate::review::Pending;
 use crate::targets::{self, FileKind, TargetOptions};
-use crate::{SyncConflict, SyncFailReason, SyncFailure, SyncIgnoredKey, SyncOutcome, SyncReport};
+use crate::{
+    SyncConflict, SyncFailReason, SyncFailure, SyncFirstSync, SyncIgnoredKey, SyncOutcome,
+    SyncReport, SyncResolution,
+};
 
 /// 받은 저장소의 상한.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +65,10 @@ pub struct Run<'a> {
     pub held: &'a [Pending],
     /// 이 기기의 이름 — 보내는 커밋의 `Pitwall-Device` 꼬리말.
     pub device: &'a str,
+    /// 앞 동기화의 충돌에서 사람이 고른 값.
+    pub resolutions: &'a [SyncResolution],
+    /// 첫 동기화의 갈래(함께 동기화한 적이 없고 양쪽에 설정이 있을 때만 쓴다).
+    pub first: Option<SyncFirstSync>,
 }
 
 /// 시험이 병합과 쓰기 사이에 끼우는 일.
@@ -419,6 +426,25 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
         }
     }
 
+    // 첫 동기화: 기준이 없고(함께 동기화한 적이 없다 — 첫 켜기 · 저장소를 바꾼 뒤) 이 기기와 저장소가 둘 다 설정을 담고 있으면
+    // 사람이 어떻게 시작할지 고른다(V1-30). 한쪽이 비었으면 물을 것이 없다 — 빈 쪽이 받는다(빈 기기로 저장소를 덮자고 묻지
+    // 않는다).
+    let first = if base_commit.is_none() && !remote_text.is_empty() && !local_list.is_empty() {
+        match run.first {
+            Some(first) => Some(first),
+            None => {
+                return Err(failure(
+                    SyncFailReason::FirstSyncChoice,
+                    "this machine and the repository both hold settings and have not synced together yet; choose \
+                     whether to overwrite the repository, take the repository's settings or merge them — nothing \
+                     was synced",
+                ));
+            }
+        }
+    } else {
+        None
+    };
+
     // 병합 — 쓰기 전에 모두 판정한다.
     let mut conflicts = Vec::new();
     let mut ignored = Vec::new();
@@ -452,8 +478,33 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
             Some(p) => p.local.as_deref(),
             None => base,
         };
-        let mut merged = merge::merge_file(kind, base, local.as_deref(), remote, &held_keys)
-            .map_err(|e| failure(SyncFailReason::InvalidFile, format!("`{rel}`: {e}")))?;
+        // 첫 동기화의 갈래는 기준을 고르는 것이다: 「저장소 것 받기」 는 이 기기 파일을 기준으로 두어 모든 차이를 저장소의
+        // 바뀜으로(받을 때 검토는 그대로), 「이 기기 것으로 덮기」 는 저장소 파일을 기준으로 두어 모든 차이를 이 기기의 바뀜으로
+        // 읽는다. 「합치기」 는 기준 없이 합친다.
+        let base = match first {
+            Some(SyncFirstSync::TakeRepository) => local.as_deref(),
+            Some(SyncFirstSync::OverwriteRepository) => remote,
+            Some(SyncFirstSync::Merge) | None => base,
+        };
+        let picks: merge::Picks = run
+            .resolutions
+            .iter()
+            .filter(|r| r.file == *rel)
+            .map(|r| {
+                (
+                    r.key.clone(),
+                    merge::Pick {
+                        pick: r.pick,
+                        local: r.local.clone(),
+                        remote: r.remote.clone(),
+                        base: r.base.clone(),
+                    },
+                )
+            })
+            .collect();
+        let mut merged =
+            merge::merge_file_with(kind, base, local.as_deref(), remote, &held_keys, &picks)
+                .map_err(|e| failure(SyncFailReason::InvalidFile, format!("`{rel}`: {e}")))?;
         for h in std::mem::take(&mut merged.held) {
             new_held.push(Pending {
                 file: rel.clone(),
