@@ -10,8 +10,10 @@ import {
 } from "@pitwall/rpc-client";
 import { describe, expect, it, vi } from "vitest";
 
+import { bundledTranslator } from "../i18n/testing";
 import { connectHostNotifications, EVENT_DROPPED_MESSAGE } from "../notifications/notifications";
 import { RunStream } from "../run/run-stream";
+import { runStrings } from "../run/strings";
 import { connectTasks, createTaskStore } from "../tasks/tasks";
 
 const NOTICE: EventsDropped = {
@@ -111,5 +113,28 @@ describe("events.dropped in the window", () => {
     ]);
     expect(failed).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(exited).toHaveBeenCalled());
+  });
+});
+
+describe("the lines for a dropped event", () => {
+  it.each(["en", "ko"])("exist in %s and are not the bare id", (locale) => {
+    const t = bundledTranslator(locale);
+    const R = runStrings(t);
+    for (const [text, id] of [
+      [R.tooLargeLine, "run-too-large-line"],
+      [R.chain.eventDropped, "run-chain-event-dropped"],
+      [t(EVENT_DROPPED_MESSAGE), EVENT_DROPPED_MESSAGE],
+    ] as const) {
+      expect(text).not.toBe(id);
+      expect(text.length).toBeGreaterThan(5);
+    }
+  });
+
+  it("differs between the two languages", () => {
+    const en = bundledTranslator("en");
+    const ko = bundledTranslator("ko");
+    expect(runStrings(en).tooLargeLine).not.toBe(runStrings(ko).tooLargeLine);
+    expect(runStrings(en).chain.eventDropped).not.toBe(runStrings(ko).chain.eventDropped);
+    expect(en(EVENT_DROPPED_MESSAGE)).not.toBe(ko(EVENT_DROPPED_MESSAGE));
   });
 });
