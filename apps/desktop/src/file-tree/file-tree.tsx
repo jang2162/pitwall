@@ -733,12 +733,15 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** 트리 범위로 Host 의 파일 조작을 부른다(file-ops.ts 의 `rpc`). */
+/**
+ * 트리 범위로 Host 의 파일 조작을 부른다(file-ops.ts 의 `rpc`). 사람이 고른 조작이라 프로젝트 범위 전체로 쓴다(`reach: "project"` —
+ * 19-v1-plan V1-38: 메인 체크아웃 트리에서 그 안의 연결 워크트리 파일도 만들고 지운다. 언어 서버 편집 길은 체크아웃으로 좁다).
+ */
 function hostOps() {
   const scope = () => {
     const { client, projectId, worktree } = treeScope.getState();
     if (!client || projectId === undefined) throw new Error("Host is not connected");
-    return { client, base: { projectId, worktree: worktree ?? null } };
+    return { client, base: { projectId, worktree: worktree ?? null, reach: "project" as const } };
   };
   return {
     create: (path: string, kind: "file" | "dir"): Promise<FsCreated> => {

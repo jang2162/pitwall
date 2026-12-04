@@ -162,8 +162,8 @@ export function insideCheckout(root: string, path: string): boolean {
 
 /**
  * 한 체크아웃의 범위: 꼭대기(`root`) 아래이되 그 안에 든 다른 체크아웃(`others` — 메인 체크아웃 안의 연결 워크트리)은 밖이다.
- * Host 의 쓰기 루트는 워크트리 문서여도 프로젝트 등록 루트(메인 체크아웃)를 함께 받고, 메인 체크아웃 문서면 그 아래 워크트리를
- * 빼지 않는다(crates/pw-fs `roots`) — 체크아웃 판정은 여기서만 한다.
+ * 편집 길의 `fs.*` 는 Host 에서도 이 범위로 판정된다(범위를 밝히지 않은 쓰기 — crates/pw-fs `WriteRoots::checkout`, 19-v1-plan
+ * V1-38). 여기서 먼저 보는 것은 쓰기 전에 편집 전체를 거절하려는 것이다 — Host 는 파일마다 거절하므로 앞 파일이 쓰인 채 남는다.
  */
 export interface CheckoutScope {
   readonly root: string;
@@ -175,9 +175,9 @@ export function inCheckout(scope: CheckoutScope, path: string): boolean {
   return insideCheckout(scope.root, path) && !scope.others.some((o) => insideCheckout(o, path));
 }
 
-/** 다른 머신 문서의 체크아웃(그 머신 연결로 묻는다 — 흐름마다 한 번). 워크트리 문서면 그 꼭대기, 메인 체크아웃이면 프로젝트의 주
+/** 문서의 체크아웃(그 문서 머신의 연결로 묻는다 — 흐름마다 한 번). 워크트리 문서면 그 꼭대기, 메인 체크아웃이면 프로젝트의 주
  *  루트에서 그 아래 연결 워크트리를 뺀 것. 알 수 없으면 거절한다(실패한 약속). */
-function remoteCheckout(
+function checkoutOf(
   services: Pick<LspServices, "call">,
   projectId: string,
   worktree: string | undefined,
@@ -557,13 +557,17 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
     },
     begin(doc) {
       const lane = laneOf(doc);
-      if (lane === local) return guarded(lane, lane.applier.begin(), undefined);
+      if (lane === local) {
+        // 이 머신 문서도 같은 사전 판정을 지난다(19-v1-plan V1-38): 대상 하나라도 그 문서의 체크아웃 밖이면 아무것도 쓰지 않는다.
+        const scope = checkoutOf(deps.services, doc.projectId, doc.worktree);
+        return guarded(lane, lane.applier.begin(checkoutFs(deps.fs, scope).pin!()), scope);
+      }
       // 고른 때의 그 머신 연결 · 그 문서의 프로젝트 · 체크아웃에 묶는다.
       const services = doc.services.pin?.() ?? doc.services;
       const fs = editFs(services, doc.projectId, () => doc.worktree);
       // 그 문서의 체크아웃(워크트리면 그 꼭대기, 메인 체크아웃이면 주 루트 − 그 아래 워크트리)에 묶는다 — Host 의 루트만으로
       // 지키지 않는다(워크트리 문서에도 메인 체크아웃을, 메인 체크아웃 문서에도 그 아래 워크트리를 받는다).
-      const scope = remoteCheckout(services, doc.projectId, doc.worktree);
+      const scope = checkoutOf(services, doc.projectId, doc.worktree);
       const current = services.current;
       return guarded(
         lane,

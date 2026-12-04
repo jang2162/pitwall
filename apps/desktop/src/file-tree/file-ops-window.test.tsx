@@ -119,6 +119,15 @@ vi.mock("../tauri-transport", async () => {
           );
         }
         const path = typeof params.path === "string" ? params.path : "";
+        // Host 의 쓰기 범위(crates/pw-fs `WriteRoots::checkout`, 19-v1-plan V1-38): 메인 체크아웃 안의 연결 워크트리(`.worktrees/`)는
+        // `reach: "project"`(사람이 고른 파일 작업)일 때만 쓴다.
+        const written = [path, params.from, params.to, ...((params.paths as string[]) ?? [])];
+        if (
+          /^fs\.(write|writeChunk|writeCommit|create|rename|copy|trash)$/.test(m.method) &&
+          params.reach !== "project" &&
+          written.some((p) => typeof p === "string" && p.startsWith(`${ROOT}/.worktrees/`))
+        )
+          return error(-32602, "is in another checkout");
         switch (m.method) {
           case "i18n.get":
             return reply(i18nState("ko"));
@@ -887,7 +896,36 @@ it.each([
       new Set(["fs.create", "fs.rename", "fs.copy", "fs.trash", "fs.write"]),
     );
     for (const call of writes)
-      expect(call.params, call.method).toMatchObject({ projectId: "p1", worktree });
+      expect(call.params, call.method).toMatchObject({
+        projectId: "p1",
+        worktree,
+        reach: "project",
+      });
   },
   20_000,
 );
+
+// 메인 체크아웃 창의 트리에 보이는 연결 워크트리(`.worktrees/x`)의 파일도 사람은 고치고 지운다(19-v1-plan V1-38 판정 — 막으려던 것은
+// 언어 서버의 여러 파일 편집이지 사람이 고른 파일 작업이 아니다). 가짜 Host 는 `reach: "project"` 가 없으면 그 쓰기를 거절한다.
+it("saves and deletes a file inside a linked worktree from the main checkout's tree", async () => {
+  const x = `${ROOT}/.worktrees/x`;
+  disk({
+    [`${ROOT}/src/lib.rs`]: "pub fn lib() {}",
+    [`${x}/src/b.rs`]: "fn b() {}",
+    [`${x}/src/c.rs`]: "fn c() {}",
+  });
+  await mount();
+  await mouse(row(`${ROOT}/.worktrees`)!, "dblclick");
+  await mouse(row(x)!, "dblclick");
+  await mouse(row(`${x}/src`)!, "dblclick");
+  await openPinned(`${x}/src/b.rs`);
+  await typeInEditor("// saved\n");
+  await act(async () => editorView().contentDOM.focus());
+  await press(editorView().contentDOM, { code: "KeyS", key: "s", metaKey: true });
+  await vi.waitFor(() => expect(host.files.get(`${x}/src/b.rs`)).toBe("// saved\nfn b() {}"));
+  await selectRow(`${x}/src/c.rs`);
+  await pressInTree({ key: "Backspace", code: "Backspace" });
+  await answerConfirm("휴지통으로 옮기기");
+  await vi.waitFor(() => expect(host.files.has(`${x}/src/c.rs`)).toBe(false));
+  expect(fsCalls("fs.write").at(-1)?.params).toMatchObject({ worktree: null, reach: "project" });
+});

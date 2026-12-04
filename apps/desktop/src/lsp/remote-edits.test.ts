@@ -201,6 +201,7 @@ async function setup() {
       [qualify(MINI, A)]: FILES[A],
       [qualify(MINI, MAIN_A)]: FILES[MAIN_A],
       [A]: FILES[A],
+      [MAIN_A]: FILES[MAIN_A],
     }),
     projectId: "p1",
     machine: machineLspRoutes(() => hosts, {}),
@@ -480,6 +481,48 @@ describe("a multi-file edit of another machine's document", () => {
     expect(fx.miniDisk.text(MAIN_B)).toBe("neo();");
     expect(fx.writes("mini-1")[0]!.params).toMatchObject({ projectId: "r1", worktree: null });
     expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("holds this machine's document to its checkout too — one file outside and nothing is written", async () => {
+    const fx = await setup();
+    fx.here.handle("project.get", async () => ({ id: "p1", roots: ["/work/demo"] }));
+    fx.here.handle("git.worktrees", async () => ({
+      workTree: "/work/demo",
+      worktrees: [
+        { path: "/work/demo", main: true },
+        { path: NESTED, main: false },
+      ],
+    }));
+    const main = fx.sessions.acquire(MAIN_A, "Rust").document;
+    await settle();
+    // 이 머신 Host 도 이 쓰기(범위를 밝히지 않은 편집 길)를 파일마다 거절하지만, 그러면 앞 파일이 쓰인 채 남는다 — 먼저 전체를 본다.
+    fx.here.handle("lsp.codeAction.resolve", async () => ({
+      edit: renameEdit(MAIN_B, NESTED_B),
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(main, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ level: "error", title: "outsideCheckout", body: NESTED_B }),
+    );
+    expect(fx.hereWrites()).toEqual([]);
+    expect([fx.hereDisk.text(MAIN_B), fx.hereDisk.text(NESTED_B)]).toEqual([
+      FILES[MAIN_B],
+      FILES[NESTED_B],
+    ]);
+    // 대조: 그 체크아웃 안만 바꾸면 이 머신 연결로 쓴다.
+    fx.here.handle("lsp.codeAction.resolve", async () => ({
+      edit: renameEdit(MAIN_B),
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(main, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.hereDisk.text(MAIN_B)).toBe("neo();");
+    expect(fx.writes("mini-1")).toEqual([]);
+    // 편집 길은 쓰기 범위를 밝히지 않는다 — Host 가 체크아웃 범위(좁은 쪽)로 판정한다(사람의 파일 작업만 `reach: "project"`).
+    const written = fx.hereWrites();
+    expect(written.length).toBeGreaterThan(0);
+    for (const params of written) expect(params).not.toHaveProperty("reach");
   });
 
   it("writes nothing when that machine's connection moves to another project — after the choice, or before it and back", async () => {

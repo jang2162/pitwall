@@ -181,6 +181,15 @@ vi.mock("../tauri-transport", async () => {
             });
           case "git.operation":
             return reply({ operation: null });
+          // 편집 길의 체크아웃 판정(edit-window.ts `checkoutOf`) — 메인 체크아웃만, 그 안에 연결 워크트리가 하나.
+          case "git.worktrees":
+            return reply({
+              workTree: ROOT,
+              worktrees: [
+                { path: ROOT, main: true },
+                { path: `${ROOT}/.worktrees/x`, main: false },
+              ],
+            } as never);
           case "host.info":
             return reply({
               hostId: "local",

@@ -661,11 +661,13 @@ function useWindowEditor(
             await r.client.call("fs.read", { ...r.base, ...params, path: r.path }),
           );
         },
+        // 사람이 연 문서의 저장이다 — 프로젝트 범위 전체로 쓴다(`reach: "project"`, 19-v1-plan V1-38). 언어 서버의 여러 파일 편집이
+        // 연 문서를 고친 것도 이 길로 저장되지만, 그 편집은 쓰기 전에 체크아웃 판정을 지난다(lsp/edit-window.ts `guarded`).
         write: async (params, worktree) => {
           const r = await route(params.path, worktree);
           // 틀을 넘는 요청은 그 머신의 채널을 닫는다 — 한 조각보다 큰 요청은 조각으로 보낸다(그 머신의 다른 탭 · 터미널까지
           // 끊지 않게). 조각 쓰기의 상한을 넘으면 보내지 않는다(Host 도 거절한다).
-          const request = { ...r.base, ...params, path: r.path };
+          const request = { ...r.base, ...params, path: r.path, reach: "project" as const };
           const bytes = r.machine === LOCAL_MACHINE ? 0 : requestBytes("fs.write", request);
           if (bytes <= CHUNK_WIRE_MAX)
             return back(r.machine, await r.client.call("fs.write", request));
@@ -677,7 +679,7 @@ function useWindowEditor(
           // 상한은 쓸 파일의 크기다(BOM 포함, Host 와 같다).
           if (size + (params.bom ? 3 : 0) > UPLOAD_MAX)
             throw new Error(latest.current.strings.saveTooLargeForLink(formatMiB(UPLOAD_MAX)));
-          const where = { ...r.base, path: r.path };
+          const where = { ...r.base, path: r.path, reach: "project" as const };
           return back(
             r.machine,
             await writeInChunks(
