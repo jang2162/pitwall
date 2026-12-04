@@ -895,6 +895,7 @@ async fn a_run_forward_turned_off_with_a_live_connection_reopens_on_the_same_por
 }
 
 /// 원격 서버가 먼저 닫는 「원격」 — 받은 것을 한 번 돌려주고 닫는다.
+#[cfg(unix)]
 async fn answer_once_server() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
