@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn ls_tree_records_are_read() {
-        let out = b"100644 blob 0123 12\tsettings.toml\0120000 blob 4567 5\tthemes/x.toml\0";
+        let out = b"100644 blob 0123 12\tsettings.toml\x00120000 blob 4567 5\tthemes/x.toml\0";
         let entries = parse_ls_tree(out);
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].path, "settings.toml");
