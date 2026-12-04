@@ -657,9 +657,7 @@ impl Registry {
     /// 「열었음」을 기록한다(최근 목록). 시각은 앞서 기록한 어느 것보다도 크게 잡아 같은 밀리초에 연 두 프로젝트의 순서도 남긴다.
     pub fn mark_opened(&self, id: &str) -> Result<Project, RegistryError> {
         let project = self.write(|tx| {
-            let latest: Option<i64> =
-                tx.query_row("SELECT max(opened_at) FROM projects", [], |row| row.get(0))?;
-            let at = latest.map_or(now_ms(), |latest| now_ms().max(latest + 1));
+            let at = next_opened_at(tx)?;
             let changed = tx.execute(
                 "UPDATE projects SET opened_at = ?2 WHERE id = ?1",
                 params![id, at],
@@ -801,6 +799,18 @@ impl Registry {
         // 구독자가 없어도 실패가 아니다. 직렬화는 위 타입이라 실패하지 않는다.
         let _ = self.inner.bus.publish(Scope::Host, TOPIC_CHANGED, &payload);
     }
+}
+
+/// 「열었음」 에 적을 시각: 지금, 단 프로젝트 · 묶음 행에 앞서 적은 어느 것보다도 크게(같은 밀리초에 연 두 줄의 순서도 남긴다 —
+/// 웰컴의 줄은 두 표의 시각을 함께 견준다, `bundle::Registry::mark_bundle_opened`).
+pub(crate) fn next_opened_at(tx: &Transaction<'_>) -> Result<i64, RegistryError> {
+    let latest: Option<i64> = tx.query_row(
+        "SELECT max(at) FROM (SELECT max(opened_at) AS at FROM projects
+                              UNION ALL SELECT max(opened_at) FROM bundles)",
+        [],
+        |row| row.get(0),
+    )?;
+    Ok(latest.map_or(now_ms(), |latest| now_ms().max(latest + 1)))
 }
 
 fn now_ms() -> i64 {

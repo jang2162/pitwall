@@ -1,6 +1,10 @@
 //! 묶음 RPC(`bundle.*`, 18-m7-plan M7-10). 묶음은 Desktop 의 것이라 모두 owner 만이고 **MCP 툴로 내놓지 않는다** — 에이전트는
 //! M7-18 · 19 의 세션 툴(`checkout` 입력 · `checkout_list`)로 묶음을 읽는다. 읽기는 `read`, 바꾸기는 `write` 다. 멤버를 빼는 것은
-//! 묶음의 기록만 바꾸고 그 머신의 등록 · 파일은 그대로라 `dangerous` 가 아니다.
+//! 묶음의 기록만 바꾸고 그 머신의 등록 · 파일은 그대로라 `dangerous` 가 아니다. 이름 · 즐겨찾기 · 태그(`bundle.update` — 19-v1-plan
+//! V1-06)는 **이 머신 사람의 창 연결만** 바꾼다 — MCP 세션(`Agent` 범위)과 링크로 온 연결(창 label 이 `<기기 id>/<label>` —
+//! `pw_link::link_window`), 창 없는 연결은 거절한다.
+
+use pw_rpc::ConnectionScope;
 
 use pw_rpc::{Router, RpcError, code, rpc_method};
 use serde::{Deserialize, Serialize};
@@ -8,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::add::{
     AddMemberError, AddMemberOutcome, AddStage, AddTo, AddWatch, JUDGE_TIMEOUT, add_member_watched,
 };
-use super::{CheckoutRef, ProjectBundle};
+use super::{BundlePatch, CheckoutRef, ProjectBundle};
 use crate::registry::methods::rpc_error;
 use crate::registry::{Registry, RegistryError};
 use crate::task::{TaskProgress, TaskSpawner};
@@ -63,6 +67,16 @@ pub struct SetLastSendTargetParams {
     pub target: Option<CheckoutRef>,
 }
 
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateBundleParams {
+    /// 묶음 id(암묵 묶음이면 그 로컬 프로젝트 id).
+    pub id: String,
+    pub patch: BundlePatch,
+}
+
 rpc_method! {
     /// 묶음 전부(이름순): 행 있는 묶음과, 어느 묶음에도 들지 않은 로컬 프로젝트의 암묵 묶음(id = 프로젝트 id).
     pub BundleList: "bundle.list" {
@@ -96,6 +110,16 @@ rpc_method! {
     pub BundleRemoveMember: "bundle.removeMember" {
         params: RemoveBundleMemberParams,
         result: (),
+        tier: Write,
+        roles: [Owner],
+    }
+
+    /// 묶음의 이름 · 즐겨찾기 · 태그를 바꾼다(웰컴 · 스위처의 줄). 암묵 묶음은 그 로컬 프로젝트의 것을 바꾼다. 이 머신 사람의 창
+    /// 연결만 — MCP 세션 · 링크로 온 연결 · 창 없는 연결은 permission denied(`data.reason` 은 `agentSession` · `linkConnection` ·
+    /// `noWindow`). 빈 이름은 invalid params 오류.
+    pub BundleUpdate: "bundle.update" {
+        params: UpdateBundleParams,
+        result: ProjectBundle,
         tier: Write,
         roles: [Owner],
     }
@@ -169,6 +193,32 @@ fn stage_message(stage: &AddStage) -> TaskProgress {
     }
 }
 
+/// `bundle.update` 의 관문: 이 머신 사람의 창 연결만. 링크로 온 연결의 창 label 은 `<기기 id>/<label>` 이다(`pw_link::link_window`
+/// — pw-core 는 pw-link 에 기대지 않아 같은 꼴을 여기서 본다. Desktop 의 창 label 에는 `/` 가 없다).
+fn human_window_only(ctx: &pw_rpc::Ctx, id: &str) -> Result<(), RpcError> {
+    let refuse = |reason: &str, message: &str| {
+        Err(RpcError::new(code::PERMISSION_DENIED, message.to_owned())
+            .with_data(serde_json::json!({ "reason": reason, "bundleId": id })))
+    };
+    if matches!(ctx.scope(), ConnectionScope::Agent) {
+        return refuse(
+            "agentSession",
+            "an mcp session cannot change a project bundle",
+        );
+    }
+    match ctx.window() {
+        None => refuse(
+            "noWindow",
+            "only a Pitwall window can change a project bundle",
+        ),
+        Some(label) if label.contains('/') => refuse(
+            "linkConnection",
+            "a linked device cannot change a project bundle on this machine",
+        ),
+        Some(_) => Ok(()),
+    }
+}
+
 /// `bundle.*` 핸들러를 붙인다(`registry::methods::register` 가 부른다).
 pub fn register(router: &mut Router, registry: &Registry, tasks: &TaskSpawner) {
     async fn blocking<T: Send + 'static>(
@@ -232,6 +282,14 @@ pub fn register(router: &mut Router, registry: &Registry, tasks: &TaskSpawner) {
         blocking(r.clone(), move |r| {
             r.remove_bundle_member(&params.bundle_id, &params.machine)
         })
+    });
+    let r = registry.clone();
+    router.unary(BundleUpdate, move |ctx, params| {
+        let r = r.clone();
+        async move {
+            human_window_only(&ctx, &params.id)?;
+            blocking(r, move |r| r.update_bundle(&params.id, &params.patch)).await
+        }
     });
     let r = registry.clone();
     router.unary(BundleSetLastSendTarget, move |_ctx, params| {

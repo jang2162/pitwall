@@ -28,6 +28,12 @@ export type UnaryMethods = {
 	 */
 	"bundle.setLastSendTarget": { params: SetLastSendTargetParams; result: ProjectBundle };
 	/**
+	 * 묶음의 이름 · 즐겨찾기 · 태그를 바꾼다(웰컴 · 스위처의 줄). 암묵 묶음은 그 로컬 프로젝트의 것을 바꾼다. 이 머신 사람의 창
+	 * 연결만 — MCP 세션 · 링크로 온 연결 · 창 없는 연결은 permission denied(`data.reason` 은 `agentSession` · `linkConnection` ·
+	 * `noWindow`). 빈 이름은 invalid params 오류.
+	 */
+	"bundle.update": { params: UpdateBundleParams; result: ProjectBundle };
+	/**
 	 * 「Orca 에서 Pitwall 열기」 안내의 검사(04 F8-6): 설치 위치의 심링크가 이 앱을 가리키는가, 로그인 셸 PATH 로 찾은
 	 * `pitwall` 이 이 앱인가. 처음이면 로그인 셸을 기다린다(최대 5초 남짓).
 	 */
@@ -1891,6 +1897,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"bundle.list": {"name":"bundle.list","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<ProjectBundle>","doc":" 묶음 전부(이름순): 행 있는 묶음과, 어느 묶음에도 들지 않은 로컬 프로젝트의 암묵 묶음(id = 프로젝트 id).\n","mcp":null,"fileScope":false},
 	"bundle.removeMember": {"name":"bundle.removeMember","kind":"unary","tier":"write","roles":["owner"],"params":"RemoveBundleMemberParams","output":"()","doc":" 멤버를 묶음에서만 뺀다. 그 머신의 프로젝트 등록과 파일은 그대로 둔다.\n","mcp":null,"fileScope":false},
 	"bundle.setLastSendTarget": {"name":"bundle.setLastSendTarget","kind":"unary","tier":"write","roles":["owner"],"params":"SetLastSendTargetParams","output":"ProjectBundle","doc":" 원본 멤버마다 마지막 보내기 대상을 적는다(보내기 화면이 다음에 먼저 고른다).\n","mcp":null,"fileScope":false},
+	"bundle.update": {"name":"bundle.update","kind":"unary","tier":"write","roles":["owner"],"params":"UpdateBundleParams","output":"ProjectBundle","doc":" 묶음의 이름 · 즐겨찾기 · 태그를 바꾼다(웰컴 · 스위처의 줄). 암묵 묶음은 그 로컬 프로젝트의 것을 바꾼다. 이 머신 사람의 창\n 연결만 — MCP 세션 · 링크로 온 연결 · 창 없는 연결은 permission denied(`data.reason` 은 `agentSession` · `linkConnection` ·\n `noWindow`). 빈 이름은 invalid params 오류.\n","mcp":null,"fileScope":false},
 	"cli.status": {"name":"cli.status","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"CliStatus","doc":" 「Orca 에서 Pitwall 열기」 안내의 검사(04 F8-6): 설치 위치의 심링크가 이 앱을 가리키는가, 로그인 셸 PATH 로 찾은\n `pitwall` 이 이 앱인가. 처음이면 로그인 셸을 기다린다(최대 5초 남짓).\n","mcp":null,"fileScope":false},
 	"config.get": {"name":"config.get","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"ConfigGetParams","output":"ConfigView","doc":" 병합된 설정 스냅숏. `projectId` 가 없으면 전역(`$CONFIG`), 있으면 그 프로젝트(설정을 붙여 연 프로젝트만).\n","mcp":null,"fileScope":true},
 	"config.keys": {"name":"config.keys","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<SettingKeyInfo>","doc":" 설정 키 표 — 등록된 키마다 타입 · 기본값 · 범위 · 레이어 · 설명(ko · en) · 비밀 · 에이전트가 쓸 수 있나. 키 이름순.\n","mcp":null,"fileScope":false},
@@ -2537,6 +2544,13 @@ export type BreakpointState = {
 
 export type BundleIdParams = {
 	id: string,
+};
+
+/**  묶음의 목록 정보 중 고칠 것만(`bundle.update`). 태그는 통째로 바꾼다(정렬 · 중복 · 빈 글 제거). */
+export type BundlePatch = {
+	name?: string | null,
+	favorite?: boolean | null,
+	tags?: string[] | null,
 };
 
 export type CancelRequestParams = {
@@ -13089,6 +13103,12 @@ export type UnusableRunConfig = {
 	/**  왜 쓸 수 없는가(어느 파일 · 무엇). 환경 변수 값은 담지 않는다. */
 	reason: string,
 	layers: RunConfigLayer[],
+};
+
+export type UpdateBundleParams = {
+	/**  묶음 id(암묵 묶음이면 그 로컬 프로젝트 id). */
+	id: string,
+	patch: BundlePatch,
 };
 
 export type UpdateProjectParams = {

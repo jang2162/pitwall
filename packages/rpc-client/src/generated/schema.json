@@ -801,6 +801,169 @@
       ],
       "tier": "write"
     },
+    "bundle.update": {
+      "description": "묶음의 이름 · 즐겨찾기 · 태그를 바꾼다(웰컴 · 스위처의 줄). 암묵 묶음은 그 로컬 프로젝트의 것을 바꾼다. 이 머신 사람의 창\n연결만 — MCP 세션 · 링크로 온 연결 · 창 없는 연결은 permission denied(`data.reason` 은 `agentSession` · `linkConnection` ·\n`noWindow`). 빈 이름은 invalid params 오류.",
+      "kind": "unary",
+      "params": {
+        "$defs": {
+          "BundlePatch": {
+            "description": "묶음의 목록 정보 중 고칠 것만(`bundle.update`). 태그는 통째로 바꾼다(정렬 · 중복 · 빈 글 제거).",
+            "properties": {
+              "favorite": {
+                "default": null,
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "name": {
+                "default": null,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tags": {
+                "default": null,
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "id": {
+            "description": "묶음 id(암묵 묶음이면 그 로컬 프로젝트 id).",
+            "type": "string"
+          },
+          "patch": {
+            "$ref": "#/$defs/BundlePatch"
+          }
+        },
+        "required": [
+          "id",
+          "patch"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "CheckoutRef": {
+            "description": "체크아웃 식별자: 머신과 그 머신의 워크트리. `worktree` 가 없으면 멤버 프로젝트의 메인 체크아웃이다.",
+            "properties": {
+              "machine": {
+                "description": "머신 id(이 머신이면 `local`).",
+                "type": "string"
+              },
+              "worktree": {
+                "default": null,
+                "description": "워크트리 꼭대기의 절대 경로(그 머신의 경로). 없으면 메인 체크아웃.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "machine",
+              "worktree"
+            ],
+            "type": "object"
+          },
+          "ProjectBundleMember": {
+            "description": "묶음의 멤버: 한 머신의 프로젝트 하나.",
+            "properties": {
+              "lastTarget": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CheckoutRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "이 멤버를 원본으로 한 마지막 보내기 대상. 없으면 `null`."
+              },
+              "machine": {
+                "description": "머신 id(이 머신이면 `local`).",
+                "type": "string"
+              },
+              "projectId": {
+                "description": "그 머신 레지스트리의 프로젝트 id. 머신 사이에 유일하지 않다.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "machine",
+              "projectId",
+              "lastTarget"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "묶음 하나. 사람에게는 「프로젝트」 한 줄이다.",
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          },
+          "id": {
+            "description": "묶음 id. 암묵 묶음이면 그 로컬 프로젝트 id, 행 있는 묶음이면 `b-` 로 시작한다. 창 label 은 `project-<id>`.",
+            "type": "string"
+          },
+          "implicit": {
+            "description": "행 없는 암묵 묶음(로컬 프로젝트 하나)인가.",
+            "type": "boolean"
+          },
+          "members": {
+            "description": "더한 순서. 암묵 묶음은 로컬 멤버 하나.",
+            "items": {
+              "$ref": "#/$defs/ProjectBundleMember"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openedAt": {
+            "description": "마지막으로 연 시각(Unix 밀리초). 연 적 없으면 `null`.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tags": {
+            "description": "정렬 · 중복 없음.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "favorite",
+          "tags",
+          "openedAt",
+          "implicit",
+          "members"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "write"
+    },
     "cli.status": {
       "description": "「Orca 에서 Pitwall 열기」 안내의 검사(04 F8-6): 설치 위치의 심링크가 이 앱을 가리키는가, 로그인 셸 PATH 로 찾은\n`pitwall` 이 이 앱인가. 처음이면 로그인 셸을 기다린다(최대 5초 남짓).",
       "kind": "unary",

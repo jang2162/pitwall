@@ -224,11 +224,12 @@ pub fn open_bundle_as<R: Runtime>(
     let window_id = window_id_for(bundle, |label| app.get_webview_window(label).is_some());
     let (_, created) = windows::open_project_as(app, window_id, &bundle.name, &open, activation)
         .map_err(|e| e.to_string())?;
-    // 읽기 전용 레지스트리 등으로 기록하지 못해도 창은 열렸다. 원격만인 묶음은 적을 로컬 프로젝트가 없다.
-    if let (Some(project_id), Some(registry)) = (local, app.state::<Launch>().registry.as_ref())
-        && let Err(e) = registry.mark_opened(project_id)
+    // 읽기 전용 레지스트리 등으로 기록하지 못해도 창은 열렸다. 로컬 멤버의 프로젝트와, 행 있는 묶음이면 묶음 행에도 적는다 —
+    // 원격만인 묶음은 묶음 행이 유일한 자리다(19-v1-plan V1-06).
+    if let Some(registry) = app.state::<Launch>().registry.as_ref()
+        && let Err(e) = registry.mark_bundle_opened(&bundle.id)
     {
-        tracing::warn!(project_id, %e, "cannot record the project as opened");
+        tracing::warn!(bundle = bundle.id, %e, "cannot record the project as opened");
     }
     tracing::info!(
         bundle = bundle.id,
@@ -1019,8 +1020,20 @@ mod tests {
                 .contains(&("project".into(), only.id.clone()))
         );
 
+        // 「열었음」 은 원격만인 묶음에도 적힌다 — 최근 순서(웰컴의 줄)가 연 차례를 따른다(19-v1-plan V1-06).
+        let opened = |id: &str| f.registry.bundle(id).unwrap().opened_at.expect("opened");
+        assert!(opened(&only.id) > 0);
+
         // 암묵 묶음일 때 연 창 → 체크아웃을 더해 행 있는 묶음이 된 뒤 묶음 id 로 · 로컬 id 로 열어도 그 창.
         assert!(open_project_as(f.app.handle(), &p, &ProjectOpen::default(), front).unwrap());
+        assert!(opened(&p) > opened(&only.id));
+        assert!(
+            !open_project_as(f.app.handle(), &only.id, &ProjectOpen::default(), front).unwrap()
+        );
+        assert!(
+            opened(&only.id) > opened(&p),
+            "원격만인 묶음을 다시 열면 앞으로 온다"
+        );
         let bundle = add_member(
             &f.registry,
             pw_core::registry::bundle::add::AddTo::Bundle(&p),

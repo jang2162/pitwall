@@ -3,6 +3,7 @@ bundle.get Unary Read {Owner}
 bundle.list Unary Read {Owner}
 bundle.removeMember Unary Write {Owner}
 bundle.setLastSendTarget Unary Write {Owner}
+bundle.update Unary Write {Owner}
 cli.status Unary Read {Owner}
 config.get Unary Read {Owner, Mobile, Readonly}
 config.keys Unary Read {Owner}

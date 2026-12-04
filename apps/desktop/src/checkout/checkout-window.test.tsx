@@ -49,6 +49,9 @@ const fake = vi.hoisted(() => ({
   bundles: [] as unknown[],
   /** 다른 머신이 신뢰 묻기를 처음 한 번 넘겨주는가(`project.claimTrustPrompt` — 실제 Host 는 한 번만 `true`). */
   remoteClaim: false,
+  /** 이 머신 프로젝트(`p1`) · 다른 머신 프로젝트(`r1`)의 신뢰(`project.trust`). */
+  localTrust: "trusted" as "trusted" | "untrusted",
+  remoteTrust: "trusted" as "trusted" | "untrusted",
   /** 다른 머신의 `git.prompts` 가 처음 열리면 보낼 askpass 질문(그 머신 프로젝트 `r1` 의 스트림만 — 실제 Host 처럼). */
   remotePrompt: undefined as string | undefined,
   /** 연결 대상(JSON) → 받은 호출(메서드 · 인자). */
@@ -117,6 +120,8 @@ vi.mock("../tauri-transport", async () => {
             return reply(first);
           }
           if (m.method === "project.setTrust") return reply(null);
+          if (m.method === "project.trust")
+            return reply({ projectId: "r1", ownerId: "r1", state: fake.remoteTrust });
           if (m.method === "project.get")
             return reply({
               id: "r1",
@@ -177,7 +182,7 @@ vi.mock("../tauri-transport", async () => {
           case "project.resolve":
             return reply(null);
           case "project.trust":
-            return reply({ projectId: "p1", ownerId: "p1", state: "trusted" });
+            return reply({ projectId: "p1", ownerId: "p1", state: fake.localTrust });
           case "project.state.get":
             return reply({ state: null, problem: null });
           case "project.state.set":
@@ -412,6 +417,8 @@ beforeEach(() => {
   fake.answers = [];
   fake.byTarget = new Map();
   fake.remoteClaim = false;
+  fake.localTrust = "trusted";
+  fake.remoteTrust = "trusted";
   fake.remotePrompt = undefined;
   fake.language = null;
   fake.remoteRoot = "/work/demo";
@@ -869,6 +876,60 @@ it("asks to trust another machine's checkout naming that machine, and answers on
   ]);
   expect(sets({ projectId: "p1" })).toEqual([]);
   expect(document.querySelector("[data-testid=trust-dialog]")).toBeNull();
+});
+
+// 19-v1-plan V1-06: 신뢰 상태바 항목은 활성 체크아웃 머신 프로젝트의 것이다. 이 머신 프로젝트가 미신뢰여도 신뢰된 다른 머신
+// 체크아웃이 활성이면 항목이 없다.
+it("shows the trust status item of this machine only while its checkout is active", async () => {
+  fake.localTrust = "untrusted";
+  await mount();
+  const item = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-testid=status-trust]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(item.dataset.trustMachine).toBe("local");
+  expect(item.querySelector("[data-machine]")).toBeNull();
+  await push({ worktree: REMOTE_MAIN });
+  await vi.waitFor(() => expect(document.querySelector("[data-testid=status-trust]")).toBeNull());
+  // 이 머신 체크아웃으로 돌아오면 이 머신의 항목이 돌아온다(다른 머신의 것이 빠질 때 함께 사라지지 않는다).
+  await push({ mainCheckout: true });
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector<HTMLElement>("[data-testid=status-trust]")?.dataset.trustMachine,
+    ).toBe("local"),
+  );
+});
+
+// 19-v1-plan V1-06: 다른 머신 체크아웃이 활성이면 신뢰 상태바 항목은 그 머신 프로젝트의 신뢰이고 그 머신 이름을 글로 단다. 누르면
+// 그 머신 프로젝트를 신뢰한다(그 머신 연결로) — 이 머신 프로젝트의 신뢰는 그대로다.
+it("shows and acts on another machine's trust in the status bar while its checkout is active", async () => {
+  fake.remoteTrust = "untrusted";
+  await mount();
+  expect(document.querySelector("[data-testid=status-trust]")).toBeNull();
+  await push({ worktree: REMOTE_MAIN });
+  const item = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-testid=status-trust]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(item.dataset.trustMachine).toBe(MINI);
+  expect(item.querySelector("[data-machine]")?.textContent).toBe("mini");
+  await act(async () => item.click());
+  await settle();
+  const dialog = document.querySelector<HTMLElement>("[data-testid=trust-dialog]");
+  expect(dialog?.textContent).toContain("demo-on-mini");
+  const trustButton = [...dialog!.querySelectorAll("button")].find((b) => b.textContent === "신뢰");
+  await act(async () => trustButton!.click());
+  await settle();
+  const sets = (target: unknown) =>
+    (fake.byTarget.get(JSON.stringify(target)) ?? []).filter(
+      (c) => c.method === "project.setTrust",
+    );
+  expect(sets({ member: { host: MINI, project: "r1" } }).map((c) => c.params)).toEqual([
+    { id: "r1", trusted: true },
+  ]);
+  expect(sets({ projectId: "p1" })).toEqual([]);
 });
 
 // 이월(M7-15 — 18-m7-plan M7-11b): 활성 체크아웃이 다른 머신이면 그 머신 연결로 `git.prompts` 를 듣고, 암호 질문 다이얼로그에 그

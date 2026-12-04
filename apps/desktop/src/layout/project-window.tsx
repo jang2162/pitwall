@@ -175,7 +175,7 @@ import { ReattachBanner, ReattachFeature, windowReattach } from "../terminal/rea
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-window";
 import { ThemeSwitcher, useTheme } from "../theme/theme-switcher";
-import { CheckoutTrustPrompt, TrustProvider } from "../trust/trust";
+import { CheckoutTrust, TrustProvider } from "../trust/trust";
 import {
   applyPanelTitles,
   type Dock,
@@ -1195,12 +1195,13 @@ function ProjectWindowBody({
                     <MemberGitPrompts active={active.machine} workspace={workspace} />
                     {/* 기능은 활성 체크아웃의 연결 · 그 머신 프로젝트로 돈다(M7-11 ①). 머신이 바뀌면 다시 그린다 — 탭(도킹 영역)은 남는다. */}
                     <Fragment key={active.machine}>
-                      {/* 다른 머신 체크아웃의 신뢰 묻기(그 머신 이름을 문장에 — M7-12 ① · M7-11b). 이 머신은 창의 `TrustProvider`. */}
+                      {/* 다른 머신 체크아웃의 신뢰 — 묻기(그 머신 이름을 문장에 — M7-12 ① · M7-11b) · 상태바 항목 · 액션(V1-06). 이 머신은 창의 `TrustProvider`. */}
                       {activeProject !== undefined && active.machine !== LOCAL_MACHINE && (
                         // 대상이 바뀌면 새로 묻는다 — 앞 머신의 떠 있던 질문을 다른 머신 프로젝트로 옮기지 않게(리뷰 R2).
-                        <CheckoutTrustPrompt
+                        <CheckoutTrust
                           key={`${active.machine}:${activeProject}`}
                           projectId={activeProject}
+                          machine={active.machine}
                         />
                       )}
                       {activeProject !== undefined && <FileWatch projectId={activeProject} />}

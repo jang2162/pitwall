@@ -26,7 +26,9 @@ use std::collections::HashSet;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
-use super::{ChangeKind, LOCAL_HOST, Registry, RegistryError, load, now_ms};
+use super::{
+    ChangeKind, LOCAL_HOST, ProjectPatch, Registry, RegistryError, load, next_opened_at, now_ms,
+};
 
 /// 이 머신(그 레지스트리를 가진 머신)의 머신 id. 레지스트리의 프로젝트는 모두 이 머신의 것이다.
 pub const LOCAL_MACHINE: &str = LOCAL_HOST;
@@ -103,6 +105,20 @@ impl ProjectBundle {
     pub fn local_project(&self) -> Option<&str> {
         self.member(LOCAL_MACHINE).map(|m| m.project_id.as_str())
     }
+}
+
+/// 묶음의 목록 정보 중 고칠 것만(`bundle.update`). 태그는 통째로 바꾼다(정렬 · 중복 · 빈 글 제거).
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct BundlePatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub favorite: Option<bool>,
+    #[serde(default)]
+    pub tags: Option<Vec<String>>,
 }
 
 /// 행 있는 묶음의 목록 정보(멤버 제외).
@@ -267,6 +283,83 @@ impl Registry {
     /// 묶음 하나. 없으면(행 있는 묶음의 멤버가 된 로컬 프로젝트의 id 도) [`RegistryError::NotFound`].
     pub fn bundle(&self, id: &str) -> Result<ProjectBundle, RegistryError> {
         self.read(|conn| load_bundle(conn, id))
+    }
+
+    /// 묶음을 열었다고 적는다(최근 목록 순서 — 웰컴 · 스위처의 줄). 로컬 멤버가 있으면 그 프로젝트에([`Registry::mark_opened`]),
+    /// 행 있는 묶음이면 묶음 행에도 적는다 — 원격만인 묶음은 묶음 행이 유일한 자리다(19-v1-plan V1-06). 다시 읽은 묶음을 돌려준다.
+    pub fn mark_bundle_opened(&self, id: &str) -> Result<ProjectBundle, RegistryError> {
+        let bundle = self.bundle(id)?;
+        if let Some(local) = bundle.local_project() {
+            self.mark_opened(local)?;
+        }
+        if bundle.implicit {
+            return self.bundle(id);
+        }
+        let bundle = self.write(|tx| {
+            let at = next_opened_at(tx)?;
+            let changed = tx.execute(
+                "UPDATE bundles SET opened_at = ?2 WHERE id = ?1",
+                params![id, at],
+            )?;
+            if changed == 0 {
+                return Err(RegistryError::NotFound(id.to_owned()));
+            }
+            load_bundle(tx, id)
+        })?;
+        self.publish(ChangeKind::Opened, id);
+        Ok(bundle)
+    }
+
+    /// 묶음의 이름 · 즐겨찾기 · 태그를 바꾼다(`bundle.update`). 암묵 묶음은 그 로컬 프로젝트의 것을 바꾼다(줄의 목록 정보가 그
+    /// 프로젝트의 것이다 — [`implicit`]). 행 있는 묶음은 묶음 행의 것이고 멤버 프로젝트의 이름은 그대로 둔다.
+    pub fn update_bundle(
+        &self,
+        id: &str,
+        patch: &BundlePatch,
+    ) -> Result<ProjectBundle, RegistryError> {
+        let name = match &patch.name {
+            Some(name) if name.trim().is_empty() => return Err(RegistryError::InvalidName),
+            Some(name) => Some(name.trim().to_owned()),
+            None => None,
+        };
+        if !is_bundle_row_id(id) {
+            // 없거나 행 있는 묶음의 멤버가 된 로컬 프로젝트 id 면 NotFound(묶음 id 가 아니다).
+            self.bundle(id)?;
+            self.update(
+                id,
+                ProjectPatch {
+                    name,
+                    favorite: patch.favorite,
+                    tags: patch.tags.clone(),
+                    config_mode: None,
+                },
+            )?;
+            return self.bundle(id);
+        }
+        let bundle = self.write(|tx| {
+            load_bundle(tx, id)?;
+            if let Some(name) = &name {
+                tx.execute(
+                    "UPDATE bundles SET name = ?2 WHERE id = ?1",
+                    params![id, name],
+                )?;
+            }
+            if let Some(favorite) = patch.favorite {
+                tx.execute(
+                    "UPDATE bundles SET favorite = ?2 WHERE id = ?1",
+                    params![id, favorite],
+                )?;
+            }
+            if let Some(tags) = &patch.tags {
+                tx.execute(
+                    "UPDATE bundles SET tags = ?2 WHERE id = ?1",
+                    params![id, tags_text(tags)],
+                )?;
+            }
+            load_bundle(tx, id)
+        })?;
+        self.publish(ChangeKind::Bundle, id);
+        Ok(bundle)
     }
 
     /// 그 머신 프로젝트가 든 묶음. 로컬 프로젝트가 행 있는 묶음에 없으면 그 암묵 묶음이다. 다른 머신의 프로젝트가 어느 묶음에도

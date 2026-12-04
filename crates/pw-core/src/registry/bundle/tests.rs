@@ -1502,3 +1502,149 @@ async fn a_personal_mode_reaches_the_machine_behind_a_host() {
         crate::registry::ConfigMode::Personal
     );
 }
+
+// 19-v1-plan V1-06: 원격만인 묶음의 「열었음」 — 묶음 행에 적어 최근 순서가 로컬 프로젝트와 한 줄로 견주어진다.
+#[tokio::test]
+async fn opening_a_remote_only_bundle_moves_it_up_the_recent_list() {
+    let f = Fixture::new();
+    let local = f.repo("local/app", "one");
+    let p = f.project(&f.desktop, &local);
+    let only = added(
+        f.add(AddTo::NewRemote, MINI, &f.clone(&local, "mini/only", None))
+            .await,
+    );
+    assert_eq!(only.opened_at, None);
+
+    let opened = |id: &str| f.desktop.mark_bundle_opened(id).unwrap().opened_at.unwrap();
+    let first = opened(&p.id);
+    let remote = opened(&only.id);
+    assert!(remote > first, "{remote} > {first}");
+    assert_eq!(f.desktop.bundle(&only.id).unwrap().opened_at, Some(remote));
+    // 로컬 프로젝트를 다시 열면 그쪽이 앞이다 — 두 표의 시각이 한 차례다.
+    let again = opened(&p.id);
+    assert!(again > remote);
+    assert_eq!(f.desktop.get(&p.id).unwrap().opened_at, Some(again));
+
+    // 행 있는 묶음(로컬 멤버 있음)은 로컬 프로젝트와 묶음 행 둘 다에 적는다.
+    let row = added(
+        f.add(AddTo::Bundle(&p.id), PC, &f.clone(&local, "pc/app", None))
+            .await,
+    );
+    let at = opened(&row.id);
+    assert!(at > again);
+    assert!(f.desktop.get(&p.id).unwrap().opened_at.unwrap() < at);
+    assert!(matches!(
+        f.desktop.mark_bundle_opened("b-ffffffffffffffff"),
+        Err(RegistryError::NotFound(_))
+    ));
+}
+
+/// `bundle.update` 를 그 연결로 부른 응답 프레임.
+async fn bundle_update(
+    host: &crate::LocalHost,
+    caller: pw_rpc::Caller,
+    params: serde_json::Value,
+) -> serde_json::Value {
+    use crate::Host;
+    let mut conn = host.connect(caller).await.unwrap();
+    conn.sink.send(serde_json::json!({
+        "jsonrpc": "2.0", "id": 1, "method": "bundle.update", "params": params
+    }));
+    tokio::time::timeout(Duration::from_secs(5), conn.source.recv())
+        .await
+        .expect("an answer")
+        .expect("open connection")
+}
+
+// 19-v1-plan V1-06: 묶음 이름 · 즐겨찾기 · 태그는 이 머신 사람의 창만 바꾼다. 암묵 묶음은 그 로컬 프로젝트의 것이다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_bundle_is_renamed_only_from_a_window_of_this_machine() {
+    use pw_rpc::{Caller, Role, code};
+    use serde_json::json;
+
+    let f = Fixture::new();
+    let local = f.repo("local/app", "one");
+    let p = f.project(&f.desktop, &local);
+    let only = added(
+        f.add(AddTo::NewRemote, MINI, &f.clone(&local, "mini/only", None))
+            .await,
+    );
+    // 같은 레지스트리 파일을 여는 Host(창이 붙는 그 Host 의 자리).
+    let host = crate::LocalHost::with_config("local", AppPaths::under(&f.base.join("desktop-app")));
+    let window = || Caller::new(Role::Owner).in_window("welcome");
+
+    let frame = bundle_update(
+        &host,
+        window(),
+        json!({"id": only.id, "patch": {"name": "  Mini app  ", "favorite": true, "tags": ["b", "a", "a", " "]}}),
+    )
+    .await;
+    assert!(frame.get("error").is_none(), "{frame}");
+    assert_eq!(frame["result"]["name"], "Mini app");
+    let now = f.desktop.bundle(&only.id).unwrap();
+    assert_eq!(
+        (now.name.as_str(), now.favorite, now.tags.clone()),
+        ("Mini app", true, vec!["a".to_owned(), "b".to_owned()])
+    );
+    assert_eq!(now.members, only.members, "멤버는 그대로");
+
+    // 고칠 것만 바꾼다.
+    let frame = bundle_update(
+        &host,
+        window(),
+        json!({"id": only.id, "patch": {"favorite": false}}),
+    )
+    .await;
+    assert!(frame.get("error").is_none(), "{frame}");
+    let now = f.desktop.bundle(&only.id).unwrap();
+    assert_eq!((now.name.as_str(), now.favorite), ("Mini app", false));
+
+    // 암묵 묶음: 그 로컬 프로젝트의 이름이다.
+    let frame = bundle_update(
+        &host,
+        window(),
+        json!({"id": p.id, "patch": {"name": "Local"}}),
+    )
+    .await;
+    assert!(frame.get("error").is_none(), "{frame}");
+    assert_eq!(f.desktop.get(&p.id).unwrap().name, "Local");
+    assert_eq!(f.desktop.bundle(&p.id).unwrap().name, "Local");
+
+    // 빈 이름 · 없는 묶음.
+    for (id, patch) in [
+        (only.id.as_str(), json!({"name": "  "})),
+        ("b-ffffffffffffffff", json!({"name": "x"})),
+    ] {
+        let frame = bundle_update(&host, window(), json!({"id": id, "patch": patch})).await;
+        assert_eq!(
+            frame["error"]["code"],
+            json!(code::INVALID_PARAMS),
+            "{frame}"
+        );
+    }
+
+    // 에이전트 · 링크로 온 연결 · 창 없는 연결은 거절하고 아무것도 바꾸지 않는다.
+    let refused = [
+        (Caller::agent(Role::Owner), "agentSession"),
+        (
+            Caller::new(Role::Owner).in_window("SHA256:dev/project-b-1"),
+            "linkConnection",
+        ),
+        (Caller::new(Role::Owner), "noWindow"),
+    ];
+    for (caller, reason) in refused {
+        let frame = bundle_update(
+            &host,
+            caller,
+            json!({"id": only.id, "patch": {"name": "Taken"}}),
+        )
+        .await;
+        assert_eq!(
+            frame["error"]["code"],
+            json!(code::PERMISSION_DENIED),
+            "{reason}: {frame}"
+        );
+        assert_eq!(frame["error"]["data"]["reason"], reason, "{frame}");
+    }
+    assert_eq!(f.desktop.bundle(&only.id).unwrap().name, "Mini app");
+}
