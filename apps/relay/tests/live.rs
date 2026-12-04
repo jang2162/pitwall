@@ -838,6 +838,12 @@ impl LocalDaemon {
             .arg("daemon")
             .stdin(Stdio::null())
             .stdout(Stdio::null());
+        // 데몬은 시험 안에서 사람의 HOME 으로 뜨면 멈춘다(상주 단위를 건드리지 않게 — `relay.rs` 의 `test_home_guard`, V1-08 리뷰).
+        // 다른 바이너리 시험처럼 임시 HOME 을 준다(CI run 47308333863 의 relay-live 가 이것 없이 「did not come up」).
+        std::fs::create_dir_all(dir("home/.config")).unwrap();
+        command
+            .env("HOME", dir("home"))
+            .env("XDG_CONFIG_HOME", dir("home/.config"));
         for (var, leaf) in [
             ("PITWALL_CONFIG_DIR", "config"),
             ("PITWALL_DATA_DIR", "data"),
