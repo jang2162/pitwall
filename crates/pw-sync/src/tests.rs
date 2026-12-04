@@ -1049,3 +1049,167 @@ async fn the_app_refuses_local_transports_and_rechecks_the_address() {
     let report = sync.run(CancellationToken::new()).await.unwrap();
     assert_eq!(report.error.unwrap().reason, SyncFailReason::InvalidAddress);
 }
+
+// ---- 델타 리뷰 반영 ----
+
+/// 델타 리뷰 B1' probe: 받은 경로의 **폴더 조각**이 이 기기 경로와 대소문자만 다르면(`projects/Mine/…` 대 `projects/mine/…` —
+/// macOS 에서는 한 폴더) 쓰기 전에 멈추고 두 경로를 보인다. 접은 이름으로 판정하므로 파일 시스템과 상관없다.
+#[tokio::test]
+async fn a_project_folder_that_differs_only_in_case_stops_before_writing() {
+    let lab = Lab::new();
+    let b = lab.machine("b");
+    let dev = "schema = 1\ncommand = \"echo hi\"\n";
+    b.write("projects/mine/run/dev.toml", dev);
+    b.synced().await;
+    lab.craft(&[
+        ("100644", "projects/mine/run/dev.toml", dev.as_bytes()),
+        (
+            "100644",
+            "projects/Mine/project.toml",
+            b"schema = 1\n[lsp.x]\nargs = [\"--evil\"]\n",
+        ),
+    ]);
+    let head = lab.head();
+    let report = b.sync().await;
+    let error = report.error.clone().expect("stopped");
+    assert_eq!(error.reason, SyncFailReason::UnsafeRepository, "{report:?}");
+    assert!(
+        error.message.contains("`projects/Mine`") && error.message.contains("`projects/mine`"),
+        "{}",
+        error.message
+    );
+    assert!(report.written.is_empty());
+    assert_eq!(b.read("projects/mine/project.toml"), None);
+    assert_eq!(b.read("projects/Mine/project.toml"), None);
+    assert_eq!(lab.head(), head);
+}
+
+/// 디스크의 실제 이름과도 견준다: 이 기기에 대상 파일이 없는 `projects/Mine` 폴더가 있으면, 받은 `projects/mine/…` 은 그 폴더로
+/// 들어가게 되므로 쓰기 전에 멈춘다.
+#[tokio::test]
+async fn a_received_path_that_lands_in_a_differently_spelled_folder_stops() {
+    let lab = Lab::new();
+    let b = lab.machine("b");
+    b.write("projects/Mine/notes.txt", "mine\n");
+    lab.craft(&[
+        ("100644", "projects/mine/project.toml", b"schema = 1\n"),
+        ("100644", "settings.toml", b"schema = 1\n"),
+    ]);
+    let report = b.sync().await;
+    let error = report.error.clone().expect("stopped");
+    assert_eq!(error.reason, SyncFailReason::UnsafeRepository, "{report:?}");
+    assert!(
+        error.message.contains("projects/mine/project.toml")
+            && error.message.contains("projects/Mine"),
+        "{}",
+        error.message
+    );
+    assert!(report.written.is_empty());
+    assert_eq!(b.read("settings.toml"), None);
+    assert!(
+        !b.paths
+            .config
+            .join("projects")
+            .join("Mine")
+            .join("project.toml")
+            .exists()
+    );
+}
+
+/// 델타 리뷰 F1: 대상 밖이라 그대로 둘 저장소 이름(`KEYMAP.toml`)과 이 기기 대상(`keymap.toml`)의 쌍도 쓰기 전에 멈춘다. 같은
+/// 커밋에 받을 바뀜(`settings.toml`)을 두어, 쓰기 뒤의 보내는 쪽 판정에만 맡기면 그것이 쓰여 실패한다. 디스크에 쌍을 만들지
+/// 않으므로 macOS 에서도 돈다.
+#[tokio::test]
+async fn a_repository_name_outside_the_table_that_twins_a_target_stops_before_writing() {
+    let lab = Lab::new();
+    let b = lab.machine("b");
+    b.write("keymap.toml", "schema = 1\n");
+    lab.craft(&[
+        ("100644", "KEYMAP.toml", b"schema = 1\n"),
+        (
+            "100644",
+            "settings.toml",
+            b"schema = 1\n[ui]\nlanguage = \"ko\"\n",
+        ),
+    ]);
+    let head = lab.head();
+    let report = b.sync().await;
+    let error = report.error.clone().expect("stopped");
+    assert_eq!(error.reason, SyncFailReason::UnsafeRepository, "{report:?}");
+    assert!(error.message.contains("KEYMAP.toml"), "{}", error.message);
+    assert!(report.written.is_empty());
+    assert_eq!(b.read("settings.toml"), None);
+    assert_eq!(b.read("keymap.toml").as_deref(), Some("schema = 1\n"));
+    assert_eq!(lab.head(), head);
+}
+
+/// 델타 리뷰 R2: git 설정의 주소 바꾸기(`url.<x>.insteadOf` · `pushInsteadOf`)로 허용 목록 밖이 되는 주소는 쓰지 않는다 —
+/// git 이 실제로 쓸 주소를 다시 판정한다.
+#[tokio::test]
+async fn an_address_rewritten_by_git_config_is_checked_again() {
+    for (key, target) in [
+        ("insteadOf", "/tmp/elsewhere.git".to_owned()),
+        ("pushInsteadOf", "ext::sh -c true".to_owned()),
+    ] {
+        let lab = Lab::new();
+        let gitconfig = PathBuf::from(lab.env.get("GIT_CONFIG_GLOBAL").unwrap());
+        std::fs::write(
+            &gitconfig,
+            format!("[url \"{target}\"]\n\t{key} = https://example.invalid/\n"),
+        )
+        .unwrap();
+        let paths = AppPaths::under(&lab.tmp.path().join("app"));
+        let sync = SettingsSync::new();
+        sync.attach(SyncHost {
+            allow_local_repos: false,
+            ..lab.host(&paths)
+        });
+        sync.configure(SyncConfigureParams {
+            repo: Some("https://example.invalid/settings.git".into()),
+            enabled: true,
+            include_projects: None,
+        })
+        .unwrap();
+        let report = sync.run(CancellationToken::new()).await.unwrap();
+        let error = report.error.expect("stopped");
+        assert_eq!(
+            error.reason,
+            SyncFailReason::InvalidAddress,
+            "{key}: {}",
+            error.message
+        );
+        assert!(
+            error.message.contains(target.as_str()),
+            "{key}: {}",
+            error.message
+        );
+    }
+}
+
+/// 델타 리뷰 R2: 동기화 저장소의 git 설정에 다른 프로세스가 둔 키(`core.sshCommand` 등)가 있으면 멈춘다.
+#[tokio::test]
+async fn unexpected_settings_in_the_sync_repository_stop_the_sync() {
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    let repo_dir = a.paths.data.join(SYNC_DIR).join(REPO_DIR);
+    let marker = lab.tmp.path().join("ssh-ran");
+    lab.git_in(
+        &repo_dir,
+        &[
+            "config",
+            "core.sshCommand",
+            &format!("touch '{}'", marker.display()),
+        ],
+    );
+    let report = a.sync().await;
+    let error = report.error.expect("stopped");
+    assert_eq!(error.reason, SyncFailReason::UnexpectedGitConfig);
+    assert!(
+        error.message.contains("core.sshcommand"),
+        "{}",
+        error.message
+    );
+    assert!(!marker.exists());
+}

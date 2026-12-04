@@ -145,6 +145,11 @@ impl Repo {
             .collect()
     }
 
+    /// 로컬 경로 · `file://` 원격을 받는가(시험).
+    pub fn allows_local(&self) -> bool {
+        self.allow_local
+    }
+
     pub fn dir(&self) -> &Path {
         &self.dir
     }
@@ -292,6 +297,28 @@ impl Repo {
             .await?;
         }
         Ok(())
+    }
+
+    /// git 이 실제로 쓸 받기 · 보내기 주소(저장소 · 전역 설정의 `url.<x>.insteadOf` · `pushInsteadOf` 를 거친 것).
+    pub async fn effective_urls(&self) -> Result<(String, String), GitError> {
+        let fetch = self
+            .run_text(Access::Read, &["ls-remote", "--get-url", "origin"])
+            .await?;
+        let push = self
+            .run_text(Access::Read, &["remote", "get-url", "--push", "origin"])
+            .await?;
+        Ok((fetch, push))
+    }
+
+    /// 저장소에만 든 설정 키 이름들(`config --local`).
+    pub async fn local_config_keys(&self) -> Result<Vec<String>, GitError> {
+        let text = self
+            .run_text(
+                Access::Read,
+                &["config", "--local", "--list", "--name-only"],
+            )
+            .await?;
+        Ok(text.lines().map(str::to_owned).collect())
     }
 
     /// 원격의 브랜치를 얕게 받는다. 받는 동안 객체 폴더가 `max_bytes` 를 넘으면 끊고 [`GitError::TooLarge`].
@@ -698,9 +725,19 @@ pub fn check_url(url: &str, allow_local: bool) -> Result<(), &'static str> {
         .strip_prefix("https://")
         .or_else(|| lower.strip_prefix("ssh://"))
     {
-        let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        let authority = &rest[..end];
         if authority.is_empty() {
             return Err("the repository address has no host");
+        }
+        // 사용자 · 호스트 · 포트 · 경로가 `-` 로 시작하면 ssh 가 옵션으로 읽을 수 있다(git 도 막지만 겹쳐 막는다 — 델타 리뷰 R1).
+        let (userinfo, hostport) = authority.rsplit_once('@').unwrap_or(("", authority));
+        let host = hostport.split(':');
+        if userinfo.starts_with('-')
+            || host.clone().any(|p| p.starts_with('-'))
+            || rest[end..].trim_start_matches('/').starts_with('-')
+        {
+            return Err("no part of the repository address may start with `-`");
         }
         if let Some((userinfo, _)) = authority.rsplit_once('@')
             && userinfo.contains(':')
@@ -716,7 +753,16 @@ pub fn check_url(url: &str, allow_local: bool) -> Result<(), &'static str> {
         && !url.contains("://")
         && let Some((head, path)) = url.split_once(':')
     {
-        let host = head.rsplit_once('@').map_or(head, |(_, h)| h);
+        let (user, host) = head.rsplit_once('@').unwrap_or(("", head));
+        if user.starts_with('-') || host.starts_with('-') || path.starts_with('-') {
+            return Err("no part of the repository address may start with `-`");
+        }
+        // `user:secret@host:path` 는 scp 꼴로 읽으면 host 가 `user` 이고 나머지가 경로다 — 암호를 든 주소로 보고 받지 않는다.
+        if path.contains('@') && !head.contains('@') {
+            return Err(
+                "the repository address must not hold a password; use SSH or a git credential helper",
+            );
+        }
         if !host.is_empty() && !head.contains('/') && !path.is_empty() && host.len() > 1 {
             return Ok(());
         }
@@ -772,6 +818,16 @@ mod tests {
             assert!(check_url(ok, false).is_ok(), "{ok}");
         }
         for bad in [
+            "ssh://-oProxyCommand=x/r",
+            "ssh://git@-oProxyCommand=x/r",
+            "ssh://-l@host/r",
+            "ssh://host:-1/r",
+            "ssh://host/-r",
+            "https://-host/r",
+            "-oProxyCommand=x:path",
+            "git@-oProxyCommand=x:path",
+            "host:-oProxyCommand=x",
+            "user:pw@host:path",
             "https://me:token@host/me/s.git",
             "--upload-pack=x",
             "ext::sh -c x",

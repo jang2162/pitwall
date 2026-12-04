@@ -18,7 +18,7 @@ use pw_core::config::AppPaths;
 use pw_core::config::write::{Links, PlannedEdit, apply_planned};
 
 use crate::merge::{self, Change};
-use crate::repo::{GitError, REMOTE_REF, Repo, TreeEntry};
+use crate::repo::{GitError, REMOTE_REF, Repo, TreeEntry, check_url};
 use crate::targets::{self, TargetOptions};
 use crate::{SyncConflict, SyncFailReason, SyncFailure, SyncIgnoredKey, SyncOutcome, SyncReport};
 
@@ -169,9 +169,10 @@ fn check_remote(
         {
             return Err(unsafe_entry("is not a relative path inside the repository"));
         }
-        if let Some(other) = folded.insert(path.to_ascii_lowercase(), path.clone()) {
+        if let Some((other, mine)) = fold_into(&mut folded, &path) {
             return Err(unsafe_entry(&format!(
-                "differs from `{other}` only in letter case"
+                "has `{mine}`, which differs from `{other}` only in letter case — rename one of them in the \
+                 repository"
             )));
         }
         let size = entry.size.unwrap_or(u64::MAX);
@@ -254,6 +255,7 @@ pub async fn run(run: Run<'_>) -> Finished {
 async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished, SyncFailure> {
     let repo = run.repo;
     repo.prepare(run.url).await.map_err(git_failure)?;
+    check_git_config(repo).await?;
     match repo.fetch(run.limits.repo_bytes).await {
         Ok(()) => {}
         Err(GitError::TooLarge { bytes }) => {
@@ -354,16 +356,50 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
         }
         from.join(", ")
     };
-    let mut folded: BTreeMap<String, &String> = BTreeMap::new();
-    for rel in &rels {
-        if let Some(other) = folded.insert(rel.to_ascii_lowercase(), rel) {
+    // 경로 전체만이 아니라 폴더 조각마다 접는다(`projects/Mine/…` 와 `projects/mine/…` 는 한 폴더 — 델타 리뷰 B1'), 대상 밖이라
+    // 그대로 보낼 저장소 경로(`KEYMAP.toml`)도 함께 넣는다(델타 리뷰 F1 — 그래야 보내는 쪽 판정이 겹친 가드가 된다).
+    let mut folded: HashMap<String, String> = HashMap::new();
+    let mut seen: HashMap<String, String> = HashMap::new();
+    let carried_paths: Vec<&String> = carried.iter().map(|e| &e.path).collect();
+    for path in rels.iter().chain(carried_paths.iter().copied()) {
+        if let Some((other, mine)) = fold_into(&mut folded, path) {
+            let first = seen
+                .get(&other.to_ascii_lowercase())
+                .cloned()
+                .unwrap_or(other.clone());
+            let from = |p: &str| {
+                if carried_paths.iter().any(|c| c.as_str() == p) {
+                    "the repository".to_owned()
+                } else {
+                    origin(p)
+                }
+            };
             return Err(failure(
                 SyncFailReason::UnsafeRepository,
                 format!(
-                    "`{other}` (from {}) and `{rel}` (from {}) differ only in letter case and are the same file on \
-                     this machine; nothing was synced — rename one of them so both machines and the repository use \
-                     the same name",
-                    origin(other),
+                    "`{other}` (in `{first}`, from {}) and `{mine}` (in `{path}`, from {}) differ only in letter case \
+                     and are the same on this machine; nothing was synced — rename one of them so both machines and \
+                     the repository use the same name",
+                    from(&first),
+                    from(path)
+                ),
+            ));
+        }
+        for prefix in prefixes(path) {
+            seen.entry(prefix.to_ascii_lowercase())
+                .or_insert_with(|| path.clone());
+        }
+    }
+    // 이 기기 디스크의 실제 이름과도 견준다: 받은 경로의 조각이 디스크에 다른 철자로 있으면(대상 밖 폴더 · 빈 폴더 포함) 그
+    // 철자의 폴더에 쓰이게 된다 — 쓰기 전에 멈추고 두 경로를 보인다.
+    let mut listed: HashMap<PathBuf, Vec<String>> = HashMap::new();
+    for rel in &rels {
+        if let Some(disk) = disk_twin(config, rel, &mut listed) {
+            return Err(failure(
+                SyncFailReason::UnsafeRepository,
+                format!(
+                    "`{rel}` (from {}) would land in `{disk}` on this machine, which differs only in letter case; \
+                     nothing was synced — rename one of them so this machine and the repository use the same name",
                     origin(rel)
                 ),
             ));
@@ -564,6 +600,110 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
         base: commit,
         wrote,
     })
+}
+
+/// 저장소 설정에 둘 수 있는 키(`git init --bare` 가 두는 것과 원격 주소). 그 밖의 키(`core.sshCommand` ·
+/// `credential.helper` · `url.<x>.insteadOf` · `remote.origin.uploadpack` 등)는 `$DATA` 에 쓸 수 있는 다른 프로세스가 둔 것으로
+/// 보고 멈춘다(델타 리뷰 R2).
+const ALLOWED_LOCAL_CONFIG: [&str; 8] = [
+    "core.repositoryformatversion",
+    "core.filemode",
+    "core.bare",
+    "core.ignorecase",
+    "core.precomposeunicode",
+    "core.logallrefupdates",
+    "core.symlinks",
+    "remote.origin.url",
+];
+
+/// 저장소 설정이 예상한 키만 담고, git 이 실제로 쓸 주소(전역 · 저장소의 `insteadOf` · `pushInsteadOf` 를 거친 것)도 허용 목록을
+/// 지나는가. 판정을 지난 주소가 설정으로 다른 곳 · 다른 전송으로 바뀌지 않게 한다.
+async fn check_git_config(repo: &Repo) -> Result<(), SyncFailure> {
+    let unexpected: Vec<String> = repo
+        .local_config_keys()
+        .await
+        .map_err(git_failure)?
+        .into_iter()
+        .filter(|k| !ALLOWED_LOCAL_CONFIG.contains(&k.as_str()) && !k.starts_with("extensions."))
+        .collect();
+    if !unexpected.is_empty() {
+        return Err(failure(
+            SyncFailReason::UnexpectedGitConfig,
+            format!(
+                "the sync repository's git config holds settings Pitwall did not put there ({}); nothing was \
+                 synced — remove {} and sync again",
+                unexpected.join(", "),
+                repo.dir().display()
+            ),
+        ));
+    }
+    let (fetch, push) = repo.effective_urls().await.map_err(git_failure)?;
+    for (what, url) in [("fetches from", &fetch), ("pushes to", &push)] {
+        if let Err(why) = check_url(url, repo.allows_local()) {
+            return Err(failure(
+                SyncFailReason::InvalidAddress,
+                format!(
+                    "git {what} `{url}` after rewriting the repository address (`url.<base>.insteadOf` in a git \
+                     config): {why}; nothing was synced"
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// 경로의 앞부분들(폴더 조각마다, 마지막은 경로 전체): `a/b/c` → `a` · `a/b` · `a/b/c`.
+fn prefixes(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/')
+        .map(move |(i, _)| &path[..i])
+        .chain(std::iter::once(path))
+}
+
+/// `path` 의 앞부분마다 접은 이름을 `folded` 에 넣는다. 같은 접은 이름이 다른 철자로 이미 있으면 (그 철자, 이 철자).
+fn fold_into(folded: &mut HashMap<String, String>, path: &str) -> Option<(String, String)> {
+    for prefix in prefixes(path) {
+        match folded.get(&prefix.to_ascii_lowercase()) {
+            Some(other) if other != prefix => return Some((other.clone(), prefix.to_owned())),
+            Some(_) => {}
+            None => {
+                folded.insert(prefix.to_ascii_lowercase(), prefix.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// `rel` 의 조각 가운데 이 기기 디스크에 대소문자만 다른 철자로 있는 것이 있으면 그 디스크 경로(`$CONFIG` 기준). 폴더는 실제
+/// 이름을 읽어 본다(`listed` 에 모은다).
+fn disk_twin(
+    config: &Path,
+    rel: &str,
+    listed: &mut HashMap<PathBuf, Vec<String>>,
+) -> Option<String> {
+    let mut dir = config.to_path_buf();
+    let mut disk = Vec::new();
+    for part in rel.split('/') {
+        let names = listed.entry(dir.clone()).or_insert_with(|| {
+            std::fs::read_dir(&dir)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .filter_map(|e| e.file_name().into_string().ok())
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        if let Some(other) = names
+            .iter()
+            .find(|n| n.eq_ignore_ascii_case(part) && n.as_str() != part)
+        {
+            disk.push(other.clone());
+            return Some(disk.join("/"));
+        }
+        disk.push(part.to_owned());
+        dir = dir.join(part);
+    }
+    None
 }
 
 /// `rel` 의 로컬 경로가 빼는 폴더 아래인가. 아직 없는 파일은 있는 가장 가까운 조상을 실제 경로로 풀어 본다 — 이 기기 폴더가
