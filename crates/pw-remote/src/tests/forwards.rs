@@ -953,10 +953,11 @@ async fn a_port_left_in_time_wait_is_told_as_just_used() {
     assert_eq!(err, ForwardOpenError::PortRecentlyUsed(port));
     assert!(err.to_string().contains("try again in a moment"), "{err}");
 
-    // V1-32 리뷰 R5: 그 사이 다른 프로그램이 그 포트로 들으면(`SO_REUSEADDR` 를 켠 듣기는 `TIME_WAIT` 위에도 묶인다) 「방금 쓰던
-    // 포트」 가 아니라 「쓰는 중」 이다.
+    // V1-32 리뷰 R5: 그 사이 다른 프로그램이 그 포트로 들으면 「방금 쓰던 포트」 가 아니라 「쓰는 중」 이다. 그 프로그램은 `[::1]`
+    // 로 듣는다 — Linux 는 `SO_REUSEADDR` 없이 묶었던 소켓의 `TIME_WAIT` 위에 같은 주소를 다시 묶지 못한다(남이 `SO_REUSEADDR`
+    // 를 켜도 `EADDRINUSE`, CI run 47308333863). macOS 는 묶인다. `::1` 은 두 OS 모두 묶이고 포워딩의 듣기 확인도 그 주소를 본다.
     {
-        let other = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+        let other = TcpListener::bind(("::1", port)).await.unwrap();
         let err = s
             .remote
             .open_forward("mini", server, Some(port))
