@@ -2258,7 +2258,8 @@ async fn picking_after_a_first_merge_conflict_finishes_the_sync() {
 async fn accepting_a_key_deletion_counts_no_dropped_secrets() {
     let lab = Lab::new();
     let (a, b) = two_synced(&lab).await;
-    let host = "\n[remote_hosts.box]\nhost = \"h\"\npassphrase = \"S\"\n";
+    // 지우는 키(`jumps`)의 값이 이 기기 비밀을 품은 배열이다(배열은 잎) — 지우면 그 비밀도 함께 사라진다.
+    let host = "\n[remote_hosts.box]\nhost = \"h\"\njumps = [{ host = \"j\", password = \"S\" }]\n";
     a.write(
         "settings.toml",
         &format!("{REVIEW_BASE}{}", host.replace('S', "A-pass")),
@@ -2269,10 +2270,16 @@ async fn accepting_a_key_deletion_counts_no_dropped_secrets() {
         &format!("{REVIEW_BASE}{}", host.replace('S', "B-pass")),
     );
     b.synced().await;
-    a.write("settings.toml", REVIEW_BASE);
+    a.write(
+        "settings.toml",
+        &format!("{REVIEW_BASE}\n[remote_hosts.box]\nhost = \"h\"\n"),
+    );
     a.synced().await;
     let report = b.synced().await;
-    assert!(!report.review.is_empty(), "{report:?}");
+    assert_eq!(
+        review_ids(&report),
+        ["settings.toml#remote_hosts.box.jumps"]
+    );
     for item in &report.review {
         assert!(item.remote.is_none(), "{item:?}");
         assert_eq!(item.secrets_dropped, 0, "{item:?}");
@@ -2284,6 +2291,7 @@ async fn accepting_a_key_deletion_counts_no_dropped_secrets() {
         .unwrap();
     assert_eq!(decided.secrets_dropped, 0, "{decided:?}");
     assert!(decided.failed.is_empty(), "{decided:?}");
+    assert!(!b.read("settings.toml").unwrap().contains("jumps"));
 }
 
 /// 델타 리뷰 R-a: 기준이 있던 충돌의 고르기가 기준을 잃은 뒤(저장소 역사가 바뀜) 오면 합치기로 읽지 않고 첫 동기화를 되묻는다.
