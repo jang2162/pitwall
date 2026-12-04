@@ -10,6 +10,7 @@ config.paths Unary Read {Owner, Mobile, Readonly}
 config.set Unary Write {Owner}
 config.tool.get Unary Read {Owner}
 config.tool.set Unary Write {Owner}
+config.values Unary Read {Owner}
 db.connection.approve Unary Write {Owner}
 db.connection.delete Unary Write {Owner}
 db.connection.forgetMarks Unary Write {Owner}

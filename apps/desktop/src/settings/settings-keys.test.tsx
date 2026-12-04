@@ -1,0 +1,515 @@
+// @vitest-environment happy-dom
+// 설정 창의 표 기반 화면(19-v1-plan V1-21): 전역 · 프로젝트 탭, 검색, 키마다 레이어 표시와 「기본값으로」, 프로젝트 탭의 공유 · 개인
+// 레이어 고르기. 가짜 Host 는 `config.keys` · `config.values` · `config.set` 을 받아 부른 것을 적는다 — 판정(표 · 연결)은 Host 의
+// 일이라 crates/pw-core/src/config/{set,values}_tests.rs 가 본다. 여기서는 화면이 그 키 하나 · 고른 레이어로 부르는지를 본다.
+
+import type {
+  ConfigValues,
+  HostInfo,
+  JsonValue,
+  Project,
+  SettingKeyInfo,
+} from "@pitwall/rpc-client";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, vi } from "vitest";
+
+import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
+import { App } from "../App";
+import { bundledTranslator } from "../i18n/testing";
+import type { KeymapNative } from "../keymap/native";
+import { createThemeStore } from "../theme/theme-store";
+import { ThemeStoreProvider } from "../theme/theme-switcher";
+import { parseTheme } from "../theme/tokens";
+import { act, endTest, it } from "../test-support/ended-test";
+import { LONG_VALUE } from "./key-table";
+import { settingsStrings } from "./strings";
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+
+const host = vi.hoisted(() => ({
+  keys: [] as import("@pitwall/rpc-client").SettingKeyInfo[],
+  values: {} as Record<string, import("@pitwall/rpc-client").ConfigValues>,
+  projects: [] as import("@pitwall/rpc-client").Project[],
+  /** 다음 `config.set` 에 돌려줄 오류(없으면 성공). */
+  refuse: null as null | { code: number; message: string; data: unknown },
+  calls: [] as { method: string; params: unknown }[],
+}));
+
+vi.mock("../tauri-transport", async () => {
+  const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
+  const { DEFAULT_KEYMAP_TOML } = await import("../keymap/default-keymap");
+  const { i18nState } = await import("../i18n/testing");
+  return {
+    connectHost: async () => {
+      const [client, server] = pair();
+      const send = (m: object) => server.send(JSON.stringify({ jsonrpc: "2.0", ...m }));
+      let next = 1;
+      server.onMessage((text) => {
+        const m = JSON.parse(text) as { id?: number; method: string; params?: unknown };
+        const reply = (result: unknown) => send({ id: m.id, result });
+        host.calls.push({ method: m.method, params: m.params });
+        switch (m.method) {
+          case "i18n.get":
+            return reply(i18nState("ko"));
+          case "config.get":
+            return reply({ snapshot: { files: [], notices: [] }, error: null });
+          case "keymap.get":
+            return reply({
+              id: "pitwall-default",
+              extension: "dev.pitwall.keymap-default",
+              kind: "base",
+              content: DEFAULT_KEYMAP_TOML,
+            });
+          case "host.info":
+            return reply({
+              hostId: "local",
+              kind: "local",
+              version: "0",
+              os: "t",
+              arch: "t",
+            } satisfies HostInfo);
+          case "project.list":
+            return reply(host.projects);
+          case "config.keys":
+            return reply(host.keys);
+          case "config.values": {
+            const p = m.params as { projectId?: string | null };
+            return reply(host.values[p.projectId ?? ""]);
+          }
+          case "config.set": {
+            if (host.refuse) {
+              const error = host.refuse;
+              host.refuse = null;
+              return send({ id: m.id, error });
+            }
+            return reply({ path: "/x", changed: true });
+          }
+          case "events.subscribe":
+            return reply({ subscriptionId: next++ });
+          case "events.unsubscribe":
+            return reply(null);
+        }
+      });
+      return { transport: client, close: async () => {} };
+    },
+  };
+});
+
+const T = settingsStrings(bundledTranslator("ko")).keys;
+
+function key(
+  name: string,
+  type: SettingKeyInfo["type"],
+  scope: SettingKeyInfo["scope"],
+  extra: Partial<SettingKeyInfo> = {},
+): SettingKeyInfo {
+  return {
+    key: name,
+    type,
+    default: null,
+    scope,
+    layers: "any",
+    description: { ko: `${name} 설명`, en: `${name} description` },
+    secret: false,
+    agentWritable: true,
+    remoteWritable: false,
+    sync: "synced",
+    ...extra,
+  };
+}
+
+function entry(k: string, value: JsonValue, layer: ConfigValues["entries"][number]["layer"]) {
+  return { key: k, value, layer, redacted: false };
+}
+
+const PROJECT: Project = {
+  id: "p1",
+  name: "alpha",
+  host: "local",
+  roots: ["/work/alpha"],
+  favorite: false,
+  tags: [],
+  configMode: "repository",
+  slug: "alpha",
+  createdAt: 0,
+  openedAt: null,
+};
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  host.calls = [];
+  host.refuse = null;
+  host.projects = [PROJECT];
+  host.keys = [
+    key("db.grid_max_rows", { kind: "int", min: 1, max: 1_000_000 }, "global", {
+      default: 100_000,
+    }),
+    key("editor.font_family", { kind: "text" }, "global"),
+    key("editor.font_size", { kind: "int", min: 6, max: 72 }, "global", { default: 13 }),
+    key("lsp.*.enabled", { kind: "bool" }, "both"),
+    key("open_with.default", { kind: "text" }, "both"),
+    key("sample.api_token", { kind: "text" }, "both", { secret: true, agentWritable: false }),
+  ];
+  host.values = {
+    "": {
+      projectId: null,
+      entries: [
+        entry("editor.font_size", 14, "global"),
+        { key: "sample.api_token", value: null, layer: "global", redacted: true },
+      ],
+      files: [],
+      targets: [{ scope: "global", path: "/cfg/settings.toml", exists: true, link: false }],
+    },
+    p1: {
+      projectId: "p1",
+      entries: [
+        entry("lsp.rust.enabled", true, "shared"),
+        entry("open_with.default", "zed", "global"),
+      ],
+      files: [],
+      targets: [
+        { scope: "global", path: "/cfg/settings.toml", exists: true, link: false },
+        { scope: "shared", path: "/work/alpha/.pitwall/project.toml", exists: true, link: false },
+        {
+          scope: "personal",
+          path: "/work/alpha/.pitwall/project.local.toml",
+          exists: false,
+          link: false,
+        },
+      ],
+    },
+  };
+  localStorage.clear();
+});
+
+afterEach(async () => {
+  await endTest();
+  await act(async () => root?.unmount());
+  root = undefined;
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
+
+const keymapNative: KeymapNative = {
+  syncMenu: async () => {},
+  onMenuAction: () => () => {},
+  openSettings: async () => {},
+  closeWindow: async () => {},
+};
+
+let root: Root | undefined;
+let opened: unknown[] = [];
+
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
+const table = (which: "global" | "project") =>
+  document.querySelector<HTMLElement>(`[data-settings-keys="${which}"]`);
+const row = (k: string) => document.querySelector<HTMLElement>(`[data-setting-key='${k}']`);
+const sets = () => host.calls.filter((c) => c.method === "config.set").map((c) => c.params);
+
+async function mount() {
+  opened = [];
+  const element = document.createElement("div");
+  document.body.append(element);
+  const store = createThemeStore({
+    system: { current: () => "light", subscribe: () => () => {} },
+    storage: { read: () => undefined, write: () => {} },
+    theme: parseTheme(defaultTheme),
+    apply: () => {},
+  });
+  root = createRoot(element);
+  await act(async () =>
+    root!.render(
+      <ThemeStoreProvider store={store}>
+        <App
+          kind="settings"
+          native={keymapNative}
+          settingsNative={{
+            copyText: async () => {},
+            openFile: async (path) => {
+              opened.push(path);
+            },
+            openSettingsFile: async (target) => {
+              opened.push(target);
+            },
+          }}
+        />
+      </ThemeStoreProvider>,
+    ),
+  );
+  await vi.waitFor(() => expect(row("editor.font_size")).toBeTruthy());
+}
+
+function setValue(input: HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto =
+    input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, value);
+}
+
+async function type(k: string, text: string) {
+  const input = row(k)!.querySelector<HTMLInputElement>("input")!;
+  await act(async () => {
+    setValue(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await settle();
+}
+
+async function click(el: HTMLElement) {
+  await act(async () => el.click());
+  await settle();
+}
+
+async function openProjectTab() {
+  await click(document.querySelector<HTMLElement>('[data-tab="project"]')!);
+  const select = table("project")!.querySelector("select")!;
+  await act(async () => {
+    setValue(select, "p1");
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await vi.waitFor(() => expect(row("lsp.rust.enabled")).toBeTruthy());
+}
+
+it("writes only the editor key that changed, to the global settings", async () => {
+  await mount();
+  const font = row("editor.font_size")!;
+  expect(font.querySelector("input")!.value).toBe("14");
+  expect(font.querySelector("[data-layer]")!.textContent).toBe(T.layer.global);
+  expect(row("editor.font_family")!.querySelector("[data-layer]")!.textContent).toBe(
+    T.layerDefault,
+  );
+  await type("editor.font_size", "16");
+  expect(sets()).toEqual([
+    { scope: "global", projectId: null, key: "editor.font_size", value: 16 },
+  ]);
+  // 「기본값으로」 는 그 키를 지운다(`null`) — 전역에 적힌 값일 때만 켜진다.
+  expect(
+    row("editor.font_family")!.querySelector<HTMLButtonElement>("[data-reset]")!.disabled,
+  ).toBe(true);
+  await click(font.querySelector<HTMLElement>("[data-reset]")!);
+  expect(sets()[1]).toEqual({
+    scope: "global",
+    projectId: null,
+    key: "editor.font_size",
+    value: null,
+  });
+});
+
+it("leaves the keys of the feature sections to those sections", async () => {
+  await mount();
+  await vi.waitFor(() =>
+    expect(table("global")?.textContent).toContain(T.writesTo("/cfg/settings.toml")),
+  );
+  expect(row("db.grid_max_rows")).toBeNull();
+});
+
+it("searches the keys by name and description", async () => {
+  await mount();
+  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    setValue(search, "font_family");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(row("editor.font_family")).toBeTruthy();
+  expect(row("editor.font_size")).toBeNull();
+  await act(async () => {
+    setValue(search, "open_with.default 설명");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(row("open_with.default")).toBeTruthy();
+  expect(row("editor.font_family")).toBeNull();
+});
+
+it("does not show a secret value", async () => {
+  await mount();
+  const secret = row("sample.api_token")!;
+  expect(secret.querySelector("[data-secret]")).toBeTruthy();
+  const input = secret.querySelector<HTMLInputElement>("input")!;
+  expect(input.type).toBe("password");
+  expect(input.value).toBe("");
+  await type("sample.api_token", "new-one");
+  expect(sets()).toEqual([
+    { scope: "global", projectId: null, key: "sample.api_token", value: "new-one" },
+  ]);
+  expect(secret.querySelector("input")!.value).toBe("");
+  expect(document.body.textContent).not.toContain("new-one");
+});
+
+it("writes to the personal layer when it is picked", async () => {
+  await mount();
+  await openProjectTab();
+  const enabled = row("lsp.rust.enabled")!;
+  expect(enabled.querySelector("[data-layer]")!.textContent).toBe(T.layer.shared);
+  expect(row("open_with.default")!.querySelector("[data-layer]")!.textContent).toBe(T.layer.global);
+  // 전역에만 놓이는 키는 프로젝트 탭에 없다.
+  expect(row("editor.font_size")).toBeNull();
+  expect(table("project")!.textContent).toContain(T.writesTo("/work/alpha/.pitwall/project.toml"));
+  await click(enabled.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+  expect(sets()).toEqual([
+    { scope: "shared", projectId: "p1", key: "lsp.rust.enabled", value: false },
+  ]);
+
+  await click(table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!);
+  expect(table("project")!.textContent).toContain(
+    T.writesTo("/work/alpha/.pitwall/project.local.toml"),
+  );
+  expect(table("project")!.textContent).toContain(T.fileMissing);
+  await click(row("lsp.rust.enabled")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+  expect(sets()[1]).toEqual({
+    scope: "personal",
+    projectId: "p1",
+    key: "lsp.rust.enabled",
+    value: false,
+  });
+});
+
+it("writes a new name under a star key", async () => {
+  await mount();
+  await openProjectTab();
+  const add = document.querySelector<HTMLElement>("[data-setting-new='lsp.*.enabled']")!;
+  const name = add.querySelector<HTMLInputElement>("input")!;
+  await act(async () => {
+    setValue(name, "my.server");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click(add.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+  expect(sets()).toEqual([
+    { scope: "shared", projectId: "p1", key: 'lsp."my.server".enabled', value: true },
+  ]);
+});
+
+it("opens the file the host named", async () => {
+  await mount();
+  await click(
+    [...table("global")!.querySelectorAll("button")].find((b) => b.textContent === T.openFile)!,
+  );
+  // 경로가 아니라 자리를 보낸다 — 열 파일은 Host 가 정한다.
+  expect(opened).toEqual([{ scope: "global", projectId: null }]);
+});
+
+it("shows why the host refused", async () => {
+  await mount();
+  host.refuse = {
+    code: -32602,
+    message: "refused",
+    data: { key: "editor.font_size", reason: { kind: "range", min: 6, max: 72 } },
+  };
+  await type("editor.font_size", "100");
+  expect(sets()).toEqual([
+    { scope: "global", projectId: null, key: "editor.font_size", value: 100 },
+  ]);
+  expect(row("editor.font_size")!.querySelector("[role=alert]")!.textContent).toBe(
+    T.refused.range(6, 72),
+  );
+  host.refuse = {
+    code: -32001,
+    message: "only the settings window may write settings",
+    data: { reason: "notSettingsWindow" },
+  };
+  await type("editor.font_size", "15");
+  // 오류 글(RpcCallError 의 message — 코드가 붙는다)을 거절 문장에 싣는다.
+  const denied = row("editor.font_size")!.querySelector("[role=alert]")!.textContent!;
+  expect(denied.startsWith(T.refused.denied(""))).toBe(true);
+  expect(denied).toContain("only the settings window may write settings");
+});
+
+/** 공유 자리 파일이 링크면 Host 는 경로를 주지 않는다 — 화면은 경로 · 「파일로 열기」 없이 까닭만 보인다(V1-21 리뷰 F1). */
+it("does not offer a linked shared file", async () => {
+  host.values.p1!.targets[1] = { scope: "shared", path: null, exists: false, link: true };
+  await mount();
+  await openProjectTab();
+  const target = table("project")!.querySelector<HTMLElement>('[data-target="shared"]')!;
+  expect(target.textContent).toBe(T.link);
+  expect(target.querySelector("button")).toBeNull();
+  expect(table("project")!.textContent).not.toContain("/work/alpha/.pitwall/project.toml");
+});
+
+/** 비밀 판정 셋은 각각 따로 잡힌다(겹친 가드가 서로를 가리지 않게 — V1-21 리뷰 R-a). */
+it("hides a value the host redacted even when the table does not say secret", async () => {
+  host.keys.push(key("other.note", { kind: "text" }, "global"));
+  host.values[""]!.entries.push({
+    key: "other.note",
+    value: "[redacted]",
+    layer: "global",
+    redacted: true,
+  });
+  await mount();
+  const r = row("other.note")!;
+  expect(r.querySelector("[data-secret]")).toBeTruthy();
+  expect(r.querySelector<HTMLInputElement>("input")!.type).toBe("password");
+  expect(r.textContent).not.toContain("[redacted]");
+});
+
+it("hides a value the table calls secret even if the host sent it", async () => {
+  host.keys.push(key("other.hidden", { kind: "text" }, "global", { secret: true }));
+  host.values[""]!.entries.push(entry("other.hidden", "leaked-value", "global"));
+  await mount();
+  const r = row("other.hidden")!;
+  expect(r.querySelector("[data-secret]")).toBeTruthy();
+  expect(document.body.innerHTML).not.toContain("leaked-value");
+});
+
+it("does not show the default of a secret key", async () => {
+  host.keys.push(
+    key("other.default_secret", { kind: "text" }, "global", {
+      secret: true,
+      default: "default-secret-value",
+    }),
+  );
+  await mount();
+  expect(row("other.default_secret")!.querySelector("[data-secret]")).toBeTruthy();
+  expect(document.body.innerHTML).not.toContain("default-secret-value");
+});
+
+it("says that a secret list or table is edited in the file", async () => {
+  host.keys.push(key("other.secret_map", { kind: "textMap" }, "global", { secret: true }));
+  host.values[""]!.entries.push({
+    key: "other.secret_map.a",
+    value: null,
+    layer: "global",
+    redacted: true,
+  });
+  await mount();
+  const r = row("other.secret_map")!;
+  expect(r.textContent).toContain(T.secretStructured);
+  expect(r.querySelector("input")).toBeNull();
+});
+
+/** 키 이름 · 값의 양방향 · 제어 문자는 보이는 표지로 그린다(V1-21 리뷰 R-c). */
+it("marks bidi and control characters in key names and values", async () => {
+  host.values[""]!.entries.push(entry('lsp."x\u202Eyz".enabled', true, "global"));
+  host.values[""]!.entries.push(entry("open_with.default", "zed\u0007\u2066", "global"));
+  await mount();
+  const name = document.querySelector<HTMLElement>(
+    "[data-setting-key='lsp.\"x\u202Eyz\".enabled'] code",
+  )!;
+  expect([...name.querySelectorAll("[data-hidden-char]")].map((m) => m.textContent)).toEqual([
+    "\\u{202E}",
+  ]);
+  const value = row("open_with.default")!.querySelector("[data-value-hidden-chars]")!;
+  expect([...value.querySelectorAll("[data-hidden-char]")].map((m) => m.textContent)).toEqual([
+    "\\u{0007}",
+    "\\u{2066}",
+  ]);
+});
+
+/** 아주 긴 값은 접어 앞부분만 보이고 펼친다. 줄바꿈이 든 값은 여러 줄 칸이다(R-d). */
+it("folds a very long value and keeps line breaks", async () => {
+  const long = "a".repeat(LONG_VALUE + 50);
+  host.values[""]!.entries.push(entry("editor.font_family", long, "global"));
+  host.values[""]!.entries.push(entry("open_with.default", "one\ntwo", "global"));
+  await mount();
+  const family = row("editor.font_family")!;
+  expect(family.querySelector("input")).toBeNull();
+  const expand = family.querySelector<HTMLButtonElement>("[data-collapsed] button")!;
+  expect(expand.textContent).toBe(T.expand(LONG_VALUE + 50));
+  await click(expand);
+  expect(row("editor.font_family")!.querySelector("input")!.value).toBe(long);
+  const multi = row("open_with.default")!.querySelector("textarea")!;
+  expect(multi.value).toBe("one\ntwo");
+});
