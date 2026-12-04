@@ -192,6 +192,7 @@ run-confirm-masked = 비밀로 보여 값을 가렸다
 run-confirm-secret-warning = 명령에 비밀처럼 보이는 값(비밀번호가 든 주소 · 비밀 이름의 값)이 있다. 가리지 않고 그대로 보였다 — 무엇이 도는지 확인한다.
 run-confirm-not-recorded = 이 구성은 내용을 기록할 수 없어 실행할 때마다 묻는다.
 run-confirm-order = 차례:
+run-confirm-sql-connections = 이 실행이 비밀을 쓰는 DB 연결:
 run-confirm-run = 실행
 run-confirm-cancel = 취소
 

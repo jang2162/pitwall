@@ -117,6 +117,8 @@ struct KvState {
     connect_error: Mutex<Option<DbError>>,
     /// 인터럽트가 올 때까지 끝나지 않는 명령 이름(대문자).
     hanging: Mutex<Vec<String>>,
+    /// 명령(`command`)이 이 오류로 끝난다.
+    command_error: Mutex<Option<DbError>>,
 }
 
 impl KvState {
@@ -180,6 +182,11 @@ impl FakeKvDriver {
     /// `connect` 가 이 오류로 끝난다.
     pub fn fail_connect(&self, error: DbError) {
         *lock(&self.state.connect_error) = Some(error);
+    }
+
+    /// 명령(`command`)이 이 오류로 끝난다(`None` 이면 다시 답한다).
+    pub fn fail_commands(&self, error: Option<DbError>) {
+        *lock(&self.state.command_error) = error;
     }
 
     /// 이 이름의 명령은 그 연결의 인터럽트가 올 때까지 끝나지 않는다(대소문자 무시).
@@ -553,6 +560,9 @@ impl KvConnection for FakeKvConnection {
                 return Err(DbError::new(DbErrorKind::Invalid, "the command is empty"));
             }
             self.record(FakeKvCall::Command(argv.clone()));
+            if let Some(error) = lock(&self.driver.state.command_error).clone() {
+                return Err(error);
+            }
             let name = argv[0].to_ascii_uppercase();
             if lock(&self.driver.state.hanging).contains(&name) {
                 return self.hang().await;

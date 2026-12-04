@@ -4,7 +4,8 @@
 //   env 의 값뿐이고 Host 가 가려서 준다(`pw_run::config::shown` — 승인 화면과 같은 부품). 명령에 비밀처럼 보이는 것이 있으면 경고만
 //   단다.
 // - 사슬(`before` · 복합 구성 — 17-m6-plan M6-21)이면 띄울 단계를 모두 차례대로 보인다(`steps` · `order`). `sql` 단계는 연결과
-//   파일만 — 그 문장은 이 확인 뒤의 위험 확인이 보인다.
+//   파일만 — 그 문장은 이 확인 뒤의 위험 확인이 보인다. `sql` 단계가 쓰는 연결들은 한 줄로 모아 보인다(`sqlConnections` — V1-18:
+//   원격이면 이 실행 한 번에 그 연결들의 비밀이 나간다).
 // - 처음 포커스는 [취소]다. Esc · 바깥 누르기도 취소다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
 import type { RunConfirmRequired, RunShown } from "@pitwall/rpc-client";
@@ -108,6 +109,7 @@ export function RunConfirmDialog({
   steps = [],
   order = null,
   title = null,
+  sqlConnections = [],
   onAnswer,
 }: {
   shown: RunShown;
@@ -116,6 +118,8 @@ export function RunConfirmDialog({
   order?: string | null;
   /** 제목의 이름 — 사람이 고른 구성(사슬이면 Host 가 준다 — 복합 구성이면 그 이름). 없으면 `shown.name`. */
   title?: string | null;
+  /** 사슬의 `sql` 단계가 쓰는 DB 연결(V1-18) — 원격이면 이 실행 한 번에 이 연결들의 비밀이 나간다. */
+  sqlConnections?: string[];
   onAnswer(run: boolean): void;
 }) {
   const T = useRunStrings().confirm;
@@ -149,6 +153,12 @@ export function RunConfirmDialog({
                 <p data-testid="run-confirm-order" className="text-[12px]">
                   <span className="text-ui-muted-foreground">{T.order} </span>
                   <span className="font-mono">{order}</span>
+                </p>
+              )}
+              {sqlConnections.length > 0 && (
+                <p data-testid="run-confirm-sql-connections" className="text-[12px]">
+                  <span className="text-ui-muted-foreground">{T.sqlConnections} </span>
+                  <span className="font-mono">{sqlConnections.join(", ")}</span>
                 </p>
               )}
               <ol data-testid="run-confirm-steps" className="flex flex-col gap-3">
@@ -232,6 +242,7 @@ export function RunConfirmHost() {
         steps={question.data.steps}
         order={question.data.order}
         title={question.data.title}
+        sqlConnections={question.data.sqlConnections ?? []}
         onAnswer={question.answer}
       />
     </TargetMachineProvider>

@@ -4,6 +4,7 @@ use pw_db_types::{DbErrorKind, RiskGrade, Secret};
 use pw_redact::MASK;
 
 use super::*;
+use crate::fake::kv::FakeKvDriver;
 use crate::fake::{FakeDriver, FakeResponse};
 
 fn spec(password: &str) -> ConnectionSpec {
@@ -105,4 +106,51 @@ async fn short_secrets_and_connections_without_one_keep_the_message() {
     };
     assert_eq!(e.message, message);
     assert_eq!(e.kind, DbErrorKind::Auth);
+}
+
+/// 감싸개가 메서드마다 가린다(리뷰 권고 1) — 행을 읽는 중의 오류(`fetch`)와 KV 명령(`command`)의 오류. 트레이트에 메서드가 늘어
+/// 감싸개가 빠뜨리면 그 메서드의 오류는 가려지지 않는다.
+#[tokio::test]
+async fn a_fetch_error_and_a_kv_command_error_are_masked() {
+    let password = "fetch-and-command-secret";
+    let fake = Arc::new(FakeDriver::new());
+    fake.respond(
+        "SELECT",
+        FakeResponse::rows(10).failing_after(
+            2,
+            DbError::new(DbErrorKind::Server, format!("lost after {password}")),
+        ),
+    );
+    let guarded = guard(Arc::clone(&fake) as Arc<dyn DbDriver>);
+    let DbConnection::Sql(mut conn) = guarded.connect(spec(password)).await.unwrap().connection
+    else {
+        panic!("the fake is an sql driver");
+    };
+    conn.execute(ExecuteRequest::new("SELECT 1", RiskGrade::Read))
+        .await
+        .unwrap();
+    let mut failed = None;
+    for _ in 0..4 {
+        if let Err(e) = conn.fetch(FetchLimit::rows(1)).await {
+            failed = Some(e);
+            break;
+        }
+    }
+    let failed = failed.expect("the fetch fails after two rows");
+    assert_eq!(failed.message, format!("lost after {MASK}"));
+    let _ = conn.close().await;
+
+    let kv = Arc::new(FakeKvDriver::new());
+    kv.fail_commands(Some(DbError::new(
+        DbErrorKind::Server,
+        format!("ERR AUTH {password} rejected"),
+    )));
+    let guarded = guard(Arc::clone(&kv) as Arc<dyn DbDriver>);
+    let mut kv_spec = FakeKvDriver::spec(0);
+    kv_spec.password = Some(Secret::new(password));
+    let DbConnection::Kv(mut conn) = guarded.connect(kv_spec).await.unwrap().connection else {
+        panic!("the fake is a kv driver");
+    };
+    let failed = conn.command(vec!["PING".into()]).await.unwrap_err();
+    assert_eq!(failed.message, format!("ERR AUTH {MASK} rejected"));
 }

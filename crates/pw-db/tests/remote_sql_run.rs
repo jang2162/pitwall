@@ -514,6 +514,18 @@ async fn a_window_chain_runs_its_sql_steps_with_the_secrets_it_declared() {
     assert!(desktop.seen().is_empty(), "{:?}", desktop.seen());
     assert!(e.pg.connect_specs().is_empty());
 
+    // 첫 실행 확인(7001)은 비밀을 쓸 연결들을 보인다(리뷰 권고 4) — 확인 전에는 아무 청도 없다.
+    let asked = w
+        .call("run.start", all(json!(["dev", "ci"])))
+        .await
+        .unwrap_err();
+    assert_eq!(asked.code, 7001, "{asked:?}");
+    assert_eq!(
+        asked.data.as_ref().unwrap()["sqlConnections"],
+        json!(["ci", "dev"])
+    );
+    assert!(desktop.seen().is_empty(), "{:?}", desktop.seen());
+
     let (request, info) = window_chain(&mut w, "run.start", all(json!(["ci", "dev", "dev"])))
         .await
         .unwrap();
@@ -609,4 +621,65 @@ async fn a_window_chain_runs_its_sql_steps_with_the_secrets_it_declared() {
             "the secret is in the logs"
         );
     }
+}
+
+/// 19-v1-plan V1-18(리뷰 F3): 사슬이 아닌 구성의 `run.start` 와 사슬이 아닌 실행의 `run.restart` 는 `sqlConnections` 가 비어야 한다
+/// — 밝힌 연결이 있으면 아무것도 띄우지 않고 invalid params(`reason = "sqlConnections"`), Desktop 에 묻지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_configuration_that_is_not_a_chain_declares_no_sql_connections() {
+    logs();
+    let e = env();
+    let at = e.f.root.join(".pitwall/run/solo.toml");
+    fs::write(
+        &at,
+        "schema = 1\nname = \"solo\"\ntype = \"shell\"\ncommand = \"true\"\n",
+    )
+    .unwrap();
+    let mut w =
+        e.f.connect_in(ConnectionScope::Project(e.f.id.clone()), Some(LABEL));
+    let value = item(&mut w, &e.f.id).await;
+    let desktop = Desktop::attach(&e.f, &e.secrets, value).await;
+    let solo = |declared: Value| json!({ "projectId": e.f.id, "configId": "solo", "sqlConnections": declared });
+
+    let refused = window_chain(&mut w, "run.start", solo(json!(["dev"])))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, rpc_code::INVALID_PARAMS, "{refused:?}");
+    assert_eq!(
+        refused.data.as_ref().unwrap()["reason"],
+        json!("sqlConnections")
+    );
+    let listed = w
+        .call("run.list", json!({ "projectId": e.f.id }))
+        .await
+        .unwrap();
+    assert_eq!(listed["runs"], json!([]), "nothing ran");
+
+    let (_, first) = window_chain(&mut w, "run.start", solo(json!([])))
+        .await
+        .unwrap();
+    wait_exited(&mut w, &e.f.id, 0, &["solo"]).await;
+    let refused = window_chain(
+        &mut w,
+        "run.restart",
+        json!({ "runId": first["runId"], "sqlConnections": ["dev"] }),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused.code, rpc_code::INVALID_PARAMS, "{refused:?}");
+    assert_eq!(
+        refused.data.as_ref().unwrap()["reason"],
+        json!("sqlConnections")
+    );
+    let listed = w
+        .call("run.list", json!({ "projectId": e.f.id }))
+        .await
+        .unwrap();
+    assert_eq!(
+        listed["runs"].as_array().unwrap().len(),
+        1,
+        "nothing ran again"
+    );
+    assert!(desktop.seen().is_empty(), "{:?}", desktop.seen());
+    assert!(e.pg.connect_specs().is_empty());
 }

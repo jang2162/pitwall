@@ -129,11 +129,15 @@ pub enum SecretAsker {
     Agent,
 }
 
-/// 창의 사슬 하나가 그 요청 안에서 받아 둔 비밀(계정 → 받은 항목, 없음이면 `None`). 메모리에만 있고 사슬의 단계를 다 띄우거나
-/// 사슬이 멈추면 함께 버려진다. 디스크 · 로그에 쓰지 않는다(`Debug` 는 계정 수만).
+/// 창의 사슬 하나가 그 요청 안에서 받아 둔 비밀(계정 → 받은 항목, 없음이면 `None`). 메모리에만 있고 디스크 · 로그에 쓰지 않는다
+/// (`Debug` 는 계정 수만). **그 계정을 쓰는 단계가 모두 띄워지면 곧바로 버린다**(리뷰 권고 2): 단계마다 [`Self::claim`] 으로 계정을
+/// 쥐고, 그 단계가 연결을 연 뒤(또는 띄우지 않고 버려지면) 놓는다 — 마지막으로 놓을 때 그 항목을 지운다. 쥔 단계가 없는 계정은
+/// 받아 두지 않는다. 사슬이 멈추면 남은 단계가 버려지며 함께 놓인다.
 #[derive(Default)]
 pub struct HeldSecrets {
     items: std::sync::Mutex<BTreeMap<String, Option<Secret>>>,
+    /// 계정 → 그것을 쓸 남은 단계 수.
+    users: std::sync::Mutex<BTreeMap<String, usize>>,
 }
 
 impl HeldSecrets {
@@ -142,8 +146,21 @@ impl HeldSecrets {
         lock(&self.items).get(account).cloned()
     }
 
+    /// 받은 것을 둔다 — 그 계정을 쥔 단계가 있을 때만.
     pub fn keep(&self, account: &str, item: Option<Secret>) {
-        lock(&self.items).insert(account.to_owned(), item);
+        let users = lock(&self.users);
+        if users.get(account).is_some_and(|n| *n > 0) {
+            lock(&self.items).insert(account.to_owned(), item);
+        }
+    }
+
+    /// 단계 하나가 그 계정을 쥔다. 돌려준 것을 버리면 놓는다.
+    pub fn claim(self: &Arc<Self>, account: String) -> HeldClaim {
+        *lock(&self.users).entry(account.clone()).or_default() += 1;
+        HeldClaim {
+            held: Arc::clone(self),
+            account,
+        }
     }
 
     /// 받아 둔 계정 수(시험).
@@ -153,6 +170,26 @@ impl HeldSecrets {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+}
+
+/// [`HeldSecrets::claim`] 의 쥠. 버리면 놓고, 그 계정을 쥔 단계가 더 없으면 받아 둔 항목을 지운다.
+pub struct HeldClaim {
+    held: Arc<HeldSecrets>,
+    account: String,
+}
+
+impl Drop for HeldClaim {
+    fn drop(&mut self) {
+        let mut users = lock(&self.held.users);
+        let left = users.get_mut(&self.account).map(|n| {
+            *n = n.saturating_sub(1);
+            *n
+        });
+        if left == Some(0) {
+            users.remove(&self.account);
+            lock(&self.held.items).remove(&self.account);
+        }
     }
 }
 
@@ -169,6 +206,33 @@ impl PartialEq for HeldSecrets {
 }
 
 impl Eq for HeldSecrets {}
+
+#[cfg(test)]
+mod held_tests {
+    use super::*;
+
+    /// 리뷰 권고 2: 받아 둔 비밀은 그 계정을 쥔 마지막 단계가 놓을 때 지워진다. 쥔 단계가 없는 계정은 받아 두지 않는다.
+    #[test]
+    fn a_held_secret_is_dropped_when_its_last_step_lets_go() {
+        let held = Arc::new(HeldSecrets::default());
+        let first = held.claim("p/dev/password".into());
+        let second = held.claim("p/dev/password".into());
+        let other = held.claim("p/ci/password".into());
+        held.keep("p/dev/password", Some(Secret::new("dev-secret")));
+        held.keep("p/ci/password", Some(Secret::new("ci-secret")));
+        held.keep("p/unclaimed/password", Some(Secret::new("nobody")));
+        assert_eq!(held.len(), 2);
+        drop(other);
+        assert_eq!(held.get("p/ci/password"), None);
+        drop(first);
+        assert_eq!(
+            held.get("p/dev/password"),
+            Some(Some(Secret::new("dev-secret")))
+        );
+        drop(second);
+        assert!(held.is_empty());
+    }
+}
 
 impl SecretAsker {
     /// 창의 증거 + 지금 도는 요청([`SecretCall::current`]). 핸들러 future 안에서 부른다.

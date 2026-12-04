@@ -1667,3 +1667,19 @@ async fn a_missing_runtime_fails_before_any_before_step_runs() {
     assert!(f.runs.list(&f.project).is_empty(), "no before step ran");
     assert!(!f.root.join("built").exists());
 }
+
+/// 19-v1-plan V1-18: `before` 가 없는 구성의 `debug.start` 는 `sqlConnections` 가 비어야 한다 — 밝힌 연결이 있으면 어댑터를 띄우지
+/// 않고 invalid params(`reason = "sqlConnections"`). 원격 Desktop 은 밝힌 연결의 비밀에 답하므로, 쓰지 않을 연결을 밝힌 요청은
+/// 아무것도 하지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_debug_start_without_before_declares_no_sql_connections() {
+    let f = Fixture::new();
+    let mut c = f.client();
+    let mut params = start_params(&f, "app");
+    params["sqlConnections"] = json!(["dev"]);
+    let e = c.err("debug.start", params).await;
+    assert_eq!(e.code, pw_rpc::code::INVALID_PARAMS, "{e:?}");
+    assert_eq!(e.data.as_ref().unwrap()["reason"], "sqlConnections");
+    assert!(f.records().is_empty(), "the fake adapter never started");
+    assert!(f.runs.list(&f.project).is_empty());
+}

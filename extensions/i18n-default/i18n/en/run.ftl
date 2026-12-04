@@ -200,6 +200,7 @@ run-confirm-masked = Looks like a secret, so the value is hidden
 run-confirm-secret-warning = The command holds a value that looks like a secret (an address with a password, or a value named like a secret). It is shown as written, not hidden — check what runs.
 run-confirm-not-recorded = This configuration's content cannot be recorded, so you are asked every time it runs.
 run-confirm-order = Order:
+run-confirm-sql-connections = DB connections whose secrets this run uses:
 run-confirm-run = Run
 run-confirm-cancel = Cancel
 

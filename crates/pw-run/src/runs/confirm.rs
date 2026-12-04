@@ -52,6 +52,11 @@ pub struct RunConfirmRequired {
     /// 구성). 사슬이 아니면 없다(`shown.name` 이 그것이다).
     #[serde(default)]
     pub title: Option<String>,
+    /// 사슬의 `sql` 단계들이 쓰는 DB 연결 id(겹침 없이, 이름순 — 19-v1-plan V1-18 리뷰 권고 4). 창이 `sqlConnections` 로 밝히고, 원격
+    /// 체크아웃이면 이 실행 한 번에 Desktop 이 이 연결들의 비밀을 내준다 — 확인 창이 한 줄로 보여 사람이 누르기 전에 본다. 사슬이
+    /// 아니거나 `sql` 단계가 없으면 비었다.
+    #[serde(default)]
+    pub sql_connections: Vec<String>,
 }
 
 /// 첫 실행 확인에 보이는 것 — 띄울 그 값.
@@ -255,6 +260,7 @@ pub(super) fn confirm_required(hash: String, shown: RunShown) -> RpcError {
         steps: Vec::new(),
         order: None,
         title: None,
+        sql_connections: Vec::new(),
     })
 }
 

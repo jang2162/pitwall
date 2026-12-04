@@ -789,6 +789,7 @@ it("shows every step of a chain in the first-run confirmation, in order (M6-21)"
       CONFIRM.shown,
     ],
     order: "seed, then dev",
+    sqlConnections: ["lite"],
   };
   host.handlers["run.start"] = (p) => {
     if (p.confirmed !== chain.hash)
@@ -798,6 +799,8 @@ it("shows every step of a chain in the first-run confirmation, in order (M6-21)"
   await click(byTestId("run-start"));
   await vi.waitFor(() => expect(byTestId("run-confirm-dialog")).not.toBeNull());
   expect(byTestId("run-confirm-order")?.textContent).toContain("seed, then dev");
+  // 비밀을 쓸 연결들을 누르기 전에 한 줄로 보인다(V1-18 리뷰 권고 4).
+  expect(byTestId("run-confirm-sql-connections")?.textContent).toContain("lite");
   const steps = [...byTestId("run-confirm-steps")!.querySelectorAll("li[data-step]")];
   expect(steps.map((s) => s.getAttribute("data-step"))).toEqual(["seed", "dev"]);
   expect(steps[0]?.textContent).toContain("files: seed.sql");

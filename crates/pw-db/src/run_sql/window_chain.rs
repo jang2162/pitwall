@@ -14,7 +14,8 @@
 //! (`sqlConnections` — 사슬이 그 목록과 정확히 같은지 `pw_run` 이 먼저 본다)의 비밀을 **그 요청에만 · 연결마다 한 번** 답한다. 단계는
 //! 앞 단계가 도는 사이 · 요청에 답한 뒤에 띄워지므로 그때 묻지 못한다 — 모든 확인을 지난 뒤 그 요청 안에서
 //! [`SqlWindowStep::hold`] 가 연결마다 비밀을 받아 사슬이 함께 쓰는 자리([`HeldSecrets`] — 메모리)에 두고, 띄울 때는 그것만 쓴다
-//! (Desktop 에 묻지 않는다). 사슬의 단계를 다 띄우거나 사슬이 멈추면 함께 버려진다. 로컬(키체인)은 받아 두지 않는다.
+//! (Desktop 에 묻지 않는다). 그 연결을 쓰는 마지막 단계가 연결을 열면 곧바로 버려지고(단계마다 계정을 쥔다 — [`HeldClaim`]),
+//! 사슬이 멈추면 남은 단계와 함께 버려진다. 로컬(키체인)은 받아 두지 않는다.
 
 use std::sync::Arc;
 
@@ -26,7 +27,7 @@ use pw_run::runs::{LaunchedBy, RunInfo, Runs};
 
 use super::{SqlRunPlan, SqlRunTarget};
 use crate::gate::{DbConfirmed, DbGrant, code, db_grant};
-use crate::secret::HeldSecrets;
+use crate::secret::{HeldClaim, HeldSecrets};
 use crate::session::DbSessions;
 
 /// [`SqlWindowChain`] 의 pw-db 구현.
@@ -75,6 +76,11 @@ impl SqlWindowChain for WindowSqlChain {
                 .copied()
                 .unwrap_or(0);
             let used = plan.judge_window(confirmed.as_ref(), epoch)?;
+            let claim = held.claim(crate::secret::account(
+                &target.project_id,
+                &target.connection,
+                crate::secret::DbSecretKey::Password,
+            ));
             Ok(Box::new(WindowStep {
                 sessions,
                 grant,
@@ -84,6 +90,7 @@ impl SqlWindowChain for WindowSqlChain {
                 epoch,
                 used,
                 held,
+                _claim: claim,
             }) as Box<dyn SqlWindowStep>)
         })
     }
@@ -105,6 +112,8 @@ struct WindowStep {
     used: bool,
     /// 사슬이 그 요청 안에서 받아 둔 비밀(머리 주석).
     held: Arc<HeldSecrets>,
+    /// 이 단계가 쥔 그 연결의 계정 — 연결을 연 뒤(또는 이 단계가 버려지면) 놓는다. 마지막 쥔 단계가 놓으면 받아 둔 비밀이 지워진다.
+    _claim: HeldClaim,
 }
 
 impl SqlWindowStep for WindowStep {
@@ -162,6 +171,7 @@ impl SqlWindowStep for WindowStep {
                 target,
                 plan,
                 held,
+                _claim: claim,
                 ..
             } = *self;
             if recheck {
@@ -177,8 +187,10 @@ impl SqlWindowStep for WindowStep {
                 held,
                 sessions.start_sql_run(&runs, &grant, plan, launched_by, None),
             )
-            .await?;
-            Ok(started.info)
+            .await;
+            // 연결을 열었다(또는 열지 못했다) — 이 단계는 받아 둔 비밀이 더 필요 없다.
+            drop(claim);
+            Ok(started?.info)
         })
     }
 }

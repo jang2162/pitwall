@@ -183,6 +183,7 @@ export function runStrings(t: Translate) {
       secretWarning: t("run-confirm-secret-warning"),
       notRecorded: t("run-confirm-not-recorded"),
       order: t("run-confirm-order"),
+      sqlConnections: t("run-confirm-sql-connections"),
       run: t("run-confirm-run"),
       cancel: t("run-confirm-cancel"),
     },

@@ -810,6 +810,13 @@ impl Runs {
                     steps,
                     order: Some(chain.order_text()),
                     title: Some(chain.name.clone()),
+                    sql_connections: used
+                        .iter()
+                        .copied()
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect(),
                 },
             ));
         }
