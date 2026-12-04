@@ -81,6 +81,7 @@ fn own(project: &str) -> ConnectionScope {
 
 fn write_params(project: &str, path: &Path, text: &str, expected: Option<String>) -> FsWriteParams {
     FsWriteParams {
+        reach: Default::default(),
         project_id: project.to_owned(),
         worktree: None,
         path: path.display().to_string(),

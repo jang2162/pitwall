@@ -49,7 +49,8 @@ use crate::judge::{Bom, Judgment, judge, size_class};
 use crate::limits::{READ_ONLY_MAX, SNIFF_BYTES};
 use crate::list::{EntryKind, mtime_ms};
 use crate::methods::{
-    FsContent, FsList, FsPathParams, FsRead, FsReadParams, FsStat, FsWriteParams, FsWritten,
+    FsContent, FsList, FsPathParams, FsRead, FsReadParams, FsStat, FsWriteParams, FsWriteReach,
+    FsWritten,
 };
 use crate::scope::{Denied, Roots, WriteRoots};
 
@@ -169,8 +170,9 @@ impl Fs {
     /// 쓰기 요청의 접근 범위 — 쓰기 RPC(`fs.write` · `fs.create` · `fs.rename` · `fs.copy` · `fs.trash`)와 드롭 들여오기가 쓸 경로를
     /// 고르기 전에 모두 이것을 지난다([`WriteRoots`] 만 쓸 경로를 판정한다). 범위는 요청 값이 아니라 연결이 정한 것이다(`scope`,
     /// [`pw_rpc::Ctx::scope`]):
-    /// - 프로젝트로 고른 연결([`ConnectionScope::Project`], 그 프로젝트의 창)은 그 프로젝트의, 요청이 밝힌 체크아웃(`worktree`)에만
-    ///   쓴다([`Self::checkout_roots`]) — `project_id` 가 다른 프로젝트면 거절한다. 판정은 git 쓰기와 같은 함수다([`scope_may_write`]).
+    /// - 프로젝트로 고른 연결([`ConnectionScope::Project`], 그 프로젝트의 창)은 그 프로젝트에만 쓴다 — `project_id` 가 다른 프로젝트면
+    ///   거절한다. 판정은 git 쓰기와 같은 함수다([`scope_may_write`]). 그 안의 범위는 요청의 `reach` 다: `checkout`(기본 — 언어 서버
+    ///   편집 길)이면 요청이 밝힌 체크아웃만([`Self::checkout_roots`]), `project`(사람이 고른 파일 작업)면 읽기 범위 전체.
     /// - 파일 하나에만 닿는 연결([`ConnectionScope::File`], 단일 파일 창)은 그 파일만 쓴다([`Roots::file`], 요청의 프로젝트는 보지
     ///   않는다).
     /// - Host 를 고른 연결(웰컴 · 설정 창, 창의 UI 로그)과 MCP 세션([`ConnectionScope::Agent`] — 파일 쓰기는 툴이 아니다, 결정
@@ -183,12 +185,16 @@ impl Fs {
         scope: &ConnectionScope,
         project_id: &str,
         worktree: Option<&str>,
+        reach: FsWriteReach,
     ) -> Result<WriteRoots, RpcError> {
         match scope {
             ConnectionScope::File(file) => {
                 Ok(WriteRoots::granted(Roots::file(file.path().to_path_buf())))
             }
-            _ if scope_may_write(scope, project_id) => self.checkout_roots(project_id, worktree),
+            _ if scope_may_write(scope, project_id) => match reach {
+                FsWriteReach::Checkout => self.checkout_roots(project_id, worktree),
+                FsWriteReach::Project => Ok(WriteRoots::granted(self.roots(project_id, worktree)?)),
+            },
             ConnectionScope::Project(_) | ConnectionScope::Host | ConnectionScope::Agent => {
                 Err(RpcError::new(
                     code::PERMISSION_DENIED,
@@ -366,7 +372,12 @@ impl Fs {
         params: &FsWriteParams,
         fault: impl Fn(write::Stage) -> io::Result<()>,
     ) -> Result<FsWritten, RpcError> {
-        let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
+        let roots = self.write_roots(
+            scope,
+            &params.project_id,
+            params.worktree.as_deref(),
+            params.reach,
+        )?;
         let real = roots.writable(Path::new(&params.path)).map_err(denied)?;
         let bytes = match (&params.content, params.bom) {
             (FsContent::Text { text }, bom) => {

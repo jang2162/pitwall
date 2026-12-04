@@ -125,6 +125,29 @@ pub struct FsRead {
     pub judgment: Judgment,
 }
 
+/// 파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum FsWriteReach {
+    /// 요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은
+    /// 쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.
+    #[default]
+    Checkout,
+    /// 프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.
+    Project,
+}
+
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
@@ -142,6 +165,10 @@ pub struct FsWriteParams {
     /// 읽을 때 받은 `version`. 지금 파일과 다르면 쓰지 않고 `CONFLICT`. 없으면 새 파일을 만든다 — 파일이 이미 있으면 `CONFLICT`.
     #[serde(default)]
     pub expected_version: Option<String>,
+    /// 쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은
+    /// `project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다.
+    #[serde(default)]
+    pub reach: FsWriteReach,
 }
 
 #[derive(

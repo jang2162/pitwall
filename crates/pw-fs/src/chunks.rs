@@ -31,6 +31,7 @@ use crate::limits::{
     CHUNK_WIRE_MAX, READ_ONLY_MAX, SNIFF_BYTES, UPLOAD_MAX, UPLOADS_MAX, UPLOADS_PER_SESSION,
 };
 use crate::list::mtime_ms;
+use crate::methods::FsWriteReach;
 use crate::methods::{FsContent, FsWritten};
 use crate::{Fs, UTF8_BOM, content, denied, io_error, read, scope};
 
@@ -118,6 +119,10 @@ pub struct FsWriteChunkParams {
     pub offset: u64,
     /// 이 조각의 내용(UTF-8 텍스트 조각 또는 그 조각만의 base64). 모음의 모든 조각이 같은 종류여야 한다.
     pub content: FsContent,
+    /// 쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은
+    /// `project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다.
+    #[serde(default)]
+    pub reach: FsWriteReach,
 }
 
 #[derive(
@@ -153,6 +158,10 @@ pub struct FsWriteCommitParams {
     /// `fs.write` 와 같다 — 지금 파일과 다르면 아무것도 쓰지 않고 `CONFLICT`. 없으면 새 파일.
     #[serde(default)]
     pub expected_version: Option<String>,
+    /// 쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은
+    /// `project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다.
+    #[serde(default)]
+    pub reach: FsWriteReach,
 }
 
 #[derive(
@@ -379,7 +388,12 @@ impl Fs {
         {
             gate();
         }
-        let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
+        let roots = self.write_roots(
+            scope,
+            &params.project_id,
+            params.worktree.as_deref(),
+            params.reach,
+        )?;
         let real = roots.writable(Path::new(&params.path)).map_err(denied)?;
         let (text, piece) = match &params.content {
             FsContent::Text { text } => (true, text.as_bytes().to_vec()),
@@ -485,7 +499,12 @@ impl Fs {
         params: &FsWriteCommitParams,
         fault: impl Fn(crate::write::Stage) -> std::io::Result<()>,
     ) -> Result<FsWritten, RpcError> {
-        let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
+        let roots = self.write_roots(
+            scope,
+            &params.project_id,
+            params.worktree.as_deref(),
+            params.reach,
+        )?;
         let real = roots.writable(Path::new(&params.path)).map_err(denied)?;
         let upload = {
             let mut uploads = self.uploads.lock().unwrap_or_else(PoisonError::into_inner);

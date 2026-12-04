@@ -798,6 +798,7 @@ fn content_and_an_fs_write_of_the_same_file_take_turns() {
         let _window = proceed(&f);
         let seen = version(&f, "x.txt");
         let save = FsWriteParams {
+            reach: Default::default(),
             project_id: f.project.clone(),
             worktree: None,
             path: file.display().to_string(),

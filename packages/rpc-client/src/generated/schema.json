@@ -20191,6 +20191,23 @@
       "description": "파일이나 폴더(그 아래 전부)를 복사한다. 심링크는 따르지 않고 링크로 복사한다. 대상 이름이 있으면 덮지 않고 `CONFLICT`.",
       "kind": "unary",
       "params": {
+        "$defs": {
+          "FsWriteReach": {
+            "description": "파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.",
+            "oneOf": [
+              {
+                "const": "checkout",
+                "description": "요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은\n쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.",
+                "type": "string"
+              }
+            ]
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "description": "원본 · 대상을 받는 요청(`fs.rename` · `fs.copy`).",
         "properties": {
@@ -20200,6 +20217,11 @@
           },
           "projectId": {
             "type": "string"
+          },
+          "reach": {
+            "$ref": "#/$defs/FsWriteReach",
+            "default": "checkout",
+            "description": "쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은\n`project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다."
           },
           "to": {
             "description": "새 절대 경로(폴더 안의 이름까지). 들어갈 폴더는 있어야 하고 이 이름은 없어야 한다.",
@@ -20277,6 +20299,21 @@
               "dir"
             ],
             "type": "string"
+          },
+          "FsWriteReach": {
+            "description": "파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.",
+            "oneOf": [
+              {
+                "const": "checkout",
+                "description": "요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은\n쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -20290,6 +20327,11 @@
           },
           "projectId": {
             "type": "string"
+          },
+          "reach": {
+            "$ref": "#/$defs/FsWriteReach",
+            "default": "checkout",
+            "description": "쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은\n`project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다."
           },
           "worktree": {
             "default": null,
@@ -21102,6 +21144,23 @@
       "description": "항목의 이름을 바꾸거나 다른 폴더로 옮긴다(심링크면 링크 자체). 대상 이름이 있으면 덮지 않고 `CONFLICT`. 대소문자만 바꾸는\n이름(대소문자를 무시하는 볼륨에서 같은 항목)은 바꾼다(macOS · Windows).",
       "kind": "unary",
       "params": {
+        "$defs": {
+          "FsWriteReach": {
+            "description": "파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.",
+            "oneOf": [
+              {
+                "const": "checkout",
+                "description": "요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은\n쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.",
+                "type": "string"
+              }
+            ]
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "description": "원본 · 대상을 받는 요청(`fs.rename` · `fs.copy`).",
         "properties": {
@@ -21111,6 +21170,11 @@
           },
           "projectId": {
             "type": "string"
+          },
+          "reach": {
+            "$ref": "#/$defs/FsWriteReach",
+            "default": "checkout",
+            "description": "쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은\n`project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다."
           },
           "to": {
             "description": "새 절대 경로(폴더 안의 이름까지). 들어갈 폴더는 있어야 하고 이 이름은 없어야 한다.",
@@ -21294,6 +21358,23 @@
       "description": "항목들을 OS 휴지통에 넣는다(`permanent` 면 영구히 지운다). 넣지 못한 것은 `failed` 에 이유와 함께.",
       "kind": "unary",
       "params": {
+        "$defs": {
+          "FsWriteReach": {
+            "description": "파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.",
+            "oneOf": [
+              {
+                "const": "checkout",
+                "description": "요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은\n쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.",
+                "type": "string"
+              }
+            ]
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
           "paths": {
@@ -21310,6 +21391,11 @@
           },
           "projectId": {
             "type": "string"
+          },
+          "reach": {
+            "$ref": "#/$defs/FsWriteReach",
+            "default": "checkout",
+            "description": "쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은\n`project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다."
           },
           "worktree": {
             "default": null,
@@ -21530,6 +21616,21 @@
                 "type": "object"
               }
             ]
+          },
+          "FsWriteReach": {
+            "description": "파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.",
+            "oneOf": [
+              {
+                "const": "checkout",
+                "description": "요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은\n쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21556,6 +21657,11 @@
           },
           "projectId": {
             "type": "string"
+          },
+          "reach": {
+            "$ref": "#/$defs/FsWriteReach",
+            "default": "checkout",
+            "description": "쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은\n`project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다."
           },
           "worktree": {
             "default": null,
@@ -21680,6 +21786,21 @@
                 "type": "object"
               }
             ]
+          },
+          "FsWriteReach": {
+            "description": "파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.",
+            "oneOf": [
+              {
+                "const": "checkout",
+                "description": "요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은\n쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21701,6 +21822,11 @@
           },
           "projectId": {
             "type": "string"
+          },
+          "reach": {
+            "$ref": "#/$defs/FsWriteReach",
+            "default": "checkout",
+            "description": "쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은\n`project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다."
           },
           "upload": {
             "default": null,
@@ -21754,6 +21880,23 @@
       "description": "모은 내용을 `fs.write` 처럼 원자적으로 쓴다(`expectedVersion` 충돌이면 아무것도 바꾸지 않고 `CONFLICT`). 성공 · 실패 모두\n모음을 닫는다.",
       "kind": "unary",
       "params": {
+        "$defs": {
+          "FsWriteReach": {
+            "description": "파일 쓰기의 범위(19-v1-plan V1-38). 어느 범위인지는 요청을 보내는 웹뷰의 길이 밝히고 Host 가 그 범위로 판정한다.",
+            "oneOf": [
+              {
+                "const": "checkout",
+                "description": "요청이 밝힌 체크아웃 하나 — 워크트리면 그 워크트리만, 아니면 등록 루트에서 그 아래 연결 워크트리를 뺀 범위. 사람이 고르지 않은\n쓰기(언어 서버의 여러 파일 편집)의 범위이고, 밝히지 않으면 이것이다.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트의 등록 루트 전체와 밝힌 워크트리(읽기 범위와 같다). 사람이 직접 고른 파일 작업의 범위.",
+                "type": "string"
+              }
+            ]
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
           "bom": {
@@ -21775,6 +21918,11 @@
           },
           "projectId": {
             "type": "string"
+          },
+          "reach": {
+            "$ref": "#/$defs/FsWriteReach",
+            "default": "checkout",
+            "description": "쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은\n`project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다."
           },
           "size": {
             "default": null,

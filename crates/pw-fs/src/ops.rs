@@ -35,6 +35,7 @@ use pw_core::registry::path::normalize;
 use pw_rpc::{ConnectionScope, Router, RpcError, code, rpc_method};
 use serde::{Deserialize, Serialize};
 
+use crate::methods::FsWriteReach;
 use crate::scope::{Denied, WriteRoots, with_requested};
 use crate::{Fs, denied, io_error};
 
@@ -59,6 +60,10 @@ pub struct FsCreateParams {
     /// 만들 절대 경로. 들어갈 폴더는 있어야 한다.
     pub path: String,
     pub kind: FsCreateKind,
+    /// 쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은
+    /// `project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다.
+    #[serde(default)]
+    pub reach: FsWriteReach,
 }
 
 #[derive(
@@ -83,6 +88,10 @@ pub struct FsFromToParams {
     pub from: String,
     /// 새 절대 경로(폴더 안의 이름까지). 들어갈 폴더는 있어야 하고 이 이름은 없어야 한다.
     pub to: String,
+    /// 쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은
+    /// `project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다.
+    #[serde(default)]
+    pub reach: FsWriteReach,
 }
 
 #[derive(
@@ -126,6 +135,10 @@ pub struct FsTrashParams {
     /// 휴지통을 거치지 않고 영구히 지운다. UI 는 휴지통에 넣지 못한 항목(`failed` 의 `unavailable`)을 사람에게 확인한 뒤에만 켠다.
     #[serde(default)]
     pub permanent: bool,
+    /// 쓰기 범위(19-v1-plan V1-38). 없으면 `checkout` — 요청이 밝힌 체크아웃만. 사람이 고른 파일 작업(탐색기 · 사람이 연 문서의 저장)은
+    /// `project` 로 프로젝트의 읽기 범위 전체(등록 루트 + 워크트리)에 쓴다.
+    #[serde(default)]
+    pub reach: FsWriteReach,
 }
 
 /// 지우지 못한 이유.
@@ -261,7 +274,12 @@ impl Fs {
         scope: &ConnectionScope,
         params: &FsCreateParams,
     ) -> Result<FsCreated, RpcError> {
-        let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
+        let roots = self.write_roots(
+            scope,
+            &params.project_id,
+            params.worktree.as_deref(),
+            params.reach,
+        )?;
         let path = destination(&roots, Path::new(&params.path), None)?;
         let made = match params.kind {
             FsCreateKind::File => fs::OpenOptions::new()
@@ -282,7 +300,12 @@ impl Fs {
         scope: &ConnectionScope,
         params: &FsFromToParams,
     ) -> Result<FsMoved, RpcError> {
-        let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
+        let roots = self.write_roots(
+            scope,
+            &params.project_id,
+            params.worktree.as_deref(),
+            params.reach,
+        )?;
         let from = entry(&roots, Path::new(&params.from), Access::Write)?;
         let to = destination(&roots, Path::new(&params.to), Some(&from))?;
         if to == from {
@@ -311,7 +334,12 @@ impl Fs {
         scope: &ConnectionScope,
         params: &FsFromToParams,
     ) -> Result<FsCopied, RpcError> {
-        let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
+        let roots = self.write_roots(
+            scope,
+            &params.project_id,
+            params.worktree.as_deref(),
+            params.reach,
+        )?;
         let from = entry(&roots, Path::new(&params.from), Access::Read)?;
         let to = destination(&roots, Path::new(&params.to), None)?;
         if under(&from, &to) {
@@ -345,7 +373,12 @@ impl Fs {
         params: &FsTrashParams,
         trasher: Trasher<'_>,
     ) -> Result<FsTrashed, RpcError> {
-        let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
+        let roots = self.write_roots(
+            scope,
+            &params.project_id,
+            params.worktree.as_deref(),
+            params.reach,
+        )?;
         // 모두 판정한 뒤에 지운다 — 하나라도 루트 밖이면 아무것도 지우지 않는다. 없는 것은 판정을 막지 않고 `missing` 으로 싣는다.
         let mut targets = Vec::new();
         let mut failed = Vec::new();

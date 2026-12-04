@@ -194,9 +194,13 @@ pub async fn import_drop<R: Runtime>(
         .map_or(ConnectionScope::Host, |id| {
             ConnectionScope::Project(id.to_owned())
         });
-    let roots = state
-        .fs
-        .write_roots(&scope, &project_id, worktree.as_deref())?;
+    // 사람이 끌어다 놓은 것이다 — 프로젝트 범위 전체로 받는다(19-v1-plan V1-38, `FsWriteReach::Project`).
+    let roots = state.fs.write_roots(
+        &scope,
+        &project_id,
+        worktree.as_deref(),
+        pw_fs::methods::FsWriteReach::Project,
+    )?;
     let sources = state
         .drops
         .take(window.label(), drop_id, indices.as_deref(), Instant::now())

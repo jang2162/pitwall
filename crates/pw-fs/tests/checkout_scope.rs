@@ -445,3 +445,59 @@ async fn a_link_folder_into_another_checkout_is_outside() {
     )
     .await;
 }
+
+/// 사람이 고른 파일 작업(`reach: "project"` — 탐색기 · 사람이 연 문서의 저장)은 예전처럼 프로젝트의 읽기 범위 전체에 쓴다: 메인
+/// 체크아웃 창에서 그 안의 연결 워크트리 파일을 저장 · 만들기 · 이름 바꾸기 · 지우기, 워크트리 창에서 메인 체크아웃 파일을 저장.
+/// 같은 요청을 범위 없이(언어 서버 편집 길) 보내면 거절된다 — 위 시험들.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_s_file_work_reaches_the_whole_project() {
+    let f = Fixture::new();
+    let mut c = f.connect();
+    let (id, none, wt) = (f.id.as_str(), Value::Null, json!(s(&f.wt)));
+    let b = f.nested.join("b.txt");
+    let version = c.version(id, &none, &b).await;
+    let a = f.main.join("a.txt");
+    let a_version = c.version(id, &wt, &a).await;
+    c.allowed(vec![
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&b), "content": text("saved"),
+                   "expectedVersion": version, "reach": "project"}),
+        ),
+        (
+            "fs.create",
+            json!({"projectId": id, "worktree": none, "path": s(&f.nested.join("n.txt")),
+                   "kind": "file", "reach": "project"}),
+        ),
+        (
+            "fs.rename",
+            json!({"projectId": id, "worktree": none, "from": s(&f.nested.join("n.txt")),
+                   "to": s(&f.nested.join("m.txt")), "reach": "project"}),
+        ),
+        (
+            "fs.trash",
+            json!({"projectId": id, "worktree": none, "paths": [s(&f.nested.join("m.txt"))],
+                   "permanent": true, "reach": "project"}),
+        ),
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": wt, "path": s(&a), "content": text("from wt"),
+                   "expectedVersion": a_version, "reach": "project"}),
+        ),
+    ])
+    .await;
+    assert_eq!(fs::read_to_string(&b).unwrap(), "saved");
+    assert_eq!(fs::read_to_string(&a).unwrap(), "from wt");
+    assert!(!f.nested.join("m.txt").exists());
+    // 같은 저장을 범위 없이 보내면(언어 서버 편집 길) 거절된다.
+    let version = c.version(id, &none, &b).await;
+    c.refused(
+        &f,
+        vec![(
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&b), "content": text("lsp"),
+                   "expectedVersion": version}),
+        )],
+    )
+    .await;
+}

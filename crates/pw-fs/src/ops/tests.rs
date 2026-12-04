@@ -62,6 +62,7 @@ impl Fixture {
         self.fs.create(
             &own(id),
             &FsCreateParams {
+                reach: Default::default(),
                 project_id: id.to_owned(),
                 worktree: None,
                 path: path.display().to_string(),
@@ -88,6 +89,7 @@ impl Fixture {
         self.fs.trash_with(
             &own(id),
             &FsTrashParams {
+                reach: Default::default(),
                 project_id: id.to_owned(),
                 worktree: None,
                 paths: paths.iter().map(|p| p.display().to_string()).collect(),
@@ -105,11 +107,14 @@ fn own(id: &str) -> ConnectionScope {
 
 /// 그 프로젝트의 창이 받은 쓰기 루트(드롭 들여오기).
 fn granted(fx: &Fixture, id: &str) -> WriteRoots {
-    fx.fs.write_roots(&own(id), id, None).unwrap()
+    fx.fs
+        .write_roots(&own(id), id, None, Default::default())
+        .unwrap()
 }
 
 fn from_to(id: &str, from: &Path, to: &Path) -> FsFromToParams {
     FsFromToParams {
+        reach: Default::default(),
         project_id: id.to_owned(),
         worktree: None,
         from: from.display().to_string(),

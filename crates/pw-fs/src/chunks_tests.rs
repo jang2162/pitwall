@@ -410,6 +410,7 @@ async fn a_commit_that_fails_before_the_rename_keeps_the_original() {
         .unwrap();
     let scope = ConnectionScope::Project(f.id.clone());
     let params = crate::chunks::FsWriteCommitParams {
+        reach: Default::default(),
         project_id: f.id.clone(),
         worktree: None,
         path: path.clone(),
