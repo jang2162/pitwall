@@ -403,6 +403,9 @@ async fn a_link_folder_into_another_checkout_is_outside() {
     let f = Fixture::new();
     symlink(&f.main, f.wt.join("linkmain")).unwrap();
     symlink(&f.nested, f.main.join("linkx")).unwrap();
+    // 워크트리 꼭대기가 아니라 그 안의 폴더를 가리키는 링크 — 링크 항목의 경로로는 다른 체크아웃이 보이지 않는다.
+    fs::create_dir_all(f.nested.join("sub")).unwrap();
+    symlink(f.nested.join("sub"), f.main.join("linksub")).unwrap();
     let mut c = f.connect();
     let (id, wt, none) = (f.id.as_str(), json!(s(&f.wt)), Value::Null);
     let link_a = f.wt.join("linkmain").join("a.txt");
@@ -444,12 +447,12 @@ async fn a_link_folder_into_another_checkout_is_outside() {
             // 링크 항목 자체는 메인 체크아웃 안이지만 실제 대상이 다른 체크아웃이다(V1-38 리뷰 nit 5).
             (
                 "fs.rename",
-                json!({"projectId": id, "worktree": none, "from": s(&f.main.join("linkx")),
+                json!({"projectId": id, "worktree": none, "from": s(&f.main.join("linksub")),
                        "to": s(&f.main.join("linky"))}),
             ),
             (
                 "fs.trash",
-                json!({"projectId": id, "worktree": none, "paths": [s(&f.main.join("linkx"))],
+                json!({"projectId": id, "worktree": none, "paths": [s(&f.main.join("linksub"))],
                        "permanent": true}),
             ),
         ],
