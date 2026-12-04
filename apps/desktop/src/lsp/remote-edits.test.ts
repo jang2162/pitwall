@@ -1,126 +1,460 @@
 // @vitest-environment happy-dom
-// 다른 머신 탭의 여러 파일 편집(18-m7-plan M7-21 리뷰 F1): rename(⇧F6) · 코드 액션(⌥↩)은 창의 이 머신 적용기로 가지 않는다 —
-// 판정 한 자리(edit-window.ts `editsHere`)가 서버에 묻기 전에 「아직 없다」 로 그만둔다. 이 머신 탭은 그대로 묻는다(대조).
+// 다른 머신 탭의 여러 파일 편집 · 외부 소스 탭(19-v1-plan V1-05). rename(⇧F6) · 코드 액션의 편집은 그 문서의 머신 연결로만 쓴다 —
+// 파일마다 그 머신의 `fs.*`, 열린 문서는 창의 문서 모델(머신을 붙인 열쇠). 두 머신에 걸친 편집 · 그 체크아웃 밖 파일은 아무것도 쓰지
+// 않고 까닭을 보인다. 편집을 고른 뒤 그 머신의 연결이 바뀌면 새 연결로도, 이 머신으로도 쓰지 않는다.
+//
+// 이 머신 디스크와 그 머신 디스크에 **같은 경로** 파일을 두어 엉뚱한 머신으로 새면 드러나게 했다. 그 머신 연결은 진짜 길
+// (machine-routes.ts `machineLspRoutes` — `pin` 포함)이고, 연결마다 부른 것을 적는다.
 
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import {
+  ERROR_CODE,
+  type EventMessage,
+  type FsContent,
+  type LspWorkspaceEdit,
+  type RpcClient,
+  RpcCallError,
+} from "@pitwall/rpc-client";
 import { describe, expect, it, vi } from "vitest";
+import { createStore } from "zustand/vanilla";
 
-import { checkoutKey, qualify } from "../checkout/checkout";
+import { checkoutKey, LOCAL_MACHINE, qualify, unqualify } from "../checkout/checkout";
+import { createDocumentStore, type DocumentSource } from "../editor/documents";
 import { editorContext } from "../editor/extensions/context";
-import { runCodeAction, showCodeActions } from "./code-actions";
-import { createEditWindow, type EditWindow } from "./edit-window";
+import { runCodeAction } from "./code-actions";
+import { fakeDisk } from "./edit-testing";
+import { createEditWindow, editFs, editWindowOf, insideCheckout } from "./edit-window";
 import { createLspSessions, type LspDocument } from "./lsp-sessions";
 import { fakeLspDocuments, fakeLspServer } from "./lsp-testing";
-import { renameAt } from "./rename";
+import { machineLspRoutes, type MachineHosts } from "./machine-routes";
+import { createOutsideSources } from "./outside-sources";
+import { renameAt, renameInputField } from "./rename";
+import type { PreviewFile } from "./workspace-edit";
 
 const MINI = "SHA256:mini/fingerprint";
-const PATH = "/work/demo/src/a.rs";
+const OTHER = "SHA256:other/fingerprint";
+const WT = "/work/demo-wt";
+const A = `${WT}/src/a.rs`;
+const B = `${WT}/src/b.rs`;
+/** 그 머신의 메인 체크아웃 파일 — Host 의 루트(프로젝트 루트 + 워크트리)에는 들지만 그 문서의 체크아웃 밖이다. */
+const MAIN_B = "/work/demo/src/b.rs";
+const FILES = { [A]: "fn old() {}", [B]: "old();", [MAIN_B]: "old();" };
 const CAP = { server: "rust-analyzer", options: true, optionsTruncated: false };
-const settle = () => new Promise((r) => setTimeout(r, 0));
+const settle = async (n = 4) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+const renameTo = (path: string, line = 0, from = 3, to = 6) => ({
+  kind: "text" as const,
+  path,
+  version: null,
+  foreign: false,
+  edits: [
+    {
+      range: { start: { line, character: from }, end: { line, character: to } },
+      newText: "neo",
+    },
+  ],
+});
+const renameEdit = (...paths: string[]): LspWorkspaceEdit => ({
+  changes: paths.map((p) => renameTo(p, 0, p === A ? 3 : 0, p === A ? 6 : 3)),
+});
+
+/** 파일 RPC 를 디스크에 잇는다(연결 하나의 `fs.*`). */
+interface FsParams {
+  path: string;
+  from: string;
+  to: string;
+  content: FsContent;
+  bom: boolean;
+  expectedVersion: string | null;
+  paths: string[];
+}
+function fsCall(disk: ReturnType<typeof fakeDisk>, method: string, p: FsParams) {
+  switch (method) {
+    case "fs.stat":
+      return disk.fs.stat(p.path);
+    case "fs.read":
+      return disk.fs.read(p.path);
+    case "fs.write":
+      return disk.fs.write(p.path, p.content, p.bom, p.expectedVersion);
+    case "fs.create":
+      return disk.fs.create(p.path);
+    case "fs.rename":
+      return disk.fs.rename(p.from, p.to);
+    case "fs.trash":
+      return disk.fs.trash(p.paths[0]!);
+  }
+  return undefined;
+}
 
 async function setup() {
+  // 이 머신: 창의 길(fakeLspServer) — `fs.*` 는 이 머신 디스크로.
   const here = fakeLspServer();
+  here.setFeatures({ rename: CAP, code_action: CAP } as never);
+  const hereDisk = fakeDisk("/work", FILES);
+  for (const m of ["fs.stat", "fs.read", "fs.write", "fs.create", "fs.rename", "fs.trash"])
+    here.handle(m, async (p) => fsCall(hereDisk, m, p as never));
+
+  // 그 머신: 연결(RpcClient)마다 부른 것을 적는다. 같은 머신 · 같은 디스크 · 같은 언어 서버.
   const mini = fakeLspServer();
-  for (const s of [here, mini]) s.setFeatures({ rename: CAP, code_action: CAP } as never);
+  mini.setFeatures({ rename: CAP, code_action: CAP } as never);
+  const miniDisk = fakeDisk("/work", FILES);
+  const sent: { conn: string; method: string; params: Record<string, unknown> }[] = [];
+  const handlers = new Map<string, (params: Record<string, unknown>) => Promise<unknown>>();
+  const listeners = new Set<{ topics: string[]; listener: (e: EventMessage) => void }>();
+  const clientOf = (conn: string) =>
+    ({
+      call: async (method: string, params: Record<string, unknown>) => {
+        sent.push({ conn, method, params });
+        if (method.startsWith("fs.")) return fsCall(miniDisk, method, params as never);
+        const doc = method.match(/^lsp\.document\.(open|change|save|close|capabilities)$/)?.[1];
+        if (doc)
+          return (mini.source as never as Record<string, (p: unknown) => unknown>)[doc]!(params);
+        const handler = handlers.get(method);
+        if (!handler)
+          throw new RpcCallError({ code: ERROR_CODE.METHOD_NOT_FOUND, message: `no ${method}` });
+        return handler(params);
+      },
+      subscribe: async (params: { topics: string[] }, listener: (e: EventMessage) => void) => {
+        const entry = { topics: params.topics, listener };
+        listeners.add(entry);
+        return { unsubscribe: async () => void listeners.delete(entry) };
+      },
+    }) as unknown as RpcClient;
+  const store = createStore(() => ({ seq: 0 }));
+  let client: RpcClient | undefined;
+  const connect = (conn: string) => {
+    client = clientOf(conn);
+    store.setState({ seq: store.getState().seq + 1 });
+  };
+  connect("mini-1");
+  const hosts: MachineHosts = {
+    store,
+    connection: (machine) =>
+      machine === MINI ? { client, projectId: "r1" } : { client: undefined, projectId: undefined },
+    client: async () => ({ client: client!, projectId: "r1" }),
+  };
+
+  // 창의 문서 모델: 열쇠가 머신을 붙인 경로다 — 그 머신의 것은 그 머신 디스크에서.
+  const routed = (path: string) => {
+    const { machine, path: at } = unqualify(path);
+    return {
+      disk: machine === MINI ? miniDisk : hereDisk,
+      at,
+      back: (p: string) => qualify(machine, p),
+    };
+  };
+  const source: DocumentSource = {
+    stat: async (path) => {
+      const r = routed(path);
+      const s = await r.disk.source.stat(r.at, undefined);
+      return { ...s, path: r.back(s.path) };
+    },
+    read: async (params) => {
+      const r = routed(params.path);
+      const read = await r.disk.source.read({ ...params, path: r.at }, undefined);
+      return { ...read, path: r.back(read.path) };
+    },
+    write: async (params) => {
+      const r = routed(params.path);
+      const w = await r.disk.source.write!({ ...params, path: r.at }, undefined);
+      return { ...w, path: r.back(w.path) };
+    },
+  };
+  const documents = createDocumentStore(source);
+  documents.acquire(qualify(MINI, A), checkoutKey({ machine: MINI, worktree: WT }));
+  for (let i = 0; i < 50 && documents.get(qualify(MINI, A))?.status !== "text"; i++)
+    await settle(1);
+
   const sessions = createLspSessions({
     source: here.source,
     services: here.services,
-    documents: fakeLspDocuments({ [PATH]: "fn a() {}", [qualify(MINI, PATH)]: "fn a() {}" }),
+    documents: fakeLspDocuments({ [qualify(MINI, A)]: FILES[A], [A]: FILES[A] }),
     projectId: "p1",
-    machine: (m) =>
-      m === MINI ? { projectId: "r1", source: mini.source, services: mini.services } : undefined,
+    machine: machineLspRoutes(() => hosts, {}),
   });
-  const remote = sessions.acquire(qualify(MINI, PATH), "Rust", checkoutKey({ machine: MINI }));
-  const local = sessions.acquire(PATH, "Rust");
+  const remote = sessions.acquire(
+    qualify(MINI, A),
+    "Rust",
+    checkoutKey({ machine: MINI, worktree: WT }),
+  ).document;
+  const local = sessions.acquire(A, "Rust").document;
   await settle();
-  await settle();
-  const notify = vi.fn(() => ({ close() {}, update() {} }));
-  const begin = vi.fn(() => ({ apply: vi.fn(), fs: {} }));
-  const win = {
-    strings: () =>
-      new Proxy({} as Record<string, unknown>, {
-        get: (_t, key) => (key === "remoteEdits" ? "REMOTE" : () => String(key)),
-      }),
+
+  const previews: (readonly PreviewFile[])[] = [];
+  const notify = vi.fn((_input: { level: string; title: string; body?: string }) => ({
+    retire() {},
+    close() {},
+    update() {},
+  }));
+  const strings = new Proxy({} as Record<string, unknown>, {
+    get: (_t, key) =>
+      typeof key === "string" && /^(machines|outsideCheckout|stale|undo)$/.test(key)
+        ? key
+        : (m?: unknown) => `${String(key)}:${String(m)}`,
+  });
+  const win = createEditWindow({
+    services: here.services,
+    fs: editFs(here.services, "p1", () => undefined),
+    workspace: { documents, moved: vi.fn(), deleted: vi.fn() },
+    preview: async (files) => {
+      previews.push(files);
+      return true;
+    },
+    strings: () => strings as never,
+    notify: notify as never,
+    lightbulb: () => true,
+    route: (machine) => sessions.route(machine),
+  });
+  const off = editWindowOf(remote)?.register(remote);
+  const handle = (method: string, run: (params: Record<string, unknown>) => Promise<unknown>) =>
+    handlers.set(method, run);
+  const writes = (conn: string) =>
+    sent.filter((s) => s.conn === conn && /^fs\.(write|create|rename|trash)$/.test(s.method));
+  const hereWrites = () =>
+    ["fs.write", "fs.create", "fs.rename", "fs.trash"].flatMap((m) => here.called(`call:${m}`));
+  return {
+    here,
+    hereDisk,
+    miniDisk,
+    sent,
+    writes,
+    hereWrites,
+    connect,
+    handle,
+    emit: (topic: string, payload: unknown) => {
+      for (const l of listeners)
+        if (l.topics.includes(topic))
+          l.listener({ subscriptionId: 0, projectId: "r1", topic, payload: payload as never });
+    },
+    documents,
+    sessions,
+    remote,
+    local,
+    win,
     notify,
-    applier: { begin },
-    execute: vi.fn(),
-    report: vi.fn(),
-  } as unknown as EditWindow;
-  const viewOf = (doc: LspDocument) =>
-    new EditorView({
-      state: EditorState.create({
-        doc: "fn a() {}",
-        extensions: [editorContext.of({ lsp: doc } as never)],
-      }),
-    });
-  return { here, mini, remote: remote.document, local: local.document, win, notify, begin, viewOf };
+    previews,
+    off,
+  };
 }
 
-const asked = (s: ReturnType<typeof fakeLspServer>, method: string) =>
-  s.called(`call:${method}`).length;
-
-describe("edits of another machine's tab", () => {
-  it("refuses rename and code actions before asking any server, and says so", async () => {
-    const fx = await setup();
-    expect(fx.remote.capabilities.rename).toBeDefined();
-    await renameAt(fx.viewOf(fx.remote), fx.win);
-    await showCodeActions(fx.viewOf(fx.remote), fx.win);
-    const flow = { apply: vi.fn(), fs: {} };
-    await runCodeAction(
-      fx.remote,
-      fx.win,
-      { title: "fix" } as never,
-      "rust-analyzer",
-      flow as never,
-    );
-    for (const s of [fx.here, fx.mini]) {
-      expect(asked(s, "lsp.rename.prepare")).toBe(0);
-      expect(asked(s, "lsp.codeAction.list")).toBe(0);
-      expect(asked(s, "lsp.codeAction.resolve")).toBe(0);
-    }
-    expect(fx.begin).not.toHaveBeenCalled();
-    expect(flow.apply).not.toHaveBeenCalled();
-    expect(fx.win.execute).not.toHaveBeenCalled();
-    expect(fx.notify).toHaveBeenCalledTimes(3);
-    expect(fx.notify).toHaveBeenCalledWith({ level: "info", title: "REMOTE" });
+const viewOf = (doc: LspDocument, text: string) =>
+  new EditorView({
+    parent: document.body,
+    state: EditorState.create({
+      doc: text,
+      extensions: [editorContext.of({ lsp: doc } as never), renameInputField],
+    }),
   });
 
-  it("still asks for this machine's tab", async () => {
+/** ⇧F6 → 이름 입력에 `name` · ↩. */
+async function rename(doc: LspDocument, win: Parameters<typeof renameAt>[1], name: string) {
+  const view = viewOf(doc, FILES[A]);
+  view.dispatch({ selection: { anchor: 4 } });
+  const done = renameAt(view, win);
+  let input: HTMLInputElement | null = null;
+  for (let i = 0; i < 50 && !(input = view.dom.querySelector(".cm-lsp-rename-input")); i++)
+    await settle(1);
+  if (!input) throw new Error("no rename input");
+  input.value = name;
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await done;
+  view.destroy();
+}
+
+const prepared = async () => ({
+  server: "rust-analyzer",
+  target: { kind: "range", from: 3, to: 6, placeholder: null },
+  staleVersion: false,
+});
+
+describe("a multi-file edit of another machine's document", () => {
+  it("renames through that machine's connection only — files on its disk, the open document in the window's model", async () => {
     const fx = await setup();
-    await renameAt(fx.viewOf(fx.local), fx.win);
-    await showCodeActions(fx.viewOf(fx.local), fx.win);
-    expect(asked(fx.here, "lsp.rename.prepare")).toBe(1);
-    expect(asked(fx.here, "lsp.codeAction.list")).toBe(1);
-    expect(fx.notify).not.toHaveBeenCalledWith({ level: "info", title: "REMOTE" });
+    fx.handle("lsp.rename.prepare", prepared);
+    fx.handle("lsp.rename", async () => ({
+      server: "rust-analyzer",
+      edit: renameEdit(A, B),
+      staleVersion: false,
+    }));
+    await rename(fx.remote, fx.win, "neo");
+    // 그 머신 언어 서버에 물었다 — 이 머신 서버에는 묻지 않았다.
+    expect(fx.sent.filter((s) => s.method === "lsp.rename")).toHaveLength(1);
+    expect(fx.here.called("call:lsp.rename")).toEqual([]);
+    // 미리보기는 어느 머신의 어느 파일인지 보인다.
+    expect(fx.previews).toHaveLength(1);
+    expect(fx.previews[0]!.map((f) => [f.machine, f.path]).sort()).toEqual([
+      [MINI, A],
+      [MINI, B],
+    ]);
+    // 그 머신 디스크: 닫힌 파일은 `fs.write`, 열린 문서는 창의 문서 모델(머신을 붙인 열쇠)로 넣고 저장했다.
+    expect(fx.miniDisk.text(B)).toBe("neo();");
+    expect(fx.miniDisk.text(A)).toBe("fn neo() {}");
+    const open = fx.documents.get(qualify(MINI, A));
+    expect(open?.status === "text" && open.live.text.toString()).toBe("fn neo() {}");
+    expect(fx.writes("mini-1").map((w) => w.params["path"])).toEqual([B]);
+    expect(fx.writes("mini-1")[0]!.params).toMatchObject({ projectId: "r1", worktree: WT });
+    // 이 머신: 같은 경로 파일이 있어도 하나도 쓰지 않았다(이 머신 연결 0).
+    expect(fx.hereWrites()).toEqual([]);
+    expect(fx.here.called("call:fs.stat")).toEqual([]);
+    expect([fx.hereDisk.text(A), fx.hereDisk.text(B)]).toEqual([FILES[A], FILES[B]]);
+    // 되돌리기도 그 머신으로 간다.
+    await fx.win.undoLast();
+    expect(fx.miniDisk.text(B)).toBe("old();");
+    expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("refuses an edit that spans two machines and writes nothing anywhere", async () => {
+    const fx = await setup();
+    const spans = { changes: [renameTo(B, 0, 0, 3), renameTo(qualify(OTHER, B), 0, 0, 3)] };
+    fx.handle("lsp.codeAction.resolve", async () => ({
+      edit: spans,
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(fx.remote, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    // 이 머신 문서의 편집에 다른 머신 경로가 끼어도 같다.
+    fx.here.handle("lsp.codeAction.resolve", async () => ({
+      edit: { changes: [renameTo(B, 0, 0, 3), renameTo(qualify(MINI, B), 0, 0, 3)] },
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(fx.local, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.notify.mock.calls.filter(([n]) => n.title === "machines")).toHaveLength(2);
+    expect(fx.sent.filter((s) => s.method.startsWith("fs."))).toEqual([]);
+    expect(fx.here.called("call:fs.stat")).toEqual([]);
+    expect(fx.hereWrites()).toEqual([]);
+    expect([fx.miniDisk.text(B), fx.hereDisk.text(B)]).toEqual([FILES[B], FILES[B]]);
+    expect(fx.previews).toEqual([]);
+  });
+
+  it("refuses an edit with a file outside that document's checkout and writes nothing", async () => {
+    const fx = await setup();
+    fx.handle("lsp.codeAction.resolve", async () => ({
+      edit: renameEdit(B, MAIN_B),
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(fx.remote, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ level: "error", title: "outsideCheckout", body: MAIN_B }),
+    );
+    expect(fx.writes("mini-1")).toEqual([]);
+    expect([fx.miniDisk.text(B), fx.miniDisk.text(MAIN_B)]).toEqual([FILES[B], FILES[MAIN_B]]);
+    expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("keeps the connection chosen with the edit: a new connection to that machine before the answer gets no write, nor does this machine", async () => {
+    const fx = await setup();
+    let answer!: (value: unknown) => void;
+    fx.handle("lsp.codeAction.resolve", () => new Promise((resolve) => (answer = resolve)));
+    const running = runCodeAction(
+      fx.remote,
+      fx.win,
+      { title: "fix", raw: {} } as never,
+      "rust-analyzer",
+    );
+    await settle();
+    // 편집을 고른 뒤 그 머신의 링크가 새로 붙었다(또는 사람이 체크아웃을 바꿔 그 머신 연결이 바뀌었다).
+    fx.connect("mini-2");
+    answer({ edit: renameEdit(B), command: null, staleVersion: false });
+    await running;
+    expect(fx.writes("mini-1")).toEqual([]);
+    expect(fx.writes("mini-2")).toEqual([]);
+    expect(fx.sent.filter((s) => s.conn === "mini-2" && s.method.startsWith("fs."))).toEqual([]);
+    expect(fx.hereWrites()).toEqual([]);
+    expect(fx.miniDisk.text(B)).toBe(FILES[B]);
+    expect(fx.notify).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
+  });
+
+  it("applies an edit the server asks for during a command on that machine's connection", async () => {
+    const fx = await setup();
+    fx.handle("lsp.command.execute", async (params) => {
+      fx.emit("lsp.applyEdit", {
+        flowId: params["flowId"],
+        requestId: 1,
+        server: "rust-analyzer",
+        label: null,
+        edit: renameEdit(B),
+      });
+      await settle(8);
+      return { staleVersion: false };
+    });
+    fx.handle("lsp.applyEdit.answer", async () => null);
+    await fx.win.execute(fx.remote, { command: "x" }, "rust-analyzer");
+    expect(fx.here.called("call:lsp.command.execute")).toEqual([]);
+    expect(fx.miniDisk.text(B)).toBe("neo();");
+    expect(fx.sent.filter((s) => s.method === "lsp.applyEdit.answer")[0]?.params).toMatchObject({
+      applied: true,
+    });
+    expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("finds the window from that machine's document services (light bulb · quick fix · completion commands)", async () => {
+    const fx = await setup();
+    expect(editWindowOf(fx.remote)).toBe(fx.win);
+    expect(editWindowOf(fx.local)).toBe(fx.win);
+    fx.win.dispose();
+    expect(editWindowOf(fx.remote)).toBeUndefined();
   });
 });
 
-// 리뷰 반영 2 권고 R4: 명령(완성 명령 · 전구 · 빠른 수정 · 코드 액션의 명령)의 편집도 이 창의 적용기로 온다 — `EditWindow.execute`
-// 안에서도 같은 판정을 지난다(나중에 머신마다 EditWindow 를 두어도 그 길이 열리지 않게).
-describe("a command of another machine's document", () => {
-  it("is not sent from this window's edit context", async () => {
+describe("insideCheckout", () => {
+  it("takes only paths under the checkout", () => {
+    expect(insideCheckout(WT, A)).toBe(true);
+    expect(insideCheckout(`${WT}/`, A)).toBe(true);
+    expect(insideCheckout(WT, `${WT}-other/a.rs`)).toBe(false);
+    expect(insideCheckout(WT, `${WT}/../demo/a.rs`)).toBe(false);
+    expect(insideCheckout("C:\\w\\t", "C:\\w\\t\\a.rs")).toBe(true);
+  });
+});
+
+describe("an outside source tab of another machine's language server", () => {
+  it("reads the token on that machine's connection", async () => {
     const fx = await setup();
-    const notify = vi.fn(() => ({ close() {}, update() {} }));
-    const win = createEditWindow({
+    fx.handle("lsp.document.read", async () => ({
+      text: "pub fn x() {}",
+      path: "/home/me/.cargo/registry/x.rs",
+      server: "rust-analyzer",
+    }));
+    const outside = createOutsideSources();
+    const added: unknown[] = [];
+    const api = {
+      panels: [],
+      groups: [],
+      activeGroup: undefined,
+      getPanel: () => undefined,
+      addGroup: () => ({ id: "g" }),
+      addPanel: (options: { id: string; params: unknown }) => {
+        added.push(options.params);
+        return { id: options.id, params: options.params };
+      },
+    };
+    outside.bind({
+      workspace: { api: () => api, recent: () => [], view: () => undefined } as never,
       services: fx.here.services,
-      strings: () =>
-        new Proxy({} as Record<string, unknown>, {
-          get: (_t, key) => (key === "remoteEdits" ? "REMOTE" : () => String(key)),
-        }) as never,
-      notify: notify as never,
-      lightbulb: () => true,
-      fs: {} as never,
-      workspace: {} as never,
-      preview: async () => false,
+      projectId: "p1",
+      route: (machine) => fx.sessions.route(machine),
     });
-    await win.execute(fx.remote, { command: "x" }, "rust-analyzer");
-    for (const s of [fx.here, fx.mini]) expect(asked(s, "lsp.command.execute")).toBe(0);
-    expect(notify).toHaveBeenCalledWith({ level: "info", title: "REMOTE" });
-    // 대조: 이 머신 문서의 명령은 보낸다.
-    fx.here.handle("lsp.command.execute", async () => ({ staleVersion: false }));
-    await win.execute(fx.local, { command: "x" }, "rust-analyzer");
-    expect(asked(fx.here, "lsp.command.execute")).toBe(1);
-    win.dispose();
+    const panel = await outside.open(
+      { path: "/home/me/.cargo/registry/x.rs", machine: MINI, token: "t1", line: 1, column: 1 },
+      { travel: false },
+    );
+    expect(panel).toBeDefined();
+    expect(fx.sent.filter((s) => s.method === "lsp.document.read")[0]?.params).toEqual({
+      token: "t1",
+    });
+    expect(fx.here.called("call:lsp.document.read")).toEqual([]);
+    expect(added[0]).toMatchObject({ outside: { token: "t1", machine: MINI } });
+    expect(outside.text("t1")).toBe("pub fn x() {}");
+    // 이 머신의 토큰은 이 머신 연결로(대조).
+    fx.here.handle("lsp.document.read", async () => ({ text: "", path: "/x", server: "s" }));
+    await outside.open(
+      { path: "/x", machine: LOCAL_MACHINE, token: "t2", line: 1, column: 1 },
+      { travel: false },
+    );
+    expect(fx.here.called("call:lsp.document.read")).toEqual([{ token: "t2" }]);
   });
 });

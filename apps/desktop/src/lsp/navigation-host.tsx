@@ -122,6 +122,7 @@ export function useLspNavigation(
       workspace,
       services,
       projectId,
+      route: (machine) => workspace.lsp?.route(machine),
       ...(syntax && { syntax }),
       failed: (message) => notify({ level: "error", title: strings.outsideFailed(message) }),
     });

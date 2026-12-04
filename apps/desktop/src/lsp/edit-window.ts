@@ -9,10 +9,18 @@
 // 적용기의 기준(요청 뒤의 `fs.changed` · 동기화한 문서의 버전)은 명령 RPC 를 **보내기 전에** 연다(`execute` — 서버가 편집을 계산하는
 // 동안 바뀐 파일도 「요청 뒤」 로 센다). 미리보기를 보는 사이 명령이 끝났거나 답 시한이 지났으면 쓰지 않는다(Host 는 이미 서버에
 // `applied: false` 를 줬다). 일부 파일을 못 썼으면 `applied: false`(알린 `failureHandling: abort` — 한 것은 남는다).
+//
+// 다른 머신 문서(19-v1-plan V1-05): 창 하나가 머신마다 길(`Lane` — 적용기 · 동기화한 문서 표 · 명령 흐름 · 그 머신 연결의 이벤트)을
+// 둔다. 문서의 편집은 **그 문서의 머신 길로만** 간다 — 파일마다 그 머신 연결의 `fs.*`, 열린 문서는 창의 문서 모델(열쇠는 머신을 붙인
+// 경로 — checkout.ts `qualify`)이다. 흐름을 여는 때(사람이 편집을 고른 때) 그 머신의 연결을 잡고(`LspServices.pin`) 끝까지 그것으로
+// 쓴다 — 그사이 활성 체크아웃 · 그 머신의 연결이 바뀌면 새 연결 · 다른 머신으로 보내지 않고 실패한다(M7-21 D1 과 같은 원칙). 한
+// 편집이 두 머신에 걸치거나(머신을 붙인 다른 머신 경로) 다른 머신 편집의 파일이 그 문서의 체크아웃(워크트리) 밖이면 아무것도 쓰지
+// 않고 까닭을 보인다(부분 적용 없음).
 
-import type { EventMessage, LspWorkspaceEdit } from "@pitwall/rpc-client";
+import type { EventMessage, LspFileChange, LspWorkspaceEdit } from "@pitwall/rpc-client";
+import { ERROR_CODE, RpcCallError } from "@pitwall/rpc-client";
 
-import { LOCAL_MACHINE } from "../checkout/checkout";
+import { isRemotePath, LOCAL_MACHINE, qualify, unqualify } from "../checkout/checkout";
 import type { FsChangedEvent } from "../editor/documents";
 import type { NotificationHandle, NotificationInput } from "../notifications/notifications";
 import type { LspEditStrings } from "./edit-strings";
@@ -21,7 +29,10 @@ import {
   EditApplier,
   type EditApplierDeps,
   type EditFlow,
+  type EditFs,
   type EditOutcome,
+  type EditWorkspace,
+  type UndoRecord,
 } from "./workspace-edit";
 
 /** 서버가 거는 편집의 토픽(crates/pw-lsp/src/edit.rs 의 `TOPIC_APPLY_EDIT`). */
@@ -45,6 +56,33 @@ export interface EditWindowDeps extends Omit<EditApplierDeps, "synced"> {
   notify(input: NotificationInput): NotificationHandle;
   /** 설정 `[lsp] lightbulb`(기본 켬). */
   lightbulb(): boolean;
+  /**
+   * 다른 머신의 언어 서버 길(`LspSessions.route`). 다른 머신 문서의 기능(전구 · 빠른 수정 · 완성 명령)이 그 문서의 `services` 로 이
+   * 창을 찾을 때 쓴다(`editWindowOf`). 없으면 그 길로는 찾지 못한다(창 액션 `⇧F6` · `⌥↩` 은 창이 넘긴다).
+   */
+  route?(machine: string): { services: LspServices } | undefined;
+}
+
+/** 파일 RPC(접근 범위 = 부를 때의 `worktree()`, `pin()` 은 지금 것에 묶은 것) — `services` 는 그 머신의 연결이다. */
+export function editFs(
+  services: Pick<LspServices, "call">,
+  projectId: string,
+  worktree: () => string | undefined,
+): EditFs {
+  const scope = () => ({ projectId, worktree: worktree() ?? null });
+  return {
+    stat: (path) => services.call("fs.stat", { ...scope(), path }),
+    read: (path) => services.call("fs.read", { ...scope(), path }),
+    write: (path, content, bom, expectedVersion) =>
+      services.call("fs.write", { ...scope(), path, content, bom, expectedVersion }),
+    create: (path) => services.call("fs.create", { ...scope(), path, kind: "file" }),
+    rename: (from, to) => services.call("fs.rename", { ...scope(), from, to }),
+    trash: (path) => services.call("fs.trash", { ...scope(), paths: [path] }),
+    pin: () => {
+      const fixed = worktree();
+      return editFs(services, projectId, () => fixed);
+    },
+  };
 }
 
 /** 명령을 보내는 RPC 하나(흐름 id 를 실어 부른다). 기본은 `lsp.command.execute` — 완성 항목의 명령은 같은 Host 길을 부르는 감싸개
@@ -52,12 +90,20 @@ export interface EditWindowDeps extends Omit<EditApplierDeps, "synced"> {
 export type CommandSender = (at: LspAt, flowId: string, signal: AbortSignal) => Promise<unknown>;
 
 export interface EditWindow {
+  /** 이 머신 길의 적용기. */
   readonly applier: EditApplier;
+  /** 마지막 일괄 편집의 기록(어느 머신 길이든 — 창마다 마지막 하나). 없으면 `undefined`. */
+  readonly last: UndoRecord | undefined;
   strings(): LspEditStrings;
   notify(input: NotificationInput): NotificationHandle;
   lightbulb(): boolean;
   /** 이 창이 동기화한 문서(탭이 보이는 동안 — 기능 칸이 단다). 해제 함수를 돌려준다. */
   register(doc: LspDocument): () => void;
+  /**
+   * 이 문서의 편집 흐름을 연다(요청을 보내기 전에) — 그 문서의 머신 길, 그 머신의 지금 연결(`pin`). 다른 머신 문서면 파일 범위는
+   * 그 문서의 체크아웃이다.
+   */
+  begin(doc: LspDocument): EditFlow;
   /** 적용 결과를 알린다. */
   report(outcome: EditOutcome, failed?: (message: string) => string): void;
   /**
@@ -77,47 +123,262 @@ export interface EditWindow {
 }
 
 const windows = new WeakMap<LspServices, EditWindow>();
+/** 살아 있는 창과 그 다른 머신 길(`editWindowOf` 가 다른 머신 문서의 `services` 로 찾는다). */
+const live = new Map<EditWindow, EditWindowDeps["route"]>();
 
-/**
- * 이 창의 적용기로 이 문서의 여러 파일 편집(rename · 코드 액션 · 그 명령)을 해도 되는가 — 판정 한 자리(18-m7-plan M7-21 리뷰 F1).
- * 다른 머신 문서는 그 머신의 언어 서버가 그 머신의 경로로 편집을 돌려준다. 적용기는 이 머신 Host 연결의 `fs.*` 로 쓰므로 그 편집을
- * 받지 않는다(이 머신의 같은 경로 파일에 쓰는 길을 두지 않는다) — 사람에게 「아직 없다」 를 알리고 거짓. 그 머신 연결로 적용하는
- * 것은 이 행에서 하지 않았다.
- */
-export function editsHere(doc: LspDocument, win: EditWindow): boolean {
-  if (doc.machine === undefined || doc.machine === LOCAL_MACHINE) return true;
-  win.notify({ level: "info", title: win.strings().remoteEdits });
-  return false;
-}
-
-/** 문서의 창(`doc.services`)의 편집 문맥. 창이 붙지 않았으면(시험 · 파일 창) 없다. */
-export function editWindowOf(services: LspServices): EditWindow | undefined {
-  return windows.get(services);
+/** 문서의 창의 편집 문맥(`doc.services` — 다른 머신 문서면 그 머신 길을 가진 창). 창이 붙지 않았으면(시험 · 파일 창) 없다. */
+export function editWindowOf(
+  doc: Pick<LspDocument, "services" | "machine">,
+): EditWindow | undefined {
+  const known = windows.get(doc.services);
+  if (known) return known;
+  const machine = doc.machine;
+  if (machine === undefined || machine === LOCAL_MACHINE) return undefined;
+  for (const [win, route] of live) if (route?.(machine)?.services === doc.services) return win;
+  return undefined;
 }
 
 const baseName = (path: string) => path.replace(/^.*[/\\]/, "");
 const names = (paths: readonly string[]) => paths.map(baseName).join(", ");
 
-export function createEditWindow(deps: EditWindowDeps): EditWindow {
-  const docs = new Map<string, Set<LspDocument>>();
-  const synced = () => {
-    const out = new Map<string, number>();
-    for (const [path, set] of docs) {
-      const doc = set.values().next().value;
-      if (doc) out.set(path, doc.version);
-    }
-    return out;
+/** 편집 하나가 건드리는 경로. */
+function changePaths(change: LspFileChange): string[] {
+  return change.kind === "rename" ? [change.from, change.to] : [change.path];
+}
+
+/** 경로의 머신(머신을 붙인 경로면 그 머신, 아니면 그 길의 머신)과 그 머신의 경로. */
+function machinePath(path: string, machine: string): { machine: string; path: string } {
+  return isRemotePath(path) ? unqualify(path) : { machine, path };
+}
+
+/** `path` 가 `root` 아래인가(`..` 마디는 밖으로 본다 — 구분자는 `/` · `\\` 둘 다). */
+export function insideCheckout(root: string, path: string): boolean {
+  const norm = (p: string) => p.replace(/\\/g, "/");
+  const r = norm(root).replace(/\/+$/, "");
+  const p = norm(path);
+  if (p.split("/").includes("..")) return false;
+  return p === r || p.startsWith(`${r}/`);
+}
+
+/** 체크아웃 밖 경로를 부르지 않는 파일 RPC(다른 머신 문서의 흐름 — `fs.stat` 이 준 실제 경로도 여기서 다시 본다). */
+function checkoutFs(fs: EditFs, root: string): EditFs {
+  const guard = (...paths: string[]) => {
+    const out = paths.find((p) => !insideCheckout(root, p));
+    if (out !== undefined)
+      throw new RpcCallError({
+        code: ERROR_CODE.PERMISSION_DENIED,
+        message: `${out} is outside the checkout ${root}`,
+      });
   };
-  const applier = new EditApplier({ ...deps, synced });
-  /** 이 창이 돌리는 명령의 흐름: id → 적용기 기준(명령을 보내기 전에 연 것). */
-  const flows = new Map<string, { flow: EditFlow }>();
+  return {
+    stat: async (path) => {
+      guard(path);
+      const s = await fs.stat(path);
+      guard(s.path);
+      return s;
+    },
+    read: async (path) => (guard(path), fs.read(path)),
+    write: async (path, content, bom, expected) => (
+      guard(path),
+      fs.write(path, content, bom, expected)
+    ),
+    create: async (path) => (guard(path), fs.create(path)),
+    rename: async (from, to) => (guard(from, to), fs.rename(from, to)),
+    trash: async (path) => (guard(path), fs.trash(path)),
+    pin: () => checkoutFs(fs.pin?.() ?? fs, root),
+  };
+}
+
+const refusedBy = (
+  reason: "machines" | "checkout",
+  message: string,
+  files: readonly string[],
+): EditOutcome => ({
+  kind: "refused",
+  message,
+  reason,
+  files,
+  written: [],
+  editorOnly: [],
+  notWritten: [],
+});
+
+/** 한 머신의 길: 그 머신 연결의 적용기 · 동기화한 문서 · 명령 흐름. */
+interface Lane {
+  readonly machine: string;
+  readonly services: LspServices;
+  readonly applier: EditApplier;
+  readonly docs: Map<string, Set<LspDocument>>;
+  /** 이 길의 연결에서 돌리는 명령의 흐름: id → 흐름(명령을 보내기 전에 연 것). */
+  readonly flows: Map<string, { flow: EditFlow }>;
+  /** 흐름의 파일 범위로 흐름을 연다(같은 명령의 다음 편집이 이어받는다). */
+  resume(flow: EditFlow): EditFlow;
+  dispose(): void;
+}
+
+export function createEditWindow(deps: EditWindowDeps): EditWindow {
+  const lanes = new Map<LspServices, Lane>();
+  /** 마지막 일괄 편집을 기록한 길. */
+  let recorded: Lane | undefined;
   let seq = 0;
   let lastNotice: NotificationHandle | undefined;
-  applier.onRecord(() => {
-    if (applier.last) return;
-    lastNotice?.retire();
-    lastNotice = undefined;
-  });
+
+  /** 그 길의 편집 흐름: 두 머신에 걸치거나 체크아웃 밖이면 쓰기 전에(아무것도 읽지 않고) 거절한다. */
+  const guarded = (lane: Lane, inner: EditFlow, root: string | undefined): EditFlow => {
+    const flow: EditFlow = {
+      fs: inner.fs,
+      apply: async (edit, options) => {
+        const machines = new Set<string>();
+        const outside: string[] = [];
+        const changes = edit.changes.map((change): LspFileChange => {
+          const local = (path: string) => {
+            const at = machinePath(path, lane.machine);
+            machines.add(at.machine);
+            if (root !== undefined && !insideCheckout(root, at.path)) outside.push(at.path);
+            return at.path;
+          };
+          return change.kind === "rename"
+            ? { ...change, from: local(change.from), to: local(change.to) }
+            : { ...change, path: local(change.path) };
+        });
+        const others = [...machines].filter((m) => m !== lane.machine);
+        if (others.length > 0)
+          return refusedBy(
+            "machines",
+            `the edit spans more than one machine (${[lane.machine, ...others].join(", ")})`,
+            edit.changes.flatMap(changePaths),
+          );
+        if (outside.length > 0)
+          return refusedBy(
+            "checkout",
+            `outside the checkout ${root}: ${outside.join(", ")}`,
+            outside,
+          );
+        return inner.apply({ ...edit, changes }, options);
+      },
+    };
+    roots.set(flow, root);
+    return flow;
+  };
+  /** 흐름 → 그 흐름의 체크아웃(다른 머신 길) — 이어 여는 흐름이 같은 판정을 잇는다. */
+  const roots = new WeakMap<EditFlow, string | undefined>();
+
+  const laneOf = (doc: Pick<LspDocument, "services" | "machine">): Lane => {
+    const services = doc.services === deps.services ? deps.services : doc.services;
+    const known = lanes.get(services);
+    if (known) return known;
+    const machine = services === deps.services ? LOCAL_MACHINE : (doc.machine ?? LOCAL_MACHINE);
+    const lane = createLane(machine, services);
+    lanes.set(services, lane);
+    windows.set(services, win);
+    return lane;
+  };
+
+  function createLane(machine: string, services: LspServices): Lane {
+    const here = services === deps.services;
+    const docs = new Map<string, Set<LspDocument>>();
+    const synced = () => {
+      const out = new Map<string, number>();
+      for (const [path, set] of docs) {
+        const doc = set.values().next().value;
+        if (doc) out.set(path, doc.version);
+      }
+      return out;
+    };
+    // 다른 머신 길: 적용기는 그 머신의 경로로 일한다 — 창의 문서 모델 · 탭에는 머신을 붙여 넘긴다.
+    const q = (path: string) => qualify(machine, path);
+    const workspace: EditWorkspace = here
+      ? deps.workspace
+      : {
+          documents: {
+            get: (path) => deps.workspace.documents.get(q(path)),
+            save: (path) => deps.workspace.documents.save(q(path)),
+            changed: (event) =>
+              deps.workspace.documents.changed({ ...event, paths: event.paths.map(q) }),
+          },
+          moved: (from, to) => deps.workspace.moved(q(from), q(to)),
+          deleted: (path) => deps.workspace.deleted(q(path)),
+        };
+    const applier = new EditApplier({
+      // 다른 머신 길은 흐름마다 그 문서의 범위를 준다(`begin`) — 이것은 쓰이지 않는다.
+      fs: here ? deps.fs : refusingFs,
+      workspace,
+      synced,
+      preview: here
+        ? deps.preview
+        : (files, label) =>
+            deps.preview(
+              files.map((f) => ({ ...f, machine })),
+              label,
+            ),
+    });
+    const flows = new Map<string, { flow: EditFlow }>();
+    const lane: Lane = {
+      machine,
+      services,
+      applier,
+      docs,
+      flows,
+      resume: (flow) => guarded(lane, applier.begin(flow.fs), roots.get(flow)),
+      dispose: () => {
+        unsubscribe();
+        unrecord();
+      },
+    };
+    const unrecord = applier.onRecord(() => {
+      if (applier.last) {
+        recorded = lane;
+        return;
+      }
+      if (recorded !== lane) return;
+      lastNotice?.retire();
+      lastNotice = undefined;
+    });
+    // 서버가 거는 편집 · 파일 바뀜(길이 사는 동안 하나씩) — 그 머신 연결의 이벤트다.
+    const unsubscribe = services.subscribe(
+      [LSP_APPLY_EDIT_TOPIC, FS_CHANGED],
+      (event: EventMessage) => {
+        if (event.topic === FS_CHANGED) {
+          applier.changed(event.payload as unknown as FsChangedEvent);
+          return;
+        }
+        const request = event.payload as unknown as LspApplyEditEvent;
+        const running = flows.get(request.flowId);
+        if (!running) return;
+        const received = Date.now();
+        void (async () => {
+          const outcome = await running.flow.apply(request.edit, {
+            ...(request.label != null && { label: request.label }),
+            // 미리보기를 보는 사이 명령이 끝났거나(흐름이 빠짐) 답 시한이 지났으면 쓰지 않는다.
+            wanted: () =>
+              flows.get(request.flowId) === running && Date.now() - received < ANSWER_TIMEOUT_MS,
+          });
+          // 같은 명령이 편집을 더 걸면 이 편집 뒤의 동기화 문서 버전이 기준이다(이 편집이 올린 버전을 「요청 뒤의 바뀜」 으로 세지
+          // 않게). 파일 범위는 처음 흐름의 것을 잇는다. 닫힌 파일은 이 편집이 쓴 것의 `fs.changed` 가 늦게 와 다음 편집이 `stale`
+          // 이 될 수 있다(안전한 쪽 — 계획 M4-12 행 이월).
+          if (outcome.kind === "applied" && flows.get(request.flowId) === running)
+            running.flow = lane.resume(running.flow);
+          report(outcome);
+          const applied =
+            (outcome.kind === "applied" && outcome.notWritten.length === 0) ||
+            outcome.kind === "nothing";
+          const failureReason =
+            outcome.kind === "applied"
+              ? `not written: ${outcome.notWritten.map((n) => n.path).join(", ")}`
+              : (outcome.message ?? outcome.kind);
+          await services
+            .call("lsp.applyEdit.answer", {
+              flowId: request.flowId,
+              requestId: request.requestId,
+              applied,
+              failureReason: applied ? null : failureReason,
+            })
+            .catch(() => {});
+        })();
+      },
+    );
+    return lane;
+  }
 
   const report: EditWindow["report"] = (outcome, failed) => {
     const T = deps.strings();
@@ -139,6 +400,18 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
         });
         return;
       case "refused":
+        if (outcome.reason === "machines") {
+          deps.notify({ level: "error", title: T.machines, body: names(outcome.files ?? []) });
+          return;
+        }
+        if (outcome.reason === "checkout") {
+          deps.notify({
+            level: "error",
+            title: T.outsideCheckout,
+            body: (outcome.files ?? []).join("\n"),
+          });
+          return;
+        }
         deps.notify({ level: "error", title: T.refused(outcome.message ?? "") });
         return;
       case "failed":
@@ -159,60 +432,22 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
       level: outcome.notWritten.length > 0 || outcome.kind === "failed" ? "warning" : "info",
       title: T.applied(outcome.written.length + outcome.editorOnly.length),
       ...(body !== "" && { body }),
-      ...(applier.last && { action: { label: T.undo, run: () => void win.undoLast() } }),
+      ...(win.last && { action: { label: T.undo, run: () => void win.undoLast() } }),
     });
   };
 
-  // 서버가 거는 편집 · 파일 바뀜(창이 사는 동안 하나씩).
-  const unsubscribe = deps.services.subscribe(
-    [LSP_APPLY_EDIT_TOPIC, FS_CHANGED],
-    (event: EventMessage) => {
-      if (event.topic === FS_CHANGED) {
-        applier.changed(event.payload as unknown as FsChangedEvent);
-        return;
-      }
-      const request = event.payload as unknown as LspApplyEditEvent;
-      const running = flows.get(request.flowId);
-      if (!running) return;
-      const received = Date.now();
-      void (async () => {
-        const outcome = await running.flow.apply(request.edit, {
-          ...(request.label != null && { label: request.label }),
-          // 미리보기를 보는 사이 명령이 끝났거나(흐름이 빠짐) 답 시한이 지났으면 쓰지 않는다.
-          wanted: () =>
-            flows.get(request.flowId) === running && Date.now() - received < ANSWER_TIMEOUT_MS,
-        });
-        // 같은 명령이 편집을 더 걸면 이 편집 뒤의 동기화 문서 버전이 기준이다(이 편집이 올린 버전을 「요청 뒤의 바뀜」 으로 세지
-        // 않게). 파일 범위는 처음 흐름의 것을 잇는다. 닫힌 파일은 이 편집이 쓴 것의 `fs.changed` 가 늦게 와 다음 편집이 `stale`
-        // 이 될 수 있다(안전한 쪽 — 계획 M4-12 행 이월).
-        if (outcome.kind === "applied" && flows.get(request.flowId) === running)
-          running.flow = applier.begin(running.flow.fs);
-        report(outcome);
-        const applied =
-          (outcome.kind === "applied" && outcome.notWritten.length === 0) ||
-          outcome.kind === "nothing";
-        const failureReason =
-          outcome.kind === "applied"
-            ? `not written: ${outcome.notWritten.map((n) => n.path).join(", ")}`
-            : (outcome.message ?? outcome.kind);
-        await deps.services
-          .call("lsp.applyEdit.answer", {
-            flowId: request.flowId,
-            requestId: request.requestId,
-            applied,
-            failureReason: applied ? null : failureReason,
-          })
-          .catch(() => {});
-      })();
-    },
-  );
-
   const win: EditWindow = {
-    applier,
+    get applier() {
+      return local.applier;
+    },
+    get last() {
+      return recorded?.applier.last;
+    },
     strings: deps.strings,
     notify: deps.notify,
     lightbulb: deps.lightbulb,
     register(doc) {
+      const { docs } = laneOf(doc);
       let set = docs.get(doc.path);
       if (!set) docs.set(doc.path, (set = new Set()));
       set.add(doc);
@@ -221,34 +456,47 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
         if (set.size === 0 && docs.get(doc.path) === set) docs.delete(doc.path);
       };
     },
+    begin(doc) {
+      const lane = laneOf(doc);
+      if (lane === local) return guarded(lane, lane.applier.begin(), undefined);
+      // 고른 때의 그 머신 연결 · 그 문서의 프로젝트 · 체크아웃에 묶는다.
+      const services = doc.services.pin?.() ?? doc.services;
+      const fs = editFs(services, doc.projectId, () => doc.worktree);
+      const root = doc.worktree;
+      return guarded(
+        lane,
+        lane.applier.begin(root === undefined ? fs.pin!() : checkoutFs(fs, root).pin!()),
+        root,
+      );
+    },
     report,
     async execute(doc, command, server, flow, send) {
-      // 명령의 편집도 이 창의 적용기로 오므로 같은 판정을 지난다(리뷰 반영 2 권고 R4 — 완성 명령 · 전구 · 빠른 수정도 이 길이다).
-      if (!editsHere(doc, win)) return;
+      const lane = laneOf(doc);
       const flowId = `flow-${Date.now().toString(36)}-${++seq}`;
       // 기준은 명령을 보내기 전에 연다 — 서버가 편집을 계산하는 동안의 바뀜도 「요청 뒤」 다.
-      flows.set(flowId, { flow: flow ?? applier.begin() });
+      lane.flows.set(flowId, { flow: flow ?? win.begin(doc) });
       try {
         await doc.request(`command-${flowId}`, (at, signal) =>
           send
             ? send(at, flowId, signal)
-            : deps.services.call(
+            : lane.services.call(
                 "lsp.command.execute",
                 { docId: at.docId, flowId, server, command: command as never },
                 { signal },
               ),
         );
       } finally {
-        flows.delete(flowId);
+        lane.flows.delete(flowId);
       }
     },
     async undoLast() {
       const T = deps.strings();
-      if (!applier.last) {
+      const lane = recorded;
+      if (!lane?.applier.last) {
         deps.notify({ level: "info", title: T.nothingToUndo });
         return;
       }
-      const undone = await applier.undoLast();
+      const undone = await lane.applier.undoLast();
       deps.notify({
         level: undone.skipped.length > 0 ? "warning" : "info",
         title: T.reverted(undone.reverted.length),
@@ -258,10 +506,31 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
       });
     },
     dispose() {
-      unsubscribe();
-      if (windows.get(deps.services) === win) windows.delete(deps.services);
+      for (const [services, lane] of lanes) {
+        lane.dispose();
+        if (windows.get(services) === win) windows.delete(services);
+      }
+      lanes.clear();
+      live.delete(win);
     },
   };
-  windows.set(deps.services, win);
+  const local = laneOf({ services: deps.services, machine: LOCAL_MACHINE });
+  live.set(win, deps.route);
   return win;
 }
+
+/** 쓰이지 않는 자리의 파일 RPC(다른 머신 길의 적용기 기본값 — 흐름은 늘 범위를 받는다). */
+const refused = async (): Promise<never> => {
+  throw new RpcCallError({
+    code: ERROR_CODE.PERMISSION_DENIED,
+    message: "an edit of another machine needs that document's checkout",
+  });
+};
+const refusingFs: EditFs = {
+  stat: refused,
+  read: refused,
+  write: refused,
+  create: refused,
+  rename: refused,
+  trash: refused,
+};

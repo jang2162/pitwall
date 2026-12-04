@@ -12,6 +12,9 @@
 // - 디버그 프레임의 루트 밖 소스(17-m6-plan M6-18 — 같은 규칙)도 이 탭으로 연다. 그 토큰은 `debug.source` 로 읽고(`remember` 의
 //   `read`), 머리에 「디버그 소스」 와 어댑터를 보이며, 언어 서버의 내비게이션을 걸지 않는다(서버가 준 토큰이 아니다).
 // - 키맵 문맥은 에디터 글자 영역(`editorFocus`)이라 `⌘B` · `F1` 등 내비게이션 키가 돈다.
+// - 다른 머신 문서의 언어 서버가 준 토큰(19-v1-plan V1-05)은 그 머신 연결에 묶여 있다 — 그 토큰은 **그 머신 연결로** 읽고
+//   (`lsp.document.read`), 탭 안의 hover · 정의 · 사용처도 그 머신 연결로 묻는다. 위치의 `machine` 이 그 머신이다(navigation.ts
+//   `targetOf`). 그 머신의 길이 없으면(묶음 멤버가 아님) 열지 않는다 — 이 머신 연결로 묻지 않는다.
 
 import { EditorState } from "@codemirror/state";
 import {
@@ -52,6 +55,7 @@ import type { NavLocation, NavTarget } from "../editor/navigation";
 import { editorTooltips, followTab, useTooltipTab } from "../editor/tooltip-layer";
 import { revisionHighlight, revisionSyntax } from "../git/diff/revision-syntax";
 import { useProjectStrings } from "../layout/strings";
+import { LOCAL_MACHINE } from "../checkout/checkout";
 import type { LspDocument, LspServices } from "./lsp-sessions";
 import { navigationExtension, tokenSource } from "./navigation";
 import { popupBase } from "./popup";
@@ -70,6 +74,8 @@ export interface OutsideSpec {
   readonly language: string | null;
   /** 그 토큰을 받은 문서의 워크트리 — 이 탭 안에서 루트 안 위치로 갈 때 · 미리볼 때 쓴다(리뷰 L4). 메인 체크아웃이면 없다. */
   readonly worktree?: string;
+  /** 그 토큰을 준 언어 서버의 머신(그 머신 연결로 읽고 묻는다 — V1-05). 없으면 이 머신. */
+  readonly machine?: string;
   /** 디버그 프레임의 소스다(`server` 는 어댑터 id) — 내비게이션을 걸지 않는다. */
   readonly debug?: boolean;
   /** 탭 제목(없으면 `path` 의 이름). */
@@ -91,6 +97,7 @@ interface Meta {
   server: string;
   language: string | null;
   worktree?: string;
+  machine?: string;
   /** 토큰을 읽는 길(디버그 프레임 — `debug.source`). 없으면 `lsp.document.read`. */
   read?: () => Promise<{
     text: string;
@@ -111,6 +118,8 @@ export interface OutsideBinding {
   workspace: EditorWorkspace;
   services: LspServices;
   projectId: string;
+  /** 다른 머신의 언어 서버 길(`LspSessions.route`). 없거나 `undefined` 면 그 머신의 토큰은 열지 않는다. */
+  route?(machine: string): { services: LspServices; projectId: string } | undefined;
   /** 구문 강조(리비전 텍스트와 같은 길). 없으면 칠하지 않는다. */
   syntax?: StaticSyntaxSource;
   /** 열지 못했다(위치로 가기에서만 — 뒤로 · 앞으로는 조용하다). */
@@ -142,6 +151,16 @@ function nextId(api: DockviewApi) {
   do id = `outside-${++seq}`;
   while (api.getPanel(id));
   return id;
+}
+
+/** 그 머신의 길(이 머신이면 창의 것). 길이 없으면 `undefined`. */
+function routeIn(
+  binding: OutsideBinding,
+  machine: string | undefined,
+): { services: LspServices; projectId: string } | undefined {
+  if (machine === undefined || machine === LOCAL_MACHINE)
+    return { services: binding.services, projectId: binding.projectId };
+  return binding.route?.(machine);
 }
 
 /** 창마다 하나. 작업 공간에 `outside` 로 넘기고, 창이 `bind` 로 Host 연결을 붙인다. */
@@ -178,12 +197,21 @@ export function createOutsideSources(): OutsideSourcesRuntime {
       const api = b?.workspace.api();
       if (!b || !api) return undefined;
       const { token } = location;
+      const known = metas.get(token);
+      // 토큰은 그것을 준 언어 서버의 머신 연결에 묶여 있다 — 그 머신 연결로 읽는다.
+      const machine =
+        location.machine !== undefined && location.machine !== LOCAL_MACHINE
+          ? location.machine
+          : known?.machine;
       if (!texts.has(token)) {
         try {
-          const known = metas.get(token);
-          const read = known?.read
-            ? await known.read()
-            : await b.services.call("lsp.document.read", { token });
+          let read;
+          if (known?.read) read = await known.read();
+          else {
+            const route = routeIn(b, machine);
+            if (!route) throw new Error(`no connection to ${machine}`);
+            read = await route.services.call("lsp.document.read", { token });
+          }
           texts.set(token, read.text);
           const extra = read as { title?: string; badge?: string; reported?: string };
           metas.set(token, {
@@ -191,6 +219,7 @@ export function createOutsideSources(): OutsideSourcesRuntime {
             server: read.server,
             language: known?.language ?? null,
             ...(known?.worktree !== undefined && { worktree: known.worktree }),
+            ...(machine !== undefined && machine !== LOCAL_MACHINE && { machine }),
             ...(known?.debug && { debug: true }),
             ...(extra.title !== undefined && { title: extra.title }),
             ...(extra.badge !== undefined && { badge: extra.badge }),
@@ -212,6 +241,7 @@ export function createOutsideSources(): OutsideSourcesRuntime {
             server: meta.server,
             language: meta.language,
             ...(meta.worktree !== undefined && { worktree: meta.worktree }),
+            ...(meta.machine !== undefined && { machine: meta.machine }),
             ...(meta.debug && { debug: true }),
             ...(meta.title !== undefined && { title: meta.title }),
             ...(meta.badge !== undefined && { badge: meta.badge }),
@@ -242,6 +272,7 @@ export function createOutsideSources(): OutsideSourcesRuntime {
       return {
         path: spec.path,
         token: spec.token,
+        ...(spec.machine !== undefined && { machine: spec.machine }),
         line: cursor?.line ?? 1,
         column: cursor?.column ?? 1,
       };
@@ -263,6 +294,7 @@ export function outsideSources(): OutsideSourcesRuntime | undefined {
 function outsideDocument(spec: OutsideSpec, services: LspServices, projectId: string): LspDocument {
   return {
     projectId,
+    ...(spec.machine !== undefined && { machine: spec.machine }),
     ...(spec.worktree !== undefined && { worktree: spec.worktree }),
     path: spec.path,
     // 모르는 언어(`null`)는 빈 이름 — 팝업의 코드 강조가 「언어 없음」 으로 건너뛴다.
@@ -291,7 +323,11 @@ export function OutsideSourcePanel({ panelId, spec }: { panelId: string; spec: O
     const parent = host.current;
     const binding = runtime?.binding();
     if (!parent || text === undefined || !binding) return;
-    const { services, projectId, syntax } = binding;
+    // 그 토큰을 준 머신의 길(hover · 정의도 그 머신 연결로). 길이 없으면 그리지 않는다.
+    const route = routeIn(binding, spec.machine);
+    if (!route) return;
+    const { services, projectId } = route;
+    const { syntax } = binding;
     // 팝업 바탕(링크 · 코드 강조)이 읽는 문맥 — 열린 문서가 아니므로 그 몇 칸만 채운다.
     const context = {
       panelId,
@@ -325,6 +361,7 @@ export function OutsideSourcePanel({ panelId, spec }: { panelId: string; spec: O
                   path: spec.path,
                   language: spec.language,
                   ...(spec.worktree !== undefined && { worktree: spec.worktree }),
+                  ...(spec.machine !== undefined && { machine: spec.machine }),
                   services,
                 }),
                 projectId,
@@ -355,6 +392,7 @@ export function OutsideSourcePanel({ panelId, spec }: { panelId: string; spec: O
     spec.path,
     spec.language,
     spec.debug,
+    spec.machine,
     panelId,
     workspace,
     font,

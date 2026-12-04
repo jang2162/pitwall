@@ -117,7 +117,14 @@ export interface NavigationHost {
   /** 외부 소스 탭이 쓸 토큰의 머리 정보(경로 · 출처 서버 · 언어)를 적는다. */
   rememberToken?(
     token: string,
-    meta: { path: string; server: string; language: string | null; worktree?: string },
+    meta: {
+      path: string;
+      server: string;
+      language: string | null;
+      worktree?: string;
+      /** 그 토큰을 준 언어 서버의 머신(V1-05). 없으면 이 머신. */
+      machine?: string;
+    },
   ): void;
   /** 외부 소스 탭이 연 때 읽어 둔 토큰 문서의 글(없으면 `undefined` — 미리보기가 그것을 먼저 쓴다). */
   outsideText?(token: string): string | undefined;
@@ -180,6 +187,8 @@ export function tokenSource(spec: {
   language: string | null;
   /** 그 토큰을 받은 문서의 워크트리(루트 안 위치를 열 때 — 리뷰 L4). */
   worktree?: string;
+  /** 그 토큰을 준 언어 서버의 머신(돌려준 위치는 그 머신의 파일 — V1-05). 없으면 이 머신. */
+  machine?: string;
   services: LspServices;
 }): NavSource {
   const pending = new Map<string, AbortController>();
@@ -202,6 +211,7 @@ export function tokenSource(spec: {
     services,
     path: spec.path,
     ...(spec.worktree !== undefined && { worktree: spec.worktree }),
+    ...(spec.machine !== undefined && { machine: spec.machine }),
     token,
     offers: () => true,
     hover: (offset) =>
@@ -239,6 +249,7 @@ function remember(result: LspLocationsResult, source: NavSource) {
         server: result.server ?? "",
         language: source.language,
         ...(source.worktree !== undefined && { worktree: source.worktree }),
+        ...(source.machine !== undefined && { machine: source.machine }),
       });
 }
 

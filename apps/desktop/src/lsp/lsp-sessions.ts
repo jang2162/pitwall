@@ -93,6 +93,12 @@ export interface LspServices {
   popupActionsLabel?(): string;
   /** 코드 조각(`language` 는 Linguist 이름)의 구문 강조 구간. 없거나 실패면 칠하지 않는다. */
   highlight?(language: string, code: string): Promise<readonly HighlightSpan[]>;
+  /**
+   * 지금 연결에 묶은 길(19-v1-plan V1-05 — 다른 머신의 여러 파일 편집). 돌려준 것의 `call` 은 그 연결이 더는 그 머신의 연결이 아니면
+   * (링크가 새로 붙음 · 그 머신의 프로젝트가 바뀜) 보내지 않고 거절한다 — 편집을 고른 때의 연결 밖으로 쓰기가 새지 않는다. 없으면(창의
+   * 이 머신 길 — 연결이 창과 함께 산다) 이것 그대로다.
+   */
+  pin?(): LspServices;
 }
 
 /** 문서의 능력 칸: 기능 → 그 기능을 맡을 서버와 그 능력. 맡을 서버가 없는 기능은 없다. */

@@ -600,7 +600,7 @@ function runCommand(view: EditorView, list: ListContext, command: unknown, versi
     return;
   }
   // 서버 명령은 M4-12 의 흐름으로 — 그동안 그 서버가 거는 편집이 이 창의 적용기(미리 확인 · 미리보기 · 되돌리기)를 지난다.
-  const win = editWindowOf(list.doc.services);
+  const win = editWindowOf(list.doc);
   if (!win) {
     console.info("[lsp] no edit window here to take the edits of a completion command", name);
     return;

@@ -15,7 +15,7 @@ export const lspEdit: LspEditorFeature = {
   extension: (_context, doc) => [
     // 탭이 보이는 동안 이 창이 서버에 동기화한 문서다.
     ViewPlugin.define(() => {
-      const off = editWindowOf(doc.services)?.register(doc);
+      const off = editWindowOf(doc)?.register(doc);
       return { destroy: () => off?.() };
     }),
     renameInputField,
@@ -25,7 +25,7 @@ export const lspEdit: LspEditorFeature = {
     popupActions.of({
       kinds: ["diagnostic"],
       actions: (popup) => {
-        const win = editWindowOf(doc.services);
+        const win = editWindowOf(doc);
         if (!win || !doc.capabilities.code_action) return [];
         return [
           {

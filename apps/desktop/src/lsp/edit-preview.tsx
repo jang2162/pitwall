@@ -9,6 +9,7 @@ import { unifiedMergeView } from "@codemirror/merge";
 import * as Dialog from "@radix-ui/react-dialog";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
+import { MachineMark } from "../checkout/machine-mark";
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import type { LspEditStrings } from "./edit-strings";
 import type { PreviewFile } from "./workspace-edit";
@@ -105,6 +106,7 @@ function EditPreview({
                     items.current[i] = el;
                   }}
                   data-path={f.path}
+                  {...(f.machine !== undefined && { "data-machine": f.machine })}
                   onClick={() => setPicked(i)}
                   onKeyDown={(e) => {
                     if (e.key === "ArrowDown") pick(Math.min(i + 1, files.length - 1));
@@ -118,6 +120,12 @@ function EditPreview({
                   title={f.path}
                 >
                   <div className="truncate">{baseName(f.path)}</div>
+                  {/* 다른 머신 문서의 편집이면 어느 머신의 파일인지 글로 보인다(19-v1-plan V1-05). */}
+                  {f.machine !== undefined && (
+                    <div className="truncate text-xs" data-testid="lsp-edit-preview-machine">
+                      <MachineMark machine={f.machine} /> {f.path}
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-x-2 text-xs text-ui-muted-foreground">
                     {f.lines > 0 && <span>{T.lines(f.lines)}</span>}
                     {tag(f) !== undefined && <span>{tag(f)}</span>}

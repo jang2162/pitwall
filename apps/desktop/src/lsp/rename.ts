@@ -11,7 +11,7 @@ import { StateEffect, StateField } from "@codemirror/state";
 import { EditorView, showTooltip, type Tooltip } from "@codemirror/view";
 
 import { editorContext } from "../editor/extensions/context";
-import { editsHere, type EditWindow } from "./edit-window";
+import type { EditWindow } from "./edit-window";
 import { indexing } from "./server-progress";
 
 interface RenameInput {
@@ -124,8 +124,6 @@ export async function renameAt(view: EditorView, win: EditWindow): Promise<void>
   const doc = view.state.facet(editorContext)?.lsp;
   // 맡을 서버가 없으면(미신뢰 프로젝트 — 결정 M4-D8 · 서버가 뜨는 중 · rename 을 하지 않는 서버) 조용히 아무것도 하지 않는다.
   if (!doc?.capabilities.rename) return;
-  // 다른 머신 문서의 여러 파일 편집은 받지 않는다 — 서버에 묻기 전에 그만둔다(edit-window.ts `editsHere`).
-  if (!editsHere(doc, win)) return;
   const head = view.state.selection.main.head;
   const text = view.state.doc;
   let prepared;
@@ -178,8 +176,9 @@ export async function renameAt(view: EditorView, win: EditWindow): Promise<void>
     hint: T.renameHint,
   });
   if (name === null || name === "" || name === value) return;
-  // 적용기의 기준(요청 뒤의 `fs.changed` · 동기화한 문서의 버전)은 요청을 보내기 전에 잡는다.
-  const flow = win.applier.begin();
+  // 적용기의 기준(요청 뒤의 `fs.changed` · 동기화한 문서의 버전)은 요청을 보내기 전에 잡는다. 다른 머신 문서면 그 머신의 지금
+  // 연결 · 그 문서의 체크아웃에 묶는다(edit-window.ts `begin` — 이름을 정한 뒤 체크아웃이 바뀌어도 그 연결로만 쓴다).
+  const flow = win.begin(doc);
   let answer;
   try {
     answer = await doc.call("rename", "lsp.rename", (at) => ({

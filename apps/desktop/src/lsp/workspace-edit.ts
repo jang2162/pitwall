@@ -177,6 +177,8 @@ export interface PreviewFile {
   readonly lines: number;
   /** 미저장 편집이 있는 열린 문서라 디스크에 쓰지 않고 에디터에만 넣는다. */
   readonly editorOnly: boolean;
+  /** 다른 머신 문서의 편집이면 그 머신 id(`path` 는 그 머신의 경로다 — edit-window.ts 가 단다). 이 머신이면 없다. */
+  readonly machine?: string;
 }
 
 export interface EditApplierDeps {
@@ -195,9 +197,10 @@ export interface EditOutcome {
   readonly message?: string;
   /**
    * 창이 따로 알리는 까닭: `foreign` — 다른 창이 연 파일이 끼었다(`stale`, `files` 가 그 파일), `ended` — 미리보기를 보는 사이 그
-   * 편집을 건 명령이 끝났다(`cancelled` — 서버에는 이미 `applied: false` 가 갔다).
+   * 편집을 건 명령이 끝났다(`cancelled` — 서버에는 이미 `applied: false` 가 갔다), `machines` — 편집이 두 머신에 걸쳤다(`refused`),
+   * `checkout` — 다른 머신 편집의 파일이 그 문서의 체크아웃 밖이다(`refused`, `files` 가 그 파일 — edit-window.ts 가 판정한다).
    */
-  readonly reason?: "foreign" | "ended";
+  readonly reason?: "foreign" | "ended" | "machines" | "checkout";
   /** `stale` · `refused` 가 걸린 파일. */
   readonly files?: readonly string[];
   /** 디스크에 쓴 파일(파일 연산 포함). */

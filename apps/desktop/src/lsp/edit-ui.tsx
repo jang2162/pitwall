@@ -5,7 +5,8 @@
 //
 // 파일 RPC(`fs.*`)는 창의 Host 연결(`workspace.lsp.services.call`)로, 접근 범위는 편집 흐름을 연 때(`EditFs.pin`) 활성 탭의
 // 워크트리다 — 미리보기 · 쓰기 사이에 다른 워크트리 탭으로 옮겨도 범위가 바뀌지 않는다. 설정 `[lsp] lightbulb`
-// (기본 켬)는 전역 `settings.toml` 에서 읽는다(설정이 다시 읽히면 따라간다).
+// (기본 켬)는 전역 `settings.toml` 에서 읽는다(설정이 다시 읽히면 따라간다). 다른 머신 탭의 편집은 그 머신 연결 · 그 문서의
+// 체크아웃으로 간다(edit-window.ts — 19-v1-plan V1-05).
 
 import type { ConfigView } from "@pitwall/rpc-client";
 import type { Action } from "@pitwall/keymap";
@@ -21,10 +22,10 @@ import { useRpcQuery } from "../rpc/host";
 import { showCodeActions } from "./code-actions";
 import { useEditPreview } from "./edit-preview";
 import type { LspEditStrings } from "./edit-strings";
-import { createEditWindow, type EditWindow } from "./edit-window";
-import type { LspServices } from "./lsp-sessions";
+import { createEditWindow, editFs, type EditWindow } from "./edit-window";
+
+export { editFs };
 import { renameAt } from "./rename";
-import type { EditFs } from "./workspace-edit";
 
 /** 설정 스냅숏의 `[lsp] lightbulb`(없거나 틀리면 켬). */
 export function lightbulbOf(config: ConfigView | undefined): boolean {
@@ -32,28 +33,6 @@ export function lightbulbOf(config: ConfigView | undefined): boolean {
     | { lsp?: { lightbulb?: unknown } }
     | undefined;
   return settings?.lsp?.lightbulb !== false;
-}
-
-/** 창의 Host 연결로 부르는 파일 RPC(접근 범위 = 부를 때의 `worktree()`, `pin()` 은 지금 것에 묶은 것). */
-export function editFs(
-  services: LspServices,
-  projectId: string,
-  worktree: () => string | undefined,
-): EditFs {
-  const scope = () => ({ projectId, worktree: worktree() ?? null });
-  return {
-    stat: (path) => services.call("fs.stat", { ...scope(), path }),
-    read: (path) => services.call("fs.read", { ...scope(), path }),
-    write: (path, content, bom, expectedVersion) =>
-      services.call("fs.write", { ...scope(), path, content, bom, expectedVersion }),
-    create: (path) => services.call("fs.create", { ...scope(), path, kind: "file" }),
-    rename: (from, to) => services.call("fs.rename", { ...scope(), from, to }),
-    trash: (path) => services.call("fs.trash", { ...scope(), paths: [path] }),
-    pin: () => {
-      const fixed = worktree();
-      return editFs(services, projectId, () => fixed);
-    },
-  };
 }
 
 /** rename · 코드 액션 · 되돌리기 액션(키맵 표 시험도 이것을 부른다). */
@@ -95,7 +74,7 @@ export function lspEditActions(deps: {
       id: "lsp.undoLastEdit",
       label: T.undoLast,
       keywords: ["Undo Rename", "Undo Refactoring", "Undo Batch Edit"],
-      enabled: () => deps.window()?.applier.last !== undefined,
+      enabled: () => deps.window()?.last !== undefined,
       run: () => void deps.window()?.undoLast(),
     },
   ];
@@ -124,6 +103,7 @@ export function useLspEditUi(workspace: EditorWorkspace): ReactNode {
       strings: () => latest.current.strings,
       notify: (input) => latest.current.notify(input),
       lightbulb: () => latest.current.lightbulb,
+      route: (machine) => sessions.route(machine),
     });
     win.current = created;
     return () => {

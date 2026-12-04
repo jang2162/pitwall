@@ -29,7 +29,7 @@ import type {
 } from "@pitwall/rpc-client";
 
 import { editorContext } from "../editor/extensions/context";
-import { editsHere, editWindowOf, type EditWindow } from "./edit-window";
+import { editWindowOf, type EditWindow } from "./edit-window";
 import type { LspDocument } from "./lsp-sessions";
 import { closePopup, openPopup } from "./popup";
 
@@ -83,10 +83,9 @@ export async function runCodeAction(
   win: EditWindow,
   item: LspCodeActionItem,
   server: string,
-  flow = win.applier.begin(),
+  flow = win.begin(doc),
 ): Promise<void> {
   const T = win.strings();
-  if (!editsHere(doc, win)) return;
   try {
     const resolved = await doc.request("codeAction.resolve", (at, signal) =>
       doc.services.call(
@@ -167,13 +166,12 @@ export async function showCodeActions(
   const doc = view.state.facet(editorContext)?.lsp;
   // 맡을 서버가 없으면(미신뢰 프로젝트 — 결정 M4-D8 · 서버가 뜨는 중) 조용히 아무것도 하지 않는다.
   if (!doc?.capabilities.code_action) return;
-  // 다른 머신 문서의 여러 파일 편집은 받지 않는다(edit-window.ts `editsHere`).
-  if (!editsHere(doc, win)) return;
   const selection = view.state.selection.main;
   const from = request.from ?? selection.from;
   const to = request.to ?? selection.to;
   const text = view.state.doc;
-  const flow = win.applier.begin();
+  // 다른 머신 문서면 그 머신의 지금 연결 · 그 문서의 체크아웃에 묶는다(edit-window.ts `begin`).
+  const flow = win.begin(doc);
   let list: LspCodeActionList | undefined;
   try {
     list = await doc.call("codeAction", "lsp.codeAction.list", (at) => ({
@@ -256,7 +254,7 @@ export function lightbulb(doc: LspDocument) {
       }
       private async ask() {
         const { view } = this;
-        const win = editWindowOf(doc.services);
+        const win = editWindowOf(doc);
         const show = (line: number | null) => {
           if (view.state.field(lightbulbField) !== line)
             view.dispatch({ effects: setBulb.of(line) });
@@ -302,7 +300,7 @@ export function lightbulb(doc: LspDocument) {
       domEventHandlers: {
         mousedown(view, line) {
           if (view.state.field(lightbulbField) !== line.from) return false;
-          const win = editWindowOf(doc.services);
+          const win = editWindowOf(doc);
           if (win) void showCodeActions(view, win);
           return true;
         },
