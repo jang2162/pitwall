@@ -240,6 +240,11 @@ async function mount() {
     ),
   );
   await vi.waitFor(() => expect(row("editor.font_size")).toBeTruthy());
+  // UI 언어(ko)는 `i18n.get` 응답이 따로 들여온다 — 표가 먼저 그려지면 그 사이는 기본 언어(en)다. 시험이 그 사이에 글을 읽지 않게
+  // 언어가 바뀐 것까지 기다린다(Windows CI 가 en 을 읽었다, run 47308333863).
+  await vi.waitFor(() =>
+    expect(document.querySelector('[data-tab="global"]')?.textContent).toBe(T.tab.global),
+  );
 }
 
 function setValue(input: HTMLInputElement | HTMLSelectElement, value: string) {
