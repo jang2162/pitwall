@@ -991,7 +991,7 @@ async fn big_answer_server(bytes: usize) -> u16 {
 /// 아직 읽지 않았어도) 클라이언트는 답을 모두 받고 EOF 를 본다. RST(`SO_LINGER = 0`)로 닫으면 커널 버퍼의 바이트를 버린다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_forwarded_connection_that_ends_on_its_own_closes_without_losing_bytes() {
-    const ANSWER: usize = 192 * 1024;
+    const ANSWER: usize = 96 * 1024;
     let s = setup();
     let server = big_answer_server(ANSWER).await;
     let _use = s.remote.hold("mini").unwrap();
@@ -1003,7 +1003,13 @@ async fn a_forwarded_connection_that_ends_on_its_own_closes_without_losing_bytes
         .unwrap();
     let port = forward.watch.borrow().clone().unwrap().local_port;
 
-    let mut client = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    // 받기 버퍼를 작게 — 답의 대부분이 이쪽(포워딩이 받은 소켓)의 보내기 버퍼에 남은 채 연결 태스크가 끝나게.
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.set_recv_buffer_size(4 * 1024).unwrap();
+    let mut client = socket
+        .connect(std::net::SocketAddr::from(([127, 0, 0, 1], port)))
+        .await
+        .unwrap();
     client.write_all(b"ask").await.unwrap();
     client.shutdown().await.unwrap();
     // 연결 태스크가 끝날 때까지(가짜 포워더는 끝날 때 바이트를 센다) 읽지 않는다 — 답은 커널 버퍼에 남아 있다.
