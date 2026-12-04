@@ -62,8 +62,13 @@ struct Fake {
     tries_direct: AtomicBool,
 }
 
-/// 가짜 링크의 포워더: 「원격 머신」 이 이 컴퓨터라고 보고 `127.0.0.1:<원격 포트>` 로 곧바로 잇는다.
+/// 가짜 링크의 포워더: 「원격 머신」 이 이 컴퓨터라고 보고 `127.0.0.1:<원격 포트>` 로 곧바로 잇는다. 원격 포트가
+/// [`FILL_PORT`] 면 잇지 않고 받은 소켓의 보내기 버퍼를 꽉 채운 뒤(답이 아직 상대에 닿지 않은 채) 쓰기를 닫고 제 길로 끝난다 —
+/// 쓴 바이트를 `bytes` 에 더한다.
 struct DirectForwarder(Arc<AtomicUsize>);
+
+/// [`DirectForwarder`] 가 보내기 버퍼를 채우고 끝나는 원격 포트.
+pub(crate) const FILL_PORT: u16 = 1;
 
 impl Forwarder for DirectForwarder {
     fn carry(
@@ -74,6 +79,22 @@ impl Forwarder for DirectForwarder {
     ) -> BoxFuture<'static, Result<(), String>> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Box::pin(async move {
+            if to.port == FILL_PORT {
+                use tokio::io::AsyncWriteExt;
+                let chunk = vec![b'x'; 64 * 1024];
+                let mut written = 0u64;
+                loop {
+                    socket.writable().await.map_err(|e| e.to_string())?;
+                    match socket.try_write(&chunk) {
+                        Ok(n) => written += n as u64,
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                        Err(e) => return Err(e.to_string()),
+                    }
+                }
+                socket.shutdown().await.map_err(|e| e.to_string())?;
+                bytes.fetch_add(written, Ordering::SeqCst);
+                return Ok(());
+            }
             let mut remote = tokio::net::TcpStream::connect(("127.0.0.1", to.port))
                 .await
                 .map_err(|e| e.to_string())?;
