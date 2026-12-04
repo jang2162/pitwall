@@ -39,6 +39,8 @@ declare global {
 }
 
 const ROOT = "/work/demo";
+/** 연결 워크트리(활성 체크아웃으로 고른 시험). */
+const WT = "/work/demo-wt";
 
 const host = vi.hoisted(() => ({
   /** 파일 경로 → 내용. */
@@ -158,7 +160,13 @@ vi.mock("../tauri-transport", async () => {
           case "project.get":
             return reply(project);
           case "project.resolve":
-            return reply({ project, root: ROOT, path, worktree: null } satisfies Resolution);
+            // 워크트리 꼭대기를 물으면 그 워크트리(트리의 루트 — project-view.tsx `useTreeRoot`).
+            return reply({
+              project,
+              root: ROOT,
+              path,
+              worktree: path === WT ? { top: WT, root: WT } : null,
+            } satisfies Resolution);
           case "project.trust":
             return reply({
               projectId: "p1",
@@ -221,6 +229,16 @@ vi.mock("../tauri-transport", async () => {
                 highlight: true,
               },
             } satisfies FsRead);
+          }
+          case "fs.write": {
+            const content = params.content as { kind: string; text: string };
+            host.files.set(path, content.text);
+            return reply({
+              path,
+              size: content.text.length,
+              mtimeMs: 2,
+              version: `v-${content.text}`,
+            });
           }
           case "fs.create": {
             if (exists(path)) return conflict(path);
@@ -296,14 +314,16 @@ const native: KeymapNative = {
 
 function disk(files: Record<string, string>) {
   host.files = new Map(Object.entries(files));
-  host.dirs = new Set([ROOT]);
-  for (const f of host.files.keys())
+  host.dirs = new Set([ROOT, WT]);
+  for (const f of host.files.keys()) {
+    const top = f.startsWith(`${WT}/`) ? WT : ROOT;
     for (
       let p = f.slice(0, f.lastIndexOf("/"));
-      p.length > ROOT.length;
+      p.length > top.length;
       p = p.slice(0, p.lastIndexOf("/"))
     )
       host.dirs.add(p);
+  }
 }
 
 let root: Root | undefined;
@@ -342,7 +362,7 @@ afterEach(() => {
 
 const settle = (ms = 20) => act(async () => new Promise((r) => setTimeout(r, ms)));
 
-async function mount() {
+async function mount(top = ROOT) {
   const element = document.createElement("div");
   element.style.width = "1280px";
   element.style.height = "800px";
@@ -362,7 +382,7 @@ async function mount() {
     ),
   );
   await settle();
-  await vi.waitFor(() => expect(row(`${ROOT}/src`)).not.toBeNull());
+  await vi.waitFor(() => expect(row(`${top}/src`)).not.toBeNull());
 }
 
 const tree = () => document.querySelector<HTMLElement>("[role=tree]")!;
@@ -816,3 +836,58 @@ it("imports a Finder drop on a folder row into that folder by the drop's number"
   await settle();
   expect(host.imports).toHaveLength(1);
 });
+
+// 정당한 쓰기 길이 밝히는 체크아웃(19-v1-plan V1-38): Host 는 요청의 `worktree` 가 밝힌 체크아웃에만 쓴다(`pw_fs` 의 쓰기 범위 —
+// 워크트리면 그 워크트리만, 없으면 메인 체크아웃에서 그 안의 연결 워크트리를 뺀 범위). 탐색기의 만들기 · 이름 바꾸기 · 복사 · 지우기와
+// 그 트리에서 연 문서의 저장이 트리가 보이는 체크아웃을 싣는지 본다 — 다른 체크아웃을 실으면 Host 가 거절해 그 길이 깨진다.
+it.each([
+  ["the active worktree", WT, WT],
+  ["the main checkout", ROOT, null],
+] as const)(
+  "writes from the tree and the editor name the checkout the tree shows: %s",
+  async (_, top, worktree) => {
+    disk({
+      [`${top}/src/lib.rs`]: "pub fn lib() {}",
+      [`${top}/src/main.rs`]: "fn main() {}",
+      [`${top}/other/keep.rs`]: "// keep",
+    });
+    host.calls = [];
+    activeWorktreeStore.setState({ top: worktree ?? undefined });
+    resetWindowFileTree();
+    await mount(top);
+    await mouse(row(`${top}/src`)!, "contextmenu");
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      (e) => e.textContent === "새 파일…",
+    )!;
+    await mouse(item, "click");
+    await answerName("new.rs");
+    await vi.waitFor(() => expect(row(`${top}/src/new.rs`)).not.toBeNull());
+    await drag(`${top}/src/new.rs`, `${top}/other`, true);
+    await vi.waitFor(() => expect(host.files.has(`${top}/other/new.rs`)).toBe(true));
+    await selectRow(`${top}/src/main.rs`);
+    await pressInTree({ key: "F6", code: "F6", shiftKey: true });
+    await answerName("renamed.rs");
+    await vi.waitFor(() => expect(host.files.has(`${top}/src/renamed.rs`)).toBe(true));
+    await selectRow(`${top}/src/renamed.rs`);
+    await pressInTree({ key: "Backspace", code: "Backspace" });
+    await answerConfirm("휴지통으로 옮기기");
+    await vi.waitFor(() => expect(host.files.has(`${top}/src/renamed.rs`)).toBe(false));
+    await openPinned(`${top}/src/lib.rs`);
+    await typeInEditor("// saved\n");
+    await act(async () => editorView().contentDOM.focus());
+    await press(editorView().contentDOM, { code: "KeyS", key: "s", metaKey: true });
+    await vi.waitFor(() =>
+      expect(host.files.get(`${top}/src/lib.rs`)).toBe("// saved\npub fn lib() {}"),
+    );
+
+    const writes = host.calls.filter((c) =>
+      ["fs.create", "fs.rename", "fs.copy", "fs.trash", "fs.write"].includes(c.method),
+    );
+    expect(new Set(writes.map((c) => c.method))).toEqual(
+      new Set(["fs.create", "fs.rename", "fs.copy", "fs.trash", "fs.write"]),
+    );
+    for (const call of writes)
+      expect(call.params, call.method).toMatchObject({ projectId: "p1", worktree });
+  },
+  20_000,
+);
