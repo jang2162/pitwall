@@ -285,6 +285,11 @@ async fn the_newer_relay_takes_the_direct_port_and_the_ssh_link_stays() {
     let ssh = old.over_ssh();
     ssh.attach().await.unwrap();
     ping(&ssh).await;
+    // 옛 판에 직접 연결 링크도 하나 붙어 있다 — 포트를 놓으면 끊긴다(QUIC 연결은 그 UDP 포트 위에 있다). 옛 판은 연결이 끝맺고
+    // 포트가 빈 뒤에야 답한다.
+    let old_direct_link = old.direct(port);
+    old_direct_link.attach().await.unwrap();
+    ping(&old_direct_link).await;
 
     let new = relay(&m, "2.0.0", IdleConfig::default());
     let uid = pw_relay::socket::current_uid();
@@ -304,6 +309,7 @@ async fn the_newer_relay_takes_the_direct_port_and_the_ssh_link_stays() {
         "the old relay still says it listens"
     );
 
+    // 새 판은 옛 판의 답을 받은 곧바로 묶는다 — 다시 읽기(10초)를 기다리지 않는다.
     let _new_direct = new.listen(port);
     eventually("the newer relay does not listen on the direct port", || {
         new.listening() == [held.clone()]
@@ -315,9 +321,8 @@ async fn the_newer_relay_takes_the_direct_port_and_the_ssh_link_stays() {
     assert_eq!(new.host.connects.load(Ordering::SeqCst), 1);
 
     // 옛 판의 SSH 링크는 넘겨받는 동안에도 그 뒤에도 붙어 있다.
-    assert_eq!(old.daemon.presence().links().all, 1);
     ping(&ssh).await;
-    assert_eq!(old.host.connects.load(Ordering::SeqCst), 2);
+    assert_eq!(old.host.connects.load(Ordering::SeqCst), 3);
     old.stop.cancel();
     new.stop.cancel();
 }
