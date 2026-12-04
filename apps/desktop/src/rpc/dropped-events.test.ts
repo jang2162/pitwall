@@ -62,6 +62,8 @@ describe("events.dropped in the window", () => {
     const { client, dropped, calls } = fakeSubscriber({ "task.list": [] });
     const stop = connectTasks(client, createTaskStore(), "p1", () => {});
     await vi.waitFor(() => expect(calls).toEqual(["task.list"]));
+    // Host 범위와 프로젝트 범위 구독 둘 다.
+    expect(dropped).toHaveLength(2);
     dropped[0]!(NOTICE);
     await vi.waitFor(() => expect(calls).toEqual(["task.list", "task.list"]));
     stop();
