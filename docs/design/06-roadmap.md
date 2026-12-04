@@ -94,7 +94,7 @@ LSP · 편집 행 여섯(15-m4-plan.md 결정 M4-D19 — 2026-11-02, 사용자)�
 | D24 | 이름 | **Pitwall** 확정 (CLI `pitwall`) | — |
 | D25 | M0 진행 | 작업 분할 문서화 (11-m0-plan) | 11 |
 | D26 | 런타임 환경 | **런타임 제공자 추상**: mise 우선 지원(필수 아님) → direnv/asdf → 로그인 셸 → 수동. Pitwall은 런타임을 직접 설치 · 관리하지 않음. 신뢰된 프로젝트에서만 실행. M1(터미널)부터 적용, mise tasks는 M6. Pitwall 저장소도 `mise.toml`로 도구 버전 고정 | 03 §5-1, F14, 11 M0-01 |
-| D27 | 파일 위치 | **XDG 규칙** (macOS 포함): `$CONFIG`(사람이 편집하는 TOML만, dotfiles 동기화 가능) · `$DATA` · `$STATE` · `$CACHE`, Windows는 표준 폴더 대응, `PITWALL_*_DIR` 덮어쓰기 | 03 §5-0 |
+| D27 | 파일 위치 | **XDG 규칙** (macOS 포함): `$CONFIG`(사람이 편집하는 TOML만, dotfiles 동기화 가능 — 기기 간 동기화의 두 길 가운데 하나, 다른 길은 앱 동기화 D89 이고 둘을 함께 켜지 않는다) · `$DATA` · `$STATE` · `$CACHE`, Windows는 표준 폴더 대응, `PITWALL_*_DIR` 덮어쓰기 | 03 §5-0 |
 | D28 | 언어 판별 | **GitHub Linguist** 데이터 내장 + `.gitattributes` linguist 속성 + 모드라인. 벤더/생성 파일 판별로 트리 · 검색 · diff 처리 | 07 §4.3 |
 | D29 | LSP/DAP 설치 | **Mason registry**를 데이터로 사용, 설치기는 자체 구현(github · generic · npm · pypi · openvsx 우선). 툴체인은 런타임 제공자에서, 라이선스 표시 후 설치 | 07 §4.4 |
 | D30 | 구문 강조 | **코어 tree-sitter + 내장 언어는 네이티브 문법 링크**, UI 는 화면 범위의 캡처 구간을 CodeMirror decoration 으로 그린다(Lezer 문법 안 씀). 처음에는 WASM 문법(wasmtime)으로 정하고 release 번들 +25 MB 또는 유휴 메모리 +50 MB 를 넘으면 네이티브로 되돌리기로 했는데, M1-10 에서 WASM 문법의 유휴 메모리가 5개 언어를 연 상태로 +63.5 MB 라 되돌렸다(2026-10-21). 문법 WASM 은 외부 확장(M8)용으로 남는다 | 02 §1, 12 §4 M1-D2 |
