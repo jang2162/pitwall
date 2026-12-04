@@ -160,32 +160,71 @@ export function insideCheckout(root: string, path: string): boolean {
   return p === r || p.startsWith(`${r}/`);
 }
 
-/** 체크아웃 밖 경로를 부르지 않는 파일 RPC(다른 머신 문서의 흐름 — `fs.stat` 이 준 실제 경로도 여기서 다시 본다). */
-function checkoutFs(fs: EditFs, root: string): EditFs {
-  const guard = (...paths: string[]) => {
-    const out = paths.find((p) => !insideCheckout(root, p));
+/**
+ * 한 체크아웃의 범위: 꼭대기(`root`) 아래이되 그 안에 든 다른 체크아웃(`others` — 메인 체크아웃 안의 연결 워크트리)은 밖이다.
+ * Host 의 쓰기 루트는 워크트리 문서여도 프로젝트 등록 루트(메인 체크아웃)를 함께 받고, 메인 체크아웃 문서면 그 아래 워크트리를
+ * 빼지 않는다(crates/pw-fs `roots`) — 체크아웃 판정은 여기서만 한다.
+ */
+export interface CheckoutScope {
+  readonly root: string;
+  readonly others: readonly string[];
+}
+
+/** `path` 가 그 체크아웃 안인가. */
+export function inCheckout(scope: CheckoutScope, path: string): boolean {
+  return insideCheckout(scope.root, path) && !scope.others.some((o) => insideCheckout(o, path));
+}
+
+/** 다른 머신 문서의 체크아웃(그 머신 연결로 묻는다 — 흐름마다 한 번). 워크트리 문서면 그 꼭대기, 메인 체크아웃이면 프로젝트의 주
+ *  루트에서 그 아래 연결 워크트리를 뺀 것. 알 수 없으면 거절한다(실패한 약속). */
+function remoteCheckout(
+  services: Pick<LspServices, "call">,
+  projectId: string,
+  worktree: string | undefined,
+): () => Promise<CheckoutScope> {
+  let known: Promise<CheckoutScope> | undefined;
+  const ask = async (): Promise<CheckoutScope> => {
+    if (worktree !== undefined) return { root: worktree, others: [] };
+    const project = await services.call("project.get", { id: projectId });
+    const root = project.roots[0];
+    if (root === undefined) throw new Error("the project has no root");
+    const trees = await services.call("git.worktrees", { projectId, worktree: null });
+    const others = trees.worktrees
+      .filter((t) => !t.main && insideCheckout(root, t.path))
+      .map((t) => t.path);
+    return { root, others };
+  };
+  return () => (known ??= ask());
+}
+
+/** 체크아웃 밖 경로를 부르지 않는 파일 RPC(다른 머신 문서의 흐름 — `fs.stat` 이 준 실제 경로도 여기서 다시 본다. 부모 폴더의
+ *  `fs.stat` 이 체크아웃 안 심볼릭 링크 폴더 아래 새 파일 · 이름 바꾸기 대상을 막는 자리다). */
+function checkoutFs(fs: EditFs, scope: () => Promise<CheckoutScope>): EditFs {
+  const guard = async (...paths: string[]) => {
+    const at = await scope();
+    const out = paths.find((p) => !inCheckout(at, p));
     if (out !== undefined)
       throw new RpcCallError({
         code: ERROR_CODE.PERMISSION_DENIED,
-        message: `${out} is outside the checkout ${root}`,
+        message: `${out} is outside the checkout ${at.root}`,
       });
   };
   return {
     stat: async (path) => {
-      guard(path);
+      await guard(path);
       const s = await fs.stat(path);
-      guard(s.path);
+      await guard(s.path);
       return s;
     },
-    read: async (path) => (guard(path), fs.read(path)),
+    read: async (path) => (await guard(path), fs.read(path)),
     write: async (path, content, bom, expected) => (
-      guard(path),
+      await guard(path),
       fs.write(path, content, bom, expected)
     ),
-    create: async (path) => (guard(path), fs.create(path)),
-    rename: async (from, to) => (guard(from, to), fs.rename(from, to)),
-    trash: async (path) => (guard(path), fs.trash(path)),
-    pin: () => checkoutFs(fs.pin?.() ?? fs, root),
+    create: async (path) => (await guard(path), fs.create(path)),
+    rename: async (from, to) => (await guard(from, to), fs.rename(from, to)),
+    trash: async (path) => (await guard(path), fs.trash(path)),
+    pin: () => checkoutFs(fs.pin?.() ?? fs, scope),
   };
 }
 
@@ -224,18 +263,22 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
   let lastNotice: NotificationHandle | undefined;
 
   /** 그 길의 편집 흐름: 두 머신에 걸치거나 체크아웃 밖이면 쓰기 전에(아무것도 읽지 않고) 거절한다. */
-  const guarded = (lane: Lane, inner: EditFlow, root: string | undefined): EditFlow => {
+  const guarded = (
+    lane: Lane,
+    inner: EditFlow,
+    scope: (() => Promise<CheckoutScope>) | undefined,
+    /** 고른 때의 연결이 아직 그 머신의 연결인가(다른 머신 길). 없으면 늘 참. */
+    current?: () => boolean,
+  ): EditFlow => {
     const flow: EditFlow = {
       fs: inner.fs,
       apply: async (edit, options) => {
         const machines = new Set<string>();
-        const outside: string[] = [];
         const changes = edit.changes.map((change): LspFileChange => {
           const local = (path: string) => {
-            const at = machinePath(path, lane.machine);
-            machines.add(at.machine);
-            if (root !== undefined && !insideCheckout(root, at.path)) outside.push(at.path);
-            return at.path;
+            const here = machinePath(path, lane.machine);
+            machines.add(here.machine);
+            return here.path;
           };
           return change.kind === "rename"
             ? { ...change, from: local(change.from), to: local(change.to) }
@@ -248,20 +291,48 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
             `the edit spans more than one machine (${[lane.machine, ...others].join(", ")})`,
             edit.changes.flatMap(changePaths),
           );
-        if (outside.length > 0)
-          return refusedBy(
-            "checkout",
-            `outside the checkout ${root}: ${outside.join(", ")}`,
-            outside,
-          );
-        return inner.apply({ ...edit, changes }, options);
+        if (scope) {
+          let at: CheckoutScope;
+          try {
+            at = await scope();
+          } catch (e) {
+            const message = e instanceof Error ? e.message : String(e);
+            return refusedBy("checkout", `cannot tell that document's checkout: ${message}`, []);
+          }
+          const outside = changes.flatMap(changePaths).filter((p) => !inCheckout(at, p));
+          if (outside.length > 0)
+            return refusedBy(
+              "checkout",
+              `outside the checkout ${at.root}: ${outside.join(", ")}`,
+              outside,
+            );
+        }
+        if (!current) return inner.apply({ ...edit, changes }, options);
+        // 미리보기를 보는 사이 그 머신의 연결이 바뀌었으면 쓰기 직전에 그만둔다 — 열린 문서(문서 모델의 저장)는 고른 연결을 지나지
+        // 않으므로, 여기서 멈추지 않으면 열린 문서만 쓰이고 닫힌 파일은 거절되는 반쪽 적용이 남는다.
+        const outcome = await inner.apply(
+          { ...edit, changes },
+          { ...options, wanted: () => current() && (options?.wanted?.() ?? true) },
+        );
+        if (outcome.kind === "cancelled" && outcome.reason === "ended" && !current()) {
+          const { reason: _ended, ...rest } = outcome;
+          return {
+            ...rest,
+            kind: "refused",
+            message: "the connection to that machine changed after the edit was chosen",
+          };
+        }
+        return outcome;
       },
     };
-    roots.set(flow, root);
+    scopes.set(flow, { scope, current });
     return flow;
   };
   /** 흐름 → 그 흐름의 체크아웃(다른 머신 길) — 이어 여는 흐름이 같은 판정을 잇는다. */
-  const roots = new WeakMap<EditFlow, string | undefined>();
+  const scopes = new WeakMap<
+    EditFlow,
+    { scope: (() => Promise<CheckoutScope>) | undefined; current: (() => boolean) | undefined }
+  >();
 
   const laneOf = (doc: Pick<LspDocument, "services" | "machine">): Lane => {
     const services = doc.services === deps.services ? deps.services : doc.services;
@@ -319,7 +390,8 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
       applier,
       docs,
       flows,
-      resume: (flow) => guarded(lane, applier.begin(flow.fs), roots.get(flow)),
+      resume: (flow) =>
+        guarded(lane, applier.begin(flow.fs), scopes.get(flow)?.scope, scopes.get(flow)?.current),
       dispose: () => {
         unsubscribe();
         unrecord();
@@ -408,7 +480,10 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
           deps.notify({
             level: "error",
             title: T.outsideCheckout,
-            body: (outcome.files ?? []).join("\n"),
+            body:
+              outcome.files && outcome.files.length > 0
+                ? outcome.files.join("\n")
+                : (outcome.message ?? ""),
           });
           return;
         }
@@ -462,11 +537,15 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
       // 고른 때의 그 머신 연결 · 그 문서의 프로젝트 · 체크아웃에 묶는다.
       const services = doc.services.pin?.() ?? doc.services;
       const fs = editFs(services, doc.projectId, () => doc.worktree);
-      const root = doc.worktree;
+      // 그 문서의 체크아웃(워크트리면 그 꼭대기, 메인 체크아웃이면 주 루트 − 그 아래 워크트리)에 묶는다 — Host 의 루트만으로
+      // 지키지 않는다(워크트리 문서에도 메인 체크아웃을, 메인 체크아웃 문서에도 그 아래 워크트리를 받는다).
+      const scope = remoteCheckout(services, doc.projectId, doc.worktree);
+      const current = services.current;
       return guarded(
         lane,
-        lane.applier.begin(root === undefined ? fs.pin!() : checkoutFs(fs, root).pin!()),
-        root,
+        lane.applier.begin(checkoutFs(fs, scope).pin!()),
+        scope,
+        current && (() => current()),
       );
     },
     report,

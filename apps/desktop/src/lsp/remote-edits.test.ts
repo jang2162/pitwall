@@ -41,7 +41,19 @@ const B = `${WT}/src/b.rs`;
 const MAIN_B = "/work/demo/src/b.rs";
 /** 체크아웃 안의 심볼릭 링크 — 실제 경로는 `MAIN_B`. */
 const LINK = `${WT}/src/link.rs`;
-const FILES = { [A]: "fn old() {}", [B]: "old();", [MAIN_B]: "old();" };
+/** 체크아웃 안의 심볼릭 링크 폴더 — 실제 경로는 그 머신 메인 체크아웃의 `src`. */
+const LINKDIR = `${WT}/src/linkdir`;
+/** 그 머신 메인 체크아웃 문서와, 메인 체크아웃 안에 든 연결 워크트리의 파일(메인 체크아웃 문서에는 밖이다). */
+const MAIN_A = "/work/demo/src/a.rs";
+const NESTED = "/work/demo/.worktrees/x";
+const NESTED_B = `${NESTED}/src/b.rs`;
+const FILES = {
+  [A]: "fn old() {}",
+  [B]: "old();",
+  [MAIN_A]: "fn old() {}",
+  [MAIN_B]: "old();",
+  [NESTED_B]: "old();",
+};
 const CAP = { server: "rust-analyzer", options: true, optionsTruncated: false };
 const settle = async (n = 4) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
@@ -111,8 +123,9 @@ async function setup() {
       call: async (method: string, params: Record<string, unknown>) => {
         sent.push({ conn, method, params });
         // 체크아웃 안의 심볼릭 링크가 그 머신의 메인 체크아웃 파일로 풀린다(실제 경로가 밖).
-        if (method === "fs.stat" && params["path"] === LINK)
-          return { ...(await miniDisk.fs.stat(MAIN_B)), path: MAIN_B };
+        const link = { [LINK]: MAIN_B, [LINKDIR]: "/work/demo/src" }[params["path"] as string];
+        if (method === "fs.stat" && link !== undefined)
+          return { ...(await miniDisk.fs.stat(link)), path: link };
         if (method.startsWith("fs.")) return fsCall(miniDisk, method, params as never);
         const doc = method.match(/^lsp\.document\.(open|change|save|close|capabilities)$/)?.[1];
         if (doc)
@@ -135,10 +148,12 @@ async function setup() {
     store.setState({ seq: store.getState().seq + 1 });
   };
   connect("mini-1");
+  /** 그 머신 연결이 보는 프로젝트(같은 연결에서 바뀌는 경우 — `pin` 의 프로젝트 판정). */
+  let projectId = "r1";
   const hosts: MachineHosts = {
     store,
     connection: (machine) =>
-      machine === MINI ? { client, projectId: "r1" } : { client: undefined, projectId: undefined },
+      machine === MINI ? { client, projectId } : { client: undefined, projectId: undefined },
     client: async () => ({ client: client!, projectId: "r1" }),
   };
 
@@ -176,7 +191,11 @@ async function setup() {
   const sessions = createLspSessions({
     source: here.source,
     services: here.services,
-    documents: fakeLspDocuments({ [qualify(MINI, A)]: FILES[A], [A]: FILES[A] }),
+    documents: fakeLspDocuments({
+      [qualify(MINI, A)]: FILES[A],
+      [qualify(MINI, MAIN_A)]: FILES[MAIN_A],
+      [A]: FILES[A],
+    }),
     projectId: "p1",
     machine: machineLspRoutes(() => hosts, {}),
   });
@@ -200,12 +219,15 @@ async function setup() {
         ? key
         : (m?: unknown) => `${String(key)}:${String(m)}`,
   });
+  /** 미리보기가 떠 있는 동안 할 일. */
+  let onPreview: (() => void) | undefined;
   const win = createEditWindow({
     services: here.services,
     fs: editFs(here.services, "p1", () => undefined),
     workspace: { documents, moved: vi.fn(), deleted: vi.fn() },
     preview: async (files) => {
       previews.push(files);
+      onPreview?.();
       return true;
     },
     strings: () => strings as never,
@@ -229,6 +251,13 @@ async function setup() {
     hereWrites,
     connect,
     handle,
+    set projectId(next: string) {
+      projectId = next;
+      store.setState({ seq: store.getState().seq + 1 });
+    },
+    set onPreview(hook: (() => void) | undefined) {
+      onPreview = hook;
+    },
     emit: (topic: string, payload: unknown) => {
       for (const l of listeners)
         if (l.topics.includes(topic))
@@ -364,6 +393,137 @@ describe("a multi-file edit of another machine's document", () => {
     expect(fx.sent.some((s) => s.method === "fs.read" && s.params["path"] === MAIN_B)).toBe(false);
     expect([fx.miniDisk.text(B), fx.miniDisk.text(MAIN_B)]).toEqual([FILES[B], FILES[MAIN_B]]);
     expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("refuses a new file or a rename target under a link folder that leads outside the checkout", async () => {
+    const fx = await setup();
+    // 글자 경로는 체크아웃 안이다 — 부모 폴더의 `fs.stat` 이 준 실제 경로만 밖을 드러낸다.
+    fx.handle("lsp.codeAction.resolve", async () => ({
+      edit: {
+        changes: [
+          { kind: "create", path: `${LINKDIR}/new.rs`, overwrite: false, ignoreIfExists: false },
+        ],
+      },
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(fx.remote, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    fx.handle("lsp.codeAction.resolve", async () => ({
+      edit: {
+        changes: [
+          {
+            kind: "rename",
+            from: B,
+            to: `${LINKDIR}/b2.rs`,
+            overwrite: false,
+            ignoreIfExists: false,
+          },
+        ],
+      },
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(fx.remote, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.writes("mini-1")).toEqual([]);
+    expect(fx.miniDisk.has("/work/demo/src/new.rs")).toBe(false);
+    expect(fx.miniDisk.has(B)).toBe(true);
+    expect(fx.hereWrites()).toEqual([]);
+    expect(fx.notify.mock.calls.filter(([n]) => n.level === "error")).toHaveLength(2);
+  });
+
+  it("holds a main-checkout document to its checkout — not the worktree inside it, not the Host roots", async () => {
+    const fx = await setup();
+    fx.handle("project.get", async () => ({ id: "r1", roots: ["/work/demo"] }));
+    fx.handle("git.worktrees", async () => ({
+      workTree: "/work/demo",
+      worktrees: [
+        { path: "/work/demo", main: true },
+        { path: NESTED, main: false },
+        { path: WT, main: false },
+      ],
+    }));
+    const main = fx.sessions.acquire(
+      qualify(MINI, MAIN_A),
+      "Rust",
+      checkoutKey({ machine: MINI }),
+    ).document;
+    await settle();
+    fx.handle("lsp.codeAction.resolve", async () => ({
+      edit: renameEdit(MAIN_B, NESTED_B),
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(main, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ level: "error", title: "outsideCheckout", body: NESTED_B }),
+    );
+    expect(fx.writes("mini-1")).toEqual([]);
+    expect([fx.miniDisk.text(MAIN_B), fx.miniDisk.text(NESTED_B)]).toEqual([
+      FILES[MAIN_B],
+      FILES[NESTED_B],
+    ]);
+    // 대조: 그 체크아웃 안만 바꾸면 그 머신 연결로 쓴다(메인 체크아웃 범위 — 워크트리 없이).
+    fx.handle("lsp.codeAction.resolve", async () => ({
+      edit: renameEdit(MAIN_B),
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(main, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.miniDisk.text(MAIN_B)).toBe("neo();");
+    expect(fx.writes("mini-1")[0]!.params).toMatchObject({ projectId: "r1", worktree: null });
+    expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("writes nothing when that machine's connection moves to another project — after the choice, or before it and back", async () => {
+    const fx = await setup();
+    let answer!: (value: unknown) => void;
+    fx.handle("lsp.codeAction.resolve", () => new Promise((resolve) => (answer = resolve)));
+    // 고른 뒤 같은 연결이 다른 프로젝트를 보게 됐다.
+    const first = runCodeAction(
+      fx.remote,
+      fx.win,
+      { title: "fix", raw: {} } as never,
+      "rust-analyzer",
+    );
+    await settle();
+    fx.projectId = "r2";
+    answer({ edit: renameEdit(B), command: null, staleVersion: false });
+    await first;
+    // 고를 때 이미 다른 프로젝트였다가, 답이 오기 전에 돌아왔다.
+    const second = runCodeAction(
+      fx.remote,
+      fx.win,
+      { title: "fix", raw: {} } as never,
+      "rust-analyzer",
+    );
+    await settle();
+    fx.projectId = "r1";
+    answer({ edit: renameEdit(B), command: null, staleVersion: false });
+    await second;
+    expect(fx.writes("mini-1")).toEqual([]);
+    expect(fx.miniDisk.text(B)).toBe(FILES[B]);
+    expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("leaves no half-applied edit when that machine reconnects while the preview is open", async () => {
+    const fx = await setup();
+    fx.handle("lsp.rename.prepare", prepared);
+    fx.handle("lsp.rename", async () => ({
+      server: "rust-analyzer",
+      edit: renameEdit(A, B),
+      staleVersion: false,
+    }));
+    // 열린 문서(A — 문서 모델로 저장)와 닫힌 파일(B — 고른 연결의 `fs.write`)이 함께 바뀌는 편집.
+    fx.onPreview = () => fx.connect("mini-2");
+    await rename(fx.remote, fx.win, "neo");
+    expect(fx.previews).toHaveLength(1);
+    const open = fx.documents.get(qualify(MINI, A));
+    expect(open?.status === "text" && open.live.text.toString()).toBe(FILES[A]);
+    expect([fx.miniDisk.text(A), fx.miniDisk.text(B)]).toEqual([FILES[A], FILES[B]]);
+    expect([...fx.writes("mini-1"), ...fx.writes("mini-2")]).toEqual([]);
+    expect(fx.hereWrites()).toEqual([]);
+    expect(fx.notify).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
+    expect(fx.win.last).toBeUndefined();
   });
 
   it("keeps the connection chosen with the edit: a new connection to that machine before the answer gets no write, nor does this machine", async () => {

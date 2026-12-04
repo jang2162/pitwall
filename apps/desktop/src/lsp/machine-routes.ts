@@ -67,11 +67,15 @@ export function machineLspRoutes(
       pin: () => {
         const held = hosts()?.connection(machine);
         const client = held?.projectId === projectId ? held.client : undefined;
+        const current = () => {
+          const now = hosts()?.connection(machine);
+          return client !== undefined && now?.client === client && now.projectId === projectId;
+        };
         return {
           ...services,
+          current,
           call: async (method, params, options) => {
-            const now = hosts()?.connection(machine);
-            if (!client || now?.client !== client || now.projectId !== projectId)
+            if (!client || !current())
               throw new RpcCallError({
                 code: ERROR_CODE.CANCELLED,
                 message: "the connection to that machine changed after the edit was chosen",
