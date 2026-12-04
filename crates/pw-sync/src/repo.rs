@@ -876,7 +876,10 @@ mod tests {
         ] {
             assert!(check_url(bad, false).is_err(), "{bad}");
         }
-        assert!(check_url("/tmp/r.git", true).is_ok());
+        // 이 OS 의 절대 경로로 본다 — Windows 에서 `/tmp/r.git` 은 드라이브가 없어 절대 경로가 아니다(CI run 47308333863).
+        let local = std::env::temp_dir().join("r.git");
+        let local = local.to_str().unwrap();
+        assert!(check_url(local, true).is_ok(), "{local}");
         assert!(check_url("file:///tmp/r.git", true).is_ok());
     }
 }
