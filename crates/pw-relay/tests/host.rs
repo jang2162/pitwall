@@ -100,7 +100,7 @@ async fn project_create_registers_only_inside_the_roots() {
 }
 
 /// Relay 의 메서드 목록은 Desktop 의 목록(`pw-host` 의 `methods.snapshot` — 이름 · 종류 · 등급 · role)에서 Desktop 전용 갈래만 뺀
-/// 것이다(`bundle.*` · `openWith.*` · `cli.*` — `pw_host::RELAY_EXCLUDED_PREFIXES`). 그래서 `relay.toml` 을 쓰는 RPC 가 없다(18-m7-plan M7-04 시험 ② · 메인 판정 M7-P5): Relay 전용 메서드는 `secret.*`(붙은 Desktop 에 비밀을 청하는 역요청 — M7-12)와 기기 관리 `relay.*`(owner 기기만 — M7-23)뿐이고, Desktop 의
+/// 것이다(`bundle.*` · `openWith.*` · `cli.*` · `sync.*` 등 — `pw_host::RELAY_EXCLUDED_PREFIXES`). 그래서 `relay.toml` 을 쓰는 RPC 가 없다(18-m7-plan M7-04 시험 ② · 메인 판정 M7-P5): Relay 전용 메서드는 `secret.*`(붙은 Desktop 에 비밀을 청하는 역요청 — M7-12)와 기기 관리 `relay.*`(owner 기기만 — M7-23)뿐이고, Desktop 의
 /// 설정 쓰기(`mcp.settings.set` 등)는 `settings.toml` · 프로젝트 파일만 쓴다. 메서드가 늘면 스냅숏을 다시 써야 해 리뷰에 걸린다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_relay_methods_are_the_desktop_methods_without_desktop_only_ones() {
@@ -126,11 +126,18 @@ async fn the_relay_methods_are_the_desktop_methods_without_desktop_only_ones() {
         })
         .map(str::to_owned)
         .collect();
-    // 빼는 갈래는 이 다섯이고(`remote.` — M7-08, `mcp.clients.` — 19-v1-plan V1-23), 다섯 다 Desktop 목록에 있다(이름이 바뀌어
-    // 아무것도 빼지 않게 되면 실패한다).
+    // 빼는 갈래는 이 여섯이고(`remote.` — M7-08, `mcp.clients.` — 19-v1-plan V1-23, `sync.` — V1-29), 여섯 다 Desktop 목록에
+    // 있다(이름이 바뀌어 아무것도 빼지 않게 되면 실패한다).
     assert_eq!(
         pw_host::RELAY_EXCLUDED_PREFIXES,
-        ["bundle.", "cli.", "mcp.clients.", "openWith.", "remote."]
+        [
+            "bundle.",
+            "cli.",
+            "mcp.clients.",
+            "openWith.",
+            "remote.",
+            "sync."
+        ]
     );
     for prefix in pw_host::RELAY_EXCLUDED_PREFIXES {
         assert!(snapshot.lines().any(|l| l.starts_with(prefix)), "{prefix}");
