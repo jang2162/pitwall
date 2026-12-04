@@ -38,6 +38,13 @@ const host = vi.hoisted(() => ({
   /** 다음 `sync.run` 들이 차례로 돌려줄 결과. 비면 맞춘 결과. */
   runs: [] as import("@pitwall/rpc-client").SyncReport[],
   review: [] as import("@pitwall/rpc-client").SyncReviewItem[],
+  /**
+   * 첫 동기화를 흉내 낼 때 켠다: 기준이 없는 동안 `first` 도 `resolutions` 도 없는 `sync.run` 은 `firstSyncChoice` 로 멈춘다
+   * (엔진 계약 — 리뷰 B1: 기준 없는 해소는 `first` 없이 와도 합치기로 읽는다).
+   */
+  firstPending: false,
+  /** 다음 받기 · 버리기 결과의 빠진 비밀 수. */
+  dropped: 0,
   /** 가짜 파일(키 → 값 글): `sync.run` 의 고르기를 놓는다. */
   file: {} as Record<string, string | null>,
   calls: [] as { method: string; params: unknown }[],
@@ -88,8 +95,13 @@ vi.mock("../tauri-transport", async () => {
           }
           case "sync.run": {
             const p = m.params as SyncRunParams;
+            if (host.firstPending && !p.first && (p.resolutions ?? []).length === 0) {
+              return reply(firstAsk());
+            }
             for (const r of p.resolutions ?? []) host.file[r.key] = r[r.pick];
-            return reply(host.runs.shift() ?? synced());
+            const result = host.runs.shift() ?? synced();
+            if (result.outcome === "synced") host.firstPending = false;
+            return reply(result);
           }
           case "sync.review.list":
             return reply(host.review);
@@ -98,7 +110,12 @@ vi.mock("../tauri-transport", async () => {
             const ids = (m.params as { ids: string[] | null }).ids;
             const done = host.review.filter((r) => ids === null || ids.includes(r.id));
             host.review = host.review.filter((r) => !done.includes(r));
-            return reply({ done: done.map((r) => r.id), failed: [], remaining: host.review });
+            return reply({
+              done: done.map((r) => r.id),
+              failed: [],
+              remaining: host.review,
+              secretsDropped: host.dropped,
+            });
           }
           case "events.subscribe":
             return reply({ subscriptionId: next++ });
@@ -145,6 +162,12 @@ function report(over: Partial<SyncReport> = {}): SyncReport {
 }
 
 const synced = () => report({ written: ["settings.toml"] });
+const firstAsk = () =>
+  report({
+    outcome: "failed",
+    commit: null,
+    error: { reason: "firstSyncChoice", message: "both hold settings" },
+  });
 
 const CONFLICTS: SyncConflict[] = [
   {
@@ -175,6 +198,7 @@ const REVIEW: SyncReviewItem[] = [
     from: "desktop",
     at: AT,
     changed: true,
+    secretsDropped: 0,
   },
   {
     id: "projects/p/run/dev.toml",
@@ -185,6 +209,7 @@ const REVIEW: SyncReviewItem[] = [
     from: null,
     at: AT,
     changed: false,
+    secretsDropped: 2,
   },
 ];
 
@@ -206,6 +231,8 @@ beforeEach(() => {
   host.runs = [];
   host.review = [];
   host.file = {};
+  host.firstPending = false;
+  host.dropped = 0;
   localStorage.clear();
 });
 
@@ -428,6 +455,68 @@ it("names the failure reason and shows git's words as text", async () => {
   expect(last.querySelector("b")).toBeNull();
 });
 
+// 리뷰 B1: 「합치기」 로 시작해 충돌이 나면 고르기는 `first` 없이 해소만 싣고, Host 가 그것을 합치기로 읽어 맞춘다 — 첫 동기화
+// 질문이 다시 나오지 않고 충돌 화면이 닫힌다.
+it("finishes a first sync that merged into conflicts once the keys are picked", async () => {
+  host.statuses = [status({ lastSyncedCommit: null })];
+  host.firstPending = true;
+  host.runs = [report({ outcome: "conflicts", commit: null, conflicts: [CONFLICTS[0]!] })];
+  await mount();
+  await click(button(part(), "run"));
+  const ask = part().querySelector<HTMLElement>("[data-sync-first]")!;
+  await click(button(ask, "merge"));
+  expect(calls("sync.run").at(-1)).toEqual({ resolutions: [], first: "merge" });
+  const screen = part().querySelector<HTMLElement>("[data-sync-conflicts]")!;
+  await click(screen.querySelector<HTMLInputElement>('[data-pick="remote"]')!);
+  await click(button(screen, "resolve"));
+  expect(calls("sync.run").at(-1)).toMatchObject({
+    resolutions: [{ key: "editor.font_size", pick: "remote" }],
+  });
+  expect(host.file).toEqual({ "editor.font_size": "14" });
+  await vi.waitFor(() =>
+    expect(part().querySelector("[data-sync-last]")!.getAttribute("data-sync-last")).toBe("synced"),
+  );
+  expect(part().querySelector("[data-sync-first]")).toBeNull();
+  expect(part().querySelector("[data-sync-conflicts]")).toBeNull();
+});
+
+// 리뷰 B2: 받으면 빠지는 이 기기 비밀은 수만 알린다(검토 항목 · 받기 결과 · 동기화 결과).
+it("tells how many of this machine's secrets taking a change drops", async () => {
+  host.statuses = [status({ last: report({ secretsDropped: 3 }) })];
+  host.review = [REVIEW[1]!];
+  host.dropped = 2;
+  await mount();
+  const Y = S();
+  const last = part().querySelector<HTMLElement>("[data-sync-last]")!;
+  expect(last.querySelector("[data-sync-secrets-dropped]")!.textContent).toBe(Y.secretsDropped(3));
+  const list = part().querySelector<HTMLElement>("[data-sync-review]")!;
+  await vi.waitFor(() => expect(list.querySelector("[data-secrets-dropped]")).toBeTruthy());
+  expect(list.querySelector("[data-secrets-dropped]")!.textContent).toBe(
+    Y.review.secretsDropped(2),
+  );
+  expect(part().querySelector(`[data-review="${REVIEW[0]!.id}"]`)).toBeNull();
+  await click(button(list, "accept"));
+  await vi.waitFor(() =>
+    expect(list.querySelector("[data-sync-secrets-dropped]")!.textContent).toBe(
+      Y.secretsDropped(2),
+    ),
+  );
+});
+
+// 리뷰 R2: 이미 도는 동기화와 겹친 결과는 오류 줄로만 — 보이던 충돌 화면이 남는다.
+it("keeps the conflicts on screen when a sync is already running", async () => {
+  host.statuses = [
+    status({ last: report({ outcome: "conflicts", commit: null, conflicts: CONFLICTS }) }),
+  ];
+  host.runs = [
+    report({ outcome: "failed", commit: null, error: { reason: "busy", message: "busy" } }),
+  ];
+  await mount();
+  await click(button(part(), "run"));
+  expect(part().querySelector("[data-sync-conflicts]")).toBeTruthy();
+  expect(part().textContent).toContain(S().actionFailed(S().reason.busy));
+});
+
 // 문장: 화면의 글이 고른 UI 언어의 것이다(빠진 id 는 src/i18n/resources.test.ts 가 언어마다 본다).
 describe("strings", () => {
   for (const locale of ["ko", "en"]) {
@@ -463,5 +552,62 @@ describe("strings", () => {
       // 두 언어의 글은 서로 다르다(폴백으로 같은 글이 나오지 않는다).
       expect(S("ko").title).not.toBe(S("en").title);
     });
+
+    it(`draws the first-sync question, review list and off state in ${locale}`, async () => {
+      host.statuses = [
+        status({
+          enabled: false,
+          running: true,
+          last: report({ ...firstAsk(), written: ["keymap.toml"], ignored: [IGNORED] }),
+        }),
+      ];
+      host.review = [...REVIEW];
+      await mount(locale);
+      const Y = S(locale);
+      await vi.waitFor(() => expect(part().textContent).toContain(Y.review.title(2)));
+      const text = part().textContent!;
+      for (const s of [
+        Y.enable,
+        Y.off,
+        Y.running,
+        Y.reason.firstSyncChoice,
+        Y.lastWritten("keymap.toml"),
+        Y.message,
+        Y.ignored(`${IGNORED.file}: ${IGNORED.key}`),
+        Y.first.title,
+        Y.first.intro,
+        ...FIRST_KEYS.flatMap((k) => [Y.first[k], Y.first[`${k}Note`]]),
+        Y.review.wholeFile,
+        Y.review.changed,
+        Y.review.acceptAll,
+        Y.review.discardAll,
+        Y.review.local,
+        Y.review.remote,
+        Y.review.fromUnknown(when(locale)),
+        Y.review.secretsDropped(2),
+      ]) {
+        expect(text).toContain(s);
+      }
+    });
+
+    it(`draws a synced result and an action failure in ${locale}`, async () => {
+      host.statuses = [status({ last: report({ pushed: true, secretsDropped: 1 }) })];
+      host.runs = [
+        report({ outcome: "failed", commit: null, error: { reason: "busy", message: "busy" } }),
+      ];
+      await mount(locale);
+      const Y = S(locale);
+      const text = part().textContent!;
+      expect(text).toContain(Y.lastPushed);
+      expect(text).toContain(Y.secretsDropped(1));
+      expect(text).toContain(Y.lastSynced(when(locale), 0));
+      await click(button(part(), "run"));
+      expect(part().textContent).toContain(Y.actionFailed(Y.reason.busy));
+    });
   }
 });
+
+const when = (locale: string) =>
+  new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(AT));
+const FIRST_KEYS = ["overwriteRepository", "takeRepository", "merge"] as const;
+const IGNORED = { file: "settings.toml", key: "synctest.env.X" };

@@ -59289,6 +59289,13 @@
                 },
                 "type": "array"
               },
+              "secretsDropped": {
+                "default": 0,
+                "description": "이 기기에 쓰면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "written": {
                 "default": [],
                 "description": "이 기기에서 쓰거나 지운 파일(`$CONFIG` 기준).",
@@ -59307,7 +59314,8 @@
               "conflicts",
               "ignored",
               "error",
-              "review"
+              "review",
+              "secretsDropped"
             ],
             "type": "object"
           },
@@ -59357,6 +59365,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "secretsDropped": {
+                "default": 0,
+                "description": "받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -59367,7 +59382,8 @@
               "remote",
               "from",
               "at",
-              "changed"
+              "changed",
+              "secretsDropped"
             ],
             "type": "object"
           }
@@ -59522,6 +59538,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "secretsDropped": {
+                "default": 0,
+                "description": "받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -59532,7 +59555,8 @@
               "remote",
               "from",
               "at",
-              "changed"
+              "changed",
+              "secretsDropped"
             ],
             "type": "object"
           }
@@ -59559,12 +59583,19 @@
               "$ref": "#/$defs/SyncReviewItem"
             },
             "type": "array"
+          },
+          "secretsDropped": {
+            "description": "받으면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "done",
           "failed",
-          "remaining"
+          "remaining",
+          "secretsDropped"
         ],
         "type": "object"
       },
@@ -59658,6 +59689,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "secretsDropped": {
+                "default": 0,
+                "description": "받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -59668,7 +59706,8 @@
               "remote",
               "from",
               "at",
-              "changed"
+              "changed",
+              "secretsDropped"
             ],
             "type": "object"
           }
@@ -59695,12 +59734,19 @@
               "$ref": "#/$defs/SyncReviewItem"
             },
             "type": "array"
+          },
+          "secretsDropped": {
+            "description": "받으면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "done",
           "failed",
-          "remaining"
+          "remaining",
+          "secretsDropped"
         ],
         "type": "object"
       },
@@ -59764,6 +59810,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "secretsDropped": {
+                "default": 0,
+                "description": "받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -59774,7 +59827,8 @@
               "remote",
               "from",
               "at",
-              "changed"
+              "changed",
+              "secretsDropped"
             ],
             "type": "object"
           }
@@ -59889,7 +59943,7 @@
               }
             ],
             "default": null,
-            "description": "첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다."
+            "description": "첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다. 함께 동기화한 적이 없고 이것이\n없는데 `resolutions` 가 있으면 「합치기」 다(기준 없는 충돌은 합치기에서만 난다)."
           },
           "resolutions": {
             "default": [],
@@ -60111,6 +60165,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "secretsDropped": {
+                "default": 0,
+                "description": "받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -60121,7 +60182,8 @@
               "remote",
               "from",
               "at",
-              "changed"
+              "changed",
+              "secretsDropped"
             ],
             "type": "object"
           }
@@ -60185,6 +60247,13 @@
             },
             "type": "array"
           },
+          "secretsDropped": {
+            "default": 0,
+            "description": "이 기기에 쓰면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "written": {
             "default": [],
             "description": "이 기기에서 쓰거나 지운 파일(`$CONFIG` 기준).",
@@ -60203,7 +60272,8 @@
           "conflicts",
           "ignored",
           "error",
-          "review"
+          "review",
+          "secretsDropped"
         ],
         "type": "object"
       },
@@ -60441,6 +60511,13 @@
                 },
                 "type": "array"
               },
+              "secretsDropped": {
+                "default": 0,
+                "description": "이 기기에 쓰면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
               "written": {
                 "default": [],
                 "description": "이 기기에서 쓰거나 지운 파일(`$CONFIG` 기준).",
@@ -60459,7 +60536,8 @@
               "conflicts",
               "ignored",
               "error",
-              "review"
+              "review",
+              "secretsDropped"
             ],
             "type": "object"
           },
@@ -60509,6 +60587,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "secretsDropped": {
+                "default": 0,
+                "description": "받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -60519,7 +60604,8 @@
               "remote",
               "from",
               "at",
-              "changed"
+              "changed",
+              "secretsDropped"
             ],
             "type": "object"
           }

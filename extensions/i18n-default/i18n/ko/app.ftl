@@ -601,3 +601,5 @@ settings-sync-review-discard = 버리기
 settings-sync-review-accept-all = 전부 받기
 settings-sync-review-discard-all = 전부 버리기
 settings-sync-review-item-failed = { $key }: { $error }
+settings-sync-review-secrets-dropped = 받으면 이 기기의 비밀 { $count }개가 빠진다 — 받은 목록의 자리가 바뀌어 옮기지 못한다. 받은 뒤 다시 넣는다.
+settings-sync-secrets-dropped = 이 기기의 비밀 { $count }개가 빠졌다 — 받은 목록의 자리가 바뀌어 옮기지 못했다. 다시 넣는다.

@@ -63,6 +63,8 @@ export function SyncSection() {
   const [report, setReport] = useState<SyncReport>();
   const [picks, setPicks] = useState<Record<string, SyncPick>>({});
   const [reviewFailed, setReviewFailed] = useState<string[]>([]);
+  /** 방금 받기에서 빠진 이 기기 비밀의 수(값 · 이름은 오지 않는다). */
+  const [reviewDropped, setReviewDropped] = useState(0);
 
   const view = status.data;
   const running = view?.running === true;
@@ -101,6 +103,11 @@ export function SyncSection() {
     act(async () => {
       if (!client) return;
       const result = await client.call("sync.run", runParams(params));
+      // 이미 도는 동기화와 겹쳤으면(`busy`) 결과 대신 오류 줄로만 — 지금 보이는 충돌 · 첫 동기화 질문을 가리지 않는다.
+      if (result.outcome === "failed" && result.error?.reason === "busy") {
+        setError(Y.actionFailed(Y.reason.busy));
+        return;
+      }
       setReport(result);
       setPicks({});
     });
@@ -126,6 +133,7 @@ export function SyncSection() {
         { ids },
       );
       setReviewFailed(result.failed.map((f) => Y.review.itemFailed(f.id, f.message)));
+      setReviewDropped(result.secretsDropped);
     });
 
   if (status.error) {
@@ -250,6 +258,7 @@ export function SyncSection() {
       <Review
         items={items}
         failed={reviewFailed}
+        dropped={reviewDropped}
         disabled={disabled}
         time={time}
         onDecide={(accept, ids) => void decide(accept, ids)}
@@ -310,6 +319,11 @@ function LastResult({
             {Y.message} <span data-sync-message="">{last.error.message}</span>
           </span>
         </>
+      )}
+      {(last.secretsDropped ?? 0) > 0 && (
+        <span data-sync-secrets-dropped="" role="alert" className={ALERT}>
+          {Y.secretsDropped(last.secretsDropped ?? 0)}
+        </span>
       )}
       {ignored.length > 0 && (
         <span className={NOTE}>
@@ -391,6 +405,7 @@ function Conflicts({
 function Review({
   items,
   failed,
+  dropped,
   disabled,
   time,
   onDecide,
@@ -398,6 +413,7 @@ function Review({
 }: {
   items: readonly SyncReviewItem[];
   failed: readonly string[];
+  dropped: number;
   disabled: boolean;
   time(at: number): string;
   onDecide(accept: boolean, ids: string[] | null): void;
@@ -445,6 +461,11 @@ function Review({
               {Y.review.changed}
             </span>
           )}
+          {(item.secretsDropped ?? 0) > 0 && (
+            <span data-secrets-dropped="" className={ALERT}>
+              {Y.review.secretsDropped(item.secretsDropped ?? 0)}
+            </span>
+          )}
           <span className={NOTE}>{Y.review.local}</span>
           <Value text={item.local} Y={Y} kind="local" />
           <span className={NOTE}>{Y.review.remote}</span>
@@ -471,6 +492,11 @@ function Review({
           </div>
         </div>
       ))}
+      {dropped > 0 && (
+        <span data-sync-secrets-dropped="" role="alert" className={ALERT}>
+          {Y.secretsDropped(dropped)}
+        </span>
+      )}
       {failed.map((f) => (
         <span key={f} role="alert" className={ALERT}>
           {f}

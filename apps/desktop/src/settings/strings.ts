@@ -142,6 +142,7 @@ export function settingsStrings(t: Translate) {
       lastWritten: (files: string) => t("settings-sync-last-written", { files }),
       message: t("settings-sync-message"),
       ignored: (keys: string) => t("settings-sync-ignored", { keys }),
+      secretsDropped: (count: number) => t("settings-sync-secrets-dropped", { count }),
       actionFailed: (error: string) => t("settings-sync-action-failed", { error }),
       reason: {
         notConfigured: t("settings-sync-reason-not-configured"),
@@ -193,6 +194,7 @@ export function settingsStrings(t: Translate) {
         discardAll: t("settings-sync-review-discard-all"),
         itemFailed: (key: string, error: string) =>
           t("settings-sync-review-item-failed", { key, error }),
+        secretsDropped: (count: number) => t("settings-sync-review-secrets-dropped", { count }),
       },
     },
     orca: {

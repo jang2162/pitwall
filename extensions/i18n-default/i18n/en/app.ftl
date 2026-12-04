@@ -604,3 +604,11 @@ settings-sync-review-discard = Discard
 settings-sync-review-accept-all = Take all
 settings-sync-review-discard-all = Discard all
 settings-sync-review-item-failed = { $key }: { $error }
+settings-sync-review-secrets-dropped = Taking this drops { $count ->
+    [one] { $count } secret
+   *[other] { $count } secrets
+} of this machine — the received list moved, so they cannot be carried over. Add them again after taking it.
+settings-sync-secrets-dropped = { $count ->
+    [one] { $count } secret
+   *[other] { $count } secrets
+} of this machine were dropped — the received list moved, so they could not be carried over. Add them again.

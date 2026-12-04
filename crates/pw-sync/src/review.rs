@@ -79,6 +79,10 @@ pub struct SyncReviewItem {
     pub at: u64,
     /// 검토 대기 동안 받은 값이 또 바뀌었다.
     pub changed: bool,
+    /// 받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).
+    #[specta(type = pw_rpc::JsNumber)]
+    #[serde(default)]
+    pub secrets_dropped: u32,
 }
 
 impl From<&Pending> for SyncReviewItem {
@@ -100,6 +104,7 @@ impl From<&Pending> for SyncReviewItem {
             from: p.from.clone(),
             at: p.at,
             changed: p.changed,
+            secrets_dropped: 0,
         }
     }
 }
@@ -111,14 +116,27 @@ pub fn load(dir: &Path) -> Result<Vec<Pending>, String> {
     match std::fs::read(&path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
             format!(
-                "{} cannot be read ({e}); nothing was synced so the settings waiting for review are not lost — \
+                "{} cannot be read ({}); nothing was synced so the settings waiting for review are not lost — \
                  fix or remove that file",
-                path.display()
+                path.display(),
+                json_error(&e)
             )
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
+}
+
+/// JSON 오류를 위치와 종류로만 — `serde_json` 의 글은 틀린 값(`invalid type: string "…"`)을 실을 수 있고, 이 파일은 이 기기의
+/// 값을 담는다(리뷰 F1).
+pub fn json_error(e: &serde_json::Error) -> String {
+    let kind = match e.classify() {
+        serde_json::error::Category::Io => "cannot read",
+        serde_json::error::Category::Syntax => "not valid JSON",
+        serde_json::error::Category::Data => "unexpected content",
+        serde_json::error::Category::Eof => "ends early",
+    };
+    format!("{kind} at line {}, column {}", e.line(), e.column())
 }
 
 /// 사람에게 보일 검토 대기(이 기기에 없던 값을 버린 것은 빼고).

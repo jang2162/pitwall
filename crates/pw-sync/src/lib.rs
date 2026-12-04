@@ -152,6 +152,10 @@ pub struct SyncReport {
     /// 동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`).
     #[serde(default)]
     pub review: Vec<SyncReviewItem>,
+    /// 이 기기에 쓰면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).
+    #[specta(type = JsNumber)]
+    #[serde(default)]
+    pub secrets_dropped: u32,
 }
 
 impl SyncReport {
@@ -166,6 +170,7 @@ impl SyncReport {
             ignored: Vec::new(),
             error: None,
             review: Vec::new(),
+            secrets_dropped: 0,
         }
     }
 
@@ -266,7 +271,8 @@ pub struct SyncRunParams {
     /// 앞 동기화가 멈춘 충돌에서 사람이 고른 값. 고른 키는 그 값을 양쪽에 두고, 나머지 키는 보통대로 합친다.
     #[serde(default)]
     pub resolutions: Vec<SyncResolution>,
-    /// 첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다.
+    /// 첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다. 함께 동기화한 적이 없고 이것이
+    /// 없는데 `resolutions` 가 있으면 「합치기」 다(기준 없는 충돌은 합치기에서만 난다).
     #[serde(default)]
     pub first: Option<SyncFirstSync>,
 }
@@ -355,6 +361,9 @@ pub struct SyncReviewResult {
     pub failed: Vec<SyncReviewFailure>,
     /// 남은 검토 대기.
     pub remaining: Vec<SyncReviewItem>,
+    /// 받으면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).
+    #[specta(type = JsNumber)]
+    pub secrets_dropped: u32,
 }
 
 /// 디스크의 상태(`state.json`).
@@ -480,6 +489,7 @@ impl SettingsSync {
         let path = Self::sync_dir(paths).join(STATE_FILE);
         match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+                let e = review::json_error(&e);
                 tracing::warn!(target: "pw_sync", %e, path = %path.display(), "cannot read the sync state; starting over");
                 State::default()
             }),
@@ -650,7 +660,7 @@ impl SettingsSync {
             .unwrap_or(&held)
             .iter()
             .filter(|p| !p.rejected)
-            .map(SyncReviewItem::from)
+            .map(|p| review_item(paths, p))
             .collect();
         {
             let _guard = self.lock_state();
@@ -686,7 +696,7 @@ impl SettingsSync {
         let pending =
             review::load(&Self::sync_dir(&attached.host.paths)).map_err(RpcError::internal)?;
         Ok(review::visible(&pending)
-            .map(SyncReviewItem::from)
+            .map(|p| review_item(&attached.host.paths, p))
             .collect())
     }
 
@@ -757,6 +767,7 @@ fn review_decide(
     let mut done = Vec::new();
     let mut failed = Vec::new();
     let mut remaining = Vec::new();
+    let mut secrets_dropped = 0u32;
     for p in pending {
         if !picked(&p) {
             remaining.push(p);
@@ -776,7 +787,10 @@ fn review_decide(
             continue;
         }
         match accept_one(paths, &p) {
-            Ok(()) => done.push(p.id()),
+            Ok(dropped) => {
+                secrets_dropped = secrets_dropped.saturating_add(dropped);
+                done.push(p.id());
+            }
             Err(message) => {
                 failed.push(SyncReviewFailure {
                     id: p.id(),
@@ -801,14 +815,22 @@ fn review_decide(
         done,
         failed,
         remaining: review::visible(&remaining)
-            .map(SyncReviewItem::from)
+            .map(|p| review_item(paths, p))
             .collect(),
+        secrets_dropped,
     })
 }
 
-/// 받은 값을 이 기기 파일에 쓴다 — 그 자리의 값이 둘 때 그대로일 때만(아니면 사람이 그 사이 고쳤다).
-fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<(), String> {
-    use pw_core::config::write::{Links, PlannedEdit, apply_planned};
+/// 받기가 할 일: 그 파일과 지금 글, 그리고 쓸 글(`None` = 그대로, `Some(None)` = 지움).
+struct PlannedAccept {
+    path: PathBuf,
+    kind: targets::FileKind,
+    current: Option<String>,
+    after: Option<Option<String>>,
+}
+
+/// 받은 값을 이 기기 파일에 둔 모습을 세운다 — 그 자리의 값이 둘 때 그대로일 때만(아니면 사람이 그 사이 고쳤다).
+fn plan_accept(paths: &AppPaths, p: &review::Pending) -> Result<PlannedAccept, String> {
     let path = targets::local_path(&paths.config, &p.file);
     let current = match pw_core::config::robust::read_config(&path) {
         Ok(text) => Some(text),
@@ -828,19 +850,25 @@ fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<(), String> {
             if current != p.local {
                 return Err(changed());
             }
-            // 파일째: 받은 글은 비밀 이름 잎을 담지 않는다 — 통째로 덮지 않고 이 기기 문서(기준)를 받은 글로 병합해 이 기기의
-            // 비밀 잎 · 주석을 남긴다.
-            let merged = merge::merge_file(
-                kind,
-                current.as_deref(),
-                current.as_deref(),
-                p.remote.as_deref(),
-                &merge::Held::new(),
-            )?;
-            match merged.local {
-                merge::Change::Keep => return Ok(()),
-                merge::Change::Write(text) => Some(text),
-                merge::Change::Delete => None,
+            match &p.remote {
+                // 받은 것이 지움이면 파일을 지운다 — 사람이 「파일 지움」 을 보고 받았다(리뷰 F2).
+                None => Some(None),
+                // 파일째: 받은 글은 비밀 이름 잎을 담지 않는다 — 통째로 덮지 않고 이 기기 문서(기준)를 받은 글로 병합해 이
+                // 기기의 비밀 잎 · 주석을 남긴다.
+                Some(remote) => {
+                    let merged = merge::merge_file(
+                        kind,
+                        current.as_deref(),
+                        current.as_deref(),
+                        Some(remote),
+                        &merge::Held::new(),
+                    )?;
+                    match merged.local {
+                        merge::Change::Keep => None,
+                        merge::Change::Write(text) => Some(Some(text)),
+                        merge::Change::Delete => Some(None),
+                    }
+                }
             }
         }
         Some(key) => {
@@ -849,15 +877,55 @@ fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<(), String> {
             if now != then {
                 return Err(changed());
             }
-            Some(
+            Some(Some(
                 merge::with_value(kind, current.as_deref(), key, p.remote.as_deref()).ok_or_else(
                     || format!("cannot place `{}` in `{}`", merge::dotted(key), p.file),
                 )?,
-            )
+            ))
         }
     };
+    Ok(PlannedAccept {
+        path,
+        kind,
+        current,
+        after,
+    })
+}
+
+impl PlannedAccept {
+    /// 받으면 빠지는 이 기기의 비밀 이름 잎 수(옮기지 못한 것 — 리뷰 B2).
+    fn secrets_dropped(&self) -> u32 {
+        let after = match &self.after {
+            None => return 0,
+            Some(after) => after.as_deref(),
+        };
+        let lost = merge::secret_leaf_count(self.kind, self.current.as_deref())
+            .saturating_sub(merge::secret_leaf_count(self.kind, after));
+        u32::try_from(lost).unwrap_or(u32::MAX)
+    }
+}
+
+/// 검토 대기의 RPC 꼴 — 받으면 빠질 이 기기 비밀의 수를 함께 싣는다.
+fn review_item(paths: &AppPaths, p: &review::Pending) -> SyncReviewItem {
+    let mut item = SyncReviewItem::from(p);
+    item.secrets_dropped = plan_accept(paths, p).map_or(0, |plan| plan.secrets_dropped());
+    item
+}
+
+/// 받은 값을 이 기기 파일에 쓴다. 빠진 이 기기 비밀의 수.
+fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<u32, String> {
+    use pw_core::config::write::{Links, PlannedEdit, apply_planned};
+    let plan = plan_accept(paths, p)?;
+    let dropped = plan.secrets_dropped();
+    let PlannedAccept {
+        path,
+        current,
+        after,
+        ..
+    } = plan;
     match after {
-        Some(after) => {
+        None => {}
+        Some(Some(after)) => {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent)
                     .map_err(|e| format!("{}: {e}", parent.display()))?;
@@ -870,13 +938,14 @@ fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<(), String> {
                 },
                 Links::Follow,
             )
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
         }
-        None => match current {
-            Some(_) => std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display())),
-            None => Ok(()),
-        },
+        Some(None) if current.is_some() => {
+            std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        Some(None) => {}
     }
+    Ok(dropped)
 }
 
 fn engine_failure(reason: SyncFailReason, message: &str) -> SyncFailure {

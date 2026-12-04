@@ -2057,9 +2057,7 @@ async fn accepting_a_whole_file_keeps_this_machines_secrets_and_hides_them() {
     );
     a.write(
         "projects/app/run/test.toml",
-        &SECRET_RUN
-            .replace("cargo test", "cargo nextest run")
-            .replace("\"dev\"", "\"prod\""),
+        &SECRET_RUN.replace("cargo test", "cargo nextest run"),
     );
     a.synced().await;
     let report = b.synced().await;
@@ -2070,14 +2068,146 @@ async fn accepting_a_whole_file_keeps_this_machines_secrets_and_hides_them() {
         !item.remote.as_deref().unwrap().contains("a-db"),
         "{item:?}"
     );
+    assert_eq!(item.secrets_dropped, 0, "{item:?}");
+    let decided = b
+        .sync
+        .review_decide(SyncReviewParams { ids: None }, true)
+        .await
+        .unwrap();
+    assert_eq!(decided.secrets_dropped, 0, "{decided:?}");
+    let text = b.read("projects/app/run/test.toml").unwrap();
+    // 받은 `[[steps]]` 의 바뀌지 않은 원소에는 그 자리의 이 기기 비밀 잎이 남는다.
+    assert!(
+        text.contains("cargo nextest run") && text.contains("b-db"),
+        "{text}"
+    );
+}
+
+/// 리뷰 B2: 받은 `[[steps]]` 에서 원소가 바뀌었거나(앞에 끼움) 길이가 달라지면 이 기기의 비밀을 옮기지 않는다 — 다른 기기가
+/// 정한 단계의 환경으로 가지 않게. 빠지는 수는 검토 항목과 받기 결과에 실린다(값 · 이름 없이).
+#[tokio::test]
+async fn a_changed_step_array_does_not_take_this_machines_secret() {
+    let zero = "[[steps]]\nname = \"zero\"\nenv = { MODE = \"y\" }\n\n";
+    let inserted = SECRET_RUN.replace(
+        "[[steps]]\nname = \"db\"",
+        &format!("{zero}[[steps]]\nname = \"db\""),
+    );
+    let appended = format!("{SECRET_RUN}\n[[steps]]\nname = \"last\"\n");
+    let changed = SECRET_RUN.replace("\"dev\"", "\"prod\"");
+    for remote in [inserted, appended, changed] {
+        let lab = Lab::new();
+        let (a, b) = two_synced(&lab).await;
+        a.write("projects/app/run/test.toml", SECRET_RUN);
+        a.synced().await;
+        b.write(
+            "projects/app/run/test.toml",
+            &SECRET_RUN.replace("a-db", "b-db"),
+        );
+        b.synced().await;
+        a.write("projects/app/run/test.toml", &remote);
+        a.synced().await;
+        let report = b.synced().await;
+        assert_eq!(
+            review_ids(&report),
+            ["projects/app/run/test.toml#"],
+            "{remote}"
+        );
+        assert_eq!(report.review[0].secrets_dropped, 1, "{remote}: {report:?}");
+        let decided = b
+            .sync
+            .review_decide(SyncReviewParams { ids: None }, true)
+            .await
+            .unwrap();
+        assert_eq!(decided.secrets_dropped, 1, "{remote}: {decided:?}");
+        let text = b.read("projects/app/run/test.toml").unwrap();
+        assert!(
+            !text.contains("b-db") && !text.contains("DB_PASSWORD"),
+            "{text}"
+        );
+        assert!(
+            !lab.remote_file("projects/app/run/test.toml")
+                .contains("a-db")
+        );
+    }
+}
+
+/// 리뷰 F2: 파일째 받기에서 받은 쪽이 지움이면 파일을 지운다 — 이 기기 비밀 잎만 남은 파일을 쓰지 않는다.
+#[tokio::test]
+async fn accepting_a_whole_file_deletion_removes_the_file_with_secrets() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    a.write("projects/app/run/test.toml", SECRET_RUN);
+    a.synced().await;
+    b.write(
+        "projects/app/run/test.toml",
+        &SECRET_RUN.replace("a-db", "b-db"),
+    );
+    b.synced().await;
+    std::fs::remove_file(targets::local_path(
+        &a.paths.config,
+        "projects/app/run/test.toml",
+    ))
+    .unwrap();
+    a.synced().await;
+    let report = b.synced().await;
+    assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
+    assert!(report.review[0].remote.is_none(), "{report:?}");
     b.sync
         .review_decide(SyncReviewParams { ids: None }, true)
         .await
         .unwrap();
-    let text = b.read("projects/app/run/test.toml").unwrap();
-    // 받은 `[[steps]]` 는 배열째 바뀌어도 그 자리 표의 이 기기 비밀 잎이 남는다.
-    assert!(
-        text.contains("cargo nextest run") && text.contains("\"prod\"") && text.contains("b-db"),
-        "{text}"
+    assert_eq!(b.read("projects/app/run/test.toml"), None);
+}
+
+/// 리뷰 F1: 틀린 TOML · 검토 대기 JSON 의 오류는 줄 · 칸과 종류만 싣는다 — 틀린 줄의 원문(비밀 값)은 결과 · 마지막 결과에 없다.
+#[tokio::test]
+async fn a_parse_error_does_not_carry_the_broken_line() {
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write(
+        "settings.toml",
+        "schema = 1\n[synctest.env]\nAPI_TOKEN = \"sk-SECRET-123\n",
     );
+    let report = a.sync().await;
+    assert_eq!(report.outcome, SyncOutcome::Failed, "{report:?}");
+    let error = report.error.clone().unwrap().message;
+    assert!(error.contains("line 3"), "{error}");
+    assert!(!error.contains("sk-SECRET"), "{error}");
+    let last = format!("{:?}", a.sync.status().unwrap().last);
+    assert!(!last.contains("sk-SECRET"), "{last}");
+
+    let b = lab.machine("b");
+    b.write("settings.toml", SETTINGS);
+    let dir = b.paths.data.join("sync");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(review::PENDING_FILE),
+        "[{\"file\": \"sk-SECRET-456\", \"key\": 7",
+    )
+    .unwrap();
+    let report = b.sync().await;
+    let shown = format!("{report:?}{:?}", b.sync.status().unwrap().last);
+    assert_eq!(report.outcome, SyncOutcome::Failed, "{report:?}");
+    assert!(!shown.contains("sk-SECRET"), "{shown}");
+    let error = format!("{:?}", b.sync.review_list().unwrap_err());
+    assert!(!error.contains("sk-SECRET"), "{error}");
+}
+
+/// 리뷰 B1: 「합치기」 로 시작해 충돌이 나면, 고른 값을 실은 동기화는 `first` 없이 와도(웹뷰 상태에 기대지 않는다) 합치기로
+/// 읽어 마친다 — 다시 첫 동기화를 묻지 않는다.
+#[tokio::test]
+async fn picking_after_a_first_merge_conflict_finishes_the_sync() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    b.write("settings.toml", OTHER);
+    let report = b.first(SyncFirstSync::Merge).await;
+    assert_eq!(report.outcome, SyncOutcome::Conflicts, "{report:?}");
+    let conflict = report.conflicts[0].clone();
+    let report = b.sync_with(resolve(&conflict, SyncPick::Remote)).await;
+    assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
+    let text = b.read("settings.toml").unwrap();
+    assert!(text.contains("font_size = 13"), "{text}");
+    assert_eq!(b.sync.status().unwrap().last_synced_commit, lab.head());
 }

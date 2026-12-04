@@ -12644,6 +12644,8 @@ export type SyncReport = {
 	error?: SyncFailure | null,
 	/**  동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`). */
 	review?: SyncReviewItem[],
+	/**  이 기기에 쓰면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다). */
+	secretsDropped?: number,
 };
 
 /**
@@ -12681,6 +12683,8 @@ export type SyncReviewItem = {
 	at: number,
 	/**  검토 대기 동안 받은 값이 또 바뀌었다. */
 	changed: boolean,
+	/**  받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다). */
+	secretsDropped?: number,
 };
 
 export type SyncReviewParams = {
@@ -12695,13 +12699,18 @@ export type SyncReviewResult = {
 	failed: SyncReviewFailure[],
 	/**  남은 검토 대기. */
 	remaining: SyncReviewItem[],
+	/**  받으면서 빠진 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다). */
+	secretsDropped: number,
 };
 
 /**  `sync.run` 의 입력. 둘 다 없으면 보통 동기화다. */
 export type SyncRunParams = {
 	/**  앞 동기화가 멈춘 충돌에서 사람이 고른 값. 고른 키는 그 값을 양쪽에 두고, 나머지 키는 보통대로 합친다. */
 	resolutions?: SyncResolution[],
-	/**  첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다. */
+	/**
+	 *  첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다. 함께 동기화한 적이 없고 이것이
+	 *  없는데 `resolutions` 가 있으면 「합치기」 다(기준 없는 충돌은 합치기에서만 난다).
+	 */
 	first?: SyncFirstSync | null,
 };
 

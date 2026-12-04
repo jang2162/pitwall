@@ -432,6 +432,9 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
     let first = if base_commit.is_none() && !remote_text.is_empty() && !local_list.is_empty() {
         match run.first {
             Some(first) => Some(first),
+            // 기준 없는 충돌은 「합치기」 에서만 난다 — 그 충돌의 고르기가 `first` 없이 와도 합치기로 읽는다(리뷰 B1: 웹뷰가
+            // 그때의 갈래를 기억하는 데 기대지 않는다).
+            None if !run.resolutions.is_empty() => Some(SyncFirstSync::Merge),
             None => {
                 return Err(failure(
                     SyncFailReason::FirstSyncChoice,
@@ -589,6 +592,21 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
         });
     }
 
+    // 이 기기에 쓰면서 빠지는 이 기기의 비밀 이름 잎(받은 배열 안 표에 옮기지 못한 것 — 리뷰 B2). 값 · 이름은 싣지 않고 수만.
+    let secrets_dropped: usize = writes
+        .iter()
+        .filter_map(|(rel, write)| match write {
+            LocalWrite::Write(edit) => {
+                let kind = targets::classify(rel, run.options)?;
+                Some(
+                    merge::secret_leaf_count(kind, edit.before.as_deref())
+                        .saturating_sub(merge::secret_leaf_count(kind, Some(&edit.after))),
+                )
+            }
+            LocalWrite::Delete { .. } => None,
+        })
+        .sum();
+    let secrets_dropped = u32::try_from(secrets_dropped).unwrap_or(u32::MAX);
     if let Some(hook) = run.before_write {
         hook();
     }
@@ -715,6 +733,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
             pushed,
             commit: commit.clone(),
             ignored,
+            secrets_dropped,
             ..SyncReport::empty()
         },
         base: commit,
