@@ -13,6 +13,33 @@ use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_pitwall-relay");
 
+/// 시험의 임시 루트. 시험이 실패하면 지우지 않는다 — 시험이 띄우게 한 데몬이 늦게 떠도(바쁜 기기에서 받기 시한을 넘김) 지워진 폴더의
+/// 기본 설정(유휴 30분 · LAN 듣기)이 아니라 이 루트의 설정(유휴 10초 · 듣기 없음)을 읽고 스스로 끝나게(V1-08 리뷰 권고 6).
+struct Root(Option<tempfile::TempDir>);
+
+impl Root {
+    fn new() -> Self {
+        Self(Some(tempfile::tempdir().unwrap()))
+    }
+
+    fn path(&self) -> &Path {
+        self.0.as_ref().unwrap().path()
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        if std::thread::panicking()
+            && let Some(dir) = self.0.take()
+        {
+            eprintln!(
+                "keeping {} for a daemon that may still start",
+                dir.keep().display()
+            );
+        }
+    }
+}
+
 fn relay(program: &Path, root: &Path, args: &[&str]) -> Command {
     let config = root.join("config/relay/relay.toml");
     if !config.exists() {
@@ -33,6 +60,10 @@ fn relay(program: &Path, root: &Path, args: &[&str]) -> Command {
     ] {
         command.env(var, root.join(leaf));
     }
+    // 데몬은 `$HOME` 의 상주 단위를 읽는다 — 진짜 HOME 에 닿지 않게(리뷰 F1, 진짜면 바이너리가 멈춘다).
+    command
+        .env("HOME", root.join("home"))
+        .env("XDG_CONFIG_HOME", root.join("home/.config"));
     command
 }
 
@@ -121,7 +152,7 @@ fn session(program: &Path, root: &Path, args: &[&str]) -> Vec<Value> {
 /// `pitwall` 이름(사람이 고른 링크)으로 부른 `pitwall mcp` 도 같은 데몬에 붙는다. Desktop 의 `$STATE/mcp` 에 쓰지 않는다.
 #[test]
 fn mcp_starts_the_daemon_and_serves_the_relay_session() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Root::new();
     let root = dir.path().canonicalize().unwrap();
     let tools = session(Path::new(BIN), &root, &["mcp"]);
     let _daemon = daemon_of(&root);
@@ -150,7 +181,7 @@ fn mcp_starts_the_daemon_and_serves_the_relay_session() {
 /// `mcp` 의 모르는 인자는 쓰는 법과 2.
 #[test]
 fn mcp_refuses_unknown_arguments() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Root::new();
     let out = relay(Path::new(BIN), dir.path(), &["mcp", "--headless"])
         .output()
         .unwrap();
@@ -163,7 +194,7 @@ fn mcp_refuses_unknown_arguments() {
 /// 동안 `write` 이상은 거절(종료 3 — M7-D10 ④, `auto_approve` 에 들어도). `pitwall tool` 링크로도 같다.
 #[test]
 fn tool_starts_the_daemon_and_is_judged_like_an_agent() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Root::new();
     let root = dir.path().canonicalize().unwrap();
     std::fs::create_dir_all(root.join("config/relay")).unwrap();
     std::fs::write(

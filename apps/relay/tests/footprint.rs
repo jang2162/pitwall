@@ -38,6 +38,10 @@ fn with_dirs(command: &mut Command, root: &Path) {
     ] {
         command.env(var, root.join(leaf));
     }
+    // 데몬은 `$HOME` 의 상주 단위를 읽는다 — 진짜 HOME 에 닿지 않게(리뷰 F1).
+    command
+        .env("HOME", root.join("home"))
+        .env("XDG_CONFIG_HOME", root.join("home/.config"));
 }
 
 fn rss_kib(pid: u32) -> u64 {

@@ -295,6 +295,11 @@ impl Daemon {
         self.shared.resident.send_replace(true);
     }
 
+    /// 상주에서 내려온다 — 그때부터 유휴 규칙을 따른다. 상주였으면 `true`.
+    pub fn step_down(&self) -> bool {
+        self.shared.resident.send_replace(false)
+    }
+
     /// 상주인가.
     pub fn is_resident(&self) -> bool {
         *self.shared.resident.borrow()

@@ -10,6 +10,33 @@ use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_pitwall-relay");
 
+/// 시험의 임시 루트. 시험이 실패하면 지우지 않는다 — 시험이 띄우게 한 데몬이 늦게 떠도(바쁜 기기에서 받기 시한을 넘김) 지워진 폴더의
+/// 기본 설정(유휴 30분 · LAN 듣기)이 아니라 이 루트의 설정(유휴 10초 · 듣기 없음)을 읽고 스스로 끝나게(V1-08 리뷰 권고 6).
+struct Root(Option<tempfile::TempDir>);
+
+impl Root {
+    fn new() -> Self {
+        Self(Some(tempfile::tempdir().unwrap()))
+    }
+
+    fn path(&self) -> &Path {
+        self.0.as_ref().unwrap().path()
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        if std::thread::panicking()
+            && let Some(dir) = self.0.take()
+        {
+            eprintln!(
+                "keeping {} for a daemon that may still start",
+                dir.keep().display()
+            );
+        }
+    }
+}
+
 fn relay(root: &Path, args: &[&str]) -> Command {
     // 시험이 모르는 데몬(동시에 뜬 proxy 가 늦게 띄워 시험이 끈 데몬 뒤에 자리를 쥔 것 등)이 시험 뒤에 30분 남지 않게 유휴 시한을
     // 짧게 둔다. 시험이 relay.toml 을 따로 쓰면 그것을 쓴다.
@@ -32,6 +59,10 @@ fn relay(root: &Path, args: &[&str]) -> Command {
     ] {
         command.env(var, root.join(leaf));
     }
+    // 데몬은 `$HOME` 의 상주 단위를 읽는다 — 진짜 HOME 에 닿지 않게(리뷰 F1, 진짜면 바이너리가 멈춘다).
+    command
+        .env("HOME", root.join("home"))
+        .env("XDG_CONFIG_HOME", root.join("home/.config"));
     command
 }
 
@@ -123,7 +154,7 @@ impl Drop for Daemon {
 /// 하나에 붙는다(18-m7-plan M7-04 시험 ⑤). 데몬 기동 → 첫 응답 시간을 잰다(가벼움 — M7-P13 의 출발값 < 300 ms).
 #[test]
 fn two_proxies_of_one_version_share_one_daemon() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Root::new();
     let root = dir.path().to_path_buf();
     let other = root.clone();
     let (first, second) = std::thread::scope(|s| {
@@ -178,7 +209,7 @@ fn two_proxies_of_one_version_share_one_daemon() {
 /// 띄운 데몬이 받지 못하면(여기서는 `relay.toml` 이 틀려 뜨지 않는다) proxy 는 2초 안팎에 진단 글과 함께 끝난다.
 #[test]
 fn a_daemon_that_does_not_come_up_ends_the_proxy_with_a_diagnostic() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Root::new();
     std::fs::create_dir_all(dir.path().join("config/relay")).unwrap();
     std::fs::write(
         dir.path().join("config/relay/relay.toml"),
@@ -212,7 +243,7 @@ fn a_daemon_that_does_not_come_up_ends_the_proxy_with_a_diagnostic() {
 /// `status` 는 떠 있는 데몬이 없으면 띄우지 않고 3 으로 끝난다.
 #[test]
 fn status_without_a_daemon_does_not_start_one() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Root::new();
     let output = relay(dir.path(), &["status"]).output().unwrap();
     assert_eq!(output.status.code(), Some(3));
     assert!(
@@ -233,7 +264,7 @@ fn status_without_a_daemon_does_not_start_one() {
 fn a_second_daemon_of_the_same_version_leaves_the_first_in_place() {
     use std::os::unix::fs::MetadataExt;
 
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Root::new();
     let root = dir.path();
     let socket = root.join("state/relay").join(format!(
         "{}-{}.sock",

@@ -391,3 +391,91 @@ fn a_newer_daemon_takes_over_from_the_resident_older_one() {
     };
     assert!(ended.success(), "{ended:?}");
 }
+
+/// 리뷰 F1 의 재현: 같은 채널의 남의 단위(다른 설치의 진입점을 띄우고 환경 변수를 더한 plist · service)가 있는 HOME 에서 다른
+/// `PITWALL_*_DIR` 의 데몬이 떠도 단위는 한 바이트도 바뀌지 않고, 그 데몬은 상주가 되지 않는다(유휴로 끝난다).
+#[test]
+fn a_daemon_leaves_another_installs_unit_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    write_idle_config(home);
+    let plist = home.join("Library/LaunchAgents/dev.pitwall.relay.dev.plist");
+    let service = home.join(".config/systemd/user/pitwall-relay-dev.service");
+    let theirs_plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">\n<dict>\n\
+        \t<key>Label</key>\n\t<string>dev.pitwall.relay.dev</string>\n\
+        \t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>/opt/my/pitwall-relay-dev-current</string>\n\
+        \t\t<string>daemon</string>\n\t\t<string>--resident</string>\n\t</array>\n\
+        \t<key>EnvironmentVariables</key>\n\t<dict>\n\t\t<key>FOO</key>\n\t\t<string>bar</string>\n\t</dict>\n\
+        </dict>\n</plist>\n";
+    let theirs_service = "[Service]\nExecStart=/opt/my/pitwall-relay-dev-current daemon --resident\nEnvironment=FOO=bar\n";
+    for (path, text) in [(&plist, theirs_plist), (&service, theirs_service)] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let mut daemon = Daemon(relay(home, &["daemon"]).spawn().unwrap());
+    let started = Instant::now();
+    let ended = loop {
+        if let Some(status) = daemon.0.try_wait().unwrap() {
+            break Some(status);
+        }
+        if started.elapsed() > Duration::from_secs(20) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    drop(daemon);
+    assert_eq!(std::fs::read_to_string(&plist).unwrap(), theirs_plist);
+    assert_eq!(std::fs::read_to_string(&service).unwrap(), theirs_service);
+    assert!(
+        std::fs::symlink_metadata(home.join("data/relay/pitwall-relay-dev-current")).is_err(),
+        "the daemon pointed an entry point for a unit it did not write"
+    );
+    let ended = ended.expect("the daemon took the residency of a unit it did not write");
+    assert!(ended.success(), "{ended:?}");
+    assert_eq!(calls(home), "");
+}
+
+/// 리뷰 F2: 진입점으로 상주를 이은 2.0.0 데몬(서비스 관리자 밖)도 `resident off` 뒤에는 상주에서 내려와 유휴 규칙(1초)으로 끝난다.
+#[test]
+fn resident_off_takes_the_carrying_daemon_down_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    write_idle_config(home);
+    let old = place_version(home, "1.0.0");
+    let new = place_version(home, "2.0.0");
+    let on = versioned(home, &old, "1.0.0", &["resident", "on"])
+        .output()
+        .unwrap();
+    assert!(on.status.success(), "{on:?}");
+    let mut daemon = Daemon(versioned(home, &new, "2.0.0", &["daemon"]).spawn().unwrap());
+    let started = Instant::now();
+    while !versioned(home, &new, "2.0.0", &["status", "--json"])
+        .output()
+        .unwrap()
+        .status
+        .success()
+    {
+        assert!(daemon.0.try_wait().unwrap().is_none(), "2.0.0 ended early");
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "2.0.0 did not serve"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let off = versioned(home, &new, "2.0.0", &["resident", "off"])
+        .output()
+        .unwrap();
+    assert!(off.status.success(), "{off:?}");
+    let started = Instant::now();
+    let ended = loop {
+        if let Some(status) = daemon.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the daemon carrying the residency did not step down after `resident off`"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(ended.success(), "{ended:?}");
+}

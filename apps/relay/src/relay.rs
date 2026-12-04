@@ -442,6 +442,9 @@ fn verify(args: &[String]) -> ExitCode {
 }
 
 /// `status` 가 데몬의 답을 기다리는 시간. 받기는 하되 답하지 않는 데몬이 조사(`pw_link::upgrade`)를 붙잡지 않게.
+/// 진입점으로 상주를 이은 데몬이 단위를 다시 보는 간격(`resident off` 뒤 내려오기 — 리뷰 F2).
+const RESIDENT_CHECK: std::time::Duration = std::time::Duration::from_secs(2);
+
 const STATUS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// `status` 의 종료 코드 — 판에 묶이지 않는 약속이다(옛 판 바이너리에도 박혀 나간다, 18-m7-plan M7-07 리뷰 F1):
@@ -595,6 +598,7 @@ fn resident_here(paths: &AppPaths) -> Result<pw_relay::resident::Resident, Strin
         .home
         .clone()
         .ok_or_else(|| "no home folder".to_owned())?;
+    test_home_guard(&home)?;
     let binary = std::env::current_exe()
         .and_then(std::fs::canonicalize)
         .map_err(|e| e.to_string())?;
@@ -612,11 +616,47 @@ fn resident_here(paths: &AppPaths) -> Result<pw_relay::resident::Resident, Strin
     })
 }
 
+/// 시험 실행(nextest — `NEXTEST_RUN_ID` 가 있다) 안에서 이 바이너리가 사람의 로그인 HOME 으로 떴으면 멈춘다. 데몬은 뜰 때 `$HOME` 의
+/// 상주 단위를 읽고(`Resident::follow`) `resident` 하위 명령은 그것을 쓴다 — 시험이 개발 기기의 진짜 상주 단위에 닿지 않게(리뷰 F1).
+/// 바이너리를 띄우는 시험은 임시 `HOME`(Linux 는 `XDG_CONFIG_HOME` 도)을 준다.
+fn test_home_guard(home: &std::path::Path) -> Result<(), String> {
+    if std::env::var_os("NEXTEST_RUN_ID").is_none() {
+        return Ok(());
+    }
+    let same = |a: &std::path::Path, b: &std::path::Path| {
+        a == b
+            || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+    };
+    let real = pw_relay::resident::login_home(pw_relay::socket::current_uid());
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from);
+    let touches = real.as_deref().is_some_and(|real| {
+        same(home, real)
+            || config
+                .as_deref()
+                .is_some_and(|config| same(config, &real.join(".config")))
+    });
+    if touches {
+        Err(format!(
+            "a test started the relay with the real home folder ({}); give it a temporary HOME so it cannot touch \
+             the resident units there",
+            home.display()
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 fn daemon(resident: bool) -> ExitCode {
     let paths = match paths() {
         Ok(paths) => paths,
         Err(code) => return code,
     };
+    if let Some(home) = pw_core::config::PathEnv::current().home
+        && let Err(e) = test_home_guard(&home)
+    {
+        eprintln!("pitwall-relay daemon: {e}");
+        return ExitCode::from(1);
+    }
     // 소켓 폴더(`$STATE/relay`)는 로그 폴더의 부모이기도 하다 — 로그가 umask 권한으로 먼저 만들지 않게 0700 으로 먼저 만든다.
     if let Err(e) = pw_relay::socket::private_dir(&paths.state, pw_relay::socket::current_uid()) {
         eprintln!("pitwall-relay daemon: {e}");
@@ -651,7 +691,9 @@ fn daemon(resident: bool) -> ExitCode {
         }
     };
     // 판 바꾸기(V1-08 · 18 G4): 상주가 켜져 있으면 진입점을 이 판으로 돌리고(더 높은 판이면 두고) 옛 꼴 단위를 고쳐 쓴다. 진입점이
-    // 이 판이면 이 데몬이 상주를 잇는다 — 유휴로 끝나지 않는다(옛 판 상주 데몬은 넘겨주기에서 내려온다).
+    // 이 판이면 이 데몬이 상주를 잇는다 — 유휴로 끝나지 않는다(옛 판 상주 데몬은 넘겨주기에서 내려온다). 이은 상주는 단위가 내려가면
+    // 놓는다(`carries` — 리뷰 F2).
+    let launched = resident;
     let resident = resident
         || match resident_here(&paths).map(|r| r.follow(pw_relay::version())) {
             Ok(Ok(pw_relay::resident::Follow::ThisVersion { moved, migrated })) => {
@@ -667,6 +709,19 @@ fn daemon(resident: bool) -> ExitCode {
                 false
             }
             Ok(Ok(pw_relay::resident::Follow::Off)) => false,
+            Ok(Ok(pw_relay::resident::Follow::Foreign { unit })) => {
+                tracing::warn!(
+                    unit = %unit.display(),
+                    "a resident unit this relay did not write is in place; leaving it and the entry point alone"
+                );
+                false
+            }
+            Ok(Ok(pw_relay::resident::Follow::NotInstalled)) => {
+                tracing::info!(
+                    "this binary is not an installed relay version; the resident entry point stays where it is"
+                );
+                false
+            }
             Ok(Err(e)) => {
                 tracing::warn!(%e, "cannot move the resident entry point to this version");
                 false
@@ -770,11 +825,42 @@ fn daemon(resident: bool) -> ExitCode {
             name: config.name.clone(),
             max_unproven: MAX_UNPROVEN,
         });
-        if resident {
+        if launched {
             tracing::info!(
                 "resident daemon: the idle exit is off (`pitwall-relay resident off` takes it down)"
             );
             daemon.stay_resident();
+        } else if resident {
+            tracing::info!(
+                "carrying the residency through the entry point: the idle exit is off until `pitwall-relay resident off` \
+                 (then the idle exit applies again)"
+            );
+            daemon.stay_resident();
+            // 이은 상주는 서비스 관리자 밖이라 `resident off` 가 내리지 못한다 — 단위가 내려가거나 진입점이 다른 판으로 가면 내려온다.
+            if let Ok(here) = resident_here(&paths) {
+                let (daemon, here) = (daemon.clone(), Arc::new(here));
+                tokio::spawn(async move {
+                    let mut tick = tokio::time::interval(RESIDENT_CHECK);
+                    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                    loop {
+                        tick.tick().await;
+                        if !daemon.is_resident() {
+                            return;
+                        }
+                        let check = Arc::clone(&here);
+                        if !tokio::task::spawn_blocking(move || check.carries())
+                            .await
+                            .unwrap_or(true)
+                        {
+                            tracing::info!(
+                                "the resident unit is off or starts another version; stepping down to the idle exit"
+                            );
+                            daemon.step_down();
+                            return;
+                        }
+                    }
+                });
+            }
         }
         // 기기 화면의 마지막 접속(M7-23).
         {
