@@ -12500,6 +12500,8 @@ export type SyncConflict = {
 export type SyncFailReason = 
 /**  저장소 주소가 없거나 꺼져 있다. */
 "notConfigured" | 
+/**  저장소 주소가 허용 목록(https · ssh · scp 꼴)에 없다 — 설정 창에서 다시 정한다. */
+"invalidAddress" | 
 /**  다른 동기화가 도는 중이다. */
 "busy" | 
 /**  git 을 부르지 못했거나 git 이 실패했다(인증 · 네트워크 포함 — 원문은 `message`). */
