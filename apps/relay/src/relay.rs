@@ -532,33 +532,18 @@ fn resident(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let Some(manager) = pw_relay::resident::Manager::current() else {
-        eprintln!("pitwall-relay resident: no service manager on this system");
-        return ExitCode::from(1);
+    let paths = match paths() {
+        Ok(paths) => paths,
+        Err(code) => return code,
     };
-    let env = pw_core::config::PathEnv::current();
-    let Some(home) = env.home.clone() else {
-        eprintln!("pitwall-relay resident: no home folder");
-        return ExitCode::from(1);
-    };
-    let binary = match std::env::current_exe().and_then(std::fs::canonicalize) {
-        Ok(exe) => exe,
+    let r = match resident_here(&paths) {
+        Ok(r) => r,
         Err(e) => {
             eprintln!("pitwall-relay resident: {e}");
             return ExitCode::from(1);
         }
     };
-    let r = pw_relay::resident::Resident {
-        manager,
-        home,
-        config_home: std::env::var_os("XDG_CONFIG_HOME")
-            .map(std::path::PathBuf::from)
-            .filter(|p| p.is_absolute()),
-        binary,
-        channel: pw_relay::RELEASE_CHANNEL.to_owned(),
-        uid: pw_relay::socket::current_uid(),
-        run: Box::new(pw_relay::resident::run_command),
-    };
+    let manager = r.manager;
     let result = match action {
         "on" => r.on().map(|unit| {
             eprintln!(
@@ -573,7 +558,17 @@ fn resident(args: &[String]) -> ExitCode {
             true
         }),
         "off" => r.off().map(|_| false),
-        _ => Ok(r.is_on()),
+        // 단위가 지금 꼴(진입점)인데 진입점이 가리키는 판이 없으면 그 판을 밝힌 오류다(V1-08). 옛 꼴 단위는 판 바이너리를 띄우므로
+        // 진입점을 보지 않는다 — 다음에 뜨는 데몬이 고쳐 쓴다(`Resident::follow`).
+        _ => {
+            let unit = r.unit();
+            let current = std::fs::read_to_string(&unit.path).is_ok_and(|text| text == unit.text);
+            if current && let Err(e) = r.entry_target() {
+                Err(std::io::Error::other(e))
+            } else {
+                Ok(r.is_on())
+            }
+        }
     };
     match result {
         Ok(on) => {
@@ -590,8 +585,32 @@ fn resident(args: &[String]) -> ExitCode {
     }
 }
 
-/// 상주 데몬의 유휴 시한(사실상 끝나지 않는다).
-const RESIDENT_IDLE: std::time::Duration = std::time::Duration::from_secs(100 * 365 * 24 * 3600);
+/// 이 판의 상주 다루기(`resident` 하위 명령 · 데몬의 [`pw_relay::resident::Resident::follow`]). 진입점은 판 바이너리를 까는
+/// `$DATA/relay/` 에 둔다.
+fn resident_here(paths: &AppPaths) -> Result<pw_relay::resident::Resident, String> {
+    let manager = pw_relay::resident::Manager::current()
+        .ok_or_else(|| "no service manager on this system".to_owned())?;
+    let env = pw_core::config::PathEnv::current();
+    let home = env
+        .home
+        .clone()
+        .ok_or_else(|| "no home folder".to_owned())?;
+    let binary = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .map_err(|e| e.to_string())?;
+    Ok(pw_relay::resident::Resident {
+        manager,
+        home,
+        config_home: std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute()),
+        binary,
+        entry_dir: paths.data.clone(),
+        channel: pw_relay::RELEASE_CHANNEL.to_owned(),
+        uid: pw_relay::socket::current_uid(),
+        run: Box::new(pw_relay::resident::run_command),
+    })
+}
 
 fn daemon(resident: bool) -> ExitCode {
     let paths = match paths() {
@@ -614,13 +633,6 @@ fn daemon(resident: bool) -> ExitCode {
             return ExitCode::from(78);
         }
     };
-    let mut config = config;
-    if resident {
-        tracing::info!(
-            "resident daemon: the idle exit is off (`pitwall-relay resident off` takes it down)"
-        );
-        config.idle.exit_after = RESIDENT_IDLE;
-    }
     let socket = match socket_path(&paths) {
         Ok(socket) => socket,
         Err(code) => return code,
@@ -638,6 +650,40 @@ fn daemon(resident: bool) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // 판 바꾸기(V1-08 · 18 G4): 상주가 켜져 있으면 진입점을 이 판으로 돌리고(더 높은 판이면 두고) 옛 꼴 단위를 고쳐 쓴다. 진입점이
+    // 이 판이면 이 데몬이 상주를 잇는다 — 유휴로 끝나지 않는다(옛 판 상주 데몬은 넘겨주기에서 내려온다).
+    let resident = resident
+        || match resident_here(&paths).map(|r| r.follow(pw_relay::version())) {
+            Ok(Ok(pw_relay::resident::Follow::ThisVersion { moved, migrated })) => {
+                tracing::info!(
+                    moved,
+                    migrated,
+                    "the resident entry point starts this version"
+                );
+                true
+            }
+            Ok(Ok(pw_relay::resident::Follow::Newer { target })) => {
+                tracing::info!(%target, "the resident entry point starts a newer version; this daemon is not resident");
+                false
+            }
+            Ok(Ok(pw_relay::resident::Follow::Off)) => false,
+            Ok(Err(e)) => {
+                tracing::warn!(%e, "cannot move the resident entry point to this version");
+                false
+            }
+            Err(e) => {
+                tracing::debug!(%e, "no residency on this system");
+                false
+            }
+        };
+    // 같은 채널의 더 낮은 판 데몬(판 바꾸기 동안 함께 뜸) — 직접 연결 포트와 상주를 넘겨받는다(18 G5).
+    let older = pw_relay::handover::older_daemons(
+        &paths,
+        pw_relay::RELEASE_CHANNEL,
+        pw_relay::version(),
+        &std::env::temp_dir(),
+        uid,
+    );
     let rt = runtime(2);
     let ended = rt.block_on(async {
         let listener = match pw_relay::socket::bind(&socket, uid, &lock) {
@@ -724,6 +770,12 @@ fn daemon(resident: bool) -> ExitCode {
             name: config.name.clone(),
             max_unproven: MAX_UNPROVEN,
         });
+        if resident {
+            tracing::info!(
+                "resident daemon: the idle exit is off (`pitwall-relay resident off` takes it down)"
+            );
+            daemon.stay_resident();
+        }
         // 기기 화면의 마지막 접속(M7-23).
         {
             let data = paths.data.clone();
@@ -776,13 +828,23 @@ fn daemon(resident: bool) -> ExitCode {
                 ));
         }
         // 직접 연결(QUIC + Noise — M7-24): `[listen]` 이 고른 인터페이스 주소마다. 묶지 못한 주소는 건너뛴다(SSH 는 그대로).
-        let direct = tokio::spawn(pw_relay::direct::run(
-            daemon.clone(),
-            config.listen.clone(),
-            codes,
-            listen_state,
-            pw_relay::listen::scan,
-        ));
+        // 옛 판이 쥔 포트는 넘겨받은 뒤 묶는다(옛 판이 답하지 않으면 시한 뒤 그대로 — 다시 읽기마다 묶어 본다).
+        let direct = tokio::spawn({
+            let (daemon, listen) = (daemon.clone(), config.listen.clone());
+            async move {
+                if !older.is_empty() {
+                    pw_relay::handover::take_over(
+                        &older,
+                        uid,
+                        &pw_relay::versions(),
+                        pw_relay::handover::HANDOVER_TIMEOUT,
+                    )
+                    .await;
+                }
+                pw_relay::direct::run(daemon, listen, codes, listen_state, pw_relay::listen::scan)
+                    .await;
+            }
+        });
         tokio::spawn(stop_on_signal(shutdown.clone()));
         let ended = daemon.run(listener, shutdown.clone()).await;
         direct.abort();

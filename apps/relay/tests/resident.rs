@@ -197,3 +197,140 @@ fn a_resident_daemon_outlives_the_idle_exit() {
     assert_eq!(ended, None, "the resident daemon ended on the idle exit");
     assert!(unit_files(resident_home).is_empty());
 }
+
+/// 판 바이너리 자리에 이 빌드를 둔다(`$DATA/relay/pitwall-relay-dev-<판>` — 판은 `PITWALL_RELAY_DEV_VERSION` 으로 흉내). 하드 링크가
+/// 안 되면 복사한다.
+fn place_version(home: &Path, version: &str) -> PathBuf {
+    let dir = home.join("data/relay");
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&dir)
+        .unwrap();
+    let path = dir.join(format!("pitwall-relay-dev-{version}"));
+    if std::fs::hard_link(BIN, &path).is_err() {
+        std::fs::copy(BIN, &path).unwrap();
+    }
+    path
+}
+
+fn versioned(home: &Path, binary: &Path, version: &str, args: &[&str]) -> Command {
+    let mut command = Command::new(binary);
+    command
+        .args(args)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", fake_managers(home))
+        .env("PITWALL_DATA_DIR", home.join("data"))
+        .env("PITWALL_STATE_DIR", home.join("state"))
+        .env("PITWALL_CONFIG_DIR", home.join("config"))
+        .env("PITWALL_CACHE_DIR", home.join("cache"))
+        .env("PITWALL_RELAY_DEV_VERSION", version);
+    command
+}
+
+/// 19-v1-plan V1-08 · 18 G4: 1.0.0 에서 상주를 켜고 2.0.0 데몬이 뜨면(판 바꾸기 — Desktop 이 새 판을 깔고 SSH 로 띄움) 상주 단위
+/// 파일은 한 바이트도 바뀌지 않고, 단위가 띄우는 판 독립 진입점이 2.0.0 을 가리킨다. 서비스 관리자는 다시 부르지 않는다. 새 판
+/// 데몬은 상주를 잇는다 — 같은 유휴 설정의 보통 데몬이 유휴로 끝난 뒤에도 떠 있다(사건으로 견준다).
+#[test]
+fn an_upgrade_moves_the_entry_point_and_leaves_the_unit_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    write_idle_config(home);
+    let old = place_version(home, "1.0.0");
+    let new = place_version(home, "2.0.0");
+    let on = versioned(home, &old, "1.0.0", &["resident", "on"])
+        .output()
+        .unwrap();
+    assert!(on.status.success(), "{on:?}");
+    let files = unit_files(home);
+    assert_eq!(files.len(), 1, "{files:?}");
+    let unit = std::fs::read(&files[0]).unwrap();
+    let entry = home.join("data/relay/pitwall-relay-dev-current");
+    assert!(
+        String::from_utf8_lossy(&unit).contains(&*entry.to_string_lossy()),
+        "the unit does not start the entry point"
+    );
+    assert!(!String::from_utf8_lossy(&unit).contains("pitwall-relay-dev-1.0.0"));
+    assert_eq!(
+        std::fs::canonicalize(&entry).unwrap(),
+        std::fs::canonicalize(&old).unwrap()
+    );
+    let calls_after_on = calls(home);
+
+    let mut daemon = versioned(home, &new, "2.0.0", &["daemon"]).spawn().unwrap();
+    let started = Instant::now();
+    loop {
+        if let Some(status) = daemon.try_wait().unwrap() {
+            panic!("the 2.0.0 daemon ended before serving: {status:?}");
+        }
+        if versioned(home, &new, "2.0.0", &["status", "--json"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+        {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the 2.0.0 daemon did not serve"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let unit_now = std::fs::read(&files[0]).unwrap();
+    let entry_now = std::fs::canonicalize(&entry).unwrap();
+    let calls_now = calls(home);
+
+    // 상주를 이었는가 — 같은 설정의 보통 데몬(상주 꺼짐)이 유휴로 끝날 때까지 기다린 뒤 견준다.
+    let plain_dir = tempfile::tempdir().unwrap();
+    write_idle_config(plain_dir.path());
+    let mut plain = relay(plain_dir.path(), &["daemon"]).spawn().unwrap();
+    wait_until_serving(plain_dir.path(), &mut plain);
+    let started = Instant::now();
+    while plain.try_wait().unwrap().is_none() {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the idle daemon did not exit"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let ended = daemon.try_wait().unwrap();
+    if ended.is_none() {
+        unsafe {
+            libc::kill(daemon.id() as libc::pid_t, libc::SIGTERM);
+        }
+        let _ = daemon.wait();
+    }
+
+    assert_eq!(unit_now, unit, "the unit file changed on upgrade");
+    assert_eq!(entry_now, std::fs::canonicalize(&new).unwrap());
+    assert_eq!(
+        calls_now, calls_after_on,
+        "the upgrade called the service manager"
+    );
+    assert_eq!(ended, None, "the 2.0.0 daemon did not carry the residency");
+    let status = versioned(home, &new, "2.0.0", &["resident", "status"])
+        .output()
+        .unwrap();
+    assert!(status.status.success(), "{status:?}");
+}
+
+/// 진입점이 가리키는 판이 지워졌으면 `resident status` 가 그 판과 고치는 명령을 밝히고 실패한다(Desktop 의 상주 상자가 오류로 보인다).
+#[test]
+fn a_missing_entry_point_version_fails_the_status_clearly() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let old = place_version(home, "1.0.0");
+    let new = place_version(home, "2.0.0");
+    let on = versioned(home, &old, "1.0.0", &["resident", "on"])
+        .output()
+        .unwrap();
+    assert!(on.status.success(), "{on:?}");
+    std::fs::remove_file(&old).unwrap();
+    let status = versioned(home, &new, "2.0.0", &["resident", "status"])
+        .output()
+        .unwrap();
+    assert!(!status.status.success(), "{status:?}");
+    let stderr = String::from_utf8_lossy(&status.stderr);
+    assert!(stderr.contains("pitwall-relay-dev-1.0.0"), "{stderr}");
+    assert!(stderr.contains("pitwall-relay resident on"), "{stderr}");
+}

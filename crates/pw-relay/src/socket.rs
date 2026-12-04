@@ -68,6 +68,19 @@ pub fn endpoint(
     }
 }
 
+/// 데몬 소켓이 놓일 수 있는 두 자리 — (폴더, 파일 이름 접두). 주 자리(`$STATE/relay/`, 접두 없음)와 `sun_path` 한도를 넘을 때의
+/// 대체 자리(`<임시 폴더>/pitwall-relay-<uid>/`, `<해시>-`). 어느 쪽인지는 판 이름 길이로 갈리므로 다른 판의 소켓을 찾을 때는
+/// 둘 다 본다(`crate::handover::older_daemons`).
+pub fn endpoint_dirs(paths: &AppPaths, temp: &Path, uid: u32) -> [(PathBuf, String); 2] {
+    [
+        (paths.state.clone(), String::new()),
+        (
+            temp.join(format!("pitwall-relay-{uid}")),
+            format!("{:016x}-", fnv(paths.state.as_os_str().as_encoded_bytes())),
+        ),
+    ]
+}
+
 /// 소켓 폴더를 이 사용자 전용으로 만들거나 확인한다(데몬 쪽). 있는 폴더는 고치지 않는다 — 0700 이 아니면 거절한다.
 pub fn private_dir(dir: &Path, uid: u32) -> io::Result<()> {
     if let Some(parent) = dir.parent() {

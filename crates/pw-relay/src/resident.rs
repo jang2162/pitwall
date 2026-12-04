@@ -1,14 +1,24 @@
-//! 상주(18-m7-plan M7-24 ⑤ · 결정 M7-D2): **사람이 「이 머신에 상주시키기」 를 고를 때만** 이 판의 데몬을 launchd(macOS) ·
-//! systemd user(Linux) 단위로 둔다 — 기본은 SSH 로 띄운 데몬이 유휴 규칙(M7-04 ④)까지 사는 것이고, 그래서 재부팅 뒤 첫 연결은 SSH
-//! 다. 단위 파일은 `pitwall-relay resident on` 만 쓴다(데몬 · `proxy` · 설치는 쓰지 않는다). install.sh · Homebrew · apt 는 없다.
+//! 상주(18-m7-plan M7-24 ⑤ · 결정 M7-D2): **사람이 「이 머신에 상주시키기」 를 고를 때만** 데몬을 launchd(macOS) · systemd
+//! user(Linux) 단위로 둔다 — 기본은 SSH 로 띄운 데몬이 유휴 규칙(M7-04 ④)까지 사는 것이고, 그래서 재부팅 뒤 첫 연결은 SSH 다.
+//! 단위 파일을 **새로 만드는** 것은 `pitwall-relay resident on` 뿐이다(데몬 · `proxy` · 설치는 만들지 않는다). install.sh ·
+//! Homebrew · apt 는 없다.
 //!
 //! - macOS: `~/Library/LaunchAgents/dev.pitwall.relay.<채널>.plist`, `launchctl bootstrap gui/<uid>` · `bootout`.
 //! - Linux: `$XDG_CONFIG_HOME/systemd/user/pitwall-relay-<채널>.service`(없으면 `~/.config/…`), `systemctl --user enable --now` ·
 //!   `disable --now`. 로그아웃 뒤에도 살리려면 사람이 `loginctl enable-linger` 를 따로 한다(관리자 권한이 들 수 있어 Pitwall 이 하지
 //!   않는다 — `on` 이 안내를 찍는다).
-//! - 단위는 이 바이너리(`pitwall-relay-<채널>-<판>`)를 `daemon --resident` 로 띄운다 — 유휴로 끝나지 않는다. 새 판을 깔아도 단위는
-//!   옛 판을 가리킨다(사람이 새 판에서 다시 `on`). 채널마다 하나다.
-//! - `off` 는 단위를 내리고(떠 있는 상주 데몬이 끝난다) 파일을 지운다. 그 뒤 데몬은 SSH 로 다시 뜰 때만 산다.
+//! - **판 독립 진입점**(19-v1-plan V1-08 · 18 G4): 단위는 판 바이너리가 아니라 바이너리 폴더(`$DATA/relay/`)의 심링크
+//!   `pitwall-relay-<채널>-current`([`entry_name`])를 `daemon --resident` 로 띄운다. 링크는 판 바이너리 하나를 가리킨다. 판을 올리면
+//!   **링크만 바뀌고 단위 파일은 그대로다** — 새 판 데몬이 뜰 때 [`Resident::follow`] 가 링크를 자기에게 돌린다(링크가 더 높은 판을
+//!   가리키면 두고). 링크는 임시 이름(`.pitwall-relay-<채널>-current.<pid>.tmp` — 판 바꾸기의 조사 · 정리가 보는 `pitwall-relay-*` 가
+//!   아니다)에 만들고 `rename` 으로 바꾼다 — 단위가 반쯤 바뀐 링크를 읽는 때가 없다. 링크가 가리키는 판이 없으면
+//!   [`Resident::entry_target`] 이 그 판 이름과 고치는 명령을 담은 오류를 낸다(`resident status` 가 그것으로 실패한다).
+//!   고르는 셈(가장 높은 판을 찾는 작은 진입점)이 아니라 링크인 까닭: 띄울 판은 「마지막으로 뜬 가장 높은 판」 으로 이미 정해져
+//!   있어 부팅 때 다시 고를 것이 없고, 프로세스 · 셸 스크립트가 하나 더 끼지 않는다(launchd · systemd 는 심링크를 따라 exec 한다).
+//!   Relay 는 macOS · Linux 만이라(M7-D4) Windows 의 링크 차이는 없다.
+//! - **옛 단위의 이주**: V1-08 전의 단위는 판 바이너리 경로를 담고 있다. [`Resident::follow`] 가 단위가 있고 그 글이 지금 꼴과 다르면
+//!   한 번 지금 꼴(진입점)로 고쳐 쓴다 — 새로 만들지는 않는다(단위가 없으면 아무것도 쓰지 않는다).
+//! - 채널마다 하나다. `off` 는 단위를 내리고(떠 있는 상주 데몬이 끝난다) 파일과 진입점을 지운다. 그 뒤 데몬은 SSH 로 다시 뜰 때만 산다.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -39,8 +49,10 @@ pub struct Resident {
     pub home: PathBuf,
     /// `$XDG_CONFIG_HOME`(Linux).
     pub config_home: Option<PathBuf>,
-    /// 단위가 띄울 바이너리(이 판).
+    /// 이 판의 바이너리(진입점이 가리킬 것).
     pub binary: PathBuf,
+    /// 진입점([`entry_name`])을 둘 폴더 — 판 바이너리를 까는 `$DATA/relay/`.
+    pub entry_dir: PathBuf,
     pub channel: String,
     pub uid: u32,
     /// 서비스 관리자 명령을 부른다(프로그램, 인자). 시험은 가짜를 넣는다.
@@ -83,10 +95,154 @@ fn safe_channel(channel: &str) -> String {
         .collect()
 }
 
+/// 채널의 판 독립 진입점 이름(`pitwall-relay-<채널>-current`). 판 바꾸기의 조사(`pw_link::upgrade::SURVEY`)는 이 이름을 판
+/// 바이너리로 읽지 않는다(`-<숫자>` 로 끝나지 않는다).
+pub fn entry_name(channel: &str) -> String {
+    format!("pitwall-relay-{}-current", safe_channel(channel))
+}
+
+/// 판 바이너리 이름(`pitwall-relay-<채널>-<판>`)의 판. 그 채널의 이름이 아니거나 판을 읽을 수 없으면 `None`.
+pub fn binary_version(file: &str, channel: &str) -> Option<semver::Version> {
+    let rest = file.strip_prefix(&format!("pitwall-relay-{}-", safe_channel(channel)))?;
+    semver::Version::parse(rest).ok()
+}
+
+/// 진입점을 읽지 못함.
+#[derive(Debug)]
+pub enum EntryError {
+    /// 진입점이 없다(또는 링크가 아니다).
+    Missing { entry: PathBuf },
+    /// 진입점이 가리키는 판 바이너리가 없다.
+    Dangling { entry: PathBuf, target: PathBuf },
+}
+
+impl std::fmt::Display for EntryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing { entry } => write!(
+                f,
+                "the resident unit starts {}, which is missing; run `pitwall-relay resident on` from the relay you use",
+                entry.display()
+            ),
+            Self::Dangling { entry, target } => write!(
+                f,
+                "the resident unit starts {}, which points at {}, and that relay is not installed; \
+                 run `pitwall-relay resident on` from the relay you use",
+                entry.display(),
+                target.display()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for EntryError {}
+
+/// [`Resident::follow`] 의 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Follow {
+    /// 상주가 꺼져 있다(단위가 없다) — 아무것도 쓰지 않았다.
+    Off,
+    /// 진입점이 이 판을 가리킨다. `moved` — 이번에 링크를 이 판으로 돌렸다. `migrated` — 옛 꼴 단위를 고쳐 썼다.
+    ThisVersion { moved: bool, migrated: bool },
+    /// 진입점이 더 높은 판을 가리킨다 — 두었다.
+    Newer { target: String },
+}
+
 impl Resident {
+    /// 판 독립 진입점의 자리.
+    pub fn entry(&self) -> PathBuf {
+        self.entry_dir.join(entry_name(&self.channel))
+    }
+
+    /// 진입점이 가리키는 바이너리(상대 링크는 진입점 폴더 기준). 없으면 [`EntryError`].
+    pub fn entry_target(&self) -> Result<PathBuf, EntryError> {
+        let entry = self.entry();
+        let Ok(target) = std::fs::read_link(&entry) else {
+            return Err(EntryError::Missing { entry });
+        };
+        let target = self.entry_dir.join(target);
+        if target.is_file() {
+            Ok(target)
+        } else {
+            Err(EntryError::Dangling { entry, target })
+        }
+    }
+
+    /// 진입점을 이 판 바이너리로 돌린다 — 임시 이름의 링크를 만들어 `rename` 으로 바꾼다(원자적). 바이너리가 진입점 폴더에 있으면
+    /// 이름만(상대 링크), 아니면 절대 경로를 가리킨다.
+    pub fn point_entry(&self) -> io::Result<()> {
+        // 판 바이너리 폴더는 설치기가 0700 으로 만든다(기기 키도 여기 있다 — 넓은 폴더면 데몬이 키를 읽지 않는다). 없으면 같게 만든다.
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+            .create(&self.entry_dir)?;
+        let target = match (self.binary.parent(), self.binary.file_name()) {
+            (Some(dir), Some(name)) if same_dir(dir, &self.entry_dir) => PathBuf::from(name),
+            _ => self.binary.clone(),
+        };
+        let tmp = self.entry_dir.join(format!(
+            ".{}.{}.tmp",
+            entry_name(&self.channel),
+            std::process::id()
+        ));
+        match std::fs::remove_file(&tmp) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        std::os::unix::fs::symlink(&target, &tmp)?;
+        std::fs::rename(&tmp, self.entry()).inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+    }
+
+    /// 데몬이 뜰 때 부른다(판 바꾸기 — 18 G4). 단위가 없으면 아무것도 하지 않는다([`Follow::Off`]). 있으면 ① 옛 꼴(판 바이너리를
+    /// 담은 단위)이면 지금 꼴로 한 번 고쳐 쓰고 ② 진입점이 없거나 · 가리키는 판이 없거나 · 판을 읽을 수 없거나 · `version` 보다 낮은
+    /// 판이면 이 판으로 돌린다. 더 높은 판이면 두고 [`Follow::Newer`]. 서비스 관리자는 부르지 않는다 — 떠 있는 상주 데몬은 그대로
+    /// 두고(새 판에 직접 포트를 넘긴다 — `crate::handover`), 다음 로그인 · 재부팅에 단위가 진입점으로 새 판을 띄운다.
+    pub fn follow(&self, version: &str) -> io::Result<Follow> {
+        let unit = self.unit();
+        let Ok(text) = std::fs::read_to_string(&unit.path) else {
+            return Ok(Follow::Off);
+        };
+        let mine = semver::Version::parse(version).ok();
+        let current = std::fs::read_link(self.entry()).ok().and_then(|target| {
+            let full = self.entry_dir.join(&target);
+            full.is_file().then_some(full)
+        });
+        if let Some(current) = &current {
+            let name = current
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if let (Some(theirs), Some(mine)) = (binary_version(&name, &self.channel), &mine)
+                && theirs > *mine
+            {
+                return Ok(Follow::Newer { target: name });
+            }
+        }
+        let migrated = text != unit.text;
+        if migrated {
+            write_file(&unit.path, &unit.text)?;
+        }
+        let here = std::fs::canonicalize(&self.binary).ok();
+        let already = match (&current, &here) {
+            (Some(current), Some(here)) => {
+                std::fs::canonicalize(current).ok().as_ref() == Some(here)
+            }
+            _ => false,
+        };
+        if !already {
+            self.point_entry()?;
+        }
+        Ok(Follow::ThisVersion {
+            moved: !already,
+            migrated,
+        })
+    }
+
     pub fn unit(&self) -> Unit {
         let channel = safe_channel(&self.channel);
-        let binary = self.binary.to_string_lossy();
+        let entry = self.entry();
+        let binary = entry.to_string_lossy();
         match self.manager {
             Manager::Launchd => {
                 let label = format!("dev.pitwall.relay.{channel}");
@@ -138,9 +294,10 @@ impl Resident {
         self.unit().path.is_file()
     }
 
-    /// 단위를 쓰고 올린다(이미 있으면 다시 쓴다 — 바이너리 경로가 이 판으로 바뀐다).
+    /// 진입점을 이 판으로 돌리고 단위를 쓰고 올린다(이미 있으면 다시 쓴다).
     pub fn on(&self) -> io::Result<Unit> {
         let unit = self.unit();
+        self.point_entry()?;
         if let Some(dir) = unit.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -219,11 +376,25 @@ impl Resident {
             ))
         })?;
         std::fs::remove_file(&unit.path)?;
+        // 진입점은 단위만 쓴다 — 함께 걷는다(판 바이너리는 두고).
+        if let Err(e) = std::fs::remove_file(self.entry())
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            tracing::warn!(%e, "cannot remove the resident entry point");
+        }
         if self.manager == Manager::SystemdUser {
             let _ = (self.run)("systemctl", &["--user".into(), "daemon-reload".into()]);
         }
         Ok(true)
     }
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    a == b
+        || matches!(
+            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
 }
 
 fn write_file(path: &Path, text: &str) -> io::Result<()> {
@@ -273,6 +444,7 @@ mod tests {
                 binary: PathBuf::from(
                     "/home/me/.local/share/pitwall/relay/pitwall-relay-dev-1.0.0",
                 ),
+                entry_dir: home.join("data/relay"),
                 channel: "dev".into(),
                 uid: 501,
                 run: Box::new(move |program, args| {
@@ -304,7 +476,16 @@ mod tests {
         let text = std::fs::read_to_string(&unit.path).unwrap();
         assert!(text.contains("<string>daemon</string>"));
         assert!(text.contains("<string>--resident</string>"));
-        assert!(text.contains("pitwall-relay-dev-1.0.0"));
+        // 단위는 판 바이너리가 아니라 진입점을 띄운다(V1-08).
+        assert!(text.contains(&format!(
+            "<string>{}</string>",
+            home.path().join("data/relay/pitwall-relay-dev-current").display()
+        )));
+        assert!(!text.contains("pitwall-relay-dev-1.0.0"));
+        assert_eq!(
+            std::fs::read_link(r.entry()).unwrap(),
+            PathBuf::from("/home/me/.local/share/pitwall/relay/pitwall-relay-dev-1.0.0")
+        );
         assert_eq!(
             calls.lock().unwrap().as_slice(),
             [format!(
@@ -333,9 +514,12 @@ mod tests {
                 .join(".config/systemd/user/pitwall-relay-dev.service")
         );
         let text = std::fs::read_to_string(&unit.path).unwrap();
-        assert!(text.contains(
-            "ExecStart=\"/home/me/.local/share/pitwall/relay/pitwall-relay-dev-1.0.0\" daemon --resident"
-        ));
+        assert!(text.contains(&format!(
+            "ExecStart=\"{}\" daemon --resident",
+            home.path()
+                .join("data/relay/pitwall-relay-dev-current")
+                .display()
+        )));
         assert_eq!(
             calls.lock().unwrap().as_slice(),
             [
@@ -345,6 +529,10 @@ mod tests {
         );
         assert!(r.off().unwrap());
         assert!(!unit.path.exists());
+        assert!(
+            std::fs::symlink_metadata(r.entry()).is_err(),
+            "the entry point stayed"
+        );
         assert_eq!(
             calls.lock().unwrap()[2..],
             [
@@ -388,17 +576,222 @@ mod tests {
     fn paths_and_names_are_escaped() {
         let home = tempfile::tempdir().unwrap();
         let (mut r, _) = resident(Manager::Launchd, home.path());
-        r.binary = PathBuf::from("/a b/<x>&\"y\"");
+        r.entry_dir = PathBuf::from("/a b/<x>&\"y\"");
         r.channel = "dev/../../x".into();
         let unit = r.unit();
-        assert!(unit.text.contains("/a b/&lt;x&gt;&amp;&quot;y&quot;"));
+        assert!(
+            unit.text
+                .contains("/a b/&lt;x&gt;&amp;&quot;y&quot;/pitwall-relay-dev....x-current")
+        );
         assert_eq!(unit.label, "dev.pitwall.relay.dev....x");
         assert_eq!(
             unit.path.parent().unwrap(),
             home.path().join("Library/LaunchAgents")
         );
         r.manager = Manager::SystemdUser;
-        r.binary = PathBuf::from("/a b/%h$x");
-        assert!(r.unit().text.contains("ExecStart=\"/a b/%%h$$x\" daemon"));
+        r.entry_dir = PathBuf::from("/a b/%h$x");
+        assert!(
+            r.unit()
+                .text
+                .contains("ExecStart=\"/a b/%%h$$x/pitwall-relay-dev....x-current\" daemon")
+        );
+    }
+
+    /// 판 바이너리 흉내 — 실행하면 제 판을 찍는다.
+    fn fake_binary(dir: &Path, version: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(dir).unwrap();
+        let path = dir.join(format!("pitwall-relay-dev-{version}"));
+        std::fs::write(&path, format!("#!/bin/sh\necho {version}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    /// 단위가 띄우는 것(launchd 의 `ProgramArguments` 첫째 · systemd 의 `ExecStart` 첫째)을 그대로 실행한 출력.
+    fn launched_by(unit: &Unit) -> String {
+        let program = if let Some(rest) = unit.text.split("<array>\n\t\t<string>").nth(1) {
+            rest.split("</string>").next().unwrap().to_owned()
+        } else {
+            let line = unit
+                .text
+                .lines()
+                .find_map(|l| l.strip_prefix("ExecStart=\""))
+                .unwrap();
+            line.split('"').next().unwrap().to_owned()
+        };
+        let out = std::process::Command::new(program).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+
+    fn at(r: &Resident, binary: &Path) -> Resident {
+        Resident {
+            manager: r.manager,
+            home: r.home.clone(),
+            config_home: None,
+            binary: binary.to_owned(),
+            entry_dir: r.entry_dir.clone(),
+            channel: r.channel.clone(),
+            uid: r.uid,
+            run: Box::new(|program, args| panic!("called {program} {args:?}")),
+        }
+    }
+
+    /// 19-v1-plan V1-08 · 18 G4: 판을 올린 뒤 상주 단위 파일은 한 바이트도 바뀌지 않고, 단위가 띄우는 것(진입점)이 새 판을 띄운다.
+    /// 새 판의 `follow` 는 서비스 관리자를 부르지 않는다(부르면 `at` 의 가짜가 멈춘다).
+    #[test]
+    fn upgrading_moves_the_entry_point_and_leaves_the_unit_alone() {
+        for manager in [Manager::Launchd, Manager::SystemdUser] {
+            let home = tempfile::tempdir().unwrap();
+            let (mut r, _) = resident(manager, home.path());
+            let old = fake_binary(&r.entry_dir, "1.0.0");
+            let new = fake_binary(&r.entry_dir, "2.0.0");
+            r.binary = old;
+            let unit = r.on().unwrap();
+            let before = std::fs::read(&unit.path).unwrap();
+            assert_eq!(launched_by(&unit), "1.0.0");
+            // 바이너리 폴더 안이면 상대 링크다(폴더를 옮겨도 깨지지 않는다).
+            assert_eq!(
+                std::fs::read_link(r.entry()).unwrap(),
+                PathBuf::from("pitwall-relay-dev-1.0.0")
+            );
+
+            let upgraded = at(&r, &new);
+            assert_eq!(
+                upgraded.follow("2.0.0").unwrap(),
+                Follow::ThisVersion {
+                    moved: true,
+                    migrated: false
+                }
+            );
+            assert_eq!(std::fs::read(&unit.path).unwrap(), before, "{manager:?}");
+            assert_eq!(launched_by(&unit), "2.0.0", "{manager:?}");
+            // 임시 링크가 남지 않는다.
+            let left: Vec<String> = std::fs::read_dir(&r.entry_dir)
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.ends_with(".tmp"))
+                .collect();
+            assert!(left.is_empty(), "{left:?}");
+            // 같은 판이 다시 떠도 고칠 것이 없다.
+            assert_eq!(
+                upgraded.follow("2.0.0").unwrap(),
+                Follow::ThisVersion {
+                    moved: false,
+                    migrated: false
+                }
+            );
+        }
+    }
+
+    /// 낮은 판 데몬이 뒤에 떠도(옛 판 Desktop 이 붙음) 진입점을 되돌리지 않는다.
+    #[test]
+    fn an_older_version_does_not_take_the_entry_point_back() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut r, _) = resident(Manager::Launchd, home.path());
+        let old = fake_binary(&r.entry_dir, "1.0.0");
+        r.binary = fake_binary(&r.entry_dir, "2.0.0");
+        let unit = r.on().unwrap();
+        assert_eq!(
+            at(&r, &old).follow("1.0.0").unwrap(),
+            Follow::Newer {
+                target: "pitwall-relay-dev-2.0.0".into()
+            }
+        );
+        assert_eq!(launched_by(&unit), "2.0.0");
+    }
+
+    /// 상주가 꺼져 있으면(단위가 없으면) 데몬의 `follow` 는 진입점도 단위도 만들지 않는다.
+    #[test]
+    fn follow_writes_nothing_when_not_resident() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut r, _) = resident(Manager::SystemdUser, home.path());
+        r.binary = fake_binary(&r.entry_dir, "2.0.0");
+        let r = at(&r, &r.binary);
+        assert_eq!(r.follow("2.0.0").unwrap(), Follow::Off);
+        assert!(std::fs::symlink_metadata(r.entry()).is_err());
+        assert!(!r.unit().path.exists());
+    }
+
+    /// V1-08 전의 단위(판 바이너리를 띄움)는 새 판이 처음 뜰 때 한 번 진입점 꼴로 고쳐 쓴다.
+    #[test]
+    fn a_unit_from_before_the_entry_point_is_rewritten_once() {
+        for manager in [Manager::Launchd, Manager::SystemdUser] {
+            let home = tempfile::tempdir().unwrap();
+            let (mut r, _) = resident(manager, home.path());
+            let old = fake_binary(&r.entry_dir, "1.0.0");
+            r.binary = fake_binary(&r.entry_dir, "2.0.0");
+            // 옛 꼴: 진입점 자리에 판 바이너리를 넣은 단위, 진입점 없음.
+            let mut legacy = r.unit();
+            legacy.text = legacy.text.replace(
+                &r.entry().to_string_lossy().into_owned(),
+                &old.to_string_lossy(),
+            );
+            std::fs::create_dir_all(legacy.path.parent().unwrap()).unwrap();
+            std::fs::write(&legacy.path, &legacy.text).unwrap();
+            assert_eq!(launched_by(&legacy), "1.0.0");
+
+            let r = at(&r, &r.binary);
+            assert_eq!(
+                r.follow("2.0.0").unwrap(),
+                Follow::ThisVersion {
+                    moved: true,
+                    migrated: true
+                }
+            );
+            let now = std::fs::read_to_string(&legacy.path).unwrap();
+            assert_eq!(now, r.unit().text, "{manager:?}");
+            assert_eq!(launched_by(&r.unit()), "2.0.0");
+            assert_eq!(
+                r.follow("2.0.0").unwrap(),
+                Follow::ThisVersion {
+                    moved: false,
+                    migrated: false
+                }
+            );
+        }
+    }
+
+    /// 진입점이 가리키는 판이 없으면(지워짐) 그 판과 고치는 명령을 담은 오류다. 다음에 뜨는 데몬이 진입점을 자기에게 돌린다.
+    #[test]
+    fn an_entry_point_to_a_missing_version_is_a_clear_error() {
+        let home = tempfile::tempdir().unwrap();
+        let (mut r, _) = resident(Manager::Launchd, home.path());
+        let gone = fake_binary(&r.entry_dir, "1.0.0");
+        r.binary = gone.clone();
+        r.on().unwrap();
+        assert_eq!(r.entry_target().unwrap(), gone);
+        std::fs::remove_file(&gone).unwrap();
+        let e = r.entry_target().unwrap_err().to_string();
+        assert!(e.contains("pitwall-relay-dev-1.0.0"), "{e}");
+        assert!(e.contains("not installed"), "{e}");
+        assert!(e.contains("pitwall-relay resident on"), "{e}");
+        std::fs::remove_file(r.entry()).unwrap();
+        let e = r.entry_target().unwrap_err().to_string();
+        assert!(e.contains("missing"), "{e}");
+
+        let new = fake_binary(&r.entry_dir, "2.0.0");
+        let r = at(&r, &new);
+        assert!(matches!(
+            r.follow("2.0.0").unwrap(),
+            Follow::ThisVersion { moved: true, .. }
+        ));
+        assert_eq!(r.entry_target().unwrap(), new);
+    }
+
+    #[test]
+    fn binary_names_give_their_version() {
+        assert_eq!(
+            binary_version("pitwall-relay-dev-1.10.0", "dev"),
+            Some(semver::Version::new(1, 10, 0))
+        );
+        for (name, channel) in [
+            ("pitwall-relay-dev-current", "dev"),
+            ("pitwall-relay-stable-1.0.0", "dev"),
+            ("pitwall-relay", "dev"),
+        ] {
+            assert_eq!(binary_version(name, channel), None, "{name}");
+        }
     }
 }

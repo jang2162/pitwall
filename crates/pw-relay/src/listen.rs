@@ -98,6 +98,14 @@ impl ListenState {
             .clone()
     }
 
+    /// 듣지 않음으로(넘겨준 뒤 — 기기 화면에 듣기 칸이 없다).
+    pub fn clear(&self) {
+        *self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+
     /// 설정과 지금 듣는 주소로 고친다.
     pub fn set(&self, config: &ListenConfig, addresses: &[SocketAddr]) {
         *self

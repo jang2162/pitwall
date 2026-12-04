@@ -1,8 +1,9 @@
 //! 데몬 소켓의 좁은 명령(18-m7-plan M7-04 — 계획 재리뷰 RB1). 연결의 첫 틀이 `hello` 면 링크(`pw_link::serve_proven`)이고, 첫 틀의
 //! 종류가 [`NARROW_COMMANDS`] 에 있으면 좁은 명령이다. 그 밖의 첫 틀은 거절하고 끊는다.
 //!
-//! 좁은 명령은 **이 셋뿐**이다 — 원격 머신의 같은 사용자 프로세스(그 머신의 git askpass · `pitwall-relay open` · 상태 보기)가 기기 키
-//! 없이 부르는 길이라, role · 범위를 얻거나 페어링 표를 바꾸는 명령을 두지 않는다. 좁은 명령의 연결은 요청 틀 하나에 답 틀 하나를
+//! 좁은 명령은 **이 넷뿐**이다 — 원격 머신의 같은 사용자 프로세스(그 머신의 git askpass · `pitwall-relay open` · 상태 보기 · 새 판
+//! 데몬의 넘겨받기)가 기기 키 없이 부르는 길이라, role · 범위를 얻거나 페어링 표를 바꾸는 명령을 두지 않는다. `handover` 는 데몬이
+//! 쥔 직접 연결 포트를 놓고 상주에서 내려오게 할 뿐이다(같은 uid 의 프로세스는 데몬을 끝낼 수도 있다 — 그보다 넓은 힘이 아니다). 좁은 명령의 연결은 요청 틀 하나에 답 틀 하나를
 //! 보내고 닫는다 — 그 연결로는 RPC 도 링크 틀도 지나지 않는다.
 //!
 //! 틀은 링크와 같은 `Content-Length` 틀(첫 틀 상한 `pw_link::HANDSHAKE_MAX_FRAME`)에 JSON 하나:
@@ -26,11 +27,14 @@ pub enum Command {
     Askpass,
     /// 데몬의 판 · 붙은 링크 · 남은 일(이 행).
     Status,
+    /// 같은 채널의 더 높은 판 데몬이 직접 연결 포트와 상주를 넘겨받는다(19-v1-plan V1-08 · 18 G5 — `Daemon::hand_over`).
+    Handover,
 }
 
-/// 첫 틀의 종류 → 좁은 명령. 이 표에 넷째를 더하려면 그 명령이 role · 범위 · 페어링 표에 닿지 않는다는 것을 먼저 보인다.
+/// 첫 틀의 종류 → 좁은 명령. 이 표에 다섯째를 더하려면 그 명령이 role · 범위 · 페어링 표에 닿지 않는다는 것을 먼저 보인다.
 pub const NARROW_COMMANDS: &[(&str, Command)] = &[
     ("askpass", Command::Askpass),
+    ("handover", Command::Handover),
     ("open", Command::Open),
     ("status", Command::Status),
 ];
@@ -205,12 +209,13 @@ mod tests {
         assert_eq!(keys, expected);
     }
 
-    /// 좁은 명령은 `open` · `askpass` · `status` 셋뿐이다(18-m7-plan M7-04 시험 ⑦ — 넷째를 더하면 이 시험이 실패한다). 링크 틀의
+    /// 좁은 명령은 `open` · `askpass` · `status` · `handover`(V1-08) 넷뿐이다(18-m7-plan M7-04 시험 ⑦ — 다섯째를 더하면 이 시험이
+    /// 실패한다). 링크 틀의
     /// 종류와 겹치지 않는다 — 겹치면 첫 틀로 가르지 못한다.
     #[test]
     fn the_narrow_commands_are_exactly_these() {
         let names: Vec<&str> = NARROW_COMMANDS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, ["askpass", "open", "status"]);
+        assert_eq!(names, ["askpass", "handover", "open", "status"]);
         for (name, command) in NARROW_COMMANDS {
             assert_eq!(Command::from_kind(name), Some(*command));
             assert_eq!(command.name(), *name);

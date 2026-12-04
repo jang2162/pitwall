@@ -12,9 +12,12 @@
 //!   `proxy` · 좁은 명령을 막지 못한다, M7-24 리뷰 F1)에 **주소(IP)별 상한**([`MAX_UNPROVEN_PER_ADDRESS`] — IPv6 는 /64 단위,
 //!   [`address_block`])을 더 두고, 받은 때부터 증명(또는 코드 페어링)까지 **전체 시한 하나**([`DIRECT_PROOF_TIMEOUT`])를 건다 — Noise · 첫 틀 · 코드
 //!   페어링마다 따로인 `dead_after`(M7-23 리뷰 R8)보다 먼저 끝난다. 한 주소가 자리를 채워 링크 · 대기 코드를 막지 못하게(R4).
+//! - **넘겨주기**(19-v1-plan V1-08 · 18 G5 — [`Daemon::hand_over`]): 같은 채널의 더 높은 판 데몬이 좁은 명령 `handover` 를 보내면
+//!   직접 연결 듣기를 모두 닫고(그 포트가 비었는지 본 뒤 답한다) 다시 묶지 않는다. 상주 데몬이면 상주에서 내려와 유휴 규칙을 따른다
+//!   (새 판이 상주를 잇는다 — `crate::resident::Resident::follow`). 소켓 · 그 위의 링크(SSH)는 건드리지 않는다.
 
 use std::future::Future;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,7 +27,7 @@ use pw_link::frame::{Framed, LinkFrame};
 use pw_link::{LinkStream, RelayParts};
 use pw_rpc::Role;
 use serde_json::{Value, json};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::command::{Command, NarrowHandler, Reply, Request, Status, reply_frame};
@@ -43,6 +46,9 @@ pub const MAX_DIRECT_UNPROVEN: usize = 8;
 /// 직접 연결에서 주소(IP) 하나가 쥘 수 있는 증명 전 자리(출발값). [`MAX_DIRECT_UNPROVEN`] 안에서 센다. 주소는
 /// [`address_block`] 단위다(IPv6 는 /64).
 pub const MAX_UNPROVEN_PER_ADDRESS: usize = 4;
+
+/// 직접 연결 듣기를 닫아 달라는 요청 — 닫고 포트가 빈 주소들을 돌려준다(`crate::direct::run` 이 받는다).
+pub type Release = oneshot::Sender<Vec<SocketAddr>>;
 
 /// Host 에 남은 일(실행 · 터미널)과 언어 서버 끄기. 데몬은 `pw_host::Activity` 를 넣는다.
 pub trait Activity: Send + Sync + 'static {
@@ -179,6 +185,10 @@ struct Shared {
     by_address: Mutex<std::collections::HashMap<std::net::IpAddr, usize>>,
     /// 직접 연결의 증명 전 시한(시험이 줄인다).
     direct_timeout: Mutex<Duration>,
+    /// 상주인가 — 참이면 유휴로 끝나지 않는다([`Daemon::stay_resident`] · 넘겨주기에서 내려온다).
+    resident: watch::Sender<bool>,
+    /// 직접 연결 듣기에 닫기를 보내는 길(`crate::direct::run` 이 [`Daemon::direct_control`] 로 연다). 한 번 넘기면 비운다.
+    direct_control: Mutex<Option<mpsc::Sender<Release>>>,
 }
 
 impl Daemon {
@@ -196,6 +206,8 @@ impl Daemon {
                 proven: std::sync::OnceLock::new(),
                 by_address: Mutex::default(),
                 direct_timeout: Mutex::new(DIRECT_PROOF_TIMEOUT),
+                resident: watch::Sender::new(false),
+                direct_control: Mutex::new(None),
             }),
         }
     }
@@ -278,30 +290,122 @@ impl Daemon {
         }
     }
 
-    /// 유휴 시한이 지날 때 돌아온다. 그 사이 링크 없이 `stop_lsp_after` 가 지나면 언어 서버를 끈다.
+    /// 상주한다 — 유휴로 끝나지 않는다(`daemon --resident` · 진입점이 이 판을 가리키는 상주). 더 높은 판에 넘겨주면 내려온다.
+    pub fn stay_resident(&self) {
+        self.shared.resident.send_replace(true);
+    }
+
+    /// 상주인가.
+    pub fn is_resident(&self) -> bool {
+        *self.shared.resident.borrow()
+    }
+
+    /// 유휴 시한이 지날 때 돌아온다. 그 사이 링크 없이 `stop_lsp_after` 가 지나면 언어 서버를 끈다. 상주하는 동안은 돌아오지 않고,
+    /// 상주에서 내려오면 그때부터 시계를 처음부터 잰다.
     pub async fn wait_idle(&self) {
-        let mut clock = IdleClock::new(self.shared.parts.idle, tokio::time::Instant::now());
-        let mut tick = tokio::time::interval(clock.period());
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut resident = self.shared.resident.subscribe();
         loop {
-            tick.tick().await;
-            match clock.tick(tokio::time::Instant::now(), self.busy()) {
-                Some(Action::Exit) => {
-                    tracing::info!("nothing left on the relay; exiting");
-                    return;
+            if *resident.borrow_and_update() {
+                if resident.changed().await.is_err() {
+                    std::future::pending::<()>().await;
                 }
-                Some(Action::StopLanguageServers) => {
-                    let stopped = self.shared.parts.activity.stop_language_servers().await;
-                    if stopped > 0 {
-                        tracing::info!(
-                            stopped,
-                            "no link for a while; stopped the language servers"
-                        );
+                continue;
+            }
+            let mut clock = IdleClock::new(self.shared.parts.idle, tokio::time::Instant::now());
+            let mut tick = tokio::time::interval(clock.period());
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    _ = tick.tick() => {}
+                    changed = resident.changed() => {
+                        if changed.is_err() {
+                            std::future::pending::<()>().await;
+                        }
+                        break;
                     }
                 }
-                None => {}
+                match clock.tick(tokio::time::Instant::now(), self.busy()) {
+                    Some(Action::Exit) => {
+                        tracing::info!("nothing left on the relay; exiting");
+                        return;
+                    }
+                    Some(Action::StopLanguageServers) => {
+                        let stopped = self.shared.parts.activity.stop_language_servers().await;
+                        if stopped > 0 {
+                            tracing::info!(
+                                stopped,
+                                "no link for a while; stopped the language servers"
+                            );
+                        }
+                    }
+                    None => {}
+                }
             }
         }
+    }
+
+    /// 직접 연결 듣기가 넘겨주기 요청을 받을 길을 연다(`crate::direct::run` 이 처음에 한 번 부른다). 다시 부르면 앞의 길은 닫힌다.
+    pub fn direct_control(&self) -> mpsc::Receiver<Release> {
+        let (tx, rx) = mpsc::channel(1);
+        *self
+            .shared
+            .direct_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(tx);
+        rx
+    }
+
+    /// 넘겨주기(좁은 명령 `handover` — 18 G5): 같은 채널의 **더 높은 판**이 부를 때만 직접 연결 듣기를 닫고(포트가 빈 뒤 답한다)
+    /// 상주에서 내려온다. 링크 · 실행 · 터미널은 그대로다. 답은 `{"released": [<주소>…], "steppedDown": bool}`.
+    pub async fn hand_over(&self, body: Value) -> Reply {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Ask {
+            version: String,
+            release_channel: String,
+        }
+        let ask: Ask = serde_json::from_value(body).map_err(|e| format!("bad request: {e}"))?;
+        let mine = &self.shared.parts.link.identity.versions;
+        if ask.release_channel != mine.release_channel {
+            return Err(format!(
+                "this relay is on the {} channel, not {}; keeping the direct port",
+                mine.release_channel, ask.release_channel
+            ));
+        }
+        let newer = matches!(
+            (semver::Version::parse(&ask.version), semver::Version::parse(&mine.app)),
+            (Ok(theirs), Ok(ours)) if theirs > ours
+        );
+        if !newer {
+            return Err(format!(
+                "version {} is not newer than this relay ({}); keeping the direct port",
+                ask.version, mine.app
+            ));
+        }
+        let stepped_down = self.shared.resident.send_replace(false);
+        let control = self
+            .shared
+            .direct_control
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let mut released = Vec::new();
+        if let Some(control) = control {
+            let (tx, rx) = oneshot::channel();
+            if control.send(tx).await.is_ok() {
+                released = rx.await.unwrap_or_default();
+            }
+        }
+        tracing::info!(
+            to = %ask.version,
+            released = released.len(),
+            stepped_down,
+            "handed the direct port over to a newer relay"
+        );
+        Ok(json!({
+            "released": released.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "steppedDown": stepped_down,
+        }))
     }
 
     /// 받은 연결 하나. 증명 전 자리가 없으면 곧바로 닫고 `false`.
@@ -381,6 +485,7 @@ impl Daemon {
             Command::Status => Ok(json!(self.status())),
             Command::Open => handler.open(body).await,
             Command::Askpass => handler.askpass(body).await,
+            Command::Handover => self.hand_over(body).await,
         }
     }
 

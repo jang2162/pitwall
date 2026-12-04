@@ -16,7 +16,9 @@
 //! - [`daemon`]: 받기 — 증명 전 연결 수 상한, 첫 틀 상한(`pw_link::HANDSHAKE_MAX_FRAME`), 링크 · 좁은 명령 가르기, 붙은 링크.
 //! - [`idle`]: 링크 · 실행 · 터미널이 없으면 `[idle] exit_after` 뒤 끝난다.
 //! - [`host`]: Relay 부품으로 조립한 Host(`pw_host::assemble_relay`)와 `roots` 판정.
-//! - [`resident`]: 상주 — 사람이 `pitwall-relay resident on` 을 고를 때만 launchd · systemd user 단위(M7-24 ⑤).
+//! - [`resident`]: 상주 — 사람이 `pitwall-relay resident on` 을 고를 때만 launchd · systemd user 단위(M7-24 ⑤). 단위는 판 독립
+//!   진입점(`pitwall-relay-<채널>-current` 링크)을 띄운다(V1-08).
+//! - [`handover`]: 판이 갈린 데몬 둘이면 새 판이 옛 판에서 직접 연결 포트와 상주를 넘겨받는다(V1-08).
 //! - [`proxy`]: stdio ↔ 데몬 소켓. 데몬이 없으면 띄운다(`setsid`).
 //! - [`mcp`]: Relay 의 MCP 엔드포인트 — 원격 머신의 에이전트가 붙는 소켓 · 세션 부품(M7-20).
 
@@ -30,6 +32,7 @@ pub mod config;
 pub mod daemon;
 pub mod devices;
 pub mod direct;
+pub mod handover;
 pub mod host;
 pub mod idle;
 pub mod listen;
