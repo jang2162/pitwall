@@ -334,6 +334,24 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
     { scope: (() => Promise<CheckoutScope>) | undefined; current: (() => boolean) | undefined }
   >();
 
+  /** 머신마다 가장 나중에 만든 길. */
+  const newest = new Map<string, Lane>();
+  /**
+   * 같은 머신의 새 길에 밀린 옛 길 중 문서도 명령 흐름도 남지 않은 것을 걷는다(19-v1-plan V1-38 — V1-05 리뷰 R6). 머신이 묶음에서
+   * 빠졌다 다시 들어오면 그 머신 길의 `services` 가 새로 생겨 새 길이 생기는데, 옛 길의 구독(`lsp.applyEdit` · `fs.changed`)이 창이
+   * 닫힐 때까지 남았다. 문서가 남은 옛 길은 그 문서가 닫힐 때, 흐름이 남은 것은 명령이 끝날 때 다시 본다.
+   */
+  const sweep = (machine: string) => {
+    for (const [services, lane] of lanes) {
+      if (services === deps.services || lane.machine !== machine || newest.get(machine) === lane)
+        continue;
+      if (lane.docs.size > 0 || lane.flows.size > 0) continue;
+      lane.dispose();
+      lanes.delete(services);
+      if (windows.get(services) === win) windows.delete(services);
+    }
+  };
+
   const laneOf = (doc: Pick<LspDocument, "services" | "machine">): Lane => {
     const services = doc.services === deps.services ? deps.services : doc.services;
     const known = lanes.get(services);
@@ -342,6 +360,10 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
     const lane = createLane(machine, services);
     lanes.set(services, lane);
     windows.set(services, win);
+    if (services !== deps.services) {
+      newest.set(machine, lane);
+      sweep(machine);
+    }
     return lane;
   };
 
@@ -522,13 +544,15 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
     notify: deps.notify,
     lightbulb: deps.lightbulb,
     register(doc) {
-      const { docs } = laneOf(doc);
+      const lane = laneOf(doc);
+      const { docs } = lane;
       let set = docs.get(doc.path);
       if (!set) docs.set(doc.path, (set = new Set()));
       set.add(doc);
       return () => {
         set.delete(doc);
         if (set.size === 0 && docs.get(doc.path) === set) docs.delete(doc.path);
+        sweep(lane.machine);
       };
     },
     begin(doc) {
@@ -566,6 +590,7 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
         );
       } finally {
         lane.flows.delete(flowId);
+        sweep(lane.machine);
       }
     },
     async undoLast() {
@@ -590,6 +615,7 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
         if (windows.get(services) === win) windows.delete(services);
       }
       lanes.clear();
+      newest.clear();
       live.delete(win);
     },
   };

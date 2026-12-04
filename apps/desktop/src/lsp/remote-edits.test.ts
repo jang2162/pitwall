@@ -24,7 +24,13 @@ import { createDocumentStore, type DocumentSource } from "../editor/documents";
 import { editorContext } from "../editor/extensions/context";
 import { runCodeAction } from "./code-actions";
 import { fakeDisk } from "./edit-testing";
-import { createEditWindow, editFs, editWindowOf, insideCheckout } from "./edit-window";
+import {
+  createEditWindow,
+  editFs,
+  editWindowOf,
+  insideCheckout,
+  LSP_APPLY_EDIT_TOPIC,
+} from "./edit-window";
 import { createLspSessions, type LspDocument } from "./lsp-sessions";
 import { fakeLspDocuments, fakeLspServer } from "./lsp-testing";
 import { machineLspRoutes, type MachineHosts } from "./machine-routes";
@@ -258,6 +264,8 @@ async function setup() {
     set onPreview(hook: (() => void) | undefined) {
       onPreview = hook;
     },
+    /** 그 머신 연결에 걸린 구독 중 `topic` 을 받는 것의 수. */
+    subscribed: (topic: string) => [...listeners].filter((l) => l.topics.includes(topic)).length,
     emit: (topic: string, payload: unknown) => {
       for (const l of listeners)
         if (l.topics.includes(topic))
@@ -570,6 +578,31 @@ describe("a multi-file edit of another machine's document", () => {
       applied: true,
     });
     expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("lets go of the old lane's subscriptions once that machine is back in the bundle and the old document is gone", async () => {
+    const fx = await setup();
+    const edits = () => fx.subscribed(LSP_APPLY_EDIT_TOPIC);
+    await settle();
+    const before = edits();
+    expect(before).toBeGreaterThan(0);
+    // 그 머신이 묶음에서 빠졌다 다시 들어온다(다른 프로젝트 id) — 그 머신 길의 `services` 가 새로 생기고, 그 문서는 새 길에 붙는다.
+    fx.projectId = "r2";
+    const again = fx.sessions.route(MINI)!;
+    expect(again.services).not.toBe(fx.remote.services);
+    const doc = { services: again.services, machine: MINI, path: B } as unknown as LspDocument;
+    const off = editWindowOf(doc)!.register(doc);
+    await settle();
+    // 옛 문서가 남은 동안 옛 길도 남는다(그 문서의 편집이 아직 그 길로 간다).
+    expect(edits()).toBe(before + 1);
+    fx.off?.();
+    await settle();
+    expect(edits()).toBe(before);
+    // 새 길은 그대로 받는다 — 문서가 닫혀도 같은 머신의 가장 새 길은 걷지 않는다.
+    off();
+    await settle();
+    expect(edits()).toBe(before);
+    expect(editWindowOf(doc)).toBe(fx.win);
   });
 
   it("finds the window from that machine's document services (light bulb · quick fix · completion commands)", async () => {
