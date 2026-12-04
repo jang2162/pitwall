@@ -864,7 +864,7 @@ mod tests {
         assert_eq!(output.wait_room(), None);
     }
 
-    /// 플랫폼의 PTY(유닉스 openpty · Windows ConPTY)로 명령 하나를 돌려 출력과 종료 코드를 받는다. Windows 는 이 시험만 돈다
+    /// 플랫폼의 PTY(유닉스 `/dev/ptmx` · Windows ConPTY)로 명령 하나를 돌려 출력과 종료 코드를 받는다. Windows 는 이 시험만 돈다
     /// (CI 스모크, 결정 M1-D14).
     #[tokio::test(flavor = "multi_thread")]
     async fn a_command_runs_on_the_platform_pty() {
