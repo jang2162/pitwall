@@ -27,6 +27,7 @@ import { KeyTable } from "./key-table";
 import { McpSection } from "./mcp-section";
 import { OrcaSection } from "./orca-section";
 import { useSettingsStrings } from "./strings";
+import { SyncSection } from "./sync-section";
 
 const BUTTON =
   "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
@@ -127,6 +128,9 @@ function GlobalSections({ native }: { native: SettingsNative }) {
       </div>
       <div className="mt-6">
         <ToolsSection />
+      </div>
+      <div className="mt-6">
+        <SyncSection />
       </div>
       <h2 className="mt-6 mb-2 text-sm font-semibold">{S.externalTools}</h2>
       <OrcaSection native={native} />
