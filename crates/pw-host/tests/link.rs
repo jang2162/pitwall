@@ -343,7 +343,7 @@ async fn stream_item(window: &mut Connection, kind: &str) -> serde_json::Value {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_relay_terminal_outlives_the_channel_and_a_new_channel_attaches() {
     let (_tmp, base) = base();
-    relay_terminal_round_trip(&base, false).await;
+    relay_terminal_round_trip(&base).await;
 }
 
 /// 사람의 셸 시작 파일이 무엇을 해도 링크 터미널 시험은 같다(19-v1-plan V1-33). 이 시험은 셸이 읽는 시작 파일 자리를 시끄럽게
@@ -372,13 +372,12 @@ async fn a_link_terminal_does_not_depend_on_the_humans_shell_startup_files() {
         std::env::set_var("ZDOTDIR", &noisy);
         std::env::set_var("ENV", noisy.join("env.sh"));
     }
-    relay_terminal_round_trip(&base, false).await;
+    relay_terminal_round_trip(&base).await;
 }
 
-/// Relay 조립의 터미널을 열고, 채널을 닫았다가 새 채널로 다시 붙어 입력을 보내고 그 출력을 받는다. `settle_first` 면 셸의 첫
-/// 출력을 받은 뒤 닫는다.
+/// Relay 조립의 터미널을 열고, 채널을 닫았다가 새 채널로 다시 붙어 입력을 보내고 그 출력을 받는다.
 #[cfg(unix)]
-async fn relay_terminal_round_trip(base: &std::path::Path, settle_first: bool) {
+async fn relay_terminal_round_trip(base: &std::path::Path) {
     let (linked, attached) = linked_as(base, Some(Role::Owner), true).await;
     attached.unwrap();
     let mut window = linked
@@ -400,11 +399,6 @@ async fn relay_terminal_round_trip(base: &std::path::Path, settle_first: bool) {
     let started = stream_item(&mut window, "started").await;
     let pid = started["pid"].as_u64().unwrap() as u32;
     let terminal = started["terminalId"].clone();
-    if settle_first {
-        // 셸의 첫 출력(프롬프트)을 받은 뒤 닫는다. 떼어 둔 동안 나온 첫 출력 뒤에는 다시 붙어도 출력이 오지 않은 적이 있다 — 전체
-        // `mise run test` 에서 셋 중 셋(v1-small2 보고서 「5」, CI run 45348060085 의 「no output item」 과 같은 꼴로 보인다).
-        stream_item(&mut window, "output").await;
-    }
     drop(window);
 
     let mut window = linked
@@ -450,14 +444,15 @@ async fn relay_terminal_round_trip(base: &std::path::Path, settle_first: bool) {
     let attached = stream_item(&mut window, "attached").await;
     // 셸이 이미 끝난 터미널에 붙었는지 · 출력이 멈췄는지를 가른다(CI run 45348060085 의 「no output item」 — 원인 미확인).
     assert_eq!(attached["terminal"]["exited"], false, "{attached}");
-    common::call(
-        &mut window,
-        3,
-        "terminal.input",
-        json!({"terminalId": terminal, "data": "echo AGAIN-$((6*7))\n"}),
-    )
-    .await
-    .unwrap();
+    // `common::call` 은 응답을 기다리는 동안 다른 프레임을 버린다 — 셸의 메아리 · 출력이 `terminal.input` 응답보다 먼저 오면(느린
+    // CI) 그것까지 버려져 출력을 영영 기다렸다(19-v1-plan V1-36 의 「다시 붙은 뒤 출력 없음」, CI run 47308333863). 입력은 보내기만
+    // 하고 그 응답은 아래 읽기에서 본다.
+    window.sink.send(json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "terminal.input",
+        "params": {"terminalId": terminal, "data": "echo AGAIN-$((6*7))\n"},
+    }));
     let mut text = String::new();
     while !text.contains("AGAIN-42") {
         let frame = tokio::time::timeout(std::time::Duration::from_secs(20), window.source.recv())
@@ -470,6 +465,10 @@ async fn relay_terminal_round_trip(base: &std::path::Path, settle_first: bool) {
                 )
             })
             .expect("connection closed");
+        if frame["id"] == 3 {
+            assert!(frame.get("error").is_none(), "terminal.input: {frame}");
+            continue;
+        }
         assert_ne!(
             frame["method"],
             "stream.end",

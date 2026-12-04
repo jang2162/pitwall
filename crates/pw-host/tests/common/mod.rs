@@ -62,7 +62,8 @@ fn parts(dir: &Path, secrets: Arc<dyn SecretStore>, tokio: tokio::runtime::Handl
     }
 }
 
-/// 응답 하나를 기다린다(사이의 알림은 건너뛴다). 성공이면 `Ok(result)`, 오류면 `Err(error)`.
+/// 응답 하나를 기다린다(사이의 알림은 건너뛴다). 성공이면 `Ok(result)`, 오류면 `Err(error)`. 건너뛰는 알림에는 스트림 조각
+/// (`stream.chunk`)도 든다 — 출력을 받아야 하는 스트림이 열려 있는 동안에는 쓰지 않는다(19-v1-plan V1-36).
 pub async fn call(
     connection: &mut pw_core::Connection,
     id: i64,
