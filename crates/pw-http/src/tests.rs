@@ -1396,7 +1396,7 @@ fn masking_survives_arbitrary_inputs() {
             .wrapping_add(1442695040888963407);
         usize::try_from(seed >> 33).unwrap() % n
     };
-    let mut word = |len: usize, next: &mut dyn FnMut(usize) -> usize| -> String {
+    let word = |len: usize, next: &mut dyn FnMut(usize) -> usize| -> String {
         (0..len).map(|_| PIECES[next(PIECES.len())]).collect()
     };
     for _ in 0..3000 {
