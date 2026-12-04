@@ -10,6 +10,7 @@
 //!   마운트할 때와 그 이벤트를 받을 때 [`take_pending_find_project`] 로 꺼낸다 — 갓 만든 창이 이벤트를 놓쳐도 잃지 않는다.
 //! - 경로가 없으면 웰컴 창을 열거나 앞으로 가져온다.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
@@ -41,6 +42,9 @@ pub struct FindProjectRequest {
 pub struct Launch {
     registry: Option<Registry>,
     pending: Mutex<Option<FindProjectRequest>>,
+    /// 묶음 창(`project-b-…`)의 창 id → 그 창을 열(앞으로 가져올) 때 그 묶음의 로컬 멤버 프로젝트 id. 묶음 행이 사라진 뒤
+    /// [다시 열기]의 대상을 웹뷰가 아니라 이것으로 정한다([`reopen_bundle_window`]).
+    bundle_locals: Mutex<HashMap<String, String>>,
 }
 
 impl Launch {
@@ -48,7 +52,14 @@ impl Launch {
         Self {
             registry,
             pending: Mutex::default(),
+            bundle_locals: Mutex::default(),
         }
+    }
+
+    fn bundle_locals(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+        self.bundle_locals
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn pending(&self) -> std::sync::MutexGuard<'_, Option<FindProjectRequest>> {
@@ -224,6 +235,11 @@ pub fn open_bundle_as<R: Runtime>(
     let window_id = window_id_for(bundle, |label| app.get_webview_window(label).is_some());
     let (_, created) = windows::open_project_as(app, window_id, &bundle.name, &open, activation)
         .map_err(|e| e.to_string())?;
+    if let (true, Some(project_id)) = (is_bundle_row_id(window_id), local) {
+        app.state::<Launch>()
+            .bundle_locals()
+            .insert(window_id.to_owned(), project_id.to_owned());
+    }
     // 읽기 전용 레지스트리 등으로 기록하지 못해도 창은 열렸다. 로컬 멤버의 프로젝트와, 행 있는 묶음이면 묶음 행에도 적는다 —
     // 원격만인 묶음은 묶음 행이 유일한 자리다(19-v1-plan V1-06).
     if let Some(registry) = app.state::<Launch>().registry.as_ref()
@@ -318,7 +334,8 @@ pub enum Reopened {
 /// 「이 프로젝트의 체크아웃 구성이 바뀌었다 [다시 열기]」(19-v1-plan V1-06). 묶음 창(`project-b-…`, label `label`)이 연 뒤 그 묶음이
 /// 로컬 멤버를 잃었거나(원격만이 됨) 사라졌을 때만 받는다 — 창 연결은 연 때의 로컬 멤버 범위라 그 창 상태를 더는 쓰지 못한다(pw-core
 /// `Registry::may_write_project_state`). 웹뷰가 미저장 확인을 거친 뒤 지금 묶음 id(사라졌으면 그 창의 옛 로컬 멤버가 든 묶음)와 창
-/// 상태(탭 묶음 · 레이아웃)를 넘긴다: 상태를 그 id 의 자리에 적고, 같은 id 면 [`Reopened::Reload`], 아니면 그 창을 열고
+/// 상태(탭 묶음 · 레이아웃)를 넘긴다 — 그 id 는 Rust 가 정한 대상과 같아야 한다(묶음이 남았으면 그 묶음, 사라졌으면 그 창을 열 때
+/// 기록한 로컬 멤버가 지금 든 묶음 — `Launch::bundle_locals`). 상태를 그 id 의 자리에 적고, 같은 id 면 [`Reopened::Reload`], 아니면 그 창을 열고
 /// [`Reopened::Moved`]. 묶음이 그대로인 창 · 묶음 창이 아닌 창은 거절한다.
 pub fn reopen_bundle_window<R: Runtime>(
     app: &AppHandle<R>,
@@ -334,10 +351,28 @@ pub fn reopen_bundle_window<R: Runtime>(
         .registry
         .as_ref()
         .ok_or_else(|| "the project registry is not available".to_owned())?;
-    if let Ok(bundle) = registry.bundle(window)
-        && bundle.local_project().is_some()
-    {
-        return Err(format!("the bundle of `{label}` has not changed"));
+    // 대상은 이 창이 연 묶음의 기록으로 정한다 — 묶음이 남았으면 그 묶음, 사라졌으면 그 창을 열 때의 로컬 멤버가 지금 든 묶음.
+    // 웹뷰가 준 id 가 그것과 다르면 거절한다(프로젝트 창이 아무 창이나 열지 못하게).
+    let expected = match registry.bundle(window) {
+        Ok(bundle) if bundle.local_project().is_some() => {
+            return Err(format!("the bundle of `{label}` has not changed"));
+        }
+        Ok(bundle) => bundle.id,
+        Err(_) => {
+            let local = launch.bundle_locals().get(window).cloned().ok_or_else(|| {
+                format!("`{label}` has no recorded checkout on this machine to reopen")
+            })?;
+            registry
+                .bundle_of(LOCAL_MACHINE, &local)
+                .map_err(|e| e.to_string())?
+                .map(|b| b.id)
+                .ok_or_else(|| format!("the project `{local}` is no longer registered"))?
+        }
+    };
+    if project_id != expected {
+        return Err(format!(
+            "`{label}` reopens as `{expected}`, not `{project_id}`"
+        ));
     }
     if let Some(state) = state {
         registry
@@ -1190,8 +1225,16 @@ mod tests {
         );
         assert_eq!(saved(&p), None, "거절한 다시 열기는 상태를 쓰지 않는다");
 
-        // 원격 멤버를 빼 묶음이 사라짐 → 옛 로컬 멤버의 창으로 옮긴다.
+        // 원격 멤버를 빼 묶음이 사라짐 → 옛 로컬 멤버의 창으로 옮긴다. 대상은 Rust 가 그 창의 기록으로 정한다 — 다른 id 는 거절.
+        let other = f.add(&f.dir("other"));
         f.registry.remove_bundle_member(&first.id, "mini").unwrap();
+        assert!(reopen_bundle_window(f.app.handle(), &label, &other, Some(&state)).is_err());
+        assert_eq!(saved(&other), None, "거절한 다시 열기는 상태를 쓰지 않는다");
+        assert!(
+            f.app
+                .get_webview_window(&windows::project_label(&other))
+                .is_none()
+        );
         assert!(
             !f.registry
                 .may_write_project_state(&old_scope, &first.id)
@@ -1222,17 +1265,27 @@ mod tests {
                 .may_write_project_state(&old_scope, &second.id)
                 .unwrap()
         );
-        let other = serde_json::json!({ "version": 1, "worktrees": {} });
+        let other_state = serde_json::json!({ "version": 1, "worktrees": {} });
+        assert!(
+            reopen_bundle_window(
+                f.app.handle(),
+                &windows::project_label(&second.id),
+                &p,
+                Some(&other_state)
+            )
+            .is_err(),
+            "남은 묶음 창은 그 묶음으로만 다시 연다"
+        );
         assert_eq!(
             reopen_bundle_window(
                 f.app.handle(),
                 &windows::project_label(&second.id),
                 &second.id,
-                Some(&other)
+                Some(&other_state)
             ),
             Ok(Reopened::Reload)
         );
-        assert_eq!(saved(&second.id), Some(other));
+        assert_eq!(saved(&second.id), Some(other_state));
         assert_eq!(saved(&p), Some(state), "옛 로컬 멤버의 상태는 그대로");
     }
 }
