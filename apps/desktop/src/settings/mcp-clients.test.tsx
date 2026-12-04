@@ -170,6 +170,7 @@ const filePlan: McpClientPlan = {
   change: {
     kind: "file",
     path: "/home/me/.claude.json",
+    via: null,
     diff: '--- /home/me/.claude.json\n+++ /home/me/.claude.json\n@@ -1,2 +1,3 @@\n {\n+  "mcpServers": {}\n }\n',
     created: false,
   },
@@ -381,7 +382,13 @@ it("project registration says the file may be committed", async () => {
   host.plans = [
     {
       ...filePlan,
-      change: { kind: "file", path: "/work/alpha/.mcp.json", diff: "+{}\n", created: true },
+      change: {
+        kind: "file",
+        path: "/work/alpha/.mcp.json",
+        via: null,
+        diff: "+{}\n",
+        created: true,
+      },
       committable: true,
       backup: null,
     },
@@ -419,4 +426,56 @@ it("quotes only the arguments with spaces when showing a command line", async ()
   expect(en.approve).toBe("Approve and write");
   expect(C.approve).toBe("승인하고 쓰기");
   expect(en.approvalCommittable).not.toBe(C.approvalCommittable);
+});
+
+it("a linked project file shows why and offers nothing to do", async () => {
+  host.views.p1!.targets[3] = target({
+    scope: "project",
+    configPath: "/work/alpha/.mcp.json",
+    entry: { kind: "linked", link: "/work/alpha/.mcp.json" },
+  });
+  await mount();
+  const picker = document
+    .querySelector<HTMLElement>('[data-setting="project"]')!
+    .querySelector("select")!;
+  await act(async () => {
+    picker.selectedIndex = [...picker.options].findIndex((o) => o.value === "p1");
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await vi.waitFor(() => expect(line("claudeCode-project")).toBeTruthy());
+  const row = line("claudeCode-project");
+  expect(row.querySelector("[data-entry]")!.textContent).toBe(
+    C.entry.linked("/work/alpha/.mcp.json"),
+  );
+  expect(row.querySelector("button")).toBeNull();
+});
+
+it("a global file reached through a link shows the real path that is written", async () => {
+  await mount();
+  host.plans = [
+    {
+      ...filePlan,
+      change: {
+        kind: "file",
+        path: "/home/me/dotfiles/claude.json",
+        via: "/home/me/.claude.json",
+        diff: "+x\n",
+        created: false,
+      },
+    },
+  ];
+  await click(button(line("claudeCode-global"), "register"));
+  expect(approval("claudeCode-global")!.querySelector("[data-via]")!.textContent).toBe(
+    C.approvalVia("/home/me/.claude.json", "/home/me/dotfiles/claude.json"),
+  );
+  // 계획이 링크로 거절되면 이유만 보이고 승인 단추가 없다.
+  await click(button(approval("claudeCode-global")!, "cancel"));
+  host.plans = [{ kind: "linked", link: "/home/me/.claude.json" }];
+  await click(button(line("claudeCode-global"), "register"));
+  expect(approval("claudeCode-global")!.textContent).toContain(
+    C.entry.linked("/home/me/.claude.json"),
+  );
+  expect(button(approval("claudeCode-global")!, "approve")).toBeNull();
+  const en = mcpStrings(bundledTranslator("en")).settings.clients;
+  expect(en.entry.linked("x")).not.toBe(C.entry.linked("x"));
 });

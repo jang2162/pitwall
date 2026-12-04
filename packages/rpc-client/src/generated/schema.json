@@ -43705,6 +43705,23 @@
                   "reason"
                 ],
                 "type": "object"
+              },
+              {
+                "description": "프로젝트 범위의 경로 조각 `link` 가 링크다(또는 전역의 끊긴 링크) — 링크 너머에 쓰지 않는다.",
+                "properties": {
+                  "kind": {
+                    "const": "linked",
+                    "type": "string"
+                  },
+                  "link": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "link"
+                ],
+                "type": "object"
               }
             ]
           },
@@ -43888,6 +43905,23 @@
                 "required": [
                   "kind",
                   "reason"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "프로젝트 범위의 경로 조각 `link` 가 링크다(또는 전역의 끊긴 링크) — 링크 너머에 쓰지 않는다.",
+                "properties": {
+                  "kind": {
+                    "const": "linked",
+                    "type": "string"
+                  },
+                  "link": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "link"
                 ],
                 "type": "object"
               }
@@ -44144,7 +44178,7 @@
                 "type": "object"
               },
               {
-                "description": "파일의 unified diff. `created` 면 파일을 새로 만든다.",
+                "description": "파일의 unified diff. `created` 면 파일을 새로 만든다.\n\n`path` 는 실제로 쓸 경로(링크를 푼 것), `via` 는 설정상의 경로가 링크라 다르면 그 경로(전역만 — 사람이 둔 dotfiles 링크).",
                 "properties": {
                   "created": {
                     "type": "boolean"
@@ -44158,11 +44192,18 @@
                   },
                   "path": {
                     "type": "string"
+                  },
+                  "via": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
                   "kind",
                   "path",
+                  "via",
                   "diff",
                   "created"
                 ],
@@ -44280,6 +44321,23 @@
             "required": [
               "kind",
               "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "경로 조각 `link` 가 링크라 쓰지 않는다(`McpClientEntry::Linked`).",
+            "properties": {
+              "kind": {
+                "const": "linked",
+                "type": "string"
+              },
+              "link": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "link"
             ],
             "type": "object"
           }

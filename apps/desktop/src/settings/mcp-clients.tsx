@@ -185,19 +185,24 @@ function TargetRow({
 }) {
   const entry = target.entry;
   const state =
-    entry.kind === "unreadable" ? C.entry.unreadable(entry.reason) : C.entry[entry.kind];
+    entry.kind === "unreadable"
+      ? C.entry.unreadable(entry.reason)
+      : entry.kind === "linked"
+        ? C.entry.linked(entry.link)
+        : C.entry[entry.kind];
+  const blocked = entry.kind === "unreadable" || entry.kind === "linked";
   const writer = target.writer.kind === "cli" ? C.writerCli(target.writer.version) : C.writerFile;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="w-56 shrink-0">
         {CLIENT_NAMES[target.client]} ({C.scope[target.scope]})
       </span>
-      <span data-entry={entry.kind} className={entry.kind === "unreadable" ? ALERT : undefined}>
+      <span data-entry={entry.kind} className={blocked ? ALERT : undefined}>
         {state}
       </span>
       {!target.installed && <span className={NOTE}>{C.notInstalled}</span>}
       <code className="font-mono text-[11px] text-ui-muted-foreground">{target.configPath}</code>
-      {entry.kind !== "unreadable" && <span className={NOTE}>{writer}</span>}
+      {!blocked && <span className={NOTE}>{writer}</span>}
       {entry.kind === "absent" && (
         <button
           type="button"
@@ -284,6 +289,11 @@ function Approval({
           ) : (
             <>
               <span className={NOTE}>{C.approvalFile}</span>
+              {plan.change.via && (
+                <span data-via="" className={ALERT}>
+                  {C.approvalVia(plan.change.via, plan.change.path)}
+                </span>
+              )}
               <pre data-diff="" className={PRE}>
                 {plan.change.diff}
               </pre>
@@ -328,6 +338,14 @@ function Approval({
         <>
           <span role="status" className={NOTE}>
             {C.unchanged[plan.reason]}
+          </span>
+          {cancel}
+        </>
+      )}
+      {plan?.kind === "linked" && (
+        <>
+          <span role="alert" className={ALERT}>
+            {C.entry.linked(plan.link)}
           </span>
           {cancel}
         </>

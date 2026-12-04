@@ -17,8 +17,9 @@
 //! - **덮지 않는다**: 다른 `pitwall` 항목이 있으면 등록 계획은 `conflict` 이고, 사람이 「바꾸기」 를 고른 요청(`replace`)만 바꾼다.
 //!   해제는 그 항목만 지운다(빈 `mcpServers` 는 남긴다).
 //! - **범위**: 전역(Claude Code `~/.claude.json` 의 user 범위 · Codex `~/.codex/config.toml` · Cursor `~/.cursor/mcp.json`)과
-//!   프로젝트(Claude Code `<루트>/.mcp.json` · Cursor `<루트>/.cursor/mcp.json`). Codex 의 프로젝트 등록은 없다. 프로젝트 파일은
-//!   저장소에 커밋될 수 있다 — 계획의 `committable` 이 그것을 승인 화면에 알린다.
+//!   프로젝트(Claude Code `<루트>/.mcp.json` · Codex `<루트>/.codex/config.toml`(Codex 는 신뢰한 프로젝트에서만 읽는다) · Cursor
+//!   `<루트>/.cursor/mcp.json`). 프로젝트 파일은 저장소에 커밋될 수 있다 — 계획의 `committable` 이 그것을 승인 화면에 알린다.
+//!   프로젝트 경로의 조각이 링크면 쓰지 않는다(`linked`). 전역은 링크를 풀어 그 경로를 계획에 보이고 그 경로에 쓴다.
 //! - **비밀 없음**: stdio 등록이라 토큰이 없다. 클라이언트 설정에 토큰 · env 를 쓰지 않는다.
 
 pub mod clients;
@@ -117,6 +118,10 @@ pub enum McpClientEntry {
     /// 파일을 읽지 못했다(JSON · TOML 이 아니다 등) — 쓰지 않는다.
     Unreadable {
         reason: String,
+    },
+    /// 프로젝트 범위의 경로 조각 `link` 가 링크다(또는 전역의 끊긴 링크) — 링크 너머에 쓰지 않는다.
+    Linked {
+        link: String,
     },
 }
 
@@ -240,8 +245,11 @@ pub enum McpClientChange {
     /// 차례로 부를 CLI 명령(바꾸기는 지우기 · 더하기 둘).
     Cli { commands: Vec<McpClientCommandLine> },
     /// 파일의 unified diff. `created` 면 파일을 새로 만든다.
+    ///
+    /// `path` 는 실제로 쓸 경로(링크를 푼 것), `via` 는 설정상의 경로가 링크라 다르면 그 경로(전역만 — 사람이 둔 dotfiles 링크).
     File {
         path: String,
+        via: Option<String>,
         diff: String,
         created: bool,
     },
@@ -271,6 +279,8 @@ pub enum McpClientPlan {
     Unchanged { reason: McpClientUnchanged },
     /// 파일을 읽지 못해 쓰지 않는다.
     Unreadable { reason: String },
+    /// 경로 조각 `link` 가 링크라 쓰지 않는다(`McpClientEntry::Linked`).
+    Linked { link: String },
 }
 
 #[derive(
@@ -335,6 +345,7 @@ pub fn this_user(
             },
             backup_dir: backup_dir.clone(),
             program: pitwall_program(&target, &app),
+            timeouts: process::Timeouts::default(),
         })
     })
 }

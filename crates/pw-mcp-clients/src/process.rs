@@ -8,11 +8,24 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// 판을 묻는 시한. CLI 가 처음 돌 때 무언가를 받으면 길어지지만, 그동안 설정 창이 멈춰 보이지 않게 짧게 둔다 — 넘기면 「판을
-/// 모름」 으로 보고 파일을 고치는 길로 간다.
-pub const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
-/// 등록 · 해제 명령의 시한.
-pub const RUN_TIMEOUT: Duration = Duration::from_secs(60);
+/// CLI 의 시한.
+#[derive(Debug, Clone, Copy)]
+pub struct Timeouts {
+    /// 판을 묻는 시한. CLI 가 처음 돌 때 무언가를 받으면 길어지지만 설정 창이 멈춰 보이지 않게 짧게 둔다 — 넘기면 「판을 모름」
+    /// 으로 보고 파일을 고치는 길로 간다. CLI 마다 함께 묻는다(`clients::cli_writers`).
+    pub version: Duration,
+    /// 등록 · 해제 명령의 시한. 넘기면 끄고 오류.
+    pub run: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            version: Duration::from_secs(10),
+            run: Duration::from_secs(60),
+        }
+    }
+}
 
 /// CLI 에 줄 환경(로그인 셸의 것).
 #[derive(Debug, Clone, Default)]
@@ -29,7 +42,7 @@ pub struct Output {
     pub stderr: String,
 }
 
-/// `argv` 를 띄워 끝나기를 기다린다. 시한을 넘기면 끄고 오류.
+/// `argv` 를 띄워 끝나기를 기다린다. 시한을 넘기면 끄고 오류. 환경은 `env` 만 준다(`env_clear` — 앱 프로세스의 환경을 새지 않게).
 pub fn run(
     argv: &[String],
     cwd: &Path,
@@ -85,9 +98,9 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<St
 }
 
 /// `<cli> --version` 의 첫 줄. 숫자가 없거나 실패하면 `None`(판을 모른다).
-pub fn version(cli: &Path, cwd: &Path, env: &ProcessEnv) -> Option<String> {
+pub fn version(cli: &Path, cwd: &Path, env: &ProcessEnv, timeout: Duration) -> Option<String> {
     let argv = [cli.display().to_string(), "--version".to_owned()];
-    match run(&argv, cwd, env, VERSION_TIMEOUT) {
+    match run(&argv, cwd, env, timeout) {
         Ok(out) if out.success => out
             .stdout
             .lines()

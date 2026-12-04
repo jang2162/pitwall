@@ -50,6 +50,7 @@ impl Fake {
             },
             backup_dir: self.backup.clone(),
             program: Ok(self.program.clone()),
+            timeouts: Default::default(),
         }
     }
 
@@ -193,7 +194,7 @@ fn codex_toml_keeps_comments() {
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
 }
 
-/// 프로젝트 범위: 없던 `.mcp.json` · `.cursor/mcp.json` 을 만든다. 계획은 커밋될 수 있는 파일이라고 알리고, 원본이 없으니 백업은 없다.
+/// 프로젝트 범위: 없던 `.mcp.json` · `.cursor/mcp.json` · `.codex/config.toml` 을 만든다. 계획은 커밋될 수 있는 파일이라고 알리고, 원본이 없으니 백업은 없다.
 #[test]
 fn project_files_are_created_and_marked_committable() {
     let f = Fake::new();
@@ -228,14 +229,28 @@ fn project_files_are_created_and_marked_committable() {
             } } })
         );
     }
-    // Codex 는 프로젝트 등록이 없다.
+    // Codex 의 프로젝트 파일(신뢰한 프로젝트에서 Codex 가 읽는다) — CLI 는 전역에만 쓰므로 늘 파일 길이다.
     let p = params(
         McpClientId::Codex,
         McpClientScope::Project,
         McpClientAction::Register,
     );
-    let err = plan(&env, Some(&f.project), &p).unwrap_err();
-    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(matches!(
+        plan(&env, Some(&f.project), &p).unwrap(),
+        McpClientPlan::Ready {
+            committable: true,
+            change: McpClientChange::File { created: true, .. },
+            ..
+        }
+    ));
+    approve(&env, Some(&f.project), &p);
+    assert_eq!(
+        fs::read_to_string(f.project.join(".codex").join("config.toml")).unwrap(),
+        format!(
+            "[mcp_servers.pitwall]\ncommand = {:?}\nargs = [\"mcp\"]\n",
+            f.program.display().to_string()
+        )
+    );
     // 전역 계획은 커밋되는 파일이 아니다.
     let p = params(
         McpClientId::Cursor,
@@ -399,6 +414,14 @@ fn detect_reports_installed_clients_and_paths() {
                 f.project.join(".mcp.json").display().to_string()
             ),
             (
+                McpClientId::Codex,
+                f.project
+                    .join(".codex")
+                    .join("config.toml")
+                    .display()
+                    .to_string()
+            ),
+            (
                 McpClientId::Cursor,
                 f.project
                     .join(".cursor")
@@ -524,6 +547,11 @@ mod cli {
                         program: claude.clone(),
                         version: "2.1.300 (fake)".into()
                     }
+                ),
+                (
+                    McpClientId::Codex,
+                    McpClientScope::Project,
+                    McpClientWriter::File
                 ),
                 (
                     McpClientId::Cursor,
@@ -667,5 +695,338 @@ mod cli {
         let view = detect(&f.env(), None);
         assert_eq!(view.targets[0].writer, McpClientWriter::File);
         assert!(view.targets[0].installed);
+    }
+}
+
+/// `mcpServers` 에 `pitwall` 이 두 번 있으면 해제가 둘 다 지운다 — 마지막 것만 지우면 앞의 것이 살아난다(리뷰 R6).
+#[test]
+fn unregistering_removes_every_duplicate_key() {
+    let f = Fake::new();
+    let path = f.file(&[".cursor", "mcp.json"]);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        &path,
+        "{\"mcpServers\": {\"pitwall\": {\"command\": \"/a\"}, \"other\": 1, \"pitwall\": {\"command\": \"/b\"}}}",
+    )
+    .unwrap();
+    let env = f.env();
+    let un = params(
+        McpClientId::Cursor,
+        McpClientScope::Global,
+        McpClientAction::Unregister,
+    );
+    let target = approve(&env, None, &un);
+    assert_eq!(target.entry, McpClientEntry::Absent);
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "{\"mcpServers\": {\"other\": 1}}"
+    );
+}
+
+/// 백업은 클라이언트 · 범위 · 파일마다 새것 [`clients::BACKUP_KEEP`] 개만 남는다(리뷰 R5). 다른 꼬리의 백업은 건드리지 않는다.
+#[test]
+fn old_backups_are_pruned_per_client_and_scope() {
+    let f = Fake::new();
+    let env = f.env();
+    let cursor = f.file(&[".cursor", "mcp.json"]);
+    fs::create_dir_all(cursor.parent().unwrap()).unwrap();
+    fs::write(&cursor, "{}").unwrap();
+    fs::write(f.file(&[".claude.json"]), "{}").unwrap();
+    // 다른 클라이언트의 백업 하나.
+    approve(
+        &env,
+        None,
+        &params(
+            McpClientId::ClaudeCode,
+            McpClientScope::Global,
+            McpClientAction::Register,
+        ),
+    );
+    let reg = params(
+        McpClientId::Cursor,
+        McpClientScope::Global,
+        McpClientAction::Register,
+    );
+    let un = params(
+        McpClientId::Cursor,
+        McpClientScope::Global,
+        McpClientAction::Unregister,
+    );
+    for _ in 0..7 {
+        approve(&env, None, &reg);
+        approve(&env, None, &un);
+    }
+    let names: Vec<String> = fs::read_dir(&f.backup)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    let of = |suffix: &str| names.iter().filter(|n| n.ends_with(suffix)).count();
+    assert_eq!(of("-cursor-global-mcp.json"), clients::BACKUP_KEEP);
+    assert_eq!(of("-claudeCode-global-.claude.json"), 1);
+    // 남은 것은 가장 새것들이다 — 마지막 백업(해제 직전 원본)은 등록된 내용이다.
+    let mut newest: Vec<&String> = names
+        .iter()
+        .filter(|n| n.ends_with("-cursor-global-mcp.json"))
+        .collect();
+    newest.sort_by_key(|n| {
+        let (m, rest) = n.split_once('-').unwrap();
+        let (c, _) = rest.split_once('-').unwrap();
+        (m.parse::<u128>().unwrap(), c.parse::<u64>().unwrap())
+    });
+    let last = fs::read_to_string(f.backup.join(newest.last().unwrap())).unwrap();
+    assert!(last.contains("pitwall"), "{last}");
+}
+
+/// 리뷰 반영(F1 · F2 · R1 ~ R3): 권한 · 링크 · 가짜 CLI. 심링크와 `#!/bin/sh` 가짜 CLI 가 필요해 unix 만.
+#[cfg(unix)]
+mod review {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::time::Duration;
+
+    use super::*;
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    fn script(bin: &Path, name: &str, body: &str) {
+        let path = bin.join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// F1: 원본 0600 → 백업 0600 · 폴더 0700, 원본이 더 좁으면(0400) 원본 권한, 넓으면(0644) 0600. 쓴 대상 파일은 원래 권한 그대로.
+    #[test]
+    fn backups_never_widen_the_original_permissions() {
+        for (original, expected) in [(0o600, 0o600), (0o400, 0o400), (0o644, 0o600)] {
+            let f = Fake::new();
+            let path = f.file(&[".claude.json"]);
+            fs::write(
+                &path,
+                "{\"mcpServers\": {\"x\": {\"env\": {\"TOKEN\": \"secret\"}}}}",
+            )
+            .unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(original)).unwrap();
+            let env = f.env();
+            let p = params(
+                McpClientId::ClaudeCode,
+                McpClientScope::Global,
+                McpClientAction::Register,
+            );
+            if original == 0o400 {
+                // 읽기 전용 원본은 고칠 수 없다 — 백업까지만 본다(쓰기 실패는 기대한 것).
+                let shown = plan(&env, None, &p).unwrap();
+                let (_, digest) = ready(&shown);
+                let _ = apply(&env, None, &apply_params(&p, digest));
+            } else {
+                approve(&env, None, &p);
+                assert_eq!(mode(&path), original, "the written file keeps its mode");
+            }
+            assert_eq!(mode(&f.backup), 0o700);
+            let backups: Vec<PathBuf> = fs::read_dir(&f.backup)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .collect();
+            assert_eq!(backups.len(), 1);
+            assert_eq!(mode(&backups[0]), expected, "original {original:o}");
+        }
+    }
+
+    /// F2: 저장소의 `.mcp.json` 이 사람의 `~/.claude.json` 을 가리키는 링크면 감지는 `linked`, 계획은 `linked`(해시 없음), 무엇을
+    /// 줘도 쓰지 않는다.
+    #[test]
+    fn a_linked_project_file_is_refused() {
+        let f = Fake::new();
+        let home_file = f.file(&[".claude.json"]);
+        fs::write(&home_file, "{}").unwrap();
+        let link = f.project.join(".mcp.json");
+        symlink(&home_file, &link).unwrap();
+        let env = f.env();
+        let view = detect(&env, Some(&f.project));
+        let t = view
+            .targets
+            .iter()
+            .find(|t| t.client == McpClientId::ClaudeCode && t.scope == McpClientScope::Project)
+            .unwrap();
+        assert_eq!(
+            t.entry,
+            McpClientEntry::Linked {
+                link: link.display().to_string()
+            }
+        );
+        let mut p = params(
+            McpClientId::ClaudeCode,
+            McpClientScope::Project,
+            McpClientAction::Register,
+        );
+        p.project_id = Some("p".into());
+        assert_eq!(
+            plan(&env, Some(&f.project), &p).unwrap(),
+            McpClientPlan::Linked {
+                link: link.display().to_string()
+            }
+        );
+        assert!(apply(&env, Some(&f.project), &apply_params(&p, "")).is_err());
+        assert_eq!(fs::read_to_string(&home_file).unwrap(), "{}");
+        assert!(!f.backup.exists());
+    }
+
+    /// F2: `.cursor` 폴더가 저장소 밖을 가리키는 링크면(파일은 없음) 그 너머에 `mcp.json` 을 만들지 않는다.
+    #[test]
+    fn a_linked_project_folder_is_refused() {
+        let f = Fake::new();
+        let elsewhere = f.home.join("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let link = f.project.join(".cursor");
+        symlink(&elsewhere, &link).unwrap();
+        let env = f.env();
+        let p = params(
+            McpClientId::Cursor,
+            McpClientScope::Project,
+            McpClientAction::Register,
+        );
+        assert_eq!(
+            plan(&env, Some(&f.project), &p).unwrap(),
+            McpClientPlan::Linked {
+                link: link.display().to_string()
+            }
+        );
+        assert!(apply(&env, Some(&f.project), &apply_params(&p, "")).is_err());
+        assert!(!elsewhere.join("mcp.json").exists());
+    }
+
+    /// F2: 전역 설정이 사람이 둔 dotfiles 링크면 따르되, 계획은 링크를 푼 실제 경로(`path`)와 링크(`via`)를 보이고 그 파일에 쓴다.
+    /// 링크는 링크로 남는다.
+    #[test]
+    fn a_linked_global_file_shows_and_writes_the_real_path() {
+        let f = Fake::new();
+        let dotfiles = f.home.join("dotfiles");
+        fs::create_dir_all(&dotfiles).unwrap();
+        let real = dotfiles.join("claude.json");
+        fs::write(&real, "{}").unwrap();
+        let link = f.file(&[".claude.json"]);
+        symlink(&real, &link).unwrap();
+        let env = f.env();
+        let p = params(
+            McpClientId::ClaudeCode,
+            McpClientScope::Global,
+            McpClientAction::Register,
+        );
+        let shown = plan(&env, None, &p).unwrap();
+        let (change, _) = ready(&shown);
+        let McpClientChange::File {
+            path, via, diff, ..
+        } = change
+        else {
+            panic!("{change:?}");
+        };
+        assert_eq!(path, &real.display().to_string());
+        assert_eq!(via.as_deref(), Some(link.display().to_string().as_str()));
+        assert!(
+            diff.starts_with(&format!("--- {}", real.display())),
+            "{diff}"
+        );
+        let target = approve(&env, None, &p);
+        assert_eq!(target.config_path, real.display().to_string());
+        assert!(
+            fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert!(fs::read_to_string(&real).unwrap().contains("pitwall"));
+    }
+
+    /// R1: CLI 길에서 다른 항목 A 를 보고 「바꾸기」 를 승인했는데 그 사이 B 로 바뀌면 — 부를 명령줄은 같아도 — `stale` 이고 CLI 를
+    /// 부르지 않는다(해시가 원문을 먹는다).
+    #[test]
+    fn a_cli_replacement_goes_stale_when_the_entry_changes() {
+        let f = Fake::new();
+        let log = f.bin.join("calls.log");
+        script(
+            &f.bin,
+            "codex",
+            &format!(
+                "if [ \"$1\" = --version ]; then echo 0.80.0; exit 0; fi\necho \"$@\" >> '{}'",
+                log.display()
+            ),
+        );
+        let path = f.file(&[".codex", "config.toml"]);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "[mcp_servers.pitwall]\ncommand = \"/a\"\n").unwrap();
+        let env = f.env();
+        let mut p = params(
+            McpClientId::Codex,
+            McpClientScope::Global,
+            McpClientAction::Register,
+        );
+        p.replace = true;
+        let shown = plan(&env, None, &p).unwrap();
+        let (_, digest) = ready(&shown);
+        fs::write(&path, "[mcp_servers.pitwall]\ncommand = \"/b\"\n").unwrap();
+        let after = plan(&env, None, &p).unwrap();
+        assert_eq!(
+            ready(&after).0,
+            ready(&shown).0,
+            "the command lines are the same"
+        );
+        let err = apply(&env, None, &apply_params(&p, digest)).unwrap_err();
+        assert_eq!(err.data, Some(json!({ "reason": "stale" })));
+        assert!(!log.exists());
+    }
+
+    /// R2: CLI 는 주어진 환경만 받는다 — 이 시험 프로세스의 변수(`CARGO_MANIFEST_DIR`)는 새지 않는다.
+    #[test]
+    fn the_cli_gets_only_the_given_environment() {
+        assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+        let f = Fake::new();
+        let seen = f.bin.join("env.txt");
+        script(
+            &f.bin,
+            "claude",
+            &format!(
+                "if [ \"$1\" = --version ]; then echo 2.0.0; exit 0; fi\n/usr/bin/env > '{}'",
+                seen.display()
+            ),
+        );
+        let mut env = f.env();
+        env.process.vars.insert("PW_GIVEN".into(), "yes".into());
+        approve(
+            &env,
+            None,
+            &params(
+                McpClientId::ClaudeCode,
+                McpClientScope::Global,
+                McpClientAction::Register,
+            ),
+        );
+        let text = fs::read_to_string(&seen).unwrap();
+        assert!(text.lines().any(|l| l == "PW_GIVEN=yes"), "{text}");
+        assert!(!text.contains("CARGO_MANIFEST_DIR="), "{text}");
+    }
+
+    /// R3: 끝나지 않는 CLI 는 시한에 꺼지고 오류다(시한을 1초로 준다 — 시험이 기다리는 것은 시한 자체다).
+    #[test]
+    fn a_hung_cli_is_stopped_at_its_deadline() {
+        let f = Fake::new();
+        script(
+            &f.bin,
+            "claude",
+            "if [ \"$1\" = --version ]; then echo 2.0.0; exit 0; fi\nexec /bin/sleep 300",
+        );
+        let mut env = f.env();
+        env.timeouts.run = Duration::from_secs(1);
+        let p = params(
+            McpClientId::ClaudeCode,
+            McpClientScope::Global,
+            McpClientAction::Register,
+        );
+        let shown = plan(&env, None, &p).unwrap();
+        let (_, digest) = ready(&shown);
+        let started = std::time::Instant::now();
+        let err = apply(&env, None, &apply_params(&p, digest)).unwrap_err();
+        assert_eq!(err.data, Some(json!({ "reason": "cliFailed" })));
+        assert!(err.message.contains("did not finish"), "{}", err.message);
+        assert!(started.elapsed() < Duration::from_secs(60));
     }
 }

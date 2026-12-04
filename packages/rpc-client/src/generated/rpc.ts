@@ -9378,8 +9378,12 @@ export type McpClientApplyParams = {
 export type McpClientChange = 
 /**  차례로 부를 CLI 명령(바꾸기는 지우기 · 더하기 둘). */
 { kind: "cli"; commands: McpClientCommandLine[] } | 
-/**  파일의 unified diff. `created` 면 파일을 새로 만든다. */
-{ kind: "file"; path: string; diff: string; created: boolean };
+/**
+ *  파일의 unified diff. `created` 면 파일을 새로 만든다.
+ * 
+ *  `path` 는 실제로 쓸 경로(링크를 푼 것), `via` 는 설정상의 경로가 링크라 다르면 그 경로(전역만 — 사람이 둔 dotfiles 링크).
+ */
+{ kind: "file"; path: string; via: string | null; diff: string; created: boolean };
 
 /**  부를 CLI 명령줄 하나. */
 export type McpClientCommandLine = {
@@ -9394,7 +9398,9 @@ export type McpClientEntry = { kind: "absent" } |
 /**  다른 `pitwall` 항목. `existing` 은 그 항목(JSON 글). */
 { kind: "different"; existing: string } | 
 /**  파일을 읽지 못했다(JSON · TOML 이 아니다 등) — 쓰지 않는다. */
-{ kind: "unreadable"; reason: string };
+{ kind: "unreadable"; reason: string } | 
+/**  프로젝트 범위의 경로 조각 `link` 가 링크다(또는 전역의 끊긴 링크) — 링크 너머에 쓰지 않는다. */
+{ kind: "linked"; link: string };
 
 /**  클라이언트. */
 export type McpClientId = "claudeCode" | "codex" | "cursor";
@@ -9411,7 +9417,9 @@ export type McpClientPlan =
 /**  할 것이 없다. */
 { kind: "unchanged"; reason: McpClientUnchanged } | 
 /**  파일을 읽지 못해 쓰지 않는다. */
-{ kind: "unreadable"; reason: string };
+{ kind: "unreadable"; reason: string } | 
+/**  경로 조각 `link` 가 링크라 쓰지 않는다(`McpClientEntry::Linked`). */
+{ kind: "linked"; link: string };
 
 export type McpClientPlanParams = {
 	client: McpClientId,

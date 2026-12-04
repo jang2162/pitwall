@@ -11,7 +11,7 @@ use pw_rpc::{RpcError, code};
 use serde_json::{Value, json};
 
 use crate::json::{JsonDoc, JsonEditError};
-use crate::process::{self, ProcessEnv, RUN_TIMEOUT};
+use crate::process::{self, ProcessEnv, Timeouts};
 use crate::toml::TomlDoc;
 use crate::{
     McpClientAction, McpClientApplyParams, McpClientChange, McpClientCommandLine, McpClientEntry,
@@ -52,6 +52,8 @@ pub struct Env {
     pub backup_dir: PathBuf,
     /// 등록할 Pitwall CLI 의 절대 경로. 구하지 못했으면 까닭.
     pub program: Result<PathBuf, String>,
+    /// CLI 의 시한(`--version` · 등록 명령).
+    pub timeouts: Timeouts,
 }
 
 impl Env {
@@ -81,7 +83,7 @@ impl McpClientId {
         }
     }
 
-    /// 범위의 설정 파일. 그 범위가 없으면 `None`(Codex 의 프로젝트).
+    /// 범위의 설정 파일. Codex 의 프로젝트 파일은 신뢰한 프로젝트에서만 읽힌다(Codex 의 설정 층 — 05 「클라이언트 자동 등록」).
     fn config_path(
         self,
         scope: McpClientScope,
@@ -92,13 +94,15 @@ impl McpClientId {
             (Self::ClaudeCode, McpClientScope::Global) => Some(home.join(".claude.json")),
             (Self::ClaudeCode, McpClientScope::Project) => Some(root?.join(".mcp.json")),
             (Self::Codex, McpClientScope::Global) => Some(home.join(".codex").join("config.toml")),
-            (Self::Codex, McpClientScope::Project) => None,
+            (Self::Codex, McpClientScope::Project) => {
+                Some(root?.join(".codex").join("config.toml"))
+            }
             (Self::Cursor, McpClientScope::Global) => Some(home.join(".cursor").join("mcp.json")),
             (Self::Cursor, McpClientScope::Project) => Some(root?.join(".cursor").join("mcp.json")),
         }
     }
 
-    /// 공식 CLI 의 이름. 그 범위에 쓸 CLI 가 없으면 `None`.
+    /// 공식 CLI 의 이름. 그 범위에 쓸 CLI 가 없으면 `None`(`codex mcp add` 는 전역 `~/.codex/config.toml` 에만 쓴다).
     fn cli(self, scope: McpClientScope) -> Option<&'static str> {
         match (self, scope) {
             (Self::ClaudeCode, _) => Some("claude"),
@@ -151,24 +155,102 @@ fn same(existing: &Value, cmd: &McpServerCommand) -> bool {
             })
 }
 
-/// 파일을 읽은 것.
-struct Read {
-    path: PathBuf,
-    /// 없으면 `None`.
-    text: Option<String>,
-    /// 그 파일의 `pitwall` 항목 — 읽지 못했으면 까닭.
-    existing: Result<Option<Value>, String>,
+/// 읽거나 쓰지 않는 까닭.
+#[derive(Debug, Clone)]
+enum Problem {
+    Unreadable(String),
+    /// 프로젝트 범위의 경로 조각이 링크다(그 조각). 전역의 끊긴 링크도.
+    Linked(String),
 }
 
-fn read(client: McpClientId, path: PathBuf) -> Read {
+/// 읽고 쓸 실제 자리.
+struct Located {
+    /// 설정상의 경로(`~/.claude.json`).
+    configured: PathBuf,
+    /// 실제로 읽고 쓸 경로. 전역은 링크를 푼 것, 프로젝트는 `configured` 그대로(링크면 거절).
+    real: PathBuf,
+}
+
+/// 설정 파일의 실제 자리.
+/// - **프로젝트**: 루트 아래의 조각(`.mcp.json`, `.cursor`, `.cursor/mcp.json` …) 가운데 하나라도 링크면 거절한다 — 저장소에 커밋된
+///   링크가 사람의 홈이나 다른 폴더의 파일을 쓰게 하는 길을 막는다(사람은 「프로젝트 파일」 을 승인했다).
+/// - **전역**: 사람이 둔 dotfiles 링크일 수 있으니 따르되, 링크를 푼 경로를 계획에 보이고 그 경로에 쓴다. 끊긴 링크는 거절.
+fn locate(
+    configured: PathBuf,
+    scope: McpClientScope,
+    root: Option<&Path>,
+) -> Result<Located, Problem> {
+    if scope == McpClientScope::Project {
+        let root = root.expect("a project path has a root");
+        let rel = configured.strip_prefix(root).expect("under the root");
+        let mut cur = root.to_path_buf();
+        for part in rel.components() {
+            cur.push(part);
+            if fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink()) {
+                return Err(Problem::Linked(cur.display().to_string()));
+            }
+        }
+        return Ok(Located {
+            real: configured.clone(),
+            configured,
+        });
+    }
+    let real = match fs::canonicalize(&configured) {
+        Ok(real) => real,
+        Err(_) if fs::symlink_metadata(&configured).is_ok() => {
+            // 있는데 풀리지 않는다 — 끊긴 링크. 링크를 파일로 바꿔 끼우지 않는다.
+            return Err(Problem::Linked(configured.display().to_string()));
+        }
+        Err(_) => match (configured.parent(), configured.file_name()) {
+            (Some(dir), Some(name)) => {
+                fs::canonicalize(dir).map_or_else(|_| configured.clone(), |d| d.join(name))
+            }
+            _ => configured.clone(),
+        },
+    };
+    Ok(Located { configured, real })
+}
+
+/// 파일을 읽은 것.
+struct Read {
+    /// 실제로 읽은(쓸) 경로.
+    path: PathBuf,
+    /// 설정상의 경로가 링크라 `path` 와 다르면 그 경로.
+    via: Option<PathBuf>,
+    /// 없으면 `None`.
+    text: Option<String>,
+    /// 그 파일의 `pitwall` 항목 — 읽지 못했거나 링크면 까닭.
+    existing: Result<Option<Value>, Problem>,
+}
+
+fn read(
+    client: McpClientId,
+    scope: McpClientScope,
+    configured: PathBuf,
+    root: Option<&Path>,
+) -> Read {
+    let located = match locate(configured.clone(), scope, root) {
+        Ok(l) => l,
+        Err(problem) => {
+            return Read {
+                path: configured,
+                via: None,
+                text: None,
+                existing: Err(problem),
+            };
+        }
+    };
+    let via = (located.real != located.configured).then(|| located.configured.clone());
+    let path = located.real;
     let text = match fs::read_to_string(&path) {
         Ok(t) => Some(t),
         Err(e) if e.kind() == ErrorKind::NotFound => None,
         Err(e) => {
             return Read {
                 path,
+                via,
                 text: None,
-                existing: Err(e.to_string()),
+                existing: Err(Problem::Unreadable(e.to_string())),
             };
         }
     };
@@ -176,13 +258,14 @@ fn read(client: McpClientId, path: PathBuf) -> Read {
         (None, _) => Ok(None),
         (Some(t), Format::Json) => JsonDoc::parse(t)
             .and_then(|d| d.server(SERVER_NAME))
-            .map_err(json_reason),
+            .map_err(|e| Problem::Unreadable(json_reason(e))),
         (Some(t), Format::Toml) => TomlDoc::parse(t)
             .map(|d| d.server(SERVER_NAME))
-            .map_err(|e| e.0),
+            .map_err(|e| Problem::Unreadable(e.0)),
     };
     Read {
         path,
+        via,
         text,
         existing,
     }
@@ -197,9 +280,10 @@ fn json_reason(e: JsonEditError) -> String {
 
 fn entry_of(read: &Read, cmd: Option<&McpServerCommand>) -> McpClientEntry {
     match &read.existing {
-        Err(reason) => McpClientEntry::Unreadable {
+        Err(Problem::Unreadable(reason)) => McpClientEntry::Unreadable {
             reason: reason.clone(),
         },
+        Err(Problem::Linked(link)) => McpClientEntry::Linked { link: link.clone() },
         Ok(None) => McpClientEntry::Absent,
         Ok(Some(v)) if cmd.is_some_and(|c| same(v, c)) => McpClientEntry::Same,
         Ok(Some(v)) => McpClientEntry::Different {
@@ -214,19 +298,37 @@ fn pretty(v: &Value) -> String {
 
 /// 쓰는 길: 그 범위의 CLI 가 PATH 에 있고 판을 말하면 CLI.
 fn writer(client: McpClientId, scope: McpClientScope, env: &Env) -> McpClientWriter {
-    let Some(name) = client.cli(scope) else {
-        return McpClientWriter::File;
-    };
+    client
+        .cli(scope)
+        .map_or(McpClientWriter::File, |name| cli_writer(name, env))
+}
+
+fn cli_writer(name: &str, env: &Env) -> McpClientWriter {
     let Some(found) = pw_runtime::program::find_program(name, &env.process.path) else {
         return McpClientWriter::File;
     };
-    match process::version(&found, &env.home, &env.process) {
+    match process::version(&found, &env.home, &env.process, env.timeouts.version) {
         Some(version) => McpClientWriter::Cli {
             program: found.display().to_string(),
             version,
         },
         None => McpClientWriter::File,
     }
+}
+
+/// CLI 마다 한 번, 함께 판을 묻는다 — 설정 창을 열 때 CLI 의 시한이 더해지지 않게.
+fn cli_writers(env: &Env) -> Vec<(&'static str, McpClientWriter)> {
+    const NAMES: [&str; 2] = ["claude", "codex"];
+    std::thread::scope(|s| {
+        let handles: Vec<_> = NAMES
+            .iter()
+            .map(|name| s.spawn(move || (*name, cli_writer(name, env))))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("a version probe does not panic"))
+            .collect()
+    })
 }
 
 fn scopes(root: Option<&Path>) -> Vec<McpClientScope> {
@@ -239,10 +341,18 @@ fn scopes(root: Option<&Path>) -> Vec<McpClientScope> {
 /// 감지(`mcp.clients.detect`).
 pub fn detect(env: &Env, root: Option<&Path>) -> McpClientsView {
     let command = env.command();
+    let writers = cli_writers(env);
     let mut targets = Vec::new();
     for scope in scopes(root) {
         for client in McpClientId::ALL {
-            if let Some(t) = target(env, root, client, scope, command.as_ref().ok()) {
+            let writer = client.cli(scope).map_or(McpClientWriter::File, |name| {
+                writers
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map(|(_, w)| w.clone())
+                    .expect("every cli is probed")
+            });
+            if let Some(t) = target(env, root, client, scope, command.as_ref().ok(), writer) {
                 targets.push(t);
             }
         }
@@ -260,10 +370,10 @@ fn target(
     client: McpClientId,
     scope: McpClientScope,
     cmd: Option<&McpServerCommand>,
+    writer: McpClientWriter,
 ) -> Option<McpClientTarget> {
     let path = client.config_path(scope, &env.home, root)?;
-    let read = read(client, path);
-    let writer = writer(client, scope, env);
+    let read = read(client, scope, path, root);
     Some(McpClientTarget {
         client,
         scope,
@@ -313,13 +423,19 @@ fn planned(env: &Env, root: Option<&Path>, p: &McpClientPlanParams) -> Result<Pl
             .with_data(json!({ "reason": "noCommand" })));
         }
     };
-    let read = read(p.client, path);
+    let read = read(p.client, p.scope, path, root);
     let existing = match &read.existing {
-        Err(reason) => {
+        Err(Problem::Unreadable(reason)) => {
             return Ok(Planned {
                 plan: McpClientPlan::Unreadable {
                     reason: reason.clone(),
                 },
+                work: None,
+            });
+        }
+        Err(Problem::Linked(link)) => {
+            return Ok(Planned {
+                plan: McpClientPlan::Linked { link: link.clone() },
                 work: None,
             });
         }
@@ -372,6 +488,7 @@ fn planned(env: &Env, root: Option<&Path>, p: &McpClientPlanParams) -> Result<Pl
                 McpClientChange::File {
                     diff: crate::diff::unified(&shown, before, &after),
                     path: shown,
+                    via: read.via.as_ref().map(|v| v.display().to_string()),
                     created: read.text.is_none(),
                 },
                 Work::File {
@@ -460,10 +577,20 @@ fn edited(
         (Format::Json, McpClientAction::Register) => JsonDoc::parse(before)
             .and_then(|d| d.set_server(SERVER_NAME, &json_entry(cmd.expect("register"))))
             .map_err(json_reason),
-        (Format::Json, McpClientAction::Unregister) => JsonDoc::parse(before)
-            .and_then(|d| d.remove_server(SERVER_NAME))
-            .map_err(json_reason)?
-            .ok_or_else(|| "no pitwall entry".to_owned()),
+        (Format::Json, McpClientAction::Unregister) => {
+            // 같은 키가 둘 이상이면 모두 지운다 — 마지막 것만 지우면 앞의 것이 다시 살아난다.
+            let mut text = JsonDoc::parse(before)
+                .and_then(|d| d.remove_server(SERVER_NAME))
+                .map_err(json_reason)?
+                .ok_or_else(|| "no pitwall entry".to_owned())?;
+            while let Some(next) = JsonDoc::parse(&text)
+                .and_then(|d| d.remove_server(SERVER_NAME))
+                .map_err(json_reason)?
+            {
+                text = next;
+            }
+            Ok(text)
+        }
         (Format::Toml, McpClientAction::Register) => {
             let cmd = cmd.expect("register");
             TomlDoc::parse(before)
@@ -525,7 +652,10 @@ pub fn apply(
         .client
         .config_path(p.scope, &env.home, root)
         .expect("planned above");
-    backup(env, &p, &path)?;
+    // 계획이 `ready` 면 자리가 풀렸다(링크 거절은 계획에서 끝났다).
+    let real =
+        locate(path, p.scope, root).map_or_else(|_| unreachable!("planned above"), |l| l.real);
+    backup(env, &p, &real)?;
     match work {
         Work::Cli(commands) => {
             for line in &commands {
@@ -535,7 +665,8 @@ pub fn apply(
         Work::File { path, after } => write(&path, &after)?,
     }
     let cmd = env.command().ok();
-    Ok(target(env, root, p.client, p.scope, cmd.as_ref()).expect("the scope has a file"))
+    let writer = writer(p.client, p.scope, env);
+    Ok(target(env, root, p.client, p.scope, cmd.as_ref(), writer).expect("the scope has a file"))
 }
 
 fn stale() -> RpcError {
@@ -548,8 +679,13 @@ fn stale() -> RpcError {
 
 fn run_cli(line: &McpClientCommandLine, env: &Env) -> Result<(), RpcError> {
     tracing::info!(argv = ?line.argv, cwd = %line.cwd, "registering pitwall through the client cli");
-    let out = process::run(&line.argv, Path::new(&line.cwd), &env.process, RUN_TIMEOUT)
-        .map_err(|e| cli_failed(&e))?;
+    let out = process::run(
+        &line.argv,
+        Path::new(&line.cwd),
+        &env.process,
+        env.timeouts.run,
+    )
+    .map_err(|e| cli_failed(&e))?;
     if out.success {
         return Ok(());
     }
@@ -571,38 +707,96 @@ fn cli_failed(detail: &str) -> RpcError {
         .with_data(json!({ "reason": "cliFailed" }))
 }
 
-/// 원본을 `$STATE/backup/<시각>-<클라이언트>-<범위>-<파일 이름>` 에 둔다. 원본이 없으면 하지 않는다.
+/// 클라이언트 · 범위 · 파일 이름마다 남기는 백업 수(이 기기의 `$STATE` — 기기마다). 넘으면 오래된 것부터 지운다.
+pub const BACKUP_KEEP: usize = 10;
+
+/// 원본을 `$STATE/backup/<시각>-<번호>-<클라이언트>-<범위>-<파일 이름>` 에 둔다. 원본이 없으면 하지 않는다.
+///
+/// 원본에는 다른 MCP 서버의 토큰(`env`)이 들 수 있다. 그래서 폴더는 0700, 파일은 0600 으로 만들고 원본이 더 좁으면 원본 권한을
+/// 따른다(unix). Windows 는 권한을 따로 주지 않는다 — `$STATE` 는 사용자 프로필(`%LOCALAPPDATA%`) 아래라 그 사용자의 ACL 을
+/// 물려받는다.
 fn backup(env: &Env, p: &McpClientPlanParams, path: &Path) -> Result<Option<PathBuf>, RpcError> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let Ok(bytes) = fs::read(path) else {
         return Ok(None);
     };
-    fs::create_dir_all(&env.backup_dir).map_err(|e| {
-        RpcError::internal(format!("cannot create {}: {e}", env.backup_dir.display()))
-    })?;
+    let failed = |what: &Path, e: std::io::Error| {
+        RpcError::internal(format!("cannot back up to {}: {e}", what.display()))
+    };
+    fs::create_dir_all(&env.backup_dir).map_err(|e| failed(&env.backup_dir, e))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&env.backup_dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| failed(&env.backup_dir, e))?;
+    }
     let millis = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
+    let suffix = backup_suffix(p, path);
+    let file = env.backup_dir.join(format!(
+        "{millis}-{}{suffix}",
+        COUNTER.fetch_add(1, Ordering::Relaxed),
+    ));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let original = fs::metadata(path).map_or(0o600, |m| m.permissions().mode());
+        options.mode(original & 0o600);
+    }
+    {
+        use std::io::Write;
+        let mut out = options.open(&file).map_err(|e| failed(&file, e))?;
+        out.write_all(&bytes).map_err(|e| failed(&file, e))?;
+    }
+    tracing::info!(original = %path.display(), backup = %file.display(), "backed up a client setting");
+    prune_backups(&env.backup_dir, &suffix);
+    Ok(Some(file))
+}
+
+/// `-<클라이언트>-<범위>-<파일 이름>`.
+fn backup_suffix(p: &McpClientPlanParams, path: &Path) -> String {
     let client = serde_json::to_value(p.client).expect("an id serializes");
     let scope = serde_json::to_value(p.scope).expect("a scope serializes");
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let file = env.backup_dir.join(format!(
-        "{millis}-{}-{}-{}-{name}",
-        COUNTER.fetch_add(1, Ordering::Relaxed),
+    format!(
+        "-{}-{}-{name}",
         client.as_str().unwrap_or_default(),
-        scope.as_str().unwrap_or_default(),
-    ));
-    fs::write(&file, bytes)
-        .map_err(|e| RpcError::internal(format!("cannot back up to {}: {e}", file.display())))?;
-    tracing::info!(original = %path.display(), backup = %file.display(), "backed up a client setting");
-    Ok(Some(file))
+        scope.as_str().unwrap_or_default()
+    )
 }
 
-/// 원자적으로 쓴다. 있는 파일은 `write_atomic`(심링크면 가리키는 파일, 권한 보존), 없는 파일은 폴더를 만들고 임시 파일 → rename.
+/// 같은 꼬리(`suffix`)의 백업을 새것 [`BACKUP_KEEP`] 개만 남긴다. 실패는 기록만 한다(등록은 이미 끝났다).
+fn prune_backups(dir: &Path, suffix: &str) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut ours: Vec<((u128, u64), PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let head = name.strip_suffix(suffix)?;
+            let (millis, n) = head.split_once('-')?;
+            Some(((millis.parse().ok()?, n.parse().ok()?), e.path()))
+        })
+        .collect();
+    ours.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
+    for (_, old) in ours.into_iter().skip(BACKUP_KEEP) {
+        if let Err(e) = fs::remove_file(&old) {
+            tracing::warn!(backup = %old.display(), %e, "cannot remove an old backup");
+        }
+    }
+}
+
+/// 원자적으로 쓴다. 있는 파일은 `write_atomic`(권한 보존), 없는 파일은 폴더를 만들고 고유한 임시 파일(`create_new` — 미리 심은
+/// 링크를 따르지 않는다) → rename. `path` 는 [`locate`] 가 푼 실제 경로다.
 fn write(path: &Path, text: &str) -> Result<(), RpcError> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let failed =
         |e: std::io::Error| RpcError::internal(format!("cannot write {}: {e}", path.display()));
     if path.exists() {
@@ -612,14 +806,27 @@ fn write(path: &Path, text: &str) -> Result<(), RpcError> {
         .parent()
         .ok_or_else(|| failed(ErrorKind::NotFound.into()))?;
     fs::create_dir_all(dir).map_err(failed)?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
     let tmp = dir.join(format!(
-        ".{}.{}.pitwall-tmp",
-        path.file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        std::process::id()
+        ".{name}.{}.{}.{nanos}.pitwall-tmp",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
-    fs::write(&tmp, text).map_err(failed)?;
+    {
+        use std::io::Write;
+        let mut out = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .map_err(failed)?;
+        out.write_all(text.as_bytes()).map_err(failed)?;
+    }
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         failed(e)

@@ -282,6 +282,10 @@ mcp-clients-entry-unreadable = 설정 파일을 읽지 못해 건드리지 않�
 # $version: 클라이언트 CLI 의 판
 mcp-clients-writer-cli = 그 CLI 로({ $version })
 mcp-clients-writer-file = 파일을 고쳐서
+# $link: 링크인 경로
+mcp-clients-entry-linked = { $link } 가 링크라 그 너머에 쓰지 않는다. 프로젝트 안의 링크는 프로젝트 밖의 파일을 쓰게 할 수 있다.
+# $link: 설정상의 링크, $path: 링크가 가리키는 파일
+mcp-clients-approval-via = { $link } 는 링크다. 가리키는 파일에 쓴다: { $path }
 mcp-clients-register = 등록…
 mcp-clients-unregister = 해제…
 mcp-clients-replace = 바꾸기…

@@ -305,6 +305,10 @@ mcp-clients-entry-unreadable = Cannot read the settings file, so it is left alon
 # $version: the client CLI's version
 mcp-clients-writer-cli = through its CLI ({ $version })
 mcp-clients-writer-file = by editing the file
+# $link: the path that is a link
+mcp-clients-entry-linked = { $link } is a link, so Pitwall does not write through it. A link in a project could make Pitwall write a file outside it.
+# $link: the link as configured, $path: the file it points to
+mcp-clients-approval-via = { $link } is a link; the file it points to is written: { $path }
 mcp-clients-register = Register…
 mcp-clients-unregister = Unregister…
 mcp-clients-replace = Replace…
