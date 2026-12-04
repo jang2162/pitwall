@@ -87,11 +87,11 @@ impl Lab {
     }
 
     fn machine(&self, name: &str) -> Machine {
-        let root = self.tmp.path().join(name);
-        let paths = AppPaths::under(&root);
-        std::fs::create_dir_all(&paths.config).unwrap();
-        let sync = SettingsSync::new();
-        sync.attach(SyncHost {
+        self.machine_with(AppPaths::under(&self.tmp.path().join(name)), None)
+    }
+
+    fn host(&self, paths: &AppPaths) -> SyncHost {
+        SyncHost {
             paths: paths.clone(),
             git: GitSource::Fixed {
                 program: self.git.clone(),
@@ -99,7 +99,17 @@ impl Lab {
             },
             global: None,
             allow_local_repos: true,
-        });
+        }
+    }
+
+    /// `paths` 의 기기. `hook` 은 병합 뒤 · 쓰기 전에 불린다.
+    fn machine_with(&self, paths: AppPaths, hook: Option<engine::Hook>) -> Machine {
+        std::fs::create_dir_all(&paths.config).unwrap();
+        let sync = SettingsSync::new();
+        match hook {
+            Some(hook) => sync.attach_with_hook(self.host(&paths), hook),
+            None => sync.attach(self.host(&paths)),
+        }
         sync.configure(SyncConfigureParams {
             repo: Some(self.remote.display().to_string()),
             enabled: true,
@@ -134,6 +144,11 @@ impl Lab {
     /// 원격 `main` 에 손으로 만든 커밋을 올린다(다른 기기 · 망가진 앱 · 나쁜 저장소). `files` 는 (모드, 경로, 내용) — 경로의
     /// 조각마다 트리를 만든다(`mktree` 는 이름을 판정하지 않는다).
     fn craft(&self, files: &[(&str, &str, &[u8])]) -> String {
+        self.craft_on(files, true)
+    }
+
+    /// [`Self::craft`] — `on_head` 가 거짓이면 부모 없는 커밋으로 원격을 덮는다(사람이 저장소를 고쳐 강제로 보낸 것).
+    fn craft_on(&self, files: &[(&str, &str, &[u8])], on_head: bool) -> String {
         let mut dirs: std::collections::BTreeMap<String, Vec<String>> = Default::default();
         dirs.insert(String::new(), Vec::new());
         for (mode, path, content) in files {
@@ -163,7 +178,7 @@ impl Lab {
         }
         let root = self.mktree(&dirs.remove("").unwrap());
         let mut args = vec!["commit-tree", root.as_str(), "-m", "crafted"];
-        let head = self.head();
+        let head = self.head().filter(|_| on_head);
         if let Some(head) = &head {
             args.extend(["-p", head]);
         }
@@ -704,4 +719,333 @@ fn only_the_settings_window_may_use_sync() {
     );
     let file = pw_rpc::Caller::file(pw_rpc::Role::Owner, PathBuf::from("/x")).in_window("settings");
     assert!(caller_may_sync(&file.scope, file.window.as_deref(), &settings).is_err());
+}
+
+// ---- V1-28 · V1-29 리뷰 반영 ----
+
+/// 리뷰 B1 의 probe: 받은 경로가 이 기기 경로와 대소문자만 다르면(macOS · Windows 에서는 같은 파일) 아무것도 쓰지 않고 멈추며,
+/// 어느 두 경로인지 보인다. 저장소에 쌍을 보내지도 않는다. 판정은 접은 이름으로 하므로 파일 시스템과 상관없다.
+#[tokio::test]
+async fn a_case_only_rename_from_the_repository_stops_before_writing() {
+    let lab = Lab::new();
+    let b = lab.machine("b");
+    let dev = "schema = 1\ncommand = \"echo hi\"\n";
+    b.write("projects/mine/run/dev.toml", dev);
+    b.synced().await;
+    lab.craft_on(
+        &[(
+            "100644",
+            "projects/MINE/run/dev.toml",
+            b"schema = 1\ncommand = \"echo hi\"\nextra = \"x\"\n",
+        )],
+        true,
+    );
+    let head = lab.head();
+    for _ in 0..2 {
+        let report = b.sync().await;
+        let error = report.error.clone().expect("stopped");
+        assert_eq!(error.reason, SyncFailReason::UnsafeRepository, "{report:?}");
+        assert!(
+            error.message.contains("projects/MINE/run/dev.toml")
+                && error.message.contains("projects/mine/run/dev.toml"),
+            "{}",
+            error.message
+        );
+        assert!(report.written.is_empty());
+        assert_eq!(b.read("projects/mine/run/dev.toml").as_deref(), Some(dev));
+        assert_eq!(lab.head(), head);
+    }
+}
+
+/// 이 기기 안에 대소문자 쌍이 있어도(대소문자를 가리는 파일 시스템) 보내지 않고 멈춘다.
+#[tokio::test]
+async fn case_twins_on_this_machine_are_not_sent() {
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write("projects/app/run/dev.toml", "schema = 1\n");
+    a.write("projects/app/run/Dev.toml", "schema = 1\nx = 1\n");
+    if a.read("projects/app/run/dev.toml").as_deref() != Some("schema = 1\n") {
+        // 대소문자를 가리지 않는 파일 시스템: 두 이름이 한 파일이라 쌍이 생기지 않는다.
+        return;
+    }
+    let report = a.sync().await;
+    assert_eq!(
+        report.error.unwrap().reason,
+        SyncFailReason::UnsafeRepository
+    );
+    assert_eq!(lab.head(), None);
+}
+
+/// 리뷰 F3 ①: 병합 뒤 · 쓰기 전에 사람이 다른 파일을 고치면 아무 파일도 쓰지 않는다(파일마다의 `apply_planned` 확인만으로는
+/// 앞 파일이 이미 쓰인다 — 쓰기 전 재확인 고리를 걷으면 실패).
+#[tokio::test]
+async fn a_file_changed_between_merge_and_write_stops_every_write() {
+    let lab = Lab::new();
+    lab.craft(&[
+        ("100644", "keymap.toml", b"schema = 1\nsave = \"cmd+s\"\n"),
+        (
+            "100644",
+            "settings.toml",
+            b"schema = 1\n[ui]\nlanguage = \"ko\"\n",
+        ),
+    ]);
+    let paths = AppPaths::under(&lab.tmp.path().join("b"));
+    let settings = targets::local_path(&paths.config, "settings.toml");
+    std::fs::create_dir_all(&paths.config).unwrap();
+    std::fs::write(&settings, "schema = 1\n").unwrap();
+    let touched = settings.clone();
+    let b = lab.machine_with(
+        paths,
+        Some(Box::new(move || {
+            std::fs::write(&touched, "schema = 1\n# edited by hand\n").unwrap();
+        })),
+    );
+    let report = b.sync().await;
+    assert_eq!(report.error.unwrap().reason, SyncFailReason::FileChanged);
+    assert!(report.written.is_empty());
+    assert_eq!(b.read("keymap.toml"), None);
+    assert_eq!(
+        b.read("settings.toml").as_deref(),
+        Some("schema = 1\n# edited by hand\n")
+    );
+}
+
+/// 리뷰 B2: 쓰기 도중 실패하면 이미 쓴 파일을 보고한다(보고가 디스크와 같다).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_write_that_fails_midway_reports_what_was_written() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let lab = Lab::new();
+    lab.craft(&[
+        ("100644", "keymap.toml", b"schema = 1\n"),
+        ("100644", "projects/app/project.toml", b"schema = 1\n"),
+    ]);
+    let b = lab.machine("b");
+    let locked = b.paths.config.join("projects").join("app");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let report = b.sync().await;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if b.read("projects/app/project.toml").is_some() {
+        // 권한을 무시하는 사용자(root)다.
+        return;
+    }
+    assert_eq!(report.outcome, SyncOutcome::Failed, "{report:?}");
+    assert_eq!(report.written, ["keymap.toml"]);
+    assert!(b.read("keymap.toml").is_some());
+    assert_eq!(
+        b.sync.status().unwrap().last.unwrap().written,
+        ["keymap.toml"]
+    );
+}
+
+/// 리뷰 F3 ②: `$DATA` 가 `$CONFIG` 안(개인 전용 프로젝트 자리)에 있으면 저장소가 그 아래 경로를 보내도 쓰지 않는다(엔진의 빼는
+/// 폴더 판정을 걷으면 실패 — 목록 쪽 판정은 이 기기 파일만 본다).
+#[tokio::test]
+async fn the_repository_cannot_write_under_data_inside_config() {
+    let lab = Lab::new();
+    let root = lab.tmp.path().join("b");
+    let mut paths = AppPaths::under(&root);
+    paths.data = paths.config.join("projects").join("data");
+    let b = lab.machine_with(paths, None);
+    lab.craft(&[
+        (
+            "100644",
+            "projects/data/project.toml",
+            b"schema = 1\nx = 1\n",
+        ),
+        ("100644", "settings.toml", b"schema = 1\n"),
+    ]);
+    let report = b.synced().await;
+    assert_eq!(report.written, ["settings.toml"]);
+    assert!(!b.paths.data.join("project.toml").exists());
+}
+
+/// 리뷰 R1: 이 기기의 프로젝트 폴더가 `$DATA` 를 가리키는 링크면, 아직 없는 파일이라도 그 아래에 쓰지 않는다.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_folder_into_data_is_not_written() {
+    let lab = Lab::new();
+    let b = lab.machine("b");
+    std::fs::create_dir_all(&b.paths.data).unwrap();
+    std::fs::create_dir_all(b.paths.config.join("projects")).unwrap();
+    std::os::unix::fs::symlink(&b.paths.data, b.paths.config.join("projects").join("box")).unwrap();
+    lab.craft(&[
+        ("100644", "projects/box/project.toml", b"schema = 1\n"),
+        ("100644", "settings.toml", b"schema = 1\n"),
+    ]);
+    let report = b.synced().await;
+    assert_eq!(report.written, ["settings.toml"]);
+    assert!(!b.paths.data.join("project.toml").exists());
+}
+
+/// 의사 난수 바이트(압축되지 않는다).
+fn noise(len: usize) -> Vec<u8> {
+    let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+    (0..len)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 24) as u8
+        })
+        .collect()
+}
+
+/// 리뷰 S2: 상한을 넘은 저장소는 받은 것을 치우고 까닭을 보인다. 사람이 저장소를 작게 고치면 다음 동기화가 된다.
+#[tokio::test]
+async fn a_repository_that_was_too_large_syncs_again_once_it_is_fixed() {
+    let lab = Lab::new();
+    let paths = AppPaths::under(&lab.tmp.path().join("b"));
+    std::fs::create_dir_all(&paths.config).unwrap();
+    let sync = SettingsSync::new();
+    sync.attach_with_limits(
+        lab.host(&paths),
+        engine::Limits {
+            repo_bytes: 512 * 1024,
+            ..engine::Limits::default()
+        },
+    );
+    sync.configure(SyncConfigureParams {
+        repo: Some(lab.remote.display().to_string()),
+        enabled: true,
+        include_projects: None,
+    })
+    .unwrap();
+    let big = noise(900 * 1024);
+    lab.craft(&[
+        ("100644", "settings.toml", b"[ui]\nlanguage = \"ko\"\n"),
+        ("100644", "blob.bin", &big),
+    ]);
+    let report = sync.run(CancellationToken::new()).await.unwrap();
+    let error = report.error.unwrap();
+    assert_eq!(error.reason, SyncFailReason::TooLarge);
+    assert!(
+        error.message.contains("make the repository smaller"),
+        "{}",
+        error.message
+    );
+    // 사람이 저장소를 고쳐 덮었다.
+    lab.craft_on(
+        &[("100644", "settings.toml", b"[ui]\nlanguage = \"ko\"\n")],
+        false,
+    );
+    let report = sync.run(CancellationToken::new()).await.unwrap();
+    assert_eq!(report.outcome, SyncOutcome::Synced, "{report:?}");
+    assert_eq!(report.written, ["settings.toml"]);
+}
+
+/// 굳히기: 사람 전역 git 설정의 훅(`core.hooksPath`)은 이 기기 동기화 저장소의 받기 · 보내기에서 돌지 않는다.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_persons_global_hooks_do_not_run() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    let hooks = lab.tmp.path().join("global-hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    let marker = lab.tmp.path().join("hook-ran");
+    for name in [
+        "reference-transaction",
+        "post-update",
+        "pre-push",
+        "post-receive",
+    ] {
+        let hook = hooks.join(name);
+        std::fs::write(&hook, format!("#!/bin/sh\npwd >> '{}'\n", marker.display())).unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let gitconfig = PathBuf::from(lab.env.get("GIT_CONFIG_GLOBAL").unwrap());
+    std::fs::write(
+        &gitconfig,
+        format!("[core]\n\thooksPath = {}\n", hooks.display()),
+    )
+    .unwrap();
+    a.write("settings.toml", &SETTINGS.replace("\"en\"", "\"ko\""));
+    let report = a.synced().await;
+    assert!(report.pushed);
+    // 원격(이 시험의 맨 저장소)은 서버 쪽이라 그 훅은 그 머신의 일이다 — 로컬 전송은 `-c` 를 넘기지 않으므로 거기서는 돈다.
+    // 이 기기의 동기화 저장소에서는 돌지 않아야 한다.
+    let ran = std::fs::read_to_string(&marker).unwrap_or_default();
+    let ours = std::fs::canonicalize(a.paths.data.join(SYNC_DIR).join(REPO_DIR)).unwrap();
+    assert!(
+        !ran.lines().any(|l| std::path::Path::new(l) == ours),
+        "a global hook ran in the sync repository: {ran}"
+    );
+}
+
+/// 굳히기: 받기는 객체를 검사한다(`..` 이 든 트리는 git 이 받지 않는다 — `check_remote` 와 겹친 가드).
+#[tokio::test]
+async fn git_checks_the_received_objects() {
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write("settings.toml", SETTINGS);
+    lab.craft(&[("100644", "x/../../escape.toml", b"schema = 1\n")]);
+    let repo = repo::Repo::new(
+        a.paths.data.join(SYNC_DIR).join(REPO_DIR),
+        GitSource::Fixed {
+            program: lab.git.clone(),
+            env: lab.env.clone(),
+        },
+        CancellationToken::new(),
+        true,
+    );
+    repo.prepare(&lab.remote.display().to_string())
+        .await
+        .unwrap();
+    let error = repo.fetch(u64::MAX).await.unwrap_err();
+    assert!(
+        matches!(&error, repo::GitError::Failed { stderr, .. } if stderr.contains("fsck")),
+        "{error:?}"
+    );
+}
+
+/// 굳히기: 앱의 저장소는 https · ssh 만 쓴다 — 로컬(`file`) 전송은 받기에서 거절된다. 주소 판정은 `sync.configure` 와
+/// 동기화마다(`state.json` 을 설정 창 밖에서 바꿨어도) 한다.
+#[tokio::test]
+async fn the_app_refuses_local_transports_and_rechecks_the_address() {
+    let lab = Lab::new();
+    let paths = AppPaths::under(&lab.tmp.path().join("app"));
+    let repo = repo::Repo::new(
+        paths.data.join(SYNC_DIR).join(REPO_DIR),
+        GitSource::Fixed {
+            program: lab.git.clone(),
+            env: lab.env.clone(),
+        },
+        CancellationToken::new(),
+        false,
+    );
+    repo.prepare(&lab.remote.display().to_string())
+        .await
+        .unwrap();
+    lab.craft(&[("100644", "settings.toml", b"schema = 1\n")]);
+    let error = repo.fetch(u64::MAX).await.unwrap_err();
+    assert!(format!("{error}").contains("not allowed"), "{error}");
+
+    let sync = SettingsSync::new();
+    sync.attach(SyncHost {
+        allow_local_repos: false,
+        ..lab.host(&paths)
+    });
+    assert!(
+        sync.configure(SyncConfigureParams {
+            repo: Some(lab.remote.display().to_string()),
+            enabled: true,
+            include_projects: None,
+        })
+        .is_err()
+    );
+    {
+        let _guard = sync.lock_state();
+        let state = State {
+            repo: Some("ext::sh -c touch% /tmp/x".into()),
+            enabled: true,
+            ..State::default()
+        };
+        sync.save(&paths, &state).unwrap();
+    }
+    let report = sync.run(CancellationToken::new()).await.unwrap();
+    assert_eq!(report.error.unwrap().reason, SyncFailReason::InvalidAddress);
 }
