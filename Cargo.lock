@@ -6354,6 +6354,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "socket2",
  "specta",
  "tempfile",
  "tokio",

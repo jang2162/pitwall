@@ -855,3 +855,117 @@ async fn a_run_forward_reopened_on_the_same_port_waits_for_the_old_socket() {
     assert!(again.is_ok(), "{:?}", again.as_ref().err());
     assert_eq!(round_trip(port, b"run").await, b"run");
 }
+
+/// 19-v1-plan V1-32: 받은 연결이 살아 있는 실행 탭 포워딩을 끄고 곧바로 같은 포트로 다시 열 수 있다 — 끈 포워딩은 그 연결을 RST
+/// 로 끊고(이쪽에 `TIME_WAIT` 를 남기지 않는다) 연결 소켓이 모두 닫힌 뒤에 끝나며, 다시 열기는 그것을 기다린다. 끊긴 연결은 열린 채
+/// 남지 않는다. 남의 포트를 덮는 길(`SO_REUSEADDR`)은 쓰지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_forward_turned_off_with_a_live_connection_reopens_on_the_same_port() {
+    let s = setup();
+    let echo = echo_server().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let forward = s.remote.open_forward("mini", echo, Some(0)).await.unwrap();
+    let info = forward.watch.borrow().clone().unwrap();
+    let port = info.local_port;
+    let mut live = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    live.write_all(b"hi").await.unwrap();
+    let mut got = [0u8; 2];
+    tokio::time::timeout(Duration::from_secs(10), live.read_exact(&mut got))
+        .await
+        .expect("no answer")
+        .unwrap();
+
+    assert!(s.remote.close_forward(info.id));
+    drop(forward);
+    let again = s.remote.open_forward("mini", echo, Some(port)).await;
+    assert!(
+        again.is_ok(),
+        "could not reopen the port just turned off: {:?}",
+        again.err()
+    );
+    let mut rest = Vec::new();
+    let ended = tokio::time::timeout(Duration::from_secs(10), live.read_to_end(&mut rest)).await;
+    assert!(
+        ended.is_ok(),
+        "the connection of the turned-off forward stayed open"
+    );
+    assert_eq!(round_trip(port, b"again").await, b"again");
+    drop(again);
+}
+
+/// 원격 서버가 먼저 닫는 「원격」 — 받은 것을 한 번 돌려주고 닫는다.
+async fn answer_once_server() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 2];
+                if socket.read_exact(&mut buf).await.is_ok() {
+                    let _ = socket.write_all(&buf).await;
+                }
+            });
+        }
+    });
+    port
+}
+
+/// 19-v1-plan V1-32: 끄기 전에 이미 끝난 연결 중 이쪽이 먼저 닫은 것(원격 서버가 먼저 닫아 이쪽이 FIN 을 먼저 보냄)은 그 로컬
+/// 포트에 `TIME_WAIT` 를 남긴다 — 그 포트를 곧바로 다시 열면 덮지 않고, 「쓰는 중」 대신 「방금 이 컴퓨터의 포워딩이 쓰던 포트」
+/// 로 알린다(실행 탭 · 설정 둘 다). Windows 는 `TIME_WAIT` 가 다시 묶기를 막지 않을 수 있어 Unix 만.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_port_left_in_time_wait_is_told_as_just_used() {
+    let s = setup();
+    let server = answer_once_server().await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let forward = s
+        .remote
+        .open_forward("mini", server, Some(0))
+        .await
+        .unwrap();
+    let info = forward.watch.borrow().clone().unwrap();
+    let port = info.local_port;
+    {
+        let mut client = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        client.write_all(b"hi").await.unwrap();
+        let mut got = Vec::new();
+        tokio::time::timeout(Duration::from_secs(10), client.read_to_end(&mut got))
+            .await
+            .expect("the remote did not close")
+            .unwrap();
+        assert_eq!(got, b"hi");
+    }
+    // 연결이 끝났다(가짜 포워더는 끝날 때 바이트를 센다).
+    forwards_until(&s.remote, |f| f.iter().any(|f| f.bytes == 4)).await;
+    assert!(s.remote.close_forward(info.id));
+    drop(forward);
+
+    let err = s
+        .remote
+        .open_forward("mini", server, Some(port))
+        .await
+        .err()
+        .expect("the port in TIME_WAIT was covered");
+    assert_eq!(err, ForwardOpenError::PortRecentlyUsed(port));
+    assert!(err.to_string().contains("try again in a moment"), "{err}");
+
+    *lock(&s.fake.port_forwards) = vec![ForwardSetting {
+        local_port: port,
+        remote_port: server,
+        remote_host: None,
+        local_host: None,
+    }];
+    settings_changed(&s);
+    let list = forwards_until(&s.remote, |f| !f.is_empty()).await;
+    assert!(
+        matches!(
+            &list[0].state,
+            RemoteForwardState::Failed { error } if error.kind == RemoteForwardFailureKind::PortRecentlyUsed
+        ),
+        "{:?}",
+        list[0]
+    );
+}

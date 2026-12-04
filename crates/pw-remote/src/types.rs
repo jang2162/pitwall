@@ -445,6 +445,9 @@ pub enum RemoteForwardFailureKind {
     NotLoopback,
     /// 이 컴퓨터에서 그 로컬 포트를 이미 누가 쓴다.
     PortInUse,
+    /// 그 로컬 포트를 이 컴퓨터의 포워딩이 방금 놓았고 OS 가 아직 쥐고 있다(끝난 연결의 `TIME_WAIT` — 19-v1-plan V1-32). 잠시 뒤
+    /// 다시 열 수 있다.
+    PortRecentlyUsed,
     /// 그 밖의 듣기 실패.
     Bind,
 }

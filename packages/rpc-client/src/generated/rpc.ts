@@ -1842,7 +1842,8 @@ export type StreamMethods = {
 	/**
 	 * 실행 탭 포트의 「로컬로 포워딩」: 그 호스트의 `localhost:remotePort` 를 이 컴퓨터의 루프백(`127.0.0.1`)에서 듣는다. 스트림이
 	 * 열린 동안 포워딩과 그 호스트를 쓴다(링크가 없으면 붙는다). 처음 열린 포워딩을, 닫히면(`remote.forward.close`) 끝을 보낸다. 로컬
-	 * 포트를 이미 누가 쓰면 `conflict`(data `{ reason: "portInUse", port }`) — 다른 `localPort` 로 다시 연다.
+	 * 포트를 이미 누가 쓰면 `conflict`(data `{ reason: "portInUse", port }`) — 다른 `localPort` 로 다시 연다. 그 포트를 이 컴퓨터의
+	 * 포워딩이 방금 놓았으면 data 에 `recent: true`(잠시 뒤 같은 포트로 다시 열 수 있다 — V1-32).
 	 */
 	"remote.forward.open": { params: RemoteForwardOpenParams; item: RemoteForward };
 	/**
@@ -2165,7 +2166,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"remote.disconnect": {"name":"remote.disconnect","kind":"unary","tier":"write","roles":["owner"],"params":"RemoteHostParams","output":"()","doc":" 사람이 끊는다. 쓰는 창이 남아 있어도 다시 붙지 않는다(새 `remote.connect` · `remote.retry` 까지).\n","mcp":null,"fileScope":false},
 	"remote.discover": {"name":"remote.discover","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"RemoteDiscovery","doc":" 직접 연결 후보 검색(18-m7-plan M7-24 ③): 로컬 Tailscale 의 온라인 기기와 LAN mDNS 광고. 그 주소에 직접 연결 받는 쪽이 있는지만\n 본다(누구인지는 증명하지 않는다).\n","mcp":null,"fileScope":false},
 	"remote.forward.close": {"name":"remote.forward.close","kind":"unary","tier":"write","roles":["owner"],"params":"RemoteForwardCloseParams","output":"()","doc":" 포워딩 하나를 끈다. 실행 탭의 것이면 그 스트림이 끝나고, 설정의 것은 다음에 붙을 때 다시 연다.\n","mcp":null,"fileScope":false},
-	"remote.forward.open": {"name":"remote.forward.open","kind":"stream","tier":"write","roles":["owner"],"params":"RemoteForwardOpenParams","output":"RemoteForward","doc":" 실행 탭 포트의 「로컬로 포워딩」: 그 호스트의 `localhost:remotePort` 를 이 컴퓨터의 루프백(`127.0.0.1`)에서 듣는다. 스트림이\n 열린 동안 포워딩과 그 호스트를 쓴다(링크가 없으면 붙는다). 처음 열린 포워딩을, 닫히면(`remote.forward.close`) 끝을 보낸다. 로컬\n 포트를 이미 누가 쓰면 `conflict`(data `{ reason: \"portInUse\", port }`) — 다른 `localPort` 로 다시 연다.\n","mcp":null,"fileScope":false},
+	"remote.forward.open": {"name":"remote.forward.open","kind":"stream","tier":"write","roles":["owner"],"params":"RemoteForwardOpenParams","output":"RemoteForward","doc":" 실행 탭 포트의 「로컬로 포워딩」: 그 호스트의 `localhost:remotePort` 를 이 컴퓨터의 루프백(`127.0.0.1`)에서 듣는다. 스트림이\n 열린 동안 포워딩과 그 호스트를 쓴다(링크가 없으면 붙는다). 처음 열린 포워딩을, 닫히면(`remote.forward.close`) 끝을 보낸다. 로컬\n 포트를 이미 누가 쓰면 `conflict`(data `{ reason: \"portInUse\", port }`) — 다른 `localPort` 로 다시 연다. 그 포트를 이 컴퓨터의\n 포워딩이 방금 놓았으면 data 에 `recent: true`(잠시 뒤 같은 포트로 다시 열 수 있다 — V1-32).\n","mcp":null,"fileScope":false},
 	"remote.forwards.list": {"name":"remote.forwards.list","kind":"unary","tier":"read","roles":["owner"],"params":"RemoteForwardsParams","output":"Vec<RemoteForward>","doc":" 포트 포워딩 목록(`name` 이 없으면 모든 호스트): 설정의 것(붙을 때 연다)과 실행 탭의 것, 듣는 로컬 주소 · 원격 대상 · 상태\n (열지 못했으면 까닭 — 루프백이 아님 · 로컬 포트가 쓰임). 바뀌면 `remote.forwards` 이벤트.\n","mcp":null,"fileScope":false},
 	"remote.hosts.check": {"name":"remote.hosts.check","kind":"unary","tier":"read","roles":["owner"],"params":"RemoteHostParams","output":"RemoteHostCheck","doc":" 링크 없이 가볍게 본다: 사람의 ControlMaster 가 떠 있는가(`ssh -O check`)와 마지막 링크 상태.\n","mcp":null,"fileScope":false},
 	"remote.hosts.list": {"name":"remote.hosts.list","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"RemoteHostList","doc":" 원격 호스트 목록: 전역 `[[remote_hosts]]` 와 `~/.ssh/config` 의 `Host` 이름(와일드카드 없음), 각각의 지금 상태 · 기억한\n 머신 id · 마지막 링크 상태. 링크를 열지 않는다.\n","mcp":null,"fileScope":false},
@@ -10440,6 +10441,11 @@ export type RemoteForwardFailureKind =
 "notLoopback" | 
 /**  이 컴퓨터에서 그 로컬 포트를 이미 누가 쓴다. */
 "portInUse" | 
+/**
+ *  그 로컬 포트를 이 컴퓨터의 포워딩이 방금 놓았고 OS 가 아직 쥐고 있다(끝난 연결의 `TIME_WAIT` — 19-v1-plan V1-32). 잠시 뒤
+ *  다시 열 수 있다.
+ */
+"portRecentlyUsed" | 
 /**  그 밖의 듣기 실패. */
 "bind";
 

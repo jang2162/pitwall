@@ -209,7 +209,8 @@ rpc_method! {
 rpc_method! {
     /// 실행 탭 포트의 「로컬로 포워딩」: 그 호스트의 `localhost:remotePort` 를 이 컴퓨터의 루프백(`127.0.0.1`)에서 듣는다. 스트림이
     /// 열린 동안 포워딩과 그 호스트를 쓴다(링크가 없으면 붙는다). 처음 열린 포워딩을, 닫히면(`remote.forward.close`) 끝을 보낸다. 로컬
-    /// 포트를 이미 누가 쓰면 `conflict`(data `{ reason: "portInUse", port }`) — 다른 `localPort` 로 다시 연다.
+    /// 포트를 이미 누가 쓰면 `conflict`(data `{ reason: "portInUse", port }`) — 다른 `localPort` 로 다시 연다. 그 포트를 이 컴퓨터의
+    /// 포워딩이 방금 놓았으면 data 에 `recent: true`(잠시 뒤 같은 포트로 다시 열 수 있다 — V1-32).
     pub RemoteForwardOpen: "remote.forward.open" {
         params: RemoteForwardOpenParams,
         stream: RemoteForward,
@@ -253,6 +254,8 @@ fn forward_rpc(e: ForwardOpenError) -> RpcError {
         ForwardOpenError::Remote(e) => rpc(e),
         ForwardOpenError::PortInUse(port) => RpcError::new(code::CONFLICT, e.to_string())
             .with_data(serde_json::json!({ "reason": "portInUse", "port": port })),
+        ForwardOpenError::PortRecentlyUsed(port) => RpcError::new(code::CONFLICT, e.to_string())
+            .with_data(serde_json::json!({ "reason": "portInUse", "port": port, "recent": true })),
         ForwardOpenError::Bind(_) => RpcError::internal(e.to_string()),
     }
 }

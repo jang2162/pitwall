@@ -20,6 +20,13 @@
 //! - **닫힘을 기다리고 연다**(V1-07 리뷰 B1): 항목을 버리면 듣기 태스크는 abort 로 닫히는데 abort 는 비동기라 소켓이 곧바로
 //!   닫히지 않는다. 버린 듣기 태스크를 호스트마다 모아 두고, 새로 듣기를 열기 전에 그것이 끝난 것(소켓 drop)을 기다린다 — 끊김 →
 //!   곧 다시 붙음에서 새 링크가 옛 링크의 소켓을 「쓰는 중」 으로 보고 `portInUse` 로 남지 않게.
+//! - **끈 포워딩의 연결은 RST 로 끊고 다 닫힐 때까지 기다린다**(19-v1-plan V1-32): 받은 연결 소켓은 듣는 소켓과 같은 로컬 포트를
+//!   쓴다. 살아 있으면 그 포트를 `SO_REUSEADDR` 없이 다시 묶을 수 없고(위 「덮지 않는다」), 이쪽이 먼저 닫으면(FIN) `TIME_WAIT` 가
+//!   남아 역시 묶을 수 없다(macOS 30초 · Linux 60초). 그래서 듣기 태스크는 버려지면 받은 연결을 `SO_LINGER = 0` 으로 닫고(RST —
+//!   `TIME_WAIT` 가 남지 않는다) 그 연결 태스크가 모두 끝난 뒤에 끝난다 — 끄고 곧바로 같은 포트로 다시 열 수 있다. 남의 포트를
+//!   덮는 길(`SO_REUSEADDR` · `SO_REUSEPORT`)은 쓰지 않는다. 끄기 전에 이미 끝난 연결 중 이쪽이 먼저 닫은 것(원격 서버가 먼저 닫음)의
+//!   `TIME_WAIT` 는 남는다 — 그 포트를 이 포워딩이 [`RECENTLY_RELEASED`] 안에 놓았으면 「쓰는 중」 대신 「방금 쓰던 포트라 잠시 뒤
+//!   다시」 로 알린다([`ForwardOpenError::PortRecentlyUsed`] · [`RemoteForwardFailureKind::PortRecentlyUsed`]).
 //! - **사람이 끈 설정 포워딩**(리뷰 F1): [끄기] 한 설정 포워딩은 그 링크 세대 동안 다시 열지 않는다 — 설정이 바뀌어도. 다음에 붙을 때
 //!   다시 연다. 설정 바뀜은 전역 `settings` 파일이 바뀐 것만 본다.
 //! - **수치**: 목록의 줄마다 이은 연결 수와 두 방향 바이트(V1-07). 연결이 열리고 닫힐 때 목록 이벤트를 낸다.
@@ -30,11 +37,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use pw_core::{BoxFuture, Scope};
 use pw_link::forward::{self, DEFAULT_REMOTE_HOST, ForwardError, ForwardSetting, ForwardTo};
 use tokio::net::TcpStream;
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::{Semaphore, oneshot, watch};
 
 use crate::{
     RemoteError, RemoteForward, RemoteForwardFailure, RemoteForwardFailureKind,
@@ -45,6 +53,9 @@ use crate::{
 /// 포워딩 목록이 바뀔 때 내는 토픽(payload [`RemoteForwardsChanged`]). 호스트 이름 · 포트를 실으므로 owner 만.
 pub const TOPIC_FORWARDS: &str = "remote.forwards";
 pw_rpc::rpc_event!(TOPIC_FORWARDS, roles: [Owner]);
+
+/// 끈 포워딩이 놓은 로컬 포트를 「방금 쓰던 포트」 로 보는 동안 — `TIME_WAIT`(macOS 30초 · Linux 60초)보다 넉넉히(V1-32).
+pub const RECENTLY_RELEASED: Duration = Duration::from_secs(120);
 
 /// 한 호스트에 동시에 잇는 포워딩 연결의 상한(링크 채널 상한 256 의 1/4 — 출발값).
 pub const MAX_CONNECTIONS: usize = 64;
@@ -66,6 +77,8 @@ pub enum ForwardOpenError {
     Remote(RemoteError),
     /// 이 컴퓨터에서 그 로컬 포트를 이미 누가 쓴다.
     PortInUse(u16),
+    /// 그 로컬 포트를 이 포워딩이 방금 놓았고 OS 가 아직 쥐고 있다(끝난 연결의 `TIME_WAIT` — V1-32). 잠시 뒤 다시 연다.
+    PortRecentlyUsed(u16),
     Bind(String),
 }
 
@@ -74,6 +87,7 @@ impl std::fmt::Display for ForwardOpenError {
         match self {
             Self::Remote(e) => e.fmt(f),
             Self::PortInUse(port) => ForwardError::PortInUse(*port).fmt(f),
+            Self::PortRecentlyUsed(port) => write!(f, "{}", recently_used(*port)),
             Self::Bind(why) => write!(f, "cannot listen: {why}"),
         }
     }
@@ -82,8 +96,9 @@ impl std::fmt::Display for ForwardOpenError {
 /// 열린(또는 열지 못한 설정의) 포워딩 하나.
 struct Entry {
     info: RemoteForward,
-    /// 듣기 태스크(받은 연결의 태스크도 그 안에서 돈다 — 버리면 모두 끝난다). 버릴 때 abort 하고 `closing` 에 넘긴다.
-    task: Option<tokio::task::JoinHandle<()>>,
+    /// 듣기 태스크(받은 연결의 태스크도 그 안에서 돈다). 버리면 멈춤 신호가 가고(연결을 RST 로 끊고 끝난다) 태스크는 `closing` 에
+    /// 넘긴다.
+    task: Option<Listening>,
     /// 버린 듣기 태스크를 넘길 곳(그 호스트의 다음 열기가 기다린다).
     closing: Closing,
     /// 이 항목을 넣은 링크 세대.
@@ -103,17 +118,35 @@ struct Meter {
     bytes: Arc<AtomicU64>,
 }
 
-/// 호스트마다 abort 했지만 아직 끝났다고 보지 못한 듣기 태스크.
-type Closing = Arc<std::sync::Mutex<HashMap<String, Vec<tokio::task::JoinHandle<()>>>>>;
+/// 듣는 중인 포워딩의 태스크와 멈춤 신호(버리면 멈춘다).
+struct Listening {
+    task: tokio::task::JoinHandle<()>,
+    stop: oneshot::Sender<()>,
+}
+
+/// 멈추게 했지만 아직 끝났다고 보지 못한 듣기 태스크(호스트마다)와, 끈 포워딩이 놓은 로컬 포트.
+#[derive(Default)]
+struct ClosingState {
+    tasks: HashMap<String, Vec<tokio::task::JoinHandle<()>>>,
+    released: HashMap<u16, Instant>,
+}
+
+type Closing = Arc<std::sync::Mutex<ClosingState>>;
 
 impl Drop for Entry {
     fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.abort();
+        if let Some(Listening { task, stop }) = self.task.take() {
+            drop(stop);
             let mut closing = lock(&self.closing);
-            let tasks = closing.entry(self.info.name.clone()).or_default();
+            let tasks = closing.tasks.entry(self.info.name.clone()).or_default();
             tasks.retain(|t| !t.is_finished());
             tasks.push(task);
+            closing
+                .released
+                .retain(|_, at| at.elapsed() < RECENTLY_RELEASED);
+            closing
+                .released
+                .insert(self.info.local_port, Instant::now());
         }
         if let Some(watch) = &self.watch {
             watch.send_replace(None);
@@ -182,6 +215,9 @@ impl RemoteHosts {
             .map_err(|e| ForwardOpenError::Bind(e.to_string()))?;
         self.closed(name).await;
         let listener = forward::bind(addr).await.map_err(|e| match e {
+            ForwardError::PortInUse(port) if self.recently_released(port) => {
+                ForwardOpenError::PortRecentlyUsed(port)
+            }
             ForwardError::PortInUse(port) => ForwardOpenError::PortInUse(port),
             other => ForwardOpenError::Bind(other.to_string()),
         })?;
@@ -430,10 +466,18 @@ impl RemoteHosts {
                     (RemoteForwardState::Listening, Some(task), port)
                 }
                 Err(e) => {
-                    let kind = match &e {
-                        ForwardError::NotLoopback(_) => RemoteForwardFailureKind::NotLoopback,
-                        ForwardError::PortInUse(_) => RemoteForwardFailureKind::PortInUse,
-                        ForwardError::Bind(_) => RemoteForwardFailureKind::Bind,
+                    let (kind, e) = match e {
+                        ForwardError::NotLoopback(_) => {
+                            (RemoteForwardFailureKind::NotLoopback, e.to_string())
+                        }
+                        ForwardError::PortInUse(port) if self.recently_released(port) => (
+                            RemoteForwardFailureKind::PortRecentlyUsed,
+                            recently_used(port),
+                        ),
+                        ForwardError::PortInUse(_) => {
+                            (RemoteForwardFailureKind::PortInUse, e.to_string())
+                        }
+                        ForwardError::Bind(_) => (RemoteForwardFailureKind::Bind, e.to_string()),
                     };
                     tracing::warn!(target: "pw_remote", host = name, error = %e, "a port forward was not opened");
                     self.note(
@@ -447,10 +491,7 @@ impl RemoteHosts {
                     );
                     (
                         RemoteForwardState::Failed {
-                            error: RemoteForwardFailure {
-                                kind,
-                                message: e.to_string(),
-                            },
+                            error: RemoteForwardFailure { kind, message: e },
                         },
                         None,
                         setting.local_port,
@@ -541,7 +582,7 @@ impl RemoteHosts {
         listener: tokio::net::TcpListener,
         to: ForwardTo,
         meter: Arc<Meter>,
-    ) -> tokio::task::JoinHandle<()> {
+    ) -> Listening {
         let slots = Arc::clone(
             lock(&self.inner.forwards)
                 .slots
@@ -551,7 +592,8 @@ impl RemoteHosts {
         let (hosts, name) = (self.clone(), name.to_owned());
         #[cfg(test)]
         let linger = lock(&self.inner.forward_linger).take();
-        tokio::spawn(async move {
+        let (stop, mut stopped) = oneshot::channel::<()>();
+        let task = tokio::spawn(async move {
             // 소켓을 이 블록의 지역으로 옮긴다 — 아래 시험의 멈춤(뒤에 선언)이 먼저 버려져 소켓을 쥔 채 멈춘다.
             let listener = listener;
             #[cfg(test)]
@@ -559,6 +601,7 @@ impl RemoteHosts {
             let mut connections = tokio::task::JoinSet::new();
             loop {
                 tokio::select! {
+                    _ = &mut stopped => break,
                     accepted = listener.accept() => {
                         let Ok((socket, _)) = accepted else { continue };
                         let Ok(permit) = Arc::clone(&slots).try_acquire_owned() else {
@@ -574,7 +617,10 @@ impl RemoteHosts {
                         let bytes = Arc::clone(&meter.bytes);
                         connections.spawn(async move {
                             let _permit = permit;
-                            if let Err(why) = forwarder.carry(socket, to, bytes).await {
+                            let reset = Reset::of(&socket);
+                            let carried = forwarder.carry(socket, to, bytes).await;
+                            reset.disarm();
+                            if let Err(why) = carried {
                                 tracing::debug!(target: "pw_remote", %why, "a forwarded connection was refused");
                             }
                         });
@@ -586,7 +632,19 @@ impl RemoteHosts {
                     }
                 }
             }
-        })
+            // 꺼졌다 — 살아 있는 연결을 RST 로 끊고([`Reset`]) 그 소켓이 모두 닫힐 때까지 기다린다(V1-32).
+            connections.abort_all();
+            while connections.join_next().await.is_some() {}
+        });
+        Listening { task, stop }
+    }
+
+    /// `port` 를 이 컴퓨터의 끈 포워딩이 [`RECENTLY_RELEASED`] 안에 놓았는가.
+    fn recently_released(&self, port: u16) -> bool {
+        lock(&self.closing())
+            .released
+            .get(&port)
+            .is_some_and(|at| at.elapsed() < RECENTLY_RELEASED)
     }
 
     /// 버린 듣기 태스크를 넘길 곳.
@@ -596,7 +654,7 @@ impl RemoteHosts {
 
     /// 그 호스트에서 버린 듣기 태스크가 모두 끝날(듣는 소켓이 닫힐) 때까지 기다린다(리뷰 B1). 새로 듣기를 열기 전에 부른다.
     async fn closed(&self, name: &str) {
-        let tasks = lock(&self.closing()).remove(name).unwrap_or_default();
+        let tasks = lock(&self.closing()).tasks.remove(name).unwrap_or_default();
         #[cfg(test)]
         if !tasks.is_empty()
             && let Some(waiting) = lock(&self.inner.forward_waiting).take()
@@ -628,6 +686,36 @@ impl RemoteHosts {
             );
         }
     }
+}
+
+/// 받은 연결 하나가 끊기지 않고 버려지면(끈 포워딩이 연결 태스크를 멈춤) 그 소켓을 RST 로 닫는다 — `SO_LINGER = 0`. 이쪽이 먼저
+/// 닫는 보통 닫기(FIN)는 그 로컬 포트에 `TIME_WAIT` 를 남겨 같은 포트를 곧바로 다시 묶지 못하게 한다(V1-32). 연결이 제 길로
+/// 끝나면 [`Self::disarm`] — 보통으로 닫는다(보내지 못한 바이트를 버리지 않게).
+struct Reset(Option<socket2::Socket>);
+
+impl Reset {
+    /// 같은 소켓을 가리키는 두 번째 핸들을 쥔다(옵션은 소켓의 것이라 어느 핸들로 걸어도 마지막 닫기에 든다).
+    fn of(socket: &TcpStream) -> Self {
+        Self(socket2::SockRef::from(socket).try_clone().ok())
+    }
+
+    fn disarm(mut self) {
+        self.0.take();
+    }
+}
+
+impl Drop for Reset {
+    fn drop(&mut self) {
+        if let Some(socket) = self.0.take() {
+            let _ = socket.set_linger(Some(Duration::ZERO));
+        }
+    }
+}
+
+fn recently_used(port: u16) -> String {
+    format!(
+        "local port {port} was just used by a port forward on this computer and is still held by the system; try again in a moment"
+    )
 }
 
 /// 포워딩을 둘 수 있는 상태(링크가 섰거나 이어 붙는 중 — 채널이 그대로).
