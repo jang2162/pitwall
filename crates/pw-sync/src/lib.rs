@@ -809,9 +809,6 @@ fn review_decide(
 /// 받은 값을 이 기기 파일에 쓴다 — 그 자리의 값이 둘 때 그대로일 때만(아니면 사람이 그 사이 고쳤다).
 fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<(), String> {
     use pw_core::config::write::{Links, PlannedEdit, apply_planned};
-    if targets::classify(&p.file, targets::TargetOptions::default()).is_none() {
-        return Err(format!("`{}` is not a synced file", p.file));
-    }
     let path = targets::local_path(&paths.config, &p.file);
     let current = match pw_core::config::robust::read_config(&path) {
         Ok(text) => Some(text),
@@ -824,21 +821,36 @@ fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<(), String> {
             p.file
         )
     };
+    let kind = targets::classify(&p.file, targets::TargetOptions::default())
+        .ok_or_else(|| format!("`{}` is not a synced file", p.file))?;
     let after = match &p.key {
         None => {
             if current != p.local {
                 return Err(changed());
             }
-            p.remote.clone()
+            // 파일째: 받은 글은 비밀 이름 잎을 담지 않는다 — 통째로 덮지 않고 이 기기 문서(기준)를 받은 글로 병합해 이 기기의
+            // 비밀 잎 · 주석을 남긴다.
+            let merged = merge::merge_file(
+                kind,
+                current.as_deref(),
+                current.as_deref(),
+                p.remote.as_deref(),
+                &merge::Held::new(),
+            )?;
+            match merged.local {
+                merge::Change::Keep => return Ok(()),
+                merge::Change::Write(text) => Some(text),
+                merge::Change::Delete => None,
+            }
         }
         Some(key) => {
-            let now = merge::value_in(current.as_deref(), key);
+            let now = merge::value_in(kind, current.as_deref(), key);
             let then = p.local.as_deref().and_then(merge::canonical_text);
             if now != then {
                 return Err(changed());
             }
             Some(
-                merge::with_value(current.as_deref(), key, p.remote.as_deref()).ok_or_else(
+                merge::with_value(kind, current.as_deref(), key, p.remote.as_deref()).ok_or_else(
                     || format!("cannot place `{}` in `{}`", merge::dotted(key), p.file),
                 )?,
             )

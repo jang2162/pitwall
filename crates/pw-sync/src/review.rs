@@ -87,7 +87,15 @@ impl From<&Pending> for SyncReviewItem {
             id: p.id(),
             file: p.file.clone(),
             key: p.key.as_deref().map(merge::dotted),
-            local: p.local.clone(),
+            // 파일째 항목의 이 기기 값은 들 때의 파일 원문이다 — 비밀 이름 잎은 보이지 않는다(키 항목의 값은 병합이 이미 뺀
+            // 잎의 글이다).
+            local: match (
+                &p.key,
+                crate::targets::classify(&p.file, Default::default()),
+            ) {
+                (None, Some(kind)) => p.local.as_deref().map(|t| merge::without_secrets(kind, t)),
+                _ => p.local.clone(),
+            },
             remote: p.remote.clone(),
             from: p.from.clone(),
             at: p.at,

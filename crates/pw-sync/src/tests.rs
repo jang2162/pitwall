@@ -222,6 +222,12 @@ pw_core::setting_keys! {
         "Test: a command to run",
     )
     .review_on_receive(),
+    pw_core::config::keys::SettingKey::new(
+        "synctest.env",
+        pw_core::config::keys::KeyKind::TextMap,
+        "시험: 환경 변수 맵",
+        "Test: an environment map",
+    ),
 }
 
 struct Machine {
@@ -1933,4 +1939,145 @@ async fn the_first_sync_can_merge() {
     assert_eq!(report.outcome, SyncOutcome::Conflicts, "{report:?}");
     assert_eq!(report.conflicts[0].key, "editor.font_size");
     assert_eq!(report.conflicts[0].base, None);
+}
+
+// --- 판정 2026-12-04: 값 안의 비밀 이름 잎은 동기화하지 않는다 ---
+
+const SECRET_SETTINGS: &str = "schema = 1\n\n[synctest.env]\n# keep me\nAPI_TOKEN = \"a-token\"\nPLAIN = \"x\"\n\n[remote_hosts.box]\nhost = \"box.local\"\npassword = \"a-pass\"\n";
+const SECRET_RUN: &str = "schema = 1\ncommand = \"cargo test\"\n\n[[steps]]\nname = \"db\"\nenv = { DB_PASSWORD = \"a-db\", MODE = \"dev\" }\n";
+
+/// 보낸 파일에 비밀 이름 잎이 없다 — 키 표의 줄 아래 맵(`synctest.env`), 표에 없는 자리(`remote_hosts`), 실행 구성의 배열 안 표.
+/// 비밀 아닌 형제 잎은 그대로 간다.
+#[tokio::test]
+async fn secret_named_leaves_are_never_sent() {
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write("settings.toml", SECRET_SETTINGS);
+    a.write("projects/app/run/test.toml", SECRET_RUN);
+    a.synced().await;
+    let settings = lab.remote_file("settings.toml");
+    assert!(
+        !settings.contains("a-token") && !settings.contains("a-pass"),
+        "{settings}"
+    );
+    assert!(
+        settings.contains("PLAIN = \"x\"") && settings.contains("host = \"box.local\""),
+        "{settings}"
+    );
+    let run = lab.remote_file("projects/app/run/test.toml");
+    assert!(!run.contains("a-db"), "{run}");
+    assert!(
+        run.contains("MODE = \"dev\"") && run.contains("cargo test"),
+        "{run}"
+    );
+    // 이 기기 파일은 그대로다.
+    assert_eq!(a.read("settings.toml").as_deref(), Some(SECRET_SETTINGS));
+}
+
+/// 받은 비밀 이름 잎은 이 기기에 쓰지 않고 이 기기 값을 둔다. 비밀 아닌 형제 잎은 받는다. 저장소의 비밀 잎은 다음에 보낼 때
+/// 지운다.
+#[tokio::test]
+async fn received_secret_leaves_are_not_written_and_this_machines_stay() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write(
+        "settings.toml",
+        "schema = 1\n[synctest.env]\nPLAIN = \"x\"\n",
+    );
+    a.synced().await;
+    b.synced().await;
+    let mine = "schema = 1\n[synctest.env]\nAPI_TOKEN = \"b-token\"\nPLAIN = \"x\"\n";
+    b.write("settings.toml", mine);
+    // 다른 기기(옛 앱)가 비밀 잎을 실어 보냈다.
+    lab.craft(&[(
+        "100644",
+        "settings.toml",
+        b"schema = 1\n[synctest.env]\nAPI_TOKEN = \"theirs\"\nPLAIN = \"y\"\n",
+    )]);
+    let report = b.synced().await;
+    let text = b.read("settings.toml").unwrap();
+    assert!(text.contains("API_TOKEN = \"b-token\""), "{text}");
+    assert!(!text.contains("theirs"), "{text}");
+    assert!(text.contains("PLAIN = \"y\""), "{text}");
+    assert!(
+        report.conflicts.is_empty() && report.review.is_empty(),
+        "{report:?}"
+    );
+    assert!(
+        report
+            .ignored
+            .iter()
+            .any(|k| k.key == "synctest.env.API_TOKEN"),
+        "{report:?}"
+    );
+    assert!(!lab.remote_file("settings.toml").contains("theirs"));
+}
+
+/// 저장소에 이미 올라간 비밀 잎(옛 앱)은 다음 동기화가 저장소에서 지운다 — 그 지움은 다른 기기의 비밀을 지우지 않는다.
+#[tokio::test]
+async fn a_secret_removed_from_the_repository_stays_on_other_machines() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    lab.craft(&[(
+        "100644",
+        "settings.toml",
+        b"schema = 1\n[synctest.env]\nAPI_TOKEN = \"old\"\nPLAIN = \"x\"\n",
+    )]);
+    let a_text = "schema = 1\n[synctest.env]\nAPI_TOKEN = \"a-token\"\nPLAIN = \"x\"\n";
+    let b_text = "schema = 1\n[synctest.env]\nAPI_TOKEN = \"b-token\"\nPLAIN = \"x\"\n";
+    a.write("settings.toml", a_text);
+    b.write("settings.toml", b_text);
+    let first = a.first(SyncFirstSync::Merge).await;
+    assert_eq!(first.outcome, SyncOutcome::Synced, "{first:?}");
+    assert!(first.pushed, "{first:?}");
+    assert!(!lab.remote_file("settings.toml").contains("API_TOKEN"));
+    let second = b.first(SyncFirstSync::Merge).await;
+    assert_eq!(second.outcome, SyncOutcome::Synced, "{second:?}");
+    assert_eq!(b.read("settings.toml").as_deref(), Some(b_text));
+    assert_eq!(a.read("settings.toml").as_deref(), Some(a_text));
+    // 기준(비밀이 든 옛 커밋을 거친)에서도 다음 동기화는 할 것이 없다.
+    let again = b.synced().await;
+    assert!(again.written.is_empty() && !again.pushed, "{again:?}");
+}
+
+/// 파일째 검토를 받아도 이 기기 실행 구성의 비밀 잎은 남고, 검토 화면의 값에는 비밀이 보이지 않는다.
+#[tokio::test]
+async fn accepting_a_whole_file_keeps_this_machines_secrets_and_hides_them() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    a.write("projects/app/run/test.toml", SECRET_RUN);
+    a.synced().await;
+    let b_run = SECRET_RUN.replace("a-db", "b-db");
+    b.write("projects/app/run/test.toml", &b_run);
+    // 처음 맞추기: 비밀을 빼면 둘이 같다 — 검토 대기도 쓰기도 없다.
+    let report = b.synced().await;
+    assert!(
+        report.review.is_empty() && report.written.is_empty(),
+        "{report:?}"
+    );
+    a.write(
+        "projects/app/run/test.toml",
+        &SECRET_RUN
+            .replace("cargo test", "cargo nextest run")
+            .replace("\"dev\"", "\"prod\""),
+    );
+    a.synced().await;
+    let report = b.synced().await;
+    assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
+    let item = &report.review[0];
+    assert!(!item.local.as_deref().unwrap().contains("b-db"), "{item:?}");
+    assert!(
+        !item.remote.as_deref().unwrap().contains("a-db"),
+        "{item:?}"
+    );
+    b.sync
+        .review_decide(SyncReviewParams { ids: None }, true)
+        .await
+        .unwrap();
+    let text = b.read("projects/app/run/test.toml").unwrap();
+    // 받은 `[[steps]]` 는 배열째 바뀌어도 그 자리 표의 이 기기 비밀 잎이 남는다.
+    assert!(
+        text.contains("cargo nextest run") && text.contains("\"prod\"") && text.contains("b-db"),
+        "{text}"
+    );
 }

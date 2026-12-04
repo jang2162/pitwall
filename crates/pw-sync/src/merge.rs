@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pw_core::config::keys::{self, KeySync};
+use pw_core::secret::is_secret_key;
 use serde_json::Value;
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike};
 
@@ -108,15 +109,21 @@ pub fn item_of_text(text: &str) -> Option<Item> {
     doc.get("v").cloned()
 }
 
-/// 이 기기 문서의 `key` 를 `value`(TOML 글, `None` 이면 지움)로 둔 내용. 놓을 수 없으면 `None`.
-pub fn with_value(local: Option<&str>, key: &[String], value: Option<&str>) -> Option<String> {
+/// 이 기기 문서의 `key` 를 `value`(TOML 글, `None` 이면 지움)로 둔 내용. 놓을 수 없으면 `None`. 받은 값은 비밀 이름 잎을 담지
+/// 않으므로 그 자리에 있던 이 기기의 비밀 잎은 남긴다([`graft_secrets`]).
+pub fn with_value(
+    kind: FileKind,
+    local: Option<&str>,
+    key: &[String],
+    value: Option<&str>,
+) -> Option<String> {
     let mut doc: DocumentMut = match local {
         Some(text) => text.parse().ok()?,
         None => DocumentMut::new(),
     };
     match value {
         Some(text) => {
-            if !set(doc.as_item_mut(), key, &item_of_text(text)?) {
+            if !set(doc.as_item_mut(), key, &item_of_text(text)?, grafts(kind)) {
                 return None;
             }
         }
@@ -125,9 +132,10 @@ pub fn with_value(local: Option<&str>, key: &[String], value: Option<&str>) -> O
     Some(doc.to_string())
 }
 
-/// 이 기기 문서의 `key` 의 값(장식을 뺀 값).
-pub fn value_in(local: Option<&str>, key: &[String]) -> Option<Value> {
-    let doc: DocumentMut = local?.parse().ok()?;
+/// 이 기기 문서의 `key` 의 값(장식을 뺀 값 — 병합처럼 동기화하지 않는 키 · 비밀 이름 잎을 뺀 문서에서).
+pub fn value_in(kind: FileKind, local: Option<&str>, key: &[String]) -> Option<Value> {
+    let mut doc: DocumentMut = local?.parse().ok()?;
+    strip_not_synced(&mut doc, kind);
     leaves_of(Some(&doc)).remove(key).map(|x| x.1)
 }
 
@@ -244,14 +252,26 @@ pub fn merge_file_with(
         Change::Keep
     } else {
         match &mut local_doc {
-            Some(doc) => apply(doc, &to_local, &mut conflicts, &lb, &ll, &lr),
+            Some(doc) => apply(
+                doc,
+                &to_local,
+                &mut conflicts,
+                (&lb, &ll, &lr),
+                grafts(kind),
+            ),
             // 이 기기에 없던 파일: 저장소의 동기화 부분에서 검토 대기 키를 뺀 것(병합에 충돌이 없으면 받을 키가 그것 전부다).
             None => match remote_synced.clone() {
                 Some(mut doc) => {
                     for h in &holding {
                         remove(doc.as_item_mut(), &h.key);
                     }
-                    place(&mut doc, &picked_local, &mut conflicts, &lb, &ll, &lr);
+                    place(
+                        &mut doc,
+                        &picked_local,
+                        &mut conflicts,
+                        (&lb, &ll, &lr),
+                        false,
+                    );
                     if has_leaves(&doc) {
                         Change::Write(doc.to_string())
                     } else {
@@ -267,13 +287,19 @@ pub fn merge_file_with(
         Change::Keep
     } else {
         match &mut remote_doc {
-            Some(doc) => apply(doc, &to_remote, &mut conflicts, &lb, &ll, &lr),
+            Some(doc) => apply(doc, &to_remote, &mut conflicts, (&lb, &ll, &lr), false),
             // 저장소에 없는 파일. 기준에도 없으면 이 기기 파일이 처음 가는 것이라 동기화 부분을 서식째 보낸다(보낼 키가 그것
             // 전부다). 기준에 있었으면 저장소가 지운 것이다 — 이 기기 문서를 통째로 보내면 방금 받은 지움과 들고 있는 키가
             // 되살아나므로, 빈 문서에 이 기기의 바뀜(`to_remote`)만 놓는다(델타 리뷰 2 F3).
             None if lb.is_empty() => match local_synced.clone() {
                 Some(mut doc) => {
-                    place(&mut doc, &picked_remote, &mut conflicts, &lb, &ll, &lr);
+                    place(
+                        &mut doc,
+                        &picked_remote,
+                        &mut conflicts,
+                        (&lb, &ll, &lr),
+                        false,
+                    );
                     if has_leaves(&doc) {
                         Change::Write(doc.to_string())
                     } else {
@@ -284,7 +310,7 @@ pub fn merge_file_with(
             },
             None => {
                 let mut doc = DocumentMut::new();
-                match apply(&mut doc, &to_remote, &mut conflicts, &lb, &ll, &lr) {
+                match apply(&mut doc, &to_remote, &mut conflicts, (&lb, &ll, &lr), false) {
                     Change::Delete => Change::Keep,
                     write => write,
                 }
@@ -316,13 +342,13 @@ fn place(
     doc: &mut DocumentMut,
     changes: &[(KeyPath, Option<Item>)],
     conflicts: &mut Vec<KeyConflict>,
-    lb: &Leaves,
-    ll: &Leaves,
-    lr: &Leaves,
+    leaves: (&Leaves, &Leaves, &Leaves),
+    graft: bool,
 ) {
+    let (lb, ll, lr) = leaves;
     for (key, item) in changes {
         let placed = match item {
-            Some(item) => set(doc.as_item_mut(), key, item),
+            Some(item) => set(doc.as_item_mut(), key, item, graft),
             None => {
                 remove(doc.as_item_mut(), key);
                 true
@@ -339,11 +365,10 @@ fn apply(
     doc: &mut DocumentMut,
     changes: &[(KeyPath, Option<Item>)],
     conflicts: &mut Vec<KeyConflict>,
-    lb: &Leaves,
-    ll: &Leaves,
-    lr: &Leaves,
+    leaves: (&Leaves, &Leaves, &Leaves),
+    graft: bool,
 ) -> Change {
-    place(doc, changes, conflicts, lb, ll, lr);
+    place(doc, changes, conflicts, leaves, graft);
     if has_leaves(doc) {
         Change::Write(doc.to_string())
     } else {
@@ -420,8 +445,9 @@ pub fn text_of(item: &Item) -> String {
     }
 }
 
-/// `key` 에 `item` 을 둔다. 길 위에 표가 아닌 것이 있거나 그 자리가 표면(잎이 아니면) 거짓.
-fn set(at: &mut Item, key: &[String], item: &Item) -> bool {
+/// `key` 에 `item` 을 둔다. 길 위에 표가 아닌 것이 있거나 그 자리가 표면(잎이 아니면) 거짓. `graft` 면 그 자리에 있던 값의 비밀
+/// 이름 잎을 새 값에 옮겨 둔다(이 기기 문서 — 받은 값은 비밀 잎을 담지 않는다).
+fn set(at: &mut Item, key: &[String], item: &Item, graft: bool) -> bool {
     let Some((first, rest)) = key.split_first() else {
         return false;
     };
@@ -436,7 +462,7 @@ fn set(at: &mut Item, key: &[String], item: &Item) -> bool {
         {
             return false;
         }
-        let item = if inline {
+        let mut item = if inline {
             match item.clone().into_value() {
                 Ok(v) => Item::Value(v),
                 Err(_) => return false,
@@ -444,6 +470,9 @@ fn set(at: &mut Item, key: &[String], item: &Item) -> bool {
         } else {
             item.clone()
         };
+        if graft && let Some(old) = table.get(first) {
+            graft_secrets(old, &mut item);
+        }
         // 있던 키면 값만 바꿔 그 키 위의 주석 · 자리를 남긴다.
         match table.get_mut(first) {
             Some(slot) => *slot = item,
@@ -464,7 +493,9 @@ fn set(at: &mut Item, key: &[String], item: &Item) -> bool {
         table.insert(first, fresh);
     }
     match table.get_mut(first) {
-        Some(next) if next.is_table_like() && !next.is_array_of_tables() => set(next, rest, item),
+        Some(next) if next.is_table_like() && !next.is_array_of_tables() => {
+            set(next, rest, item, graft)
+        }
         _ => false,
     }
 }
@@ -493,14 +524,36 @@ fn remove(at: &mut Item, key: &[String]) {
     }
 }
 
-/// 설정 키 표가 동기화하지 않는다고 한 키(비밀 · 기기 고유)를 문서에서 뺀다. 뺀 키를 돌려준다. 키 표가 없는 파일(키맵 · 테마 ·
-/// 실행 구성 · DB 연결)은 건드리지 않는다.
+/// 동기화하지 않는 것을 문서에서 뺀다. 뺀 키를 돌려준다(배열 안 표에서 뺀 것은 그 배열의 키).
+///
+/// - 설정 키 표가 「안 함」 이라 한 키(비밀 · 기기 고유) — 키 표가 있는 파일만.
+/// - **비밀 이름 잎**(`pw_core::secret::is_secret_key` — 판정 2026-12-04, V1-30 리뷰 전): 키 표의 줄 아래 맵 · 표에 없는 자리 ·
+///   실행 구성 · DB 연결 파일의 잎 가운데 이름이 비밀 꼴인 것, 배열 안 표의 것까지 어느 깊이든. 표의 줄 그 자체는 줄의 표지를
+///   따른다(`db.redis_key_separator` 는 줄이다). 잎만 본다 — 표(`password = { kind = "keychain" }` 같은 참조)는 아래로 내려간다.
+///   키맵 · 테마는 보지 않는다(`key` 가 단축키 이름이다).
 pub fn strip_not_synced(doc: &mut DocumentMut, kind: FileKind) -> Vec<KeyPath> {
     let mut removed = Vec::new();
-    if kind.keyed() {
-        strip_in(doc.as_item_mut(), &mut Vec::new(), &mut removed);
+    match kind {
+        FileKind::Settings | FileKind::ProjectSettings => {
+            strip_in(doc.as_item_mut(), &mut Vec::new(), &mut removed);
+        }
+        FileKind::Reviewed => {
+            strip_secrets(doc.as_item_mut(), &mut Vec::new(), &mut removed);
+        }
+        FileKind::Other => {}
     }
     removed
+}
+
+/// [`strip_not_synced`] 를 거친 글(검토 화면에 보일 이 기기 파일). 읽지 못하면 그대로.
+pub fn without_secrets(kind: FileKind, text: &str) -> String {
+    match text.parse::<DocumentMut>() {
+        Ok(mut doc) => {
+            strip_not_synced(&mut doc, kind);
+            doc.to_string()
+        }
+        Err(_) => text.to_owned(),
+    }
 }
 
 fn strip_in(at: &mut Item, prefix: &mut Vec<String>, removed: &mut Vec<KeyPath>) {
@@ -511,29 +564,185 @@ fn strip_in(at: &mut Item, prefix: &mut Vec<String>, removed: &mut Vec<KeyPath>)
     for name in names {
         prefix.push(name.clone());
         let path: Vec<&str> = prefix.iter().map(String::as_str).collect();
+        let before = removed.len();
         match keys::find(&path) {
             Some(row) if row.sync == KeySync::NotSynced => {
                 table.remove(&name);
                 removed.push(prefix.clone());
             }
-            Some(_) => {}
-            None => {
-                if let Some(next) = table.get_mut(&name)
-                    && next.is_table_like()
-                    && !next.is_array_of_tables()
-                {
-                    let before = removed.len();
-                    strip_in(next, prefix, removed);
-                    if removed.len() > before
-                        && next.as_table_like().is_some_and(TableLike::is_empty)
-                    {
-                        table.remove(&name);
-                    }
+            Some(_) => {
+                // 동기화되는 줄 아래(맵 · 배열 안 표)의 비밀 이름 잎.
+                if let Some(next) = table.get_mut(&name) {
+                    strip_secrets_inside(next, prefix, removed);
                 }
             }
+            None => match table.get_mut(&name) {
+                Some(next) if next.is_table_like() && !next.is_array_of_tables() => {
+                    strip_in(next, prefix, removed);
+                }
+                Some(_) if is_secret_key(&name) => {
+                    table.remove(&name);
+                    removed.push(prefix.clone());
+                }
+                Some(next) => strip_secrets_inside(next, prefix, removed),
+                None => {}
+            },
+        }
+        if removed.len() > before
+            && table
+                .get(&name)
+                .is_some_and(|next| next.as_table_like().is_some_and(TableLike::is_empty))
+        {
+            table.remove(&name);
         }
         prefix.pop();
     }
+}
+
+/// `at`(표 또는 배열) 아래의 비밀 이름 잎을 뺀다 — `at` 의 이름 자체는 보지 않는다.
+fn strip_secrets_inside(at: &mut Item, prefix: &mut Vec<String>, removed: &mut Vec<KeyPath>) {
+    match at {
+        Item::ArrayOfTables(array) => {
+            let mut any = false;
+            for table in array.iter_mut() {
+                any |= strip_secret_leaves(table);
+            }
+            if any {
+                removed.push(prefix.clone());
+            }
+        }
+        Item::Value(toml_edit::Value::Array(array)) => {
+            if strip_array(array) {
+                removed.push(prefix.clone());
+            }
+        }
+        _ if at.is_table_like() => strip_secrets(at, prefix, removed),
+        _ => {}
+    }
+}
+
+/// 표 `at` 아래 어느 깊이든 비밀 이름 잎을 뺀다.
+fn strip_secrets(at: &mut Item, prefix: &mut Vec<String>, removed: &mut Vec<KeyPath>) {
+    let Some(table) = at.as_table_like_mut() else {
+        return;
+    };
+    let names: Vec<String> = table.iter().map(|(k, _)| k.to_owned()).collect();
+    for name in names {
+        prefix.push(name.clone());
+        let before = removed.len();
+        match table.get_mut(&name) {
+            Some(next) if next.is_table_like() && !next.is_array_of_tables() => {
+                strip_secrets(next, prefix, removed);
+            }
+            Some(_) if is_secret_key(&name) => {
+                table.remove(&name);
+                removed.push(prefix.clone());
+            }
+            Some(next) => strip_secrets_inside(next, prefix, removed),
+            None => {}
+        }
+        if removed.len() > before
+            && table
+                .get(&name)
+                .is_some_and(|next| next.as_table_like().is_some_and(TableLike::is_empty))
+        {
+            table.remove(&name);
+        }
+        prefix.pop();
+    }
+}
+
+/// 배열 안 표(어느 깊이든)의 비밀 이름 잎을 뺀다. 뺀 것이 있으면 참.
+fn strip_secret_leaves(table: &mut dyn TableLike) -> bool {
+    let mut any = false;
+    let names: Vec<String> = table.iter().map(|(k, _)| k.to_owned()).collect();
+    for name in names {
+        let Some(next) = table.get_mut(&name) else {
+            continue;
+        };
+        if next.is_table_like() && !next.is_array_of_tables() {
+            if let Some(inner) = next.as_table_like_mut() {
+                any |= strip_secret_leaves(inner);
+            }
+        } else if is_secret_key(&name) {
+            table.remove(&name);
+            any = true;
+        } else {
+            match next {
+                Item::ArrayOfTables(array) => {
+                    for t in array.iter_mut() {
+                        any |= strip_secret_leaves(t);
+                    }
+                }
+                Item::Value(toml_edit::Value::Array(array)) => any |= strip_array(array),
+                _ => {}
+            }
+        }
+    }
+    any
+}
+
+fn strip_array(array: &mut toml_edit::Array) -> bool {
+    let mut any = false;
+    for value in array.iter_mut() {
+        match value {
+            toml_edit::Value::InlineTable(t) => any |= strip_secret_leaves(t),
+            toml_edit::Value::Array(inner) => any |= strip_array(inner),
+            _ => {}
+        }
+    }
+    any
+}
+
+/// 이 기기 문서에 새 값을 둘 때, 그 자리에 있던 값의 비밀 이름 잎이 새 값에 없으면 옮겨 둔다(표는 같은 이름끼리, 배열 안 표는
+/// 같은 자리끼리). 받은 값은 비밀 잎을 담지 않으므로 이렇게 해야 이 기기의 비밀이 남는다.
+pub fn graft_secrets(old: &Item, new: &mut Item) {
+    match (old, new) {
+        (Item::ArrayOfTables(old), Item::ArrayOfTables(new)) => {
+            for (o, n) in old.iter().zip(new.iter_mut()) {
+                graft_table(o, n);
+            }
+        }
+        (Item::Value(toml_edit::Value::Array(old)), Item::Value(toml_edit::Value::Array(new))) => {
+            graft_array(old, new);
+        }
+        (old, new) => {
+            if let (Some(o), Some(n)) = (old.as_table_like(), new.as_table_like_mut()) {
+                graft_table(o, n);
+            }
+        }
+    }
+}
+
+fn graft_table(old: &dyn TableLike, new: &mut dyn TableLike) {
+    for (name, value) in old.iter() {
+        match new.get_mut(name) {
+            Some(slot) => graft_secrets(value, slot),
+            None if is_secret_key(name)
+                && !(value.is_table_like() && !value.is_array_of_tables()) =>
+            {
+                new.insert(name, value.clone());
+            }
+            None => {}
+        }
+    }
+}
+
+fn graft_array(old: &toml_edit::Array, new: &mut toml_edit::Array) {
+    for (o, n) in old.iter().zip(new.iter_mut()) {
+        match (o, n) {
+            (toml_edit::Value::InlineTable(o), toml_edit::Value::InlineTable(n)) => {
+                graft_table(o, n)
+            }
+            (toml_edit::Value::Array(o), toml_edit::Value::Array(n)) => graft_array(o, n),
+            _ => {}
+        }
+    }
+}
+
+/// 이 기기 문서에 값을 놓을 때 비밀 잎을 옮기는 파일인가(키맵 · 테마는 거르지 않으니 옮길 것도 없다).
+fn grafts(kind: FileKind) -> bool {
+    kind != FileKind::Other
 }
 
 /// 키를 사람이 읽는 점 꼴로(`settings_get` 의 `key` 와 같다 — 맨 이름이 아닌 조각은 큰따옴표).
