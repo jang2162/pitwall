@@ -99,6 +99,12 @@ impl Activity {
         self.terminals.count()
     }
 
+    /// 터미널 하나의 출력 읽기 상태(시험의 실패 메시지 — `pw_run::Terminals::output_state`).
+    #[doc(hidden)]
+    pub fn terminal_output_state(&self, id: pw_run::methods::TerminalId) -> Option<String> {
+        self.terminals.output_state(id)
+    }
+
     /// 떠 있는 언어 서버를 모두 끝낸다(끝낸 수).
     pub async fn stop_language_servers(&self) -> usize {
         self.lsp.stop_all().await

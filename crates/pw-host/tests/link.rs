@@ -41,6 +41,8 @@ impl Host for Counted {
 
 struct Linked {
     host: Arc<Counted>,
+    /// 조립한 Host 의 남은 일(터미널의 출력 읽기 상태를 실패 메시지에 싣는다 — 19-v1-plan V1-36).
+    activity: pw_host::Activity,
     remote: RemoteHost,
     project: String,
     root: std::path::PathBuf,
@@ -95,6 +97,7 @@ async fn linked_as(
         inner: assembled.host,
         connects: AtomicUsize::new(0),
     });
+    let activity = assembled.activity;
     let versions = Versions::new("0.0.0", "dev");
     let relay_key = Arc::new(DeviceKey::generate().unwrap());
     let desktop_key = Arc::new(DeviceKey::generate().unwrap());
@@ -141,6 +144,7 @@ async fn linked_as(
     (
         Linked {
             host,
+            activity,
             remote,
             project,
             root,
@@ -399,24 +403,36 @@ async fn relay_terminal_round_trip(base: &std::path::Path, settle_first: bool) {
         stream_item(&mut window, "output").await;
     }
     drop(window);
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    assert!(alive(pid), "the relay's shell died with its channel");
 
     let mut window = linked
         .remote
         .connect(project_window(&linked.project))
         .await
         .unwrap();
-    let listed = common::call(
-        &mut window,
-        1,
-        "terminal.list",
-        json!({"projectId": linked.project}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(listed["terminals"][0]["terminalId"], terminal);
-    assert_eq!(listed["terminals"][0]["attached"], false);
+    // 시간으로 짐작하지 않고 Relay 가 앞 채널의 끝을 처리해 터미널이 떼어진 것을 기다린다(V1-36).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut id = 100;
+    loop {
+        let listed = common::call(
+            &mut window,
+            id,
+            "terminal.list",
+            json!({"projectId": linked.project}),
+        )
+        .await
+        .unwrap();
+        assert_eq!(listed["terminals"][0]["terminalId"], terminal, "{listed}");
+        if listed["terminals"][0]["attached"] == false {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the terminal is still attached 20 s after its channel closed: {listed}"
+        );
+        id += 1;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(alive(pid), "the relay's shell died with its channel");
     let opened = common::call(
         &mut window,
         2,
@@ -443,9 +459,20 @@ async fn relay_terminal_round_trip(base: &std::path::Path, settle_first: bool) {
     while !text.contains("AGAIN-42") {
         let frame = tokio::time::timeout(std::time::Duration::from_secs(20), window.source.recv())
             .await
-            .unwrap_or_else(|_| panic!("no output for 20 s after {text:?}"))
+            .unwrap_or_else(|_| {
+                panic!(
+                    "no output for 20 s after {text:?} — shell {}; {}",
+                    shell_state(pid),
+                    output_state(&linked, &terminal)
+                )
+            })
             .expect("connection closed");
-        assert_ne!(frame["method"], "stream.end", "{frame} after {text:?}");
+        assert_ne!(
+            frame["method"],
+            "stream.end",
+            "{frame} after {text:?}; {}",
+            output_state(&linked, &terminal)
+        );
         if frame["method"] != "stream.chunk" {
             continue;
         }
@@ -465,6 +492,39 @@ async fn relay_terminal_round_trip(base: &std::path::Path, settle_first: bool) {
     )
     .await
     .unwrap();
+}
+
+/// Relay 쪽 PTY 의 출력 읽기 상태(`Pty::output_state`) — 「다시 붙은 뒤 출력 없음」 을 가른다(19-v1-plan V1-36).
+#[cfg(unix)]
+fn output_state(linked: &Linked, terminal: &serde_json::Value) -> String {
+    let id = terminal
+        .as_u64()
+        .and_then(|id| u32::try_from(id).ok())
+        .expect("terminal id");
+    linked
+        .activity
+        .terminal_output_state(id)
+        .unwrap_or_else(|| "the terminal is gone".into())
+}
+
+/// 셸의 상태 · 대기 자리 · 제어 터미널과, 그 터미널을 연 프로세스(`lsof` — 다른 프로세스가 물려받았는지, 19-v1-plan V1-37).
+#[cfg(unix)]
+fn shell_state(pid: u32) -> String {
+    let run = |program: &str, args: &[&str]| {
+        std::process::Command::new(program)
+            .args(args)
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+            .unwrap_or_else(|e| format!("{program}: {e}"))
+    };
+    let ps = run("ps", &["-o", "stat=,wchan=,tty=", "-p", &pid.to_string()]);
+    let holders = ps
+        .split_whitespace()
+        .nth(2)
+        .filter(|tty| *tty != "??")
+        .map(|tty| run("lsof", &["-F", "pc", &format!("/dev/{tty}")]).replace('\n', " "))
+        .unwrap_or_default();
+    format!("[{ps}] tty held by [{holders}]")
 }
 
 #[cfg(unix)]

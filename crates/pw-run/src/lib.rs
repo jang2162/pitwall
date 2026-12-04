@@ -374,6 +374,12 @@ impl Terminals {
         lock(&self.sessions).len()
     }
 
+    /// 열린 터미널의 출력 읽기 상태([`Pty::output_state`] — 시험의 실패 메시지).
+    #[doc(hidden)]
+    pub fn output_state(&self, id: TerminalId) -> Option<String> {
+        self.pty(id).map(|pty| pty.output_state())
+    }
+
     /// 열린 터미널의 PTY(시험용).
     #[doc(hidden)]
     pub fn pty(&self, id: TerminalId) -> Option<Arc<Pty>> {

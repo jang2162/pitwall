@@ -245,6 +245,42 @@ impl Pty {
             .map_err(|e| format!("cannot resize the pty: {e:#}"))
     }
 
+    /// 출력 읽기의 상태 한 줄 — 시험의 실패 메시지에 싣는다(19-v1-plan V1-36: 셸은 살아 있는데 다시 붙은 뒤 출력이 오지 않을
+    /// 때 「읽기 스레드가 끝났다」 · 「버퍼가 차 소비자가 멈췄다」 · 「셸이 아무것도 쓰지 않았다」 를 가른다).
+    #[doc(hidden)]
+    pub fn output_state(&self) -> String {
+        let (reader, pushed, buffered, eof, closed) = {
+            let state = lock(&self.output.state);
+            (
+                state.reader_end.clone(),
+                state.pushed,
+                state.buf.len(),
+                state.eof,
+                state.closed,
+            )
+        };
+        let reader = reader.map_or_else(|| "reading".to_owned(), |why| format!("stopped ({why})"));
+        #[cfg(unix)]
+        let unread = {
+            let master = lock(&self.master);
+            master.as_raw_fd().map_or_else(
+                || "?".to_owned(),
+                |fd| {
+                    let mut n: libc::c_int = 0;
+                    // SAFETY: int 하나를 쓴다.
+                    let ok = unsafe { libc::ioctl(fd, libc::FIONREAD, &raw mut n) } == 0;
+                    if ok { n.to_string() } else { "?".to_owned() }
+                },
+            )
+        };
+        #[cfg(not(unix))]
+        let unread = "?";
+        format!(
+            "reader {reader}, {pushed} bytes read, {buffered}/{} buffered, eof {eof}, closed {closed}, {unread} bytes unread in the pty",
+            self.output.cap
+        )
+    }
+
     /// 커널이 지금 가진 크기 `(rows, cols)` — 시험의 실패 메시지에 싣는다.
     #[cfg(test)]
     pub fn size(&self) -> (u16, u16) {
@@ -486,13 +522,17 @@ fn read_loop(
                 let until = *drain_until.get_or_insert_with(|| Instant::now() + DRAIN_AFTER_CLOSE);
                 let left = until.saturating_duration_since(Instant::now());
                 if left.is_zero() || !readable.wait(left) {
+                    output.reader_ended("closed");
                     break;
                 }
                 CHUNK
             }
         };
         match reader.read(&mut buf[..max]) {
-            Ok(0) => break,
+            Ok(0) => {
+                output.reader_ended("end of file");
+                break;
+            }
             Ok(n) if answer.is_some() => {
                 let (bytes, reply) = startup.filter(&buf[..n]);
                 if reply
@@ -512,7 +552,10 @@ fn read_loop(
             Ok(_) => {}
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             // Linux 는 slave 가 모두 닫히면 EIO 로 끝난다.
-            Err(_) => break,
+            Err(e) => {
+                output.reader_ended(&e.to_string());
+                break;
+            }
         }
     }
     // 끝에 걸려 있던 앞 조각(질의가 아니었다)도 출력이다.
@@ -594,6 +637,10 @@ struct Output {
 #[derive(Default)]
 struct OutputState {
     buf: VecDeque<u8>,
+    /// 지금까지 버퍼에 넣은 바이트(진단).
+    pushed: u64,
+    /// 읽기 스레드가 그만 읽은 까닭(진단 — [`Pty::output_state`]).
+    reader_end: Option<String>,
     eof: bool,
     /// 끝냈다. 버퍼가 차 있어도 읽기 스레드가 기다리지 않고 끝난다.
     closed: bool,
@@ -632,9 +679,14 @@ impl Output {
         {
             let mut state = lock(&self.state);
             state.buf.extend(bytes);
+            state.pushed += bytes.len() as u64;
             state.peak = state.peak.max(state.buf.len());
         }
         self.ready.notify_one();
+    }
+
+    fn reader_ended(&self, why: &str) {
+        lock(&self.state).reader_end = Some(why.to_owned());
     }
 
     fn finish(&self) {
