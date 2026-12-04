@@ -117,9 +117,58 @@ impl SecretCall {
 pub enum SecretAsker {
     /// 그 프로젝트 창(사람)의 증거와, 알면 그 비밀을 부른 요청.
     Window(Option<SecretCall>),
+    /// 창의 사슬(`run.start` · `run.restart` · `debug.start` 의 `sql` 단계 — 19-v1-plan V1-18): 그 요청 안에서 그 요청을 대고 묻되,
+    /// 받은 답을 `into` 에 받아 둔다. 이미 받아 둔 계정은 다시 묻지 않는다(Desktop 은 밝힌 연결마다 한 번만 답한다).
+    Holding {
+        call: SecretCall,
+        into: Arc<HeldSecrets>,
+    },
+    /// 창의 사슬 단계를 띄울 때: [`Self::Holding`] 으로 받아 둔 것만 쓰고 **묻지 않는다** — 요청에 답한 뒤라 Desktop 은 답하지 않는다.
+    Held(Arc<HeldSecrets>),
     /// 에이전트(MCP 세션)의 증거 — Desktop 에 묻지 않는다(D48 · D60).
     Agent,
 }
+
+/// 창의 사슬 하나가 그 요청 안에서 받아 둔 비밀(계정 → 받은 항목, 없음이면 `None`). 메모리에만 있고 사슬의 단계를 다 띄우거나
+/// 사슬이 멈추면 함께 버려진다. 디스크 · 로그에 쓰지 않는다(`Debug` 는 계정 수만).
+#[derive(Default)]
+pub struct HeldSecrets {
+    items: std::sync::Mutex<BTreeMap<String, Option<Secret>>>,
+}
+
+impl HeldSecrets {
+    /// 받아 둔 것(받지 않았으면 바깥 `None`).
+    pub fn get(&self, account: &str) -> Option<Option<Secret>> {
+        lock(&self.items).get(account).cloned()
+    }
+
+    pub fn keep(&self, account: &str, item: Option<Secret>) {
+        lock(&self.items).insert(account.to_owned(), item);
+    }
+
+    /// 받아 둔 계정 수(시험).
+    pub fn len(&self) -> usize {
+        lock(&self.items).len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl fmt::Debug for HeldSecrets {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "HeldSecrets({} account(s))", self.len())
+    }
+}
+
+impl PartialEq for HeldSecrets {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+
+impl Eq for HeldSecrets {}
 
 impl SecretAsker {
     /// 창의 증거 + 지금 도는 요청([`SecretCall::current`]). 핸들러 future 안에서 부른다.
@@ -227,6 +276,12 @@ pub trait SecretStore: Send + Sync {
     fn set(&self, account: &str, value: &Secret) -> Result<(), StoreError>;
     /// 없어도 `Ok`.
     fn delete(&self, account: &str) -> Result<(), StoreError>;
+
+    /// 이 저장소가 비밀을 붙은 Desktop 에 묻는가(원격 Relay — `crate::desktop_secret::DesktopSecrets`). 그러면 창의 사슬은 띄우기
+    /// 전에 그 요청 안에서 비밀을 받아 둔다(19-v1-plan V1-18 — [`SecretAsker::Holding`]). 키체인 · 메모리 저장소는 아니다.
+    fn asks_desktop(&self) -> bool {
+        false
+    }
 
     /// 이 저장소가 Host 에 내는 메서드. 키체인 · 메모리 저장소는 없다. 「Desktop 에 묻는」 저장소(원격 Relay — 18-m7-plan M7-12)가
     /// 붙은 Desktop 이 청을 받고 답하는 `secret.requests` · `secret.answer` 를 낸다. Host 조립(`pw_host::assemble`)이 부른다.

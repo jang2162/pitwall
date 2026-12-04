@@ -267,6 +267,8 @@ export class DebugSessions {
       /** 구성에 `before` 가 있으면 그 사슬의 확인(17-m6-plan M6-21 — run-confirm.ts `withRunConfirms` 가 채운다). */
       confirmed?: string | null;
       sqlConfirmed?: Record<string, DbConfirmed> | null;
+      /** `before` 사슬의 `sql` 단계가 쓰는 연결(run-configs.ts `sqlConnectionsOf` — V1-18). */
+      sqlConnections?: string[];
     } = {},
   ): Promise<DebugStarted> {
     // 누른 순간의 연결 · 머신을 잡는다 — `before` 사슬(빌드)을 기다리는 사이 활성 체크아웃이 바뀌어도 그 세션은 이 머신의 것이다
@@ -283,6 +285,7 @@ export class DebugSessions {
         ...(opts.profile !== undefined && { profile: opts.profile }),
         ...(opts.confirmed != null && { confirmed: opts.confirmed }),
         ...(opts.sqlConfirmed != null && { sqlConfirmed: opts.sqlConfirmed }),
+        ...((opts.sqlConnections?.length ?? 0) > 0 && { sqlConnections: opts.sqlConnections }),
       });
     } catch (e) {
       // 답을 기다리는 사이 창이 그 머신에서 벗어나면 그 연결이 닫혀 답을 잃는다 — 세션은 그 머신에 생겼을 수 있다. 그 머신에 남은

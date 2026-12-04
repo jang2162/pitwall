@@ -464,6 +464,67 @@ it("runs an sql configuration with its connection, so a remote desktop answers t
   ]);
 });
 
+it("declares the sql connections of a chain it runs or debugs, from the configurations it shows (V1-18)", async () => {
+  const sql = (id: string, connection: string) => ({
+    id,
+    config: {
+      name: id,
+      type: "sql" as const,
+      connection,
+      files: [`${id}.sql`],
+      env: {},
+      envFile: [],
+    },
+    layers: [{ origin: "shared" as const, path: `/main/.pitwall/run/${id}.toml` }],
+  });
+  host.list = {
+    ...structuredClone(LIST),
+    configs: [
+      {
+        id: "app",
+        config: {
+          name: "App",
+          type: "shell",
+          command: "true",
+          env: {},
+          envFile: [],
+          before: ["migrate", "both"],
+          debug: { mode: "launch" },
+        },
+        layers: [{ origin: "shared", path: "/main/.pitwall/run/app.toml" }],
+      },
+      sql("migrate", "lite"),
+      {
+        id: "both",
+        config: {
+          name: "Both",
+          type: "compound",
+          configs: ["migrate", "seed"],
+          env: {},
+          envFile: [],
+        },
+        layers: [{ origin: "shared", path: "/main/.pitwall/run/both.toml" }],
+      },
+      sql("seed", "prod"),
+      sql("unrelated", "secret-elsewhere"),
+    ],
+  };
+  host.handlers["debug.start"] = () => ({ error: { code: -32602, message: "no adapter" } });
+  await mount();
+  await vi.waitFor(() => expect(byTestId("run-debug")?.hasAttribute("disabled")).toBe(false));
+  await click(byTestId("run-start"));
+  await click(byTestId("run-debug"));
+  await settle();
+  expect(calls("run.start")[0]?.params).toMatchObject({
+    configId: "app",
+    sqlConnections: ["lite", "prod"],
+  });
+  expect(calls("debug.start")[0]?.params).toMatchObject({
+    configId: "app",
+    sqlConnections: ["lite", "prod"],
+  });
+});
+
 it("asks the same question when a tab reruns changed content", async () => {
   await mount();
   host.handlers["run.restart"] = (p) =>
@@ -487,8 +548,8 @@ it("asks the same question when a tab reruns changed content", async () => {
   );
   await act(async () => restart);
   expect(calls("run.restart").map((c) => c.params)).toEqual([
-    { runId: "r1", confirmed: null, sqlConfirmed: null },
-    { runId: "r1", confirmed: CONFIRM.hash, sqlConfirmed: null },
+    { runId: "r1", confirmed: null, sqlConfirmed: null, sqlConnections: [] },
+    { runId: "r1", confirmed: CONFIRM.hash, sqlConfirmed: null, sqlConnections: [] },
   ]);
   expect(windowRuns().tab("r1")?.run.runId).toBe("r2");
 });

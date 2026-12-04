@@ -521,7 +521,16 @@ pub trait SqlWindowChain: Send + Sync + 'static {
         &self,
         request: SqlWindowRequest,
     ) -> BoxFuture<Result<Box<dyn SqlWindowStep>, RpcError>>;
+
+    /// 사슬 하나의 `sql` 단계들이 함께 쓰는 자리([`SqlWindowRequest::shared`] — 사슬마다 새로). 무엇을 두는지는 구현이 정한다
+    /// (pw-db: 그 요청 안에서 받아 둔 비밀 — 19-v1-plan V1-18).
+    fn shared(&self) -> SqlChainShared {
+        Arc::new(())
+    }
 }
+
+/// [`SqlWindowChain::shared`] 의 자리.
+pub type SqlChainShared = Arc<dyn std::any::Any + Send + Sync>;
 
 /// [`SqlWindowChain::prepare`] 가 받는 것.
 pub struct SqlWindowRequest {
@@ -533,12 +542,20 @@ pub struct SqlWindowRequest {
     pub config: RunConfig,
     /// 창이 실은 그 구성의 위험 확인(`DbConfirmed` 의 JSON).
     pub confirmed: Option<Value>,
+    /// 같은 사슬의 `sql` 단계들이 함께 쓰는 자리([`SqlWindowChain::shared`]).
+    pub shared: SqlChainShared,
 }
 
 /// 판정을 지난 창의 `sql` 단계.
 pub trait SqlWindowStep: Send {
     /// 쓴 확인을 쓴다(한 번만 — 그사이 다른 호출이 썼으면 오류).
     fn consume(&self) -> Result<(), RpcError>;
+    /// 모든 확인을 지난 뒤 **창의 요청 안에서**(그 요청에 답하기 전에) 띄울 때 쓸 것을 받아 둔다 — 원격 체크아웃이면 Desktop 이
+    /// 미리 밝힌 연결의 비밀을 그 요청에만 답하므로(19-v1-plan V1-18), 앞 단계가 도는 사이 · 요청에 답한 뒤에 띄우는 단계는 그때
+    /// 묻지 못한다. 받지 못해도 오류가 아니다(띄울 때 「비밀 필요」).
+    fn hold(&self) -> BoxFuture<()> {
+        Box::pin(async {})
+    }
     /// 확인 때 읽은 글로 띄운다. `recheck` 면 먼저 파일 · 연결 설정을 다시 읽어 확인 때와 같은지 본다(다르면 [`plan_changed`]).
     fn launch(
         self: Box<Self>,
@@ -573,6 +590,7 @@ impl Runs {
             blocking(move || runs.chain_of(&project, worktree.as_deref(), &id)).await?
         };
         let Some(chain) = chain else {
+            declared_sql_connections(&params.config_id, &[], &params.sql_connections)?;
             let runs = self.clone();
             return blocking(move || runs.start(&grant, seen, window, &params)).await;
         };
@@ -618,12 +636,14 @@ impl Runs {
                     rows: Some(size.1),
                     confirmed: params.confirmed.clone(),
                     sql_confirmed: params.sql_confirmed.clone(),
+                    sql_connections: params.sql_connections.clone(),
                 };
                 return self
                     .start_window_chain(grant, scope, seen, window, start, chain, Some(run))
                     .await;
             }
         }
+        declared_sql_connections(run.config(), &[], &params.sql_connections)?;
         self.restart_confirmed(
             &grant,
             seen,
@@ -701,6 +721,16 @@ impl Runs {
         let restart_of = restart
             .as_ref()
             .map(|run| (run.config().to_owned(), run.id().to_owned()));
+        // 창이 미리 밝힌 `sql` 연결이 이 사슬의 것과 정확히 같아야 한다(19-v1-plan V1-18) — 무엇을 묻거나 띄우기 전에 본다.
+        let used: Vec<&str> = chain
+            .steps
+            .iter()
+            .filter_map(|s| match &s.config.kind {
+                RunKindConfig::Sql { connection, .. } => Some(connection.as_str()),
+                _ => None,
+            })
+            .collect();
+        declared_sql_connections(&chain.key, &used, &params.sql_connections)?;
         let size = size_of(params.cols, params.rows)?;
         if params.profile.is_some() && chain_top(&chain).is_none() {
             return Err(RpcError::invalid_params(format!(
@@ -785,6 +815,7 @@ impl Runs {
         }
         // 3. `sql` 단계의 위험 확인 — 모두 판정만 하고(쓰지 않는다) 하나라도 필요하면 그 `3001`.
         let mut sql_steps: BTreeMap<usize, Box<dyn SqlWindowStep>> = BTreeMap::new();
+        let shared = self.inner.sql_window.get().map(|sql| sql.shared());
         for (i, step) in chain.steps.iter().enumerate() {
             if !matches!(step.config.kind, RunKindConfig::Sql { .. }) {
                 continue;
@@ -807,6 +838,7 @@ impl Runs {
                     key: step.key.clone(),
                     config: step.config.clone(),
                     confirmed,
+                    shared: shared.clone().unwrap_or_else(|| Arc::new(())),
                 })
                 .await
                 .map_err(|mut e| {
@@ -820,6 +852,12 @@ impl Runs {
         // 4. 모든 확인을 지났다 — `sql` 확인을 쓰고, 본 구성을 기록하고, (다시 실행이면 앞 실행이 끝난 것을 본 뒤) 띄운다.
         for step in sql_steps.values() {
             step.consume()?;
+        }
+        // 띄울 때 쓸 비밀을 이 요청 안에서 받아 둔다(원격 — 19-v1-plan V1-18). 앞 실행을 멈추기 전에 — Desktop 은 요청을 보낸 뒤
+        // 잠깐만 답한다.
+        let holds: Vec<_> = sql_steps.values().map(|step| step.hold()).collect();
+        for hold in holds {
+            hold.await;
         }
         if let Some(run) = &restart {
             stop_run(run);
@@ -938,7 +976,7 @@ impl Runs {
             blocking(move || runs.chain_of(&project, worktree.as_deref(), &id)).await?
         };
         let Some(before) = chain.and_then(|c| c.before_part()) else {
-            return Ok(());
+            return declared_sql_connections(&params.config_id, &[], &params.sql_connections);
         };
         self.window_chain(
             project_id.to_owned(),
@@ -953,6 +991,33 @@ impl Runs {
         .await
         .map(|_| ())
     }
+}
+
+/// 창이 미리 밝힌 `sql` 연결(`sqlConnections` — 19-v1-plan V1-18 · 판정 Q2 ①)이 그 사슬의 `sql` 단계가 쓰는 연결과 정확히 같은가.
+/// 빠진 연결도 남는 연결도 거절한다 — 원격 Desktop 은 밝힌 연결의 비밀에만 답하므로, 다르면 띄우기 전에 알린다. 순서 · 겹침은
+/// 보지 않는다(같은 연결을 쓰는 단계가 여럿이면 한 번 밝힌다).
+fn declared_sql_connections(
+    config: &str,
+    used: &[&str],
+    declared: &[String],
+) -> Result<(), RpcError> {
+    let used: std::collections::BTreeSet<&str> = used.iter().copied().collect();
+    let declared: std::collections::BTreeSet<&str> = declared.iter().map(String::as_str).collect();
+    if used == declared {
+        return Ok(());
+    }
+    let list = |set: &std::collections::BTreeSet<&str>| {
+        set.iter()
+            .map(|c| format!("`{c}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    Err(RpcError::invalid_params(format!(
+        "run config `{config}` runs sql steps on connections [{}], not [{}]",
+        list(&used),
+        list(&declared)
+    ))
+    .with_data(json!({ "reason": "sqlConnections", "config": config })))
 }
 
 /// 사슬의 맨 위 프로세스 단계(복합 구성이 맨 위면 없다).

@@ -65,6 +65,10 @@ pub struct DebugStartParams {
     #[serde(default)]
     #[specta(type = Option<std::collections::BTreeMap<String, pw_rpc::JsonValue>>)]
     pub sql_confirmed: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    /// `before` 사슬의 `sql` 단계들이 쓰는 연결 id(`run.start` 의 `sqlConnections` 와 같다 — 19-v1-plan V1-18). 맨 위 구성(디버그로
+    /// 띄우는 것)은 들지 않는다. `before` 가 없으면 비어야 한다.
+    #[serde(default)]
+    pub sql_connections: Vec<String>,
 }
 
 /// 어댑터가 `initialize` 로 알린 예외 필터 하나와 켰는가.

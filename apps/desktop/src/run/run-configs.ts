@@ -60,6 +60,37 @@ function remember(projectId: string, target: RunTarget) {
   }
 }
 
+/**
+ * 그 구성을 띄우는 사슬(`before` · 복합 구성 — 규칙은 crates/pw-run/src/runs/chain.rs)의 `sql` 단계가 쓰는 연결 id(겹침 없이, 이름순).
+ * `run.start` · `run.restart` · `debug.start` 가 `sqlConnections` 로 미리 밝힌다(19-v1-plan V1-18) — Host 는 사슬의 것과 정확히
+ * 같은지 보고, 원격 체크아웃이면 Desktop 은 이 연결들의 비밀에만 답한다. 목록은 이 창이 읽어 보인 구성(`run.config.list`)에서
+ * 나온다. `beforeOnly` 면 맨 위 구성은 빼고 그 `before` 만(디버그 — 맨 위 구성은 디버그로 띄운다). 목록에 없는 열쇠(감지된 태스크
+ * 등)는 `sql` 이 아니므로 건너뛴다. 사슬이 아닌 구성(`before` 가 없고 복합이 아님)은 빈 목록이다.
+ */
+export function sqlConnectionsOf(
+  configs: readonly RunConfigEntry[],
+  id: string,
+  opts: { beforeOnly?: boolean } = {},
+): string[] {
+  const byId = new Map(configs.map((c) => [c.id, c.config]));
+  const top = byId.get(id);
+  if (!top || ((top.before ?? []).length === 0 && top.type !== "compound")) return [];
+  const found = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (key: string, isTop: boolean) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    const config = byId.get(key);
+    if (!config) return;
+    for (const before of config.before ?? []) visit(before, false);
+    if (isTop && opts.beforeOnly) return;
+    if (config.type === "compound") for (const member of config.configs) visit(member, false);
+    if (config.type === "sql") found.add(config.connection);
+  };
+  visit(id, true);
+  return [...found].sort();
+}
+
 export function errorText(e: unknown): string {
   if (typeof e === "object" && e !== null && "message" in e) {
     const data = "data" in e && typeof e.data === "string" ? `: ${e.data}` : "";

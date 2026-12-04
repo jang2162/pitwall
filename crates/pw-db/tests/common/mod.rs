@@ -239,6 +239,11 @@ pub enum StreamMsg {
 }
 
 impl Conn {
+    /// 다음 [`Self::call`] 이 쓸 요청 id.
+    pub fn next_id(&self) -> i64 {
+        self.next_id + 1
+    }
+
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
         self.call_within(method, params, Duration::from_secs(5))
             .await

@@ -9,9 +9,11 @@
 //! - **청이 댄 그 창 요청 하나에만 답한다**(18-m7-plan M7-12 리뷰 F1). Relay 는 청에 그 비밀을 부른 창의 요청(창 label · 요청
 //!   id — `pw_rpc::current_call`)을 싣는다. [`SecretDesk::gate`] 가 원격 Host 를 감싸, 그 머신의 프로젝트로 연 창 연결(`Project`
 //!   범위 · 창 label 이 있는 것)이 보내는 요청 가운데 **비밀이 필요한 메서드**([`SECRET_FLOWS`] — 연결 열기 · 연결 시험 · 탐색 ·
-//!   쪽 읽기 · `sql` 실행 구성 · 비밀 넣기 · 지우기 · 연결 지우기)만, 아직 답이 오지 않은 동안 센다([`Flights`]). 답하는 것은 ① 그 요청이 지금
-//!   기다리는 중이고 ② 표에 있는 메서드이고 ③ 청의 연결이 그 요청의 연결이고 ④ 청의 종류(읽기 · 두기 · 지우기)가 그 메서드의
-//!   것이고 ⑤ 그 요청이 아직 청을 쓰지 않았고(한 번) ⑥ 보낸 지 [`FLIGHT_LIMIT`] 안일 때뿐이다. 창이 저절로 보내는 읽기
+//!   쪽 읽기 · `sql` 실행 구성 · 사슬 · 다시 실행 · 디버그의 `before` · 비밀 넣기 · 지우기 · 연결 지우기)만, 아직 답이 오지 않은
+//!   동안 센다([`Flights`]). 답하는 것은 ① 그 요청이 지금 기다리는 중이고 ② 표에 있는 메서드이고 ③ 청의 연결이 그 요청의 연결
+//!   (사슬 · 다시 실행 · 디버그는 그 요청이 미리 밝힌 연결 목록 가운데 하나 — [`LISTED_FLOWS`], 19-v1-plan V1-18)이고 ④ 청의
+//!   종류(읽기 · 두기 · 지우기)가 그 메서드의 것이고 ⑤ 그 요청이 그 연결로 아직 청을 쓰지 않았고(연결마다 한 번) ⑥ 보낸 지
+//!   [`FLIGHT_LIMIT`] 안일 때뿐이다. 창이 저절로 보내는 읽기
 //!   (`db.connection.get` · `db.connection.marks` 등)는 표에 없어 Relay 가 그 답을 붙잡아도 아무 청도 열지 못한다. 에이전트 범위 ·
 //!   Host 범위 연결의 요청은 세지 않는다(D48 · D60). 그 밖의 청은 [`SecretAnswer::Declined`] 다.
 //! - 값은 로그에 쓰지 않는다(머신 · 프로젝트 · 연결 · 청의 종류만).
@@ -77,7 +79,18 @@ pub const SECRET_FLOWS: &[(&str, SecretUse)] = &[
     // 실행 구성의 `sql`(18-m7-plan M7-33 · 판정 7.5-2): 사람이 창에서 돌리는 그 구성의 연결 하나(`connectionId` — Host 가 구성과
     // 견준다). 에이전트의 `run.tool.start` 는 에이전트 범위라 세지 않는다.
     ("run.sql.start", SecretUse::Read),
+    // 창의 사슬(`before` · 복합 구성, 디버그의 `before`)과 탭의 다시 실행(19-v1-plan V1-18 · 판정 Q2 ①): 창이 미리 밝힌 연결들
+    // (`sqlConnections` — [`LISTED_FLOWS`])의 읽기, 연결마다 한 번. Host 는 사슬의 `sql` 단계가 쓰는 연결이 목록과 정확히 같은지
+    // 견준다. 에이전트의 `run_start` · `run_restart` 는 에이전트 범위라 세지 않는다.
+    ("run.start", SecretUse::Read),
+    ("run.restart", SecretUse::Read),
+    ("debug.start", SecretUse::Read),
 ];
+
+/// [`SECRET_FLOWS`] 가운데 연결 하나(`connectionId`)가 아니라 **미리 밝힌 연결 목록**(`sqlConnections`)을 싣는 메서드(19-v1-plan
+/// V1-18). 그 요청 하나가 목록의 연결마다 읽기 하나를 연다 — 「요청 하나 · 미리 밝힌 연결들 · 연결마다 한 번」. 목록이 비면 아무
+/// 청도 열지 않는다. `projectId` 가 없는 메서드(`run.restart`)는 그 창 연결의 프로젝트다.
+pub const LISTED_FLOWS: &[&str] = &["run.start", "run.restart", "debug.start"];
 
 /// 요청 하나가 청을 열 수 있는 시간(요청을 보낸 뒤). Relay 가 답을 붙잡아 기다림을 늘려도 이 뒤에는 열지 않는다.
 pub const FLIGHT_LIMIT: Duration = pw_db::desktop_secret::WAIT;
@@ -87,11 +100,10 @@ pub const FLIGHT_LIMIT: Duration = pw_db::desktop_secret::WAIT;
 struct Flight {
     window: String,
     project: String,
-    connection: String,
+    /// 이 요청이 열 수 있는 연결과 그 연결의 남은 청 수(연결마다 한 번).
+    connections: HashMap<String, u32>,
     method: &'static str,
     allows: SecretUse,
-    /// 남은 청 수(한 요청에 한 번).
-    left: u32,
     sent: Instant,
 }
 
@@ -129,13 +141,12 @@ impl Flights {
             (id == request
                 && f.window == label
                 && f.project == project
-                && f.connection == connection
+                && f.connections.get(connection).is_some_and(|left| *left > 0)
                 && f.allows == want
-                && f.left > 0
                 && f.sent.elapsed() < FLIGHT_LIMIT)
                 .then_some(f)
         })?;
-        flight.left -= 1;
+        *flight.connections.get_mut(connection)? -= 1;
         Some(flight.method)
     }
 
@@ -160,11 +171,31 @@ impl Flights {
         };
         let params = frame.get("params");
         let field = |name: &str| params.and_then(|p| p.get(name)).and_then(Value::as_str);
-        let (Some(p), Some(c)) = (field("projectId"), field("connectionId")) else {
+        let listed = LISTED_FLOWS.contains(&method);
+        // 목록을 싣는 메서드는 `projectId` 가 없을 수 있다(`run.restart`) — 그 창 연결의 프로젝트다.
+        let Some(p) = field("projectId").or(listed.then_some(project)) else {
             return;
         };
         // 그 연결의 프로젝트가 아닌 요청은 Relay 가 거절한다 — 세지 않는다.
         if p != project {
+            return;
+        }
+        let connections: HashMap<String, u32> = if listed {
+            params
+                .and_then(|p| p.get("sqlConnections"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(|c| (c.to_owned(), 1))
+                .collect()
+        } else {
+            field("connectionId")
+                .map(|c| (c.to_owned(), 1))
+                .into_iter()
+                .collect()
+        };
+        if connections.is_empty() {
             return;
         }
         lock(&self.entries).insert(
@@ -172,10 +203,9 @@ impl Flights {
             Flight {
                 window: window.to_owned(),
                 project: p.to_owned(),
-                connection: c.to_owned(),
+                connections,
                 method,
                 allows,
-                left: 1,
                 sent: Instant::now(),
             },
         );

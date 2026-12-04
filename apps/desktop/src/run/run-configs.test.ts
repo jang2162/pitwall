@@ -1,10 +1,10 @@
 // 실행 구성 목록(run-configs.ts)이 붙는 곳을 바꿀 때(18-m7-plan M7-14 리뷰 권고 2 — M7-11b): 다른 머신으로 붙으면 앞 머신의 목록을
 // 곧바로 비우고, 앞 머신의 늦은 답은 버린다. 같은 곳으로 다시 붙으면(StrictMode 의 떼었다 붙이기) 목록을 그대로 둔다.
 
-import type { RunConfigList } from "@pitwall/rpc-client";
+import type { RunConfigEntry, RunConfigList } from "@pitwall/rpc-client";
 import { describe, expect, it } from "vitest";
 
-import { RunConfigs, type RunConfigsClient } from "./run-configs";
+import { RunConfigs, type RunConfigsClient, sqlConnectionsOf } from "./run-configs";
 
 function list(id: string): RunConfigList {
   return {
@@ -63,5 +63,36 @@ describe("RunConfigs.connect", () => {
     off();
     configs.connect(here.client, "p1", null);
     expect(configs.groups().configs.map((c) => c.id)).toEqual(["local-build"]);
+  });
+});
+
+describe("sqlConnectionsOf (V1-18)", () => {
+  const entry = (id: string, config: Record<string, unknown>) =>
+    ({
+      id,
+      config: { name: id, env: {}, envFile: [], ...config },
+      layers: [],
+    }) as unknown as RunConfigEntry;
+  const sql = (id: string, connection: string, before?: string[]) =>
+    entry(id, { type: "sql", connection, files: ["a.sql"], ...(before && { before }) });
+  const configs = [
+    entry("app", { type: "shell", command: "true", before: ["seed", "loop"] }),
+    sql("seed", "prod", ["check"]),
+    sql("check", "dev"),
+    entry("loop", { type: "compound", configs: ["check", "loop", "gradle:build"] }),
+    sql("solo", "lone"),
+    sql("top", "main", ["check"]),
+  ];
+
+  it("lists the sql connections of the whole chain once each, sorted", () => {
+    expect(sqlConnectionsOf(configs, "app")).toEqual(["dev", "prod"]);
+    expect(sqlConnectionsOf(configs, "loop")).toEqual(["dev"]);
+    expect(sqlConnectionsOf(configs, "top")).toEqual(["dev", "main"]);
+  });
+
+  it("leaves out the top configuration when only its before runs, and is empty for a configuration that is not a chain", () => {
+    expect(sqlConnectionsOf(configs, "top", { beforeOnly: true })).toEqual(["dev"]);
+    expect(sqlConnectionsOf(configs, "solo")).toEqual([]);
+    expect(sqlConnectionsOf(configs, "missing")).toEqual([]);
   });
 });

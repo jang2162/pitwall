@@ -100,6 +100,14 @@ async fn window_chain(host: &ToolHost, project: &str, config: &str) -> (Value, V
     for _ in 0..8 {
         match host.window_call(project, "run.start", params.clone()).await {
             Ok(info) => return (info, asked),
+            // 창은 사슬의 `sql` 단계가 쓰는 연결을 미리 밝힌다(19-v1-plan V1-18). 이 파일의 `sql` 구성은 모두 `lite`(`sql_project`)를
+            // 쓴다 — 사슬에 `sql` 단계가 있으면 Host 가 빈 목록을 거절하므로 그때 밝힌다(목록 대조 자체는 pw-db `remote_sql_run`).
+            Err(e)
+                if e["data"]["reason"] == "sqlConnections"
+                    && params.get("sqlConnections").is_none() =>
+            {
+                params["sqlConnections"] = json!(["lite"]);
+            }
             Err(e) if e["code"] == 7001 => {
                 asked.push("7001".to_owned());
                 params["confirmed"] = e["data"]["hash"].clone();
@@ -310,7 +318,7 @@ async fn a_before_sql_step_that_needs_a_risk_confirmation_holds_the_main_config(
         .window_call(
             &alpha,
             "run.start",
-            json!({ "projectId": alpha, "configId": "app" }),
+            json!({ "projectId": alpha, "configId": "app", "sqlConnections": ["lite"] }),
         )
         .await
         .unwrap_err();
@@ -327,7 +335,8 @@ async fn a_before_sql_step_that_needs_a_risk_confirmation_holds_the_main_config(
         .window_call(
             &alpha,
             "run.start",
-            json!({ "projectId": alpha, "configId": "app", "confirmed": first["data"]["hash"] }),
+            json!({ "projectId": alpha, "configId": "app", "confirmed": first["data"]["hash"],
+                    "sqlConnections": ["lite"] }),
         )
         .await
         .unwrap_err();
@@ -359,7 +368,7 @@ async fn a_before_sql_step_that_needs_a_risk_confirmation_holds_the_main_config(
         .window_call(
             &alpha,
             "run.start",
-            json!({ "projectId": alpha, "configId": "app", "sqlConfirmed": { "seed": {
+            json!({ "projectId": alpha, "configId": "app", "sqlConnections": ["lite"], "sqlConfirmed": { "seed": {
                 "statementsHash": second["data"]["request"]["statementsHash"],
                 "grade": second["data"]["request"]["grade"],
             } } }),

@@ -755,6 +755,83 @@ fn the_secret_flows_are_exactly_these() {
             ("db.secret.clear", Remove),
             ("db.connection.delete", Remove),
             ("run.sql.start", Read),
+            ("run.start", Read),
+            ("run.restart", Read),
+            ("debug.start", Read),
         ]
     );
+    assert_eq!(LISTED_FLOWS, ["run.start", "run.restart", "debug.start"]);
+}
+
+/// 19-v1-plan V1-18 · 판정 Q2 ①: 창의 사슬(`run.start`) · 다시 실행(`run.restart` — `projectId` 가 없다) · 디버그의 `before`
+/// (`debug.start`)는 그 요청이 미리 밝힌 연결들(`sqlConnections`)의 읽기에만, 연결마다 한 번 답한다. 밝히지 않은 연결 · 같은 연결의
+/// 두 번째 청 · 지우기 · 다른 프로젝트를 실은 요청 · 빈 목록 · 목록 대신 실은 `connectionId` 는 거절이다.
+#[test]
+fn a_chain_reads_only_the_connections_it_declared_once_each() {
+    let entries: Vec<(String, &str)> = ["dev", "ci", "prod"]
+        .into_iter()
+        .map(|c| (machine_account(A, P, c, DbSecretKey::Password), ITEM))
+        .collect();
+    let desk = SecretDesk::new(store_with(&entries));
+    let flights = Flights::default();
+    let ask = |id: u64, connection: &str, op: SecretRequestOp| {
+        let mut r = request(id, op);
+        r.connection_id = connection.into();
+        desk.answer(A, &flights, &r)
+    };
+    let read = |id, connection| ask(id, connection, SecretRequestOp::Read);
+    let value = SecretAnswer::Value {
+        item: Secret::new(ITEM),
+    };
+    let send = |id: u64, method: &str, params: Value| {
+        flights.sent(
+            1,
+            LABEL,
+            P,
+            &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+        );
+    };
+    let declared = json!(["dev", "ci"]);
+    send(
+        1,
+        "run.start",
+        json!({ "projectId": P, "configId": "app", "sqlConnections": declared }),
+    );
+    send(
+        2,
+        "run.restart",
+        json!({ "runId": "r1", "sqlConnections": declared }),
+    );
+    send(
+        3,
+        "debug.start",
+        json!({ "projectId": P, "configId": "app", "sqlConnections": declared }),
+    );
+    for id in 1..=3 {
+        assert_eq!(read(id, "prod"), SecretAnswer::Declined, "{id}");
+        assert_eq!(
+            ask(id, "dev", SecretRequestOp::Remove),
+            SecretAnswer::Declined
+        );
+        assert_eq!(read(id, "dev"), value, "{id}");
+        assert_eq!(read(id, "ci"), value, "{id}");
+        assert_eq!(read(id, "dev"), SecretAnswer::Declined, "{id}");
+        assert_eq!(read(id, "ci"), SecretAnswer::Declined, "{id}");
+    }
+
+    // 다른 프로젝트 · 빈 목록 · 목록 대신 `connectionId` 는 아무 청도 열지 않는다.
+    send(
+        4,
+        "run.start",
+        json!({ "projectId": "other", "configId": "app", "sqlConnections": ["dev"] }),
+    );
+    send(5, "run.start", json!({ "projectId": P, "configId": "app" }));
+    send(
+        6,
+        "run.start",
+        json!({ "projectId": P, "configId": "app", "connectionId": "dev", "sqlConnections": [] }),
+    );
+    for id in 4..=6 {
+        assert_eq!(read(id, "dev"), SecretAnswer::Declined, "{id}");
+    }
 }

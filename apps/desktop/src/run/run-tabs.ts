@@ -29,6 +29,7 @@ import type { TerminalScreen } from "../terminal/terminal-session";
 import { xtermDeps } from "../terminal/terminal-tabs";
 import { XtermView } from "../terminal/xterm-view";
 import { confirmAskerOn, type SqlStepAsker, withRunConfirms } from "./run-confirm";
+import { sqlConnectionsOf } from "./run-configs";
 import { LevelHighlighter } from "./run-levels";
 import { RunStream } from "./run-stream";
 
@@ -540,10 +541,19 @@ export class RunTabs {
     if (!place) throw new Error(`the machine ${tab.machine} is not connected`);
     // 구성을 다시 읽어 띄우므로 첫 실행 확인(M6-07 ⑥ — run-confirm.ts)을 지난다. 취소하면 앞 실행은 그대로 돈다.
     const runId = tab.run.runId;
+    // 사슬이면 그 `sql` 단계가 쓰는 연결을 미리 밝힌다(V1-18 — 원격 체크아웃이면 Desktop 이 이 연결들의 비밀에만 답한다). Host 가
+    // 다시 읽을 구성(그 실행의 워크트리)을 이 창도 지금 읽어 정한다. 읽지 못하면 빈 목록 — 사슬에 `sql` 단계가 있으면 Host 가 거절한다.
+    const sqlConnections = await place.client
+      .call("run.config.list", {
+        projectId: tab.run.projectId,
+        ...(tab.run.worktree != null && { worktree: tab.run.worktree }),
+      })
+      .then((list) => sqlConnectionsOf(list.configs, tab.run.config))
+      .catch(() => []);
     // 구성이 사슬(`before` · 복합 구성)이면 `sql` 단계의 위험 확인(3001)도 받는다(M6-21).
     const next = await withRunConfirms(
       (confirmed, sqlConfirmed) =>
-        place.client.call("run.restart", { runId, confirmed, sqlConfirmed }),
+        place.client.call("run.restart", { runId, confirmed, sqlConfirmed, sqlConnections }),
       deps.askSql && ((data) => deps.askSql!(data, tab.machine)),
       // 확인 창의 머신은 그 탭의 실행이 도는 머신이다 — 실행 선택기의 대상이 아니다(리뷰 B2).
       confirmAskerOn(tab.machine),

@@ -272,7 +272,63 @@ describe("run tabs", () => {
     expect(list.map((t) => [t.key, t.run.runId])).toEqual([["r1", "r2"]]);
     expect(host.calls).toContainEqual({
       method: "run.restart",
-      params: { runId: "r1", confirmed: null, sqlConfirmed: null },
+      params: { runId: "r1", confirmed: null, sqlConfirmed: null, sqlConnections: [] },
+    });
+  });
+
+  it("declare the sql connections of the chain it reruns, read from that run's worktree (V1-18)", async () => {
+    host.results["run.restart"] = () => runInfo({ runId: "r2", restartOf: "r1" });
+    const sql = (connection: string) => ({
+      name: connection,
+      type: "sql" as const,
+      connection,
+      files: ["a.sql"],
+      env: {},
+      envFile: [],
+    });
+    host.results["run.config.list"] = () => ({
+      configs: [
+        {
+          id: "app",
+          config: {
+            name: "app",
+            type: "shell",
+            command: "true",
+            env: {},
+            envFile: [],
+            before: ["seed", "all"],
+          },
+          layers: [],
+        },
+        { id: "seed", config: sql("prod"), layers: [] },
+        {
+          id: "all",
+          config: {
+            name: "all",
+            type: "compound",
+            configs: ["check", "seed"],
+            env: {},
+            envFile: [],
+          },
+          layers: [],
+        },
+        { id: "check", config: sql("dev"), layers: [] },
+        { id: "other", config: sql("secret-elsewhere"), layers: [] },
+      ],
+      unusable: [],
+      detected: [],
+    });
+    tabs.connect(host.client, "p1");
+    await settle();
+    host.event(TOPIC_STARTED, runInfo({ runId: "r1", config: "app", worktree: "/wt" }));
+    await tabs.restart("r1");
+    expect(host.calls).toContainEqual({
+      method: "run.config.list",
+      params: { projectId: "p1", worktree: "/wt" },
+    });
+    expect(host.calls).toContainEqual({
+      method: "run.restart",
+      params: { runId: "r1", confirmed: null, sqlConfirmed: null, sqlConnections: ["dev", "prod"] },
     });
   });
 

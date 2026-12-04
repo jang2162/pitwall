@@ -40,7 +40,7 @@ import { openRunConfigEditor, RunConfigEditorHost } from "./config-editor";
 import { runActions } from "./run-actions";
 import { confirmAskerOn, withRunConfirms } from "./run-confirm";
 import { RunConfirmHost } from "./run-confirm-dialog";
-import { errorText, type RunConfigs, windowRunConfigs } from "./run-configs";
+import { errorText, type RunConfigs, sqlConnectionsOf, windowRunConfigs } from "./run-configs";
 import { isLive, type RunTabs, windowRuns } from "./run-tabs";
 import { sqlRunQuestion, startSqlRun } from "./sql-run";
 import { type RunStrings, useRunStrings } from "./strings";
@@ -145,6 +145,12 @@ function useLauncher(
                 profile,
                 confirmed,
                 sqlConfirmed,
+                // 사슬의 `sql` 단계가 쓰는 연결을 미리 밝힌다 — 원격 체크아웃이면 Desktop 의 비밀 관문이 이 연결들의 비밀에만
+                // 답한다(V1-18). 각 단계의 실행 콘솔 첫 줄이 그 연결 이름을 보인다.
+                sqlConnections: sqlConnectionsOf(
+                  configs.store.getState().list?.configs ?? [],
+                  entry.id,
+                ),
               }),
             askSql,
             // 확인 창의 머신은 이 실행이 도는 머신(리뷰 B2).
@@ -187,6 +193,11 @@ function useLauncher(
                 ...(profile !== null && { profile }),
                 confirmed,
                 sqlConfirmed,
+                sqlConnections: sqlConnectionsOf(
+                  configs.store.getState().list?.configs ?? [],
+                  entry.id,
+                  { beforeOnly: true },
+                ),
               }),
             askSql,
             confirmAskerOn(machine),

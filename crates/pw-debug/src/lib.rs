@@ -272,6 +272,7 @@ impl Debugger {
                     rows: params.rows,
                     confirmed: params.confirmed.clone(),
                     sql_confirmed: params.sql_confirmed.clone(),
+                    sql_connections: params.sql_connections.clone(),
                 },
             )
             .await

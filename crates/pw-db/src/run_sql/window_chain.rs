@@ -9,17 +9,24 @@
 //!
 //! 띄우기는 확인 때 읽은 글이다 — 앞 단계가 돈 뒤면(`recheck`) 파일 · 연결 설정을 다시 읽어 확인 해시가 같은지만 보고, 다르면
 //! `planChanged` 로 그 단계 앞에서 멈춘다(다시 읽은 글을 돌리지 않는다).
+//!
+//! **원격 체크아웃의 비밀**(19-v1-plan V1-18 · 판정 Q2 ①): 원격 Relay 는 비밀을 Desktop 에 묻고, Desktop 은 창이 미리 밝힌 연결
+//! (`sqlConnections` — 사슬이 그 목록과 정확히 같은지 `pw_run` 이 먼저 본다)의 비밀을 **그 요청에만 · 연결마다 한 번** 답한다. 단계는
+//! 앞 단계가 도는 사이 · 요청에 답한 뒤에 띄워지므로 그때 묻지 못한다 — 모든 확인을 지난 뒤 그 요청 안에서
+//! [`SqlWindowStep::hold`] 가 연결마다 비밀을 받아 사슬이 함께 쓰는 자리([`HeldSecrets`] — 메모리)에 두고, 띄울 때는 그것만 쓴다
+//! (Desktop 에 묻지 않는다). 사슬의 단계를 다 띄우거나 사슬이 멈추면 함께 버려진다. 로컬(키체인)은 받아 두지 않는다.
 
 use std::sync::Arc;
 
 use pw_rpc::RpcError;
 use pw_run::runs::chain::{
-    BoxFuture, SqlWindowChain, SqlWindowRequest, SqlWindowStep, plan_changed,
+    BoxFuture, SqlChainShared, SqlWindowChain, SqlWindowRequest, SqlWindowStep, plan_changed,
 };
 use pw_run::runs::{LaunchedBy, RunInfo, Runs};
 
 use super::{SqlRunPlan, SqlRunTarget};
 use crate::gate::{DbConfirmed, DbGrant, code, db_grant};
+use crate::secret::HeldSecrets;
 use crate::session::DbSessions;
 
 /// [`SqlWindowChain`] 의 pw-db 구현.
@@ -40,6 +47,9 @@ impl SqlWindowChain for WindowSqlChain {
     ) -> BoxFuture<Result<Box<dyn SqlWindowStep>, RpcError>> {
         let sessions = Arc::clone(&self.sessions);
         Box::pin(async move {
+            let held = Arc::clone(&request.shared)
+                .downcast::<HeldSecrets>()
+                .map_err(|_| RpcError::internal("the chain's shared place is not pw-db's"))?;
             let grant = db_grant(&request.scope, &request.project_id)?;
             let target = SqlRunTarget::of(
                 &request.project_id,
@@ -73,8 +83,13 @@ impl SqlWindowChain for WindowSqlChain {
                 epoch_key,
                 epoch,
                 used,
+                held,
             }) as Box<dyn SqlWindowStep>)
         })
+    }
+
+    fn shared(&self) -> SqlChainShared {
+        Arc::new(HeldSecrets::default())
     }
 }
 
@@ -88,6 +103,8 @@ struct WindowStep {
     epoch: u64,
     /// 판정이 확인을 썼다(조회만이면 확인이 없다).
     used: bool,
+    /// 사슬이 그 요청 안에서 받아 둔 비밀(머리 주석).
+    held: Arc<HeldSecrets>,
 }
 
 impl SqlWindowStep for WindowStep {
@@ -113,6 +130,25 @@ impl SqlWindowStep for WindowStep {
         Ok(())
     }
 
+    fn hold(&self) -> BoxFuture<()> {
+        let (sessions, grant, target, held) = (
+            Arc::clone(&self.sessions),
+            self.grant.clone(),
+            self.target.clone(),
+            Arc::clone(&self.held),
+        );
+        Box::pin(async move {
+            crate::connection::hold_secret(
+                &sessions,
+                &grant,
+                target.worktree.as_deref(),
+                &target.connection,
+                &held,
+            )
+            .await;
+        })
+    }
+
     fn launch(
         self: Box<Self>,
         runs: Runs,
@@ -125,6 +161,7 @@ impl SqlWindowStep for WindowStep {
                 grant,
                 target,
                 plan,
+                held,
                 ..
             } = *self;
             if recheck {
@@ -136,9 +173,11 @@ impl SqlWindowStep for WindowStep {
                     return Err(plan_changed(&target.config));
                 }
             }
-            let started = sessions
-                .start_sql_run(&runs, &grant, plan, launched_by, None)
-                .await?;
+            let started = crate::connection::with_held(
+                held,
+                sessions.start_sql_run(&runs, &grant, plan, launched_by, None),
+            )
+            .await?;
             Ok(started.info)
         })
     }

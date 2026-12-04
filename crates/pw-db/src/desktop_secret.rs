@@ -368,22 +368,28 @@ fn outside_a_request() -> StoreError {
 
 impl SecretStore for DesktopSecrets {
     fn get(&self, account: &str) -> Result<Option<Secret>, StoreError> {
+        // 창의 사슬(19-v1-plan V1-18): 받아 두는 중이면 그 요청을 대고 묻고 받아 두며, 띄울 때는 받아 둔 것만 쓴다.
+        match current_asker() {
+            Some(SecretAsker::Held(held)) => return Ok(held.get(account).flatten()),
+            Some(SecretAsker::Holding { call, into }) => {
+                if let Some(item) = into.get(account) {
+                    return Ok(item);
+                }
+                let item = self.read(account, &call)?;
+                into.keep(account, item.clone());
+                return Ok(item);
+            }
+            _ => {}
+        }
         let Some(call) = window_call() else {
             tracing::info!(target: "pw_db", %account, "not asking the desktop for a secret outside a window's request");
             return Ok(None);
         };
-        match self.ask(account, &call, SecretRequestOp::Read)? {
-            Reply::Answer(SecretAnswer::Value { item }) => Ok(Some(item)),
-            Reply::Answer(SecretAnswer::Missing) => Ok(None),
-            Reply::Answer(SecretAnswer::Failed { message }) => Err(StoreError(message)),
-            Reply::Declined | Reply::Answer(SecretAnswer::Declined) => {
-                tracing::info!(target: "pw_db", %account, "the desktop declined a secret request");
-                Ok(None)
-            }
-            Reply::Answer(SecretAnswer::Done) => Err(StoreError(
-                "the desktop answered a read with `done`".to_owned(),
-            )),
-        }
+        self.read(account, &call)
+    }
+
+    fn asks_desktop(&self) -> bool {
+        true
     }
 
     fn set(&self, account: &str, value: &Secret) -> Result<(), StoreError> {
@@ -413,6 +419,24 @@ impl SecretStore for DesktopSecrets {
 
     fn register(self: Arc<Self>, router: &mut Router) {
         register(router, &self);
+    }
+}
+
+impl DesktopSecrets {
+    /// 그 요청을 대고 읽기 하나를 묻는다.
+    fn read(&self, account: &str, call: &SecretCall) -> Result<Option<Secret>, StoreError> {
+        match self.ask(account, call, SecretRequestOp::Read)? {
+            Reply::Answer(SecretAnswer::Value { item }) => Ok(Some(item)),
+            Reply::Answer(SecretAnswer::Missing) => Ok(None),
+            Reply::Answer(SecretAnswer::Failed { message }) => Err(StoreError(message)),
+            Reply::Declined | Reply::Answer(SecretAnswer::Declined) => {
+                tracing::info!(target: "pw_db", %account, "the desktop declined a secret request");
+                Ok(None)
+            }
+            Reply::Answer(SecretAnswer::Done) => Err(StoreError(
+                "the desktop answered a read with `done`".to_owned(),
+            )),
+        }
     }
 }
 

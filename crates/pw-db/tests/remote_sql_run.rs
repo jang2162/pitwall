@@ -160,6 +160,15 @@ struct Desktop {
 
 impl Desktop {
     async fn attach(f: &Fixture, secrets: &DesktopSecrets, item: Value) -> Self {
+        Self::attach_each(f, secrets, vec![(String::new(), item)]).await
+    }
+
+    /// 연결마다 다른 항목으로 답한다(빈 연결 id 는 모든 연결). 없는 연결의 읽기에는 `missing`.
+    async fn attach_each(
+        f: &Fixture,
+        secrets: &DesktopSecrets,
+        items: Vec<(String, Value)>,
+    ) -> Self {
         let mut conn = f.connect(ConnectionScope::Host);
         let stream = conn.start("secret.requests", Value::Null).await.unwrap();
         conn.credit(stream, 64);
@@ -171,8 +180,15 @@ impl Desktop {
             {
                 let request: SecretRequest = serde_json::from_value(data).unwrap();
                 record.lock().unwrap().push(request.clone());
-                let answer = match &request.op {
-                    SecretRequestOp::Read => json!({ "kind": "value", "item": item.to_string() }),
+                let item = items
+                    .iter()
+                    .find(|(c, _)| c.is_empty() || *c == request.connection_id)
+                    .map(|(_, item)| item);
+                let answer = match (&request.op, item) {
+                    (SecretRequestOp::Read, Some(item)) => {
+                        json!({ "kind": "value", "item": item.to_string() })
+                    }
+                    (SecretRequestOp::Read, None) => json!({ "kind": "missing" }),
                     _ => json!({ "kind": "done" }),
                 };
                 conn.call(
@@ -206,14 +222,18 @@ impl Drop for Desktop {
 
 /// Desktop 키체인의 항목(값과 대상의 JSON).
 async fn item(w: &mut Conn, project: &str) -> Value {
+    item_of(w, project, "dev", PLANTED).await
+}
+
+async fn item_of(w: &mut Conn, project: &str, connection: &str, value: &str) -> Value {
     let entry = w
         .call(
             "db.connection.get",
-            json!({ "projectId": project, "connectionId": "dev" }),
+            json!({ "projectId": project, "connectionId": connection }),
         )
         .await
         .unwrap();
-    json!({ "v": 1, "target": target_of(&entry["config"]), "value": PLANTED })
+    json!({ "v": 1, "target": target_of(&entry["config"]), "value": value })
 }
 
 /// `dir` 아래 어느 파일에도 `needle` 의 바이트가 없다(Relay 의 디스크 — 앱 폴더 · 상태 DB · 프로젝트).
@@ -371,4 +391,222 @@ async fn an_agent_sql_run_never_asks_the_desktop() {
     assert_eq!(desktop.seen().len(), 2, "{:?}", desktop.seen());
     assert_eq!(e.pg.connect_specs().len(), connected);
     assert!(!logs().lock().unwrap().contains(PLANTED));
+}
+
+const PLANTED_CI: &str = "PLANTED-remote-chain-c1e7";
+const CI: &str = "schema = 1\nname = \"ci\"\ndriver = \"postgres\"\nhost = \"ci.internal\"\nuser = \"app\"\npassword = { secret_ref = \"keychain\" }\n";
+
+/// 사슬 시험의 구성: `sql` 셋(`check` · `again` 은 `dev`, `seed` 는 `ci`)을 차례로 도는 복합 구성 `all`, 그리고 `before` 로
+/// `check` · `seed` 를 먼저 도는 셸 구성 `app`(다시 실행).
+fn chain_configs(e: &Env) {
+    e.f.write_db("ci.toml", CI);
+    for (rel, text) in [
+        (
+            ".pitwall/run/seed.toml",
+            "schema = 1\nname = \"seed\"\ntype = \"sql\"\nconnection = \"ci\"\nfiles = [\"db/check.sql\"]\n",
+        ),
+        (
+            ".pitwall/run/again.toml",
+            "schema = 1\nname = \"again\"\ntype = \"sql\"\nconnection = \"dev\"\nfiles = [\"db/check.sql\"]\n",
+        ),
+        (
+            ".pitwall/run/all.toml",
+            "schema = 1\nname = \"all\"\ntype = \"compound\"\nconfigs = [\"check\", \"seed\", \"again\"]\n",
+        ),
+        (
+            ".pitwall/run/app.toml",
+            "schema = 1\nname = \"app\"\ntype = \"shell\"\ncommand = \"true\"\nbefore = [\"check\", \"seed\"]\n",
+        ),
+    ] {
+        let at = e.f.root.join(rel);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, text).unwrap();
+    }
+}
+
+/// 창이 사슬을 돌린다 — 첫 실행 확인(7001)을 받으면 그 해시를 실어 다시 부른다. 마지막 호출의 요청 id(JSON 글)와 답.
+async fn window_chain(
+    w: &mut Conn,
+    method: &str,
+    mut params: Value,
+) -> Result<(String, Value), pw_rpc::RpcError> {
+    for _ in 0..4 {
+        let id = w.next_id();
+        match w.call(method, params.clone()).await {
+            Ok(info) => return Ok((id.to_string(), info)),
+            Err(e) if e.code == 7001 => {
+                params["confirmed"] = e.data.as_ref().unwrap()["hash"].clone();
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    panic!("asked too many times");
+}
+
+/// 그 프로젝트의 실행 가운데 끝난 것의 구성 열쇠가 `want` 를 모두 덮을 때까지 기다린다(이미 있던 `skip` 개 뒤의 것만).
+async fn wait_exited(w: &mut Conn, project: &str, skip: usize, want: &[&str]) -> Vec<Value> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let listed = w
+            .call("run.list", json!({ "projectId": project }))
+            .await
+            .unwrap();
+        // 시작 순이다.
+        let runs: Vec<Value> = listed["runs"].as_array().cloned().unwrap_or_default();
+        let fresh: Vec<Value> = runs.into_iter().skip(skip).collect();
+        let done = |key: &str| {
+            fresh
+                .iter()
+                .filter(|r| r["config"] == json!(key) && r["state"] == json!("exited"))
+                .count()
+        };
+        let mut needed: std::collections::BTreeMap<&str, usize> = Default::default();
+        for key in want {
+            *needed.entry(key).or_default() += 1;
+        }
+        if needed.iter().all(|(k, n)| done(k) >= *n) {
+            return fresh;
+        }
+        assert!(std::time::Instant::now() < deadline, "timed out: {fresh:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// 19-v1-plan V1-18 완료 기준: 원격 사슬(복합 구성)의 `sql` 단계가 Desktop 비밀로 붙는다 — 창이 미리 밝힌 연결들(`sqlConnections`)
+/// 의 비밀을 그 요청(창 label · `run.start` 의 요청 id) 안에서 연결마다 한 번 청하고(같은 연결의 두 단계는 한 번), 요청에 답한
+/// 뒤 앞 단계를 기다려 띄우는 단계도 그것으로 붙는다. 목록이 사슬의 연결과 다르면(빠짐 · 남음) 아무것도 청하거나 띄우지 않는다.
+/// 비밀은 콘솔 · 실행 정보 · 목록 · 오류 · 로그 · 디스크에 남지 않는다. 각 단계의 콘솔 첫 줄이 그 연결 이름을 보인다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_window_chain_runs_its_sql_steps_with_the_secrets_it_declared() {
+    logs();
+    let e = env();
+    chain_configs(&e);
+    let mut w =
+        e.f.connect_in(ConnectionScope::Project(e.f.id.clone()), Some(LABEL));
+    let items = vec![
+        (
+            "dev".to_owned(),
+            item_of(&mut w, &e.f.id, "dev", PLANTED).await,
+        ),
+        (
+            "ci".to_owned(),
+            item_of(&mut w, &e.f.id, "ci", PLANTED_CI).await,
+        ),
+    ];
+    let desktop = Desktop::attach_each(&e.f, &e.secrets, items).await;
+    let all = |declared: Value| json!({ "projectId": e.f.id, "configId": "all", "sqlConnections": declared });
+
+    // 목록이 사슬의 연결과 다르면 거절 — 빠진 연결도, 남는 연결도. 청 · 연결이 없다.
+    for declared in [json!(["dev"]), json!(["dev", "ci", "prod"]), json!([])] {
+        let refused = window_chain(&mut w, "run.start", all(declared.clone()))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            refused.code,
+            rpc_code::INVALID_PARAMS,
+            "{declared}: {refused:?}"
+        );
+        assert_eq!(
+            refused.data.as_ref().unwrap()["reason"],
+            json!("sqlConnections")
+        );
+    }
+    assert!(desktop.seen().is_empty(), "{:?}", desktop.seen());
+    assert!(e.pg.connect_specs().is_empty());
+
+    let (request, info) = window_chain(&mut w, "run.start", all(json!(["ci", "dev", "dev"])))
+        .await
+        .unwrap();
+    let runs = wait_exited(&mut w, &e.f.id, 0, &["check", "seed", "again"]).await;
+    // 청은 연결마다 하나 — 둘 다 그 창의 그 `run.start` 요청을 댄다.
+    let seen = desktop.seen();
+    let mut asked: Vec<(&str, &str, &str, &SecretRequestOp)> = seen
+        .iter()
+        .map(|r| {
+            (
+                r.call.window.as_str(),
+                r.call.request.as_str(),
+                r.connection_id.as_str(),
+                &r.op,
+            )
+        })
+        .collect();
+    asked.sort_by_key(|a| (a.0, a.1, a.2));
+    assert_eq!(
+        asked,
+        [
+            (LABEL, request.as_str(), "ci", &SecretRequestOp::Read),
+            (LABEL, request.as_str(), "dev", &SecretRequestOp::Read),
+        ]
+    );
+    // 세 단계가 모두 받은 비밀로 붙었다(셋째 `again` 은 요청에 답한 뒤 앞 단계를 기다려 띄운 것).
+    let passwords: Vec<String> =
+        e.pg.connect_specs()
+            .iter()
+            .map(|s| {
+                s.password
+                    .as_ref()
+                    .map(|p| p.expose().to_owned())
+                    .unwrap_or_default()
+            })
+            .collect();
+    assert_eq!(passwords, [PLANTED, PLANTED_CI, PLANTED]);
+    let mut shown = vec![info.to_string(), format!("{runs:?}")];
+    for run in &runs {
+        let run = e
+            .runs
+            .find(&e.f.id, run["runId"].as_str().unwrap())
+            .unwrap();
+        let console = run.with_log(|log| String::from_utf8(log.read(0, usize::MAX).bytes).unwrap());
+        let name = if run.config() == "seed" { "ci" } else { "dev" };
+        assert!(
+            console.starts_with(&format!("sql: 1 file on `{name}`")),
+            "{console}"
+        );
+        assert!(console.contains("done"), "{console}");
+        shown.push(console);
+    }
+    for text in shown {
+        assert!(
+            !text.contains(PLANTED) && !text.contains(PLANTED_CI),
+            "{text}"
+        );
+    }
+
+    // 탭의 다시 실행(`run.restart`): `before` 가 있는 셸 구성을 돌린 뒤 다시 실행하면 그 요청이 밝힌 연결로 다시 청한다. 목록이
+    // 다르면 거절.
+    let app = json!({ "projectId": e.f.id, "configId": "app", "sqlConnections": ["dev", "ci"] });
+    let (_, first) = window_chain(&mut w, "run.start", app).await.unwrap();
+    assert_eq!(first["config"], json!("check"));
+    let before = wait_exited(&mut w, &e.f.id, 3, &["check", "seed", "app"]).await;
+    let app_run = before.iter().find(|r| r["config"] == json!("app")).unwrap();
+    let restart =
+        |declared: Value| json!({ "runId": app_run["runId"], "sqlConnections": declared });
+    let refused = window_chain(&mut w, "run.restart", restart(json!(["dev"])))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, rpc_code::INVALID_PARAMS, "{refused:?}");
+    let asked_before = desktop.seen().len();
+    assert_eq!(asked_before, 4);
+    let (request, _) = window_chain(&mut w, "run.restart", restart(json!(["dev", "ci"])))
+        .await
+        .unwrap();
+    wait_exited(&mut w, &e.f.id, 6, &["check", "seed", "app"]).await;
+    let again: Vec<(String, String)> = desktop.seen()[asked_before..]
+        .iter()
+        .map(|r| (r.call.request.clone(), r.connection_id.clone()))
+        .collect();
+    assert_eq!(again.len(), 2, "{again:?}");
+    assert!(again.iter().all(|(r, _)| *r == request), "{again:?}");
+    assert_eq!(e.pg.connect_specs().len(), 7);
+
+    // Relay 는 받은 비밀을 두지 않는다 — 키체인 자리 · 디스크 · 로그 어디에도.
+    assert!(e.f.store.accounts().is_empty());
+    for planted in [PLANTED, PLANTED_CI] {
+        assert_nowhere_on_disk(&e.f.base, planted);
+        assert!(
+            !logs().lock().unwrap().contains(planted),
+            "the secret is in the logs"
+        );
+    }
 }

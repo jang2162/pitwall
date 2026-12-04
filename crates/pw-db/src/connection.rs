@@ -15,6 +15,7 @@
 //! 서버 판본 · TLS 상태를 돌려주고 닫는다. 초안의 비밀은 이 요청으로만 받고 저장하지 않으며 로그에서 가린다(`Secret` 의 `Debug`).
 
 use std::fmt;
+use std::future::Future;
 use std::sync::Arc;
 
 use pw_db_driver::budget::within;
@@ -25,6 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::DbConnectionConfig;
 use crate::gate::{DbGrant, DbMarks, DbTarget, db_grant};
+use crate::secret::HeldSecrets;
 use crate::session::{DbSessions, DbTunnelLease, blocking, db_error};
 use crate::trust::ResolvedConnection;
 
@@ -115,8 +117,57 @@ type Opened = (DriverInfo, DbConnection, ServerInfo, Option<DbTunnelLease>);
 fn asker_of(grant: &DbGrant) -> crate::secret::SecretAsker {
     if grant.is_agent() {
         crate::secret::SecretAsker::Agent
+    } else if let Ok(held) = HELD.try_with(Arc::clone) {
+        // 창의 사슬 단계를 띄우는 중이다 — 그 요청 안에서 받아 둔 것만 쓴다(19-v1-plan V1-18).
+        crate::secret::SecretAsker::Held(held)
     } else {
         crate::secret::SecretAsker::window()
+    }
+}
+
+tokio::task_local! {
+    /// 창의 사슬 단계를 띄우는 동안 그 사슬이 받아 둔 비밀([`with_held`]).
+    static HELD: Arc<HeldSecrets>;
+}
+
+/// `f` 가 여는 연결은 `held` 에 받아 둔 비밀만 쓴다(Desktop 에 묻지 않는다 — 19-v1-plan V1-18). 창의 사슬 단계를 띄울 때.
+pub(crate) async fn with_held<T>(held: Arc<HeldSecrets>, f: impl Future<Output = T>) -> T {
+    HELD.scope(held, f).await
+}
+
+/// 창의 요청 안에서(그 요청에 답하기 전에) 그 연결을 열 때 쓸 비밀을 `held` 에 받아 둔다 — 연결 설정을 지금 풀며 Desktop 에 그
+/// 요청을 대고 묻는다(19-v1-plan V1-18). 비밀을 Desktop 에 묻는 저장소(원격 Relay)일 때만 한다. 풀지 못해도 오류가 아니다 — 띄울
+/// 때 같은 판정이 그 오류(「비밀 필요」 등)로 답한다.
+pub(crate) async fn hold_secret(
+    sessions: &DbSessions,
+    grant: &DbGrant,
+    worktree: Option<&str>,
+    connection_id: &str,
+    held: &Arc<HeldSecrets>,
+) {
+    let c = Arc::clone(&sessions.connections);
+    if grant.is_agent() || !c.secrets.asks_desktop() {
+        return;
+    }
+    let Some(call) = crate::secret::SecretCall::current() else {
+        return;
+    };
+    let asker = crate::secret::SecretAsker::Holding {
+        call,
+        into: Arc::clone(held),
+    };
+    let (project, wt, id) = (
+        grant.project_id().to_owned(),
+        worktree.map(str::to_owned),
+        connection_id.to_owned(),
+    );
+    let resolved = blocking(move || {
+        let trusted = c.trust_gate(&project, wt.as_deref())?;
+        crate::secret::with_asker(asker, || c.resolve(&trusted, &id)).map(|_| ())
+    })
+    .await;
+    if let Err(e) = resolved {
+        tracing::debug!(target: "pw_db", connection = connection_id, code = e.code, "a chain's sql step could not hold its secret now");
     }
 }
 

@@ -55,6 +55,12 @@ pub struct RunStartParams {
     #[serde(default)]
     #[specta(type = Option<std::collections::BTreeMap<String, pw_rpc::JsonValue>>)]
     pub sql_confirmed: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    /// 사슬의 `sql` 단계들이 쓰는 연결 id — 창이 사람에게 보인 구성에서 미리 밝힌다(19-v1-plan V1-18 · 판정 Q2 ①). Host 는 사슬의
+    /// `sql` 단계가 쓰는 연결과 **정확히 같은지**(빠짐 · 남음 없이) 보고 다르면 아무것도 띄우지 않고 invalid params 다. 사슬이 아니면
+    /// 비어야 한다. 원격 체크아웃이면 Desktop 의 비밀 관문(`pw_remote::secrets::SECRET_FLOWS`)이 이 목록으로 이 요청이 읽을 비밀을
+    /// 알아, 목록의 연결마다 읽기 하나에만 답한다.
+    #[serde(default)]
+    pub sql_connections: Vec<String>,
 }
 
 /// `run.restart` 의 입력.
@@ -71,6 +77,9 @@ pub struct RunRestartParams {
     #[serde(default)]
     #[specta(type = Option<std::collections::BTreeMap<String, pw_rpc::JsonValue>>)]
     pub sql_confirmed: Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    /// [`RunStartParams::sql_connections`] 와 같다 — 다시 띄우는 구성이 사슬이면 그 `sql` 단계들의 연결.
+    #[serde(default)]
+    pub sql_connections: Vec<String>,
 }
 
 #[derive(
