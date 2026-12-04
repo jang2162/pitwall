@@ -828,7 +828,7 @@ export class EditApplier {
           };
           saving.push(
             // 언어 서버가 고친 열린 문서의 저장은 체크아웃 범위로 나간다(`reach: "checkout"`) — Host 가 그 문서 체크아웃의 실제
-            // 경로로 다시 본다(사람의 ⌘S · 자동 저장은 프로젝트 범위, V1-38 리뷰 F3).
+            // 경로로 다시 본다(사람의 ⌘S · 모두 저장은 프로젝트 범위, V1-38 리뷰 F3).
             workspace.documents.save(at, { reach: "checkout" }).then(
               (saved) => {
                 const doc = textDoc(workspace, at);

@@ -797,7 +797,7 @@ lsp-edit-code-actions-none = 이 자리에는 코드 액션이 없다
 # $message: 언어 서버 · 적용기가 준 오류
 lsp-edit-code-action-failed = 코드 액션을 적용하지 못했다: { $message }
 lsp-edit-machines = 이 편집은 두 머신의 파일에 걸쳐 적용하지 않았다 — 아무것도 바꾸지 않았다
-lsp-edit-outside-checkout = 이 편집은 그 체크아웃 밖의 파일을 바꾸려 해 적용하지 않았다 — 아무것도 바꾸지 않았다. 다른 워크트리의 파일이면 그 워크트리로 바꿔 그 문서에서 다시 하라
+lsp-edit-outside-checkout = 이 편집은 그 체크아웃 밖의 파일을 바꾸려 해 적용하지 않았다 — 아무것도 바꾸지 않았다. 다른 워크트리의 파일이면 그 워크트리로 바꿔 그 문서에서 다시 시도한다
 lsp-edit-stale = 서버가 본 뒤 파일이 바뀌었다 — 다시 시도한다
 # $files: 다른 창에서 연 파일 이름(쉼표로 이음)
 lsp-edit-foreign = 다른 창에서 연 파일이 있다 — 그 창에서 저장한 뒤 다시 시도한다: { $files }
