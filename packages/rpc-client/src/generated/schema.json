@@ -32202,7 +32202,7 @@
             ]
           },
           "GitDiffHiddenReason": {
-            "description": "[`GitDiffToolFile::hidden`] 의 까닭 — `pw_fs::agent::HiddenReason` 의 직렬화 꼴.",
+            "description": "Why a file's patch is withheld from agents (`pw_fs::agent::HiddenReason`).",
             "enum": [
               "outsideRoot",
               "ignored",

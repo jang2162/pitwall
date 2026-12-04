@@ -6209,7 +6209,7 @@ export type GitDiff = {
 	files: DiffFile[],
 };
 
-/**  [`GitDiffToolFile::hidden`] 의 까닭 — `pw_fs::agent::HiddenReason` 의 직렬화 꼴. */
+/**  Why a file's patch is withheld from agents (`pw_fs::agent::HiddenReason`). */
 export type GitDiffHiddenReason = "outsideRoot" | "ignored" | "secretName";
 
 export type GitDiffParams = {

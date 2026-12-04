@@ -100,7 +100,7 @@ pub struct GitDiffToolFile {
     pub error: Option<String>,
 }
 
-/// [`GitDiffToolFile::hidden`] 의 까닭 — `pw_fs::agent::HiddenReason` 의 직렬화 꼴.
+/// Why a file's patch is withheld from agents (`pw_fs::agent::HiddenReason`).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
