@@ -296,6 +296,16 @@ async fn a_new_version_runs_its_own_daemon_beside_the_old_one() {
     assert!(info.is_object() || info.is_null(), "{info}");
     assert!(alive(shell), "the old version's shell ended");
 
+    // 상주의 판 독립 진입점(V1-08 — `pw_relay::resident::entry_name`)이 옛 판을 가리켜도 조사 · 정리는 그것을 판 바이너리로 읽지
+    // 않는다(`pitwall-relay-<채널>-current` 는 `-<숫자>` 로 끝나지 않는다) — 같은 데몬이 둘로 보이거나 지울 것에 들지 않는다.
+    std::os::unix::fs::symlink(
+        format!("pitwall-relay-{CHANNEL}-{old_version}"),
+        remote
+            .relay_dir()
+            .join(pw_relay::resident::entry_name(CHANNEL)),
+    )
+    .unwrap();
+
     // 판 B 의 조사: 옛 판 데몬 하나, 터미널 하나 · 링크 하나.
     let survey = new.survey().await.unwrap();
     let old_daemons = survey.old_daemons();
