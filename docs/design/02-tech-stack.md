@@ -160,6 +160,7 @@ pitwall/
 │  ├─ pw-fs/             # 파일 트리, 감시, 검색
 │  ├─ pw-git/            # gix 읽기 + CLI 쓰기
 │  ├─ pw-db*/            # pw-db, pw-db-types, pw-db-sql, pw-db-driver(-pg/-mysql/-sqlite/-redis) (§2.7)
+│  ├─ pw-redact/         # 글에서 비밀 값 가리기(퍼센트 · JSON · base64 꼴, 6글자 미만은 두기) — `.http` 실행기(pw-http, 19-v1-plan V1-26)와 DB 드라이버 오류(pw-db-driver `redact`, V1-19)가 같이 쓴다
 │  ├─ pw-lsp/            # LSP 클라이언트, 서버 관리자
 │  ├─ pw-dap/            # DAP 클라이언트: 어댑터 프로세스 · 연결(stdio, 소켓 경로 — 0700 폴더의 unix 소켓 · named pipe, TCP 는 127.0.0.1 만) · 메시지 타입(직접 정의) · 세션 나무(역요청 runInTerminal · startDebugging) — 17-m6-plan M6-15
 │  ├─ pw-debug/          # Host 의 디버그: 디버그 세션 = 실행 하나(실행 관리자의 종류 `debug` — runInTerminal 은 그 실행의 PTY), 실행 구성 `[debug]` → 어댑터 해석 · 요청 틀, 브레이크포인트 저장(`$DATA/projects/<id>/breakpoints.json`), `debug.*` RPC — 17-m6-plan M6-17
