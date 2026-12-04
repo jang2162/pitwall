@@ -305,6 +305,78 @@ pub async fn open_project_window<R: Runtime>(
         .map_err(|e| e.to_string())?
 }
 
+/// 묶음 창을 다시 연 결과([`reopen_bundle_window`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reopened {
+    /// 같은 창 id — 웹뷰가 페이지를 다시 읽는다(창 연결이 지금 묶음의 범위로 다시 열린다, ipc.rs `window_target`).
+    Reload,
+    /// 다른 id 의 창을 열었다 — 부른 창은 닫는다.
+    Moved,
+}
+
+/// 「이 프로젝트의 체크아웃 구성이 바뀌었다 [다시 열기]」(19-v1-plan V1-06). 묶음 창(`project-b-…`, label `label`)이 연 뒤 그 묶음이
+/// 로컬 멤버를 잃었거나(원격만이 됨) 사라졌을 때만 받는다 — 창 연결은 연 때의 로컬 멤버 범위라 그 창 상태를 더는 쓰지 못한다(pw-core
+/// `Registry::may_write_project_state`). 웹뷰가 미저장 확인을 거친 뒤 지금 묶음 id(사라졌으면 그 창의 옛 로컬 멤버가 든 묶음)와 창
+/// 상태(탭 묶음 · 레이아웃)를 넘긴다: 상태를 그 id 의 자리에 적고, 같은 id 면 [`Reopened::Reload`], 아니면 그 창을 열고
+/// [`Reopened::Moved`]. 묶음이 그대로인 창 · 묶음 창이 아닌 창은 거절한다.
+pub fn reopen_bundle_window<R: Runtime>(
+    app: &AppHandle<R>,
+    label: &str,
+    project_id: &str,
+    state: Option<&serde_json::Value>,
+) -> Result<Reopened, String> {
+    let window = windows::project_of_label(label)
+        .filter(|id| is_bundle_row_id(id))
+        .ok_or_else(|| format!("`{label}` is not a bundle window"))?;
+    let launch = app.state::<Launch>();
+    let registry = launch
+        .registry
+        .as_ref()
+        .ok_or_else(|| "the project registry is not available".to_owned())?;
+    if let Ok(bundle) = registry.bundle(window)
+        && bundle.local_project().is_some()
+    {
+        return Err(format!("the bundle of `{label}` has not changed"));
+    }
+    if let Some(state) = state {
+        registry
+            .set_project_state(project_id, state)
+            .map_err(|e| e.to_string())?;
+    }
+    if project_id == window {
+        return Ok(Reopened::Reload);
+    }
+    open_project_as(
+        app,
+        project_id,
+        &ProjectOpen::default(),
+        windows::Activation::Front,
+    )?;
+    Ok(Reopened::Moved)
+}
+
+/// 묶음 창의 [다시 열기](src/layout/bundle-change.tsx). 다른 창을 열었으면 부른 창을 없앤다 — 미저장 확인은 웹뷰가 이미 했다(닫기
+/// 요청을 다시 지나지 않게 `destroy`). 창을 만들므로 async command 다(windows.rs 의 open_* 주석).
+#[tauri::command]
+pub async fn reopen_project_window<R: Runtime>(
+    window: WebviewWindow<R>,
+    project_id: String,
+    state: Option<serde_json::Value>,
+) -> Result<Reopened, String> {
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
+    let reopened = tauri::async_runtime::spawn_blocking(move || {
+        reopen_bundle_window(&app, &label, &project_id, state.as_ref())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if reopened == Reopened::Moved {
+        window.destroy().map_err(|e| e.to_string())?;
+    }
+    Ok(reopened)
+}
+
 /// S2 의 「프로젝트 없이 파일만 열기」(웰컴 창, M1-24). `path` 는 S2 요청의 절대 경로다. 정규화한 실제 경로의 단일 파일 창을
 /// 열거나 앞으로 가져온다 — 파일이 아니면(폴더 · 없음) 거절한다. 창을 만들므로 async command 다(windows.rs 의 open_* 주석).
 #[tauri::command]
@@ -1068,5 +1140,99 @@ mod tests {
                 .get_webview_window(&windows::project_label(unknown))
                 .is_none()
         );
+    }
+
+    /// 19-v1-plan V1-06: 묶음 창은 그 묶음이 로컬 멤버를 잃었거나 사라졌을 때만 다시 열린다. 사라졌으면 넘긴 id(옛 로컬 멤버)의 창을
+    /// 열고(`Moved`), 원격만이 됐으면 같은 창을 다시 읽는다(`Reload`). 넘긴 창 상태는 그 id 의 자리에 적힌다. 그 사이 옛 범위(로컬 멤버
+    /// 프로젝트) 연결은 그 창 상태를 쓰지 못한다.
+    #[test]
+    fn a_bundle_window_reopens_only_after_its_bundle_lost_the_local_member() {
+        use pw_rpc::ConnectionScope;
+
+        let f = Fixture::new();
+        let mini_host = Arc::new(pw_core::LocalHost::with_config(
+            "mini",
+            AppPaths::under(&f.base.join("mini-app")),
+        ));
+        f.registry.set_remote_machines(Arc::new(Mini(Arc::new(
+            pw_core::registry::bundle::machine::HostMachine::new("mini", mini_host),
+        ))));
+        let repo = f.dir("repo");
+        git(&repo, &["init", "-q"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        let clone = f.base.join("mini-repo");
+        git(
+            &f.base,
+            &[
+                "clone",
+                "-q",
+                repo.to_str().unwrap(),
+                clone.to_str().unwrap(),
+            ],
+        );
+        let p = f.add(&repo);
+        let old_scope = ConnectionScope::Project(p.clone());
+        let state = serde_json::json!({ "version": 1, "worktrees": { "x": 1 } });
+        let saved = |id: &str| f.registry.project_state(id).unwrap().state;
+        let front = windows::Activation::Front;
+
+        // 그대로인 묶음 · 묶음 창이 아닌 창은 거절한다.
+        let first = add_member(
+            &f.registry,
+            pw_core::registry::bundle::add::AddTo::Bundle(&p),
+            &clone,
+        );
+        open_project_as(f.app.handle(), &first.id, &ProjectOpen::default(), front).unwrap();
+        let label = windows::project_label(&first.id);
+        assert!(reopen_bundle_window(f.app.handle(), &label, &first.id, Some(&state)).is_err());
+        assert!(
+            reopen_bundle_window(f.app.handle(), &windows::project_label(&p), &p, None).is_err()
+        );
+        assert_eq!(saved(&p), None, "거절한 다시 열기는 상태를 쓰지 않는다");
+
+        // 원격 멤버를 빼 묶음이 사라짐 → 옛 로컬 멤버의 창으로 옮긴다.
+        f.registry.remove_bundle_member(&first.id, "mini").unwrap();
+        assert!(
+            !f.registry
+                .may_write_project_state(&old_scope, &first.id)
+                .unwrap()
+        );
+        assert_eq!(
+            reopen_bundle_window(f.app.handle(), &label, &p, Some(&state)),
+            Ok(Reopened::Moved)
+        );
+        assert!(
+            f.app
+                .get_webview_window(&windows::project_label(&p))
+                .is_some()
+        );
+        assert_eq!(saved(&p), Some(state.clone()));
+
+        // 로컬 멤버를 빼 원격만이 됨 → 같은 창을 다시 읽는다. 그 묶음 id 의 자리에 적힌다.
+        let second = add_member(
+            &f.registry,
+            pw_core::registry::bundle::add::AddTo::Bundle(&p),
+            &clone,
+        );
+        f.registry
+            .remove_bundle_member(&second.id, LOCAL_MACHINE)
+            .unwrap();
+        assert!(
+            !f.registry
+                .may_write_project_state(&old_scope, &second.id)
+                .unwrap()
+        );
+        let other = serde_json::json!({ "version": 1, "worktrees": {} });
+        assert_eq!(
+            reopen_bundle_window(
+                f.app.handle(),
+                &windows::project_label(&second.id),
+                &second.id,
+                Some(&other)
+            ),
+            Ok(Reopened::Reload)
+        );
+        assert_eq!(saved(&second.id), Some(other));
+        assert_eq!(saved(&p), Some(state), "옛 로컬 멤버의 상태는 그대로");
     }
 }

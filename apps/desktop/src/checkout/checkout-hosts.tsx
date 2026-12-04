@@ -393,8 +393,19 @@ export function createCheckoutHosts(
 
 const CheckoutHostsContext = createContext<CheckoutHosts | undefined>(undefined);
 const WindowBundleContext = createContext<
-  { bundle: ProjectBundle | undefined; settled: boolean } | undefined
+  | {
+      bundle: ProjectBundle | undefined;
+      settled: boolean;
+      /** 묶음 목록 전부(읽기 전이면 없다) — 창의 묶음이 사라졌을 때 옛 로컬 멤버가 든 묶음을 찾는다(layout/bundle-change.tsx). */
+      bundles: readonly ProjectBundle[] | undefined;
+    }
+  | undefined
 >(undefined);
+
+/** 창 묶음 공급자의 묶음 목록. 공급자 밖이거나 읽기 전이면 없다. */
+export function useWindowBundles(): readonly ProjectBundle[] | undefined {
+  return useContext(WindowBundleContext)?.bundles;
+}
 
 /** 행 있는 묶음 id(`b-…` — pw_core `registry::bundle::BUNDLE_ID_PREFIX`)인가. 아니면 로컬 프로젝트 id 다. */
 export function isBundleRowId(id: string): boolean {
@@ -523,7 +534,10 @@ export function CheckoutHostsProvider({
     });
   }, [hosts, bundle, names.data]);
   const settled = bundles.data !== undefined || bundles.error != null;
-  const windowBundleValue = useMemo(() => ({ bundle, settled }), [bundle, settled]);
+  const windowBundleValue = useMemo(
+    () => ({ bundle, settled, bundles: bundles.data }),
+    [bundle, settled, bundles.data],
+  );
   return (
     <LocalHostContext value={local}>
       <LinkHostContext value={link}>

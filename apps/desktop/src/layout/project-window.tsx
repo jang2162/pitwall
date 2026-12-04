@@ -123,7 +123,6 @@ import {
   ActiveCheckoutHost,
   type CheckoutHosts,
   useCheckoutHosts,
-  useWindowProject,
   type WindowProject,
 } from "../checkout/checkout-hosts";
 import { MachineMark, TargetMachineProvider, useMachineName } from "../checkout/machine-mark";
@@ -176,6 +175,7 @@ import { windowTerminals } from "../terminal/terminal-tabs";
 import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-window";
 import { ThemeSwitcher, useTheme } from "../theme/theme-switcher";
 import { CheckoutTrust, TrustProvider } from "../trust/trust";
+import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from "./bundle-change";
 import {
   applyPanelTitles,
   type Dock,
@@ -1000,6 +1000,8 @@ function ProjectWindowBody({
   closeWindow,
   guardClose,
   openProjectWindow,
+  bundleChange,
+  reopenProjectWindow,
   onDockApi,
 }: {
   /** 이 창의 로컬 프로젝트 id(`WindowProject.localProject`). 원격만인 묶음 창 · 프로젝트 없는 창(시험)은 없다. */
@@ -1010,6 +1012,9 @@ function ProjectWindowBody({
   closeWindow(): Promise<void>;
   guardClose?: KeymapNative["guardClose"];
   openProjectWindow?: KeymapNative["openProjectWindow"];
+  /** 묶음 창의 묶음이 바뀌었다(bundle-change.tsx) — 배너를 띄우고 창 상태를 쓰지 않는다. */
+  bundleChange?: BundleChange;
+  reopenProjectWindow?: KeymapNative["reopenProjectWindow"];
   onDockApi?(api: DockviewApi): void;
 }) {
   const strings = useProjectStrings();
@@ -1095,6 +1100,37 @@ function ProjectWindowBody({
       }),
     [guardClose, workspace, projectState.store, confirmRunsClose, confirmRemoteClose],
   );
+  // 묶음이 바뀐 창은 다시 열 때까지 창 상태를 쓰지 않는다 — 창 연결은 옛 범위라 엉뚱한 자리를 겨눈다(bundle-change.tsx).
+  const changed = bundleChange !== undefined;
+  useEffect(() => {
+    if (changed) projectState.store.stop();
+  }, [changed, projectState.store]);
+  const reopenTarget = bundleChange?.target;
+  const reopen = useMemo(() => {
+    if (reopenTarget === undefined || !reopenProjectWindow) return undefined;
+    return async () => {
+      // 창 닫기와 같은 확인(남은 실행 · 다른 머신 셸 · 미저장 편집) — 다시 열기는 이 창을 닫는다.
+      if (!(await confirmRunsClose())) return;
+      if (!(await confirmRemoteClose())) return;
+      if (!(await workspace.confirmWindowClose())) return;
+      session.current?.flush();
+      try {
+        const how = await reopenProjectWindow(reopenTarget, projectState.store.snapshot());
+        if (how === "reload") window.location.reload();
+      } catch (e) {
+        notify({ level: "error", title: strings.bundleChanged.failed, body: errorText(e) });
+      }
+    };
+  }, [
+    reopenTarget,
+    reopenProjectWindow,
+    confirmRunsClose,
+    confirmRemoteClose,
+    workspace,
+    projectState.store,
+    notify,
+    strings,
+  ]);
   useEffect(() => {
     const flush = () => {
       session.current?.flush();
@@ -1171,6 +1207,7 @@ function ProjectWindowBody({
               >
                 {(activeProject) => (
                   <div className="flex min-h-0 flex-1 flex-col">
+                    {bundleChange && <BundleChangeBanner change={bundleChange} reopen={reopen} />}
                     {/* 두고 닫은 다른 머신에 다시 붙지 못했다(실기 O-13). */}
                     <ReattachBanner />
                     {projectId !== undefined && <OperationBanner placement="editor" />}
@@ -1406,6 +1443,7 @@ export function ProjectWindow({
   closeWindow,
   guardClose,
   openProjectWindow,
+  reopenProjectWindow,
   onDockApi,
 }: {
   /** 창 쿼리의 프로젝트 id(`?project=`). 없으면 외부 도구 액션 · 신뢰(trust/trust.tsx) · 파일 열기가 없다. */
@@ -1418,12 +1456,15 @@ export function ProjectWindow({
   guardClose?: KeymapNative["guardClose"];
   /** 다른 프로젝트 창을 열거나 앞으로 가져온다(프로젝트 스위처). 없으면 프로젝트 탭이 없다. */
   openProjectWindow?: KeymapNative["openProjectWindow"];
+  /** 묶음 창의 [다시 열기](bundle-change.tsx). 없으면(시험) 배너만 뜬다. */
+  reopenProjectWindow?: KeymapNative["reopenProjectWindow"];
   /** 도킹 영역이 준비되면 그 api 를 받는다(시험이 탭을 그룹 사이로 옮긴다). */
   onDockApi?(api: DockviewApi): void;
 }) {
   // 창 id(`projectId` — 창 쿼리)는 로컬 프로젝트 id 이거나 묶음 id 다(18-m7-plan M7-11b). 이 머신의 기능은 그 창의 로컬 프로젝트로,
   // 창 상태는 창 id 로 돈다. 묶음 창은 묶음을 읽을 때까지 그리지 않는다 — 로컬 멤버를 알아야 이 머신 기능의 프로젝트가 정해진다.
-  const windowProject = useWindowProject(projectId);
+  // 묶음 창의 묶음이 바뀌면 연 때의 보기를 붙잡고 배너를 띄운다(bundle-change.tsx, 19-v1-plan V1-06).
+  const { windowProject, change } = usePinnedWindowProject(projectId);
   if (!windowProject.settled) return null;
   const localProject = windowProject.localProject;
   const body = (
@@ -1434,6 +1475,8 @@ export function ProjectWindow({
       closeWindow={closeWindow}
       guardClose={guardClose}
       openProjectWindow={openProjectWindow}
+      bundleChange={change}
+      reopenProjectWindow={reopenProjectWindow}
       onDockApi={onDockApi}
     />
   );

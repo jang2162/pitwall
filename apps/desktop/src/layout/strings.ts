@@ -414,6 +414,11 @@ export function projectStrings(t: Translate) {
       untrustAction: t("action-project-untrust"),
       saveFailed: t("trust-save-failed"),
     },
+    bundleChanged: {
+      text: t("bundle-changed"),
+      reopen: t("bundle-changed-reopen"),
+      failed: t("bundle-changed-failed"),
+    },
     notifications: {
       empty: t("notifications-empty"),
       clear: t("notifications-clear"),

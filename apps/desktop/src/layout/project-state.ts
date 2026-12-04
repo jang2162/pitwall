@@ -286,6 +286,8 @@ export function createProjectState({
 }) {
   let state: ProjectStateFile = { version: STATE_VERSION, worktrees: {} };
   let writable = false;
+  /** `stop` 뒤 — 읽기가 늦게 끝나도 쓰기를 열지 않는다. */
+  let stopped = false;
   /** 마지막 쓰기 뒤로 바뀐 것이 있다. */
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -353,7 +355,7 @@ export function createProjectState({
       log(`the project state did not arrive in ${loadLimitMs} ms, not saving it from this window`);
       return "unavailable";
     }
-    writable = true;
+    writable = !stopped;
     let result: StateLoad = "empty";
     if (got.problem) log(`the saved project state is unreadable: ${got.problem}`);
     if (got.state !== null && got.state !== undefined) {
@@ -490,7 +492,20 @@ export function createProjectState({
       });
     },
 
-    /** 지금 메모리의 상태(시험 · 진단). */
+    /**
+     * 이 창이 더는 상태를 쓰지 않는다 — 기다리던 쓰기도 버린다. 묶음 창의 묶음이 바뀌어 창 연결이 옛 범위로 엉뚱한 자리를 겨눌 때
+     * (src/layout/bundle-change.tsx, 19-v1-plan V1-06). 메모리의 상태는 그대로 두고 바꾸기도 받는다 — 다시 열 때 넘긴다.
+     */
+    stop() {
+      stopped = true;
+      writable = false;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    },
+
+    /** 지금 메모리의 상태(다시 열 때 넘길 것 · 시험 · 진단). */
     snapshot: (): ProjectStateFile => structuredClone(state),
   };
 }

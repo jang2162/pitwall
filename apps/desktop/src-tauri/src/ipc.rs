@@ -194,6 +194,7 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::menu::keymap_sync_menu,
             crate::windows::open_settings_window,
             crate::launch::open_project_window,
+            crate::launch::reopen_project_window,
             crate::launch::open_file_window,
             crate::launch::open_settings_file,
             crate::launch::open_file_as_project,

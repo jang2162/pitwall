@@ -27,6 +27,13 @@ export interface KeymapNative {
    * `open_project_window`(src/welcome/native.ts 머리 주석)다. 없으면(시험) 프로젝트 탭이 없다.
    */
   openProjectWindow?(projectId: string): Promise<void>;
+  /**
+   * 묶음 창의 [다시 열기](src/layout/bundle-change.tsx — 19-v1-plan V1-06). 창 상태를 그 id 의 자리에 적고, 같은 창 id 면
+   * `"reload"`(웹뷰가 페이지를 다시 읽는다), 아니면 그 창을 열고 이 창을 없앤다(`"moved"`). 미저장 확인은 부르기 전에 한다.
+   */
+  reopenProjectWindow?(projectId: string, state: unknown): Promise<"reload" | "moved">;
+  /** 이 창의 OS 제목(프로젝트 창 — 묶음 이름이 바뀌면 따라간다, src/App.tsx `ProjectWindowTitle`). 없으면(시험) 바꾸지 않는다. */
+  setWindowTitle?(title: string): Promise<void>;
   /** 「Shell 명령 설치」(F2-1). macOS 에만 있다. 결과는 네이티브 대화상자가 알린다(src-tauri/src/shell_command.rs). */
   installShellCommand?(): Promise<void>;
 }
@@ -48,6 +55,8 @@ export const tauriKeymapNative: KeymapNative = {
   },
   openSettings: () => invoke("open_settings_window"),
   openProjectWindow: (projectId) => invoke("open_project_window", { projectId }),
+  reopenProjectWindow: (projectId, state) => invoke("reopen_project_window", { projectId, state }),
+  setWindowTitle: (title) => getCurrentWebviewWindow().setTitle(title),
   closeWindow: () => getCurrentWebviewWindow().close(),
   guardClose(shouldClose) {
     let disposed = false;

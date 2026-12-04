@@ -60,7 +60,18 @@ const fake = vi.hoisted(() => ({
   language: null as string | null,
   /** 다른 머신 프로젝트(`r1`)의 루트. */
   remoteRoot: "/work/demo",
+  /** 열린 Host 범위 구독마다 토픽 이벤트를 보내는 함수(`emit`). */
+  emitters: [] as ((topic: string) => void)[],
+  /** 묶음 창의 [다시 열기](`reopenProjectWindow`)가 받은 것. */
+  reopened: [] as { projectId: string; state: unknown }[],
+  /** 창 OS 제목(`setWindowTitle`). */
+  titles: [] as string[],
 }));
+
+/** Host 범위 토픽 이벤트(`events.event`)를 모든 연결의 구독에 보낸다. */
+function emit(topic: string) {
+  for (const send of fake.emitters) send(topic);
+}
 
 vi.mock("../tauri-transport", async () => {
   const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
@@ -365,8 +376,19 @@ vi.mock("../tauri-transport", async () => {
             if (params.projectId !== (machine === "local" ? "p1" : "r1"))
               return send({ id: m.id, error: { code: -32001, message: "not this project" } });
             return reply({ runs: [] });
-          case "events.subscribe":
-            return reply({ subscriptionId: next++ });
+          case "events.subscribe": {
+            const subscriptionId = next++;
+            const topics = (params.topics ?? []) as string[];
+            if (params.projectId == null)
+              fake.emitters.push((topic) => {
+                if (topics.includes(topic))
+                  send({
+                    method: "events.event",
+                    params: { subscriptionId, projectId: null, topic, payload: {} },
+                  });
+              });
+            return reply({ subscriptionId });
+          }
           case "events.unsubscribe":
             return reply(null);
         }
@@ -389,6 +411,13 @@ const native = {
   },
   openSettings: async () => {},
   closeWindow: async () => {},
+  reopenProjectWindow: async (projectId: string, state: unknown) => {
+    fake.reopened.push({ projectId, state });
+    return "moved" as const;
+  },
+  setWindowTitle: async (title: string) => {
+    fake.titles.push(title);
+  },
 } satisfies KeymapNative;
 
 let root: Root | undefined;
@@ -422,6 +451,9 @@ beforeEach(() => {
   fake.remotePrompt = undefined;
   fake.language = null;
   fake.remoteRoot = "/work/demo";
+  fake.emitters = [];
+  fake.reopened = [];
+  fake.titles = [];
   fake.bundles = [
     {
       id: "b-1",
@@ -1068,4 +1100,116 @@ it("asks that machine for language servers and runs in a remote-only bundle wind
     .flatMap(([, calls]) => calls)
     .filter((c) => c.method.startsWith("lsp.") || c.method.startsWith("run."));
   expect(own).toEqual([]);
+});
+
+// 19-v1-plan V1-06: 묶음 창이 연 뒤 그 묶음이 사라지면(원격 멤버를 빼 다시 암묵 묶음) 배너를 띄우고, 그동안 창 상태를 쓰지 않는다.
+// [다시 열기] 는 미저장 편집을 묻고(취소하면 열지 않는다), 탭 묶음을 담은 상태와 함께 옛 로컬 멤버의 묶음 id 로 다시 연다.
+it("asks to reopen a bundle window whose bundle went away, without saving its state meanwhile", async () => {
+  window.history.replaceState(null, "", "/?window=project&project=b-1");
+  await mount();
+  await push({ file: FILE });
+  const view = await vi.waitFor(() => {
+    const found = viewWith("local text");
+    expect(found).toBeDefined();
+    return found!;
+  });
+  await act(async () =>
+    view.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
+  );
+  expect(document.querySelector("[data-testid=bundle-changed]")).toBeNull();
+
+  fake.bundles = [
+    {
+      id: "p1",
+      name: "demo",
+      favorite: false,
+      tags: [],
+      openedAt: null,
+      implicit: true,
+      members: [{ machine: "local", projectId: "p1", lastTarget: null }],
+    },
+  ];
+  await act(async () => emit("project.changed"));
+  const banner = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-testid=bundle-changed]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(banner.textContent).toContain("이 프로젝트의 체크아웃 구성이 바뀌었다");
+  // 붙잡은 보기 — 열린 탭은 그대로다.
+  expect(viewWith("edited local text")).toBeDefined();
+
+  // 배너 동안 창 상태를 쓰지 않는다: 탭을 바꾸고(새 탭) 페이지를 떠나며 미뤄 둔 쓰기를 마저 하게 해도.
+  const stateSets = () =>
+    [...fake.byTarget.values()].flat().filter((c) => c.method === "project.state.set").length;
+  const before = stateSets();
+  fake.files.get("local")!.set("/work/demo/src/lib.rs", "lib text");
+  await push({ file: "/work/demo/src/lib.rs" });
+  await vi.waitFor(() => expect(viewWith("lib text")).toBeDefined());
+  await act(async () => new Promise((r) => setTimeout(r, 400)));
+  await act(async () => window.dispatchEvent(new Event("pagehide")));
+  await settle();
+  expect(stateSets()).toBe(before);
+
+  const reopenButton = () =>
+    [...banner.querySelectorAll("button")].find((b) => b.textContent === "다시 열기")!;
+  const unsavedButton = (text: string) =>
+    [...document.querySelectorAll("[data-testid=unsaved-dialog] button")].find((b) =>
+      b.textContent?.includes(text),
+    ) as HTMLButtonElement | undefined;
+  await act(async () => reopenButton().click());
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-testid=unsaved-dialog]")).not.toBeNull(),
+  );
+  await act(async () => unsavedButton("취소")!.click());
+  await settle();
+  expect(fake.reopened).toEqual([]);
+
+  await act(async () => reopenButton().click());
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-testid=unsaved-dialog]")).not.toBeNull(),
+  );
+  await act(async () => unsavedButton("저장 안 함")!.click());
+  await vi.waitFor(() => expect(fake.reopened).toHaveLength(1));
+  expect(fake.reopened[0]!.projectId).toBe("p1");
+  expect(fake.reopened[0]!.state).toMatchObject({ version: expect.any(Number) });
+});
+
+// 19-v1-plan V1-06: 묶음이 로컬 멤버를 잃어 원격만이 되면 다시 열 곳은 그 묶음 자신이다(같은 창 id).
+it("reopens a bundle window on the same bundle once it lost its checkout on this machine", async () => {
+  window.history.replaceState(null, "", "/?window=project&project=b-1");
+  await mount();
+  fake.bundles = [
+    {
+      id: "b-1",
+      name: "demo",
+      favorite: false,
+      tags: [],
+      openedAt: null,
+      implicit: false,
+      members: [{ machine: MINI, projectId: "r1", lastTarget: null }],
+    },
+  ];
+  await act(async () => emit("project.changed"));
+  const banner = await vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>("[data-testid=bundle-changed]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  await act(async () =>
+    [...banner.querySelectorAll("button")].find((b) => b.textContent === "다시 열기")!.click(),
+  );
+  await vi.waitFor(() => expect(fake.reopened.map((r) => r.projectId)).toEqual(["b-1"]));
+});
+
+// 19-v1-plan V1-06: 묶음 이름이 바뀌면(`bundle.update` → `project.changed`) 창 제목 줄과 OS 제목이 따라간다.
+it("follows a renamed bundle in the title bar and the window title", async () => {
+  window.history.replaceState(null, "", "/?window=project&project=b-1");
+  await mount();
+  await vi.waitFor(() => expect(fake.titles.at(-1)).toBe("demo"));
+  fake.bundles = [{ ...(fake.bundles[0] as object), name: "demo renamed" }];
+  await act(async () => emit("project.changed"));
+  await vi.waitFor(() => expect(fake.titles.at(-1)).toBe("demo renamed"));
+  expect(document.querySelector("header")?.textContent).toContain("demo renamed");
+  expect(document.querySelector("[data-testid=bundle-changed]")).toBeNull();
 });

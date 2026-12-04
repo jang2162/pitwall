@@ -1,7 +1,7 @@
 import type { UiLogger } from "@pitwall/logger";
 import type { DockviewApi } from "dockview-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { useAppStrings } from "./i18n/app-strings";
 import { I18nProvider, useI18n } from "./i18n/i18n-provider";
@@ -85,9 +85,15 @@ function AppActions({ native, kind }: { native: KeymapNative; kind: WindowKind }
   return null;
 }
 
-function WindowTitle({ kind }: { kind: WindowKind }) {
+function WindowTitle({
+  kind,
+  setWindowTitle,
+}: {
+  kind: WindowKind;
+  setWindowTitle?: KeymapNative["setWindowTitle"];
+}) {
   const titles = useAppStrings().windowTitles;
-  if (kind === "project") return <ProjectWindowTitle />;
+  if (kind === "project") return <ProjectWindowTitle setWindowTitle={setWindowTitle} />;
   const title =
     kind === "welcome"
       ? WELCOME_TITLE
@@ -97,22 +103,59 @@ function WindowTitle({ kind }: { kind: WindowKind }) {
   return <span data-tauri-drag-region>{title}</span>;
 }
 
-/** 프로젝트 창의 제목 줄은 그 프로젝트의 이름이다 — OS 창 제목과 같다(src-tauri/src/windows.rs `open_project_as`). 읽기 전에는 비운다. */
-function ProjectWindowTitle() {
+/**
+ * 프로젝트 창의 제목 줄은 그 묶음(사람에게는 「프로젝트」)의 이름이다 — OS 창 제목과 같다(src-tauri/src/windows.rs `open_project_as`).
+ * 읽기 전에는 비운다. 이름이 바뀌면(`bundle.update` · `project.update` — `project.changed` 로 다시 읽는다) OS 제목도 따라 바꾼다
+ * (19-v1-plan V1-06).
+ */
+function ProjectWindowTitle({
+  setWindowTitle,
+}: {
+  setWindowTitle?: KeymapNative["setWindowTitle"];
+}) {
   const windowId = projectIdFromQuery(window.location.search);
-  // 묶음 창(`project-b-…`)은 묶음 이름이다 — 묶음 id 는 Host 의 프로젝트가 아니다(18-m7-plan M7-11b).
+  // 묶음 창(`project-b-…`)은 묶음 이름이다 — 묶음 id 는 Host 의 프로젝트가 아니다(18-m7-plan M7-11b). 로컬 프로젝트 id 창도 그
+  // 프로젝트가 행 있는 묶음의 멤버면 그 묶음 이름이다(창은 묶음마다 하나 — launch.rs `window_id_for`).
   const { bundleWindow, bundle } = useWindowProject(windowId);
   return (
     <span data-tauri-drag-region className="flex items-center gap-1.5">
-      {bundleWindow ? (bundle?.name ?? "") : <ProjectName id={windowId ?? ""} />}
+      {bundle ? (
+        <TitleName name={bundle.name} setWindowTitle={setWindowTitle} />
+      ) : bundleWindow ? null : (
+        <ProjectName id={windowId ?? ""} setWindowTitle={setWindowTitle} />
+      )}
       {/* 활성 체크아웃이 다른 머신이면 그 머신 이름을 글로 단다(18-m7-plan M7-11 ③). */}
       <ActiveMachineMark />
     </span>
   );
 }
 
-function ProjectName({ id }: { id: string }) {
-  return useRpcQuery("project.get", { id }).data?.name ?? "";
+/** 제목 글. 바뀌면 OS 제목도 바꾼다. */
+function TitleName({
+  name,
+  setWindowTitle,
+}: {
+  name: string;
+  setWindowTitle?: KeymapNative["setWindowTitle"];
+}) {
+  useEffect(() => {
+    if (name === "" || !setWindowTitle) return;
+    setWindowTitle(name).catch((e: unknown) =>
+      console.warn("[window] could not set the window title", e),
+    );
+  }, [name, setWindowTitle]);
+  return name;
+}
+
+function ProjectName({
+  id,
+  setWindowTitle,
+}: {
+  id: string;
+  setWindowTitle?: KeymapNative["setWindowTitle"];
+}) {
+  const name = useRpcQuery("project.get", { id }).data?.name;
+  return name === undefined ? "" : <TitleName name={name} setWindowTitle={setWindowTitle} />;
 }
 
 /** 프로젝트 창은 체크아웃별 연결을 둔다(checkout/checkout-hosts.tsx, 18-m7-plan M7-11). 다른 창은 그대로다. */
@@ -157,7 +200,7 @@ export function App({
               <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
                 {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 이 줄이 창을 옮기는 손잡이가 된다. */}
                 <header className="titlebar bg-ui-toolbar" data-tauri-drag-region>
-                  <WindowTitle kind={kind} />
+                  <WindowTitle kind={kind} setWindowTitle={native.setWindowTitle} />
                   {/* 창 기능이 그리는 툴바 자리(프로젝트 창의 실행 선택기 — run/run-picker.tsx). */}
                   <div className="titlebar-end" data-titlebar-end />
                 </header>
@@ -168,6 +211,7 @@ export function App({
                     closeWindow={native.closeWindow}
                     guardClose={native.guardClose}
                     openProjectWindow={native.openProjectWindow}
+                    reopenProjectWindow={native.reopenProjectWindow}
                     onDockApi={onDockApi}
                   />
                 )}

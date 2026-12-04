@@ -49,6 +49,8 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("import_drop", &[Project]),
     // 프로젝트 창의 측정 시나리오(src/perf-scenario.ts).
     ("perf_report", &[Project]),
+    // 묶음 창의 [다시 열기](src/layout/bundle-change.tsx — 19-v1-plan V1-06).
+    ("reopen_project_window", &[Project]),
     // 단일 파일 창의 「프로젝트로 열기」(src/file-window/file-window.tsx).
     ("open_file_as_project", &[File]),
 ];
@@ -142,6 +144,7 @@ mod tests {
                 "take_pending_project_opens",
                 "import_drop",
                 "perf_report",
+                "reopen_project_window",
                 "write_clipboard",
                 "mcp_approval_notify",
                 "debug_stopped_attention"

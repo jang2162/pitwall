@@ -481,6 +481,9 @@ trust-dialog-distrust = 신뢰하지 않음
 action-project-trust = 이 프로젝트 신뢰…
 action-project-untrust = 이 프로젝트 신뢰 해제
 trust-save-failed = 프로젝트 신뢰를 저장하지 못했다
+bundle-changed = 이 프로젝트의 체크아웃 구성이 바뀌었다 — 다시 열어야 이 창이 지금 구성을 따른다
+bundle-changed-reopen = 다시 열기
+bundle-changed-failed = 다시 열지 못했다
 
 ## 파일 감시. 한도 경고는 Host 가 알림(notification.show)으로 낸다(crates/pw-fs/src/watch). 상태바 항목은 src/fs/file-watch.tsx.
 

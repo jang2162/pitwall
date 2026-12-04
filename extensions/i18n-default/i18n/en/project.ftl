@@ -492,6 +492,9 @@ trust-dialog-distrust = Don't Trust
 action-project-trust = Trust This Project…
 action-project-untrust = Stop Trusting This Project
 trust-save-failed = Could not save the project trust
+bundle-changed = This project's checkouts changed — reopen the window to follow them
+bundle-changed-reopen = Reopen
+bundle-changed-failed = Could not reopen the window
 
 ## File watching. The Host sends the limit warning as a notification (notification.show, crates/pw-fs/src/watch). The status bar item is src/fs/file-watch.tsx.
 
