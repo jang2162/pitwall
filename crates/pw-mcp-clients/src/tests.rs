@@ -159,6 +159,12 @@ fn registering_adds_only_the_entry_and_unregistering_takes_only_it() {
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
 }
 
+/// `toml_edit` 이 문자열 값을 적는 꼴. 역슬래시가 든 값(Windows 경로)은 리터럴 문자열(`'C:\…'`)로 적어 Rust 의 `{:?}`
+/// (`"C:\\…"`)와 다르다(CI run 47308333863).
+fn toml_string(text: &str) -> String {
+    toml_edit::Value::from(text).to_string()
+}
+
 /// Codex 의 TOML: 주석 · 다른 키가 남고 `[mcp_servers.pitwall]` 만 더해진다. 해제하면 원문.
 #[test]
 fn codex_toml_keeps_comments() {
@@ -181,9 +187,14 @@ fn codex_toml_keeps_comments() {
     assert_eq!(
         after,
         format!(
-            "{original}\n[mcp_servers.pitwall]\ncommand = {:?}\nargs = [\"mcp\"]\n",
-            f.program.display().to_string()
+            "{original}\n[mcp_servers.pitwall]\ncommand = {}\nargs = [\"mcp\"]\n",
+            toml_string(&f.program.display().to_string())
         )
+    );
+    let doc: toml_edit::DocumentMut = after.parse().unwrap();
+    assert_eq!(
+        doc["mcp_servers"]["pitwall"]["command"].as_str(),
+        Some(f.program.display().to_string().as_str())
     );
     let un = params(
         McpClientId::Codex,
@@ -247,8 +258,8 @@ fn project_files_are_created_and_marked_committable() {
     assert_eq!(
         fs::read_to_string(f.project.join(".codex").join("config.toml")).unwrap(),
         format!(
-            "[mcp_servers.pitwall]\ncommand = {:?}\nargs = [\"mcp\"]\n",
-            f.program.display().to_string()
+            "[mcp_servers.pitwall]\ncommand = {}\nargs = [\"mcp\"]\n",
+            toml_string(&f.program.display().to_string())
         )
     );
     // 전역 계획은 커밋되는 파일이 아니다.
