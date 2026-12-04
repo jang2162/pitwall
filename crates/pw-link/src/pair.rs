@@ -301,16 +301,32 @@ pub(crate) async fn serve_pair(
     Ok((hello.device, pending.role))
 }
 
+/// 대기 코드 호출을 기다리는 시한(V1-10 리뷰 R2). 앞 호출이 이보다 오래 돌면 이번 시도는 거절된다.
+pub const CODE_CALL_WAIT: Duration = Duration::from_secs(2);
+
 /// 대기 코드의 동기 호출을 blocking 풀에서 한다([`CodeBook`] 의 문서). 부른 쪽이 버려져도(시한) 그 호출은 끝까지 돈다 — 시도
 /// 수는 이미 센 그대로다.
+///
+/// **한 번에 하나**(프로세스마다 — 데몬 하나): 디스크가 멈춰 호출이 돌아오지 않아도 blocking 스레드는 하나만 묶인다. 연결이
+/// 시한으로 버려져도 자리(permit)는 그 호출이 끝날 때 놓는다. 앞 호출을 [`CODE_CALL_WAIT`] 넘게 기다리면 이번 시도는 오류다
+/// (19-v1-plan V1-10 리뷰 R2 — 멈춘 디스크가 증명 전 자리 수만큼 blocking 풀을 채우지 못하게).
 async fn blocking<T: Send + 'static>(
     codes: &Arc<dyn CodeBook>,
     call: impl FnOnce(&dyn CodeBook) -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
-    let codes = Arc::clone(codes);
-    tokio::task::spawn_blocking(move || call(&*codes))
+    static ONE: std::sync::OnceLock<Arc<tokio::sync::Semaphore>> = std::sync::OnceLock::new();
+    let one = Arc::clone(ONE.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1))));
+    let permit = tokio::time::timeout(CODE_CALL_WAIT, one.acquire_owned())
         .await
-        .map_err(|e| io::Error::other(format!("the pairing code call did not finish: {e}")))?
+        .map_err(|_| io::Error::other("the pairing code store is busy"))?
+        .map_err(|e| io::Error::other(e.to_string()))?;
+    let codes = Arc::clone(codes);
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        call(&*codes)
+    })
+    .await
+    .map_err(|e| io::Error::other(format!("the pairing code call did not finish: {e}")))?
 }
 
 /// 코드로 페어링한 결과.

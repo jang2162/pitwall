@@ -438,6 +438,7 @@ async fn one_ipv6_64_shares_the_unproven_slots() {
 
 /// 시도를 받으면 알리고 시험이 놓을 때까지 막는 대기 코드(느린 디스크 자리).
 struct Stalled {
+    calls: AtomicUsize,
     entered: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     release: Mutex<std::sync::mpsc::Receiver<()>>,
     released_by_test: AtomicBool,
@@ -445,6 +446,7 @@ struct Stalled {
 
 impl CodeBook for Stalled {
     fn attempt(&self) -> std::io::Result<Option<Pending>> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(entered) = self.entered.lock().unwrap().take() {
             let _ = entered.send(());
         }
@@ -477,6 +479,7 @@ async fn a_slow_code_book_does_not_stop_other_direct_connections() {
     let (entered, entered_rx) = tokio::sync::oneshot::channel();
     let (release, release_rx) = std::sync::mpsc::channel();
     let book = Arc::new(Stalled {
+        calls: AtomicUsize::new(0),
         entered: Mutex::new(Some(entered)),
         release: Mutex::new(release_rx),
         released_by_test: AtomicBool::new(false),
@@ -515,5 +518,59 @@ async fn a_slow_code_book_does_not_stop_other_direct_connections() {
     assert!(
         book.released_by_test.load(Ordering::SeqCst),
         "the code call ran on the runtime worker and timed out on its own"
+    );
+}
+
+/// V1-10 리뷰 R2: 대기 코드 호출은 한 번에 하나다 — 앞 호출이 멈춘 동안 온 페어링 시도는 코드북을 부르지 않고(blocking 스레드를
+/// 더 묶지 않고) 기다림 시한([`pw_link::pair::CODE_CALL_WAIT`]) 뒤 거절된다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stuck_code_call_holds_only_one_blocking_thread() {
+    let (entered, entered_rx) = tokio::sync::oneshot::channel();
+    let (release, release_rx) = std::sync::mpsc::channel();
+    let book = Arc::new(Stalled {
+        calls: AtomicUsize::new(0),
+        entered: Mutex::new(Some(entered)),
+        release: Mutex::new(release_rx),
+        released_by_test: AtomicBool::new(false),
+    });
+    let fx = fixture_with(Vec::new(), Some(Arc::clone(&book) as Arc<dyn CodeBook>));
+    let attempt = |fx: &Fixture| {
+        let quic = fx.quic();
+        async move {
+            let key = Arc::new(DeviceKey::generate().unwrap());
+            let me = DesktopIdentity {
+                key: Arc::clone(&key),
+                versions: pw_relay::versions(),
+            };
+            let secured = pw_link::noise::initiate(quic.open().await.unwrap(), &key)
+                .await
+                .unwrap();
+            pw_link::pair_with_code(secured, &me, "123456", "laptop", WAIT).await
+        }
+    };
+    let first = tokio::spawn(attempt(&fx));
+    tokio::time::timeout(WAIT, entered_rx)
+        .await
+        .unwrap()
+        .unwrap();
+    let second = tokio::time::timeout(WAIT, attempt(&fx))
+        .await
+        .expect("the second attempt waited past its limit");
+    assert!(
+        second.is_err(),
+        "a second attempt paired while the code store was stuck"
+    );
+    assert_eq!(
+        book.calls.load(Ordering::SeqCst),
+        1,
+        "a second code call started"
+    );
+    release.send(()).unwrap();
+    assert!(
+        tokio::time::timeout(WAIT, first)
+            .await
+            .unwrap()
+            .unwrap()
+            .is_err()
     );
 }
