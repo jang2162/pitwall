@@ -503,6 +503,38 @@ it("tells how many of this machine's secrets taking a change drops", async () =>
   );
 });
 
+// 델타 리뷰 R-d: 받기 뒤의 빠진 비밀 알림은 다음 동기화 결과가 오면 사라진다.
+it("clears the dropped-secrets notice once the next sync reports", async () => {
+  host.review = [REVIEW[1]!];
+  host.dropped = 2;
+  await mount();
+  const list = part().querySelector<HTMLElement>("[data-sync-review]")!;
+  await vi.waitFor(() => expect(button(list, "accept")).toBeTruthy());
+  await click(button(list, "accept"));
+  await vi.waitFor(() => expect(list.querySelector("[data-sync-secrets-dropped]")).toBeTruthy());
+  await click(button(part(), "run"));
+  await vi.waitFor(() =>
+    expect(part().querySelector("[data-sync-last]")!.getAttribute("data-sync-last")).toBe("synced"),
+  );
+  expect(part().querySelector("[data-sync-secrets-dropped]")).toBeNull();
+});
+
+// 델타 리뷰 R-b: 빠진 비밀 문장은 단수 · 복수가 언어마다 맞다(같은 ftl 로 만든 글끼리 견주지 않고 글로 단언).
+it("words the dropped-secrets count in the singular and the plural", () => {
+  const en = S("en");
+  expect(en.secretsDropped(1)).toMatch(/^1 secret of this machine was dropped .* Add it again\.$/);
+  expect(en.secretsDropped(2)).toMatch(
+    /^2 secrets of this machine were dropped .* Add them again\.$/,
+  );
+  expect(en.review.secretsDropped(1)).toMatch(/^Taking this drops 1 secret of .* so it cannot/);
+  expect(en.review.secretsDropped(2)).toMatch(/^Taking this drops 2 secrets of .* so they cannot/);
+  const ko = S("ko");
+  expect(ko.secretsDropped(1)).toMatch(/^이 기기의 비밀 1개가 빠졌다/);
+  expect(ko.secretsDropped(2)).toMatch(/^이 기기의 비밀 2개가 빠졌다/);
+  expect(ko.review.secretsDropped(1)).toMatch(/^받으면 이 기기의 비밀 1개가 빠진다/);
+  expect(ko.review.secretsDropped(3)).toMatch(/^받으면 이 기기의 비밀 3개가 빠진다/);
+});
+
 // 리뷰 R2: 이미 도는 동기화와 겹친 결과는 오류 줄로만 — 보이던 충돌 화면이 남는다.
 it("keeps the conflicts on screen when a sync is already running", async () => {
   host.statuses = [

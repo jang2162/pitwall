@@ -827,6 +827,8 @@ struct PlannedAccept {
     kind: targets::FileKind,
     current: Option<String>,
     after: Option<Option<String>>,
+    /// 받은 것이 지움(파일째 · 키) — 비밀이 빠지는 것이 아니라 사람이 본 지움이다.
+    deletes: bool,
 }
 
 /// 받은 값을 이 기기 파일에 둔 모습을 세운다 — 그 자리의 값이 둘 때 그대로일 때만(아니면 사람이 그 사이 고쳤다).
@@ -889,12 +891,17 @@ fn plan_accept(paths: &AppPaths, p: &review::Pending) -> Result<PlannedAccept, S
         kind,
         current,
         after,
+        deletes: p.remote.is_none(),
     })
 }
 
 impl PlannedAccept {
-    /// 받으면 빠지는 이 기기의 비밀 이름 잎 수(옮기지 못한 것 — 리뷰 B2).
+    /// 받으면 빠지는 이 기기의 비밀 이름 잎 수(옮기지 못한 것 — 리뷰 B2). 지움은 세지 않는다(엔진이 `LocalWrite::Delete` 를
+    /// 세지 않는 것과 같다 — 델타 리뷰 F-b).
     fn secrets_dropped(&self) -> u32 {
+        if self.deletes {
+            return 0;
+        }
         let after = match &self.after {
             None => return 0,
             Some(after) => after.as_deref(),

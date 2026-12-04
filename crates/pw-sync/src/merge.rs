@@ -746,15 +746,12 @@ fn strip_array(array: &mut toml_edit::Array) -> usize {
 /// 이 기기 문서에 새 값을 둘 때, 그 자리에 있던 값의 비밀 이름 잎이 새 값에 없으면 옮겨 둔다(표는 같은 이름끼리). 받은 값은
 /// 비밀 잎을 담지 않으므로 이렇게 해야 이 기기의 비밀이 남는다.
 ///
-/// 배열 안 표는 **배열 길이가 같고 그 자리 원소의 비밀 아닌 잎이 받은 원소와 똑같을 때만** 옮긴다(리뷰 B2): 다른 기기가 앞에 단계를
-/// 끼우거나 그 원소를 바꿨으면 같은 자리가 같은 것이 아니다 — 이 기기 비밀이 다른 기기가 정한 명령의 환경으로 가지 않게 옮기지
+/// 배열 안 표는 **그 자리 원소의 비밀 아닌 잎이 받은 원소와 똑같을 때만** 그 원소에 옮긴다(리뷰 B2 · 델타 리뷰 R-c — 끝에
+/// 덧붙이면 앞 원소들은 같아 남는다): 다른 기기가 앞에 단계를 끼우거나 그 원소를 바꿨으면 같은 자리가 같은 것이 아니다 — 이 기기 비밀이 다른 기기가 정한 명령의 환경으로 가지 않게 옮기지
 /// 않고, 빠지는 수는 검토 항목 · 결과로 알린다([`secret_leaf_count`]).
 pub fn graft_secrets(old: &Item, new: &mut Item) {
     match (old, new) {
         (Item::ArrayOfTables(old), Item::ArrayOfTables(new)) => {
-            if old.len() != new.len() {
-                return;
-            }
             for (o, n) in old.iter().zip(new.iter_mut()) {
                 if same_without_secrets(&Item::Table(o.clone()), &Item::Table(n.clone())) {
                     graft_table(o, n);
@@ -787,9 +784,6 @@ fn graft_table(old: &dyn TableLike, new: &mut dyn TableLike) {
 }
 
 fn graft_array(old: &toml_edit::Array, new: &mut toml_edit::Array) {
-    if old.len() != new.len() {
-        return;
-    }
     for (o, n) in old.iter().zip(new.iter_mut()) {
         if !same_without_secrets(&Item::Value(o.clone()), &Item::Value(n.clone())) {
             continue;

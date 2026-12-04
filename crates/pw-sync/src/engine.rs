@@ -434,7 +434,13 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
             Some(first) => Some(first),
             // 기준 없는 충돌은 「합치기」 에서만 난다 — 그 충돌의 고르기가 `first` 없이 와도 합치기로 읽는다(리뷰 B1: 웹뷰가
             // 그때의 갈래를 기억하는 데 기대지 않는다).
-            None if !run.resolutions.is_empty() => Some(SyncFirstSync::Merge),
+            // 해소가 전부 기준 없는 충돌의 것일 때만 — 기준이 있던 충돌의 옛 고르기(기준 커밋을 잃은 저장소)는 되묻는다(델타
+            // 리뷰 R-a).
+            None if !run.resolutions.is_empty()
+                && run.resolutions.iter().all(|r| r.base.is_none()) =>
+            {
+                Some(SyncFirstSync::Merge)
+            }
             None => {
                 return Err(failure(
                     SyncFailReason::FirstSyncChoice,

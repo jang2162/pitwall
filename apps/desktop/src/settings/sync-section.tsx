@@ -110,6 +110,8 @@ export function SyncSection() {
       }
       setReport(result);
       setPicks({});
+      // 받기 뒤의 「비밀이 빠졌다」 알림은 다음 동기화 결과가 오면 지운다(델타 리뷰 R-d).
+      setReviewDropped(0);
     });
 
   const configure = (enabled: boolean, address: string | null) =>
@@ -123,6 +125,8 @@ export function SyncSection() {
       const result = await client.call("sync.run", runParams({}));
       setReport(result);
       setPicks({});
+      // 받기 뒤의 「비밀이 빠졌다」 알림은 다음 동기화 결과가 오면 지운다(델타 리뷰 R-d).
+      setReviewDropped(0);
     });
 
   const decide = (accept: boolean, ids: string[] | null) =>

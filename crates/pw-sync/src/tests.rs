@@ -2083,51 +2083,88 @@ async fn accepting_a_whole_file_keeps_this_machines_secrets_and_hides_them() {
     );
 }
 
-/// 리뷰 B2: 받은 `[[steps]]` 에서 원소가 바뀌었거나(앞에 끼움) 길이가 달라지면 이 기기의 비밀을 옮기지 않는다 — 다른 기기가
-/// 정한 단계의 환경으로 가지 않게. 빠지는 수는 검토 항목과 받기 결과에 실린다(값 · 이름 없이).
+/// 받은 실행 구성을 파일째 받는다: 이 기기(`b`)는 `ours` 를, 다른 기기는 `ours` 의 `B-` 를 `A-` 로 바꾼 것을 담았다가 `remote` 로
+/// 바꿔 보낸다. (검토 항목의 빠진 수, 받기 결과의 빠진 수, 받은 뒤 이 기기 파일).
+async fn take_run(ours: &str, remote: &str) -> (u32, u32, String) {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    a.write("projects/app/run/test.toml", &ours.replace("B-", "A-"));
+    a.synced().await;
+    b.write("projects/app/run/test.toml", ours);
+    b.synced().await;
+    a.write("projects/app/run/test.toml", remote);
+    a.synced().await;
+    let report = b.synced().await;
+    assert_eq!(
+        review_ids(&report),
+        ["projects/app/run/test.toml#"],
+        "{remote}"
+    );
+    let decided = b
+        .sync
+        .review_decide(SyncReviewParams { ids: None }, true)
+        .await
+        .unwrap();
+    assert!(!lab.remote_file("projects/app/run/test.toml").contains("A-"));
+    (
+        report.review[0].secrets_dropped,
+        decided.secrets_dropped,
+        b.read("projects/app/run/test.toml").unwrap(),
+    )
+}
+
+/// 리뷰 B2: 받은 배열(`[[steps]]` · 인라인 배열 · 배열 속 배열)에서 그 자리 원소가 바뀌었으면(앞에 끼움 · 순서 바꿈 · 원소를
+/// 고침) 이 기기의 비밀을 옮기지 않는다 — 다른 기기가 정한 단계의 환경으로 가지 않게. 빠지는 수는 검토 항목과 받기 결과에
+/// 실린다(값 · 이름 없이).
 #[tokio::test]
 async fn a_changed_step_array_does_not_take_this_machines_secret() {
+    let tables = SECRET_RUN.replace("a-db", "B-db");
     let zero = "[[steps]]\nname = \"zero\"\nenv = { MODE = \"y\" }\n\n";
-    let inserted = SECRET_RUN.replace(
+    let inserted = tables.replace("B-db", "A-db").replace(
         "[[steps]]\nname = \"db\"",
         &format!("{zero}[[steps]]\nname = \"db\""),
     );
-    let appended = format!("{SECRET_RUN}\n[[steps]]\nname = \"last\"\n");
-    let changed = SECRET_RUN.replace("\"dev\"", "\"prod\"");
-    for remote in [inserted, appended, changed] {
-        let lab = Lab::new();
-        let (a, b) = two_synced(&lab).await;
-        a.write("projects/app/run/test.toml", SECRET_RUN);
-        a.synced().await;
-        b.write(
-            "projects/app/run/test.toml",
-            &SECRET_RUN.replace("a-db", "b-db"),
-        );
-        b.synced().await;
-        a.write("projects/app/run/test.toml", &remote);
-        a.synced().await;
-        let report = b.synced().await;
-        assert_eq!(
-            review_ids(&report),
-            ["projects/app/run/test.toml#"],
-            "{remote}"
-        );
-        assert_eq!(report.review[0].secrets_dropped, 1, "{remote}: {report:?}");
-        let decided = b
-            .sync
-            .review_decide(SyncReviewParams { ids: None }, true)
-            .await
-            .unwrap();
-        assert_eq!(decided.secrets_dropped, 1, "{remote}: {decided:?}");
-        let text = b.read("projects/app/run/test.toml").unwrap();
+    let changed = tables
+        .replace("B-db", "A-db")
+        .replace("\"dev\"", "\"prod\"");
+    let inline = "schema = 1\ncommand = \"c\"\nsteps = [{ name = \"a\", token = \"B-1\" }, { name = \"b\" }]\n";
+    let inline_inserted = "schema = 1\ncommand = \"c\"\nsteps = [{ name = \"z\" }, { name = \"a\" }, { name = \"b\" }]\n";
+    let matrix =
+        "schema = 1\ncommand = \"c\"\nmatrix = [[{ apiKey = \"B-1\", n = 1 }, { n = 2 }]]\n";
+    let matrix_swapped = "schema = 1\ncommand = \"c\"\nmatrix = [[{ n = 2 }, { n = 1 }]]\n";
+    for (ours, remote) in [
+        (tables.as_str(), inserted.as_str()),
+        (tables.as_str(), changed.as_str()),
+        (inline, inline_inserted),
+        (matrix, matrix_swapped),
+    ] {
+        let (listed, taken, text) = take_run(ours, remote).await;
+        assert_eq!((listed, taken), (1, 1), "{remote}: {text}");
+        assert!(!text.contains("B-"), "{remote}: {text}");
+    }
+}
+
+/// 델타 리뷰 R-c: 끝에 원소를 덧붙이면 같은 자리의 앞 원소들은 그대로라 이 기기 비밀이 남는다(`[[steps]]` · 인라인 배열).
+#[tokio::test]
+async fn an_appended_step_keeps_this_machines_secrets() {
+    let tables = SECRET_RUN.replace("a-db", "B-db");
+    let appended = format!(
+        "{}\n[[steps]]\nname = \"last\"\n",
+        tables.replace("B-db", "A-db")
+    );
+    let inline = "schema = 1\ncommand = \"c\"\nsteps = [{ name = \"a\", token = \"B-1\" }, { name = \"b\" }]\n";
+    let inline_appended = "schema = 1\ncommand = \"c\"\nsteps = [{ name = \"a\" }, { name = \"b\" }, { name = \"c\" }]\n";
+    for (ours, remote, kept) in [
+        (tables.as_str(), appended.as_str(), "B-db"),
+        (inline, inline_appended, "B-1"),
+    ] {
+        let (listed, taken, text) = take_run(ours, remote).await;
+        assert_eq!((listed, taken), (0, 0), "{remote}: {text}");
         assert!(
-            !text.contains("b-db") && !text.contains("DB_PASSWORD"),
-            "{text}"
+            text.contains(kept) && !text.contains("A-"),
+            "{remote}: {text}"
         );
-        assert!(
-            !lab.remote_file("projects/app/run/test.toml")
-                .contains("a-db")
-        );
+        assert!(text.contains("last") || text.contains("\"c\" }"), "{text}");
     }
 }
 
@@ -2151,10 +2188,14 @@ async fn accepting_a_whole_file_deletion_removes_the_file_with_secrets() {
     let report = b.synced().await;
     assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
     assert!(report.review[0].remote.is_none(), "{report:?}");
-    b.sync
+    // 델타 리뷰 F-b: 지움은 「비밀이 빠진다」 로 세지 않는다(항목이 이미 지움을 보인다).
+    assert_eq!(report.review[0].secrets_dropped, 0, "{report:?}");
+    let decided = b
+        .sync
         .review_decide(SyncReviewParams { ids: None }, true)
         .await
         .unwrap();
+    assert_eq!(decided.secrets_dropped, 0, "{decided:?}");
     assert_eq!(b.read("projects/app/run/test.toml"), None);
 }
 
@@ -2210,4 +2251,66 @@ async fn picking_after_a_first_merge_conflict_finishes_the_sync() {
     let text = b.read("settings.toml").unwrap();
     assert!(text.contains("font_size = 13"), "{text}");
     assert_eq!(b.sync.status().unwrap().last_synced_commit, lab.head());
+}
+
+/// 델타 리뷰 F-b: 키 단위 검토의 지움도 세지 않는다 — 이 기기 비밀이 든 접속 대상을 다른 기기가 지웠다.
+#[tokio::test]
+async fn accepting_a_key_deletion_counts_no_dropped_secrets() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    let host = "\n[remote_hosts.box]\nhost = \"h\"\npassphrase = \"S\"\n";
+    a.write(
+        "settings.toml",
+        &format!("{REVIEW_BASE}{}", host.replace('S', "A-pass")),
+    );
+    a.synced().await;
+    b.write(
+        "settings.toml",
+        &format!("{REVIEW_BASE}{}", host.replace('S', "B-pass")),
+    );
+    b.synced().await;
+    a.write("settings.toml", REVIEW_BASE);
+    a.synced().await;
+    let report = b.synced().await;
+    assert!(!report.review.is_empty(), "{report:?}");
+    for item in &report.review {
+        assert!(item.remote.is_none(), "{item:?}");
+        assert_eq!(item.secrets_dropped, 0, "{item:?}");
+    }
+    let decided = b
+        .sync
+        .review_decide(SyncReviewParams { ids: None }, true)
+        .await
+        .unwrap();
+    assert_eq!(decided.secrets_dropped, 0, "{decided:?}");
+    assert!(decided.failed.is_empty(), "{decided:?}");
+}
+
+/// 델타 리뷰 R-a: 기준이 있던 충돌의 고르기가 기준을 잃은 뒤(저장소 역사가 바뀜) 오면 합치기로 읽지 않고 첫 동기화를 되묻는다.
+#[tokio::test]
+async fn a_pick_from_a_based_conflict_asks_again_once_the_base_is_gone() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    b.synced().await;
+    a.write("settings.toml", &SETTINGS.replace("13", "20"));
+    a.synced().await;
+    b.write("settings.toml", &SETTINGS.replace("13", "30"));
+    let report = b.sync().await;
+    assert_eq!(report.outcome, SyncOutcome::Conflicts, "{report:?}");
+    let conflict = report.conflicts[0].clone();
+    assert!(conflict.base.is_some(), "{conflict:?}");
+    let state = b.paths.data.join(SYNC_DIR).join(STATE_FILE);
+    let mut json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&state).unwrap()).unwrap();
+    json["base"] = serde_json::Value::Null;
+    std::fs::write(&state, serde_json::to_vec(&json).unwrap()).unwrap();
+    let report = b.sync_with(resolve(&conflict, SyncPick::Remote)).await;
+    assert_eq!(report.outcome, SyncOutcome::Failed, "{report:?}");
+    assert_eq!(
+        report.error.map(|e| e.reason),
+        Some(SyncFailReason::FirstSyncChoice)
+    );
+    assert!(b.read("settings.toml").unwrap().contains("30"));
 }
