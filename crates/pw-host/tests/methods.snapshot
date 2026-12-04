@@ -319,6 +319,9 @@ runtime.reload Unary Write {Owner}
 search.files Unary Read {Owner, Mobile, Readonly}
 search.text Stream Read {Owner, Mobile, Readonly}
 sync.configure Unary Write {Owner}
+sync.review.accept Unary Write {Owner}
+sync.review.discard Unary Write {Owner}
+sync.review.list Unary Read {Owner}
 sync.run Unary Write {Owner}
 sync.status Unary Read {Owner}
 syntax.close Unary Read {Owner, Mobile, Readonly}

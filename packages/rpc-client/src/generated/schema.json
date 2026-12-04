@@ -1782,6 +1782,11 @@
                 "type": "string"
               },
               {
+                "const": "syncedWithReview",
+                "description": "동기화하되, 다른 기기에서 바뀌어 온 값은 사람이 검토하고 받기 전에는 쓰지 않는다 — 실행 파일 · 명령 · 인자 · 환경 변수 ·\n네트워크 대상 · 승인 정책을 정하는 키.",
+                "type": "string"
+              },
+              {
                 "const": "notSynced",
                 "description": "비밀 · 기기 고유 값.",
                 "type": "string"
@@ -59123,6 +59128,14 @@
                 "description": "저장소로 보냈다.",
                 "type": "boolean"
               },
+              "review": {
+                "default": [],
+                "description": "동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`).",
+                "items": {
+                  "$ref": "#/$defs/SyncReviewItem"
+                },
+                "type": "array"
+              },
               "written": {
                 "default": [],
                 "description": "이 기기에서 쓰거나 지운 파일(`$CONFIG` 기준).",
@@ -59140,13 +59153,78 @@
               "commit",
               "conflicts",
               "ignored",
-              "error"
+              "error",
+              "review"
+            ],
+            "type": "object"
+          },
+          "SyncReviewItem": {
+            "description": "검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30).",
+            "properties": {
+              "at": {
+                "description": "받은 값의 커밋 시각(유닉스 밀리초).",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "changed": {
+                "description": "검토 대기 동안 받은 값이 또 바뀌었다.",
+                "type": "boolean"
+              },
+              "file": {
+                "type": "string"
+              },
+              "from": {
+                "description": "보낸 기기의 이름(그 기기가 적은 글).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "description": "점 키. `null` 이면 파일째(실행 구성 · DB 연결).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "local": {
+                "description": "이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remote": {
+                "description": "받은 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "key",
+              "local",
+              "remote",
+              "from",
+              "at",
+              "changed"
             ],
             "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "device": {
+            "description": "이 기기의 이름(보내는 커밋에 실린다).",
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -59178,6 +59256,12 @@
               "null"
             ]
           },
+          "reviewPending": {
+            "description": "검토 대기의 수.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "running": {
             "description": "지금 도는 중.",
             "type": "boolean"
@@ -59189,7 +59273,9 @@
           "includeProjects",
           "lastSyncedCommit",
           "last",
-          "running"
+          "running",
+          "reviewPending",
+          "device"
         ],
         "type": "object"
       },
@@ -59197,6 +59283,359 @@
         "owner"
       ],
       "tier": "write"
+    },
+    "sync.review.accept": {
+      "description": "검토 대기를 받는다(받은 값을 이 기기 파일에 쓴다). `ids` 가 없으면 전부. 설정 창만 부른다.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "default": null,
+            "description": "고른 검토 대기(`SyncReviewItem::id`). 없으면 전부.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "SyncReviewFailure": {
+            "description": "하나를 받지 못한 까닭.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "message"
+            ],
+            "type": "object"
+          },
+          "SyncReviewItem": {
+            "description": "검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30).",
+            "properties": {
+              "at": {
+                "description": "받은 값의 커밋 시각(유닉스 밀리초).",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "changed": {
+                "description": "검토 대기 동안 받은 값이 또 바뀌었다.",
+                "type": "boolean"
+              },
+              "file": {
+                "type": "string"
+              },
+              "from": {
+                "description": "보낸 기기의 이름(그 기기가 적은 글).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "description": "점 키. `null` 이면 파일째(실행 구성 · DB 연결).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "local": {
+                "description": "이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remote": {
+                "description": "받은 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "key",
+              "local",
+              "remote",
+              "from",
+              "at",
+              "changed"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "done": {
+            "description": "받았거나 버린 것.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "description": "하지 못한 것(이 기기 값이 그 사이 바뀌었다 · 없는 id).",
+            "items": {
+              "$ref": "#/$defs/SyncReviewFailure"
+            },
+            "type": "array"
+          },
+          "remaining": {
+            "description": "남은 검토 대기.",
+            "items": {
+              "$ref": "#/$defs/SyncReviewItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "done",
+          "failed",
+          "remaining"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "write"
+    },
+    "sync.review.discard": {
+      "description": "검토 대기를 버린다(이 기기 값을 두고, 다음 동기화가 이 기기 값을 보낸다). `ids` 가 없으면 전부. 설정 창만 부른다.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "default": null,
+            "description": "고른 검토 대기(`SyncReviewItem::id`). 없으면 전부.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "SyncReviewFailure": {
+            "description": "하나를 받지 못한 까닭.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "message"
+            ],
+            "type": "object"
+          },
+          "SyncReviewItem": {
+            "description": "검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30).",
+            "properties": {
+              "at": {
+                "description": "받은 값의 커밋 시각(유닉스 밀리초).",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "changed": {
+                "description": "검토 대기 동안 받은 값이 또 바뀌었다.",
+                "type": "boolean"
+              },
+              "file": {
+                "type": "string"
+              },
+              "from": {
+                "description": "보낸 기기의 이름(그 기기가 적은 글).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "description": "점 키. `null` 이면 파일째(실행 구성 · DB 연결).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "local": {
+                "description": "이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remote": {
+                "description": "받은 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "key",
+              "local",
+              "remote",
+              "from",
+              "at",
+              "changed"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "done": {
+            "description": "받았거나 버린 것.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "description": "하지 못한 것(이 기기 값이 그 사이 바뀌었다 · 없는 id).",
+            "items": {
+              "$ref": "#/$defs/SyncReviewFailure"
+            },
+            "type": "array"
+          },
+          "remaining": {
+            "description": "남은 검토 대기.",
+            "items": {
+              "$ref": "#/$defs/SyncReviewItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "done",
+          "failed",
+          "remaining"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "write"
+    },
+    "sync.review.list": {
+      "description": "검토 대기 목록(키 · 이 기기 값 · 받은 값 · 보낸 기기 · 때 — 값은 글로만). 설정 창만 부른다.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
+      },
+      "result": {
+        "$defs": {
+          "SyncReviewItem": {
+            "description": "검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30).",
+            "properties": {
+              "at": {
+                "description": "받은 값의 커밋 시각(유닉스 밀리초).",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "changed": {
+                "description": "검토 대기 동안 받은 값이 또 바뀌었다.",
+                "type": "boolean"
+              },
+              "file": {
+                "type": "string"
+              },
+              "from": {
+                "description": "보낸 기기의 이름(그 기기가 적은 글).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "description": "점 키. `null` 이면 파일째(실행 구성 · DB 연결).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "local": {
+                "description": "이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remote": {
+                "description": "받은 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "key",
+              "local",
+              "remote",
+              "from",
+              "at",
+              "changed"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "items": {
+          "$ref": "#/$defs/SyncReviewItem"
+        },
+        "type": "array"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
     },
     "sync.run": {
       "description": "지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도\n쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.",
@@ -59362,6 +59801,66 @@
                 "type": "string"
               }
             ]
+          },
+          "SyncReviewItem": {
+            "description": "검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30).",
+            "properties": {
+              "at": {
+                "description": "받은 값의 커밋 시각(유닉스 밀리초).",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "changed": {
+                "description": "검토 대기 동안 받은 값이 또 바뀌었다.",
+                "type": "boolean"
+              },
+              "file": {
+                "type": "string"
+              },
+              "from": {
+                "description": "보낸 기기의 이름(그 기기가 적은 글).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "description": "점 키. `null` 이면 파일째(실행 구성 · DB 연결).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "local": {
+                "description": "이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remote": {
+                "description": "받은 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "key",
+              "local",
+              "remote",
+              "from",
+              "at",
+              "changed"
+            ],
+            "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -59415,6 +59914,14 @@
             "description": "저장소로 보냈다.",
             "type": "boolean"
           },
+          "review": {
+            "default": [],
+            "description": "동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`).",
+            "items": {
+              "$ref": "#/$defs/SyncReviewItem"
+            },
+            "type": "array"
+          },
           "written": {
             "default": [],
             "description": "이 기기에서 쓰거나 지운 파일(`$CONFIG` 기준).",
@@ -59432,7 +59939,8 @@
           "commit",
           "conflicts",
           "ignored",
-          "error"
+          "error",
+          "review"
         ],
         "type": "object"
       },
@@ -59657,6 +60165,14 @@
                 "description": "저장소로 보냈다.",
                 "type": "boolean"
               },
+              "review": {
+                "default": [],
+                "description": "동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`).",
+                "items": {
+                  "$ref": "#/$defs/SyncReviewItem"
+                },
+                "type": "array"
+              },
               "written": {
                 "default": [],
                 "description": "이 기기에서 쓰거나 지운 파일(`$CONFIG` 기준).",
@@ -59674,13 +60190,78 @@
               "commit",
               "conflicts",
               "ignored",
-              "error"
+              "error",
+              "review"
+            ],
+            "type": "object"
+          },
+          "SyncReviewItem": {
+            "description": "검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30).",
+            "properties": {
+              "at": {
+                "description": "받은 값의 커밋 시각(유닉스 밀리초).",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "changed": {
+                "description": "검토 대기 동안 받은 값이 또 바뀌었다.",
+                "type": "boolean"
+              },
+              "file": {
+                "type": "string"
+              },
+              "from": {
+                "description": "보낸 기기의 이름(그 기기가 적은 글).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "description": "점 키. `null` 이면 파일째(실행 구성 · DB 연결).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "local": {
+                "description": "이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "remote": {
+                "description": "받은 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "file",
+              "key",
+              "local",
+              "remote",
+              "from",
+              "at",
+              "changed"
             ],
             "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "device": {
+            "description": "이 기기의 이름(보내는 커밋에 실린다).",
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -59712,6 +60293,12 @@
               "null"
             ]
           },
+          "reviewPending": {
+            "description": "검토 대기의 수.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "running": {
             "description": "지금 도는 중.",
             "type": "boolean"
@@ -59723,7 +60310,9 @@
           "includeProjects",
           "lastSyncedCommit",
           "last",
-          "running"
+          "running",
+          "reviewPending",
+          "device"
         ],
         "type": "object"
       },

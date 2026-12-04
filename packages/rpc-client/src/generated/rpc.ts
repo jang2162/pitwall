@@ -1659,6 +1659,18 @@ export type UnaryMethods = {
 	 */
 	"sync.configure": { params: SyncConfigureParams; result: SyncStatus };
 	/**
+	 * 검토 대기를 받는다(받은 값을 이 기기 파일에 쓴다). `ids` 가 없으면 전부. 설정 창만 부른다.
+	 */
+	"sync.review.accept": { params: SyncReviewParams; result: SyncReviewResult };
+	/**
+	 * 검토 대기를 버린다(이 기기 값을 두고, 다음 동기화가 이 기기 값을 보낸다). `ids` 가 없으면 전부. 설정 창만 부른다.
+	 */
+	"sync.review.discard": { params: SyncReviewParams; result: SyncReviewResult };
+	/**
+	 * 검토 대기 목록(키 · 이 기기 값 · 받은 값 · 보낸 기기 · 때 — 값은 글로만). 설정 창만 부른다.
+	 */
+	"sync.review.list": { params: null; result: SyncReviewItem[] };
+	/**
 	 * 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도
 	 * 쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.
 	 */
@@ -2231,6 +2243,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"secret.answer": {"name":"secret.answer","kind":"unary","tier":"write","roles":["owner"],"params":"SecretAnswerParams","output":"()","doc":" `secret.requests` 로 받은 청의 답. 그 청을 받은 연결의 답만 받는다. Relay 의 Host 에만 있다.\n","mcp":null,"fileScope":false},
 	"secret.requests": {"name":"secret.requests","kind":"stream","tier":"read","roles":["owner"],"params":"()","output":"SecretRequest","doc":" 붙은 Desktop 이 이 머신(Relay)의 비밀 청을 받는 스트림. owner · Host 범위 연결만. 청마다 같은 연결로 `secret.answer` 를 보낸다.\n Relay 의 Host 에만 있다.\n","mcp":null,"fileScope":false},
 	"sync.configure": {"name":"sync.configure","kind":"unary","tier":"write","roles":["owner"],"params":"SyncConfigureParams","output":"SyncStatus","doc":" 저장소 주소 · 켜기 · 개인 전용 프로젝트 싣기를 정한다. 설정 창만 부른다(에이전트 · 프로젝트 창 · 링크는 거절).\n","mcp":null,"fileScope":false},
+	"sync.review.accept": {"name":"sync.review.accept","kind":"unary","tier":"write","roles":["owner"],"params":"SyncReviewParams","output":"SyncReviewResult","doc":" 검토 대기를 받는다(받은 값을 이 기기 파일에 쓴다). `ids` 가 없으면 전부. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
+	"sync.review.discard": {"name":"sync.review.discard","kind":"unary","tier":"write","roles":["owner"],"params":"SyncReviewParams","output":"SyncReviewResult","doc":" 검토 대기를 버린다(이 기기 값을 두고, 다음 동기화가 이 기기 값을 보낸다). `ids` 가 없으면 전부. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
+	"sync.review.list": {"name":"sync.review.list","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<SyncReviewItem>","doc":" 검토 대기 목록(키 · 이 기기 값 · 받은 값 · 보낸 기기 · 때 — 값은 글로만). 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"sync.run": {"name":"sync.run","kind":"unary","tier":"write","roles":["owner"],"params":"()","output":"SyncReport","doc":" 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도\n 쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"sync.status": {"name":"sync.status","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"SyncStatus","doc":" 설정 동기화의 설정 · 마지막 결과. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"syntax.close": {"name":"syntax.close","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"SyntaxCloseParams","output":"()","doc":" 문서를 닫는다. 없는 id 도 성공이다.\n","mcp":null,"fileScope":true},
@@ -7947,6 +7962,11 @@ export type KeyScope =
 
 /**  설정 동기화에 싣는가. */
 export type KeySync = "synced" | 
+/**
+ *  동기화하되, 다른 기기에서 바뀌어 온 값은 사람이 검토하고 받기 전에는 쓰지 않는다 — 실행 파일 · 명령 · 인자 · 환경 변수 ·
+ *  네트워크 대상 · 승인 정책을 정하는 키.
+ */
+"syncedWithReview" | 
 /**  비밀 · 기기 고유 값. */
 "notSynced";
 
@@ -12557,6 +12577,46 @@ export type SyncReport = {
 	conflicts?: SyncConflict[],
 	ignored?: SyncIgnoredKey[],
 	error?: SyncFailure | null,
+	/**  동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`). */
+	review?: SyncReviewItem[],
+};
+
+/**  하나를 받지 못한 까닭. */
+export type SyncReviewFailure = {
+	id: string,
+	message: string,
+};
+
+/**  검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30). */
+export type SyncReviewItem = {
+	id: string,
+	file: string,
+	/**  점 키. `null` 이면 파일째(실행 구성 · DB 연결). */
+	key: string | null,
+	/**  이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`. */
+	local: string | null,
+	/**  받은 값. */
+	remote: string | null,
+	/**  보낸 기기의 이름(그 기기가 적은 글). */
+	from: string | null,
+	/**  받은 값의 커밋 시각(유닉스 밀리초). */
+	at: number,
+	/**  검토 대기 동안 받은 값이 또 바뀌었다. */
+	changed: boolean,
+};
+
+export type SyncReviewParams = {
+	/**  고른 검토 대기(`SyncReviewItem::id`). 없으면 전부. */
+	ids?: string[] | null,
+};
+
+export type SyncReviewResult = {
+	/**  받았거나 버린 것. */
+	done: string[],
+	/**  하지 못한 것(이 기기 값이 그 사이 바뀌었다 · 없는 id). */
+	failed: SyncReviewFailure[],
+	/**  남은 검토 대기. */
+	remaining: SyncReviewItem[],
 };
 
 export type SyncStatus = {
@@ -12570,6 +12630,10 @@ export type SyncStatus = {
 	last: SyncReport | null,
 	/**  지금 도는 중. */
 	running: boolean,
+	/**  검토 대기의 수. */
+	reviewPending: number,
+	/**  이 기기의 이름(보내는 커밋에 실린다). */
+	device: string,
 };
 
 export type SyntaxCloseParams = {
