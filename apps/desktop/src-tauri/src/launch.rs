@@ -313,18 +313,8 @@ pub async fn open_file_window<R: Runtime>(
     line: Option<u32>,
     col: Option<u32>,
 ) -> Result<(), String> {
-    // 저장소 `.pitwall/` 안의 파일은 `config.set` 의 쓰기 문과 같은 판정을 지나야 연다 — 커밋된 링크(파일 또는 `.pitwall` 폴더)로
-    // 프로젝트 밖 파일을 편집 창에 열어 사람 손으로 쓰기 문을 돌아가지 않게(19-v1-plan V1-21 리뷰 F1). 경로를 누가 넣었든 여기서,
-    // 링크를 풀기 전의 받은 경로로 본다(`normalize` 는 링크를 푼다).
-    let given = Path::new(&path);
-    if given.is_absolute()
-        && let Some(checkout) = pw_core::config::write::repository_checkout_of(given)
-    {
-        pw_core::config::write::check_repository_local(checkout, given).map_err(|e| {
-            format!("`{path}` is a link or resolves outside its project, so it is not opened: {e}")
-        })?;
-    }
-    let real = normalize(given).map_err(|_| format!("`{path}` is not an absolute path"))?;
+    let real =
+        normalize(Path::new(&path)).map_err(|_| format!("`{path}` is not an absolute path"))?;
     if path_kind_of(&real) != PathKind::File {
         return Err(format!("`{}` is not a file", real.display()));
     }
@@ -337,6 +327,32 @@ pub async fn open_file_window<R: Runtime>(
     windows::open_file(&app, &real, &open).map_err(|e| e.to_string())?;
     tracing::info!(file = %real.display(), "file window opened");
     Ok(())
+}
+
+/// 설정 창의 「파일로 열기」(19-v1-plan V1-21 리뷰): 창은 경로가 아니라 자리(`scope` · `projectId`)를 보내고, 열 파일은
+/// `config.set` 이 쓰는 자리와 같은 판정으로 여기서 정한다(`pw_core::config::values::settings_file` — 저장소 안 자리의 파일이
+/// 링크이거나 `.pitwall` 이 프로젝트 밖으로 풀리면 거절). 웹뷰가 경로를 바꿔 넣을 길이 없다. 사람이 고른 파일을 여는
+/// [`open_file_window`] 는 이 판정을 하지 않는다(웰컴 창의 「파일만 열기」 는 링크든 아니든 연다).
+#[tauri::command]
+pub async fn open_settings_file<R: Runtime>(
+    app: AppHandle<R>,
+    project_id: Option<String>,
+    scope: pw_core::config::keys::ConfigScope,
+) -> Result<(), String> {
+    let file = {
+        let launch = app.state::<Launch>();
+        let registry = launch
+            .registry
+            .clone()
+            .ok_or_else(|| "this app has no project registry".to_owned())?;
+        let paths = registry.paths().clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            pw_core::config::values::settings_file(&paths, &registry, project_id.as_deref(), scope)
+        })
+        .await
+        .map_err(|e| e.to_string())??
+    };
+    open_file_window(app, file.display().to_string(), None, None).await
 }
 
 /// 단일 파일 창의 「프로젝트로 열기」(M1-24). 부른 창의 파일(창을 만들 때 적은 것 — 웹뷰가 보낸 값이 아니다)을 `pitwall <파일>` 처럼
@@ -602,31 +618,59 @@ mod tests {
         assert_eq!(f.labels(), Vec::<String>::new());
     }
 
-    /// 저장소 `.pitwall/` 안의 링크(파일 또는 `.pitwall` 폴더가 프로젝트 밖으로)는 열지 않는다 — `config.set` 이 쓰지 않는 자리를 편집
-    /// 창으로 열지 못하게(V1-21 리뷰 F1). 링크 아닌 `.pitwall/project.toml` 은 연다.
+    /// 설정 창의 「파일로 열기」 는 자리를 받아 경로를 정한다: 저장소 프로젝트의 공유 파일이 프로젝트 밖으로 가는 링크면 · `.pitwall`
+    /// 폴더가 링크면 열지 않고, 보통 파일이면 연다(V1-21 리뷰).
     #[cfg(unix)]
     #[test]
-    fn a_linked_pitwall_file_does_not_open() {
+    fn the_settings_window_does_not_open_a_linked_project_file() {
+        use pw_core::config::keys::ConfigScope;
         let f = Fixture::new();
         let outside = f.dir("outside");
-        fs::write(outside.join("config.toml"), "schema = 1\n").unwrap();
-        let linked = f.dir("linked").join(".pitwall");
-        fs::create_dir_all(&linked).unwrap();
-        std::os::unix::fs::symlink(outside.join("config.toml"), linked.join("project.toml"))
-            .unwrap();
+        fs::write(outside.join("project.toml"), "schema = 1\n").unwrap();
+        let open = |id: &str, scope| {
+            tauri::async_runtime::block_on(open_settings_file(
+                f.app.handle().clone(),
+                Some(id.to_owned()),
+                scope,
+            ))
+        };
+        // 공유 파일 자체가 링크.
+        let linked = f.dir("linked");
+        fs::create_dir_all(linked.join(".pitwall")).unwrap();
+        std::os::unix::fs::symlink(
+            outside.join("project.toml"),
+            linked.join(".pitwall/project.toml"),
+        )
+        .unwrap();
+        let id = f.add(&linked);
+        assert!(open(&id, ConfigScope::Shared).is_err());
+        // `.pitwall` 폴더가 링크.
         let folder = f.dir("folder");
         std::os::unix::fs::symlink(&outside, folder.join(".pitwall")).unwrap();
-        for path in [
-            linked.join("project.toml"),
-            folder.join(".pitwall").join("config.toml"),
-        ] {
-            assert!(f.open_file_only(&path).is_err(), "{}", path.display());
-        }
+        let id = f.add(&folder);
+        assert!(open(&id, ConfigScope::Shared).is_err());
         assert_eq!(f.labels(), Vec::<String>::new());
-        let plain = f.dir("plain").join(".pitwall");
-        fs::create_dir_all(&plain).unwrap();
-        fs::write(plain.join("project.toml"), "schema = 1\n").unwrap();
-        f.open_file_only(&plain.join("project.toml")).unwrap();
+        // 보통 파일은 연다.
+        let plain = f.dir("plain");
+        fs::create_dir_all(plain.join(".pitwall")).unwrap();
+        fs::write(plain.join(".pitwall/project.toml"), "schema = 1\n").unwrap();
+        let id = f.add(&plain);
+        open(&id, ConfigScope::Shared).unwrap();
+        assert_eq!(f.labels().len(), 1);
+    }
+
+    /// 웰컴 창의 「파일만 열기」 는 사람이 고른 파일이라 `.pitwall` 안의 링크도 연다 — 링크 판정은 설정 창의 길에만 있다.
+    #[cfg(unix)]
+    #[test]
+    fn open_file_only_opens_a_linked_pitwall_file() {
+        let f = Fixture::new();
+        let outside = f.dir("outside");
+        fs::write(outside.join("project.toml"), "schema = 1\n").unwrap();
+        let linked = f.dir("linked").join(".pitwall");
+        fs::create_dir_all(&linked).unwrap();
+        std::os::unix::fs::symlink(outside.join("project.toml"), linked.join("project.toml"))
+            .unwrap();
+        f.open_file_only(&linked.join("project.toml")).unwrap();
         assert_eq!(f.labels().len(), 1);
     }
 

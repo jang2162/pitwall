@@ -225,15 +225,6 @@ fn refuse_link(path: &Path) -> Result<(), WriteError> {
 /// 개인 파일을 무시하게 하는 `.pitwall/.gitignore` 줄(03-architecture 「하이브리드 정책 (D9)」).
 pub const LOCAL_IGNORE: &str = "*.local.toml";
 
-/// `file` 이 저장소의 `.pitwall/` 아래면 그 체크아웃 루트(가장 가까운 `.pitwall` 마디의 부모) — 경로의 마디로만 본다(링크를 풀지
-/// 않는다). 아니면 `None`.
-pub fn repository_checkout_of(file: &Path) -> Option<&Path> {
-    file.ancestors()
-        .skip(1)
-        .find(|a| a.file_name().is_some_and(|n| n == super::PROJECT_DIR))
-        .and_then(Path::parent)
-}
-
 /// 저장소 안 `.pitwall/` 의 개인 파일 `file`(`<id>.local.toml`)을 쓰기 전에 부른다(15-m4-plan M4-17 리뷰 M1 · M2). `checkout` 은
 /// 그 `.pitwall/` 을 담는 체크아웃 루트(메인 체크아웃 또는 연결 워크트리)다.
 ///

@@ -1,6 +1,7 @@
 // 설정 창이 네이티브(Tauri)에 맡기는 것: 클립보드 쓰기, Shell 명령 설치, 설정 파일을 단일 파일 창으로 열기(설정 > MCP 의
 // 「파일로 열기」 — 16-m5-plan M5-15). 시험 · 브라우저에서는 이 인터페이스로 갈아 끼운다.
 
+import type { ConfigScope } from "@pitwall/rpc-client";
 import { invoke } from "@tauri-apps/api/core";
 
 import { tauriKeymapNative } from "../keymap/native";
@@ -15,11 +16,18 @@ export interface SettingsNative {
    * 조립하지 않는다(설정 > MCP 의 전역 settings.toml · 고른 프로젝트의 설정 파일). 시험에서는 없을 수 있다.
    */
   openFile?(path: string): Promise<void>;
+  /**
+   * 설정 창 표 기반 화면의 「파일로 열기」(명령 `open_settings_file`, src-tauri/src/launch.rs — V1-21 리뷰). 경로가 아니라 자리를
+   * 보내고, 열 파일은 Host 가 `config.set` 과 같은 자리 판정(저장소 안 링크는 거절)으로 정한다. 시험에서는 없을 수 있다.
+   */
+  openSettingsFile?(target: { scope: ConfigScope; projectId: string | null }): Promise<void>;
 }
 
 export const tauriSettingsNative: SettingsNative = {
   copyText: (text) => invoke<void>("write_clipboard", { text }),
   openFile: (path) => invoke<void>("open_file_window", { path, line: null, col: null }),
+  openSettingsFile: ({ scope, projectId }) =>
+    invoke<void>("open_settings_file", { scope, projectId }),
   ...(tauriKeymapNative.installShellCommand && {
     installShellCommand: tauriKeymapNative.installShellCommand,
   }),

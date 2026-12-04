@@ -30,10 +30,11 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     // 사람 입력 시각(src/remote-input.ts — 원격 셸의 열기 요청이 고를 Desktop, remote_open.rs).
     ("note_input", ALL),
     // 웰컴 창의 S1 · S2(src/welcome/native.ts)와 설정 창 「MCP」 의 「파일로 열기」(src/settings/native.ts — 전역 settings.toml ·
-    // 고른 프로젝트의 설정 파일, 16-m5-plan M5-15 · 표 기반 화면의 「파일로 열기」, V1-21). 「Host 가 준 경로만」 은 설정 창 화면의
-    // 약속이다 — 이 명령은 절대 경로의 파일인지와, 저장소 `.pitwall/` 안이면 `config.set` 과 같은 링크 판정(`check_repository_local`)을
-    // 본다(launch.rs).
+    // 고른 프로젝트의 설정 파일, 16-m5-plan M5-15). 「Host 가 준 경로만」 은 설정 창 화면의 약속이다 — 이 명령은 웰컴 창에서처럼
+    // 절대 경로의 파일인지만 본다(launch.rs).
     ("open_file_window", &[Welcome, Settings]),
+    // 설정 창 표 기반 화면의 「파일로 열기」(src/settings/native.ts — 경로가 아니라 자리를 보내고 경로는 Host 판정으로, V1-21 리뷰).
+    ("open_settings_file", &[Settings]),
     ("take_pending_find_project", &[Welcome]),
     ("path_kind", &[Welcome]),
     // 설정 창(src/settings/native.ts)과 프로젝트 창의 DB 결과 그리드 「다른 형식으로 복사」(src/db/grid/clipboard.ts).
@@ -128,7 +129,12 @@ mod tests {
         );
         assert_eq!(
             allowed_in("settings"),
-            common_and(&["write_clipboard", "mcp_approval_notify", "open_file_window"])
+            common_and(&[
+                "write_clipboard",
+                "mcp_approval_notify",
+                "open_file_window",
+                "open_settings_file"
+            ])
         );
         assert_eq!(
             allowed_in("project-ab12"),

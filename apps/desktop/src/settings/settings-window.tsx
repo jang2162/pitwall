@@ -5,7 +5,8 @@
 // - **프로젝트 탭**: 프로젝트를 고르고 쓸 레이어 — 공유(`.pitwall/project.toml`, 커밋된다) · 개인(`project.local.toml`, 개인 전용
 //   프로젝트면 `$CONFIG/projects/<slug>/project.toml`) — 를 고른다. 키는 표의 프로젝트 · 둘 다 범위 전부. 값 · 레이어는
 //   `config.values { projectId }`, 쓰기는 `config.set { scope: 고른 레이어, projectId }`.
-// - 「파일로 열기」 는 `config.values` 의 `targets`(Host 가 준 그 머신의 경로)만 연다 — 화면이 경로를 조립하지 않는다.
+// - 「파일로 열기」 는 경로가 아니라 자리(범위 · 프로젝트)를 `open_settings_file` 에 보낸다 — 열 파일은 Host 가 `config.set` 과 같은
+//   자리 판정(저장소 안 링크는 거절)으로 정한다. 보이는 경로는 `config.values` 의 `targets`.
 // - 판정(누가 · 어느 키를 · 어느 자리에)은 Host 의 `config.set` · `config.values` 가 한다(03 「설정 키 표」 · 05 「전송 방식」). 화면은
 //   거절의 까닭을 보일 뿐 막지 않는다.
 // - V1-23 · V1-30 은 아래 `GlobalSections` 에 절 자리 한 줄씩 더한다.
@@ -165,7 +166,7 @@ function GlobalKeys({ native, query }: { native: SettingsNative; query: string }
   );
   return (
     <section data-settings-keys="global" className="flex flex-col gap-2">
-      <OpenTarget values={values.data} scope="global" native={native} />
+      <OpenTarget values={values.data} scope="global" projectId={null} native={native} />
       <KeyTable keys={rows} values={values.data} target="global" projectId={null} query={query} />
     </section>
   );
@@ -238,7 +239,7 @@ function ProjectKeys({ native, query }: { native: SettingsNative; query: string 
       {projectId && !failure && (!keys.data || !view) && <span className={NOTE}>{S.loading}</span>}
       {projectId && keys.data && view && (
         <>
-          <OpenTarget values={view} scope={target} native={native} />
+          <OpenTarget values={view} scope={target} projectId={projectId} native={native} />
           <KeyTable
             keys={keys.data.filter((def) => inScope(def, "project"))}
             values={view}
@@ -256,10 +257,12 @@ function ProjectKeys({ native, query }: { native: SettingsNative; query: string 
 function OpenTarget({
   values,
   scope,
+  projectId,
   native,
 }: {
   values: ConfigValues;
   scope: ConfigScope;
+  projectId: string | null;
   native: SettingsNative;
 }) {
   const S = useSettingsStrings().keys;
@@ -279,14 +282,15 @@ function OpenTarget({
   return (
     <div data-target={scope} className="flex flex-wrap items-center gap-2">
       <span className={`${NOTE} break-all`}>{S.writesTo(path)}</span>
-      {target.exists && native.openFile ? (
+      {target.exists && native.openSettingsFile ? (
         <button
           type="button"
           className={BUTTON}
           title={path}
           onClick={() => {
             setFailed(false);
-            native.openFile!(path).catch(() => setFailed(true));
+            // 경로가 아니라 자리를 보낸다 — 열 파일은 Host 가 정한다(V1-21 리뷰).
+            native.openSettingsFile!({ scope, projectId }).catch(() => setFailed(true));
           }}
         >
           {S.openFile}

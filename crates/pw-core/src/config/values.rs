@@ -9,13 +9,13 @@
 //!   으로 적은 키는 `value: null` · `redacted: true` 로만 싣는다(`settings_get` 의 `[redacted]` 자리 글도 남기지 않는다).
 //! - 파일 경로는 그 머신의 경로 그대로다. 창은 사람이 「파일로 열기」 를 누를 때만 그 경로를 연다. 저장소 안 자리(공유 · 저장소
 //!   프로젝트의 개인)는 [`write::check_repository_local`](`config.set` 의 쓰기 문과 같은 함수)을 지나야 경로가 실린다 — 링크이거나
-//!   `.pitwall` 이 프로젝트 밖으로 풀리면 `link: true` 에 경로 없음(V1-21 리뷰 F1). 여는 쪽(데스크톱 `open_file_window`)도 같은
-//!   함수를 지난다.
+//!   `.pitwall` 이 프로젝트 밖으로 풀리면 `link: true` 에 경로 없음(V1-21 리뷰 F1). 설정 창의 「파일로 열기」 는
+//!   경로가 아니라 자리를 보내고 데스크톱 명령 `open_settings_file` 이 [`settings_file`](같은 [`locate`])로 경로를 정해 연다.
 //! - **전역만 읽는 부름은 설정 창만**이다. 프로젝트 읽기(`projectId`)는 그 프로젝트의 창도 하는데, 응답은 병합 결과라 전역 레이어의
 //!   값(비밀 제외)과 전역 `settings.toml` 의 경로 · `targets` 의 `global` 이 함께 실린다(V1-21 리뷰 R-b — 프로젝트 창은 `config.get`
 //!   으로 병합 값을 이미 본다).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use pw_rpc::{Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ use super::keys::{self, ConfigScope};
 use super::set::{Access, WritePolicy, caller_may, project_file};
 use super::tool::{SettingEntry, SettingsFileInfo, entries, read_layers};
 use super::{AppPaths, write};
-use crate::registry::{ConfigMode, Registry, RegistryError};
+use crate::registry::{ConfigMode, Project, Registry, RegistryError};
 
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
@@ -120,20 +120,15 @@ pub fn values(
                 .config_source(paths, &root)
                 .map_err(|e| RpcError::internal(e.to_string()))?;
             for scope in [ConfigScope::Shared, ConfigScope::Personal] {
-                if let Some(file) = project_file(&source, project.config_mode, scope) {
-                    let in_repository = project.config_mode == ConfigMode::Repository;
-                    let link =
-                        in_repository && write::check_repository_local(&root, &file).is_err();
-                    targets.push(if link {
-                        ConfigTarget {
-                            scope,
-                            path: None,
-                            exists: false,
-                            link: true,
-                        }
-                    } else {
-                        target(scope, &file)
-                    });
+                match locate(&source, &project, &root, scope) {
+                    None => {}
+                    Some(Located::Link) => targets.push(ConfigTarget {
+                        scope,
+                        path: None,
+                        exists: false,
+                        link: true,
+                    }),
+                    Some(Located::File(file)) => targets.push(target(scope, &file)),
                 }
             }
             read_layers(paths, Some((&project, &root)))?
@@ -155,6 +150,65 @@ pub fn values(
         files,
         targets,
     })
+}
+
+/// 프로젝트의 한 자리가 가리키는 파일.
+enum Located {
+    File(PathBuf),
+    /// 저장소 안 자리의 파일이 링크이거나 `.pitwall` 이 프로젝트 밖으로 풀린다([`write::check_repository_local`]).
+    Link,
+}
+
+/// 프로젝트 `scope` 자리의 파일 — `config.set` 이 쓰는 자리([`project_file`])에, 저장소 안이면 쓰기 문과 같은 링크 판정. 자리가
+/// 없으면(개인 전용 프로젝트의 공유) `None`. `config.values` 의 `targets` 와 설정 창의 「파일로 열기」([`settings_file`])가 함께 쓴다.
+fn locate(
+    source: &super::ConfigSource,
+    project: &Project,
+    root: &Path,
+    scope: ConfigScope,
+) -> Option<Located> {
+    let file = project_file(source, project.config_mode, scope)?;
+    let in_repository = project.config_mode == ConfigMode::Repository;
+    if in_repository && write::check_repository_local(root, &file).is_err() {
+        return Some(Located::Link);
+    }
+    Some(Located::File(file))
+}
+
+/// 설정 창의 「파일로 열기」 가 열 파일(V1-21 리뷰 — 창은 경로가 아니라 자리를 보내고 경로는 여기서 정한다, 웹뷰가 경로를 바꿔 넣을
+/// 길이 없게). 전역은 `$CONFIG/settings.toml`, 프로젝트는 [`locate`] — 링크면 · 자리가 없으면 · 파일이 아직 없으면 거절 글.
+pub fn settings_file(
+    paths: &AppPaths,
+    registry: &Registry,
+    project_id: Option<&str>,
+    scope: ConfigScope,
+) -> Result<PathBuf, String> {
+    let file = match (scope, project_id) {
+        (ConfigScope::Global, None) => paths.config.join(write::SETTINGS_FILE),
+        (ConfigScope::Global, Some(_)) => return Err("the global scope takes no project".into()),
+        (_, None) => return Err("a project scope needs a project".into()),
+        (_, Some(id)) => {
+            let project = registry.get(id).map_err(|e| e.to_string())?;
+            let root = project.root().to_path_buf();
+            let source = project
+                .config_source(paths, &root)
+                .map_err(|e| e.to_string())?;
+            match locate(&source, &project, &root, scope) {
+                None => return Err(format!("project `{id}` has no {scope:?} settings file")),
+                Some(Located::Link) => {
+                    return Err(format!(
+                        "the {scope:?} settings file of project `{id}` (or its .pitwall folder) is a link, \
+                         so it is not opened"
+                    ));
+                }
+                Some(Located::File(file)) => file,
+            }
+        }
+    };
+    if !file.is_file() {
+        return Err(format!("`{}` does not exist yet", file.display()));
+    }
+    Ok(file)
 }
 
 fn target(scope: ConfigScope, path: &Path) -> ConfigTarget {

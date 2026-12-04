@@ -201,7 +201,7 @@ const keymapNative: KeymapNative = {
 };
 
 let root: Root | undefined;
-let opened: string[] = [];
+let opened: unknown[] = [];
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 const table = (which: "global" | "project") =>
@@ -230,6 +230,9 @@ async function mount() {
             copyText: async () => {},
             openFile: async (path) => {
               opened.push(path);
+            },
+            openSettingsFile: async (target) => {
+              opened.push(target);
             },
           }}
         />
@@ -385,7 +388,8 @@ it("opens the file the host named", async () => {
   await click(
     [...table("global")!.querySelectorAll("button")].find((b) => b.textContent === T.openFile)!,
   );
-  expect(opened).toEqual(["/cfg/settings.toml"]);
+  // 경로가 아니라 자리를 보낸다 — 열 파일은 Host 가 정한다.
+  expect(opened).toEqual([{ scope: "global", projectId: null }]);
 });
 
 it("shows why the host refused", async () => {
