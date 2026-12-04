@@ -12500,8 +12500,13 @@ export type SyncConflict = {
 export type SyncFailReason = 
 /**  저장소 주소가 없거나 꺼져 있다. */
 "notConfigured" | 
-/**  저장소 주소가 허용 목록(https · ssh · scp 꼴)에 없다 — 설정 창에서 다시 정한다. */
+/**
+ *  저장소 주소가 허용 목록(https · ssh · scp 꼴)에 없다 — 설정 창에서 다시 정한다. git 설정의 주소 바꾸기
+ *  (`insteadOf`)로 허용 목록 밖이 된 것도 이것이다.
+ */
 "invalidAddress" | 
+/**  동기화 저장소(`$DATA/sync/repo/`)의 git 설정에 Pitwall 이 두지 않은 키가 있다 — 그 폴더를 지우고 다시 한다. */
+"unexpectedGitConfig" | 
 /**  다른 동기화가 도는 중이다. */
 "busy" | 
 /**  git 을 부르지 못했거나 git 이 실패했다(인증 · 네트워크 포함 — 원문은 `message`). */
