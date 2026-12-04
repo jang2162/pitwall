@@ -160,7 +160,7 @@ function ForwardControl({
           data-testid="run-port-forward-in-use"
           className="text-[10px] text-ui-accent"
         >
-          {T.forwardInUse(state.port)}
+          {state.recent ? T.forwardJustUsed(state.port) : T.forwardInUse(state.port)}
         </span>
         <input
           type="number"

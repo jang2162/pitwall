@@ -59,6 +59,7 @@ function why(
   const { error } = f.state;
   if (error.kind === "notLoopback") return T.notLoopback(f.localHost);
   if (error.kind === "portInUse") return T.portInUse(f.localPort);
+  if (error.kind === "portRecentlyUsed") return T.portJustUsed(f.localPort);
   return T.failed(error.message);
 }
 

@@ -66,6 +66,8 @@ run-port-forwarded = 포워딩함 — { $url } 열기
 run-port-forward-stop = 포워딩 멈추기
 # 이 컴퓨터에서 그 로컬 포트를 이미 쓴다. $port: 포트 번호
 run-port-forward-in-use = 이 컴퓨터에서 포트 { $port } 를 이미 쓰고 있다 — 다른 포트를 고른다
+# 이 컴퓨터의 포워딩이 방금 놓아 OS 가 아직 쥔 포트(끝난 연결의 TIME_WAIT). $port: 포트 번호
+run-port-forward-just-used = 포트 { $port } 는 이 컴퓨터의 포워딩이 방금 쓰던 것이라 아직 잡혀 있다 — 잠시(1분 안팎) 뒤 다시 하거나 다른 포트를 고른다
 # 다른 로컬 포트를 넣는 칸(비우면 빈 포트를 골라 준다)
 run-port-forward-other = 로컬 포트
 run-port-forward-other-hint = 이 컴퓨터의 빈 포트(비우면 골라 준다)
@@ -88,6 +90,8 @@ run-forwards-traffic = 연결 { $connections } · { $bytes }
 run-forwards-not-loopback = 열지 않음: 포워딩은 127.0.0.1 · ::1 에서만 듣는다(local_host 가 { $host })
 # $port: 로컬 포트
 run-forwards-port-in-use = 열지 않음: 로컬 포트 { $port } 를 이미 쓰고 있다
+# 설정 포워딩: 방금 끈 포워딩이 쓰던 포트라 아직 잡혀 있다. $port: 로컬 포트
+run-forwards-port-just-used = 열지 않음: 로컬 포트 { $port } 는 방금 끈 포워딩이 쓰던 것이라 아직 잡혀 있다 — 잠시(1분 안팎) 뒤 다시 붙으면 연다
 # $message: 오류(영어)
 run-forwards-failed = 열지 않음: { $message }
 # 상태바 항목. $count: 포워딩 수

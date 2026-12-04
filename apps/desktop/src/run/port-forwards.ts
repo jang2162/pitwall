@@ -20,8 +20,11 @@ const CONFLICT = -32004;
 export type RunForwardState =
   | { kind: "opening" }
   | { kind: "on"; forward: RemoteForward }
-  /** 이 컴퓨터에서 그 로컬 포트를 이미 누가 쓴다 — 다른 포트를 고른다. */
-  | { kind: "inUse"; port: number }
+  /**
+   * 이 컴퓨터에서 그 로컬 포트를 이미 누가 쓴다 — 다른 포트를 고른다. `recent` 면 이 컴퓨터의 포워딩이 방금 놓은 포트라 OS 가
+   * 아직 쥐고 있다(끝난 연결의 `TIME_WAIT` — 19-v1-plan V1-32) — 잠시 뒤 같은 포트로 다시 열 수 있다.
+   */
+  | { kind: "inUse"; port: number; recent: boolean }
   | { kind: "failed"; message: string };
 
 export interface RunForward {
@@ -83,9 +86,14 @@ export class PortForwards {
         if (abort.signal.aborted || this.aborts.get(key) !== abort) return;
         this.aborts.delete(key);
         const data =
-          e instanceof RpcCallError ? (e.data as { reason?: unknown; port?: unknown }) : null;
+          e instanceof RpcCallError
+            ? (e.data as { reason?: unknown; port?: unknown; recent?: unknown })
+            : null;
         if (e instanceof RpcCallError && e.code === CONFLICT && data?.reason === "portInUse")
-          this.set(key, { ...base, state: { kind: "inUse", port: Number(data.port) } });
+          this.set(key, {
+            ...base,
+            state: { kind: "inUse", port: Number(data.port), recent: data.recent === true },
+          });
         else {
           console.warn(LOG, "could not forward", target.remotePort, e);
           this.set(key, {

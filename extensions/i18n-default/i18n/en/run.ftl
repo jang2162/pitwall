@@ -65,6 +65,8 @@ run-port-forwarded = Forwarded — open { $url }
 run-port-forward-stop = Stop forwarding
 # The local port is taken on this computer. $port: port number
 run-port-forward-in-use = Port { $port } is already in use on this computer — choose another
+# The port was just released by a forward on this computer and the system still holds it (TIME_WAIT). $port: port number
+run-port-forward-just-used = Port { $port } was just used by a forward on this computer and is still held — try again in a minute or choose another
 # Number field for another local port (empty: let the system pick a free port)
 run-port-forward-other = Local port
 run-port-forward-other-hint = A free port on this computer (empty: pick one for me)
@@ -92,6 +94,8 @@ run-forwards-traffic = { $connections ->
 run-forwards-not-loopback = Not opened: forwards listen only on 127.0.0.1 or ::1 (local_host is { $host })
 # $port: the local port
 run-forwards-port-in-use = Not opened: local port { $port } is already in use
+# A configured forward: the port was just used by a forward that was turned off. $port: the local port
+run-forwards-port-just-used = Not opened: local port { $port } was just used by a forward that was turned off and is still held — it opens when you reconnect in a minute or so
 # $message: the error (English)
 run-forwards-failed = Not opened: { $message }
 # Status bar item. $count: number of forwards

@@ -29,10 +29,14 @@ import { act, endTest, it } from "../test-support/ended-test";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
+import { bundledTranslator } from "../i18n/testing";
 import { runTarget } from "./run-picker";
 import { resetWindowRunConfigs } from "./run-configs";
 import { windowForwards } from "./port-forwards";
 import { windowRuns } from "./run-tabs";
+import { runStrings } from "./strings";
+
+const KO_RUN = runStrings(bundledTranslator("ko"));
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -97,6 +101,8 @@ const fake = vi.hoisted(() => ({
   }[],
   /** 이 컴퓨터에서 이미 쓰이는 로컬 포트(`remote.forward.open` 이 `conflict` · `portInUse` 로 답한다). */
   inUse: new Set<number>(),
+  /** 이 컴퓨터의 포워딩이 방금 놓아 아직 잡힌 포트(V1-32 — `recent: true`). */
+  justUsed: new Set<number>(),
   /** `remote.forwards.list` 의 답(설정의 포워딩). */
   listed: [] as Record<string, unknown>[],
   /** 이 머신 Host 의 창 상태(`project.state.get` · `set` — 창을 다시 열 때 이어진다). */
@@ -280,6 +286,12 @@ vi.mock("../tauri-transport", async () => {
               return fail(-32004, `local port ${asked} is already in use on this computer`, {
                 reason: "portInUse",
                 port: asked,
+              });
+            if (fake.justUsed.has(asked))
+              return fail(-32004, `local port ${asked} was just used by a port forward`, {
+                reason: "portInUse",
+                port: asked,
+                recent: true,
               });
             const streamId = next++;
             fake.forwards.push({ conn, streamId, params, cancelled: false });
@@ -662,6 +674,7 @@ beforeEach(() => {
   fake.status = { state: "connected", machine: MINI };
   fake.forwards = [];
   fake.inUse = new Set();
+  fake.justUsed = new Set();
   fake.listed = [];
   fake.saved = undefined;
   fake.pulls = [];
@@ -1183,6 +1196,28 @@ it("shows a remote run's port as that machine's port and never opens it on this 
   await click(document.querySelector("[data-testid=run-port-forward-stop]"));
   await vi.waitFor(() => expect(fake.forwards[0]!.cancelled).toBe(true));
   expect(document.querySelector("[data-testid=run-port-forwarded]")).toBeNull();
+});
+
+it("says a port a forward here just released is still held, not that another program uses it", async () => {
+  fake.runs.get(MINI)!.push(RUN(MINI, "r1", null));
+  fake.justUsed.add(5173);
+  await mount();
+  await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await settle();
+  await vi.waitFor(() => expect(windowRuns().store.getState().tabs).toHaveLength(1));
+  const forward = await vi.waitFor(() => {
+    const b = document.querySelector<HTMLButtonElement>("[data-testid=run-port-forward]");
+    expect(b?.disabled).toBe(false);
+    return b!;
+  });
+  await click(forward);
+  const held = await vi.waitFor(() => {
+    const e = document.querySelector<HTMLElement>("[data-testid=run-port-forward-in-use]");
+    expect(e).not.toBeNull();
+    return e!;
+  });
+  expect(held.textContent).toBe(KO_RUN.port.forwardJustUsed(5173));
+  expect(held.textContent).not.toBe(KO_RUN.port.forwardInUse(5173));
 });
 
 it("shows a local port in use, forwards on the port the human picks and stops when the run ends", async () => {
