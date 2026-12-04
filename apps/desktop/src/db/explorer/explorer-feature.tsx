@@ -64,10 +64,16 @@ export function followExplorerEvents(
       model.configChanged(ids);
       void model.reloadList();
     },
+    // 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 다시 읽는다.
+    () => void model.resync(),
   );
-  const trust = client.subscribe({ topics: [PROJECT_CHANGED_TOPIC] }, (event) => {
-    if ((event.payload as { kind?: unknown } | null)?.kind === "trust") void model.reloadList();
-  });
+  const trust = client.subscribe(
+    { topics: [PROJECT_CHANGED_TOPIC] },
+    (event) => {
+      if ((event.payload as { kind?: unknown } | null)?.kind === "trust") void model.reloadList();
+    },
+    () => void model.reloadList(),
+  );
   for (const s of [opened, trust])
     s.catch((e: unknown) => console.warn("[db] cannot follow the explorer's events", e));
   return () => {

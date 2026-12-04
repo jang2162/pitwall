@@ -73,11 +73,18 @@ export function startMachineDocumentSync(
     const b: Bound = { client, projectId, watches: new Map(), disposed: false };
     bound.set(machine, b);
     client
-      .subscribe({ projectId, topics: [FS_CHANGED_TOPIC] }, (event) => {
-        if (b.disposed || event.topic !== FS_CHANGED_TOPIC) return;
-        const changed = qualifyChanged(machine, event.payload as unknown as FsChangedEvent);
-        void documents.changed(changed);
-      })
+      .subscribe(
+        { projectId, topics: [FS_CHANGED_TOPIC] },
+        (event) => {
+          if (b.disposed || event.topic !== FS_CHANGED_TOPIC) return;
+          const changed = qualifyChanged(machine, event.payload as unknown as FsChangedEvent);
+          void documents.changed(changed);
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 원격 링크의 틀 상한, 19-v1-plan V1-17): 그 머신의 문서를 다시 맞춘다.
+        () => {
+          if (!b.disposed) void documents.resync(belongs(machine));
+        },
+      )
       .then((subscription) => {
         b.unsubscribe = () => subscription.unsubscribe();
         if (b.disposed) void b.unsubscribe().catch(() => {});

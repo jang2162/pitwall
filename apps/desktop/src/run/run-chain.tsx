@@ -40,7 +40,11 @@ export function RunChainNotices({ client, projectId }: { client: RunClient; proj
       if (notice) latest.current.notify(notice);
     };
     void client
-      .subscribe({ projectId, topics: [TOPIC_CHAIN] }, onEvent)
+      .subscribe({ projectId, topics: [TOPIC_CHAIN] }, onEvent, () => {
+        // 사슬 소식 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17). 다시 읽을 목록이 없어 그 사실만 알린다.
+        if (!closed)
+          latest.current.notify({ level: "warning", title: latest.current.T.eventDropped });
+      })
       .then((s) => {
         unsubscribe = () => s.unsubscribe();
         if (closed) void s.unsubscribe().catch(() => {});

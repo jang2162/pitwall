@@ -44,6 +44,8 @@ run-exited-line =
     }
 # $bytes: 바이트 수
 run-dropped-line = [앞 출력 { $bytes } 바이트가 버려졌다]
+# 출력 한 조각이 다른 머신과의 링크 한도를 넘어 빠졌다(19-v1-plan V1-17)
+run-too-large-line = [출력 일부가 너무 커서 빠졌다]
 # $message: Host 가 알린 까닭
 run-attach-failed = [출력을 보이지 못했다: { $message }]
 
@@ -335,6 +337,8 @@ action-debug-evaluate = 식 평가
 ## 사슬(before · 복합 구성 — run-chain.tsx)
 run-chain-failed = { $config } 이(가) { $step } 에서 멈췄다 — 남은 것은 띄우지 않았다: { $message }
 run-chain-stopped = { $config } 을(를) { $step } 에서 멈췄다 — 남은 것은 띄우지 않았다
+# 사슬 소식 하나가 다른 머신과의 링크 한도를 넘어 빠졌다(19-v1-plan V1-17)
+run-chain-event-dropped = 실행 사슬 소식 하나가 너무 커서 빠졌다 — 실행 탭에서 상태를 본다
 
 ## .http 요청(19-v1-plan V1-26) — .http 파일의 ▶ 거터와 응답 패널.
 

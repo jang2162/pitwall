@@ -44,6 +44,8 @@ run-exited-line =
     }
 # $bytes: number of bytes
 run-dropped-line = [{ $bytes } bytes of earlier output were dropped]
+# A piece of output was over the link limit to the other machine and was left out (19-v1-plan V1-17)
+run-too-large-line = [part of the output was too large and was left out]
 # $message: the reason the Host reported
 run-attach-failed = [Could not show the output: { $message }]
 
@@ -346,6 +348,8 @@ action-debug-evaluate = Evaluate Expression
 ## 사슬(before · 복합 구성 — run-chain.tsx)
 run-chain-failed = { $config } stopped at { $step }; the rest did not start: { $message }
 run-chain-stopped = { $config } was stopped at { $step }; the rest did not start
+# A chain update was over the link limit to the other machine and was left out (19-v1-plan V1-17)
+run-chain-event-dropped = A run chain update was too large and was left out — see the run tab for its state
 
 ## .http requests (19-v1-plan V1-26) — the ▶ gutter and the response panel of a .http file.
 

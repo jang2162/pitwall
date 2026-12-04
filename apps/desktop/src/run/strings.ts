@@ -54,6 +54,7 @@ export function runStrings(t: Translate) {
     exitedLine: (exit: RunExit) =>
       t("run-exited-line", { code: exit.code ?? "none", signal: exit.signal ?? "?" }),
     droppedLine: (bytes: number) => t("run-dropped-line", { bytes }),
+    tooLargeLine: t("run-too-large-line"),
     attachFailed: (message: string) => t("run-attach-failed", { message }),
     /** 포트 칩(탭 머리 · 상태바 — 내용은 M6-08 의 포트를 받아 채운다, run-ports.tsx). */
     port: {
@@ -159,6 +160,8 @@ export function runStrings(t: Translate) {
       failed: (config: string, step: string, message: string) =>
         t("run-chain-failed", { config, step, message }),
       stopped: (config: string, step: string) => t("run-chain-stopped", { config, step }),
+      /** 사슬 소식 하나가 원격 링크의 틀 상한을 넘어 빠졌다(19-v1-plan V1-17). */
+      eventDropped: t("run-chain-event-dropped"),
     },
     /** 키맵 액션(M6-07 ② — run-actions.ts). */
     actions: {

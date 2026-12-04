@@ -214,3 +214,23 @@ describe("reconnecting", () => {
     expect(textOf(store, A).live.text.toString()).toBe("remote");
   });
 });
+
+describe("a dropped fs.changed", () => {
+  // 19-v1-plan V1-17: 원격 링크의 틀 상한을 넘은 `fs.changed` 는 `events.dropped` 로 바뀐다 — 창은 그 범위의 문서를 디스크와
+  // 다시 맞춘다(무엇이 바뀌었는지 모른다).
+  it("reconciles the open documents in its scope, and all of them without one", async () => {
+    const d = disk({ [A]: "remote", [B]: "local" });
+    const store = createDocumentStore(d.source);
+    await opened(store, A);
+    await opened(store, B);
+    d.set(A, "remote 2");
+    d.set(B, "local 2");
+
+    await store.resync(onMini);
+    expect(textOf(store, A).live.text.toString()).toBe("remote 2");
+    expect(textOf(store, B).live.text.toString()).toBe("local");
+
+    await store.resync();
+    expect(textOf(store, B).live.text.toString()).toBe("local 2");
+  });
+});

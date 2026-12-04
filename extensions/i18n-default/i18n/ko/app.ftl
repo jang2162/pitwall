@@ -473,6 +473,9 @@ checkout-add-failed = 체크아웃을 더하지 못했다: { $message }
 # 요청이나 응답이 링크 틀 상한을 넘어 그 요청만 실패했다(crates/pw-link mux.rs — M7-32). $size: 그 크기, $limit: 상한(둘 다 단위 포함)
 rpc-error-message-too-large = 이 요청이나 그 응답({ $size })이 다른 머신과의 링크 한도 { $limit } 를 넘어 이 요청만 실패했다. 범위를 좁혀(파일 수 · 범위) 다시 한다.
 
+# 원격 머신의 Host 알림 하나가 다른 머신과의 링크 한도를 넘어 빠졌다(19-v1-plan V1-17)
+notification-dropped-too-large = 다른 머신의 알림 하나가 너무 커서 빠졌다
+
 ## 설정 창 — 표 기반 화면(V1-21)
 settings-keys-tabs = 설정 범위
 settings-keys-tab-global = 전역

@@ -195,6 +195,11 @@ export interface DocumentStore {
   /** 창이 받은 `fs.changed`. 열린 문서에 닿으면 디스크와 맞춘다. 돌려준 약속은 맞추기가 끝나면 풀린다(시험). */
   changed(event: FsChangedEvent): Promise<void>;
   /**
+   * 그 범위의 `fs.changed` 하나를 받지 못했다(`events.dropped` — 원격 링크의 틀 상한을 넘는 이벤트, 19-v1-plan V1-17): 잡혀 있는
+   * 문서 중 `match` 에 드는 것(없으면 전부)을 디스크와 다시 맞춘다. 돌려준 약속은 맞추기가 끝나면 풀린다(시험).
+   */
+  resync(match?: DocumentMatch): Promise<void>;
+  /**
    * 텍스트 문서 `path` 의 바뀜을 문서마다 한 번 듣는다(`DocumentChange`). 지금 텍스트 문서면 곧바로 `reset` 을 한 번 부른다.
    * 문서를 다시 읽어도 · 닫았다 다시 열어도 해제할 때까지 이어 듣는다. 해제 함수를 돌려준다.
    */
@@ -710,6 +715,16 @@ export function createDocumentStore(source: DocumentSource): DocumentStore {
         if (listeners.size === 0 && changeListeners.get(path) === listeners)
           changeListeners.delete(path);
       };
+    },
+    async resync(match) {
+      const open = [...counts.keys()].filter((path) => !match || match(path, worktrees.get(path)));
+      await Promise.all(
+        open.map((path) =>
+          queue(path, () => reconcile(path, [])).catch((e: unknown) =>
+            console.warn("[editor] could not reconcile a document after a dropped event", path, e),
+          ),
+        ),
+      );
     },
     async changed(event) {
       const candidates = event.paths.filter(

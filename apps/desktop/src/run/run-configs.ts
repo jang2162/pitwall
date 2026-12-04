@@ -146,9 +146,16 @@ export class RunConfigs {
     let stopped = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     client
-      .subscribe({ projectId, topics: ["config.changed"] }, () => {
-        if (!stopped) void this.reload();
-      })
+      .subscribe(
+        { projectId, topics: ["config.changed"] },
+        () => {
+          if (!stopped) void this.reload();
+        },
+        // 받지 못한 바뀜도 같은 일 — 다시 읽는다(19-v1-plan V1-17).
+        () => {
+          if (!stopped) void this.reload();
+        },
+      )
       .then((s) => {
         unsubscribe = () => s.unsubscribe();
         if (stopped) void s.unsubscribe().catch(() => {});

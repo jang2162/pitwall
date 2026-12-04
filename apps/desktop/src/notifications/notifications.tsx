@@ -296,6 +296,9 @@ const LEVELS: readonly string[] = ["info", "warning", "error"] satisfies Notific
  * Host 범위와, `projectId` 가 있으면 그 프로젝트 범위의 Host 알림을 구독해 `show` 로 넘긴다. 구독이 실패하면 경고만 남긴다 — 그
  * 창에 Host 알림이 오지 않을 뿐이다. 돌려준 함수가 구독을 걷는다.
  */
+/** 받지 못한 Host 알림 대신 띄우는 문장의 Fluent id(app.ftl). */
+export const EVENT_DROPPED_MESSAGE = "notification-dropped-too-large";
+
 export function connectHostNotifications(
   client: RpcClient,
   projectId: string | null,
@@ -308,10 +311,14 @@ export function connectHostNotifications(
     if (typeof payload?.message !== "string") return;
     show({ ...payload, level: LEVELS.includes(payload.level) ? payload.level : "info" });
   };
+  // 알림 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17). 다시 읽을 목록이 없어 그 사실만 알린다.
+  const onDropped = () => {
+    if (!disposed) show({ level: "warning", message: EVENT_DROPPED_MESSAGE });
+  };
   const topics = [HOST_NOTIFICATION_TOPIC];
   const subscriptions = [
-    client.subscribe({ topics }, onEvent),
-    ...(projectId === null ? [] : [client.subscribe({ projectId, topics }, onEvent)]),
+    client.subscribe({ topics }, onEvent, onDropped),
+    ...(projectId === null ? [] : [client.subscribe({ projectId, topics }, onEvent, onDropped)]),
   ];
   for (const opened of subscriptions) {
     opened.catch((error: unknown) =>

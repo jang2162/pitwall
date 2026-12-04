@@ -86,7 +86,12 @@ export type LspCall = <K extends keyof UnaryMethods & string>(
 export interface LspServices {
   call: LspCall;
   /** 이 창의 프로젝트의 이벤트 `topics` 를 듣는다. 해제 함수를 돌려준다. */
-  subscribe(topics: readonly string[], listener: (event: EventMessage) => void): () => void;
+  subscribe(
+    topics: readonly string[],
+    listener: (event: EventMessage) => void,
+    /** 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17). 없으면 rpc-client 가 경고만 남긴다. */
+    onDropped?: () => void,
+  ): () => void;
   /** 링크를 외부 브라우저로 연다(`http(s)` · `mailto` 만 — 팝업이 고른다). 없으면 링크를 누를 수 없다. */
   openExternal?(url: string): void;
   /** 팝업 액션 줄의 접근성 이름(창의 언어). */

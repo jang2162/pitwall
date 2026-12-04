@@ -395,11 +395,18 @@ export function watchGitStatus(
       if (typeof document === "undefined" || document.visibilityState !== "hidden") open();
     }, RETRY_MS);
     following ??= client
-      .subscribe({ projectId, topics: ["fs.changed"] }, (event) => {
-        // 저장소가 없는 동안 작업 트리가 바뀌었다 — `git init` 뒤에 파일을 만들었을 수 있다.
-        const change = event.payload as unknown as FsChanged;
-        if (retry !== undefined && (change.worktree ?? undefined) === worktree) open();
-      })
+      .subscribe(
+        { projectId, topics: ["fs.changed"] },
+        (event) => {
+          // 저장소가 없는 동안 작업 트리가 바뀌었다 — `git init` 뒤에 파일을 만들었을 수 있다.
+          const change = event.payload as unknown as FsChanged;
+          if (retry !== undefined && (change.worktree ?? undefined) === worktree) open();
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 그것이 이 작업 트리였을 수 있다.
+        () => {
+          if (retry !== undefined) open();
+        },
+      )
       .catch((e: unknown) => {
         if (!stopped()) console.warn("[git] cannot follow fs.changed", errorText(e));
         return undefined;
@@ -440,6 +447,10 @@ export function watchGitStatus(
           const change = event.payload as unknown as GitStatusChanged;
           if ((change.worktree ?? undefined) !== worktree) return;
           request(change.paths);
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 상태를 통째로 다시 읽는다.
+        () => {
+          if (!stopped()) request(null);
         },
       );
       unsubscribe = () => subscription.unsubscribe();

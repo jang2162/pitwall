@@ -85,6 +85,16 @@ function fakeHost({
     unsubscribeCalls,
     cancels,
     subscriptions,
+    /** 그 토픽을 든 구독마다 `events.dropped` 를 보낸다(19-v1-plan V1-17 — 이벤트 하나가 링크 틀 상한을 넘었다). */
+    drop(topic: string) {
+      for (const [subscriptionId, sub] of subscriptions) {
+        if (!sub.topics.includes(topic)) continue;
+        send({
+          method: "events.dropped",
+          params: { subscriptionId, topic, reason: "messageTooLarge", bytes: 1, limit: 1 },
+        });
+      }
+    },
     /** `projectId` 가 `null` 이면 Host 범위 이벤트 — `projectId` 없이 연 구독만 받는다(pw-rpc EventHub 와 같은 규칙). */
     emit(projectId: string | null, topic: string, payload: unknown = null) {
       for (const [subscriptionId, sub] of subscriptions) {
@@ -186,6 +196,20 @@ describe("connectEventInvalidation", () => {
     await settle();
     expect(host.infoCalls).toHaveBeenCalledTimes(2);
     host.emit(null, "host.changed");
+    await vi.waitFor(() => expect(versionOf(observer)).toBe("0.0.3"));
+
+    invalidation.dispose();
+    unsubscribe();
+  });
+
+  it("refetches the queries of a topic whose event was dropped", async () => {
+    const { host, observer, unsubscribe } = setup();
+    await vi.waitFor(() => expect(versionOf(observer)).toBe("0.0.1"));
+    const invalidation = connectEventInvalidation(host.client, queryClient, "p1", [hostChanged]);
+    await invalidation.ready;
+    await vi.waitFor(() => expect(versionOf(observer)).toBe("0.0.2"));
+
+    host.drop("host.changed");
     await vi.waitFor(() => expect(versionOf(observer)).toBe("0.0.3"));
 
     invalidation.dispose();

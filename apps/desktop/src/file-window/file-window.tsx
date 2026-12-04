@@ -207,10 +207,17 @@ function useFileSync(workspace: EditorWorkspace, path: string) {
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     client
-      .subscribe({ projectId: fileEventScope(path), topics: [FS_CHANGED_TOPIC] }, (event) => {
-        if (!disposed && event.topic === FS_CHANGED_TOPIC)
-          void workspace.documents.changed(event.payload as unknown as FsChangedEvent);
-      })
+      .subscribe(
+        { projectId: fileEventScope(path), topics: [FS_CHANGED_TOPIC] },
+        (event) => {
+          if (!disposed && event.topic === FS_CHANGED_TOPIC)
+            void workspace.documents.changed(event.payload as unknown as FsChangedEvent);
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 문서를 디스크와 다시 맞춘다.
+        () => {
+          if (!disposed) void workspace.documents.resync();
+        },
+      )
       .then((subscription) => {
         unsubscribe = () => subscription.unsubscribe();
         if (disposed) void unsubscribe().catch(() => {});

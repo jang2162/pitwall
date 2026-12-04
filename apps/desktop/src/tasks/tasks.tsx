@@ -115,16 +115,24 @@ export function connectTasks(
       onFinished(payload);
     }
   };
+  const list = () =>
+    client.call("task.list", { projectId }).then((tasks) => {
+      if (!disposed) store.getState().listed(tasks);
+    });
+  // 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 목록을 다시 읽는다.
+  const onDropped = () => {
+    if (!disposed)
+      list().catch((error: unknown) => console.warn("[tasks] could not re-read the tasks", error));
+  };
   const subscriptions = [
-    client.subscribe({ topics: TASK_TOPICS }, onEvent),
-    ...(projectId === null ? [] : [client.subscribe({ projectId, topics: TASK_TOPICS }, onEvent)]),
+    client.subscribe({ topics: TASK_TOPICS }, onEvent, onDropped),
+    ...(projectId === null
+      ? []
+      : [client.subscribe({ projectId, topics: TASK_TOPICS }, onEvent, onDropped)]),
   ];
   // 구독이 열린 뒤에 읽는다 — 그 전에 읽으면 사이에 시작한 작업을 놓친다.
   Promise.all(subscriptions)
-    .then(() => client.call("task.list", { projectId }))
-    .then((tasks) => {
-      if (!disposed) store.getState().listed(tasks);
-    })
+    .then(list)
     .catch((error: unknown) => console.warn("[tasks] could not follow background tasks", error));
   return () => {
     disposed = true;

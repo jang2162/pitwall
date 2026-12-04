@@ -85,6 +85,8 @@ export interface RunDeps {
   linkHint?(url: string, differs: boolean): string;
   exitedLine(exit: RunExit): string;
   droppedLine(bytes: number): string;
+  /** 출력 한 조각이 링크 틀 상한을 넘어 빠졌다는 줄(19-v1-plan V1-17). */
+  tooLargeLine?: string;
   failedLine(message: string): string;
   log?(message: string): void;
   /** 사슬의 `sql` 단계 위험 확인에 답한다(다시 실행 — run-confirm.ts `withRunConfirms`). 없으면 그 확인은 오류로 끝난다. */
@@ -196,6 +198,7 @@ export class RunConsole {
         attached = true;
       },
       droppedLine: deps.droppedLine,
+      ...(deps.tooLargeLine !== undefined && { tooLargeLine: deps.tooLargeLine }),
       onRendered: () => this.levels.scan(),
       onExited: (exit) => {
         this.levels.flush();
@@ -394,8 +397,22 @@ export class RunTabs {
         this.upsert(event.payload as unknown as RunInfo, machine);
       }
     };
+    // 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 목록을 다시 읽는다.
+    const onDropped = () => {
+      if (closed) return;
+      client
+        .call("run.list", { projectId })
+        .then((list) => {
+          if (!closed) for (const run of list.runs) this.upsert(run, machine);
+        })
+        .catch((e: unknown) => console.warn("[run] could not re-read the runs", e));
+    };
     void client
-      .subscribe({ projectId, topics: [TOPIC_STARTED, TOPIC_EXITED, TOPIC_PORTS] }, onEvent)
+      .subscribe(
+        { projectId, topics: [TOPIC_STARTED, TOPIC_EXITED, TOPIC_PORTS] },
+        onEvent,
+        onDropped,
+      )
       .then((s) => {
         unsubscribe = () => s.unsubscribe();
         if (closed) void s.unsubscribe().catch(() => {});

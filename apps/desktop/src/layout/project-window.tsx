@@ -751,7 +751,8 @@ function useWindowEditor(
               },
               services: {
                 call: (method, params, options) => host().call(method, params, options),
-                subscribe: (topics, listener) => subscriptions!.subscribe(topics, listener),
+                subscribe: (topics, listener, onDropped) =>
+                  subscriptions!.subscribe(topics, listener, onDropped),
                 ...lspShared,
               },
             }
@@ -866,10 +867,17 @@ function useDocumentSync(workspace: EditorWorkspace, projectId: string | undefin
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     client
-      .subscribe({ projectId, topics: [FS_CHANGED_TOPIC] }, (event) => {
-        if (!disposed && event.topic === FS_CHANGED_TOPIC)
-          void workspace.documents.changed(event.payload as unknown as FsChangedEvent);
-      })
+      .subscribe(
+        { projectId, topics: [FS_CHANGED_TOPIC] },
+        (event) => {
+          if (!disposed && event.topic === FS_CHANGED_TOPIC)
+            void workspace.documents.changed(event.payload as unknown as FsChangedEvent);
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 열린 문서를 모두 디스크와 다시 맞춘다.
+        () => {
+          if (!disposed) void workspace.documents.resync();
+        },
+      )
       .then((subscription) => {
         unsubscribe = () => subscription.unsubscribe();
         if (disposed) void unsubscribe().catch(() => {});
@@ -903,9 +911,16 @@ function useLspStatus(workspace: EditorWorkspace, projectId: string | undefined)
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     client
-      .subscribe({ projectId, topics: [LSP_STATUS_TOPIC] }, (event) => {
-        if (!disposed && event.topic === LSP_STATUS_TOPIC) sessions.statusChanged();
-      })
+      .subscribe(
+        { projectId, topics: [LSP_STATUS_TOPIC] },
+        (event) => {
+          if (!disposed && event.topic === LSP_STATUS_TOPIC) sessions.statusChanged();
+        },
+        // 받지 못한 `lsp.status` 도 같은 일 — 열린 문서의 능력을 다시 묻는다(19-v1-plan V1-17).
+        () => {
+          if (!disposed) sessions.statusChanged();
+        },
+      )
       .then((subscription) => {
         unsubscribe = () => subscription.unsubscribe();
         if (disposed) void unsubscribe().catch(() => {});

@@ -61,7 +61,8 @@ export function machineLspRoutes(
     const services: LspServices = {
       ...shared,
       call: (method, params, options) => call((c) => c.call(method, params, options)),
-      subscribe: (topics, listener) => subscriptions.subscribe(topics, listener),
+      subscribe: (topics, listener, onDropped) =>
+        subscriptions.subscribe(topics, listener, onDropped),
       // 지금 연결에 묶는다(V1-05 — 편집을 고른 때의 연결을 끝까지). 그 뒤 그 머신의 연결이 바뀌면(새 링크 · 다른 프로젝트) 보내지
       // 않는다 — 기다렸다가 새 연결로 보내지 않는다.
       pin: () => {

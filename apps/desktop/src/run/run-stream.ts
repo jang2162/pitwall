@@ -7,8 +7,17 @@
 // - 흐름 제어 · 입력 묶기 · 크기는 터미널 세션(terminal-session.ts)과 같은 규칙이다: 그리지 않은 바이트가 `HIGH_WATER` 를 넘으면
 //   `LOW_WATER` 아래로 내려갈 때까지 스트림에서 꺼내지 않는다(Host 가 credit 을 기다린다), `run.input` 은 하나가 가는 동안 온 것을
 //   모아 순서대로, 크기는 마지막 것만.
+// - 출력 한 조각이 원격 링크의 틀 상한을 넘어 스트림이 `messageTooLarge` 로 끝나면(19-v1-plan V1-17 — 다시 읽을 것이 없다)
+//   「출력 일부가 너무 커서 빠졌다」 한 줄을 적고 받은 끝부터 한 번 다시 붙는다. 다시 붙어도 그러면 실패로 끝낸다.
 
-import type { RpcClient, RunAttachEvent, RunExit, RunInfo } from "@pitwall/rpc-client";
+import {
+  isMessageTooLarge,
+  RpcCallError,
+  type RpcClient,
+  type RunAttachEvent,
+  type RunExit,
+  type RunInfo,
+} from "@pitwall/rpc-client";
 
 import {
   decodeBase64,
@@ -32,6 +41,8 @@ export interface RunStreamOptions {
   onFailed?(message: string): void;
   /** 버려진 앞의 바이트 수를 알리는 줄(UI 언어). */
   droppedLine(bytes: number): string;
+  /** 출력 한 조각이 링크 틀 상한을 넘어 빠졌다는 줄(UI 언어 — 19-v1-plan V1-17). */
+  tooLargeLine?: string;
 }
 
 export class RunStream {
@@ -43,6 +54,8 @@ export class RunStream {
   private unrendered = 0;
   private drained: (() => void) | undefined;
   private ended = false;
+  /** 너무 큰 조각으로 끊겨 한 번 다시 붙었다. */
+  private reattached = false;
   /** 다음에 올 출력의 오프셋(받은 끝). */
   private offset: number;
   readonly finished: Promise<void>;
@@ -91,6 +104,16 @@ export class RunStream {
       }
     } catch (e) {
       if (this.controller.signal.aborted) return;
+      if (
+        e instanceof RpcCallError &&
+        isMessageTooLarge(e) &&
+        this.options.tooLargeLine &&
+        !this.reattached
+      ) {
+        this.reattached = true;
+        this.note(this.options.tooLargeLine);
+        return this.run();
+      }
       this.ended = true;
       this.options.onFailed?.(e instanceof Error ? e.message : String(e));
     }

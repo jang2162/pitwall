@@ -188,6 +188,25 @@ describe("RpcClient", () => {
     expect(seen).toEqual([1]);
   });
 
+  it("warns when a subscription without onDropped misses an event", async () => {
+    const { client, server } = setup();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const subscribing = client.subscribe({ projectId: "p", topics: ["t"] }, () => {});
+    await settle();
+    server.reply(1, { subscriptionId: 3 });
+    await subscribing;
+    server.notify("events.dropped", {
+      subscriptionId: 3,
+      topic: "t",
+      reason: "messageTooLarge",
+      bytes: 1,
+      limit: 1,
+    });
+    await settle();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it("rejects pending calls and ends streams on close", async () => {
     const { client, server } = setup();
     const call = client.call("fixture.wait");

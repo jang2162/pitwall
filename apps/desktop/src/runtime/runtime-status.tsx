@@ -55,9 +55,12 @@ function RuntimeStatusFor({ projectId }: { projectId: string }) {
   // 프로젝트 범위 이벤트는 창이 직접 구독한다(Host 연결은 프로젝트 id 없이 열려 쿼리 무효화 규칙이 프로젝트 범위를 받지 않는다).
   useEffect(() => {
     if (!client) return;
-    const opened = client.subscribe({ projectId, topics: ["runtime.changed"] }, () => {
-      void refetch();
-    });
+    const opened = client.subscribe(
+      { projectId, topics: ["runtime.changed"] },
+      () => void refetch(),
+      // 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 다시 읽는다.
+      () => void refetch(),
+    );
     // 구독이 열린 뒤 한 번 더 읽는다 — 그 전에 받은 응답은 사이의 변경을 놓쳤을 수 있다.
     opened.then(
       () => void refetch(),

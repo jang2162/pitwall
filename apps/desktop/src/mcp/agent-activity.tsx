@@ -196,9 +196,15 @@ function useLiveLog(
         queueMicrotask(flush);
       }
     };
+    // 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 보이는 줄을 다시 읽는다(안 보이면 보일 때).
+    const onDropped = () => {
+      if (disposed) return;
+      if (shownRef.current) log.refreshAll(visibleRef.current());
+      else missed.current = true;
+    };
     const scopes = [{ projectId, topics: [ACTIVITY_TOPIC] }, { topics: [ACTIVITY_TOPIC] }];
     const subscriptions = scopes.map((scope) =>
-      client.subscribe(scope, onEvent).then(
+      client.subscribe(scope, onEvent, onDropped).then(
         (s) => {
           if (disposed) void s.unsubscribe().catch(() => {});
           return s;

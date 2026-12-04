@@ -107,6 +107,7 @@ export function RunFeature({
       void openUrl(url).catch((e: unknown) => console.warn("[run] link not opened", e)),
     exitedLine: T.exitedLine,
     droppedLine: T.droppedLine,
+    tooLargeLine: T.tooLargeLine,
     failedLine: T.attachFailed,
     linkHint: terminalStrings.linkHint,
     log: (message) => console.info("[run]", message),

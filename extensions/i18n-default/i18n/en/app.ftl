@@ -476,6 +476,9 @@ checkout-add-failed = Could not add the checkout: { $message }
 # A request or answer over the link frame limit failed alone (crates/pw-link mux.rs — M7-32). $size: its size, $limit: the limit (both with units)
 rpc-error-message-too-large = This request or its answer ({ $size }) is over the { $limit } limit of the link to the other machine, so only this request failed. Narrow it (fewer files, a smaller range) and try again.
 
+# A host notification from the other machine was over the link limit and was left out (19-v1-plan V1-17)
+notification-dropped-too-large = A notification from the other machine was too large and was left out
+
 ## Settings window — table-based screen (V1-21)
 settings-keys-tabs = Settings scope
 settings-keys-tab-global = Global

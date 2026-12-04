@@ -402,7 +402,12 @@ export class RpcClient<U extends UnaryMap = UnaryMethods, S extends StreamMap = 
       }
       case PROTOCOL.EVENTS_DROPPED: {
         const dropped = message.params as EventsDropped;
-        this.subscriptions.get(dropped.subscriptionId)?.onDropped?.(dropped);
+        const subscription = this.subscriptions.get(dropped.subscriptionId);
+        if (!subscription) return;
+        if (subscription.onDropped) subscription.onDropped(dropped);
+        // 받을 곳이 없으면 조용히 버리지 않고 남긴다 — 그 구독은 이 이벤트를 놓쳤다.
+        else
+          console.warn("[rpc] an event was dropped for a subscription without onDropped", dropped);
       }
     }
   }

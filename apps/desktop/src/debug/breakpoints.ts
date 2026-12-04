@@ -136,22 +136,31 @@ export class Breakpoints {
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     void client
-      .subscribe({ projectId, topics: [TOPIC_BREAKPOINTS] }, (e: EventMessage) => {
-        if (!disposed && e.topic === TOPIC_BREAKPOINTS)
-          this.received(e.payload as unknown as DebugBreakpointsEvent);
-      })
+      .subscribe(
+        { projectId, topics: [TOPIC_BREAKPOINTS] },
+        (e: EventMessage) => {
+          if (!disposed && e.topic === TOPIC_BREAKPOINTS)
+            this.received(e.payload as unknown as DebugBreakpointsEvent);
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 저장된 목록을 다시 읽는다.
+        () => {
+          if (!disposed) list();
+        },
+      )
       .then((s) => (disposed ? void s.unsubscribe() : (unsubscribe = s.unsubscribe)))
       .catch((e: unknown) => console.warn("[debug] could not listen for breakpoints", e));
-    void client
-      .call("debug.breakpoints.list", { projectId })
-      .then((list) => {
-        if (disposed) return;
-        const saved: Record<string, Breakpoint[]> = {};
-        for (const f of list.files) saved[f.path] = f.breakpoints;
-        this.store.setState({ saved, problem: list.problem ?? null });
-        for (const [path, doc] of this.open) if (!doc.source.dirty()) this.rebuild(path, doc);
-      })
-      .catch((e: unknown) => console.warn("[debug] could not read the breakpoints", e));
+    const list = () =>
+      void client
+        .call("debug.breakpoints.list", { projectId })
+        .then((read) => {
+          if (disposed) return;
+          const saved: Record<string, Breakpoint[]> = {};
+          for (const f of read.files) saved[f.path] = f.breakpoints;
+          this.store.setState({ saved, problem: read.problem ?? null });
+          for (const [path, doc] of this.open) if (!doc.source.dirty()) this.rebuild(path, doc);
+        })
+        .catch((e: unknown) => console.warn("[debug] could not read the breakpoints", e));
+    list();
     return () => {
       disposed = true;
       // 연결이 함께 닫히는 중이면(다른 머신의 체크아웃에서 벗어남) 구독 해제는 실패한다 — 그 실패는 버린다.

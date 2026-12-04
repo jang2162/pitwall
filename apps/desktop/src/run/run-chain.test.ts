@@ -8,6 +8,7 @@ import { chainNotice } from "./run-chain";
 const T = {
   failed: (config: string, step: string, message: string) => `failed ${config} ${step} ${message}`,
   stopped: (config: string, step: string) => `stopped ${config} ${step}`,
+  eventDropped: "dropped",
 };
 
 const event = (state: RunChainEvent["state"], step: string | null): RunChainEvent => ({

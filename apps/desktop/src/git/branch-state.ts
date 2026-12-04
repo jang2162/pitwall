@@ -130,6 +130,8 @@ export function watchBranch(
           if ((change.worktree ?? undefined) !== worktree) return;
           void read();
         },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 다시 읽는다.
+        () => void read(),
       );
       unsubscribe = () => subscription.unsubscribe();
       if (stopped()) {

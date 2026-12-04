@@ -209,9 +209,24 @@ export class DebugSessions {
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     void client
-      .subscribe({ projectId, topics: [...DEBUG_TOPICS] }, (e) => {
-        if (!disposed) this.event(e, machine);
-      })
+      .subscribe(
+        { projectId, topics: [...DEBUG_TOPICS] },
+        (e) => {
+          if (!disposed) this.event(e, machine);
+        },
+        // 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 세션 목록을 다시 읽는다.
+        () => {
+          if (disposed) return;
+          client
+            .call("run.list", { projectId })
+            .then(({ runs }) => {
+              if (disposed) return;
+              for (const run of runs)
+                if (run.kind === "debug" && run.state !== "exited") this.add(run, "", machine);
+            })
+            .catch((e: unknown) => console.warn("[debug] could not re-read the debug sessions", e));
+        },
+      )
       .then(async (s) => {
         if (disposed) {
           void s.unsubscribe();
@@ -552,9 +567,16 @@ export class DebugSessions {
     const link: ElsewhereLink = { client, projectId, read };
     this.elsewhereLinks.set(machine, link);
     void client
-      .subscribe({ projectId, topics: [...ELSEWHERE_TOPICS] }, () => {
-        if (!disposed) void read();
-      })
+      .subscribe(
+        { projectId, topics: [...ELSEWHERE_TOPICS] },
+        () => {
+          if (!disposed) void read();
+        },
+        // 받지 못한 이벤트도 같은 일 — 다시 읽는다(19-v1-plan V1-17).
+        () => {
+          if (!disposed) void read();
+        },
+      )
       .then((s) => {
         if (disposed) void s.unsubscribe().catch(() => {});
         else unsubscribe = s.unsubscribe;

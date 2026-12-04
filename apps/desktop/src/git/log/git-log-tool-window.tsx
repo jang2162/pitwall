@@ -211,11 +211,18 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
     let stopped = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     void source.client
-      .subscribe({ projectId: source.projectId, topics: ["git.refsChanged"] }, (event) => {
-        const changed = event.payload as { worktree?: string | null } | null;
-        if (stopped || (changed?.worktree ?? undefined) !== source.worktree) return;
-        void model.load(source, queryRef.current);
-      })
+      .subscribe(
+        { projectId: source.projectId, topics: ["git.refsChanged"] },
+        (event) => {
+          const changed = event.payload as { worktree?: string | null } | null;
+          if (stopped || (changed?.worktree ?? undefined) !== source.worktree) return;
+          void model.load(source, queryRef.current);
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 같은 필터로 다시 받는다.
+        () => {
+          if (!stopped) void model.load(source, queryRef.current);
+        },
+      )
       .then(
         (s) => {
           unsubscribe = () => s.unsubscribe();

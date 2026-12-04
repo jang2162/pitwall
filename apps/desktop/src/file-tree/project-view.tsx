@@ -189,9 +189,16 @@ export function useProjectView({
     let disposed = false;
     let unsubscribe: (() => Promise<void>) | undefined;
     client
-      .subscribe({ projectId, topics: ["fs.changed"] }, (event) => {
-        if (!disposed) void model.applyChange(event.payload as unknown as FsChanged);
-      })
+      .subscribe(
+        { projectId, topics: ["fs.changed"] },
+        (event) => {
+          if (!disposed) void model.applyChange(event.payload as unknown as FsChanged);
+        },
+        // 바뀜 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 펼친 폴더를 다시 읽는다.
+        () => {
+          if (!disposed) void model.refresh();
+        },
+      )
       .then((subscription) => {
         unsubscribe = () => subscription.unsubscribe();
         if (disposed) void unsubscribe().catch(() => {});

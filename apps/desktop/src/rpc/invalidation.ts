@@ -8,8 +8,11 @@
 // 구독은 토픽 하나라도 호출자의 role 에 열려 있지 않으면 통째로 거절된다(pw_rpc 의 `events.subscribe`). 좁은 role 의 토픽(`[Owner]` 만
 // — 예: `mcp.activity`)은 규칙에 `group` 을 달아 따로 구독한다 — 그 구독이 거절돼도(readonly · mobile 연결) 다른 토픽은 받는다
 // (18-m7-plan M7-29, m7-02-review 권고 1).
+//
+// 구독이 이벤트 하나를 받지 못하면(`events.dropped` — 원격 링크의 틀 상한을 넘는 이벤트, 19-v1-plan V1-17) 그 토픽의 키를 통째로
+// 무효화한다 — 놓친 이벤트가 무엇을 바꿨는지 모르므로 다시 읽는다.
 
-import type { EventMessage, RpcClient, Subscription } from "@pitwall/rpc-client";
+import type { EventMessage, EventsDropped, RpcClient, Subscription } from "@pitwall/rpc-client";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 export interface InvalidationRule {
@@ -76,12 +79,17 @@ function subscribeGroup(
       invalidate(rule.narrow?.(event) ?? rule.keys);
     }
   };
+  // 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 그 토픽의 키를 통째로 무효화한다(모르면 묶음 전부).
+  const onDropped = ({ topic }: EventsDropped) => {
+    if (disposed) return;
+    for (const rule of rules) if (topic === null || rule.topic === topic) invalidate(rule.keys);
+  };
 
   const ready =
     topics.length === 0
       ? Promise.resolve()
       : client
-          .subscribe(projectId === null ? { topics } : { projectId, topics }, onEvent)
+          .subscribe(projectId === null ? { topics } : { projectId, topics }, onEvent, onDropped)
           .then((opened) => {
             subscription = opened;
             // 구독이 열리기 전에 dispose 됐으면 연 즉시 닫는다.

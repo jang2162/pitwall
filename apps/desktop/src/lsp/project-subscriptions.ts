@@ -10,6 +10,7 @@ export interface SubscribeClient {
   subscribe(
     params: SubscribeParams,
     listener: (event: EventMessage) => void,
+    onDropped?: () => void,
   ): Promise<Subscription>;
 }
 
@@ -18,7 +19,12 @@ export interface ProjectSubscriptions {
    * 다음 연결을 기다린다. */
   connect(client: SubscribeClient | undefined): void;
   /** 이 창의 프로젝트의 이벤트 `topics` 를 듣는다. 해제 함수를 돌려준다. */
-  subscribe(topics: readonly string[], listener: (event: EventMessage) => void): () => void;
+  subscribe(
+    topics: readonly string[],
+    listener: (event: EventMessage) => void,
+    /** 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17). 없으면 rpc-client 가 경고만 남긴다. */
+    onDropped?: () => void,
+  ): () => void;
 }
 
 function subscribeOn(
@@ -26,13 +32,21 @@ function subscribeOn(
   projectId: string,
   topics: readonly string[],
   listener: (event: EventMessage) => void,
+  onDropped: (() => void) | undefined,
 ): () => void {
   let closed = false;
   let subscription: Subscription | undefined;
   client
-    .subscribe({ projectId, topics: [...topics] }, (event) => {
-      if (!closed) listener(event);
-    })
+    .subscribe(
+      { projectId, topics: [...topics] },
+      (event) => {
+        if (!closed) listener(event);
+      },
+      onDropped &&
+        (() => {
+          if (!closed) onDropped();
+        }),
+    )
     .then((s) => {
       subscription = s;
       if (closed) void s.unsubscribe().catch(() => {});
@@ -54,11 +68,11 @@ export function projectSubscriptions(projectId: string): ProjectSubscriptions {
       client = next;
       for (const move of live) move(next);
     },
-    subscribe(topics, listener) {
+    subscribe(topics, listener, onDropped) {
       let detach: (() => void) | undefined;
       const move = (c: SubscribeClient | undefined) => {
         detach?.();
-        detach = c ? subscribeOn(c, projectId, topics, listener) : undefined;
+        detach = c ? subscribeOn(c, projectId, topics, listener, onDropped) : undefined;
       };
       live.add(move);
       move(client);

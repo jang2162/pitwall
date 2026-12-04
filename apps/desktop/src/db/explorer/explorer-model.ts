@@ -546,6 +546,15 @@ export class ExplorerModel {
     await Promise.all(reloads);
   }
 
+  /**
+   * 이벤트 하나를 받지 못했다(`events.dropped` — 19-v1-plan V1-17): 무엇이 바뀌었는지 모르므로 목록과, 상태를 아는 연결마다
+   * 펼친 노드를 다시 읽는다.
+   */
+  async resync(): Promise<void> {
+    await this.reloadList();
+    await Promise.all([...this.status.keys()].map((id) => this.schemaChanged(id)));
+  }
+
   /** `db.schemaChanged`: 그 연결의 펼친 노드만 다시 읽는다. */
   async schemaChanged(connectionId: string): Promise<void> {
     const root = this.connectionNode(connectionId).id;
