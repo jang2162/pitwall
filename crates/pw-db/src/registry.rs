@@ -1,6 +1,9 @@
 //! 드라이버 등록부. 코어는 이것으로만 드라이버를 고른다 — 드라이버 크레이트를 모르고 `DbDriver` trait 객체만 안다.
 //!
 //! Host 조립(`crates/pw-host/src/db.rs`)이 드라이버를 한 줄씩 넣는다(M3-06 ~ M3-09).
+//!
+//! 넣는 드라이버는 모두 [`pw_db_driver::redact::guard`] 로 감싼다 — 그 연결이 받은 비밀을 드라이버 오류 문장에서 가리는 한 자리다
+//! (19-v1-plan V1-19). 로컬 Desktop 과 원격 Relay 의 Host 가 이 등록부를 함께 쓴다.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -51,7 +54,7 @@ impl DriverRegistry {
         if self.drivers.contains_key(&id) {
             return Err(RegisterError::Duplicate(id));
         }
-        self.drivers.insert(id, driver);
+        self.drivers.insert(id, pw_db_driver::redact::guard(driver));
         Ok(())
     }
 

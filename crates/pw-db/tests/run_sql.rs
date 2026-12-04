@@ -871,3 +871,44 @@ async fn too_many_or_too_large_files_are_refused_before_starting() {
     let info = e.start(&mut w, "one", None).await.unwrap();
     e.finished(&info).await;
 }
+
+/// 19-v1-plan V1-19(로컬 길): 드라이버 오류 문장이 그 연결의 비밀번호를 되풀이해도 — 연결 실패의 RPC 오류든, 문장 실패의 콘솔
+/// 줄이든 — 비밀은 가려져 나온다(퍼센트 인코딩 꼴도). 가리기는 등록부가 감싼 드라이버 한 자리(`pw_db_driver::redact`)다.
+#[tokio::test]
+async fn a_driver_error_repeating_the_password_is_masked() {
+    const SECRET: &str = "PLANTED pw/v1-19";
+    let e = env();
+    e.f.write_db(
+        "pw.toml",
+        "schema = 1\nname = \"pw\"\ndriver = \"postgres\"\nhost = \"db.internal\"\nuser = \"app\"\npassword = { secret_ref = \"keychain\" }\n",
+    );
+    e.config("secretive", "pw", &["db/q.sql"], "all");
+    e.write("db/q.sql", "SELECT 1;\n");
+    let mut w = e.f.window();
+    w.set_password(&e.f.id, "pw", SECRET).await.unwrap();
+
+    e.pg.respond(
+        "SELECT 1",
+        FakeResponse::error(DbError::new(
+            DbErrorKind::Server,
+            format!("permission denied (tried {SECRET})"),
+        )),
+    );
+    let info = e.start(&mut w, "secretive", None).await.unwrap();
+    let console = e.finished(&info).await;
+    assert!(
+        console.contains("permission denied (tried ••••••)"),
+        "{console}"
+    );
+    assert!(!console.contains("PLANTED"), "{console}");
+
+    // 연결이 실패해도(오류가 비밀번호를 퍼센트 꼴로 되풀이) RPC 오류에 비밀이 없다.
+    e.pg.fail_connect(DbError::new(
+        DbErrorKind::Auth,
+        "password authentication failed (password=PLANTED%20pw%2Fv1-19)",
+    ));
+    let failed = e.start(&mut w, "secretive", None).await.unwrap_err();
+    let shown = format!("{failed:?}");
+    assert!(shown.contains("password=••••••"), "{shown}");
+    assert!(!shown.contains("PLANTED"), "{shown}");
+}

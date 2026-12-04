@@ -300,11 +300,19 @@ async fn a_window_sql_run_connects_with_the_desktops_secret_and_keeps_it_nowhere
     assert_eq!(desktop.seen().len(), 1);
     assert_eq!(e.pg.connect_specs().len(), 1);
 
-    // 비밀을 받은 뒤 드라이버가 실패해도 오류에 비밀이 없다.
-    e.pg.fail_connect(DbError::new(DbErrorKind::Connect, "connection refused"));
+    // 비밀을 받은 뒤 드라이버가 실패해도 오류에 비밀이 없다 — 드라이버 오류가 비밀번호를 되풀이해도 가린다(19-v1-plan V1-19 의
+    // 원격 길 — 로컬과 같은 자리 `pw_db_driver::redact`).
+    e.pg.fail_connect(DbError::new(
+        DbErrorKind::Auth,
+        format!("password authentication failed for password {PLANTED}"),
+    ));
     let failed = w.call("run.sql.start", start(&e, "dev")).await.unwrap_err();
     assert_eq!(desktop.seen().len(), 2);
     assert!(!format!("{failed:?}").contains(PLANTED), "{failed:?}");
+    assert!(
+        format!("{failed:?}").contains("password ••••••"),
+        "{failed:?}"
+    );
 
     // Relay 는 받은 비밀을 두지 않는다 — 키체인 자리 · 디스크 · 로그 어디에도.
     assert!(e.f.store.accounts().is_empty());

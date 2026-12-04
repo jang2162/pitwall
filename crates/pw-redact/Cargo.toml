@@ -1,0 +1,11 @@
+[package]
+name = "pw-redact"
+description = "Pitwall secret masking: replaces secret values (and their percent, JSON and base64 forms) in text with a mask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# `.http` 실행기(pw-http — V1-26)와 DB 드라이버 오류(pw-db-driver — V1-19)가 함께 쓴다. 의존은 JSON 이스케이프 꼴 하나뿐이다.
+[dependencies]
+serde_json = { workspace = true }

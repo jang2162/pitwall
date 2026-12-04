@@ -23,6 +23,7 @@ pub mod driver;
 pub mod fake;
 #[cfg(any(test, feature = "test-support"))]
 pub mod live;
+pub mod redact;
 pub mod tls;
 pub mod tunnel;
 

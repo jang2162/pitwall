@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 pw-core = { path = "../pw-core" }
 pw-ext = { path = "../pw-ext" }
+pw-redact = { path = "../pw-redact" }
 pw-rpc = { path = "../pw-rpc" }
 reqwest = { version = "0.13.5", default-features = false, features = [
   "rustls-no-provider",
