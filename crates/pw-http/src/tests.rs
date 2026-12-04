@@ -182,8 +182,12 @@ impl Fixture {
         (id, normalize(&root).unwrap())
     }
 
+    /// `rel` 은 `/` 로 가른다 — 돌려준 경로를 Host 가 내는 경로와 견주므로 Windows 에서도 그 OS 의 구분자로 잇는다
+    /// (`root.join("api/x")` 는 `\api/x` 가 되어 Host 의 `\api\x` 와 어긋났다, CI run 47308333863).
     fn write(&self, rel: &str, text: &str) -> PathBuf {
-        let path = self.root.join(rel);
+        let path = rel
+            .split('/')
+            .fold(self.root.clone(), |path, part| path.join(part));
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, text).unwrap();
         path
