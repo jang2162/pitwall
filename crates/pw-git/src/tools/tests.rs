@@ -765,7 +765,8 @@ async fn git_blame_answers_a_line_range() {
     assert_eq!((line.start_line, line.end_line), (2, 2));
     assert_eq!(line.subject, "main edit 2");
     assert_eq!(line.author_name, "Pitwall Test");
-    assert_eq!(line.source_path, "b.txt");
+    assert_eq!(line.source_path.as_deref(), Some("b.txt"));
+    assert!(!line.outside_project);
     let five = blame(4, 6).await.unwrap();
     let subjects: Vec<_> = five
         .ranges
@@ -1236,4 +1237,73 @@ async fn git_tools_stay_inside_a_subfolder_project() {
         .await
         .unwrap();
     assert_eq!(diff.files.len(), 1);
+}
+
+/// 하위 폴더 프로젝트의 `git_blame`: 폴더 밖에서 옮겨 온 줄은 밖의 옛 이름을 싣지 않고 `outsideProject` 만(19-v1-plan V1-35 판정).
+/// 폴더 안 이름은 그대로이고, 저장소 꼭대기 프로젝트는 옛 이름까지 그대로다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn git_blame_withholds_old_names_from_outside_the_project_folder() {
+    let r = TestRepo::with_commit();
+    r.write("app/keep.txt", "k\n");
+    r.commit_file(
+        "other/old.txt",
+        "one\ntwo\nthree\nfour\nfive\nsix\n",
+        "outside",
+    );
+    r.git(&["mv", "other/old.txt", "app/new.txt"]);
+    r.write("app/new.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n");
+    r.git(&["add", "-A"]);
+    r.commit_all("moved in");
+    let t = Tools::new("");
+    let sub = t.fx.project(&r.root().join("app"));
+    let top = t.fx.project(r.root());
+    let blame = |id: &str| {
+        let t = &t;
+        let id = id.to_owned();
+        async move {
+            t.call::<GitBlameToolResult>(
+                "git.tool.blame",
+                json!({"projectId": id, "path": "app/new.txt", "startLine": 1, "endLine": 7}),
+            )
+            .await
+            .unwrap()
+        }
+    };
+    let got = blame(&sub).await;
+    let ranges: Vec<_> = got
+        .ranges
+        .iter()
+        .map(|r| {
+            (
+                r.start_line,
+                r.end_line,
+                r.source_path.as_deref(),
+                r.outside_project,
+            )
+        })
+        .collect();
+    assert_eq!(
+        ranges,
+        [(1, 6, None, true), (7, 7, Some("app/new.txt"), false)]
+    );
+    let got = blame(&top).await;
+    let ranges: Vec<_> = got
+        .ranges
+        .iter()
+        .map(|r| {
+            (
+                r.start_line,
+                r.end_line,
+                r.source_path.as_deref(),
+                r.outside_project,
+            )
+        })
+        .collect();
+    assert_eq!(
+        ranges,
+        [
+            (1, 6, Some("other/old.txt"), false),
+            (7, 7, Some("app/new.txt"), false)
+        ]
+    );
 }

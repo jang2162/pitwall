@@ -5882,8 +5882,16 @@ export type GitBlameToolRange = {
 	endLine: number,
 	/**  The commit that last changed these lines. */
 	commit: string,
-	/**  Path in that commit (the old name if it was renamed). */
-	sourcePath: string,
+	/**
+	 *  Path in that commit (the old name if it was renamed). `null` when that name is outside the project folder
+	 *  (`outsideProject`).
+	 */
+	sourcePath: string | null,
+	/**
+	 *  The lines came from a file outside the project folder (the project is a subfolder of the repository), so its
+	 *  name is withheld.
+	 */
+	outsideProject: boolean,
 	/**  Author (with mailmap applied). */
 	authorName: string,
 	authorEmail: string,

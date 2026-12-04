@@ -3,7 +3,8 @@
 //! (신뢰한 프로젝트는 `git blame --incremental`, 미신뢰는 gix — 06-roadmap.md 「결정 기록」 D39)은 거기서 정한다.
 //!
 //! 프로젝트 루트가 저장소의 하위 폴더면 그 폴더 밖 파일은 거절한다(V1-35). 범위의 `sourcePath` 는 그 줄을 마지막으로 바꾼 커밋에서의
-//! 이름이라 폴더 밖에서 옮겨 온 파일이면 밖의 옛 이름일 수 있다 — 저장소 이력의 메타로 보고 거르지 않는다.
+//! 이름이라 폴더 밖에서 옮겨 온 파일이면 밖의 옛 이름일 수 있다 — 그 이름은 싣지 않고 `outsideProject` 표지만 둔다(폴더 밖의
+//! 파일 내용 · 경로는 내보내지 않는다는 같은 원칙).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -76,8 +77,12 @@ pub struct GitBlameToolRange {
     pub end_line: u32,
     /// The commit that last changed these lines.
     pub commit: String,
-    /// Path in that commit (the old name if it was renamed).
-    pub source_path: String,
+    /// Path in that commit (the old name if it was renamed). `null` when that name is outside the project folder
+    /// (`outsideProject`).
+    pub source_path: Option<String>,
+    /// The lines came from a file outside the project folder (the project is a subfolder of the repository), so its
+    /// name is withheld.
+    pub outside_project: bool,
     /// Author (with mailmap applied).
     pub author_name: String,
     pub author_email: String,
@@ -175,12 +180,17 @@ pub(crate) async fn call(
         .0
         .into_inner()
         .unwrap_or_else(PoisonError::into_inner);
-    clip(chunks, start, end)
+    clip(chunks, start, end, folder.as_deref())
 }
 
 /// 모은 청크를 `start ..= end` 로 자르고 줄 순서로 놓는다. 같은 커밋 · 같은 경로가 이어지면 한 범위로 합친다. 응답 예산에 드는
 /// 앞쪽만 싣는다.
-fn clip(chunks: Vec<BlameChunk>, start: u32, end: u32) -> Result<GitBlameToolResult, RpcError> {
+fn clip(
+    chunks: Vec<BlameChunk>,
+    start: u32,
+    end: u32,
+    folder: Option<&str>,
+) -> Result<GitBlameToolResult, RpcError> {
     let mut file = None;
     let mut commits: HashMap<String, BlameCommit> = HashMap::new();
     let mut ranges = Vec::new();
@@ -197,9 +207,12 @@ fn clip(chunks: Vec<BlameChunk>, start: u32, end: u32) -> Result<GitBlameToolRes
         if first > last {
             continue;
         }
+        let outside_project = folder.is_some_and(|f| !is_within(&r.source_path, f));
+        let source_path = (!outside_project).then_some(r.source_path);
         if let Some(prev) = out.last_mut()
             && prev.commit == r.commit
-            && prev.source_path == r.source_path
+            && prev.source_path == source_path
+            && prev.outside_project == outside_project
             && prev.end_line + 1 == first
         {
             prev.end_line = last;
@@ -212,7 +225,8 @@ fn clip(chunks: Vec<BlameChunk>, start: u32, end: u32) -> Result<GitBlameToolRes
             start_line: first,
             end_line: last,
             commit: r.commit,
-            source_path: r.source_path,
+            source_path,
+            outside_project,
             author_name: commit.author_name.clone(),
             author_email: commit.author_email.clone(),
             author_time: commit.author_time,

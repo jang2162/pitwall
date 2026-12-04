@@ -31664,9 +31664,16 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "outsideProject": {
+                "description": "The lines came from a file outside the project folder (the project is a subfolder of the repository), so its\nname is withheld.",
+                "type": "boolean"
+              },
               "sourcePath": {
-                "description": "Path in that commit (the old name if it was renamed).",
-                "type": "string"
+                "description": "Path in that commit (the old name if it was renamed). `null` when that name is outside the project folder\n(`outsideProject`).",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "startLine": {
                 "format": "uint32",
@@ -31683,6 +31690,7 @@
               "endLine",
               "commit",
               "sourcePath",
+              "outsideProject",
               "authorName",
               "authorEmail",
               "authorTime",
