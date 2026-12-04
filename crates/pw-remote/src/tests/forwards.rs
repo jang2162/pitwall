@@ -952,6 +952,20 @@ async fn a_port_left_in_time_wait_is_told_as_just_used() {
     assert_eq!(err, ForwardOpenError::PortRecentlyUsed(port));
     assert!(err.to_string().contains("try again in a moment"), "{err}");
 
+    // V1-32 리뷰 R5: 그 사이 다른 프로그램이 그 포트로 들으면(`SO_REUSEADDR` 를 켠 듣기는 `TIME_WAIT` 위에도 묶인다) 「방금 쓰던
+    // 포트」 가 아니라 「쓰는 중」 이다.
+    {
+        let other = TcpListener::bind(("127.0.0.1", port)).await.unwrap();
+        let err = s
+            .remote
+            .open_forward("mini", server, Some(port))
+            .await
+            .err()
+            .expect("covered a port another program listens on");
+        assert_eq!(err, ForwardOpenError::PortInUse(port));
+        drop(other);
+    }
+
     *lock(&s.fake.port_forwards) = vec![ForwardSetting {
         local_port: port,
         remote_port: server,

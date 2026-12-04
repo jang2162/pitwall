@@ -214,13 +214,14 @@ impl RemoteHosts {
         let addr = forward::local_addr(None, local_port.unwrap_or(remote_port))
             .map_err(|e| ForwardOpenError::Bind(e.to_string()))?;
         self.closed(name).await;
-        let listener = forward::bind(addr).await.map_err(|e| match e {
-            ForwardError::PortInUse(port) if self.recently_released(port) => {
-                ForwardOpenError::PortRecentlyUsed(port)
+        let listener = match forward::bind(addr).await {
+            Ok(listener) => listener,
+            Err(ForwardError::PortInUse(port)) if self.just_ours(port).await => {
+                return Err(ForwardOpenError::PortRecentlyUsed(port));
             }
-            ForwardError::PortInUse(port) => ForwardOpenError::PortInUse(port),
-            other => ForwardOpenError::Bind(other.to_string()),
-        })?;
+            Err(ForwardError::PortInUse(port)) => return Err(ForwardOpenError::PortInUse(port)),
+            Err(other) => return Err(ForwardOpenError::Bind(other.to_string())),
+        };
         let local = listener
             .local_addr()
             .map_err(|e| ForwardOpenError::Bind(e.to_string()))?;
@@ -456,6 +457,10 @@ impl RemoteHosts {
                 Ok(addr) => forward::bind(addr).await,
                 Err(e) => Err(e),
             };
+            let just_ours = match &bound {
+                Err(ForwardError::PortInUse(port)) => self.just_ours(*port).await,
+                _ => false,
+            };
             let meter = Arc::new(Meter::default());
             let (state, task, local_port) = match bound {
                 Ok(listener) => {
@@ -470,7 +475,7 @@ impl RemoteHosts {
                         ForwardError::NotLoopback(_) => {
                             (RemoteForwardFailureKind::NotLoopback, e.to_string())
                         }
-                        ForwardError::PortInUse(port) if self.recently_released(port) => (
+                        ForwardError::PortInUse(port) if just_ours => (
                             RemoteForwardFailureKind::PortRecentlyUsed,
                             recently_used(port),
                         ),
@@ -639,12 +644,15 @@ impl RemoteHosts {
         Listening { task, stop }
     }
 
-    /// `port` 를 이 컴퓨터의 끈 포워딩이 [`RECENTLY_RELEASED`] 안에 놓았는가.
-    fn recently_released(&self, port: u16) -> bool {
-        lock(&self.closing())
+    /// 묶지 못한 `port` 가 「방금 이 포워딩이 쓰던 포트」 인가: 이 컴퓨터의 끈 포워딩이 [`RECENTLY_RELEASED`] 안에 놓았고(기억),
+    /// 지금 그 포트로 듣는 것이 없다(남은 것은 끝난 연결의 `TIME_WAIT` 뿐). 그 사이 다른 프로그램이 그 포트를 잡았으면 「쓰는 중」
+    /// 이다(V1-32 리뷰 R5).
+    async fn just_ours(&self, port: u16) -> bool {
+        let remembered = lock(&self.closing())
             .released
             .get(&port)
-            .is_some_and(|at| at.elapsed() < RECENTLY_RELEASED)
+            .is_some_and(|at| at.elapsed() < RECENTLY_RELEASED);
+        remembered && !listened(port).await
     }
 
     /// 버린 듣기 태스크를 넘길 곳.
@@ -710,6 +718,25 @@ impl Drop for Reset {
             let _ = socket.set_linger(Some(Duration::ZERO));
         }
     }
+}
+
+/// 이 컴퓨터의 루프백(`127.0.0.1` · `::1`)에서 `port` 로 듣는 것이 있는가 — 붙어 보면 안다(곧 닫는다). 답이 없으면(시한) 없다고 본다.
+async fn listened(port: u16) -> bool {
+    const PROBE: Duration = Duration::from_millis(500);
+    for ip in [
+        std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+    ] {
+        if let Ok(Ok(_)) = tokio::time::timeout(
+            PROBE,
+            TcpStream::connect(std::net::SocketAddr::new(ip, port)),
+        )
+        .await
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn recently_used(port: u16) -> String {
