@@ -7488,6 +7488,8 @@ export type HttpEnvironments = {
 	 *  가린다.
 	 */
 	shortSecrets: string[],
+	/**  있지만 링크가 프로젝트(그 체크아웃) 밖을 가리켜 읽지 않은 환경 파일(프로젝트 루트 기준 상대 경로) — 화면이 알린다. */
+	skippedLinks: string[],
 };
 
 export type HttpEnvironmentsParams = {

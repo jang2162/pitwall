@@ -237,6 +237,7 @@ export function runStrings(t: Translate) {
       resolveFailed: (message: string, machine: string) =>
         t("http-resolve-failed", { message, machine }),
       shortSecrets: (names: string) => t("http-short-secrets", { names }),
+      skippedLinks: (names: string) => t("http-skipped-links", { names }),
       environment: t("http-environment"),
       noEnvironment: t("http-no-environment"),
       insecure: t("http-insecure"),

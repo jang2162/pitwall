@@ -352,6 +352,7 @@ http-redirect-cross-origin-body = Stopped: the redirect asks to send the request
 http-redirect-downgrade = Stopped: the redirect goes from https to http — not sent
 http-resolve-failed = Cannot tell where this request goes: { $message } — it would be sent from { $machine }
 http-short-secrets = Short private values are not masked in responses: { $names }
+http-skipped-links = Not read — a link pointing outside the project: { $names }
 http-sends-from = Sent from { $machine }
 http-environment = Environment
 http-no-environment = (none)

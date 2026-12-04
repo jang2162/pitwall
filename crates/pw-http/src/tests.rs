@@ -1328,6 +1328,23 @@ async fn links_out_of_the_project_are_not_read() {
         (r["sharedFile"].clone(), r["privateFile"].clone()),
         (Value::Null, Value::Null)
     );
+    // 읽지 않은 것은 이름(루트 기준 상대 경로)으로 알린다 — 밖의 절대 경로는 싣지 않는다.
+    assert_eq!(
+        r["skippedLinks"],
+        json!([
+            "sub/http-client.env.json",
+            "sub/http-client.private.env.json"
+        ])
+    );
+    assert!(!r.to_string().contains("leakdir"), "{r}");
+    // 안쪽 파일은 알리지 않는다.
+    let plain = c
+        .ok(
+            "http.environments",
+            json!({ "projectId": f.project, "path": f.write("x.http", "GET http://x\n").display().to_string() }),
+        )
+        .await;
+    assert_eq!(plain["skippedLinks"], json!([]));
 
     // `.http` 파일 링크 · 밖을 가리키는 폴더 링크.
     symlink(outside.join("o.http"), f.root.join("o.http")).unwrap();

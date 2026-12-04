@@ -341,6 +341,7 @@ http-redirect-cross-origin-body = 멈춤: 다른 호스트로 본문을 다시 �
 http-redirect-downgrade = 멈춤: https 에서 http 로 내려가는 리다이렉트 — 보내지 않음
 http-resolve-failed = 이 요청이 갈 곳을 풀지 못했습니다: { $message } — 보내면 { $machine }에서 보냅니다
 http-short-secrets = 짧은 개인 값은 응답에서 가려지지 않습니다: { $names }
+http-skipped-links = 프로젝트 밖을 가리키는 링크라 읽지 않음: { $names }
 http-sends-from = { $machine }에서 보냄
 http-environment = 환경
 http-no-environment = (없음)

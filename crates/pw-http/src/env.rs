@@ -27,6 +27,9 @@ pub const MAX_ENV_FILE_BYTES: u64 = 1024 * 1024;
 pub struct EnvFiles {
     pub shared: Option<PathBuf>,
     pub private: Option<PathBuf>,
+    /// 있지만 링크가 루트 밖을 가리켜 읽지 않은 환경 파일 — 루트 기준 상대 경로(사람에게 보일 이름, 절대 경로는 싣지 않는다).
+    /// 가까운 것부터. 화면이 「프로젝트 밖을 가리키는 링크라 읽지 않음」 을 보인다.
+    pub skipped: Vec<String>,
 }
 
 /// `file` 의 폴더에서 `root` 까지 올라가며 두 파일을 찾는다. `file` 은 `root` 안이어야 한다(부르는 쪽이 본다).
@@ -34,11 +37,19 @@ pub fn find(file: &Path, root: &Path) -> EnvFiles {
     let mut out = EnvFiles::default();
     let mut dir = file.parent();
     while let Some(d) = dir {
-        if out.shared.is_none() {
-            out.shared = inside(&d.join(SHARED_FILE), root);
-        }
-        if out.private.is_none() {
-            out.private = inside(&d.join(PRIVATE_FILE), root);
+        for (slot, name) in [
+            (&mut out.shared, SHARED_FILE),
+            (&mut out.private, PRIVATE_FILE),
+        ] {
+            if slot.is_some() {
+                continue;
+            }
+            let candidate = d.join(name);
+            *slot = inside(&candidate, root);
+            if slot.is_none() && candidate.is_file() {
+                let shown = candidate.strip_prefix(root).unwrap_or(Path::new(name));
+                out.skipped.push(shown.to_string_lossy().replace('\\', "/"));
+            }
         }
         if d == root || !d.starts_with(root) {
             break;

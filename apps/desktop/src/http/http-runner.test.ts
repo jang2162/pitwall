@@ -34,6 +34,7 @@ const STRINGS: HttpStrings = {
   },
   resolveFailed: (msg, m) => `cannot resolve: ${msg} — from ${m}`,
   shortSecrets: (names) => `short: ${names}`,
+  skippedLinks: (names) => `not read: ${names}`,
   environment: "Environment",
   noEnvironment: "(none)",
   insecure: "Skip TLS",
@@ -92,6 +93,7 @@ const ENVS: HttpEnvironments = {
   sharedFile: null,
   privateFile: "/p/x",
   shortSecrets: ["pin"],
+  skippedLinks: [],
 };
 
 function fakeHost(reply: () => HttpResponse = () => response()) {
@@ -267,6 +269,24 @@ describe("where a request goes (V1-26 review F1 · B1)", () => {
     await settle();
     expect(mark.title).toBe("cannot resolve: variable `nope` is not defined — from Dev Box");
     expect(mark.getAttribute("aria-label")).toBe(mark.title);
+  });
+
+  it("says which environment files were not read because their link points outside the project", async () => {
+    const { host } = fakeHost();
+    host.environments = () =>
+      Promise.resolve({ ...ENVS, skippedLinks: ["sub/http-client.env.json", "evil\u202e.json"] });
+    const view = open(host);
+    await settle();
+    const line = view.dom.querySelector<HTMLElement>("[data-http-skipped-links]")!;
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toBe("not read: sub/http-client.env.json, evil⟨U+202E⟩.json");
+  });
+
+  it("shows no link line when every environment file was read", async () => {
+    const { host } = fakeHost();
+    const view = open(host);
+    await settle();
+    expect(view.dom.querySelector<HTMLElement>("[data-http-skipped-links]")!.hidden).toBe(true);
   });
 
   it("warns which short private values stay unmasked in responses", async () => {

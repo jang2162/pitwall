@@ -34,6 +34,8 @@ export interface HttpStrings {
   resolveFailed: (message: string, machine: string) => string;
   /** 짧아서 응답에서 가려지지 않는 개인 값의 이름(쉼표로 이은 글). */
   shortSecrets: (names: string) => string;
+  /** 링크가 프로젝트 밖이라 읽지 않은 환경 파일(이름을 쉼표로 이은 글). */
+  skippedLinks: (names: string) => string;
   environment: string;
   noEnvironment: string;
   insecure: string;
@@ -169,6 +171,7 @@ class HttpPanel implements Panel {
   private readonly select: HTMLSelectElement;
   private readonly insecure: HTMLInputElement;
   private readonly hint: HTMLElement;
+  private readonly skipped: HTMLElement;
   private tab: "body" | "headers" = "body";
   private shown: Shown = { kind: "idle" };
   private seq = 0;
@@ -195,9 +198,11 @@ class HttpPanel implements Panel {
     insecureLabel.append(this.insecure, ` ${T.insecure}`);
     this.hint = el("span", { "data-http-private-hint": "", class: "pw-http-hint" });
     this.hint.hidden = true;
+    this.skipped = el("div", { "data-http-skipped-links": "", class: "pw-http-warning" });
+    this.skipped.hidden = true;
     bar.append(envLabel, insecureLabel, this.hint);
     this.result = el("div", { class: "pw-http-result", "data-http-result": "", role: "status" });
-    this.dom.append(bar, this.result);
+    this.dom.append(bar, this.skipped, this.result);
     this.render();
     controllers.set(view, this);
     void host.environments(path, worktree).then(
@@ -211,6 +216,14 @@ class HttpPanel implements Panel {
         if (hints.length > 0) {
           this.hint.hidden = false;
           this.hint.textContent = hints.join(" · ");
+        }
+        // 링크가 프로젝트 밖이라 읽지 않은 환경 파일 — 말없이 위 폴더의 파일로 넘어가지 않게 한 줄로 알린다(이름은 저장소의 글이라
+        // 승인 다이얼로그와 같은 거르기).
+        if (envs.skippedLinks.length > 0) {
+          this.skipped.hidden = false;
+          this.skipped.textContent = T.skippedLinks(
+            envs.skippedLinks.map((name) => agentLine(name, 200)).join(", "),
+          );
         }
       },
       (e: unknown) => console.warn("[http] environments not read", e),

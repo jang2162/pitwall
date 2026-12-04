@@ -88,6 +88,8 @@ pub struct HttpEnvironments {
     /// 개인 파일의 값 가운데 짧아서(6글자 미만) 응답 · 오류에서 가려지지 않는 변수의 이름 — 화면이 경고한다. 보낸 URL 의 그 자리는
     /// 가린다.
     pub short_secrets: Vec<String>,
+    /// 있지만 링크가 프로젝트(그 체크아웃) 밖을 가리켜 읽지 않은 환경 파일(프로젝트 루트 기준 상대 경로) — 화면이 알린다.
+    pub skipped_links: Vec<String>,
 }
 
 #[derive(
@@ -256,6 +258,7 @@ impl Http {
             shared_file: show(&files.shared),
             private_file: show(&files.private),
             short_secrets: set.short_private(),
+            skipped_links: files.skipped.clone(),
         })
     }
 
