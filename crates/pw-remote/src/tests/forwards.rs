@@ -969,3 +969,50 @@ async fn a_port_left_in_time_wait_is_told_as_just_used() {
         list[0]
     );
 }
+
+/// 받은 것을 다 읽은 뒤(클라이언트가 쓰기를 닫은 뒤) 큰 답을 쓰고 먼저 닫는 「원격」.
+async fn big_answer_server(bytes: usize) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut request = Vec::new();
+                if socket.read_to_end(&mut request).await.is_ok() {
+                    let _ = socket.write_all(&vec![b'x'; bytes]).await;
+                }
+            });
+        }
+    });
+    port
+}
+
+/// V1-32 리뷰 F1: 제 길로 끝난 포워딩 연결은 RST 가 아니라 보통으로 닫힌다 — 이쪽이 다 넘긴 뒤 연결 태스크가 끝나도(클라이언트가
+/// 아직 읽지 않았어도) 클라이언트는 답을 모두 받고 EOF 를 본다. RST(`SO_LINGER = 0`)로 닫으면 커널 버퍼의 바이트를 버린다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_forwarded_connection_that_ends_on_its_own_closes_without_losing_bytes() {
+    const ANSWER: usize = 192 * 1024;
+    let s = setup();
+    let server = big_answer_server(ANSWER).await;
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let forward = s
+        .remote
+        .open_forward("mini", server, Some(0))
+        .await
+        .unwrap();
+    let port = forward.watch.borrow().clone().unwrap().local_port;
+
+    let mut client = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    client.write_all(b"ask").await.unwrap();
+    client.shutdown().await.unwrap();
+    // 연결 태스크가 끝날 때까지(가짜 포워더는 끝날 때 바이트를 센다) 읽지 않는다 — 답은 커널 버퍼에 남아 있다.
+    forwards_until(&s.remote, |f| f.iter().any(|f| f.bytes > 0)).await;
+    let mut got = Vec::new();
+    let read = tokio::time::timeout(Duration::from_secs(10), client.read_to_end(&mut got))
+        .await
+        .expect("the answer did not end");
+    assert!(read.is_ok(), "the connection was reset: {read:?}");
+    assert_eq!(got.len(), ANSWER);
+    drop(forward);
+}
