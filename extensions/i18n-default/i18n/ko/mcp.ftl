@@ -214,7 +214,7 @@ mcp-settings-differs-badge = 전역과 다름
 mcp-settings-state-on = 켬
 mcp-settings-state-off = 끔
 mcp-settings-register = 에이전트에 등록
-mcp-settings-register-intro = 아래 명령을 실행하거나 에이전트 설정에 넣는다. Pitwall 은 에이전트의 설정을 고치지 않는다. pitwall 명령이 PATH 에 있어야 한다(Shell 명령 설치).
+mcp-settings-register-intro = 직접 하려면 아래 명령을 실행하거나 에이전트 설정에 넣는다. pitwall 명령이 PATH 에 있어야 한다(Shell 명령 설치).
 mcp-settings-register-claude-code = Claude Code (모든 프로젝트)
 mcp-settings-register-codex = Codex
 mcp-settings-register-cursor = Cursor (~/.cursor/mcp.json)
@@ -261,3 +261,46 @@ mcp-settings-refused-bad-value = Host 가 이 값을 받지 않았다.
 mcp-db-secret-request-title = 연결 「{ $name }」 의 비밀번호를 입력
 mcp-db-secret-request-body = 에이전트가 이 연결을 쓰려면 비밀번호가 필요하다. 비밀번호는 여기서만 넣는다 — 에이전트에게 전달되지 않는다.
 mcp-db-secret-request-action = 비밀번호 입력
+mcp-clients-title = 자동 등록
+mcp-clients-intro = 에이전트 설정에 Pitwall 항목을 더하거나 지운다. 보이는 변경을 승인하기 전에는 아무것도 쓰지 않는다.
+mcp-clients-loading = 에이전트를 찾는 중…
+# $error: 까닭
+mcp-clients-failed = 에이전트를 찾지 못했다: { $error }
+# $program: pitwall 명령의 절대 경로
+mcp-clients-command = 등록할 명령: { $program } mcp
+# $why: 명령을 찾지 못한 까닭
+mcp-clients-command-problem = pitwall 명령을 찾지 못해 등록할 수 없다: { $why }
+mcp-clients-scope-global = 모든 프로젝트
+mcp-clients-scope-project = 이 프로젝트
+mcp-clients-project-hint = 위에서 프로젝트를 고르면 그 프로젝트에만 등록할 수 있다.
+mcp-clients-not-installed = 이 컴퓨터에서 찾지 못함
+mcp-clients-entry-absent = 등록 안 됨
+mcp-clients-entry-same = 등록됨
+mcp-clients-entry-different = 다른 pitwall 항목이 있음
+# $reason: 파일을 읽지 못한 까닭
+mcp-clients-entry-unreadable = 설정 파일을 읽지 못해 건드리지 않는다: { $reason }
+# $version: 클라이언트 CLI 의 판
+mcp-clients-writer-cli = 그 CLI 로({ $version })
+mcp-clients-writer-file = 파일을 고쳐서
+mcp-clients-register = 등록…
+mcp-clients-unregister = 해제…
+mcp-clients-replace = 바꾸기…
+mcp-clients-approval-title = 이 변경을 승인
+mcp-clients-approval-cli = 다음 명령을 실행한다(셸 없이):
+# $cwd: 명령을 실행할 폴더
+mcp-clients-approval-cwd = 위치 { $cwd }
+mcp-clients-approval-file = 다음 변경을 쓴다:
+mcp-clients-approval-created = 파일을 새로 만든다.
+mcp-clients-approval-committable = 프로젝트 폴더의 파일이라 저장소에 커밋될 수 있다.
+# $dir: 백업 폴더
+mcp-clients-approval-backup = 쓰기 전에 원본을 { $dir } 에 복사한다.
+mcp-clients-approve = 승인하고 쓰기
+mcp-clients-cancel = 취소
+mcp-clients-conflict = 다른 pitwall 항목이 이미 있다. 바꾸기를 고르지 않으면 덮지 않는다:
+mcp-clients-conflict-replace = 바꾸는 변경 보기
+mcp-clients-unchanged-already-registered = 이미 등록돼 있다. 바꿀 것이 없다.
+mcp-clients-unchanged-not-registered = 등록돼 있지 않다. 지울 것이 없다.
+mcp-clients-stale = 보는 사이 설정이 바뀌었다. 새 변경이다.
+# $error: 쓰지 못한 까닭
+mcp-clients-apply-failed = 쓰지 못했다: { $error }
+mcp-clients-done = 끝났다.

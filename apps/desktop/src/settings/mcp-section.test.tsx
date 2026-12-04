@@ -128,6 +128,9 @@ vi.mock("../tauri-transport", async () => {
             }
             return reply({ ...host.view, project: null });
           }
+          case "mcp.clients.detect":
+            // 자동 등록은 mcp-clients.test.tsx 가 본다.
+            return reply({ command: null, commandProblem: "test", targets: [] });
           case "mcp.http.token":
             return reply({ token: host.token });
           case "mcp.http.regenerateToken":

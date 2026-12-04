@@ -17,7 +17,8 @@
 //   Host 가 곧바로 맞춰 듣는지 · 포트가 쓰이는 중인지를 돌려준다. 주소는 `http://127.0.0.1:<port>/mcp`(Host 가 준 글). 토큰은 가려
 //   두고 [보기] · [복사] 를 누를 때만 `mcp.http.token` 으로 읽는다(화면 상태에 오래 두지 않는다 — 가리면 버린다). 「토큰 새로
 //   만들기」 는 한 번 더 묻고 `mcp.http.regenerateToken`. 클라이언트 설정 예는 토큰 자리를 `<token>` 으로 둔다.
-// - 에이전트 등록 문구는 복사만 한다 — 자동 등록(F10-5)은 하지 않는다(결정 M5-D33). 문구의 출처는 아래 `REGISTRATIONS`.
+// - 에이전트 등록: 「자동 등록」(19-v1-plan V1-23 — `./mcp-clients.tsx`)이 감지한 클라이언트의 설정을 승인을 받아 고치고, 그 아래에
+//   직접 할 사람을 위한 등록 문구의 복사가 남는다(결정 M5-D33 의 복사 — 문구의 출처는 아래 `REGISTRATIONS`).
 
 import {
   ERROR_CODE,
@@ -36,6 +37,7 @@ import { useMemo, useState } from "react";
 import { type McpStrings, useMcpStrings } from "../mcp/strings";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
+import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
 
 const BUTTON =
@@ -51,7 +53,7 @@ const PRESETS = ["read-only", "standard", "full"] as const;
 const AUTO_TIERS: readonly Tier[] = ["read", "write", "exec"];
 
 /**
- * 에이전트 클라이언트별 등록 문구(결정 M5-D33 — 복사만). 각 클라이언트의 공식 문서에서 확인한 꼴이다(2026-11-17):
+ * 에이전트 클라이언트별 등록 문구(결정 M5-D33 — 직접 할 사람을 위한 복사. 자동 등록은 `./mcp-clients.tsx`). 각 클라이언트의 공식 문서에서 확인한 꼴이다(2026-11-17):
  * - Claude Code: https://code.claude.com/docs/en/mcp — `claude mcp add [options] <name> -- <command> [args...]`, 그 페이지의 stdio
  *   예는 `--transport stdio` 를 적는다(https://code.claude.com/docs/en/mcp-quickstart 는 생략해도 stdio 가 기본이라 적는다 —
  *   명시해 둔다). `--scope user` 는 모든 프로젝트.
@@ -242,6 +244,7 @@ export function McpSection({ native }: { native: SettingsNative }) {
         ) : (
           <ToolList global={tools.data} project={undefined} />
         ))}
+      <ClientRegistration projectId={projectId} />
       <Registration native={native} />
     </section>
   );

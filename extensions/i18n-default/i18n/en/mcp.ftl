@@ -237,7 +237,7 @@ mcp-settings-differs-badge = Differs from global
 mcp-settings-state-on = on
 mcp-settings-state-off = off
 mcp-settings-register = Register with an agent
-mcp-settings-register-intro = Run or add one of these in the agent's settings. Pitwall does not change the agent's settings. The pitwall command must be on the PATH (Install Shell Command).
+mcp-settings-register-intro = To do it yourself, run or add one of these in the agent's settings. The pitwall command must be on the PATH (Install Shell Command).
 mcp-settings-register-claude-code = Claude Code (all projects)
 mcp-settings-register-codex = Codex
 mcp-settings-register-cursor = Cursor (~/.cursor/mcp.json)
@@ -284,3 +284,46 @@ mcp-settings-refused-bad-value = The host did not take this value.
 mcp-db-secret-request-title = Enter the password for connection “{ $name }”
 mcp-db-secret-request-body = An agent needs this connection's password. Enter it here only — it is not passed to the agent.
 mcp-db-secret-request-action = Enter password
+mcp-clients-title = Register automatically
+mcp-clients-intro = Pitwall adds or removes its entry in the agent's settings. Nothing is written until you approve the change shown.
+mcp-clients-loading = Looking for agents…
+# $error: why
+mcp-clients-failed = Could not look for agents: { $error }
+# $program: the absolute path of the pitwall command
+mcp-clients-command = Registers { $program } mcp
+# $why: why the command was not found
+mcp-clients-command-problem = Cannot locate the pitwall command, so nothing can be registered: { $why }
+mcp-clients-scope-global = all projects
+mcp-clients-scope-project = this project
+mcp-clients-project-hint = Choose a project above to register in that project only.
+mcp-clients-not-installed = Not found on this computer
+mcp-clients-entry-absent = Not registered
+mcp-clients-entry-same = Registered
+mcp-clients-entry-different = Another pitwall entry is there
+# $reason: why the file could not be read
+mcp-clients-entry-unreadable = Cannot read the settings file, so it is left alone: { $reason }
+# $version: the client CLI's version
+mcp-clients-writer-cli = through its CLI ({ $version })
+mcp-clients-writer-file = by editing the file
+mcp-clients-register = Register…
+mcp-clients-unregister = Unregister…
+mcp-clients-replace = Replace…
+mcp-clients-approval-title = Approve this change
+mcp-clients-approval-cli = These commands will run (no shell):
+# $cwd: the folder the command runs in
+mcp-clients-approval-cwd = in { $cwd }
+mcp-clients-approval-file = This change will be written:
+mcp-clients-approval-created = The file is created.
+mcp-clients-approval-committable = This file is in the project folder and may be committed to the repository.
+# $dir: the backup folder
+mcp-clients-approval-backup = The original is copied to { $dir } first.
+mcp-clients-approve = Approve and write
+mcp-clients-cancel = Cancel
+mcp-clients-conflict = Another pitwall entry is already there. It is not replaced unless you choose so:
+mcp-clients-conflict-replace = Show the replacement
+mcp-clients-unchanged-already-registered = Already registered. Nothing to change.
+mcp-clients-unchanged-not-registered = Not registered. Nothing to remove.
+mcp-clients-stale = The settings changed while you were looking. Here is the new change.
+# $error: why writing failed
+mcp-clients-apply-failed = Could not write: { $error }
+mcp-clients-done = Done.
