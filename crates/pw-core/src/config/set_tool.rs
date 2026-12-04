@@ -150,6 +150,8 @@ struct PlannedSet {
     def: &'static SettingKey,
     target: Target,
     edit: Option<PlannedEdit>,
+    /// 쓰기 전 준비가 줄을 더할 `.pitwall/.gitignore`.
+    ignore: Option<std::path::PathBuf>,
 }
 
 /// `settings_set` 의 본체(블로킹).
@@ -184,7 +186,14 @@ pub fn settings_set(
     };
     // 이 줄 위에는 부작용이 없다 — 승인 표가 없거나 맞지 않으면 계획을 실은 「승인 필요」 로 돌아간다.
     input.approve(plan_view(&planned, edit, layer, params))?;
-    let links = planned.target.prepare()?;
+    apply(&planned.target, edit)?;
+    Ok(result(true))
+}
+
+/// 승인을 지난 쓰기: 쓰기 전 준비(링크 · 프로젝트 밖 판정을 다시 하고 `.gitignore` 줄)와 계획한 내용 그대로 쓰기. 계획 뒤 파일이
+/// 링크로 바뀌었으면 저장소 안 파일은 쓰지 않는다 — 준비와 [`write::apply_planned`] 의 링크 규칙이 각각 막는다(겹친 가드).
+fn apply(target: &Target, edit: &PlannedEdit) -> Result<(), RpcError> {
+    let links = target.prepare()?;
     write::apply_planned(edit, links).map_err(|e| match e {
         WriteError::Changed { .. } => RpcError::new(
             code::PERMISSION_DENIED,
@@ -192,8 +201,7 @@ pub fn settings_set(
         )
         .with_data(serde_json::json!({ "reason": "planChanged" })),
         e => super::set::write_error(e),
-    })?;
-    Ok(result(true))
+    })
 }
 
 /// 판정하고 고칠 내용을 만든다. 쓰지 않는다.
@@ -217,6 +225,15 @@ fn plan(
             "notAgentWritable",
         ));
     }
+    // 커밋되는 공유 파일은 신뢰한 프로젝트에서만(V1-22 리뷰 R5 메인 판정) — 미신뢰 저장소의 커밋 파일을 에이전트가 고쳐 다른
+    // 사람에게 퍼지게 하지 않는다. 개인 파일은 다른 설정 쓰기 툴(`run_config_upsert` · `db_connection_upsert`)처럼 승인을 지나 쓴다.
+    if layer == SettingsSetLayer::Shared && !registry.is_trusted(project_id) {
+        return Err(RpcError::new(
+            code::PERMISSION_DENIED,
+            "trust the project in Pitwall before changing its shared settings; its personal settings (`layer: \"personal\"`) can be changed now",
+        )
+        .with_data(serde_json::json!({ "reason": "untrusted", "projectId": project_id })));
+    }
     let scope = ConfigScope::from(layer);
     keys::check_place(def, scope).map_err(refused)?;
     let value = match &params.value {
@@ -226,8 +243,49 @@ fn plan(
     let target = locate(paths, registry, scope, Some(project_id))?;
     target.check()?;
     let edit = write::plan_key(&target.file, target.kind, &path, value.as_ref())
-        .map_err(super::set::write_error)?;
-    Ok(PlannedSet { def, target, edit })
+        .map_err(|e| plan_error(&target.file, e))?;
+    let ignore = target.adds_local_ignore();
+    Ok(PlannedSet {
+        def,
+        target,
+        edit,
+        ignore,
+    })
+}
+
+/// 계획을 만들지 못한 까닭. 파일이 TOML 이 아니면 파서의 글(문제 줄의 값을 인용한다) 대신 줄 · 열과 짧은 까닭만 싣는다 —
+/// `settings_get` 이 파서의 글을 싣지 않는 것과 같은 까닭(V1-22 리뷰 R3).
+fn plan_error(file: &std::path::Path, e: WriteError) -> RpcError {
+    let WriteError::Invalid { .. } = &e else {
+        return super::set::write_error(e);
+    };
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return super::set::write_error(e);
+    };
+    let Err(parse) = text.parse::<toml_edit::DocumentMut>() else {
+        // TOML 은 읽힌다 — 새 `schema` · 표가 아닌 자리 같은 까닭이고, 그 글에는 키 이름만 든다.
+        return super::set::write_error(e);
+    };
+    let at = parse.span().map(|span| {
+        let before = &text[..span.start.min(text.len())];
+        let line = before.matches('\n').count() + 1;
+        let column = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+        format!(" at line {line}, column {column}")
+    });
+    let reason: String = parse
+        .message()
+        .lines()
+        .next()
+        .unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect();
+    RpcError::internal(format!(
+        "{}: not valid TOML{} ({reason}); fix the file first, `settings_get` shows which file",
+        file.display(),
+        at.unwrap_or_default()
+    ))
 }
 
 /// 승인 요청이 보일 계획. 해시는 입력 · 파일의 앞 내용 · 뒤 내용을 덮는다(파일 변경으로).
@@ -268,9 +326,19 @@ fn plan_view(
             path: file.clone(),
             before: edit.before.clone(),
             after: Some(edit.after.clone()),
-        })
-        .target("file", &file)
-        .target("layer", &layer);
+        });
+    // 새 파일이면 쓰기 전 준비가 `.pitwall/.gitignore` 를 고친다(커밋되는 파일) — 사람이 보게 계획에 싣는다(V1-22 리뷰 R2).
+    if let Some(ignore) = &planned.ignore {
+        builder = builder.change(PlanChange::Text {
+            label: "also".to_owned(),
+            text: format!(
+                "adds the line {:?} to {:?} (created if missing) so personal settings files are not committed",
+                write::LOCAL_IGNORE,
+                ignore.display().to_string()
+            ),
+        });
+    }
+    builder = builder.target("file", &file).target("layer", &layer);
     if planned.target.committed {
         builder = builder.rules(PlanRules {
             auto_approve: false,

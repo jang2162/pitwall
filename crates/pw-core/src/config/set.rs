@@ -307,6 +307,17 @@ impl Target {
         }
     }
 
+    /// 쓰기 전 준비([`Self::prepare`])가 `.pitwall/.gitignore` 에 [`write::LOCAL_IGNORE`] 줄을 더할 것이면(파일이 없으면 만든다) 그
+    /// `.gitignore` 경로. 저장소 안의 파일을 새로 만들 때만이다 — 승인을 청하는 툴이 계획에 이 부수효과를 보인다.
+    pub(crate) fn adds_local_ignore(&self) -> Option<PathBuf> {
+        if matches!(self.prepare, Prepare::Follow) || std::fs::symlink_metadata(&self.file).is_ok()
+        {
+            return None;
+        }
+        let dir = self.file.parent()?;
+        write::lacks_local_ignore(dir).then(|| dir.join(".gitignore"))
+    }
+
     /// 판정하고 쓰기 전 준비를 한다(새 개인 파일이면 `.pitwall/.gitignore` 에 `*.local.toml`). 쓸 때의 링크 규칙.
     pub(crate) fn prepare(&self) -> Result<Links, RpcError> {
         match &self.prepare {

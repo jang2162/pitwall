@@ -35,6 +35,8 @@ fn fixture(mode: ConfigMode) -> Fixture {
         })
         .unwrap()
         .id;
+    // 공유 쓰기는 신뢰한 프로젝트에서만이라 기본은 신뢰한다 — 미신뢰는 `an_untrusted_project_takes_personal_but_not_shared` 가 본다.
+    registry.set_trust(&id, true).unwrap();
     Fixture {
         _tmp: tmp,
         paths,
@@ -303,6 +305,15 @@ fn bad_values_unknown_keys_and_other_callers_are_refused() {
         .call(params(Some(&f.id), "sample.nope", json!(1), None), None)
         .unwrap_err();
     assert_eq!(e.data.unwrap()["reason"]["kind"], "unknown");
+    // 세션이 아닌 연결은 `projectId: null` 이어도 「전역」 이 아니라 「세션 아님」 이다(리뷰 R4).
+    let e = f
+        .call_as(
+            &ConnectionScope::Host,
+            params(None, "sample.count", json!(5), None),
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(reason(&e), Some("notAgentSession"), "{e:?}");
     for scope in [
         ConnectionScope::Host,
         ConnectionScope::Project(f.id.clone()),
@@ -335,4 +346,194 @@ fn null_removes_the_key_from_that_file() {
     );
     assert!(f.call(p, Some(&plan.hash)).unwrap().changed);
     assert!(!read(&f.personal()).unwrap().contains("count"));
+}
+
+/// 미신뢰 프로젝트: 개인은 다른 설정 쓰기 툴처럼 승인을 지나 쓰고, 커밋되는 공유는 묻기 전에 거절한다(리뷰 R5 메인 판정).
+#[test]
+fn an_untrusted_project_takes_personal_but_not_shared() {
+    let f = fixture(ConfigMode::Repository);
+    f.registry.set_trust(&f.id, false).unwrap();
+    let e = f
+        .call(
+            params(
+                Some(&f.id),
+                "sample.count",
+                json!(5),
+                Some(SettingsSetLayer::Shared),
+            ),
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(e.code, code::PERMISSION_DENIED, "{e:?}");
+    assert_eq!(reason(&e), Some("untrusted"));
+    assert!(!f.shared().exists());
+    let p = params(Some(&f.id), "sample.count", json!(5), None);
+    let plan = f.plan(p.clone());
+    assert!(f.call(p, Some(&plan.hash)).unwrap().changed);
+}
+
+/// 공유 파일이 프로젝트 밖 파일을 가리키는 링크면, 또는 `.pitwall` 이 프로젝트 밖으로 풀리면 승인을 묻기 전에 거절하고 링크 너머를
+/// 읽어 계획에 싣지도, 쓰지도 않는다(리뷰 F1 — 계획 단계의 `Target::check`).
+#[cfg(unix)]
+#[test]
+fn links_out_of_the_project_are_refused_before_asking() {
+    let f = fixture(ConfigMode::Repository);
+    let outside = f._tmp.path().join("outside.toml");
+    fs::write(&outside, "schema = 1\n").unwrap();
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    std::os::unix::fs::symlink(&outside, f.shared()).unwrap();
+    let shared = params(
+        Some(&f.id),
+        "sample.count",
+        json!(5),
+        Some(SettingsSetLayer::Shared),
+    );
+    let e = f.call(shared, None).unwrap_err();
+    assert_eq!(e.code, code::CONFLICT, "묻기 전에 거절해야 한다: {e:?}");
+    assert_eq!(read(&outside).unwrap(), "schema = 1\n");
+
+    let g = fixture(ConfigMode::Repository);
+    let elsewhere = g._tmp.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, g.root.join(".pitwall")).unwrap();
+    for layer in [Some(SettingsSetLayer::Shared), None] {
+        let e = g
+            .call(params(Some(&g.id), "sample.count", json!(5), layer), None)
+            .unwrap_err();
+        assert_eq!(e.code, code::CONFLICT, "{layer:?}: {e:?}");
+    }
+    assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+}
+
+/// git 이 추적하는 `project.local.toml` 은 개인 설정이 아니라 승인을 묻기 전에 거절한다(리뷰 F1).
+#[cfg(unix)]
+#[test]
+fn a_tracked_personal_file_is_refused_before_asking() {
+    use crate::config::tracked::tests::git;
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    fs::write(f.personal(), "schema = 1\n").unwrap();
+    git(&f.root, &["init", "-q"]);
+    git(&f.root, &["add", "-f", ".pitwall/project.local.toml"]);
+    let e = f
+        .call(params(Some(&f.id), "sample.count", json!(5), None), None)
+        .unwrap_err();
+    assert_eq!(e.code, code::CONFLICT, "묻기 전에 거절해야 한다: {e:?}");
+    assert_eq!(read(&f.personal()).unwrap(), "schema = 1\n");
+}
+
+/// 쓰기 단계: 계획 뒤 공유 파일이 같은 내용의 밖 파일을 가리키는 링크로 바뀌면 쓰지 않는다(리뷰 F1 — 쓰기 전 준비와 쓰기의 링크
+/// 규칙. 둘이 같은 것을 막는 겹친 가드다).
+#[cfg(unix)]
+#[test]
+fn a_file_turned_into_a_link_after_the_plan_is_not_written() {
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    fs::write(f.shared(), "schema = 1\n").unwrap();
+    let p = params(
+        Some(&f.id),
+        "sample.count",
+        json!(5),
+        Some(SettingsSetLayer::Shared),
+    );
+    let planned = plan(&f.paths, &f.registry, &f.id, SettingsSetLayer::Shared, &p).unwrap();
+    let outside = f._tmp.path().join("outside.toml");
+    fs::write(&outside, "schema = 1\n").unwrap();
+    fs::remove_file(f.shared()).unwrap();
+    std::os::unix::fs::symlink(&outside, f.shared()).unwrap();
+    let e = apply(&planned.target, planned.edit.as_ref().unwrap()).unwrap_err();
+    assert_eq!(e.code, code::CONFLICT, "{e:?}");
+    assert_eq!(read(&outside).unwrap(), "schema = 1\n");
+}
+
+/// 새 개인 파일을 만들면 `.pitwall/.gitignore` 를 고친다 — 그 부수효과가 계획에 보인다. 줄이 이미 있으면 보이지 않는다(리뷰 R2).
+#[test]
+fn the_plan_shows_the_gitignore_line_it_adds() {
+    let f = fixture(ConfigMode::Repository);
+    let p = params(Some(&f.id), "sample.count", json!(5), None);
+    let also = |plan: &ToolPlan| {
+        plan.changes.iter().any(|c| {
+            matches!(c, PlanChange::Text { label, text } if label == "also" && text.contains("*.local.toml"))
+        })
+    };
+    assert!(also(&f.plan(p.clone())));
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    fs::write(f.root.join(".pitwall/.gitignore"), "*.local.toml\n").unwrap();
+    assert!(!also(&f.plan(p)));
+}
+
+/// 깨진 TOML 은 파서의 글(문제 줄의 값) 대신 줄 · 열만 알린다(리뷰 R3).
+#[test]
+fn a_broken_file_is_reported_without_its_text() {
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    fs::write(
+        f.personal(),
+        "schema = 1\n[sample]\ncount = secret-value-xyz\n",
+    )
+    .unwrap();
+    let e = f
+        .call(params(Some(&f.id), "sample.count", json!(5), None), None)
+        .unwrap_err();
+    let text = format!("{} {}", e.message, e.data.clone().unwrap_or_default());
+    assert!(text.contains("line 3"), "{text}");
+    assert!(!text.contains("xyz"), "값이 오류에 실렸다: {text}");
+}
+
+/// RPC 로 쓰면 열린 프로젝트의 설정을 곧바로 다시 읽는다(리뷰 R1).
+#[tokio::test]
+async fn the_rpc_reloads_the_open_projects_settings() {
+    use crate::Host as _;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let base = normalize(tmp.path()).unwrap();
+    let paths = AppPaths::under(&base.join("app"));
+    let host = crate::LocalHost::builder("h").config(paths.clone()).build();
+    let registry = host.registry().unwrap().clone();
+    let root = base.join("work").join("alpha");
+    fs::create_dir_all(&root).unwrap();
+    let project = registry
+        .create(NewProject {
+            root: root.clone(),
+            ..NewProject::default()
+        })
+        .unwrap();
+    let source = project.config_source(&paths, &root).unwrap();
+    let ctx = host
+        .open_project_with_config(project.id.clone(), root, source)
+        .unwrap();
+    let mut conn = host
+        .connect(pw_rpc::Caller {
+            role: pw_rpc::Role::Owner,
+            scope: ConnectionScope::Agent,
+            window: None,
+        })
+        .await
+        .unwrap();
+    let mut call = async |id: i64, params: Value| -> Value {
+        conn.sink.send(
+            json!({"jsonrpc": "2.0", "id": id, "method": "config.tool.set", "params": params}),
+        );
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), conn.source.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(frame["id"], json!(id), "{frame}");
+        frame
+    };
+    let args = json!({"projectId": project.id, "key": "sample.count", "value": 7});
+    let asked = call(1, args.clone()).await;
+    let hash = asked["error"]["data"]["plan"]["hash"].clone();
+    assert!(hash.is_string(), "{asked}");
+    let mut approved = args;
+    approved["pitwall/approval"] = json!({ "hash": hash });
+    let done = call(2, approved).await;
+    assert_eq!(done["result"]["changed"], json!(true), "{done}");
+    assert_eq!(
+        ctx.config()
+            .unwrap()
+            .snapshot()
+            .get("project", "sample.count"),
+        Some(&json!(7))
+    );
 }

@@ -287,6 +287,14 @@ pub fn check_repository_local(checkout: &Path, file: &Path) -> Result<bool, Writ
     }
 }
 
+/// `config_dir/.gitignore` 에 [`LOCAL_IGNORE`] 줄이 없는가(파일이 없거나 읽지 못해도 참) — [`ignore_local_files`] 가 고칠 것인가.
+pub fn lacks_local_ignore(config_dir: &Path) -> bool {
+    !read(&config_dir.join(".gitignore"))
+        .ok()
+        .flatten()
+        .is_some_and(|text| text.lines().any(|l| l.trim() == LOCAL_IGNORE))
+}
+
 /// `config_dir/.gitignore` 에 [`LOCAL_IGNORE`] 줄이 없으면 더한다. 있는 줄 · 주석은 그대로 둔다.
 fn ignore_local_files(config_dir: &Path) -> Result<(), WriteError> {
     let path = config_dir.join(".gitignore");
