@@ -202,7 +202,7 @@ welcome-remote-via-ssh = SSH
 welcome-remote-agents = 에이전트 세션 { $count }개가 쓰는 중
 welcome-remote-agents-hint = 에이전트 세션이 이 링크를 쥐고 있다. 창을 모두 닫아도 그 세션이 끝날 때까지 링크가 남는다.
 welcome-remote-resident = 이 머신에 상주시키기 (로그인할 때 Relay 를 띄운다 — 끄면 SSH 로 띄울 때만 산다)
-welcome-remote-resident-hint = 이 판의 Relay 를 띄운다. Pitwall 을 새 판으로 올리면 껐다가 다시 켠다. Linux 에서 로그아웃 뒤에도 살리려면 `loginctl enable-linger` 가 따로 든다.
+welcome-remote-resident-hint = 로그인할 때 Relay 를 띄운다. Pitwall 을 새 판으로 올려도 그대로 새 판이 이어 띄운다. Linux 에서 로그아웃 뒤에도 살리려면 `loginctl enable-linger` 가 따로 든다.
 welcome-remote-devices-wide = 이 Relay 는 모든 인터페이스(공인 주소 포함)에서 직접 연결을 받는다 — relay.toml 의 [listen] interfaces 에 "all" 이 있다.
 # $addresses: 듣는 주소들
 welcome-remote-devices-listening = 직접 연결을 받는 주소: { $addresses }

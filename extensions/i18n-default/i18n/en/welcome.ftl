@@ -202,7 +202,7 @@ welcome-remote-agents =
     }
 welcome-remote-agents-hint = An agent session holds this link. It stays up after every window closes, until the session ends.
 welcome-remote-resident = Keep the relay running on this machine (starts with the login — off, it lives only while started over SSH)
-welcome-remote-resident-hint = It starts this version's relay. After updating Pitwall, turn it off and on again. On Linux it keeps running after you log out only with `loginctl enable-linger`.
+welcome-remote-resident-hint = It starts the relay when you log in. After updating Pitwall it carries on with the new version. On Linux it keeps running after you log out only with `loginctl enable-linger`.
 welcome-remote-devices-wide = This relay accepts direct links on every interface, public addresses included — relay.toml [listen] interfaces has "all".
 # $addresses: the listening addresses
 welcome-remote-devices-listening = Direct links on: { $addresses }

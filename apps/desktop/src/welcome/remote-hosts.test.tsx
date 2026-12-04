@@ -1031,15 +1031,19 @@ it("makes the relay resident only when the person ticks it, and really turns it 
       true,
     ),
   );
-  // 상주가 켜지면 판 올림 · Linux linger 안내(M7-30 · A14).
+  // 상주가 켜지면 판 올림 · Linux linger 안내(M7-30 · A14 · V1-08).
   await vi.waitFor(() =>
     expect(document.querySelector("[data-testid=remote-resident-hint]")!.textContent).toContain(
       "loginctl enable-linger",
     ),
   );
-  expect(document.querySelector("[data-testid=remote-resident-hint]")!.textContent).toContain(
-    "새 판으로 올리면 껐다가 다시 켠다",
-  );
+  // 판을 올려도 상주는 새 판이 잇는다 — 껐다 켜라는 안내는 없다(V1-08 — 판 독립 진입점). 두 언어 모두.
+  const hint = document.querySelector("[data-testid=remote-resident-hint]")!.textContent!;
+  expect(hint).toContain("새 판이 이어 띄운다");
+  expect(hint).not.toContain("껐다가 다시 켠다");
+  const enHint = welcomeStrings(bundledTranslator("en")).remote.residentHint;
+  expect(enHint).toContain("carries on with the new version");
+  expect(enHint).not.toContain("turn it off and on");
   await click(document.querySelector("[data-testid=remote-resident]")!);
   await vi.waitFor(() => expect(host.resident).toBe(false));
   await vi.waitFor(() =>
