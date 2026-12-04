@@ -18,6 +18,13 @@ crate::setting_keys! {
     crate::config::keys::SettingKey::new("sample.plain_word", keys::KeyKind::Text, "시험", "test")
         .scope(keys::KeyScope::Both)
         .secret(),
+    // 맵 · 테이블 타입의 비밀 줄(이름도 잎 이름도 평범하다) — 잎(`sample.plain_map.inner`)은 표의 줄이 아니라 그 조상이 비밀이다.
+    crate::config::keys::SettingKey::new("sample.plain_map", keys::KeyKind::TextMap, "시험", "test")
+        .scope(keys::KeyScope::Both)
+        .secret(),
+    crate::config::keys::SettingKey::new("sample.plain_table", keys::KeyKind::Table, "시험", "test")
+        .scope(keys::KeyScope::Both)
+        .secret(),
 }
 
 // 표의 시험 키(`sample.api_token`(비밀) · `sample.flag` · `sample.count` · `sample.mine`)는 `keys_tests` 가 등록한다.
@@ -108,8 +115,9 @@ fn each_value_carries_its_layer_and_the_files_match_the_writes() {
         global.targets,
         vec![ConfigTarget {
             scope: ConfigScope::Global,
-            path: f.paths.config.join("settings.toml").display().to_string(),
+            path: Some(f.paths.config.join("settings.toml").display().to_string()),
             exists: true,
+            link: false,
         }]
     );
 
@@ -123,7 +131,7 @@ fn each_value_carries_its_layer_and_the_files_match_the_writes() {
     let scopes: Vec<_> = project
         .targets
         .iter()
-        .map(|t| (t.scope, t.path.clone(), t.exists))
+        .map(|t| (t.scope, t.path.clone().unwrap_or_default(), t.exists))
         .collect();
     assert_eq!(
         scopes,
@@ -157,7 +165,7 @@ fn a_personal_only_project_has_only_its_folder() {
         values
             .targets
             .iter()
-            .map(|t| (t.scope, t.path.clone(), t.exists))
+            .map(|t| (t.scope, t.path.clone().unwrap_or_default(), t.exists))
             .collect::<Vec<_>>(),
         vec![
             (
@@ -221,6 +229,113 @@ servers = [{ name = "a", auth = "s3cret-array" }]
     assert!(!plain.redacted);
     assert_eq!(plain.value, json!("plain"));
     assert_eq!(entry(&values, "sample.count").value, json!(2));
+}
+
+/// 표가 비밀로 적은 줄이 맵 · 테이블 타입이면 그 아래 잎도 가린다(조상 판정 — V1-21 리뷰 F2). 잎 이름은 비밀 단어가 아니다.
+#[test]
+fn the_leaves_under_a_secret_table_row_are_not_carried() {
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(&f.paths.config).unwrap();
+    fs::write(
+        f.paths.config.join("settings.toml"),
+        r#"schema = 1
+
+[sample.plain_map]
+inner = "s3cret-map"
+
+[sample.plain_table.deep]
+x = "s3cret-table"
+"#,
+    )
+    .unwrap();
+    let values = f.values(false);
+    let text = serde_json::to_string(&values).unwrap();
+    assert!(!text.contains("s3cret"), "{text}");
+    for key in ["sample.plain_map.inner", "sample.plain_table.deep.x"] {
+        let e = entry(&values, key);
+        assert!(e.redacted, "{key}");
+        assert_eq!(e.value, Value::Null, "{key}");
+    }
+}
+
+/// 공유 `.pitwall/project.toml` 이 프로젝트 밖 파일로 가는 링크면 `config.set` 이 쓰지 않듯 `targets` 도 경로를 싣지 않는다 —
+/// 「파일로 열기」 가 링크 너머를 편집 창에 열지 못하게(V1-21 리뷰 F1).
+#[cfg(unix)]
+#[test]
+fn a_linked_shared_file_has_no_path_to_open() {
+    let f = fixture(ConfigMode::Repository);
+    let outside = f.root.parent().unwrap().join("outside.toml");
+    fs::write(&outside, "schema = 1\n").unwrap();
+    let dir = f.root.join(PROJECT_DIR);
+    fs::create_dir_all(&dir).unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("project.toml")).unwrap();
+    let values = f.values(true);
+    let shared = values
+        .targets
+        .iter()
+        .find(|t| t.scope == ConfigScope::Shared)
+        .unwrap();
+    assert_eq!(
+        shared,
+        &ConfigTarget {
+            scope: ConfigScope::Shared,
+            path: None,
+            exists: false,
+            link: true,
+        }
+    );
+    // 개인 자리는 링크가 아니다 — 경로가 그대로 실린다.
+    let personal = values
+        .targets
+        .iter()
+        .find(|t| t.scope == ConfigScope::Personal)
+        .unwrap();
+    assert!(!personal.link);
+    assert_eq!(
+        personal.path.as_deref(),
+        Some(
+            dir.join("project.local.toml")
+                .display()
+                .to_string()
+                .as_str()
+        )
+    );
+    // 같은 자리의 쓰기도 거절된다(같은 판정).
+    let refused = set(
+        &f.paths,
+        &f.registry,
+        &ConfigSetParams {
+            scope: ConfigScope::Shared,
+            project_id: Some(f.id.clone()),
+            key: "sample.count".into(),
+            value: Some(json!(4)),
+        },
+    );
+    assert!(refused.is_err());
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "schema = 1\n");
+}
+
+/// `.pitwall` 폴더 자체가 프로젝트 밖으로 가는 링크면 공유 · 개인 어느 자리도 경로가 없다.
+#[cfg(unix)]
+#[test]
+fn a_linked_pitwall_folder_has_no_paths_to_open() {
+    let f = fixture(ConfigMode::Repository);
+    let outside = f.root.parent().unwrap().join("elsewhere");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("project.toml"), "schema = 1\n").unwrap();
+    std::os::unix::fs::symlink(&outside, f.root.join(PROJECT_DIR)).unwrap();
+    let values = f.values(true);
+    for scope in [ConfigScope::Shared, ConfigScope::Personal] {
+        let t = values.targets.iter().find(|t| t.scope == scope).unwrap();
+        assert!(t.link, "{scope:?}");
+        assert_eq!(t.path, None, "{scope:?}");
+    }
+    let global = values
+        .targets
+        .iter()
+        .find(|t| t.scope == ConfigScope::Global)
+        .unwrap();
+    assert!(!global.link);
 }
 
 fn policy(relay: bool) -> WritePolicy {

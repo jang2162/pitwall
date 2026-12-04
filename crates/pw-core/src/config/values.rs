@@ -3,11 +3,17 @@
 //!
 //! - **읽기는 `settings_get` 과 같다**([`super::tool::read_layers`] · [`super::tool::entries`]) — 디스크에 쓰지 않고 부를 때마다
 //!   읽는다. 프로젝트는 레지스트리의 아무 프로젝트나(열려 있지 않아도) 메인 체크아웃 기준이다(`config.set` 이 쓰는 자리와 같다).
-//! - **문은 `config.set` 과 하나다**([`super::set::caller_may`] 의 [`Access::Read`]): 전역은 설정 창만, 프로젝트는 설정 창과 그
-//!   프로젝트의 창. MCP 세션(`settings_get` 을 쓴다) · 단일 파일 창 · Relay 로 링크된 연결은 거절한다.
+//! - **문은 `config.set` 과 하나다**([`super::set::caller_may`] 의 [`Access::Read`]): 전역만 읽는 부름은 설정 창만, 프로젝트
+//!   읽기는 설정 창과 그 프로젝트의 창(아래 — 응답에 전역 레이어가 함께 실린다). MCP 세션(`settings_get` 을 쓴다) · 단일 파일 창 · Relay 로 링크된 연결은 거절한다.
 //! - **비밀 값은 싣지 않는다**: 키 이름이 비밀을 가리키는 값, 값 안에 비밀 이름의 키가 든 값(배열 안 테이블 · env 표), 표가 `secret`
 //!   으로 적은 키는 `value: null` · `redacted: true` 로만 싣는다(`settings_get` 의 `[redacted]` 자리 글도 남기지 않는다).
-//! - 파일 경로는 그 머신의 경로 그대로다. 창은 사람이 「파일로 열기」 를 누를 때만 그 경로를 연다.
+//! - 파일 경로는 그 머신의 경로 그대로다. 창은 사람이 「파일로 열기」 를 누를 때만 그 경로를 연다. 저장소 안 자리(공유 · 저장소
+//!   프로젝트의 개인)는 [`write::check_repository_local`](`config.set` 의 쓰기 문과 같은 함수)을 지나야 경로가 실린다 — 링크이거나
+//!   `.pitwall` 이 프로젝트 밖으로 풀리면 `link: true` 에 경로 없음(V1-21 리뷰 F1). 여는 쪽(데스크톱 `open_file_window`)도 같은
+//!   함수를 지난다.
+//! - **전역만 읽는 부름은 설정 창만**이다. 프로젝트 읽기(`projectId`)는 그 프로젝트의 창도 하는데, 응답은 병합 결과라 전역 레이어의
+//!   값(비밀 제외)과 전역 `settings.toml` 의 경로 · `targets` 의 `global` 이 함께 실린다(V1-21 리뷰 R-b — 프로젝트 창은 `config.get`
+//!   으로 병합 값을 이미 본다).
 
 use std::path::Path;
 
@@ -19,7 +25,7 @@ use super::keys::{self, ConfigScope};
 use super::set::{Access, WritePolicy, caller_may, project_file};
 use super::tool::{SettingEntry, SettingsFileInfo, entries, read_layers};
 use super::{AppPaths, write};
-use crate::registry::{Registry, RegistryError};
+use crate::registry::{ConfigMode, Registry, RegistryError};
 
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
@@ -38,9 +44,12 @@ pub struct ConfigValuesParams {
 #[serde(rename_all = "camelCase")]
 pub struct ConfigTarget {
     pub scope: ConfigScope,
-    /// 그 머신의 경로. 아직 없을 수 있다(처음 쓸 때 만든다).
-    pub path: String,
+    /// 그 머신의 경로. 아직 없을 수 있다(처음 쓸 때 만든다). `link` 면 싣지 않는다.
+    pub path: Option<String>,
     pub exists: bool,
+    /// 저장소 안 자리(공유 · 저장소 프로젝트의 개인)의 파일이 링크이거나 `.pitwall` 이 프로젝트 밖으로 풀린다 —
+    /// `config.set` 이 쓰지 않는 자리라 경로를 싣지 않고 창은 열지 않는다([`write::check_repository_local`], V1-21 리뷰 F1).
+    pub link: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -58,8 +67,9 @@ pub struct ConfigValues {
 
 rpc_method! {
     /// 설정 창의 값 읽기: 키마다 값 · 레이어(builtin · global · shared · personal), 읽은 파일, `config.set` 이 자리마다 쓸 파일.
-    /// `projectId` 가 없으면 전역, 있으면 그 프로젝트(메인 체크아웃). 비밀 값은 싣지 않는다(`redacted`). 전역은 설정 창만, 프로젝트는
-    /// 설정 창과 그 프로젝트의 창이 읽는다(`config.set` 과 같은 판정).
+    /// `projectId` 가 없으면 전역, 있으면 그 프로젝트(메인 체크아웃). 비밀 값은 싣지 않는다(`redacted`). 전역만 읽는 부름은 설정 창만,
+    /// 프로젝트 읽기는 설정 창과 그 프로젝트의 창(`config.set` 과 같은 판정) — 프로젝트 읽기의 응답에는 병합된 전역 레이어의 값 ·
+    /// 경로도 실린다. 저장소 안 자리의 파일이 링크면 그 `targets` 는 경로 없이 `link`.
     pub ConfigValuesMethod: "config.values" {
         params: ConfigValuesParams,
         result: ConfigValues,
@@ -111,7 +121,19 @@ pub fn values(
                 .map_err(|e| RpcError::internal(e.to_string()))?;
             for scope in [ConfigScope::Shared, ConfigScope::Personal] {
                 if let Some(file) = project_file(&source, project.config_mode, scope) {
-                    targets.push(target(scope, &file));
+                    let in_repository = project.config_mode == ConfigMode::Repository;
+                    let link =
+                        in_repository && write::check_repository_local(&root, &file).is_err();
+                    targets.push(if link {
+                        ConfigTarget {
+                            scope,
+                            path: None,
+                            exists: false,
+                            link: true,
+                        }
+                    } else {
+                        target(scope, &file)
+                    });
                 }
             }
             read_layers(paths, Some((&project, &root)))?
@@ -138,8 +160,9 @@ pub fn values(
 fn target(scope: ConfigScope, path: &Path) -> ConfigTarget {
     ConfigTarget {
         scope,
-        path: path.display().to_string(),
+        path: Some(path.display().to_string()),
         exists: path.is_file(),
+        link: false,
     }
 }
 

@@ -225,6 +225,15 @@ fn refuse_link(path: &Path) -> Result<(), WriteError> {
 /// 개인 파일을 무시하게 하는 `.pitwall/.gitignore` 줄(03-architecture 「하이브리드 정책 (D9)」).
 pub const LOCAL_IGNORE: &str = "*.local.toml";
 
+/// `file` 이 저장소의 `.pitwall/` 아래면 그 체크아웃 루트(가장 가까운 `.pitwall` 마디의 부모) — 경로의 마디로만 본다(링크를 풀지
+/// 않는다). 아니면 `None`.
+pub fn repository_checkout_of(file: &Path) -> Option<&Path> {
+    file.ancestors()
+        .skip(1)
+        .find(|a| a.file_name().is_some_and(|n| n == super::PROJECT_DIR))
+        .and_then(Path::parent)
+}
+
 /// 저장소 안 `.pitwall/` 의 개인 파일 `file`(`<id>.local.toml`)을 쓰기 전에 부른다(15-m4-plan M4-17 리뷰 M1 · M2). `checkout` 은
 /// 그 `.pitwall/` 을 담는 체크아웃 루트(메인 체크아웃 또는 연결 워크트리)다.
 ///
@@ -244,6 +253,9 @@ pub fn prepare_repository_local(checkout: &Path, file: &Path) -> Result<(), Writ
 
 /// [`prepare_repository_local`] 의 판정만 — 쓰지 않는다(`.gitignore` 줄도 더하지 않는다). 승인을 청하는 툴(`settings_set`)이 계획
 /// 단계에서 부른다. `file` 이 이미 있으면 참.
+///
+/// 설정 창의 `config.values` 가 「파일로 열기」 경로를 싣기 전에도, 그 「파일로 열기」 가 열 파일을 정하기 전에도 이 함수를 지난다 —
+/// 커밋된 링크(파일 또는 `.pitwall` 폴더)로 프로젝트 밖 파일을 편집 창에 여는 길이 쓰기 문을 돌아가지 못하게(19-v1-plan V1-21 리뷰 F1).
 pub fn check_repository_local(checkout: &Path, file: &Path) -> Result<bool, WriteError> {
     let refused = |message: String| WriteError::Refused {
         path: file.to_path_buf(),

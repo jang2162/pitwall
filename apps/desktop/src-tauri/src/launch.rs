@@ -313,8 +313,18 @@ pub async fn open_file_window<R: Runtime>(
     line: Option<u32>,
     col: Option<u32>,
 ) -> Result<(), String> {
-    let real =
-        normalize(Path::new(&path)).map_err(|_| format!("`{path}` is not an absolute path"))?;
+    // 저장소 `.pitwall/` 안의 파일은 `config.set` 의 쓰기 문과 같은 판정을 지나야 연다 — 커밋된 링크(파일 또는 `.pitwall` 폴더)로
+    // 프로젝트 밖 파일을 편집 창에 열어 사람 손으로 쓰기 문을 돌아가지 않게(19-v1-plan V1-21 리뷰 F1). 경로를 누가 넣었든 여기서,
+    // 링크를 풀기 전의 받은 경로로 본다(`normalize` 는 링크를 푼다).
+    let given = Path::new(&path);
+    if given.is_absolute()
+        && let Some(checkout) = pw_core::config::write::repository_checkout_of(given)
+    {
+        pw_core::config::write::check_repository_local(checkout, given).map_err(|e| {
+            format!("`{path}` is a link or resolves outside its project, so it is not opened: {e}")
+        })?;
+    }
+    let real = normalize(given).map_err(|_| format!("`{path}` is not an absolute path"))?;
     if path_kind_of(&real) != PathKind::File {
         return Err(format!("`{}` is not a file", real.display()));
     }
@@ -590,6 +600,34 @@ mod tests {
             assert!(f.open_file_only(&path).is_err(), "{}", path.display());
         }
         assert_eq!(f.labels(), Vec::<String>::new());
+    }
+
+    /// 저장소 `.pitwall/` 안의 링크(파일 또는 `.pitwall` 폴더가 프로젝트 밖으로)는 열지 않는다 — `config.set` 이 쓰지 않는 자리를 편집
+    /// 창으로 열지 못하게(V1-21 리뷰 F1). 링크 아닌 `.pitwall/project.toml` 은 연다.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_pitwall_file_does_not_open() {
+        let f = Fixture::new();
+        let outside = f.dir("outside");
+        fs::write(outside.join("config.toml"), "schema = 1\n").unwrap();
+        let linked = f.dir("linked").join(".pitwall");
+        fs::create_dir_all(&linked).unwrap();
+        std::os::unix::fs::symlink(outside.join("config.toml"), linked.join("project.toml"))
+            .unwrap();
+        let folder = f.dir("folder");
+        std::os::unix::fs::symlink(&outside, folder.join(".pitwall")).unwrap();
+        for path in [
+            linked.join("project.toml"),
+            folder.join(".pitwall").join("config.toml"),
+        ] {
+            assert!(f.open_file_only(&path).is_err(), "{}", path.display());
+        }
+        assert_eq!(f.labels(), Vec::<String>::new());
+        let plain = f.dir("plain").join(".pitwall");
+        fs::create_dir_all(&plain).unwrap();
+        fs::write(plain.join("project.toml"), "schema = 1\n").unwrap();
+        f.open_file_only(&plain.join("project.toml")).unwrap();
+        assert_eq!(f.labels().len(), 1);
     }
 
     /// 「프로젝트로 열기」: 그 파일을 담는 프로젝트가 없으면 S2 를, 그사이 생겼으면 그 프로젝트 창을 연다. 단일 파일 창으로 돌아가지
