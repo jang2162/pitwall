@@ -347,3 +347,47 @@ fn a_missing_entry_point_version_fails_the_status_clearly() {
     assert!(stderr.contains("pitwall-relay-dev-1.0.0"), "{stderr}");
     assert!(stderr.contains("pitwall-relay resident on"), "{stderr}");
 }
+
+/// 18 G5 · G4 의 바이너리 연결: 1.0.0 상주 데몬이 떠 있는 머신에 2.0.0 데몬이 뜨면 2.0.0 이 1.0.0 에 넘겨받기를 보내고, 1.0.0 은
+/// 상주에서 내려와 유휴 규칙(1초)으로 끝난다. 넘겨받기를 보내지 않으면 1.0.0 은 끝나지 않아 이 시험이 실패한다. 직접 연결 듣기는
+/// 꺼 둔다(`[listen] interfaces = []` — 이 기기의 LAN 주소에 묶지 않는다). 포트 넘겨받기 자체는 `pw-relay` 의 `tests/handover.rs`.
+#[test]
+fn a_newer_daemon_takes_over_from_the_resident_older_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    write_idle_config(home);
+    let old = place_version(home, "1.0.0");
+    let new = place_version(home, "2.0.0");
+    let mut older = Daemon(
+        versioned(home, &old, "1.0.0", &["daemon", "--resident"])
+            .spawn()
+            .unwrap(),
+    );
+    let started = Instant::now();
+    while !versioned(home, &old, "1.0.0", &["status", "--json"])
+        .output()
+        .unwrap()
+        .status
+        .success()
+    {
+        assert!(older.0.try_wait().unwrap().is_none(), "1.0.0 ended early");
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "1.0.0 did not serve"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _newer = Daemon(versioned(home, &new, "2.0.0", &["daemon"]).spawn().unwrap());
+    let started = Instant::now();
+    let ended = loop {
+        if let Some(status) = older.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the resident 1.0.0 daemon did not step down after 2.0.0 started"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(ended.success(), "{ended:?}");
+}
