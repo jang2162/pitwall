@@ -1359,6 +1359,11 @@ fn masking_never_cuts_a_character_in_half() {
     let mut r = crate::vars::Redactor::default();
     r.add("ab%G1cd%4");
     assert_eq!(r.redact("xab%G1cd%4y"), format!("x{m}y"));
+    // 끝의 `%` 뒤에 글에서 16진이 이어지면 정규화가 갈린다 — 비밀 글자 그대로도 견준다(무작위 시험이 찾음, `"` · `/` 가 있어 JSON ·
+    // `\/` 꼴과 겹치지 않는 입력).
+    let mut r = crate::vars::Redactor::default();
+    r.add("pa\"ss/w%");
+    assert_eq!(r.redact("<pa\"ss/w%41>"), format!("<{m}41>"));
 }
 
 /// F2. 정해진 씨앗의 무작위 비밀 · 글 수천 쌍 — 가림이 패닉하지 않고, 6글자 이상 비밀의 글자 그대로는 남지 않는다.
