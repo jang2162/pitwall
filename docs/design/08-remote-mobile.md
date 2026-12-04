@@ -153,6 +153,7 @@ stop_lsp_after = "30m"
 | LSP · 인덱스 | Relay에서 언어 서버 실행 |
 | 런타임 환경 | Relay의 `runtime` 모듈이 원격 머신의 mise/셸 환경으로 해석 (F14-7) |
 | 실행 · 디버그 | Relay에서 프로세스 실행, DAP 중계, **포트 포워딩**(원격 웹서버 포트 → 로컬 루프백 — 사람의 브라우저 · 도구용. 디버그 attach 는 원격 Host 에서 붙는다, 18-m7-plan M7-22 ⑥) |
+| `.http` 요청 | 원격 체크아웃의 `.http` 는 그 머신의 Relay(Host)가 보낸다(04 F7-12 — 원격 dev 서버의 localhost 에 닿는다). **규칙은 로컬과 같은 코드(`crates/pw-http`)다**: 다른 origin 으로 넘어가면 사람의 머리를 떼고 본문을 다시 보내는 단계 · https → http 는 멈추며, 개인 환경 파일(`http-client.private.env.json` — 그 머신의 파일)의 값은 응답 · 오류 · 로그 · 보이는 URL 에서 가리고, 링크가 그 체크아웃 밖을 가리키는 환경 파일은 읽지 않는다. 부르는 것은 그 프로젝트 창의 Owner 연결뿐이다(`http.send` · `http.resolve` — `scope_may_write`). Relay 는 「사람이 ▶ 을 누름」 과 Desktop 이 프로그램으로 부른 것을 가르지 못하지만, 같은 연결이 이미 `run.start` · `terminal.create`(Exec)를 할 수 있어 새 권한은 아니다 |
 | 터미널 | Relay의 PTY |
 | DB | Relay에서 직접 연결 (내부망 DB 접근에 유리) |
 | MCP | 원격 머신의 에이전트도 Relay의 로컬 MCP 엔드포인트 사용 → 승인 요청은 연결된 Desktop으로 전달. 그 세션은 그 머신의 체크아웃만 다룬다(05-mcp.md 「체크아웃」). 원격 에이전트는 `pitwall-relay mcp` 로 붙는다(18-m7-plan M7-P12 — 사람이 고른 `pitwall` 링크면 `pitwall mcp`). 붙은 owner Desktop 이 없는 동안 `write` 이상은 거절(M7-D10). Streamable HTTP 는 그 머신 `$CONFIG/relay/settings.toml` 의 `[mcp.http]` 를 손으로 켤 때만 루프백에 듣는다(Desktop 화면 없음, 링크의 설정 쓰기도 거절 — RPC 표면의 실수 막기이고 owner 링크의 셸은 그 파일에 닿는다(M7-P5). 18-m7-plan M7-25, 05-mcp.md 「전송 방식」) |
