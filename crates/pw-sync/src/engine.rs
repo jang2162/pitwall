@@ -55,7 +55,12 @@ pub struct Run<'a> {
     /// 마지막 동기화 커밋.
     pub base: Option<&'a str>,
     pub limits: Limits,
+    /// 시험: 병합 뒤 · 쓰기 전에 부른다.
+    pub before_write: Option<&'a Hook>,
 }
+
+/// 시험이 병합과 쓰기 사이에 끼우는 일.
+pub type Hook = Box<dyn Fn() + Send + Sync>;
 
 /// 끝난 동기화. `base` 는 성공했을 때 새 기준 커밋이다.
 pub struct Finished {
@@ -77,6 +82,39 @@ fn git_failure(e: GitError) -> SyncFailure {
         GitError::Cancelled => failure(SyncFailReason::Cancelled, "cancelled"),
         e => failure(SyncFailReason::Git, e.to_string()),
     }
+}
+
+/// 받기의 실패. git 의 객체 검사(`fetch.fsckObjects` — `..` · `.git` 이 든 트리)에 걸린 것은 「안전하지 않은 저장소」 다.
+fn fetch_failure(e: GitError) -> SyncFailure {
+    match e {
+        GitError::Failed { ref stderr, .. } if stderr.contains("fsck") => failure(
+            SyncFailReason::UnsafeRepository,
+            format!(
+                "git refused the repository's contents (a path such as `..` or `.git`); nothing was synced: {}",
+                stderr.trim()
+            ),
+        ),
+        e => git_failure(e),
+    }
+}
+
+/// 상한을 넘었다 — 받은 것을 치우고(다음에 원격을 고치면 된다) 까닭을 사람에게 보인다(리뷰 S2).
+async fn too_large(repo: &Repo, what: String) -> SyncFailure {
+    let cleaned = repo.cleanup().await;
+    if let Err(e) = &cleaned {
+        tracing::warn!(target: "pw_sync", %e, "cannot clean the sync repository after it went over the limit");
+    }
+    failure(
+        SyncFailReason::TooLarge,
+        format!(
+            "{what}. Nothing was synced{}; make the repository smaller (keep only Pitwall settings in it) and sync again",
+            if cleaned.is_ok() {
+                " and the downloaded data was removed"
+            } else {
+                ""
+            }
+        ),
+    )
 }
 
 /// 대상으로 본 저장소 파일.
@@ -194,40 +232,68 @@ enum LocalWrite {
 }
 
 /// 동기화 한 번. 결과는 늘 보고서다(실패도).
+/// 실패해도 이미 쓴 파일은 `written` 에 실린다(리뷰 B2 — 보고가 디스크와 같다).
 pub async fn run(run: Run<'_>) -> Finished {
-    match run_inner(&run).await {
+    let mut written = Vec::new();
+    match run_inner(&run, &mut written).await {
         Ok(done) => done,
-        Err(error) => Finished {
-            report: SyncReport::failed(error),
-            base: None,
-            wrote: false,
-        },
+        Err(error) => {
+            let wrote = !written.is_empty();
+            Finished {
+                report: SyncReport {
+                    written,
+                    ..SyncReport::failed(error)
+                },
+                base: None,
+                wrote,
+            }
+        }
     }
 }
 
-async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
+async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished, SyncFailure> {
     let repo = run.repo;
     repo.prepare(run.url).await.map_err(git_failure)?;
-    repo.fetch().await.map_err(git_failure)?;
+    match repo.fetch(run.limits.repo_bytes).await {
+        Ok(()) => {}
+        Err(GitError::TooLarge { bytes }) => {
+            return Err(too_large(
+                repo,
+                format!(
+                    "the repository download passed {bytes} bytes (at most {} are accepted) and was stopped",
+                    run.limits.repo_bytes
+                ),
+            )
+            .await);
+        }
+        Err(e) => return Err(fetch_failure(e)),
+    }
     let bytes = repo.object_bytes().await.map_err(git_failure)?;
     if bytes > run.limits.repo_bytes {
-        return Err(failure(
-            SyncFailReason::TooLarge,
+        return Err(too_large(
+            repo,
             format!(
                 "the repository takes {bytes} bytes; at most {} are accepted",
                 run.limits.repo_bytes
             ),
-        ));
+        )
+        .await);
     }
 
     // 받은 쪽.
     let head = repo.commit_of(REMOTE_REF).await.map_err(git_failure)?;
     let (remote_files, carried) = match &head {
-        Some(head) => check_remote(
+        Some(head) => match check_remote(
             repo.list(head).await.map_err(git_failure)?,
             run.options,
             run.limits,
-        )?,
+        ) {
+            Ok(checked) => checked,
+            Err(e) if e.reason == SyncFailReason::TooLarge => {
+                return Err(too_large(repo, e.message).await);
+            }
+            Err(e) => return Err(e),
+        },
         None => (BTreeMap::new(), Vec::new()),
     };
     let remote_text = read_blobs(repo, &remote_files, "the repository's").await?;
@@ -271,6 +337,38 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
         .into_iter()
         .filter(|rel| !is_excluded(config, rel, &excluded))
         .collect();
+    // 대소문자만 다른 두 경로는 대소문자를 가리지 않는 파일 시스템(macOS · Windows 기본)에서 같은 파일이다. 이 기기 · 저장소 ·
+    // 기준 어느 쪽에서 왔든 하나로 보고, 겹치면 아무것도 하지 않고 멈춘다 — 따로 병합하면 한 파일을 두 번 쓰고 사람의 키를
+    // 지우며, 쌍을 저장소로 보내 모든 기기가 그 저장소를 거절하게 된다(리뷰 B1). 대상 이름은 ASCII 만이라(`targets::is_segment`)
+    // 유니코드 정규화는 필요 없다.
+    let origin = |rel: &str| {
+        let mut from = Vec::new();
+        if local_list.iter().any(|l| l == rel) {
+            from.push("this machine");
+        }
+        if remote_text.contains_key(rel) {
+            from.push("the repository");
+        }
+        if base_text.contains_key(rel) {
+            from.push("the last sync");
+        }
+        from.join(", ")
+    };
+    let mut folded: BTreeMap<String, &String> = BTreeMap::new();
+    for rel in &rels {
+        if let Some(other) = folded.insert(rel.to_ascii_lowercase(), rel) {
+            return Err(failure(
+                SyncFailReason::UnsafeRepository,
+                format!(
+                    "`{other}` (from {}) and `{rel}` (from {}) differ only in letter case and are the same file on \
+                     this machine; nothing was synced — rename one of them so both machines and the repository use \
+                     the same name",
+                    origin(other),
+                    origin(rel)
+                ),
+            ));
+        }
+    }
 
     // 병합 — 쓰기 전에 모두 판정한다.
     let mut conflicts = Vec::new();
@@ -336,7 +434,10 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
         });
     }
 
-    // 쓰기. 병합 때 읽은 그대로인지 먼저 모두 본다.
+    if let Some(hook) = run.before_write {
+        hook();
+    }
+    // 쓰기. 병합 때 읽은 그대로인지 먼저 모두 본다 — 하나라도 바뀌었으면 아무것도 쓰지 않는다.
     for (rel, write) in &writes {
         let (path, before) = match write {
             LocalWrite::Write(edit) => (&edit.path, edit.before.as_deref()),
@@ -349,7 +450,6 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
             ));
         }
     }
-    let mut written = Vec::new();
     for (rel, write) in &writes {
         match write {
             LocalWrite::Write(edit) => {
@@ -382,6 +482,7 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
         written.push(rel.clone());
     }
     let wrote = !written.is_empty();
+    let written_now = written.clone();
 
     // 보낼 트리: 대상 밖 파일은 그대로, 대상 파일은 병합 결과로.
     let mut tree_files: BTreeMap<String, (String, String)> = carried
@@ -405,6 +506,16 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
             Change::Delete => {}
         }
     }
+    // 보내는 쪽도 대소문자 쌍을 만들지 않는다(위의 판정과 `check_remote` 가 이미 막는다 — 겹쳐 둔다).
+    let mut sent: BTreeMap<String, &String> = BTreeMap::new();
+    for path in tree_files.keys() {
+        if let Some(other) = sent.insert(path.to_ascii_lowercase(), path) {
+            return Err(failure(
+                SyncFailReason::UnsafeRepository,
+                format!("`{other}` and `{path}` differ only in letter case; nothing was sent"),
+            ));
+        }
+    }
     let tree = write_tree(repo, &tree_files).await?;
     let unchanged = match &head {
         Some(head) => repo.tree_of(head).await.map_err(git_failure)? == tree,
@@ -420,7 +531,7 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
         if !repo.push(&commit).await.map_err(git_failure)? {
             return Ok(Finished {
                 report: SyncReport {
-                    written,
+                    written: written_now,
                     ..SyncReport::failed(failure(
                         SyncFailReason::RemoteMoved,
                         "another machine synced at the same time; sync again",
@@ -432,10 +543,19 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
         }
         (Some(commit), true)
     };
+    if let Some(commit) = &commit {
+        repo.keep_base(commit).await.map_err(git_failure)?;
+    }
+    // 받은 객체가 쌓이면 치운다(얕은 받기라 보통 작다 — 기준 커밋은 `refs/sync/base` 가 쥔다).
+    if repo.object_bytes().await.map_err(git_failure)? > run.limits.repo_bytes / 2
+        && let Err(e) = repo.cleanup().await
+    {
+        tracing::warn!(target: "pw_sync", %e, "cannot clean the sync repository");
+    }
     Ok(Finished {
         report: SyncReport {
             outcome: SyncOutcome::Synced,
-            written,
+            written: written_now,
             pushed,
             commit: commit.clone(),
             ignored,
@@ -446,16 +566,34 @@ async fn run_inner(run: &Run<'_>) -> Result<Finished, SyncFailure> {
     })
 }
 
-/// `rel` 의 로컬 경로가 빼는 폴더 아래인가.
+/// `rel` 의 로컬 경로가 빼는 폴더 아래인가. 아직 없는 파일은 있는 가장 가까운 조상을 실제 경로로 풀어 본다 — 이 기기 폴더가
+/// `$DATA` 를 가리키는 링크면 그 아래 새 파일도 `$DATA` 다(리뷰 R1).
 fn is_excluded(config: &Path, rel: &str, excluded: &[&Path]) -> bool {
     let path = targets::local_path(config, rel);
+    let real = real_path(&path);
     excluded.iter().any(|ex| {
         path.starts_with(ex)
-            || std::fs::canonicalize(ex).is_ok_and(|real| {
-                path.starts_with(&real)
-                    || std::fs::canonicalize(&path).is_ok_and(|p| p.starts_with(&real))
-            })
+            || std::fs::canonicalize(ex)
+                .is_ok_and(|ex| path.starts_with(&ex) || real.starts_with(&ex))
     })
+}
+
+/// 있는 가장 가까운 조상을 실제 경로로 풀고 나머지 조각을 잇는다.
+fn real_path(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(at) {
+            return rest.iter().rev().fold(real, |p, part| p.join(part));
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_owned());
+                at = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
 }
 
 async fn read_blobs(

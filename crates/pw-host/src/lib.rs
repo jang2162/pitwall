@@ -121,8 +121,14 @@ enum Flavor {
 /// - `remote.` — 원격 호스트 · 연결 관리(`pw_remote` — 18-m7-plan M7-08)는 Desktop 의 것이다. Relay 는 다른 머신에 붙지 않는다.
 /// - `sync.` — 기기 간 설정 동기화(19-v1-plan V1-29)는 사람이 그 기기의 설정 창에서 하는 일이다. 링크로 붙은 다른 기기가 이 머신의
 ///   동기화 저장소 주소를 정하거나 동기화를 돌리지 않는다.
-pub const RELAY_EXCLUDED_PREFIXES: &[&str] =
-    &["bundle.", "cli.", "mcp.clients.", "openWith.", "remote.", "sync."];
+pub const RELAY_EXCLUDED_PREFIXES: &[&str] = &[
+    "bundle.",
+    "cli.",
+    "mcp.clients.",
+    "openWith.",
+    "remote.",
+    "sync.",
+];
 
 /// Desktop 의 Host 에서 걷어 내는 메서드 갈래.
 /// - `relay.` — 기기 관리(페어링 표 · 해제 · 코드 — 18-m7-plan M7-23)는 Relay 의 것이다. Desktop 은 붙은 Relay 의 그것을
@@ -485,6 +491,7 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
                 paths: config.paths.clone(),
                 git: pw_sync::GitSource::Host(Arc::clone(&git)),
                 global: Some(config.global.clone()),
+                allow_local_repos: false,
             });
             if flavor == Flavor::Desktop {
                 let settings_sync = settings_sync.clone();

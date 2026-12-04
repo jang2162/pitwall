@@ -98,6 +98,7 @@ impl Lab {
                 env: self.env.clone(),
             },
             global: None,
+            allow_local_repos: true,
         });
         sync.configure(SyncConfigureParams {
             repo: Some(self.remote.display().to_string()),
@@ -470,6 +471,7 @@ async fn a_repository_over_the_limits_stops_the_sync() {
                 env: lab.env.clone(),
             },
             global: None,
+            allow_local_repos: true,
         },
         engine::Limits {
             files: 2,
@@ -494,6 +496,7 @@ async fn a_repository_over_the_limits_stops_the_sync() {
                 env: lab.env.clone(),
             },
             global: None,
+            allow_local_repos: true,
         },
         engine::Limits {
             repo_bytes: 0,
@@ -557,6 +560,7 @@ async fn a_push_that_lost_the_race_is_not_forced_and_the_next_sync_merges() {
             env: lab.env.clone(),
         },
         CancellationToken::new(),
+        true,
     );
     let tree = repo.tree_of(&ours).await.unwrap();
     let stale = repo.commit(&tree, Some(&ours)).await.unwrap();
@@ -631,6 +635,7 @@ fn the_repository_address_is_checked_and_changing_it_drops_the_base() {
             env: RuntimeEnv::default(),
         },
         global: None,
+        allow_local_repos: true,
     });
     let refused = sync
         .configure(SyncConfigureParams {

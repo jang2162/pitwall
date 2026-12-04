@@ -3,11 +3,18 @@
 //!
 //! - **맨 저장소다**(작업 트리 없음). 받은 내용을 체크아웃하지 않는다 — 저장소의 경로가 디스크의 경로가 되는 길이 없다. 파일은
 //!   `ls-tree` 로 목록을, `cat-file --batch` 로 내용을 읽고, 보낼 트리는 `hash-object` · `mktree` 로 만든다.
-//! - 원격은 `origin` 하나이고 브랜치는 [`BRANCH`] 하나다. 받기는 `refs/heads/*` 를 `refs/remotes/origin/*` 로(빈 저장소도 실패하지
-//!   않는다), 보내기는 빨리 감기만(`--force` 없음) — 그 사이 다른 기기가 보냈으면 거절되고 다음 동기화가 다시 합친다.
+//! - 원격은 `origin` 하나이고 브랜치는 [`BRANCH`] 하나다. 받기는 그 브랜치만 [`REMOTE_REF`] 로(원격에 없으면 받지 않는다),
+//!   보내기는 빨리 감기만(`--force` 없음) — 그 사이 다른 기기가 보냈으면 거절되고 다음 동기화가 다시 합친다.
 //! - 인증은 SSH 에이전트 · 자격 증명 도우미가 맡는다. 앱은 비밀을 두지 않고 묻지도 않는다(터미널 프롬프트가 꺼져 있다 — 물어야
 //!   하면 실패한다). 주소에 암호를 넣은 것은 받지 않는다([`check_url`]).
 //! - 커밋의 작성자는 앱이다([`AUTHOR`]) — 사람의 git 신원이 없는 기기에서도 커밋이 된다.
+//! - **굳히기**([`Repo::hardening`] — 모든 명령에 `-c` 로 덮는다, V1-28 리뷰 R2): 훅은 빈 폴더(`core.hooksPath` — 사람 전역의
+//!   훅이 맨 저장소의 fetch · push 에서 `reference-transaction` 등으로 돌지 않게), 받은 객체 검사(`fetch.fsckObjects` ·
+//!   `transfer.fsckObjects` — `..` · `.git` 이 든 트리는 받기에서 거절된다), 전송은 https · ssh 만(`protocol.allow=never` —
+//!   `ext::` · `fd::` · 원격 도우미 · `file` 을 막는다. 시험만 `file` 을 연다), `core.fsmonitor` 끔. filter · textconv 는 닿지
+//!   않는다 — 작업 트리가 없고 `hash-object` 는 `--no-filters` 로 경로 없이 쓰며 `cat-file --batch` 는 원문을 읽는다.
+//! - 받기는 얕게(`--depth=1`) 하고 받는 동안 객체 폴더 크기를 본다([`Repo::fetch`]) — 넘으면 끊는다. 기준 커밋은
+//!   `refs/sync/base` 가 쥐어 정리(`gc --prune=now`)에서 남는다([`Repo::cleanup`]).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -50,6 +57,10 @@ pub enum GitError {
         what: String,
     },
     Cancelled,
+    /// 받는 객체가 상한을 넘어 받기를 끊었다.
+    TooLarge {
+        bytes: u64,
+    },
     /// git 이 0 이 아닌 코드로 끝났다. `stderr` 는 원문이다.
     Failed {
         what: String,
@@ -63,6 +74,10 @@ impl std::fmt::Display for GitError {
             Self::Unavailable(e) => write!(f, "git is not available: {e}"),
             Self::TimedOut { what } => write!(f, "`git {what}` did not finish in time"),
             Self::Cancelled => f.write_str("cancelled"),
+            Self::TooLarge { bytes } => write!(
+                f,
+                "the repository download passed {bytes} bytes and was stopped"
+            ),
             Self::Failed { what, stderr } => write!(f, "`git {what}` failed: {}", stderr.trim()),
         }
     }
@@ -89,11 +104,45 @@ pub struct Repo {
     dir: PathBuf,
     git: GitSource,
     cancel: CancellationToken,
+    /// 로컬 경로 · `file://` 원격을 받는가(시험만 — [`check_url`]).
+    allow_local: bool,
 }
 
+/// 기준 커밋을 쥐는 ref(정리에서 남는다).
+pub const BASE_REF: &str = "refs/sync/base";
+
 impl Repo {
-    pub fn new(dir: PathBuf, git: GitSource, cancel: CancellationToken) -> Self {
-        Self { dir, git, cancel }
+    pub fn new(dir: PathBuf, git: GitSource, cancel: CancellationToken, allow_local: bool) -> Self {
+        Self {
+            dir,
+            git,
+            cancel,
+            allow_local,
+        }
+    }
+
+    /// 빈 훅 폴더(`$DATA/sync/hooks/`).
+    fn hooks_dir(&self) -> PathBuf {
+        self.dir.parent().unwrap_or(&self.dir).join("hooks-empty")
+    }
+
+    /// 모든 명령 앞에 두는 `-c` 설정(모듈 문서).
+    pub fn hardening(&self) -> Vec<String> {
+        let mut args = vec![
+            format!("core.hooksPath={}", self.hooks_dir().display()),
+            "core.fsmonitor=false".to_owned(),
+            "fetch.fsckObjects=true".to_owned(),
+            "transfer.fsckObjects=true".to_owned(),
+            "protocol.allow=never".to_owned(),
+            "protocol.https.allow=always".to_owned(),
+            "protocol.ssh.allow=always".to_owned(),
+        ];
+        if self.allow_local {
+            args.push("protocol.file.allow=always".to_owned());
+        }
+        args.into_iter()
+            .flat_map(|a| ["-c".to_owned(), a])
+            .collect()
     }
 
     pub fn dir(&self) -> &Path {
@@ -112,12 +161,21 @@ impl Repo {
 
     async fn command(&self, cwd: &Path, access: Access) -> Result<GitCommand, GitError> {
         let (program, env) = self.base(access).await?;
-        Ok(GitCommand::outside_project(
-            program,
-            cwd.to_path_buf(),
-            &env,
-            access,
-        ))
+        Ok(self.command_with(program, env, cwd, access))
+    }
+
+    fn command_with(
+        &self,
+        program: PathBuf,
+        env: RuntimeEnv,
+        cwd: &Path,
+        access: Access,
+    ) -> GitCommand {
+        let hooks = self.hooks_dir();
+        if !hooks.is_dir() {
+            let _ = std::fs::create_dir_all(&hooks);
+        }
+        GitCommand::outside_project(program, cwd.to_path_buf(), &env, access).args(self.hardening())
     }
 
     /// 명령을 시한 안에 돌린다. 부른 쪽의 취소는 [`GitError::Cancelled`], 시한은 [`GitError::TimedOut`].
@@ -236,18 +294,152 @@ impl Repo {
         Ok(())
     }
 
-    /// 원격의 브랜치를 받는다.
-    pub async fn fetch(&self) -> Result<(), GitError> {
+    /// 원격의 브랜치를 얕게 받는다. 받는 동안 객체 폴더가 `max_bytes` 를 넘으면 끊고 [`GitError::TooLarge`].
+    pub async fn fetch(&self, max_bytes: u64) -> Result<(), GitError> {
+        // 얕은 받기는 빈 원격(브랜치 없음)에서 말없이 실패한다 — 먼저 원격의 브랜치가 있는지 묻고, 없으면 받은 ref 를 지운다.
+        let listed = self
+            .raw(
+                &self.dir,
+                Access::Read,
+                &[
+                    "ls-remote",
+                    "--heads",
+                    "origin",
+                    &format!("refs/heads/{BRANCH}"),
+                ],
+                None,
+                NETWORK_TIMEOUT,
+            )
+            .await?;
+        if !listed.status.success() {
+            return Err(GitError::Failed {
+                what: "ls-remote".to_owned(),
+                stderr: String::from_utf8_lossy(&listed.stderr).into_owned(),
+            });
+        }
+        if listed.stdout.iter().all(u8::is_ascii_whitespace) {
+            if self.commit_of(REMOTE_REF).await?.is_some() {
+                self.run(
+                    Access::Write,
+                    &["update-ref", "-d", REMOTE_REF],
+                    None,
+                    LOCAL_TIMEOUT,
+                )
+                .await?;
+            }
+            return Ok(());
+        }
+        let refspec = format!("+refs/heads/{BRANCH}:{REMOTE_REF}");
+        let args = [
+            "fetch",
+            "--no-tags",
+            "--depth=1",
+            "--no-recurse-submodules",
+            "origin",
+            refspec.as_str(),
+        ];
+        let command = self.command(&self.dir, Access::Write).await?.args(args);
+        let objects = self.dir.join("objects");
+        let before = dir_bytes(&objects);
+        let over = CancellationToken::new();
+        let watch = {
+            let (over, cancel) = (over.clone(), self.cancel.clone());
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    let objects = objects.clone();
+                    let now = tokio::task::spawn_blocking(move || dir_bytes(&objects))
+                        .await
+                        .unwrap_or(0);
+                    if now.saturating_sub(before) > max_bytes {
+                        over.cancel();
+                        return now.saturating_sub(before);
+                    }
+                    if cancel.is_cancelled() {
+                        return 0;
+                    }
+                }
+            })
+        };
+        let limit = self.cancel.child_token();
+        let stop = {
+            let (limit, over) = (limit.clone(), over.clone());
+            tokio::spawn(async move {
+                over.cancelled().await;
+                limit.cancel();
+            })
+        };
+        let timer = {
+            let limit = limit.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(NETWORK_TIMEOUT).await;
+                limit.cancel();
+            })
+        };
+        let result = command.output(&limit).await;
+        timer.abort();
+        stop.abort();
+        if over.is_cancelled() {
+            let bytes = watch.await.unwrap_or(max_bytes);
+            return Err(GitError::TooLarge { bytes });
+        }
+        watch.abort();
+        match result {
+            Ok(out) if out.status.success() => Ok(()),
+            Ok(out) => Err(GitError::Failed {
+                what: "fetch".to_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            }),
+            Err(pw_git::cli::RunError::Spawn(e)) => Err(GitError::Unavailable(e)),
+            Err(pw_git::cli::RunError::Cancelled) if self.cancel.is_cancelled() => {
+                Err(GitError::Cancelled)
+            }
+            Err(pw_git::cli::RunError::Cancelled) => Err(GitError::TimedOut {
+                what: "fetch".to_owned(),
+            }),
+        }
+    }
+
+    /// 기준 커밋을 [`BASE_REF`] 로 쥔다(정리에서 남는다).
+    pub async fn keep_base(&self, commit: &str) -> Result<(), GitError> {
         self.run(
             Access::Write,
-            &[
-                "fetch",
-                "--no-tags",
-                "--prune",
-                "--no-recurse-submodules",
-                "origin",
-                "+refs/heads/*:refs/remotes/origin/*",
-            ],
+            &["update-ref", BASE_REF, commit],
+            None,
+            LOCAL_TIMEOUT,
+        )
+        .await
+        .map(drop)
+    }
+
+    /// 받은 원격 ref 를 지우고 닿지 않는 객체를 지금 치운다 — 상한을 한 번 넘은 저장소가 원격을 고친 뒤에도 남아 있지 않게
+    /// (V1-28 리뷰 S2). 기준 커밋([`BASE_REF`])은 남는다.
+    pub async fn cleanup(&self) -> Result<(), GitError> {
+        let refs = self
+            .run_text(
+                Access::Read,
+                &["for-each-ref", "--format=%(refname)", "refs/remotes/"],
+            )
+            .await?;
+        for name in refs.lines().filter(|l| !l.is_empty()) {
+            self.run(
+                Access::Write,
+                &["update-ref", "-d", name],
+                None,
+                LOCAL_TIMEOUT,
+            )
+            .await?;
+        }
+        self.run(
+            Access::Write,
+            &["reflog", "expire", "--expire=now", "--all"],
+            None,
+            LOCAL_TIMEOUT,
+        )
+        .await?;
+        self.run(
+            Access::Write,
+            &["gc", "--prune=now", "--quiet"],
             None,
             NETWORK_TIMEOUT,
         )
@@ -349,7 +541,7 @@ impl Repo {
         let out = self
             .run(
                 Access::Write,
-                &["hash-object", "-w", "--stdin"],
+                &["hash-object", "-w", "--no-filters", "--stdin"],
                 Some(content.as_bytes().to_vec()),
                 LOCAL_TIMEOUT,
             )
@@ -389,8 +581,9 @@ impl Repo {
         ] {
             env.vars.insert(name.into(), value.into());
         }
-        let command =
-            GitCommand::outside_project(program, self.dir.clone(), &env, Access::Write).args(&args);
+        let command = self
+            .command_with(program, env, &self.dir.clone(), Access::Write)
+            .args(&args);
         let out = self.exec(command, "commit-tree", LOCAL_TIMEOUT).await?;
         if !out.status.success() {
             return Err(GitError::Failed {
@@ -484,23 +677,31 @@ fn parse_batch(out: &[u8], count: usize) -> Option<Vec<Vec<u8>>> {
     Some(blobs)
 }
 
-/// 사람이 준 저장소 주소를 받을 수 있는가. 받지 않는 것: 빈 글, `-` 로 시작(명령 인자로 읽힌다), 제어 문자 · 공백, 주소에 든
-/// 암호(`scheme://user:secret@` — 앱이 비밀을 두지 않는다), `ext::` 전송(명령을 돌린다).
-pub fn check_url(url: &str) -> Result<(), &'static str> {
+/// 사람이 준 저장소 주소를 받을 수 있는가 — **허용 목록**(V1-28 리뷰 R3): `https://` · `ssh://` · scp 꼴(`[user@]host:path`).
+/// 그 밖(`ext::` · `fd::` · `<도우미>::` · `file://` · 로컬 경로 · `-` 로 시작)은 받지 않는다. 주소에 든 암호(`scheme://user:pw@`)도
+/// 받지 않는다 — 앱이 비밀을 두지 않는다. `allow_local` 이면 절대 경로 · `file://` 도 받는다(시험).
+pub fn check_url(url: &str, allow_local: bool) -> Result<(), &'static str> {
     if url.is_empty() {
         return Err("the repository address is empty");
-    }
-    if url.starts_with('-') {
-        return Err("the repository address must not start with `-`");
     }
     if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err("the repository address must not contain spaces or control characters");
     }
-    if url.to_ascii_lowercase().starts_with("ext::") {
-        return Err("the `ext::` transport runs a command and is not accepted");
+    if url.starts_with('-') {
+        return Err("the repository address must not start with `-`");
     }
-    if let Some((_, rest)) = url.split_once("://") {
+    let lower = url.to_ascii_lowercase();
+    if allow_local && (lower.starts_with("file://") || Path::new(url).is_absolute()) {
+        return Ok(());
+    }
+    if let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("ssh://"))
+    {
         let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+        if authority.is_empty() {
+            return Err("the repository address has no host");
+        }
         if let Some((userinfo, _)) = authority.rsplit_once('@')
             && userinfo.contains(':')
         {
@@ -508,8 +709,34 @@ pub fn check_url(url: &str) -> Result<(), &'static str> {
                 "the repository address must not hold a password; use SSH or a git credential helper",
             );
         }
+        return Ok(());
     }
-    Ok(())
+    // scp 꼴: `[user@]host:path` — `::`(원격 도우미) 없음, 첫 `:` 앞에 `/` 없음, host 가 비지 않음.
+    if !url.contains("::")
+        && !url.contains("://")
+        && let Some((head, path)) = url.split_once(':')
+    {
+        let host = head.rsplit_once('@').map_or(head, |(_, h)| h);
+        if !host.is_empty() && !head.contains('/') && !path.is_empty() && host.len() > 1 {
+            return Ok(());
+        }
+    }
+    Err("the repository address must be an https://, ssh:// or user@host:path address")
+}
+
+/// 폴더 안 파일 크기의 합(바이트). 읽지 못하는 것은 건너뛴다.
+fn dir_bytes(dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_bytes(&e.path()),
+            Ok(_) => e.metadata().map_or(0, |m| m.len()),
+            Err(_) => 0,
+        })
+        .sum()
 }
 
 #[cfg(test)]
@@ -534,14 +761,35 @@ mod tests {
     }
 
     #[test]
-    fn a_password_in_the_address_is_refused() {
-        assert!(check_url("git@github.com:me/settings.git").is_ok());
-        assert!(check_url("ssh://git@host/me/s.git").is_ok());
-        assert!(check_url("https://host/me/s.git").is_ok());
-        assert!(check_url("https://me:token@host/me/s.git").is_err());
-        assert!(check_url("--upload-pack=x").is_err());
-        assert!(check_url("ext::sh -c x").is_err());
-        assert!(check_url("a b").is_err());
-        assert!(check_url("").is_err());
+    fn only_https_ssh_and_scp_addresses_pass() {
+        for ok in [
+            "git@github.com:me/settings.git",
+            "github.com:me/settings.git",
+            "ssh://git@host/me/s.git",
+            "ssh://host:2222/me/s.git",
+            "https://host/me/s.git",
+        ] {
+            assert!(check_url(ok, false).is_ok(), "{ok}");
+        }
+        for bad in [
+            "https://me:token@host/me/s.git",
+            "--upload-pack=x",
+            "ext::sh -c x",
+            "fd::3",
+            "foo::https://host/x",
+            "file:///tmp/r.git",
+            "/tmp/r.git",
+            "./r.git",
+            "r.git",
+            "http://host/x.git",
+            "git://host/x.git",
+            "a b",
+            "",
+            "c:/x",
+        ] {
+            assert!(check_url(bad, false).is_err(), "{bad}");
+        }
+        assert!(check_url("/tmp/r.git", true).is_ok());
+        assert!(check_url("file:///tmp/r.git", true).is_ok());
     }
 }

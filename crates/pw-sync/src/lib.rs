@@ -56,6 +56,8 @@ pub enum SyncOutcome {
 pub enum SyncFailReason {
     /// 저장소 주소가 없거나 꺼져 있다.
     NotConfigured,
+    /// 저장소 주소가 허용 목록(https · ssh · scp 꼴)에 없다 — 설정 창에서 다시 정한다.
+    InvalidAddress,
     /// 다른 동기화가 도는 중이다.
     Busy,
     /// git 을 부르지 못했거나 git 이 실패했다(인증 · 네트워크 포함 — 원문은 `message`).
@@ -260,11 +262,15 @@ pub struct SyncHost {
     pub git: GitSource,
     /// 이 기기 파일을 쓴 뒤 다시 읽을 전역 설정(없으면 파일 감시에 맡긴다).
     pub global: Option<ConfigStore>,
+    /// 로컬 경로 · `file://` 저장소를 받는가. **시험만 참이다** — 앱은 https · ssh · scp 꼴만 받는다(`repo::check_url`).
+    pub allow_local_repos: bool,
 }
 
 struct Attached {
     host: SyncHost,
     limits: engine::Limits,
+    /// 시험: 병합 뒤 · 쓰기 전에 부른다(그 사이 파일을 바꾸는 사람을 흉내 낸다).
+    before_write: Option<engine::Hook>,
 }
 
 /// 설정 동기화 서비스. 복제하면 같은 것을 본다.
@@ -294,7 +300,21 @@ impl SettingsSync {
 
     /// 시험이 상한을 바꿔 붙인다.
     pub fn attach_with_limits(&self, host: SyncHost, limits: engine::Limits) {
-        let _ = self.inner.host.set(Attached { host, limits });
+        let _ = self.inner.host.set(Attached {
+            host,
+            limits,
+            before_write: None,
+        });
+    }
+
+    /// 시험: 병합 뒤 · 쓰기 전에 `hook` 을 부르게 붙인다.
+    #[cfg(test)]
+    fn attach_with_hook(&self, host: SyncHost, hook: engine::Hook) {
+        let _ = self.inner.host.set(Attached {
+            host,
+            limits: engine::Limits::default(),
+            before_write: Some(hook),
+        });
     }
 
     fn attached(&self) -> Result<&Attached, RpcError> {
@@ -361,7 +381,8 @@ impl SettingsSync {
     pub fn configure(&self, params: SyncConfigureParams) -> Result<SyncStatus, RpcError> {
         let attached = self.attached()?;
         if let Some(url) = &params.repo {
-            repo::check_url(url).map_err(RpcError::invalid_params)?;
+            repo::check_url(url, attached.host.allow_local_repos)
+                .map_err(RpcError::invalid_params)?;
         }
         if params.enabled && params.repo.is_none() {
             return Err(RpcError::invalid_params(
@@ -408,10 +429,18 @@ impl SettingsSync {
                 "settings sync is off or has no repository address",
             ))));
         };
+        // `state.json` 은 `$DATA` 의 파일이다 — 설정 창 밖에서 바뀌었을 수 있으니 돌 때마다 주소를 다시 판정한다(리뷰 R3).
+        if let Err(why) = repo::check_url(&url, attached.host.allow_local_repos) {
+            return Ok(stamp(SyncReport::failed(engine_failure(
+                SyncFailReason::InvalidAddress,
+                why,
+            ))));
+        }
         let repo = repo::Repo::new(
             Self::sync_dir(paths).join(REPO_DIR),
             attached.host.git.clone(),
             cancel,
+            attached.host.allow_local_repos,
         );
         let finished = engine::run(engine::Run {
             paths,
@@ -422,6 +451,7 @@ impl SettingsSync {
             },
             base: state.base.as_deref(),
             limits: attached.limits,
+            before_write: attached.before_write.as_ref(),
         })
         .await;
         let report = stamp(finished.report);
