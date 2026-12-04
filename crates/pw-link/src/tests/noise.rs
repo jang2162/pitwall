@@ -103,7 +103,7 @@ fn noise_relay(paired: Vec<Pairing>, code: &str, role: Role) -> NoiseRelay {
                 let (parts, results, book) =
                     (parts.clone(), Arc::clone(&results), Arc::clone(&book));
                 tokio::spawn(async move {
-                    let result = serve_noise(stream, &parts, &*book, |_| {}).await;
+                    let result = serve_noise(stream, &parts, book.clone(), |_| {}).await;
                     results.lock().unwrap().push(result);
                 });
             }

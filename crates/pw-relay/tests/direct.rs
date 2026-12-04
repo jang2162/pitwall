@@ -3,12 +3,14 @@
 
 #![cfg(unix)]
 
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use pw_core::{BoxFuture, Connection, Host, HostError, LocalHost};
+use pw_link::pair::{CodeBook, Pending};
 use pw_link::quic::{QuicListener, QuicTransport};
 use pw_link::{
     DesktopIdentity, DeviceKey, DialError, Expect, LinkLimits, Pairing, PairingTable, RejectReason,
@@ -66,6 +68,11 @@ struct Fixture {
 }
 
 fn fixture(paired: Vec<Pairing>) -> Fixture {
+    fixture_with(paired, None)
+}
+
+/// `codes` 가 없으면 데이터 폴더의 대기 코드 파일(`FileCodeBook`).
+fn fixture_with(paired: Vec<Pairing>, codes: Option<Arc<dyn CodeBook>>) -> Fixture {
     let host = Arc::new(Counting {
         inner: LocalHost::new("local"),
         connects: AtomicUsize::new(0),
@@ -96,11 +103,13 @@ fn fixture(paired: Vec<Pairing>) -> Fixture {
     )
     .unwrap();
     let listener = Arc::new(QuicListener::bind((Ipv4Addr::LOCALHOST, 0).into()).unwrap());
-    let codes = Arc::new(FileCodeBook::new(
-        data.path().to_owned(),
-        Some(pairings.clone()),
-        system_clock(),
-    ));
+    let codes = codes.unwrap_or_else(|| {
+        Arc::new(FileCodeBook::new(
+            data.path().to_owned(),
+            Some(pairings.clone()),
+            system_clock(),
+        ))
+    });
     {
         let (daemon, listener) = (daemon.clone(), Arc::clone(&listener));
         tokio::spawn(async move { daemon.serve_direct(listener, codes).await });
@@ -378,4 +387,133 @@ async fn a_proven_direct_link_outlives_the_proof_deadline() {
     .expect("no answer over the proven link")
     .unwrap();
     assert_eq!(fx.host.connects.load(Ordering::SeqCst), 1);
+}
+
+/// 19-v1-plan V1-10 · G7: 증명 전 자리의 주소 단위는 IPv6 면 /64 다 — 한 /64 의 서로 다른 주소들이 [`MAX_UNPROVEN_PER_ADDRESS`]
+/// 자리를 함께 쓰고, 다른 /64 는 따로 센다. IPv4 는 주소 하나, IPv4-mapped IPv6 는 그 IPv4 와 같은 자리다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_ipv6_64_shares_the_unproven_slots() {
+    let fx = fixture(Vec::new());
+    let v6 = |net: u16, host: u16| IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 7, net, 0, 0, 0, host));
+    let mut held = Vec::new();
+    for host in 1..=u16::try_from(MAX_UNPROVEN_PER_ADDRESS).unwrap() {
+        held.push(
+            fx.daemon
+                .hold_direct_slot(v6(1, host))
+                .expect("a slot in the /64"),
+        );
+    }
+    assert!(
+        fx.daemon.hold_direct_slot(v6(1, 0x99)).is_none(),
+        "another address in the same /64 took a slot of its own"
+    );
+    assert_eq!(
+        fx.daemon.unproven_from(v6(1, 0x1234)),
+        MAX_UNPROVEN_PER_ADDRESS
+    );
+    held.push(
+        fx.daemon
+            .hold_direct_slot(v6(2, 1))
+            .expect("another /64 counts apart"),
+    );
+    assert_eq!(fx.daemon.unproven_from(v6(2, 7)), 1);
+    let v4 = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 9));
+    let mapped = IpAddr::V6(Ipv4Addr::new(10, 0, 0, 9).to_ipv6_mapped());
+    held.push(fx.daemon.hold_direct_slot(v4).unwrap());
+    held.push(fx.daemon.hold_direct_slot(mapped).unwrap());
+    assert_eq!(
+        fx.daemon.unproven_from(v4),
+        2,
+        "an IPv4-mapped address counts as its IPv4"
+    );
+    assert_eq!(
+        fx.daemon
+            .unproven_from(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 10))),
+        0
+    );
+    drop(held);
+    assert_eq!(fx.daemon.unproven_from(v6(1, 1)), 0);
+    assert_eq!(fx.daemon.unproven(), 0);
+}
+
+/// 시도를 받으면 알리고 시험이 놓을 때까지 막는 대기 코드(느린 디스크 자리).
+struct Stalled {
+    entered: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    release: Mutex<std::sync::mpsc::Receiver<()>>,
+    released_by_test: AtomicBool,
+}
+
+impl CodeBook for Stalled {
+    fn attempt(&self) -> std::io::Result<Option<Pending>> {
+        if let Some(entered) = self.entered.lock().unwrap().take() {
+            let _ = entered.send(());
+        }
+        // 놓지 않으면 시한 뒤 스스로 풀린다 — 런타임이 이 호출에 막혀도 시험이 끝없이 멈추지 않게.
+        let by_test = self
+            .release
+            .lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(20))
+            .is_ok();
+        self.released_by_test.store(by_test, Ordering::SeqCst);
+        Ok(None)
+    }
+
+    fn complete(
+        &self,
+        _code: &pw_link::PairingCode,
+        _key: &pw_link::PublicKey,
+        _role: Role,
+        _name: &str,
+    ) -> std::io::Result<()> {
+        Err(std::io::Error::other("no code"))
+    }
+}
+
+/// 19-v1-plan V1-10 · G8: 대기 코드 호출(파일 잠금 · `fsync`)이 느려도 그동안 데몬은 다른 직접 연결을 받는다 — 코드 호출은 blocking
+/// 풀에서 돈다. 런타임 일꾼이 하나뿐이라 그 호출이 일꾼 위에서 돌면 링크가 서지 못한다.
+#[tokio::test(flavor = "current_thread")]
+async fn a_slow_code_book_does_not_stop_other_direct_connections() {
+    let (entered, entered_rx) = tokio::sync::oneshot::channel();
+    let (release, release_rx) = std::sync::mpsc::channel();
+    let book = Arc::new(Stalled {
+        entered: Mutex::new(Some(entered)),
+        release: Mutex::new(release_rx),
+        released_by_test: AtomicBool::new(false),
+    });
+    let desktop = Arc::new(DeviceKey::generate().unwrap());
+    let fx = fixture_with(
+        vec![paired(&desktop, Role::Owner)],
+        Some(Arc::clone(&book) as Arc<dyn CodeBook>),
+    );
+    let stranger = Arc::new(DeviceKey::generate().unwrap());
+    let pairing = {
+        let quic = fx.quic();
+        tokio::spawn(async move {
+            let me = DesktopIdentity {
+                key: Arc::clone(&stranger),
+                versions: pw_relay::versions(),
+            };
+            let secured = pw_link::noise::initiate(quic.open().await.unwrap(), &stranger)
+                .await
+                .unwrap();
+            pw_link::pair_with_code(secured, &me, "123456", "laptop", WAIT).await
+        })
+    };
+    tokio::time::timeout(WAIT, entered_rx)
+        .await
+        .expect("the pairing attempt did not reach the code book")
+        .unwrap();
+    let linked = tokio::time::timeout(WAIT, fx.remote(&desktop).attach()).await;
+    release.send(()).unwrap();
+    assert!(
+        matches!(linked, Ok(Ok(_))),
+        "a paired device did not link while a code call was slow: {linked:?}"
+    );
+    let paired = tokio::time::timeout(WAIT, pairing).await.unwrap().unwrap();
+    assert!(paired.is_err(), "no pending code paired a device");
+    assert!(
+        book.released_by_test.load(Ordering::SeqCst),
+        "the code call ran on the runtime worker and timed out on its own"
+    );
 }

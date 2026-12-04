@@ -52,7 +52,7 @@ fn quic_relay(paired: Vec<Pairing>) -> QuicRelay {
                     (parts.clone(), Arc::clone(&results), Arc::clone(&book));
                 tokio::spawn(async move {
                     let result = match incoming.accept().await {
-                        Ok(stream) => serve_noise(stream, &parts, &*book, |_| {}).await,
+                        Ok(stream) => serve_noise(stream, &parts, book.clone(), |_| {}).await,
                         Err(e) => Err(ServeError::Io(e.to_string())),
                     };
                     results.lock().unwrap().push(result);

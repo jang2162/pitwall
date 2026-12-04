@@ -9,11 +9,12 @@
 //! - 열린 MCP 연결도 유휴 판정에 든다([`Daemon::count_agents`] — M7-20).
 //! - **직접 연결(QUIC — M7-24)**([`Daemon::serve_direct`]): 받은 스트림은 `pw_link::serve_noise` 로만 잇는다(Noise 없이 링크 틀을
 //!   받는 길 없음 · 좁은 명령은 받지 않는다). **소켓과 따로 된** 증명 전 자리([`MAX_DIRECT_UNPROVEN`] — 직접 연결이 소켓의 자리를 가져가지 못해 네트워크의 상대가 SSH
-//!   `proxy` · 좁은 명령을 막지 못한다, M7-24 리뷰 F1)에 **주소(IP)별 상한**([`MAX_UNPROVEN_PER_ADDRESS`])을
-//!   더 두고, 받은 때부터 증명(또는 코드 페어링)까지 **전체 시한 하나**([`DIRECT_PROOF_TIMEOUT`])를 건다 — Noise · 첫 틀 · 코드
+//!   `proxy` · 좁은 명령을 막지 못한다, M7-24 리뷰 F1)에 **주소(IP)별 상한**([`MAX_UNPROVEN_PER_ADDRESS`] — IPv6 는 /64 단위,
+//!   [`address_block`])을 더 두고, 받은 때부터 증명(또는 코드 페어링)까지 **전체 시한 하나**([`DIRECT_PROOF_TIMEOUT`])를 건다 — Noise · 첫 틀 · 코드
 //!   페어링마다 따로인 `dead_after`(M7-23 리뷰 R8)보다 먼저 끝난다. 한 주소가 자리를 채워 링크 · 대기 코드를 막지 못하게(R4).
 
 use std::future::Future;
+use std::net::{IpAddr, Ipv6Addr};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -39,7 +40,8 @@ pub const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 pub const DIRECT_PROOF_TIMEOUT: Duration = Duration::from_secs(5);
 /// 직접 연결 전체의 증명 전 자리(출발값). 소켓의 [`MAX_UNPROVEN`] 과 따로다(리뷰 F1).
 pub const MAX_DIRECT_UNPROVEN: usize = 8;
-/// 직접 연결에서 주소(IP) 하나가 쥘 수 있는 증명 전 자리(출발값). [`MAX_DIRECT_UNPROVEN`] 안에서 센다.
+/// 직접 연결에서 주소(IP) 하나가 쥘 수 있는 증명 전 자리(출발값). [`MAX_DIRECT_UNPROVEN`] 안에서 센다. 주소는
+/// [`address_block`] 단위다(IPv6 는 /64).
 pub const MAX_UNPROVEN_PER_ADDRESS: usize = 4;
 
 /// Host 에 남은 일(실행 · 터미널)과 언어 서버 끄기. 데몬은 `pw_host::Activity` 를 넣는다.
@@ -391,25 +393,25 @@ impl Daemon {
             .unwrap_or_else(PoisonError::into_inner) = timeout;
     }
 
-    /// 지금 `ip` 가 쥔 직접 연결의 증명 전 자리 수.
+    /// 지금 `ip` 가 속한 단위([`address_block`])가 쥔 직접 연결의 증명 전 자리 수.
     pub fn unproven_from(&self, ip: std::net::IpAddr) -> usize {
         self.shared
             .by_address
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(&ip)
+            .get(&address_block(ip))
             .copied()
             .unwrap_or(0)
     }
 
     /// QUIC 엔드포인트 하나에서 받는다(엔드포인트가 닫히면 끝난다). `codes` 는 대기 코드(`crate::codes::FileCodeBook`) — 파일 잠금 ·
-    /// `fsync` 를 하는 동기 호출이라 런타임 일꾼을 막지 않게 감싸서 부른다(M7-23 리뷰 R3).
+    /// `fsync` 를 하는 동기 호출이라 `pw_link` 가 blocking 풀에서 부른다(`spawn_blocking` — 19-v1-plan V1-10 · G8). 느린 디스크가
+    /// 런타임 일꾼을 붙잡아 다른 받기를 멈추지 않는다.
     pub async fn serve_direct(
         &self,
         listener: Arc<pw_link::quic::QuicListener>,
         codes: Arc<dyn pw_link::CodeBook>,
     ) {
-        let codes: Arc<dyn pw_link::CodeBook> = Arc::new(Blocking(codes));
         while let Some(incoming) = listener.next().await {
             let ip = incoming.remote().ip();
             let Some(slot) = self.direct_slot(ip) else {
@@ -430,6 +432,7 @@ impl Daemon {
 
     /// 주소별 · 전체 증명 전 자리 하나. 없으면 `None`.
     fn direct_slot(&self, ip: std::net::IpAddr) -> Option<Slot> {
+        let ip = address_block(ip);
         let mut by = self
             .shared
             .by_address
@@ -479,7 +482,7 @@ impl Daemon {
                     .accept()
                     .await
                     .map_err(|e| pw_link::ServeError::Io(e.to_string()))?;
-                pw_link::serve_noise(stream, parts, &*codes, move |proven| {
+                pw_link::serve_noise(stream, parts, codes, move |proven| {
                     // 증명됐다 — 전체 시한을 풀고, 증명 전 자리(주소별 포함)를 놓고 붙은 링크로 센다.
                     proven_flag.store(true, Ordering::SeqCst);
                     drop(slot);
@@ -585,28 +588,18 @@ impl Drop for Slot {
     }
 }
 
-/// 동기 대기 코드(파일 잠금 · `fsync`)를 런타임 일꾼을 막지 않고 부른다 — 여러 일꾼 런타임이면 `block_in_place`(M7-23 리뷰 R3).
-struct Blocking(Arc<dyn pw_link::CodeBook>);
-
-fn blocking<T>(f: impl FnOnce() -> T) -> T {
-    match tokio::runtime::Handle::try_current().map(|h| h.runtime_flavor()) {
-        Ok(tokio::runtime::RuntimeFlavor::MultiThread) => tokio::task::block_in_place(f),
-        _ => f(),
-    }
-}
-
-impl pw_link::CodeBook for Blocking {
-    fn attempt(&self) -> std::io::Result<Option<pw_link::pair::Pending>> {
-        blocking(|| self.0.attempt())
-    }
-
-    fn complete(
-        &self,
-        code: &pw_link::PairingCode,
-        key: &pw_link::PublicKey,
-        role: Role,
-        name: &str,
-    ) -> std::io::Result<()> {
-        blocking(|| self.0.complete(code, key, role, name))
+/// 증명 전 자리를 세는 주소 단위(19-v1-plan V1-10 · G7): IPv4 는 주소 하나, IPv6 는 /64 — 망 하나(대개 기기 하나)가 /64 를 통째로
+/// 받아 그 안의 주소를 마음대로 고를 수 있으므로, 주소마다 세면 한 /64 의 여러 주소로 자리를 채워 페어링 코드를 태울 수 있다.
+/// IPv4-mapped IPv6(`::ffff:a.b.c.d` — 듀얼 스택 소켓이 IPv4 상대를 이렇게 보인다)는 그 IPv4 로 센다.
+pub fn address_block(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V4(_) => ip,
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => {
+                let s = v6.segments();
+                IpAddr::V6(Ipv6Addr::new(s[0], s[1], s[2], s[3], 0, 0, 0, 0))
+            }
+        },
     }
 }

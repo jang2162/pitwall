@@ -201,7 +201,7 @@ fn relay(base: &Path, paired: &[(&Arc<DeviceKey>, Role, &str)]) -> Relay {
             while let Some(stream) = noise_acceptor.accept().await {
                 let (parts, book) = (parts.clone(), Arc::clone(&book));
                 tokio::spawn(async move {
-                    let _ = pw_link::serve_noise(stream, &parts, &*book, |_| {}).await;
+                    let _ = pw_link::serve_noise(stream, &parts, book.clone(), |_| {}).await;
                 });
             }
         });

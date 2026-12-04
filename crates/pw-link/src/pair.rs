@@ -21,6 +21,7 @@
 //! - 코드는 로그 · 감사 · `Debug` · 에이전트가 읽는 글에 싣지 않는다([`PairingCode`] 의 `Debug` 는 가린다).
 
 use std::io;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
@@ -99,7 +100,10 @@ pub struct Pending {
 }
 
 /// Relay 의 대기 코드(데몬은 `$DATA/relay/pairing-code.json` — `pw_relay::codes`).
-pub trait CodeBook: Send + Sync {
+///
+/// 두 메서드는 동기이고 막을 수 있다(파일 잠금 · `fsync`). [`crate::serve_noise`] 는 blocking 풀에서 부른다(`spawn_blocking` —
+/// 19-v1-plan V1-10 · G8) — 느린 디스크가 런타임 일꾼을 붙잡아 같은 데몬의 다른 받기를 멈추지 않게.
+pub trait CodeBook: Send + Sync + 'static {
     /// 대기 코드에 시도 하나를 쓴다 — 쓴 뒤의 시도 수가 [`MAX_ATTEMPTS`] 에 닿으면 그 코드를 버린다(이번 시도는 그 코드로 한다). 코드가
     /// 없거나 만료됐거나 시도를 다 썼으면 `None`.
     fn attempt(&self) -> io::Result<Option<Pending>>;
@@ -205,7 +209,7 @@ pub(crate) async fn serve_pair(
     bound: Bound,
     relay_key: &crate::device::DeviceKey,
     ours: &Versions,
-    codes: &dyn CodeBook,
+    codes: Arc<dyn CodeBook>,
 ) -> Result<(DeviceId, Role), PairRefused> {
     let Ok(hello) = serde_json::from_value::<PairHello>(first.body) else {
         return Err(reject(&mut framed, RejectReason::Protocol, None).await);
@@ -221,7 +225,7 @@ pub(crate) async fn serve_pair(
         return Err(reject(&mut framed, RejectReason::Protocol, None).await);
     };
     // 시도는 답을 보내기 전에 센다.
-    let pending = match codes.attempt() {
+    let pending = match blocking(&codes, CodeBook::attempt).await {
         Ok(Some(pending)) => pending,
         Ok(None) => return Err(reject(&mut framed, RejectReason::Code, None).await),
         Err(e) => {
@@ -274,7 +278,11 @@ pub(crate) async fn serve_pair(
         .or_else(|| crate::pairing::valid_name(&hello.name).then(|| hello.name.clone()))
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "device".to_owned());
-    if let Err(e) = codes.complete(&pending.code, &hello.key, pending.role, &name) {
+    let completed = {
+        let (code, key, role, name) = (pending.code.clone(), hello.key, pending.role, name.clone());
+        blocking(&codes, move |c| c.complete(&code, &key, role, &name)).await
+    };
+    if let Err(e) = completed {
         tracing::warn!(target: "pw_link", %e, "cannot write the paired device");
         return Err(reject(&mut framed, RejectReason::Code, None).await);
     }
@@ -291,6 +299,18 @@ pub(crate) async fn serve_pair(
         .await;
     tracing::info!(target: "pw_link", device = %hello.device, role = ?pending.role, "paired a device by code");
     Ok((hello.device, pending.role))
+}
+
+/// 대기 코드의 동기 호출을 blocking 풀에서 한다([`CodeBook`] 의 문서). 부른 쪽이 버려져도(시한) 그 호출은 끝까지 돈다 — 시도
+/// 수는 이미 센 그대로다.
+async fn blocking<T: Send + 'static>(
+    codes: &Arc<dyn CodeBook>,
+    call: impl FnOnce(&dyn CodeBook) -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    let codes = Arc::clone(codes);
+    tokio::task::spawn_blocking(move || call(&*codes))
+        .await
+        .map_err(|e| io::Error::other(format!("the pairing code call did not finish: {e}")))?
 }
 
 /// 코드로 페어링한 결과.

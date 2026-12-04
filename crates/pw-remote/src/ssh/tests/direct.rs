@@ -90,7 +90,7 @@ fn quic_relay(paired: bool, code: Option<&str>) -> QuicRelay {
                 let (parts, book) = (parts.clone(), Arc::clone(&book));
                 tokio::spawn(async move {
                     if let Ok(stream) = incoming.accept().await {
-                        let _ = pw_link::serve_noise(stream, &parts, &*book, |_| {}).await;
+                        let _ = pw_link::serve_noise(stream, &parts, book.clone(), |_| {}).await;
                     }
                 });
             }
@@ -367,7 +367,7 @@ async fn both_relay() -> BothRelay {
                 let (parts, book) = (parts.clone(), Arc::clone(&book));
                 tokio::spawn(async move {
                     if let Ok(stream) = incoming.accept().await {
-                        let _ = pw_link::serve_noise(stream, &parts, &*book, |_| {}).await;
+                        let _ = pw_link::serve_noise(stream, &parts, book.clone(), |_| {}).await;
                     }
                 });
             }

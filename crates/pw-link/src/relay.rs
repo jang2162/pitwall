@@ -347,7 +347,7 @@ pub enum Served {
 pub async fn serve_noise(
     stream: LinkStream,
     parts: &RelayParts,
-    codes: &dyn crate::pair::CodeBook,
+    codes: Arc<dyn crate::pair::CodeBook>,
     on_proven: impl FnOnce(&Proven) + Send,
 ) -> Result<Served, ServeError> {
     let limit = parts.limits.dead_after;
