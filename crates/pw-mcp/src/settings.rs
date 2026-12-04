@@ -76,14 +76,18 @@ pw_core::setting_keys! {
         "MCP Streamable HTTP 엔드포인트(127.0.0.1, Bearer 토큰)를 켠다",
         "Turns on the MCP Streamable HTTP endpoint (127.0.0.1, bearer token)",
     )
-    .default_value(KeyDefault::Bool(false)),
+    .default_value(KeyDefault::Bool(false))
+    // 다른 기기에서 말없이 포트를 열지 않는다 — 설정 동기화(19-v1-plan V1-28)에 싣지 않는다.
+    .machine_local(),
     SettingKey::new(
         "mcp.http.port",
         KeyKind::Int { min: 1, max: 65_535 },
         "MCP HTTP 엔드포인트의 포트. 없으면 데스크톱 7425 · Relay 7426",
         "Port of the MCP HTTP endpoint. Without it the desktop uses 7425 and a Relay 7426",
     )
-    .default_value(KeyDefault::Int(7425)),
+    .default_value(KeyDefault::Int(7425))
+    // 쓸 수 있는 포트는 기기마다 다르고 켜기(`enabled`)와 함께 기기의 것이다 — 동기화하지 않는다.
+    .machine_local(),
 }
 
 /// 설정 파일 종류(`settings.toml` 이 부르는 이름 — `pw_core::config::write`).

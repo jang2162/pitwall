@@ -46,7 +46,9 @@ pw_core::setting_keys! {
         "디버그 어댑터 실행 파일. 없으면 언어 서버와 같은 순서로 찾는다",
         "Debug adapter executable. Without it, found in the same order as a language server",
     )
-    .scope(pw_core::config::keys::KeyScope::Both),
+    .scope(pw_core::config::keys::KeyScope::Both)
+    // 실행 파일의 자리는 기기마다 다르다 — 설정 동기화(19-v1-plan V1-28)에 싣지 않는다.
+    .machine_local(),
     pw_core::config::keys::SettingKey::new(
         "dap.*.args",
         pw_core::config::keys::KeyKind::TextList,

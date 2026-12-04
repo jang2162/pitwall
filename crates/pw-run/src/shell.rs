@@ -23,7 +23,9 @@ pw_core::setting_keys! {
         pw_core::config::keys::KeyKind::TextList,
         "터미널에 띄울 셸의 argv. 없으면 $SHELL -l (Windows 는 pwsh, 없으면 powershell)",
         "Argv of the shell a terminal runs. Without it $SHELL -l (pwsh or else powershell on Windows)",
-    ),
+    )
+    // 셸의 자리 · 종류는 기기(OS)마다 다르다 — 설정 동기화(19-v1-plan V1-28)에 싣지 않는다.
+    .machine_local(),
 }
 
 /// 런타임 환경 위에 덮는 변수.

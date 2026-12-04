@@ -1,0 +1,27 @@
+[package]
+name = "pw-sync"
+description = "Pitwall settings sync between machines through a person's git repository (19-v1-plan V1-28 · V1-29, D89)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pw-core = { path = "../pw-core" }
+# 시스템 git 실행기(실행 규칙 · 환경 · 취소 — `pw_git::cli`)와 실행 파일 · 버전 판정(`pw_git::Git::host_program`).
+pw-git = { path = "../pw-git" }
+pw-rpc = { path = "../pw-rpc" }
+pw-runtime = { path = "../pw-runtime" }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio-util = { workspace = true }
+# 키 단위 3방향 병합(주석 · 서식 유지). 버전은 pw-core 와 같게 둔다.
+toml_edit = "0.25.17"
+tracing = "0.1.44"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros"] }

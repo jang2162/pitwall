@@ -36,7 +36,9 @@ pw_core::setting_keys! {
         "언어 서버 실행 파일(절대 경로 · PATH 의 이름 · 프로젝트 설정은 루트 기준 상대 경로). 없으면 프로젝트 로컬 → PATH → 설치본",
         "Language server executable (absolute path, a name on PATH, or relative to the root in project settings). Without it: project local, then PATH, then the installed copy",
     )
-    .scope(pw_core::config::keys::KeyScope::Both),
+    .scope(pw_core::config::keys::KeyScope::Both)
+    // 실행 파일의 자리는 기기마다 다르다 — 설정 동기화(19-v1-plan V1-28)에 싣지 않는다.
+    .machine_local(),
     pw_core::config::keys::SettingKey::new(
         "lsp.*.args",
         pw_core::config::keys::KeyKind::TextList,

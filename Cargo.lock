@@ -6024,6 +6024,7 @@ dependencies = [
  "pw-rpc",
  "pw-run",
  "pw-runtime",
+ "pw-sync",
  "pw-syntax",
  "pw-tools",
  "serde_json",
@@ -6403,6 +6404,7 @@ dependencies = [
  "pw-rpc",
  "pw-run",
  "pw-runtime",
+ "pw-sync",
  "pw-syntax",
  "pw-tools",
  "schemars 1.2.3",
@@ -6463,6 +6465,25 @@ name = "pw-spawn"
 version = "0.0.0"
 dependencies = [
  "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "pw-sync"
+version = "0.0.0"
+dependencies = [
+ "pw-core",
+ "pw-git",
+ "pw-rpc",
+ "pw-runtime",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "toml_edit 0.25.17+spec-1.1.0",
  "tracing",
 ]
 

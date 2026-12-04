@@ -46,6 +46,8 @@ pw-open-with = { path = "../pw-open-with" }
 pw-remote = { path = "../pw-remote" }
 pw-run = { path = "../pw-run" }
 pw-runtime = { path = "../pw-runtime" }
+# 기기 간 설정 동기화(`sync.*` — 19-v1-plan V1-29). Desktop 갈래만 등록한다.
+pw-sync = { path = "../pw-sync" }
 # 기본 기능(강조 전용 문법 `highlight-grammars`)을 켜지 않는다 — 데스크톱 앱이 켜고 Relay 바이너리에는 들지 않는다(tests/deps.rs).
 pw-syntax = { path = "../pw-syntax", default-features = false }
 # 도구 registry · 설치기(`tools.*`, 15-m4-plan.md M4-03 · M4-04).

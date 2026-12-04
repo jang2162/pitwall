@@ -16,14 +16,18 @@ pw_core::setting_keys! {
         "자동 업데이트 채널: stable 또는 preview",
         "Automatic update channel: stable or preview",
     )
-    .default_value(KeyDefault::Text("stable")),
+    .default_value(KeyDefault::Text("stable"))
+    // 기기마다 고른다(19-v1-plan V1-28) — 동기화하지 않는다.
+    .machine_local(),
     SettingKey::new(
         crate::diag::CRASH_REPORTS_KEY,
         KeyKind::Bool,
         "크래시 때 스택 · 버전 · OS 만 보낸다(경로 · 코드 · 비밀은 빼고, 보내기 전에 내용을 보인다)",
         "On a crash, sends only the stack, version and OS (no paths, code or secrets; shown before sending)",
     )
-    .default_value(KeyDefault::Bool(false)),
+    .default_value(KeyDefault::Bool(false))
+    // 외부 전송 동의(D22)는 그 기기에서 준다 — 한 기기의 동의가 다른 기기의 전송을 켜지 않게 동기화하지 않는다.
+    .machine_local(),
     SettingKey::new(
         "editor.font_family",
         KeyKind::Text,
@@ -177,6 +181,37 @@ mod tests {
             "terminal.shell",
         ] {
             assert!(!table(key).agent_writable, "{key}");
+        }
+    }
+
+    /// 설정 동기화(19-v1-plan V1-28)에 싣지 않는 기기 고유 키: 실행 파일 · 셸의 자리, 다른 기기에서 포트를 여는 MCP HTTP, 기기마다
+    /// 고르는 업데이트 채널, 그 기기에서 준 외부 전송 동의. 나머지 줄은 비밀이 아니면 싣는다 — 목록 밖 줄을 기기 고유로 바꾸면
+    /// (또는 목록의 표지를 걷으면) 실패한다.
+    #[test]
+    fn the_machine_local_rows_are_not_synced() {
+        let machine_local = [
+            "git.path",
+            "terminal.shell",
+            "lsp.*.path",
+            "dap.*.path",
+            "mcp.http.enabled",
+            "mcp.http.port",
+            "update.channel",
+            "diagnostics.crash_reports",
+        ];
+        for row in keys::all() {
+            let expected = if row.secret || machine_local.contains(&row.key) {
+                keys::KeySync::NotSynced
+            } else {
+                keys::KeySync::Synced
+            };
+            assert_eq!(row.sync, expected, "{}", row.key);
+        }
+        for key in machine_local {
+            assert!(
+                keys::all().iter().any(|row| row.key == key),
+                "{key} is not in the table"
+            );
         }
     }
 }

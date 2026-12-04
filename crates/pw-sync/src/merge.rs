@@ -1,0 +1,377 @@
+//! 키 단위 3방향 병합(19-v1-plan V1-29 — Q7 ①). 기준은 마지막 동기화 커밋의 파일, 양쪽은 이 기기의 파일과 저장소의 파일이다.
+//!
+//! - **키**는 TOML 의 잎이다: 값(스칼라 · 배열 · 테이블의 배열)이고, 표(머리글 표 · 인라인 표)는 아래로 내려간다. 빈 표는 잎이 없다.
+//! - 키마다: 양쪽이 같으면 그대로, 한쪽만 기준에서 바뀌었으면 바뀐 쪽을 받고, 양쪽이 기준과 다르게 바뀌었으면 **충돌**이다. 값의
+//!   같음은 장식(공백 · 주석 · 따옴표 꼴)을 뺀 값으로 본다.
+//! - 이 기기의 파일은 그 문서를 **제자리에서** 고친다(`toml_edit`) — 주석 · 서식 · 키 순서 · 동기화하지 않는 키가 남는다. 저장소의
+//!   파일도 저장소 문서를 고쳐 만든다(없으면 이 기기 문서의 동기화 부분).
+//! - 동기화하지 않는 키(설정 키 표의 `sync` 가 「안 함」 — 비밀 · 기기 고유)는 병합에 들지 않는다([`strip_not_synced`]): 보내는
+//!   문서에서 빼고, 받은 문서에 있으면 무시하고 경고로 남긴다(그 저장소 파일은 뺀 꼴로 다시 쓴다).
+//! - 한 키를 한쪽 문서에 놓을 수 없으면(한쪽은 값, 다른 쪽은 그 아래 표) 그 키도 충돌이다.
+//! - 파일이 없는 쪽은 잎이 없는 문서다. 결과에 잎이 하나도 남지 않으면 그 파일을 지운다(이 기기 파일은 동기화하지 않는 키가
+//!   남으면 지우지 않는다).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use pw_core::config::keys::{self, KeySync};
+use serde_json::Value;
+use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike};
+
+use crate::targets::FileKind;
+
+/// 키(표 이름들 + 키 이름, 조각마다 그대로).
+pub type KeyPath = Vec<String>;
+
+/// 한 파일의 바뀜.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// 그대로 둔다.
+    Keep,
+    /// 이 내용으로 쓴다.
+    Write(String),
+    /// 지운다.
+    Delete,
+}
+
+/// 같은 키가 양쪽에서 다르게 바뀌었다. 값은 TOML 글(장식 없이), 없으면 `None`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyConflict {
+    pub key: KeyPath,
+    pub local: Option<String>,
+    pub remote: Option<String>,
+    pub base: Option<String>,
+}
+
+/// 한 파일의 병합 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileMerge {
+    /// 이 기기 파일에 할 일. 충돌이 있으면 늘 [`Change::Keep`].
+    pub local: Change,
+    /// 저장소 파일에 할 일(동기화 부분만 든 글). 충돌이 있으면 늘 [`Change::Keep`].
+    pub remote: Change,
+    pub conflicts: Vec<KeyConflict>,
+    /// 받은 문서에 있어 무시한, 동기화하지 않는 키.
+    pub ignored: Vec<KeyPath>,
+}
+
+/// 파일 하나를 병합한다. 셋 중 하나라도 TOML 이 아니면 그 까닭(어느 쪽인가)이다.
+pub fn merge_file(
+    kind: FileKind,
+    base: Option<&str>,
+    local: Option<&str>,
+    remote: Option<&str>,
+) -> Result<FileMerge, String> {
+    let base = parse(base, "the last synced version")?.map(|mut d| {
+        strip_not_synced(&mut d, kind);
+        d
+    });
+    let local_full = parse(local, "this machine's file")?;
+    let local_synced = local_full.clone().map(|mut d| {
+        strip_not_synced(&mut d, kind);
+        d
+    });
+    let mut remote_synced = parse(remote, "the repository's file")?;
+    let ignored = remote_synced
+        .as_mut()
+        .map(|d| strip_not_synced(d, kind))
+        .unwrap_or_default();
+
+    let lb = leaves_of(base.as_ref());
+    let ll = leaves_of(local_synced.as_ref());
+    let lr = leaves_of(remote_synced.as_ref());
+    let all: BTreeSet<&KeyPath> = lb.keys().chain(ll.keys()).chain(lr.keys()).collect();
+
+    let mut to_local: Vec<(KeyPath, Option<Item>)> = Vec::new();
+    let mut to_remote: Vec<(KeyPath, Option<Item>)> = Vec::new();
+    let mut conflicts = Vec::new();
+    for key in all {
+        let (b, l, r) = (lb.get(key), ll.get(key), lr.get(key));
+        let (bc, lc, rc) = (b.map(|x| &x.1), l.map(|x| &x.1), r.map(|x| &x.1));
+        if lc == rc {
+            continue;
+        }
+        if lc == bc {
+            to_local.push((key.clone(), r.map(|x| x.0.clone())));
+        } else if rc == bc {
+            to_remote.push((key.clone(), l.map(|x| x.0.clone())));
+        } else {
+            conflicts.push(conflict(key, l, r, b));
+        }
+    }
+
+    let mut local_doc = local_full.clone();
+    let local_change = if to_local.is_empty() {
+        Change::Keep
+    } else {
+        match &mut local_doc {
+            Some(doc) => apply(doc, &to_local, &mut conflicts, &lb, &ll, &lr),
+            // 이 기기에 없던 파일: 저장소의 동기화 부분 그대로(병합에 충돌이 없으면 받을 키가 그것 전부다).
+            None => match &remote_synced {
+                Some(doc) if has_leaves(doc) => Change::Write(doc.to_string()),
+                _ => Change::Keep,
+            },
+        }
+    };
+    let mut remote_doc = remote_synced.clone();
+    let remote_change = if to_remote.is_empty() && ignored.is_empty() {
+        Change::Keep
+    } else {
+        match &mut remote_doc {
+            Some(doc) => apply(doc, &to_remote, &mut conflicts, &lb, &ll, &lr),
+            None => match &local_synced {
+                Some(doc) if has_leaves(doc) => Change::Write(doc.to_string()),
+                _ => Change::Keep,
+            },
+        }
+    };
+    if !conflicts.is_empty() {
+        conflicts.sort_by(|a, b| a.key.cmp(&b.key));
+        conflicts.dedup_by(|a, b| a.key == b.key);
+        return Ok(FileMerge {
+            local: Change::Keep,
+            remote: Change::Keep,
+            conflicts,
+            ignored,
+        });
+    }
+    Ok(FileMerge {
+        local: local_change,
+        remote: remote_change,
+        conflicts,
+        ignored,
+    })
+}
+
+/// 바뀜을 문서에 놓는다. 놓을 수 없는 키는 충돌로 더한다. 잎이 남지 않으면 지운다.
+fn apply(
+    doc: &mut DocumentMut,
+    changes: &[(KeyPath, Option<Item>)],
+    conflicts: &mut Vec<KeyConflict>,
+    lb: &Leaves,
+    ll: &Leaves,
+    lr: &Leaves,
+) -> Change {
+    for (key, item) in changes {
+        let placed = match item {
+            Some(item) => set(doc.as_item_mut(), key, item),
+            None => {
+                remove(doc.as_item_mut(), key);
+                true
+            }
+        };
+        if !placed {
+            conflicts.push(conflict(key, ll.get(key), lr.get(key), lb.get(key)));
+        }
+    }
+    if has_leaves(doc) {
+        Change::Write(doc.to_string())
+    } else {
+        Change::Delete
+    }
+}
+
+fn conflict(
+    key: &KeyPath,
+    local: Option<&(Item, Value)>,
+    remote: Option<&(Item, Value)>,
+    base: Option<&(Item, Value)>,
+) -> KeyConflict {
+    KeyConflict {
+        key: key.clone(),
+        local: local.map(|x| text_of(&x.0)),
+        remote: remote.map(|x| text_of(&x.0)),
+        base: base.map(|x| text_of(&x.0)),
+    }
+}
+
+fn parse(text: Option<&str>, which: &str) -> Result<Option<DocumentMut>, String> {
+    text.map(|t| {
+        t.parse::<DocumentMut>()
+            .map_err(|e| format!("{which} is not valid TOML: {e}"))
+    })
+    .transpose()
+}
+
+/// 키 → (잎, 장식을 뺀 값).
+type Leaves = BTreeMap<KeyPath, (Item, Value)>;
+
+fn leaves_of(doc: Option<&DocumentMut>) -> Leaves {
+    let mut out = BTreeMap::new();
+    if let Some(doc) = doc {
+        collect(doc.as_table(), &mut Vec::new(), &mut out);
+    }
+    out
+}
+
+fn collect(table: &dyn TableLike, prefix: &mut Vec<String>, out: &mut Leaves) {
+    for (name, item) in table.iter() {
+        prefix.push(name.to_owned());
+        match item.as_table_like() {
+            Some(inner) if !item.is_array_of_tables() => collect(inner, prefix, out),
+            _ => {
+                if let Some(value) = canonical(item) {
+                    out.insert(prefix.clone(), (item.clone(), value));
+                }
+            }
+        }
+        prefix.pop();
+    }
+}
+
+fn has_leaves(doc: &DocumentMut) -> bool {
+    !leaves_of(Some(doc)).is_empty()
+}
+
+/// 장식을 뺀 값(같음 판정).
+fn canonical(item: &Item) -> Option<Value> {
+    let mut table = Table::new();
+    table.insert("v", item.clone());
+    pw_core::config::merge::to_json(&table).remove("v")
+}
+
+/// 잎의 TOML 글(장식 없이).
+pub fn text_of(item: &Item) -> String {
+    match item {
+        Item::Value(v) => v.clone().decorated("", "").to_string(),
+        Item::Table(t) => t.clone().into_inline_table().to_string(),
+        Item::ArrayOfTables(a) => a.clone().into_array().to_string(),
+        Item::None => String::new(),
+    }
+}
+
+/// `key` 에 `item` 을 둔다. 길 위에 표가 아닌 것이 있거나 그 자리가 표면(잎이 아니면) 거짓.
+fn set(at: &mut Item, key: &[String], item: &Item) -> bool {
+    let Some((first, rest)) = key.split_first() else {
+        return false;
+    };
+    let inline = matches!(at, Item::Value(toml_edit::Value::InlineTable(_)));
+    let Some(table) = at.as_table_like_mut() else {
+        return false;
+    };
+    if rest.is_empty() {
+        if let Some(existing) = table.get(first)
+            && existing.is_table_like()
+            && !existing.is_array_of_tables()
+        {
+            return false;
+        }
+        let item = if inline {
+            match item.clone().into_value() {
+                Ok(v) => Item::Value(v),
+                Err(_) => return false,
+            }
+        } else {
+            item.clone()
+        };
+        // 있던 키면 값만 바꿔 그 키 위의 주석 · 자리를 남긴다.
+        match table.get_mut(first) {
+            Some(slot) => *slot = item,
+            None => {
+                table.insert(first, item);
+            }
+        }
+        return true;
+    }
+    if table.get(first).is_none() {
+        let fresh = if inline {
+            Item::Value(toml_edit::Value::InlineTable(InlineTable::new()))
+        } else {
+            let mut t = Table::new();
+            t.set_implicit(true);
+            Item::Table(t)
+        };
+        table.insert(first, fresh);
+    }
+    match table.get_mut(first) {
+        Some(next) if next.is_table_like() && !next.is_array_of_tables() => set(next, rest, item),
+        _ => false,
+    }
+}
+
+/// `key` 를 지운다. 지워 비게 된 표도 걷는다.
+fn remove(at: &mut Item, key: &[String]) {
+    let Some((first, rest)) = key.split_first() else {
+        return;
+    };
+    let Some(table) = at.as_table_like_mut() else {
+        return;
+    };
+    if rest.is_empty() {
+        table.remove(first);
+        return;
+    }
+    let emptied = match table.get_mut(first) {
+        Some(next) if next.is_table_like() && !next.is_array_of_tables() => {
+            remove(next, rest);
+            next.as_table_like().is_some_and(TableLike::is_empty)
+        }
+        _ => false,
+    };
+    if emptied {
+        table.remove(first);
+    }
+}
+
+/// 설정 키 표가 동기화하지 않는다고 한 키(비밀 · 기기 고유)를 문서에서 뺀다. 뺀 키를 돌려준다. 키 표가 없는 파일(키맵 · 테마 ·
+/// 실행 구성 · DB 연결)은 건드리지 않는다.
+pub fn strip_not_synced(doc: &mut DocumentMut, kind: FileKind) -> Vec<KeyPath> {
+    let mut removed = Vec::new();
+    if kind.keyed() {
+        strip_in(doc.as_item_mut(), &mut Vec::new(), &mut removed);
+    }
+    removed
+}
+
+fn strip_in(at: &mut Item, prefix: &mut Vec<String>, removed: &mut Vec<KeyPath>) {
+    let Some(table) = at.as_table_like_mut() else {
+        return;
+    };
+    let names: Vec<String> = table.iter().map(|(k, _)| k.to_owned()).collect();
+    for name in names {
+        prefix.push(name.clone());
+        let path: Vec<&str> = prefix.iter().map(String::as_str).collect();
+        match keys::find(&path) {
+            Some(row) if row.sync == KeySync::NotSynced => {
+                table.remove(&name);
+                removed.push(prefix.clone());
+            }
+            Some(_) => {}
+            None => {
+                if let Some(next) = table.get_mut(&name)
+                    && next.is_table_like()
+                    && !next.is_array_of_tables()
+                {
+                    let before = removed.len();
+                    strip_in(next, prefix, removed);
+                    if removed.len() > before
+                        && next.as_table_like().is_some_and(TableLike::is_empty)
+                    {
+                        table.remove(&name);
+                    }
+                }
+            }
+        }
+        prefix.pop();
+    }
+}
+
+/// 키를 사람이 읽는 점 꼴로(`settings_get` 의 `key` 와 같다 — 맨 이름이 아닌 조각은 큰따옴표).
+pub fn dotted(key: &[String]) -> String {
+    key.iter()
+        .map(|part| {
+            if !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            {
+                part.clone()
+            } else {
+                serde_json::to_string(part).unwrap_or_default()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+#[cfg(test)]
+mod tests;

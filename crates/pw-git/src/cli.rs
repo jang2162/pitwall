@@ -51,7 +51,9 @@ pw_core::setting_keys! {
         pw_core::config::keys::KeyKind::Text,
         "git 실행 파일. 없으면 로그인 셸 PATH 의 git",
         "The git executable. Without it, git on the login shell PATH",
-    ),
+    )
+    // 기기마다 설치 자리가 다르다 — 설정 동기화(19-v1-plan V1-28)에 싣지 않는다.
+    .machine_local(),
 }
 
 /// 취소할 때 SIGTERM 뒤 SIGKILL 까지 기다리는 시간.
@@ -283,6 +285,18 @@ impl GitCommand {
             args: Vec::new(),
             stdin: None,
         }
+    }
+
+    /// 프로젝트 밖(Host 의 일 — 설정 동기화의 저장소 `$DATA/sync/repo/`, 19-v1-plan V1-29)에서 돌릴 명령. 환경은 `base` 에
+    /// [`child_env`] 의 규칙(뺄 변수 · 덮을 변수)을 그대로 씌운 것이고 askpass 는 없다 — 인증은 SSH 에이전트 · 자격 증명 도우미가
+    /// 맡는다(터미널 프롬프트도 꺼져 있어 묻지 못하면 실패한다). 프로젝트의 명령은 [`crate::Git::command`] 로 만든다.
+    pub fn outside_project(
+        program: PathBuf,
+        cwd: PathBuf,
+        base: &RuntimeEnv,
+        access: Access,
+    ) -> Self {
+        Self::new(program, cwd, child_env(base, access, None), access)
     }
 
     /// 자식 환경 전체를 바꾼다(쓰기 실행기가 askpass 를 넣는다).

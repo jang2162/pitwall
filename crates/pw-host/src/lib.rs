@@ -119,8 +119,10 @@ enum Flavor {
 /// - `cli.` — 「Shell 명령 설치」 안내(`cli.status`)는 Desktop 앱의 것이다. Relay 는 설치할 Shell 명령이 없다.
 /// - `mcp.clients.` — 에이전트 클라이언트 자동 등록(19-v1-plan V1-23)은 그 머신의 사람이 설정 창에서 한다. Relay 에는 설정 창이 없다.
 /// - `remote.` — 원격 호스트 · 연결 관리(`pw_remote` — 18-m7-plan M7-08)는 Desktop 의 것이다. Relay 는 다른 머신에 붙지 않는다.
+/// - `sync.` — 기기 간 설정 동기화(19-v1-plan V1-29)는 사람이 그 기기의 설정 창에서 하는 일이다. 링크로 붙은 다른 기기가 이 머신의
+///   동기화 저장소 주소를 정하거나 동기화를 돌리지 않는다.
 pub const RELAY_EXCLUDED_PREFIXES: &[&str] =
-    &["bundle.", "cli.", "mcp.clients.", "openWith.", "remote."];
+    &["bundle.", "cli.", "mcp.clients.", "openWith.", "remote.", "sync."];
 
 /// Desktop 의 Host 에서 걷어 내는 메서드 갈래.
 /// - `relay.` — 기기 관리(페어링 표 · 해제 · 코드 — 18-m7-plan M7-23)는 Relay 의 것이다. Desktop 은 붙은 Relay 의 그것을
@@ -265,6 +267,13 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
     // git(`git.*`, M2). 읽기는 gix, 쓰기는 런타임 환경으로 띄우는 git CLI 다.
     let git = Arc::new(pw_git::Git::new(Arc::clone(&runtime)));
     let git_methods = Arc::clone(&git);
+    // 설정 동기화(19-v1-plan V1-29): 설정 창만 부른다. Host 의 설정 · git 은 Host 를 만든 뒤 붙인다.
+    let settings_sync = pw_sync::SettingsSync::new();
+    let sync_methods = settings_sync.clone();
+    let sync_window: pw_sync::SettingsWindow = {
+        let settings_window = Arc::clone(&settings_window);
+        Arc::new(move |label: &str| settings_window(label))
+    };
     // git 쓰기 실행기 · 진행 중 작업 · 창 질의(`git.operation*` · `git.prompts`, M2-06). 쓰기는 Host 의 Task 로 돈다.
     let git_write = Arc::new(pw_git::write::GitWrite::new(
         Arc::clone(&git),
@@ -360,6 +369,7 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
         .methods(move |router| pw_git::stage::register(router, git_stage_methods))
         .methods(move |router| pw_git::status::register(router, git_status_methods))
         .methods(move |router| pw_git::watch::register(router, git_watch))
+        .methods(move |router| pw_sync::register(router, sync_methods, sync_window))
         .methods(pw_db_sql::split::register)
         .methods(pw_db_sql::literal::register)
         .methods(pw_db_sql::kv_command::register)
@@ -469,6 +479,17 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
                 projects: projects.clone(),
                 bus: host.bus().clone(),
             });
+            // 설정 동기화는 Host 의 git(`[git] path`)과 설정 경로를 쓰고, 이 기기 파일을 쓴 뒤 전역 설정을 다시 읽는다. 앱
+            // 시작 때 켜져 있으면 한 번 돈다 — 뒤에서 돌아 시작을 막지 않고, 실패는 로그와 마지막 결과로만 남는다(Desktop 만).
+            settings_sync.attach(pw_sync::SyncHost {
+                paths: config.paths.clone(),
+                git: pw_sync::GitSource::Host(Arc::clone(&git)),
+                global: Some(config.global.clone()),
+            });
+            if flavor == Flavor::Desktop {
+                let settings_sync = settings_sync.clone();
+                runtime_handle.spawn(async move { settings_sync.run_at_startup().await });
+            }
             open_with.attach(pw_open_with::HostParts {
                 paths: config.paths.clone(),
                 global: config.global.clone(),

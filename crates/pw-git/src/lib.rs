@@ -260,6 +260,40 @@ impl Git {
         Ok(command)
     }
 
+    /// 프로젝트 밖(설정 동기화 — 19-v1-plan V1-29)에서 돌릴 git 의 실행 파일과 기준 환경. 환경은 로그인 셸의 것(읽지 못했으면 앱
+    /// 프로세스의 것)이고 프로젝트의 런타임 제공자는 고르지 않는다. 실행 파일은 [`Self::command`] 와 같은 규칙(`[git] path` →
+    /// PATH 의 `git`)이고, 쓰기면 같은 버전 판정을 한다([`MIN_VERSION`] 미만이면 거절 · 알림 한 번). 명령은
+    /// [`GitCommand::outside_project`] 로 만든다.
+    pub async fn host_program(
+        &self,
+        access: Access,
+    ) -> Result<(PathBuf, pw_runtime::RuntimeEnv), CliError> {
+        let runtime = Arc::clone(&self.runtime);
+        let (layer, failure) = tokio::task::spawn_blocking(move || runtime.login_shell_env())
+            .await
+            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+        let name = self.configured_program();
+        let program = find_program(&name, &layer.env.path).ok_or(CliError::NotFound {
+            program: name,
+            login_shell_path: failure.is_none(),
+        })?;
+        if access == Access::Write {
+            let probe = GitCommand::outside_project(
+                program.clone(),
+                std::env::temp_dir(),
+                &layer.env,
+                Access::Read,
+            );
+            let version = self.version(&probe).await;
+            if !matches!(version, Ok(v) if v >= MIN_VERSION) {
+                let version = version.map_or_else(|e| e, |v| v.to_string());
+                self.warn_too_old(&program, &version);
+                return Err(CliError::TooOld { program, version });
+            }
+        }
+        Ok((program, layer.env))
+    }
+
     /// 프로젝트를 신뢰했는가(M1-05, 워크트리 프로젝트는 메인 저장소 프로젝트의 신뢰). Host 에 붙기 전 · 읽기 실패는 미신뢰다.
     fn trusted(&self, project_id: &str) -> bool {
         self.host

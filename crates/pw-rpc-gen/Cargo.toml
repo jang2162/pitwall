@@ -38,6 +38,7 @@ pw-remote = { path = "../pw-remote" }
 pw-rpc = { path = "../pw-rpc" }
 pw-run = { path = "../pw-run" }
 pw-runtime = { path = "../pw-runtime" }
+pw-sync = { path = "../pw-sync" }
 pw-syntax = { path = "../pw-syntax" }
 pw-tools = { path = "../pw-tools" }
 schemars = { workspace = true }
