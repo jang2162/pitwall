@@ -6,8 +6,9 @@ use std::sync::Arc;
 use pw_rpc::{ConnectionScope, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use super::{Budget, blocking, grant};
+use super::{Budget, blocking, grant, project_folder, within_project};
 use crate::methods::{GitRepoParams, RepoHead, RepoOperation};
+use crate::status::paths::is_within;
 use crate::status::{
     GitChange, GitStatusEntry, GitStatusParams, GitUnsupported, GitUpstream, Status,
 };
@@ -27,7 +28,9 @@ pub struct GitStatusToolParams {
     /// checkout.
     #[serde(default)]
     pub worktree: Option<String>,
-    /// Only these paths (relative to the working tree, `/`-separated — a folder means everything under it).
+    /// Only these paths (relative to the working tree, `/`-separated — a folder means everything under it). When the
+    /// project is a subfolder of the repository, only files inside that folder are listed (and counted), and a path
+    /// outside it is invalid params.
     #[serde(default)]
     pub paths: Option<Vec<String>>,
     /// `nextCursor` from the previous page. Empty means from the first file.
@@ -104,13 +107,34 @@ pub(crate) async fn call(
         return Err(RpcError::invalid_params("`cursor` is empty"));
     }
     grant(status.git(), scope, &params.project_id).await?;
-    let computed = status
+    let folder = {
+        let (git, id, tree) = (
+            Arc::clone(status.git()),
+            params.project_id.clone(),
+            params.worktree.clone(),
+        );
+        blocking(move || project_folder(&git, &id, tree.as_deref())).await?
+    };
+    let paths = within_project(folder.as_deref(), params.paths)?;
+    let mut computed = status
         .status(GitStatusParams {
             project_id: params.project_id.clone(),
             worktree: params.worktree.clone(),
-            paths: params.paths,
+            paths,
         })
         .await?;
+    if let Some(folder) = &folder {
+        // 폴더 밖에서 옮겨 온 스테이징된 이름 바꾸기의 옛 이름은 싣지 않는다 — 밖의 경로다.
+        for entry in &mut computed.entries {
+            if entry
+                .orig_path
+                .as_deref()
+                .is_some_and(|o| !is_within(o, folder))
+            {
+                entry.orig_path = None;
+            }
+        }
+    }
     let repo_params = GitRepoParams {
         project_id: params.project_id,
         worktree: params.worktree,

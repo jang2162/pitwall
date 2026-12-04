@@ -1062,3 +1062,178 @@ async fn git_blame_cut_at_the_budget_says_where_to_continue() {
     let expected: Vec<(u32, u32)> = (1..=LINES).map(|l| (l, l)).collect();
     assert_eq!(covered, expected);
 }
+
+/// 프로젝트 루트가 저장소의 하위 폴더면 경로를 내보내는 툴은 그 폴더 안만 본다(19-v1-plan V1-35): 기본 경로가 그 폴더이고, 준
+/// 경로는 그 폴더와의 교집합이며 밖을 가리키면 invalid params. 폴더 밖에서 옮겨 온 스테이징된 이름 바꾸기의 옛 이름도 싣지 않는다.
+/// 워크트리를 주면 그 워크트리 안의 같은 폴더다. 저장소 꼭대기 프로젝트는 그대로 전부 본다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn git_tools_stay_inside_a_subfolder_project() {
+    let r = TestRepo::with_commit();
+    r.write("app/a.txt", "a\n");
+    r.write("other/b.txt", "b\n");
+    r.write("other/moved.txt", "m\n");
+    r.commit_all("both");
+    r.commit_file("other/only.txt", "o\n", "outside only");
+    let wt = r.add_worktree("wt", "feat");
+    std::fs::write(wt.join("other/wt-out.txt"), "x\n").unwrap();
+    std::fs::write(wt.join("app/wt-in.txt"), "x\n").unwrap();
+    r.write("app/a.txt", "a2\n");
+    r.write("other/b.txt", "b2\n");
+    r.write("app/new.txt", "n\n");
+    r.write("other/new.txt", "n\n");
+    r.git(&["mv", "other/moved.txt", "app/moved.txt"]);
+    let t = Tools::new("");
+    let sub = t.fx.project(&r.root().join("app"));
+    let top = t.fx.project(r.root());
+
+    // git_status: 폴더 안의 파일만, 수도 폴더 안만. 밖에서 옮겨 온 이름 바꾸기의 옛 이름은 없다.
+    let status: GitStatusToolResult = t
+        .call("git.tool.status", json!({"projectId": sub}))
+        .await
+        .unwrap();
+    assert_eq!(status.work_tree.as_deref(), r.root().to_str());
+    let paths: Vec<_> = status.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["app/a.txt", "app/moved.txt", "app/new.txt"]);
+    assert!(
+        status.files.iter().all(|f| f.orig_path.is_none()),
+        "{status:?}"
+    );
+    let s = &status.summary;
+    assert_eq!((s.staged, s.unstaged, s.untracked), (1, 1, 1));
+    // 꼭대기(`""`)나 폴더를 품는 경로는 그 폴더로 좁혀진다. 밖은 거절.
+    let wide: GitStatusToolResult = t
+        .call(
+            "git.tool.status",
+            json!({"projectId": sub, "paths": ["", "app/a.txt"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wide.files, status.files);
+    for bad in [json!(["other"]), json!(["app/../other"]), json!(["apps"])] {
+        let e = t
+            .call::<Value>("git.tool.status", json!({"projectId": sub, "paths": bad}))
+            .await
+            .unwrap_err();
+        assert!(invalid(e).contains("`"), "{bad}");
+    }
+    let e = t
+        .call::<Value>(
+            "git.tool.status",
+            json!({"projectId": sub, "paths": ["other"]}),
+        )
+        .await
+        .unwrap_err();
+    assert!(invalid(e).contains("outside the project folder `app`"));
+    // 워크트리도 그 안의 같은 폴더.
+    let in_wt: GitStatusToolResult = t
+        .call(
+            "git.tool.status",
+            json!({"projectId": sub, "worktree": wt.display().to_string()}),
+        )
+        .await
+        .unwrap();
+    let paths: Vec<_> = in_wt.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["app/wt-in.txt"]);
+
+    // git_diff: 작업 트리 · 인덱스 · 커밋끼리 모두 폴더 안만.
+    let diff: GitDiffToolResult = t
+        .call("git.tool.diff", json!({"projectId": sub, "detail": true}))
+        .await
+        .unwrap();
+    let paths: Vec<_> = diff.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["app/a.txt"]);
+    let staged: GitDiffToolResult = t
+        .call(
+            "git.tool.diff",
+            json!({"projectId": sub, "to": {"kind": "index"}}),
+        )
+        .await
+        .unwrap();
+    let paths: Vec<_> = staged
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.old_path.as_deref()))
+        .collect();
+    assert_eq!(paths, [("app/moved.txt", None)]);
+    let commits: GitDiffToolResult = t
+        .call(
+            "git.tool.diff",
+            json!({"projectId": sub, "from": {"kind": "commit", "rev": "HEAD~2"}, "to": {"kind": "commit", "rev": "HEAD"}}),
+        )
+        .await
+        .unwrap();
+    let paths: Vec<_> = commits.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["app/a.txt"]);
+    let e = t
+        .call::<Value>(
+            "git.tool.diff",
+            json!({"projectId": sub, "path": "other/b.txt"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(invalid(e).contains("outside the project folder"));
+
+    // git_log: 폴더를 바꾼 커밋만. 밖만 바꾼 커밋(`outside only`) · 첫 커밋(README)은 없다.
+    let log: GitLogToolResult = t
+        .call("git.tool.log", json!({"projectId": sub}))
+        .await
+        .unwrap();
+    let subjects: Vec<_> = log.commits.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects, ["both"]);
+    let e = t
+        .call::<Value>(
+            "git.tool.log",
+            json!({"projectId": sub, "paths": ["other"]}),
+        )
+        .await
+        .unwrap_err();
+    assert!(invalid(e).contains("outside the project folder"));
+
+    // git_blame: 폴더 밖 파일은 거절, 안은 그대로.
+    let e = t
+        .call::<Value>(
+            "git.tool.blame",
+            json!({"projectId": sub, "path": "other/b.txt", "startLine": 1, "endLine": 1}),
+        )
+        .await
+        .unwrap_err();
+    assert!(invalid(e).contains("outside the project folder"));
+    let blame: Value = t
+        .call(
+            "git.tool.blame",
+            json!({"projectId": sub, "path": "app/a.txt", "startLine": 1, "endLine": 1}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(blame["ranges"][0]["subject"], "both");
+
+    // 저장소 꼭대기 프로젝트는 그대로 전부.
+    let status: GitStatusToolResult = t
+        .call("git.tool.status", json!({"projectId": top}))
+        .await
+        .unwrap();
+    let paths: Vec<_> = status.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "app/a.txt",
+            "app/moved.txt",
+            "app/new.txt",
+            "other/b.txt",
+            "other/new.txt"
+        ]
+    );
+    let log: GitLogToolResult = t
+        .call("git.tool.log", json!({"projectId": top}))
+        .await
+        .unwrap();
+    assert_eq!(log.commits.len(), 3);
+    let diff: GitDiffToolResult = t
+        .call(
+            "git.tool.diff",
+            json!({"projectId": top, "path": "other/b.txt"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(diff.files.len(), 1);
+}

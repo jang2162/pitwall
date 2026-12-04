@@ -1,5 +1,5 @@
 //! `git_log` — 스트림 `git.log` 가 아니라 쪽 단위 `git.logPage` 의 함수([`crate::log::methods::page`]) 위(05-mcp.md 「Git」 표
-//! 아래 문장). 그래프 레인은 싣지 않는다.
+//! 아래 문장). 그래프 레인은 싣지 않는다. 프로젝트 루트가 저장소의 하위 폴더면 그 폴더를 바꾼 커밋만 싣는다(V1-35).
 
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use gix::bstr::ByteSlice;
 use pw_rpc::{ConnectionScope, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use super::{Budget, blocking, grant};
+use super::{Budget, blocking, grant, project_folder, within_project};
 use crate::Git;
 use crate::log::commit::{clip, decode};
 use crate::log::methods::{GitLogPageParams, page};
@@ -47,7 +47,8 @@ pub struct GitLogToolParams {
     #[serde(default)]
     pub until: Option<String>,
     /// Only commits that changed this path (relative to the working tree, `/`-separated, a file or a folder). Globs are
-    /// not accepted.
+    /// not accepted. When the project is a subfolder of the repository, only commits that changed something inside that
+    /// folder are listed, and a path outside it is invalid params.
     #[serde(default)]
     pub paths: Option<Vec<String>>,
     /// Include each commit's message body too (from the paragraph after the subject).
@@ -120,19 +121,21 @@ pub(crate) async fn call(
             "`limit` must be 1 to {MAX_PAGE}"
         )));
     }
-    let filter = LogFilter {
+    let mut filter = LogFilter {
         author: params.author,
         message: params.message,
         regex: false,
         ignore_case: true,
         since: time(params.since.as_deref(), "since")?,
         until: time(params.until.as_deref(), "until")?,
-        paths: params.paths.unwrap_or_default(),
+        paths: Vec::new(),
         hash: None,
     };
     grant(git, scope, &params.project_id).await?;
     let git = Arc::clone(git);
     blocking(move || {
+        let folder = project_folder(&git, &params.project_id, params.worktree.as_deref())?;
+        filter.paths = within_project(folder.as_deref(), params.paths)?.unwrap_or_default();
         let page_params = GitLogPageParams {
             project_id: params.project_id,
             worktree: params.worktree,

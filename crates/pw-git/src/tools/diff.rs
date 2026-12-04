@@ -4,6 +4,9 @@
 //! 에이전트에게 내용을 내보내면 안 되는 파일(`pw_fs::agent::hidden` — 무시된 파일 · 비밀 파일 이름 · 작업 트리 밖)은 패치 대신
 //! `hidden` 까닭만 싣는다(19-v1-plan V1-34). 이름 바꾸기 · 복사는 옛 이름 · 새 이름 중 하나라도 걸리면 가린다. 판정 루트는 git 작업
 //! 트리 꼭대기다(diff 경로의 기준). 원격 체크아웃에서도 툴이 그 머신의 Host 에서 돌므로 그 머신의 파일 · 규칙으로 판정한다.
+//!
+//! 프로젝트 루트가 저장소의 하위 폴더면 그 폴더 안의 변경만 싣는다([`super::within_project`], V1-35). 거르기는 diff 를 만들기
+//! 전(양쪽 트리 · 인덱스)이라 폴더 경계를 넘는 이름 바꾸기는 더하기 · 지우기 한쪽으로 보이고 밖의 이름은 나오지 않는다.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -14,7 +17,7 @@ use pw_fs::agent::{AgentFiles, HiddenReason};
 use pw_rpc::{ConnectionScope, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use super::{Budget, blocking, grant};
+use super::{Budget, blocking, grant, project_folder, within_project};
 use crate::Git;
 use crate::diff::methods::{DiffFile, DiffHunk, DiffSide, FileStatus, GitDiffParams, LineKind};
 
@@ -39,7 +42,8 @@ pub struct GitDiffToolParams {
     #[serde(default)]
     pub to: Option<DiffSide>,
     /// Only this path (relative to the working tree, `/`-separated, a file or a folder) and what is under it, with
-    /// hunks included.
+    /// hunks included. When the project is a subfolder of the repository, only changes inside that folder are listed,
+    /// and a path outside it is invalid params.
     #[serde(default)]
     pub path: Option<String>,
     /// Include the hunks of every file.
@@ -141,7 +145,7 @@ pub(crate) async fn call(
 ) -> Result<GitDiffToolResult, RpcError> {
     grant(git, scope, &params.project_id).await?;
     let hunks = params.detail || params.path.is_some();
-    let diff_params = GitDiffParams {
+    let mut diff_params = GitDiffParams {
         project_id: params.project_id,
         worktree: params.worktree,
         from: params.from,
@@ -151,6 +155,12 @@ pub(crate) async fn call(
     };
     let git = Arc::clone(git);
     let (diff, hidden) = blocking(move || {
+        let folder = project_folder(
+            &git,
+            &diff_params.project_id,
+            diff_params.worktree.as_deref(),
+        )?;
+        diff_params.paths = within_project(folder.as_deref(), diff_params.paths.take())?;
         let diff = git.diff(&diff_params)?;
         // 패치를 실을 때만 판정한다 — 디스크를 읽는다.
         let hidden: Vec<_> = if hunks {

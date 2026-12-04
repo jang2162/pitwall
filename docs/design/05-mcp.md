@@ -187,6 +187,7 @@
 - **관문**: 툴마다 먼저 `agent_grant`(MCP 세션의 연결 범위 · 레지스트리에 있는 프로젝트)를 지난다. UI 의 git 읽기 RPC(`git.status` · `git.refs` · `git.diff` · `git.logPage` · `git.blame`)는 호출자를 보지 않지만, 툴 메서드는 창 · Host 범위의 호출자를 `PERMISSION_DENIED`(`notAgentSession`)로 거절한다. 없는 프로젝트는 그 관문의 invalid params 그대로다
 - **미신뢰 프로젝트**: git CLI · 저장소 설정의 프로그램(필터 드라이버 · fsmonitor · textconv)을 띄우지 않는 규칙(03-architecture.md 「보안」)은 밑의 함수가 지킨다 — 툴이 따로 판정하지 않는다. `git_blame` 의 엔진도 `git.blame` 과 같다(신뢰한 프로젝트는 `git blame --incremental`, 미신뢰 · git 을 찾지 못하면 gix)
 - **응답 크기**: 툴은 결과 JSON 192 KiB(`pw_git::tools::RESPONSE_BUDGET`, 세션 상한 256 KiB 아래) 안에서 자른다
+- **프로젝트 폴더**: 프로젝트 루트가 저장소의 하위 폴더면 경로를 내보내는 툴은 그 폴더 안만 본다 — `git_status` · `git_diff` 는 그 밖의 변경을 싣지 않고(수도 폴더 안만, 폴더 밖에서 옮겨 온 이름 바꾸기의 옛 이름도 싣지 않는다), `git_log` 는 그 폴더를 바꾼 커밋만, `git_blame` 은 그 밖 파일을 invalid params 로 거절한다. 입력 경로가 없으면 그 폴더가 기본 경로이고, 주면 그 폴더와의 교집합(폴더를 품는 경로는 그 폴더로 좁히고, 겹치지 않는 경로는 invalid params)이다. 경로는 그대로 작업 트리 꼭대기 기준이다. 커밋 메시지 · 작성자 · 브랜치 · 태그 같은 저장소 전체의 메타는 거르지 않는다. 저장소 전체가 필요하면 저장소 꼭대기를 프로젝트로 등록한다(19-v1-plan V1-35)
 
 | 툴 | 밑의 함수 | 입력(`projectId` · `worktree?` 말고) | 결과 |
 |---|---|---|---|

@@ -1,6 +1,9 @@
 //! `git_blame` — `git.blame` 은 스트림이라 툴이 될 수 없다(05-mcp.md 「툴 레지스트리」). 줄 범위를 받는 unary 로, `git.blame` 과
 //! 같은 엔진([`crate::blame::methods::prepare`] · [`crate::blame::methods::run`])의 청크를 모아 그 범위로 자른다. 엔진과 신뢰 규칙
 //! (신뢰한 프로젝트는 `git blame --incremental`, 미신뢰는 gix — 06-roadmap.md 「결정 기록」 D39)은 거기서 정한다.
+//!
+//! 프로젝트 루트가 저장소의 하위 폴더면 그 폴더 밖 파일은 거절한다(V1-35). 범위의 `sourcePath` 는 그 줄을 마지막으로 바꾼 커밋에서의
+//! 이름이라 폴더 밖에서 옮겨 온 파일이면 밖의 옛 이름일 수 있다 — 저장소 이력의 메타로 보고 거르지 않는다.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -8,10 +11,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pw_rpc::{ConnectionScope, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use super::{Budget, grant};
+use super::{Budget, blocking, grant, outside_project, project_folder};
 use crate::Git;
 use crate::blame::methods::{BlameOut, GitBlameParams, prepare, run};
 use crate::blame::{BlameChunk, BlameCommit, BlameEngine};
+use crate::status::paths::{is_valid, is_within};
 
 /// 한 번에 묻는 줄 수 상한.
 pub const MAX_LINES: u32 = 500;
@@ -26,7 +30,8 @@ pub struct GitBlameToolParams {
     /// checkout.
     #[serde(default)]
     pub worktree: Option<String>,
-    /// File path relative to the working tree (`/`-separated).
+    /// File path relative to the working tree (`/`-separated). When the project is a subfolder of the repository, a
+    /// file outside that folder is invalid params.
     pub path: String,
     /// Revision (hash · branch · tag · `HEAD~1`). Empty means HEAD. Uncommitted changes in the working tree are not
     /// blamed.
@@ -127,6 +132,20 @@ pub(crate) async fn call(
         )));
     }
     grant(git, scope, &params.project_id).await?;
+    let folder = {
+        let (g, id, tree) = (
+            Arc::clone(git),
+            params.project_id.clone(),
+            params.worktree.clone(),
+        );
+        blocking(move || project_folder(&g, &id, tree.as_deref())).await?
+    };
+    if let Some(folder) = &folder {
+        let path = params.path.trim_end_matches('/');
+        if !is_valid(path) || !is_within(path, folder) || path == folder {
+            return Err(outside_project(&params.path, folder));
+        }
+    }
     let at = params.rev.clone().unwrap_or_else(|| "HEAD".to_owned());
     let path = params.path.clone();
     let prepared = prepare(

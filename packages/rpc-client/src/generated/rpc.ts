@@ -5860,7 +5860,10 @@ export type GitBlameToolParams = {
 	 *  checkout.
 	 */
 	worktree?: string | null,
-	/**  File path relative to the working tree (`/`-separated). */
+	/**
+	 *  File path relative to the working tree (`/`-separated). When the project is a subfolder of the repository, a
+	 *  file outside that folder is invalid params.
+	 */
 	path: string,
 	/**
 	 *  Revision (hash · branch · tag · `HEAD~1`). Empty means HEAD. Uncommitted changes in the working tree are not
@@ -6306,7 +6309,8 @@ export type GitDiffToolParams = {
 	to?: DiffSide | null,
 	/**
 	 *  Only this path (relative to the working tree, `/`-separated, a file or a folder) and what is under it, with
-	 *  hunks included.
+	 *  hunks included. When the project is a subfolder of the repository, only changes inside that folder are listed,
+	 *  and a path outside it is invalid params.
 	 */
 	path?: string | null,
 	/**  Include the hunks of every file. */
@@ -6514,7 +6518,8 @@ export type GitLogToolParams = {
 	until?: string | null,
 	/**
 	 *  Only commits that changed this path (relative to the working tree, `/`-separated, a file or a folder). Globs are
-	 *  not accepted.
+	 *  not accepted. When the project is a subfolder of the repository, only commits that changed something inside that
+	 *  folder are listed, and a path outside it is invalid params.
 	 */
 	paths?: string[] | null,
 	/**  Include each commit's message body too (from the paragraph after the subject). */
@@ -7297,7 +7302,11 @@ export type GitStatusToolParams = {
 	 *  checkout.
 	 */
 	worktree?: string | null,
-	/**  Only these paths (relative to the working tree, `/`-separated — a folder means everything under it). */
+	/**
+	 *  Only these paths (relative to the working tree, `/`-separated — a folder means everything under it). When the
+	 *  project is a subfolder of the repository, only files inside that folder are listed (and counted), and a path
+	 *  outside it is invalid params.
+	 */
 	paths?: string[] | null,
 	/**  `nextCursor` from the previous page. Empty means from the first file. */
 	cursor?: string | null,

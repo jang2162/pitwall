@@ -31587,7 +31587,7 @@
             "type": "integer"
           },
           "path": {
-            "description": "File path relative to the working tree (`/`-separated).",
+            "description": "File path relative to the working tree (`/`-separated). When the project is a subfolder of the repository, a\nfile outside that folder is invalid params.",
             "type": "string"
           },
           "projectId": {
@@ -32146,7 +32146,7 @@
           },
           "path": {
             "default": null,
-            "description": "Only this path (relative to the working tree, `/`-separated, a file or a folder) and what is under it, with\nhunks included.",
+            "description": "Only this path (relative to the working tree, `/`-separated, a file or a folder) and what is under it, with\nhunks included. When the project is a subfolder of the repository, only changes inside that folder are listed,\nand a path outside it is invalid params.",
             "type": [
               "string",
               "null"
@@ -32407,7 +32407,7 @@
           },
           "paths": {
             "default": null,
-            "description": "Only commits that changed this path (relative to the working tree, `/`-separated, a file or a folder). Globs are\nnot accepted.",
+            "description": "Only commits that changed this path (relative to the working tree, `/`-separated, a file or a folder). Globs are\nnot accepted. When the project is a subfolder of the repository, only commits that changed something inside that\nfolder are listed, and a path outside it is invalid params.",
             "items": {
               "type": "string"
             },
@@ -32562,7 +32562,7 @@
           },
           "paths": {
             "default": null,
-            "description": "Only these paths (relative to the working tree, `/`-separated — a folder means everything under it).",
+            "description": "Only these paths (relative to the working tree, `/`-separated — a folder means everything under it). When the\nproject is a subfolder of the repository, only files inside that folder are listed (and counted), and a path\noutside it is invalid params.",
             "items": {
               "type": "string"
             },
