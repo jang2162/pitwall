@@ -27,6 +27,7 @@ import { RpcClient } from "@pitwall/rpc-client";
 import type { RemoteStatus } from "@pitwall/rpc-client";
 import type { EditorView } from "@codemirror/view";
 
+import { LOCAL_MACHINE } from "./checkout/checkout";
 import { switchCheckout } from "./git/git-branch-feature";
 import { activeWorktreeStore } from "./open-with/active-worktree";
 import {
@@ -148,12 +149,15 @@ export function declineTrust(doc: Document): boolean {
 /**
  * 프로젝트 트리에서 원격 체크아웃의 `path`(체크아웃 기준 `/` 경로) 행. 트리의 `data-path` 는 활성 체크아웃 연결이 돌려준 그 머신의
  * 경로 그대로이거나(`root` — 원격 체크아웃의 절대 경로, 시나리오 인자) 창 안 꼴(`pitwall-remote://<머신>/…`)이다. 로컬 체크아웃의
- * 같은 이름 행은 고르지 않는다.
+ * 같은 이름 행은 고르지 않는다 — 그 머신 경로 꼴은 트리의 머신 표지(`data-machine`, file-tree.tsx)가 이 머신이 아닐 때만 고른다.
  */
 export function remoteTreeRow(doc: Document, path: string, root?: string): HTMLElement | null {
   for (const row of doc.querySelectorAll<HTMLElement>("[data-tool-window=project] [data-path]")) {
     const at = (row.getAttribute("data-path") ?? "").replaceAll("\\", "/");
     if (at.startsWith(REMOTE_PREFIX) && at.endsWith(`/${path}`)) return row;
+    // 그 머신 경로 그대로인 행은 로컬 체크아웃의 같은 절대 경로와 겹칠 수 있다 — 트리의 머신(`data-machine`)이 다른 머신일 때만.
+    const machine = row.closest("[data-machine]")?.getAttribute("data-machine");
+    if (machine === LOCAL_MACHINE || machine == null) continue;
     if (root !== undefined && at === `${root.replace(/\/+$/, "")}/${path}`) return row;
   }
   return null;

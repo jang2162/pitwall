@@ -105,10 +105,33 @@ it("declines the remote trust prompt with its first button and finds only remote
   // 활성 체크아웃 연결은 그 머신의 경로 그대로를 돌려준다 — 원격 체크아웃 뿌리 아래의 행이면 원격이다.
   const raw = document.createElement("div");
   raw.dataset.path = "/Users/me/pitwall-perf-m7/graph/perf";
+  tree.dataset.machine = "m-1";
   tree.replaceChildren(local, raw);
   expect(remoteTreeRow(document, "perf")).toBeNull();
   expect(remoteTreeRow(document, "perf", "/Users/me/pitwall-perf-m7/graph")).toBe(raw);
   expect(remoteTreeRow(document, "perf", "/Users/me/pitwall-perf-m7/graph/")).toBe(raw);
+  tree.remove();
+});
+
+it("picks the remote tree row over a local row at the same path", () => {
+  // 로컬 체크아웃이 원격 루트와 같은 절대 경로에 있어도 행의 머신(트리의 `data-machine`)으로 가른다.
+  const root = "/Users/me/pitwall-perf-m7/graph";
+  const tree = (machine: string) => {
+    const el = document.createElement("div");
+    el.dataset.toolWindow = "project";
+    el.dataset.machine = machine;
+    const row = document.createElement("div");
+    row.dataset.path = `${root}/perf`;
+    el.append(row);
+    return { el, row };
+  };
+  const local = tree("local");
+  const remote = tree("m-1");
+  document.body.append(local.el, remote.el);
+  expect(remoteTreeRow(document, "perf", root)).toBe(remote.row);
+  remote.el.remove();
+  expect(remoteTreeRow(document, "perf", root)).toBeNull();
+  local.el.remove();
 });
 
 it("summarizes values as median and max", () => {

@@ -61,6 +61,7 @@ import { useKeymap, useRegisterActions, useRegistryVersion } from "../keymap/key
 import { showPanel } from "../layout/project-layout";
 import { useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
+import { useActiveMachine } from "../open-with/active-worktree";
 import { REVEAL_TOOLS, useOpenWith } from "../open-with/open-with";
 import { findInFolder } from "../search/find-in-files";
 import { useFindStrings } from "../search/strings";
@@ -774,6 +775,8 @@ export function FileTreeToolWindow({ api }: IDockviewPanelProps) {
   // 액션이 등록 · 해제되면 메뉴의 「히스토리 보기」 를 둘지 다시 정한다.
   const actionsVersion = useRegistryVersion(registry);
   const { client } = useHost();
+  // 트리는 활성 체크아웃의 것이다 — 행의 경로만으로는 로컬 · 원격이 갈리지 않을 수 있어(같은 절대 경로) 머신을 표지로 둔다.
+  const machine = useActiveMachine();
   const dialogs = useFileDialogs();
   const latest = useRef({ notify, editorStrings, strings, dialogs });
   latest.current = { notify, editorStrings, strings, dialogs };
@@ -934,6 +937,7 @@ export function FileTreeToolWindow({ api }: IDockviewPanelProps) {
     <div
       ref={containerRef}
       data-tool-window={api.id}
+      data-machine={machine}
       tabIndex={-1}
       className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
     >
