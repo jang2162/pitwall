@@ -221,10 +221,20 @@ pub fn merge_file(
     } else {
         match &mut remote_doc {
             Some(doc) => apply(doc, &to_remote, &mut conflicts, &lb, &ll, &lr),
-            None => match &local_synced {
+            // 저장소에 없는 파일. 기준에도 없으면 이 기기 파일이 처음 가는 것이라 동기화 부분을 서식째 보낸다(보낼 키가 그것
+            // 전부다). 기준에 있었으면 저장소가 지운 것이다 — 이 기기 문서를 통째로 보내면 방금 받은 지움과 들고 있는 키가
+            // 되살아나므로, 빈 문서에 이 기기의 바뀜(`to_remote`)만 놓는다(델타 리뷰 2 F3).
+            None if lb.is_empty() => match &local_synced {
                 Some(doc) if has_leaves(doc) => Change::Write(doc.to_string()),
                 _ => Change::Keep,
             },
+            None => {
+                let mut doc = DocumentMut::new();
+                match apply(&mut doc, &to_remote, &mut conflicts, &lb, &ll, &lr) {
+                    Change::Delete => Change::Keep,
+                    write => write,
+                }
+            }
         }
     };
     if !conflicts.is_empty() {

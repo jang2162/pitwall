@@ -442,6 +442,16 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
                 Some((key, p.local.as_deref().and_then(merge::canonical_text)))
             })
             .collect();
+        // 파일째 검토 대기를 들고 있으면 그때의 이 기기 파일을 기준으로 병합한다(델타 리뷰 2 B1). 기준 커밋은 이미 받은 값이라
+        // 그대로 쓰면, 받은 값이 또 바뀔 때 들고 있는 차이가 「이 기기의 바뀜」 으로 읽혀 충돌로 동기화 전체가 멈춘다. 들 때의
+        // 이 기기 파일을 기준으로 두면 받은 쪽의 바뀜은 다시 검토 대기로, 사람이 그 사이 고친 다른 키는 이 기기의 바뀜으로 간다.
+        let held_file = (kind == FileKind::Reviewed)
+            .then(|| run.held.iter().find(|p| p.file == *rel && p.key.is_none()))
+            .flatten();
+        let base = match held_file {
+            Some(p) => p.local.as_deref(),
+            None => base,
+        };
         let mut merged = merge::merge_file(kind, base, local.as_deref(), remote, &held_keys)
             .map_err(|e| failure(SyncFailReason::InvalidFile, format!("`{rel}`: {e}")))?;
         for h in std::mem::take(&mut merged.held) {
@@ -453,34 +463,30 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
                 from: from.clone(),
                 at,
                 changed: false,
+                rejected: false,
             });
         }
-        // 실행 구성 · DB 연결은 파일째 검토한다.
-        if kind == FileKind::Reviewed && merged.conflicts.is_empty() {
-            let before = run.held.iter().find(|p| p.file == *rel && p.key.is_none());
-            let proposal = if before.is_some_and(|p| p.local == local) {
-                // 들고 있고 이 기기 파일이 그대로다 — 받지도 보내지도 않고(보내면 받은 바뀜을 되돌린다) 저장소의 지금 것을 든다.
-                merged.remote = Change::Keep;
-                remote.map(str::to_owned)
-            } else {
-                match &merged.local {
-                    Change::Keep => local.clone(),
-                    Change::Write(text) => Some(text.clone()),
-                    Change::Delete => None,
-                }
+        // 실행 구성 · DB 연결은 파일째 검토한다: 받은 쪽에서 온 바뀜(지움 포함)이 있으면 이 기기 파일은 쓰지 않는다. 받을 값은
+        // 이 동기화 뒤 저장소에 있을 내용이다(이 기기의 다른 바뀜을 함께 보내면 그 병합 결과, 아니면 저장소 원문) — 들고 있는
+        // 동안 다시 볼 때도 저장소 원문이라 같은 꼴로 견준다(델타 리뷰 2 F1).
+        if kind == FileKind::Reviewed && merged.conflicts.is_empty() && merged.local != Change::Keep
+        {
+            let proposal = match &merged.remote {
+                Change::Keep => remote.map(str::to_owned),
+                Change::Write(text) => Some(text.clone()),
+                Change::Delete => None,
             };
-            if proposal != local {
-                new_held.push(Pending {
-                    file: rel.clone(),
-                    key: None,
-                    local: local.clone(),
-                    remote: proposal,
-                    from: from.clone(),
-                    at,
-                    changed: false,
-                });
-                merged.local = Change::Keep;
-            }
+            new_held.push(Pending {
+                file: rel.clone(),
+                key: None,
+                local: local.clone(),
+                remote: proposal,
+                from: from.clone(),
+                at,
+                changed: false,
+                rejected: false,
+            });
+            merged.local = Change::Keep;
         }
         for key in merged.ignored {
             ignored.push(SyncIgnoredKey {
@@ -669,7 +675,11 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
 /// 저장소 설정에 둘 수 있는 키(`git init --bare` 가 두는 것과 원격 주소). 그 밖의 키(`core.sshCommand` ·
 /// `credential.helper` · `url.<x>.insteadOf` · `remote.origin.uploadpack` 등)는 `$DATA` 에 쓸 수 있는 다른 프로세스가 둔 것으로
 /// 보고 멈춘다(델타 리뷰 R2).
-const ALLOWED_LOCAL_CONFIG: [&str; 8] = [
+/// `extensions.*` 는 이름으로 고른다 — `extensions.worktreeConfig` 는 `config.worktree` 를 읽게 해 이 판정이 보지 않는 설정을
+/// 들인다(델타 리뷰 2 F5). `include.*` · `includeIf.*` 도 목록에 없으니 거절된다.
+const ALLOWED_LOCAL_CONFIG: [&str; 10] = [
+    "extensions.objectformat",
+    "extensions.refstorage",
     "core.repositoryformatversion",
     "core.filemode",
     "core.bare",
@@ -688,8 +698,13 @@ async fn check_git_config(repo: &Repo) -> Result<(), SyncFailure> {
         .await
         .map_err(git_failure)?
         .into_iter()
-        .filter(|k| !ALLOWED_LOCAL_CONFIG.contains(&k.as_str()) && !k.starts_with("extensions."))
+        .filter(|k| !ALLOWED_LOCAL_CONFIG.contains(&k.as_str()))
         .collect();
+    // `config.worktree` 는 `extensions.worktreeConfig` 가 있어야 읽히지만, 그 파일이 있는 것만으로도 누가 손댄 것이다.
+    let mut unexpected = unexpected;
+    if repo.dir().join("config.worktree").exists() {
+        unexpected.push("config.worktree (file)".to_owned());
+    }
     if !unexpected.is_empty() {
         return Err(failure(
             SyncFailReason::UnexpectedGitConfig,

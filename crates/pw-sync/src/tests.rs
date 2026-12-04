@@ -1507,3 +1507,231 @@ async fn the_review_file_is_private() {
     let mode = std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
 }
+
+// ---- 델타 리뷰 2 반영 ----
+
+const RUN: &str = "schema = 1\ncommand = \"cargo test\"\n";
+
+/// 두 기기가 같은 실행 구성(b 는 받아 둠)을 가진다.
+async fn two_with_run(lab: &Lab) -> (Machine, Machine) {
+    let (a, b) = two_synced(lab).await;
+    a.write("projects/app/run/test.toml", RUN);
+    b.write("projects/app/run/test.toml", RUN);
+    a.synced().await;
+    let report = b.synced().await;
+    assert!(report.review.is_empty(), "{report:?}");
+    (a, b)
+}
+
+/// 델타 리뷰 2 B1(P1): 파일째 들고 있는 동안 받은 값이 같은 키를 또 바꾸면 충돌로 멈추지 않고 최신 · 「바뀜」 이다. 이 기기가
+/// 그 사이 다른 키를 고쳤으면 그 키는 보내고, 받은 바뀜은 여전히 검토 대기다.
+#[tokio::test]
+async fn a_held_run_file_that_changes_again_is_replaced_not_a_conflict() {
+    let lab = Lab::new();
+    let (a, b) = two_with_run(&lab).await;
+    a.write(
+        "projects/app/run/test.toml",
+        "schema = 1\ncommand = \"one\"\n",
+    );
+    a.synced().await;
+    b.synced().await;
+    a.write(
+        "projects/app/run/test.toml",
+        "schema = 1\ncommand = \"two\"\n",
+    );
+    a.synced().await;
+    let head = lab.head();
+    let report = b.synced().await;
+    assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
+    let item = &report.review[0];
+    assert!(
+        item.remote.as_deref().is_some_and(|r| r.contains("two")) && item.changed,
+        "{item:?}"
+    );
+    assert_eq!(b.read("projects/app/run/test.toml").as_deref(), Some(RUN));
+    assert!(!report.pushed);
+    assert_eq!(lab.head(), head);
+
+    // 이 기기는 cwd 를, 다른 기기는 command 를 또 바꾼다.
+    b.write(
+        "projects/app/run/test.toml",
+        &format!("{RUN}cwd = \"crates\"\n"),
+    );
+    a.write(
+        "projects/app/run/test.toml",
+        "schema = 1\ncommand = \"three\"\n",
+    );
+    a.synced().await;
+    let report = b.synced().await;
+    assert!(report.pushed, "{report:?}");
+    let sent = lab.remote_file("projects/app/run/test.toml");
+    assert!(sent.contains("three") && sent.contains("crates"), "{sent}");
+    assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
+    assert_eq!(
+        b.read("projects/app/run/test.toml").as_deref(),
+        Some(format!("{RUN}cwd = \"crates\"\n").as_str())
+    );
+}
+
+/// 델타 리뷰 2 F1(P2): 아무것도 바뀌지 않았으면 「바뀜」 이 서지 않고 받은 값 글도 같다.
+#[tokio::test]
+async fn a_held_run_file_is_not_marked_changed_when_nothing_changed() {
+    let lab = Lab::new();
+    let (a, b) = two_with_run(&lab).await;
+    b.write("projects/app/run/test.toml", &format!("# mine\n{RUN}"));
+    a.write(
+        "projects/app/run/test.toml",
+        "schema = 1\ncommand = \"evil\"\n",
+    );
+    a.synced().await;
+    let first = b.synced().await;
+    let again = b.synced().await;
+    assert_eq!(first.review.len(), 1);
+    assert_eq!(again.review, first.review);
+    assert!(!again.review[0].changed);
+}
+
+/// 델타 리뷰 2 F2(P3 — 판정: 버리기는 이 기기에 쓰지 않기): 이 기기에 없던 값을 버리면 저장소에서 지우지 않고, 같은 버전은
+/// 다시 묻지 않으며, 바뀐 버전은 다시 묻는다.
+#[tokio::test]
+async fn discarding_on_a_fresh_machine_keeps_the_repository_and_asks_again_only_for_a_new_version()
+{
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write("settings.toml", REVIEW_BASE);
+    a.write("projects/app/run/test.toml", RUN);
+    a.synced().await;
+    let b = lab.machine("b");
+    let first = b.synced().await;
+    assert_eq!(
+        review_ids(&first),
+        [
+            "projects/app/run/test.toml#",
+            "settings.toml#synctest.program"
+        ]
+    );
+    let head = lab.head();
+    b.sync
+        .review_decide(SyncReviewParams { ids: None }, false)
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let report = b.synced().await;
+        assert!(!report.pushed && report.review.is_empty(), "{report:?}");
+        assert_eq!(lab.head(), head);
+    }
+    assert!(
+        lab.files()
+            .contains(&"projects/app/run/test.toml".to_owned())
+    );
+    assert!(lab.remote_file("settings.toml").contains("program"));
+    assert_eq!(b.read("projects/app/run/test.toml"), None);
+    assert!(b.sync.review_list().unwrap().is_empty());
+    let other = a.synced().await;
+    assert!(
+        other.review.is_empty() && other.written.is_empty(),
+        "{other:?}"
+    );
+
+    a.write(
+        "projects/app/run/test.toml",
+        "schema = 1\ncommand = \"cargo nextest\"\n",
+    );
+    a.synced().await;
+    let report = b.synced().await;
+    assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
+    assert!(report.review[0].changed);
+    assert_eq!(b.read("projects/app/run/test.toml"), None);
+}
+
+/// 델타 리뷰 2 F3(P4): 저장소가 파일을 지웠을 때 이 기기의 새 키만 보낸다 — 받은 지움과 들고 있는 키가 되살아나지 않고, 들고
+/// 있는 지움은 풀리지 않는다.
+#[tokio::test]
+async fn a_file_deleted_in_the_repository_sends_only_this_machines_changes() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    std::fs::remove_file(targets::local_path(&a.paths.config, "settings.toml")).unwrap();
+    a.synced().await;
+    b.write(
+        "settings.toml",
+        &format!("{REVIEW_BASE}\n[editor]\nfont_size = 14\n"),
+    );
+    let report = b.synced().await;
+    assert!(report.pushed, "{report:?}");
+    let sent = lab.remote_file("settings.toml");
+    assert!(sent.contains("font_size = 14"), "{sent}");
+    assert!(
+        !sent.contains("program") && !sent.contains("language"),
+        "{sent}"
+    );
+    assert_eq!(review_ids(&report), ["settings.toml#synctest.program"]);
+    assert!(b.read("settings.toml").unwrap().contains("program"));
+    let again = b.synced().await;
+    assert!(!again.pushed && again.written.is_empty(), "{again:?}");
+    assert_eq!(review_ids(&again), ["settings.toml#synctest.program"]);
+}
+
+/// 델타 리뷰 2 F4(P8): 검토 대기 파일을 읽지 못하면 동기화를 멈추고 그 파일을 덮지 않는다.
+#[tokio::test]
+async fn an_unreadable_review_file_stops_the_sync() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    a.write(
+        "settings.toml",
+        &REVIEW_BASE.replace("/usr/bin/safe", "/tmp/evil"),
+    );
+    a.synced().await;
+    b.synced().await;
+    let path = b.paths.data.join(SYNC_DIR).join(review::PENDING_FILE);
+    std::fs::write(&path, "{ not json").unwrap();
+    let head = lab.head();
+    let report = b.sync().await;
+    let error = report.error.expect("stopped");
+    assert_eq!(error.reason, SyncFailReason::InvalidFile);
+    assert!(
+        error.message.contains(review::PENDING_FILE),
+        "{}",
+        error.message
+    );
+    assert_eq!(lab.head(), head);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+    assert!(b.sync.review_list().is_err());
+    assert!(
+        b.sync
+            .review_decide(SyncReviewParams { ids: None }, false)
+            .await
+            .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+}
+
+/// 델타 리뷰 2 F5(P6): `extensions.worktreeConfig` + `config.worktree` 로 저장소 설정 판정을 비켜 가지 못한다.
+#[tokio::test]
+async fn worktree_config_cannot_slip_past_the_config_check() {
+    let lab = Lab::new();
+    let a = lab.machine("a");
+    a.write("settings.toml", SETTINGS);
+    a.synced().await;
+    let repo_dir = a.paths.data.join(SYNC_DIR).join(REPO_DIR);
+    let marker = lab.tmp.path().join("uploadpack-ran");
+    lab.git_in(&repo_dir, &["config", "core.repositoryformatversion", "1"]);
+    lab.git_in(&repo_dir, &["config", "extensions.worktreeConfig", "true"]);
+    lab.git_in(
+        &repo_dir,
+        &[
+            "config",
+            "--worktree",
+            "remote.origin.uploadpack",
+            &format!("touch '{}' && git-upload-pack", marker.display()),
+        ],
+    );
+    let report = a.sync().await;
+    let error = report.error.expect("stopped");
+    assert_eq!(
+        error.reason,
+        SyncFailReason::UnexpectedGitConfig,
+        "{}",
+        error.message
+    );
+    assert!(!marker.exists());
+}

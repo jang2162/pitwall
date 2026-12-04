@@ -40,6 +40,11 @@ pub struct Pending {
     pub at: u64,
     /// 검토 대기 동안 받은 값이 또 바뀌었다.
     pub changed: bool,
+    /// 이 기기에 값이 없을 때 사람이 버렸다 — 저장소의 그 값은 지우지 않고 이 기기에만 쓰지 않는다. 받은 값(`remote`)이 이
+    /// 버전 그대로인 동안 다시 묻지도, 이 기기의 없음을 보내지도 않는다. 받은 값이 또 바뀌면 다시 검토 대기가 된다(델타 리뷰 2
+    /// F2 — 코디네이터 판정: 버리기는 「이 기기에 쓰지 않기」 이지 「다른 기기에서 지우기」 가 아니다).
+    #[serde(default)]
+    pub rejected: bool,
 }
 
 impl Pending {
@@ -91,16 +96,26 @@ impl From<&Pending> for SyncReviewItem {
     }
 }
 
-/// 검토 대기를 읽는다. 없거나 읽지 못하면 빈 목록(읽지 못하면 경고 — 받은 값은 다음 동기화가 다시 검토 대기로 둔다).
-pub fn load(dir: &Path) -> Vec<Pending> {
+/// 검토 대기를 읽는다. 없으면 빈 목록이다. **있는데 읽지 못하면 오류다** — 빈 목록으로 보면 들고 있던 값이 「이 기기의 바뀜」
+/// 으로 보내져 사람이 버리지 않은 것을 버린 꼴이 된다(델타 리뷰 2 F4). 부르는 쪽은 동기화를 멈추고 까닭과 경로를 보인다.
+pub fn load(dir: &Path) -> Result<Vec<Pending>, String> {
     let path = dir.join(PENDING_FILE);
     match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-            tracing::warn!(target: "pw_sync", %e, path = %path.display(), "cannot read the settings waiting for review");
-            Vec::new()
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
+            format!(
+                "{} cannot be read ({e}); nothing was synced so the settings waiting for review are not lost — \
+                 fix or remove that file",
+                path.display()
+            )
         }),
-        Err(_) => Vec::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
     }
+}
+
+/// 사람에게 보일 검토 대기(이 기기에 없던 값을 버린 것은 빼고).
+pub fn visible(pending: &[Pending]) -> impl Iterator<Item = &Pending> {
+    pending.iter().filter(|p| !p.rejected)
 }
 
 /// 검토 대기를 쓴다(임시 파일 + rename, 유닉스는 0600).
@@ -134,9 +149,12 @@ pub fn carry(before: &[Pending], held: Vec<Pending>) -> Vec<Pending> {
                 .iter()
                 .find(|old| old.file == new.file && old.key == new.key)
             {
+                // 같은 버전이면 앞 것 그대로(버린 표지 · 보낸 기기 · 때 · `changed`).
                 Some(old) if old.remote == new.remote => old.clone(),
+                // 받은 값이 또 바뀌었다 — 버린 것이었어도 다시 묻는다.
                 Some(_) => {
                     new.changed = true;
+                    new.rejected = false;
                     new
                 }
                 None => new,

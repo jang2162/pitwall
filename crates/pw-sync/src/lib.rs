@@ -455,8 +455,9 @@ impl SettingsSync {
     fn status_of(&self, state: State) -> SyncStatus {
         let review_pending = self
             .attached()
-            .map(|a| review::load(&Self::sync_dir(&a.host.paths)).len())
-            .unwrap_or(0);
+            .ok()
+            .and_then(|a| review::load(&Self::sync_dir(&a.host.paths)).ok())
+            .map_or(0, |p| review::visible(&p).count());
         SyncStatus {
             review_pending: u32::try_from(review_pending).unwrap_or(u32::MAX),
             device: state.device.clone().unwrap_or_default(),
@@ -526,7 +527,15 @@ impl SettingsSync {
             }
             state
         };
-        let held = review::load(&Self::sync_dir(paths));
+        let held = match review::load(&Self::sync_dir(paths)) {
+            Ok(held) => held,
+            Err(message) => {
+                return Ok(stamp(SyncReport::failed(SyncFailure {
+                    reason: SyncFailReason::InvalidFile,
+                    message,
+                })));
+            }
+        };
         let device = state.device.clone().unwrap_or_default();
         let (Some(url), true) = (state.repo.clone(), state.enabled) else {
             return Ok(stamp(SyncReport::failed(engine_failure(
@@ -567,6 +576,7 @@ impl SettingsSync {
             .as_ref()
             .unwrap_or(&held)
             .iter()
+            .filter(|p| !p.rejected)
             .map(SyncReviewItem::from)
             .collect();
         {
@@ -600,8 +610,9 @@ impl SettingsSync {
     /// `sync.review.list`.
     pub fn review_list(&self) -> Result<Vec<SyncReviewItem>, RpcError> {
         let attached = self.attached()?;
-        Ok(review::load(&Self::sync_dir(&attached.host.paths))
-            .iter()
+        let pending =
+            review::load(&Self::sync_dir(&attached.host.paths)).map_err(RpcError::internal)?;
+        Ok(review::visible(&pending)
             .map(SyncReviewItem::from)
             .collect())
     }
@@ -666,8 +677,10 @@ fn review_decide(
     accept: bool,
 ) -> Result<SyncReviewResult, RpcError> {
     let dir = SettingsSync::sync_dir(paths);
-    let pending = review::load(&dir);
-    let picked = |p: &review::Pending| params.ids.as_ref().is_none_or(|ids| ids.contains(&p.id()));
+    let pending = review::load(&dir).map_err(RpcError::internal)?;
+    let picked = |p: &review::Pending| {
+        !p.rejected && params.ids.as_ref().is_none_or(|ids| ids.contains(&p.id()))
+    };
     let mut done = Vec::new();
     let mut failed = Vec::new();
     let mut remaining = Vec::new();
@@ -678,6 +691,15 @@ fn review_decide(
         }
         if !accept {
             done.push(p.id());
+            // 이 기기에 값이 없을 때 버리면 저장소의 값을 지우자고 보내지 않는다 — 이 버전을 거절했다고 기억해 두고 다시 묻지
+            // 않는다(받은 값이 또 바뀌면 다시 묻는다). 이 기기 값이 있으면 목록에서 빼고, 다음 동기화가 이 기기 값을 보낸다.
+            if p.local.is_none() {
+                remaining.push(review::Pending {
+                    rejected: true,
+                    changed: false,
+                    ..p
+                });
+            }
             continue;
         }
         match accept_one(paths, &p) {
@@ -705,7 +727,9 @@ fn review_decide(
     Ok(SyncReviewResult {
         done,
         failed,
-        remaining: remaining.iter().map(SyncReviewItem::from).collect(),
+        remaining: review::visible(&remaining)
+            .map(SyncReviewItem::from)
+            .collect(),
     })
 }
 
