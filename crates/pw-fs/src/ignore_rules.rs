@@ -291,7 +291,10 @@ mod case_tests {
     fn a_case_insensitive_repository_ignores_other_cases() {
         for (ignorecase, expect) in [(true, true), (false, false)] {
             let tmp = tempfile::tempdir().unwrap();
-            let root = std::fs::canonicalize(tmp.path()).unwrap();
+            // Windows 의 verbatim 접두(`\\?\C:\…`)를 걷는다 — 루트(`Roots::new`)가 걷은 경로라 접두가 남으면 `.ignore` 를 읽을 루트
+            // 안 폴더로 보지 않는다(CI run 47308333863).
+            let root =
+                pw_core::registry::path::simplify(std::fs::canonicalize(tmp.path()).unwrap());
             std::fs::create_dir_all(root.join(".git/info")).unwrap();
             std::fs::write(
                 root.join(".git/config"),
