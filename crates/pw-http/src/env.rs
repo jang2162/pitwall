@@ -34,11 +34,11 @@ pub fn find(file: &Path, root: &Path) -> EnvFiles {
     let mut out = EnvFiles::default();
     let mut dir = file.parent();
     while let Some(d) = dir {
-        if out.shared.is_none() && inside(&d.join(SHARED_FILE), root) {
-            out.shared = Some(d.join(SHARED_FILE));
+        if out.shared.is_none() {
+            out.shared = inside(&d.join(SHARED_FILE), root);
         }
-        if out.private.is_none() && inside(&d.join(PRIVATE_FILE), root) {
-            out.private = Some(d.join(PRIVATE_FILE));
+        if out.private.is_none() {
+            out.private = inside(&d.join(PRIVATE_FILE), root);
         }
         if d == root || !d.starts_with(root) {
             break;
@@ -48,10 +48,18 @@ pub fn find(file: &Path, root: &Path) -> EnvFiles {
     out
 }
 
-/// 파일이 있고, 링크를 따라간 실제 자리도 `root`(정규화한 프로젝트 · 체크아웃 루트) 안인가. 밖을 가리키는 링크(저장소에 올린
-/// symlink 등)는 없는 파일로 본다 — 읽지 않는다(V1-26 델타 리뷰 R3).
-fn inside(path: &Path, root: &Path) -> bool {
-    path.is_file() && std::fs::canonicalize(path).is_ok_and(|real| real.starts_with(root))
+/// 파일이 있고, 링크를 따라간 실제 자리도 `root`(정규화한 프로젝트 · 체크아웃 루트) 안이면 그 **실제 경로**. 밖을 가리키는
+/// 링크(저장소에 올린 symlink 등)는 없는 파일로 본다 — 읽지 않는다(V1-26 델타 리뷰 R3). 읽기는 이 실제 경로로 한다(판정과 읽기
+/// 사이에 링크를 바꿔도 판정한 파일을 읽는다 — 델타 리뷰 2 R5). 정규화는 `root` 와 같은 함수(`pw_core::registry::path::normalize`
+/// — Windows 의 `\\?\` 접두를 걷는다)라 두 경로가 같은 꼴이다 — `std::fs::canonicalize` 를 그대로 견주면 Windows 에서 늘 밖이다
+/// (델타 리뷰 2 F1).
+fn inside(path: &Path, root: &Path) -> Option<PathBuf> {
+    if !path.is_file() {
+        return None;
+    }
+    pw_core::registry::path::normalize(path)
+        .ok()
+        .filter(|real| real.starts_with(root) && real.is_file())
 }
 
 /// 환경 파일을 읽지 못한 까닭. 글에 파일의 값을 싣지 않는다(파일 이름 · 환경 이름 · JSON 의 줄 · 열만).
@@ -185,4 +193,40 @@ fn read(path: &Path, label: &str) -> Result<BTreeMap<String, BTreeMap<String, St
         out.insert(env, values);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 루트를 Host 와 같은 함수로 정규화하면 안쪽 파일을 찾는다 — Windows 에서는 `\\?\` 접두가 갈리면 이것이 실패한다(F1).
+    #[test]
+    fn files_under_a_normalised_root_are_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = pw_core::registry::path::normalize(tmp.path()).unwrap();
+        std::fs::create_dir_all(root.join("api")).unwrap();
+        std::fs::write(root.join(SHARED_FILE), "{}").unwrap();
+        std::fs::write(root.join("api").join(PRIVATE_FILE), "{}").unwrap();
+        let found = find(&root.join("api").join("a.http"), &root);
+        assert_eq!(found.shared, Some(root.join(SHARED_FILE)));
+        assert_eq!(found.private, Some(root.join("api").join(PRIVATE_FILE)));
+    }
+
+    /// Windows: `std::fs::canonicalize` 는 `\\?\C:\…` 를 주지만 루트는 접두 없는 `C:\…` 다 — 둘을 같은 꼴로 견줘야 찾는다(F1).
+    #[cfg(windows)]
+    #[test]
+    fn a_verbatim_canonical_path_still_counts_as_inside_on_windows() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = pw_core::registry::path::normalize(tmp.path()).unwrap();
+        assert!(!root.to_string_lossy().starts_with(r"\\?\"), "{root:?}");
+        let file = root.join(SHARED_FILE);
+        std::fs::write(&file, "{}").unwrap();
+        assert!(
+            std::fs::canonicalize(&file)
+                .unwrap()
+                .to_string_lossy()
+                .starts_with(r"\\?\")
+        );
+        assert_eq!(inside(&file, &root), Some(file));
+    }
 }

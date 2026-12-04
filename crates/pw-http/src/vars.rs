@@ -34,6 +34,8 @@ pub struct Redactor {
     normalized: Vec<Vec<u8>>,
     /// 그대로 견줄 꼴(JSON 이스케이프 · base64) — 긴 것부터.
     exact: Vec<String>,
+    /// 우리가 넣은 개인 값(길이와 상관없이) — 리다이렉트 URL 의 쿼리 값 · 경로 조각이 통째로 이것이면 가린다([`Self::redact_url`]).
+    placed: Vec<String>,
 }
 
 /// 글을 정규화한다: `%XX`(대 · 소문자 16진)는 그 바이트로, `+`(글자든 `%2B` 든)는 공백으로, 그 밖은 그대로. 정규화한 바이트마다 원래 글의 범위를
@@ -89,18 +91,77 @@ impl Redactor {
             self.normalized.push(normalized);
             self.normalized.sort_by_key(|s| std::cmp::Reverse(s.len()));
         }
-        let mut forms = vec![secret.replace('/', "\\/")];
+        // 글자 그대로도 — 정규화는 비밀 끝의 `%` 가 글에서 뒤의 16진과 묶이면 갈린다(델타 리뷰 2 F2 의 무작위 시험이 찾음).
+        let mut forms = vec![secret.to_owned(), secret.replace('/', "\\/")];
         if let Ok(json) = serde_json::to_string(secret) {
             forms.push(json[1..json.len() - 1].to_owned());
             forms.push(json[1..json.len() - 1].replace('/', "\\/"));
         }
         forms.extend(base64_runs(secret.as_bytes()));
         for s in forms {
-            if !s.is_empty() && s != secret && !self.exact.contains(&s) {
+            if !s.is_empty() && !self.exact.contains(&s) {
                 self.exact.push(s);
             }
         }
         self.exact.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    }
+
+    /// 개인 값 하나를 넣었다(길이와 상관없이 기억 — [`Self::redact_url`]). 긴 값은 [`Self::add`] 로도 가린다.
+    pub fn place(&mut self, value: &str) {
+        if !value.is_empty() && !self.placed.iter().any(|v| v == value) {
+            self.placed.push(value.to_owned());
+        }
+        self.add(value);
+    }
+
+    /// 서버가 준 URL(리다이렉트 단계)을 가린다: [`Self::redact`] 에 더해, 쿼리 값이나 경로 조각이 (퍼센트를 풀어) 우리가 넣은 개인
+    /// 값과 **통째로** 같으면 그 칸을 가린다 — 짧은 값도. 같은 origin 의 끝 빗금 리다이렉트처럼 넣은 값이 그대로 이어지는 경우다
+    /// (델타 리뷰 2 R1). 일부만 같은 칸은 둔다(지나친 가림을 피한다).
+    pub fn redact_url(&self, url: &str) -> String {
+        let placed = |part: &str| {
+            let (bytes, _) = normalize(part);
+            self.placed.iter().any(|v| normalize(v).0 == bytes)
+        };
+        let (head, query) = match url.split_once('?') {
+            Some((h, q)) => (h, Some(q)),
+            None => (url, None),
+        };
+        // 경로: 스킴 · 호스트 뒤의 조각만(`scheme://host` 는 그대로).
+        let path_from = head.find("://").map_or(0, |i| {
+            head[i + 3..].find('/').map_or(head.len(), |j| i + 3 + j)
+        });
+        let mut out = head[..path_from].to_owned();
+        let segments: Vec<String> = head[path_from..]
+            .split('/')
+            .map(|seg| {
+                if !seg.is_empty() && placed(seg) {
+                    MASK.to_owned()
+                } else {
+                    seg.to_owned()
+                }
+            })
+            .collect();
+        out.push_str(&segments.join("/"));
+        if let Some(q) = query {
+            let (q, fragment) = match q.split_once('#') {
+                Some((q, f)) => (q, Some(f)),
+                None => (q, None),
+            };
+            let pairs: Vec<String> = q
+                .split('&')
+                .map(|pair| match pair.split_once('=') {
+                    Some((k, v)) if !v.is_empty() && placed(v) => format!("{k}={MASK}"),
+                    _ => pair.to_owned(),
+                })
+                .collect();
+            out.push('?');
+            out.push_str(&pairs.join("&"));
+            if let Some(f) = fragment {
+                out.push('#');
+                out.push_str(f);
+            }
+        }
+        self.redact(&out)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -129,7 +190,15 @@ impl Redactor {
             let mut i = 0;
             while i + n <= norm.len() {
                 if &norm[i..i + n] == secret.as_slice() {
-                    let (start, end) = (spans[i].0, spans[i + n - 1].1);
+                    // 퍼센트 꼴의 비밀은 다중 바이트 문자의 한 바이트만 적을 수 있다(`abcdef%C3` 가 `abcdefé` 의 `é` 첫 바이트와
+                    // 맞는다) — 가린 범위를 원래 글의 문자 경계까지 넓힌다(델타 리뷰 2 F2).
+                    let (mut start, mut end) = (spans[i].0, spans[i + n - 1].1);
+                    while !text.is_char_boundary(start) {
+                        start -= 1;
+                    }
+                    while !text.is_char_boundary(end) {
+                        end += 1;
+                    }
                     covered[start..end].iter_mut().for_each(|c| *c = true);
                     i += n;
                 } else {
@@ -149,7 +218,7 @@ impl Redactor {
                     i += 1;
                 }
             } else {
-                // 가린 범위는 정규화 바이트의 경계(원래 글의 문자 경계)에서 끝나므로 여기는 문자 경계다.
+                // 가린 범위는 문자 경계까지 넓혔으므로 여기는 문자 경계다.
                 let ch = text[i..].chars().next().expect("a char boundary");
                 out.push(ch);
                 i += ch.len_utf8();
@@ -298,7 +367,7 @@ impl<'a> Scope<'a> {
         }
         if let Some((value, secret)) = self.env.values.get(name) {
             if *secret {
-                redactor.add(value);
+                redactor.place(value);
                 if mask {
                     return Ok(MASK.to_owned());
                 }

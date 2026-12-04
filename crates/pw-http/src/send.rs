@@ -186,14 +186,53 @@ fn invalid(message: impl Into<String>) -> SendError {
 }
 
 /// 보일 URL: 스킴이 없으면 `http://` 를 붙인다([`checked_url`] 과 같은 규칙).
+///
+/// 보이지 않는 글자 — C0 · C1 제어, 양방향 제어 · 격리(U+061C · U+200E/F · U+202A–202E · U+2066–2069), 0폭 글자(U+200B–200D ·
+/// U+2060 · U+FEFF) — 는 `%XX` 로 바꾼다. 이 URL 은 사람이 「어디로 보내는가」 를 판단하는 자리라 RLO 로 뒤집힌 호스트를 그대로
+/// 보이면 안 된다(델타 리뷰 2 F4 — URL 파서가 내던 꼴과 같다).
 pub fn shown_url(shown: &str) -> String {
     let t = shown.trim();
-    if t.contains("://") {
+    let full = if t.contains("://") {
         t.to_owned()
     } else {
         format!("http://{t}")
+    };
+    let mut out = String::with_capacity(full.len());
+    for c in full.chars() {
+        if invisible(c) {
+            let mut buf = [0u8; 4];
+            for b in c.encode_utf8(&mut buf).bytes() {
+                out.push_str(&format!("%{b:02X}"));
+            }
+        } else {
+            out.push(c);
+        }
     }
+    out
 }
+
+/// 보이지 않거나 글 순서를 바꾸는 글자.
+fn invisible(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
+/// 본문을 뗀 단계에서 함께 떼는 머리(fetch 의 request-body-header).
+const BODY_HEADERS: [reqwest::header::HeaderName; 6] = [
+    reqwest::header::CONTENT_LENGTH,
+    reqwest::header::CONTENT_TYPE,
+    reqwest::header::CONTENT_ENCODING,
+    reqwest::header::CONTENT_LANGUAGE,
+    reqwest::header::CONTENT_LOCATION,
+    reqwest::header::TRANSFER_ENCODING,
+];
 
 /// http · https 만. 스킴이 없으면 http 로 본다.
 pub(crate) fn checked_url(url: &str) -> Result<reqwest::Url, SendError> {
@@ -338,6 +377,8 @@ pub async fn send(
         let mut body = request.body.clone();
         // 처음 origin 을 떠난 뒤로는 사람의 머리를 다시 싣지 않는다(돌아와도 — 어디를 거쳤는지 모른다).
         let mut own_headers = true;
+        // 그 단계에 실을 사람의 머리 — 본문을 뗀 단계부터는 본문 머리도 뗀다.
+        let mut headers = headers.clone();
         let mut steps = Vec::new();
         let mut stopped = None;
         let mut response = loop {
@@ -372,6 +413,13 @@ pub async fn send(
                     break response;
                 }
             };
+            if body.is_some() && next_body.is_none() {
+                // 본문을 뗐다(303 · POST 의 301/302 → GET) — 사람이 적은 본문 머리도 뗀다. 남기면 같은 origin 의 서버가
+                // `Content-Length` 만큼 본문을 기다려 시한까지 멈춘다(델타 리뷰 2 F3). fetch 명세의 request-body-header 와 같다.
+                for name in BODY_HEADERS {
+                    headers.remove(name);
+                }
+            }
             method = next_method;
             body = next_body;
             if steps.len() >= limit {
@@ -383,7 +431,7 @@ pub async fn send(
             own_headers &= !cross;
             steps.push(RedirectStep {
                 status: status.as_u16(),
-                url: redactor.redact(next.as_str()),
+                url: redactor.redact_url(next.as_str()),
             });
             at = next;
         };

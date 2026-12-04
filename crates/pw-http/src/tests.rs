@@ -1342,3 +1342,217 @@ async fn links_out_of_the_project_are_not_read() {
         assert_eq!(e.code, pw_rpc::code::INVALID_PARAMS, "{path:?}");
     }
 }
+
+// --- 델타 리뷰 2 반영(F2 · F3 · F4 · F5 · R1) ----------------------------------------------------------------------------------
+
+/// F2. 퍼센트 꼴 비밀이 다중 바이트 문자의 한 바이트만 적어도 가림이 패닉하지 않고 그 문자까지 가린다(리뷰어 입력).
+#[test]
+fn masking_never_cuts_a_character_in_half() {
+    let m = crate::vars::MASK;
+    let mut r = crate::vars::Redactor::default();
+    r.add("abcdef%C3");
+    assert_eq!(r.redact("abcdefé!"), format!("{m}!"));
+    let mut r = crate::vars::Redactor::default();
+    r.add("%A9abcdef");
+    assert_eq!(r.redact("xéabcdef"), format!("x{m}"));
+    // 깨진 퍼센트 꼴(`%`, `%G1`, 끝의 `%4`)도 그대로 다룬다.
+    let mut r = crate::vars::Redactor::default();
+    r.add("ab%G1cd%4");
+    assert_eq!(r.redact("xab%G1cd%4y"), format!("x{m}y"));
+}
+
+/// F2. 정해진 씨앗의 무작위 비밀 · 글 수천 쌍 — 가림이 패닉하지 않고, 6글자 이상 비밀의 글자 그대로는 남지 않는다.
+#[test]
+fn masking_survives_arbitrary_inputs() {
+    const PIECES: [&str; 18] = [
+        "a",
+        "b",
+        "%",
+        "C3",
+        "A9",
+        "%C3",
+        "%a9",
+        "%2B",
+        "+",
+        " ",
+        "é",
+        "한",
+        "/",
+        "=",
+        "%",
+        "0",
+        "🙂",
+        "%E2%80%AE",
+    ];
+    let mut seed: u64 = 0x5eed;
+    let mut next = |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        usize::try_from(seed >> 33).unwrap() % n
+    };
+    let mut word = |len: usize, next: &mut dyn FnMut(usize) -> usize| -> String {
+        (0..len).map(|_| PIECES[next(PIECES.len())]).collect()
+    };
+    for _ in 0..3000 {
+        let secret = word(1 + next(8), &mut next);
+        let before = word(next(6), &mut next);
+        let after = word(next(6), &mut next);
+        let text = format!("{before}{secret}{after}");
+        let mut r = crate::vars::Redactor::default();
+        r.place(&secret);
+        let out = r.redact(&text);
+        let _ = r.redact_url(&format!("http://h/{text}?q={secret}&x={text}#{text}"));
+        if secret.chars().count() >= crate::vars::MIN_MASK_CHARS {
+            assert!(
+                out.contains(crate::vars::MASK),
+                "{secret:?} in {text:?} → {out:?}"
+            );
+        }
+    }
+}
+
+/// F3. 같은 origin 의 303 으로 GET 이 될 때 사람이 적은 본문 머리(`Content-Length` · `Content-Type`)를 뗀다 — 남기면 서버가
+/// 본문을 기다려 시한까지 멈췄다(리뷰어 PoC).
+#[tokio::test]
+async fn a_303_also_drops_the_body_headers() {
+    let a = Server::start(|raw| {
+        Some(if raw.starts_with("PUT /save") {
+            reply("303 See Other", &[("Location", "/done")], b"")
+        } else {
+            reply("200 OK", &[], b"done")
+        })
+    })
+    .await;
+    let f = Fixture::new();
+    let text = format!(
+        "PUT http://{}/save\nContent-Type: text/plain\nContent-Length: 7\nX-Keep: 1\n\npayload\n",
+        a.addr
+    );
+    let path = f.write("see2.http", &text);
+    let mut params = f.send_params(&path, &text, 1, None);
+    params["timeoutSecs"] = json!(5);
+    let r = f.window().ok("http.send", params).await;
+    assert_eq!(r["body"], "done");
+    let second = a.requests()[1].to_lowercase();
+    assert!(second.starts_with("get /done "), "{second}");
+    assert!(
+        !second.contains("content-length") && !second.contains("content-type"),
+        "{second}"
+    );
+    assert!(second.contains("x-keep: 1"), "other headers stay: {second}");
+}
+
+/// F4. 보이는 URL(풍선 · 패널)에는 양방향 제어 · 제어 · 0폭 글자가 그대로 나오지 않는다 — `%XX` 로.
+#[tokio::test]
+async fn the_shown_url_carries_no_bidi_or_control_characters() {
+    let f = Fixture::new();
+    let text = "GET https://good.example\u{202e}moc.live\u{202c}@evil.test/x\u{200b}y\n";
+    let path = f.write("bidi.http", text);
+    let r = f
+        .window()
+        .ok("http.resolve", f.send_params(&path, text, 1, None))
+        .await;
+    let url = r["url"].as_str().unwrap();
+    assert_eq!(
+        url,
+        "https://good.example%E2%80%AEmoc.live%E2%80%AC@evil.test/x%E2%80%8By"
+    );
+}
+
+/// F5. 따를지는 따라간 단계의 본문으로 판정한다 — POST 의 302 는 GET · 본문 없음이라 다른 origin 으로도 간다(B 는 본문 없이 받음).
+#[tokio::test]
+async fn a_post_302_to_another_origin_goes_on_as_a_bodiless_get() {
+    let b = landing().await;
+    let to = format!("http://{}/land", b.addr);
+    let a = Server::start(move |_| Some(reply("302 Found", &[("Location", &to)], b""))).await;
+    let f = Fixture::new();
+    environments(&f, a.addr);
+    let text = format!("POST http://{}/form\n\nbody={{{{token}}}}\n", a.addr);
+    let path = f.write("post.http", &text);
+    let r = f
+        .window()
+        .ok("http.send", f.send_params(&path, &text, 1, Some("dev")))
+        .await;
+    assert_eq!(r["redirectStopped"], Value::Null);
+    assert_eq!(r["body"], "landed");
+    let landed = b.requests();
+    assert_eq!(landed.len(), 1);
+    assert!(landed[0].starts_with("GET /land "), "{}", landed[0]);
+    assert!(
+        !landed[0].contains("body=") && !landed[0].contains(SECRET),
+        "{}",
+        landed[0]
+    );
+}
+
+/// F5 · R1. 짧은 개인 값은 파일 변수를 거쳐 넣어도 보이는 URL 에서 가리고, 같은 origin 리다이렉트의 URL 에 통째로 이어진 쿼리 값 ·
+/// 경로 조각도 가린다(일부만 같은 칸은 둔다).
+#[tokio::test]
+async fn short_secrets_through_file_variables_and_redirects_are_masked() {
+    let server = Server::start(|raw| {
+        Some(if raw.starts_with("GET /x?") {
+            reply(
+                "301 Moved Permanently",
+                &[("Location", "/x/dev1/?p=dev1&q=dev1x")],
+                b"",
+            )
+        } else {
+            reply("200 OK", &[], b"ok dev1")
+        })
+    })
+    .await;
+    let f = Fixture::new();
+    f.write("http-client.env.json", r#"{"dev": {}}"#);
+    f.write(
+        "http-client.private.env.json",
+        r#"{"dev": {"pin": "dev1"}}"#,
+    );
+    let text = format!(
+        "@base = http://{}/x?p={{{{pin}}}}\n\n###\nGET {{{{base}}}}\n",
+        server.addr
+    );
+    let path = f.write("fv.http", &text);
+    let m = crate::vars::MASK;
+    let mut c = f.window();
+    let r = c
+        .ok("http.resolve", f.send_params(&path, &text, 4, Some("dev")))
+        .await;
+    assert_eq!(r["url"], json!(format!("http://{}/x?p={m}", server.addr)));
+    let r = c
+        .ok("http.send", f.send_params(&path, &text, 4, Some("dev")))
+        .await;
+    assert_eq!(r["url"], json!(format!("http://{}/x?p={m}", server.addr)));
+    assert_eq!(
+        r["redirects"][0]["url"],
+        json!(format!("http://{}/x/{m}/?p={m}&q=dev1x", server.addr))
+    );
+    assert_eq!(r["finalUrl"], r["redirects"][0]["url"]);
+    assert_eq!(r["body"], "ok dev1", "short values stay in other text");
+}
+
+/// F5. 6글자 경계: 5글자는 다른 글에서 가리지 않고 경고 목록에 들고, 6글자는 가리고 목록에 들지 않는다.
+#[tokio::test]
+async fn the_six_character_boundary() {
+    let m = crate::vars::MASK;
+    let mut r = crate::vars::Redactor::default();
+    r.add("abcde");
+    r.add("uvwxyz");
+    assert_eq!(r.redact("abcde uvwxyz"), format!("abcde {m}"));
+
+    let f = Fixture::new();
+    f.write("http-client.env.json", r#"{"dev": {}}"#);
+    f.write(
+        "http-client.private.env.json",
+        r#"{"dev": {"five": "abcde", "six": "uvwxyz"}}"#,
+    );
+    let path = f.write("b.http", "GET http://x\n");
+    let r = f
+        .window()
+        .ok(
+            "http.environments",
+            json!({ "projectId": f.project, "path": path.display().to_string() }),
+        )
+        .await;
+    assert_eq!(r["shortSecrets"], json!(["five"]));
+}
