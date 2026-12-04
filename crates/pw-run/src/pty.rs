@@ -260,23 +260,25 @@ impl Pty {
             )
         };
         let reader = reader.map_or_else(|| "reading".to_owned(), |why| format!("stopped ({why})"));
+        // 셸이 쓴 것이 커널에 남아 있는가(poll — macOS 의 master 는 `FIONREAD` 가 늘 0 이다).
         #[cfg(unix)]
-        let unread = {
-            let master = lock(&self.master);
-            master.as_raw_fd().map_or_else(
-                || "?".to_owned(),
-                |fd| {
-                    let mut n: libc::c_int = 0;
-                    // SAFETY: int 하나를 쓴다.
-                    let ok = unsafe { libc::ioctl(fd, libc::FIONREAD, &raw mut n) } == 0;
-                    if ok { n.to_string() } else { "?".to_owned() }
-                },
-            )
-        };
+        let pending = lock(&self.master).as_raw_fd().map_or("?", |fd| {
+            let mut poll = libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: pollfd 하나와 그 수를 넘긴다.
+            match unsafe { libc::poll(&raw mut poll, 1, 0) } {
+                1 => "output",
+                0 => "nothing",
+                _ => "?",
+            }
+        });
         #[cfg(not(unix))]
-        let unread = "?";
+        let pending = "?";
         format!(
-            "reader {reader}, {pushed} bytes read, {buffered}/{} buffered, eof {eof}, closed {closed}, {unread} bytes unread in the pty",
+            "reader {reader}, {pushed} bytes read, {buffered}/{} buffered, eof {eof}, closed {closed}, {pending} waiting in the pty",
             self.output.cap
         )
     }
