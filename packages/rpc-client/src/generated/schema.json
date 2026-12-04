@@ -59170,6 +59170,11 @@
                 "const": "remoteMoved",
                 "description": "보내는 사이 다른 기기가 먼저 보냈다 — 다시 동기화한다.",
                 "type": "string"
+              },
+              {
+                "const": "firstSyncChoice",
+                "description": "이 기기와 저장소가 둘 다 설정을 담고 있는데 함께 동기화한 적이 없다(첫 켜기 · 저장소를 바꾼 뒤) — 사람이\n[`SyncFirstSync`] 를 골라 다시 부른다. 아무것도 쓰지 않았고 보내지도 않았다.",
+                "type": "string"
               }
             ]
           },
@@ -59786,11 +59791,116 @@
       "tier": "read"
     },
     "sync.run": {
-      "description": "지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도\n쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.",
+      "description": "지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도\n쓰지 않고 `conflicts` 로 끝난다 — 사람이 고른 값을 `resolutions` 로 실어 다시 부르면 그 키는 고른 값으로 맞춘다. 이 기기와\n저장소가 함께 동기화한 적 없이 둘 다 설정을 담고 있으면 `firstSyncChoice` 로 멈춘다 — `first` 를 골라 다시 부른다. 실패도\n결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.",
       "kind": "unary",
       "params": {
+        "$defs": {
+          "SyncFirstSync": {
+            "description": "첫 동기화(이 기기와 저장소가 둘 다 설정을 담고 함께 동기화한 적이 없을 때)를 어떻게 시작하는가.",
+            "oneOf": [
+              {
+                "const": "overwriteRepository",
+                "description": "이 기기 것으로 저장소를 덮는다(저장소의 다른 값 · 이 기기에 없는 파일은 지워 보낸다).",
+                "type": "string"
+              },
+              {
+                "const": "takeRepository",
+                "description": "저장소 것을 받는다(이 기기의 다른 값 · 저장소에 없는 파일은 지운다 — 받을 때 검토인 키 · 파일은 검토 대기로 간다).",
+                "type": "string"
+              },
+              {
+                "const": "merge",
+                "description": "키 단위로 합친다(기준 없이 — 양쪽이 다른 키는 충돌).",
+                "type": "string"
+              }
+            ]
+          },
+          "SyncPick": {
+            "description": "충돌 키에서 고른 쪽.",
+            "oneOf": [
+              {
+                "const": "local",
+                "description": "이 기기 값.",
+                "type": "string"
+              },
+              {
+                "const": "remote",
+                "description": "다른 기기(저장소) 값.",
+                "type": "string"
+              },
+              {
+                "const": "base",
+                "description": "마지막 동기화 때 값.",
+                "type": "string"
+              }
+            ]
+          },
+          "SyncResolution": {
+            "additionalProperties": false,
+            "description": "충돌 하나를 사람이 고른 것. `local` · `remote` · `base` 는 사람이 본 값(`SyncConflict` 그대로)이다 — 그 사이 어느 쪽이든\n바뀌었으면 고르기를 쓰지 않고 다시 충돌로 보인다(본 적 없는 값을 쓰지 않는다).",
+            "properties": {
+              "base": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "local": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pick": {
+                "$ref": "#/$defs/SyncPick"
+              },
+              "remote": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "file",
+              "key",
+              "pick"
+            ],
+            "type": "object"
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "type": "null"
+        "additionalProperties": false,
+        "description": "`sync.run` 의 입력. 둘 다 없으면 보통 동기화다.",
+        "properties": {
+          "first": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SyncFirstSync"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다."
+          },
+          "resolutions": {
+            "default": [],
+            "description": "앞 동기화가 멈춘 충돌에서 사람이 고른 값. 고른 키는 그 값을 양쪽에 두고, 나머지 키는 보통대로 합친다.",
+            "items": {
+              "$ref": "#/$defs/SyncResolution"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
       },
       "result": {
         "$defs": {
@@ -59894,6 +60004,11 @@
               {
                 "const": "remoteMoved",
                 "description": "보내는 사이 다른 기기가 먼저 보냈다 — 다시 동기화한다.",
+                "type": "string"
+              },
+              {
+                "const": "firstSyncChoice",
+                "description": "이 기기와 저장소가 둘 다 설정을 담고 있는데 함께 동기화한 적이 없다(첫 켜기 · 저장소를 바꾼 뒤) — 사람이\n[`SyncFirstSync`] 를 골라 다시 부른다. 아무것도 쓰지 않았고 보내지도 않았다.",
                 "type": "string"
               }
             ]
@@ -60206,6 +60321,11 @@
               {
                 "const": "remoteMoved",
                 "description": "보내는 사이 다른 기기가 먼저 보냈다 — 다시 동기화한다.",
+                "type": "string"
+              },
+              {
+                "const": "firstSyncChoice",
+                "description": "이 기기와 저장소가 둘 다 설정을 담고 있는데 함께 동기화한 적이 없다(첫 켜기 · 저장소를 바꾼 뒤) — 사람이\n[`SyncFirstSync`] 를 골라 다시 부른다. 아무것도 쓰지 않았고 보내지도 않았다.",
                 "type": "string"
               }
             ]

@@ -1672,9 +1672,11 @@ export type UnaryMethods = {
 	"sync.review.list": { params: null; result: SyncReviewItem[] };
 	/**
 	 * 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도
-	 * 쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.
+	 * 쓰지 않고 `conflicts` 로 끝난다 — 사람이 고른 값을 `resolutions` 로 실어 다시 부르면 그 키는 고른 값으로 맞춘다. 이 기기와
+	 * 저장소가 함께 동기화한 적 없이 둘 다 설정을 담고 있으면 `firstSyncChoice` 로 멈춘다 — `first` 를 골라 다시 부른다. 실패도
+	 * 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.
 	 */
-	"sync.run": { params: null; result: SyncReport };
+	"sync.run": { params: SyncRunParams; result: SyncReport };
 	/**
 	 * 설정 동기화의 설정 · 마지막 결과. 설정 창만 부른다.
 	 */
@@ -2246,7 +2248,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"sync.review.accept": {"name":"sync.review.accept","kind":"unary","tier":"write","roles":["owner"],"params":"SyncReviewParams","output":"SyncReviewResult","doc":" 검토 대기를 받는다(받은 값을 이 기기 파일에 쓴다). `ids` 가 없으면 전부. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"sync.review.discard": {"name":"sync.review.discard","kind":"unary","tier":"write","roles":["owner"],"params":"SyncReviewParams","output":"SyncReviewResult","doc":" 검토 대기를 버린다(이 기기 값을 두고, 다음 동기화가 이 기기 값을 보낸다). `ids` 가 없으면 전부. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"sync.review.list": {"name":"sync.review.list","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<SyncReviewItem>","doc":" 검토 대기 목록(키 · 이 기기 값 · 받은 값 · 보낸 기기 · 때 — 값은 글로만). 설정 창만 부른다.\n","mcp":null,"fileScope":false},
-	"sync.run": {"name":"sync.run","kind":"unary","tier":"write","roles":["owner"],"params":"()","output":"SyncReport","doc":" 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도\n 쓰지 않고 `conflicts` 로 끝난다. 실패도 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
+	"sync.run": {"name":"sync.run","kind":"unary","tier":"write","roles":["owner"],"params":"SyncRunParams","output":"SyncReport","doc":" 지금 동기화한다(받기 → 키 단위 3방향 병합 → 쓰기 → 커밋 · 보내기). 같은 키가 양쪽에서 다르게 바뀌었으면 아무 파일도\n 쓰지 않고 `conflicts` 로 끝난다 — 사람이 고른 값을 `resolutions` 로 실어 다시 부르면 그 키는 고른 값으로 맞춘다. 이 기기와\n 저장소가 함께 동기화한 적 없이 둘 다 설정을 담고 있으면 `firstSyncChoice` 로 멈춘다 — `first` 를 골라 다시 부른다. 실패도\n 결과(`outcome: failed`)로 돌려준다. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"sync.status": {"name":"sync.status","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"SyncStatus","doc":" 설정 동기화의 설정 · 마지막 결과. 설정 창만 부른다.\n","mcp":null,"fileScope":false},
 	"syntax.close": {"name":"syntax.close","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"SyntaxCloseParams","output":"()","doc":" 문서를 닫는다. 없는 id 도 성공이다.\n","mcp":null,"fileScope":true},
 	"syntax.edit": {"name":"syntax.edit","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"SyntaxEditParams","output":"SyntaxEditResult","doc":" 문서에 편집을 적용한다(다시 파싱은 다음 `syntax.highlights` 때 바뀐 곳만 한다). 열지 않은 문서는 not found,\n 이미 지난 버전 · 기다리는 편집이 너무 많음 · 앞당겨 온 편집을 버렸음이면 conflict(`data.version` 에 지금 버전 — 다시\n 연다), 범위가 텍스트 밖이면 invalid params(아무것도 바꾸지 않는다). 편집으로 크기 상한을 넘으면 그 문서의 강조를 끄고\n `off` 로 알린다.\n","mcp":null,"fileScope":true},
@@ -12580,13 +12582,27 @@ export type SyncFailReason =
 /**  동기화 중에 이 기기의 파일이 바뀌었다. */
 "fileChanged" | 
 /**  보내는 사이 다른 기기가 먼저 보냈다 — 다시 동기화한다. */
-"remoteMoved" | "io" | "cancelled";
+"remoteMoved" | 
+/**
+ *  이 기기와 저장소가 둘 다 설정을 담고 있는데 함께 동기화한 적이 없다(첫 켜기 · 저장소를 바꾼 뒤) — 사람이
+ *  [`SyncFirstSync`] 를 골라 다시 부른다. 아무것도 쓰지 않았고 보내지도 않았다.
+ */
+"firstSyncChoice" | "io" | "cancelled";
 
 export type SyncFailure = {
 	reason: SyncFailReason,
 	/**  사람에게 보일 원문(영어 · git 의 stderr). */
 	message: string,
 };
+
+/**  첫 동기화(이 기기와 저장소가 둘 다 설정을 담고 함께 동기화한 적이 없을 때)를 어떻게 시작하는가. */
+export type SyncFirstSync = 
+/**  이 기기 것으로 저장소를 덮는다(저장소의 다른 값 · 이 기기에 없는 파일은 지워 보낸다). */
+"overwriteRepository" | 
+/**  저장소 것을 받는다(이 기기의 다른 값 · 저장소에 없는 파일은 지운다 — 받을 때 검토인 키 · 파일은 검토 대기로 간다). */
+"takeRepository" | 
+/**  키 단위로 합친다(기준 없이 — 양쪽이 다른 키는 충돌). */
+"merge";
 
 /**  받은 파일에 있어 무시한 키(동기화하지 않는 키 — 다른 기기의 옛 앱이 실었을 때). */
 export type SyncIgnoredKey = {
@@ -12602,6 +12618,15 @@ export type SyncOutcome =
 "conflicts" | 
 /**  실패했다(`error`). */
 "failed";
+
+/**  충돌 키에서 고른 쪽. */
+export type SyncPick = 
+/**  이 기기 값. */
+"local" | 
+/**  다른 기기(저장소) 값. */
+"remote" | 
+/**  마지막 동기화 때 값. */
+"base";
 
 /**  `sync.run` 의 결과(마지막 결과로 `sync.status` 에도 실린다). */
 export type SyncReport = {
@@ -12619,6 +12644,19 @@ export type SyncReport = {
 	error?: SyncFailure | null,
 	/**  동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`). */
 	review?: SyncReviewItem[],
+};
+
+/**
+ *  충돌 하나를 사람이 고른 것. `local` · `remote` · `base` 는 사람이 본 값(`SyncConflict` 그대로)이다 — 그 사이 어느 쪽이든
+ *  바뀌었으면 고르기를 쓰지 않고 다시 충돌로 보인다(본 적 없는 값을 쓰지 않는다).
+ */
+export type SyncResolution = {
+	file: string,
+	key: string,
+	pick: SyncPick,
+	local: string | null,
+	remote: string | null,
+	base: string | null,
 };
 
 /**  하나를 받지 못한 까닭. */
@@ -12657,6 +12695,14 @@ export type SyncReviewResult = {
 	failed: SyncReviewFailure[],
 	/**  남은 검토 대기. */
 	remaining: SyncReviewItem[],
+};
+
+/**  `sync.run` 의 입력. 둘 다 없으면 보통 동기화다. */
+export type SyncRunParams = {
+	/**  앞 동기화가 멈춘 충돌에서 사람이 고른 값. 고른 키는 그 값을 양쪽에 두고, 나머지 키는 보통대로 합친다. */
+	resolutions?: SyncResolution[],
+	/**  첫 동기화의 갈래([`SyncFailReason::FirstSyncChoice`] 뒤에). 함께 동기화한 적이 있으면 무시한다. */
+	first?: SyncFirstSync | null,
 };
 
 export type SyncStatus = {
