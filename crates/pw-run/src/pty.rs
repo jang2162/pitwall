@@ -16,7 +16,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{ChildKiller, PtySize};
+#[cfg(not(unix))]
+use portable_pty::{CommandBuilder, MasterPty, native_pty_system};
 use tokio::sync::{Notify, watch};
 
 /// 소비자가 읽지 않을 때 터미널 하나가 쌓는 출력의 상한(12-m1-plan.md M1-08 「credit 상한(권장 1 MiB)」): Host 버퍼
@@ -133,8 +135,15 @@ pub struct Spec {
 /// 쓰기 스레드의 입력 큐 칸 — `Pty` 와 (Windows) 읽기 스레드가 함께 본다. 끝내면 비운다.
 type InputSlot = Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>>;
 
+/// PTY 의 master. 유닉스는 두 끝을 처음부터 CLOEXEC 로 여는 우리 것(19-v1-plan V1-37 — `unix_pty` 머리 주석), Windows 는
+/// portable-pty 의 ConPTY.
+#[cfg(unix)]
+type MasterEnd = crate::unix_pty::Master;
+#[cfg(not(unix))]
+type MasterEnd = Box<dyn MasterPty + Send>;
+
 pub struct Pty {
-    master: Mutex<Box<dyn MasterPty + Send>>,
+    master: Mutex<MasterEnd>,
     /// 쓰기 스레드의 큐. 끝내면 `None` 이 되어 그 스레드도 끝난다. 읽기 스레드(Windows 의 시작 질의 답)는 이 칸을 함께 보고
     /// 송신자를 따로 복제해 쥐지 않는다 — 질의가 오기 전에 끝내도 큐가 그 자리에서 닫힌다.
     input: InputSlot,
@@ -150,26 +159,12 @@ pub struct Pty {
 
 impl Pty {
     pub fn spawn(spec: &Spec) -> Result<Self, String> {
-        let pair = native_pty_system()
-            .openpty(size(spec.cols, spec.rows))
-            .map_err(|e| format!("cannot open a pty: {e:#}"))?;
-        let mut cmd = CommandBuilder::from_argv(spec.argv.clone());
-        cmd.env_clear();
-        for (name, value) in &spec.env {
-            cmd.env(name, value);
-        }
-        cmd.cwd(&spec.cwd);
-        let mut child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| format!("cannot start {:?}: {e:#}", spec.argv))?;
-        // 우리 쪽 slave 를 닫아야 셸과 그 자식이 모두 끝났을 때 읽기가 EOF 를 본다.
-        drop(pair.slave);
+        let (master, mut child) = open_and_start(spec)?;
         let pid = child.process_id();
         let killer = child.clone_killer();
-        let readable = Readable::of(&*pair.master);
-        let reader = pair.master.try_clone_reader();
-        let writer = pair.master.take_writer();
+        let readable = Readable::of(&master);
+        let reader = master.try_clone_reader();
+        let writer = master.take_writer();
         let (reader, writer) = match (reader, writer) {
             (Ok(r), Ok(w)) => (r, w),
             (Err(e), _) | (_, Err(e)) => {
@@ -217,7 +212,7 @@ impl Pty {
             lock(&LEADERS).insert(leader);
         }
         let pty = Self {
-            master: Mutex::new(pair.master),
+            master: Mutex::new(master),
             input,
             killer: Mutex::new(killer),
             pid,
@@ -368,6 +363,35 @@ impl Drop for Pty {
     }
 }
 
+/// PTY 를 열고 `spec` 을 띄운다. 우리 쪽 slave 는 닫고 돌려준다 — 셸과 그 자식이 모두 끝났을 때 읽기가 EOF 를 본다.
+#[cfg(unix)]
+fn open_and_start(
+    spec: &Spec,
+) -> Result<(MasterEnd, Box<dyn portable_pty::Child + Send + Sync>), String> {
+    crate::unix_pty::spawn(spec, size(spec.cols, spec.rows))
+}
+
+#[cfg(not(unix))]
+fn open_and_start(
+    spec: &Spec,
+) -> Result<(MasterEnd, Box<dyn portable_pty::Child + Send + Sync>), String> {
+    let pair = native_pty_system()
+        .openpty(size(spec.cols, spec.rows))
+        .map_err(|e| format!("cannot open a pty: {e:#}"))?;
+    let mut cmd = CommandBuilder::from_argv(spec.argv.clone());
+    cmd.env_clear();
+    for (name, value) in &spec.env {
+        cmd.env(name, value);
+    }
+    cmd.cwd(&spec.cwd);
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("cannot start {:?}: {e:#}", spec.argv))?;
+    drop(pair.slave);
+    Ok((pair.master, child))
+}
+
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
         rows,
@@ -507,7 +531,7 @@ struct Readable {
 
 impl Readable {
     #[cfg(unix)]
-    fn of(master: &dyn MasterPty) -> Self {
+    fn of(master: &MasterEnd) -> Self {
         use std::os::fd::FromRawFd as _;
         let fd = master.as_raw_fd().and_then(|fd| {
             // SAFETY: dup(2) 은 메모리를 건드리지 않는다. 돌려준 fd 는 여기서만 갖는다.
@@ -519,7 +543,7 @@ impl Readable {
     }
 
     #[cfg(not(unix))]
-    fn of(_master: &dyn MasterPty) -> Self {
+    fn of(_master: &MasterEnd) -> Self {
         Self {}
     }
 

@@ -35,6 +35,8 @@ pub mod seen;
 pub mod shell;
 #[cfg(unix)]
 mod tree;
+#[cfg(unix)]
+mod unix_pty;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
