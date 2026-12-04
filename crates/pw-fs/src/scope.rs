@@ -254,24 +254,19 @@ impl WriteRoots {
         }
     }
 
-    /// 프로젝트 저장소의 연결 워크트리 꼭대기(실제 경로). 폴더 전체를 걷지 않고 메인 `.git/worktrees/*/gitdir`(git 이 워크트리마다
-    /// 적는 되돌림 포인터)에서 얻고, 각각을 [`worktree_link`] 의 위조 검사에 다시 지나게 한다 — 메인 체크아웃이 이 프로젝트 루트를
-    /// 담는 것만.
+    /// 프로젝트 루트를 담은 저장소들의 연결 워크트리 꼭대기(실제 경로). 폴더 전체를 걷지 않고 `.git` 폴더를 가진 조상 **전부**의
+    /// `.git/worktrees/*/gitdir`(git 이 워크트리마다 적는 되돌림 포인터)에서 얻는다 — 프로젝트 루트가 바깥 저장소 안의 중첩 저장소면
+    /// 바깥 저장소의 워크트리도 [`Self::other_checkout`] 처럼 뺀다(V1-38 델타 리뷰 권고 1). 각각을 [`worktree_link`] 의 위조 검사에 다시
+    /// 지나게 한다 — 메인 체크아웃이 이 프로젝트 루트를 담는 것만.
     fn linked_tops(&self) -> Vec<PathBuf> {
         let Some(project_root) = self.project_root.as_deref() else {
             return Vec::new();
         };
-        let Some(main) = project_root
+        project_root
             .ancestors()
-            .find(|d| fs::metadata(d.join(".git")).is_ok_and(|m| m.is_dir()))
-        else {
-            return Vec::new();
-        };
-        let Ok(admins) = fs::read_dir(main.join(".git").join("worktrees")) else {
-            return Vec::new();
-        };
-        admins
-            .flatten()
+            .filter(|d| fs::metadata(d.join(".git")).is_ok_and(|m| m.is_dir()))
+            .filter_map(|main| fs::read_dir(main.join(".git").join("worktrees")).ok())
+            .flat_map(|admins| admins.flatten())
             .filter_map(|admin| {
                 let pointer = fs::read_to_string(admin.path().join("gitdir")).ok()?;
                 // 상대 경로면 관리 폴더 기준이다(git 2.48 `worktree.useRelativePaths`).

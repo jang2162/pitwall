@@ -756,3 +756,38 @@ async fn submodules_plain_folders_and_other_repositories_stay_writable() {
     );
     assert!(!plain.exists());
 }
+
+/// 프로젝트 루트가 바깥 저장소 안의 중첩 저장소일 때, 바깥 저장소의 연결 워크트리를 품은 폴더도 옮기거나 지우지 못한다 — 그 워크트리의
+/// 메인 꼭대기(바깥 저장소)도 프로젝트 루트를 담는다(V1-38 델타 리뷰 권고 1). 그 안에 쓰는 것은 이미 거절된다(`OtherCheckout`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_holding_an_outer_repository_s_worktree_is_not_moved() {
+    let f = Fixture::new();
+    let outer = f.main.parent().unwrap().to_path_buf();
+    fs::create_dir_all(outer.join(".git")).unwrap();
+    let holder = f.main.join(".wo");
+    link_worktree(&outer, "o", &holder.join("o"));
+    write(&holder.join("o").join("o.txt"), "outer o");
+    let mut c = f.connect();
+    let (id, none) = (f.id.as_str(), Value::Null);
+    c.refused(
+        &f,
+        vec![
+            (
+                "fs.create",
+                json!({"projectId": id, "worktree": none, "path": s(&holder.join("o").join("n.txt")),
+                       "kind": "file"}),
+            ),
+            (
+                "fs.rename",
+                json!({"projectId": id, "worktree": none, "from": s(&holder),
+                       "to": s(&f.main.join("moved"))}),
+            ),
+            (
+                "fs.trash",
+                json!({"projectId": id, "worktree": none, "paths": [s(&holder)], "permanent": true}),
+            ),
+        ],
+    )
+    .await;
+    assert!(holder.join("o").join("o.txt").exists());
+}
