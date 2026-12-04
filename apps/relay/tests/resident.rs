@@ -172,8 +172,9 @@ fn a_resident_daemon_outlives_the_idle_exit() {
         .spawn()
         .unwrap();
     wait_until_serving(resident_home, &mut resident);
+    // 보통 데몬은 답하기를 기다리지 않는다 — 유휴 1초라 바쁜 기기에서는 `status` 가 처음 붙기 전에 끝날 수 있다(V1-08 이 본 흔들림).
+    // 성공으로 끝나기만 보면 된다(뜬 뒤 유휴 시한을 지났다).
     let mut plain = relay(plain_home, &["daemon"]).spawn().unwrap();
-    wait_until_serving(plain_home, &mut plain);
     let started = Instant::now();
     loop {
         if let Some(status) = plain.try_wait().unwrap() {
@@ -284,15 +285,18 @@ fn an_upgrade_moves_the_entry_point_and_leaves_the_unit_alone() {
     let plain_dir = tempfile::tempdir().unwrap();
     write_idle_config(plain_dir.path());
     let mut plain = relay(plain_dir.path(), &["daemon"]).spawn().unwrap();
-    wait_until_serving(plain_dir.path(), &mut plain);
     let started = Instant::now();
-    while plain.try_wait().unwrap().is_none() {
+    let plain_ended = loop {
+        if let Some(status) = plain.try_wait().unwrap() {
+            break status;
+        }
         assert!(
             started.elapsed() < Duration::from_secs(20),
             "the idle daemon did not exit"
         );
         std::thread::sleep(Duration::from_millis(100));
-    }
+    };
+    assert!(plain_ended.success(), "{plain_ended:?}");
     let ended = daemon.try_wait().unwrap();
     if ended.is_none() {
         unsafe {
