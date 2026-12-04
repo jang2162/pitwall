@@ -166,6 +166,11 @@ fn relay(m: &Machine, version: &'static str, idle: IdleConfig) -> Relay {
 impl Relay {
     /// 직접 연결 듣기(루프백 · `port`)를 띄운다.
     fn listen(&self, port: u16) -> tokio::task::JoinHandle<()> {
+        self.listen_counted(port, Arc::default())
+    }
+
+    /// [`Relay::listen`] 과 같고, 인터페이스를 읽을 때마다(`pick`) `scans` 를 하나 올린다.
+    fn listen_counted(&self, port: u16, scans: Arc<AtomicUsize>) -> tokio::task::JoinHandle<()> {
         let codes: Arc<dyn pw_link::CodeBook> = Arc::new(FileCodeBook::new(
             self.data.clone(),
             Some(self.pairings.clone()),
@@ -180,7 +185,10 @@ impl Relay {
             },
             codes,
             self.listen.clone(),
-            || (Vec::new(), vec![LOCAL]),
+            move || {
+                scans.fetch_add(1, Ordering::SeqCst);
+                (Vec::new(), vec![LOCAL])
+            },
         ))
     }
 
@@ -309,12 +317,24 @@ async fn the_newer_relay_takes_the_direct_port_and_the_ssh_link_stays() {
         "the old relay still says it listens"
     );
 
-    // 새 판은 옛 판의 답을 받은 곧바로 묶는다 — 다시 읽기(10초)를 기다리지 않는다.
-    let _new_direct = new.listen(port);
-    eventually("the newer relay does not listen on the direct port", || {
-        new.listening() == [held.clone()]
-    })
-    .await;
+    // 새 판은 옛 판의 답을 받은 곧바로 묶는다 — 다시 읽기(10초)를 기다리지 않는다. 시간으로 가르지 않고 사건으로 가른다: 첫 읽기
+    // 뒤 듣거나, 두 번째 읽기가 시작되기를 기다려 첫 읽기에서 묶었는지 본다(리뷰 권고 5).
+    let scans = Arc::new(AtomicUsize::new(0));
+    let _new_direct = new.listen_counted(port, Arc::clone(&scans));
+    let first_scan = || scans.load(Ordering::SeqCst);
+    let deadline = tokio::time::Instant::now() + pw_relay::listen::RESCAN_EVERY * 3;
+    while new.listening().is_empty() && first_scan() < 2 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the newer relay neither listened nor scanned again"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        (first_scan(), new.listening()),
+        (1, vec![held.clone()]),
+        "the newer relay did not take the port on its first scan"
+    );
     let direct = new.direct(port);
     direct.attach().await.unwrap();
     ping(&direct).await;
