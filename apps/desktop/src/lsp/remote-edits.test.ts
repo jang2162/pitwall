@@ -605,6 +605,25 @@ describe("a multi-file edit of another machine's document", () => {
     expect(editWindowOf(doc)).toBe(fx.win);
   });
 
+  it("lets go of the old lane when that machine's documents closed before it came back", async () => {
+    const fx = await setup();
+    const edits = () => fx.subscribed(LSP_APPLY_EDIT_TOPIC);
+    await settle();
+    const before = edits();
+    // 묶음에서 빠지며 그 머신의 문서가 먼저 닫힌다 — 그때는 옛 길이 그 머신의 가장 새 길이라 남는다.
+    fx.off?.();
+    await settle();
+    expect(edits()).toBe(before);
+    fx.projectId = "r2";
+    const again = fx.sessions.route(MINI)!;
+    const doc = { services: again.services, machine: MINI, path: B } as unknown as LspDocument;
+    const off = editWindowOf(doc)!.register(doc);
+    await settle();
+    // 새 길이 생기면 빈 옛 길은 걷힌다.
+    expect(edits()).toBe(before);
+    off();
+  });
+
   it("finds the window from that machine's document services (light bulb · quick fix · completion commands)", async () => {
     const fx = await setup();
     expect(editWindowOf(fx.remote)).toBe(fx.win);
