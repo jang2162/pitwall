@@ -520,7 +520,7 @@ it("clears the dropped-secrets notice once the next sync reports", async () => {
 });
 
 // 델타 리뷰 R-b: 빠진 비밀 문장은 단수 · 복수가 언어마다 맞다(같은 ftl 로 만든 글끼리 견주지 않고 글로 단언).
-it("words the dropped-secrets count in the singular and the plural", () => {
+it("words the dropped-secrets count in the singular and the plural", async () => {
   const en = S("en");
   expect(en.secretsDropped(1)).toMatch(/^1 secret of this machine was dropped .* Add it again\.$/);
   expect(en.secretsDropped(2)).toMatch(
