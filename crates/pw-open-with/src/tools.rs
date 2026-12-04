@@ -33,31 +33,41 @@ pw_core::setting_keys! {
         "Id of the default external tool (Cmd+Opt+E). Without it the Open With popup opens",
     )
     .scope(pw_core::config::keys::KeyScope::Both)
-    .agent_writable(),
+    .agent_writable()
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "open_with.tools.*.label",
         pw_core::config::keys::KeyKind::Text,
         "외부 도구의 이름. 새 도구에는 있어야 한다",
         "Name of an external tool. A new tool needs one",
-    ),
+    )
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "open_with.tools.*.command",
         pw_core::config::keys::KeyKind::TextList,
         "폴더를 여는 명령의 argv({project_root} 등). 새 도구에는 있어야 한다",
         "Argv that opens a folder ({project_root} and so on). A new tool needs one",
-    ),
+    )
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "open_with.tools.*.file_command",
         pw_core::config::keys::KeyKind::TextList,
         "파일을 여는 명령의 argv({file} · {line} 등)",
         "Argv that opens a file ({file}, {line} and so on)",
-    ),
+    )
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "open_with.tools.*.platforms",
         pw_core::config::keys::KeyKind::ChoiceList(&["macos", "linux", "windows"]),
         "도구를 쓰는 OS",
         "Operating systems the tool runs on",
-    ),
+    )
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
 }
 
 /// 실행할 수 있는(또는 문제를 알릴) 도구 하나.

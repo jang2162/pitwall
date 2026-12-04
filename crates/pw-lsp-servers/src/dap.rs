@@ -39,7 +39,9 @@ pw_core::setting_keys! {
     )
     .default_value(pw_core::config::keys::KeyDefault::Bool(true))
     .scope(pw_core::config::keys::KeyScope::Both)
-    .agent_writable(),
+    .agent_writable()
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "dap.*.path",
         pw_core::config::keys::KeyKind::Text,
@@ -55,14 +57,18 @@ pw_core::setting_keys! {
         "정의의 인자를 통째로 바꾼다",
         "Replaces the arguments of the definition",
     )
-    .scope(pw_core::config::keys::KeyScope::Both),
+    .scope(pw_core::config::keys::KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "dap.*.env",
         pw_core::config::keys::KeyKind::TextMap,
         "변수마다 정의의 환경 위에 덮는다",
         "Laid over the definition environment, variable by variable",
     )
-    .scope(pw_core::config::keys::KeyScope::Both),
+    .scope(pw_core::config::keys::KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
 }
 
 /// `[dap.<id>]` 가 받는 키. 나머지(언어 서버의 키 포함)는 경고하고 버린다.

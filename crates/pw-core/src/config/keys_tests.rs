@@ -215,6 +215,14 @@ fn a_new_row_takes_the_defaults_and_secret_rows_are_not_synced() {
     assert!(secret.secret && !secret.agent_writable);
     assert_eq!(secret.sync, KeySync::NotSynced);
     assert_eq!(row.machine_local().sync, KeySync::NotSynced);
+    // 받을 때 검토: 동기화하는 줄만 바꾸고, 동기화 안 함(비밀 · 기기 고유)은 그대로 둔다 — 어느 순서로 달아도.
+    assert_eq!(row.review_on_receive().sync, KeySync::SyncedWithReview);
+    assert_eq!(row.secret().review_on_receive().sync, KeySync::NotSynced);
+    assert_eq!(row.review_on_receive().secret().sync, KeySync::NotSynced);
+    assert_eq!(
+        row.machine_local().review_on_receive().sync,
+        KeySync::NotSynced
+    );
     let token = find_key("sample.api_token").unwrap();
     assert_eq!((token.secret, token.sync), (true, KeySync::NotSynced));
     assert_eq!(find_key("sample.machine").unwrap().sync, KeySync::NotSynced);

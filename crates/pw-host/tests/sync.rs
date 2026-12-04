@@ -46,6 +46,20 @@ async fn only_the_settings_window_of_the_desktop_sets_up_sync() {
         json!("git@example.com:me/settings.git"),
         "{done}"
     );
+    for (method, params) in [
+        ("sync.review.list", Value::Null),
+        ("sync.review.accept", json!({})),
+        ("sync.review.discard", json!({})),
+    ] {
+        let refused = call(&desktop, "project-a", method, params.clone()).await;
+        assert_eq!(
+            refused["error"]["data"]["reason"],
+            json!("notSettingsWindow"),
+            "{method}"
+        );
+        let done = call(&desktop, "settings", method, params).await;
+        assert!(done["error"].is_null(), "{method}: {done}");
+    }
     let status = call(&desktop, "settings", "sync.status", Value::Null).await;
     assert_eq!(status["result"]["enabled"], json!(false), "{status}");
 

@@ -51,14 +51,17 @@ pub enum FileKind {
     Settings,
     /// `projects/<slug>/project.toml` — 프로젝트 키 표로 거른다.
     ProjectSettings,
-    /// 그 밖(키맵 · 테마 · 실행 구성 · DB 연결) — 키 표에 줄이 없다.
+    /// 실행 구성(`projects/<slug>/run/`) · DB 연결(`projects/<slug>/db/`) — 실행 명령 · 접속 대상 · 비밀번호 환경 변수 이름 ·
+    /// 프로덕션 표지를 담는다. 받은 바뀜은 **파일째** 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1).
+    Reviewed,
+    /// 그 밖(키맵 · 테마) — 키 표에 줄이 없다.
     Other,
 }
 
 impl FileKind {
     /// 키 표로 거르는 파일인가.
     pub fn keyed(self) -> bool {
-        !matches!(self, Self::Other)
+        matches!(self, Self::Settings | Self::ProjectSettings)
     }
 }
 
@@ -82,7 +85,7 @@ pub fn classify(rel: &str, options: TargetOptions) -> Option<FileKind> {
         [PROJECTS, _slug, dir, name]
             if options.projects && PROJECT_SUBDIRS.contains(dir) && is_toml_name(name) =>
         {
-            Some(FileKind::Other)
+            Some(FileKind::Reviewed)
         }
         _ => None,
     }

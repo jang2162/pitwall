@@ -37,6 +37,8 @@ pub const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
 pub const AUTHOR: (&str, &str) = ("Pitwall settings sync", "settings-sync@pitwall.invalid");
 /// 커밋 메시지.
 pub const COMMIT_MESSAGE: &str = "Sync Pitwall settings";
+/// 보낸 기기의 이름을 싣는 커밋 꼬리말(검토 대기의 「어느 기기」).
+pub const DEVICE_TRAILER: &str = "Pitwall-Device";
 
 /// git 실행 파일과 기준 환경을 어디서 얻는가.
 #[derive(Clone)]
@@ -513,6 +515,24 @@ impl Repo {
         Ok((out.status.success() && !id.is_empty()).then_some(id))
     }
 
+    /// 커밋을 보낸 기기(`Pitwall-Device` 꼬리말 — 없으면 `None`)와 커밋 시각(유닉스 밀리초).
+    pub async fn origin_of(&self, commit: &str) -> Result<(Option<String>, u64), GitError> {
+        let format =
+            format!("--format=%ct%x00%(trailers:key={DEVICE_TRAILER},valueonly,separator=%x20)");
+        let text = self
+            .run_text(Access::Read, &["log", "-1", &format, commit, "--"])
+            .await?;
+        let (time, device) = text.split_once('\0').unwrap_or((text.as_str(), ""));
+        let at = time.trim().parse::<u64>().unwrap_or(0).saturating_mul(1000);
+        let device: String = device
+            .trim()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(64)
+            .collect();
+        Ok(((!device.is_empty()).then_some(device), at))
+    }
+
     /// 커밋의 트리 해시.
     pub async fn tree_of(&self, commit: &str) -> Result<String, GitError> {
         self.run_text(
@@ -593,12 +613,23 @@ impl Repo {
     }
 
     /// 트리로 커밋을 만든다(부모가 있으면 그 위). 작성자 · 커미터는 [`AUTHOR`].
-    pub async fn commit(&self, tree: &str, parent: Option<&str>) -> Result<String, GitError> {
+    pub async fn commit(
+        &self,
+        tree: &str,
+        parent: Option<&str>,
+        device: &str,
+    ) -> Result<String, GitError> {
         let mut args = vec!["commit-tree", tree];
         if let Some(parent) = parent {
             args.extend(["-p", parent]);
         }
-        args.extend(["-m", COMMIT_MESSAGE]);
+        let device: String = device
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(64)
+            .collect();
+        let message = format!("{COMMIT_MESSAGE}\n\n{DEVICE_TRAILER}: {device}\n");
+        args.extend(["-m", message.as_str()]);
         let (program, mut env) = self.base(Access::Write).await?;
         for (name, value) in [
             ("GIT_AUTHOR_NAME", AUTHOR.0),

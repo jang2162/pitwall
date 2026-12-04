@@ -199,15 +199,39 @@ mod tests {
             "update.channel",
             "diagnostics.crash_reports",
         ];
+        // 받은 바뀜을 사람이 검토한 뒤에만 쓰는 키(19-v1-plan V1-28 S1 판정 A): 실행 파일 · 명령 · 인자 · 환경 변수 · 서버 설정,
+        // 도구 정의, 에이전트 승인 정책. 목록 밖 줄에 표지를 달거나 목록의 표지를 걷으면 실패한다.
+        let reviewed = [
+            "open_with.default",
+            "open_with.tools.*.label",
+            "open_with.tools.*.command",
+            "open_with.tools.*.file_command",
+            "open_with.tools.*.platforms",
+            "lsp.*.enabled",
+            "lsp.*.args",
+            "lsp.*.env",
+            "lsp.*.settings",
+            "dap.*.enabled",
+            "dap.*.args",
+            "dap.*.env",
+            "mcp.preset",
+            "mcp.tools.*",
+            "mcp.groups.*",
+            "mcp.auto_approve",
+            "mcp.policy.approval_timeout_secs",
+            "mcp.policy.production",
+        ];
         for row in keys::all() {
             let expected = if row.secret || machine_local.contains(&row.key) {
                 keys::KeySync::NotSynced
+            } else if reviewed.contains(&row.key) {
+                keys::KeySync::SyncedWithReview
             } else {
                 keys::KeySync::Synced
             };
             assert_eq!(row.sync, expected, "{}", row.key);
         }
-        for key in machine_local {
+        for key in machine_local.into_iter().chain(reviewed) {
             assert!(
                 keys::all().iter().any(|row| row.key == key),
                 "{key} is not in the table"

@@ -80,7 +80,7 @@ fn only_plain_names_are_targets() {
     );
     assert_eq!(
         classify("projects/app/run/dev.toml", on),
-        Some(FileKind::Other)
+        Some(FileKind::Reviewed)
     );
     assert_eq!(
         classify(

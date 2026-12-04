@@ -48,21 +48,27 @@ pw_core::setting_keys! {
         "Tool exposure preset: read-only exposes read tools, standard read and write, full everything. The committed shared settings only narrow it",
     )
     .default_value(KeyDefault::Text("standard"))
-    .scope(KeyScope::Both),
+    .scope(KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     SettingKey::new(
         "mcp.tools.*",
         KeyKind::Bool,
         "툴 하나(이름 또는 glob)를 켜거나 끈다. 없으면 그룹 · 프리셋을 따른다",
         "Turns one tool (a name or a glob) on or off. Without it the group and preset decide",
     )
-    .scope(KeyScope::Both),
+    .scope(KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     SettingKey::new(
         "mcp.groups.*",
         KeyKind::Bool,
         "툴 그룹(project · run · debug · db · git · code · open_with 등)을 켜거나 끈다. 없으면 프리셋을 따른다",
         "Turns a tool group (project, run, debug, db, git, code, open_with and so on) on or off. Without it the preset decides",
     )
-    .scope(KeyScope::Both),
+    .scope(KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     SettingKey::new(
         "mcp.audit.retention_days",
         KeyKind::Int { min: 0, max: 3650 },

@@ -19,7 +19,8 @@ use pw_core::config::write::{Links, PlannedEdit, apply_planned};
 
 use crate::merge::{self, Change};
 use crate::repo::{GitError, REMOTE_REF, Repo, TreeEntry, check_url};
-use crate::targets::{self, TargetOptions};
+use crate::review::Pending;
+use crate::targets::{self, FileKind, TargetOptions};
 use crate::{SyncConflict, SyncFailReason, SyncFailure, SyncIgnoredKey, SyncOutcome, SyncReport};
 
 /// 받은 저장소의 상한.
@@ -57,6 +58,10 @@ pub struct Run<'a> {
     pub limits: Limits,
     /// 시험: 병합 뒤 · 쓰기 전에 부른다.
     pub before_write: Option<&'a Hook>,
+    /// 지금의 검토 대기(`crate::review`).
+    pub held: &'a [Pending],
+    /// 이 기기의 이름 — 보내는 커밋의 `Pitwall-Device` 꼬리말.
+    pub device: &'a str,
 }
 
 /// 시험이 병합과 쓰기 사이에 끼우는 일.
@@ -68,6 +73,8 @@ pub struct Finished {
     pub base: Option<String>,
     /// 이 기기 파일을 썼다.
     pub wrote: bool,
+    /// 동기화가 끝까지 갔으면 새 검토 대기 목록(아니면 `None` — 앞 목록을 그대로 둔다).
+    pub held: Option<Vec<Pending>>,
 }
 
 fn failure(reason: SyncFailReason, message: impl Into<String>) -> SyncFailure {
@@ -247,6 +254,7 @@ pub async fn run(run: Run<'_>) -> Finished {
                 },
                 base: None,
                 wrote,
+                held: None,
             }
         }
     }
@@ -284,6 +292,11 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
 
     // 받은 쪽.
     let head = repo.commit_of(REMOTE_REF).await.map_err(git_failure)?;
+    // 받은 값을 보낸 기기와 그 때(검토 대기에 싣는다).
+    let (from, at) = match &head {
+        Some(head) => repo.origin_of(head).await.map_err(git_failure)?,
+        None => (None, 0),
+    };
     let (remote_files, carried) = match &head {
         Some(head) => match check_remote(
             repo.list(head).await.map_err(git_failure)?,
@@ -411,6 +424,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
     let mut ignored = Vec::new();
     let mut writes: Vec<(String, LocalWrite)> = Vec::new();
     let mut outgoing: BTreeMap<String, Change> = BTreeMap::new();
+    let mut new_held: Vec<Pending> = Vec::new();
     for rel in &rels {
         let Some(kind) = targets::classify(rel, run.options) else {
             continue;
@@ -419,8 +433,55 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
         let local = read_local(&path)?;
         let remote = remote_text.get(rel).map(String::as_str);
         let base = base_text.get(rel).map(String::as_str);
-        let merged = merge::merge_file(kind, base, local.as_deref(), remote)
+        let held_keys: merge::Held = run
+            .held
+            .iter()
+            .filter(|p| p.file == *rel)
+            .filter_map(|p| {
+                let key = p.key.clone()?;
+                Some((key, p.local.as_deref().and_then(merge::canonical_text)))
+            })
+            .collect();
+        let mut merged = merge::merge_file(kind, base, local.as_deref(), remote, &held_keys)
             .map_err(|e| failure(SyncFailReason::InvalidFile, format!("`{rel}`: {e}")))?;
+        for h in std::mem::take(&mut merged.held) {
+            new_held.push(Pending {
+                file: rel.clone(),
+                key: Some(h.key),
+                local: h.local,
+                remote: h.remote,
+                from: from.clone(),
+                at,
+                changed: false,
+            });
+        }
+        // 실행 구성 · DB 연결은 파일째 검토한다.
+        if kind == FileKind::Reviewed && merged.conflicts.is_empty() {
+            let before = run.held.iter().find(|p| p.file == *rel && p.key.is_none());
+            let proposal = if before.is_some_and(|p| p.local == local) {
+                // 들고 있고 이 기기 파일이 그대로다 — 받지도 보내지도 않고(보내면 받은 바뀜을 되돌린다) 저장소의 지금 것을 든다.
+                merged.remote = Change::Keep;
+                remote.map(str::to_owned)
+            } else {
+                match &merged.local {
+                    Change::Keep => local.clone(),
+                    Change::Write(text) => Some(text.clone()),
+                    Change::Delete => None,
+                }
+            };
+            if proposal != local {
+                new_held.push(Pending {
+                    file: rel.clone(),
+                    key: None,
+                    local: local.clone(),
+                    remote: proposal,
+                    from: from.clone(),
+                    at,
+                    changed: false,
+                });
+                merged.local = Change::Keep;
+            }
+        }
         for key in merged.ignored {
             ignored.push(SyncIgnoredKey {
                 file: rel.clone(),
@@ -467,6 +528,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
             },
             base: None,
             wrote: false,
+            held: None,
         });
     }
 
@@ -561,7 +623,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
         (head.clone(), false)
     } else {
         let commit = repo
-            .commit(&tree, head.as_deref())
+            .commit(&tree, head.as_deref(), run.device)
             .await
             .map_err(git_failure)?;
         if !repo.push(&commit).await.map_err(git_failure)? {
@@ -575,6 +637,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
                 },
                 base: None,
                 wrote,
+                held: None,
             });
         }
         (Some(commit), true)
@@ -599,6 +662,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
         },
         base: commit,
         wrote,
+        held: Some(crate::review::carry(run.held, new_held)),
     })
 }
 

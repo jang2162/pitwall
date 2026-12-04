@@ -52,6 +52,82 @@ pub struct FileMerge {
     pub conflicts: Vec<KeyConflict>,
     /// 받은 문서에 있어 무시한, 동기화하지 않는 키.
     pub ignored: Vec<KeyPath>,
+    /// 받은 바뀜을 쓰지 않고 검토 대기로 둔 키([`reviewed`]) — 새로 둔 것과 이어서 둔 것 전부.
+    pub held: Vec<HeldKey>,
+}
+
+/// 검토 대기 키 하나. 값은 TOML 글(장식 없이), 없으면 `None`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldKey {
+    pub key: KeyPath,
+    /// 이 기기 값(둘 때 그대로 — 사람이 그 뒤 바꾸면 검토 대기가 아니다).
+    pub local: Option<String>,
+    /// 받은 값.
+    pub remote: Option<String>,
+}
+
+/// 설정 키 표에 줄이 없지만 받은 바뀜을 검토해야 하는 자리(앞부분이 같으면 그 아래 전부). 표에 줄을 두면 `config.set` 이 그 키를
+/// 받게 되므로 여기 둔다. `settings.toml`: 원격 호스트(접속 대상 · 포트 전달), 도구 registry 주소(받아 실행할 도구의 출처).
+/// 개인 전용 `project.toml`: 런타임 제공자(mise 는 프로젝트 코드를 돌린다) · 프로젝트 환경 변수.
+pub const REVIEWED_OUTSIDE_TABLE: [(FileKind, &[&str]); 3] = [
+    (FileKind::Settings, &["remote_hosts"]),
+    (FileKind::Settings, &["tools", "registry"]),
+    (FileKind::ProjectSettings, &["runtime"]),
+];
+
+/// 받은 바뀜을 사람이 검토해야 하는 키인가: 키 표의 줄(키의 앞부분 어디든)이 `SyncedWithReview` 이거나
+/// [`REVIEWED_OUTSIDE_TABLE`] 아래다. 키 표가 없는 파일은 아니다(그 파일 전체를 보는 것은 [`FileKind::Reviewed`]).
+pub fn reviewed(kind: FileKind, key: &[String]) -> bool {
+    if !kind.keyed() {
+        return false;
+    }
+    let path: Vec<&str> = key.iter().map(String::as_str).collect();
+    for end in 1..=path.len() {
+        if let Some(row) = keys::find(&path[..end]) {
+            return row.sync == KeySync::SyncedWithReview;
+        }
+    }
+    REVIEWED_OUTSIDE_TABLE.iter().any(|(k, prefix)| {
+        *k == kind && path.len() >= prefix.len() && path[..prefix.len()] == **prefix
+    })
+}
+
+/// 검토 대기로 들고 있는 키 → 그때의 이 기기 값(장식을 뺀 값, 없으면 `None`).
+pub type Held = BTreeMap<KeyPath, Option<Value>>;
+
+/// TOML 값 글을 장식을 뺀 값으로(`v = <글>` 로 읽는다). 읽지 못하면 `None`.
+pub fn canonical_text(text: &str) -> Option<Value> {
+    let doc: DocumentMut = format!("v = {text}\n").parse().ok()?;
+    canonical(doc.get("v")?)
+}
+
+/// 값 글을 문서에 둘 잎으로.
+pub fn item_of_text(text: &str) -> Option<Item> {
+    let doc: DocumentMut = format!("v = {text}\n").parse().ok()?;
+    doc.get("v").cloned()
+}
+
+/// 이 기기 문서의 `key` 를 `value`(TOML 글, `None` 이면 지움)로 둔 내용. 놓을 수 없으면 `None`.
+pub fn with_value(local: Option<&str>, key: &[String], value: Option<&str>) -> Option<String> {
+    let mut doc: DocumentMut = match local {
+        Some(text) => text.parse().ok()?,
+        None => DocumentMut::new(),
+    };
+    match value {
+        Some(text) => {
+            if !set(doc.as_item_mut(), key, &item_of_text(text)?) {
+                return None;
+            }
+        }
+        None => remove(doc.as_item_mut(), key),
+    }
+    Some(doc.to_string())
+}
+
+/// 이 기기 문서의 `key` 의 값(장식을 뺀 값).
+pub fn value_in(local: Option<&str>, key: &[String]) -> Option<Value> {
+    let doc: DocumentMut = local?.parse().ok()?;
+    leaves_of(Some(&doc)).remove(key).map(|x| x.1)
 }
 
 /// 파일 하나를 병합한다. 셋 중 하나라도 TOML 이 아니면 그 까닭(어느 쪽인가)이다.
@@ -60,6 +136,7 @@ pub fn merge_file(
     base: Option<&str>,
     local: Option<&str>,
     remote: Option<&str>,
+    held: &Held,
 ) -> Result<FileMerge, String> {
     let base = parse(base, "the last synced version")?.map(|mut d| {
         strip_not_synced(&mut d, kind);
@@ -84,14 +161,31 @@ pub fn merge_file(
     let mut to_local: Vec<(KeyPath, Option<Item>)> = Vec::new();
     let mut to_remote: Vec<(KeyPath, Option<Item>)> = Vec::new();
     let mut conflicts = Vec::new();
+    let mut holding = Vec::new();
     for key in all {
         let (b, l, r) = (lb.get(key), ll.get(key), lr.get(key));
         let (bc, lc, rc) = (b.map(|x| &x.1), l.map(|x| &x.1), r.map(|x| &x.1));
         if lc == rc {
+            // 받은 값이 이 기기 값으로 돌아왔다 — 검토 대기였다면 풀린다.
+            continue;
+        }
+        let hold = HeldKey {
+            key: key.clone(),
+            local: l.map(|x| text_of(&x.0)),
+            remote: r.map(|x| text_of(&x.0)),
+        };
+        // 들고 있던 키이고 이 기기 값이 그대로면 계속 든다 — 받지도 않고, 기준과 다르다고 이 기기 값을 보내지도 않는다(받은 값을
+        // 되돌리지 않는다). 받은 값이 또 바뀌었으면 최신 것을 든다.
+        if held.get(key).is_some_and(|at| at.as_ref() == lc) {
+            holding.push(hold);
             continue;
         }
         if lc == bc {
-            to_local.push((key.clone(), r.map(|x| x.0.clone())));
+            if reviewed(kind, key) {
+                holding.push(hold);
+            } else {
+                to_local.push((key.clone(), r.map(|x| x.0.clone())));
+            }
         } else if rc == bc {
             to_remote.push((key.clone(), l.map(|x| x.0.clone())));
         } else {
@@ -105,10 +199,19 @@ pub fn merge_file(
     } else {
         match &mut local_doc {
             Some(doc) => apply(doc, &to_local, &mut conflicts, &lb, &ll, &lr),
-            // 이 기기에 없던 파일: 저장소의 동기화 부분 그대로(병합에 충돌이 없으면 받을 키가 그것 전부다).
-            None => match &remote_synced {
-                Some(doc) if has_leaves(doc) => Change::Write(doc.to_string()),
-                _ => Change::Keep,
+            // 이 기기에 없던 파일: 저장소의 동기화 부분에서 검토 대기 키를 뺀 것(병합에 충돌이 없으면 받을 키가 그것 전부다).
+            None => match remote_synced.clone() {
+                Some(mut doc) => {
+                    for h in &holding {
+                        remove(doc.as_item_mut(), &h.key);
+                    }
+                    if has_leaves(&doc) {
+                        Change::Write(doc.to_string())
+                    } else {
+                        Change::Keep
+                    }
+                }
+                None => Change::Keep,
             },
         }
     };
@@ -132,6 +235,7 @@ pub fn merge_file(
             remote: Change::Keep,
             conflicts,
             ignored,
+            held: Vec::new(),
         });
     }
     Ok(FileMerge {
@@ -139,6 +243,7 @@ pub fn merge_file(
         remote: remote_change,
         conflicts,
         ignored,
+        held: holding,
     })
 }
 

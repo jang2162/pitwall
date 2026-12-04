@@ -15,6 +15,7 @@
 pub mod engine;
 pub mod merge;
 pub mod repo;
+pub mod review;
 pub mod targets;
 
 use std::path::PathBuf;
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 pub use repo::GitSource;
+pub use review::SyncReviewItem;
 
 /// `$DATA` 아래 동기화 폴더.
 pub const SYNC_DIR: &str = "sync";
@@ -144,6 +146,9 @@ pub struct SyncReport {
     pub ignored: Vec<SyncIgnoredKey>,
     #[serde(default)]
     pub error: Option<SyncFailure>,
+    /// 동기화 뒤의 검토 대기(받은 바뀜 가운데 실행 · 접속 · 승인을 정해 쓰지 않고 둔 것 — `sync.review.*`).
+    #[serde(default)]
+    pub review: Vec<SyncReviewItem>,
 }
 
 impl SyncReport {
@@ -157,6 +162,7 @@ impl SyncReport {
             conflicts: Vec::new(),
             ignored: Vec::new(),
             error: None,
+            review: Vec::new(),
         }
     }
 
@@ -184,6 +190,11 @@ pub struct SyncStatus {
     pub last: Option<SyncReport>,
     /// 지금 도는 중.
     pub running: bool,
+    /// 검토 대기의 수.
+    #[specta(type = JsNumber)]
+    pub review_pending: u32,
+    /// 이 기기의 이름(보내는 커밋에 실린다).
+    pub device: String,
 }
 
 #[derive(
@@ -225,6 +236,63 @@ rpc_method! {
         tier: Write,
         roles: [Owner],
     }
+
+    /// 검토 대기 목록(키 · 이 기기 값 · 받은 값 · 보낸 기기 · 때 — 값은 글로만). 설정 창만 부른다.
+    pub SyncReviewList: "sync.review.list" {
+        params: (),
+        result: Vec<SyncReviewItem>,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// 검토 대기를 받는다(받은 값을 이 기기 파일에 쓴다). `ids` 가 없으면 전부. 설정 창만 부른다.
+    pub SyncReviewAccept: "sync.review.accept" {
+        params: SyncReviewParams,
+        result: SyncReviewResult,
+        tier: Write,
+        roles: [Owner],
+    }
+
+    /// 검토 대기를 버린다(이 기기 값을 두고, 다음 동기화가 이 기기 값을 보낸다). `ids` 가 없으면 전부. 설정 창만 부른다.
+    pub SyncReviewDiscard: "sync.review.discard" {
+        params: SyncReviewParams,
+        result: SyncReviewResult,
+        tier: Write,
+        roles: [Owner],
+    }
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncReviewParams {
+    /// 고른 검토 대기(`SyncReviewItem::id`). 없으면 전부.
+    #[serde(default)]
+    pub ids: Option<Vec<String>>,
+}
+
+/// 하나를 받지 못한 까닭.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReviewFailure {
+    pub id: String,
+    pub message: String,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReviewResult {
+    /// 받았거나 버린 것.
+    pub done: Vec<String>,
+    /// 하지 못한 것(이 기기 값이 그 사이 바뀌었다 · 없는 id).
+    pub failed: Vec<SyncReviewFailure>,
+    /// 남은 검토 대기.
+    pub remaining: Vec<SyncReviewItem>,
 }
 
 /// 디스크의 상태(`state.json`).
@@ -241,6 +309,9 @@ struct State {
     base: Option<String>,
     #[serde(default)]
     last: Option<SyncReport>,
+    /// 이 기기의 이름(처음 쓸 때 정한다).
+    #[serde(default)]
+    device: Option<String>,
 }
 
 fn yes() -> bool {
@@ -255,8 +326,20 @@ impl Default for State {
             include_projects: true,
             base: None,
             last: None,
+            device: None,
         }
     }
+}
+
+/// 이 기기의 이름: 호스트 이름(`hostname`), 읽지 못하면 `this machine`.
+fn device_name() -> String {
+    std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "this machine".to_owned())
 }
 
 /// [`SettingsSync`] 를 붙일 때 주는 것.
@@ -370,7 +453,13 @@ impl SettingsSync {
     }
 
     fn status_of(&self, state: State) -> SyncStatus {
+        let review_pending = self
+            .attached()
+            .map(|a| review::load(&Self::sync_dir(&a.host.paths)).len())
+            .unwrap_or(0);
         SyncStatus {
+            review_pending: u32::try_from(review_pending).unwrap_or(u32::MAX),
+            device: state.device.clone().unwrap_or_default(),
             repo: state.repo,
             enabled: state.enabled,
             include_projects: state.include_projects,
@@ -400,6 +489,10 @@ impl SettingsSync {
                 // 다른 저장소다 — 지난 기준은 그 저장소의 커밋이 아니다.
                 state.base = None;
                 state.last = None;
+                // 검토 대기도 그 저장소의 것이다.
+                if let Err(e) = review::save(&Self::sync_dir(paths), &[]) {
+                    tracing::warn!(target: "pw_sync", %e, "cannot clear the settings waiting for review");
+                }
             }
             state.repo = params.repo;
             state.enabled = params.enabled;
@@ -424,8 +517,17 @@ impl SettingsSync {
         let paths = &attached.host.paths;
         let state = {
             let _guard = self.lock_state();
-            self.load(paths)
+            let mut state = self.load(paths);
+            if state.device.is_none() {
+                state.device = Some(device_name());
+                if let Err(e) = self.save(paths, &state) {
+                    tracing::warn!(target: "pw_sync", %e, "cannot save the sync state");
+                }
+            }
+            state
         };
+        let held = review::load(&Self::sync_dir(paths));
+        let device = state.device.clone().unwrap_or_default();
         let (Some(url), true) = (state.repo.clone(), state.enabled) else {
             return Ok(stamp(SyncReport::failed(engine_failure(
                 SyncFailReason::NotConfigured,
@@ -455,9 +557,18 @@ impl SettingsSync {
             base: state.base.as_deref(),
             limits: attached.limits,
             before_write: attached.before_write.as_ref(),
+            held: &held,
+            device: &device,
         })
         .await;
-        let report = stamp(finished.report);
+        let mut report = stamp(finished.report);
+        report.review = finished
+            .held
+            .as_ref()
+            .unwrap_or(&held)
+            .iter()
+            .map(SyncReviewItem::from)
+            .collect();
         {
             let _guard = self.lock_state();
             let mut now = self.load(paths);
@@ -465,6 +576,11 @@ impl SettingsSync {
             if now.repo.as_deref() == Some(url.as_str()) {
                 if let Some(base) = finished.base {
                     now.base = Some(base);
+                }
+                if let Some(new_held) = &finished.held
+                    && let Err(e) = review::save(&Self::sync_dir(paths), new_held)
+                {
+                    tracing::warn!(target: "pw_sync", %e, "cannot save the settings waiting for review");
                 }
                 now.last = Some(report.clone());
                 if let Err(e) = self.save(paths, &now) {
@@ -479,6 +595,36 @@ impl SettingsSync {
             let _ = tokio::task::spawn_blocking(move || global.reload()).await;
         }
         Ok(report)
+    }
+
+    /// `sync.review.list`.
+    pub fn review_list(&self) -> Result<Vec<SyncReviewItem>, RpcError> {
+        let attached = self.attached()?;
+        Ok(review::load(&Self::sync_dir(&attached.host.paths))
+            .iter()
+            .map(SyncReviewItem::from)
+            .collect())
+    }
+
+    /// `sync.review.accept` · `sync.review.discard`. 동기화와 함께 돌지 않는다.
+    pub async fn review_decide(
+        &self,
+        params: SyncReviewParams,
+        accept: bool,
+    ) -> Result<SyncReviewResult, RpcError> {
+        let attached = self.attached()?;
+        let _running = self.inner.running.lock().await;
+        let paths = attached.host.paths.clone();
+        let result = tokio::task::spawn_blocking(move || review_decide(&paths, params, accept))
+            .await
+            .map_err(|e| RpcError::internal(e.to_string()))??;
+        if accept
+            && !result.done.is_empty()
+            && let Some(global) = attached.host.global.clone()
+        {
+            let _ = tokio::task::spawn_blocking(move || global.reload()).await;
+        }
+        Ok(result)
     }
 
     /// 앱 시작 때: 켜져 있으면 한 번 동기화한다. 결과는 로그와 마지막 결과로만 남긴다 — 실패해도 시작을 막지 않는다.
@@ -510,6 +656,117 @@ impl SettingsSync {
                 tracing::warn!(target: "pw_sync", error = %e.message, "settings sync at startup failed")
             }
         }
+    }
+}
+
+/// 검토 대기를 받거나 버린다(블로킹 — 파일 IO).
+fn review_decide(
+    paths: &AppPaths,
+    params: SyncReviewParams,
+    accept: bool,
+) -> Result<SyncReviewResult, RpcError> {
+    let dir = SettingsSync::sync_dir(paths);
+    let pending = review::load(&dir);
+    let picked = |p: &review::Pending| params.ids.as_ref().is_none_or(|ids| ids.contains(&p.id()));
+    let mut done = Vec::new();
+    let mut failed = Vec::new();
+    let mut remaining = Vec::new();
+    for p in pending {
+        if !picked(&p) {
+            remaining.push(p);
+            continue;
+        }
+        if !accept {
+            done.push(p.id());
+            continue;
+        }
+        match accept_one(paths, &p) {
+            Ok(()) => done.push(p.id()),
+            Err(message) => {
+                failed.push(SyncReviewFailure {
+                    id: p.id(),
+                    message,
+                });
+                remaining.push(p);
+            }
+        }
+    }
+    if let Some(ids) = &params.ids {
+        for id in ids {
+            if !done.contains(id) && !failed.iter().any(|f| &f.id == id) {
+                failed.push(SyncReviewFailure {
+                    id: id.clone(),
+                    message: "no such setting is waiting for review".to_owned(),
+                });
+            }
+        }
+    }
+    review::save(&dir, &remaining).map_err(RpcError::internal)?;
+    Ok(SyncReviewResult {
+        done,
+        failed,
+        remaining: remaining.iter().map(SyncReviewItem::from).collect(),
+    })
+}
+
+/// 받은 값을 이 기기 파일에 쓴다 — 그 자리의 값이 둘 때 그대로일 때만(아니면 사람이 그 사이 고쳤다).
+fn accept_one(paths: &AppPaths, p: &review::Pending) -> Result<(), String> {
+    use pw_core::config::write::{Links, PlannedEdit, apply_planned};
+    if targets::classify(&p.file, targets::TargetOptions::default()).is_none() {
+        return Err(format!("`{}` is not a synced file", p.file));
+    }
+    let path = targets::local_path(&paths.config, &p.file);
+    let current = match pw_core::config::robust::read_config(&path) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    let changed = || {
+        format!(
+            "`{}` changed on this machine since it was received; sync again",
+            p.file
+        )
+    };
+    let after = match &p.key {
+        None => {
+            if current != p.local {
+                return Err(changed());
+            }
+            p.remote.clone()
+        }
+        Some(key) => {
+            let now = merge::value_in(current.as_deref(), key);
+            let then = p.local.as_deref().and_then(merge::canonical_text);
+            if now != then {
+                return Err(changed());
+            }
+            Some(
+                merge::with_value(current.as_deref(), key, p.remote.as_deref()).ok_or_else(
+                    || format!("cannot place `{}` in `{}`", merge::dotted(key), p.file),
+                )?,
+            )
+        }
+    };
+    match after {
+        Some(after) => {
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("{}: {e}", parent.display()))?;
+            }
+            apply_planned(
+                &PlannedEdit {
+                    path,
+                    before: current,
+                    after,
+                },
+                Links::Follow,
+            )
+            .map_err(|e| e.to_string())
+        }
+        None => match current {
+            Some(_) => std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display())),
+            None => Ok(()),
+        },
     }
 }
 
@@ -585,6 +842,33 @@ pub fn register(router: &mut Router, sync: SettingsSync, settings_window: Settin
             tokio::task::spawn_blocking(move || sync.configure(params))
                 .await
                 .map_err(|e| RpcError::internal(e.to_string()))?
+        }
+    });
+    let (s4, w4) = (sync.clone(), Arc::clone(&settings_window));
+    router.unary(SyncReviewList, move |ctx, ()| {
+        let gate = caller_may_sync(ctx.scope(), ctx.window(), &w4);
+        let sync = s4.clone();
+        async move {
+            gate?;
+            sync.review_list()
+        }
+    });
+    let (s5, w5) = (sync.clone(), Arc::clone(&settings_window));
+    router.unary(SyncReviewAccept, move |ctx, params: SyncReviewParams| {
+        let gate = caller_may_sync(ctx.scope(), ctx.window(), &w5);
+        let sync = s5.clone();
+        async move {
+            gate?;
+            sync.review_decide(params, true).await
+        }
+    });
+    let (s6, w6) = (sync.clone(), Arc::clone(&settings_window));
+    router.unary(SyncReviewDiscard, move |ctx, params: SyncReviewParams| {
+        let gate = caller_may_sync(ctx.scope(), ctx.window(), &w6);
+        let sync = s6.clone();
+        async move {
+            gate?;
+            sync.review_decide(params, false).await
         }
     });
     router.unary(SyncRun, move |ctx, ()| {

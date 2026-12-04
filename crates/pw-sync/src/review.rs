@@ -1,0 +1,146 @@
+//! 검토 대기(19-v1-plan V1-28 S1 판정 A — 받기 전에 사람이 확인한다).
+//!
+//! - 다른 기기에서 바뀌어 온 값 가운데 이 기기에서 무엇을 실행하거나 어디에 닿거나 무엇을 승인할지 정하는 것은 쓰지 않고 여기 둔다:
+//!   설정 키 표의 `SyncedWithReview` 줄과 표 밖의 몇 자리(`crate::merge::reviewed`)는 **키 단위**로, 실행 구성 · DB 연결
+//!   파일(`crate::targets::FileKind::Reviewed`)은 **파일째**로. 같은 동기화의 다른 키는 그대로 쓴다 — 검토 대기가 나머지를 막지
+//!   않는다. 보낼 때는 이 기기 값을 그대로 보낸다.
+//! - 자리는 `$DATA/sync/pending.json`(유닉스는 0600 — 받은 값에 명령 · 주소가 든다). 시한은 없다: 사람이 받거나 버리기 전에는
+//!   영원히 쓰지 않는다. 앱 시작 동기화도 같다.
+//! - 들고 있는 동안: 이 기기 값이 그대로면 받지도 보내지도 않는다(기준은 이미 받은 값이라, 보내면 다른 기기의 바뀜을 되돌린다).
+//!   받은 값이 또 바뀌면 최신 것으로 바꾸고 `changed` 를 세운다. 받은 값이 이 기기 값으로 돌아오면 저절로 풀린다. 사람이 그 사이
+//!   이 기기 값을 고치면 검토 대기가 아니라 이 기기의 바뀜이다(다음 동기화가 보낸다 — 다른 기기가 또 바꿨으면 충돌).
+//! - **받기**: 받은 값을 이 기기 파일에 쓴다(그 자리의 값이 둘 때 그대로일 때만). 기준 커밋은 이미 받은 값을 담고 있어 다음
+//!   동기화가 충돌 없이 맞는다. **버리기**: 이 기기 값을 그대로 두고 검토 대기에서 뺀다 — 다음 동기화는 이 기기 값이 기준과
+//!   다르고 저장소는 기준 그대로라 이 기기 값을 보낸다(버린 값이 되돌아오지 않는다).
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::merge::{self, KeyPath};
+
+/// 검토 대기 파일(`$DATA/sync/pending.json`).
+pub const PENDING_FILE: &str = "pending.json";
+
+/// 검토 대기 하나(디스크 꼴).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pending {
+    /// `$CONFIG` 기준 경로.
+    pub file: String,
+    /// 키. `None` 이면 파일째.
+    pub key: Option<KeyPath>,
+    /// 둘 때의 이 기기 값(키면 TOML 값 글, 파일이면 내용). 없으면 `None`.
+    pub local: Option<String>,
+    /// 받은 값(같은 꼴).
+    pub remote: Option<String>,
+    /// 받은 값을 보낸 기기(그 커밋의 `Pitwall-Device` 꼬리말 — 다른 기기가 적은 글이다).
+    pub from: Option<String>,
+    /// 받은 값의 커밋 시각(유닉스 밀리초).
+    pub at: u64,
+    /// 검토 대기 동안 받은 값이 또 바뀌었다.
+    pub changed: bool,
+}
+
+impl Pending {
+    /// RPC 의 id(`<파일>#<점 키>`, 파일째면 `<파일>#`).
+    pub fn id(&self) -> String {
+        format!(
+            "{}#{}",
+            self.file,
+            self.key.as_deref().map(merge::dotted).unwrap_or_default()
+        )
+    }
+}
+
+/// 검토 대기 하나(RPC 꼴 — 값은 글로만 싣는다. 그리기는 V1-30).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncReviewItem {
+    pub id: String,
+    pub file: String,
+    /// 점 키. `null` 이면 파일째(실행 구성 · DB 연결).
+    pub key: Option<String>,
+    /// 이 기기 값(TOML 글 또는 파일 내용). 없으면 `null`.
+    pub local: Option<String>,
+    /// 받은 값.
+    pub remote: Option<String>,
+    /// 보낸 기기의 이름(그 기기가 적은 글).
+    pub from: Option<String>,
+    /// 받은 값의 커밋 시각(유닉스 밀리초).
+    #[specta(type = pw_rpc::JsNumber)]
+    pub at: u64,
+    /// 검토 대기 동안 받은 값이 또 바뀌었다.
+    pub changed: bool,
+}
+
+impl From<&Pending> for SyncReviewItem {
+    fn from(p: &Pending) -> Self {
+        Self {
+            id: p.id(),
+            file: p.file.clone(),
+            key: p.key.as_deref().map(merge::dotted),
+            local: p.local.clone(),
+            remote: p.remote.clone(),
+            from: p.from.clone(),
+            at: p.at,
+            changed: p.changed,
+        }
+    }
+}
+
+/// 검토 대기를 읽는다. 없거나 읽지 못하면 빈 목록(읽지 못하면 경고 — 받은 값은 다음 동기화가 다시 검토 대기로 둔다).
+pub fn load(dir: &Path) -> Vec<Pending> {
+    let path = dir.join(PENDING_FILE);
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+            tracing::warn!(target: "pw_sync", %e, path = %path.display(), "cannot read the settings waiting for review");
+            Vec::new()
+        }),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// 검토 대기를 쓴다(임시 파일 + rename, 유닉스는 0600).
+pub fn save(dir: &Path, pending: &[Pending]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = dir.join(PENDING_FILE);
+    let tmp = dir.join(format!(".{PENDING_FILE}.{}.tmp", std::process::id()));
+    let bytes = serde_json::to_vec_pretty(pending).map_err(|e| e.to_string())?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let write = || -> std::io::Result<()> {
+        use std::io::Write as _;
+        let mut file = options.open(&tmp)?;
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        file.write_all(&bytes)?;
+        file.sync_all()
+    };
+    write().map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// 동기화가 새로 만든 검토 대기 `held` 를 앞 목록 `before` 와 견준다: 받은 값이 같으면 앞 것(보낸 기기 · 시각 · `changed`)을
+/// 그대로, 달라졌으면 최신 것으로 바꾸고 `changed` 를 세운다.
+pub fn carry(before: &[Pending], held: Vec<Pending>) -> Vec<Pending> {
+    held.into_iter()
+        .map(|mut new| {
+            match before
+                .iter()
+                .find(|old| old.file == new.file && old.key == new.key)
+            {
+                Some(old) if old.remote == new.remote => old.clone(),
+                Some(_) => {
+                    new.changed = true;
+                    new
+                }
+                None => new,
+            }
+        })
+        .collect()
+}

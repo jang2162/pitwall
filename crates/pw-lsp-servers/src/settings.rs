@@ -29,7 +29,9 @@ pw_core::setting_keys! {
     )
     .default_value(pw_core::config::keys::KeyDefault::Bool(true))
     .scope(pw_core::config::keys::KeyScope::Both)
-    .agent_writable(),
+    .agent_writable()
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "lsp.*.path",
         pw_core::config::keys::KeyKind::Text,
@@ -45,14 +47,18 @@ pw_core::setting_keys! {
         "정의의 인자를 통째로 바꾼다",
         "Replaces the arguments of the definition",
     )
-    .scope(pw_core::config::keys::KeyScope::Both),
+    .scope(pw_core::config::keys::KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "lsp.*.env",
         pw_core::config::keys::KeyKind::TextMap,
         "변수마다 정의의 환경 위에 덮는다",
         "Laid over the definition environment, variable by variable",
     )
-    .scope(pw_core::config::keys::KeyScope::Both),
+    .scope(pw_core::config::keys::KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     pw_core::config::keys::SettingKey::new(
         "lsp.*.features.disable",
         pw_core::config::keys::KeyKind::ChoiceList(&["diagnostics", "hover", "definition", "implementation", "references", "document_symbol", "workspace_symbol", "completion", "signature_help", "rename", "code_action", "formatting"]),
@@ -77,7 +83,9 @@ pw_core::setting_keys! {
         "workspace/configuration 의 답 — 정의 → 전역 → 프로젝트 순으로 깊게 합친다",
         "Answer to workspace/configuration, deep-merged definition, then global, then project",
     )
-    .scope(pw_core::config::keys::KeyScope::Both),
+    .scope(pw_core::config::keys::KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
 }
 
 /// 설정 한 겹(전역 또는 프로젝트)의 `[lsp.<id>]` 하나. 적지 않은 키는 `None` 이다.

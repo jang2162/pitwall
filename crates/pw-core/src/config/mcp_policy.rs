@@ -50,7 +50,9 @@ crate::setting_keys! {
         "Tool tiers allowed without asking. dangerous cannot be listed. The committed shared settings only narrow it",
     )
     .default_value(super::keys::KeyDefault::List(&[]))
-    .scope(super::keys::KeyScope::Both),
+    .scope(super::keys::KeyScope::Both)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     super::keys::SettingKey::new(
         "mcp.policy.approval_timeout_secs",
         super::keys::KeyKind::Int { min: APPROVAL_TIMEOUT_RANGE.0, max: APPROVAL_TIMEOUT_RANGE.1 },
@@ -59,7 +61,9 @@ crate::setting_keys! {
     )
     .default_value(super::keys::KeyDefault::Int(300))
     .scope(super::keys::KeyScope::Both)
-    .layers(super::keys::KeyLayers::Personal),
+    .layers(super::keys::KeyLayers::Personal)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
     super::keys::SettingKey::new(
         "mcp.policy.production",
         super::keys::KeyKind::Choice(&["block", "ask"]),
@@ -68,7 +72,9 @@ crate::setting_keys! {
     )
     .default_value(super::keys::KeyDefault::Text("block"))
     .scope(super::keys::KeyScope::Both)
-    .layers(super::keys::KeyLayers::Personal),
+    .layers(super::keys::KeyLayers::Personal)
+    // 받은 바뀜은 사람이 검토한 뒤에만 쓴다(19-v1-plan V1-28 S1 — 실행 · 승인을 정한다).
+    .review_on_receive(),
 }
 
 /// `[mcp.policy] production` — 프로덕션 표지가 있는 DB 대상에 대한 에이전트 툴의 정책.

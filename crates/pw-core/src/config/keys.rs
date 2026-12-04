@@ -108,6 +108,15 @@ impl SettingKey {
         self.sync = KeySync::NotSynced;
         self
     }
+
+    /// 받은 값이 이 기기에서 무엇을 실행하거나 어디에 닿거나 무엇을 승인할지 정한다 — 동기화하되 받은 바뀜은 사람이 검토한 뒤에만
+    /// 쓴다(19-v1-plan V1-28 S1 판정 A). 비밀 · 기기 고유 표지가 먼저면 그대로 둔다(동기화 안 함이 이긴다).
+    pub const fn review_on_receive(mut self) -> Self {
+        if matches!(self.sync, KeySync::Synced) {
+            self.sync = KeySync::SyncedWithReview;
+        }
+        self
+    }
 }
 
 /// 설정 동기화에 싣는가.
@@ -117,6 +126,9 @@ impl SettingKey {
 #[serde(rename_all = "camelCase")]
 pub enum KeySync {
     Synced,
+    /// 동기화하되, 다른 기기에서 바뀌어 온 값은 사람이 검토하고 받기 전에는 쓰지 않는다 — 실행 파일 · 명령 · 인자 · 환경 변수 ·
+    /// 네트워크 대상 · 승인 정책을 정하는 키.
+    SyncedWithReview,
     /// 비밀 · 기기 고유 값.
     NotSynced,
 }
