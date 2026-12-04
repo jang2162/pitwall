@@ -35,7 +35,7 @@ use pw_core::registry::path::normalize;
 use pw_rpc::{ConnectionScope, Router, RpcError, code, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use crate::scope::{Denied, WriteRoots};
+use crate::scope::{Denied, WriteRoots, with_requested};
 use crate::{Fs, denied, io_error};
 
 /// 만들 것.
@@ -283,7 +283,7 @@ impl Fs {
         params: &FsFromToParams,
     ) -> Result<FsMoved, RpcError> {
         let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
-        let from = entry(&roots, Path::new(&params.from))?;
+        let from = entry(&roots, Path::new(&params.from), Access::Write)?;
         let to = destination(&roots, Path::new(&params.to), Some(&from))?;
         if to == from {
             return Err(RpcError::invalid_params(format!(
@@ -312,7 +312,7 @@ impl Fs {
         params: &FsFromToParams,
     ) -> Result<FsCopied, RpcError> {
         let roots = self.write_roots(scope, &params.project_id, params.worktree.as_deref())?;
-        let from = entry(&roots, Path::new(&params.from))?;
+        let from = entry(&roots, Path::new(&params.from), Access::Read)?;
         let to = destination(&roots, Path::new(&params.to), None)?;
         if under(&from, &to) {
             return Err(RpcError::invalid_params(format!(
@@ -350,7 +350,7 @@ impl Fs {
         let mut targets = Vec::new();
         let mut failed = Vec::new();
         for path in &params.paths {
-            match entry(&roots, Path::new(path)) {
+            match entry(&roots, Path::new(path), Access::Write) {
                 Ok(entry) => targets.push(entry),
                 Err(e) if e.code == code::NOT_FOUND => failed.push(FsTrashFailure {
                     path: path.clone(),
@@ -452,11 +452,8 @@ impl WriteRoots {
     /// 무언가를 넣을 폴더: 실제 경로가 루트 안(루트 자체 포함)이어야 한다.
     pub(crate) fn writable_dir(&self, dir: &Path) -> Result<PathBuf, Denied> {
         let real = normalize(dir).map_err(|_| Denied::Relative(dir.to_path_buf()))?;
-        if self.contains(&real) {
-            Ok(real)
-        } else {
-            Err(Denied::Outside(dir.to_path_buf()))
-        }
+        self.may_write(&real).map_err(|d| with_requested(d, dir))?;
+        Ok(real)
     }
 }
 
@@ -476,14 +473,32 @@ fn split(path: &Path) -> Result<(&Path, &std::ffi::OsStr), RpcError> {
 
 /// 조작할 항목 자체의 경로: 들어 있는 폴더를 실제 경로로 풀고 마지막 이름은 그대로 둔다(링크를 따르지 않는다). 규칙 A — 링크면
 /// 실제 대상도 루트 안이어야 한다. 없으면 `NOT_FOUND`.
-fn entry(roots: &WriteRoots, path: &Path) -> Result<PathBuf, RpcError> {
+///
+/// `Write` 면 항목과 실제 대상이 모두 쓰기 범위(요청이 밝힌 체크아웃, [`WriteRoots::may_write`]) 안이어야 하고, `Read`(복사의 원본 —
+/// 바뀌지 않는다)면 읽기 범위 안이면 된다.
+fn entry(roots: &WriteRoots, path: &Path, access: Access) -> Result<PathBuf, RpcError> {
     let (parent, name) = split(path)?;
     let parent = normalize(parent).map_err(|_| denied(Denied::Relative(path.to_path_buf())))?;
     let entry = parent.join(name);
-    inside_not_root(roots, path, &entry)?;
+    if roots.is_root(&entry) {
+        return Err(RpcError::invalid_params(format!(
+            "`{}` is a project root",
+            path.display()
+        )));
+    }
+    if !roots.contains(&entry) {
+        return Err(denied(Denied::Outside(path.to_path_buf())));
+    }
     let real = normalize(&entry).map_err(|_| denied(Denied::Relative(path.to_path_buf())))?;
     if !roots.contains(&real) {
         return Err(denied(Denied::LinkOutside(path.to_path_buf())));
+    }
+    if access == Access::Write {
+        for at in [&entry, &real] {
+            roots
+                .may_write(at)
+                .map_err(|d| denied(with_requested(d, path)))?;
+        }
     }
     fs::symlink_metadata(&entry).map_err(|e| io_error(&entry, e))?;
     Ok(entry)
@@ -512,18 +527,26 @@ fn destination(roots: &WriteRoots, path: &Path, same: Option<&Path>) -> Result<P
     Ok(dest)
 }
 
-/// `entry` 가 루트 안이고 루트 자체가 아니다.
+/// [`entry`] 가 항목을 무엇에 쓰는가.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Access {
+    /// 바꾸거나 지운다 — 쓰기 범위 안이어야 한다.
+    Write,
+    /// 읽기만 한다(복사의 원본).
+    Read,
+}
+
+/// 새로 생길 항목 `entry`(들어갈 폴더는 실제 경로)가 쓰기 범위 안이고 루트 자체가 아니다.
 fn inside_not_root(roots: &WriteRoots, requested: &Path, entry: &Path) -> Result<(), RpcError> {
-    if roots.as_slice().iter().any(|root| root == entry) {
+    if roots.is_root(entry) {
         return Err(RpcError::invalid_params(format!(
             "`{}` is a project root",
             requested.display()
         )));
     }
-    if !roots.contains(entry) {
-        return Err(denied(Denied::Outside(requested.to_path_buf())));
-    }
-    Ok(())
+    roots
+        .may_write(entry)
+        .map_err(|d| denied(with_requested(d, requested)))
 }
 
 fn exists(path: &Path) -> RpcError {

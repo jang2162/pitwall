@@ -21,6 +21,9 @@
 //!   이름을 고를 수 없다).
 //! - **연결 범위(쓰기)**: 위 경로 판정 전에 부른 연결이 그 프로젝트에 쓸 수 있는가를 본다([`crate::Fs::write_roots`] — 그 프로젝트의
 //!   창 · 그 파일의 창만, Host 연결은 쓰지 못한다). 쓸 경로를 고르는 판정은 그 판정을 지난 [`WriteRoots`] 에만 있다.
+//! - **체크아웃 범위(쓰기, 19-v1-plan V1-38)**: 쓰기는 요청이 밝힌 체크아웃 하나에만 간다([`WriteRoots::checkout`]) — 워크트리를
+//!   밝히면 그 워크트리만(메인 체크아웃은 읽기 범위여도 쓰기 밖), 밝히지 않으면 등록 루트에서 그 아래의 연결 워크트리를 뺀 범위.
+//!   실제 경로로 판정하므로 다른 체크아웃을 가리키는 링크 폴더 아래도 밖이다.
 //! - **한계(쓰기)**: 판정은 경로 글자로 하고 쓰기는 그 뒤에 경로로 연다. 판정과 rename 사이에 다른 로컬 프로세스가 경로의 폴더
 //!   하나를 루트 밖 링크로 바꾸면 임시 파일 · rename 이 루트 밖에 떨어진다. 막으려면 폴더 핸들 기준 `openat` · `renameat` 가
 //!   필요하다(M1 에서는 하지 않는다). 루트 안에 동시에 쓸 수 있는 로컬 프로세스가 있어야 생기는 경합이다.
@@ -29,7 +32,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use pw_core::registry::path::{PathRejected, normalize, simplify};
+use pw_core::registry::path::{PathRejected, normalize, simplify, worktree_link};
 
 /// 요청 경로를 받지 않은 이유.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +43,8 @@ pub enum Denied {
     LinkOutside(PathBuf),
     /// 쓰려는 경로가 실제 경로로 풀리지 않는 심링크(대상이 없거나 고리)다.
     UnresolvedLink(PathBuf),
+    /// 실제 경로가 쓰기 루트 안의 다른 체크아웃(연결 워크트리 — 둘째 값은 그 꼭대기) 안이다([`WriteRoots::checkout`]).
+    OtherCheckout(PathBuf, PathBuf),
 }
 
 impl std::fmt::Display for Denied {
@@ -56,6 +61,12 @@ impl std::fmt::Display for Denied {
                 f,
                 "`{}` is a symlink whose target is missing or loops",
                 p.display()
+            ),
+            Denied::OtherCheckout(p, top) => write!(
+                f,
+                "`{}` is in another checkout (the worktree `{}`), not the one this request writes to",
+                p.display(),
+                top.display()
             ),
         }
     }
@@ -162,22 +173,88 @@ impl Roots {
 /// 쓰기를 받은 루트. 연결 범위가 그 루트에 쓰도록 허락했다는 판정([`crate::Fs::write_roots`])을 지난 것만 이것이 된다 — 쓸 경로를
 /// 고르는 판정([`Self::writable`], 파일 조작의 대상 · 원본)이 이 타입에만 있어, 쓰기 RPC 는 연결 범위를 보지 않고는 쓸 경로를 얻지
 /// 못한다. 읽기 판정은 [`Roots`] 그대로다(`Deref`).
+///
+/// 쓰기 범위는 요청이 밝힌 **체크아웃 하나**다(19-v1-plan V1-38, [`Self::checkout`]): 워크트리를 밝혔으면 그 워크트리 안의 프로젝트
+/// 루트만(메인 체크아웃은 밖), 밝히지 않았으면 등록 루트에서 그 아래의 연결 워크트리(`.worktrees/x` — 같은 저장소의 것)를 뺀 범위.
+/// 판정은 실제 경로(링크를 모두 따른 것)로 한다 — 루트 안의 링크 폴더가 다른 체크아웃을 가리키면 그 아래도 밖이다.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WriteRoots(Roots);
+pub struct WriteRoots {
+    /// 읽기 범위(요청의 프로젝트 · 워크트리의 [`crate::Fs::roots`]) — 복사의 원본처럼 읽기만 하는 판정과 `Deref` 가 쓴다.
+    read: Roots,
+    /// 쓰기 범위의 루트(요청이 밝힌 체크아웃).
+    write: Roots,
+    /// 이 저장소의 메인 체크아웃 안에 있는 프로젝트 루트. 있으면 쓰기 루트 아래의 연결 워크트리 중 메인 체크아웃 꼭대기가 이 경로를
+    /// 담는 것(같은 저장소의 다른 체크아웃)을 쓰기 범위에서 뺀다. 파일 범위(단일 파일 창)는 없다.
+    project_root: Option<PathBuf>,
+}
 
 impl WriteRoots {
-    /// 연결 범위를 본 쪽만 부른다([`crate::Fs::write_roots`]).
+    /// 연결 범위를 본 쪽만 부른다([`crate::Fs::write_roots`]). 루트 안 전부를 쓴다(파일 범위 · 시험).
     pub(crate) fn granted(roots: Roots) -> Self {
-        Self(roots)
+        Self {
+            write: roots.clone(),
+            read: roots,
+            project_root: None,
+        }
+    }
+
+    /// 한 체크아웃의 쓰기 범위([`crate::Fs::write_roots`]). `read` 는 요청의 읽기 범위, `write` 는 그 체크아웃의 루트(워크트리면 그
+    /// 안의 프로젝트 루트만), `project_root` 는 프로젝트의 등록 주 루트 — 쓰기 루트 아래의 같은 저장소 연결 워크트리를 빼는 기준이다.
+    pub(crate) fn checkout(read: Roots, write: Roots, project_root: PathBuf) -> Self {
+        Self {
+            read,
+            write,
+            project_root: Some(project_root),
+        }
+    }
+
+    /// 정규화한 실제 경로 `real` 이 쓰기 범위 안인가 — 쓰기 루트 안이고 그 아래의 다른 체크아웃 안이 아니다.
+    pub fn may_write(&self, real: &Path) -> Result<(), Denied> {
+        let Some(root) = self.write.deepest(real) else {
+            return Err(Denied::Outside(real.to_path_buf()));
+        };
+        match self.other_checkout(root, real) {
+            Some(top) => Err(Denied::OtherCheckout(real.to_path_buf(), top)),
+            None => Ok(()),
+        }
+    }
+
+    /// 쓰기 루트 자체(폴더 루트는 파일로 쓰거나 바꾸거나 지울 수 없다). 읽기 루트도 루트다.
+    pub(crate) fn is_root(&self, path: &Path) -> bool {
+        !self.write.file
+            && (self.write.roots.iter().any(|r| r == path)
+                || self.read.roots.iter().any(|r| r == path))
+    }
+
+    /// `real` 을 담은, `root` 아래(루트 자체는 아님)의 연결 워크트리 꼭대기. `.git` 이 **파일**인 폴더만 본다(git 은 프로세스로 부르지
+    /// 않는다 — [`pw_core::config::gitdir::linked_worktree`] 의 위조 검사 그대로). 서브모듈 · 다른 저장소의 워크트리는 빼지 않는다.
+    fn other_checkout(&self, root: &Path, real: &Path) -> Option<PathBuf> {
+        let project_root = self.project_root.as_deref()?;
+        for dir in real.ancestors() {
+            if dir == root || !dir.starts_with(root) {
+                return None;
+            }
+            if !fs::metadata(dir.join(".git")).is_ok_and(|m| m.is_file()) {
+                continue;
+            }
+            if let Some(link) = worktree_link(dir)
+                && link.worktree_top == dir
+                && project_root.starts_with(&link.main_top)
+            {
+                return Some(link.worktree_top);
+            }
+        }
+        None
     }
 
     /// 쓸 실제 경로. 심링크면 그 대상이다 — 링크를 rename 으로 덮지 않고 대상 파일을 바꾼다.
     pub fn writable(&self, path: &Path) -> Result<PathBuf, Denied> {
         let real = absolute_normalized(path)?;
         // 폴더 루트 자체는 파일로 쓸 수 없다. 파일 루트는 그것만 쓴다.
-        if self.deepest(&real).is_none() || (!self.0.file && self.0.roots.contains(&real)) {
+        if self.is_root(&real) {
             return Err(Denied::Outside(path.to_path_buf()));
         }
+        self.may_write(&real).map_err(|d| with_requested(d, path))?;
         // 정규화는 풀리는 링크를 대상으로 바꾼다 — 그래도 링크로 남았으면 대상이 없거나 고리다.
         if fs::symlink_metadata(&real).is_ok_and(|m| m.file_type().is_symlink()) {
             Err(Denied::UnresolvedLink(path.to_path_buf()))
@@ -187,11 +264,20 @@ impl WriteRoots {
     }
 }
 
+/// 거절 이유의 경로를 요청한 글자로(실제 경로가 아니라 — 사람이 보낸 경로로 알린다).
+pub(crate) fn with_requested(d: Denied, requested: &Path) -> Denied {
+    match d {
+        Denied::OtherCheckout(_, top) => Denied::OtherCheckout(requested.to_path_buf(), top),
+        Denied::Outside(_) => Denied::Outside(requested.to_path_buf()),
+        other => other,
+    }
+}
+
 impl std::ops::Deref for WriteRoots {
     type Target = Roots;
 
     fn deref(&self) -> &Roots {
-        &self.0
+        &self.read
     }
 }
 

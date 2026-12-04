@@ -169,8 +169,8 @@ impl Fs {
     /// 쓰기 요청의 접근 범위 — 쓰기 RPC(`fs.write` · `fs.create` · `fs.rename` · `fs.copy` · `fs.trash`)와 드롭 들여오기가 쓸 경로를
     /// 고르기 전에 모두 이것을 지난다([`WriteRoots`] 만 쓸 경로를 판정한다). 범위는 요청 값이 아니라 연결이 정한 것이다(`scope`,
     /// [`pw_rpc::Ctx::scope`]):
-    /// - 프로젝트로 고른 연결([`ConnectionScope::Project`], 그 프로젝트의 창)은 그 프로젝트(활성 워크트리 포함)에만 쓴다 —
-    ///   `project_id` 가 다른 프로젝트면 거절한다. 판정은 git 쓰기와 같은 함수다([`scope_may_write`]).
+    /// - 프로젝트로 고른 연결([`ConnectionScope::Project`], 그 프로젝트의 창)은 그 프로젝트의, 요청이 밝힌 체크아웃(`worktree`)에만
+    ///   쓴다([`Self::checkout_roots`]) — `project_id` 가 다른 프로젝트면 거절한다. 판정은 git 쓰기와 같은 함수다([`scope_may_write`]).
     /// - 파일 하나에만 닿는 연결([`ConnectionScope::File`], 단일 파일 창)은 그 파일만 쓴다([`Roots::file`], 요청의 프로젝트는 보지
     ///   않는다).
     /// - Host 를 고른 연결(웰컴 · 설정 창, 창의 UI 로그)과 MCP 세션([`ConnectionScope::Agent`] — 파일 쓰기는 툴이 아니다, 결정
@@ -188,9 +188,7 @@ impl Fs {
             ConnectionScope::File(file) => {
                 Ok(WriteRoots::granted(Roots::file(file.path().to_path_buf())))
             }
-            _ if scope_may_write(scope, project_id) => {
-                Ok(WriteRoots::granted(self.roots(project_id, worktree)?))
-            }
+            _ if scope_may_write(scope, project_id) => self.checkout_roots(project_id, worktree),
             ConnectionScope::Project(_) | ConnectionScope::Host | ConnectionScope::Agent => {
                 Err(RpcError::new(
                     code::PERMISSION_DENIED,
@@ -199,6 +197,27 @@ impl Fs {
                 .with_data(serde_json::json!({ "projectId": project_id })))
             }
         }
+    }
+
+    /// 요청이 밝힌 체크아웃 하나의 쓰기 범위(19-v1-plan V1-38, [`WriteRoots::checkout`]). 읽기 범위([`Self::roots`])와 달리 워크트리를
+    /// 밝히면 등록 루트(메인 체크아웃)를 넣지 않고, 밝히지 않으면 등록 루트 아래의 연결 워크트리를 뺀다 — 웹뷰가 체크아웃을 잘못
+    /// 골라도(원격 문서의 여러 파일 편집 — V1-05) 그 체크아웃 밖에는 쓰지 않는다.
+    fn checkout_roots(
+        &self,
+        project_id: &str,
+        worktree: Option<&str>,
+    ) -> Result<WriteRoots, RpcError> {
+        let project = self.projects()?.get(project_id).map_err(rpc_error)?;
+        let write = match worktree {
+            Some(top) => Roots::confirmed([worktree_root(&project, top)?]),
+            None => Roots::confirmed(project.roots.iter().map(PathBuf::from)),
+        };
+        let read = self.roots(project_id, worktree)?;
+        Ok(WriteRoots::checkout(
+            read,
+            write,
+            project.root().to_path_buf(),
+        ))
     }
 
     pub fn list(&self, params: &FsPathParams) -> Result<FsList, RpcError> {
