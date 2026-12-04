@@ -21,6 +21,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
+import { LONG_VALUE } from "./key-table";
 import { settingsStrings } from "./strings";
 
 declare global {
@@ -160,7 +161,7 @@ beforeEach(() => {
         { key: "sample.api_token", value: null, layer: "global", redacted: true },
       ],
       files: [],
-      targets: [{ scope: "global", path: "/cfg/settings.toml", exists: true }],
+      targets: [{ scope: "global", path: "/cfg/settings.toml", exists: true, link: false }],
     },
     p1: {
       projectId: "p1",
@@ -170,9 +171,14 @@ beforeEach(() => {
       ],
       files: [],
       targets: [
-        { scope: "global", path: "/cfg/settings.toml", exists: true },
-        { scope: "shared", path: "/work/alpha/.pitwall/project.toml", exists: true },
-        { scope: "personal", path: "/work/alpha/.pitwall/project.local.toml", exists: false },
+        { scope: "global", path: "/cfg/settings.toml", exists: true, link: false },
+        { scope: "shared", path: "/work/alpha/.pitwall/project.toml", exists: true, link: false },
+        {
+          scope: "personal",
+          path: "/work/alpha/.pitwall/project.local.toml",
+          exists: false,
+          link: false,
+        },
       ],
     },
   };
@@ -406,4 +412,100 @@ it("shows why the host refused", async () => {
   const denied = row("editor.font_size")!.querySelector("[role=alert]")!.textContent!;
   expect(denied.startsWith(T.refused.denied(""))).toBe(true);
   expect(denied).toContain("only the settings window may write settings");
+});
+
+/** 공유 자리 파일이 링크면 Host 는 경로를 주지 않는다 — 화면은 경로 · 「파일로 열기」 없이 까닭만 보인다(V1-21 리뷰 F1). */
+it("does not offer a linked shared file", async () => {
+  host.values.p1!.targets[1] = { scope: "shared", path: null, exists: false, link: true };
+  await mount();
+  await openProjectTab();
+  const target = table("project")!.querySelector<HTMLElement>('[data-target="shared"]')!;
+  expect(target.textContent).toBe(T.link);
+  expect(target.querySelector("button")).toBeNull();
+  expect(table("project")!.textContent).not.toContain("/work/alpha/.pitwall/project.toml");
+});
+
+/** 비밀 판정 셋은 각각 따로 잡힌다(겹친 가드가 서로를 가리지 않게 — V1-21 리뷰 R-a). */
+it("hides a value the host redacted even when the table does not say secret", async () => {
+  host.keys.push(key("other.note", { kind: "text" }, "global"));
+  host.values[""]!.entries.push({
+    key: "other.note",
+    value: "[redacted]",
+    layer: "global",
+    redacted: true,
+  });
+  await mount();
+  const r = row("other.note")!;
+  expect(r.querySelector("[data-secret]")).toBeTruthy();
+  expect(r.querySelector<HTMLInputElement>("input")!.type).toBe("password");
+  expect(r.textContent).not.toContain("[redacted]");
+});
+
+it("hides a value the table calls secret even if the host sent it", async () => {
+  host.keys.push(key("other.hidden", { kind: "text" }, "global", { secret: true }));
+  host.values[""]!.entries.push(entry("other.hidden", "leaked-value", "global"));
+  await mount();
+  const r = row("other.hidden")!;
+  expect(r.querySelector("[data-secret]")).toBeTruthy();
+  expect(document.body.innerHTML).not.toContain("leaked-value");
+});
+
+it("does not show the default of a secret key", async () => {
+  host.keys.push(
+    key("other.default_secret", { kind: "text" }, "global", {
+      secret: true,
+      default: "default-secret-value",
+    }),
+  );
+  await mount();
+  expect(row("other.default_secret")!.querySelector("[data-secret]")).toBeTruthy();
+  expect(document.body.innerHTML).not.toContain("default-secret-value");
+});
+
+it("says that a secret list or table is edited in the file", async () => {
+  host.keys.push(key("other.secret_map", { kind: "textMap" }, "global", { secret: true }));
+  host.values[""]!.entries.push({
+    key: "other.secret_map.a",
+    value: null,
+    layer: "global",
+    redacted: true,
+  });
+  await mount();
+  const r = row("other.secret_map")!;
+  expect(r.textContent).toContain(T.secretStructured);
+  expect(r.querySelector("input")).toBeNull();
+});
+
+/** 키 이름 · 값의 양방향 · 제어 문자는 보이는 표지로 그린다(V1-21 리뷰 R-c). */
+it("marks bidi and control characters in key names and values", async () => {
+  host.values[""]!.entries.push(entry('lsp."x\u202Eyz".enabled', true, "global"));
+  host.values[""]!.entries.push(entry("open_with.default", "zed\u0007\u2066", "global"));
+  await mount();
+  const name = document.querySelector<HTMLElement>(
+    "[data-setting-key='lsp.\"x\u202Eyz\".enabled'] code",
+  )!;
+  expect([...name.querySelectorAll("[data-hidden-char]")].map((m) => m.textContent)).toEqual([
+    "\\u{202E}",
+  ]);
+  const value = row("open_with.default")!.querySelector("[data-value-hidden-chars]")!;
+  expect([...value.querySelectorAll("[data-hidden-char]")].map((m) => m.textContent)).toEqual([
+    "\\u{0007}",
+    "\\u{2066}",
+  ]);
+});
+
+/** 아주 긴 값은 접어 앞부분만 보이고 펼친다. 줄바꿈이 든 값은 여러 줄 칸이다(R-d). */
+it("folds a very long value and keeps line breaks", async () => {
+  const long = "a".repeat(LONG_VALUE + 50);
+  host.values[""]!.entries.push(entry("editor.font_family", long, "global"));
+  host.values[""]!.entries.push(entry("open_with.default", "one\ntwo", "global"));
+  await mount();
+  const family = row("editor.font_family")!;
+  expect(family.querySelector("input")).toBeNull();
+  const expand = family.querySelector<HTMLButtonElement>("[data-collapsed] button")!;
+  expect(expand.textContent).toBe(T.expand(LONG_VALUE + 50));
+  await click(expand);
+  expect(row("editor.font_family")!.querySelector("input")!.value).toBe(long);
+  const multi = row("open_with.default")!.querySelector("textarea")!;
+  expect(multi.value).toBe("one\ntwo");
 });

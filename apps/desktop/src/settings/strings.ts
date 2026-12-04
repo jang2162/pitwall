@@ -40,6 +40,11 @@ export function settingsStrings(t: Translate) {
       openFile: t("settings-keys-open-file"),
       openFailed: (path: string) => t("settings-keys-open-failed", { path }),
       fileMissing: t("settings-keys-file-missing"),
+      link: t("settings-keys-link"),
+      hiddenChars: t("settings-keys-hidden-chars"),
+      expand: (count: number) => t("settings-keys-expand", { count }),
+      collapse: t("settings-keys-collapse"),
+      secretStructured: t("settings-keys-secret-structured"),
       layer: {
         builtin: t("settings-keys-layer-builtin"),
         global: t("settings-keys-layer-global"),

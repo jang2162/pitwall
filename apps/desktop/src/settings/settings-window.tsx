@@ -266,17 +266,27 @@ function OpenTarget({
   const [failed, setFailed] = useState(false);
   const target = values.targets.find((t) => t.scope === scope);
   if (!target) return null;
+  // 저장소 안 자리의 파일(또는 `.pitwall` 폴더)이 링크면 Host 는 경로를 주지 않는다 — 쓰지도 열지도 않는다(V1-21 리뷰 F1).
+  if (target.link || target.path === null)
+    return (
+      <div data-target={scope} data-link="" className="flex flex-wrap items-center gap-2">
+        <span role="alert" className={ALERT}>
+          {S.link}
+        </span>
+      </div>
+    );
+  const path = target.path;
   return (
     <div data-target={scope} className="flex flex-wrap items-center gap-2">
-      <span className={NOTE}>{S.writesTo(target.path)}</span>
+      <span className={`${NOTE} break-all`}>{S.writesTo(path)}</span>
       {target.exists && native.openFile ? (
         <button
           type="button"
           className={BUTTON}
-          title={target.path}
+          title={path}
           onClick={() => {
             setFailed(false);
-            native.openFile!(target.path).catch(() => setFailed(true));
+            native.openFile!(path).catch(() => setFailed(true));
           }}
         >
           {S.openFile}
@@ -286,7 +296,7 @@ function OpenTarget({
       )}
       {failed && (
         <span role="alert" className={ALERT}>
-          {S.openFailed(target.path)}
+          {S.openFailed(path)}
         </span>
       )}
     </div>

@@ -60,6 +60,42 @@ export function renderKey(segments: readonly string[]): string {
   return segments.map((s) => (/^[A-Za-z0-9_-]+$/.test(s) ? s : JSON.stringify(s))).join(".");
 }
 
+/**
+ * 화면에 보이지 않거나 글의 방향을 바꾸는 문자: C0 · C1 제어 문자, 양방향 제어(U+061C · U+200E · U+200F · U+202A ~ U+202E ·
+ * U+2066 ~ U+2069), 폭 없는 문자(U+200B ~ U+200D · U+2060 ~ U+2064 · U+FEFF). 악의적 저장소가 키 이름 · 값을 뒤집어 보이게 하지
+ * 못하게(V1-21 리뷰 R-c) 이것들은 `\u{…}` 표지로 그린다. 표시만 바꾸고 보내는 값은 그대로다.
+ */
+const HIDDEN_CHAR =
+  // 제어 문자를 찾는 것이 이 정규식의 목적이다.
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u;
+
+export function hasHiddenChars(text: string): boolean {
+  return HIDDEN_CHAR.test(text);
+}
+
+/** `text` 를 글로 그리되 보이지 않는 문자는 `\u{…}` 표지(`data-hidden-char`)로. */
+export function Visible({ text }: { text: string }) {
+  if (!hasHiddenChars(text)) return <>{text}</>;
+  return (
+    <>
+      {Array.from(text).map((c, i) =>
+        HIDDEN_CHAR.test(c) ? (
+          <span
+            key={i}
+            data-hidden-char=""
+            className="rounded-sm bg-ui-hover px-0.5 text-ui-accent"
+          >
+            {`\\u{${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}}`}
+          </span>
+        ) : (
+          c
+        ),
+      )}
+    </>
+  );
+}
+
 /** 줄 하나: 표의 키(`*` 를 이름으로 채운 것)와 그 값. */
 interface Row {
   def: SettingKeyInfo;
@@ -232,7 +268,9 @@ function Head({ row, description }: { row: Row; description: string }) {
   const S = useSettingsStrings().keys;
   return (
     <div className="flex flex-wrap items-baseline gap-2">
-      <code className="font-mono text-[12px]">{row.key}</code>
+      <code className="font-mono text-[12px] break-all">
+        <Visible text={row.key} />
+      </code>
       <span data-layer={row.layer ?? "default"} className={NOTE}>
         {row.layer ? S.layer[row.layer] : S.layerDefault}
       </span>
@@ -282,6 +320,11 @@ function KeyRow({
           <span className={NOTE}>{S.defaultIs(JSON.stringify(row.def.default))}</span>
         )}
       </div>
+      {!row.redacted && hasHiddenChars(shownValue(row)) && (
+        <span data-value-hidden-chars="" className={`${NOTE} break-all`}>
+          {S.hiddenChars} <Visible text={shownValue(row)} />
+        </span>
+      )}
       {error && (
         <span role="alert" className={ALERT}>
           {error}
@@ -367,7 +410,14 @@ function Editor({
   const S = useSettingsStrings().keys;
   const type = row.def.type;
   const [jsonError, setJsonError] = useState(false);
-  if (row.redacted) return <SecretEditor busy={busy} onSave={onSave} />;
+  if (row.redacted)
+    return (
+      <SecretEditor
+        busy={busy}
+        structured={["textList", "textMap", "table"].includes(type.kind)}
+        onSave={onSave}
+      />
+    );
   const current = row.value ?? row.def.default ?? undefined;
   switch (type.kind) {
     case "bool":
@@ -462,6 +512,10 @@ function Editor({
   }
 }
 
+/** 이보다 긴 값은 접어서 앞부분만 보이고 「펼치기」 로 연다(V1-21 리뷰 R-d). */
+export const LONG_VALUE = 200;
+const PREVIEW = 80;
+
 function TextField({
   initial,
   label,
@@ -475,8 +529,10 @@ function TextField({
   numeric: boolean;
   onCommit(text: string): void;
 }) {
+  const S = useSettingsStrings().keys;
   const [text, setText] = useState(initial);
   const [seen, setSeen] = useState(initial);
+  const [open, setOpen] = useState(false);
   // Host 가 다시 준 값이 바뀌면 칸을 그 값으로.
   if (seen !== initial) {
     setSeen(initial);
@@ -485,32 +541,77 @@ function TextField({
   const commit = () => {
     if (text !== initial) onCommit(text);
   };
+  const count = Array.from(text).length;
+  if (count > LONG_VALUE && !open)
+    return (
+      <span data-collapsed="" className="flex min-w-0 flex-wrap items-center gap-2">
+        <code className="font-mono text-[12px] break-all">
+          <Visible text={Array.from(text).slice(0, PREVIEW).join("")} />…
+        </code>
+        <button type="button" className={BUTTON} onClick={() => setOpen(true)}>
+          {S.expand(count)}
+        </button>
+      </span>
+    );
+  // 줄바꿈이 든 글은 여러 줄 칸 — 한 줄 칸은 줄바꿈을 걷어 고쳐 저장하면 조용히 사라진다(R-d). 여러 줄 칸은 떠날 때만 보낸다.
+  const multiline = text.includes("\n");
   return (
-    <input
-      aria-label={label}
-      inputMode={numeric ? "numeric" : undefined}
-      disabled={busy}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit();
-      }}
-      className={FIELD}
-    />
+    <span className="flex min-w-0 flex-wrap items-center gap-2">
+      {multiline ? (
+        <textarea
+          aria-label={label}
+          disabled={busy}
+          value={text}
+          rows={Math.min(8, text.split("\n").length)}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          className={`${FIELD} w-full font-mono text-[12px]`}
+        />
+      ) : (
+        <input
+          aria-label={label}
+          inputMode={numeric ? "numeric" : undefined}
+          disabled={busy}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+          }}
+          className={`${FIELD} min-w-0`}
+        />
+      )}
+      {open && (
+        <button type="button" className={BUTTON} onClick={() => setOpen(false)}>
+          {S.collapse}
+        </button>
+      )}
+    </span>
   );
 }
 
 /** 비밀 키: 값을 그리지 않는다. 넣은 값은 Enter 로 보내고 곧바로 비운다. */
 function SecretEditor({
   busy,
+  structured,
   onSave,
 }: {
   busy: boolean;
+  /** 목록 · 맵 · 표 값 — 글 칸 하나로는 고칠 수 없어 파일로 고치라고 적는다(V1-21 리뷰 R-e). */
+  structured: boolean;
   onSave(value: JsonValue): void | Promise<void>;
 }) {
   const S = useSettingsStrings().keys;
   const [text, setText] = useState("");
+  if (structured)
+    return (
+      <span className="flex items-center gap-2">
+        <span data-secret="" className={NOTE}>
+          {S.secret}
+        </span>
+        <span className={NOTE}>{S.secretStructured}</span>
+      </span>
+    );
   return (
     <span className="flex items-center gap-2">
       <span data-secret="" className={NOTE}>
