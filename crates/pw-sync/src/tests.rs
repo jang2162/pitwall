@@ -2134,14 +2134,13 @@ async fn a_changed_step_array_does_not_take_this_machines_secret() {
 /// 리뷰 F2: 파일째 받기에서 받은 쪽이 지움이면 파일을 지운다 — 이 기기 비밀 잎만 남은 파일을 쓰지 않는다.
 #[tokio::test]
 async fn accepting_a_whole_file_deletion_removes_the_file_with_secrets() {
+    // 비밀이 표(`[env]`)에 있어 동기화되는 잎을 다 지워도 비밀만 남는 꼴 — 병합하면 파일이 남는다.
+    let run = "schema = 1\ncommand = \"c\"\n\n[env]\nAPI_TOKEN = \"a-tok\"\nPLAIN = \"p\"\n";
     let lab = Lab::new();
     let (a, b) = two_synced(&lab).await;
-    a.write("projects/app/run/test.toml", SECRET_RUN);
+    a.write("projects/app/run/test.toml", run);
     a.synced().await;
-    b.write(
-        "projects/app/run/test.toml",
-        &SECRET_RUN.replace("a-db", "b-db"),
-    );
+    b.write("projects/app/run/test.toml", &run.replace("a-tok", "b-tok"));
     b.synced().await;
     std::fs::remove_file(targets::local_path(
         &a.paths.config,
@@ -2180,9 +2179,10 @@ async fn a_parse_error_does_not_carry_the_broken_line() {
     b.write("settings.toml", SETTINGS);
     let dir = b.paths.data.join("sync");
     std::fs::create_dir_all(&dir).unwrap();
+    // 틀린 값의 종류 오류(`invalid type: string "…"`)는 serde_json 글에 그 값이 실린다.
     std::fs::write(
         dir.join(review::PENDING_FILE),
-        "[{\"file\": \"sk-SECRET-456\", \"key\": 7",
+        "[{\"file\": \"settings.toml\", \"key\": null, \"at\": \"sk-SECRET-456\"}]",
     )
     .unwrap();
     let report = b.sync().await;
