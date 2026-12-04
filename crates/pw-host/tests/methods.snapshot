@@ -233,6 +233,9 @@ mcp.approval.answer Unary Write {Owner}
 mcp.approvals Stream Read {Owner}
 mcp.audit.clear Unary Write {Owner}
 mcp.audit.list Unary Read {Owner}
+mcp.clients.apply Unary Exec {Owner}
+mcp.clients.detect Unary Read {Owner}
+mcp.clients.plan Unary Read {Owner}
 mcp.http.regenerateToken Unary Write {Owner}
 mcp.http.token Unary Read {Owner}
 mcp.sessions Unary Read {Owner}

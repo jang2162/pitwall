@@ -43570,6 +43570,726 @@
       ],
       "tier": "read"
     },
+    "mcp.clients.apply": {
+      "description": "사람이 승인한 계획(`digest`)대로 쓴다. 계획을 다시 세워 해시가 다르면 쓰지 않는다(`CONFLICT`, `data.reason = \"stale\"`).\n설정 창 전용.",
+      "kind": "unary",
+      "params": {
+        "$defs": {
+          "McpClientAction": {
+            "enum": [
+              "register",
+              "unregister"
+            ],
+            "type": "string"
+          },
+          "McpClientId": {
+            "description": "클라이언트.",
+            "enum": [
+              "claudeCode",
+              "codex",
+              "cursor"
+            ],
+            "type": "string"
+          },
+          "McpClientScope": {
+            "description": "등록 범위.",
+            "oneOf": [
+              {
+                "const": "global",
+                "description": "사람의 홈에 있는 클라이언트 설정 — 모든 프로젝트.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트 루트의 파일 — 그 프로젝트에서만. 저장소에 커밋될 수 있다.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/McpClientAction"
+          },
+          "client": {
+            "$ref": "#/$defs/McpClientId"
+          },
+          "digest": {
+            "description": "승인한 계획의 `digest`.",
+            "type": "string"
+          },
+          "projectId": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replace": {
+            "default": false,
+            "type": "boolean"
+          },
+          "scope": {
+            "$ref": "#/$defs/McpClientScope"
+          }
+        },
+        "required": [
+          "client",
+          "scope",
+          "action",
+          "digest"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "McpClientEntry": {
+            "description": "설정 파일의 `pitwall` 항목.",
+            "oneOf": [
+              {
+                "properties": {
+                  "kind": {
+                    "const": "absent",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "등록할 명령과 같다(`command` · `args`).",
+                "properties": {
+                  "kind": {
+                    "const": "same",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "다른 `pitwall` 항목. `existing` 은 그 항목(JSON 글).",
+                "properties": {
+                  "existing": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "different",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "existing"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "파일을 읽지 못했다(JSON · TOML 이 아니다 등) — 쓰지 않는다.",
+                "properties": {
+                  "kind": {
+                    "const": "unreadable",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "McpClientId": {
+            "description": "클라이언트.",
+            "enum": [
+              "claudeCode",
+              "codex",
+              "cursor"
+            ],
+            "type": "string"
+          },
+          "McpClientScope": {
+            "description": "등록 범위.",
+            "oneOf": [
+              {
+                "const": "global",
+                "description": "사람의 홈에 있는 클라이언트 설정 — 모든 프로젝트.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트 루트의 파일 — 그 프로젝트에서만. 저장소에 커밋될 수 있다.",
+                "type": "string"
+              }
+            ]
+          },
+          "McpClientWriter": {
+            "description": "쓰는 길.",
+            "oneOf": [
+              {
+                "description": "공식 CLI. `program` 은 찾은 절대 경로, `version` 은 `--version` 의 첫 줄.",
+                "properties": {
+                  "kind": {
+                    "const": "cli",
+                    "type": "string"
+                  },
+                  "program": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "program",
+                  "version"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "파일을 키 단위로 고친다.",
+                "properties": {
+                  "kind": {
+                    "const": "file",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "클라이언트 하나 · 범위 하나.",
+        "properties": {
+          "client": {
+            "$ref": "#/$defs/McpClientId"
+          },
+          "configPath": {
+            "description": "설정 파일(절대 경로).",
+            "type": "string"
+          },
+          "entry": {
+            "$ref": "#/$defs/McpClientEntry"
+          },
+          "installed": {
+            "description": "클라이언트가 이 기기에 있는 것 같은가(설정 폴더 · 파일, 또는 CLI).",
+            "type": "boolean"
+          },
+          "scope": {
+            "$ref": "#/$defs/McpClientScope"
+          },
+          "writer": {
+            "$ref": "#/$defs/McpClientWriter"
+          }
+        },
+        "required": [
+          "client",
+          "scope",
+          "installed",
+          "configPath",
+          "entry",
+          "writer"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "exec"
+    },
+    "mcp.clients.detect": {
+      "description": "에이전트 클라이언트(Claude Code · Codex · Cursor)의 설치 여부와 `pitwall` 항목(전역, `projectId` 를 주면 그 프로젝트의\n파일도). 설정 창 전용.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "projectId": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "McpClientEntry": {
+            "description": "설정 파일의 `pitwall` 항목.",
+            "oneOf": [
+              {
+                "properties": {
+                  "kind": {
+                    "const": "absent",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "등록할 명령과 같다(`command` · `args`).",
+                "properties": {
+                  "kind": {
+                    "const": "same",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "다른 `pitwall` 항목. `existing` 은 그 항목(JSON 글).",
+                "properties": {
+                  "existing": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "different",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "existing"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "파일을 읽지 못했다(JSON · TOML 이 아니다 등) — 쓰지 않는다.",
+                "properties": {
+                  "kind": {
+                    "const": "unreadable",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "McpClientId": {
+            "description": "클라이언트.",
+            "enum": [
+              "claudeCode",
+              "codex",
+              "cursor"
+            ],
+            "type": "string"
+          },
+          "McpClientScope": {
+            "description": "등록 범위.",
+            "oneOf": [
+              {
+                "const": "global",
+                "description": "사람의 홈에 있는 클라이언트 설정 — 모든 프로젝트.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트 루트의 파일 — 그 프로젝트에서만. 저장소에 커밋될 수 있다.",
+                "type": "string"
+              }
+            ]
+          },
+          "McpClientTarget": {
+            "description": "클라이언트 하나 · 범위 하나.",
+            "properties": {
+              "client": {
+                "$ref": "#/$defs/McpClientId"
+              },
+              "configPath": {
+                "description": "설정 파일(절대 경로).",
+                "type": "string"
+              },
+              "entry": {
+                "$ref": "#/$defs/McpClientEntry"
+              },
+              "installed": {
+                "description": "클라이언트가 이 기기에 있는 것 같은가(설정 폴더 · 파일, 또는 CLI).",
+                "type": "boolean"
+              },
+              "scope": {
+                "$ref": "#/$defs/McpClientScope"
+              },
+              "writer": {
+                "$ref": "#/$defs/McpClientWriter"
+              }
+            },
+            "required": [
+              "client",
+              "scope",
+              "installed",
+              "configPath",
+              "entry",
+              "writer"
+            ],
+            "type": "object"
+          },
+          "McpClientWriter": {
+            "description": "쓰는 길.",
+            "oneOf": [
+              {
+                "description": "공식 CLI. `program` 은 찾은 절대 경로, `version` 은 `--version` 의 첫 줄.",
+                "properties": {
+                  "kind": {
+                    "const": "cli",
+                    "type": "string"
+                  },
+                  "program": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "program",
+                  "version"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "파일을 키 단위로 고친다.",
+                "properties": {
+                  "kind": {
+                    "const": "file",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "McpServerCommand": {
+            "description": "등록할 명령 — Pitwall CLI 의 절대 경로와 인자.",
+            "properties": {
+              "args": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "program": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "program",
+              "args"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "command": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/McpServerCommand"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "등록할 명령. 구하지 못했으면 `null` 이고 `commandProblem` 이 까닭이다(등록 계획도 거절된다)."
+          },
+          "commandProblem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targets": {
+            "description": "전역 셋, `projectId` 를 줬으면 그 프로젝트의 둘(Claude Code · Cursor).",
+            "items": {
+              "$ref": "#/$defs/McpClientTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "command",
+          "commandProblem",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
+    "mcp.clients.plan": {
+      "description": "등록 · 해제의 계획 — 바뀔 diff 또는 부를 CLI 명령줄과 그 해시. 아무것도 쓰지 않는다. 설정 창 전용.",
+      "kind": "unary",
+      "params": {
+        "$defs": {
+          "McpClientAction": {
+            "enum": [
+              "register",
+              "unregister"
+            ],
+            "type": "string"
+          },
+          "McpClientId": {
+            "description": "클라이언트.",
+            "enum": [
+              "claudeCode",
+              "codex",
+              "cursor"
+            ],
+            "type": "string"
+          },
+          "McpClientScope": {
+            "description": "등록 범위.",
+            "oneOf": [
+              {
+                "const": "global",
+                "description": "사람의 홈에 있는 클라이언트 설정 — 모든 프로젝트.",
+                "type": "string"
+              },
+              {
+                "const": "project",
+                "description": "프로젝트 루트의 파일 — 그 프로젝트에서만. 저장소에 커밋될 수 있다.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/McpClientAction"
+          },
+          "client": {
+            "$ref": "#/$defs/McpClientId"
+          },
+          "projectId": {
+            "default": null,
+            "description": "범위가 `project` 일 때 그 프로젝트.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "replace": {
+            "default": false,
+            "description": "다른 `pitwall` 항목을 바꾼다(사람이 「바꾸기」 를 골랐다). 아니면 등록 계획은 `conflict` 다.",
+            "type": "boolean"
+          },
+          "scope": {
+            "$ref": "#/$defs/McpClientScope"
+          }
+        },
+        "required": [
+          "client",
+          "scope",
+          "action"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "McpClientChange": {
+            "description": "바뀔 내용.",
+            "oneOf": [
+              {
+                "description": "차례로 부를 CLI 명령(바꾸기는 지우기 · 더하기 둘).",
+                "properties": {
+                  "commands": {
+                    "items": {
+                      "$ref": "#/$defs/McpClientCommandLine"
+                    },
+                    "type": "array"
+                  },
+                  "kind": {
+                    "const": "cli",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "commands"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "파일의 unified diff. `created` 면 파일을 새로 만든다.",
+                "properties": {
+                  "created": {
+                    "type": "boolean"
+                  },
+                  "diff": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "file",
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "path",
+                  "diff",
+                  "created"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "McpClientCommandLine": {
+            "description": "부를 CLI 명령줄 하나.",
+            "properties": {
+              "argv": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "cwd": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "argv",
+              "cwd"
+            ],
+            "type": "object"
+          },
+          "McpClientUnchanged": {
+            "enum": [
+              "alreadyRegistered",
+              "notRegistered"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "계획 — 아무것도 쓰지 않았다.",
+        "oneOf": [
+          {
+            "description": "승인하면 쓴다. `committable` 은 프로젝트 파일(저장소에 커밋될 수 있다), `backup` 은 쓰기 전 원본을 둘 `$STATE/backup/`\n폴더(원본이 없으면 `null`). `digest` 를 `mcp.clients.apply` 에 그대로 준다.",
+            "properties": {
+              "backup": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "change": {
+                "$ref": "#/$defs/McpClientChange"
+              },
+              "committable": {
+                "type": "boolean"
+              },
+              "digest": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "ready",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "change",
+              "committable",
+              "backup",
+              "digest"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "다른 `pitwall` 항목이 있다 — 바꿀지 사람에게 묻는다(`replace`).",
+            "properties": {
+              "existing": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "conflict",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "existing"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "할 것이 없다.",
+            "properties": {
+              "kind": {
+                "const": "unchanged",
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/$defs/McpClientUnchanged"
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "파일을 읽지 못해 쓰지 않는다.",
+            "properties": {
+              "kind": {
+                "const": "unreadable",
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
     "mcp.http.regenerateToken": {
       "description": "「토큰 새로 만들기」: 새 토큰을 만들어 `$STATE/mcp/http-token` 을 바꾸고, 듣고 있으면 옛 토큰을 곧바로 거절하고 열린 HTTP\n세션을 모두 닫는다. 새 토큰을 돌려준다. 부르는 연결은 `mcp.http.token` 과 같다.",
       "kind": "unary",

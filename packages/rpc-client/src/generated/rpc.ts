@@ -1196,6 +1196,20 @@ export type UnaryMethods = {
 	 */
 	"mcp.audit.list": { params: McpAuditListParams; result: McpAuditPage };
 	/**
+	 * 사람이 승인한 계획(`digest`)대로 쓴다. 계획을 다시 세워 해시가 다르면 쓰지 않는다(`CONFLICT`, `data.reason = "stale"`).
+	 * 설정 창 전용.
+	 */
+	"mcp.clients.apply": { params: McpClientApplyParams; result: McpClientTarget };
+	/**
+	 * 에이전트 클라이언트(Claude Code · Codex · Cursor)의 설치 여부와 `pitwall` 항목(전역, `projectId` 를 주면 그 프로젝트의
+	 * 파일도). 설정 창 전용.
+	 */
+	"mcp.clients.detect": { params: McpClientsDetectParams; result: McpClientsView };
+	/**
+	 * 등록 · 해제의 계획 — 바뀔 diff 또는 부를 CLI 명령줄과 그 해시. 아무것도 쓰지 않는다. 설정 창 전용.
+	 */
+	"mcp.clients.plan": { params: McpClientPlanParams; result: McpClientPlan };
+	/**
 	 * 「토큰 새로 만들기」: 새 토큰을 만들어 `$STATE/mcp/http-token` 을 바꾸고, 듣고 있으면 옛 토큰을 곧바로 거절하고 열린 HTTP
 	 * 세션을 모두 닫는다. 새 토큰을 돌려준다. 부르는 연결은 `mcp.http.token` 과 같다.
 	 */
@@ -2106,6 +2120,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"mcp.approvals": {"name":"mcp.approvals","kind":"stream","tier":"read","roles":["owner"],"params":"McpApprovalsParams","output":"McpApprovalEvent","doc":" 창이 떠 있는 동안 열어 두는 승인 요청 스트림(16-m5-plan M5-12). 열 때 아직 대기 중인 그 창의 요청이 먼저 온다. 프로젝트\n 요청은 그 프로젝트 창에만, 프로젝트 없는 요청은 가장 최근에 앞에 있던 창 하나에 온다. `projectId` 는 그 프로젝트 창의\n 연결만 줄 수 있다.\n","mcp":null,"fileScope":false},
 	"mcp.audit.clear": {"name":"mcp.audit.clear","kind":"unary","tier":"write","roles":["owner"],"params":"McpAuditClearParams","output":"McpAuditCleared","doc":" 그 프로젝트의 감사 행을 모두 지운다(「에이전트 활동」 패널의 「기록 지우기」 — 화면이 확인을 받은 뒤 부른다). 그 프로젝트\n 창의 연결만 부른다(`project.state.set` 과 같은 판정). 지운 id 는 다시 쓰이지 않는다 — 앞서 받은 커서는 그 뒤의 행을 가리키지\n 않는다.\n","mcp":null,"fileScope":false},
 	"mcp.audit.list": {"name":"mcp.audit.list","kind":"unary","tier":"read","roles":["owner"],"params":"McpAuditListParams","output":"McpAuditPage","doc":" 감사 로그를 최신부터 쪽 단위로 읽는다. 다른 프로세스(헤드리스 `pitwall mcp` · `pitwall tool`)가 쓴 행도 있다 —\n 그 행은 `mcp.activity` 가 나가지 않으므로 화면이 열릴 때 · 창이 앞으로 올 때 다시 읽는다.\n","mcp":null,"fileScope":false},
+	"mcp.clients.apply": {"name":"mcp.clients.apply","kind":"unary","tier":"exec","roles":["owner"],"params":"McpClientApplyParams","output":"McpClientTarget","doc":" 사람이 승인한 계획(`digest`)대로 쓴다. 계획을 다시 세워 해시가 다르면 쓰지 않는다(`CONFLICT`, `data.reason = \"stale\"`).\n 설정 창 전용.\n","mcp":null,"fileScope":false},
+	"mcp.clients.detect": {"name":"mcp.clients.detect","kind":"unary","tier":"read","roles":["owner"],"params":"McpClientsDetectParams","output":"McpClientsView","doc":" 에이전트 클라이언트(Claude Code · Codex · Cursor)의 설치 여부와 `pitwall` 항목(전역, `projectId` 를 주면 그 프로젝트의\n 파일도). 설정 창 전용.\n","mcp":null,"fileScope":false},
+	"mcp.clients.plan": {"name":"mcp.clients.plan","kind":"unary","tier":"read","roles":["owner"],"params":"McpClientPlanParams","output":"McpClientPlan","doc":" 등록 · 해제의 계획 — 바뀔 diff 또는 부를 CLI 명령줄과 그 해시. 아무것도 쓰지 않는다. 설정 창 전용.\n","mcp":null,"fileScope":false},
 	"mcp.http.regenerateToken": {"name":"mcp.http.regenerateToken","kind":"unary","tier":"write","roles":["owner"],"params":"()","output":"McpHttpTokenView","doc":" 「토큰 새로 만들기」: 새 토큰을 만들어 `$STATE/mcp/http-token` 을 바꾸고, 듣고 있으면 옛 토큰을 곧바로 거절하고 열린 HTTP\n 세션을 모두 닫는다. 새 토큰을 돌려준다. 부르는 연결은 `mcp.http.token` 과 같다.\n","mcp":null,"fileScope":false},
 	"mcp.http.token": {"name":"mcp.http.token","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"McpHttpTokenView","doc":" Streamable HTTP(18-m7-plan M7-25)의 Bearer 토큰(설정 창의 [보기] · [복사]). **설정 창 · 웰컴 창의 연결(Host 범위)만**\n 부른다 — 프로젝트 · 파일 창과 에이전트 범위 연결은 `PERMISSION_DENIED`. 토큰은 로그 · 감사에 남지 않는다. 이 Host 에 HTTP 가\n 붙어 있지 않으면 `NOT_FOUND`.\n","mcp":null,"fileScope":false},
 	"mcp.sessions": {"name":"mcp.sessions","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<McpSessionInfo>","doc":" 이 앱에 열린 MCP 세션(시작 순서): id · 클라이언트 · 세션 프로젝트 · 전송 · 시작 시각 · 호출 수. 열고 닫히면\n `mcp.sessionsChanged`(Host 범위)가 나간다. 앱 없이 뜬 `pitwall mcp` 의 헤드리스 세션은 보이지 않는다.\n","mcp":null,"fileScope":false},
@@ -9345,6 +9362,107 @@ export type McpAuditPage = {
 	nextCursor: string | null,
 };
 
+export type McpClientAction = "register" | "unregister";
+
+export type McpClientApplyParams = {
+	client: McpClientId,
+	scope: McpClientScope,
+	projectId?: string | null,
+	action: McpClientAction,
+	replace?: boolean,
+	/**  승인한 계획의 `digest`. */
+	digest: string,
+};
+
+/**  바뀔 내용. */
+export type McpClientChange = 
+/**  차례로 부를 CLI 명령(바꾸기는 지우기 · 더하기 둘). */
+{ kind: "cli"; commands: McpClientCommandLine[] } | 
+/**  파일의 unified diff. `created` 면 파일을 새로 만든다. */
+{ kind: "file"; path: string; diff: string; created: boolean };
+
+/**  부를 CLI 명령줄 하나. */
+export type McpClientCommandLine = {
+	argv: string[],
+	cwd: string,
+};
+
+/**  설정 파일의 `pitwall` 항목. */
+export type McpClientEntry = { kind: "absent" } | 
+/**  등록할 명령과 같다(`command` · `args`). */
+{ kind: "same" } | 
+/**  다른 `pitwall` 항목. `existing` 은 그 항목(JSON 글). */
+{ kind: "different"; existing: string } | 
+/**  파일을 읽지 못했다(JSON · TOML 이 아니다 등) — 쓰지 않는다. */
+{ kind: "unreadable"; reason: string };
+
+/**  클라이언트. */
+export type McpClientId = "claudeCode" | "codex" | "cursor";
+
+/**  계획 — 아무것도 쓰지 않았다. */
+export type McpClientPlan = 
+/**
+ *  승인하면 쓴다. `committable` 은 프로젝트 파일(저장소에 커밋될 수 있다), `backup` 은 쓰기 전 원본을 둘 `$STATE/backup/`
+ *  폴더(원본이 없으면 `null`). `digest` 를 `mcp.clients.apply` 에 그대로 준다.
+ */
+{ kind: "ready"; change: McpClientChange; committable: boolean; backup: string | null; digest: string } | 
+/**  다른 `pitwall` 항목이 있다 — 바꿀지 사람에게 묻는다(`replace`). */
+{ kind: "conflict"; existing: string } | 
+/**  할 것이 없다. */
+{ kind: "unchanged"; reason: McpClientUnchanged } | 
+/**  파일을 읽지 못해 쓰지 않는다. */
+{ kind: "unreadable"; reason: string };
+
+export type McpClientPlanParams = {
+	client: McpClientId,
+	scope: McpClientScope,
+	/**  범위가 `project` 일 때 그 프로젝트. */
+	projectId?: string | null,
+	action: McpClientAction,
+	/**  다른 `pitwall` 항목을 바꾼다(사람이 「바꾸기」 를 골랐다). 아니면 등록 계획은 `conflict` 다. */
+	replace?: boolean,
+};
+
+/**  등록 범위. */
+export type McpClientScope = 
+/**  사람의 홈에 있는 클라이언트 설정 — 모든 프로젝트. */
+"global" | 
+/**  프로젝트 루트의 파일 — 그 프로젝트에서만. 저장소에 커밋될 수 있다. */
+"project";
+
+/**  클라이언트 하나 · 범위 하나. */
+export type McpClientTarget = {
+	client: McpClientId,
+	scope: McpClientScope,
+	/**  클라이언트가 이 기기에 있는 것 같은가(설정 폴더 · 파일, 또는 CLI). */
+	installed: boolean,
+	/**  설정 파일(절대 경로). */
+	configPath: string,
+	entry: McpClientEntry,
+	writer: McpClientWriter,
+};
+
+export type McpClientUnchanged = "alreadyRegistered" | "notRegistered";
+
+/**  쓰는 길. */
+export type McpClientWriter = 
+/**  공식 CLI. `program` 은 찾은 절대 경로, `version` 은 `--version` 의 첫 줄. */
+{ kind: "cli"; program: string; version: string } | 
+/**  파일을 키 단위로 고친다. */
+{ kind: "file" };
+
+export type McpClientsDetectParams = {
+	projectId?: string | null,
+};
+
+export type McpClientsView = {
+	/**  등록할 명령. 구하지 못했으면 `null` 이고 `commandProblem` 이 까닭이다(등록 계획도 거절된다). */
+	command: McpServerCommand | null,
+	commandProblem: string | null,
+	/**  전역 셋, `projectId` 를 줬으면 그 프로젝트의 둘(Claude Code · Cursor). */
+	targets: McpClientTarget[],
+};
+
 export type McpGroupSetting = {
 	group: string,
 	enabled: boolean | null,
@@ -9397,6 +9515,12 @@ export type McpProjectSettings = {
 	autoApprove: Tier[],
 	/**  그 프로젝트의 `[mcp]` 를 읽다 버린 값 · 효과 없는 표의 경고(Host 의 영어 문장 그대로). */
 	warnings: string[],
+};
+
+/**  등록할 명령 — Pitwall CLI 의 절대 경로와 인자. */
+export type McpServerCommand = {
+	program: string,
+	args: string[],
 };
 
 /**  열린 세션 하나(`mcp.sessions` 의 원소). M5-11 이후 행이 칸을 더할 자리다 — 칸은 기본값을 가진 뒤에 더한다. */

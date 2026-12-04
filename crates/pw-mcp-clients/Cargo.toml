@@ -1,0 +1,28 @@
+[package]
+name = "pw-mcp-clients"
+description = "Pitwall MCP client registration: detect agent clients (Claude Code, Codex, Cursor) and add or remove the pitwall server entry after a human approves the shown change"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# 원본 백업 · 원자적 쓰기(`pw_core::config::migrate::write_atomic` — 심링크면 가리키는 파일, 권한 보존), 프로젝트 레지스트리.
+pw-core = { path = "../pw-core" }
+# 「Shell 명령 설치」 의 설치 위치가 이 앱을 가리키는지(`pw_open_with::cli::install_state`) — 등록할 명령의 절대 경로를 고른다.
+pw-open-with = { path = "../pw-open-with" }
+pw-rpc = { path = "../pw-rpc" }
+# 공식 CLI(`claude` · `codex`)를 찾을 로그인 셸 PATH 와 그 CLI 에 줄 환경.
+pw-runtime = { path = "../pw-runtime" }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["rt"] }
+# Codex 의 `~/.codex/config.toml` 을 키 단위로 고친다(주석 · 다른 키 보존). 판은 pw-core 와 같게 둔다.
+toml_edit = "0.25.17"
+tracing = "0.1.44"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { workspace = true, features = ["rt", "macros"] }

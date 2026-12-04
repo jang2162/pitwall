@@ -6016,6 +6016,7 @@ dependencies = [
  "pw-lsp",
  "pw-lsp-servers",
  "pw-mcp",
+ "pw-mcp-clients",
  "pw-open-with",
  "pw-release",
  "pw-remote",
@@ -6232,6 +6233,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "pw-mcp-clients"
+version = "0.0.0"
+dependencies = [
+ "pw-core",
+ "pw-open-with",
+ "pw-rpc",
+ "pw-runtime",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "tokio",
+ "toml_edit 0.25.17+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
 name = "pw-open-with"
 version = "0.0.0"
 dependencies = [
@@ -6368,6 +6387,7 @@ dependencies = [
  "pw-lsp",
  "pw-lsp-servers",
  "pw-mcp",
+ "pw-mcp-clients",
  "pw-open-with",
  "pw-remote",
  "pw-rpc",

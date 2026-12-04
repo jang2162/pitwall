@@ -38,6 +38,8 @@ pw-link = { path = "../pw-link" }
 pw-lsp = { path = "../pw-lsp" }
 pw-lsp-servers = { path = "../pw-lsp-servers" }
 pw-mcp = { path = "../pw-mcp" }
+# MCP 클라이언트 자동 등록(`mcp.clients.*` — 19-v1-plan V1-23). Relay 갈래에서는 걷어 낸다.
+pw-mcp-clients = { path = "../pw-mcp-clients" }
 pw-open-with = { path = "../pw-open-with" }
 # 원격 호스트 · 연결 관리(`remote.*` — 18-m7-plan M7-08). Desktop 갈래만 등록한다. 기능 `ssh`(실제 SSH 부트스트랩)는 켜지 않는다 —
 # 데스크톱 앱이 켜고, Relay 바이너리에는 들지 않는다(tests/deps.rs).
