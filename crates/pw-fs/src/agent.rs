@@ -2,11 +2,13 @@
 //!
 //! **에이전트에게 파일 내용(줄 · 미리보기 · 일치한 글)을 내보내는 자리는 모두 [`hidden`] 이나 [`AgentFiles::hidden`] 을 부른다.**
 //! 판정이 여러 벌이면 한쪽만 고쳐져 조용히 갈라진다. 지금 부르는 자리: `pw_lsp::code_tools`(`goto_definition` ·
-//! `find_references` 의 줄 미리보기). 원격 체크아웃에서도 툴은 그 머신의 Host 에서 돌므로 그 머신의 파일 · ignore 규칙으로
+//! `find_references` 의 줄 미리보기), `pw_git::tools::diff`(`git_diff` 의 패치 — V1-34). 원격 체크아웃에서도 툴은 그 머신의 Host 에서 돌므로 그 머신의 파일 · ignore 규칙으로
 //! 판정한다.
 //!
 //! 숨기는 것(위에서부터 먼저 걸린 까닭):
-//! 1. **루트 밖** — 링크를 따르고 정규화한 실제 경로가 루트 아래가 아니다. 풀 수 없는 경로(없는 파일)도 숨긴다(fail-closed).
+//! 1. **루트 밖** — 링크를 따르고 정규화한 실제 경로가 루트 아래가 아니다. 없는 파일은 가장 가까운 있는 조상을 풀어 나머지
+//!    조각을 붙인 경로로 본다(`git_diff` 의 지운 파일 · 커밋에만 있는 파일 — V1-34). 나머지에 `.` · `..` 가 있거나 조상을 풀 수
+//!    없으면 숨긴다(fail-closed). 없는 파일에도 2 · 3 은 그대로 돈다.
 //! 2. **무시됨** — 검색 · 목록 · 감시와 같은 ignore 판정(`crate::ignore_rules` — `.ignore` · `.gitignore` · `info/exclude` ·
 //!    전역 gitignore). 무시된 폴더 아래의 파일도 숨긴다.
 //! 3. **비밀 파일 이름** — [`SECRET_FILE_NAMES`] · [`SECRET_FILE_PREFIXES`] · [`SECRET_FILE_SUFFIXES`] 의 꼴(파일 이름만 본다, 대소문자
@@ -73,9 +75,13 @@ pub struct AgentFiles {
 }
 
 impl AgentFiles {
-    /// `root` 는 프로젝트(워크트리면 그 안의 프로젝트) 루트. 실제 경로로 푼다 — 풀 수 없으면 모든 파일을 숨긴다.
+    /// `root` 는 프로젝트(워크트리면 그 안의 프로젝트) 루트, `git_diff` 는 git 작업 트리 꼭대기. 실제 경로로 푼다 — 풀 수 없으면
+    /// (없는 폴더도) 모든 파일을 숨긴다.
     pub fn new(root: &Path) -> Self {
-        let root = real(root);
+        // 루트는 있어야 한다 — 없는 파일처럼 조상으로 풀지 않는다.
+        let root = std::fs::canonicalize(root)
+            .ok()
+            .map(pw_core::registry::path::simplify);
         let rules = IgnoreRules::new(Roots::new(root.clone()));
         Self { root, rules }
     }
@@ -108,10 +114,28 @@ pub fn hidden(root: &Path, path: &Path) -> Option<HiddenReason> {
     AgentFiles::new(root).hidden(path)
 }
 
+/// 실제 경로. 없는 파일(git diff 의 지운 파일 · 커밋에만 있는 파일 등)이면 가장 가까운 있는 조상을 풀고 나머지 조각을 붙인다 —
+/// 나머지에 `.` · `..` · 루트 같은 보통 이름이 아닌 조각이 있으면 풀지 않는다(숨김).
 fn real(path: &Path) -> Option<PathBuf> {
-    std::fs::canonicalize(path)
-        .ok()
-        .map(pw_core::registry::path::simplify)
+    let mut rest = Vec::new();
+    let mut at = path;
+    let base = loop {
+        if let Ok(base) = std::fs::canonicalize(at) {
+            break base;
+        }
+        let mut parts = at.components();
+        match parts.next_back()? {
+            std::path::Component::Normal(name) => rest.push(name),
+            _ => return None,
+        }
+        at = parts.as_path();
+        if at.as_os_str().is_empty() {
+            return None;
+        }
+    };
+    let mut real = base;
+    real.extend(rest.iter().rev());
+    Some(pw_core::registry::path::simplify(real))
 }
 
 #[cfg(test)]
@@ -206,8 +230,31 @@ mod tests {
             files.hidden(&base.join("elsewhere.rs")),
             Some(HiddenReason::OutsideRoot)
         );
+        // 없는 파일은 있는 조상으로 풀어 판정한다 — 보통 파일은 보이고, 비밀 이름 · 무시 규칙은 그대로 걸린다.
+        assert_eq!(files.hidden(&root.join("src/none.rs")), None);
+        assert_eq!(files.hidden(&root.join("gone/deep/a.rs")), None);
         assert_eq!(
-            files.hidden(&root.join("src/none.rs")),
+            files.hidden(&root.join("gone/.env")),
+            Some(HiddenReason::SecretName)
+        );
+        assert_eq!(
+            files.hidden(&root.join("gone.log")),
+            Some(HiddenReason::Ignored)
+        );
+        assert_eq!(
+            files.hidden(&root.join("target/new/x.rs")),
+            Some(HiddenReason::Ignored)
+        );
+        assert_eq!(
+            files.hidden(&root.join("gone/../../elsewhere.rs")),
+            Some(HiddenReason::OutsideRoot)
+        );
+        assert_eq!(
+            files.hidden(&base.join("gone/x.rs")),
+            Some(HiddenReason::OutsideRoot)
+        );
+        assert_eq!(
+            AgentFiles::new(&base.join("no-root")).hidden(&base.join("no-root/x.rs")),
             Some(HiddenReason::OutsideRoot)
         );
         #[cfg(unix)]

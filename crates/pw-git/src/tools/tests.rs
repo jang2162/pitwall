@@ -12,11 +12,12 @@ use serde_json::{Value, json};
 use super::RESPONSE_BUDGET;
 use super::blame::GitBlameToolResult;
 use super::branches::GitBranchListToolResult;
-use super::diff::GitDiffToolResult;
+use super::diff::{GitDiffHiddenReason, GitDiffToolResult};
 use super::log::GitLogToolResult;
 use super::status::GitStatusToolResult;
 use crate::blame::BlameEngine;
 use crate::blame::tests::rpc::{Fx, next};
+use crate::diff::methods::FileStatus;
 use crate::methods::{RepoHead, RepoOperation};
 use crate::status::{GitChange, GitTrack, Status};
 use crate::testing::TestRepo;
@@ -437,6 +438,175 @@ async fn git_diff_lists_files_and_adds_hunks_on_request() {
         .unwrap();
     assert_eq!(commit.new_commit.as_deref(), Some(head.as_str()));
     assert_eq!(commit.files[0].path, "a.txt");
+}
+
+/// 에이전트에게 내용을 내보내면 안 되는 파일(V1-34 — `pw_fs::agent::hidden`): 추적되는 비밀 이름 · 키 파일 · 무시 규칙에 걸리는
+/// 추적 파일의 패치는 싣지 않고 까닭과 줄 수만. 다른 파일(지운 보통 파일 포함)의 패치는 그대로.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn git_diff_withholds_the_patch_of_hidden_files() {
+    let r = TestRepo::with_commit();
+    for f in [
+        ".env",
+        ".env.local",
+        "deploy/server.key",
+        "build.log",
+        "gone.txt",
+    ] {
+        r.write(f, "SECRET=old\n");
+    }
+    r.write("a.txt", "1\n2\n3\n");
+    r.commit_all("files");
+    // 추적된 뒤에 무시 규칙이 생긴 파일.
+    r.commit_file(".gitignore", "*.log\n", "ignore");
+    for f in [".env", "deploy/server.key", "build.log"] {
+        r.write(f, "SECRET=new\n");
+    }
+    r.write("a.txt", "1\nTWO\n3\n");
+    std::fs::remove_file(r.root().join(".env.local")).unwrap();
+    std::fs::remove_file(r.root().join("gone.txt")).unwrap();
+    let t = Tools::new("");
+    let id = t.fx.project(r.root());
+
+    let got: GitDiffToolResult = t
+        .call("git.tool.diff", json!({"projectId": id, "detail": true}))
+        .await
+        .unwrap();
+    let seen: Vec<_> = got
+        .files
+        .iter()
+        .map(|f| {
+            (
+                f.path.as_str(),
+                f.added,
+                f.removed,
+                f.hidden,
+                f.patch.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (".env", 1, 1, Some(GitDiffHiddenReason::SecretName), None),
+            (
+                ".env.local",
+                0,
+                1,
+                Some(GitDiffHiddenReason::SecretName),
+                None
+            ),
+            (
+                "a.txt",
+                1,
+                1,
+                None,
+                Some("@@ -1,3 +1,3 @@\n 1\n-2\n+TWO\n 3\n")
+            ),
+            ("build.log", 1, 1, Some(GitDiffHiddenReason::Ignored), None),
+            (
+                "deploy/server.key",
+                1,
+                1,
+                Some(GitDiffHiddenReason::SecretName),
+                None
+            ),
+            ("gone.txt", 0, 1, None, Some("@@ -1 +0,0 @@\n-SECRET=old\n")),
+        ]
+    );
+    let text = serde_json::to_string(&got).unwrap();
+    assert_eq!(text.matches("SECRET").count(), 1, "only gone.txt: {text}");
+
+    // `path` 로 그 파일만 골라도 가린다.
+    let one: GitDiffToolResult = t
+        .call("git.tool.diff", json!({"projectId": id, "path": ".env"}))
+        .await
+        .unwrap();
+    assert_eq!(one.files.len(), 1);
+    assert_eq!(one.files[0].hidden, Some(GitDiffHiddenReason::SecretName));
+    assert_eq!(one.files[0].patch, None);
+
+    // 패치를 달라지 않으면 판정하지 않는다(목록 · 줄 수만 — 전과 같다).
+    let plain: GitDiffToolResult = t
+        .call("git.tool.diff", json!({"projectId": id}))
+        .await
+        .unwrap();
+    assert!(
+        plain
+            .files
+            .iter()
+            .all(|f| f.hidden.is_none() && f.patch.is_none())
+    );
+}
+
+/// 이름 바꾸기: 옛 이름 · 새 이름 중 하나라도 숨김이면 가린다(옛 이름은 디스크에 없다). 둘 다 보통이면 패치 그대로.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn git_diff_hides_a_rename_when_either_name_is_hidden() {
+    let r = TestRepo::with_commit();
+    let body: String = (0..10).map(|i| format!("SECRET line {i}\n")).collect();
+    for f in ["config/.env", "plain.txt", "notes.txt"] {
+        r.write(f, &body);
+    }
+    r.commit_all("files");
+    let changed = body.replace("line 9", "line nine");
+    for (from, to) in [
+        ("config/.env", "config/settings.txt"),
+        ("plain.txt", "id_rsa"),
+        ("notes.txt", "docs/notes.md"),
+    ] {
+        std::fs::create_dir_all(r.root().join(to).parent().unwrap()).unwrap();
+        r.git(&["mv", from, to]);
+        r.write(to, &changed);
+    }
+    r.commit_all("renames");
+    let t = Tools::new("");
+    let id = t.fx.project(r.root());
+
+    let got: GitDiffToolResult = t
+        .call(
+            "git.tool.diff",
+            json!({"projectId": id, "detail": true, "to": {"kind": "commit", "rev": "HEAD"}}),
+        )
+        .await
+        .unwrap();
+    let seen: Vec<_> = got
+        .files
+        .iter()
+        .map(|f| {
+            (
+                f.status,
+                f.path.as_str(),
+                f.old_path.as_deref(),
+                f.hidden,
+                f.patch.is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (
+                FileStatus::Renamed,
+                "config/settings.txt",
+                Some("config/.env"),
+                Some(GitDiffHiddenReason::SecretName),
+                false
+            ),
+            (
+                FileStatus::Renamed,
+                "docs/notes.md",
+                Some("notes.txt"),
+                None,
+                true
+            ),
+            (
+                FileStatus::Renamed,
+                "id_rsa",
+                Some("plain.txt"),
+                Some(GitDiffHiddenReason::SecretName),
+                false
+            ),
+        ]
+    );
 }
 
 /// 큰 diff: hunk 가 예산을 넘으면 그 파일부터는 목록만 싣고 `truncated` — 결과가 예산 안이다.

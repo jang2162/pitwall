@@ -1,8 +1,15 @@
 //! `git_diff` — `git.diff` 의 함수([`crate::Git::diff`]) 위: 기본은 바뀐 파일 목록과 파일별 더한 · 뺀 줄 수, `detail` 이나 `path`
 //! 를 주면 hunk 를 unified diff 글로 싣는다(예산 안에서 — 넘으면 `truncated`).
+//!
+//! 에이전트에게 내용을 내보내면 안 되는 파일(`pw_fs::agent::hidden` — 무시된 파일 · 비밀 파일 이름 · 작업 트리 밖)은 패치 대신
+//! `hidden` 까닭만 싣는다(19-v1-plan V1-34). 이름 바꾸기 · 복사는 옛 이름 · 새 이름 중 하나라도 걸리면 가린다. 판정 루트는 git 작업
+//! 트리 꼭대기다(diff 경로의 기준). 원격 체크아웃에서도 툴이 그 머신의 Host 에서 돌므로 그 머신의 파일 · 규칙으로 판정한다.
 
 use std::fmt::Write as _;
+use std::path::Path;
 use std::sync::Arc;
+
+use pw_fs::agent::{AgentFiles, HiddenReason};
 
 use pw_rpc::{ConnectionScope, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
@@ -83,10 +90,35 @@ pub struct GitDiffToolFile {
     /// A generated file (`linguist-generated`, etc.).
     pub generated: bool,
     /// Unified diff of the hunks (`@@ -a,b +c,d @@` and ` ` · `+` · `-` lines). `null` if hunks were not asked for,
-    /// there are none (binary · too large · submodule), or the response size limit was reached.
+    /// there are none (binary · too large · submodule), the file is `hidden`, or the response size limit was reached.
     pub patch: Option<String>,
+    /// Why this file's content is withheld from agents (set only when hunks were asked for): `ignored` (an ignore rule
+    /// matches it), `secretName` (`.env`, key and credential file names), `outsideRoot` (not under the working tree).
+    /// Lines added · removed are still given; the patch is not. For a rename or copy, either name counts.
+    pub hidden: Option<GitDiffHiddenReason>,
     /// Why this file's content could not be read.
     pub error: Option<String>,
+}
+
+/// [`GitDiffToolFile::hidden`] 의 까닭 — `pw_fs::agent::HiddenReason` 의 직렬화 꼴.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum GitDiffHiddenReason {
+    OutsideRoot,
+    Ignored,
+    SecretName,
+}
+
+impl From<HiddenReason> for GitDiffHiddenReason {
+    fn from(reason: HiddenReason) -> Self {
+        match reason {
+            HiddenReason::OutsideRoot => Self::OutsideRoot,
+            HiddenReason::Ignored => Self::Ignored,
+            HiddenReason::SecretName => Self::SecretName,
+        }
+    }
 }
 
 rpc_method! {
@@ -118,20 +150,35 @@ pub(crate) async fn call(
         ignore_whitespace: params.ignore_whitespace,
     };
     let git = Arc::clone(git);
-    let diff = blocking(move || git.diff(&diff_params)).await?;
+    let (diff, hidden) = blocking(move || {
+        let diff = git.diff(&diff_params)?;
+        // 패치를 실을 때만 판정한다 — 디스크를 읽는다.
+        let hidden: Vec<_> = if hunks {
+            let files = AgentFiles::new(Path::new(&diff.work_tree));
+            diff.files
+                .iter()
+                .map(|f| hidden(&files, &diff.work_tree, f))
+                .collect()
+        } else {
+            vec![None; diff.files.len()]
+        };
+        Ok((diff, hidden))
+    })
+    .await?;
     let mut budget = Budget::new();
     let mut truncated = false;
     let mut files = Vec::with_capacity(diff.files.len());
     let mut omitted_files = 0u32;
     // 목록 한 줄도 들지 않으면 그 뒤는 모두 뺀다 — 작은 파일만 골라 실어 빈자리를 숨기지 않게.
     let mut full = false;
-    for file in diff.files {
+    for (file, hidden) in diff.files.into_iter().zip(hidden) {
         if full {
             omitted_files += 1;
             continue;
         }
         let mut entry = summary(&file);
-        if hunks && !truncated {
+        entry.hidden = hidden;
+        if hunks && !truncated && hidden.is_none() {
             entry.patch = patch(&file);
             if entry.patch.is_some() {
                 if budget.take(&entry) {
@@ -172,8 +219,18 @@ fn summary(file: &DiffFile) -> GitDiffToolFile {
         too_large: file.too_large,
         generated: file.generated,
         patch: None,
+        hidden: None,
         error: file.error.clone(),
     }
+}
+
+/// 이 파일의 패치를 에이전트에게 가리는 까닭. 새 이름 다음 옛 이름 차례로 본다.
+fn hidden(files: &AgentFiles, work_tree: &str, file: &DiffFile) -> Option<GitDiffHiddenReason> {
+    let root = Path::new(work_tree);
+    std::iter::once(&file.path)
+        .chain(file.old_path.as_ref())
+        .find_map(|path| files.hidden(&root.join(path)))
+        .map(Into::into)
 }
 
 /// hunk 를 unified diff 글로. hunk 가 없으면 `None`.

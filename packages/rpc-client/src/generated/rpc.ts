@@ -6209,6 +6209,9 @@ export type GitDiff = {
 	files: DiffFile[],
 };
 
+/**  [`GitDiffToolFile::hidden`] 의 까닭 — `pw_fs::agent::HiddenReason` 의 직렬화 꼴. */
+export type GitDiffHiddenReason = "outsideRoot" | "ignored" | "secretName";
+
 export type GitDiffParams = {
 	projectId: string,
 	/**  활성 워크트리의 꼭대기(`ActiveWorktree.top`, 절대 경로). */
@@ -6249,9 +6252,15 @@ export type GitDiffToolFile = {
 	generated: boolean,
 	/**
 	 *  Unified diff of the hunks (`@@ -a,b +c,d @@` and ` ` · `+` · `-` lines). `null` if hunks were not asked for,
-	 *  there are none (binary · too large · submodule), or the response size limit was reached.
+	 *  there are none (binary · too large · submodule), the file is `hidden`, or the response size limit was reached.
 	 */
 	patch: string | null,
+	/**
+	 *  Why this file's content is withheld from agents (set only when hunks were asked for): `ignored` (an ignore rule
+	 *  matches it), `secretName` (`.env`, key and credential file names), `outsideRoot` (not under the working tree).
+	 *  Lines added · removed are still given; the patch is not. For a rename or copy, either name counts.
+	 */
+	hidden: GitDiffHiddenReason | null,
 	/**  Why this file's content could not be read. */
 	error: string | null,
 };

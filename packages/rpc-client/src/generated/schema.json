@@ -32201,6 +32201,15 @@
               }
             ]
           },
+          "GitDiffHiddenReason": {
+            "description": "[`GitDiffToolFile::hidden`] 의 까닭 — `pw_fs::agent::HiddenReason` 의 직렬화 꼴.",
+            "enum": [
+              "outsideRoot",
+              "ignored",
+              "secretName"
+            ],
+            "type": "string"
+          },
           "GitDiffToolFile": {
             "properties": {
               "added": {
@@ -32224,6 +32233,17 @@
                 "description": "A generated file (`linguist-generated`, etc.).",
                 "type": "boolean"
               },
+              "hidden": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GitDiffHiddenReason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why this file's content is withheld from agents (set only when hunks were asked for): `ignored` (an ignore rule\nmatches it), `secretName` (`.env`, key and credential file names), `outsideRoot` (not under the working tree).\nLines added · removed are still given; the patch is not. For a rename or copy, either name counts."
+              },
               "oldPath": {
                 "description": "Old path, if renamed.",
                 "type": [
@@ -32232,7 +32252,7 @@
                 ]
               },
               "patch": {
-                "description": "Unified diff of the hunks (`@@ -a,b +c,d @@` and ` ` · `+` · `-` lines). `null` if hunks were not asked for,\nthere are none (binary · too large · submodule), or the response size limit was reached.",
+                "description": "Unified diff of the hunks (`@@ -a,b +c,d @@` and ` ` · `+` · `-` lines). `null` if hunks were not asked for,\nthere are none (binary · too large · submodule), the file is `hidden`, or the response size limit was reached.",
                 "type": [
                   "string",
                   "null"
@@ -32265,6 +32285,7 @@
               "tooLarge",
               "generated",
               "patch",
+              "hidden",
               "error"
             ],
             "type": "object"
