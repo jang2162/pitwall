@@ -441,6 +441,17 @@ async fn a_link_folder_into_another_checkout_is_outside() {
                        "from": s(&f.main.join("linkx").join("b.txt")),
                        "to": s(&f.main.join("b.txt"))}),
             ),
+            // 링크 항목 자체는 메인 체크아웃 안이지만 실제 대상이 다른 체크아웃이다(V1-38 리뷰 nit 5).
+            (
+                "fs.rename",
+                json!({"projectId": id, "worktree": none, "from": s(&f.main.join("linkx")),
+                       "to": s(&f.main.join("linky"))}),
+            ),
+            (
+                "fs.trash",
+                json!({"projectId": id, "worktree": none, "paths": [s(&f.main.join("linkx"))],
+                       "permanent": true}),
+            ),
         ],
     )
     .await;
@@ -500,4 +511,245 @@ async fn a_person_s_file_work_reaches_the_whole_project() {
         )],
     )
     .await;
+}
+
+/// 연결 워크트리를 안에 품은 폴더(`<메인>/.worktrees`)는 체크아웃 범위에서 옮기거나 지우지 못한다 — 폴더 자체는 메인 체크아웃 안이지만
+/// 옮기거나 지우면 그 안의 다른 체크아웃이 함께 간다(V1-38 리뷰 B1). 사람의 작업(`reach: "project"`)은 그대로 된다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_holding_a_linked_worktree_is_not_moved_or_removed() {
+    let f = Fixture::new();
+    let mut c = f.connect();
+    let (id, none) = (f.id.as_str(), Value::Null);
+    let holder = f.main.join(".worktrees");
+    let mut calls = vec![
+        (
+            "fs.rename",
+            json!({"projectId": id, "worktree": none, "from": s(&holder),
+                   "to": s(&f.main.join("moved"))}),
+        ),
+        (
+            "fs.trash",
+            json!({"projectId": id, "worktree": none, "paths": [s(&holder)], "permanent": true}),
+        ),
+    ];
+    // 대소문자를 가리지 않는 파일 시스템(macOS · Windows 기본)에서는 글자만 바꾼 요청도 같은 폴더다.
+    let upper = f.main.join(".WORKTREES");
+    if upper.exists() {
+        calls.push((
+            "fs.rename",
+            json!({"projectId": id, "worktree": none, "from": s(&upper),
+                   "to": s(&f.main.join("moved"))}),
+        ));
+        calls.push((
+            "fs.trash",
+            json!({"projectId": id, "worktree": none, "paths": [s(&upper)], "permanent": true}),
+        ));
+    }
+    c.refused(&f, calls).await;
+    assert!(f.nested.join("b.txt").exists());
+
+    c.allowed(vec![(
+        "fs.rename",
+        json!({"projectId": id, "worktree": none, "from": s(&holder),
+               "to": s(&f.main.join("moved")), "reach": "project"}),
+    )])
+    .await;
+    assert!(f.main.join("moved").join("x").join("b.txt").exists());
+}
+
+/// 체크아웃 범위의 쓰기는 저장소 관리 폴더 아래를 만들거나 고치거나 지우지 않는다 — 메인의 `.git/`(훅 · `config` 를 덮으면 코드
+/// 실행까지 간다), 연결 워크트리 꼭대기의 `.git` 파일(가리키는 관리 폴더를 바꾸면 같다), 체크아웃 안 아무 데나 새 `.git`(새 저장소의
+/// `config`), 서브모듈의 `.git` 파일. 링크로 닿는 실제 경로도 같다. 사람의 작업(`reach: "project"`)은 그대로 된다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_checkout_does_not_write_the_repository_admin_folder() {
+    let f = Fixture::new();
+    write(&f.main.join(".git").join("config"), "[core]\n");
+    let sub = f.main.join("sub");
+    write(&sub.join("s.txt"), "sub s");
+    fs::write(sub.join(".git"), "gitdir: ../.git/modules/sub\n").unwrap();
+    write(
+        &f.main
+            .join(".git")
+            .join("modules")
+            .join("sub")
+            .join("config"),
+        "[core]\n\tworktree = ../../../sub\n",
+    );
+    let mut c = f.connect();
+    let (id, none, wt) = (f.id.as_str(), Value::Null, json!(s(&f.wt)));
+    let config = f.main.join(".git").join("config");
+    let version = c.version(id, &none, &config).await;
+    let mut calls = vec![
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&config), "content": text("x"),
+                   "expectedVersion": version}),
+        ),
+        (
+            "fs.writeChunk",
+            json!({"projectId": id, "worktree": none, "path": s(&config), "content": text("x")}),
+        ),
+        (
+            "fs.create",
+            json!({"projectId": id, "worktree": none,
+                   "path": s(&f.main.join(".git").join("hooks")), "kind": "dir"}),
+        ),
+        (
+            "fs.rename",
+            json!({"projectId": id, "worktree": none, "from": s(&f.main.join("a.txt")),
+                   "to": s(&f.main.join(".git").join("post-checkout"))}),
+        ),
+        (
+            "fs.rename",
+            json!({"projectId": id, "worktree": none, "from": s(&config),
+                   "to": s(&f.main.join("config"))}),
+        ),
+        (
+            "fs.copy",
+            json!({"projectId": id, "worktree": none, "from": s(&f.main.join("a.txt")),
+                   "to": s(&f.main.join(".git").join("description"))}),
+        ),
+        (
+            "fs.trash",
+            json!({"projectId": id, "worktree": none, "paths": [s(&config)], "permanent": true}),
+        ),
+        (
+            "fs.trash",
+            json!({"projectId": id, "worktree": none, "paths": [s(&f.main.join(".git"))],
+                   "permanent": true}),
+        ),
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": none,
+                   "path": s(&f.main.join(".git").join("modules").join("sub").join("config")),
+                   "content": text("x"), "expectedVersion": null}),
+        ),
+        (
+            "fs.create",
+            json!({"projectId": id, "worktree": none, "path": s(&f.main.join("new").join(".git")),
+                   "kind": "dir"}),
+        ),
+        (
+            "fs.create",
+            json!({"projectId": id, "worktree": none, "path": s(&f.main.join(".GIT")),
+                   "kind": "dir"}),
+        ),
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&sub.join(".git")),
+                   "content": text("gitdir: /elsewhere\n"), "expectedVersion": null}),
+        ),
+        (
+            "fs.trash",
+            json!({"projectId": id, "worktree": none, "paths": [s(&sub.join(".git"))],
+                   "permanent": true}),
+        ),
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": wt, "path": s(&f.wt.join(".git")),
+                   "content": text("gitdir: /elsewhere\n"), "expectedVersion": null}),
+        ),
+        (
+            "fs.trash",
+            json!({"projectId": id, "worktree": wt, "paths": [s(&f.wt.join(".git"))],
+                   "permanent": true}),
+        ),
+    ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(f.main.join(".git"), f.main.join("meta")).unwrap();
+        calls.push((
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&f.main.join("meta").join("config")),
+                   "content": text("x"), "expectedVersion": null}),
+        ));
+        calls.push((
+            "fs.create",
+            json!({"projectId": id, "worktree": none,
+                   "path": s(&f.main.join("meta").join("hooks")), "kind": "dir"}),
+        ));
+    }
+    c.refused(&f, calls).await;
+
+    // 서브모듈의 작업 파일은 그 체크아웃의 일부다.
+    let s_txt = sub.join("s.txt");
+    let s_version = c.version(id, &none, &s_txt).await;
+    c.allowed(vec![
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&s_txt), "content": text("edited"),
+                   "expectedVersion": s_version}),
+        ),
+        (
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&config), "content": text("person"),
+                   "expectedVersion": version, "reach": "project"}),
+        ),
+    ])
+    .await;
+    assert_eq!(fs::read_to_string(&s_txt).unwrap(), "edited");
+    assert_eq!(fs::read_to_string(&config).unwrap(), "person");
+}
+
+/// 빼는 것은 같은 저장소의 연결 워크트리와 관리 폴더뿐이다(V1-38 리뷰 권고 4): 메인 안의 서브모듈, 연결 워크트리와 같은 이름 자리의
+/// 일반 폴더(`.worktrees/plain`), 다른 저장소의 연결 워크트리는 메인 체크아웃의 쓰기 범위 안이다 — 그것을 담은 폴더도 옮긴다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn submodules_plain_folders_and_other_repositories_stay_writable() {
+    let f = Fixture::new();
+    let sub = f.main.join("sub");
+    write(&sub.join("s.txt"), "sub s");
+    fs::write(sub.join(".git"), "gitdir: ../.git/modules/sub\n").unwrap();
+    write(
+        &f.main
+            .join(".git")
+            .join("modules")
+            .join("sub")
+            .join("config"),
+        "[core]\n\tworktree = ../../../sub\n",
+    );
+    let plain = f.main.join(".worktrees").join("plain");
+    write(&plain.join("p.txt"), "plain p");
+    let other = f.main.parent().unwrap().join("other");
+    fs::create_dir_all(other.join(".git")).unwrap();
+    let foreign = f.main.join("vendor").join("o");
+    link_worktree(&other, "o", &foreign);
+    write(&foreign.join("o.txt"), "other o");
+    let mut c = f.connect();
+    let (id, none) = (f.id.as_str(), Value::Null);
+    let mut calls = Vec::new();
+    for file in [
+        sub.join("s.txt"),
+        plain.join("p.txt"),
+        foreign.join("o.txt"),
+    ] {
+        let version = c.version(id, &none, &file).await;
+        calls.push((
+            "fs.write",
+            json!({"projectId": id, "worktree": none, "path": s(&file), "content": text("edited"),
+                   "expectedVersion": version}),
+        ));
+    }
+    calls.extend([
+        (
+            "fs.create",
+            json!({"projectId": id, "worktree": none, "path": s(&plain.join("n.txt")),
+                   "kind": "file"}),
+        ),
+        (
+            "fs.rename",
+            json!({"projectId": id, "worktree": none, "from": s(&f.main.join("vendor")),
+                   "to": s(&f.main.join("vendored"))}),
+        ),
+        (
+            "fs.trash",
+            json!({"projectId": id, "worktree": none, "paths": [s(&plain)], "permanent": true}),
+        ),
+    ]);
+    c.allowed(calls).await;
+    assert_eq!(fs::read_to_string(sub.join("s.txt")).unwrap(), "edited");
+    assert_eq!(
+        fs::read_to_string(f.main.join("vendored").join("o").join("o.txt")).unwrap(),
+        "edited"
+    );
+    assert!(!plain.exists());
 }

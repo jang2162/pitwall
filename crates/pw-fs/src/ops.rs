@@ -507,8 +507,8 @@ fn split(path: &Path) -> Result<(&Path, &std::ffi::OsStr), RpcError> {
 /// 조작할 항목 자체의 경로: 들어 있는 폴더를 실제 경로로 풀고 마지막 이름은 그대로 둔다(링크를 따르지 않는다). 규칙 A — 링크면
 /// 실제 대상도 루트 안이어야 한다. 없으면 `NOT_FOUND`.
 ///
-/// `Write` 면 항목과 실제 대상이 모두 쓰기 범위(요청이 밝힌 체크아웃, [`WriteRoots::may_write`]) 안이어야 하고, `Read`(복사의 원본 —
-/// 바뀌지 않는다)면 읽기 범위 안이면 된다.
+/// `Write` 면 항목과 실제 대상이 모두 쓰기 범위(요청이 밝힌 체크아웃, [`WriteRoots::may_change`] — 폴더면 그 아래의 연결
+/// 워크트리까지) 안이어야 하고, `Read`(복사의 원본 — 바뀌지 않는다)면 읽기 범위 안이면 된다.
 fn entry(roots: &WriteRoots, path: &Path, access: Access) -> Result<PathBuf, RpcError> {
     let (parent, name) = split(path)?;
     let parent = normalize(parent).map_err(|_| denied(Denied::Relative(path.to_path_buf())))?;
@@ -529,7 +529,7 @@ fn entry(roots: &WriteRoots, path: &Path, access: Access) -> Result<PathBuf, Rpc
     if access == Access::Write {
         for at in [&entry, &real] {
             roots
-                .may_write(at)
+                .may_change(at)
                 .map_err(|d| denied(with_requested(d, path)))?;
         }
     }

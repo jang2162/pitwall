@@ -24,7 +24,9 @@
 //! - **체크아웃 범위(쓰기, 19-v1-plan V1-38)**: 범위를 밝히지 않은 쓰기(`reach: checkout` — 언어 서버 편집 길)는 요청이 밝힌
 //!   체크아웃 하나에만 간다([`WriteRoots::checkout`]). 사람이 고른 파일 작업(`reach: project`)은 읽기 범위 전체다. 체크아웃은 워크트리를
 //!   밝히면 그 워크트리만(메인 체크아웃은 읽기 범위여도 쓰기 밖), 밝히지 않으면 등록 루트에서 그 아래의 연결 워크트리를 뺀 범위.
-//!   실제 경로로 판정하므로 다른 체크아웃을 가리키는 링크 폴더 아래도 밖이다.
+//!   실제 경로로 판정하므로 다른 체크아웃을 가리키는 링크 폴더 아래도 밖이다. 그 범위에서는 또 저장소 관리 폴더(`.git` 마디 — 메인의
+//!   `.git/` · `.git/modules`, 워크트리 · 서브모듈의 `.git` 파일, 새로 만드는 `.git`) 아래에 쓰지 않고([`Denied::GitAdmin`]), 같은
+//!   저장소의 연결 워크트리를 안에 품은 폴더를 옮기거나 지우지 않는다([`WriteRoots::may_change`]).
 //! - **한계(쓰기)**: 판정은 경로 글자로 하고 쓰기는 그 뒤에 경로로 연다. 판정과 rename 사이에 다른 로컬 프로세스가 경로의 폴더
 //!   하나를 루트 밖 링크로 바꾸면 임시 파일 · rename 이 루트 밖에 떨어진다. 막으려면 폴더 핸들 기준 `openat` · `renameat` 가
 //!   필요하다(M1 에서는 하지 않는다). 루트 안에 동시에 쓸 수 있는 로컬 프로세스가 있어야 생기는 경합이다.
@@ -46,6 +48,8 @@ pub enum Denied {
     UnresolvedLink(PathBuf),
     /// 실제 경로가 쓰기 루트 안의 다른 체크아웃(연결 워크트리 — 둘째 값은 그 꼭대기) 안이다([`WriteRoots::checkout`]).
     OtherCheckout(PathBuf, PathBuf),
+    /// 실제 경로가 저장소 관리 폴더(`.git` 마디) 아래이거나 그 자체다 — 체크아웃 범위의 쓰기는 거기 쓰지 않는다([`WriteRoots::checkout`]).
+    GitAdmin(PathBuf),
 }
 
 impl std::fmt::Display for Denied {
@@ -68,6 +72,11 @@ impl std::fmt::Display for Denied {
                 "`{}` is in another checkout (the worktree `{}`), not the one this request writes to",
                 p.display(),
                 top.display()
+            ),
+            Denied::GitAdmin(p) => write!(
+                f,
+                "`{}` is in a repository's admin folder (.git), which this request does not write",
+                p.display()
             ),
         }
     }
@@ -209,15 +218,70 @@ impl WriteRoots {
         }
     }
 
-    /// 정규화한 실제 경로 `real` 이 쓰기 범위 안인가 — 쓰기 루트 안이고 그 아래의 다른 체크아웃 안이 아니다.
+    /// 정규화한 실제 경로 `real` 이 쓰기 범위 안인가 — 쓰기 루트 안이고 그 아래의 다른 체크아웃 안이 아니다. 체크아웃 범위면 루트
+    /// 아래의 `.git` 마디 아래도 아니다(코드 실행까지 가는 길 — 훅 · `config`, 관리 폴더를 바꾸는 `.git` 파일).
     pub fn may_write(&self, real: &Path) -> Result<(), Denied> {
         let Some(root) = self.write.deepest(real) else {
             return Err(Denied::Outside(real.to_path_buf()));
         };
+        if self.project_root.is_some()
+            && real
+                .strip_prefix(root)
+                .is_ok_and(|rel| rel.components().any(|c| is_git_admin(c.as_os_str())))
+        {
+            return Err(Denied::GitAdmin(real.to_path_buf()));
+        }
         match self.other_checkout(root, real) {
             Some(top) => Err(Denied::OtherCheckout(real.to_path_buf(), top)),
             None => Ok(()),
         }
+    }
+
+    /// 있는 항목 `at`(정규화한 경로 — 링크 자체이거나 그 실제 대상)을 옮기거나 지워도 되는가: [`Self::may_write`] 에 더해, 체크아웃
+    /// 범위면 폴더 아래에 같은 저장소의 연결 워크트리 꼭대기가 없다 — 그 폴더를 옮기거나 지우면 다른 체크아웃이 함께 간다(V1-38 리뷰 B1).
+    pub(crate) fn may_change(&self, at: &Path) -> Result<(), Denied> {
+        self.may_write(at)?;
+        if self.project_root.is_none() || !fs::symlink_metadata(at).is_ok_and(|m| m.is_dir()) {
+            return Ok(());
+        }
+        match self
+            .linked_tops()
+            .into_iter()
+            .find(|top| top != at && top.starts_with(at))
+        {
+            Some(top) => Err(Denied::OtherCheckout(at.to_path_buf(), top)),
+            None => Ok(()),
+        }
+    }
+
+    /// 프로젝트 저장소의 연결 워크트리 꼭대기(실제 경로). 폴더 전체를 걷지 않고 메인 `.git/worktrees/*/gitdir`(git 이 워크트리마다
+    /// 적는 되돌림 포인터)에서 얻고, 각각을 [`worktree_link`] 의 위조 검사에 다시 지나게 한다 — 메인 체크아웃이 이 프로젝트 루트를
+    /// 담는 것만.
+    fn linked_tops(&self) -> Vec<PathBuf> {
+        let Some(project_root) = self.project_root.as_deref() else {
+            return Vec::new();
+        };
+        let Some(main) = project_root
+            .ancestors()
+            .find(|d| fs::metadata(d.join(".git")).is_ok_and(|m| m.is_dir()))
+        else {
+            return Vec::new();
+        };
+        let Ok(admins) = fs::read_dir(main.join(".git").join("worktrees")) else {
+            return Vec::new();
+        };
+        admins
+            .flatten()
+            .filter_map(|admin| {
+                let pointer = fs::read_to_string(admin.path().join("gitdir")).ok()?;
+                // 상대 경로면 관리 폴더 기준이다(git 2.48 `worktree.useRelativePaths`).
+                let dot_git = admin.path().join(pointer.trim());
+                let top = normalize(dot_git.parent()?).ok()?;
+                let link = worktree_link(&top)?;
+                (link.worktree_top == top && project_root.starts_with(&link.main_top))
+                    .then_some(top)
+            })
+            .collect()
     }
 
     /// 쓰기 루트 자체(폴더 루트는 파일로 쓰거나 바꾸거나 지울 수 없다). 읽기 루트도 루트다.
@@ -265,11 +329,26 @@ impl WriteRoots {
     }
 }
 
+/// 저장소 관리 폴더의 이름인가 — `.git`(대소문자 무시: 대소문자를 가리지 않는 파일 시스템의 `.GIT` 도 같은 폴더다), Windows 가
+/// 끝의 `.` · 공백을 지우는 `.git.`, Windows 의 짧은 이름 `GIT~1`. 웹뷰 적용기의 `insideGit`(apps/desktop/src/lsp/workspace-edit.ts)과
+/// 같은 판정이다.
+pub(crate) fn is_git_admin(name: &std::ffi::OsStr) -> bool {
+    let Some(name) = name.to_str() else {
+        return false;
+    };
+    let lower = name.to_ascii_lowercase();
+    lower.trim_end_matches(['.', ' ']) == ".git"
+        || lower
+            .strip_prefix("git~")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// 거절 이유의 경로를 요청한 글자로(실제 경로가 아니라 — 사람이 보낸 경로로 알린다).
 pub(crate) fn with_requested(d: Denied, requested: &Path) -> Denied {
     match d {
         Denied::OtherCheckout(_, top) => Denied::OtherCheckout(requested.to_path_buf(), top),
         Denied::Outside(_) => Denied::Outside(requested.to_path_buf()),
+        Denied::GitAdmin(_) => Denied::GitAdmin(requested.to_path_buf()),
         other => other,
     }
 }
