@@ -730,7 +730,7 @@ impl Mux {
                     "params": {
                         "streamId": stream_id,
                         "status": "failed",
-                        "error": too_large_error("stream chunk", len),
+                        "error": too_large_error(if chunk { "stream chunk" } else { "stream end" }, len),
                     },
                 });
                 if chunk {
@@ -1961,6 +1961,8 @@ mod tests {
         let end = next_msg(&mut there).await;
         assert_eq!(end["params"]["streamId"], 2);
         assert_eq!(end["params"]["error"]["data"]["reason"], "messageTooLarge");
+        let message = end["params"]["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with("the stream end is"), "{message}");
         assert!(a.has_channel(1));
         // 끝은 그 스트림의 마지막이라 Host 에 취소를 넣지 않는다.
         let nothing = tokio::time::timeout(Duration::from_millis(200), here.recv()).await;
