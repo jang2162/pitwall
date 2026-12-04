@@ -582,7 +582,7 @@ async fn the_checkout_does_not_write_the_repository_admin_folder() {
     let (id, none, wt) = (f.id.as_str(), Value::Null, json!(s(&f.wt)));
     let config = f.main.join(".git").join("config");
     let version = c.version(id, &none, &config).await;
-    let mut calls = vec![
+    let calls = vec![
         (
             "fs.write",
             json!({"projectId": id, "worktree": none, "path": s(&config), "content": text("x"),
@@ -658,8 +658,10 @@ async fn the_checkout_does_not_write_the_repository_admin_folder() {
                    "permanent": true}),
         ),
     ];
+    // 링크를 지나는 경로는 유닉스만 — Windows 에서는 늘어나지 않아 `mut` 이 쓰이지 않는다.
     #[cfg(unix)]
-    {
+    let calls = {
+        let mut calls = calls;
         std::os::unix::fs::symlink(f.main.join(".git"), f.main.join("meta")).unwrap();
         calls.push((
             "fs.write",
@@ -671,7 +673,8 @@ async fn the_checkout_does_not_write_the_repository_admin_folder() {
             json!({"projectId": id, "worktree": none,
                    "path": s(&f.main.join("meta").join("hooks")), "kind": "dir"}),
         ));
-    }
+        calls
+    };
     c.refused(&f, calls).await;
 
     // 서브모듈의 작업 파일은 그 체크아웃의 일부다.
