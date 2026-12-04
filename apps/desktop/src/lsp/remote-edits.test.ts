@@ -28,6 +28,7 @@ import {
   createEditWindow,
   editFs,
   editWindowOf,
+  inCheckout,
   insideCheckout,
   LSP_APPLY_EDIT_TOPIC,
 } from "./edit-window";
@@ -525,6 +526,74 @@ describe("a multi-file edit of another machine's document", () => {
     for (const params of written) expect(params).not.toHaveProperty("reach");
   });
 
+  it("refuses moving or deleting a folder that holds a linked worktree from a main-checkout document and writes nothing", async () => {
+    const fx = await setup();
+    fx.here.handle("project.get", async () => ({ id: "p1", roots: ["/work/demo"] }));
+    fx.here.handle("git.worktrees", async () => ({
+      workTree: "/work/demo",
+      worktrees: [
+        { path: "/work/demo", main: true },
+        { path: NESTED, main: false },
+      ],
+    }));
+    const main = fx.sessions.acquire(MAIN_A, "Rust").document;
+    await settle();
+    const holder = "/work/demo/.worktrees";
+    // 폴더 자체는 메인 체크아웃 안이지만 지우거나 옮기면 그 안의 연결 워크트리가 함께 간다(V1-38 리뷰 B1 — Host 도 같은 판정이다).
+    for (const change of [
+      { kind: "delete" as const, path: holder, recursive: true, ignoreIfNotExists: false },
+      {
+        kind: "rename" as const,
+        from: holder,
+        to: "/work/demo/moved",
+        overwrite: false,
+        ignoreIfExists: false,
+      },
+    ]) {
+      fx.notify.mockClear();
+      fx.here.handle("lsp.codeAction.resolve", async () => ({
+        edit: { changes: [renameTo(MAIN_B, 0, 0, 3), change] },
+        command: null,
+        staleVersion: false,
+      }));
+      await runCodeAction(main, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+      expect(fx.notify).toHaveBeenCalledWith(
+        expect.objectContaining({ level: "error", title: "outsideCheckout", body: holder }),
+      );
+      expect(fx.hereWrites()).toEqual([]);
+      expect([fx.hereDisk.text(MAIN_B), fx.hereDisk.text(NESTED_B)]).toEqual([
+        FILES[MAIN_B],
+        FILES[NESTED_B],
+      ]);
+    }
+  });
+
+  it("takes a lower-case drive letter from the language server as inside a Windows checkout", async () => {
+    const fx = await setup();
+    // 언어 서버가 `file:///c%3A/…` 처럼 소문자 드라이브로 보내면 경로가 `c:` 로 온다 — 루트(`C:`)와 같은 드라이브다.
+    const file = "c:/work/demo/src/b.rs";
+    const disk = fakeDisk("c:/work", { [file]: "old();" });
+    for (const m of ["fs.stat", "fs.read", "fs.write", "fs.create", "fs.rename", "fs.trash"])
+      fx.here.handle(m, async (p) => fsCall(disk, m, p as never));
+    fx.here.handle("project.get", async () => ({ id: "p1", roots: ["C:/work/demo"] }));
+    fx.here.handle("git.worktrees", async () => ({
+      workTree: "C:/work/demo",
+      worktrees: [{ path: "C:/work/demo", main: true }],
+    }));
+    const main = fx.sessions.acquire(MAIN_A, "Rust").document;
+    await settle();
+    fx.here.handle("lsp.codeAction.resolve", async () => ({
+      edit: renameEdit(file),
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(main, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.notify).not.toHaveBeenCalledWith(
+      expect.objectContaining({ title: "outsideCheckout" }),
+    );
+    expect(disk.text(file)).toBe("neo();");
+  });
+
   it("writes nothing when that machine's connection moves to another project — after the choice, or before it and back", async () => {
     const fx = await setup();
     let answer!: (value: unknown) => void;
@@ -667,6 +736,52 @@ describe("a multi-file edit of another machine's document", () => {
     off();
   });
 
+  it("keeps an old lane while a command runs on it — the server's edit request after its document closed and a new lane came still gets an answer", async () => {
+    const fx = await setup();
+    const edits = () => fx.subscribed(LSP_APPLY_EDIT_TOPIC);
+    await settle();
+    const before = edits();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    fx.handle("lsp.command.execute", async (params) => {
+      started();
+      await gate;
+      fx.emit("lsp.applyEdit", {
+        flowId: params["flowId"],
+        requestId: 1,
+        server: "rust-analyzer",
+        label: null,
+        edit: renameEdit(B),
+      });
+      await settle(8);
+      return { staleVersion: false };
+    });
+    fx.handle("lsp.applyEdit.answer", async () => null);
+    const done = fx.win.execute(fx.remote, { command: "x" }, "rust-analyzer");
+    await running;
+    // 명령이 도는 사이 그 길의 마지막 문서가 닫히고, 그 머신이 묶음에 다시 들어와 새 길이 생긴다(둘 다 빈 옛 길을 걷는 때다).
+    fx.off?.();
+    fx.projectId = "r2";
+    const again = fx.sessions.route(MINI)!;
+    const doc = { services: again.services, machine: MINI, path: B } as unknown as LspDocument;
+    const off = editWindowOf(doc)!.register(doc);
+    await settle();
+    // 흐름이 남은 옛 길은 남는다 — 그 명령이 거는 편집 요청을 받아 답한다(걷혔으면 아무도 답하지 않아 서버가 시한까지 기다린다).
+    expect(edits()).toBe(before + 1);
+    release();
+    await done;
+    const answers = fx.sent.filter((s) => s.method === "lsp.applyEdit.answer");
+    expect(answers).toHaveLength(1);
+    // 그 머신 연결이 다른 프로젝트로 옮겼으므로 쓰지 않고 그렇다고 답한다(고른 연결에 묶음 — 위 시험).
+    expect(answers[0]?.params).toMatchObject({ requestId: 1, applied: false });
+    expect(fx.miniDisk.text(B)).toBe(FILES[B]);
+    // 명령이 끝나면 옛 길도 걷힌다.
+    expect(edits()).toBe(before);
+    off();
+  });
+
   it("finds the window from that machine's document services (light bulb · quick fix · completion commands)", async () => {
     const fx = await setup();
     expect(editWindowOf(fx.remote)).toBe(fx.win);
@@ -683,6 +798,19 @@ describe("insideCheckout", () => {
     expect(insideCheckout(WT, `${WT}-other/a.rs`)).toBe(false);
     expect(insideCheckout(WT, `${WT}/../demo/a.rs`)).toBe(false);
     expect(insideCheckout("C:\\w\\t", "C:\\w\\t\\a.rs")).toBe(true);
+    // Windows 드라이브 글자는 대소문자를 가리지 않는다(나머지 마디는 가린다 — Host 가 실제 경로로 다시 본다).
+    expect(insideCheckout("C:\\w\\t", "c:\\w\\t\\a.rs")).toBe(true);
+    expect(insideCheckout("c:/w/t", "C:/w/t/a.rs")).toBe(true);
+    expect(insideCheckout("C:\\w\\t", "D:\\w\\t\\a.rs")).toBe(false);
+  });
+
+  it("counts a moved or deleted folder that holds another checkout as outside", () => {
+    const scope = { root: "/r", others: ["/r/.worktrees/x"] };
+    expect(inCheckout(scope, "/r/.worktrees")).toBe(true);
+    expect(inCheckout(scope, "/r/.worktrees", true)).toBe(false);
+    expect(inCheckout(scope, "/r", true)).toBe(false);
+    expect(inCheckout(scope, "/r/.worktrees/plain", true)).toBe(true);
+    expect(inCheckout(scope, "/r/.worktrees/x/a.rs")).toBe(false);
   });
 });
 

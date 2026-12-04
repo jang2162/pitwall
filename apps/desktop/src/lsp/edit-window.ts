@@ -146,14 +146,21 @@ function changePaths(change: LspFileChange): string[] {
   return change.kind === "rename" ? [change.from, change.to] : [change.path];
 }
 
+/** 편집 하나가 옮기거나 지우는 있는 항목 — 폴더면 그 안의 것이 함께 간다. */
+function changeSources(change: LspFileChange): string[] {
+  return change.kind === "rename" ? [change.from] : change.kind === "delete" ? [change.path] : [];
+}
+
 /** 경로의 머신(머신을 붙인 경로면 그 머신, 아니면 그 길의 머신)과 그 머신의 경로. */
 function machinePath(path: string, machine: string): { machine: string; path: string } {
   return isRemotePath(path) ? unqualify(path) : { machine, path };
 }
 
-/** `path` 가 `root` 아래인가(`..` 마디는 밖으로 본다 — 구분자는 `/` · `\\` 둘 다). */
+/** `path` 가 `root` 아래인가(`..` 마디는 밖으로 본다 — 구분자는 `/` · `\\` 둘 다, Windows 드라이브 글자는 대소문자를 가리지 않는다:
+ *  언어 서버가 `file:///c%3A/…` 처럼 소문자 드라이브로 보내도 루트 `C:\…` 안이다). */
 export function insideCheckout(root: string, path: string): boolean {
-  const norm = (p: string) => p.replace(/\\/g, "/");
+  const norm = (p: string) =>
+    p.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, drive: string) => `${drive.toLowerCase()}:`);
   const r = norm(root).replace(/\/+$/, "");
   const p = norm(path);
   if (p.split("/").includes("..")) return false;
@@ -170,9 +177,13 @@ export interface CheckoutScope {
   readonly others: readonly string[];
 }
 
-/** `path` 가 그 체크아웃 안인가. */
-export function inCheckout(scope: CheckoutScope, path: string): boolean {
-  return insideCheckout(scope.root, path) && !scope.others.some((o) => insideCheckout(o, path));
+/** `path` 가 그 체크아웃 안인가. `moved` 면(옮기거나 지우는 있는 항목) 그 안에 다른 체크아웃도 없어야 한다 — `<메인>/.worktrees` 를
+ *  옮기거나 지우면 그 안의 연결 워크트리가 함께 간다(Host 의 `WriteRoots::may_change` 와 같은 판정, V1-38 리뷰 B1). */
+export function inCheckout(scope: CheckoutScope, path: string, moved = false): boolean {
+  return (
+    insideCheckout(scope.root, path) &&
+    !scope.others.some((o) => insideCheckout(o, path) || (moved && insideCheckout(path, o)))
+  );
 }
 
 /** 문서의 체크아웃(그 문서 머신의 연결로 묻는다 — 흐름마다 한 번). 워크트리 문서면 그 꼭대기, 메인 체크아웃이면 프로젝트의 주
@@ -200,9 +211,9 @@ function checkoutOf(
 /** 체크아웃 밖 경로를 부르지 않는 파일 RPC(다른 머신 문서의 흐름 — `fs.stat` 이 준 실제 경로도 여기서 다시 본다. 부모 폴더의
  *  `fs.stat` 이 체크아웃 안 심볼릭 링크 폴더 아래 새 파일 · 이름 바꾸기 대상을 막는 자리다). */
 function checkoutFs(fs: EditFs, scope: () => Promise<CheckoutScope>): EditFs {
-  const guard = async (...paths: string[]) => {
+  const guard = async (moved: readonly string[], ...paths: string[]) => {
     const at = await scope();
-    const out = paths.find((p) => !inCheckout(at, p));
+    const out = [...moved, ...paths].find((p) => !inCheckout(at, p, moved.includes(p)));
     if (out !== undefined)
       throw new RpcCallError({
         code: ERROR_CODE.PERMISSION_DENIED,
@@ -211,19 +222,19 @@ function checkoutFs(fs: EditFs, scope: () => Promise<CheckoutScope>): EditFs {
   };
   return {
     stat: async (path) => {
-      await guard(path);
+      await guard([], path);
       const s = await fs.stat(path);
-      await guard(s.path);
+      await guard([], s.path);
       return s;
     },
-    read: async (path) => (await guard(path), fs.read(path)),
+    read: async (path) => (await guard([], path), fs.read(path)),
     write: async (path, content, bom, expected) => (
-      await guard(path),
+      await guard([], path),
       fs.write(path, content, bom, expected)
     ),
-    create: async (path) => (await guard(path), fs.create(path)),
-    rename: async (from, to) => (await guard(from, to), fs.rename(from, to)),
-    trash: async (path) => (await guard(path), fs.trash(path)),
+    create: async (path) => (await guard([], path), fs.create(path)),
+    rename: async (from, to) => (await guard([from], to), fs.rename(from, to)),
+    trash: async (path) => (await guard([path]), fs.trash(path)),
     pin: () => checkoutFs(fs.pin?.() ?? fs, scope),
   };
 }
@@ -299,7 +310,11 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
             const message = e instanceof Error ? e.message : String(e);
             return refusedBy("checkout", `cannot tell that document's checkout: ${message}`, []);
           }
-          const outside = changes.flatMap(changePaths).filter((p) => !inCheckout(at, p));
+          const outside = changes.flatMap((change) =>
+            changePaths(change).filter(
+              (p) => !inCheckout(at, p, changeSources(change).includes(p)),
+            ),
+          );
           if (outside.length > 0)
             return refusedBy(
               "checkout",
@@ -385,7 +400,7 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
       : {
           documents: {
             get: (path) => deps.workspace.documents.get(q(path)),
-            save: (path) => deps.workspace.documents.save(q(path)),
+            save: (path, options) => deps.workspace.documents.save(q(path), options),
             changed: (event) =>
               deps.workspace.documents.changed({ ...event, paths: event.paths.map(q) }),
           },

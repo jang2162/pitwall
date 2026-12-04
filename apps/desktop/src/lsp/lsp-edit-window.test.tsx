@@ -65,6 +65,8 @@ const host = vi.hoisted(() => ({
   opened: [] as string[],
   /** 시험용 디스크(`fs.*`). */
   disk: undefined as unknown as ReturnType<typeof import("./edit-testing").fakeDisk>,
+  /** 받은 쓰기 요청(`fs.write` 등 — 메서드와 인자 그대로). */
+  writes: [] as { method: string; params: Record<string, unknown> }[],
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -123,6 +125,8 @@ vi.mock("../tauri-transport", async () => {
             expectedVersion?: string | null;
           };
           const fs = host.disk.fs;
+          if (/^fs\.(write|create|rename|trash)$/.test(m.method))
+            host.writes.push({ method: m.method, params: m.params as Record<string, unknown> });
           const run = {
             "fs.stat": () => fs.stat(p.path),
             "fs.read": () => fs.read(p.path),
@@ -331,6 +335,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?window=project&project=p1");
   host.files = new Map();
   host.disk = fakeDisk(ROOT, { [MAIN]: MAIN_TEXT, [LIB]: LIB_TEXT });
+  host.writes = [];
   host.settings = {};
   host.subscribers = [];
   host.syntax = undefined;
@@ -511,6 +516,14 @@ it("renames with ⇧F6 through the inline input, the preview and the disk, and u
   await until(() => host.disk.text(LIB) === LIB_TEXT);
   expect(host.disk.text(MAIN)).toBe(MAIN_TEXT);
   expect(view().state.doc.toString()).toBe(MAIN_TEXT);
+  // 언어 서버 편집의 쓰기는 모두 체크아웃 범위다(V1-38 리뷰 F3): 닫힌 파일은 범위를 밝히지 않고, 열린 문서의 저장(적용 · 되돌리기)은
+  // `reach: "checkout"` 이다 — 사람의 저장(`project`)으로 넓히지 않는다.
+  const byPath = (path: string) =>
+    host.writes.filter((w) => w.method === "fs.write" && w.params["path"] === path);
+  expect(byPath(MAIN)).toHaveLength(2);
+  for (const w of byPath(MAIN)) expect(w.params["reach"]).toBe("checkout");
+  expect(byPath(LIB).length).toBeGreaterThan(0);
+  for (const w of byPath(LIB)) expect(w.params).not.toHaveProperty("reach");
 });
 
 it("cancels the rename input on Esc with the press marked handled, so the cursors stay (M4-14)", async () => {

@@ -827,7 +827,9 @@ export class EditApplier {
             bom: live.bom,
           };
           saving.push(
-            workspace.documents.save(at).then(
+            // 언어 서버가 고친 열린 문서의 저장은 체크아웃 범위로 나간다(`reach: "checkout"`) — Host 가 그 문서 체크아웃의 실제
+            // 경로로 다시 본다(사람의 ⌘S · 자동 저장은 프로젝트 범위, V1-38 리뷰 F3).
+            workspace.documents.save(at, { reach: "checkout" }).then(
               (saved) => {
                 const doc = textDoc(workspace, at);
                 if (saved.kind !== "saved" || !doc?.version) {
@@ -994,7 +996,7 @@ export class EditApplier {
                 break;
               }
               const before = doc.live.applyChanges(entry.doc.inverse, undo);
-              const saved = await workspace.documents.save(entry.path);
+              const saved = await workspace.documents.save(entry.path, { reach: "checkout" });
               if (saved.kind === "saved") {
                 reverted.push(entry.path);
                 break;

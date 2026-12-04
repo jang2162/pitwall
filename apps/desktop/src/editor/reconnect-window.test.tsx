@@ -901,6 +901,10 @@ it("saves a document over one chunk to the remote machine in chunks, and this ma
   await vi.waitFor(() => expect(callsOf(MINI, "fs.writeCommit")).toHaveLength(1));
   expect(callsOf(MINI, "fs.writeChunk").length).toBeGreaterThan(1);
   expect(callsOf(MINI, "fs.writeChunk").every((c) => c.params.path === FILE)).toBe(true);
+  // 사람의 저장은 조각으로 가도 프로젝트 범위다(`reach: "project"`, V1-38 리뷰 F1) — 빠지면 Host 가 체크아웃 범위로 좁혀 다른 체크아웃의
+  // 파일(메인 트리에서 연 `.worktrees/x` 아래 등)을 거절한다.
+  for (const c of [...callsOf(MINI, "fs.writeChunk"), ...callsOf(MINI, "fs.writeCommit")])
+    expect(c.params.reach).toBe("project");
   expect(writes(MINI)).toHaveLength(0);
   expect(fake.files.get(MINI)!.get(FILE)!.text.length).toBe(size);
   expect(fake.uploads.size).toBe(0);

@@ -50,6 +50,7 @@ import {
   type FsReadParams,
   type FsStat,
   type FsWriteParams,
+  type FsWriteReach,
   type FsWritten,
   type Judgment,
 } from "@pitwall/rpc-client";
@@ -136,10 +137,11 @@ export interface DocumentSource {
     params: Pick<FsReadParams, "path" | "offset" | "length">,
     worktree: string | undefined,
   ): Promise<FsRead>;
-  /** 없으면 문서를 저장할 수 없다(늘 `failed`). */
+  /** 없으면 문서를 저장할 수 없다(늘 `failed`). `reach` 는 저장의 쓰기 범위다(`DocumentSaveOptions`). */
   write?(
     params: Pick<FsWriteParams, "path" | "content" | "bom" | "expectedVersion">,
     worktree: string | undefined,
+    reach?: FsWriteReach,
   ): Promise<FsWritten>;
   /** 언어. 없으면 늘 플레인 텍스트다. */
   detect?(path: string, head: string, worktree: string | undefined): Promise<string | null>;
@@ -175,6 +177,12 @@ interface DocumentsState {
 /** 문서가 어느 머신의 것인지 고르는 조건(`disconnect`). `worktree` 는 문서를 처음 잡은 탭의 워크트리다. */
 export type DocumentMatch = (path: string, worktree: string | undefined) => boolean;
 
+/** 저장의 출처(19-v1-plan V1-38). `reach` 가 없으면 사람의 저장이다 — 창은 프로젝트 범위(`reach: "project"`)로 쓴다. 언어 서버가 고친
+ *  열린 문서의 저장(`lsp/workspace-edit.ts`)은 `"checkout"` 을 넘겨 Host 가 그 문서 체크아웃의 실제 경로로 다시 보게 한다. */
+export interface DocumentSaveOptions {
+  readonly reach?: FsWriteReach;
+}
+
 /** `DocumentStore.acquire` 가 돌려주는 놓기 함수. `path` 는 지금 잡고 있는 문서의 경로다 — `move` 로 옮기면 따라 바뀐다. */
 export type DocumentHold = (() => void) & { readonly path: string };
 
@@ -187,7 +195,7 @@ export interface DocumentStore {
   /** 미저장 편집이 있는 문서의 경로. */
   unsaved(): string[];
   /** 저장한다(`⌘S`). 같은 문서의 저장이 이미 돌고 있으면 그것이 끝난 뒤에 다시 본다. */
-  save(path: string): Promise<SaveOutcome>;
+  save(path: string, options?: DocumentSaveOptions): Promise<SaveOutcome>;
   /** 배너 [디스크 것 받기]: 미저장 편집을 버리고 디스크의 내용으로 바꾼다(undo 로 되돌릴 수 있다). */
   takeDisk(path: string): Promise<void>;
   /** 배너 [내 것 유지] · 닫기: 편집을 남기고 배너를 걷는다. 다음 저장이 지금 디스크를 덮는다(지워졌으면 다시 만든다). */
@@ -505,7 +513,7 @@ export function createDocumentStore(source: DocumentSource): DocumentStore {
       });
   }
 
-  async function save(path: string): Promise<SaveOutcome> {
+  async function save(path: string, options?: DocumentSaveOptions): Promise<SaveOutcome> {
     const doc = text(path);
     if (!doc) return { kind: "unchanged" };
     // 끊긴 머신에는 쓰지 않는다 — 창의 다른 연결(활성 체크아웃 · 이 머신)로 돌려 보내지도 않는다.
@@ -531,6 +539,7 @@ export function createDocumentStore(source: DocumentSource): DocumentStore {
           expectedVersion,
         },
         worktrees.get(path),
+        options?.reach,
       );
       live.markClean(snapshot);
       patch(path, live, {
@@ -676,7 +685,7 @@ export function createDocumentStore(source: DocumentSource): DocumentStore {
         if (covers(path, doc) && state.status === "text" && state.disk.kind !== "deleted")
           patch(doc, state.live, { disk: { kind: "deleted" } });
     },
-    save: (path) => queue(path, () => save(path)),
+    save: (path, options) => queue(path, () => save(path, options)),
     takeDisk: (path) =>
       queue(path, async () => {
         const doc = text(path);
