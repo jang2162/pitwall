@@ -318,6 +318,7 @@ mcp-clients-approval-cli = These commands will run (no shell):
 mcp-clients-approval-cwd = in { $cwd }
 mcp-clients-approval-file = This change will be written:
 mcp-clients-approval-created = The file is created.
+mcp-clients-approval-codex-trust = Codex reads a project's settings only after you trust that project in Codex.
 mcp-clients-approval-committable = This file is in the project folder and may be committed to the repository.
 # $dir: the backup folder
 mcp-clients-approval-backup = The original is copied to { $dir } first.

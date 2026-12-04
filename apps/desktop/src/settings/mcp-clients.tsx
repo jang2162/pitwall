@@ -253,7 +253,13 @@ function Approval({
   onReplace(): void;
   onCancel(): void;
 }) {
-  const { plan, error, busy, stale } = pending;
+  const { plan, error, busy, stale, params } = pending;
+  // Codex 는 신뢰한 프로젝트의 `.codex/config.toml` 만 읽는다(05 「클라이언트 자동 등록」).
+  const codexTrust = params.client === "codex" && params.scope === "project" && (
+    <span data-codex-trust="" className={NOTE}>
+      {C.approvalCodexTrust}
+    </span>
+  );
   const cancel = (
     <button type="button" data-action="cancel" className={BUTTON} onClick={onCancel}>
       {C.cancel}
@@ -271,6 +277,7 @@ function Approval({
           {C.stale}
         </span>
       )}
+      {codexTrust}
       {plan?.kind === "ready" && (
         <>
           <span className="font-semibold">{C.approvalTitle}</span>

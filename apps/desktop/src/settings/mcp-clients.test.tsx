@@ -479,3 +479,34 @@ it("a global file reached through a link shows the real path that is written", a
   const en = mcpStrings(bundledTranslator("en")).settings.clients;
   expect(en.entry.linked("x")).not.toBe(C.entry.linked("x"));
 });
+
+it("a codex project registration says codex reads it only in a trusted project", async () => {
+  host.views.p1!.targets.push(
+    target({ client: "codex", scope: "project", configPath: "/work/alpha/.codex/config.toml" }),
+  );
+  await mount();
+  const picker = document
+    .querySelector<HTMLElement>('[data-setting="project"]')!
+    .querySelector("select")!;
+  await act(async () => {
+    picker.selectedIndex = [...picker.options].findIndex((o) => o.value === "p1");
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await vi.waitFor(() => expect(line("codex-project")).toBeTruthy());
+  host.plans = [{ ...filePlan, committable: true }];
+  await click(button(line("codex-project"), "register"));
+  expect(approval("codex-project")!.querySelector("[data-codex-trust]")!.textContent).toBe(
+    C.approvalCodexTrust,
+  );
+  expect(C.approvalCodexTrust).toBe(
+    "Codex 는 그 프로젝트를 Codex 에서 신뢰해야 프로젝트 설정을 읽는다.",
+  );
+  expect(mcpStrings(bundledTranslator("en")).settings.clients.approvalCodexTrust).toBe(
+    "Codex reads a project's settings only after you trust that project in Codex.",
+  );
+  // 다른 클라이언트의 프로젝트 등록에는 없다.
+  await click(button(approval("codex-project")!, "cancel"));
+  host.plans = [filePlan];
+  await click(button(line("claudeCode-project"), "register"));
+  expect(approval("claudeCode-project")!.querySelector("[data-codex-trust]")).toBeNull();
+});

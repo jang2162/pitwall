@@ -260,6 +260,7 @@ export function mcpStrings(t: Translate) {
         approvalCwd: (cwd: string) => t("mcp-clients-approval-cwd", { cwd }),
         approvalFile: t("mcp-clients-approval-file"),
         approvalCreated: t("mcp-clients-approval-created"),
+        approvalCodexTrust: t("mcp-clients-approval-codex-trust"),
         approvalVia: (link: string, path: string) => t("mcp-clients-approval-via", { link, path }),
         approvalCommittable: t("mcp-clients-approval-committable"),
         approvalBackup: (dir: string) => t("mcp-clients-approval-backup", { dir }),

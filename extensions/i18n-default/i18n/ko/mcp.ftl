@@ -295,6 +295,7 @@ mcp-clients-approval-cli = 다음 명령을 실행한다(셸 없이):
 mcp-clients-approval-cwd = 위치 { $cwd }
 mcp-clients-approval-file = 다음 변경을 쓴다:
 mcp-clients-approval-created = 파일을 새로 만든다.
+mcp-clients-approval-codex-trust = Codex 는 그 프로젝트를 Codex 에서 신뢰해야 프로젝트 설정을 읽는다.
 mcp-clients-approval-committable = 프로젝트 폴더의 파일이라 저장소에 커밋될 수 있다.
 # $dir: 백업 폴더
 mcp-clients-approval-backup = 쓰기 전에 원본을 { $dir } 에 복사한다.
