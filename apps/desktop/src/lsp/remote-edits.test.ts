@@ -39,6 +39,8 @@ const A = `${WT}/src/a.rs`;
 const B = `${WT}/src/b.rs`;
 /** 그 머신의 메인 체크아웃 파일 — Host 의 루트(프로젝트 루트 + 워크트리)에는 들지만 그 문서의 체크아웃 밖이다. */
 const MAIN_B = "/work/demo/src/b.rs";
+/** 체크아웃 안의 심볼릭 링크 — 실제 경로는 `MAIN_B`. */
+const LINK = `${WT}/src/link.rs`;
 const FILES = { [A]: "fn old() {}", [B]: "old();", [MAIN_B]: "old();" };
 const CAP = { server: "rust-analyzer", options: true, optionsTruncated: false };
 const settle = async (n = 4) => {
@@ -108,6 +110,9 @@ async function setup() {
     ({
       call: async (method: string, params: Record<string, unknown>) => {
         sent.push({ conn, method, params });
+        // 체크아웃 안의 심볼릭 링크가 그 머신의 메인 체크아웃 파일로 풀린다(실제 경로가 밖).
+        if (method === "fs.stat" && params["path"] === LINK)
+          return { ...(await miniDisk.fs.stat(MAIN_B)), path: MAIN_B };
         if (method.startsWith("fs.")) return fsCall(miniDisk, method, params as never);
         const doc = method.match(/^lsp\.document\.(open|change|save|close|capabilities)$/)?.[1];
         if (doc)
@@ -342,6 +347,21 @@ describe("a multi-file edit of another machine's document", () => {
       expect.objectContaining({ level: "error", title: "outsideCheckout", body: MAIN_B }),
     );
     expect(fx.writes("mini-1")).toEqual([]);
+    expect([fx.miniDisk.text(B), fx.miniDisk.text(MAIN_B)]).toEqual([FILES[B], FILES[MAIN_B]]);
+    expect(fx.hereWrites()).toEqual([]);
+  });
+
+  it("refuses a file whose real path leads outside the checkout and writes nothing", async () => {
+    const fx = await setup();
+    fx.handle("lsp.codeAction.resolve", async () => ({
+      edit: renameEdit(B, LINK),
+      command: null,
+      staleVersion: false,
+    }));
+    await runCodeAction(fx.remote, fx.win, { title: "fix", raw: {} } as never, "rust-analyzer");
+    expect(fx.notify).toHaveBeenCalledWith(expect.objectContaining({ level: "error" }));
+    expect(fx.writes("mini-1")).toEqual([]);
+    expect(fx.sent.some((s) => s.method === "fs.read" && s.params["path"] === MAIN_B)).toBe(false);
     expect([fx.miniDisk.text(B), fx.miniDisk.text(MAIN_B)]).toEqual([FILES[B], FILES[MAIN_B]]);
     expect(fx.hereWrites()).toEqual([]);
   });
