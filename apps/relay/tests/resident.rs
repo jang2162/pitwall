@@ -213,6 +213,20 @@ fn place_version(home: &Path, version: &str) -> PathBuf {
     path
 }
 
+/// 시험이 띄운 데몬 — 시험이 실패해 풀려도 끈다(상주 데몬은 스스로 끝나지 않는다).
+struct Daemon(std::process::Child);
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        if self.0.try_wait().ok().flatten().is_none() {
+            unsafe {
+                libc::kill(self.0.id() as libc::pid_t, libc::SIGTERM);
+            }
+            let _ = self.0.wait();
+        }
+    }
+}
+
 fn versioned(home: &Path, binary: &Path, version: &str, args: &[&str]) -> Command {
     let mut command = Command::new(binary);
     command
@@ -257,10 +271,10 @@ fn an_upgrade_moves_the_entry_point_and_leaves_the_unit_alone() {
     );
     let calls_after_on = calls(home);
 
-    let mut daemon = versioned(home, &new, "2.0.0", &["daemon"]).spawn().unwrap();
+    let mut daemon = Daemon(versioned(home, &new, "2.0.0", &["daemon"]).spawn().unwrap());
     let started = Instant::now();
     loop {
-        if let Some(status) = daemon.try_wait().unwrap() {
+        if let Some(status) = daemon.0.try_wait().unwrap() {
             panic!("the 2.0.0 daemon ended before serving: {status:?}");
         }
         if versioned(home, &new, "2.0.0", &["status", "--json"])
@@ -297,13 +311,8 @@ fn an_upgrade_moves_the_entry_point_and_leaves_the_unit_alone() {
         std::thread::sleep(Duration::from_millis(100));
     };
     assert!(plain_ended.success(), "{plain_ended:?}");
-    let ended = daemon.try_wait().unwrap();
-    if ended.is_none() {
-        unsafe {
-            libc::kill(daemon.id() as libc::pid_t, libc::SIGTERM);
-        }
-        let _ = daemon.wait();
-    }
+    let ended = daemon.0.try_wait().unwrap();
+    drop(daemon);
 
     assert_eq!(unit_now, unit, "the unit file changed on upgrade");
     assert_eq!(entry_now, std::fs::canonicalize(&new).unwrap());
