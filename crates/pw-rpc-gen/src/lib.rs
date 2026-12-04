@@ -152,7 +152,8 @@ fn register_protocol(types: &mut Types) {
         .register_mut::<SubscribeParams>()
         .register_mut::<Subscribed>()
         .register_mut::<UnsubscribeParams>()
-        .register_mut::<EventMessage>();
+        .register_mut::<EventMessage>()
+        .register_mut::<EventsDropped>();
 }
 
 struct MethodTypes {

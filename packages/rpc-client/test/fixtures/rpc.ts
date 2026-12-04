@@ -53,6 +53,7 @@ export const PROTOCOL = {
 	EVENTS_SUBSCRIBE: "events.subscribe",
 	EVENTS_UNSUBSCRIBE: "events.unsubscribe",
 	EVENTS_EVENT: "events.event",
+	EVENTS_DROPPED: "events.dropped",
 } as const;
 
 /** 오류 코드. 애플리케이션 코드는 -32768..=-32000 밖에서 고른다. */
@@ -107,6 +108,19 @@ export type EventMeta = {
 	/**  `<module>.<event>`(`fs.changed`). 구독의 `topics` 와 정확히 일치해야 한다. */
 	name: string,
 	roles: Role[],
+};
+
+/**  [`EVENTS_DROPPED`] 의 params: 그 구독의 이벤트 하나를 버렸다. 받는 쪽은 그 토픽의 상태를 다시 읽는다. */
+export type EventsDropped = {
+	subscriptionId: number,
+	/**  버린 이벤트의 토픽(알 수 없으면 `null`). */
+	topic: string | null,
+	/**  까닭. 지금은 `messageTooLarge` 뿐이다. */
+	reason: string,
+	/**  버린 메시지의 링크 틀 바이트. */
+	bytes: number,
+	/**  링크 틀 상한. */
+	limit: number,
 };
 
 /**

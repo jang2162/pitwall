@@ -67,6 +67,13 @@ pw_rpc::rpc_method! {
         tier: Read,
     }
 
+    /// 처음에 `bytes` 글자의 청크 하나, 그 뒤로 짧은 청크를 끝없이(취소될 때까지).
+    TestBigTicks: "test.bigTicks" {
+        params: Big,
+        stream: String,
+        tier: Read,
+    }
+
     /// owner 만 부르는 쓰기.
     TestWrite: "test.write" {
         params: Text,
@@ -98,6 +105,7 @@ impl RelayHost {
     fn new(id: &str) -> Arc<Self> {
         let drops = Arc::new(Drops::default());
         let ticks_drops = Arc::clone(&drops);
+        let big_drops = Arc::clone(&drops);
         let inner = LocalHost::builder(id)
             .methods(move |router| {
                 router
@@ -106,6 +114,19 @@ impl RelayHost {
                         Ok("x".repeat(p.bytes as usize))
                     })
                     .unary(TestWrite, |_ctx, p: Text| async move { Ok(p) })
+                    .stream(TestBigTicks, {
+                        move |_ctx, p: Big, sink| {
+                            let guard = DropGuard(Arc::clone(&big_drops));
+                            async move {
+                                let _guard = guard;
+                                sink.send("x".repeat(p.bytes as usize)).await?;
+                                loop {
+                                    sink.send("tick".to_owned()).await?;
+                                    tokio::time::sleep(Duration::from_millis(5)).await;
+                                }
+                            }
+                        }
+                    })
                     .stream(TestTicks, move |_ctx, p: Ticks, sink| {
                         let guard = DropGuard(Arc::clone(&ticks_drops));
                         async move {
@@ -896,6 +917,56 @@ async fn a_response_past_the_frame_limit_fails_only_that_request() {
     );
     assert_eq!(fx.relay_host.connects(), 2, "the channel was reopened");
     assert_eq!(fx.remote.link().unwrap().channel_count(), 2);
+}
+
+/// 19-v1-plan V1-17: Host 가 낸 스트림 청크 하나가 틀 상한을 넘으면 그 스트림만 `messageTooLarge` 로 끝나고 Host 쪽 스트림은
+/// 취소된다 — 같은 채널(같은 연결)의 다른 요청은 그대로 돌고 채널을 다시 열지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stream_chunk_past_the_frame_limit_fails_only_that_stream() {
+    let fx = fixture(Setup::default());
+    fx.attach().await;
+    let mut client = Client::open(&*fx.remote, Caller::new(Role::Owner)).await;
+    let bytes = u32::try_from(pw_wire::MAX_BODY_BYTES).unwrap();
+    let opened = client
+        .call(1, "test.bigTicks", json!({ "bytes": bytes }))
+        .await
+        .unwrap();
+    let stream_id = opened["streamId"].as_u64().unwrap();
+    client.notify(
+        "stream.credit",
+        json!({"streamId": stream_id, "credit": 64}),
+    );
+    let end = loop {
+        let frame = client.next().await.expect("connection closed");
+        if frame["params"]["streamId"] != json!(stream_id) {
+            continue;
+        }
+        match frame["method"].as_str() {
+            Some("stream.end") => break frame,
+            Some("stream.chunk") => panic!("a chunk of the failed stream came through"),
+            _ => {}
+        }
+    };
+    assert_eq!(end["params"]["status"], "failed", "{end}");
+    assert_eq!(end["params"]["error"]["data"]["reason"], "messageTooLarge");
+    assert_eq!(
+        client
+            .call(2, "test.echo", json!({"text": "after"}))
+            .await
+            .unwrap()["text"],
+        "after"
+    );
+    // Host 쪽 스트림은 취소되어 버려진다(끝없이 청크를 내지 않는다).
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while fx.relay_host.drops() == 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the host stream kept running"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(fx.relay_host.connects(), 1, "the channel was reopened");
+    assert_eq!(fx.remote.link().unwrap().channel_count(), 1);
 }
 
 /// Desktop 이 보내는 요청 하나가 틀 상한을 넘으면 Relay 로 보내지 않고 이쪽에서 그 요청만 오류로 답한다 — 채널은 그대로다.

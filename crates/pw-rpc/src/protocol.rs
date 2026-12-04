@@ -30,8 +30,12 @@ pub const EVENTS_UNSUBSCRIBE: &str = "events.unsubscribe";
 /// 서버 → 클라이언트. 구독에 맞는 이벤트 하나.
 pub const EVENTS_EVENT: &str = "events.event";
 
+/// 서버 → 클라이언트. 구독에 맞는 이벤트 하나를 보내지 못하고 버렸다(링크 틀 상한을 넘는 이벤트 — 19-v1-plan V1-17).
+/// params 는 [`EventsDropped`].
+pub const EVENTS_DROPPED: &str = "events.dropped";
+
 /// 위 이름 전부(상수 이름, 값). 생성기가 TS 상수로 내보낸다 — 이름을 더하면 여기에도 더한다.
-pub const NAMES: [(&str, &str); 8] = [
+pub const NAMES: [(&str, &str); 9] = [
     ("REQUEST_CANCEL", REQUEST_CANCEL),
     ("STREAM_CREDIT", STREAM_CREDIT),
     ("STREAM_CANCEL", STREAM_CANCEL),
@@ -40,6 +44,7 @@ pub const NAMES: [(&str, &str); 8] = [
     ("EVENTS_SUBSCRIBE", EVENTS_SUBSCRIBE),
     ("EVENTS_UNSUBSCRIBE", EVENTS_UNSUBSCRIBE),
     ("EVENTS_EVENT", EVENTS_EVENT),
+    ("EVENTS_DROPPED", EVENTS_DROPPED),
 ];
 
 /// 세션 안의 일련번호(1부터). TS 로는 `number` 다([`JsNumber`]).
@@ -130,6 +135,24 @@ pub struct Subscribed {
 pub struct UnsubscribeParams {
     #[specta(type = JsNumber)]
     pub subscription_id: SubscriptionId,
+}
+
+/// [`EVENTS_DROPPED`] 의 params: 그 구독의 이벤트 하나를 버렸다. 받는 쪽은 그 토픽의 상태를 다시 읽는다.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EventsDropped {
+    #[specta(type = JsNumber)]
+    pub subscription_id: SubscriptionId,
+    /// 버린 이벤트의 토픽(알 수 없으면 `null`).
+    pub topic: Option<String>,
+    /// 까닭. 지금은 `messageTooLarge` 뿐이다.
+    pub reason: String,
+    /// 버린 메시지의 링크 틀 바이트.
+    #[specta(type = JsNumber)]
+    pub bytes: u64,
+    /// 링크 틀 상한.
+    #[specta(type = JsNumber)]
+    pub limit: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]

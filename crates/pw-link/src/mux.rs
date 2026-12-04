@@ -14,8 +14,10 @@
 //! - **보내기 버퍼 상한**: 창이 없어 못 보낸 틀이 채널마다 [`LinkLimits::send_buffer`] 를 넘으면 그 채널을 닫는다(빈 버퍼에는 틀
 //!   하나를 크기와 무관하게 받는다 — 큰 응답 하나로 채널이 닫히지 않게). 닫힌 채널은 Host 쪽에서 그 연결이 닫힌다(진행 중 요청 ·
 //!   스트림 취소 · 구독 걷기 — `pw_core::host` 의 계약).
-//! - **틀 상한을 넘는 메시지**(`pw-wire` 64 MiB): 요청 · 응답이면 채널을 닫지 않고 그 요청만 오류로 끝낸다([`Mux::send_msg`] —
-//!   큰 응답 하나가 그 머신의 연결 전체를 끊지 않게). id 없는 메시지는 그 채널을 닫는다.
+//! - **틀 상한을 넘는 메시지**(`pw-wire` 64 MiB): 채널을 닫지 않는다([`Mux::send_msg`] — 큰 메시지 하나가 그 머신의 연결 전체를
+//!   끊지 않게). 요청 · 응답이면 그 요청만 오류로 끝내고, 스트림 청크면 그 스트림만 오류로 끝내고(19-v1-plan V1-17), 이벤트면 버리고
+//!   그 구독에 `events.dropped` 를 보낸다. 받는 쪽의 판정(상한을 넘는 틀은 링크를 끊는다)은 그대로다 — 보낼 쪽은 실제로 쓸 인코딩된
+//!   틀의 길이로 판정하고, 대신 보내는 틀은 작게 고정이라 길이를 속여 양쪽의 판정이 어긋나는 길이 없다.
 //! - **보낼 쪽 메모리 상한은 둘이다**: 창이 없어 쌓인 채널 메시지의 합(`send_used` ≤ [`LinkLimits::send_budget`] — 넘긴 메시지의
 //!   채널만 닫는다)과, 이어 붙을 수 있는 링크에서 보냈지만 `ack` 받지 못한 다시 보낼 줄(`replay_bytes` ≤
 //!   [`LinkLimits::send_budget`] — 넘으면 링크를 끊는다). 따로 세므로 링크 하나의 보낼 쪽 메모리는 그 둘의 합(기본 512 MiB)까지다.
@@ -36,7 +38,7 @@
 //!   - 일부러 닫으면(이쪽이 닫음 · 규칙 위반 · 페어링 변경) 상대에게 `bye` 를 보내 상대가 시한 동안 기다리지 않게 한다. 틀 오류 ·
 //!     규칙 위반은 멈추지 않고 닫는다.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -51,6 +53,24 @@ use serde_json::value::RawValue;
 use crate::frame::{
     CONTROL, FrameError, Framed, FramedRead, FramedWrite, Kind, LinkFrame, RawFrame,
 };
+
+use pw_rpc::protocol::{EVENTS_DROPPED, EVENTS_EVENT, STREAM_CANCEL, STREAM_CHUNK, STREAM_END};
+
+/// `events.dropped` 에 되돌려 싣는 토픽의 상한(바이트). 넘으면 `null` — 대신 보내는 틀이 작게 머물게.
+const MAX_TOPIC_ECHO: usize = 256;
+
+/// 틀 상한을 넘는 메시지의 오류(`INTERNAL_ERROR`, `data.reason = "messageTooLarge"` — 18-m7-plan 7.1 B1, 19-v1-plan V1-17).
+/// 원문 · 경로를 싣지 않는다 — 바이트 수 · 상한만.
+fn too_large_error(what: &str, len: usize) -> Value {
+    json!({
+        "code": pw_rpc::code::INTERNAL_ERROR,
+        "message": format!(
+            "the {what} is {len} bytes, over the {} byte link frame limit",
+            pw_wire::MAX_BODY_BYTES
+        ),
+        "data": { "reason": "messageTooLarge", "bytes": len, "limit": pw_wire::MAX_BODY_BYTES },
+    })
+}
 
 /// 링크의 상한 · 시한. 값은 출발값이다(18-m7-plan M7-03 ④).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +184,9 @@ struct Chan {
     /// 맨 앞 틀을 보내려고 `want` 를 보냈다.
     wanted: bool,
     cancel: CancellationToken,
+    /// 틀 상한을 넘는 청크로 이쪽이 끝낸 스트림(19-v1-plan V1-17). 그 스트림의 뒤 청크 · 끝은 상대에 보내지 않고 버린다 — 끝은
+    /// 버리며 줄에서도 뺀다.
+    failed_streams: HashSet<u64>,
 }
 
 /// 채널을 열지 못한 까닭.
@@ -590,6 +613,7 @@ impl Mux {
                 grant: self.shared.limits.window,
                 wanted: false,
                 cancel: cancel.clone(),
+                failed_streams: HashSet::new(),
             },
         );
         Ok((
@@ -629,6 +653,9 @@ impl Mux {
     /// 채널에 메시지 하나를 보낸다. 채널이 없으면 버린다. 보내기 버퍼가 상한을 넘으면 그 채널을 닫고 거짓. 틀 상한을 넘는
     /// 메시지는 [`Self::too_large`] 를 본다.
     pub(crate) fn send_msg(&self, channel: u32, body: Value) -> bool {
+        if self.of_a_failed_stream(channel, &body) {
+            return true;
+        }
         let frame = LinkFrame::new(channel, Kind::Msg, body);
         let bytes = frame.encode();
         if bytes.len() > pw_wire::MAX_BODY_BYTES {
@@ -639,28 +666,17 @@ impl Mux {
 
     /// 틀 상한을 넘는 메시지(18-m7-plan 7.1 B1): 채널(= Host 연결 하나 — 그 머신의 파일 · git · 터미널이 함께 쓴다)을 닫지 않고 그
     /// 요청만 오류(`INTERNAL_ERROR`, `data.reason = "messageTooLarge"`)로 끝낸다. 응답이면 같은 id 의 오류 응답을 대신 보내고, 요청이면
-    /// 상대에 보내지 않고 이쪽 받는 쪽에 오류 응답을 넣는다. id 없는 메시지(알림 · 스트림 청크 · 이벤트)는 받을 쪽이 끝을 알 길이
-    /// 없어 예전처럼 채널을 닫는다.
+    /// 상대에 보내지 않고 이쪽 받는 쪽에 오류 응답을 넣는다. id 없는 메시지는 [`Self::too_large_without_id`].
     fn too_large(&self, channel: u32, body: &Value, len: usize) -> bool {
         let id = body.get("id").filter(|id| !id.is_null());
         let request = body.get("method").is_some();
         let Some(id) = id else {
-            tracing::debug!(target: "pw_link", channel, len, "a message without an id is larger than the frame limit; closing the channel");
-            self.close_channel(channel, "message larger than the frame limit");
-            return false;
+            return self.too_large_without_id(channel, body, len);
         };
         let error = json!({
             "jsonrpc": "2.0",
             "id": id,
-            "error": {
-                "code": pw_rpc::code::INTERNAL_ERROR,
-                "message": format!(
-                    "the {} is {len} bytes, over the {} byte link frame limit",
-                    if request { "request" } else { "response" },
-                    pw_wire::MAX_BODY_BYTES
-                ),
-                "data": { "reason": "messageTooLarge", "bytes": len, "limit": pw_wire::MAX_BODY_BYTES },
-            },
+            "error": too_large_error(if request { "request" } else { "response" }, len),
         });
         tracing::debug!(target: "pw_link", channel, len, request, "a message is larger than the frame limit; answering it with an error");
         if request {
@@ -668,6 +684,122 @@ impl Mux {
         }
         let bytes = LinkFrame::new(channel, Kind::Msg, error).encode();
         matches!(self.queue_msg(channel, bytes, false), Queued::Sent)
+    }
+
+    /// 틀 상한을 넘는 id 없는 메시지(19-v1-plan V1-17 · G15) — 채널을 닫지 않는다:
+    ///
+    /// - `stream.chunk`: 그 스트림만 끝낸다 — 상대에게 같은 `streamId` 의 `stream.end`(`failed`, `messageTooLarge`)를 보내고, 이쪽
+    ///   받는 쪽(Relay 면 Host 연결)에 `stream.cancel` 을 넣어 그 스트림을 멈추게 하고, 그 스트림의 뒤 청크 · 끝은 버린다
+    ///   (`Chan::failed_streams`). `stream.end` 자체가 넘으면(큰 오류) 같은 꼴의 작은 끝으로 바꾼다.
+    /// - `events.event`: 그 이벤트를 버리고 같은 구독에 `events.dropped` 를 보낸다(받는 쪽이 그 토픽을 다시 읽게).
+    /// - 그 밖의 알림: 받을 곳이 없어 버리고 기록만 한다.
+    ///
+    /// 스트림 id · 구독 id 를 읽지 못하면(이쪽 Host 의 버그) 예전처럼 채널을 닫는다. 대신 보내는 틀은 모두 수백 바이트로 고정이다 —
+    /// 원문의 큰 필드를 싣지 않는다(토픽은 [`MAX_TOPIC_ECHO`] 바이트까지만).
+    ///
+    /// 보내는 쪽에서 상한 아래로 잘라 보내는 길은 고르지 않았다: 청크 하나의 뜻(JSON 값 하나)이 잘리면 받는 쪽이 이을 규칙이 없고,
+    /// 핸들러마다 조각 크기를 맞추라는 계약은 어긴 핸들러 하나로 그 머신의 연결 전체가 끊기는 지금 꼴을 남긴다.
+    fn too_large_without_id(&self, channel: u32, body: &Value, len: usize) -> bool {
+        let method = body.get("method").and_then(Value::as_str);
+        let params = body.get("params");
+        let close = |what: &str| {
+            tracing::debug!(target: "pw_link", channel, len, what, "a message without an id is larger than the frame limit; closing the channel");
+            self.close_channel(channel, "message larger than the frame limit");
+            false
+        };
+        match method {
+            Some(STREAM_CHUNK | STREAM_END) => {
+                let Some(stream_id) = params
+                    .and_then(|p| p.get("streamId"))
+                    .and_then(Value::as_u64)
+                else {
+                    return close("a stream message without a stream id");
+                };
+                let chunk = method == Some(STREAM_CHUNK);
+                if chunk {
+                    let mut state = lock(&self.shared.state);
+                    let Some(chan) = state.channels.get_mut(&channel) else {
+                        return false;
+                    };
+                    chan.failed_streams.insert(stream_id);
+                }
+                tracing::debug!(target: "pw_link", channel, len, stream_id, "a stream message is larger than the frame limit; ending only that stream");
+                let end = json!({
+                    "jsonrpc": "2.0",
+                    "method": STREAM_END,
+                    "params": {
+                        "streamId": stream_id,
+                        "status": "failed",
+                        "error": too_large_error("stream chunk", len),
+                    },
+                });
+                if chunk {
+                    self.answer_here(
+                        channel,
+                        &json!({"jsonrpc": "2.0", "method": STREAM_CANCEL, "params": {"streamId": stream_id}}),
+                    );
+                }
+                let bytes = LinkFrame::new(channel, Kind::Msg, end).encode();
+                matches!(self.queue_msg(channel, bytes, false), Queued::Sent)
+            }
+            Some(EVENTS_EVENT) => {
+                let Some(subscription) = params
+                    .and_then(|p| p.get("subscriptionId"))
+                    .and_then(Value::as_u64)
+                else {
+                    return close("an event without a subscription id");
+                };
+                let topic = params
+                    .and_then(|p| p.get("topic"))
+                    .and_then(Value::as_str)
+                    .filter(|t| t.len() <= MAX_TOPIC_ECHO);
+                tracing::warn!(target: "pw_link", channel, len, subscription, topic, "an event is larger than the frame limit; dropped it");
+                let dropped = json!({
+                    "jsonrpc": "2.0",
+                    "method": EVENTS_DROPPED,
+                    "params": {
+                        "subscriptionId": subscription,
+                        "topic": topic,
+                        "reason": "messageTooLarge",
+                        "bytes": len,
+                        "limit": pw_wire::MAX_BODY_BYTES,
+                    },
+                });
+                let bytes = LinkFrame::new(channel, Kind::Msg, dropped).encode();
+                matches!(self.queue_msg(channel, bytes, false), Queued::Sent)
+            }
+            _ => {
+                tracing::warn!(target: "pw_link", channel, len, method, "a notification is larger than the frame limit; dropped it");
+                lock(&self.shared.state).channels.contains_key(&channel)
+            }
+        }
+    }
+
+    /// 이쪽이 이미 끝낸 스트림([`Self::too_large_without_id`])의 청크 · 끝이면 버리고 참. 끝이면 그 스트림을 줄에서 뺀다.
+    fn of_a_failed_stream(&self, channel: u32, body: &Value) -> bool {
+        let mut state = lock(&self.shared.state);
+        let Some(chan) = state.channels.get_mut(&channel) else {
+            return false;
+        };
+        if chan.failed_streams.is_empty() {
+            return false;
+        }
+        let method = body.get("method").and_then(Value::as_str);
+        if !matches!(method, Some(STREAM_CHUNK | STREAM_END)) {
+            return false;
+        }
+        let Some(stream_id) = body
+            .get("params")
+            .and_then(|p| p.get("streamId"))
+            .and_then(Value::as_u64)
+        else {
+            return false;
+        };
+        if method == Some(STREAM_END) {
+            chan.failed_streams.remove(&stream_id)
+        } else {
+            chan.failed_streams.contains(&stream_id)
+        }
     }
 
     /// 이쪽 받는 쪽에 메시지 하나를 넣는다(상대가 보낸 것이 아니다 — 창 · 받기 예산을 쓰지 않고, 꺼내도 `credit` 이 나가지 않는다).
@@ -1762,20 +1894,140 @@ mod tests {
         assert!(a.reason().is_none() && b.reason().is_none());
     }
 
-    /// 틀 상한을 넘는 id 없는 메시지(스트림 청크 · 이벤트 · 알림)는 받을 쪽이 끝을 알 길이 없어 조용히 버리지 않고 그 채널을
-    /// 닫는다 — 상대는 `close` 를 받고, 다른 채널과 링크는 남는다(M7-32 리뷰 F1).
+    /// 상대 쪽 받는 줄에서 다음 메시지 하나(시한 5초).
+    async fn next_msg(rx: &mut super::ChannelRx) -> Value {
+        tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .expect("no message in time")
+            .expect("the channel closed")
+    }
+
+    fn big(method: &str, params: Value) -> Value {
+        let mut params = params;
+        params["data"] = json!("x".repeat(pw_wire::MAX_BODY_BYTES));
+        json!({"jsonrpc": "2.0", "method": method, "params": params})
+    }
+
+    /// 19-v1-plan V1-17: 틀 상한을 넘는 스트림 청크는 채널을 닫지 않고 그 스트림만 끝낸다 — 상대는 같은 `streamId` 의
+    /// `stream.end`(`failed`, `messageTooLarge`)를 받고, 이쪽 받는 쪽(Host 연결)은 `stream.cancel` 을 받고, 그 스트림의 뒤 청크 ·
+    /// 끝은 상대에 가지 않는다. 같은 채널의 다른 스트림은 그대로 간다.
     #[tokio::test]
-    async fn a_message_without_an_id_past_the_frame_limit_closes_its_channel() {
+    async fn a_stream_chunk_past_the_frame_limit_ends_only_that_stream() {
+        let (a, b) = framed_pair();
+        let (a, _) = Mux::start(a, LinkLimits::default());
+        let (b, _) = Mux::start(b, LinkLimits::default());
+        let (mut here, _) = a.add_channel(1).unwrap();
+        let (mut there, _) = b.add_channel(1).unwrap();
+        assert!(a.send_msg(1, big("stream.chunk", json!({"streamId": 4}))));
+        assert!(a.has_channel(1));
+        let end = next_msg(&mut there).await;
+        assert_eq!(end["method"], "stream.end", "{end}");
+        assert_eq!(end["params"]["streamId"], 4);
+        assert_eq!(end["params"]["status"], "failed");
+        assert_eq!(end["params"]["error"]["data"]["reason"], "messageTooLarge");
+        assert!(
+            end.to_string().len() < 1024,
+            "the stand-in end is not small"
+        );
+        let cancel = next_msg(&mut here).await;
+        assert_eq!(cancel["method"], "stream.cancel", "{cancel}");
+        assert_eq!(cancel["params"]["streamId"], 4);
+        // 그 스트림의 뒤 청크와 끝은 버린다 — 다음에 상대에 닿는 것은 다른 스트림의 청크다.
+        let chunk = |id: u64, data: &str| json!({"jsonrpc": "2.0", "method": "stream.chunk", "params": {"streamId": id, "data": data}});
+        assert!(a.send_msg(1, chunk(4, "late")));
+        assert!(a.send_msg(
+            1,
+            json!({"jsonrpc": "2.0", "method": "stream.end", "params": {"streamId": 4, "status": "cancelled"}})
+        ));
+        assert!(a.send_msg(1, chunk(5, "other")));
+        let next = next_msg(&mut there).await;
+        assert_eq!(next["params"]["streamId"], 5, "{next}");
+        assert!(lock(&a).channels.get(&1).unwrap().failed_streams.is_empty());
+        assert!(a.reason().is_none() && b.reason().is_none());
+    }
+
+    /// 틀 상한을 넘는 `stream.end`(큰 오류)는 같은 스트림의 작은 `failed` 끝으로 바뀐다 — 채널은 그대로다.
+    #[tokio::test]
+    async fn a_stream_end_past_the_frame_limit_becomes_a_small_end() {
+        let (a, b) = framed_pair();
+        let (a, _) = Mux::start(a, LinkLimits::default());
+        let (b, _) = Mux::start(b, LinkLimits::default());
+        let (mut here, _) = a.add_channel(1).unwrap();
+        let (mut there, _) = b.add_channel(1).unwrap();
+        assert!(a.send_msg(
+            1,
+            big("stream.end", json!({"streamId": 2, "status": "failed"}))
+        ));
+        let end = next_msg(&mut there).await;
+        assert_eq!(end["params"]["streamId"], 2);
+        assert_eq!(end["params"]["error"]["data"]["reason"], "messageTooLarge");
+        assert!(a.has_channel(1));
+        // 끝은 그 스트림의 마지막이라 Host 에 취소를 넣지 않는다.
+        let nothing = tokio::time::timeout(Duration::from_millis(200), here.recv()).await;
+        assert!(nothing.is_err(), "{nothing:?}");
+    }
+
+    /// 틀 상한을 넘는 이벤트는 버리고 같은 구독에 `events.dropped` 를 보낸다 — 채널은 그대로고 다음 이벤트는 간다. 큰 토픽은
+    /// 되돌려 싣지 않는다.
+    #[tokio::test]
+    async fn an_event_past_the_frame_limit_is_dropped_and_its_subscription_told() {
+        let (a, b) = framed_pair();
+        let (a, _) = Mux::start(a, LinkLimits::default());
+        let (b, _) = Mux::start(b, LinkLimits::default());
+        a.add_channel(1).unwrap();
+        let (mut there, _) = b.add_channel(1).unwrap();
+        let event = |topic: &str| {
+            let mut e = big(
+                "events.event",
+                json!({"subscriptionId": 9, "projectId": null, "topic": topic}),
+            );
+            e["params"]["payload"] = e["params"]["data"].take();
+            e
+        };
+        assert!(a.send_msg(1, event("task.progress")));
+        let dropped = next_msg(&mut there).await;
+        assert_eq!(dropped["method"], "events.dropped", "{dropped}");
+        assert_eq!(dropped["params"]["subscriptionId"], 9);
+        assert_eq!(dropped["params"]["topic"], "task.progress");
+        assert_eq!(dropped["params"]["reason"], "messageTooLarge");
+        assert_eq!(dropped["params"]["limit"], json!(pw_wire::MAX_BODY_BYTES));
+        assert!(a.send_msg(1, event(&"t".repeat(super::MAX_TOPIC_ECHO + 1))));
+        let dropped = next_msg(&mut there).await;
+        assert!(dropped["params"]["topic"].is_null(), "{dropped}");
+        assert!(a.send_msg(
+            1,
+            json!({"jsonrpc": "2.0", "method": "events.event", "params": {"subscriptionId": 9, "topic": "task.progress", "payload": 1}})
+        ));
+        assert_eq!(next_msg(&mut there).await["method"], "events.event");
+        assert!(a.has_channel(1) && a.reason().is_none());
+    }
+
+    /// 틀 상한을 넘는 그 밖의 알림은 받을 곳이 없어 버린다 — 채널은 그대로다.
+    #[tokio::test]
+    async fn another_notification_past_the_frame_limit_is_dropped() {
+        let (a, b) = framed_pair();
+        let (a, _) = Mux::start(a, LinkLimits::default());
+        let (b, _) = Mux::start(b, LinkLimits::default());
+        a.add_channel(1).unwrap();
+        let (mut there, _) = b.add_channel(1).unwrap();
+        assert!(a.send_msg(1, big("something.happened", json!({}))));
+        assert!(a.send_msg(
+            1,
+            json!({"jsonrpc": "2.0", "method": "after", "params": {}})
+        ));
+        assert_eq!(next_msg(&mut there).await["method"], "after");
+        assert!(a.has_channel(1));
+    }
+
+    /// 스트림 id 를 읽지 못하는 큰 스트림 메시지(이쪽 Host 의 버그)는 끝낼 스트림을 몰라 예전처럼 그 채널을 닫는다 — 상대는
+    /// `close` 를 받고, 다른 채널과 링크는 남는다(M7-32 리뷰 F1).
+    #[tokio::test]
+    async fn a_stream_message_without_a_stream_id_past_the_frame_limit_closes_its_channel() {
         let (a, mut peer) = framed_pair();
         let (a, _) = Mux::start(a, LinkLimits::default());
         let _one = a.add_channel(1).unwrap();
         let _two = a.add_channel(2).unwrap();
-        let chunk = json!({
-            "jsonrpc": "2.0",
-            "method": "stream.chunk",
-            "params": {"streamId": 1, "data": "x".repeat(pw_wire::MAX_BODY_BYTES)},
-        });
-        assert!(!a.send_msg(1, chunk));
+        assert!(!a.send_msg(1, big("stream.chunk", json!({}))));
         assert!(!a.has_channel(1));
         assert!(a.has_channel(2));
         let closed = tokio::time::timeout(Duration::from_secs(5), async {

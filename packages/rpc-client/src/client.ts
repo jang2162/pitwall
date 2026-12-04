@@ -3,6 +3,7 @@ import {
   PROTOCOL,
   type CancelRequestParams,
   type EventMessage,
+  type EventsDropped,
   type JsonValue,
   type NotificationMessage,
   type RequestMessage,
@@ -148,6 +149,7 @@ type Pending =
   | {
       kind: "subscribe";
       listener: (event: EventMessage) => void;
+      onDropped?: (dropped: EventsDropped) => void;
       resolve: (subscription: Subscription) => void;
       reject: (error: unknown) => void;
     };
@@ -167,7 +169,10 @@ export class RpcClient<U extends UnaryMap = UnaryMethods, S extends StreamMap = 
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly streams = new Map<number, StreamState<unknown>>();
-  private readonly subscriptions = new Map<number, (event: EventMessage) => void>();
+  private readonly subscriptions = new Map<
+    number,
+    { listener: (event: EventMessage) => void; onDropped?: (dropped: EventsDropped) => void }
+  >();
   private closed = false;
 
   constructor(transport: Transport) {
@@ -247,15 +252,20 @@ export class RpcClient<U extends UnaryMap = UnaryMethods, S extends StreamMap = 
     return new RpcStream(state);
   }
 
-  /** `events.subscribe`. 토픽은 정확히 일치해야 한다. */
+  /**
+   * `events.subscribe`. 토픽은 정확히 일치해야 한다. `onDropped` 는 Host 가 이 구독의 이벤트 하나를 보내지 못하고 버렸을 때
+   * (`events.dropped` — 원격 링크의 틀 상한을 넘는 이벤트) 부른다. 받는 쪽은 그 토픽의 상태를 다시 읽는다.
+   */
   subscribe(
     params: SubscribeParams,
     listener: (event: EventMessage) => void,
+    onDropped?: (dropped: EventsDropped) => void,
   ): Promise<Subscription> {
     return new Promise((resolve, reject) => {
       this.request(PROTOCOL.EVENTS_SUBSCRIBE, params, {
         kind: "subscribe",
         listener,
+        onDropped,
         resolve,
         reject,
       });
@@ -346,7 +356,10 @@ export class RpcClient<U extends UnaryMap = UnaryMethods, S extends StreamMap = 
           return;
         }
         const { subscriptionId } = result as Subscribed;
-        this.subscriptions.set(subscriptionId, pending.listener);
+        this.subscriptions.set(subscriptionId, {
+          listener: pending.listener,
+          onDropped: pending.onDropped,
+        });
         pending.resolve({
           id: subscriptionId,
           unsubscribe: async () => {
@@ -384,7 +397,12 @@ export class RpcClient<U extends UnaryMap = UnaryMethods, S extends StreamMap = 
       }
       case PROTOCOL.EVENTS_EVENT: {
         const event = message.params as EventMessage;
-        this.subscriptions.get(event.subscriptionId)?.(event);
+        this.subscriptions.get(event.subscriptionId)?.listener(event);
+        return;
+      }
+      case PROTOCOL.EVENTS_DROPPED: {
+        const dropped = message.params as EventsDropped;
+        this.subscriptions.get(dropped.subscriptionId)?.onDropped?.(dropped);
       }
     }
   }

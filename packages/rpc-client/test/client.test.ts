@@ -161,6 +161,33 @@ describe("RpcClient", () => {
     await unsubscribing;
   });
 
+  it("tells only its subscription that an event was dropped", async () => {
+    const { client, server } = setup();
+    const dropped: unknown[] = [];
+    const seen: unknown[] = [];
+    const subscribing = client.subscribe(
+      { projectId: "p", topics: ["t"] },
+      (e) => seen.push(e.payload),
+      (d) => dropped.push(d),
+    );
+    await settle();
+    server.reply(1, { subscriptionId: 3 });
+    await subscribing;
+    const notice = {
+      subscriptionId: 3,
+      topic: "t",
+      reason: "messageTooLarge",
+      bytes: 70_000_000,
+      limit: 67_108_864,
+    };
+    server.notify("events.dropped", notice);
+    server.notify("events.dropped", { ...notice, subscriptionId: 4 });
+    server.notify("events.event", { subscriptionId: 3, projectId: "p", topic: "t", payload: 1 });
+    await settle();
+    expect(dropped).toEqual([notice]);
+    expect(seen).toEqual([1]);
+  });
+
   it("rejects pending calls and ends streams on close", async () => {
     const { client, server } = setup();
     const call = client.call("fixture.wait");
