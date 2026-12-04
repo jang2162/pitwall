@@ -17,6 +17,11 @@
 //!   링크는 따라가되 일반 파일 · 1 MiB 까지만, 찾는 일은 `ignore` 크레이트가 git 설정을 읽어 한다). 저장소를 찾으려고 위로
 //!   오르며 `.git` 을 `lstat` 하지만 저장소 꼭대기 위의 파일은 읽지 않는다.
 //!
+//! - 대소문자: 저장소 설정 `core.ignorecase` 가 참이면(macOS · Windows 에서 `git init` 이 넣는 기본) 그 저장소의 `.gitignore` ·
+//!   `info/exclude` · 전역 gitignore 를 git 처럼 대소문자를 가리지 않고 맞춘다(`*.log` 가 `UP.LOG` 를 무시 — V1-34 리뷰 F3).
+//!   설정은 git 디렉터리의 `config` 하나만 상한까지 안전하게 읽는다(`include` · 전역 · 시스템 설정은 보지 않는다). `.ignore` 는 rg
+//!   처럼 늘 대소문자를 가린다.
+//!
 //! rg 와 다른 점: ① 루트 밖 조상의 `.ignore` 는 읽지 않는다 ② `.jj` 만 있는 폴더는 저장소로 보지 않는다 ③ 심링크 · 일반 파일이
 //! 아니거나 1 MiB 를 넘는 ignore 파일은 없는 것으로 본다 ④ 전역 gitignore 의 `/` 로 시작하는 패턴은 저장소 꼭대기 기준이다(git 과
 //! 같다. rg 는 맞지 않는다).
@@ -52,6 +57,8 @@ struct Dir {
     top: Option<Vec<Gitignore>>,
     /// 이 폴더나 그 위에 `.git` 이 있다.
     in_repo: bool,
+    /// 이 폴더가 든 저장소의 `core.ignorecase` — git 쪽 규칙을 대소문자 없이 맞춘다.
+    ignorecase: bool,
 }
 
 impl IgnoreRules {
@@ -85,32 +92,38 @@ impl IgnoreRules {
         let parent = dir.parent().map(|p| self.dir(p));
         let has_git = std::fs::symlink_metadata(dir.join(".git")).is_ok();
         let in_repo = has_git || parent.as_ref().is_some_and(|p| p.in_repo);
+        let ignorecase = if has_git {
+            repo_ignorecase(dir)
+        } else {
+            parent.as_ref().is_some_and(|p| p.ignorecase)
+        };
         let made = Arc::new(Dir {
             ignore: if self.roots.contains(dir) {
-                rules(dir, &dir.join(".ignore"))
+                rules(dir, &dir.join(".ignore"), false)
             } else {
                 None
             },
             gitignore: if in_repo {
-                rules(dir, &dir.join(".gitignore"))
+                rules(dir, &dir.join(".gitignore"), ignorecase)
             } else {
                 None
             },
-            top: has_git.then(|| self.top(dir)),
+            top: has_git.then(|| self.top(dir, ignorecase)),
             in_repo,
+            ignorecase,
             parent,
         });
         Arc::clone(self.lock().entry(dir.to_path_buf()).or_insert(made))
     }
 
     /// 저장소 꼭대기 `top` 의 `info/exclude` 와 전역 규칙.
-    fn top(&self, top: &Path) -> Vec<Gitignore> {
+    fn top(&self, top: &Path, ignorecase: bool) -> Vec<Gitignore> {
         let mut out = Vec::new();
         if let Some(gitdir) = find_repo(top).and_then(|repo| repo.gitdir) {
-            out.extend(rules(top, &gitdir.join("info").join("exclude")));
+            out.extend(rules(top, &gitdir.join("info").join("exclude"), ignorecase));
         }
         if let Some(global) = &self.global {
-            out.extend(parse(top, global, None));
+            out.extend(parse(top, global, None, ignorecase));
         }
         out
     }
@@ -194,17 +207,107 @@ fn decide(rules: Option<&Gitignore>, path: &Path, is_dir: bool) -> Option<bool> 
 }
 
 /// `file`(`dir` 기준 gitignore 문법)을 안전하게 읽은 규칙. 없거나 못 읽거나 비었으면 `None`.
-fn rules(dir: &Path, file: &Path) -> Option<Gitignore> {
+fn rules(dir: &Path, file: &Path, ignorecase: bool) -> Option<Gitignore> {
     let bytes = read_small(file, MAX_IGNORE_BYTES).ok()??;
-    parse(dir, &bytes, Some(file))
+    parse(dir, &bytes, Some(file), ignorecase)
 }
 
-fn parse(dir: &Path, bytes: &[u8], file: Option<&Path>) -> Option<Gitignore> {
+fn parse(dir: &Path, bytes: &[u8], file: Option<&Path>, ignorecase: bool) -> Option<Gitignore> {
     let mut builder = GitignoreBuilder::new(dir);
+    let _ = builder.case_insensitive(ignorecase);
     let text = String::from_utf8_lossy(bytes);
     // git 처럼 앞의 BOM 은 뗀다.
     for line in text.trim_start_matches('\u{feff}').lines() {
         let _ = builder.add_line(file.map(Path::to_path_buf), line);
     }
     builder.build().ok().filter(|rules| !rules.is_empty())
+}
+
+/// 저장소 꼭대기 `top` 의 git 디렉터리 `config` 에서 `core.ignorecase`. 없거나 못 읽으면 거짓(git 의 기본).
+fn repo_ignorecase(top: &Path) -> bool {
+    let Some(gitdir) = find_repo(top).and_then(|repo| repo.gitdir) else {
+        return false;
+    };
+    read_small(&gitdir.join("config"), MAX_IGNORE_BYTES)
+        .ok()
+        .flatten()
+        .is_some_and(|bytes| core_ignorecase(&String::from_utf8_lossy(&bytes)))
+}
+
+/// git 설정 글에서 `[core]` 의 `ignorecase`(마지막 것). 섹션 · 키 이름은 대소문자를 가리지 않고, 값 없는 키는 참이다. 하위 섹션
+/// (`[core "x"]`) · `include` 는 보지 않는다.
+fn core_ignorecase(text: &str) -> bool {
+    let mut in_core = false;
+    let mut value = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(head) = line.strip_prefix('[') {
+            in_core = head
+                .split(']')
+                .next()
+                .is_some_and(|name| name.trim().eq_ignore_ascii_case("core"));
+            continue;
+        }
+        if !in_core || line.starts_with(['#', ';']) {
+            continue;
+        }
+        let (key, raw) = match line.split_once('=') {
+            Some((key, raw)) => (key.trim(), Some(raw)),
+            None => (line, None),
+        };
+        if key.eq_ignore_ascii_case("ignorecase") {
+            value = raw.is_none_or(|raw| {
+                let raw = raw.split(['#', ';']).next().unwrap_or("").trim();
+                let raw = raw.trim_matches('"');
+                ["true", "yes", "on", "1"]
+                    .iter()
+                    .any(|t| raw.eq_ignore_ascii_case(t))
+            });
+        }
+    }
+    value
+}
+
+#[cfg(test)]
+mod case_tests {
+    use super::*;
+
+    #[test]
+    fn core_ignorecase_reads_the_core_section() {
+        assert!(core_ignorecase("[core]\n\tignorecase = true\n"));
+        assert!(core_ignorecase("[CORE]\n\tIgnoreCase = Yes ; note\n"));
+        assert!(core_ignorecase("[core]\n\tignorecase\n"));
+        assert!(!core_ignorecase("[core]\n\tignorecase = false\n"));
+        assert!(!core_ignorecase(
+            "[core]\n\tignorecase = true\n[core]\n\tignorecase = 0\n"
+        ));
+        assert!(!core_ignorecase("[user]\n\tignorecase = true\n"));
+        assert!(!core_ignorecase("[core \"x\"]\n\tignorecase = true\n"));
+        assert!(!core_ignorecase(""));
+    }
+
+    /// `core.ignorecase` 가 참인 저장소는 git 쪽 규칙을 대소문자 없이, 거짓이면 가려서 맞춘다. `.ignore` 는 늘 가린다.
+    #[test]
+    fn a_case_insensitive_repository_ignores_other_cases() {
+        for (ignorecase, expect) in [(true, true), (false, false)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = std::fs::canonicalize(tmp.path()).unwrap();
+            std::fs::create_dir_all(root.join(".git/info")).unwrap();
+            std::fs::write(
+                root.join(".git/config"),
+                format!("[core]\n\tignorecase = {ignorecase}\n"),
+            )
+            .unwrap();
+            std::fs::write(root.join(".gitignore"), "*.log\nbuild/\n").unwrap();
+            std::fs::write(root.join(".git/info/exclude"), "*.tmp\n").unwrap();
+            std::fs::write(root.join(".ignore"), "*.cache\n").unwrap();
+            let rules = IgnoreRules::new(Roots::new([root.clone()]));
+            assert!(rules.ignored(&root.join("up.log"), false));
+            assert_eq!(rules.ignored(&root.join("UP.LOG"), false), expect);
+            assert_eq!(rules.ignored(&root.join("BUILD"), true), expect);
+            assert_eq!(rules.ignored(&root.join("X.TMP"), false), expect);
+            assert!(!rules.ignored(&root.join("X.CACHE"), false));
+            assert!(rules.ignored(&root.join("x.cache"), false));
+        }
+    }
 }

@@ -609,6 +609,96 @@ async fn git_diff_hides_a_rename_when_either_name_is_hidden() {
     );
 }
 
+/// 비밀 이름 · 무시 대상 경로가 보통 파일로의 링크로 바뀌어도 옛 내용 패치를 가린다 — git 의 패치는 git 경로의 blob 이라 링크
+/// 대상이 아니라 경로 이름 그대로 판정한다(V1-34 리뷰 F1). 작업 트리 diff 와 커밋 ↔ 커밋 diff 둘 다.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn git_diff_hides_a_secret_path_turned_into_a_link() {
+    let r = TestRepo::with_commit();
+    r.write(".env", "SECRET=old\n");
+    r.write("build.log", "LOGSECRET=old\n");
+    r.write("plain.txt", "plain\n");
+    r.commit_all("files");
+    r.commit_file(".gitignore", "*.log\n", "ignore");
+    let base = r.head();
+    for f in [".env", "build.log"] {
+        std::fs::remove_file(r.root().join(f)).unwrap();
+        std::os::unix::fs::symlink("plain.txt", r.root().join(f)).unwrap();
+    }
+    let t = Tools::new("");
+    let id = t.fx.project(r.root());
+    let check = |got: &GitDiffToolResult| {
+        let seen: Vec<_> = got
+            .files
+            .iter()
+            .map(|f| (f.path.as_str(), f.hidden, f.patch.is_some()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (".env", Some(GitDiffHiddenReason::SecretName), false),
+                ("build.log", Some(GitDiffHiddenReason::Ignored), false),
+            ]
+        );
+        let text = serde_json::to_string(got).unwrap();
+        assert!(!text.contains("SECRET"), "{text}");
+    };
+
+    let work: GitDiffToolResult = t
+        .call("git.tool.diff", json!({"projectId": id, "detail": true}))
+        .await
+        .unwrap();
+    check(&work);
+
+    r.git(&["add", "-f", ".env", "build.log"]);
+    r.git(&["commit", "--quiet", "-m", "links"]);
+    let commits: GitDiffToolResult = t
+        .call(
+            "git.tool.diff",
+            json!({
+                "projectId": id,
+                "detail": true,
+                "from": {"kind": "commit", "rev": base},
+                "to": {"kind": "commit", "rev": "HEAD"},
+            }),
+        )
+        .await
+        .unwrap();
+    check(&commits);
+}
+
+/// `core.ignorecase` 가 참인 저장소(macOS 기본): `*.log` 는 git 처럼 `UP.LOG` 도 무시로 보아 가린다(V1-34 리뷰 F3). 비밀 파일
+/// 이름은 저장소 설정과 상관없이 늘 대소문자를 가리지 않는다(`.ENV`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn git_diff_follows_core_ignorecase() {
+    let r = TestRepo::with_commit();
+    r.git(&["config", "core.ignorecase", "true"]);
+    r.write("UP.LOG", "LOGSECRET=old\n");
+    r.write("sub/.ENV", "SECRET=old\n");
+    r.commit_all("files");
+    r.commit_file(".gitignore", "*.log\n", "ignore");
+    r.write("UP.LOG", "LOGSECRET=new\n");
+    r.write("sub/.ENV", "SECRET=new\n");
+    let t = Tools::new("");
+    let id = t.fx.project(r.root());
+    let got: GitDiffToolResult = t
+        .call("git.tool.diff", json!({"projectId": id, "detail": true}))
+        .await
+        .unwrap();
+    let seen: Vec<_> = got
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.hidden, f.patch.is_some()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("UP.LOG", Some(GitDiffHiddenReason::Ignored), false),
+            ("sub/.ENV", Some(GitDiffHiddenReason::SecretName), false),
+        ]
+    );
+}
+
 /// 큰 diff: hunk 가 예산을 넘으면 그 파일부터는 목록만 싣고 `truncated` — 결과가 예산 안이다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn git_diff_truncates_hunks_at_the_budget() {

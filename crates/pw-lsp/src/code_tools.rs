@@ -18,7 +18,7 @@
 //! - **다른 머신**: 툴 입력은 `worktree` 를 받으므로 세션이 `checkout` 을 풀어 그 머신의 Host 로 보낸다(05 「체크아웃」) — 이
 //!   모듈은 그 머신 Host 에서 그 머신의 창이 띄운 서버에 묻는다.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -243,6 +243,9 @@ enum Located {
 struct Pending {
     /// 루트 안 파일이면 그 실제 경로(미리보기를 읽는다).
     real: Option<PathBuf>,
+    /// 루트 안 파일이면 링크를 따르기 전의 경로(서버의 URI · 물은 `path` 그대로) — 숨김은 이 이름과 링크 대상을 둘 다 본다
+    /// (`pw_fs::agent` 머리 주석 「링크」, V1-34 리뷰 F1).
+    named: Option<PathBuf>,
     location: CodeLocation,
 }
 
@@ -298,11 +301,12 @@ async fn locate(
                 ))
             })?;
             let (file, text) = read_file(&root, &path)?;
-            Ok(Some((root, file, text)))
+            let named = joined(&root, &path);
+            Ok(Some((root, file, named, text)))
         })
         .await?
     };
-    let Some((root, file, text)) = checked else {
+    let Some((root, file, asked_named, text)) = checked else {
         return Ok(Located::Unavailable(untrusted()));
     };
     let answer = manager
@@ -344,10 +348,11 @@ async fn locate(
             .into_iter()
             .map(|(target, start, end)| {
                 let (real, path) = place(&root, &target);
-                let real = if target == uri {
-                    Some(file.clone())
+                let (real, named) = if target == uri {
+                    (Some(file.clone()), Some(asked_named.clone()))
                 } else {
-                    real
+                    let named = real.as_ref().and_then(|_| uri_path(&target));
+                    (real, named)
                 };
                 Pending {
                     location: CodeLocation {
@@ -362,6 +367,7 @@ async fn locate(
                         preview_hidden: false,
                     },
                     real,
+                    named,
                 }
             })
             .collect();
@@ -391,13 +397,7 @@ async fn locate(
 
 /// 툴의 `path` → 루트 안 파일의 실제 경로와 디스크의 글. 없는 파일 · 루트 밖 · 일반 파일이 아님 · 편집 등급 밖은 invalid params.
 fn read_file(root: &Path, path: &str) -> Result<(PathBuf, DocText), RpcError> {
-    let given = Path::new(path);
-    let joined = if given.is_absolute() {
-        given.to_path_buf()
-    } else {
-        root.join(given)
-    };
-    let real = real_path(&joined)
+    let real = real_path(&joined(root, path))
         .ok_or_else(|| RpcError::invalid_params(format!("no such file `{path}`")))?;
     if !real.starts_with(root) {
         return Err(RpcError::invalid_params(format!(
@@ -422,6 +422,16 @@ fn read_file(root: &Path, path: &str) -> Result<(PathBuf, DocText), RpcError> {
         )));
     }
     Ok((real, text))
+}
+
+/// 툴의 `path`(상대면 루트 기준)를 링크를 따르지 않고 붙인 경로.
+fn joined(root: &Path, path: &str) -> PathBuf {
+    let given = Path::new(path);
+    if given.is_absolute() {
+        given.to_path_buf()
+    } else {
+        root.join(given)
+    }
 }
 
 /// 서버가 준 URI → (루트 안 파일의 실제 경로, 루트 기준 상대 경로). 루트 밖 · 파일이 아니면 둘 다 없다.
@@ -461,25 +471,30 @@ async fn with_previews(
     (asked, text): &(PathBuf, Arc<DocText>),
     root: &Path,
 ) -> Vec<CodeLocation> {
-    let mut wanted: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
-    for p in &pending {
-        if let Some(real) = &p.real {
-            wanted
-                .entry(real.clone())
-                .or_default()
-                .push(p.location.line as usize - 1);
-        }
-    }
+    let spots: Vec<(PathBuf, PathBuf, usize)> = pending
+        .iter()
+        .filter_map(|p| {
+            let (real, named) = (p.real.as_ref()?, p.named.as_ref()?);
+            Some((real.clone(), named.clone(), p.location.line as usize - 1))
+        })
+        .collect();
     let (asked_path, root) = (asked.clone(), root.to_path_buf());
     let (hidden, previews) = tokio::task::spawn_blocking(move || {
         let files = pw_fs::agent::AgentFiles::new(&root);
-        let hidden: HashSet<PathBuf> = wanted
-            .keys()
-            .filter(|path| files.hidden(path).is_some())
+        // 이름(링크를 따르기 전)마다 판정한다 — 같은 실제 파일도 링크 이름에 따라 가려질 수 있다.
+        let names: BTreeSet<&PathBuf> = spots.iter().map(|(_, named, _)| named).collect();
+        let hidden: HashSet<PathBuf> = names
+            .into_iter()
+            .filter(|named| files.hidden(named).is_some())
             .cloned()
             .collect();
         // 물은 파일은 창의 글일 수 있어 디스크에서 읽지 않는다(아래에서 물은 글로).
-        wanted.retain(|path, _| !hidden.contains(path) && *path != asked_path);
+        let mut wanted: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
+        for (real, named, line) in spots {
+            if !hidden.contains(&named) && real != asked_path {
+                wanted.entry(real).or_default().push(line);
+            }
+        }
         (hidden, read_previews(wanted))
     })
     .await
@@ -487,18 +502,30 @@ async fn with_previews(
     let asked_lines = split_lines(text.as_str());
     pending
         .into_iter()
-        .map(|Pending { real, mut location }| {
-            let line = location.line as usize - 1;
-            match &real {
-                Some(real) if hidden.contains(real) => location.preview_hidden = true,
-                Some(real) if real == asked => {
-                    location.preview = asked_lines.get(line).map(|l| preview(l))
+        .map(
+            |Pending {
+                 real,
+                 named,
+                 mut location,
+             }| {
+                let line = location.line as usize - 1;
+                match (&real, &named) {
+                    (Some(_), Some(named)) if hidden.contains(named) => {
+                        location.preview_hidden = true
+                    }
+                    (Some(real), Some(_)) if real == asked => {
+                        location.preview = asked_lines.get(line).map(|l| preview(l))
+                    }
+                    (Some(real), Some(_)) => {
+                        location.preview = previews.get(&(real.clone(), line)).cloned()
+                    }
+                    // 이름을 풀지 못한 루트 안 위치는 판정할 수 없다 — 가린다.
+                    (Some(_), None) => location.preview_hidden = true,
+                    (None, _) => {}
                 }
-                Some(real) => location.preview = previews.get(&(real.clone(), line)).cloned(),
-                None => {}
-            }
-            location
-        })
+                location
+            },
+        )
         .collect()
 }
 

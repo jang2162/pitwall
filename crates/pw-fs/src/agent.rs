@@ -14,6 +14,11 @@
 //! 3. **비밀 파일 이름** — [`SECRET_FILE_NAMES`] · [`SECRET_FILE_PREFIXES`] · [`SECRET_FILE_SUFFIXES`] 의 꼴(파일 이름만 본다, 대소문자
 //!    무시). 예외는 [`SECRET_FILE_EXCEPTIONS`]. 경로 조각을 `pw_core::secret` 의 단어로 쪼개 보지 않는다(오탐이 크다 — 판정).
 //!    목록은 `docs/design/05-mcp.md` 「코드 인텔리전스」 가 이 파일을 가리킨다.
+//!
+//! **링크**(V1-34 리뷰 F1): 위 셋을 **경로 이름 그대로**(부모 폴더만 풀고 마지막 조각은 따르지 않은 경로)와, 마지막 조각이 링크면
+//! **그 대상**에 둘 다 매기고 하나라도 걸리면 숨긴다. git 의 패치는 git 경로의 blob 이라 링크 대상의 이름 · ignore 로만 보면
+//! `.env -> plain.txt` 의 옛 `.env` 내용이 나간다. LSP 미리보기는 링크를 따라 읽으므로 대상도 본다. 남는 한계: **조상 폴더**가
+//! 링크면(`secrets -> public`) 그 폴더는 따른 쪽(`public`)으로만 판정한다.
 
 use std::path::{Path, PathBuf};
 
@@ -87,15 +92,29 @@ impl AgentFiles {
     }
 
     /// `path` 의 내용을 에이전트에게 내보내면 안 되는 까닭. 내보내도 되면 `None`.
+    ///
+    /// 경로 이름 그대로(마지막 조각을 따르지 않은 것 — 머리 주석 「링크」)와, 마지막 조각이 링크면 그 대상을 둘 다 보고 하나라도
+    /// 걸리면 숨긴다. 이름 쪽 까닭이 먼저다.
     pub fn hidden(&self, path: &Path) -> Option<HiddenReason> {
-        let (Some(root), Some(path)) = (&self.root, real(path)) else {
+        let (Some(root), Some(entry), Some(target)) = (&self.root, entry(path), real(path)) else {
             return Some(HiddenReason::OutsideRoot);
         };
+        self.judge(root, &entry).or_else(|| {
+            if target == entry {
+                None
+            } else {
+                self.judge(root, &target)
+            }
+        })
+    }
+
+    /// 푼 경로 하나의 판정(루트 밖 · 무시됨 · 비밀 이름 차례).
+    fn judge(&self, root: &Path, path: &Path) -> Option<HiddenReason> {
         let Ok(rel) = path.strip_prefix(root) else {
             return Some(HiddenReason::OutsideRoot);
         };
         // 루트 아래 폴더부터 차례로 — 무시된 폴더 아래는 그 안의 규칙과 상관없이 무시된다(걷기가 그 폴더에 들어가지 않는 것과 같다).
-        let mut at = root.clone();
+        let mut at = root.to_path_buf();
         let parts: Vec<_> = rel.components().collect();
         for (n, part) in parts.iter().enumerate() {
             at.push(part);
@@ -112,6 +131,20 @@ impl AgentFiles {
 /// [`AgentFiles::hidden`] 한 번.
 pub fn hidden(root: &Path, path: &Path) -> Option<HiddenReason> {
     AgentFiles::new(root).hidden(path)
+}
+
+/// 경로 이름 그대로의 실제 경로 — 부모 폴더만 [`real`] 로 풀고 마지막 조각(파일 이름)은 따르지 않고 붙인다(`lstat` 의 뜻). 마지막
+/// 조각이 보통 이름이 아니면(`..` 등) 풀지 않는다.
+fn entry(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?;
+    let parent = path.parent()?;
+    let mut entry = real(if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    })?;
+    entry.push(name);
+    Some(entry)
 }
 
 /// 실제 경로. 없는 파일(git diff 의 지운 파일 · 커밋에만 있는 파일 등)이면 가장 가까운 있는 조상을 풀고 나머지 조각을 붙인다 —
@@ -197,7 +230,7 @@ mod tests {
         fs::create_dir_all(root.join("src")).unwrap();
         fs::create_dir_all(root.join("target/debug")).unwrap();
         fs::create_dir(root.join(".git")).unwrap();
-        fs::write(root.join(".gitignore"), "target/\n*.log\n").unwrap();
+        fs::write(root.join(".gitignore"), "target/\n*.log\ndist/\n").unwrap();
         for f in [
             "src/lib.rs",
             "target/debug/out.rs",
@@ -245,6 +278,11 @@ mod tests {
             files.hidden(&root.join("target/new/x.rs")),
             Some(HiddenReason::Ignored)
         );
+        // 없는 폴더 안의 없는 파일 — 폴더 전용 패턴(`dist/`)은 중간 조각을 폴더로 보아야 걸린다(리뷰 F2).
+        assert_eq!(
+            files.hidden(&root.join("dist/app.js")),
+            Some(HiddenReason::Ignored)
+        );
         assert_eq!(
             files.hidden(&root.join("gone/../../elsewhere.rs")),
             Some(HiddenReason::OutsideRoot)
@@ -266,5 +304,43 @@ mod tests {
             hidden(&root, &root.join(".env")),
             Some(HiddenReason::SecretName)
         );
+    }
+
+    /// 링크: 경로 이름 그대로와 링크 대상을 둘 다 판정한다(V1-34 리뷰 F1).
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_hidden_by_its_own_name_or_its_target() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(tmp.path()).unwrap();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".gitignore"), "*.log\n").unwrap();
+        fs::write(root.join("plain.txt"), "x").unwrap();
+        fs::write(root.join("server.key"), "x").unwrap();
+        symlink("plain.txt", root.join(".env")).unwrap();
+        symlink("plain.txt", root.join("build.log")).unwrap();
+        symlink("server.key", root.join("innocent.txt")).unwrap();
+        symlink("plain.txt", root.join("ok.txt")).unwrap();
+        symlink("nowhere", root.join("broken.key")).unwrap();
+
+        let files = AgentFiles::new(&root);
+        assert_eq!(
+            files.hidden(&root.join(".env")),
+            Some(HiddenReason::SecretName)
+        );
+        assert_eq!(
+            files.hidden(&root.join("build.log")),
+            Some(HiddenReason::Ignored)
+        );
+        assert_eq!(
+            files.hidden(&root.join("innocent.txt")),
+            Some(HiddenReason::SecretName)
+        );
+        assert_eq!(
+            files.hidden(&root.join("broken.key")),
+            Some(HiddenReason::SecretName)
+        );
+        assert_eq!(files.hidden(&root.join("ok.txt")), None);
+        assert_eq!(files.hidden(&root.join("plain.txt")), None);
     }
 }

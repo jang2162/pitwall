@@ -676,6 +676,58 @@ async fn ignored_and_secret_files_give_the_location_without_the_line() {
     }
 }
 
+/// V1-34 리뷰 F1: 서버가 링크 이름으로 가리킨 위치는 그 이름도 판정한다 — `.env -> src/plain.rs` 로 가리킨 줄은 가리고, 같은
+/// 파일을 제 이름으로 가리킨 줄은 그대로 보인다.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_location_through_a_secret_named_link_hides_its_line() {
+    let env = Env::new(EnvOptions::default());
+    env.file("src/plain.rs", "LINE_ONE\nLINE_TWO\n");
+    std::os::unix::fs::symlink("src/plain.rs", env.root.join(".env")).unwrap();
+    env.fake(
+        "rust-analyzer",
+        Scenario {
+            capabilities: caps(),
+            ..Scenario::default()
+        }
+        .reply(
+            "textDocument/definition",
+            Reply::result(json!([
+                { "uri": uri(&env.root.join(".env")), "range": range(0, 0, 3) },
+                { "uri": uri(&env.root.join("src/plain.rs")), "range": range(1, 0, 3) },
+            ])),
+        ),
+    );
+    let (_win, _doc) = window_with_server(&env, "fn main() {}\n").await;
+    let got = agent(&env)
+        .call(
+            DEFINITION,
+            json!({ "projectId": env.id, "path": "src/main.rs", "line": 1, "column": 4 }),
+        )
+        .await
+        .unwrap();
+    let seen: Vec<_> = got["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["line"].clone(),
+                l["preview"].clone(),
+                l["previewHidden"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (json!(1), Value::Null, json!(true)),
+            (json!(2), json!("LINE_TWO"), json!(false)),
+        ],
+        "{got}"
+    );
+}
+
 /// 리뷰 권고 4: 한 서버에 에이전트 요청은 [`AGENT_REQUESTS_PER_SERVER`] 개까지 — 넘는 요청은 「바쁨」 이고, 앞 요청이 끝나면 다시
 /// 받는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
