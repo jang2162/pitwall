@@ -965,6 +965,55 @@ async fn a_repository_that_was_too_large_syncs_again_once_it_is_fixed() {
     assert_eq!(report.written, ["settings.toml"]);
 }
 
+/// CI run 47320373913(Windows): 상한을 넘어 끊은 받기가 남긴 잠금(`shallow.lock`)을 치운다 — 남으면 사람이 저장소를 고친 뒤의
+/// 받기가 「Unable to create … shallow.lock: File exists」 로 계속 실패한다. Windows 의 취소는 신호 없이 Job 을 끝내 git 이 잠금을
+/// 지우지 못한다. 이 기기의 진짜 git 은 SIGTERM 에서 잠금을 지우므로, 잠금을 만들고 신호에 아무것도 치우지 않는 가짜 git 으로 그
+/// 꼴을 만든다. 받기 전부터 있던 잠금은 우리 것이 아니라 그대로 둔다.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_fetch_cut_off_at_the_limit_leaves_no_lock_behind() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("repo");
+    std::fs::create_dir_all(dir.join("objects")).unwrap();
+    std::fs::write(dir.join("packed-refs.lock"), b"").unwrap();
+    let git = tmp.path().join("fake-git");
+    std::fs::write(
+        &git,
+        "#!/bin/sh\n\
+         case \" $* \" in *\" ls-remote \"*)\n\
+           printf '0123456789012345678901234567890123456789\\trefs/heads/main\\n'; exit 0;;\n\
+         esac\n\
+         : > shallow.lock\n\
+         head -c 4096 /dev/zero > objects/incoming\n\
+         exec sleep 600\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let repo = repo::Repo::new(
+        dir.clone(),
+        GitSource::Fixed {
+            program: git,
+            env: RuntimeEnv::from_vars([(OsString::from("PATH"), OsString::from("/usr/bin:/bin"))]),
+        },
+        CancellationToken::new(),
+        true,
+    );
+    let error = repo.fetch(1024).await.unwrap_err();
+    assert!(
+        matches!(error, repo::GitError::TooLarge { .. }),
+        "{error:?}"
+    );
+    assert!(
+        !dir.join("shallow.lock").exists(),
+        "the stopped fetch left its lock"
+    );
+    assert!(
+        dir.join("packed-refs.lock").exists(),
+        "a lock from before the fetch was removed"
+    );
+}
+
 /// 굳히기: 사람 전역 git 설정의 훅(`core.hooksPath`)은 이 기기 동기화 저장소의 받기 · 보내기에서 돌지 않는다.
 #[cfg(unix)]
 #[tokio::test]

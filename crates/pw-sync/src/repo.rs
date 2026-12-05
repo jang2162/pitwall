@@ -15,7 +15,13 @@
 //!   않는다 — 작업 트리가 없고 `hash-object` 는 `--no-filters` 로 경로 없이 쓰며 `cat-file --batch` 는 원문을 읽는다.
 //! - 받기는 얕게(`--depth=1`) 하고 받는 동안 객체 폴더 크기를 본다([`Repo::fetch`]) — 넘으면 끊는다. 기준 커밋은
 //!   `refs/sync/base` 가 쥐어 정리(`gc --prune=now`)에서 남는다([`Repo::cleanup`]).
+//! - **끊은 git 의 잠금은 치운다**([`Repo::output`]): 시한 · 취소 · 상한으로 git 을 끊으면 그 git 이 이 저장소에 새로 만든
+//!   잠금 파일(`*.lock`)을 지운다. Windows 의 취소는 신호 없이 Job 을 끝내므로(`pw_git::cli` 머리 주석) git 이 잠금을 지우지
+//!   못하고, 남은 `shallow.lock` 에 다음 받기가 「Unable to create … File exists」 로 계속 실패했다(CI run 47320373913 — 상한을
+//!   넘어 끊긴 뒤 사람이 저장소를 고쳐도 동기화가 안 됐다). unix 도 SIGTERM 을 [`pw_git::cli::TERM_GRACE`] 안에 끝내지 못해
+//!   SIGKILL 로 끝나면 같다.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -200,7 +206,7 @@ impl Repo {
                 limit.cancel();
             })
         };
-        let result = command.output(&limit).await;
+        let result = self.output(command, &limit).await;
         timer.abort();
         match result {
             Ok(out) => Ok(out),
@@ -212,6 +218,35 @@ impl Repo {
                 what: what.to_owned(),
             }),
         }
+    }
+
+    /// `command` 를 돌린다. `cancel` 로 끊겼으면 그 git 이 이 저장소에 새로 남긴 잠금 파일을 지운다(모듈 문서).
+    ///
+    /// 지워도 되는 까닭: 끊김([`pw_git::cli::RunError::Cancelled`])은 git 을 끝내고 거둔 뒤에 돌아온다(`pw_git::cli` 의
+    /// `terminate` — Windows 는 Job 전체를 끝내고 git 을 기다린다). 이 저장소는 앱만 쓰고(`$DATA/sync/repo/`) 동기화는 한 번에
+    /// 하나만 돈다(`SettingsSync` 의 `running`) — 그 사이 새로 생긴 잠금은 방금 끝낸 git 의 것이다. 명령 전부터 있던 잠금은
+    /// 우리 것이라고 할 수 없어 두고, git 이 그대로 「Unable to create」 로 알린다.
+    async fn output(
+        &self,
+        command: GitCommand,
+        cancel: &CancellationToken,
+    ) -> Result<Output, pw_git::cli::RunError> {
+        let before = lock_files(&self.dir);
+        let result = command.output(cancel).await;
+        if matches!(result, Err(pw_git::cli::RunError::Cancelled)) {
+            for lock in lock_files(&self.dir).difference(&before) {
+                match std::fs::remove_file(lock) {
+                    Ok(()) => {
+                        tracing::info!(target: "pw_sync", lock = %lock.display(), "removed the lock a stopped git left behind");
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => {
+                        tracing::warn!(target: "pw_sync", lock = %lock.display(), %e, "cannot remove the lock a stopped git left behind");
+                    }
+                }
+            }
+        }
+        result
     }
 
     /// `args` 를 돌려 끝난 출력. 실패(0 이 아닌 코드)도 출력으로 돌려준다.
@@ -405,7 +440,7 @@ impl Repo {
                 limit.cancel();
             })
         };
-        let result = command.output(&limit).await;
+        let result = self.output(command, &limit).await;
         timer.abort();
         stop.abort();
         if over.is_cancelled() {
@@ -799,6 +834,27 @@ pub fn check_url(url: &str, allow_local: bool) -> Result<(), &'static str> {
         }
     }
     Err("the repository address must be an https://, ssh:// or user@host:path address")
+}
+
+/// 폴더 아래의 git 잠금 파일(`*.lock`, 하위 폴더 포함). 읽지 못하는 것은 건너뛴다.
+fn lock_files(dir: &Path) -> BTreeSet<PathBuf> {
+    let mut found = BTreeSet::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            match entry.file_type() {
+                Ok(t) if t.is_dir() => stack.push(entry.path()),
+                Ok(t) if t.is_file() && entry.file_name().to_string_lossy().ends_with(".lock") => {
+                    found.insert(entry.path());
+                }
+                _ => {}
+            }
+        }
+    }
+    found
 }
 
 /// 폴더 안 파일 크기의 합(바이트). 읽지 못하는 것은 건너뛴다.
