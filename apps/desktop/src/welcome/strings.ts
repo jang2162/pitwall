@@ -132,6 +132,8 @@ export function welcomeStrings(t: Translate) {
       },
       failed: (stage: string) => t("welcome-remote-failed", { stage }),
       stopped: t("welcome-remote-stopped"),
+      stoppedShort: t("welcome-remote-stopped-short"),
+      localNetworkRetrying: t("welcome-remote-failure-local-network-blocked-retrying"),
       failure: {
         hostKeyChanged: t("welcome-remote-failure-host-key-changed"),
         hostKeyNotAccepted: t("welcome-remote-failure-host-key-not-accepted"),
@@ -157,6 +159,14 @@ export function welcomeStrings(t: Translate) {
       stageSkipped: t("welcome-remote-stage-skipped"),
       stageFellBack: t("welcome-remote-stage-fell-back"),
       disconnectHolds: t("welcome-remote-disconnect-holds"),
+      disconnectAsk: {
+        title: t("welcome-remote-disconnect-ask-title"),
+        windows: (count: number) => t("welcome-remote-disconnect-ask-windows", { count }),
+        agents: (count: number) => t("welcome-remote-disconnect-ask-agents", { count }),
+        users: (users: string) => t("welcome-remote-disconnect-ask", { users }),
+        unknown: t("welcome-remote-disconnect-ask-unknown"),
+        cancel: t("welcome-remote-disconnect-cancel"),
+      },
       old: {
         title: t("welcome-remote-old-title"),
         left: (version: string, runs: number, terminals: number) =>

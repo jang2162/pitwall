@@ -22,6 +22,7 @@
 import type {
   ProjectBundle,
   GitPromptAnswer,
+  RemoteFailureKind,
   RemoteHostInfo,
   RemoteOldRelay,
   RemoteStage,
@@ -93,13 +94,22 @@ function byStatus(status: RemoteStatus): Record<RemoteStage, StageMark> {
   }
 }
 
+/** 실패 글(`T.failure`)이 이미 [다시 시도] 를 말하는 갈래. */
+const NAMES_RETRY: ReadonlySet<RemoteFailureKind> = new Set(["auth", "localNetworkBlocked"]);
+
+/** [끊기] 전에 물을 것: 다른 창 · 에이전트 세션의 수, 또는 수를 읽지 못함(`unknown` — 묻는 쪽으로 기운다). */
+export type DisconnectAsk = { windows: number; agents: number } | "unknown";
+
 /** 상태 한 줄(사람의 말). */
 export function statusText(status: RemoteStatus, T: WelcomeStrings["remote"]): string {
   switch (status.state) {
     case "disconnected":
       // 실패로 멈췄다 — 저절로 다시 붙지 않는다는 것을 함께 말한다(V1 실기 1회차 F-3 · O-3: 다시 붙기가 멈춘 것을 알 수 없었다).
+      // 실패 글이 이미 [다시 시도] 를 말하는 갈래(인증 · 로컬 네트워크)에는 짧은 꼴을 붙인다 — 같은 단추를 두 번 말하지 않게(리뷰 P-4).
       if (status.error)
-        return `${T.failed(T.stage[status.error.stage])} — ${T.failure[status.error.kind]} ${T.stopped}`;
+        return `${T.failed(T.stage[status.error.stage])} — ${T.failure[status.error.kind]} ${
+          NAMES_RETRY.has(status.error.kind) ? T.stoppedShort : T.stopped
+        }`;
       return status.byUser ? T.status.byUser : T.status.idle;
     case "connecting":
       return T.status.connecting(T.stage[status.stage]);
@@ -109,9 +119,10 @@ export function statusText(status: RemoteStatus, T: WelcomeStrings["remote"]): s
       return T.status.resuming;
     case "reconnecting": {
       const next = T.status.reconnecting(Math.ceil(status.retryInMs / 1000), status.attempt);
-      // 로컬 네트워크 차단일 수 있는 실패로 다시 붙는 중이면 할 일(허용 켜기)도 보인다 — 다시 붙기는 이어 간다(F-3).
+      // 로컬 네트워크 차단일 수 있는 실패로 다시 붙는 중이면 할 일(허용 켜기)도 보인다 — 다시 붙기는 이어 간다(F-3). 그동안은
+      // [다시 시도] 단추가 없으니 그 단추 대신 「다음 시도에서 저절로 붙는다」 를 말하는 글이다(리뷰 R-1).
       return status.error.kind === "localNetworkBlocked"
-        ? `${next} — ${T.failure.localNetworkBlocked}`
+        ? `${next} — ${T.localNetworkRetrying}`
         : next;
     }
     case "machineChanged":
@@ -361,8 +372,11 @@ function HostRow({
   via,
   using,
   logOpen,
+  ask,
   onConnect,
   onDisconnect,
+  onConfirmDisconnect,
+  onCancelDisconnect,
   onRetry,
   onTrust,
   onToggleLog,
@@ -375,8 +389,12 @@ function HostRow({
   via: RemoteVia | null;
   using: boolean;
   logOpen: boolean;
+  /** [끊기] 를 누른 뒤 묻는 중이면 그 내용. */
+  ask: DisconnectAsk | undefined;
   onConnect(): void;
   onDisconnect(): void;
+  onConfirmDisconnect(): void;
+  onCancelDisconnect(): void;
   onRetry(): void;
   onTrust(found: string): void;
   onToggleLog(): void;
@@ -404,8 +422,10 @@ function HostRow({
     status.state === "resuming";
   // 링크가 서 있다 — 이 창이 쥐었든(`using`) 다른 창 · 에이전트 세션이 쥐었든. 붙은 링크를 다루는 단추([끊기] · [기기] · 체크아웃 추가 ·
   // 상주)는 이것을 본다: 다른 창이 붙인 링크에 「연결됨」 만 보이고 단추가 없던 것(V1 실기 1회차 O-7). [끊기](`remote.disconnect`)는
-  // 쓰는 수와 상관없이 끊는다.
-  const standing = status.state === "connected" || status.state === "resuming";
+  // 쓰는 수와 상관없이 끊는다(다른 창 · 에이전트 세션이 쓰면 먼저 묻는다 — `DisconnectAsk`). 다시 붙는 중도 서 있는 것으로 본다 —
+  // 다른 창이 쥔 링크가 백오프하는 동안에도 [끊기] 가 있다(10-ui 「원격 호스트」, 후속 A 리뷰 P-5).
+  const standing =
+    status.state === "connected" || status.state === "resuming" || status.state === "reconnecting";
   const held = using || standing;
   return (
     <li
@@ -492,6 +512,33 @@ function HostRow({
           {logOpen ? T.hideLog : T.showLog}
         </button>
       </div>
+      {ask !== undefined && (
+        <div
+          role="alertdialog"
+          aria-label={T.disconnectAsk.title}
+          data-testid="remote-disconnect-ask"
+          className="flex flex-wrap items-center gap-2 text-[12px]"
+        >
+          <span className="text-ui-accent">
+            {ask === "unknown"
+              ? T.disconnectAsk.unknown
+              : T.disconnectAsk.users(
+                  [
+                    ask.windows > 0 ? T.disconnectAsk.windows(ask.windows) : undefined,
+                    ask.agents > 0 ? T.disconnectAsk.agents(ask.agents) : undefined,
+                  ]
+                    .filter((part) => part !== undefined)
+                    .join(" · "),
+                )}
+          </span>
+          <button type="button" className={BUTTON} autoFocus onClick={onCancelDisconnect}>
+            {T.disconnectAsk.cancel}
+          </button>
+          <button type="button" className={BUTTON} onClick={onConfirmDisconnect}>
+            {T.disconnect}
+          </button>
+        </div>
+      )}
       {held && live && holdsAfterDisconnect(status) && (
         <span className="text-[11px] text-ui-muted-foreground">{T.disconnectHolds}</span>
       )}
@@ -532,6 +579,7 @@ export function RemoteHostsPanel({
   const [logOf, setLogOf] = useState<string>();
   const [error, setError] = useState<string>();
   const [pairing, setPairing] = useState(false);
+  const [asking, setAsking] = useState<{ name: string; ask: DisconnectAsk }>();
 
   // `remote.status` 는 owner 만의 토픽이라 Host 범위 묶음 구독(host.tsx)에 넣지 않고 따로 연다.
   useEffect(() => {
@@ -570,6 +618,26 @@ export function RemoteHostsPanel({
       setError(String(e instanceof Error ? e.message : e));
       console.warn(LOG, method, "failed", e);
     });
+
+  // [끊기]: 지금 쓰는 수를 다시 읽어, 다른 창(이 창의 쓰기는 뺀다)이나 에이전트 세션이 그 링크를 쓰면 먼저 묻는다(후속 A 판정 —
+  // 웰컴의 [끊기] 는 그 호스트를 쓰는 모든 창 · 에이전트 세션의 링크를 끊는다, 08 「창과 활성 체크아웃」). 읽지 못하면 묻는다.
+  const disconnect = async (name: string, isUsing: boolean) => {
+    setError(undefined);
+    // 캐시를 다시 읽지 않고 곧바로 묻는다 — 질의의 재시도를 기다리지 않고, 실패는 실패로 본다.
+    const now = await client?.call("remote.hosts.list", null).catch((e: unknown) => {
+      console.warn(LOG, "could not read who uses the host before disconnecting", name, e);
+      return undefined;
+    });
+    const info = now?.hosts.find((h) => h.name === name);
+    if (!info) {
+      setAsking({ name, ask: "unknown" });
+      return;
+    }
+    const windows = Math.max(0, (info.windowUses ?? 0) - (isUsing ? 1 : 0));
+    const agents = info.agentSessions ?? 0;
+    if (windows > 0 || agents > 0) setAsking({ name, ask: { windows, agents } });
+    else void call("remote.disconnect", name);
+  };
 
   const hosts = list.data?.hosts ?? [];
   return (
@@ -611,11 +679,17 @@ export function RemoteHostsPanel({
               via={host.via ?? null}
               using={isUsing}
               logOpen={logOf === host.name}
+              ask={asking?.name === host.name ? asking.ask : undefined}
               onConnect={() => {
                 setError(undefined);
                 setUsing((now) => (now.includes(host.name) ? now : [...now, host.name]));
               }}
-              onDisconnect={() => void call("remote.disconnect", host.name)}
+              onDisconnect={() => void disconnect(host.name, isUsing)}
+              onConfirmDisconnect={() => {
+                setAsking(undefined);
+                void call("remote.disconnect", host.name);
+              }}
+              onCancelDisconnect={() => setAsking(undefined)}
               onRetry={() => void call("remote.retry", host.name)}
               onTrust={(machine) =>
                 void client

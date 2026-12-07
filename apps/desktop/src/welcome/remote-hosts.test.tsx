@@ -54,6 +54,8 @@ const host = vi.hoisted(() => ({
   listen: null as RelayListen | null,
   /** 그 머신의 Relay 가 상주인가(`remote.residentStatus`). */
   resident: false,
+  /** 참이면 `remote.hosts.list` 가 실패한다(쓰는 수를 읽지 못한 꼴). */
+  listFails: false,
 }));
 
 vi.mock("../tauri-transport", async () => {
@@ -104,6 +106,8 @@ vi.mock("../tauri-transport", async () => {
           case "project.storage":
             return reply({ kind: "ok", path: "/d/state.db" });
           case "remote.hosts.list":
+            if (host.listFails)
+              return send({ id: m.id, error: { code: -32603, message: "list failed" } });
             return reply({ hosts: host.hosts, warnings: [] });
           case "remote.forwards.list": {
             const { name } = m.params as { name: string | null };
@@ -292,6 +296,7 @@ beforeEach(() => {
   host.codeExpiresAt = undefined;
   host.listen = null;
   host.resident = false;
+  host.listFails = false;
 });
 
 afterEach(() => {
@@ -574,6 +579,7 @@ it("tells the person to allow the local network when macOS blocked it", async ()
   // V1 실기 1회차 F-3: 잠에서 깬 직후의 일시 실패도 같은 오류라 단정하지 않고, 멈췄다는 것을 말한다.
   expect(said).toContain("막았을 수 있다");
   expect(said).toContain("저절로 다시 붙지 않는다");
+  expect(said.split("[다시 시도]")).toHaveLength(2);
   expect(button("다시 시도")).toBeDefined();
 });
 
@@ -596,6 +602,16 @@ it("keeps counting the retries and names the local network setting while reconne
   expect(said).toContain("다시 붙는 중 — 4초 뒤 (3번째)");
   expect(said).toContain("로컬 네트워크");
   expect(said).not.toContain("저절로 다시 붙지 않는다");
+  // 다시 붙는 중에는 [다시 시도] 단추가 없다 — 허용을 켜면 다음 시도에서 저절로 붙는다(리뷰 R-1).
+  expect(said).not.toContain("다시 시도");
+  expect(said).toContain("다음 시도에서 저절로 붙는다");
+  expect(button("다시 시도")).toBeUndefined();
+});
+
+it("names the local network setting while reconnecting in English without pointing at Retry", () => {
+  const T = welcomeStrings(bundledTranslator("en")).remote;
+  expect(T.localNetworkRetrying).toContain("System Settings → Privacy & Security → Local Network");
+  expect(T.localNetworkRetrying).not.toContain("Retry");
 });
 
 // V1 실기 1회차 F-3 · O-3: 다른 창이 쥔 링크가 실패로 멈췄으면 이 창에도 [다시 시도] 가 있고, 누르면 쓰기 시작해 다시 붙인다.
@@ -608,9 +624,10 @@ it("offers Retry for a link another window held that stopped on a failure", asyn
     }),
   ];
   await openRemoteTab();
-  expect(document.querySelector("[data-testid=remote-status]")!.textContent).toContain(
-    "저절로 다시 붙지 않는다",
-  );
+  const said = document.querySelector("[data-testid=remote-status]")!.textContent;
+  expect(said).toContain("저절로 다시 붙지 않는다");
+  // 실패 글이 이미 [다시 시도] 를 말하면 멈춤 글은 그 단추를 되풀이하지 않는다(리뷰 P-4).
+  expect(said.split("[다시 시도]")).toHaveLength(2);
   expect(button("연결")).toBeUndefined();
   await click(button("다시 시도")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(1));
@@ -1140,7 +1157,13 @@ it("shows no agent mark when no agent session holds the link", async () => {
 // V1 실기 1회차 O-7: 다른 창(프로젝트 창)이 붙여 둔 링크도 「연결됨」 이면 [끊기] · [기기] · 상주 칸이 있다 — 이 창이 [연결] 을 누른
 // 적이 없어도. [연결] 은 보이지 않고, [끊기] 는 이 창이 링크를 쥐지 않고 그대로 끊는다.
 it("offers Disconnect, the devices and the resident box for a link another window connected", async () => {
-  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), machine: "SHA256:abc" }];
+  host.hosts = [
+    {
+      ...mini({ state: "connected", machine: "SHA256:abc" }),
+      machine: "SHA256:abc",
+      windowUses: 1,
+    },
+  ];
   host.relays = relaysOf([]);
   await openRemoteTab();
   await vi.waitFor(() => expect(button("끊기")).toBeDefined());
@@ -1148,8 +1171,103 @@ it("offers Disconnect, the devices and the resident box for a link another windo
   expect(button("기기")).toBeDefined();
   await vi.waitFor(() => expect(document.body.textContent).toContain("이 머신에 상주시키기"));
   await click(button("끊기")!);
-  await vi.waitFor(() =>
-    expect(host.calls.filter((c) => c.method === "remote.disconnect")).toHaveLength(1),
-  );
+  await confirmDisconnect();
+  await vi.waitFor(() => expect(disconnects()).toHaveLength(1));
   expect(host.connects.size).toBe(0);
+});
+
+const disconnects = () => host.calls.filter((c) => c.method === "remote.disconnect");
+const asking = () => document.querySelector<HTMLElement>("[data-testid=remote-disconnect-ask]");
+async function confirmDisconnect() {
+  const ask = await vi.waitFor(() => {
+    expect(asking()).not.toBeNull();
+    return asking()!;
+  });
+  await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "끊기")!);
+}
+
+// 후속 A 판정(끊기 전 묻기): 다른 창이나 에이전트 세션이 그 링크를 쓰면 [끊기] 가 먼저 그 수를 묻는다. [취소] 면 끊지 않는다.
+it("asks before it disconnects a link other windows and agent sessions use", async () => {
+  host.hosts = [
+    {
+      ...mini({ state: "connected", machine: "SHA256:abc" }),
+      machine: "SHA256:abc",
+      windowUses: 2,
+      agentSessions: 1,
+    },
+  ];
+  await openRemoteTab();
+  await click((await vi.waitFor(() => button("끊기")!))!);
+  const ask = await vi.waitFor(() => {
+    expect(asking()).not.toBeNull();
+    return asking()!;
+  });
+  expect(ask.textContent).toContain("다른 창 2개 · 에이전트 1개가 이 연결을 쓴다");
+  expect(disconnects()).toHaveLength(0);
+  await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
+  expect(asking()).toBeNull();
+  expect(disconnects()).toHaveLength(0);
+  await click(button("끊기")!);
+  await confirmDisconnect();
+  await vi.waitFor(() => expect(disconnects()).toHaveLength(1));
+});
+
+it("names only agent sessions when no other window uses the link", async () => {
+  host.hosts = [
+    { ...mini({ state: "connected", machine: "SHA256:abc" }), windowUses: 0, agentSessions: 1 },
+  ];
+  await openRemoteTab();
+  await click((await vi.waitFor(() => button("끊기")!))!);
+  const ask = await vi.waitFor(() => {
+    expect(asking()).not.toBeNull();
+    return asking()!;
+  });
+  expect(ask.textContent).toContain("에이전트 1개가 이 연결을 쓴다");
+  expect(ask.textContent).not.toContain("다른 창");
+});
+
+// 이 웰컴 창만 쓰는 링크는 묻지 않고 끊는다 — 자기 쓰기는 「다른 창」 에 넣지 않는다.
+it("disconnects at once when only this window uses the link", async () => {
+  await openRemoteTab();
+  await click(button("연결")!);
+  await vi.waitFor(() => expect(host.connects.size).toBe(1));
+  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), windowUses: 1 }];
+  await push({ state: "connected", machine: "SHA256:abc" });
+  await click(button("끊기")!);
+  await vi.waitFor(() => expect(disconnects()).toHaveLength(1));
+  expect(asking()).toBeNull();
+});
+
+// 쓰는 수를 읽지 못하면 묻는 쪽으로 기운다.
+it("asks before it disconnects when it could not read who uses the link", async () => {
+  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), windowUses: 0 }];
+  await openRemoteTab();
+  await vi.waitFor(() => expect(button("끊기")).toBeDefined());
+  host.listFails = true;
+  await click(button("끊기")!);
+  const ask = await vi.waitFor(() => {
+    expect(asking()).not.toBeNull();
+    return asking()!;
+  });
+  expect(ask.textContent).toContain("쓰고 있을 수 있다");
+  expect(disconnects()).toHaveLength(0);
+});
+
+// 리뷰 P-5(10-ui 332): 다른 창이 쥔 링크가 다시 붙는 중이어도 [끊기] 가 있고 [연결] 은 없다.
+it("offers Disconnect for a link another window holds while it reconnects", async () => {
+  host.hosts = [
+    {
+      ...mini({
+        state: "reconnecting",
+        attempt: 2,
+        retryInMs: 2000,
+        error: { stage: "ssh", kind: "link", message: "the link dropped" },
+      }),
+      windowUses: 1,
+    },
+  ];
+  await openRemoteTab();
+  await vi.waitFor(() => expect(button("끊기")).toBeDefined());
+  expect(button("연결")).toBeUndefined();
+  expect(document.body.textContent).toContain("이어 붙기 시한(2분)");
 });

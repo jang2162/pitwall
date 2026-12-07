@@ -128,10 +128,14 @@ welcome-remote-status-machine-changed = 다른 머신이 답했다 — 기억한
 welcome-remote-failed = { $stage } 단계에서 실패
 # 실패로 멈춘 뒤 — 저절로 다시 붙지 않는다(V1 실기 1회차 F-3 · O-3)
 welcome-remote-stopped = 저절로 다시 붙지 않는다 — [다시 시도] 로 다시 한다.
+# 실패 글이 이미 [다시 시도] 를 말하는 갈래(인증 · 로컬 네트워크)에 붙이는 짧은 꼴(후속 A 리뷰 P-4)
+welcome-remote-stopped-short = 저절로 다시 붙지 않는다.
 welcome-remote-failure-host-key-changed = 호스트 키가 바뀌었다 — ssh 가 거절했다. known_hosts 는 직접 고친다.
 welcome-remote-failure-host-key-not-accepted = 호스트 키를 받지 않았다.
 welcome-remote-failure-ssh = ssh 가 붙지 못했다(연결 · 인증).
 welcome-remote-failure-local-network-blocked = macOS 가 Pitwall 의 로컬 네트워크 접근을 막았을 수 있다(잠에서 깬 직후 망이 아직 서지 않았을 때도 같은 오류다). 막혔으면 시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켜고 [다시 시도] 한다. 앱을 새 판으로 올리면 다시 꺼질 수 있다.
+# 다시 붙는 중(백오프)의 같은 실패 — 그동안 [다시 시도] 단추가 없고, 허용을 켜면 다음 시도에서 저절로 붙는다(후속 A 리뷰 R-1)
+welcome-remote-failure-local-network-blocked-retrying = macOS 가 Pitwall 의 로컬 네트워크 접근을 막았을 수 있다(잠에서 깬 직후 망이 아직 서지 않았을 때도 같은 오류다). 막혔으면 시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켠다 — 켜면 다음 시도에서 저절로 붙는다.
 welcome-remote-failure-auth = ssh 가 로그인하지 못했다(암호 취소 · 틀린 답 · 받는 키 없음) — [다시 시도] 로 다시 묻는다.
 welcome-remote-failure-unsupported = 지원하지 않는 원격 플랫폼이다 — 아무것도 올리지 않았다.
 welcome-remote-failure-install = Relay 설치 · 페어링이 실패했다.
@@ -150,6 +154,14 @@ welcome-remote-log-title = { $name } 연결 로그
 welcome-remote-log-empty = 아직 기록이 없다
 # 끊기 단추 아래 — 다시 붙는 중일 때(M7-09 리뷰 권고 7)
 welcome-remote-disconnect-holds = 끊어도 Relay 가 이어 붙기 시한(2분) 동안 그 머신의 실행 · 터미널을 쥐고 있다.
+# [끊기] 전에 묻기 — 다른 창이나 에이전트 세션이 그 링크를 쓸 때만(후속 A). $count: 수
+welcome-remote-disconnect-ask-windows = 다른 창 { $count }개
+welcome-remote-disconnect-ask-agents = 에이전트 { $count }개
+# $users: 위 둘을 「 · 」 로 이은 것
+welcome-remote-disconnect-ask = { $users }가 이 연결을 쓴다 — 끊으면 그 링크도 모두 끊긴다(실행 · 터미널은 남는다).
+welcome-remote-disconnect-ask-unknown = 다른 창이나 에이전트가 이 연결을 쓰고 있을 수 있다(쓰는 수를 읽지 못했다) — 끊으면 그 링크도 모두 끊긴다(실행 · 터미널은 남는다).
+welcome-remote-disconnect-ask-title = 연결 끊기 확인
+welcome-remote-disconnect-cancel = 취소
 welcome-remote-old-title = 옛 판 Relay
 # $version: 옛 판, $runs: 남은 실행 수, $terminals: 남은 터미널 수
 welcome-remote-old-left = 옛 판 Relay { $version } 에 실행 { $runs }개 · 터미널 { $terminals }개가 남았다.

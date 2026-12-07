@@ -125,11 +125,15 @@ welcome-remote-status-machine-changed = Another machine answered — remembered 
 welcome-remote-failed = Failed at { $stage }
 # After a failure stopped the link — it does not retry on its own (V1 hands-on round 1, F-3 · O-3)
 welcome-remote-stopped = It does not retry on its own — use Retry.
+# The short form for failures whose text already names Retry (sign-in, local network — follow-up A review P-4)
+welcome-remote-stopped-short = It does not retry on its own.
 welcome-remote-failure-host-key-changed = The host key changed and ssh refused. Fix known_hosts yourself.
 welcome-remote-failure-host-key-not-accepted = The host key was not accepted.
 welcome-remote-failure-ssh = ssh could not connect (network or sign-in).
 # macOS local network privacy (18-m7-plan M7-30): ssh ends with "connect to host … Undefined error: 0"
 welcome-remote-failure-local-network-blocked = macOS may have blocked Pitwall from the local network (the same error shows right after waking, before the network is back). If it did, turn Pitwall on in System Settings → Privacy & Security → Local Network, then Retry. An app update can turn it off again.
+# The same failure while reconnecting (backing off) — there is no Retry button then, and turning it on lets the next attempt connect (follow-up A review R-1)
+welcome-remote-failure-local-network-blocked-retrying = macOS may have blocked Pitwall from the local network (the same error shows right after waking, before the network is back). If it did, turn Pitwall on in System Settings → Privacy & Security → Local Network — the next attempt then connects on its own.
 welcome-remote-failure-auth = ssh could not sign in (prompt cancelled, wrong answer or no accepted key) — Retry asks again.
 welcome-remote-failure-unsupported = The remote platform is not supported — nothing was uploaded.
 welcome-remote-failure-install = Installing or pairing the relay failed.
@@ -146,6 +150,22 @@ welcome-remote-log-title = { $name } connection log
 welcome-remote-log-empty = Nothing logged yet
 # Under the disconnect button while reconnecting (M7-09 review, recommendation 7)
 welcome-remote-disconnect-holds = Even if you disconnect, the relay keeps that machine's runs and terminals for its resume window (2 minutes).
+# Asked before Disconnect — only when another window or agent session uses that link (follow-up A). $count: how many
+welcome-remote-disconnect-ask-windows =
+    { $count ->
+        [one] another window
+       *[other] { $count } other windows
+    }
+welcome-remote-disconnect-ask-agents =
+    { $count ->
+        [one] an agent session
+       *[other] { $count } agent sessions
+    }
+# $users: the two above joined with " · "
+welcome-remote-disconnect-ask = Used by { $users } — disconnecting drops the link for all of them (runs and terminals stay).
+welcome-remote-disconnect-ask-unknown = Other windows or agent sessions may use this link (could not read how many) — disconnecting drops the link for all of them (runs and terminals stay).
+welcome-remote-disconnect-ask-title = Confirm disconnecting
+welcome-remote-disconnect-cancel = Cancel
 welcome-remote-old-title = Old relay versions
 # $version: the old version, $runs: runs left, $terminals: terminals left
 welcome-remote-old-left = The old relay { $version } still has { $runs } runs and { $terminals } terminals.
