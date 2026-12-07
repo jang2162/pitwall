@@ -263,13 +263,18 @@ struct Setup {
 }
 
 fn setup() -> Setup {
+    setup_on(&tokio::runtime::Handle::current())
+}
+
+/// [`setup`] 을 런타임 밖에서 — 앱처럼 Host 를 런타임 밖에서 조립한다(F-2).
+fn setup_on(runtime: &tokio::runtime::Handle) -> Setup {
     let dir = tempfile::tempdir().unwrap();
     let bus = EventBus::new(64);
     let registry = Registry::new(AppPaths::under(dir.path()), None, bus.clone());
     let remote = RemoteHosts::default();
     let fake = Arc::new(Fake::default());
     let router = Arc::new(HostRouter::new());
-    remote.attach_host(Some(registry.clone()), bus.clone(), None);
+    remote.attach_host(Some(registry.clone()), bus.clone(), None, runtime);
     remote.attach_backend(fake.clone());
     remote.attach_router(Arc::clone(&router));
     Setup {
@@ -531,8 +536,12 @@ async fn a_direct_pairing_adds_a_direct_only_host_and_remembers_its_machine() {
         s.bus.clone(),
         Scope::Host,
     );
-    s.remote
-        .attach_host(Some(s.registry.clone()), s.bus.clone(), Some(store));
+    s.remote.attach_host(
+        Some(s.registry.clone()),
+        s.bus.clone(),
+        Some(store),
+        &tokio::runtime::Handle::current(),
+    );
     let params = |nickname: &str, address: &str| crate::RemotePairDirectParams {
         address: address.into(),
         port: None,

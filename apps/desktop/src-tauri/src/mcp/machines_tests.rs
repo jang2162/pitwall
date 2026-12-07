@@ -99,7 +99,12 @@ fn fixture(master: Option<bool>, remembered: bool) -> Fixture {
     }
     let router = Arc::new(HostRouter::new());
     let remote = RemoteHosts::new(Backoff::default());
-    remote.attach_host(Some(registry.clone()), bus, None);
+    remote.attach_host(
+        Some(registry.clone()),
+        bus,
+        None,
+        &tokio::runtime::Handle::current(),
+    );
     remote.attach_router(Arc::clone(&router));
     let ssh = Arc::new(FakeSsh {
         master,

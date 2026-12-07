@@ -278,7 +278,12 @@ fn setup() -> Setup {
         hosts: Mutex::new(None),
     });
     let hosts = RemoteHosts::default();
-    hosts.attach_host(None, pw_core::EventBus::new(64), None);
+    hosts.attach_host(
+        None,
+        pw_core::EventBus::new(64),
+        None,
+        &tokio::runtime::Handle::current(),
+    );
     hosts.attach_backend(backend.clone());
     *backend.hosts.lock().unwrap() = Some(hosts.clone());
     let registered = hosts.clone();

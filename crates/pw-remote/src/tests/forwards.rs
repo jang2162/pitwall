@@ -596,6 +596,38 @@ async fn a_forward_added_to_the_settings_opens_on_the_current_link() {
     assert_eq!(s.remote.forwards(None).len(), 2);
 }
 
+/// V1 실기 1회차 F-2: 앱은 Host 를 tokio 런타임 밖(`main` 스레드)에서 조립한다. 그때도 설정 바뀜을 구독해, 더한 포워딩을 지금
+/// 링크에서 연다 — 구독이 「지금 런타임」 에 기대면 앱에서만 조용히 빠진다.
+#[test]
+fn a_forward_added_to_the_settings_opens_when_the_host_was_attached_outside_the_runtime() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    assert!(tokio::runtime::Handle::try_current().is_err());
+    let s = setup_on(runtime.handle());
+    runtime.block_on(async {
+        let echo = echo_server().await;
+        let (first, added) = (free_port().await, free_port().await);
+        let setting = |local_port| ForwardSetting {
+            local_port,
+            remote_port: echo,
+            remote_host: None,
+            local_host: None,
+        };
+        *lock(&s.fake.port_forwards) = vec![setting(first)];
+        let _use = s.remote.hold("mini").unwrap();
+        until(&s.remote, connected).await;
+        forwards_until(&s.remote, |f| f.len() == 1).await;
+        *lock(&s.fake.port_forwards) = vec![setting(first), setting(added)];
+        settings_changed(&s);
+        let list = forwards_until(&s.remote, |f| f.len() == 2).await;
+        assert_eq!(list[1].local_port, added);
+        assert_eq!(round_trip(added, b"now").await, b"now");
+    });
+}
+
 /// 19-v1-plan V1-07: 목록의 줄마다 이은 연결 수 · 두 방향 바이트. 연결 하나(5 바이트를 보내고 돌려받음) 뒤 1 · 10.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_forward_list_counts_connections_and_bytes() {

@@ -602,6 +602,7 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
             host.registry().cloned(),
             host.bus().clone(),
             host.config().map(|c| c.global.clone()),
+            &runtime_handle,
         );
         remote
     });

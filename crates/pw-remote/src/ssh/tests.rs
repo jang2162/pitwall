@@ -269,7 +269,7 @@ async fn an_askpass_answer_in_the_ssh_stderr_stays_out_of_the_connection_log() {
     );
     let remote = RemoteHosts::default();
     let bus = pw_core::EventBus::new(16);
-    remote.attach_host(None, bus, None);
+    remote.attach_host(None, bus, None, &tokio::runtime::Handle::current());
     let settings = json!([{ "host": "mini" }]);
     remote.attach_backend(Arc::new(WithSettings(backend, settings)));
     remote.remember_secret(answer);
