@@ -2135,7 +2135,14 @@ it("cancels the next fetch with its toast's Cancel even when the previous toast'
   const firstId = toast.getToasts().at(-1)!.id;
   await click(first);
   await vi.waitFor(() => expect(fetchCancelled(0)).toBe(true));
-  await vi.waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull());
+  // 앞 토스트가 화면에서 걷힐 때까지(다른 시험이 남긴 토스트는 보지 않는다 — sonner 의 목록은 모듈 전역이다).
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll("[data-sonner-toast]")].some((t) =>
+        t.textContent?.includes("원격을 가져오는 중"),
+      ),
+    ).toBe(false),
+  );
 
   await act(async () => registry().run("git.fetch"));
   await vi.waitFor(() => expect(remoteFetches()).toHaveLength(2));
