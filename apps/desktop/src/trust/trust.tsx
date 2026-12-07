@@ -212,8 +212,12 @@ function useProjectTrust(projectId: string) {
       });
   };
   // 프로젝트를 읽은 뒤(한 번 실패했어도 — 다시 읽기를 기다리지 않는다) 묻는다. 읽기 전에 띄우면 예전처럼 id 가 보였다(실기 V1
-  // 1회차 O-1). 그 뒤에 읽히면 제목이 이름으로 바뀐다.
-  const settled = project.data !== undefined || project.failureCount > 0;
+  // 1회차 O-1). 그 뒤에 읽히면 제목이 이름으로 바뀐다. 한 번 정해지면 그 프로젝트 동안 그대로 둔다 — 다시 읽기(무효화 · 재연결)를
+  // 시작하면 TanStack Query 가 실패 수를 0 으로 되돌려, 읽지 못한 프로젝트의 질문이 다시 읽는 동안 사라진다(V1 e2e1-b 리뷰).
+  const [settledFor, setSettledFor] = useState<string>();
+  if (settledFor !== projectId && (project.data !== undefined || project.failureCount > 0))
+    setSettledFor(projectId);
+  const settled = settledFor === projectId;
   const dialog =
     open && settled ? (
       <TrustDialog name={trustName(project.data)} busy={busy} onAnswer={answer} />

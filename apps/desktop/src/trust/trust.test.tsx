@@ -9,10 +9,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
+import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
+import { projectStrings } from "../layout/strings";
+import { trustName } from "./trust";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -33,6 +36,8 @@ const host = vi.hoisted(() => ({
   roots: ["/work/demo"],
   /** `project.get` 을 실패로 답한다. */
   projectFails: false,
+  /** `project.get` 을 받은 수. */
+  projectGets: 0,
   /** 있으면 `project.get` 의 답을 붙잡아 둔다 — 부르면 답한다. */
   heldProject: undefined as (() => void)[] | undefined,
 }));
@@ -94,6 +99,7 @@ vi.mock("../tauri-transport", async () => {
           case "task.list":
             return reply([]);
           case "project.get": {
+            host.projectGets++;
             if (host.projectFails)
               return send({ id: m.id, error: { code: -32602, message: "unknown project" } });
             const answer = () =>
@@ -189,6 +195,7 @@ beforeEach(() => {
   host.roots = ["/work/demo"];
   host.projectFails = false;
   host.heldProject = undefined;
+  host.projectGets = 0;
   localStorage.clear();
 });
 
@@ -313,6 +320,46 @@ it("asks without a name when the project cannot be read", async () => {
   await mount();
   await vi.waitFor(() => expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까?"));
   expect(dialog()?.textContent).not.toContain("p1");
+});
+
+// V1 e2e1-b 리뷰: 읽지 못한 프로젝트를 다시 읽기 시작해도(TanStack Query 가 실패 수를 0 으로 되돌린다) 질문은 사라지지 않고, 읽히면
+// 이름으로 바뀐다. 되돌림은 재시도가 다 끝난 뒤의 새 읽기에서만 일어난다(재시도하는 동안의 무효화는 그 읽기를 이어 받는다) — 앱의
+// 쿼리 기본값(처음 + 재시도 3회, 백오프 1 + 2 + 4 초)이 끝나기를 호출 수로 기다린다.
+it("keeps asking while a project it could not read is read again, and names it once read", async () => {
+  host.projectFails = true;
+  await mount();
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까?"));
+  await vi.waitFor(() => expect(host.projectGets).toBe(4), { timeout: 15_000 });
+  await settle();
+  host.projectFails = false;
+  host.heldProject = [];
+  const held = host.heldProject;
+  await act(async () => host.emit("project.changed", { kind: "trust", projectId: "p1" }));
+  await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
+  await settle();
+  expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까?");
+  host.heldProject = undefined;
+  await act(async () => held.forEach((answer) => answer()));
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("「demo」 프로젝트를 신뢰할까?"));
+}, 30_000);
+
+// 이 머신 프로젝트는 Windows 데스크톱에서 `\` 경로다(원격 Host 는 유닉스뿐). 루트가 `/` 하나면 폴더 이름이 없어 이름 없는 제목이다.
+it("names a project by its folder on either kind of path", () => {
+  const named = (roots: string[]) => trustName({ name: "", roots });
+  expect(named(["C:\\work\\demo\\"])).toBe("demo");
+  expect(named(["/work/sample/"])).toBe("sample");
+  expect(named(["/"])).toBeUndefined();
+  expect(named([])).toBeUndefined();
+  expect(trustName(undefined)).toBeUndefined();
+});
+
+it("words the trust question in both languages", () => {
+  const ko = projectStrings(bundledTranslator("ko")).trust;
+  const en = projectStrings(bundledTranslator("en")).trust;
+  expect(ko.titleUnnamed).toBe("이 프로젝트를 신뢰할까?");
+  expect(en.titleUnnamed).toBe("Trust this project?");
+  expect(ko.title("demo")).toContain("demo");
+  expect(en.title("demo")).toContain("demo");
 });
 
 it("does not ask when another window already did, and opens the dialog from the status bar", async () => {
