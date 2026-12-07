@@ -2153,7 +2153,9 @@ it("cancels the next fetch with its toast's Cancel even when the previous toast'
   const first = await vi.waitFor(() => liveToastCancel() ?? expect.fail("no Cancel on the toast"));
   // 앞 토스트의 id 는 자리(`at(-1)`)가 아니라 제목으로 고른다 — 앞 시험이 남긴 같은 id 의 토스트는 제자리에서 고쳐 쓰여 끝자리가
   // 이 토스트가 아니다(V1 e2e1-b 리뷰).
-  const fetching = toast.getToasts().filter((t) => t.title === "원격을 가져오는 중…");
+  const fetching = toast
+    .getToasts()
+    .filter((t) => "title" in t && t.title === "원격을 가져오는 중…");
   expect(fetching).toHaveLength(1);
   const firstId = fetching[0]!.id;
   await click(first);
