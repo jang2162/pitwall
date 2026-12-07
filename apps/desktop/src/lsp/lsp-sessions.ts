@@ -20,7 +20,10 @@
 //
 // 능력 칸(`capabilities`): 기능마다 그 기능을 맡을 서버와 그 서버가 알린 능력(`lsp.document.capabilities` — Host 가 요청 길과 같은
 // 규칙으로 고른다, 결정 M4-D12). 문서가 열리면 묻고, 창이 `lsp.status` 이벤트를 받으면(`statusChanged` — 서버가 뜸 · 끝남 · 동적
-// 등록) 다시 묻는다. 묻는 중에 또 오면 끝난 뒤 한 번 더 묻는다(진행 알림이 잦아도 문서마다 하나만 돈다).
+// 등록) 다시 묻는다. 묻는 중에 또 오면 끝난 뒤 한 번 더 묻는다(진행 알림이 잦아도 문서마다 하나만 돈다). 창이 듣는 것은 이 머신
+// 프로젝트의 `lsp.status` 라, 다른 머신의 문서는 **그 머신 길의** `lsp.status` 를 여기서 따로 듣는다(머신마다 하나 — 문서를 처음 열 때
+// 붙인다). 다시 붙은 뒤 문서를 새로 열 때 그 머신의 서버가 아직 문서를 동기화하지 않았으면 칸에 rename 등이 없고, 서버가 뜬 뒤의
+// 그 머신 이벤트로만 채워진다(V1 실기 1회차 F-4 — 없으면 ⇧F6 이 조용히 끝났다).
 //
 // 저장: 문서 모델이 `fs.write` 를 마치면(`saving` 이 끝나며 디스크 `version` 이 바뀜) `lsp.document.save` 를 보낸다(rust-analyzer 의
 // 저장 시 검사 등).
@@ -314,6 +317,7 @@ export function createLspSessions(deps: LspSessionsDeps): LspSessions {
       const at = routeOf(path, windowWorktree);
       this.machine = at.machine;
       this.route = at.route;
+      if (at.route) followMachineStatus(at.route);
       this.hostPath = at.path;
       this.worktree = at.worktree;
       const { route, hostPath, worktree } = this;
@@ -467,6 +471,18 @@ export function createLspSessions(deps: LspSessionsDeps): LspSessions {
       for (const controller of this.inflight.values()) controller.abort();
       this.inflight.clear();
     }
+  }
+
+  /** 다른 머신의 길마다 붙인 `lsp.status` 구독(창이 사는 동안 — 길도 창이 사는 동안 하나다, machine-routes.ts). */
+  const machineStatus = new Set<LspRoute>();
+  function followMachineStatus(route: LspRoute) {
+    if (route === local || machineStatus.has(route)) return;
+    machineStatus.add(route);
+    const refresh = () => {
+      for (const session of pool.values()) if (session.route === route) session.refresh();
+    };
+    // 받지 못한 이벤트도 같은 일 — 다시 묻는다(19-v1-plan V1-17).
+    route.services.subscribe([LSP_STATUS_TOPIC], refresh, refresh);
   }
 
   const pool = new DocSyncPool<Session>((key) => {

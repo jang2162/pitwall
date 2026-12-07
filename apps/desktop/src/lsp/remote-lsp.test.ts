@@ -81,6 +81,23 @@ describe("a document of another machine's tab", () => {
     expect(mini.called("close")).toEqual([{ docId: "d1" }]);
   });
 
+  // V1 실기 1회차 F-4: 다시 붙은 뒤 원격 문서를 다시 열 때 그 머신의 서버가 아직 문서를 동기화하지 않았으면 능력 칸에 rename 이
+  // 없다. 그 서버가 뜨면 **그 머신의** `lsp.status` 가 오고, 창은 그것으로 능력 칸을 다시 묻는다 — 이 머신의 `lsp.status` 만
+  // 들으면 원격 문서의 칸은 빈 채로 남아 ⇧F6 이 조용히 끝난다.
+  it("asks the capabilities again when that machine's language server status changes", async () => {
+    const { here, mini, sessions } = setup();
+    const handle = sessions.acquire(REMOTE_PATH, "Rust");
+    await settle();
+    expect(handle.document.capabilities.rename).toBeUndefined();
+    mini.setFeatures({ rename: { server: "rust-analyzer", options: { prepareProvider: true } } });
+    mini.emit("lsp.status", { projectId: "r1", instances: [] });
+    await settle();
+    expect(handle.document.capabilities.rename?.server).toBe("rust-analyzer");
+    // 이 머신의 문서가 없으니 이 머신 서버에는 묻지 않았다.
+    expect(here.called("capabilities")).toEqual([]);
+    handle.release();
+  });
+
   it("keeps this machine's documents on this machine", async () => {
     const { here, mini, sessions } = setup();
     const handle = sessions.acquire(PATH, "Rust");
