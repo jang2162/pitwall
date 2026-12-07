@@ -263,8 +263,9 @@ async fn a_connected_machine_is_held_without_a_new_link() {
     assert_eq!(f.remote.status("mini"), RemoteStatus::idle());
 }
 
-#[test]
-fn machine_names_are_this_desktops_aliases_and_bundles_take_desktop_ids_only() {
+// 원격 호스트 관리자가 설정 바뀜을 따라갈 런타임이 든다(`RemoteHosts::attach_host` — V1 실기 1회차 F-2).
+#[tokio::test]
+async fn machine_names_are_this_desktops_aliases_and_bundles_take_desktop_ids_only() {
     let f = fixture(None, true);
     let machines = f.machines();
     assert_eq!(machines.machine_id("mini").as_deref(), Some(MINI));
