@@ -152,6 +152,9 @@ function OfflineNotice({ path, worktree }: { path: string; worktree: string | un
   const machine = machineOf(path, worktree);
   const { status, retry } = useMachineLink(machine);
   const stopped = status?.state === "disconnected" && !status.byUser && status.error !== null;
+  // 사람이 (웰컴 창에서) 끊었다 — 그 링크는 저절로 다시 붙지 않는다. 끊었다는 것과 [다시 시도] 를 보인다(후속 A 리뷰 R-2 · 08
+  // 「창과 활성 체크아웃」). 이 창이 쓰고 있으니 `remote.retry` 가 받고 「끊음」 도 푼다.
+  const byUser = status?.state === "disconnected" && status.byUser;
   return (
     <div
       role="status"
@@ -159,10 +162,10 @@ function OfflineNotice({ path, worktree }: { path: string; worktree: string | un
       className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-panel px-2 py-0.5 text-[12px] text-ui-muted-foreground"
     >
       <span className="min-w-0 flex-1">
-        {T.offline(name(machine))}
+        {byUser ? T.offlineByUser(name(machine)) : T.offline(name(machine))}
         {stopped && ` ${T.offlineStopped}`}
       </span>
-      {stopped && retry && (
+      {(stopped || byUser) && retry && (
         <button
           type="button"
           data-offline-retry=""

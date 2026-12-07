@@ -81,6 +81,8 @@ editor-offline = Disconnected from { $machine } · read-only until it reconnects
 # The link stopped on a failure (V1 hands-on round 1, O-3) — the reason is on the host's row in the welcome window's Remote Hosts tab
 editor-offline-stopped = It stopped on a failure and does not retry on its own — the reason is in the welcome window's Remote Hosts tab.
 editor-offline-retry = Retry
+# The person disconnected the link in the welcome window (follow-up A review R-2) — it does not reconnect on its own. $machine: the machine's name (alias)
+editor-offline-by-user = The link to { $machine } was disconnected (Disconnect in the welcome window's Remote Hosts tab) · it does not reconnect on its own. Read-only until then; your unsaved changes are still in the tab.
 # Hex viewer (M1-23)
 editor-hex-label = Hex · read-only · 16 bytes per row
 editor-hex-goto-title = Go to Offset

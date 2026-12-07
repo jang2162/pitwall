@@ -163,6 +163,7 @@ export function projectStrings(t: Translate) {
       offline: (machine: string) => t("editor-offline", { machine }),
       /** 그 링크가 실패로 멈춰 저절로 다시 붙지 않는다(V1 실기 1회차 O-3). */
       offlineStopped: t("editor-offline-stopped"),
+      offlineByUser: (machine: string) => t("editor-offline-by-user", { machine }),
       offlineRetry: t("editor-offline-retry"),
       disk: {
         changed: t("editor-disk-changed"),

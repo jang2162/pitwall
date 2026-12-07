@@ -713,6 +713,21 @@ it("says on the offline notice that the link stopped retrying and retries it", a
   expect(retries.map((c) => c.params)).toEqual([{ name: "mini" }]);
 });
 
+// 후속 A 리뷰 R-2: 사람이 웰컴에서 끊은 링크를 쓰던 창도 끊었다는 것과 [다시 시도] 를 보인다 — 그 링크는 저절로 다시 붙지 않는다.
+// 이 창이 쓰고 있으니 `remote.retry` 가 받고 「끊음」 도 푼다.
+it("says on the offline notice that the person disconnected the link and retries it", async () => {
+  await openBoth();
+  await link({ state: "disconnected", byUser: true, error: null });
+  const said = offlineNotice()?.textContent ?? "";
+  expect(said).toContain("끊었다");
+  expect(said).toContain("저절로 다시 붙지 않는다");
+  expect(said).not.toContain("다시 붙을 때까지");
+  await act(async () => document.querySelector<HTMLElement>("[data-offline-retry]")!.click());
+  await settle();
+  const retries = fake.calls.get("local")!.filter((c) => c.method === "remote.retry");
+  expect(retries.map((c) => c.params)).toEqual([{ name: "mini" }]);
+});
+
 it("asks as now when a dropped machine's unsaved tab closes, and Save keeps it open (③)", async () => {
   const remote = await openBoth();
   await type(remote, "mine ");

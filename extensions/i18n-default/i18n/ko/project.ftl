@@ -81,6 +81,8 @@ editor-offline = { $machine } 와 연결이 끊겼다 · 다시 붙을 때까지
 # 링크가 실패로 멈췄다(V1 실기 1회차 O-3) — 까닭은 웰컴 창 「원격 호스트」 탭의 그 호스트 줄
 editor-offline-stopped = 실패로 멈춰 저절로 다시 붙지 않는다 — 까닭은 웰컴 창 「원격 호스트」 탭에 있다.
 editor-offline-retry = 다시 시도
+# 사람이 웰컴 창에서 끊은 링크(후속 A 리뷰 R-2) — 저절로 다시 붙지 않는다. $machine: 그 머신의 이름(별명)
+editor-offline-by-user = { $machine } 와의 연결을 끊었다(웰컴 창 「원격 호스트」 의 [끊기]) · 저절로 다시 붙지 않는다. 그동안 읽기 전용이고, 저장하지 않은 편집은 탭에 남아 있다.
 # hex 뷰어(M1-23)
 editor-hex-label = hex · 읽기 전용 · 16바이트/줄
 editor-hex-goto-title = 오프셋으로 이동
