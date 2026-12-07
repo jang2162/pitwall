@@ -253,6 +253,33 @@ it("takes a progress off the record and its toast away when it ends", async () =
   await vi.waitFor(() => expect(live().map((t) => t.textContent)).toEqual(["앞선 알림"]));
 });
 
+// V1 e2e1-b 리뷰: [취소] 로 끝난 진행은 기록에서 사라지지 않고 「…를 취소했다」 로 남는다 — 토스트는 띄우지 않는다(10-ui.md §2.8).
+// 누르지 않고 끝난 진행은 그대로 지운다.
+it("leaves a progress ended by its Cancel in the record as cancelled, without a toast", async () => {
+  const store = createNotificationStore();
+  await mount(store);
+  const handles: ProgressHandle[] = [];
+  await act(async () => {
+    for (const title of ["가져오는 중 1", "가져오는 중 2"])
+      handles.push(
+        notifyProgress({
+          title,
+          cancel: { label: "취소", run: () => {} },
+          cancelled: "가져오기를 취소했다",
+        }),
+      );
+  });
+  await settle();
+  const [, first] = store.getState().items;
+  await act(async () => void store.getState().act(first!.id));
+  await act(async () => handles.forEach((h) => h.end()));
+  expect(store.getState().items.map((n) => [n.title, n.progress ?? false, n.action])).toEqual([
+    ["가져오기를 취소했다", false, undefined],
+  ]);
+  await vi.waitFor(() => expect(live()).toHaveLength(0));
+  expect(toastNodes().some((t) => t.textContent?.includes("취소했다"))).toBe(false);
+});
+
 it("keeps the newest NOTIFICATION_LIMIT notifications in the record", () => {
   const store = createNotificationStore();
   for (let i = 0; i < 250; i++) store.getState().push({ level: "info", title: `n${i}` });

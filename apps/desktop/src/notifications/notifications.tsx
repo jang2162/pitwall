@@ -15,7 +15,8 @@
 // 받은 토스트를 모두 DOM 과 타이머로 들고 있기 때문이다.
 //
 // 진행 중인 일(fetch 등)은 `useProgressNotify` 로 낸다: 토스트와 기록에 같은 [취소] 가 달리고, 일이 끝나면 기록의 그 행과 토스트를
-// 걷는다 — 끝난 일이 「…하는 중」 으로 남지 않는다(실기 V1 1회차 O-5). 진행 토스트는 합치지 않고 저마다 id 를 갖는다. 같은 제목의
+// 걷는다 — 끝난 일이 「…하는 중」 으로 남지 않는다(실기 V1 1회차 O-5). [취소] 로 끝난 일은 그 행이 「…를 취소했다」 로 남는다
+// (`cancelled` — 토스트 없이 기록에만, V1 e2e1-b 리뷰). 진행 토스트는 합치지 않고 저마다 id 를 갖는다. 같은 제목의
 // 토스트를 같은 id 로 다시 띄우면, 앞 토스트를 단추로 닫은 직후 sonner 가 늦게 보내는 닫기(`requestAnimationFrame`)가 새 토스트를
 // 지운다(F-5 — 두 번째 fetch 의 [취소] 가 사라졌다).
 
@@ -90,6 +91,8 @@ interface NotificationState {
   push(input: NotificationInput, at?: number, progress?: boolean): AppNotification;
   /** `id` 의 행을 기록에서 뺀다(끝난 진행). */
   remove(id: number): void;
+  /** `id` 의 진행 행을 끝난 행으로 바꿔 남긴다 — 제목을 `title` 로(취소한 진행). */
+  settle(id: number, title: string): void;
   /** 알림 툴 윈도우가 보이는 동안 부른다. */
   markSeen(): void;
   /** `id` 의 단추를 누른다 — 처음 한 번만 `run` 을 부르고 참을 돌려준다. */
@@ -139,6 +142,12 @@ export function createNotificationStore(): NotificationStore {
       set((s) =>
         s.items.some((n) => n.id === id) ? { items: s.items.filter((n) => n.id !== id) } : s,
       ),
+    settle: (id, title) =>
+      set((s) => ({
+        items: s.items.map((n) =>
+          n.id === id ? { ...n, title, action: undefined, progress: undefined } : n,
+        ),
+      })),
     clear: () => set({ items: [], unseenErrors: 0 }),
   }));
 }
@@ -303,11 +312,19 @@ export interface ProgressInput {
   title: string;
   /** [취소]. 토스트와 알림 툴 윈도우의 행에 같은 단추로 달린다 — 어느 쪽을 눌러도 이 `run` 이 한 번 돈다. */
   cancel?: NotificationAction;
+  /**
+   * [취소] 로 끝난 진행의 기록 제목(「가져오기를 취소했다」). 있으면 `end` 가 그 행을 지우지 않고 이 제목으로 바꿔 남긴다 — 토스트는
+   * 띄우지 않는다(취소는 실패가 아니다, 10-ui.md §2.8). 없으면 다른 끝과 같이 지운다.
+   */
+  cancelled?: string;
 }
 
 /** `useProgressNotify` 가 돌려주는 손잡이. */
 export interface ProgressHandle {
-  /** 일이 끝났다(성공 · 실패 · 취소): 기록의 행과 토스트를 걷는다. 두 번 불러도 같다. */
+  /**
+   * 일이 끝났다(성공 · 실패 · 취소): 기록의 행과 토스트를 걷는다 — [취소] 로 끝났고 `cancelled` 가 있으면 행은 그 제목으로 남는다. 두 번
+   * 불러도 같다.
+   */
   end(): void;
 }
 
@@ -364,7 +381,10 @@ export function useProgressNotify(): (input: ProgressInput) => ProgressHandle {
         end: () => {
           if (ended) return;
           ended = true;
-          store.getState().remove(item.id);
+          const state = store.getState();
+          const pressed = state.items.find((n) => n.id === item.id)?.acted === true;
+          if (pressed && input.cancelled !== undefined) state.settle(item.id, input.cancelled);
+          else state.remove(item.id);
           close();
         },
       };

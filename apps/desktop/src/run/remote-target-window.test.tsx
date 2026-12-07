@@ -2108,8 +2108,14 @@ it("cancels the fetch on that machine with the notification's Cancel", async () 
   });
   await click(cancel);
   await vi.waitFor(() => expect(remoteGitCancelled("git.fetch")).toBe(true));
-  // 진행 행은 걷히고 끈 것이 따로 남는다(V1 e2e1-b 리뷰).
-  await vi.waitFor(() => expect(document.body.textContent).toContain("가져오기를 취소했다"));
+  // 알림 기록의 진행 행이 「가져오기를 취소했다」 로 남는다(V1 e2e1-b 리뷰) — 토스트는 띄우지 않는다.
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll("li[data-level]")].map((li) => li.textContent),
+    ).toContainEqual(expect.stringContaining("가져오기를 취소했다")),
+  );
+  expect(document.querySelector("li[data-progress]")).toBeNull();
+  expect(toastTitled("가져오기를 취소했다")).toBeUndefined();
 });
 
 /** 떠 있는 토스트의 [취소]. */
