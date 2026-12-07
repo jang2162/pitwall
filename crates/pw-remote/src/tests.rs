@@ -364,12 +364,13 @@ async fn agent_sessions_are_counted_and_announced_until_they_let_go() {
     assert!(agents_in(&mut events).contains(&0));
 }
 
-/// 창 쪽 쓰기(에이전트 세션이 아닌 것 — `remote.connect` · 포워딩 스트림)의 수(V1 실기 1회차 후속 A 리뷰 R-2): 웰컴의 [끊기] 가
-/// 다른 창이 쓰는 링크인지 보고 묻는다. 에이전트 세션의 쓰기는 따로 센다(`agentSessions`).
+/// 다른 창 수(V1 실기 1회차 후속 A): 웰컴의 [끊기] 가 다른 창이 쓰는 링크인지 보고 묻는다. 창을 모르는 쓰기(`hold` — 원격
+/// 기기 · 시험)는 쓰기마다 하나로 세고, 에이전트 세션은 따로 센다(`agentSessions`). 창 label 로 하나씩 세는 것은
+/// `tests::forwards::a_window_holding_the_link_and_a_forward_counts_as_one_other_window`.
 #[tokio::test(start_paused = true)]
-async fn window_uses_count_the_windows_apart_from_agent_sessions() {
+async fn windows_are_counted_once_each_apart_from_agent_sessions() {
     let s = setup();
-    assert_eq!(s.remote.list().hosts[0].window_uses, 0);
+    assert_eq!(s.remote.list().hosts[0].other_windows, 0);
     let first = s.remote.hold("mini").unwrap();
     until(&s.remote, connected).await;
     let second = s.remote.hold("mini").unwrap();
@@ -379,12 +380,12 @@ async fn window_uses_count_the_windows_apart_from_agent_sessions() {
         .unwrap()
         .unwrap();
     let host = &s.remote.list().hosts[0];
-    assert_eq!((host.window_uses, host.agent_sessions), (2, 1));
+    assert_eq!((host.other_windows, host.agent_sessions), (2, 1));
     drop(second);
-    assert_eq!(s.remote.list().hosts[0].window_uses, 1);
+    assert_eq!(s.remote.list().hosts[0].other_windows, 1);
     drop(first);
     let host = &s.remote.list().hosts[0];
-    assert_eq!((host.window_uses, host.agent_sessions), (0, 1));
+    assert_eq!((host.other_windows, host.agent_sessions), (0, 1));
     drop(agent);
 }
 

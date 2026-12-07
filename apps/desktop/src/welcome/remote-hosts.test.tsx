@@ -1161,7 +1161,7 @@ it("offers Disconnect, the devices and the resident box for a link another windo
     {
       ...mini({ state: "connected", machine: "SHA256:abc" }),
       machine: "SHA256:abc",
-      windowUses: 1,
+      otherWindows: 1,
     },
   ];
   host.relays = relaysOf([]);
@@ -1192,7 +1192,7 @@ it("asks before it disconnects a link other windows and agent sessions use", asy
     {
       ...mini({ state: "connected", machine: "SHA256:abc" }),
       machine: "SHA256:abc",
-      windowUses: 2,
+      otherWindows: 2,
       agentSessions: 1,
     },
   ];
@@ -1214,7 +1214,7 @@ it("asks before it disconnects a link other windows and agent sessions use", asy
 
 it("names only agent sessions when no other window uses the link", async () => {
   host.hosts = [
-    { ...mini({ state: "connected", machine: "SHA256:abc" }), windowUses: 0, agentSessions: 1 },
+    { ...mini({ state: "connected", machine: "SHA256:abc" }), otherWindows: 0, agentSessions: 1 },
   ];
   await openRemoteTab();
   await click((await vi.waitFor(() => button("끊기")!))!);
@@ -1231,7 +1231,8 @@ it("disconnects at once when only this window uses the link", async () => {
   await openRemoteTab();
   await click(button("연결")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(1));
-  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), windowUses: 1 }];
+  // Host 는 부른 창(이 웰컴 창)을 「다른 창」 에서 뺀다.
+  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), otherWindows: 0 }];
   await push({ state: "connected", machine: "SHA256:abc" });
   await click(button("끊기")!);
   await vi.waitFor(() => expect(disconnects()).toHaveLength(1));
@@ -1240,7 +1241,7 @@ it("disconnects at once when only this window uses the link", async () => {
 
 // 쓰는 수를 읽지 못하면 묻는 쪽으로 기운다.
 it("asks before it disconnects when it could not read who uses the link", async () => {
-  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), windowUses: 0 }];
+  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), otherWindows: 0 }];
   await openRemoteTab();
   await vi.waitFor(() => expect(button("끊기")).toBeDefined());
   host.listFails = true;
@@ -1263,7 +1264,7 @@ it("offers Disconnect for a link another window holds while it reconnects", asyn
         retryInMs: 2000,
         error: { stage: "ssh", kind: "link", message: "the link dropped" },
       }),
-      windowUses: 1,
+      otherWindows: 1,
     },
   ];
   await openRemoteTab();

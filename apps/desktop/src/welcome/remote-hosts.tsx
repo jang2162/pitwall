@@ -619,9 +619,9 @@ export function RemoteHostsPanel({
       console.warn(LOG, method, "failed", e);
     });
 
-  // [끊기]: 지금 쓰는 수를 다시 읽어, 다른 창(이 창의 쓰기는 뺀다)이나 에이전트 세션이 그 링크를 쓰면 먼저 묻는다(후속 A 판정 —
+  // [끊기]: 지금 쓰는 수를 다시 읽어, 다른 창(Host 가 부른 창 — 이 창 — 을 빼고 창마다 하나로 센다)이나 에이전트 세션이 그 링크를 쓰면 먼저 묻는다(후속 A 판정 —
   // 웰컴의 [끊기] 는 그 호스트를 쓰는 모든 창 · 에이전트 세션의 링크를 끊는다, 08 「창과 활성 체크아웃」). 읽지 못하면 묻는다.
-  const disconnect = async (name: string, isUsing: boolean) => {
+  const disconnect = async (name: string) => {
     setError(undefined);
     // 캐시를 다시 읽지 않고 곧바로 묻는다 — 질의의 재시도를 기다리지 않고, 실패는 실패로 본다.
     const now = await client?.call("remote.hosts.list", null).catch((e: unknown) => {
@@ -633,7 +633,7 @@ export function RemoteHostsPanel({
       setAsking({ name, ask: "unknown" });
       return;
     }
-    const windows = Math.max(0, (info.windowUses ?? 0) - (isUsing ? 1 : 0));
+    const windows = info.otherWindows ?? 0;
     const agents = info.agentSessions ?? 0;
     if (windows > 0 || agents > 0) setAsking({ name, ask: { windows, agents } });
     else void call("remote.disconnect", name);
@@ -684,7 +684,7 @@ export function RemoteHostsPanel({
                 setError(undefined);
                 setUsing((now) => (now.includes(host.name) ? now : [...now, host.name]));
               }}
-              onDisconnect={() => void disconnect(host.name, isUsing)}
+              onDisconnect={() => void disconnect(host.name)}
               onConfirmDisconnect={() => {
                 setAsking(undefined);
                 void call("remote.disconnect", host.name);

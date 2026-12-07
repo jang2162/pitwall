@@ -1046,3 +1046,52 @@ async fn a_forwarded_connection_that_ends_on_its_own_closes_without_losing_bytes
     assert_eq!(got.len() as u64, written);
     drop(forward);
 }
+
+/// 다른 창 수는 창마다 하나다(V1 실기 1회차 후속 A): 한 창이 문서 링크(`remote.connect`)와 포워딩(`remote.forward.open`)을 함께
+/// 쥐어도 웰컴 창이 읽는 「다른 창」 은 1 이고, 그 창 자신이 읽으면 0 이다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_window_holding_the_link_and_a_forward_counts_as_one_other_window() {
+    let s = setup();
+    let registered = s.remote.clone();
+    let host = LocalHost::builder("local")
+        .methods(move |r| methods::register(r, &registered))
+        .build();
+    let open = |window: &'static str| {
+        host.connect(pw_rpc::Caller {
+            role: pw_rpc::Role::Owner,
+            scope: pw_rpc::ConnectionScope::Host,
+            window: Some(window.into()),
+        })
+    };
+    let document = open("project-1").await.unwrap();
+    document.sink.send(serde_json::json!({
+        "jsonrpc": "2.0", "id": 1, "method": "remote.connect", "params": { "name": "mini" }
+    }));
+    until(&s.remote, connected).await;
+    let echo = echo_server().await;
+    let forward = open("project-1").await.unwrap();
+    forward.sink.send(serde_json::json!({
+        "jsonrpc": "2.0", "id": 1, "method": "remote.forward.open",
+        "params": { "name": "mini", "remotePort": echo, "localPort": 0 }
+    }));
+    forwards_until(&s.remote, |f| f.len() == 1).await;
+
+    let others = |window: &'static str| {
+        let open = &open;
+        async move {
+            let mut conn = open(window).await.unwrap();
+            conn.sink.send(serde_json::json!({
+                "jsonrpc": "2.0", "id": 1, "method": "remote.hosts.list", "params": null
+            }));
+            loop {
+                let frame = conn.source.recv().await.unwrap();
+                if frame.get("id") == Some(&serde_json::json!(1)) {
+                    return frame["result"]["hosts"][0]["otherWindows"].clone();
+                }
+            }
+        }
+    };
+    assert_eq!(others("welcome").await, serde_json::json!(1));
+    assert_eq!(others("project-1").await, serde_json::json!(0));
+    drop((document, forward));
+}

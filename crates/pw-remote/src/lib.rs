@@ -327,6 +327,10 @@ struct Slot {
     /// `uses` 가운데 에이전트 세션의 것([`RemoteHosts::hold_for_agent_if_not_by_user`]). 원격 호스트 패널의 「에이전트 세션이 쓰는 중」(18-m7-plan
     /// M7-29) — 창이 없는데 링크가 남는 까닭이다.
     agents: usize,
+    /// 창 쪽 쓰기의 창(웹뷰 label)마다 쓰기 수 — 「다른 창 n개」 를 창마다 하나로 센다(V1 실기 1회차 후속 A). 창을 모르는 쓰기는
+    /// `unlabelled` 다.
+    windows: HashMap<String, usize>,
+    unlabelled: usize,
     by_user: bool,
     /// 붙기 한 바퀴마다 는다 — 버린 바퀴의 태스크가 상태를 덮지 않게.
     generation: u64,
@@ -357,6 +361,8 @@ impl Slot {
             status: watch::Sender::new(RemoteStatus::idle()),
             uses: 0,
             agents: 0,
+            windows: HashMap::new(),
+            unlabelled: 0,
             by_user: false,
             generation: 0,
             driver: None,
@@ -468,11 +474,14 @@ pub struct Use {
     name: String,
     /// 에이전트 세션의 쓰기인가([`RemoteHosts::hold_for_agent_if_not_by_user`]).
     agent: bool,
+    /// 창 쪽 쓰기의 창(웹뷰 label — [`RemoteHosts::hold_from`]).
+    window: Option<String>,
 }
 
 impl Drop for Use {
     fn drop(&mut self) {
-        self.hosts.release(&self.name, self.agent);
+        self.hosts
+            .release(&self.name, self.agent, self.window.as_deref());
     }
 }
 
@@ -652,15 +661,20 @@ impl RemoteHosts {
             .subscribe()
     }
 
-    /// 목록(`remote.hosts.list`).
+    /// 목록 — 부른 창이 없는 꼴([`Self::list_for`]).
     pub fn list(&self) -> RemoteHostList {
+        self.list_for(None)
+    }
+
+    /// 목록(`remote.hosts.list`). `caller` 는 부른 창(웹뷰 label) — 「다른 창」 수(`other_windows`)에서 뺀다.
+    pub fn list_for(&self, caller: Option<&str>) -> RemoteHostList {
         let (entries, warnings) = self.entries();
         let hosts = entries
             .into_iter()
             .map(|e| {
                 let (machine, last_link) = self.last_link(&e.name);
                 let status = self.status(&e.name);
-                let (via, direct_tried, direct_stood, agent_sessions, window_uses) = {
+                let (via, direct_tried, direct_stood, agent_sessions, other_windows) = {
                     let slots = lock(&self.inner.slots);
                     let slot = slots.get(&e.name);
                     let via = match status {
@@ -675,7 +689,8 @@ impl RemoteHosts {
                         slot.is_some_and(|s| s.direct_stood),
                         slot.map_or(0, |s| u32::try_from(s.agents).unwrap_or(u32::MAX)),
                         slot.map_or(0, |s| {
-                            u32::try_from(s.uses.saturating_sub(s.agents)).unwrap_or(u32::MAX)
+                            let labelled = s.windows.keys().filter(|w| Some(w.as_str()) != caller);
+                            u32::try_from(labelled.count() + s.unlabelled).unwrap_or(u32::MAX)
                         }),
                     )
                 };
@@ -685,7 +700,7 @@ impl RemoteHosts {
                     direct_tried,
                     direct_stood,
                     agent_sessions,
-                    window_uses,
+                    other_windows,
                     direct_port: e.direct,
                     ssh: e.ssh,
                     name: e.name,
@@ -722,7 +737,14 @@ impl RemoteHosts {
 
     /// 그 호스트를 쓰기 시작한다. 링크가 없으면 붙는다. 사람이 끊어 둔 호스트도 다시 붙는다(새로 쓰겠다는 것이 사람의 뜻이다).
     pub fn hold(&self, name: &str) -> Result<Use, RemoteError> {
-        self.hold_as(name, false)
+        self.hold_from(name, None)
+    }
+
+    /// [`Self::hold`] — 그 창(웹뷰 label, `Ctx::window`)의 쓰기다. 「다른 창」 수를 창마다 하나로 센다(`other_windows`).
+    pub fn hold_from(&self, name: &str, window: Option<&str>) -> Result<Use, RemoteError> {
+        self.entry(name)?;
+        let mut slots = lock(&self.inner.slots);
+        Ok(self.hold_locked(&mut slots, name, false, window))
     }
 
     /// [`Self::hold`] — 에이전트 세션이 쓴다(그 머신을 겨눈 호출의 링크, `apps/desktop` 의 `DesktopMachines`). 다만 사람이 끊어 둔
@@ -735,21 +757,25 @@ impl RemoteHosts {
         if slots.get(name).is_some_and(|s| s.by_user) {
             return Ok(None);
         }
-        Ok(Some(self.hold_locked(&mut slots, name, true)))
+        Ok(Some(self.hold_locked(&mut slots, name, true, None)))
     }
 
-    fn hold_as(&self, name: &str, agent: bool) -> Result<Use, RemoteError> {
-        self.entry(name)?;
-        let mut slots = lock(&self.inner.slots);
-        Ok(self.hold_locked(&mut slots, name, agent))
-    }
-
-    fn hold_locked(&self, slots: &mut HashMap<String, Slot>, name: &str, agent: bool) -> Use {
+    fn hold_locked(
+        &self,
+        slots: &mut HashMap<String, Slot>,
+        name: &str,
+        agent: bool,
+        window: Option<&str>,
+    ) -> Use {
         let slot = slots.entry(name.to_owned()).or_insert_with(Slot::new);
         slot.uses += 1;
         if agent {
             slot.agents += 1;
             self.publish_status(name, slot);
+        } else if let Some(window) = window {
+            *slot.windows.entry(window.to_owned()).or_default() += 1;
+        } else {
+            slot.unlabelled += 1;
         }
         let idle = slot.driver.as_ref().is_none_or(|d| d.is_finished()) && slot.link.is_none();
         let stuck = matches!(*slot.status.borrow(), RemoteStatus::MachineChanged { .. });
@@ -761,10 +787,11 @@ impl RemoteHosts {
             hosts: self.clone(),
             name: name.to_owned(),
             agent,
+            window: window.filter(|_| !agent).map(str::to_owned),
         }
     }
 
-    fn release(&self, name: &str, agent: bool) {
+    fn release(&self, name: &str, agent: bool, window: Option<&str>) {
         let mut slots = lock(&self.inner.slots);
         let Some(slot) = slots.get_mut(name) else {
             return;
@@ -773,6 +800,15 @@ impl RemoteHosts {
         if agent {
             slot.agents = slot.agents.saturating_sub(1);
             self.publish_status(name, slot);
+        } else if let Some(window) = window {
+            if let Some(n) = slot.windows.get_mut(window) {
+                *n -= 1;
+                if *n == 0 {
+                    slot.windows.remove(window);
+                }
+            }
+        } else {
+            slot.unlabelled = slot.unlabelled.saturating_sub(1);
         }
         if slot.uses > 0 {
             return;

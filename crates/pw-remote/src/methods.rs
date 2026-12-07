@@ -292,7 +292,7 @@ pub fn register(router: &mut Router, remote: &RemoteHosts) {
             let r = r.clone();
             async move {
                 host_scope(&ctx)?;
-                let _use = r.hold(&p.name).map_err(rpc)?;
+                let _use = r.hold_from(&p.name, ctx.window()).map_err(rpc)?;
                 let mut forward = r
                     .open_forward(&p.name, p.remote_port, p.local_port)
                     .await
@@ -313,7 +313,8 @@ pub fn register(router: &mut Router, remote: &RemoteHosts) {
         let r = r.clone();
         async move {
             host_scope(&ctx)?;
-            tokio::task::spawn_blocking(move || r.list())
+            let window = ctx.window().map(str::to_owned);
+            tokio::task::spawn_blocking(move || r.list_for(window.as_deref()))
                 .await
                 .map_err(|e| RpcError::internal(e.to_string()))
         }
@@ -448,7 +449,7 @@ pub fn register(router: &mut Router, remote: &RemoteHosts) {
         let r = r.clone();
         async move {
             host_scope(&ctx)?;
-            let _use = r.hold(&p.name).map_err(rpc)?;
+            let _use = r.hold_from(&p.name, ctx.window()).map_err(rpc)?;
             let mut status = r.watch(&p.name);
             loop {
                 let now = status.borrow_and_update().clone();
