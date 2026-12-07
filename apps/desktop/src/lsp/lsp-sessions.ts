@@ -473,7 +473,11 @@ export function createLspSessions(deps: LspSessionsDeps): LspSessions {
     }
   }
 
-  /** 다른 머신의 길마다 붙인 `lsp.status` 구독(창이 사는 동안 — 길도 창이 사는 동안 하나다, machine-routes.ts). */
+  /**
+   * 다른 머신의 길마다 붙인 `lsp.status` 구독. 풀지 않는다 — 길은 (머신, 그 머신의 프로젝트 id)마다 하나이고 창이 사는 동안 남는다
+   * (machine-routes.ts). 한 창에서 그 머신의 프로젝트 id 가 바뀌면 옛 길의 구독도 창이 사는 동안 남지만, 그 길에 다시 물을 문서가
+   * 없어 하는 일이 없다.
+   */
   const machineStatus = new Set<LspRoute>();
   function followMachineStatus(route: LspRoute) {
     if (route === local || machineStatus.has(route)) return;

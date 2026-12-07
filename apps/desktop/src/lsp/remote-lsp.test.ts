@@ -87,8 +87,12 @@ describe("a document of another machine's tab", () => {
   it("asks the capabilities again when that machine's language server status changes", async () => {
     const { here, mini, sessions } = setup();
     const handle = sessions.acquire(REMOTE_PATH, "Rust");
+    // 이 머신의 문서도 하나 연다 — 그 머신의 status 가 이 머신 문서까지 다시 묻게 하지 않는지 본다(리뷰 P-1).
+    const local = sessions.acquire(PATH, "Rust");
     await settle();
     expect(handle.document.capabilities.rename).toBeUndefined();
+    const asked = here.called("capabilities").length;
+    expect(asked).toBeGreaterThan(0);
     mini.setFeatures({
       rename: {
         server: "rust-analyzer",
@@ -99,9 +103,10 @@ describe("a document of another machine's tab", () => {
     mini.emit("lsp.status", { projectId: "r1", instances: [] });
     await settle();
     expect(handle.document.capabilities.rename?.server).toBe("rust-analyzer");
-    // 이 머신의 문서가 없으니 이 머신 서버에는 묻지 않았다.
-    expect(here.called("capabilities")).toEqual([]);
+    // 그 머신의 status 는 그 머신 길의 문서만 다시 묻는다 — 이 머신 서버에는 더 묻지 않았다.
+    expect(here.called("capabilities")).toHaveLength(asked);
     handle.release();
+    local.release();
   });
 
   it("keeps this machine's documents on this machine", async () => {
