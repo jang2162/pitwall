@@ -89,7 +89,13 @@ describe("a document of another machine's tab", () => {
     const handle = sessions.acquire(REMOTE_PATH, "Rust");
     await settle();
     expect(handle.document.capabilities.rename).toBeUndefined();
-    mini.setFeatures({ rename: { server: "rust-analyzer", options: { prepareProvider: true } } });
+    mini.setFeatures({
+      rename: {
+        server: "rust-analyzer",
+        options: { prepareProvider: true },
+        optionsTruncated: false,
+      },
+    });
     mini.emit("lsp.status", { projectId: "r1", instances: [] });
     await settle();
     expect(handle.document.capabilities.rename?.server).toBe("rust-analyzer");
