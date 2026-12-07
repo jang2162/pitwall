@@ -324,13 +324,15 @@ struct HostParts {
 struct Slot {
     status: watch::Sender<RemoteStatus>,
     uses: usize,
-    /// `uses` 가운데 에이전트 세션의 것([`RemoteHosts::hold_for_agent_if_not_by_user`]). 원격 호스트 패널의 「에이전트 세션이 쓰는 중」(18-m7-plan
-    /// M7-29) — 창이 없는데 링크가 남는 까닭이다.
-    agents: usize,
     /// 창 쪽 쓰기의 창(웹뷰 label)마다 쓰기 수 — 「다른 창 n개」 를 창마다 하나로 센다(V1 실기 1회차 후속 A). 창을 모르는 쓰기는
     /// `unlabelled` 다.
     windows: HashMap<String, usize>,
     unlabelled: usize,
+    /// `uses` 가운데 에이전트 세션의 것([`RemoteHosts::hold_for_agent_if_not_by_user`]) — 세션(MCP 세션 풀의 키)마다 쓰기 수.
+    /// 원격 호스트 패널의 「에이전트 세션이 쓰는 중」(18-m7-plan M7-29 — 창이 없는데 링크가 남는 까닭)과 [끊기] 전 묻기가 세션마다
+    /// 하나로 센다. 세션을 모르는 쓰기는 `agents_unkeyed` 다.
+    sessions: HashMap<String, usize>,
+    agents_unkeyed: usize,
     by_user: bool,
     /// 붙기 한 바퀴마다 는다 — 버린 바퀴의 태스크가 상태를 덮지 않게.
     generation: u64,
@@ -355,14 +357,43 @@ struct Slot {
     direct_stood: bool,
 }
 
+/// 열쇠마다 쓰기 수를 하나 늘린다(`None` 은 열쇠 없는 칸).
+fn count_in(keys: &mut HashMap<String, usize>, unkeyed: &mut usize, key: Option<&str>) {
+    match key {
+        Some(key) => *keys.entry(key.to_owned()).or_default() += 1,
+        None => *unkeyed += 1,
+    }
+}
+
+/// [`count_in`] 의 반대 — 그 열쇠의 쓰기가 0 이 되면 열쇠를 지운다.
+fn uncount_in(keys: &mut HashMap<String, usize>, unkeyed: &mut usize, key: Option<&str>) {
+    match key {
+        Some(key) => {
+            if let Some(n) = keys.get_mut(key) {
+                *n -= 1;
+                if *n == 0 {
+                    keys.remove(key);
+                }
+            }
+        }
+        None => *unkeyed = unkeyed.saturating_sub(1),
+    }
+}
+
 impl Slot {
+    /// 링크를 쥔 에이전트 세션 수(세션마다 하나, 세션을 모르는 쓰기는 쓰기마다 하나).
+    fn agent_sessions(&self) -> u32 {
+        u32::try_from(self.sessions.len() + self.agents_unkeyed).unwrap_or(u32::MAX)
+    }
+
     fn new() -> Self {
         Self {
             status: watch::Sender::new(RemoteStatus::idle()),
             uses: 0,
-            agents: 0,
             windows: HashMap::new(),
             unlabelled: 0,
+            sessions: HashMap::new(),
+            agents_unkeyed: 0,
             by_user: false,
             generation: 0,
             driver: None,
@@ -474,14 +505,15 @@ pub struct Use {
     name: String,
     /// 에이전트 세션의 쓰기인가([`RemoteHosts::hold_for_agent_if_not_by_user`]).
     agent: bool,
-    /// 창 쪽 쓰기의 창(웹뷰 label — [`RemoteHosts::hold_from`]).
-    window: Option<String>,
+    /// 창 쪽 쓰기면 그 창(웹뷰 label — [`RemoteHosts::hold_from`]), 에이전트 쓰기면 그 세션
+    /// ([`RemoteHosts::hold_for_agent_session_if_not_by_user`]).
+    key: Option<String>,
 }
 
 impl Drop for Use {
     fn drop(&mut self) {
         self.hosts
-            .release(&self.name, self.agent, self.window.as_deref());
+            .release(&self.name, self.agent, self.key.as_deref());
     }
 }
 
@@ -687,7 +719,7 @@ impl RemoteHosts {
                         via,
                         slot.is_some_and(|s| s.direct_tried),
                         slot.is_some_and(|s| s.direct_stood),
-                        slot.map_or(0, |s| u32::try_from(s.agents).unwrap_or(u32::MAX)),
+                        slot.map_or(0, Slot::agent_sessions),
                         slot.map_or(0, |s| {
                             let labelled = s.windows.keys().filter(|w| Some(w.as_str()) != caller);
                             u32::try_from(labelled.count() + s.unlabelled).unwrap_or(u32::MAX)
@@ -752,12 +784,26 @@ impl RemoteHosts {
     /// 올리기가 한 잠금 안이라, 호출자가 상태를 본 뒤 사람이 끊어도 다시 붙지 않는다(18-m7-plan B7). 수가 바뀌면 지금 상태로
     /// `remote.status` 를 한 번 더 내서 패널이 다시 읽게 한다. 버리면(세션이 끝나거나 죽어 세션의 풀이 버려지면) 수가 준다.
     pub fn hold_for_agent_if_not_by_user(&self, name: &str) -> Result<Option<Use>, RemoteError> {
+        self.hold_agent(name, None)
+    }
+
+    fn hold_agent(&self, name: &str, session: Option<&str>) -> Result<Option<Use>, RemoteError> {
         self.entry(name)?;
         let mut slots = lock(&self.inner.slots);
         if slots.get(name).is_some_and(|s| s.by_user) {
             return Ok(None);
         }
-        Ok(Some(self.hold_locked(&mut slots, name, true, None)))
+        Ok(Some(self.hold_locked(&mut slots, name, true, session)))
+    }
+
+    /// [`Self::hold_for_agent_if_not_by_user`] — 그 세션(`session`, MCP 세션 풀의 키)의 쓰기다. 「에이전트 n개」 를 세션마다
+    /// 하나로 센다 — 한 세션이 링크를 다시 열며 옛 쓰기가 잠시 남아도 둘로 세지 않는다(V1 실기 1회차 후속 A).
+    pub fn hold_for_agent_session_if_not_by_user(
+        &self,
+        name: &str,
+        session: &str,
+    ) -> Result<Option<Use>, RemoteError> {
+        self.hold_agent(name, Some(session))
     }
 
     fn hold_locked(
@@ -765,17 +811,15 @@ impl RemoteHosts {
         slots: &mut HashMap<String, Slot>,
         name: &str,
         agent: bool,
-        window: Option<&str>,
+        key: Option<&str>,
     ) -> Use {
         let slot = slots.entry(name.to_owned()).or_insert_with(Slot::new);
         slot.uses += 1;
         if agent {
-            slot.agents += 1;
+            count_in(&mut slot.sessions, &mut slot.agents_unkeyed, key);
             self.publish_status(name, slot);
-        } else if let Some(window) = window {
-            *slot.windows.entry(window.to_owned()).or_default() += 1;
         } else {
-            slot.unlabelled += 1;
+            count_in(&mut slot.windows, &mut slot.unlabelled, key);
         }
         let idle = slot.driver.as_ref().is_none_or(|d| d.is_finished()) && slot.link.is_none();
         let stuck = matches!(*slot.status.borrow(), RemoteStatus::MachineChanged { .. });
@@ -787,28 +831,21 @@ impl RemoteHosts {
             hosts: self.clone(),
             name: name.to_owned(),
             agent,
-            window: window.filter(|_| !agent).map(str::to_owned),
+            key: key.map(str::to_owned),
         }
     }
 
-    fn release(&self, name: &str, agent: bool, window: Option<&str>) {
+    fn release(&self, name: &str, agent: bool, key: Option<&str>) {
         let mut slots = lock(&self.inner.slots);
         let Some(slot) = slots.get_mut(name) else {
             return;
         };
         slot.uses = slot.uses.saturating_sub(1);
         if agent {
-            slot.agents = slot.agents.saturating_sub(1);
+            uncount_in(&mut slot.sessions, &mut slot.agents_unkeyed, key);
             self.publish_status(name, slot);
-        } else if let Some(window) = window {
-            if let Some(n) = slot.windows.get_mut(window) {
-                *n -= 1;
-                if *n == 0 {
-                    slot.windows.remove(window);
-                }
-            }
         } else {
-            slot.unlabelled = slot.unlabelled.saturating_sub(1);
+            uncount_in(&mut slot.windows, &mut slot.unlabelled, key);
         }
         if slot.uses > 0 {
             return;
@@ -999,7 +1036,7 @@ impl RemoteHosts {
                     via,
                     direct_tried: slot.direct_tried,
                     direct_stood: slot.direct_stood,
-                    agent_sessions: u32::try_from(slot.agents).unwrap_or(u32::MAX),
+                    agent_sessions: slot.agent_sessions(),
                 },
             );
         }

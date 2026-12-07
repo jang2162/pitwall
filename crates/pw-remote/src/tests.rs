@@ -389,6 +389,34 @@ async fn windows_are_counted_once_each_apart_from_agent_sessions() {
     drop(agent);
 }
 
+/// 에이전트 세션 수는 세션마다 하나다(V1 실기 1회차 후속 A): 한 세션이 링크를 다시 열며 옛 쓰기가 잠시 남아 둘을 쥐어도
+/// 「에이전트 n개」 는 1 이다. 세션을 모르는 쓰기(`hold_for_agent_if_not_by_user`)는 쓰기마다 하나다.
+#[tokio::test(start_paused = true)]
+async fn agent_sessions_are_counted_once_each() {
+    let s = setup();
+    let window = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let hold = |session: &str| {
+        s.remote
+            .hold_for_agent_session_if_not_by_user("mini", session)
+            .unwrap()
+            .unwrap()
+    };
+    let (first, again, other) = (hold("s1"), hold("s1"), hold("s2"));
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 2);
+    drop(other);
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 1);
+    drop(first);
+    assert_eq!(
+        s.remote.list().hosts[0].agent_sessions,
+        1,
+        "s1 still holds once"
+    );
+    drop(again);
+    assert_eq!(s.remote.list().hosts[0].agent_sessions, 0);
+    drop(window);
+}
+
 /// 사람이 끊어 둔 호스트는 에이전트 세션이 쥐지 못한다 — 판정과 쓰기 · 수 올리기가 한 잠금이다(18-m7-plan B7). 쥐지 못하면 쓰기 ·
 /// `agentSessions` 가 그대로고 다시 붙지 않는다.
 #[tokio::test(start_paused = true)]
