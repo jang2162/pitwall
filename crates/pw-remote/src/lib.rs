@@ -798,12 +798,13 @@ impl RemoteHosts {
 
     /// [`Self::hold_for_agent_if_not_by_user`] — 그 세션(`session`, MCP 세션 풀의 키)의 쓰기다. 「에이전트 n개」 를 세션마다
     /// 하나로 센다 — 한 세션이 링크를 다시 열며 옛 쓰기가 잠시 남아도 둘로 세지 않는다(V1 실기 1회차 후속 A).
+    /// 세션을 모르면(`None`) [`Self::hold_for_agent_if_not_by_user`] 와 같다.
     pub fn hold_for_agent_session_if_not_by_user(
         &self,
         name: &str,
-        session: &str,
+        session: Option<&str>,
     ) -> Result<Option<Use>, RemoteError> {
-        self.hold_agent(name, Some(session))
+        self.hold_agent(name, session)
     }
 
     fn hold_locked(

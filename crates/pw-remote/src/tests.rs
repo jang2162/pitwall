@@ -398,7 +398,7 @@ async fn agent_sessions_are_counted_once_each() {
     until(&s.remote, connected).await;
     let hold = |session: &str| {
         s.remote
-            .hold_for_agent_session_if_not_by_user("mini", session)
+            .hold_for_agent_session_if_not_by_user("mini", Some(session))
             .unwrap()
             .unwrap()
     };

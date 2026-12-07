@@ -345,3 +345,26 @@ async fn a_link_to_another_machine_is_not_reported_connected() {
     );
     drop(window);
 }
+
+/// 에이전트 세션은 세션마다 하나로 센다(V1 실기 1회차 후속 A — 웰컴의 [끊기] 전 묻기): 한 세션이 링크를 다시 열며 옛 쓰기가 잠시
+/// 남아 둘을 쥐어도 1 이고, 다른 세션이 쥐면 2 다. 세션 풀(`pw_mcp::checkout::Pool`)이 자기 키로 `connect_for` 를 부른다.
+#[tokio::test]
+async fn agent_sessions_are_counted_once_each_by_their_session() {
+    let f = fixture(&tokio::runtime::Handle::current(), None, true);
+    let window = f.remote.hold("mini").unwrap();
+    let mut status = f.remote.watch("mini");
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        status.wait_for(|s| matches!(s, RemoteStatus::Connected { .. })),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let machines = f.machines();
+    let first = machines.connect_for(MINI, "s1").await.expect("held");
+    let again = machines.connect_for(MINI, "s1").await.expect("held");
+    assert_eq!(f.remote.list().hosts[0].agent_sessions, 1);
+    let other = machines.connect_for(MINI, "s2").await.expect("held");
+    assert_eq!(f.remote.list().hosts[0].agent_sessions, 2);
+    drop((first, again, other, window));
+}

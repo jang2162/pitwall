@@ -37,6 +37,15 @@ pub trait Machines: Send + Sync {
     fn machine_name(&self, machine: &str) -> Option<String>;
     /// 그 머신 Host 에 `Agent` 범위 연결을 연다. 링크가 없으면 사람에게 묻지 않고 붙을 수 있을 때만 붙인다.
     fn connect<'a>(&'a self, machine: &'a str) -> BoxFuture<'a, Result<MachineLink, MachineError>>;
+    /// [`Self::connect`] — 그 세션(`session`, 세션 풀의 키)이 쥔다. 원격 호스트 패널이 「에이전트 n개」 를 세션마다 하나로 센다
+    /// (V1 실기 1회차 후속 A). 기본은 세션을 모르는 [`Self::connect`] 다.
+    fn connect_for<'a>(
+        &'a self,
+        machine: &'a str,
+        _session: &'a str,
+    ) -> BoxFuture<'a, Result<MachineLink, MachineError>> {
+        self.connect(machine)
+    }
     /// 그 머신의 연결 상태 — 링크를 열지 않는 가벼운 확인(`checkout_list` — 18-m7-plan M7-19). 기본은 모른다.
     fn link_state<'a>(&'a self, _machine: &'a str) -> BoxFuture<'a, LinkState> {
         Box::pin(async { LinkState::Unknown })
@@ -181,9 +190,21 @@ pub struct RemoteLink {
 ///
 /// 잠금은 머신마다다(18-m7-plan B8): 한 머신의 링크를 여는 동안(최대 Desktop 의 `CONNECT_WAIT`) 다른 머신 호출은 막히지 않는다.
 /// 표 잠금은 그 머신 칸을 찾는 동안만 쥔다.
-#[derive(Default)]
 pub struct Pool {
     links: std::sync::Mutex<HashMap<String, LinkSlot>>,
+    /// 이 풀(세션)의 키 — 링크를 이 키로 쥔다([`Machines::connect_for`]). 프로세스 안에서 풀마다 다르다.
+    key: String,
+}
+
+impl Default for Pool {
+    fn default() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self {
+            links: std::sync::Mutex::default(),
+            key: format!("mcp-session-{n}"),
+        }
+    }
 }
 
 /// 머신 하나의 칸 — 여는 동안 그 머신만 잠근다.
@@ -209,7 +230,7 @@ impl Pool {
         {
             return Ok(Arc::clone(link));
         }
-        let MachineLink { connection, hold } = machines.connect(machine).await?;
+        let MachineLink { connection, hold } = machines.connect_for(machine, &self.key).await?;
         let opened = Arc::new(RemoteLink {
             client: HostClient::new(connection),
             _hold: hold,
@@ -265,6 +286,8 @@ mod tests {
         entered: tokio::sync::Notify,
         go: tokio::sync::Notify,
         connects: std::sync::Mutex<Vec<String>>,
+        /// `connect_for` 가 받은 세션 키.
+        sessions: std::sync::Mutex<Vec<String>>,
     }
 
     impl Machines for Gated {
@@ -299,6 +322,14 @@ mod tests {
                 })
             })
         }
+        fn connect_for<'a>(
+            &'a self,
+            machine: &'a str,
+            session: &'a str,
+        ) -> BoxFuture<'a, Result<MachineLink, MachineError>> {
+            self.sessions.lock().unwrap().push(session.to_owned());
+            self.connect(machine)
+        }
     }
 
     /// 한 머신이 붙는 동안 다른 머신의 연결은 기다리지 않는다. 같은 머신을 동시에 여는 호출은 여전히 하나만 연다.
@@ -308,6 +339,7 @@ mod tests {
             entered: tokio::sync::Notify::new(),
             go: tokio::sync::Notify::new(),
             connects: std::sync::Mutex::default(),
+            sessions: std::sync::Mutex::default(),
         });
         let pool = Arc::new(Pool::default());
         let slow = |pool: Arc<Pool>, machines: Arc<Gated>| {
@@ -329,6 +361,26 @@ mod tests {
         second.await.unwrap().unwrap();
         assert_eq!(*machines.connects.lock().unwrap(), ["slow", "fast"]);
         assert_eq!(pool.opened().await, 2);
+    }
+
+    /// 세션 풀은 자기 키로 링크를 연다 — 한 풀(세션)의 머신들은 같은 키, 다른 풀은 다른 키다. Desktop 이 「에이전트 n개」 를
+    /// 세션마다 하나로 센다(V1 실기 1회차 후속 A).
+    #[tokio::test]
+    async fn a_pool_opens_its_links_under_its_own_session_key() {
+        let machines = Gated {
+            entered: tokio::sync::Notify::new(),
+            go: tokio::sync::Notify::new(),
+            connects: std::sync::Mutex::default(),
+            sessions: std::sync::Mutex::default(),
+        };
+        let (one, two) = (Pool::default(), Pool::default());
+        one.get(&machines, "a").await.unwrap();
+        one.get(&machines, "b").await.unwrap();
+        two.get(&machines, "a").await.unwrap();
+        let sessions = machines.sessions.lock().unwrap().clone();
+        assert_eq!(sessions.len(), 3, "{sessions:?}");
+        assert_eq!(sessions[0], sessions[1]);
+        assert_ne!(sessions[0], sessions[2]);
     }
 
     #[test]

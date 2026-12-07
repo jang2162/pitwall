@@ -4,7 +4,7 @@
 //!   다 — 다른 머신의 프로젝트 id 는 여기서 찾지 못한다(`None`).
 //! - **머신 이름**은 이 Desktop 의 원격 호스트 항목 이름(별명)이다 — 처음 붙을 때 기억한 머신 id 로 잇는다(`remote_hosts` 표, M7-P6).
 //!   Relay 가 댄 이름이 아니다(M7-P19).
-//! - **링크**: 이미 붙은 머신이면 그 링크를 세션이 사는 동안 쥔다(`RemoteHosts::hold_for_agent_if_not_by_user` — 원격 호스트 패널이 에이전트 세션 수로 센다. 사람이 끊어 둔 호스트는 쥐지 않는다). 붙지 않은 머신은 **사람에게 묻지 않고 붙을
+//! - **링크**: 이미 붙은 머신이면 그 링크를 세션이 사는 동안 쥔다(`RemoteHosts::hold_for_agent_session_if_not_by_user` — 원격 호스트 패널이 세션 풀의 키로 에이전트 세션 수를 센다. 사람이 끊어 둔 호스트는 쥐지 않는다). 붙지 않은 머신은 **사람에게 묻지 않고 붙을
 //!   수 있을 때만** 연다(메인 판정 — 에이전트가 사람 화면에 SSH 질문을 띄우지 않는다): ssh 의 공유 연결(ControlMaster)이 살아 있어
 //!   (`remote.hosts.check` 와 같은 가벼운 확인) 암호 · 호스트 키 질문이 나오지 않는 경우다. 머신 id 를 기억하지 않은 호스트(처음 보는
 //!   키), 사람이 끊어 둔 호스트, 다른 머신이 답한 호스트(`machineChanged`), 누가 붙는 중인 호스트(그 붙기가 질문 중일 수 있다)는
@@ -59,7 +59,12 @@ impl DesktopMachines {
             .map(|r| r.host)
     }
 
-    async fn link(&self, machine: &str) -> Result<pw_remote::Use, MachineError> {
+    /// `session`: 쥐는 세션(세션 풀의 키 — 「에이전트 n개」 를 세션마다 하나로 센다). 모르면 `None`.
+    async fn link(
+        &self,
+        machine: &str,
+        session: Option<&str>,
+    ) -> Result<pw_remote::Use, MachineError> {
         let Some(remote) = &self.remote else {
             return Err(MachineError::Unreachable(
                 "remote machines are not available in this Pitwall".into(),
@@ -80,7 +85,7 @@ impl DesktopMachines {
                 if m == machine =>
             {
                 return remote
-                    .hold_for_agent_if_not_by_user(&name)
+                    .hold_for_agent_session_if_not_by_user(&name, session)
                     .map_err(|e| MachineError::Unreachable(e.to_string()))?
                     .ok_or_else(|| first("it was disconnected in Pitwall"));
             }
@@ -112,7 +117,7 @@ impl DesktopMachines {
         }
         // 위에서 본 상태는 `check` 를 기다리는 동안 낡는다 — 사람이 그사이 끊었으면 쥐지 않는다(판정과 쥐기가 한 잠금, 18-m7-plan B7).
         let held = remote
-            .hold_for_agent_if_not_by_user(&name)
+            .hold_for_agent_session_if_not_by_user(&name, session)
             .map_err(|e| MachineError::Unreachable(e.to_string()))?
             .ok_or_else(|| first("it was disconnected in Pitwall"))?;
         // `hold` 가 붙기를 시작하며 상태를 「붙는 중」 으로 둔다 — 그 뒤의 끊김 · 다른 머신은 그 붙기의 실패다.
@@ -214,8 +219,26 @@ impl Machines for DesktopMachines {
     }
 
     fn connect<'a>(&'a self, machine: &'a str) -> BoxFuture<'a, Result<MachineLink, MachineError>> {
-        Box::pin(async move {
-            let held = self.link(machine).await?;
+        Box::pin(self.open(machine, None))
+    }
+
+    fn connect_for<'a>(
+        &'a self,
+        machine: &'a str,
+        session: &'a str,
+    ) -> BoxFuture<'a, Result<MachineLink, MachineError>> {
+        Box::pin(self.open(machine, Some(session)))
+    }
+}
+
+impl DesktopMachines {
+    async fn open(
+        &self,
+        machine: &str,
+        session: Option<&str>,
+    ) -> Result<MachineLink, MachineError> {
+        {
+            let held = self.link(machine, session).await?;
             let connection = self
                 .router
                 .connect(
@@ -228,7 +251,7 @@ impl Machines for DesktopMachines {
                 connection,
                 hold: Box::new(held),
             })
-        })
+        }
     }
 }
 
