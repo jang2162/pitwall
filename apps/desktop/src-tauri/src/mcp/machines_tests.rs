@@ -89,7 +89,9 @@ struct Fixture {
     _prompts: pw_git::write::Listener,
 }
 
-fn fixture(master: Option<bool>, remembered: bool) -> Fixture {
+/// `runtime`: 원격 호스트 관리자가 설정 바뀜을 따라갈 런타임(`RemoteHosts::attach_host` — V1 실기 1회차 F-2). 앱처럼 런타임 밖에서
+/// 붙이는 시험은 만든 런타임의 핸들을 넘긴다.
+fn fixture(runtime: &tokio::runtime::Handle, master: Option<bool>, remembered: bool) -> Fixture {
     let tmp = tempfile::tempdir().unwrap();
     let paths = AppPaths::under(tmp.path());
     let bus = EventBus::new(64);
@@ -99,12 +101,7 @@ fn fixture(master: Option<bool>, remembered: bool) -> Fixture {
     }
     let router = Arc::new(HostRouter::new());
     let remote = RemoteHosts::new(Backoff::default());
-    remote.attach_host(
-        Some(registry.clone()),
-        bus,
-        None,
-        &tokio::runtime::Handle::current(),
-    );
+    remote.attach_host(Some(registry.clone()), bus, None, runtime);
     remote.attach_router(Arc::clone(&router));
     let ssh = Arc::new(FakeSsh {
         master,
@@ -151,7 +148,7 @@ fn needs_person(r: Result<MachineLink, MachineError>) -> String {
 #[tokio::test]
 async fn a_link_that_may_ask_a_person_is_not_opened() {
     for master in [Some(false), None] {
-        let f = fixture(master, true);
+        let f = fixture(&tokio::runtime::Handle::current(), master, true);
         let message = needs_person(f.machines().connect(MINI).await);
         assert!(
             message.contains("connect to `mini` in Pitwall first"),
@@ -172,12 +169,12 @@ async fn a_link_that_may_ask_a_person_is_not_opened() {
 #[tokio::test]
 async fn a_machine_never_connected_or_disconnected_by_a_person_is_not_opened() {
     // 처음 보는 머신(기억한 머신 id 없음) — 그 키를 사람이 믿은 적이 없다.
-    let f = fixture(Some(true), false);
+    let f = fixture(&tokio::runtime::Handle::current(), Some(true), false);
     needs_person(f.machines().connect(MINI).await);
     assert_eq!(f.connects(), 0);
 
     // 사람이 끊어 둔 호스트는 에이전트가 다시 붙이지 않는다.
-    let f = fixture(Some(true), true);
+    let f = fixture(&tokio::runtime::Handle::current(), Some(true), true);
     f.remote.disconnect("mini").unwrap();
     let message = needs_person(f.machines().connect(MINI).await);
     assert!(message.contains("disconnected in Pitwall"), "{message}");
@@ -188,7 +185,7 @@ async fn a_machine_never_connected_or_disconnected_by_a_person_is_not_opened() {
 /// 것은 `check` 앞이다. 끊음 판정이 쥐기와 같은 잠금 안에 있어야 지켜진다.
 #[tokio::test]
 async fn a_person_disconnecting_while_the_agent_checks_is_not_undone() {
-    let f = fixture(Some(true), true);
+    let f = fixture(&tokio::runtime::Handle::current(), Some(true), true);
     let (entered_tx, entered) = oneshot::channel();
     let (go, go_rx) = oneshot::channel();
     *f.ssh.check_gate.lock().unwrap() = Some((entered_tx, go_rx));
@@ -212,7 +209,7 @@ async fn a_person_disconnecting_while_the_agent_checks_is_not_undone() {
 
 #[tokio::test]
 async fn a_quiet_link_is_opened_for_the_session_and_released_with_it() {
-    let f = fixture(Some(true), true);
+    let f = fixture(&tokio::runtime::Handle::current(), Some(true), true);
     let link = f
         .machines()
         .connect(MINI)
@@ -236,7 +233,7 @@ async fn a_quiet_link_is_opened_for_the_session_and_released_with_it() {
 
 #[tokio::test]
 async fn a_connected_machine_is_held_without_a_new_link() {
-    let f = fixture(None, true);
+    let f = fixture(&tokio::runtime::Handle::current(), None, true);
     // 사람이 붙인 링크(창이 쓰는 중).
     let window = f.remote.hold("mini").unwrap();
     let mut status = f.remote.watch("mini");
@@ -263,10 +260,16 @@ async fn a_connected_machine_is_held_without_a_new_link() {
     assert_eq!(f.remote.status("mini"), RemoteStatus::idle());
 }
 
-// 원격 호스트 관리자가 설정 바뀜을 따라갈 런타임이 든다(`RemoteHosts::attach_host` — V1 실기 1회차 F-2).
-#[tokio::test]
-async fn machine_names_are_this_desktops_aliases_and_bundles_take_desktop_ids_only() {
-    let f = fixture(None, true);
+// 런타임 밖에서 붙인다 — 앱은 `main` 스레드(런타임 밖)에서 Host 를 조립한다(V1 실기 1회차 F-2, CONTRIBUTING 「명령」).
+#[test]
+fn machine_names_are_this_desktops_aliases_and_bundles_take_desktop_ids_only() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    assert!(tokio::runtime::Handle::try_current().is_err());
+    let f = fixture(runtime.handle(), None, true);
     let machines = f.machines();
     assert_eq!(machines.machine_id("mini").as_deref(), Some(MINI));
     assert_eq!(machines.machine_id(MINI).as_deref(), Some(MINI));
@@ -286,7 +289,7 @@ const OTHER: &str = "SHA256:other";
 /// 「그 머신이 없다」 로 떨어졌을 것이다(`link` 의 첫 `m == machine`).
 #[tokio::test]
 async fn a_held_link_that_answers_as_another_machine_is_not_taken() {
-    let f = fixture(None, true);
+    let f = fixture(&tokio::runtime::Handle::current(), None, true);
     let window = f.remote.hold("mini").unwrap();
     let mut status = f.remote.watch("mini");
     tokio::time::timeout(
@@ -307,7 +310,7 @@ async fn a_held_link_that_answers_as_another_machine_is_not_taken() {
 /// 조용히 연 링크가 다른 머신으로 서면 「올라오지 않았다」 로 끝난다(`link` 의 기다림 안 `m == machine`) — 그 링크를 세션이 쥐지 않는다.
 #[tokio::test]
 async fn a_quiet_link_that_comes_up_as_another_machine_is_not_held() {
-    let f = fixture(Some(true), false);
+    let f = fixture(&tokio::runtime::Handle::current(), Some(true), false);
     f.registry.remember_remote_machine("mini", OTHER).unwrap();
     let refused = f.machines().connect(OTHER).await;
     match refused {
@@ -324,7 +327,7 @@ async fn a_quiet_link_that_comes_up_as_another_machine_is_not_held() {
 /// `checkout_list` 의 상태도 같은 검사다: 링크가 다른 머신으로 붙어 있으면 그 머신은 「붙음」 이 아니다(`link_state` 의 `m == machine`).
 #[tokio::test]
 async fn a_link_to_another_machine_is_not_reported_connected() {
-    let f = fixture(None, true);
+    let f = fixture(&tokio::runtime::Handle::current(), None, true);
     let window = f.remote.hold("mini").unwrap();
     let mut status = f.remote.watch("mini");
     tokio::time::timeout(
