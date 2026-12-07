@@ -225,6 +225,10 @@ vi.mock("../tauri-transport", async () => {
               ],
               warnings: [],
             });
+          case "remote.retry":
+            if (machine !== "local") break;
+            fake.calls.get(machine)!.push({ method: m.method, params });
+            return reply(null);
           case "remote.connect": {
             if (machine !== "local") break;
             const streamId = next++;
@@ -688,6 +692,25 @@ it("keeps a dropped machine's tab with its unsaved edits read-only, and saves it
   expect(writes("local")).toHaveLength(0);
   expect(fake.files.get(MINI)!.get(FILE)!.text).toBe("mine remote text");
   expect(fake.files.get("local")!.get(FILE)!.text).toBe("local text");
+});
+
+// V1 실기 1회차 O-3 · F-3: 링크가 실패로 멈췄으면(저절로 다시 붙지 않는다) 끊김 안내가 그렇다고 말하고 [다시 시도] 가 그 호스트의
+// `remote.retry` 를 Host 범위 연결로 부른다. 다시 붙는 중(백오프)에는 그 말과 단추가 없다.
+it("says on the offline notice that the link stopped retrying and retries it", async () => {
+  await openBoth();
+  await link(RECONNECTING);
+  expect(offlineNotice()?.textContent).not.toContain("저절로 다시 붙지 않는다");
+  expect(document.querySelector("[data-offline-retry]")).toBeNull();
+  await link({
+    state: "disconnected",
+    byUser: false,
+    error: { stage: "ssh", kind: "localNetworkBlocked", message: "ssh could not connect" },
+  });
+  expect(offlineNotice()?.textContent).toContain("저절로 다시 붙지 않는다");
+  await act(async () => document.querySelector<HTMLElement>("[data-offline-retry]")!.click());
+  await settle();
+  const retries = fake.calls.get("local")!.filter((c) => c.method === "remote.retry");
+  expect(retries.map((c) => c.params)).toEqual([{ name: "mini" }]);
 });
 
 it("asks as now when a dropped machine's unsaved tab closes, and Save keeps it open (③)", async () => {

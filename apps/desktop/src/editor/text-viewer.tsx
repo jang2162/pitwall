@@ -26,6 +26,7 @@ import { httpEditorHost } from "../http/editor-host";
 import { gitGutterHost } from "../git/gutter/host-store";
 import { type LspDocument, lspEligible } from "../lsp/lsp-sessions";
 import { machineOf } from "../checkout/checkout";
+import { useMachineLink } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
 import { useProjectStrings } from "../layout/strings";
 import { useTheme } from "../theme/theme-switcher";
@@ -141,17 +142,38 @@ function useFeatureContext(
   );
 }
 
-/** 끊긴 머신의 문서 안내(18-m7-plan M7-13 ①). 그 문서가 끊긴 동안만 그린다 — 머신 이름을 그때만 읽는다. */
+/**
+ * 끊긴 머신의 문서 안내(18-m7-plan M7-13 ①). 그 문서가 끊긴 동안만 그린다 — 머신 이름을 그때만 읽는다. 링크가 실패로 멈췄으면(저절로
+ * 다시 붙지 않는다) 그렇다고 말하고 [다시 시도] 를 둔다 — 멈춘 것을 창에서 알 수 없었다(V1 실기 1회차 O-3 · F-3).
+ */
 function OfflineNotice({ path, worktree }: { path: string; worktree: string | undefined }) {
   const T = useProjectStrings().editor;
   const name = useMachineName();
+  const machine = machineOf(path, worktree);
+  const { status, retry } = useMachineLink(machine);
+  const stopped = status?.state === "disconnected" && !status.byUser && status.error !== null;
   return (
     <div
       role="status"
       data-offline-notice=""
-      className="flex-none border-b border-ui-border bg-ui-panel px-2 py-0.5 text-[12px] text-ui-muted-foreground"
+      className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-panel px-2 py-0.5 text-[12px] text-ui-muted-foreground"
     >
-      {T.offline(name(machineOf(path, worktree)))}
+      <span className="min-w-0 flex-1">
+        {T.offline(name(machine))}
+        {stopped && ` ${T.offlineStopped}`}
+      </span>
+      {stopped && retry && (
+        <button
+          type="button"
+          data-offline-retry=""
+          className="flex-none rounded-sm border border-ui-border px-2 py-px text-ui-foreground hover:bg-ui-hover"
+          onClick={() =>
+            void retry().catch((e: unknown) => console.warn("[editor] remote.retry failed", e))
+          }
+        >
+          {T.offlineRetry}
+        </button>
+      )}
     </div>
   );
 }

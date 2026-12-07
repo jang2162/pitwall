@@ -97,8 +97,9 @@ function byStatus(status: RemoteStatus): Record<RemoteStage, StageMark> {
 export function statusText(status: RemoteStatus, T: WelcomeStrings["remote"]): string {
   switch (status.state) {
     case "disconnected":
+      // 실패로 멈췄다 — 저절로 다시 붙지 않는다는 것을 함께 말한다(V1 실기 1회차 F-3 · O-3: 다시 붙기가 멈춘 것을 알 수 없었다).
       if (status.error)
-        return `${T.failed(T.stage[status.error.stage])} — ${T.failure[status.error.kind]}`;
+        return `${T.failed(T.stage[status.error.stage])} — ${T.failure[status.error.kind]} ${T.stopped}`;
       return status.byUser ? T.status.byUser : T.status.idle;
     case "connecting":
       return T.status.connecting(T.stage[status.stage]);
@@ -106,8 +107,13 @@ export function statusText(status: RemoteStatus, T: WelcomeStrings["remote"]): s
       return T.status.connected;
     case "resuming":
       return T.status.resuming;
-    case "reconnecting":
-      return T.status.reconnecting(Math.ceil(status.retryInMs / 1000), status.attempt);
+    case "reconnecting": {
+      const next = T.status.reconnecting(Math.ceil(status.retryInMs / 1000), status.attempt);
+      // 로컬 네트워크 차단일 수 있는 실패로 다시 붙는 중이면 할 일(허용 켜기)도 보인다 — 다시 붙기는 이어 간다(F-3).
+      return status.error.kind === "localNetworkBlocked"
+        ? `${next} — ${T.failure.localNetworkBlocked}`
+        : next;
+    }
     case "machineChanged":
       return T.status.machineChanged(status.expected, status.found);
   }
@@ -448,6 +454,12 @@ function HostRow({
           </button>
         ) : using && (failed || (status.state === "disconnected" && status.byUser)) ? (
           <button type="button" className={BUTTON} onClick={onRetry}>
+            {T.retry}
+          </button>
+        ) : !using && status.state === "disconnected" && status.error !== null ? (
+          // 다른 창이 쥔 링크가 실패로 멈췄다 — 이 창은 쓰지 않으니(`remote.retry` 는 쓰는 것이 있어야 한다) 쓰기 시작해 다시 붙인다
+          // (`remote.connect` — 멈춘 호스트는 곧바로 다시 붙는다). 글은 [다시 시도] — 상태 줄이 그 단추를 가리킨다(F-3).
+          <button type="button" className={BUTTON} onClick={onConnect}>
             {T.retry}
           </button>
         ) : (

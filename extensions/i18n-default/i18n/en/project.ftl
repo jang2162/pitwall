@@ -78,6 +78,9 @@ editor-read-only-encoding = Read as { $encoding } · opened read-only because it
 editor-read-only-lossy = Read as UTF-8 · opened read-only because some bytes are invalid (�)
 # A document of another machine whose link dropped (src/editor/text-viewer.tsx). $machine: the machine's name (alias)
 editor-offline = Disconnected from { $machine } · read-only until it reconnects. Your unsaved changes are still in the tab.
+# The link stopped on a failure (V1 hands-on round 1, O-3) — the reason is on the host's row in the welcome window's Remote Hosts tab
+editor-offline-stopped = It stopped on a failure and does not retry on its own — the reason is in the welcome window's Remote Hosts tab.
+editor-offline-retry = Retry
 # Hex viewer (M1-23)
 editor-hex-label = Hex · read-only · 16 bytes per row
 editor-hex-goto-title = Go to Offset

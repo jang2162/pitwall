@@ -841,6 +841,45 @@ async fn the_first_failure_waits_for_retry_and_a_dropped_link_backs_off() {
     assert_eq!(backoff.delay(40), Duration::from_secs(30));
 }
 
+// V1 실기 1회차 F-3: 붙었다 끊긴 뒤(잠에서 깬 직후)의 ssh 가 「Undefined error: 0」 으로 실패해 로컬 네트워크 차단으로 보여도 다시 하기를
+// 멈추지 않는다 — 그 링크가 이 프로세스에서 섰으니 허용은 있었고, 깬 직후 망이 아직 서지 않은 일시 실패와 글이 같다. 백오프로 이어
+// 가다가 붙는다. 처음 붙기의 같은 실패는 그대로 멈춰 사람의 [다시 시도] 를 기다린다(허용이 없으면 다시 해도 같다).
+#[tokio::test(start_paused = true)]
+async fn a_local_network_failure_while_reconnecting_keeps_retrying() {
+    let s = setup();
+    let _use = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    for _ in 0..3 {
+        s.fake.push(Outcome::Fail(fail(
+            RemoteFailureKind::LocalNetworkBlocked,
+            Some("ssh: connect to host mini port 22: Undefined error: 0"),
+        )));
+    }
+    s.fake.last_link().drop_link();
+    let mut seen = Vec::new();
+    let mut rx = s.remote.watch("mini");
+    loop {
+        rx.changed().await.unwrap();
+        let now = rx.borrow_and_update().clone();
+        match &now {
+            RemoteStatus::Reconnecting { attempt, error, .. } => seen.push((*attempt, error.kind)),
+            RemoteStatus::Disconnected { .. } => panic!("stopped retrying: {now:?} after {seen:?}"),
+            RemoteStatus::Connected { .. } => break,
+            _ => {}
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            (1, RemoteFailureKind::Link),
+            (2, RemoteFailureKind::LocalNetworkBlocked),
+            (3, RemoteFailureKind::LocalNetworkBlocked),
+            (4, RemoteFailureKind::LocalNetworkBlocked),
+        ]
+    );
+    assert_eq!(s.fake.connects.load(Ordering::SeqCst), 5);
+}
+
 // 이름 없는 호스트 · 부품이 없는 프로세스.
 #[tokio::test]
 async fn unknown_hosts_and_a_process_without_the_backend_are_refused() {

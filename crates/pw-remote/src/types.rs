@@ -44,9 +44,10 @@ pub enum RemoteFailureKind {
     HostKeyNotAccepted,
     /// ssh 가 붙지 못했다(연결 · 시간 초과) 또는 ssh 를 띄우지 못했다.
     Ssh,
-    /// macOS 가 이 앱의 로컬 네트워크 접근을 막았다 — ssh 가 「`connect to host … port 22: Undefined error: 0`」 로 끝난다(LAN
-    /// 주소만). 사람이 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크」 에서 Pitwall 을 켜야 붙는다 — 저절로 다시 하지 않는다.
-    /// 앱 서명이 바뀌면(판 올림 · 다시 지음) 허용이 풀려 다시 생길 수 있다(18-m7-plan M7-30).
+    /// macOS 가 이 앱의 로컬 네트워크 접근을 막았을 수 있다 — ssh 가 「`connect to host … port 22: Undefined error: 0`」 로 끝난다(LAN
+    /// 주소만). 막혔으면 사람이 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크」 에서 Pitwall 을 켜야 붙는다. 앱 서명이 바뀌면
+    /// (판 올림 · 다시 지음) 허용이 풀려 다시 생길 수 있다(18-m7-plan M7-30). 같은 글이 잠에서 깬 직후 망이 아직 서지 않았을 때도 나와
+    /// (V1 실기 1회차 F-3) 차단으로 단정하지 않는다 — 붙었다 끊긴 뒤의 이 실패는 백오프로 다시 한다([`Self::retryable`]).
     LocalNetworkBlocked,
     /// ssh 가 로그인하지 못했다(암호 질문을 취소했거나 틀린 답 · 받는 키가 없음). 저절로 다시 하지 않는다 — 다시 하면 같은 질문을
     /// 되풀이한다.
@@ -68,9 +69,16 @@ pub enum RemoteFailureKind {
 }
 
 impl RemoteFailureKind {
-    /// 끊긴 뒤 저절로 다시 붙어 볼 실패인가. 호스트 키 · 판 · 페어링 · 플랫폼처럼 사람이 손대야 하는 것은 아니다.
+    /// 끊긴 뒤 저절로 다시 붙어 볼 실패인가. 호스트 키 · 판 · 페어링 · 플랫폼처럼 사람이 손대야 하는 것은 아니다. 로컬 네트워크
+    /// 차단 꼴은 다시 한다 — 그 링크가 이 프로세스에서 섰으니 허용은 있었고, 잠에서 깬 직후의 일시 실패와 글이 같다(F-3). 정말
+    /// 막혔어도 다시 하기는 곧바로 실패할 뿐이고, 사람이 허용을 켜면 그대로 붙는다.
     pub fn retryable(self) -> bool {
-        matches!(self, RemoteFailureKind::Ssh | RemoteFailureKind::Link)
+        matches!(
+            self,
+            RemoteFailureKind::Ssh
+                | RemoteFailureKind::Link
+                | RemoteFailureKind::LocalNetworkBlocked
+        )
     }
 }
 

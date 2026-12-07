@@ -161,6 +161,9 @@ export function projectStrings(t: Translate) {
       saveOffline: t("editor-save-offline"),
       /** 다른 머신의 문서인데 그 머신과 링크가 끊겼다(읽기 전용 안내, M7-13). `machine`: 머신 이름. */
       offline: (machine: string) => t("editor-offline", { machine }),
+      /** 그 링크가 실패로 멈춰 저절로 다시 붙지 않는다(V1 실기 1회차 O-3). */
+      offlineStopped: t("editor-offline-stopped"),
+      offlineRetry: t("editor-offline-retry"),
       disk: {
         changed: t("editor-disk-changed"),
         take: t("editor-disk-take"),

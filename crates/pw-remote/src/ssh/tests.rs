@@ -451,7 +451,8 @@ async fn a_wrong_or_cancelled_password_is_a_sign_in_failure() {
 }
 
 // M7-30(A7): macOS 가 로컬 네트워크 접근을 막으면 ssh 가 「connect to host … : Undefined error: 0」 으로 끝난다(m7-26b 의 실측
-// 줄). 그 갈래로 알아보고 사람에게 할 일(시스템 설정의 로컬 네트워크)을 말한다 — 저절로 다시 붙지 않는다(허용 없이는 같은 실패).
+// 줄). 그 갈래로 알아보고 사람에게 할 일(시스템 설정의 로컬 네트워크)을 말한다 — 단정하지 않고(「may have」), 붙었다 끊긴 뒤라면
+// 저절로 다시 붙는다(V1 실기 1회차 F-3: 잠에서 깬 직후의 일시 실패도 같은 줄이다 — `tests::a_local_network_failure_while_reconnecting_keeps_retrying`).
 // 같은 글자가 연결 실패 줄이 아닌 곳에 있거나(원격 배너 등) 다른 연결 실패면 그대로 `ssh` 다.
 #[test]
 fn a_local_network_block_is_told_apart_from_other_ssh_failures() {
@@ -471,11 +472,13 @@ fn a_local_network_block_is_told_apart_from_other_ssh_failures() {
         assert_eq!(e.kind, RemoteFailureKind::LocalNetworkBlocked, "{sample:?}");
         assert_eq!(e.stage, RemoteStage::Ssh);
         assert!(
-            e.message.contains("Local Network") && e.message.contains("Privacy & Security"),
+            e.message.contains("Local Network")
+                && e.message.contains("Privacy & Security")
+                && e.message.contains("may have blocked"),
             "{}",
             e.message
         );
-        assert!(!e.kind.retryable());
+        assert!(e.kind.retryable());
         assert_eq!(e.detail.as_deref(), Some(sample));
     }
     for other in [

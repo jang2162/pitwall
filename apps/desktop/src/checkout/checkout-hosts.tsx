@@ -618,6 +618,27 @@ export function useLinkedCheckoutHost(machine: string): CheckoutConnection {
   );
 }
 
+/**
+ * 다른 머신 링크의 지금 상태와 [다시 시도](`remote.retry` — 창이 그 머신을 쓰고 있어 Host 가 받는다). 링크가 실패로 멈췄는지 창이
+ * 보이는 데 쓴다(V1 실기 1회차 O-3). 체크아웃 공급자 밖 · 이 머신 · 호스트 이름을 모르면 `retry` 가 없다.
+ */
+export function useMachineLink(machine: string): {
+  status: RemoteStatus | undefined;
+  retry: (() => Promise<unknown>) | undefined;
+} {
+  const hosts = useCheckoutHosts();
+  const status = useStore(hosts?.store ?? FALLBACK, (s) => s.remote[machine]?.status);
+  const link = useStore(hosts?.store ?? FALLBACK, (s) => s.link);
+  const name = useStore(hosts?.store ?? FALLBACK, (s) => s.directory.hostNames.get(machine));
+  return useMemo(
+    () => ({
+      status,
+      retry: link && name !== undefined ? () => link.call("remote.retry", { name }) : undefined,
+    }),
+    [status, link, name],
+  );
+}
+
 /** 창 묶음의 다른 머신 멤버(머신 id). 체크아웃 공급자 밖이면 없다. */
 export function useRemoteMembers(): readonly string[] {
   const hosts = useCheckoutHosts();

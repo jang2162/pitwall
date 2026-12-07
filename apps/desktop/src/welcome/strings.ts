@@ -131,6 +131,7 @@ export function welcomeStrings(t: Translate) {
           t("welcome-remote-status-machine-changed", { expected, found }),
       },
       failed: (stage: string) => t("welcome-remote-failed", { stage }),
+      stopped: t("welcome-remote-stopped"),
       failure: {
         hostKeyChanged: t("welcome-remote-failure-host-key-changed"),
         hostKeyNotAccepted: t("welcome-remote-failure-host-key-not-accepted"),

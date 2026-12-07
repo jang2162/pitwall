@@ -126,10 +126,12 @@ welcome-remote-status-reconnecting = 다시 붙는 중 — { $seconds }초 뒤 (
 welcome-remote-status-machine-changed = 다른 머신이 답했다 — 기억한 { $expected }, 지금 { $found }. SSH 호스트 키가 바뀐 것과 같다 — 그 머신이 맞을 때만 새로 믿는다.
 # $stage: 실패한 단계 이름
 welcome-remote-failed = { $stage } 단계에서 실패
+# 실패로 멈춘 뒤 — 저절로 다시 붙지 않는다(V1 실기 1회차 F-3 · O-3)
+welcome-remote-stopped = 저절로 다시 붙지 않는다 — [다시 시도] 로 다시 한다.
 welcome-remote-failure-host-key-changed = 호스트 키가 바뀌었다 — ssh 가 거절했다. known_hosts 는 직접 고친다.
 welcome-remote-failure-host-key-not-accepted = 호스트 키를 받지 않았다.
 welcome-remote-failure-ssh = ssh 가 붙지 못했다(연결 · 인증).
-welcome-remote-failure-local-network-blocked = macOS 가 Pitwall 의 로컬 네트워크 접근을 막았다. 시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켜고 [다시 시도] 한다. 앱을 새 판으로 올리면 다시 꺼질 수 있다.
+welcome-remote-failure-local-network-blocked = macOS 가 Pitwall 의 로컬 네트워크 접근을 막았을 수 있다(잠에서 깬 직후 망이 아직 서지 않았을 때도 같은 오류다). 막혔으면 시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크에서 Pitwall 을 켜고 [다시 시도] 한다. 앱을 새 판으로 올리면 다시 꺼질 수 있다.
 welcome-remote-failure-auth = ssh 가 로그인하지 못했다(암호 취소 · 틀린 답 · 받는 키 없음) — [다시 시도] 로 다시 묻는다.
 welcome-remote-failure-unsupported = 지원하지 않는 원격 플랫폼이다 — 아무것도 올리지 않았다.
 welcome-remote-failure-install = Relay 설치 · 페어링이 실패했다.

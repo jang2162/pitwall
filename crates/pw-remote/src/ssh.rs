@@ -598,7 +598,7 @@ fn ssh_error(stage: RemoteStage, e: SshError) -> ConnectError {
             "ssh could not sign in".into()
         }
         SshError::Connect { .. } if kind == RemoteFailureKind::LocalNetworkBlocked => {
-            "macOS blocked this app from the local network; turn Pitwall on under System Settings > Privacy & Security > Local Network".into()
+            "macOS may have blocked this app from the local network; if it did, turn Pitwall on under System Settings > Privacy & Security > Local Network".into()
         }
         SshError::Connect { .. } => "ssh could not connect".into(),
         SshError::TimedOut { seconds, .. } => format!("ssh did not finish in {seconds} s"),
@@ -618,7 +618,8 @@ fn auth_failed(stderr: &str) -> bool {
 /// macOS 의 로컬 네트워크 개인정보 차단: 앱에 허용이 없으면 LAN 주소로의 `connect()` 가 errno 0 으로 실패해 ssh 가
 /// 「`ssh: connect to host <h> port <p>: Undefined error: 0`」 로 끝난다(m7-26b 실측). ssh 자신의 마지막 오류 줄(stderr 의 마지막
 /// 비지 않은 줄)이 그 꼴일 때만 본다 — 원격 sshd 의 인증 전 배너가 같은 줄을 앞에 찍어도 갈래가 바뀌지 않게(M7-30 리뷰 R2). 이
-/// 갈래는 안내만 바꾼다(다시 붙기를 멈출 뿐 아무것도 열지 않는다).
+/// 갈래는 안내만 바꾼다. 잠에서 깬 직후 망이 아직 서지 않았을 때도 같은 줄이 나와(V1 실기 1회차 F-3) 「막혔을 수 있다」 로만 말하고,
+/// 붙었다 끊긴 뒤의 다시 붙기를 멈추지 않는다(`RemoteFailureKind::retryable`).
 fn local_network_blocked(stderr: &str) -> bool {
     stderr
         .lines()

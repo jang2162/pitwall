@@ -571,7 +571,50 @@ it("tells the person to allow the local network when macOS blocked it", async ()
   const said = document.querySelector("[data-testid=remote-status]")!.textContent;
   expect(said).toContain("SSH 단계에서 실패");
   expect(said).toContain("개인정보 보호 및 보안 → 로컬 네트워크");
+  // V1 실기 1회차 F-3: 잠에서 깬 직후의 일시 실패도 같은 오류라 단정하지 않고, 멈췄다는 것을 말한다.
+  expect(said).toContain("막았을 수 있다");
+  expect(said).toContain("저절로 다시 붙지 않는다");
   expect(button("다시 시도")).toBeDefined();
+});
+
+// V1 실기 1회차 F-3: 붙었다 끊긴 뒤 같은 실패로 다시 붙는 중이면 다시 붙기의 수와 할 일을 함께 보인다.
+it("keeps counting the retries and names the local network setting while reconnecting", async () => {
+  await openRemoteTab();
+  await click(button("연결")!);
+  await vi.waitFor(() => expect(host.connects.size).toBe(1));
+  await push({
+    state: "reconnecting",
+    attempt: 3,
+    retryInMs: 4000,
+    error: {
+      stage: "ssh",
+      kind: "localNetworkBlocked",
+      message: "macOS may have blocked this app from the local network",
+    },
+  });
+  const said = document.querySelector("[data-testid=remote-status]")!.textContent;
+  expect(said).toContain("다시 붙는 중 — 4초 뒤 (3번째)");
+  expect(said).toContain("로컬 네트워크");
+  expect(said).not.toContain("저절로 다시 붙지 않는다");
+});
+
+// V1 실기 1회차 F-3 · O-3: 다른 창이 쥔 링크가 실패로 멈췄으면 이 창에도 [다시 시도] 가 있고, 누르면 쓰기 시작해 다시 붙인다.
+it("offers Retry for a link another window held that stopped on a failure", async () => {
+  host.hosts = [
+    mini({
+      state: "disconnected",
+      byUser: false,
+      error: { stage: "ssh", kind: "auth", message: "ssh could not sign in" },
+    }),
+  ];
+  await openRemoteTab();
+  expect(document.querySelector("[data-testid=remote-status]")!.textContent).toContain(
+    "저절로 다시 붙지 않는다",
+  );
+  expect(button("연결")).toBeUndefined();
+  await click(button("다시 시도")!);
+  await vi.waitFor(() => expect(host.connects.size).toBe(1));
+  expect([...host.connects.values()][0]!.name).toBe("mini");
 });
 
 // 리뷰 R5: en 문장도 할 일(설정 경로)을 말한다.

@@ -78,6 +78,9 @@ editor-read-only-encoding = { $encoding } 로 읽었다 · UTF-8 이 아니라 �
 editor-read-only-lossy = UTF-8 로 읽었다 · 깨진 바이트가 있어(�) 읽기 전용으로 연다
 # 다른 머신의 문서인데 그 머신과 링크가 끊겼다(src/editor/text-viewer.tsx). $machine: 머신 이름(별명)
 editor-offline = { $machine } 와 연결이 끊겼다 · 다시 붙을 때까지 읽기 전용이다. 저장하지 않은 편집은 탭에 남아 있다.
+# 링크가 실패로 멈췄다(V1 실기 1회차 O-3) — 까닭은 웰컴 창 「원격 호스트」 탭의 그 호스트 줄
+editor-offline-stopped = 실패로 멈춰 저절로 다시 붙지 않는다 — 까닭은 웰컴 창 「원격 호스트」 탭에 있다.
+editor-offline-retry = 다시 시도
 # hex 뷰어(M1-23)
 editor-hex-label = hex · 읽기 전용 · 16바이트/줄
 editor-hex-goto-title = 오프셋으로 이동
