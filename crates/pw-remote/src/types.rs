@@ -191,6 +191,11 @@ pub struct RemoteHostInfo {
     /// 링크가 남는다 — 원격 호스트 패널이 「에이전트 세션이 쓰는 중」 으로 보인다.
     #[serde(default)]
     pub agent_sessions: u32,
+    /// 이 호스트의 링크를 쥔 창 쪽 쓰기 수 — 에이전트 세션이 아닌 것(`remote.connect` · 포워딩 스트림 · 체크아웃 추가 다이얼로그).
+    /// 웰컴의 [끊기] 가 다른 창이 쓰는 링크면 먼저 묻는다(V1 실기 1회차 후속 A). 창 하나가 둘 이상 쥘 수 있어 창 수보다 클 수 있다 —
+    /// 묻는 쪽으로 기운다. 목록을 읽을 때의 수다(이 수만 바뀌어서는 `remote.status` 를 내지 않는다).
+    #[serde(default)]
+    pub window_uses: u32,
     /// 직접 연결의 포트(해 보지 않으면 `null`).
     #[serde(default)]
     pub direct_port: Option<u16>,

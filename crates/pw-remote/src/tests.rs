@@ -364,6 +364,30 @@ async fn agent_sessions_are_counted_and_announced_until_they_let_go() {
     assert!(agents_in(&mut events).contains(&0));
 }
 
+/// 창 쪽 쓰기(에이전트 세션이 아닌 것 — `remote.connect` · 포워딩 스트림)의 수(V1 실기 1회차 후속 A 리뷰 R-2): 웰컴의 [끊기] 가
+/// 다른 창이 쓰는 링크인지 보고 묻는다. 에이전트 세션의 쓰기는 따로 센다(`agentSessions`).
+#[tokio::test(start_paused = true)]
+async fn window_uses_count_the_windows_apart_from_agent_sessions() {
+    let s = setup();
+    assert_eq!(s.remote.list().hosts[0].window_uses, 0);
+    let first = s.remote.hold("mini").unwrap();
+    until(&s.remote, connected).await;
+    let second = s.remote.hold("mini").unwrap();
+    let agent = s
+        .remote
+        .hold_for_agent_if_not_by_user("mini")
+        .unwrap()
+        .unwrap();
+    let host = &s.remote.list().hosts[0];
+    assert_eq!((host.window_uses, host.agent_sessions), (2, 1));
+    drop(second);
+    assert_eq!(s.remote.list().hosts[0].window_uses, 1);
+    drop(first);
+    let host = &s.remote.list().hosts[0];
+    assert_eq!((host.window_uses, host.agent_sessions), (0, 1));
+    drop(agent);
+}
+
 /// 사람이 끊어 둔 호스트는 에이전트 세션이 쥐지 못한다 — 판정과 쓰기 · 수 올리기가 한 잠금이다(18-m7-plan B7). 쥐지 못하면 쓰기 ·
 /// `agentSessions` 가 그대로고 다시 붙지 않는다.
 #[tokio::test(start_paused = true)]
@@ -862,19 +886,24 @@ async fn a_local_network_failure_while_reconnecting_keeps_retrying() {
         rx.changed().await.unwrap();
         let now = rx.borrow_and_update().clone();
         match &now {
-            RemoteStatus::Reconnecting { attempt, error, .. } => seen.push((*attempt, error.kind)),
+            RemoteStatus::Reconnecting {
+                attempt,
+                error,
+                retry_in_ms,
+            } => seen.push((*attempt, error.kind, *retry_in_ms)),
             RemoteStatus::Disconnected { .. } => panic!("stopped retrying: {now:?} after {seen:?}"),
             RemoteStatus::Connected { .. } => break,
             _ => {}
         }
     }
+    // 빠르게 두드리지 않는다 — 이 갈래도 백오프(1 · 2 · 4 · 8 초)를 지난다(리뷰 P-3).
     assert_eq!(
         seen,
         [
-            (1, RemoteFailureKind::Link),
-            (2, RemoteFailureKind::LocalNetworkBlocked),
-            (3, RemoteFailureKind::LocalNetworkBlocked),
-            (4, RemoteFailureKind::LocalNetworkBlocked),
+            (1, RemoteFailureKind::Link, 1000),
+            (2, RemoteFailureKind::LocalNetworkBlocked, 2000),
+            (3, RemoteFailureKind::LocalNetworkBlocked, 4000),
+            (4, RemoteFailureKind::LocalNetworkBlocked, 8000),
         ]
     );
     assert_eq!(s.fake.connects.load(Ordering::SeqCst), 5);

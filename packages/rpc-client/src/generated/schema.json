@@ -49939,6 +49939,13 @@
                 ],
                 "default": null,
                 "description": "지금 링크가 무엇으로 붙었나(붙어 있을 때만 — 18-m7-plan M7-24 ④)."
+              },
+              "windowUses": {
+                "default": 0,
+                "description": "이 호스트의 링크를 쥔 창 쪽 쓰기 수 — 에이전트 세션이 아닌 것(`remote.connect` · 포워딩 스트림 · 체크아웃 추가 다이얼로그).\n웰컴의 [끊기] 가 다른 창이 쓰는 링크면 먼저 묻는다(V1 실기 1회차 후속 A). 창 하나가 둘 이상 쥘 수 있어 창 수보다 클 수 있다 —\n묻는 쪽으로 기운다. 목록을 읽을 때의 수다(이 수만 바뀌어서는 `remote.status` 를 내지 않는다).",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
@@ -49954,6 +49961,7 @@
               "directTried",
               "directStood",
               "agentSessions",
+              "windowUses",
               "directPort",
               "ssh"
             ],

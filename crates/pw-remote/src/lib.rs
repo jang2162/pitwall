@@ -660,7 +660,7 @@ impl RemoteHosts {
             .map(|e| {
                 let (machine, last_link) = self.last_link(&e.name);
                 let status = self.status(&e.name);
-                let (via, direct_tried, direct_stood, agent_sessions) = {
+                let (via, direct_tried, direct_stood, agent_sessions, window_uses) = {
                     let slots = lock(&self.inner.slots);
                     let slot = slots.get(&e.name);
                     let via = match status {
@@ -674,6 +674,9 @@ impl RemoteHosts {
                         slot.is_some_and(|s| s.direct_tried),
                         slot.is_some_and(|s| s.direct_stood),
                         slot.map_or(0, |s| u32::try_from(s.agents).unwrap_or(u32::MAX)),
+                        slot.map_or(0, |s| {
+                            u32::try_from(s.uses.saturating_sub(s.agents)).unwrap_or(u32::MAX)
+                        }),
                     )
                 };
                 RemoteHostInfo {
@@ -682,6 +685,7 @@ impl RemoteHosts {
                     direct_tried,
                     direct_stood,
                     agent_sessions,
+                    window_uses,
                     direct_port: e.direct,
                     ssh: e.ssh,
                     name: e.name,
