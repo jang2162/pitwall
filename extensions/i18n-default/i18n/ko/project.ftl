@@ -492,6 +492,11 @@ bundle-changed = 이 프로젝트의 체크아웃 구성이 바뀌었다 — 다
 bundle-changed-reopen = 다시 열기
 bundle-changed-failed = 다시 열지 못했다
 
+## 다시 연 창의 마지막 활성 체크아웃(V1 실기 1회차 O-6, src/layout/worktree-session.ts).
+
+last-checkout-machine-gone = 마지막에 쓰던 { $machine } 의 체크아웃은 그 머신이 이 프로젝트에서 빠져 메인 체크아웃으로 열었다
+last-checkout-gone = 마지막에 쓰던 체크아웃 { $checkout } 이 없어져 메인 체크아웃으로 열었다
+
 ## 파일 감시. 한도 경고는 Host 가 알림(notification.show)으로 낸다(crates/pw-fs/src/watch). 상태바 항목은 src/fs/file-watch.tsx.
 
 # $root: 감시하는 루트, $seconds: 폴링 간격(초)

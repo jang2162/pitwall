@@ -503,6 +503,11 @@ bundle-changed = This project's checkouts changed — reopen the window to follo
 bundle-changed-reopen = Reopen
 bundle-changed-failed = Could not reopen the window
 
+## The last active checkout of a reopened window (V1 hands-on round 1 O-6, src/layout/worktree-session.ts).
+
+last-checkout-machine-gone = { $machine } left this project, so the window opened on the main checkout instead of its checkout
+last-checkout-gone = The last checkout { $checkout } is gone, so the window opened on the main checkout
+
 ## File watching. The Host sends the limit warning as a notification (notification.show, crates/pw-fs/src/watch). The status bar item is src/fs/file-watch.tsx.
 
 # $root: the watched root, $seconds: polling interval in seconds

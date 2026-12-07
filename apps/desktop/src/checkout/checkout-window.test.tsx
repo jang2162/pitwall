@@ -66,6 +66,10 @@ const fake = vi.hoisted(() => ({
   reopened: [] as { projectId: string; state: unknown }[],
   /** 창 OS 제목(`setWindowTitle`). */
   titles: [] as string[],
+  /** 이 머신 연결의 `project.state.get` 이 줄 저장본(없으면 `null`). */
+  savedState: null as unknown,
+  /** 받은 `project.state.set` 의 상태(차례대로). */
+  stateSets: [] as Record<string, unknown>[],
 }));
 
 /** Host 범위 토픽 이벤트(`events.event`)를 모든 연결의 구독에 보낸다. */
@@ -195,8 +199,9 @@ vi.mock("../tauri-transport", async () => {
           case "project.trust":
             return reply({ projectId: "p1", ownerId: "p1", state: fake.localTrust });
           case "project.state.get":
-            return reply({ state: null, problem: null });
+            return reply({ state: machine === "local" ? fake.savedState : null, problem: null });
           case "project.state.set":
+            if (machine === "local") fake.stateSets.push(params.state as Record<string, unknown>);
             return reply(null);
           case "bundle.list":
             if (machine !== "local") break;
@@ -281,7 +286,20 @@ vi.mock("../tauri-transport", async () => {
             });
           }
           case "fs.stat":
-            if (!files.has(path)) break;
+            // 체크아웃의 꼭대기 같은 폴더: 그 아래 파일이 있으면 폴더, 없으면 없다(NOT_FOUND).
+            if (!files.has(path)) {
+              if ([...files.keys()].some((f) => f.startsWith(`${path}/`)))
+                return reply({
+                  path,
+                  kind: "dir",
+                  target: null,
+                  size: 0,
+                  mtimeMs: 1,
+                  readonly: false,
+                  sizeClass: "editable",
+                });
+              return send({ id: m.id, error: { code: -32005, message: "not found", data: null } });
+            }
             return reply({
               path,
               kind: "file",
@@ -454,6 +472,8 @@ beforeEach(() => {
   fake.emitters = [];
   fake.reopened = [];
   fake.titles = [];
+  fake.savedState = null;
+  fake.stateSets = [];
   fake.bundles = [
     {
       id: "b-1",
@@ -1212,4 +1232,51 @@ it("follows a renamed bundle in the title bar and the window title", async () =>
   await vi.waitFor(() => expect(fake.titles.at(-1)).toBe("demo renamed"));
   expect(document.querySelector("header")?.textContent).toContain("demo renamed");
   expect(document.querySelector("[data-testid=bundle-changed]")).toBeNull();
+});
+
+// V1 실기 1회차 O-6(사람의 판정): 다시 연 창은 마지막 활성 체크아웃을 기억한다 — 프로젝트 상태(이 기기의
+// `$DATA/projects/<id>/state.json` — 동기화하지 않는다)의 `active` 다.
+const notices = () => document.body.textContent ?? "";
+
+it("reopens on the last active checkout of this machine", async () => {
+  fake.files.get("local")!.set("/work/wt2/x.rs", "wt2");
+  fake.savedState = { version: 1, worktrees: {}, active: "/work/wt2" };
+  await mount();
+  await vi.waitFor(() => expect(activeWorktreeStore.getState().top).toBe("/work/wt2"));
+});
+
+it("reopens on the last active checkout of another machine of the bundle", async () => {
+  fake.files.get(MINI)!.set("/work/wt2/x.rs", "wt2");
+  fake.savedState = { version: 1, worktrees: {}, active: qualify(MINI, "/work/wt2") };
+  await mount();
+  await vi.waitFor(() =>
+    expect(activeWorktreeStore.getState().top).toBe(qualify(MINI, "/work/wt2")),
+  );
+  expect(document.querySelector("header [data-machine]")?.textContent).toBe("mini");
+});
+
+it("opens the main checkout and says why when the remembered machine left the bundle", async () => {
+  fake.savedState = {
+    version: 1,
+    worktrees: {},
+    active: checkoutKey({ machine: "SHA256:gone/machine" }),
+  };
+  await mount();
+  await vi.waitFor(() => expect(notices()).toContain("left this project"));
+  expect(activeWorktreeStore.getState().top).toBeUndefined();
+});
+
+it("opens the main checkout and says why when the remembered checkout is gone", async () => {
+  fake.savedState = { version: 1, worktrees: {}, active: "/work/gone" };
+  await mount();
+  await vi.waitFor(() => expect(notices()).toContain("/work/gone is gone"));
+  expect(activeWorktreeStore.getState().top).toBeUndefined();
+});
+
+it("remembers the active checkout when it changes and forgets it back on the main checkout", async () => {
+  await mount();
+  await push({ worktree: REMOTE_MAIN });
+  await vi.waitFor(() => expect(fake.stateSets.at(-1)?.active).toBe(REMOTE_MAIN));
+  await push({ mainCheckout: true });
+  await vi.waitFor(() => expect(fake.stateSets.at(-1)).not.toHaveProperty("active"));
 });

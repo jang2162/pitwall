@@ -123,6 +123,7 @@ import {
   ActiveCheckoutHost,
   type CheckoutHosts,
   useCheckoutHosts,
+  useWindowBundlesSettled,
   type WindowProject,
 } from "../checkout/checkout-hosts";
 import { MachineMark, TargetMachineProvider, useMachineName } from "../checkout/machine-mark";
@@ -1143,12 +1144,20 @@ function ProjectWindowBody({
   }, [projectState.store]);
   // 창이 받은 열기 요청은 워크트리 세션이 받는다(워크트리 전환 · 탭 묶음, worktree-session.ts). 도킹 영역 · Host 연결 · 프로젝트
   // 상태가 모두 준비된 뒤에 받는다 — 그 전의 요청은 우편함이 들고 있다.
+  // 다시 연 창이 다른 머신의 체크아웃을 이어 열면(O-6) 그 머신이 묶음에 있는지 묶음 목록을 읽은 뒤에 본다 — 로컬 프로젝트 창은
+  // 그것을 기다리지 않고 그린다.
+  const bundlesSettled = useWindowBundlesSettled();
+  const resumed = projectState.ready ? projectState.store.lastActive() : undefined;
   const ready =
     api !== undefined &&
     client !== undefined &&
     windowId !== undefined &&
     projectState.ready &&
-    (remoteStart === undefined || activeMachine !== LOCAL_MACHINE);
+    (remoteStart === undefined || activeMachine !== LOCAL_MACHINE) &&
+    (bundlesSettled || resumed === undefined || checkoutOfKey(resumed).machine === LOCAL_MACHINE);
+  // 세션이 다시 연 창의 체크아웃을 고를 때 읽는 것(지금 값 — 바뀌어도 세션을 다시 만들지 않는다).
+  const resumeDeps = useRef({ bundle: windowProject?.bundle, notify, strings, machineName });
+  resumeDeps.current = { bundle: windowProject?.bundle, notify, strings, machineName };
   useEffect(() => {
     if (!ready || !api || !client) return;
     const started = createWorktreeSession({
@@ -1167,6 +1176,31 @@ function ProjectWindowBody({
           (e: unknown) => !(e instanceof RpcCallError && e.code === ERROR_CODE.NOT_FOUND),
         ),
       log: (message) => log?.info(message, "session"),
+      // 다시 연 창은 마지막 활성 체크아웃으로 연다(V1 실기 1회차 O-6). 그 머신이 이 창의 묶음에서 빠졌으면 메인으로 열고 까닭을 알린다.
+      resume: () => {
+        const saved = projectState.store.lastActive();
+        if (saved === undefined) return undefined;
+        const { machine } = checkoutOfKey(saved);
+        const { bundle, notify, strings, machineName } = resumeDeps.current;
+        const machines = bundle ? bundle.members.map((m) => m.machine) : [LOCAL_MACHINE];
+        if (machines.includes(machine)) return saved;
+        projectState.store.setLastActive(undefined);
+        notify({ level: "info", title: strings.lastCheckout.machineGone(machineName(machine)) });
+        return undefined;
+      },
+      // 메인 체크아웃은 늘 있다. 워크트리는 그 머신에 그 꼭대기를 묻는다 — 「없다」 만 없어진 것이다.
+      checkoutExists: (key) =>
+        checkoutOfKey(key).worktree === undefined
+          ? Promise.resolve(true)
+          : statDocument(key as string, key).then(
+              () => true,
+              (e: unknown) => !(e instanceof RpcCallError && e.code === ERROR_CODE.NOT_FOUND),
+            ),
+      onCheckoutGone: (key) =>
+        resumeDeps.current.notify({
+          level: "info",
+          title: resumeDeps.current.strings.lastCheckout.gone(checkoutOfKey(key).worktree ?? ""),
+        }),
       after: lastSession.current?.idle(),
     });
     session.current = started;

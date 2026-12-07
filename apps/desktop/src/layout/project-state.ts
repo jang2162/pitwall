@@ -84,6 +84,12 @@ export interface ProjectStateFile {
    * 종류뿐이다(경로 · 명령 · 출력은 적지 않는다).
    */
   leftOn?: LeftOn[];
+  /**
+   * 마지막 활성 체크아웃의 열쇠(`ActiveWorktree.top` — 다른 머신이면 머신이 붙은 꼴, checkout/checkout.ts). 이 머신의 메인
+   * 체크아웃이면 없다. 다시 연 창이 이것을 활성으로 연다(V1 실기 1회차 O-6, layout/worktree-session.ts 의 `resume`). 이 파일은 이 기기의
+   * `$DATA` 에 있어 다른 기기와 동기화되지 않는다(19-v1-plan V1-28).
+   */
+  active?: string;
 }
 
 /** 남긴 것의 종류. */
@@ -244,6 +250,7 @@ export function readStateFile(value: unknown): ProjectStateFile | undefined {
     ...(commitMessages && { commitMessages: [...commitMessages] }),
     ...(favoriteBranches && { favoriteBranches }),
     ...(leftOn && leftOn.length > 0 && { leftOn }),
+    ...(typeof value.active === "string" && value.active !== "" && { active: value.active }),
   };
 }
 
@@ -473,6 +480,15 @@ export function createProjectState({
       if (JSON.stringify(next) === JSON.stringify(state.leftOn ?? [])) return;
       if (next.length === 0) delete state.leftOn;
       else state.leftOn = next;
+      schedule();
+    },
+
+    /** 마지막 활성 체크아웃(`ProjectStateFile.active`). 이 머신의 메인 체크아웃이면 없다. */
+    lastActive: (): string | undefined => state.active,
+    setLastActive(top: string | undefined) {
+      if (top === state.active) return;
+      if (top === undefined) delete state.active;
+      else state.active = top;
       schedule();
     },
 

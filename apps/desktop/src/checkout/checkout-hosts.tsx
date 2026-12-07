@@ -429,6 +429,11 @@ export interface WindowProject {
   localProject: string | undefined;
 }
 
+/** 창의 묶음 목록을 읽었는가(실패도). 체크아웃 공급자 밖이면 참 — 기다릴 것이 없다. */
+export function useWindowBundlesSettled(): boolean {
+  return useContext(WindowBundleContext)?.settled ?? true;
+}
+
 /** 창 id 의 묶음. 체크아웃 공급자 밖(부품 시험 · 다른 창)이면 묶음 없이 창 id 를 로컬 프로젝트로 본다. */
 export function useWindowProject(windowId: string | undefined): WindowProject {
   const known = useContext(WindowBundleContext);

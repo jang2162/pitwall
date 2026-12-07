@@ -75,6 +75,18 @@ export interface WorktreeSessionDeps {
   exists(path: string, worktree: WorktreeKey): Promise<boolean>;
   log?(message: string): void;
   delayMs?: number;
+  /**
+   * 다시 연 창이 열 체크아웃 — 저장본의 마지막 활성 체크아웃(V1 실기 1회차 O-6). 열 수 없으면(그 머신이 묶음에서 빠졌다) 까닭을
+   * 알리고 없음을 돌려준다. 없으면 지금 활성 체크아웃(메인)으로 연다.
+   */
+  resume?(): WorktreeKey;
+  /**
+   * 그 체크아웃이 아직 있는가 — Host 가 「없다」 고 답했을 때만 `false`. 끊긴 머신은 붙을 때까지 기다리므로 창은 이것을 기다리지 않고
+   * 그 체크아웃으로 먼저 연다.
+   */
+  checkoutExists?(key: WorktreeKey): Promise<boolean>;
+  /** 이어 연 체크아웃이 없어져 메인으로 돌아왔다(한 줄 알림). */
+  onCheckoutGone?(key: WorktreeKey): void;
   /** 뷰가 생길 때까지 기다리는 한 걸음(시험이 바꾼다). */
   nextFrame?: () => Promise<void>;
   /**
@@ -238,6 +250,7 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
       if (!(await workspace.closeTabs(closing))) return false;
       known.clear();
       deps.setActiveWorktree(key);
+      state.setLastActive(key);
     } finally {
       busy--;
     }
@@ -304,8 +317,22 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
     start(connect: (onOpen: (open: ProjectOpen) => void) => () => void): () => void {
       enqueue(async () => {
         const first = queue[0] && requestedWorktree(queue[0]);
-        if (!shown && !(first?.change && first.top !== deps.activeWorktree()))
-          await restore(deps.activeWorktree());
+        if (shown || (first?.change && first.top !== deps.activeWorktree())) return;
+        // 마지막 활성 체크아웃으로 먼저 연다 — 그 머신이 끊겨 있어도(그 체크아웃의 「연결 끊김」 안내가 [다시 시도] 를 보인다). 없어진
+        // 것이 확인되면 메인으로 돌아온다.
+        const start = deps.activeWorktree();
+        const resumed = deps.resume?.();
+        const resuming = resumed !== undefined && resumed !== start;
+        if (resuming) deps.setActiveWorktree(resumed);
+        await restore(deps.activeWorktree());
+        if (!resuming || !deps.checkoutExists) return;
+        void deps.checkoutExists(resumed).then((exists) => {
+          if (exists) return;
+          enqueue(async () => {
+            if (disposed || deps.activeWorktree() !== resumed) return;
+            if (await switchTo(start)) deps.onCheckoutGone?.(resumed);
+          });
+        });
       });
       return connect((open) => {
         queue.push(open);

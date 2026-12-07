@@ -419,6 +419,10 @@ export function projectStrings(t: Translate) {
       untrustAction: t("action-project-untrust"),
       saveFailed: t("trust-save-failed"),
     },
+    lastCheckout: {
+      machineGone: (machine: string) => t("last-checkout-machine-gone", { machine }),
+      gone: (checkout: string) => t("last-checkout-gone", { checkout }),
+    },
     bundleChanged: {
       text: t("bundle-changed"),
       reopen: t("bundle-changed-reopen"),
