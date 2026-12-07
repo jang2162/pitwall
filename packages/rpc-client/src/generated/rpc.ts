@@ -10467,9 +10467,10 @@ export type RemoteFailureKind =
 /**  ssh 가 붙지 못했다(연결 · 시간 초과) 또는 ssh 를 띄우지 못했다. */
 "ssh" | 
 /**
- *  macOS 가 이 앱의 로컬 네트워크 접근을 막았다 — ssh 가 「`connect to host … port 22: Undefined error: 0`」 로 끝난다(LAN
- *  주소만). 사람이 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크」 에서 Pitwall 을 켜야 붙는다 — 저절로 다시 하지 않는다.
- *  앱 서명이 바뀌면(판 올림 · 다시 지음) 허용이 풀려 다시 생길 수 있다(18-m7-plan M7-30).
+ *  macOS 가 이 앱의 로컬 네트워크 접근을 막았을 수 있다 — ssh 가 「`connect to host … port 22: Undefined error: 0`」 로 끝난다(LAN
+ *  주소만). 막혔으면 사람이 「시스템 설정 → 개인정보 보호 및 보안 → 로컬 네트워크」 에서 Pitwall 을 켜야 붙는다. 앱 서명이 바뀌면
+ *  (판 올림 · 다시 지음) 허용이 풀려 다시 생길 수 있다(18-m7-plan M7-30). 같은 글이 잠에서 깬 직후 망이 아직 서지 않았을 때도 나와
+ *  (V1 실기 1회차 F-3) 차단으로 단정하지 않는다 — 붙었다 끊긴 뒤의 이 실패는 백오프로 다시 한다([`Self::retryable`]).
  */
 "localNetworkBlocked" | 
 /**
