@@ -5,8 +5,8 @@
 // - `git.pull.open`(⌘T): 풀 옵션 · 업데이트 다이얼로그.
 // - `git.fetch`: 원격 전부를 가져온다(인증은 askpass 로 창에 묻는다). 가져오는 동안 「가져오는 중」 진행 알림(`useProgressNotify`)에
 //   [취소] 를 단다 — 토스트 · 알림 툴 윈도우의 [취소] 가 같은 단추로 그 호출을 취소해(`request.cancel`) Host 가 git 을 끝낸다(실기
-//   V1 1회차 F-5). 끝나면 그 진행 알림을 걷는다(O-5). 그동안 그 머신을 쥔다(활성 체크아웃을 바꿔도 「가져왔다」 가 온다 — 풀 · 푸시
-//   다이얼로그와 같다, 19-v1-plan.md V1-01).
+//   V1 1회차 F-5). 끝나면 그 진행 알림을 걷고(O-5), 끈 fetch 는 「가져오기를 취소했다」 를 따로 남긴다. 그동안 그 머신을 쥔다(활성
+//   체크아웃을 바꿔도 「가져왔다」 가 온다 — 풀 · 푸시 다이얼로그와 같다, 19-v1-plan.md V1-01).
 // - `git.undo.offer`(인자가 있어야만 돈다): ref 를 옮긴 쓰기의 결과 `{ move: GitRefMove, mode?: "soft" | "mixed" | "keep" }` 를
 //   알림으로 알리고 [되돌리기] 를 단다(undo.ts). 다른 행(amend 의 M2-16 등)이 이 부품을 import 하지 않고 부른다. mode 를 주지 않으면
 //   keep 이다.
@@ -138,7 +138,9 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
             .then(
               () => notify({ level: "info", title: T.fetch.done }),
               (e: unknown) => {
-                if (abort.signal.aborted) return;
+                // 끈 fetch 는 진행 행이 걷히므로 끈 것을 따로 남긴다 — 기록에서 통째로 사라지지 않게(V1 e2e1-b 리뷰).
+                if (abort.signal.aborted)
+                  return notify({ level: "info", title: T.fetch.cancelled });
                 // git 의 거절은 쓰기 Task 의 실패 알림이 원문을 이미 보였다.
                 if (e instanceof RpcCallError && e.code === GIT_FAILED) return;
                 notify({

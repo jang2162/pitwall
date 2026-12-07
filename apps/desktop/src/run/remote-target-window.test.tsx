@@ -1944,7 +1944,15 @@ it("says the push can no longer be cancelled while it waits once that machine's 
       progress: { done: 1, total: null, message: null },
       cancellable,
     });
+  // 다른 제목의 Task(색인 등)가 먼저 와도 push Task 로 잡지 않는다 — 잡으면 [취소] 가 누르기도 전에 꺼진다.
+  await emit(MINI, "task.progress", {
+    taskId: 5,
+    title: "task-title-index",
+    progress: { done: 1, total: null, message: null },
+    cancellable: false,
+  });
   await progress(7, true);
+  expect(button().textContent).toBe("취소");
   await click(button());
   await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
   expect(button().textContent).toBe("취소하는 중…");
@@ -2100,6 +2108,8 @@ it("cancels the fetch on that machine with the notification's Cancel", async () 
   });
   await click(cancel);
   await vi.waitFor(() => expect(remoteGitCancelled("git.fetch")).toBe(true));
+  // 진행 행은 걷히고 끈 것이 따로 남는다(V1 e2e1-b 리뷰).
+  await vi.waitFor(() => expect(document.body.textContent).toContain("가져오기를 취소했다"));
 });
 
 /** 떠 있는 토스트의 [취소]. */
@@ -2118,8 +2128,11 @@ const liveToastCancel = () =>
       "[data-sonner-toast][data-removed=false] button",
     ),
   ].find((b) => b.textContent === "취소");
-/** 화면 프레임 하나를 기다린다(sonner 는 닫기를 프레임에 걸쳐 알린다). */
-const nextFrame = () => act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
+/** 제목이 `title` 인 sonner 토스트(`[data-sonner-toast]`). */
+const toastTitled = (title: string) =>
+  [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")].find((t) =>
+    t.textContent?.includes(title),
+  );
 
 // 실기 V1 1회차 F-5: 토스트의 [취소] 로 fetch 를 끈 뒤 다시 가져오면, 새 토스트의 [취소] 가 그 머신 Host 의 취소까지 간다. sonner 는
 // 단추로 닫은 토스트의 닫기를 늦게 — 상태 갱신을 다시 돌릴 때 한 번 더 — 보낸다(`removeToast` 의 updater 안 `ToastState.dismiss`).
@@ -2132,7 +2145,11 @@ it("cancels the next fetch with its toast's Cancel even when the previous toast'
   await act(async () => registry().run("git.fetch"));
   await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
   const first = await vi.waitFor(() => liveToastCancel() ?? expect.fail("no Cancel on the toast"));
-  const firstId = toast.getToasts().at(-1)!.id;
+  // 앞 토스트의 id 는 자리(`at(-1)`)가 아니라 제목으로 고른다 — 앞 시험이 남긴 같은 id 의 토스트는 제자리에서 고쳐 쓰여 끝자리가
+  // 이 토스트가 아니다(V1 e2e1-b 리뷰).
+  const fetching = toast.getToasts().filter((t) => t.title === "원격을 가져오는 중…");
+  expect(fetching).toHaveLength(1);
+  const firstId = fetching[0]!.id;
   await click(first);
   await vi.waitFor(() => expect(fetchCancelled(0)).toBe(true));
   // 앞 토스트가 화면에서 걷힐 때까지(다른 시험이 남긴 토스트는 보지 않는다 — sonner 의 목록은 모듈 전역이다).
@@ -2147,10 +2164,18 @@ it("cancels the next fetch with its toast's Cancel even when the previous toast'
   await act(async () => registry().run("git.fetch"));
   await vi.waitFor(() => expect(remoteFetches()).toHaveLength(2));
   await vi.waitFor(() => expect(liveToastCancel()).toBeDefined());
-  // 앞 토스트의 늦은 닫기. 구독자에게 한 프레임, `delete` 표시에 한 프레임.
-  await act(async () => void toast.dismiss(firstId));
-  await nextFrame();
-  await nextFrame();
+  // 앞 토스트의 늦은 닫기. 닫기가 닿았는지는 같은 길(`toast.dismiss`)로 바로 뒤에 닫은 표지 토스트가 걷힌 것으로 본다 — sonner 는
+  // 닫기를 보낸 차례대로 처리한다. 프레임 수를 짐작하지 않는다.
+  const marker = "앞 닫기가 닿았다는 표지";
+  await act(async () => void toast(marker, { id: "late-dismissal-marker", duration: Infinity }));
+  await vi.waitFor(() => expect(toastTitled(marker)?.getAttribute("data-removed")).toBe("false"));
+  await act(async () => {
+    toast.dismiss(firstId);
+    toast.dismiss("late-dismissal-marker");
+  });
+  await vi.waitFor(() =>
+    expect(toastTitled(marker)?.getAttribute("data-removed") ?? "gone").not.toBe("false"),
+  );
   await settle();
   await click(liveToastCancel());
   await vi.waitFor(() => expect(fetchCancelled(1)).toBe(true));

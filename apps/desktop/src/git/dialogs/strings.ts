@@ -122,6 +122,7 @@ export function gitDialogStrings(t: Translate) {
     fetch: {
       done: t("git-fetch-done"),
       running: t("git-fetch-running"),
+      cancelled: t("git-fetch-cancelled"),
       cancel: t("git-fetch-cancel"),
     },
     settings: {

@@ -168,6 +168,7 @@ git-pull-stopped = Stopped on conflicts — resolve them, then continue or abort
 
 git-fetch-done = Fetched all remotes
 git-fetch-running = Fetching remotes…
+git-fetch-cancelled = Fetch cancelled
 git-fetch-cancel = Cancel
 
 ## Settings window › Git (10-ui S7).

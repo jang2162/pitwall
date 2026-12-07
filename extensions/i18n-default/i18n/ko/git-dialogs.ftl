@@ -164,6 +164,7 @@ git-pull-stopped = 충돌로 멈췄다 — 풀고 나서 커밋 툴 윈도우에
 
 git-fetch-done = 원격을 모두 가져왔다
 git-fetch-running = 원격을 가져오는 중…
+git-fetch-cancelled = 가져오기를 취소했다
 git-fetch-cancel = 취소
 
 ## 설정 창 › Git(10-ui S7).
