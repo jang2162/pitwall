@@ -13,6 +13,11 @@
 // 토스트는 폭주해도 쌓이지 않는다(`ToastGate`): 같은 등급 · 같은 제목은 떠 있는 토스트 하나를 덮어쓰며 횟수를 붙이고, 동시에
 // 떠 있는 토스트는 `TOAST_LIMIT` 개까지다 — 넘는 알림은 기록에만 남는다. sonner 는 보이는 수(`visibleToasts`)만 줄일 뿐
 // 받은 토스트를 모두 DOM 과 타이머로 들고 있기 때문이다.
+//
+// 진행 중인 일(fetch 등)은 `useProgressNotify` 로 낸다: 토스트와 기록에 같은 [취소] 가 달리고, 일이 끝나면 기록의 그 행과 토스트를
+// 걷는다 — 끝난 일이 「…하는 중」 으로 남지 않는다(실기 V1 1회차 O-5). 진행 토스트는 합치지 않고 저마다 id 를 갖는다. 같은 제목의
+// 토스트를 같은 id 로 다시 띄우면, 앞 토스트를 단추로 닫은 직후 sonner 가 늦게 보내는 닫기(`requestAnimationFrame`)가 새 토스트를
+// 지운다(F-5 — 두 번째 fetch 의 [취소] 가 사라졌다).
 
 import { useLocalization } from "@fluent/react";
 import type { EventMessage, RpcClient } from "@pitwall/rpc-client";
@@ -70,6 +75,8 @@ export interface AppNotification extends NotificationInput {
   acted?: boolean;
   /** 누른 단추의 자리(`buttonsOf` 순서). */
   pressed?: readonly number[];
+  /** 진행 중인 일의 행(`useProgressNotify`). 일이 끝나면 기록에서 빠진다. */
+  progress?: boolean;
 }
 
 /** 기록에 남기는 최대 개수. 넘으면 오래된 것부터 버린다. */
@@ -80,7 +87,9 @@ interface NotificationState {
   items: readonly AppNotification[];
   /** 알림 툴 윈도우를 마지막으로 본 뒤에 온 오류 수. 상태바 강조가 이것을 본다. */
   unseenErrors: number;
-  push(input: NotificationInput, at?: number): AppNotification;
+  push(input: NotificationInput, at?: number, progress?: boolean): AppNotification;
+  /** `id` 의 행을 기록에서 뺀다(끝난 진행). */
+  remove(id: number): void;
   /** 알림 툴 윈도우가 보이는 동안 부른다. */
   markSeen(): void;
   /** `id` 의 단추를 누른다 — 처음 한 번만 `run` 을 부르고 참을 돌려준다. */
@@ -98,8 +107,8 @@ export function createNotificationStore(): NotificationStore {
   return createStore<NotificationState>()((set, get) => ({
     items: [],
     unseenErrors: 0,
-    push(input, at = Date.now()) {
-      const item = { ...input, id: nextId++, at };
+    push(input, at = Date.now(), progress = false) {
+      const item: AppNotification = { ...input, id: nextId++, at, ...(progress && { progress }) };
       set((s) => ({
         items: [item, ...s.items].slice(0, NOTIFICATION_LIMIT),
         unseenErrors: s.unseenErrors + (input.level === "error" ? 1 : 0),
@@ -126,6 +135,10 @@ export function createNotificationStore(): NotificationStore {
       set((s) => ({ items: s.items.map((n) => (n.id === id ? { ...n, acted: true } : n)) }));
       return true;
     },
+    remove: (id) =>
+      set((s) =>
+        s.items.some((n) => n.id === id) ? { items: s.items.filter((n) => n.id !== id) } : s,
+      ),
     clear: () => set({ items: [], unseenErrors: 0 }),
   }));
 }
@@ -256,9 +269,17 @@ export function useRetirableNotify(): (input: NotificationInput) => Notification
             id: key,
             description: extraButtons(input, item.id, withAction, store) ?? input.body,
             // 같은 id 로 다시 그리면 sonner 는 옛 옵션에 덮어쓴다 — 단추를 없앨 때는 `undefined` 를 적어 넘긴다.
+            // 단추를 누르면 sonner 가 토스트를 닫지만 `onDismiss` 는 부르지 않는다 — 여기서 놓는다(놓지 않으면 그 제목이 떠 있는
+            // 것으로 남아 다음 알림에 횟수가 붙고, 그런 제목이 쌓이면 상한에 걸려 토스트가 뜨지 않는다).
             action:
               withAction && input.action
-                ? { label: input.action.label, onClick: () => store.getState().act(item.id) }
+                ? {
+                    label: input.action.label,
+                    onClick: () => {
+                      release();
+                      store.getState().act(item.id);
+                    },
+                  }
                 : undefined,
             onDismiss: release,
             onAutoClose: release,
@@ -270,6 +291,81 @@ export function useRetirableNotify(): (input: NotificationInput) => Notification
           // 같은 키의 토스트가 떠 있으면(이 알림 · 뒤에 합쳐진 같은 제목) 단추 없이 다시 그린다.
           if (store.getState().retire(item.id) && count !== undefined && gate.isOpen(key))
             show(false);
+        },
+      };
+    },
+    [store, gate],
+  );
+}
+
+/** 진행 알림의 입력. */
+export interface ProgressInput {
+  title: string;
+  /** [취소]. 토스트와 알림 툴 윈도우의 행에 같은 단추로 달린다 — 어느 쪽을 눌러도 이 `run` 이 한 번 돈다. */
+  cancel?: NotificationAction;
+}
+
+/** `useProgressNotify` 가 돌려주는 손잡이. */
+export interface ProgressHandle {
+  /** 일이 끝났다(성공 · 실패 · 취소): 기록의 행과 토스트를 걷는다. 두 번 불러도 같다. */
+  end(): void;
+}
+
+/**
+ * 진행 중인 일을 알린다(머리 주석): 기록에 「진행」 행을 넣고 그 일이 끝날 때까지 떠 있는 토스트를 띄운다. [취소] 는 토스트와 기록이
+ * 같은 단추(`act`)다 — 누르면 토스트를 닫고 `cancel.run` 을 부른다.
+ */
+export function useProgressNotify(): (input: ProgressInput) => ProgressHandle {
+  const { store, gate } = useNotificationContext();
+  return useCallback(
+    (input: ProgressInput): ProgressHandle => {
+      // 단추는 토스트 id 를 알아야 한다 — id 는 기록 행의 id 로 짓는다.
+      let toastId = "";
+      // 닫은 토스트의 `onDismiss` 는 sonner 가 다음 프레임에 부른다 — 창이 가려져 프레임이 멈추면 오지 않으므로 닫을 때 직접 놓는다.
+      const close = () => {
+        if (!gate.isOpen(toastId)) return;
+        gate.release(toastId);
+        toast.dismiss(toastId);
+      };
+      const cancel = input.cancel && {
+        label: input.cancel.label,
+        run: () => {
+          close();
+          input.cancel!.run();
+        },
+      };
+      const item = store
+        .getState()
+        .push(
+          { level: "info", title: input.title, ...(cancel && { action: cancel }) },
+          undefined,
+          true,
+        );
+      toastId = `progress:${item.id}`;
+      const release = () => gate.release(toastId);
+      if (gate.admit(toastId) !== undefined)
+        toast.info(input.title, {
+          id: toastId,
+          // 끝날 때까지 둔다 — 진행 중인 일의 [취소] 가 몇 초 뒤 사라지지 않게. 끝나면 `end` 가 걷는다.
+          duration: Infinity,
+          action: cancel && {
+            label: cancel.label,
+            onClick: (event) => {
+              // 닫기는 단추(`cancel.run`)가 한다.
+              event.preventDefault();
+              store.getState().act(item.id);
+            },
+          },
+          onDismiss: release,
+          onAutoClose: release,
+        });
+      let ended = false;
+      return {
+        end: () => {
+          if (ended) return;
+          ended = true;
+          store.getState().remove(item.id);
+          close();
         },
       };
     },
@@ -438,6 +534,7 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
               <li
                 key={n.id}
                 data-level={n.level}
+                data-progress={n.progress ? "" : undefined}
                 className="flex gap-2 border-b border-ui-border px-2 py-1"
               >
                 <Icon

@@ -3,9 +3,10 @@
 // - `git.push.open`(⌘⇧K): 푸시 다이얼로그. 인자 `{ branch?: string }` 로 보낼 브랜치를 고를 수 있다(없으면 HEAD 의 브랜치) — 커밋
 //   툴 윈도우의 「커밋 후 푸시」(M2-16)가 이 id 로 부른다.
 // - `git.pull.open`(⌘T): 풀 옵션 · 업데이트 다이얼로그.
-// - `git.fetch`: 원격 전부를 가져온다(인증은 askpass 로 창에 묻는다). 가져오는 동안 「가져오는 중」 알림에 [취소] 를 단다 — 그
-//   호출을 취소해(`request.cancel`) Host 가 git 을 끝낸다. 그동안 그 머신을 쥔다(활성 체크아웃을 바꿔도 「가져왔다」 가 온다 —
-//   풀 · 푸시 다이얼로그와 같다, 19-v1-plan.md V1-01).
+// - `git.fetch`: 원격 전부를 가져온다(인증은 askpass 로 창에 묻는다). 가져오는 동안 「가져오는 중」 진행 알림(`useProgressNotify`)에
+//   [취소] 를 단다 — 토스트 · 알림 툴 윈도우의 [취소] 가 같은 단추로 그 호출을 취소해(`request.cancel`) Host 가 git 을 끝낸다(실기
+//   V1 1회차 F-5). 끝나면 그 진행 알림을 걷는다(O-5). 그동안 그 머신을 쥔다(활성 체크아웃을 바꿔도 「가져왔다」 가 온다 — 풀 · 푸시
+//   다이얼로그와 같다, 19-v1-plan.md V1-01).
 // - `git.undo.offer`(인자가 있어야만 돈다): ref 를 옮긴 쓰기의 결과 `{ move: GitRefMove, mode?: "soft" | "mixed" | "keep" }` 를
 //   알림으로 알리고 [되돌리기] 를 단다(undo.ts). 다른 행(amend 의 M2-16 등)이 이 부품을 import 하지 않고 부른다. mode 를 주지 않으면
 //   keep 이다.
@@ -18,7 +19,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { useCheckoutHosts } from "../../checkout/checkout-hosts";
 import { useKeymap, useRegisterActions } from "../../keymap/keymap-provider";
-import { useNotify, useRetirableNotify } from "../../notifications/notifications";
+import { useNotify, useProgressNotify } from "../../notifications/notifications";
 import { activeWorktree, useActiveMachine } from "../../open-with/active-worktree";
 import { useHost } from "../../rpc/host";
 import { windowBranch } from "../branch-state";
@@ -85,15 +86,15 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
   const { client } = useHost();
   const { registry } = useKeymap();
   const notify = useNotify();
-  const notifyRetirable = useRetirableNotify();
+  const notifyProgress = useProgressNotify();
   const dialogs = useGitDialogs();
   const hosts = useCheckoutHosts();
   const machine = useActiveMachine();
   const [open, setOpen] = useState<{ kind: "push"; input: PushInput } | { kind: "pull" }>();
 
   // 동작은 누른 때의 값을 읽는다.
-  const live = useRef({ client, T, dialogs, notify, notifyRetirable, hosts, machine });
-  live.current = { client, T, dialogs, notify, notifyRetirable, hosts, machine };
+  const live = useRef({ client, T, dialogs, notify, notifyProgress, hosts, machine });
+  live.current = { client, T, dialogs, notify, notifyProgress, hosts, machine };
   // 그 체크아웃의 머신을 쥔다(누른 때의 머신). 돌려준 함수로 놓는다.
   const hold = () => {
     const { hosts, machine } = live.current;
@@ -120,14 +121,13 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
         openPush: (input) => setOpen({ kind: "push", input }),
         openPull: () => setOpen({ kind: "pull" }),
         fetch: () => {
-          const { client, T, notify, notifyRetirable } = live.current;
+          const { client, T, notify, notifyProgress } = live.current;
           if (!client) return;
           const abort = new AbortController();
           const release = hold();
-          const running = notifyRetirable({
-            level: "info",
+          const running = notifyProgress({
             title: T.fetch.running,
-            action: { label: T.fetch.cancel, run: () => abort.abort() },
+            cancel: { label: T.fetch.cancel, run: () => abort.abort() },
           });
           client
             .call(
@@ -149,7 +149,7 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
               },
             )
             .finally(() => {
-              running.retire();
+              running.end();
               release();
             });
         },

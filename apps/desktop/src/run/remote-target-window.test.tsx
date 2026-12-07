@@ -2070,6 +2070,65 @@ it("cancels the fetch on that machine with the notification's Cancel", async () 
   await vi.waitFor(() => expect(remoteGitCancelled("git.fetch")).toBe(true));
 });
 
+/** 떠 있는 토스트의 [취소]. */
+const toastCancel = () =>
+  [...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button")].find(
+    (b) => b.textContent === "취소",
+  );
+const remoteFetches = () => fake.remoteGits.filter((g) => g.method === "git.fetch");
+const fetchCancelled = (n: number) =>
+  calls(MINI, "request.cancel").some((c) => c.params.id === remoteFetches()[n]!.id);
+
+/** 떠 있는(닫히는 중이 아닌) 토스트의 [취소]. */
+const liveToastCancel = () =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      "[data-sonner-toast][data-removed=false] button",
+    ),
+  ].find((b) => b.textContent === "취소");
+/** 화면 프레임 하나를 기다린다(sonner 는 닫기를 프레임에 걸쳐 알린다). */
+const nextFrame = () => act(async () => new Promise<void>((r) => requestAnimationFrame(() => r())));
+
+// 실기 V1 1회차 F-5: 토스트의 [취소] 로 fetch 를 끈 뒤 다시 가져오면, 새 토스트의 [취소] 가 그 머신 Host 의 취소까지 간다. sonner 는
+// 단추로 닫은 토스트의 닫기를 늦게 — 상태 갱신을 다시 돌릴 때 한 번 더 — 보낸다(`removeToast` 의 updater 안 `ToastState.dismiss`).
+// 진행 토스트가 제목에서 지은 같은 id 를 다시 쓰면 그 늦은 닫기가 새 토스트를 지운다: 창이 가려져 프레임이 멈춰 있다가 사람이 [취소]
+// 를 누르려 창을 건드리는 순간 닿으면, 토스트만 닫히고 fetch 는 그대로다. 여기서는 그 늦은 닫기를 직접 보낸다.
+it("cancels the next fetch with its toast's Cancel even when the previous toast's late dismissal lands", async () => {
+  await mount();
+  await activateMini();
+  const { toast } = await import("sonner");
+  await act(async () => registry().run("git.fetch"));
+  await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
+  const first = await vi.waitFor(() => liveToastCancel() ?? expect.fail("no Cancel on the toast"));
+  const firstId = toast.getToasts().at(-1)!.id;
+  await click(first);
+  await vi.waitFor(() => expect(fetchCancelled(0)).toBe(true));
+  await vi.waitFor(() => expect(document.querySelector("[data-sonner-toast]")).toBeNull());
+
+  await act(async () => registry().run("git.fetch"));
+  await vi.waitFor(() => expect(remoteFetches()).toHaveLength(2));
+  await vi.waitFor(() => expect(liveToastCancel()).toBeDefined());
+  // 앞 토스트의 늦은 닫기. 구독자에게 한 프레임, `delete` 표시에 한 프레임.
+  await act(async () => void toast.dismiss(firstId));
+  await nextFrame();
+  await nextFrame();
+  await settle();
+  await click(liveToastCancel());
+  await vi.waitFor(() => expect(fetchCancelled(1)).toBe(true));
+});
+
+// 실기 V1 1회차 O-5: 끝난 fetch 의 「가져오는 중」 토스트는 걷힌다.
+it("takes the fetching toast away when the fetch ends", async () => {
+  await mount();
+  await activateMini();
+  await act(async () => registry().run("git.fetch"));
+  await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
+  await vi.waitFor(() => expect(toastCancel()).toBeDefined());
+  await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
+  await vi.waitFor(() => expect(document.body.textContent).not.toContain("원격을 가져오는 중"));
+});
+
 // 실기 3회차 O-14: 다른 머신에서 에이전트가 띄운 실행의 탭은 그 세션의 클라이언트 이름을 보인다 — 에이전트가 정한 글이라 승인
 // 다이얼로그와 같은 규칙(`agentLine`)으로 보이지 않는 글자를 표지로 바꾼다.
 it("names the agent's client on another machine's run tab, with hidden characters marked", async () => {

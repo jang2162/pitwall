@@ -18,8 +18,11 @@ import {
   NotificationProvider,
   NOTIFICATION_LIMIT,
   type NotificationStore,
+  type ProgressHandle,
+  type ProgressInput,
   TOAST_LIMIT,
   ToastGate,
+  useProgressNotify,
   useRetirableNotify,
   useHostNotifications,
   useNotify,
@@ -32,6 +35,7 @@ declare global {
 let root: Root | undefined;
 let notify: (input: NotificationInput) => void = () => {};
 let notifyRetirable: (input: NotificationInput) => NotificationHandle = () => ({ retire() {} });
+let notifyProgress: (input: ProgressInput) => ProgressHandle = () => ({ end() {} });
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,6 +56,7 @@ afterEach(async () => {
 function Notifier({ client, projectId }: { client?: RpcClient; projectId?: string }) {
   notify = useNotify();
   notifyRetirable = useRetirableNotify();
+  notifyProgress = useProgressNotify();
   useHostNotifications(client, projectId);
   return null;
 }
@@ -176,6 +181,76 @@ it("retires an action without running it: the record's button is off and the toa
   expect(item!.acted).toBe(true);
   expect(store.getState().act(item!.id)).toBe(false);
   expect(run).not.toHaveBeenCalled();
+});
+
+// 실기 V1 1회차 F-5 를 보다 찾은 것: 단추로 닫은 토스트는 sonner 가 `onDismiss` 를 부르지 않는다 — 그 자리를 놓지 않으면 같은 제목의
+// 다음 알림에 횟수가 붙는다(「(×2)」).
+it("frees a toast's slot when its button closes it", async () => {
+  const store = createNotificationStore();
+  await mount(store);
+  await act(async () => {
+    notify({ level: "info", title: "가져오는 중", action: { label: "취소", run: () => {} } });
+  });
+  await settle();
+  await act(async () =>
+    toastNodes()[0]!.querySelector<HTMLButtonElement>("button[data-button]")!.click(),
+  );
+  await vi.waitFor(() => expect(toastNodes()).toHaveLength(0), { timeout: 5000 });
+  await act(async () => notify({ level: "info", title: "가져오는 중" }));
+  await settle();
+  expect(toastNodes().map((t) => t.textContent)).toEqual(["가져오는 중"]);
+});
+
+const live = () => toastNodes().filter((t) => t.getAttribute("data-removed") === "false");
+
+// 실기 V1 1회차 F-5: 진행의 [취소] 는 토스트와 기록이 같은 단추다 — 어느 쪽을 눌러도 같은 취소가 한 번 돌고 토스트가 닫힌다.
+it("runs one cancel from a progress's toast or its record, and closes the toast either way", async () => {
+  const store = createNotificationStore();
+  await mount(store);
+  const fromToast = vi.fn();
+  await act(
+    async () =>
+      void notifyProgress({ title: "가져오는 중…", cancel: { label: "취소", run: fromToast } }),
+  );
+  await settle();
+  await act(async () =>
+    live()[0]!.querySelector<HTMLButtonElement>("button[data-button]")!.click(),
+  );
+  expect(fromToast).toHaveBeenCalledTimes(1);
+  expect(store.getState().items[0]!.acted).toBe(true);
+  expect(store.getState().act(store.getState().items[0]!.id)).toBe(false);
+  expect(fromToast).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(live()).toHaveLength(0));
+
+  const fromRecord = vi.fn();
+  await act(
+    async () =>
+      void notifyProgress({ title: "가져오는 중…", cancel: { label: "취소", run: fromRecord } }),
+  );
+  await settle();
+  expect(live()).toHaveLength(1);
+  await act(async () => void store.getState().act(store.getState().items[0]!.id));
+  expect(fromRecord).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(live()).toHaveLength(0));
+});
+
+// 실기 V1 1회차 O-5: 끝난 진행은 기록에 「…하는 중 [취소]」 로 남지 않고 토스트도 걷힌다. 다른 알림은 그대로다.
+it("takes a progress off the record and its toast away when it ends", async () => {
+  const store = createNotificationStore();
+  await mount(store);
+  let handle: ProgressHandle | undefined;
+  await act(async () => {
+    notify({ level: "info", title: "앞선 알림" });
+    handle = notifyProgress({ title: "가져오는 중…", cancel: { label: "취소", run: () => {} } });
+  });
+  await settle();
+  expect(store.getState().items.map((n) => [n.title, n.progress ?? false])).toEqual([
+    ["가져오는 중…", true],
+    ["앞선 알림", false],
+  ]);
+  await act(async () => handle!.end());
+  expect(store.getState().items.map((n) => n.title)).toEqual(["앞선 알림"]);
+  await vi.waitFor(() => expect(live().map((t) => t.textContent)).toEqual(["앞선 알림"]));
 });
 
 it("keeps the newest NOTIFICATION_LIMIT notifications in the record", () => {
