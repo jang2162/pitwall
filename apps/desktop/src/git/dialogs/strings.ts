@@ -93,6 +93,7 @@ export function gitDialogStrings(t: Translate) {
         t("git-push-done", { branch, remote, remoteRef }),
       doneRefspec: (refspec: string) => t("git-push-done-refspec", { refspec }),
       cancelling: t("git-push-cancelling"),
+      uncancellable: t("git-push-uncancellable"),
       tooLate: t("git-push-too-late"),
       outcomeUnknown: t("git-push-outcome-unknown"),
       rightAfter: (remoteRef: string, commit: string) =>

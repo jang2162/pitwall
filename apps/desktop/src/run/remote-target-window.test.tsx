@@ -1931,6 +1931,38 @@ it("cancels the push on that machine with the push dialog's Cancel and closes on
   await vi.waitFor(() => expect(fake.links).toHaveLength(0));
 });
 
+// 실기 V1 1회차 O-4: 팩을 보내기 시작해 그 머신의 push Task 가 「취소할 수 없음」 이 되면(`task.progress` 의 `cancellable: false`) [취소]
+// 는 「취소하는 중…」 이 아니라 「취소할 수 없음 — 끝을 기다린다」 로 꺼진다. 같은 프로젝트의 다른 push Task 는 보지 않는다.
+it("says the push can no longer be cancelled while it waits once that machine's push task passed the point", async () => {
+  await mount();
+  const dialog = await pushOnMini();
+  const button = () => dialog.querySelector<HTMLButtonElement>("[data-answer=cancel]")!;
+  const progress = (taskId: number, cancellable: boolean) =>
+    emit(MINI, "task.progress", {
+      taskId,
+      title: "task-title-git-push",
+      progress: { done: 1, total: null, message: null },
+      cancellable,
+    });
+  await progress(7, true);
+  await click(button());
+  await vi.waitFor(() => expect(remoteGitCancelled("git.push")).toBe(true));
+  expect(button().textContent).toBe("취소하는 중…");
+  await progress(8, false);
+  expect(button().textContent).toBe("취소하는 중…");
+  await progress(7, false);
+  expect(button().textContent).toBe("취소할 수 없음 — 끝을 기다린다");
+  expect(button().disabled).toBe(true);
+  await act(async () =>
+    remoteGit("git.push")!.reply({
+      ...PUSHED,
+      afterCancel: { remoteCommit: "c".repeat(40), unread: null },
+    }),
+  );
+  await settle();
+  expect(byTestId("git-push-dialog")).toBeNull();
+});
+
 // V1-01 리뷰 F2: 팩을 보내기 시작한 뒤 취소한 push 가 실패하면(`2004` + `data.afterCancel`) git 의 원문과 함께 「취소할 수 없었다」
 // 와 다시 읽은 원격을 다이얼로그에 보인다.
 it("shows the remote read again when a push cancelled too late fails", async () => {

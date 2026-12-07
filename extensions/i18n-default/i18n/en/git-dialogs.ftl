@@ -133,6 +133,7 @@ git-push-done = Pushed { $branch } → { $remote } : { $remoteRef }
 # $refspec: the refspec sent
 git-push-done-refspec = Sent { $refspec }
 git-push-cancelling = Cancelling…
+git-push-uncancellable = Can no longer be cancelled — waiting for it to finish
 git-push-too-late = Could not cancel — the push had already started sending
 git-push-outcome-unknown = Not sure whether it was pushed — it started sending while being stopped. Read the remote again to check
 # $remoteRef: ref on the remote, $commit: short hash read right after stopping

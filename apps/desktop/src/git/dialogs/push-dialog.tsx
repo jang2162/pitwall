@@ -15,7 +15,9 @@
 // - 보내는 동안은 그 머신을 쥔다(`hold` — 활성 체크아웃을 바꿔도 그 연결이 닫혀 결과를 잃지 않게, 풀 다이얼로그와 같다). [취소]
 //   (Esc · 바깥 누르기)는 그 호출을 취소한다(`request.cancel`). Host 는 팩을 보내기 시작하기 전이면 git 을 끝내고(`CANCELLED` — 닫는다),
 //   그 뒤면 끝까지 보내 그 결과에 다시 읽은 원격 ref(`afterCancel`)를 싣는다 — 그래서 취소한 뒤에도 답을 기다린다(`awaitAnswer`,
-//   「취소하는 중…」). 연결이 끊기면 보냈는지 모른다고 보인다(19-v1-plan.md V1-01).
+//   「취소하는 중…」). 연결이 끊기면 보냈는지 모른다고 보인다(19-v1-plan.md V1-01). 팩을 보내기 시작해 Host 가 그 쓰기 Task 를 「취소할
+//   수 없음」 으로 알리면(`task.progress` 의 `cancellable: false` — 보내는 동안 그 연결로 듣는다) [취소] 는 「취소할 수 없음 — 끝을
+//   기다린다」 로 꺼진다(실기 V1 1회차 O-4).
 
 import * as Dialog from "@radix-ui/react-dialog";
 import {
@@ -40,6 +42,35 @@ import { GIT_FAILED, errorText, shortHash } from "./undo";
 export const PUSH_REFUSED = 2102;
 /** `code::PUSH_OUTCOME_UNKNOWN` — 끄는 사이에 팩을 보내기 시작해 보냈는지 모른다(`data.reason: "outcomeUnknown"`). */
 export const PUSH_OUTCOME_UNKNOWN = 2103;
+/** push 쓰기 Task 의 제목(`crates/pw-git/src/remote/mod.rs` 의 `WriteRequest::title`). */
+export const PUSH_TASK_TITLE = "task-title-git-push";
+
+/**
+ * 보내는 동안 그 연결의 push Task 가 「취소할 수 없음」 이 되면 `onUncancellable` 을 부른다. 보내기 시작한 뒤 처음 본 push Task 하나만
+ * 따른다(같은 프로젝트의 다른 push 와 섞지 않는다). 구독이 실패하면 경고만 남긴다 — 단추가 「취소하는 중…」 에 머물 뿐이다. 돌려준
+ * 함수가 구독을 걷는다.
+ */
+export function watchPushTask(
+  client: RpcClient,
+  projectId: string,
+  onUncancellable: () => void,
+): () => void {
+  let task: number | undefined;
+  let stopped = false;
+  const opened = client.subscribe({ projectId, topics: ["task.progress"] }, (event) => {
+    if (stopped) return;
+    const payload = event.payload as { taskId?: unknown; title?: unknown; cancellable?: unknown };
+    if (payload.title !== PUSH_TASK_TITLE || typeof payload.taskId !== "number") return;
+    task ??= payload.taskId;
+    if (payload.taskId === task && payload.cancellable === false) onUncancellable();
+  });
+  opened.catch((error: unknown) => console.warn("[git] could not follow the push task", error));
+  return () => {
+    stopped = true;
+    opened.then((s) => s.unsubscribe()).catch(() => {});
+  };
+}
+
 /** 보낼 커밋을 보이는 수. */
 export const COMMITS_SHOWN = 100;
 
@@ -136,6 +167,8 @@ export function PushDialog({
   const [force, setForce] = useState(false);
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // 팩을 보내기 시작했다 — 취소해도 끝까지 간다(O-4).
+  const [uncancellable, setUncancellable] = useState(false);
   const sendingCall = useRef<AbortController>(undefined);
   const [seq, setSeq] = useState(0);
   const latest = useRef(deps);
@@ -211,6 +244,8 @@ export function PushDialog({
     const abort = new AbortController();
     sendingCall.current = abort;
     const release = deps.hold?.();
+    setUncancellable(false);
+    const unwatch = watchPushTask(deps.client, deps.projectId, () => setUncancellable(true));
     try {
       const result = await deps.client.call(
         "git.push",
@@ -240,6 +275,7 @@ export function PushDialog({
     } catch (e) {
       setSending(false);
       setCancelling(false);
+      setUncancellable(false);
       // 팩을 보내기 전의 취소 — Host 가 git 을 끝냈다.
       if (abort.signal.aborted && e instanceof RpcCallError && e.code === ERROR_CODE.CANCELLED)
         return onClose();
@@ -260,6 +296,7 @@ export function PushDialog({
       }
       setNotice(T.common.failed(P.title) + ": " + errorText(e));
     } finally {
+      unwatch();
       release?.();
       if (sendingCall.current === abort) sendingCall.current = undefined;
     }
@@ -438,11 +475,11 @@ export function PushDialog({
             <button
               type="button"
               data-answer="cancel"
-              disabled={cancelling}
+              disabled={cancelling || uncancellable}
               className={BUTTON}
               onClick={cancel}
             >
-              {cancelling ? P.cancelling : T.common.cancel}
+              {uncancellable ? P.uncancellable : cancelling ? P.cancelling : T.common.cancel}
             </button>
             <button
               type="button"

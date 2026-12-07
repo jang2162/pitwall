@@ -129,6 +129,7 @@ git-push-done = { $branch } → { $remote } : { $remoteRef } 푸시함
 # $refspec: 보낸 refspec
 git-push-done-refspec = 보낸 것: { $refspec }
 git-push-cancelling = 취소하는 중…
+git-push-uncancellable = 취소할 수 없음 — 끝을 기다린다
 git-push-too-late = 취소할 수 없었다 — 이미 보내기 시작했다
 git-push-outcome-unknown = 보냈는지 확실하지 않다 — 끄는 사이에 보내기를 시작했다. 원격을 다시 읽어 확인한다
 # $remoteRef: 원격의 ref, $commit: 끈 직후 읽은 짧은 해시
