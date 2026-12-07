@@ -396,6 +396,11 @@ function HostRow({
     status.state === "reconnecting" ||
     // 이어 붙는 동안에도 [끊기] 가 있다(리뷰 F2 — 그 안내는 M7-07b).
     status.state === "resuming";
+  // 링크가 서 있다 — 이 창이 쥐었든(`using`) 다른 창 · 에이전트 세션이 쥐었든. 붙은 링크를 다루는 단추([끊기] · [기기] · 체크아웃 추가 ·
+  // 상주)는 이것을 본다: 다른 창이 붙인 링크에 「연결됨」 만 보이고 단추가 없던 것(V1 실기 1회차 O-7). [끊기](`remote.disconnect`)는
+  // 쓰는 수와 상관없이 끊는다.
+  const standing = status.state === "connected" || status.state === "resuming";
+  const held = using || standing;
   return (
     <li
       data-remote-host={host.name}
@@ -437,7 +442,7 @@ function HostRow({
           <button type="button" className={BUTTON} onClick={() => onTrust(status.found)}>
             {T.trust}
           </button>
-        ) : using && live ? (
+        ) : held && live ? (
           <button type="button" className={BUTTON} onClick={onDisconnect}>
             {T.disconnect}
           </button>
@@ -446,13 +451,13 @@ function HostRow({
             {T.retry}
           </button>
         ) : (
-          !using && (
+          !held && (
             <button type="button" className={BUTTON} onClick={onConnect}>
               {T.connect}
             </button>
           )
         )}
-        {onAddCheckout && using && status.state === "connected" && host.machine !== null && (
+        {onAddCheckout && held && status.state === "connected" && host.machine !== null && (
           <button
             type="button"
             className={BUTTON}
@@ -461,7 +466,7 @@ function HostRow({
             {addLabel}
           </button>
         )}
-        {using && status.state === "connected" && (
+        {held && status.state === "connected" && (
           <button
             type="button"
             className={BUTTON}
@@ -475,16 +480,16 @@ function HostRow({
           {logOpen ? T.hideLog : T.showLog}
         </button>
       </div>
-      {using && live && holdsAfterDisconnect(status) && (
+      {held && live && holdsAfterDisconnect(status) && (
         <span className="text-[11px] text-ui-muted-foreground">{T.disconnectHolds}</span>
       )}
       <Stages status={status} path={{ directTried, directStood }} T={T} />
-      {using && status.state === "connected" && (
+      {held && status.state === "connected" && (
         <Relays name={host.name} canResident={host.ssh} T={T} onError={onError} />
       )}
       {/* 그 호스트의 포트 포워딩 · [끄기](18-m7-plan M7-22 ⑤) — 설정의 것은 붙을 때 열리고, 실행 탭의 것은 그 창이 연다. */}
       <ForwardList connection={connection} name={host.name} />
-      {using && status.state === "connected" && devicesOpen && (
+      {held && status.state === "connected" && devicesOpen && (
         <RemoteDevices name={host.name} machine={status.machine} T={T.devices} onError={onError} />
       )}
       {host.lastLink && !using && (

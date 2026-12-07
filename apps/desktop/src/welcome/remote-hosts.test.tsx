@@ -1093,3 +1093,20 @@ it("shows no agent mark when no agent session holds the link", async () => {
   );
   expect(document.querySelector("[data-testid=remote-agents]")).toBeNull();
 });
+
+// V1 실기 1회차 O-7: 다른 창(프로젝트 창)이 붙여 둔 링크도 「연결됨」 이면 [끊기] · [기기] · 상주 칸이 있다 — 이 창이 [연결] 을 누른
+// 적이 없어도. [연결] 은 보이지 않고, [끊기] 는 이 창이 링크를 쥐지 않고 그대로 끊는다.
+it("offers Disconnect, the devices and the resident box for a link another window connected", async () => {
+  host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), machine: "SHA256:abc" }];
+  host.relays = relaysOf([]);
+  await openRemoteTab();
+  await vi.waitFor(() => expect(button("끊기")).toBeDefined());
+  expect(button("연결")).toBeUndefined();
+  expect(button("기기")).toBeDefined();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("이 머신에 상주시키기"));
+  await click(button("끊기")!);
+  await vi.waitFor(() =>
+    expect(host.calls.filter((c) => c.method === "remote.disconnect")).toHaveLength(1),
+  );
+  expect(host.connects.size).toBe(0);
+});
