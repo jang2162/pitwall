@@ -484,6 +484,8 @@ status-trust-unsavable = Runtime environment not applied (trust cannot be saved)
 status-trust-unsavable-hint = The project registry cannot be written (read-only or in memory), so this project cannot be trusted. Only the login shell environment is used
 # $name: project name
 trust-dialog-title = Trust the project “{ $name }”?
+# When neither the project name nor its folder name could be read
+trust-dialog-title-unnamed = Trust this project?
 trust-dialog-body =
     Trusting it builds the environment from the project's runtime settings (mise.toml and so on). Those settings can run the project's scripts.
     If you do not trust it, only the login shell environment is used. You can change this any time from the status bar or an action.

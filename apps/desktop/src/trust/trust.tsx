@@ -8,7 +8,7 @@
 // 묻지 않고, 상태바 항목은 누를 수 없는 「신뢰를 저장할 수 없음」 이 되며 두 액션은 꺼진다.
 
 import type { Action } from "@pitwall/keymap";
-import { ERROR_CODE, RpcCallError, type StorageStatus } from "@pitwall/rpc-client";
+import { ERROR_CODE, type Project, RpcCallError, type StorageStatus } from "@pitwall/rpc-client";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ShieldAlert } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -211,10 +211,28 @@ function useProjectTrust(projectId: string) {
         setOpen(false);
       });
   };
-  const dialog = open ? (
-    <TrustDialog name={project.data?.name ?? projectId} busy={busy} onAnswer={answer} />
-  ) : null;
+  // 프로젝트를 읽은 뒤(한 번 실패했어도 — 다시 읽기를 기다리지 않는다) 묻는다. 읽기 전에 띄우면 예전처럼 id 가 보였다(실기 V1
+  // 1회차 O-1). 그 뒤에 읽히면 제목이 이름으로 바뀐다.
+  const settled = project.data !== undefined || project.failureCount > 0;
+  const dialog =
+    open && settled ? (
+      <TrustDialog name={trustName(project.data)} busy={busy} onAnswer={answer} />
+    ) : null;
   return { trusted, writable, actions, dialog };
+}
+
+/**
+ * 신뢰 질문에 보일 프로젝트 이름: 레지스트리의 이름, 비었으면 메인 루트의 폴더 이름. 프로젝트를 읽지 못했으면 `undefined` — 제목에서
+ * 이름을 뺀다. id 는 보이지 않는다(사람이 모르는 16진수다 — 실기 V1 1회차 O-1).
+ */
+export function trustName(
+  project: Pick<Project, "name" | "roots"> | undefined,
+): string | undefined {
+  const name = project?.name.trim();
+  if (name) return name;
+  const root = project?.roots[0]?.replace(/[\\/]+$/, "");
+  const folder = root?.split(/[\\/]/).at(-1);
+  return folder || undefined;
 }
 
 function TrustDialog({
@@ -222,7 +240,7 @@ function TrustDialog({
   busy,
   onAnswer,
 }: {
-  name: string;
+  name: string | undefined;
   busy: boolean;
   onAnswer(trusted: boolean): void;
 }) {
@@ -237,7 +255,9 @@ function TrustDialog({
           data-testid="trust-dialog"
           className="sheet-top fixed left-1/2 flex w-[520px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.title(name)}</Dialog.Title>
+          <Dialog.Title className="text-sm font-semibold">
+            {name === undefined ? T.titleUnnamed : T.title(name)}
+          </Dialog.Title>
           {/* 다른 머신의 체크아웃이면 그 머신 이름(18-m7-plan M7-12 ① · M7-11b). 이 머신이면 그리지 않는다. */}
           <TargetMachineLine />
           <Dialog.Description className="whitespace-pre-line text-ui-muted-foreground">

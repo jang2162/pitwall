@@ -473,6 +473,8 @@ status-trust-unsavable = 런타임 환경 미적용(신뢰를 저장할 수 없�
 status-trust-unsavable-hint = 프로젝트 레지스트리에 쓸 수 없어(읽기 전용 · 메모리) 이 프로젝트를 신뢰할 수 없다. 로그인 셸 환경만 쓴다
 # $name: 프로젝트 이름
 trust-dialog-title = 「{ $name }」 프로젝트를 신뢰할까?
+# 프로젝트 이름 · 폴더 이름을 읽지 못했을 때
+trust-dialog-title-unnamed = 이 프로젝트를 신뢰할까?
 trust-dialog-body =
     신뢰하면 이 프로젝트의 런타임 설정(mise.toml 등)으로 환경을 만든다. 그 설정은 프로젝트의 스크립트를 실행할 수 있다.
     신뢰하지 않으면 로그인 셸 환경만 쓴다. 상태바나 액션에서 언제든 바꿀 수 있다.

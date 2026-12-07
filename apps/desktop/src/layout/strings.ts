@@ -407,6 +407,7 @@ export function projectStrings(t: Translate) {
       unsavable: t("status-trust-unsavable"),
       unsavableHint: t("status-trust-unsavable-hint"),
       title: (name: string) => t("trust-dialog-title", { name }),
+      titleUnnamed: t("trust-dialog-title-unnamed"),
       body: t("trust-dialog-body"),
       trust: t("trust-dialog-trust"),
       distrust: t("trust-dialog-distrust"),

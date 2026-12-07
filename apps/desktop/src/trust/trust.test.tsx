@@ -28,6 +28,13 @@ const host = vi.hoisted(() => ({
   /** 있으면 `project.setTrust` 가 이 오류로 거절한다. */
   setError: undefined as { code: number; message: string; data?: string } | undefined,
   emit: (_topic: string, _payload: unknown) => {},
+  /** `project.get` 의 이름 · 루트. */
+  name: "demo",
+  roots: ["/work/demo"],
+  /** `project.get` 을 실패로 답한다. */
+  projectFails: false,
+  /** 있으면 `project.get` 의 답을 붙잡아 둔다 — 부르면 답한다. */
+  heldProject: undefined as (() => void)[] | undefined,
 }));
 
 vi.mock("../tauri-transport", async () => {
@@ -86,19 +93,25 @@ vi.mock("../tauri-transport", async () => {
             } satisfies HostInfo);
           case "task.list":
             return reply([]);
-          case "project.get":
-            return reply({
-              id: "p1",
-              name: "demo",
-              host: "local",
-              roots: ["/work/demo"],
-              favorite: false,
-              tags: [],
-              configMode: "repository",
-              slug: "demo",
-              createdAt: 1,
-              openedAt: null,
-            } satisfies Project);
+          case "project.get": {
+            if (host.projectFails)
+              return send({ id: m.id, error: { code: -32602, message: "unknown project" } });
+            const answer = () =>
+              reply({
+                id: "p1",
+                name: host.name,
+                host: "local",
+                roots: host.roots,
+                favorite: false,
+                tags: [],
+                configMode: "repository",
+                slug: "demo",
+                createdAt: 1,
+                openedAt: null,
+              } satisfies Project);
+            if (host.heldProject) return void host.heldProject.push(answer);
+            return answer();
+          }
           case "project.trust":
             return reply(state());
           case "project.storage":
@@ -172,6 +185,10 @@ beforeEach(() => {
   host.sets = [];
   host.setError = undefined;
   host.storage = "ok";
+  host.name = "demo";
+  host.roots = ["/work/demo"];
+  host.projectFails = false;
+  host.heldProject = undefined;
   localStorage.clear();
 });
 
@@ -267,6 +284,35 @@ it("asks once for a new project, and trusting it clears the status item for good
   expect(host.claims).toBe(2);
   expect(dialog()).toBeNull();
   expect(trustStatus()).toBeNull();
+});
+
+// 실기 V1 1회차 O-1: 질문 제목은 프로젝트 id 가 아니라 이름이다. 프로젝트를 읽기 전에는 띄우지 않고, 이름이 비었으면 폴더 이름,
+// 읽지 못했으면 이름 없는 제목이다.
+it("asks once the project is read, naming it, and never shows its id", async () => {
+  host.heldProject = [];
+  await mount();
+  expect(host.claims).toBe(1);
+  expect(dialog()).toBeNull();
+  const held = host.heldProject;
+  host.heldProject = undefined;
+  await act(async () => held.forEach((answer) => answer()));
+  await settle();
+  expect(dialog()?.textContent).toContain("「demo」 프로젝트를 신뢰할까?");
+  expect(dialog()?.textContent).not.toContain("p1");
+});
+
+it("names the project by its folder when the registry has no name", async () => {
+  host.name = " ";
+  host.roots = ["/work/sample/"];
+  await mount();
+  expect(dialog()?.textContent).toContain("「sample」 프로젝트를 신뢰할까?");
+});
+
+it("asks without a name when the project cannot be read", async () => {
+  host.projectFails = true;
+  await mount();
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까?"));
+  expect(dialog()?.textContent).not.toContain("p1");
 });
 
 it("does not ask when another window already did, and opens the dialog from the status bar", async () => {
