@@ -38,6 +38,12 @@ import { LOCAL_MACHINE } from "./checkout";
 
 const LOG = "[checkout]";
 
+/**
+ * 링크가 붙어 있는 채 닫힌 멤버 연결을 곧바로 다시 여는 상한(링크가 「붙음」 을 새로 알릴 때마다 다시 센다). 여는 족족 닫히는 연결에
+ * 끝없이 다시 열지 않게 한다 — 넘으면 링크의 다음 상태 · 묶음 변경 · 다시 쓰기를 기다린다.
+ */
+const MAX_REOPENS = 3;
+
 /** 머신 하나의 연결. 다른 머신이 아직 붙지 않았으면 `client` 가 없다. */
 export interface CheckoutConnection extends HostConnection {
   machine: string;
@@ -87,8 +93,12 @@ export function linkedOf(list: RemoteHostList | undefined): Set<string> {
 interface Running {
   abort: AbortController;
   member?: TauriConnection;
+  /** 열린 멤버 연결의 그 머신 프로젝트 id. 묶음의 멤버가 바뀌면 옛 id 로 연 연결을 닫고 새로 연다. */
+  project?: string;
   /** 멤버 연결을 여는 중(두 번 열지 않게). */
   opening?: boolean;
+  /** 링크가 붙은 채 닫힌 멤버 연결을 다시 연 수. 링크가 「붙음」 을 새로 알리거나 묶음이 바뀌면 0 으로 돌아간다. */
+  reopens: number;
   /** `retain` 의 붙기(링크를 쥐는 스트림이 돈다)인가. 아니면 지켜보기만 — 링크를 쥐지 않는다. */
   held: boolean;
   /** 링크를 쥐는 `remote.connect` 스트림. 쥐기를 놓을 때 이것만 끊고 멤버 연결은 지켜보기로 넘길 수 있다. */
@@ -162,7 +172,7 @@ export function createCheckoutHosts(
     store.setState({ remote });
   }
 
-  function memberTarget(machine: string): HostTarget | undefined {
+  function memberTarget(machine: string): Extract<HostTarget, { member: unknown }> | undefined {
     const project = store.getState().directory.members.get(machine);
     return project === undefined ? undefined : { member: { host: machine, project } };
   }
@@ -178,6 +188,7 @@ export function createCheckoutHosts(
     const target = memberTarget(machine);
     if (!target || run.member || run.opening || run.abort.signal.aborted) return;
     run.opening = true;
+    let opened = false;
     try {
       const conn = await connect(target);
       if (run.abort.signal.aborted || r.running !== run) {
@@ -185,19 +196,49 @@ export function createCheckoutHosts(
         return;
       }
       run.member = conn;
+      run.project = target.member.project;
       r.client = new RpcClient(conn.transport);
       conn.transport.onClose?.(() => {
         if (run.member !== conn) return;
         run.member = undefined;
         r.client = undefined;
         publish();
+        reopen(machine, r, run);
       });
+      opened = true;
       publish();
     } catch (e) {
       console.warn(LOG, "could not open the checkout connection", machine, e);
     } finally {
       run.opening = false;
     }
+    // 여는 동안 묶음의 그 머신 프로젝트가 바뀌었으면 옛 id 로 연 연결을 바꾼다.
+    if (opened) sync(machine, r, run);
+  }
+
+  /**
+   * 멤버 연결을 지금 묶음 · 링크에 맞춘다(V1 실기 2회차 F-1): 링크가 붙어 있는데 멤버 연결이 없으면 연다 — 열기가 실패했거나 닫힌 뒤
+   * 링크가 「붙음」 을 다시 알리지 않으면 창을 다시 열 때까지 그 머신 기능이 「연결 중…」 에 남았다. 묶음의 그 머신 프로젝트가 바뀌었으면
+   * 옛 id 로 연 연결을 닫고 새로 연다. 링크를 쥐는 스트림이 돌면 그 스트림이 「붙음」 을 알린 동안만 연다.
+   */
+  function sync(machine: string, r: Remote, run: Running) {
+    const target = memberTarget(machine);
+    if (!target || r.running !== run || run.abort.signal.aborted) return;
+    if (run.member && run.project !== target.member.project) closeMember(r);
+    if (run.stream && r.status?.state !== "connected") return;
+    void openMember(machine, r, run);
+  }
+
+  /** 링크가 붙은 채 멤버 연결만 닫혔다 — 상한(`MAX_REOPENS`)까지 다시 연다. 링크가 떨어진 것이면 스트림의 상태가 다시 붙인다. */
+  function reopen(machine: string, r: Remote, run: Running) {
+    if (r.running !== run || run.abort.signal.aborted) return;
+    if (!run.held && !store.getState().directory.linked.has(machine)) return;
+    if (run.reopens >= MAX_REOPENS) {
+      console.warn(LOG, "the checkout connection keeps closing; waiting for the link", machine);
+      return;
+    }
+    run.reopens++;
+    sync(machine, r, run);
   }
 
   /**
@@ -213,13 +254,21 @@ export function createCheckoutHosts(
         if (r.running) halt(r);
         return;
       }
-      r.running ??= { abort: new AbortController(), held: false };
-      if (!r.running.held) void openMember(machine, r, r.running);
+      r.running ??= { abort: new AbortController(), held: false, reopens: 0 };
+      if (!r.running.held) sync(machine, r, r.running);
       return;
     }
     const local = store.getState().link;
-    if (!local || r.running?.held) return;
-    const running: Running = r.running ?? { abort: new AbortController(), held: true };
+    if (!local) return;
+    if (r.running?.held) {
+      sync(machine, r, r.running);
+      return;
+    }
+    const running: Running = r.running ?? {
+      abort: new AbortController(),
+      held: true,
+      reopens: 0,
+    };
     running.held = true;
     r.running = running;
     const name = store.getState().directory.hostNames.get(machine);
@@ -238,7 +287,10 @@ export function createCheckoutHosts(
         )) {
           if (stream.signal.aborted) return;
           r.status = status;
-          if (status.state === "connected") void openMember(machine, r, running);
+          if (status.state === "connected") {
+            running.reopens = 0;
+            sync(machine, r, running);
+          }
           // 링크가 이어 붙는 동안(`resuming` — M7-09 ①)은 멤버 연결을 그대로 둔다: 채널 · 스트림은 링크가 이어 붙이면 그대로 산다.
           // 그 밖(`reconnecting` 은 링크가 이미 닫혀 새로 붙기를 기다리는 백오프다 · 끊김 · 다른 머신)은 닫는다 — 다시 붙으면 새
           // 연결을 열고 실행 · 터미널은 `since` 로 이어 받는다(18-m7-plan M7-14 ⑤, 메인 판정 2026-11-23).
@@ -278,6 +330,7 @@ export function createCheckoutHosts(
     },
     setDirectory(directory) {
       store.setState({ directory });
+      for (const r of remotes.values()) if (r.running) r.running.reopens = 0;
       refresh();
     },
     retain(machine) {
