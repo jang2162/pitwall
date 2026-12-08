@@ -110,7 +110,8 @@ interface Row {
   layer: SettingLayer | undefined;
   redacted: boolean;
   /** 고른 자리보다 위 레이어(공유 탭의 개인)가 이 키를 이긴다 — 그 레이어와 이긴 값. */
-  winner?: { layer: SettingLayer; value: JsonValue | undefined; redacted: boolean };
+  /** 이 자리보다 위에서 이긴 레이어와 그 값. 비밀이면 값이 없다(`rowsOf` 가 비밀 줄의 값을 만들지 않는다). */
+  winner?: { layer: SettingLayer; value: JsonValue | undefined };
 }
 
 const LAYER_ORDER: SettingLayer[] = ["builtin", "global", "shared", "personal"];
@@ -196,7 +197,7 @@ export function rowsFor(
     return {
       ...seen,
       redacted: seen.redacted || row.redacted,
-      winner: { layer: row.layer, value: row.value, redacted: row.redacted },
+      winner: { layer: row.layer, value: row.value },
     };
   });
 }
@@ -386,7 +387,7 @@ function KeyRow({
       {row.winner && (
         <span data-overridden={row.winner.layer} className="flex flex-wrap items-center gap-2">
           <span className={ALERT}>{S.overridden(personalFile)}</span>
-          {!row.winner.redacted && row.winner.value !== undefined && (
+          {row.winner.value !== undefined && (
             <code className="font-mono text-[12px] break-all">
               <Visible text={JSON.stringify(row.winner.value)} />
             </code>
