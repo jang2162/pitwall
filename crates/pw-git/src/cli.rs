@@ -528,7 +528,12 @@ impl Tree {
 /// Windows: git 을 넣은 Job Object. 넣기 전에 git 이 띄운 자식은 Job 밖이다 — git 이 자식을 띄우기 전(띄운 직후)에 넣는다. Job 에
 /// 넣지 못하면(오래된 Windows 의 중첩 Job 제한 등) git 만 끝낸다.
 #[cfg(windows)]
-struct Tree(Option<pw_spawn::job::Job>);
+struct Tree {
+    job: Option<pw_spawn::job::Job>,
+    /// git 의 pid — 시험의 갈고리([`hooks`])가 이것으로 자기 git 을 고른다.
+    #[cfg(test)]
+    pid: Option<u32>,
+}
 
 #[cfg(windows)]
 impl Tree {
@@ -540,7 +545,11 @@ impl Tree {
                 None
             }
         });
-        Some(Self(job))
+        Some(Self {
+            job,
+            #[cfg(test)]
+            pid: child.id(),
+        })
     }
 
     fn term(&self) {
@@ -548,13 +557,13 @@ impl Tree {
     }
 
     fn kill(&self) {
-        if let Some(job) = &self.0 {
+        if let Some(job) = &self.job {
             job.terminate();
         }
     }
 
     fn release(self) {
-        if let Some(job) = self.0
+        if let Some(job) = self.job
             && let Err(e) = job.release()
         {
             tracing::warn!(target: "pw_git", %e, "cannot release the git job object; processes git left behind end with it");
@@ -564,12 +573,64 @@ impl Tree {
     /// Job 을 닫으면 그 안의 프로세스 전체가 끝난다(`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
     fn abandon(self) {}
 
-    /// 끝낸 Job 이 빌 때까지 기다린다(상한을 넘으면 경고만 — `pw_spawn::job`).
+    /// 끝낸([`Self::kill`]) Job 이 빌 때까지 기다린다(상한을 넘으면 경고만 — `pw_spawn::job`). 시험은 끝내기와 기다리기 사이에
+    /// 끼어들어 Job 에 붙잡는 프로세스를 넣고, 짧은 상한으로 기다림의 결과를 받는다([`hooks`]).
     async fn settle(&self) {
-        if let Some(job) = &self.0 {
-            job.terminate_and_wait("git", pw_spawn::job::WAIT_LIMIT)
-                .await;
+        let Some(job) = &self.job else { return };
+        #[cfg(test)]
+        let (limit, waited) = match hooks::take(self.pid) {
+            Some(hook) => {
+                (hook.after_terminate)(job);
+                (hook.limit, Some(hook.waited))
+            }
+            None => (pw_spawn::job::WAIT_LIMIT, None),
+        };
+        #[cfg(not(test))]
+        let limit = pw_spawn::job::WAIT_LIMIT;
+        let emptied = job.wait_until_empty("git", limit).await;
+        #[cfg(test)]
+        if let Some(waited) = waited {
+            waited(&emptied);
         }
+        #[cfg(not(test))]
+        drop(emptied);
+    }
+}
+
+/// Windows 의 취소가 끝낸 Job 을 기다리는지 결정적으로 보는 시험의 갈고리(v1-tail 리뷰 F2). 끝내기 뒤에 Job 에 넣은 프로세스는 그
+/// 끝내기에 죽지 않으므로 기다림은 반드시 상한까지 가고 [`pw_spawn::job::Emptied::Left`] 를 낸다 — 기다리지 않으면 `waited` 가
+/// 불리지 않는다. 어느 쪽도 끝내기와 시험의 경주가 아니다.
+#[cfg(all(test, windows))]
+pub(crate) mod hooks {
+    use std::sync::{Mutex, PoisonError};
+    use std::time::Duration;
+
+    use pw_spawn::job::{Emptied, Job};
+
+    pub(crate) struct Settle {
+        /// 끝내기 뒤, 기다리기 전.
+        pub(crate) after_terminate: Box<dyn FnOnce(&Job) + Send>,
+        /// 기다리는 상한(제품은 `WAIT_LIMIT`).
+        pub(crate) limit: Duration,
+        /// 기다린 결과.
+        pub(crate) waited: Box<dyn FnOnce(&Emptied) + Send>,
+    }
+
+    static SETTLES: Mutex<Vec<(u32, Settle)>> = Mutex::new(Vec::new());
+
+    /// pid 가 `pid` 인 git 의 다음 취소에 끼어든다.
+    pub(crate) fn on_settle(pid: u32, settle: Settle) {
+        SETTLES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((pid, settle));
+    }
+
+    pub(super) fn take(pid: Option<u32>) -> Option<Settle> {
+        let pid = pid?;
+        let mut all = SETTLES.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = all.iter().position(|(p, _)| *p == pid)?;
+        Some(all.remove(at).1)
     }
 }
 

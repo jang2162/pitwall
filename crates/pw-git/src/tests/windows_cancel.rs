@@ -73,3 +73,82 @@ fn a_cancelled_git_returns_once_its_children_have_let_go_of_their_files() {
     std::fs::remove_file(dir.path().join(HELD))
         .expect("the cancelled git's child still holds the file");
 }
+
+/// v1-tail 리뷰 F2: 취소는 끝낸 Job 이 빌 때까지 기다린 뒤에야 돌아온다 — 결정적으로 본다. 위 시험은 「기다리지 않으면 아직 끝나는
+/// 중」 에 기대어 되돌렸을 때의 실패가 경주다. 여기서는 끝내기 뒤에 Job 에 붙잡는 프로세스(ping)를 넣어(`cli::hooks` — 끝내기 뒤에
+/// 넣은 것은 그 끝내기에 죽지 않는다) 기다림이 반드시 상한까지 가게 하고, 그 결과(`Left`)가 취소가 돌아오기 전에 왔는지 본다.
+/// 기다리지 않으면 결과가 오지 않는다.
+#[test]
+fn a_cancelled_git_waits_for_what_is_still_in_its_job() {
+    use std::os::windows::io::{AsRawHandle, RawHandle};
+    use std::sync::mpsc;
+
+    use pw_spawn::job::Emptied;
+
+    let dir = tempfile::tempdir().unwrap();
+    // 가짜 git 은 자기 pid 를 남기고 버틴다 — 시험은 그 pid 로 갈고리를 건다.
+    let command = cli::GitCommand::new(
+        powershell(),
+        dir.path().to_path_buf(),
+        std::env::vars_os().collect(),
+        Access::Write,
+    )
+    .args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Set-Content -Path 'pid.tmp' -Value $PID; Rename-Item 'pid.tmp' 'pid'; Start-Sleep 120",
+    ]);
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let cancel = CancellationToken::new();
+    let token = cancel.clone();
+    let running = rt.spawn(async move { command.output(&token).await });
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let pid: u32 = loop {
+        if let Ok(text) = std::fs::read_to_string(dir.path().join("pid")) {
+            break text.trim().parse().unwrap();
+        }
+        assert!(Instant::now() < deadline, "the fake git did not start");
+        assert!(
+            !running.is_finished(),
+            "the fake git ended: {:?}",
+            rt.block_on(running)
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let mut holder = std::process::Command::new("ping")
+        .args(["-n", "600", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    // `RawHandle` 은 `Send` 가 아니다 — 수로 넘긴다. 핸들은 `holder` 가 끝까지 쥔다.
+    let handle = holder.as_raw_handle() as usize;
+    let (tx, waited) = mpsc::channel();
+    cli::hooks::on_settle(
+        pid,
+        cli::hooks::Settle {
+            after_terminate: Box::new(move |job| job.add(handle as RawHandle).unwrap()),
+            limit: Duration::from_millis(500),
+            waited: Box::new(move |emptied| {
+                let _ = tx.send(matches!(emptied, Emptied::Left(_)));
+            }),
+        },
+    );
+    cancel.cancel();
+    assert_eq!(
+        rt.block_on(running).unwrap().unwrap_err(),
+        RunError::Cancelled
+    );
+    // 취소가 돌아온 그 자리에서 이미 기다림이 끝나 결과가 와 있다 — 붙잡는 프로세스가 살아 있어 상한까지 갔다.
+    assert_eq!(
+        waited.try_recv(),
+        Ok(true),
+        "the cancel returned without waiting for the job"
+    );
+    let _ = holder.kill();
+    let _ = holder.wait();
+}

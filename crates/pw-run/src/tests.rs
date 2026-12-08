@@ -913,6 +913,17 @@ async fn only_the_project_window_starts_a_shell_in_it() {
     assert_eq!(fs::read_to_string(&ran).unwrap(), "started\n");
 }
 
+/// v1-tail 리뷰 F1: 사람의 터미널은 [`crate::pty::Kind::Terminal`] 로 띄운다 — Windows 는 그 셸을 Job 에 넣지 않아 터미널을 닫아도
+/// 거기서 띄운 GUI 앱이 남는다(`crate::pty` 머리 주석). 실행 쪽은 `runs::tests::a_run_is_spawned_as_a_run`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_terminal_is_spawned_as_a_terminal() {
+    let f = Fixture::new("schema = 1\n");
+    let mut c = f.client();
+    let t = c.open(f.create_params(80, 24)).await;
+    let pty = f.terminals.pty(t.terminal).unwrap();
+    assert_eq!(pty.kind(), crate::pty::Kind::Terminal);
+}
+
 /// 크기를 바꾸면 셸이 새 크기를 본다. 바꾸는 것은 셸이 앞 명령 뒤의 프롬프트를 띄운 뒤다: readline(macOS 의 sh = bash 3.2)은 줄을
 /// 읽을 준비를 할 때마다 크기를 읽어(TIOCGWINSZ) 그대로 다시 쓰는데(TIOCSWINSZ, readline `rltty.c` 의 `set_winsize`), 그 두 호출
 /// 사이에 바꾸면 옛 크기로 덮인다. 제품의 TIOCSWINSZ 는 답하기 전에 끝나므로 셸 쪽의 경합이다(덮인 크기는 다음 resize 가 바로잡는다).
@@ -1276,6 +1287,7 @@ fn exit_probe() {
         env: vec![("PATH".into(), "/usr/bin:/bin".into())],
         cols: 80,
         rows: 24,
+        kind: crate::pty::Kind::Terminal,
     })
     .unwrap();
     let runtime = tokio::runtime::Builder::new_current_thread()

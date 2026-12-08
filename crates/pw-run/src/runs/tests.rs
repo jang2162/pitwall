@@ -1337,6 +1337,48 @@ async fn a_run_ending_while_it_starts_still_announces_started_first() {
     assert_eq!(a.text, "bye\n");
 }
 
+/// v1-tail 리뷰 F1: 실행은 [`crate::pty::Kind::Run`] 으로 띄운다 — Windows 는 실행만 Job 째 끝내고 빌 때까지 기다린다
+/// (`crate::pty` 머리 주석). 터미널 쪽은 `tests::a_terminal_is_spawned_as_a_terminal`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_is_spawned_as_a_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = fs::canonicalize(dir.path()).unwrap();
+    let runs = Runs::new(Arc::new(Runtime::new(LoginShell::new(
+        None,
+        Duration::from_secs(1),
+    ))));
+    let spec = ProcessSpec {
+        argv: ["/bin/sh", "-c", "exit 0"].map(str::to_owned).to_vec(),
+        cwd: cwd.clone(),
+        env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        cols: 80,
+        rows: 24,
+        ending: Ending::Terminate {
+            grace: Duration::from_secs(5),
+        },
+    };
+    runs.start_kind(
+        NewRun {
+            project_id: "p".into(),
+            config: "kind".into(),
+            name: "kind".into(),
+            launched_by: LaunchedBy::Window { window: None },
+            worktree: None,
+            cwd: Some(cwd.clone()),
+            profile: None,
+            relaunch: Relaunch::None,
+            size: (80, 24),
+            restart_of: None,
+        },
+        |output| PtyLauncher.launch(&spec, output),
+    )
+    .unwrap();
+    assert_eq!(
+        crate::pty::hooks::kinds_spawned_in(&cwd),
+        [crate::pty::Kind::Run]
+    );
+}
+
 /// 앱 종료 흉내(시험 [`exiting_app_ends_runs`] 가 이 시험 바이너리를 자식으로 띄울 때만 돈다): 실행 하나(SIGHUP · SIGTERM 을 무시하는
 /// 손자를 둔다)를 띄워 pid 를 찍고, `PW_RUNS_EXIT_PROBE=shutdown` 이면 [`crate::shutdown`] 을 부른 뒤 Tauri 처럼
 /// `std::process::exit` 로 끝난다(Drop 이 돌지 않는다).

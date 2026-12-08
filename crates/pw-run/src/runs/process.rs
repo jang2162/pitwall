@@ -40,7 +40,7 @@ use std::time::Duration;
 
 use pw_rpc::RpcError;
 
-use crate::pty::{CHUNK, Ending, Pty, Spec};
+use crate::pty::{CHUNK, Ending, Kind, Pty, Spec};
 
 #[cfg(unix)]
 use super::cwd_changed;
@@ -122,6 +122,7 @@ impl ProcessLauncher for PtyLauncher {
                 env: spec.env.clone(),
                 cols: spec.cols,
                 rows: spec.rows,
+                kind: Kind::Run,
             })
             .map_err(RpcError::internal)?,
         );

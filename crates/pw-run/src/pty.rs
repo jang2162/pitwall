@@ -7,10 +7,13 @@
 //! 유닉스에서는 끝내기가 다 끝나지 않은 셸의 세션을 프로세스 전체 목록에 둔다 — 앱이 끝날 때 Drop 없이 [`shutdown_all`] 로
 //! 정리한다.
 //!
-//! Windows 는 셸을 띄운 직후 Job Object(`pw_spawn::job::Job`)에 넣고, 끝내기는 그 Job 을 끝내고 빌 때까지(`pw_spawn::job::WAIT_LIMIT`
-//! 까지) 기다린 뒤에 [`Pty::ended`] 를 알린다 — 셸이 띄운 프로그램이 다 끝나 파일을 놓은 뒤다(19-v1-plan 「병합 뒤 남은 것」). portable-pty
-//! 는 셸을 멈춘 채 띄우지 못해, 셸이 Job 에 들어가기 전에 띄운 자식은 Job 밖에 남을 수 있다(띄운 직후라 틈은 짧다). Job 핸들을 닫아도
-//! 안의 프로세스는 끝내지 않는다(`assign_keeping`) — 끝내기 없이 버려진 프로세스의 지금 동작을 바꾸지 않는다.
+//! Windows 는 실행([`Kind::Run`])의 프로그램만 띄운 직후 Job Object(`pw_spawn::job::Job`)에 넣고, 끝내기는 그 Job 을 끝내고 빌
+//! 때까지(`pw_spawn::job::WAIT_LIMIT` 까지) 기다린 뒤에 [`Pty::ended`] 를 알린다 — 프로그램이 띄운 것이 다 끝나 파일을 놓은
+//! 뒤다(19-v1-plan 「병합 뒤 남은 것」). portable-pty 는 프로그램을 멈춘 채 띄우지 못해, Job 에 들어가기 전에 띄운 자식은 Job 밖에
+//! 남을 수 있다(띄운 직후라 틈은 짧다). Job 핸들을 닫아도 안의 프로세스는 끝내지 않는다(`assign_keeping`) — 끝내기 없이 버려진
+//! 프로세스의 지금 동작을 바꾸지 않는다. 사람의 터미널([`Kind::Terminal`])은 Job 에 넣지 않고 셸만 죽인다(ConPTY 를 닫으면 콘솔에
+//! 붙은 프로세스도 끝난다) — Windows 의 Job 은 자식이 벗어날 수 없어, 넣으면 그 터미널에서 띄운 GUI 앱(`code .`, `start notepad`)이
+//! 터미널을 닫을 때 함께 끝난다(v1-tail 리뷰 F1, 03-architecture 「터미널」).
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -126,6 +129,15 @@ pub struct PtyExit {
     pub signal: Option<String>,
 }
 
+/// 무엇을 띄우나 — Windows 에서 끝내기가 닿는 범위를 가른다(머리 주석). 유닉스는 끝내는 방법([`Ending`])이 가른다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// 사람의 터미널(`terminal.create`): Windows 는 셸만 끝낸다 — 거기서 띄운 GUI 앱은 남는다.
+    Terminal,
+    /// 실행(`run.*`): Windows 는 Job 째 끝내고 빌 때까지 기다린다.
+    Run,
+}
+
 /// 띄울 것.
 #[derive(Debug, Clone)]
 pub struct Spec {
@@ -135,6 +147,7 @@ pub struct Spec {
     pub env: Vec<(OsString, OsString)>,
     pub cols: u16,
     pub rows: u16,
+    pub kind: Kind,
 }
 
 /// 쓰기 스레드의 입력 큐 칸 — `Pty` 와 (Windows) 읽기 스레드가 함께 본다. 끝내면 비운다.
@@ -160,7 +173,8 @@ pub struct Pty {
     terminated: AtomicBool,
     /// 끝내기([`Self::end`])가 다 끝났다 — 세션의 프로세스가 모두 끝났거나 SIGKILL 을 보냈다.
     ended: watch::Sender<bool>,
-    /// 셸을 넣은 Job(머리 주석). 넣지 못했으면 `None` — 끝내기는 셸만 죽인다.
+    kind: Kind,
+    /// 실행의 프로그램을 넣은 Job(머리 주석). 터미널이거나 넣지 못했으면 `None` — 끝내기는 셸만 죽인다.
     #[cfg(windows)]
     job: Option<Arc<pw_spawn::job::Job>>,
 }
@@ -168,15 +182,19 @@ pub struct Pty {
 impl Pty {
     pub fn spawn(spec: &Spec) -> Result<Self, String> {
         let (master, mut child) = open_and_start(spec)?;
+        #[cfg(all(test, unix))]
+        hooks::spawned(&spec.cwd, spec.kind);
         let pid = child.process_id();
         #[cfg(windows)]
-        let job = child.as_raw_handle().and_then(|process| {
-            match pw_spawn::job::Job::assign_keeping(process) {
-                Ok(job) => Some(Arc::new(job)),
-                Err(e) => {
-                    tracing::warn!(target: "pw_run", %e, "cannot put the shell into a job object; ending it ends the shell only");
-                    None
-                }
+        let job = match spec.kind {
+            Kind::Terminal => None,
+            Kind::Run => child.as_raw_handle(),
+        }
+        .and_then(|process| match pw_spawn::job::Job::assign_keeping(process) {
+            Ok(job) => Some(Arc::new(job)),
+            Err(e) => {
+                tracing::warn!(target: "pw_run", %e, "cannot put the run into a job object; stopping it ends the program only");
+                None
             }
         });
         let killer = child.clone_killer();
@@ -238,6 +256,7 @@ impl Pty {
             exit,
             terminated: AtomicBool::new(false),
             ended: watch::channel(false).0,
+            kind: spec.kind,
             #[cfg(windows)]
             job,
         };
@@ -250,6 +269,11 @@ impl Pty {
 
     pub fn pid(&self) -> Option<u32> {
         self.pid
+    }
+
+    /// 띄운 것이 터미널인가 실행인가([`Spec::kind`]).
+    pub fn kind(&self) -> Kind {
+        self.kind
     }
 
     /// 입력을 큐에 넣는다. 부른 순서대로 쓰인다. 끝난 터미널이면 `false`.
@@ -398,17 +422,37 @@ impl Pty {
         } else {
             input
         };
-        // Windows: Job 을 끝내고 빌 때까지 기다린 뒤에 끝났다고 알린다(머리 주석) — 기다리는 것은 떼어 낸 스레드다.
+        // Windows(실행): Job 을 끝내고 빌 때까지 기다린 뒤에 끝났다고 알린다(머리 주석) — 기다리는 것은 떼어 낸 스레드다. 셸도 따로
+        // 죽인다: `TerminateJobObject` 의 실패는 무시되므로(`pw_spawn::job::Job::terminate`) 그것에만 맡기면 셸이 살아남을 수 있다
+        // — Job 이 없는 길과 같이 셸만은 늘 끝낸다(v1-tail 리뷰 R2).
         #[cfg(windows)]
         let input = if let Some(job) = self.job.clone() {
             let input = Arc::new(Mutex::new(input));
             let held = Arc::clone(&input);
             let ended = self.ended.clone();
+            let mut killer = lock(&self.killer).clone_killer();
+            #[cfg(test)]
+            let pid = self.pid;
             let spawned = thread("pty-terminate", move || {
-                job.terminate_and_wait_blocking(
-                    "the terminal's processes",
-                    pw_spawn::job::WAIT_LIMIT,
-                );
+                job.terminate();
+                let _ = killer.kill();
+                #[cfg(test)]
+                let (limit, waited) = match hooks::take_settle(pid) {
+                    Some(hook) => {
+                        (hook.after_terminate)(&job);
+                        (hook.limit, Some(hook.waited))
+                    }
+                    None => (pw_spawn::job::WAIT_LIMIT, None),
+                };
+                #[cfg(not(test))]
+                let limit = pw_spawn::job::WAIT_LIMIT;
+                let emptied = job.wait_until_empty_blocking("the run's processes", limit);
+                #[cfg(test)]
+                if let Some(waited) = waited {
+                    waited(&emptied);
+                }
+                #[cfg(not(test))]
+                drop(emptied);
                 drop(lock(&held).take());
                 ended.send_replace(true);
             });
@@ -775,6 +819,74 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// 시험의 갈고리. 띄운 PTY 의 [`Kind`] 를 작업 폴더로 찾는다 — 실행의 호출 자리가 [`Kind::Run`] 을 넘기는지 본다(실행의 PTY 는
+/// 시험에서 꺼낼 길이 없다. 그 시험이 유닉스에서만 돈다).
+#[cfg(test)]
+pub(crate) mod hooks {
+    #[cfg(unix)]
+    use std::path::{Path, PathBuf};
+    use std::sync::{Mutex, PoisonError};
+
+    #[cfg(unix)]
+    use super::Kind;
+
+    #[cfg(unix)]
+    static SPAWNED: Mutex<Vec<(PathBuf, Kind)>> = Mutex::new(Vec::new());
+
+    #[cfg(unix)]
+    pub(super) fn spawned(cwd: &Path, kind: Kind) {
+        SPAWNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((cwd.to_path_buf(), kind));
+    }
+
+    /// `cwd` 에서 띄운 PTY 의 종류(띄운 차례).
+    #[cfg(unix)]
+    pub(crate) fn kinds_spawned_in(cwd: &Path) -> Vec<Kind> {
+        SPAWNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|(path, _)| path == cwd)
+            .map(|(_, kind)| *kind)
+            .collect()
+    }
+
+    /// Windows 의 실행 끝내기가 끝낸 Job 을 기다리는지 결정적으로 보는 갈고리(v1-tail 리뷰 F2 — `pw_git::cli::hooks` 와 같은 꼴).
+    /// 끝내기 뒤에 Job 에 넣은 프로세스는 그 끝내기에 죽지 않으므로 기다림은 반드시 상한까지 가고 `Left` 를 낸다 — 기다리지 않으면
+    /// `waited` 가 불리지 않는다.
+    #[cfg(windows)]
+    pub(crate) struct Settle {
+        /// 끝내기 뒤, 기다리기 전.
+        pub(crate) after_terminate: Box<dyn FnOnce(&pw_spawn::job::Job) + Send>,
+        /// 기다리는 상한(제품은 `WAIT_LIMIT`).
+        pub(crate) limit: std::time::Duration,
+        /// 기다린 결과.
+        pub(crate) waited: Box<dyn FnOnce(&pw_spawn::job::Emptied) + Send>,
+    }
+
+    #[cfg(windows)]
+    static SETTLES: Mutex<Vec<(u32, Settle)>> = Mutex::new(Vec::new());
+
+    /// 셸 pid 가 `pid` 인 PTY 의 다음 끝내기에 끼어든다.
+    #[cfg(windows)]
+    pub(crate) fn on_settle(pid: u32, settle: Settle) {
+        SETTLES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((pid, settle));
+    }
+
+    #[cfg(windows)]
+    pub(super) fn take_settle(pid: Option<u32>) -> Option<Settle> {
+        let pid = pid?;
+        let mut all = SETTLES.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = all.iter().position(|(p, _)| *p == pid)?;
+        Some(all.remove(at).1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -920,6 +1032,7 @@ mod tests {
             env: std::env::vars_os().collect(),
             cols: 80,
             rows: 24,
+            kind: Kind::Terminal,
         })
         .unwrap();
         // 끝나기를 기다리기 전에 출력을 읽는다. ConPTY 의 시작 질의(`ESC[6n`)는 PTY 가 답하고 출력에서 뺀다([`StartupQuery`]) —
@@ -944,6 +1057,87 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(code, Some(0));
+    }
+
+    /// v1-tail 리뷰 F1: Windows 는 실행만 Job 에 넣는다 — 사람의 터미널은 넣지 않아, 닫아도 거기서 띄운 GUI 앱(`code .`, `start
+    /// notepad`)이 남는다(머리 주석).
+    #[cfg(windows)]
+    #[test]
+    fn only_a_run_is_put_into_a_job() {
+        let spawn = |kind| {
+            Pty::spawn(&Spec {
+                argv: vec![
+                    "cmd.exe".into(),
+                    "/d".into(),
+                    "/c".into(),
+                    "ping -n 30 127.0.0.1 >nul".into(),
+                ],
+                cwd: std::env::temp_dir(),
+                env: std::env::vars_os().collect(),
+                cols: 80,
+                rows: 24,
+                kind,
+            })
+            .unwrap()
+        };
+        let terminal = spawn(Kind::Terminal);
+        let run = spawn(Kind::Run);
+        assert!(terminal.job.is_none(), "a terminal's shell went into a job");
+        assert!(run.job.is_some(), "a run's program did not go into a job");
+    }
+
+    /// v1-tail 리뷰 F2: 실행의 끝내기는 끝낸 Job 이 빌 때까지 기다린 뒤에야 [`Pty::ended`] 를 알린다 — 결정적으로 본다. 끝내기
+    /// 뒤에 Job 에 붙잡는 프로세스(ping)를 넣어(`hooks::on_settle`) 기다림이 반드시 상한까지 가게 하고, 그 결과(`Left`)가 끝났다는
+    /// 알림보다 먼저 왔는지 본다. 기다리지 않으면 결과가 오지 않는다.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ending_a_run_waits_for_what_is_still_in_its_job() {
+        use std::os::windows::io::{AsRawHandle, RawHandle};
+
+        let pty = Pty::spawn(&Spec {
+            argv: vec![
+                "cmd.exe".into(),
+                "/d".into(),
+                "/c".into(),
+                "ping -n 600 127.0.0.1 >nul".into(),
+            ],
+            cwd: std::env::temp_dir(),
+            env: std::env::vars_os().collect(),
+            cols: 80,
+            rows: 24,
+            kind: Kind::Run,
+        })
+        .unwrap();
+        assert!(pty.job.is_some(), "the run did not go into a job");
+        let mut holder = std::process::Command::new("ping")
+            .args(["-n", "600", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        // `RawHandle` 은 `Send` 가 아니다 — 수로 넘긴다. 핸들은 `holder` 가 끝까지 쥔다.
+        let handle = holder.as_raw_handle() as usize;
+        let (tx, waited) = mpsc::channel();
+        hooks::on_settle(
+            pty.pid().unwrap(),
+            hooks::Settle {
+                after_terminate: Box::new(move |job| job.add(handle as RawHandle).unwrap()),
+                limit: Duration::from_millis(500),
+                waited: Box::new(move |emptied| {
+                    let _ = tx.send(matches!(emptied, pw_spawn::job::Emptied::Left(_)));
+                }),
+            },
+        );
+        pty.terminate();
+        tokio::time::timeout(Duration::from_secs(30), pty.ended())
+            .await
+            .unwrap();
+        assert_eq!(
+            waited.try_recv(),
+            Ok(true),
+            "the run ended without waiting for its job"
+        );
+        let _ = holder.kill();
+        let _ = holder.wait();
     }
 
     /// Windows: 끝내기가 다 끝났다([`Pty::ended`])고 알린 그 자리에서 셸이 띄운 프로그램도 끝나 파일을 놓았다(머리 주석 — 19-v1-plan
@@ -974,6 +1168,7 @@ mod tests {
             env: std::env::vars_os().collect(),
             cols: 80,
             rows: 24,
+            kind: Kind::Run,
         })
         .unwrap();
         // 출력을 읽어 버린다 — 읽지 않으면 ConPTY 가 셸의 쓰기를 멈출 수 있다.

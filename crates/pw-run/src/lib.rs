@@ -528,6 +528,7 @@ impl Terminals {
             env,
             cols: params.cols,
             rows: params.rows,
+            kind: pty::Kind::Terminal,
         };
         let pty = Arc::new(Pty::spawn(&spec).map_err(|reason| {
             tracing::warn!(target: "pw_run", ?argv, cwd = %cwd.display(), %reason, "cannot start the terminal");

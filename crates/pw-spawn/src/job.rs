@@ -3,12 +3,18 @@
 //! Windows 는 자식을 Job Object 에 넣어 트리째 끝낸다(`TerminateJobObject`). 그 호출은 끝내기를 시작할 뿐 기다리지 않는다 — 부른 쪽이
 //! 띄운 프로세스 하나(git)를 거둬도 Job 안의 다른 프로세스(`git-remote-https` · `index-pack` · 훅의 자식)는 아직 살아 파일을 쥐고 있을
 //! 수 있다. 그 사이 남은 잠금 파일을 지우거나 같은 저장소에 다음 git 을 띄우면 공유 위반이나 「잠금이 있다」 로 실패한다. 그래서 끝낼
-//! 때는 Job 의 활성 프로세스 수가 0 이 될 때까지 [`WAIT_LIMIT`] 까지 기다린다([`Job::terminate_and_wait`]). 넘으면 경고만 남기고 돌아간다
-//! — 영영 끝나지 않는 프로세스(커널 드라이버에 걸린 I/O 등) 하나가 취소 · 중지를 멈추게 하지 않는다.
+//! 때는 Job 의 활성 프로세스 수가 0 이 될 때까지 [`WAIT_LIMIT`] 까지 기다린다([`Job::terminate`] 뒤 [`Job::wait_until_empty`]). 넘으면
+//! 경고만 남기고 돌아간다 — 영영 끝나지 않는 프로세스(커널 드라이버에 걸린 I/O 등) 하나가 취소 · 중지를 멈추게 하지 않는다.
+//!
+//! 「활성 수가 0」 이 「그 프로세스들이 핸들을 다 놓았다」 를 보장하는지는 문서에 없다 — 커널이 Job 의 활성 수를 줄이는 것과 그
+//! 프로세스의 핸들 표를 닫는 것의 차례가 적혀 있지 않다(v1-tail 리뷰 R1). 프로세스 핸들 자체는 종료가 다 끝나야 신호 상태가 되므로,
+//! 더 단단히 하려면 끝내기 전에 `JobObjectBasicProcessIdList` 로 pid 를 받아 `OpenProcess(SYNCHRONIZE)` 로 열고 그 핸들들을 기다린다.
+//! 지금은 활성 수만 본다 — Windows CI 에서 「기다린 뒤에도 파일을 쥐고 있다」 꼴의 흔들림(pw-git `windows_cancel` · pw-run 의 파일
+//! 지우기 시험)이 나오면 이것을 먼저 의심한다.
 //!
 //! 기다리는 규칙([`until_empty`] · [`until_empty_blocking`])은 모든 플랫폼에서 시험한다. Job 은 Windows 에만 있다.
 //!
-//! 쓰는 곳: pw-git 의 취소(`cli::terminate`), pw-run 의 Windows 끝내기(`Pty::end_known`) — 둘은 기다린다. pw-lsp · pw-dap 의 서버
+//! 쓰는 곳: pw-git 의 취소(`cli::terminate`), pw-run 의 Windows 실행 끝내기(`Pty::end_known`) — 둘은 기다린다. pw-lsp · pw-dap 의 서버
 //! 끝내기는 Job 만 같이 쓰고 기다리지 않는다(유닉스도 SIGKILL 만 보내고 기다리지 않는 동기 함수다).
 
 use std::io;
@@ -170,6 +176,16 @@ mod windows {
             }
         }
 
+        /// `process` 를 이 Job 에 더 넣는다(시험이 끝낸 뒤의 Job 에 붙잡는 프로세스를 넣는다 — 끝내기 뒤에 넣은 것은 그 끝내기에
+        /// 죽지 않는다).
+        pub fn add(&self, process: RawHandle) -> io::Result<()> {
+            // SAFETY: 두 핸들 모두 살아 있다(`process` 는 부른 쪽이 쥐고 있다).
+            if unsafe { AssignProcessToJobObject(self.0, process as HANDLE) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        }
+
         /// 지금 Job 안에서 살아 있는 프로세스 수.
         pub fn active_processes(&self) -> io::Result<u32> {
             // SAFETY: 0 으로 채운 구조체를 커널이 채운다.
@@ -190,17 +206,15 @@ mod windows {
             Ok(info.ActiveProcesses)
         }
 
-        /// 끝내고 Job 이 빌 때까지 `limit` 까지 기다린다. 비지 않았으면 `what` 으로 경고를 남긴다.
-        pub async fn terminate_and_wait(&self, what: &str, limit: Duration) -> Emptied {
-            self.terminate();
+        /// Job 이 빌 때까지 `limit` 까지 기다린다([`Self::terminate`] 뒤에 부른다). 비지 않았으면 `what` 으로 경고를 남긴다.
+        pub async fn wait_until_empty(&self, what: &str, limit: Duration) -> Emptied {
             let emptied = until_empty(|| self.active_processes(), limit).await;
             emptied.warn_unless_empty(what);
             emptied
         }
 
-        /// [`Self::terminate_and_wait`] 의 블로킹 판.
-        pub fn terminate_and_wait_blocking(&self, what: &str, limit: Duration) -> Emptied {
-            self.terminate();
+        /// [`Self::wait_until_empty`] 의 블로킹 판.
+        pub fn wait_until_empty_blocking(&self, what: &str, limit: Duration) -> Emptied {
             let emptied = until_empty_blocking(|| self.active_processes(), limit);
             emptied.warn_unless_empty(what);
             emptied
@@ -318,7 +332,8 @@ mod tests {
             assert!(Instant::now() < deadline, "the children did not start");
             std::thread::sleep(POLL);
         }
-        let emptied = job.terminate_and_wait("test", WAIT_LIMIT).await;
+        job.terminate();
+        let emptied = job.wait_until_empty("test", WAIT_LIMIT).await;
         assert!(matches!(emptied, Emptied::Empty), "{emptied:?}");
         assert_eq!(job.active_processes().unwrap(), 0);
         let _ = child.wait();
