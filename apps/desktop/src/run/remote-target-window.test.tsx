@@ -113,6 +113,8 @@ const fake = vi.hoisted(() => ({
   bundleFails: false,
   /** 머신 → 그 머신 프로젝트의 설정 모드(`project.get` · `run.config.list`). */
   modes: new Map<string, string>(),
+  /** 있으면 `remote.hosts.list` 의 답을 여기에 붙잡아 둔다(부르면 답한다). */
+  heldHosts: undefined as (() => void)[] | undefined,
   /** 답을 기다리는 `git.pull`(머신 · 요청 id · 답하기). */
   pulls: [] as { machine: string; id: number; reply(result: unknown): void }[],
   /** 답을 기다리는 `git.push` · `git.fetch`(V1-01). */
@@ -252,22 +254,30 @@ vi.mock("../tauri-transport", async () => {
                 ],
               },
             ]);
-          case "remote.hosts.list":
-            return reply({
-              hosts: [
-                {
-                  name: "mini",
-                  host: "mini.lan",
-                  user: null,
-                  port: null,
-                  source: "sshConfig",
-                  machine: MINI_ID,
-                  status: { state: "disconnected", byUser: false, error: null },
-                  lastLink: null,
-                },
-              ],
-              warnings: [],
-            });
+          case "remote.hosts.list": {
+            const answer = () =>
+              reply({
+                hosts: [
+                  {
+                    name: "mini",
+                    host: "mini.lan",
+                    user: null,
+                    port: null,
+                    source: "sshConfig",
+                    machine: MINI_ID,
+                    status: { state: "disconnected", byUser: false, error: null },
+                    lastLink: null,
+                  },
+                ],
+                warnings: [],
+              });
+            // 붙잡혀 있으면 시험이 답을 준다(창을 막 연 직후 — 머신 이름을 아직 모른다).
+            if (fake.heldHosts) {
+              fake.heldHosts.push(answer);
+              return;
+            }
+            return answer();
+          }
           case "remote.connect": {
             const streamId = next++;
             const link = { streamId, send: (data: object) => chunk(streamId, data) };
@@ -678,6 +688,7 @@ beforeEach(() => {
   fake.listed = [];
   fake.saved = undefined;
   fake.pulls = [];
+  fake.heldHosts = undefined;
   fake.remoteGits = [];
   fake.miniLeft = false;
   fake.bundleFails = false;
@@ -2226,6 +2237,29 @@ it("names that machine in the push and update dialogs and in their progress and 
   await act(async () => registry().run("git.fetch"));
   await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
   await vi.waitFor(() => expect(toastTitled("mini: 원격을 가져오는 중…")).toBeDefined());
+  await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 원격을 모두 가져왔다"));
+});
+
+// v1-tail 리뷰 R5: 창을 막 연 직후라 머신 이름(`remote.hosts.list`)을 아직 모를 때 누른 fetch 도, 결과 알림은 그사이 읽힌 이름을
+// 단다 — 누른 때의 이름(머신 id)을 굳혀 두지 않는다.
+it("names that machine in a fetch's result even when its name arrived after the click", async () => {
+  fake.heldHosts = [];
+  await mount();
+  await activateMini();
+  await act(async () => registry().run("git.fetch"));
+  await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
+  await vi.waitFor(() => expect(fake.heldHosts!.length).toBeGreaterThan(0));
+  // 누른 때는 이름을 몰라 진행 토스트에는 머신 id 가 붙었다.
+  await vi.waitFor(() => expect(toastTitled(`${MINI}: 원격을 가져오는 중…`)).toBeDefined());
+  await act(async () => {
+    for (const answer of fake.heldHosts!.splice(0)) answer();
+  });
+  fake.heldHosts = undefined;
+  await settle();
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-machine]")?.textContent).toBe("mini"),
+  );
   await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
   await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 원격을 모두 가져왔다"));
 });

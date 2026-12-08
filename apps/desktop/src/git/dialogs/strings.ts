@@ -8,6 +8,19 @@ import { useMemo } from "react";
 
 import { type Translate, translator } from "../../i18n/localization";
 
+/**
+ * 제목 앞에 다는 머신 이름의 최대 글자 수. 공백 없는 긴 별명(ssh 별칭)이나 이름을 아직 못 읽은 머신 id(키 지문)가 제목 ·
+ * 알림 줄을 가로로 넘치게 하지 않는다 — 넘으면 끝을 「…」 로 줄인다(v1-tail 리뷰 R4).
+ */
+export const MACHINE_IN_TITLE = 24;
+
+function shortened(machine: string): string {
+  const chars = [...machine];
+  return chars.length <= MACHINE_IN_TITLE
+    ? machine
+    : `${chars.slice(0, MACHINE_IN_TITLE - 1).join("")}…`;
+}
+
 export function gitDialogStrings(t: Translate) {
   return {
     actions: {
@@ -21,9 +34,12 @@ export function gitDialogStrings(t: Translate) {
       noProject: t("git-dialog-no-project"),
       noRepository: t("git-dialog-no-repository"),
       failed: (what: string) => t("git-dialog-failed", { what }),
-      /** 다른 머신의 체크아웃이면 그 이름을 앞에 단 `text`, 이 컴퓨터(`undefined`)면 `text` 그대로. */
+      /**
+       * 다른 머신의 체크아웃이면 그 이름을 앞에 단 `text`, 이 컴퓨터(`undefined`)면 `text` 그대로. 이름은
+       * `MACHINE_IN_TITLE` 글자까지만 단다(v1-tail 리뷰 R4).
+       */
       onMachine: (machine: string | undefined, text: string) =>
-        machine === undefined ? text : t("git-on-machine", { machine, text }),
+        machine === undefined ? text : t("git-on-machine", { machine: shortened(machine), text }),
     },
     lost: {
       count: (count: number) => t("git-lost-count", { count }),

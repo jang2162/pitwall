@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { bundledTranslator } from "../../i18n/testing";
-import { gitDialogStrings } from "./strings";
+import { gitDialogStrings, MACHINE_IN_TITLE } from "./strings";
 
 // 실기 V1 1회차 O-4 · V1 e2e1-b 리뷰: 화면 시험은 ko 로만 그리므로 새 문장의 en 을 여기서 지킨다.
 it("words a push past the point and a cancelled fetch in both languages", () => {
@@ -23,4 +23,15 @@ it("puts another machine's name in front of a remote git title in both languages
   expect(en.common.onMachine("mini", en.fetch.running)).toBe("mini: Fetching remotes…");
   expect(ko.common.onMachine(undefined, ko.pull.done)).toBe("업데이트했다");
   expect(en.common.onMachine(undefined, en.pull.done)).toBe("Updated");
+});
+
+// v1-tail 리뷰 R4: 공백 없는 긴 별명 · 아직 이름을 못 읽은 머신 id 는 제목을 넘치게 하지 않게 `MACHINE_IN_TITLE` 글자로 줄인다.
+it("shortens a long machine name in front of a remote git title", () => {
+  const ko = gitDialogStrings(bundledTranslator("ko"));
+  const long = "build-server-ap-northeast-2-prod-01";
+  const title = ko.common.onMachine(long, ko.push.title);
+  expect(title).toBe(`${long.slice(0, MACHINE_IN_TITLE - 1)}…: 푸시`);
+  expect([...title.split(":")[0]!]).toHaveLength(MACHINE_IN_TITLE);
+  const exact = "a".repeat(MACHINE_IN_TITLE);
+  expect(ko.common.onMachine(exact, ko.push.title)).toBe(`${exact}: 푸시`);
 });

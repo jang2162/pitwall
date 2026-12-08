@@ -131,8 +131,10 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
         fetch: () => {
           const { client, T, notify, notifyProgress } = live.current;
           if (!client) return;
-          const where = nameOf(live.current.machine);
-          const on = (text: string) => T.common.onMachine(where, text);
+          // 머신은 누른 때의 것을 굳히되 이름은 알릴 때 읽는다 — 창을 막 열어 이름을 아직 모를 때 눌러도 결과 알림은 그사이 읽힌
+          // 이름을 단다(v1-tail 리뷰 R5).
+          const at = live.current.machine;
+          const on = (text: string) => T.common.onMachine(nameOf(at), text);
           const abort = new AbortController();
           const release = hold();
           const running = notifyProgress({
