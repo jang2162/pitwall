@@ -1014,6 +1014,64 @@ async fn a_fetch_cut_off_at_the_limit_leaves_no_lock_behind() {
     );
 }
 
+/// v1-tail 리뷰 R3: 끊은 git 의 잠금을 그 자리에서 지우지 못했으면(Windows 에서 기다림의 상한을 넘어 아직 쥔 프로세스가 있었다)
+/// 다음 명령 앞에서 다시 지운다 — 그러지 않으면 다음 명령에는 「명령 전부터 있던 잠금」 으로 보여 영영 남는다. 지우지 못하는 꼴은
+/// 가짜 git 이 잠금을 만든 폴더를 읽기 전용으로 바꿔 만든다.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_lock_that_could_not_be_removed_is_removed_before_the_next_command() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("repo");
+    std::fs::create_dir_all(dir.join("objects")).unwrap();
+    std::fs::create_dir_all(dir.join("refs")).unwrap();
+    let git = tmp.path().join("fake-git");
+    std::fs::write(
+        &git,
+        "#!/bin/sh\n\
+         if [ -e ../second ]; then exit 0; fi\n\
+         case \" $* \" in *\" ls-remote \"*)\n\
+           printf '0123456789012345678901234567890123456789\\trefs/heads/main\\n'; exit 0;;\n\
+         esac\n\
+         : > refs/held.lock\n\
+         chmod 555 refs\n\
+         head -c 4096 /dev/zero > objects/incoming\n\
+         exec sleep 600\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let repo = repo::Repo::new(
+        dir.clone(),
+        GitSource::Fixed {
+            program: git,
+            env: RuntimeEnv::from_vars([(OsString::from("PATH"), OsString::from("/usr/bin:/bin"))]),
+        },
+        CancellationToken::new(),
+        true,
+    );
+    let error = repo.fetch(1024).await.unwrap_err();
+    assert!(
+        matches!(error, repo::GitError::TooLarge { .. }),
+        "{error:?}"
+    );
+    assert!(
+        dir.join("refs/held.lock").exists(),
+        "the lock was removed though its folder is read-only"
+    );
+    // 쥔 것이 풀렸다. 다음 명령(이제 가짜 git 은 무엇이든 곧바로 끝난다)이 그 앞에서 지운다.
+    std::fs::set_permissions(dir.join("refs"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(tmp.path().join("second"), b"").unwrap();
+    let _ = repo.fetch(1024).await;
+    assert!(
+        !dir.join("refs/held.lock").exists(),
+        "the lock a stopped git left behind is still there"
+    );
+    assert!(
+        !dir.join(repo::STALE_LOCKS).exists(),
+        "the list of locks to remove was left behind"
+    );
+}
+
 /// 굳히기: 사람 전역 git 설정의 훅(`core.hooksPath`)은 이 기기 동기화 저장소의 받기 · 보내기에서 돌지 않는다.
 #[cfg(unix)]
 #[tokio::test]

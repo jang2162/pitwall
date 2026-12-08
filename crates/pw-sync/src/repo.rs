@@ -20,7 +20,9 @@
 //!   못하고, 남은 `shallow.lock` 에 다음 받기가 「Unable to create … File exists」 로 계속 실패했다(CI run 47320373913 — 상한을
 //!   넘어 끊긴 뒤 사람이 저장소를 고쳐도 동기화가 안 됐다). unix 도 SIGTERM 을 [`pw_git::cli::TERM_GRACE`] 안에 끝내지 못해
 //!   SIGKILL 로 끝나면 같다. 취소가 Job 안의 자식까지 끝나기를 기다리게 된 뒤에도(`pw_spawn::job`) 이 치우기는 남는다 — 그 기다림은
-//!   지울 때 잠금을 아무도 쥐고 있지 않게 할 뿐, 신호 없이 끝난 git 이 잠금을 지우게 하지는 않는다.
+//!   지울 때 잠금을 아무도 쥐고 있지 않게 할 뿐, 신호 없이 끝난 git 이 잠금을 지우게 하지는 않는다. 그 자리에서 지우지 못한
+//!   잠금(기다림의 상한을 넘어 아직 쥔 프로세스가 있었다)은 [`STALE_LOCKS`] 에 적어 두고 다음 명령 앞에서 다시 지운다 — 적지 않으면
+//!   다음 명령에는 「명령 전부터 있던 잠금」 으로 보여 영영 남는다(v1-tail 리뷰 R3).
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -119,6 +121,10 @@ pub struct Repo {
 
 /// 기준 커밋을 쥐는 ref(정리에서 남는다).
 pub const BASE_REF: &str = "refs/sync/base";
+
+/// 끊은 git 의 잠금 중 그 자리에서 지우지 못한 것의 목록(저장소 폴더 기준 상대 경로, 한 줄에 하나 — 모듈 문서). 저장소 폴더 안의
+/// 파일이다(이름이 `.lock` 으로 끝나지 않아 잠금으로 세지 않는다). 앱을 다시 띄워도 이어진다.
+pub const STALE_LOCKS: &str = "pitwall-stale-locks";
 
 impl Repo {
     pub fn new(dir: PathBuf, git: GitSource, cancel: CancellationToken, allow_local: bool) -> Self {
@@ -233,22 +239,69 @@ impl Repo {
         command: GitCommand,
         cancel: &CancellationToken,
     ) -> Result<Output, pw_git::cli::RunError> {
+        // 앞서 끊은 git 의 잠금 중 그때 지우지 못한 것. 동기화는 한 번에 하나만 돌고 그 git 은 거둬졌으니 지금 이 저장소에 도는
+        // 우리 git 은 없다 — 남은 자식이 끝났으면 이제 지워진다.
+        self.remove_stale_locks();
         let before = lock_files(&self.dir);
         let result = command.output(cancel).await;
         if matches!(result, Err(pw_git::cli::RunError::Cancelled)) {
-            for lock in lock_files(&self.dir).difference(&before) {
-                match std::fs::remove_file(lock) {
-                    Ok(()) => {
-                        tracing::info!(target: "pw_sync", lock = %lock.display(), "removed the lock a stopped git left behind");
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(e) => {
-                        tracing::warn!(target: "pw_sync", lock = %lock.display(), %e, "cannot remove the lock a stopped git left behind");
-                    }
-                }
+            let left: Vec<PathBuf> = lock_files(&self.dir)
+                .difference(&before)
+                .filter(|lock| !remove_lock(lock))
+                .cloned()
+                .collect();
+            if !left.is_empty() {
+                self.record_stale_locks(&left);
             }
         }
         result
+    }
+
+    /// [`STALE_LOCKS`] 의 잠금을 다시 지운다. 또 지우지 못한 것만 남긴다.
+    fn remove_stale_locks(&self) {
+        let record = self.dir.join(STALE_LOCKS);
+        let Ok(text) = std::fs::read_to_string(&record) else {
+            return;
+        };
+        let left: Vec<&str> = text
+            .lines()
+            .filter(|line| {
+                // 저장소 폴더 안의 잠금만 — 목록이 다른 것을 가리키면 지우지 않고 버린다.
+                let path = Path::new(line);
+                let inside = path.is_relative()
+                    && path
+                        .components()
+                        .all(|c| matches!(c, std::path::Component::Normal(_)))
+                    && line.ends_with(".lock");
+                inside && !remove_lock(&self.dir.join(path))
+            })
+            .collect();
+        let written = if left.is_empty() {
+            std::fs::remove_file(&record)
+        } else {
+            std::fs::write(&record, left.join("\n") + "\n")
+        };
+        if let Err(e) = written {
+            tracing::warn!(target: "pw_sync", record = %record.display(), %e, "cannot update the list of locks a stopped git left behind");
+        }
+    }
+
+    /// 지우지 못한 잠금을 [`STALE_LOCKS`] 에 더한다.
+    fn record_stale_locks(&self, locks: &[PathBuf]) {
+        let record = self.dir.join(STALE_LOCKS);
+        let mut lines: BTreeSet<String> = std::fs::read_to_string(&record)
+            .map(|text| text.lines().map(str::to_owned).collect())
+            .unwrap_or_default();
+        lines.extend(
+            locks
+                .iter()
+                .filter_map(|lock| lock.strip_prefix(&self.dir).ok())
+                .filter_map(|lock| lock.to_str().map(|l| l.replace('\\', "/"))),
+        );
+        let text: String = lines.into_iter().map(|l| l + "\n").collect();
+        if let Err(e) = std::fs::write(&record, text) {
+            tracing::warn!(target: "pw_sync", record = %record.display(), %e, "cannot note the locks a stopped git left behind; they stay until removed by hand");
+        }
     }
 
     /// `args` 를 돌려 끝난 출력. 실패(0 이 아닌 코드)도 출력으로 돌려준다.
@@ -836,6 +889,21 @@ pub fn check_url(url: &str, allow_local: bool) -> Result<(), &'static str> {
         }
     }
     Err("the repository address must be an https://, ssh:// or user@host:path address")
+}
+
+/// 끊은 git 이 남긴 잠금 하나를 지운다. 이미 없으면 지운 것으로 본다. 지우지 못하면 경고를 남기고 `false`.
+fn remove_lock(lock: &Path) -> bool {
+    match std::fs::remove_file(lock) {
+        Ok(()) => {
+            tracing::info!(target: "pw_sync", lock = %lock.display(), "removed the lock a stopped git left behind");
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        Err(e) => {
+            tracing::warn!(target: "pw_sync", lock = %lock.display(), %e, "cannot remove the lock a stopped git left behind; trying again before the next git command");
+            false
+        }
+    }
 }
 
 /// 폴더 아래의 git 잠금 파일(`*.lock`, 하위 폴더 포함). 읽지 못하는 것은 건너뛴다.
