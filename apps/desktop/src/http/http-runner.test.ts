@@ -351,6 +351,10 @@ describe("the response pane (V1 field check 2 F-7 · O-11)", () => {
     expect(rule(".pw-http-panel")).toContain("var(--pw-ui-foreground)");
     expect(rule(".pw-http-tab[aria-selected=true]")).toContain("var(--pw-ui-activeBackground)");
     expect(rule(".pw-http-tabs")).toMatch(/gap:\s*2px/);
+    // 경고 · 오류는 강조색이 아니라 진단 토큰(리뷰 R-9).
+    expect(css).toMatch(/pw-http-warning[^{}]*\{[^}]*var\(--pw-diagnostic-warning\)/);
+    expect(css).toMatch(/pw-http-error\s*\{[^}]*var\(--pw-diagnostic-error\)/);
+    expect(css).not.toMatch(/pw-http-(warning|error)[^{}]*\{[^}]*--pw-ui-accent/);
   });
 
   // V1 실기 2회차 O-11: 응답 칸이 응답 크기만큼 자라 편집기를 7줄로 줄였다. 높이는 편집기의 몫(기본 35%)이고 위 경계를 끌어
@@ -417,10 +421,12 @@ describe("the response pane (V1 field check 2 F-7 · O-11)", () => {
       snapshots.push(effect);
       return effect;
     });
+    const restored = (n: number) => dispatched.filter((e) => e === snapshots[n]).length;
     await httpPanelOf(view)!.send(4);
-    // 보내기 전에 한 번 찍은 스냅숏을, 보내는 중 패널을 그린 뒤 한 번 · 응답을 그린 뒤 한 번 되돌린다.
-    expect(snapshots).toHaveLength(1);
-    expect(dispatched.filter((e) => e === snapshots[0])).toHaveLength(2);
+    // 보내는 중 패널을 그린 뒤 · 응답을 그린 뒤 각각 그 직전 자리로 되돌린다 — 응답 때는 새로 찍는다(리뷰 R-8: 기다리는 동안 옮긴
+    // 스크롤을 보내기 전 자리로 되돌리지 않게).
+    expect(snapshots).toHaveLength(2);
+    expect([restored(0), restored(1)]).toEqual([1, 1]);
 
     // 환경을 고른 뒤에도(누를 때 찍고 고른 뒤 되돌린다).
     await settle();
@@ -428,13 +434,22 @@ describe("the response pane (V1 field check 2 F-7 · O-11)", () => {
     env.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     env.value = env.options[env.options.length - 1]!.value;
     env.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(snapshots).toHaveLength(2);
-    expect(dispatched.filter((e) => e === snapshots[1])).toHaveLength(1);
+    expect(restored(2)).toBe(1);
+    // 고르지 않고 띠를 떠나면 그 자리는 버린다 — 뒤에 키보드로 고르면 낡은 자리로 되돌리지 않는다(리뷰 R-8).
+    env.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    const before = snapshots.length;
+    env.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    env.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    const stale = snapshots.length - 1;
+    expect(stale).toBe(before);
+    env.selectedIndex = 0;
+    env.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(restored(stale)).toBe(0);
 
     // 본문 · 머리 탭을 바꾼 뒤에도.
+    const tabSnapshot = snapshots.length;
     view.dom.querySelector<HTMLElement>('[data-http-tab="headers"]')!.click();
-    expect(snapshots).toHaveLength(3);
-    expect(dispatched.filter((e) => e === snapshots[2])).toHaveLength(1);
+    expect(restored(tabSnapshot)).toBe(1);
   });
 });
 

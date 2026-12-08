@@ -226,12 +226,17 @@ class HttpPanel implements Panel {
     this.skipped = el("div", { "data-http-skipped-links": "", class: "pw-http-warning" });
     this.skipped.hidden = true;
     bar.append(envLabel, insecureLabel, this.hint);
-    // 환경 · TLS 를 고르는 동안에도 편집기 스크롤을 고르기 전 자리에 둔다(V1 실기 2회차 O-11). 누르는 순간 찍고, 고른 뒤 되돌린다.
+    // 환경 · TLS 를 고르는 동안에도 편집기 스크롤을 고르기 전 자리에 둔다(V1 실기 2회차 O-11). 누르거나 키보드로 들어오는 순간
+    // 찍고, 고른 뒤 되돌린다. 고르지 않고 띠를 떠나면 버린다 — 낡은 자리로 되돌리지 않게(리뷰 R-8). 고른 뒤에는 지금 자리를 다시
+    // 찍어 이어서 고르는 것(키보드)도 지킨다.
     let restoreAfterPick: (() => void) | undefined;
-    bar.addEventListener("pointerdown", () => (restoreAfterPick = this.holdScroll()), true);
+    const hold = () => (restoreAfterPick = this.holdScroll());
+    bar.addEventListener("pointerdown", hold, true);
+    bar.addEventListener("focusin", hold);
+    bar.addEventListener("focusout", () => (restoreAfterPick = undefined));
     bar.addEventListener("change", () => {
       restoreAfterPick?.();
-      restoreAfterPick = undefined;
+      restoreAfterPick = this.holdScroll();
     });
     this.result = el("div", { class: "pw-http-result", "data-http-result": "", role: "status" });
     inner.append(bar, this.skipped, this.result);
@@ -344,11 +349,10 @@ class HttpPanel implements Panel {
   /** ▶ 을 눌렀다 — 그 줄의 블록 하나를 보낸다. 늦게 온 앞 응답은 버린다. */
   async send(line: number): Promise<void> {
     const seq = ++this.seq;
-    // 보내는 동안 · 응답을 그린 뒤 편집기 스크롤을 보내기 전 자리에 둔다(V1 실기 2회차 O-11 — 맨 위로 돌아갔다).
-    const restore = this.holdScroll();
+    // 패널을 다시 그릴 때마다 편집기 스크롤을 그리기 전 자리에 둔다(V1 실기 2회차 O-11 — 맨 위로 돌아갔다). 응답 때는 그때 자리를
+    // 새로 찍는다 — 기다리는 동안 사람이 옮긴 스크롤을 보내기 전 자리로 되돌리지 않게(리뷰 R-8).
     this.shown = { kind: "sending" };
-    this.render();
-    restore();
+    this.renderKeepingScroll();
     try {
       const response = await this.host.send(this.request(line));
       if (seq !== this.seq || this.destroyed) return;
@@ -357,6 +361,11 @@ class HttpPanel implements Panel {
       if (seq !== this.seq || this.destroyed) return;
       this.shown = { kind: "failed", message: e instanceof Error ? e.message : String(e) };
     }
+    this.renderKeepingScroll();
+  }
+
+  private renderKeepingScroll() {
+    const restore = this.holdScroll();
     this.render();
     restore();
   }
@@ -441,10 +450,8 @@ class HttpPanel implements Panel {
       );
       b.setAttribute("aria-selected", String(this.tab === id));
       b.addEventListener("click", () => {
-        const restore = this.holdScroll();
         this.tab = id;
-        this.render();
-        restore();
+        this.renderKeepingScroll();
       });
       tabs.append(b);
     }
@@ -521,7 +528,15 @@ const theme = EditorView.baseTheme({
     borderRadius: "2px",
   },
   ".pw-http-muted, .pw-http-hint": { color: "var(--pw-ui-mutedForeground)" },
-  ".pw-http-warning, .pw-http-error": { fontWeight: "600", color: "var(--pw-ui-accent)" },
+  // 경고 · 오류는 진단 토큰 색의 왼쪽 막대로 가른다(리뷰 R-9 — 강조색이 아니라). 진단 토큰은 그래픽 대비(3:1)만 보장하므로 글자는
+  // 전경색 그대로 둔다(lsp/outside-sources.tsx 의 경고 표지와 같은 꼴).
+  ".pw-http-warning, .pw-http-error": {
+    fontWeight: "600",
+    color: "var(--pw-ui-foreground)",
+    paddingLeft: "6px",
+    borderLeft: "2px solid var(--pw-diagnostic-warning)",
+  },
+  ".pw-http-error": { borderLeftColor: "var(--pw-diagnostic-error)" },
   ".pw-http-status": { fontWeight: "600", margin: "2px 0" },
   ".pw-http-body": { whiteSpace: "pre-wrap", margin: "4px 0", fontFamily: "inherit" },
   // 본문 · 머리 탭: DB 콘솔의 결과 탭과 같은 꼴(고른 탭은 바탕색, 탭 사이 틈 — 「본문머리」 로 붙어 보이지 않게).
