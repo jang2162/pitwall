@@ -466,6 +466,25 @@ it("shows in the shared tab that the personal file wins a key, writes the shared
   ).toBe(false);
 });
 
+// 리뷰 R-4: 이긴 쪽(개인)이 비밀이면 그 값도, 고른 자리(공유)의 값도 그리지 않는다 — Host 가 값을 실어 보냈어도.
+it("draws neither the winning secret value nor the shared value under it", async () => {
+  host.keys.push(key("other.token", { kind: "text" }, "project"));
+  const secret = { key: "other.token", value: "winning-secret", layer: "personal", redacted: true };
+  host.values.p1!.entries.push(secret as ConfigValues["entries"][number]);
+  host.values.p1!.layers = [
+    { layer: "shared", entries: [entry("other.token", "shared-plain", "shared")] },
+    { layer: "personal", entries: [secret as ConfigValues["entries"][number]] },
+  ];
+  await mount();
+  await openProjectTab();
+  const r = row("other.token")!;
+  expect(r.querySelector("[data-overridden=personal]")).toBeTruthy();
+  expect(r.textContent).not.toContain("winning-secret");
+  expect(r.textContent).not.toContain("shared-plain");
+  expect(r.querySelector<HTMLInputElement>("input")!.type).toBe("password");
+  expect(r.querySelector<HTMLInputElement>("input")!.value).toBe("");
+});
+
 it("words the personal-wins note in both languages", async () => {
   const ko = settingsStrings(bundledTranslator("ko")).keys;
   const en = settingsStrings(bundledTranslator("en")).keys;

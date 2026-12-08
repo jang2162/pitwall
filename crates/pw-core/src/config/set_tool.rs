@@ -31,6 +31,7 @@ use super::AppPaths;
 use super::keys::{self, ConfigScope, KeyRefusal, SettingKey};
 use super::set::{Reload, Target, locate, refusal};
 use super::tool::{SettingLayer, entries, read_layers};
+use super::values::hidden;
 use super::write::{self, PlannedEdit, WriteError};
 use crate::registry::Registry;
 use crate::registry::plan::{PlanChange, PlanRules, Planned, Remember, ToolPlan};
@@ -293,19 +294,33 @@ fn plan_error(file: &std::path::Path, e: WriteError) -> RpcError {
     ))
 }
 
-/// 그 프로젝트(메인 체크아웃)에서 `key` 에 지금 쓰이는 값과 그 레이어 — `settings_get` 과 같은 병합 · 가리기. 키가 표(잎이 여럿)이거나
-/// 어느 레이어에도 없거나 읽지 못하면 `None`(계획은 기본값으로 보인다 — 읽기 실패로 계획을 막지 않는다).
+/// 그 프로젝트(메인 체크아웃)에서 `key` 에 지금 쓰이는 값과 그 레이어 — 설정 창의 `config.values` 와 같은 병합 · 가리기(이름이
+/// 비밀인 키 · 표가 `secret` 으로 적은 키는 값 없이 — [`super::values::hidden`]). 키가 표(그 아래 잎)이거나 어느 레이어에도 없거나
+/// 읽지 못하면 `None`(계획은 기본값으로 보인다 — 읽기 실패로 계획을 막지 않는다).
 fn in_effect(
     paths: &AppPaths,
     project: &crate::registry::Project,
     key: &str,
-) -> Option<(Value, SettingLayer)> {
+) -> Option<(InEffect, SettingLayer)> {
     let (layers, _) = read_layers(paths, Some((project, project.root()))).ok()?;
-    let found = entries(&layers, Some(key));
+    let found = hidden(entries(&layers, Some(key)));
     match found.as_slice() {
-        [entry] if entry.key == key => Some((entry.value.clone(), entry.layer)),
+        [entry] if entry.key == key => {
+            let value = if entry.redacted {
+                InEffect::Hidden
+            } else {
+                InEffect::Value(entry.value.clone())
+            };
+            Some((value, entry.layer))
+        }
         _ => None,
     }
+}
+
+/// 지금 쓰이는 값. 비밀이면 값 없이.
+enum InEffect {
+    Value(Value),
+    Hidden,
 }
 
 /// 레이어의 사람 이름(계획의 글).
@@ -325,7 +340,7 @@ fn plan_view(
     edit: &PlannedEdit,
     layer: SettingsSetLayer,
     params: &SettingsSetToolParams,
-    in_effect: impl FnOnce() -> Option<(Value, SettingLayer)>,
+    in_effect: impl FnOnce() -> Option<(InEffect, SettingLayer)>,
 ) -> ToolPlan {
     let segments = keys::parse_key(&params.key).unwrap_or_default();
     let path: Vec<&str> = segments.iter().map(String::as_str).collect();
@@ -337,12 +352,16 @@ fn plan_view(
     let before = match write::value_text(edit.before.as_deref(), &path) {
         Some(text) => text,
         None => match in_effect() {
-            Some((value, from)) => {
+            Some((InEffect::Value(value), from)) => {
                 format!(
                     "(not set here; in effect {value} from {})",
                     layer_name(from)
                 )
             }
+            Some((InEffect::Hidden, from)) => format!(
+                "(not set here; a hidden value in effect from {})",
+                layer_name(from)
+            ),
             None => unset(),
         },
     };

@@ -30,6 +30,10 @@ const host = vi.hoisted(() => ({
   storage: "ok" as "ok" | "memory",
   /** 참이면 `project.setTrust` 를 저장하되 답하지 않는다(답하지 않는 연결 — V1 실기 2회차 F-1). */
   setHangs: false,
+  /** 받은 `project.setTrust` 요청의 id(차례대로). */
+  setIds: [] as number[],
+  /** 받은 `request.cancel` 의 요청 id(차례대로). */
+  cancels: [] as number[],
   /** 있으면 `project.setTrust` 가 이 오류로 거절한다. */
   setError: undefined as { code: number; message: string; data?: string } | undefined,
   emit: (_topic: string, _payload: unknown) => {},
@@ -142,6 +146,7 @@ vi.mock("../tauri-transport", async () => {
           case "project.setTrust": {
             if (host.setError) return send({ id: m.id, error: host.setError });
             const { trusted } = m.params as { trusted: boolean };
+            host.setIds.push(m.id!);
             host.sets.push(trusted);
             host.trust = trusted;
             if (host.setHangs) return;
@@ -155,6 +160,8 @@ vi.mock("../tauri-transport", async () => {
           }
           case "events.unsubscribe":
             return reply(null);
+          case "request.cancel":
+            return void host.cancels.push((m.params as { id: number }).id);
           default:
             return send({ id: m.id, error: { code: -32601, message: `no ${m.method}` } });
         }
@@ -194,6 +201,8 @@ beforeEach(() => {
   host.sets = [];
   host.setError = undefined;
   host.setHangs = false;
+  host.setIds = [];
+  host.cancels = [];
   host.storage = "ok";
   host.name = "demo";
   host.roots = ["/work/demo"];
@@ -409,9 +418,14 @@ it("stops waiting for a trust save that gets no answer, says why, and reads the 
   expect(host.sets).toEqual([true]);
   expect(button("신뢰")?.disabled).toBe(true);
   expect(button("신뢰하지 않음")?.disabled).toBe(true);
+  const cancelledSets = () => host.cancels.filter((id) => host.setIds.includes(id));
+  expect(cancelledSets()).toEqual([]);
   await act(async () => vi.advanceTimersByTimeAsync(1));
   vi.useRealTimers();
   await settle();
+  // 기다리기를 멈추며 그 요청을 거둔다 — Host 에 `request.cancel` 이 간다(리뷰 R-3).
+  expect(host.setIds).toHaveLength(1);
+  expect(cancelledSets()).toEqual(host.setIds);
   expect(dialog()).toBeNull();
   expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했다");
   expect(document.body.textContent).toContain(

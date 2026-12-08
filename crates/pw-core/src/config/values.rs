@@ -164,7 +164,7 @@ pub fn values(
 
 /// 비밀 값을 걷는다: 이름이 비밀을 가리키거나 값 안에 비밀이 든 값, 표가 `secret` 으로 적은 줄(과 그 아래 잎)은 `value: null` ·
 /// `redacted: true`.
-fn hidden(list: Vec<SettingEntry>) -> Vec<SettingEntry> {
+pub(super) fn hidden(list: Vec<SettingEntry>) -> Vec<SettingEntry> {
     list.into_iter()
         .map(|mut entry| {
             if entry.redacted || table_secret(&entry.key) {

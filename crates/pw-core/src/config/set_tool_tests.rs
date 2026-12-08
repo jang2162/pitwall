@@ -11,6 +11,13 @@ use crate::registry::{ConfigMode, NewProject};
 
 // 표의 시험 키: `sample.count`(전역 · 프로젝트, 에이전트가 씀, 기본 3) · `sample.mine`(프로젝트 개인에만, 에이전트가 씀)은
 // `keys_tests`, `sample.program`(전역 · 프로젝트, 사람만)은 `set_tests` 가 등록한다.
+//
+// `sample.box` 는 잎을 품는 표 키다(리뷰 R-5).
+crate::setting_keys! {
+    keys::SettingKey::new("sample.box", keys::KeyKind::Table, "시험", "test")
+        .scope(keys::KeyScope::Both)
+        .agent_writable(),
+}
 
 struct Fixture {
     _tmp: tempfile::TempDir,
@@ -230,6 +237,26 @@ fn the_plan_shows_the_value_in_effect_when_the_file_has_no_value() {
         text.contains("before: \"(not set here; in effect 9 from the personal project settings)\""),
         "{text}"
     );
+}
+
+/// 표 키(그 아래 잎)는 지금 쓰이는 값을 하나로 보이지 않고 기본값 꼴로 둔다 — 잎이 하나여도, 여럿이어도(리뷰 R-5).
+#[test]
+fn a_table_key_in_effect_falls_back_to_the_default_text() {
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(&f.paths.config).unwrap();
+    for table in ["a = 1\n", "a = 1\nb = 2\n"] {
+        fs::write(
+            f.paths.config.join("settings.toml"),
+            format!("schema = 1\n\n[sample.box]\n{table}"),
+        )
+        .unwrap();
+        let text = text_change(&f.plan(params(Some(&f.id), "sample.box", json!({ "a": 5 }), None)))
+            .to_owned();
+        assert!(
+            text.contains("before: \"(not set here)\""),
+            "{table:?}: {text}"
+        );
+    }
 }
 
 /// `shared` 는 커밋되는 파일이라 계획에 그 표시가 있고, `auto_approve` · 세션 허용을 쓰지 않는다(늘 묻는다).
