@@ -29,8 +29,22 @@ const BUTTON =
 export const TRUST_ACTION = "project.trust";
 export const UNTRUST_ACTION = "project.untrust";
 
+/**
+ * 신뢰 저장(`project.setTrust` 와 그 뒤 다시 읽기)을 기다리는 상한. 넘으면 기다리기를 멈추고 다이얼로그 · 액션을 풀며 까닭을 알린다 —
+ * 답하지 않는 연결(다른 머신의 체크아웃 연결이 서지 않은 채 남은 때)에 두 버튼이 영영 잠기지 않게(V1 실기 2회차 F-1).
+ */
+export const TRUST_SAVE_WAIT_MS = 15_000;
+
+/** 신뢰 저장이 상한 안에 답을 받지 못했다. 저장됐을 수도 있다 — 기다리기를 멈춘 뒤 신뢰를 다시 읽는다. */
+class TrustNoAnswer extends Error {
+  constructor() {
+    super("the host did not answer the trust save in time");
+  }
+}
+
 /** 오류 알림의 본문. 저장소 오류(`STORAGE_UNAVAILABLE`)는 `data` 에 이유가 있다. */
-function errorBody(e: unknown): string {
+function errorBody(e: unknown, strings: ProjectStrings["trust"]): string {
+  if (e instanceof TrustNoAnswer) return strings.noAnswer(TRUST_SAVE_WAIT_MS / 1000);
   if (e instanceof RpcCallError && typeof e.data === "string") return e.data;
   return e instanceof Error ? e.message : String(e);
 }
@@ -64,7 +78,7 @@ export function trustActions(deps: {
         deps
           .setTrust(false)
           .catch((e: unknown) =>
-            deps.notify({ level: "error", title: T.saveFailed, body: errorBody(e) }),
+            deps.notify({ level: "error", title: T.saveFailed, body: errorBody(e, T) }),
           ),
     },
   ];
@@ -174,16 +188,38 @@ function useProjectTrust(projectId: string) {
     writable,
     save: async (value: boolean) => {
       if (!client) throw new Error("not connected to the host");
-      await client
-        .call("project.setTrust", { id: projectId, trusted: value })
-        .catch((e: unknown) => {
-          // 저장소 상태가 바뀌었다(M0-12 와 같이 `project.storage` 를 다시 읽는다) — 항목 · 액션이 따라 바뀐다.
-          if (e instanceof RpcCallError && e.code === ERROR_CODE.STORAGE_UNAVAILABLE)
-            void storage.refetch();
-          throw e;
-        });
-      // 다른 창은 `project.changed`(kind: trust)로 다시 읽는다. 이 창은 기다리지 않고 바로 읽는다.
-      await trust.refetch();
+      // 저장 · 다시 읽기를 합쳐 상한(`TRUST_SAVE_WAIT_MS`)까지만 기다린다. 넘으면 요청을 거두고(`request.cancel`) 신뢰를 다시 읽는다 —
+      // Host 가 이미 저장했으면 상태바가 그 값을 보인다.
+      const abort = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          abort.abort();
+          reject(new TrustNoAnswer());
+        }, TRUST_SAVE_WAIT_MS);
+      });
+      const saving = (async () => {
+        await client
+          .call("project.setTrust", { id: projectId, trusted: value }, { signal: abort.signal })
+          .catch((e: unknown) => {
+            // 저장소 상태가 바뀌었다(M0-12 와 같이 `project.storage` 를 다시 읽는다) — 항목 · 액션이 따라 바뀐다.
+            if (e instanceof RpcCallError && e.code === ERROR_CODE.STORAGE_UNAVAILABLE)
+              void storage.refetch();
+            throw e;
+          });
+        // 다른 창은 `project.changed`(kind: trust)로 다시 읽는다. 이 창은 기다리지 않고 바로 읽는다.
+        await trust.refetch();
+      })();
+      // 상한에 져서 버려진 쪽의 늦은 거절이 처리되지 않은 거절로 남지 않게 한다.
+      saving.catch(() => {});
+      try {
+        await Promise.race([saving, deadline]);
+      } catch (e) {
+        if (e instanceof TrustNoAnswer) void trust.refetch();
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
   const actions = useMemo(
@@ -204,7 +240,7 @@ function useProjectTrust(projectId: string) {
     latest.current
       .save(value)
       .catch((e: unknown) =>
-        notify({ level: "error", title: strings.saveFailed, body: errorBody(e) }),
+        notify({ level: "error", title: strings.saveFailed, body: errorBody(e, strings) }),
       )
       .finally(() => {
         setBusy(false);

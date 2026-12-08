@@ -15,7 +15,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { projectStrings } from "../layout/strings";
-import { trustName } from "./trust";
+import { TRUST_SAVE_WAIT_MS, trustName } from "./trust";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -28,6 +28,8 @@ const host = vi.hoisted(() => ({
   sets: [] as boolean[],
   /** `project.storage` 의 상태. readOnly · memory 면 쓰기 둘이 `STORAGE_UNAVAILABLE` 로 거절된다. */
   storage: "ok" as "ok" | "memory",
+  /** 참이면 `project.setTrust` 를 저장하되 답하지 않는다(답하지 않는 연결 — V1 실기 2회차 F-1). */
+  setHangs: false,
   /** 있으면 `project.setTrust` 가 이 오류로 거절한다. */
   setError: undefined as { code: number; message: string; data?: string } | undefined,
   emit: (_topic: string, _payload: unknown) => {},
@@ -142,6 +144,7 @@ vi.mock("../tauri-transport", async () => {
             const { trusted } = m.params as { trusted: boolean };
             host.sets.push(trusted);
             host.trust = trusted;
+            if (host.setHangs) return;
             reply(state());
             return host.emit("project.changed", { kind: "trust", projectId: "p1" });
           }
@@ -190,6 +193,7 @@ beforeEach(() => {
   host.claims = 0;
   host.sets = [];
   host.setError = undefined;
+  host.setHangs = false;
   host.storage = "ok";
   host.name = "demo";
   host.roots = ["/work/demo"];
@@ -392,6 +396,39 @@ it("untrusts from an action and reports a failed save", async () => {
   expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했다");
   expect(document.body.textContent).toContain("the registry is locked");
   expect(trustStatus()?.textContent).toBe("런타임 환경 미적용(신뢰를 저장할 수 없음)");
+});
+
+// V1 실기 2회차 F-1: 다른 머신이 신뢰를 저장하고도 답이 오지 않으면 두 버튼이 영영 잠겼다. 상한까지만 기다리고, 넘으면 다이얼로그를
+// 풀고 까닭을 알리며 신뢰를 다시 읽는다 — 저장됐으면 상태바가 그 값을 따른다.
+it("stops waiting for a trust save that gets no answer, says why, and reads the trust again", async () => {
+  await mount();
+  host.setHangs = true;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => button("신뢰")!.click());
+  await act(async () => vi.advanceTimersByTimeAsync(TRUST_SAVE_WAIT_MS - 1));
+  expect(host.sets).toEqual([true]);
+  expect(button("신뢰")?.disabled).toBe(true);
+  expect(button("신뢰하지 않음")?.disabled).toBe(true);
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  vi.useRealTimers();
+  await settle();
+  expect(dialog()).toBeNull();
+  expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했다");
+  expect(document.body.textContent).toContain(
+    "15초 동안 답이 없어 기다리기를 멈췄다. 저장됐는지는 상태바의 신뢰 표시로 확인한다",
+  );
+  // Host 는 저장했다 — 다시 읽은 신뢰가 상태바 항목을 걷는다.
+  expect(trustStatus()).toBeNull();
+});
+
+it("words the no-answer reason in both languages", () => {
+  const seconds = TRUST_SAVE_WAIT_MS / 1000;
+  expect(projectStrings(bundledTranslator("ko")).trust.noAnswer(seconds)).toBe(
+    "15초 동안 답이 없어 기다리기를 멈췄다. 저장됐는지는 상태바의 신뢰 표시로 확인한다",
+  );
+  expect(projectStrings(bundledTranslator("en")).trust.noAnswer(seconds)).toBe(
+    "No answer for 15 seconds, so it stopped waiting. Check the trust item in the status bar to see whether it was saved",
+  );
 });
 
 it("neither asks nor offers trust when the registry cannot be saved", async () => {

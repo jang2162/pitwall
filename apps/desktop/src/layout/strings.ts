@@ -418,6 +418,7 @@ export function projectStrings(t: Translate) {
       trustAction: t("action-project-trust"),
       untrustAction: t("action-project-untrust"),
       saveFailed: t("trust-save-failed"),
+      noAnswer: (seconds: number) => t("trust-save-no-answer", { seconds }),
     },
     lastCheckout: {
       machineGone: (machine: string) => t("last-checkout-machine-gone", { machine }),

@@ -488,6 +488,8 @@ trust-dialog-distrust = 신뢰하지 않음
 action-project-trust = 이 프로젝트 신뢰…
 action-project-untrust = 이 프로젝트 신뢰 해제
 trust-save-failed = 프로젝트 신뢰를 저장하지 못했다
+# 신뢰 저장이 시한 안에 답을 받지 못했다(V1 실기 2회차 F-1). 저장됐을 수도 있다 — 상태바가 다시 읽은 값을 보인다.
+trust-save-no-answer = { $seconds }초 동안 답이 없어 기다리기를 멈췄다. 저장됐는지는 상태바의 신뢰 표시로 확인한다
 bundle-changed = 이 프로젝트의 체크아웃 구성이 바뀌었다 — 다시 열어야 이 창이 지금 구성을 따른다
 bundle-changed-reopen = 다시 열기
 bundle-changed-failed = 다시 열지 못했다

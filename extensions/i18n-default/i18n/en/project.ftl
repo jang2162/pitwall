@@ -499,6 +499,8 @@ trust-dialog-distrust = Don't Trust
 action-project-trust = Trust This Project…
 action-project-untrust = Stop Trusting This Project
 trust-save-failed = Could not save the project trust
+# The trust save got no answer in time (V1 field check 2, F-1). It may have been saved — the status bar shows the value read again.
+trust-save-no-answer = No answer for { $seconds } seconds, so it stopped waiting. Check the trust item in the status bar to see whether it was saved
 bundle-changed = This project's checkouts changed — reopen the window to follow them
 bundle-changed-reopen = Reopen
 bundle-changed-failed = Could not reopen the window
