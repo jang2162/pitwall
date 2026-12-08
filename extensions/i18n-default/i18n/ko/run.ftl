@@ -366,3 +366,5 @@ http-binary = 바이너리 본문({ $size })은 보이지 않습니다
 http-handlers-skipped = 응답 처리 스크립트(> …)는 돌리지 않습니다
 http-body = 본문
 http-headers = 머리
+# 응답 칸 위 경계(끌어서 높이를 바꾼다 — 접근성 이름).
+http-panel-resize = 응답 칸 높이

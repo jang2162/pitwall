@@ -8,9 +8,19 @@
 // - TLS 검증 끄기는 패널의 체크 상자뿐이고(파일로는 끌 수 없다), 그 응답마다 경고 줄이 붙는다.
 // - **응답 본문은 글로만 그린다** — `textContent` 만 쓰고 HTML 로 해석하지 않는다(스크립트 · 이미지 · 링크가 돌거나 불리지 않는다).
 //   JSON 이면 들여쓰기만 한다.
+// - **패널 꼴은 다른 아래 칸을 따른다**(V1 실기 2회차 F-7 · O-11): 색은 테마 토큰(`--pw-ui-*`), 본문 · 머리 탭은 DB 콘솔 결과 탭 꼴,
+//   높이는 편집기의 몫(기본 35%, 15 ~ 85%)으로 고정하고 위 경계를 끌어 바꾼다(DB 콘솔 `ConsoleSplit` 과 같은 범위). 응답의 크기에
+//   따라 편집기가 줄었다 늘지 않고, 보낸 뒤에도 편집기 스크롤은 보내기 전 자리에 둔다.
 
 import { type EditorState, type Extension, RangeSet, StateField } from "@codemirror/state";
-import { EditorView, gutter, GutterMarker, type Panel, showPanel } from "@codemirror/view";
+import {
+  EditorView,
+  gutter,
+  GutterMarker,
+  type Panel,
+  showPanel,
+  type ViewUpdate,
+} from "@codemirror/view";
 import type { HttpEnvironments, HttpResolved, HttpResponse } from "@pitwall/rpc-client";
 
 import { agentLine } from "../mcp/agent-text";
@@ -51,6 +61,8 @@ export interface HttpStrings {
   handlersSkipped: string;
   body: string;
   headers: string;
+  /** 응답 칸 위 경계의 접근성 이름(끌어서 높이를 바꾼다). */
+  resize: string;
 }
 
 /** 보낼 것. 경로 · 워크트리는 창 안의 꼴(머신 접두 포함)이다 — 호스트가 그 머신의 꼴로 푼다. */
@@ -164,9 +176,13 @@ export function bodyText(response: HttpResponse): string | undefined {
   return response.body;
 }
 
+/** 응답 칸이 편집기 높이에서 차지하는 몫 — 기본값과 끌 수 있는 범위(DB 콘솔의 결과 칸과 같은 15 ~ 85%). */
+export const PANEL_SHARE = { initial: 0.35, min: 0.15, max: 0.85 } as const;
+
 /** 패널 하나(뷰마다). 상태는 이 객체가 쥔다 — 뷰가 다시 구성돼도 패널이 그대로면 응답이 남는다. */
 class HttpPanel implements Panel {
   readonly dom: HTMLElement;
+  private share: number = PANEL_SHARE.initial;
   private readonly result: HTMLElement;
   private readonly select: HTMLSelectElement;
   private readonly insecure: HTMLInputElement;
@@ -187,6 +203,15 @@ class HttpPanel implements Panel {
     const T = host.strings;
     const machine = host.machine(path, worktree);
     this.dom = el("div", { class: "pw-http-panel", "data-http-panel": "" });
+    const handle = el("div", {
+      class: "pw-http-resize",
+      role: "separator",
+      "aria-orientation": "horizontal",
+      "aria-label": T.resize,
+      "data-http-resize": "",
+    });
+    handle.addEventListener("pointerdown", (e) => this.drag(e));
+    const inner = el("div", { class: "pw-http-inner" });
     const bar = el("div", { class: "pw-http-bar" });
     bar.append(el("span", { "data-http-machine": "" }, T.sendsFrom(machine)));
     const envLabel = el("label", {}, `${T.environment} `);
@@ -201,8 +226,16 @@ class HttpPanel implements Panel {
     this.skipped = el("div", { "data-http-skipped-links": "", class: "pw-http-warning" });
     this.skipped.hidden = true;
     bar.append(envLabel, insecureLabel, this.hint);
+    // 환경 · TLS 를 고르는 동안에도 편집기 스크롤을 고르기 전 자리에 둔다(V1 실기 2회차 O-11). 누르는 순간 찍고, 고른 뒤 되돌린다.
+    let restoreAfterPick: (() => void) | undefined;
+    bar.addEventListener("pointerdown", () => (restoreAfterPick = this.holdScroll()), true);
+    bar.addEventListener("change", () => {
+      restoreAfterPick?.();
+      restoreAfterPick = undefined;
+    });
     this.result = el("div", { class: "pw-http-result", "data-http-result": "", role: "status" });
-    this.dom.append(bar, this.skipped, this.result);
+    inner.append(bar, this.skipped, this.result);
+    this.dom.append(handle, inner);
     this.render();
     controllers.set(view, this);
     void host.environments(path, worktree).then(
@@ -228,6 +261,53 @@ class HttpPanel implements Panel {
       },
       (e: unknown) => console.warn("[http] environments not read", e),
     );
+  }
+
+  mount() {
+    this.fit();
+  }
+
+  update(update: ViewUpdate) {
+    if (update.geometryChanged) this.fit();
+  }
+
+  /** 패널 높이를 편집기 높이의 몫으로 둔다(읽기 · 쓰기는 CodeMirror 의 측정 차례에). */
+  private fit() {
+    this.view.requestMeasure({
+      key: this,
+      read: (view) => view.dom.getBoundingClientRect().height,
+      write: (height) => {
+        if (height > 0) this.dom.style.height = `${Math.round(height * this.share)}px`;
+      },
+    });
+  }
+
+  /** 위 경계를 끌어 몫을 바꾼다. */
+  private drag(e: PointerEvent) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const rect = this.view.dom.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const share = (rect.bottom - ev.clientY) / rect.height;
+      this.share = Math.min(PANEL_SHARE.max, Math.max(PANEL_SHARE.min, share));
+      this.fit();
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  /** 편집기 스크롤을 지금 자리에 붙잡는다 — 돌려준 함수를 부르면 그 자리로 되돌린다(패널을 다시 그린 뒤). */
+  private holdScroll(): () => void {
+    const snapshot = this.view.scrollSnapshot();
+    return () => {
+      if (!this.destroyed) this.view.dispatch({ effects: snapshot });
+    };
   }
 
   private request(line: number): HttpSendRequest {
@@ -264,8 +344,11 @@ class HttpPanel implements Panel {
   /** ▶ 을 눌렀다 — 그 줄의 블록 하나를 보낸다. 늦게 온 앞 응답은 버린다. */
   async send(line: number): Promise<void> {
     const seq = ++this.seq;
+    // 보내는 동안 · 응답을 그린 뒤 편집기 스크롤을 보내기 전 자리에 둔다(V1 실기 2회차 O-11 — 맨 위로 돌아갔다).
+    const restore = this.holdScroll();
     this.shown = { kind: "sending" };
     this.render();
+    restore();
     try {
       const response = await this.host.send(this.request(line));
       if (seq !== this.seq || this.destroyed) return;
@@ -275,6 +358,7 @@ class HttpPanel implements Panel {
       this.shown = { kind: "failed", message: e instanceof Error ? e.message : String(e) };
     }
     this.render();
+    restore();
   }
 
   private render() {
@@ -350,17 +434,23 @@ class HttpPanel implements Panel {
       ["body", T.body],
       ["headers", T.headers],
     ] as const) {
-      const b = el("button", { type: "button", role: "tab", "data-http-tab": id }, label);
+      const b = el(
+        "button",
+        { type: "button", role: "tab", class: "pw-http-tab", "data-http-tab": id },
+        label,
+      );
       b.setAttribute("aria-selected", String(this.tab === id));
       b.addEventListener("click", () => {
+        const restore = this.holdScroll();
         this.tab = id;
         this.render();
+        restore();
       });
       tabs.append(b);
     }
     this.result.append(tabs);
     if (this.tab === "headers") {
-      const table = el("table", { "data-http-headers": "" });
+      const table = el("table", { class: "pw-http-headers", "data-http-headers": "" });
       for (const h of r.headers) {
         const row = el("tr");
         row.append(el("th", {}, h.name), el("td", {}, h.value));
@@ -401,11 +491,65 @@ const theme = EditorView.baseTheme({
     fontSize: "10px",
     padding: "0 2px",
   },
-  ".pw-http-panel": { fontSize: "12px", maxHeight: "45%", overflow: "auto", padding: "2px 8px" },
+  // 색은 테마 토큰만(다크 · 라이트 모두 — 실기 F-7: 다크 테마에서 흰 바탕이었다). CodeMirror 의 패널 틀(`.cm-panels`)도 덮는다.
+  ".cm-panels-bottom:has(> .pw-http-panel)": {
+    backgroundColor: "var(--pw-ui-panelBackground)",
+    color: "var(--pw-ui-foreground)",
+    borderTop: "none",
+  },
+  ".pw-http-panel": {
+    display: "flex",
+    flexDirection: "column",
+    minHeight: "0",
+    fontSize: "12px",
+    backgroundColor: "var(--pw-ui-panelBackground)",
+    color: "var(--pw-ui-foreground)",
+  },
+  ".pw-http-resize": {
+    flex: "none",
+    height: "4px",
+    cursor: "row-resize",
+    borderTop: "1px solid var(--pw-ui-border)",
+    borderBottom: "1px solid var(--pw-ui-border)",
+  },
+  ".pw-http-inner": { flex: "1 1 0", minHeight: "0", overflow: "auto", padding: "4px 8px" },
   ".pw-http-bar": { display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" },
-  ".pw-http-warning": { fontWeight: "600" },
+  ".pw-http-bar select": {
+    backgroundColor: "var(--pw-ui-background)",
+    color: "var(--pw-ui-foreground)",
+    border: "1px solid var(--pw-ui-border)",
+    borderRadius: "2px",
+  },
+  ".pw-http-muted, .pw-http-hint": { color: "var(--pw-ui-mutedForeground)" },
+  ".pw-http-warning, .pw-http-error": { fontWeight: "600", color: "var(--pw-ui-accent)" },
+  ".pw-http-status": { fontWeight: "600", margin: "2px 0" },
   ".pw-http-body": { whiteSpace: "pre-wrap", margin: "4px 0", fontFamily: "inherit" },
-  ".pw-http-tabs button[aria-selected=true]": { fontWeight: "600" },
+  // 본문 · 머리 탭: DB 콘솔의 결과 탭과 같은 꼴(고른 탭은 바탕색, 탭 사이 틈 — 「본문머리」 로 붙어 보이지 않게).
+  ".pw-http-tabs": { display: "flex", gap: "2px", margin: "4px 0" },
+  ".pw-http-tab": {
+    border: "none",
+    borderRadius: "2px",
+    padding: "0 8px",
+    background: "transparent",
+    color: "inherit",
+    font: "inherit",
+    cursor: "pointer",
+  },
+  ".pw-http-tab:hover": { backgroundColor: "var(--pw-ui-hoverBackground)" },
+  ".pw-http-tab[aria-selected=true]": { backgroundColor: "var(--pw-ui-activeBackground)" },
+  ".pw-http-headers": { borderCollapse: "collapse" },
+  ".pw-http-headers th, .pw-http-headers td": {
+    textAlign: "left",
+    verticalAlign: "top",
+    padding: "1px 12px 1px 0",
+    borderBottom: "1px solid var(--pw-ui-border)",
+    wordBreak: "break-all",
+  },
+  ".pw-http-headers th": {
+    fontWeight: "600",
+    whiteSpace: "nowrap",
+    color: "var(--pw-ui-mutedForeground)",
+  },
 });
 
 /** 실행기가 걸린 문서의 ▶ 거터 · 응답 패널. `language` 는 확장의 언어 id. */

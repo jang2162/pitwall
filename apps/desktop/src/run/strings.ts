@@ -259,6 +259,7 @@ export function runStrings(t: Translate) {
       handlersSkipped: t("http-handlers-skipped"),
       body: t("http-body"),
       headers: t("http-headers"),
+      resize: t("http-panel-resize"),
     } satisfies HttpStrings,
     /** 설정 창 「실행」 페이지(M6-07 ③). */
     settings: {

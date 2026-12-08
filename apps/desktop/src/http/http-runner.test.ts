@@ -2,10 +2,10 @@
 // 19-v1-plan V1-26 완료 기준(웹뷰): ▶ 이 그 블록 하나만 보낸다(그 줄 · 에디터 글을 넘긴다 — 블록 고르기는 Host 시험이 본다),
 // 원격 체크아웃이면 그 머신 연결로, 보내는 머신이 보인다, 응답 본문은 HTML 로 그리지 않는다, TLS 검증 끄기는 응답마다 경고한다.
 
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { HttpEnvironments, HttpResponse, RpcClient } from "@pitwall/rpc-client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { qualify } from "../checkout/checkout";
 import { http as httpFeature } from "../editor/extensions/http";
@@ -19,6 +19,7 @@ import {
   formatBytes,
   httpPanelOf,
   httpRunner,
+  PANEL_SHARE,
   runLines,
 } from "./http-runner";
 
@@ -50,6 +51,7 @@ const STRINGS: HttpStrings = {
   handlersSkipped: "handlers skipped",
   body: "Body",
   headers: "Headers",
+  resize: "Response pane height",
 };
 
 const FILE = `@base = http://localhost:8080
@@ -125,10 +127,13 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function open(host: EditorHttp, text = FILE, path = "/p/api.http") {
+function open(host: EditorHttp, text = FILE, path = "/p/api.http", extra: Extension = []) {
   const view = new EditorView({
     parent: document.body,
-    state: EditorState.create({ doc: text, extensions: httpRunner(host, path, undefined, "http") }),
+    state: EditorState.create({
+      doc: text,
+      extensions: [httpRunner(host, path, undefined, "http"), extra],
+    }),
   });
   views.push(view);
   return view;
@@ -319,6 +324,117 @@ describe("where a request goes (V1-26 review F1 · B1)", () => {
     expect(view.dom.querySelector("[data-http-redirect-stopped]")!.textContent).toBe(
       "stopped: body to another host",
     );
+  });
+});
+
+describe("the response pane (V1 field check 2 F-7 · O-11)", () => {
+  // V1 실기 2회차 F-7: 응답 칸에 테마 스타일이 없어 다크 테마에서 흰 바탕, 탭 이름이 「본문머리」 로 붙어 보였다.
+  it("styles the response pane with theme tokens and its tabs like the other result tabs", async () => {
+    const { host } = fakeHost();
+    const view = open(host);
+    await httpPanelOf(view)!.send(4);
+    const tabs = [...view.dom.querySelectorAll<HTMLElement>("[data-http-tab]")];
+    expect(tabs.map((t) => [t.className, t.getAttribute("aria-selected")])).toEqual([
+      ["pw-http-tab", "true"],
+      ["pw-http-tab", "false"],
+    ]);
+    const css = [
+      ...[...document.querySelectorAll("style")].map((s) => s.textContent ?? ""),
+      ...(document.adoptedStyleSheets ?? []).flatMap((sheet) =>
+        [...sheet.cssRules].map((r) => r.cssText),
+      ),
+    ].join("\n");
+    const rule = (selector: string) =>
+      css.match(new RegExp(`[^}]*${selector.replace(/[.[\]=]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ??
+      "";
+    expect(rule(".pw-http-panel")).toContain("var(--pw-ui-panelBackground)");
+    expect(rule(".pw-http-panel")).toContain("var(--pw-ui-foreground)");
+    expect(rule(".pw-http-tab[aria-selected=true]")).toContain("var(--pw-ui-activeBackground)");
+    expect(rule(".pw-http-tabs")).toMatch(/gap:\s*2px/);
+  });
+
+  // V1 실기 2회차 O-11: 응답 칸이 응답 크기만큼 자라 편집기를 7줄로 줄였다. 높이는 편집기의 몫(기본 35%)이고 위 경계를 끌어
+  // 15 ~ 85% 안에서 바꾼다.
+  it("gives the response pane a share of the editor and lets the border above it change that share", async () => {
+    const { host } = fakeHost();
+    const view = open(host);
+    view.dom.getBoundingClientRect = () =>
+      ({
+        top: 100,
+        bottom: 700,
+        height: 600,
+        left: 0,
+        right: 0,
+        width: 0,
+        x: 0,
+        y: 100,
+      }) as DOMRect;
+    const panel = view.dom.querySelector<HTMLElement>("[data-http-panel]")!;
+    const measured = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    view.requestMeasure();
+    await measured();
+    expect(panel.style.height).toBe(`${Math.round(600 * PANEL_SHARE.initial)}px`);
+
+    const handle = panel.querySelector<HTMLElement>("[data-http-resize]")!;
+    expect(handle.getAttribute("role")).toBe("separator");
+    expect(handle.getAttribute("aria-label")).toBe("Response pane height");
+    const drag = async (clientY: number) => {
+      handle.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0, clientY: 600 }),
+      );
+      window.dispatchEvent(new PointerEvent("pointermove", { clientY }));
+      window.dispatchEvent(new PointerEvent("pointerup", { clientY }));
+      await measured();
+    };
+    await drag(400);
+    expect(panel.style.height).toBe("300px");
+    await drag(0);
+    expect(panel.style.height).toBe(`${Math.round(600 * PANEL_SHARE.max)}px`);
+    await drag(700);
+    expect(panel.style.height).toBe(`${Math.round(600 * PANEL_SHARE.min)}px`);
+    // 응답이 와도 높이는 그대로다.
+    await httpPanelOf(view)!.send(4);
+    await measured();
+    expect(panel.style.height).toBe(`${Math.round(600 * PANEL_SHARE.min)}px`);
+  });
+
+  // V1 실기 2회차 O-11: 보낸 뒤 편집기 스크롤이 맨 위로 돌아갔다. 보내기 전 자리(스크롤 스냅숏)로 되돌린다.
+  it("puts the editor scroll back where it was after sending", async () => {
+    const { host } = fakeHost();
+    const dispatched: unknown[] = [];
+    const view = open(
+      host,
+      FILE,
+      "/p/api.http",
+      EditorView.updateListener.of((u) => {
+        for (const tr of u.transactions) dispatched.push(...tr.effects);
+      }),
+    );
+    const snapshots: unknown[] = [];
+    const real = view.scrollSnapshot.bind(view);
+    vi.spyOn(view, "scrollSnapshot").mockImplementation(() => {
+      const effect = real();
+      snapshots.push(effect);
+      return effect;
+    });
+    await httpPanelOf(view)!.send(4);
+    // 보내기 전에 한 번 찍은 스냅숏을, 보내는 중 패널을 그린 뒤 한 번 · 응답을 그린 뒤 한 번 되돌린다.
+    expect(snapshots).toHaveLength(1);
+    expect(dispatched.filter((e) => e === snapshots[0])).toHaveLength(2);
+
+    // 환경을 고른 뒤에도(누를 때 찍고 고른 뒤 되돌린다).
+    await settle();
+    const env = view.dom.querySelector<HTMLSelectElement>("[data-http-env]")!;
+    env.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    env.value = env.options[env.options.length - 1]!.value;
+    env.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(snapshots).toHaveLength(2);
+    expect(dispatched.filter((e) => e === snapshots[1])).toHaveLength(1);
+
+    // 본문 · 머리 탭을 바꾼 뒤에도.
+    view.dom.querySelector<HTMLElement>('[data-http-tab="headers"]')!.click();
+    expect(snapshots).toHaveLength(3);
+    expect(dispatched.filter((e) => e === snapshots[2])).toHaveLength(1);
   });
 });
 

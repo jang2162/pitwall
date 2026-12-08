@@ -377,3 +377,5 @@ http-binary = Binary body ({ $size }) is not shown
 http-handlers-skipped = Response handler scripts (> …) are not run
 http-body = Body
 http-headers = Headers
+# The border above the response pane (drag to change its height — accessible name).
+http-panel-resize = Response pane height
