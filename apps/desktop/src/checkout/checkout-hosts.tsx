@@ -189,6 +189,7 @@ export function createCheckoutHosts(
     if (!target || run.member || run.opening || run.abort.signal.aborted) return;
     run.opening = true;
     let opened = false;
+    let failed = false;
     try {
       const conn = await connect(target);
       if (run.abort.signal.aborted || r.running !== run) {
@@ -208,12 +209,15 @@ export function createCheckoutHosts(
       opened = true;
       publish();
     } catch (e) {
+      failed = true;
       console.warn(LOG, "could not open the checkout connection", machine, e);
     } finally {
       run.opening = false;
     }
-    // 여는 동안 묶음의 그 머신 프로젝트가 바뀌었으면 옛 id 로 연 연결을 바꾼다.
-    if (opened) sync(machine, r, run);
+    // 여는 동안 묶음의 그 머신 프로젝트가 바뀌었으면 맞춘다: 열렸으면 옛 id 로 연 연결을 바꾸고, 실패했으면 새 id 로 다시 연다 —
+    // 그동안의 `sync` 는 `opening` 에 막혀 버려졌다(리뷰 R-2). 같은 id 로 실패했으면 다음 사건까지 기다린다(끝없이 다시 열지 않게).
+    if (opened || (failed && memberTarget(machine)?.member.project !== target.member.project))
+      sync(machine, r, run);
   }
 
   /**
@@ -224,7 +228,11 @@ export function createCheckoutHosts(
   function sync(machine: string, r: Remote, run: Running) {
     const target = memberTarget(machine);
     if (!target || r.running !== run || run.abort.signal.aborted) return;
-    if (run.member && run.project !== target.member.project) closeMember(r);
+    if (run.member && run.project !== target.member.project) {
+      closeMember(r);
+      // 닫힌 클라이언트를 store 에 남기지 않는다 — 새로 열기가 실패하면 다음 사건까지 그대로였다(리뷰 S-1).
+      publish();
+    }
     if (run.stream && r.status?.state !== "connected") return;
     void openMember(machine, r, run);
   }
