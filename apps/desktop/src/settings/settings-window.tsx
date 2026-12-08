@@ -2,9 +2,11 @@
 //
 // - **전역 탭**: 기능별 절(외관 > 테마 · 언어, Git, DB, 실행, MCP, 도구, 외부 도구 > Orca)을 표 위 자리에 그대로 두고, 그 절들이
 //   맡지 않는 나머지 키(`config.keys` 의 전역 · 둘 다 범위 — `SECTION_KEYS` 를 뺀 것)를 일반 편집기(key-table.tsx)로 그린다.
+//   검색은 그 표만 거르므로, 검색 중에는 그 표를 절들 위로 올린다(맨 아래라 맞는 줄이 안 보였다 — V1 실기 2회차 O-9).
 // - **프로젝트 탭**: 프로젝트를 고르고 쓸 레이어 — 공유(`.pitwall/project.toml`, 커밋된다) · 개인(`project.local.toml`, 개인 전용
 //   프로젝트면 `$CONFIG/projects/<slug>/project.toml`) — 를 고른다. 키는 표의 프로젝트 · 둘 다 범위 전부. 값 · 레이어는
 //   `config.values { projectId }`, 쓰기는 `config.set { scope: 고른 레이어, projectId }`.
+//   고른 프로젝트 · 레이어는 창이 쥐어 전역 탭에 다녀와도 남는다(O-9).
 // - 「파일로 열기」 는 경로가 아니라 자리(범위 · 프로젝트)를 `open_settings_file` 에 보낸다 — 열 파일은 Host 가 `config.set` 과 같은
 //   자리 판정(저장소 안 링크는 거절)으로 정한다. 보이는 경로는 `config.values` 의 `targets`.
 // - 판정(누가 · 어느 키를 · 어느 자리에)은 Host 의 `config.set` · `config.values` 가 한다(03 「설정 키 표」 · 05 「전송 방식」). 화면은
@@ -58,10 +60,20 @@ export const SECTION_KEYS: readonly string[] = [
 
 type Tab = "global" | "project";
 
+/** 프로젝트 탭에서 고른 프로젝트(빈 글이면 안 골랐다)와 쓸 레이어. */
+interface ProjectPick {
+  projectId: string;
+  layer: "shared" | "personal";
+}
+
 export function SettingsWindow({ native }: { native: SettingsNative }) {
   const S = useSettingsStrings();
   const [tab, setTab] = useState<Tab>("global");
   const [query, setQuery] = useState("");
+  // 프로젝트 탭에서 고른 것(프로젝트 · 레이어)은 창이 쥔다 — 전역 탭에 다녀와도 남는다(V1 실기 2회차 O-9).
+  const [pick, setPick] = useState<ProjectPick>({ projectId: "", layer: "shared" });
+  // 검색 중이면 검색이 거르는 표(그 밖의 설정)를 기능별 절 위로 올린다 — 맨 아래라 맞는 줄이 안 보였다(O-9).
+  const searching = query.trim() !== "";
   return (
     <main className="flex-1 overflow-y-auto px-6 py-4">
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -91,12 +103,19 @@ export function SettingsWindow({ native }: { native: SettingsNative }) {
       </div>
       {tab === "global" ? (
         <>
-          <GlobalSections native={native} />
-          <h2 className="mt-6 mb-2 text-sm font-semibold">{S.keys.other}</h2>
+          {!searching && <GlobalSections native={native} />}
+          <h2 className={`${searching ? "" : "mt-6 "}mb-2 text-sm font-semibold`}>
+            {S.keys.other}
+          </h2>
           <GlobalKeys native={native} query={query} />
+          {searching && (
+            <div className="mt-6">
+              <GlobalSections native={native} />
+            </div>
+          )}
         </>
       ) : (
-        <ProjectKeys native={native} query={query} />
+        <ProjectKeys native={native} query={query} pick={pick} onPick={setPick} />
       )}
     </main>
   );
@@ -176,11 +195,22 @@ function GlobalKeys({ native, query }: { native: SettingsNative; query: string }
   );
 }
 
-function ProjectKeys({ native, query }: { native: SettingsNative; query: string }) {
+function ProjectKeys({
+  native,
+  query,
+  pick,
+  onPick,
+}: {
+  native: SettingsNative;
+  query: string;
+  pick: ProjectPick;
+  onPick: (pick: ProjectPick) => void;
+}) {
   const S = useSettingsStrings().keys;
   const projects = useRpcQuery("project.list", null);
-  const [projectId, setProjectId] = useState("");
-  const [layer, setLayer] = useState<"shared" | "personal">("shared");
+  const { projectId, layer } = pick;
+  const setProjectId = (id: string) => onPick({ ...pick, projectId: id });
+  const setLayer = (l: ProjectPick["layer"]) => onPick({ ...pick, layer: l });
   const keys = useRpcQuery("config.keys", null, { retry: false });
   const values = useRpcQuery("config.values", { projectId: projectId || null }, { retry: false });
   const project = (projects.data ?? []).find((p: Project) => p.id === projectId);

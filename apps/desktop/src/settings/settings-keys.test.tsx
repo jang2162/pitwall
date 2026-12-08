@@ -326,6 +326,47 @@ it("leaves the keys of the feature sections to those sections", async () => {
   expect(row("db.grid_max_rows")).toBeNull();
 });
 
+// V1 실기 2회차 O-9: 전역 탭에 다녀오면 고른 프로젝트가 풀렸다.
+it("keeps the picked project and layer across a trip to the global tab", async () => {
+  await mount();
+  await openProjectTab();
+  await click(table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!);
+  await click(document.querySelector<HTMLElement>('[data-tab="global"]')!);
+  expect(table("project")).toBeNull();
+  await click(document.querySelector<HTMLElement>('[data-tab="project"]')!);
+  expect(table("project")!.querySelector("select")!.value).toBe("p1");
+  await vi.waitFor(() => expect(row("lsp.rust.enabled")).toBeTruthy());
+  expect(
+    table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!.checked,
+  ).toBe(true);
+});
+
+// V1 실기 2회차 O-9: 검색은 「그 밖의 설정」 표만 거르는데 그 표가 기능별 절 아래라 맞는 줄이 안 보였다.
+it("puts the searched table above the feature sections while searching", async () => {
+  await mount();
+  const main = document.querySelector("main")!;
+  const other = () => [...main.querySelectorAll("h2")].find((h) => h.textContent === T.other)!;
+  const before = (a: Node, b: Node) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const firstSection = () => main.querySelector("h2")!;
+  expect(firstSection()).not.toBe(other());
+  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    setValue(search, "font");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+  expect(firstSection()).toBe(other());
+  // 표가 기능별 절의 첫 제목보다 앞에 있다.
+  expect(before(table("global")!, [...main.querySelectorAll("h2")][1]!)).toBe(true);
+  await act(async () => {
+    setValue(search, "");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+  expect(firstSection()).not.toBe(other());
+});
+
 it("searches the keys by name and description", async () => {
   await mount();
   const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
