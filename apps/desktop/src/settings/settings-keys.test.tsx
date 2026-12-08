@@ -350,6 +350,9 @@ it("puts the searched table above the feature sections while searching", async (
     Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
   const firstSection = () => main.querySelector("h2")!;
   expect(firstSection()).not.toBe(other());
+  // 검색을 시작 · 끝내도 기능별 절은 다시 마운트되지 않는다 — 같은 DOM 노드가 남는다(리뷰 R-7).
+  const sectionsNode = main.querySelector("[data-settings-part=sections]")!;
+  const sectionTitle = firstSection();
   const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
   await act(async () => {
     setValue(search, "font");
@@ -359,12 +362,14 @@ it("puts the searched table above the feature sections while searching", async (
   expect(firstSection()).toBe(other());
   // 표가 기능별 절의 첫 제목보다 앞에 있다.
   expect(before(table("global")!, [...main.querySelectorAll("h2")][1]!)).toBe(true);
+  expect(sectionTitle.isConnected).toBe(true);
+  expect(main.querySelector("[data-settings-part=sections]")).toBe(sectionsNode);
   await act(async () => {
     setValue(search, "");
     search.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await settle();
-  expect(firstSection()).not.toBe(other());
+  expect(firstSection()).toBe(sectionTitle);
 });
 
 it("searches the keys by name and description", async () => {

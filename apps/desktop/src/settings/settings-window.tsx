@@ -74,6 +74,17 @@ export function SettingsWindow({ native }: { native: SettingsNative }) {
   const [pick, setPick] = useState<ProjectPick>({ projectId: "", layer: "shared" });
   // 검색 중이면 검색이 거르는 표(그 밖의 설정)를 기능별 절 위로 올린다 — 맨 아래라 맞는 줄이 안 보였다(O-9).
   const searching = query.trim() !== "";
+  const sections = (
+    <div key="sections" data-settings-part="sections">
+      <GlobalSections native={native} />
+    </div>
+  );
+  const others = (
+    <div key="others" data-settings-part="others">
+      <h2 className="mb-2 text-sm font-semibold">{S.keys.other}</h2>
+      <GlobalKeys native={native} query={query} />
+    </div>
+  );
   return (
     <main className="flex-1 overflow-y-auto px-6 py-4">
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -102,18 +113,10 @@ export function SettingsWindow({ native }: { native: SettingsNative }) {
         />
       </div>
       {tab === "global" ? (
-        <>
-          {!searching && <GlobalSections native={native} />}
-          <h2 className={`${searching ? "" : "mt-6 "}mb-2 text-sm font-semibold`}>
-            {S.keys.other}
-          </h2>
-          <GlobalKeys native={native} query={query} />
-          {searching && (
-            <div className="mt-6">
-              <GlobalSections native={native} />
-            </div>
-          )}
-        </>
+        <div className="flex flex-col gap-6">
+          {/* 키 붙은 형제로 순서만 바꾼다 — 검색을 시작 · 끝낼 때 절이 다시 마운트되어 저장 안 한 입력 · 펼침이 사라지지 않게(리뷰 R-7). */}
+          {searching ? [others, sections] : [sections, others]}
+        </div>
       ) : (
         <ProjectKeys native={native} query={query} pick={pick} onPick={setPick} />
       )}
