@@ -75,15 +75,12 @@ fn a_cancelled_git_returns_once_its_children_have_let_go_of_their_files() {
 }
 
 /// v1-tail 리뷰 F2: 취소는 끝낸 Job 이 빌 때까지 기다린 뒤에야 돌아온다 — 결정적으로 본다. 위 시험은 「기다리지 않으면 아직 끝나는
-/// 중」 에 기대어 되돌렸을 때의 실패가 경주다. 여기서는 끝내기 뒤에 Job 에 붙잡는 프로세스(ping)를 넣어(`cli::hooks` — 끝내기 뒤에
-/// 넣은 것은 그 끝내기에 죽지 않는다) 기다림이 반드시 상한까지 가게 하고, 그 결과(`Left`)가 취소가 돌아오기 전에 왔는지 본다.
-/// 기다리지 않으면 결과가 오지 않는다.
+/// 중」 에 기대어 되돌렸을 때의 실패가 경주다. 여기서는 기다리기가 Job 의 남은 수를 처음 읽는 자리에서 멈춰 세우고(`cli::hooks`)
+/// 그동안 취소가 돌아오지 않았는지, 놓아 준 뒤에 돌아오는지 본다. 기다리지 않으면 그 자리에 닿지 않고, 기다리기 전에 돌아오면 멈춘
+/// 동안 끝나 있다. 끝낸 Job 에 붙잡는 프로세스를 넣는 꼴은 끝내는 중인 Job 이 받지 않는다(ci-v1c).
 #[test]
 fn a_cancelled_git_waits_for_what_is_still_in_its_job() {
-    use std::os::windows::io::{AsRawHandle, RawHandle};
     use std::sync::mpsc;
-
-    use pw_spawn::job::Emptied;
 
     let dir = tempfile::tempdir().unwrap();
     // 가짜 git 은 자기 pid 를 남기고 버틴다 — 시험은 그 pid 로 갈고리를 건다.
@@ -120,35 +117,32 @@ fn a_cancelled_git_waits_for_what_is_still_in_its_job() {
         );
         std::thread::sleep(Duration::from_millis(20));
     };
-    let mut holder = std::process::Command::new("ping")
-        .args(["-n", "600", "127.0.0.1"])
-        .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-    // `RawHandle` 은 `Send` 가 아니다 — 수로 넘긴다. 핸들은 `holder` 가 끝까지 쥔다.
-    let handle = holder.as_raw_handle() as usize;
-    let (tx, waited) = mpsc::channel();
+    let (reading_tx, reading) = mpsc::channel();
+    let (go, held) = mpsc::channel::<()>();
+    let mut first = Some((reading_tx, held));
     cli::hooks::on_settle(
         pid,
         cli::hooks::Settle {
-            after_terminate: Box::new(move |job| job.add(handle as RawHandle).unwrap()),
-            limit: Duration::from_millis(500),
-            waited: Box::new(move |emptied| {
-                let _ = tx.send(matches!(emptied, Emptied::Left(_)));
+            reading: Box::new(move || {
+                if let Some((reading, held)) = first.take() {
+                    let _ = reading.send(());
+                    let _ = held.recv();
+                }
             }),
         },
     );
     cancel.cancel();
+    reading
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the cancel did not wait for the job");
+    // 기다리기를 멈춰 세운 동안 취소는 돌아오지 않는다.
+    assert!(
+        !running.is_finished(),
+        "the cancel returned before its job was empty"
+    );
+    go.send(()).unwrap();
     assert_eq!(
         rt.block_on(running).unwrap().unwrap_err(),
         RunError::Cancelled
     );
-    // 취소가 돌아온 그 자리에서 이미 기다림이 끝나 결과가 와 있다 — 붙잡는 프로세스가 살아 있어 상한까지 갔다.
-    assert_eq!(
-        waited.try_recv(),
-        Ok(true),
-        "the cancel returned without waiting for the job"
-    );
-    let _ = holder.kill();
-    let _ = holder.wait();
 }

@@ -573,47 +573,36 @@ impl Tree {
     /// Job 을 닫으면 그 안의 프로세스 전체가 끝난다(`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
     fn abandon(self) {}
 
-    /// 끝낸([`Self::kill`]) Job 이 빌 때까지 기다린다(상한을 넘으면 경고만 — `pw_spawn::job`). 시험은 끝내기와 기다리기 사이에
-    /// 끼어들어 Job 에 붙잡는 프로세스를 넣고, 짧은 상한으로 기다림의 결과를 받는다([`hooks`]).
+    /// 끝낸([`Self::kill`]) Job 이 빌 때까지 기다린다(상한을 넘으면 경고만 — `pw_spawn::job`). 시험은 기다리기가 남은 수를 읽는
+    /// 자리에 끼어든다([`hooks`]).
     async fn settle(&self) {
         let Some(job) = &self.job else { return };
         #[cfg(test)]
-        let (limit, waited) = match hooks::take(self.pid) {
-            Some(hook) => {
-                (hook.after_terminate)(job);
-                (hook.limit, Some(hook.waited))
-            }
-            None => (pw_spawn::job::WAIT_LIMIT, None),
-        };
-        #[cfg(not(test))]
-        let limit = pw_spawn::job::WAIT_LIMIT;
-        let emptied = job.wait_until_empty("git", limit).await;
-        #[cfg(test)]
-        if let Some(waited) = waited {
-            waited(&emptied);
-        }
-        #[cfg(not(test))]
-        drop(emptied);
+        let mut settle = hooks::take(self.pid);
+        let emptied = pw_spawn::job::until_empty(
+            || {
+                #[cfg(test)]
+                if let Some(settle) = &mut settle {
+                    (settle.reading)();
+                }
+                job.remaining()
+            },
+            pw_spawn::job::WAIT_LIMIT,
+        )
+        .await;
+        emptied.warn_unless_empty("git");
     }
 }
 
-/// Windows 의 취소가 끝낸 Job 을 기다리는지 결정적으로 보는 시험의 갈고리(v1-tail 리뷰 F2). 끝내기 뒤에 Job 에 넣은 프로세스는 그
-/// 끝내기에 죽지 않으므로 기다림은 반드시 상한까지 가고 [`pw_spawn::job::Emptied::Left`] 를 낸다 — 기다리지 않으면 `waited` 가
-/// 불리지 않는다. 어느 쪽도 끝내기와 시험의 경주가 아니다.
+/// Windows 의 취소가 끝낸 Job 을 기다리는지 결정적으로 보는 시험의 갈고리(v1-tail 리뷰 F2). 기다리기가 Job 의 남은 수를 읽을
+/// 때마다 불린다 — 시험은 그 자리에서 멈춰 세운 채 취소가 아직 돌아오지 않았는지 본다. 기다리지 않으면 불리지 않는다. 끝낸 Job 에
+/// 붙잡는 프로세스를 넣는 꼴은 쓰지 않는다 — 끝내는 중인 Job 에는 넣을 수 없다(ci-v1c, `pw_spawn::job` 머리 주석).
 #[cfg(all(test, windows))]
 pub(crate) mod hooks {
     use std::sync::{Mutex, PoisonError};
-    use std::time::Duration;
-
-    use pw_spawn::job::{Emptied, Job};
 
     pub(crate) struct Settle {
-        /// 끝내기 뒤, 기다리기 전.
-        pub(crate) after_terminate: Box<dyn FnOnce(&Job) + Send>,
-        /// 기다리는 상한(제품은 `WAIT_LIMIT`).
-        pub(crate) limit: Duration,
-        /// 기다린 결과.
-        pub(crate) waited: Box<dyn FnOnce(&Emptied) + Send>,
+        pub(crate) reading: Box<dyn FnMut() + Send>,
     }
 
     static SETTLES: Mutex<Vec<(u32, Settle)>> = Mutex::new(Vec::new());

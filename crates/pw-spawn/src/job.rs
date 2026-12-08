@@ -16,7 +16,8 @@
 //!
 //! 끝내는 중인 Job 에는 프로세스를 넣을 수 없다 — `AssignProcessToJobObject` 가 `ERROR_ACCESS_DENIED` 로 실패한다(ci-v1c — 같은
 //! CI run 의 pw-run `ending_a_run_waits_for_what_is_still_in_its_job` 이 끝내기 바로 뒤에 넣으려다 실패했다. 문서에 적힌 규칙이
-//! 아니라 CI 에서 본 것이다. Job 이 이미 빈 뒤에 넣은 pw-git `windows_cancel` 은 같은 run 에서 성공했다).
+//! 아니라 CI 에서 본 것이다. git 을 거둬 Job 이 이미 빈 뒤에 넣은 pw-git `windows_cancel` 은 같은 run 에서 성공했다). 끝내기 뒤의
+//! 기다림을 보는 시험은 Job 에 넣지 않고 기다리기가 남은 수를 읽는 자리에서 멈춰 세운다(pw-run `pty::hooks` · pw-git `cli::hooks`).
 //!
 //! 기다리는 규칙([`until_empty`] · [`until_empty_blocking`])은 모든 플랫폼에서 시험한다. Job 은 Windows 에만 있다.
 //!
@@ -199,16 +200,6 @@ mod windows {
             unsafe {
                 TerminateJobObject(self.handle, 1);
             }
-        }
-
-        /// `process` 를 이 Job 에 더 넣는다(시험이 붙잡는 프로세스를 넣는다). 끝내는 중인 Job 에는 넣을 수 없다 — 안의 프로세스가
-        /// 다 끝난 뒤에 넣는다(머리 주석).
-        pub fn add(&self, process: RawHandle) -> io::Result<()> {
-            // SAFETY: 두 핸들 모두 살아 있다(`process` 는 부른 쪽이 쥐고 있다).
-            if unsafe { AssignProcessToJobObject(self.handle, process as HANDLE) } == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
         }
 
         /// 지금 Job 안의 프로세스를 `SYNCHRONIZE` 로 연다. 목록을 읽지 못하면 빈 목록이다(기다리기는 활성 수로만 본다).
