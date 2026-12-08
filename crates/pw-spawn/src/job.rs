@@ -6,11 +6,17 @@
 //! 때는 Job 의 활성 프로세스 수가 0 이 될 때까지 [`WAIT_LIMIT`] 까지 기다린다([`Job::terminate`] 뒤 [`Job::wait_until_empty`]). 넘으면
 //! 경고만 남기고 돌아간다 — 영영 끝나지 않는 프로세스(커널 드라이버에 걸린 I/O 등) 하나가 취소 · 중지를 멈추게 하지 않는다.
 //!
-//! 「활성 수가 0」 이 「그 프로세스들이 핸들을 다 놓았다」 를 보장하는지는 문서에 없다 — 커널이 Job 의 활성 수를 줄이는 것과 그
-//! 프로세스의 핸들 표를 닫는 것의 차례가 적혀 있지 않다(v1-tail 리뷰 R1). 프로세스 핸들 자체는 종료가 다 끝나야 신호 상태가 되므로,
-//! 더 단단히 하려면 끝내기 전에 `JobObjectBasicProcessIdList` 로 pid 를 받아 `OpenProcess(SYNCHRONIZE)` 로 열고 그 핸들들을 기다린다.
-//! 지금은 활성 수만 본다 — Windows CI 에서 「기다린 뒤에도 파일을 쥐고 있다」 꼴의 흔들림(pw-git `windows_cancel` · pw-run 의 파일
-//! 지우기 시험)이 나오면 이것을 먼저 의심한다.
+//! 「활성 수가 0」 만으로는 「그 프로세스들이 핸들을 다 놓았다」 가 되지 않는다 — 커널이 Job 의 활성 수를 줄이는 것과 그 프로세스의
+//! 핸들 표를 닫는 것의 차례는 문서에 없고(v1-tail 리뷰 R1), Windows CI 에서 활성 수가 0 이 된 뒤에도 끝낸 셸의 자식이 파일을 쥐고
+//! 있었다(ci-v1c — CI run 48002963770, pw-run `ending_returns_once_the_shells_children_have_let_go_of_their_files`). 프로세스 객체는
+//! 그 프로세스의 커널 객체가 모두 닫힌 뒤에 신호 상태가 된다(「Terminating a Process」 문서의 차례). 그래서 [`Job::terminate`] 는
+//! 끝내기 전에 Job 안의 프로세스를 `JobObjectBasicProcessIdList` 로 받아 `OpenProcess(SYNCHRONIZE)` 로 열어 두고, 기다리기는 그
+//! 핸들이 모두 신호 상태가 되고 활성 수도 0 일 때 빈 것으로 본다. pid 를 받은 뒤 · 열기 전에 끝나 다른 프로세스가 그 pid 를 받았으면
+//! 그 프로세스는 이 Job 에 없으므로(`IsProcessInJob`) 버린다. 목록을 받은 뒤 · 끝내기 전에 새로 든 프로세스는 활성 수로만 본다.
+//!
+//! 끝내는 중인 Job 에는 프로세스를 넣을 수 없다 — `AssignProcessToJobObject` 가 `ERROR_ACCESS_DENIED` 로 실패한다(ci-v1c — 같은
+//! CI run 의 pw-run `ending_a_run_waits_for_what_is_still_in_its_job` 이 끝내기 바로 뒤에 넣으려다 실패했다. 문서에 적힌 규칙이
+//! 아니라 CI 에서 본 것이다. Job 이 이미 빈 뒤에 넣은 pw-git `windows_cancel` 은 같은 run 에서 성공했다).
 //!
 //! 기다리는 규칙([`until_empty`] · [`until_empty_blocking`])은 모든 플랫폼에서 시험한다. Job 은 Windows 에만 있다.
 //!
@@ -95,27 +101,40 @@ pub use windows::Job;
 #[cfg(windows)]
 mod windows {
     use std::io;
-    use std::os::windows::io::RawHandle;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+    use std::sync::{Mutex, PoisonError};
     use std::time::Duration;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
-        QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
+        AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+        JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
+        JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+        TerminateJobObject,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
     };
 
     use super::{Emptied, until_empty, until_empty_blocking};
 
+    /// 끝내기 전에 받는 프로세스 목록의 상한(이보다 많으면 나머지는 활성 수로만 본다).
+    const LISTED: usize = 1024;
+
     /// 프로세스를 넣은 Job. 넣기 전에 그 프로세스가 띄운 자식은 Job 밖이다 — 띄운 직후에 넣는다.
     #[derive(Debug)]
-    pub struct Job(HANDLE);
+    pub struct Job {
+        handle: HANDLE,
+        /// 끝내기 전에 열어 둔 안의 프로세스 핸들(머리 주석). 기다리기가 신호 상태가 된 것을 걷는다.
+        ending: Mutex<Vec<OwnedHandle>>,
+    }
 
     // SAFETY: Job 핸들은 어느 스레드에서 써도 되는 커널 객체 핸들이다.
     unsafe impl Send for Job {}
-    // SAFETY: `&self` 메서드는 커널 호출(`TerminateJobObject` · `SetInformationJobObject` · `QueryInformationJobObject`) 하나씩이고,
-    // 커널이 같은 핸들의 동시 호출을 직렬화한다. 취소가 `&Job` 을 await 너머로 쥔다(pw-git 의 `GitCommand::output` future 가 `Send`).
+    // SAFETY: `&self` 메서드는 커널 호출(`TerminateJobObject` · `SetInformationJobObject` · `QueryInformationJobObject`)과
+    // 뮤텍스로 감싼 프로세스 핸들 목록뿐이고, 커널이 같은 핸들의 동시 호출을 직렬화한다. 취소가 `&Job` 을 await 너머로 쥔다(pw-git 의 `GitCommand::output` future 가 `Send`).
     unsafe impl Sync for Job {}
 
     impl Job {
@@ -136,12 +155,15 @@ mod windows {
             if handle.is_null() {
                 return Err(io::Error::last_os_error());
             }
-            let job = Self(handle);
+            let job = Self {
+                handle,
+                ending: Mutex::new(Vec::new()),
+            };
             if kill_on_close {
                 job.set_kill_on_close(true)?;
             }
             // SAFETY: 두 핸들 모두 살아 있다(`process` 는 부른 쪽의 Child 가 쥐고 있다).
-            if unsafe { AssignProcessToJobObject(job.0, process as HANDLE) } == 0 {
+            if unsafe { AssignProcessToJobObject(job.handle, process as HANDLE) } == 0 {
                 return Err(io::Error::last_os_error());
             }
             Ok(job)
@@ -156,7 +178,7 @@ mod windows {
             // SAFETY: `info` 의 크기와 종류를 맞춰 넘긴다.
             let ok = unsafe {
                 SetInformationJobObject(
-                    self.0,
+                    self.handle,
                     JobObjectExtendedLimitInformation,
                     std::ptr::from_ref(&info).cast(),
                     u32::try_from(std::mem::size_of_val(&info)).unwrap_or(u32::MAX),
@@ -168,22 +190,95 @@ mod windows {
             Ok(())
         }
 
-        /// 안의 프로세스를 모두 끝내기 시작한다 — 기다리지 않는다. 실패(이미 빈 Job)는 무시한다.
+        /// 안의 프로세스를 모두 끝내기 시작한다 — 기다리지 않는다. 실패(이미 빈 Job)는 무시한다. 끝내기 전에 안의 프로세스를 열어
+        /// 두어 기다리기([`Self::wait_until_empty`])가 그것들이 다 끝나기(핸들을 놓기)를 본다(머리 주석).
         pub fn terminate(&self) {
+            let opened = self.open_processes();
+            lock(&self.ending).extend(opened);
             // SAFETY: 살아 있는 Job 핸들이다.
             unsafe {
-                TerminateJobObject(self.0, 1);
+                TerminateJobObject(self.handle, 1);
             }
         }
 
-        /// `process` 를 이 Job 에 더 넣는다(시험이 끝낸 뒤의 Job 에 붙잡는 프로세스를 넣는다 — 끝내기 뒤에 넣은 것은 그 끝내기에
-        /// 죽지 않는다).
+        /// `process` 를 이 Job 에 더 넣는다(시험이 붙잡는 프로세스를 넣는다). 끝내는 중인 Job 에는 넣을 수 없다 — 안의 프로세스가
+        /// 다 끝난 뒤에 넣는다(머리 주석).
         pub fn add(&self, process: RawHandle) -> io::Result<()> {
             // SAFETY: 두 핸들 모두 살아 있다(`process` 는 부른 쪽이 쥐고 있다).
-            if unsafe { AssignProcessToJobObject(self.0, process as HANDLE) } == 0 {
+            if unsafe { AssignProcessToJobObject(self.handle, process as HANDLE) } == 0 {
                 return Err(io::Error::last_os_error());
             }
             Ok(())
+        }
+
+        /// 지금 Job 안의 프로세스를 `SYNCHRONIZE` 로 연다. 목록을 읽지 못하면 빈 목록이다(기다리기는 활성 수로만 본다).
+        fn open_processes(&self) -> Vec<OwnedHandle> {
+            // 머리 뒤에 pid 칸이 `LISTED` 개 들어갈 만큼. `usize` 로 잡아 정렬을 맞춘다. 머리(u32 둘) 뒤가 pid 칸이다.
+            let offset = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList)
+                / std::mem::size_of::<usize>();
+            let words = offset + LISTED;
+            let mut buffer = vec![0usize; words];
+            let size = u32::try_from(words * std::mem::size_of::<usize>()).unwrap_or(u32::MAX);
+            // SAFETY: `buffer` 는 `JOBOBJECT_BASIC_PROCESS_ID_LIST` 머리와 pid 칸 `LISTED` 개를 담는다. 칸이 모자라면 커널은
+            // `ERROR_MORE_DATA` 와 함께 들어가는 만큼 채운다 — 그때도 채운 만큼(`NumberOfProcessIdsInList`)은 쓴다.
+            let ok = unsafe {
+                QueryInformationJobObject(
+                    self.handle,
+                    JobObjectBasicProcessIdList,
+                    buffer.as_mut_ptr().cast(),
+                    size,
+                    std::ptr::null_mut(),
+                )
+            };
+            // SAFETY: 위에서 커널이 머리를 채웠거나(성공 · 모자람) 0 그대로다.
+            let list = unsafe { &*buffer.as_ptr().cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() };
+            if ok == 0 && list.NumberOfProcessIdsInList == 0 {
+                return Vec::new();
+            }
+            let listed = (list.NumberOfProcessIdsInList as usize).min(LISTED);
+            buffer[offset..offset + listed]
+                .iter()
+                .filter_map(|&pid| self.open_member(u32::try_from(pid).ok()?))
+                .collect()
+        }
+
+        /// `pid` 를 열되 이 Job 의 프로세스일 때만 돌려준다 — 목록을 읽은 뒤 끝나 그 pid 를 다른 프로세스가 받았으면 버린다.
+        fn open_member(&self, pid: u32) -> Option<OwnedHandle> {
+            // SAFETY: 실패하면 null 이다.
+            let raw = unsafe {
+                OpenProcess(
+                    PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                    0,
+                    pid,
+                )
+            };
+            if raw.is_null() {
+                return None;
+            }
+            // SAFETY: 방금 연 핸들이고 이 값만 쥔다.
+            let process = unsafe { OwnedHandle::from_raw_handle(raw as RawHandle) };
+            let mut member = 0;
+            // SAFETY: 두 핸들 모두 살아 있다.
+            let ok = unsafe {
+                IsProcessInJob(process.as_raw_handle() as HANDLE, self.handle, &mut member)
+            };
+            (ok != 0 && member != 0).then_some(process)
+        }
+
+        /// 끝내기 전에 연 프로세스 중 아직 끝나지 않은 수. 끝난 것은 걷는다.
+        fn still_ending(&self) -> u32 {
+            let mut ending = lock(&self.ending);
+            // SAFETY: 살아 있는 프로세스 핸들이다. 0 ms — 기다리지 않고 신호 상태만 본다.
+            ending.retain(
+                |p| unsafe { WaitForSingleObject(p.as_raw_handle() as HANDLE, 0) } != WAIT_OBJECT_0,
+            );
+            u32::try_from(ending.len()).unwrap_or(u32::MAX)
+        }
+
+        /// 기다리기가 보는 남은 수 — 끝내기 전에 연 프로세스 중 아직 끝나지 않은 것과 활성 수 중 큰 쪽(둘 다 0 이어야 빈 것).
+        pub fn remaining(&self) -> io::Result<u32> {
+            let active = self.active_processes()?;
+            Ok(active.max(self.still_ending()))
         }
 
         /// 지금 Job 안에서 살아 있는 프로세스 수.
@@ -193,7 +288,7 @@ mod windows {
             // SAFETY: `info` 의 크기와 종류를 맞춰 넘긴다. 돌려받는 길이는 쓰지 않는다(null).
             let ok = unsafe {
                 QueryInformationJobObject(
-                    self.0,
+                    self.handle,
                     JobObjectBasicAccountingInformation,
                     std::ptr::from_mut(&mut info).cast(),
                     u32::try_from(std::mem::size_of_val(&info)).unwrap_or(u32::MAX),
@@ -208,14 +303,14 @@ mod windows {
 
         /// Job 이 빌 때까지 `limit` 까지 기다린다([`Self::terminate`] 뒤에 부른다). 비지 않았으면 `what` 으로 경고를 남긴다.
         pub async fn wait_until_empty(&self, what: &str, limit: Duration) -> Emptied {
-            let emptied = until_empty(|| self.active_processes(), limit).await;
+            let emptied = until_empty(|| self.remaining(), limit).await;
             emptied.warn_unless_empty(what);
             emptied
         }
 
         /// [`Self::wait_until_empty`] 의 블로킹 판.
         pub fn wait_until_empty_blocking(&self, what: &str, limit: Duration) -> Emptied {
-            let emptied = until_empty_blocking(|| self.active_processes(), limit);
+            let emptied = until_empty_blocking(|| self.remaining(), limit);
             emptied.warn_unless_empty(what);
             emptied
         }
@@ -231,9 +326,13 @@ mod windows {
         fn drop(&mut self) {
             // SAFETY: 이 구조체만 이 핸들을 쥐고 있다.
             unsafe {
-                CloseHandle(self.0);
+                CloseHandle(self.handle);
             }
         }
+    }
+
+    fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+        m.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

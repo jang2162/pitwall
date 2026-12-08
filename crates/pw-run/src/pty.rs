@@ -437,22 +437,18 @@ impl Pty {
                 job.terminate();
                 let _ = killer.kill();
                 #[cfg(test)]
-                let (limit, waited) = match hooks::take_settle(pid) {
-                    Some(hook) => {
-                        (hook.after_terminate)(&job);
-                        (hook.limit, Some(hook.waited))
-                    }
-                    None => (pw_spawn::job::WAIT_LIMIT, None),
-                };
-                #[cfg(not(test))]
-                let limit = pw_spawn::job::WAIT_LIMIT;
-                let emptied = job.wait_until_empty_blocking("the run's processes", limit);
-                #[cfg(test)]
-                if let Some(waited) = waited {
-                    waited(&emptied);
-                }
-                #[cfg(not(test))]
-                drop(emptied);
+                let mut settle = hooks::take_settle(pid);
+                let emptied = pw_spawn::job::until_empty_blocking(
+                    || {
+                        #[cfg(test)]
+                        if let Some(settle) = &mut settle {
+                            (settle.reading)();
+                        }
+                        job.remaining()
+                    },
+                    pw_spawn::job::WAIT_LIMIT,
+                );
+                emptied.warn_unless_empty("the run's processes");
                 drop(lock(&held).take());
                 ended.send_replace(true);
             });
@@ -853,17 +849,13 @@ pub(crate) mod hooks {
             .collect()
     }
 
-    /// Windows 의 실행 끝내기가 끝낸 Job 을 기다리는지 결정적으로 보는 갈고리(v1-tail 리뷰 F2 — `pw_git::cli::hooks` 와 같은 꼴).
-    /// 끝내기 뒤에 Job 에 넣은 프로세스는 그 끝내기에 죽지 않으므로 기다림은 반드시 상한까지 가고 `Left` 를 낸다 — 기다리지 않으면
-    /// `waited` 가 불리지 않는다.
+    /// Windows 의 실행 끝내기가 끝낸 Job 을 기다리는지 결정적으로 보는 갈고리(v1-tail 리뷰 F2). 기다리기가 남은 수를 읽을 때마다
+    /// 불린다 — 시험은 그 자리에서 멈춰 세운 채 끝났다는 알림이 아직 없는지 본다. 기다리지 않으면 불리지 않는다. 끝낸 Job 에
+    /// 붙잡는 프로세스를 넣는 꼴(pw-git `windows_cancel`)은 쓰지 않는다 — 끝내는 중인 Job 에는 넣을 수 없다(ci-v1c, `pw_spawn::job`
+    /// 머리 주석).
     #[cfg(windows)]
     pub(crate) struct Settle {
-        /// 끝내기 뒤, 기다리기 전.
-        pub(crate) after_terminate: Box<dyn FnOnce(&pw_spawn::job::Job) + Send>,
-        /// 기다리는 상한(제품은 `WAIT_LIMIT`).
-        pub(crate) limit: std::time::Duration,
-        /// 기다린 결과.
-        pub(crate) waited: Box<dyn FnOnce(&pw_spawn::job::Emptied) + Send>,
+        pub(crate) reading: Box<dyn FnMut() + Send>,
     }
 
     #[cfg(windows)]
@@ -1086,14 +1078,12 @@ mod tests {
         assert!(run.job.is_some(), "a run's program did not go into a job");
     }
 
-    /// v1-tail 리뷰 F2: 실행의 끝내기는 끝낸 Job 이 빌 때까지 기다린 뒤에야 [`Pty::ended`] 를 알린다 — 결정적으로 본다. 끝내기
-    /// 뒤에 Job 에 붙잡는 프로세스(ping)를 넣어(`hooks::on_settle`) 기다림이 반드시 상한까지 가게 하고, 그 결과(`Left`)가 끝났다는
-    /// 알림보다 먼저 왔는지 본다. 기다리지 않으면 결과가 오지 않는다.
+    /// v1-tail 리뷰 F2: 실행의 끝내기는 끝낸 Job 이 빌 때까지 기다린 뒤에야 [`Pty::ended`] 를 알린다 — 결정적으로 본다. 기다리기가
+    /// Job 의 남은 수를 처음 읽는 자리에서 멈춰 세우고(`hooks::on_settle`) 그동안 끝났다는 알림이 없는지, 놓아 준 뒤에 알림이 오고
+    /// Job 이 비었는지 본다. 기다리지 않으면 그 자리에 닿지 않고, 기다리기 전에 알리면 멈춘 동안 알림이 와 있다.
     #[cfg(windows)]
     #[tokio::test(flavor = "multi_thread")]
     async fn ending_a_run_waits_for_what_is_still_in_its_job() {
-        use std::os::windows::io::{AsRawHandle, RawHandle};
-
         let pty = Pty::spawn(&Spec {
             argv: vec![
                 "cmd.exe".into(),
@@ -1109,35 +1099,32 @@ mod tests {
         })
         .unwrap();
         assert!(pty.job.is_some(), "the run did not go into a job");
-        let mut holder = std::process::Command::new("ping")
-            .args(["-n", "600", "127.0.0.1"])
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
-        // `RawHandle` 은 `Send` 가 아니다 — 수로 넘긴다. 핸들은 `holder` 가 끝까지 쥔다.
-        let handle = holder.as_raw_handle() as usize;
-        let (tx, waited) = mpsc::channel();
+        let (reading_tx, reading) = mpsc::channel();
+        let (go, held) = mpsc::channel::<()>();
+        let mut first = Some((reading_tx, held));
         hooks::on_settle(
             pty.pid().unwrap(),
             hooks::Settle {
-                after_terminate: Box::new(move |job| job.add(handle as RawHandle).unwrap()),
-                limit: Duration::from_millis(500),
-                waited: Box::new(move |emptied| {
-                    let _ = tx.send(matches!(emptied, pw_spawn::job::Emptied::Left(_)));
+                reading: Box::new(move || {
+                    if let Some((reading, held)) = first.take() {
+                        let _ = reading.send(());
+                        let _ = held.recv();
+                    }
                 }),
             },
         );
         pty.terminate();
+        tokio::task::block_in_place(|| reading.recv_timeout(Duration::from_secs(30)))
+            .expect("ending the run did not wait for its job");
+        assert!(
+            !*pty.ended.borrow(),
+            "the run said it ended before its job was empty"
+        );
+        go.send(()).unwrap();
         tokio::time::timeout(Duration::from_secs(30), pty.ended())
             .await
             .unwrap();
-        assert_eq!(
-            waited.try_recv(),
-            Ok(true),
-            "the run ended without waiting for its job"
-        );
-        let _ = holder.kill();
-        let _ = holder.wait();
+        assert_eq!(pty.job.as_ref().unwrap().remaining().unwrap(), 0);
     }
 
     /// Windows: 끝내기가 다 끝났다([`Pty::ended`])고 알린 그 자리에서 셸이 띄운 프로그램도 끝나 파일을 놓았다(머리 주석 — 19-v1-plan
