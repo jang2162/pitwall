@@ -13,6 +13,8 @@
 //!
 //! 1. 승인 표 없이 오면 **아무것도 쓰지 않고**(`.pitwall/.gitignore` 줄도) 계획을 만든다: 쓸 파일 · 그 키의 바꾸기 전 값과 뒤 값 ·
 //!    파일 앞뒤 내용(diff). 해시는 파일의 앞 내용을 덮는다. 이미 그 값이면 승인을 묻지 않고 `changed: false` 로 돌아온다.
+//!    그 파일에 키가 없으면 「전」 에 **지금 실제로 쓰이는 값과 그 레이어**(`settings_get` 과 같은 병합 — 비밀은 가렸다)를 함께
+//!    싣는다(V1 실기 2회차 O-10 — 기본값만 보여 다른 레이어의 값이 쓰이고 있는 줄 몰랐다).
 //! 2. 승인 표가 맞으면 계획 때 만든 내용 그대로 쓴다([`write::apply_planned`]) — 그 사이 파일이 바뀌었으면 쓰지 않고
 //!    `PERMISSION_DENIED`(`planChanged`).
 //!
@@ -28,6 +30,7 @@ use serde_json::Value;
 use super::AppPaths;
 use super::keys::{self, ConfigScope, KeyRefusal, SettingKey};
 use super::set::{Reload, Target, locate, refusal};
+use super::tool::{SettingLayer, entries, read_layers};
 use super::write::{self, PlannedEdit, WriteError};
 use crate::registry::Registry;
 use crate::registry::plan::{PlanChange, PlanRules, Planned, Remember, ToolPlan};
@@ -171,7 +174,7 @@ pub fn settings_set(
             "globalSettings",
         ));
     };
-    crate::registry::agent::agent_grant(scope, registry, project_id)?;
+    let grant = crate::registry::agent::agent_grant(scope, registry, project_id)?;
     let layer = params.layer.unwrap_or_default();
     let planned = plan(paths, registry, project_id, layer, params)?;
     let result = |changed| SettingsSetToolResult {
@@ -184,8 +187,10 @@ pub fn settings_set(
     let Some(edit) = &planned.edit else {
         return Ok(result(false));
     };
+    let project = grant.project();
+    let in_effect = || in_effect(paths, project, &params.key);
     // 이 줄 위에는 부작용이 없다 — 승인 표가 없거나 맞지 않으면 계획을 실은 「승인 필요」 로 돌아간다.
-    input.approve(plan_view(&planned, edit, layer, params))?;
+    input.approve(plan_view(&planned, edit, layer, params, in_effect))?;
     apply(&planned.target, edit)?;
     Ok(result(true))
 }
@@ -288,25 +293,60 @@ fn plan_error(file: &std::path::Path, e: WriteError) -> RpcError {
     ))
 }
 
-/// 승인 요청이 보일 계획. 해시는 입력 · 파일의 앞 내용 · 뒤 내용을 덮는다(파일 변경으로).
+/// 그 프로젝트(메인 체크아웃)에서 `key` 에 지금 쓰이는 값과 그 레이어 — `settings_get` 과 같은 병합 · 가리기. 키가 표(잎이 여럿)이거나
+/// 어느 레이어에도 없거나 읽지 못하면 `None`(계획은 기본값으로 보인다 — 읽기 실패로 계획을 막지 않는다).
+fn in_effect(
+    paths: &AppPaths,
+    project: &crate::registry::Project,
+    key: &str,
+) -> Option<(Value, SettingLayer)> {
+    let (layers, _) = read_layers(paths, Some((project, project.root()))).ok()?;
+    let found = entries(&layers, Some(key));
+    match found.as_slice() {
+        [entry] if entry.key == key => Some((entry.value.clone(), entry.layer)),
+        _ => None,
+    }
+}
+
+/// 레이어의 사람 이름(계획의 글).
+fn layer_name(layer: SettingLayer) -> &'static str {
+    match layer {
+        SettingLayer::Builtin => "the built-in default",
+        SettingLayer::Global => "the global settings",
+        SettingLayer::Shared => "the shared project settings",
+        SettingLayer::Personal => "the personal project settings",
+    }
+}
+
+/// 승인 요청이 보일 계획. 해시는 입력 · 파일의 앞 내용 · 뒤 내용을 덮는다(파일 변경으로). `in_effect` 는 이 파일에 키가 없을 때만
+/// 부른다(지금 쓰이는 값 · 레이어 — [`in_effect`]).
 fn plan_view(
     planned: &PlannedSet,
     edit: &PlannedEdit,
     layer: SettingsSetLayer,
     params: &SettingsSetToolParams,
+    in_effect: impl FnOnce() -> Option<(Value, SettingLayer)>,
 ) -> ToolPlan {
     let segments = keys::parse_key(&params.key).unwrap_or_default();
     let path: Vec<&str> = segments.iter().map(String::as_str).collect();
     let file = edit.path.display().to_string();
-    let shown = |text: Option<String>| match text {
+    let unset = || match planned.def.default.to_json() {
+        Some(default) => format!("(not set here; default {default})"),
+        None => "(not set here)".to_owned(),
+    };
+    let before = match write::value_text(edit.before.as_deref(), &path) {
         Some(text) => text,
-        None => match planned.def.default.to_json() {
-            Some(default) => format!("(not set here; default {default})"),
-            None => "(not set here)".to_owned(),
+        None => match in_effect() {
+            Some((value, from)) => {
+                format!(
+                    "(not set here; in effect {value} from {})",
+                    layer_name(from)
+                )
+            }
+            None => unset(),
         },
     };
-    let before = shown(write::value_text(edit.before.as_deref(), &path));
-    let after = shown(write::value_text(Some(&edit.after), &path));
+    let after = write::value_text(Some(&edit.after), &path).unwrap_or_else(unset);
     let place = if planned.target.committed {
         "shared project settings — committed to the repository"
     } else {

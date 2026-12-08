@@ -190,6 +190,48 @@ fn nothing_is_written_until_the_plan_is_approved() {
     assert!(!again.changed);
 }
 
+/// 쓸 파일에 키가 없으면 「전」 이 기본값이 아니라 지금 실제로 쓰이는 값과 그 레이어를 보인다(V1 실기 2회차 O-10 — 전역 · 공유의
+/// 값이 쓰이고 있는데 「기본 3」 만 보였다).
+#[test]
+fn the_plan_shows_the_value_in_effect_when_the_file_has_no_value() {
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(&f.paths.config).unwrap();
+    fs::write(
+        f.paths.config.join("settings.toml"),
+        "schema = 1\n\n[sample]\ncount = 5\n",
+    )
+    .unwrap();
+    let text = text_change(&f.plan(params(Some(&f.id), "sample.count", json!(7), None))).to_owned();
+    assert!(
+        text.contains("before: \"(not set here; in effect 5 from the global settings)\""),
+        "{text}"
+    );
+
+    // 공유 파일의 값이 전역보다 위다.
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    fs::write(f.shared(), "schema = 1\n\n[sample]\ncount = 2\n").unwrap();
+    let text = text_change(&f.plan(params(Some(&f.id), "sample.count", json!(7), None))).to_owned();
+    assert!(
+        text.contains("before: \"(not set here; in effect 2 from the shared project settings)\""),
+        "{text}"
+    );
+
+    // 공유에 쓰는데 개인 파일의 값이 이기고 있으면 그것을 보인다.
+    fs::write(f.shared(), "schema = 1\n").unwrap();
+    fs::write(f.personal(), "schema = 1\n\n[sample]\ncount = 9\n").unwrap();
+    let text = text_change(&f.plan(params(
+        Some(&f.id),
+        "sample.count",
+        json!(7),
+        Some(SettingsSetLayer::Shared),
+    )))
+    .to_owned();
+    assert!(
+        text.contains("before: \"(not set here; in effect 9 from the personal project settings)\""),
+        "{text}"
+    );
+}
+
 /// `shared` 는 커밋되는 파일이라 계획에 그 표시가 있고, `auto_approve` · 세션 허용을 쓰지 않는다(늘 묻는다).
 #[test]
 fn shared_writes_are_marked_committed_and_always_asked() {
