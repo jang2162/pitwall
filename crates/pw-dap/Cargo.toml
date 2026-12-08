@@ -43,11 +43,9 @@ tracing = "0.1.44"
 libc = "0.2.190"
 
 [target.'cfg(windows)'.dependencies]
-# 어댑터를 Job Object 에 넣어 끝낼 때 프로세스 트리째 끝내고, 콘솔 창 없이 띄운다. 판은 pw-lsp 와 같다.
+# 콘솔 창 없이 띄운다(`CREATE_NO_WINDOW`). 어댑터를 넣는 Job Object 는 `pw_spawn::job`. 판은 pw-lsp 와 같다.
 windows-sys = { version = "0.61.2", features = [
   "Win32_Foundation",
-  "Win32_Security",
-  "Win32_System_JobObjects",
   "Win32_System_Threading",
   # 소켓 어댑터의 named pipe 서버 프로세스 확인(`GetNamedPipeServerProcessId`).
   "Win32_System_Pipes",

@@ -6,6 +6,11 @@
 //!
 //! 유닉스에서는 끝내기가 다 끝나지 않은 셸의 세션을 프로세스 전체 목록에 둔다 — 앱이 끝날 때 Drop 없이 [`shutdown_all`] 로
 //! 정리한다.
+//!
+//! Windows 는 셸을 띄운 직후 Job Object(`pw_spawn::job::Job`)에 넣고, 끝내기는 그 Job 을 끝내고 빌 때까지(`pw_spawn::job::WAIT_LIMIT`
+//! 까지) 기다린 뒤에 [`Pty::ended`] 를 알린다 — 셸이 띄운 프로그램이 다 끝나 파일을 놓은 뒤다(19-v1-plan 「병합 뒤 남은 것」). portable-pty
+//! 는 셸을 멈춘 채 띄우지 못해, 셸이 Job 에 들어가기 전에 띄운 자식은 Job 밖에 남을 수 있다(띄운 직후라 틈은 짧다). Job 핸들을 닫아도
+//! 안의 프로세스는 끝내지 않는다(`assign_keeping`) — 끝내기 없이 버려진 프로세스의 지금 동작을 바꾸지 않는다.
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -155,12 +160,25 @@ pub struct Pty {
     terminated: AtomicBool,
     /// 끝내기([`Self::end`])가 다 끝났다 — 세션의 프로세스가 모두 끝났거나 SIGKILL 을 보냈다.
     ended: watch::Sender<bool>,
+    /// 셸을 넣은 Job(머리 주석). 넣지 못했으면 `None` — 끝내기는 셸만 죽인다.
+    #[cfg(windows)]
+    job: Option<Arc<pw_spawn::job::Job>>,
 }
 
 impl Pty {
     pub fn spawn(spec: &Spec) -> Result<Self, String> {
         let (master, mut child) = open_and_start(spec)?;
         let pid = child.process_id();
+        #[cfg(windows)]
+        let job = child.as_raw_handle().and_then(|process| {
+            match pw_spawn::job::Job::assign_keeping(process) {
+                Ok(job) => Some(Arc::new(job)),
+                Err(e) => {
+                    tracing::warn!(target: "pw_run", %e, "cannot put the shell into a job object; ending it ends the shell only");
+                    None
+                }
+            }
+        });
         let killer = child.clone_killer();
         let readable = Readable::of(&master);
         let reader = master.try_clone_reader();
@@ -220,6 +238,8 @@ impl Pty {
             exit,
             terminated: AtomicBool::new(false),
             ended: watch::channel(false).0,
+            #[cfg(windows)]
+            job,
         };
         if let Some(e) = started.into_iter().find_map(Result::err) {
             pty.terminate();
@@ -378,7 +398,28 @@ impl Pty {
         } else {
             input
         };
-        // Windows(ConPTY 를 닫으면 붙은 콘솔 프로세스도 끝난다) · 스레드를 못 띄운 경우: 셸만 죽인다.
+        // Windows: Job 을 끝내고 빌 때까지 기다린 뒤에 끝났다고 알린다(머리 주석) — 기다리는 것은 떼어 낸 스레드다.
+        #[cfg(windows)]
+        let input = if let Some(job) = self.job.clone() {
+            let input = Arc::new(Mutex::new(input));
+            let held = Arc::clone(&input);
+            let ended = self.ended.clone();
+            let spawned = thread("pty-terminate", move || {
+                job.terminate_and_wait_blocking(
+                    "the terminal's processes",
+                    pw_spawn::job::WAIT_LIMIT,
+                );
+                drop(lock(&held).take());
+                ended.send_replace(true);
+            });
+            if spawned.is_ok() {
+                return;
+            }
+            lock(&input).take()
+        } else {
+            input
+        };
+        // Job 이 없는 Windows(ConPTY 를 닫으면 붙은 콘솔 프로세스도 끝난다) · 스레드를 못 띄운 경우: 셸만 죽인다.
         let _ = lock(&self.killer).kill();
         drop(input);
         #[cfg(unix)]
@@ -903,5 +944,62 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(code, Some(0));
+    }
+
+    /// Windows: 끝내기가 다 끝났다([`Pty::ended`])고 알린 그 자리에서 셸이 띄운 프로그램도 끝나 파일을 놓았다(머리 주석 — 19-v1-plan
+    /// 「병합 뒤 남은 것」). 셸(PowerShell)이 자식 PowerShell 을 띄우고, 그 자식이 파일 하나를 배타(`FileShare.None`)로 연 채 버틴다.
+    /// 셸만 죽이거나 Job 을 끝내기만 하고 기다리지 않으면 그 자리에서 파일을 지울 수 없다.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ending_returns_once_the_shells_children_have_let_go_of_their_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let powershell = std::path::PathBuf::from(root)
+            .join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+        let child = "$f = [IO.File]::Open('held.lock', 'OpenOrCreate', 'ReadWrite', 'None'); New-Item 'ready' | Out-Null; Start-Sleep 120";
+        let script = format!(
+            "Start-Process -FilePath '{}' -NoNewWindow -ArgumentList '-NoProfile -NonInteractive -Command \"{}\"'; Start-Sleep 120",
+            powershell.display(),
+            child.replace('\'', "''"),
+        );
+        let pty = Pty::spawn(&Spec {
+            argv: vec![
+                powershell.into_os_string(),
+                "-NoProfile".into(),
+                "-NonInteractive".into(),
+                "-Command".into(),
+                script.into(),
+            ],
+            cwd: dir.path().to_path_buf(),
+            env: std::env::vars_os().collect(),
+            cols: 80,
+            rows: 24,
+        })
+        .unwrap();
+        // 출력을 읽어 버린다 — 읽지 않으면 ConPTY 가 셸의 쓰기를 멈출 수 있다.
+        let drain = {
+            let pty = &pty;
+            async move {
+                while let Some(bytes) = pty.peek(CHUNK).await {
+                    pty.consume(bytes.len());
+                }
+            }
+        };
+        let ready = async {
+            while !dir.path().join("ready").exists() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::select! {
+            () = drain => panic!("the shell ended before its child opened the file"),
+            r = tokio::time::timeout(Duration::from_secs(60), ready) => r.expect("the child did not open the file"),
+        }
+        assert!(std::fs::remove_file(dir.path().join("held.lock")).is_err());
+        pty.terminate();
+        tokio::time::timeout(Duration::from_secs(30), pty.ended())
+            .await
+            .unwrap();
+        std::fs::remove_file(dir.path().join("held.lock"))
+            .expect("the ended shell's child still holds the file");
     }
 }

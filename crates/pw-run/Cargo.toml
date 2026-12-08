@@ -44,6 +44,8 @@ yaml-rust2 = "0.13.0"
 libc = "0.2.190"
 
 [target."cfg(windows)".dependencies]
+# 셸을 넣는 Job Object 와 끝낸 뒤 빌 때까지 기다리기(`pw_spawn::job` — 19-v1-plan 「병합 뒤 남은 것」).
+pw-spawn = { path = "../pw-spawn" }
 # 실행의 포트 표시(17-m6-plan M6-08, 메인 판정 M6-P12): 듣는 소켓 표(`GetExtendedTcpTable`)와 프로세스 트리(Toolhelp · 만든 시각).
 # 다른 크레이트와 같은 판.
 windows-sys = { version = "0.61.2", features = [

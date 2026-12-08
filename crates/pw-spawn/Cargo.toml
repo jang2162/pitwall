@@ -6,12 +6,23 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# 드라이버 계약 크레이트(pw-db-driver)도 이것을 쓴다 — 의존을 가볍게 둔다(tokio · tracing 만).
+# 드라이버 계약 크레이트(pw-db-driver)도 이것을 쓴다 — 의존을 가볍게 둔다(tokio · tracing, Windows 는 windows-sys 만).
 [dependencies]
-# 띄우기를 부른 쪽 런타임에 들어가서 하고(`Handle::enter`), 결과를 그 런타임으로 돌려준다(`oneshot`).
-tokio = { workspace = true, features = ["rt", "sync"] }
-# 띄우기 스레드를 시작하지 못한 것을 남긴다.
+# 띄우기를 부른 쪽 런타임에 들어가서 하고(`Handle::enter`), 결과를 그 런타임으로 돌려준다(`oneshot`). 끝낸 트리를 기다리는
+# 간격(`job::until_empty`, `time`).
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+# 띄우기 스레드를 시작하지 못한 것, 끝낸 트리가 상한 안에 비지 않은 것을 남긴다.
 tracing = "0.1.44"
+
+[target."cfg(windows)".dependencies]
+# 프로세스 트리를 Job Object 에 넣고 끝내고 빌 때까지 기다린다(`job::Job` — pw-git · pw-run · pw-lsp · pw-dap 이 쓴다). 판은 그
+# 크레이트들과 같다.
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "macros", "time"] }

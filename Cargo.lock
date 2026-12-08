@@ -5978,6 +5978,7 @@ dependencies = [
  "pw-lang",
  "pw-rpc",
  "pw-runtime",
+ "pw-spawn",
  "regex",
  "schemars 1.2.3",
  "serde",
@@ -6428,6 +6429,7 @@ dependencies = [
  "pw-fs",
  "pw-rpc",
  "pw-runtime",
+ "pw-spawn",
  "quick-xml 0.42.0",
  "regex",
  "schemars 1.2.3",
@@ -6466,6 +6468,7 @@ version = "0.0.0"
 dependencies = [
  "tokio",
  "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

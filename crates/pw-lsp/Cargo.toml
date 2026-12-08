@@ -66,13 +66,8 @@ url = "2.5.8"
 libc = "0.2.190"
 
 [target.'cfg(windows)'.dependencies]
-# 서버를 Job Object 에 넣어 끝낼 때 프로세스 트리째 끝내고, 콘솔 창 없이 띄운다. 판은 pw-git 과 같다.
-windows-sys = { version = "0.61.2", features = [
-  "Win32_Foundation",
-  "Win32_Security",
-  "Win32_System_JobObjects",
-  "Win32_System_Threading",
-] }
+# 콘솔 창 없이 띄운다(`CREATE_NO_WINDOW`). 서버를 넣는 Job Object 는 `pw_spawn::job`. 판은 pw-git 과 같다.
+windows-sys = { version = "0.61.2", features = ["Win32_System_Threading"] }
 
 [dev-dependencies]
 # 작업 공간 심볼의 live 시험(M4-16)이 같은 파일의 심볼 인덱스 결과와 열쇠(파일 · 줄 · 이름)가 같은지 본다 — 시험에만(라이브러리는

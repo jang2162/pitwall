@@ -8,6 +8,10 @@
 //!
 //! 그 스레드는 띄우기만 한다. 자식을 기다리고 파이프를 읽는 것은 부른 쪽 런타임의 태스크다 — 띄우기를 부른 쪽 런타임에 들어가서
 //! 하므로(`Handle::enter`) tokio 의 `Child` · 파이프가 그 런타임에 붙는다.
+//!
+//! 띄운 프로세스 트리를 끝내고 다 끝나기를 기다리는 것(Windows 의 Job Object)은 [`job`].
+
+pub mod job;
 
 use std::io;
 use std::sync::OnceLock;

@@ -16,9 +16,11 @@
 //! - 자식은 새 세션(unix `setsid`)이라 제어 터미널이 없다 — `ssh` 가 터미널에서 암호를 묻느라 멈추지 않는다. 취소는 그 세션의
 //!   프로세스 그룹 전체에 SIGTERM, [`TERM_GRACE`] 뒤 SIGKILL 이다. SIGTERM 을 먼저 주는 것은 git 이 그 신호에서 `index.lock` 등
 //!   잠금 파일을 지우고 끝나기 때문이다(SIGKILL 이면 잠금이 남아 다음 git 이 실패한다). 취소 없이 future 를 버려도 같다(SIGKILL 은
-//!   떼어 낸 스레드가 보낸다). Windows 는 자식을 콘솔 창 없이(`CREATE_NO_WINDOW`) 띄우고 Job Object 에 넣어, 취소 · 버림에서 그
-//!   Job 의 프로세스 전체를 끝낸다(SIGTERM 에 해당하는 단계는 없다). 정상으로 끝나면 그룹 · Job 에 남은 것(git 이 떼어 띄운 `gc
-//!   --auto` 등)은 건드리지 않는다.
+//!   떼어 낸 스레드가 보낸다). Windows 는 자식을 콘솔 창 없이(`CREATE_NO_WINDOW`) 띄우고 Job Object(`pw_spawn::job::Job`)에 넣어,
+//!   취소 · 버림에서 그 Job 의 프로세스 전체를 끝낸다(SIGTERM 에 해당하는 단계는 없다 — git 은 잠금 파일을 지우지 못하고 끝난다).
+//!   취소는 Job 안의 프로세스가 모두 끝날 때까지(`pw_spawn::job::WAIT_LIMIT` 까지) 기다린 뒤에 돌아온다 — git 을 거둔 뒤에도
+//!   `git-remote-https` · `index-pack` 등이 아직 살아 잠금 · 파일을 쥐고 있을 수 있다(ci-v1b 보고서). 버림은 기다릴 자리가 없어
+//!   기다리지 않는다. 정상으로 끝나면 그룹 · Job 에 남은 것(git 이 떼어 띄운 `gc --auto` 등)은 건드리지 않는다.
 //! - 입력: stdin 은 기본으로 비어 있다(null). [`GitCommand::stdin`] 으로 준 바이트만 넘기고 닫는다(`git apply --cached` 의 패치,
 //!   `git commit -F -` 의 메시지).
 //! - 인증: askpass 도우미는 쓰기 실행기(`crate::write::askpass`)가 만들어 쓰기 명령의 환경에 넣는다([`set_askpass`]).
@@ -517,17 +519,21 @@ impl Tree {
             tracing::warn!(target: "pw_git", %e, "cannot start the kill thread; killing the git process group now");
         }
     }
+
+    /// 유닉스는 그룹이 빌 때까지 기다리지 않는다 — git 은 SIGTERM 에서 잠금을 지우고 끝나고(그것은 위에서 [`TERM_GRACE`] 까지
+    /// 기다렸다), 남은 것에는 SIGKILL 을 보냈다.
+    async fn settle(&self) {}
 }
 
 /// Windows: git 을 넣은 Job Object. 넣기 전에 git 이 띄운 자식은 Job 밖이다 — git 이 자식을 띄우기 전(띄운 직후)에 넣는다. Job 에
 /// 넣지 못하면(오래된 Windows 의 중첩 Job 제한 등) git 만 끝낸다.
 #[cfg(windows)]
-struct Tree(Option<job::Job>);
+struct Tree(Option<pw_spawn::job::Job>);
 
 #[cfg(windows)]
 impl Tree {
     fn of(child: &tokio::process::Child) -> Option<Self> {
-        let job = child.raw_handle().and_then(|process| match job::Job::assign(process) {
+        let job = child.raw_handle().and_then(|process| match pw_spawn::job::Job::assign(process) {
             Ok(job) => Some(job),
             Err(e) => {
                 tracing::warn!(target: "pw_git", %e, "cannot put git into a job object; cancelling ends git only");
@@ -548,94 +554,21 @@ impl Tree {
     }
 
     fn release(self) {
-        if let Some(job) = self.0 {
-            job.release();
+        if let Some(job) = self.0
+            && let Err(e) = job.release()
+        {
+            tracing::warn!(target: "pw_git", %e, "cannot release the git job object; processes git left behind end with it");
         }
     }
 
     /// Job 을 닫으면 그 안의 프로세스 전체가 끝난다(`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
     fn abandon(self) {}
-}
 
-#[cfg(windows)]
-mod job {
-    use std::os::windows::io::RawHandle;
-
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, TerminateJobObject,
-    };
-
-    /// 닫히면 안의 프로세스를 모두 끝내는 Job. [`Job::release`] 로 그 제한을 풀고 닫을 수 있다.
-    pub struct Job(HANDLE);
-
-    // SAFETY: Job 핸들은 어느 스레드에서 써도 되는 커널 객체 핸들이다.
-    unsafe impl Send for Job {}
-    // SAFETY: `&self` 메서드는 커널 호출(`TerminateJobObject` · `SetInformationJobObject`) 하나씩이고, 커널이 같은 핸들의 동시 호출을
-    // 직렬화한다. 취소가 `&Tree` 를 await 너머로 쥐므로 `GitCommand::output` 의 future 가 `Send` 이려면 필요하다(쓰기 실행기가 그
-    // future 를 다른 태스크로 보낸다).
-    unsafe impl Sync for Job {}
-
-    impl Job {
-        pub fn assign(process: RawHandle) -> std::io::Result<Self> {
-            // SAFETY: 이름 없는 Job 을 만든다. 실패하면 null 이다.
-            let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-            if handle.is_null() {
-                return Err(std::io::Error::last_os_error());
-            }
-            let job = Self(handle);
-            job.set_kill_on_close(true)?;
-            // SAFETY: 두 핸들 모두 살아 있다(`process` 는 tokio 의 Child 가 쥐고 있다).
-            if unsafe { AssignProcessToJobObject(job.0, process as HANDLE) } == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(job)
-        }
-
-        fn set_kill_on_close(&self, on: bool) -> std::io::Result<()> {
-            // SAFETY: 0 으로 채운 구조체는 「제한 없음」 이다.
-            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-            if on {
-                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            }
-            // SAFETY: `info` 의 크기와 종류를 맞춰 넘긴다.
-            let ok = unsafe {
-                SetInformationJobObject(
-                    self.0,
-                    JobObjectExtendedLimitInformation,
-                    std::ptr::from_ref(&info).cast(),
-                    u32::try_from(std::mem::size_of_val(&info)).unwrap_or(u32::MAX),
-                )
-            };
-            if ok == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        }
-
-        pub fn terminate(&self) {
-            // SAFETY: 살아 있는 Job 핸들이다. 실패(이미 빈 Job)는 무시한다.
-            unsafe {
-                TerminateJobObject(self.0, 1);
-            }
-        }
-
-        /// 남은 프로세스는 두고 닫는다.
-        pub fn release(self) {
-            if let Err(e) = self.set_kill_on_close(false) {
-                tracing::warn!(target: "pw_git", %e, "cannot release the git job object; processes git left behind end with it");
-            }
-        }
-    }
-
-    impl Drop for Job {
-        fn drop(&mut self) {
-            // SAFETY: 이 구조체만 이 핸들을 쥐고 있다.
-            unsafe {
-                CloseHandle(self.0);
-            }
+    /// 끝낸 Job 이 빌 때까지 기다린다(상한을 넘으면 경고만 — `pw_spawn::job`).
+    async fn settle(&self) {
+        if let Some(job) = &self.0 {
+            job.terminate_and_wait("git", pw_spawn::job::WAIT_LIMIT)
+                .await;
         }
     }
 }
@@ -652,10 +585,11 @@ impl Tree {
     fn kill(&self) {}
     fn release(self) {}
     fn abandon(self) {}
+    async fn settle(&self) {}
 }
 
 /// 취소: 트리에 SIGTERM, git 이 [`TERM_GRACE`] 안에 끝나지 않으면 SIGKILL. 그 뒤 트리에 남은 것(SIGTERM 을 무시한 훅의 자식 등)도
-/// SIGKILL 로 끝낸다. git 만은 어느 플랫폼에서든 끝내고 거둔다.
+/// SIGKILL 로 끝낸다. git 만은 어느 플랫폼에서든 끝내고 거둔다. Windows 는 그 뒤 Job 이 빌 때까지 기다린다(머리 주석).
 async fn terminate(child: &mut tokio::process::Child, tree: Option<Tree>) {
     if let Some(tree) = &tree {
         tree.term();
@@ -664,6 +598,9 @@ async fn terminate(child: &mut tokio::process::Child, tree: Option<Tree>) {
     }
     let _ = child.start_kill();
     let _ = child.wait().await;
+    if let Some(tree) = &tree {
+        tree.settle().await;
+    }
 }
 
 /// 파이프 하나를 끝까지 읽어 모으는 작업. 읽은 데까지는 언제든 꺼낼 수 있다.

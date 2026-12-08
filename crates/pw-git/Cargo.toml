@@ -65,13 +65,10 @@ tracing = "0.1.44"
 libc = "0.2.190"
 
 [target."cfg(windows)".dependencies]
-# git 을 Job Object 에 넣어 취소 때 프로세스 트리째 끝내고, 콘솔 창 없이 띄운다(`CREATE_NO_WINDOW`). 버전은 pw-fs 와 같게 둔다.
-windows-sys = { version = "0.61.2", features = [
-  "Win32_Foundation",
-  "Win32_Security",
-  "Win32_System_JobObjects",
-  "Win32_System_Threading",
-] }
+# git 을 넣는 Job Object 와 취소 뒤 빌 때까지 기다리기(`pw_spawn::job`).
+pw-spawn = { path = "../pw-spawn" }
+# 콘솔 창 없이 띄운다(`CREATE_NO_WINDOW`). 버전은 pw-fs 와 같게 둔다.
+windows-sys = { version = "0.61.2", features = ["Win32_System_Threading"] }
 
 [dev-dependencies]
 # 레인 배치 스냅숏(`log::tests::graph`). 버전은 pw-syntax 와 같게 둔다.

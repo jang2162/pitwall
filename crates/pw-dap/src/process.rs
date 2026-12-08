@@ -3,7 +3,7 @@
 //!
 //! - unix: 어댑터를 새 프로세스 그룹의 리더로 띄운다(`process_group(0)`). 어댑터가 띄운 디버그 대상 · 도우미(lldb-server · node
 //!   자식)는 그 그룹에 든다. 끝낼 때 `killpg(SIGKILL)`.
-//! - Windows: Job Object(닫히면 안의 프로세스를 모두 끝냄)에 넣고 콘솔 창 없이 띄운다. 넣지 못하면 어댑터만 끝낸다.
+//! - Windows: Job Object(`pw_spawn::job::Job` — 닫히면 안의 프로세스를 모두 끝냄. 끝낼 때 Job 이 비기를 기다리지 않는다, 유닉스의 `killpg` 와 같다)에 넣고 콘솔 창 없이 띄운다. 넣지 못하면 어댑터만 끝낸다.
 //! - Linux: 띄우기는 프로세스 수명 동안 사는 스레드(`pw_spawn::on_launcher`)가 하고 `PR_SET_PDEATHSIG` 를 건다 — Host 가 죽으면
 //!   어댑터도 끝난다.
 //!
@@ -172,7 +172,7 @@ pub(crate) struct ProcessTree {
     #[cfg(unix)]
     group: libc::pid_t,
     #[cfg(windows)]
-    job: Option<Arc<job::Job>>,
+    job: Option<Arc<pw_spawn::job::Job>>,
 }
 
 impl ProcessTree {
@@ -258,7 +258,7 @@ fn tree_of(child: &Child) -> io::Result<ProcessTree> {
 fn tree_of(child: &Child) -> io::Result<ProcessTree> {
     let job = child
         .raw_handle()
-        .and_then(|process| match job::Job::assign(process) {
+        .and_then(|process| match pw_spawn::job::Job::assign(process) {
             Ok(job) => Some(Arc::new(job)),
             Err(e) => {
                 tracing::warn!(target: "pw_dap", %e, "cannot put the debug adapter into a job object; stopping ends the adapter only");
@@ -271,72 +271,4 @@ fn tree_of(child: &Child) -> io::Result<ProcessTree> {
 #[cfg(not(any(unix, windows)))]
 fn tree_of(_child: &Child) -> io::Result<ProcessTree> {
     Ok(ProcessTree {})
-}
-
-#[cfg(windows)]
-mod job {
-    use std::os::windows::io::RawHandle;
-
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, TerminateJobObject,
-    };
-
-    /// 닫히면 안의 프로세스를 모두 끝내는 Job.
-    #[derive(Debug)]
-    pub struct Job(HANDLE);
-
-    // SAFETY: Job 핸들은 어느 스레드에서 써도 되는 커널 객체 핸들이다.
-    unsafe impl Send for Job {}
-    // SAFETY: `&self` 메서드는 커널 호출 하나씩이고 커널이 같은 핸들의 동시 호출을 직렬화한다.
-    unsafe impl Sync for Job {}
-
-    impl Job {
-        pub fn assign(process: RawHandle) -> std::io::Result<Self> {
-            // SAFETY: 이름 없는 Job 을 만든다. 실패하면 null 이다.
-            let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-            if handle.is_null() {
-                return Err(std::io::Error::last_os_error());
-            }
-            let job = Self(handle);
-            // SAFETY: 0 으로 채운 구조체는 「제한 없음」 이다.
-            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            // SAFETY: `info` 의 크기와 종류를 맞춰 넘긴다.
-            let ok = unsafe {
-                SetInformationJobObject(
-                    job.0,
-                    JobObjectExtendedLimitInformation,
-                    std::ptr::from_ref(&info).cast(),
-                    u32::try_from(std::mem::size_of_val(&info)).unwrap_or(u32::MAX),
-                )
-            };
-            if ok == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            // SAFETY: 두 핸들 모두 살아 있다(`process` 는 tokio 의 Child 가 쥐고 있다).
-            if unsafe { AssignProcessToJobObject(job.0, process as HANDLE) } == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(job)
-        }
-
-        pub fn terminate(&self) {
-            // SAFETY: 살아 있는 Job 핸들이다. 실패(이미 빈 Job)는 무시한다.
-            unsafe {
-                TerminateJobObject(self.0, 1);
-            }
-        }
-    }
-
-    impl Drop for Job {
-        fn drop(&mut self) {
-            // SAFETY: 이 구조체만 이 핸들을 쥐고 있다.
-            unsafe {
-                CloseHandle(self.0);
-            }
-        }
-    }
 }

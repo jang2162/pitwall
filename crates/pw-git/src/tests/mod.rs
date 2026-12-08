@@ -1,5 +1,6 @@
 //! 저장소는 진짜 git 으로 임시 폴더에 만든다(`crate::testing`). 실행기 시험은 가짜 `git`(`testing::fake`)과 가짜 로그인 셸로
 //! 환경을 정해 본다(unix). 미신뢰 저장소의 설정이 코드를 돌리지 않는지는 진짜 git 과 표식을 남기는 sh 스크립트로 본다(unix).
+//! Windows 의 취소가 Job 안의 자식까지 기다리는지는 PowerShell 로 만든 가짜 git 으로 본다(`windows_cancel`, Windows 만).
 
 mod diff;
 mod repo;
@@ -12,6 +13,8 @@ mod cli;
 mod untrusted;
 #[cfg(unix)]
 mod watch;
+#[cfg(windows)]
+mod windows_cancel;
 
 use std::fs;
 use std::path::Path;

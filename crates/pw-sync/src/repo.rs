@@ -19,7 +19,8 @@
 //!   잠금 파일(`*.lock`)을 지운다. Windows 의 취소는 신호 없이 Job 을 끝내므로(`pw_git::cli` 머리 주석) git 이 잠금을 지우지
 //!   못하고, 남은 `shallow.lock` 에 다음 받기가 「Unable to create … File exists」 로 계속 실패했다(CI run 47320373913 — 상한을
 //!   넘어 끊긴 뒤 사람이 저장소를 고쳐도 동기화가 안 됐다). unix 도 SIGTERM 을 [`pw_git::cli::TERM_GRACE`] 안에 끝내지 못해
-//!   SIGKILL 로 끝나면 같다.
+//!   SIGKILL 로 끝나면 같다. 취소가 Job 안의 자식까지 끝나기를 기다리게 된 뒤에도(`pw_spawn::job`) 이 치우기는 남는다 — 그 기다림은
+//!   지울 때 잠금을 아무도 쥐고 있지 않게 할 뿐, 신호 없이 끝난 git 이 잠금을 지우게 하지는 않는다.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -223,7 +224,8 @@ impl Repo {
     /// `command` 를 돌린다. `cancel` 로 끊겼으면 그 git 이 이 저장소에 새로 남긴 잠금 파일을 지운다(모듈 문서).
     ///
     /// 지워도 되는 까닭: 끊김([`pw_git::cli::RunError::Cancelled`])은 git 을 끝내고 거둔 뒤에 돌아온다(`pw_git::cli` 의
-    /// `terminate` — Windows 는 Job 전체를 끝내고 git 을 기다린다). 이 저장소는 앱만 쓰고(`$DATA/sync/repo/`) 동기화는 한 번에
+    /// `terminate` — Windows 는 Job 전체를 끝내고 Job 이 빌 때까지 기다린다, `pw_spawn::job::WAIT_LIMIT` 를 넘으면 아직 쥔 잠금은
+    /// 지우지 못하고 경고만 남는다). 이 저장소는 앱만 쓰고(`$DATA/sync/repo/`) 동기화는 한 번에
     /// 하나만 돈다(`SettingsSync` 의 `running`) — 그 사이 새로 생긴 잠금은 방금 끝낸 git 의 것이다. 명령 전부터 있던 잠금은
     /// 우리 것이라고 할 수 없어 두고, git 이 그대로 「Unable to create」 로 알린다.
     async fn output(
