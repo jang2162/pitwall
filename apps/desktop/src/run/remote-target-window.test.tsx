@@ -2202,7 +2202,7 @@ it("takes the fetching toast away when the fetch ends", async () => {
 });
 
 // 실기 V1 e2e1 4절: 다른 머신의 체크아웃에서 연 푸시 · 업데이트 다이얼로그의 제목과 그 진행 · 결과 알림은 그 머신 이름(Desktop 의 별명
-// `mini`)을 앞에 단다. 이름은 누른 때의 머신이다 — 보내는 동안 활성 체크아웃을 이 머신으로 바꿔도 결과 알림은 그 머신이다.
+// `mini`)을 앞에 단다. 보내는 동안 활성 체크아웃을 이 머신으로 바꿔도 결과 알림은 보낸 머신이다.
 it("names that machine in the push and update dialogs and in their progress and result notifications", async () => {
   await mount();
   const push = await pushOnMini();
