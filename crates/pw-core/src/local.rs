@@ -107,6 +107,7 @@ impl LocalHost {
             id: id.into(),
             paths: None,
             read_only_registry: false,
+            registry_timings: None,
             open_requests: None,
             extensions: Vec::new(),
             config_writes: None,
@@ -117,6 +118,7 @@ impl LocalHost {
         id: HostId,
         paths: Option<AppPaths>,
         read_only_registry: bool,
+        registry_timings: Option<crate::registry::Timings>,
         open_requests: Option<crate::open::OpenRequests>,
         extensions: Vec<Extension>,
         config_writes: Option<crate::config::set::WritePolicy>,
@@ -131,12 +133,17 @@ impl LocalHost {
         });
         // 레지스트리는 처음 쓰일 때 `$DATA/state.db` 를 연다 — Host 를 만들기만 해서는 디스크에 쓰지 않는다.
         let registry = config.as_ref().map(|c| {
-            let open = if read_only_registry {
-                Registry::read_only
+            let registry = Registry::with_timings(
+                c.paths.clone(),
+                PathEnv::current().home,
+                bus.clone(),
+                registry_timings.unwrap_or_default(),
+            );
+            if read_only_registry {
+                registry.reading_only()
             } else {
-                Registry::new
-            };
-            open(c.paths.clone(), PathEnv::current().home, bus.clone())
+                registry
+            }
         });
         let projects = Projects::default();
         let mut router = build_router(&id, &bus, &tasks, config.as_ref(), &projects);
@@ -311,6 +318,7 @@ pub struct LocalHostBuilder {
     id: HostId,
     paths: Option<AppPaths>,
     read_only_registry: bool,
+    registry_timings: Option<crate::registry::Timings>,
     open_requests: Option<crate::open::OpenRequests>,
     extensions: Vec<Extension>,
     config_writes: Option<crate::config::set::WritePolicy>,
@@ -328,6 +336,13 @@ impl LocalHostBuilder {
     #[must_use]
     pub fn read_only_registry(mut self) -> Self {
         self.read_only_registry = true;
+        self
+    }
+
+    /// 레지스트리가 잠긴 파일을 다루는 시간([`Registry::with_timings`] — 시험용). 없으면 기본값이다.
+    #[must_use]
+    pub fn registry_timings(mut self, timings: crate::registry::Timings) -> Self {
+        self.registry_timings = Some(timings);
         self
     }
 
@@ -360,6 +375,7 @@ impl LocalHostBuilder {
             self.id,
             self.paths,
             self.read_only_registry,
+            self.registry_timings,
             self.open_requests,
             self.extensions,
             self.config_writes,

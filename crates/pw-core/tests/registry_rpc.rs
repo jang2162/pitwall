@@ -5,7 +5,7 @@ use std::time::Duration;
 use pw_core::config::AppPaths;
 use pw_core::registry::{
     ChangeKind, ConfigMode, Project, ProjectChanged, ProjectTrust, Resolution, RootCandidate,
-    StorageStatus, TOPIC_CHANGED, TrustState,
+    StorageStatus, TOPIC_CHANGED, Timings, TrustState,
 };
 use pw_core::{Connection, Filter, Host, LocalHost, Received, Scope};
 use pw_rpc::{Caller, Role, code};
@@ -332,7 +332,9 @@ async fn an_mcp_session_cannot_change_trust() {
     );
 }
 
-/// 레지스트리가 잠겨 메모리로 떴으면 신뢰 쓰기는 「없는 프로젝트」 가 아니라 `STORAGE_UNAVAILABLE` 로 거절된다.
+/// 레지스트리가 잠겨 메모리로 떴으면 신뢰 쓰기는 「없는 프로젝트」 가 아니라 `STORAGE_UNAVAILABLE` 로 거절된다. Host 의 레지스트리는
+/// 잠긴 파일을 짧게 기다린다 — 제품의 기다림(`BUSY_TIMEOUT` 2초)을 실시간으로 기다리면 CI 의 macOS 러너에서 그 기다림이 늘어나
+/// 프레임 감시(5초)를 넘는다(ci-v1c, CI run 48002963770).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn trust_writes_to_a_memory_registry_get_the_storage_code() {
     let tmp = tempfile::tempdir().unwrap();
@@ -352,7 +354,14 @@ async fn trust_writes_to_a_memory_registry_get_the_storage_code() {
         .execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE")
         .unwrap();
 
-    let host = LocalHost::with_config("local", paths);
+    let host = LocalHost::builder("local")
+        .config(paths)
+        .registry_timings(Timings {
+            busy: Duration::from_millis(50),
+            retry_interval: Duration::from_secs(3600),
+            retry_busy: Duration::from_millis(10),
+        })
+        .build();
     let mut c = Client::connect(&host, Role::Owner).await;
     let status: StorageStatus = c.ok("project.storage", Value::Null).await;
     assert!(matches!(status, StorageStatus::Memory { .. }), "{status:?}");

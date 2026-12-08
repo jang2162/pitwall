@@ -369,11 +369,30 @@ impl Registry {
     /// 파일을 만들지도 고치지도 않는 레지스트리([`store::open_read_only`]). 앱 없이 뜬 `pitwall mcp` 가 쓴다 — 마이그레이션 ·
     /// 손상 복구는 앱이 한다. 쓰기 메서드는 [`RegistryError::Unavailable`] 로 거절된다.
     pub fn read_only(paths: AppPaths, home: Option<PathBuf>, bus: EventBus) -> Self {
-        let mut registry = Self::new(paths, home, bus);
-        Arc::get_mut(&mut registry.inner)
+        Self::new(paths, home, bus).reading_only()
+    }
+
+    /// 방금 만든 레지스트리를 읽기만 하게 바꾼다([`Self::read_only`]).
+    pub(crate) fn reading_only(self) -> Self {
+        self.with_open(store::open_read_only)
+    }
+
+    /// 파일을 여는 함수를 바꾼다. 방금 만든(복제하지 않은) 레지스트리에만 부른다.
+    fn with_open(mut self, open: fn(&Path, Duration) -> store::Opened) -> Self {
+        Arc::get_mut(&mut self.inner)
             .expect("방금 만든 레지스트리는 공유되지 않았다")
-            .open = store::open_read_only;
-        registry
+            .open = open;
+        self
+    }
+
+    /// 파일을 여는 함수를 바꿔 만든다 — 시험이 여는 횟수와 기다림 값을 기록한다.
+    #[cfg(test)]
+    pub(crate) fn with_timings_and_open(
+        paths: AppPaths,
+        timings: Timings,
+        open: fn(&Path, Duration) -> store::Opened,
+    ) -> Self {
+        Self::with_timings(paths, None, EventBus::new(16), timings).with_open(open)
     }
 
     /// 잠긴 파일을 다루는 시간을 정해 만든다(시험용).

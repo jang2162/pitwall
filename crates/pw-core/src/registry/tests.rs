@@ -565,69 +565,86 @@ fn locked_registry_refuses_writes_and_recovers_once_unlocked() {
     );
 }
 
-/// 잠김이 이어지는 동안 호출마다 처음 열기만큼 기다리지 않는다: 재시도 간격 안의 호출은 메모리 결과를 바로 돌려주고,
-/// 재시도 열기는 짧게 기다리며, 다시 연 연결의 쓰기는 처음과 같이 오래 기다린다.
+/// 레지스트리가 파일을 연 기록(파일, 넘긴 기다림) — [`locked_registry_retries_cheaply_and_restores_the_write_timeout`] 가 본다.
+static OPENED: std::sync::Mutex<Vec<(PathBuf, Duration)>> = std::sync::Mutex::new(Vec::new());
+
+/// [`store::open`] 에 앞서 넘어온 기다림을 [`OPENED`] 에 적는다.
+fn recording_open(file: &Path, busy: Duration) -> store::Opened {
+    OPENED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push((file.to_path_buf(), busy));
+    store::open(file, busy)
+}
+
+/// `file` 을 연 기다림들(연 차례).
+fn opened_with(file: &Path) -> Vec<Duration> {
+    OPENED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter(|(f, _)| f == file)
+        .map(|(_, busy)| *busy)
+        .collect()
+}
+
+/// 잠김이 이어지는 동안 호출마다 처음 열기만큼 기다리지 않는다: 재시도 간격 안의 호출은 파일을 다시 열지 않고 메모리 결과를 돌려
+/// 주며, 재시도 열기는 짧게(`retry_busy`) 기다리고, 다시 연 연결의 쓰기는 처음과 같이(`busy`) 기다린다. 걸린 시간을 재지 않고
+/// 열기에 넘긴 기다림과 연결의 `busy_timeout` 을 본다 — CI 의 macOS 러너는 SQLite 의 짧은 기다림을 몇 배로 늘린다(ci-v1c, CI run
+/// 48002963770 에서 20ms 기다림의 재시도가 1.1초).
 #[test]
 fn locked_registry_retries_cheaply_and_restores_the_write_timeout() {
-    use std::time::Instant;
-
     let f = Fixture::new();
     seed(&f, "kept");
     let file = f.paths.data.join(store::FILE_NAME);
     let lock = || lock_file(&file);
+    let busy = Duration::from_millis(300);
+    let retry_busy = Duration::from_millis(20);
     let timings = |retry_interval| Timings {
-        busy: Duration::from_millis(1000),
+        busy,
         retry_interval,
-        retry_busy: Duration::from_millis(20),
+        retry_busy,
     };
-    let quick = Duration::from_millis(500);
+    let busy_timeout = |registry: &Registry| {
+        registry
+            .read(|conn| Ok(conn.query_row("PRAGMA busy_timeout", [], |row| row.get::<_, i64>(0))?))
+            .unwrap()
+    };
 
     // 간격 안: 다시 열지 않는다(잠김이 풀려도 간격이 지나기 전까지는 메모리다).
     let holder = lock();
-    let waiting = Registry::with_timings(
+    let waiting = Registry::with_timings_and_open(
         f.paths.clone(),
-        None,
-        EventBus::new(DEFAULT_CAPACITY),
         timings(Duration::from_secs(3600)),
+        recording_open,
     );
     assert!(matches!(waiting.status(), StorageStatus::Memory { .. }));
+    assert_eq!(opened_with(&file), vec![busy]);
     for _ in 0..3 {
-        let started = Instant::now();
         assert_eq!(waiting.list().unwrap(), Vec::new());
-        assert!(started.elapsed() < quick, "{:?}", started.elapsed());
     }
     drop(holder);
     assert!(matches!(waiting.status(), StorageStatus::Memory { .. }));
+    assert_eq!(
+        opened_with(&file),
+        vec![busy],
+        "reopened within the interval"
+    );
 
     // 간격이 지나면: 재시도는 retry_busy 만큼만 기다린다.
     let holder = lock();
-    let retrying = Registry::with_timings(
-        f.paths.clone(),
-        None,
-        EventBus::new(DEFAULT_CAPACITY),
-        timings(Duration::ZERO),
-    );
+    let retrying =
+        Registry::with_timings_and_open(f.paths.clone(), timings(Duration::ZERO), recording_open);
     assert!(matches!(retrying.status(), StorageStatus::Memory { .. }));
-    let started = Instant::now();
     assert_eq!(retrying.list().unwrap(), Vec::new());
-    assert!(started.elapsed() < quick, "{:?}", started.elapsed());
+    assert_eq!(opened_with(&file), vec![busy, busy, retry_busy]);
     drop(holder);
     assert_eq!(retrying.list().unwrap().len(), 1, "풀리면 파일로 돌아온다");
+    assert_eq!(opened_with(&file), vec![busy, busy, retry_busy, retry_busy]);
 
-    // 다시 연 연결의 쓰기는 busy(1초)까지 기다린다 — 300ms 쥐었다 놓는 쓰기에 실패하지 않는다. `retrying` 이 파일을 열고
-    // 있으므로 파일 잠금 대신 다른 연결의 쓰기 트랜잭션으로 막는다.
-    let holder = Connection::open(&file).unwrap();
-    holder.execute_batch("BEGIN IMMEDIATE").unwrap();
-    let release = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
-        holder.execute_batch("ROLLBACK").unwrap();
-    });
-    let created = retrying.create(NewProject {
-        root: f.dir("after-retry"),
-        ..NewProject::default()
-    });
-    release.join().unwrap();
-    assert!(created.is_ok(), "{created:?}");
+    // 다시 연 연결의 쓰기는 busy 까지 기다린다 — 재시도의 짧은 기다림이 남지 않는다.
+    assert!(matches!(retrying.status(), StorageStatus::Ok { .. }));
+    assert_eq!(busy_timeout(&retrying), 300);
 }
 
 /// 앱을 내려 새 스키마 파일을 만나면 목록 · 해석은 되고 쓰기는 거절된다. 파일은 그대로다.
