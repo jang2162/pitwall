@@ -1005,9 +1005,10 @@ impl RemoteHosts {
         if *slot.status.borrow() == status {
             return;
         }
-        slot.status.send_replace(status.clone());
         // 링크가 끊기거나(새로 붙기 · 끊김) 머신이 바뀌면 그 호스트의 포트 포워딩을 모두 닫는다(18-m7-plan M7-22 — 메인 판정
-        // 2026-11-24). 이어 붙는 동안(`resuming`)은 채널이 그대로라 둔다.
+        // 2026-11-24). 이어 붙는 동안(`resuming`)은 채널이 그대로라 둔다. 닫기가 상태를 내기보다 먼저다 — 상태를 따라가는
+        // 쪽([`Self::watch`])은 슬롯 잠금 없이 깨므로, 거꾸로면 끊긴 상태를 본 그 자리에서 목록에 옛 포워딩이 남아 있을 수 있다
+        // (ci-v1c — `forwards_survive_resuming_and_close_when_the_link_drops`).
         if matches!(
             status,
             RemoteStatus::Disconnected { .. }
@@ -1016,6 +1017,7 @@ impl RemoteHosts {
         ) {
             self.close_host_forwards(name);
         }
+        slot.status.send_replace(status.clone());
         self.publish_status(name, slot);
     }
 
