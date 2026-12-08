@@ -23,7 +23,7 @@ use serde_json::Value;
 
 use super::keys::{self, ConfigScope};
 use super::set::{Access, WritePolicy, caller_may, project_file};
-use super::tool::{SettingEntry, SettingsFileInfo, entries, read_layers};
+use super::tool::{SettingEntry, SettingLayer, SettingsFileInfo, entries, read_layers};
 use super::{AppPaths, write};
 use crate::registry::{ConfigMode, Project, Registry, RegistryError};
 
@@ -63,6 +63,18 @@ pub struct ConfigValues {
     pub files: Vec<SettingsFileInfo>,
     /// 자리마다 `config.set` 이 쓸 파일: 전역은 `global` 하나, 프로젝트는 `shared`(저장소 프로젝트만) · `personal`.
     pub targets: Vec<ConfigTarget>,
+    /// 레이어(파일)마다 그 레이어에 적힌 값 — `entries` 를 합친 차례(아래 레이어부터, 내장 기본값 레이어는 원본마다 끼어 있다). `entries` 는 이긴 값만 싣는다 — 설정 창이 고른 자리
+    /// (공유)의 값과 그 위 레이어(개인)가 이긴다는 것을 함께 보이는 데 쓴다(V1 실기 2회차 F-6). 비밀은 `entries` 와 같이 싣지 않는다.
+    pub layers: Vec<LayerValues>,
+}
+
+/// 파일 하나(레이어 하나)에 적힌 값.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerValues {
+    pub layer: SettingLayer,
+    /// 그 파일의 잎마다(키 이름순). `layer` 는 모두 이 레이어다.
+    pub entries: Vec<SettingEntry>,
 }
 
 rpc_method! {
@@ -134,8 +146,26 @@ pub fn values(
             read_layers(paths, Some((&project, &root)))?
         }
     };
-    let entries = entries(&layers, None)
-        .into_iter()
+    let by_layer = layers
+        .iter()
+        .map(|one| LayerValues {
+            layer: one.0,
+            entries: hidden(entries(std::slice::from_ref(one), None)),
+        })
+        .collect();
+    Ok(ConfigValues {
+        project_id: params.project_id.clone(),
+        entries: hidden(entries(&layers, None)),
+        files,
+        targets,
+        layers: by_layer,
+    })
+}
+
+/// 비밀 값을 걷는다: 이름이 비밀을 가리키거나 값 안에 비밀이 든 값, 표가 `secret` 으로 적은 줄(과 그 아래 잎)은 `value: null` ·
+/// `redacted: true`.
+fn hidden(list: Vec<SettingEntry>) -> Vec<SettingEntry> {
+    list.into_iter()
         .map(|mut entry| {
             if entry.redacted || table_secret(&entry.key) {
                 entry.value = Value::Null;
@@ -143,13 +173,7 @@ pub fn values(
             }
             entry
         })
-        .collect();
-    Ok(ConfigValues {
-        project_id: params.project_id.clone(),
-        entries,
-        files,
-        targets,
-    })
+        .collect()
 }
 
 /// 프로젝트의 한 자리가 가리키는 파일.

@@ -54,6 +54,8 @@ export function settingsStrings(t: Translate) {
       layerDefault: t("settings-keys-layer-default"),
       personalOnly: t("settings-keys-personal-only"),
       reset: t("settings-keys-reset"),
+      overridden: (file: string) => t("settings-keys-overridden", { file }),
+      overriddenClear: t("settings-keys-overridden-clear"),
       defaultIs: (value: string) => t("settings-keys-default", { value }),
       unset: t("settings-keys-unset"),
       name: t("settings-keys-name"),

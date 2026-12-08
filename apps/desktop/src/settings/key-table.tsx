@@ -8,12 +8,16 @@
 //   칸이다(넣은 값은 보내고 곧바로 비운다).
 // - `*` 가 든 키(`lsp.*.enabled`)는 파일에 있는 이름마다 한 줄, 그리고 새 이름을 넣어 쓰는 줄 하나.
 // - 테이블 · 목록 · 맵 값은 JSON 으로 고친다(칸의 글이 JSON 이 아니면 보내지 않는다 — 이것은 입력 읽기이지 판정이 아니다).
+// - **고른 자리에서 보이는 값**(V1 실기 2회차 F-6): 칸 · 레이어 표시 · 「기본값으로」 는 고른 자리와 그 아래 레이어만 합친 값
+//   (`config.values` 의 `layers`)을 따른다. 그 위 레이어(공유 탭에서 개인)가 이기면 그 줄에 「개인 파일의 값이 이긴다」 와 이긴 값,
+//   「개인 값 지우기」(개인 자리에서 그 키를 지운다)를 보인다 — 고친 값이 공유 파일에 쓰여도 화면이 그대로라 아무 일 없어 보이지 않게.
 
 import {
   ERROR_CODE,
   type ConfigScope,
   type ConfigValues,
   type JsonValue,
+  type LayerValues,
   RpcCallError,
   type SettingEntry,
   type SettingKeyInfo,
@@ -105,6 +109,8 @@ interface Row {
   /** 값을 정한 가장 위 레이어. 파일에 없으면 `undefined`(표의 기본값). */
   layer: SettingLayer | undefined;
   redacted: boolean;
+  /** 고른 자리보다 위 레이어(공유 탭의 개인)가 이 키를 이긴다 — 그 레이어와 이긴 값. */
+  winner?: { layer: SettingLayer; value: JsonValue | undefined; redacted: boolean };
 }
 
 const LAYER_ORDER: SettingLayer[] = ["builtin", "global", "shared", "personal"];
@@ -153,6 +159,54 @@ export function rowsOf(def: SettingKeyInfo, entries: readonly SettingEntry[]): R
   return rows;
 }
 
+/** 자리 → 그 자리의 레이어. */
+const LAYER_OF: Record<ConfigScope, SettingLayer> = {
+  global: "global",
+  shared: "shared",
+  personal: "personal",
+};
+
+/** `layer` 와 그 아래 레이어만 합친 잎(Host 가 합치는 차례대로 — 뒤가 이긴다). */
+export function entriesUpTo(layers: readonly LayerValues[], layer: SettingLayer): SettingEntry[] {
+  const rank = LAYER_ORDER.indexOf(layer);
+  const merged = new Map<string, SettingEntry>();
+  for (const one of layers)
+    if (LAYER_ORDER.indexOf(one.layer) <= rank) for (const e of one.entries) merged.set(e.key, e);
+  return [...merged.values()];
+}
+
+/**
+ * 고른 자리(`target`)에서 보이는 줄: 이긴 레이어가 그 자리보다 위면, 그 자리 이하로 합친 값으로 바꾸고 이긴 쪽을 `winner` 로 단다.
+ * 아니면 그대로다.
+ */
+export function rowsFor(
+  def: SettingKeyInfo,
+  values: Pick<ConfigValues, "entries" | "layers">,
+  target: ConfigScope,
+): Row[] {
+  const rank = LAYER_ORDER.indexOf(LAYER_OF[target]);
+  const below = rowsOf(def, entriesUpTo(values.layers, LAYER_OF[target]));
+  return rowsOf(def, values.entries).map((row) => {
+    if (row.layer === undefined || LAYER_ORDER.indexOf(row.layer) <= rank) return row;
+    const seen = below.find((r) => r.key === row.key) ?? {
+      ...row,
+      value: undefined,
+      layer: undefined,
+    };
+    return {
+      ...seen,
+      redacted: seen.redacted || row.redacted,
+      winner: { layer: row.layer, value: row.value, redacted: row.redacted },
+    };
+  });
+}
+
+/** 개인 자리 파일의 이름(`targets` 의 경로 끝). 모르면 저장소 프로젝트의 이름. */
+function personalFile(values: ConfigValues): string {
+  const path = values.targets.find((t) => t.scope === "personal")?.path;
+  return path?.split(/[\\/]/).at(-1) || "project.local.toml";
+}
+
 /** 표 · 값을 받아 줄을 그린다. `target` 은 이 탭이 쓰는 자리(전역 · 공유 · 개인). */
 export function KeyTable({
   keys,
@@ -181,12 +235,13 @@ export function KeyTable({
     <div data-key-table="" className="flex flex-col gap-2">
       {shown.map((def) => (
         <div key={def.key} className="flex flex-col gap-1">
-          {rowsOf(def, values.entries).map((row) => (
+          {rowsFor(def, values, target).map((row) => (
             <KeyRow
               key={`${row.key}:${target}:${projectId ?? ""}`}
               row={row}
               target={target}
               projectId={projectId}
+              personalFile={personalFile(values)}
               description={ko ? def.description.ko : def.description.en}
             />
           ))}
@@ -284,20 +339,28 @@ function KeyRow({
   row,
   target,
   projectId,
+  personalFile,
   description,
 }: {
   row: Row;
   target: ConfigScope;
   projectId: string | null;
+  personalFile: string;
   description: string;
 }) {
   const S = useSettingsStrings().keys;
   const write = useWrite(target, projectId);
+  const writePersonal = useWrite("personal", projectId);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const save = async (value: JsonValue | null) => {
     setBusy(true);
     setError(await write(row.key, value));
+    setBusy(false);
+  };
+  const clearWinner = async () => {
+    setBusy(true);
+    setError(await writePersonal(row.key, null));
     setBusy(false);
   };
   // 「기본값으로」 는 이 탭이 쓰는 자리의 파일에서 그 키를 지운다 — 그 자리에 적힌 값일 때만 켠다.
@@ -320,6 +383,27 @@ function KeyRow({
           <span className={NOTE}>{S.defaultIs(JSON.stringify(row.def.default))}</span>
         )}
       </div>
+      {row.winner && (
+        <span data-overridden={row.winner.layer} className="flex flex-wrap items-center gap-2">
+          <span className={ALERT}>{S.overridden(personalFile)}</span>
+          {!row.winner.redacted && row.winner.value !== undefined && (
+            <code className="font-mono text-[12px] break-all">
+              <Visible text={JSON.stringify(row.winner.value)} />
+            </code>
+          )}
+          {row.winner.layer === "personal" && (
+            <button
+              type="button"
+              data-clear-winner=""
+              className={BUTTON}
+              disabled={busy}
+              onClick={() => void clearWinner()}
+            >
+              {S.overriddenClear}
+            </button>
+          )}
+        </span>
+      )}
       {!row.redacted && hasHiddenChars(shownValue(row)) && (
         <span data-value-hidden-chars="" className={`${NOTE} break-all`}>
           {S.hiddenChars} <Visible text={shownValue(row)} />

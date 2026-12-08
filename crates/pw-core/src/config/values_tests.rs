@@ -155,6 +155,55 @@ fn each_value_carries_its_layer_and_the_files_match_the_writes() {
     );
 }
 
+/// 파일마다 그 파일에 적힌 값이 따로 실린다 — 개인 레이어가 이긴 키도 공유 파일의 값을 안다(V1 실기 2회차 F-6: 설정 창의 공유 탭이 공유
+/// 파일의 값을 보이고, 개인 파일이 이긴다고 알린다).
+#[test]
+fn each_file_carries_its_own_values_under_the_winning_one() {
+    let f = fixture(ConfigMode::Repository);
+    f.set(ConfigScope::Global, "sample.count", json!(1));
+    f.set(ConfigScope::Shared, "sample.count", json!(4));
+    f.set(ConfigScope::Personal, "sample.count", json!(7));
+
+    let project = f.values(true);
+    assert_eq!(entry(&project, "sample.count").value, json!(7));
+    assert_eq!(
+        entry(&project, "sample.count").layer,
+        SettingLayer::Personal
+    );
+    let of = |layer: SettingLayer| -> Vec<(String, Value)> {
+        project
+            .layers
+            .iter()
+            .filter(|l| l.layer == layer)
+            .flat_map(|l| {
+                assert!(l.entries.iter().all(|e| e.layer == layer), "{l:?}");
+                l.entries.iter().map(|e| (e.key.clone(), e.value.clone()))
+            })
+            .collect()
+    };
+    assert_eq!(
+        of(SettingLayer::Global),
+        vec![("sample.count".to_owned(), json!(1))]
+    );
+    assert!(of(SettingLayer::Shared).contains(&("sample.count".to_owned(), json!(4))));
+    assert!(of(SettingLayer::Personal).contains(&("sample.count".to_owned(), json!(7))));
+    // 차례는 합치는 차례(아래 레이어부터)다 — 내장 기본값 레이어는 원본마다 하나씩 끼어 있다.
+    let files: Vec<_> = project
+        .layers
+        .iter()
+        .map(|l| l.layer)
+        .filter(|l| *l != SettingLayer::Builtin)
+        .collect();
+    assert_eq!(
+        files,
+        vec![
+            SettingLayer::Global,
+            SettingLayer::Shared,
+            SettingLayer::Personal
+        ]
+    );
+}
+
 /// 개인 전용 프로젝트에는 공유 자리가 없고, 개인 자리는 `$CONFIG/projects/<slug>/project.toml` 이다 — 파일이 아직 없어도 경로가 온다.
 #[test]
 fn a_personal_only_project_has_only_its_folder() {

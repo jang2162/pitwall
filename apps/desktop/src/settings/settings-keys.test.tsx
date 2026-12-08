@@ -30,7 +30,12 @@ declare global {
 
 const host = vi.hoisted(() => ({
   keys: [] as import("@pitwall/rpc-client").SettingKeyInfo[],
-  values: {} as Record<string, import("@pitwall/rpc-client").ConfigValues>,
+  /** `layers` 를 빼면 `entries` 를 레이어마다 나눠 싣는다(이긴 값 밑에 깔린 값이 없는 꼴). */
+  values: {} as Record<
+    string,
+    Omit<import("@pitwall/rpc-client").ConfigValues, "layers"> &
+      Partial<Pick<import("@pitwall/rpc-client").ConfigValues, "layers">>
+  >,
   projects: [] as import("@pitwall/rpc-client").Project[],
   /** 다음 `config.set` 에 돌려줄 오류(없으면 성공). */
   refuse: null as null | { code: number; message: string; data: unknown },
@@ -76,7 +81,15 @@ vi.mock("../tauri-transport", async () => {
             return reply(host.keys);
           case "config.values": {
             const p = m.params as { projectId?: string | null };
-            return reply(host.values[p.projectId ?? ""]);
+            const v = host.values[p.projectId ?? ""]!;
+            const order = ["builtin", "global", "shared", "personal"] as const;
+            const layers =
+              v.layers ??
+              order.map((layer) => ({
+                layer,
+                entries: v.entries.filter((e) => e.layer === layer),
+              }));
+            return reply({ ...v, layers });
           }
           case "config.set": {
             if (host.refuse) {
@@ -371,6 +384,58 @@ it("writes to the personal layer when it is picked", async () => {
     key: "lsp.rust.enabled",
     value: false,
   });
+});
+
+// V1 실기 2회차 F-6: 공유 탭에서 개인 레이어가 이긴 키를 고쳐도 화면이 그대로라 아무 일 없어 보였다. 공유 탭은 공유 파일까지의 값을
+// 보이고 그 자리에 쓰며, 그 줄에 「개인 파일의 값이 이긴다」 와 이긴 값, 「개인 값 지우기」(개인 자리에서 그 키를 지운다)를 보인다.
+it("shows in the shared tab that the personal file wins a key, writes the shared value, and clears the personal one", async () => {
+  host.values.p1!.entries = [entry("lsp.rust.enabled", false, "personal")];
+  host.values.p1!.layers = [
+    { layer: "shared", entries: [entry("lsp.rust.enabled", true, "shared")] },
+    { layer: "personal", entries: [entry("lsp.rust.enabled", false, "personal")] },
+  ];
+  await mount();
+  await openProjectTab();
+  const enabled = row("lsp.rust.enabled")!;
+  // 공유 파일의 값(켬)과 그 레이어 — 「기본값으로」 는 공유 파일의 그 키를 지운다.
+  expect(enabled.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  expect(enabled.querySelector("[data-layer]")!.textContent).toBe(T.layer.shared);
+  expect(enabled.querySelector<HTMLButtonElement>("[data-reset]")!.disabled).toBe(false);
+  const note = enabled.querySelector<HTMLElement>("[data-overridden=personal]")!;
+  expect(note.textContent).toContain(T.overridden("project.local.toml"));
+  expect(note.querySelector("code")!.textContent).toBe("false");
+
+  await click(enabled.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+  expect(sets()).toEqual([
+    { scope: "shared", projectId: "p1", key: "lsp.rust.enabled", value: false },
+  ]);
+  await click(row("lsp.rust.enabled")!.querySelector<HTMLElement>("[data-clear-winner]")!);
+  expect(sets()[1]).toEqual({
+    scope: "personal",
+    projectId: "p1",
+    key: "lsp.rust.enabled",
+    value: null,
+  });
+
+  // 개인 탭에서는 개인이 맨 위라 안내가 없다.
+  await click(table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!);
+  expect(row("lsp.rust.enabled")!.querySelector("[data-overridden]")).toBeNull();
+  expect(
+    row("lsp.rust.enabled")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked,
+  ).toBe(false);
+});
+
+it("words the personal-wins note in both languages", async () => {
+  const ko = settingsStrings(bundledTranslator("ko")).keys;
+  const en = settingsStrings(bundledTranslator("en")).keys;
+  expect(ko.overridden("project.local.toml")).toBe(
+    "개인 파일(project.local.toml)의 값이 이긴다 — 여기서 바꾼 값은 공유 파일에 쓰이고, 개인 값을 지워야 쓰인다",
+  );
+  expect(en.overridden("project.local.toml")).toBe(
+    "The personal file (project.local.toml) wins — a change here goes to the shared file and applies once the personal value is removed",
+  );
+  expect(ko.overriddenClear).toBe("개인 값 지우기");
+  expect(en.overriddenClear).toBe("Remove the Personal Value");
 });
 
 it("writes a new name under a star key", async () => {

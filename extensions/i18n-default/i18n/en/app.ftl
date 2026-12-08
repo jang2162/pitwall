@@ -513,6 +513,9 @@ settings-keys-layer-personal-tag = Personal
 settings-keys-layer-default = Default
 settings-keys-personal-only = Personal file only
 settings-keys-reset = Reset to Default
+# The personal layer wins the key in the shared tab (V1 field check 2, F-6). $file is the personal file's name (project.local.toml).
+settings-keys-overridden = The personal file ({ $file }) wins — a change here goes to the shared file and applies once the personal value is removed
+settings-keys-overridden-clear = Remove the Personal Value
 settings-keys-default = Default { $value }
 settings-keys-unset = (not set)
 settings-keys-name = Name

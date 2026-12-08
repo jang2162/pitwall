@@ -510,6 +510,9 @@ settings-keys-layer-personal-tag = 개인
 settings-keys-layer-default = 기본값
 settings-keys-personal-only = 개인 파일에만
 settings-keys-reset = 기본값으로
+# 공유 탭에서 개인 레이어가 그 키를 이긴다(V1 실기 2회차 F-6). $file 은 개인 파일의 이름(project.local.toml).
+settings-keys-overridden = 개인 파일({ $file })의 값이 이긴다 — 여기서 바꾼 값은 공유 파일에 쓰이고, 개인 값을 지워야 쓰인다
+settings-keys-overridden-clear = 개인 값 지우기
 settings-keys-default = 기본값 { $value }
 settings-keys-unset = (정하지 않음)
 settings-keys-name = 이름

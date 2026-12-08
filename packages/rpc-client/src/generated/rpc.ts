@@ -2873,6 +2873,11 @@ export type ConfigValues = {
 	files: SettingsFileInfo[],
 	/**  자리마다 `config.set` 이 쓸 파일: 전역은 `global` 하나, 프로젝트는 `shared`(저장소 프로젝트만) · `personal`. */
 	targets: ConfigTarget[],
+	/**
+	 *  레이어(파일)마다 그 레이어에 적힌 값 — `entries` 를 합친 차례(아래 레이어부터, 내장 기본값 레이어는 원본마다 끼어 있다). `entries` 는 이긴 값만 싣는다 — 설정 창이 고른 자리
+	 *  (공유)의 값과 그 위 레이어(개인)가 이긴다는 것을 함께 보이는 데 쓴다(V1 실기 2회차 F-6). 비밀은 `entries` 와 같이 싣지 않는다.
+	 */
+	layers: LayerValues[],
 };
 
 export type ConfigValuesParams = {
@@ -8295,6 +8300,13 @@ export type LayerOrigin = "builtin" |
  *  판정을 못 하면 이 레이어가 아니라 [`Self::Shared`] 다([`ConfigNotice::TrackedLocal`] · [`ConfigNotice::UnverifiedLocal`]).
  */
 "local";
+
+/**  파일 하나(레이어 하나)에 적힌 값. */
+export type LayerValues = {
+	layer: SettingLayer,
+	/**  그 파일의 잎마다(키 이름순). `layer` 는 모두 이 레이어다. */
+	entries: SettingEntry[],
+};
 
 /**  읽은 범위의 줄바꿈. */
 export type LineEnding = "lf" | "crlf" | "cr" | 
