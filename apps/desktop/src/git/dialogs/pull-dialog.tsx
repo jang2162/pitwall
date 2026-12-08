@@ -25,6 +25,8 @@ export interface PullDeps {
   notify(input: NotificationInput): void;
   /** 보내는 동안 그 체크아웃의 머신을 쥔다. 돌려준 함수로 놓는다. */
   hold?(): () => void;
+  /** 다른 머신의 체크아웃이면 그 이름 — 제목 · 결과 알림 앞에 단다. 이 컴퓨터면 없다. */
+  machine?: string | undefined;
 }
 
 export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void }) {
@@ -73,8 +75,11 @@ export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void 
         { signal: abort.signal },
       );
       onClose();
+      const title = (text: string) => T.common.onMachine(deps.machine, text);
       deps.notify(
-        result.stopped ? { level: "warning", title: P.stopped } : { level: "info", title: P.done },
+        result.stopped
+          ? { level: "warning", title: title(P.stopped) }
+          : { level: "info", title: title(P.done) },
       );
     } catch (e) {
       if (abort.signal.aborted) return;
@@ -92,7 +97,9 @@ export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="git-pull-dialog" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">{P.title}</Dialog.Title>
+          <Dialog.Title className="text-sm font-semibold">
+            {T.common.onMachine(deps.machine, P.title)}
+          </Dialog.Title>
           <Dialog.Description className="text-ui-muted-foreground">
             {upstream ? P.upstream(upstream.name) : P.noUpstream}
           </Dialog.Description>

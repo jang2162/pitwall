@@ -92,6 +92,8 @@ export interface PushDeps {
   pull?: () => void;
   /** 보내는 동안 그 체크아웃의 머신을 쥔다. 돌려준 함수로 놓는다. */
   hold?(): () => void;
+  /** 다른 머신의 체크아웃이면 그 이름 — 제목 · 결과 알림 앞에 단다. 이 컴퓨터면 없다. */
+  machine?: string | undefined;
 }
 
 /** 취소가 늦었을 때(팩을 보내기 시작한 뒤) 끝난 뒤 다시 읽은 원격. */
@@ -265,7 +267,10 @@ export function PushDialog({
       const after = result.afterCancel;
       deps.notify({
         level: result.terminal || after ? "warning" : "info",
-        title: P.done(result.branch, result.remote, result.remoteRef),
+        title: T.common.onMachine(
+          deps.machine,
+          P.done(result.branch, result.remote, result.remoteRef),
+        ),
         body: [
           ...(after ? [P.tooLate, afterCancelLine(P, after, result.remoteRef)] : []),
           P.doneRefspec(result.refspec),
@@ -326,7 +331,9 @@ export function PushDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="git-push-dialog" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">{P.title}</Dialog.Title>
+          <Dialog.Title className="text-sm font-semibold">
+            {T.common.onMachine(deps.machine, P.title)}
+          </Dialog.Title>
           <Dialog.Description className="sr-only">{P.title}</Dialog.Description>
           {unknown && (
             <div role="alert" data-testid="git-push-unknown" className="flex flex-col gap-1">

@@ -13,6 +13,8 @@ git-dialog-no-project = Git needs a project window
 git-dialog-no-repository = This project is not in a Git repository
 # $what: the operation that failed
 git-dialog-failed = { $what } failed
+# Dialog titles and notifications of a push, pull or fetch on another machine's checkout. $machine: that machine's name (alias), $text: the usual text
+git-on-machine = { $machine }: { $text }
 
 ## What a reset or undo would lose (git.resetPreview).
 

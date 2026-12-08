@@ -415,6 +415,8 @@ it("shows the plan and the commits before sending, and sends the plan's target a
   const boxes = [...dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
   expect(boxes.map((b) => b.checked)).toEqual([false, false]);
   expect(calls("git.push")).toHaveLength(0);
+  // 이 컴퓨터의 체크아웃이면 제목에 머신 이름을 넣지 않는다(다른 머신은 remote-target-window.test.tsx).
+  expect(dialog.querySelector("h2")!.textContent).toBe("푸시");
 
   await click(button(dialog, "푸시")!);
   await vi.waitFor(() => expect(calls("git.push")).toHaveLength(1));
@@ -431,6 +433,7 @@ it("shows the plan and the commits before sending, and sends the plan's target a
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain("main → origin : refs/heads/main 푸시함"),
   );
+  expect(document.body.textContent).not.toContain("이 컴퓨터:");
   expect(document.body.textContent).toContain("보낸 것: refs/heads/main:refs/heads/main");
   expect(document.body.textContent).toContain("터미널의 git push 는 다르게 한다");
 });
@@ -780,4 +783,5 @@ it("lists push, update and fetch in the VCS popup (⌃V) — not the args-only u
   await vi.waitFor(() => expect(calls("git.fetch")).toHaveLength(1));
   expect(calls("git.fetch")[0]!.params).toEqual({ projectId: "p1", worktree: null });
   await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
+  expect(document.body.textContent).not.toContain("이 컴퓨터:");
 });

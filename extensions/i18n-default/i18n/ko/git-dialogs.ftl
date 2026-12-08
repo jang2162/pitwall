@@ -12,6 +12,8 @@ git-dialog-no-project = Git 은 프로젝트 창에서만 쓴다
 git-dialog-no-repository = 이 프로젝트는 Git 저장소에 있지 않다
 # $what: 실패한 작업
 git-dialog-failed = { $what } 실패
+# 다른 머신의 체크아웃에서 연 푸시 · 풀 · fetch 의 다이얼로그 제목 · 알림. $machine: 그 머신 이름(별명), $text: 원래 글
+git-on-machine = { $machine }: { $text }
 
 ## reset · 되돌리기가 잃을 것(git.resetPreview).
 

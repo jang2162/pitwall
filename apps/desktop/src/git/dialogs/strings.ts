@@ -21,6 +21,9 @@ export function gitDialogStrings(t: Translate) {
       noProject: t("git-dialog-no-project"),
       noRepository: t("git-dialog-no-repository"),
       failed: (what: string) => t("git-dialog-failed", { what }),
+      /** 다른 머신의 체크아웃이면 그 이름을 앞에 단 `text`, 이 컴퓨터(`undefined`)면 `text` 그대로. */
+      onMachine: (machine: string | undefined, text: string) =>
+        machine === undefined ? text : t("git-on-machine", { machine, text }),
     },
     lost: {
       count: (count: number) => t("git-lost-count", { count }),

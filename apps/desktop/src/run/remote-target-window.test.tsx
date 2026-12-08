@@ -2155,7 +2155,7 @@ it("cancels the next fetch with its toast's Cancel even when the previous toast'
   // 이 토스트가 아니다(V1 e2e1-b 리뷰).
   const fetching = toast
     .getToasts()
-    .filter((t) => "title" in t && t.title === "원격을 가져오는 중…");
+    .filter((t) => "title" in t && t.title === "mini: 원격을 가져오는 중…");
   expect(fetching).toHaveLength(1);
   const firstId = fetching[0]!.id;
   await click(first);
@@ -2199,6 +2199,50 @@ it("takes the fetching toast away when the fetch ends", async () => {
   await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
   await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
   await vi.waitFor(() => expect(document.body.textContent).not.toContain("원격을 가져오는 중"));
+});
+
+// 실기 V1 e2e1 4절: 다른 머신의 체크아웃에서 연 푸시 · 업데이트 다이얼로그의 제목과 그 진행 · 결과 알림은 그 머신 이름(Desktop 의 별명
+// `mini`)을 앞에 단다. 이름은 누른 때의 머신이다 — 보내는 동안 활성 체크아웃을 이 머신으로 바꿔도 결과 알림은 그 머신이다.
+it("names that machine in the push and update dialogs and in their progress and result notifications", async () => {
+  await mount();
+  const push = await pushOnMini();
+  expect(push.querySelector("h2")!.textContent).toBe("mini: 푸시");
+  await act(async () => projectOpenInbox.push({ mainCheckout: true }));
+  await settle();
+  await act(async () => remoteGit("git.push")!.reply(PUSHED));
+  await settle();
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("mini: main → origin : refs/heads/main 푸시함"),
+  );
+
+  const pull = await updateOnMini();
+  expect(pull.querySelector("h2")!.textContent).toBe("mini: 프로젝트 업데이트");
+  await act(async () =>
+    fake.pulls[0]!.reply({ workTree: "/work/demo", operation: null, stopped: false }),
+  );
+  await settle();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 업데이트했다"));
+
+  await act(async () => registry().run("git.fetch"));
+  await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
+  await vi.waitFor(() => expect(toastTitled("mini: 원격을 가져오는 중…")).toBeDefined());
+  await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 원격을 모두 가져왔다"));
+});
+
+// 같은 까닭으로 끈 fetch 의 기록 행도 그 머신을 단다.
+it("names that machine on a cancelled fetch's line", async () => {
+  await mount();
+  await activateMini();
+  await act(async () => registry().run("git.fetch"));
+  await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
+  await click(await vi.waitFor(() => liveToastCancel() ?? expect.fail("no Cancel on the toast")));
+  await vi.waitFor(() => expect(fetchCancelled(0)).toBe(true));
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll("li[data-level]")].map((li) => li.textContent),
+    ).toContainEqual(expect.stringContaining("mini: 가져오기를 취소했다")),
+  );
 });
 
 // 실기 3회차 O-14: 다른 머신에서 에이전트가 띄운 실행의 탭은 그 세션의 클라이언트 이름을 보인다 — 에이전트가 정한 글이라 승인

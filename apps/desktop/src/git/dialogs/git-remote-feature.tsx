@@ -7,6 +7,8 @@
 //   [취소] 를 단다 — 토스트 · 알림 툴 윈도우의 [취소] 가 같은 단추로 그 호출을 취소해(`request.cancel`) Host 가 git 을 끝낸다(실기
 //   V1 1회차 F-5). 끝나면 그 진행 알림을 걷고(O-5), [취소] 로 끈 fetch 는 기록에 「가져오기를 취소했다」 로 남는다. 그동안 그 머신을 쥔다(활성
 //   체크아웃을 바꿔도 「가져왔다」 가 온다 — 풀 · 푸시 다이얼로그와 같다, 19-v1-plan.md V1-01).
+// - 다른 머신의 체크아웃에서 연 푸시 · 풀 다이얼로그의 제목과 셋의 진행 · 결과 알림은 그 머신 이름(Desktop 별명, `useMachineName`)을
+//   앞에 단다(실기 V1 e2e1 4절, 10-ui.md 「Git」). 머신은 누른 때의 것이다 — 그 뒤 활성 체크아웃을 바꿔도 결과는 그 머신으로 알린다.
 // - `git.undo.offer`(인자가 있어야만 돈다): ref 를 옮긴 쓰기의 결과 `{ move: GitRefMove, mode?: "soft" | "mixed" | "keep" }` 를
 //   알림으로 알리고 [되돌리기] 를 단다(undo.ts). 다른 행(amend 의 M2-16 등)이 이 부품을 import 하지 않고 부른다. mode 를 주지 않으면
 //   keep 이다.
@@ -18,6 +20,7 @@ import { type GitRefMove, RpcCallError } from "@pitwall/rpc-client";
 import { useMemo, useRef, useState } from "react";
 
 import { useCheckoutHosts } from "../../checkout/checkout-hosts";
+import { LOCAL_MACHINE, useMachineName } from "../../checkout/machine-mark";
 import { useKeymap, useRegisterActions } from "../../keymap/keymap-provider";
 import { useNotify, useProgressNotify } from "../../notifications/notifications";
 import { activeWorktree, useActiveMachine } from "../../open-with/active-worktree";
@@ -90,11 +93,18 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
   const dialogs = useGitDialogs();
   const hosts = useCheckoutHosts();
   const machine = useActiveMachine();
-  const [open, setOpen] = useState<{ kind: "push"; input: PushInput } | { kind: "pull" }>();
+  const machineName = useMachineName();
+  // 연 다이얼로그와 그것을 연 때의 머신 id.
+  const [open, setOpen] = useState<
+    ({ kind: "push"; input: PushInput } | { kind: "pull" }) & { machine: string }
+  >();
 
   // 동작은 누른 때의 값을 읽는다.
-  const live = useRef({ client, T, dialogs, notify, notifyProgress, hosts, machine });
-  live.current = { client, T, dialogs, notify, notifyProgress, hosts, machine };
+  const live = useRef({ client, T, dialogs, notify, notifyProgress, hosts, machine, machineName });
+  live.current = { client, T, dialogs, notify, notifyProgress, hosts, machine, machineName };
+  // 다이얼로그 · 알림에 달 머신 이름. 이 컴퓨터면 `undefined`(달지 않는다).
+  const nameOf = (machine: string) =>
+    machine === LOCAL_MACHINE ? undefined : live.current.machineName(machine);
   // 그 체크아웃의 머신을 쥔다(누른 때의 머신). 돌려준 함수로 놓는다.
   const hold = () => {
     const { hosts, machine } = live.current;
@@ -118,17 +128,19 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
     () =>
       remoteActions({
         strings: T.actions,
-        openPush: (input) => setOpen({ kind: "push", input }),
-        openPull: () => setOpen({ kind: "pull" }),
+        openPush: (input) => setOpen({ kind: "push", input, machine: live.current.machine }),
+        openPull: () => setOpen({ kind: "pull", machine: live.current.machine }),
         fetch: () => {
           const { client, T, notify, notifyProgress } = live.current;
           if (!client) return;
+          const where = nameOf(live.current.machine);
+          const on = (text: string) => T.common.onMachine(where, text);
           const abort = new AbortController();
           const release = hold();
           const running = notifyProgress({
-            title: T.fetch.running,
+            title: on(T.fetch.running),
             cancel: { label: T.fetch.cancel, run: () => abort.abort() },
-            cancelled: T.fetch.cancelled,
+            cancelled: on(T.fetch.cancelled),
           });
           client
             .call(
@@ -137,7 +149,7 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
               { signal: abort.signal },
             )
             .then(
-              () => notify({ level: "info", title: T.fetch.done }),
+              () => notify({ level: "info", title: on(T.fetch.done) }),
               (e: unknown) => {
                 // 끈 fetch 는 진행 행이 「가져오기를 취소했다」 로 남는다(`cancelled`).
                 if (abort.signal.aborted) return;
@@ -145,7 +157,7 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
                 if (e instanceof RpcCallError && e.code === GIT_FAILED) return;
                 notify({
                   level: "error",
-                  title: T.common.failed(T.actions.fetch),
+                  title: on(T.common.failed(T.actions.fetch)),
                   body: errorText(e),
                 });
               },
@@ -185,6 +197,7 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
             }),
             // 보내는 동안 그 머신을 쥔다 — 활성 체크아웃을 바꿔도 그 연결이 닫히지 않는다(V1-01).
             hold,
+            machine: nameOf(open.machine),
           }}
         />
       )}
@@ -196,6 +209,7 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
             refs: () => windowBranch().get().refs,
             // 업데이트하는 동안 그 머신을 쥔다 — 활성 체크아웃을 바꿔도 그 연결이 닫히지 않는다(실기 O-10).
             hold,
+            machine: nameOf(open.machine),
           }}
         />
       )}
