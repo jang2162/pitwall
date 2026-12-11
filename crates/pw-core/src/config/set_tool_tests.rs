@@ -12,9 +12,13 @@ use crate::registry::{ConfigMode, NewProject};
 // 표의 시험 키: `sample.count`(전역 · 프로젝트, 에이전트가 씀, 기본 3) · `sample.mine`(프로젝트 개인에만, 에이전트가 씀)은
 // `keys_tests`, `sample.program`(전역 · 프로젝트, 사람만)은 `set_tests` 가 등록한다.
 //
-// `sample.box` 는 잎을 품는 표 키다(리뷰 R-5).
+// `sample.box` 는 잎을 품는 표 키다(리뷰 R-5). `sample.agent_password` 는 표가 비밀로 적지 않았지만 이름이 비밀인 키다 — 표의 비밀
+// 키와 달리 에이전트가 쓸 수 있다(델타 리뷰 D-R1). 이름은 평범한데 표가 비밀로 적은 `sample.plain_word` 는 `values_tests` 가 등록한다.
 crate::setting_keys! {
     keys::SettingKey::new("sample.box", keys::KeyKind::Table, "시험", "test")
+        .scope(keys::KeyScope::Both)
+        .agent_writable(),
+    keys::SettingKey::new("sample.agent_password", keys::KeyKind::Text, "시험", "test")
         .scope(keys::KeyScope::Both)
         .agent_writable(),
 }
@@ -236,6 +240,59 @@ fn the_plan_shows_the_value_in_effect_when_the_file_has_no_value() {
     assert!(
         text.contains("before: \"(not set here; in effect 9 from the personal project settings)\""),
         "{text}"
+    );
+}
+
+/// 이름이 비밀인 키는 다른 레이어에서 쓰이는 값을 계획에 싣지 않는다 — 「전」 은 가린 값이 쓰인다는 것과 그 레이어만 보인다(델타
+/// 리뷰 D-R1). 계획 어디에도(글 · 파일 diff · 대상) 그 값이 없다.
+#[test]
+fn a_secret_named_value_in_effect_is_hidden_from_the_plan() {
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    fs::write(
+        f.shared(),
+        "schema = 1\n\n[sample]\nagent_password = \"shared-pw-42\"\n",
+    )
+    .unwrap();
+    let plan = f.plan(params(
+        Some(&f.id),
+        "sample.agent_password",
+        json!("new-pw"),
+        None,
+    ));
+    let text = text_change(&plan).to_owned();
+    assert!(
+        text.contains(
+            "before: \"(not set here; a hidden value in effect from the shared project settings)\""
+        ),
+        "{text}"
+    );
+    let whole = serde_json::to_string(&plan).unwrap();
+    assert!(!whole.contains("shared-pw-42"), "{whole}");
+    assert!(!whole.contains("[redacted]"), "{whole}");
+}
+
+/// 표가 비밀로 적은 키는 이름이 평범해도 「지금 쓰이는 값」 이 값 없이 나온다 — 이름 판정(`tool::entries`)이 거르지
+/// 않는 것을 표의 `secret` 으로 거른다(`values::hidden`). 그런 키는 에이전트가 쓸 수 없어(`the_table_is_consistent`) `settings_set` 으로는
+/// 이 갈래에 닿지 않으므로 `in_effect` 를 바로 부른다(델타 리뷰 D-R1).
+#[test]
+fn a_table_secret_value_in_effect_is_hidden() {
+    let f = fixture(ConfigMode::Repository);
+    fs::create_dir_all(f.root.join(".pitwall")).unwrap();
+    fs::write(
+        f.shared(),
+        "schema = 1\n\n[sample]\nplain_word = \"table-secret-42\"\n",
+    )
+    .unwrap();
+    let project = f.registry.get(&f.id).unwrap();
+    let found = in_effect(&f.paths, &project, "sample.plain_word");
+    assert!(
+        matches!(found, Some((InEffect::Hidden, SettingLayer::Shared))),
+        "{:?}",
+        found.map(|(value, layer)| match value {
+            InEffect::Value(v) => format!("{v} from {layer:?}"),
+            InEffect::Hidden => format!("hidden from {layer:?}"),
+        })
     );
 }
 
