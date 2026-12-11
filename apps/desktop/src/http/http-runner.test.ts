@@ -451,6 +451,85 @@ describe("the response pane (V1 field check 2 F-7 · O-11)", () => {
     view.dom.querySelector<HTMLElement>('[data-http-tab="headers"]')!.click();
     expect(restored(tabSnapshot)).toBe(1);
   });
+
+  // 환경을 키보드로 고를 때 어느 자리로 되돌리는가. jsdom 은 스크롤하지 않으므로 「자리」 는 시험이 정한 이름이다 — 스냅숏을 찍을 때의
+  // 이름을 붙여 두고, 고른 뒤 되돌린(보낸) 스냅숏의 이름을 읽는다. 「밀림」 은 사람이 하지 않은 자리 바뀜(O-11 의 맨 위로 돌아감)이다.
+  function keyboardPicks() {
+    const { host } = fakeHost();
+    const dispatched: unknown[] = [];
+    const view = open(
+      host,
+      FILE,
+      "/p/api.http",
+      EditorView.updateListener.of((u) => {
+        for (const tr of u.transactions) dispatched.push(...tr.effects);
+      }),
+    );
+    let place = "start";
+    const placeOf = new Map<unknown, string>();
+    const real = view.scrollSnapshot.bind(view);
+    vi.spyOn(view, "scrollSnapshot").mockImplementation(() => {
+      const effect = real();
+      placeOf.set(effect, place);
+      return effect;
+    });
+    const env = view.dom.querySelector<HTMLSelectElement>("[data-http-env]")!;
+    return {
+      env,
+      /** 편집기 자리가 바뀐다(이름만). */
+      moveTo: (to: string) => (place = to),
+      /** 사람이 휠로 편집기를 굴린다 — 포커스는 띠에 그대로다. */
+      wheel: (to: string) => {
+        place = to;
+        view.scrollDOM.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 120 }));
+      },
+      /** 키보드로 다음 환경을 고른다. 되돌린 자리(없으면 `undefined`). `between` 은 키를 누른 뒤 · 고르기 전에 일어난다. */
+      pick: (between?: () => void) => {
+        const from = dispatched.length;
+        env.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowDown" }));
+        between?.();
+        env.selectedIndex = (env.selectedIndex + 1) % env.options.length;
+        env.dispatchEvent(new Event("change", { bubbles: true }));
+        const restored = dispatched.slice(from).filter((e) => placeOf.has(e));
+        return restored.map((e) => placeOf.get(e)).at(-1);
+      },
+    };
+  }
+
+  // 리뷰 D4: 키보드로 띠에 들어와(`focusin`) 고르면, 들어온 그 자리로 되돌린다 — 그 사이 사람이 하지 않은 밀림은 따르지 않는다.
+  it("a keyboard pick puts the editor scroll back where it was when focus came into the bar", async () => {
+    const t = keyboardPicks();
+    await settle();
+    t.moveTo("A");
+    t.env.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    t.moveTo("pushed");
+    expect(t.pick()).toBe("A");
+  });
+
+  // 리뷰 D5: 이어서 고르면(포커스가 띠에 그대로) 앞서 고른 뒤의 자리로 되돌린다 — 고른 뒤 밀려도 다음 키의 자리를 따르지 않는다.
+  it("a following keyboard pick puts the editor scroll back where the previous pick left it", async () => {
+    const t = keyboardPicks();
+    await settle();
+    t.moveTo("A");
+    t.env.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(t.pick()).toBe("A");
+    t.moveTo("pushed");
+    expect(t.pick()).toBe("A");
+  });
+
+  // 델타 리뷰 D-R2: 띠에 포커스가 머문 채 사람이 휠로 편집기를 굴린 뒤 키보드로 고르면, 들어올 때의 낡은 자리가 아니라 고르는 그
+  // 순간의 자리로 되돌린다. 이어서 다시 굴린 뒤 고를 때도.
+  it("a keyboard pick after wheeling the editor keeps the place the person scrolled to", async () => {
+    const t = keyboardPicks();
+    await settle();
+    t.moveTo("A");
+    t.env.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    t.wheel("B");
+    // 키를 누른 뒤 · 고르기 전의 밀림은 따르지 않는다.
+    expect(t.pick(() => t.moveTo("pushed"))).toBe("B");
+    t.wheel("C");
+    expect(t.pick()).toBe("C");
+  });
 });
 
 describe("which documents get the ▶", () => {

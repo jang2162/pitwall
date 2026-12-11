@@ -192,6 +192,8 @@ class HttpPanel implements Panel {
   private shown: Shown = { kind: "idle" };
   private seq = 0;
   private destroyed = false;
+  /** 편집기 휠에 건 것 — 띠에서 찍은 스크롤 자리를 버린다(생성자). `destroy` 가 뗀다. */
+  private readonly dropHold: () => void;
 
   constructor(
     private readonly view: EditorView,
@@ -229,15 +231,23 @@ class HttpPanel implements Panel {
     // 환경 · TLS 를 고르는 동안에도 편집기 스크롤을 고르기 전 자리에 둔다(V1 실기 2회차 O-11). 누르거나 키보드로 들어오는 순간
     // 찍고, 고른 뒤 되돌린다. 고르지 않고 띠를 떠나면 버린다 — 낡은 자리로 되돌리지 않게(리뷰 R-8). 고른 뒤에는 지금 자리를 다시
     // 찍어 이어서 고르는 것(키보드)도 지킨다.
+    //
+    // 사람이 편집기를 휠로 굴리면 포커스가 띠에 머문 채 자리가 바뀐다(`focusout` 이 오지 않는다) — 찍은 자리를 버리고, 다음 키를
+    // 누르는 순간(키보드로 고르는 순간) 다시 찍는다(델타 리뷰 D-R2).
     let restoreAfterPick: (() => void) | undefined;
     const hold = () => (restoreAfterPick = this.holdScroll());
     bar.addEventListener("pointerdown", hold, true);
     bar.addEventListener("focusin", hold);
+    bar.addEventListener("keydown", () => (restoreAfterPick ??= this.holdScroll()), true);
     bar.addEventListener("focusout", () => (restoreAfterPick = undefined));
     bar.addEventListener("change", () => {
-      restoreAfterPick?.();
+      const restore = restoreAfterPick;
+      restoreAfterPick = undefined;
+      restore?.();
       restoreAfterPick = this.holdScroll();
     });
+    this.dropHold = () => (restoreAfterPick = undefined);
+    view.scrollDOM.addEventListener("wheel", this.dropHold, { passive: true });
     this.result = el("div", { class: "pw-http-result", "data-http-result": "", role: "status" });
     inner.append(bar, this.skipped, this.result);
     this.dom.append(handle, inner);
@@ -477,6 +487,7 @@ class HttpPanel implements Panel {
 
   destroy() {
     this.destroyed = true;
+    this.view.scrollDOM.removeEventListener("wheel", this.dropHold);
     if (controllers.get(this.view) === this) controllers.delete(this.view);
   }
 }
