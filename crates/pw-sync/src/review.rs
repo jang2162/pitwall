@@ -40,6 +40,10 @@ pub struct Pending {
     pub at: u64,
     /// 검토 대기 동안 받은 값이 또 바뀌었다.
     pub changed: bool,
+    /// 사람이 버린 버전을 다른 기기가 또 바꿔 다시 묻는다 — 검토하는 동안 바뀐 것(`changed`)과 다르다(V1 실기 3회차 O-21: 버린
+    /// 뒤 다시 물을 때도 「검토하는 동안 또 바뀌었다」 가 나왔다). 둘이 함께 서지 않는다.
+    #[serde(default)]
+    pub reasked: bool,
     /// 이 기기에 값이 없을 때 사람이 버렸다 — 저장소의 그 값은 지우지 않고 이 기기에만 쓰지 않는다. 받은 값(`remote`)이 이
     /// 버전 그대로인 동안 다시 묻지도, 이 기기의 없음을 보내지도 않는다. 받은 값이 또 바뀌면 다시 검토 대기가 된다(델타 리뷰 2
     /// F2 — 코디네이터 판정: 버리기는 「이 기기에 쓰지 않기」 이지 「다른 기기에서 지우기」 가 아니다).
@@ -79,6 +83,10 @@ pub struct SyncReviewItem {
     pub at: u64,
     /// 검토 대기 동안 받은 값이 또 바뀌었다.
     pub changed: bool,
+    /// 버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로
+    /// 디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.
+    #[serde(default)]
+    pub reasked: bool,
     /// 받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).
     #[specta(type = pw_rpc::JsNumber)]
     #[serde(default)]
@@ -104,6 +112,7 @@ impl From<&Pending> for SyncReviewItem {
             from: p.from.clone(),
             at: p.at,
             changed: p.changed,
+            reasked: p.reasked,
             secrets_dropped: 0,
         }
     }
@@ -167,7 +176,7 @@ pub fn save(dir: &Path, pending: &[Pending]) -> Result<(), String> {
 }
 
 /// 동기화가 새로 만든 검토 대기 `held` 를 앞 목록 `before` 와 견준다: 받은 값이 같으면 앞 것(보낸 기기 · 시각 · `changed`)을
-/// 그대로, 달라졌으면 최신 것으로 바꾸고 `changed` 를 세운다.
+/// 그대로, 달라졌으면 최신 것으로 바꾸고 `changed` 를 세운다 — 앞 것이 버린 버전이었으면 `changed` 대신 `reasked`(다시 묻는다).
 pub fn carry(before: &[Pending], held: Vec<Pending>) -> Vec<Pending> {
     held.into_iter()
         .map(|mut new| {
@@ -177,9 +186,10 @@ pub fn carry(before: &[Pending], held: Vec<Pending>) -> Vec<Pending> {
             {
                 // 같은 버전이면 앞 것 그대로(버린 표지 · 보낸 기기 · 때 · `changed`).
                 Some(old) if old.remote == new.remote => old.clone(),
-                // 받은 값이 또 바뀌었다 — 버린 것이었어도 다시 묻는다.
-                Some(_) => {
-                    new.changed = true;
+                // 받은 값이 또 바뀌었다 — 버린 것이었어도 다시 묻는다. 버린 것이었으면 검토하는 동안 바뀐 것이 아니다.
+                Some(old) => {
+                    new.changed = !old.rejected;
+                    new.reasked = old.rejected;
                     new.rejected = false;
                     new
                 }

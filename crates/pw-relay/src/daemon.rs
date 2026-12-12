@@ -588,10 +588,12 @@ impl Daemon {
             let hook = self.shared.proven.get().cloned();
             let parts = &self.shared.parts.link;
             async move {
-                let stream = incoming
-                    .accept()
-                    .await
-                    .map_err(|e| pw_link::ServeError::Io(e.to_string()))?;
+                // 탐침(검색 · SSH 뒤 직접 연결 확인 — `pw_link::quic::probe`)은 핸드셰이크만 하고 닫는다 — 실패가 아니다(`None`).
+                let stream = match incoming.accept().await {
+                    Ok(stream) => stream,
+                    Err(e) if pw_link::quic::closed_by_probe(&e) => return Ok(None),
+                    Err(e) => return Err(pw_link::ServeError::Io(e.to_string())),
+                };
                 pw_link::serve_noise(stream, parts, codes, move |proven| {
                     // 증명됐다 — 전체 시한을 풀고, 증명 전 자리(주소별 포함)를 놓고 붙은 링크로 센다.
                     proven_flag.store(true, Ordering::SeqCst);
@@ -603,6 +605,7 @@ impl Daemon {
                         Some(presence.attach(proven.role));
                 })
                 .await
+                .map(Some)
             }
         };
         tokio::pin!(serve);
@@ -618,10 +621,13 @@ impl Daemon {
             .take();
         match result {
             None => tracing::info!("a direct connection did not prove itself in time"),
-            Some(Ok(pw_link::Served::Link(reason))) => {
+            Some(Ok(None)) => {
+                tracing::info!("a reachability probe checked the direct port and closed");
+            }
+            Some(Ok(Some(pw_link::Served::Link(reason)))) => {
                 tracing::info!(?reason, "a direct link closed");
             }
-            Some(Ok(pw_link::Served::Paired { device, role })) => {
+            Some(Ok(Some(pw_link::Served::Paired { device, role }))) => {
                 tracing::info!(%device, ?role, "paired a device with a code over a direct connection");
             }
             Some(Err(e)) => tracing::info!(%e, "a direct link did not stand"),

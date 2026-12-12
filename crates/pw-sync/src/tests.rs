@@ -1384,6 +1384,82 @@ async fn a_fresh_machine_reviews_command_keys_too() {
     );
 }
 
+/// 동기화 커밋의 제목에 보낸 기기의 이름이 실린다 — 작성자가 모두 같아 맨 저장소의 `git log` 로는 어느 기기가 보냈는지 알 수
+/// 없었다(V1 실기 3회차 O-22). 이름은 검토 대기의 「보낸 기기」(`from`)와 같은 값이다.
+#[tokio::test]
+async fn a_sync_commit_names_the_machine_that_sent_it() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    // 두 가짜 기기는 같은 호스트 이름을 쓴다 — 보낸 쪽을 가르게 이름을 준다(처음 쓸 때 정한 이름이 `state.json` 에 남는다).
+    for (machine, name) in [(&a, "Laptop A"), (&b, "Desk B")] {
+        let file = machine.paths.data.join(SYNC_DIR).join(STATE_FILE);
+        let mut state: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        state["device"] = name.into();
+        std::fs::write(&file, state.to_string()).unwrap();
+    }
+    let subject = || lab.git_in(&lab.remote, &["log", "-1", "--format=%s", "main"]);
+    a.write("settings.toml", REVIEW_BASE);
+    a.synced().await;
+    assert_eq!(subject(), "Sync Pitwall settings from Laptop A");
+    let report = b.synced().await;
+    assert_eq!(report.review[0].from.as_deref(), Some("Laptop A"));
+
+    b.write("settings.toml", &REVIEW_BASE.replace("\"en\"", "\"ko\""));
+    assert!(b.synced().await.pushed);
+    assert_eq!(subject(), "Sync Pitwall settings from Desk B");
+}
+
+/// 기기 이름이 비었거나 공백뿐이면 제목은 이름 없는 옛 꼴이다 — `… from ` 으로 끝나지 않는다(git 이 끝 공백을 걷어 `… from` 이
+/// 남았다, V1 실기 3회차 후속 리뷰 권고 4). 받는 쪽도 보낸 기기를 모른다.
+#[tokio::test]
+async fn a_sync_commit_without_a_machine_name_keeps_the_plain_subject() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    let subject = || lab.git_in(&lab.remote, &["log", "-1", "--format=%s", "main"]);
+    let file = a.paths.data.join(SYNC_DIR).join(STATE_FILE);
+    for (name, value) in [("", "\"en\""), ("   ", "\"ko\"")] {
+        let mut state: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        state["device"] = name.into();
+        std::fs::write(&file, state.to_string()).unwrap();
+        a.write("settings.toml", &REVIEW_BASE.replace("\"en\"", value));
+        assert!(a.synced().await.pushed, "{name:?}");
+        assert_eq!(subject(), repo::COMMIT_MESSAGE, "{name:?}");
+    }
+    let report = b.synced().await;
+    assert_eq!(report.review[0].from, None, "{report:?}");
+}
+
+/// 기기 이름의 앞뒤 공백은 제목에도 꼬리말에도 싣지 않는다 — 다듬지 않으면 `… from   Desk B` 처럼 겹공백 제목이 나간다(V1 실기
+/// 3회차 후속 델타 리뷰 R-1). 받는 쪽의 「보낸 기기」도 다듬은 이름이다.
+#[tokio::test]
+async fn a_sync_commit_trims_the_machine_name() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    let file = b.paths.data.join(SYNC_DIR).join(STATE_FILE);
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    state["device"] = "  Desk B  ".into();
+    std::fs::write(&file, state.to_string()).unwrap();
+
+    b.write(
+        "settings.toml",
+        &REVIEW_BASE.replace("/usr/bin/safe", "/usr/bin/other"),
+    );
+    assert!(b.synced().await.pushed);
+    assert_eq!(
+        lab.git_in(&lab.remote, &["log", "-1", "--format=%s", "main"]),
+        "Sync Pitwall settings from Desk B"
+    );
+    let report = a.synced().await;
+    assert_eq!(
+        report.review[0].from.as_deref(),
+        Some("Desk B"),
+        "{report:?}"
+    );
+}
+
 fn review_ids(report: &SyncReport) -> Vec<String> {
     report.review.iter().map(|r| r.id.clone()).collect()
 }
@@ -1525,7 +1601,7 @@ async fn a_held_value_that_changes_again_is_replaced_and_marked() {
     let report = b.synced().await;
     let item = &report.review[0];
     assert_eq!(item.remote.as_deref(), Some("\"/tmp/two\""));
-    assert!(item.changed);
+    assert!(item.changed && !item.reasked, "{item:?}");
     assert!(b.read("settings.toml").unwrap().contains("/usr/bin/safe"));
     a.write("settings.toml", REVIEW_BASE);
     a.synced().await;
@@ -1723,7 +1799,8 @@ async fn a_held_run_file_is_not_marked_changed_when_nothing_changed() {
 }
 
 /// 델타 리뷰 2 F2(P3 — 판정: 버리기는 이 기기에 쓰지 않기): 이 기기에 없던 값을 버리면 저장소에서 지우지 않고, 같은 버전은
-/// 다시 묻지 않으며, 바뀐 버전은 다시 묻는다.
+/// 다시 묻지 않으며, 바뀐 버전은 다시 묻는다. 다시 물을 때는 「다시 물음」 이지 「검토하는 동안 바뀜」 이 아니다 — 다시 물은 것을
+/// 들고 있는 동안 또 바뀌면 그때는 「바뀜」 이다(V1 실기 3회차 O-21).
 #[tokio::test]
 async fn discarding_on_a_fresh_machine_keeps_the_repository_and_asks_again_only_for_a_new_version()
 {
@@ -1771,8 +1848,67 @@ async fn discarding_on_a_fresh_machine_keeps_the_repository_and_asks_again_only_
     a.synced().await;
     let report = b.synced().await;
     assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
-    assert!(report.review[0].changed);
+    let asked = &report.review[0];
+    assert!(asked.reasked && !asked.changed, "{asked:?}");
     assert_eq!(b.read("projects/app/run/test.toml"), None);
+    // 다시 동기화해도 같은 버전이면 표지가 그대로다.
+    assert_eq!(b.synced().await.review, report.review);
+
+    a.write(
+        "projects/app/run/test.toml",
+        "schema = 1\ncommand = \"cargo nextest --all\"\n",
+    );
+    a.synced().await;
+    let report = b.synced().await;
+    let item = &report.review[0];
+    assert!(item.changed && !item.reasked, "{item:?}");
+}
+
+/// `reasked` 가 생기기 전 판이 남긴 `state.json`(마지막 결과의 검토 대기) · `pending.json` 을 새 판이 읽는다 — 못 읽으면
+/// 동기화가 꺼지고 주소 · 기준 · 기기 이름을 잊으며, 주소를 다시 넣어 켜면 검토 대기까지 비운다(V1 실기 3회차 후속 리뷰 B-1).
+#[tokio::test]
+async fn state_and_review_files_written_before_the_reasked_mark_still_load() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    a.write(
+        "settings.toml",
+        &REVIEW_BASE.replace("/usr/bin/safe", "/usr/bin/other"),
+    );
+    a.synced().await;
+    assert_eq!(
+        review_ids(&b.synced().await),
+        ["settings.toml#synctest.program"]
+    );
+    let before = b.sync.status().unwrap();
+    let dir = b.paths.data.join(SYNC_DIR);
+    let strip = |name: &str, review: &dyn Fn(&mut serde_json::Value) -> &mut serde_json::Value| {
+        let file = dir.join(name);
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let items = review(&mut json).as_array_mut().unwrap();
+        assert!(!items.is_empty(), "{name}");
+        for item in items {
+            assert!(
+                item.as_object_mut().unwrap().remove("reasked").is_some(),
+                "{name}"
+            );
+        }
+        std::fs::write(&file, serde_json::to_vec(&json).unwrap()).unwrap();
+    };
+    strip(STATE_FILE, &|json| &mut json["last"]["review"]);
+    strip(review::PENDING_FILE, &|json| json);
+
+    let after = b.sync.status().unwrap();
+    assert!(after.enabled, "{after:?}");
+    assert_eq!(after.repo, before.repo);
+    assert!(after.repo.is_some());
+    assert_eq!(after.last_synced_commit, before.last_synced_commit);
+    assert_eq!(after.device, before.device);
+    assert_eq!(after.last, before.last);
+    assert_eq!(after.review_pending, 1);
+    let listed = b.sync.review_list().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].reasked && !listed[0].changed, "{listed:?}");
 }
 
 /// 델타 리뷰 2 F3(P4): 저장소가 파일을 지웠을 때 이 기기의 새 키만 보낸다 — 받은 지움과 들고 있는 키가 되살아나지 않고, 들고

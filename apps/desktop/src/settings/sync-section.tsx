@@ -261,6 +261,7 @@ export function SyncSection() {
       )}
       <Review
         items={items}
+        off={!view.enabled}
         failed={reviewFailed}
         dropped={reviewDropped}
         disabled={disabled}
@@ -408,6 +409,7 @@ function Conflicts({
 
 function Review({
   items,
+  off,
   failed,
   dropped,
   disabled,
@@ -416,6 +418,8 @@ function Review({
   Y,
 }: {
   items: readonly SyncReviewItem[];
+  /** 동기화가 꺼져 있다 — 목록 · 단추를 숨기고 남아 있는 수만 알린다(아래). */
+  off: boolean;
   failed: readonly string[];
   dropped: number;
   disabled: boolean;
@@ -423,6 +427,19 @@ function Review({
   onDecide(accept: boolean, ids: string[] | null): void;
   Y: Y;
 }) {
+  // 끈 동안에는 받기 · 버리기를 보이지 않는다 — 대기 자료(`pending.json`)는 지우지 않아 같은 저장소로 다시 켜면 그대로 보인다(다른
+  // 저장소로 켜면 비운다 — 03 §5-0 · 19 V1-30). 말없이 사라져 잃은 것으로 읽히지 않게 수만 한 줄로 둔다.
+  if (off) {
+    return (
+      <div data-sync-review="" data-off="" className="mt-2 flex flex-col gap-1">
+        {items.length > 0 && (
+          <span data-sync-review-kept="" className={NOTE}>
+            {Y.review.kept(items.length)}
+          </span>
+        )}
+      </div>
+    );
+  }
   return (
     <div data-sync-review="" className="mt-2 flex flex-col gap-1">
       <span className="font-semibold">{Y.review.title(items.length)}</span>
@@ -463,6 +480,11 @@ function Review({
           {item.changed && (
             <span data-changed="" className={ALERT}>
               {Y.review.changed}
+            </span>
+          )}
+          {item.reasked && (
+            <span data-reasked="" className={ALERT}>
+              {Y.review.reasked}
             </span>
           )}
           {(item.secretsDropped ?? 0) > 0 && (

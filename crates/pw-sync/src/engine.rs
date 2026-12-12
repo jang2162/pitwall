@@ -523,6 +523,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
                 from: from.clone(),
                 at,
                 changed: false,
+                reasked: false,
                 rejected: false,
             });
         }
@@ -544,6 +545,7 @@ async fn run_inner(run: &Run<'_>, written: &mut Vec<String>) -> Result<Finished,
                 from: from.clone(),
                 at,
                 changed: false,
+                reasked: false,
                 rejected: false,
             });
             merged.local = Change::Keep;

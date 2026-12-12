@@ -198,6 +198,7 @@ const REVIEW: SyncReviewItem[] = [
     from: "desktop",
     at: AT,
     changed: true,
+    reasked: false,
     secretsDropped: 0,
   },
   {
@@ -209,6 +210,8 @@ const REVIEW: SyncReviewItem[] = [
     from: null,
     at: AT,
     changed: false,
+    // 버린 버전을 다른 기기가 또 바꿔 다시 묻는 것(V1 실기 3회차 O-21).
+    reasked: true,
     secretsDropped: 2,
   },
 ];
@@ -344,9 +347,14 @@ it("takes or discards one item or all of them and draws received values as text 
   // 받은 값은 HTML 로 해석하지 않는다.
   expect(args.querySelector('[data-value="remote"]')!.textContent).toBe(HOSTILE);
   expect(document.querySelector("img")).toBeNull();
+  // 검토하는 동안 또 바뀐 것과 버린 뒤 다시 묻는 것은 다른 글이다(V1 실기 3회차 O-21).
   expect(args.querySelector("[data-changed]")!.textContent).toBe(Y.review.changed);
+  expect(args.querySelector("[data-reasked]")).toBeNull();
   expect(args.textContent).toContain(Y.review.from("desktop", ""));
   const run = item(REVIEW[1]!.id);
+  expect(run.querySelector("[data-reasked]")!.textContent).toBe(Y.review.reasked);
+  expect(run.querySelector("[data-changed]")).toBeNull();
+  expect(Y.review.reasked).not.toBe(Y.review.changed);
   expect(run.textContent).toContain(Y.review.wholeFile);
   expect(run.querySelector('[data-value="local"]')!.textContent).toBe(Y.none);
 
@@ -376,6 +384,46 @@ it("takes or discards one item or all of them and draws received values as text 
   await vi.waitFor(() => expect(button(list(), "accept-all")).toBeTruthy());
   await click(button(list(), "accept-all"));
   expect(calls("sync.review.accept").at(-1)).toEqual({ ids: null });
+});
+
+// V1 실기 3회차 O-20: 끈 뒤에도 검토 대기 목록과 [받기] · [버리기] 가 보였다. 끈 동안에는 숨기고 남은 수만 알리며, 대기 자료는
+// 지우지 않는다 — 같은 저장소로 다시 켜면 그대로 보인다(다른 저장소로 켜면 비운다).
+it("hides the review list and its buttons while sync is off and keeps the items", async () => {
+  host.review = [...REVIEW];
+  await mount();
+  const Y = S();
+  const list = () => part().querySelector<HTMLElement>("[data-sync-review]")!;
+  await vi.waitFor(() => expect(list().querySelectorAll("[data-review]").length).toBe(2));
+
+  await click(button(part(), "disable"));
+  await vi.waitFor(() => expect(button(part(), "enable")).toBeTruthy());
+  expect(list().querySelectorAll("[data-review]").length).toBe(0);
+  for (const action of ["accept", "discard", "accept-all", "discard-all"])
+    expect(part().querySelector(`button[data-action="${action}"]`)).toBeNull();
+  expect(list().textContent).not.toContain(Y.review.intro);
+  expect(list().querySelector("[data-sync-review-kept]")!.textContent).toBe(Y.review.kept(2));
+  // 숨겼을 뿐 버리지 않았다.
+  expect(calls("sync.review.discard")).toEqual([]);
+  expect(host.review).toHaveLength(2);
+
+  await click(button(part(), "enable"));
+  await vi.waitFor(() => expect(list().querySelectorAll("[data-review]").length).toBe(2));
+  expect(list().querySelector("[data-sync-review-kept]")).toBeNull();
+});
+
+// V1 실기 3회차 후속 리뷰 권고 3: 끈 동안 남은 검토 대기는 같은 저장소로 켤 때만 돌아온다(다른 주소로 켜면 비운다). 영어는
+// 하나일 때 단수다.
+it("says the kept review items come back with the same repository, in the singular and the plural", async () => {
+  const en = S("en");
+  expect(en.review.kept(1)).toMatch(
+    /^1 item waiting for review is kept — turn sync on again with the same repository to take or discard it$/,
+  );
+  expect(en.review.kept(2)).toMatch(
+    /^2 items waiting for review are kept — turn sync on again with the same repository to take or discard them$/,
+  );
+  const ko = S("ko");
+  expect(ko.review.kept(1)).toMatch(/^검토 대기 1개는 남아 있다 — 같은 저장소로 다시 켜면 /);
+  expect(ko.review.kept(3)).toMatch(/^검토 대기 3개는 남아 있다 — 같은 저장소로 다시 켜면 /);
 });
 
 describe("first sync", () => {
@@ -596,7 +644,8 @@ describe("strings", () => {
       host.review = [...REVIEW];
       await mount(locale);
       const Y = S(locale);
-      await vi.waitFor(() => expect(part().textContent).toContain(Y.review.title(2)));
+      // 꺼져 있는 동안 검토 대기는 수만 보인다(O-20).
+      await vi.waitFor(() => expect(part().textContent).toContain(Y.review.kept(2)));
       const text = part().textContent!;
       for (const s of [
         Y.enable,
@@ -609,8 +658,24 @@ describe("strings", () => {
         Y.first.title,
         Y.first.intro,
         ...FIRST_KEYS.flatMap((k) => [Y.first[k], Y.first[`${k}Note`]]),
+      ]) {
+        expect(text).toContain(s);
+      }
+      expect(text).not.toContain(Y.review.intro);
+      expect(part().querySelector("[data-review]")).toBeNull();
+
+      host.statuses = [status()];
+      await act(async () => {
+        root!.unmount();
+      });
+      document.body.innerHTML = "";
+      await mount(locale);
+      await vi.waitFor(() => expect(part().textContent).toContain(Y.review.title(2)));
+      const list = part().textContent!;
+      for (const s of [
         Y.review.wholeFile,
         Y.review.changed,
+        Y.review.reasked,
         Y.review.acceptAll,
         Y.review.discardAll,
         Y.review.local,
@@ -618,7 +683,7 @@ describe("strings", () => {
         Y.review.fromUnknown(when(locale)),
         Y.review.secretsDropped(2),
       ]) {
-        expect(text).toContain(s);
+        expect(list).toContain(s);
       }
     });
 

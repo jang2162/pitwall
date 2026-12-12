@@ -44,7 +44,8 @@ pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 pub const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
 /// 커밋 작성자 · 커미터.
 pub const AUTHOR: (&str, &str) = ("Pitwall settings sync", "settings-sync@pitwall.invalid");
-/// 커밋 메시지.
+/// 커밋 메시지의 제목. 보낸 기기의 이름이 있으면 ` from <기기>` 를 붙인다 — 작성자는 모두 같아 맨 저장소의 `git log --oneline`
+/// 으로도 어느 기기가 보냈는지 보이게(V1 실기 3회차 O-22). 기기를 읽는 자리는 꼬리말([`DEVICE_TRAILER`])이다.
 pub const COMMIT_MESSAGE: &str = "Sync Pitwall settings";
 /// 보낸 기기의 이름을 싣는 커밋 꼬리말(검토 대기의 「어느 기기」).
 pub const DEVICE_TRAILER: &str = "Pitwall-Device";
@@ -702,7 +703,7 @@ impl Repo {
         Ok(String::from_utf8_lossy(&out).trim().to_owned())
     }
 
-    /// 트리로 커밋을 만든다(부모가 있으면 그 위). 작성자 · 커미터는 [`AUTHOR`].
+    /// 트리로 커밋을 만든다(부모가 있으면 그 위). 작성자 · 커미터는 [`AUTHOR`], 메시지는 [`COMMIT_MESSAGE`] 와 `device` 꼬리말.
     pub async fn commit(
         &self,
         tree: &str,
@@ -718,7 +719,14 @@ impl Repo {
             .filter(|c| !c.is_control())
             .take(64)
             .collect();
-        let message = format!("{COMMIT_MESSAGE}\n\n{DEVICE_TRAILER}: {device}\n");
+        // 공백뿐인 이름은 없는 이름이다 — git 이 제목 끝 공백을 걷어 `… from` 으로 끝난다. 읽는 쪽(`origin_of`)도 다듬는다.
+        let device = device.trim();
+        let subject = if device.is_empty() {
+            COMMIT_MESSAGE.to_owned()
+        } else {
+            format!("{COMMIT_MESSAGE} from {device}")
+        };
+        let message = format!("{subject}\n\n{DEVICE_TRAILER}: {device}\n");
         args.extend(["-m", message.as_str()]);
         let (program, mut env) = self.base(Access::Write).await?;
         for (name, value) in [

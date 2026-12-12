@@ -781,6 +781,7 @@ fn review_decide(
                 remaining.push(review::Pending {
                     rejected: true,
                     changed: false,
+                    reasked: false,
                     ..p
                 });
             }
