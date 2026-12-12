@@ -83,7 +83,9 @@ pub struct SyncReviewItem {
     pub at: u64,
     /// 검토 대기 동안 받은 값이 또 바뀌었다.
     pub changed: bool,
-    /// 버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).
+    /// 버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로
+    /// 디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.
+    #[serde(default)]
     pub reasked: bool,
     /// 받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다).
     #[specta(type = pw_rpc::JsNumber)]

@@ -1814,6 +1814,53 @@ async fn discarding_on_a_fresh_machine_keeps_the_repository_and_asks_again_only_
     assert!(item.changed && !item.reasked, "{item:?}");
 }
 
+/// `reasked` 가 생기기 전 판이 남긴 `state.json`(마지막 결과의 검토 대기) · `pending.json` 을 새 판이 읽는다 — 못 읽으면
+/// 동기화가 꺼지고 주소 · 기준 · 기기 이름을 잊으며, 주소를 다시 넣어 켜면 검토 대기까지 비운다(V1 실기 3회차 후속 리뷰 B-1).
+#[tokio::test]
+async fn state_and_review_files_written_before_the_reasked_mark_still_load() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    a.write(
+        "settings.toml",
+        &REVIEW_BASE.replace("/usr/bin/safe", "/usr/bin/other"),
+    );
+    a.synced().await;
+    assert_eq!(
+        review_ids(&b.synced().await),
+        ["settings.toml#synctest.program"]
+    );
+    let before = b.sync.status().unwrap();
+    let dir = b.paths.data.join(SYNC_DIR);
+    let strip = |name: &str, review: &dyn Fn(&mut serde_json::Value) -> &mut serde_json::Value| {
+        let file = dir.join(name);
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let items = review(&mut json).as_array_mut().unwrap();
+        assert!(!items.is_empty(), "{name}");
+        for item in items {
+            assert!(
+                item.as_object_mut().unwrap().remove("reasked").is_some(),
+                "{name}"
+            );
+        }
+        std::fs::write(&file, serde_json::to_vec(&json).unwrap()).unwrap();
+    };
+    strip(STATE_FILE, &|json| &mut json["last"]["review"]);
+    strip(review::PENDING_FILE, &|json| json);
+
+    let after = b.sync.status().unwrap();
+    assert!(after.enabled, "{after:?}");
+    assert_eq!(after.repo, before.repo);
+    assert!(after.repo.is_some());
+    assert_eq!(after.last_synced_commit, before.last_synced_commit);
+    assert_eq!(after.device, before.device);
+    assert_eq!(after.last, before.last);
+    assert_eq!(after.review_pending, 1);
+    let listed = b.sync.review_list().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].reasked && !listed[0].changed, "{listed:?}");
+}
+
 /// 델타 리뷰 2 F3(P4): 저장소가 파일을 지웠을 때 이 기기의 새 키만 보낸다 — 받은 지움과 들고 있는 키가 되살아나지 않고, 들고
 /// 있는 지움은 풀리지 않는다.
 #[tokio::test]

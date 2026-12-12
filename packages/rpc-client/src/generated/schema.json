@@ -59396,7 +59396,8 @@
                 ]
               },
               "reasked": {
-                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "default": false,
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로\n디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.",
                 "type": "boolean"
               },
               "remote": {
@@ -59574,7 +59575,8 @@
                 ]
               },
               "reasked": {
-                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "default": false,
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로\n디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.",
                 "type": "boolean"
               },
               "remote": {
@@ -59730,7 +59732,8 @@
                 ]
               },
               "reasked": {
-                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "default": false,
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로\n디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.",
                 "type": "boolean"
               },
               "remote": {
@@ -59856,7 +59859,8 @@
                 ]
               },
               "reasked": {
-                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "default": false,
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로\n디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.",
                 "type": "boolean"
               },
               "remote": {
@@ -60216,7 +60220,8 @@
                 ]
               },
               "reasked": {
-                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "default": false,
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로\n디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.",
                 "type": "boolean"
               },
               "remote": {
@@ -60643,7 +60648,8 @@
                 ]
               },
               "reasked": {
-                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "default": false,
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). 이 꼴은 `state.json` 의 마지막 결과로\n디스크에도 남는다 — 이 칸이 없던 판의 파일을 읽게 기본값을 둔다.",
                 "type": "boolean"
               },
               "remote": {
