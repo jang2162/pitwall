@@ -4,7 +4,8 @@
 // 기능마다 CodeMirror `Compartment` 하나로 감싼다. 문서 정보(`EditorFeatureContext`)가 바뀌면 — 설정 · 테마(외관) · 언어 수동
 // 변경 · 읽기 전용 — 뷰어는 뷰를 다시 만들지 않고 `reconfigureEditor(context)` 로 각 기능의 `extension(context)` 를 다시 불러
 // 그 칸만 바꾼다. 그래서 커서 · 스크롤 · undo 기록이 남는다. 기능은 「context 를 받아 확장을 돌려주는 순수 함수」로만 쓰고, 상태를
-// 모듈 변수에 두지 않는다.
+// 모듈 변수에 두지 않는다. 예외는 확장 객체의 동일성을 지키는 캐시다 — 다시 구성마다 새 `showPanel.of(…)` 를 만들면 CodeMirror 가
+// 패널을 버리고 새로 만든다(../../http/http-runner.ts `runners`).
 //
 // 기능을 더하는 법:
 //   1. 이 폴더에 모듈을 만든다(예: `highlight.ts`). `extension(context)` 은 그 문서(경로 · 판정 · 언어 · 외관 · 읽기 전용)를 보고
