@@ -88,6 +88,8 @@ mise run test-release   # 위 release 판정 시험(검색 취소 100 ms · `fs.
 
 **전체 Vitest 가 `Test timed out` 으로 실패하면** `uptime` 의 load average 와 함께, 실패한 파일을 `pnpm exec vitest run <파일>` 로 단독 재실행한 결과를 보고에 적는다 — 단독에서 통과해도 실패를 「원래 흔들리는 시험」 으로 빼지 않는다. 시험 하나가 단독으로 1초에 가까우면 부하에서 5초 제한을 넘으므로 쪼갠다. 창 시험은 react 의 `act` · vitest 의 `it` 대신 `apps/desktop/src/test-support/ended-test.ts` 의 `act` · `it` 을 쓰고 `afterEach` 맨 앞에서 `endTest()` 를 기다린다 — 시간 초과한 시험의 본문이 끝나지 않고 계속 돌아 같은 파일의 다음 시험을 줄줄이 실패시키는 것을 끊는다.
 
+**vitest 는 타입을 보지 않는다.** 웹뷰 시험을 더하거나 고쳤으면 vitest 만 돌리지 말고 `pnpm --filter @pitwall/desktop typecheck`(또는 `mise run lint`)도 돌린다 — 동기 함수를 받지 않는 `it`(`ended-test.ts`) 에 동기 함수를 넘겨도 vitest 는 통과한다.
+
 **남은 흔들림.** 아래 시험이 깨지면 먼저 여기를 본다 — 알려진 흔들림이면 그 실패의 문구 · 그때의 load average · 단독 재실행 결과를 보고에 더하고, 처음 보는 실패면 새 흔들림으로 다룬다(위 문단). 원인을 밝혀 고치면 그 줄을 지운다.
 
 - 데스크톱 vitest 전체 실행의 vite 임시 캐시 `ENOENT`(M5-21) — 동시 워크트리 셋의 빌드 아래 12 개 파일이 실패하고 웹뷰만 다시 돌리면 통과. 같은 패키지에서 vitest 셋을 동시에 돌려도 재현되지 않았다(1791 × 3 통과). 오류 문구의 경로가 남아 있지 않아 원인 모름 — 다시 나면 그 경로를 적는다.
