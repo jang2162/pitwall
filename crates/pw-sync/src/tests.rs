@@ -1431,6 +1431,35 @@ async fn a_sync_commit_without_a_machine_name_keeps_the_plain_subject() {
     assert_eq!(report.review[0].from, None, "{report:?}");
 }
 
+/// 기기 이름의 앞뒤 공백은 제목에도 꼬리말에도 싣지 않는다 — 다듬지 않으면 `… from   Desk B` 처럼 겹공백 제목이 나간다(V1 실기
+/// 3회차 후속 델타 리뷰 R-1). 받는 쪽의 「보낸 기기」도 다듬은 이름이다.
+#[tokio::test]
+async fn a_sync_commit_trims_the_machine_name() {
+    let lab = Lab::new();
+    let (a, b) = two_synced(&lab).await;
+    let file = b.paths.data.join(SYNC_DIR).join(STATE_FILE);
+    let mut state: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    state["device"] = "  Desk B  ".into();
+    std::fs::write(&file, state.to_string()).unwrap();
+
+    b.write(
+        "settings.toml",
+        &REVIEW_BASE.replace("/usr/bin/safe", "/usr/bin/other"),
+    );
+    assert!(b.synced().await.pushed);
+    assert_eq!(
+        lab.git_in(&lab.remote, &["log", "-1", "--format=%s", "main"]),
+        "Sync Pitwall settings from Desk B"
+    );
+    let report = a.synced().await;
+    assert_eq!(
+        report.review[0].from.as_deref(),
+        Some("Desk B"),
+        "{report:?}"
+    );
+}
+
 fn review_ids(report: &SyncReport) -> Vec<String> {
     report.review.iter().map(|r| r.id.clone()).collect()
 }
