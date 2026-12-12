@@ -719,6 +719,8 @@ impl Repo {
             .filter(|c| !c.is_control())
             .take(64)
             .collect();
+        // 공백뿐인 이름은 없는 이름이다 — git 이 제목 끝 공백을 걷어 `… from` 으로 끝난다. 읽는 쪽(`origin_of`)도 다듬는다.
+        let device = device.trim();
         let subject = if device.is_empty() {
             COMMIT_MESSAGE.to_owned()
         } else {
