@@ -596,7 +596,10 @@ settings-sync-value-none = (none)
 settings-sync-review-title = Waiting for review: { $count }
 settings-sync-review-intro = Commands, servers, connection targets and approval policy changed on another machine. They are not written to this machine until you take them. Discarding keeps them off this machine.
 settings-sync-review-none = Nothing to review
-settings-sync-review-kept = { $count } waiting for review are kept — turn sync on again to take or discard them
+settings-sync-review-kept = { $count ->
+    [one] { $count } item waiting for review is kept — turn sync on again with the same repository to take or discard it
+   *[other] { $count } items waiting for review are kept — turn sync on again with the same repository to take or discard them
+}
 settings-sync-review-whole-file = Whole file
 settings-sync-review-local = This machine's value
 settings-sync-review-remote = Received value

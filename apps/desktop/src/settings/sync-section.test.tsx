@@ -411,6 +411,21 @@ it("hides the review list and its buttons while sync is off and keeps the items"
   expect(list().querySelector("[data-sync-review-kept]")).toBeNull();
 });
 
+// V1 실기 3회차 후속 리뷰 권고 3: 끈 동안 남은 검토 대기는 같은 저장소로 켤 때만 돌아온다(다른 주소로 켜면 비운다). 영어는
+// 하나일 때 단수다.
+it("says the kept review items come back with the same repository, in the singular and the plural", () => {
+  const en = S("en");
+  expect(en.review.kept(1)).toMatch(
+    /^1 item waiting for review is kept — turn sync on again with the same repository to take or discard it$/,
+  );
+  expect(en.review.kept(2)).toMatch(
+    /^2 items waiting for review are kept — turn sync on again with the same repository to take or discard them$/,
+  );
+  const ko = S("ko");
+  expect(ko.review.kept(1)).toMatch(/^검토 대기 1개는 남아 있다 — 같은 저장소로 다시 켜면 /);
+  expect(ko.review.kept(3)).toMatch(/^검토 대기 3개는 남아 있다 — 같은 저장소로 다시 켜면 /);
+});
+
 describe("first sync", () => {
   for (const first of ["overwriteRepository", "takeRepository", "merge"] as const) {
     it(`asks how to start when the repository holds settings, then syncs with ${first}`, async () => {
