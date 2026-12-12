@@ -173,6 +173,41 @@ async fn another_relay_at_the_address_is_refused_by_noise_and_the_remembered_key
     assert!(paired.is_err(), "{paired:?}");
 }
 
+/// 탐침(`quic::probe` — 검색 · SSH 뒤 직접 연결 확인)은 핸드셰이크만 하고 닫는다. 받는 쪽은 그 닫힘을 링크가 서지 못한 것과 가른다 —
+/// 데몬 로그가 탐침을 「did not stand」 로 적었다(V1 실기 3회차 O-17). 같은 까닭 글이라도 코드가 다르거나, 다른 까닭으로 닫은 것은
+/// 탐침이 아니다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_probe_close_is_told_apart_from_a_link_that_did_not_stand() {
+    let listener = Arc::new(QuicListener::bind(loopback()).unwrap());
+    let addr = listener.local_addr().unwrap();
+    let accepting = {
+        let listener = Arc::clone(&listener);
+        tokio::spawn(async move { listener.next().await.unwrap().accept().await.err() })
+    };
+    assert!(crate::quic::probe(addr, WAIT).await);
+    let closed = tokio::time::timeout(WAIT, accepting)
+        .await
+        .expect("the listener saw the probe")
+        .unwrap()
+        .expect("a probe opens no stream");
+    assert!(crate::quic::closed_by_probe(&closed), "{closed}");
+
+    let close = |code: u32, reason: &'static [u8]| {
+        crate::quic::incoming_error(quinn::ConnectionError::ApplicationClosed(
+            quinn::ApplicationClose {
+                error_code: quinn::VarInt::from_u32(code),
+                reason: reason.into(),
+            },
+        ))
+    };
+    assert!(crate::quic::closed_by_probe(&close(0, b"probe")));
+    assert!(!crate::quic::closed_by_probe(&close(0, b"no stream")));
+    assert!(!crate::quic::closed_by_probe(&close(1, b"probe")));
+    assert!(!crate::quic::closed_by_probe(&crate::quic::incoming_error(
+        quinn::ConnectionError::TimedOut
+    )));
+}
+
 /// 0-RTT 를 받지 않는다: 받는 쪽은 세션 티켓을 내지 않아, 이른 데이터를 켠 붙는 쪽도 두 번째 연결에서 0-RTT 로 보낼 수 없다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn zero_rtt_is_never_available() {

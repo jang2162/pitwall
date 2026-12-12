@@ -191,6 +191,57 @@ async fn a_paired_device_links_directly_and_frees_its_unproven_slot() {
     assert_eq!(fx.host.connects.load(Ordering::SeqCst), 1);
 }
 
+/// 받은 로그 글(시험 하나의 구독자 — 같은 스레드에서 도는 데몬 일감의 줄이 모인다).
+#[derive(Clone, Default)]
+struct Logs(Arc<Mutex<Vec<u8>>>);
+
+impl Logs {
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().unwrap()).into_owned()
+    }
+}
+
+impl std::io::Write for Logs {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// 직접 연결 포트의 탐침(검색 · SSH 뒤 확인 — `pw_link::quic::probe`)은 정상 닫힘으로 적고 「did not stand」 로 적지 않는다. 링크가
+/// 실제로 서지 못한 것(페어링 안 된 기기)은 그대로 「did not stand」 다(V1 실기 3회차 O-17 — 탐침의 줄이 실패로 읽혔다). 로그
+/// 구독자가 스레드별이라 데몬 일감이 같은 스레드에서 도는 런타임으로 돈다.
+#[tokio::test(flavor = "current_thread")]
+async fn a_probe_of_the_direct_port_is_logged_apart_from_a_link_that_did_not_stand() {
+    let logs = Logs::default();
+    let sink = logs.clone();
+    let _logging = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .with_ansi(false)
+            .with_writer(move || sink.clone())
+            .finish(),
+    );
+    const PROBE: &str = "a reachability probe checked the direct port and closed";
+    const DID_NOT_STAND: &str = "a direct link did not stand";
+    let fx = fixture(Vec::new());
+    assert!(pw_link::quic::probe(fx.addr(), WAIT).await);
+    eventually("the daemon logs the probe", || logs.text().contains(PROBE)).await;
+    assert!(!logs.text().contains(DID_NOT_STAND), "{}", logs.text());
+
+    let stranger = Arc::new(DeviceKey::generate().unwrap());
+    assert!(fx.remote(&stranger).attach().await.is_err());
+    eventually("the daemon logs the refused link", || {
+        logs.text().contains(DID_NOT_STAND)
+    })
+    .await;
+    assert_eq!(logs.text().matches(PROBE).count(), 1, "{}", logs.text());
+}
+
 /// tailnet 의 다른 기기(페어링 안 됨)는 Noise 위 첫 핸드셰이크에서 거절되고 Host 에 아무것도 닿지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unpaired_device_is_refused_at_the_handshake() {

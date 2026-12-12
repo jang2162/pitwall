@@ -240,6 +240,38 @@ fn stream(
     )
 }
 
+/// 탐침([`probe`])이 핸드셰이크 뒤 닫을 때 싣는 까닭(코드 0). 받는 쪽은 이것으로 탐침의 정상 닫힘을 링크가 서지 못한 것과 가른다
+/// ([`closed_by_probe`] — 데몬 로그가 탐침을 실패로 적었다, V1 실기 3회차 O-17).
+const PROBE_CLOSE: &[u8] = b"probe";
+
+/// 상대가 탐침이었다 — 핸드셰이크만 하고 [`PROBE_CLOSE`] 로 닫았다.
+#[derive(Debug)]
+struct ProbeClosed;
+
+impl std::fmt::Display for ProbeClosed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("quic: the peer was a reachability probe and closed after the handshake")
+    }
+}
+
+impl std::error::Error for ProbeClosed {}
+
+/// [`QuicIncoming::accept`] 의 오류가 탐침의 정상 닫힘인가(실패가 아니다 — 상대는 받는 쪽이 있는지만 봤다).
+pub fn closed_by_probe(e: &io::Error) -> bool {
+    e.get_ref().is_some_and(|inner| inner.is::<ProbeClosed>())
+}
+
+/// 받는 쪽의 연결 오류. 탐침의 닫힘(코드 0 · [`PROBE_CLOSE`])만 따로 가르고 나머지는 [`connection_error`].
+pub(crate) fn incoming_error(e: quinn::ConnectionError) -> io::Error {
+    if let quinn::ConnectionError::ApplicationClosed(close) = &e
+        && close.error_code == quinn::VarInt::from_u32(0)
+        && close.reason.as_ref() == PROBE_CLOSE
+    {
+        return io::Error::new(io::ErrorKind::ConnectionReset, ProbeClosed);
+    }
+    connection_error(e)
+}
+
 fn connection_error(e: quinn::ConnectionError) -> io::Error {
     let kind = match e {
         quinn::ConnectionError::TimedOut => io::ErrorKind::TimedOut,
@@ -338,17 +370,18 @@ impl QuicIncoming {
     }
 
     /// QUIC 핸드셰이크를 마치고 상대가 연 스트림 하나를 받는다. 시한은 부르는 쪽이 건다(스트림 기다림은 [`STREAM_TIMEOUT`]).
+    /// 상대가 탐침이었으면 그 오류는 [`closed_by_probe`] 가 참이다.
     pub async fn accept(self) -> io::Result<LinkStream> {
         let connection = self
             .inner
             .accept()
-            .map_err(connection_error)?
+            .map_err(incoming_error)?
             .await
-            .map_err(connection_error)?;
+            .map_err(incoming_error)?;
         let (send, recv) = match tokio::time::timeout(STREAM_TIMEOUT, connection.accept_bi()).await
         {
             Ok(Ok(pair)) => pair,
-            Ok(Err(e)) => return Err(connection_error(e)),
+            Ok(Err(e)) => return Err(incoming_error(e)),
             Err(_) => {
                 connection.close(0u32.into(), b"no stream");
                 return Err(io::Error::new(
@@ -419,7 +452,7 @@ pub async fn probe(addr: SocketAddr, timeout: Duration) -> bool {
     };
     match tokio::time::timeout(timeout, connecting).await {
         Ok(Ok(connection)) => {
-            connection.close(0u32.into(), b"probe");
+            connection.close(0u32.into(), PROBE_CLOSE);
             true
         }
         _ => false,
