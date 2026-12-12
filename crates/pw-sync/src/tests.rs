@@ -1384,6 +1384,32 @@ async fn a_fresh_machine_reviews_command_keys_too() {
     );
 }
 
+/// 동기화 커밋의 제목에 보낸 기기의 이름이 실린다 — 작성자가 모두 같아 맨 저장소의 `git log` 로는 어느 기기가 보냈는지 알 수
+/// 없었다(V1 실기 3회차 O-22). 이름은 검토 대기의 「보낸 기기」(`from`)와 같은 값이다.
+#[tokio::test]
+async fn a_sync_commit_names_the_machine_that_sent_it() {
+    let lab = Lab::new();
+    let (a, b) = (lab.machine("a"), lab.machine("b"));
+    // 두 가짜 기기는 같은 호스트 이름을 쓴다 — 보낸 쪽을 가르게 이름을 준다(처음 쓸 때 정한 이름이 `state.json` 에 남는다).
+    for (machine, name) in [(&a, "Laptop A"), (&b, "Desk B")] {
+        let file = machine.paths.data.join(SYNC_DIR).join(STATE_FILE);
+        let mut state: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        state["device"] = name.into();
+        std::fs::write(&file, state.to_string()).unwrap();
+    }
+    let subject = || lab.git_in(&lab.remote, &["log", "-1", "--format=%s", "main"]);
+    a.write("settings.toml", REVIEW_BASE);
+    a.synced().await;
+    assert_eq!(subject(), "Sync Pitwall settings from Laptop A");
+    let report = b.synced().await;
+    assert_eq!(report.review[0].from.as_deref(), Some("Laptop A"));
+
+    b.write("settings.toml", &REVIEW_BASE.replace("\"en\"", "\"ko\""));
+    assert!(b.synced().await.pushed);
+    assert_eq!(subject(), "Sync Pitwall settings from Desk B");
+}
+
 fn review_ids(report: &SyncReport) -> Vec<String> {
     report.review.iter().map(|r| r.id.clone()).collect()
 }
