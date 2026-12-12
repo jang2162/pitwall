@@ -413,7 +413,7 @@ it("hides the review list and its buttons while sync is off and keeps the items"
 
 // V1 실기 3회차 후속 리뷰 권고 3: 끈 동안 남은 검토 대기는 같은 저장소로 켤 때만 돌아온다(다른 주소로 켜면 비운다). 영어는
 // 하나일 때 단수다.
-it("says the kept review items come back with the same repository, in the singular and the plural", () => {
+it("says the kept review items come back with the same repository, in the singular and the plural", async () => {
   const en = S("en");
   expect(en.review.kept(1)).toMatch(
     /^1 item waiting for review is kept — turn sync on again with the same repository to take or discard it$/,
