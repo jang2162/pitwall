@@ -59395,6 +59395,10 @@
                   "null"
                 ]
               },
+              "reasked": {
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "type": "boolean"
+              },
               "remote": {
                 "description": "받은 값.",
                 "type": [
@@ -59419,6 +59423,7 @@
               "from",
               "at",
               "changed",
+              "reasked",
               "secretsDropped"
             ],
             "type": "object"
@@ -59568,6 +59573,10 @@
                   "null"
                 ]
               },
+              "reasked": {
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "type": "boolean"
+              },
               "remote": {
                 "description": "받은 값.",
                 "type": [
@@ -59592,6 +59601,7 @@
               "from",
               "at",
               "changed",
+              "reasked",
               "secretsDropped"
             ],
             "type": "object"
@@ -59719,6 +59729,10 @@
                   "null"
                 ]
               },
+              "reasked": {
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "type": "boolean"
+              },
               "remote": {
                 "description": "받은 값.",
                 "type": [
@@ -59743,6 +59757,7 @@
               "from",
               "at",
               "changed",
+              "reasked",
               "secretsDropped"
             ],
             "type": "object"
@@ -59840,6 +59855,10 @@
                   "null"
                 ]
               },
+              "reasked": {
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "type": "boolean"
+              },
               "remote": {
                 "description": "받은 값.",
                 "type": [
@@ -59864,6 +59883,7 @@
               "from",
               "at",
               "changed",
+              "reasked",
               "secretsDropped"
             ],
             "type": "object"
@@ -60195,6 +60215,10 @@
                   "null"
                 ]
               },
+              "reasked": {
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "type": "boolean"
+              },
               "remote": {
                 "description": "받은 값.",
                 "type": [
@@ -60219,6 +60243,7 @@
               "from",
               "at",
               "changed",
+              "reasked",
               "secretsDropped"
             ],
             "type": "object"
@@ -60617,6 +60642,10 @@
                   "null"
                 ]
               },
+              "reasked": {
+                "description": "버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다).",
+                "type": "boolean"
+              },
               "remote": {
                 "description": "받은 값.",
                 "type": [
@@ -60641,6 +60670,7 @@
               "from",
               "at",
               "changed",
+              "reasked",
               "secretsDropped"
             ],
             "type": "object"

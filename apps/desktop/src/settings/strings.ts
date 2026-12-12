@@ -183,6 +183,7 @@ export function settingsStrings(t: Translate) {
       review: {
         title: (count: number) => t("settings-sync-review-title", { count }),
         intro: t("settings-sync-review-intro"),
+        kept: (count: number) => t("settings-sync-review-kept", { count }),
         none: t("settings-sync-review-none"),
         wholeFile: t("settings-sync-review-whole-file"),
         local: t("settings-sync-review-local"),
@@ -190,6 +191,7 @@ export function settingsStrings(t: Translate) {
         from: (device: string, time: string) => t("settings-sync-review-from", { device, time }),
         fromUnknown: (time: string) => t("settings-sync-review-from-unknown", { time }),
         changed: t("settings-sync-review-changed"),
+        reasked: t("settings-sync-review-reasked"),
         accept: t("settings-sync-review-accept"),
         discard: t("settings-sync-review-discard"),
         acceptAll: t("settings-sync-review-accept-all"),

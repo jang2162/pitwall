@@ -1551,7 +1551,7 @@ async fn a_held_value_that_changes_again_is_replaced_and_marked() {
     let report = b.synced().await;
     let item = &report.review[0];
     assert_eq!(item.remote.as_deref(), Some("\"/tmp/two\""));
-    assert!(item.changed);
+    assert!(item.changed && !item.reasked, "{item:?}");
     assert!(b.read("settings.toml").unwrap().contains("/usr/bin/safe"));
     a.write("settings.toml", REVIEW_BASE);
     a.synced().await;
@@ -1749,7 +1749,8 @@ async fn a_held_run_file_is_not_marked_changed_when_nothing_changed() {
 }
 
 /// 델타 리뷰 2 F2(P3 — 판정: 버리기는 이 기기에 쓰지 않기): 이 기기에 없던 값을 버리면 저장소에서 지우지 않고, 같은 버전은
-/// 다시 묻지 않으며, 바뀐 버전은 다시 묻는다.
+/// 다시 묻지 않으며, 바뀐 버전은 다시 묻는다. 다시 물을 때는 「다시 물음」 이지 「검토하는 동안 바뀜」 이 아니다 — 다시 물은 것을
+/// 들고 있는 동안 또 바뀌면 그때는 「바뀜」 이다(V1 실기 3회차 O-21).
 #[tokio::test]
 async fn discarding_on_a_fresh_machine_keeps_the_repository_and_asks_again_only_for_a_new_version()
 {
@@ -1797,8 +1798,20 @@ async fn discarding_on_a_fresh_machine_keeps_the_repository_and_asks_again_only_
     a.synced().await;
     let report = b.synced().await;
     assert_eq!(review_ids(&report), ["projects/app/run/test.toml#"]);
-    assert!(report.review[0].changed);
+    let asked = &report.review[0];
+    assert!(asked.reasked && !asked.changed, "{asked:?}");
     assert_eq!(b.read("projects/app/run/test.toml"), None);
+    // 다시 동기화해도 같은 버전이면 표지가 그대로다.
+    assert_eq!(b.synced().await.review, report.review);
+
+    a.write(
+        "projects/app/run/test.toml",
+        "schema = 1\ncommand = \"cargo nextest --all\"\n",
+    );
+    a.synced().await;
+    let report = b.synced().await;
+    let item = &report.review[0];
+    assert!(item.changed && !item.reasked, "{item:?}");
 }
 
 /// 델타 리뷰 2 F3(P4): 저장소가 파일을 지웠을 때 이 기기의 새 키만 보낸다 — 받은 지움과 들고 있는 키가 되살아나지 않고, 들고

@@ -12703,6 +12703,8 @@ export type SyncReviewItem = {
 	at: number,
 	/**  검토 대기 동안 받은 값이 또 바뀌었다. */
 	changed: boolean,
+	/**  버린 버전을 다른 기기가 또 바꿔 다시 묻는다(`changed` 와 함께 서지 않는다). */
+	reasked: boolean,
 	/**  받으면 빠지는 이 기기의 비밀 이름 잎 수(받은 배열 안 표에 옮기지 못한 것 — 값 · 이름은 싣지 않는다). */
 	secretsDropped?: number,
 };
