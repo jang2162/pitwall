@@ -387,7 +387,7 @@ it("takes or discards one item or all of them and draws received values as text 
 });
 
 // V1 실기 3회차 O-20: 끈 뒤에도 검토 대기 목록과 [받기] · [버리기] 가 보였다. 끈 동안에는 숨기고 남은 수만 알리며, 대기 자료는
-// 지우지 않는다 — 다시 켜면 그대로 보인다.
+// 지우지 않는다 — 같은 저장소로 다시 켜면 그대로 보인다(다른 저장소로 켜면 비운다).
 it("hides the review list and its buttons while sync is off and keeps the items", async () => {
   host.review = [...REVIEW];
   await mount();
