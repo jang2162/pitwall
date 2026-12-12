@@ -578,8 +578,34 @@ const theme = EditorView.baseTheme({
   },
 });
 
-/** 실행기가 걸린 문서의 ▶ 거터 · 응답 패널. `language` 는 확장의 언어 id. */
+// 같은 호스트 · 문서에는 같은 확장을 돌려준다. 편집기는 context(외관 · 글꼴 · 읽기 전용 …)가 바뀔 때마다 기능의 확장을 다시
+// 불러 칸을 다시 채우는데(editor/extensions/index.ts `reconfigureEditor`), 새로 만든 `showPanel.of(…)` 는 CodeMirror 에 다른 패널로
+// 보여 패널을 버리고 새로 만든다 — 받은 응답 · 고른 환경 · TLS 체크가 첫 안내로 돌아갔다(V1 실기 3회차 F-8, 테마를 바꾸면). 열쇠는
+// 호스트(창이 다시 걸면 새 호스트 — 그때는 새로 만든다)와 문서 · 워크트리 · 언어다.
+const runners = new WeakMap<EditorHttp, Map<string, Extension>>();
+
+/** 실행기가 걸린 문서의 ▶ 거터 · 응답 패널. `language` 는 확장의 언어 id. 같은 인자에는 같은 확장이다(위 주석). */
 export function httpRunner(
+  host: EditorHttp,
+  path: string,
+  worktree: string | undefined,
+  language: string,
+): Extension {
+  let byDoc = runners.get(host);
+  if (!byDoc) {
+    byDoc = new Map();
+    runners.set(host, byDoc);
+  }
+  const key = JSON.stringify([path, worktree ?? null, language]);
+  let made = byDoc.get(key);
+  if (!made) {
+    made = makeRunner(host, path, worktree, language);
+    byDoc.set(key, made);
+  }
+  return made;
+}
+
+function makeRunner(
   host: EditorHttp,
   path: string,
   worktree: string | undefined,

@@ -9,7 +9,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { qualify } from "../checkout/checkout";
 import { http as httpFeature } from "../editor/extensions/http";
-import type { EditorFeatureContext } from "../editor/extensions";
+import {
+  type EditorFeatureContext,
+  editorExtensions,
+  reconfigureEditor,
+} from "../editor/extensions";
 import { requestLines } from "./http-blocks";
 import { createEditorHttp, type HttpHosts } from "./http-host";
 import {
@@ -529,6 +533,81 @@ describe("the response pane (V1 field check 2 F-7 · O-11)", () => {
     expect(t.pick(() => t.moveTo("pushed"))).toBe("B");
     t.wheel("C");
     expect(t.pick()).toBe("C");
+  });
+});
+
+describe("a response across a reconfigure (V1 field check 3 F-8)", () => {
+  // V1 실기 3회차 F-8: 테마를 바꾸면 편집기가 기능의 확장을 다시 불러 칸을 다시 채운다 — 응답 칸이 새로 만들어져 받은 응답이
+  // 첫 안내로 돌아갔다. 실제 기능(`http`)과 실제 다시 구성(`reconfigureEditor`)으로 본다.
+  it("keeps the shown response, the picked tab, environment and TLS box when the theme changes", async () => {
+    const { host } = fakeHost();
+    const context = (appearance: "light" | "dark") =>
+      ({
+        path: "/p/api.http",
+        language: "HTTP",
+        appearance,
+        http: { host, worktree: undefined },
+      }) as unknown as EditorFeatureContext;
+    const view = new EditorView({
+      parent: document.body,
+      state: EditorState.create({
+        doc: FILE,
+        extensions: editorExtensions(context("dark"), [httpFeature]),
+      }),
+    });
+    views.push(view);
+    await settle();
+    await httpPanelOf(view)!.send(4);
+    view.dom.querySelector<HTMLButtonElement>('[data-http-tab="headers"]')!.click();
+    const select = view.dom.querySelector<HTMLSelectElement>("[data-http-env]")!;
+    select.value = "dev";
+    view.dom.querySelector<HTMLInputElement>("[data-http-insecure]")!.checked = true;
+    const shown = () => ({
+      request: view.dom.querySelector("[data-http-request]")?.textContent,
+      status: view.dom.querySelector("[data-http-status]")?.textContent,
+      headers: view.dom.querySelector("[data-http-headers]")?.textContent,
+      tab: view.dom
+        .querySelector('[data-http-tab][aria-selected="true"]')
+        ?.getAttribute("data-http-tab"),
+      environment: view.dom.querySelector<HTMLSelectElement>("[data-http-env]")?.value,
+      insecure: view.dom.querySelector<HTMLInputElement>("[data-http-insecure]")?.checked,
+      panels: view.dom.querySelectorAll("[data-http-panel]").length,
+    });
+    const before = shown();
+    expect(before).toEqual({
+      request: "Sent: GET http://localhost:8080/items",
+      status: "HTTP/1.1 200 OK · 12 ms · 7 B",
+      headers: "content-typeapplication/json",
+      tab: "headers",
+      environment: "dev",
+      insecure: true,
+      panels: 1,
+    });
+
+    view.dispatch(reconfigureEditor(context("light"), [httpFeature]));
+    expect(shown()).toEqual(before);
+    view.dispatch(reconfigureEditor(context("dark"), [httpFeature]));
+    expect(shown()).toEqual(before);
+    // 본문 탭으로 돌아가도 받은 본문이 그대로다.
+    view.dom.querySelector<HTMLButtonElement>('[data-http-tab="body"]')!.click();
+    expect(view.dom.querySelector("[data-http-body]")!.textContent).toBe('{\n  "a": 1\n}');
+  });
+
+  it("builds a new pane when the window hangs a new host", () => {
+    const first = fakeHost().host;
+    const second = fakeHost().host;
+    expect(httpRunner(first, "/p/a.http", undefined, "http")).toBe(
+      httpRunner(first, "/p/a.http", undefined, "http"),
+    );
+    expect(httpRunner(second, "/p/a.http", undefined, "http")).not.toBe(
+      httpRunner(first, "/p/a.http", undefined, "http"),
+    );
+    expect(httpRunner(first, "/p/b.http", undefined, "http")).not.toBe(
+      httpRunner(first, "/p/a.http", undefined, "http"),
+    );
+    expect(httpRunner(first, "/p/a.http", "/w", "http")).not.toBe(
+      httpRunner(first, "/p/a.http", undefined, "http"),
+    );
   });
 });
 
