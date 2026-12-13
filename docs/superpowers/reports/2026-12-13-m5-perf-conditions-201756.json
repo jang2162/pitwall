@@ -1,0 +1,268 @@
+{
+  "started": "2026-12-13T11:17:56.183Z",
+  "commit": "47af31eb6599ecb30248698999cbdeea172d09eb",
+  "dirty": false,
+  "cores": 15,
+  "maxLoad": 4.5,
+  "os": "27.2.1 (26B131)",
+  "displays": [
+    {
+      "name": "Color LCD",
+      "resolution": "1512 x 982 @ 120.00Hz",
+      "pixels": "3024 x 1964",
+      "main": true,
+      "internal": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "empty",
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/release/perf-m5/Pitwall.app",
+        "--label",
+        "default bundle, empty project",
+        "--out",
+        "target/perf/m5-empty-2026-12-13-201756"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        3.82,
+        4.13,
+        5.99
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 358,
+      "startedAt": "2026-12-13T11:21:03.361Z",
+      "endedAt": "2026-12-13T11:24:47.100Z",
+      "loadAtEnd": [
+        2.45,
+        3.26,
+        5.18
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 46.7,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 582,
+      "displaysKept": true,
+      "exit": 0
+    },
+    {
+      "kind": "cli-headless",
+      "args": [
+        "--app",
+        "target/release/perf-m5/Pitwall.app",
+        "cli-headless",
+        "--calls",
+        "20",
+        "--out",
+        "target/perf/m5-cli-headless-2026-12-13-201756"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2.45,
+        3.26,
+        5.18
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 46.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 583,
+      "startedAt": "2026-12-13T11:24:47.693Z",
+      "endedAt": "2026-12-13T11:24:48.448Z",
+      "loadAtEnd": [
+        2.45,
+        3.26,
+        5.18
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 45.7,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 583,
+      "displaysKept": true,
+      "exit": 0
+    },
+    {
+      "kind": "cli-app",
+      "args": [
+        "--app",
+        "target/release/perf-m5/Pitwall.app",
+        "cli-app",
+        "--calls",
+        "20",
+        "--out",
+        "target/perf/m5-cli-app-2026-12-13-201756"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2.49,
+        3.26,
+        5.17
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 45.8,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 30.4,
+          "pid": 25751,
+          "command": "(java)"
+        }
+      ],
+      "hidIdleAtStart": 584,
+      "startedAt": "2026-12-13T11:24:48.953Z",
+      "endedAt": "2026-12-13T11:25:00.109Z",
+      "loadAtEnd": [
+        2.5,
+        3.23,
+        5.14
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 48.2,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 595,
+      "displaysKept": true,
+      "exit": 0
+    },
+    {
+      "kind": "mcp-idle",
+      "args": [
+        "--app",
+        "target/release/perf-m5/Pitwall.app",
+        "mcp-idle",
+        "--pairs",
+        "5",
+        "--warmup",
+        "1",
+        "--hold-secs",
+        "60",
+        "--every-secs",
+        "10",
+        "--from-secs",
+        "40",
+        "--out",
+        "target/perf/m5-mcp-idle-2026-12-13-201756"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2.5,
+        3.23,
+        5.14
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 47.6,
+          "pid": 930,
+          "command": "/Applications/Mountain Duck.app/Contents/MacOS/Mountain Duck"
+        },
+        {
+          "cpu": 47.5,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 34.8,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        },
+        {
+          "cpu": 34.7,
+          "pid": 49850,
+          "command": "/Applications/Claude Duet.app/Contents/MacOS/Aibo"
+        }
+      ],
+      "hidIdleAtStart": 596,
+      "startedAt": "2026-12-13T11:25:00.561Z",
+      "endedAt": "2026-12-13T11:38:00.159Z",
+      "loadAtEnd": [
+        3.29,
+        2.82,
+        3.62
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 47.9,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 15,
+      "displaysKept": true,
+      "exit": 0
+    }
+  ],
+  "app": "target/release/perf-m5/Pitwall.app",
+  "ended": "2026-12-13T11:38:00.385Z"
+}
