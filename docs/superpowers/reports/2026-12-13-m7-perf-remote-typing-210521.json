@@ -1,0 +1,262 @@
+{
+  "app": "target/release/perf-m7-remote/Pitwall.app",
+  "definition": "per run a fresh measurement bundle (release + cargo feature perf-remote) on the local repository (untrusted); the in-app scenario measures the local checkout, connects the remote host over SSH (installing the dev relay and pairing on first contact), adds the remote checkout of the same repository to the window's bundle, switches the active checkout to it and measures it the same way (apps/desktop/src/perf-scenario-remote.ts)",
+  "environment": {
+    "commit": "34105818f68960fbe470b67c18ce0a0d9c2ed9ac",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "kind": "remote-typing",
+  "project": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/perf-git/graph",
+  "remote": "jang2162@mac-mini.vpn.develma.com:22",
+  "remote_path": "/Users/jang2162/pitwall-perf-m7/graph",
+  "runs": [
+    {
+      "cold_start_ms": 1989.56396484375,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 0,
+      "load1_end": 5.59,
+      "load1_start": 4.14,
+      "marks": {
+        "checkout_switched": {
+          "ms": 309,
+          "trustDeclined": 1
+        },
+        "local_typing": {
+          "blocks": {
+            "maxMs": 17,
+            "over50": 0,
+            "samples": 3788
+          },
+          "dispatchMaxMs": 7,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "remote_connected": {
+          "ms": 9239,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_member_added": {
+          "bundleId": "b-d4d3fda42c97515a",
+          "members": 2,
+          "ms": 166
+        },
+        "remote_typing": {
+          "blocks": {
+            "maxMs": 17,
+            "over50": 0,
+            "samples": 3824
+          },
+          "dispatchMaxMs": 3,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    },
+    {
+      "cold_start_ms": 545.101318359375,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 1,
+      "load1_end": 3.99,
+      "load1_start": 5.59,
+      "marks": {
+        "checkout_switched": {
+          "ms": 262,
+          "trustDeclined": 0
+        },
+        "local_typing": {
+          "blocks": {
+            "maxMs": 18,
+            "over50": 0,
+            "samples": 3774
+          },
+          "dispatchMaxMs": 6,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "remote_connected": {
+          "ms": 2745,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_member_added": {
+          "bundleId": "b-2013466c473f8baa",
+          "members": 2,
+          "ms": 180
+        },
+        "remote_typing": {
+          "blocks": {
+            "maxMs": 14,
+            "over50": 0,
+            "samples": 3816
+          },
+          "dispatchMaxMs": 2,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    },
+    {
+      "cold_start_ms": 527.718017578125,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 2,
+      "load1_end": 4.37,
+      "load1_start": 3.99,
+      "marks": {
+        "checkout_switched": {
+          "ms": 207,
+          "trustDeclined": 0
+        },
+        "local_typing": {
+          "blocks": {
+            "maxMs": 18,
+            "over50": 0,
+            "samples": 3770
+          },
+          "dispatchMaxMs": 9,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "remote_connected": {
+          "ms": 2651,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_member_added": {
+          "bundleId": "b-7d7e73a86b731caf",
+          "members": 2,
+          "ms": 120
+        },
+        "remote_typing": {
+          "blocks": {
+            "maxMs": 14,
+            "over50": 0,
+            "samples": 3790
+          },
+          "dispatchMaxMs": 3,
+          "dispatchP50Ms": 1,
+          "keys": 300,
+          "lines": 5001
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m7/1",
+  "summary": {
+    "completed": 3,
+    "connect_ms": [
+      9239,
+      2745,
+      2651
+    ],
+    "errors": [],
+    "local": [
+      {
+        "blocks": {
+          "maxMs": 17,
+          "over50": 0,
+          "samples": 3788
+        },
+        "dispatchMaxMs": 7,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      },
+      {
+        "blocks": {
+          "maxMs": 18,
+          "over50": 0,
+          "samples": 3774
+        },
+        "dispatchMaxMs": 6,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      },
+      {
+        "blocks": {
+          "maxMs": 18,
+          "over50": 0,
+          "samples": 3770
+        },
+        "dispatchMaxMs": 9,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      }
+    ],
+    "remote": [
+      {
+        "blocks": {
+          "maxMs": 17,
+          "over50": 0,
+          "samples": 3824
+        },
+        "dispatchMaxMs": 3,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      },
+      {
+        "blocks": {
+          "maxMs": 14,
+          "over50": 0,
+          "samples": 3816
+        },
+        "dispatchMaxMs": 2,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      },
+      {
+        "blocks": {
+          "maxMs": 14,
+          "over50": 0,
+          "samples": 3790
+        },
+        "dispatchMaxMs": 3,
+        "dispatchP50Ms": 1,
+        "keys": 300,
+        "lines": 5001
+      }
+    ],
+    "runs": 3
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "pitwall-perf-m7/1",
+  "kind": "relay-reattach",
+  "remote": {
+    "load": "{ 1.64 1.61 1.52 }",
+    "uname": "Darwin arm64"
+  },
+  "runs": [
+    {
+      "connected_ms_upper": 200.872875,
+      "cut": "kill ssh",
+      "index": 0,
+      "output_resumed_ms": 200.847916,
+      "same_link": true
+    },
+    {
+      "connected_ms_upper": 281.492167,
+      "cut": "kill ssh",
+      "index": 1,
+      "output_resumed_ms": 281.461709,
+      "same_link": true
+    },
+    {
+      "connected_ms_upper": 197.22224999999997,
+      "cut": "kill ssh",
+      "index": 2,
+      "output_resumed_ms": 197.193083,
+      "same_link": true
+    }
+  ],
+  "summary": {
+    "reattach": {
+      "runs": 3,
+      "median_ms": 200.847916,
+      "min_ms": 197.193083,
+      "max_ms": 281.461709,
+      "same_link": true
+    }
+  },
+  "target": "jang2162@mac-mini.vpn.develma.com:22"
+}

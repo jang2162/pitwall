@@ -1,0 +1,262 @@
+{
+  "app": "target/release/perf-m7-remote/Pitwall.app",
+  "definition": "per run a fresh measurement bundle (release + cargo feature perf-remote) on the local repository (untrusted); the in-app scenario measures the local checkout, connects the remote host over SSH (installing the dev relay and pairing on first contact), adds the remote checkout of the same repository to the window's bundle, switches the active checkout to it and measures it the same way (apps/desktop/src/perf-scenario-remote.ts)",
+  "environment": {
+    "commit": "34105818f68960fbe470b67c18ce0a0d9c2ed9ac",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "kind": "remote-git-graph",
+  "project": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/perf-git/graph",
+  "remote": "jang2162@mac-mini.vpn.develma.com:22",
+  "remote_path": "/Users/jang2162/pitwall-perf-m7/graph",
+  "runs": [
+    {
+      "cold_start_ms": 565.298828125,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 0,
+      "load1_end": 3.77,
+      "load1_start": 4.37,
+      "marks": {
+        "checkout_switched": {
+          "ms": 253,
+          "trustDeclined": 0
+        },
+        "local_git_graph": {
+          "allRowsMs": 404,
+          "firstDrawMs": 40,
+          "firstHash": "42743392",
+          "openMs": 121,
+          "rows": 100003,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_connected": {
+          "ms": 3273,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_git_graph": {
+          "allRowsMs": 1560,
+          "firstDrawMs": 195,
+          "firstHash": "42743392",
+          "openMs": 227,
+          "rows": 7200,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_member_added": {
+          "bundleId": "b-f205a92d6e16e846",
+          "members": 2,
+          "ms": 163
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    },
+    {
+      "cold_start_ms": 525.9501953125,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 1,
+      "load1_end": 3.72,
+      "load1_start": 3.77,
+      "marks": {
+        "checkout_switched": {
+          "ms": 210,
+          "trustDeclined": 0
+        },
+        "local_git_graph": {
+          "allRowsMs": 386,
+          "firstDrawMs": 38,
+          "firstHash": "42743392",
+          "openMs": 77,
+          "rows": 100003,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_connected": {
+          "ms": 2614,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_git_graph": {
+          "allRowsMs": 5679,
+          "firstDrawMs": 11,
+          "firstHash": "42743392",
+          "openMs": 44,
+          "rows": 70200,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_member_added": {
+          "bundleId": "b-c341cb01b0b6ab4d",
+          "members": 2,
+          "ms": 143
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    },
+    {
+      "cold_start_ms": 515.572998046875,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 2,
+      "load1_end": 3.56,
+      "load1_start": 3.72,
+      "marks": {
+        "checkout_switched": {
+          "ms": 101,
+          "trustDeclined": 0
+        },
+        "local_git_graph": {
+          "allRowsMs": 389,
+          "firstDrawMs": 40,
+          "firstHash": "42743392",
+          "openMs": 81,
+          "rows": 100003,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_connected": {
+          "ms": 4386,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_git_graph": {
+          "allRowsMs": 5402,
+          "firstDrawMs": 68,
+          "firstHash": "42743392",
+          "openMs": 102,
+          "rows": 100003,
+          "viewport": {
+            "height": 92,
+            "width": 376
+          }
+        },
+        "remote_member_added": {
+          "bundleId": "b-534aaf306722b44a",
+          "members": 2,
+          "ms": 116
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m7/1",
+  "summary": {
+    "completed": 3,
+    "connect_ms": [
+      3273,
+      2614,
+      4386
+    ],
+    "errors": [],
+    "local": [
+      {
+        "allRowsMs": 404,
+        "firstDrawMs": 40,
+        "firstHash": "42743392",
+        "openMs": 121,
+        "rows": 100003,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      },
+      {
+        "allRowsMs": 386,
+        "firstDrawMs": 38,
+        "firstHash": "42743392",
+        "openMs": 77,
+        "rows": 100003,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      },
+      {
+        "allRowsMs": 389,
+        "firstDrawMs": 40,
+        "firstHash": "42743392",
+        "openMs": 81,
+        "rows": 100003,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      }
+    ],
+    "remote": [
+      {
+        "allRowsMs": 1560,
+        "firstDrawMs": 195,
+        "firstHash": "42743392",
+        "openMs": 227,
+        "rows": 7200,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      },
+      {
+        "allRowsMs": 5679,
+        "firstDrawMs": 11,
+        "firstHash": "42743392",
+        "openMs": 44,
+        "rows": 70200,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      },
+      {
+        "allRowsMs": 5402,
+        "firstDrawMs": 68,
+        "firstHash": "42743392",
+        "openMs": 102,
+        "rows": 100003,
+        "viewport": {
+          "height": 92,
+          "width": 376
+        }
+      }
+    ],
+    "runs": 3
+  }
+}

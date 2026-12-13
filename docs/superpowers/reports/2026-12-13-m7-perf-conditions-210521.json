@@ -1,0 +1,424 @@
+{
+  "started": "2026-12-13T12:05:21.555Z",
+  "commit": "34105818f68960fbe470b67c18ce0a0d9c2ed9ac",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "jang2162@mac-mini.vpn.develma.com:22",
+  "relayBin": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/relay-dist/pitwall-relay-0.0.0-macos-aarch64",
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-13T12:11:53.810Z",
+      "loadAtStart": [
+        4.09,
+        5.02,
+        4.49
+      ],
+      "waitedSecs": 46,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 45,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 48.3,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 47.3,
+          "pid": 930,
+          "command": "/Applications/Mountain Duck.app/Contents/MacOS/Mountain Duck"
+        },
+        {
+          "cpu": 24,
+          "pid": 96065,
+          "command": "/Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper"
+        }
+      ],
+      "hidIdleAtStart": 222,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "--label",
+        "default bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-2026-12-13-210521"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-13T12:16:22.986Z",
+      "loadAtEnd": "{ 3.31 3.83 4.06 }"
+    },
+    {
+      "kind": "idle-procs",
+      "startedAt": "2026-12-13T12:16:22.989Z",
+      "loadAtStart": [
+        3.31,
+        3.83,
+        4.06
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 342.5,
+          "pid": 47823,
+          "command": "/Users/jang2162/.local/share/mise/installs/java/temurin-17.0.21+9/bin/java"
+        },
+        {
+          "cpu": 40.9,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 73,
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-idle-procs-2026-12-13-210521"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-13T12:18:26.162Z",
+      "loadAtEnd": "{ 2.51 3.38 3.85 }"
+    },
+    {
+      "kind": "idle-remote",
+      "startedAt": "2026-12-13T12:18:26.165Z",
+      "loadAtStart": [
+        2.51,
+        3.38,
+        3.85
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 60.6,
+          "pid": 37620,
+          "command": "/System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine"
+        },
+        {
+          "cpu": 54.5,
+          "pid": 58071,
+          "command": "/Users/jang2162/.local/share/mise/installs/java/temurin-17.0.21+9/bin/java"
+        },
+        {
+          "cpu": 38.3,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 0,
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--remote-host",
+        "mac-mini.vpn.develma.com",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-idle-remote-2026-12-13-210521"
+      ],
+      "exit": 3,
+      "endedAt": "2026-12-13T12:20:29.025Z",
+      "loadAtEnd": "{ 3.53 3.63 3.90 }"
+    },
+    {
+      "kind": "relay-footprint",
+      "startedAt": "2026-12-13T12:20:29.028Z",
+      "loadAtStart": "{ 3.53 3.63 3.90 }",
+      "exit": 0,
+      "endedAt": "2026-12-13T12:22:16.740Z",
+      "loadAtEnd": "{ 9.45 7.01 5.27 }"
+    },
+    {
+      "kind": "relay-reattach",
+      "startedAt": "2026-12-13T12:22:16.744Z",
+      "loadAtStart": "{ 9.45 7.01 5.27 }",
+      "exit": 0,
+      "endedAt": "2026-12-13T12:22:40.882Z",
+      "loadAtEnd": "{ 7.14 6.67 5.20 }"
+    },
+    {
+      "kind": "stream-fixture",
+      "startedAt": "2026-12-13T12:22:40.885Z",
+      "loadAtStart": "{ 7.14 6.67 5.20 }",
+      "endedAt": "2026-12-13T12:22:59.162Z",
+      "loadAtEnd": "{ 6.00 6.44 5.15 }"
+    },
+    {
+      "kind": "remote-typing",
+      "startedAt": "2026-12-13T12:22:59.167Z",
+      "loadAtStart": [
+        4.14,
+        5.95,
+        5.02
+      ],
+      "waitedSecs": 31,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 30,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 109,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-typing",
+        "--project",
+        "target/perf-git/graph",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/graph",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-remote-typing-2026-12-13-210521"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-13T12:27:08.521Z",
+      "loadAtEnd": "{ 4.37 5.10 4.85 }"
+    },
+    {
+      "kind": "remote-git-graph",
+      "startedAt": "2026-12-13T12:27:08.526Z",
+      "loadAtStart": [
+        4.37,
+        5.1,
+        4.85
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 46.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 21.1,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtStart": 328,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-git-graph",
+        "--project",
+        "target/perf-git/graph",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/graph",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-remote-git-graph-2026-12-13-210521"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-13T12:27:44.610Z",
+      "loadAtEnd": "{ 3.56 4.80 4.75 }"
+    },
+    {
+      "kind": "remote-fuzzy",
+      "startedAt": "2026-12-13T12:27:44.615Z",
+      "loadAtStart": [
+        3.56,
+        4.8,
+        4.75
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 47.2,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 28.7,
+          "pid": 85126,
+          "command": "/System/Library/PrivateFrameworks/CoreLSKD.framework/Versions/A/lskdd"
+        },
+        {
+          "cpu": 24.3,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtStart": 364,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-fuzzy",
+        "--project",
+        "target/perf-m7-files",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/files",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-remote-fuzzy-2026-12-13-210521"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-13T12:28:12.294Z",
+      "loadAtEnd": "{ 3.37 4.66 4.70 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteRelayAtStart": {
+    "pids": [],
+    "installExisted": false
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall",
+      "pitwall-perf-m7"
+    ],
+    "killed": [],
+    "spared": [],
+    "fixtureKiB": 196468,
+    "left": [],
+    "relayProcesses": [],
+    "killedFirst": [
+      4305
+    ],
+    "installExistedAtStart": false,
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-12-13T12:28:17.589Z"
+}
