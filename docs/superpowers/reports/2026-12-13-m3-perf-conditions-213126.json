@@ -1,0 +1,161 @@
+{
+  "started": "2026-12-13T12:31:26.412Z",
+  "commit": "c9f41bf9823789bed81421defc2221a9252dce32",
+  "dirty": false,
+  "cores": 15,
+  "displays": [
+    {
+      "name": "Color LCD",
+      "resolution": "1512 x 982 @ 120.00Hz",
+      "pixels": "3024 x 1964",
+      "main": true,
+      "internal": true,
+      "connection": "spdisplays_internal"
+    }
+  ],
+  "containers": {
+    "pg": "pitwall-perf-bb6ca607-pg",
+    "redis": "pitwall-perf-bb6ca607-redis",
+    "pgImage": "postgres:17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929",
+    "redisImage": "redis:7.2.10@sha256:8cd70b529aec2af55a072917098c1ae6f1d9eb975ac1cf36928c7d5af7574f08"
+  },
+  "steps": [
+    {
+      "kind": "empty-default",
+      "args": [
+        "--app",
+        "target/release/perf-m3/default/Pitwall.app",
+        "--label",
+        "default bundle (release, no perf-fake-db)"
+      ],
+      "waitedSecs": 0,
+      "loadAtStart": [
+        5.57,
+        5.22,
+        5.03
+      ],
+      "startedAt": "2026-12-13T12:35:29.120Z",
+      "endedAt": "2026-12-13T12:39:42.520Z",
+      "loadAtEnd": [
+        1.88,
+        3.41,
+        4.27
+      ],
+      "exit": 0
+    },
+    {
+      "kind": "empty-fake",
+      "args": [
+        "--app",
+        "target/release/perf-m3/fake/Pitwall.app",
+        "--label",
+        "perf-fake-db bundle (release + perf-fake-db)"
+      ],
+      "waitedSecs": 0,
+      "loadAtStart": [
+        1.88,
+        3.41,
+        4.27
+      ],
+      "startedAt": "2026-12-13T12:39:42.543Z",
+      "endedAt": "2026-12-13T12:43:25.271Z",
+      "loadAtEnd": [
+        2.58,
+        3.07,
+        3.92
+      ],
+      "exit": 0
+    },
+    {
+      "kind": "db-idle",
+      "args": [
+        "--app",
+        "target/release/perf-m3/default/Pitwall.app",
+        "--db-idle",
+        "--pg",
+        "127.0.0.1:32768/perf",
+        "--label",
+        "default bundle, one PG connection opened"
+      ],
+      "waitedSecs": 0,
+      "loadAtStart": [
+        2.58,
+        3.07,
+        3.92
+      ],
+      "startedAt": "2026-12-13T12:43:25.293Z",
+      "endedAt": "2026-12-13T12:47:09.505Z",
+      "loadAtEnd": [
+        3.54,
+        3.36,
+        3.84
+      ],
+      "exit": 0
+    },
+    {
+      "kind": "db-fake",
+      "args": [
+        "--app",
+        "target/release/perf-m3/fake/Pitwall.app",
+        "--db",
+        "--fake-db",
+        "--redis",
+        "127.0.0.1:32769",
+        "--label",
+        "perf-fake-db bundle: fake postgres grid/explorer + Redis 1M keys"
+      ],
+      "waitedSecs": 0,
+      "loadAtStart": [
+        3.54,
+        3.36,
+        3.84
+      ],
+      "startedAt": "2026-12-13T12:47:09.525Z",
+      "endedAt": "2026-12-13T13:30:22.415Z",
+      "loadAtEnd": [
+        1.34,
+        2.37,
+        2.79
+      ],
+      "exit": 3
+    },
+    {
+      "kind": "db-pg",
+      "args": [
+        "--app",
+        "target/release/perf-m3/default/Pitwall.app",
+        "--db",
+        "--pg",
+        "127.0.0.1:32768/perf",
+        "--label",
+        "default bundle: local PG grid (100k × 10)"
+      ],
+      "waitedSecs": 0,
+      "loadAtStart": [
+        1.34,
+        2.37,
+        2.79
+      ],
+      "startedAt": "2026-12-13T13:30:22.439Z",
+      "endedAt": "2026-12-13T13:35:00.564Z",
+      "loadAtEnd": [
+        4.39,
+        3.03,
+        2.94
+      ],
+      "exit": 0
+    }
+  ],
+  "databases": {
+    "pg": "127.0.0.1:32768",
+    "redis": "127.0.0.1:32769"
+  },
+  "bundles": {
+    "default": "target/release/perf-m3/default/Pitwall.app",
+    "fake": "target/release/perf-m3/fake/Pitwall.app",
+    "defaultHasFake": false,
+    "fakeHasFake": true
+  },
+  "only": null,
+  "ended": "2026-12-13T13:35:00.567Z"
+}

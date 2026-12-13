@@ -1,0 +1,2502 @@
+{
+  "app": "target/release/perf-m6/Pitwall.app",
+  "definition": "per run a fresh app on an empty trusted project with one run configuration whose [debug] launches a target that sleeps (exit: 1 s, ends by itself; stop: 60 s, the scenario stops the session after 4 s) under the adapter set by `[dap.<id>] path`; the app's descendants are polled every 25 ms; pass = no descendant before `debug_starting`, and every descendant that appeared after it is gone ≤ 2000 ms after `debug_ended` (exit: when the webview saw the session end; stop: when it called stop); adapters [\"codelldb\", \"js-debug\", \"debugpy\"], endings [\"exit\", \"stop\"], 3 runs each",
+  "environment": {
+    "commit": "74b30f612229ce5582ca00791bb663a636aae7fa",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "hid_idle_now_s": 129.0,
+  "hid_idle_start_s": 1.0,
+  "kind": "debug-end",
+  "runs": [
+    {
+      "adapter": "codelldb",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/codelldb/v1.12.3/extension/adapter/codelldb",
+      "app_pid": 16716,
+      "cold_start_ms": 498.68701171875,
+      "ended": {
+        "endedEpochMs": 1797163158791,
+        "epochMs": 1797163158183,
+        "how": "stopped"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": "window hidden",
+      "index": 0,
+      "judgement": {
+        "all_gone_after_end_ms": 742.4,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "codelldb",
+            "pid": 16889
+          },
+          {
+            "name": "rustup",
+            "pid": 16960
+          },
+          {
+            "name": "codelldb-launch",
+            "pid": 16961
+          },
+          {
+            "name": "wait",
+            "pid": 16985
+          },
+          {
+            "name": "debugserver",
+            "pid": 16988
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 2.9,
+      "load1_start": 2.45,
+      "processes": [
+        {
+          "first_ms": 1797163151275.5771,
+          "gone_ms": 1797163151423.534,
+          "last_ms": 1797163151392.732,
+          "name": "zsh",
+          "pid": 16741
+        },
+        {
+          "first_ms": 1797163151275.5771,
+          "gone_ms": 1797163151307.014,
+          "last_ms": 1797163151275.5771,
+          "name": "bash",
+          "pid": 16743
+        },
+        {
+          "first_ms": 1797163151335.987,
+          "gone_ms": 1797163151361.8828,
+          "last_ms": 1797163151335.987,
+          "name": "git",
+          "pid": 16753
+        },
+        {
+          "first_ms": 1797163151361.8828,
+          "gone_ms": 1797163151392.732,
+          "last_ms": 1797163151361.8828,
+          "name": "zsh",
+          "pid": 16754
+        },
+        {
+          "first_ms": 1797163151361.8828,
+          "gone_ms": 1797163151392.732,
+          "last_ms": 1797163151361.8828,
+          "name": "docker",
+          "pid": 16761
+        },
+        {
+          "first_ms": 1797163151392.732,
+          "gone_ms": 1797163151423.534,
+          "last_ms": 1797163151392.732,
+          "name": "mise",
+          "pid": 16767
+        },
+        {
+          "first_ms": 1797163154143.137,
+          "gone_ms": 1797163158925.421,
+          "last_ms": 1797163158894.632,
+          "name": "codelldb",
+          "pid": 16889
+        },
+        {
+          "first_ms": 1797163155596.841,
+          "gone_ms": 1797163155750.144,
+          "last_ms": 1797163155719.606,
+          "name": "rustup",
+          "pid": 16960
+        },
+        {
+          "first_ms": 1797163155780.9492,
+          "gone_ms": 1797163158806.552,
+          "last_ms": 1797163158777.58,
+          "name": "codelldb-launch",
+          "pid": 16961
+        },
+        {
+          "first_ms": 1797163156038.058,
+          "gone_ms": 1797163158894.632,
+          "last_ms": 1797163158863.943,
+          "name": "wait",
+          "pid": 16985
+        },
+        {
+          "first_ms": 1797163156038.058,
+          "gone_ms": 1797163158925.421,
+          "last_ms": 1797163158894.632,
+          "name": "debugserver",
+          "pid": 16988
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163154104.0
+    },
+    {
+      "adapter": "codelldb",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/codelldb/v1.12.3/extension/adapter/codelldb",
+      "app_pid": 17440,
+      "cold_start_ms": 11589.4228515625,
+      "ended": {
+        "epochMs": 1797163180285,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": "window hidden",
+      "index": 1,
+      "judgement": {
+        "all_gone_after_end_ms": 37.1,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "codelldb",
+            "pid": 17729
+          },
+          {
+            "name": "bash",
+            "pid": 17758
+          },
+          {
+            "name": "wait",
+            "pid": 17759
+          },
+          {
+            "name": "debugserver",
+            "pid": 17762
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.52,
+      "load1_start": 2.9,
+      "processes": [
+        {
+          "first_ms": 1797163178712.084,
+          "gone_ms": 1797163180322.125,
+          "last_ms": 1797163180290.441,
+          "name": "codelldb",
+          "pid": 17729
+        },
+        {
+          "first_ms": 1797163178932.488,
+          "gone_ms": 1797163180290.441,
+          "last_ms": 1797163180258.528,
+          "name": "bash",
+          "pid": 17758
+        },
+        {
+          "first_ms": 1797163178960.909,
+          "gone_ms": 1797163180290.441,
+          "last_ms": 1797163180258.528,
+          "name": "wait",
+          "pid": 17759
+        },
+        {
+          "first_ms": 1797163178960.909,
+          "gone_ms": 1797163180290.441,
+          "last_ms": 1797163180258.528,
+          "name": "debugserver",
+          "pid": 17762
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163178692.0
+    },
+    {
+      "adapter": "codelldb",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/codelldb/v1.12.3/extension/adapter/codelldb",
+      "app_pid": 18400,
+      "cold_start_ms": 582.003173828125,
+      "ended": {
+        "epochMs": 1797163191272,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": null,
+      "index": 2,
+      "judgement": {
+        "all_gone_after_end_ms": 24.8,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "codelldb",
+            "pid": 18585
+          },
+          {
+            "name": "rustc",
+            "pid": 18587
+          },
+          {
+            "name": "codelldb-launch",
+            "pid": 18588
+          },
+          {
+            "name": "wait",
+            "pid": 18589
+          },
+          {
+            "name": "?",
+            "pid": 18590
+          },
+          {
+            "name": "debugserver",
+            "pid": 18615
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.28,
+      "load1_start": 3.52,
+      "processes": [
+        {
+          "first_ms": 1797163186859.769,
+          "gone_ms": 1797163187181.668,
+          "last_ms": 1797163187152.509,
+          "name": "zsh",
+          "pid": 18409
+        },
+        {
+          "first_ms": 1797163186859.769,
+          "gone_ms": 1797163186890.336,
+          "last_ms": 1797163186859.769,
+          "name": "bash",
+          "pid": 18411
+        },
+        {
+          "first_ms": 1797163186916.885,
+          "gone_ms": 1797163186948.0022,
+          "last_ms": 1797163186916.885,
+          "name": "?",
+          "pid": 18423
+        },
+        {
+          "first_ms": 1797163187036.0898,
+          "gone_ms": 1797163187064.774,
+          "last_ms": 1797163187036.0898,
+          "name": "?",
+          "pid": 18436
+        },
+        {
+          "first_ms": 1797163187094.218,
+          "gone_ms": 1797163187125.091,
+          "last_ms": 1797163187094.218,
+          "name": "mv",
+          "pid": 18439
+        },
+        {
+          "first_ms": 1797163187125.091,
+          "gone_ms": 1797163187152.509,
+          "last_ms": 1797163187125.091,
+          "name": "zsh",
+          "pid": 18444
+        },
+        {
+          "first_ms": 1797163187125.091,
+          "gone_ms": 1797163187152.509,
+          "last_ms": 1797163187125.091,
+          "name": "docker",
+          "pid": 18445
+        },
+        {
+          "first_ms": 1797163187125.091,
+          "gone_ms": 1797163187152.509,
+          "last_ms": 1797163187125.091,
+          "name": "zsh",
+          "pid": 18447
+        },
+        {
+          "first_ms": 1797163187152.509,
+          "gone_ms": 1797163187181.668,
+          "last_ms": 1797163187152.509,
+          "name": "mise",
+          "pid": 18456
+        },
+        {
+          "first_ms": 1797163189731.674,
+          "gone_ms": 1797163191296.815,
+          "last_ms": 1797163191265.259,
+          "name": "codelldb",
+          "pid": 18585
+        },
+        {
+          "first_ms": 1797163189908.439,
+          "gone_ms": 1797163189939.1748,
+          "last_ms": 1797163189908.439,
+          "name": "rustc",
+          "pid": 18587
+        },
+        {
+          "first_ms": 1797163189939.1748,
+          "gone_ms": 1797163191296.815,
+          "last_ms": 1797163191265.259,
+          "name": "codelldb-launch",
+          "pid": 18588
+        },
+        {
+          "first_ms": 1797163189939.1748,
+          "gone_ms": 1797163191265.259,
+          "last_ms": 1797163191235.847,
+          "name": "wait",
+          "pid": 18589
+        },
+        {
+          "first_ms": 1797163189939.1748,
+          "gone_ms": 1797163189983.998,
+          "last_ms": 1797163189939.1748,
+          "name": "?",
+          "pid": 18590
+        },
+        {
+          "first_ms": 1797163189983.998,
+          "gone_ms": 1797163191265.259,
+          "last_ms": 1797163191235.847,
+          "name": "debugserver",
+          "pid": 18615
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163189701.0
+    },
+    {
+      "adapter": "codelldb",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/codelldb/v1.12.3/extension/adapter/codelldb",
+      "app_pid": 18993,
+      "cold_start_ms": 527.48193359375,
+      "ended": {
+        "endedEpochMs": 1797163204212,
+        "epochMs": 1797163204207,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 3,
+      "judgement": {
+        "all_gone_after_end_ms": 164.2,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "codelldb",
+            "pid": 19163
+          },
+          {
+            "name": "rustup",
+            "pid": 19164
+          },
+          {
+            "name": "codelldb-launch",
+            "pid": 19165
+          },
+          {
+            "name": "wait",
+            "pid": 19166
+          },
+          {
+            "name": "debugserver",
+            "pid": 19169
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.55,
+      "load1_start": 3.28,
+      "processes": [
+        {
+          "first_ms": 1797163197234.158,
+          "gone_ms": 1797163197347.089,
+          "last_ms": 1797163197320.051,
+          "name": "zsh",
+          "pid": 19004
+        },
+        {
+          "first_ms": 1797163197234.158,
+          "gone_ms": 1797163197261.882,
+          "last_ms": 1797163197234.158,
+          "name": "zsh",
+          "pid": 19012
+        },
+        {
+          "first_ms": 1797163197261.882,
+          "gone_ms": 1797163197289.742,
+          "last_ms": 1797163197261.882,
+          "name": "zsh",
+          "pid": 19015
+        },
+        {
+          "first_ms": 1797163197289.742,
+          "gone_ms": 1797163197320.051,
+          "last_ms": 1797163197289.742,
+          "name": "zsh",
+          "pid": 19017
+        },
+        {
+          "first_ms": 1797163197289.742,
+          "gone_ms": 1797163197320.051,
+          "last_ms": 1797163197289.742,
+          "name": "docker",
+          "pid": 19018
+        },
+        {
+          "first_ms": 1797163197289.742,
+          "gone_ms": 1797163197320.051,
+          "last_ms": 1797163197289.742,
+          "name": "zsh",
+          "pid": 19020
+        },
+        {
+          "first_ms": 1797163197289.742,
+          "gone_ms": 1797163197320.051,
+          "last_ms": 1797163197289.742,
+          "name": "ssh-keygen",
+          "pid": 19021
+        },
+        {
+          "first_ms": 1797163197289.742,
+          "gone_ms": 1797163197320.051,
+          "last_ms": 1797163197289.742,
+          "name": "awk",
+          "pid": 19022
+        },
+        {
+          "first_ms": 1797163197320.051,
+          "gone_ms": 1797163197347.089,
+          "last_ms": 1797163197320.051,
+          "name": "mise",
+          "pid": 19030
+        },
+        {
+          "first_ms": 1797163200134.5688,
+          "gone_ms": 1797163204371.201,
+          "last_ms": 1797163204339.278,
+          "name": "codelldb",
+          "pid": 19163
+        },
+        {
+          "first_ms": 1797163200313.4438,
+          "gone_ms": 1797163200344.228,
+          "last_ms": 1797163200313.4438,
+          "name": "rustup",
+          "pid": 19164
+        },
+        {
+          "first_ms": 1797163200374.9822,
+          "gone_ms": 1797163204247.021,
+          "last_ms": 1797163204188.739,
+          "name": "codelldb-launch",
+          "pid": 19165
+        },
+        {
+          "first_ms": 1797163200374.9822,
+          "gone_ms": 1797163204339.278,
+          "last_ms": 1797163204309.294,
+          "name": "wait",
+          "pid": 19166
+        },
+        {
+          "first_ms": 1797163200374.9822,
+          "gone_ms": 1797163204339.278,
+          "last_ms": 1797163204309.294,
+          "name": "debugserver",
+          "pid": 19169
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163200119.0
+    },
+    {
+      "adapter": "codelldb",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/codelldb/v1.12.3/extension/adapter/codelldb",
+      "app_pid": 19673,
+      "cold_start_ms": 577.695068359375,
+      "ended": {
+        "endedEpochMs": 1797163217174,
+        "epochMs": 1797163217162,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 4,
+      "judgement": {
+        "all_gone_after_end_ms": 163.0,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "codelldb",
+            "pid": 19860
+          },
+          {
+            "name": "rustup",
+            "pid": 19861
+          },
+          {
+            "name": "codelldb-launch",
+            "pid": 19887
+          },
+          {
+            "name": "wait",
+            "pid": 19888
+          },
+          {
+            "name": "xcrun",
+            "pid": 19889
+          },
+          {
+            "name": "debugserver",
+            "pid": 19891
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.51,
+      "load1_start": 3.55,
+      "processes": [
+        {
+          "first_ms": 1797163210229.372,
+          "gone_ms": 1797163210369.112,
+          "last_ms": 1797163210338.679,
+          "name": "pitwall",
+          "pid": 19684
+        },
+        {
+          "first_ms": 1797163210257.561,
+          "gone_ms": 1797163210283.7551,
+          "last_ms": 1797163210257.561,
+          "name": "locale",
+          "pid": 19692
+        },
+        {
+          "first_ms": 1797163210283.7551,
+          "gone_ms": 1797163210310.2961,
+          "last_ms": 1797163210283.7551,
+          "name": "zsh",
+          "pid": 19695
+        },
+        {
+          "first_ms": 1797163210310.2961,
+          "gone_ms": 1797163210338.679,
+          "last_ms": 1797163210310.2961,
+          "name": "zsh",
+          "pid": 19697
+        },
+        {
+          "first_ms": 1797163210310.2961,
+          "gone_ms": 1797163210338.679,
+          "last_ms": 1797163210310.2961,
+          "name": "docker",
+          "pid": 19698
+        },
+        {
+          "first_ms": 1797163210310.2961,
+          "gone_ms": 1797163210338.679,
+          "last_ms": 1797163210310.2961,
+          "name": "zsh",
+          "pid": 19700
+        },
+        {
+          "first_ms": 1797163210310.2961,
+          "gone_ms": 1797163210338.679,
+          "last_ms": 1797163210310.2961,
+          "name": "ssh-keygen",
+          "pid": 19701
+        },
+        {
+          "first_ms": 1797163210310.2961,
+          "gone_ms": 1797163210338.679,
+          "last_ms": 1797163210310.2961,
+          "name": "awk",
+          "pid": 19702
+        },
+        {
+          "first_ms": 1797163210338.679,
+          "gone_ms": 1797163210369.112,
+          "last_ms": 1797163210338.679,
+          "name": "mise",
+          "pid": 19709
+        },
+        {
+          "first_ms": 1797163213097.033,
+          "gone_ms": 1797163217325.0178,
+          "last_ms": 1797163217294.0,
+          "name": "codelldb",
+          "pid": 19860
+        },
+        {
+          "first_ms": 1797163213282.897,
+          "gone_ms": 1797163213327.902,
+          "last_ms": 1797163213282.897,
+          "name": "rustup",
+          "pid": 19861
+        },
+        {
+          "first_ms": 1797163213327.902,
+          "gone_ms": 1797163217169.893,
+          "last_ms": 1797163217108.454,
+          "name": "codelldb-launch",
+          "pid": 19887
+        },
+        {
+          "first_ms": 1797163213327.902,
+          "gone_ms": 1797163217294.0,
+          "last_ms": 1797163217263.154,
+          "name": "wait",
+          "pid": 19888
+        },
+        {
+          "first_ms": 1797163213327.902,
+          "gone_ms": 1797163213355.0361,
+          "last_ms": 1797163213327.902,
+          "name": "xcrun",
+          "pid": 19889
+        },
+        {
+          "first_ms": 1797163213355.0361,
+          "gone_ms": 1797163217294.0,
+          "last_ms": 1797163217263.154,
+          "name": "debugserver",
+          "pid": 19891
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163213086.0
+    },
+    {
+      "adapter": "codelldb",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/codelldb/v1.12.3/extension/adapter/codelldb",
+      "app_pid": 20392,
+      "cold_start_ms": 582.076904296875,
+      "ended": {
+        "endedEpochMs": 1797163230175,
+        "epochMs": 1797163230165,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 5,
+      "judgement": {
+        "all_gone_after_end_ms": 156.8,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "codelldb",
+            "pid": 20550
+          },
+          {
+            "name": "rustc",
+            "pid": 20551
+          },
+          {
+            "name": "codelldb-launch",
+            "pid": 20553
+          },
+          {
+            "name": "wait",
+            "pid": 20554
+          },
+          {
+            "name": "debugserver",
+            "pid": 20557
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.12,
+      "load1_start": 3.51,
+      "processes": [
+        {
+          "first_ms": 1797163223232.898,
+          "gone_ms": 1797163223338.622,
+          "last_ms": 1797163223311.476,
+          "name": "zsh",
+          "pid": 20402
+        },
+        {
+          "first_ms": 1797163223259.006,
+          "gone_ms": 1797163223285.227,
+          "last_ms": 1797163223259.006,
+          "name": "mkdir",
+          "pid": 20413
+        },
+        {
+          "first_ms": 1797163223285.227,
+          "gone_ms": 1797163223311.476,
+          "last_ms": 1797163223285.227,
+          "name": "zsh",
+          "pid": 20415
+        },
+        {
+          "first_ms": 1797163223285.227,
+          "gone_ms": 1797163223311.476,
+          "last_ms": 1797163223285.227,
+          "name": "docker",
+          "pid": 20416
+        },
+        {
+          "first_ms": 1797163223285.227,
+          "gone_ms": 1797163223311.476,
+          "last_ms": 1797163223285.227,
+          "name": "zsh",
+          "pid": 20418
+        },
+        {
+          "first_ms": 1797163223285.227,
+          "gone_ms": 1797163223311.476,
+          "last_ms": 1797163223285.227,
+          "name": "ssh-keygen",
+          "pid": 20419
+        },
+        {
+          "first_ms": 1797163223285.227,
+          "gone_ms": 1797163223311.476,
+          "last_ms": 1797163223285.227,
+          "name": "awk",
+          "pid": 20420
+        },
+        {
+          "first_ms": 1797163223311.476,
+          "gone_ms": 1797163223338.622,
+          "last_ms": 1797163223311.476,
+          "name": "mise",
+          "pid": 20427
+        },
+        {
+          "first_ms": 1797163226099.3298,
+          "gone_ms": 1797163230321.824,
+          "last_ms": 1797163230293.6511,
+          "name": "codelldb",
+          "pid": 20550
+        },
+        {
+          "first_ms": 1797163226282.471,
+          "gone_ms": 1797163226313.112,
+          "last_ms": 1797163226282.471,
+          "name": "rustc",
+          "pid": 20551
+        },
+        {
+          "first_ms": 1797163226313.112,
+          "gone_ms": 1797163230175.7668,
+          "last_ms": 1797163230145.459,
+          "name": "codelldb-launch",
+          "pid": 20553
+        },
+        {
+          "first_ms": 1797163226313.112,
+          "gone_ms": 1797163230293.6511,
+          "last_ms": 1797163230262.797,
+          "name": "wait",
+          "pid": 20554
+        },
+        {
+          "first_ms": 1797163226313.112,
+          "gone_ms": 1797163230293.6511,
+          "last_ms": 1797163230262.797,
+          "name": "debugserver",
+          "pid": 20557
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163226072.0
+    },
+    {
+      "adapter": "js-debug",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/js-debug-adapter/v1.140.0/pitwall-bin/js-debug-adapter",
+      "app_pid": 21041,
+      "cold_start_ms": 524.89501953125,
+      "ended": {
+        "epochMs": 1797163240512,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": null,
+      "index": 6,
+      "judgement": {
+        "all_gone_after_end_ms": 1241.8,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "node",
+            "pid": 21201
+          },
+          {
+            "name": "sh",
+            "pid": 21205
+          },
+          {
+            "name": "?",
+            "pid": 21233
+          },
+          {
+            "name": "node",
+            "pid": 21236
+          },
+          {
+            "name": "node",
+            "pid": 21237
+          },
+          {
+            "name": "bash",
+            "pid": 21298
+          },
+          {
+            "name": "pgrep",
+            "pid": 21299
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.58,
+      "load1_start": 3.12,
+      "processes": [
+        {
+          "first_ms": 1797163236092.294,
+          "gone_ms": 1797163236212.173,
+          "last_ms": 1797163236182.011,
+          "name": "zsh",
+          "pid": 21049
+        },
+        {
+          "first_ms": 1797163236151.247,
+          "gone_ms": 1797163236182.011,
+          "last_ms": 1797163236151.247,
+          "name": "zsh",
+          "pid": 21063
+        },
+        {
+          "first_ms": 1797163236151.247,
+          "gone_ms": 1797163236182.011,
+          "last_ms": 1797163236151.247,
+          "name": "docker",
+          "pid": 21069
+        },
+        {
+          "first_ms": 1797163236151.247,
+          "gone_ms": 1797163236182.011,
+          "last_ms": 1797163236151.247,
+          "name": "zsh",
+          "pid": 21070
+        },
+        {
+          "first_ms": 1797163236151.247,
+          "gone_ms": 1797163236182.011,
+          "last_ms": 1797163236151.247,
+          "name": "?",
+          "pid": 21071
+        },
+        {
+          "first_ms": 1797163236151.247,
+          "gone_ms": 1797163236182.011,
+          "last_ms": 1797163236151.247,
+          "name": "awk",
+          "pid": 21072
+        },
+        {
+          "first_ms": 1797163236182.011,
+          "gone_ms": 1797163236212.173,
+          "last_ms": 1797163236182.011,
+          "name": "mise",
+          "pid": 21076
+        },
+        {
+          "first_ms": 1797163238977.8582,
+          "gone_ms": 1797163239007.192,
+          "last_ms": 1797163238977.8582,
+          "name": "node",
+          "pid": 21201
+        },
+        {
+          "first_ms": 1797163239037.71,
+          "gone_ms": 1797163241753.813,
+          "last_ms": 1797163241723.0151,
+          "name": "sh",
+          "pid": 21205
+        },
+        {
+          "first_ms": 1797163239386.2,
+          "gone_ms": 1797163239412.052,
+          "last_ms": 1797163239386.2,
+          "name": "?",
+          "pid": 21233
+        },
+        {
+          "first_ms": 1797163239412.052,
+          "gone_ms": 1797163240529.271,
+          "last_ms": 1797163240496.929,
+          "name": "node",
+          "pid": 21236
+        },
+        {
+          "first_ms": 1797163239439.372,
+          "gone_ms": 1797163240529.271,
+          "last_ms": 1797163240496.929,
+          "name": "node",
+          "pid": 21237
+        },
+        {
+          "first_ms": 1797163240529.271,
+          "gone_ms": 1797163240557.822,
+          "last_ms": 1797163240529.271,
+          "name": "bash",
+          "pid": 21298
+        },
+        {
+          "first_ms": 1797163240529.271,
+          "gone_ms": 1797163240557.822,
+          "last_ms": 1797163240529.271,
+          "name": "pgrep",
+          "pid": 21299
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163238963.0
+    },
+    {
+      "adapter": "js-debug",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/js-debug-adapter/v1.140.0/pitwall-bin/js-debug-adapter",
+      "app_pid": 21603,
+      "cold_start_ms": 521.923828125,
+      "ended": {
+        "epochMs": 1797163250566,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": null,
+      "index": 7,
+      "judgement": {
+        "all_gone_after_end_ms": 1265.2,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "node",
+            "pid": 21757
+          },
+          {
+            "name": "node",
+            "pid": 21758
+          },
+          {
+            "name": "node",
+            "pid": 21759
+          },
+          {
+            "name": "node",
+            "pid": 21761
+          },
+          {
+            "name": "node",
+            "pid": 21763
+          },
+          {
+            "name": "node",
+            "pid": 21764
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.85,
+      "load1_start": 3.58,
+      "processes": [
+        {
+          "first_ms": 1797163246387.767,
+          "gone_ms": 1797163246533.49,
+          "last_ms": 1797163246502.759,
+          "name": "zsh",
+          "pid": 21612
+        },
+        {
+          "first_ms": 1797163246475.5981,
+          "gone_ms": 1797163246502.759,
+          "last_ms": 1797163246475.5981,
+          "name": "zsh",
+          "pid": 21626
+        },
+        {
+          "first_ms": 1797163246475.5981,
+          "gone_ms": 1797163246502.759,
+          "last_ms": 1797163246475.5981,
+          "name": "docker",
+          "pid": 21633
+        },
+        {
+          "first_ms": 1797163246475.5981,
+          "gone_ms": 1797163246502.759,
+          "last_ms": 1797163246475.5981,
+          "name": "?",
+          "pid": 21636
+        },
+        {
+          "first_ms": 1797163246502.759,
+          "gone_ms": 1797163246533.49,
+          "last_ms": 1797163246502.759,
+          "name": "mise",
+          "pid": 21639
+        },
+        {
+          "first_ms": 1797163249293.169,
+          "gone_ms": 1797163249324.708,
+          "last_ms": 1797163249293.169,
+          "name": "node",
+          "pid": 21757
+        },
+        {
+          "first_ms": 1797163249324.708,
+          "gone_ms": 1797163249354.2148,
+          "last_ms": 1797163249324.708,
+          "name": "node",
+          "pid": 21758
+        },
+        {
+          "first_ms": 1797163249354.2148,
+          "gone_ms": 1797163251831.239,
+          "last_ms": 1797163251800.883,
+          "name": "node",
+          "pid": 21759
+        },
+        {
+          "first_ms": 1797163249440.9739,
+          "gone_ms": 1797163249467.4539,
+          "last_ms": 1797163249440.9739,
+          "name": "node",
+          "pid": 21761
+        },
+        {
+          "first_ms": 1797163249467.4539,
+          "gone_ms": 1797163250562.5579,
+          "last_ms": 1797163250529.478,
+          "name": "node",
+          "pid": 21763
+        },
+        {
+          "first_ms": 1797163249494.872,
+          "gone_ms": 1797163250562.5579,
+          "last_ms": 1797163250529.478,
+          "name": "node",
+          "pid": 21764
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163249277.0
+    },
+    {
+      "adapter": "js-debug",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/js-debug-adapter/v1.140.0/pitwall-bin/js-debug-adapter",
+      "app_pid": 22131,
+      "cold_start_ms": 776.984130859375,
+      "ended": {
+        "epochMs": 1797163260879,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": null,
+      "index": 8,
+      "judgement": {
+        "all_gone_after_end_ms": 1234.4,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "?",
+            "pid": 22295
+          },
+          {
+            "name": "node",
+            "pid": 22297
+          },
+          {
+            "name": "node",
+            "pid": 22301
+          },
+          {
+            "name": "node",
+            "pid": 22303
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.64,
+      "load1_start": 3.85,
+      "processes": [
+        {
+          "first_ms": 1797163256697.233,
+          "gone_ms": 1797163256815.712,
+          "last_ms": 1797163256785.034,
+          "name": "zsh",
+          "pid": 22142
+        },
+        {
+          "first_ms": 1797163256697.233,
+          "gone_ms": 1797163256725.986,
+          "last_ms": 1797163256697.233,
+          "name": "?",
+          "pid": 22150
+        },
+        {
+          "first_ms": 1797163256754.3708,
+          "gone_ms": 1797163256785.034,
+          "last_ms": 1797163256754.3708,
+          "name": "zsh",
+          "pid": 22155
+        },
+        {
+          "first_ms": 1797163256754.3708,
+          "gone_ms": 1797163256785.034,
+          "last_ms": 1797163256754.3708,
+          "name": "docker",
+          "pid": 22163
+        },
+        {
+          "first_ms": 1797163256785.034,
+          "gone_ms": 1797163256815.712,
+          "last_ms": 1797163256785.034,
+          "name": "mise",
+          "pid": 22169
+        },
+        {
+          "first_ms": 1797163259620.503,
+          "gone_ms": 1797163259651.836,
+          "last_ms": 1797163259620.503,
+          "name": "?",
+          "pid": 22295
+        },
+        {
+          "first_ms": 1797163259682.7139,
+          "gone_ms": 1797163262113.44,
+          "last_ms": 1797163262081.568,
+          "name": "node",
+          "pid": 22297
+        },
+        {
+          "first_ms": 1797163259775.1602,
+          "gone_ms": 1797163260921.8062,
+          "last_ms": 1797163260865.719,
+          "name": "node",
+          "pid": 22301
+        },
+        {
+          "first_ms": 1797163259805.106,
+          "gone_ms": 1797163260921.8062,
+          "last_ms": 1797163260865.719,
+          "name": "node",
+          "pid": 22303
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163259589.0
+    },
+    {
+      "adapter": "js-debug",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/js-debug-adapter/v1.140.0/pitwall-bin/js-debug-adapter",
+      "app_pid": 22674,
+      "cold_start_ms": 525.880126953125,
+      "ended": {
+        "endedEpochMs": 1797163273805,
+        "epochMs": 1797163273774,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 9,
+      "judgement": {
+        "all_gone_after_end_ms": 1242.7,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "node",
+            "pid": 22828
+          },
+          {
+            "name": "node",
+            "pid": 22829
+          },
+          {
+            "name": "node",
+            "pid": 22830
+          },
+          {
+            "name": "which",
+            "pid": 22834
+          },
+          {
+            "name": "node",
+            "pid": 22835
+          },
+          {
+            "name": "node",
+            "pid": 22836
+          },
+          {
+            "name": "bash",
+            "pid": 23035
+          },
+          {
+            "name": "pgrep",
+            "pid": 23036
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.23,
+      "load1_start": 3.64,
+      "processes": [
+        {
+          "first_ms": 1797163266750.561,
+          "gone_ms": 1797163266871.314,
+          "last_ms": 1797163266841.532,
+          "name": "zsh",
+          "pid": 22683
+        },
+        {
+          "first_ms": 1797163266750.561,
+          "gone_ms": 1797163266781.935,
+          "last_ms": 1797163266750.561,
+          "name": "?",
+          "pid": 22685
+        },
+        {
+          "first_ms": 1797163266812.706,
+          "gone_ms": 1797163266841.532,
+          "last_ms": 1797163266812.706,
+          "name": "zsh",
+          "pid": 22697
+        },
+        {
+          "first_ms": 1797163266812.706,
+          "gone_ms": 1797163266841.532,
+          "last_ms": 1797163266812.706,
+          "name": "docker",
+          "pid": 22698
+        },
+        {
+          "first_ms": 1797163266841.532,
+          "gone_ms": 1797163266871.314,
+          "last_ms": 1797163266841.532,
+          "name": "zsh",
+          "pid": 22709
+        },
+        {
+          "first_ms": 1797163269651.019,
+          "gone_ms": 1797163269679.641,
+          "last_ms": 1797163269651.019,
+          "name": "node",
+          "pid": 22828
+        },
+        {
+          "first_ms": 1797163269679.641,
+          "gone_ms": 1797163269710.629,
+          "last_ms": 1797163269679.641,
+          "name": "node",
+          "pid": 22829
+        },
+        {
+          "first_ms": 1797163269710.629,
+          "gone_ms": 1797163275016.7,
+          "last_ms": 1797163274984.588,
+          "name": "node",
+          "pid": 22830
+        },
+        {
+          "first_ms": 1797163269803.37,
+          "gone_ms": 1797163269833.561,
+          "last_ms": 1797163269803.37,
+          "name": "which",
+          "pid": 22834
+        },
+        {
+          "first_ms": 1797163269833.561,
+          "gone_ms": 1797163273826.9329,
+          "last_ms": 1797163273799.834,
+          "name": "node",
+          "pid": 22835
+        },
+        {
+          "first_ms": 1797163269864.34,
+          "gone_ms": 1797163273799.834,
+          "last_ms": 1797163273771.38,
+          "name": "node",
+          "pid": 22836
+        },
+        {
+          "first_ms": 1797163273799.834,
+          "gone_ms": 1797163273826.9329,
+          "last_ms": 1797163273799.834,
+          "name": "bash",
+          "pid": 23035
+        },
+        {
+          "first_ms": 1797163273799.834,
+          "gone_ms": 1797163273826.9329,
+          "last_ms": 1797163273799.834,
+          "name": "pgrep",
+          "pid": 23036
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163269641.0
+    },
+    {
+      "adapter": "js-debug",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/js-debug-adapter/v1.140.0/pitwall-bin/js-debug-adapter",
+      "app_pid": 23326,
+      "cold_start_ms": 561.203125,
+      "ended": {
+        "endedEpochMs": 1797163286768,
+        "epochMs": 1797163286729,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 10,
+      "judgement": {
+        "all_gone_after_end_ms": 1261.3,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "node",
+            "pid": 23486
+          },
+          {
+            "name": "node",
+            "pid": 23487
+          },
+          {
+            "name": "node",
+            "pid": 23488
+          },
+          {
+            "name": "node",
+            "pid": 23492
+          },
+          {
+            "name": "node",
+            "pid": 23493
+          },
+          {
+            "name": "bash",
+            "pid": 23693
+          },
+          {
+            "name": "pgrep",
+            "pid": 23694
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 2.66,
+      "load1_start": 3.23,
+      "processes": [
+        {
+          "first_ms": 1797163279759.042,
+          "gone_ms": 1797163279879.406,
+          "last_ms": 1797163279848.792,
+          "name": "zsh",
+          "pid": 23336
+        },
+        {
+          "first_ms": 1797163279759.042,
+          "gone_ms": 1797163279789.8892,
+          "last_ms": 1797163279759.042,
+          "name": "locale",
+          "pid": 23345
+        },
+        {
+          "first_ms": 1797163279818.113,
+          "gone_ms": 1797163279848.792,
+          "last_ms": 1797163279818.113,
+          "name": "zsh",
+          "pid": 23351
+        },
+        {
+          "first_ms": 1797163279818.113,
+          "gone_ms": 1797163279848.792,
+          "last_ms": 1797163279818.113,
+          "name": "zsh",
+          "pid": 23357
+        },
+        {
+          "first_ms": 1797163279818.113,
+          "gone_ms": 1797163279848.792,
+          "last_ms": 1797163279818.113,
+          "name": "docker",
+          "pid": 23358
+        },
+        {
+          "first_ms": 1797163279818.113,
+          "gone_ms": 1797163279848.792,
+          "last_ms": 1797163279818.113,
+          "name": "?",
+          "pid": 23359
+        },
+        {
+          "first_ms": 1797163279818.113,
+          "gone_ms": 1797163279848.792,
+          "last_ms": 1797163279818.113,
+          "name": "?",
+          "pid": 23360
+        },
+        {
+          "first_ms": 1797163279848.792,
+          "gone_ms": 1797163279879.406,
+          "last_ms": 1797163279848.792,
+          "name": "mise",
+          "pid": 23364
+        },
+        {
+          "first_ms": 1797163282635.4329,
+          "gone_ms": 1797163282664.876,
+          "last_ms": 1797163282635.4329,
+          "name": "node",
+          "pid": 23486
+        },
+        {
+          "first_ms": 1797163282664.876,
+          "gone_ms": 1797163282695.786,
+          "last_ms": 1797163282664.876,
+          "name": "node",
+          "pid": 23487
+        },
+        {
+          "first_ms": 1797163282695.786,
+          "gone_ms": 1797163287990.265,
+          "last_ms": 1797163287960.766,
+          "name": "node",
+          "pid": 23488
+        },
+        {
+          "first_ms": 1797163282814.393,
+          "gone_ms": 1797163286774.656,
+          "last_ms": 1797163286743.8608,
+          "name": "node",
+          "pid": 23492
+        },
+        {
+          "first_ms": 1797163282845.147,
+          "gone_ms": 1797163286743.8608,
+          "last_ms": 1797163286685.03,
+          "name": "node",
+          "pid": 23493
+        },
+        {
+          "first_ms": 1797163286743.8608,
+          "gone_ms": 1797163286774.656,
+          "last_ms": 1797163286743.8608,
+          "name": "bash",
+          "pid": 23693
+        },
+        {
+          "first_ms": 1797163286743.8608,
+          "gone_ms": 1797163286774.656,
+          "last_ms": 1797163286743.8608,
+          "name": "pgrep",
+          "pid": 23694
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163282620.0
+    },
+    {
+      "adapter": "js-debug",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/js-debug-adapter/v1.140.0/pitwall-bin/js-debug-adapter",
+      "app_pid": 23977,
+      "cold_start_ms": 536.99609375,
+      "ended": {
+        "endedEpochMs": 1797163299690,
+        "epochMs": 1797163299651,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 11,
+      "judgement": {
+        "all_gone_after_end_ms": 1255.2,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "node",
+            "pid": 24134
+          },
+          {
+            "name": "node",
+            "pid": 24135
+          },
+          {
+            "name": "?",
+            "pid": 24137
+          },
+          {
+            "name": "node",
+            "pid": 24139
+          },
+          {
+            "name": "node",
+            "pid": 24140
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.29,
+      "load1_start": 2.66,
+      "processes": [
+        {
+          "first_ms": 1797163292646.531,
+          "gone_ms": 1797163292793.212,
+          "last_ms": 1797163292763.252,
+          "name": "zsh",
+          "pid": 23986
+        },
+        {
+          "first_ms": 1797163292646.531,
+          "gone_ms": 1797163292675.461,
+          "last_ms": 1797163292646.531,
+          "name": "path_helper",
+          "pid": 23987
+        },
+        {
+          "first_ms": 1797163292706.24,
+          "gone_ms": 1797163292736.717,
+          "last_ms": 1797163292706.24,
+          "name": "git",
+          "pid": 23999
+        },
+        {
+          "first_ms": 1797163295578.702,
+          "gone_ms": 1797163295609.8809,
+          "last_ms": 1797163295578.702,
+          "name": "node",
+          "pid": 24134
+        },
+        {
+          "first_ms": 1797163295609.8809,
+          "gone_ms": 1797163300906.241,
+          "last_ms": 1797163300875.107,
+          "name": "node",
+          "pid": 24135
+        },
+        {
+          "first_ms": 1797163295702.313,
+          "gone_ms": 1797163295732.969,
+          "last_ms": 1797163295702.313,
+          "name": "?",
+          "pid": 24137
+        },
+        {
+          "first_ms": 1797163295732.969,
+          "gone_ms": 1797163299688.078,
+          "last_ms": 1797163299607.454,
+          "name": "node",
+          "pid": 24139
+        },
+        {
+          "first_ms": 1797163295763.719,
+          "gone_ms": 1797163299688.078,
+          "last_ms": 1797163299607.454,
+          "name": "node",
+          "pid": 24140
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163295540.0
+    },
+    {
+      "adapter": "debugpy",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/debugpy/1.8.22/pitwall-bin/debugpy-adapter",
+      "app_pid": 24630,
+      "cold_start_ms": 522.447021484375,
+      "ended": {
+        "epochMs": 1797163311338,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": null,
+      "index": 12,
+      "judgement": {
+        "all_gone_after_end_ms": 0.0,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "python3.14",
+            "pid": 24785
+          },
+          {
+            "name": "sh",
+            "pid": 24786
+          },
+          {
+            "name": "python3.14",
+            "pid": 24813
+          },
+          {
+            "name": "python3.14",
+            "pid": 24816
+          },
+          {
+            "name": "python3.14",
+            "pid": 24841
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.19,
+      "load1_start": 3.29,
+      "processes": [
+        {
+          "first_ms": 1797163305635.977,
+          "gone_ms": 1797163305752.241,
+          "last_ms": 1797163305725.475,
+          "name": "zsh",
+          "pid": 24640
+        },
+        {
+          "first_ms": 1797163305635.977,
+          "gone_ms": 1797163305666.2148,
+          "last_ms": 1797163305635.977,
+          "name": "bash",
+          "pid": 24642
+        },
+        {
+          "first_ms": 1797163305635.977,
+          "gone_ms": 1797163305666.2148,
+          "last_ms": 1797163305635.977,
+          "name": "bash",
+          "pid": 24646
+        },
+        {
+          "first_ms": 1797163305695.884,
+          "gone_ms": 1797163305725.475,
+          "last_ms": 1797163305695.884,
+          "name": "zsh",
+          "pid": 24653
+        },
+        {
+          "first_ms": 1797163305695.884,
+          "gone_ms": 1797163305725.475,
+          "last_ms": 1797163305695.884,
+          "name": "zsh",
+          "pid": 24659
+        },
+        {
+          "first_ms": 1797163305695.884,
+          "gone_ms": 1797163305725.475,
+          "last_ms": 1797163305695.884,
+          "name": "docker",
+          "pid": 24660
+        },
+        {
+          "first_ms": 1797163305695.884,
+          "gone_ms": 1797163305725.475,
+          "last_ms": 1797163305695.884,
+          "name": "ssh-keygen",
+          "pid": 24661
+        },
+        {
+          "first_ms": 1797163305725.475,
+          "gone_ms": 1797163305752.241,
+          "last_ms": 1797163305725.475,
+          "name": "mise",
+          "pid": 24666
+        },
+        {
+          "first_ms": 1797163308500.515,
+          "gone_ms": 1797163308531.792,
+          "last_ms": 1797163308500.515,
+          "name": "python3.14",
+          "pid": 24785
+        },
+        {
+          "first_ms": 1797163308531.792,
+          "gone_ms": 1797163311337.495,
+          "last_ms": 1797163311306.154,
+          "name": "sh",
+          "pid": 24786
+        },
+        {
+          "first_ms": 1797163308925.553,
+          "gone_ms": 1797163311337.495,
+          "last_ms": 1797163311306.154,
+          "name": "python3.14",
+          "pid": 24813
+        },
+        {
+          "first_ms": 1797163308956.278,
+          "gone_ms": 1797163311337.495,
+          "last_ms": 1797163311306.154,
+          "name": "python3.14",
+          "pid": 24816
+        },
+        {
+          "first_ms": 1797163309661.365,
+          "gone_ms": 1797163309692.812,
+          "last_ms": 1797163309661.365,
+          "name": "python3.14",
+          "pid": 24841
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163308478.0
+    },
+    {
+      "adapter": "debugpy",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/debugpy/1.8.22/pitwall-bin/debugpy-adapter",
+      "app_pid": 25217,
+      "cold_start_ms": 532.882080078125,
+      "ended": {
+        "epochMs": 1797163322012,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": null,
+      "index": 13,
+      "judgement": {
+        "all_gone_after_end_ms": 22.1,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "python3.14",
+            "pid": 25380
+          },
+          {
+            "name": "python3.14",
+            "pid": 25382
+          },
+          {
+            "name": "python3.14",
+            "pid": 25385
+          },
+          {
+            "name": "file",
+            "pid": 25387
+          },
+          {
+            "name": "python3.14",
+            "pid": 25388
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.0,
+      "load1_start": 3.19,
+      "processes": [
+        {
+          "first_ms": 1797163317274.045,
+          "gone_ms": 1797163317392.277,
+          "last_ms": 1797163317361.907,
+          "name": "zsh",
+          "pid": 25229
+        },
+        {
+          "first_ms": 1797163317274.045,
+          "gone_ms": 1797163317305.0972,
+          "last_ms": 1797163317274.045,
+          "name": "zsh",
+          "pid": 25237
+        },
+        {
+          "first_ms": 1797163317331.389,
+          "gone_ms": 1797163317361.907,
+          "last_ms": 1797163317331.389,
+          "name": "zsh",
+          "pid": 25242
+        },
+        {
+          "first_ms": 1797163317331.389,
+          "gone_ms": 1797163317361.907,
+          "last_ms": 1797163317331.389,
+          "name": "zsh",
+          "pid": 25248
+        },
+        {
+          "first_ms": 1797163320148.269,
+          "gone_ms": 1797163320180.045,
+          "last_ms": 1797163320148.269,
+          "name": "python3.14",
+          "pid": 25380
+        },
+        {
+          "first_ms": 1797163320180.045,
+          "gone_ms": 1797163322034.111,
+          "last_ms": 1797163321972.462,
+          "name": "python3.14",
+          "pid": 25382
+        },
+        {
+          "first_ms": 1797163320241.859,
+          "gone_ms": 1797163322034.111,
+          "last_ms": 1797163321972.462,
+          "name": "python3.14",
+          "pid": 25385
+        },
+        {
+          "first_ms": 1797163320271.18,
+          "gone_ms": 1797163320300.303,
+          "last_ms": 1797163320271.18,
+          "name": "file",
+          "pid": 25387
+        },
+        {
+          "first_ms": 1797163320300.303,
+          "gone_ms": 1797163322034.111,
+          "last_ms": 1797163321972.462,
+          "name": "python3.14",
+          "pid": 25388
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163320135.0
+    },
+    {
+      "adapter": "debugpy",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/debugpy/1.8.22/pitwall-bin/debugpy-adapter",
+      "app_pid": 25768,
+      "cold_start_ms": 507.89794921875,
+      "ended": {
+        "epochMs": 1797163332641,
+        "how": "exited"
+      },
+      "ending": "exit",
+      "error": null,
+      "excluded": null,
+      "index": 14,
+      "judgement": {
+        "all_gone_after_end_ms": 19.0,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "python3.14",
+            "pid": 25925
+          },
+          {
+            "name": "python3.14",
+            "pid": 25926
+          },
+          {
+            "name": "python3.14",
+            "pid": 25928
+          },
+          {
+            "name": "python3.14",
+            "pid": 25929
+          },
+          {
+            "name": "python3.14",
+            "pid": 25932
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 3.07,
+      "load1_start": 3.0,
+      "processes": [
+        {
+          "first_ms": 1797163327895.975,
+          "gone_ms": 1797163328017.8772,
+          "last_ms": 1797163327987.142,
+          "name": "zsh",
+          "pid": 25777
+        },
+        {
+          "first_ms": 1797163327895.975,
+          "gone_ms": 1797163327927.458,
+          "last_ms": 1797163327895.975,
+          "name": "bash",
+          "pid": 25780
+        },
+        {
+          "first_ms": 1797163327956.4421,
+          "gone_ms": 1797163327987.142,
+          "last_ms": 1797163327956.4421,
+          "name": "zsh",
+          "pid": 25791
+        },
+        {
+          "first_ms": 1797163327956.4421,
+          "gone_ms": 1797163327987.142,
+          "last_ms": 1797163327956.4421,
+          "name": "docker",
+          "pid": 25792
+        },
+        {
+          "first_ms": 1797163327956.4421,
+          "gone_ms": 1797163327987.142,
+          "last_ms": 1797163327956.4421,
+          "name": "zsh",
+          "pid": 25794
+        },
+        {
+          "first_ms": 1797163327956.4421,
+          "gone_ms": 1797163327987.142,
+          "last_ms": 1797163327956.4421,
+          "name": "ssh-keygen",
+          "pid": 25795
+        },
+        {
+          "first_ms": 1797163327956.4421,
+          "gone_ms": 1797163327987.142,
+          "last_ms": 1797163327956.4421,
+          "name": "awk",
+          "pid": 25796
+        },
+        {
+          "first_ms": 1797163327987.142,
+          "gone_ms": 1797163328017.8772,
+          "last_ms": 1797163327987.142,
+          "name": "?",
+          "pid": 25803
+        },
+        {
+          "first_ms": 1797163330786.85,
+          "gone_ms": 1797163330817.981,
+          "last_ms": 1797163330786.85,
+          "name": "python3.14",
+          "pid": 25925
+        },
+        {
+          "first_ms": 1797163330817.981,
+          "gone_ms": 1797163332660.012,
+          "last_ms": 1797163332601.53,
+          "name": "python3.14",
+          "pid": 25926
+        },
+        {
+          "first_ms": 1797163330845.603,
+          "gone_ms": 1797163330875.304,
+          "last_ms": 1797163330845.603,
+          "name": "python3.14",
+          "pid": 25928
+        },
+        {
+          "first_ms": 1797163330875.304,
+          "gone_ms": 1797163332660.012,
+          "last_ms": 1797163332601.53,
+          "name": "python3.14",
+          "pid": 25929
+        },
+        {
+          "first_ms": 1797163330904.3801,
+          "gone_ms": 1797163332660.012,
+          "last_ms": 1797163332601.53,
+          "name": "python3.14",
+          "pid": 25932
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163330762.0
+    },
+    {
+      "adapter": "debugpy",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/debugpy/1.8.22/pitwall-bin/debugpy-adapter",
+      "app_pid": 26309,
+      "cold_start_ms": 519.8798828125,
+      "ended": {
+        "endedEpochMs": 1797163345537,
+        "epochMs": 1797163345524,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 15,
+      "judgement": {
+        "all_gone_after_end_ms": 31.5,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "python3.14",
+            "pid": 26474
+          },
+          {
+            "name": "python3.14",
+            "pid": 26477
+          },
+          {
+            "name": "python3.14",
+            "pid": 26480
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 2.67,
+      "load1_start": 3.07,
+      "processes": [
+        {
+          "first_ms": 1797163338580.658,
+          "gone_ms": 1797163338696.001,
+          "last_ms": 1797163338667.4531,
+          "name": "zsh",
+          "pid": 26320
+        },
+        {
+          "first_ms": 1797163338580.658,
+          "gone_ms": 1797163338606.42,
+          "last_ms": 1797163338580.658,
+          "name": "locale",
+          "pid": 26328
+        },
+        {
+          "first_ms": 1797163338606.42,
+          "gone_ms": 1797163338636.7122,
+          "last_ms": 1797163338606.42,
+          "name": "mkdir",
+          "pid": 26331
+        },
+        {
+          "first_ms": 1797163338636.7122,
+          "gone_ms": 1797163338667.4531,
+          "last_ms": 1797163338636.7122,
+          "name": "zsh",
+          "pid": 26333
+        },
+        {
+          "first_ms": 1797163338636.7122,
+          "gone_ms": 1797163338667.4531,
+          "last_ms": 1797163338636.7122,
+          "name": "zsh",
+          "pid": 26339
+        },
+        {
+          "first_ms": 1797163338667.4531,
+          "gone_ms": 1797163338696.001,
+          "last_ms": 1797163338667.4531,
+          "name": "mise",
+          "pid": 26346
+        },
+        {
+          "first_ms": 1797163341474.862,
+          "gone_ms": 1797163345555.543,
+          "last_ms": 1797163345493.644,
+          "name": "python3.14",
+          "pid": 26474
+        },
+        {
+          "first_ms": 1797163341532.5461,
+          "gone_ms": 1797163345555.543,
+          "last_ms": 1797163345493.644,
+          "name": "python3.14",
+          "pid": 26477
+        },
+        {
+          "first_ms": 1797163341562.658,
+          "gone_ms": 1797163345555.543,
+          "last_ms": 1797163345493.644,
+          "name": "python3.14",
+          "pid": 26480
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163341414.0
+    },
+    {
+      "adapter": "debugpy",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/debugpy/1.8.22/pitwall-bin/debugpy-adapter",
+      "app_pid": 26958,
+      "cold_start_ms": 539.3271484375,
+      "ended": {
+        "endedEpochMs": 1797163358427,
+        "epochMs": 1797163358405,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 16,
+      "judgement": {
+        "all_gone_after_end_ms": 36.6,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "python3.14",
+            "pid": 27112
+          },
+          {
+            "name": "python3.14",
+            "pid": 27113
+          },
+          {
+            "name": "python3.14",
+            "pid": 27116
+          },
+          {
+            "name": "python3.14",
+            "pid": 27119
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 2.37,
+      "load1_start": 2.67,
+      "processes": [
+        {
+          "first_ms": 1797163351435.499,
+          "gone_ms": 1797163351555.208,
+          "last_ms": 1797163351524.47,
+          "name": "zsh",
+          "pid": 26966
+        },
+        {
+          "first_ms": 1797163351435.499,
+          "gone_ms": 1797163351464.708,
+          "last_ms": 1797163351435.499,
+          "name": "bash",
+          "pid": 26968
+        },
+        {
+          "first_ms": 1797163351435.499,
+          "gone_ms": 1797163351464.708,
+          "last_ms": 1797163351435.499,
+          "name": "bash",
+          "pid": 26973
+        },
+        {
+          "first_ms": 1797163351435.499,
+          "gone_ms": 1797163351464.708,
+          "last_ms": 1797163351435.499,
+          "name": "ps",
+          "pid": 26974
+        },
+        {
+          "first_ms": 1797163351464.708,
+          "gone_ms": 1797163351493.5588,
+          "last_ms": 1797163351464.708,
+          "name": "?",
+          "pid": 26977
+        },
+        {
+          "first_ms": 1797163351493.5588,
+          "gone_ms": 1797163351524.47,
+          "last_ms": 1797163351493.5588,
+          "name": "zsh",
+          "pid": 26980
+        },
+        {
+          "first_ms": 1797163351493.5588,
+          "gone_ms": 1797163351524.47,
+          "last_ms": 1797163351493.5588,
+          "name": "docker",
+          "pid": 26981
+        },
+        {
+          "first_ms": 1797163351493.5588,
+          "gone_ms": 1797163351524.47,
+          "last_ms": 1797163351493.5588,
+          "name": "zsh",
+          "pid": 26983
+        },
+        {
+          "first_ms": 1797163351493.5588,
+          "gone_ms": 1797163351524.47,
+          "last_ms": 1797163351493.5588,
+          "name": "ssh-keygen",
+          "pid": 26984
+        },
+        {
+          "first_ms": 1797163351493.5588,
+          "gone_ms": 1797163351524.47,
+          "last_ms": 1797163351493.5588,
+          "name": "awk",
+          "pid": 26985
+        },
+        {
+          "first_ms": 1797163351524.47,
+          "gone_ms": 1797163351555.208,
+          "last_ms": 1797163351524.47,
+          "name": "?",
+          "pid": 26992
+        },
+        {
+          "first_ms": 1797163354342.915,
+          "gone_ms": 1797163354374.239,
+          "last_ms": 1797163354342.915,
+          "name": "python3.14",
+          "pid": 27112
+        },
+        {
+          "first_ms": 1797163354374.239,
+          "gone_ms": 1797163358441.57,
+          "last_ms": 1797163358409.432,
+          "name": "python3.14",
+          "pid": 27113
+        },
+        {
+          "first_ms": 1797163354432.366,
+          "gone_ms": 1797163358441.57,
+          "last_ms": 1797163358409.432,
+          "name": "python3.14",
+          "pid": 27116
+        },
+        {
+          "first_ms": 1797163354463.0981,
+          "gone_ms": 1797163358409.432,
+          "last_ms": 1797163358382.4922,
+          "name": "python3.14",
+          "pid": 27119
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163354318.0
+    },
+    {
+      "adapter": "debugpy",
+      "adapter_path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/dap-adapters/data/tools/debugpy/1.8.22/pitwall-bin/debugpy-adapter",
+      "app_pid": 27638,
+      "cold_start_ms": 554.090087890625,
+      "ended": {
+        "endedEpochMs": 1797163371345,
+        "epochMs": 1797163371327,
+        "how": "stopped"
+      },
+      "ending": "stop",
+      "error": null,
+      "excluded": null,
+      "index": 17,
+      "judgement": {
+        "all_gone_after_end_ms": 26.4,
+        "before_start": 0,
+        "pass": true,
+        "session_processes": [
+          {
+            "name": "python3.14",
+            "pid": 27811
+          },
+          {
+            "name": "python3.14",
+            "pid": 27814
+          },
+          {
+            "name": "python3.14",
+            "pid": 27817
+          }
+        ],
+        "still_alive": false
+      },
+      "load1_end": 2.37,
+      "load1_start": 2.37,
+      "processes": [
+        {
+          "first_ms": 1797163364324.379,
+          "gone_ms": 1797163364465.6,
+          "last_ms": 1797163364434.959,
+          "name": "zsh",
+          "pid": 27647
+        },
+        {
+          "first_ms": 1797163364324.379,
+          "gone_ms": 1797163364352.128,
+          "last_ms": 1797163364324.379,
+          "name": "path_helper",
+          "pid": 27648
+        },
+        {
+          "first_ms": 1797163364404.16,
+          "gone_ms": 1797163364434.959,
+          "last_ms": 1797163364404.16,
+          "name": "zsh",
+          "pid": 27661
+        },
+        {
+          "first_ms": 1797163364404.16,
+          "gone_ms": 1797163364434.959,
+          "last_ms": 1797163364404.16,
+          "name": "zsh",
+          "pid": 27667
+        },
+        {
+          "first_ms": 1797163364404.16,
+          "gone_ms": 1797163364434.959,
+          "last_ms": 1797163364404.16,
+          "name": "docker",
+          "pid": 27668
+        },
+        {
+          "first_ms": 1797163364404.16,
+          "gone_ms": 1797163364434.959,
+          "last_ms": 1797163364404.16,
+          "name": "?",
+          "pid": 27669
+        },
+        {
+          "first_ms": 1797163364404.16,
+          "gone_ms": 1797163364434.959,
+          "last_ms": 1797163364404.16,
+          "name": "?",
+          "pid": 27670
+        },
+        {
+          "first_ms": 1797163364434.959,
+          "gone_ms": 1797163364465.6,
+          "last_ms": 1797163364434.959,
+          "name": "mise",
+          "pid": 27674
+        },
+        {
+          "first_ms": 1797163367260.8982,
+          "gone_ms": 1797163371353.3699,
+          "last_ms": 1797163371322.002,
+          "name": "python3.14",
+          "pid": 27811
+        },
+        {
+          "first_ms": 1797163367323.116,
+          "gone_ms": 1797163371353.3699,
+          "last_ms": 1797163371322.002,
+          "name": "python3.14",
+          "pid": 27814
+        },
+        {
+          "first_ms": 1797163367383.363,
+          "gone_ms": 1797163371353.3699,
+          "last_ms": 1797163371322.002,
+          "name": "python3.14",
+          "pid": 27817
+        }
+      ],
+      "running": null,
+      "shutdown": {
+        "signals": []
+      },
+      "starting_epoch_ms": 1797163367225.0
+    }
+  ],
+  "schema": "pitwall-perf-m6/1",
+  "summary": {
+    "codelldb / exit": {
+      "gone_after_end_ms": {
+        "max": 742.4,
+        "median": 37.1,
+        "min": 24.8,
+        "n": 3
+      },
+      "pass": true,
+      "runs": 3
+    },
+    "codelldb / stop": {
+      "gone_after_end_ms": {
+        "max": 164.2,
+        "median": 163.0,
+        "min": 156.8,
+        "n": 3
+      },
+      "pass": true,
+      "runs": 3
+    },
+    "debugpy / exit": {
+      "gone_after_end_ms": {
+        "max": 22.1,
+        "median": 19.0,
+        "min": 0.0,
+        "n": 3
+      },
+      "pass": true,
+      "runs": 3
+    },
+    "debugpy / stop": {
+      "gone_after_end_ms": {
+        "max": 36.6,
+        "median": 31.5,
+        "min": 26.4,
+        "n": 3
+      },
+      "pass": true,
+      "runs": 3
+    },
+    "js-debug / exit": {
+      "gone_after_end_ms": {
+        "max": 1265.2,
+        "median": 1241.8,
+        "min": 1234.4,
+        "n": 3
+      },
+      "pass": true,
+      "runs": 3
+    },
+    "js-debug / stop": {
+      "gone_after_end_ms": {
+        "max": 1261.3,
+        "median": 1255.2,
+        "min": 1242.7,
+        "n": 3
+      },
+      "pass": true,
+      "runs": 3
+    }
+  }
+}

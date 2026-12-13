@@ -1,0 +1,70 @@
+{
+  "command": "cargo test --release -p pw-index --test perf -- --ignored --nocapture --test-threads 1",
+  "runs": [
+    {
+      "firstIndexMs": 3305.8849170000003,
+      "heapMiB": 51.9,
+      "rssMiB": 65.7,
+      "queryMedianMs": 2.227667,
+      "queryMaxMs": 4.967292,
+      "symbols": 500000,
+      "load": [
+        5.19,
+        4.16,
+        3.26
+      ]
+    },
+    {
+      "firstIndexMs": 3378.0144170000003,
+      "heapMiB": 51.9,
+      "rssMiB": 65.9,
+      "queryMedianMs": 2.3445,
+      "queryMaxMs": 4.957417,
+      "symbols": 500000,
+      "load": [
+        5.41,
+        4.22,
+        3.29
+      ]
+    },
+    {
+      "firstIndexMs": 3730.97075,
+      "heapMiB": 51.9,
+      "rssMiB": 65.7,
+      "queryMedianMs": 2.244708,
+      "queryMaxMs": 4.913958,
+      "symbols": 500000,
+      "load": [
+        5.62,
+        4.28,
+        3.31
+      ]
+    },
+    {
+      "firstIndexMs": 3470.883583,
+      "heapMiB": 51.9,
+      "rssMiB": 66,
+      "queryMedianMs": 2.288666,
+      "queryMaxMs": 5.039584,
+      "symbols": 500000,
+      "load": [
+        5.62,
+        4.28,
+        3.31
+      ]
+    },
+    {
+      "firstIndexMs": 3494.6839999999997,
+      "heapMiB": 51.9,
+      "rssMiB": 66.2,
+      "queryMedianMs": 2.616416,
+      "queryMaxMs": 5.712958,
+      "symbols": 500000,
+      "load": [
+        5.41,
+        4.26,
+        3.31
+      ]
+    }
+  ]
+}

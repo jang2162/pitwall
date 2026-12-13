@@ -1,0 +1,125 @@
+{
+  "started": "2026-12-13T12:29:10.588Z",
+  "commit": "cdb942901bc93380ef05cd63b87686db396eb04e",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "jang2162@mac-mini.vpn.develma.com:22",
+  "relayBin": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/relay-dist/pitwall-relay-0.0.0-macos-aarch64",
+  "steps": [
+    {
+      "kind": "stream-fixture",
+      "startedAt": "2026-12-13T12:29:11.572Z",
+      "loadAtStart": "{ 7.11 6.06 5.27 }",
+      "endedAt": "2026-12-13T12:29:22.502Z",
+      "loadAtEnd": "{ 6.46 5.96 5.24 }"
+    },
+    {
+      "kind": "remote-fuzzy",
+      "startedAt": "2026-12-13T12:29:22.510Z",
+      "loadAtStart": [
+        4.48,
+        5.52,
+        5.11
+      ],
+      "waitedSecs": 31,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 30,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 49.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 492,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-fuzzy",
+        "--project",
+        "target/perf-m7-files",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/files",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-remote-fuzzy-2026-12-13-212910"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-13T12:30:31.148Z",
+      "loadAtEnd": "{ 4.35 5.37 5.06 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteRelayAtStart": {
+    "pids": [],
+    "installExisted": false
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall",
+      "pitwall-perf-m7"
+    ],
+    "killed": [],
+    "spared": [],
+    "fixtureKiB": 109488,
+    "left": [],
+    "relayProcesses": [],
+    "killedFirst": [
+      5487
+    ],
+    "installExistedAtStart": false,
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-12-13T12:30:36.545Z"
+}

@@ -1,0 +1,200 @@
+{
+  "app": "target/release/perf-m5/Pitwall.app",
+  "app_pid": null,
+  "calls": [
+    {
+      "exit": 0,
+      "i": 0,
+      "load1": 2.45,
+      "ms": 14.087208,
+      "stdout_bytes": 344,
+      "warmup": true
+    },
+    {
+      "exit": 0,
+      "i": 1,
+      "load1": 2.45,
+      "ms": 10.279667,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 2,
+      "load1": 2.45,
+      "ms": 9.978708,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 3,
+      "load1": 2.45,
+      "ms": 9.767417,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 4,
+      "load1": 2.45,
+      "ms": 9.544458,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 5,
+      "load1": 2.45,
+      "ms": 9.760167000000001,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 6,
+      "load1": 2.45,
+      "ms": 10.222167,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 7,
+      "load1": 2.45,
+      "ms": 9.758584,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 8,
+      "load1": 2.45,
+      "ms": 9.6605,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 9,
+      "load1": 2.45,
+      "ms": 9.99275,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 10,
+      "load1": 2.45,
+      "ms": 10.11975,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 11,
+      "load1": 2.45,
+      "ms": 9.728667,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 12,
+      "load1": 2.45,
+      "ms": 9.524375,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 13,
+      "load1": 2.45,
+      "ms": 9.826209,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 14,
+      "load1": 2.45,
+      "ms": 9.949042,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 15,
+      "load1": 2.45,
+      "ms": 9.823749999999999,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 16,
+      "load1": 2.45,
+      "ms": 10.194292,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 17,
+      "load1": 2.45,
+      "ms": 9.99575,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 18,
+      "load1": 2.45,
+      "ms": 9.768042,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 19,
+      "load1": 2.45,
+      "ms": 9.888167,
+      "stdout_bytes": 344,
+      "warmup": false
+    },
+    {
+      "exit": 0,
+      "i": 20,
+      "load1": 2.45,
+      "ms": 9.92425,
+      "stdout_bytes": 344,
+      "warmup": false
+    }
+  ],
+  "cold_start_ms": null,
+  "definition": "`<bundle>/Contents/MacOS/pitwall tool project_list` wall clock from just before spawn to process exit, 1 warm-up + 20 calls back to back, no app (headless host in the CLI process)",
+  "environment": {
+    "commit": "47af31eb6599ecb30248698999cbdeea172d09eb",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "excluded": null,
+  "hid_idle_end_s": 583.0,
+  "hid_idle_start_s": 583.0,
+  "kind": "cli-headless",
+  "load1_start": 2.45,
+  "log_connected": 0,
+  "log_headless": 21,
+  "schema": "pitwall-perf-m5/1",
+  "started": "1797161088",
+  "summary": {
+    "wall_ms": {
+      "max": 10.279667,
+      "median": 9.857188,
+      "min": 9.524375,
+      "n": 20
+    },
+    "warmup_ms": 14.087208
+  }
+}
