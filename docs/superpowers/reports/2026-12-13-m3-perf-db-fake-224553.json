@@ -1,0 +1,1288 @@
+{
+  "schema": 1,
+  "scenario": "db",
+  "definitions": {
+    "grid_open": "in the webview: a new SQL console of `perf-grid` (⌘⇧L, connected first) with `SELECT * FROM perf_rows` (100,000 rows × 10 columns); from a click on [Run] to the animation frame after the result grid canvas first drew the first row's second cell (`r0c1`) — includes the run-scope RPC, the Host's execution, the first chunk, IPC and drawing",
+    "grid_scroll": "after the status line says done with every row: fling = top to bottom in 2000 frames (about 50 rows a frame); judged as 06 「스크롤 60fps」: the share of frames within one display refresh (interval ≤ 1.5 × the median interval) ≥ 0.95 and the median interval ≤ 17 ms; the share within 16.7 ms is reference only",
+    "grid_stream": "`SELECT * FROM perf_stream` (the same rows; the fake driver waits 30 ms per fetch, about 4 s for 100k rows; the real-PG fixture's view pauses 150 ms on the server every 5,000 rows and sends each burst as fast as it reads, about 3 s — without pauses a local database sends 100k rows in about 0.35 s); once the first row is drawn, scroll down 20 rows a frame (never past the received end) until the stream ends; judged as `grid_scroll` but only when at least 60 frames were scrolled while streaming (a shorter stream has no verdict, `no value`)",
+    "explorer": "in the webview: ⌘8, expand the `perf-schema` connection (opens it) and the schema `public`; from a click on the ▸ of the Tables group (10,000 tables) to the frame after the first table row appeared",
+    "redis_open": "in the webview: double-click the `perf-redis` connection in the explorer (a tab opens unconnected); from a click on [Connect] to the frame after the key tree showed its first row (connect + the unfiltered scan's first batch, 1,000,000 keys `k:0` … `k:999999`)",
+    "redis_scroll": "after the scan ended: expand the group `k:` (expandMs, sorting included), then fling top to bottom in 2000 frames; judged as `grid_scroll`",
+    "memory": "phys_footprint of the app instance right after the scenario finished (100k-row result, explorer, a Redis tab with 1M keys); not an idle baseline",
+    "judgement": "medians over valid measured runs; a run fails if the grid settled at a row count other than 100,000 or the Redis scan did not end as done",
+    "trust": "the project is registered trusted (an untrusted project cannot open connections, M3-D13); connections have no password and TLS off"
+  },
+  "build": {
+    "profile": "release",
+    "app": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/perf-m3/fake/Pitwall.app",
+    "binary": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/perf-m3/fake/Pitwall.app/Contents/MacOS/pitwall"
+  },
+  "commit": {
+    "sha": "253682351f6ed5ca8fe15ecd94b0b2655daacb52",
+    "dirty": false
+  },
+  "os": {
+    "name": "macOS",
+    "version": "27.2.1",
+    "build": "26B131"
+  },
+  "hardware": {
+    "model": "Mac17,9",
+    "cpu": "Apple M5 Pro",
+    "cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "settings": {
+    "runs": 5,
+    "warmup": 1,
+    "label": "perf-fake-db bundle: fake postgres grid/explorer + Redis 1M keys",
+    "fake_db": true,
+    "connections": [
+      {
+        "id": "perf-grid",
+        "driver": "postgres",
+        "host": "fake.invalid",
+        "port": 5432,
+        "database": "perf",
+        "user": "perf"
+      },
+      {
+        "id": "perf-schema",
+        "driver": "postgres",
+        "host": "fake.invalid",
+        "port": 5432,
+        "database": "perf",
+        "user": "perf"
+      },
+      {
+        "id": "perf-redis",
+        "driver": "redis",
+        "host": "127.0.0.1",
+        "port": 32771,
+        "database": null,
+        "user": null
+      }
+    ]
+  },
+  "runs": [
+    {
+      "index": 0,
+      "warmup": true,
+      "excluded": null,
+      "app_pid": 83290,
+      "group": 83290,
+      "cold_start_ms": 1794.23095703125,
+      "measure": {
+        "grid_open": {
+          "ms": 52.0,
+          "firstDrawMs": 28.0,
+          "rowsAtFirst": 5500,
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "window": {
+            "width": 1280.0,
+            "height": 800.0
+          }
+        },
+        "grid_rows": {
+          "rows": 100000,
+          "allRowsMs": 411.0,
+          "state": "done"
+        },
+        "grid_scroll": {
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "scrollHeight": 2400028.0,
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 31.0,
+              "within16_7": 0.48,
+              "over18": 0.16,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 0,
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max": 0.0,
+              "within16_7": 0.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.0
+            }
+          }
+        },
+        "grid_stream": {
+          "firstMs": 14.0,
+          "frames": 215,
+          "rowsAtEnd": 100000,
+          "allRowsMs": 3609.0,
+          "interval": {
+            "n": 215,
+            "p50": 17.0,
+            "p95": 19.0,
+            "p99": 21.0,
+            "max": 26.0,
+            "within16_7": 0.43,
+            "over18": 0.1,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 101,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 1.0,
+            "max": 1.0,
+            "within16_7": 1.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.97
+          }
+        },
+        "explorer": {
+          "ms": 33.0,
+          "connectMs": 15.0,
+          "domRows": 45,
+          "firstTable": "table_00000"
+        },
+        "redis_open": {
+          "ms": 51.0,
+          "firstRows": 1
+        },
+        "redis_keys": {
+          "allKeysMs": 2450.0,
+          "state": "done",
+          "text": "키 1,000,000개 · 2,441 ms"
+        },
+        "redis_scroll": {
+          "expandMs": 601.0,
+          "viewport": {
+            "width": 319.0,
+            "height": 282.0
+          },
+          "scrollHeight": 22000022.0,
+          "lastKey": "k:999999",
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 36.0,
+              "within16_7": 0.46,
+              "over18": 0.14,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 3,
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0,
+              "max": 1.0,
+              "within16_7": 1.0,
+              "over18": 0.0,
+              "vsyncMs": 1.0,
+              "withinVsync": 1.0
+            }
+          }
+        }
+      },
+      "memory": {
+        "footprint_bytes": 1265999312,
+        "rss_bytes": 1442086912,
+        "processes": [
+          {
+            "pid": 83294,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 1065256712,
+            "rss_bytes": 1104412672
+          },
+          {
+            "pid": 83293,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 110988288,
+            "rss_bytes": 65306624
+          },
+          {
+            "pid": 83290,
+            "name": "pitwall",
+            "footprint_bytes": 79496608,
+            "rss_bytes": 239337472
+          },
+          {
+            "pid": 83295,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4768224,
+            "rss_bytes": 12353536
+          },
+          {
+            "pid": 83296,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 3146184,
+            "rss_bytes": 11599872
+          },
+          {
+            "pid": 83292,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2343296,
+            "rss_bytes": 9076736
+          }
+        ]
+      },
+      "killed": false
+    },
+    {
+      "index": 1,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 84737,
+      "group": 84737,
+      "cold_start_ms": 605.724853515625,
+      "measure": {
+        "grid_open": {
+          "ms": 49.0,
+          "firstDrawMs": 26.0,
+          "rowsAtFirst": 5500,
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "window": {
+            "width": 1280.0,
+            "height": 800.0
+          }
+        },
+        "grid_rows": {
+          "rows": 100000,
+          "allRowsMs": 402.0,
+          "state": "done"
+        },
+        "grid_scroll": {
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "scrollHeight": 2400028.0,
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 35.0,
+              "within16_7": 0.49,
+              "over18": 0.15,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 0,
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max": 0.0,
+              "within16_7": 0.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.0
+            }
+          }
+        },
+        "grid_stream": {
+          "firstMs": 15.0,
+          "frames": 214,
+          "rowsAtEnd": 100000,
+          "allRowsMs": 3596.0,
+          "interval": {
+            "n": 214,
+            "p50": 17.0,
+            "p95": 19.0,
+            "p99": 20.0,
+            "max": 20.0,
+            "within16_7": 0.45,
+            "over18": 0.13,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 101,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 1.0,
+            "within16_7": 1.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.99
+          }
+        },
+        "explorer": {
+          "ms": 33.0,
+          "connectMs": 16.0,
+          "domRows": 45,
+          "firstTable": "table_00000"
+        },
+        "redis_open": {
+          "ms": 51.0,
+          "firstRows": 1
+        },
+        "redis_keys": {
+          "allKeysMs": 2418.0,
+          "state": "done",
+          "text": "키 1,000,000개 · 2,409 ms"
+        },
+        "redis_scroll": {
+          "expandMs": 583.0,
+          "viewport": {
+            "width": 319.0,
+            "height": 282.0
+          },
+          "scrollHeight": 22000022.0,
+          "lastKey": "k:999999",
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 21.0,
+              "within16_7": 0.41,
+              "over18": 0.06,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 3,
+              "p50": 0.0,
+              "p95": 1.0,
+              "p99": 1.0,
+              "max": 1.0,
+              "within16_7": 1.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.67
+            }
+          }
+        }
+      },
+      "memory": {
+        "footprint_bytes": 1711611680,
+        "rss_bytes": 1909030912,
+        "processes": [
+          {
+            "pid": 84740,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 1434290264,
+            "rss_bytes": 1533493248
+          },
+          {
+            "pid": 84737,
+            "name": "pitwall",
+            "footprint_bytes": 156337592,
+            "rss_bytes": 283017216
+          },
+          {
+            "pid": 84739,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 110627840,
+            "rss_bytes": 62619648
+          },
+          {
+            "pid": 84741,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4850144,
+            "rss_bytes": 9142272
+          },
+          {
+            "pid": 84742,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 3195336,
+            "rss_bytes": 11665408
+          },
+          {
+            "pid": 84738,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2310504,
+            "rss_bytes": 9093120
+          }
+        ]
+      },
+      "killed": false
+    },
+    {
+      "index": 2,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 86199,
+      "group": 86199,
+      "cold_start_ms": 602.968017578125,
+      "measure": {
+        "grid_open": {
+          "ms": 50.0,
+          "firstDrawMs": 26.0,
+          "rowsAtFirst": 4500,
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "window": {
+            "width": 1280.0,
+            "height": 800.0
+          }
+        },
+        "grid_rows": {
+          "rows": 100000,
+          "allRowsMs": 393.0,
+          "state": "done"
+        },
+        "grid_scroll": {
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "scrollHeight": 2400028.0,
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 31.0,
+              "within16_7": 0.49,
+              "over18": 0.14,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 0,
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max": 0.0,
+              "within16_7": 0.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.0
+            }
+          }
+        },
+        "grid_stream": {
+          "firstMs": 12.0,
+          "frames": 215,
+          "rowsAtEnd": 100000,
+          "allRowsMs": 3607.0,
+          "interval": {
+            "n": 215,
+            "p50": 17.0,
+            "p95": 19.0,
+            "p99": 20.0,
+            "max": 21.0,
+            "within16_7": 0.4,
+            "over18": 0.09,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 101,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 1.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 1.0
+          }
+        },
+        "explorer": {
+          "ms": 33.0,
+          "connectMs": 16.0,
+          "domRows": 45,
+          "firstTable": "table_00000"
+        },
+        "redis_open": {
+          "ms": 49.0,
+          "firstRows": 1
+        },
+        "redis_keys": {
+          "allKeysMs": 2467.0,
+          "state": "done",
+          "text": "키 1,000,000개 · 2,456 ms"
+        },
+        "redis_scroll": {
+          "expandMs": 584.0,
+          "viewport": {
+            "width": 319.0,
+            "height": 282.0
+          },
+          "scrollHeight": 22000022.0,
+          "lastKey": "k:999999",
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 54.0,
+              "within16_7": 0.42,
+              "over18": 0.07,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 3,
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0,
+              "max": 1.0,
+              "within16_7": 1.0,
+              "over18": 0.0,
+              "vsyncMs": 1.0,
+              "withinVsync": 1.0
+            }
+          }
+        }
+      },
+      "memory": {
+        "footprint_bytes": 1265081760,
+        "rss_bytes": 1548910592,
+        "processes": [
+          {
+            "pid": 86202,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 1066108728,
+            "rss_bytes": 1179222016
+          },
+          {
+            "pid": 86201,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 111217448,
+            "rss_bytes": 62013440
+          },
+          {
+            "pid": 86199,
+            "name": "pitwall",
+            "footprint_bytes": 75138536,
+            "rss_bytes": 277987328
+          },
+          {
+            "pid": 86204,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5571016,
+            "rss_bytes": 11632640
+          },
+          {
+            "pid": 86203,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4784680,
+            "rss_bytes": 9027584
+          },
+          {
+            "pid": 86200,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2261352,
+            "rss_bytes": 9027584
+          }
+        ]
+      },
+      "killed": false
+    },
+    {
+      "index": 3,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 87621,
+      "group": 87621,
+      "cold_start_ms": 600.47998046875,
+      "measure": {
+        "grid_open": {
+          "ms": 50.0,
+          "firstDrawMs": 27.0,
+          "rowsAtFirst": 4500,
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "window": {
+            "width": 1280.0,
+            "height": 800.0
+          }
+        },
+        "grid_rows": {
+          "rows": 100000,
+          "allRowsMs": 391.0,
+          "state": "done"
+        },
+        "grid_scroll": {
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "scrollHeight": 2400028.0,
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 34.0,
+              "within16_7": 0.48,
+              "over18": 0.12,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 0,
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max": 0.0,
+              "within16_7": 0.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.0
+            }
+          }
+        },
+        "grid_stream": {
+          "firstMs": 12.0,
+          "frames": 213,
+          "rowsAtEnd": 100000,
+          "allRowsMs": 3581.0,
+          "interval": {
+            "n": 213,
+            "p50": 17.0,
+            "p95": 20.0,
+            "p99": 26.0,
+            "max": 29.0,
+            "within16_7": 0.39,
+            "over18": 0.08,
+            "vsyncMs": 17.0,
+            "withinVsync": 0.99
+          },
+          "work": {
+            "n": 101,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 1.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 1.0
+          }
+        },
+        "explorer": {
+          "ms": 34.0,
+          "connectMs": 16.0,
+          "domRows": 45,
+          "firstTable": "table_00000"
+        },
+        "redis_open": {
+          "ms": 49.0,
+          "firstRows": 1
+        },
+        "redis_keys": {
+          "allKeysMs": 2434.0,
+          "state": "done",
+          "text": "키 1,000,000개 · 2,425 ms"
+        },
+        "redis_scroll": {
+          "expandMs": 583.0,
+          "viewport": {
+            "width": 319.0,
+            "height": 282.0
+          },
+          "scrollHeight": 22000022.0,
+          "lastKey": "k:999999",
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 53.0,
+              "within16_7": 0.42,
+              "over18": 0.08,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 3,
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0,
+              "max": 1.0,
+              "within16_7": 1.0,
+              "over18": 0.0,
+              "vsyncMs": 1.0,
+              "withinVsync": 1.0
+            }
+          }
+        }
+      },
+      "memory": {
+        "footprint_bytes": 1312366152,
+        "rss_bytes": 1631207424,
+        "processes": [
+          {
+            "pid": 87624,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 1100859312,
+            "rss_bytes": 1253588992
+          },
+          {
+            "pid": 87623,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 110873456,
+            "rss_bytes": 62455808
+          },
+          {
+            "pid": 87621,
+            "name": "pitwall",
+            "footprint_bytes": 87803344,
+            "rss_bytes": 285327360
+          },
+          {
+            "pid": 87626,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5587400,
+            "rss_bytes": 11649024
+          },
+          {
+            "pid": 87625,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4981288,
+            "rss_bytes": 9158656
+          },
+          {
+            "pid": 87622,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2261352,
+            "rss_bytes": 9027584
+          }
+        ]
+      },
+      "killed": false
+    },
+    {
+      "index": 4,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 89069,
+      "group": 89069,
+      "cold_start_ms": 587.327880859375,
+      "measure": {
+        "grid_open": {
+          "ms": 55.0,
+          "firstDrawMs": 27.0,
+          "rowsAtFirst": 7500,
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "window": {
+            "width": 1280.0,
+            "height": 800.0
+          }
+        },
+        "grid_rows": {
+          "rows": 100000,
+          "allRowsMs": 354.0,
+          "state": "done"
+        },
+        "grid_scroll": {
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "scrollHeight": 2400028.0,
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 28.0,
+              "within16_7": 0.47,
+              "over18": 0.13,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 0,
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max": 0.0,
+              "within16_7": 0.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.0
+            }
+          }
+        },
+        "grid_stream": {
+          "firstMs": 9.0,
+          "frames": 215,
+          "rowsAtEnd": 100000,
+          "allRowsMs": 3607.0,
+          "interval": {
+            "n": 215,
+            "p50": 17.0,
+            "p95": 19.0,
+            "p99": 20.0,
+            "max": 24.0,
+            "within16_7": 0.39,
+            "over18": 0.08,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 101,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 1.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 1.0
+          }
+        },
+        "explorer": {
+          "ms": 33.0,
+          "connectMs": 17.0,
+          "domRows": 45,
+          "firstTable": "table_00000"
+        },
+        "redis_open": {
+          "ms": 49.0,
+          "firstRows": 1
+        },
+        "redis_keys": {
+          "allKeysMs": 2451.0,
+          "state": "done",
+          "text": "키 1,000,000개 · 2,431 ms"
+        },
+        "redis_scroll": {
+          "expandMs": 600.0,
+          "viewport": {
+            "width": 319.0,
+            "height": 282.0
+          },
+          "scrollHeight": 22000022.0,
+          "lastKey": "k:999999",
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 50.0,
+              "within16_7": 0.41,
+              "over18": 0.08,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 3,
+              "p50": 1.0,
+              "p95": 1.0,
+              "p99": 1.0,
+              "max": 1.0,
+              "within16_7": 1.0,
+              "over18": 0.0,
+              "vsyncMs": 1.0,
+              "withinVsync": 1.0
+            }
+          }
+        }
+      },
+      "memory": {
+        "footprint_bytes": 1326964464,
+        "rss_bytes": 1597685760,
+        "processes": [
+          {
+            "pid": 89073,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 1132234720,
+            "rss_bytes": 1247035392
+          },
+          {
+            "pid": 89072,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 110988264,
+            "rss_bytes": 62570496
+          },
+          {
+            "pid": 89069,
+            "name": "pitwall",
+            "footprint_bytes": 71042536,
+            "rss_bytes": 258277376
+          },
+          {
+            "pid": 89080,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5587400,
+            "rss_bytes": 11649024
+          },
+          {
+            "pid": 89075,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4801040,
+            "rss_bytes": 9043968
+          },
+          {
+            "pid": 89070,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2310504,
+            "rss_bytes": 9109504
+          }
+        ]
+      },
+      "killed": false
+    },
+    {
+      "index": 5,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 90511,
+      "group": 90511,
+      "cold_start_ms": 585.255859375,
+      "measure": {
+        "grid_open": {
+          "ms": 54.0,
+          "firstDrawMs": 26.0,
+          "rowsAtFirst": 6500,
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "window": {
+            "width": 1280.0,
+            "height": 800.0
+          }
+        },
+        "grid_rows": {
+          "rows": 100000,
+          "allRowsMs": 367.0,
+          "state": "done"
+        },
+        "grid_scroll": {
+          "viewport": {
+            "width": 928.0,
+            "height": 188.0
+          },
+          "scrollHeight": 2400028.0,
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 21.0,
+              "within16_7": 0.49,
+              "over18": 0.14,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 0,
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max": 0.0,
+              "within16_7": 0.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.0
+            }
+          }
+        },
+        "grid_stream": {
+          "firstMs": 13.0,
+          "frames": 214,
+          "rowsAtEnd": 100000,
+          "allRowsMs": 3594.0,
+          "interval": {
+            "n": 214,
+            "p50": 17.0,
+            "p95": 19.0,
+            "p99": 21.0,
+            "max": 28.0,
+            "within16_7": 0.4,
+            "over18": 0.09,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 101,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 1.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 1.0
+          }
+        },
+        "explorer": {
+          "ms": 33.0,
+          "connectMs": 16.0,
+          "domRows": 45,
+          "firstTable": "table_00000"
+        },
+        "redis_open": {
+          "ms": 48.0,
+          "firstRows": 1
+        },
+        "redis_keys": {
+          "allKeysMs": 2467.0,
+          "state": "done",
+          "text": "키 1,000,000개 · 2,460 ms"
+        },
+        "redis_scroll": {
+          "expandMs": 601.0,
+          "viewport": {
+            "width": 319.0,
+            "height": 282.0
+          },
+          "scrollHeight": 22000022.0,
+          "lastKey": "k:999999",
+          "fling": {
+            "interval": {
+              "n": 2000,
+              "p50": 17.0,
+              "p95": 19.0,
+              "p99": 19.0,
+              "max": 43.0,
+              "within16_7": 0.42,
+              "over18": 0.08,
+              "vsyncMs": 17.0,
+              "withinVsync": 1.0
+            },
+            "work": {
+              "n": 0,
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0,
+              "max": 0.0,
+              "within16_7": 0.0,
+              "over18": 0.0,
+              "vsyncMs": 0.0,
+              "withinVsync": 0.0
+            }
+          }
+        }
+      },
+      "memory": {
+        "footprint_bytes": 1291181472,
+        "rss_bytes": 1429995520,
+        "processes": [
+          {
+            "pid": 90514,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 1076397904,
+            "rss_bytes": 1094025216
+          },
+          {
+            "pid": 90513,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 112348064,
+            "rss_bytes": 62390272
+          },
+          {
+            "pid": 90511,
+            "name": "pitwall",
+            "footprint_bytes": 89654640,
+            "rss_bytes": 243728384
+          },
+          {
+            "pid": 90516,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5571016,
+            "rss_bytes": 11632640
+          },
+          {
+            "pid": 90515,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4899344,
+            "rss_bytes": 9142272
+          },
+          {
+            "pid": 90512,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2310504,
+            "rss_bytes": 9076736
+          }
+        ]
+      },
+      "killed": false
+    }
+  ],
+  "failures": [],
+  "valid_runs": 5,
+  "summary": {
+    "grid_open_ms": {
+      "median": 50.0,
+      "min": 49.0,
+      "max": 55.0,
+      "n": 5
+    },
+    "grid_first_draw_ms": {
+      "median": 26.0,
+      "min": 26.0,
+      "max": 27.0,
+      "n": 5
+    },
+    "grid_all_rows_ms": {
+      "median": 391.0,
+      "min": 354.0,
+      "max": 402.0,
+      "n": 5
+    },
+    "grid_fling_within_vsync": {
+      "median": 1.0,
+      "min": 1.0,
+      "max": 1.0,
+      "n": 5
+    },
+    "grid_fling_vsync_ms": {
+      "median": 17.0,
+      "min": 17.0,
+      "max": 17.0,
+      "n": 5
+    },
+    "grid_fling_within16_7": {
+      "median": 0.49,
+      "min": 0.47,
+      "max": 0.49,
+      "n": 5
+    },
+    "grid_fling_p95_ms": {
+      "median": 19.0,
+      "min": 19.0,
+      "max": 19.0,
+      "n": 5
+    },
+    "grid_stream_within_vsync": {
+      "median": 1.0,
+      "min": 0.99,
+      "max": 1.0,
+      "n": 5
+    },
+    "grid_stream_vsync_ms": {
+      "median": 17.0,
+      "min": 17.0,
+      "max": 17.0,
+      "n": 5
+    },
+    "grid_stream_within16_7": {
+      "median": 0.4,
+      "min": 0.39,
+      "max": 0.45,
+      "n": 5
+    },
+    "grid_stream_frames": {
+      "median": 214.0,
+      "min": 213.0,
+      "max": 215.0,
+      "n": 5
+    },
+    "grid_stream_all_rows_ms": {
+      "median": 3596.0,
+      "min": 3581.0,
+      "max": 3607.0,
+      "n": 5
+    },
+    "explorer_ms": {
+      "median": 33.0,
+      "min": 33.0,
+      "max": 34.0,
+      "n": 5
+    },
+    "explorer_connect_ms": {
+      "median": 16.0,
+      "min": 16.0,
+      "max": 17.0,
+      "n": 5
+    },
+    "redis_open_ms": {
+      "median": 49.0,
+      "min": 48.0,
+      "max": 51.0,
+      "n": 5
+    },
+    "redis_all_keys_ms": {
+      "median": 2451.0,
+      "min": 2418.0,
+      "max": 2467.0,
+      "n": 5
+    },
+    "redis_expand_ms": {
+      "median": 584.0,
+      "min": 583.0,
+      "max": 601.0,
+      "n": 5
+    },
+    "redis_fling_within_vsync": {
+      "median": 1.0,
+      "min": 1.0,
+      "max": 1.0,
+      "n": 5
+    },
+    "redis_fling_vsync_ms": {
+      "median": 17.0,
+      "min": 17.0,
+      "max": 17.0,
+      "n": 5
+    },
+    "redis_fling_within16_7": {
+      "median": 0.42,
+      "min": 0.41,
+      "max": 0.42,
+      "n": 5
+    },
+    "cold_start_ms": {
+      "median": 600.47998046875,
+      "min": 585.255859375,
+      "max": 605.724853515625,
+      "n": 5
+    },
+    "footprint_bytes": {
+      "median": 1312366152.0,
+      "min": 1265081760.0,
+      "max": 1711611680.0,
+      "n": 5
+    }
+  },
+  "targets": {
+    "grid_open_ms": 500.0,
+    "explorer_ms": 500.0,
+    "redis_open_ms": 500.0,
+    "scroll_share": 0.95,
+    "vsync_ms": 17.0,
+    "grid_open_met": true,
+    "grid_scroll_met": true,
+    "grid_stream_met": true,
+    "explorer_met": true,
+    "redis_open_met": true,
+    "redis_scroll_met": true
+  },
+  "warning": null,
+  "stopped": null
+}
