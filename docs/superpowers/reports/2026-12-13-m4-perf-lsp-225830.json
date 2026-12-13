@@ -1,0 +1,1854 @@
+{
+  "schema": 1,
+  "scenario": "lsp",
+  "definitions": {
+    "completion": "in the webview: from inserting `.` (the server's trigger character, `view.dispatch` with `input.type`) to the frame that painted the autocomplete popup with the server's first item (the end mark of every \"frame\" row: the DOM change that made it true, seen by a MutationObserver → the next animation frame → the first task after that frame, as typing's `painted`; each sample starts after a 0 – 16.7 ms pause so the start is not locked to the frame phase); 20 per run; per-run value = median",
+    "definition": "answer → frame: from the fake server's stamp just before it wrote the `textDocument/definition` answer (a different file each time, so opening it is included) to the wall clock of the frame that painted that file's editor with the cursor on the target line; `gotoDeclaration` (⌘B's function) is called directly — keymap handling is not included; 10 per run; per-run value = median",
+    "diagnostics": "publish → frame: from the fake server's stamp just before it wrote the `publishDiagnostics` that marks the edited line to the wall clock of the frame that painted that line's underline (`.pw-diagnostic`); 20 per run; per-run value = median. edit → frame (reference) also holds the client's `didChange`",
+    "idle": "`lsp-idle`: this repository's copy registered trusted with the real server at `--lsp-server`; after the file opened and the server stayed ready for 15 s, wait idle_secs and sample phys_footprint; Pitwall's processes (`pitwall`, WebKit and the instance's helpers) and the server's (the descendants of the app process — the server is not in the app's responsible-pid group) are reported apart",
+    "memory": "phys_footprint by the responsible-pid group plus the descendants of the app process (the language server and its children), sampled after the scenario (symbols: after the popups — the Rust index lives in the `pitwall` process)",
+    "problems": "opening `src/problems.rs` makes the fake server publish 5 diagnostics to each of 2,000 files (10,000); after the status bar counts are complete: ⌘6 keydown → the frame that painted the first problem row; then fling top to bottom in 1500 frames, judged as 06 「스크롤 60fps」 (share within one refresh ≥ 0.95 and median interval ≤ 17 ms)",
+    "server": "a fake language server (`pw-perf-lsp`) plugged into the bundled `rust-analyzer` definition by the global setting `[lsp.rust-analyzer] path`; it answers at once and stamps the wall clock of what it sent (the targets are Pitwall's side only, M4-D19)",
+    "symbols": "a synthetic repository of 20,000 files and 500,000 symbols registered untrusted (no language server); first index = launch → `index.status` ready with nothing pending (polled every 50 ms on a connection of the same project); then, with no wait, the first popup (⌘⌥O for `symbols`, ⌘O for `classes`) and the query typed a character at a time: input event → the frame that painted that query's rows (`totalMs`), of which input event → the rows in the DOM (`seenMs`) and the `index.symbols.search` round trip (`rpcMs`, Host + IPC); the second popup is measured the same way afterwards (not a first use)",
+    "typing": "300 characters, each after a pause of 50 ms on average from the previous key's painted frame (about 15 keys a second) — each pause spread over one 16.7 ms frame so a key does not start at the same frame phase (as `offPhase`; typing figures before 2026-11-12 used a fixed 50 ms and are not comparable), each inserted with `view.dispatch` (`input.type`, keymap · IME not included); per key: insert → after the next frame's rendering (a message posted from the next animation frame); per-run value = p95. LSP on and off are separate runs (`lsp-typing` · `lsp-typing-off`, the latter with `[lsp.rust-analyzer] enabled = false`); 06 judges on − off ≤ 2 ms on the medians of the per-run p95"
+  },
+  "build": {
+    "profile": "release",
+    "app": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/perf-m4/Pitwall.app",
+    "binary": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/perf-m4/Pitwall.app/Contents/MacOS/pitwall"
+  },
+  "commit": {
+    "sha": "cb5c09862b28485dfea638e6c2ed02dae661d06f",
+    "dirty": false
+  },
+  "os": {
+    "name": "macOS",
+    "version": "27.2.1",
+    "build": "26B131"
+  },
+  "hardware": {
+    "model": "Mac17,9",
+    "cpu": "Apple M5 Pro",
+    "cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "settings": {
+    "scenario": "lsp",
+    "runs": 5,
+    "warmup": 1,
+    "idle_secs": 10,
+    "project": null,
+    "server": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/pw-perf-lsp",
+    "label": "fake server"
+  },
+  "runs": [
+    {
+      "index": 0,
+      "warmup": true,
+      "excluded": null,
+      "app_pid": 10907,
+      "group": 10907,
+      "cold_start_ms": 563.140869140625,
+      "launch_epoch_ms": 1797170815217.3901,
+      "measure": {
+        "ready_ms": 322.0,
+        "completion_ms": [
+          20.0,
+          25.0,
+          34.0,
+          27.0,
+          24.0,
+          28.0,
+          28.0,
+          36.0,
+          31.0,
+          14.0,
+          17.0,
+          32.0,
+          33.0,
+          30.0,
+          16.0,
+          22.0,
+          30.0,
+          25.0,
+          14.0,
+          29.0
+        ],
+        "diagnostics": [
+          {
+            "client_ms": 14.0,
+            "server_ms": 9.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.1
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.0
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 8.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 6.0,
+            "server_ms": 3.3
+          },
+          {
+            "client_ms": 12.0,
+            "server_ms": 5.9
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.8
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.8
+          },
+          {
+            "client_ms": 6.0,
+            "server_ms": 3.4
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.1
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.7
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 6.9
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 8.1
+          },
+          {
+            "client_ms": 12.0,
+            "server_ms": 6.5
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 7.7
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.5
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.5
+          },
+          {
+            "client_ms": 12.0,
+            "server_ms": 6.6
+          }
+        ],
+        "definition": [
+          {
+            "client_ms": 50.0,
+            "server_ms": 47.4
+          },
+          {
+            "client_ms": 32.0,
+            "server_ms": 30.4
+          },
+          {
+            "client_ms": 45.0,
+            "server_ms": 44.2
+          },
+          {
+            "client_ms": 39.0,
+            "server_ms": 37.8
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 34.4
+          },
+          {
+            "client_ms": 41.0,
+            "server_ms": 40.6
+          },
+          {
+            "client_ms": 34.0,
+            "server_ms": 33.3
+          },
+          {
+            "client_ms": 42.0,
+            "server_ms": 40.9
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 34.3
+          },
+          {
+            "client_ms": 42.0,
+            "server_ms": 40.8
+          }
+        ],
+        "typing": null,
+        "problems_loaded_ms": 802.0,
+        "problems_open": {
+          "ms": 28.0,
+          "rows": 19,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_scroll": {
+          "interval": {
+            "n": 1500,
+            "p50": 17.0,
+            "p95": 18.0,
+            "p99": 19.0,
+            "max": 39.0,
+            "within16_7": 0.38,
+            "over18": 0.04,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 0.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.0
+          },
+          "scrollHeight": 264000.0,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_published": 10000,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": null
+      },
+      "memory": {
+        "footprint_bytes": 972348808,
+        "rss_bytes": 1872134144,
+        "processes": [
+          {
+            "pid": 10910,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 641533800,
+            "rss_bytes": 1329381376
+          },
+          {
+            "pid": 10907,
+            "name": "pitwall",
+            "footprint_bytes": 191678000,
+            "rss_bytes": 428179456
+          },
+          {
+            "pid": 10909,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 108022016,
+            "rss_bytes": 44679168
+          },
+          {
+            "pid": 10969,
+            "name": "pw-perf-lsp",
+            "footprint_bytes": 18497992,
+            "rss_bytes": 40124416
+          },
+          {
+            "pid": 10912,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5554632,
+            "rss_bytes": 11616256
+          },
+          {
+            "pid": 10911,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4801016,
+            "rss_bytes": 9125888
+          },
+          {
+            "pid": 10908,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2261352,
+            "rss_bytes": 9027584
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 199493984,
+        "webkit_footprint_bytes": 754356832,
+        "server_footprint_bytes": 18497992,
+        "server_rss_bytes": 40124416
+      },
+      "killed": false
+    },
+    {
+      "index": 1,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 11667,
+      "group": 11667,
+      "cold_start_ms": 587.145263671875,
+      "launch_epoch_ms": 1797170859373.41,
+      "measure": {
+        "ready_ms": 44.0,
+        "completion_ms": [
+          17.0,
+          19.0,
+          25.0,
+          26.0,
+          23.0,
+          15.0,
+          32.0,
+          29.0,
+          16.0,
+          14.0,
+          21.0,
+          23.0,
+          21.0,
+          26.0,
+          21.0,
+          23.0,
+          21.0,
+          24.0,
+          24.0,
+          29.0
+        ],
+        "diagnostics": [
+          {
+            "client_ms": 12.0,
+            "server_ms": 6.5
+          },
+          {
+            "client_ms": 5.0,
+            "server_ms": 3.1
+          },
+          {
+            "client_ms": 10.0,
+            "server_ms": 6.3
+          },
+          {
+            "client_ms": 7.0,
+            "server_ms": 4.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 17.0,
+            "server_ms": 10.9
+          },
+          {
+            "client_ms": 11.0,
+            "server_ms": 6.2
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.9
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.1
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.3
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.8
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 7.0,
+            "server_ms": 4.2
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.2
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.6
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 10.0,
+            "server_ms": 6.2
+          },
+          {
+            "client_ms": 6.0,
+            "server_ms": 3.2
+          },
+          {
+            "client_ms": 10.0,
+            "server_ms": 5.9
+          }
+        ],
+        "definition": [
+          {
+            "client_ms": 49.0,
+            "server_ms": 46.6
+          },
+          {
+            "client_ms": 34.0,
+            "server_ms": 33.1
+          },
+          {
+            "client_ms": 42.0,
+            "server_ms": 40.0
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 33.8
+          },
+          {
+            "client_ms": 37.0,
+            "server_ms": 36.0
+          },
+          {
+            "client_ms": 44.0,
+            "server_ms": 43.0
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 34.4
+          },
+          {
+            "client_ms": 40.0,
+            "server_ms": 39.0
+          },
+          {
+            "client_ms": 39.0,
+            "server_ms": 37.8
+          },
+          {
+            "client_ms": 44.0,
+            "server_ms": 42.9
+          }
+        ],
+        "typing": null,
+        "problems_loaded_ms": 861.0,
+        "problems_open": {
+          "ms": 32.0,
+          "rows": 19,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_scroll": {
+          "interval": {
+            "n": 1500,
+            "p50": 17.0,
+            "p95": 18.0,
+            "p99": 19.0,
+            "max": 30.0,
+            "within16_7": 0.38,
+            "over18": 0.05,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 0.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.0
+          },
+          "scrollHeight": 264000.0,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_published": 10000,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": null
+      },
+      "memory": {
+        "footprint_bytes": 1003986264,
+        "rss_bytes": 1799127040,
+        "processes": [
+          {
+            "pid": 11670,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 678823688,
+            "rss_bytes": 1263697920
+          },
+          {
+            "pid": 11667,
+            "name": "pitwall",
+            "footprint_bytes": 187745792,
+            "rss_bytes": 420069376
+          },
+          {
+            "pid": 11669,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 106301720,
+            "rss_bytes": 45662208
+          },
+          {
+            "pid": 11729,
+            "name": "pw-perf-lsp",
+            "footprint_bytes": 18465248,
+            "rss_bytes": 39911424
+          },
+          {
+            "pid": 11672,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5571016,
+            "rss_bytes": 11632640
+          },
+          {
+            "pid": 11671,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4784680,
+            "rss_bytes": 9093120
+          },
+          {
+            "pid": 11668,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2294120,
+            "rss_bytes": 9060352
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 195610928,
+        "webkit_footprint_bytes": 789910088,
+        "server_footprint_bytes": 18465248,
+        "server_rss_bytes": 39911424
+      },
+      "killed": false
+    },
+    {
+      "index": 2,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 12410,
+      "group": 12410,
+      "cold_start_ms": 581.10107421875,
+      "launch_epoch_ms": 1797170903037.178,
+      "measure": {
+        "ready_ms": 65.0,
+        "completion_ms": [
+          21.0,
+          10.0,
+          24.0,
+          31.0,
+          35.0,
+          20.0,
+          30.0,
+          22.0,
+          35.0,
+          21.0,
+          23.0,
+          31.0,
+          33.0,
+          26.0,
+          22.0,
+          34.0,
+          24.0,
+          10.0,
+          30.0,
+          23.0
+        ],
+        "diagnostics": [
+          {
+            "client_ms": 10.0,
+            "server_ms": 6.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 7.7
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.1
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.3
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 7.9
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 9.0
+          },
+          {
+            "client_ms": 8.0,
+            "server_ms": 4.9
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.6
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 5.0,
+            "server_ms": 2.4
+          },
+          {
+            "client_ms": 11.0,
+            "server_ms": 6.1
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.7
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.4
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.6
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.3
+          }
+        ],
+        "definition": [
+          {
+            "client_ms": 48.0,
+            "server_ms": 46.2
+          },
+          {
+            "client_ms": 41.0,
+            "server_ms": 39.6
+          },
+          {
+            "client_ms": 37.0,
+            "server_ms": 35.8
+          },
+          {
+            "client_ms": 42.0,
+            "server_ms": 40.6
+          },
+          {
+            "client_ms": 36.0,
+            "server_ms": 34.8
+          },
+          {
+            "client_ms": 40.0,
+            "server_ms": 39.4
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 34.0
+          },
+          {
+            "client_ms": 40.0,
+            "server_ms": 39.0
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 34.0
+          },
+          {
+            "client_ms": 36.0,
+            "server_ms": 34.5
+          }
+        ],
+        "typing": null,
+        "problems_loaded_ms": 818.0,
+        "problems_open": {
+          "ms": 25.0,
+          "rows": 19,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_scroll": {
+          "interval": {
+            "n": 1500,
+            "p50": 17.0,
+            "p95": 18.0,
+            "p99": 19.0,
+            "max": 29.0,
+            "within16_7": 0.37,
+            "over18": 0.04,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 0.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.0
+          },
+          "scrollHeight": 264000.0,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_published": 10000,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": null
+      },
+      "memory": {
+        "footprint_bytes": 1076387232,
+        "rss_bytes": 1909817344,
+        "processes": [
+          {
+            "pid": 12414,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 753452904,
+            "rss_bytes": 1373765632
+          },
+          {
+            "pid": 12410,
+            "name": "pitwall",
+            "footprint_bytes": 185845272,
+            "rss_bytes": 421429248
+          },
+          {
+            "pid": 12413,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 105892096,
+            "rss_bytes": 44859392
+          },
+          {
+            "pid": 12475,
+            "name": "pw-perf-lsp",
+            "footprint_bytes": 18481632,
+            "rss_bytes": 39927808
+          },
+          {
+            "pid": 12416,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5554632,
+            "rss_bytes": 11616256
+          },
+          {
+            "pid": 12415,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4850192,
+            "rss_bytes": 9125888
+          },
+          {
+            "pid": 12411,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2310504,
+            "rss_bytes": 9093120
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 193710408,
+        "webkit_footprint_bytes": 864195192,
+        "server_footprint_bytes": 18481632,
+        "server_rss_bytes": 39927808
+      },
+      "killed": false
+    },
+    {
+      "index": 3,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 13148,
+      "group": 13148,
+      "cold_start_ms": 568.58203125,
+      "launch_epoch_ms": 1797170946892.649,
+      "measure": {
+        "ready_ms": 45.0,
+        "completion_ms": [
+          16.0,
+          25.0,
+          28.0,
+          22.0,
+          25.0,
+          36.0,
+          23.0,
+          28.0,
+          34.0,
+          19.0,
+          34.0,
+          29.0,
+          28.0,
+          24.0,
+          15.0,
+          26.0,
+          25.0,
+          35.0,
+          26.0,
+          21.0
+        ],
+        "diagnostics": [
+          {
+            "client_ms": 8.0,
+            "server_ms": 4.9
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.9
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.9
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 8.0,
+            "server_ms": 4.7
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.0
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.6
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 7.8
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 8.0,
+            "server_ms": 3.7
+          },
+          {
+            "client_ms": 8.0,
+            "server_ms": 5.3
+          },
+          {
+            "client_ms": 8.0,
+            "server_ms": 5.2
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 8.0
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.7
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.9
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.6
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.5
+          },
+          {
+            "client_ms": 12.0,
+            "server_ms": 8.1
+          }
+        ],
+        "definition": [
+          {
+            "client_ms": 47.0,
+            "server_ms": 45.5
+          },
+          {
+            "client_ms": 43.0,
+            "server_ms": 40.9
+          },
+          {
+            "client_ms": 43.0,
+            "server_ms": 41.4
+          },
+          {
+            "client_ms": 37.0,
+            "server_ms": 36.4
+          },
+          {
+            "client_ms": 44.0,
+            "server_ms": 42.6
+          },
+          {
+            "client_ms": 30.0,
+            "server_ms": 29.4
+          },
+          {
+            "client_ms": 42.0,
+            "server_ms": 40.7
+          },
+          {
+            "client_ms": 36.0,
+            "server_ms": 35.2
+          },
+          {
+            "client_ms": 38.0,
+            "server_ms": 37.2
+          },
+          {
+            "client_ms": 36.0,
+            "server_ms": 34.5
+          }
+        ],
+        "typing": null,
+        "problems_loaded_ms": 838.0,
+        "problems_open": {
+          "ms": 18.0,
+          "rows": 19,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_scroll": {
+          "interval": {
+            "n": 1500,
+            "p50": 17.0,
+            "p95": 18.0,
+            "p99": 19.0,
+            "max": 29.0,
+            "within16_7": 0.38,
+            "over18": 0.04,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 0.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.0
+          },
+          "scrollHeight": 264000.0,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_published": 10000,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": null
+      },
+      "memory": {
+        "footprint_bytes": 971513272,
+        "rss_bytes": 1773174784,
+        "processes": [
+          {
+            "pid": 13152,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 648136528,
+            "rss_bytes": 1235435520
+          },
+          {
+            "pid": 13148,
+            "name": "pitwall",
+            "footprint_bytes": 188270128,
+            "rss_bytes": 423002112
+          },
+          {
+            "pid": 13151,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 103893272,
+            "rss_bytes": 44941312
+          },
+          {
+            "pid": 13219,
+            "name": "pw-perf-lsp",
+            "footprint_bytes": 18514400,
+            "rss_bytes": 39960576
+          },
+          {
+            "pid": 13162,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5554632,
+            "rss_bytes": 11616256
+          },
+          {
+            "pid": 13156,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4882960,
+            "rss_bytes": 9191424
+          },
+          {
+            "pid": 13150,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2261352,
+            "rss_bytes": 9027584
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 196086112,
+        "webkit_footprint_bytes": 756912760,
+        "server_footprint_bytes": 18514400,
+        "server_rss_bytes": 39960576
+      },
+      "killed": false
+    },
+    {
+      "index": 4,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 13903,
+      "group": 13903,
+      "cold_start_ms": 571.908203125,
+      "launch_epoch_ms": 1797170990720.129,
+      "measure": {
+        "ready_ms": 43.0,
+        "completion_ms": [
+          17.0,
+          17.0,
+          22.0,
+          37.0,
+          30.0,
+          21.0,
+          22.0,
+          26.0,
+          28.0,
+          21.0,
+          29.0,
+          29.0,
+          29.0,
+          22.0,
+          32.0,
+          24.0,
+          30.0,
+          22.0,
+          30.0,
+          29.0
+        ],
+        "diagnostics": [
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.5
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.0
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.2
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.1
+          },
+          {
+            "client_ms": 6.0,
+            "server_ms": 3.5
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 10.1
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.8
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.5
+          },
+          {
+            "client_ms": 8.0,
+            "server_ms": 4.7
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.5
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.0
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.2
+          },
+          {
+            "client_ms": 7.0,
+            "server_ms": 4.1
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.5
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.2
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 9.2
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.7
+          }
+        ],
+        "definition": [
+          {
+            "client_ms": 50.0,
+            "server_ms": 47.1
+          },
+          {
+            "client_ms": 32.0,
+            "server_ms": 30.8
+          },
+          {
+            "client_ms": 40.0,
+            "server_ms": 39.0
+          },
+          {
+            "client_ms": 37.0,
+            "server_ms": 35.7
+          },
+          {
+            "client_ms": 44.0,
+            "server_ms": 42.5
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 33.9
+          },
+          {
+            "client_ms": 43.0,
+            "server_ms": 41.9
+          },
+          {
+            "client_ms": 36.0,
+            "server_ms": 34.6
+          },
+          {
+            "client_ms": 39.0,
+            "server_ms": 38.1
+          },
+          {
+            "client_ms": 37.0,
+            "server_ms": 36.4
+          }
+        ],
+        "typing": null,
+        "problems_loaded_ms": 830.0,
+        "problems_open": {
+          "ms": 33.0,
+          "rows": 19,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_scroll": {
+          "interval": {
+            "n": 1500,
+            "p50": 17.0,
+            "p95": 18.0,
+            "p99": 19.0,
+            "max": 26.0,
+            "within16_7": 0.38,
+            "over18": 0.04,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 0.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.0
+          },
+          "scrollHeight": 264000.0,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_published": 10000,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": null
+      },
+      "memory": {
+        "footprint_bytes": 992599504,
+        "rss_bytes": 1808613376,
+        "processes": [
+          {
+            "pid": 13906,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 672909088,
+            "rss_bytes": 1278459904
+          },
+          {
+            "pid": 13903,
+            "name": "pitwall",
+            "footprint_bytes": 179947080,
+            "rss_bytes": 414777344
+          },
+          {
+            "pid": 13905,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 108464528,
+            "rss_bytes": 45580288
+          },
+          {
+            "pid": 13970,
+            "name": "pw-perf-lsp",
+            "footprint_bytes": 18530784,
+            "rss_bytes": 39976960
+          },
+          {
+            "pid": 13908,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5554632,
+            "rss_bytes": 11616256
+          },
+          {
+            "pid": 13907,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4866504,
+            "rss_bytes": 9109504
+          },
+          {
+            "pid": 13904,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2326888,
+            "rss_bytes": 9093120
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 187828600,
+        "webkit_footprint_bytes": 786240120,
+        "server_footprint_bytes": 18530784,
+        "server_rss_bytes": 39976960
+      },
+      "killed": false
+    },
+    {
+      "index": 5,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 14659,
+      "group": 14659,
+      "cold_start_ms": 577.39892578125,
+      "launch_epoch_ms": 1797171034639.73,
+      "measure": {
+        "ready_ms": 56.0,
+        "completion_ms": [
+          22.0,
+          23.0,
+          29.0,
+          23.0,
+          18.0,
+          19.0,
+          25.0,
+          22.0,
+          34.0,
+          22.0,
+          25.0,
+          34.0,
+          23.0,
+          28.0,
+          30.0,
+          32.0,
+          34.0,
+          30.0,
+          33.0,
+          30.0
+        ],
+        "diagnostics": [
+          {
+            "client_ms": 6.0,
+            "server_ms": 3.7
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.5
+          },
+          {
+            "client_ms": 12.0,
+            "server_ms": 6.5
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.2
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.5
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.0
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.6
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.1
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.3
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.7
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.4
+          },
+          {
+            "client_ms": 6.0,
+            "server_ms": 3.2
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.1
+          },
+          {
+            "client_ms": 14.0,
+            "server_ms": 8.2
+          },
+          {
+            "client_ms": 15.0,
+            "server_ms": 8.7
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.8
+          },
+          {
+            "client_ms": 5.0,
+            "server_ms": 3.0
+          },
+          {
+            "client_ms": 11.0,
+            "server_ms": 6.6
+          },
+          {
+            "client_ms": 11.0,
+            "server_ms": 4.9
+          },
+          {
+            "client_ms": 13.0,
+            "server_ms": 7.4
+          }
+        ],
+        "definition": [
+          {
+            "client_ms": 49.0,
+            "server_ms": 46.5
+          },
+          {
+            "client_ms": 39.0,
+            "server_ms": 37.9
+          },
+          {
+            "client_ms": 34.0,
+            "server_ms": 33.4
+          },
+          {
+            "client_ms": 35.0,
+            "server_ms": 34.2
+          },
+          {
+            "client_ms": 36.0,
+            "server_ms": 34.7
+          },
+          {
+            "client_ms": 39.0,
+            "server_ms": 38.2
+          },
+          {
+            "client_ms": 37.0,
+            "server_ms": 35.4
+          },
+          {
+            "client_ms": 42.0,
+            "server_ms": 40.9
+          },
+          {
+            "client_ms": 36.0,
+            "server_ms": 34.9
+          },
+          {
+            "client_ms": 41.0,
+            "server_ms": 40.1
+          }
+        ],
+        "typing": null,
+        "problems_loaded_ms": 859.0,
+        "problems_open": {
+          "ms": 26.0,
+          "rows": 19,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_scroll": {
+          "interval": {
+            "n": 1500,
+            "p50": 17.0,
+            "p95": 18.0,
+            "p99": 19.0,
+            "max": 29.0,
+            "within16_7": 0.38,
+            "over18": 0.04,
+            "vsyncMs": 17.0,
+            "withinVsync": 1.0
+          },
+          "work": {
+            "n": 0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0,
+            "within16_7": 0.0,
+            "over18": 0.0,
+            "vsyncMs": 0.0,
+            "withinVsync": 0.0
+          },
+          "scrollHeight": 264000.0,
+          "viewport": {
+            "width": 696.0,
+            "height": 146.0
+          }
+        },
+        "problems_published": 10000,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": null
+      },
+      "memory": {
+        "footprint_bytes": 1068228096,
+        "rss_bytes": 1853865984,
+        "processes": [
+          {
+            "pid": 14662,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 752322432,
+            "rss_bytes": 1325318144
+          },
+          {
+            "pid": 14659,
+            "name": "pitwall",
+            "footprint_bytes": 178226712,
+            "rss_bytes": 413646848
+          },
+          {
+            "pid": 14661,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 106465680,
+            "rss_bytes": 45023232
+          },
+          {
+            "pid": 14734,
+            "name": "pw-perf-lsp",
+            "footprint_bytes": 18547168,
+            "rss_bytes": 39993344
+          },
+          {
+            "pid": 14664,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5603784,
+            "rss_bytes": 11665408
+          },
+          {
+            "pid": 14663,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4768200,
+            "rss_bytes": 9158656
+          },
+          {
+            "pid": 14660,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2294120,
+            "rss_bytes": 9060352
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 186124616,
+        "webkit_footprint_bytes": 863556312,
+        "server_footprint_bytes": 18547168,
+        "server_rss_bytes": 39993344
+      },
+      "killed": false
+    }
+  ],
+  "failures": [],
+  "valid_runs": 5,
+  "rows": [
+    {
+      "key": "completion_ms",
+      "item": "completion: `.` → popup frame (per-run median of 20)",
+      "summary": {
+        "median": 25.5,
+        "min": 23.0,
+        "max": 27.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": "< 50 ms",
+      "met": true
+    },
+    {
+      "key": "completion_max_ms",
+      "item": "completion: slowest of the run (reference)",
+      "summary": {
+        "median": 35.0,
+        "min": 32.0,
+        "max": 37.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "diagnostics_ms",
+      "item": "diagnostics: server publish → underline frame (per-run median of 20)",
+      "summary": {
+        "median": 8.05,
+        "min": 7.699999999999999,
+        "max": 8.3,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": "< 50 ms",
+      "met": true
+    },
+    {
+      "key": "diagnostics_max_ms",
+      "item": "diagnostics: publish → frame, slowest of the run (reference)",
+      "summary": {
+        "median": 9.3,
+        "min": 8.7,
+        "max": 10.9,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "diagnostics_edit_ms",
+      "item": "diagnostics: edit → underline frame, didChange included (reference)",
+      "summary": {
+        "median": 14.0,
+        "min": 13.0,
+        "max": 14.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "definition_ms",
+      "item": "go to definition: server answer → target frame, another file opened (per-run median of 10)",
+      "summary": {
+        "median": 37.4,
+        "min": 36.65,
+        "max": 38.95,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": "< 100 ms",
+      "met": true
+    },
+    {
+      "key": "definition_max_ms",
+      "item": "go to definition: answer → frame, slowest of the run (reference)",
+      "summary": {
+        "median": 46.5,
+        "min": 45.5,
+        "max": 47.1,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "definition_ask_ms",
+      "item": "go to definition: request → target frame (reference)",
+      "summary": {
+        "median": 38.5,
+        "min": 38.0,
+        "max": 40.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "lsp_ready_ms",
+      "item": "open main.rs → language server ready (reference)",
+      "summary": {
+        "median": 45.0,
+        "min": 43.0,
+        "max": 65.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "problems_loaded_ms",
+      "item": "problems: open the trigger → 10,000 counted in the status bar (reference)",
+      "summary": {
+        "median": 838.0,
+        "min": 818.0,
+        "max": 861.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "problems_open_ms",
+      "item": "problems: ⌘6 → first row frame (10,000 diagnostics)",
+      "summary": {
+        "median": 26.0,
+        "min": 18.0,
+        "max": 33.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": "< 200 ms",
+      "met": true
+    },
+    {
+      "key": "problems_scroll_share",
+      "item": "problems fling: frames within one display refresh",
+      "summary": {
+        "median": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "n": 5
+      },
+      "unit": "",
+      "target": "≥ 0.95 and median interval ≤ 17 ms",
+      "met": true
+    },
+    {
+      "key": "problems_scroll_vsync_ms",
+      "item": "problems fling: median frame interval",
+      "summary": {
+        "median": 17.0,
+        "min": 17.0,
+        "max": 17.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "problems_scroll_16_7",
+      "item": "problems fling: frames within 16.7 ms (reference)",
+      "summary": {
+        "median": 0.38,
+        "min": 0.37,
+        "max": 0.38,
+        "n": 5
+      },
+      "unit": "",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "cold_start_ms",
+      "item": "cold start → first frame (reference)",
+      "summary": {
+        "median": 577.39892578125,
+        "min": 568.58203125,
+        "max": 587.145263671875,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "footprint_mb",
+      "item": "footprint after the scenario, every process of the instance",
+      "summary": {
+        "median": 1003.986264,
+        "min": 971.513272,
+        "max": 1076.387232,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "app_footprint_mb",
+      "item": "  of which the app process (`pitwall` — Host, LSP client, symbol index — and the instance's helpers)",
+      "summary": {
+        "median": 193.710408,
+        "min": 186.124616,
+        "max": 196.086112,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "webkit_footprint_mb",
+      "item": "  of which WebKit",
+      "summary": {
+        "median": 789.910088,
+        "min": 756.91276,
+        "max": 864.195192,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "server_footprint_mb",
+      "item": "  of which the language server's processes",
+      "summary": {
+        "median": 18.5144,
+        "min": 18.465248,
+        "max": 18.547168,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "server_rss_mb",
+      "item": "language server RSS (reported apart, not a target)",
+      "summary": {
+        "median": 39.960576,
+        "min": 39.911424,
+        "max": 39.993344,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    }
+  ],
+  "warning": null,
+  "stopped": null
+}

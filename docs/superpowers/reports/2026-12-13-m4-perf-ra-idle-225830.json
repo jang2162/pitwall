@@ -1,0 +1,707 @@
+{
+  "schema": 1,
+  "scenario": "lsp-idle",
+  "definitions": {
+    "completion": "in the webview: from inserting `.` (the server's trigger character, `view.dispatch` with `input.type`) to the frame that painted the autocomplete popup with the server's first item (the end mark of every \"frame\" row: the DOM change that made it true, seen by a MutationObserver → the next animation frame → the first task after that frame, as typing's `painted`; each sample starts after a 0 – 16.7 ms pause so the start is not locked to the frame phase); 20 per run; per-run value = median",
+    "definition": "answer → frame: from the fake server's stamp just before it wrote the `textDocument/definition` answer (a different file each time, so opening it is included) to the wall clock of the frame that painted that file's editor with the cursor on the target line; `gotoDeclaration` (⌘B's function) is called directly — keymap handling is not included; 10 per run; per-run value = median",
+    "diagnostics": "publish → frame: from the fake server's stamp just before it wrote the `publishDiagnostics` that marks the edited line to the wall clock of the frame that painted that line's underline (`.pw-diagnostic`); 20 per run; per-run value = median. edit → frame (reference) also holds the client's `didChange`",
+    "idle": "`lsp-idle`: this repository's copy registered trusted with the real server at `--lsp-server`; after the file opened and the server stayed ready for 15 s, wait idle_secs and sample phys_footprint; Pitwall's processes (`pitwall`, WebKit and the instance's helpers) and the server's (the descendants of the app process — the server is not in the app's responsible-pid group) are reported apart",
+    "memory": "phys_footprint by the responsible-pid group plus the descendants of the app process (the language server and its children), sampled after the scenario (symbols: after the popups — the Rust index lives in the `pitwall` process)",
+    "problems": "opening `src/problems.rs` makes the fake server publish 5 diagnostics to each of 2,000 files (10,000); after the status bar counts are complete: ⌘6 keydown → the frame that painted the first problem row; then fling top to bottom in 1500 frames, judged as 06 「스크롤 60fps」 (share within one refresh ≥ 0.95 and median interval ≤ 17 ms)",
+    "server": "a fake language server (`pw-perf-lsp`) plugged into the bundled `rust-analyzer` definition by the global setting `[lsp.rust-analyzer] path`; it answers at once and stamps the wall clock of what it sent (the targets are Pitwall's side only, M4-D19)",
+    "symbols": "a synthetic repository of 20,000 files and 500,000 symbols registered untrusted (no language server); first index = launch → `index.status` ready with nothing pending (polled every 50 ms on a connection of the same project); then, with no wait, the first popup (⌘⌥O for `symbols`, ⌘O for `classes`) and the query typed a character at a time: input event → the frame that painted that query's rows (`totalMs`), of which input event → the rows in the DOM (`seenMs`) and the `index.symbols.search` round trip (`rpcMs`, Host + IPC); the second popup is measured the same way afterwards (not a first use)",
+    "typing": "300 characters, each after a pause of 50 ms on average from the previous key's painted frame (about 15 keys a second) — each pause spread over one 16.7 ms frame so a key does not start at the same frame phase (as `offPhase`; typing figures before 2026-11-12 used a fixed 50 ms and are not comparable), each inserted with `view.dispatch` (`input.type`, keymap · IME not included); per key: insert → after the next frame's rendering (a message posted from the next animation frame); per-run value = p95. LSP on and off are separate runs (`lsp-typing` · `lsp-typing-off`, the latter with `[lsp.rust-analyzer] enabled = false`); 06 judges on − off ≤ 2 ms on the medians of the per-run p95"
+  },
+  "build": {
+    "profile": "release",
+    "app": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/perf-m4/Pitwall.app",
+    "binary": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/perf-m4/Pitwall.app/Contents/MacOS/pitwall"
+  },
+  "commit": {
+    "sha": "cb5c09862b28485dfea638e6c2ed02dae661d06f",
+    "dirty": false
+  },
+  "os": {
+    "name": "macOS",
+    "version": "27.2.1",
+    "build": "26B131"
+  },
+  "hardware": {
+    "model": "Mac17,9",
+    "cpu": "Apple M5 Pro",
+    "cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "settings": {
+    "scenario": "lsp-idle",
+    "runs": 5,
+    "warmup": 1,
+    "idle_secs": 10,
+    "project": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/perf-m4/repo",
+    "server": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/perf-m4/servers/data/tools/rust-analyzer/2026-10-26/rust-analyzer-aarch64-apple-darwin",
+    "label": "this repository + rust-analyzer"
+  },
+  "runs": [
+    {
+      "index": 0,
+      "warmup": true,
+      "excluded": null,
+      "app_pid": 27527,
+      "group": 27527,
+      "cold_start_ms": 583.904052734375,
+      "launch_epoch_ms": 1797171524831.168,
+      "measure": {
+        "ready_ms": null,
+        "completion_ms": [],
+        "diagnostics": [],
+        "definition": [],
+        "typing": null,
+        "problems_loaded_ms": null,
+        "problems_open": null,
+        "problems_scroll": null,
+        "problems_published": null,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": {
+          "epochMs": 1797171631157.0,
+          "fromFrameMs": 105721.0
+        }
+      },
+      "memory": {
+        "footprint_bytes": 3722996632,
+        "rss_bytes": 5891047424,
+        "processes": [
+          {
+            "pid": 27606,
+            "name": "rust-analyzer-aarch64-apple-darwin",
+            "footprint_bytes": 3195179496,
+            "rss_bytes": 5061951488
+          },
+          {
+            "pid": 27535,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 283509912,
+            "rss_bytes": 357695488
+          },
+          {
+            "pid": 27534,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 101008344,
+            "rss_bytes": 34013184
+          },
+          {
+            "pid": 27527,
+            "name": "pitwall",
+            "footprint_bytes": 68208080,
+            "rss_bytes": 223313920
+          },
+          {
+            "pid": 27633,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 36799256,
+            "rss_bytes": 95617024
+          },
+          {
+            "pid": 27634,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 27951872,
+            "rss_bytes": 88702976
+          },
+          {
+            "pid": 27536,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4882984,
+            "rss_bytes": 9043968
+          },
+          {
+            "pid": 27537,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 3146184,
+            "rss_bytes": 11616256
+          },
+          {
+            "pid": 27533,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2310504,
+            "rss_bytes": 9093120
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 73664768,
+        "webkit_footprint_bytes": 389401240,
+        "server_footprint_bytes": 3259930624,
+        "server_rss_bytes": 5246271488
+      },
+      "killed": false
+    },
+    {
+      "index": 1,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 41327,
+      "group": 41327,
+      "cold_start_ms": 597.80517578125,
+      "launch_epoch_ms": 1797171647534.959,
+      "measure": {
+        "ready_ms": null,
+        "completion_ms": [],
+        "diagnostics": [],
+        "definition": [],
+        "typing": null,
+        "problems_loaded_ms": null,
+        "problems_open": null,
+        "problems_scroll": null,
+        "problems_published": null,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": {
+          "epochMs": 1797171673612.0,
+          "fromFrameMs": 25467.0
+        }
+      },
+      "memory": {
+        "footprint_bytes": 3831688184,
+        "rss_bytes": 5897355264,
+        "processes": [
+          {
+            "pid": 41395,
+            "name": "rust-analyzer-aarch64-apple-darwin",
+            "footprint_bytes": 3277263384,
+            "rss_bytes": 5078515712
+          },
+          {
+            "pid": 41332,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 285295840,
+            "rss_bytes": 336986112
+          },
+          {
+            "pid": 41331,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 100664256,
+            "rss_bytes": 34291712
+          },
+          {
+            "pid": 41327,
+            "name": "pitwall",
+            "footprint_bytes": 88999376,
+            "rss_bytes": 232341504
+          },
+          {
+            "pid": 41413,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 38585112,
+            "rss_bytes": 100990976
+          },
+          {
+            "pid": 41414,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 28017408,
+            "rss_bytes": 84312064
+          },
+          {
+            "pid": 41334,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5620168,
+            "rss_bytes": 11681792
+          },
+          {
+            "pid": 41333,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4932136,
+            "rss_bytes": 9142272
+          },
+          {
+            "pid": 41328,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2310504,
+            "rss_bytes": 9093120
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 96930048,
+        "webkit_footprint_bytes": 390892232,
+        "server_footprint_bytes": 3343865904,
+        "server_rss_bytes": 5263818752
+      },
+      "killed": false
+    },
+    {
+      "index": 2,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 42428,
+      "group": 42428,
+      "cold_start_ms": 592.925048828125,
+      "launch_epoch_ms": 1797171690021.721,
+      "measure": {
+        "ready_ms": null,
+        "completion_ms": [],
+        "diagnostics": [],
+        "definition": [],
+        "typing": null,
+        "problems_loaded_ms": null,
+        "problems_open": null,
+        "problems_scroll": null,
+        "problems_published": null,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": {
+          "epochMs": 1797171714480.0,
+          "fromFrameMs": 23855.0
+        }
+      },
+      "memory": {
+        "footprint_bytes": 3825822568,
+        "rss_bytes": 5891391488,
+        "processes": [
+          {
+            "pid": 42508,
+            "name": "rust-analyzer-aarch64-apple-darwin",
+            "footprint_bytes": 3278541336,
+            "rss_bytes": 5076795392
+          },
+          {
+            "pid": 42431,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 284624144,
+            "rss_bytes": 335659008
+          },
+          {
+            "pid": 42430,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 101434208,
+            "rss_bytes": 34013184
+          },
+          {
+            "pid": 42428,
+            "name": "pitwall",
+            "footprint_bytes": 87295392,
+            "rss_bytes": 232407040
+          },
+          {
+            "pid": 42527,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 37356336,
+            "rss_bytes": 101974016
+          },
+          {
+            "pid": 42528,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 23921408,
+            "rss_bytes": 80740352
+          },
+          {
+            "pid": 42436,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5587400,
+            "rss_bytes": 11649024
+          },
+          {
+            "pid": 42432,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4735432,
+            "rss_bytes": 9060352
+          },
+          {
+            "pid": 42429,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2326912,
+            "rss_bytes": 9093120
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 95209704,
+        "webkit_footprint_bytes": 390793784,
+        "server_footprint_bytes": 3339819080,
+        "server_rss_bytes": 5259509760
+      },
+      "killed": false
+    },
+    {
+      "index": 3,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 43534,
+      "group": 43534,
+      "cold_start_ms": 587.55615234375,
+      "launch_epoch_ms": 1797171730889.15,
+      "measure": {
+        "ready_ms": null,
+        "completion_ms": [],
+        "diagnostics": [],
+        "definition": [],
+        "typing": null,
+        "problems_loaded_ms": null,
+        "problems_open": null,
+        "problems_scroll": null,
+        "problems_published": null,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": {
+          "epochMs": 1797171755171.0,
+          "fromFrameMs": 23676.0
+        }
+      },
+      "memory": {
+        "footprint_bytes": 3790334896,
+        "rss_bytes": 5931401216,
+        "processes": [
+          {
+            "pid": 43599,
+            "name": "rust-analyzer-aarch64-apple-darwin",
+            "footprint_bytes": 3199275520,
+            "rss_bytes": 5072289792
+          },
+          {
+            "pid": 43538,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 330974480,
+            "rss_bytes": 383909888
+          },
+          {
+            "pid": 43537,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 101139296,
+            "rss_bytes": 34553856
+          },
+          {
+            "pid": 43534,
+            "name": "pitwall",
+            "footprint_bytes": 83576272,
+            "rss_bytes": 225853440
+          },
+          {
+            "pid": 43618,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 38355760,
+            "rss_bytes": 102006784
+          },
+          {
+            "pid": 43619,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 24281880,
+            "rss_bytes": 83001344
+          },
+          {
+            "pid": 43540,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5587400,
+            "rss_bytes": 11649024
+          },
+          {
+            "pid": 43539,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4882936,
+            "rss_bytes": 9109504
+          },
+          {
+            "pid": 43536,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2261352,
+            "rss_bytes": 9027584
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 91425024,
+        "webkit_footprint_bytes": 436996712,
+        "server_footprint_bytes": 3261913160,
+        "server_rss_bytes": 5257297920
+      },
+      "killed": false
+    },
+    {
+      "index": 4,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 44617,
+      "group": 44617,
+      "cold_start_ms": 594.060791015625,
+      "launch_epoch_ms": 1797171771513.632,
+      "measure": {
+        "ready_ms": null,
+        "completion_ms": [],
+        "diagnostics": [],
+        "definition": [],
+        "typing": null,
+        "problems_loaded_ms": null,
+        "problems_open": null,
+        "problems_scroll": null,
+        "problems_published": null,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": {
+          "epochMs": 1797171795903.0,
+          "fromFrameMs": 23778.0
+        }
+      },
+      "memory": {
+        "footprint_bytes": 3689900928,
+        "rss_bytes": 5929385984,
+        "processes": [
+          {
+            "pid": 44682,
+            "name": "rust-analyzer-aarch64-apple-darwin",
+            "footprint_bytes": 3210285544,
+            "rss_bytes": 5066866688
+          },
+          {
+            "pid": 44620,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 297075936,
+            "rss_bytes": 382255104
+          },
+          {
+            "pid": 44617,
+            "name": "pitwall",
+            "footprint_bytes": 88835464,
+            "rss_bytes": 232390656
+          },
+          {
+            "pid": 44700,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 38552368,
+            "rss_bytes": 103120896
+          },
+          {
+            "pid": 44701,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 24625920,
+            "rss_bytes": 83476480
+          },
+          {
+            "pid": 44619,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 17793984,
+            "rss_bytes": 31490048
+          },
+          {
+            "pid": 44622,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5587400,
+            "rss_bytes": 11649024
+          },
+          {
+            "pid": 44621,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4850192,
+            "rss_bytes": 9076736
+          },
+          {
+            "pid": 44618,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2294120,
+            "rss_bytes": 9060352
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 96716984,
+        "webkit_footprint_bytes": 319720112,
+        "server_footprint_bytes": 3273463832,
+        "server_rss_bytes": 5253464064
+      },
+      "killed": false
+    },
+    {
+      "index": 5,
+      "warmup": false,
+      "excluded": null,
+      "app_pid": 45680,
+      "group": 45680,
+      "cold_start_ms": 579.386962890625,
+      "launch_epoch_ms": 1797171812287.502,
+      "measure": {
+        "ready_ms": null,
+        "completion_ms": [],
+        "diagnostics": [],
+        "definition": [],
+        "typing": null,
+        "problems_loaded_ms": null,
+        "problems_open": null,
+        "problems_scroll": null,
+        "problems_published": null,
+        "index": null,
+        "symbol_keys": null,
+        "symbol_keys_second": null,
+        "server_ready": {
+          "epochMs": 1797171836550.0,
+          "fromFrameMs": 23672.0
+        }
+      },
+      "memory": {
+        "footprint_bytes": 3735939872,
+        "rss_bytes": 5909790720,
+        "processes": [
+          {
+            "pid": 45746,
+            "name": "rust-analyzer-aarch64-apple-darwin",
+            "footprint_bytes": 3272839656,
+            "rss_bytes": 5068095488
+          },
+          {
+            "pid": 45683,
+            "name": "com.apple.WebKit.WebContent",
+            "footprint_bytes": 284493000,
+            "rss_bytes": 365871104
+          },
+          {
+            "pid": 45680,
+            "name": "pitwall",
+            "footprint_bytes": 85935568,
+            "rss_bytes": 229818368
+          },
+          {
+            "pid": 45772,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 33162008,
+            "rss_bytes": 98484224
+          },
+          {
+            "pid": 45773,
+            "name": "rust-analyzer-proc-macro-srv",
+            "footprint_bytes": 29016856,
+            "rss_bytes": 86097920
+          },
+          {
+            "pid": 45682,
+            "name": "com.apple.WebKit.GPU",
+            "footprint_bytes": 17711920,
+            "rss_bytes": 31555584
+          },
+          {
+            "pid": 45685,
+            "name": "com.apple.audio.SandboxHelper",
+            "footprint_bytes": 5554632,
+            "rss_bytes": 11616256
+          },
+          {
+            "pid": 45684,
+            "name": "com.apple.WebKit.Networking",
+            "footprint_bytes": 4948496,
+            "rss_bytes": 9175040
+          },
+          {
+            "pid": 45681,
+            "name": "SetStoreUpdateService",
+            "footprint_bytes": 2277736,
+            "rss_bytes": 9076736
+          }
+        ]
+      },
+      "split": {
+        "app_footprint_bytes": 93767936,
+        "webkit_footprint_bytes": 307153416,
+        "server_footprint_bytes": 3335018520,
+        "server_rss_bytes": 5252677632
+      },
+      "killed": false
+    }
+  ],
+  "failures": [],
+  "valid_runs": 5,
+  "rows": [
+    {
+      "key": "server_ready_ms",
+      "item": "first frame → the language server ready and quiet for 15 s (reference)",
+      "summary": {
+        "median": 23778.0,
+        "min": 23672.0,
+        "max": 25467.0,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "cold_start_ms",
+      "item": "cold start → first frame (reference)",
+      "summary": {
+        "median": 592.925048828125,
+        "min": 579.386962890625,
+        "max": 597.80517578125,
+        "n": 5
+      },
+      "unit": " ms",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "footprint_mb",
+      "item": "footprint after the scenario, every process of the instance",
+      "summary": {
+        "median": 3790.334896,
+        "min": 3689.900928,
+        "max": 3831.688184,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "app_footprint_mb",
+      "item": "  of which the app process (`pitwall` — Host, LSP client, symbol index — and the instance's helpers)",
+      "summary": {
+        "median": 95.209704,
+        "min": 91.425024,
+        "max": 96.930048,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "webkit_footprint_mb",
+      "item": "  of which WebKit",
+      "summary": {
+        "median": 390.793784,
+        "min": 307.153416,
+        "max": 436.996712,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "server_footprint_mb",
+      "item": "  of which the language server's processes",
+      "summary": {
+        "median": 3335.01852,
+        "min": 3261.91316,
+        "max": 3343.865904,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    },
+    {
+      "key": "server_rss_mb",
+      "item": "language server RSS (reported apart, not a target)",
+      "summary": {
+        "median": 5257.29792,
+        "min": 5252.677632,
+        "max": 5263.818752,
+        "n": 5
+      },
+      "unit": " MB",
+      "target": null,
+      "met": null
+    }
+  ],
+  "warning": null,
+  "stopped": null
+}
