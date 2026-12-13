@@ -1,0 +1,2618 @@
+{
+  "schema": 1,
+  "scenario": "git",
+  "definitions": {
+    "open": "in the webview: from dispatching a ⌘9 keydown on the document (no OS key event) to the animation frame after the Git log canvas first drew a short hash",
+    "scroll": "after every row arrived (row count unchanged for 1 s): fling = top to bottom in 2000 frames, steady = 2 rows per frame for 600 frames; interval = rAF timestamp deltas; judged on fling: the share of frames within one display refresh (interval ≤ 1.5 × the median interval) ≥ 0.95 and the median interval ≤ 17 ms (60 fps or faster); the share within 16.7 ms is reported for reference only — WebKit's rAF timestamps are whole milliseconds, so on a 60 Hz display on-time frames read 16 or 17 ms and about half fall outside 16.7",
+    "diff": "in the webview: from a dblclick on the first log row (the 10,000-changed-line commit) to the frame after the commit tab's diff lines (.pw-diff-line) appeared — includes git.show/git.diff/git.blob and IPC",
+    "branch": "from the harness's wall clock just before it runs `git checkout <branch>` in the repository to the webview's wall clock at the frame after the status bar branch name changed",
+    "gutter": "in the webview: from dispatching an unsaved one-line edit to perf/typing.rs (5,000 lines, the gutter's HEAD base already loaded) to the frame after a `modified` gutter mark appeared",
+    "typing": "300 one-character inserts at 100 ms intervals (10 chars/s for 30 s) into perf/typing.rs; a 5 ms setTimeout probe runs meanwhile and a block is its callback gap minus 5 ms (WebKit has no Long Tasks API); judged on the longest block; the edits are reverted afterwards (nothing is saved)",
+    "commit_scroll": "the harness appends a line to each of the 10,000 files in perf/many; after ⌘0 (webview event) and every row arrived (row count unchanged for 1 s): fling = top to bottom in 1500 frames, steady = 2 rows per frame for 600 frames; judged on fling as in `scroll`",
+    "stage": "from the harness's wall clock just before it runs `git add <file>` in the repository to the webview's wall clock at the frame after that file's row appeared in the staged group",
+    "memory": "phys_footprint of the app instance right after the scenario finished (100k rows loaded, one commit tab and perf/typing.rs open, 10,000 changed files listed); not an idle baseline",
+    "judgement": "medians over valid measured runs, except the typing block: it is judged on the largest block of every valid run (\"no long task over 50 ms\" fails if any run has one); a run whose Git log row count differs from `git rev-list --count --all` fails",
+    "trust": "the project is registered untrusted, as if the first-open trust prompt was answered \"don't trust\" (no prompt is shown): blame uses the native (gix) engine, the git CLI paths of trusted projects are not measured"
+  },
+  "build": {
+    "profile": "release",
+    "app": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/bundle/macos/Pitwall.app",
+    "binary": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/release/bundle/macos/Pitwall.app/Contents/MacOS/pitwall"
+  },
+  "commit": {
+    "sha": "147ac48240ec4cdb4d31ed081b8176c654d2c48a",
+    "dirty": false
+  },
+  "os": {
+    "name": "macOS",
+    "version": "27.2.1",
+    "build": "26B131"
+  },
+  "hardware": {
+    "model": "Mac17,9",
+    "cpu": "Apple M5 Pro",
+    "cpus": 15,
+    "memory_bytes": 51539607552
+  },
+  "settings": {
+    "runs": 5,
+    "warmup": 1,
+    "checkout": "perf-checkout"
+  },
+  "repos": [
+    {
+      "path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/perf-git/graph",
+      "commit_graph": true,
+      "commits": 100003,
+      "runs": [
+        {
+          "index": 0,
+          "warmup": true,
+          "excluded": null,
+          "app_pid": 55392,
+          "group": 55392,
+          "cold_start_ms": 1971.02197265625,
+          "measure": {
+            "open_ms": 134.0,
+            "first_draw_ms": 68.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 416.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 21.0,
+                "within16_7": 0.49,
+                "over18": 0.18,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 6.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 16.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.51,
+                "over18": 0.16,
+                "vsyncMs": 16.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 5.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.76
+              }
+            },
+            "diff_ms": 136.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 147.494873046875,
+            "gutter_ms": 55.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3765,
+                "maxMs": 21.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 1.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 528.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 32.0,
+                "within16_7": 0.46,
+                "over18": 0.14,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.46,
+                "over18": 0.13,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 166.427978515625
+          },
+          "memory": {
+            "footprint_bytes": 750721768,
+            "rss_bytes": 1562787840,
+            "processes": [
+              {
+                "pid": 55400,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 514017104,
+                "rss_bytes": 1164148736
+              },
+              {
+                "pid": 55399,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111249040,
+                "rss_bytes": 48726016
+              },
+              {
+                "pid": 55392,
+                "name": "pitwall",
+                "footprint_bytes": 97650200,
+                "rss_bytes": 304349184
+              },
+              {
+                "pid": 55471,
+                "name": "MTLCompilerService",
+                "footprint_bytes": 15090120,
+                "rss_bytes": 15597568
+              },
+              {
+                "pid": 55402,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5554632,
+                "rss_bytes": 11616256
+              },
+              {
+                "pid": 55401,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4882936,
+                "rss_bytes": 9289728
+              },
+              {
+                "pid": 55398,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2277736,
+                "rss_bytes": 9060352
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 1,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 58175,
+          "group": 58175,
+          "cold_start_ms": 548.394775390625,
+          "measure": {
+            "open_ms": 67.0,
+            "first_draw_ms": 34.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 381.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 24.0,
+                "within16_7": 0.5,
+                "over18": 0.18,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 7.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.5,
+                "over18": 0.17,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 6.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.7
+              }
+            },
+            "diff_ms": 153.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 147.02197265625,
+            "gutter_ms": 64.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3753,
+                "maxMs": 25.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 1.0,
+              "dispatchMaxMs": 4.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 519.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 27.0,
+                "within16_7": 0.45,
+                "over18": 0.12,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.42,
+                "over18": 0.1,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 244.4130859375
+          },
+          "memory": {
+            "footprint_bytes": 1173706800,
+            "rss_bytes": 1653620736,
+            "processes": [
+              {
+                "pid": 58178,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 953501520,
+                "rss_bytes": 1261043712
+              },
+              {
+                "pid": 58177,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111347128,
+                "rss_bytes": 49037312
+              },
+              {
+                "pid": 58175,
+                "name": "pitwall",
+                "footprint_bytes": 96208408,
+                "rss_bytes": 313671680
+              },
+              {
+                "pid": 58180,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5571016,
+                "rss_bytes": 11632640
+              },
+              {
+                "pid": 58179,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4817376,
+                "rss_bytes": 9207808
+              },
+              {
+                "pid": 58176,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2261352,
+                "rss_bytes": 9027584
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 2,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 60831,
+          "group": 60831,
+          "cold_start_ms": 589.4130859375,
+          "measure": {
+            "open_ms": 89.0,
+            "first_draw_ms": 48.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 391.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 24.0,
+                "within16_7": 0.49,
+                "over18": 0.16,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 8.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.49,
+                "over18": 0.16,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 5.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.73
+              }
+            },
+            "diff_ms": 154.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 143.80810546875,
+            "gutter_ms": 60.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3772,
+                "maxMs": 16.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 2.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 507.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 20.0,
+                "within16_7": 0.41,
+                "over18": 0.08,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.44,
+                "over18": 0.08,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 290.968994140625
+          },
+          "memory": {
+            "footprint_bytes": 1128831048,
+            "rss_bytes": 1511096320,
+            "processes": [
+              {
+                "pid": 60834,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 887179040,
+                "rss_bytes": 1120829440
+              },
+              {
+                "pid": 60831,
+                "name": "pitwall",
+                "footprint_bytes": 117507560,
+                "rss_bytes": 311754752
+              },
+              {
+                "pid": 60833,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111412736,
+                "rss_bytes": 48627712
+              },
+              {
+                "pid": 60836,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5554632,
+                "rss_bytes": 11616256
+              },
+              {
+                "pid": 60835,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4915728,
+                "rss_bytes": 9240576
+              },
+              {
+                "pid": 60832,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2261352,
+                "rss_bytes": 9027584
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 3,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 63482,
+          "group": 63482,
+          "cold_start_ms": 583.094970703125,
+          "measure": {
+            "open_ms": 86.0,
+            "first_draw_ms": 55.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 401.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 21.0,
+                "within16_7": 0.49,
+                "over18": 0.15,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 7.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.49,
+                "over18": 0.14,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 5.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.69
+              }
+            },
+            "diff_ms": 151.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 141.22607421875,
+            "gutter_ms": 59.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3760,
+                "maxMs": 23.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 2.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 537.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 27.0,
+                "within16_7": 0.4,
+                "over18": 0.06,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.45,
+                "over18": 0.12,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 308.93994140625
+          },
+          "memory": {
+            "footprint_bytes": 974788872,
+            "rss_bytes": 1684652032,
+            "processes": [
+              {
+                "pid": 63485,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 733382600,
+                "rss_bytes": 1289797632
+              },
+              {
+                "pid": 63482,
+                "name": "pitwall",
+                "footprint_bytes": 117507656,
+                "rss_bytes": 316571648
+              },
+              {
+                "pid": 63484,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111298048,
+                "rss_bytes": 48545792
+              },
+              {
+                "pid": 63487,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5554632,
+                "rss_bytes": 11616256
+              },
+              {
+                "pid": 63486,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4751816,
+                "rss_bytes": 9060352
+              },
+              {
+                "pid": 63483,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2294120,
+                "rss_bytes": 9060352
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 4,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 66130,
+          "group": 66130,
+          "cold_start_ms": 588.98583984375,
+          "measure": {
+            "open_ms": 91.0,
+            "first_draw_ms": 51.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 404.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 33.0,
+                "within16_7": 0.49,
+                "over18": 0.15,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 6.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.48,
+                "over18": 0.15,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 5.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.74
+              }
+            },
+            "diff_ms": 140.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 141.574951171875,
+            "gutter_ms": 59.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3746,
+                "maxMs": 27.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 2.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 498.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 22.0,
+                "within16_7": 0.42,
+                "over18": 0.08,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.43,
+                "over18": 0.1,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 236.10595703125
+          },
+          "memory": {
+            "footprint_bytes": 1167923536,
+            "rss_bytes": 1632829440,
+            "processes": [
+              {
+                "pid": 66133,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 945145824,
+                "rss_bytes": 1241497600
+              },
+              {
+                "pid": 66132,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111068720,
+                "rss_bytes": 48250880
+              },
+              {
+                "pid": 66130,
+                "name": "pitwall",
+                "footprint_bytes": 99026432,
+                "rss_bytes": 313262080
+              },
+              {
+                "pid": 66135,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5554632,
+                "rss_bytes": 11616256
+              },
+              {
+                "pid": 66134,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4850192,
+                "rss_bytes": 9125888
+              },
+              {
+                "pid": 66131,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2277736,
+                "rss_bytes": 9076736
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 5,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 68763,
+          "group": 68763,
+          "cold_start_ms": 534.685791015625,
+          "measure": {
+            "open_ms": 90.0,
+            "first_draw_ms": 51.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 398.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 29.0,
+                "within16_7": 0.48,
+                "over18": 0.17,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 7.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.47,
+                "over18": 0.17,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 4.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.72
+              }
+            },
+            "diff_ms": 150.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 149.381103515625,
+            "gutter_ms": 65.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3766,
+                "maxMs": 27.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 1.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 494.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.41,
+                "over18": 0.07,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.4,
+                "over18": 0.06,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 415.634033203125
+          },
+          "memory": {
+            "footprint_bytes": 1202100560,
+            "rss_bytes": 1695498240,
+            "processes": [
+              {
+                "pid": 68766,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 975505472,
+                "rss_bytes": 1307492352
+              },
+              {
+                "pid": 68765,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111396328,
+                "rss_bytes": 48480256
+              },
+              {
+                "pid": 68763,
+                "name": "pitwall",
+                "footprint_bytes": 102385128,
+                "rss_bytes": 309641216
+              },
+              {
+                "pid": 68768,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5620168,
+                "rss_bytes": 11681792
+              },
+              {
+                "pid": 68767,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4866576,
+                "rss_bytes": 9109504
+              },
+              {
+                "pid": 68764,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2326888,
+                "rss_bytes": 9093120
+              }
+            ]
+          },
+          "killed": false
+        }
+      ],
+      "failures": [],
+      "valid_runs": 5,
+      "summary": {
+        "open_ms": {
+          "median": 89.0,
+          "min": 67.0,
+          "max": 91.0,
+          "n": 5
+        },
+        "first_draw_ms": {
+          "median": 51.0,
+          "min": 34.0,
+          "max": 55.0,
+          "n": 5
+        },
+        "all_rows_ms": {
+          "median": 398.0,
+          "min": 381.0,
+          "max": 404.0,
+          "n": 5
+        },
+        "fling_within16_7": {
+          "median": 0.49,
+          "min": 0.48,
+          "max": 0.5,
+          "n": 5
+        },
+        "fling_p95_ms": {
+          "median": 19.0,
+          "min": 19.0,
+          "max": 19.0,
+          "n": 5
+        },
+        "fling_vsync_ms": {
+          "median": 17.0,
+          "min": 17.0,
+          "max": 17.0,
+          "n": 5
+        },
+        "fling_within_vsync": {
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 5
+        },
+        "steady_within16_7": {
+          "median": 0.49,
+          "min": 0.47,
+          "max": 0.5,
+          "n": 5
+        },
+        "diff_ms": {
+          "median": 151.0,
+          "min": 140.0,
+          "max": 154.0,
+          "n": 5
+        },
+        "branch_ms": {
+          "median": 143.80810546875,
+          "min": 141.22607421875,
+          "max": 149.381103515625,
+          "n": 5
+        },
+        "gutter_ms": {
+          "median": 60.0,
+          "min": 59.0,
+          "max": 65.0,
+          "n": 5
+        },
+        "typing_max_block_ms": {
+          "median": 25.0,
+          "min": 16.0,
+          "max": 27.0,
+          "n": 5
+        },
+        "typing_over50": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 5
+        },
+        "commit_all_rows_ms": {
+          "median": 507.0,
+          "min": 494.0,
+          "max": 537.0,
+          "n": 5
+        },
+        "commit_fling_within16_7": {
+          "median": 0.41,
+          "min": 0.4,
+          "max": 0.45,
+          "n": 5
+        },
+        "commit_fling_p95_ms": {
+          "median": 19.0,
+          "min": 19.0,
+          "max": 19.0,
+          "n": 5
+        },
+        "commit_fling_vsync_ms": {
+          "median": 17.0,
+          "min": 17.0,
+          "max": 17.0,
+          "n": 5
+        },
+        "commit_fling_within_vsync": {
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 5
+        },
+        "commit_steady_within16_7": {
+          "median": 0.43,
+          "min": 0.4,
+          "max": 0.45,
+          "n": 5
+        },
+        "stage_ms": {
+          "median": 290.968994140625,
+          "min": 236.10595703125,
+          "max": 415.634033203125,
+          "n": 5
+        },
+        "footprint_bytes": {
+          "median": 1167923536.0,
+          "min": 974788872.0,
+          "max": 1202100560.0,
+          "n": 5
+        }
+      },
+      "targets": {
+        "open_ms": 500.0,
+        "scroll_share": 0.95,
+        "diff_ms": 200.0,
+        "branch_ms": 500.0,
+        "gutter_ms": 100.0,
+        "block_ms": 50.0,
+        "commit_scroll_share": 0.95,
+        "stage_ms": 500.0,
+        "open_met": true,
+        "scroll_met": true,
+        "diff_met": true,
+        "branch_met": true,
+        "gutter_met": true,
+        "block_met": true,
+        "commit_scroll_met": true,
+        "stage_met": true
+      }
+    },
+    {
+      "path": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf/target/perf-git/no-graph",
+      "commit_graph": false,
+      "commits": 100003,
+      "runs": [
+        {
+          "index": 0,
+          "warmup": true,
+          "excluded": null,
+          "app_pid": 71407,
+          "group": 71407,
+          "cold_start_ms": 583.151123046875,
+          "measure": {
+            "open_ms": 149.0,
+            "first_draw_ms": 107.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 439.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 32.0,
+                "within16_7": 0.49,
+                "over18": 0.15,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 7.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.48,
+                "over18": 0.16,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 4.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.75
+              }
+            },
+            "diff_ms": 154.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 136.0029296875,
+            "gutter_ms": 55.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3736,
+                "maxMs": 24.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 2.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 670.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 34.0,
+                "within16_7": 0.44,
+                "over18": 0.09,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.4,
+                "over18": 0.05,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 175.655029296875
+          },
+          "memory": {
+            "footprint_bytes": 1205377480,
+            "rss_bytes": 1684045824,
+            "processes": [
+              {
+                "pid": 71410,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 981649448,
+                "rss_bytes": 1295335424
+              },
+              {
+                "pid": 71409,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111412832,
+                "rss_bytes": 48185344
+              },
+              {
+                "pid": 71407,
+                "name": "pitwall",
+                "footprint_bytes": 99583464,
+                "rss_bytes": 310738944
+              },
+              {
+                "pid": 71414,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5571016,
+                "rss_bytes": 11632640
+              },
+              {
+                "pid": 71411,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4899368,
+                "rss_bytes": 9125888
+              },
+              {
+                "pid": 71408,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2261352,
+                "rss_bytes": 9027584
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 1,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 74048,
+          "group": 74048,
+          "cold_start_ms": 598.757080078125,
+          "measure": {
+            "open_ms": 143.0,
+            "first_draw_ms": 104.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 467.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 34.0,
+                "within16_7": 0.47,
+                "over18": 0.14,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 3.0,
+                "max": 7.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.46,
+                "over18": 0.14,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 4.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.7
+              }
+            },
+            "diff_ms": 149.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 150.455078125,
+            "gutter_ms": 50.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3767,
+                "maxMs": 24.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 1.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 484.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 36.0,
+                "within16_7": 0.42,
+                "over18": 0.09,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.43,
+                "over18": 0.1,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 363.968994140625
+          },
+          "memory": {
+            "footprint_bytes": 941676664,
+            "rss_bytes": 1648082944,
+            "processes": [
+              {
+                "pid": 74051,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 719112040,
+                "rss_bytes": 1252507648
+              },
+              {
+                "pid": 74050,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111052312,
+                "rss_bytes": 48185344
+              },
+              {
+                "pid": 74048,
+                "name": "pitwall",
+                "footprint_bytes": 98829752,
+                "rss_bytes": 317571072
+              },
+              {
+                "pid": 74053,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5554632,
+                "rss_bytes": 11616256
+              },
+              {
+                "pid": 74052,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4850192,
+                "rss_bytes": 9142272
+              },
+              {
+                "pid": 74049,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2277736,
+                "rss_bytes": 9060352
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 2,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 76689,
+          "group": 76689,
+          "cold_start_ms": 576.824951171875,
+          "measure": {
+            "open_ms": 131.0,
+            "first_draw_ms": 102.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 448.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 24.0,
+                "within16_7": 0.49,
+                "over18": 0.16,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 8.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.48,
+                "over18": 0.15,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 5.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.73
+              }
+            },
+            "diff_ms": 145.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 146.134033203125,
+            "gutter_ms": 55.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3752,
+                "maxMs": 25.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 2.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 489.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.41,
+                "over18": 0.07,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 24.0,
+                "within16_7": 0.42,
+                "over18": 0.08,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 373.336181640625
+          },
+          "memory": {
+            "footprint_bytes": 1202035192,
+            "rss_bytes": 1691369472,
+            "processes": [
+              {
+                "pid": 76692,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 965101608,
+                "rss_bytes": 1299251200
+              },
+              {
+                "pid": 76689,
+                "name": "pitwall",
+                "footprint_bytes": 113067544,
+                "rss_bytes": 314097664
+              },
+              {
+                "pid": 76691,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111085176,
+                "rss_bytes": 48087040
+              },
+              {
+                "pid": 76697,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5603784,
+                "rss_bytes": 11665408
+              },
+              {
+                "pid": 76693,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4915728,
+                "rss_bytes": 9240576
+              },
+              {
+                "pid": 76690,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2261352,
+                "rss_bytes": 9027584
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 3,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 79352,
+          "group": 79352,
+          "cold_start_ms": 589.84716796875,
+          "measure": {
+            "open_ms": 141.0,
+            "first_draw_ms": 105.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 451.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 32.0,
+                "within16_7": 0.48,
+                "over18": 0.15,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 7.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.49,
+                "over18": 0.16,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 6.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.69
+              }
+            },
+            "diff_ms": 155.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 137.714111328125,
+            "gutter_ms": 61.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3747,
+                "maxMs": 24.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 2.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 496.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 21.0,
+                "within16_7": 0.42,
+                "over18": 0.07,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.42,
+                "over18": 0.08,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 365.714111328125
+          },
+          "memory": {
+            "footprint_bytes": 873683160,
+            "rss_bytes": 1663221760,
+            "processes": [
+              {
+                "pid": 79356,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 652511056,
+                "rss_bytes": 1269399552
+              },
+              {
+                "pid": 79355,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111396496,
+                "rss_bytes": 48119808
+              },
+              {
+                "pid": 79352,
+                "name": "pitwall",
+                "footprint_bytes": 97158632,
+                "rss_bytes": 315949056
+              },
+              {
+                "pid": 79358,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5571016,
+                "rss_bytes": 11632640
+              },
+              {
+                "pid": 79357,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4768224,
+                "rss_bytes": 9060352
+              },
+              {
+                "pid": 79354,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2277736,
+                "rss_bytes": 9060352
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 4,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 82009,
+          "group": 82009,
+          "cold_start_ms": 567.051025390625,
+          "measure": {
+            "open_ms": 141.0,
+            "first_draw_ms": 105.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 449.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 28.0,
+                "within16_7": 0.49,
+                "over18": 0.15,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 11.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.48,
+                "over18": 0.16,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 5.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.72
+              }
+            },
+            "diff_ms": 153.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 147.93408203125,
+            "gutter_ms": 60.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3759,
+                "maxMs": 22.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 1.0,
+              "dispatchMaxMs": 3.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 524.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 20.0,
+                "within16_7": 0.43,
+                "over18": 0.09,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.45,
+                "over18": 0.11,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 191.971923828125
+          },
+          "memory": {
+            "footprint_bytes": 712939784,
+            "rss_bytes": 1612136448,
+            "processes": [
+              {
+                "pid": 82012,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 477579160,
+                "rss_bytes": 1212514304
+              },
+              {
+                "pid": 82009,
+                "name": "pitwall",
+                "footprint_bytes": 111511112,
+                "rss_bytes": 321486848
+              },
+              {
+                "pid": 82011,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111117800,
+                "rss_bytes": 48250880
+              },
+              {
+                "pid": 82015,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5636552,
+                "rss_bytes": 11698176
+              },
+              {
+                "pid": 82014,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4833808,
+                "rss_bytes": 9142272
+              },
+              {
+                "pid": 82010,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2261352,
+                "rss_bytes": 9043968
+              }
+            ]
+          },
+          "killed": false
+        },
+        {
+          "index": 5,
+          "warmup": false,
+          "excluded": null,
+          "app_pid": 84668,
+          "group": 84668,
+          "cold_start_ms": 587.591064453125,
+          "measure": {
+            "open_ms": 143.0,
+            "first_draw_ms": 105.0,
+            "first_hash": "42743392",
+            "open_viewport": {
+              "width": 376.0,
+              "height": 92.0
+            },
+            "rows": 100003,
+            "all_rows_ms": 451.0,
+            "scroll_viewport": {
+              "width": 376.0,
+              "height": 542.0
+            },
+            "fling": {
+              "interval": {
+                "n": 2000,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 30.0,
+                "within16_7": 0.48,
+                "over18": 0.14,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 2000,
+                "p50": 2.0,
+                "p95": 3.0,
+                "p99": 4.0,
+                "max": 6.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 2.0,
+                "withinVsync": 0.99
+              }
+            },
+            "steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 19.0,
+                "within16_7": 0.48,
+                "over18": 0.16,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 601,
+                "p50": 1.0,
+                "p95": 2.0,
+                "p99": 2.0,
+                "max": 5.0,
+                "within16_7": 1.0,
+                "over18": 0.0,
+                "vsyncMs": 1.0,
+                "withinVsync": 0.72
+              }
+            },
+            "diff_ms": 151.0,
+            "diff_path": "perf/big.rs",
+            "painted_lines": 36,
+            "branch_from": "main",
+            "branch_to": "perf-checkout",
+            "branch_ms": 130.8779296875,
+            "gutter_ms": 48.0,
+            "typing": {
+              "keys": 300,
+              "lines": 5001,
+              "blocks": {
+                "samples": 3741,
+                "maxMs": 21.0,
+                "over50": 0
+              },
+              "dispatchP50Ms": 1.0,
+              "dispatchMaxMs": 4.0
+            },
+            "commit_rows": 10002,
+            "commit_all_rows_ms": 529.0,
+            "commit_viewport": {
+              "width": 232.0,
+              "height": 542.0
+            },
+            "commit_fling": {
+              "interval": {
+                "n": 1500,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 20.0,
+                "within16_7": 0.41,
+                "over18": 0.09,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "commit_steady": {
+              "interval": {
+                "n": 600,
+                "p50": 17.0,
+                "p95": 19.0,
+                "p99": 19.0,
+                "max": 22.0,
+                "within16_7": 0.41,
+                "over18": 0.09,
+                "vsyncMs": 17.0,
+                "withinVsync": 1.0
+              },
+              "work": {
+                "n": 0,
+                "p50": 0.0,
+                "p95": 0.0,
+                "p99": 0.0,
+                "max": 0.0,
+                "within16_7": 0.0,
+                "over18": 0.0,
+                "vsyncMs": 0.0,
+                "withinVsync": 0.0
+              }
+            },
+            "stage_path": "perf/many/f00000.txt",
+            "stage_ms": 317.08203125
+          },
+          "memory": {
+            "footprint_bytes": 1189108024,
+            "rss_bytes": 1671593984,
+            "processes": [
+              {
+                "pid": 84671,
+                "name": "com.apple.WebKit.WebContent",
+                "footprint_bytes": 962398104,
+                "rss_bytes": 1282064384
+              },
+              {
+                "pid": 84670,
+                "name": "com.apple.WebKit.GPU",
+                "footprint_bytes": 111183456,
+                "rss_bytes": 48037888
+              },
+              {
+                "pid": 84668,
+                "name": "pitwall",
+                "footprint_bytes": 102811112,
+                "rss_bytes": 311820288
+              },
+              {
+                "pid": 84673,
+                "name": "com.apple.audio.SandboxHelper",
+                "footprint_bytes": 5554632,
+                "rss_bytes": 11616256
+              },
+              {
+                "pid": 84672,
+                "name": "com.apple.WebKit.Networking",
+                "footprint_bytes": 4866600,
+                "rss_bytes": 8994816
+              },
+              {
+                "pid": 84669,
+                "name": "SetStoreUpdateService",
+                "footprint_bytes": 2294120,
+                "rss_bytes": 9060352
+              }
+            ]
+          },
+          "killed": false
+        }
+      ],
+      "failures": [],
+      "valid_runs": 5,
+      "summary": {
+        "open_ms": {
+          "median": 141.0,
+          "min": 131.0,
+          "max": 143.0,
+          "n": 5
+        },
+        "first_draw_ms": {
+          "median": 105.0,
+          "min": 102.0,
+          "max": 105.0,
+          "n": 5
+        },
+        "all_rows_ms": {
+          "median": 451.0,
+          "min": 448.0,
+          "max": 467.0,
+          "n": 5
+        },
+        "fling_within16_7": {
+          "median": 0.48,
+          "min": 0.47,
+          "max": 0.49,
+          "n": 5
+        },
+        "fling_p95_ms": {
+          "median": 19.0,
+          "min": 19.0,
+          "max": 19.0,
+          "n": 5
+        },
+        "fling_vsync_ms": {
+          "median": 17.0,
+          "min": 17.0,
+          "max": 17.0,
+          "n": 5
+        },
+        "fling_within_vsync": {
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 5
+        },
+        "steady_within16_7": {
+          "median": 0.48,
+          "min": 0.46,
+          "max": 0.49,
+          "n": 5
+        },
+        "diff_ms": {
+          "median": 151.0,
+          "min": 145.0,
+          "max": 155.0,
+          "n": 5
+        },
+        "branch_ms": {
+          "median": 146.134033203125,
+          "min": 130.8779296875,
+          "max": 150.455078125,
+          "n": 5
+        },
+        "gutter_ms": {
+          "median": 55.0,
+          "min": 48.0,
+          "max": 61.0,
+          "n": 5
+        },
+        "typing_max_block_ms": {
+          "median": 24.0,
+          "min": 21.0,
+          "max": 25.0,
+          "n": 5
+        },
+        "typing_over50": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "n": 5
+        },
+        "commit_all_rows_ms": {
+          "median": 496.0,
+          "min": 484.0,
+          "max": 529.0,
+          "n": 5
+        },
+        "commit_fling_within16_7": {
+          "median": 0.42,
+          "min": 0.41,
+          "max": 0.43,
+          "n": 5
+        },
+        "commit_fling_p95_ms": {
+          "median": 19.0,
+          "min": 19.0,
+          "max": 19.0,
+          "n": 5
+        },
+        "commit_fling_vsync_ms": {
+          "median": 17.0,
+          "min": 17.0,
+          "max": 17.0,
+          "n": 5
+        },
+        "commit_fling_within_vsync": {
+          "median": 1.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 5
+        },
+        "commit_steady_within16_7": {
+          "median": 0.42,
+          "min": 0.41,
+          "max": 0.45,
+          "n": 5
+        },
+        "stage_ms": {
+          "median": 363.968994140625,
+          "min": 191.971923828125,
+          "max": 373.336181640625,
+          "n": 5
+        },
+        "footprint_bytes": {
+          "median": 941676664.0,
+          "min": 712939784.0,
+          "max": 1202035192.0,
+          "n": 5
+        }
+      },
+      "targets": {
+        "open_ms": 500.0,
+        "scroll_share": 0.95,
+        "diff_ms": 200.0,
+        "branch_ms": 500.0,
+        "gutter_ms": 100.0,
+        "block_ms": 50.0,
+        "commit_scroll_share": 0.95,
+        "stage_ms": 500.0,
+        "open_met": true,
+        "scroll_met": true,
+        "diff_met": true,
+        "branch_met": true,
+        "gutter_met": true,
+        "block_met": true,
+        "commit_scroll_met": true,
+        "stage_met": true
+      }
+    }
+  ],
+  "warning": null,
+  "stopped": null
+}
