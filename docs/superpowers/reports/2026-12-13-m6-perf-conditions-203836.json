@@ -1,0 +1,362 @@
+{
+  "started": "2026-12-13T11:38:36.078Z",
+  "commit": "74b30f612229ce5582ca00791bb663a636aae7fa",
+  "dirty": false,
+  "cores": 15,
+  "maxLoad": 4.5,
+  "os": "27.2.1 (26B131)",
+  "displays": [
+    {
+      "name": "Color LCD",
+      "resolution": "1512 x 982 @ 120.00Hz",
+      "pixels": "3024 x 1964",
+      "main": true,
+      "internal": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "empty",
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "--label",
+        "default bundle, empty project",
+        "--out",
+        "target/perf/m6-empty-2026-12-13-203836"
+      ],
+      "waitedSecs": 289,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 285,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        4.47,
+        5.34,
+        4.74
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 474.5,
+          "pid": 70876,
+          "command": "/Users/jang2162/.local/share/mise/installs/java/temurin-17.0.21+9/Contents/Home/bin/java"
+        },
+        {
+          "cpu": 37.7,
+          "pid": 79659,
+          "command": "../../third_party/llvm-build/Release+Asserts/bin/ld64.lld"
+        },
+        {
+          "cpu": 34,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 139,
+      "startedAt": "2026-12-13T11:47:32.869Z",
+      "endedAt": "2026-12-13T11:51:16.364Z",
+      "loadAtEnd": [
+        7.97,
+        5.2,
+        4.73
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 45.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 362,
+      "displaysKept": true,
+      "exit": 0
+    },
+    {
+      "kind": "idle-procs",
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m6-idle-procs-2026-12-13-203836"
+      ],
+      "waitedSecs": 76,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 75,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        3.89,
+        4.59,
+        4.54
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 45.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 439,
+      "startedAt": "2026-12-13T11:52:33.086Z",
+      "endedAt": "2026-12-13T11:54:36.120Z",
+      "loadAtEnd": [
+        2.99,
+        4.04,
+        4.32
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 47.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 81,
+      "displaysKept": true,
+      "exit": 0
+    },
+    {
+      "kind": "idle-procs-trusted",
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "idle-procs",
+        "--trusted",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m6-idle-procs-trusted-2026-12-13-203836"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2.99,
+        4.04,
+        4.32
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 61.1,
+          "pid": 49850,
+          "command": "/Applications/Claude Duet.app/Contents/MacOS/Aibo"
+        },
+        {
+          "cpu": 54.5,
+          "pid": 91886,
+          "command": "/Applications/Orca.app/Contents/Frameworks/Orca Helper (Renderer).app/Contents/MacOS/Orca Helper (Renderer)"
+        },
+        {
+          "cpu": 42.8,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 27.3,
+          "pid": 930,
+          "command": "/Applications/Mountain Duck.app/Contents/MacOS/Mountain Duck"
+        },
+        {
+          "cpu": 22.3,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtStart": 82,
+      "startedAt": "2026-12-13T11:54:36.619Z",
+      "endedAt": "2026-12-13T11:56:39.164Z",
+      "loadAtEnd": [
+        2,
+        3.36,
+        4.02
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 47.2,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 204,
+      "displaysKept": true,
+      "exit": 0
+    },
+    {
+      "kind": "run-flood",
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "run-flood",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m6-run-flood-2026-12-13-203836"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2,
+        3.36,
+        4.02
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 60.7,
+          "pid": 49850,
+          "command": "/Applications/Claude Duet.app/Contents/MacOS/Aibo"
+        },
+        {
+          "cpu": 41.7,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 23.2,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtStart": 205,
+      "startedAt": "2026-12-13T11:56:39.652Z",
+      "endedAt": "2026-12-13T11:59:09.691Z",
+      "loadAtEnd": [
+        2.45,
+        3.03,
+        3.77
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 51.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtEnd": 1,
+      "displaysKept": true,
+      "exit": 0
+    },
+    {
+      "kind": "debug-end",
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "debug-end",
+        "--dap-dir",
+        "target/dap-adapters",
+        "--adapters",
+        "codelldb,js-debug,debugpy",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m6-debug-end-2026-12-13-203836"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2.45,
+        3.03,
+        3.77
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 61.6,
+          "pid": 49850,
+          "command": "/Applications/Claude Duet.app/Contents/MacOS/Aibo"
+        },
+        {
+          "cpu": 39.3,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 24.4,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtStart": 1,
+      "startedAt": "2026-12-13T11:59:10.211Z",
+      "endedAt": "2026-12-13T12:02:56.593Z",
+      "loadAtEnd": [
+        2.37,
+        2.97,
+        3.59
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 45.9,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 29.8,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtEnd": 129,
+      "displaysKept": true,
+      "exit": 0
+    }
+  ],
+  "app": "target/release/perf-m6/Pitwall.app",
+  "bundleBuilt": true,
+  "ended": "2026-12-13T12:02:56.827Z"
+}
