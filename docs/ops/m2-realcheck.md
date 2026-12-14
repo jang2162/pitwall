@@ -36,7 +36,7 @@ mise run perf-git
 
 ### M2-22 한 번에 — `mise run perf-m2`
 
-위 `perf-git` 와 `perf --project target/perf-git/graph` 를 차례로 돌리고 결과를 보고서 폴더로 복사한다(앱을 띄우기 직전마다 화면 잠금을 보고 잠겼으면 그 단계를 시작하지 않는다, OS 키 입력 없음). 단계 앞에서 1분 load average 가 `--max-load`(기본은 코어 수)를 넘으면 내려갈 때까지 기다린다 — M5 이후 기준선과 견줄 때는 `mise run perf-m2 -- --max-load 4.5`(`CONTRIBUTING.md` 「성능 기준선」 의 「1분 load」).
+위 `perf-git` 와 `perf --project target/perf-git/graph` 를 차례로 돌리고 결과를 보고서 폴더로 복사한다(단계 앞에서 load 를 볼 때마다 — 아래 기다림 도중에도 — 화면 잠금을 보고 잠겼으면 그 단계를 시작하지 않는다, OS 키 입력 없음). 단계 앞에서 1분 load average 가 `--max-load`(기본은 코어 수)를 넘으면 내려갈 때까지 기다린다 — M5 이후 기준선과 견줄 때는 `mise run perf-m2 -- --max-load 4.5`(`CONTRIBUTING.md` 「성능 기준선」 의 「1분 load」).
 
 | 단계 | 명령 | 걸리는 시간 | 앱이 앞으로 뜨는 횟수 |
 | --- | --- | --- | --- |
