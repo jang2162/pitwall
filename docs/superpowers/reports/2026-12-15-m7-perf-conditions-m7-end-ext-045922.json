@@ -1,0 +1,88 @@
+{
+  "started": "2026-12-14T19:59:22.398Z",
+  "commit": "f8830d62aa88a759ba880d5ea27368435a1349e2",
+  "dirty": false,
+  "app": "target/perf-old/m7-end/Pitwall.app",
+  "tag": "m7-end-ext",
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "anyDisplays": true,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-14T19:59:22.451Z",
+      "loadAtStart": [
+        1.65,
+        2.31,
+        2.61
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Dell AW3821DW",
+          "resolution": "3840 x 1600 @ 144.00Hz",
+          "pixels": "3840 x 1600",
+          "main": true,
+          "internal": false
+        },
+        {
+          "name": "LG HDR QHD",
+          "resolution": "1440 x 2560 @ 144.00Hz",
+          "pixels": "1440 x 2560",
+          "main": false,
+          "internal": false
+        },
+        {
+          "name": "DP",
+          "resolution": "2560 x 1440 @ 100.00Hz",
+          "pixels": "2560 x 1440",
+          "main": false,
+          "internal": false
+        }
+      ],
+      "anyDisplays": true,
+      "busyAtStart": [
+        {
+          "cpu": 73.6,
+          "pid": 80093,
+          "command": "/Applications/Mountain Duck.app/Contents/MacOS/Mountain Duck"
+        },
+        {
+          "cpu": 30.9,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 29,
+          "pid": 96065,
+          "command": "/Applications/Orca.app/Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper"
+        }
+      ],
+      "hidIdleAtStart": 603,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/perf-old/m7-end/Pitwall.app",
+        "--label",
+        "m7-end-ext bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-m7-end-ext-2026-12-15-045922"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-14T20:03:05.201Z",
+      "loadAtEnd": "{ 2.71 2.40 2.57 }"
+    }
+  ],
+  "ended": "2026-12-14T20:03:05.203Z"
+}
