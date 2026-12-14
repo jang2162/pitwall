@@ -1,6 +1,6 @@
 // M4-19 실기 측정을 한 번에 돌리고 결과를 보고서 폴더로 옮긴다(앱을 앞으로 띄우므로 사람이 기기를 비웠을 때만).
 //
-//   node scripts/perf-m4.mjs [--short] [--only <종류>,…] [--dry-run] [--ra <rust-analyzer>]     (`mise run perf-m4 -- --short`)
+//   node scripts/perf-m4.mjs [--short] [--only <종류>,…] [--dry-run] [--ra <rust-analyzer>] [--max-load <1분 load>]     (`mise run perf-m4 -- --short`)
 //
 // 차례(측정 방법은 CONTRIBUTING.md 「성능 기준선」 의 「LSP 시나리오」):
 //   ① 데스크톱 release 번들(기본 feature — 출시와 같다)을 만들어 `target/release/perf-m4/Pitwall.app` 로 옮긴다. 가짜 언어 서버
@@ -19,7 +19,7 @@
 //
 // 단계를 시작하기 직전마다 화면 잠금을 보고 **잠겨 있으면 풀릴 때까지 기다린다**(키 입력은 보내지 않는다 — 앱 안 시나리오의 키는
 // 웹뷰 안에서 만든 이벤트다). 화면 구성이 기준선(내장 화면 하나, 외부 모니터 없음)과 다르면 같아질 때까지, 1분 load average 가
-// 코어 수를 넘으면 내려갈 때까지 기다린다. 기다린 시간과 시작 때의 화면은 조건 파일에 적는다.
+// `--max-load`(기본은 코어 수)를 넘으면 내려갈 때까지 기다린다. 기다린 시간과 시작 때의 화면은 조건 파일에 적는다.
 // 종료 코드: 0 — 모든 단계가 0. 3 — 결과는 복사했지만 어느 단계든 유효한 회가 적었다. 그 밖 — 실패한 단계의 코드 그대로이고 뒤
 // 단계는 돌지 않는다. macOS 전용이다.
 
@@ -37,7 +37,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { installArgs, installedProgram } from "./lsp-live.mjs";
-import { parseLoad } from "./perf-m3.mjs";
+import { maxLoadArg, parseLoad } from "./perf-m3.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -323,14 +323,14 @@ const load = () => parseLoad(must("sysctl", ["-n", "vm.loadavg"]));
 const cores = () => Number(must("sysctl", ["-n", "hw.ncpu"]).trim());
 
 /**
- * 화면이 풀리고 화면 구성이 기준선이고(`screen` 일 때 — 앱이 없는 단계는 둘과 무관하다) 1분 load average 가 코어 수 이하가 될 때까지 기다린다. 기다린 초와
- * 시작할 때의 load.
+ * 화면이 풀리고 화면 구성이 기준선이고(`screen` 일 때 — 앱이 없는 단계는 둘과 무관하다) 1분 load average 가 `limit` 이하가 될 때까지
+ * 기다린다. 기다린 초와 시작할 때의 load.
  */
-async function waitForStart(label, screen = true) {
-  const limit = cores();
+async function waitForStart(label, limit, screen = true) {
   const started = Date.now();
   let lockedSecs = 0;
   let displaySecs = 0;
+  let loadSecs = 0;
   let shown;
   for (;;) {
     if (screen && locked()) {
@@ -353,14 +353,16 @@ async function waitForStart(label, screen = true) {
     }
     const now = load();
     if (now[0] > limit) {
-      console.error(`perf-m4: ${label}: 1-minute load ${now[0]} > ${limit} cores — waiting`);
+      console.error(`perf-m4: ${label}: 1-minute load ${now[0]} > ${limit} — waiting`);
       await sleep(15_000);
+      loadSecs += 15;
       continue;
     }
     return {
       waitedSecs: Math.round((Date.now() - started) / 1000),
       lockedSecs,
       displaySecs,
+      loadSecs,
       ...(screen ? { displays: shown } : {}),
       loadAtStart: now,
     };
@@ -499,7 +501,7 @@ export function alternateOut(step, side, r, suffix, date, stamp) {
  * `displaysKept: false` 로 적고 경고한다(그 단계는 판정하지 않는다). 0 · 3 밖의 종료는 던진다.
  */
 async function pwPerf(step, args, out, conditions, save, extra = {}) {
-  const waited = await waitForStart(step.kind);
+  const waited = await waitForStart(step.kind, conditions.maxLoad);
   const spawn = stepSpawn(step, args, out);
   console.log(`perf-m4: cargo ${spawn.args.join(" ")}`);
   const record = {
@@ -589,6 +591,7 @@ async function main(argv) {
   const only = at >= 0 ? (argv[at + 1] ?? "").split(",").filter(Boolean) : undefined;
   const raAt = argv.indexOf("--ra");
   const raGiven = raAt >= 0 ? argv[raAt + 1] : undefined;
+  const maxLoadGiven = maxLoadArg(argv);
   measurements({ short, only, ra: raGiven });
   if (process.platform !== "darwin" && !dry) {
     console.error(`perf-m4: macOS only; this is ${process.platform}`);
@@ -619,6 +622,7 @@ async function main(argv) {
     commit: must("git", ["rev-parse", "HEAD"]).trim(),
     dirty: must("git", ["status", "--porcelain"]).trim() !== "",
     cores: cores(),
+    maxLoad: maxLoadGiven ?? cores(),
     os: `${must("sw_vers", ["-productVersion"]).trim()} (${must("sw_vers", ["-buildVersion"]).trim()})`,
     displays: displays(),
     steps: [],
@@ -645,7 +649,7 @@ async function main(argv) {
     for (const step of measurements({ short, only, ra: ready.ra })) {
       const out = `target/perf/m4-${step.kind}${suffix}-${date}-${stamp}`;
       if (step.kind === "rust-index") {
-        const waited = await waitForStart(step.kind, false);
+        const waited = await waitForStart(step.kind, conditions.maxLoad, false);
         const record = { kind: step.kind, ...waited, startedAt: new Date().toISOString() };
         conditions.steps.push(record);
         save();

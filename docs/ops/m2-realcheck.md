@@ -36,7 +36,7 @@ mise run perf-git
 
 ### M2-22 한 번에 — `mise run perf-m2`
 
-위 `perf-git` 와 `perf --project target/perf-git/graph` 를 차례로 돌리고 결과를 보고서 폴더로 복사한다(앱을 띄우기 직전마다 화면 잠금을 보고 잠겼으면 그 단계를 시작하지 않는다, OS 키 입력 없음).
+위 `perf-git` 와 `perf --project target/perf-git/graph` 를 차례로 돌리고 결과를 보고서 폴더로 복사한다(단계 앞에서 load 를 볼 때마다 — 아래 기다림 도중에도 — 화면 잠금을 보고 잠겼으면 그 단계를 시작하지 않는다, OS 키 입력 없음). 단계 앞에서 1분 load average 가 `--max-load`(기본은 코어 수)를 넘으면 내려갈 때까지 기다린다 — M5 이후 기준선과 견줄 때는 `mise run perf-m2 -- --max-load 4.5`(`CONTRIBUTING.md` 「성능 기준선」 의 「1분 load」).
 
 | 단계 | 명령 | 걸리는 시간 | 앱이 앞으로 뜨는 횟수 |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ mise run perf-git
 | 2. 전체 | `mise run perf-m2` | 번들 빌드 + `perf-git` 약 30분 + `perf --project` 3분쯤 → **35~45분** | 12 + 6 = **18번** |
 
 - 1 이 끝까지 돌고(**종료 코드 0** — 3 은 유효한 회가 적다는 뜻이라 통과가 아니다, 요약에 실패 회 없음) 2 로 간다. 1 은 특히 5~8 단계(거터 · 타이핑 · 커밋 목록 · git add)가 실기에서 처음 도는지 보는 용도다.
-- 결과: 각 단계의 `target/perf/m2-git[-short]-<날짜>-<시각>/` · `m2-graph-project[-short]-<날짜>-<시각>/` 에 `result.json` · `summary.md` 가 남고, 스크립트가 `docs/superpowers/reports/<날짜>-m2-perf-git[-short]-<시각>.json|.summary.md` 와 `…-graph-project[-short]-<시각>.json|.summary.md` 로 복사한다 — 시각(HHMMSS)이 붙어 같은 날 다시 돌려도 앞 결과를 덮지 않는다(같은 이름이 있으면 복사를 거부하고 1 로 끝난다). 종료 코드: 0 — 둘 다 0. **3 — 어느 단계든 유효한 회가 적었다**(결과는 복사하고 알린다, 스크립트도 3 으로 끝난다). 그 밖 — 실패한 단계 이름과 그 코드로 멈춘다(뒤 단계는 돌지 않는다).
+- 결과: 각 단계의 `target/perf/m2-git[-short]-<날짜>-<시각>/` · `m2-graph-project[-short]-<날짜>-<시각>/` 에 `result.json` · `summary.md` 가 남고, 스크립트가 `docs/superpowers/reports/<날짜>-m2-perf-git[-short]-<시각>.json|.summary.md` 와 `…-graph-project[-short]-<시각>.json|.summary.md` 로, 조건(커밋 · 단계별 load · CPU 를 많이 쓰는 프로세스 · 입력 유휴 · 화면)을 `…-m2-perf-conditions[-short]-<시각>.json` 으로 끝에 한 번(실패해도 끝난 단계까지) 복사한다 — 시각(HHMMSS)이 붙어 같은 날 다시 돌려도 앞 결과를 덮지 않는다(같은 이름이 있으면 복사를 거부하고 1 로 끝난다). 종료 코드: 0 — 둘 다 0. **3 — 어느 단계든 유효한 회가 적었다**(결과는 복사하고 알린다, 스크립트도 3 으로 끝난다). 그 밖 — 실패한 단계 이름과 그 코드로 멈춘다(뒤 단계는 돌지 않는다).
 - 보고서에 옮기는 법: `docs/superpowers/reports/2026-10-30-m2-perf-report.md` §3 의 「실기 대기」 칸을 복사된 `summary.md` 의 중앙값으로 채우고 증가분(M1 기준선 대비)을 계산한다. 목표를 넘은 항목은 §6 에 대응 행을 더한다. 복사된 json · summary 는 보고서와 함께 커밋한다.
 - 이름으로 앱을 끄지 않는다 — 하네스가 pid 로 끈다. 끝나면 `pgrep -fl 'bundle/macos/Pitwall.app'` 가 비어야 한다.
 

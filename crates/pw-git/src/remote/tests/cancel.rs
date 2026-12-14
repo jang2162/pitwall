@@ -176,7 +176,7 @@ async fn a_push_stopped_as_its_pack_starts_says_the_outcome_is_unknown() {
     .await;
     connection.sink.send(cancel_request());
     let answer = answer(&mut connection).await;
-    fs::write(&release, "").unwrap();
+    release_and_until_the_hook_ends(&hook_pid, &release).await;
     let error = &answer["error"];
     assert_ne!(error["code"], json!(pw_rpc::code::CANCELLED), "{answer}");
     assert_eq!(
@@ -201,7 +201,8 @@ async fn the_caller_cancelling_git_push_before_it_sends_ends_git_but_a_closed_co
 }
 
 /// 원격의 `pre-receive` 훅이 팩을 다 받은 뒤 멈춰 있는 push — 가짜 `ssh` 가 진짜 `git receive-pack` 을 bare 저장소에 돌린다. 훅은
-/// 자기 pid 를 적고 `release` 파일이 생길 때까지 기다린 뒤 `accept` 면 받고 아니면 거절한다. 돌려주는 것은 (훅의 pid 파일, release 파일, bare 저장소).
+/// 자기 pid 를 적고 `release` 파일이 생길 때까지(또는 시험 폴더가 지워질 때까지) 기다린 뒤 `accept` 면 받고 아니면 거절한다.
+/// 돌려주는 것은 (훅의 pid 파일, release 파일, bare 저장소).
 fn remote_that_holds_after_the_pack(f: &WriteFixture, accept: bool) -> (PathBuf, PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     let executable = |path: &Path, body: String| {
@@ -218,8 +219,12 @@ fn remote_that_holds_after_the_pack(f: &WriteFixture, accept: bool) -> (PathBuf,
     executable(
         &bare.join("hooks/pre-receive"),
         format!(
-            "#!/bin/sh\ncat >/dev/null\necho $$ > '{}'\nwhile [ ! -f '{}' ]; do sleep 0.05; done\nexit {}\n",
+            // 시험 폴더가 지워지면 훅도 끝난다 — 훅은 push 의 프로세스 그룹 밖(아래 가짜 ssh)에서 돌아 시험이 끝나도 남으므로,
+            // `release` 를 보기 전에 폴더가 지워지면 영영 기다리는 고아가 된다(실패한 시험도 그렇다). 시험 프로세스가 죽으면
+            // (SIGKILL · nextest 시한) 폴더도 남으므로 1200 번(0.05 초씩, 60 초 넘게) 본 뒤에는 거절하고 끝난다.
+            "#!/bin/sh\ncat >/dev/null\necho $$ > '{}'\nn=0\nwhile [ -d '{}' ] && [ ! -f '{}' ]; do\n  n=$((n + 1)); [ $n -gt 1200 ] && exit 1\n  sleep 0.05\ndone\nexit {}\n",
             hook_pid.display(),
+            base.display(),
             release.display(),
             if accept { 0 } else { 1 }
         ),
@@ -245,6 +250,18 @@ fn remote_that_holds_after_the_pack(f: &WriteFixture, accept: bool) -> (PathBuf,
     f.repo
         .git(&["config", "branch.main.merge", "refs/heads/main"]);
     (hook_pid, release, bare)
+}
+
+/// push 를 이미 끊은 뒤 훅을 풀고 훅이 끝날 때까지 기다린다 — push 의 답이 훅을 기다리지 않으므로, 기다리지 않고 끝내면 시험 폴더가
+/// 훅의 다음 확인보다 먼저 지워질 수 있다(훅은 폴더가 지워진 것으로도 끝나지만 그 판정에 기대지 않는다).
+async fn release_and_until_the_hook_ends(hook_pid: &Path, release: &Path) {
+    let hook: i32 = fs::read_to_string(hook_pid)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    fs::write(release, "").unwrap();
+    until("the remote hook ends", || !alive(hook)).await;
 }
 
 /// push 를 보내 원격 훅이 팩을 받고 멈추자마자(진행 문구 「보내는 중」 을 기다리지 않고) 취소한다. 판정이 폴링 값에 기대지 않는
@@ -398,7 +415,7 @@ async fn reading_an_unresponsive_remote_after_a_cancel_gives_up_within_its_limit
     .await;
     connection.sink.send(cancel_request());
     let answer = answer(&mut connection).await;
-    fs::write(&release, "").unwrap();
+    release_and_until_the_hook_ends(&hook_pid, &release).await;
     let error = &answer["error"];
     assert_eq!(
         error["code"],

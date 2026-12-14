@@ -56,7 +56,7 @@ description = "TS 테스트(Vitest)와 scripts/*.mjs 의 판정 시험 — Rust 
 depends = ["install-deps"]
 run = [
   "pnpm -r --if-present run test",
-  # 실기 측정 스크립트(scripts/perf-m2.mjs)의 종료 코드 · 복사 이름 · 덮어쓰기 · 잠금 확인 — 가짜 mise 로 앱 없이 돈다.
+  # 실기 측정 스크립트(scripts/perf-m2.mjs)의 종료 코드 · 복사 이름 · 덮어쓰기 · 잠금 확인 · 조건 파일 · load 대기 — 가짜 mise 로 앱 없이 돈다.
   "node --test scripts/perf-m2.test.mjs",
   # M3-21 실기 측정 스크립트(scripts/perf-m3.mjs)의 번들 판정(가짜 코드가 출시 번들에 없는가) · 단계 · 픽스처 — 도커 · 앱 없이 돈다.
   "node --test scripts/perf-m3.test.mjs",

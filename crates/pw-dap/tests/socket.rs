@@ -72,6 +72,96 @@ async fn a_socket_adapter_talks_through_a_private_folder() {
     );
 }
 
+/// 뿌리 세션이 끝나면 나무(`DebugSession`)를 아직 쥐고 있어도 소켓 폴더가 없다 — 끊었을 때도, 어댑터가 스스로 끝났을 때도. 앱은
+/// 끝난 세션의 값을 늦게 버릴 수 있고, 앱이 끝날 때는 Drop 이 돌지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_socket_folder_goes_when_the_root_session_ends() {
+    for exits in [false, true] {
+        let p = project();
+        let scenario = if exits {
+            Scenario::default().on("threads", vec![Action::Exit { code: 0 }])
+        } else {
+            Scenario::default()
+        };
+        let mut s = start(&p, scenario, socket(), launch(json!({}))).await;
+        let folder = socket_of(&p).parent().unwrap().to_path_buf();
+        assert!(folder.exists(), "{}", folder.display());
+        let root = s.debug.root().clone();
+        if exits {
+            let _ = root.request::<protocol::Threads>(&protocol::Empty {}).await;
+            let ended = next_event(&mut s.events, SOON, |e| match e.kind {
+                SessionEventKind::Ended(ended) => Some(ended),
+                _ => None,
+            })
+            .await;
+            assert!(ended.is_some(), "the session did not end");
+        } else {
+            root.disconnect(None).await;
+        }
+        assert!(root.ended().is_some());
+        assert!(
+            !folder.exists(),
+            "exits={exits}: the socket folder outlived its session: {}",
+            folder.display()
+        );
+        drop(s.debug);
+    }
+}
+
+/// 자식 세션만 끝나면 소켓 폴더는 남는다 — 뿌리와 어댑터는 살아 있고, 그 뒤의 자식도 같은 소켓으로 붙는다(js-debug 는 자식을 열고
+/// 닫기를 되풀이한다). 뿌리가 끝나야 지운다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_child_session_ending_keeps_the_socket_folder_for_the_next_child() {
+    let p = project();
+    let child_launch = || Action::Request {
+        command: "startDebugging".into(),
+        arguments: json!({ "request": "launch", "configuration": { "__child": true } }),
+        unless_arg: Some("__child".into()),
+    };
+    // 뿌리의 `launch` 에 첫 자식, 뿌리의 `threads` 에 둘째 자식.
+    let scenario = Scenario::default()
+        .on("launch", vec![child_launch()])
+        .on("threads", vec![child_launch()]);
+    let mut s = start(&p, scenario, socket(), launch(json!({}))).await;
+    let folder = socket_of(&p).parent().unwrap().to_path_buf();
+    let root = s.debug.root().clone();
+    let child_started = |e: pw_dap::SessionEvent| match e.kind {
+        SessionEventKind::ChildStarted { child } => Some(child),
+        _ => None,
+    };
+    let first = next_event(&mut s.events, SOON, child_started)
+        .await
+        .expect("no first child session");
+    let ended = s.debug.session(first).unwrap().disconnect(None).await;
+    assert_eq!(ended.reason, pw_dap::EndReason::Stopped);
+    assert!(root.ended().is_none(), "the root ended with its child");
+    assert!(
+        folder.exists(),
+        "a child's end removed the socket folder: {}",
+        folder.display()
+    );
+    let threads = root.request::<protocol::Threads>(&protocol::Empty {}).await;
+    assert!(threads.is_ok(), "{threads:?}");
+    let second = next_event(&mut s.events, SOON, child_started)
+        .await
+        .expect("no second child session");
+    assert_ne!(first, second);
+    let child = s.debug.session(second).unwrap();
+    assert!(child.ended().is_none(), "{:?}", child.ended());
+    assert!(
+        eventually(SOON, || {
+            p.records()
+                .iter()
+                .any(|r| r["conn"] == 2 && r["msg"]["arguments"]["__child"] == true)
+        })
+        .await,
+        "the second child did not reach the adapter"
+    );
+    s.debug.disconnect(None).await;
+    assert!(!folder.exists(), "{}", folder.display());
+    drop(s.debug);
+}
+
 /// 경합: 어댑터가 아닌 프로세스(다른 프로세스 그룹)가 그 소켓을 먼저 받으면 붙지 않는다 — 시작이 실패하고 어댑터를 끝낸다. 그
 /// 프로세스에는 아무 요청도 가지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

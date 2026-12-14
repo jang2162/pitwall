@@ -13,6 +13,7 @@ import {
   contains,
   defaultFeatureProblem,
   measurements,
+  maxLoadArg,
   parseLoad,
   pgSeed,
   redisSeed,
@@ -22,6 +23,18 @@ import {
 test("the load average is read from sysctl", () => {
   assert.deepEqual(parseLoad("{ 2.75 3.69 2.33 }\n"), [2.75, 3.69, 2.33]);
   assert.throws(() => parseLoad("nope"), /cannot read the load average/);
+});
+
+test("--max-load is a positive number or absent (perf-m2 · perf-m3 · perf-m4)", () => {
+  assert.equal(maxLoadArg(["--short"]), undefined);
+  assert.equal(maxLoadArg(["--short", "--max-load", "4.5"]), 4.5);
+  for (const bad of [
+    ["--max-load"],
+    ["--max-load", "0"],
+    ["--max-load", "-1"],
+    ["--max-load", "x"],
+  ])
+    assert.throws(() => maxLoadArg(bad), /--max-load needs a positive number/, bad.join(" "));
 });
 
 test("the default bundle must not carry the fake driver and the fake one must", () => {
