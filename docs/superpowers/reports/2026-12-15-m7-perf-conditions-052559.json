@@ -1,0 +1,135 @@
+{
+  "started": "2026-12-14T20:25:59.154Z",
+  "commit": "19fe9b63734ceb881ee9967d393b3c6d54fb0db4",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "anyDisplays": true,
+  "target": "jang2162@mac-mini.vpn.develma.com:22",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "stream-fixture",
+      "startedAt": "2026-12-14T20:25:59.761Z",
+      "loadAtStart": "{ 1.60 2.06 2.39 }",
+      "endedAt": "2026-12-14T20:26:16.984Z",
+      "loadAtEnd": "{ 2.31 2.20 2.43 }"
+    },
+    {
+      "kind": "remote-fuzzy",
+      "startedAt": "2026-12-14T20:26:16.991Z",
+      "loadAtStart": [
+        2.31,
+        2.2,
+        2.43
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Dell AW3821DW",
+          "resolution": "3840 x 1600 @ 144.00Hz",
+          "pixels": "3840 x 1600",
+          "main": true,
+          "internal": false
+        },
+        {
+          "name": "LG HDR QHD",
+          "resolution": "1440 x 2560 @ 144.00Hz",
+          "pixels": "1440 x 2560",
+          "main": false,
+          "internal": false
+        },
+        {
+          "name": "DP",
+          "resolution": "2560 x 1440 @ 100.00Hz",
+          "pixels": "2560 x 1440",
+          "main": false,
+          "internal": false
+        }
+      ],
+      "anyDisplays": true,
+      "busyAtStart": [],
+      "hidIdleAtStart": 646,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-fuzzy",
+        "--project",
+        "target/perf-m7-files",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/files",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-remote-fuzzy-2026-12-15-052559"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-14T20:26:48.217Z",
+      "loadAtEnd": "{ 2.27 2.21 2.43 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteRelayAtStart": {
+    "pids": [],
+    "installExisted": false
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall",
+      "pitwall-perf-m7"
+    ],
+    "killed": [],
+    "spared": [],
+    "fixtureKiB": 109488,
+    "left": [],
+    "relayProcesses": [],
+    "killedFirst": [
+      7262
+    ],
+    "installExistedAtStart": false,
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-12-14T20:26:53.208Z"
+}
