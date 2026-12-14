@@ -220,8 +220,9 @@ fn remote_that_holds_after_the_pack(f: &WriteFixture, accept: bool) -> (PathBuf,
         &bare.join("hooks/pre-receive"),
         format!(
             // 시험 폴더가 지워지면 훅도 끝난다 — 훅은 push 의 프로세스 그룹 밖(아래 가짜 ssh)에서 돌아 시험이 끝나도 남으므로,
-            // `release` 를 보기 전에 폴더가 지워지면 영영 기다리는 고아가 된다(실패한 시험도 그렇다).
-            "#!/bin/sh\ncat >/dev/null\necho $$ > '{}'\nwhile [ -d '{}' ] && [ ! -f '{}' ]; do sleep 0.05; done\nexit {}\n",
+            // `release` 를 보기 전에 폴더가 지워지면 영영 기다리는 고아가 된다(실패한 시험도 그렇다). 시험 프로세스가 죽으면
+            // (SIGKILL · nextest 시한) 폴더도 남으므로 1200 번(0.05 초씩, 60 초 넘게) 본 뒤에는 거절하고 끝난다.
+            "#!/bin/sh\ncat >/dev/null\necho $$ > '{}'\nn=0\nwhile [ -d '{}' ] && [ ! -f '{}' ]; do\n  n=$((n + 1)); [ $n -gt 1200 ] && exit 1\n  sleep 0.05\ndone\nexit {}\n",
             hook_pid.display(),
             base.display(),
             release.display(),
