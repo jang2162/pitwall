@@ -232,18 +232,31 @@ async function fuzzy(env: ScenarioEnv, remote: boolean) {
   const { doc } = env;
   const wait = remote ? REMOTE_WAIT_MS : 60_000;
   if (doc.activeElement instanceof HTMLElement) doc.activeElement.blur();
-  doc.body.dispatchEvent(
-    new KeyboardEvent("keydown", {
-      code: "KeyO",
-      key: "O",
-      metaKey: true,
-      shiftKey: true,
-      bubbles: true,
-      cancelable: true,
-    }),
-  );
-  await until(env, "the go-to-file popup", () => input(doc), 10_000).catch((e: unknown) => {
-    throw new Error(`${e instanceof Error ? e.message : String(e)} (${popupBlockers(doc)})`);
+  // 키맵이 받았으면(preventDefault) 참 — 팝업이 열리지 않을 때 키가 버려졌는지 받아 놓고 못 연 것인지를 가른다(V1 재측정 §7).
+  const goToFile = () =>
+    !doc.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        code: "KeyO",
+        key: "O",
+        metaKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  const atKey = popupBlockers(doc);
+  const handled = goToFile();
+  await until(env, "the go-to-file popup", () => input(doc), 10_000).catch(async (e: unknown) => {
+    const atTimeout = popupBlockers(doc);
+    const again = goToFile();
+    const opened = await until(env, "the go-to-file popup", () => input(doc), 5_000).then(
+      () => true,
+      () => false,
+    );
+    // 두 번째 키로 열려도 이 회는 실패로 남긴다 — 진단만 싣는다.
+    throw new Error(
+      `${e instanceof Error ? e.message : String(e)} (at the key: ${atKey}, key handled ${handled}; at the timeout: ${atTimeout}; a second key handled ${again}, popup ${opened ? "opened" : "did not open"})`,
+    );
   });
   const runs: { query: string; commitMs: number; frameMs: number }[] = [];
   for (const query of FUZZY_QUERIES) {
