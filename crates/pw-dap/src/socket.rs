@@ -70,8 +70,11 @@ impl SocketPath {
             path: dir.join("dap.sock"),
             dir,
         };
-        // 적지 못하면 버려지며 폴더를 지운다(`?` 가 `socket` 을 버린다).
-        std::fs::write(socket.dir.join(OWNER_FILE), std::process::id().to_string())?;
+        // 임시 이름에 다 쓴 뒤 바꿔 단다 — [`sweep_stale`] 가 쓰는 도중의 파일(비었거나 숫자가 덜 적힌)을 읽지 않는다. 적지 못하면
+        // 버려지며 폴더를 지운다(`?` 가 `socket` 을 버린다).
+        let writing = socket.dir.join(OWNER_WRITING);
+        std::fs::write(&writing, std::process::id().to_string())?;
+        std::fs::rename(&writing, socket.dir.join(OWNER_FILE))?;
         Ok(socket)
     }
 
@@ -94,6 +97,9 @@ const PREFIX: &str = "pw-dap-";
 /// 소켓 폴더 안에 만든 프로세스의 pid 를 적는 파일.
 #[cfg(unix)]
 pub(crate) const OWNER_FILE: &str = "owner.pid";
+/// [`OWNER_FILE`] 을 다 쓰기 전의 이름.
+#[cfg(unix)]
+const OWNER_WRITING: &str = "owner.pid.writing";
 
 /// `base` 바로 아래의 소켓 폴더 중 만든 프로세스가 없는 것을 지운다. 지우는 것은 이 사용자의 진짜 폴더(링크가 아닌)이고
 /// [`OWNER_FILE`] 의 pid 가 없는 것(`kill(pid, 0)` 이 `ESRCH`)뿐이다 — pid 파일이 없으면(만드는 중 · 옛 판의 폴더) · 읽지 못하면
@@ -298,6 +304,7 @@ mod tests {
             std::fs::read_to_string(folder.join(OWNER_FILE)).unwrap(),
             std::process::id().to_string()
         );
+        assert!(!folder.join(OWNER_WRITING).exists());
         drop(fresh);
         assert!(!folder.exists());
     }
@@ -321,6 +328,10 @@ mod tests {
         child.wait().unwrap();
         let gone = folder("pw-dap-gone", Some(dead.to_string()));
         let live = folder("pw-dap-live", Some(std::process::id().to_string()));
+        // 다른 사용자의 살아 있는 프로세스: pid 1(launchd · init)은 root 의 것이라 root 가 아니면 `kill(1, 0)` 이 `EPERM` 이다 — 없는
+        // 것(`ESRCH`)이 아니므로 둔다. root 로 돌면 `kill` 이 성공해 역시 둔다. 폴더 주인의 uid 검사는 이 시험이 지키지 못한다 — 다른
+        // 사용자의 폴더는 root 없이 만들 수 없다.
+        let root = folder("pw-dap-root", Some("1".to_owned()));
         let unowned = folder("pw-dap-unowned", None);
         let other = folder("other-gone", Some(dead.to_string()));
         let target = folder("target", Some(dead.to_string()));
@@ -328,7 +339,7 @@ mod tests {
         std::os::unix::fs::symlink(&target, &link).unwrap();
         sweep_stale(base.path());
         assert!(!gone.exists(), "a folder its process left behind stays");
-        for kept in [&live, &unowned, &other, &target] {
+        for kept in [&live, &root, &unowned, &other, &target] {
             assert!(kept.join("dap.sock").exists(), "{}", kept.display());
         }
         assert!(

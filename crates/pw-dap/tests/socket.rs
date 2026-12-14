@@ -108,6 +108,60 @@ async fn the_socket_folder_goes_when_the_root_session_ends() {
     }
 }
 
+/// 자식 세션만 끝나면 소켓 폴더는 남는다 — 뿌리와 어댑터는 살아 있고, 그 뒤의 자식도 같은 소켓으로 붙는다(js-debug 는 자식을 열고
+/// 닫기를 되풀이한다). 뿌리가 끝나야 지운다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_child_session_ending_keeps_the_socket_folder_for_the_next_child() {
+    let p = project();
+    let child_launch = || Action::Request {
+        command: "startDebugging".into(),
+        arguments: json!({ "request": "launch", "configuration": { "__child": true } }),
+        unless_arg: Some("__child".into()),
+    };
+    // 뿌리의 `launch` 에 첫 자식, 뿌리의 `threads` 에 둘째 자식.
+    let scenario = Scenario::default()
+        .on("launch", vec![child_launch()])
+        .on("threads", vec![child_launch()]);
+    let mut s = start(&p, scenario, socket(), launch(json!({}))).await;
+    let folder = socket_of(&p).parent().unwrap().to_path_buf();
+    let root = s.debug.root().clone();
+    let child_started = |e: pw_dap::SessionEvent| match e.kind {
+        SessionEventKind::ChildStarted { child } => Some(child),
+        _ => None,
+    };
+    let first = next_event(&mut s.events, SOON, child_started)
+        .await
+        .expect("no first child session");
+    let ended = s.debug.session(first).unwrap().disconnect(None).await;
+    assert_eq!(ended.reason, pw_dap::EndReason::Stopped);
+    assert!(root.ended().is_none(), "the root ended with its child");
+    assert!(
+        folder.exists(),
+        "a child's end removed the socket folder: {}",
+        folder.display()
+    );
+    let threads = root.request::<protocol::Threads>(&protocol::Empty {}).await;
+    assert!(threads.is_ok(), "{threads:?}");
+    let second = next_event(&mut s.events, SOON, child_started)
+        .await
+        .expect("no second child session");
+    assert_ne!(first, second);
+    let child = s.debug.session(second).unwrap();
+    assert!(child.ended().is_none(), "{:?}", child.ended());
+    assert!(
+        eventually(SOON, || {
+            p.records()
+                .iter()
+                .any(|r| r["conn"] == 2 && r["msg"]["arguments"]["__child"] == true)
+        })
+        .await,
+        "the second child did not reach the adapter"
+    );
+    s.debug.disconnect(None).await;
+    assert!(!folder.exists(), "{}", folder.display());
+    drop(s.debug);
+}
+
 /// 경합: 어댑터가 아닌 프로세스(다른 프로세스 그룹)가 그 소켓을 먼저 받으면 붙지 않는다 — 시작이 실패하고 어댑터를 끝낸다. 그
 /// 프로세스에는 아무 요청도 가지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
