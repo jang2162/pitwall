@@ -223,6 +223,19 @@ test("a lock that appears between the steps stops the second step", () => {
   assert.equal(copied(t).length, 3, "the finished git step and the conditions were copied");
 });
 
+test("a lock that appears while waiting for the load stops before the step starts", () => {
+  const t = setup();
+  // 첫 잠금 확인(기다리기 전)은 풀림, load 를 다시 보기 전의 둘째 확인부터 잠김.
+  const r = run(t, { PERF_M2_IOREG: t.flip, FAKE_LOADS: "6,4" }, ["--max-load", "4.5"]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /git: 1-minute load 6 > 4\.5 — waiting/);
+  assert.match(r.stderr, /not starting git/);
+  assert.equal(readdirSync(t.dir).includes("log"), false, "no step was started");
+  const c = conditionsOf(t);
+  assert.match(c.error, /screen is locked/);
+  assert.deepEqual(c.steps, []);
+});
+
 test("refuses to start on a non-darwin platform and says so", () => {
   const t = setup();
   const env = { ...process.env, PERF_M2_PLATFORM: "win32", PERF_M2_MISE: t.mise, FAKE_LOG: t.log };

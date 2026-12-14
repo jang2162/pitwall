@@ -8,8 +8,8 @@
 // .summary.md` 로 복사하고(커밋은 사람이), 조건(커밋 · OS · 단계별 load average · CPU 를 많이 쓰는 프로세스 · 입력 유휴 · 화면)을
 // `…-m2-perf-conditions[-short]-<시각>.json` 에 남긴다. 측정 도중에는 `target/perf/` 에만 쓴다 — 추적되는 경로에 쓰면 다음 단계의
 // `commit.dirty` 가 true 가 된다(`reportCopies`). 측정 방법은 CONTRIBUTING.md 「성능 기준선」, 절차는 docs/ops/m2-realcheck.md.
-// 단계를 시작하기 직전마다 화면 잠금을 보고(잠겨 있으면 그 단계를 시작하지 않고 멈춘다 — OS 키 입력은 보내지 않는다), 1분 load
-// average 가 `--max-load`(기본은 코어 수)를 넘으면 내려갈 때까지 기다린다(기다린 시간을 조건 파일에 적는다).
+// 단계를 시작하기 전에 1분 load average 가 `--max-load`(기본은 코어 수)를 넘으면 내려갈 때까지 기다리고(기다린 시간을 조건 파일에
+// 적는다), load 를 볼 때마다 화면 잠금을 본다(잠겨 있으면 그 단계를 시작하지 않고 멈춘다 — OS 키 입력은 보내지 않는다).
 // 같은 날 다시 돌려도 앞 결과를 덮지 않는다: 출력 폴더와 복사본 이름에 시작 시각이 붙는다(같은 이름이 있으면 그 복사를 거부하고 1).
 // 종료 코드: 0 — 두 단계 모두 0. 3 — 결과는 복사했지만 어느 단계든 유효한 회가 적었다(pw-perf 의 3). 그 밖 — 그 단계의 코드
 // 그대로(신호로 끝났으면 1)이고 뒤 단계는 돌지 않는다. 시험(scripts/perf-m2.test.mjs)을 위해 환경 변수로 하위 명령을 바꾼다:
@@ -134,15 +134,26 @@ const locked = () => {
   return /CGSSessionScreenIsLocked<\/key>\s*<true\/>/.test(r.stdout ?? "");
 };
 
-/** 1분 load average 가 `maxLoad` 이하가 될 때까지 기다린다. 기다린 초와 시작할 때의 조건. */
+/**
+ * 1분 load average 가 `maxLoad` 이하가 될 때까지 기다린다. 기다린 초와 시작할 때의 조건. load 를 볼 때마다 먼저 화면 잠금을 본다 —
+ * 기다리는 동안(몇 분일 수 있다) 잠기면 그 단계를 시작하지 않고 던진다(perf-m5 는 기다리지만 perf-m2 는 멈춘다).
+ */
 async function waitForStart(label, maxLoad) {
   const started = Date.now();
+  const unlocked = () => {
+    if (locked())
+      throw new Error(
+        `the screen is locked — not starting ${label}; unlock it and leave the device alone`,
+      );
+  };
   let loadSecs = 0;
+  unlocked();
   let current = load();
   while (current[0] > maxLoad) {
     console.error(`perf-m2: ${label}: 1-minute load ${current[0]} > ${maxLoad} — waiting`);
     await sleep(pollMs);
     loadSecs += pollMs / 1000;
+    unlocked();
     current = load();
   }
   return {
@@ -178,10 +189,6 @@ try {
   });
   save();
   for (const step of steps) {
-    if (locked())
-      throw new Error(
-        `the screen is locked — not starting ${step.kind}; unlock it and leave the device alone`,
-      );
     const waited = await waitForStart(step.kind, maxLoad);
     console.log(`perf-m2: ${step.kind}: ${mise} ${step.args.join(" ")}`);
     const record = {
