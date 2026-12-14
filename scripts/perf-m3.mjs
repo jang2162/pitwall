@@ -1,6 +1,6 @@
 // M3-21 실기 측정을 한 번에 돌리고 결과를 보고서 폴더로 옮긴다(앱을 앞으로 띄우므로 사람이 기기를 비웠을 때만).
 //
-//   node scripts/perf-m3.mjs [--short] [--only <종류>,…] [--dry-run] [--keep-db]     (`mise run perf-m3 -- --short`)
+//   node scripts/perf-m3.mjs [--short] [--only <종류>,…] [--dry-run] [--keep-db] [--max-load <1분 load>]     (`mise run perf-m3 -- --short`)
 //   node scripts/perf-m3.mjs check-default    — 데스크톱 크레이트의 기본 feature 가 가짜 드라이버를 켜지 않는지(`mise run lint`)
 //
 // 차례(정본은 docs/ops/m3-realcheck.md, 측정 방법은 CONTRIBUTING.md 「성능 기준선」 의 「DB 시나리오」):
@@ -20,7 +20,8 @@
 //
 // `--only empty-default,db-fake` 처럼 측정 단계를 고른다(번들 둘은 늘 만들고 견준다 — 실패한 단계만 다시 잴 때).
 // `--short` 는 측정 단계마다 `--runs 1 --warmup 0`(끝까지 도는지만 본다 — 파일 이름에 `-short`). 단계를 시작하기 직전마다 화면
-// 잠금을 보고(잠겨 있으면 멈춘다), 1분 load average 가 코어 수를 넘으면 내려갈 때까지 기다린다(기다린 시간을 조건 파일에 적는다).
+// 잠금을 보고(잠겨 있으면 멈춘다), 1분 load average 가 `--max-load`(기본은 코어 수)를 넘으면 내려갈 때까지 기다린다(기다린 시간을
+// 조건 파일에 적는다).
 // OS 키 입력은 보내지 않는다 — 앱 안 시나리오의 키는 웹뷰 안에서 만든 이벤트다.
 // 종료 코드: 0 — 모든 단계가 0. 3 — 결과는 복사했지만 어느 단계든 유효한 회가 적었다(pw-perf 의 3). 그 밖 — 실패한 단계의 코드
 // 그대로이고 뒤 단계는 돌지 않는다. macOS 전용이다.
@@ -54,6 +55,15 @@ const BUNDLES = {
   default: "target/release/perf-m3/default/Pitwall.app",
   fake: "target/release/perf-m3/fake/Pitwall.app",
 };
+
+/** `--max-load <1분 load>` 의 값(없으면 `undefined` — 코어 수를 쓴다). 양수가 아니면 던진다(perf-m2 · perf-m3 · perf-m4). */
+export function maxLoadArg(argv) {
+  const at = argv.indexOf("--max-load");
+  if (at < 0) return undefined;
+  const value = Number(argv[at + 1]);
+  if (!(value > 0)) throw new Error("--max-load needs a positive number");
+  return value;
+}
 
 /** `sysctl -n vm.loadavg` 의 `{ 1.2 3.4 5.6 }` 를 읽는다. */
 export function parseLoad(text) {
@@ -272,13 +282,12 @@ function load() {
 
 const cores = () => Number(must("sysctl", ["-n", "hw.ncpu"]).trim());
 
-/** 1분 load average 가 코어 수 이하가 될 때까지 기다린다. 기다린 초와 시작할 때의 load 를 돌려준다. */
-async function waitForQuiet(label) {
-  const limit = cores();
+/** 1분 load average 가 `limit` 이하가 될 때까지 기다린다. 기다린 초와 시작할 때의 load 를 돌려준다. */
+async function waitForQuiet(label, limit) {
   const started = Date.now();
   let now = load();
   while (now[0] > limit) {
-    console.error(`perf-m3: ${label}: 1-minute load ${now[0]} > ${limit} cores — waiting`);
+    console.error(`perf-m3: ${label}: 1-minute load ${now[0]} > ${limit} — waiting`);
     await sleep(15_000);
     now = load();
   }
@@ -417,6 +426,7 @@ async function main(argv) {
   const keepDb = argv.includes("--keep-db");
   const at = argv.indexOf("--only");
   const only = at >= 0 ? (argv[at + 1] ?? "").split(",").filter(Boolean) : undefined;
+  const maxLoadGiven = maxLoadArg(argv);
   measurements({ pg: "", redis: "", short, only });
   if (process.platform !== "darwin" && !dry) {
     console.error(`perf-m3: macOS only; this is ${process.platform}`);
@@ -442,6 +452,7 @@ async function main(argv) {
     commit: must("git", ["rev-parse", "HEAD"]).trim(),
     dirty: must("git", ["status", "--porcelain"]).trim() !== "",
     cores: cores(),
+    maxLoad: maxLoadGiven ?? cores(),
     displays: displays(),
     containers: { ...names, pgImage: PG_IMAGE, redisImage: REDIS_IMAGE },
     steps: [],
@@ -469,7 +480,7 @@ async function main(argv) {
         throw new Error(
           `the screen is locked — not starting ${step.kind}; unlock it and leave the device alone`,
         );
-      const quiet = await waitForQuiet(step.kind);
+      const quiet = await waitForQuiet(step.kind, conditions.maxLoad);
       const out = `target/perf/m3-${step.kind}${suffix}-${date}-${stamp}`;
       const args = ["run", "-q", "--release", "-p", "pw-perf", "--", ...step.args, "--out", out];
       console.log(`perf-m3: cargo ${args.join(" ")}`);
