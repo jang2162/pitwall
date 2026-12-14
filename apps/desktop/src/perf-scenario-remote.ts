@@ -147,6 +147,22 @@ export function declineTrust(doc: Document): boolean {
 }
 
 /**
+ * ⌘⇧O 팝업이 열리지 않았을 때 그 자리에 무엇이 있었는지 — 신뢰 묻기가 DOM 에 남았는지(첫 버튼이 눌린 채 비활성인지), 다른 대화상자,
+ * 초점. 시간 초과 오류 뒤에 붙여 하네스 탓(키를 너무 일찍 보냄)과 제품 탓(거절 뒤에도 묻기가 남음)을 가른다(V1 재측정 §7).
+ */
+export function popupBlockers(doc: Document): string {
+  const trust = doc.querySelector(TRUST_DIALOG);
+  const button = trust?.querySelector<HTMLButtonElement>("button");
+  const dialogs = [...doc.querySelectorAll("[role=dialog], [role=alertdialog], [aria-modal=true]")];
+  const focus = doc.activeElement;
+  return [
+    `trust dialog ${trust ? `in the DOM (first button ${button ? (button.disabled ? "disabled" : "enabled") : "missing"})` : "absent"}`,
+    `dialogs ${dialogs.length}${dialogs.length ? ` ${JSON.stringify(dialogs.map((d) => (d.getAttribute("data-testid") ?? d.getAttribute("aria-label") ?? d.tagName.toLowerCase()).slice(0, 60)))}` : ""}`,
+    `focus ${focus ? focus.tagName.toLowerCase() : "none"}`,
+  ].join(", ");
+}
+
+/**
  * 프로젝트 트리에서 원격 체크아웃의 `path`(체크아웃 기준 `/` 경로) 행. 트리의 `data-path` 는 활성 체크아웃 연결이 돌려준 그 머신의
  * 경로 그대로이거나(`root` — 원격 체크아웃의 절대 경로, 시나리오 인자) 창 안 꼴(`pitwall-remote://<머신>/…`)이다. 로컬 체크아웃의
  * 같은 이름 행은 고르지 않는다 — 그 머신 경로 꼴은 트리의 머신 표지(`data-machine`, file-tree.tsx)가 이 머신이 아닐 때만 고른다.
@@ -226,7 +242,9 @@ async function fuzzy(env: ScenarioEnv, remote: boolean) {
       cancelable: true,
     }),
   );
-  await until(env, "the go-to-file popup", () => input(doc), 10_000);
+  await until(env, "the go-to-file popup", () => input(doc), 10_000).catch((e: unknown) => {
+    throw new Error(`${e instanceof Error ? e.message : String(e)} (${popupBlockers(doc)})`);
+  });
   const runs: { query: string; commitMs: number; frameMs: number }[] = [];
   for (const query of FUZZY_QUERIES) {
     setQuery(doc, "");
