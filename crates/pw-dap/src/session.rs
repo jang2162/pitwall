@@ -221,7 +221,7 @@ enum Endpoint {
     Port(u16),
     /// 디버그 대상이 띄운 어댑터의 loopback 주소([`Transport::Listening`]) — 붙은 뒤 상대의 주인을 본다.
     Listening(SocketAddr),
-    /// 버려지면(나무가 끝나면) 폴더째 지운다.
+    /// 뿌리 세션이 끝나면 · 버려지면 폴더째 지운다.
     Socket(Arc<SocketPath>),
 }
 
@@ -802,6 +802,15 @@ async fn pump(tree: Arc<Tree>, session: Arc<Session>, mut inbound: mpsc::Receive
     let ended = Ended { reason, exit_code };
     if session.parent.is_none() {
         tree.grant.revoke();
+        // 뿌리가 끝나면 어댑터도 끝났다 — 소켓 폴더를 지금 지운다. 나무(`DebugSession`)는 부른 쪽이 그 뒤로도 쥐고 있을 수 있다
+        // (Drop 만으로는 앱이 끝날 때까지 남는다).
+        if let Some(SharedAdapter {
+            endpoint: Endpoint::Socket(path),
+            ..
+        }) = lock(&tree.shared).as_ref()
+        {
+            path.remove();
+        }
     }
     session.ended.send_replace(Some(ended.clone()));
     tree.emit(&session, SessionEventKind::Ended(ended));

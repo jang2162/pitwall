@@ -20,7 +20,10 @@ pub(crate) type Halves = (
     Box<dyn AsyncWrite + Unpin + Send>,
 );
 
-/// 세션 나무 하나의 소켓 자리. 버리면 폴더째 지운다(unix).
+/// 세션 나무 하나의 소켓 자리. 뿌리 세션이 끝나면([`Self::remove`]) · 버리면 폴더째 지운다(unix).
+///
+/// 앱이 끝날 때(`RunEvent::Exit` 뒤 `std::process::exit`) · 죽을 때는 Drop 이 돌지 않아 폴더가 남는다. 그래서 폴더에 만든 프로세스의
+/// pid([`OWNER_FILE`])를 적어 두고, 다음에 자리를 만들 때 그 프로세스가 없는 폴더를 지운다([`sweep_stale`]).
 #[derive(Debug)]
 pub(crate) struct SocketPath {
     path: PathBuf,
@@ -34,9 +37,10 @@ impl SocketPath {
         #[cfg(unix)]
         {
             let base = std::env::temp_dir();
+            sweep_stale(&base);
             let mut last = None;
             for _ in 0..8 {
-                match Self::in_dir(base.join(format!("pw-dap-{}", unique()))) {
+                match Self::in_dir(base.join(format!("{PREFIX}{}", unique()))) {
                     Err(e) if e.kind() == io::ErrorKind::AlreadyExists => last = Some(e),
                     other => return other,
                 }
@@ -55,21 +59,78 @@ impl SocketPath {
         }
     }
 
-    /// `dir` 을 `0700` 으로 **새로** 만들고 그 안의 소켓 자리(이미 있으면 `AlreadyExists`).
+    /// `dir` 을 `0700` 으로 **새로** 만들고 그 안의 소켓 자리(이미 있으면 `AlreadyExists`). 폴더에 이 프로세스의 pid 를 적는다.
     #[cfg(unix)]
     pub(crate) fn in_dir(dir: PathBuf) -> io::Result<Self> {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
         std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
         // umask 는 권한을 줄이기만 하지만, 뜻을 그대로 남기려고 한 번 더 정한다.
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-        Ok(Self {
+        let socket = Self {
             path: dir.join("dap.sock"),
             dir,
-        })
+        };
+        // 적지 못하면 버려지며 폴더를 지운다(`?` 가 `socket` 을 버린다).
+        std::fs::write(socket.dir.join(OWNER_FILE), std::process::id().to_string())?;
+        Ok(socket)
     }
 
     pub(crate) fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// 폴더를 지금 지운다(뿌리 세션이 끝났을 때 — 나무를 쥔 쪽이 값을 늦게 버려도 남지 않게). 두 번 불러도 된다.
+    pub(crate) fn remove(&self) {
+        #[cfg(unix)]
+        {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+/// 소켓 폴더 이름의 앞부분(`<임시 폴더>/pw-dap-<임의 값>`).
+#[cfg(unix)]
+const PREFIX: &str = "pw-dap-";
+/// 소켓 폴더 안에 만든 프로세스의 pid 를 적는 파일.
+#[cfg(unix)]
+pub(crate) const OWNER_FILE: &str = "owner.pid";
+
+/// `base` 바로 아래의 소켓 폴더 중 만든 프로세스가 없는 것을 지운다. 지우는 것은 이 사용자의 진짜 폴더(링크가 아닌)이고
+/// [`OWNER_FILE`] 의 pid 가 없는 것(`kill(pid, 0)` 이 `ESRCH`)뿐이다 — pid 파일이 없으면(만드는 중 · 옛 판의 폴더) · 읽지 못하면
+/// · 그 pid 가 살아 있거나 다른 사용자의 것이면 둔다. pid 가 다른 프로세스에 다시 쓰였으면 남을 뿐 지우지는 않는다.
+#[cfg(unix)]
+pub(crate) fn sweep_stale(base: &Path) {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    // SAFETY: getuid(2) 는 실패하지 않는다.
+    let me = unsafe { libc::getuid() };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(PREFIX) {
+            continue;
+        }
+        let dir = entry.path();
+        let Ok(meta) = std::fs::symlink_metadata(&dir) else {
+            continue;
+        };
+        if !meta.is_dir() || meta.uid() != me {
+            continue;
+        }
+        let Some(pid) = std::fs::read_to_string(dir.join(OWNER_FILE))
+            .ok()
+            .and_then(|p| p.trim().parse::<libc::pid_t>().ok())
+            .filter(|&pid| pid > 0)
+        else {
+            continue;
+        };
+        // SAFETY: kill(2) 에 신호 0 은 프로세스가 있는지만 본다.
+        let gone = unsafe { libc::kill(pid, 0) } != 0
+            && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+        if gone {
+            tracing::debug!(target: "pw_dap", dir = %dir.display(), pid, "removed a socket folder its process left behind");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }
 
@@ -233,7 +294,46 @@ mod tests {
             "{}",
             fresh.path().display()
         );
+        assert_eq!(
+            std::fs::read_to_string(folder.join(OWNER_FILE)).unwrap(),
+            std::process::id().to_string()
+        );
         drop(fresh);
         assert!(!folder.exists());
+    }
+
+    /// 만든 프로세스가 없는 소켓 폴더만 지운다 — 살아 있는 프로세스의 것, pid 파일이 없는 것, 이름이 다른 것, 링크는 둔다.
+    #[test]
+    fn a_socket_folder_whose_process_is_gone_is_swept() {
+        let base = tempfile::tempdir().unwrap();
+        let folder = |name: &str, owner: Option<String>| {
+            let dir = base.path().join(name);
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("dap.sock"), "").unwrap();
+            if let Some(pid) = owner {
+                std::fs::write(dir.join(OWNER_FILE), pid).unwrap();
+            }
+            dir
+        };
+        // 끝나고 거둔 자식의 pid — 그 사이 다른 프로세스가 받았으면 살아 있는 것으로 보여 이 시험이 실패한다(드물다).
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let dead = child.id();
+        child.wait().unwrap();
+        let gone = folder("pw-dap-gone", Some(dead.to_string()));
+        let live = folder("pw-dap-live", Some(std::process::id().to_string()));
+        let unowned = folder("pw-dap-unowned", None);
+        let other = folder("other-gone", Some(dead.to_string()));
+        let target = folder("target", Some(dead.to_string()));
+        let link = base.path().join("pw-dap-link");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        sweep_stale(base.path());
+        assert!(!gone.exists(), "a folder its process left behind stays");
+        for kept in [&live, &unowned, &other, &target] {
+            assert!(kept.join("dap.sock").exists(), "{}", kept.display());
+        }
+        assert!(
+            std::fs::symlink_metadata(&link).is_ok(),
+            "a link was removed"
+        );
     }
 }
