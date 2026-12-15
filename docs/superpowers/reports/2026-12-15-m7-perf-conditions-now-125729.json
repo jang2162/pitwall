@@ -1,0 +1,56 @@
+{
+  "started": "2026-12-15T03:57:29.331Z",
+  "commit": "2676e18a846336472440fa2bd7683be564a927cd",
+  "dirty": true,
+  "app": "target/perf-old/now/Pitwall.app",
+  "tag": "now",
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-15T03:57:29.375Z",
+      "loadAtStart": [
+        4.17,
+        2.89,
+        2.45
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 467,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/perf-old/now/Pitwall.app",
+        "--label",
+        "now bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-now-2026-12-15-125729"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-15T04:01:10.949Z",
+      "loadAtEnd": "{ 1.35 2.09 2.20 }"
+    }
+  ],
+  "ended": "2026-12-15T04:01:10.952Z"
+}
