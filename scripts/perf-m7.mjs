@@ -58,9 +58,12 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const BUNDLE = "target/release/bundle/macos/Pitwall.app";
 /** `idle-remote` 가 설정에 적는 주소(`--remote` 가 없을 때). `.invalid` 는 풀리지 않는 이름이다(RFC 2606). */
 export const PLACEHOLDER_HOST = "perf-remote.invalid";
-/** 메인 판정 M7-P13 의 출발값(`pw_release::relay::MAX_BINARY_BYTES` 는 56 MiB). */
+/**
+ * 메인 판정 M7-P13 의 출발값(`pw_release::relay::MAX_BINARY_BYTES` 는 56 MiB). 유휴 RSS(프로젝트 없음)는 처음 30 MiB 에서 V1 의
+ * MCP 툴 스키마로 맥미니가 30.6 MiB 가 되어 사람 판정으로 32 MiB 로 올렸다(18-m7-plan.md M7-P13, 2026-12-15).
+ */
 export const P13 = {
-  idleRssMiB: 30,
+  idleRssMiB: 32,
   projectRssMiB: 80,
   firstStatusMs: 300,
   binaryMiB: 56,
