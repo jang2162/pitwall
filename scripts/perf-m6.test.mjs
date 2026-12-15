@@ -8,6 +8,7 @@ import {
   ADAPTER_PACKAGES,
   APP,
   DRIVER,
+  displayGate,
   measurements,
   reportCopies,
   stepSpawn,
@@ -72,3 +73,23 @@ test("steps write under target/perf and are copied to dated report names", () =>
   );
   for (const [from] of pairs) assert.ok(from.startsWith("target/perf/m6-"), from);
 });
+
+test(
+  "the display gate waits for one built-in display unless --any-displays is given",
+  { timeout: 10_000 },
+  () => {
+    const builtIn = { name: "Color LCD", resolution: "3024 x 1964", internal: true };
+    const external = {
+      name: "Dell AW3821DW",
+      resolution: "3840 x 1600 @ 144.00Hz",
+      internal: false,
+    };
+    assert.equal(displayGate([builtIn]).ok, true);
+    assert.equal(displayGate([external, external]).ok, false);
+    assert.equal(displayGate([external], false).ok, false);
+    const any = displayGate([external, external], true);
+    assert.equal(any.ok, true);
+    assert.match(any.why, /^any displays \(--any-displays\): Dell AW3821DW/);
+    assert.equal(displayGate(null, true).ok, true);
+  },
+);

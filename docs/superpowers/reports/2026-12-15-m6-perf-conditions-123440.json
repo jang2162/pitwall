@@ -1,0 +1,82 @@
+{
+  "started": "2026-12-15T03:34:40.553Z",
+  "commit": "2676e18a846336472440fa2bd7683be564a927cd",
+  "dirty": false,
+  "cores": 15,
+  "maxLoad": 4.5,
+  "os": "27.2.1 (26B131)",
+  "displays": [
+    {
+      "name": "Color LCD",
+      "resolution": "1512 x 982 @ 120.00Hz",
+      "pixels": "3024 x 1964",
+      "main": true,
+      "internal": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "run-flood",
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "run-flood",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m6-run-flood-2026-12-15-123440"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2.28,
+        1.93,
+        2.08
+      ],
+      "busyAtStart": [
+        {
+          "cpu": 47,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        },
+        {
+          "cpu": 25,
+          "pid": 80093,
+          "command": "/Applications/Mountain Duck.app/Contents/MacOS/Mountain Duck"
+        }
+      ],
+      "hidIdleAtStart": 35,
+      "startedAt": "2026-12-15T03:34:40.986Z",
+      "endedAt": "2026-12-15T03:37:13.238Z",
+      "loadAtEnd": [
+        2,
+        2.21,
+        2.19
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 25,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtEnd": 188,
+      "displaysKept": true,
+      "exit": 0
+    }
+  ],
+  "app": "target/release/perf-m6/Pitwall.app",
+  "bundleBuilt": false,
+  "ended": "2026-12-15T03:37:13.437Z"
+}

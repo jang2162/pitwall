@@ -569,3 +569,8 @@ test("--dry-run prints every step without measuring", () => {
     /^perf-m7: remote-git-graph \(bundle with --features perf-remote\): .*pw-perf-m7 /,
   );
 });
+
+test("--any-displays is off unless given", { timeout: 10_000 }, () => {
+  assert.equal(parseArgs([]).anyDisplays, false);
+  assert.equal(parseArgs(["--any-displays", "--only", "empty"]).anyDisplays, true);
+});

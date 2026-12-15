@@ -1,0 +1,28 @@
+# Relay idle daemon live malloc blocks by function (inclusive), malloc_history -callTree, Mac mini 2026-12-15 02:16 KST
+# unstripped relay-profile builds (CARGO_PROFILE_RELAY_STRIP=none) of 51efeea1 (M7 end) and 13239d90 (now); MallocStackLogging=1, 3 s after first status
+# columns: allocations delta, bytes delta, [M7 end → now]
+    39251 (6.54M) << TOTAL >>
+    41212 (6.95M) << TOTAL >>
+ +1960    +420K  [38444/6246K → 40404/6666K]  pitwall_relay::relay::daemon
+ +1960    +420K  [38570/6369K → 40530/6789K]  pitwall_relay::relay::main
+ +1687    +245K  [30533/4207K → 32220/4452K]  <pw_mcp::catalog::Catalog>::linked
+  +686    +236K  [16080/3164K → 16766/3400K]  pitwall_relay::relay::daemon::{closure}
+ +1270    +164K  [22268/3072K → 23538/3236K]  pw_relay::mcp::services_for
+ +1192    +160K  [0/0K → 1192/160K]  <pw_core::local::LocalHostBuilder>::build
+  +185    +142K  [0/0K → 185/142K]  pitwall_relay::relay::daemon::{closure}::{closure}
+  +103    +134K  [0/0K → 103/134K]  pw_relay::direct::run_on::<pw_relay::direct::run<pw_relay::listen::scan>::{closure}::{closure}>::{closure}
+  +666     +92K  [14158/1884K → 14824/1976K]  pw_relay::host::assemble_serving
+  +635     +82K  [11134/1536K → 11769/1618K]  pw_host::assemble_as
+   +12     +77K  [1186/528K → 1198/605K]  <pw_ext::registry::Registry>::add
+  +519     +66K  [0/0K → 519/66K]  <schemars::generate::SchemaGenerator>::subschema_for::<pw_lsp::code_tools::FindReferencesToolResult>
+  +465     +61K  [0/0K → 465/61K]  <schemars::generate::SchemaGenerator>::subschema_for::<pw_lsp::code_tools::GotoDefinitionToolResult>
+  +468     +58K  [0/0K → 468/58K]  <schemars::generate::SchemaGenerator>::subschema_for::<alloc::vec::Vec<pw_lsp::code_tools::CodeLocation>>
+  +381     +52K  [0/0K → 381/52K]  <schemars::generate::SchemaGenerator>::json_schema_internal::<pw_lsp::code_tools::FindReferencesToolResult>
+  +381     +52K  [0/0K → 381/52K]  <schemars::generate::SchemaGenerator>::json_schema_internal::<pw_lsp::code_tools::GotoDefinitionToolResult>
+  +420     +50K  [0/0K → 420/50K]  <schemars::generate::SchemaGenerator>::json_schema_internal::<alloc::vec::Vec<pw_lsp::code_tools::CodeLocation>>
+  +294     +46K  [0/0K → 294/46K]  <schemars::generate::SchemaGenerator>::subschema_for::<core::option::Option<pw_lsp::code_tools::CodeToolUnavailable>>
+  +288     +46K  [0/0K → 288/46K]  <schemars::generate::SchemaGenerator>::json_schema_internal::<core::option::Option<pw_lsp::code_tools::CodeToolUnavailable>>
+  +225     +31K  [0/0K → 225/31K]  <schemars::generate::SchemaGenerator>::subschema_for::<alloc::vec::Vec<pw_core::config::tool::SettingEntry>>
+  +231     +23K  [0/0K → 231/23K]  <schemars::generate::SchemaGenerator>::subschema_for::<pw_lsp::code_tools::FindReferencesToolParams>
+  +165     +22K  [0/0K → 165/22K]  <schemars::generate::SchemaGenerator>::subschema_for::<pw_core::config::set_tool::SettingsSetToolResult>
+  -103    -134K  [103/134K → 0/0K]  pw_relay::direct::run::<pw_relay::listen::scan>::{closure}

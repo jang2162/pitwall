@@ -1,0 +1,57 @@
+{
+  "schema": "pitwall-perf-m7/1",
+  "binary_bytes": 42352704,
+  "first_status_ms": 49.567,
+  "idle_rss_kib": 29808,
+  "kind": "relay-footprint",
+  "logs_kib": 4,
+  "pid": 66216,
+  "project_rss_kib": 37136,
+  "remote": {
+    "load": "{ 1.46 1.41 1.41 }",
+    "uname": "Darwin arm64"
+  },
+  "state_kib_without_logs": 236,
+  "status_polls": 1,
+  "two_versions_bytes": 84705408,
+  "summary": {
+    "verdict": [
+      {
+        "what": "idle RSS, no project",
+        "value": 29.1,
+        "unit": "MiB",
+        "limit": 30,
+        "within": true
+      },
+      {
+        "what": "RSS, one project (no LSP)",
+        "value": 36.3,
+        "unit": "MiB",
+        "limit": 80,
+        "within": true
+      },
+      {
+        "what": "daemon start → first status",
+        "value": 49.6,
+        "unit": "ms",
+        "limit": 300,
+        "within": true
+      },
+      {
+        "what": "binary, one version",
+        "value": 40.4,
+        "unit": "MiB",
+        "limit": 56,
+        "within": true
+      },
+      {
+        "what": "state without logs",
+        "value": 0.2,
+        "unit": "MiB",
+        "limit": 10,
+        "within": true
+      }
+    ]
+  },
+  "target": "jang2162@mac-mini.vpn.develma.com:22"
+}

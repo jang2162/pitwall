@@ -1,0 +1,80 @@
+2026-12-15 03:21:12 empty-m7-end: start (idle 617 s, load 2.58) — node scripts/perf-m7.mjs --app target/perf-old/m7-end/Pitwall.app --tag m7-end --only empty --max-load 4.5
+2026-12-15 03:30:38 empty-m7-end: input back (idle 0 s, locked 0) — SIGINT 41469
+2026-12-15 03:30:38 empty-m7-end: end exit 130 stopped 1
+2026-12-15 03:49:11 empty-m7-end: start (idle 611 s, load 1.78) — node scripts/perf-m7.mjs --app target/perf-old/m7-end/Pitwall.app --tag m7-end --only empty --max-load 4.5
+2026-12-15 03:50:08 empty-m7-end: input back (idle 0 s, locked 0) — SIGINT 53317
+2026-12-15 03:50:08 empty-m7-end: end exit 130 stopped 1
+---- restart 2026-12-15 04:17:10 (seq2)
+2026-12-15 04:17:10 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 04:43:15 ext-empty-m7-end: start (idle 618 s, load 2.42) — node scripts/perf-m7.mjs --any-displays --app target/perf-old/m7-end/Pitwall.app --tag m7-end-ext --only empty --max-load 4.5
+2026-12-15 04:44:19 ext-empty-m7-end: input back (idle 0 s, locked 0) — SIGINT 72411
+2026-12-15 04:44:19 ext-empty-m7-end: end exit 130 stopped 1
+2026-12-15 04:59:22 ext-empty-m7-end: start (idle 602 s, load 1.65) — node scripts/perf-m7.mjs --any-displays --app target/perf-old/m7-end/Pitwall.app --tag m7-end-ext --only empty --max-load 4.5
+2026-12-15 05:03:05 ext-empty-m7-end: end exit 0 stopped 0
+2026-12-15 05:03:05 ext-empty-now: start (idle 826 s, load 2.71) — node scripts/perf-m7.mjs --any-displays --app target/perf-old/now/Pitwall.app --tag now-ext --only empty --max-load 4.5
+2026-12-15 05:06:50 ext-empty-now: end exit 0 stopped 0
+2026-12-15 05:06:50 ext-empty-m7-end: start (idle 1050 s, load 1.46) — node scripts/perf-m7.mjs --any-displays --app target/perf-old/m7-end/Pitwall.app --tag m7-end-ext --only empty --max-load 4.5
+2026-12-15 05:10:34 ext-empty-m7-end: end exit 0 stopped 0
+2026-12-15 05:10:34 ext-empty-now: start (idle 1275 s, load 1.71) — node scripts/perf-m7.mjs --any-displays --app target/perf-old/now/Pitwall.app --tag now-ext --only empty --max-load 4.5
+2026-12-15 05:14:17 ext-empty-now: end exit 0 stopped 0
+2026-12-15 05:14:17 ext-remote-fuzzy: start (idle 1497 s, load 2.29) — node scripts/perf-m7.mjs --any-displays --no-build --max-load 4.5 --remote jang2162@mac-mini.vpn.develma.com --only stream-fixture,remote-fuzzy
+2026-12-15 05:14:19 ext-remote-fuzzy: end exit 1 stopped 0
+A-DONE
+2026-12-15 05:14:19 perf-m6 APP <- m6-end (6ca27afc86d0)
+---- stopped seq2 2026-12-15 05:15:00 for perf-git-repos
+---- restart 2026-12-15 05:16:56 (seq3)
+2026-12-15 05:16:57 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 05:25:59 ext-remote-fuzzy-1: start (idle 627 s, load 1.60) — node scripts/perf-m7.mjs --any-displays --no-build --max-load 4.5 --remote jang2162@mac-mini.vpn.develma.com --only stream-fixture,remote-fuzzy
+2026-12-15 05:26:55 ext-remote-fuzzy-1: end exit 0 stopped 0
+2026-12-15 05:26:55 ext-remote-fuzzy-2: start (idle 683 s, load 2.25) — node scripts/perf-m7.mjs --any-displays --no-build --max-load 4.5 --remote jang2162@mac-mini.vpn.develma.com --only stream-fixture,remote-fuzzy
+2026-12-15 05:27:41 ext-remote-fuzzy-2: end exit 0 stopped 0
+A-DONE
+2026-12-15 05:27:41 perf-m6 APP <- m6-end (6ca27afc86d0)
+---- stopped seq3 2026-12-15 05:28:12 to rebuild the remote bundle
+---- restart 2026-12-15 05:30:56 (seq4)
+2026-12-15 05:30:56 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 05:30:56 ext-remote-fuzzy-1: start (idle 925 s, load 4.21) — node scripts/perf-m7.mjs --any-displays --no-build --max-load 4.5 --remote jang2162@mac-mini.vpn.develma.com --only stream-fixture,remote-fuzzy
+2026-12-15 05:31:44 ext-remote-fuzzy-1: end exit 0 stopped 0
+A-DONE
+2026-12-15 05:31:44 perf-m6 APP <- m6-end (6ca27afc86d0)
+---- stopped seq4 2026-12-15 05:32:48 to rebuild with the fix
+---- restart 2026-12-15 05:33:26 (seq5, fixed harness)
+2026-12-15 05:33:27 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 05:33:27 ext-remote-fuzzy-1: start (idle 1075 s, load 2.88) — node scripts/perf-m7.mjs --any-displays --no-build --max-load 4.5 --remote jang2162@mac-mini.vpn.develma.com --only stream-fixture,remote-fuzzy
+2026-12-15 05:34:04 ext-remote-fuzzy-1: end exit 0 stopped 0
+A-DONE
+2026-12-15 05:34:04 perf-m6 APP <- m6-end (6ca27afc86d0)
+---- restart 2026-12-15 12:21:09 (seq6, built-in only: flood ×4, empty ×4, remote-fuzzy)
+2026-12-15 12:21:09 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 12:21:10 perf-m6 APP <- m6-end (6ca27afc86d0)
+---- restart 2026-12-15 12:34:38 (seq7 — input idle not required or watched, human decision)
+2026-12-15 12:34:39 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 12:34:39 perf-m6 APP <- m6-end (6ca27afc86d0)
+2026-12-15 12:34:40 flood-m6-end: start (HIDIdleTime 35 s, load 2.28, input not watched) — node scripts/perf-m6.mjs --no-build --only run-flood --max-load 4.5
+2026-12-15 12:37:13 flood-m6-end: end exit 0 (HIDIdleTime 187 s)
+2026-12-15 12:37:13 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 12:37:13 flood-now: start (HIDIdleTime 188 s, load 2.00, input not watched) — node scripts/perf-m6.mjs --no-build --only run-flood --max-load 4.5
+2026-12-15 12:39:44 flood-now: end exit 0 (HIDIdleTime 339 s)
+2026-12-15 12:39:44 perf-m6 APP <- m6-end (6ca27afc86d0)
+2026-12-15 12:39:45 flood-m6-end: start (HIDIdleTime 339 s, load 3.49, input not watched) — node scripts/perf-m6.mjs --no-build --only run-flood --max-load 4.5
+2026-12-15 12:42:17 flood-m6-end: end exit 0 (HIDIdleTime 491 s)
+2026-12-15 12:42:17 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 12:42:17 flood-now: start (HIDIdleTime 492 s, load 2.28, input not watched) — node scripts/perf-m6.mjs --no-build --only run-flood --max-load 4.5
+2026-12-15 12:44:50 flood-now: end exit 0 (HIDIdleTime 644 s)
+2026-12-15 12:44:50 perf-m6 APP <- now (cc4a218f8b6b)
+2026-12-15 12:44:50 empty-m7-end: start (HIDIdleTime 645 s, load 3.16, input not watched) — node scripts/perf-m7.mjs --app target/perf-old/m7-end/Pitwall.app --tag m7-end --only empty --max-load 4.5
+2026-12-15 12:49:04 empty-m7-end: end exit 0 (HIDIdleTime 151 s)
+2026-12-15 12:49:04 empty-now: start (HIDIdleTime 151 s, load 1.65, input not watched) — node scripts/perf-m7.mjs --app target/perf-old/now/Pitwall.app --tag now --only empty --max-load 4.5
+2026-12-15 12:52:46 empty-now: end exit 0 (HIDIdleTime 183 s)
+2026-12-15 12:52:46 empty-m7-end: start (HIDIdleTime 183 s, load 1.69, input not watched) — node scripts/perf-m7.mjs --app target/perf-old/m7-end/Pitwall.app --tag m7-end --only empty --max-load 4.5
+2026-12-15 12:56:28 empty-m7-end: end exit 0 (HIDIdleTime 405 s)
+2026-12-15 12:57:29 empty-now: start (HIDIdleTime 466 s, load 4.17, input not watched) — node scripts/perf-m7.mjs --app target/perf-old/now/Pitwall.app --tag now --only empty --max-load 4.5
+2026-12-15 13:01:10 empty-now: end exit 0 (HIDIdleTime 687 s)
+2026-12-15 13:01:11 remote-fuzzy: start (HIDIdleTime 688 s, load 1.35, input not watched) — node scripts/perf-m7.mjs --no-build --max-load 4.5 --remote jang2162@mac-mini.vpn.develma.com --only stream-fixture,remote-fuzzy
+2026-12-15 13:01:41 remote-fuzzy: end exit 1 (HIDIdleTime 0 s)
+B-DONE
+---- restart 2026-12-15 13:03:31 (seq8 — remote-fuzzy when the Mac mini answers)
+2026-12-15 13:04:06 remote-fuzzy: the Mac mini does not answer ssh — retry in 10 min
+2026-12-15 14:08:51 seq8 stopped — coordinator: measure remote-fuzzy now with --any-displays
+2026-12-15 14:08:58 ext-remote-fuzzy: start (HIDIdleTime 0 s, load 2.89, input not watched, displays: false DP 2560 x 1440 @ 75.00Hz, DP 2560 x 1440 @ 75.00Hz — the baseline is one built-in display, no external monitor)
+2026-12-15 14:09:37 ext-remote-fuzzy: end exit 0 (HIDIdleTime 0 s)

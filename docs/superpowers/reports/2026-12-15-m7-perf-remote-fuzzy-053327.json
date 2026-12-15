@@ -1,0 +1,994 @@
+{
+  "app": "target/release/perf-m7-remote/Pitwall.app",
+  "definition": "per run a fresh measurement bundle (release + cargo feature perf-remote) on the local repository (untrusted); the in-app scenario measures the local checkout, connects the remote host over SSH (installing the dev relay and pairing on first contact), adds the remote checkout of the same repository to the window's bundle, switches the active checkout to it and measures it the same way (apps/desktop/src/perf-scenario-remote.ts)",
+  "environment": {
+    "commit": "0c9642e5ac8a39e33655afd15da3f0ef79a098da",
+    "dirty": false,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "kind": "remote-fuzzy",
+  "project": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf-probe/target/perf-m7-files",
+  "remote": "jang2162@mac-mini.vpn.develma.com:22",
+  "remote_path": "/Users/jang2162/pitwall-perf-m7/files",
+  "runs": [
+    {
+      "cold_start_ms": 1954.395263671875,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 0,
+      "load1_end": 2.7,
+      "load1_start": 2.67,
+      "marks": {
+        "checkout_switched": {
+          "ms": 206,
+          "trustDeclined": 1
+        },
+        "local_fuzzy": {
+          "first": {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          "queries": 10,
+          "runs": [
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir7/file_123.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 27,
+              "query": "dir42/file_900.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 27,
+              "query": "dir99/file_001.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir13/file_456.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir58/file_777.txt"
+            },
+            {
+              "commitMs": 12,
+              "frameMs": 25,
+              "query": "dir3/file_314.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir64/file_271.txt"
+            },
+            {
+              "commitMs": 16,
+              "frameMs": 28,
+              "query": "dir80/file_808.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 29,
+              "query": "dir21/file_555.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir36/file_042.txt"
+            }
+          ],
+          "warm": {
+            "commit": {
+              "max": 16,
+              "n": 9,
+              "p50": 14
+            },
+            "frame": {
+              "max": 29,
+              "n": 9,
+              "p50": 28
+            }
+          }
+        },
+        "remote_connected": {
+          "ms": 7022,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_fuzzy": {
+          "first": {
+            "commitMs": 56,
+            "frameMs": 72,
+            "query": "dir7/file_123.txt"
+          },
+          "queries": 10,
+          "runs": [
+            {
+              "commitMs": 56,
+              "frameMs": 72,
+              "query": "dir7/file_123.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 28,
+              "query": "dir42/file_900.txt"
+            },
+            {
+              "commitMs": 16,
+              "frameMs": 28,
+              "query": "dir99/file_001.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 27,
+              "query": "dir13/file_456.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 27,
+              "query": "dir58/file_777.txt"
+            },
+            {
+              "commitMs": 11,
+              "frameMs": 27,
+              "query": "dir3/file_314.txt"
+            },
+            {
+              "commitMs": 16,
+              "frameMs": 28,
+              "query": "dir64/file_271.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 27,
+              "query": "dir80/file_808.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 28,
+              "query": "dir21/file_555.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir36/file_042.txt"
+            }
+          ],
+          "warm": {
+            "commit": {
+              "max": 16,
+              "n": 9,
+              "p50": 14
+            },
+            "frame": {
+              "max": 28,
+              "n": 9,
+              "p50": 28
+            }
+          }
+        },
+        "remote_member_added": {
+          "bundleId": "b-7442621dc66127df",
+          "members": 2,
+          "ms": 10
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    },
+    {
+      "cold_start_ms": 601.7080078125,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 1,
+      "load1_end": 2.65,
+      "load1_start": 2.7,
+      "marks": {
+        "checkout_switched": {
+          "ms": 106,
+          "trustDeclined": 0
+        },
+        "local_fuzzy": {
+          "first": {
+            "commitMs": 13,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          "queries": 10,
+          "runs": [
+            {
+              "commitMs": 13,
+              "frameMs": 28,
+              "query": "dir7/file_123.txt"
+            },
+            {
+              "commitMs": 15,
+              "frameMs": 28,
+              "query": "dir42/file_900.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir99/file_001.txt"
+            },
+            {
+              "commitMs": 16,
+              "frameMs": 28,
+              "query": "dir13/file_456.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir58/file_777.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir3/file_314.txt"
+            },
+            {
+              "commitMs": 16,
+              "frameMs": 29,
+              "query": "dir64/file_271.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir80/file_808.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir21/file_555.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 27,
+              "query": "dir36/file_042.txt"
+            }
+          ],
+          "warm": {
+            "commit": {
+              "max": 16,
+              "n": 9,
+              "p50": 14
+            },
+            "frame": {
+              "max": 29,
+              "n": 9,
+              "p50": 28
+            }
+          }
+        },
+        "remote_connected": {
+          "ms": 2345,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_fuzzy": {
+          "first": {
+            "commitMs": 28,
+            "frameMs": 43,
+            "query": "dir7/file_123.txt"
+          },
+          "queries": 10,
+          "runs": [
+            {
+              "commitMs": 28,
+              "frameMs": 43,
+              "query": "dir7/file_123.txt"
+            },
+            {
+              "commitMs": 42,
+              "frameMs": 56,
+              "query": "dir42/file_900.txt"
+            },
+            {
+              "commitMs": 12,
+              "frameMs": 26,
+              "query": "dir99/file_001.txt"
+            },
+            {
+              "commitMs": 12,
+              "frameMs": 26,
+              "query": "dir13/file_456.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 29,
+              "query": "dir58/file_777.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir3/file_314.txt"
+            },
+            {
+              "commitMs": 29,
+              "frameMs": 40,
+              "query": "dir64/file_271.txt"
+            },
+            {
+              "commitMs": 28,
+              "frameMs": 40,
+              "query": "dir80/file_808.txt"
+            },
+            {
+              "commitMs": 28,
+              "frameMs": 44,
+              "query": "dir21/file_555.txt"
+            },
+            {
+              "commitMs": 28,
+              "frameMs": 42,
+              "query": "dir36/file_042.txt"
+            }
+          ],
+          "warm": {
+            "commit": {
+              "max": 42,
+              "n": 9,
+              "p50": 28
+            },
+            "frame": {
+              "max": 56,
+              "n": 9,
+              "p50": 40
+            }
+          }
+        },
+        "remote_member_added": {
+          "bundleId": "b-cc125ba1e1c485a7",
+          "members": 2,
+          "ms": 11
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    },
+    {
+      "cold_start_ms": 614.275146484375,
+      "done": true,
+      "error": null,
+      "hidden": false,
+      "index": 2,
+      "load1_end": 2.59,
+      "load1_start": 2.65,
+      "marks": {
+        "checkout_switched": {
+          "ms": 104,
+          "trustDeclined": 0
+        },
+        "local_fuzzy": {
+          "first": {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          "queries": 10,
+          "runs": [
+            {
+              "commitMs": 16,
+              "frameMs": 28,
+              "query": "dir7/file_123.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir42/file_900.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir99/file_001.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 27,
+              "query": "dir13/file_456.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir58/file_777.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 27,
+              "query": "dir3/file_314.txt"
+            },
+            {
+              "commitMs": 10,
+              "frameMs": 25,
+              "query": "dir64/file_271.txt"
+            },
+            {
+              "commitMs": 12,
+              "frameMs": 26,
+              "query": "dir80/file_808.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir21/file_555.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 27,
+              "query": "dir36/file_042.txt"
+            }
+          ],
+          "warm": {
+            "commit": {
+              "max": 14,
+              "n": 9,
+              "p50": 14
+            },
+            "frame": {
+              "max": 28,
+              "n": 9,
+              "p50": 27
+            }
+          }
+        },
+        "remote_connected": {
+          "ms": 2331,
+          "stages": [
+            "ssh",
+            "install",
+            "handshake"
+          ]
+        },
+        "remote_fuzzy": {
+          "first": {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          "queries": 10,
+          "runs": [
+            {
+              "commitMs": 16,
+              "frameMs": 28,
+              "query": "dir7/file_123.txt"
+            },
+            {
+              "commitMs": 28,
+              "frameMs": 42,
+              "query": "dir42/file_900.txt"
+            },
+            {
+              "commitMs": 11,
+              "frameMs": 27,
+              "query": "dir99/file_001.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir13/file_456.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir58/file_777.txt"
+            },
+            {
+              "commitMs": 13,
+              "frameMs": 27,
+              "query": "dir3/file_314.txt"
+            },
+            {
+              "commitMs": 14,
+              "frameMs": 28,
+              "query": "dir64/file_271.txt"
+            },
+            {
+              "commitMs": 23,
+              "frameMs": 27,
+              "query": "dir80/file_808.txt"
+            },
+            {
+              "commitMs": 27,
+              "frameMs": 41,
+              "query": "dir21/file_555.txt"
+            },
+            {
+              "commitMs": 30,
+              "frameMs": 42,
+              "query": "dir36/file_042.txt"
+            }
+          ],
+          "warm": {
+            "commit": {
+              "max": 30,
+              "n": 9,
+              "p50": 14
+            },
+            "frame": {
+              "max": 42,
+              "n": 9,
+              "p50": 28
+            }
+          }
+        },
+        "remote_member_added": {
+          "bundleId": "b-113dc035a18f00e1",
+          "members": 2,
+          "ms": 10
+        },
+        "scenario_done": {}
+      },
+      "screen_locked": false,
+      "shutdown": {
+        "signals": []
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m7/1",
+  "summary": {
+    "completed": 3,
+    "connect_ms": [
+      7022,
+      2345,
+      2331
+    ],
+    "errors": [],
+    "local": [
+      {
+        "first": {
+          "commitMs": 14,
+          "frameMs": 28,
+          "query": "dir7/file_123.txt"
+        },
+        "queries": 10,
+        "runs": [
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 27,
+            "query": "dir42/file_900.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 27,
+            "query": "dir99/file_001.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir13/file_456.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir58/file_777.txt"
+          },
+          {
+            "commitMs": 12,
+            "frameMs": 25,
+            "query": "dir3/file_314.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir64/file_271.txt"
+          },
+          {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir80/file_808.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 29,
+            "query": "dir21/file_555.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir36/file_042.txt"
+          }
+        ],
+        "warm": {
+          "commit": {
+            "max": 16,
+            "n": 9,
+            "p50": 14
+          },
+          "frame": {
+            "max": 29,
+            "n": 9,
+            "p50": 28
+          }
+        }
+      },
+      {
+        "first": {
+          "commitMs": 13,
+          "frameMs": 28,
+          "query": "dir7/file_123.txt"
+        },
+        "queries": 10,
+        "runs": [
+          {
+            "commitMs": 13,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          {
+            "commitMs": 15,
+            "frameMs": 28,
+            "query": "dir42/file_900.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir99/file_001.txt"
+          },
+          {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir13/file_456.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir58/file_777.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir3/file_314.txt"
+          },
+          {
+            "commitMs": 16,
+            "frameMs": 29,
+            "query": "dir64/file_271.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir80/file_808.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir21/file_555.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 27,
+            "query": "dir36/file_042.txt"
+          }
+        ],
+        "warm": {
+          "commit": {
+            "max": 16,
+            "n": 9,
+            "p50": 14
+          },
+          "frame": {
+            "max": 29,
+            "n": 9,
+            "p50": 28
+          }
+        }
+      },
+      {
+        "first": {
+          "commitMs": 16,
+          "frameMs": 28,
+          "query": "dir7/file_123.txt"
+        },
+        "queries": 10,
+        "runs": [
+          {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir42/file_900.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir99/file_001.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 27,
+            "query": "dir13/file_456.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir58/file_777.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 27,
+            "query": "dir3/file_314.txt"
+          },
+          {
+            "commitMs": 10,
+            "frameMs": 25,
+            "query": "dir64/file_271.txt"
+          },
+          {
+            "commitMs": 12,
+            "frameMs": 26,
+            "query": "dir80/file_808.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir21/file_555.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 27,
+            "query": "dir36/file_042.txt"
+          }
+        ],
+        "warm": {
+          "commit": {
+            "max": 14,
+            "n": 9,
+            "p50": 14
+          },
+          "frame": {
+            "max": 28,
+            "n": 9,
+            "p50": 27
+          }
+        }
+      }
+    ],
+    "remote": [
+      {
+        "first": {
+          "commitMs": 56,
+          "frameMs": 72,
+          "query": "dir7/file_123.txt"
+        },
+        "queries": 10,
+        "runs": [
+          {
+            "commitMs": 56,
+            "frameMs": 72,
+            "query": "dir7/file_123.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 28,
+            "query": "dir42/file_900.txt"
+          },
+          {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir99/file_001.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 27,
+            "query": "dir13/file_456.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 27,
+            "query": "dir58/file_777.txt"
+          },
+          {
+            "commitMs": 11,
+            "frameMs": 27,
+            "query": "dir3/file_314.txt"
+          },
+          {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir64/file_271.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 27,
+            "query": "dir80/file_808.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 28,
+            "query": "dir21/file_555.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir36/file_042.txt"
+          }
+        ],
+        "warm": {
+          "commit": {
+            "max": 16,
+            "n": 9,
+            "p50": 14
+          },
+          "frame": {
+            "max": 28,
+            "n": 9,
+            "p50": 28
+          }
+        }
+      },
+      {
+        "first": {
+          "commitMs": 28,
+          "frameMs": 43,
+          "query": "dir7/file_123.txt"
+        },
+        "queries": 10,
+        "runs": [
+          {
+            "commitMs": 28,
+            "frameMs": 43,
+            "query": "dir7/file_123.txt"
+          },
+          {
+            "commitMs": 42,
+            "frameMs": 56,
+            "query": "dir42/file_900.txt"
+          },
+          {
+            "commitMs": 12,
+            "frameMs": 26,
+            "query": "dir99/file_001.txt"
+          },
+          {
+            "commitMs": 12,
+            "frameMs": 26,
+            "query": "dir13/file_456.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 29,
+            "query": "dir58/file_777.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir3/file_314.txt"
+          },
+          {
+            "commitMs": 29,
+            "frameMs": 40,
+            "query": "dir64/file_271.txt"
+          },
+          {
+            "commitMs": 28,
+            "frameMs": 40,
+            "query": "dir80/file_808.txt"
+          },
+          {
+            "commitMs": 28,
+            "frameMs": 44,
+            "query": "dir21/file_555.txt"
+          },
+          {
+            "commitMs": 28,
+            "frameMs": 42,
+            "query": "dir36/file_042.txt"
+          }
+        ],
+        "warm": {
+          "commit": {
+            "max": 42,
+            "n": 9,
+            "p50": 28
+          },
+          "frame": {
+            "max": 56,
+            "n": 9,
+            "p50": 40
+          }
+        }
+      },
+      {
+        "first": {
+          "commitMs": 16,
+          "frameMs": 28,
+          "query": "dir7/file_123.txt"
+        },
+        "queries": 10,
+        "runs": [
+          {
+            "commitMs": 16,
+            "frameMs": 28,
+            "query": "dir7/file_123.txt"
+          },
+          {
+            "commitMs": 28,
+            "frameMs": 42,
+            "query": "dir42/file_900.txt"
+          },
+          {
+            "commitMs": 11,
+            "frameMs": 27,
+            "query": "dir99/file_001.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir13/file_456.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir58/file_777.txt"
+          },
+          {
+            "commitMs": 13,
+            "frameMs": 27,
+            "query": "dir3/file_314.txt"
+          },
+          {
+            "commitMs": 14,
+            "frameMs": 28,
+            "query": "dir64/file_271.txt"
+          },
+          {
+            "commitMs": 23,
+            "frameMs": 27,
+            "query": "dir80/file_808.txt"
+          },
+          {
+            "commitMs": 27,
+            "frameMs": 41,
+            "query": "dir21/file_555.txt"
+          },
+          {
+            "commitMs": 30,
+            "frameMs": 42,
+            "query": "dir36/file_042.txt"
+          }
+        ],
+        "warm": {
+          "commit": {
+            "max": 30,
+            "n": 9,
+            "p50": 14
+          },
+          "frame": {
+            "max": 42,
+            "n": 9,
+            "p50": 28
+          }
+        }
+      }
+    ],
+    "runs": 3
+  }
+}

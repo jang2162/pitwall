@@ -2,7 +2,14 @@
 import type { RemoteStatus } from "@pitwall/rpc-client";
 import { afterEach, expect, it } from "vitest";
 
-import { declineTrust, holdLink, remoteTreeRow, summary } from "./perf-scenario-remote";
+import {
+  declineTrust,
+  holdLink,
+  popupBlockers,
+  remoteCheckoutShown,
+  remoteTreeRow,
+  summary,
+} from "./perf-scenario-remote";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -137,4 +144,29 @@ it("picks the remote tree row over a local row at the same path", () => {
 it("summarizes values as median and max", () => {
   expect(summary([])).toEqual({ n: 0, p50: null, max: null });
   expect(summary([3, 1, 2, 10])).toEqual({ n: 4, p50: 2, max: 10 });
+});
+
+it("names a trust prompt still in the DOM when the go-to-file popup does not open", () => {
+  expect(popupBlockers(document)).toBe("trust dialog absent, dialogs 0, focus body");
+  document.body.innerHTML = `<div role="dialog" data-testid="trust-dialog"><button disabled>Don't trust</button></div>`;
+  expect(popupBlockers(document)).toBe(
+    'trust dialog in the DOM (first button disabled), dialogs 1 ["trust-dialog"], focus body',
+  );
+});
+
+it("the remote checkout counts as shown only once the trust prompt has left the DOM", () => {
+  const tree = document.createElement("div");
+  tree.dataset.toolWindow = "project";
+  const row = document.createElement("div");
+  row.dataset.path = "pitwall-remote://m-1/Users/me/pitwall-perf-m7/files/dir0";
+  tree.append(row);
+  document.body.append(tree);
+  const prompt = document.createElement("div");
+  prompt.dataset.testid = "trust-dialog";
+  // 「신뢰하지 않음」 을 누른 뒤 답을 저장하는 동안 — 버튼이 비활성인 채 묻기가 남아 있다.
+  prompt.innerHTML = "<button disabled>Don't trust</button>";
+  document.body.append(prompt);
+  expect(remoteCheckoutShown(document)).toBeNull();
+  prompt.remove();
+  expect(remoteCheckoutShown(document)).toBe(row);
 });

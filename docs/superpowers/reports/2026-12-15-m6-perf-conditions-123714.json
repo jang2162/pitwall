@@ -1,0 +1,71 @@
+{
+  "started": "2026-12-15T03:37:14.020Z",
+  "commit": "2676e18a846336472440fa2bd7683be564a927cd",
+  "dirty": true,
+  "cores": 15,
+  "maxLoad": 4.5,
+  "os": "27.2.1 (26B131)",
+  "displays": [
+    {
+      "name": "Color LCD",
+      "resolution": "1512 x 982 @ 120.00Hz",
+      "pixels": "3024 x 1964",
+      "main": true,
+      "internal": true
+    }
+  ],
+  "steps": [
+    {
+      "kind": "run-flood",
+      "args": [
+        "--app",
+        "target/release/perf-m6/Pitwall.app",
+        "run-flood",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m6-run-flood-2026-12-15-123714"
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "loadAtStart": [
+        2,
+        2.21,
+        2.19
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 189,
+      "startedAt": "2026-12-15T03:37:14.403Z",
+      "endedAt": "2026-12-15T03:39:44.465Z",
+      "loadAtEnd": [
+        3.49,
+        2.69,
+        2.38
+      ],
+      "busyAtEnd": [
+        {
+          "cpu": 26.1,
+          "pid": 685,
+          "command": "/System/Library/CoreServices/MenuBarAgent.app/Contents/MacOS/MenuBarAgent"
+        }
+      ],
+      "hidIdleAtEnd": 339,
+      "displaysKept": true,
+      "exit": 0
+    }
+  ],
+  "app": "target/release/perf-m6/Pitwall.app",
+  "bundleBuilt": false,
+  "ended": "2026-12-15T03:39:44.740Z"
+}

@@ -1,7 +1,9 @@
 // M6-22 측정(17-m6-plan.md — 「가벼움」, D56)을 한 번에 돌리고 결과를 보고서 폴더로 옮긴다(앱을 앞으로 띄우므로 사람이 기기를
 // 비웠을 때만 — 키 · 마우스 입력은 보내지 않는다).
 //
-//   node scripts/perf-m6.mjs [--short] [--only <종류>,…] [--dry-run] [--no-build] [--max-load <1분 load>]     (`mise run perf-m6 -- --short`)
+//   node scripts/perf-m6.mjs [--short] [--only <종류>,…] [--dry-run] [--no-build] [--max-load <1분 load>] [--any-displays]
+//                            (`mise run perf-m6 -- --short`)
+//   `--any-displays` 는 화면 구성(기준선 — 내장 화면 하나)을 기다리지 않는다. 외부 모니터에서의 같은 날 A/B 용이고 기준선과 견주지 않는다.
 //   `--no-build` 는 이미 옮겨 둔 번들 · 드라이버로 잰다(같은 커밋에서 지은 것일 때만 — 조건 파일의 `bundleBuilt` 가 false).
 //
 // 차례(측정 방법은 CONTRIBUTING.md 「성능 기준선」 의 「M6 측정」):
@@ -138,7 +140,19 @@ const busy = () => busyProcesses(must("ps", ["-Ao", "pcpu=,pid=,comm="]));
 const hidIdle = () => hidIdleSecs(run("ioreg", ["-c", "IOHIDSystem", "-d", "4"]).stdout ?? "");
 
 /** 화면이 풀리고 화면 구성이 기준선이고 1분 load average 가 `maxLoad` 이하가 될 때까지 기다린다(perf-m7 도 쓴다). */
-export async function waitForStart(label, maxLoad) {
+/**
+ * 단계 앞의 화면 조건. 기본은 기준선(내장 화면 하나)을 기다린다. `anyDisplays`(`--any-displays`)면 화면 구성을 따지지 않는다 —
+ * 외부 모니터에서 옛 번들과 지금 번들을 번갈아 재는 A/B 만을 위한 것이고, 그 값은 기준선과 견주지 않는다(조건 파일의 `anyDisplays`).
+ */
+export function displayGate(shown, anyDisplays = false) {
+  if (!anyDisplays) return baselineDisplays(shown);
+  const names = Array.isArray(shown)
+    ? shown.map((d) => `${d.name} ${d.resolution}${d.internal ? " (built-in)" : ""}`).join(", ")
+    : "unreadable";
+  return { ok: true, why: `any displays (--any-displays): ${names || "no display"}` };
+}
+
+export async function waitForStart(label, maxLoad, { anyDisplays = false } = {}) {
   const started = Date.now();
   let lockedSecs = 0;
   let displaySecs = 0;
@@ -151,7 +165,7 @@ export async function waitForStart(label, maxLoad) {
       continue;
     }
     const shown = displays();
-    const base = baselineDisplays(shown);
+    const base = displayGate(shown, anyDisplays);
     if (!base.ok) {
       console.error(`perf-m6: ${label}: displays differ from the baseline: ${base.why} — waiting`);
       await sleep(30_000);
@@ -171,6 +185,7 @@ export async function waitForStart(label, maxLoad) {
       displaySecs,
       loadSecs,
       displays: shown,
+      ...(anyDisplays ? { anyDisplays: true } : {}),
       loadAtStart: now,
       busyAtStart: busy(),
       hidIdleAtStart: hidIdle(),
@@ -221,6 +236,7 @@ async function main(argv) {
   if (maxLoadGiven !== undefined && !(maxLoadGiven > 0))
     throw new Error("--max-load needs a positive number");
   const skipBuild = argv.includes("--no-build");
+  const anyDisplays = argv.includes("--any-displays");
   const steps = measurements({ short, only });
   if (process.platform !== "darwin" && !dry) {
     console.error(`perf-m6: macOS only; this is ${process.platform}`);
@@ -246,6 +262,7 @@ async function main(argv) {
     dirty: must("git", ["status", "--porcelain"]).trim() !== "",
     cores: cores(),
     maxLoad,
+    ...(anyDisplays ? { anyDisplays: true } : {}),
     os: `${must("sw_vers", ["-productVersion"]).trim()} (${must("sw_vers", ["-buildVersion"]).trim()})`,
     displays: displays(),
     steps: [],
@@ -266,7 +283,7 @@ async function main(argv) {
     save();
     for (const step of steps) {
       const out = outOf(step.kind);
-      const waited = await waitForStart(step.kind, maxLoad);
+      const waited = await waitForStart(step.kind, maxLoad, { anyDisplays });
       const spawn = stepSpawn(step, out);
       console.log(`perf-m6: ${step.kind}: ${spawn.command} ${spawn.args.join(" ")}`);
       const record = {

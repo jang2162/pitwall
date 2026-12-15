@@ -1,0 +1,66 @@
+{
+  "started": "2026-12-14T16:56:54.016Z",
+  "commit": "13239d9049395fa086afa577edf366e3cb882805",
+  "dirty": true,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 15,
+  "target": "jang2162@mac-mini.vpn.develma.com:22",
+  "relayBin": "/Users/jang2162/Projects/Personal/.worktrees/pitwall/v1-perf-probe/target/perf-old/relay-now/pitwall-relay-0.0.0-macos-aarch64",
+  "steps": [
+    {
+      "kind": "relay-footprint",
+      "startedAt": "2026-12-14T16:56:54.596Z",
+      "loadAtStart": "{ 7.38 7.59 6.74 }",
+      "exit": 0,
+      "endedAt": "2026-12-14T16:57:08.886Z",
+      "loadAtEnd": "{ 6.77 7.44 6.71 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteRelayAtStart": {
+    "pids": [],
+    "installExisted": false
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall",
+      "pitwall-perf-m7"
+    ],
+    "killed": [],
+    "spared": [],
+    "fixtureKiB": 43652,
+    "left": [],
+    "relayProcesses": [],
+    "killedFirst": [],
+    "installExistedAtStart": false,
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-12-14T16:57:09.484Z"
+}

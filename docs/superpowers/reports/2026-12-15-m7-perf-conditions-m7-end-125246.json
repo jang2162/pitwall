@@ -1,0 +1,56 @@
+{
+  "started": "2026-12-15T03:52:46.794Z",
+  "commit": "2676e18a846336472440fa2bd7683be564a927cd",
+  "dirty": true,
+  "app": "target/perf-old/m7-end/Pitwall.app",
+  "tag": "m7-end",
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "target": "relay-live container",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "empty",
+      "startedAt": "2026-12-15T03:52:46.838Z",
+      "loadAtStart": [
+        1.69,
+        1.86,
+        2.15
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "Color LCD",
+          "resolution": "1512 x 982 @ 120.00Hz",
+          "pixels": "3024 x 1964",
+          "main": true,
+          "internal": true
+        }
+      ],
+      "busyAtStart": [],
+      "hidIdleAtStart": 184,
+      "args": [
+        "run",
+        "-q",
+        "--release",
+        "-p",
+        "pw-perf",
+        "--",
+        "--app",
+        "target/perf-old/m7-end/Pitwall.app",
+        "--label",
+        "m7-end bundle, empty project",
+        "--out",
+        "target/perf/m7-empty-m7-end-2026-12-15-125246"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-15T03:56:28.775Z",
+      "loadAtEnd": "{ 8.65 3.17 2.51 }"
+    }
+  ],
+  "ended": "2026-12-15T03:56:28.778Z"
+}

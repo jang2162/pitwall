@@ -3,7 +3,8 @@
 //
 //   node scripts/perf-m7.mjs [--only <종류>,…] [--short] [--dry-run] [--no-build] [--max-load <1분 load>]
 //                            [--remote <user@host[:port]>] [--identity <개인 키>] [--relay-bin <원격에 올릴 Relay>]
-//                            [--app <지어 둔 번들> --tag <이름>]
+//                            [--app <지어 둔 번들> --tag <이름>] [--any-displays]
+//   `--any-displays` 는 로컬 · 앱 단계 앞에서 화면 구성을 기다리지 않는다(perf-m6.mjs `displayGate` — 같은 날 A/B 용).
 //   `--app` 은 다른 커밋에서 지어 둔 번들(옛 기준선)을 지금 하네스로 잰다(짓지 않는다). `--tag` 는 보고서 이름 꼬리(`…-<종류>-<tag>-…`)와
 //   조건 파일의 `tag`(번들이 어느 커밋의 것인지 — 조건의 `commit` 은 하네스의 커밋이다).
 //   (`mise run perf-m7 -- …`)
@@ -98,6 +99,7 @@ export function parseArgs(argv) {
     keepRemote: false,
     app: undefined,
     tag: undefined,
+    anyDisplays: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -117,6 +119,7 @@ export function parseArgs(argv) {
     else if (a === "--identity") o.identity = resolve(value());
     else if (a === "--relay-bin") o.relayBin = resolve(value());
     else if (a === "--keep-remote") o.keepRemote = true;
+    else if (a === "--any-displays") o.anyDisplays = true;
     else if (a === "--app") {
       // 이미 지어 둔 다른 번들(옛 커밋의 기준선 등)을 같은 하네스로 잰다 — 짓지 않는다.
       o.app = value();
@@ -707,6 +710,7 @@ async function main(argv) {
         : process.platform,
     cores: cores(),
     maxLoad,
+    ...(o.anyDisplays ? { anyDisplays: true } : {}),
     target: targetLabel,
     relayBin: o.relayBin ?? null,
     steps: [],
@@ -775,7 +779,10 @@ async function main(argv) {
       const record = { kind: step.kind, startedAt: new Date().toISOString(), loadAtStart: load() };
       conditions.steps.push(record);
       if (step.where === "local") {
-        Object.assign(record, await waitForStart(step.kind, maxLoad));
+        Object.assign(
+          record,
+          await waitForStart(step.kind, maxLoad, { anyDisplays: o.anyDisplays }),
+        );
         const spawn = stepSpawn(step, out);
         record.args = spawn.args;
         save();
@@ -788,7 +795,10 @@ async function main(argv) {
           );
         if (r.status === 3) worst = Math.max(worst, 3);
       } else if (step.where === "app") {
-        Object.assign(record, await waitForStart(step.kind, maxLoad));
+        Object.assign(
+          record,
+          await waitForStart(step.kind, maxLoad, { anyDisplays: o.anyDisplays }),
+        );
         if (!remote.relayToml) {
           must("ssh", [...sshArgs(target), relayTomlCommand(remote.home)]);
           remote.relayToml = true;

@@ -1,0 +1,1980 @@
+{
+  "app": "target/release/perf-m6/Pitwall.app",
+  "definition": "per run a fresh app on an empty trusted project with one shell run configuration `pw-perf-flood --rate 10000000 --secs 30` started from the title bar (in-app scenario run-flood); the webview measures rAF intervals for 20 s from the first console output; the driver samples `pitwall` and WebContent phys_footprint every 1 s from launch until 15s after the console caught up; Host growth = max − the last sample before `run_started`; 3 runs",
+  "environment": {
+    "commit": "2676e18a846336472440fa2bd7683be564a927cd",
+    "dirty": true,
+    "hardware": "Mac17,9 · Apple M5 Pro · 15 CPU",
+    "os": "macOS 27.2.1 (26B131)"
+  },
+  "hid_idle_now_s": 644.0,
+  "hid_idle_start_s": 493.0,
+  "kind": "run-flood",
+  "runs": [
+    {
+      "app_pid": 77581,
+      "cold_start_ms": 1613.366943359375,
+      "done": {
+        "epochMs": 1797306173728,
+        "exitedSeenEpochMs": 1797306170474,
+        "notes": [
+          "[앞 출력 64,506 바이트가 버려졌다]",
+          "[앞 출력 6,743,702 바이트가 버려졌다]",
+          "[앞 출력 14,213,583 바이트가 버려졌다]",
+          "[앞 출력 6,582,503 바이트가 버려졌다]",
+          "[앞 출력 14,112,637 바이트가 버려졌다]",
+          "[앞 출력 6,683,450 바이트가 버려졌다]",
+          "[앞 출력 14,112,638 바이트가 버려졌다]",
+          "[앞 출력 13,951,439 바이트가 버려졌다]",
+          "[앞 출력 6,582,503 바이트가 버려졌다]",
+          "[앞 출력 14,011,695 바이트가 버려졌다]",
+          "[앞 출력 6,593,767 바이트가 버려졌다]",
+          "[앞 출력 14,202,319 바이트가 버려졌다]",
+          "[앞 출력 13,446,718 바이트가 버려졌다]",
+          "[앞 출력 6,582,494 바이트가 버려졌다]",
+          "[앞 출력 14,213,587 바이트가 버려졌다]",
+          "[앞 출력 6,582,507 바이트가 버려졌다]",
+          "[앞 출력 14,112,639 바이트가 버려졌다]",
+          "[앞 출력 13,951,440 바이트가 버려졌다]",
+          "[앞 출력 5,774,946 바이트가 버려졌다]",
+          "[앞 출력 12,194,698 바이트가 버려졌다]"
+        ],
+        "renderedBytes": 20155524
+      },
+      "error": null,
+      "excluded": null,
+      "flood": {
+        "bytes": 300000000,
+        "end_epoch_ms": 1797306170442.3,
+        "late_ticks": 0,
+        "lines": 2830189,
+        "rate": 10000000,
+        "secs": 30.002,
+        "start_epoch_ms": 1797306140439.9,
+        "ticks": 3000
+      },
+      "frames": {
+        "blocks": {
+          "maxMs": 34,
+          "over50": 0,
+          "samples": 716
+        },
+        "interval": {
+          "max": 41,
+          "n": 1197,
+          "over18": 0.59,
+          "p50": 24,
+          "p95": 29,
+          "p99": 30,
+          "vsyncMs": 24,
+          "within16_7": 0.4,
+          "withinVsync": 1
+        },
+        "measureMs": 20004,
+        "renderedBytes": 11968884,
+        "stalls": 0,
+        "timeline": [
+          {
+            "bytes": 830786,
+            "s": 1
+          },
+          {
+            "bytes": 1417588,
+            "s": 2
+          },
+          {
+            "bytes": 2007412,
+            "s": 3
+          },
+          {
+            "bytes": 2580852,
+            "s": 4
+          },
+          {
+            "bytes": 3170676,
+            "s": 5
+          },
+          {
+            "bytes": 3760500,
+            "s": 6
+          },
+          {
+            "bytes": 4333940,
+            "s": 7
+          },
+          {
+            "bytes": 4923764,
+            "s": 8
+          },
+          {
+            "bytes": 5513588,
+            "s": 9
+          },
+          {
+            "bytes": 6103412,
+            "s": 10
+          },
+          {
+            "bytes": 6676852,
+            "s": 11
+          },
+          {
+            "bytes": 7266676,
+            "s": 12
+          },
+          {
+            "bytes": 7856500,
+            "s": 13
+          },
+          {
+            "bytes": 8446324,
+            "s": 14
+          },
+          {
+            "bytes": 9052532,
+            "s": 15
+          },
+          {
+            "bytes": 9625972,
+            "s": 16
+          },
+          {
+            "bytes": 10215796,
+            "s": 17
+          },
+          {
+            "bytes": 10805620,
+            "s": 18
+          },
+          {
+            "bytes": 11395444,
+            "s": 19
+          },
+          {
+            "bytes": 11968884,
+            "s": 20
+          }
+        ],
+        "work": {
+          "max": 5,
+          "n": 1752,
+          "over18": 0,
+          "p50": 0,
+          "p95": 1,
+          "p99": 1,
+          "vsyncMs": 0,
+          "within16_7": 1,
+          "withinVsync": 0.82
+        }
+      },
+      "frames_pass": false,
+      "host": {
+        "base_mb": 55.2646,
+        "last_mb": 76.285344,
+        "max_delta_mb": 38.86,
+        "max_mb": 94.12752
+      },
+      "index": 0,
+      "load1_end": 3.07,
+      "load1_start": 2.28,
+      "ports_thread_at_end": false,
+      "ports_thread_during_run": true,
+      "run_started_epoch_ms": 1797306140465.353,
+      "samples": [
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306140121.063,
+          "footprint_mb": 366.51476,
+          "pitwall_mb": 55.2646,
+          "ports_thread": false,
+          "threads": 34,
+          "webcontent_mb": 202.048616
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306141122.293,
+          "footprint_mb": 812.717048,
+          "pitwall_mb": 70.501792,
+          "ports_thread": true,
+          "threads": 41,
+          "webcontent_mb": 538.609008
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306142132.8071,
+          "footprint_mb": 819.271128,
+          "pitwall_mb": 82.1672,
+          "ports_thread": true,
+          "threads": 41,
+          "webcontent_mb": 521.897328
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306143140.344,
+          "footprint_mb": 813.454808,
+          "pitwall_mb": 82.33104,
+          "ports_thread": true,
+          "threads": 41,
+          "webcontent_mb": 515.999088
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306144149.967,
+          "footprint_mb": 817.206744,
+          "pitwall_mb": 83.953056,
+          "ports_thread": true,
+          "threads": 41,
+          "webcontent_mb": 518.145392
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306145154.658,
+          "footprint_mb": 819.189208,
+          "pitwall_mb": 84.78864,
+          "ports_thread": true,
+          "threads": 38,
+          "webcontent_mb": 519.308656
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306146161.3418,
+          "footprint_mb": 821.958104,
+          "pitwall_mb": 86.312352,
+          "ports_thread": true,
+          "threads": 37,
+          "webcontent_mb": 520.832368
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306147165.578,
+          "footprint_mb": 822.613464,
+          "pitwall_mb": 87.360928,
+          "ports_thread": true,
+          "threads": 37,
+          "webcontent_mb": 520.55384
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306148175.3582,
+          "footprint_mb": 824.3666,
+          "pitwall_mb": 88.933792,
+          "ports_thread": true,
+          "threads": 37,
+          "webcontent_mb": 520.68496
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306149182.218,
+          "footprint_mb": 823.30164,
+          "pitwall_mb": 88.933792,
+          "ports_thread": true,
+          "threads": 37,
+          "webcontent_mb": 519.734688
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306150187.479,
+          "footprint_mb": 825.202184,
+          "pitwall_mb": 91.489696,
+          "ports_thread": true,
+          "threads": 36,
+          "webcontent_mb": 519.161248
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306151193.1309,
+          "footprint_mb": 818.517512,
+          "pitwall_mb": 91.145632,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 519.341472
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306152194.371,
+          "footprint_mb": 822.302216,
+          "pitwall_mb": 92.718496,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 521.536928
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306153201.584,
+          "footprint_mb": 814.683656,
+          "pitwall_mb": 85.77168,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 520.8488
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306154203.5078,
+          "footprint_mb": 819.025416,
+          "pitwall_mb": 87.344544,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 523.650464
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306155210.4211,
+          "footprint_mb": 819.959304,
+          "pitwall_mb": 88.917408,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 523.011488
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306156219.5088,
+          "footprint_mb": 810.833416,
+          "pitwall_mb": 89.933216,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 512.935328
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306157229.63,
+          "footprint_mb": 809.637384,
+          "pitwall_mb": 89.933216,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 511.722912
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306158234.4192,
+          "footprint_mb": 815.240712,
+          "pitwall_mb": 92.554656,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 514.7048
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306159241.537,
+          "footprint_mb": 815.044104,
+          "pitwall_mb": 92.554656,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 514.491808
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306160249.274,
+          "footprint_mb": 817.124872,
+          "pitwall_mb": 94.12752,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 514.983328
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306161257.623,
+          "footprint_mb": 802.297352,
+          "pitwall_mb": 83.396,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 510.887328
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306162267.7258,
+          "footprint_mb": 801.26516,
+          "pitwall_mb": 84.444576,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 508.80656
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306163268.448,
+          "footprint_mb": 797.16916,
+          "pitwall_mb": 80.03728,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 509.117856
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306164277.782,
+          "footprint_mb": 797.693448,
+          "pitwall_mb": 81.085856,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 508.609952
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306165285.857,
+          "footprint_mb": 798.64372,
+          "pitwall_mb": 82.65872,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 507.98736
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306166294.38,
+          "footprint_mb": 801.150472,
+          "pitwall_mb": 84.231584,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 508.921248
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306167296.269,
+          "footprint_mb": 802.706952,
+          "pitwall_mb": 85.28016,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 509.429152
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306168306.3108,
+          "footprint_mb": 805.9346,
+          "pitwall_mb": 86.853024,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 511.083936
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306169316.15,
+          "footprint_mb": 807.015944,
+          "pitwall_mb": 87.9016,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 511.116704
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306170323.564,
+          "footprint_mb": 808.63796,
+          "pitwall_mb": 89.490848,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 511.149472
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306171333.7058,
+          "footprint_mb": 804.345352,
+          "pitwall_mb": 77.596064,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 516.064672
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306172338.799,
+          "footprint_mb": 803.378696,
+          "pitwall_mb": 77.98928,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 514.737568
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306173349.678,
+          "footprint_mb": 787.355144,
+          "pitwall_mb": 77.972896,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 498.582944
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306174358.0771,
+          "footprint_mb": 768.2514,
+          "pitwall_mb": 77.972896,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 481.887648
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306175363.649,
+          "footprint_mb": 614.07796,
+          "pitwall_mb": 77.890976,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 481.838496
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306176366.7332,
+          "footprint_mb": 613.897736,
+          "pitwall_mb": 77.710752,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 481.838496
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306177374.4558,
+          "footprint_mb": 613.799432,
+          "pitwall_mb": 77.710752,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 481.756576
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306178377.217,
+          "footprint_mb": 388.535816,
+          "pitwall_mb": 77.710752,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 257.017248
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306179385.3928,
+          "footprint_mb": 388.519432,
+          "pitwall_mb": 77.710752,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 257.000864
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306180395.708,
+          "footprint_mb": 386.979336,
+          "pitwall_mb": 76.301728,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 257.000864
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306181403.385,
+          "footprint_mb": 377.017864,
+          "pitwall_mb": 76.301728,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 249.136544
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306182407.521,
+          "footprint_mb": 377.017864,
+          "pitwall_mb": 76.301728,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 249.136544
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306183415.658,
+          "footprint_mb": 372.807176,
+          "pitwall_mb": 76.285344,
+          "ports_thread": false,
+          "threads": 27,
+          "webcontent_mb": 249.136544
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306184416.718,
+          "footprint_mb": 370.710024,
+          "pitwall_mb": 76.285344,
+          "ports_thread": false,
+          "threads": 27,
+          "webcontent_mb": 249.136544
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306185425.709,
+          "footprint_mb": 370.710024,
+          "pitwall_mb": 76.285344,
+          "ports_thread": false,
+          "threads": 27,
+          "webcontent_mb": 249.136544
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306186432.6948,
+          "footprint_mb": 370.710024,
+          "pitwall_mb": 76.285344,
+          "ports_thread": false,
+          "threads": 27,
+          "webcontent_mb": 249.136544
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306187441.808,
+          "footprint_mb": 370.513416,
+          "pitwall_mb": 76.285344,
+          "ports_thread": false,
+          "threads": 27,
+          "webcontent_mb": 248.939936
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306188442.343,
+          "footprint_mb": 370.398728,
+          "pitwall_mb": 76.285344,
+          "ports_thread": false,
+          "threads": 27,
+          "webcontent_mb": 248.825248
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306189446.742,
+          "footprint_mb": 370.398728,
+          "pitwall_mb": 76.285344,
+          "ports_thread": false,
+          "threads": 27,
+          "webcontent_mb": 248.825248
+        }
+      ],
+      "shutdown": {
+        "signals": []
+      },
+      "webcontent": {
+        "base_mb": 202.048616,
+        "last_mb": 248.825248,
+        "max_delta_mb": 336.56,
+        "max_mb": 538.609008
+      }
+    },
+    {
+      "app_pid": 78943,
+      "cold_start_ms": 543.912109375,
+      "done": {
+        "epochMs": 1797306223633,
+        "exitedSeenEpochMs": 1797306220605,
+        "notes": [
+          "[앞 출력 4,976,875 바이트가 버려졌다]",
+          "[앞 출력 13,809,804 바이트가 버려졌다]",
+          "[앞 출력 14,086,175 바이트가 버려졌다]",
+          "[앞 출력 6,548,704 바이트가 버려졌다]",
+          "[앞 출력 13,910,758 바이트가 버려졌다]",
+          "[앞 출력 6,582,504 바이트가 버려졌다]",
+          "[앞 출력 13,809,805 바이트가 버려졌다]",
+          "[앞 출력 13,547,662 바이트가 버려졌다]",
+          "[앞 출력 6,582,494 바이트가 버려졌다]",
+          "[앞 출력 14,011,695 바이트가 버려졌다]",
+          "[앞 출력 6,582,503 바이트가 버려졌다]",
+          "[앞 출력 13,809,815 바이트가 버려졌다]",
+          "[앞 출력 13,345,772 바이트가 버려졌다]",
+          "[앞 출력 6,481,560 바이트가 버려졌다]",
+          "[앞 출력 13,910,745 바이트가 버려졌다]",
+          "[앞 출력 6,582,507 바이트가 버려졌다]",
+          "[앞 출력 14,011,693 바이트가 버려졌다]",
+          "[앞 출력 5,980,935 바이트가 버려졌다]",
+          "[앞 출력 12,190,601 바이트가 버려졌다]",
+          "[앞 출력 11,932,552 바이트가 버려졌다]"
+        ],
+        "renderedBytes": 20394276
+      },
+      "error": null,
+      "excluded": null,
+      "flood": {
+        "bytes": 300000000,
+        "end_epoch_ms": 1797306220590.4,
+        "late_ticks": 0,
+        "lines": 2830189,
+        "rate": 10000000,
+        "secs": 30.004,
+        "start_epoch_ms": 1797306190586.6,
+        "ticks": 3000
+      },
+      "frames": {
+        "blocks": {
+          "maxMs": 33,
+          "over50": 0,
+          "samples": 728
+        },
+        "interval": {
+          "max": 50,
+          "n": 1198,
+          "over18": 0.6,
+          "p50": 23,
+          "p95": 29,
+          "p99": 30,
+          "vsyncMs": 23,
+          "within16_7": 0.4,
+          "withinVsync": 1
+        },
+        "measureMs": 20003,
+        "renderedBytes": 12193300,
+        "stalls": 0,
+        "timeline": [
+          {
+            "bytes": 884514,
+            "s": 1
+          },
+          {
+            "bytes": 1494548,
+            "s": 2
+          },
+          {
+            "bytes": 2084372,
+            "s": 3
+          },
+          {
+            "bytes": 2674196,
+            "s": 4
+          },
+          {
+            "bytes": 3264020,
+            "s": 5
+          },
+          {
+            "bytes": 3853844,
+            "s": 6
+          },
+          {
+            "bytes": 4443668,
+            "s": 7
+          },
+          {
+            "bytes": 5049876,
+            "s": 8
+          },
+          {
+            "bytes": 5639700,
+            "s": 9
+          },
+          {
+            "bytes": 6245908,
+            "s": 10
+          },
+          {
+            "bytes": 6835732,
+            "s": 11
+          },
+          {
+            "bytes": 7425556,
+            "s": 12
+          },
+          {
+            "bytes": 7998996,
+            "s": 13
+          },
+          {
+            "bytes": 8605204,
+            "s": 14
+          },
+          {
+            "bytes": 9211412,
+            "s": 15
+          },
+          {
+            "bytes": 9817620,
+            "s": 16
+          },
+          {
+            "bytes": 10423828,
+            "s": 17
+          },
+          {
+            "bytes": 10997268,
+            "s": 18
+          },
+          {
+            "bytes": 11603476,
+            "s": 19
+          },
+          {
+            "bytes": 12193300,
+            "s": 20
+          }
+        ],
+        "work": {
+          "max": 5,
+          "n": 1740,
+          "over18": 0,
+          "p50": 0,
+          "p95": 1,
+          "p99": 1,
+          "vsyncMs": 0,
+          "within16_7": 1,
+          "withinVsync": 0.82
+        }
+      },
+      "frames_pass": false,
+      "host": {
+        "base_mb": 54.2652,
+        "last_mb": 75.957664,
+        "max_delta_mb": 44.09,
+        "max_mb": 98.354592
+      },
+      "index": 1,
+      "load1_end": 2.95,
+      "load1_start": 3.07,
+      "ports_thread_at_end": false,
+      "ports_thread_during_run": true,
+      "run_started_epoch_ms": 1797306190612.9329,
+      "samples": [
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306190209.3552,
+          "footprint_mb": 366.154168,
+          "pitwall_mb": 54.2652,
+          "ports_thread": false,
+          "threads": 34,
+          "webcontent_mb": 202.195976
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306191215.102,
+          "footprint_mb": 809.177936,
+          "pitwall_mb": 68.027808,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 535.364904
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306192216.443,
+          "footprint_mb": 816.534832,
+          "pitwall_mb": 77.956512,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 522.093888
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306193226.664,
+          "footprint_mb": 808.228144,
+          "pitwall_mb": 78.120352,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 513.62336
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306194237.364,
+          "footprint_mb": 809.211184,
+          "pitwall_mb": 79.79152,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 513.033536
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306195240.242,
+          "footprint_mb": 812.619056,
+          "pitwall_mb": 81.249696,
+          "ports_thread": true,
+          "threads": 40,
+          "webcontent_mb": 515.228992
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306196249.486,
+          "footprint_mb": 810.554672,
+          "pitwall_mb": 82.298272,
+          "ports_thread": true,
+          "threads": 40,
+          "webcontent_mb": 512.39456
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306197259.429,
+          "footprint_mb": 814.35576,
+          "pitwall_mb": 83.821984,
+          "ports_thread": true,
+          "threads": 39,
+          "webcontent_mb": 514.622784
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306198269.354,
+          "footprint_mb": 815.240496,
+          "pitwall_mb": 84.87056,
+          "ports_thread": true,
+          "threads": 39,
+          "webcontent_mb": 512.968
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306199271.6912,
+          "footprint_mb": 818.484528,
+          "pitwall_mb": 86.443424,
+          "ports_thread": true,
+          "threads": 39,
+          "webcontent_mb": 516.195648
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306200278.31,
+          "footprint_mb": 816.633136,
+          "pitwall_mb": 86.361504,
+          "ports_thread": true,
+          "threads": 38,
+          "webcontent_mb": 514.508096
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306201286.0078,
+          "footprint_mb": 811.81624,
+          "pitwall_mb": 87.885216,
+          "ports_thread": true,
+          "threads": 36,
+          "webcontent_mb": 514.44256
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306202294.292,
+          "footprint_mb": 812.651824,
+          "pitwall_mb": 88.933792,
+          "ports_thread": true,
+          "threads": 36,
+          "webcontent_mb": 514.245952
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306203304.296,
+          "footprint_mb": 815.519024,
+          "pitwall_mb": 90.506656,
+          "ports_thread": true,
+          "threads": 36,
+          "webcontent_mb": 515.523904
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306204310.896,
+          "footprint_mb": 815.224112,
+          "pitwall_mb": 91.555232,
+          "ports_thread": true,
+          "threads": 36,
+          "webcontent_mb": 514.213184
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306205320.868,
+          "footprint_mb": 818.238768,
+          "pitwall_mb": 93.128096,
+          "ports_thread": true,
+          "threads": 36,
+          "webcontent_mb": 515.638592
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306206326.094,
+          "footprint_mb": 807.982384,
+          "pitwall_mb": 93.078944,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 505.464128
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306207335.713,
+          "footprint_mb": 813.225288,
+          "pitwall_mb": 95.700384,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 508.101976
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306208335.73,
+          "footprint_mb": 811.79988,
+          "pitwall_mb": 95.700384,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 506.676568
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306209340.0469,
+          "footprint_mb": 816.584008,
+          "pitwall_mb": 98.354592,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 508.872024
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306210348.264,
+          "footprint_mb": 816.600392,
+          "pitwall_mb": 98.354592,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 508.888408
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306211356.393,
+          "footprint_mb": 793.482568,
+          "pitwall_mb": 79.05424,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 505.070936
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306212363.158,
+          "footprint_mb": 793.4498,
+          "pitwall_mb": 80.102816,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 503.989592
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306213373.322,
+          "footprint_mb": 795.039048,
+          "pitwall_mb": 81.67568,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 504.005976
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306214379.045,
+          "footprint_mb": 795.874632,
+          "pitwall_mb": 83.248544,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 503.268696
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306215386.248,
+          "footprint_mb": 796.087624,
+          "pitwall_mb": 84.29712,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 502.433112
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306216394.116,
+          "footprint_mb": 798.594376,
+          "pitwall_mb": 85.869984,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 503.367
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306217402.363,
+          "footprint_mb": 800.413,
+          "pitwall_mb": 86.820256,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 504.235352
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306218406.105,
+          "footprint_mb": 802.035016,
+          "pitwall_mb": 88.39312,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 504.300888
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306219414.997,
+          "footprint_mb": 806.409544,
+          "pitwall_mb": 89.965984,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 507.102552
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306220420.417,
+          "footprint_mb": 804.803912,
+          "pitwall_mb": 91.047328,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 504.415576
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306221422.395,
+          "footprint_mb": 797.283656,
+          "pitwall_mb": 75.679136,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 510.08444
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306222422.878,
+          "footprint_mb": 797.79156,
+          "pitwall_mb": 76.072352,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 510.231896
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306223434.639,
+          "footprint_mb": 796.267872,
+          "pitwall_mb": 76.039584,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 509.134168
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306224444.415,
+          "footprint_mb": 777.983328,
+          "pitwall_mb": 76.039584,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 493.765976
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306225451.4958,
+          "footprint_mb": 406.52528,
+          "pitwall_mb": 76.039584,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 275.87516
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306226460.7,
+          "footprint_mb": 406.52528,
+          "pitwall_mb": 76.039584,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 275.87516
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306227466.78,
+          "footprint_mb": 406.52528,
+          "pitwall_mb": 76.039584,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 275.87516
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306228472.929,
+          "footprint_mb": 406.44336,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 275.87516
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306229482.376,
+          "footprint_mb": 406.44336,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 275.87516
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306230487.8782,
+          "footprint_mb": 406.36144,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 275.79324
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306231495.812,
+          "footprint_mb": 396.498272,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 268.027224
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306232499.114,
+          "footprint_mb": 396.498272,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 268.027224
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306233506.198,
+          "footprint_mb": 392.2712,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 267.994456
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306234510.061,
+          "footprint_mb": 390.124896,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 267.945304
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306235518.794,
+          "footprint_mb": 390.124896,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 267.945304
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306236527.232,
+          "footprint_mb": 390.124896,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 267.945304
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306237529.242,
+          "footprint_mb": 390.124896,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 267.945304
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306238534.778,
+          "footprint_mb": 390.124896,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 267.945304
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306239544.492,
+          "footprint_mb": 390.124896,
+          "pitwall_mb": 75.957664,
+          "ports_thread": false,
+          "threads": 29,
+          "webcontent_mb": 267.945304
+        }
+      ],
+      "shutdown": {
+        "signals": []
+      },
+      "webcontent": {
+        "base_mb": 202.195976,
+        "last_mb": 267.945304,
+        "max_delta_mb": 333.17,
+        "max_mb": 535.364904
+      }
+    },
+    {
+      "app_pid": 80286,
+      "cold_start_ms": 534.340087890625,
+      "done": {
+        "epochMs": 1797306274084,
+        "exitedSeenEpochMs": 1797306270654,
+        "notes": [
+          "[앞 출력 5,894,590 바이트가 버려졌다]",
+          "[앞 출력 14,011,694 바이트가 버려졌다]",
+          "[앞 출력 6,683,447 바이트가 버려졌다]",
+          "[앞 출력 14,112,633 바이트가 버려졌다]",
+          "[앞 출력 13,850,500 바이트가 버려졌다]",
+          "[앞 출력 6,582,504 바이트가 버려졌다]",
+          "[앞 출력 14,112,638 바이트가 버려졌다]",
+          "[앞 출력 6,481,559 바이트가 버려졌다]",
+          "[앞 출력 13,809,806 바이트가 버려졌다]",
+          "[앞 출력 14,052,382 바이트가 버려졌다]",
+          "[앞 출력 6,582,504 바이트가 버려졌다]",
+          "[앞 출력 14,112,639 바이트가 버려졌다]",
+          "[앞 출력 6,582,504 바이트가 버려졌다]",
+          "[앞 출력 14,215,630 바이트가 버려졌다]",
+          "[앞 출력 14,353,168 바이트가 버려졌다]",
+          "[앞 출력 6,481,555 바이트가 버려졌다]",
+          "[앞 출력 14,920,198 바이트가 버려졌다]",
+          "[앞 출력 5,774,948 바이트가 버려졌다]",
+          "[앞 출력 12,194,697 바이트가 버려졌다]",
+          "[앞 출력 12,033,497 바이트가 버려졌다]"
+        ],
+        "renderedBytes": 20385060
+      },
+      "error": null,
+      "excluded": null,
+      "flood": {
+        "bytes": 300000000,
+        "end_epoch_ms": 1797306270643.8,
+        "late_ticks": 0,
+        "lines": 2830189,
+        "rate": 10000000,
+        "secs": 30.001,
+        "start_epoch_ms": 1797306240643.1,
+        "ticks": 3000
+      },
+      "frames": {
+        "blocks": {
+          "maxMs": 33,
+          "over50": 0,
+          "samples": 714
+        },
+        "interval": {
+          "max": 37,
+          "n": 1199,
+          "over18": 0.59,
+          "p50": 24,
+          "p95": 29,
+          "p99": 31,
+          "vsyncMs": 24,
+          "within16_7": 0.41,
+          "withinVsync": 1
+        },
+        "measureMs": 20022,
+        "renderedBytes": 11954708,
+        "stalls": 0,
+        "timeline": [
+          {
+            "bytes": 859618,
+            "s": 1
+          },
+          {
+            "bytes": 1452564,
+            "s": 2
+          },
+          {
+            "bytes": 2058772,
+            "s": 3
+          },
+          {
+            "bytes": 2632212,
+            "s": 4
+          },
+          {
+            "bytes": 3222036,
+            "s": 5
+          },
+          {
+            "bytes": 3811860,
+            "s": 6
+          },
+          {
+            "bytes": 4385300,
+            "s": 7
+          },
+          {
+            "bytes": 4975124,
+            "s": 8
+          },
+          {
+            "bytes": 5564948,
+            "s": 9
+          },
+          {
+            "bytes": 6171156,
+            "s": 10
+          },
+          {
+            "bytes": 6760980,
+            "s": 11
+          },
+          {
+            "bytes": 7334420,
+            "s": 12
+          },
+          {
+            "bytes": 7924244,
+            "s": 13
+          },
+          {
+            "bytes": 8514068,
+            "s": 14
+          },
+          {
+            "bytes": 9087508,
+            "s": 15
+          },
+          {
+            "bytes": 9677332,
+            "s": 16
+          },
+          {
+            "bytes": 10234388,
+            "s": 17
+          },
+          {
+            "bytes": 10824212,
+            "s": 18
+          },
+          {
+            "bytes": 11414036,
+            "s": 19
+          },
+          {
+            "bytes": 11954708,
+            "s": 20
+          }
+        ],
+        "work": {
+          "max": 5,
+          "n": 1762,
+          "over18": 0,
+          "p50": 0,
+          "p95": 1,
+          "p99": 1,
+          "vsyncMs": 0,
+          "within16_7": 1,
+          "withinVsync": 0.83
+        }
+      },
+      "frames_pass": false,
+      "host": {
+        "base_mb": 54.822232,
+        "last_mb": 73.794928,
+        "max_delta_mb": 43.14,
+        "max_mb": 97.961328
+      },
+      "index": 2,
+      "load1_end": 3.16,
+      "load1_start": 2.95,
+      "ports_thread_at_end": false,
+      "ports_thread_during_run": true,
+      "run_started_epoch_ms": 1797306240667.866,
+      "samples": [
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306240297.657,
+          "footprint_mb": 368.955832,
+          "pitwall_mb": 54.822232,
+          "ports_thread": false,
+          "threads": 35,
+          "webcontent_mb": 204.506096
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306241303.7268,
+          "footprint_mb": 812.45476,
+          "pitwall_mb": 68.879728,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 537.429288
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306242312.1108,
+          "footprint_mb": 815.043936,
+          "pitwall_mb": 77.874544,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 520.258856
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306243319.645,
+          "footprint_mb": 805.688672,
+          "pitwall_mb": 78.005616,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 510.77252
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306244329.68,
+          "footprint_mb": 806.032736,
+          "pitwall_mb": 79.57848,
+          "ports_thread": true,
+          "threads": 42,
+          "webcontent_mb": 509.576488
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306245337.08,
+          "footprint_mb": 807.35984,
+          "pitwall_mb": 80.39768,
+          "ports_thread": true,
+          "threads": 40,
+          "webcontent_mb": 510.379304
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306246347.1848,
+          "footprint_mb": 811.308384,
+          "pitwall_mb": 82.019696,
+          "ports_thread": true,
+          "threads": 40,
+          "webcontent_mb": 513.082664
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306247357.26,
+          "footprint_mb": 811.144544,
+          "pitwall_mb": 83.363184,
+          "ports_thread": true,
+          "threads": 37,
+          "webcontent_mb": 511.624488
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306248358.1008,
+          "footprint_mb": 812.389728,
+          "pitwall_mb": 84.41176,
+          "ports_thread": true,
+          "threads": 37,
+          "webcontent_mb": 511.9194
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306249362.4612,
+          "footprint_mb": 811.308384,
+          "pitwall_mb": 84.41176,
+          "ports_thread": true,
+          "threads": 37,
+          "webcontent_mb": 510.903592
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306250369.524,
+          "footprint_mb": 816.45296,
+          "pitwall_mb": 86.967664,
+          "ports_thread": true,
+          "threads": 36,
+          "webcontent_mb": 513.508648
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306251371.275,
+          "footprint_mb": 810.374496,
+          "pitwall_mb": 86.95128,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 513.738024
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306252381.3428,
+          "footprint_mb": 811.160952,
+          "pitwall_mb": 88.540528,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 512.935232
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306253389.284,
+          "footprint_mb": 814.421368,
+          "pitwall_mb": 90.113392,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 514.6064
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306254398.4138,
+          "footprint_mb": 814.847352,
+          "pitwall_mb": 91.161968,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 514.016576
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306255406.7969,
+          "footprint_mb": 816.371064,
+          "pitwall_mb": 92.734832,
+          "ports_thread": true,
+          "threads": 35,
+          "webcontent_mb": 513.967424
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306256416.718,
+          "footprint_mb": 810.472848,
+          "pitwall_mb": 93.734256,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 507.020632
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306257426.902,
+          "footprint_mb": 807.91692,
+          "pitwall_mb": 93.75064,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 504.497496
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306258435.3052,
+          "footprint_mb": 811.68524,
+          "pitwall_mb": 95.339888,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 506.660184
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306259436.9658,
+          "footprint_mb": 813.979,
+          "pitwall_mb": 96.912752,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 507.364696
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306260445.843,
+          "footprint_mb": 814.06092,
+          "pitwall_mb": 97.961328,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 506.39804
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306261453.616,
+          "footprint_mb": 796.841336,
+          "pitwall_mb": 83.690864,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 503.44892
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306262463.594,
+          "footprint_mb": 795.202936,
+          "pitwall_mb": 84.73944,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 500.74556
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306263464.05,
+          "footprint_mb": 796.071288,
+          "pitwall_mb": 86.312304,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 500.041048
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306264467.182,
+          "footprint_mb": 798.791032,
+          "pitwall_mb": 87.885168,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 501.187928
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306265467.733,
+          "footprint_mb": 798.709112,
+          "pitwall_mb": 88.933744,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 500.057432
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306266476.846,
+          "footprint_mb": 801.412472,
+          "pitwall_mb": 90.506608,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 501.187928
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306267477.8699,
+          "footprint_mb": 802.854264,
+          "pitwall_mb": 91.555184,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 501.581144
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306268488.1301,
+          "footprint_mb": 803.722616,
+          "pitwall_mb": 93.128048,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 500.876632
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306269488.6191,
+          "footprint_mb": 807.146872,
+          "pitwall_mb": 94.700912,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 502.728024
+        },
+        {
+          "descendants": 1,
+          "epoch_ms": 1797306270498.8489,
+          "footprint_mb": 808.605048,
+          "pitwall_mb": 95.749488,
+          "ports_thread": true,
+          "threads": 34,
+          "webcontent_mb": 503.137624
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306271508.3872,
+          "footprint_mb": 794.56396,
+          "pitwall_mb": 74.843504,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 507.823448
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306272515.321,
+          "footprint_mb": 795.186552,
+          "pitwall_mb": 75.23672,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 508.085592
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306273520.753,
+          "footprint_mb": 793.892216,
+          "pitwall_mb": 75.220336,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 506.692952
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306274521.417,
+          "footprint_mb": 775.984504,
+          "pitwall_mb": 75.203952,
+          "ports_thread": false,
+          "threads": 30,
+          "webcontent_mb": 491.275608
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306275531.355,
+          "footprint_mb": 394.499448,
+          "pitwall_mb": 75.105648,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 264.455512
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306276536.03,
+          "footprint_mb": 394.499448,
+          "pitwall_mb": 75.105648,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 264.455512
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306277542.834,
+          "footprint_mb": 394.499448,
+          "pitwall_mb": 75.105648,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 264.455512
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306278548.676,
+          "footprint_mb": 394.499448,
+          "pitwall_mb": 75.105648,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 264.455512
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306279557.141,
+          "footprint_mb": 394.499448,
+          "pitwall_mb": 75.105648,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 264.455512
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306280563.646,
+          "footprint_mb": 392.975736,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 264.24252
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306281570.657,
+          "footprint_mb": 382.899576,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306282579.637,
+          "footprint_mb": 382.899576,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306283588.1482,
+          "footprint_mb": 382.899576,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306284590.993,
+          "footprint_mb": 378.705272,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306285601.5562,
+          "footprint_mb": 376.60812,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306286609.071,
+          "footprint_mb": 376.60812,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306287614.759,
+          "footprint_mb": 376.60812,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306288615.312,
+          "footprint_mb": 376.60812,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.427352
+        },
+        {
+          "descendants": 0,
+          "epoch_ms": 1797306289621.573,
+          "footprint_mb": 376.411512,
+          "pitwall_mb": 73.794928,
+          "ports_thread": false,
+          "threads": 28,
+          "webcontent_mb": 256.230744
+        }
+      ],
+      "shutdown": {
+        "signals": []
+      },
+      "webcontent": {
+        "base_mb": 204.506096,
+        "last_mb": 256.230744,
+        "max_delta_mb": 332.92,
+        "max_mb": 537.429288
+      }
+    }
+  ],
+  "schema": "pitwall-perf-m6/1",
+  "summary": {
+    "block_max_ms": {
+      "max": 34.0,
+      "median": 33.0,
+      "min": 33.0,
+      "n": 3
+    },
+    "console_mb_per_s": {
+      "max": 0.6095735639654052,
+      "median": 0.5983245350929813,
+      "min": 0.5970786135251224,
+      "n": 3
+    },
+    "frames_pass": false,
+    "host_after_delta_mb": {
+      "max": 21.692463999999994,
+      "median": 21.020743999999993,
+      "min": 18.972696,
+      "n": 3
+    },
+    "host_max_delta_mb": {
+      "max": 44.09,
+      "median": 43.14,
+      "min": 38.86,
+      "n": 3
+    },
+    "host_within_one_ring_plus_8mb": false,
+    "host_within_ring_total": true,
+    "interval_max_ms": {
+      "max": 50.0,
+      "median": 41.0,
+      "min": 37.0,
+      "n": 3
+    },
+    "interval_p95_ms": {
+      "max": 29.0,
+      "median": 29.0,
+      "min": 29.0,
+      "n": 3
+    },
+    "vsync_ms": {
+      "max": 24.0,
+      "median": 24.0,
+      "min": 23.0,
+      "n": 3
+    },
+    "webcontent_max_delta_mb": {
+      "max": 336.56,
+      "median": 333.17,
+      "min": 332.92,
+      "n": 3
+    },
+    "within_vsync": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 3
+    },
+    "work_p95_ms": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "n": 3
+    },
+    "written_mb_per_s": {
+      "max": 9.999666677777407,
+      "median": 9.999333377774816,
+      "min": 9.998666844420743,
+      "n": 3
+    }
+  }
+}
