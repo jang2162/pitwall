@@ -75,3 +75,6 @@ A-DONE
 B-DONE
 ---- restart 2026-12-15 13:03:31 (seq8 — remote-fuzzy when the Mac mini answers)
 2026-12-15 13:04:06 remote-fuzzy: the Mac mini does not answer ssh — retry in 10 min
+2026-12-15 14:08:51 seq8 stopped — coordinator: measure remote-fuzzy now with --any-displays
+2026-12-15 14:08:58 ext-remote-fuzzy: start (HIDIdleTime 0 s, load 2.89, input not watched, displays: false DP 2560 x 1440 @ 75.00Hz, DP 2560 x 1440 @ 75.00Hz — the baseline is one built-in display, no external monitor)
+2026-12-15 14:09:37 ext-remote-fuzzy: end exit 0 (HIDIdleTime 0 s)

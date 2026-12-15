@@ -1,0 +1,139 @@
+{
+  "started": "2026-12-15T05:08:59.008Z",
+  "commit": "f65eda5793312a1212d8d3da3f71f19544789036",
+  "dirty": false,
+  "os": "27.2.1 (26B131)",
+  "cores": 15,
+  "maxLoad": 4.5,
+  "anyDisplays": true,
+  "target": "jang2162@mac-mini.vpn.develma.com:22",
+  "relayBin": null,
+  "steps": [
+    {
+      "kind": "stream-fixture",
+      "startedAt": "2026-12-15T05:08:59.779Z",
+      "loadAtStart": "{ 2.81 3.30 3.77 }",
+      "endedAt": "2026-12-15T05:09:10.745Z",
+      "loadAtEnd": "{ 2.68 3.26 3.75 }"
+    },
+    {
+      "kind": "remote-fuzzy",
+      "startedAt": "2026-12-15T05:09:10.752Z",
+      "loadAtStart": [
+        2.68,
+        3.26,
+        3.75
+      ],
+      "waitedSecs": 0,
+      "lockedSecs": 0,
+      "displaySecs": 0,
+      "loadSecs": 0,
+      "displays": [
+        {
+          "name": "DP",
+          "resolution": "2560 x 1440 @ 75.00Hz",
+          "pixels": "2560 x 1440",
+          "main": true,
+          "internal": false
+        },
+        {
+          "name": "DP",
+          "resolution": "2560 x 1440 @ 75.00Hz",
+          "pixels": "2560 x 1440",
+          "main": false,
+          "internal": false
+        }
+      ],
+      "anyDisplays": true,
+      "busyAtStart": [
+        {
+          "cpu": 108,
+          "pid": 770,
+          "command": "/System/Library/PrivateFrameworks/MediaAnalysis.framework/Versions/A/mediaanalysisd"
+        },
+        {
+          "cpu": 42.4,
+          "pid": 433,
+          "command": "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer"
+        }
+      ],
+      "hidIdleAtStart": 0,
+      "args": [
+        "--app",
+        "target/release/perf-m7-remote/Pitwall.app",
+        "remote-fuzzy",
+        "--project",
+        "target/perf-m7-files",
+        "--remote",
+        "jang2162@mac-mini.vpn.develma.com:22",
+        "--remote-path",
+        "/Users/jang2162/pitwall-perf-m7/files",
+        "--relay-dist",
+        "target/relay-dist",
+        "--ssh-arg",
+        "-i",
+        "--ssh-arg",
+        "/Users/jang2162/.ssh/id_ed25519",
+        "--ssh-arg",
+        "-o",
+        "--ssh-arg",
+        "IdentitiesOnly=yes",
+        "--runs",
+        "3",
+        "--out",
+        "target/perf/m7-remote-fuzzy-2026-12-15-140859"
+      ],
+      "exit": 0,
+      "endedAt": "2026-12-15T05:09:31.827Z",
+      "loadAtEnd": "{ 2.35 3.14 3.70 }"
+    }
+  ],
+  "remoteDirsAtStart": [
+    ".cache/pitwall"
+  ],
+  "remoteSharedAtStart": {
+    ".cache/pitwall": {
+      "entries": [
+        "registry"
+      ],
+      "fingerprint": "1a7f0b6bcf0325c9021ac8a0e8e59fd7d5f1da16b55353557f3d979ecccb9255"
+    }
+  },
+  "remoteRelayAtStart": {
+    "pids": [],
+    "installExisted": false
+  },
+  "remoteCleanup": {
+    "exit": 0,
+    "kept": false,
+    "removable": [
+      ".local/share/pitwall",
+      ".config/pitwall",
+      ".local/state/pitwall",
+      "pitwall-perf-m7"
+    ],
+    "killed": [],
+    "spared": [],
+    "fixtureKiB": 109488,
+    "left": [],
+    "relayProcesses": [],
+    "killedFirst": [
+      29454
+    ],
+    "installExistedAtStart": false,
+    "shared": {
+      ".cache/pitwall": {
+        "startEntries": [
+          "registry"
+        ],
+        "added": [],
+        "removed": [],
+        "leftEntries": [
+          "registry"
+        ],
+        "changed": false
+      }
+    }
+  },
+  "ended": "2026-12-15T05:09:37.443Z"
+}
