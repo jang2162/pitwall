@@ -179,6 +179,16 @@ test("the relay footprint is judged against the M7-P13 starting values", () => {
   // 상한은 「미만」 이다 — 56 MiB 꼭 맞는 바이너리는 넘은 것이다(MAX_BINARY_BYTES 와 같은 값).
   assert.equal(v["binary, one version"].within, false);
   assert.equal(v["state without logs"].limit, P13.stateMiB);
+  // 유휴 RSS(프로젝트 없음)의 상한은 32 MiB 미만이다(M7-P13 — 처음 30 MiB 에서 올렸다, 2026-12-15).
+  const idle = (mibs) =>
+    relayVerdict({ ...m, idle_rss_kib: mibs * 1024 }).find(
+      (r) => r.what === "idle RSS, no project",
+    );
+  assert.deepEqual(
+    [31.9, 32, 32.1].map((x) => idle(x).within),
+    [true, false, false],
+  );
+  assert.equal(idle(31.9).limit, 32);
   assert.deepEqual(parseMeasured('noise\nPW_PERF_M7 {"kind":"relay-footprint","pid":7}\nmore'), [
     { kind: "relay-footprint", pid: 7 },
   ]);
