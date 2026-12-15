@@ -32,9 +32,11 @@ mod report {
     pub(super) const PORTS_THREAD: &str = "run-ports";
     /// 세션이 끝난 때부터 그 자손이 모두 사라질 때까지의 목표(17-m6-plan M6-22 ③).
     pub(super) const ADAPTER_GONE_MS: f64 = 2000.0;
-    /// 콘솔 프레임의 판정 — 스크롤과 같다(CONTRIBUTING.md 「git 시나리오」 의 「판정」).
+    /// 콘솔 프레임의 판정 — 몫은 스크롤과 같고(CONTRIBUTING.md 「git 시나리오」 의 「판정」), 간격 중앙값의 위끝은 이 판정만
+    /// 23 ms 다(17-m6-plan M6-22 ② — 같은 기기 · 내장 화면에서 M6 끝 번들도 23 ms 라 사람이 판정했다). 스크롤의
+    /// `pw_perf::git::TARGET_VSYNC_MS`(17 ms)를 쓰지 않는다.
     pub(super) const WITHIN_VSYNC: f64 = 0.95;
-    pub(super) const VSYNC_MS: f64 = 17.0;
+    pub(super) const VSYNC_MS: f64 = 23.0;
     /// Host 전체 로그 버퍼 상한(M6-P3)과 실행 중 링 하나.
     pub(super) const HOST_RING_TOTAL_MB: f64 = 64.0 * 1.048_576;
     pub(super) const RUN_RING_MB: f64 = 8.0 * 1.048_576;
@@ -1337,10 +1339,28 @@ mod tests {
     }
 
     #[test]
-    fn console_frames_use_the_scroll_judgement() {
+    fn console_frames_use_the_scroll_share_and_their_own_interval() {
         assert_eq!(
             frames_ok(&json!({"interval": {"withinVsync": 0.97, "vsyncMs": 16.0}})),
             Some(true)
+        );
+        // 간격 중앙값의 위끝은 23 ms(M6-22 ②) — 스크롤의 17 ms 가 아니다. 경계 23 은 안.
+        let at =
+            |vsync: f64| frames_ok(&json!({"interval": {"withinVsync": 0.97, "vsyncMs": vsync}}));
+        assert_eq!(
+            (at(22.9), at(23.0), at(23.1)),
+            (Some(true), Some(true), Some(false))
+        );
+        // 요약의 판정(회의 중앙값)도 같은 위끝이다.
+        let summary = |vsync: f64| {
+            flood_summary(&[
+                json!({"frames": {"interval": {"withinVsync": 0.97, "vsyncMs": vsync}}}),
+            ])["frames_pass"]
+                .clone()
+        };
+        assert_eq!(
+            (summary(22.9), summary(23.0), summary(23.1)),
+            (json!(true), json!(true), json!(false))
         );
         assert_eq!(
             frames_ok(&json!({"interval": {"withinVsync": 0.90, "vsyncMs": 16.0}})),

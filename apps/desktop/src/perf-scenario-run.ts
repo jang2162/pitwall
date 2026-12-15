@@ -7,10 +7,10 @@
 //
 // 1. `run_started`: 타이틀바의 실행(`run-start`)을 누르고(확인이 뜨면 [실행]) 실행 탭이 생긴 때. 측정하는 쪽은 이 시각 앞의 Host
 //    메모리를 기준으로 본다.
-// 2. `flood_frames`: 콘솔(xterm)에 첫 출력이 쓰인 때부터 `FLOOD_MEASURE_MS` 동안 프레임 간격(`frameStats` — 판정은 스크롤과 같은
-//    `withinVsync` ≥ 0.95 · `vsyncMs` ≤ 17), 앱이 그 프레임에 건 rAF 콜백 시간, 메인 스레드 막힘(`watchBlocks`), 그 사이 콘솔에 그린
-//    바이트와 1초마다의 누적(`timeline`)을 잰다. 콘솔이 뒤처지면 Host 의 링(8 MiB)이 앞을 버리고 콘솔은 그만큼을 한 줄로 알린다
-//    (run-stream.ts) — 그 줄은 `notes` 에 든다.
+// 2. `flood_frames`: 콘솔(xterm)에 첫 출력이 쓰인 때부터 `FLOOD_MEASURE_MS` 동안 프레임 간격(`frameStats` — 판정은 `withinVsync` ≥ 0.95
+//    · `vsyncMs` ≤ 23. 몫은 스크롤과 같고 간격의 위끝은 17-m6-plan.md M6-22 ② 가 이 시나리오에만 둔 23 ms), 앱이 그 프레임에 건 rAF
+//    콜백 시간, 메인 스레드 막힘(`watchBlocks`), 그 사이 콘솔에 그린 바이트와 1초마다의 누적(`timeline`)을 잰다. 콘솔이 뒤처지면
+//    Host 의 링(8 MiB)이 앞을 버리고 콘솔은 그만큼을 한 줄로 알린다(run-stream.ts) — 그 줄은 `notes` 에 든다.
 // 3. `flood_done`: 실행이 끝난(탭의 실행이 `exited`) 뒤 콘솔이 1초 동안 새 바이트를 받지 않고 그 뒤의 빈 쓰기가 그려진 때(콘솔이
 //    따라잡은 때). 그린 바이트 · 알림 줄(버린 앞 · 끝남)을 싣는다.
 //

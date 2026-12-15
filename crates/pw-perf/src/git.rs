@@ -1141,6 +1141,9 @@ mod tests {
         assert_eq!(judged(0.95, 17.0), (Some(true), Some(true)));
         // 30 Hz: 모두 제때여도 60 fps 가 아니다 → 밖.
         assert_eq!(judged(1.0, 33.0), (Some(false), Some(false)));
+        // 위끝은 17 ms 그대로다 — run-flood 콘솔의 23 ms(17-m6-plan M6-22 ②, `pw-perf-m6` 의 `VSYNC_MS`)는 스크롤에 닿지 않는다.
+        assert_eq!(judged(1.0, 17.1), (Some(false), Some(false)));
+        assert_eq!(judged(1.0, 22.9), (Some(false), Some(false)));
         assert_eq!(git_targets(&empty_summary()).scroll_met, None);
         let md = git_markdown(&[RepoResult {
             path: "/r".into(),
