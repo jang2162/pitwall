@@ -115,7 +115,7 @@ DBX 도 MCP 서버(`dbx-mcp`)와 CLI 를 같은 코어 위에 둔다 — Pitwall
 
 | 플랫폼 | 등급 | 내용 |
 |---|---|---|
-| **macOS** (Apple Silicon 우선, x64) | **Tier 1** | 개발 · QA 기준 플랫폼. 서명 · 공증(notarization), Homebrew cask(v1.0 뒤 — 아래 §3-1 「macOS」), 유니버설 바이너리 |
+| **macOS** (Apple Silicon 우선, x64) | **Tier 1** | 개발 · QA 기준 플랫폼. 서명 · 공증(notarization), Homebrew cask(v1.0 뒤 — 아래 §3-1 「macOS」), 유니버설 바이너리. 지원 하한 **macOS 14**(Sonoma — `tauri.conf.json` 의 `bundle.macOS.minimumSystemVersion`, 그보다 낮으면 설치 단계에서 막힌다). 이 하한은 시험해서 정한 값이 아니다 — 실기 · 측정은 macOS 27 에서만 했고, 앱 화면이 시스템 WebKit 위에서 돌아 오래된 판에서 조용히 깨지는 것을 막으려고 최근 판으로 잡았다(2026-12-16, 사람 — 19-v1-plan 「그 뒤 — 사람이 할 것」) |
 | Linux (x64/arm64, AppImage/deb/rpm) | Tier 2 | CI 빌드 + 스모크 테스트, WebKitGTK 성능 검증 |
 | Windows (x64/arm64, msi) | Tier 2 | CI 빌드 + 스모크 테스트, WebView2 |
 | Relay (원격) | Linux x64/arm64(musl 정적) Tier 1, macOS Tier 1(arm64 · x64 아키텍처별 바이너리 — 유니버설 아님, 18-m7-plan 결정 M7-D4), Windows 원격은 이후(08 「제약」, 18-m7-plan 결정 M7-D4) | 원격 서버는 대부분 Linux이므로 Relay는 Linux도 1급 |
