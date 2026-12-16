@@ -115,7 +115,7 @@ DBX 도 MCP 서버(`dbx-mcp`)와 CLI 를 같은 코어 위에 둔다 — Pitwall
 
 | 플랫폼 | 등급 | 내용 |
 |---|---|---|
-| **macOS** (Apple Silicon 우선, x64) | **Tier 1** | 개발 · QA 기준 플랫폼. 서명 · 공증(notarization), Homebrew cask(M0 이후), 유니버설 바이너리 |
+| **macOS** (Apple Silicon 우선, x64) | **Tier 1** | 개발 · QA 기준 플랫폼. 서명 · 공증(notarization), Homebrew cask(v1.0 뒤 — 아래 §3-1 「macOS」), 유니버설 바이너리 |
 | Linux (x64/arm64, AppImage/deb/rpm) | Tier 2 | CI 빌드 + 스모크 테스트, WebKitGTK 성능 검증 |
 | Windows (x64/arm64, msi) | Tier 2 | CI 빌드 + 스모크 테스트, WebView2 |
 | Relay (원격) | Linux x64/arm64(musl 정적) Tier 1, macOS Tier 1(arm64 · x64 아키텍처별 바이너리 — 유니버설 아님, 18-m7-plan 결정 M7-D4), Windows 원격은 이후(08 「제약」, 18-m7-plan 결정 M7-D4) | 원격 서버는 대부분 Linux이므로 Relay는 Linux도 1급 |
@@ -133,10 +133,11 @@ macOS 우선 항목:
 |---|---|
 | 배포 위치 | **GitHub Releases** (설치 파일 + 그 릴리스의 업데이트 매니페스트 `latest.json`) |
 | 자동 업데이트 | Tauri `plugin-updater` (서명된 업데이트 패키지 검증). 서명에 실린 버전이 매니페스트의 버전과 다르면 거절한다(`requireSignedVersion` — 옛 릴리스의 서명된 패키지에 높은 버전을 붙인 매니페스트로 되돌리지 못하게). 시작할 때 조용히 확인(새 버전이 있을 때만 묻는다) + 메뉴 「업데이트 확인…」. 시작 확인은 release 빌드가 기본 `$DATA` 로 떴을 때만 한다 — 개발 · 측정 · 시험 실행은 네트워크에 나가지 않는다 |
+| 첫 판 · 출시 범위 | 첫 stable 은 **`1.0.0`**, 그 앞에 preview **`1.0.0-preview.1`** 을 먼저 낸다. v1.0.0 Release 에는 macOS · Windows(미서명 MSI) · Linux(AppImage · deb · rpm) 자산이 **함께 나가지만 정식 지원은 macOS 뿐이다** — Linux · Windows 는 「함께 나가지만 정식 지원 아님」(§3 의 Tier 2 그대로, 릴리스 노트 `docs/release-notes/v1.0.0.md` 에도 적는다). 이유: 워크플로 · 매니페스트가 이미 세 OS 를 시험하고, macOS 만 내려면 updater 매니페스트에서 Linux · Windows 키를 뺐다가 그 OS 의 설치본이 생길 때 다시 넣어야 한다(2026-12-16, 사람 — 19-v1-plan 「그 뒤 — 사람이 할 것」) |
 | 채널 | **stable / preview** 2개 — preview는 태그 `vX.Y.Z-preview.N`, 설정에서 선택(전역 `settings.toml` 의 `[update] channel`, 내장 기본값 `"stable"`) |
 | 매니페스트 위치 | 릴리스마다 **그 릴리스의 자산**으로 `latest.json` 하나. stable 앱은 `releases/latest/download/latest.json`(GitHub 가 prerelease · draft 를 건너뛴다), preview 앱은 GitHub REST API 의 릴리스 목록에서 `latest.json` 을 가진 가장 높은 버전(stable 포함)의 것을 읽는다. 이유: preview 릴리스가 stable 매니페스트를 덮어쓸 자리가 구조적으로 없고, gh-pages 브랜치나 상설 릴리스 같은 저장소 인프라를 새로 두지 않는다. 대가: preview 확인은 GitHub API 의 인증 없는 한도(IP 당 시간당 60회)를 쓴다 — 넘으면 그 확인만 실패한다 |
 | 버전 원천 | **소스**(워크스페이스 `Cargo.toml` 의 `version`). 태그는 그 커밋의 소스 버전과 같아야 하고 다르면 워크플로가 실패한다. 이유: 태그에서 버전을 써 넣으면 `CARGO_PKG_VERSION`(로그 · 확장 엔진 버전 · 진단)과 번들 버전이 갈리거나 CI 가 소스를 고쳐야 한다. 같은 커밋을 로컬에서 빌드해도 같은 버전이 나온다. 대가: 릴리스마다 버전을 올리는 커밋이 하나 필요하다 |
-| macOS | **Apple Developer 계정**(연 $99)으로 서명 · 공증, **유니버설** dmg + updater 패키지(`.app.tar.gz`, 두 아키텍처 키가 함께 쓴다), Homebrew cask 제공(M0 이후) |
+| macOS | **Apple Developer 계정**(연 $99)으로 서명 · 공증, **유니버설** dmg + updater 패키지(`.app.tar.gz`, 두 아키텍처 키가 함께 쓴다), Homebrew cask 제공은 v1.0 뒤 — 첫 stable 의 dmg 주소가 생긴 뒤(cask 는 외부 저장소 — homebrew-cask 또는 자기 tap — 라 사람의 계정이 든다, 2026-12-16) |
 | Windows | 코드 서명은 출시 시점에 결정 (초기엔 미서명 + SmartScreen 안내). msi 만 낸다. MSI 버전은 prerelease 를 숫자로만 받아 preview 의 N 을 넷째 칸에 둔다(`0.1.0-preview.2` → `0.1.0.2`) |
 | Linux | AppImage(자동 업데이트) / deb / rpm. **preview 는 AppImage 만, deb · rpm 은 stable 만** — 이유: 패키지 관리자(dpkg · rpm)가 `X.Y.Z-preview.N` 을 `X.Y.Z` 보다 높게 정렬해 preview 패키지에서 같은 X.Y.Z 의 stable 로 올라가지 못한다(rpm 은 Version 에 `-` 도 받지 않는다). preview 를 쓰는 Linux 사용자는 자동 업데이트되는 AppImage 를 쓴다. 매니페스트 키는 `linux-x86_64-appimage` 다 — 맨 `linux-x86_64` 를 쓰면 deb · rpm 설치본이 AppImage 를 받아 설치하려 든다. deb · rpm 설치본의 「업데이트 확인…」 은 패키지 관리자 안내를 띄운다 |
 | Relay | Desktop과 같은 릴리스에 musl 정적 바이너리 · 서명 매니페스트 포함 (버전 정확히 일치, 08). Desktop 이 받아 검증한 뒤 SSH 로 올린다(18-m7-plan 결정 M7-D5) |
