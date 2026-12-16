@@ -589,7 +589,12 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-manifest
-          path: latest.json
+          # 고지 파일 둘도 Release 자산으로 붙인다(publish 는 저장소를 checkout 하지 않으므로 이 잡이 싣는다). 앱 번들에는
+          # tauri.conf.json 의 bundle.resources 가 싣는다(02 「라이선스 검사」).
+          path: |
+            latest.json
+            THIRD_PARTY_NOTICES.md
+            LICENSE
           if-no-files-found: error
           retention-days: 3
 
@@ -605,7 +610,7 @@ jobs:
       contents: write
     steps:
       # release-<플랫폼>(설치 파일) · release-relay-<플랫폼>(Relay 바이너리) · release-signatures(운영 키 .sig — Relay 매니페스트의
-      # 것 포함) · release-manifest(latest.json).
+      # 것 포함) · release-manifest(latest.json · THIRD_PARTY_NOTICES.md · LICENSE).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*

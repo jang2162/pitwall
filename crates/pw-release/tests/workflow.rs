@@ -355,3 +355,34 @@ fn published_signatures_are_verified_against_the_app_key_before_publish() {
         "{publish}"
     );
 }
+
+/// 라이선스 고지(`THIRD_PARTY_NOTICES.md`)와 `LICENSE` 가 앱 번들(`bundle.resources` — macOS 는 `Contents/Resources/`)과
+/// Release 자산(manifest 잡이 `release-manifest` 에 싣고 publish 가 `release-*` 를 모두 붙인다)에 함께 나간다(02 「라이선스 검사」).
+#[test]
+fn the_license_notices_ship_in_the_bundle_and_as_release_assets() {
+    let conf: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../apps/desktop/src-tauri/tauri.conf.json"
+    ))
+    .unwrap();
+    let resources = &conf["bundle"]["resources"];
+    let src_tauri =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri");
+    for name in ["THIRD_PARTY_NOTICES.md", "LICENSE"] {
+        let source = format!("../../../{name}");
+        assert_eq!(resources[&source], name, "bundle.resources: {resources}");
+        assert!(src_tauri.join(&source).is_file(), "{source}");
+    }
+    let upload = steps(&job("manifest"))
+        .into_iter()
+        .find(|s| s.contains("name: release-manifest"))
+        .expect("manifest 잡이 release-manifest 를 올리지 않는다");
+    for line in ["latest.json", "THIRD_PARTY_NOTICES.md", "LICENSE"] {
+        assert!(
+            upload.lines().any(|l| l.trim() == line),
+            "release-manifest 에 {line} 이 없다: {upload}"
+        );
+    }
+    let publish = text(&job("publish"));
+    assert!(publish.contains("pattern: release-*"), "{publish}");
+    assert!(publish.contains("assets/*"), "{publish}");
+}
