@@ -296,3 +296,114 @@ fn the_desktop_build_bakes_the_same_release_channel_as_the_relay() {
         "{build}"
     );
 }
+
+/// 잡 본문을 단계(`      - ` 로 시작하는 줄부터 다음 단계 전까지)로 가른다.
+fn steps(body: &[&'static str]) -> Vec<String> {
+    let mut out: Vec<Vec<&str>> = Vec::new();
+    let mut in_steps = false;
+    for line in body {
+        if line.trim() == "steps:" {
+            in_steps = true;
+        } else if in_steps && line.starts_with("      - ") {
+            out.push(vec![line]);
+        } else if let Some(step) = out.last_mut() {
+            step.push(line);
+        }
+    }
+    out.iter().map(|s| s.join("\n")).collect()
+}
+
+/// 공개 실행의 manifest 잡은 운영 키의 서명(updater 산출물 · Relay 매니페스트)을 앱의 updater 공개키로 검증한다 — 산출물 · 서명 ·
+/// Relay 매니페스트를 받은 뒤, `latest.json` 을 만들기 전에. publish 는 manifest 가 성공해야 돈다. 짝이 아닌 키로 서명한 판이
+/// 공개되면 되돌릴 수 없다(CONTRIBUTING 「⚠ updater 개인 키를 잃으면」).
+#[test]
+fn published_signatures_are_verified_against_the_app_key_before_publish() {
+    let steps = steps(&job("manifest"));
+    let position = |what: &str, needle: &str| {
+        steps
+            .iter()
+            .position(|s| s.contains(needle))
+            .unwrap_or_else(|| panic!("manifest 잡에 {what} 단계가 없다: {steps:#?}"))
+    };
+    let verify = position("서명 검증", "pw-release -- verify-signatures");
+    let step = &steps[verify];
+    assert!(
+        step.contains("--dir artifacts --tauri-conf apps/desktop/src-tauri/tauri.conf.json"),
+        "{step}"
+    );
+    assert!(
+        step.contains("if: needs.plan.outputs.publish == 'true'"),
+        "{step}"
+    );
+    assert!(!step.contains("continue-on-error"), "{step}");
+    let artifacts = position("산출물 받기", "pattern: release-*");
+    let relay = position("Relay 매니페스트 받기", "name: relay-manifest");
+    assert!(
+        steps[relay].contains("path: artifacts")
+            && steps[relay].contains("if: needs.plan.outputs.publish == 'true'"),
+        "{}",
+        steps[relay]
+    );
+    let manifest = position("latest.json 만들기", "pw-release -- manifest");
+    assert!(
+        artifacts < verify && relay < verify && verify < manifest,
+        "{steps:#?}"
+    );
+    let publish_job = job("publish");
+    let publish = text(&publish_job);
+    assert!(
+        publish.contains("needs: [plan, manifest, relay-manifest]"),
+        "{publish}"
+    );
+    // publish 가 manifest 의 실패에 막히는 것은 잡 `if` 에 상태 함수가 없어 암묵 `success()` 가 붙기 때문이다. `always()` 등을
+    // 담으면 서명 검증이 실패해도 Release 가 나간다(manifest 잡은 `!cancelled()` 를 쓰므로 publish 만 본다). 잡 `if` 는 여러 줄
+    // 블록일 수 있어 더 깊이 들여 쓴 다음 줄까지 읽고, 식의 함수 이름은 대소문자를 가리지 않으므로 소문자 · 공백 없이 본다.
+    let condition: String = publish_job
+        .iter()
+        .skip_while(|l| !l.starts_with("    if:"))
+        .enumerate()
+        .take_while(|(i, l)| *i == 0 || l.starts_with("      "))
+        .map(|(_, l)| l.to_lowercase().split_whitespace().collect::<String>())
+        .collect();
+    assert!(
+        condition.starts_with("if:"),
+        "publish 잡에 if 가 없다: {publish}"
+    );
+    for status in ["always()", "cancelled()", "failure()"] {
+        assert!(
+            !condition.contains(status),
+            "publish 잡의 if 가 {status} 를 담는다: {condition}"
+        );
+    }
+}
+
+/// 라이선스 고지(`THIRD_PARTY_NOTICES.md`)와 `LICENSE` 가 앱 번들(`bundle.resources` — macOS 는 `Contents/Resources/`)과
+/// Release 자산(manifest 잡이 `release-manifest` 에 싣고 publish 가 `release-*` 를 모두 붙인다)에 함께 나간다(02 「라이선스 검사」).
+#[test]
+fn the_license_notices_ship_in_the_bundle_and_as_release_assets() {
+    let conf: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../apps/desktop/src-tauri/tauri.conf.json"
+    ))
+    .unwrap();
+    let resources = &conf["bundle"]["resources"];
+    let src_tauri =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri");
+    for name in ["THIRD_PARTY_NOTICES.md", "LICENSE"] {
+        let source = format!("../../../{name}");
+        assert_eq!(resources[&source], name, "bundle.resources: {resources}");
+        assert!(src_tauri.join(&source).is_file(), "{source}");
+    }
+    let upload = steps(&job("manifest"))
+        .into_iter()
+        .find(|s| s.contains("name: release-manifest"))
+        .expect("manifest 잡이 release-manifest 를 올리지 않는다");
+    for line in ["latest.json", "THIRD_PARTY_NOTICES.md", "LICENSE"] {
+        assert!(
+            upload.lines().any(|l| l.trim() == line),
+            "release-manifest 에 {line} 이 없다: {upload}"
+        );
+    }
+    let publish = text(&job("publish"));
+    assert!(publish.contains("pattern: release-*"), "{publish}");
+    assert!(publish.contains("assets/*"), "{publish}");
+}

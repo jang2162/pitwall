@@ -53,7 +53,7 @@
 
 ### Relay 설치
 
-**방법 A. 원격에서 직접 설치** — `curl -fsSL https://.../install.sh | sh` (또는 Homebrew/apt/단일 바이너리) → 서비스 등록(v1.0 전 — 18-m7-plan 「3」. M7 에서는 릴리스 바이너리를 아래 경로 · 이름 규칙으로 직접 배치하고, 그 머신에서 `pitwall-relay pair` 로 코드를 띄워 Desktop 의 웰컴 「원격 호스트」 탭 [코드로 Relay 붙이기…] 에 입력한다 — 직접 연결 전용 호스트로 더해진다. 데몬을 SSH 없이 살리려면 그 머신에서 `pitwall-relay resident on`(끄기 `resident off`) — 상주는 사람이 고를 때만이다, 결정 M7-D2)
+**방법 A. 원격에서 직접 설치** — `curl -fsSL https://.../install.sh | sh` (또는 Homebrew/apt/단일 바이너리) → 서비스 등록(v1.0 뒤 — 2026-12-16 판정으로 「v1.0 전」 에서 미룸, 18-m7-plan 「3」 · 19-v1-plan 「그 뒤 — 사람이 할 것」. M7 에서는 릴리스 바이너리를 아래 경로 · 이름 규칙으로 직접 배치하고, 그 머신에서 `pitwall-relay pair` 로 코드를 띄워 Desktop 의 웰컴 「원격 호스트」 탭 [코드로 Relay 붙이기…] 에 입력한다 — 직접 연결 전용 호스트로 더해진다. 데몬을 SSH 없이 살리려면 그 머신에서 `pitwall-relay resident on`(끄기 `resident off`) — 상주는 사람이 고를 때만이다, 결정 M7-D2)
 
 **방법 B. Desktop에서 SSH로 설치 (Zed 방식)**
 1. 시스템 `ssh` 바이너리 사용 (사용자의 `~/.ssh/config`, 에이전트, ProxyJump, ControlMaster를 그대로 존중). 비밀번호는 설정에 저장하지 않고 키 인증 권장, 프롬프트는 GUI askpass로 처리. 처음 보는 호스트 키는 ssh 의 확인이 askpass 로 창에 간다 — 그 질문은 `SSH_ASKPASS_PROMPT` 힌트 없이 오고 `yes`(또는 지문)를 돌려야 받는다(빈 답 · `no` 는 거절). 확인을 끄는 옵션(`StrictHostKeyChecking=no` · `UserKnownHostsFile=/dev/null` 등)은 Pitwall 이 넘기지 않으며 사람의 `ssh_args` 에 있으면 흔한 꼴은 거절한다(사람의 `~/.ssh/config` · `-F` 로 준 설정 파일은 ssh 가 그대로 따른다). 바뀐 호스트 키는 ssh 의 거절 원문을 보인다(18-m7-plan M7-06 · M7-P17 — 구현 `pw_link::ssh`)

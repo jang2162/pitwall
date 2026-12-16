@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use semver::Version;
+use semver::{Prerelease, Version, VersionReq};
 use serde_json::Value;
 
 use crate::builtin;
@@ -139,6 +139,22 @@ impl LoadOptions {
             engine,
             user_dir: Some(data.join(USER_DIR)),
         }
+    }
+}
+
+/// `engines.pitwall` 범위에 prerelease 비교자가 없으면 앱 판의 prerelease(`1.0.0-preview.1`)를 떼고 `major.minor.patch` 로
+/// 맞춰 본다. semver 의 `VersionReq::matches` 는 prerelease 판을 같은 `major.minor.patch` 의 prerelease 비교자가 있을 때만
+/// 맞춘다 — 그대로 쓰면 `"*"`(내장 확장 전부)도 `">=1.0"` 도 preview 앱을 거절해, preview 앱이 기본 테마 · 번역 · 키맵 없이 뜬다.
+/// 범위가 prerelease 비교자를 하나라도 쓰면 semver 그대로 본다. 늘 떼면 `">=1.0.0-preview.2"` 를 preview.1 이 받고
+/// `"=1.0.0-preview.1"` 을 preview.1 이 거절한다.
+fn engine_matches(range: &VersionReq, engine: &Version) -> bool {
+    if range.comparators.iter().all(|c| c.pre.is_empty()) {
+        range.matches(&Version {
+            pre: Prerelease::EMPTY,
+            ..engine.clone()
+        })
+    } else {
+        range.matches(engine)
     }
 }
 
@@ -390,7 +406,7 @@ impl Registry {
         let Some(manifest) = manifest else { return };
 
         let errors_before = self.error_count();
-        if !manifest.engine.matches(engine) {
+        if !engine_matches(&manifest.engine, engine) {
             self.push_error(
                 &file,
                 manifest.engine_pos,
@@ -1238,6 +1254,99 @@ mod tests {
                 "{}:4:23: error: requires Pitwall >=2.0 (engines.pitwall), this is 1.2.0",
                 file.display()
             )]
+        );
+    }
+
+    fn preview() -> Version {
+        Version::parse("1.0.0-preview.1").unwrap()
+    }
+
+    /// 앱 판이 preview 여도 내장 확장(`engines.pitwall = "*"`)이 모두 올라온다 — 개발 판 `0.0.0` 때와 같은 수다.
+    #[test]
+    fn a_preview_app_loads_every_builtin_extension() {
+        let load = |engine: Version| {
+            Registry::load(&LoadOptions {
+                engine,
+                user_dir: None,
+            })
+        };
+        let dev = load(Version::new(0, 0, 0));
+        let preview = load(preview());
+        assert!(!dev.extensions().is_empty());
+        assert_eq!(messages(&preview), messages(&dev));
+        assert_eq!(preview.extensions().len(), dev.extensions().len());
+    }
+
+    /// 이 빌드의 실제 판(`CARGO_PKG_VERSION` — 워크스페이스 판, 앱 · Relay 가 [`LoadOptions::engine`] 에 넘기는 값)으로도 내장 확장이
+    /// 모두 올라온다. 판을 preview 로 올린 커밋에서 이 시험이 그 판을 본다.
+    #[test]
+    fn this_builds_version_loads_every_builtin_extension() {
+        let load = |engine: Version| {
+            Registry::load(&LoadOptions {
+                engine,
+                user_dir: None,
+            })
+        };
+        let built = load(Version::parse(env!("CARGO_PKG_VERSION")).unwrap());
+        let dev = load(Version::new(0, 0, 0));
+        assert_eq!(messages(&built), messages(&dev));
+        assert_eq!(built.extensions().len(), dev.extensions().len());
+    }
+
+    /// 사용자 확장의 범위도 preview 앱 판의 `major.minor.patch` 로 맞춘다 — `">=1.0"` 은 `1.0.0-preview.1` 에서 맞고,
+    /// `">=1.1"` 은 여전히 거절한다.
+    #[test]
+    fn a_preview_app_matches_user_ranges_by_its_release_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let ok = ext(
+            dir.path(),
+            "ok",
+            &[("extension.toml", &manifest("dev.example.ok", ">=1.0", ""))],
+        );
+        let next = ext(
+            dir.path(),
+            "next",
+            &[("extension.toml", &manifest("dev.example.next", ">=1.1", ""))],
+        );
+        let registry = Registry::from_roots(&preview(), [ok, next]);
+        let ids: Vec<&str> = registry
+            .extensions()
+            .iter()
+            .map(|e| e.manifest.id.as_str())
+            .collect();
+        assert_eq!(ids, ["dev.example.ok"]);
+        let file = shown(dir.path(), "next", "extension.toml");
+        assert_eq!(
+            messages(&registry),
+            [format!(
+                "{}:4:23: error: requires Pitwall >=1.1 (engines.pitwall), this is 1.0.0-preview.1",
+                file.display()
+            )]
+        );
+    }
+
+    /// 범위가 prerelease 비교자를 쓰면 앱 판의 prerelease 를 떼지 않고 semver 그대로 본다 — preview.2 를 요구하는 범위는
+    /// preview.1 을 거절하고, preview.1 을 정확히 · 「preview 에서만」 고른 범위는 preview.1 을 받는다.
+    #[test]
+    fn a_preview_app_honors_prerelease_comparators_in_user_ranges() {
+        let preview = preview();
+        let wrong: Vec<&str> = [
+            (">=1.0.0-preview.2", false),
+            ("^1.0.0-preview.2", false),
+            ("=1.0.0-preview.1", true),
+            ("<1.0.0-preview.2", true),
+            (">=1.0.0-preview.1, <1.0.0", true),
+        ]
+        .into_iter()
+        .filter(|(range, expected)| {
+            engine_matches(&VersionReq::parse(range).unwrap(), &preview) != *expected
+        })
+        .map(|(range, _)| range)
+        .collect();
+        assert_eq!(
+            wrong,
+            Vec::<&str>::new(),
+            "ranges judged wrong against {preview}"
         );
     }
 

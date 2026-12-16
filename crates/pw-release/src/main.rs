@@ -13,12 +13,15 @@
 //! pw-release relay-manifest --entries <항목 폴더> --out <relay-manifest.json> --complete <true|false> [--check <바이너리 폴더>]
 //!     항목(`*.json`)들로 Relay 매니페스트를 쓴다. `--complete true`(릴리스)는 네 플랫폼이 다 있어야 한다. `--check` 를 주면 그
 //!     폴더의 같은 이름 바이너리가 항목의 해시 · 크기와 같은지 다시 본다(공개 실행 — 올릴 바이트가 매니페스트의 바이트다).
+//! pw-release verify-signatures --dir <산출물 폴더> --tauri-conf <tauri.conf.json>
+//!     그 폴더의 updater 산출물 셋과 `relay-manifest.json` 의 `.sig` 가 앱의 updater 공개키(`plugins.updater.pubkey`)로 검증되고
+//!     서명의 판이 소스 판인지 본다(공개 실행 — publish 전). 하나라도 아니면 실패한다.
 //! ```
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use pw_release::{SOURCE_VERSION, manifest, plan, relay};
+use pw_release::{SOURCE_VERSION, manifest, plan, relay, updater_pubkey, verify_signatures};
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -66,9 +69,9 @@ fn flag(options: &[(String, String)], key: &str) -> Result<bool, String> {
 }
 
 fn run(args: Vec<String>) -> Result<(), String> {
-    let (command, rest) = args
-        .split_first()
-        .ok_or("usage: pw-release plan|manifest|relay-describe|relay-manifest …")?;
+    let (command, rest) = args.split_first().ok_or(
+        "usage: pw-release plan|manifest|relay-describe|relay-manifest|verify-signatures …",
+    )?;
     match command.as_str() {
         "plan" => {
             let options = options(rest, &["ref", "event", "on-main"])?;
@@ -174,8 +177,22 @@ fn run(args: Vec<String>) -> Result<(), String> {
             let out = required(&options, "out")?;
             std::fs::write(out, manifest.to_bytes()).map_err(|e| format!("cannot write {out}: {e}"))
         }
+        "verify-signatures" => {
+            let options = options(rest, &["dir", "tauri-conf"])?;
+            let conf_path = required(&options, "tauri-conf")?;
+            let conf = std::fs::read_to_string(conf_path)
+                .map_err(|e| format!("cannot read {conf_path}: {e}"))?;
+            let public_key = updater_pubkey(&conf).map_err(|e| e.to_string())?;
+            let dir = PathBuf::from(required(&options, "dir")?);
+            for name in
+                verify_signatures(&dir, &public_key, SOURCE_VERSION).map_err(|e| e.to_string())?
+            {
+                println!("signature verified: {name} ({SOURCE_VERSION})");
+            }
+            Ok(())
+        }
         other => Err(format!(
-            "unknown command {other} (plan | manifest | relay-describe | relay-manifest)"
+            "unknown command {other} (plan | manifest | relay-describe | relay-manifest | verify-signatures)"
         )),
     }
 }

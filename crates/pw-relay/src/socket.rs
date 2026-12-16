@@ -8,8 +8,10 @@
 //!    여기서 막히지 않는다 — 링크는 기기 키 증명(M7-03)이 막고, 좁은 명령은 role · 범위를 얻지 못한다(`crate::command`).
 //!
 //! **자리**: `$STATE/relay/<채널>-<판>.sock`(채널 · 판마다 따로 — 18-m7-plan M7-07 ①: 다른 판 · 다른 채널의 데몬에는 붙지 않고 제
-//! 판의 데몬을 따로 띄운다). `sun_path` 한도를 넘으면 `<임시 폴더>/pitwall-relay-<uid>/<해시>-<채널>-<판>.sock`. 데몬과 `proxy` 가
+//! 판의 데몬을 따로 띄운다). `sun_path` 한도를 넘으면 `<임시 폴더>/pw-relay-<uid>/<해시 8자>-<채널>-<판>.sock` — macOS 임시 폴더(49자)
+//! 에서도 preview 판 이름(`preview-1.0.0-preview.65535`)까지 한도 안에 들도록 짧게 둔다. 데몬과 `proxy` 가
 //! 같은 규칙으로 고른다. **한 판에 데몬 하나** — 같은 자리의 `.lock` 을 `flock` 으로 쥔 데몬만 소켓을 연다.
+//! 대체 자리 이름 꼴(폴더 · 해시 접두)은 공개된 판 사이의 계약이다 — 바꾸면 새 판이 옛 판 데몬을 찾지 못해 넘겨받지 못한다(`crate::handover`).
 
 use std::fs::File;
 use std::io;
@@ -51,10 +53,7 @@ pub fn endpoint(
     if primary.as_os_str().len() <= MAX_PATH {
         return Ok(primary);
     }
-    let fallback = temp.join(format!("pitwall-relay-{uid}")).join(format!(
-        "{:016x}-{slug}.sock",
-        fnv(paths.state.as_os_str().as_encoded_bytes())
-    ));
+    let fallback = fallback_dir(temp, uid).join(format!("{}{slug}.sock", fallback_prefix(paths)));
     if fallback.as_os_str().len() <= MAX_PATH {
         Ok(fallback)
     } else {
@@ -69,16 +68,26 @@ pub fn endpoint(
 }
 
 /// 데몬 소켓이 놓일 수 있는 두 자리 — (폴더, 파일 이름 접두). 주 자리(`$STATE/relay/`, 접두 없음)와 `sun_path` 한도를 넘을 때의
-/// 대체 자리(`<임시 폴더>/pitwall-relay-<uid>/`, `<해시>-`). 어느 쪽인지는 판 이름 길이로 갈리므로 다른 판의 소켓을 찾을 때는
+/// 대체 자리(`<임시 폴더>/pw-relay-<uid>/`, `<해시 8자>-`). 어느 쪽인지는 판 이름 길이로 갈리므로 다른 판의 소켓을 찾을 때는
 /// 둘 다 본다(`crate::handover::older_daemons`).
 pub fn endpoint_dirs(paths: &AppPaths, temp: &Path, uid: u32) -> [(PathBuf, String); 2] {
     [
         (paths.state.clone(), String::new()),
-        (
-            temp.join(format!("pitwall-relay-{uid}")),
-            format!("{:016x}-", fnv(paths.state.as_os_str().as_encoded_bytes())),
-        ),
+        (fallback_dir(temp, uid), fallback_prefix(paths)),
     ]
+}
+
+/// 대체 자리의 폴더 — 그 사용자의 것. 이름을 짧게 둔다(`sun_path` 103 바이트 — 위 머리 주석).
+fn fallback_dir(temp: &Path, uid: u32) -> PathBuf {
+    temp.join(format!("pw-relay-{uid}"))
+}
+
+/// 대체 자리의 파일 이름 접두 — `$STATE/relay` 경로의 FNV-1a 아래 32비트(16진 8자). 같은 uid 의 다른 `$STATE` 를 가른다.
+fn fallback_prefix(paths: &AppPaths) -> String {
+    format!(
+        "{:08x}-",
+        fnv(paths.state.as_os_str().as_encoded_bytes()) as u32
+    )
 }
 
 /// 소켓 폴더를 이 사용자 전용으로 만들거나 확인한다(데몬 쪽). 있는 폴더는 고치지 않는다 — 0700 이 아니면 거절한다.
@@ -370,8 +379,34 @@ mod tests {
         let deep = Path::new("/tmp").join("d".repeat(120));
         let paths = paths(&deep);
         let path = endpoint(&paths, "dev", "1.0.0", Path::new("/tmp"), 501).unwrap();
-        assert!(path.starts_with("/tmp/pitwall-relay-501"), "{path:?}");
+        assert!(path.starts_with("/tmp/pw-relay-501"), "{path:?}");
         assert!(path.to_str().unwrap().ends_with("-dev-1.0.0.sock"));
         assert_eq!(version_slug("1.0.0/../x y"), "1.0.0_.._x_y");
+    }
+
+    /// macOS 임시 폴더(`/var/folders/<2>/<30>/T/` — 49자)에서도 가장 긴 판 이름(preview 채널의 `X.Y.Z-preview.N` — N 은 MSI 가
+    /// 받는 65535 까지, `pw_release::wix_version`)이 대체 자리에 들어간다. 대체 자리가 판 이름을 그대로 실으므로 이름이 길어지면
+    /// `1.0.0-preview.1` 판의 데몬이 뜨지 못했다(`no socket path fits in 103 bytes`).
+    #[test]
+    fn the_temp_fallback_fits_a_preview_version_under_the_macos_temp_folder() {
+        let temp = Path::new("/var/folders/cl/byh0_6pn2gx8l_3jz93mr6240000gn/T/");
+        assert_eq!(temp.as_os_str().len(), 49);
+        // 주 자리(`$STATE/relay/…`)가 한도를 넘는 깊은 `$STATE` — 대체 자리를 탄다.
+        let paths = paths(&temp.join(".tmpikqnk1").join("d".repeat(40)));
+        for (channel, version) in [
+            ("dev", "1.0.0-preview.1"),
+            ("stable", "1.0.0-preview.1"),
+            ("preview", "1.0.0-preview.65535"),
+        ] {
+            let path = endpoint(&paths, channel, version, temp, 501).unwrap();
+            assert!(path.starts_with(temp.join("pw-relay-501")), "{path:?}");
+            assert!(path.as_os_str().len() <= MAX_PATH, "{path:?}");
+            assert!(
+                path.to_str()
+                    .unwrap()
+                    .ends_with(&format!("-{channel}-{version}.sock")),
+                "{path:?}"
+            );
+        }
     }
 }
