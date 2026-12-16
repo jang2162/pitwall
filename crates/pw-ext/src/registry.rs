@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use semver::Version;
+use semver::{Prerelease, Version, VersionReq};
 use serde_json::Value;
 
 use crate::builtin;
@@ -140,6 +140,16 @@ impl LoadOptions {
             user_dir: Some(data.join(USER_DIR)),
         }
     }
+}
+
+/// `engines.pitwall` 범위를 앱 판의 `major.minor.patch` 로만 맞춰 본다 — prerelease(`1.0.0-preview.1`)는 떼고 본다.
+/// semver 의 `VersionReq::matches` 는 prerelease 판을 같은 `major.minor.patch` 의 prerelease 비교자가 있을 때만 맞춘다.
+/// 그대로 쓰면 `"*"`(내장 확장 전부)도 `">=1.0"` 도 preview 앱을 거절해, preview 앱이 기본 테마 · 번역 · 키맵 없이 뜬다.
+fn engine_matches(range: &VersionReq, engine: &Version) -> bool {
+    range.matches(&Version {
+        pre: Prerelease::EMPTY,
+        ..engine.clone()
+    })
 }
 
 /// 레지스트리나 RPC 가 내용을 통째로 읽는 파일(테마 · 키맵)의 크기 상한. 넘으면 오류다 — 시작할 때 메모리에 올린다.
@@ -390,7 +400,7 @@ impl Registry {
         let Some(manifest) = manifest else { return };
 
         let errors_before = self.error_count();
-        if !manifest.engine.matches(engine) {
+        if !engine_matches(&manifest.engine, engine) {
             self.push_error(
                 &file,
                 manifest.engine_pos,
@@ -1236,6 +1246,58 @@ mod tests {
             messages(&registry),
             [format!(
                 "{}:4:23: error: requires Pitwall >=2.0 (engines.pitwall), this is 1.2.0",
+                file.display()
+            )]
+        );
+    }
+
+    fn preview() -> Version {
+        Version::parse("1.0.0-preview.1").unwrap()
+    }
+
+    /// 앱 판이 preview 여도 내장 확장(`engines.pitwall = "*"`)이 모두 올라온다 — 개발 판 `0.0.0` 때와 같은 수다.
+    #[test]
+    fn a_preview_app_loads_every_builtin_extension() {
+        let load = |engine: Version| {
+            Registry::load(&LoadOptions {
+                engine,
+                user_dir: None,
+            })
+        };
+        let dev = load(Version::new(0, 0, 0));
+        let preview = load(preview());
+        assert!(!dev.extensions().is_empty());
+        assert_eq!(messages(&preview), messages(&dev));
+        assert_eq!(preview.extensions().len(), dev.extensions().len());
+    }
+
+    /// 사용자 확장의 범위도 preview 앱 판의 `major.minor.patch` 로 맞춘다 — `">=1.0"` 은 `1.0.0-preview.1` 에서 맞고,
+    /// `">=1.1"` 은 여전히 거절한다.
+    #[test]
+    fn a_preview_app_matches_user_ranges_by_its_release_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let ok = ext(
+            dir.path(),
+            "ok",
+            &[("extension.toml", &manifest("dev.example.ok", ">=1.0", ""))],
+        );
+        let next = ext(
+            dir.path(),
+            "next",
+            &[("extension.toml", &manifest("dev.example.next", ">=1.1", ""))],
+        );
+        let registry = Registry::from_roots(&preview(), [ok, next]);
+        let ids: Vec<&str> = registry
+            .extensions()
+            .iter()
+            .map(|e| e.manifest.id.as_str())
+            .collect();
+        assert_eq!(ids, ["dev.example.ok"]);
+        let file = shown(dir.path(), "next", "extension.toml");
+        assert_eq!(
+            messages(&registry),
+            [format!(
+                "{}:4:23: error: requires Pitwall >=1.1 (engines.pitwall), this is 1.0.0-preview.1",
                 file.display()
             )]
         );
