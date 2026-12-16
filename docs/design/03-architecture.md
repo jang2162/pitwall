@@ -163,7 +163,7 @@ macOS · Linux 모두 **XDG Base Directory** 규칙을 따른다 (mise · gh · 
 - 사용 통계(텔레메트리) 수집 없음
 - UI 언어: 전역 `settings.toml` 의 `[ui] language`(내장 기본값 `"system"` — OS 언어를 따른다). 고르기 · 쓰기 규칙은 [07-extensibility.md](07-extensibility.md) §4.1
 - 업데이트 채널: 전역 `settings.toml` 의 `[update] channel`(`"stable"` 내장 기본값 | `"preview"`, 그 밖의 값은 경고를 남기고 stable). 매니페스트 위치 · 확인 시점은 [02-tech-stack.md](02-tech-stack.md) §3-1
-- 크래시 리포트: 기본 꺼짐. 켜면 크래시 시 스택 · 버전 · OS만 전송(경로 · 코드 · 비밀 제외), 전송 전 내용 확인 가능. 켜는 값은 전역 `settings.toml` 의 `[diagnostics] crash_reports`(내장 기본값 false, 설정 파일이 깨졌으면 꺼짐으로 본다)
+- 크래시 리포트: 기본 꺼짐. 켜면 크래시 시 스택 · 버전 · OS만 전송(경로 · 코드 · 비밀 제외), 전송 전 내용 확인 가능. **전송은 아직 없다(v1.0 뒤 — 2026-12-16 판정, 받을 곳도 정해지지 않았다)** — 지금 켜는 값은 "진단 정보 복사" 텍스트에만 실리고 설정 화면의 설명도 그렇게 적는다. 켜는 값은 전역 `settings.toml` 의 `[diagnostics] crash_reports`(내장 기본값 false, 설정 파일이 깨졌으면 꺼짐으로 본다)
 - 설정 읽기 실패(`config.error`)와 다시 읽기 알림(마이그레이션 · 새 스키마 · 끊긴 심링크)은 코어 로그에 경고로 남긴다. TOML 오류의 원문 발췌는 걷는다
 - "진단 정보 복사": 버전 · OS · 활성 기능 · 최근 오류 로그를 클립보드로 (이슈 제보용)
 

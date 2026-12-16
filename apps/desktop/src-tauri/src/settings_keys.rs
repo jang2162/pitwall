@@ -22,8 +22,8 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::diag::CRASH_REPORTS_KEY,
         KeyKind::Bool,
-        "크래시 때 스택 · 버전 · OS 만 보낸다(경로 · 코드 · 비밀은 빼고, 보내기 전에 내용을 보인다)",
-        "On a crash, sends only the stack, version and OS (no paths, code or secrets; shown before sending)",
+        "크래시 리포트 전송 동의. 아직 보내지 않는다 — 진단 정보 복사에만 실린다(전송은 v1.0 뒤)",
+        "Consent to send crash reports. Nothing is sent yet; the value only appears in Copy Diagnostic Info (sending comes after v1.0)",
     )
     .default_value(KeyDefault::Bool(false))
     // 외부 전송 동의(D22)는 그 기기에서 준다 — 한 기기의 동의가 다른 기기의 전송을 켜지 않게 동기화하지 않는다.
