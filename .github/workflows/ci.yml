@@ -537,9 +537,14 @@ jobs:
       # 서버를 돌리는 런타임. mise 로 받아 PATH 에 올린다 — 저장소의 mise.toml 은 바꾸지 않는다(개발자 기기에 JDK · python 을 깔지
       # 않게). 러너가 미리 둔 JAVA_HOME 은 지운다 — 프로젝트 JDK(서버 관리자가 프로젝트 런타임 환경의 JAVA_HOME · PATH 에서 찾는다)가
       # 러너의 기본 JDK 가 되지 않게.
+      # mise 는 python 의 GitHub artifact attestation 을 GitHub API 로 확인한다. mise-action 은 v5.1.1 부터 자기 토큰을 뒤 단계로
+      # 넘기지 않아, 토큰 없이 부르면 러너 IP 의 익명 한도(시간당 60)에 걸려 403 으로 실패한다(main run 49859242837 의 dap-live).
+      # mise 2026.4.3 은 MISE_GITHUB_TOKEN · GITHUB_API_TOKEN · GITHUB_TOKEN 차례로 읽는다(src/env.rs `GITHUB_TOKEN`).
       - name: server runtimes (python · JDK 25 · project JDK 17)
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
         run: |
           mise install "python@$LSP_LIVE_PYTHON" "java@$LSP_LIVE_JAVA" "java@$LSP_LIVE_PROJECT_JAVA"
           echo "$(mise where "java@$LSP_LIVE_JAVA")/bin" >> "$GITHUB_PATH"
@@ -626,9 +631,11 @@ jobs:
         run: env -u RUSTUP_TOOLCHAIN "$CARGO_HOME/bin/rustup" toolchain install --no-self-update
 
       # 어댑터 · 대상을 돌리는 런타임. 러너가 미리 둔 JAVA_HOME 은 지운다(lsp-live 와 같다). codelldb 의 pid attach 는 Yama 의
-      # ptrace 제한(기본 1 — 자식만)을 푼다.
+      # ptrace 제한(기본 1 — 자식만)을 푼다. 토큰을 넘기는 까닭은 lsp-live 잡의 같은 단계.
       - name: runtimes (python · JDK 25) and ptrace
         shell: bash
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
         run: |
           mise install "python@$DAP_LIVE_PYTHON" "java@$DAP_LIVE_JAVA"
           echo "$(mise where "java@$DAP_LIVE_JAVA")/bin" >> "$GITHUB_PATH"
