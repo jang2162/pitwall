@@ -358,6 +358,8 @@ struct Status {
     state: RunState,
     exit: Option<RunExit>,
     ended_at: Option<i64>,
+    /// 중지를 받았다(끝난 뒤에도 남는다 — 사슬이 붙기 전에 온 중지를 사슬이 보게, `ChainCtl::attach`).
+    stop_requested: bool,
 }
 
 impl Run {
@@ -443,6 +445,11 @@ impl Run {
 
     pub fn state(&self) -> RunState {
         lock(&self.status).state
+    }
+
+    /// 끝나기 전에 중지를 받았다(`run.stop` · 창 닫기 · 사슬의 중지).
+    pub(crate) fn stop_requested(&self) -> bool {
+        lock(&self.status).stop_requested
     }
 
     /// 로그를 읽는다(M6-12 의 `run_logs` — tail · since · grep 은 [`RunLog`] 의 줄 색인으로).
@@ -1102,6 +1109,7 @@ impl Runs {
                 state: RunState::Running,
                 exit: None,
                 ended_at: None,
+                stop_requested: false,
             }),
             control: OnceLock::new(),
             changed: watch::channel(0).0,
@@ -1488,17 +1496,20 @@ fn stop_run(run: &Run) {
             return;
         }
         status.state = RunState::Stopping;
+        status.stop_requested = true;
     }
     tracing::info!(target: "pw_run", run = %run.id, "stopping the run");
-    if let Some(kind) = run.control.get() {
-        kind.stop();
-    }
-    run.bump();
-    // 띄우는 중인 사슬의 실행이면 사슬 전체를 멈춘다(`chain` 머리 주석 「중지」).
+    // 띄우는 중인 사슬의 실행이면 사슬 전체를 멈춘다(`chain` 머리 주석 「중지」). **끝내기를 보내기 전에** 멈춘다 — 사슬은 이
+    // 실행의 끝을 다른 스레드에서 기다리다 「멈췄는가」 를 보고 멈춤 · 실패를 가르므로, 끝내기를 먼저 보내면 이 스레드가 여기 닿기
+    // 전에 끝을 본 사슬이 사람이 멈춘 단계를 「신호로 실패」 로 끝낸다(macOS CI 에서 한 번 — v1-chain-stop-flake).
     let chain = lock(&run.chain).clone();
     if let Some(chain) = chain {
         chain.stop();
     }
+    if let Some(kind) = run.control.get() {
+        kind.stop();
+    }
+    run.bump();
 }
 
 /// 에이전트 허가의 작업 폴더를 먼저 본다 — 런타임 환경(로그인 셸 · mise)을 기다리기 전에 일찍 거절하는 자리다. 지금 정규화한

@@ -145,7 +145,8 @@ impl ChainCtl {
         lock(&self.state).stopped
     }
 
-    /// 띄운 실행을 사슬에 넣는다. 이미 멈춘 사슬이면 거짓(부른 쪽이 그 실행을 멈춘다).
+    /// 띄운 실행을 사슬에 넣는다. 이미 멈춘 사슬이거나 그 실행이 이미 중지를 받았으면(사슬도 멈춘다) 거짓(부른 쪽이 그 실행을
+    /// 멈춘다).
     fn attach(self: &Arc<Self>, run: &Arc<Run>) -> bool {
         {
             let mut state = lock(&self.state);
@@ -161,6 +162,13 @@ impl ChainCtl {
             }
         }
         *lock(&run.chain) = Some(Arc::clone(self));
+        // 붙기 전에 온 중지(창은 `run.started` 로 이 실행을 본다 — 띄우기가 돌아온 뒤에야 여기 붙는다)는 `stop_run` 이 빈
+        // `run.chain` 을 보고 사슬을 멈추지 못했다. 여기서 멈춘다. `stop_run` 은 상태를 쓴 뒤 `run.chain` 을 읽고 여기는
+        // `run.chain` 을 쓴 뒤 상태를 읽으므로(둘 다 잠금 안), 둘 중 적어도 하나는 상대를 본다.
+        if run.stop_requested() {
+            self.stop();
+            return false;
+        }
         true
     }
 

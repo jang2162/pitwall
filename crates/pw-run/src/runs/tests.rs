@@ -2046,3 +2046,6 @@ mod ports_tests;
 
 // 첫 실행 확인(M6-07 ⑥).
 mod confirm;
+
+// 사슬 중지의 판정.
+mod chain_stop;
