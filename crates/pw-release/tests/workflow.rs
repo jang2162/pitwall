@@ -349,11 +349,32 @@ fn published_signatures_are_verified_against_the_app_key_before_publish() {
         artifacts < verify && relay < verify && verify < manifest,
         "{steps:#?}"
     );
-    let publish = text(&job("publish"));
+    let publish_job = job("publish");
+    let publish = text(&publish_job);
     assert!(
         publish.contains("needs: [plan, manifest, relay-manifest]"),
         "{publish}"
     );
+    // publish 가 manifest 의 실패에 막히는 것은 잡 `if` 에 상태 함수가 없어 암묵 `success()` 가 붙기 때문이다. `always()` 등을
+    // 담으면 서명 검증이 실패해도 Release 가 나간다(manifest 잡은 `!cancelled()` 를 쓰므로 publish 만 본다). 잡 `if` 는 여러 줄
+    // 블록일 수 있어 더 깊이 들여 쓴 다음 줄까지 읽고, 식의 함수 이름은 대소문자를 가리지 않으므로 소문자 · 공백 없이 본다.
+    let condition: String = publish_job
+        .iter()
+        .skip_while(|l| !l.starts_with("    if:"))
+        .enumerate()
+        .take_while(|(i, l)| *i == 0 || l.starts_with("      "))
+        .map(|(_, l)| l.to_lowercase().split_whitespace().collect::<String>())
+        .collect();
+    assert!(
+        condition.starts_with("if:"),
+        "publish 잡에 if 가 없다: {publish}"
+    );
+    for status in ["always()", "cancelled()", "failure()"] {
+        assert!(
+            !condition.contains(status),
+            "publish 잡의 if 가 {status} 를 담는다: {condition}"
+        );
+    }
 }
 
 /// 라이선스 고지(`THIRD_PARTY_NOTICES.md`)와 `LICENSE` 가 앱 번들(`bundle.resources` — macOS 는 `Contents/Resources/`)과
