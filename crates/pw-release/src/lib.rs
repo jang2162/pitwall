@@ -5,11 +5,14 @@
 //!   **버전의 원천은 소스다**(워크스페이스 `Cargo.toml` 의 `version`, 데스크톱 크레이트가 그것을 쓴다). 공개는 tag push
 //!   이벤트에서만이고, 그때 태그가 소스 버전과 같고 태그 커밋이 `origin/main` 의 조상이어야 하며, 아니면 실패한다.
 //! - [`manifest`]: 빌드 산출물에서 updater 매니페스트(`latest.json`)를 만든다.
+//! - [`verify_signatures`]: 공개 실행에서 운영 키의 서명이 앱에 든 updater 공개키의 짝이고 이 판의 것인지 본다.
 //! - [`relay`]: Relay 배포물의 자산 이름 · 해시 · 서명 매니페스트(`relay-manifest.json`) · 개발 빌드 갈래(18-m7-plan M7-05).
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use base64::Engine;
+use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde_json::{Map, Value, json};
 
@@ -224,6 +227,47 @@ fn files_under(dir: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(out)
 }
 
+/// `files` 가운데 `suffix` 로 끝나는 updater 산출물 하나와 그 파일 이름. 없거나 둘 이상이거나 이름이 릴리스 자산으로 못 쓰는 꼴이면
+/// 오류다.
+fn updater_artifact<'a>(
+    files: &'a [PathBuf],
+    dir: &Path,
+    keys: &[&str],
+    suffix: &str,
+) -> Result<(&'a PathBuf, &'a str), Error> {
+    let found: Vec<&PathBuf> = files
+        .iter()
+        .filter(|p| p.to_string_lossy().ends_with(suffix))
+        .collect();
+    let artifact = match found.as_slice() {
+        [one] => *one,
+        [] => {
+            return Err(error(format!(
+                "no *{suffix} under {} (for {})",
+                dir.display(),
+                keys.join(", ")
+            )));
+        }
+        many => {
+            return Err(error(format!(
+                "more than one *{suffix} under {}: {many:?}",
+                dir.display()
+            )));
+        }
+    };
+    let name = artifact
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| plain_name(n))
+        .ok_or_else(|| {
+            error(format!(
+                "{} is not a plain asset name (letters, digits, . _ -)",
+                artifact.display()
+            ))
+        })?;
+    Ok((artifact, name))
+}
+
 /// 빌드 산출물(`dir`)에서 updater 매니페스트를 만든다. 플랫폼마다 산출물과 그 `.sig` 가 정확히 하나씩 있어야 한다 — 빠진
 /// 플랫폼이 있는 매니페스트를 내면 그 플랫폼의 설치본은 업데이트를 못 받는다.
 /// 주소는 `https://github.com/<repo>/releases/download/<tag>/<파일 이름>` 이다(릴리스 자산은 폴더 없이 올라간다).
@@ -237,36 +281,7 @@ pub fn manifest(
     let files = files_under(dir)?;
     let mut platforms = Map::new();
     for (keys, suffix) in PLATFORMS {
-        let found: Vec<&PathBuf> = files
-            .iter()
-            .filter(|p| p.to_string_lossy().ends_with(suffix))
-            .collect();
-        let artifact = match found.as_slice() {
-            [one] => *one,
-            [] => {
-                return Err(error(format!(
-                    "no *{suffix} under {} (for {})",
-                    dir.display(),
-                    keys.join(", ")
-                )));
-            }
-            many => {
-                return Err(error(format!(
-                    "more than one *{suffix} under {}: {many:?}",
-                    dir.display()
-                )));
-            }
-        };
-        let name = artifact
-            .file_name()
-            .and_then(|n| n.to_str())
-            .filter(|n| plain_name(n))
-            .ok_or_else(|| {
-                error(format!(
-                    "{} is not a plain asset name (letters, digits, . _ -)",
-                    artifact.display()
-                ))
-            })?;
+        let (artifact, name) = updater_artifact(&files, dir, keys, suffix)?;
         let sig_path = PathBuf::from(format!("{}.sig", artifact.display()));
         let signature = std::fs::read_to_string(&sig_path)
             .map_err(|e| error(format!("cannot read {}: {e}", sig_path.display())))?;
@@ -291,6 +306,107 @@ pub fn manifest(
         "pub_date": pub_date,
         "platforms": platforms,
     }))
+}
+
+/// `tauri.conf.json`(내용)의 `plugins.updater.pubkey` — 앱에 든 updater 공개키(minisign 공개키 파일의 base64).
+pub fn updater_pubkey(tauri_conf: &str) -> Result<String, Error> {
+    let conf: Value = serde_json::from_str(tauri_conf)
+        .map_err(|e| error(format!("tauri.conf.json is not JSON: {e}")))?;
+    conf["plugins"]["updater"]["pubkey"]
+        .as_str()
+        .filter(|k| !k.trim().is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| error("tauri.conf.json has no plugins.updater.pubkey"))
+}
+
+/// 공개 실행의 서명 검사(`pw-release verify-signatures`, `release.yml` 의 manifest 잡이 `publish` 전에 부른다). `dir` 의 updater
+/// 산출물(플랫폼마다 하나 — [`manifest`] 와 같은 표)과 Relay 매니페스트의 `.sig` 가 `public_key`(앱에 든 updater 공개키 —
+/// [`updater_pubkey`])로 검증되고, 서명의 trusted comment 에 실린 파일 이름이 그 파일 · 판이 `version` 인지 본다. 검증한 파일
+/// 이름을 돌려준다.
+///
+/// 운영 키가 앱 공개키의 짝이 아니어도 서명 · 공개는 성공하고, 그 판을 설치한 앱은 그 뒤 모든 업데이트를 거절한다(되돌릴 수
+/// 없다 — CONTRIBUTING 「⚠ updater 개인 키를 잃으면」 과 같은 결과). 빌드의 짝 경고는 일회용 키 때문에 매번 나고
+/// `tauri signer sign` 은 짝을 보지 않으므로 여기서 본다.
+pub fn verify_signatures(
+    dir: &Path,
+    public_key: &str,
+    version: &str,
+) -> Result<Vec<String>, Error> {
+    let key_text = decode_minisign("updater public key", public_key)?;
+    let key =
+        PublicKey::decode(&key_text).map_err(|e| error(format!("bad updater public key: {e}")))?;
+    let files = files_under(dir)?;
+    let mut verified = Vec::new();
+    for (keys, suffix) in PLATFORMS {
+        let (artifact, name) = updater_artifact(&files, dir, keys, suffix)?;
+        let bytes = std::fs::read(artifact)
+            .map_err(|e| error(format!("cannot read {}: {e}", artifact.display())))?;
+        verify_signed_file(&key, &bytes, &read_signature(artifact)?, name, version)
+            .map_err(|e| error(format!("{name}: {e}")))?;
+        verified.push(name.to_owned());
+    }
+    let relay_manifest = dir.join(relay::MANIFEST_FILE);
+    let bytes = std::fs::read(&relay_manifest)
+        .map_err(|e| error(format!("cannot read {}: {e}", relay_manifest.display())))?;
+    relay::verify(
+        &bytes,
+        &read_signature(&relay_manifest)?,
+        public_key,
+        version,
+    )
+    .map_err(|e| error(format!("{}: {e}", relay::MANIFEST_FILE)))?;
+    verified.push(relay::MANIFEST_FILE.to_owned());
+    Ok(verified)
+}
+
+/// `<파일>.sig` 의 내용(minisign 서명 파일의 base64).
+fn read_signature(file: &Path) -> Result<String, Error> {
+    let path = PathBuf::from(format!("{}.sig", file.display()));
+    std::fs::read_to_string(&path)
+        .map_err(|e| error(format!("cannot read {}: {e}", path.display())))
+}
+
+/// Tauri 서명 도구의 꼴(minisign 파일을 base64 로 한 번 더 싼 것)을 푼다.
+fn decode_minisign(what: &str, b64: &str) -> Result<String, Error> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64.trim())
+        .map_err(|e| error(format!("the {what} is not base64: {e}")))?;
+    String::from_utf8(bytes).map_err(|_| error(format!("the {what} is not text")))
+}
+
+/// updater 산출물 하나의 서명: 전역 서명이 덮는 trusted comment 까지 검증한 **뒤에** 그 안의 `file:` · `version:` 을 본다.
+/// 옛 꼴(prehash 없는 서명)은 받지 않는다 — Tauri 서명 도구는 prehash 꼴만 낸다([`relay::verify`] 와 같다).
+fn verify_signed_file(
+    key: &PublicKey,
+    bytes: &[u8],
+    signature: &str,
+    name: &str,
+    version: &str,
+) -> Result<(), Error> {
+    let signature = Signature::decode(&decode_minisign("signature", signature)?)
+        .map_err(|e| error(format!("bad signature: {e}")))?;
+    key.verify(bytes, &signature, false).map_err(|e| {
+        error(format!(
+            "the signature does not verify with the app's updater public key: {e}"
+        ))
+    })?;
+    let field = |key: &str| {
+        signature
+            .trusted_comment()
+            .split('\t')
+            .find_map(|field| field.strip_prefix(key))
+    };
+    if field("file:") != Some(name) {
+        return Err(error(format!(
+            "the signature is for another file ({:?})",
+            field("file:").unwrap_or("")
+        )));
+    }
+    let signed = field("version:").ok_or_else(|| error("the signature carries no version"))?;
+    if signed != version {
+        return Err(error(format!("signed for {signed}, not {version}")));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

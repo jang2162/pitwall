@@ -296,3 +296,62 @@ fn the_desktop_build_bakes_the_same_release_channel_as_the_relay() {
         "{build}"
     );
 }
+
+/// 잡 본문을 단계(`      - ` 로 시작하는 줄부터 다음 단계 전까지)로 가른다.
+fn steps(body: &[&'static str]) -> Vec<String> {
+    let mut out: Vec<Vec<&str>> = Vec::new();
+    let mut in_steps = false;
+    for line in body {
+        if line.trim() == "steps:" {
+            in_steps = true;
+        } else if in_steps && line.starts_with("      - ") {
+            out.push(vec![line]);
+        } else if let Some(step) = out.last_mut() {
+            step.push(line);
+        }
+    }
+    out.iter().map(|s| s.join("\n")).collect()
+}
+
+/// 공개 실행의 manifest 잡은 운영 키의 서명(updater 산출물 · Relay 매니페스트)을 앱의 updater 공개키로 검증한다 — 산출물 · 서명 ·
+/// Relay 매니페스트를 받은 뒤, `latest.json` 을 만들기 전에. publish 는 manifest 가 성공해야 돈다. 짝이 아닌 키로 서명한 판이
+/// 공개되면 되돌릴 수 없다(CONTRIBUTING 「⚠ updater 개인 키를 잃으면」).
+#[test]
+fn published_signatures_are_verified_against_the_app_key_before_publish() {
+    let steps = steps(&job("manifest"));
+    let position = |what: &str, needle: &str| {
+        steps
+            .iter()
+            .position(|s| s.contains(needle))
+            .unwrap_or_else(|| panic!("manifest 잡에 {what} 단계가 없다: {steps:#?}"))
+    };
+    let verify = position("서명 검증", "pw-release -- verify-signatures");
+    let step = &steps[verify];
+    assert!(
+        step.contains("--dir artifacts --tauri-conf apps/desktop/src-tauri/tauri.conf.json"),
+        "{step}"
+    );
+    assert!(
+        step.contains("if: needs.plan.outputs.publish == 'true'"),
+        "{step}"
+    );
+    assert!(!step.contains("continue-on-error"), "{step}");
+    let artifacts = position("산출물 받기", "pattern: release-*");
+    let relay = position("Relay 매니페스트 받기", "name: relay-manifest");
+    assert!(
+        steps[relay].contains("path: artifacts")
+            && steps[relay].contains("if: needs.plan.outputs.publish == 'true'"),
+        "{}",
+        steps[relay]
+    );
+    let manifest = position("latest.json 만들기", "pw-release -- manifest");
+    assert!(
+        artifacts < verify && relay < verify && verify < manifest,
+        "{steps:#?}"
+    );
+    let publish = text(&job("publish"));
+    assert!(
+        publish.contains("needs: [plan, manifest, relay-manifest]"),
+        "{publish}"
+    );
+}
