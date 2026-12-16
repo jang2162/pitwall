@@ -358,6 +358,8 @@ struct Status {
     state: RunState,
     exit: Option<RunExit>,
     ended_at: Option<i64>,
+    /// 중지를 받았다(끝난 뒤에도 남는다 — 사슬이 붙기 전에 온 중지를 사슬이 보게, `ChainCtl::attach`).
+    stop_requested: bool,
 }
 
 impl Run {
@@ -443,6 +445,11 @@ impl Run {
 
     pub fn state(&self) -> RunState {
         lock(&self.status).state
+    }
+
+    /// 끝나기 전에 중지를 받았다(`run.stop` · 창 닫기 · 사슬의 중지).
+    pub(crate) fn stop_requested(&self) -> bool {
+        lock(&self.status).stop_requested
     }
 
     /// 로그를 읽는다(M6-12 의 `run_logs` — tail · since · grep 은 [`RunLog`] 의 줄 색인으로).
@@ -1102,6 +1109,7 @@ impl Runs {
                 state: RunState::Running,
                 exit: None,
                 ended_at: None,
+                stop_requested: false,
             }),
             control: OnceLock::new(),
             changed: watch::channel(0).0,
@@ -1488,6 +1496,7 @@ fn stop_run(run: &Run) {
             return;
         }
         status.state = RunState::Stopping;
+        status.stop_requested = true;
     }
     tracing::info!(target: "pw_run", run = %run.id, "stopping the run");
     // 띄우는 중인 사슬의 실행이면 사슬 전체를 멈춘다(`chain` 머리 주석 「중지」). **끝내기를 보내기 전에** 멈춘다 — 사슬은 이

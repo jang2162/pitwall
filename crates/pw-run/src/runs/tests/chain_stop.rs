@@ -118,3 +118,79 @@ async fn a_stopped_step_ends_the_chain_stopped_even_when_its_exit_is_seen_first(
     assert_eq!(reason, "chainStopped");
     assert!(!server_launched.load(Ordering::SeqCst), "server started");
 }
+
+/// 중지를 받으면 곧바로 끝을 알리는 종류.
+struct ExitsOnStop(RunOutput);
+
+impl RunKind for ExitsOnStop {
+    fn kind(&self) -> &'static str {
+        process::KIND
+    }
+
+    fn stop(&self) {
+        self.0.exited(RunExit {
+            code: None,
+            signal: Some("Terminated: 15".into()),
+        });
+    }
+}
+
+/// 띄운 실행이 사슬에 붙기 전에 온 중지(창은 `run.started` 로 그 실행을 본다 — 사슬은 띄우기가 돌아온 뒤에 붙인다)도 사슬을
+/// 멈춘다: 그 실행이 이미 끝났어도 사슬은 「멈춤」 으로 끝나고 남은 단계를 띄우지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_step_stopped_before_it_joins_the_chain_ends_the_chain_stopped() {
+    let f = Fixture::fake(RunLimits::default());
+    let mut events = f.bus.subscribe(
+        Filter::all()
+            .scope(Scope::Project(f.project.clone()))
+            .topics([TOPIC_CHAIN]),
+    );
+    let server_launched = Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+    let (runs, project) = (f.runs.clone(), f.project.clone());
+    let slow = ChainStepRun {
+        key: "slow".into(),
+        launch: Box::new(move |_recheck, _ctl| {
+            Box::pin(async move {
+                let info = runs.start_kind(new_run(&project, "slow"), |output| {
+                    Ok(Arc::new(ExitsOnStop(output)) as Arc<dyn RunKind>)
+                })?;
+                // 창의 `run.stop` — 사슬이 이 실행을 붙이기 전.
+                runs.stop(&project, &info.run_id)?;
+                Ok(info)
+            })
+        }),
+    };
+    let launched = Arc::clone(&server_launched);
+    let server = ChainStepRun {
+        key: "server".into(),
+        launch: Box::new(move |_recheck, _ctl| {
+            launched.store(true, Ordering::SeqCst);
+            Box::pin(async { Err(RpcError::internal("server must not start")) })
+        }),
+    };
+
+    let (exec, _first) = ChainExec::new(
+        &f.runs,
+        &f.project,
+        "server",
+        LaunchedBy::Window { window: None },
+        vec![slow, server],
+        None,
+    );
+    let result = tokio::time::timeout(
+        Duration::from_secs(10),
+        exec.run(Node::Sequence(vec![Node::Step(0), Node::Step(1)])),
+    )
+    .await
+    .expect("the chain ended");
+    let mut last = None;
+    while let Some(Received::Event(e)) = events.try_recv() {
+        last = Some(serde_json::from_value::<RunChainEvent>(e.payload.clone()).unwrap());
+    }
+    let last = last.expect("chain events");
+    assert_eq!(last.state, RunChainState::Stopped, "{last:?}");
+    let reason = result.unwrap_err().data.unwrap()["reason"].clone();
+    assert_eq!(reason, "chainStopped");
+    assert!(!server_launched.load(Ordering::SeqCst), "server started");
+}
