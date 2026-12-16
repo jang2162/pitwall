@@ -142,14 +142,20 @@ impl LoadOptions {
     }
 }
 
-/// `engines.pitwall` 범위를 앱 판의 `major.minor.patch` 로만 맞춰 본다 — prerelease(`1.0.0-preview.1`)는 떼고 본다.
-/// semver 의 `VersionReq::matches` 는 prerelease 판을 같은 `major.minor.patch` 의 prerelease 비교자가 있을 때만 맞춘다.
-/// 그대로 쓰면 `"*"`(내장 확장 전부)도 `">=1.0"` 도 preview 앱을 거절해, preview 앱이 기본 테마 · 번역 · 키맵 없이 뜬다.
+/// `engines.pitwall` 범위에 prerelease 비교자가 없으면 앱 판의 prerelease(`1.0.0-preview.1`)를 떼고 `major.minor.patch` 로
+/// 맞춰 본다. semver 의 `VersionReq::matches` 는 prerelease 판을 같은 `major.minor.patch` 의 prerelease 비교자가 있을 때만
+/// 맞춘다 — 그대로 쓰면 `"*"`(내장 확장 전부)도 `">=1.0"` 도 preview 앱을 거절해, preview 앱이 기본 테마 · 번역 · 키맵 없이 뜬다.
+/// 범위가 prerelease 비교자를 하나라도 쓰면 semver 그대로 본다. 늘 떼면 `">=1.0.0-preview.2"` 를 preview.1 이 받고
+/// `"=1.0.0-preview.1"` 을 preview.1 이 거절한다.
 fn engine_matches(range: &VersionReq, engine: &Version) -> bool {
-    range.matches(&Version {
-        pre: Prerelease::EMPTY,
-        ..engine.clone()
-    })
+    if range.comparators.iter().all(|c| c.pre.is_empty()) {
+        range.matches(&Version {
+            pre: Prerelease::EMPTY,
+            ..engine.clone()
+        })
+    } else {
+        range.matches(engine)
+    }
 }
 
 /// 레지스트리나 RPC 가 내용을 통째로 읽는 파일(테마 · 키맵)의 크기 상한. 넘으면 오류다 — 시작할 때 메모리에 올린다.
@@ -1316,6 +1322,31 @@ mod tests {
                 "{}:4:23: error: requires Pitwall >=1.1 (engines.pitwall), this is 1.0.0-preview.1",
                 file.display()
             )]
+        );
+    }
+
+    /// 범위가 prerelease 비교자를 쓰면 앱 판의 prerelease 를 떼지 않고 semver 그대로 본다 — preview.2 를 요구하는 범위는
+    /// preview.1 을 거절하고, preview.1 을 정확히 · 「preview 에서만」 고른 범위는 preview.1 을 받는다.
+    #[test]
+    fn a_preview_app_honors_prerelease_comparators_in_user_ranges() {
+        let preview = preview();
+        let wrong: Vec<&str> = [
+            (">=1.0.0-preview.2", false),
+            ("^1.0.0-preview.2", false),
+            ("=1.0.0-preview.1", true),
+            ("<1.0.0-preview.2", true),
+            (">=1.0.0-preview.1, <1.0.0", true),
+        ]
+        .into_iter()
+        .filter(|(range, expected)| {
+            engine_matches(&VersionReq::parse(range).unwrap(), &preview) != *expected
+        })
+        .map(|(range, _)| range)
+        .collect();
+        assert_eq!(
+            wrong,
+            Vec::<&str>::new(),
+            "ranges judged wrong against {preview}"
         );
     }
 
