@@ -1271,6 +1271,22 @@ mod tests {
         assert_eq!(preview.extensions().len(), dev.extensions().len());
     }
 
+    /// 이 빌드의 실제 판(`CARGO_PKG_VERSION` — 워크스페이스 판, 앱 · Relay 가 [`LoadOptions::engine`] 에 넘기는 값)으로도 내장 확장이
+    /// 모두 올라온다. 판을 preview 로 올린 커밋에서 이 시험이 그 판을 본다.
+    #[test]
+    fn this_builds_version_loads_every_builtin_extension() {
+        let load = |engine: Version| {
+            Registry::load(&LoadOptions {
+                engine,
+                user_dir: None,
+            })
+        };
+        let built = load(Version::parse(env!("CARGO_PKG_VERSION")).unwrap());
+        let dev = load(Version::new(0, 0, 0));
+        assert_eq!(messages(&built), messages(&dev));
+        assert_eq!(built.extensions().len(), dev.extensions().len());
+    }
+
     /// 사용자 확장의 범위도 preview 앱 판의 `major.minor.patch` 로 맞춘다 — `">=1.0"` 은 `1.0.0-preview.1` 에서 맞고,
     /// `">=1.1"` 은 여전히 거절한다.
     #[test]
