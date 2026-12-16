@@ -155,7 +155,7 @@ jobs:
       # 툴체인을 rust-toolchain.toml 그대로 깔고(ci.yml 의 같은 단계 주석) 유니버설 빌드의 두 타깃을 더한다.
       - name: Rust toolchain
         run: |
-          env -u RUSTUP_TOOLCHAIN rustup toolchain install --no-self-update
+          env -u RUSTUP_TOOLCHAIN "$CARGO_HOME/bin/rustup" toolchain install --no-self-update
           if [ "${{ matrix.platform }}" = macos ]; then
             rustup target add aarch64-apple-darwin x86_64-apple-darwin
           fi
@@ -352,7 +352,7 @@ jobs:
 
       - name: Rust toolchain
         run: |
-          env -u RUSTUP_TOOLCHAIN rustup toolchain install --no-self-update
+          env -u RUSTUP_TOOLCHAIN "$CARGO_HOME/bin/rustup" toolchain install --no-self-update
           case "${{ matrix.target }}" in
             *-apple-darwin) rustup target add "${{ matrix.target }}" ;;
           esac
