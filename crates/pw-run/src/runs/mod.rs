@@ -358,8 +358,8 @@ struct Status {
     state: RunState,
     exit: Option<RunExit>,
     ended_at: Option<i64>,
-    /// 중지를 받았다(끝난 뒤에도 남는다 — 사슬이 붙기 전에 온 중지를 사슬이 보게, `ChainCtl::attach`).
-    stop_requested: bool,
+    /// 중지를 받았다(끝난 뒤에도 남는다 — 사슬이 붙기 전에 온 중지를 사슬이 보게, `ChainCtl::attach`). [`Run::stop_was_requested`].
+    stop_was_requested: bool,
 }
 
 impl Run {
@@ -447,9 +447,11 @@ impl Run {
         lock(&self.status).state
     }
 
-    /// 끝나기 전에 중지를 받았다(`run.stop` · 창 닫기 · 사슬의 중지).
-    pub(crate) fn stop_requested(&self) -> bool {
-        lock(&self.status).stop_requested
+    /// 끝나기 전에 중지를 받았다(`run.stop` · 창 닫기 · 사슬의 중지). **끝난 뒤에도 참으로 남는다** — 사슬이 「이 단계가 멈춰서
+    /// 끝났나, 스스로 끝났나」 를 끝난 뒤에 가른다. [`RunOutput::stop_requested`] 는 다르다: 중지 중(`Stopping`)일 때만 참이고 끝나면
+    /// 거짓이다(띄우는 종류가 「지금 멈추는 중인가」 를 본다).
+    pub(crate) fn stop_was_requested(&self) -> bool {
+        lock(&self.status).stop_was_requested
     }
 
     /// 로그를 읽는다(M6-12 의 `run_logs` — tail · since · grep 은 [`RunLog`] 의 줄 색인으로).
@@ -507,7 +509,8 @@ impl RunOutput {
         Arc::clone(&self.run.known)
     }
 
-    /// 띄우는 동안 중지가 왔는가(`run.stop` · 창 닫기 — 종류는 프로그램을 풀지 않고 끝낼 수 있다).
+    /// 띄우는 동안 중지가 왔는가(`run.stop` · 창 닫기 — 종류는 프로그램을 풀지 않고 끝낼 수 있다). 지금 중지 중(`Stopping`)일
+    /// 때만 참이고 끝나면 거짓이다 — 끝난 뒤에도 남는 「중지를 받았었다」 는 `Run::stop_was_requested`(사슬이 본다).
     pub fn stop_requested(&self) -> bool {
         self.run.state() == RunState::Stopping
     }
@@ -559,6 +562,9 @@ struct Inner {
     limits: RunLimits,
     meter: Meter,
     table: Mutex<Table>,
+    /// 띄우는 중인 사슬(프로젝트, 제어) — 창 닫기([`Runs::stop_project`])가 표에 든 실행이 없어도 사슬을 멈추게(`chain` 머리 주석
+    /// 「중지」). 끝난 · 버려진 사슬은 다음 등록 때 빠진다.
+    chains: Mutex<Vec<(String, Weak<chain::ChainCtl>)>>,
     nonce: String,
     next: AtomicU64,
     poller: ports::Poller,
@@ -593,6 +599,7 @@ impl Runs {
                 limits,
                 meter: Meter::default(),
                 table: Mutex::default(),
+                chains: Mutex::default(),
                 nonce: nonce(),
                 next: AtomicU64::new(1),
                 poller: ports::Poller::default(),
@@ -1109,7 +1116,7 @@ impl Runs {
                 state: RunState::Running,
                 exit: None,
                 ended_at: None,
-                stop_requested: false,
+                stop_was_requested: false,
             }),
             control: OnceLock::new(),
             changed: watch::channel(0).0,
@@ -1206,8 +1213,18 @@ impl Runs {
         Ok(run.exited().await)
     }
 
-    /// 프로젝트의 실행을 모두 중지한다 — 프로젝트 창이 닫힐 때(창이 확인한 뒤, M6-06 ⑥). 기다리지 않는다.
+    /// 프로젝트의 실행을 모두 중지한다 — 프로젝트 창이 닫힐 때(창이 확인한 뒤, M6-06 ⑥). 기다리지 않는다. 그 프로젝트에서 띄우는
+    /// 중인 사슬도 멈춘다 — 앞 단계가 끝난 뒤 · 다음 단계가 표에 들기 전(재확인 · `sql` 단계의 비밀 받아 두기)이나 첫 단계 앞이면 표에
+    /// 멈출 실행이 없어도 남은 단계를 띄우지 않는다(`chain` 머리 주석 「중지」).
     pub fn stop_project(&self, project_id: &str) {
+        let chains: Vec<Arc<chain::ChainCtl>> = lock(&self.inner.chains)
+            .iter()
+            .filter(|(project, _)| project == project_id)
+            .filter_map(|(_, chain)| chain.upgrade())
+            .collect();
+        for chain in chains {
+            chain.stop();
+        }
         let runs: Vec<Arc<Run>> = lock(&self.inner.table)
             .runs
             .values()
@@ -1496,7 +1513,7 @@ fn stop_run(run: &Run) {
             return;
         }
         status.state = RunState::Stopping;
-        status.stop_requested = true;
+        status.stop_was_requested = true;
     }
     tracing::info!(target: "pw_run", run = %run.id, "stopping the run");
     // 띄우는 중인 사슬의 실행이면 사슬 전체를 멈춘다(`chain` 머리 주석 「중지」). **끝내기를 보내기 전에** 멈춘다 — 사슬은 이
@@ -1643,5 +1660,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+#[cfg(test)]
+mod chain_tests;
 #[cfg(all(test, unix))]
 mod tests;

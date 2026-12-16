@@ -2047,5 +2047,5 @@ mod ports_tests;
 // 첫 실행 확인(M6-07 ⑥).
 mod confirm;
 
-// 사슬 중지의 판정.
-mod chain_stop;
+// 사슬을 띄우기 전에 창이 닫힐 때(리뷰 R3).
+mod chain_close;
