@@ -8,6 +8,7 @@
 // - `outline-none` 이 없는 요소 — 브라우저 기본 링이 뜨는 것으로 본다(잘리는지는 보지 않는다. 툴 윈도우 뿌리는 따로 본다)
 // - 줄 단위로 본다: 한 줄에 요소가 둘이면 다른 요소의 표시로 통과한다
 // - 글 칸이 둘러싼 줄의 `has-[>input:focus]:` 로 통과할 때, 그 줄이 정말 이 칸의 부모인지는 보지 않는다(40줄 안에 있는지만)
+// - `FOCUS_FRAME_CHILD` 를 쓴 영역의 감싸개는 파일 안의 `FOCUS_FRAME` 수로만 견준다(그 영역의 부모인지는 헤드리스 검사가 본다)
 // - 클래스가 런타임에 조립되면(상수를 거쳐 다른 파일로) 그 상수의 이름(`FOCUS_RING_INSET` 등)만 알아본다
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -138,17 +139,18 @@ describe("webview sources", () => {
   it("give every element that turns the browser focus ring off (`outline-none`) another focus indicator", () => {
     // 다른 표시로 치는 것:
     // - 같은 줄에 포커스로 무언가를 그리는 클래스(`focus:border-ui-accent` 등 — `focus:outline-none` 은 치지 않는다)
-    // - ui/focus-ring.ts 의 `FOCUS_RING_INSET`, 또는 `FOCUS_FRAME_CHILD`(그 파일에 감싸개 `FOCUS_FRAME` 이 있을 때)
+    // - ui/focus-ring.ts 의 `FOCUS_RING_INSET`(`FOCUS_FRAME_CHILD` 는 글자 `outline-none` 이 없어 여기서 보지 않는다 — 아래 짝 시험)
     // - Radix 메뉴 항목: 키로 옮긴 항목을 칠한다(`data-[highlighted]:`)
     // - 글 칸(`input` · `textarea`): 테두리가 칸을 둘러싼 줄에 있으면 그 줄의 `has-[>input:focus]:` — 커서만으로는 치지 않는다
     // 파일 단위로 세면(같은 파일의 다른 요소에 focus 스타일이 있으면 통과) 가려지는 자리가 있어 줄 · 요소 단위로 본다.
-    const unmarked = files.flatMap(({ path, text, lines }) =>
+    const unmarked = files.flatMap(({ path, lines }) =>
       lines.flatMap((line, i) => {
         if (isComment(line)) return [];
         if (!/(^|[\s"'`])outline-none([\s"'`]|$)/.test(line)) return [];
         if (classesOf(line).some(isFocusIndicator)) return [];
         if (line.includes("FOCUS_RING_INSET")) return [];
-        if (line.includes("FOCUS_FRAME_CHILD") && /\bFOCUS_FRAME\b/.test(text)) return [];
+        // 감싸개 안의 스크롤 영역에 주는 상수 자체 — 아래 짝 시험이 본다.
+        if (path === "ui/focus-ring.ts" && /const FOCUS_FRAME_CHILD =/.test(line)) return [];
         if (line.includes("data-[highlighted]:")) return [];
         const tag = owner(lines, i);
         if ((tag === "input" || tag === "textarea") && rowShowsInputFocus(lines, i)) return [];
@@ -156,6 +158,22 @@ describe("webview sources", () => {
       }),
     );
     expect(unmarked).toEqual([]);
+  });
+
+  it("put every scroll area that leaves its ring to a frame (`FOCUS_FRAME_CHILD`) inside a frame (`FOCUS_FRAME`)", () => {
+    // 감싸개가 링을 그리는 스크롤 영역은 브라우저 링만 끈다 — 감싸개가 없으면 표시가 없다. 파일마다 쓰는 수를 견준다(import · 주석 밖).
+    // 감싸개가 정말 그 영역의 바로 위 부모인지는 보지 않는다 — 헤드리스 검사(perf/focus-check)가 그린 링을 본다.
+    const count = (lines: readonly string[], name: RegExp) =>
+      lines.filter((l) => !isComment(l) && !/^\s*import\b/.test(l) && name.test(l)).length;
+    const unframed = files.flatMap(({ path, lines }) => {
+      const children = count(lines, /\bFOCUS_FRAME_CHILD\b/);
+      const frames = count(lines, /\bFOCUS_FRAME\b(?!_)/);
+      return children > frames
+        ? [`${path}: ${children} FOCUS_FRAME_CHILD, ${frames} FOCUS_FRAME`]
+        : [];
+    });
+    expect(files.some(({ lines }) => count(lines, /\bFOCUS_FRAME_CHILD\b/) > 0)).toBe(true);
+    expect(unframed).toEqual([]);
   });
 
   it("draw the inset focus ring on every tool window root (`data-tool-window`)", () => {
