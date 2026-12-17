@@ -17,6 +17,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import {
   configOf,
   loadSaveSchema,
@@ -29,7 +30,6 @@ import {
 import { errorText, type RunConfigs, windowRunConfigs } from "./run-configs";
 import { useRunStrings } from "./strings";
 
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50";
 const INPUT =
   "min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-2 py-0.5 disabled:opacity-50";
 const HINT = "text-[11px] text-ui-muted-foreground";
@@ -349,13 +349,13 @@ export function RunConfigEditor({
                   </button>
                 </div>
               ))}
-              <button
-                type="button"
-                className={`${BUTTON} self-start`}
+              <Button
+                size="md"
+                className="self-start"
                 onClick={() => env.append({ name: "", value: "" })}
               >
                 {T.envAdd}
-              </button>
+              </Button>
             </fieldset>
             <Row label={T.envFile} hint={T.envFileHint}>
               <textarea
@@ -413,27 +413,22 @@ export function RunConfigEditor({
           )}
           <div className="flex items-center gap-2">
             {!open.creating && (
-              <button
-                type="button"
-                className={BUTTON}
-                disabled={busy}
-                onClick={() => void remove()}
-              >
+              <Button variant="danger" size="md" disabled={busy} onClick={() => void remove()}>
                 {T.remove}
-              </button>
+              </Button>
             )}
             <span className="flex-1" />
-            <button type="button" className={BUTTON} onClick={onClose}>
+            <Button size="md" onClick={onClose}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
-              className={`${BUTTON} border-ui-accent`}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               disabled={busy || !schema || !place}
               onClick={() => void save()}
             >
               {T.save}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

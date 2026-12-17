@@ -10,11 +10,10 @@ import type { RemoteDiscovered } from "@pitwall/rpc-client";
 import { useState } from "react";
 
 import { useHost } from "../rpc/host";
+import { Button } from "../ui/button";
 import type { WelcomeStrings } from "./strings";
 
 const LOG = "[remote-direct]";
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const FIELD = "rounded-sm border border-ui-border bg-ui-panel px-1";
 
 /** 코드 칸의 값에서 숫자만(`123 456` 도 받는다). */
@@ -110,15 +109,13 @@ export function DirectPair({
     >
       <div className="flex items-center gap-2">
         <span className="flex-1 font-semibold">{T.title}</span>
-        <button type="button" className={BUTTON} onClick={onClose}>
-          {T.cancel}
-        </button>
+        <Button onClick={onClose}>{T.cancel}</Button>
       </div>
       <p className="text-ui-muted-foreground">{T.hint}</p>
       <div className="flex items-center gap-2">
-        <button type="button" className={BUTTON} disabled={searching} onClick={search}>
+        <Button disabled={searching} onClick={search}>
           {searching ? T.searching : T.search}
-        </button>
+        </Button>
         {notes.map((note) => (
           <span key={note} className="text-ui-muted-foreground">
             {note}
@@ -189,9 +186,9 @@ export function DirectPair({
             onChange={(e) => setCode(e.currentTarget.value)}
           />
         </label>
-        <button type="button" className={BUTTON} disabled={!ready || busy} onClick={pair}>
+        <Button disabled={!ready || busy} onClick={pair}>
           {T.pair}
-        </button>
+        </Button>
       </div>
       {error && (
         <div role="alert" className="text-ui-accent">

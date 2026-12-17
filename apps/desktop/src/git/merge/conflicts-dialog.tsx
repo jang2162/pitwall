@@ -12,12 +12,10 @@ import type { ConflictFile, ConflictPick } from "@pitwall/rpc-client";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { windowGitStatus } from "../git-status";
 import { isConflict, isGone, type MergeSource, pickOnlyReason, pickSide } from "./source";
 import type { GitMergeStrings } from "./strings";
-
-const BUTTON =
-  "rounded-sm border border-ui-border px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent";
 
 type Listed =
   | { kind: "loading" }
@@ -139,28 +137,22 @@ export function ConflictsDialog({
                       <span className="flex-none text-[12px] text-git-conflicted">
                         {T.conflicts.kind(file.kind)}
                       </span>
-                      <button
-                        type="button"
+                      <Button
                         data-git-pick="ours"
-                        className={BUTTON}
                         disabled={disabled}
                         onClick={() => void pick(file.path, "ours")}
                       >
                         {T.conflicts.ours}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
                         data-git-pick="theirs"
-                        className={BUTTON}
                         disabled={disabled}
                         onClick={() => void pick(file.path, "theirs")}
                       >
                         {T.conflicts.theirs}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
                         data-git-merge-open=""
-                        className={BUTTON}
                         disabled={disabled || reason !== undefined}
                         title={reason && T.conflicts.pickOnly(reason)}
                         onClick={() => {
@@ -169,7 +161,7 @@ export function ConflictsDialog({
                         }}
                       >
                         {T.conflicts.merge}
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}
@@ -178,9 +170,7 @@ export function ConflictsDialog({
           </div>
           <div className="flex justify-end">
             <Dialog.Close asChild>
-              <button type="button" className={BUTTON}>
-                {T.conflicts.close}
-              </button>
+              <Button>{T.conflicts.close}</Button>
             </Dialog.Close>
           </div>
         </Dialog.Content>

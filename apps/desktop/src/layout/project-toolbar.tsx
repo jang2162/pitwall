@@ -20,6 +20,7 @@ import { useKeymap, useRegistryVersion } from "../keymap/keymap-provider";
 import type { KeymapNative } from "../keymap/native";
 import { projectIdFromQuery } from "../project-open";
 import { useRpcQuery } from "../rpc/host";
+import { Button } from "../ui/button";
 import { ActiveMachineMark } from "./project-window";
 import { useProjectStrings } from "./strings";
 
@@ -31,23 +32,27 @@ export const TOOLBAR_ACTIONS = {
   openWith: "openWith.popup",
 } as const;
 
-const BUTTON =
-  "flex h-[22px] min-w-0 items-center gap-1 rounded-sm px-1.5 text-ui-foreground hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-1 focus-visible:outline-ui-accent";
+/** 검색 필드 모양(`field`). 단추가 아니라 글 칸처럼 보여야 해서 공용 단추의 변형을 쓰지 않는다. */
+const SEARCH_FIELD =
+  "flex h-[22px] w-full max-w-[360px] min-w-[120px] items-center gap-1.5 rounded border border-ui-border bg-ui-background px-2 text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent";
 
 /**
  * 액션 하나를 부르는 단추. 이름 · 툴팁(이름과 첫 단축키)은 그 액션에서 읽는다. 단추가 글을 보이면(`text` — 프로젝트 · 브랜치 이름,
  * 검색 필드의 「검색」) 접근 이름을 「<액션 이름>: <글>」 로 둔다 — `aria-label` 이 안쪽 글을 덮으므로, 보이는 글이 접근 이름에 들어야
  * 화면 낭독기가 그 이름을 읽고 음성 제어가 보이는 글로 단추를 집는다(WCAG 2.5.3). 툴팁도 같은 글이라 줄여 보인 이름 전체가 거기 있다.
+ * 모양은 공용 단추의 ghost(ui/button.tsx), 검색 필드만 `field` 로 글 칸 모양이다.
  */
 function ActionButton({
   action,
   text,
-  className = BUTTON,
+  field = false,
+  className,
   children,
   testId,
 }: {
   action: string;
   text?: string;
+  field?: boolean;
   className?: string;
   children: ReactNode;
   testId?: string;
@@ -58,19 +63,22 @@ function ActionButton({
   const label = registered?.label ?? action;
   const name = text ? `${label}: ${text}` : label;
   const key = shortcuts(action)[0]?.text;
-  return (
-    <button
-      type="button"
-      data-toolbar-action={action}
-      data-testid={testId}
-      aria-label={name}
-      title={key ? `${name} (${key})` : name}
-      disabled={registered === undefined || !registry.isEnabled(action)}
-      onClick={() => registry.run(action)}
-      className={className}
-    >
+  const props = {
+    "data-toolbar-action": action,
+    "data-testid": testId,
+    "aria-label": name,
+    title: key ? `${name} (${key})` : name,
+    disabled: registered === undefined || !registry.isEnabled(action),
+    onClick: () => registry.run(action),
+  };
+  return field ? (
+    <button type="button" {...props} className={SEARCH_FIELD}>
       {children}
     </button>
+  ) : (
+    <Button variant="ghost" size="bar" {...props} className={className}>
+      {children}
+    </Button>
   );
 }
 
@@ -100,11 +108,7 @@ function NamedProjectButton({
   setWindowTitle?: KeymapNative["setWindowTitle"];
 }) {
   return (
-    <ActionButton
-      action={TOOLBAR_ACTIONS.project}
-      text={name}
-      className={`${BUTTON} font-semibold`}
-    >
+    <ActionButton action={TOOLBAR_ACTIONS.project} text={name} className="font-semibold">
       {name !== undefined && <TitleName name={name} setWindowTitle={setWindowTitle} />}
       <span data-testid="toolbar-project" className="max-w-[240px] truncate">
         {name ?? ""}
@@ -161,11 +165,7 @@ function SearchButton() {
   const T = useProjectStrings().toolbar;
   const key = useKeymap().shortcuts(TOOLBAR_ACTIONS.search)[0]?.text;
   return (
-    <ActionButton
-      action={TOOLBAR_ACTIONS.search}
-      text={T.search}
-      className="flex h-[22px] w-full max-w-[360px] min-w-[120px] items-center gap-1.5 rounded border border-ui-border bg-ui-background px-2 text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent"
-    >
+    <ActionButton action={TOOLBAR_ACTIONS.search} text={T.search} field>
       <Search size={12} aria-hidden className="flex-none" />
       <span className="flex-1 truncate text-left">{T.search}</span>
       {key && <span className="flex-none text-[11px]">{key}</span>}

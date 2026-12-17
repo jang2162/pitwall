@@ -7,10 +7,9 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
+import { Button } from "../ui/button";
 import { baseName } from "./editor-tabs";
 import type { UnsavedAnswer } from "./editor-workspace";
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 function UnsavedDialog({
   paths,
@@ -33,21 +32,30 @@ function UnsavedDialog({
           <Dialog.Description className="whitespace-pre-line text-ui-muted-foreground">
             {T.body(...paths.map(baseName))}
           </Dialog.Description>
+          {/* macOS 의 차례 — [저장 안 함] 은 되돌릴 수 없어 danger 로 왼쪽에 떨어뜨리고, Enter 가 누르는 [저장] 이 primary 로 오른쪽
+              끝이다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={() => onAnswer("cancel")}>
-              {T.cancel}
-            </button>
-            <button type="button" className={BUTTON} onClick={() => onAnswer("discard")}>
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
+              data-answer="discard"
+              onClick={() => onAnswer("discard")}
+            >
               {T.discard}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button size="md" data-answer="cancel" onClick={() => onAnswer("cancel")}>
+              {T.cancel}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               autoFocus
-              className={`${BUTTON} border-ui-accent`}
+              data-answer="save"
               onClick={() => onAnswer("save")}
             >
               {T.save}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -13,12 +13,11 @@ import { Bot, User } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import { isLive, type RunClient, type RunTabs } from "./run-tabs";
 import { useRunStrings } from "./strings";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { TargetMachineLine } from "../checkout/machine-mark";
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 export function RunCloseDialog({
   runs,
@@ -59,17 +58,14 @@ export function RunCloseDialog({
               );
             })}
           </ul>
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝, 되돌릴 수 없는 행동은 danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button type="button" autoFocus className={BUTTON} onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </button>
-            <button
-              type="button"
-              className={`${BUTTON} border-ui-accent`}
-              onClick={() => onAnswer(true)}
-            >
+            <Button variant="danger" size="md" className="mr-auto" onClick={() => onAnswer(true)}>
               {T.confirm}
-            </button>
+            </Button>
+            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+              {T.cancel}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

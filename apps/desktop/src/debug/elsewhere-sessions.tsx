@@ -21,6 +21,7 @@ import { useCheckoutHost, useCheckoutHosts } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
 import { useNotify } from "../notifications/notifications";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
+import { Button } from "../ui/button";
 import { type DebugSessions, type ElsewhereSessions, windowDebug } from "./debug-session";
 import { useDebugStrings } from "./strings";
 
@@ -94,8 +95,8 @@ function ElsewhereRow({ entry, sessions }: { entry: ElsewhereSessions; sessions:
           ? T.elsewhere.sessions(name, entry.runIds.length)
           : T.elsewhere.disconnected(name)}
       </span>
-      <button
-        type="button"
+      <Button
+        size="mini"
         data-testid="elsewhere-debug-end"
         disabled={!connected}
         title={T.elsewhere.endTitle(name)}
@@ -108,10 +109,9 @@ function ElsewhereRow({ entry, sessions }: { entry: ElsewhereSessions; sessions:
             }),
           )
         }
-        className="rounded-sm border border-ui-border px-1 hover:bg-ui-hover disabled:opacity-50"
       >
         {T.elsewhere.end}
-      </button>
+      </Button>
     </span>
   );
 }

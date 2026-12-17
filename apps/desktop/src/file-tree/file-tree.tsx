@@ -67,6 +67,7 @@ import { findInFolder } from "../search/find-in-files";
 import { useFindStrings } from "../search/strings";
 import { useHost } from "../rpc/host";
 import { windowTerminals } from "../terminal/terminal-tabs";
+import { Button } from "../ui/button";
 import { isComposingKey } from "../ui/ime";
 import { useFileDialogs } from "./file-dialogs";
 import { type FileOps, fileOps, fileOpsActions } from "./file-ops";
@@ -177,7 +178,7 @@ function TreeRowView({
     ) : (
       <>
         {entry.name.slice(0, at)}
-        <mark className="bg-ui-accent text-ui-accent-foreground">
+        <mark className="bg-ui-primary-background text-ui-accent-foreground">
           {entry.name.slice(at, at + query!.length)}
         </mark>
         {entry.name.slice(at + query!.length)}
@@ -701,30 +702,30 @@ function TreeToolbar({ model }: { model: FileTreeModel }) {
   useModelVersion(model);
   const hidden = model.ignoredMode() === "hide";
   const selectIn = registry.get("fileTree.selectIn");
-  const button =
-    "flex size-5 items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground disabled:opacity-40";
   return (
     <div className="flex h-[26px] flex-none items-center justify-end gap-1 border-b border-ui-border px-1">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
+        className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
         title={strings.actions.selectIn}
         aria-label={strings.actions.selectIn}
         disabled={!selectIn}
         onClick={() => registry.run("fileTree.selectIn")}
-        className={button}
       >
         <LocateFixed size={14} aria-hidden />
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
         title={hidden ? strings.showIgnored : strings.hideIgnored}
         aria-label={hidden ? strings.showIgnored : strings.hideIgnored}
         aria-pressed={hidden}
         onClick={() => model.setIgnoredMode(hidden ? "dim" : "hide")}
-        className={button}
       >
         {hidden ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
-      </button>
+      </Button>
     </div>
   );
 }

@@ -45,6 +45,7 @@ import { useFileDialogs } from "../../file-tree/file-dialogs";
 import { useNotify } from "../../notifications/notifications";
 import { useHost } from "../../rpc/host";
 import { useTheme } from "../../theme/theme-switcher";
+import { Button } from "../../ui/button";
 import { GIT_FAILED } from "../branch-ops";
 import { hostPath } from "../git-prompts";
 import { revisionHighlight, revisionSyntax } from "../diff/revision-syntax";
@@ -79,9 +80,6 @@ import {
 } from "./merge-sessions";
 import { isConflict, isGone, mergeSource, pickOnlyReason } from "./source";
 import { type GitMergeStrings, useGitMergeStrings } from "./strings";
-
-const BUTTON =
-  "rounded-sm border border-ui-border px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent";
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -245,17 +243,15 @@ function PickOnly({
       </p>
       <div className="flex gap-2">
         {(["ours", "theirs"] as const).map((side) => (
-          <button
+          <Button
             key={side}
-            type="button"
             data-git-pick={side}
-            className={BUTTON}
             disabled={busy}
             title={missing(side) ? T.doc.sideMissing : undefined}
             onClick={() => void pick(side)}
           >
             {side === "ours" ? T.doc.pickOurs : T.doc.pickTheirs}
-          </button>
+          </Button>
         ))}
       </div>
     </div>
@@ -680,26 +676,14 @@ function MergeView({
           {detail.clean ? T.doc.clean : T.doc.unresolved(summary.left)}
         </span>
         <span className="flex-1" />
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={summary.left === 0}
-          onClick={() => goConflict(-1)}
-        >
+        <Button disabled={summary.left === 0} onClick={() => goConflict(-1)}>
           {T.doc.previous}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={summary.left === 0}
-          onClick={() => goConflict(1)}
-        >
+        </Button>
+        <Button disabled={summary.left === 0} onClick={() => goConflict(1)}>
           {T.doc.next}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           data-git-merge-apply-all=""
-          className={BUTTON}
           disabled={!summary.ignored}
           onClick={() => {
             const v = views.current?.result;
@@ -708,12 +692,10 @@ function MergeView({
           }}
         >
           {T.doc.applyNonConflicting}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           data-git-merge-base=""
           aria-pressed={base}
-          className={`${BUTTON} ${base ? "bg-ui-active" : ""}`}
           onClick={() => {
             const next = !base;
             setBase(next);
@@ -721,16 +703,15 @@ function MergeView({
           }}
         >
           {T.doc.compareBase}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
           data-git-merge-save=""
-          className={`${BUTTON} border-ui-accent`}
           disabled={saving}
           onClick={() => void save()}
         >
           {T.doc.save}
-        </button>
+        </Button>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-3">
         {(["ours", "result", "theirs"] as const satisfies readonly Pane[]).map((pane) => (

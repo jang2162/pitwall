@@ -4,9 +4,7 @@
 
 import { useAppStrings } from "../i18n/app-strings";
 import { useKeymap, useRegistryVersion } from "../keymap/keymap-provider";
-
-const BUTTON =
-  "rounded-sm border border-ui-border px-2 py-0.5 text-ui-foreground hover:bg-ui-hover";
+import { Button } from "../ui/button";
 
 export interface NoticeAction {
   /** 시험이 고르는 이름(`data-notice-action`). */
@@ -37,20 +35,12 @@ export function EditorNotice({
       {(actions.length > 0 || withOpenWith) && (
         <div className="flex flex-wrap justify-center gap-2">
           {actions.map((a) => (
-            <button
-              key={a.name}
-              type="button"
-              data-notice-action={a.name}
-              onClick={a.run}
-              className={BUTTON}
-            >
+            <Button key={a.name} data-notice-action={a.name} onClick={a.run}>
               {a.label}
-            </button>
+            </Button>
           ))}
           {withOpenWith && (
-            <button type="button" onClick={() => registry.run("openWith.popup")} className={BUTTON}>
-              {T.action}
-            </button>
+            <Button onClick={() => registry.run("openWith.popup")}>{T.action}</Button>
           )}
         </div>
       )}

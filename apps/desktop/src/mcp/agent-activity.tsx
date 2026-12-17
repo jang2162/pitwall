@@ -54,6 +54,7 @@ import {
 } from "../rpc/host";
 import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
+import { Button } from "../ui/button";
 import { type AuditLog, createAuditLog } from "./audit-log";
 import { useMcpProjectId } from "./mcp-status";
 import { PendingApprovals } from "./pending-approvals";
@@ -69,8 +70,6 @@ const LOAD_AHEAD = 20;
 const UNKNOWN_CLIENT = "\u0000";
 /** 거르기 · 열 머리 · 줄이 함께 쓰는 열 너비. */
 const COLUMNS = "grid grid-cols-[64px_96px_120px_minmax(80px,1fr)_76px_56px_88px] gap-x-2";
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 text-[12px] hover:bg-ui-hover disabled:opacity-50";
 const SELECT = "min-w-0 rounded-sm border border-ui-border bg-ui-panel px-1 text-[12px]";
 
 type ActivityStrings = McpStrings["activity"];
@@ -548,16 +547,15 @@ function CallLog({
         <span data-testid="mcp-log-scope" className="min-w-0 truncate text-ui-muted-foreground">
           {T.logScope}
         </span>
-        <button
-          type="button"
+        <Button
+          className="text-[12px] ml-auto flex items-center gap-1"
           data-testid="mcp-clear"
-          className={`${BUTTON} ml-auto flex items-center gap-1`}
           disabled={clearing}
           onClick={() => setConfirming(true)}
         >
           <Trash2 size={12} aria-hidden />
           {T.clear}
-        </button>
+        </Button>
       </div>
       <div className="flex flex-none flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1">
         <select
@@ -803,18 +801,24 @@ function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolea
           <Dialog.Description className="text-ui-muted-foreground">
             {T.clearBody}
           </Dialog.Description>
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝, 지우기는 danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button ref={cancel} type="button" className={BUTTON} onClick={() => onAnswer(false)}>
-              {T.clearCancel}
-            </button>
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              className="mr-auto text-[12px]"
               data-testid="mcp-clear-confirm-button"
-              className={`${BUTTON} border-ui-accent text-ui-accent`}
               onClick={() => onAnswer(true)}
             >
               {T.clearConfirm}
-            </button>
+            </Button>
+            <Button
+              variant="primary"
+              className="text-[12px]"
+              ref={cancel}
+              onClick={() => onAnswer(false)}
+            >
+              {T.clearCancel}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -6,9 +6,8 @@ import type { GitExecutable } from "@pitwall/rpc-client";
 
 import { type GitDialogStrings, useGitDialogStrings } from "../git/dialogs/strings";
 import { useRpcQuery } from "../rpc/host";
+import { Button } from "../ui/button";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 
 function errorText(e: unknown): string {
@@ -78,14 +77,9 @@ export function GitSection() {
         )}
       </div>
       <div>
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
+        <Button disabled={query.isFetching} onClick={() => void query.refetch()}>
           {T.recheck}
-        </button>
+        </Button>
       </div>
     </section>
   );

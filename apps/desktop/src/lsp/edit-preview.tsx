@@ -11,10 +11,10 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 
 import { MachineMark } from "../checkout/machine-mark";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import type { LspEditStrings } from "./edit-strings";
 import type { PreviewFile } from "./workspace-edit";
 
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 const baseName = (path: string) => path.replace(/^.*[/\\]/, "");
 
 function DiffPane({ file }: { file: PreviewFile }) {
@@ -139,17 +139,12 @@ function EditPreview({
             <DiffPane file={file} />
           </div>
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={() => onAnswer(false)}>
+            <Button size="md" onClick={() => onAnswer(false)}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
-              autoFocus
-              className={`${BUTTON} border-ui-accent`}
-              onClick={() => onAnswer(true)}
-            >
+            </Button>
+            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(true)}>
               {T.apply}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

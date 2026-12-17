@@ -23,9 +23,8 @@ import { useState } from "react";
 import { type McpStrings, useMcpStrings } from "../mcp/strings";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
+import { Button } from "../ui/button";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 const ALERT = "text-[12px] text-ui-accent";
 const PRE =
@@ -204,37 +203,27 @@ function TargetRow({
       <code className="font-mono text-[11px] text-ui-muted-foreground">{target.configPath}</code>
       {!blocked && <span className={NOTE}>{writer}</span>}
       {entry.kind === "absent" && (
-        <button
-          type="button"
+        <Button
           data-action="register"
-          className={BUTTON}
           disabled={disabled || !canRegister}
           onClick={() => onAction("register")}
         >
           {C.register}
-        </button>
+        </Button>
       )}
       {entry.kind === "different" && (
-        <button
-          type="button"
+        <Button
           data-action="replace"
-          className={BUTTON}
           disabled={disabled || !canRegister}
           onClick={() => onAction("register")}
         >
           {C.replace}
-        </button>
+        </Button>
       )}
       {(entry.kind === "same" || entry.kind === "different") && (
-        <button
-          type="button"
-          data-action="unregister"
-          className={BUTTON}
-          disabled={disabled}
-          onClick={() => onAction("unregister")}
-        >
+        <Button data-action="unregister" disabled={disabled} onClick={() => onAction("unregister")}>
           {C.unregister}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -261,9 +250,9 @@ function Approval({
     </span>
   );
   const cancel = (
-    <button type="button" data-action="cancel" className={BUTTON} onClick={onCancel}>
+    <Button data-action="cancel" onClick={onCancel}>
       {C.cancel}
-    </button>
+    </Button>
   );
   return (
     <div
@@ -314,15 +303,9 @@ function Approval({
           )}
           {plan.backup && <span className={NOTE}>{C.approvalBackup(plan.backup)}</span>}
           <div className="flex gap-2">
-            <button
-              type="button"
-              data-action="approve"
-              className={BUTTON}
-              disabled={busy}
-              onClick={onApprove}
-            >
+            <Button data-action="approve" disabled={busy} onClick={onApprove}>
               {C.approve}
-            </button>
+            </Button>
             {cancel}
           </div>
         </>
@@ -334,9 +317,9 @@ function Approval({
             {plan.existing}
           </pre>
           <div className="flex gap-2">
-            <button type="button" data-action="show-replace" className={BUTTON} onClick={onReplace}>
+            <Button data-action="show-replace" onClick={onReplace}>
               {C.conflictReplace}
-            </button>
+            </Button>
             {cancel}
           </div>
         </>

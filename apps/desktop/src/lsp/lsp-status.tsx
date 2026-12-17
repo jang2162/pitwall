@@ -58,6 +58,7 @@ import { ToolConfirmDialog } from "../tools/confirm-dialog";
 import { runtimeHint } from "../tools/install";
 import { type ToolsStrings, useToolsStrings } from "../tools/strings";
 import { TRUST_ACTION } from "../trust/trust";
+import { Button } from "../ui/button";
 import type { LspServices, LspSessions } from "./lsp-sessions";
 import {
   createStatusWindow,
@@ -76,9 +77,6 @@ const SETTINGS_ACTION = "settings.open";
 export const UPDATES_CHECKED_KEY = "pitwall.tools.updatesCheckedAt";
 /** 업데이트를 보는 간격. */
 export const UPDATES_INTERVAL_MS = 24 * 60 * 60 * 1000;
-
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 
 export interface StateView {
   /** 표지의 종류(시험 · `data-state`). */
@@ -250,99 +248,81 @@ function InstanceRow({
       <div className="flex flex-wrap gap-1">
         {/* 창의 신뢰 액션은 이 머신 프로젝트의 것이다 — 다른 머신의 미신뢰는 풀지 못해 단추를 두지 않는다(M7-31 리뷰 R4). */}
         {kind === "untrusted" && win.machine === LOCAL_MACHINE && (
-          <button type="button" className={BUTTON} onClick={() => win.trust()}>
-            {T.trust}
-          </button>
+          <Button onClick={() => win.trust()}>{T.trust}</Button>
         )}
         {instance.state.kind === "notInstalled" && instance.state.mason && (
-          <button
-            type="button"
+          <Button
             data-testid="lsp-status-install"
-            className={BUTTON}
             disabled={installing || offline}
             onClick={() => void win.install(instance.server, worktree)}
           >
             {installing ? T.banner.installing(instance.server) : P.install}
-          </button>
+          </Button>
         )}
         {instance.state.kind === "expired" && !instance.state.external && (
-          <button
-            type="button"
+          <Button
             data-testid="lsp-status-update"
-            className={BUTTON}
             disabled={installing || offline}
             onClick={() => void win.update(instance.server, worktree)}
           >
             {installing ? T.banner.installing(instance.server) : P.update}
-          </button>
+          </Button>
         )}
         {kind !== "untrusted" &&
           kind !== "notInstalled" &&
           kind !== "runtimeMissing" &&
           (kind !== "expired" ||
             (instance.state.kind === "expired" && !!instance.state.external)) && (
-            <button
-              type="button"
+            <Button
               data-testid="lsp-status-restart"
-              className={BUTTON}
               disabled={offline}
               onClick={() => void win.restart(instance, worktree)}
             >
               {P.restart}
-            </button>
+            </Button>
           )}
         {running && (
-          <button
-            type="button"
+          <Button
             data-testid="lsp-status-stop"
-            className={BUTTON}
             disabled={offline}
             onClick={() => void win.stop(instance, worktree)}
           >
             {P.stop}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
           data-testid="lsp-status-log"
-          className={BUTTON}
           disabled={offline}
           onClick={() => void win.openLog(instance, worktree)}
         >
           {P.log}
-        </button>
+        </Button>
         {kind !== "disabled" && (
-          <button
-            type="button"
+          <Button
             data-testid="lsp-status-disable"
-            className={BUTTON}
             disabled={offline}
             onClick={() => void win.disable(instance.server, worktree)}
           >
             {P.disable}
-          </button>
+          </Button>
         )}
         {kind === "disabled" && (
-          <button
-            type="button"
+          <Button
             data-testid="lsp-status-enable"
-            className={BUTTON}
             disabled={offline}
             onClick={() => void win.enable(instance.server, worktree)}
           >
             {P.enable}
-          </button>
+          </Button>
         )}
         {info?.installPrompt === false && (
-          <button
-            type="button"
+          <Button
             data-testid="lsp-status-ask-again"
-            className={BUTTON}
             disabled={offline}
             onClick={() => void win.askAgain(instance.server, worktree)}
           >
             {P.askAgain}
-          </button>
+          </Button>
         )}
       </div>
     </li>
@@ -380,15 +360,14 @@ function StatusPopup({ win, doc }: { win: LspStatusWindow; doc: StatusDoc & { ke
             ))}
           </ul>
           <div className="flex justify-end">
-            <button
+            <Button
+              variant="primary"
               ref={closeButton}
-              type="button"
               data-testid="lsp-status-close"
-              className={BUTTON}
               onClick={close}
             >
               {T.close}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -423,9 +402,9 @@ function LogDialog({ win }: { win: LspStatusWindow }) {
             {log.text || T.logEmpty}
           </pre>
           <div className="flex justify-end">
-            <button type="button" className={BUTTON} onClick={close}>
+            <Button variant="primary" onClick={close}>
               {T.close}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

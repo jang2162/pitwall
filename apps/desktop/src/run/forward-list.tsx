@@ -17,11 +17,10 @@ import { type HostConnection, useRpcQueryOn } from "../rpc/host";
 import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
 import { formatBytes } from "../tools/install";
+import { Button } from "../ui/button";
 import { useRunStrings } from "./strings";
 
 const LOG = "[forwards]";
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-1.5 py-0 text-[11px] hover:bg-ui-hover disabled:opacity-50";
 
 /** `host:port`(IPv6 는 대괄호). */
 function address(host: string, port: number): string {
@@ -120,10 +119,10 @@ export function ForwardList({
                   {reason}
                 </span>
               )}
-              <button
-                type="button"
+              <Button
+                size="mini"
+                className="text-[11px]"
                 data-testid="remote-forward-off"
-                className={BUTTON}
                 disabled={!connection.client}
                 onClick={() =>
                   void connection.client
@@ -135,7 +134,7 @@ export function ForwardList({
                 }
               >
                 {T.off}
-              </button>
+              </Button>
             </li>
           );
         })}

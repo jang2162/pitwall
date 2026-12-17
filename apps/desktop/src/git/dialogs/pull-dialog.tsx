@@ -13,7 +13,8 @@ import { useRef, useState } from "react";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
 import type { NotificationInput } from "../../notifications/notifications";
-import { BUTTON, SHEET } from "./git-dialogs";
+import { Button } from "../../ui/button";
+import { SHEET } from "./git-dialogs";
 import { useGitDialogStrings } from "./strings";
 import { errorText } from "./undo";
 
@@ -144,18 +145,18 @@ export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void 
             </pre>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" data-answer="cancel" className={BUTTON} onClick={cancel}>
+            <Button size="md" data-answer="cancel" onClick={cancel}>
               {T.common.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               autoFocus
               disabled={chosen === "" || sending}
-              className={`${BUTTON} border-ui-accent`}
               onClick={() => void send()}
             >
               {P.send}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

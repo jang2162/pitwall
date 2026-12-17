@@ -34,7 +34,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
 import type { NotificationInput } from "../../notifications/notifications";
-import { BUTTON, type GitConfirm, SHEET } from "./git-dialogs";
+import { Button } from "../../ui/button";
+import { type GitConfirm, SHEET } from "./git-dialogs";
 import { type GitDialogStrings, useGitDialogStrings } from "./strings";
 import { GIT_FAILED, errorText, shortHash } from "./undo";
 
@@ -330,7 +331,18 @@ export function PushDialog({
     <Dialog.Root open onOpenChange={(open) => !open && cancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content data-testid="git-push-dialog" className={SHEET}>
+        <Dialog.Content
+          data-testid="git-push-dialog"
+          className={SHEET}
+          onOpenAutoFocus={(e) => {
+            // 처음 포커스는 [취소] 다(강제 push 를 켜도 끄도). [푸시] 는 계획이 오기 전까지 꺼져 있어 거기에 둘 수 없다 — 전에는
+            // [푸시] 의 `autoFocus` 가 듣지 않아 Radix 가 첫 단추인 [취소] 를 골랐고, 그 동작을 직접 둔다(19-v1-plan V1-43 판정).
+            e.preventDefault();
+            (e.currentTarget as HTMLElement | null)
+              ?.querySelector<HTMLButtonElement>("[data-answer=cancel]")
+              ?.focus();
+          }}
+        >
           <Dialog.Title className="text-sm font-semibold">
             {T.common.onMachine(deps.machine, P.title)}
           </Dialog.Title>
@@ -346,13 +358,9 @@ export function PushDialog({
                   {unknown.reread}
                 </p>
               )}
-              <button
-                type="button"
-                className={`${BUTTON} self-start`}
-                onClick={() => void reread()}
-              >
+              <Button size="md" className="self-start" onClick={() => void reread()}>
                 {P.reread}
-              </button>
+              </Button>
             </div>
           )}
           {notice && (
@@ -374,18 +382,18 @@ export function PushDialog({
                 <>
                   <p>{P.candidates}</p>
                   {plan.refusal.candidates.map((c) => (
-                    <button
+                    <Button
+                      size="md"
+                      className="text-left font-mono text-[12px]"
                       key={c}
-                      type="button"
                       data-candidate={c}
-                      className={`${BUTTON} text-left font-mono text-[12px]`}
                       onClick={() => {
                         setNotice(undefined);
                         setInput({ ...input, remoteRef: c });
                       }}
                     >
                       {c}
-                    </button>
+                    </Button>
                   ))}
                 </>
               )}
@@ -468,35 +476,36 @@ export function PushDialog({
           )}
           <div className="flex justify-end gap-2">
             {rejected && deps.pull && (
-              <button
-                type="button"
-                className={BUTTON}
+              <Button
+                size="md"
                 onClick={() => {
                   onClose();
                   deps.pull?.();
                 }}
               >
                 {P.pull}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              data-answer="cancel"
-              disabled={cancelling || uncancellable}
-              className={BUTTON}
-              onClick={cancel}
-            >
-              {uncancellable ? P.uncancellable : cancelling ? P.cancelling : T.common.cancel}
-            </button>
-            <button
-              type="button"
-              autoFocus
+            {/* 강제 push 는 되돌릴 수 없어 danger 다. 체크 상자를 켜고 끌 때 단추가 옮겨 다니지 않게 자리는 그대로 둔다. */}
+            <Button
+              variant={force ? "danger" : "secondary"}
+              size="md"
+              data-answer="send"
               disabled={!plan || plan.remoteRef === null || sending}
-              className={`${BUTTON} border-ui-accent ${force ? "text-ui-accent" : ""}`}
               onClick={() => void send()}
             >
               {sending ? P.sending : force ? P.forceConfirm : P.send}
-            </button>
+            </Button>
+            {/* 처음 포커스(Enter)인 [취소] 가 primary 로 오른쪽 끝 — 다른 위험 확인과 같다(ui/button.tsx). */}
+            <Button
+              variant="primary"
+              size="md"
+              data-answer="cancel"
+              disabled={cancelling || uncancellable}
+              onClick={cancel}
+            >
+              {uncancellable ? P.uncancellable : cancelling ? P.cancelling : T.common.cancel}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -30,6 +30,7 @@ import { agentLine } from "../mcp/agent-text";
 import { useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
 import { useRpcQueryOn } from "../rpc/host";
+import { Button } from "../ui/button";
 import { LOCAL_MACHINE } from "./checkout";
 import { useLinkHost, useLocalHost, type WindowProject } from "./checkout-hosts";
 import { useMachineName } from "./machine-mark";
@@ -37,7 +38,6 @@ import { useMachineName } from "./machine-mark";
 /** 브랜치 팝업의 「+ 원격 체크아웃 추가…」 가 부르는 액션(git/branch-popup.tsx). */
 export const ADD_CHECKOUT_ACTION = "checkout.addRemote";
 
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50";
 const FIELD =
   "rounded-sm border border-ui-border bg-ui-background px-2 py-1 outline-none focus:border-ui-accent";
 
@@ -340,27 +340,27 @@ export function AddCheckoutDialog({
           <div className="flex justify-end gap-2">
             {running ? (
               // 도는 동안의 [취소] 는 그 요청을 취소한다 — 대화상자는 남아 결과(「취소했다」)를 보인다.
-              <button type="button" className={BUTTON} onClick={() => running.abort()}>
+              <Button size="md" onClick={() => running.abort()}>
                 {T.cancel}
-              </button>
+              </Button>
             ) : (
               <>
-                <button type="button" className={BUTTON} onClick={close}>
+                <Button size="md" onClick={close}>
                   {T.close}
-                </button>
+                </Button>
                 {result?.kind === "large" && (
-                  <button type="button" className={BUTTON} onClick={() => void add(true)}>
+                  <Button size="md" onClick={() => void add(true)}>
                     {T.allowLarge}
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
-                  className={BUTTON}
+                <Button
+                  variant="primary"
+                  size="md"
                   disabled={!client || machine === undefined || path.trim() === "" || connecting}
                   onClick={() => void add(false)}
                 >
                   {T.submit}
-                </button>
+                </Button>
               </>
             )}
           </div>

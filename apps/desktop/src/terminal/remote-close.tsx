@@ -18,9 +18,8 @@ import { useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
 import { errorText } from "../run/run-configs";
 import type { RunTabs } from "../run/run-tabs";
+import { Button } from "../ui/button";
 import { KeepLimit, type TerminalTabs } from "./terminal-tabs";
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 export type RemoteCloseAnswer = "end" | "keep" | "cancel";
 
@@ -59,33 +58,30 @@ export function RemoteCloseDialog({
           )}
           <Dialog.Description className="text-ui-muted-foreground">{T.body}</Dialog.Description>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
+            {/* [끝내기] 는 그 머신에서 끝내 되돌릴 수 없다 — danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
               data-answer="end"
-              className={BUTTON}
               onClick={() => onAnswer("end")}
             >
               {T.end}
-            </button>
+            </Button>
             {question.keep !== false && (
-              <button
-                type="button"
-                data-answer="keep"
-                className={BUTTON}
-                onClick={() => onAnswer("keep")}
-              >
+              <Button size="md" data-answer="keep" onClick={() => onAnswer("keep")}>
                 {T.keep}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="md"
               data-answer="cancel"
               autoFocus
-              className={`${BUTTON} border-ui-accent`}
               onClick={() => onAnswer("cancel")}
             >
               {T.cancel}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -117,23 +113,25 @@ export function KeepLimitDialog({
             {T.limitBody(limit.wouldEnd.length, limit.otherProjects)}
           </Dialog.Description>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
+            {/* 「끝내고 두기」 는 가장 오래 떼어 둔 터미널을 끝낸다 — danger. */}
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
               data-answer="confirm"
-              className={BUTTON}
               onClick={() => onAnswer(true)}
             >
               {T.limitConfirm}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               data-answer="cancel"
               autoFocus
-              className={`${BUTTON} border-ui-accent`}
               onClick={() => onAnswer(false)}
             >
               {T.cancel}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

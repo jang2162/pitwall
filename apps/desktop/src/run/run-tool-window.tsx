@@ -23,6 +23,7 @@ import { useProjectStrings } from "../layout/strings";
 import { RunTabPorts } from "./run-ports";
 import { isLive, type RunConsole, type RunTab, type RunTabs, windowRuns } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
+import { Button } from "../ui/button";
 
 type RunToolWindowProps = IDockviewPanelProps & { tabs?: RunTabs };
 
@@ -208,17 +209,18 @@ function ToolButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
       title={label}
       aria-label={label}
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex size-5 items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground disabled:opacity-40 ${pressed ? "bg-ui-active text-ui-foreground" : ""}`}
+      className="text-ui-muted-foreground enabled:hover:text-ui-foreground aria-pressed:text-ui-foreground"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 

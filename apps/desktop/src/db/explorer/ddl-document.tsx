@@ -8,6 +8,7 @@
 //   연결 이름을 모르므로 다이얼로그 제목에는 연결 id 를 쓴다.
 // - 구문 강조는 구문 분석 서비스의 SQL 문법(내장 확장 lang-sql)이다 — 리비전 파일(src/git/documents)과 같은 길.
 
+import { Button } from "../../ui/button";
 import { EditorState } from "@codemirror/state";
 import {
   drawSelection,
@@ -167,16 +168,14 @@ export function DdlView({ spec, load, eager, font = {}, syntax }: DdlViewProps) 
 
   const { object } = spec;
   const name = [object.database, object.schema, object.name].filter(Boolean).join(".");
-  const button =
-    "rounded-sm border border-ui-border px-2 py-0.5 text-ui-foreground hover:bg-ui-hover disabled:opacity-40";
   let body;
   if (loaded.kind === "idle")
     body = (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center text-ui-muted-foreground">
         <p>{T.ddl.restored}</p>
-        <button type="button" data-testid="db-ddl-read" className={button} onClick={read}>
+        <Button data-testid="db-ddl-read" onClick={read}>
           {T.ddl.read}
-        </button>
+        </Button>
       </div>
     );
   else if (loaded.kind === "loading")
@@ -200,15 +199,9 @@ export function DdlView({ spec, load, eager, font = {}, syntax }: DdlViewProps) 
           {name}
         </span>
         {loaded.kind !== "idle" && (
-          <button
-            type="button"
-            data-testid="db-ddl-reload"
-            className={button}
-            disabled={loaded.kind === "loading"}
-            onClick={read}
-          >
+          <Button data-testid="db-ddl-reload" disabled={loaded.kind === "loading"} onClick={read}>
             {T.ddl.reload}
-          </button>
+          </Button>
         )}
       </div>
       <div className="min-h-0 flex-1">{body}</div>

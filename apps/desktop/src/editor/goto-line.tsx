@@ -10,11 +10,10 @@ import { type ReactNode, useCallback, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
+import { Button } from "../ui/button";
 import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
 import { parseLineColumn } from "./edit-commands";
 import { cursorOf, placeCursor } from "./editor-workspace";
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 /** 줄로 이동의 이동. 없으면 커서만 둔다. */
 export type GotoLineGo = (view: EditorView, target: { line: number; column: number }) => void;
@@ -86,12 +85,12 @@ function GotoLineDialog({
             </div>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={close}>
+            <Button size="md" onClick={close}>
               {T.cancel}
-            </button>
-            <button type="button" className={`${BUTTON} border-ui-accent`} onClick={go}>
+            </Button>
+            <Button variant="primary" size="md" onClick={go}>
               {T.go}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -21,9 +21,7 @@ import { LOCAL_MACHINE, MachineMark, TargetMachineLine } from "../checkout/machi
 import { useHost, useRpcQuery } from "../rpc/host";
 import { useActiveMachine } from "../open-with/active-worktree";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
-
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
+import { Button } from "../ui/button";
 
 /** 액션 id. 상태바 항목은 신뢰 액션을 부른다(status-bar.tsx 머리 주석). */
 export const TRUST_ACTION = "project.trust";
@@ -305,24 +303,14 @@ function TrustDialog({
           </Dialog.Description>
           <div className="flex justify-end gap-2">
             {/* 처음 포커스는 「신뢰하지 않음」 이다 — 신뢰는 훅 · mise · git 설정을 켜는 보안 결정이라, 다이얼로그가 뜬 순간 사람이 치던
-                Enter · Space 한 번으로 신뢰가 되면 안 된다(위험 작업 확인이 취소에 처음 포커스를 두는 것과 같다). */}
-            <button
-              type="button"
-              autoFocus
-              className={BUTTON}
-              disabled={busy}
-              onClick={() => onAnswer(false)}
-            >
+                Enter · Space 한 번으로 신뢰가 되면 안 된다(위험 작업 확인이 취소에 처음 포커스를 두는 것과 같다). Enter 가 누르는 단추라
+                primary 다. 차례는 그대로 둔다 — 10-ui §2.6 「신뢰는 Tab 으로 [신뢰] 에 옮겨」(ui/button.tsx). */}
+            <Button variant="primary" autoFocus disabled={busy} onClick={() => onAnswer(false)}>
               {T.distrust}
-            </button>
-            <button
-              type="button"
-              className={`${BUTTON} border-ui-accent`}
-              disabled={busy}
-              onClick={() => onAnswer(true)}
-            >
+            </Button>
+            <Button disabled={busy} onClick={() => onAnswer(true)}>
               {T.trust}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

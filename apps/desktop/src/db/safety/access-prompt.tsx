@@ -32,8 +32,9 @@ import {
 import { KeyRound, ShieldQuestion } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import { BUTTON, SHEET } from "../../git/dialogs/git-dialogs";
+import { SHEET } from "../../git/dialogs/git-dialogs";
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { keepOpenWhileComposing } from "../../ui/ime";
 import { type DbAccessStrings, useDbAccessStrings } from "./access-strings";
 import { DB_ERROR_CODE } from "./messages";
@@ -339,24 +340,19 @@ function AccessDialog({ asked }: { asked: Asked }) {
               {T.failed(failed)}
             </p>
           )}
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). 칸 안의 Enter 는 그대로 [실행] · [저장] 이다. */}
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
+            <Button size="md" data-action="run" disabled={busy} onClick={() => void submit()}>
+              {need.kind === "secret" ? T.secret.save : T.approve.run}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               data-action="cancel"
-              className={BUTTON}
               onClick={() => asked.answer(false)}
             >
               {T.cancel}
-            </button>
-            <button
-              type="button"
-              data-action="run"
-              disabled={busy}
-              className={`${BUTTON} border-ui-accent`}
-              onClick={() => void submit()}
-            >
-              {need.kind === "secret" ? T.secret.save : T.approve.run}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

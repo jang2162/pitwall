@@ -29,6 +29,7 @@ import { type LeftOn, type ProjectState } from "../layout/project-state";
 import { useProjectStrings } from "../layout/strings";
 import { useRpcQueryOn } from "../rpc/host";
 import { type RunTabs, windowRuns } from "../run/run-tabs";
+import { Button } from "../ui/button";
 import { type TerminalTabs, windowTerminals } from "./terminal-tabs";
 
 /** 붙지 못한 까닭: 닿지 못함 · 그 호스트에 다른 머신이 답함 · 이제 묶음 멤버가 아님. */
@@ -268,23 +269,18 @@ export function ReattachBanner({ reattach = windowReattach() }: { reattach?: Rea
                 : T.failed(f.name)}
           </span>
           {f.reason !== "gone" && (
-            <button
-              type="button"
-              data-action="retry"
-              className="rounded-sm border border-ui-border px-2 hover:bg-ui-hover"
-              onClick={() => reattach.retry(f.machine)}
-            >
+            <Button size="xs" data-action="retry" onClick={() => reattach.retry(f.machine)}>
               {T.retry}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             data-action="dismiss"
-            className="rounded-sm px-2 hover:bg-ui-hover"
             onClick={() => reattach.dismiss(f.machine)}
           >
             {T.dismiss}
-          </button>
+          </Button>
         </div>
       ))}
     </div>

@@ -23,6 +23,7 @@ import {
 } from "react";
 
 import { useAppStrings } from "../i18n/app-strings";
+import { Button } from "../ui/button";
 import { type BundleRow, MachineMarks, useBundleRows } from "./machines";
 import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { McpConnections } from "../mcp/mcp-status";
@@ -51,9 +52,6 @@ type Flow =
   /** S2 의 「폴더 직접 선택…」 대화상자가 떠 있다. 취소하면 S2 로 돌아간다. */
   | { kind: "picking"; request: FindProjectRequest }
   | { kind: "create"; root: string; origin?: FindProjectRequest };
-
-const BUTTON =
-  "flex items-center gap-1.5 rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 
 function Kbd({ text }: { text: string | undefined }) {
   return text ? <kbd className="font-sans text-[11px] text-ui-muted-foreground">{text}</kbd> : null;
@@ -485,21 +483,20 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
           </div>
         )}
         <div className="flex flex-none gap-2 border-t border-ui-border px-3 py-2">
-          <button
-            type="button"
-            className={BUTTON}
+          <Button
+            className="flex items-center gap-1.5"
             disabled={readOnly}
             onClick={() => setFlow({ kind: "create", root: "" })}
           >
             <Plus className="size-3.5" />
             {T.buttons.newProject}
             <Kbd text={shortcuts("project.new")[0]?.text} />
-          </button>
-          <button type="button" className={BUTTON} onClick={() => void pickAndOpenFolder()}>
+          </Button>
+          <Button className="flex items-center gap-1.5" onClick={() => void pickAndOpenFolder()}>
             <FolderOpen className="size-3.5" />
             {T.buttons.openFolder}
             <Kbd text={shortcuts("project.openFolder")[0]?.text} />
-          </button>
+          </Button>
         </div>
         {/* 아래 줄(10-ui.md 「S1. 웰컴」 그림). 지금은 MCP 연결 수만 있다 — CLI 설치 · 업데이트 칸은 그 기능이 더한다. */}
         <div className="flex flex-none gap-3 border-t border-ui-border px-3 py-0.5 text-[12px] text-ui-muted-foreground">

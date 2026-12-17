@@ -49,8 +49,9 @@ import type { NotificationAction } from "../../notifications/notifications";
 import { useActiveMachine, useActiveWorktree } from "../../open-with/active-worktree";
 import { useRpcQueryOn } from "../../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../../status-bar/status-bar";
+import { Button } from "../../ui/button";
 import { SEARCH_ITEM_CLASS } from "../../ui/search-popup";
-import { BUTTON, SHEET, useGitDialogs } from "../dialogs/git-dialogs";
+import { SHEET, useGitDialogs } from "../dialogs/git-dialogs";
 import { useGitDialogStrings } from "../dialogs/strings";
 import { errorText, shortHash, undoMove } from "../dialogs/undo";
 import { SendCancelled, type SendResult, sendCommits } from "./send-flow";
@@ -391,19 +392,20 @@ function SendConfirm({
               {T.confirm.receiveHooks(name(plan.target.machine))}
             </p>
           )}
+          {/* 처음 포커스(Enter)는 [취소] 다 — 전에는 첫 단추라 Radix 가 골랐고, 오른쪽 끝으로 옮기며 `autoFocus` 로 둔다. primary 로
+              오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={onCancel}>
-              {D.common.cancel}
-            </button>
-            <button
-              type="button"
-              className={BUTTON}
+            <Button
+              size="md"
               data-send-go=""
               disabled={!branch || !connected}
               onClick={() => branch && onGo(branch)}
             >
               {go}
-            </button>
+            </Button>
+            <Button variant="primary" size="md" autoFocus onClick={onCancel}>
+              {D.common.cancel}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

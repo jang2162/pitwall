@@ -11,12 +11,10 @@ import * as Dialog from "@radix-ui/react-dialog";
 import type { DbEditPreview } from "@pitwall/rpc-client";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { ConnectionMark, type DbConnectionMarkInput } from "../safety/connection-mark";
 import { useDbSafetyStrings } from "../safety/strings";
 import { useDbTableDataStrings } from "./strings";
-
-const BUTTON =
-  "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent";
 
 export function SubmitPreviewDialog({
   preview,
@@ -80,27 +78,30 @@ export function SubmitPreviewDialog({
               {failure}
             </p>
           )}
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝. 적용은 DB 를 바꿔 되돌릴 수 없으니 danger 로 왼쪽에 떨어뜨린다
+              (ui/button.tsx). */}
           <div className="flex items-center justify-end gap-2">
-            {applying && <span className="text-ui-muted-foreground">{T.applying}</span>}
-            <button
-              type="button"
-              autoFocus
-              data-answer="cancel"
-              className={BUTTON}
-              disabled={applying}
-              onClick={onCancel}
-            >
-              {T.cancel}
-            </button>
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
               data-answer="apply"
-              className={`${BUTTON} border-ui-accent`}
               disabled={applying}
               onClick={onApply}
             >
               {T.apply}
-            </button>
+            </Button>
+            {applying && <span className="text-ui-muted-foreground">{T.applying}</span>}
+            <Button
+              variant="primary"
+              size="md"
+              autoFocus
+              data-answer="cancel"
+              disabled={applying}
+              onClick={onCancel}
+            >
+              {T.cancel}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

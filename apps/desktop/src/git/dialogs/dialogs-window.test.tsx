@@ -523,6 +523,30 @@ it("says it is unknown whether it was pushed when the connection is lost while s
   expect(byTestId("git-push-dialog")).not.toBeNull();
 });
 
+it("keeps [Cancel] as the first focus and the primary button at the right end, Push turning danger with force on (V1-43)", async () => {
+  await mount();
+  const dialog = await openPush();
+  const row = () =>
+    [...dialog.querySelectorAll<HTMLButtonElement>("button[data-answer]")].map((b) => [
+      b.dataset.answer,
+      b.dataset.variant,
+      document.activeElement === b,
+    ]);
+  // 계획이 온 뒤([푸시] 가 켜진 뒤)에도 처음 포커스는 [취소] 그대로다.
+  expect(button(dialog, "푸시")!.disabled).toBe(false);
+  expect(row()).toEqual([
+    ["send", "secondary", false],
+    ["cancel", "primary", true],
+  ]);
+  const force = [...dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]")][1]!;
+  await click(force);
+  expect(force.checked).toBe(true);
+  expect(row()).toEqual([
+    ["send", "danger", false],
+    ["cancel", "primary", true],
+  ]);
+});
+
 it("force pushes only after the warning dialog, with the plan's lease as the expected remote hash", async () => {
   await mount();
   const dialog = await openPush();

@@ -25,6 +25,7 @@ import {
 } from "react";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
+import { Button } from "../../ui/button";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
@@ -148,16 +149,17 @@ function ToolButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="mini"
       title={label}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-[22px] w-[22px] items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-40"
+      className="flex size-[22px] items-center justify-center text-ui-muted-foreground"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -655,16 +657,17 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
       )}
       <div className="relative flex items-center text-[12px] text-ui-muted-foreground">
         <span>{T.message.label}</span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="mini"
           title={T.message.history}
           aria-label={T.message.history}
           data-commit-history=""
           onClick={() => setHistory((h) => (h ? undefined : feature.history()))}
-          className="ml-auto flex h-[18px] w-[18px] items-center justify-center rounded-sm hover:bg-ui-hover"
+          className="ml-auto flex size-[18px] items-center justify-center"
         >
           <History size={13} aria-hidden />
-        </button>
+        </Button>
         {history && (
           <div
             role="listbox"
@@ -726,24 +729,23 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         </label>
       </div>
       <div className="flex items-center gap-1.5">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          className="text-[12px]"
           data-commit-run=""
           disabled={busy}
           onClick={() => void runCommit(feature, false)}
-          className="rounded-sm bg-ui-accent px-2.5 py-0.5 text-[12px] text-ui-accent-foreground disabled:opacity-50"
         >
           {busy ? T.message.running : T.message.commit}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          className="text-[12px]"
           data-commit-run-push=""
           disabled={busy}
           onClick={() => void runCommit(feature, true)}
-          className="rounded-sm border border-ui-border px-2.5 py-0.5 text-[12px] hover:bg-ui-hover disabled:opacity-50"
         >
           {T.message.commitAndPush}
-        </button>
+        </Button>
       </div>
     </div>
   );

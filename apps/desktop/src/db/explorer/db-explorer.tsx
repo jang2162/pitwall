@@ -53,6 +53,7 @@ import {
 
 import type { GitConfirm } from "../../git/dialogs/git-dialogs";
 import type { NotificationInput } from "../../notifications/notifications";
+import { Button } from "../../ui/button";
 import { isComposingKey } from "../../ui/ime";
 import { ConnectionMark } from "../safety/connection-mark";
 import { EXPLORER_ACTIONS, EXPLORER_CONTEXT, EXTERNAL_ACTIONS } from "./explorer-actions";
@@ -769,15 +770,13 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           className="flex flex-col items-center gap-2 p-4 text-center text-ui-muted-foreground"
         >
           <p>{T.empty}</p>
-          <button
-            type="button"
+          <Button
             data-testid="db-explorer-empty-add"
             disabled={!has(EXTERNAL_ACTIONS.addConnection)}
             onClick={() => run(EXTERNAL_ACTIONS.addConnection)}
-            className="rounded-sm border border-ui-border px-2 py-0.5 text-ui-foreground hover:bg-ui-hover disabled:opacity-40"
           >
             {T.toolbar.add}
-          </button>
+          </Button>
         </div>
       );
     return (
@@ -818,44 +817,44 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
     );
   })();
 
-  const button =
-    "flex size-5 items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground disabled:opacity-40";
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-0.5">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
           aria-label={T.toolbar.add}
           title={T.toolbar.add}
           data-testid="db-explorer-add"
-          className={button}
           disabled={!has(EXTERNAL_ACTIONS.addConnection)}
           onClick={() => run(EXTERNAL_ACTIONS.addConnection)}
         >
           <Plus size={14} aria-hidden />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
           aria-label={T.toolbar.refresh}
           title={T.toolbar.refresh}
           data-testid="db-explorer-refresh"
-          className={button}
           onClick={() => void model.refresh().catch(fail(T.toolbar.refresh))}
         >
           <RefreshCw size={14} aria-hidden />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
           aria-label={T.toolbar.find}
           title={T.toolbar.find}
           aria-pressed={finding}
           data-testid="db-explorer-find"
-          className={button}
           onClick={() => setFinding((f) => !f)}
         >
           <Search size={14} aria-hidden />
-        </button>
+        </Button>
       </div>
       {finding && (
         <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-0.5">
@@ -878,14 +877,15 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
             className="min-w-0 flex-1 bg-transparent text-[12px] outline-none"
           />
           {findText !== "" && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
               aria-label={T.toolbar.findClear}
-              className={button}
               onClick={() => setFindText("")}
             >
               <X size={12} aria-hidden />
-            </button>
+            </Button>
           )}
         </div>
       )}

@@ -30,6 +30,7 @@ import { useMachineLink } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
 import { useProjectStrings } from "../layout/strings";
 import { useTheme } from "../theme/theme-switcher";
+import { Button } from "../ui/button";
 import { CompareView, DiskBanner } from "./disk-banner";
 import type { TextDocumentState } from "./documents";
 import { useEditorFont } from "./editor-font";
@@ -166,16 +167,16 @@ function OfflineNotice({ path, worktree }: { path: string; worktree: string | un
         {stopped && ` ${T.offlineStopped}`}
       </span>
       {(stopped || byUser) && retry && (
-        <button
-          type="button"
+        <Button
+          size="xs"
+          className="flex-none"
           data-offline-retry=""
-          className="flex-none rounded-sm border border-ui-border px-2 py-px text-ui-foreground hover:bg-ui-hover"
           onClick={() =>
             void retry().catch((e: unknown) => console.warn("[editor] remote.retry failed", e))
           }
         >
           {T.offlineRetry}
-        </button>
+        </Button>
       )}
     </div>
   );

@@ -38,6 +38,7 @@ import { createStore, type StoreApi, useStore } from "zustand";
 
 import { useProjectStrings } from "../layout/strings";
 import { useHost } from "../rpc/host";
+import { Button } from "../ui/button";
 
 export type NotificationLevel = "info" | "warning" | "error";
 
@@ -230,14 +231,9 @@ function extraButtons(
       {input.body && <span className="whitespace-pre-line">{input.body}</span>}
       <span className="flex flex-wrap gap-1" data-notification-buttons="">
         {input.actions.map((b, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => store.getState().act(id, offset + i)}
-            className="rounded-sm border border-ui-border px-2 hover:bg-ui-hover"
-          >
+          <Button size="xs" key={i} onClick={() => store.getState().act(id, offset + i)}>
             {b.label}
-          </button>
+          </Button>
         ))}
       </span>
     </span>
@@ -570,15 +566,15 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
                   {buttonsOf(n).length > 0 && (
                     <div className="flex flex-wrap gap-1">
                       {buttonsOf(n).map((b, index) => (
-                        <button
+                        <Button
+                          size="xs"
+                          className="mt-0.5"
                           key={index}
-                          type="button"
                           disabled={n.acted || n.pressed?.includes(index)}
                           onClick={() => act(n.id, index)}
-                          className="mt-0.5 rounded-sm border border-ui-border px-2 hover:bg-ui-hover disabled:opacity-50"
                         >
                           {b.label}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}

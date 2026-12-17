@@ -10,11 +10,9 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { ConnectionMark, type DbConnectionMarkInput } from "../safety/connection-mark";
 import { useDbConsoleStrings } from "./strings";
-
-const BUTTON =
-  "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent";
 
 export type TransactionAnswer = "commit" | "rollback" | "cancel";
 
@@ -50,33 +48,35 @@ function TransactionDialog({
           <Dialog.Description className="whitespace-pre-line text-ui-muted-foreground">
             {question.failed ? T.failedBody : T.body}
           </Dialog.Description>
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝. 롤백은 바뀐 것을 버려 되돌릴 수 없으니 danger 로 왼쪽에 떨어뜨린다
+              (ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              autoFocus
-              data-answer="cancel"
-              className={BUTTON}
-              onClick={() => onAnswer("cancel")}
-            >
-              {T.cancel}
-            </button>
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
               data-answer="rollback"
-              className={BUTTON}
               onClick={() => onAnswer("rollback")}
             >
               {T.rollback}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              size="md"
               data-answer="commit"
               disabled={question.failed}
-              className={BUTTON}
               onClick={() => onAnswer("commit")}
             >
               {T.commit}
-            </button>
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              autoFocus
+              data-answer="cancel"
+              onClick={() => onAnswer("cancel")}
+            >
+              {T.cancel}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
