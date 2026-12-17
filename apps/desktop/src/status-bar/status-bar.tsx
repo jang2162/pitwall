@@ -41,11 +41,10 @@ export interface StatusBarSlot {
 export const STATUS_SLOTS = {
   /** 브랜치 · ahead/behind · 진행 중 작업(M2-13, src/git/branch-status.tsx). 왼쪽 맨 앞. */
   branch: { side: "left", order: 0 },
-  /** 활성 체크아웃이 다른 머신이면 그 머신 이름(M7-11 ③ — checkout/machine-mark.tsx). 브랜치 바로 뒤 — 어느 머신의 브랜치인지. */
-  machine: { side: "left", order: 10 },
   /** 단일 파일 창의 「단일 파일」 · 「프로젝트로 열기」(M1-24). 그 창에는 Host 항목이 없다. */
   fileWindow: { side: "left", order: 50 },
-  /** 「원격 연결」 `🖧 local` — 활성 체크아웃이 붙은 Host 의 이름(이 머신이면 `local`), id · 버전은 툴팁(V1-40, layout/project-window.tsx). */
+  /** 「원격 연결」 `🖧 local` — 활성 체크아웃이 붙은 Host(이 머신이면 `local`, 다른 머신이면 그 머신 표지 — 상태바의 머신 표지를 겸한다,
+   * V1-D6), id · 버전은 툴팁(V1-40, layout/project-window.tsx). */
   host: { side: "left", order: 100 },
   /** 이 프로젝트에 붙은 MCP 세션 수 「MCP 2」 — 0 이면 없다(M5-10, src/mcp/mcp-status.tsx). 10-ui §2.4 그림의 Host 다음. */
   mcp: { side: "left", order: 150 },

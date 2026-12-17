@@ -331,7 +331,6 @@ it("keeps the status bar to the 10-ui §2.4 list: no theme, appearance or open-w
   // 10-ui §2.4 「상태바」 행의 항목 목록과 같은 자리 표. 알림(`notifications`)은 오른쪽 바 배지로 옮기는 V1-41 이 따로 다룬다.
   expect(Object.keys(STATUS_SLOTS).filter((id) => id !== "notifications")).toEqual([
     "branch",
-    "machine",
     "fileWindow",
     "host",
     "mcp",

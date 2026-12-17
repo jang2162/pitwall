@@ -437,11 +437,6 @@ function ToolWindowBar({
   );
 }
 
-/** 다른 머신의 이름(별명). 이 머신일 때는 그리지 않는다 — 그때는 원격 호스트 목록을 읽지 않는다. */
-function MachineNameText({ machine }: { machine: string }) {
-  return useMachineName()(machine);
-}
-
 /**
  * 다른 머신 링크가 저절로 다시 붙지 않는 상태 — 실패로 멈춤(`editor/text-viewer.tsx` 의 끊긴 문서 안내와 같은 판정), 사람이 끊음,
  * 다른 머신이 답함(사람이 「새로 믿기」 를 고르기 전에는 붙지 않는다). 그동안 그 머신 연결의 `client` 가 비어 쿼리가 실패하지 않고
@@ -453,9 +448,9 @@ function linkDown(status: RemoteStatus | undefined): boolean {
 }
 
 /**
- * 상태바의 「원격 연결」(10-ui §2.4 그림의 `🖧 local`, 19-v1-plan V1-40): 활성 체크아웃이 붙은 Host — 이 머신이면 `local`, 다른 머신이면
- * 그 머신 이름(별명). Host id · 버전 · OS 는 툴팁으로 둔다. 붙는 중 · 실패면 그 상태를 글로 보인다 — 다른 머신은 링크가 멈추거나
- * 끊긴 것도 실패다(링크의 실패 까닭은 툴팁).
+ * 상태바의 「원격 연결」(10-ui §2.4 그림의 `🖧 local`, 19-v1-plan V1-40): 활성 체크아웃이 붙은 Host. 이 머신이면 `local`, 다른 머신이면
+ * 그 머신 표지(`MachineMark` — 상태바의 머신 표지를 겸한다, 19-v1-plan V1-D6 · 10-ui §2.9). Host id · 버전 · OS 는 툴팁으로 둔다.
+ * 붙는 중 · 실패면 그 상태를 글로 보인다 — 다른 머신은 표지 뒤에 단다. 다른 머신은 링크가 멈추거나 끊긴 것도 실패다(까닭은 툴팁).
  */
 function HostStatus() {
   const T = useProjectStrings().status;
@@ -478,15 +473,14 @@ function HostStatus() {
       className="flex items-center gap-1"
     >
       <Server size={12} aria-hidden />
-      {down || (!info.data && info.isError) ? (
-        T.hostFailed
-      ) : !info.data ? (
-        T.connecting
-      ) : machine === LOCAL_MACHINE ? (
-        LOCAL_MACHINE
-      ) : (
-        <MachineNameText machine={machine} />
-      )}
+      {machine !== LOCAL_MACHINE && <MachineMark machine={machine} />}
+      {down || (!info.data && info.isError)
+        ? T.hostFailed
+        : !info.data
+          ? T.connecting
+          : machine === LOCAL_MACHINE
+            ? LOCAL_MACHINE
+            : null}
     </span>
   );
 }
@@ -1553,19 +1547,10 @@ function useTabMachines(api: DockviewApi | undefined, hosts: CheckoutHosts | und
   }, [api, hosts]);
 }
 
-/** 활성 체크아웃의 머신 표지(상태바 · 타이틀바, M7-11 ③). 이 머신이면 그리지 않는다. */
+/** 활성 체크아웃의 머신 표지(툴바, M7-11 ③ — 상태바는 Host 항목이 겸한다, V1-D6). 이 머신이면 그리지 않는다. */
 export function ActiveMachineMark() {
   const machine = useActiveMachine();
   return machine === LOCAL_MACHINE ? null : <MachineMark machine={machine} />;
-}
-
-/** 상태바의 머신 항목 — 활성 체크아웃이 다른 머신일 때만 보인다. */
-function MachineStatus() {
-  return (
-    <span data-testid="status-machine">
-      <ActiveMachineMark />
-    </span>
-  );
 }
 
 /** 원격만인 묶음 창의 처음 활성 체크아웃 머신(그 묶음의 첫 멤버). 로컬 멤버가 있는 창 · 묶음을 모르는 창은 없다. */
@@ -1574,7 +1559,7 @@ function remoteOnlyStart(windowProject: WindowProject | undefined): string | und
   return windowProject.bundle?.members.find((m) => m.machine !== LOCAL_MACHINE)?.machine;
 }
 
-/** 창 내용이 활성 체크아웃에 맞춰 두는 것: 상태바의 머신 표지. `children` 에 활성 체크아웃 머신의 프로젝트 id 를 넘긴다. */
+/** 창 내용. `children` 에 활성 체크아웃 머신의 프로젝트 id 를 넘긴다. 상태바의 머신 표지는 Host 항목이 겸한다(V1-D6). */
 function ProjectWindowContent({
   activeProject,
   children,
@@ -1582,7 +1567,6 @@ function ProjectWindowContent({
   activeProject: string | undefined;
   children: (activeProject: string | undefined) => ReactNode;
 }) {
-  useStatusBarItem({ id: "machine", ...STATUS_SLOTS.machine, component: MachineStatus });
   return children(activeProject);
 }
 
