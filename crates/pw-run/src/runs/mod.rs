@@ -1544,7 +1544,12 @@ fn granted_cwd(cwd: &Path) -> Result<PathBuf, RpcError> {
 
 /// 띄우는 도중(표에 든 뒤 · 프로그램을 풀기 전)에 중지를 받아 풀지 않고 끝냈다(`CANCELLED`,
 /// `data.reason = "stoppedWhileStarting"`). 중지로만 생긴다 — 사슬은 이것을 「멈춤」(`chainStopped`)으로 읽는다(`chain` 머리 주석
-/// 「중지」).
+/// 「중지」). 문 앞에서 기다리는 셸이 있는 macOS · Linux 만 이 오류를 낸다 — Windows 는 띄운 뒤 그 중지를 보내고(`start_kind`), 사슬은
+/// 붙을 때 `Run::stop_was_requested` 로 멈춘다.
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "linux", test)),
+    allow(dead_code)
+)]
 pub(crate) fn stopped_while_starting() -> RpcError {
     RpcError::new(code::CANCELLED, "the run was stopped while it was starting")
         .with_data(json!({ "reason": STOPPED_WHILE_STARTING }))
