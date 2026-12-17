@@ -7,6 +7,18 @@
   --color-transparent: transparent;
   --color-current: currentColor;
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* UI 글자 크기는 네 토큰만(10-ui §1 원칙 4 · §6, 19-v1-plan V1-44): `text-ui-xs` 11px(배지 · 단축키 표시에만), `text-ui-sm` 12px,
+     `text-ui-base` 13px(본문 — body 의 크기), `text-ui-lg` 15px(대화상자 · 설정 제목). Tailwind 의 기본 크기(`text-xs` · `text-sm` …)는
+     색처럼 비워 쓰면 아무것도 만들지 않게 하고, 임의 크기(`text-[Npx]`)는 ui/font-size.test.ts 가 막는다.
+     xs · sm · base 는 줄 높이를 걸지 않는다 — 옛 `text-[Npx]` 처럼 본문의 줄 높이(1.5 배)를 물려받는다. lg 만 제목의 줄 높이 20px
+     (옛 `text-sm` 의 줄 높이)을 건다. 줄 높이를 바꾸려면 `leading-*` 를 함께 준다. */
+  --text-*: initial;
+  --text-ui-xs: 11px;
+  --text-ui-sm: 12px;
+  --text-ui-base: 13px;
+  --text-ui-lg: 15px;
+  --text-ui-lg--line-height: calc(4 / 3);
 }
 
 @theme inline {
@@ -48,7 +60,7 @@ body,
    선택·편집까지 막을 수 있으므로, 편집 영역이 들어오면 그 요소에 user-select: text 를 준다. */
 body {
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--text-ui-base);
   background: var(--pw-ui-background);
   color: var(--pw-ui-foreground);
   -webkit-user-select: none;

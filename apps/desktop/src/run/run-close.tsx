@@ -36,10 +36,10 @@ export function RunCloseDialog({
           data-testid="run-close-dialog"
           className="sheet-top fixed left-1/2 flex w-[460px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.title(runs.length)}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{T.title(runs.length)}</Dialog.Title>
           <TargetMachineLine />
           <Dialog.Description className="text-ui-muted-foreground">{T.body}</Dialog.Description>
-          <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-[12px]">
+          <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-ui-sm">
             {runs.map((run) => {
               const agent = run.launchedBy.kind === "agent";
               return (

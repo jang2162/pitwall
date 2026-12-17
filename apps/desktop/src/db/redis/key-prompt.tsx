@@ -43,7 +43,9 @@ export function KeyPromptDialog({
           onEscapeKeyDown={keepOpenWhileComposing}
           aria-describedby={undefined}
         >
-          <Dialog.Title className="text-sm font-semibold break-all">{question.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold break-all">
+            {question.title}
+          </Dialog.Title>
           <label className="flex flex-col gap-1">
             <span>{question.label}</span>
             <input
@@ -62,7 +64,7 @@ export function KeyPromptDialog({
               className="rounded-sm border border-ui-border bg-transparent px-2 py-1 font-mono outline-none select-text focus:border-ui-accent"
             />
             {problem !== undefined && value !== question.initial && (
-              <span className="text-[12px] text-ui-accent">{problem}</span>
+              <span className="text-ui-sm text-ui-accent">{problem}</span>
             )}
           </label>
           <div className="flex justify-end gap-2">

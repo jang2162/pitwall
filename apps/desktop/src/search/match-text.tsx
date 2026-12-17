@@ -27,7 +27,7 @@ export function matchSegments(line: SearchLine): { text: string; match: boolean 
 
 export function MatchText({ line }: { line: SearchLine }) {
   return (
-    <span className="min-w-0 flex-1 truncate font-mono text-[12px] whitespace-pre">
+    <span className="min-w-0 flex-1 truncate font-mono text-ui-sm whitespace-pre">
       {line.previewStart > 0 && "…"}
       {matchSegments(line).map((s, i) =>
         s.match ? (

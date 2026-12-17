@@ -207,7 +207,7 @@ function MachineGroup({
     >
       <MachineMark machine={machine} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <span className="flex-none text-[11px] text-ui-muted-foreground">{detail}</span>
+      <span className="flex-none text-ui-sm text-ui-muted-foreground">{detail}</span>
     </Command.Item>
   );
   return (
@@ -256,7 +256,7 @@ function SendPicker({
           aria-describedby={undefined}
           className="fixed top-[15%] left-1/2 w-[520px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="truncate border-b border-ui-border px-3 py-1 text-center text-[12px] text-ui-muted-foreground">
+          <Dialog.Title className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
             {label}
           </Dialog.Title>
           <Command label={label} value={value} onValueChange={setValue} loop>
@@ -370,7 +370,7 @@ function SendConfirm({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="git-send-confirm" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{title}</Dialog.Title>
           <Dialog.Description className="sr-only">{title}</Dialog.Description>
           <CheckoutLine label={T.confirm.from} checkout={plan.source} />
           <CheckoutLine label={T.confirm.to} checkout={plan.target} />

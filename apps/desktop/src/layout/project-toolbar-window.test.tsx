@@ -362,7 +362,7 @@ it("keeps the status bar to the 10-ui §2.4 list: no theme, appearance or open-w
     footer.querySelector('[data-toolbar-action], button[aria-label="다음에서 열기…"]'),
   ).toBeNull();
   // 상태바 글자는 12px(V1-40 — 11px 에서).
-  expect(footer.className).toContain("text-[12px]");
+  expect(footer.className).toContain("text-ui-sm");
 
   const hostItem = footer.querySelector<HTMLElement>('[data-testid="status-host"]')!;
   expect(hostItem.textContent).toBe("local");

@@ -56,8 +56,8 @@ function GotoLineDialog({
           onEscapeKeyDown={keepOpenWhileComposing}
           className="sheet-top fixed left-1/2 flex w-[360px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.title}</Dialog.Title>
-          <Dialog.Description className="text-[12px] text-ui-muted-foreground">
+          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
+          <Dialog.Description className="text-ui-sm text-ui-muted-foreground">
             {T.hint(`${now.line}:${now.column}`, view.state.doc.lines)}
           </Dialog.Description>
           <input
@@ -80,7 +80,7 @@ function GotoLineDialog({
             className="rounded-sm border border-ui-border bg-editor-background px-2 py-1 outline-none focus:border-ui-accent"
           />
           {invalid && (
-            <div role="alert" className="text-[12px] text-ui-error">
+            <div role="alert" className="text-ui-sm text-ui-error">
               {T.invalid}
             </div>
           )}

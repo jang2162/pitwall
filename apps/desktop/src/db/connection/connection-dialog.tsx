@@ -60,7 +60,7 @@ export const SHEET =
   "sheet-top fixed left-1/2 flex max-h-[86vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg";
 const INPUT =
   "min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-2 py-0.5 disabled:opacity-50";
-const HINT = "text-[11px] text-ui-muted-foreground";
+const HINT = "text-ui-sm text-ui-muted-foreground";
 
 export interface ConnectionDialogDeps {
   client: RpcClient;
@@ -243,7 +243,7 @@ export function ConnectionDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="db-connection-dialog" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">{title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{title}</Dialog.Title>
           <Dialog.Description className="sr-only">{title}</Dialog.Description>
           {body}
           {load.kind !== "ready" && (
@@ -511,7 +511,7 @@ function ConnectionEditor({
   const error = (key: keyof ConnectionForm) => {
     const message = formState.errors[key]?.message;
     return message ? (
-      <p role="alert" data-error={key} className="text-[11px] text-ui-accent">
+      <p role="alert" data-error={key} className="text-ui-sm text-ui-accent">
         {message}
       </p>
     ) : null;

@@ -49,11 +49,9 @@ function makeBranchResults(ops: () => BranchOps) {
             {shortName(ref)}
           </span>
           {current && (
-            <span className="flex-none text-[11px] text-ui-muted-foreground">
-              {T.popup.current}
-            </span>
+            <span className="flex-none text-ui-sm text-ui-muted-foreground">{T.popup.current}</span>
           )}
-          <span className="flex-none text-[11px] text-ui-muted-foreground">{group}</span>
+          <span className="flex-none text-ui-sm text-ui-muted-foreground">{group}</span>
         </Command.Item>
       );
     });

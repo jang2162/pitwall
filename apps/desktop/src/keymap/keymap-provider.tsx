@@ -419,7 +419,7 @@ export function KeymapErrorBar() {
   return (
     <div
       role="alert"
-      className="flex-none truncate border-t border-ui-accent bg-ui-panel px-2 py-0.5 text-[11px] text-ui-foreground"
+      className="flex-none truncate border-t border-ui-accent bg-ui-panel px-2 py-0.5 text-ui-sm text-ui-foreground"
       title={text}
     >
       {text}

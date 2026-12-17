@@ -28,7 +28,7 @@ export function DebugToolWindow({ api, sessions = windowDebug() }: DebugToolWind
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-[12px]"
+      className="flex h-full flex-col bg-ui-panel text-ui-sm"
     >
       <DebugPanel sessions={sessions} />
     </div>

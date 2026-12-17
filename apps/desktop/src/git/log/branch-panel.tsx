@@ -91,7 +91,7 @@ export function BranchPanel({ refs, chosen, onChoose, onCheckout, strings }: Bra
   };
   return (
     <div className="flex h-full min-w-0 flex-col">
-      <div className="px-2 py-1 text-[11px] font-semibold text-ui-muted-foreground uppercase">
+      <div className="px-2 py-1 text-ui-sm font-semibold text-ui-muted-foreground uppercase">
         {strings.title}
       </div>
       <div
@@ -124,7 +124,7 @@ export function BranchPanel({ refs, chosen, onChoose, onCheckout, strings }: Bra
                 aria-expanded={row.kind === "section" ? row.open : undefined}
                 data-ref={row.kind === "ref" || row.kind === "head" ? refValue(row) : undefined}
                 title={row.kind === "ref" ? row.name : undefined}
-                className={`absolute left-0 flex w-full cursor-default items-center gap-1 truncate pr-2 text-[12px] hover:bg-ui-hover ${selected ? "bg-ui-active" : ""}`}
+                className={`absolute left-0 flex w-full cursor-default items-center gap-1 truncate pr-2 text-ui-sm hover:bg-ui-hover ${selected ? "bg-ui-active" : ""}`}
                 style={{
                   top: item.start,
                   height: ROW,

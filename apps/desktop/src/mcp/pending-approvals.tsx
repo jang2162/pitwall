@@ -47,11 +47,11 @@ export function PendingApprovals({
       aria-labelledby={title}
       className="flex-none border-b border-ui-border px-2 py-1"
     >
-      <h3 id={title} className="text-[11px] font-semibold text-ui-muted-foreground uppercase">
+      <h3 id={title} className="text-ui-sm font-semibold text-ui-muted-foreground uppercase">
         {T.approvalsTitle}
       </h3>
       {total === 0 ? (
-        <p data-testid="mcp-approvals-empty" className="text-[12px] text-ui-muted-foreground">
+        <p data-testid="mcp-approvals-empty" className="text-ui-sm text-ui-muted-foreground">
           {T.approvalsEmpty}
         </p>
       ) : (
@@ -99,7 +99,7 @@ function Rows({ store, origin }: { store: ApprovalStore; origin?: string }) {
               data-origin={origin}
               aria-label={T.approvalsOpen(agent, tool)}
               onClick={() => reveal(store, request.id)}
-              className="flex w-full items-baseline gap-2 rounded-sm px-1 py-0.5 text-left text-[12px] hover:bg-ui-hover"
+              className="flex w-full items-baseline gap-2 rounded-sm px-1 py-0.5 text-left text-ui-sm hover:bg-ui-hover"
             >
               <span className="min-w-0 flex-1 truncate" title={agent}>
                 {agent}
@@ -107,7 +107,7 @@ function Rows({ store, origin }: { store: ApprovalStore; origin?: string }) {
               {origin !== undefined && (
                 <span
                   data-testid="mcp-approval-row-origin"
-                  className="max-w-[120px] truncate text-[11px] text-ui-muted-foreground"
+                  className="max-w-[120px] truncate text-ui-sm text-ui-muted-foreground"
                 >
                   <MachineName machine={origin}>{(name) => A.agentOn(name)}</MachineName>
                 </span>
@@ -116,7 +116,7 @@ function Rows({ store, origin }: { store: ApprovalStore; origin?: string }) {
               {request.machine !== null && (
                 <span
                   data-testid="mcp-approval-row-machine"
-                  className="max-w-[120px] truncate rounded-sm border border-ui-border px-1 text-[11px] text-ui-muted-foreground"
+                  className="max-w-[120px] truncate rounded-sm border border-ui-border px-1 text-ui-xs text-ui-muted-foreground"
                 >
                   <MachineName machine={request.machine} />
                 </span>
@@ -132,7 +132,7 @@ function Rows({ store, origin }: { store: ApprovalStore; origin?: string }) {
         );
       })}
       {more > 0 && (
-        <li data-testid="mcp-approvals-more" className="px-1 text-[12px] text-ui-muted-foreground">
+        <li data-testid="mcp-approvals-more" className="px-1 text-ui-sm text-ui-muted-foreground">
           {T.approvalsMore(more)}
         </li>
       )}

@@ -32,8 +32,8 @@ import { OrcaSection } from "./orca-section";
 import { useSettingsStrings } from "./strings";
 import { SyncSection } from "./sync-section";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
-const ALERT = "text-[12px] text-ui-accent";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
+const ALERT = "text-ui-sm text-ui-accent";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 /**
@@ -80,7 +80,7 @@ export function SettingsWindow({ native }: { native: SettingsNative }) {
   );
   const others = (
     <div key="others" data-settings-part="others">
-      <h2 className="mb-2 text-sm font-semibold">{S.keys.other}</h2>
+      <h2 className="mb-2 text-ui-lg font-semibold">{S.keys.other}</h2>
       <GlobalKeys native={native} query={query} />
     </div>
   );
@@ -128,7 +128,7 @@ function GlobalSections({ native }: { native: SettingsNative }) {
   const T = S.appearance;
   return (
     <>
-      <h2 className="mb-2 text-sm font-semibold">{T.title}</h2>
+      <h2 className="mb-2 text-ui-lg font-semibold">{T.title}</h2>
       <div className="flex items-center gap-3">
         <span>{T.theme}</span>
         <ThemeSwitcher />
@@ -152,7 +152,7 @@ function GlobalSections({ native }: { native: SettingsNative }) {
       <div className="mt-6">
         <SyncSection />
       </div>
-      <h2 className="mt-6 mb-2 text-sm font-semibold">{S.externalTools}</h2>
+      <h2 className="mt-6 mb-2 text-ui-lg font-semibold">{S.externalTools}</h2>
       <OrcaSection native={native} />
     </>
   );
@@ -369,7 +369,7 @@ function LanguageSelect() {
         </select>
       </label>
       {error && (
-        <span role="alert" className="text-[12px] text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent">
           {error}
         </span>
       )}

@@ -63,7 +63,7 @@ import { type DbConsoleStrings, useDbConsoleStrings } from "./strings";
 export const SAVE_DELAY_MS = 300;
 
 const SELECT =
-  "h-[22px] max-w-[180px] rounded-sm border border-ui-border bg-ui-panel px-1 text-[12px] disabled:opacity-50";
+  "h-[22px] max-w-[180px] rounded-sm border border-ui-border bg-ui-panel px-1 text-ui-sm disabled:opacity-50";
 
 export interface ConsoleDocumentProps {
   /** 탭(dockview 패널) id. */
@@ -458,7 +458,7 @@ function ConsoleBody({
     >
       <div
         data-testid="db-console-bar"
-        className="flex flex-wrap items-center gap-1 border-b border-ui-border bg-ui-panel px-2 py-1 text-[12px]"
+        className="flex flex-wrap items-center gap-1 border-b border-ui-border bg-ui-panel px-2 py-1 text-ui-sm"
       >
         <select
           aria-label={T.bar.connection}
@@ -530,7 +530,7 @@ function ConsoleBody({
         {opened && !disconnected ? (
           <Button
             size="bar"
-            className="text-[12px]"
+            className="text-ui-sm"
             data-testid="db-console-disconnect"
             disabled={choosingLocked}
             title={txOpen ? T.bar.chooseLocked : undefined}
@@ -541,7 +541,7 @@ function ConsoleBody({
         ) : (
           <Button
             size="bar"
-            className="text-[12px]"
+            className="text-ui-sm"
             data-testid="db-console-connect"
             disabled={!state.spec.connectionId || state.busy || !state.resumed}
             onClick={() => {
@@ -555,7 +555,7 @@ function ConsoleBody({
         <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-console-run"
           title={T.bar.runHint}
           disabled={!opened || disconnected || running || state.busy || !sqlCapable}
@@ -566,7 +566,7 @@ function ConsoleBody({
         </Button>
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-console-cancel"
           title={T.bar.cancelHint}
           disabled={!running}
@@ -577,7 +577,7 @@ function ConsoleBody({
         </Button>
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-console-explain"
           disabled={!opened || disconnected || running || state.busy || !capabilities?.explain}
           onClick={() => void explainNow()}
@@ -601,7 +601,7 @@ function ConsoleBody({
         </label>
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-console-commit"
           disabled={!txOpen || failed || running || state.busy}
           onClick={() => void store.commit()}
@@ -610,7 +610,7 @@ function ConsoleBody({
         </Button>
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-console-rollback"
           disabled={!txOpen || running || state.busy}
           onClick={() => void store.rollback()}
@@ -706,7 +706,7 @@ function ConsoleNotices({
   return (
     <div
       data-testid="db-console-notices"
-      className="flex flex-col gap-0.5 border-b border-ui-border bg-ui-panel px-2 py-1 text-[12px]"
+      className="flex flex-col gap-0.5 border-b border-ui-border bg-ui-panel px-2 py-1 text-ui-sm"
     >
       {lines.map((line) => (
         <p
@@ -719,7 +719,7 @@ function ConsoleNotices({
           {line.key === "read" && (
             <Button
               size="bar"
-              className="text-[12px] ml-2 inline-flex"
+              className="text-ui-sm ml-2 inline-flex"
               data-testid="db-console-reload"
               onClick={onReload}
             >
@@ -852,7 +852,7 @@ function ConsoleResults({
           data-testid="db-console-result-tab"
           data-statement={r.index}
           aria-selected={current === r}
-          className={`rounded-sm px-2 text-[12px] ${current === r ? "bg-ui-active" : "hover:bg-ui-hover"}`}
+          className={`rounded-sm px-2 text-ui-sm ${current === r ? "bg-ui-active" : "hover:bg-ui-hover"}`}
           onClick={() => store.show({ kind: "result", index: i })}
         >
           {T.results.tab(r.index + 1)}
@@ -864,7 +864,7 @@ function ConsoleResults({
           role="tab"
           data-testid="db-console-plan-tab"
           aria-selected={shown.kind === "plan"}
-          className={`rounded-sm px-2 text-[12px] ${shown.kind === "plan" ? "bg-ui-active" : "hover:bg-ui-hover"}`}
+          className={`rounded-sm px-2 text-ui-sm ${shown.kind === "plan" ? "bg-ui-active" : "hover:bg-ui-hover"}`}
           onClick={() => store.show({ kind: "plan" })}
         >
           {T.results.plan}
@@ -887,7 +887,7 @@ function ConsoleResults({
         )}
         <p
           data-testid="db-console-results-empty"
-          className="p-3 text-[12px] text-ui-muted-foreground"
+          className="p-3 text-ui-sm text-ui-muted-foreground"
         >
           {T.results.empty}
         </p>
@@ -908,12 +908,12 @@ function ConsoleResults({
 function PlanView({ plan, T }: { plan: ExplainPlan; T: DbConsoleStrings }) {
   const nodes = useMemo(() => planTree(plan), [plan]);
   if (nodes.length === 0)
-    return <p className="p-3 text-[12px] text-ui-muted-foreground">{T.results.planEmpty}</p>;
+    return <p className="p-3 text-ui-sm text-ui-muted-foreground">{T.results.planEmpty}</p>;
   return (
     <div
       data-testid="db-console-plan"
       role="tree"
-      className="min-h-0 flex-1 overflow-auto p-2 font-mono text-[12px]"
+      className="min-h-0 flex-1 overflow-auto p-2 font-mono text-ui-sm"
     >
       {nodes.map((node, i) => (
         <PlanRow key={i} node={node} depth={0} T={T} />

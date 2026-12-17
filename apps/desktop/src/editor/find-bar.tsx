@@ -106,7 +106,7 @@ function Toggle({
       aria-label={label}
       title={label}
       onClick={onToggle}
-      className={`h-[20px] min-w-[22px] rounded px-1 font-mono text-[11px] ${pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
+      className={`h-[20px] min-w-[22px] rounded px-1 font-mono text-ui-sm ${pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
     >
       {children}
     </button>
@@ -142,7 +142,7 @@ function useMatchCount(state: EditorState, query: SearchQuery): MatchCount | und
 }
 
 const FIELD_CLASS =
-  "h-[22px] w-[260px] min-w-0 rounded border border-ui-border bg-editor-background px-1.5 text-[12px] text-ui-foreground outline-none focus:border-ui-accent";
+  "h-[22px] w-[260px] min-w-0 rounded border border-ui-border bg-editor-background px-1.5 text-ui-sm text-ui-foreground outline-none focus:border-ui-accent";
 
 export function FindBar({ view, host }: { view: EditorView; host: HTMLElement }) {
   const T = useProjectStrings().editor.find;
@@ -196,7 +196,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
     <div
       role="search"
       aria-label={T.label}
-      className="flex flex-col gap-1 border-b border-ui-border bg-ui-panel px-2 py-1 text-[12px]"
+      className="flex flex-col gap-1 border-b border-ui-border bg-ui-panel px-2 py-1 text-ui-sm"
     >
       <div className="flex items-center gap-1">
         <input
@@ -238,14 +238,14 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
         <span
           role="status"
           data-testid="find-count"
-          className={`min-w-[64px] px-1 text-[11px] ${query.valid || count === undefined ? "text-ui-muted-foreground" : "text-ui-error"}`}
+          className={`min-w-[64px] px-1 text-ui-sm ${query.valid || count === undefined ? "text-ui-muted-foreground" : "text-ui-error"}`}
         >
           {status}
         </span>
         <Button
           variant="ghost"
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           aria-label={T.previous}
           title={T.previous}
           onClick={() => findPrevious(view)}
@@ -255,7 +255,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
         <Button
           variant="ghost"
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           aria-label={T.next}
           title={T.next}
           onClick={() => findNext(view)}
@@ -266,7 +266,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
         <Button
           variant="ghost"
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           aria-label={T.close}
           title={T.close}
           onClick={close}
@@ -289,7 +289,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
           <Button
             variant="ghost"
             size="bar"
-            className="text-[12px]"
+            className="text-ui-sm"
             disabled={readOnly || !query.valid}
             onClick={() => replaceNext(view)}
           >
@@ -298,7 +298,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
           <Button
             variant="ghost"
             size="bar"
-            className="text-[12px]"
+            className="text-ui-sm"
             disabled={readOnly || !query.valid}
             onClick={() => replaceAll(view)}
           >

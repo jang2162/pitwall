@@ -159,7 +159,10 @@ function StringValue({ value, name, json }: { value: DbValue; name: string; json
   const shown = useMemo(() => asView(value, view), [value, view]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="group" className="flex gap-2 border-b border-ui-border px-2 py-1 text-xs">
+      <div
+        role="group"
+        className="flex gap-2 border-b border-ui-border px-2 py-1 text-ui-sm leading-4"
+      >
         {(["text", "json", "hex"] as const).map((v) => (
           <button
             key={v}
@@ -227,7 +230,7 @@ export function ValueView({
   const size = entry.info.size;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="redis-value" data-key={entry.name}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ui-border px-2 py-1 text-xs">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-ui-border px-2 py-1 text-ui-sm leading-4">
         <span className="font-mono font-semibold break-all select-text">{entry.name}</span>
         <span data-testid="redis-type" className="text-ui-muted-foreground">
           {typeName(kind, T.type)}
@@ -292,7 +295,7 @@ export function ValueView({
           </p>
         ))}
       {(cursors.length > 1 || page?.nextCursor != null) && (
-        <div className="flex items-center gap-3 border-t border-ui-border px-2 py-1 text-xs">
+        <div className="flex items-center gap-3 border-t border-ui-border px-2 py-1 text-ui-sm leading-4">
           <button
             type="button"
             data-action="prev-page"

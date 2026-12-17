@@ -343,7 +343,7 @@ export function PushDialog({
               ?.focus();
           }}
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {T.common.onMachine(deps.machine, P.title)}
           </Dialog.Title>
           <Dialog.Description className="sr-only">{P.title}</Dialog.Description>
@@ -351,10 +351,10 @@ export function PushDialog({
             <div role="alert" data-testid="git-push-unknown" className="flex flex-col gap-1">
               <p className="text-ui-accent">{P.outcomeUnknown}</p>
               {unknown.after && (
-                <p className="text-[12px]">{rightAfterLine(P, unknown.after, unknown.remoteRef)}</p>
+                <p className="text-ui-sm">{rightAfterLine(P, unknown.after, unknown.remoteRef)}</p>
               )}
               {unknown.reread && (
-                <p data-testid="git-push-reread" className="text-[12px]">
+                <p data-testid="git-push-reread" className="text-ui-sm">
                   {unknown.reread}
                 </p>
               )}
@@ -377,14 +377,14 @@ export function PushDialog({
           {plan && plan.refusal && (
             <div data-testid="git-push-refusal" className="flex flex-col gap-1">
               <p className="text-ui-accent">{P.refused(plan.refusal.reason)}</p>
-              <p className="text-[12px] text-ui-muted-foreground">{plan.refusal.message}</p>
+              <p className="text-ui-sm text-ui-muted-foreground">{plan.refusal.message}</p>
               {plan.refusal.candidates.length > 0 && (
                 <>
                   <p>{P.candidates}</p>
                   {plan.refusal.candidates.map((c) => (
                     <Button
                       size="md"
-                      className="text-left font-mono text-[12px]"
+                      className="text-left font-mono text-ui-sm"
                       key={c}
                       data-candidate={c}
                       onClick={() => {
@@ -401,16 +401,16 @@ export function PushDialog({
           )}
           {plan && plan.remoteRef !== null && (
             <div className="flex flex-col gap-1">
-              <p data-testid="git-push-target" className="font-mono text-[12px]">
+              <p data-testid="git-push-target" className="font-mono text-ui-sm">
                 {P.target(plan.branch, plan.remote, plan.remoteRef)}
               </p>
               {plan.target && (
-                <p className="text-[12px] text-ui-muted-foreground">{P.source(plan.target)}</p>
+                <p className="text-ui-sm text-ui-muted-foreground">{P.source(plan.target)}</p>
               )}
               {plan.terminal && (
                 <div
                   data-testid="git-push-terminal"
-                  className="rounded-sm border border-ui-border px-2 py-1 text-[12px]"
+                  className="rounded-sm border border-ui-border px-2 py-1 text-ui-sm"
                 >
                   <p className="text-ui-accent">{P.terminal}</p>
                   {terminalLines(P, plan.terminal).map((line) => (
@@ -428,7 +428,7 @@ export function PushDialog({
                   {commits.commits.length > 0 && (
                     <ul
                       data-testid="git-push-commits"
-                      className="max-h-48 min-h-0 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-[12px]"
+                      className="max-h-48 min-h-0 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm"
                     >
                       {commits.commits.map((c) => (
                         <li key={c.hash} className="flex gap-2">
@@ -469,7 +469,7 @@ export function PushDialog({
           {rejected && (
             <div data-testid="git-push-rejected" className="flex flex-col gap-1">
               <p className="text-ui-accent">{P.rejected}</p>
-              <pre className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-[12px] whitespace-pre-wrap">
+              <pre className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap">
                 {rejected}
               </pre>
             </div>

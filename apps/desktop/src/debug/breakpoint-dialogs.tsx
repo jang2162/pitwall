@@ -18,7 +18,7 @@ import type { Breakpoints } from "./breakpoints";
 import { useDebugStrings } from "./strings";
 
 const INPUT =
-  "w-full rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5 font-mono text-[12px] text-ui-foreground";
+  "w-full rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5 font-mono text-ui-sm text-ui-foreground";
 
 export interface BreakpointUi {
   editing?: { path: string; line: number; x: number; y: number };
@@ -69,7 +69,7 @@ export function BreakpointEditor({
             left: Math.min(x, window.innerWidth - 340),
             top: Math.min(y, window.innerHeight - 220),
           }}
-          className="fixed z-50 flex w-[320px] flex-col gap-2 rounded-md border border-ui-border bg-ui-panel p-3 text-[12px] text-ui-foreground shadow-lg"
+          className="fixed z-50 flex w-[320px] flex-col gap-2 rounded-md border border-ui-border bg-ui-panel p-3 text-ui-sm text-ui-foreground shadow-lg"
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -213,9 +213,9 @@ export function BreakpointList({
         <Dialog.Content
           data-testid="breakpoint-list"
           aria-describedby={undefined}
-          className="sheet-top fixed left-1/2 flex max-h-[70vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-[12px] text-ui-foreground shadow-lg"
+          className="sheet-top fixed left-1/2 flex max-h-[70vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-sm text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{S.list.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{S.list.title}</Dialog.Title>
           {state.problem && <p className="text-ui-error">{S.list.problem(state.problem)}</p>}
           {rows.length === 0 ? (
             <p className="text-ui-muted-foreground">{S.list.empty}</p>

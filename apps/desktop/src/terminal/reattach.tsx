@@ -259,7 +259,7 @@ export function ReattachBanner({ reattach = windowReattach() }: { reattach?: Rea
           key={f.machine}
           data-machine={f.machine}
           data-reason={f.reason}
-          className="flex items-center gap-2 border-b border-ui-border bg-ui-panel px-3 py-1 text-[12px] text-ui-foreground"
+          className="flex items-center gap-2 border-b border-ui-border bg-ui-panel px-3 py-1 text-ui-sm text-ui-foreground"
         >
           <span className="min-w-0 flex-1">
             {f.reason === "gone"

@@ -98,7 +98,7 @@ export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="git-pull-dialog" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {T.common.onMachine(deps.machine, P.title)}
           </Dialog.Title>
           <Dialog.Description className="text-ui-muted-foreground">
@@ -139,7 +139,7 @@ export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void 
           {error && (
             <pre
               role="alert"
-              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-[12px] whitespace-pre-wrap text-ui-accent"
+              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap text-ui-accent"
             >
               {error}
             </pre>

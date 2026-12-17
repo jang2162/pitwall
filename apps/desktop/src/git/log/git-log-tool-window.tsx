@@ -436,7 +436,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
             : T.status.count(model.total ?? model.rows.length);
 
   if (!projectId)
-    return <p className="p-2 text-[12px] text-ui-muted-foreground">{T.status.noProject}</p>;
+    return <p className="p-2 text-ui-sm text-ui-muted-foreground">{T.status.noProject}</p>;
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0">
@@ -459,7 +459,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
           <div
             key={move.refName}
             role="status"
-            className="flex items-center gap-2 border-b border-ui-border px-2 py-0.5 text-[12px]"
+            className="flex items-center gap-2 border-b border-ui-border px-2 py-0.5 text-ui-sm"
           >
             <span className="truncate">
               {T.result.moved(
@@ -529,7 +529,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
           <ContextMenu.Portal>
             <ContextMenu.Content
               data-testid="git-log-menu"
-              className="min-w-[220px] rounded-md border border-ui-border bg-ui-panel py-1 text-[12px] text-ui-foreground shadow-lg"
+              className="min-w-[220px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg"
             >
               {menu?.kind === "row" && ops && (
                 <RowMenu
@@ -551,7 +551,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
         </ContextMenu.Root>
         <div
           data-testid="git-log-status"
-          className="border-t border-ui-border px-2 py-0.5 text-[11px] text-ui-muted-foreground"
+          className="border-t border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
         >
           {status}
           {model.filtered && ` · ${T.filter.noGraph}`}
@@ -656,7 +656,7 @@ function RowMenu({
           {T.menu.reset} ▸
         </ContextMenu.SubTrigger>
         <ContextMenu.Portal>
-          <ContextMenu.SubContent className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-[12px] text-ui-foreground shadow-lg">
+          <ContextMenu.SubContent className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg">
             {RESET_MODES.map((mode) => (
               <MenuItem
                 key={mode}

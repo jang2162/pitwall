@@ -177,7 +177,7 @@ function targetRows(target: DbSecretTarget, T: DbAccessStrings): [string, string
 
 function Rows({ rows, testId }: { rows: [string, string][]; testId: string }) {
   return (
-    <dl data-testid={testId} className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
+    <dl data-testid={testId} className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-ui-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-ui-muted-foreground">{label}</dt>
@@ -296,25 +296,25 @@ function AccessDialog({ asked }: { asked: Asked }) {
               ?.focus();
           }}
         >
-          <Dialog.Title className="flex items-center gap-2 text-sm font-semibold">
+          <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             <Icon size={16} aria-hidden className="flex-none text-ui-accent" />
             {title}
           </Dialog.Title>
           <Dialog.Description asChild>
-            <p className="text-[12px] text-ui-muted-foreground">
+            <p className="text-ui-sm text-ui-muted-foreground">
               {need.kind === "secret" ? T.secret.reason[need.data.reason] : T.approve.hint}
             </p>
           </Dialog.Description>
           {previous && (
             <div className="flex flex-col gap-1">
-              <span className="text-[12px] font-semibold">{T.previous}</span>
+              <span className="text-ui-sm font-semibold">{T.previous}</span>
               <Rows rows={previous} testId="db-access-previous" />
-              <span className="text-[12px] font-semibold">{T.now}</span>
+              <span className="text-ui-sm font-semibold">{T.now}</span>
             </div>
           )}
           <Rows rows={now} testId="db-access-now" />
           {need.kind === "secret" && (
-            <label className="flex flex-col gap-1 text-[12px]">
+            <label className="flex flex-col gap-1 text-ui-sm">
               {T.secret.label}
               <input
                 type="password"
@@ -331,12 +331,12 @@ function AccessDialog({ asked }: { asked: Asked }) {
             </label>
           )}
           {busy && (
-            <p data-testid="db-access-sending" className="text-[12px] text-ui-muted-foreground">
+            <p data-testid="db-access-sending" className="text-ui-sm text-ui-muted-foreground">
               {T.sending}
             </p>
           )}
           {failed !== undefined && (
-            <p role="alert" data-testid="db-access-failed" className="text-[12px] text-ui-accent">
+            <p role="alert" data-testid="db-access-failed" className="text-ui-sm text-ui-accent">
               {T.failed(failed)}
             </p>
           )}

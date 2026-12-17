@@ -54,7 +54,7 @@ type Flow =
   | { kind: "create"; root: string; origin?: FindProjectRequest };
 
 function Kbd({ text }: { text: string | undefined }) {
-  return text ? <kbd className="font-sans text-[11px] text-ui-muted-foreground">{text}</kbd> : null;
+  return text ? <kbd className="font-sans text-ui-xs text-ui-muted-foreground">{text}</kbd> : null;
 }
 
 /** 웰컴 창이 UI 로그(`$STATE/logs/ui.*.log`)에 남기는 것: 네이티브 동작과 실패. */
@@ -68,7 +68,7 @@ function BranchTag({ name, label }: { name: string | undefined; label(name: stri
       data-testid="welcome-branch"
       aria-label={label(name)}
       title={label(name)}
-      className="flex max-w-[160px] flex-none items-center gap-1 text-[11px] text-ui-muted-foreground"
+      className="flex max-w-[160px] flex-none items-center gap-1 text-ui-sm text-ui-muted-foreground"
     >
       <GitBranch size={11} aria-hidden className="flex-none" />
       <span className="truncate">{name}</span>
@@ -349,7 +349,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         {banner && (
           <div
             role="status"
-            className="flex-none border-b border-ui-accent bg-ui-panel px-3 py-1 text-[12px]"
+            className="flex-none border-b border-ui-accent bg-ui-panel px-3 py-1 text-ui-sm"
           >
             {banner.text}
           </div>
@@ -418,7 +418,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                       {row.tags.map((tag) => (
                         <span
                           key={tag}
-                          className="flex-none rounded-sm border border-ui-border px-1 text-[11px]"
+                          className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs"
                         >
                           {tag}
                         </span>
@@ -467,7 +467,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         {error && (
           <div
             role="alert"
-            className="flex-none truncate border-t border-ui-accent px-3 py-0.5 text-[12px]"
+            className="flex-none truncate border-t border-ui-accent px-3 py-0.5 text-ui-sm"
             title={error}
           >
             {error}
@@ -476,7 +476,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         {notice && (
           <div
             role="status"
-            className="flex-none truncate border-t border-ui-border px-3 py-0.5 text-[12px] text-ui-muted-foreground"
+            className="flex-none truncate border-t border-ui-border px-3 py-0.5 text-ui-sm text-ui-muted-foreground"
             title={notice}
           >
             {notice}
@@ -499,7 +499,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
           </Button>
         </div>
         {/* 아래 줄(10-ui.md 「S1. 웰컴」 그림). 지금은 MCP 연결 수만 있다 — CLI 설치 · 업데이트 칸은 그 기능이 더한다. */}
-        <div className="flex flex-none gap-3 border-t border-ui-border px-3 py-0.5 text-[12px] text-ui-muted-foreground">
+        <div className="flex flex-none gap-3 border-t border-ui-border px-3 py-0.5 text-ui-sm text-ui-muted-foreground">
           <McpConnections />
         </div>
       </section>

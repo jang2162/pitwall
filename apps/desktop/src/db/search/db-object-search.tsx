@@ -280,16 +280,16 @@ function makeResults(deps: Deps) {
         >
           <span className="flex min-w-0 flex-1 items-baseline gap-2">
             <span className="flex-none">{item.object.name}</span>
-            <span className="min-w-0 truncate text-[11px] text-ui-muted-foreground">
+            <span className="min-w-0 truncate text-ui-sm text-ui-muted-foreground">
               {placeOf(item)}
             </span>
           </span>
           {canOpenData && value === selected && (
-            <kbd className="flex-none font-sans text-[11px] text-ui-muted-foreground">
+            <kbd className="flex-none font-sans text-ui-xs text-ui-muted-foreground">
               {T.db.openData(dataKey)}
             </kbd>
           )}
-          <span className="flex-none text-[11px] text-ui-muted-foreground">
+          <span className="flex-none text-ui-sm text-ui-muted-foreground">
             {item.kind === "view" ? T.db.view : T.db.table}
           </span>
         </Command.Item>
@@ -315,7 +315,7 @@ function Note({ children, alert }: { children: ReactNode; alert?: boolean }) {
   return (
     <div
       role={alert ? "alert" : "status"}
-      className="truncate px-3 py-1 text-[11px] text-ui-muted-foreground"
+      className="truncate px-3 py-1 text-ui-sm text-ui-muted-foreground"
     >
       {children}
     </div>

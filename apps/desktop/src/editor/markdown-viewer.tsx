@@ -248,7 +248,7 @@ export function MarkdownViewer(props: ViewerProps) {
       className="flex h-full min-h-0 flex-col bg-editor-background"
       data-testid="markdown-viewer"
     >
-      <div className="flex h-[26px] flex-none items-center border-b border-ui-border bg-ui-panel px-2 text-[12px]">
+      <div className="flex h-[26px] flex-none items-center border-b border-ui-border bg-ui-panel px-2 text-ui-sm">
         <div role="group" aria-label={T.mode} className="ml-auto flex gap-0.5">
           {(["editor", "split", "preview"] as const).map((m) => (
             <ToolbarToggle

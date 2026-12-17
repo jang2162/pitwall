@@ -227,7 +227,7 @@ export function CellDetail({
   const size = originalSize(value);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="db-cell-detail" data-kind={kind}>
-      <div className="flex items-center gap-2 border-b border-ui-border px-2 py-1 text-xs">
+      <div className="flex items-center gap-2 border-b border-ui-border px-2 py-1 text-ui-sm leading-4">
         <span className="font-semibold">{column?.name}</span>
         <span className="text-ui-muted-foreground">{column?.dbType}</span>
         <span className="flex-1" />
@@ -246,7 +246,7 @@ export function CellDetail({
       </div>
       {isTruncated(value) && size !== undefined && (
         <div
-          className="border-b border-ui-border px-2 py-1 text-xs"
+          className="border-b border-ui-border px-2 py-1 text-ui-sm leading-4"
           data-testid="db-cell-truncated"
         >
           {T.detail.truncated(
@@ -260,7 +260,7 @@ export function CellDetail({
         </div>
       )}
       <div
-        className="min-h-0 flex-1 overflow-auto p-2 font-mono text-xs"
+        className="min-h-0 flex-1 overflow-auto p-2 font-mono text-ui-sm leading-4"
         data-view={view}
         data-testid="db-cell-detail-body"
         onCopy={copyOriginal}

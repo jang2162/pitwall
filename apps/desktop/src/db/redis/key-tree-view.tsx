@@ -232,7 +232,7 @@ export function KeyTreeView({
                       <ChevronRight size={12} aria-hidden />
                     )}
                     <span className="truncate">{item.name}</span>
-                    <span className="text-[11px] text-ui-muted-foreground">{item.count}</span>
+                    <span className="text-ui-sm text-ui-muted-foreground">{item.count}</span>
                   </div>
                 );
               }
@@ -255,14 +255,14 @@ export function KeyTreeView({
                   }}
                   className={`flex cursor-default items-center gap-2 whitespace-nowrap pl-4 ${isSelected ? "bg-ui-active" : current ? "bg-ui-hover" : "hover:bg-ui-hover"}`}
                 >
-                  <span className="w-12 flex-none text-[11px] text-ui-muted-foreground">
+                  <span className="w-12 flex-none text-ui-sm text-ui-muted-foreground">
                     {typeName(entry.info.kind, T.type)}
                   </span>
                   <span className={`truncate ${typeof entry.key === "string" ? "" : "font-mono"}`}>
                     {tree.leafLabel(item)}
                   </span>
                   {typeof entry.key !== "string" && (
-                    <span className="text-[11px] text-ui-muted-foreground">{T.tree.bytesKey}</span>
+                    <span className="text-ui-sm text-ui-muted-foreground">{T.tree.bytesKey}</span>
                   )}
                 </div>
               );

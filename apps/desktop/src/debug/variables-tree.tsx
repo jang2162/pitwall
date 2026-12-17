@@ -55,7 +55,7 @@ export function VariablesTree({
   label: string;
 }) {
   return (
-    <ul role="tree" aria-label={label} className="min-w-0 font-mono text-[12px]">
+    <ul role="tree" aria-label={label} className="min-w-0 font-mono text-ui-sm">
       {roots.map((node, i) => (
         <VariableRow key={`${i}:${node.name}`} node={node} depth={0} load={load} T={T} />
       ))}

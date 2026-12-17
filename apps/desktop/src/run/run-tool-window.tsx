@@ -38,7 +38,7 @@ export function RunToolWindow(props: RunToolWindowProps) {
     <div
       data-tool-window={props.api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-[12px]"
+      className="flex h-full flex-col bg-ui-panel text-ui-sm"
     >
       {shown && <RunPanel {...props} />}
     </div>
@@ -268,13 +268,13 @@ function RunTabButton({
         <span
           data-testid="run-tab-read-only"
           title={terminalT.readOnlyHint(machineName(tab.machine))}
-          className="text-[10px] text-ui-muted-foreground"
+          className="text-ui-sm text-ui-muted-foreground"
         >
           {terminalT.readOnly}
         </span>
       )}
       {run.exit && (
-        <span data-testid="run-tab-exit" className="text-[10px] text-ui-muted-foreground">
+        <span data-testid="run-tab-exit" className="text-ui-sm text-ui-muted-foreground">
           {T.exit(run.exit)}
         </span>
       )}

@@ -20,7 +20,7 @@ import { useRunStrings } from "./strings";
 import { TargetMachineLine, TargetMachineProvider } from "../checkout/machine-mark";
 
 const CODE =
-  "max-h-40 overflow-auto rounded-sm border border-ui-border bg-ui-background px-2 py-1 font-mono text-[12px] break-all whitespace-pre-wrap select-text";
+  "max-h-40 overflow-auto rounded-sm border border-ui-border bg-ui-background px-2 py-1 font-mono text-ui-sm break-all whitespace-pre-wrap select-text";
 
 /** argv 한 칸을 사람이 읽을 꼴로(공백 · 따옴표가 있으면 작은따옴표로). 보이기만 한다 — 띄우는 것은 Host 의 argv 그대로다. */
 export function shownArg(arg: string): string {
@@ -41,7 +41,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function StepRows({ shown }: { shown: RunShown }) {
   const T = useRunStrings().confirm;
   return (
-    <div className="flex flex-col gap-2 text-[12px]">
+    <div className="flex flex-col gap-2 text-ui-sm">
       <Row label={T.kind}>
         <span className="font-mono">{shown.kind}</span>
       </Row>
@@ -55,7 +55,7 @@ function StepRows({ shown }: { shown: RunShown }) {
           {shown.definitionSource !== null && (
             <p
               data-testid="run-confirm-definition-source"
-              className="mb-0.5 font-mono text-[11px] break-all text-ui-muted-foreground"
+              className="mb-0.5 font-mono text-ui-sm break-all text-ui-muted-foreground"
             >
               {shown.definitionSource}
             </p>
@@ -132,7 +132,7 @@ export function RunConfirmDialog({
           data-testid="run-confirm-dialog"
           className="sheet-top fixed left-1/2 flex max-h-[80vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 overflow-y-auto rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {T.title(title ?? shown.name)}
           </Dialog.Title>
           <TargetMachineLine />
@@ -141,7 +141,7 @@ export function RunConfirmDialog({
             <p
               role="alert"
               data-testid="run-confirm-secret"
-              className="flex items-start gap-2 text-[12px] text-ui-accent"
+              className="flex items-start gap-2 text-ui-sm text-ui-accent"
             >
               <TriangleAlert size={14} aria-hidden className="mt-0.5 flex-none" />
               {T.secretWarning}
@@ -150,13 +150,13 @@ export function RunConfirmDialog({
           {steps.length > 0 ? (
             <>
               {order !== null && (
-                <p data-testid="run-confirm-order" className="text-[12px]">
+                <p data-testid="run-confirm-order" className="text-ui-sm">
                   <span className="text-ui-muted-foreground">{T.order} </span>
                   <span className="font-mono">{order}</span>
                 </p>
               )}
               {sqlConnections.length > 0 && (
-                <p data-testid="run-confirm-sql-connections" className="text-[12px]">
+                <p data-testid="run-confirm-sql-connections" className="text-ui-sm">
                   <span className="text-ui-muted-foreground">{T.sqlConnections} </span>
                   <span className="font-mono">{sqlConnections.join(", ")}</span>
                 </p>
@@ -164,7 +164,7 @@ export function RunConfirmDialog({
               <ol data-testid="run-confirm-steps" className="flex flex-col gap-3">
                 {steps.map((step, i) => (
                   <li key={`${i}-${step.key}`} data-step={step.key} className="flex flex-col gap-1">
-                    <p className="text-[12px] font-semibold">
+                    <p className="text-ui-sm font-semibold">
                       {i + 1}. {step.name}{" "}
                       <span className="font-mono text-ui-muted-foreground">({step.key})</span>
                     </p>
@@ -177,7 +177,7 @@ export function RunConfirmDialog({
             <StepRows shown={shown} />
           )}
           {!shown.recordable && steps.length === 0 && (
-            <p className="text-[12px] text-ui-muted-foreground">{T.notRecorded}</p>
+            <p className="text-ui-sm text-ui-muted-foreground">{T.notRecorded}</p>
           )}
           {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">

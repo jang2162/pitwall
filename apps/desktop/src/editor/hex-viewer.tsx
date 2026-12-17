@@ -81,8 +81,8 @@ function GotoOffsetDialog({
           onEscapeKeyDown={keepOpenWhileComposing}
           className="sheet-top fixed left-1/2 flex w-[360px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.gotoTitle}</Dialog.Title>
-          <Dialog.Description className="text-[12px] text-ui-muted-foreground">
+          <Dialog.Title className="text-ui-lg font-semibold">{T.gotoTitle}</Dialog.Title>
+          <Dialog.Description className="text-ui-sm text-ui-muted-foreground">
             {T.gotoHint(
               `0x${formatOffset(current, digits)}`,
               `0x${formatOffset(Math.max(0, size - 1), digits)}`,
@@ -108,7 +108,7 @@ function GotoOffsetDialog({
             className="rounded-sm border border-ui-border bg-editor-background px-2 py-1 font-mono outline-none focus:border-ui-accent"
           />
           {invalid && (
-            <div role="alert" className="text-[12px] text-ui-error">
+            <div role="alert" className="text-ui-sm text-ui-error">
               {T.gotoInvalid}
             </div>
           )}
@@ -299,7 +299,7 @@ export function HexViewer({ panel, params, doc }: SelfReadProps) {
       data-keymap-context="hexFocus"
       className="flex h-full min-h-0 flex-col bg-editor-background"
     >
-      <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border bg-ui-panel px-2 text-[12px] text-ui-muted-foreground">
+      <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border bg-ui-panel px-2 text-ui-sm text-ui-muted-foreground">
         <span>{T.label}</span>
         <span>{formatBytes(size)}</span>
         <button
@@ -317,7 +317,7 @@ export function HexViewer({ panel, params, doc }: SelfReadProps) {
         tabIndex={0}
         onScroll={onScroll}
         onKeyDown={onKeyDown}
-        className="relative min-h-0 flex-1 overflow-auto font-mono text-[12px] outline-none select-text"
+        className="relative min-h-0 flex-1 overflow-auto font-mono text-ui-sm outline-none select-text"
       >
         <div style={{ height: scrollHeight(size, ROW_PX) }} />
         <div

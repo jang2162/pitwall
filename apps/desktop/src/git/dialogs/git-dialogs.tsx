@@ -114,7 +114,7 @@ export function LostList({
       <p>{T.lost.count(lines.length)}</p>
       <ul
         data-testid="git-lost-list"
-        className="min-h-0 overflow-auto rounded-sm border border-ui-border px-2 py-1 font-mono text-[12px]"
+        className="min-h-0 overflow-auto rounded-sm border border-ui-border px-2 py-1 font-mono text-ui-sm"
       >
         {lines.slice(0, LOST_SHOWN).map((line) => (
           <li key={line} className="truncate" title={line}>
@@ -148,7 +148,7 @@ export function ConfirmDialog({
           data-danger={question.danger ? "true" : undefined}
           className={SHEET}
         >
-          <Dialog.Title className="flex items-center gap-2 text-sm font-semibold">
+          <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             {question.danger && (
               <TriangleAlert size={16} aria-label={T.common.danger} className="text-ui-accent" />
             )}
@@ -166,7 +166,7 @@ export function ConfirmDialog({
           {question.detail && (
             <pre
               data-testid="git-confirm-detail"
-              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-[12px] whitespace-pre-wrap"
+              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap"
             >
               {question.detail}
             </pre>
@@ -230,7 +230,7 @@ function BranchNameDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="git-branch-dialog" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">{question.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{question.title}</Dialog.Title>
           <Dialog.Description className={question.hint ? "text-ui-muted-foreground" : "sr-only"}>
             {question.hint ?? question.title}
           </Dialog.Description>
@@ -254,7 +254,7 @@ function BranchNameDialog({
             className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
           />
           {touched && problem && (
-            <p role="alert" className="text-[12px] text-ui-accent">
+            <p role="alert" className="text-ui-sm text-ui-accent">
               {problem}
             </p>
           )}

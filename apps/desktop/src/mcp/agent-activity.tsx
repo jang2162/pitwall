@@ -70,7 +70,7 @@ const LOAD_AHEAD = 20;
 const UNKNOWN_CLIENT = "\u0000";
 /** 거르기 · 열 머리 · 줄이 함께 쓰는 열 너비. */
 const COLUMNS = "grid grid-cols-[64px_96px_120px_minmax(80px,1fr)_76px_56px_88px] gap-x-2";
-const SELECT = "min-w-0 rounded-sm border border-ui-border bg-ui-panel px-1 text-[12px]";
+const SELECT = "min-w-0 rounded-sm border border-ui-border bg-ui-panel px-1 text-ui-sm";
 
 type ActivityStrings = McpStrings["activity"];
 
@@ -326,7 +326,7 @@ function AgentActivity({ api, projectId }: { api: DockviewPanelApi; projectId: s
       {offline && machine !== LOCAL_MACHINE ? (
         <p
           data-testid="mcp-machine-offline"
-          className="flex-none px-2 py-1 text-[12px] text-ui-muted-foreground"
+          className="flex-none px-2 py-1 text-ui-sm text-ui-muted-foreground"
         >
           {T.machineOffline}
         </p>
@@ -362,7 +362,7 @@ function MachinePicker({
   const T = useMcpStrings().activity;
   const name = useMachineName();
   return (
-    <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-1 text-[12px]">
+    <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-1 text-ui-sm">
       <select
         data-testid="mcp-machine"
         aria-label={T.machine}
@@ -390,11 +390,11 @@ function ConnectedAgents({ projectId }: { projectId: string }) {
       aria-labelledby={title}
       className="flex-none border-b border-ui-border px-2 py-1"
     >
-      <h3 id={title} className="text-[11px] font-semibold text-ui-muted-foreground uppercase">
+      <h3 id={title} className="text-ui-sm font-semibold text-ui-muted-foreground uppercase">
         {T.title}
       </h3>
       {mine.length === 0 ? (
-        <p className="text-[12px] text-ui-muted-foreground">{T.empty}</p>
+        <p className="text-ui-sm text-ui-muted-foreground">{T.empty}</p>
       ) : (
         <ul>
           {mine.map((s) => (
@@ -410,7 +410,7 @@ function SessionRow({ session, T }: { session: McpSessionInfo; T: McpStrings["se
   const locale = useI18n().locales[0];
   const name = session.client === null ? T.unknownClient : displayText(session.client);
   return (
-    <li data-testid="mcp-session" className="flex items-baseline gap-2 py-0.5 text-[12px]">
+    <li data-testid="mcp-session" className="flex items-baseline gap-2 py-0.5 text-ui-sm">
       <span className="min-w-0 flex-1 truncate" title={name}>
         {name}
       </span>
@@ -540,15 +540,15 @@ function CallLog({
       aria-labelledby={titleId}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex flex-none flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1 text-[12px]">
-        <h3 id={titleId} className="text-[11px] font-semibold text-ui-muted-foreground uppercase">
+      <div className="flex flex-none flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1 text-ui-sm">
+        <h3 id={titleId} className="text-ui-sm font-semibold text-ui-muted-foreground uppercase">
           {T.logTitle}
         </h3>
         <span data-testid="mcp-log-scope" className="min-w-0 truncate text-ui-muted-foreground">
           {T.logScope}
         </span>
         <Button
-          className="text-[12px] ml-auto flex items-center gap-1"
+          className="text-ui-sm ml-auto flex items-center gap-1"
           data-testid="mcp-clear"
           disabled={clearing}
           onClick={() => setConfirming(true)}
@@ -604,11 +604,7 @@ function CallLog({
         </select>
       </div>
       {error !== undefined && (
-        <p
-          role="alert"
-          data-testid="mcp-log-error"
-          className="px-2 py-1 text-[12px] text-ui-accent"
-        >
+        <p role="alert" data-testid="mcp-log-error" className="px-2 py-1 text-ui-sm text-ui-accent">
           {T.loadFailed(error)}
         </p>
       )}
@@ -622,13 +618,13 @@ function CallLog({
         tabIndex={0}
         data-testid="mcp-log-rows"
         onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-auto text-[12px] outline-none"
+        className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
       >
         <div role="rowgroup" className="sticky top-0 z-10 min-w-[640px] bg-ui-panel">
           <div
             role="row"
             aria-rowindex={1}
-            className={`${COLUMNS} border-b border-ui-border px-2 text-[11px] text-ui-muted-foreground`}
+            className={`${COLUMNS} border-b border-ui-border px-2 text-ui-sm text-ui-muted-foreground`}
           >
             {(["time", "client", "tool", "args", "outcome", "duration", "approval"] as const).map(
               (c) => (
@@ -755,7 +751,7 @@ function CallRow({
       <span role="cell" className="flex min-w-0 items-baseline gap-1" title={tool}>
         <span className="truncate">{tool}</span>
         {row.projectId === null && (
-          <span data-mcp-no-project className="flex-none text-[10px] text-ui-muted-foreground">
+          <span data-mcp-no-project className="flex-none text-ui-sm text-ui-muted-foreground">
             {T.noProject}
           </span>
         )}
@@ -795,9 +791,9 @@ function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolea
             e.preventDefault();
             cancel.current?.focus();
           }}
-          className="fixed top-1/2 left-1/2 flex w-[420px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-md border border-ui-border bg-ui-panel px-4 py-3 text-[13px] text-ui-foreground shadow-lg"
+          className="fixed top-1/2 left-1/2 flex w-[420px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-md border border-ui-border bg-ui-panel px-4 py-3 text-ui-base text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.clearTitle}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{T.clearTitle}</Dialog.Title>
           <Dialog.Description className="text-ui-muted-foreground">
             {T.clearBody}
           </Dialog.Description>
@@ -805,7 +801,7 @@ function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolea
           <div className="flex justify-end gap-2">
             <Button
               variant="danger"
-              className="mr-auto text-[12px]"
+              className="mr-auto text-ui-sm"
               data-testid="mcp-clear-confirm-button"
               onClick={() => onAnswer(true)}
             >
@@ -813,7 +809,7 @@ function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolea
             </Button>
             <Button
               variant="primary"
-              className="text-[12px]"
+              className="text-ui-sm"
               ref={cancel}
               onClick={() => onAnswer(false)}
             >

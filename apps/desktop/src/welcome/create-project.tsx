@@ -100,7 +100,7 @@ export function CreateProjectSheet({
           data-keymap-context="createProjectSheet"
           className="sheet-top fixed left-1/2 flex w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {T.title(name.trim() || baseName(root))}
           </Dialog.Title>
           <div className="flex items-center gap-2">
@@ -143,11 +143,11 @@ export function CreateProjectSheet({
             ))}
           </div>
           <section>
-            <h3 className="mb-1 text-[12px] font-semibold">{T.detected}</h3>
+            <h3 className="mb-1 text-ui-sm font-semibold">{T.detected}</h3>
             <p className="text-ui-muted-foreground">{T.detectedEmpty}</p>
           </section>
           {error && (
-            <p role="alert" className="text-[12px] text-ui-accent">
+            <p role="alert" className="text-ui-sm text-ui-accent">
               {error}
             </p>
           )}
@@ -157,7 +157,7 @@ export function CreateProjectSheet({
             </Button>
             <Button variant="primary" disabled={!canSubmit} onClick={() => void submit.current()}>
               {T.submit}
-              {submitKey && <kbd className="ml-2 font-sans text-[11px]">{submitKey}</kbd>}
+              {submitKey && <kbd className="ml-2 font-sans text-ui-xs">{submitKey}</kbd>}
             </Button>
           </div>
         </Dialog.Content>

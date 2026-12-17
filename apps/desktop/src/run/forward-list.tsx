@@ -77,14 +77,14 @@ export function ForwardList({
     return name === undefined ? (
       <div className="flex flex-col px-2 py-1 text-ui-muted-foreground">
         <p>{T.empty}</p>
-        <p data-testid="remote-forwards-settings-hint" className="text-[11px]">
+        <p data-testid="remote-forwards-settings-hint" className="text-ui-sm">
           {T.fromSettings}
         </p>
       </div>
     ) : null;
   return (
     <section aria-label={T.title} data-testid="remote-forwards" className="flex flex-col gap-0.5">
-      {name !== undefined && <span className="text-[11px] font-semibold">{T.title}</span>}
+      {name !== undefined && <span className="text-ui-sm font-semibold">{T.title}</span>}
       <ul className="flex flex-col gap-0.5">
         {forwards.map((f) => {
           const reason = why(f, T);
@@ -94,7 +94,7 @@ export function ForwardList({
               data-testid="remote-forward"
               data-forward-id={f.id}
               data-state={f.state.state}
-              className="flex items-center gap-2 text-[11px]"
+              className="flex items-center gap-2 text-ui-sm"
             >
               <span className="min-w-0 flex-1 truncate font-mono">
                 {T.row(
@@ -121,7 +121,7 @@ export function ForwardList({
               )}
               <Button
                 size="mini"
-                className="text-[11px]"
+                className="text-ui-sm"
                 data-testid="remote-forward-off"
                 disabled={!connection.client}
                 onClick={() =>
@@ -140,13 +140,13 @@ export function ForwardList({
         })}
       </ul>
       {error && (
-        <span role="alert" className="text-[11px] text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent">
           {error}
         </span>
       )}
       <span
         data-testid="remote-forwards-settings-hint"
-        className="text-[11px] text-ui-muted-foreground"
+        className="text-ui-sm text-ui-muted-foreground"
       >
         {T.fromSettings}
       </span>

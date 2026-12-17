@@ -103,7 +103,7 @@ export function ConnectionMark({
         <span
           key={label.kind}
           data-label={label.kind}
-          className={`flex-none rounded-sm border px-1 text-[10px] leading-[14px] font-semibold ${LABEL_CLASS[label.kind]}`}
+          className={`flex-none rounded-sm border px-1 text-ui-xs leading-[14px] font-semibold ${LABEL_CLASS[label.kind]}`}
         >
           {label.text}
         </span>

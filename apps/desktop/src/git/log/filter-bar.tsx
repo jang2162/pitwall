@@ -14,11 +14,11 @@ import type { GitLogStrings } from "./strings";
 export const DEBOUNCE_MS = 250;
 
 const TOGGLE =
-  "rounded-sm border border-transparent px-1 text-[11px] aria-pressed:border-ui-accent aria-pressed:text-ui-accent";
+  "rounded-sm border border-transparent px-1 text-ui-sm aria-pressed:border-ui-accent aria-pressed:text-ui-accent";
 const DROP =
-  "flex items-center gap-0.5 rounded-sm px-1.5 py-0.5 text-[12px] hover:bg-ui-hover aria-expanded:bg-ui-active";
+  "flex items-center gap-0.5 rounded-sm px-1.5 py-0.5 text-ui-sm hover:bg-ui-hover aria-expanded:bg-ui-active";
 const INPUT =
-  "rounded-sm border border-ui-border bg-transparent px-1.5 py-0.5 text-[12px] outline-none focus:border-ui-accent";
+  "rounded-sm border border-ui-border bg-transparent px-1.5 py-0.5 text-ui-sm outline-none focus:border-ui-accent";
 
 function Dropdown({
   label,
@@ -149,7 +149,7 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
         active={query.refs.length > 0}
       >
         {names.map(({ name, refName }) => (
-          <label key={refName} className="flex items-center gap-1 text-[12px] whitespace-nowrap">
+          <label key={refName} className="flex items-center gap-1 text-ui-sm whitespace-nowrap">
             <input
               type="checkbox"
               checked={query.refs.includes(refName)}
@@ -170,7 +170,7 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
         />
       </Dropdown>
       <Dropdown label={strings.date} active={query.since !== "" || query.until !== ""}>
-        <label className="flex items-center justify-between gap-2 text-[12px]">
+        <label className="flex items-center justify-between gap-2 text-ui-sm">
           {strings.since}
           <input
             type="date"
@@ -180,7 +180,7 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
             className={INPUT}
           />
         </label>
-        <label className="flex items-center justify-between gap-2 text-[12px]">
+        <label className="flex items-center justify-between gap-2 text-ui-sm">
           {strings.until}
           <input
             type="date"

@@ -39,7 +39,7 @@ function TransactionDialog({
           data-testid="db-transaction-dialog"
           className="sheet-top fixed left-1/2 flex w-[460px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {question.failed ? T.failedTitle : T.title}
           </Dialog.Title>
           <div className="flex items-center gap-1">

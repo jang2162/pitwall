@@ -180,7 +180,7 @@ function Label({
             data-testid="db-explorer-status"
             data-status={badge}
             title={hint}
-            className={`ml-1 flex-none text-[11px] ${BADGE_TONE[badge]}`}
+            className={`ml-1 flex-none text-ui-xs ${BADGE_TONE[badge]}`}
           >
             {T.status[badge]}
           </span>
@@ -196,7 +196,7 @@ function Label({
       return (
         <>
           <span className="truncate">{T.groups[node.objectKind]}</span>
-          {filter !== "" && <span className={`${muted} text-[11px]`}>{T.filtered(filter)}</span>}
+          {filter !== "" && <span className={`${muted} text-ui-sm`}>{T.filtered(filter)}</span>}
         </>
       );
     }
@@ -334,7 +334,7 @@ function RowView({
             (src/test-support/aria-tree.ts). 알림은 행 안의 글이 낸다. */}
         <span
           role={row.kind === "error" ? "alert" : undefined}
-          className={`truncate text-[12px] ${
+          className={`truncate text-ui-sm ${
             row.kind === "more"
               ? "text-ui-accent underline-offset-2 hover:underline"
               : row.kind === "error"
@@ -426,7 +426,7 @@ function MenuItem({
       className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
     >
       <span className="flex-1">{children}</span>
-      {shortcut && <span className="text-[11px] text-ui-muted-foreground">{shortcut}</span>}
+      {shortcut && <span className="text-ui-xs text-ui-muted-foreground">{shortcut}</span>}
     </ContextMenu.Item>
   );
 }
@@ -874,7 +874,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
                 scrollRef.current?.focus({ preventScroll: true });
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-[12px] outline-none"
+            className="min-w-0 flex-1 bg-transparent text-ui-sm outline-none"
           />
           {findText !== "" && (
             <Button
@@ -893,7 +893,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <p
           data-testid="db-explorer-untrusted"
           role="status"
-          className="flex-none border-b border-ui-border px-2 py-1 text-[12px] text-ui-muted-foreground"
+          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-muted-foreground"
         >
           {T.untrusted}
         </p>
@@ -901,7 +901,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
       {list?.problem && (
         <p
           role="alert"
-          className="flex-none border-b border-ui-border px-2 py-1 text-[12px] text-ui-accent"
+          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent"
         >
           {T.configProblem(list.problem)}
         </p>
@@ -910,7 +910,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <p
           data-testid="db-explorer-state-problem"
           role="alert"
-          className="flex-none border-b border-ui-border px-2 py-1 text-[12px] text-ui-accent"
+          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent"
         >
           {T.stateProblem(list.stateProblem)}
         </p>
@@ -929,7 +929,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
             onContextMenu={(e) => {
               if (e.target === scrollRef.current) setMenuRow(undefined);
             }}
-            className="min-h-0 flex-1 overflow-auto text-[13px] outline-none data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing"
+            className="min-h-0 flex-1 overflow-auto text-ui-base outline-none data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing"
           >
             {body}
           </div>

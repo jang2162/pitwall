@@ -48,7 +48,7 @@ export function SymbolLabel({
         aria-hidden
         title={T.kinds[symbol.kind]}
         data-kind={symbol.kind}
-        className="flex h-[14px] min-w-[14px] flex-none items-center justify-center rounded-sm border border-ui-border px-[2px] font-mono text-[9px] leading-none text-ui-muted-foreground"
+        className="flex h-[14px] min-w-[14px] flex-none items-center justify-center rounded-sm border border-ui-border px-[2px] font-mono text-ui-xs leading-none text-ui-muted-foreground"
       >
         {BADGES[symbol.kind]}
       </span>
@@ -74,7 +74,7 @@ export function SourceLabel({
   strings: StructureStrings;
 }) {
   return (
-    <span className="text-[11px] text-ui-muted-foreground" title={T.sourceLabel}>
+    <span className="text-ui-sm text-ui-muted-foreground" title={T.sourceLabel}>
       <span className="sr-only">{T.sourceLabel}: </span>
       <span data-structure-source={outline.source}>
         {outline.source === "lsp" ? T.sourceLsp(outline.server ?? "") : T.sourceIndex}

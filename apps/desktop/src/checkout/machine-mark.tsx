@@ -44,7 +44,7 @@ function NamedMark({ machine, className }: { machine: string; className: string 
       data-machine={machine}
       title={T.markTitle(text)}
       aria-label={T.markTitle(text)}
-      className={`max-w-[120px] flex-none truncate rounded-sm border border-ui-border px-1 text-[11px] text-ui-muted-foreground ${className}`}
+      className={`max-w-[120px] flex-none truncate rounded-sm border border-ui-border px-1 text-ui-xs text-ui-muted-foreground ${className}`}
     >
       {text}
     </span>
@@ -63,7 +63,7 @@ export function MachineMarks({ machines }: { machines: readonly string[] | undef
           key={m}
           role="listitem"
           data-machine={m}
-          className="max-w-[120px] truncate rounded-sm border border-ui-border px-1 text-[11px] text-ui-muted-foreground"
+          className="max-w-[120px] truncate rounded-sm border border-ui-border px-1 text-ui-xs text-ui-muted-foreground"
         >
           {name(m)}
         </span>
@@ -106,7 +106,7 @@ function TargetMachineText({ machine }: { machine: string }) {
   const T = useAppStrings().machines;
   const name = useMachineName();
   return (
-    <p data-testid="target-machine" data-machine={machine} className="text-[12px] font-semibold">
+    <p data-testid="target-machine" data-machine={machine} className="text-ui-sm font-semibold">
       {T.onMachine(name(machine))}
     </p>
   );

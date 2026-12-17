@@ -42,7 +42,7 @@ function DiffPane({ file }: { file: PreviewFile }) {
     <div
       ref={host}
       data-testid="lsp-edit-preview-diff"
-      className="min-h-0 flex-1 overflow-auto bg-editor-background font-mono text-xs text-editor-foreground"
+      className="min-h-0 flex-1 overflow-auto bg-editor-background font-mono text-ui-sm leading-4 text-editor-foreground"
     />
   );
 }
@@ -83,7 +83,7 @@ function EditPreview({
           data-testid="lsp-edit-preview"
           className="sheet-top fixed left-1/2 flex h-[70vh] w-[880px] max-w-[96vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {T.title(files.length)}
             {label !== undefined && (
               <span className="ml-2 font-normal text-ui-muted-foreground">{label}</span>
@@ -122,11 +122,14 @@ function EditPreview({
                   <div className="truncate">{baseName(f.path)}</div>
                   {/* 다른 머신 문서의 편집이면 어느 머신의 파일인지 글로 보인다(19-v1-plan V1-05). */}
                   {f.machine !== undefined && (
-                    <div className="truncate text-xs" data-testid="lsp-edit-preview-machine">
+                    <div
+                      className="truncate text-ui-sm leading-4"
+                      data-testid="lsp-edit-preview-machine"
+                    >
                       <MachineMark machine={f.machine} /> {f.path}
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-x-2 text-xs text-ui-muted-foreground">
+                  <div className="flex flex-wrap gap-x-2 text-ui-sm leading-4 text-ui-muted-foreground">
                     {f.lines > 0 && <span>{T.lines(f.lines)}</span>}
                     {tag(f) !== undefined && <span>{tag(f)}</span>}
                     {f.editorOnly && (

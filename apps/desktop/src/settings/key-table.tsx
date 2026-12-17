@@ -32,8 +32,8 @@ import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
-const ALERT = "text-[12px] text-ui-accent";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
+const ALERT = "text-ui-sm text-ui-accent";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 type T = SettingsStrings["keys"];
@@ -323,7 +323,7 @@ function Head({ row, description }: { row: Row; description: string }) {
   const S = useSettingsStrings().keys;
   return (
     <div className="flex flex-wrap items-baseline gap-2">
-      <code className="font-mono text-[12px] break-all">
+      <code className="font-mono text-ui-sm break-all">
         <Visible text={row.key} />
       </code>
       <span data-layer={row.layer ?? "default"} className={NOTE}>
@@ -381,7 +381,7 @@ function KeyRow({
         <span data-overridden={row.winner.layer} className="flex flex-wrap items-center gap-2">
           <span className={ALERT}>{S.overridden(personalFile)}</span>
           {row.winner.value !== undefined && (
-            <code className="font-mono text-[12px] break-all">
+            <code className="font-mono text-ui-sm break-all">
               <Visible text={JSON.stringify(row.winner.value)} />
             </code>
           )}
@@ -429,7 +429,7 @@ function NewNameRow({
   return (
     <div data-setting-new={def.key} className="flex flex-col gap-0.5">
       <div className="flex flex-wrap items-baseline gap-2">
-        <code className="font-mono text-[12px]">{def.key}</code>
+        <code className="font-mono text-ui-sm">{def.key}</code>
         <span className={NOTE}>{description}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -617,7 +617,7 @@ function TextField({
   if (count > LONG_VALUE && !open)
     return (
       <span data-collapsed="" className="flex min-w-0 flex-wrap items-center gap-2">
-        <code className="font-mono text-[12px] break-all">
+        <code className="font-mono text-ui-sm break-all">
           <Visible text={Array.from(text).slice(0, PREVIEW).join("")} />…
         </code>
         <Button onClick={() => setOpen(true)}>{S.expand(count)}</Button>
@@ -635,7 +635,7 @@ function TextField({
           rows={Math.min(8, text.split("\n").length)}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
-          className={`${FIELD} w-full font-mono text-[12px]`}
+          className={`${FIELD} w-full font-mono text-ui-sm`}
         />
       ) : (
         <input

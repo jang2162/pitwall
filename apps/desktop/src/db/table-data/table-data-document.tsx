@@ -62,7 +62,7 @@ export const LONG_TEXT = 200;
 export const TABLE_DATA_CONTEXT = "dbTableDataFocus";
 
 const INPUT =
-  "h-[22px] min-w-0 rounded-sm border border-ui-border bg-ui-background px-1 font-mono text-[12px] disabled:opacity-50";
+  "h-[22px] min-w-0 rounded-sm border border-ui-border bg-ui-background px-1 font-mono text-ui-sm disabled:opacity-50";
 
 export interface TableDataDocumentProps {
   panelId: string;
@@ -415,7 +415,7 @@ function TableDataBody({
           ) : (
             <p
               data-testid="db-table-data-empty"
-              className="p-3 text-[12px] text-ui-muted-foreground"
+              className="p-3 text-ui-sm text-ui-muted-foreground"
             >
               {opened ? (running ? G.status.loading(0) : "") : T.bar.notConnected}
             </p>
@@ -518,7 +518,7 @@ function TopBar({
   return (
     <div
       data-testid="db-table-data-bar"
-      className="flex flex-wrap items-center gap-1 border-b border-ui-border bg-ui-panel px-2 py-1 text-[12px]"
+      className="flex flex-wrap items-center gap-1 border-b border-ui-border bg-ui-panel px-2 py-1 text-ui-sm"
     >
       <span className="flex items-center gap-1">
         <ConnectionMark
@@ -532,7 +532,7 @@ function TopBar({
       {opened && !disconnected ? (
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-table-data-disconnect"
           disabled={busy || submitting}
           onClick={() => void store.disconnect()}
@@ -542,7 +542,7 @@ function TopBar({
       ) : (
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-table-data-connect"
           disabled={busy}
           onClick={() => {
@@ -582,7 +582,7 @@ function TopBar({
       </label>
       <Button
         size="bar"
-        className="text-[12px]"
+        className="text-ui-sm"
         data-testid="db-table-data-read"
         title={pendingCount > 0 ? T.bar.pendingBlocksRead : T.bar.readHint}
         disabled={reading}
@@ -593,7 +593,7 @@ function TopBar({
       <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
       <Button
         size="bar"
-        className="text-[12px]"
+        className="text-ui-sm"
         data-testid="db-table-data-add-row"
         aria-label={T.bar.addRow}
         title={T.bar.addRow}
@@ -604,7 +604,7 @@ function TopBar({
       </Button>
       <Button
         size="bar"
-        className="text-[12px]"
+        className="text-ui-sm"
         data-testid="db-table-data-delete-row"
         aria-label={T.bar.deleteRow}
         title={T.bar.deleteRow}
@@ -615,7 +615,7 @@ function TopBar({
       </Button>
       <Button
         size="bar"
-        className="text-[12px]"
+        className="text-ui-sm"
         data-testid="db-table-data-submit"
         disabled={!canEdit || pendingCount === 0}
         onClick={onSubmit}
@@ -624,7 +624,7 @@ function TopBar({
       </Button>
       <Button
         size="bar"
-        className="text-[12px]"
+        className="text-ui-sm"
         data-testid="db-table-data-revert"
         disabled={pendingCount === 0 || submitting}
         onClick={onRevert}
@@ -679,7 +679,7 @@ function Notices({
   return (
     <div
       data-testid="db-table-data-notices"
-      className="flex flex-col gap-0.5 border-b border-ui-border bg-ui-panel px-2 py-1 text-[12px]"
+      className="flex flex-col gap-0.5 border-b border-ui-border bg-ui-panel px-2 py-1 text-ui-sm"
     >
       {lines.map((line) => (
         <p
@@ -741,7 +741,7 @@ function InlineEditor({
         ref={input}
         aria-label={T.edit.label(column)}
         spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent px-1 font-mono text-[12px] outline-none"
+        className="min-w-0 flex-1 bg-transparent px-1 font-mono text-ui-sm outline-none"
         value={text}
         onChange={(e) => onText(e.target.value)}
         onBlur={(e) => {
@@ -764,7 +764,7 @@ function InlineEditor({
       <button
         type="button"
         data-testid="db-table-data-edit-null"
-        className="border-l border-ui-border px-1 text-[11px] text-ui-muted-foreground hover:bg-ui-hover"
+        className="border-l border-ui-border px-1 text-ui-sm text-ui-muted-foreground hover:bg-ui-hover"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => finish("null")}
       >
@@ -802,12 +802,12 @@ function LongEditor({
       aria-label={T.edit.label(column)}
       className="flex w-96 min-w-0 shrink-0 flex-col gap-1 border-l border-ui-border p-2"
     >
-      <div className="text-[12px] font-semibold">{T.edit.label(column)}</div>
+      <div className="text-ui-sm font-semibold">{T.edit.label(column)}</div>
       <textarea
         ref={area}
         aria-label={T.edit.label(column)}
         spellCheck={false}
-        className="min-h-0 flex-1 resize-none rounded-sm border border-ui-border bg-ui-background p-1 font-mono text-[12px]"
+        className="min-h-0 flex-1 resize-none rounded-sm border border-ui-border bg-ui-background p-1 font-mono text-ui-sm"
         value={text}
         onChange={(e) => onText(e.target.value)}
         onKeyDown={(e) => {
@@ -821,25 +821,25 @@ function LongEditor({
       <div className="flex justify-end gap-1">
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-table-data-edit-null"
           onClick={() => onCommit("null")}
         >
           {T.edit.null}
         </Button>
-        <Button size="bar" className="text-[12px]" onClick={() => onCommit(undefined)}>
+        <Button size="bar" className="text-ui-sm" onClick={() => onCommit(undefined)}>
           {T.edit.cancel}
         </Button>
         <Button
           size="bar"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-testid="db-table-data-edit-apply"
           onClick={() => onCommit("input")}
         >
           {T.edit.apply}
         </Button>
       </div>
-      <details className="min-h-0 text-[12px]">
+      <details className="min-h-0 text-ui-sm">
         <summary className="cursor-default text-ui-muted-foreground">{G.detail.title}</summary>
         <div className="max-h-48 overflow-auto">
           <CellDetail value={value} column={columnMeta} T={G} />

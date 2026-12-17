@@ -271,9 +271,9 @@ export function AddCheckoutDialog({
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content
           data-testid="add-checkout-dialog"
-          className="sheet-top fixed left-1/2 flex w-[520px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-[12px] text-ui-foreground shadow-lg"
+          className="sheet-top fixed left-1/2 flex w-[520px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-sm text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
           <Dialog.Description className="text-ui-muted-foreground">
             {bundle ? T.into(bundle.name) : T.newBundle}
           </Dialog.Description>

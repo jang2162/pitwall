@@ -103,7 +103,7 @@ function Toggle({
       aria-label={label}
       aria-pressed={pressed}
       onClick={() => onChange(!pressed)}
-      className={`flex h-6 min-w-6 items-center justify-center rounded-sm px-1 text-[12px] ${
+      className={`flex h-6 min-w-6 items-center justify-center rounded-sm px-1 text-ui-sm ${
         pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"
       }`}
     >
@@ -113,7 +113,7 @@ function Toggle({
 }
 
 const INPUT_CLASS =
-  "min-w-0 rounded-sm border border-ui-border bg-transparent px-2 py-0.5 text-[12px] outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent";
+  "min-w-0 rounded-sm border border-ui-border bg-transparent px-2 py-0.5 text-ui-sm outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent";
 
 /** 폴더 칸의 글자 ↔ 절대 경로. 칸에는 루트 기준 상대 경로를 쓴다(루트 밖이면 절대 경로 그대로). */
 function folderText(path: string, root: string | undefined): string {
@@ -258,7 +258,7 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
           placeholder={T.placeholder}
           value={options.query}
           onChange={(e) => update({ query: e.target.value })}
-          className="min-w-0 flex-1 bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-ui-muted-foreground"
+          className="min-w-0 flex-1 bg-transparent px-1 py-1 text-ui-base outline-none placeholder:text-ui-muted-foreground"
         />
         <Toggle
           pressed={options.matchCase}
@@ -278,7 +278,7 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
           <Regex size={15} aria-hidden />
         </Toggle>
       </div>
-      <div className="flex items-center gap-2 border-b border-ui-border px-2 py-1 text-[12px]">
+      <div className="flex items-center gap-2 border-b border-ui-border px-2 py-1 text-ui-sm">
         <div role="radiogroup" className="flex flex-none gap-0.5">
           {(["project", "folder"] as const).map((kind) => (
             <button
@@ -340,7 +340,7 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
       >
         {rows.length === 0 ? (
           snapshot.status === "done" && (
-            <p className="px-3 py-2 text-[12px] text-ui-muted-foreground">{T.empty}</p>
+            <p className="px-3 py-2 text-ui-sm text-ui-muted-foreground">{T.empty}</p>
           )
         ) : (
           <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
@@ -365,7 +365,7 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
                   <MatchText line={r.line} />
                   <span
                     title={r.file.path}
-                    className="max-w-[40%] flex-none truncate text-[11px] text-ui-muted-foreground"
+                    className="max-w-[40%] flex-none truncate text-ui-sm text-ui-muted-foreground"
                   >
                     {baseName(r.file.path)} {r.line.line}
                   </span>
@@ -382,7 +382,7 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
         row={row}
         strings={T}
       />
-      <div className="flex h-[28px] flex-none items-center gap-2 border-t border-ui-border px-3 text-[12px] text-ui-muted-foreground">
+      <div className="flex h-[28px] flex-none items-center gap-2 border-t border-ui-border px-3 text-ui-sm text-ui-muted-foreground">
         <span className="flex min-w-0 flex-1">
           <FindStatusText snapshot={snapshot} strings={T} />
         </span>
