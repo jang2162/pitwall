@@ -18,6 +18,7 @@ import { ElsewhereDebugRows } from "./elsewhere-sessions";
 import { type DebugStrings, useDebugStrings } from "./strings";
 import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
+import { Button } from "../ui/button";
 
 type DebugToolWindowProps = IDockviewPanelProps & { sessions?: DebugSessions };
 
@@ -398,16 +399,16 @@ function Tool({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
       aria-label={label}
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-5 w-5 items-center justify-center rounded-sm hover:bg-ui-hover disabled:opacity-40 disabled:hover:bg-transparent"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 

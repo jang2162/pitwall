@@ -149,16 +149,17 @@ function ToolButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="mini"
       title={label}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex h-[22px] w-[22px] items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-40"
+      className="flex size-[22px] items-center justify-center text-ui-muted-foreground"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -656,16 +657,17 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
       )}
       <div className="relative flex items-center text-[12px] text-ui-muted-foreground">
         <span>{T.message.label}</span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="mini"
           title={T.message.history}
           aria-label={T.message.history}
           data-commit-history=""
           onClick={() => setHistory((h) => (h ? undefined : feature.history()))}
-          className="ml-auto flex h-[18px] w-[18px] items-center justify-center rounded-sm hover:bg-ui-hover"
+          className="ml-auto flex size-[18px] items-center justify-center"
         >
           <History size={13} aria-hidden />
-        </button>
+        </Button>
         {history && (
           <div
             role="listbox"

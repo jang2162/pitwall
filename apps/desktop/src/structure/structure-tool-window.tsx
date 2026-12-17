@@ -38,6 +38,7 @@ import {
 import { outlineService, type OutlineService } from "./outline-service";
 import { goToSymbol, SourceLabel, SymbolLabel } from "./symbol-row";
 import { emptyText, useStructureStrings } from "./strings";
+import { Button } from "../ui/button";
 
 export const ROW_HEIGHT = 22;
 
@@ -156,18 +157,17 @@ function ToggleButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
       aria-pressed={pressed}
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`flex h-5 w-5 flex-none items-center justify-center rounded-sm hover:bg-ui-hover ${
-        pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground"
-      }`}
+      className="flex-none text-ui-muted-foreground aria-pressed:text-ui-foreground"
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
