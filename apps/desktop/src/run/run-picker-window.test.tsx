@@ -623,6 +623,17 @@ it("reads gradle tasks only when the person presses the button", async () => {
   ]);
 });
 
+it("puts each run toolbar action's shortcut in its tooltip, like the other toolbar buttons (V1-43 R6)", async () => {
+  (host.list as RunConfigList).configs[0]!.config.debug = { mode: "launch" };
+  await mount();
+  act(() => windowRuns().upsert(runInfo({ runId: "r1", config: "dev" })));
+  await settle();
+  await vi.waitFor(() => expect(byTestId("run-start")?.getAttribute("title")).toMatch(/\(/));
+  expect(
+    ["run-start", "run-debug", "run-stop"].map((id) => byTestId(id)?.getAttribute("title")),
+  ).toEqual(["실행 (⌃R)", "디버그 (⌃D)", "중지 (⌘F2)"]);
+});
+
 it("speaks English when the UI language is English", async () => {
   host.locale = "en";
   await mount();
