@@ -74,7 +74,11 @@ export function SubmitPreviewDialog({
             ))}
           </ol>
           {failure && (
-            <p role="alert" data-testid="db-table-data-preview-failure" className="text-ui-accent">
+            <p
+              role="alert"
+              data-testid="db-table-data-preview-failure"
+              className="text-ui-accent-text"
+            >
               {failure}
             </p>
           )}

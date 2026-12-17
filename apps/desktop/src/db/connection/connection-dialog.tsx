@@ -201,25 +201,25 @@ export function ConnectionDialog({
   if (load.kind === "loading") body = <p className={HINT}>{T.loading}</p>;
   else if (load.kind === "failed")
     body = (
-      <p role="alert" className="break-all text-ui-accent">
+      <p role="alert" className="break-all text-ui-accent-text">
         {T.loadFailed(load.message)}
       </p>
     );
   else if (load.loaded.list.problem !== null)
     body = (
-      <p role="alert" className="break-all text-ui-accent">
+      <p role="alert" className="break-all text-ui-accent-text">
         {T.configProblem(load.loaded.list.problem)}
       </p>
     );
   else if (connectionId !== undefined && !entry)
     body = (
-      <p role="alert" className="text-ui-accent">
+      <p role="alert" className="text-ui-accent-text">
         {T.notFound(connectionId)}
       </p>
     );
   else if (entry && !entry.config)
     body = (
-      <p role="alert" className="break-all text-ui-accent">
+      <p role="alert" className="break-all text-ui-accent-text">
         {T.invalid(entry.state.kind === "invalid" ? entry.state.message : "")}
       </p>
     );
@@ -511,7 +511,7 @@ function ConnectionEditor({
   const error = (key: keyof ConnectionForm) => {
     const message = formState.errors[key]?.message;
     return message ? (
-      <p role="alert" data-error={key} className="text-ui-sm text-ui-accent">
+      <p role="alert" data-error={key} className="text-ui-sm text-ui-accent-text">
         {message}
       </p>
     ) : null;
@@ -542,7 +542,11 @@ function ConnectionEditor({
       onSubmit={(e) => void save(e)}
     >
       {list.stateProblem !== null && (
-        <p role="alert" data-testid="db-conn-state-problem" className="break-all text-ui-accent">
+        <p
+          role="alert"
+          data-testid="db-conn-state-problem"
+          className="break-all text-ui-accent-text"
+        >
           {T.password.stateProblem(list.stateProblem)}
         </p>
       )}
@@ -811,7 +815,7 @@ function ConnectionEditor({
           </ul>
         )}
         {unsupportedChosen && (
-          <p role="alert" data-testid="db-conn-ssl-unsupported" className="text-ui-accent">
+          <p role="alert" data-testid="db-conn-ssl-unsupported" className="text-ui-accent-text">
             {T.ssl.unsupportedChosen} — {unsupportedReason(T.ssl, driver, driverName, sslmode)}
           </p>
         )}
@@ -903,14 +907,14 @@ function ConnectionEditor({
             (dbRefusal(test.error) ? (
               <DbRefusalMessage error={test.error} />
             ) : (
-              <p role="alert" className="break-all text-ui-accent">
+              <p role="alert" className="break-all text-ui-accent-text">
                 {test.text}
               </p>
             ))}
         </div>
       )}
       {saveError !== undefined && (
-        <p role="alert" data-testid="db-conn-save-error" className="break-all text-ui-accent">
+        <p role="alert" data-testid="db-conn-save-error" className="break-all text-ui-accent-text">
           {typeof saveError === "object" && saveError !== null && "secret" in saveError
             ? T.secretFailed(errorText((saveError as { secret: unknown }).secret))
             : T.saveFailed(errorText(saveError))}

@@ -297,7 +297,7 @@ function AccessDialog({ asked }: { asked: Asked }) {
           }}
         >
           <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
-            <Icon size={16} aria-hidden className="flex-none text-ui-accent" />
+            <Icon size={16} aria-hidden className="flex-none text-ui-accent-text" />
             {title}
           </Dialog.Title>
           <Dialog.Description asChild>
@@ -336,7 +336,11 @@ function AccessDialog({ asked }: { asked: Asked }) {
             </p>
           )}
           {failed !== undefined && (
-            <p role="alert" data-testid="db-access-failed" className="text-ui-sm text-ui-accent">
+            <p
+              role="alert"
+              data-testid="db-access-failed"
+              className="text-ui-sm text-ui-accent-text"
+            >
               {T.failed(failed)}
             </p>
           )}

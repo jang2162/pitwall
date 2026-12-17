@@ -233,7 +233,7 @@ export function ToolsSection() {
       </h3>
       <p className={NOTE}>{T.intro}</p>
       {loadError && (
-        <span role="alert" className="text-ui-sm text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent-text">
           {T.loadFailed(loadError)}
         </span>
       )}
@@ -245,7 +245,7 @@ export function ToolsSection() {
           <span className={NOTE}>{checkedText(data.registry, T, locale)}</span>
           {data.registry.fetching && <span className={NOTE}>{T.registryFetching}</span>}
           {data.registry.lastError && (
-            <span className="text-ui-sm text-ui-accent">
+            <span className="text-ui-sm text-ui-accent-text">
               {T.registryError(data.registry.lastError)}
             </span>
           )}
@@ -266,7 +266,7 @@ export function ToolsSection() {
           <span
             data-testid="tools-result"
             role={result.ok ? undefined : "alert"}
-            className={result.ok ? undefined : "text-ui-accent"}
+            className={result.ok ? undefined : "text-ui-accent-text"}
           >
             {result.text}
           </span>
@@ -306,7 +306,7 @@ export function ToolsSection() {
                   <td>
                     {item.name}
                     {item.problem && (
-                      <div className="text-ui-accent">{T.problem(item.problem)}</div>
+                      <div className="text-ui-accent-text">{T.problem(item.problem)}</div>
                     )}
                   </td>
                   <td>
@@ -319,7 +319,7 @@ export function ToolsSection() {
                   <td data-testid="tools-size">{formatBytes(Number(item.size))}</td>
                   <td
                     data-testid="tools-checksum"
-                    className={item.checksum === "none" ? "text-ui-accent" : undefined}
+                    className={item.checksum === "none" ? "text-ui-accent-text" : undefined}
                   >
                     {item.checksum === "pinned"
                       ? T.checksumPinned
@@ -358,7 +358,7 @@ export function ToolsSection() {
         </table>
       )}
       {data.list?.unreadable.map((b) => (
-        <span key={b.name} className="text-ui-sm text-ui-accent">
+        <span key={b.name} className="text-ui-sm text-ui-accent-text">
           {b.name}: {T.problem(b.problem)}
         </span>
       ))}
@@ -420,7 +420,7 @@ export function ToolsSection() {
               <div>
                 <span className="font-semibold">{p.name}</span> {p.version}
                 {p.bundled && <span className={`${NOTE} ml-1`}>{T.bundled}</span>}
-                {p.deprecated && <span className="ml-1 text-ui-accent">{T.deprecated}</span>}
+                {p.deprecated && <span className="ml-1 text-ui-accent-text">{T.deprecated}</span>}
               </div>
               <div className={NOTE}>
                 {[p.licenses.join(" · "), p.languages.join(", "), p.categories.join(", ")]
@@ -429,7 +429,7 @@ export function ToolsSection() {
               </div>
               <div className="whitespace-pre-wrap">{p.description}</div>
               {p.unsupported && (
-                <div className="text-ui-accent">{T.unsupported(p.unsupported.reason)}</div>
+                <div className="text-ui-accent-text">{T.unsupported(p.unsupported.reason)}</div>
               )}
             </div>
             {installed.has(p.name) ? (

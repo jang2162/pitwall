@@ -54,6 +54,7 @@ import {
 import type { GitConfirm } from "../../git/dialogs/git-dialogs";
 import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { isComposingKey } from "../../ui/ime";
 import { ConnectionMark } from "../safety/connection-mark";
 import { EXPLORER_ACTIONS, EXPLORER_CONTEXT, EXTERNAL_ACTIONS } from "./explorer-actions";
@@ -103,12 +104,12 @@ const BADGE_TONE: Record<ConnectionBadge, string> = {
   idle: "text-ui-muted-foreground",
   connecting: "text-ui-muted-foreground",
   connected: "text-ui-foreground",
-  lost: "text-ui-accent",
-  configChanged: "text-ui-accent",
-  secretRequired: "text-ui-accent",
-  approvalRequired: "text-ui-accent",
+  lost: "text-ui-accent-text",
+  configChanged: "text-ui-accent-text",
+  secretRequired: "text-ui-accent-text",
+  approvalRequired: "text-ui-accent-text",
   untrusted: "text-ui-muted-foreground",
-  invalid: "text-ui-accent",
+  invalid: "text-ui-accent-text",
 };
 
 const rowDomId = (index: number) => `db-explorer-row-${index}`;
@@ -336,9 +337,9 @@ function RowView({
           role={row.kind === "error" ? "alert" : undefined}
           className={`truncate text-ui-sm ${
             row.kind === "more"
-              ? "text-ui-accent underline-offset-2 hover:underline"
+              ? "text-ui-accent-text underline-offset-2 hover:underline"
               : row.kind === "error"
-                ? "text-ui-accent"
+                ? "text-ui-accent-text"
                 : "text-ui-muted-foreground italic"
           }`}
         >
@@ -857,7 +858,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         </Button>
       </div>
       {finding && (
-        <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-0.5">
+        <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-0.5 has-[>input:focus]:border-ui-accent">
           <input
             aria-label={T.toolbar.find}
             placeholder={T.toolbar.findPlaceholder}
@@ -901,7 +902,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
       {list?.problem && (
         <p
           role="alert"
-          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent"
+          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent-text"
         >
           {T.configProblem(list.problem)}
         </p>
@@ -910,30 +911,32 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <p
           data-testid="db-explorer-state-problem"
           role="alert"
-          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent"
+          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent-text"
         >
           {T.stateProblem(list.stateProblem)}
         </p>
       )}
       <ContextMenu.Root>
-        <ContextMenu.Trigger asChild>
-          <div
-            ref={scrollRef}
-            role="tree"
-            aria-label={T.label}
-            aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
-            tabIndex={0}
-            data-keymap-context={EXPLORER_CONTEXT}
-            data-dragging={dragging ? "" : undefined}
-            onKeyDown={onTreeKey}
-            onContextMenu={(e) => {
-              if (e.target === scrollRef.current) setMenuRow(undefined);
-            }}
-            className="min-h-0 flex-1 overflow-auto text-ui-base outline-none data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing"
-          >
-            {body}
-          </div>
-        </ContextMenu.Trigger>
+        <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+          <ContextMenu.Trigger asChild>
+            <div
+              ref={scrollRef}
+              role="tree"
+              aria-label={T.label}
+              aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
+              tabIndex={0}
+              data-keymap-context={EXPLORER_CONTEXT}
+              data-dragging={dragging ? "" : undefined}
+              onKeyDown={onTreeKey}
+              onContextMenu={(e) => {
+                if (e.target === scrollRef.current) setMenuRow(undefined);
+              }}
+              className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
+            >
+              {body}
+            </div>
+          </ContextMenu.Trigger>
+        </div>
         {menu && (
           <ContextMenu.Portal>
             <ContextMenu.Content

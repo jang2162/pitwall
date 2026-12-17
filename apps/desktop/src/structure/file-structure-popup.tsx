@@ -173,7 +173,7 @@ function FileStructurePopup({
               value={query}
               onValueChange={filter}
               placeholder={T.popupPlaceholder}
-              className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground"
+              className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
             />
             <Command.List
               onPointerMoveCapture={() => (byUser.current = true)}

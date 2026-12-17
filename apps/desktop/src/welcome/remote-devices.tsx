@@ -91,7 +91,7 @@ export function RemoteDevices({
     >
       {devices.isError && <div role="alert">{T.unreadable}</div>}
       {devices.data?.listen?.wide && (
-        <div role="alert" data-testid="relay-listen-wide" className="text-ui-accent">
+        <div role="alert" data-testid="relay-listen-wide" className="text-ui-accent-text">
           {T.wide}
         </div>
       )}
@@ -109,7 +109,7 @@ export function RemoteDevices({
             <li key={device.device} data-device={device.device} className="flex flex-col">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold">{device.name || T.unnamed}</span>
-                {device.you && <span className="text-ui-accent">{T.you}</span>}
+                {device.you && <span className="text-ui-accent-text">{T.you}</span>}
                 <span className="rounded-sm border border-ui-border px-1 text-ui-xs">
                   {T.role[device.role]}
                 </span>
@@ -141,7 +141,7 @@ export function RemoteDevices({
                   aria-label={T.confirmTitle}
                   className="flex flex-wrap items-center gap-2 pl-2"
                 >
-                  <span className={last && device.you ? "text-ui-accent" : ""}>
+                  <span className={last && device.you ? "text-ui-accent-text" : ""}>
                     {last && device.you
                       ? T.confirmLastOwner
                       : device.you

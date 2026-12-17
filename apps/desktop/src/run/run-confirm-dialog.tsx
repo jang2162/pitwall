@@ -141,7 +141,7 @@ export function RunConfirmDialog({
             <p
               role="alert"
               data-testid="run-confirm-secret"
-              className="flex items-start gap-2 text-ui-sm text-ui-accent"
+              className="flex items-start gap-2 text-ui-sm text-ui-accent-text"
             >
               <TriangleAlert size={14} aria-hidden className="mt-0.5 flex-none" />
               {T.secretWarning}

@@ -42,6 +42,7 @@ import type { LspEditorFeature } from "./features";
 import type { LspDocument, LspServices } from "./lsp-sessions";
 import { closePopup, currentPopup, openPopup, type PopupSpec } from "./popup";
 import { LOCAL_MACHINE } from "../checkout/checkout";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 
 /** 호버가 팝업을 띄우기까지(10-ui §5.1). */
 export const HOVER_DELAY_MS = 500;
@@ -434,7 +435,7 @@ export function showLocations(
           return;
         }
         const list = document.createElement("ul");
-        list.className = "pw-lsp-locations-list";
+        list.className = `pw-lsp-locations-list ${FOCUS_FRAME_CHILD}`;
         list.setAttribute("role", "listbox");
         list.setAttribute("aria-label", title ?? "");
         list.tabIndex = 0;
@@ -488,7 +489,11 @@ export function showLocations(
           e.stopPropagation();
           mark();
         });
-        parent.append(list);
+        // 목록은 스크롤하므로 포커스 링은 스크롤하지 않는 감싸개가 그린다(ui/focus-ring.ts).
+        const frame = document.createElement("div");
+        frame.className = FOCUS_FRAME;
+        frame.append(list);
+        parent.append(frame);
         if (kind === "usages" && host?.pinUsages) {
           const hint = document.createElement("div");
           hint.className = "pw-lsp-locations-hint";
@@ -764,7 +769,7 @@ const theme = EditorView.baseTheme({
     whiteSpace: "nowrap",
     cursor: "default",
   },
-  ".pw-lsp-location[aria-selected=true]": { backgroundColor: "var(--pw-ui-active)" },
+  ".pw-lsp-location[aria-selected=true]": { backgroundColor: "var(--pw-ui-activeBackground)" },
   ".pw-lsp-location-place": { flex: "none" },
   ".pw-lsp-location-text": {
     flex: "1 1 auto",

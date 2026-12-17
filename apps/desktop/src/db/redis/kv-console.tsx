@@ -155,7 +155,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
                 role="alert"
                 data-testid="redis-console-refusal"
                 data-reason={entry.outcome.reason}
-                className="text-ui-accent"
+                className="text-ui-accent-text"
               >
                 {entry.outcome.text}
               </p>
@@ -164,7 +164,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
               <p className="text-ui-muted-foreground">{entry.outcome.text}</p>
             )}
             {entry.outcome?.kind === "error" && (
-              <p role="alert" data-testid="redis-console-error" className="text-ui-accent">
+              <p role="alert" data-testid="redis-console-error" className="text-ui-accent-text">
                 {entry.outcome.text}
               </p>
             )}
@@ -172,7 +172,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
         ))}
         <div ref={end} />
       </div>
-      <div className="flex items-center gap-2 border-t border-ui-border px-2 py-1">
+      <div className="flex items-center gap-2 border-t border-ui-border px-2 py-1 has-[>input:focus]:border-ui-accent">
         <span aria-hidden className="font-mono text-ui-muted-foreground">
           &gt;
         </span>

@@ -55,7 +55,7 @@ function ExternalLink({
   return (
     <a
       href={url}
-      className="text-ui-accent underline"
+      className="text-ui-accent-text underline"
       onClick={(e) => {
         e.preventDefault();
         open(url);
@@ -180,7 +180,7 @@ export function ToolConfirmDialog({
             <dd
               data-testid="tool-confirm-integrity"
               data-checksum={request.checksum}
-              className={request.checksum === "none" ? "text-ui-accent" : undefined}
+              className={request.checksum === "none" ? "text-ui-accent-text" : undefined}
             >
               {request.checksum === "pinned"
                 ? T.integrityPinned

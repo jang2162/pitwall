@@ -186,6 +186,10 @@ export const TOKENS = [
   "ui.activeBackground",
   "ui.accent",
   "ui.accentForeground",
+  // 글자로 쓰는 accent(링크 · 켠 토글 · 경고 · 강조 글 — `text-ui-accent-text`). ui.accent 는 포커스 링 · 강조 막대 · 테두리라 글자
+  // 대비(4.5:1)에 못 미쳐도 되지만 글자는 아니다 — 패널 · 창 배경 · 툴바 · 마우스 올린 · 고른 행 · 에디터 · 팝업 위에서 본문 대비를
+  // 지킨다(tokens.test.ts, 19-v1-plan V1-45).
+  "ui.accentText",
   // 되돌릴 수 없는 행동의 단추(ui/button.tsx 의 `danger`)의 글자 · 테두리. 다이얼로그 · 패널 · 마우스 올린 · 고른 행 · 에디터 배경
   // 위에서 본문 대비(4.5:1)를 지킨다(tokens.test.ts).
   "ui.danger",

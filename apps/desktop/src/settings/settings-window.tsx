@@ -33,7 +33,7 @@ import { useSettingsStrings } from "./strings";
 import { SyncSection } from "./sync-section";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent";
+const ALERT = "text-ui-sm text-ui-accent-text";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 /**
@@ -369,7 +369,7 @@ function LanguageSelect() {
         </select>
       </label>
       {error && (
-        <span role="alert" className="text-ui-sm text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent-text">
           {error}
         </span>
       )}

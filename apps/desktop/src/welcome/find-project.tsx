@@ -43,7 +43,7 @@ export function FindProjectPopup({
     >
       {candidates.isPending && <Command.Loading className="px-3 py-1">{T.loading}</Command.Loading>}
       {candidates.error && (
-        <div role="alert" className="px-3 py-1 text-ui-accent">
+        <div role="alert" className="px-3 py-1 text-ui-accent-text">
           {S.errors.action(S.errors.candidates, errorText(candidates.error))}
         </div>
       )}

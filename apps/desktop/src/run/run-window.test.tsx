@@ -12,6 +12,7 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
 import { createThemeStore } from "../theme/theme-store";
+import { expectRovingToolbar } from "../test-support/toolbar";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { runInfo } from "./fake-run-host";
@@ -225,6 +226,17 @@ it("shows a reloaded window the output its runs printed before", async () => {
   expect(tabEls()[0]!.querySelector("[data-testid=run-tab-exit]")?.textContent).toBe("끝 0");
   const term = windowRuns().console("r1")!.term;
   expect(term.buffer.active.getLine(0)!.translateToString(true)).toBe("VITE ready in 300 ms");
+});
+
+it("moves through the run toolbar with ↑ / ↓ after one Tab (19-v1-plan V1-45)", async () => {
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(host.runSubscriptions.length).toBeGreaterThan(0));
+  await act(async () => event("run.started", runInfo({ runId: "a1", name: "test" })));
+  await settle();
+  expectRovingToolbar(
+    document.querySelector<HTMLElement>('[role="toolbar"][aria-orientation="vertical"]')!,
+  );
 });
 
 it("opens a tab for a run an agent started and counts it in the status bar", async () => {

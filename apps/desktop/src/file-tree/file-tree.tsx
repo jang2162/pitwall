@@ -68,6 +68,7 @@ import { useFindStrings } from "../search/strings";
 import { useHost } from "../rpc/host";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { Button } from "../ui/button";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
 import { isComposingKey } from "../ui/ime";
 import { useFileDialogs } from "./file-dialogs";
 import { type FileOps, fileOps, fileOpsActions } from "./file-ops";
@@ -241,7 +242,7 @@ function TreeRowView({
       <GitStatusMark decoration={git} strings={gitStrings} className="ml-auto pl-1" />
       {row.loading && <span className="truncate text-ui-sm">{strings.loading}</span>}
       {row.error && (
-        <span role="alert" className="truncate text-ui-sm text-ui-accent">
+        <span role="alert" className="truncate text-ui-sm text-ui-accent-text">
           {strings.failed(row.error)}
         </span>
       )}
@@ -512,7 +513,7 @@ export function FileTree({
     <ContextMenu.Root>
       <div className={`relative flex min-h-0 flex-1 flex-col ${className}`}>
         {query !== undefined && (
-          <div className="absolute top-0 right-2 left-2 z-10 flex items-center gap-1 rounded-sm border border-ui-border bg-ui-panel px-1 shadow">
+          <div className="absolute top-0 right-2 left-2 z-10 flex items-center gap-1 rounded-sm border border-ui-border bg-ui-panel px-1 shadow has-[>input:focus]:border-ui-accent">
             <input
               ref={searchRef}
               aria-label={strings.search}
@@ -521,7 +522,7 @@ export function FileTree({
               onKeyDown={onSearchKey}
               onBlur={() => closeSearch(false)}
               className={`min-w-0 flex-1 bg-transparent text-ui-sm outline-none ${
-                query && matches.length === 0 ? "text-ui-accent" : ""
+                query && matches.length === 0 ? "text-ui-accent-text" : ""
               }`}
             />
             {query && matches.length === 0 && (
@@ -529,63 +530,65 @@ export function FileTree({
             )}
           </div>
         )}
-        <ContextMenu.Trigger asChild>
-          <div
-            ref={scrollRef}
-            role="tree"
-            aria-label={strings.label}
-            aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
-            tabIndex={0}
-            data-keymap-context="fileTree"
-            onKeyDown={onTreeKey}
-            onContextMenu={(e) => {
-              // 빈 자리를 누르면 루트가 대상이다.
-              if (e.target === scrollRef.current || e.target === e.currentTarget.firstChild)
-                setMenuRow(rows[0]);
-            }}
-            data-dragging={drag ? (drag.copy ? "copy" : "move") : undefined}
-            className="min-h-0 flex-1 overflow-auto text-ui-base outline-none data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing"
-          >
-            {root === undefined ? (
-              <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>
-            ) : (
-              <div
-                role="presentation"
-                className="relative w-full"
-                style={{ height: virtualizer.getTotalSize() }}
-              >
-                {virtualizer.getVirtualItems().map((item) => {
-                  const row = rows[item.index];
-                  if (!row) return null;
-                  return (
-                    <TreeRowView
-                      key={item.key}
-                      row={row}
-                      index={item.index}
-                      selected={item.index === selectedIndex}
-                      query={query}
-                      strings={strings}
-                      gitStrings={gitStrings}
-                      start={item.start}
-                      dropTarget={drag !== undefined && row.entry.path === drag.dir}
-                      onPointerDown={startDrag}
-                      onClick={(r) => {
-                        model.select(r.entry.path);
-                        if (!r.entry.dir && !r.entry.outside) handlers.open(r.entry.path, true);
-                      }}
-                      onDoubleClick={(r) => activate(r, false)}
-                      onToggle={(r) => void model.toggle(r.entry.path)}
-                      onContextMenu={(r) => {
-                        model.select(r.entry.path);
-                        setMenuRow(r);
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </ContextMenu.Trigger>
+        <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+          <ContextMenu.Trigger asChild>
+            <div
+              ref={scrollRef}
+              role="tree"
+              aria-label={strings.label}
+              aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
+              tabIndex={0}
+              data-keymap-context="fileTree"
+              onKeyDown={onTreeKey}
+              onContextMenu={(e) => {
+                // 빈 자리를 누르면 루트가 대상이다.
+                if (e.target === scrollRef.current || e.target === e.currentTarget.firstChild)
+                  setMenuRow(rows[0]);
+              }}
+              data-dragging={drag ? (drag.copy ? "copy" : "move") : undefined}
+              className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
+            >
+              {root === undefined ? (
+                <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>
+              ) : (
+                <div
+                  role="presentation"
+                  className="relative w-full"
+                  style={{ height: virtualizer.getTotalSize() }}
+                >
+                  {virtualizer.getVirtualItems().map((item) => {
+                    const row = rows[item.index];
+                    if (!row) return null;
+                    return (
+                      <TreeRowView
+                        key={item.key}
+                        row={row}
+                        index={item.index}
+                        selected={item.index === selectedIndex}
+                        query={query}
+                        strings={strings}
+                        gitStrings={gitStrings}
+                        start={item.start}
+                        dropTarget={drag !== undefined && row.entry.path === drag.dir}
+                        onPointerDown={startDrag}
+                        onClick={(r) => {
+                          model.select(r.entry.path);
+                          if (!r.entry.dir && !r.entry.outside) handlers.open(r.entry.path, true);
+                        }}
+                        onDoubleClick={(r) => activate(r, false)}
+                        onToggle={(r) => void model.toggle(r.entry.path)}
+                        onContextMenu={(r) => {
+                          model.select(r.entry.path);
+                          setMenuRow(r);
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </ContextMenu.Trigger>
+        </div>
       </div>
       <ContextMenu.Portal>
         <ContextMenu.Content
@@ -943,7 +946,7 @@ export function FileTreeToolWindow({ api }: IDockviewPanelProps) {
       data-tool-window={api.id}
       data-machine={machine}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       <TreeToolbar model={model} />
       <FileTree model={model} handlers={handlers} platform={platform} focusRequest={focusRequest} />

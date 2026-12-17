@@ -103,7 +103,7 @@ export function LostList({
 }) {
   if (lost.fingerprint === null)
     return (
-      <p role="alert" data-testid="git-lost-unverifiable" className="text-ui-accent">
+      <p role="alert" data-testid="git-lost-unverifiable" className="text-ui-accent-text">
         {T.lost.unverifiable}
       </p>
     );
@@ -150,7 +150,11 @@ export function ConfirmDialog({
         >
           <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             {question.danger && (
-              <TriangleAlert size={16} aria-label={T.common.danger} className="text-ui-accent" />
+              <TriangleAlert
+                size={16}
+                aria-label={T.common.danger}
+                className="text-ui-accent-text"
+              />
             )}
             {question.title}
           </Dialog.Title>
@@ -159,7 +163,7 @@ export function ConfirmDialog({
             {question.body ?? question.title}
           </Dialog.Description>
           {question.warning && (
-            <p role="alert" className="whitespace-pre-line text-ui-accent">
+            <p role="alert" className="whitespace-pre-line text-ui-accent-text">
               {question.warning}
             </p>
           )}
@@ -254,7 +258,7 @@ function BranchNameDialog({
             className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
           />
           {touched && problem && (
-            <p role="alert" className="text-ui-sm text-ui-accent">
+            <p role="alert" className="text-ui-sm text-ui-accent-text">
               {problem}
             </p>
           )}

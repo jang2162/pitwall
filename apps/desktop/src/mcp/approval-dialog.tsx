@@ -199,7 +199,7 @@ function AgentLine({
         {agentLine(text, max)}
       </span>
       {hidden && (
-        <span data-testid={`${testId}-invisible`} className="text-ui-sm text-ui-accent">
+        <span data-testid={`${testId}-invisible`} className="text-ui-sm text-ui-accent-text">
           {T.invisible}
         </span>
       )}
@@ -302,12 +302,12 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
         </p>
       )}
       {change.keepsOnFailure && change.transaction && change.transaction !== "all" && (
-        <p role="alert" data-testid="mcp-approval-keeps-on-failure" className="text-ui-accent">
+        <p role="alert" data-testid="mcp-approval-keeps-on-failure" className="text-ui-accent-text">
           {T.sql.keepsOnFailure[change.transaction]}
         </p>
       )}
       {change.irreversible && (
-        <p role="alert" data-testid="mcp-approval-irreversible" className="text-ui-accent">
+        <p role="alert" data-testid="mcp-approval-irreversible" className="text-ui-accent-text">
           {T.sql.irreversible}
         </p>
       )}
@@ -326,7 +326,7 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
               </span>
               <span
                 data-testid="mcp-approval-statement-grade"
-                className={`font-semibold ${statement.grade === "destructive" ? "text-ui-accent" : ""}`}
+                className={`font-semibold ${statement.grade === "destructive" ? "text-ui-accent-text" : ""}`}
               >
                 {grade[statement.grade]}
               </span>
@@ -481,12 +481,16 @@ export function ApprovalDialog({
         >
           <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             {dangerous && (
-              <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent" />
+              <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent-text" />
             )}
             {T.title}
           </Dialog.Title>
           {request.notThisProject && (
-            <p role="alert" data-testid="mcp-approval-not-this-project" className="text-ui-accent">
+            <p
+              role="alert"
+              data-testid="mcp-approval-not-this-project"
+              className="text-ui-accent-text"
+            >
               {T.notThisProject}
             </p>
           )}
@@ -541,7 +545,7 @@ export function ApprovalDialog({
                 <dt className="text-ui-sm text-ui-muted-foreground">{T.tierLabel}</dt>
                 <dd
                   data-testid="mcp-approval-tier"
-                  className={`font-semibold ${dangerous ? "text-ui-accent" : ""}`}
+                  className={`font-semibold ${dangerous ? "text-ui-accent-text" : ""}`}
                 >
                   {T.tier[request.tier]}
                 </dd>

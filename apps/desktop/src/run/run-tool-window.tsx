@@ -24,6 +24,8 @@ import { RunTabPorts } from "./run-ports";
 import { isLive, type RunConsole, type RunTab, type RunTabs, windowRuns } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { rovingToolbarRef } from "../ui/toolbar-keys";
 
 type RunToolWindowProps = IDockviewPanelProps & { tabs?: RunTabs };
 
@@ -38,7 +40,7 @@ export function RunToolWindow(props: RunToolWindowProps) {
     <div
       data-tool-window={props.api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-sm"
+      className={`flex h-full flex-col bg-ui-panel text-ui-sm ${FOCUS_RING_INSET}`}
     >
       {shown && <RunPanel {...props} />}
     </div>
@@ -120,6 +122,8 @@ function RunPanel({ api, tabs = windowRuns() }: RunToolWindowProps) {
       </div>
       <div className="flex min-h-0 flex-1">
         <div
+          // ↑ / ↓ 로 단추 사이를 옮긴다(ui/toolbar-keys.ts).
+          ref={rovingToolbarRef}
           role="toolbar"
           aria-orientation="vertical"
           className="flex w-7 flex-none flex-col items-center gap-0.5 border-r border-ui-border py-1"

@@ -734,7 +734,7 @@ function InlineEditor({
   return (
     <div
       data-testid="db-table-data-inline-editor"
-      className="absolute z-10 flex items-stretch border border-ui-accent bg-ui-background shadow"
+      className="absolute z-10 flex items-stretch border border-ui-border bg-ui-background shadow has-[>input:focus]:border-ui-accent"
       style={style}
     >
       <input

@@ -22,6 +22,7 @@ import {
 
 import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { type ProjectStrings, useProjectStrings } from "../layout/strings";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { isComposingKey } from "../ui/ime";
 import { baseName } from "./editor-tabs";
 import type { EditorWorkspace } from "./editor-workspace";
@@ -154,7 +155,7 @@ function RecentLocations({
         role="listbox"
         aria-label={T.recentLocations}
         data-testid="recent-locations"
-        className="w-[560px] max-w-[90vw] rounded-md outline-none border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
+        className={`w-[560px] max-w-[90vw] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg ${FOCUS_RING_INSET}`}
       >
         <div className="px-3 pb-1 text-ui-sm text-ui-muted-foreground">{T.recentLocations}</div>
         {entries.length === 0 && (

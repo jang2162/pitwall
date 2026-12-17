@@ -170,7 +170,9 @@ function StringValue({ value, name, json }: { value: DbValue; name: string; json
             data-view={v}
             aria-pressed={view === v}
             onClick={() => setView(v)}
-            className={view === v ? "font-semibold text-ui-accent" : "text-ui-muted-foreground"}
+            className={
+              view === v ? "font-semibold text-ui-accent-text" : "text-ui-muted-foreground"
+            }
           >
             {T.view[v]}
           </button>
@@ -269,7 +271,7 @@ export function ValueView({
         <p className="p-3 text-ui-muted-foreground">{T.viewer.loading}</p>
       )}
       {load.kind === "failed" && (
-        <p role="alert" className="p-3 text-ui-accent">
+        <p role="alert" className="p-3 text-ui-accent-text">
           {T.viewer.failed(load.message)}
         </p>
       )}

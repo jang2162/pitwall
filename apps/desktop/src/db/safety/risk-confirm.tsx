@@ -202,7 +202,10 @@ function StatementList({
                   {T.grade[statement.grade]}
                 </span>
                 {unparsed && (
-                  <span data-testid="db-confirm-unparsed" className="font-semibold text-ui-accent">
+                  <span
+                    data-testid="db-confirm-unparsed"
+                    className="font-semibold text-ui-accent-text"
+                  >
                     {T.confirm.unparsed}
                   </span>
                 )}
@@ -245,7 +248,7 @@ function KvArg({ arg, T }: { arg: KvKey; T: DbSafetyStrings }) {
       >
         {JSON.stringify(text)}
         {text !== cut && (
-          <span className="ml-1 text-ui-sm text-ui-accent">{T.confirm.kv.invisible}</span>
+          <span className="ml-1 text-ui-sm text-ui-accent-text">{T.confirm.kv.invisible}</span>
         )}
       </span>
     );
@@ -335,7 +338,9 @@ export function RiskConfirmDialog({
             data-title={titleKind}
             className="flex items-center gap-2 text-ui-lg font-semibold"
           >
-            {risky && <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent" />}
+            {risky && (
+              <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent-text" />
+            )}
             {titleKind === "unread" ? T.confirm.titleUnread : T.confirm.title[titleKind]}
           </Dialog.Title>
           <TargetMachineLine />
@@ -361,12 +366,12 @@ export function RiskConfirmDialog({
             </div>
           </Dialog.Description>
           {request.rejected !== null && (
-            <p role="alert" data-testid="db-confirm-rejected" className="text-ui-accent">
+            <p role="alert" data-testid="db-confirm-rejected" className="text-ui-accent-text">
               {rejectedText(request.rejected, T.confirm.rejected)}
             </p>
           )}
           {kv?.note !== undefined && (
-            <p role="alert" data-testid="db-confirm-note" className="text-ui-accent">
+            <p role="alert" data-testid="db-confirm-note" className="text-ui-accent-text">
               {kv.note}
             </p>
           )}
@@ -376,7 +381,7 @@ export function RiskConfirmDialog({
               role="alert"
               data-testid="db-confirm-effect"
               data-effect={effect}
-              className="text-ui-accent"
+              className="text-ui-accent-text"
             >
               {T.effect[effect]}
             </p>

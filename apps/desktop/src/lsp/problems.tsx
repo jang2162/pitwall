@@ -27,6 +27,7 @@ import { type ProjectStrings, useProjectStrings } from "../layout/strings";
 import { useActiveWorktree } from "../open-with/active-worktree";
 import { useHost } from "../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
 import {
   callSafely,
   DIAGNOSTICS_TOPIC,
@@ -363,7 +364,7 @@ export function ProblemsToolWindow({ api, containerApi }: IDockviewPanelProps) {
       <div
         data-tool-window={api.id}
         tabIndex={-1}
-        className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+        className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
       >
         <p className="p-2 text-ui-sm text-ui-muted-foreground">{T.empty}</p>
       </div>
@@ -490,7 +491,7 @@ function ProblemsView({
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-ui-sm">
         <div role="tablist" aria-label={T.title} className="flex flex-none items-center gap-1">
@@ -543,40 +544,42 @@ function ProblemsView({
           {data.loading ? T.loading : scope === "file" && active === undefined ? T.noFile : T.empty}
         </p>
       ) : (
-        <div
-          ref={scrollRef}
-          role="tree"
-          aria-label={T.title}
-          aria-activedescendant={selected >= 0 ? `problem-${selected}` : undefined}
-          tabIndex={0}
-          data-keymap-context="problems"
-          onKeyDown={onKeyDown}
-          className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
-        >
+        <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
           <div
-            role="presentation"
-            className="relative w-full"
-            style={{ height: virtualizer.getTotalSize() }}
+            ref={scrollRef}
+            role="tree"
+            aria-label={T.title}
+            aria-activedescendant={selected >= 0 ? `problem-${selected}` : undefined}
+            tabIndex={0}
+            data-keymap-context="problems"
+            onKeyDown={onKeyDown}
+            className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
           >
-            {virtualizer.getVirtualItems().map((item) => {
-              const row = rows[item.index];
-              if (!row) return null;
-              return (
-                <ProblemRowView
-                  key={item.key}
-                  row={row}
-                  index={item.index}
-                  start={item.start}
-                  selected={item.index === selected}
-                  strings={T}
-                  onSelect={() => {
-                    setSelectedKey(rowKey(row));
-                    if (row.kind === "file") toggle(row.path);
-                  }}
-                  onActivate={() => row.kind === "diagnostic" && activate(row)}
-                />
-              );
-            })}
+            <div
+              role="presentation"
+              className="relative w-full"
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {virtualizer.getVirtualItems().map((item) => {
+                const row = rows[item.index];
+                if (!row) return null;
+                return (
+                  <ProblemRowView
+                    key={item.key}
+                    row={row}
+                    index={item.index}
+                    start={item.start}
+                    selected={item.index === selected}
+                    strings={T}
+                    onSelect={() => {
+                      setSelectedKey(rowKey(row));
+                      if (row.kind === "file") toggle(row.path);
+                    }}
+                    onActivate={() => row.kind === "diagnostic" && activate(row)}
+                  />
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

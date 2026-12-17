@@ -190,7 +190,7 @@ function Relays({
       {data.old.map((old) => (
         <div key={old.file} data-old-relay={old.file} className="flex flex-wrap items-center gap-2">
           <span>{T.old.left(old.version ?? old.file, old.runs, old.terminals)}</span>
-          {old.links > 0 && <span className="text-ui-accent">{T.old.links(old.links)}</span>}
+          {old.links > 0 && <span className="text-ui-accent-text">{T.old.links(old.links)}</span>}
           <Button disabled={busy} onClick={() => stop(old)}>
             {old.links > 0 ? T.old.stopLinks(old.links) : T.old.stop}
           </Button>
@@ -315,7 +315,7 @@ function Stages({
           data-mark={marks[stage]}
           className={
             marks[stage] === "failed"
-              ? "text-ui-accent"
+              ? "text-ui-accent-text"
               : marks[stage] === "done" || marks[stage] === "active"
                 ? ""
                 : "text-ui-muted-foreground"
@@ -357,7 +357,7 @@ function ConnectionLog({ name, T }: { name: string; T: WelcomeStrings["remote"] 
       {lines.length === 0
         ? T.logEmpty
         : lines.map((line, i) => (
-            <div key={i} className={line.level === "info" ? "" : "text-ui-accent"}>
+            <div key={i} className={line.level === "info" ? "" : "text-ui-accent-text"}>
               {`${time.format(line.at)} ${line.text}`}
             </div>
           ))}
@@ -497,7 +497,7 @@ function HostRow({
           data-testid="remote-disconnect-ask"
           className="flex flex-wrap items-center gap-2 text-ui-sm"
         >
-          <span className="text-ui-accent">
+          <span className="text-ui-accent-text">
             {ask === "unknown"
               ? T.disconnectAsk.unknown
               : T.disconnectAsk.users(

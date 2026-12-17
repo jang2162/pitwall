@@ -204,7 +204,7 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
     source!.client.call("git.containedIn", { ...base!, rev }),
   );
   if (show?.kind === "error")
-    return <p className="p-2 text-ui-sm text-ui-accent">{strings.failed(show.message)}</p>;
+    return <p className="p-2 text-ui-sm text-ui-accent-text">{strings.failed(show.message)}</p>;
   const commit = show?.kind === "done" ? show.value : undefined;
   return (
     <div data-testid="git-log-detail" className="flex flex-col gap-2 p-2 text-ui-sm">
@@ -220,7 +220,7 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
             />
           </>
         ) : diff?.kind === "error" ? (
-          <p className="text-ui-accent">{strings.failed(diff.message)}</p>
+          <p className="text-ui-accent-text">{strings.failed(diff.message)}</p>
         ) : (
           <p className="text-ui-muted-foreground">{strings.filesLoading}</p>
         )}
@@ -249,7 +249,7 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
                     <button
                       key={p}
                       type="button"
-                      className="font-mono text-ui-accent hover:underline"
+                      className="font-mono text-ui-accent-text hover:underline"
                       onClick={() => props.onSelectCommit(p)}
                     >
                       {short(p)}
@@ -309,7 +309,7 @@ function CompareDetail(props: CommitDetailProps & { a: string; b: string }) {
           <FileTree files={diff.value} rev={b} strings={strings} onOpenFile={props.onOpenFile} />
         </>
       ) : diff?.kind === "error" ? (
-        <p className="text-ui-accent">{strings.failed(diff.message)}</p>
+        <p className="text-ui-accent-text">{strings.failed(diff.message)}</p>
       ) : (
         <p className="text-ui-muted-foreground">{strings.filesLoading}</p>
       )}

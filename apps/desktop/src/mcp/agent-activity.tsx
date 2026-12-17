@@ -55,6 +55,7 @@ import {
 import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
 import { type AuditLog, createAuditLog } from "./audit-log";
 import { useMcpProjectId } from "./mcp-status";
 import { PendingApprovals } from "./pending-approvals";
@@ -264,7 +265,7 @@ export function AgentActivityToolWindow({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       {/* 프로젝트가 없으면(도킹 영역만의 시험 · 프로젝트 없는 창) Host 도 찾지 않는다. */}
       {projectId !== undefined && <AgentActivity api={api} projectId={projectId} />}
@@ -604,77 +605,83 @@ function CallLog({
         </select>
       </div>
       {error !== undefined && (
-        <p role="alert" data-testid="mcp-log-error" className="px-2 py-1 text-ui-sm text-ui-accent">
+        <p
+          role="alert"
+          data-testid="mcp-log-error"
+          className="px-2 py-1 text-ui-sm text-ui-accent-text"
+        >
           {T.loadFailed(error)}
         </p>
       )}
-      <div
-        ref={scrollRef}
-        role="table"
-        aria-labelledby={titleId}
-        // 다 읽기 전에는 전체 줄 수를 모른다 — ARIA 의 「모름」 은 -1 이다. 받은 줄 수는 `data-loaded-rows` 에 둔다.
-        aria-rowcount={end ? shown.length + 1 : -1}
-        data-loaded-rows={shown.length}
-        tabIndex={0}
-        data-testid="mcp-log-rows"
-        onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
-      >
-        <div role="rowgroup" className="sticky top-0 z-10 min-w-[640px] bg-ui-panel">
-          <div
-            role="row"
-            aria-rowindex={1}
-            className={`${COLUMNS} border-b border-ui-border px-2 text-ui-sm text-ui-muted-foreground`}
-          >
-            {(["time", "client", "tool", "args", "outcome", "duration", "approval"] as const).map(
-              (c) => (
-                <span key={c} role="columnheader" className="truncate">
-                  {T.column[c]}
-                </span>
-              ),
-            )}
-          </div>
-        </div>
-        {shown.length === 0 ? (
-          // 표 아래의 글도 행 · 셀로 둔다 — 표에 행이 아닌 자식이 있으면 보조 기술이 표를 잘못 읽는다.
-          <div role="rowgroup">
-            <div role="row">
-              <p
-                role="cell"
-                data-testid="mcp-log-empty"
-                className="px-2 py-1 text-ui-muted-foreground"
-              >
-                {loading || (!end && clientFilter !== null)
-                  ? T.loading
-                  : clientFilter !== null || filter.outcome !== null || filter.tool !== null
-                    ? T.emptyFiltered
-                    : T.empty}
-              </p>
+      <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+        <div
+          ref={scrollRef}
+          role="table"
+          aria-labelledby={titleId}
+          // 다 읽기 전에는 전체 줄 수를 모른다 — ARIA 의 「모름」 은 -1 이다. 받은 줄 수는 `data-loaded-rows` 에 둔다.
+          aria-rowcount={end ? shown.length + 1 : -1}
+          data-loaded-rows={shown.length}
+          tabIndex={0}
+          data-testid="mcp-log-rows"
+          onScroll={onScroll}
+          className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
+        >
+          <div role="rowgroup" className="sticky top-0 z-10 min-w-[640px] bg-ui-panel">
+            <div
+              role="row"
+              aria-rowindex={1}
+              className={`${COLUMNS} border-b border-ui-border px-2 text-ui-sm text-ui-muted-foreground`}
+            >
+              {(["time", "client", "tool", "args", "outcome", "duration", "approval"] as const).map(
+                (c) => (
+                  <span key={c} role="columnheader" className="truncate">
+                    {T.column[c]}
+                  </span>
+                ),
+              )}
             </div>
           </div>
-        ) : (
-          <div
-            role="rowgroup"
-            className="relative min-w-[640px]"
-            style={{ height: virtualizer.getTotalSize() }}
-          >
-            {items.map((item) => {
-              const row = shown[item.index];
-              if (!row) return null;
-              return (
-                <CallRow
-                  key={item.key}
-                  row={row}
-                  index={item.index}
-                  start={item.start}
-                  T={T}
-                  locale={locale}
-                  unknownClient={strings.sessions.unknownClient}
-                />
-              );
-            })}
-          </div>
-        )}
+          {shown.length === 0 ? (
+            // 표 아래의 글도 행 · 셀로 둔다 — 표에 행이 아닌 자식이 있으면 보조 기술이 표를 잘못 읽는다.
+            <div role="rowgroup">
+              <div role="row">
+                <p
+                  role="cell"
+                  data-testid="mcp-log-empty"
+                  className="px-2 py-1 text-ui-muted-foreground"
+                >
+                  {loading || (!end && clientFilter !== null)
+                    ? T.loading
+                    : clientFilter !== null || filter.outcome !== null || filter.tool !== null
+                      ? T.emptyFiltered
+                      : T.empty}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div
+              role="rowgroup"
+              className="relative min-w-[640px]"
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {items.map((item) => {
+                const row = shown[item.index];
+                if (!row) return null;
+                return (
+                  <CallRow
+                    key={item.key}
+                    row={row}
+                    index={item.index}
+                    start={item.start}
+                    T={T}
+                    locale={locale}
+                    unknownClient={strings.sessions.unknownClient}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
       {confirming && (
         <ClearConfirm T={T} onAnswer={(ok) => (ok ? void clear() : setConfirming(false))} />

@@ -42,7 +42,7 @@ import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent";
+const ALERT = "text-ui-sm text-ui-accent-text";
 const SELECT = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 type T = McpStrings["settings"];

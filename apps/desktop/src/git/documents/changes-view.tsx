@@ -20,6 +20,7 @@ import { create } from "zustand";
 import { useEditorFont } from "../../editor/editor-font";
 import { type ProjectStrings, useProjectStrings } from "../../layout/strings";
 import { Button } from "../../ui/button";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import {
   type DiffContent,
   type DiffController,
@@ -127,78 +128,80 @@ function FileTree({
     }
   };
   return (
-    <div
-      ref={scroller}
-      role="tree"
-      tabIndex={0}
-      data-git-changes-tree=""
-      onKeyDown={(e) => {
-        if (e.key === "ArrowDown") move(1);
-        else if (e.key === "ArrowUp") move(-1);
-        else return;
-        e.preventDefault();
-      }}
-      className="h-full overflow-auto outline-none"
-    >
-      <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
-        {virtual.getVirtualItems().map((item) => {
-          const row = rows[item.index]!;
-          const style = {
-            position: "absolute" as const,
-            top: 0,
-            left: 0,
-            right: 0,
-            height: ROW,
-            transform: `translateY(${item.start}px)`,
-            paddingLeft: 6 + row.depth * 14,
-          };
-          if (row.dir !== undefined) {
-            const open = !collapsed.has(row.dir);
+    <div className={`h-full ${FOCUS_FRAME}`}>
+      <div
+        ref={scroller}
+        role="tree"
+        tabIndex={0}
+        data-git-changes-tree=""
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") move(1);
+          else if (e.key === "ArrowUp") move(-1);
+          else return;
+          e.preventDefault();
+        }}
+        className={`h-full overflow-auto ${FOCUS_FRAME_CHILD}`}
+      >
+        <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
+          {virtual.getVirtualItems().map((item) => {
+            const row = rows[item.index]!;
+            const style = {
+              position: "absolute" as const,
+              top: 0,
+              left: 0,
+              right: 0,
+              height: ROW,
+              transform: `translateY(${item.start}px)`,
+              paddingLeft: 6 + row.depth * 14,
+            };
+            if (row.dir !== undefined) {
+              const open = !collapsed.has(row.dir);
+              return (
+                <div
+                  key={row.key}
+                  role="treeitem"
+                  aria-expanded={open}
+                  style={style}
+                  onClick={() =>
+                    setCollapsed((s) => {
+                      const next = new Set(s);
+                      if (open) next.add(row.dir!);
+                      else next.delete(row.dir!);
+                      return next;
+                    })
+                  }
+                  className="flex cursor-default items-center gap-1 truncate text-ui-muted-foreground hover:bg-ui-hover"
+                >
+                  {open ? (
+                    <ChevronDown size={12} aria-hidden />
+                  ) : (
+                    <ChevronRight size={12} aria-hidden />
+                  )}
+                  {row.name}
+                </div>
+              );
+            }
+            const file = row.file!;
+            const mark = STATUS_LETTER[file.status];
+            const active = file.path === selected;
             return (
               <div
                 key={row.key}
                 role="treeitem"
-                aria-expanded={open}
+                aria-selected={active}
+                data-git-change-path={file.path}
+                title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
                 style={style}
-                onClick={() =>
-                  setCollapsed((s) => {
-                    const next = new Set(s);
-                    if (open) next.add(row.dir!);
-                    else next.delete(row.dir!);
-                    return next;
-                  })
-                }
-                className="flex cursor-default items-center gap-1 truncate text-ui-muted-foreground hover:bg-ui-hover"
+                onClick={() => onSelect(file.path)}
+                className={`flex cursor-default items-center gap-1.5 truncate pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"} ${file.generated ? "text-ui-muted-foreground" : ""}`}
               >
-                {open ? (
-                  <ChevronDown size={12} aria-hidden />
-                ) : (
-                  <ChevronRight size={12} aria-hidden />
-                )}
-                {row.name}
+                <span className="w-3 flex-none" />
+                <span className={`flex-none font-mono text-ui-xs ${mark.tone}`}>{mark.letter}</span>
+                <span className="truncate">{row.name}</span>
               </div>
             );
-          }
-          const file = row.file!;
-          const mark = STATUS_LETTER[file.status];
-          const active = file.path === selected;
-          return (
-            <div
-              key={row.key}
-              role="treeitem"
-              aria-selected={active}
-              data-git-change-path={file.path}
-              title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-              style={style}
-              onClick={() => onSelect(file.path)}
-              className={`flex cursor-default items-center gap-1.5 truncate pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"} ${file.generated ? "text-ui-muted-foreground" : ""}`}
-            >
-              <span className="w-3 flex-none" />
-              <span className={`flex-none font-mono text-ui-xs ${mark.tone}`}>{mark.letter}</span>
-              <span className="truncate">{row.name}</span>
-            </div>
-          );
-        })}
+          })}
+        </div>
       </div>
     </div>
   );

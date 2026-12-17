@@ -21,6 +21,7 @@ import type { KeymapNative } from "../keymap/native";
 import { projectIdFromQuery } from "../project-open";
 import { useRpcQuery } from "../rpc/host";
 import { Button } from "../ui/button";
+import { rovingToolbarRef } from "../ui/toolbar-keys";
 import { ActiveMachineMark } from "./project-window";
 import { useProjectStrings } from "./strings";
 
@@ -185,6 +186,8 @@ export function ProjectToolbar({
   const T = useProjectStrings().toolbar;
   return (
     <div
+      // ← / → 로 단추 사이를 옮긴다 — Tab 은 툴바에 한 번(ui/toolbar-keys.ts). 실행 자리에 포털로 그린 단추도 든다.
+      ref={rovingToolbarRef}
       role="toolbar"
       aria-label={T.label}
       data-tauri-drag-region

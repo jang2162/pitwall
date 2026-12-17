@@ -99,7 +99,7 @@ export function RememberedMarks({
           role={note.kind === "failed" ? "alert" : "status"}
           data-testid="db-conn-marks-note"
           data-note={note.kind}
-          className={note.kind === "failed" ? "break-all text-ui-accent" : HINT}
+          className={note.kind === "failed" ? "break-all text-ui-accent-text" : HINT}
         >
           {note.kind === "failed"
             ? T.failed(note.message)

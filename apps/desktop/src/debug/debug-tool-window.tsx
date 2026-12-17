@@ -19,6 +19,8 @@ import { type DebugStrings, useDebugStrings } from "./strings";
 import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { rovingToolbarRef } from "../ui/toolbar-keys";
 
 type DebugToolWindowProps = IDockviewPanelProps & { sessions?: DebugSessions };
 
@@ -28,7 +30,7 @@ export function DebugToolWindow({ api, sessions = windowDebug() }: DebugToolWind
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-sm"
+      className={`flex h-full flex-col bg-ui-panel text-ui-sm ${FOCUS_RING_INSET}`}
     >
       <DebugPanel sessions={sessions} />
     </div>
@@ -80,6 +82,8 @@ export function DebugPanel({ sessions }: { sessions: DebugSessions }) {
     <>
       {elsewhere}
       <div
+        // ← / → 로 항목 사이를 옮긴다(ui/toolbar-keys.ts).
+        ref={rovingToolbarRef}
         role="toolbar"
         aria-label={T.sessions}
         className="flex flex-none items-center gap-0.5 border-b border-ui-border px-1 py-0.5"
@@ -338,7 +342,7 @@ function ConsoleTab({ sessions, T }: { sessions: DebugSessions; T: DebugStrings 
             data-console-line={l.kind}
             className={
               l.kind === "input"
-                ? "text-ui-accent"
+                ? "text-ui-accent-text"
                 : l.kind === "error"
                   ? "text-ui-error"
                   : l.kind === "output"
