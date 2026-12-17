@@ -12,8 +12,8 @@
 //
 // 툴 윈도우를 닫는 것은 숨기기다(IntelliJ 와 같다, 10-ui §1 원칙 1). 닫은 툴 윈도우와 닫을 때 있던 자리(`hidden`)를
 // 저장본에 함께 두어, 재시작해도 숨은 채로 남고 다시 열면(툴 윈도우 바 · 열기 액션 `toolWindow.<id>`) 그 자리로 돌아온다.
-// 모든 툴 윈도우에 열기 액션이 있어(src/keymap/actions.ts) 숨긴 것을 되돌릴 길이 늘 있다 — 하단처럼 툴 윈도우 바가 없는
-// 자리도 액션 찾기(⌘⇧A)로 연다. 복원할 때 저장본에도 `hidden` 에도 없는 툴 윈도우는 제자리(`home`)에 채운다 — 새로 더한
+// 모든 툴 윈도우에 툴 윈도우 바 단추(하단 툴 윈도우는 왼쪽 바의 아래 묶음 — V1-41)와 열기 액션(src/keymap/actions.ts)이 있어
+// 숨긴 것을 되돌릴 길이 늘 있다. 복원할 때 저장본에도 `hidden` 에도 없는 툴 윈도우는 제자리(`home`)에 채운다 — 새로 더한
 // 툴 윈도우가 저장본이 있는 사용자에게도 나타나게.
 //
 // 탭 머리의 이름은 UI 언어를 따른다(layout/strings.ts). 패널은 이름 대신 id 를 달고 만들어지고, `applyPanelTitles` 가 지금
@@ -421,6 +421,82 @@ export function toggleToolWindow(api: DockviewApi, id: string) {
     }
   }
   showPanel(api, id);
+}
+
+/**
+ * 툴 윈도우가 지금 화면에 보이는가 — 툴 윈도우 바의 열림 표시(10-ui §2.4, V1-41). 그 그룹의 앞 탭이고, 툴 윈도우 dock 이면 펼쳐져
+ * 있어야 한다. 숨긴(닫은) 것 · 뒤 탭 · 접힌 dock 의 것은 아니다. 가운데 · floating 으로 옮긴 것은 그 그룹의 앞 탭이면 보인다.
+ */
+export function isToolWindowOpen(api: DockviewApi, id: string): boolean {
+  const panel = api.getPanel(id);
+  if (!panel || !spec(id)) return false;
+  const group = panel.group.api;
+  if (group.location.type === "edge" && group.isCollapsed()) return false;
+  return panel.api.isVisible;
+}
+
+/** 지금 보이는 툴 윈도우(`PANELS` 차례). */
+export function openToolWindows(api: DockviewApi): string[] {
+  return PANELS.filter((p) => isToolWindowOpen(api, p.id)).map((p) => p.id);
+}
+
+/**
+ * 툴 윈도우의 보임이 바뀔 수 있을 때마다 `listener` 를 부른다(`openToolWindows` 로 다시 읽는다). dockview 의 onDidLayoutChange 는
+ * dock 접힘에 오지 않고(`persistLayout` 주석) 그룹 안의 앞 탭 바뀜도 다 오지 않아, 패널마다의 보임 · 그룹 옮김과 dock 마다의
+ * 접힘을 따로 듣는다. 해제 함수가 든 객체를 돌려준다.
+ */
+export function watchToolWindows(api: DockviewApi, listener: () => void) {
+  type Disposable = { dispose(): void };
+  type Panel = DockviewApi["panels"][number];
+  type Group = DockviewApi["groups"][number];
+  const panels = new Map<Panel, Disposable[]>();
+  const groups = new Map<Group, Disposable>();
+  const watchPanel = (panel: Panel) => {
+    if (panels.has(panel)) return;
+    panels.set(panel, [
+      panel.api.onDidVisibilityChange(listener),
+      panel.api.onDidGroupChange(listener),
+    ]);
+  };
+  const watchGroup = (group: Group) => {
+    if (groups.has(group) || group.api.location.type !== "edge") return;
+    groups.set(group, group.api.onDidCollapsedChange(listener));
+  };
+  api.panels.forEach(watchPanel);
+  api.groups.forEach(watchGroup);
+  const subscriptions: Disposable[] = [
+    api.onDidAddPanel((panel) => {
+      watchPanel(panel);
+      listener();
+    }),
+    api.onDidRemovePanel((panel) => {
+      panels.get(panel)?.forEach((d) => d.dispose());
+      panels.delete(panel);
+      listener();
+    }),
+    api.onDidAddGroup((group) => {
+      watchGroup(group);
+      listener();
+    }),
+    api.onDidRemoveGroup((group) => {
+      groups.get(group)?.dispose();
+      groups.delete(group);
+      listener();
+    }),
+    api.onDidMovePanel(listener),
+    api.onDidActivePanelChange(listener),
+    api.onDidLayoutChange(listener),
+    api.onDidLayoutFromJSON(listener),
+  ];
+  return {
+    dispose() {
+      subscriptions.forEach((d) => d.dispose());
+      for (const list of panels.values()) list.forEach((d) => d.dispose());
+      for (const d of groups.values()) d.dispose();
+      panels.clear();
+      groups.clear();
+    },
+  };
 }
 
 // 마지막으로 쓴 툴 윈도우. dockview api 마다 하나(`toolWindow.last`, F12). 사람이 고른 것만 센다 — 포커스가 그 안에 들었거나
