@@ -191,6 +191,28 @@ describe("git · graph · diff tokens (M2-12)", () => {
     expect(short).toEqual([]);
   });
 
+  it("keep the danger button text (ui.danger) at body-text contrast (4.5:1) on dialogs, panels, hovered and selected rows and the editor", () => {
+    // ui/button.tsx 의 `danger`: 패널색 단추의 글자 · 테두리이고, 마우스를 올리면 ui.hoverBackground 로 칠한다.
+    const backgrounds = [
+      "ui.panelBackground",
+      "ui.background",
+      "ui.toolbarBackground",
+      "ui.hoverBackground",
+      "ui.activeBackground",
+      "editor.background",
+    ] as const;
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const background of backgrounds) {
+        const ratio = contrast(values["ui.danger"], values[background]);
+        if (ratio < 4.5)
+          short.push(`${appearance} ui.danger on ${background}: ${ratio.toFixed(2)} < 4.50`);
+      }
+    }
+    expect(short).toEqual([]);
+  });
+
   it("keep popup text at body-text contrast (4.5:1) on the popup, its code blocks and, for the main text, the selected row", () => {
     const pairs = [
       ["popup.foreground", "popup.background"],
@@ -390,5 +412,9 @@ describe("styles.css", () => {
       ["insecure", "db.insecure"],
     ] as const)
       expect(styles).toContain(`--color-db-${name}: var(${tokenCssVar(token)});`);
+  });
+
+  it("maps the danger button color to a Tailwind color (`text-ui-danger` · `border-ui-danger`)", () => {
+    expect(styles).toContain(`--color-ui-danger: var(${tokenCssVar("ui.danger")});`);
   });
 });

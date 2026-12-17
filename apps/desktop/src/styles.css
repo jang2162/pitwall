@@ -22,6 +22,7 @@
   --color-ui-active: var(--pw-ui-activeBackground);
   --color-ui-accent: var(--pw-ui-accent);
   --color-ui-accent-foreground: var(--pw-ui-accentForeground);
+  --color-ui-danger: var(--pw-ui-danger);
   --color-editor-background: var(--pw-editor-background);
   --color-editor-foreground: var(--pw-editor-foreground);
   --color-git-added: var(--pw-git-added);

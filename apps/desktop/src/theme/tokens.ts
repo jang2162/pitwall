@@ -186,6 +186,9 @@ export const TOKENS = [
   "ui.activeBackground",
   "ui.accent",
   "ui.accentForeground",
+  // 되돌릴 수 없는 행동의 단추(ui/button.tsx 의 `danger`)의 글자 · 테두리. 다이얼로그 · 패널 · 마우스 올린 · 고른 행 · 에디터 배경
+  // 위에서 본문 대비(4.5:1)를 지킨다(tokens.test.ts).
+  "ui.danger",
   "tab.activeBackground",
   "tab.activeForeground",
   "tab.inactiveBackground",
