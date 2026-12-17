@@ -99,8 +99,10 @@ mod tests {
         let styles = include_str!("../../src/styles.css");
         let body = &styles[styles.find("\nbody {").expect("body rule")..];
         let body = &body[..body.find('}').unwrap()];
+        // body 의 크기는 UI 본문 토큰(`--text-ui-base`, 19-v1-plan V1-44)이다 — 그 값을 따라간다.
         assert!(
-            body.contains(&format!("font-size: {size}px;")),
+            body.contains("font-size: var(--text-ui-base);")
+                && styles.contains(&format!("--text-ui-base: {size}px;")),
             "the editor inherits the body font size; styles.css differs from the table"
         );
         let edit = include_str!("../../src/lsp/edit-ui.tsx");
