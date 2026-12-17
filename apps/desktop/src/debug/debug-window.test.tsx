@@ -14,6 +14,7 @@ import type { KeymapNative } from "../keymap/native";
 import { runInfo } from "../run/fake-run-host";
 import { windowRuns } from "../run/run-tabs";
 import { createThemeStore } from "../theme/theme-store";
+import { expectRovingToolbar } from "../test-support/toolbar";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { windowDebug } from "./debug-session";
@@ -317,6 +318,11 @@ it("opens a frame outside the project read-only through its token and ends clean
   await act(async () => document.querySelector<HTMLElement>("[data-frame='12']")!.click());
   await settle();
   expect(host.fsPaths).toContain("/main/src/main.rs");
+
+  // 멈춘 동안의 툴바: Tab 멈춤 하나 · ← / → 로 옮긴다(19-v1-plan V1-45).
+  expectRovingToolbar(
+    document.querySelector("[data-debug-state=stopped]")!.closest<HTMLElement>('[role="toolbar"]')!,
+  );
 
   // 끝 — 툴바 · 프레임을 걷고 「끝남」.
   await act(async () => event("debug.ended", { projectId: "p1", runId: "d1" }));

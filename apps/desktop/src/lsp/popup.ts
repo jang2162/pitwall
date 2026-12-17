@@ -28,6 +28,7 @@ import { EditorView, keymap, showTooltip, type Tooltip, ViewPlugin } from "@code
 import { editorContext } from "../editor/extensions/context";
 import { tokenClass } from "../editor/extensions/highlight";
 import { classifyLink, renderMarkdown } from "../editor/markdown";
+import { rovingToolbar } from "../ui/toolbar-keys";
 import type { LspServices } from "./lsp-sessions";
 
 /** 팝업의 종류. 액션 칸이 이것으로 고른다. */
@@ -309,6 +310,8 @@ function popupDom(view: EditorView, spec: PopupSpec, id: string): HTMLElement {
       });
       row.append(button);
     }
+    // ← / → 로 액션 사이를 옮긴다 — Tab 은 줄에 한 번(ui/toolbar-keys.ts). 팝업과 함께 버려지므로 떼지 않는다.
+    rovingToolbar(row);
     dom.append(row);
   }
   return dom;

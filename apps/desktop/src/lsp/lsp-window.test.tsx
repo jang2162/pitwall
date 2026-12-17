@@ -38,6 +38,7 @@ import { fakeLspServer } from "./lsp-testing";
 import { lspCapabilities } from "./features";
 import { currentPopup, openPopup, popupActions, popupField } from "./popup";
 import { withTooltips } from "../test-support/editor-tooltips";
+import { expectRovingToolbar } from "../test-support/toolbar";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -684,7 +685,10 @@ it("closes the popup with Esc from a focused action button without folding the c
       effects: StateEffect.appendConfig.of(
         popupActions.of({
           kinds: ["diagnostic"],
-          actions: () => [{ id: "quickFix", label: "빠른 수정", run: () => {} }],
+          actions: () => [
+            { id: "quickFix", label: "빠른 수정", run: () => {} },
+            { id: "suppress", label: "끄기", run: () => {} },
+          ],
         }),
       ),
     }),
@@ -700,6 +704,8 @@ it("closes the popup with Esc from a focused action button without folding the c
     "toolbar",
     "팝업 동작",
   ]);
+  // 액션 줄은 Tab 멈춤 하나 · ← / → 로 옮긴다(19-v1-plan V1-45).
+  expectRovingToolbar(toolbar as HTMLElement);
   const button = popup.querySelector<HTMLButtonElement>("[data-popup-action=quickFix]")!;
   button.focus();
   expect(document.activeElement).toBe(button);

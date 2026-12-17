@@ -7,6 +7,7 @@ import type { GitRefs } from "@pitwall/rpc-client";
 import { ChevronDown, Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { rovingToolbarRef } from "../../ui/toolbar-keys";
 import { pickRef } from "./branch-panel";
 import { EMPTY_QUERY, type LogQuery } from "./log-model";
 import type { GitLogStrings } from "./strings";
@@ -109,6 +110,8 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
     JSON.stringify({ ...EMPTY_QUERY, refs: [] });
   return (
     <div
+      // ← / → 로 항목 사이를 옮긴다 — 글 칸에서는 커서가 끝에 닿았을 때만(ui/toolbar-keys.ts).
+      ref={rovingToolbarRef}
       role="toolbar"
       aria-label={strings.text}
       className="flex flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1"

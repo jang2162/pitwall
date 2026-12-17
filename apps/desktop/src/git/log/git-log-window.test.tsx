@@ -29,6 +29,7 @@ import { createThemeStore, type ThemeStore } from "../../theme/theme-store";
 import { ThemeStoreProvider } from "../../theme/theme-switcher";
 import { parseTheme } from "../../theme/tokens";
 import { resetWindowBranch } from "../branch-state";
+import { expectRovingToolbar } from "../../test-support/toolbar";
 import { resetWindowGitStatus } from "../git-status";
 import { DEBOUNCE_MS } from "./filter-bar";
 import { ROW_HEIGHT } from "./graph-render";
@@ -578,6 +579,13 @@ it("emphasises the hovered line and dims the rest", async () => {
   const dim = edges().filter((s) => s.width !== 3);
   expect(new Set(strong.map((s) => s.style)).size).toBe(1);
   expect(dim.every((s) => s.alpha < 1)).toBe(true);
+});
+
+it("enters the filter bar with one Tab and moves through it with ← / → (19-v1-plan V1-45)", async () => {
+  await openLog();
+  expectRovingToolbar(
+    document.querySelector<HTMLElement>('[role="toolbar"][aria-label="텍스트/해시"]')!,
+  );
 });
 
 it("sends the filter bar and the branch panel as git.log refs and filter", async () => {

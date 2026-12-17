@@ -19,6 +19,7 @@ import { type DebugStrings, useDebugStrings } from "./strings";
 import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
 import { Button } from "../ui/button";
+import { rovingToolbarRef } from "../ui/toolbar-keys";
 
 type DebugToolWindowProps = IDockviewPanelProps & { sessions?: DebugSessions };
 
@@ -80,6 +81,8 @@ export function DebugPanel({ sessions }: { sessions: DebugSessions }) {
     <>
       {elsewhere}
       <div
+        // ← / → 로 항목 사이를 옮긴다(ui/toolbar-keys.ts).
+        ref={rovingToolbarRef}
         role="toolbar"
         aria-label={T.sessions}
         className="flex flex-none items-center gap-0.5 border-b border-ui-border px-1 py-0.5"

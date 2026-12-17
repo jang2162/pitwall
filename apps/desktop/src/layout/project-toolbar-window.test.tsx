@@ -13,6 +13,7 @@ import { App } from "../App";
 import { resetWindowGitStatus } from "../git/git-status";
 import type { KeymapNative } from "../keymap/native";
 import { STATUS_SLOTS } from "../status-bar/status-bar";
+import { expectRovingToolbar } from "../test-support/toolbar";
 import { createThemeStore, type ThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
@@ -307,6 +308,18 @@ it("runs the project switcher, branch popup, Search Everywhere and open-with act
 
   await click(button(TOOLBAR_ACTIONS.openWith)!);
   expect(document.querySelector('[cmdk-dialog][aria-label="다음에서 열기"]')).not.toBeNull();
+});
+
+it("enters the toolbar with one Tab and moves between its buttons, the run buttons included, with ← / →", async () => {
+  // WAI-ARIA toolbar 꼴(19-v1-plan V1-45, 툴바 리뷰 R2) — 키 규칙은 ui/toolbar-keys.test.ts, 실제 키는 perf/focus-check.
+  await mount();
+  expectRovingToolbar(toolbar());
+  const runButtons = [
+    ...toolbar().querySelectorAll<HTMLButtonElement>("[data-toolbar-run] button"),
+  ];
+  expect(runButtons.length).toBeGreaterThan(0);
+  for (const b of runButtons)
+    expect(b.tabIndex, b.outerHTML).toBe(b === document.activeElement ? 0 : -1);
 });
 
 it("drags the window from the toolbar's empty space but not from its buttons", async () => {
