@@ -1,5 +1,5 @@
 // 알림(docs/design/10-ui.md §2.8 「빈 상태 · 오류 상태」, F11-5): 토스트로 잠깐 띄우고 알림 툴 윈도우에 기록으로 남긴다.
-// 오류는 알림 툴 윈도우를 볼 때까지 상태바의 알림 아이콘을 강조한다. 기록은 창 하나의 메모리에만 있다 — 창을 닫으면 사라진다.
+// 오류는 알림 툴 윈도우를 볼 때까지 오른쪽 툴 윈도우 바의 알림 단추에 배지로 센다(layout/project-window.tsx, V1-41). 기록은 창 하나의 메모리에만 있다 — 창을 닫으면 사라진다.
 //
 // 알림을 내는 법: 창 안의 컴포넌트에서 `const notify = useNotify();` 를 받아 `notify({ level: "error", title, body })`.
 // 단추(`action`)가 더는 뜻이 없어질 수 있으면(되돌릴 상태가 그사이 바뀜) `useRetirableNotify()` 로 내고, 돌려받은 손잡이의
@@ -23,7 +23,7 @@
 import { useLocalization } from "@fluent/react";
 import type { EventMessage, RpcClient } from "@pitwall/rpc-client";
 import type { IDockviewPanelProps } from "dockview-react";
-import { Bell, CircleAlert, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -36,7 +36,6 @@ import {
 import { toast } from "sonner";
 import { createStore, type StoreApi, useStore } from "zustand";
 
-import { useKeymap } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { useHost } from "../rpc/host";
 
@@ -590,26 +589,5 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
         </ul>
       )}
     </div>
-  );
-}
-
-/** 상태바의 알림 아이콘. 보지 않은 오류가 있으면 강조하고 수를 보인다. 누르면 알림 툴 윈도우를 연다(닫는다). */
-export function NotificationsStatusItem() {
-  const T = useProjectStrings().status;
-  const unseen = useNotifications((s) => s.unseenErrors);
-  const { registry } = useKeymap();
-  const label = T.notifications(unseen);
-  return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      data-unseen-errors={unseen}
-      onClick={() => registry.run("toolWindow.notifications")}
-      className={`flex items-center gap-0.5 rounded-sm px-1 hover:bg-ui-hover ${unseen > 0 ? "bg-ui-accent text-ui-accent-foreground" : ""}`}
-    >
-      <Bell size={11} aria-hidden />
-      {unseen > 0 && <span>{unseen}</span>}
-    </button>
   );
 }

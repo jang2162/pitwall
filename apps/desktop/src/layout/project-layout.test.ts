@@ -10,13 +10,16 @@ import {
   hiddenPanels,
   LAYOUT_STORAGE_KEY,
   LAYOUT_VERSION,
+  openToolWindows,
   PANELS,
   persistLayout,
   restoreLayout,
   saveLayout,
   showPanel,
+  toggleFromToolWindowBar,
   toggleToolWindow,
   trackHiddenPanels,
+  watchToolWindows,
 } from "./project-layout";
 
 // React 가 아니라 dockview-core 로 같은 api 를 만든다. 패널 내용은 빈 요소면 된다.
@@ -298,6 +301,67 @@ describe("tool window actions", () => {
       expect(api.getEdgeGroup(dock)!.isCollapsed()).toBe(true);
     }
     expect(placement(api)).toEqual(defaultPlacement);
+  });
+});
+
+describe("tool window bar button", () => {
+  it("folds the dock of a tool window on screen whatever has the focus, and shows it otherwise", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    openEditorTabs(api);
+    // 활성 패널은 에디터 탭이다 — 열기 액션(toggleToolWindow)은 이때 접지 않는다.
+    toggleToolWindow(api, "project");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+    api.getPanel("editor-1")!.api.setActive();
+
+    toggleFromToolWindowBar(api, "project");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+    toggleFromToolWindowBar(api, "project");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+
+    // 뒤 탭은 보이지 않으니 앞으로 띄운다.
+    toggleFromToolWindowBar(api, "commit");
+    expect(edge(api, "left").activePanel?.id).toBe("commit");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+
+    // 숨긴 것은 다시 연다.
+    api.getPanel("git")!.api.close();
+    await settle();
+    toggleFromToolWindowBar(api, "git");
+    expect(placement(api).git).toBe("bottom");
+    expect(edge(api, "bottom").activePanel?.id).toBe("git");
+  });
+
+  it("hides a tool window moved to the centre, which has no dock to fold, and reopens it there", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.getPanel("structure")!.api.moveTo({ group: api.addGroup() });
+    expect(openToolWindows(api)).toContain("structure");
+
+    toggleFromToolWindowBar(api, "structure");
+    await settle();
+    expect(api.getPanel("structure")).toBeUndefined();
+    expect(hiddenPanels(api).get("structure")).toBe("centre");
+    expect(openToolWindows(api)).not.toContain("structure");
+
+    toggleFromToolWindowBar(api, "structure");
+    expect(placement(api).structure).toBe("centre");
+    expect(openToolWindows(api)).toContain("structure");
+  });
+
+  it("hides a floating tool window the same way", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.addFloatingGroup(api.getPanel("problems")!);
+    expect(openToolWindows(api)).toContain("problems");
+
+    toggleFromToolWindowBar(api, "problems");
+    await settle();
+    expect(api.getPanel("problems")).toBeUndefined();
+    expect(hiddenPanels(api).has("problems")).toBe(true);
+
+    toggleFromToolWindowBar(api, "problems");
+    expect(openToolWindows(api)).toContain("problems");
   });
 });
 
@@ -618,5 +682,99 @@ describe("layout presets", () => {
     expect(restoreLayout(second, storage)).toBe("restored");
     expect(expanded(docks(second))).toEqual(withoutCollapsedSize(DB));
     expect(placement(second)).toEqual(defaultPlacement);
+  });
+});
+
+// V1-41: 툴 윈도우 바의 열림 표시는 툴 윈도우가 화면에 보이는가다 — 그 그룹의 앞 탭이고, dock 이면 펼쳐져 있다.
+describe("open tool windows", () => {
+  /** `watchToolWindows` 가 부를 때마다 읽은 열린 툴 윈도우. 마지막 것이 지금과 같으면 바가 따라온 것이다. */
+  function watched(api: DockviewApi) {
+    const seen: string[][] = [];
+    watchToolWindows(api, () => seen.push(openToolWindows(api)));
+    return seen;
+  }
+
+  it("are the front tab of each expanded dock, and follow tab, fold, hide, centre and floating changes", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    const seen = watched(api);
+    expect(openToolWindows(api)).toEqual(["project", "run", "notifications"]);
+
+    const steps: [() => void, string[]][] = [
+      [() => api.getPanel("commit")!.api.setActive(), ["commit", "run", "notifications"]],
+      [() => api.getEdgeGroup("bottom")!.collapse(), ["commit", "notifications"]],
+      [() => api.getEdgeGroup("bottom")!.expand(), ["commit", "run", "notifications"]],
+      [() => api.getPanel("notifications")!.api.close(), ["commit", "run", "agent"]],
+      [
+        () => api.getPanel("structure")!.api.moveTo({ group: api.addGroup() }),
+        ["commit", "structure", "run", "agent"],
+      ],
+      [
+        () => api.addFloatingGroup(api.getPanel("problems")!),
+        ["commit", "structure", "run", "problems", "agent"],
+      ],
+      [
+        () => api.getPanel("terminal")!.api.setActive(),
+        ["commit", "structure", "problems", "terminal", "agent"],
+      ],
+    ];
+    for (const [step, open] of steps) {
+      step();
+      await settle();
+      expect(openToolWindows(api)).toEqual(open);
+      expect(seen.at(-1)).toEqual(open);
+    }
+  });
+
+  it("follow a layout preset", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.getPanel("git")!.api.close();
+    await settle();
+    const seen = watched(api);
+
+    applyPreset(api, "gitReview");
+    await settle();
+    expect(openToolWindows(api)).toEqual(["commit", "git"]);
+    expect(seen.at(-1)).toEqual(["commit", "git"]);
+
+    applyPreset(api, "db");
+    await settle();
+    expect(openToolWindows(api)).toEqual(["database"]);
+    expect(seen.at(-1)).toEqual(["database"]);
+
+    applyPreset(api, "default");
+    await settle();
+    expect(openToolWindows(api)).toEqual(["project", "run", "notifications"]);
+    expect(seen.at(-1)).toEqual(["project", "run", "notifications"]);
+  });
+
+  it("follow a restored save with hidden tool windows and a folded dock", async () => {
+    const first = dockview();
+    buildDefaultLayout(first);
+    first.getPanel("project")!.api.close();
+    first.getPanel("commit")!.api.setActive();
+    first.getPanel("debug")!.api.setActive();
+    first.getEdgeGroup("right")!.collapse();
+    await settle();
+    const storage = memoryStorage();
+    saveLayout(first, storage);
+
+    const second = dockview();
+    const seen = watched(second);
+    expect(restoreLayout(second, storage)).toBe("restored");
+    await settle();
+    expect(openToolWindows(second)).toEqual(["commit", "debug"]);
+    expect(seen.at(-1)).toEqual(["commit", "debug"]);
+  });
+
+  it("stops calling after dispose", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    let calls = 0;
+    watchToolWindows(api, () => calls++).dispose();
+    api.getPanel("commit")!.api.setActive();
+    api.getEdgeGroup("bottom")!.collapse();
+    expect(calls).toBe(0);
   });
 });

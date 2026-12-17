@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // 프로젝트 창(App kind="project")을 가짜 Host 에 붙여 띄운다: UI 언어를 바꾸면 툴 윈도우 이름 · 툴 윈도우 액션 · 상태바가 재시작
-// 없이 바뀌는 것, 백그라운드 작업이 상태바에 진행률로 보이고 취소되는 것, 오류 알림이 토스트로 뜨고 알림 툴 윈도우에 남는 것.
+// 없이 바뀌는 것, 백그라운드 작업이 상태바에 진행률로 보이고 취소되는 것, 오류 알림이 토스트로 뜨고 알림 툴 윈도우에 남으며
+// 오른쪽 툴 윈도우 바의 알림 단추에 배지로 세어지는 것.
 
 import type { ConfigView, HostInfo, KeymapFile, TaskInfo } from "@pitwall/rpc-client";
 import { act } from "react";
@@ -201,6 +202,11 @@ const tabTexts = () => [...document.querySelectorAll(".dv-tab")].map((t) => t.te
 const statusBar = () => document.querySelector("footer[aria-label]")!;
 const statusItem = (id: string) =>
   document.querySelector<HTMLElement>(`[data-status-item="${id}"]`);
+/** 오른쪽 툴 윈도우 바의 알림 단추(V1-41 — 상태바 항목이 아니다). */
+const bell = () =>
+  document.querySelector<HTMLButtonElement>('[data-tool-window-button="notifications"]')!;
+/** 알림 단추의 배지 글자. 없으면 `null`. */
+const badge = () => bell().querySelector("[data-badge]")?.textContent ?? null;
 const leftBarLabels = () =>
   [...document.querySelectorAll("nav button")].map((b) => b.getAttribute("aria-label"));
 
@@ -210,9 +216,8 @@ it("switches tool window names, their actions and the status bar between ko and 
   expect(leftBarLabels()).toContain("프로젝트");
   expect(statusBar().getAttribute("aria-label")).toBe("상태바");
   expect(statusItem("appearance")!.textContent).toBe("라이트");
-  expect(statusItem("notifications")!.querySelector("button")!.getAttribute("aria-label")).toBe(
-    "알림",
-  );
+  expect(statusItem("notifications")).toBeNull();
+  expect(bell().getAttribute("aria-label")).toBe("알림");
   expect((await findActions("터미널")).map((e) => e.textContent)).toContain("터미널 툴 윈도우⌥F12");
   await press("Escape");
 
@@ -225,9 +230,7 @@ it("switches tool window names, their actions and the status bar between ko and 
   expect(leftBarLabels()).toContain("Project");
   expect(statusBar().getAttribute("aria-label")).toBe("Status bar");
   expect(statusItem("appearance")!.textContent).toBe("Light");
-  expect(statusItem("notifications")!.querySelector("button")!.getAttribute("aria-label")).toBe(
-    "Notifications",
-  );
+  expect(bell().getAttribute("aria-label")).toBe("Notifications");
   expect((await findActions("Terminal")).map((e) => e.textContent)).toContain(
     "Terminal Tool Window⌥F12",
   );
@@ -295,10 +298,9 @@ it("shows tasks that were already running when the window opened", async () => {
   expect(item.querySelector("[role=progressbar]")!.hasAttribute("aria-valuenow")).toBe(false);
 });
 
-it("toasts an error, keeps it in the notifications tool window and highlights the status bar until seen", async () => {
+it("toasts an error, keeps it in the notifications tool window and badges the notifications button until seen", async () => {
   await mount();
-  const bell = () => statusItem("notifications")!.querySelector("button")!;
-  expect(bell().dataset.unseenErrors).toBe("0");
+  expect(badge()).toBeNull();
   // 기본 레이아웃은 알림 툴 윈도우가 보인다 — 보이는 동안 온 오류는 본 것이다. 접어 두고 시작한다.
   await runAction("모든 툴 윈도우 숨기기");
 
@@ -311,8 +313,11 @@ it("toasts an error, keeps it in the notifications tool window and highlights th
   const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent);
   expect(toasts.some((t) => t?.includes("작업을 시작하지 못했다"))).toBe(true);
   expect(toasts.some((t) => t?.includes("작업 실패: index") && t.includes("disk gone"))).toBe(true);
-  expect(bell().dataset.unseenErrors).toBe("2");
+  expect(badge()).toBe("2");
+  // 배지는 읽히지 않고(aria-hidden) 단추 이름이 수를 함께 읽는다 — 숫자만 읽히지 않게.
+  expect(bell().querySelector("[data-badge]")!.getAttribute("aria-hidden")).toBe("true");
   expect(bell().getAttribute("aria-label")).toBe("알림 — 보지 않은 오류 2개");
+  expect(bell().getAttribute("aria-pressed")).toBe("false");
 
   await act(async () => bell().click());
   await settle();
@@ -321,7 +326,9 @@ it("toasts an error, keeps it in the notifications tool window and highlights th
   expect(entries[0]).toContain("작업 실패: index");
   expect(entries[0]).toContain("disk gone");
   expect(entries[1]).toContain("steps must be 1..=1000");
-  expect(bell().dataset.unseenErrors).toBe("0");
+  expect(badge()).toBeNull();
+  expect(bell().getAttribute("aria-label")).toBe("알림");
+  expect(bell().getAttribute("aria-pressed")).toBe("true");
 });
 
 it("counts an error as seen when it arrives while the notifications tool window is in view", async () => {
@@ -330,8 +337,21 @@ it("counts an error as seen when it arrives while the notifications tool window 
     host.emit("task.finished", { taskId: 9, title: "index", status: "failed", error: "disk gone" }),
   );
   await settle();
-  expect(statusItem("notifications")!.querySelector("button")!.dataset.unseenErrors).toBe("0");
+  expect(badge()).toBeNull();
   expect(document.querySelector('[data-tool-window="notifications"] li')!.textContent).toContain(
     "disk gone",
   );
+});
+
+// V1-41: 배지는 99 를 넘으면 「99+」 로 줄이고, 단추 이름은 실제 수를 읽는다.
+it("caps the notifications badge at 99+ and still reads the full count", async () => {
+  await mount();
+  await runAction("모든 툴 윈도우 숨기기");
+  await act(async () => {
+    for (let taskId = 1; taskId <= 100; taskId++)
+      host.emit("task.finished", { taskId, title: `t${taskId}`, status: "failed", error: "gone" });
+  });
+  await settle();
+  expect(badge()).toBe("99+");
+  expect(bell().getAttribute("aria-label")).toBe("알림 — 보지 않은 오류 100개");
 });

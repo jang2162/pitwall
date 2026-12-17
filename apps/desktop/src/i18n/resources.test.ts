@@ -205,7 +205,7 @@ describe("built-in translations", () => {
     // 선택식은 갈래를 하나씩 본다 — 아무 문자열로 부르면 기본 갈래만 지난다.
     for (const appearance of ["light", "dark"] as const)
       projectStrings(t).status.appearance(appearance);
-    for (const count of [0, 1, 3]) projectStrings(t).status.notifications(count);
+    for (const count of [0, 1, 3]) projectStrings(t).toolWindowBar.notifications(count);
     for (const count of [1, 3]) findStrings(t).summary(count, count);
     for (const count of [1, 3]) {
       const g = gitLogStrings(t);

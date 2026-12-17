@@ -29,6 +29,8 @@ import {
   Search,
   Server,
   SquareTerminal,
+  Table2,
+  TextSearch,
   TriangleAlert,
 } from "lucide-react";
 import {
@@ -40,6 +42,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Toaster } from "sonner";
@@ -100,8 +103,8 @@ import { useKeymap, useRegisterActions, useRegistryVersion } from "../keymap/key
 import {
   HostNotifications,
   NotificationProvider,
-  NotificationsStatusItem,
   NotificationsToolWindow,
+  useNotifications,
   useNotify,
 } from "../notifications/notifications";
 import type { KeymapNative } from "../keymap/native";
@@ -181,13 +184,15 @@ import {
   applyPanelTitles,
   type Dock,
   type LayoutStorage,
+  openToolWindows,
   type PanelComponent,
   PANELS,
   persistLayout,
   restoreLayout,
-  showPanel,
+  toggleFromToolWindowBar,
   trackHiddenPanels,
   trackLastToolWindow,
+  watchToolWindows,
 } from "./project-layout";
 import {
   CLOSE_FLUSH_LIMIT_MS,
@@ -212,6 +217,8 @@ const ICONS: Record<string, LucideIcon> = {
   problems: TriangleAlert,
   terminal: SquareTerminal,
   git: GitBranch,
+  queryResults: Table2,
+  searchResults: TextSearch,
   notifications: Bell,
   agent: Bot,
 };
@@ -253,8 +260,18 @@ function ToolWindow(props: IDockviewPanelProps) {
   return <Content {...props} />;
 }
 
-/** 빈 영역 표시에 단축키와 함께 보이는 액션. 기능이 생기면 더한다(파일로 이동 · 최근 파일 — M1-19). */
-const EMPTY_AREA_ACTIONS = ["action.find", "toolWindow.project"];
+/**
+ * 빈 영역 표시에 단축키와 함께 보이는 액션(10-ui §2.8, V1-42). 키맵에 등록돼 있고 단축키가 있는 것만 보인다 — 창 종류에 따라
+ * 등록되지 않은 것 · 사용자가 키를 뺀 것은 줄째 빠진다.
+ */
+const EMPTY_AREA_ACTIONS = [
+  "search.everywhere",
+  "search.gotoFile",
+  "search.recentFiles",
+  "action.find",
+  "toolWindow.project",
+  "toolWindow.terminal",
+];
 
 /** 가운데에 에디터 탭이 하나도 없을 때(dockview watermark). */
 function EmptyEditorArea() {
@@ -297,6 +314,78 @@ const TAB_COMPONENTS: Record<string, (props: IDockviewPanelHeaderProps) => React
   [EDITOR_TAB_HEADER]: EditorTabHeader,
 };
 
+/**
+ * 지금 화면에 보이는 툴 윈도우(툴 윈도우 바의 열림 표시). dock 상태 · 프리셋 · 저장본 복원을 따른다(`watchToolWindows`).
+ * 값이 같으면 같은 문자열이라 다시 그리지 않는다.
+ */
+function useOpenToolWindows(api: DockviewApi | undefined): ReadonlySet<string> {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!api) return () => {};
+      const watched = watchToolWindows(api, listener);
+      return () => watched.dispose();
+    },
+    [api],
+  );
+  const key = useSyncExternalStore(subscribe, () => (api ? openToolWindows(api).join(" ") : ""));
+  return useMemo(() => new Set(key ? key.split(" ") : []), [key]);
+}
+
+/**
+ * 툴 윈도우 바의 단추 하나 — 열기/닫기 토글(10-ui §5.1, `toggleFromToolWindowBar`). 보이면 그 dock 을 접고, 아니면 띄운다(숨겼으면
+ * 다시 열고, 접힌 dock 은 편다). `aria-pressed` 가 보임을 따른다.
+ */
+function ToolWindowButton({
+  id,
+  edge,
+  api,
+  open,
+  label,
+  badge = 0,
+}: {
+  id: string;
+  /** 바가 붙은 쪽. 열림 막대를 그 바깥 가장자리에 긋는다. */
+  edge: "left" | "right";
+  api: DockviewApi | undefined;
+  open: boolean;
+  label: string;
+  /** 0 보다 크면 아이콘 위에 수를 단다. 단추 이름(`label`)이 수를 함께 읽는다. */
+  badge?: number;
+}) {
+  const Icon = ICONS[id] ?? FolderTree;
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={open}
+      data-tool-window-button={id}
+      disabled={!api}
+      onClick={() => api && toggleFromToolWindowBar(api, id)}
+      className={`relative flex size-6 flex-none items-center justify-center rounded-sm ${
+        open
+          ? `bg-ui-active text-ui-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded-full before:bg-ui-accent ${edge === "left" ? "before:-left-1" : "before:-right-1"}`
+          : "text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
+      }`}
+    >
+      <Icon size={16} aria-hidden />
+      {badge > 0 && (
+        <span
+          data-badge
+          aria-hidden
+          className="absolute -top-1 -right-1 min-w-3 rounded-full bg-[var(--pw-diagnostic-error)] px-0.5 text-center text-[9px] leading-3 text-ui-background"
+        >
+          {badge > 99 ? "99+" : badge}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/**
+ * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui §2.4). 왼쪽 바는 위 묶음이 왼쪽 툴 윈도우, 구분선 아래 바 끝 묶음이 하단 툴 윈도우다
+ * (IntelliJ New UI 꼴, V1-41). 오른쪽 바의 알림 단추는 「보지 않은 오류」 수를 배지로 단다 — 상태바 항목이 아니다.
+ */
 function ToolWindowBar({
   dock,
   api,
@@ -305,28 +394,39 @@ function ToolWindowBar({
   api: DockviewApi | undefined;
 }) {
   const T = useProjectStrings();
+  const open = useOpenToolWindows(api);
+  const unseen = useNotifications((s) => s.unseenErrors);
+  const button = (id: string) => {
+    const name = T.toolWindows[id] ?? id;
+    const notifications = id === "notifications";
+    return (
+      <ToolWindowButton
+        key={id}
+        id={id}
+        edge={dock}
+        api={api}
+        open={open.has(id)}
+        label={notifications ? T.toolWindowBar.notifications(unseen) : name}
+        badge={notifications ? unseen : 0}
+      />
+    );
+  };
+  const bottom = dock === "left" ? PANELS.filter((p) => p.home === "bottom") : [];
   return (
     <nav
       aria-label={dock === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
       className={`flex w-8 flex-none flex-col items-center gap-1 border-ui-border bg-ui-toolbar py-1 ${dock === "left" ? "border-r" : "border-l"}`}
     >
-      {PANELS.filter((p) => p.home === dock).map((panel) => {
-        const Icon = ICONS[panel.id] ?? FolderTree;
-        const name = T.toolWindows[panel.id] ?? panel.id;
-        return (
-          <button
-            key={panel.id}
-            type="button"
-            title={name}
-            aria-label={name}
-            disabled={!api}
-            onClick={() => api && showPanel(api, panel.id)}
-            className="flex size-6 items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
-          >
-            <Icon size={16} aria-hidden />
-          </button>
-        );
-      })}
+      {PANELS.filter((p) => p.home === dock).map((p) => button(p.id))}
+      {bottom.length > 0 && (
+        <div
+          role="group"
+          aria-label={T.toolWindowBar.bottom}
+          className="mt-auto flex flex-col items-center gap-1 border-t border-ui-border pt-1"
+        >
+          {bottom.map((p) => button(p.id))}
+        </div>
+      )}
     </nav>
   );
 }
@@ -357,11 +457,6 @@ function useProjectStatusItems() {
   useStatusBarItem({ id: "host", ...STATUS_SLOTS.host, component: HostStatus });
   useStatusBarItem({ id: "tasks", ...STATUS_SLOTS.tasks, component: TasksStatusItem });
   useStatusBarItem({ id: "appearance", ...STATUS_SLOTS.appearance, component: AppearanceStatus });
-  useStatusBarItem({
-    id: "notifications",
-    ...STATUS_SLOTS.notifications,
-    component: NotificationsStatusItem,
-  });
   useStatusBarItem({ id: "theme", ...STATUS_SLOTS.theme, component: ThemeSwitcher });
 }
 
