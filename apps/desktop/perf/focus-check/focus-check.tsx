@@ -6,6 +6,7 @@
 // 나간다. 제목이 `done ok` 가 되면 그려진 것이다.
 //
 // - `tree` — 파일 트리(file-tree/file-tree.tsx `FileTree`). 목록 · 고른 행 · 오른쪽 클릭 메뉴
+// - `scroll` — 같은 트리에 파일 80개. 고른 행이 목록을 스크롤시켜도 링이 목록 가장자리에 붙어 있는지(V1-45 리뷰 R1)
 // - `commit` — 커밋 툴 윈도우의 목록(git/commit/commit-tool-window.tsx `CommitView`)
 // - `db` — DB 탐색기(db/explorer/db-explorer.tsx `DbExplorerView`)
 // - `filter` — 커밋 로그의 거르기 줄(git/log/filter-bar.tsx `FilterBar`, `role="toolbar"`). 고른 브랜치 · 켠 토글이 accent 글자다
@@ -102,14 +103,17 @@ function Frame({ children, width = 420 }: { children: ReactNode; width?: number 
   );
 }
 
-async function treeScene(): Promise<ReactNode> {
+async function treeScene(many = false): Promise<ReactNode> {
+  const files = many
+    ? Array.from({ length: 80 }, (_, i) => fsEntry(`file-${String(i).padStart(2, "0")}.rs`, "file"))
+    : [fsEntry("main.rs", "file"), fsEntry("lib.rs", "file"), fsEntry("util.rs", "file")];
   const model = new FileTreeModel({
     list: async (path) => ({
       path,
       entries:
         path === "/p"
           ? [fsEntry("src", "dir"), fsEntry("docs", "dir"), fsEntry("README.md", "file")]
-          : [fsEntry("main.rs", "file"), fsEntry("lib.rs", "file"), fsEntry("util.rs", "file")],
+          : files,
     }),
     dimmed: async (paths) => paths.map(() => false),
   });
@@ -311,7 +315,8 @@ function toolbarScene(): ReactNode {
 }
 
 const SCENES: Record<string, () => ReactNode | Promise<ReactNode>> = {
-  tree: treeScene,
+  tree: () => treeScene(),
+  scroll: () => treeScene(true),
   commit: commitScene,
   db: dbScene,
   filter: () => <FilterScene />,
