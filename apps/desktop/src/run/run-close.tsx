@@ -13,12 +13,11 @@ import { Bot, User } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import { isLive, type RunClient, type RunTabs } from "./run-tabs";
 import { useRunStrings } from "./strings";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { TargetMachineLine } from "../checkout/machine-mark";
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 export function RunCloseDialog({
   runs,
@@ -60,16 +59,12 @@ export function RunCloseDialog({
             })}
           </ul>
           <div className="flex justify-end gap-2">
-            <button type="button" autoFocus className={BUTTON} onClick={() => onAnswer(false)}>
+            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
-              className={`${BUTTON} border-ui-accent`}
-              onClick={() => onAnswer(true)}
-            >
+            </Button>
+            <Button variant="primary" size="md" onClick={() => onAnswer(true)}>
               {T.confirm}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

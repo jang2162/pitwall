@@ -34,6 +34,7 @@ import {
 } from "react";
 
 import { useProjectStrings } from "../layout/strings";
+import { Button } from "../ui/button";
 import { isComposingKey } from "../ui/ime";
 import { type MatchCount, MatchScan } from "./edit-commands";
 import { EDITOR_FIND, type FindMode, findMode, setFindMode } from "./extensions/operations";
@@ -142,8 +143,6 @@ function useMatchCount(state: EditorState, query: SearchQuery): MatchCount | und
 
 const FIELD_CLASS =
   "h-[22px] w-[260px] min-w-0 rounded border border-ui-border bg-editor-background px-1.5 text-[12px] text-ui-foreground outline-none focus:border-ui-accent";
-const BUTTON_CLASS =
-  "h-[20px] rounded px-1.5 text-[12px] text-ui-foreground hover:bg-ui-hover disabled:text-ui-muted-foreground disabled:hover:bg-transparent";
 
 export function FindBar({ view, host }: { view: EditorView; host: HTMLElement }) {
   const T = useProjectStrings().editor.find;
@@ -243,34 +242,37 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
         >
           {status}
         </span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="bar"
+          className="text-[12px]"
           aria-label={T.previous}
           title={T.previous}
           onClick={() => findPrevious(view)}
-          className={BUTTON_CLASS}
         >
           ↑
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="bar"
+          className="text-[12px]"
           aria-label={T.next}
           title={T.next}
           onClick={() => findNext(view)}
-          className={BUTTON_CLASS}
         >
           ↓
-        </button>
+        </Button>
         <span className="flex-1" />
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="bar"
+          className="text-[12px]"
           aria-label={T.close}
           title={T.close}
           onClick={close}
-          className={BUTTON_CLASS}
         >
           ×
-        </button>
+        </Button>
       </div>
       {mode === "replace" && (
         <div className="flex items-center gap-1">
@@ -284,22 +286,24 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
             onKeyDown={keys(() => replaceNext(view))}
             className={FIELD_CLASS}
           />
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="bar"
+            className="text-[12px]"
             disabled={readOnly || !query.valid}
             onClick={() => replaceNext(view)}
-            className={BUTTON_CLASS}
           >
             {T.replaceOne}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="bar"
+            className="text-[12px]"
             disabled={readOnly || !query.valid}
             onClick={() => replaceAll(view)}
-            className={BUTTON_CLASS}
           >
             {T.replaceAll}
-          </button>
+          </Button>
         </div>
       )}
     </div>

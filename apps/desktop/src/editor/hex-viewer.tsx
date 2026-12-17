@@ -23,6 +23,7 @@ import {
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
+import { Button } from "../ui/button";
 import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
 import {
   BYTES_PER_ROW,
@@ -48,8 +49,6 @@ import type { SelfReadProps } from "./viewers";
 export const ROW_PX = 18;
 const KEEP_PAGES = 16;
 const READ_DELAY_MS = 16;
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 function GotoOffsetDialog({
   size,
@@ -114,12 +113,12 @@ function GotoOffsetDialog({
             </div>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={onClose}>
+            <Button size="md" onClick={onClose}>
               {G.cancel}
-            </button>
-            <button type="button" className={`${BUTTON} border-ui-accent`} onClick={go}>
+            </Button>
+            <Button variant="primary" size="md" onClick={go}>
               {G.go}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

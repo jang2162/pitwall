@@ -6,12 +6,12 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import { isComposingKey } from "../ui/ime";
 import type { ConfirmQuestion, NameQuestion } from "./file-ops";
 import { useFileTreeStrings } from "./strings";
 import { TargetMachineLine } from "../checkout/machine-mark";
 
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50";
 const SHEET =
   "sheet-top fixed left-1/2 flex w-[420px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg";
 
@@ -79,17 +79,17 @@ function NameDialog({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={() => onAnswer(undefined)}>
+            <Button size="md" onClick={() => onAnswer(undefined)}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               disabled={touched && problem !== undefined}
-              className={`${BUTTON} border-ui-accent`}
               onClick={submit}
             >
               {T.ok}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -121,23 +121,33 @@ function ConfirmDialog({
               {question.warning}
             </p>
           )}
+          {/* 위험한 확인(지우기)은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 primary 로 오른쪽 끝, 확인은
+              danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              autoFocus={question.danger}
-              className={BUTTON}
-              onClick={() => onAnswer(false)}
-            >
-              {T.cancel}
-            </button>
-            <button
-              type="button"
-              autoFocus={!question.danger}
-              className={`${BUTTON} border-ui-accent ${question.danger ? "text-ui-accent" : ""}`}
-              onClick={() => onAnswer(true)}
-            >
-              {question.confirm}
-            </button>
+            {question.danger ? (
+              <>
+                <Button
+                  variant="danger"
+                  size="md"
+                  className="mr-auto"
+                  onClick={() => onAnswer(true)}
+                >
+                  {question.confirm}
+                </Button>
+                <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+                  {T.cancel}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button size="md" onClick={() => onAnswer(false)}>
+                  {T.cancel}
+                </Button>
+                <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(true)}>
+                  {question.confirm}
+                </Button>
+              </>
+            )}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

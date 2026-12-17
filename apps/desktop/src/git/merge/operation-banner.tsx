@@ -11,6 +11,7 @@ import type { OperationAction, OperationInfo } from "@pitwall/rpc-client";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { useKeymap, useRegistryVersion } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { useBranch } from "../branch-state";
 import { windowGitStatus } from "../git-status";
 import { type GitMergeStrings, useGitMergeStrings } from "./strings";
@@ -21,8 +22,6 @@ export const OPERATION_ACTIONS: Record<OperationAction, string> = {
   skip: "git.skipOperation",
   abort: "git.abortOperation",
 };
-
-const BUTTON = "rounded-sm border border-ui-border px-2 py-0.5 hover:bg-ui-hover";
 
 /** 창의 git status 에서 충돌 중인 파일 수. */
 export function useConflictCount(): number {
@@ -74,27 +73,16 @@ export function OperationBanner({ placement }: { placement: "editor" | "commit" 
       </span>
       <span className="flex-1" />
       {conflicts > 0 && has("git.resolveConflicts") && (
-        <button
-          type="button"
-          data-git-operation="resolve"
-          className={BUTTON}
-          onClick={run("git.resolveConflicts")}
-        >
+        <Button data-git-operation="resolve" onClick={run("git.resolveConflicts")}>
           {T.banner.resolve}
-        </button>
+        </Button>
       )}
       {(["continue", "skip", "abort"] as const)
         .filter((a) => operation.actions.includes(a) && has(OPERATION_ACTIONS[a]))
         .map((a) => (
-          <button
-            key={a}
-            type="button"
-            data-git-operation={a}
-            className={BUTTON}
-            onClick={run(OPERATION_ACTIONS[a])}
-          >
+          <Button key={a} data-git-operation={a} onClick={run(OPERATION_ACTIONS[a])}>
             {T.banner[a]}
-          </button>
+          </Button>
         ))}
     </div>
   );

@@ -25,10 +25,9 @@ import { useEffect, useState } from "react";
 import { useI18n } from "../i18n/i18n-provider";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
+import { Button } from "../ui/button";
 import { useSettingsStrings } from "./strings";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 const ALERT = "text-[12px] text-ui-accent";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
@@ -185,35 +184,25 @@ export function SyncSection() {
       <div className="flex items-center gap-2">
         {view.enabled ? (
           <>
-            <button
-              type="button"
-              data-action="run"
-              className={BUTTON}
-              disabled={disabled}
-              onClick={() => void sync()}
-            >
+            <Button data-action="run" disabled={disabled} onClick={() => void sync()}>
               {Y.run}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               data-action="disable"
-              className={BUTTON}
               disabled={disabled}
               onClick={() => void configure(false, view.repo)}
             >
               {Y.disable}
-            </button>
+            </Button>
           </>
         ) : (
-          <button
-            type="button"
+          <Button
             data-action="enable"
-            className={BUTTON}
             disabled={disabled || address.trim() === ""}
             onClick={() => void configure(true, address.trim())}
           >
             {Y.enable}
-          </button>
+          </Button>
         )}
         {running && (
           <span data-sync-running="" role="status" className={NOTE}>
@@ -235,15 +224,9 @@ export function SyncSection() {
           <span className={NOTE}>{Y.first.intro}</span>
           {FIRST.map((first) => (
             <div key={first} className="flex items-center gap-2">
-              <button
-                type="button"
-                data-action={first}
-                className={BUTTON}
-                disabled={disabled}
-                onClick={() => void sync({ first })}
-              >
+              <Button data-action={first} disabled={disabled} onClick={() => void sync({ first })}>
                 {Y.first[first]}
-              </button>
+              </Button>
               <span className={NOTE}>{Y.first[`${first}Note`]}</span>
             </div>
           ))}
@@ -393,15 +376,9 @@ function Conflicts({
         );
       })}
       <div>
-        <button
-          type="button"
-          data-action="resolve"
-          className={BUTTON}
-          disabled={disabled || !all}
-          onClick={onApply}
-        >
+        <Button data-action="resolve" disabled={disabled || !all} onClick={onApply}>
           {Y.conflicts.apply}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -447,24 +424,16 @@ function Review({
       {items.length === 0 && <span className={NOTE}>{Y.review.none}</span>}
       {items.length > 1 && (
         <div className="flex gap-2">
-          <button
-            type="button"
-            data-action="accept-all"
-            className={BUTTON}
-            disabled={disabled}
-            onClick={() => onDecide(true, null)}
-          >
+          <Button data-action="accept-all" disabled={disabled} onClick={() => onDecide(true, null)}>
             {Y.review.acceptAll}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
             data-action="discard-all"
-            className={BUTTON}
             disabled={disabled}
             onClick={() => onDecide(false, null)}
           >
             {Y.review.discardAll}
-          </button>
+          </Button>
         </div>
       )}
       {items.map((item) => (
@@ -497,24 +466,20 @@ function Review({
           <span className={NOTE}>{Y.review.remote}</span>
           <Value text={item.remote} Y={Y} kind="remote" />
           <div className="flex gap-2">
-            <button
-              type="button"
+            <Button
               data-action="accept"
-              className={BUTTON}
               disabled={disabled}
               onClick={() => onDecide(true, [item.id])}
             >
               {Y.review.accept}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               data-action="discard"
-              className={BUTTON}
               disabled={disabled}
               onClick={() => onDecide(false, [item.id])}
             >
               {Y.review.discard}
-            </button>
+            </Button>
           </div>
         </div>
       ))}

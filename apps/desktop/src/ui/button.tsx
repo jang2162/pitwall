@@ -4,6 +4,7 @@
 // - `primary` — 대화상자 · 양식의 기본 행동(Enter 가 누르는 것). 칠한 단추(`ui.accent` 위 `ui.accentForeground`).
 // - `secondary` — 보통 단추. 테두리를 두른 패널색.
 // - `ghost` — 툴바 · 아이콘 단추. 테두리 · 배경 없이 마우스를 올리면 칠한다.
+//   secondary · ghost 는 켜고 끄는 단추(`aria-pressed`)면 켜진 동안 고른 행 배경(`ui.activeBackground`)으로 칠한다.
 // - `danger` — 되돌릴 수 없는 행동(저장 안 함 · 지우기 · 강제 push · 변경 버리기 · DROP). 테두리와 글자를 `ui.danger` 로.
 //   기본 행동이 되돌릴 수 없는 행동이면 primary 가 아니라 danger 다 — 칠한 빨강을 두지 않는 까닭은 대화상자에 칠한 단추가 둘
 //   생기지 않게, 다크의 칠한 빨강이 흰 글자와 4.5:1 을 넘기 어려워서다(tokens.test.ts).
@@ -26,8 +27,9 @@ const BASE =
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
     "border border-ui-accent bg-ui-accent text-ui-accent-foreground enabled:hover:brightness-90",
-  secondary: "border border-ui-border bg-ui-panel text-ui-foreground enabled:hover:bg-ui-hover",
-  ghost: "text-ui-foreground enabled:hover:bg-ui-hover",
+  secondary:
+    "border border-ui-border bg-ui-panel text-ui-foreground enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",
+  ghost: "text-ui-foreground enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",
   danger: "border border-ui-danger bg-ui-panel text-ui-danger enabled:hover:bg-ui-hover",
 };
 

@@ -33,6 +33,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 
 import { AddCheckoutDialog, useRefreshBundles } from "../checkout/add-checkout";
+import { Button } from "../ui/button";
 import { RemoteDevices } from "./remote-devices";
 import { DirectPair } from "./remote-direct";
 import { type AskpassPrompt, AskpassDialog } from "../git/git-prompts";
@@ -45,8 +46,6 @@ import { ForwardList } from "../run/forward-list";
 import { type WelcomeStrings, useWelcomeStrings } from "./strings";
 
 const LOG = "[remote]";
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 
 export const STAGES: readonly RemoteStage[] = ["direct", "ssh", "install", "daemon", "handshake"];
 
@@ -192,9 +191,9 @@ function Relays({
         <div key={old.file} data-old-relay={old.file} className="flex flex-wrap items-center gap-2">
           <span>{T.old.left(old.version ?? old.file, old.runs, old.terminals)}</span>
           {old.links > 0 && <span className="text-ui-accent">{T.old.links(old.links)}</span>}
-          <button type="button" className={BUTTON} disabled={busy} onClick={() => stop(old)}>
+          <Button disabled={busy} onClick={() => stop(old)}>
             {old.links > 0 ? T.old.stopLinks(old.links) : T.old.stop}
-          </button>
+          </Button>
         </div>
       ))}
       {data.silent.map((silent) => (
@@ -465,52 +464,31 @@ function HostRow({
           </span>
         )}
         {status.state === "machineChanged" ? (
-          <button type="button" className={BUTTON} onClick={() => onTrust(status.found)}>
-            {T.trust}
-          </button>
+          <Button onClick={() => onTrust(status.found)}>{T.trust}</Button>
         ) : held && live ? (
-          <button type="button" className={BUTTON} onClick={onDisconnect}>
-            {T.disconnect}
-          </button>
+          <Button onClick={onDisconnect}>{T.disconnect}</Button>
         ) : using && (failed || (status.state === "disconnected" && status.byUser)) ? (
-          <button type="button" className={BUTTON} onClick={onRetry}>
-            {T.retry}
-          </button>
+          <Button onClick={onRetry}>{T.retry}</Button>
         ) : !using && status.state === "disconnected" && status.error !== null ? (
           // 다른 창이 쥔 링크가 실패로 멈췄다 — 이 창은 쓰지 않으니(`remote.retry` 는 쓰는 것이 있어야 한다) 쓰기 시작해 다시 붙인다
           // (`remote.connect` — 멈춘 호스트는 곧바로 다시 붙는다). 글은 [다시 시도] — 상태 줄이 그 단추를 가리킨다(F-3).
-          <button type="button" className={BUTTON} onClick={onConnect}>
-            {T.retry}
-          </button>
+          <Button onClick={onConnect}>{T.retry}</Button>
         ) : (
-          !held && (
-            <button type="button" className={BUTTON} onClick={onConnect}>
-              {T.connect}
-            </button>
-          )
+          !held && <Button onClick={onConnect}>{T.connect}</Button>
         )}
         {onAddCheckout && held && status.state === "connected" && host.machine !== null && (
-          <button
-            type="button"
-            className={BUTTON}
-            onClick={() => host.machine !== null && onAddCheckout(host.machine)}
-          >
+          <Button onClick={() => host.machine !== null && onAddCheckout(host.machine)}>
             {addLabel}
-          </button>
+          </Button>
         )}
         {held && status.state === "connected" && (
-          <button
-            type="button"
-            className={BUTTON}
-            aria-expanded={devicesOpen}
-            onClick={() => setDevicesOpen((open) => !open)}
-          >
+          <Button aria-expanded={devicesOpen} onClick={() => setDevicesOpen((open) => !open)}>
             {devicesOpen ? T.hideDevices : T.showDevices}
-          </button>
+          </Button>
         )}
-        <button type="button" className={BUTTON} aria-expanded={logOpen} onClick={onToggleLog}>
+        <Button aria-expanded={logOpen} onClick={onToggleLog}>
           {logOpen ? T.hideLog : T.showLog}
-        </button>
+        </Button>
       </div>
       {ask !== undefined && (
         <div
@@ -531,12 +509,10 @@ function HostRow({
                     .join(" · "),
                 )}
           </span>
-          <button type="button" className={BUTTON} autoFocus onClick={onCancelDisconnect}>
+          <Button autoFocus onClick={onCancelDisconnect}>
             {T.disconnectAsk.cancel}
-          </button>
-          <button type="button" className={BUTTON} onClick={onConfirmDisconnect}>
-            {T.disconnect}
-          </button>
+          </Button>
+          <Button onClick={onConfirmDisconnect}>{T.disconnect}</Button>
         </div>
       )}
       {held && live && holdsAfterDisconnect(status) && (
@@ -644,14 +620,9 @@ export function RemoteHostsPanel({
     <section aria-label={T.label} className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-none items-center gap-2 border-b border-ui-border px-3 py-1 text-[12px]">
         <p className="min-w-0 flex-1 text-ui-muted-foreground">{T.addHint}</p>
-        <button
-          type="button"
-          className={BUTTON}
-          aria-expanded={pairing}
-          onClick={() => setPairing((open) => !open)}
-        >
+        <Button aria-expanded={pairing} onClick={() => setPairing((open) => !open)}>
           {T.direct.open}
-        </button>
+        </Button>
       </div>
       {pairing && (
         <DirectPair

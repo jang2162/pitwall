@@ -9,13 +9,11 @@ import { useMemo, useRef, useState } from "react";
 
 import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { useHost } from "../rpc/host";
+import { Button } from "../ui/button";
 import { keepOpenWhileComposing } from "../ui/ime";
 import { createProjectActions } from "./actions";
 import { baseName, errorText } from "./projects";
 import { useWelcomeStrings } from "./strings";
-
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 
 export function CreateProjectSheet({
   initialRoot,
@@ -122,9 +120,7 @@ export function CreateProjectSheet({
             <span className="min-w-0 flex-1 truncate text-ui-muted-foreground" title={root}>
               {root || T.rootNone}
             </span>
-            <button type="button" className={BUTTON} onClick={() => void changeRoot()}>
-              {root ? T.changeRoot : T.chooseRoot}
-            </button>
+            <Button onClick={() => void changeRoot()}>{root ? T.changeRoot : T.chooseRoot}</Button>
           </div>
           <div role="radiogroup" aria-label={T.configMode} className="flex items-center gap-3">
             <span>{T.configMode}</span>
@@ -156,18 +152,13 @@ export function CreateProjectSheet({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} disabled={busy} onClick={onCancel}>
+            <Button disabled={busy} onClick={onCancel}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
-              className={`${BUTTON} border-ui-accent`}
-              disabled={!canSubmit}
-              onClick={() => void submit.current()}
-            >
+            </Button>
+            <Button variant="primary" disabled={!canSubmit} onClick={() => void submit.current()}>
               {T.submit}
               {submitKey && <kbd className="ml-2 font-sans text-[11px]">{submitKey}</kbd>}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

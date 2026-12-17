@@ -22,7 +22,7 @@ import { useStore } from "zustand";
 
 import { useRiskConfirm } from "../db/safety/risk-confirm";
 import { startOrInstallAdapter } from "../debug/adapter-install";
-import { useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
+import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { showPanel } from "../layout/project-layout";
 import { useNotify } from "../notifications/notifications";
 import { windowDebug } from "../debug/debug-session";
@@ -34,6 +34,7 @@ import { TargetMachineProvider, useMachineName } from "../checkout/machine-mark"
 import { useToolConfirm } from "../tools/confirm-dialog";
 import { changeTool, type ToolsCall } from "../tools/install";
 import { useToolsStrings } from "../tools/strings";
+import { Button } from "../ui/button";
 import { SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
 import { formOf, formOfEntry, idFromName, newForm } from "./config-form";
 import { openRunConfigEditor, RunConfigEditorHost } from "./config-editor";
@@ -62,8 +63,6 @@ const windowTarget = createTargetStore();
 export function runTarget(): StoreApi<TargetState> {
   return windowTarget;
 }
-
-const TOOL = "flex items-center rounded-sm p-1 hover:bg-ui-hover disabled:opacity-40";
 
 /** 파일 경로의 마지막 이름. */
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -468,6 +467,12 @@ export function RunToolbar({
       : T.none;
   const reason = current?.kind === "unusable" ? T.unusable(current.entry.reason) : undefined;
   const stoppable = runTabs.some((t) => isLive(t.run));
+  // 툴팁에 그 액션(run-actions.ts)의 첫 단축키를 붙인다 — 다른 툴바 단추(layout/project-toolbar.tsx)와 같게.
+  const { shortcuts } = useKeymap();
+  const tip = (text: string, action: string) => {
+    const key = shortcuts(action)[0]?.text;
+    return key ? `${text} (${key})` : text;
+  };
   return (
     <div className="flex items-center gap-0.5 font-normal" data-testid="run-toolbar">
       <TargetChooser store={windowTarget} label={T.target} testId="run-target" />
@@ -488,33 +493,40 @@ export function RunToolbar({
           {reason}
         </span>
       )}
-      <button
-        type="button"
-        className={TOOL}
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={T.run}
-        title={reason ?? T.run}
+        title={reason ?? tip(T.run, "run.current")}
         data-testid="run-start"
         disabled={!usable}
         onClick={() => usable && onRun(usable.entry, usable.profile)}
       >
         <Play size={14} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className={TOOL}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={T.debug}
-        title={reason ?? (debuggable ? T.debug : debugElsewhere ? T.debugActiveOnly : T.debugNone)}
+        title={
+          reason ??
+          (debuggable
+            ? tip(T.debug, "debug.current")
+            : debugElsewhere
+              ? T.debugActiveOnly
+              : T.debugNone)
+        }
         data-testid="run-debug"
         disabled={!debuggable}
         onClick={() => debuggable && onDebug(debuggable.entry, debuggable.profile)}
       >
         <Bug size={14} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className={TOOL}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         aria-label={T.stop}
-        title={T.stop}
+        title={tip(T.stop, "run.stop")}
         data-testid="run-stop"
         disabled={!stoppable}
         onClick={() => {
@@ -523,7 +535,7 @@ export function RunToolbar({
         }}
       >
         <Square size={13} aria-hidden />
-      </button>
+      </Button>
     </div>
   );
 }

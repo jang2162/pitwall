@@ -14,12 +14,10 @@ import type { FsRead } from "@pitwall/rpc-client";
 import { useEffect, useRef } from "react";
 
 import { useProjectStrings } from "../layout/strings";
+import { Button } from "../ui/button";
 import type { TextDocumentState } from "./documents";
 import { useEditorWorkspace } from "./editor-workspace";
 import { editorTooltips, followTab, useTooltipTab } from "./tooltip-layer";
-
-const BUTTON =
-  "flex-none rounded-sm border border-ui-border px-2 py-px text-ui-foreground hover:bg-ui-hover";
 
 export function DiskBanner({
   path,
@@ -57,36 +55,36 @@ export function DiskBanner({
       </span>
       {disk.kind === "changed" && (
         <>
-          <button
-            type="button"
-            className={BUTTON}
+          <Button
+            size="xs"
+            className="flex-none"
             onClick={() => void documents.takeDisk(path).catch(failed)}
           >
             {T.take}
-          </button>
-          <button type="button" className={BUTTON} onClick={() => documents.keepMine(path)}>
+          </Button>
+          <Button size="xs" className="flex-none" onClick={() => documents.keepMine(path)}>
             {T.keep}
-          </button>
+          </Button>
           {disk.read.content.kind === "text" && (
-            <button type="button" className={BUTTON} aria-pressed={comparing} onClick={onCompare}>
+            <Button size="xs" className="flex-none" aria-pressed={comparing} onClick={onCompare}>
               {comparing ? T.compareClose : T.compare}
-            </button>
+            </Button>
           )}
         </>
       )}
       {disk.kind === "renamed" && (
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          size="xs"
+          className="flex-none"
           onClick={() => void workspace.open({ path: disk.to, worktree })}
         >
           {T.openRenamed}
-        </button>
+        </Button>
       )}
       {disk.kind !== "changed" && (
-        <button type="button" className={BUTTON} onClick={() => documents.keepMine(path)}>
+        <Button size="xs" className="flex-none" onClick={() => documents.keepMine(path)}>
           {T.dismiss}
-        </button>
+        </Button>
       )}
     </div>
   );

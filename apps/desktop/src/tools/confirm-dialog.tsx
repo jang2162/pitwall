@@ -13,6 +13,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { useMachineName } from "../checkout/machine-mark";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import {
   formatBytes,
   licenseUrl,
@@ -22,9 +23,6 @@ import {
   type ToolsCall,
 } from "./install";
 import { useToolsStrings } from "./strings";
-
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 
 /** 받을 주소들(파일이면 그 주소, npm · pypi 면 레지스트리의 패키지 쪽). */
 export function sourceUrls(detail: ToolPackageDetail | undefined): string[] {
@@ -206,23 +204,16 @@ export function ToolConfirmDialog({
             ) : null}
           </dl>
           <div className="flex justify-end gap-2">
-            <button
-              ref={cancel}
-              type="button"
-              data-testid="tool-confirm-cancel"
-              className={BUTTON}
-              onClick={() => onAnswer(false)}
-            >
+            <Button ref={cancel} data-testid="tool-confirm-cancel" onClick={() => onAnswer(false)}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               data-testid="tool-confirm-accept"
-              className={`${BUTTON} border-ui-accent`}
               onClick={() => onAnswer(true)}
             >
               {kind === "install" ? T.install : T.update}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

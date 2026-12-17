@@ -31,6 +31,7 @@ import { useKeymap } from "../../keymap/keymap-provider";
 import { useNotify } from "../../notifications/notifications";
 import { activeWorktree, useActiveWorktree } from "../../open-with/active-worktree";
 import { useHost, useRpcQuery } from "../../rpc/host";
+import { Button } from "../../ui/button";
 import { CellDetail } from "../grid/cell-detail";
 import type { GridCellMark, GridRect, ResultGridHandle } from "../grid/glide-grid";
 import { ResultView } from "../grid/result-view";
@@ -60,8 +61,6 @@ export const LONG_TEXT = 200;
 /** 테이블 데이터 뿌리의 키맵 컨텍스트 키(그리드 안에서도 산다 — `ResultView` 의 `keymapContext`). */
 export const TABLE_DATA_CONTEXT = "dbTableDataFocus";
 
-const BUTTON =
-  "flex h-[22px] items-center gap-1 rounded-sm border border-ui-border px-2 text-[12px] hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent";
 const INPUT =
   "h-[22px] min-w-0 rounded-sm border border-ui-border bg-ui-background px-1 font-mono text-[12px] disabled:opacity-50";
 
@@ -531,19 +530,19 @@ function TopBar({
         {opened && <TlsMark tls={opened.server.tls} />}
       </span>
       {opened && !disconnected ? (
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-table-data-disconnect"
           disabled={busy || submitting}
           onClick={() => void store.disconnect()}
         >
           {T.bar.disconnect}
-        </button>
+        </Button>
       ) : (
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-table-data-connect"
           disabled={busy}
           onClick={() => {
@@ -552,7 +551,7 @@ function TopBar({
           }}
         >
           {T.bar.connect}
-        </button>
+        </Button>
       )}
       <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
       <label className="flex min-w-0 flex-1 items-center gap-1">
@@ -581,20 +580,20 @@ function TopBar({
           onKeyDown={onKey}
         />
       </label>
-      <button
-        type="button"
-        className={BUTTON}
+      <Button
+        size="bar"
+        className="text-[12px]"
         data-testid="db-table-data-read"
         title={pendingCount > 0 ? T.bar.pendingBlocksRead : T.bar.readHint}
         disabled={reading}
         onClick={read}
       >
         {T.bar.read}
-      </button>
+      </Button>
       <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
-      <button
-        type="button"
-        className={BUTTON}
+      <Button
+        size="bar"
+        className="text-[12px]"
         data-testid="db-table-data-add-row"
         aria-label={T.bar.addRow}
         title={T.bar.addRow}
@@ -602,10 +601,10 @@ function TopBar({
         onClick={onAddRow}
       >
         <Plus size={11} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className={BUTTON}
+      </Button>
+      <Button
+        size="bar"
+        className="text-[12px]"
         data-testid="db-table-data-delete-row"
         aria-label={T.bar.deleteRow}
         title={T.bar.deleteRow}
@@ -613,25 +612,25 @@ function TopBar({
         onClick={onDeleteRows}
       >
         <Minus size={11} aria-hidden />
-      </button>
-      <button
-        type="button"
-        className={BUTTON}
+      </Button>
+      <Button
+        size="bar"
+        className="text-[12px]"
         data-testid="db-table-data-submit"
         disabled={!canEdit || pendingCount === 0}
         onClick={onSubmit}
       >
         {T.bar.submit}
-      </button>
-      <button
-        type="button"
-        className={BUTTON}
+      </Button>
+      <Button
+        size="bar"
+        className="text-[12px]"
         data-testid="db-table-data-revert"
         disabled={pendingCount === 0 || submitting}
         onClick={onRevert}
       >
         {T.bar.revert}
-      </button>
+      </Button>
       {pendingCount > 0 && (
         <span data-testid="db-table-data-pending" className="font-semibold">
           {T.bar.pending(pendingCount)}
@@ -820,25 +819,25 @@ function LongEditor({
         }}
       />
       <div className="flex justify-end gap-1">
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-table-data-edit-null"
           onClick={() => onCommit("null")}
         >
           {T.edit.null}
-        </button>
-        <button type="button" className={BUTTON} onClick={() => onCommit(undefined)}>
+        </Button>
+        <Button size="bar" className="text-[12px]" onClick={() => onCommit(undefined)}>
           {T.edit.cancel}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
+        </Button>
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-table-data-edit-apply"
           onClick={() => onCommit("input")}
         >
           {T.edit.apply}
-        </button>
+        </Button>
       </div>
       <details className="min-h-0 text-[12px]">
         <summary className="cursor-default text-ui-muted-foreground">{G.detail.title}</summary>

@@ -29,10 +29,9 @@ import { useState } from "react";
 import { useI18n } from "../i18n/i18n-provider";
 import { useHost } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
+import { Button } from "../ui/button";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 const ALERT = "text-[12px] text-ui-accent";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
@@ -371,15 +370,9 @@ function KeyRow({
       <Head row={row} description={description} />
       <div className="flex flex-wrap items-center gap-2">
         <Editor row={row} busy={busy} onSave={save} />
-        <button
-          type="button"
-          data-reset=""
-          className={BUTTON}
-          disabled={busy || !here}
-          onClick={() => void save(null)}
-        >
+        <Button data-reset="" disabled={busy || !here} onClick={() => void save(null)}>
           {S.reset}
-        </button>
+        </Button>
         {row.def.default !== null && !row.redacted && (
           <span className={NOTE}>{S.defaultIs(JSON.stringify(row.def.default))}</span>
         )}
@@ -393,15 +386,9 @@ function KeyRow({
             </code>
           )}
           {row.winner.layer === "personal" && (
-            <button
-              type="button"
-              data-clear-winner=""
-              className={BUTTON}
-              disabled={busy}
-              onClick={() => void clearWinner()}
-            >
+            <Button data-clear-winner="" disabled={busy} onClick={() => void clearWinner()}>
               {S.overriddenClear}
-            </button>
+            </Button>
           )}
         </span>
       )}
@@ -633,9 +620,7 @@ function TextField({
         <code className="font-mono text-[12px] break-all">
           <Visible text={Array.from(text).slice(0, PREVIEW).join("")} />…
         </code>
-        <button type="button" className={BUTTON} onClick={() => setOpen(true)}>
-          {S.expand(count)}
-        </button>
+        <Button onClick={() => setOpen(true)}>{S.expand(count)}</Button>
       </span>
     );
   // 줄바꿈이 든 글은 여러 줄 칸 — 한 줄 칸은 줄바꿈을 걷어 고쳐 저장하면 조용히 사라진다(R-d). 여러 줄 칸은 떠날 때만 보낸다.
@@ -666,11 +651,7 @@ function TextField({
           className={`${FIELD} min-w-0`}
         />
       )}
-      {open && (
-        <button type="button" className={BUTTON} onClick={() => setOpen(false)}>
-          {S.collapse}
-        </button>
-      )}
+      {open && <Button onClick={() => setOpen(false)}>{S.collapse}</Button>}
     </span>
   );
 }

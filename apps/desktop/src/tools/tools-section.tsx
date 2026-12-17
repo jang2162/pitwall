@@ -23,12 +23,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useHost } from "../rpc/host";
+import { Button } from "../ui/button";
 import { useToolConfirm } from "./confirm-dialog";
 import { changeTool, formatBytes, TOOLS_ERROR, type ToolsCall } from "./install";
 import { type ToolsStrings, useToolsStrings } from "./strings";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 /** registry 의 분류(Mason `categories`). */
 const CATEGORIES = ["LSP", "Formatter", "Linter", "DAP"];
@@ -68,9 +67,7 @@ function LogDialog({ name, log, onClose }: { name: string; log: ToolLog; onClose
             {log.text || T.logEmpty}
           </pre>
           <div className="flex justify-end">
-            <button type="button" className={BUTTON} onClick={onClose}>
-              {T.logClose}
-            </button>
+            <Button onClick={onClose}>{T.logClose}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -331,41 +328,26 @@ export function ToolsSection() {
                   <td>{users(item.name)}</td>
                   <td className="flex flex-wrap gap-1">
                     {next && (
-                      <button
-                        type="button"
+                      <Button
                         data-testid="tools-update"
-                        className={BUTTON}
                         disabled={busy !== undefined}
                         onClick={() => void change("update", item.name)}
                       >
                         {T.updateTo(next.available)}
-                      </button>
+                      </Button>
                     )}
                     {item.previous && (
-                      <button
-                        type="button"
-                        className={BUTTON}
+                      <Button
                         disabled={busy !== undefined}
                         onClick={() => void rollback(item.name)}
                       >
                         {T.rollback}
-                      </button>
+                      </Button>
                     )}
-                    <button
-                      type="button"
-                      className={BUTTON}
-                      disabled={busy !== undefined}
-                      onClick={() => void uninstall(item.name)}
-                    >
+                    <Button disabled={busy !== undefined} onClick={() => void uninstall(item.name)}>
                       {T.uninstall}
-                    </button>
-                    <button
-                      type="button"
-                      className={BUTTON}
-                      onClick={() => void showLog(item.name)}
-                    >
-                      {T.log}
-                    </button>
+                    </Button>
+                    <Button onClick={() => void showLog(item.name)}>{T.log}</Button>
                   </td>
                 </tr>
               );
@@ -451,15 +433,13 @@ export function ToolsSection() {
             {installed.has(p.name) ? (
               <span className={NOTE}>{T.installedBadge}</span>
             ) : (
-              <button
-                type="button"
+              <Button
                 data-testid="tools-install"
-                className={BUTTON}
                 disabled={busy !== undefined || p.unsupported !== null}
                 onClick={() => void change("install", p.name)}
               >
                 {T.install}
-              </button>
+              </Button>
             )}
           </li>
         ))}

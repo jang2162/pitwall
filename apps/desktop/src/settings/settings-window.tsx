@@ -22,6 +22,7 @@ import { useRpcQuery } from "../rpc/host";
 import { RunSettingsSection } from "../run/run-settings-section";
 import { ThemeSwitcher } from "../theme/theme-switcher";
 import { ToolsSection } from "../tools/tools-section";
+import { Button } from "../ui/button";
 import type { SettingsNative } from "./native";
 import { DbSection } from "./db-section";
 import { GitSection } from "./git-section";
@@ -31,8 +32,6 @@ import { OrcaSection } from "./orca-section";
 import { useSettingsStrings } from "./strings";
 import { SyncSection } from "./sync-section";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 const ALERT = "text-[12px] text-ui-accent";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
@@ -90,17 +89,16 @@ export function SettingsWindow({ native }: { native: SettingsNative }) {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div role="tablist" aria-label={S.keys.tabs} className="flex gap-1">
           {(["global", "project"] as const).map((t) => (
-            <button
+            <Button
               key={t}
-              type="button"
               role="tab"
               aria-selected={tab === t}
               data-tab={t}
               onClick={() => setTab(t)}
-              className={`${BUTTON} ${tab === t ? "font-semibold" : ""}`}
+              className={tab === t ? "font-semibold" : undefined}
             >
               {S.keys.tab[t]}
-            </button>
+            </Button>
           ))}
         </div>
         <input
@@ -320,9 +318,7 @@ function OpenTarget({
     <div data-target={scope} className="flex flex-wrap items-center gap-2">
       <span className={`${NOTE} break-all`}>{S.writesTo(path)}</span>
       {target.exists && native.openSettingsFile ? (
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
           title={path}
           onClick={() => {
             setFailed(false);
@@ -331,7 +327,7 @@ function OpenTarget({
           }}
         >
           {S.openFile}
-        </button>
+        </Button>
       ) : (
         !target.exists && <span className={NOTE}>{S.fileMissing}</span>
       )}

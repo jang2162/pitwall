@@ -18,9 +18,8 @@ import { useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
 import { errorText } from "../run/run-configs";
 import type { RunTabs } from "../run/run-tabs";
+import { Button } from "../ui/button";
 import { KeepLimit, type TerminalTabs } from "./terminal-tabs";
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 export type RemoteCloseAnswer = "end" | "keep" | "cancel";
 
@@ -59,33 +58,23 @@ export function RemoteCloseDialog({
           )}
           <Dialog.Description className="text-ui-muted-foreground">{T.body}</Dialog.Description>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              data-answer="end"
-              className={BUTTON}
-              onClick={() => onAnswer("end")}
-            >
+            <Button size="md" data-answer="end" onClick={() => onAnswer("end")}>
               {T.end}
-            </button>
+            </Button>
             {question.keep !== false && (
-              <button
-                type="button"
-                data-answer="keep"
-                className={BUTTON}
-                onClick={() => onAnswer("keep")}
-              >
+              <Button size="md" data-answer="keep" onClick={() => onAnswer("keep")}>
                 {T.keep}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="md"
               data-answer="cancel"
               autoFocus
-              className={`${BUTTON} border-ui-accent`}
               onClick={() => onAnswer("cancel")}
             >
               {T.cancel}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -117,23 +106,18 @@ export function KeepLimitDialog({
             {T.limitBody(limit.wouldEnd.length, limit.otherProjects)}
           </Dialog.Description>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              data-answer="confirm"
-              className={BUTTON}
-              onClick={() => onAnswer(true)}
-            >
+            <Button size="md" data-answer="confirm" onClick={() => onAnswer(true)}>
               {T.limitConfirm}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               data-answer="cancel"
               autoFocus
-              className={`${BUTTON} border-ui-accent`}
               onClick={() => onAnswer(false)}
             >
               {T.cancel}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -18,10 +18,9 @@ import {
 import { useState } from "react";
 
 import { useHost, useRpcQuery } from "../rpc/host";
+import { Button } from "../ui/button";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 
 type DbStrings = SettingsStrings["db"];
@@ -173,17 +172,12 @@ function SettingRow({
             className="w-36 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
           />
           <span className={NOTE}>{unitText(item, T)}</span>
-          <button type="submit" className={BUTTON} disabled={busy}>
+          <Button type="submit" disabled={busy}>
             {T.apply}
-          </button>
-          <button
-            type="button"
-            className={BUTTON}
-            disabled={busy || !item.configured}
-            onClick={() => void save(null)}
-          >
+          </Button>
+          <Button disabled={busy || !item.configured} onClick={() => void save(null)}>
             {T.reset}
-          </button>
+          </Button>
         </form>
         <span className={NOTE}>
           {[T.defaultIs(shown(item.default)), range, readable && T.now(readable)]

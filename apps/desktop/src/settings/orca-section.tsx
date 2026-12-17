@@ -6,6 +6,7 @@ import type { CliStatus } from "@pitwall/rpc-client";
 import { useState } from "react";
 
 import { useRpcQuery } from "../rpc/host";
+import { Button } from "../ui/button";
 import type { SettingsNative } from "./native";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
@@ -13,8 +14,6 @@ import { type SettingsStrings, useSettingsStrings } from "./strings";
 export const ORCA_LABEL = "Pitwall";
 export const ORCA_COMMAND = "pitwall";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 
 /** 오류의 글. RPC 오류는 `data` 에 이유가 있다(`internal error (-32603)` 만으로는 무엇이 실패했는지 모른다). */
@@ -45,9 +44,7 @@ function CopyValue({
     <div className="flex items-center gap-3">
       <span className="w-14 text-ui-muted-foreground">{name}</span>
       <code className="rounded-sm bg-ui-panel px-1.5 py-0.5 select-all">{value}</code>
-      <button
-        type="button"
-        className={BUTTON}
+      <Button
         aria-label={T.copyValue(value)}
         onClick={() => {
           native.copyText(value).then(
@@ -57,7 +54,7 @@ function CopyValue({
         }}
       >
         {T.copy}
-      </button>
+      </Button>
       {state.kind === "copied" && (
         <span role="status" className={NOTE}>
           {T.copied}
@@ -175,18 +172,13 @@ export function OrcaSection({ native }: { native: SettingsNative }) {
       {view?.refused !== undefined && install && <p className={NOTE}>{view.refused}</p>}
       <div className="flex items-center gap-2">
         {view?.canInstall && install && (
-          <button type="button" className={BUTTON} disabled={installing} onClick={runInstall}>
+          <Button disabled={installing} onClick={runInstall}>
             {installing ? T.installing : T.installButton}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={status.isFetching}
-          onClick={() => void status.refetch()}
-        >
+        <Button disabled={status.isFetching} onClick={() => void status.refetch()}>
           {T.recheck}
-        </button>
+        </Button>
       </div>
 
       {view?.needsAbsolute && status.data && (

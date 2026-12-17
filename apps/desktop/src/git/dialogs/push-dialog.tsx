@@ -34,7 +34,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
 import type { NotificationInput } from "../../notifications/notifications";
-import { BUTTON, type GitConfirm, SHEET } from "./git-dialogs";
+import { Button } from "../../ui/button";
+import { type GitConfirm, SHEET } from "./git-dialogs";
 import { type GitDialogStrings, useGitDialogStrings } from "./strings";
 import { GIT_FAILED, errorText, shortHash } from "./undo";
 
@@ -346,13 +347,9 @@ export function PushDialog({
                   {unknown.reread}
                 </p>
               )}
-              <button
-                type="button"
-                className={`${BUTTON} self-start`}
-                onClick={() => void reread()}
-              >
+              <Button size="md" className="self-start" onClick={() => void reread()}>
                 {P.reread}
-              </button>
+              </Button>
             </div>
           )}
           {notice && (
@@ -374,18 +371,18 @@ export function PushDialog({
                 <>
                   <p>{P.candidates}</p>
                   {plan.refusal.candidates.map((c) => (
-                    <button
+                    <Button
+                      size="md"
+                      className="text-left font-mono text-[12px]"
                       key={c}
-                      type="button"
                       data-candidate={c}
-                      className={`${BUTTON} text-left font-mono text-[12px]`}
                       onClick={() => {
                         setNotice(undefined);
                         setInput({ ...input, remoteRef: c });
                       }}
                     >
                       {c}
-                    </button>
+                    </Button>
                   ))}
                 </>
               )}
@@ -468,35 +465,34 @@ export function PushDialog({
           )}
           <div className="flex justify-end gap-2">
             {rejected && deps.pull && (
-              <button
-                type="button"
-                className={BUTTON}
+              <Button
+                size="md"
                 onClick={() => {
                   onClose();
                   deps.pull?.();
                 }}
               >
                 {P.pull}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
+              size="md"
               data-answer="cancel"
               disabled={cancelling || uncancellable}
-              className={BUTTON}
               onClick={cancel}
             >
               {uncancellable ? P.uncancellable : cancelling ? P.cancelling : T.common.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            {/* 강제 push 는 되돌릴 수 없어 danger 다. 자리는 그대로 둔다 — 체크 상자를 켜고 끌 때 단추가 옮겨 다니지 않게. */}
+            <Button
+              variant={force ? "danger" : "primary"}
+              size="md"
               autoFocus
               disabled={!plan || plan.remoteRef === null || sending}
-              className={`${BUTTON} border-ui-accent ${force ? "text-ui-accent" : ""}`}
               onClick={() => void send()}
             >
               {sending ? P.sending : force ? P.forceConfirm : P.send}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

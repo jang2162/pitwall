@@ -49,8 +49,9 @@ import type { NotificationAction } from "../../notifications/notifications";
 import { useActiveMachine, useActiveWorktree } from "../../open-with/active-worktree";
 import { useRpcQueryOn } from "../../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../../status-bar/status-bar";
+import { Button } from "../../ui/button";
 import { SEARCH_ITEM_CLASS } from "../../ui/search-popup";
-import { BUTTON, SHEET, useGitDialogs } from "../dialogs/git-dialogs";
+import { SHEET, useGitDialogs } from "../dialogs/git-dialogs";
 import { useGitDialogStrings } from "../dialogs/strings";
 import { errorText, shortHash, undoMove } from "../dialogs/undo";
 import { SendCancelled, type SendResult, sendCommits } from "./send-flow";
@@ -392,18 +393,17 @@ function SendConfirm({
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={onCancel}>
+            <Button size="md" onClick={onCancel}>
               {D.common.cancel}
-            </button>
-            <button
-              type="button"
-              className={BUTTON}
+            </Button>
+            <Button
+              size="md"
               data-send-go=""
               disabled={!branch || !connected}
               onClick={() => branch && onGo(branch)}
             >
               {go}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

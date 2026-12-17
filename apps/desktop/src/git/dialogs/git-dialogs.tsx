@@ -12,12 +12,11 @@ import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { isComposingKey } from "../../ui/ime";
 import { type GitDialogStrings, useGitDialogStrings } from "./strings";
 import { TargetMachineLine } from "../../checkout/machine-mark";
 
-export const BUTTON =
-  "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50";
 export const SHEET =
   "sheet-top fixed left-1/2 flex max-h-[80vh] w-[480px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg";
 
@@ -173,24 +172,34 @@ export function ConfirmDialog({
             </pre>
           )}
           {question.lost && <LostList lost={question.lost} T={T} />}
+          {/* 위험하거나 막힌 확인은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 primary 로 오른쪽 끝, 확인은
+              그 왼쪽(위험하면 danger 로 떨어뜨린다). 아니면 확인이 primary 로 오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              autoFocus={question.danger || blocked}
-              className={BUTTON}
-              onClick={() => onAnswer(false)}
-            >
-              {T.common.cancel}
-            </button>
-            <button
-              type="button"
-              autoFocus={!question.danger && !blocked}
-              disabled={blocked}
-              className={`${BUTTON} border-ui-accent ${question.danger ? "text-ui-accent" : ""}`}
-              onClick={() => onAnswer(true)}
-            >
-              {question.confirm}
-            </button>
+            {question.danger || blocked ? (
+              <>
+                <Button
+                  variant={question.danger ? "danger" : "secondary"}
+                  size="md"
+                  className={question.danger ? "mr-auto" : undefined}
+                  disabled={blocked}
+                  onClick={() => onAnswer(true)}
+                >
+                  {question.confirm}
+                </Button>
+                <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+                  {T.common.cancel}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button size="md" onClick={() => onAnswer(false)}>
+                  {T.common.cancel}
+                </Button>
+                <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(true)}>
+                  {question.confirm}
+                </Button>
+              </>
+            )}
           </div>
         </Dialog.Content>
       </Dialog.Portal>
@@ -260,17 +269,17 @@ function BranchNameDialog({
             </label>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={() => onAnswer(undefined)}>
+            <Button size="md" onClick={() => onAnswer(undefined)}>
               {T.common.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               disabled={touched && problem !== undefined}
-              className={`${BUTTON} border-ui-accent`}
               onClick={submit}
             >
               {question.confirm}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

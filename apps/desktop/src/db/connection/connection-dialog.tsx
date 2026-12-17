@@ -32,6 +32,7 @@ import { type UseFormRegisterReturn, useForm } from "react-hook-form";
 import { useKeymapPopup } from "../../keymap/keymap-provider";
 import type { NotificationInput } from "../../notifications/notifications";
 import { DB_TAG_TOKENS } from "../../theme/tokens";
+import { Button } from "../../ui/button";
 import { ConnectionMark, TlsMark } from "../safety/connection-mark";
 import { DB_ERROR_CODE, DbRefusalMessage, dbRefusal } from "../safety/messages";
 import {
@@ -57,8 +58,6 @@ import { type DbConnectionStrings, useDbConnectionStrings } from "./strings";
 
 export const SHEET =
   "sheet-top fixed left-1/2 flex max-h-[86vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg";
-export const BUTTON =
-  "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50";
 const INPUT =
   "min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-2 py-0.5 disabled:opacity-50";
 const HINT = "text-[11px] text-ui-muted-foreground";
@@ -249,9 +248,9 @@ export function ConnectionDialog({
           {body}
           {load.kind !== "ready" && (
             <div className="flex justify-end">
-              <button type="button" className={BUTTON} onClick={onClose}>
+              <Button size="md" onClick={onClose}>
                 {T.button.cancel}
-              </button>
+              </Button>
             </div>
           )}
         </Dialog.Content>
@@ -944,26 +943,26 @@ function ConnectionEditor({
       )}
       <div className="flex items-center justify-end gap-2">
         <span className={`mr-auto ${HINT}`}>{T.test.draft}</span>
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          size="md"
           disabled={!trusted || test?.kind === "running" || unsupportedChosen}
           data-testid="db-conn-test"
           onClick={() => void runTest()}
         >
           {test?.kind === "running" ? T.button.testing : T.button.test}
-        </button>
-        <button type="button" className={BUTTON} onClick={onClose}>
+        </Button>
+        <Button size="md" onClick={onClose}>
           {T.button.cancel}
-        </button>
-        <button
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
           type="submit"
-          className={`${BUTTON} border-ui-accent`}
           disabled={saving || unsupportedChosen}
           data-testid="db-conn-save"
         >
           {saving ? T.button.saving : T.button.save}
-        </button>
+        </Button>
       </div>
     </form>
   );

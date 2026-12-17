@@ -74,6 +74,18 @@ describe("Button", () => {
     expect(b.dataset.variant).toBe("danger");
   });
 
+  it("paints a pressed toggle (secondary, ghost) with the selected-row background", () => {
+    for (const variant of ["secondary", "ghost"] as const) {
+      const b = render(
+        <Button variant={variant} aria-pressed>
+          x
+        </Button>,
+      );
+      expect(classes(b)).toContain("aria-pressed:bg-ui-active");
+      expect(b.getAttribute("aria-pressed")).toBe("true");
+    }
+  });
+
   it("gives every variant the same focus-visible ring and disabled look", () => {
     for (const variant of Object.keys(BUTTON_VARIANTS) as (keyof typeof BUTTON_VARIANTS)[]) {
       const b = render(
@@ -148,6 +160,7 @@ describe("button colors", () => {
     expect([...colors].sort()).toEqual([
       "ui-accent",
       "ui-accent-foreground",
+      "ui-active",
       "ui-border",
       "ui-danger",
       "ui-foreground",

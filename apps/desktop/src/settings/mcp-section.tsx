@@ -37,11 +37,10 @@ import { useMemo, useState } from "react";
 import { type McpStrings, useMcpStrings } from "../mcp/strings";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
+import { Button } from "../ui/button";
 import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
 
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const NOTE = "text-[12px] text-ui-muted-foreground";
 const ALERT = "text-[12px] text-ui-accent";
 const SELECT = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
@@ -165,9 +164,7 @@ function OpenFile({ path, native }: { path: string; native: SettingsNative }) {
   const open = native.openFile;
   return (
     <>
-      <button
-        type="button"
-        className={BUTTON}
+      <Button
         title={path}
         onClick={() => {
           setFailed(false);
@@ -175,7 +172,7 @@ function OpenFile({ path, native }: { path: string; native: SettingsNative }) {
         }}
       >
         {S.openFile}
-      </button>
+      </Button>
       {failed && (
         <span role="alert" className={ALERT}>
           {S.openFailed(path)}
@@ -368,17 +365,12 @@ function RetentionRow({ view }: { view: McpSettingsView }) {
           className="w-20 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
         />
         <span className={NOTE}>{S.retentionUnit}</span>
-        <button type="submit" className={BUTTON} disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {S.apply}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={busy}
-          onClick={() => void save("retentionDays", null, null)}
-        >
+        </Button>
+        <Button disabled={busy} onClick={() => void save("retentionDays", null, null)}>
           {S.reset}
-        </button>
+        </Button>
       </form>
       <span className={NOTE}>
         {S.retentionHint(view.maxRetentionDays, view.defaultRetentionDays)}
@@ -464,17 +456,12 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
           aria-invalid={error !== undefined}
           className="w-24 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
         />
-        <button type="submit" className={BUTTON} disabled={busy}>
+        <Button type="submit" disabled={busy}>
           {S.apply}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
-          disabled={busy}
-          onClick={() => void save("httpPort", null, null)}
-        >
+        </Button>
+        <Button disabled={busy} onClick={() => void save("httpPort", null, null)}>
           {S.reset}
-        </button>
+        </Button>
       </form>
       <ErrorLine error={error} />
       <span data-http-state="" className={http.problem ? ALERT : NOTE}>
@@ -490,9 +477,7 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
           >
             {shown ?? MASK}
           </code>
-          <button
-            type="button"
-            className={BUTTON}
+          <Button
             onClick={() => {
               if (shown !== null) {
                 setShown(null);
@@ -503,10 +488,8 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
             }}
           >
             {shown !== null ? H.hide : H.show}
-          </button>
-          <button
-            type="button"
-            className={BUTTON}
+          </Button>
+          <Button
             onClick={() => {
               setNote(undefined);
               readToken()
@@ -522,12 +505,8 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
             }}
           >
             {S.copy}
-          </button>
-          {!confirming && (
-            <button type="button" className={BUTTON} onClick={() => setConfirming(true)}>
-              {H.regenerate}
-            </button>
-          )}
+          </Button>
+          {!confirming && <Button onClick={() => setConfirming(true)}>{H.regenerate}</Button>}
         </div>
         <span className={NOTE}>{H.tokenNote(http.tokenFile)}</span>
         {confirming && (
@@ -535,9 +514,7 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
             <span role="alert" className={ALERT}>
               {H.regenerateConfirm}
             </span>
-            <button
-              type="button"
-              className={BUTTON}
+            <Button
               data-confirm=""
               onClick={() => {
                 setConfirming(false);
@@ -551,10 +528,8 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
               }}
             >
               {H.regenerateYes}
-            </button>
-            <button type="button" className={BUTTON} onClick={() => setConfirming(false)}>
-              {H.cancel}
-            </button>
+            </Button>
+            <Button onClick={() => setConfirming(false)}>{H.cancel}</Button>
           </div>
         )}
         {note?.kind === "copied" && (
@@ -822,9 +797,9 @@ function ToolRow({
         <td>
           <div data-why="">{ruleText(tool, S)}</div>
           {tool.rule === "tool" && (
-            <button type="button" className={BUTTON} disabled={busy} onClick={onReset}>
+            <Button disabled={busy} onClick={onReset}>
               {S.reset}
-            </button>
+            </Button>
           )}
           {theirs && (
             <div data-project-verdict="" className={different ? ALERT : NOTE}>
@@ -893,9 +868,7 @@ function CopyRow({
         <code className="flex-1 rounded-sm border border-ui-border px-1.5 py-0.5 font-mono text-[12px] whitespace-pre-wrap">
           {text}
         </code>
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
           onClick={() =>
             native.copyText(text).then(
               () => setState({ kind: "copied" }),
@@ -905,7 +878,7 @@ function CopyRow({
           }
         >
           {S.copy}
-        </button>
+        </Button>
       </div>
       {state.kind === "copied" && (
         <span role="status" className={NOTE}>

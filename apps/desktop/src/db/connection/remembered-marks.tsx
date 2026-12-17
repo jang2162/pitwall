@@ -11,7 +11,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import type { DbConnectionMarkMemory, DbMarks } from "@pitwall/rpc-client";
 import { useEffect, useRef, useState } from "react";
 
-import { BUTTON, type ConnectionDialogDeps, errorText, SHEET } from "./connection-dialog";
+import { Button } from "../../ui/button";
+import { type ConnectionDialogDeps, errorText, SHEET } from "./connection-dialog";
 import { useDbConnectionStrings } from "./strings";
 
 const HINT = "text-[11px] text-ui-muted-foreground";
@@ -109,15 +110,14 @@ export function RememberedMarks({
       )}
       {remembered && (
         <div>
-          <button
-            type="button"
-            className={BUTTON}
+          <Button
+            size="md"
             disabled={busy}
             data-testid="db-conn-marks-forget"
             onClick={() => setAsking(true)}
           >
             {T.forget}
-          </button>
+          </Button>
         </div>
       )}
       {asking && (
@@ -130,23 +130,22 @@ export function RememberedMarks({
                 {T.confirmBody}
               </Dialog.Description>
               <div className="flex justify-end gap-2">
-                <button
-                  type="button"
+                <Button
+                  size="md"
                   autoFocus
-                  className={BUTTON}
                   data-testid="db-conn-marks-cancel"
                   onClick={() => setAsking(false)}
                 >
                   {S.button.cancel}
-                </button>
-                <button
-                  type="button"
-                  className={`${BUTTON} border-ui-accent text-ui-accent`}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="md"
                   data-testid="db-conn-marks-confirm-forget"
                   onClick={() => void forget()}
                 >
                   {T.confirm}
-                </button>
+                </Button>
               </div>
             </Dialog.Content>
           </Dialog.Portal>

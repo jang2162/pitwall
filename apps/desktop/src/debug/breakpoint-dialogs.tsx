@@ -13,10 +13,10 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import type { Breakpoints } from "./breakpoints";
 import { useDebugStrings } from "./strings";
 
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 const INPUT =
   "w-full rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5 font-mono text-[12px] text-ui-foreground";
 
@@ -107,19 +107,18 @@ export function BreakpointEditor({
             onChange={setHitCondition}
           />
           <div className="flex justify-between gap-2">
-            <button
-              type="button"
-              className={BUTTON}
+            <Button
+              size="md"
               onClick={() => {
                 breakpoints.remove(path, line);
                 onClose();
               }}
             >
               {T.remove}
-            </button>
-            <button type="button" className={`${BUTTON} border-ui-accent`} onClick={apply}>
+            </Button>
+            <Button variant="primary" size="md" onClick={apply}>
               {T.done}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

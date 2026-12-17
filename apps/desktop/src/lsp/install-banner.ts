@@ -24,9 +24,7 @@ import type { LspEditorFeature } from "./features";
 import type { LspDocument } from "./lsp-sessions";
 import { type LspStatusWindow, docKey, servesDoc, watchStatusWindow } from "./status-window";
 import { runtimeHint } from "../tools/install";
-
-const BUTTON =
-  "flex-none rounded-sm border border-ui-border px-2 py-px text-ui-foreground hover:bg-ui-hover disabled:opacity-50";
+import { buttonClass } from "../ui/button";
 
 export interface BannerView {
   kind: "notInstalled" | "runtimeMissing" | "untrusted" | "expired";
@@ -186,7 +184,7 @@ function bannerPanel(doc: LspDocument): Panel {
     for (const b of view.buttons) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = BUTTON;
+      button.className = buttonClass("secondary", "xs", "flex-none");
       button.dataset.action = b.id;
       button.textContent = b.label;
       button.disabled = b.disabled === true;

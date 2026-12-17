@@ -14,11 +14,11 @@ import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import { setRunConfirmAsker } from "./run-confirm";
 import { useRunStrings } from "./strings";
 import { TargetMachineLine, TargetMachineProvider } from "../checkout/machine-mark";
 
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 const CODE =
   "max-h-40 overflow-auto rounded-sm border border-ui-border bg-ui-background px-2 py-1 font-mono text-[12px] break-all whitespace-pre-wrap select-text";
 
@@ -180,16 +180,12 @@ export function RunConfirmDialog({
             <p className="text-[12px] text-ui-muted-foreground">{T.notRecorded}</p>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" autoFocus className={BUTTON} onClick={() => onAnswer(false)}>
+            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
-              className={`${BUTTON} border-ui-accent`}
-              onClick={() => onAnswer(true)}
-            >
+            </Button>
+            <Button variant="primary" size="md" onClick={() => onAnswer(true)}>
               {T.run}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

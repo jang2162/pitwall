@@ -7,10 +7,9 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
+import { Button } from "../ui/button";
 import { baseName } from "./editor-tabs";
 import type { UnsavedAnswer } from "./editor-workspace";
-
-const BUTTON = "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover";
 
 function UnsavedDialog({
   paths,
@@ -34,20 +33,15 @@ function UnsavedDialog({
             {T.body(...paths.map(baseName))}
           </Dialog.Description>
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={() => onAnswer("cancel")}>
+            <Button size="md" onClick={() => onAnswer("cancel")}>
               {T.cancel}
-            </button>
-            <button type="button" className={BUTTON} onClick={() => onAnswer("discard")}>
+            </Button>
+            <Button size="md" onClick={() => onAnswer("discard")}>
               {T.discard}
-            </button>
-            <button
-              type="button"
-              autoFocus
-              className={`${BUTTON} border-ui-accent`}
-              onClick={() => onAnswer("save")}
-            >
+            </Button>
+            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer("save")}>
               {T.save}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

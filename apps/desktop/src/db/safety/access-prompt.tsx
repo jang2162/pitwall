@@ -32,8 +32,9 @@ import {
 import { KeyRound, ShieldQuestion } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import { BUTTON, SHEET } from "../../git/dialogs/git-dialogs";
+import { SHEET } from "../../git/dialogs/git-dialogs";
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { keepOpenWhileComposing } from "../../ui/ime";
 import { type DbAccessStrings, useDbAccessStrings } from "./access-strings";
 import { DB_ERROR_CODE } from "./messages";
@@ -340,23 +341,18 @@ function AccessDialog({ asked }: { asked: Asked }) {
             </p>
           )}
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              data-action="cancel"
-              className={BUTTON}
-              onClick={() => asked.answer(false)}
-            >
+            <Button size="md" data-action="cancel" onClick={() => asked.answer(false)}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               data-action="run"
               disabled={busy}
-              className={`${BUTTON} border-ui-accent`}
               onClick={() => void submit()}
             >
               {need.kind === "secret" ? T.secret.save : T.approve.run}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -33,6 +33,7 @@ import { useGitDialogs } from "../../git/dialogs/git-dialogs";
 import { useNotify } from "../../notifications/notifications";
 import { useActiveWorktree, activeWorktree } from "../../open-with/active-worktree";
 import { useHost, useRpcQuery } from "../../rpc/host";
+import { Button } from "../../ui/button";
 import { ResultView } from "../grid/result-view";
 import type { StatementResult } from "../grid/query-stream";
 import { ConnectionMark, TlsMark, connectionFrameStyle } from "../safety/connection-mark";
@@ -61,8 +62,6 @@ import { type DbConsoleStrings, useDbConsoleStrings } from "./strings";
 /** 편집을 모아 쓰는 시간. */
 export const SAVE_DELAY_MS = 300;
 
-const BUTTON =
-  "flex h-[22px] items-center gap-1 rounded-sm border border-ui-border px-2 text-[12px] hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent";
 const SELECT =
   "h-[22px] max-w-[180px] rounded-sm border border-ui-border bg-ui-panel px-1 text-[12px] disabled:opacity-50";
 
@@ -529,20 +528,20 @@ function ConsoleBody({
           />
         )}
         {opened && !disconnected ? (
-          <button
-            type="button"
-            className={BUTTON}
+          <Button
+            size="bar"
+            className="text-[12px]"
             data-testid="db-console-disconnect"
             disabled={choosingLocked}
             title={txOpen ? T.bar.chooseLocked : undefined}
             onClick={() => void store.disconnect()}
           >
             {T.bar.disconnect}
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
-            className={BUTTON}
+          <Button
+            size="bar"
+            className="text-[12px]"
             data-testid="db-console-connect"
             disabled={!state.spec.connectionId || state.busy || !state.resumed}
             onClick={() => {
@@ -551,12 +550,12 @@ function ConsoleBody({
             }}
           >
             {T.bar.connect}
-          </button>
+          </Button>
         )}
         <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-console-run"
           title={T.bar.runHint}
           disabled={!opened || disconnected || running || state.busy || !sqlCapable}
@@ -564,10 +563,10 @@ function ConsoleBody({
         >
           <Play size={11} aria-hidden />
           {T.bar.run}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
+        </Button>
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-console-cancel"
           title={T.bar.cancelHint}
           disabled={!running}
@@ -575,16 +574,16 @@ function ConsoleBody({
         >
           <Square size={11} aria-hidden />
           {T.bar.cancel}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
+        </Button>
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-console-explain"
           disabled={!opened || disconnected || running || state.busy || !capabilities?.explain}
           onClick={() => void explainNow()}
         >
           {T.bar.explain}
-        </button>
+        </Button>
         <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
         <label className="flex items-center gap-1">
           <span>{T.bar.mode}</span>
@@ -600,24 +599,24 @@ function ConsoleBody({
             <option value="manual">{S.status.mode.manual}</option>
           </select>
         </label>
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-console-commit"
           disabled={!txOpen || failed || running || state.busy}
           onClick={() => void store.commit()}
         >
           {T.bar.commit}
-        </button>
-        <button
-          type="button"
-          className={BUTTON}
+        </Button>
+        <Button
+          size="bar"
+          className="text-[12px]"
           data-testid="db-console-rollback"
           disabled={!txOpen || running || state.busy}
           onClick={() => void store.rollback()}
         >
           {T.bar.rollback}
-        </button>
+        </Button>
         {opened && (
           <span className="ml-1 flex items-center gap-1">
             <ConnectionMark
@@ -718,14 +717,14 @@ function ConsoleNotices({
         >
           {line.text}
           {line.key === "read" && (
-            <button
-              type="button"
+            <Button
+              size="bar"
+              className="text-[12px] ml-2 inline-flex"
               data-testid="db-console-reload"
-              className={`${BUTTON} ml-2 inline-flex`}
               onClick={onReload}
             >
               {T.error.reload}
-            </button>
+            </Button>
           )}
         </p>
       ))}

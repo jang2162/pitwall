@@ -11,12 +11,10 @@ import * as Dialog from "@radix-ui/react-dialog";
 import type { DbEditPreview } from "@pitwall/rpc-client";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { ConnectionMark, type DbConnectionMarkInput } from "../safety/connection-mark";
 import { useDbSafetyStrings } from "../safety/strings";
 import { useDbTableDataStrings } from "./strings";
-
-const BUTTON =
-  "rounded-sm border border-ui-border px-3 py-1 hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent";
 
 export function SubmitPreviewDialog({
   preview,
@@ -82,25 +80,18 @@ export function SubmitPreviewDialog({
           )}
           <div className="flex items-center justify-end gap-2">
             {applying && <span className="text-ui-muted-foreground">{T.applying}</span>}
-            <button
-              type="button"
-              autoFocus
-              data-answer="cancel"
-              className={BUTTON}
-              disabled={applying}
-              onClick={onCancel}
-            >
+            <Button size="md" autoFocus data-answer="cancel" disabled={applying} onClick={onCancel}>
               {T.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               data-answer="apply"
-              className={`${BUTTON} border-ui-accent`}
               disabled={applying}
               onClick={onApply}
             >
               {T.apply}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

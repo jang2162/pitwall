@@ -41,9 +41,9 @@ import { useMachineName } from "../checkout/machine-mark";
 import { ConnectionMark } from "../db/safety/connection-mark";
 import { ConnectionNameField } from "../db/safety/name-confirm";
 import { useDbSafetyStrings } from "../db/safety/strings";
-import { BUTTON } from "../git/dialogs/git-dialogs";
 import { DiffView } from "../git/diff/diff-view";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { Button } from "../ui/button";
 import { keepOpenWhileComposing } from "../ui/ime";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
 import { planDiff } from "./plan-diff";
@@ -588,52 +588,48 @@ export function ApprovalDialog({
               {T.position(index, total)}
             </span>
             <span className="flex-1" />
-            <button
-              type="button"
-              data-answer="deny"
-              className={BUTTON}
-              onClick={() => onAnswer("deny")}
-            >
+            <Button size="md" data-answer="deny" onClick={() => onAnswer("deny")}>
               {T.deny}
-            </button>
+            </Button>
             {request.answers.includes("once") && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="md"
+                className="inline-flex items-center gap-1"
                 data-answer="once"
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}
                 title={armed ? undefined : T.locked}
-                className={`${BUTTON} inline-flex items-center gap-1 border-ui-accent`}
                 onPointerDown={() => press("once")}
                 onClick={(e) => allow("once", e)}
               >
                 {!armed && <Lock size={12} aria-hidden data-testid="mcp-approval-lock" />}
                 {T.once}
-              </button>
+              </Button>
             )}
             {third !== undefined && (
-              <button
-                type="button"
+              <Button
+                size="md"
+                className="inline-flex items-center gap-1"
                 data-answer={third}
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}
                 title={armed ? undefined : T.locked}
-                className={`${BUTTON} inline-flex items-center gap-1`}
                 onPointerDown={() => press(third)}
                 onClick={(e) => allow(third, e)}
               >
                 {!armed && <Lock size={12} aria-hidden data-testid="mcp-approval-lock" />}
                 {third === "window" ? T.window : T.session}
-              </button>
+              </Button>
             )}
             {machine !== undefined && request.answers.includes("machine") && (
-              <button
-                type="button"
+              <Button
+                size="md"
+                className="inline-flex items-center gap-1"
                 data-answer="machine"
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}
                 title={armed ? undefined : T.locked}
-                className={`${BUTTON} inline-flex items-center gap-1`}
                 onPointerDown={() => press("machine")}
                 onClick={(e) => allow("machine", e)}
               >
@@ -641,7 +637,7 @@ export function ApprovalDialog({
                 <MachineName machine={machine}>
                   {(name) => (request.cli ? T.allowMachineCli(name) : T.allowMachine(name))}
                 </MachineName>
-              </button>
+              </Button>
             )}
           </div>
         </Dialog.Content>

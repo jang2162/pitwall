@@ -34,7 +34,8 @@ import type {
 import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import { BUTTON, SHEET } from "../../git/dialogs/git-dialogs";
+import { SHEET } from "../../git/dialogs/git-dialogs";
+import { Button } from "../../ui/button";
 import { showInvisible } from "../grid/values";
 import { useKeymapPopup } from "../../keymap/keymap-provider";
 import { keepOpenWhileComposing } from "../../ui/ime";
@@ -393,24 +394,27 @@ export function RiskConfirmDialog({
               onSubmit={run}
             />
           )}
+          {/* 처음 포커스는 [취소] 라 Enter 가 [취소] 를 누른다 — [취소] 가 primary 로 오른쪽 끝. [실행] 은 그 왼쪽, 되돌릴 수 없는
+              문장이 있으면 danger 로 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              data-action="cancel"
-              className={BUTTON}
-              onClick={() => onAnswer(undefined)}
-            >
-              {T.confirm.cancel}
-            </button>
-            <button
-              type="button"
+            <Button
+              variant={risky ? "danger" : "secondary"}
+              size="md"
+              className={risky ? "mr-auto" : undefined}
               data-action="run"
               disabled={!nameOk}
-              className={`${BUTTON} border-ui-accent ${risky ? "text-ui-accent" : ""}`}
               onClick={run}
             >
               {T.confirm.run}
-            </button>
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              data-action="cancel"
+              onClick={() => onAnswer(undefined)}
+            >
+              {T.confirm.cancel}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

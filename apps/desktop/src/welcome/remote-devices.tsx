@@ -13,11 +13,10 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "../i18n/i18n-provider";
 import { useHost, useRpcQuery } from "../rpc/host";
+import { Button } from "../ui/button";
 import type { WelcomeStrings } from "./strings";
 
 const LOG = "[remote-devices]";
-const BUTTON =
-  "rounded-sm border border-ui-border bg-ui-panel px-2 py-0.5 hover:bg-ui-hover disabled:opacity-50";
 const ROLES: readonly Role[] = ["readonly", "mobile", "owner"];
 
 /** 이 기기를 해제하면 그 Relay 에 owner 기기가 남지 않는가. */
@@ -131,14 +130,9 @@ export function RemoteDevices({
                   {device.device}
                 </span>
                 {asking !== device.device && (
-                  <button
-                    type="button"
-                    className={BUTTON}
-                    disabled={busy}
-                    onClick={() => setAsking(device.device)}
-                  >
+                  <Button disabled={busy} onClick={() => setAsking(device.device)}>
                     {T.unpair}
-                  </button>
+                  </Button>
                 )}
               </div>
               {asking === device.device && (
@@ -154,22 +148,12 @@ export function RemoteDevices({
                         ? T.confirmSelf
                         : T.confirm(device.name || T.unnamed)}
                   </span>
-                  <button
-                    type="button"
-                    className={BUTTON}
-                    autoFocus
-                    onClick={() => setAsking(undefined)}
-                  >
+                  <Button autoFocus onClick={() => setAsking(undefined)}>
                     {T.cancel}
-                  </button>
-                  <button
-                    type="button"
-                    className={BUTTON}
-                    disabled={busy}
-                    onClick={() => unpair(device)}
-                  >
+                  </Button>
+                  <Button disabled={busy} onClick={() => unpair(device)}>
                     {T.unpairConfirm}
-                  </button>
+                  </Button>
                 </div>
               )}
             </li>
@@ -192,9 +176,9 @@ export function RemoteDevices({
             ))}
           </select>
         </label>
-        <button type="button" className={BUTTON} disabled={busy} onClick={issue}>
+        <Button disabled={busy} onClick={issue}>
           {T.showCode}
-        </button>
+        </Button>
       </div>
       {code && (
         <div data-testid="pairing-code" className="flex flex-col gap-0.5">

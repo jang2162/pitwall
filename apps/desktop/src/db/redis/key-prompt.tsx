@@ -5,8 +5,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useState } from "react";
 
-import { BUTTON, SHEET } from "../../git/dialogs/git-dialogs";
+import { SHEET } from "../../git/dialogs/git-dialogs";
 import { useKeymapPopup } from "../../keymap/keymap-provider";
+import { Button } from "../../ui/button";
 import { isComposingKey, keepOpenWhileComposing } from "../../ui/ime";
 
 export interface KeyPromptQuestion {
@@ -65,23 +66,18 @@ export function KeyPromptDialog({
             )}
           </label>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              data-action="cancel"
-              className={BUTTON}
-              onClick={() => onAnswer(undefined)}
-            >
+            <Button size="md" data-action="cancel" onClick={() => onAnswer(undefined)}>
               {question.cancel}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
               data-action="apply"
               disabled={problem !== undefined}
-              className={`${BUTTON} border-ui-accent`}
               onClick={submit}
             >
               {question.apply}
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
