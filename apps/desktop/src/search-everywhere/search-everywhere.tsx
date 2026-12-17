@@ -279,7 +279,7 @@ function SearchContent({
           value={query}
           onValueChange={setQuery}
           placeholder={placeholder(T, mode, tabs)}
-          className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground"
+          className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
         />
         <Command.List ref={list} className="max-h-[360px] overflow-y-auto py-1">
           <Command.Empty className="px-3 py-2 text-ui-muted-foreground">

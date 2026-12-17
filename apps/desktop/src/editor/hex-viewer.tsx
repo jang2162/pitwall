@@ -24,7 +24,7 @@ import {
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { Button } from "../ui/button";
-import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
 import {
   BYTES_PER_ROW,
@@ -312,52 +312,54 @@ export function HexViewer({ panel, params, doc }: SelfReadProps) {
           {T.gotoTitle}
         </button>
       </div>
-      <div
-        ref={scroller}
-        data-hex-scroll=""
-        tabIndex={0}
-        onScroll={onScroll}
-        onKeyDown={onKeyDown}
-        className={`relative min-h-0 flex-1 overflow-auto font-mono text-ui-sm select-text ${FOCUS_RING_INSET}`}
-      >
-        <div style={{ height: scrollHeight(size, ROW_PX) }} />
+      <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
         <div
-          className="absolute right-0 left-0"
-          style={{ top: scrollTopFor(first, size, ROW_PX, viewport) }}
+          ref={scroller}
+          data-hex-scroll=""
+          tabIndex={0}
+          onScroll={onScroll}
+          onKeyDown={onKeyDown}
+          className={`relative min-h-0 flex-1 overflow-auto font-mono text-ui-sm select-text ${FOCUS_FRAME_CHILD}`}
         >
-          {rows.map((r) => {
-            const start = r * BYTES_PER_ROW;
-            const bytes = Array.from({ length: BYTES_PER_ROW }, (_, i) => byteAt(start + i));
-            const ascii = formatAscii(bytes);
-            return (
-              <div
-                key={r}
-                data-hex-row={start}
-                className="flex gap-4 px-2 whitespace-pre"
-                style={{ height: ROW_PX, lineHeight: `${ROW_PX}px` }}
-              >
-                <span className="text-ui-muted-foreground">{formatOffset(start, digits)}</span>
-                <span data-hex-bytes="">
-                  {bytes.map((b, i) => (
-                    <span key={i}>
-                      {i === 0 ? "" : i === 8 ? "  " : " "}
-                      <Cell
-                        text={
-                          b === undefined ? "  " : b.toString(16).toUpperCase().padStart(2, "0")
-                        }
-                        selected={start + i === selected}
-                      />
-                    </span>
-                  ))}
-                </span>
-                <span data-hex-ascii="">
-                  {[...ascii].map((c, i) => (
-                    <Cell key={i} text={c} selected={start + i === selected} />
-                  ))}
-                </span>
-              </div>
-            );
-          })}
+          <div style={{ height: scrollHeight(size, ROW_PX) }} />
+          <div
+            className="absolute right-0 left-0"
+            style={{ top: scrollTopFor(first, size, ROW_PX, viewport) }}
+          >
+            {rows.map((r) => {
+              const start = r * BYTES_PER_ROW;
+              const bytes = Array.from({ length: BYTES_PER_ROW }, (_, i) => byteAt(start + i));
+              const ascii = formatAscii(bytes);
+              return (
+                <div
+                  key={r}
+                  data-hex-row={start}
+                  className="flex gap-4 px-2 whitespace-pre"
+                  style={{ height: ROW_PX, lineHeight: `${ROW_PX}px` }}
+                >
+                  <span className="text-ui-muted-foreground">{formatOffset(start, digits)}</span>
+                  <span data-hex-bytes="">
+                    {bytes.map((b, i) => (
+                      <span key={i}>
+                        {i === 0 ? "" : i === 8 ? "  " : " "}
+                        <Cell
+                          text={
+                            b === undefined ? "  " : b.toString(16).toUpperCase().padStart(2, "0")
+                          }
+                          selected={start + i === selected}
+                        />
+                      </span>
+                    ))}
+                  </span>
+                  <span data-hex-ascii="">
+                    {[...ascii].map((c, i) => (
+                      <Cell key={i} text={c} selected={start + i === selected} />
+                    ))}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
       {goto && (

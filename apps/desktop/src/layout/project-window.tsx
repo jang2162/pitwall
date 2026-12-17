@@ -185,6 +185,7 @@ import { windowTerminals } from "../terminal/terminal-tabs";
 import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-window";
 import { useTheme } from "../theme/theme-switcher";
 import { CheckoutTrust, TrustProvider } from "../trust/trust";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from "./bundle-change";
 import {
   applyPanelTitles,
@@ -254,7 +255,7 @@ function ToolWindowPlaceholder({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full items-center justify-center bg-ui-panel text-ui-muted-foreground"
+      className={`flex h-full items-center justify-center bg-ui-panel text-ui-muted-foreground ${FOCUS_RING_INSET}`}
     >
       {T.placeholder(T.toolWindows[api.id] ?? api.id)}
     </div>

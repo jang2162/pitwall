@@ -172,7 +172,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
         ))}
         <div ref={end} />
       </div>
-      <div className="flex items-center gap-2 border-t border-ui-border px-2 py-1">
+      <div className="flex items-center gap-2 border-t border-ui-border px-2 py-1 has-[>input:focus]:border-ui-accent">
         <span aria-hidden className="font-mono text-ui-muted-foreground">
           &gt;
         </span>

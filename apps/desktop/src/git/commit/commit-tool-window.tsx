@@ -26,7 +26,7 @@ import {
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { Button } from "../../ui/button";
-import { FOCUS_RING_INSET } from "../../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../../ui/focus-ring";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
@@ -441,182 +441,186 @@ function CommitList({
 
   const hasFiles = GROUPS.some((g) => groups[g].length > 0);
   return (
-    <div
-      ref={scroller}
-      role="tree"
-      tabIndex={0}
-      aria-label={T.title}
-      data-commit-list=""
-      onKeyDown={onKeyDown}
-      className={`h-full overflow-auto text-ui-base ${FOCUS_RING_INSET}`}
-    >
-      {!hasFiles && (
-        <div className="px-3 py-2 text-ui-muted-foreground" data-commit-empty="">
-          {T.list.noChanges}
-        </div>
-      )}
-      <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
-        {virtual.getVirtualItems().map((v) => {
-          const row = rows[v.index]!;
-          const style = {
-            position: "absolute" as const,
-            top: 0,
-            left: 0,
-            right: 0,
-            height: ROW,
-            transform: `translateY(${v.start}px)`,
-          };
-          if (row.kind === "group") {
-            const open = !collapsed.has(row.group);
-            const check = groupCheck(row.group, groups[row.group]);
-            return (
-              <div
-                key={`g:${row.group}`}
-                role="treeitem"
-                aria-expanded={open}
-                data-commit-group={row.group}
-                style={style}
-                onClick={() => onCollapse(row.group)}
-                className="flex cursor-default items-center gap-1 px-1 font-semibold hover:bg-ui-hover"
-              >
-                {open ? (
-                  <ChevronDown size={12} aria-hidden />
-                ) : (
-                  <ChevronRight size={12} aria-hidden />
-                )}
-                <Checkbox
-                  state={check}
-                  disabled={disabled}
-                  label={row.group === "staged" ? T.list.unstageAll : T.list.stageAll}
-                  onToggle={() => onToggleGroup(row.group)}
-                />
-                <span className="truncate">
-                  {T.groups.count(GROUP_NAME[row.group](T), row.count)}
-                </span>
-              </div>
-            );
-          }
-          if (row.kind === "file") {
-            const item = row.item;
-            const active = chosen.has(item.key);
-            const slash = item.path.lastIndexOf("/");
-            const name = item.path.slice(slash + 1);
-            const dir = slash > 0 ? item.path.slice(0, slash) : "";
-            return (
-              <div
-                key={item.key}
-                role="treeitem"
-                aria-selected={active}
-                data-commit-item={item.key}
-                data-commit-path={item.path}
-                title={item.origPath ? `${item.origPath} → ${item.path}` : item.path}
-                style={{ ...style, paddingLeft: 20 }}
-                onClick={(e) =>
-                  onSelect(
-                    item,
-                    e.shiftKey ? "range" : e.metaKey || e.ctrlKey ? "toggle" : "single",
-                  )
-                }
-                onDoubleClick={() => onOpen(item)}
-                className={`flex cursor-default items-center gap-1.5 pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"}`}
-              >
-                <Checkbox
-                  state={itemCheck(item)}
-                  disabled={disabled}
-                  label={item.group === "staged" ? T.list.unstage : T.list.stage}
-                  onToggle={() => onToggleItem(item)}
-                />
-                <span className={`truncate ${gitToneClass({ tone: item.tone })}`}>{name}</span>
-                {dir && <span className="truncate text-ui-sm text-ui-muted-foreground">{dir}</span>}
-                {item.partial && (
-                  <span className="flex-none text-ui-sm text-ui-muted-foreground">
-                    ({T.list.partial})
-                  </span>
-                )}
-                <span
-                  className={`ml-auto flex-none font-mono text-ui-xs ${gitToneClass({ tone: item.tone })}`}
-                  title={item.group === "conflicts" ? T.list.conflictHint : undefined}
-                >
-                  {item.letter}
-                </span>
-              </div>
-            );
-          }
-          if (row.kind === "stashHeader") {
-            const open = !collapsed.has("stash");
-            return (
-              <div
-                key="stash"
-                role="treeitem"
-                aria-expanded={open}
-                data-commit-group="stash"
-                style={style}
-                className="flex cursor-default items-center gap-1 px-1 font-semibold hover:bg-ui-hover"
-              >
-                <button
-                  type="button"
-                  onClick={() => onCollapse("stash")}
-                  className="flex min-w-0 items-center gap-1"
+    <div className={`h-full ${FOCUS_FRAME}`}>
+      <div
+        ref={scroller}
+        role="tree"
+        tabIndex={0}
+        aria-label={T.title}
+        data-commit-list=""
+        onKeyDown={onKeyDown}
+        className={`h-full overflow-auto text-ui-base ${FOCUS_FRAME_CHILD}`}
+      >
+        {!hasFiles && (
+          <div className="px-3 py-2 text-ui-muted-foreground" data-commit-empty="">
+            {T.list.noChanges}
+          </div>
+        )}
+        <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
+          {virtual.getVirtualItems().map((v) => {
+            const row = rows[v.index]!;
+            const style = {
+              position: "absolute" as const,
+              top: 0,
+              left: 0,
+              right: 0,
+              height: ROW,
+              transform: `translateY(${v.start}px)`,
+            };
+            if (row.kind === "group") {
+              const open = !collapsed.has(row.group);
+              const check = groupCheck(row.group, groups[row.group]);
+              return (
+                <div
+                  key={`g:${row.group}`}
+                  role="treeitem"
+                  aria-expanded={open}
+                  data-commit-group={row.group}
+                  style={style}
+                  onClick={() => onCollapse(row.group)}
+                  className="flex cursor-default items-center gap-1 px-1 font-semibold hover:bg-ui-hover"
                 >
                   {open ? (
                     <ChevronDown size={12} aria-hidden />
                   ) : (
                     <ChevronRight size={12} aria-hidden />
                   )}
-                  <span className="truncate">
-                    {row.count > 0 ? T.groups.count(T.groups.stash, row.count) : T.groups.stash}
-                  </span>
-                </button>
-                <label className="ml-auto flex items-center gap-1 text-ui-sm font-normal text-ui-muted-foreground">
-                  <input
-                    type="checkbox"
-                    data-commit-stash-untracked=""
-                    checked={includeUntracked}
-                    onChange={(e) => commitPanel.setState({ includeUntracked: e.target.checked })}
+                  <Checkbox
+                    state={check}
+                    disabled={disabled}
+                    label={row.group === "staged" ? T.list.unstageAll : T.list.stageAll}
+                    onToggle={() => onToggleGroup(row.group)}
                   />
-                  {T.stash.includeUntracked}
-                </label>
-                <button
-                  type="button"
-                  data-commit-stash-create=""
-                  disabled={disabled}
-                  onClick={onStashCreate}
-                  className="rounded-sm px-1 text-ui-sm font-normal text-ui-accent-text hover:bg-ui-hover disabled:opacity-40"
+                  <span className="truncate">
+                    {T.groups.count(GROUP_NAME[row.group](T), row.count)}
+                  </span>
+                </div>
+              );
+            }
+            if (row.kind === "file") {
+              const item = row.item;
+              const active = chosen.has(item.key);
+              const slash = item.path.lastIndexOf("/");
+              const name = item.path.slice(slash + 1);
+              const dir = slash > 0 ? item.path.slice(0, slash) : "";
+              return (
+                <div
+                  key={item.key}
+                  role="treeitem"
+                  aria-selected={active}
+                  data-commit-item={item.key}
+                  data-commit-path={item.path}
+                  title={item.origPath ? `${item.origPath} → ${item.path}` : item.path}
+                  style={{ ...style, paddingLeft: 20 }}
+                  onClick={(e) =>
+                    onSelect(
+                      item,
+                      e.shiftKey ? "range" : e.metaKey || e.ctrlKey ? "toggle" : "single",
+                    )
+                  }
+                  onDoubleClick={() => onOpen(item)}
+                  className={`flex cursor-default items-center gap-1.5 pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"}`}
                 >
-                  {T.stash.create}
-                </button>
+                  <Checkbox
+                    state={itemCheck(item)}
+                    disabled={disabled}
+                    label={item.group === "staged" ? T.list.unstage : T.list.stage}
+                    onToggle={() => onToggleItem(item)}
+                  />
+                  <span className={`truncate ${gitToneClass({ tone: item.tone })}`}>{name}</span>
+                  {dir && (
+                    <span className="truncate text-ui-sm text-ui-muted-foreground">{dir}</span>
+                  )}
+                  {item.partial && (
+                    <span className="flex-none text-ui-sm text-ui-muted-foreground">
+                      ({T.list.partial})
+                    </span>
+                  )}
+                  <span
+                    className={`ml-auto flex-none font-mono text-ui-xs ${gitToneClass({ tone: item.tone })}`}
+                    title={item.group === "conflicts" ? T.list.conflictHint : undefined}
+                  >
+                    {item.letter}
+                  </span>
+                </div>
+              );
+            }
+            if (row.kind === "stashHeader") {
+              const open = !collapsed.has("stash");
+              return (
+                <div
+                  key="stash"
+                  role="treeitem"
+                  aria-expanded={open}
+                  data-commit-group="stash"
+                  style={style}
+                  className="flex cursor-default items-center gap-1 px-1 font-semibold hover:bg-ui-hover"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onCollapse("stash")}
+                    className="flex min-w-0 items-center gap-1"
+                  >
+                    {open ? (
+                      <ChevronDown size={12} aria-hidden />
+                    ) : (
+                      <ChevronRight size={12} aria-hidden />
+                    )}
+                    <span className="truncate">
+                      {row.count > 0 ? T.groups.count(T.groups.stash, row.count) : T.groups.stash}
+                    </span>
+                  </button>
+                  <label className="ml-auto flex items-center gap-1 text-ui-sm font-normal text-ui-muted-foreground">
+                    <input
+                      type="checkbox"
+                      data-commit-stash-untracked=""
+                      checked={includeUntracked}
+                      onChange={(e) => commitPanel.setState({ includeUntracked: e.target.checked })}
+                    />
+                    {T.stash.includeUntracked}
+                  </label>
+                  <button
+                    type="button"
+                    data-commit-stash-create=""
+                    disabled={disabled}
+                    onClick={onStashCreate}
+                    className="rounded-sm px-1 text-ui-sm font-normal text-ui-accent-text hover:bg-ui-hover disabled:opacity-40"
+                  >
+                    {T.stash.create}
+                  </button>
+                </div>
+              );
+            }
+            const stash = row.stash;
+            return (
+              <div
+                key={`s:${stash.commit}`}
+                role="treeitem"
+                data-commit-stash={stash.index}
+                title={stash.message}
+                style={{ ...style, paddingLeft: 20 }}
+                className="group flex cursor-default items-center gap-1.5 pr-1 hover:bg-ui-hover"
+              >
+                <span className="flex-none font-mono text-ui-sm text-ui-muted-foreground">
+                  {`stash@{${stash.index}}`}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{stash.message}</span>
+                {(["apply", "pop", "drop"] as const).map((how) => (
+                  <button
+                    key={how}
+                    type="button"
+                    data-commit-stash-action={how}
+                    disabled={disabled}
+                    onClick={() => onStash(stash, how)}
+                    className="flex-none rounded-sm px-1 text-ui-sm text-ui-accent-text hover:bg-ui-active disabled:opacity-40"
+                  >
+                    {T.stash[how]}
+                  </button>
+                ))}
               </div>
             );
-          }
-          const stash = row.stash;
-          return (
-            <div
-              key={`s:${stash.commit}`}
-              role="treeitem"
-              data-commit-stash={stash.index}
-              title={stash.message}
-              style={{ ...style, paddingLeft: 20 }}
-              className="group flex cursor-default items-center gap-1.5 pr-1 hover:bg-ui-hover"
-            >
-              <span className="flex-none font-mono text-ui-sm text-ui-muted-foreground">
-                {`stash@{${stash.index}}`}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{stash.message}</span>
-              {(["apply", "pop", "drop"] as const).map((how) => (
-                <button
-                  key={how}
-                  type="button"
-                  data-commit-stash-action={how}
-                  disabled={disabled}
-                  onClick={() => onStash(stash, how)}
-                  className="flex-none rounded-sm px-1 text-ui-sm text-ui-accent-text hover:bg-ui-active disabled:opacity-40"
-                >
-                  {T.stash[how]}
-                </button>
-              ))}
-            </div>
-          );
-        })}
+          })}
+        </div>
       </div>
     </div>
   );

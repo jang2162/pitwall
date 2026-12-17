@@ -251,7 +251,7 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
       className="fixed top-[10%] left-1/2 flex w-[760px] max-w-[94vw] -translate-x-1/2 flex-col overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-foreground shadow-lg"
     >
       <Dialog.Title className="sr-only">{T.action}</Dialog.Title>
-      <div className="flex items-center gap-1 border-b border-ui-border px-2 py-1">
+      <div className="flex items-center gap-1 border-b border-ui-border px-2 py-1 has-[>input:focus]:border-ui-accent">
         <input
           autoFocus
           aria-label={T.placeholder}

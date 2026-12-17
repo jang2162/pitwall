@@ -368,7 +368,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
             value={search}
             onValueChange={setSearch}
             placeholder={T.list.search}
-            className="flex-none border-b border-ui-border bg-transparent px-3 py-1.5 outline-none placeholder:text-ui-muted-foreground"
+            className="flex-none border-b border-ui-border bg-transparent px-3 py-1.5 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
           />
           <ContextMenu.Root onOpenChange={setMenuOpen}>
             <ContextMenu.Trigger asChild>
@@ -398,7 +398,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                       <Star
                         aria-label={row.favorite ? T.list.favorite : undefined}
                         aria-hidden={!row.favorite}
-                        className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent-text" : "invisible"}`}
+                        className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent" : "invisible"}`}
                       />
                       <span className="w-[180px] flex-none truncate">{row.name}</span>
                       {/* 경로는 앞에서 자른다 — 프로젝트를 가르는 것은 끝 조각이다. rtl 로 말줄임을 앞에 두고 글자 순서는 LRM 으로 지킨다.

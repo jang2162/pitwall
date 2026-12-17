@@ -20,7 +20,7 @@ import {
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
 import type { UsageFile } from "../lsp/navigation";
-import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
 import { openSnapshotRow, useFindWindow } from "./find-in-files";
 import { FindStatusText, useFindSnapshot } from "./find-popup";
 import type { FindSession } from "./find-session";
@@ -237,74 +237,76 @@ function ResultTree<F extends TreeFile>({
         {status}
         {action}
       </div>
-      <div
-        ref={scrollRef}
-        role="tree"
-        aria-label={label}
-        aria-activedescendant={selected >= 0 ? `search-result-${selected}` : undefined}
-        tabIndex={0}
-        data-keymap-context="searchResults"
-        onKeyDown={onKeyDown}
-        className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_RING_INSET}`}
-      >
+      <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
         <div
-          role="presentation"
-          className="relative w-full"
-          style={{ height: virtualizer.getTotalSize() }}
+          ref={scrollRef}
+          role="tree"
+          aria-label={label}
+          aria-activedescendant={selected >= 0 ? `search-result-${selected}` : undefined}
+          tabIndex={0}
+          data-keymap-context="searchResults"
+          onKeyDown={onKeyDown}
+          className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
         >
-          {virtualizer.getVirtualItems().map((item) => {
-            const row = rows[item.index];
-            if (!row) return null;
-            const isSelected = item.index === selected;
-            return (
-              <div
-                key={item.key}
-                id={`search-result-${item.index}`}
-                role="treeitem"
-                aria-level={row.kind === "file" ? 1 : 2}
-                aria-expanded={row.kind === "file" ? !row.collapsed : undefined}
-                aria-selected={isSelected}
-                data-search-result={rowKey(row)}
-                onClick={() => {
-                  setSelectedKey(rowKey(row));
-                  if (row.kind === "file") toggle(row.file);
-                }}
-                onDoubleClick={() => row.kind === "line" && activate(row)}
-                style={{ transform: `translateY(${item.start}px)`, height: ROW_HEIGHT }}
-                className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${
-                  isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
-                } ${row.kind === "file" ? "pl-1" : "pl-8"}`}
-              >
-                {row.kind === "file" ? (
-                  <>
-                    {row.collapsed ? (
-                      <ChevronRight size={12} aria-hidden className="flex-none" />
-                    ) : (
-                      <ChevronDown size={12} aria-hidden className="flex-none" />
-                    )}
-                    <File size={13} aria-hidden className="flex-none" />
-                    <span className="flex-none">{baseName(row.file.path)}</span>
-                    <span
-                      className="min-w-0 truncate text-ui-muted-foreground"
-                      title={row.file.path}
-                    >
-                      {dirName(row.file.path)}
-                    </span>
-                    <span className="ml-auto flex-none text-ui-sm text-ui-muted-foreground">
-                      {row.file.lines.length}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="w-10 flex-none text-right text-ui-sm text-ui-muted-foreground">
-                      {row.line.line}
-                    </span>
-                    <MatchText line={row.line} />
-                  </>
-                )}
-              </div>
-            );
-          })}
+          <div
+            role="presentation"
+            className="relative w-full"
+            style={{ height: virtualizer.getTotalSize() }}
+          >
+            {virtualizer.getVirtualItems().map((item) => {
+              const row = rows[item.index];
+              if (!row) return null;
+              const isSelected = item.index === selected;
+              return (
+                <div
+                  key={item.key}
+                  id={`search-result-${item.index}`}
+                  role="treeitem"
+                  aria-level={row.kind === "file" ? 1 : 2}
+                  aria-expanded={row.kind === "file" ? !row.collapsed : undefined}
+                  aria-selected={isSelected}
+                  data-search-result={rowKey(row)}
+                  onClick={() => {
+                    setSelectedKey(rowKey(row));
+                    if (row.kind === "file") toggle(row.file);
+                  }}
+                  onDoubleClick={() => row.kind === "line" && activate(row)}
+                  style={{ transform: `translateY(${item.start}px)`, height: ROW_HEIGHT }}
+                  className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${
+                    isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
+                  } ${row.kind === "file" ? "pl-1" : "pl-8"}`}
+                >
+                  {row.kind === "file" ? (
+                    <>
+                      {row.collapsed ? (
+                        <ChevronRight size={12} aria-hidden className="flex-none" />
+                      ) : (
+                        <ChevronDown size={12} aria-hidden className="flex-none" />
+                      )}
+                      <File size={13} aria-hidden className="flex-none" />
+                      <span className="flex-none">{baseName(row.file.path)}</span>
+                      <span
+                        className="min-w-0 truncate text-ui-muted-foreground"
+                        title={row.file.path}
+                      >
+                        {dirName(row.file.path)}
+                      </span>
+                      <span className="ml-auto flex-none text-ui-sm text-ui-muted-foreground">
+                        {row.file.lines.length}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="w-10 flex-none text-right text-ui-sm text-ui-muted-foreground">
+                        {row.line.line}
+                      </span>
+                      <MatchText line={row.line} />
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </>

@@ -19,6 +19,7 @@ import { type DebugStrings, useDebugStrings } from "./strings";
 import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { rovingToolbarRef } from "../ui/toolbar-keys";
 
 type DebugToolWindowProps = IDockviewPanelProps & { sessions?: DebugSessions };
@@ -29,7 +30,7 @@ export function DebugToolWindow({ api, sessions = windowDebug() }: DebugToolWind
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-sm"
+      className={`flex h-full flex-col bg-ui-panel text-ui-sm ${FOCUS_RING_INSET}`}
     >
       <DebugPanel sessions={sessions} />
     </div>

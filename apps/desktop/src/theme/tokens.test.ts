@@ -312,11 +312,13 @@ describe("button and search match tokens (V1-43 · V1-44)", () => {
 describe("accent text token (V1-45)", () => {
   it("keep accent text (ui.accentText) at body-text contrast (4.5:1) on every surface it is drawn on", () => {
     // 링크 · 켠 토글 · 경고 · 강조 글(`text-ui-accent-text`)과 에디터 팝업 · 마크다운 미리보기의 링크(lsp/popup.ts ·
-    // editor/preview.css). 패널 · 창 배경(대화상자) · 툴바, 목록의 마우스 올린 · 고른 행, 에디터, 팝업과 그 코드 블록 · 고른 행.
+    // editor/preview.css). 패널 · 창 배경(대화상자) · 툴바 · 상태바(lsp/lsp-status.tsx), 목록의 마우스 올린 · 고른 행, 에디터,
+    // 팝업과 그 코드 블록 · 고른 행.
     const backgrounds = [
       "ui.panelBackground",
       "ui.background",
       "ui.toolbarBackground",
+      "ui.statusBarBackground",
       "ui.hoverBackground",
       "ui.activeBackground",
       "editor.background",

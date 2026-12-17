@@ -24,6 +24,7 @@ import { RunTabPorts } from "./run-ports";
 import { isLive, type RunConsole, type RunTab, type RunTabs, windowRuns } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { rovingToolbarRef } from "../ui/toolbar-keys";
 
 type RunToolWindowProps = IDockviewPanelProps & { tabs?: RunTabs };
@@ -39,7 +40,7 @@ export function RunToolWindow(props: RunToolWindowProps) {
     <div
       data-tool-window={props.api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-sm"
+      className={`flex h-full flex-col bg-ui-panel text-ui-sm ${FOCUS_RING_INSET}`}
     >
       {shown && <RunPanel {...props} />}
     </div>

@@ -54,7 +54,7 @@ import {
 import type { GitConfirm } from "../../git/dialogs/git-dialogs";
 import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
-import { FOCUS_RING_INSET } from "../../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { isComposingKey } from "../../ui/ime";
 import { ConnectionMark } from "../safety/connection-mark";
 import { EXPLORER_ACTIONS, EXPLORER_CONTEXT, EXTERNAL_ACTIONS } from "./explorer-actions";
@@ -858,7 +858,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         </Button>
       </div>
       {finding && (
-        <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-0.5">
+        <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-0.5 has-[>input:focus]:border-ui-accent">
           <input
             aria-label={T.toolbar.find}
             placeholder={T.toolbar.findPlaceholder}
@@ -917,24 +917,26 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         </p>
       )}
       <ContextMenu.Root>
-        <ContextMenu.Trigger asChild>
-          <div
-            ref={scrollRef}
-            role="tree"
-            aria-label={T.label}
-            aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
-            tabIndex={0}
-            data-keymap-context={EXPLORER_CONTEXT}
-            data-dragging={dragging ? "" : undefined}
-            onKeyDown={onTreeKey}
-            onContextMenu={(e) => {
-              if (e.target === scrollRef.current) setMenuRow(undefined);
-            }}
-            className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing ${FOCUS_RING_INSET}`}
-          >
-            {body}
-          </div>
-        </ContextMenu.Trigger>
+        <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+          <ContextMenu.Trigger asChild>
+            <div
+              ref={scrollRef}
+              role="tree"
+              aria-label={T.label}
+              aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
+              tabIndex={0}
+              data-keymap-context={EXPLORER_CONTEXT}
+              data-dragging={dragging ? "" : undefined}
+              onKeyDown={onTreeKey}
+              onContextMenu={(e) => {
+                if (e.target === scrollRef.current) setMenuRow(undefined);
+              }}
+              className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
+            >
+              {body}
+            </div>
+          </ContextMenu.Trigger>
+        </div>
         {menu && (
           <ContextMenu.Portal>
             <ContextMenu.Content

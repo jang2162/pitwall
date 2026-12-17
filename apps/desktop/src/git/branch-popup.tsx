@@ -125,7 +125,7 @@ function PopupShell({
                 }
               }}
               placeholder={placeholder}
-              className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground"
+              className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
             />
             <Command.List className="max-h-[360px] overflow-y-auto py-1">
               <Command.Empty className="px-3 py-2 text-ui-muted-foreground">{empty}</Command.Empty>
@@ -164,7 +164,7 @@ function FavoriteButton({ T, on, onToggle }: { T: BranchStrings; on: boolean; on
       <Star
         size={11}
         aria-hidden
-        className={on ? "fill-current text-ui-accent-text" : "text-ui-muted-foreground"}
+        className={on ? "fill-current text-ui-accent" : "text-ui-muted-foreground"}
       />
     </button>
   );

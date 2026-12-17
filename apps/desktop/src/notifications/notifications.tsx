@@ -39,6 +39,7 @@ import { createStore, type StoreApi, useStore } from "zustand";
 import { useProjectStrings } from "../layout/strings";
 import { useHost } from "../rpc/host";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 
 export type NotificationLevel = "info" | "warning" | "error";
 
@@ -525,7 +526,7 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-sm"
+      className={`flex h-full flex-col bg-ui-panel text-ui-sm ${FOCUS_RING_INSET}`}
     >
       <div className="flex flex-none justify-end border-b border-ui-border px-2 py-0.5">
         <button
@@ -555,7 +556,7 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
                 <Icon
                   size={14}
                   aria-label={T.level(n.level)}
-                  className={`mt-0.5 flex-none ${n.level === "error" ? "text-ui-accent-text" : "text-ui-muted-foreground"}`}
+                  className={`mt-0.5 flex-none ${n.level === "error" ? "text-ui-accent" : "text-ui-muted-foreground"}`}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex gap-2">

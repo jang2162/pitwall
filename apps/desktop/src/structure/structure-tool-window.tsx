@@ -26,7 +26,7 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
-import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
 import {
   ancestors,
   innermostAt,
@@ -289,66 +289,68 @@ function StructureTree({
   };
 
   return (
-    <div
-      ref={scrollRef}
-      role="tree"
-      aria-label={T.tree}
-      aria-activedescendant={selected >= 0 ? `structure-row-${rows[selected]!.id}` : undefined}
-      tabIndex={0}
-      data-keymap-context="structure"
-      onKeyDown={onKeyDown}
-      className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_RING_INSET}`}
-    >
-      <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map((item) => {
-          const row = rows[item.index];
-          if (!row) return null;
-          const symbol = outline.symbols[row.id]!;
-          const open = !collapsed.has(row.id);
-          const isSelected = item.index === selected;
-          return (
-            <div
-              key={item.key}
-              id={`structure-row-${row.id}`}
-              role="treeitem"
-              aria-level={row.depth + 1}
-              aria-expanded={symbol.children.length > 0 ? open : undefined}
-              aria-selected={isSelected}
-              aria-label={T.row(symbol.name, T.kinds[symbol.kind])}
-              data-structure-row={row.id}
-              onClick={() => {
-                setSelectedId(row.id);
-                onGo(symbol);
-              }}
-              style={{
-                transform: `translateY(${item.start}px)`,
-                height: ROW_HEIGHT,
-                paddingLeft: 4 + row.depth * 12,
-              }}
-              className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${
-                isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
-              }`}
-            >
-              {symbol.children.length > 0 ? (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-hidden
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggle(row.id);
-                  }}
-                  className="flex h-4 w-3 flex-none items-center justify-center"
-                >
-                  {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                </button>
-              ) : (
-                <span className="w-3 flex-none" />
-              )}
-              <SymbolLabel symbol={symbol} strings={T} />
-            </div>
-          );
-        })}
+    <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+      <div
+        ref={scrollRef}
+        role="tree"
+        aria-label={T.tree}
+        aria-activedescendant={selected >= 0 ? `structure-row-${rows[selected]!.id}` : undefined}
+        tabIndex={0}
+        data-keymap-context="structure"
+        onKeyDown={onKeyDown}
+        className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
+      >
+        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map((item) => {
+            const row = rows[item.index];
+            if (!row) return null;
+            const symbol = outline.symbols[row.id]!;
+            const open = !collapsed.has(row.id);
+            const isSelected = item.index === selected;
+            return (
+              <div
+                key={item.key}
+                id={`structure-row-${row.id}`}
+                role="treeitem"
+                aria-level={row.depth + 1}
+                aria-expanded={symbol.children.length > 0 ? open : undefined}
+                aria-selected={isSelected}
+                aria-label={T.row(symbol.name, T.kinds[symbol.kind])}
+                data-structure-row={row.id}
+                onClick={() => {
+                  setSelectedId(row.id);
+                  onGo(symbol);
+                }}
+                style={{
+                  transform: `translateY(${item.start}px)`,
+                  height: ROW_HEIGHT,
+                  paddingLeft: 4 + row.depth * 12,
+                }}
+                className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${
+                  isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
+                }`}
+              >
+                {symbol.children.length > 0 ? (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-hidden
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggle(row.id);
+                    }}
+                    className="flex h-4 w-3 flex-none items-center justify-center"
+                  >
+                    {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  </button>
+                ) : (
+                  <span className="w-3 flex-none" />
+                )}
+                <SymbolLabel symbol={symbol} strings={T} />
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

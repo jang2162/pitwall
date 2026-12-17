@@ -38,6 +38,7 @@ import {
   useWindowMachines,
 } from "../run/target";
 import { useTheme } from "../theme/theme-switcher";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { keepWithLimit, useRemoteCloseAsk } from "./remote-close";
 import { terminalActions } from "./terminal-actions";
 import { dropHits, dropText, shellQuoting } from "./terminal-drop";
@@ -183,7 +184,7 @@ export function TerminalToolWindow(props: TerminalToolWindowProps) {
     <div
       data-tool-window={props.api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-sm"
+      className={`flex h-full flex-col bg-ui-panel text-ui-sm ${FOCUS_RING_INSET}`}
     >
       {shown && <TerminalPanel {...props} />}
     </div>
