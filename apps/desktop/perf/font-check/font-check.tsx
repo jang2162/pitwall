@@ -2,7 +2,9 @@
 // 않아 클래스가 실제로 몇 px · 어떤 줄 높이가 되는지는 진짜 브라우저에서만 보인다.
 //
 // - 토큰 넷(`text-ui-xs` · `sm` · `base` · `lg`)을 그려 계산된 `font-size` 가 11 · 12 · 13 · 15px 인지, xs · sm · base 의 줄 높이가
-//   물려받은 본문 줄 높이(1.5 배)인지 — 옛 `text-[Npx]` 처럼 줄 높이를 걸지 않는지 — , lg 가 20px(옛 `text-sm` 의 줄 높이)인지 본다
+//   물려받은 본문 줄 높이(1.5 배)인지 — 옛 `text-[Npx]` 처럼 줄 높이를 걸지 않는지 — , lg 가 20px(옛 `text-sm` 의 줄 높이)인지 본다.
+//   토큰의 CSS 변수(`--text-ui-sm` 등)가 문서 루트에 있는지도 본다 — 에디터 안 팝업(CodeMirror 테마)이 `var(--text-ui-sm)` 으로
+//   읽는다. Tailwind 는 쓰이는 테마 변수만 내보내므로 클래스 쓰임이 사라지면 변수도 빠진다
 // - `?scene=<이름>`(아래 `SCENES`)이면 그 장면을 그리고, 글이 든 요소마다 계산된 `font-size` · `line-height` 를 적는다. 전 · 후를
 //   견줄 때 쓴다(같은 페이지를 바꾸기 전 소스에 놓고 빌드한다). 장면의 글자 크기가 네 토큰 밖이면 실패로 적는다
 //
@@ -143,6 +145,11 @@ function tokens(root: HTMLElement, failures: string[]) {
       failures.push(`${cls} line-height ${s.lineHeight} != ${line}px`);
   }
   reactRoot.unmount();
+  const rootStyle = getComputedStyle(document.documentElement);
+  for (const [cls, px] of TOKENS) {
+    const value = rootStyle.getPropertyValue(`--${cls}`).trim();
+    if (value !== `${px}px`) failures.push(`:root --${cls} ${JSON.stringify(value)} != ${px}px`);
+  }
   return seen;
 }
 
