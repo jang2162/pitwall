@@ -290,11 +290,19 @@ export function projectStrings(t: Translate) {
         all: t("language-popup-all"),
       },
     },
+    /** 툴바(10-ui §2.4 「타이틀바/툴바」 행, 19-v1-plan V1-39 — layout/project-toolbar.tsx). 단추 이름은 그 단추가 부르는 액션의 이름이다. */
+    toolbar: {
+      label: t("toolbar-label"),
+      /** 검색 필드(누르면 Search Everywhere)의 글. */
+      search: t("toolbar-search"),
+    },
     status: {
       label: t("status-bar-label"),
       connecting: t("status-host-connecting"),
       hostFailed: t("status-host-failed"),
-      appearance: (appearance: "light" | "dark") => t("status-appearance", { appearance }),
+      /** 「원격 연결」 항목의 툴팁 — 연결한 Host 의 id · 버전 · OS · 아키텍처. */
+      hostDetail: (hostId: string, version: string, platform: string) =>
+        t("status-host-detail", { hostId, version, platform }),
     },
     tasks: {
       /** 작업 제목. Host 는 `task-title-` 로 시작하는 Fluent id 를 보낸다 — 그 밖의 제목(데모 · 확장)은 그대로 보인다. */

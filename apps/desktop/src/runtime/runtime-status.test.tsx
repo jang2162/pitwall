@@ -235,8 +235,8 @@ it("warns when mise fell back, and follows runtime.changed to the mise environme
 
 it("titles the window bar with the project's name", async () => {
   await mount();
-  // 타이틀바 끝의 툴바 자리(실행 선택기 — M6-07)는 제목이 아니다.
-  expect(document.querySelector(".titlebar > span")?.textContent).toBe("demo");
+  // 툴바의 프로젝트 이름(19-v1-plan V1-39 — 누르면 프로젝트 스위처).
+  expect(document.querySelector('[data-testid="toolbar-project"]')?.textContent).toBe("demo");
 });
 
 it("shows nothing for the plain login shell environment", async () => {

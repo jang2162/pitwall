@@ -19,7 +19,6 @@ import {
   Bot,
   Bug,
   Database,
-  ExternalLink,
   FolderTree,
   GitBranch,
   GitCommitHorizontal,
@@ -125,6 +124,7 @@ import {
 import {
   ActiveCheckoutHost,
   type CheckoutHosts,
+  useCheckoutHost,
   useCheckoutHosts,
   useWindowBundlesSettled,
   type WindowProject,
@@ -145,7 +145,7 @@ import { createOutsideSources } from "../lsp/outside-sources";
 import { ProblemsToolWindow, useDiagnosticsUi } from "../lsp/problems";
 import { projectSubscriptions } from "../lsp/project-subscriptions";
 import { projectIdFromQuery, projectOpenInbox } from "../project-open";
-import { useHost, useRpcQuery } from "../rpc/host";
+import { useHost, useRpcQuery, useRpcQueryOn } from "../rpc/host";
 import { useRuntimeActions } from "../runtime/runtime-actions";
 import { FindInFiles } from "../search/find-in-files";
 import { ProjectSearch } from "../search-everywhere/project-search";
@@ -177,7 +177,7 @@ import { useRemoteWindowClose } from "../terminal/remote-close";
 import { ReattachBanner, ReattachFeature, windowReattach } from "../terminal/reattach";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-window";
-import { ThemeSwitcher, useTheme } from "../theme/theme-switcher";
+import { useTheme } from "../theme/theme-switcher";
 import { CheckoutTrust, TrustProvider } from "../trust/trust";
 import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from "./bundle-change";
 import {
@@ -431,33 +431,52 @@ function ToolWindowBar({
   );
 }
 
+/** 다른 머신의 이름(별명). 이 머신일 때는 그리지 않는다 — 그때는 원격 호스트 목록을 읽지 않는다. */
+function MachineNameText({ machine }: { machine: string }) {
+  return useMachineName()(machine);
+}
+
+/**
+ * 상태바의 「원격 연결」(10-ui §2.4 그림의 `🖧 local`, 19-v1-plan V1-40): 활성 체크아웃이 붙은 Host — 이 머신이면 `local`, 다른 머신이면
+ * 그 머신 이름(별명). Host id · 버전 · OS 는 툴팁으로 둔다. 붙는 중 · 실패면 그 상태를 글로 보인다.
+ */
 function HostStatus() {
   const T = useProjectStrings().status;
-  const info = useRpcQuery("host.info", null);
+  const machine = useActiveMachine();
+  const info = useRpcQueryOn(useCheckoutHost(machine), "host.info", null);
   return (
-    <span data-testid="status-host" className="flex items-center gap-1">
-      <Server size={11} aria-hidden />
-      {info.data
-        ? `${info.data.hostId} · v${info.data.version}`
-        : info.isError
-          ? T.hostFailed
-          : T.connecting}
+    <span
+      data-testid="status-host"
+      title={
+        info.data
+          ? T.hostDetail(info.data.hostId, info.data.version, `${info.data.os}/${info.data.arch}`)
+          : undefined
+      }
+      className="flex items-center gap-1"
+    >
+      <Server size={12} aria-hidden />
+      {info.data ? (
+        machine === LOCAL_MACHINE ? (
+          LOCAL_MACHINE
+        ) : (
+          <MachineNameText machine={machine} />
+        )
+      ) : info.isError ? (
+        T.hostFailed
+      ) : (
+        T.connecting
+      )}
     </span>
   );
 }
 
-function AppearanceStatus() {
-  const T = useProjectStrings().status;
-  const appearance = useTheme((s) => s.appearance);
-  return <span data-testid="status-appearance">{T.appearance(appearance)}</span>;
-}
-
-/** 프로젝트 창이 늘 두는 상태바 항목. 기능 항목(작업 등)은 그 기능의 Provider · 컴포넌트가 등록해도 된다. */
+/**
+ * 프로젝트 창이 늘 두는 상태바 항목. 기능 항목(작업 등)은 그 기능의 Provider · 컴포넌트가 등록해도 된다. 테마 · 외관 전환은 상태바에
+ * 두지 않는다 — 설정 창 「테마」 와 액션(`theme.light` · `theme.dark` · `theme.system`, 액션 찾기)으로 바꾼다(19-v1-plan V1-40).
+ */
 function useProjectStatusItems() {
   useStatusBarItem({ id: "host", ...STATUS_SLOTS.host, component: HostStatus });
   useStatusBarItem({ id: "tasks", ...STATUS_SLOTS.tasks, component: TasksStatusItem });
-  useStatusBarItem({ id: "appearance", ...STATUS_SLOTS.appearance, component: AppearanceStatus });
-  useStatusBarItem({ id: "theme", ...STATUS_SLOTS.theme, component: ThemeSwitcher });
 }
 
 /** 저장본으로 열고 바뀔 때마다 저장하는 도킹 영역. 열리면 `onApi` 로 api 를 넘긴다(툴 윈도우 바가 쓴다). */
@@ -514,27 +533,6 @@ export function ProjectDock({
   );
 }
 
-/** 상태바의 「외부 도구로 열기」 버튼. 그 액션(`openWith.popup`)을 실행하고, 액션이 꺼져 있으면(프로젝트를 읽기 전) 꺼진다. */
-function OpenWithStatusButton() {
-  const T = useAppStrings().openWith;
-  const { registry } = useKeymap();
-  useRegistryVersion(registry);
-  const enabled =
-    registry.get("openWith.popup") !== undefined && registry.isEnabled("openWith.popup");
-  return (
-    <button
-      type="button"
-      title={T.action}
-      aria-label={T.action}
-      disabled={!enabled}
-      onClick={() => registry.run("openWith.popup")}
-      className="flex items-center rounded-sm px-1 hover:bg-ui-hover"
-    >
-      <ExternalLink size={11} aria-hidden />
-    </button>
-  );
-}
-
 /** 이 창의 프로젝트의 런타임 액션(「환경 다시 읽기」). */
 function ProjectRuntimeActions({ projectId }: { projectId: string }) {
   useRegisterActions(useRuntimeActions(projectId));
@@ -545,7 +543,7 @@ function ProjectRuntimeActions({ projectId }: { projectId: string }) {
  * 이 창의 프로젝트를 외부 도구로 연다(⌥F1 · ⌘⌥E, open-with/open-with.tsx). ⌥F1 팝업 맨 위는 「프로젝트 뷰」(file-tree/project-view.tsx). 문맥은 활성 탭의 워크트리 · 파일 · 커서 줄 · 열이다
  * — 탭은 자기를 연 워크트리를 기억하므로 창의 활성 워크트리가 바뀐 뒤에도 그 탭의 루트로 나간다. 에디터 탭이 없으면 키를 누른
  * 때의 활성 워크트리와 프로젝트만. 탭 우클릭의 「Finder 에서 보기」(`editor.reveal`)도 여기서 같은 실행 길로 연다.
- * 실패 문장은 상태바 위 한 줄에 둔다. 상태바의 버튼은 10-ui 툴바의 「외부 도구로 열기」 자리다 — 툴바가 생기면 옮긴다.
+ * 실패 문장은 상태바 위 한 줄에 둔다. 툴바의 「외부 도구로 열기」 단추(layout/project-toolbar.tsx)가 `openWith.popup` 을 부른다(V1-39).
  */
 function ProjectOpenWith({ projectId }: { projectId: string }) {
   const T = useAppStrings().openWith;
@@ -594,7 +592,6 @@ function ProjectOpenWith({ projectId }: { projectId: string }) {
     [editorStrings, platform, run],
   );
   useRegisterActions(reveal);
-  useStatusBarItem({ id: "openWith", ...STATUS_SLOTS.openWith, component: OpenWithStatusButton });
   return (
     <>
       {popup}

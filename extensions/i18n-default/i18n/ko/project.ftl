@@ -362,17 +362,18 @@ file-ops-drop-skipped =
 file-ops-drop-cancelled = 드롭한 항목 복사를 멈췄다 — 끝낸 것은 남는다
 file-ops-drop-failed = 드롭한 항목을 복사하지 못했다: { $message }
 
+## 툴바(src/layout/project-toolbar.tsx). 단추 이름은 그 단추가 부르는 액션의 이름이라 여기 없다.
+
+toolbar-label = 툴바
+toolbar-search = 검색
+
 ## 상태바
 
 status-bar-label = 상태바
 status-host-connecting = 연결 중…
 status-host-failed = 연결 실패
-# $appearance: light | dark — 지금 그려진 테마
-status-appearance =
-    { $appearance ->
-        [light] 라이트
-       *[dark] 다크
-    }
+# 「원격 연결」 항목의 툴팁. $hostId: Host id, $version: 버전, $platform: 그 Host 의 OS/아키텍처(예: macos/aarch64)
+status-host-detail = { $hostId } · v{ $version } · { $platform }
 
 ## 백그라운드 작업
 

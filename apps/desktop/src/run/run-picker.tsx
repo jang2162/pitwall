@@ -1,6 +1,6 @@
 // 실행 선택기 · 실행 액션(17-m6-plan M6-07 ① ② — 10-ui.md 「S4」 의 타이틀바 `▶ <구성> ▾ ▶ 🐞 ■`).
 //
-// - 타이틀바(App.tsx 의 `[data-titlebar-end]` 자리)에 구성 이름 단추(▾ — 고르기 팝업) · 실행 · 디버그(M6-18 전에는 꺼짐) · 중지.
+// - 툴바(layout/project-toolbar.tsx 의 `[data-toolbar-run]` 자리)에 구성 이름 단추(▾ — 고르기 팝업) · 실행 · 디버그(M6-18 전에는 꺼짐) · 중지.
 // - 고르기 팝업은 세 묶음이다: 쓸 수 있는 구성(프로필이 있으면 프로필마다 한 줄) · 감지된 태스크 · 쓸 수 없는 구성(까닭 — 고를 수
 //   없다). 감지된 태스크는 바로 띄우지 않고 「구성으로 저장」 이다(코디네이터 판정 2026-11-19 — `run.start` 가 감지 열쇠를 받지
 //   않는다). gradle · maven · mise 태스크는 「태스크 읽기」 를 누를 때만 읽는다(D70).
@@ -528,10 +528,10 @@ export function RunToolbar({
   );
 }
 
-/** 타이틀바 끝 자리(App.tsx). 프로젝트 창이 그린 뒤에 찾는다. */
+/** 툴바의 실행 단추 자리(layout/project-toolbar.tsx). 프로젝트 창이 그린 뒤에 찾는다. */
 function useTitlebarSlot(): Element | null {
   const [slot, setSlot] = useState<Element | null>(null);
-  useEffect(() => setSlot(document.querySelector("[data-titlebar-end]")), []);
+  useEffect(() => setSlot(document.querySelector("[data-toolbar-run]")), []);
   return slot;
 }
 
