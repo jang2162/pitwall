@@ -14,7 +14,8 @@ use pw_runtime::{LoginShell, Runtime};
 use super::chain::{ChainExec, ChainStepRun, RunChainEvent, RunChainState, TOPIC_CHAIN};
 use super::{
     HostParts, LaunchedBy, NewRun, ProcessLauncher, ProcessSpec, Relaunch, RunExit, RunInfo,
-    RunKind, RunLimits, RunOutput, RunState, Runs, lock, process, project_closed,
+    RunKind, RunLimits, RunOutput, RunState, Runs, cwd_changed, lock, process, project_closed,
+    stopped_while_starting,
 };
 use crate::config::graph::Node;
 
@@ -326,6 +327,76 @@ async fn a_step_that_failed_on_its_own_stays_failed_when_the_window_closes() {
     assert_eq!(end.step.as_deref(), Some("prep"));
     assert_eq!(reason(result), "stepFailed");
     assert!(!server.load(Ordering::SeqCst), "server started");
+}
+
+/// 리뷰 F1: 창이 단계가 **뜨는 도중**(실행 표에 든 뒤 · 종류가 서기 전 — 프로세스라면 감싼 셸이 문 앞에서 기다리는 동안)에 닫히면
+/// 그 띄우기는 `stoppedWhileStarting` 오류로 돌아온다. 중지로만 생기는 오류이므로 사슬은 「멈춤」(`chainStopped`)으로 끝난다.
+#[tokio::test]
+async fn closing_the_window_while_a_step_is_starting_stops_the_chain() {
+    let f = fixture();
+    let project = project("while-starting");
+    let mut events = chain_events(&f, &project);
+    let (runs, project_id) = (f.runs.clone(), project.clone());
+    let server = ChainStepRun {
+        key: "server".into(),
+        launch: Box::new(move |_recheck, _ctl| {
+            Box::pin(async move {
+                runs.start_kind(new_run(&project_id, "server"), |output| {
+                    // 종류가 서기 전 — 표에는 이미 들었다(`stop_project` 가 이 실행을 멈춘다).
+                    project_closed(&project_id);
+                    if output.stop_requested() {
+                        return Err(stopped_while_starting());
+                    }
+                    Ok(Arc::new(ExitsOnStop(output)) as Arc<dyn RunKind>)
+                })
+            })
+        }),
+    };
+    let (exec, _first) = ChainExec::new(
+        &f.runs,
+        &project,
+        "server",
+        LaunchedBy::Window { window: None },
+        vec![ends_at_once(&f.runs, &project, "prep", 0), server],
+        None,
+    );
+    let result = ended(exec.run(sequence(2))).await;
+    let end = last_chain_event(&mut events);
+    assert_eq!(end.state, RunChainState::Stopped, "{end:?}");
+    assert_eq!(reason(result), "chainStopped");
+}
+
+/// 창이 닫힌 그때 단계가 스스로 띄우지 못했으면(중지와 상관없는 띄우기 오류 — 여기서는 작업 폴더가 바뀜) 사슬은 「실패」 다 —
+/// 띄우기 오류 가운데 「멈춤」 으로 읽는 것은 `stoppedWhileStarting` 뿐이다.
+#[tokio::test]
+async fn a_launch_failure_stays_failed_when_the_window_closes() {
+    let f = fixture();
+    let project = project("launch-failed");
+    let mut events = chain_events(&f, &project);
+    let project_id = project.clone();
+    let server = ChainStepRun {
+        key: "server".into(),
+        launch: Box::new(move |_recheck, _ctl| {
+            Box::pin(async move {
+                project_closed(&project_id);
+                Err(cwd_changed(
+                    "the run's working directory changed".to_owned(),
+                ))
+            })
+        }),
+    };
+    let (exec, _first) = ChainExec::new(
+        &f.runs,
+        &project,
+        "server",
+        LaunchedBy::Window { window: None },
+        vec![ends_at_once(&f.runs, &project, "prep", 0), server],
+        None,
+    );
+    let result = ended(exec.run(sequence(2))).await;
+    let end = last_chain_event(&mut events);
+    assert_eq!(end.state, RunChainState::Failed, "{end:?}");
+    assert_eq!(reason(result), "cwd_changed");
 }
 
 // ---- 사람이 멈춘 단계(v1-chain-stop-flake — `runs::tests::chain_stop` 에서 옮겼다: 모든 플랫폼에서 돌게) ----

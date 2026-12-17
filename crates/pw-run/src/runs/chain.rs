@@ -22,10 +22,12 @@
 //! 사슬이 **아직 띄우는 중이면** 그 사슬의 어느 실행을 멈춰도(사람의 `run.stop` · 에이전트의 `run_stop` · 창 닫기) 사슬 전체가
 //! 멈춘다 — 도는 실행을 모두 멈추고 남은 단계를 띄우지 않는다. 창 닫기는 그 프로젝트에서 띄우는 중인 사슬을 직접 멈춘다 — 앞
 //! 단계가 끝난 뒤 · 다음 단계를 띄우기 전(재확인 · `sql` 단계의 비밀 받아 두기)이나 첫 단계 앞이라 멈출 실행이 없어도(창의 길은
-//! 확인을 받기 전부터 — `Runs::starting_chain`). 그때 띄우던 단계는 띄운 그 자리에서 멈춘다. 스스로 실패한 단계(중지를 받지 않고
-//! 0 이 아닌 끝)는 그 뒤에 사슬이 멈춰도 「실패」 다 — 중지가 실패를 「멈춤」 으로 가리지 않는다. 다 띄운 뒤에는 실행마다
-//! 따로다(복합 구성의 한 서버만 다시 띄울 수 있게). 에이전트의 호출이 버려지면(MCP 취소 · 끊김 — 되돌릴 수 없는 지점 앞) 사슬도 멈춘다. 되돌릴 수 없는 지점(`sql` 단계의
-//! 커밋) 뒤의 취소는 호출을 버리지 않으므로, 다음 단계를 띄우기 전에 취소를 보고 남은 단계를 띄우지 않는다.
+//! 확인을 받기 전부터 — `Runs::starting_chain`). 그때 띄우던 단계는 띄운 그 자리에서 멈춘다. 띄우는 도중(표에 든 뒤 · 종류가
+//! 서기 전)에 온 중지는 띄우기 오류(`stoppedWhileStarting` — 프로세스를 풀지 않고 끝냄)로 돌아오는데, 중지로만 생기는 오류라
+//! 사슬은 그것도 「멈춤」(`chainStopped`)으로 읽는다. 스스로 실패한 단계(중지를 받지 않고 0 이 아닌 끝 · 그 밖의 띄우기 오류)는
+//! 그 뒤에 사슬이 멈춰도 「실패」 다 — 중지가 실패를 「멈춤」 으로 가리지 않는다. 다 띄운 뒤에는 실행마다 따로다(복합 구성의 한
+//! 서버만 다시 띄울 수 있게). 에이전트의 호출이 버려지면(MCP 취소 · 끊김 — 되돌릴 수 없는 지점 앞) 사슬도 멈춘다. 되돌릴 수 없는
+//! 지점(`sql` 단계의 커밋) 뒤의 취소는 호출을 버리지 않으므로, 다음 단계를 띄우기 전에 취소를 보고 남은 단계를 띄우지 않는다.
 //!
 //! # 보이기
 //!
@@ -58,7 +60,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     LaunchedBy, NewRun, Relaunch, Relaunched, Run, RunExit, RunId, RunInfo, RunStartParams, Runs,
-    confirm, lock, size_of, stop_run,
+    STOPPED_WHILE_STARTING, confirm, lock, size_of, stop_run,
 };
 use crate::config::graph::{self, Chain, Node};
 use crate::config::{RunConfig, RunKindConfig};
@@ -458,7 +460,16 @@ impl ChainExec {
             return Err(chain_stopped(&key));
         }
         let recheck = self.started.swap(true, Ordering::SeqCst);
-        let info = (step.launch)(recheck, Arc::clone(&self.ctl)).await?;
+        let info = match (step.launch)(recheck, Arc::clone(&self.ctl)).await {
+            Ok(info) => info,
+            // 띄우는 도중(표에 든 뒤 · 종류가 서기 전)에 온 중지(창 닫기 · 그 실행의 `run.stop`)는 띄우기 오류로 돌아온다 — 중지로만
+            // 생기는 오류이므로 사슬을 멈추고 「멈춤」 으로 읽는다. 그 밖의 띄우기 오류는 그대로 실패다.
+            Err(e) if reason_of(&e) == Some(STOPPED_WHILE_STARTING) => {
+                self.ctl.stop();
+                return Err(chain_stopped(&key));
+            }
+            Err(e) => return Err(e),
+        };
         let info = attach_or_stop(&self.runs, &self.project_id, &key, info, &self.ctl)?;
         let run = self.runs.find(&self.project_id, &info.run_id)?;
         lock(&self.launched).push(info.clone());
@@ -905,11 +916,19 @@ impl Runs {
             sql_steps.insert(i, prepared);
         }
         // 4. 모든 확인을 지났다 — `sql` 확인을 쓰고, 본 구성을 기록하고, (다시 실행이면 앞 실행이 끝난 것을 본 뒤) 띄운다.
+        // 그사이 창이 닫혔으면(사슬이 멈췄으면) 확인을 쓰지도 · 비밀을 받아 두지도 않는다.
+        let first_key = chain.steps.first().map_or(&chain.key, |s| &s.key);
+        if ctl.stopped() {
+            return Err(chain_stopped(first_key));
+        }
         for step in sql_steps.values() {
             step.consume()?;
         }
         // 띄울 때 쓸 비밀을 이 요청 안에서 받아 둔다(원격 — 19-v1-plan V1-18). 앞 실행을 멈추기 전에 — Desktop 은 요청을 보낸 뒤
         // 잠깐만 답한다.
+        if ctl.stopped() {
+            return Err(chain_stopped(first_key));
+        }
         let holds: Vec<_> = sql_steps.values().map(|step| step.hold()).collect();
         for hold in holds {
             hold.await;

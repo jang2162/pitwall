@@ -42,9 +42,9 @@ use pw_rpc::RpcError;
 
 use crate::pty::{CHUNK, Ending, Kind, Pty, Spec};
 
-#[cfg(unix)]
-use super::cwd_changed;
 use super::{RunExit, RunKind, RunOutput};
+#[cfg(unix)]
+use super::{cwd_changed, stopped_while_starting};
 
 /// [`RunKind::kind`].
 pub const KIND: &str = "process";
@@ -263,10 +263,7 @@ fn release(
     }
     if output.stop_requested() {
         kill_now(pty, pid);
-        return Err(RpcError::new(
-            pw_rpc::code::CANCELLED,
-            "the run was stopped while it was starting",
-        ));
+        return Err(stopped_while_starting());
     }
     if let Err(e) = gate.open() {
         kill_now(pty, pid);

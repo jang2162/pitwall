@@ -1542,6 +1542,17 @@ fn granted_cwd(cwd: &Path) -> Result<PathBuf, RpcError> {
     ))
 }
 
+/// 띄우는 도중(표에 든 뒤 · 프로그램을 풀기 전)에 중지를 받아 풀지 않고 끝냈다(`CANCELLED`,
+/// `data.reason = "stoppedWhileStarting"`). 중지로만 생긴다 — 사슬은 이것을 「멈춤」(`chainStopped`)으로 읽는다(`chain` 머리 주석
+/// 「중지」).
+pub(crate) fn stopped_while_starting() -> RpcError {
+    RpcError::new(code::CANCELLED, "the run was stopped while it was starting")
+        .with_data(json!({ "reason": STOPPED_WHILE_STARTING }))
+}
+
+/// [`stopped_while_starting`] 의 `data.reason`.
+pub(crate) const STOPPED_WHILE_STARTING: &str = "stoppedWhileStarting";
+
 /// 작업 폴더가 판정 뒤에 바뀌었다(`PERMISSION_DENIED`, `data.reason = "cwd_changed"`) — 아무것도 돌지 않았다.
 pub fn cwd_changed(message: String) -> RpcError {
     RpcError::new(code::PERMISSION_DENIED, message).with_data(json!({ "reason": "cwd_changed" }))
