@@ -179,12 +179,13 @@ export function RunConfirmDialog({
           {!shown.recordable && steps.length === 0 && (
             <p className="text-[12px] text-ui-muted-foreground">{T.notRecorded}</p>
           )}
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </Button>
-            <Button variant="primary" size="md" onClick={() => onAnswer(true)}>
+            <Button size="md" onClick={() => onAnswer(true)}>
               {T.run}
+            </Button>
+            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+              {T.cancel}
             </Button>
           </div>
         </Dialog.Content>

@@ -340,18 +340,18 @@ function AccessDialog({ asked }: { asked: Asked }) {
               {T.failed(failed)}
             </p>
           )}
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). 칸 안의 Enter 는 그대로 [실행] · [저장] 이다. */}
           <div className="flex justify-end gap-2">
-            <Button size="md" data-action="cancel" onClick={() => asked.answer(false)}>
-              {T.cancel}
+            <Button size="md" data-action="run" disabled={busy} onClick={() => void submit()}>
+              {need.kind === "secret" ? T.secret.save : T.approve.run}
             </Button>
             <Button
               variant="primary"
               size="md"
-              data-action="run"
-              disabled={busy}
-              onClick={() => void submit()}
+              data-action="cancel"
+              onClick={() => asked.answer(false)}
             >
-              {need.kind === "secret" ? T.secret.save : T.approve.run}
+              {T.cancel}
             </Button>
           </div>
         </Dialog.Content>

@@ -32,14 +32,28 @@ function UnsavedDialog({
           <Dialog.Description className="whitespace-pre-line text-ui-muted-foreground">
             {T.body(...paths.map(baseName))}
           </Dialog.Description>
+          {/* macOS 의 차례 — [저장 안 함] 은 되돌릴 수 없어 danger 로 왼쪽에 떨어뜨리고, Enter 가 누르는 [저장] 이 primary 로 오른쪽
+              끝이다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <Button size="md" onClick={() => onAnswer("cancel")}>
-              {T.cancel}
-            </Button>
-            <Button size="md" onClick={() => onAnswer("discard")}>
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
+              data-answer="discard"
+              onClick={() => onAnswer("discard")}
+            >
               {T.discard}
             </Button>
-            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer("save")}>
+            <Button size="md" data-answer="cancel" onClick={() => onAnswer("cancel")}>
+              {T.cancel}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              autoFocus
+              data-answer="save"
+              onClick={() => onAnswer("save")}
+            >
               {T.save}
             </Button>
           </div>

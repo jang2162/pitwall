@@ -801,17 +801,23 @@ function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolea
           <Dialog.Description className="text-ui-muted-foreground">
             {T.clearBody}
           </Dialog.Description>
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝, 지우기는 danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <Button className="text-[12px]" ref={cancel} onClick={() => onAnswer(false)}>
-              {T.clearCancel}
-            </Button>
             <Button
               variant="danger"
-              className="text-[12px]"
+              className="mr-auto text-[12px]"
               data-testid="mcp-clear-confirm-button"
               onClick={() => onAnswer(true)}
             >
               {T.clearConfirm}
+            </Button>
+            <Button
+              variant="primary"
+              className="text-[12px]"
+              ref={cancel}
+              onClick={() => onAnswer(false)}
+            >
+              {T.clearCancel}
             </Button>
           </div>
         </Dialog.Content>

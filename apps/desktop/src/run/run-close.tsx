@@ -58,12 +58,13 @@ export function RunCloseDialog({
               );
             })}
           </ul>
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝, 되돌릴 수 없는 행동은 danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </Button>
-            <Button variant="primary" size="md" onClick={() => onAnswer(true)}>
+            <Button variant="danger" size="md" className="mr-auto" onClick={() => onAnswer(true)}>
               {T.confirm}
+            </Button>
+            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+              {T.cancel}
             </Button>
           </div>
         </Dialog.Content>

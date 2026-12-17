@@ -203,16 +203,18 @@ export function ToolConfirmDialog({
               </>
             ) : null}
           </dl>
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <Button ref={cancel} data-testid="tool-confirm-cancel" onClick={() => onAnswer(false)}>
-              {T.cancel}
+            <Button data-testid="tool-confirm-accept" onClick={() => onAnswer(true)}>
+              {kind === "install" ? T.install : T.update}
             </Button>
             <Button
               variant="primary"
-              data-testid="tool-confirm-accept"
-              onClick={() => onAnswer(true)}
+              ref={cancel}
+              data-testid="tool-confirm-cancel"
+              onClick={() => onAnswer(false)}
             >
-              {kind === "install" ? T.install : T.update}
+              {T.cancel}
             </Button>
           </div>
         </Dialog.Content>

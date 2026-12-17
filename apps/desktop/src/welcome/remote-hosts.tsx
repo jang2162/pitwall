@@ -509,10 +509,11 @@ function HostRow({
                     .join(" · "),
                 )}
           </span>
-          <Button autoFocus onClick={onCancelDisconnect}>
+          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). */}
+          <Button onClick={onConfirmDisconnect}>{T.disconnect}</Button>
+          <Button variant="primary" autoFocus onClick={onCancelDisconnect}>
             {T.disconnectAsk.cancel}
           </Button>
-          <Button onClick={onConfirmDisconnect}>{T.disconnect}</Button>
         </div>
       )}
       {held && live && holdsAfterDisconnect(status) && (

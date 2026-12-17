@@ -25,6 +25,7 @@ import {
 } from "react";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
+import { Button } from "../../ui/button";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
@@ -726,24 +727,23 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         </label>
       </div>
       <div className="flex items-center gap-1.5">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          className="text-[12px]"
           data-commit-run=""
           disabled={busy}
           onClick={() => void runCommit(feature, false)}
-          className="rounded-sm bg-ui-accent px-2.5 py-0.5 text-[12px] text-ui-accent-foreground disabled:opacity-50"
         >
           {busy ? T.message.running : T.message.commit}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          className="text-[12px]"
           data-commit-run-push=""
           disabled={busy}
           onClick={() => void runCommit(feature, true)}
-          className="rounded-sm border border-ui-border px-2.5 py-0.5 text-[12px] hover:bg-ui-hover disabled:opacity-50"
         >
           {T.message.commitAndPush}
-        </button>
+        </Button>
       </div>
     </div>
   );

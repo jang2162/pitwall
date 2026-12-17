@@ -354,6 +354,7 @@ export function AddCheckoutDialog({
                   </Button>
                 )}
                 <Button
+                  variant="primary"
                   size="md"
                   disabled={!client || machine === undefined || path.trim() === "" || connecting}
                   onClick={() => void add(false)}

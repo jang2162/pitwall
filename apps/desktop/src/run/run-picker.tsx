@@ -495,7 +495,7 @@ export function RunToolbar({
       )}
       <Button
         variant="ghost"
-        size="icon"
+        size="bar"
         aria-label={T.run}
         title={reason ?? tip(T.run, "run.current")}
         data-testid="run-start"
@@ -506,7 +506,7 @@ export function RunToolbar({
       </Button>
       <Button
         variant="ghost"
-        size="icon"
+        size="bar"
         aria-label={T.debug}
         title={
           reason ??
@@ -524,7 +524,7 @@ export function RunToolbar({
       </Button>
       <Button
         variant="ghost"
-        size="icon"
+        size="bar"
         aria-label={T.stop}
         title={tip(T.stop, "run.stop")}
         data-testid="run-stop"

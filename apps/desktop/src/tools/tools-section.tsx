@@ -67,7 +67,9 @@ function LogDialog({ name, log, onClose }: { name: string; log: ToolLog; onClose
             {log.text || T.logEmpty}
           </pre>
           <div className="flex justify-end">
-            <Button onClick={onClose}>{T.logClose}</Button>
+            <Button variant="primary" onClick={onClose}>
+              {T.logClose}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

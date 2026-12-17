@@ -3,8 +3,8 @@
 // 공용 단추(19-v1-plan V1-43): 변형 · 크기마다의 클래스, 포커스 링 · 꺼짐 모양, 기본 `type`. 색은 토큰 클래스만 쓰고 그 토큰이
 // styles.css 의 `@theme inline` 에 있다. 실제로 칠해지는 색은 WebKit 화면으로 본다(보고의 스크린숏).
 
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { act } from "react";
@@ -141,6 +141,47 @@ describe("Button", () => {
       </Button>,
     );
     expect(b.className).toBe(buttonClass("danger", "xs", "flex-none"));
+  });
+});
+
+describe("webview sources", () => {
+  // 웹뷰 소스(시험 제외) 전부. 단추는 이 컴포넌트로만 꾸민다 — 파일마다의 단추 클래스 상수가 다시 생기지 않게.
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory()
+        ? sources(join(dir, e.name))
+        : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)
+          ? [join(dir, e.name)]
+          : [],
+    );
+  const files = sources(root).map((path) => ({
+    path: relative(root, path),
+    text: readFileSync(path, "utf8"),
+  }));
+
+  it("keep no per-file button class constant", () => {
+    expect(files.length).toBeGreaterThan(100);
+    const found = files.flatMap(({ path, text }) =>
+      [
+        ...text.matchAll(
+          /^\s*(?:export\s+)?const\s+(\w*(?:BUTTON|BTN)\w*\s*=|\w*[bB]utton\w*\s*=\s*["'`])/gm,
+        ),
+      ].map((m) => `${path}: ${m[1]}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("give <Button> only layout classes, never ones that fight its variant or size", () => {
+    // 같은 속성의 두 클래스는 CSS 의 차례로 갈려 어느 쪽이 이길지 정해지지 않는다(ui/button.tsx 머리 주석).
+    const fights =
+      /(?:^|\s)(?:p[xytrbl]?-\S+|rounded\S*|border(?:-ui-\S+)?|bg-\S+|text-ui-(?:foreground|accent\S*|danger)|disabled:opacity-\S+|(?:enabled:)?hover:bg-\S+|focus-visible:\S+)(?=\s|$)/;
+    const found = files.flatMap(({ path, text }) =>
+      [...text.matchAll(/<Button\b[^>]*?\sclassName="([^"]*)"/g)]
+        .filter((m) => fights.test(m[1]!))
+        .map((m) => `${path}: ${m[1]}`),
+    );
+    expect(found).toEqual([]);
   });
 });
 

@@ -58,7 +58,14 @@ export function RemoteCloseDialog({
           )}
           <Dialog.Description className="text-ui-muted-foreground">{T.body}</Dialog.Description>
           <div className="flex justify-end gap-2">
-            <Button size="md" data-answer="end" onClick={() => onAnswer("end")}>
+            {/* [끝내기] 는 그 머신에서 끝내 되돌릴 수 없다 — danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
+              data-answer="end"
+              onClick={() => onAnswer("end")}
+            >
               {T.end}
             </Button>
             {question.keep !== false && (
@@ -106,7 +113,14 @@ export function KeepLimitDialog({
             {T.limitBody(limit.wouldEnd.length, limit.otherProjects)}
           </Dialog.Description>
           <div className="flex justify-end gap-2">
-            <Button size="md" data-answer="confirm" onClick={() => onAnswer(true)}>
+            {/* 「끝내고 두기」 는 가장 오래 떼어 둔 터미널을 끝낸다 — danger. */}
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
+              data-answer="confirm"
+              onClick={() => onAnswer(true)}
+            >
               {T.limitConfirm}
             </Button>
             <Button

@@ -5,6 +5,7 @@
 //
 // 고른 커밋이 바뀌면 앞 요청의 답은 버린다.
 
+import { Button } from "../../ui/button";
 import type { DiffFile, GitContainedIn, GitShow, RpcClient } from "@pitwall/rpc-client";
 import { useEffect, useRef, useState } from "react";
 
@@ -271,13 +272,9 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
             </dd>
           </dl>
           {props.onOpenCommit && (
-            <button
-              type="button"
-              className="self-start rounded-sm border border-ui-border px-2 py-0.5 hover:bg-ui-hover"
-              onClick={() => props.onOpenCommit?.(rev)}
-            >
+            <Button className="self-start" onClick={() => props.onOpenCommit?.(rev)}>
               {strings.openCommit}
-            </button>
+            </Button>
           )}
         </>
       )}
@@ -302,13 +299,9 @@ function CompareDetail(props: CommitDetailProps & { a: string; b: string }) {
     <div data-testid="git-log-compare" className="flex flex-col gap-2 p-2 text-[12px]">
       <h3 className="font-semibold">{strings.compare(short(a), short(b))}</h3>
       {props.onCompare && (
-        <button
-          type="button"
-          className="self-start rounded-sm border border-ui-border px-2 py-0.5 hover:bg-ui-hover"
-          onClick={() => props.onCompare?.(a, b)}
-        >
+        <Button className="self-start" onClick={() => props.onCompare?.(a, b)}>
           {strings.openCompare}
-        </button>
+        </Button>
       )}
       {diff?.kind === "done" ? (
         <>

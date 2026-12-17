@@ -3,14 +3,15 @@
 // 변형:
 // - `primary` — 대화상자 · 양식의 기본 행동(Enter 가 누르는 것). 칠한 단추(`ui.accent` 위 `ui.accentForeground`).
 // - `secondary` — 보통 단추. 테두리를 두른 패널색.
-// - `ghost` — 툴바 · 아이콘 단추. 테두리 · 배경 없이 마우스를 올리면 칠한다.
+// - `ghost` — 툴바 · 아이콘 단추. 테두리 · 배경 없이 마우스를 올리면 칠한다. 글자색은 놓인 곳(툴바 · 툴 윈도우 머리)을
+//   물려받는다 — 흐린 아이콘 단추는 `className` 으로 `text-ui-muted-foreground` 를 준다(다른 변형은 글자색을 정해 덮을 수 없다).
 //   secondary · ghost 는 켜고 끄는 단추(`aria-pressed`)면 켜진 동안 고른 행 배경(`ui.activeBackground`)으로 칠한다.
 // - `danger` — 되돌릴 수 없는 행동(저장 안 함 · 지우기 · 강제 push · 변경 버리기 · DROP). 테두리와 글자를 `ui.danger` 로.
 //   기본 행동이 되돌릴 수 없는 행동이면 primary 가 아니라 danger 다 — 칠한 빨강을 두지 않는 까닭은 대화상자에 칠한 단추가 둘
 //   생기지 않게, 다크의 칠한 빨강이 흰 글자와 4.5:1 을 넘기 어려워서다(tokens.test.ts).
 //
 // 크기는 지금 쓰는 것만: `md` 대화상자, `sm` 패널 · 설정(기본), `xs` 배너 · 알림 줄, `mini` 좁은 줄 안, `bar` 툴바 줄(22px),
-// `icon` 아이콘만 든 툴바 단추. 글자 크기는 정하지 않는다 — 부르는 쪽의 글자를 따르고, 다르게 둘 때는 `className` 으로 준다.
+// `icon` 툴 윈도우 머리의 아이콘 단추(20px). 글자 크기는 정하지 않는다 — 부르는 쪽의 글자를 따르고, 다르게 둘 때는 `className` 으로 준다.
 //
 // 마우스 올림은 켜진 단추에만(`enabled:`) 칠해 꺼진 단추에서 배경을 되돌리지 않아도 된다. `className` 은 덧붙인다 — 배치(여백 ·
 // 정렬 · `flex`)만 주고, 위의 색 · 안쪽 여백을 덮는 클래스는 주지 않는다(같은 속성의 두 클래스는 CSS 의 차례로 갈려 어느 쪽이 이길지
@@ -29,7 +30,7 @@ export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
     "border border-ui-accent bg-ui-accent text-ui-accent-foreground enabled:hover:brightness-90",
   secondary:
     "border border-ui-border bg-ui-panel text-ui-foreground enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",
-  ghost: "text-ui-foreground enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",
+  ghost: "enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",
   danger: "border border-ui-danger bg-ui-panel text-ui-danger enabled:hover:bg-ui-hover",
 };
 
@@ -39,7 +40,7 @@ export const BUTTON_SIZES: Record<ButtonSize, string> = {
   xs: "px-2 py-px",
   mini: "px-1",
   bar: "flex h-[22px] min-w-0 items-center gap-1 px-1.5",
-  icon: "flex items-center justify-center p-1",
+  icon: "flex size-5 items-center justify-center",
 };
 
 /** 단추의 클래스. React 밖에서 DOM 으로 단추를 만드는 곳(lsp/install-banner.ts)이 쓴다. */

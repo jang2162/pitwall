@@ -392,10 +392,9 @@ function SendConfirm({
               {T.confirm.receiveHooks(name(plan.target.machine))}
             </p>
           )}
+          {/* 처음 포커스(Enter)는 [취소] 다 — 전에는 첫 단추라 Radix 가 골랐고, 오른쪽 끝으로 옮기며 `autoFocus` 로 둔다. primary 로
+              오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
-            <Button size="md" onClick={onCancel}>
-              {D.common.cancel}
-            </Button>
             <Button
               size="md"
               data-send-go=""
@@ -403,6 +402,9 @@ function SendConfirm({
               onClick={() => branch && onGo(branch)}
             >
               {go}
+            </Button>
+            <Button variant="primary" size="md" autoFocus onClick={onCancel}>
+              {D.common.cancel}
             </Button>
           </div>
         </Dialog.Content>

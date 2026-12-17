@@ -31,6 +31,7 @@ import {
 import { useActiveWorktree } from "../../open-with/active-worktree";
 import { useHost, targetProjectId } from "../../rpc/host";
 import { useTheme } from "../../theme/theme-switcher";
+import { Button } from "../../ui/button";
 import { useBranch, windowBranch } from "../branch-state";
 import { BranchPanel } from "./branch-panel";
 import { CommitDetail } from "./commit-detail";
@@ -468,9 +469,8 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
               )}
             </span>
             {canUndo(move, kind) && (
-              <button
-                type="button"
-                className="rounded-sm border border-ui-border px-2 hover:bg-ui-hover"
+              <Button
+                size="xs"
                 onClick={() => {
                   // 알림(되돌렸다 · 실패)은 undo 가 낸다.
                   void ops?.undo(move, kind).then((done) => {
@@ -479,7 +479,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
                 }}
               >
                 {T.result.undo}
-              </button>
+              </Button>
             )}
             <button
               type="button"

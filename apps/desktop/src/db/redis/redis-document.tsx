@@ -25,6 +25,7 @@ import { tabParams } from "../../editor/editor-tabs";
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useNotify } from "../../notifications/notifications";
 import { useHost } from "../../rpc/host";
+import { Button } from "../../ui/button";
 import type { DbDocumentProps } from "../documents/db-document-panel";
 import { writeClipboardText } from "../grid/clipboard";
 import { ConnectionMark, connectionFrameStyle, TlsMark } from "../safety/connection-mark";
@@ -467,19 +468,19 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
           </select>
         </label>
         {opened ? (
-          <button type="button" data-action="disconnect" onClick={disconnect}>
+          <Button size="xs" data-action="disconnect" onClick={disconnect}>
             {T.bar.disconnect}
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="xs"
             data-action="connect"
             disabled={connecting || !client || !projectId}
             onClick={() => void connect()}
-            className="rounded-sm border border-ui-accent px-2 disabled:opacity-50"
           >
             {connecting ? T.bar.connecting : T.bar.connect}
-          </button>
+          </Button>
         )}
         <input
           data-testid="redis-pattern"

@@ -19,6 +19,7 @@ import { create } from "zustand";
 
 import { useEditorFont } from "../../editor/editor-font";
 import { type ProjectStrings, useProjectStrings } from "../../layout/strings";
+import { Button } from "../../ui/button";
 import {
   type DiffContent,
   type DiffController,
@@ -333,14 +334,9 @@ function FileDiffPane({
   else if (collapsedGenerated)
     body = (
       <Notice text={T.diff.generated(file.added, file.removed)}>
-        <button
-          type="button"
-          data-git-expand=""
-          onClick={onExpand}
-          className="rounded-sm border border-ui-border px-2 py-0.5 text-ui-foreground hover:bg-ui-hover"
-        >
+        <Button data-git-expand="" onClick={onExpand}>
           {T.diff.expand}
-        </button>
+        </Button>
       </Notice>
     );
   else if (loaded.kind === "loading") body = <Notice text={T.loading} />;
@@ -387,8 +383,6 @@ function DiffToolbar({
 }) {
   const T = useProjectStrings().git.documents.diff;
   const mode = diffPreferences((s) => s.mode);
-  const button =
-    "flex h-[18px] items-center rounded-sm px-1 text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-40";
   return (
     <div className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-[12px]">
       <span className="min-w-0 flex-1 truncate" title={path}>
@@ -399,26 +393,28 @@ function DiffToolbar({
           {T.changes(controller.model.groups.length)}
         </span>
       )}
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="mini"
+        className="flex h-[18px] items-center text-ui-muted-foreground"
         title={T.previous}
         aria-label={T.previous}
         disabled={!controller}
         onClick={() => controller?.go(-1)}
-        className={button}
       >
         <ChevronUp size={12} aria-hidden />
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="ghost"
+        size="mini"
+        className="flex h-[18px] items-center text-ui-muted-foreground"
         title={T.next}
         aria-label={T.next}
         disabled={!controller}
         onClick={() => controller?.go(1)}
-        className={button}
       >
         <ChevronDown size={12} aria-hidden />
-      </button>
+      </Button>
       <label className="flex items-center gap-1">
         <input
           type="checkbox"

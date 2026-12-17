@@ -108,6 +108,7 @@ export function BreakpointEditor({
           />
           <div className="flex justify-between gap-2">
             <Button
+              variant="danger"
               size="md"
               onClick={() => {
                 breakpoints.remove(path, line);

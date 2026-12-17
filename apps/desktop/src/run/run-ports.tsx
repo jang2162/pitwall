@@ -19,6 +19,7 @@ import { createStore } from "zustand/vanilla";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { useCheckoutHosts, useLinkHost } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
+import { Button } from "../ui/button";
 import { forwardKey, windowForwards } from "./port-forwards";
 import { isLive, type RunTab, windowRuns } from "./run-tabs";
 import { useRunStrings } from "./strings";
@@ -174,17 +175,17 @@ function ForwardControl({
           onChange={(e) => setOther(e.target.value)}
           className="w-[64px] rounded-sm border border-ui-border bg-ui-background px-0.5 text-[10px]"
         />
-        <button
-          type="button"
+        <Button
+          size="mini"
+          className="text-[10px]"
           data-testid="run-port-forward-other"
           onClick={() => {
             const chosen = Number.parseInt(other, 10);
             open(Number.isInteger(chosen) && chosen > 0 && chosen < 65536 ? chosen : 0);
           }}
-          className="rounded-sm border border-ui-border px-0.5 text-[10px] hover:bg-ui-hover"
         >
           {T.forwardRetry}
-        </button>
+        </Button>
       </span>
     );
   const failed = state?.kind === "failed" ? T.forwardFailed(state.message) : undefined;

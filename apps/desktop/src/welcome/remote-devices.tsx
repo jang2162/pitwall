@@ -148,11 +148,12 @@ export function RemoteDevices({
                         ? T.confirmSelf
                         : T.confirm(device.name || T.unnamed)}
                   </span>
-                  <Button autoFocus onClick={() => setAsking(undefined)}>
-                    {T.cancel}
-                  </Button>
-                  <Button disabled={busy} onClick={() => unpair(device)}>
+                  {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝. 짝 풀기는 되돌릴 수 없어 danger 다(ui/button.tsx). */}
+                  <Button variant="danger" disabled={busy} onClick={() => unpair(device)}>
                     {T.unpairConfirm}
+                  </Button>
+                  <Button variant="primary" autoFocus onClick={() => setAsking(undefined)}>
+                    {T.cancel}
                   </Button>
                 </div>
               )}

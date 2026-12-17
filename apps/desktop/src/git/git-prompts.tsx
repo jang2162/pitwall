@@ -229,16 +229,13 @@ export function AskpassDialog({
           </Dialog.Description>
           {hostKey && (
             <div className="flex justify-end gap-2">
-              {/* 처음 포커스는 [취소] 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이다(M7-P17). [예] 는 ssh 가 받는 `yes` 다. */}
-              <Button size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
-                {T.cancel}
-              </Button>
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => onAnswer({ kind: "askpass", value: "yes" })}
-              >
+              {/* 처음 포커스는 [취소] 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이다(M7-P17). [예] 는 ssh 가 받는 `yes` 다.
+                  Enter 가 누르는 [취소] 가 primary 로 오른쪽 끝이다(ui/button.tsx). */}
+              <Button size="md" onClick={() => onAnswer({ kind: "askpass", value: "yes" })}>
                 {T.yes}
+              </Button>
+              <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+                {T.cancel}
               </Button>
             </div>
           )}
@@ -267,17 +264,17 @@ export function AskpassDialog({
             <div className="flex justify-end gap-2">
               {/* 처음 포커스는 「아니오」 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이라 뜬 순간 친 Enter · Space 로 예가 되면
                   안 된다(신뢰 확인 · 위험 작업 확인과 같은 원칙). */}
-              <Button size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
-                {T.no}
-              </Button>
-              <Button variant="primary" size="md" onClick={() => onAnswer({ kind: "proceed" })}>
+              <Button size="md" onClick={() => onAnswer({ kind: "proceed" })}>
                 {T.yes}
+              </Button>
+              <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+                {T.no}
               </Button>
             </div>
           )}
           {prompt.hint === "notice" && (
             <div className="flex justify-end gap-2">
-              <Button size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+              <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
                 {T.dismiss}
               </Button>
             </div>

@@ -413,7 +413,7 @@ export function RunConfigEditor({
           )}
           <div className="flex items-center gap-2">
             {!open.creating && (
-              <Button size="md" disabled={busy} onClick={() => void remove()}>
+              <Button variant="danger" size="md" disabled={busy} onClick={() => void remove()}>
                 {T.remove}
               </Button>
             )}

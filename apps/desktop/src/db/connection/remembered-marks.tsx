@@ -124,27 +124,39 @@ export function RememberedMarks({
         <Dialog.Root open onOpenChange={(open) => !open && setAsking(false)}>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-            <Dialog.Content data-testid="db-conn-marks-confirm" className={SHEET}>
+            <Dialog.Content
+              data-testid="db-conn-marks-confirm"
+              className={SHEET}
+              onOpenAutoFocus={(e) => {
+                // 처음 포커스는 [취소] — 연결 편집 대화상자 안에 겹쳐 떠서 `autoFocus` 만으로는 Radix 가 첫 단추(풀기)를 고른다.
+                e.preventDefault();
+                (e.currentTarget as HTMLElement | null)
+                  ?.querySelector<HTMLButtonElement>("[data-testid=db-conn-marks-cancel]")
+                  ?.focus();
+              }}
+            >
               <Dialog.Title className="text-sm font-semibold">{T.confirmTitle(name)}</Dialog.Title>
               <Dialog.Description className="text-ui-muted-foreground">
                 {T.confirmBody}
               </Dialog.Description>
+              {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝, 잊기는 danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
               <div className="flex justify-end gap-2">
-                <Button
-                  size="md"
-                  autoFocus
-                  data-testid="db-conn-marks-cancel"
-                  onClick={() => setAsking(false)}
-                >
-                  {S.button.cancel}
-                </Button>
                 <Button
                   variant="danger"
                   size="md"
+                  className="mr-auto"
                   data-testid="db-conn-marks-confirm-forget"
                   onClick={() => void forget()}
                 >
                   {T.confirm}
+                </Button>
+                <Button
+                  variant="primary"
+                  size="md"
+                  data-testid="db-conn-marks-cancel"
+                  onClick={() => setAsking(false)}
+                >
+                  {S.button.cancel}
                 </Button>
               </div>
             </Dialog.Content>

@@ -360,7 +360,12 @@ function StatusPopup({ win, doc }: { win: LspStatusWindow; doc: StatusDoc & { ke
             ))}
           </ul>
           <div className="flex justify-end">
-            <Button ref={closeButton} data-testid="lsp-status-close" onClick={close}>
+            <Button
+              variant="primary"
+              ref={closeButton}
+              data-testid="lsp-status-close"
+              onClick={close}
+            >
               {T.close}
             </Button>
           </div>
@@ -397,7 +402,9 @@ function LogDialog({ win }: { win: LspStatusWindow }) {
             {log.text || T.logEmpty}
           </pre>
           <div className="flex justify-end">
-            <Button onClick={close}>{T.close}</Button>
+            <Button variant="primary" onClick={close}>
+              {T.close}
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>
