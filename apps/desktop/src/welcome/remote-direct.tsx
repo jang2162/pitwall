@@ -138,7 +138,7 @@ export function DirectPair({
                 </span>
                 <span className="font-semibold">{d.label}</span>
                 <span className="text-ui-muted-foreground">{d.address}</span>
-                <span className={d.listening ? "text-ui-accent" : "text-ui-muted-foreground"}>
+                <span className={d.listening ? "text-ui-accent-text" : "text-ui-muted-foreground"}>
                   {d.listening ? T.listening : T.notListening}
                 </span>
               </button>
@@ -191,7 +191,7 @@ export function DirectPair({
         </Button>
       </div>
       {error && (
-        <div role="alert" className="text-ui-accent">
+        <div role="alert" className="text-ui-accent-text">
           {error}
         </div>
       )}

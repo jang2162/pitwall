@@ -426,7 +426,7 @@ export function RunChooser({
             >
               {l.state === "stale" ? T.rereadTasks(l.detector) : T.readTasks(l.detector)}
               {state.readErrors[l.detector] && (
-                <span role="alert" className="truncate text-ui-sm text-ui-accent">
+                <span role="alert" className="truncate text-ui-sm text-ui-accent-text">
                   {T.readFailed(l.detector, state.readErrors[l.detector]!)}
                 </span>
               )}

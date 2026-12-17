@@ -147,7 +147,7 @@ export function CreateProjectSheet({
             <p className="text-ui-muted-foreground">{T.detectedEmpty}</p>
           </section>
           {error && (
-            <p role="alert" className="text-ui-sm text-ui-accent">
+            <p role="alert" className="text-ui-sm text-ui-accent-text">
               {error}
             </p>
           )}

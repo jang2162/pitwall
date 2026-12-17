@@ -26,7 +26,7 @@ import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent";
+const ALERT = "text-ui-sm text-ui-accent-text";
 const PRE =
   "max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre";
 

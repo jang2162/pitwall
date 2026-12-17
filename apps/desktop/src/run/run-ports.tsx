@@ -159,7 +159,7 @@ function ForwardControl({
         <span
           role="alert"
           data-testid="run-port-forward-in-use"
-          className="text-ui-sm text-ui-accent"
+          className="text-ui-sm text-ui-accent-text"
         >
           {state.recent ? T.forwardJustUsed(state.port) : T.forwardInUse(state.port)}
         </span>
@@ -201,7 +201,7 @@ function ForwardControl({
         e.stopPropagation();
         open();
       }}
-      className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-50 data-[failed]:text-ui-accent"
+      className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-50 data-[failed]:text-ui-accent-text"
     >
       <ArrowDownToLine size={10} aria-hidden />
     </button>

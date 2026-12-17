@@ -34,6 +34,7 @@
   --color-ui-active: var(--pw-ui-activeBackground);
   --color-ui-accent: var(--pw-ui-accent);
   --color-ui-accent-foreground: var(--pw-ui-accentForeground);
+  --color-ui-accent-text: var(--pw-ui-accentText);
   --color-ui-danger: var(--pw-ui-danger);
   --color-ui-primary-background: var(--pw-ui-primaryBackground);
   --color-ui-match: var(--pw-ui-matchBackground);

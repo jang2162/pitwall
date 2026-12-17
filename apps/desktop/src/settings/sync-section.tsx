@@ -29,7 +29,7 @@ import { Button } from "../ui/button";
 import { useSettingsStrings } from "./strings";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent";
+const ALERT = "text-ui-sm text-ui-accent-text";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 const VALUE =
   "max-h-40 overflow-auto rounded-sm border border-ui-border p-1 font-mono text-ui-sm whitespace-pre-wrap break-all";

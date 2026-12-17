@@ -186,7 +186,7 @@ export function DdlView({ spec, load, eager, font = {}, syntax }: DdlViewProps) 
     );
   else if (loaded.kind === "failed")
     body = (
-      <p role="alert" className="p-4 text-ui-accent">
+      <p role="alert" className="p-4 text-ui-accent-text">
         {T.failed(loaded.message)}
       </p>
     );

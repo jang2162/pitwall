@@ -40,7 +40,9 @@ export function ConnectionNameField({
         }}
         className="rounded-sm border border-ui-border bg-transparent px-2 py-1 font-mono outline-none select-text focus:border-ui-accent"
       />
-      {typed !== "" && !ok && <span className="text-ui-sm text-ui-accent">{T.nameMismatch}</span>}
+      {typed !== "" && !ok && (
+        <span className="text-ui-sm text-ui-accent-text">{T.nameMismatch}</span>
+      )}
     </label>
   );
 }

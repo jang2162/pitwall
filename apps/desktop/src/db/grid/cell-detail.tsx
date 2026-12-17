@@ -152,7 +152,7 @@ function JsonNode({
           {entries.length > shown && (
             <button
               type="button"
-              className="pl-4 text-ui-accent"
+              className="pl-4 text-ui-accent-text"
               onClick={() => setShown(shown + TREE_PAGE)}
             >
               {T.detail.more(entries.length - shown)}
@@ -237,7 +237,9 @@ export function CellDetail({
               key={v}
               type="button"
               aria-pressed={view === v}
-              className={view === v ? "font-semibold text-ui-accent" : "text-ui-muted-foreground"}
+              className={
+                view === v ? "font-semibold text-ui-accent-text" : "text-ui-muted-foreground"
+              }
               onClick={() => setPicked(v)}
             >
               {T.detail[v]}

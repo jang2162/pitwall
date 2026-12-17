@@ -270,7 +270,7 @@ function OpenWithPopup({
         <>
           {T.title(target.name)}
           {(note ?? error) && (
-            <div role="status" className="text-ui-accent">
+            <div role="status" className="text-ui-accent-text">
               {error ?? note}
             </div>
           )}

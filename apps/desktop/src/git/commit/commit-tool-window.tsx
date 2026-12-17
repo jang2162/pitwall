@@ -581,7 +581,7 @@ function CommitList({
                   data-commit-stash-create=""
                   disabled={disabled}
                   onClick={onStashCreate}
-                  className="rounded-sm px-1 text-ui-sm font-normal text-ui-accent hover:bg-ui-hover disabled:opacity-40"
+                  className="rounded-sm px-1 text-ui-sm font-normal text-ui-accent-text hover:bg-ui-hover disabled:opacity-40"
                 >
                   {T.stash.create}
                 </button>
@@ -609,7 +609,7 @@ function CommitList({
                   data-commit-stash-action={how}
                   disabled={disabled}
                   onClick={() => onStash(stash, how)}
-                  className="flex-none rounded-sm px-1 text-ui-sm text-ui-accent hover:bg-ui-active disabled:opacity-40"
+                  className="flex-none rounded-sm px-1 text-ui-sm text-ui-accent-text hover:bg-ui-active disabled:opacity-40"
                 >
                   {T.stash[how]}
                 </button>

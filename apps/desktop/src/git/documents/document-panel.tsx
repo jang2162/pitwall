@@ -98,7 +98,7 @@ function CommitHeader({ show }: { show: GitShow }) {
                 type="button"
                 data-git-parent={p}
                 onClick={() => registry.run("git.showCommit", { rev: p })}
-                className="font-mono text-ui-accent hover:underline"
+                className="font-mono text-ui-accent-text hover:underline"
               >
                 {short(p)}
               </button>

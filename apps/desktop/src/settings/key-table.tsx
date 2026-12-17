@@ -33,7 +33,7 @@ import { Button } from "../ui/button";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent";
+const ALERT = "text-ui-sm text-ui-accent-text";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 type T = SettingsStrings["keys"];
@@ -87,7 +87,7 @@ export function Visible({ text }: { text: string }) {
           <span
             key={i}
             data-hidden-char=""
-            className="rounded-sm bg-ui-hover px-0.5 text-ui-accent"
+            className="rounded-sm bg-ui-hover px-0.5 text-ui-accent-text"
           >
             {`\\u{${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}}`}
           </span>

@@ -74,7 +74,7 @@ function NameDialog({
             className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
           />
           {touched && problem && (
-            <p role="alert" className="text-ui-sm text-ui-accent">
+            <p role="alert" className="text-ui-sm text-ui-accent-text">
               {problem}
             </p>
           )}
@@ -117,7 +117,7 @@ function ConfirmDialog({
             {question.body}
           </Dialog.Description>
           {question.warning && (
-            <p role="alert" className="whitespace-pre-line text-ui-accent">
+            <p role="alert" className="whitespace-pre-line text-ui-accent-text">
               {question.warning}
             </p>
           )}

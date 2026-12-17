@@ -605,7 +605,11 @@ function CallLog({
         </select>
       </div>
       {error !== undefined && (
-        <p role="alert" data-testid="mcp-log-error" className="px-2 py-1 text-ui-sm text-ui-accent">
+        <p
+          role="alert"
+          data-testid="mcp-log-error"
+          className="px-2 py-1 text-ui-sm text-ui-accent-text"
+        >
           {T.loadFailed(error)}
         </p>
       )}

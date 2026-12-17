@@ -341,7 +341,7 @@ function ConsoleTab({ sessions, T }: { sessions: DebugSessions; T: DebugStrings 
             data-console-line={l.kind}
             className={
               l.kind === "input"
-                ? "text-ui-accent"
+                ? "text-ui-accent-text"
                 : l.kind === "error"
                   ? "text-ui-error"
                   : l.kind === "output"

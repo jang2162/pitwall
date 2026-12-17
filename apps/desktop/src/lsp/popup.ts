@@ -379,7 +379,7 @@ const popupTheme = EditorView.baseTheme({
   ".pw-lsp-popup-markdown code": {
     fontFamily: "var(--pw-editor-font-family, ui-monospace, monospace)",
   },
-  ".pw-lsp-popup-markdown a": { color: "var(--pw-ui-accent)", cursor: "pointer" },
+  ".pw-lsp-popup-markdown a": { color: "var(--pw-ui-accentText)", cursor: "pointer" },
   ".pw-lsp-popup-actions": {
     display: "flex",
     gap: "6px",
@@ -390,7 +390,7 @@ const popupTheme = EditorView.baseTheme({
     border: "none",
     background: "none",
     padding: "0",
-    color: "var(--pw-ui-accent)",
+    color: "var(--pw-ui-accentText)",
     cursor: "pointer",
     font: "inherit",
   },

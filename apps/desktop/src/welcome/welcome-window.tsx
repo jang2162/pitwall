@@ -398,7 +398,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                       <Star
                         aria-label={row.favorite ? T.list.favorite : undefined}
                         aria-hidden={!row.favorite}
-                        className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent" : "invisible"}`}
+                        className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent-text" : "invisible"}`}
                       />
                       <span className="w-[180px] flex-none truncate">{row.name}</span>
                       {/* 경로는 앞에서 자른다 — 프로젝트를 가르는 것은 끝 조각이다. rtl 로 말줄임을 앞에 두고 글자 순서는 LRM 으로 지킨다.

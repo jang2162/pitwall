@@ -115,7 +115,7 @@ export function ForwardList({
                 </span>
               )}
               {reason && (
-                <span data-testid="remote-forward-why" className="text-ui-accent">
+                <span data-testid="remote-forward-why" className="text-ui-accent-text">
                   {reason}
                 </span>
               )}
@@ -140,7 +140,7 @@ export function ForwardList({
         })}
       </ul>
       {error && (
-        <span role="alert" className="text-ui-sm text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent-text">
           {error}
         </span>
       )}

@@ -309,6 +309,34 @@ describe("button and search match tokens (V1-43 · V1-44)", () => {
   });
 });
 
+describe("accent text token (V1-45)", () => {
+  it("keep accent text (ui.accentText) at body-text contrast (4.5:1) on every surface it is drawn on", () => {
+    // 링크 · 켠 토글 · 경고 · 강조 글(`text-ui-accent-text`)과 에디터 팝업 · 마크다운 미리보기의 링크(lsp/popup.ts ·
+    // editor/preview.css). 패널 · 창 배경(대화상자) · 툴바, 목록의 마우스 올린 · 고른 행, 에디터, 팝업과 그 코드 블록 · 고른 행.
+    const backgrounds = [
+      "ui.panelBackground",
+      "ui.background",
+      "ui.toolbarBackground",
+      "ui.hoverBackground",
+      "ui.activeBackground",
+      "editor.background",
+      "popup.background",
+      "popup.codeBackground",
+      "popup.selectionBackground",
+    ] as const;
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const background of backgrounds) {
+        const ratio = contrast(values["ui.accentText"], values[background]);
+        if (ratio < 4.5)
+          short.push(`${appearance} ui.accentText on ${background}: ${ratio.toFixed(2)} < 4.50`);
+      }
+    }
+    expect(short).toEqual([]);
+  });
+});
+
 describe("grid tokens (M3-16)", () => {
   // 결과 그리드(canvas)에서 글자가 놓이는 자리: 셀 글자 · NULL · 행 번호(Glide `textLight` = grid.null)는 보통 · 고른 셀 위,
   // 열 머리의 이름 · 타입 · 정렬 화살표는 보통 · hover(고른 셀이 있는 열 머리 포함) 위, 고른 열 머리의 글자는 accent 위.
@@ -461,6 +489,10 @@ describe("styles.css", () => {
     expect(styles).toContain(
       `--color-ui-primary-background: var(${tokenCssVar("ui.primaryBackground")});`,
     );
+  });
+
+  it("maps the accent text color to a Tailwind color (`text-ui-accent-text`)", () => {
+    expect(styles).toContain(`--color-ui-accent-text: var(${tokenCssVar("ui.accentText")});`);
   });
 
   it("maps the search match background to a Tailwind color (`bg-ui-match`)", () => {
