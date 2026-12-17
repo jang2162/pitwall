@@ -151,12 +151,12 @@ function ToolButton({
   return (
     <Button
       variant="ghost"
-      size="mini"
+      size="icon-lg"
       title={label}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex size-[22px] items-center justify-center text-ui-muted-foreground"
+      className="text-ui-muted-foreground"
     >
       {children}
     </Button>
@@ -657,12 +657,12 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         <span>{T.message.label}</span>
         <Button
           variant="ghost"
-          size="mini"
+          size="icon-sm"
           title={T.message.history}
           aria-label={T.message.history}
           data-commit-history=""
           onClick={() => setHistory((h) => (h ? undefined : feature.history()))}
-          className="ml-auto flex size-[18px] items-center justify-center"
+          className="ml-auto"
         >
           <History size={13} aria-hidden />
         </Button>
