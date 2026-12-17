@@ -164,7 +164,7 @@ function FavoriteButton({ T, on, onToggle }: { T: BranchStrings; on: boolean; on
       <Star
         size={11}
         aria-hidden
-        className={on ? "fill-current text-ui-accent" : "text-ui-muted-foreground"}
+        className={on ? "fill-current text-ui-accent-text" : "text-ui-muted-foreground"}
       />
     </button>
   );

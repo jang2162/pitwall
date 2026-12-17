@@ -201,7 +201,7 @@ function ForwardControl({
         e.stopPropagation();
         open();
       }}
-      className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-50 data-[failed]:text-ui-accent"
+      className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-50 data-[failed]:text-ui-accent-text"
     >
       <ArrowDownToLine size={10} aria-hidden />
     </button>

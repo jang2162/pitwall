@@ -1,8 +1,9 @@
 /// <reference types="node" />
 // accent 글자(19-v1-plan V1-45, 10-ui §6): 글자로 쓰는 accent 는 `ui.accentText`(`text-ui-accent-text`)다. `ui.accent` 는 포커스 링 ·
 // 강조 막대 · 테두리의 색이라 패널 위 글자 대비(4.5:1)에 못 미친다(다크 3.23, 라이트 4.03). 대비 자체는 theme/tokens.test.ts,
-// 계산된 색은 헤드리스 WebKit 검사(perf/focus-check)가 본다. 글 없이 홀로 선 그래픽은 그래픽 대비(3:1)면 되어 `ui.accent` 를 쓴다 —
-// 아래 `GRAPHICS` 의 자리만(V1-45 리뷰 Q1). 글 바로 옆의 아이콘(경고 삼각형 등)은 글과 같은 `ui.accentText` 다.
+// 계산된 색은 헤드리스 WebKit 검사(perf/focus-check)가 본다. 패널 위에만 놓이는 그래픽은 그래픽 대비(3:1)면 되어 `ui.accent` 를 쓴다
+// — 아래 `GRAPHICS` 의 자리만(V1-45 델타 리뷰 Q1). 글 바로 옆의 아이콘(경고 삼각형 등)과 고르거나 마우스를 올리는 행 안의 그래픽
+// (즐겨찾기 별 · 포트 전달 실패 단추)은 `ui.accentText` 다 — 다크의 고른 행 위에서 `ui.accent` 는 2.29:1 이다.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -27,12 +28,9 @@ describe("webview sources", () => {
       .map((line, i) => ({ at: `${relative(root, path).replaceAll("\\", "/")}:${i + 1}`, line })),
   );
 
-  /** 글 없이 홀로 선 그래픽(파일 · 그 줄의 꼴) — 줄 번호는 움직이므로 꼴로 고른다. */
+  /** 패널 위에만 놓이는 그래픽(파일 · 그 줄의 꼴) — 줄 번호는 움직이므로 꼴로 고른다. */
   const GRAPHICS: readonly (readonly [string, RegExp])[] = [
-    ["git/branch-popup.tsx", /fill-current text-ui-accent"/], // 즐겨찾기 별
-    ["welcome/welcome-window.tsx", /fill-current text-ui-accent"/], // 즐겨찾기 별
-    ["notifications/notifications.tsx", /=== "error" \? "text-ui-accent"/], // 알림 오류 아이콘
-    ["run/run-ports.tsx", /data-\[failed\]:text-ui-accent"/], // 포트 전달 실패 단추(아이콘만)
+    ["notifications/notifications.tsx", /=== "error" \? "text-ui-accent"/], // 알림 오류 아이콘(패널 위)
   ];
   const isGraphic = ({ at, line }: { at: string; line: string }) =>
     GRAPHICS.some(([file, pattern]) => at.startsWith(`${file}:`) && pattern.test(line));
