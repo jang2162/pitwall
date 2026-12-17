@@ -87,6 +87,28 @@ describe("dialog actions", () => {
     ]);
   });
 
+  it("blocked git confirm (cannot check what is lost, not dangerous): the disabled action secondary, the focused [Cancel] primary", () => {
+    // git/log/log-ops.ts 의 리셋 — 잃을 것이 없고 지문을 못 셌으면 danger 가 아니고 막힌다.
+    render(
+      <ConfirmDialog
+        question={{
+          title: "Reset",
+          confirm: "리셋",
+          lost: { changes: { changes: [], overwritten: [] }, fingerprint: null },
+        }}
+        onAnswer={() => {}}
+      />,
+    );
+    expect(answers()).toEqual([
+      ["리셋", "secondary", false],
+      ["취소", "primary", true],
+    ]);
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
+      (b) => b.textContent === "리셋",
+    )!;
+    expect(confirm.disabled).toBe(true);
+  });
+
   it("safe git confirm: the focused action is primary at the right end", () => {
     render(
       <ConfirmDialog question={{ title: "Fetch", confirm: "가져오기" }} onAnswer={() => {}} />,

@@ -167,6 +167,11 @@ describe("webview sources", () => {
   }));
 
   it("keep no per-file button class constant", () => {
+    // 보는 것: 이름에 BUTTON · BTN(대문자) 이 든 상수, 이름에 button 이 들고 문자열을 담는 상수(여러 줄 꼴 포함).
+    // 보지 않는 것: 이름에 button 이 없는 단추 꼴 상수(editor/editor-status.tsx 의 ITEM_CLASS — 상태바 항목, git/log/filter-bar.tsx
+    // 의 DROP — 펼침 단추), 식으로 만든 클래스, 객체 속성, CSS 클래스로 꾸민 DOM 단추(git/gutter/gutter-extension.ts ·
+    // lsp/popup.ts · lsp/code-actions.ts 의 CodeMirror 팝업 단추). 이름에 button 이 들고 단추 클래스가 아닌 글을 담는 상수
+    // (`const buttonLabel = "저장"`)는 잘못 걸린다 — 지금은 없다.
     expect(files.length).toBeGreaterThan(100);
     const found = files.flatMap(({ path, text }) =>
       [
@@ -194,6 +199,10 @@ describe("webview sources", () => {
 
   it("give <Button> only layout classes, never ones that fight its variant or size", () => {
     // 같은 속성의 두 클래스는 CSS 의 차례로 갈려 어느 쪽이 이길지 정해지지 않는다(ui/button.tsx 머리 주석).
+    // 보는 것: 정적 문자열 `className="…"` 의 여백 · 모서리 · 테두리 · 배경 · 글자색 · disabled · hover · 포커스 클래스.
+    // 보지 않는 것: 식으로 준 className(`className={cond ? "px-3" : undefined}` · 템플릿 문자열), 표시(`flex` · `inline-flex`) ·
+    // 크기(`h-` · `w-` · `size-`) 의 다툼. 지금 아는 곳은 db/console/console-document.tsx 의 `size="bar"`(flex) +
+    // `inline-flex` 하나이고, main 의 상수에서부터 함께 있던 것이다.
     const fights =
       /(?:^|\s)(?:p[xytrbl]?-\S+|rounded\S*|border(?:-ui-\S+)?|bg-\S+|text-ui-(?:foreground|accent\S*|danger)|disabled:opacity-\S+|(?:enabled:)?hover:bg-\S+|focus-visible:\S+)(?=\s|$)/;
     const found = files.flatMap(({ path, text }) =>
