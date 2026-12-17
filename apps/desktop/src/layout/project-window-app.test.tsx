@@ -215,7 +215,6 @@ it("switches tool window names, their actions and the status bar between ko and 
   expect(tabTexts()).toContain("터미널");
   expect(leftBarLabels()).toContain("프로젝트");
   expect(statusBar().getAttribute("aria-label")).toBe("상태바");
-  expect(statusItem("appearance")!.textContent).toBe("라이트");
   expect(statusItem("notifications")).toBeNull();
   expect(bell().getAttribute("aria-label")).toBe("알림");
   expect((await findActions("터미널")).map((e) => e.textContent)).toContain("터미널 툴 윈도우⌥F12");
@@ -229,7 +228,6 @@ it("switches tool window names, their actions and the status bar between ko and 
   expect(tabTexts()).not.toContain("터미널");
   expect(leftBarLabels()).toContain("Project");
   expect(statusBar().getAttribute("aria-label")).toBe("Status bar");
-  expect(statusItem("appearance")!.textContent).toBe("Light");
   expect(bell().getAttribute("aria-label")).toBe("Notifications");
   expect((await findActions("Terminal")).map((e) => e.textContent)).toContain(
     "Terminal Tool Window⌥F12",

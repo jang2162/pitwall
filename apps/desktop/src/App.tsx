@@ -1,7 +1,7 @@
 import type { UiLogger } from "@pitwall/logger";
 import type { DockviewApi } from "dockview-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { useAppStrings } from "./i18n/app-strings";
 import { I18nProvider, useI18n } from "./i18n/i18n-provider";
@@ -20,11 +20,12 @@ import {
   filePathFromQuery,
   fileWindowTitle,
 } from "./file-window/file-window";
-import { CheckoutHostsProvider, useWindowProject } from "./checkout/checkout-hosts";
-import { ActiveMachineMark, ProjectWindow } from "./layout/project-window";
+import { CheckoutHostsProvider } from "./checkout/checkout-hosts";
+import { ProjectToolbar } from "./layout/project-toolbar";
+import { ProjectWindow } from "./layout/project-window";
 import { McpApprovals } from "./mcp/approvals-host";
 import { projectIdFromQuery } from "./project-open";
-import { HostProvider, useRpcQuery } from "./rpc/host";
+import { HostProvider } from "./rpc/host";
 import { type SettingsNative, tauriSettingsNative } from "./settings/native";
 import { SettingsWindow } from "./settings/settings-window";
 import type { HostTarget } from "./tauri-transport";
@@ -85,15 +86,9 @@ function AppActions({ native, kind }: { native: KeymapNative; kind: WindowKind }
   return null;
 }
 
-function WindowTitle({
-  kind,
-  setWindowTitle,
-}: {
-  kind: WindowKind;
-  setWindowTitle?: KeymapNative["setWindowTitle"];
-}) {
+/** 프로젝트 창이 아닌 창(웰컴 · 설정 · 단일 파일)의 제목 줄. 프로젝트 창은 툴바(layout/project-toolbar.tsx)가 이름을 단다. */
+function WindowTitle({ kind }: { kind: Exclude<WindowKind, "project"> }) {
   const titles = useAppStrings().windowTitles;
-  if (kind === "project") return <ProjectWindowTitle setWindowTitle={setWindowTitle} />;
   const title =
     kind === "welcome"
       ? WELCOME_TITLE
@@ -101,61 +96,6 @@ function WindowTitle({
         ? fileWindowTitle(filePathFromQuery(window.location.search) ?? "")
         : titles.settings;
   return <span data-tauri-drag-region>{title}</span>;
-}
-
-/**
- * 프로젝트 창의 제목 줄은 그 묶음(사람에게는 「프로젝트」)의 이름이다 — OS 창 제목과 같다(src-tauri/src/windows.rs `open_project_as`).
- * 읽기 전에는 비운다. 이름이 바뀌면(`bundle.update` · `project.update` — `project.changed` 로 다시 읽는다) OS 제목도 따라 바꾼다
- * (19-v1-plan V1-06).
- */
-function ProjectWindowTitle({
-  setWindowTitle,
-}: {
-  setWindowTitle?: KeymapNative["setWindowTitle"];
-}) {
-  const windowId = projectIdFromQuery(window.location.search);
-  // 묶음 창(`project-b-…`)은 묶음 이름이다 — 묶음 id 는 Host 의 프로젝트가 아니다(18-m7-plan M7-11b). 로컬 프로젝트 id 창도 그
-  // 프로젝트가 행 있는 묶음의 멤버면 그 묶음 이름이다(창은 묶음마다 하나 — launch.rs `window_id_for`).
-  const { bundleWindow, bundle } = useWindowProject(windowId);
-  return (
-    <span data-tauri-drag-region className="flex items-center gap-1.5">
-      {bundle ? (
-        <TitleName name={bundle.name} setWindowTitle={setWindowTitle} />
-      ) : bundleWindow ? null : (
-        <ProjectName id={windowId ?? ""} setWindowTitle={setWindowTitle} />
-      )}
-      {/* 활성 체크아웃이 다른 머신이면 그 머신 이름을 글로 단다(18-m7-plan M7-11 ③). */}
-      <ActiveMachineMark />
-    </span>
-  );
-}
-
-/** 제목 글. 바뀌면 OS 제목도 바꾼다. */
-function TitleName({
-  name,
-  setWindowTitle,
-}: {
-  name: string;
-  setWindowTitle?: KeymapNative["setWindowTitle"];
-}) {
-  useEffect(() => {
-    if (name === "" || !setWindowTitle) return;
-    setWindowTitle(name).catch((e: unknown) =>
-      console.warn("[window] could not set the window title", e),
-    );
-  }, [name, setWindowTitle]);
-  return name;
-}
-
-function ProjectName({
-  id,
-  setWindowTitle,
-}: {
-  id: string;
-  setWindowTitle?: KeymapNative["setWindowTitle"];
-}) {
-  const name = useRpcQuery("project.get", { id }).data?.name;
-  return name === undefined ? "" : <TitleName name={name} setWindowTitle={setWindowTitle} />;
 }
 
 /** 프로젝트 창은 체크아웃별 연결을 둔다(checkout/checkout-hosts.tsx, 18-m7-plan M7-11). 다른 창은 그대로다. */
@@ -198,11 +138,18 @@ export function App({
             <KeymapProvider native={native} log={log}>
               <AppActions native={native} kind={kind} />
               <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
-                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 이 줄이 창을 옮기는 손잡이가 된다. */}
-                <header className="titlebar bg-ui-toolbar" data-tauri-drag-region>
-                  <WindowTitle kind={kind} setWindowTitle={native.setWindowTitle} />
-                  {/* 창 기능이 그리는 툴바 자리(프로젝트 창의 실행 선택기 — run/run-picker.tsx). */}
-                  <div className="titlebar-end" data-titlebar-end />
+                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 이 줄이 창을 옮기는 손잡이가 된다. 프로젝트 창은 이 줄이 툴바다
+                    (10-ui §2.4 「타이틀바/툴바」, 19-v1-plan V1-39) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
+                <header
+                  className="titlebar bg-ui-toolbar"
+                  data-tauri-drag-region
+                  data-toolbar={kind === "project" ? "" : undefined}
+                >
+                  {kind === "project" ? (
+                    <ProjectToolbar setWindowTitle={native.setWindowTitle} />
+                  ) : (
+                    <WindowTitle kind={kind} />
+                  )}
                 </header>
                 {kind === "welcome" && <Welcome native={welcomeNative} log={log} />}
                 {kind === "project" && (

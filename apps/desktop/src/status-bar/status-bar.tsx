@@ -34,16 +34,17 @@ export interface StatusBarSlot {
 }
 
 /**
- * 항목 자리. 10-ui §2.4 의 상태바 그림 순서를 따른다 — 왼쪽은 프로젝트 · 연결 상태, 오른쪽은 작업 · 에디터 정보 · 창 도구.
+ * 항목 자리. 10-ui §2.4 의 상태바 그림 순서를 따른다 — 왼쪽은 프로젝트 · 연결 상태, 오른쪽은 작업 · 에디터 정보. 상태만 둔다 — 설정
+ * (테마 · 외관 — 설정 창과 `theme.*` 액션)과 툴바 몫(외부 도구로 열기)은 두지 않는다(19-v1-plan V1-40).
  * 값 사이를 띄워 두어 새 항목이 기존 값을 바꾸지 않고 끼어든다. 아직 없는 항목의 자리도 미리 둔다(M1 계획의 행).
  */
 export const STATUS_SLOTS = {
   /** 브랜치 · ahead/behind · 진행 중 작업(M2-13, src/git/branch-status.tsx). 왼쪽 맨 앞. */
   branch: { side: "left", order: 0 },
-  /** 활성 체크아웃이 다른 머신이면 그 머신 이름(M7-11 ③ — checkout/machine-mark.tsx). 브랜치 바로 뒤 — 어느 머신의 브랜치인지. */
-  machine: { side: "left", order: 10 },
   /** 단일 파일 창의 「단일 파일」 · 「프로젝트로 열기」(M1-24). 그 창에는 Host 항목이 없다. */
   fileWindow: { side: "left", order: 50 },
+  /** 「원격 연결」 `🖧 local` — 활성 체크아웃이 붙은 Host(이 머신이면 `local`, 다른 머신이면 그 머신 표지 — 상태바의 머신 표지를 겸한다,
+   * V1-D6), id · 버전은 툴팁(V1-40, layout/project-window.tsx). */
   host: { side: "left", order: 100 },
   /** 이 프로젝트에 붙은 MCP 세션 수 「MCP 2」 — 0 이면 없다(M5-10, src/mcp/mcp-status.tsx). 10-ui §2.4 그림의 Host 다음. */
   mcp: { side: "left", order: 150 },
@@ -78,10 +79,6 @@ export const STATUS_SLOTS = {
   encoding: { side: "right", order: 400 },
   /** 언어(M1-18). */
   language: { side: "right", order: 500 },
-  appearance: { side: "right", order: 700 },
-  /** 「외부 도구로 열기」 — 툴바가 생기면 옮긴다(10-ui §2.4 「타이틀바/툴바」 행). */
-  openWith: { side: "right", order: 800 },
-  theme: { side: "right", order: 1000 },
 } as const satisfies Record<string, StatusBarSlot>;
 
 export interface StatusBarItem extends StatusBarSlot {
@@ -154,7 +151,7 @@ export function StatusBar({ label }: { label: string }) {
   return (
     <footer
       aria-label={label}
-      className="flex h-[22px] flex-none items-center gap-3 border-t border-ui-border bg-ui-statusbar px-2 text-[11px] text-ui-statusbar-foreground"
+      className="flex h-[22px] flex-none items-center gap-3 border-t border-ui-border bg-ui-statusbar px-2 text-[12px] text-ui-statusbar-foreground"
     >
       <Items items={itemsOn(items, "left")} />
       <span className="flex-1" />

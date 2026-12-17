@@ -372,17 +372,18 @@ file-ops-drop-skipped =
 file-ops-drop-cancelled = Stopped copying the dropped items — finished ones stay
 file-ops-drop-failed = Could not copy the dropped items: { $message }
 
+## Toolbar (src/layout/project-toolbar.tsx). Button names are the names of the actions they run, so they are not here.
+
+toolbar-label = Toolbar
+toolbar-search = Search
+
 ## Status bar
 
 status-bar-label = Status bar
 status-host-connecting = Connecting…
 status-host-failed = Connection failed
-# $appearance: light | dark — the theme currently drawn
-status-appearance =
-    { $appearance ->
-        [light] Light
-       *[dark] Dark
-    }
+# Tooltip of the remote connection item. $hostId: Host id, $version: version, $platform: that Host's OS/architecture (e.g. macos/aarch64)
+status-host-detail = { $hostId } · v{ $version } · { $platform }
 
 ## Background tasks
 
