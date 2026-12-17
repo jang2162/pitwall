@@ -34,14 +34,20 @@ export const TOOLBAR_ACTIONS = {
 const BUTTON =
   "flex h-[22px] min-w-0 items-center gap-1 rounded-sm px-1.5 text-ui-foreground hover:bg-ui-hover disabled:opacity-50 disabled:hover:bg-transparent focus-visible:outline-1 focus-visible:outline-ui-accent";
 
-/** 액션 하나를 부르는 단추. 이름 · 툴팁(이름과 첫 단축키)은 그 액션에서 읽는다. */
+/**
+ * 액션 하나를 부르는 단추. 이름 · 툴팁(이름과 첫 단축키)은 그 액션에서 읽는다. 단추가 글을 보이면(`text` — 프로젝트 · 브랜치 이름,
+ * 검색 필드의 「검색」) 접근 이름을 「<액션 이름>: <글>」 로 둔다 — `aria-label` 이 안쪽 글을 덮으므로, 보이는 글이 접근 이름에 들어야
+ * 화면 낭독기가 그 이름을 읽고 음성 제어가 보이는 글로 단추를 집는다(WCAG 2.5.3). 툴팁도 같은 글이라 줄여 보인 이름 전체가 거기 있다.
+ */
 function ActionButton({
   action,
+  text,
   className = BUTTON,
   children,
   testId,
 }: {
   action: string;
+  text?: string;
   className?: string;
   children: ReactNode;
   testId?: string;
@@ -50,14 +56,15 @@ function ActionButton({
   useRegistryVersion(registry);
   const registered = registry.get(action);
   const label = registered?.label ?? action;
+  const name = text ? `${label}: ${text}` : label;
   const key = shortcuts(action)[0]?.text;
   return (
     <button
       type="button"
       data-toolbar-action={action}
       data-testid={testId}
-      aria-label={label}
-      title={key ? `${label} (${key})` : label}
+      aria-label={name}
+      title={key ? `${name} (${key})` : name}
       disabled={registered === undefined || !registry.isEnabled(action)}
       onClick={() => registry.run(action)}
       className={className}
@@ -67,7 +74,7 @@ function ActionButton({
   );
 }
 
-/** 제목 글. 바뀌면 OS 제목도 바꾼다. */
+/** 이름이 바뀌면 OS 제목도 바꾼다. */
 function TitleName({
   name,
   setWindowTitle,
@@ -81,10 +88,33 @@ function TitleName({
       console.warn("[window] could not set the window title", e),
     );
   }, [name, setWindowTitle]);
-  return name;
+  return null;
 }
 
-function ProjectName({
+/** 프로젝트 단추. 이름이 길면 줄여 보이고 전체는 툴팁 · 접근 이름에 있다. 읽기 전에는 비운다. */
+function NamedProjectButton({
+  name,
+  setWindowTitle,
+}: {
+  name: string | undefined;
+  setWindowTitle?: KeymapNative["setWindowTitle"];
+}) {
+  return (
+    <ActionButton
+      action={TOOLBAR_ACTIONS.project}
+      text={name}
+      className={`${BUTTON} font-semibold`}
+    >
+      {name !== undefined && <TitleName name={name} setWindowTitle={setWindowTitle} />}
+      <span data-testid="toolbar-project" className="max-w-[240px] truncate">
+        {name ?? ""}
+      </span>
+      <ChevronDown size={12} aria-hidden className="flex-none text-ui-muted-foreground" />
+    </ActionButton>
+  );
+}
+
+function ProjectNameButton({
   id,
   setWindowTitle,
 }: {
@@ -92,42 +122,34 @@ function ProjectName({
   setWindowTitle?: KeymapNative["setWindowTitle"];
 }) {
   const name = useRpcQuery("project.get", { id }).data?.name;
-  return name === undefined ? "" : <TitleName name={name} setWindowTitle={setWindowTitle} />;
+  return <NamedProjectButton name={name} setWindowTitle={setWindowTitle} />;
 }
 
 /**
  * 프로젝트 이름(묶음 창이면 묶음 이름) ▾ — 누르면 프로젝트 스위처. 이름은 OS 창 제목과 같다(src-tauri/src/windows.rs
  * `open_project_as`) — 이름이 바뀌면(`bundle.update` · `project.update` — `project.changed` 로 다시 읽는다) OS 제목도 따라 바꾼다
- * (19-v1-plan V1-06). 읽기 전에는 비운다.
+ * (19-v1-plan V1-06).
  */
 function ProjectButton({ setWindowTitle }: { setWindowTitle?: KeymapNative["setWindowTitle"] }) {
   const windowId = projectIdFromQuery(window.location.search);
   // 묶음 창(`project-b-…`)은 묶음 이름이다 — 묶음 id 는 Host 의 프로젝트가 아니다(18-m7-plan M7-11b). 로컬 프로젝트 id 창도 그
   // 프로젝트가 행 있는 묶음의 멤버면 그 묶음 이름이다(창은 묶음마다 하나 — launch.rs `window_id_for`).
   const { bundleWindow, bundle } = useWindowProject(windowId);
-  return (
-    <ActionButton action={TOOLBAR_ACTIONS.project} className={`${BUTTON} font-semibold`}>
-      <span data-testid="toolbar-project" className="truncate">
-        {bundle ? (
-          <TitleName name={bundle.name} setWindowTitle={setWindowTitle} />
-        ) : bundleWindow ? null : (
-          <ProjectName id={windowId ?? ""} setWindowTitle={setWindowTitle} />
-        )}
-      </span>
-      <ChevronDown size={12} aria-hidden className="flex-none text-ui-muted-foreground" />
-    </ActionButton>
-  );
+  if (bundle) return <NamedProjectButton name={bundle.name} setWindowTitle={setWindowTitle} />;
+  if (bundleWindow) return <NamedProjectButton name={undefined} />;
+  return <ProjectNameButton id={windowId ?? ""} setWindowTitle={setWindowTitle} />;
 }
 
 /** `⎇ 브랜치 ▾` — 누르면 브랜치 팝업. 저장소가 없거나 아직 읽지 않았으면 그리지 않는다(상태바의 브랜치 항목과 같은 판정). */
 function BranchButton() {
   const { refs } = useBranch();
   if (!refs || refs.workTree === null || refs.unsupported) return null;
+  const name = headName(refs) ?? "";
   return (
-    <ActionButton action={TOOLBAR_ACTIONS.branch}>
+    <ActionButton action={TOOLBAR_ACTIONS.branch} text={name}>
       <GitBranch size={13} aria-hidden className="flex-none text-ui-muted-foreground" />
       <span data-testid="toolbar-branch" className="max-w-[180px] truncate">
-        {headName(refs) ?? ""}
+        {name}
       </span>
       <ChevronDown size={12} aria-hidden className="flex-none text-ui-muted-foreground" />
     </ActionButton>
@@ -141,6 +163,7 @@ function SearchButton() {
   return (
     <ActionButton
       action={TOOLBAR_ACTIONS.search}
+      text={T.search}
       className="flex h-[22px] w-full max-w-[360px] min-w-[120px] items-center gap-1.5 rounded border border-ui-border bg-ui-background px-2 text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent"
     >
       <Search size={12} aria-hidden className="flex-none" />

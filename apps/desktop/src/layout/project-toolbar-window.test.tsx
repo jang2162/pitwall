@@ -193,23 +193,44 @@ const searchTab = () =>
   document.querySelector('[cmdk-dialog] [role="tab"][aria-selected="true"]')?.textContent;
 
 /**
- * 그 요소를 누르면 창이 끌리는가 — Tauri 2 의 `drag.js`(`isDragRegion`)와 같은 판정: 위로 오르며 손잡이 속성 없는 단추를 먼저 만나면
- * 끌지 않고, 속성(값 없음)이 있으면 그 요소를 직접 누른 때만 끈다.
+ * 그 요소를 누르면 창이 끌리는가 — Tauri 2.12.3 `src/window/scripts/drag.js` 의 `isClickableElement` · `isDragRegion` 을 그대로 옮겼다.
+ * Tauri 판을 올리면 그 판의 drag.js 와 다시 맞춘다(Cargo.lock 의 `tauri`). 누른 요소에서 위로 오르며 HTMLElement 만 본다: 손잡이 속성
+ * 없는 클릭 가능 요소를 만나면 끌지 않고, 속성 없음은 계속 오르고, `false` 는 막고, `deep` 은 끌고, 값 없음 · `true` 는 그 요소를
+ * 직접 누른 때만 끈다. 그 밖의 값은 계속 오른다.
  */
-function dragsWindow(target: HTMLElement): boolean {
-  const clickable = (el: HTMLElement) =>
-    ["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "LABEL", "SUMMARY"].includes(el.tagName) ||
+const CLICKABLE_TAGS = new Set(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "LABEL", "SUMMARY"]);
+const INTERACTIVE_ROLES = new Set([
+  "button",
+  "link",
+  "menuitem",
+  "tab",
+  "checkbox",
+  "radio",
+  "switch",
+  "option",
+]);
+
+function isClickableElement(el: HTMLElement): boolean {
+  return (
+    CLICKABLE_TAGS.has(el.tagName) ||
+    (el.hasAttribute("contenteditable") && el.getAttribute("contenteditable") !== "false") ||
     (el.hasAttribute("tabindex") && el.getAttribute("tabindex") !== "-1") ||
-    ["button", "link", "menuitem", "tab", "checkbox", "radio", "switch", "option"].includes(
-      el.getAttribute("role") ?? "",
-    );
-  for (let el: HTMLElement | null = target; el; el = el.parentElement) {
+    INTERACTIVE_ROLES.has(el.getAttribute("role") ?? "")
+  );
+}
+
+function dragsWindow(target: Element): boolean {
+  // `e.composedPath()` 와 같은 차례(누른 요소부터 위로). 그림자 트리는 툴바에 없다.
+  const path: Element[] = [];
+  for (let el: Element | null = target; el; el = el.parentElement) path.push(el);
+  for (const el of path) {
+    if (!(el instanceof HTMLElement)) continue;
     const attr = el.getAttribute("data-tauri-drag-region");
-    if (clickable(el) && attr === null) return false;
+    if (isClickableElement(el) && attr === null) return false;
     if (attr === null) continue;
     if (attr === "false") return false;
     if (attr === "deep") return true;
-    return el === target;
+    if (attr === "" || attr === "true") return el === path[0];
   }
   return false;
 }
@@ -236,9 +257,25 @@ it("lays out the toolbar of 10-ui §2.4 in order, each button named after its ac
     const b = button(action)!;
     return [b.getAttribute("aria-label"), b.title];
   };
-  expect(named(TOOLBAR_ACTIONS.project)).toEqual(["프로젝트 전환", "프로젝트 전환 (⇧⌘P)"]);
-  expect(named(TOOLBAR_ACTIONS.branch)).toEqual(["브랜치…", "브랜치… (⌃⇧B)"]);
-  expect(named(TOOLBAR_ACTIONS.search)).toEqual(["모든 곳에서 찾기", "모든 곳에서 찾기 (⇧⇧)"]);
+  // 글을 보이는 단추는 그 글이 접근 이름에 든다(WCAG 2.5.3 — 리뷰 R1): 「<액션 이름>: <보이는 글>」.
+  expect(named(TOOLBAR_ACTIONS.project)).toEqual([
+    "프로젝트 전환: demo",
+    "프로젝트 전환: demo (⇧⌘P)",
+  ]);
+  expect(named(TOOLBAR_ACTIONS.branch)).toEqual(["브랜치…: main", "브랜치…: main (⌃⇧B)"]);
+  expect(named(TOOLBAR_ACTIONS.search)).toEqual([
+    "모든 곳에서 찾기: 검색",
+    "모든 곳에서 찾기: 검색 (⇧⇧)",
+  ]);
+  for (const action of [TOOLBAR_ACTIONS.project, TOOLBAR_ACTIONS.branch, TOOLBAR_ACTIONS.search]) {
+    const b = button(action)!;
+    const shown = b.querySelector("span")!.textContent!;
+    expect(b.getAttribute("aria-label"), action).toContain(shown);
+  }
+  // 긴 프로젝트 이름은 줄여 보인다(브랜치와 같은 꼴 — 리뷰 R3). 전체 이름은 툴팁 · 접근 이름에 있다.
+  expect(document.querySelector('[data-testid="toolbar-project"]')!.className).toMatch(
+    /max-w-\[\d+px\] truncate/,
+  );
   expect(named(TOOLBAR_ACTIONS.openWith)).toEqual(["다음에서 열기…", "다음에서 열기… (⌥F1)"]);
 });
 
