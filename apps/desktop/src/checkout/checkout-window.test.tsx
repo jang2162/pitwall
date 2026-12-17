@@ -70,6 +70,8 @@ const fake = vi.hoisted(() => ({
   savedState: null as unknown,
   /** 받은 `project.state.set` 의 상태(차례대로). */
   stateSets: [] as Record<string, unknown>[],
+  /** `remote.connect` 가 처음 보낼 다른 머신 링크 상태(없으면 붙었다). */
+  link: undefined as unknown,
 }));
 
 /** Host 범위 토픽 이벤트(`events.event`)를 모든 연결의 구독에 보낸다. */
@@ -231,9 +233,16 @@ vi.mock("../tauri-transport", async () => {
             reply({ streamId });
             return send({
               method: "stream.chunk",
-              params: { streamId, data: { state: "connected", machine: MINI_ID } },
+              params: { streamId, data: fake.link ?? { state: "connected", machine: MINI_ID } },
             });
           }
+          case "host.info":
+            // 연결한 머신의 Host 가 답한다 — 다른 머신은 그 Relay(상태바 「원격 연결」 의 툴팁, V1-40).
+            return reply(
+              machine === "local"
+                ? { hostId: "local", kind: "local", version: "1.0.0", os: "macos", arch: "aarch64" }
+                : { hostId: MINI_ID, kind: "relay", version: "9.9.9", os: "linux", arch: "x86_64" },
+            );
           case "mcp.approvals": {
             // 실제 Host 처럼 그 창 연결의 프로젝트만 듣게 한다(`scope_may_write`) — 멤버 연결은 그 머신의 프로젝트 id 다.
             // 창 연결은 그 대상 id(로컬 프로젝트 또는 원격만 묶음의 묶음 id)다.
@@ -474,6 +483,7 @@ beforeEach(() => {
   fake.titles = [];
   fake.savedState = null;
   fake.stateSets = [];
+  fake.link = undefined;
   fake.bundles = [
     {
       id: "b-1",
@@ -610,6 +620,36 @@ it("shows the active machine as text in the title and status bars and unmarks it
   // 떠나는 체크아웃(그 머신)의 탭은 닫히고, 그 머신을 쓰는 것이 없으니 링크 스트림을 닫는다.
   expect(viewWith("remote text")).toBeUndefined();
   await vi.waitFor(() => expect(fake.linkStreams).toBe(0));
+});
+
+// V1-40: 상태바의 「원격 연결」 은 활성 체크아웃의 Host — 다른 머신이면 그 이름과 그 Host 의 정보(툴팁).
+it("names the active checkout's Host in the status bar, with that Host's details in the tooltip", async () => {
+  await mount();
+  const host = () => document.querySelector<HTMLElement>("[data-testid=status-host]")!;
+  await vi.waitFor(() => expect(host().textContent).toBe("local"));
+  expect(host().title).toBe("local · v1.0.0 · macos/aarch64");
+
+  await push({ worktree: REMOTE_MAIN, file: REMOTE_FILE });
+  await vi.waitFor(() => expect(host().textContent).toBe("mini"));
+  expect(host().title).toBe(`${MINI} · v9.9.9 · linux/x86_64`);
+
+  await push({ mainCheckout: true });
+  await vi.waitFor(() => expect(host().textContent).toBe("local"));
+});
+
+// V1-40 리뷰 F1: 링크가 실패로 멈춘 다른 머신은 그 연결이 열리지 않아 `host.info` 가 실패하지도 않는다 — 링크 상태로 「연결 실패」.
+it("says the connection failed when the active checkout's machine link stopped on a failure", async () => {
+  fake.link = {
+    state: "disconnected",
+    byUser: false,
+    error: { stage: "ssh", kind: "ssh", message: "ssh: connect to host mini.lan: refused" },
+  };
+  await mount();
+  const host = () => document.querySelector<HTMLElement>("[data-testid=status-host]")!;
+  await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await settle();
+  await vi.waitFor(() => expect(host().textContent).toBe("연결 실패"));
+  expect(host().title).toBe("ssh: connect to host mini.lan: refused");
 });
 
 // V1-12(18 §7.6 G10): 같은 머신의 두 체크아웃 사이를 옮겨도 그 머신 링크는 닫혔다 다시 열리지 않는다 — 새 체크아웃이 그 머신을

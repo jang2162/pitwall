@@ -2,7 +2,13 @@
 // 윈도우는 `TOOL_WINDOWS` 에 한 줄로 등록하고, 나머지는 자리만 잡는다. 에디터(src/editor)는 창마다 하나의 작업 공간
 // (`createEditorWorkspace`)을 두고, 창이 받은 열기 요청(src/project-open.ts 의 우편함)을 그것으로 연다.
 
-import { ERROR_CODE, type FsStat, RpcCallError, type RpcClient } from "@pitwall/rpc-client";
+import {
+  ERROR_CODE,
+  type FsStat,
+  type RemoteStatus,
+  RpcCallError,
+  type RpcClient,
+} from "@pitwall/rpc-client";
 import "dockview-react/dist/styles/dockview.css";
 
 import type { UiLogger } from "@pitwall/logger";
@@ -437,34 +443,49 @@ function MachineNameText({ machine }: { machine: string }) {
 }
 
 /**
+ * 다른 머신 링크가 저절로 다시 붙지 않는 상태 — 실패로 멈춤(`editor/text-viewer.tsx` 의 끊긴 문서 안내와 같은 판정), 사람이 끊음,
+ * 다른 머신이 답함(사람이 「새로 믿기」 를 고르기 전에는 붙지 않는다). 그동안 그 머신 연결의 `client` 가 비어 쿼리가 실패하지 않고
+ * 기다리기만 하므로(`useRpcQueryOn` 의 `skipToken`) 링크 상태로 가른다.
+ */
+function linkDown(status: RemoteStatus | undefined): boolean {
+  if (status?.state === "machineChanged") return true;
+  return status?.state === "disconnected" && (status.byUser || status.error !== null);
+}
+
+/**
  * 상태바의 「원격 연결」(10-ui §2.4 그림의 `🖧 local`, 19-v1-plan V1-40): 활성 체크아웃이 붙은 Host — 이 머신이면 `local`, 다른 머신이면
- * 그 머신 이름(별명). Host id · 버전 · OS 는 툴팁으로 둔다. 붙는 중 · 실패면 그 상태를 글로 보인다.
+ * 그 머신 이름(별명). Host id · 버전 · OS 는 툴팁으로 둔다. 붙는 중 · 실패면 그 상태를 글로 보인다 — 다른 머신은 링크가 멈추거나
+ * 끊긴 것도 실패다(링크의 실패 까닭은 툴팁).
  */
 function HostStatus() {
   const T = useProjectStrings().status;
   const machine = useActiveMachine();
-  const info = useRpcQueryOn(useCheckoutHost(machine), "host.info", null);
+  const connection = useCheckoutHost(machine);
+  const info = useRpcQueryOn(connection, "host.info", null);
+  const down = machine !== LOCAL_MACHINE && linkDown(connection.status);
+  const failure =
+    connection.status?.state === "disconnected" ? connection.status.error?.message : undefined;
   return (
     <span
       data-testid="status-host"
       title={
-        info.data
-          ? T.hostDetail(info.data.hostId, info.data.version, `${info.data.os}/${info.data.arch}`)
-          : undefined
+        down
+          ? failure
+          : info.data
+            ? T.hostDetail(info.data.hostId, info.data.version, `${info.data.os}/${info.data.arch}`)
+            : undefined
       }
       className="flex items-center gap-1"
     >
       <Server size={12} aria-hidden />
-      {info.data ? (
-        machine === LOCAL_MACHINE ? (
-          LOCAL_MACHINE
-        ) : (
-          <MachineNameText machine={machine} />
-        )
-      ) : info.isError ? (
+      {down || (!info.data && info.isError) ? (
         T.hostFailed
-      ) : (
+      ) : !info.data ? (
         T.connecting
+      ) : machine === LOCAL_MACHINE ? (
+        LOCAL_MACHINE
+      ) : (
+        <MachineNameText machine={machine} />
       )}
     </span>
   );
