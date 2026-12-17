@@ -191,6 +191,64 @@ describe("git · graph · diff tokens (M2-12)", () => {
     expect(short).toEqual([]);
   });
 
+  it("keep popup text at body-text contrast (4.5:1) on the popup, its code blocks and, for the main text, the selected row", () => {
+    const pairs = [
+      ["popup.foreground", "popup.background"],
+      ["popup.foreground", "popup.codeBackground"],
+      ["popup.foreground", "popup.selectionBackground"],
+      ["popup.mutedForeground", "popup.background"],
+      ["popup.mutedForeground", "popup.codeBackground"],
+    ] as const;
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const [text, background] of pairs) {
+        const ratio = contrast(values[text], values[background]);
+        if (ratio < 4.5)
+          short.push(`${appearance} ${text} on ${background}: ${ratio.toFixed(2)} < 4.50`);
+      }
+    }
+    expect(short).toEqual([]);
+  });
+
+  it("keep diagnostic underlines and markers at graphics contrast (3:1) on the editor, tool windows, status bar, popups and their rows", () => {
+    const backgrounds = [
+      "editor.background",
+      "ui.panelBackground",
+      "ui.statusBarBackground",
+      "ui.hoverBackground",
+      "ui.activeBackground",
+      "popup.background",
+    ] as const;
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const background of backgrounds)
+        for (const token of DIAGNOSTIC_TOKENS) {
+          const ratio = contrast(values[token], values[background]);
+          if (ratio < 3)
+            short.push(`${appearance} ${token} on ${background}: ${ratio.toFixed(2)} < 3.00`);
+        }
+    }
+    expect(short).toEqual([]);
+  });
+
+  it("cycle graph lanes through graph.lane.1..GRAPH_LANES", () => {
+    expect(GRAPH_TOKENS.filter((t) => /^graph\.lane\.\d+$/.test(t))).toHaveLength(GRAPH_LANES);
+    expect(graphLaneToken(0)).toBe("graph.lane.1");
+    expect(graphLaneToken(GRAPH_LANES - 1)).toBe(`graph.lane.${GRAPH_LANES}`);
+    expect(graphLaneToken(GRAPH_LANES)).toBe("graph.lane.1");
+    expect(graphLaneToken(63)).toBe(`graph.lane.${(63 % GRAPH_LANES) + 1}`);
+  });
+
+  it("turn into CSS variables the screens read", () => {
+    expect(tokenCssVar("git.conflicted")).toBe("--pw-git-conflicted");
+    expect(tokenCssVar("graph.lane.8")).toBe("--pw-graph-lane-8");
+    expect(tokenCssVar("diff.char.added")).toBe("--pw-diff-char-added");
+  });
+});
+
+describe("button and search match tokens (V1-43 · V1-44)", () => {
   it("keep the danger button text (ui.danger) at body-text contrast (4.5:1) on dialogs, panels, hovered and selected rows and the editor", () => {
     // ui/button.tsx 의 `danger`: 패널색 단추의 글자 · 테두리이고, 마우스를 올리면 ui.hoverBackground 로 칠한다.
     const backgrounds = [
@@ -248,62 +306,6 @@ describe("git · graph · diff tokens (M2-12)", () => {
         );
     }
     expect(short).toEqual([]);
-  });
-
-  it("keep popup text at body-text contrast (4.5:1) on the popup, its code blocks and, for the main text, the selected row", () => {
-    const pairs = [
-      ["popup.foreground", "popup.background"],
-      ["popup.foreground", "popup.codeBackground"],
-      ["popup.foreground", "popup.selectionBackground"],
-      ["popup.mutedForeground", "popup.background"],
-      ["popup.mutedForeground", "popup.codeBackground"],
-    ] as const;
-    const short: string[] = [];
-    for (const appearance of ["light", "dark"] as const) {
-      const values = defaultTheme.variants[appearance]!;
-      for (const [text, background] of pairs) {
-        const ratio = contrast(values[text], values[background]);
-        if (ratio < 4.5)
-          short.push(`${appearance} ${text} on ${background}: ${ratio.toFixed(2)} < 4.50`);
-      }
-    }
-    expect(short).toEqual([]);
-  });
-
-  it("keep diagnostic underlines and markers at graphics contrast (3:1) on the editor, tool windows, status bar, popups and their rows", () => {
-    const backgrounds = [
-      "editor.background",
-      "ui.panelBackground",
-      "ui.statusBarBackground",
-      "ui.hoverBackground",
-      "ui.activeBackground",
-      "popup.background",
-    ] as const;
-    const short: string[] = [];
-    for (const appearance of ["light", "dark"] as const) {
-      const values = defaultTheme.variants[appearance]!;
-      for (const background of backgrounds)
-        for (const token of DIAGNOSTIC_TOKENS) {
-          const ratio = contrast(values[token], values[background]);
-          if (ratio < 3)
-            short.push(`${appearance} ${token} on ${background}: ${ratio.toFixed(2)} < 3.00`);
-        }
-    }
-    expect(short).toEqual([]);
-  });
-
-  it("cycle graph lanes through graph.lane.1..GRAPH_LANES", () => {
-    expect(GRAPH_TOKENS.filter((t) => /^graph\.lane\.\d+$/.test(t))).toHaveLength(GRAPH_LANES);
-    expect(graphLaneToken(0)).toBe("graph.lane.1");
-    expect(graphLaneToken(GRAPH_LANES - 1)).toBe(`graph.lane.${GRAPH_LANES}`);
-    expect(graphLaneToken(GRAPH_LANES)).toBe("graph.lane.1");
-    expect(graphLaneToken(63)).toBe(`graph.lane.${(63 % GRAPH_LANES) + 1}`);
-  });
-
-  it("turn into CSS variables the screens read", () => {
-    expect(tokenCssVar("git.conflicted")).toBe("--pw-git-conflicted");
-    expect(tokenCssVar("graph.lane.8")).toBe("--pw-graph-lane-8");
-    expect(tokenCssVar("diff.char.added")).toBe("--pw-diff-char-added");
   });
 });
 
