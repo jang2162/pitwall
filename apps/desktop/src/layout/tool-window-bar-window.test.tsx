@@ -1,0 +1,376 @@
+// @vitest-environment happy-dom
+// 툴 윈도우 바(10-ui §2.4, V1-41)와 빈 에디터 영역(10-ui §2.8, V1-42)을 프로젝트 창(App kind="project")에서 본다: 왼쪽 바 아래 묶음의
+// 하단 툴 윈도우 단추가 그 창을 띄우는 것, 단추의 열림 표시가 dock 상태 · 레이아웃 프리셋 · 다시 연 창의 저장본을 따르는 것,
+// 탭이 없는 가운데에 시작 액션이 단축키와 함께 보이는 것. 가짜 Host 는 layout-preset-window.test.tsx 의 것과 같다.
+
+import type {
+  ConfigView,
+  FsRead,
+  FsStat,
+  HostInfo,
+  KeymapFile,
+  LangDetectResult,
+  Project,
+  ProjectTrust,
+} from "@pitwall/rpc-client";
+import type { DockviewApi } from "dockview-react";
+import { act, StrictMode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
+import { App } from "../App";
+import type { KeymapNative } from "../keymap/native";
+import { activeWorktreeStore } from "../open-with/active-worktree";
+import { createThemeStore } from "../theme/theme-store";
+import { ThemeStoreProvider } from "../theme/theme-switcher";
+import { parseTheme } from "../theme/tokens";
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+
+const host = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  /** 프로젝트 id → 저장된 프로젝트 상태(`$DATA/projects/<id>/state.json`). */
+  states: new Map<string, unknown>(),
+}));
+
+vi.mock("../tauri-transport", async () => {
+  const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
+  const { DEFAULT_KEYMAP_TOML } = await import("../keymap/default-keymap");
+  const { i18nState } = await import("../i18n/testing");
+  return {
+    connectHost: async () => {
+      const [client, server] = pair();
+      let next = 1;
+      const send = (m: object) => server.send(JSON.stringify({ jsonrpc: "2.0", ...m }));
+      server.onMessage((text) => {
+        const m = JSON.parse(text) as { id?: number; method: string; params: never };
+        const reply = (result: unknown) => send({ id: m.id, result });
+        const fail = (message: string) =>
+          send({ id: m.id, error: { code: -32005, message, data: null } });
+        const path = (m.params as { path?: string } | undefined)?.path ?? "";
+        switch (m.method) {
+          case "i18n.get":
+            return reply(i18nState("ko"));
+          case "config.get":
+            return reply({
+              snapshot: { files: [], notices: [] },
+              error: null,
+            } satisfies ConfigView);
+          case "keymap.get":
+            return reply({
+              id: "pitwall-default",
+              extension: "dev.pitwall.keymap-default",
+              kind: "base",
+              content: DEFAULT_KEYMAP_TOML,
+            } satisfies KeymapFile);
+          case "host.info":
+            return reply({
+              hostId: "local",
+              kind: "local",
+              version: "0",
+              os: "t",
+              arch: "t",
+            } satisfies HostInfo);
+          case "task.list":
+            return reply([]);
+          case "project.get":
+            return reply({
+              id: "p1",
+              name: "demo",
+              host: "local",
+              roots: ["/work/demo"],
+              favorite: false,
+              tags: [],
+              configMode: "repository",
+              slug: "demo",
+              createdAt: 1,
+              openedAt: null,
+            } satisfies Project);
+          case "project.trust":
+            return reply({
+              projectId: "p1",
+              ownerId: "p1",
+              state: "trusted",
+            } satisfies ProjectTrust);
+          case "project.storage":
+            return reply({ kind: "ok", path: "/data/state.db" });
+          case "project.state.get": {
+            const { projectId } = m.params as { projectId: string };
+            return reply({ state: host.states.get(projectId) ?? null, problem: null });
+          }
+          case "project.state.set": {
+            const { projectId, state } = m.params as { projectId: string; state: unknown };
+            host.states.set(projectId, structuredClone(state));
+            return reply(null);
+          }
+          case "project.claimTrustPrompt":
+            return reply(false);
+          case "fs.stat":
+            if (!host.files.has(path)) return fail(`not found: ${path}`);
+            return reply({
+              path,
+              kind: "file",
+              target: null,
+              size: host.files.get(path)!.length,
+              mtimeMs: 1,
+              readonly: false,
+              sizeClass: "editable",
+            } satisfies FsStat);
+          case "fs.read":
+            if (!host.files.has(path)) return fail(`not found: ${path}`);
+            return reply({
+              path,
+              size: host.files.get(path)!.length,
+              mtimeMs: 1,
+              offset: 0,
+              eof: true,
+              version: `1:${host.files.get(path)}`,
+              content: { kind: "text", text: host.files.get(path)! },
+              judgment: {
+                binary: false,
+                encoding: "UTF-8",
+                lossy: false,
+                bom: null,
+                lineEnding: "lf",
+                longLines: false,
+                sizeClass: "editable",
+                editable: true,
+                highlight: true,
+              },
+            } satisfies FsRead);
+          case "lang.detect": {
+            const { files } = m.params as { files: { path: string }[] };
+            return reply({
+              files: files.map(() => ({
+                language: null,
+                source: "extension",
+                vendored: false,
+                generated: false,
+                documentation: false,
+              })),
+            } satisfies LangDetectResult);
+          }
+          case "events.subscribe":
+            return reply({ subscriptionId: next++ });
+          case "events.unsubscribe":
+            return reply(null);
+          default:
+            return send({ id: m.id, error: { code: -32601, message: `no ${m.method}` } });
+        }
+      });
+      return { transport: client, close: async () => {} };
+    },
+  };
+});
+
+let closeGuard: (() => Promise<boolean>) | undefined;
+const native = {
+  syncMenu: async () => {},
+  onMenuAction: () => () => {},
+  openSettings: async () => {},
+  closeWindow: async () => {},
+  guardClose: (shouldClose: () => Promise<boolean>) => {
+    closeGuard = shouldClose;
+    return () => {
+      if (closeGuard === shouldClose) closeGuard = undefined;
+    };
+  },
+} satisfies KeymapNative;
+
+let root: Root | undefined;
+let dock: DockviewApi | undefined;
+
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+  );
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  window.history.replaceState(null, "", "/?window=project&project=p1");
+  host.files = new Map();
+  host.states = new Map();
+  activeWorktreeStore.setState({ top: undefined });
+  localStorage.clear();
+});
+
+afterEach(() => {
+  act(() => root?.unmount());
+  root = undefined;
+  dock = undefined;
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
+
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
+
+async function mount() {
+  const element = document.createElement("div");
+  element.style.width = "1280px";
+  element.style.height = "800px";
+  document.body.append(element);
+  const store = createThemeStore({
+    system: { current: () => "light", subscribe: () => () => {} },
+    storage: { read: () => undefined, write: () => {} },
+    theme: parseTheme(defaultTheme),
+    apply: () => {},
+  });
+  root = createRoot(element);
+  await act(async () =>
+    root!.render(
+      <StrictMode>
+        <ThemeStoreProvider store={store}>
+          <App kind="project" native={native} onDockApi={(api) => (dock = api)} />
+        </ThemeStoreProvider>
+      </StrictMode>,
+    ),
+  );
+  await settle();
+}
+
+/** 창을 닫았다 다시 연다(닫기 확인이 프로젝트 상태를 마저 쓴다 — 앱 종료와 같은 길). */
+async function restart() {
+  expect(await closeGuard!()).toBe(true);
+  act(() => root!.unmount());
+  root = undefined;
+  document.body.innerHTML = "";
+  await mount();
+}
+
+/** 한글 입력 상태의 ⌃⌥ 숫자(레이아웃 프리셋, layout-preset-window.test.tsx 와 같다). */
+async function pressPreset(digit: 1 | 2 | 3) {
+  const init = {
+    code: `Digit${digit}`,
+    key: "Process",
+    keyCode: 229,
+    ctrlKey: true,
+    altKey: true,
+    isComposing: false,
+  };
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
+    );
+    document.body.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, ...init }));
+  });
+  await settle();
+}
+
+const bar = (side: "left" | "right") =>
+  document.querySelector<HTMLElement>(
+    `nav[aria-label="${side === "left" ? "왼쪽 툴 윈도우" : "오른쪽 툴 윈도우"}"]`,
+  )!;
+const bottomGroup = () =>
+  bar("left").querySelector<HTMLElement>('[role="group"][aria-label="하단 툴 윈도우"]')!;
+const labels = (buttons: Iterable<Element>) =>
+  [...buttons].map((b) => b.getAttribute("aria-label"));
+const button = (id: string) =>
+  document.querySelector<HTMLButtonElement>(`[data-tool-window-button="${id}"]`)!;
+/** 열림 표시가 켜진 단추(툴 윈도우 id). */
+const pressed = () =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>(
+      '[data-tool-window-button][aria-pressed="true"]',
+    ),
+  ].map((b) => b.dataset.toolWindowButton);
+
+async function click(id: string) {
+  await act(async () => button(id).click());
+  await settle();
+}
+
+function bottomDock() {
+  const api = dock!;
+  const groupApi = api.getEdgeGroup("bottom")!;
+  return {
+    active: api.groups.find((g) => g.id === groupApi.id)!.activePanel?.id,
+    collapsed: groupApi.isCollapsed(),
+  };
+}
+
+it("puts the bottom tool windows under a separator at the end of the left bar, each opening its tool window", async () => {
+  await mount();
+  const top = [...bar("left").querySelectorAll(":scope > button")];
+  expect(labels(top)).toEqual(["프로젝트", "커밋", "DB 탐색기", "검색", "구조"]);
+  expect(labels(bottomGroup().querySelectorAll("button"))).toEqual([
+    "실행",
+    "디버그",
+    "문제",
+    "터미널",
+    "Git",
+    "쿼리 결과",
+    "검색 결과",
+  ]);
+  // 아래 묶음이 바 끝으로 밀리고 위에 구분선이 있다.
+  expect(bottomGroup().className).toContain("mt-auto");
+  expect(bottomGroup().className).toContain("border-t");
+  expect(pressed()).toEqual(["project", "run", "notifications"]);
+
+  // 같은 dock 의 뒤 탭.
+  await click("terminal");
+  expect(bottomDock()).toEqual({ active: "terminal", collapsed: false });
+  expect(pressed()).toEqual(["project", "terminal", "notifications"]);
+
+  // 접힌 dock 은 편다.
+  await act(async () => dock!.getEdgeGroup("bottom")!.collapse());
+  await settle();
+  expect(pressed()).toEqual(["project", "notifications"]);
+  await click("problems");
+  expect(bottomDock()).toEqual({ active: "problems", collapsed: false });
+  expect(pressed()).toEqual(["project", "problems", "notifications"]);
+
+  // 이미 보이는 것을 다시 눌러도 감추지 않는다(왼쪽 단추와 같다 — 감추기는 ⌘6 등 열기 액션).
+  await click("problems");
+  expect(bottomDock()).toEqual({ active: "problems", collapsed: false });
+
+  // 숨긴(닫은) 것은 숨길 때 있던 곳에 다시 연다.
+  await act(async () => dock!.getPanel("git")!.api.close());
+  await settle();
+  expect(dock!.getPanel("git")).toBeUndefined();
+  await click("git");
+  expect(bottomDock()).toEqual({ active: "git", collapsed: false });
+  expect(pressed()).toEqual(["project", "git", "notifications"]);
+
+  // 쿼리 결과 · 검색 결과는 제 아이콘이 있다(자리 아이콘인 폴더 트리가 아니다).
+  const icon = (id: string) => button(id).querySelector("svg")!.getAttribute("class");
+  expect(icon("queryResults")).not.toBe(icon("project"));
+  expect(icon("searchResults")).not.toBe(icon("project"));
+  expect(icon("queryResults")).not.toBe(icon("searchResults"));
+});
+
+it("marks the tool windows a preset shows, and the ones a reopened window restores", async () => {
+  await mount();
+  await pressPreset(2);
+  expect(pressed()).toEqual(["commit", "git"]);
+  await restart();
+  expect(pressed()).toEqual(["commit", "git"]);
+
+  await pressPreset(3);
+  expect(pressed()).toEqual(["database"]);
+
+  // 가운데로 옮긴 툴 윈도우도 그 그룹의 앞 탭이면 켜지고, 다시 연 창에서도 그렇다.
+  await act(async () => dock!.getPanel("terminal")!.api.moveTo({ group: dock!.addGroup() }));
+  await settle();
+  expect(pressed()).toEqual(["database", "terminal"]);
+  await restart();
+  expect(pressed()).toEqual(["database", "terminal"]);
+});
+
+it("lists the start actions with their shortcuts in an editor area with no tabs", async () => {
+  await mount();
+  const empty = document.querySelector<HTMLElement>('[data-testid="editor-empty"]')!;
+  const rows = [...empty.querySelectorAll("dt")].map((dt) => [
+    dt.textContent,
+    dt.nextElementSibling?.textContent,
+  ]);
+  expect(rows).toEqual([
+    ["모든 곳에서 찾기", "⇧⇧"],
+    ["파일로 이동", "⇧⌘O"],
+    ["최근 파일", "⌘E"],
+    ["액션 찾기", "⇧⌘A"],
+    ["프로젝트 툴 윈도우", "⌘1"],
+    ["터미널 툴 윈도우", "⌥F12"],
+  ]);
+});

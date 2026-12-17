@@ -32,6 +32,7 @@ action-tool-window-stretch-down = Move Tool Window Edge Down
 
 tool-window-bar-left = Left tool windows
 tool-window-bar-right = Right tool windows
+tool-window-bar-bottom = Bottom tool windows
 # $name: tool window name (tool-window-*)
 tool-window-placeholder = { $name } — tool window placeholder
 
@@ -434,8 +435,8 @@ action-task-demo-invalid = Run Demo Task (invalid arguments — to check error n
 
 notifications-empty = No notifications
 notifications-clear = Clear All
-# $count: error notifications not yet seen
-status-notifications =
+# $count: error notifications not yet seen — the name and badge of the notifications button on the right tool window bar (V1-41)
+tool-window-bar-notifications =
     { $count ->
         [0] Notifications
         [one] Notifications — { $count } unseen error

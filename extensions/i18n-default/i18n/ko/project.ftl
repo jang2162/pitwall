@@ -32,6 +32,7 @@ action-tool-window-stretch-down = 툴 윈도우 경계를 아래로
 
 tool-window-bar-left = 왼쪽 툴 윈도우
 tool-window-bar-right = 오른쪽 툴 윈도우
+tool-window-bar-bottom = 하단 툴 윈도우
 # $name: 툴 윈도우 이름(tool-window-*)
 tool-window-placeholder = { $name } — 툴 윈도우 자리
 
@@ -424,8 +425,8 @@ action-task-demo-invalid = 데모 작업 실행(잘못된 인자 — 오류 알�
 
 notifications-empty = 알림이 없다
 notifications-clear = 모두 지우기
-# $count: 아직 보지 않은 오류 알림 수
-status-notifications =
+# $count: 아직 보지 않은 오류 알림 수 — 오른쪽 툴 윈도우 바의 알림 단추 이름 · 배지(V1-41)
+tool-window-bar-notifications =
     { $count ->
         [0] 알림
        *[other] 알림 — 보지 않은 오류 { $count }개

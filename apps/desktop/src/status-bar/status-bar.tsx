@@ -81,7 +81,6 @@ export const STATUS_SLOTS = {
   appearance: { side: "right", order: 700 },
   /** 「외부 도구로 열기」 — 툴바가 생기면 옮긴다(10-ui §2.4 「타이틀바/툴바」 행). */
   openWith: { side: "right", order: 800 },
-  notifications: { side: "right", order: 900 },
   theme: { side: "right", order: 1000 },
 } as const satisfies Record<string, StatusBarSlot>;
 

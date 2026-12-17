@@ -43,6 +43,9 @@ export function projectStrings(t: Translate) {
     toolWindowBar: {
       left: t("tool-window-bar-left"),
       right: t("tool-window-bar-right"),
+      bottom: t("tool-window-bar-bottom"),
+      /** 오른쪽 바의 알림 단추 이름 — 보지 않은 오류 수를 함께 읽는다(배지만 읽히지 않게). */
+      notifications: (count: number) => t("tool-window-bar-notifications", { count }),
     },
     placeholder: (name: string) => t("tool-window-placeholder", { name }),
     /** 진단 · 문제 툴 윈도우 · 상태바의 진단 수(15-m4-plan M4-06, src/lsp/problems.tsx · diagnostics.ts). */
@@ -292,7 +295,6 @@ export function projectStrings(t: Translate) {
       connecting: t("status-host-connecting"),
       hostFailed: t("status-host-failed"),
       appearance: (appearance: "light" | "dark") => t("status-appearance", { appearance }),
-      notifications: (count: number) => t("status-notifications", { count }),
     },
     tasks: {
       /** 작업 제목. Host 는 `task-title-` 로 시작하는 Fluent id 를 보낸다 — 그 밖의 제목(데모 · 확장)은 그대로 보인다. */
