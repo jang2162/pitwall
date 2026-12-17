@@ -8,7 +8,10 @@
 // - `outline-none` 이 없는 요소 — 브라우저 기본 링이 뜨는 것으로 본다(잘리는지는 보지 않는다. 툴 윈도우 뿌리는 따로 본다)
 // - 줄 단위로 본다: 한 줄에 요소가 둘이면 다른 요소의 표시로 통과한다
 // - 글 칸이 둘러싼 줄의 `has-[>input:focus]:` 로 통과할 때, 그 줄이 정말 이 칸의 부모인지는 보지 않는다(40줄 안에 있는지만)
-// - `FOCUS_FRAME_CHILD` 를 쓴 영역의 감싸개는 파일 안의 `FOCUS_FRAME` 수로만 견준다(그 영역의 부모인지는 헤드리스 검사가 본다)
+// - `FOCUS_FRAME_CHILD` 를 쓴 영역의 감싸개는 파일 안의 `FOCUS_FRAME` 수로만 견준다(그 영역의 부모인지는 헤드리스 검사와, LSP 위치
+//   목록은 lsp/navigation-window.test.tsx 가 본다)
+// - 포커스 때 지우는 클래스로 빼는 것은 `outline-none|hidden|0|transparent` · `ring-0` · `border-transparent` · `shadow-none` 뿐이다 —
+//   다른 「지우는」 꼴(`focus:opacity-0`, 임의 값 등)은 표시로 친다
 // - 클래스가 런타임에 조립되면(상수를 거쳐 다른 파일로) 그 상수의 이름(`FOCUS_RING_INSET` 등)만 알아본다
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -45,8 +48,10 @@ function isFocusIndicator(cls: string): boolean {
   if (!variants.some((v) => /^(focus(-visible|-within)?|has-\[.*:focus(-visible)?\])$/.test(v))) {
     return false;
   }
-  // 링을 끄는 것은 표시가 아니다.
-  return !/^-?outline-(none|hidden|0)$/.test(utility);
+  // 포커스 때 지우거나 투명하게 하는 것은 표시가 아니다(링 · 테두리 · 그림자 · 외곽선).
+  return !/^-?(outline-(none|hidden|0|transparent)|ring-0|border-transparent|shadow-none)$/.test(
+    utility,
+  );
 }
 
 const classesOf = (line: string): string[] => line.split(/[\s"'`{}$]+/).filter(Boolean);
@@ -59,6 +64,11 @@ describe("isFocusIndicator", () => {
     expect(isFocusIndicator("has-[>:focus-visible]:after:block")).toBe(true);
     expect(isFocusIndicator("focus:outline-none")).toBe(false);
     expect(isFocusIndicator("focus-visible:outline-hidden")).toBe(false);
+    expect(isFocusIndicator("focus:ring-0")).toBe(false);
+    expect(isFocusIndicator("focus:border-transparent")).toBe(false);
+    expect(isFocusIndicator("focus-visible:shadow-none")).toBe(false);
+    expect(isFocusIndicator("focus:outline-transparent")).toBe(false);
+    expect(isFocusIndicator("focus-visible:ring-2")).toBe(true);
     expect(isFocusIndicator("hover:bg-ui-hover")).toBe(false);
     expect(isFocusIndicator("outline-none")).toBe(false);
   });

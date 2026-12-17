@@ -39,6 +39,7 @@ import { fakeLspServer } from "./lsp-testing";
 import { PREVIEW_READ_BYTES } from "./navigation";
 import { currentPopup } from "./popup";
 import { tooltipHostOf } from "../editor/tooltip-layer";
+import { FOCUS_FRAME } from "../ui/focus-ring";
 import { expectOnTooltipLayer, withTooltips } from "../test-support/editor-tooltips";
 
 declare global {
@@ -526,6 +527,8 @@ it("goes to the one declaration, back with ⌘[, and lists several in a popup (�
   expect(popupDom()!.textContent).toContain("pub fn other() {}");
   const list = popupDom()!.querySelector<HTMLElement>("[role=listbox]")!;
   expect(document.activeElement).toBe(list);
+  // 목록은 스크롤하므로 포커스 링은 바로 위 감싸개가 그린다(ui/focus-ring.ts, V1-45).
+  expect(list.parentElement!.className).toBe(FOCUS_FRAME);
   // 목록이 받은 키는 창(키맵)까지 가지 않는다.
   const reached = vi.fn();
   window.addEventListener("keydown", reached);
