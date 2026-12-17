@@ -328,8 +328,8 @@ it("drags the window from the toolbar's empty space but not from its buttons", a
 });
 
 it("keeps the status bar to the 10-ui §2.4 list: no theme, appearance or open-with, the connection as `local`", async () => {
-  // 10-ui §2.4 「상태바」 행의 항목 목록과 같은 자리 표. 알림(`notifications`)은 오른쪽 바 배지로 옮기는 V1-41 이 따로 다룬다.
-  expect(Object.keys(STATUS_SLOTS).filter((id) => id !== "notifications")).toEqual([
+  // 10-ui §2.4 「상태바」 행의 항목 목록과 같은 자리 표. 알림은 오른쪽 바 배지다(V1-41).
+  expect(Object.keys(STATUS_SLOTS)).toEqual([
     "branch",
     "fileWindow",
     "host",
