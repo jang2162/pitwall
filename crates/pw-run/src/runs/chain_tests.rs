@@ -366,6 +366,61 @@ async fn closing_the_window_while_a_step_is_starting_stops_the_chain() {
     assert_eq!(reason(result), "chainStopped");
 }
 
+/// 리뷰 K: 뜨는 도중의 단계를 **그 실행의 id 로** `run.stop` 하면(창 닫기가 아니다 — 사슬은 아직 아무도 멈추지 않았다) 그 띄우기는
+/// `stoppedWhileStarting` 으로 돌아오고, 사슬은 스스로를 멈춘다: 병렬로 이미 도는 갈래(`worker`)도 멈추고 끝은 「멈춤」 이다.
+#[tokio::test]
+async fn stopping_a_starting_step_by_id_stops_the_whole_chain() {
+    let f = fixture();
+    let project = project("stop-by-id");
+    let mut events = chain_events(&f, &project);
+    let (runs, project_id) = (f.runs.clone(), project.clone());
+    let worker = ChainStepRun {
+        key: "worker".into(),
+        launch: Box::new(move |_recheck, _ctl| {
+            Box::pin(async move {
+                runs.start_kind(new_run(&project_id, "worker"), |output| {
+                    Ok(Arc::new(ExitsOnStop(output)) as Arc<dyn RunKind>)
+                })
+            })
+        }),
+    };
+    let (runs, project_id) = (f.runs.clone(), project.clone());
+    let server = ChainStepRun {
+        key: "server".into(),
+        launch: Box::new(move |_recheck, _ctl| {
+            Box::pin(async move {
+                runs.start_kind(new_run(&project_id, "server"), |output| {
+                    // 종류가 서기 전 — 표에 든 이 실행을 id 로 멈춘다(`run.list` 로 본 쪽의 `run.stop`).
+                    runs.stop(&project_id, &output.run.id)?;
+                    if output.stop_requested() {
+                        return Err(stopped_while_starting());
+                    }
+                    Ok(Arc::new(ExitsOnStop(output)) as Arc<dyn RunKind>)
+                })
+            })
+        }),
+    };
+    let (exec, _first) = ChainExec::new(
+        &f.runs,
+        &project,
+        "both",
+        LaunchedBy::Window { window: None },
+        vec![worker, server],
+        None,
+    );
+    let result = ended(exec.run(Node::Parallel(vec![Node::Step(0), Node::Step(1)]))).await;
+    let end = last_chain_event(&mut events);
+    assert_eq!(end.state, RunChainState::Stopped, "{end:?}");
+    assert_eq!(reason(result), "chainStopped");
+    let left: Vec<_> = f
+        .runs
+        .list(&project)
+        .into_iter()
+        .filter(|r| r.state != RunState::Exited)
+        .collect();
+    assert!(left.is_empty(), "the worker branch kept running: {left:?}");
+}
+
 /// 창이 닫힌 그때 단계가 스스로 띄우지 못했으면(중지와 상관없는 띄우기 오류 — 여기서는 작업 폴더가 바뀜) 사슬은 「실패」 다 —
 /// 띄우기 오류 가운데 「멈춤」 으로 읽는 것은 `stoppedWhileStarting` 뿐이다.
 #[tokio::test]
