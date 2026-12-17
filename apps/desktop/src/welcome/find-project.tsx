@@ -58,7 +58,7 @@ export function FindProjectPopup({
           <span className="min-w-0 flex-1 truncate" title={candidate.path}>
             {candidate.path}
           </span>
-          <span className="flex-none text-[11px] text-ui-muted-foreground">
+          <span className="flex-none text-ui-sm text-ui-muted-foreground">
             {candidateReasons(candidate, S)}
             {i === 0 && ` (${T.recommended})`}
           </span>

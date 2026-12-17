@@ -87,7 +87,7 @@ export function RemoteDevices({
     <section
       aria-label={T.title}
       data-testid="remote-devices"
-      className="flex flex-col gap-1 border-t border-ui-border pt-1 text-[12px]"
+      className="flex flex-col gap-1 border-t border-ui-border pt-1 text-ui-sm"
     >
       {devices.isError && <div role="alert">{T.unreadable}</div>}
       {devices.data?.listen?.wide && (
@@ -110,7 +110,7 @@ export function RemoteDevices({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold">{device.name || T.unnamed}</span>
                 {device.you && <span className="text-ui-accent">{T.you}</span>}
-                <span className="rounded-sm border border-ui-border px-1 text-[11px]">
+                <span className="rounded-sm border border-ui-border px-1 text-ui-xs">
                   {T.role[device.role]}
                 </span>
                 <span className="text-ui-muted-foreground">
@@ -124,7 +124,7 @@ export function RemoteDevices({
                   )}
                 </span>
                 <span
-                  className="truncate font-mono text-[11px] text-ui-muted-foreground"
+                  className="truncate font-mono text-ui-sm text-ui-muted-foreground"
                   title={device.key}
                 >
                   {device.device}

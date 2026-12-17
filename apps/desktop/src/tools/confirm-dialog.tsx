@@ -84,7 +84,7 @@ function ToolMachineLine({ machine }: { machine: string }) {
     <p
       data-testid="tool-confirm-machine"
       data-machine={machine}
-      className="text-[12px] font-semibold"
+      className="text-ui-sm font-semibold"
     >
       {T.machine(name(machine))}
     </p>
@@ -127,7 +127,7 @@ export function ToolConfirmDialog({
           }}
           className="sheet-top fixed left-1/2 flex max-h-[80vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 overflow-y-auto rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {kind === "install"
               ? T.title(request.name, request.version)
               : T.updateTitle(request.name, request.version)}
@@ -138,7 +138,7 @@ export function ToolConfirmDialog({
           <Dialog.Description className="text-ui-muted-foreground">
             {request.rejected ? T.changed : T.intro}
           </Dialog.Description>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[12px]">
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-ui-sm">
             {detail?.summary.description ? (
               <>
                 <dt className="text-ui-muted-foreground">{T.description}</dt>

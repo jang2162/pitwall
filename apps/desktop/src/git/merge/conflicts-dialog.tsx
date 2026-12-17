@@ -101,7 +101,7 @@ export function ConflictsDialog({
           data-testid="git-conflicts-dialog"
           className="sheet-top fixed left-1/2 flex max-h-[70vh] w-[640px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.conflicts.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{T.conflicts.title}</Dialog.Title>
           <Dialog.Description className="sr-only">{T.conflicts.title}</Dialog.Description>
           <div className="min-h-0 flex-1 overflow-auto">
             {listed.kind === "loading" && (
@@ -129,12 +129,12 @@ export function ConflictsDialog({
                       className="flex items-center gap-2 border-b border-ui-border py-1 last:border-b-0"
                     >
                       <span
-                        className="min-w-0 flex-1 truncate font-mono text-[12px]"
+                        className="min-w-0 flex-1 truncate font-mono text-ui-sm"
                         title={file.path}
                       >
                         {file.path}
                       </span>
-                      <span className="flex-none text-[12px] text-git-conflicted">
+                      <span className="flex-none text-ui-sm text-git-conflicted">
                         {T.conflicts.kind(file.kind)}
                       </span>
                       <Button

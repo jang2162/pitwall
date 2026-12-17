@@ -530,14 +530,14 @@ const theme = EditorView.baseTheme({
     width: "min(640px, 80vw)",
     border: "1px solid var(--pw-ui-border)",
     background: "var(--pw-ui-panelBackground)",
-    fontSize: "12px",
+    fontSize: "var(--text-ui-sm)",
   },
   ".pw-git-popup-bar": { display: "flex", gap: "4px", alignItems: "center", padding: "2px 4px" },
   ".pw-git-popup-position": { marginRight: "auto", color: "var(--pw-ui-mutedForeground)" },
   ".pw-git-popup-diff": { maxHeight: "240px", overflow: "auto" },
   ".pw-git-popup-status:empty": { display: "none" },
   ".pw-git-popup-status": { padding: "2px 4px", color: "var(--pw-ui-mutedForeground)" },
-  ".pw-git-off": { display: "flex", gap: "8px", padding: "1px 8px", fontSize: "12px" },
+  ".pw-git-off": { display: "flex", gap: "8px", padding: "1px 8px", fontSize: "var(--text-ui-sm)" },
 });
 
 /** 거터 기능의 확장. */

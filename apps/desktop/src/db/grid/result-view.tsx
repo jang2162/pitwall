@@ -105,7 +105,7 @@ export function StatusLine({ buffer, T }: { buffer: ResultBuffer; T: DbGridStrin
   if (s.kind !== "streaming") parts.push(T.status.elapsed(s.elapsedMs));
   return (
     <div
-      className="flex h-6 shrink-0 items-center gap-3 border-t border-ui-border bg-ui-statusbar px-2 text-[11px] text-ui-statusbar-foreground"
+      className="flex h-6 shrink-0 items-center gap-3 border-t border-ui-border bg-ui-statusbar px-2 text-ui-sm text-ui-statusbar-foreground"
       data-testid="db-grid-status"
       data-state={s.kind}
     >
@@ -142,14 +142,14 @@ function FilterBar({ buffer, T }: { buffer: ResultBuffer; T: DbGridStrings }) {
         placeholder={T.filter.placeholder}
         aria-label={T.filter.placeholder}
         data-testid="db-grid-filter"
-        className="h-6 w-56 rounded border border-ui-border bg-ui-background px-2 text-[12px]"
+        className="h-6 w-56 rounded border border-ui-border bg-ui-background px-2 text-ui-sm"
       />
       <select
         value={column ?? ""}
         onChange={(e) => setColumn(e.target.value === "" ? undefined : Number(e.target.value))}
         aria-label={T.filter.column}
         data-testid="db-grid-filter-column"
-        className="h-6 rounded border border-ui-border bg-ui-background px-1 text-[12px]"
+        className="h-6 rounded border border-ui-border bg-ui-background px-1 text-ui-sm"
       >
         <option value="">{T.filter.allColumns}</option>
         {columns.map((c, i) => (
@@ -197,7 +197,7 @@ function CopyAsMenu({
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onClose();
       }}
-      className="absolute top-7 right-2 z-20 min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-[12px] shadow-lg"
+      className="absolute top-7 right-2 z-20 min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm shadow-lg"
     >
       {formats.map((f, i) => (
         <button
@@ -332,7 +332,7 @@ function ResultBody({
         {toolbar}
         <button
           type="button"
-          className="h-6 rounded px-2 text-[12px] hover:bg-ui-hover"
+          className="h-6 rounded px-2 text-ui-sm hover:bg-ui-hover"
           aria-haspopup="menu"
           aria-expanded={copyAs}
           data-testid="db-grid-copy-as-button"
@@ -342,7 +342,7 @@ function ResultBody({
         </button>
         <button
           type="button"
-          className="h-6 rounded px-2 text-[12px] hover:bg-ui-hover"
+          className="h-6 rounded px-2 text-ui-sm hover:bg-ui-hover"
           aria-pressed={detail}
           data-testid="db-grid-detail-toggle"
           onClick={() => setDetail(!detail)}
@@ -393,7 +393,7 @@ function ResultBody({
           <ContextMenu.Portal>
             <ContextMenu.Content
               data-testid="db-grid-menu"
-              className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-[12px] text-ui-foreground shadow-lg"
+              className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg"
             >
               <ContextMenu.Item className={MENU_ITEM} onSelect={() => void copy("tsv")}>
                 {T.copy.copy}

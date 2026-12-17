@@ -227,7 +227,7 @@ function InstanceRow({
           {view.label}
         </span>
       </div>
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-3 text-[12px]">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-3 text-ui-sm">
         <dt className="text-ui-muted-foreground">{P.root}</dt>
         <dd className="truncate" title={instance.root}>
           {instance.root}
@@ -241,7 +241,7 @@ function InstanceRow({
         </dd>
       </dl>
       {detail && (
-        <p data-testid="lsp-status-detail" className="text-[12px] whitespace-pre-wrap">
+        <p data-testid="lsp-status-detail" className="text-ui-sm whitespace-pre-wrap">
           {detail}
         </p>
       )}
@@ -348,7 +348,7 @@ function StatusPopup({ win, doc }: { win: LspStatusWindow; doc: StatusDoc & { ke
           }}
           className="fixed bottom-7 left-2 flex max-h-[70vh] w-[480px] max-w-[94vw] flex-col gap-1 overflow-y-auto rounded-md border border-ui-border bg-ui-panel px-3 py-2 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
           <ul>
             {status?.instances.map((instance) => (
               <InstanceRow
@@ -390,14 +390,12 @@ function LogDialog({ win }: { win: LspStatusWindow }) {
           aria-describedby={undefined}
           className="fixed top-1/2 left-1/2 flex h-[70vh] w-[760px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-md border border-ui-border bg-ui-panel px-3 py-2 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.logTitle(log.server)}</Dialog.Title>
-          {log.file && <p className="truncate text-[12px] text-ui-muted-foreground">{log.file}</p>}
-          {log.truncated && (
-            <p className="text-[12px] text-ui-muted-foreground">{T.logTruncated}</p>
-          )}
+          <Dialog.Title className="text-ui-lg font-semibold">{T.logTitle(log.server)}</Dialog.Title>
+          {log.file && <p className="truncate text-ui-sm text-ui-muted-foreground">{log.file}</p>}
+          {log.truncated && <p className="text-ui-sm text-ui-muted-foreground">{T.logTruncated}</p>}
           <pre
             data-testid="lsp-status-log-text"
-            className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-[12px] whitespace-pre-wrap"
+            className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre-wrap"
           >
             {log.text || T.logEmpty}
           </pre>

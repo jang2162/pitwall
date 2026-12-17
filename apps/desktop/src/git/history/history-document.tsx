@@ -137,7 +137,7 @@ function HistoryRow({
         height: ROW_HEIGHT,
         transform: `translateY(${start}px)`,
       }}
-      className={`flex cursor-default items-center gap-2 px-2 text-[12px] ${
+      className={`flex cursor-default items-center gap-2 px-2 text-ui-sm ${
         selected ? "bg-ui-active" : "hover:bg-ui-hover"
       }`}
     >
@@ -168,7 +168,7 @@ function CommitLine({ row, strings: T }: { row: FileHistoryRow; strings: GitHist
   return (
     <div
       data-git-history-commit={row.hash}
-      className="flex flex-none flex-wrap items-center gap-x-3 border-b border-ui-border px-3 py-1 text-[12px]"
+      className="flex flex-none flex-wrap items-center gap-x-3 border-b border-ui-border px-3 py-1 text-ui-sm"
     >
       <span className="font-semibold text-ui-foreground">{row.subject}</span>
       <span className="font-mono text-ui-muted-foreground select-text">{short(row.hash)}</span>
@@ -313,7 +313,7 @@ export function HistoryDocument({
   const current = rows[0]?.path;
   return (
     <div data-git-history={path} className="flex h-full min-h-0 flex-col bg-editor-background">
-      <div className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-[12px] text-ui-muted-foreground">
+      <div className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
         <span className="min-w-0 truncate font-mono" title={path}>
           {path}
         </span>
@@ -359,7 +359,7 @@ export function HistoryDocument({
         <ContextMenu.Portal>
           <ContextMenu.Content
             data-testid="git-history-menu"
-            className="min-w-[220px] rounded-md border border-ui-border bg-ui-panel py-1 text-[12px] text-ui-foreground shadow-lg"
+            className="min-w-[220px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg"
           >
             {menuRow && (
               <>

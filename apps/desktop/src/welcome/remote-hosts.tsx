@@ -185,7 +185,7 @@ function Relays({
     <section
       aria-label={T.old.title}
       data-testid="remote-relays"
-      className="flex flex-col gap-1 text-[12px]"
+      className="flex flex-col gap-1 text-ui-sm"
     >
       {data.old.map((old) => (
         <div key={old.file} data-old-relay={old.file} className="flex flex-wrap items-center gap-2">
@@ -307,7 +307,7 @@ function Stages({
 }) {
   const marks = stageMarks(status, path);
   return (
-    <ol aria-label={T.stages} className="flex gap-2 text-[11px]">
+    <ol aria-label={T.stages} className="flex gap-2 text-ui-sm">
       {STAGES.map((stage) => (
         <li
           key={stage}
@@ -352,7 +352,7 @@ function ConnectionLog({ name, T }: { name: string; T: WelcomeStrings["remote"] 
     <section
       aria-label={T.logTitle(name)}
       data-testid="remote-log"
-      className="max-h-[200px] overflow-y-auto border-t border-ui-border bg-ui-background px-2 py-1 font-mono text-[11px] whitespace-pre-wrap"
+      className="max-h-[200px] overflow-y-auto border-t border-ui-border bg-ui-background px-2 py-1 font-mono text-ui-sm whitespace-pre-wrap"
     >
       {lines.length === 0
         ? T.logEmpty
@@ -436,7 +436,7 @@ function HostRow({
         <span className="min-w-0 flex-1 truncate text-ui-muted-foreground" title={target}>
           {target}
         </span>
-        <span className="flex-none rounded-sm border border-ui-border px-1 text-[11px]">
+        <span className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs">
           {T.source[host.source]}
         </span>
       </div>
@@ -448,7 +448,7 @@ function HostRow({
           <span
             data-testid="remote-via"
             data-via={via}
-            className="flex-none rounded-sm border border-ui-border px-1 text-[11px]"
+            className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs"
           >
             {T.via[via]}
           </span>
@@ -458,7 +458,7 @@ function HostRow({
           <span
             data-testid="remote-agents"
             title={T.agentsHint}
-            className="flex-none rounded-sm border border-ui-border px-1 text-[11px]"
+            className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs"
           >
             {T.agents(host.agentSessions ?? 0)}
           </span>
@@ -495,7 +495,7 @@ function HostRow({
           role="alertdialog"
           aria-label={T.disconnectAsk.title}
           data-testid="remote-disconnect-ask"
-          className="flex flex-wrap items-center gap-2 text-[12px]"
+          className="flex flex-wrap items-center gap-2 text-ui-sm"
         >
           <span className="text-ui-accent">
             {ask === "unknown"
@@ -517,7 +517,7 @@ function HostRow({
         </div>
       )}
       {held && live && holdsAfterDisconnect(status) && (
-        <span className="text-[11px] text-ui-muted-foreground">{T.disconnectHolds}</span>
+        <span className="text-ui-sm text-ui-muted-foreground">{T.disconnectHolds}</span>
       )}
       <Stages status={status} path={{ directTried, directStood }} T={T} />
       {held && status.state === "connected" && (
@@ -529,7 +529,7 @@ function HostRow({
         <RemoteDevices name={host.name} machine={status.machine} T={T.devices} onError={onError} />
       )}
       {host.lastLink && !using && (
-        <span className="text-[11px] text-ui-muted-foreground">
+        <span className="text-ui-sm text-ui-muted-foreground">
           {T.last[host.lastLink.state](when(host.lastLink.at))}
         </span>
       )}
@@ -619,7 +619,7 @@ export function RemoteHostsPanel({
   const hosts = list.data?.hosts ?? [];
   return (
     <section aria-label={T.label} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-none items-center gap-2 border-b border-ui-border px-3 py-1 text-[12px]">
+      <div className="flex flex-none items-center gap-2 border-b border-ui-border px-3 py-1 text-ui-sm">
         <p className="min-w-0 flex-1 text-ui-muted-foreground">{T.addHint}</p>
         <Button aria-expanded={pairing} onClick={() => setPairing((open) => !open)}>
           {T.direct.open}
@@ -678,7 +678,7 @@ export function RemoteHostsPanel({
       {error && (
         <div
           role="alert"
-          className="flex-none truncate border-t border-ui-accent px-3 py-0.5 text-[12px]"
+          className="flex-none truncate border-t border-ui-accent px-3 py-0.5 text-ui-sm"
         >
           {error}
         </div>

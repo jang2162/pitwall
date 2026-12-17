@@ -21,7 +21,7 @@ import { useHost, useRpcQuery } from "../rpc/host";
 import { Button } from "../ui/button";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
 
 type DbStrings = SettingsStrings["db"];
 
@@ -94,7 +94,7 @@ export function DbSection() {
       <span className={NOTE}>{T.intro}</span>
       {query.isPending && !view && <span className={NOTE}>{T.loading}</span>}
       {query.isError && !view && (
-        <span role="alert" className="text-[12px] text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent">
           {T.failed(query.error instanceof Error ? query.error.message : String(query.error))}
         </span>
       )}
@@ -185,12 +185,12 @@ function SettingRow({
             .join(" · ")}
         </span>
         {item.refused && (
-          <span data-refused="" className="text-[12px] text-ui-accent">
+          <span data-refused="" className="text-ui-sm text-ui-accent">
             {T.fileRefused(item.fileKey, refusalText(item.refused, T))}
           </span>
         )}
         {error && (
-          <span role="alert" className="text-[12px] text-ui-accent">
+          <span role="alert" className="text-ui-sm text-ui-accent">
             {error}
           </span>
         )}

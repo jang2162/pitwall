@@ -408,7 +408,7 @@ export function OutsideSourcePanel({ panelId, spec }: { panelId: string; spec: O
     >
       <div
         data-outside-source-bar=""
-        className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-[12px] text-ui-muted-foreground"
+        className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
       >
         <span className="flex-none">
           {spec.debug ? T.lsp.debugSourceBar(spec.server) : T.lsp.outsideBar(spec.server)}
@@ -437,7 +437,7 @@ export function OutsideSourcePanel({ panelId, spec }: { panelId: string; spec: O
       </div>
       <div className="min-h-0 flex-1">
         {text === undefined ? (
-          <p className="p-2 text-[12px]">{T.loading}</p>
+          <p className="p-2 text-ui-sm">{T.loading}</p>
         ) : (
           <div ref={host} data-outside-source-text="" className="h-full min-h-0" />
         )}

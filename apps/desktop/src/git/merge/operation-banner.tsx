@@ -62,7 +62,7 @@ export function OperationBanner({ placement }: { placement: "editor" | "commit" 
       data-testid="git-operation-banner"
       data-placement={placement}
       data-operation={operation.kind}
-      className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-ui-border bg-ui-toolbar px-3 py-1 text-[12px] text-ui-foreground"
+      className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-ui-border bg-ui-toolbar px-3 py-1 text-ui-sm text-ui-foreground"
     >
       <span className="font-semibold">{operationSummary(T, operation).join(" · ")}</span>
       <span

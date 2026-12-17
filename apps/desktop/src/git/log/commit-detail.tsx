@@ -121,7 +121,7 @@ function FileTree({
   onOpenFile?(rev: string, path: string): void;
 }) {
   return (
-    <ul role="tree" aria-label={strings.files(files.length)} className="text-[12px]">
+    <ul role="tree" aria-label={strings.files(files.length)} className="text-ui-sm">
       {fileRows(files).map((row) =>
         row.kind === "dir" ? (
           <li
@@ -150,7 +150,7 @@ function FileTree({
               {LETTER[row.file.status]}
             </span>
             {row.file.generated && (
-              <span className="shrink-0 text-[10px] text-ui-muted-foreground">
+              <span className="shrink-0 text-ui-sm text-ui-muted-foreground">
                 {strings.generated}
               </span>
             )}
@@ -177,10 +177,10 @@ export interface CommitDetailProps {
 export function CommitDetail(props: CommitDetailProps) {
   const { selected, strings } = props;
   if (selected.length === 0)
-    return <p className="p-2 text-[12px] text-ui-muted-foreground">{strings.none}</p>;
+    return <p className="p-2 text-ui-sm text-ui-muted-foreground">{strings.none}</p>;
   if (selected.length > 2)
     return (
-      <p className="p-2 text-[12px] text-ui-muted-foreground">{strings.many(selected.length)}</p>
+      <p className="p-2 text-ui-sm text-ui-muted-foreground">{strings.many(selected.length)}</p>
     );
   if (selected.length === 2) {
     // 로그 차례가 새것부터이므로 뒤가 옛 쪽이다.
@@ -204,10 +204,10 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
     source!.client.call("git.containedIn", { ...base!, rev }),
   );
   if (show?.kind === "error")
-    return <p className="p-2 text-[12px] text-ui-accent">{strings.failed(show.message)}</p>;
+    return <p className="p-2 text-ui-sm text-ui-accent">{strings.failed(show.message)}</p>;
   const commit = show?.kind === "done" ? show.value : undefined;
   return (
-    <div data-testid="git-log-detail" className="flex flex-col gap-2 p-2 text-[12px]">
+    <div data-testid="git-log-detail" className="flex flex-col gap-2 p-2 text-ui-sm">
       <section>
         {diff?.kind === "done" ? (
           <>
@@ -296,7 +296,7 @@ function CompareDetail(props: CommitDetailProps & { a: string; b: string }) {
       .then((d) => d.files),
   );
   return (
-    <div data-testid="git-log-compare" className="flex flex-col gap-2 p-2 text-[12px]">
+    <div data-testid="git-log-compare" className="flex flex-col gap-2 p-2 text-ui-sm">
       <h3 className="font-semibold">{strings.compare(short(a), short(b))}</h3>
       {props.onCompare && (
         <Button className="self-start" onClick={() => props.onCompare?.(a, b)}>

@@ -49,7 +49,7 @@ describe("Button", () => {
         "border-ui-primary-background",
       ]),
     );
-    // ui.accent 위 흰 글자는 4.5:1 에 못 미친다(tokens.test.ts) — 글자가 깔리는 배경은 ui.primaryBackground 다.
+    // ui.accent 위 흰 글자는 4.5:1 에 못 미친다(tokens.test.ts) — 글자가 깔리는 단추 배경은 ui.primaryBackground 다.
     expect(b.className).not.toMatch(/(^|\s)(bg|border)-ui-accent(\s|$)/);
     expect(b.dataset.variant).toBe("primary");
   });
@@ -119,6 +119,16 @@ describe("Button", () => {
     expect(classes(render(<Button size="bar">x</Button>))).toEqual(
       expect.arrayContaining(["h-[22px]", "px-1.5"]),
     );
+    // 아이콘만 든 정사각 상자(V1-44): 크기가 상자를 정하고 옆 여백이 없다 — `mini`(px-1) 에 상자 크기를 덧대면 안쪽 폭이 준다.
+    for (const [size, box] of [
+      ["icon-sm", "size-[18px]"],
+      ["icon", "size-5"],
+      ["icon-lg", "size-[22px]"],
+    ] as const) {
+      const icon = classes(render(<Button size={size}>x</Button>));
+      expect(icon).toEqual(expect.arrayContaining([box, "items-center", "justify-center"]));
+      expect(icon.filter((c) => /^p[xytrbl]?-/.test(c))).toEqual([]);
+    }
     const b = render(
       <Button size="xs" className="ml-auto">
         x
@@ -200,11 +210,12 @@ describe("webview sources", () => {
   it("give <Button> only layout classes, never ones that fight its variant or size", () => {
     // 같은 속성의 두 클래스는 CSS 의 차례로 갈려 어느 쪽이 이길지 정해지지 않는다(ui/button.tsx 머리 주석).
     // 보는 것: 정적 문자열 `className="…"` 의 여백 · 모서리 · 테두리 · 배경 · 글자색 · disabled · hover · 포커스 클래스.
+    // 정사각 상자 크기(`size-*`)도 본다 — 상자는 `icon-sm` · `icon` · `icon-lg` 크기로 준다(V1-44).
     // 보지 않는 것: 식으로 준 className(`className={cond ? "px-3" : undefined}` · 템플릿 문자열), 표시(`flex` · `inline-flex`) ·
-    // 크기(`h-` · `w-` · `size-`) 의 다툼. 지금 아는 곳은 db/console/console-document.tsx 의 `size="bar"`(flex) +
+    // 높이 · 너비(`h-` · `w-`) 의 다툼. 지금 아는 곳은 db/console/console-document.tsx 의 `size="bar"`(flex) +
     // `inline-flex` 하나이고, main 의 상수에서부터 함께 있던 것이다.
     const fights =
-      /(?:^|\s)(?:p[xytrbl]?-\S+|rounded\S*|border(?:-ui-\S+)?|bg-\S+|text-ui-(?:foreground|accent\S*|danger)|disabled:opacity-\S+|(?:enabled:)?hover:bg-\S+|focus-visible:\S+)(?=\s|$)/;
+      /(?:^|\s)(?:p[xytrbl]?-\S+|size-\S+|rounded\S*|border(?:-ui-\S+)?|bg-\S+|text-ui-(?:foreground|accent\S*|danger)|disabled:opacity-\S+|(?:enabled:)?hover:bg-\S+|focus-visible:\S+)(?=\s|$)/;
     const found = files.flatMap(({ path, text }) =>
       [...text.matchAll(/<Button\b[^>]*?\sclassName="([^"]*)"/g)]
         .filter((m) => fights.test(m[1]!))

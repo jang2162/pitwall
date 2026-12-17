@@ -156,7 +156,7 @@ function RecentLocations({
         data-testid="recent-locations"
         className="w-[560px] max-w-[90vw] rounded-md outline-none border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
       >
-        <div className="px-3 pb-1 text-[11px] text-ui-muted-foreground">{T.recentLocations}</div>
+        <div className="px-3 pb-1 text-ui-sm text-ui-muted-foreground">{T.recentLocations}</div>
         {entries.length === 0 && (
           <div className="px-3 py-1 text-ui-muted-foreground">{T.empty}</div>
         )}
@@ -178,14 +178,12 @@ function RecentLocations({
             >
               <div className="flex items-center gap-2">
                 <span className="flex-none">{`${baseName(loc.path)}:${loc.line}`}</span>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-ui-muted-foreground">
+                <span className="min-w-0 flex-1 truncate text-ui-sm text-ui-muted-foreground">
                   {parentOf(loc.path)}
                 </span>
               </div>
               {text !== undefined && (
-                <div className="truncate font-mono text-[11px] text-ui-muted-foreground">
-                  {text}
-                </div>
+                <div className="truncate font-mono text-ui-sm text-ui-muted-foreground">{text}</div>
               )}
             </div>
           );

@@ -28,7 +28,7 @@ import { useToolConfirm } from "./confirm-dialog";
 import { changeTool, formatBytes, TOOLS_ERROR, type ToolsCall } from "./install";
 import { type ToolsStrings, useToolsStrings } from "./strings";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
 /** registry 의 분류(Mason `categories`). */
 const CATEGORIES = ["LSP", "Formatter", "Linter", "DAP"];
 
@@ -62,8 +62,8 @@ function LogDialog({ name, log, onClose }: { name: string; log: ToolLog; onClose
           aria-describedby={undefined}
           className="fixed top-1/2 left-1/2 flex h-[70vh] w-[760px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-md border border-ui-border bg-ui-panel px-3 py-2 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{`${T.log} — ${name}`}</Dialog.Title>
-          <pre className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-[12px] whitespace-pre-wrap">
+          <Dialog.Title className="text-ui-lg font-semibold">{`${T.log} — ${name}`}</Dialog.Title>
+          <pre className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre-wrap">
             {log.text || T.logEmpty}
           </pre>
           <div className="flex justify-end">
@@ -233,7 +233,7 @@ export function ToolsSection() {
       </h3>
       <p className={NOTE}>{T.intro}</p>
       {loadError && (
-        <span role="alert" className="text-[12px] text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent">
           {T.loadFailed(loadError)}
         </span>
       )}
@@ -245,7 +245,7 @@ export function ToolsSection() {
           <span className={NOTE}>{checkedText(data.registry, T, locale)}</span>
           {data.registry.fetching && <span className={NOTE}>{T.registryFetching}</span>}
           {data.registry.lastError && (
-            <span className="text-[12px] text-ui-accent">
+            <span className="text-ui-sm text-ui-accent">
               {T.registryError(data.registry.lastError)}
             </span>
           )}
@@ -260,7 +260,7 @@ export function ToolsSection() {
           </label>
         </div>
       )}
-      <div role="status" aria-live="polite" className="text-[12px]">
+      <div role="status" aria-live="polite" className="text-ui-sm">
         {busy && <span className={NOTE}>{T.busy(busy)}</span>}
         {result && (
           <span
@@ -278,7 +278,7 @@ export function ToolsSection() {
         <span className={NOTE}>{T.installedEmpty}</span>
       )}
       {data.list && data.list.items.length > 0 && (
-        <table data-testid="tools-installed" className="w-full text-left text-[12px]">
+        <table data-testid="tools-installed" className="w-full text-left text-ui-sm">
           <thead className="text-ui-muted-foreground">
             <tr>
               <th>{T.columns.name}</th>
@@ -358,7 +358,7 @@ export function ToolsSection() {
         </table>
       )}
       {data.list?.unreadable.map((b) => (
-        <span key={b.name} className="text-[12px] text-ui-accent">
+        <span key={b.name} className="text-ui-sm text-ui-accent">
           {b.name}: {T.problem(b.problem)}
         </span>
       ))}
@@ -414,7 +414,7 @@ export function ToolsSection() {
             key={p.name}
             data-testid="tools-result-row"
             data-name={p.name}
-            className="flex items-start gap-2 text-[12px]"
+            className="flex items-start gap-2 text-ui-sm"
           >
             <div className="min-w-0 flex-1">
               <div>

@@ -14,7 +14,7 @@ import { type SettingsStrings, useSettingsStrings } from "./strings";
 export const ORCA_LABEL = "Pitwall";
 export const ORCA_COMMAND = "pitwall";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
 
 /** 오류의 글. RPC 오류는 `data` 에 이유가 있다(`internal error (-32603)` 만으로는 무엇이 실패했는지 모른다). */
 function errorText(e: unknown): string {
@@ -61,7 +61,7 @@ function CopyValue({
         </span>
       )}
       {state.kind === "failed" && (
-        <span role="alert" className="text-[12px] text-ui-accent">
+        <span role="alert" className="text-ui-sm text-ui-accent">
           {T.copyFailed(state.error)}
         </span>
       )}
@@ -148,7 +148,7 @@ export function OrcaSection({ native }: { native: SettingsNative }) {
       <div role="status" aria-live="polite" className="mt-1 flex flex-col gap-1">
         {status.isPending && <span className={NOTE}>{T.checking}</span>}
         {status.isError && (
-          <span role="alert" className="text-[12px] text-ui-accent">
+          <span role="alert" className="text-ui-sm text-ui-accent">
             {T.checkFailed(errorText(status.error))}
           </span>
         )}

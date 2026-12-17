@@ -183,7 +183,7 @@ export function TerminalToolWindow(props: TerminalToolWindowProps) {
     <div
       data-tool-window={props.api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-[12px]"
+      className="flex h-full flex-col bg-ui-panel text-ui-sm"
     >
       {shown && <TerminalPanel {...props} />}
     </div>
@@ -479,11 +479,11 @@ function TerminalTabButton({
       )}
       {/* 다른 머신의 셸은 그 머신 이름을 글로 보인다(M7-11 의 머신 표지 — 색만으로 가르지 않는다). */}
       {tab.machine !== LOCAL_MACHINE && <MachineMark machine={tab.machine} />}
-      {ended && <span className="text-[10px] text-ui-muted-foreground">{T.exited}</span>}
+      {ended && <span className="text-ui-sm text-ui-muted-foreground">{T.exited}</span>}
       {!ended && disconnected && (
         <span
           data-testid="terminal-tab-disconnected"
-          className="text-[10px] text-ui-muted-foreground"
+          className="text-ui-sm text-ui-muted-foreground"
         >
           {T.disconnected}
         </span>
@@ -492,7 +492,7 @@ function TerminalTabButton({
         <span
           data-testid="terminal-tab-read-only"
           title={T.readOnlyHint(machineName(tab.machine))}
-          className="text-[10px] text-ui-muted-foreground"
+          className="text-ui-sm text-ui-muted-foreground"
         >
           {T.readOnly}
         </span>

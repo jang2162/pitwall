@@ -444,7 +444,7 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
       data-redis-document={panelId}
       data-keymap-context="redisDocument"
       data-connected={opened ? "" : undefined}
-      className="flex h-full min-h-0 flex-col border border-transparent text-[13px]"
+      className="flex h-full min-h-0 flex-col border border-transparent text-ui-base"
       style={connectionFrameStyle(mark)}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-ui-border px-2 py-1">

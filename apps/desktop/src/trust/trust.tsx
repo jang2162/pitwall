@@ -293,7 +293,7 @@ function TrustDialog({
           data-testid="trust-dialog"
           className="sheet-top fixed left-1/2 flex w-[520px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {name === undefined ? T.titleUnnamed : T.title(name)}
           </Dialog.Title>
           {/* 다른 머신의 체크아웃이면 그 머신 이름(18-m7-plan M7-12 ① · M7-11b). 이 머신이면 그리지 않는다. */}

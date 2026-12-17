@@ -347,7 +347,7 @@ export function LogList(props: LogListProps) {
       </div>
       {ghost && (
         <div
-          className="pointer-events-none absolute rounded-sm border border-ui-accent bg-ui-panel px-1 text-[12px]"
+          className="pointer-events-none absolute rounded-sm border border-ui-accent bg-ui-panel px-1 text-ui-sm"
           style={{ left: ghost.x, top: ghost.y }}
         >
           {ghost.text}

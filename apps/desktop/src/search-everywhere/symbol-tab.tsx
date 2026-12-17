@@ -168,7 +168,7 @@ const SymbolItem = memo(function SymbolItem({
       data-symbol-query={query}
     >
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="w-16 flex-none truncate text-[11px] text-ui-muted-foreground">
+        <span className="w-16 flex-none truncate text-ui-sm text-ui-muted-foreground">
           {T.symbols.kinds[row.kind]}
         </span>
         <span className="min-w-0 flex-none truncate" data-symbol-name="">
@@ -176,7 +176,7 @@ const SymbolItem = memo(function SymbolItem({
         </span>
         {row.container !== undefined && (
           <span
-            className="min-w-0 truncate text-[11px] text-ui-muted-foreground"
+            className="min-w-0 truncate text-ui-sm text-ui-muted-foreground"
             data-symbol-container=""
           >
             {row.container}
@@ -184,13 +184,13 @@ const SymbolItem = memo(function SymbolItem({
         )}
       </span>
       <span
-        className="max-w-[45%] flex-none truncate text-[11px] text-ui-muted-foreground"
+        className="max-w-[45%] flex-none truncate text-ui-sm text-ui-muted-foreground"
         title={`${row.path}:${row.line}`}
       >
         {name} · {T.symbols.at(row.line)}
       </span>
       {row.token !== undefined && (
-        <span className="flex-none text-[11px] text-ui-muted-foreground">{T.symbols.outside}</span>
+        <span className="flex-none text-ui-sm text-ui-muted-foreground">{T.symbols.outside}</span>
       )}
     </Command.Item>
   );
@@ -200,7 +200,7 @@ function Note({ children, alert }: { children: ReactNode; alert?: boolean }) {
   return (
     <div
       role={alert ? "alert" : "status"}
-      className="truncate px-3 py-1 text-[11px] text-ui-muted-foreground"
+      className="truncate px-3 py-1 text-ui-sm text-ui-muted-foreground"
     >
       {children}
     </div>

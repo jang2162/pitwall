@@ -290,7 +290,7 @@ function EmptyEditorArea() {
       className="flex h-full flex-col items-center justify-center gap-3 bg-editor-background text-ui-muted-foreground"
     >
       <p>{T.empty}</p>
-      <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-[12px]">
+      <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-ui-sm">
         {EMPTY_AREA_ACTIONS.map((id) => {
           const action = registry.get(id);
           const key = shortcuts(id)[0]?.text;
@@ -379,7 +379,7 @@ function ToolWindowButton({
         <span
           data-badge
           aria-hidden
-          className="absolute -top-1 -right-1 min-w-3 rounded-full bg-[var(--pw-diagnostic-error)] px-0.5 text-center text-[9px] leading-3 text-ui-background"
+          className="absolute -top-1 -right-1 min-w-3 rounded-full bg-[var(--pw-diagnostic-error)] px-0.5 text-center text-ui-xs leading-3 text-ui-background"
         >
           {badge > 99 ? "99+" : badge}
         </span>
@@ -613,7 +613,7 @@ function ProjectOpenWith({ projectId }: { projectId: string }) {
       {error && (
         <div
           role="alert"
-          className="flex flex-none items-center gap-2 border-t border-ui-accent px-2 py-0.5 text-[12px]"
+          className="flex flex-none items-center gap-2 border-t border-ui-accent px-2 py-0.5 text-ui-sm"
         >
           <span className="min-w-0 flex-1 truncate" title={error}>
             {error}

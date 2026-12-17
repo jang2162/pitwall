@@ -8,7 +8,7 @@ import { type GitDialogStrings, useGitDialogStrings } from "../git/dialogs/strin
 import { useRpcQuery } from "../rpc/host";
 import { Button } from "../ui/button";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
 
 function errorText(e: unknown): string {
   if (typeof e === "object" && e !== null && "message" in e) return String(e.message);
@@ -41,7 +41,7 @@ export function GitSection() {
       <div role="status" aria-live="polite" className="flex flex-col gap-1">
         {query.isPending && <span className={NOTE}>{T.checking}</span>}
         {query.isError && (
-          <span role="alert" className="text-[12px] text-ui-accent">
+          <span role="alert" className="text-ui-sm text-ui-accent">
             {T.failed(errorText(query.error))}
           </span>
         )}

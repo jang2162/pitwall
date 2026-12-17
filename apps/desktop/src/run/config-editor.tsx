@@ -32,7 +32,7 @@ import { useRunStrings } from "./strings";
 
 const INPUT =
   "min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-2 py-0.5 disabled:opacity-50";
-const HINT = "text-[11px] text-ui-muted-foreground";
+const HINT = "text-ui-sm text-ui-muted-foreground";
 
 /** 편집기를 여는 값. */
 export interface RunEditorOpen {
@@ -209,7 +209,7 @@ export function RunConfigEditor({
     key === "id" ? T.id : key === "name" ? T.name : key === "cwd" ? T.cwd : key;
   const required = (key: string) =>
     missing.includes(key) && (
-      <p role="alert" className="text-[12px] text-ui-accent" data-missing={key}>
+      <p role="alert" className="text-ui-sm text-ui-accent" data-missing={key}>
         {T.required(label(key))}
       </p>
     );
@@ -266,7 +266,7 @@ export function RunConfigEditor({
           aria-describedby={undefined}
           className="sheet-top fixed left-1/2 flex max-h-[85vh] w-[600px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 overflow-y-auto rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">
+          <Dialog.Title className="text-ui-lg font-semibold">
             {open.creating ? T.titleNew : T.titleEdit(open.form.name || open.form.id)}
           </Dialog.Title>
           <div role="tablist" className="flex gap-1 border-b border-ui-border">
@@ -399,7 +399,7 @@ export function RunConfigEditor({
               ) : (
                 <pre
                   aria-readonly
-                  className="max-h-[50vh] overflow-auto rounded-sm border border-ui-border bg-ui-background px-2 py-1 font-mono text-[12px] whitespace-pre select-text"
+                  className="max-h-[50vh] overflow-auto rounded-sm border border-ui-border bg-ui-background px-2 py-1 font-mono text-ui-sm whitespace-pre select-text"
                 >
                   {toml && "text" in toml ? toml.text : ""}
                 </pre>

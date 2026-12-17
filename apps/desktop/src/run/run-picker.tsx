@@ -293,7 +293,7 @@ export function RunChooser({
           className={SEARCH_ITEM_CLASS}
         >
           <TriangleAlert size={12} aria-hidden />
-          <span className="text-[11px] whitespace-normal">
+          <span className="text-ui-sm whitespace-normal">
             {otherMode === "repository"
               ? T.readsRepository(machineName(machine))
               : T.personalThere(machineName(machine))}
@@ -309,7 +309,7 @@ export function RunChooser({
           className={SEARCH_ITEM_CLASS}
         >
           <TriangleAlert size={12} aria-hidden />
-          <span className="text-[11px] whitespace-normal">
+          <span className="text-ui-sm whitespace-normal">
             {T.repositorySkipped(state.list!.repositorySkipped!)}
           </span>
         </Command.Item>
@@ -329,7 +329,7 @@ export function RunChooser({
               >
                 <Play size={12} aria-hidden />
                 <span className="truncate">{targetLabel(T, entry, profile)}</span>
-                <span className="ml-auto text-[11px] text-ui-muted-foreground">
+                <span className="ml-auto text-ui-sm text-ui-muted-foreground">
                   {entry.config.type}
                 </span>
               </Command.Item>
@@ -356,10 +356,10 @@ export function RunChooser({
               }}
             >
               <span className="truncate">{task.config.name}</span>
-              <span className="truncate text-[11px] text-ui-muted-foreground">
+              <span className="truncate text-ui-sm text-ui-muted-foreground">
                 {T.detectedFrom(task.detector, baseName(task.source))}
               </span>
-              <span className="ml-auto flex-none text-[11px] text-ui-muted-foreground">
+              <span className="ml-auto flex-none text-ui-sm text-ui-muted-foreground">
                 {T.saveDetected}
               </span>
             </Command.Item>
@@ -379,7 +379,7 @@ export function RunChooser({
             >
               <TriangleAlert size={12} aria-hidden />
               <span className="truncate">{u.name ?? u.id}</span>
-              <span className="truncate text-[11px]" data-run-unusable-reason>
+              <span className="truncate text-ui-sm" data-run-unusable-reason>
                 {T.unusable(u.reason)}
               </span>
             </Command.Item>
@@ -426,7 +426,7 @@ export function RunChooser({
             >
               {l.state === "stale" ? T.rereadTasks(l.detector) : T.readTasks(l.detector)}
               {state.readErrors[l.detector] && (
-                <span role="alert" className="truncate text-[11px] text-ui-accent">
+                <span role="alert" className="truncate text-ui-sm text-ui-accent">
                   {T.readFailed(l.detector, state.readErrors[l.detector]!)}
                 </span>
               )}

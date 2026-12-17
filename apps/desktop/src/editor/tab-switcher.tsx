@@ -108,7 +108,7 @@ export function useTabSwitcher(workspace: EditorWorkspace): {
         aria-label={T.switcher}
         className="w-[420px] max-w-[90vw] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
       >
-        <div className="px-3 pb-1 text-[11px] text-ui-muted-foreground">{T.switcher}</div>
+        <div className="px-3 pb-1 text-ui-sm text-ui-muted-foreground">{T.switcher}</div>
         {state.ids.map((id, i) => {
           const panel = api?.getPanel(id);
           if (!panel) return null;
@@ -126,7 +126,7 @@ export function useTabSwitcher(workspace: EditorWorkspace): {
               className={`flex h-[24px] items-center gap-2 px-3 ${i === state.index ? "bg-ui-active" : ""}`}
             >
               <span className={`flex-none ${preview ? "italic" : ""}`}>{name}</span>
-              <span className="min-w-0 flex-1 truncate text-[11px] text-ui-muted-foreground">
+              <span className="min-w-0 flex-1 truncate text-ui-sm text-ui-muted-foreground">
                 {detail}
               </span>
             </div>

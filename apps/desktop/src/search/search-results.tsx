@@ -81,7 +81,7 @@ export function SearchResultsToolWindow({ api }: IDockviewPanelProps) {
       ) : pinned?.kind === "usages" ? (
         <PinnedUsages key={pinned.seq} title={pinned.title} files={pinned.files} />
       ) : (
-        <p className="p-2 text-[12px] text-ui-muted-foreground">{T.resultsEmpty}</p>
+        <p className="p-2 text-ui-sm text-ui-muted-foreground">{T.resultsEmpty}</p>
       )}
     </div>
   );
@@ -231,7 +231,7 @@ function ResultTree<F extends TreeFile>({
 
   return (
     <>
-      <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-[12px]">
+      <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-ui-sm">
         <span className="flex-none font-medium">{label}</span>
         {status}
         {action}
@@ -244,7 +244,7 @@ function ResultTree<F extends TreeFile>({
         tabIndex={0}
         data-keymap-context="searchResults"
         onKeyDown={onKeyDown}
-        className="min-h-0 flex-1 overflow-auto text-[12px] outline-none"
+        className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
       >
         <div
           role="presentation"
@@ -289,13 +289,13 @@ function ResultTree<F extends TreeFile>({
                     >
                       {dirName(row.file.path)}
                     </span>
-                    <span className="ml-auto flex-none text-[11px] text-ui-muted-foreground">
+                    <span className="ml-auto flex-none text-ui-sm text-ui-muted-foreground">
                       {row.file.lines.length}
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="w-10 flex-none text-right text-[11px] text-ui-muted-foreground">
+                    <span className="w-10 flex-none text-right text-ui-sm text-ui-muted-foreground">
                       {row.line.line}
                     </span>
                     <MatchText line={row.line} />

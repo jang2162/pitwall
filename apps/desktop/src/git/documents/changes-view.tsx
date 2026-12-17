@@ -194,7 +194,7 @@ function FileTree({
               className={`flex cursor-default items-center gap-1.5 truncate pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"} ${file.generated ? "text-ui-muted-foreground" : ""}`}
             >
               <span className="w-3 flex-none" />
-              <span className={`flex-none font-mono text-[11px] ${mark.tone}`}>{mark.letter}</span>
+              <span className={`flex-none font-mono text-ui-xs ${mark.tone}`}>{mark.letter}</span>
               <span className="truncate">{row.name}</span>
             </div>
           );
@@ -361,7 +361,7 @@ function FileDiffPane({
   return (
     <div className="flex h-full min-h-0 flex-col" data-git-file-diff={file.path}>
       {facts.length > 0 && (
-        <div className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-[12px] text-ui-muted-foreground">
+        <div className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
           {facts.join(" · ")}
         </div>
       )}
@@ -384,7 +384,7 @@ function DiffToolbar({
   const T = useProjectStrings().git.documents.diff;
   const mode = diffPreferences((s) => s.mode);
   return (
-    <div className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-[12px]">
+    <div className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-ui-sm">
       <span className="min-w-0 flex-1 truncate" title={path}>
         {path}
       </span>
@@ -523,7 +523,7 @@ export function ChangesView({
       <div className="flex min-h-0 flex-1">
         {tree && (
           <div className="flex w-[280px] flex-none flex-col border-r border-ui-border">
-            <div className="flex-none border-b border-ui-border px-2 py-0.5 text-[12px] text-ui-muted-foreground">
+            <div className="flex-none border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
               {diff ? (diff.files.length > 0 ? T.files(diff.files.length) : T.noFiles) : T.loading}
             </div>
             <div className="min-h-0 flex-1">

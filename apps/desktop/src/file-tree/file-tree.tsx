@@ -178,7 +178,7 @@ function TreeRowView({
     ) : (
       <>
         {entry.name.slice(0, at)}
-        <mark className="bg-ui-primary-background text-ui-accent-foreground">
+        <mark className="bg-ui-match text-ui-accent-foreground">
           {entry.name.slice(at, at + query!.length)}
         </mark>
         {entry.name.slice(at + query!.length)}
@@ -237,11 +237,11 @@ function TreeRowView({
       </span>
       <Icon size={14} aria-hidden className="flex-none" />
       <span className={`min-w-0 truncate ${entry.ignored ? "italic" : ""}`}>{name}</span>
-      {entry.outside && <span className="truncate text-[11px]">{strings.outside}</span>}
+      {entry.outside && <span className="truncate text-ui-sm">{strings.outside}</span>}
       <GitStatusMark decoration={git} strings={gitStrings} className="ml-auto pl-1" />
-      {row.loading && <span className="truncate text-[11px]">{strings.loading}</span>}
+      {row.loading && <span className="truncate text-ui-sm">{strings.loading}</span>}
       {row.error && (
-        <span role="alert" className="truncate text-[11px] text-ui-accent">
+        <span role="alert" className="truncate text-ui-sm text-ui-accent">
           {strings.failed(row.error)}
         </span>
       )}
@@ -520,12 +520,12 @@ export function FileTree({
               onChange={(e) => updateQuery(e.target.value)}
               onKeyDown={onSearchKey}
               onBlur={() => closeSearch(false)}
-              className={`min-w-0 flex-1 bg-transparent text-[12px] outline-none ${
+              className={`min-w-0 flex-1 bg-transparent text-ui-sm outline-none ${
                 query && matches.length === 0 ? "text-ui-accent" : ""
               }`}
             />
             {query && matches.length === 0 && (
-              <span className="text-[11px] text-ui-muted-foreground">{strings.searchNone}</span>
+              <span className="text-ui-sm text-ui-muted-foreground">{strings.searchNone}</span>
             )}
           </div>
         )}
@@ -544,7 +544,7 @@ export function FileTree({
                 setMenuRow(rows[0]);
             }}
             data-dragging={drag ? (drag.copy ? "copy" : "move") : undefined}
-            className="min-h-0 flex-1 overflow-auto text-[13px] outline-none data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing"
+            className="min-h-0 flex-1 overflow-auto text-ui-base outline-none data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing"
           >
             {root === undefined ? (
               <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>

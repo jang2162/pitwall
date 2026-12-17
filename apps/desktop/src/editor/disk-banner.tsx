@@ -44,7 +44,7 @@ export function DiskBanner({
       role="alert"
       data-testid="disk-banner"
       data-disk={disk.kind}
-      className="flex flex-none flex-wrap items-center gap-2 border-b border-ui-accent bg-ui-panel px-2 py-1 text-[12px]"
+      className="flex flex-none flex-wrap items-center gap-2 border-b border-ui-accent bg-ui-panel px-2 py-1 text-ui-sm"
     >
       <span className="min-w-0 flex-1 truncate">
         {disk.kind === "changed"
@@ -125,7 +125,7 @@ export function CompareView({ mine, disk }: { mine: Text; disk: FsRead }) {
   }, [mine, diskText, tab]);
   return (
     <div data-testid="disk-compare" className="flex min-h-0 flex-1 flex-col">
-      <div className="grid flex-none grid-cols-2 border-b border-ui-border text-[12px] text-ui-muted-foreground">
+      <div className="grid flex-none grid-cols-2 border-b border-ui-border text-ui-sm text-ui-muted-foreground">
         <span className="px-2 py-0.5">{T.compareMine}</span>
         <span className="border-l border-ui-border px-2 py-0.5">{T.compareDisk}</span>
       </div>

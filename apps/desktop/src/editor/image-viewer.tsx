@@ -87,7 +87,7 @@ export function ImageViewer({ params, doc }: ViewerProps) {
   if (loaded.kind === "failed") return <EditorNotice text={T.image.failed(loaded.message)} />;
   return (
     <div className="flex h-full min-h-0 flex-col bg-editor-background" data-testid="image-viewer">
-      <div className="flex h-[26px] flex-none items-center gap-1 border-b border-ui-border bg-ui-panel px-2 text-[12px]">
+      <div className="flex h-[26px] flex-none items-center gap-1 border-b border-ui-border bg-ui-panel px-2 text-ui-sm">
         <div role="group" aria-label={T.image.zoom} className="flex gap-0.5">
           <ToolbarToggle
             name="fit"

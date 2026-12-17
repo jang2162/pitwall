@@ -171,7 +171,7 @@ export function FindPreview({
     >
       <div ref={host} className={`h-full ${inside ? "" : "invisible"}`} />
       {row && !inside && (
-        <p className="absolute inset-0 truncate p-2 text-[12px] text-ui-muted-foreground">
+        <p className="absolute inset-0 truncate p-2 text-ui-sm text-ui-muted-foreground">
           {failed !== undefined
             ? strings.previewFailed(failed)
             : ready

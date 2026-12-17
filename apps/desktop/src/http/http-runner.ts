@@ -519,7 +519,7 @@ const theme = EditorView.baseTheme({
     display: "flex",
     flexDirection: "column",
     minHeight: "0",
-    fontSize: "12px",
+    fontSize: "var(--text-ui-sm)",
     backgroundColor: "var(--pw-ui-panelBackground)",
     color: "var(--pw-ui-foreground)",
   },

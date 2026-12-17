@@ -82,7 +82,7 @@ export function RawTextViewer({
     <div className="flex h-full min-h-0 flex-col" data-testid="raw-text-viewer">
       <div
         role="status"
-        className="flex-none border-b border-ui-border bg-ui-panel px-2 py-0.5 text-[12px] text-ui-muted-foreground"
+        className="flex-none border-b border-ui-border bg-ui-panel px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
       >
         {notice}
       </div>

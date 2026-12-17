@@ -43,7 +43,7 @@ function NameDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="file-name-dialog" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">{question.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{question.title}</Dialog.Title>
           {question.hint ? (
             <Dialog.Description className="text-ui-muted-foreground">
               {question.hint}
@@ -74,7 +74,7 @@ function NameDialog({
             className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
           />
           {touched && problem && (
-            <p role="alert" className="text-[12px] text-ui-accent">
+            <p role="alert" className="text-ui-sm text-ui-accent">
               {problem}
             </p>
           )}
@@ -111,7 +111,7 @@ function ConfirmDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content data-testid="file-confirm-dialog" className={SHEET}>
-          <Dialog.Title className="text-sm font-semibold">{question.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{question.title}</Dialog.Title>
           <TargetMachineLine />
           <Dialog.Description className="whitespace-pre-line text-ui-muted-foreground">
             {question.body}

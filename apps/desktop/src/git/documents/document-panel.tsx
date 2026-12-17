@@ -72,9 +72,9 @@ function CommitHeader({ show }: { show: GitShow }) {
   return (
     <div
       data-git-commit-header={show.commit}
-      className="flex max-h-[40%] flex-none flex-col gap-1 overflow-auto border-b border-ui-border px-3 py-2 text-[12px]"
+      className="flex max-h-[40%] flex-none flex-col gap-1 overflow-auto border-b border-ui-border px-3 py-2 text-ui-sm"
     >
-      <div className="text-[13px] font-semibold text-ui-foreground">{subject}</div>
+      <div className="text-ui-base font-semibold text-ui-foreground">{subject}</div>
       {body && <pre className="font-sans whitespace-pre-wrap text-ui-foreground">{body}</pre>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ui-muted-foreground">
         <span className="font-mono select-text">{show.commit}</span>
@@ -238,7 +238,7 @@ function RevisionDocument({
     <div className="flex h-full min-h-0 flex-col bg-editor-background">
       <div
         data-git-revision-bar={rev}
-        className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-[12px] text-ui-muted-foreground"
+        className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
       >
         <span className="font-mono">{D.revisionBar(short(rev))}</span>
         <span className="min-w-0 truncate" title={path}>
@@ -273,7 +273,7 @@ export function GitDocumentPanel({
           to={{ kind: "commit", rev: spec.b }}
           worktree={params.worktree}
           header={
-            <div className="flex-none border-b border-ui-border px-3 py-1.5 font-mono text-[12px]">
+            <div className="flex-none border-b border-ui-border px-3 py-1.5 font-mono text-ui-sm">
               {T.compareHeading(short(spec.a), short(spec.b))}
             </div>
           }

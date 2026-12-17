@@ -151,7 +151,7 @@ export function StatusBar({ label }: { label: string }) {
   return (
     <footer
       aria-label={label}
-      className="flex h-[22px] flex-none items-center gap-3 border-t border-ui-border bg-ui-statusbar px-2 text-[12px] text-ui-statusbar-foreground"
+      className="flex h-[22px] flex-none items-center gap-3 border-t border-ui-border bg-ui-statusbar px-2 text-ui-sm text-ui-statusbar-foreground"
     >
       <Items items={itemsOn(items, "left")} />
       <span className="flex-1" />

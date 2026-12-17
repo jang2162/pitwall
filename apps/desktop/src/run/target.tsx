@@ -134,7 +134,7 @@ export function TargetChooser({
         className="flex items-center gap-0.5 rounded-sm px-1 py-0.5 hover:bg-ui-hover"
       >
         {target.machine === LOCAL_MACHINE ? (
-          <span className="text-[11px] text-ui-muted-foreground">{labelOf(target)}</span>
+          <span className="text-ui-sm text-ui-muted-foreground">{labelOf(target)}</span>
         ) : (
           <MachineMark machine={target.machine} />
         )}
@@ -203,7 +203,7 @@ function TargetMenu({
         const next = all[(at + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length];
         next?.focus();
       }}
-      className="absolute top-full left-0 z-50 mt-0.5 flex min-w-[220px] flex-col rounded-sm border border-ui-border bg-ui-panel py-0.5 text-[12px] text-ui-foreground shadow-lg"
+      className="absolute top-full left-0 z-50 mt-0.5 flex min-w-[220px] flex-col rounded-sm border border-ui-border bg-ui-panel py-0.5 text-ui-sm text-ui-foreground shadow-lg"
     >
       {items.map((item) => (
         <button

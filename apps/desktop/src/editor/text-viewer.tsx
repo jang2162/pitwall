@@ -160,7 +160,7 @@ function OfflineNotice({ path, worktree }: { path: string; worktree: string | un
     <div
       role="status"
       data-offline-notice=""
-      className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-panel px-2 py-0.5 text-[12px] text-ui-muted-foreground"
+      className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-panel px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
     >
       <span className="min-w-0 flex-1">
         {byUser ? T.offlineByUser(name(machine)) : T.offline(name(machine))}
@@ -294,7 +294,7 @@ export function TextViewer({ panel, params, doc }: ViewerProps) {
         <div
           role="status"
           data-read-only-notice=""
-          className="flex-none border-b border-ui-border bg-ui-panel px-2 py-0.5 text-[12px] text-ui-muted-foreground"
+          className="flex-none border-b border-ui-border bg-ui-panel px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
         >
           {readOnlyNotice}
         </div>

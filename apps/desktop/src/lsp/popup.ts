@@ -356,7 +356,7 @@ const popupTheme = EditorView.baseTheme({
     borderRadius: "6px",
     boxShadow: "0 4px 14px rgb(0 0 0 / 0.18)",
     maxWidth: "min(640px, 80vw)",
-    fontSize: "12px",
+    fontSize: "var(--text-ui-sm)",
     lineHeight: "1.5",
   },
   ".pw-lsp-popup-body": {

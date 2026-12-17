@@ -54,7 +54,7 @@ export function GitStatusMark({
       role="img"
       aria-label={letterName(decoration.letter, T)}
       data-git-letter={decoration.letter}
-      className={`flex-none font-mono text-[11px] ${className}`}
+      className={`flex-none font-mono text-ui-xs ${className}`}
     >
       {decoration.letter}
     </span>

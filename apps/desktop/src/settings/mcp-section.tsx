@@ -41,8 +41,8 @@ import { Button } from "../ui/button";
 import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
-const ALERT = "text-[12px] text-ui-accent";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
+const ALERT = "text-ui-sm text-ui-accent";
 const SELECT = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 type T = McpStrings["settings"];
@@ -473,7 +473,7 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
           <span className="w-56 shrink-0">{H.token}</span>
           <code
             data-token-value=""
-            className="flex-1 rounded-sm border border-ui-border px-1.5 py-0.5 font-mono text-[12px] break-all"
+            className="flex-1 rounded-sm border border-ui-border px-1.5 py-0.5 font-mono text-ui-sm break-all"
           >
             {shown ?? MASK}
           </code>
@@ -614,7 +614,7 @@ function ProjectPicker({
           {project.overrides.length === 0 ? (
             <span className={NOTE}>{S.projectNoOverrides}</span>
           ) : (
-            <ul className="font-mono text-[12px]">
+            <ul className="font-mono text-ui-sm">
               {project.overrides.map((o) => (
                 <li key={`${o.file}:${o.key}`} data-override-key={o.key}>
                   {o.key} = {JSON.stringify(o.value)}{" "}
@@ -716,7 +716,7 @@ function ToolList({
       {shown.length === 0 ? (
         <span className={NOTE}>{S.noTools}</span>
       ) : (
-        <table className="w-full text-left text-[12px]">
+        <table className="w-full text-left text-ui-sm">
           <thead className="text-ui-muted-foreground">
             <tr>
               <th className="pr-2 font-normal">{S.column.on}</th>
@@ -787,7 +787,7 @@ function ToolRow({
         <td className="pr-2">
           <div className="font-mono">{tool.name}</div>
           <div className={NOTE}>{tool.description}</div>
-          <button type="button" className="text-[11px] underline" onClick={onOpen}>
+          <button type="button" className="text-ui-sm underline" onClick={onOpen}>
             {open ? S.schemaHide : S.schemaShow}
           </button>
         </td>
@@ -817,7 +817,7 @@ function ToolRow({
         <tr data-schema={tool.name}>
           <td />
           <td colSpan={5}>
-            <pre className="max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-[11px]">
+            <pre className="max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm">
               {JSON.stringify(tool.inputSchema, null, 2)}
             </pre>
           </td>
@@ -865,7 +865,7 @@ function CopyRow({
     <div data-register={id} className="flex flex-col gap-0.5">
       <div className="flex items-center gap-2">
         <span className="w-56 shrink-0">{label}</span>
-        <code className="flex-1 rounded-sm border border-ui-border px-1.5 py-0.5 font-mono text-[12px] whitespace-pre-wrap">
+        <code className="flex-1 rounded-sm border border-ui-border px-1.5 py-0.5 font-mono text-ui-sm whitespace-pre-wrap">
           {text}
         </code>
         <Button

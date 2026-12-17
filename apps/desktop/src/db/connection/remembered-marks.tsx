@@ -15,7 +15,7 @@ import { Button } from "../../ui/button";
 import { type ConnectionDialogDeps, errorText, SHEET } from "./connection-dialog";
 import { useDbConnectionStrings } from "./strings";
 
-const HINT = "text-[11px] text-ui-muted-foreground";
+const HINT = "text-ui-sm text-ui-muted-foreground";
 
 /** 표지 문장의 갈래. 표지가 없으면 `undefined`. */
 export function marksKind(marks: DbMarks): "production" | "readOnly" | "both" | undefined {
@@ -135,7 +135,9 @@ export function RememberedMarks({
                   ?.focus();
               }}
             >
-              <Dialog.Title className="text-sm font-semibold">{T.confirmTitle(name)}</Dialog.Title>
+              <Dialog.Title className="text-ui-lg font-semibold">
+                {T.confirmTitle(name)}
+              </Dialog.Title>
               <Dialog.Description className="text-ui-muted-foreground">
                 {T.confirmBody}
               </Dialog.Description>

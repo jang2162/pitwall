@@ -25,10 +25,10 @@ import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
-const ALERT = "text-[12px] text-ui-accent";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
+const ALERT = "text-ui-sm text-ui-accent";
 const PRE =
-  "max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-[11px] whitespace-pre";
+  "max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre";
 
 type C = McpStrings["settings"]["clients"];
 
@@ -200,7 +200,7 @@ function TargetRow({
         {state}
       </span>
       {!target.installed && <span className={NOTE}>{C.notInstalled}</span>}
-      <code className="font-mono text-[11px] text-ui-muted-foreground">{target.configPath}</code>
+      <code className="font-mono text-ui-sm text-ui-muted-foreground">{target.configPath}</code>
       {!blocked && <span className={NOTE}>{writer}</span>}
       {entry.kind === "absent" && (
         <Button
@@ -275,7 +275,7 @@ function Approval({
               <span className={NOTE}>{C.approvalCli}</span>
               {plan.change.commands.map((c, i) => (
                 <div key={i} data-command={i} className="flex flex-col">
-                  <code className="font-mono text-[12px] whitespace-pre-wrap">
+                  <code className="font-mono text-ui-sm whitespace-pre-wrap">
                     {commandLine(c.argv)}
                   </code>
                   <span className={NOTE}>{C.approvalCwd(c.cwd)}</span>

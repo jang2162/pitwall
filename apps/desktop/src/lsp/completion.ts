@@ -672,7 +672,7 @@ const completionTheme = EditorView.theme({
     backgroundColor: "var(--pw-popup-background)",
     color: "var(--pw-popup-foreground)",
     borderRadius: "6px",
-    fontSize: "12px",
+    fontSize: "var(--text-ui-sm)",
   },
   ".cm-tooltip.cm-tooltip-autocomplete > ul": {
     fontFamily: "var(--pw-editor-font-family, ui-monospace, monospace)",
@@ -702,7 +702,7 @@ const completionTheme = EditorView.theme({
     backgroundColor: "var(--pw-popup-background)",
     color: "var(--pw-popup-foreground)",
     borderRadius: "6px",
-    fontSize: "12px",
+    fontSize: "var(--text-ui-sm)",
     maxWidth: "min(480px, 50vw)",
   },
   ".pw-lsp-completion-detail": {

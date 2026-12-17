@@ -173,16 +173,16 @@ const FileItem = memo(function FileItem({
           <Highlighted text={row.relative.slice(nameAt)} positions={positions} offset={nameAt} />
         </span>
         {nameAt > 0 && (
-          <span className="min-w-0 truncate text-[11px] text-ui-muted-foreground" title={row.path}>
+          <span className="min-w-0 truncate text-ui-sm text-ui-muted-foreground" title={row.path}>
             <Highlighted text={row.relative.slice(0, nameAt - 1)} positions={positions} />
           </span>
         )}
       </span>
       {line !== undefined && (
-        <span className="flex-none text-[11px] text-ui-muted-foreground">{T.atLine(line)}</span>
+        <span className="flex-none text-ui-sm text-ui-muted-foreground">{T.atLine(line)}</span>
       )}
       {row.recent && (
-        <span className="flex-none text-[11px] text-ui-muted-foreground">{T.recentBadge}</span>
+        <span className="flex-none text-ui-xs text-ui-muted-foreground">{T.recentBadge}</span>
       )}
     </Command.Item>
   );
@@ -192,7 +192,7 @@ function Note({ children, alert }: { children: ReactNode; alert?: boolean }) {
   return (
     <div
       role={alert ? "alert" : "status"}
-      className="truncate px-3 py-1 text-[11px] text-ui-muted-foreground"
+      className="truncate px-3 py-1 text-ui-sm text-ui-muted-foreground"
     >
       {children}
     </div>
@@ -402,7 +402,7 @@ function makeProjectResults(deps: Deps) {
             <span className="flex min-w-0 flex-1 items-baseline gap-2">
               <span className="flex-none">{p.name}</span>
               <span
-                className="min-w-0 truncate text-[11px] text-ui-muted-foreground"
+                className="min-w-0 truncate text-ui-sm text-ui-muted-foreground"
                 title={p.project?.roots[0]}
               >
                 {p.project?.roots[0]}
@@ -410,7 +410,7 @@ function makeProjectResults(deps: Deps) {
             </span>
             <MachineMarks machines={p.machines} />
             {isWindowRow(p, deps.windowId) && (
-              <span className="flex-none text-[11px] text-ui-muted-foreground">
+              <span className="flex-none text-ui-sm text-ui-muted-foreground">
                 {T.currentProject}
               </span>
             )}

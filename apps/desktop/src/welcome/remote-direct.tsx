@@ -105,7 +105,7 @@ export function DirectPair({
     <section
       aria-label={T.title}
       data-testid="remote-direct"
-      className="flex flex-none flex-col gap-1 border-b border-ui-border px-3 py-2 text-[12px]"
+      className="flex flex-none flex-col gap-1 border-b border-ui-border px-3 py-2 text-ui-sm"
     >
       <div className="flex items-center gap-2">
         <span className="flex-1 font-semibold">{T.title}</span>
@@ -133,7 +133,7 @@ export function DirectPair({
                 className="flex w-full items-center gap-2 rounded-sm px-1 text-left hover:bg-ui-hover"
                 onClick={() => pick(d)}
               >
-                <span className="rounded-sm border border-ui-border px-1 text-[11px]">
+                <span className="rounded-sm border border-ui-border px-1 text-ui-xs">
                   {T.source[d.source]}
                 </span>
                 <span className="font-semibold">{d.label}</span>

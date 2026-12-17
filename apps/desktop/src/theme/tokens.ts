@@ -189,9 +189,12 @@ export const TOKENS = [
   // 되돌릴 수 없는 행동의 단추(ui/button.tsx 의 `danger`)의 글자 · 테두리. 다이얼로그 · 패널 · 마우스 올린 · 고른 행 · 에디터 배경
   // 위에서 본문 대비(4.5:1)를 지킨다(tokens.test.ts).
   "ui.danger",
-  // 글자가 깔리는 칠한 배경 — 기본 행동 단추(ui/button.tsx 의 `primary`)와 파일 트리의 검색 일치 표시. ui.accentForeground 와 본문
-  // 대비(4.5:1), 패널 · 배경 위에서 모양 대비(3:1)를 지킨다(tokens.test.ts). ui.accent 는 포커스 링 · 링크 · 선이라 따로 둔다.
+  // 글자가 깔리는 칠한 배경 — 기본 행동 단추(ui/button.tsx 의 `primary`). ui.accentForeground 와 본문 대비(4.5:1), 패널 · 배경
+  // 위에서 모양 대비(3:1)를 지킨다(tokens.test.ts). ui.accent 는 포커스 링 · 링크 · 선이라 따로 둔다.
   "ui.primaryBackground",
+  // 파일 트리의 검색 일치 표시(`<mark>`)의 배경. 위의 글자는 ui.accentForeground 이고 본문 대비(4.5:1)를 지킨다(tokens.test.ts).
+  // 단추 색과 따로 둔다 — 테마가 기본 행동 단추의 색을 바꿔도 일치 표시는 그대로다(V1-44).
+  "ui.matchBackground",
   "tab.activeBackground",
   "tab.activeForeground",
   "tab.inactiveBackground",

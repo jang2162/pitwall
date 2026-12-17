@@ -220,6 +220,11 @@ it("speed-searches the visible rows by typing", async () => {
   await settle();
   expect(selectedPath()).toBe("/r/main.rs");
   expect(row("/r/main.rs")!.querySelector("mark")!.textContent).toBe("main.r");
+  // 일치 표시의 색은 단추 색(ui.primaryBackground)이 아니라 따로 둔 ui.matchBackground 다(V1-44, tokens.test.ts 의 대비 시험).
+  expect(row("/r/main.rs")!.querySelector("mark")!.className.split(" ")).toEqual([
+    "bg-ui-match",
+    "text-ui-accent-foreground",
+  ]);
 
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;

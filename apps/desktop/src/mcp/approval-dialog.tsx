@@ -61,7 +61,7 @@ export const STATEMENT_CHARS = 2000;
 const SUMMARY_CHARS = 500;
 
 const AGENT_BOX =
-  "rounded-sm border border-ui-border bg-ui-background px-2 py-1 font-mono text-[12px] select-text";
+  "rounded-sm border border-ui-border bg-ui-background px-2 py-1 font-mono text-ui-sm select-text";
 
 /** 셋째 단추의 답 — 없으면 `undefined`. */
 export function thirdAnswer(request: McpApprovalRequest): McpApprovalAnswer | undefined {
@@ -199,7 +199,7 @@ function AgentLine({
         {agentLine(text, max)}
       </span>
       {hidden && (
-        <span data-testid={`${testId}-invisible`} className="text-[11px] text-ui-accent">
+        <span data-testid={`${testId}-invisible`} className="text-ui-sm text-ui-accent">
           {T.invisible}
         </span>
       )}
@@ -231,9 +231,7 @@ function AgentBlock({
         {shown.text}
       </pre>
       {shown.cut && (
-        <span className="text-[11px] text-ui-muted-foreground">
-          {T.textCut(max ?? BLOCK_CHARS)}
-        </span>
+        <span className="text-ui-sm text-ui-muted-foreground">{T.textCut(max ?? BLOCK_CHARS)}</span>
       )}
     </div>
   );
@@ -256,7 +254,7 @@ function FileChange({
   return (
     <div data-testid="mcp-approval-file" data-status={kind} className="flex flex-col gap-1">
       <span className="flex items-baseline gap-2">
-        <span className="flex-none text-[12px] font-semibold">{T.file[kind]}</span>
+        <span className="flex-none text-ui-sm font-semibold">{T.file[kind]}</span>
         <AgentLine text={change.path} max={SUMMARY_CHARS} T={T} testId="mcp-approval-path" />
       </span>
       <div className="h-56 overflow-hidden rounded-sm border border-ui-border">
@@ -285,7 +283,7 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
   return (
     <div data-testid="mcp-approval-sql" className="flex flex-col gap-1">
       <span className="flex flex-wrap items-center gap-2">
-        <span className="text-[12px] font-semibold">{T.sql.connection}</span>
+        <span className="text-ui-sm font-semibold">{T.sql.connection}</span>
         <ConnectionMark
           name={agentLine(change.connection.name)}
           production={change.connection.production}
@@ -294,12 +292,12 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
       </span>
       {change.files.map((file, at) => (
         <span key={at} className="flex items-baseline gap-2">
-          <span className="flex-none text-[12px] font-semibold">{T.sql.file}</span>
+          <span className="flex-none text-ui-sm font-semibold">{T.sql.file}</span>
           <AgentLine text={file.path} max={SUMMARY_CHARS} T={T} testId="mcp-approval-sql-file" />
         </span>
       ))}
       {change.transaction && (
-        <p data-testid="mcp-approval-sql-transaction" className="text-[12px]">
+        <p data-testid="mcp-approval-sql-transaction" className="text-ui-sm">
           {T.sql.transaction[change.transaction]}
         </p>
       )}
@@ -313,7 +311,7 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
           {T.sql.irreversible}
         </p>
       )}
-      <p className="text-[12px]">{T.sql.statements(change.statements.length)}</p>
+      <p className="text-ui-sm">{T.sql.statements(change.statements.length)}</p>
       <ol className="flex flex-col gap-2">
         {shown.map((statement: SqlStatement, at: number) => (
           <li
@@ -322,7 +320,7 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
             data-grade={statement.grade}
             className="flex flex-col gap-0.5"
           >
-            <span className="flex items-center gap-2 text-[12px]">
+            <span className="flex items-center gap-2 text-ui-sm">
               <span className="text-ui-muted-foreground">
                 {statementLabel(statement, change.files, T)}
               </span>
@@ -395,10 +393,10 @@ const Changes = memo(function Changes({
   phrases: Record<string, string>;
 }) {
   if (changes.length === 0)
-    return <p className="text-[12px] text-ui-muted-foreground">{T.noChanges}</p>;
+    return <p className="text-ui-sm text-ui-muted-foreground">{T.noChanges}</p>;
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-[12px] font-semibold">{T.changes(changes.length)}</h3>
+      <h3 className="text-ui-sm font-semibold">{T.changes(changes.length)}</h3>
       {changes.map((change, i) => (
         // 변경은 자리가 곧 순서다.
         <Change key={i} change={change} T={T} phrases={phrases} />
@@ -481,7 +479,7 @@ export function ApprovalDialog({
               ?.focus();
           }}
         >
-          <Dialog.Title className="flex items-center gap-2 text-sm font-semibold">
+          <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             {dangerous && (
               <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent" />
             )}
@@ -494,9 +492,9 @@ export function ApprovalDialog({
           )}
           <Dialog.Description asChild>
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
-              <p className="text-[12px] text-ui-muted-foreground">{T.agentText}</p>
+              <p className="text-ui-sm text-ui-muted-foreground">{T.agentText}</p>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
-                <dt className="text-[12px] text-ui-muted-foreground">{T.agent}</dt>
+                <dt className="text-ui-sm text-ui-muted-foreground">{T.agent}</dt>
                 <dd className="flex min-w-0 flex-col gap-0.5">
                   {request.client === null ? (
                     <span data-testid="mcp-approval-client">{T.unknownAgent}</span>
@@ -504,7 +502,7 @@ export function ApprovalDialog({
                     <AgentLine text={request.client} T={T} testId="mcp-approval-client" />
                   )}
                   {request.cli && (
-                    <span data-testid="mcp-approval-cli" className="text-[12px]">
+                    <span data-testid="mcp-approval-cli" className="text-ui-sm">
                       {T.cli}
                     </span>
                   )}
@@ -517,17 +515,17 @@ export function ApprovalDialog({
                       >
                         <MachineName machine={origin}>{(name) => T.agentOn(name)}</MachineName>
                       </span>
-                      <span className="text-[12px] text-ui-muted-foreground">{T.agentOnNote}</span>
+                      <span className="text-ui-sm text-ui-muted-foreground">{T.agentOnNote}</span>
                     </>
                   )}
                 </dd>
-                <dt className="text-[12px] text-ui-muted-foreground">{T.tool}</dt>
+                <dt className="text-ui-sm text-ui-muted-foreground">{T.tool}</dt>
                 <dd>
                   <AgentLine text={request.tool} T={T} testId="mcp-approval-tool" />
                 </dd>
                 {machine !== undefined && (
                   <>
-                    <dt className="text-[12px] text-ui-muted-foreground">{T.machine}</dt>
+                    <dt className="text-ui-sm text-ui-muted-foreground">{T.machine}</dt>
                     <dd className="flex min-w-0 flex-col gap-0.5">
                       <span
                         data-testid="mcp-approval-machine"
@@ -536,11 +534,11 @@ export function ApprovalDialog({
                       >
                         <MachineName machine={machine} />
                       </span>
-                      <span className="text-[12px] text-ui-muted-foreground">{T.machineNote}</span>
+                      <span className="text-ui-sm text-ui-muted-foreground">{T.machineNote}</span>
                     </dd>
                   </>
                 )}
-                <dt className="text-[12px] text-ui-muted-foreground">{T.tierLabel}</dt>
+                <dt className="text-ui-sm text-ui-muted-foreground">{T.tierLabel}</dt>
                 <dd
                   data-testid="mcp-approval-tier"
                   className={`font-semibold ${dangerous ? "text-ui-accent" : ""}`}
@@ -549,7 +547,7 @@ export function ApprovalDialog({
                 </dd>
                 {plan.summary !== "" && (
                   <>
-                    <dt className="text-[12px] text-ui-muted-foreground">{T.summary}</dt>
+                    <dt className="text-ui-sm text-ui-muted-foreground">{T.summary}</dt>
                     <dd>
                       <AgentLine
                         text={plan.summary}
@@ -577,13 +575,13 @@ export function ApprovalDialog({
           <div className="flex flex-none items-center gap-2 border-t border-ui-border pt-2">
             <span
               data-testid="mcp-approval-remaining"
-              className="text-[12px] text-ui-muted-foreground"
+              className="text-ui-sm text-ui-muted-foreground"
             >
               {T.remaining(clock(request.expiresAt - now))}
             </span>
             <span
               data-testid="mcp-approval-position"
-              className="text-[12px] text-ui-muted-foreground"
+              className="text-ui-sm text-ui-muted-foreground"
             >
               {T.position(index, total)}
             </span>

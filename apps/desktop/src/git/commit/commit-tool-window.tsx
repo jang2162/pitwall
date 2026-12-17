@@ -151,12 +151,12 @@ function ToolButton({
   return (
     <Button
       variant="ghost"
-      size="mini"
+      size="icon-lg"
       title={label}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex size-[22px] items-center justify-center text-ui-muted-foreground"
+      className="text-ui-muted-foreground"
     >
       {children}
     </Button>
@@ -447,7 +447,7 @@ function CommitList({
       aria-label={T.title}
       data-commit-list=""
       onKeyDown={onKeyDown}
-      className="h-full overflow-auto text-[13px] outline-none"
+      className="h-full overflow-auto text-ui-base outline-none"
     >
       {!hasFiles && (
         <div className="px-3 py-2 text-ui-muted-foreground" data-commit-empty="">
@@ -526,16 +526,14 @@ function CommitList({
                   onToggle={() => onToggleItem(item)}
                 />
                 <span className={`truncate ${gitToneClass({ tone: item.tone })}`}>{name}</span>
-                {dir && (
-                  <span className="truncate text-[12px] text-ui-muted-foreground">{dir}</span>
-                )}
+                {dir && <span className="truncate text-ui-sm text-ui-muted-foreground">{dir}</span>}
                 {item.partial && (
-                  <span className="flex-none text-[12px] text-ui-muted-foreground">
+                  <span className="flex-none text-ui-sm text-ui-muted-foreground">
                     ({T.list.partial})
                   </span>
                 )}
                 <span
-                  className={`ml-auto flex-none font-mono text-[11px] ${gitToneClass({ tone: item.tone })}`}
+                  className={`ml-auto flex-none font-mono text-ui-xs ${gitToneClass({ tone: item.tone })}`}
                   title={item.group === "conflicts" ? T.list.conflictHint : undefined}
                 >
                   {item.letter}
@@ -568,7 +566,7 @@ function CommitList({
                     {row.count > 0 ? T.groups.count(T.groups.stash, row.count) : T.groups.stash}
                   </span>
                 </button>
-                <label className="ml-auto flex items-center gap-1 text-[12px] font-normal text-ui-muted-foreground">
+                <label className="ml-auto flex items-center gap-1 text-ui-sm font-normal text-ui-muted-foreground">
                   <input
                     type="checkbox"
                     data-commit-stash-untracked=""
@@ -582,7 +580,7 @@ function CommitList({
                   data-commit-stash-create=""
                   disabled={disabled}
                   onClick={onStashCreate}
-                  className="rounded-sm px-1 text-[12px] font-normal text-ui-accent hover:bg-ui-hover disabled:opacity-40"
+                  className="rounded-sm px-1 text-ui-sm font-normal text-ui-accent hover:bg-ui-hover disabled:opacity-40"
                 >
                   {T.stash.create}
                 </button>
@@ -599,7 +597,7 @@ function CommitList({
               style={{ ...style, paddingLeft: 20 }}
               className="group flex cursor-default items-center gap-1.5 pr-1 hover:bg-ui-hover"
             >
-              <span className="flex-none font-mono text-[11px] text-ui-muted-foreground">
+              <span className="flex-none font-mono text-ui-sm text-ui-muted-foreground">
                 {`stash@{${stash.index}}`}
               </span>
               <span className="min-w-0 flex-1 truncate">{stash.message}</span>
@@ -610,7 +608,7 @@ function CommitList({
                   data-commit-stash-action={how}
                   disabled={disabled}
                   onClick={() => onStash(stash, how)}
-                  className="flex-none rounded-sm px-1 text-[12px] text-ui-accent hover:bg-ui-active disabled:opacity-40"
+                  className="flex-none rounded-sm px-1 text-ui-sm text-ui-accent hover:bg-ui-active disabled:opacity-40"
                 >
                   {T.stash[how]}
                 </button>
@@ -638,7 +636,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
           data-commit-output={output.failed ? "failed" : "ok"}
           className={`flex max-h-[160px] min-h-0 flex-col rounded-sm border ${output.failed ? "border-git-deleted" : "border-ui-border"}`}
         >
-          <div className="flex flex-none items-center px-1.5 py-0.5 text-[12px]">
+          <div className="flex flex-none items-center px-1.5 py-0.5 text-ui-sm">
             <span className={output.failed ? "text-git-deleted" : "text-ui-muted-foreground"}>
               {output.failed ? T.result.outputFailed : T.result.output}
             </span>
@@ -650,21 +648,21 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
               {T.result.close}
             </button>
           </div>
-          <pre className="min-h-0 overflow-auto px-1.5 pb-1 font-mono text-[12px] whitespace-pre-wrap select-text">
+          <pre className="min-h-0 overflow-auto px-1.5 pb-1 font-mono text-ui-sm whitespace-pre-wrap select-text">
             {output.text}
           </pre>
         </div>
       )}
-      <div className="relative flex items-center text-[12px] text-ui-muted-foreground">
+      <div className="relative flex items-center text-ui-sm text-ui-muted-foreground">
         <span>{T.message.label}</span>
         <Button
           variant="ghost"
-          size="mini"
+          size="icon-sm"
           title={T.message.history}
           aria-label={T.message.history}
           data-commit-history=""
           onClick={() => setHistory((h) => (h ? undefined : feature.history()))}
-          className="ml-auto flex size-[18px] items-center justify-center"
+          className="ml-auto"
         >
           <History size={13} aria-hidden />
         </Button>
@@ -673,7 +671,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
             role="listbox"
             data-commit-history-list=""
             onKeyDown={(e) => e.key === "Escape" && setHistory(undefined)}
-            className="absolute right-0 bottom-[20px] z-10 max-h-[240px] w-[90%] overflow-auto rounded-sm border border-ui-border bg-ui-panel py-0.5 text-[12px] text-ui-foreground shadow-md"
+            className="absolute right-0 bottom-[20px] z-10 max-h-[240px] w-[90%] overflow-auto rounded-sm border border-ui-border bg-ui-panel py-0.5 text-ui-sm text-ui-foreground shadow-md"
           >
             {history.length === 0 && (
               <div className="px-2 py-1 text-ui-muted-foreground">{T.message.historyEmpty}</div>
@@ -706,9 +704,9 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         aria-busy={busy}
         spellCheck={false}
         onChange={(e) => setMessage(e.target.value)}
-        className="h-[96px] min-h-[48px] resize-y rounded-sm border border-ui-border bg-editor-background px-1.5 py-1 font-mono text-[12px] text-ui-foreground outline-none focus:border-ui-accent"
+        className="h-[96px] min-h-[48px] resize-y rounded-sm border border-ui-border bg-editor-background px-1.5 py-1 font-mono text-ui-sm text-ui-foreground outline-none focus:border-ui-accent"
       />
-      <div className="flex items-center gap-3 text-[12px]">
+      <div className="flex items-center gap-3 text-ui-sm">
         <label className="flex items-center gap-1">
           <input
             type="checkbox"
@@ -731,7 +729,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
       <div className="flex items-center gap-1.5">
         <Button
           variant="primary"
-          className="text-[12px]"
+          className="text-ui-sm"
           data-commit-run=""
           disabled={busy}
           onClick={() => void runCommit(feature, false)}
@@ -739,7 +737,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
           {busy ? T.message.running : T.message.commit}
         </Button>
         <Button
-          className="text-[12px]"
+          className="text-ui-sm"
           data-commit-run-push=""
           disabled={busy}
           onClick={() => void runCommit(feature, true)}

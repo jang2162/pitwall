@@ -142,7 +142,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
       <div
         role="log"
         data-testid="redis-console-log"
-        className="min-h-0 flex-1 overflow-auto px-2 py-1 font-mono text-[12px] select-text"
+        className="min-h-0 flex-1 overflow-auto px-2 py-1 font-mono text-ui-sm select-text"
       >
         {log.map((entry) => (
           <div key={entry.id} data-testid="redis-console-entry" className="pb-1">

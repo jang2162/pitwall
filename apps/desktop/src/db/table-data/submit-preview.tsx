@@ -43,7 +43,7 @@ export function SubmitPreviewDialog({
           data-testid="db-table-data-preview"
           className="sheet-top fixed left-1/2 flex max-h-[80vh] w-[720px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
-          <Dialog.Title className="text-sm font-semibold">{T.title}</Dialog.Title>
+          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
           <div className="flex items-center gap-2">
             <ConnectionMark {...connection} />
             <span className="text-ui-muted-foreground">
@@ -64,10 +64,10 @@ export function SubmitPreviewDialog({
                 data-grade={s.grade}
                 className="flex gap-2 border-b border-ui-border px-2 py-1 last:border-b-0"
               >
-                <span className="shrink-0 text-[11px] text-ui-muted-foreground">
+                <span className="shrink-0 text-ui-sm text-ui-muted-foreground">
                   {S.grade[s.grade]}
                 </span>
-                <pre className="min-w-0 flex-1 font-mono text-[12px] whitespace-pre-wrap break-all">
+                <pre className="min-w-0 flex-1 font-mono text-ui-sm whitespace-pre-wrap break-all">
                   {s.sql}
                 </pre>
               </li>

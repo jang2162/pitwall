@@ -54,7 +54,7 @@ export function SearchPopup({
           <Dialog.Title className="sr-only">{label}</Dialog.Title>
           <Command label={label} filter={searchFilter} loop>
             {title !== undefined && (
-              <div className="truncate border-b border-ui-border px-3 py-1 text-center text-[12px] text-ui-muted-foreground">
+              <div className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
                 {title}
               </div>
             )}

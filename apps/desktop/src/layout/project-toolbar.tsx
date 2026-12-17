@@ -168,7 +168,7 @@ function SearchButton() {
     <ActionButton action={TOOLBAR_ACTIONS.search} text={T.search} field>
       <Search size={12} aria-hidden className="flex-none" />
       <span className="flex-1 truncate text-left">{T.search}</span>
-      {key && <span className="flex-none text-[11px]">{key}</span>}
+      {key && <span className="flex-none text-ui-xs">{key}</span>}
     </ActionButton>
   );
 }
@@ -188,7 +188,7 @@ export function ProjectToolbar({
       role="toolbar"
       aria-label={T.label}
       data-tauri-drag-region
-      className="flex h-full min-w-0 flex-1 items-center gap-1 text-[12px] font-normal"
+      className="flex h-full min-w-0 flex-1 items-center gap-1 text-ui-sm font-normal"
     >
       <div data-tauri-drag-region className="flex min-w-0 flex-none items-center gap-1">
         <ProjectButton setWindowTitle={setWindowTitle} />

@@ -525,7 +525,7 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-[12px]"
+      className="flex h-full flex-col bg-ui-panel text-ui-sm"
     >
       <div className="flex flex-none justify-end border-b border-ui-border px-2 py-0.5">
         <button

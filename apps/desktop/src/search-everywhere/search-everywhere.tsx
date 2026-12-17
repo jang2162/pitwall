@@ -251,7 +251,7 @@ function SearchContent({
       <Dialog.Title className="sr-only">{label}</Dialog.Title>
       <Command label={label} shouldFilter={false} loop value={selected} onValueChange={setSelected}>
         {mode === "recentFiles" && (
-          <div className="truncate border-b border-ui-border px-3 py-1 text-center text-[12px] text-ui-muted-foreground">
+          <div className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
             {label}
           </div>
         )}
@@ -267,7 +267,7 @@ function SearchContent({
                 // 입력 칸의 포커스를 뺏지 않는다.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onModeChange(tab)}
-                className="rounded-t-sm px-2 py-0.5 text-[12px] text-ui-muted-foreground aria-selected:bg-ui-active aria-selected:text-ui-foreground"
+                className="rounded-t-sm px-2 py-0.5 text-ui-sm text-ui-muted-foreground aria-selected:bg-ui-active aria-selected:text-ui-foreground"
               >
                 {T.search.tabs[tab as (typeof SEARCH_TABS)[number]]}
               </button>
@@ -294,7 +294,7 @@ function SearchContent({
 
 /** 그룹 제목. 전체 탭에서만 둔다. */
 export const GROUP_HEADING_CLASS =
-  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-ui-muted-foreground";
+  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-ui-sm [&_[cmdk-group-heading]]:text-ui-muted-foreground";
 
 /** 전체 탭의 「더 보기」 줄. */
 export function MoreItem({ id, onMore }: { id: string; onMore(): void }) {
@@ -337,7 +337,7 @@ function ActionResults({ query, limit, heading, onMore, choose }: SearchResultsP
           <kbd
             key={k.text}
             title={k.reserved ? T.reserved(k.reserved) : undefined}
-            className={`font-sans text-[11px] text-ui-muted-foreground ${k.reserved ? "line-through" : ""}`}
+            className={`font-sans text-ui-xs text-ui-muted-foreground ${k.reserved ? "line-through" : ""}`}
           >
             {k.text}
           </kbd>

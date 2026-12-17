@@ -77,7 +77,7 @@ function RemotePortChip({
         data-machine={machine}
         title={title}
         aria-label={title}
-        className="rounded-sm px-0.5 font-mono text-[10px] text-ui-muted-foreground"
+        className="rounded-sm px-0.5 font-mono text-ui-xs text-ui-muted-foreground"
       >
         {T.label(port.port)}
       </span>
@@ -133,7 +133,7 @@ function ForwardControl({
             e.stopPropagation();
             windowRuns().openUrl(url);
           }}
-          className="rounded-sm px-0.5 font-mono text-[10px] text-ui-foreground hover:bg-ui-hover"
+          className="rounded-sm px-0.5 font-mono text-ui-xs text-ui-foreground hover:bg-ui-hover"
         >
           {`→ ${T.label(state.forward.localPort)}`}
         </button>
@@ -159,7 +159,7 @@ function ForwardControl({
         <span
           role="alert"
           data-testid="run-port-forward-in-use"
-          className="text-[10px] text-ui-accent"
+          className="text-ui-sm text-ui-accent"
         >
           {state.recent ? T.forwardJustUsed(state.port) : T.forwardInUse(state.port)}
         </span>
@@ -173,11 +173,11 @@ function ForwardControl({
           placeholder={T.forwardOtherHint}
           value={other}
           onChange={(e) => setOther(e.target.value)}
-          className="w-[64px] rounded-sm border border-ui-border bg-ui-background px-0.5 text-[10px]"
+          className="w-[64px] rounded-sm border border-ui-border bg-ui-background px-0.5 text-ui-sm"
         />
         <Button
           size="mini"
-          className="text-[10px]"
+          className="text-ui-sm"
           data-testid="run-port-forward-other"
           onClick={() => {
             const chosen = Number.parseInt(other, 10);
@@ -231,13 +231,13 @@ function LocalPortChip({ port, testId }: { port: RunPort; testId: string }) {
         e.stopPropagation();
         windowRuns().openUrl(url);
       }}
-      className="flex items-center gap-0.5 rounded-sm px-0.5 font-mono text-[10px] text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
+      className="flex items-center gap-0.5 rounded-sm px-0.5 font-mono text-ui-xs text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
     >
       {T.label(port.port)}
       {port.allAddresses && (
         <span
           data-testid="run-port-all-addresses"
-          className="rounded-sm border border-ui-border px-0.5 font-sans text-[9px]"
+          className="rounded-sm border border-ui-border px-0.5 font-sans text-ui-xs"
         >
           {T.allAddresses}
         </span>

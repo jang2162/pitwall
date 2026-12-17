@@ -95,7 +95,7 @@ export function StructureToolWindow(props: IDockviewPanelProps) {
       tabIndex={-1}
       className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
     >
-      <div className="flex h-[26px] flex-none items-center gap-1 border-b border-ui-border px-2 text-[12px]">
+      <div className="flex h-[26px] flex-none items-center gap-1 border-b border-ui-border px-2 text-ui-sm">
         <span className="min-w-0 flex-1 truncate">
           {outline && <SourceLabel outline={outline} strings={T} />}
         </span>
@@ -124,20 +124,20 @@ export function StructureToolWindow(props: IDockviewPanelProps) {
           onGo={(symbol) => void goToSymbol(workspace, state, symbol)}
         />
       ) : (
-        <p className="p-2 text-[12px] text-ui-muted-foreground" data-structure-empty="">
+        <p className="p-2 text-ui-sm text-ui-muted-foreground" data-structure-empty="">
           {emptyText(T, state.status)}
         </p>
       )}
       {outline && state.serverFailed && (
         <p
-          className="flex-none border-t border-ui-border px-2 py-1 text-[11px] text-ui-muted-foreground"
+          className="flex-none border-t border-ui-border px-2 py-1 text-ui-sm text-ui-muted-foreground"
           data-structure-notice=""
         >
           {T.serverFailed}
         </p>
       )}
       {outline?.truncated && (
-        <p className="flex-none border-t border-ui-border px-2 py-1 text-[11px] text-ui-muted-foreground">
+        <p className="flex-none border-t border-ui-border px-2 py-1 text-ui-sm text-ui-muted-foreground">
           {T.truncated}
         </p>
       )}
@@ -296,7 +296,7 @@ function StructureTree({
       tabIndex={0}
       data-keymap-context="structure"
       onKeyDown={onKeyDown}
-      className="min-h-0 flex-1 overflow-auto text-[12px] outline-none"
+      className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
     >
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((item) => {

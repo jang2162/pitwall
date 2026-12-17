@@ -365,7 +365,7 @@ export function ProblemsToolWindow({ api, containerApi }: IDockviewPanelProps) {
         tabIndex={-1}
         className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
       >
-        <p className="p-2 text-[12px] text-ui-muted-foreground">{T.empty}</p>
+        <p className="p-2 text-ui-sm text-ui-muted-foreground">{T.empty}</p>
       </div>
     );
   return <ProblemsView api={api} dock={containerApi} connection={connection} />;
@@ -492,7 +492,7 @@ function ProblemsView({
       tabIndex={-1}
       className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
     >
-      <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-[12px]">
+      <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-ui-sm">
         <div role="tablist" aria-label={T.title} className="flex flex-none items-center gap-1">
           {(["file", "project"] as const).map((s) => (
             <button
@@ -539,7 +539,7 @@ function ProblemsView({
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="p-2 text-[12px] text-ui-muted-foreground">
+        <p className="p-2 text-ui-sm text-ui-muted-foreground">
           {data.loading ? T.loading : scope === "file" && active === undefined ? T.noFile : T.empty}
         </p>
       ) : (
@@ -551,7 +551,7 @@ function ProblemsView({
           tabIndex={0}
           data-keymap-context="problems"
           onKeyDown={onKeyDown}
-          className="min-h-0 flex-1 overflow-auto text-[12px] outline-none"
+          className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
         >
           <div
             role="presentation"
@@ -626,7 +626,7 @@ function ProblemRowView({
         <span className="min-w-0 truncate text-ui-muted-foreground" title={row.path}>
           {dirName(row.path)}
         </span>
-        <span className="ml-auto flex-none text-[11px] text-ui-muted-foreground">
+        <span className="ml-auto flex-none text-ui-sm text-ui-muted-foreground">
           {T.fileCount(row.count, row.truncated)}
         </span>
       </div>
@@ -651,7 +651,7 @@ function ProblemRowView({
       <span className="flex-none truncate text-ui-muted-foreground">
         {T.source(d.server, code || null)}
       </span>
-      <span className="ml-auto flex-none text-[11px] text-ui-muted-foreground">{where}</span>
+      <span className="ml-auto flex-none text-ui-sm text-ui-muted-foreground">{where}</span>
     </div>
   );
 }

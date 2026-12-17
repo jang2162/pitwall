@@ -444,7 +444,7 @@ const theme = EditorView.baseTheme({
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
-  ".pw-blame-notice": { padding: "1px 8px", fontSize: "12px" },
+  ".pw-blame-notice": { padding: "1px 8px", fontSize: "var(--text-ui-sm)" },
 });
 
 const parts: Extension = [

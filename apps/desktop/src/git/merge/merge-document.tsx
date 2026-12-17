@@ -237,7 +237,7 @@ function PickOnly({
       data-git-merge-pick-only={reason}
       className="flex h-full flex-col items-center justify-center gap-3 bg-editor-background px-4 text-center"
     >
-      <p className="font-mono text-[12px] text-ui-foreground">{path}</p>
+      <p className="font-mono text-ui-sm text-ui-foreground">{path}</p>
       <p className="text-ui-muted-foreground">
         {T.conflicts.kind(detail.file.kind)} — {T.conflicts.pickOnly(reason)}
       </p>
@@ -670,7 +670,7 @@ function MergeView({
     <div data-git-merge={path} className="flex h-full min-h-0 flex-col bg-editor-background">
       <div
         data-git-merge-toolbar=""
-        className="flex flex-none flex-wrap items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-[12px]"
+        className="flex flex-none flex-wrap items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-ui-sm"
       >
         <span data-testid="git-merge-unresolved" className="text-ui-muted-foreground">
           {detail.clean ? T.doc.clean : T.doc.unresolved(summary.left)}
@@ -720,7 +720,7 @@ function MergeView({
             aria-label={paneLabel(T, pane)}
             className="flex min-h-0 min-w-0 flex-col border-r border-ui-border last:border-r-0"
           >
-            <div className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-[12px] text-ui-muted-foreground">
+            <div className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
               {paneLabel(T, pane)}
             </div>
             <div

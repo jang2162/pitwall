@@ -46,7 +46,7 @@ export interface BranchFavorites {
 }
 
 const GROUP_CLASS =
-  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-ui-muted-foreground";
+  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-ui-sm [&_[cmdk-group-heading]]:text-ui-muted-foreground";
 
 /**
  * 줄의 낱말(`keywords`)로만 거른다 — 값(`local:refs/heads/…`)은 같은 이름이 여러 묶음에 있어도 겹치지 않게 붙인 것이라 비교에
@@ -106,7 +106,7 @@ function PopupShell({
         >
           <Dialog.Title className="sr-only">{label}</Dialog.Title>
           <Command label={label} filter={keywordFilter} loop>
-            <div className="truncate border-b border-ui-border px-3 py-1 text-center text-[12px] text-ui-muted-foreground">
+            <div className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
               {title}
             </div>
             <Command.Input
@@ -139,7 +139,7 @@ function PopupShell({
 }
 
 function Muted({ children }: { children: ReactNode }) {
-  return <span className="flex-none text-[11px] text-ui-muted-foreground">{children}</span>;
+  return <span className="flex-none text-ui-sm text-ui-muted-foreground">{children}</span>;
 }
 
 function FavoriteButton({ T, on, onToggle }: { T: BranchStrings; on: boolean; onToggle(): void }) {
@@ -235,7 +235,7 @@ function WorktreeItem({
       <span className="flex-none">{head}</span>
       <span
         dir="rtl"
-        className="min-w-0 flex-1 truncate text-left text-[11px] text-ui-muted-foreground"
+        className="min-w-0 flex-1 truncate text-left text-ui-sm text-ui-muted-foreground"
       >
         {`‎${w.path}‎`}
       </span>
@@ -634,7 +634,7 @@ export function VcsPopup({
         >
           <span className="flex-1 truncate">{action.label}</span>
           {shortcuts(action.id).map((k) => (
-            <kbd key={k.text} className="font-sans text-[11px] text-ui-muted-foreground">
+            <kbd key={k.text} className="font-sans text-ui-xs text-ui-muted-foreground">
               {k.text}
             </kbd>
           ))}

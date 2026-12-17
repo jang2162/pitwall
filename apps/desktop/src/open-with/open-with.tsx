@@ -292,7 +292,7 @@ function OpenWithPopup({
             title={problem}
           >
             <span className="flex-1 truncate">{place.label}</span>
-            {problem && <span className="truncate text-[11px]">{problem}</span>}
+            {problem && <span className="truncate text-ui-sm">{problem}</span>}
           </Command.Item>
         );
       })}
@@ -308,10 +308,10 @@ function OpenWithPopup({
         >
           <span className="flex-1 truncate">{tool.label}</span>
           {tool.problem && (
-            <span className="truncate text-[11px]">{T.unavailable(tool.problem)}</span>
+            <span className="truncate text-ui-sm">{T.unavailable(tool.problem)}</span>
           )}
           {tool.id === defaultId && (
-            <span className="flex-none rounded-sm border border-ui-border px-1 text-[11px] text-ui-muted-foreground">
+            <span className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs text-ui-muted-foreground">
               {T.defaultBadge}
             </span>
           )}

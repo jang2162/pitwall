@@ -99,8 +99,13 @@ mod tests {
         let styles = include_str!("../../src/styles.css");
         let body = &styles[styles.find("\nbody {").expect("body rule")..];
         let body = &body[..body.find('}').unwrap()];
+        // body 의 크기는 UI 본문 토큰(`--text-ui-base`, 19-v1-plan V1-44)이다 — 그 토큰을 정한 `@theme` 블록의 값을 따라간다(뒤의
+        // 다른 블록이 같은 이름을 다시 정하는 것은 보지 않는다 — 토큰은 `@theme` 에서만 정한다).
+        let theme = &styles[styles.find("\n@theme {").expect("@theme block")..];
+        let theme = &theme[..theme.find("\n}").expect("end of the @theme block")];
         assert!(
-            body.contains(&format!("font-size: {size}px;")),
+            body.contains("font-size: var(--text-ui-base);")
+                && theme.contains(&format!("\n  --text-ui-base: {size}px;")),
             "the editor inherits the body font size; styles.css differs from the table"
         );
         let edit = include_str!("../../src/lsp/edit-ui.tsx");

@@ -219,7 +219,7 @@ export const renameTheme = EditorView.baseTheme({
     outline: "none",
   },
   ".cm-lsp-rename-hint": {
-    fontSize: "11px",
+    fontSize: "var(--text-ui-sm)",
     color: "var(--pw-popup-mutedForeground)",
     marginTop: "2px",
   },

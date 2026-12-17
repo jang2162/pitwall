@@ -149,7 +149,7 @@ function FileStructurePopup({
           aria-describedby={undefined}
           onEscapeKeyDown={keepOpenWhileComposing}
           data-file-structure=""
-          className="fixed top-[15%] left-1/2 w-[560px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-md border border-ui-border bg-ui-panel text-[12px] text-ui-foreground shadow-lg"
+          className="fixed top-[15%] left-1/2 w-[560px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-sm text-ui-foreground shadow-lg"
         >
           <Dialog.Title className="sr-only">{T.fileStructure}</Dialog.Title>
           <Command
@@ -208,17 +208,14 @@ function FileStructurePopup({
                 })}
               {outline && state.serverFailed && (
                 <p
-                  className="px-3 py-1 text-[11px] text-ui-muted-foreground"
+                  className="px-3 py-1 text-ui-sm text-ui-muted-foreground"
                   data-structure-notice=""
                 >
                   {T.serverFailed}
                 </p>
               )}
               {total > shown.length && (
-                <p
-                  className="px-3 py-1 text-[11px] text-ui-muted-foreground"
-                  data-structure-more=""
-                >
+                <p className="px-3 py-1 text-ui-sm text-ui-muted-foreground" data-structure-more="">
                   {T.popupMore(total - shown.length)}
                 </p>
               )}

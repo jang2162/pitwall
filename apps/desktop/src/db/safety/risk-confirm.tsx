@@ -194,7 +194,7 @@ function StatementList({
               data-unparsed={unparsed ? "true" : undefined}
               className="flex flex-col gap-0.5"
             >
-              <span className="flex flex-wrap items-center gap-2 text-[12px]">
+              <span className="flex flex-wrap items-center gap-2 text-ui-sm">
                 <span className="text-ui-muted-foreground">
                   {T.confirm.statement(statement.index + 1)}
                 </span>
@@ -208,11 +208,11 @@ function StatementList({
                 )}
               </span>
               {text !== undefined && (
-                <pre className="max-h-24 overflow-auto font-mono text-[12px] whitespace-pre-wrap select-text">
+                <pre className="max-h-24 overflow-auto font-mono text-ui-sm whitespace-pre-wrap select-text">
                   {text}
                 </pre>
               )}
-              <ul className="text-[12px] text-ui-muted-foreground">
+              <ul className="text-ui-sm text-ui-muted-foreground">
                 {statement.reasons.map((reason) => (
                   <li key={reason} data-reason={reason}>
                     {T.reason[reason]}
@@ -245,7 +245,7 @@ function KvArg({ arg, T }: { arg: KvKey; T: DbSafetyStrings }) {
       >
         {JSON.stringify(text)}
         {text !== cut && (
-          <span className="ml-1 text-[11px] text-ui-accent">{T.confirm.kv.invisible}</span>
+          <span className="ml-1 text-ui-sm text-ui-accent">{T.confirm.kv.invisible}</span>
         )}
       </span>
     );
@@ -259,7 +259,7 @@ function KvArg({ arg, T }: { arg: KvKey; T: DbSafetyStrings }) {
       className="rounded-sm border border-ui-border px-1 break-all"
     >
       {hex}
-      <span className="ml-1 text-[11px] text-ui-muted-foreground">{T.confirm.kv.bytes}</span>
+      <span className="ml-1 text-ui-sm text-ui-muted-foreground">{T.confirm.kv.bytes}</span>
     </span>
   );
 }
@@ -273,7 +273,7 @@ function KvCommandLine({ argv, T }: { argv: readonly KvKey[]; T: DbSafetyStrings
       <p>{T.confirm.kv.command}</p>
       <p
         data-testid="db-confirm-kv-command"
-        className="flex max-h-48 flex-wrap gap-x-2 gap-y-1 overflow-auto rounded-sm border border-ui-border px-2 py-1 font-mono text-[12px] select-text"
+        className="flex max-h-48 flex-wrap gap-x-2 gap-y-1 overflow-auto rounded-sm border border-ui-border px-2 py-1 font-mono text-ui-sm select-text"
       >
         {shown.map((arg, i) => (
           // 인자는 자리가 곧 뜻이다(같은 글이 두 번 올 수 있다).
@@ -333,7 +333,7 @@ export function RiskConfirmDialog({
         >
           <Dialog.Title
             data-title={titleKind}
-            className="flex items-center gap-2 text-sm font-semibold"
+            className="flex items-center gap-2 text-ui-lg font-semibold"
           >
             {risky && <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent" />}
             {titleKind === "unread" ? T.confirm.titleUnread : T.confirm.title[titleKind]}

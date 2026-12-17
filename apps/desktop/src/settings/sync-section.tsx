@@ -28,11 +28,11 @@ import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 import { useSettingsStrings } from "./strings";
 
-const NOTE = "text-[12px] text-ui-muted-foreground";
-const ALERT = "text-[12px] text-ui-accent";
+const NOTE = "text-ui-sm text-ui-muted-foreground";
+const ALERT = "text-ui-sm text-ui-accent";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 const VALUE =
-  "max-h-40 overflow-auto rounded-sm border border-ui-border p-1 font-mono text-[11px] whitespace-pre-wrap break-all";
+  "max-h-40 overflow-auto rounded-sm border border-ui-border p-1 font-mono text-ui-sm whitespace-pre-wrap break-all";
 
 type Y = ReturnType<typeof useSettingsStrings>["sync"];
 
@@ -142,7 +142,7 @@ export function SyncSection() {
   if (status.error) {
     return (
       <div data-setting="sync" className="flex flex-col gap-1">
-        <h2 className="text-sm font-semibold">{Y.title}</h2>
+        <h2 className="text-ui-lg font-semibold">{Y.title}</h2>
         <span role="alert" className={ALERT}>
           {Y.failed(message(status.error))}
         </span>
@@ -152,7 +152,7 @@ export function SyncSection() {
   if (!view) {
     return (
       <div data-setting="sync" className="flex flex-col gap-1">
-        <h2 className="text-sm font-semibold">{Y.title}</h2>
+        <h2 className="text-ui-lg font-semibold">{Y.title}</h2>
         <span className={NOTE}>{Y.loading}</span>
       </div>
     );
@@ -166,7 +166,7 @@ export function SyncSection() {
   const disabled = busy || running;
   return (
     <div data-setting="sync" className="flex flex-col gap-1">
-      <h2 className="text-sm font-semibold">{Y.title}</h2>
+      <h2 className="text-ui-lg font-semibold">{Y.title}</h2>
       <span className={NOTE}>{Y.intro}</span>
       <span className={NOTE}>{Y.twoWays}</span>
       <span className={NOTE}>{Y.network}</span>
@@ -355,7 +355,7 @@ function Conflicts({
         const id = conflictId(c);
         return (
           <fieldset key={id} data-conflict={id} className="flex flex-col gap-0.5">
-            <legend className="font-mono text-[12px]">
+            <legend className="font-mono text-ui-sm">
               {c.file}: {c.key}
             </legend>
             {PICKS.map((pick) => (
@@ -438,7 +438,7 @@ function Review({
       )}
       {items.map((item) => (
         <div key={item.id} data-review={item.id} className="flex flex-col gap-0.5">
-          <span className="font-mono text-[12px]">
+          <span className="font-mono text-ui-sm">
             {item.file}: {item.key ?? Y.review.wholeFile}
           </span>
           <span className={NOTE}>

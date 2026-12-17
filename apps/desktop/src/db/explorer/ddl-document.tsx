@@ -193,7 +193,7 @@ export function DdlView({ spec, load, eager, font = {}, syntax }: DdlViewProps) 
   else body = <div ref={host} data-db-ddl-text="" className="h-full min-h-0" />;
   return (
     <div data-db-ddl={spec.tabId} className="flex h-full min-h-0 flex-col bg-editor-background">
-      <div className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-[12px] text-ui-muted-foreground">
+      <div className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-toolbar px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
         <span className="font-mono">{spec.connectionId}</span>
         <span className="min-w-0 flex-1 truncate" title={name}>
           {name}
