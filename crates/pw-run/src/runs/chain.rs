@@ -20,9 +20,14 @@
 //! # 중지
 //!
 //! 사슬이 **아직 띄우는 중이면** 그 사슬의 어느 실행을 멈춰도(사람의 `run.stop` · 에이전트의 `run_stop` · 창 닫기) 사슬 전체가
-//! 멈춘다 — 도는 실행을 모두 멈추고 남은 단계를 띄우지 않는다. 다 띄운 뒤에는 실행마다 따로다(복합 구성의 한 서버만 다시 띄울 수
-//! 있게). 에이전트의 호출이 버려지면(MCP 취소 · 끊김 — 되돌릴 수 없는 지점 앞) 사슬도 멈춘다. 되돌릴 수 없는 지점(`sql` 단계의
-//! 커밋) 뒤의 취소는 호출을 버리지 않으므로, 다음 단계를 띄우기 전에 취소를 보고 남은 단계를 띄우지 않는다.
+//! 멈춘다 — 도는 실행을 모두 멈추고 남은 단계를 띄우지 않는다. 창 닫기는 그 프로젝트에서 띄우는 중인 사슬을 직접 멈춘다 — 앞
+//! 단계가 끝난 뒤 · 다음 단계를 띄우기 전(재확인 · `sql` 단계의 비밀 받아 두기)이나 첫 단계 앞이라 멈출 실행이 없어도(창의 길은
+//! 확인을 받기 전부터 — `Runs::starting_chain`). 그때 띄우던 단계는 띄운 그 자리에서 멈춘다. 띄우는 도중(표에 든 뒤 · 종류가
+//! 서기 전)에 온 중지는 띄우기 오류(`stoppedWhileStarting` — 프로세스를 풀지 않고 끝냄)로 돌아오는데, 중지로만 생기는 오류라
+//! 사슬은 그것도 「멈춤」(`chainStopped`)으로 읽는다. 스스로 실패한 단계(중지를 받지 않고 0 이 아닌 끝 · 그 밖의 띄우기 오류)는
+//! 그 뒤에 사슬이 멈춰도 「실패」 다 — 중지가 실패를 「멈춤」 으로 가리지 않는다. 다 띄운 뒤에는 실행마다 따로다(복합 구성의 한
+//! 서버만 다시 띄울 수 있게). 에이전트의 호출이 버려지면(MCP 취소 · 끊김 — 되돌릴 수 없는 지점 앞) 사슬도 멈춘다. 되돌릴 수 없는
+//! 지점(`sql` 단계의 커밋) 뒤의 취소는 호출을 버리지 않으므로, 다음 단계를 띄우기 전에 취소를 보고 남은 단계를 띄우지 않는다.
 //!
 //! # 보이기
 //!
@@ -55,7 +60,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     LaunchedBy, NewRun, Relaunch, Relaunched, Run, RunExit, RunId, RunInfo, RunStartParams, Runs,
-    confirm, lock, size_of, stop_run,
+    STOPPED_WHILE_STARTING, confirm, lock, size_of, stop_run,
 };
 use crate::config::graph::{self, Chain, Node};
 use crate::config::{RunConfig, RunKindConfig};
@@ -125,6 +130,10 @@ impl ChainCtl {
         })
     }
 
+    fn finished(&self) -> bool {
+        lock(&self.state).finished
+    }
+
     /// 띄우는 중이면 사슬 전체를 멈춘다: 도는 실행을 모두 멈추고, 남은 단계를 띄우지 않는다.
     pub(crate) fn stop(&self) {
         let runs: Vec<Arc<Run>> = {
@@ -165,7 +174,7 @@ impl ChainCtl {
         // 붙기 전에 온 중지(창은 `run.started` 로 이 실행을 본다 — 띄우기가 돌아온 뒤에야 여기 붙는다)는 `stop_run` 이 빈
         // `run.chain` 을 보고 사슬을 멈추지 못했다. 여기서 멈춘다. `stop_run` 은 상태를 쓴 뒤 `run.chain` 을 읽고 여기는
         // `run.chain` 을 쓴 뒤 상태를 읽으므로(둘 다 잠금 안), 둘 중 적어도 하나는 상대를 본다.
-        if run.stop_requested() {
+        if run.stop_was_requested() {
             self.stop();
             return false;
         }
@@ -261,6 +270,11 @@ fn step_failed(key: &str, exit: &RunExit) -> RpcError {
     .with_data(json!({ "reason": "stepFailed", "config": key, "exit": exit }))
 }
 
+/// 오류의 `data.reason`.
+fn reason_of(e: &RpcError) -> Option<&str> {
+    e.data.as_ref()?.get("reason")?.as_str()
+}
+
 /// 사슬이 멈춰 그 단계를 띄우지 않았다(`CONFLICT`, `data.reason = "chainStopped"`). `CANCELLED` 가 아니다 — 그 코드면 MCP 세션이
 /// 감사 상세를 「취소」 로 덮어 앞 단계(커밋한 `sql` 단계)의 상세가 사라진다.
 fn chain_stopped(key: &str) -> RpcError {
@@ -302,6 +316,21 @@ impl ChainExec {
         steps: Vec<ChainStepRun>,
         cancel: Option<CancellationToken>,
     ) -> (Arc<Self>, oneshot::Receiver<Result<RunInfo, RpcError>>) {
+        let ctl = runs.starting_chain(project_id);
+        Self::with_ctl(runs, project_id, key, launched_by, steps, cancel, ctl)
+    }
+
+    /// [`Self::new`] 인데 먼저 등록해 둔 제어(`Runs::starting_chain`)로 — 창의 길은 사슬을 만들기 전(확인 · 비밀 받아 두기)부터
+    /// 창 닫기를 받는다.
+    pub(crate) fn with_ctl(
+        runs: &Runs,
+        project_id: &str,
+        key: &str,
+        launched_by: LaunchedBy,
+        steps: Vec<ChainStepRun>,
+        cancel: Option<CancellationToken>,
+        ctl: Arc<ChainCtl>,
+    ) -> (Arc<Self>, oneshot::Receiver<Result<RunInfo, RpcError>>) {
         let (tx, rx) = oneshot::channel();
         let id = format!(
             "{}-c{}",
@@ -314,7 +343,7 @@ impl ChainExec {
             project_id: project_id.to_owned(),
             key: key.to_owned(),
             launched_by,
-            ctl: ChainCtl::new(),
+            ctl,
             steps: Mutex::new(steps.into_iter().map(Some).collect()),
             started: AtomicBool::new(false),
             halted: AtomicBool::new(false),
@@ -350,9 +379,13 @@ impl ChainExec {
             (result, _) => result,
         };
         self.ctl.finish();
+        // 「멈춤」 은 사슬이 멈췄고 **알릴 오류가 그 멈춤**일 때만 — 먼저 스스로 실패한 단계가 있으면(그 뒤에 사람이 멈췄거나 창이
+        // 닫혔어도) 「실패」 다. 창 닫기 · 중지가 진짜 실패를 「멈춤」 으로 가리지 않는다.
         let state = match &result {
             Ok(()) => RunChainState::Done,
-            Err(_) if self.ctl.stopped() => RunChainState::Stopped,
+            Err(e) if self.ctl.stopped() && reason_of(e) == Some("chainStopped") => {
+                RunChainState::Stopped
+            }
             Err(_) => RunChainState::Failed,
         };
         if let Err(e) = &result {
@@ -407,12 +440,7 @@ impl ChainExec {
         let result = self.launch_step(step, wait).await;
         if let Err(e) = &result {
             self.halted.store(true, Ordering::SeqCst);
-            let follow_up = e
-                .data
-                .as_ref()
-                .and_then(|d| d.get("reason"))
-                .is_some_and(|r| r == "chainStopped")
-                && !self.ctl.stopped();
+            let follow_up = reason_of(e) == Some("chainStopped") && !self.ctl.stopped();
             if !follow_up {
                 lock(&self.first_error).get_or_insert_with(|| e.clone());
             }
@@ -432,7 +460,16 @@ impl ChainExec {
             return Err(chain_stopped(&key));
         }
         let recheck = self.started.swap(true, Ordering::SeqCst);
-        let info = (step.launch)(recheck, Arc::clone(&self.ctl)).await?;
+        let info = match (step.launch)(recheck, Arc::clone(&self.ctl)).await {
+            Ok(info) => info,
+            // 띄우는 도중(표에 든 뒤 · 종류가 서기 전)에 온 중지(창 닫기 · 그 실행의 `run.stop`)는 띄우기 오류로 돌아온다 — 중지로만
+            // 생기는 오류이므로 사슬을 멈추고 「멈춤」 으로 읽는다. 그 밖의 띄우기 오류는 그대로 실패다.
+            Err(e) if reason_of(&e) == Some(STOPPED_WHILE_STARTING) => {
+                self.ctl.stop();
+                return Err(chain_stopped(&key));
+            }
+            Err(e) => return Err(e),
+        };
         let info = attach_or_stop(&self.runs, &self.project_id, &key, info, &self.ctl)?;
         let run = self.runs.find(&self.project_id, &info.run_id)?;
         lock(&self.launched).push(info.clone());
@@ -453,7 +490,9 @@ impl ChainExec {
                 None => run.exited().await,
             };
             if exit.code != Some(0) {
-                return Err(if self.ctl.stopped() {
+                // 이 단계가 중지를 받아 끝났을 때만 「멈춤」 — 사슬이 멈췄어도(창 닫기 · 다른 갈래의 중지) 그 전에 스스로 끝난 단계는
+                // 실패다. 중지는 끝내기를 보내기 전에 표시되므로(`stop_run`) 사슬이 끝을 먼저 봐도 이 표시는 보인다.
+                return Err(if run.stop_was_requested() {
                     chain_stopped(&key)
                 } else {
                     step_failed(&key, &exit)
@@ -574,6 +613,15 @@ pub trait SqlWindowStep: Send {
 }
 
 impl Runs {
+    /// 그 프로젝트에서 띄우기 시작하는 사슬의 제어를 만들어 등록한다 — 창 닫기([`Runs::stop_project`])가 멈춘다.
+    pub(crate) fn starting_chain(&self, project_id: &str) -> Arc<ChainCtl> {
+        let ctl = ChainCtl::new();
+        let mut chains = lock(&self.inner.chains);
+        chains.retain(|(_, chain)| chain.upgrade().is_some_and(|c| !c.finished()));
+        chains.push((project_id.to_owned(), Arc::downgrade(&ctl)));
+        ctl
+    }
+
     /// 창의 `sql` 사슬 단계(pw-db 가 붙인다). 두 번째부터는 무시한다.
     pub fn attach_sql_window(&self, chain: Arc<dyn SqlWindowChain>) {
         let _ = self.inner.sql_window.set(chain);
@@ -726,6 +774,9 @@ impl Runs {
         restart: Option<Arc<Run>>,
         before_only: bool,
     ) -> Result<Option<RunInfo>, RpcError> {
+        // 사슬을 만들기 전(확인 · `sql` 단계의 비밀 받아 두기 · 다시 실행의 앞 실행 기다리기)에 창이 닫혀도 첫 단계를 띄우지 않게
+        // 지금 등록한다.
+        let ctl = self.starting_chain(&project_id);
         let restart_of = restart
             .as_ref()
             .map(|run| (run.config().to_owned(), run.id().to_owned()));
@@ -865,11 +916,19 @@ impl Runs {
             sql_steps.insert(i, prepared);
         }
         // 4. 모든 확인을 지났다 — `sql` 확인을 쓰고, 본 구성을 기록하고, (다시 실행이면 앞 실행이 끝난 것을 본 뒤) 띄운다.
+        // 그사이 창이 닫혔으면(사슬이 멈췄으면) 확인을 쓰지도 · 비밀을 받아 두지도 않는다.
+        let first_key = chain.steps.first().map_or(&chain.key, |s| &s.key);
+        if ctl.stopped() {
+            return Err(chain_stopped(first_key));
+        }
         for step in sql_steps.values() {
             step.consume()?;
         }
         // 띄울 때 쓸 비밀을 이 요청 안에서 받아 둔다(원격 — 19-v1-plan V1-18). 앞 실행을 멈추기 전에 — Desktop 은 요청을 보낸 뒤
         // 잠깐만 답한다.
+        if ctl.stopped() {
+            return Err(chain_stopped(first_key));
+        }
         let holds: Vec<_> = sql_steps.values().map(|step| step.hold()).collect();
         for hold in holds {
             hold.await;
@@ -954,8 +1013,15 @@ impl Runs {
                 }),
             });
         }
-        let (exec, first) =
-            ChainExec::new(self, &project_id, &chain.key, launched_by, runs_of, None);
+        let (exec, first) = ChainExec::with_ctl(
+            self,
+            &project_id,
+            &chain.key,
+            launched_by,
+            runs_of,
+            None,
+            ctl,
+        );
         tracing::info!(target: "pw_run", chain = %exec.id, config = %chain.key, steps = chain.steps.len(), before_only, "starting a chain from the window");
         if before_only {
             // 디버그 시작 앞: 끝까지 기다린다. 부른 쪽(창의 RPC)이 버려지면 사슬도 멈춘다.
