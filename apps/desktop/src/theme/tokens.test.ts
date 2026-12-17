@@ -214,7 +214,7 @@ describe("git · graph · diff tokens (M2-12)", () => {
   });
 
   it("keep text on the primary background (ui.primaryBackground) at body-text contrast (4.5:1), and the filled button visible (3:1) on dialogs and panels", () => {
-    // ui/button.tsx 의 `primary` 와 파일 트리의 검색 일치 표시: ui.primaryBackground 위 ui.accentForeground 글자. 채운 단추의 모양은
+    // ui/button.tsx 의 `primary`: ui.primaryBackground 위 ui.accentForeground 글자. 채운 단추의 모양은
     // 둘레 배경(대화상자 · 패널 · 툴바 · 창 배경)과의 대비로 보인다(WCAG 1.4.11).
     const surfaces = ["ui.panelBackground", "ui.background", "ui.toolbarBackground"] as const;
     const short: string[] = [];
@@ -232,6 +232,20 @@ describe("git · graph · diff tokens (M2-12)", () => {
             `${appearance} ui.primaryBackground on ${surface}: ${ratio.toFixed(2)} < 3.00`,
           );
       }
+    }
+    expect(short).toEqual([]);
+  });
+
+  it("keep the file tree's search match text (ui.accentForeground on ui.matchBackground) at body-text contrast (4.5:1)", () => {
+    // 파일 트리 검색의 일치 표시(`<mark>`, file-tree/file-tree.tsx). 단추 색(ui.primaryBackground)과 따로 둔 토큰이다(V1-44).
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      const ratio = contrast(values["ui.accentForeground"], values["ui.matchBackground"]);
+      if (ratio < 4.5)
+        short.push(
+          `${appearance} ui.accentForeground on ui.matchBackground: ${ratio.toFixed(2)} < 4.50`,
+        );
     }
     expect(short).toEqual([]);
   });
@@ -445,5 +459,9 @@ describe("styles.css", () => {
     expect(styles).toContain(
       `--color-ui-primary-background: var(${tokenCssVar("ui.primaryBackground")});`,
     );
+  });
+
+  it("maps the search match background to a Tailwind color (`bg-ui-match`)", () => {
+    expect(styles).toContain(`--color-ui-match: var(${tokenCssVar("ui.matchBackground")});`);
   });
 });

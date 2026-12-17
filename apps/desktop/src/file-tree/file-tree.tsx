@@ -178,7 +178,7 @@ function TreeRowView({
     ) : (
       <>
         {entry.name.slice(0, at)}
-        <mark className="bg-ui-primary-background text-ui-accent-foreground">
+        <mark className="bg-ui-match text-ui-accent-foreground">
           {entry.name.slice(at, at + query!.length)}
         </mark>
         {entry.name.slice(at + query!.length)}

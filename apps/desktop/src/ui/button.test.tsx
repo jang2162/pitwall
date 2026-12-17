@@ -49,7 +49,7 @@ describe("Button", () => {
         "border-ui-primary-background",
       ]),
     );
-    // ui.accent 위 흰 글자는 4.5:1 에 못 미친다(tokens.test.ts) — 글자가 깔리는 배경은 ui.primaryBackground 다.
+    // ui.accent 위 흰 글자는 4.5:1 에 못 미친다(tokens.test.ts) — 글자가 깔리는 단추 배경은 ui.primaryBackground 다.
     expect(b.className).not.toMatch(/(^|\s)(bg|border)-ui-accent(\s|$)/);
     expect(b.dataset.variant).toBe("primary");
   });
