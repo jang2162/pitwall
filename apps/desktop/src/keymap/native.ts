@@ -32,7 +32,7 @@ export interface KeymapNative {
    * `"reload"`(웹뷰가 페이지를 다시 읽는다), 아니면 그 창을 열고 이 창을 없앤다(`"moved"`). 미저장 확인은 부르기 전에 한다.
    */
   reopenProjectWindow?(projectId: string, state: unknown): Promise<"reload" | "moved">;
-  /** 이 창의 OS 제목(프로젝트 창 — 묶음 이름이 바뀌면 따라간다, src/App.tsx `ProjectWindowTitle`). 없으면(시험) 바꾸지 않는다. */
+  /** 이 창의 OS 제목(프로젝트 창 — 묶음 이름이 바뀌면 따라간다, src/layout/project-toolbar.tsx `TitleName`). 없으면(시험) 바꾸지 않는다. */
   setWindowTitle?(title: string): Promise<void>;
   /** 「Shell 명령 설치」(F2-1). macOS 에만 있다. 결과는 네이티브 대화상자가 알린다(src-tauri/src/shell_command.rs). */
   installShellCommand?(): Promise<void>;
