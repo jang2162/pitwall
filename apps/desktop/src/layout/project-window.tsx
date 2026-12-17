@@ -189,7 +189,7 @@ import {
   PANELS,
   persistLayout,
   restoreLayout,
-  showPanel,
+  toggleFromToolWindowBar,
   trackHiddenPanels,
   trackLastToolWindow,
   watchToolWindows,
@@ -331,7 +331,10 @@ function useOpenToolWindows(api: DockviewApi | undefined): ReadonlySet<string> {
   return useMemo(() => new Set(key ? key.split(" ") : []), [key]);
 }
 
-/** 툴 윈도우 바의 단추 하나. 누르면 그 툴 윈도우를 띄운다(숨겼으면 다시 열고, 접힌 dock 은 편다 — `showPanel`). */
+/**
+ * 툴 윈도우 바의 단추 하나 — 열기/닫기 토글(10-ui §5.1, `toggleFromToolWindowBar`). 보이면 그 dock 을 접고, 아니면 띄운다(숨겼으면
+ * 다시 열고, 접힌 dock 은 편다). `aria-pressed` 가 보임을 따른다.
+ */
 function ToolWindowButton({
   id,
   edge,
@@ -358,7 +361,7 @@ function ToolWindowButton({
       aria-pressed={open}
       data-tool-window-button={id}
       disabled={!api}
-      onClick={() => api && showPanel(api, id)}
+      onClick={() => api && toggleFromToolWindowBar(api, id)}
       className={`relative flex size-6 flex-none items-center justify-center rounded-sm ${
         open
           ? `bg-ui-active text-ui-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded-full before:bg-ui-accent ${edge === "left" ? "before:-left-1" : "before:-right-1"}`
@@ -370,7 +373,7 @@ function ToolWindowButton({
         <span
           data-badge
           aria-hidden
-          className="absolute -top-1 -right-1 min-w-3 rounded-full bg-[var(--pw-diagnostic-error)] px-0.5 text-center text-[9px] leading-3 text-ui-accent-foreground"
+          className="absolute -top-1 -right-1 min-w-3 rounded-full bg-[var(--pw-diagnostic-error)] px-0.5 text-center text-[9px] leading-3 text-ui-background"
         >
           {badge > 99 ? "99+" : badge}
         </span>

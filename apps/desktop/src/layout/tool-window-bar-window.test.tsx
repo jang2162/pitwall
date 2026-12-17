@@ -22,6 +22,7 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
 import { activeWorktreeStore } from "../open-with/active-worktree";
+import { projectOpenInbox } from "../project-open";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
@@ -34,6 +35,8 @@ const host = vi.hoisted(() => ({
   files: new Map<string, string>(),
   /** 프로젝트 id → 저장된 프로젝트 상태(`$DATA/projects/<id>/state.json`). */
   states: new Map<string, unknown>(),
+  /** 사용자 `$CONFIG/keymap.toml`(설정 계층이 JSON 으로 바꾼 값). 없으면 파일이 없다. */
+  keymap: undefined as unknown,
 }));
 
 vi.mock("../tauri-transport", async () => {
@@ -56,7 +59,13 @@ vi.mock("../tauri-transport", async () => {
             return reply(i18nState("ko"));
           case "config.get":
             return reply({
-              snapshot: { files: [], notices: [] },
+              snapshot: {
+                files:
+                  host.keymap === undefined
+                    ? []
+                    : [{ id: "keymap", value: host.keymap as never, layers: [] }],
+                notices: [],
+              },
               error: null,
             } satisfies ConfigView);
           case "keymap.get":
@@ -192,6 +201,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?window=project&project=p1");
   host.files = new Map();
   host.states = new Map();
+  host.keymap = undefined;
   activeWorktreeStore.setState({ top: undefined });
   localStorage.clear();
 });
@@ -321,9 +331,14 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
   expect(bottomDock()).toEqual({ active: "problems", collapsed: false });
   expect(pressed()).toEqual(["project", "problems", "notifications"]);
 
-  // 이미 보이는 것을 다시 눌러도 감추지 않는다(왼쪽 단추와 같다 — 감추기는 ⌘6 등 열기 액션).
+  // 보이는 것을 다시 누르면 그 dock 을 접는다(10-ui §5.1 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」). 한 번 더 누르면 편다.
+  await click("problems");
+  expect(bottomDock()).toEqual({ active: "problems", collapsed: true });
+  expect(button("problems").getAttribute("aria-pressed")).toBe("false");
+  expect(pressed()).toEqual(["project", "notifications"]);
   await click("problems");
   expect(bottomDock()).toEqual({ active: "problems", collapsed: false });
+  expect(button("problems").getAttribute("aria-pressed")).toBe("true");
 
   // 숨긴(닫은) 것은 숨길 때 있던 곳에 다시 연다.
   await act(async () => dock!.getPanel("git")!.api.close());
@@ -338,6 +353,32 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
   expect(icon("queryResults")).not.toBe(icon("project"));
   expect(icon("searchResults")).not.toBe(icon("project"));
   expect(icon("queryResults")).not.toBe(icon("searchResults"));
+});
+
+it("hides a tool window that is on screen even while the focus is in the editor, and shows it again", async () => {
+  host.files = new Map([["/work/demo/src/lib.rs", "fn lib() {}\n"]]);
+  await mount();
+  await act(async () => projectOpenInbox.push({ file: "/work/demo/src/lib.rs" }));
+  await settle();
+  // 포커스가 든 패널은 에디터 탭이다 — 열기 액션(⌘1)이라면 이때 프로젝트 창을 접지 않고 앞으로 띄우기만 한다.
+  expect((dock!.activePanel?.params as { path?: string } | undefined)?.path).toBe(
+    "/work/demo/src/lib.rs",
+  );
+  expect(pressed()).toEqual(["project", "run", "notifications"]);
+
+  await click("project");
+  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+  expect(button("project").getAttribute("aria-pressed")).toBe("false");
+  expect(pressed()).toEqual(["run", "notifications"]);
+
+  await click("project");
+  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+  expect(button("project").getAttribute("aria-pressed")).toBe("true");
+
+  // 오른쪽 바도 같다.
+  await click("notifications");
+  expect(dock!.getEdgeGroup("right")!.isCollapsed()).toBe(true);
+  expect(button("notifications").getAttribute("aria-pressed")).toBe("false");
 });
 
 it("marks the tool windows a preset shows, and the ones a reopened window restores", async () => {
@@ -372,5 +413,18 @@ it("lists the start actions with their shortcuts in an editor area with no tabs"
     ["액션 찾기", "⇧⌘A"],
     ["프로젝트 툴 윈도우", "⌘1"],
     ["터미널 툴 윈도우", "⌥F12"],
+  ]);
+});
+
+it("drops a start action whose key the user's keymap takes away", async () => {
+  host.keymap = { schema: 1, unbind: [{ action: "search.recentFiles" }] };
+  await mount();
+  const empty = document.querySelector<HTMLElement>('[data-testid="editor-empty"]')!;
+  expect([...empty.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual([
+    "모든 곳에서 찾기",
+    "파일로 이동",
+    "액션 찾기",
+    "프로젝트 툴 윈도우",
+    "터미널 툴 윈도우",
   ]);
 });

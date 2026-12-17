@@ -342,3 +342,16 @@ it("counts an error as seen when it arrives while the notifications tool window 
     "disk gone",
   );
 });
+
+// V1-41: 배지는 99 를 넘으면 「99+」 로 줄이고, 단추 이름은 실제 수를 읽는다.
+it("caps the notifications badge at 99+ and still reads the full count", async () => {
+  await mount();
+  await runAction("모든 툴 윈도우 숨기기");
+  await act(async () => {
+    for (let taskId = 1; taskId <= 100; taskId++)
+      host.emit("task.finished", { taskId, title: `t${taskId}`, status: "failed", error: "gone" });
+  });
+  await settle();
+  expect(badge()).toBe("99+");
+  expect(bell().getAttribute("aria-label")).toBe("알림 — 보지 않은 오류 100개");
+});

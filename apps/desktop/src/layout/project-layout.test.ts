@@ -16,6 +16,7 @@ import {
   restoreLayout,
   saveLayout,
   showPanel,
+  toggleFromToolWindowBar,
   toggleToolWindow,
   trackHiddenPanels,
   watchToolWindows,
@@ -300,6 +301,44 @@ describe("tool window actions", () => {
       expect(api.getEdgeGroup(dock)!.isCollapsed()).toBe(true);
     }
     expect(placement(api)).toEqual(defaultPlacement);
+  });
+});
+
+describe("tool window bar button", () => {
+  it("folds the dock of a tool window on screen whatever has the focus, and shows it otherwise", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    openEditorTabs(api);
+    // 활성 패널은 에디터 탭이다 — 열기 액션(toggleToolWindow)은 이때 접지 않는다.
+    toggleToolWindow(api, "project");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+    api.getPanel("editor-1")!.api.setActive();
+
+    toggleFromToolWindowBar(api, "project");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+    toggleFromToolWindowBar(api, "project");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+
+    // 뒤 탭은 보이지 않으니 앞으로 띄운다.
+    toggleFromToolWindowBar(api, "commit");
+    expect(edge(api, "left").activePanel?.id).toBe("commit");
+    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+
+    // 숨긴 것은 다시 연다.
+    api.getPanel("git")!.api.close();
+    await settle();
+    toggleFromToolWindowBar(api, "git");
+    expect(placement(api).git).toBe("bottom");
+    expect(edge(api, "bottom").activePanel?.id).toBe("git");
+  });
+
+  it("only shows a tool window moved to the centre, which has no dock to fold", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.getPanel("structure")!.api.moveTo({ group: api.addGroup() });
+    toggleFromToolWindowBar(api, "structure");
+    expect(placement(api).structure).toBe("centre");
+    expect(api.getPanel("structure")!.api.isVisible).toBe(true);
   });
 });
 
