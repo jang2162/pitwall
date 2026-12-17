@@ -436,19 +436,18 @@ export function isToolWindowOpen(api: DockviewApi, id: string): boolean {
 }
 
 /**
- * 툴 윈도우 바 단추(10-ui §5.1 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」, V1-41). 화면에 보이면(`isToolWindowOpen`) 그 dock 을
- * 접고 — dock 탭 줄의 앞 탭을 누를 때와 같은 감추기다 — 아니면 띄운다(`showPanel`). 열기 액션(`toggleToolWindow`)과 달리 포커스가
- * 든 패널인지는 보지 않는다 — 포커스가 에디터에 있어도 보이는 창의 단추는 감춘다. 가운데 · floating 으로 옮긴 것은 접을 dock 이 없어
- * 띄우기만 한다(`toggleToolWindow` 와 같다).
+ * 툴 윈도우 바 단추(10-ui §5.1 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」, V1-41). 화면에 보이면(`isToolWindowOpen`) 감추고, 아니면
+ * 띄운다(`showPanel`). 감추기는 dock 의 것이면 그 dock 을 접는다 — dock 탭 줄의 앞 탭을 누를 때와 같다. 가운데 · floating 으로 옮긴
+ * 것은 접을 dock 이 없어 ✕ 와 같이 숨긴다(`trackHiddenPanels` 가 있던 곳을 기억해, 다시 누르면 `showPanel` 이 그리로 연다). 열기
+ * 액션(`toggleToolWindow`)과 달리 포커스가 든 패널인지는 보지 않는다 — 포커스가 에디터에 있어도 보이는 창의 단추는 감춘다.
  */
 export function toggleFromToolWindowBar(api: DockviewApi, id: string) {
   const panel = api.getPanel(id);
   if (panel && isToolWindowOpen(api, id)) {
     const group = panel.group.api;
-    if (group.location.type === "edge") {
-      group.collapse();
-      return;
-    }
+    if (group.location.type === "edge") group.collapse();
+    else panel.api.close();
+    return;
   }
   showPanel(api, id);
 }

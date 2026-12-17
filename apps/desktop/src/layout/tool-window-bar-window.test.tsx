@@ -428,3 +428,19 @@ it("drops a start action whose key the user's keymap takes away", async () => {
     "터미널 툴 윈도우",
   ]);
 });
+
+it("hides a tool window moved to the centre from its bar button, and brings it back there", async () => {
+  await mount();
+  await act(async () => dock!.getPanel("terminal")!.api.moveTo({ group: dock!.addGroup() }));
+  await settle();
+  expect(button("terminal").getAttribute("aria-pressed")).toBe("true");
+
+  await click("terminal");
+  expect(dock!.getPanel("terminal")).toBeUndefined();
+  expect(button("terminal").getAttribute("aria-pressed")).toBe("false");
+
+  await click("terminal");
+  const terminal = dock!.getPanel("terminal")!;
+  expect(terminal.group.api.location.type).toBe("grid");
+  expect(button("terminal").getAttribute("aria-pressed")).toBe("true");
+});

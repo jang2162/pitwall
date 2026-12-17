@@ -332,13 +332,36 @@ describe("tool window bar button", () => {
     expect(edge(api, "bottom").activePanel?.id).toBe("git");
   });
 
-  it("only shows a tool window moved to the centre, which has no dock to fold", () => {
+  it("hides a tool window moved to the centre, which has no dock to fold, and reopens it there", async () => {
     const api = dockview();
     buildDefaultLayout(api);
     api.getPanel("structure")!.api.moveTo({ group: api.addGroup() });
+    expect(openToolWindows(api)).toContain("structure");
+
+    toggleFromToolWindowBar(api, "structure");
+    await settle();
+    expect(api.getPanel("structure")).toBeUndefined();
+    expect(hiddenPanels(api).get("structure")).toBe("centre");
+    expect(openToolWindows(api)).not.toContain("structure");
+
     toggleFromToolWindowBar(api, "structure");
     expect(placement(api).structure).toBe("centre");
-    expect(api.getPanel("structure")!.api.isVisible).toBe(true);
+    expect(openToolWindows(api)).toContain("structure");
+  });
+
+  it("hides a floating tool window the same way", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.addFloatingGroup(api.getPanel("problems")!);
+    expect(openToolWindows(api)).toContain("problems");
+
+    toggleFromToolWindowBar(api, "problems");
+    await settle();
+    expect(api.getPanel("problems")).toBeUndefined();
+    expect(hiddenPanels(api).has("problems")).toBe(true);
+
+    toggleFromToolWindowBar(api, "problems");
+    expect(openToolWindows(api)).toContain("problems");
   });
 });
 
