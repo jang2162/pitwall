@@ -1,7 +1,8 @@
 // 공용 단추(19-v1-plan V1-43, 10-ui §6). 웹뷰의 단추는 이것을 쓴다 — 파일마다 단추 클래스 상수를 두지 않는다.
 //
 // 변형:
-// - `primary` — 대화상자 · 양식의 기본 행동(Enter 가 누르는 것). 칠한 단추(`ui.accent` 위 `ui.accentForeground`).
+// - `primary` — 대화상자 · 양식의 기본 행동(Enter 가 누르는 것). 칠한 단추(`ui.primaryBackground` 위 `ui.accentForeground` — `ui.accent` 위 흰 글자는
+//   본문 대비에 못 미쳐 따로 둔 토큰이다).
 // - `secondary` — 보통 단추. 테두리를 두른 패널색.
 // - `ghost` — 툴바 · 아이콘 단추. 테두리 · 배경 없이 마우스를 올리면 칠한다. 글자색은 놓인 곳(툴바 · 툴 윈도우 머리)을
 //   물려받는다 — 흐린 아이콘 단추는 `className` 으로 `text-ui-muted-foreground` 를 준다(다른 변형은 글자색을 정해 덮을 수 없다).
@@ -27,7 +28,7 @@ const BASE =
 
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "border border-ui-accent bg-ui-accent text-ui-accent-foreground enabled:hover:brightness-90",
+    "border border-ui-primary-background bg-ui-primary-background text-ui-accent-foreground enabled:hover:brightness-90",
   secondary:
     "border border-ui-border bg-ui-panel text-ui-foreground enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",
   ghost: "enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",

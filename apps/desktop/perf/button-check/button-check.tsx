@@ -2,7 +2,7 @@
 // 칠해지는지는 진짜 브라우저에서만 보인다.
 //
 // - 주소에 `dialog` 가 없으면: 라이트 · 다크마다 변형 넷을 그리고, 계산된 색(`getComputedStyle`)이 토큰 색인지 본다 — primary 의
-//   배경 · 글자(`ui.accent` · `ui.accentForeground`), secondary 의 배경 · 테두리 · 글자, danger 의 글자 · 테두리(`ui.danger`),
+//   배경 · 글자(`ui.primaryBackground` · `ui.accentForeground`), secondary 의 배경 · 테두리 · 글자, danger 의 글자 · 테두리(`ui.danger`),
 //   ghost 는 배경이 없다. 결과는 `window.__buttonCheck` 와 페이지 제목(`done ok` · `done FAIL`)에 남는다.
 // - `?dialog=<이름>&theme=<light|dark>` 면 그 대화상자 하나를 그린다(스크린숏용 — 이름은 아래 `DIALOGS`). 제목은 곧바로 `done ok`.
 //
@@ -104,7 +104,7 @@ function colors(root: HTMLElement) {
       ),
     );
     const want = {
-      accent: tokenColor("ui.accent"),
+      primary: tokenColor("ui.primaryBackground"),
       accentForeground: tokenColor("ui.accentForeground"),
       panel: tokenColor("ui.panelBackground"),
       border: tokenColor("ui.border"),
@@ -117,7 +117,7 @@ function colors(root: HTMLElement) {
       (seen[appearance] ??= {})[what] = got;
       if (got !== wanted) failures.push(`${appearance} ${what}: ${got} != ${wanted}`);
     };
-    expect("primary background", style("primary").backgroundColor, want.accent);
+    expect("primary background", style("primary").backgroundColor, want.primary);
     expect("primary text", style("primary").color, want.accentForeground);
     expect("secondary background", style("secondary").backgroundColor, want.panel);
     expect("secondary border", style("secondary").borderTopColor, want.border);

@@ -40,11 +40,17 @@ function render(node: React.ReactNode): HTMLButtonElement {
 }
 
 describe("Button", () => {
-  it("fills the primary button with the accent and its foreground", () => {
+  it("fills the primary button with the primary background and the accent foreground", () => {
     const b = render(<Button variant="primary">OK</Button>);
     expect(classes(b)).toEqual(
-      expect.arrayContaining(["bg-ui-accent", "text-ui-accent-foreground", "border-ui-accent"]),
+      expect.arrayContaining([
+        "bg-ui-primary-background",
+        "text-ui-accent-foreground",
+        "border-ui-primary-background",
+      ]),
     );
+    // ui.accent 위 흰 글자는 4.5:1 에 못 미친다(tokens.test.ts) — 글자가 깔리는 배경은 ui.primaryBackground 다.
+    expect(b.className).not.toMatch(/(^|\s)(bg|border)-ui-accent(\s|$)/);
     expect(b.dataset.variant).toBe("primary");
   });
 
@@ -172,6 +178,20 @@ describe("webview sources", () => {
     expect(found).toEqual([]);
   });
 
+  it("put no text on the accent color — filled text backgrounds use ui.primaryBackground", () => {
+    // ui.accent 위 ui.accentForeground 는 4.28:1 이다(tokens.test.ts). accent 는 포커스 링 · 링크 · 선 · 진행 막대로만 쓴다.
+    const found = files.flatMap(({ path, text }) =>
+      text
+        .split("\n")
+        .filter(
+          (line) =>
+            /(^|[\s"`:])bg-ui-accent(?![-\w])/.test(line) && /text-ui-accent-foreground/.test(line),
+        )
+        .map((line) => `${path}: ${line.trim()}`),
+    );
+    expect(found).toEqual([]);
+  });
+
   it("give <Button> only layout classes, never ones that fight its variant or size", () => {
     // 같은 속성의 두 클래스는 CSS 의 차례로 갈려 어느 쪽이 이길지 정해지지 않는다(ui/button.tsx 머리 주석).
     const fights =
@@ -199,7 +219,6 @@ describe("button colors", () => {
         .filter((c) => c.startsWith("ui-")),
     );
     expect([...colors].sort()).toEqual([
-      "ui-accent",
       "ui-accent-foreground",
       "ui-active",
       "ui-border",
@@ -207,6 +226,7 @@ describe("button colors", () => {
       "ui-foreground",
       "ui-hover",
       "ui-panel",
+      "ui-primary-background",
     ]);
     for (const c of colors) expect(styles).toContain(`--color-${c}: var(--pw-`);
     // 토큰 밖 색(이름 붙은 Tailwind 색 · 임의 값)을 쓰지 않는다.
