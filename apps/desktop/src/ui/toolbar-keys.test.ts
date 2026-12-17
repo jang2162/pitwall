@@ -80,6 +80,16 @@ describe("rovingToolbar", () => {
     expect(document.activeElement!.id).toBe("a");
   });
 
+  it("leaves a key that ends a Korean composition to the field, also as WebKit's keyCode 229", () => {
+    mount('<input id="text" value="한" /><button id="b">b</button>');
+    const input = byId("text") as HTMLInputElement;
+    input.focus();
+    input.setSelectionRange(1, 1);
+    expect(press("ArrowRight", { isComposing: true })).toBe(false);
+    expect(press("ArrowRight", { keyCode: 229 })).toBe(false);
+    expect(document.activeElement!.id).toBe("text");
+  });
+
   it("lets a text field keep its caret keys — it leaves only from the start (←) or the end (→)", () => {
     mount('<button id="a">a</button><input id="text" value="abc" /><button id="b">b</button>');
     const input = byId("text") as HTMLInputElement;

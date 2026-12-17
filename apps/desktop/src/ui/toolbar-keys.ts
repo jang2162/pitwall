@@ -11,7 +11,10 @@
 // - 항목이 나중에 생기거나 꺼지고 켜져도(run-picker 가 포털로 그리는 실행 단추, 실행 중에만 켜지는 중지) 다시 맞춘다
 //   (MutationObserver)
 //
-// 수정 키(⌘ · ⌃ · ⌥ · ⇧)가 함께 눌리면 가져가지 않는다 — 창 키맵의 몫이다. 한글 조합 중의 키도 그대로 둔다.
+// 수정 키(⌘ · ⌃ · ⌥ · ⇧)가 함께 눌리면 가져가지 않는다 — 창 키맵의 몫이다. 한글 조합 중의 키도 그대로 둔다 — WebKit 이 조합을 끝내는
+// 키를 보내는 꼴(`keyCode` 229, `isComposing` 거짓)까지(ui/ime.ts `isComposingKey`).
+
+import { isComposingKey } from "./ime";
 
 const ITEMS =
   'button, input:not([type="hidden"]), select, textarea, a[href], [role="button"], [role="checkbox"], [role="switch"], [role="combobox"]';
@@ -65,7 +68,7 @@ export function rovingToolbar(toolbar: HTMLElement): () => void {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+    if (e.defaultPrevented || isComposingKey(e) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
       return;
     const target = e.target;
     if (!(target instanceof HTMLElement) || !ownItem(target)) return;
