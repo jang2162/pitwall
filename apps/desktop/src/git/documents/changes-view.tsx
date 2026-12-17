@@ -20,6 +20,7 @@ import { create } from "zustand";
 import { useEditorFont } from "../../editor/editor-font";
 import { type ProjectStrings, useProjectStrings } from "../../layout/strings";
 import { Button } from "../../ui/button";
+import { FOCUS_RING_INSET } from "../../ui/focus-ring";
 import {
   type DiffContent,
   type DiffController,
@@ -138,7 +139,7 @@ function FileTree({
         else return;
         e.preventDefault();
       }}
-      className="h-full overflow-auto outline-none"
+      className={`h-full overflow-auto ${FOCUS_RING_INSET}`}
     >
       <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
         {virtual.getVirtualItems().map((item) => {

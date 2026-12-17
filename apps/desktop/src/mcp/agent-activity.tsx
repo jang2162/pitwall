@@ -55,6 +55,7 @@ import {
 import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { type AuditLog, createAuditLog } from "./audit-log";
 import { useMcpProjectId } from "./mcp-status";
 import { PendingApprovals } from "./pending-approvals";
@@ -264,7 +265,7 @@ export function AgentActivityToolWindow({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       {/* 프로젝트가 없으면(도킹 영역만의 시험 · 프로젝트 없는 창) Host 도 찾지 않는다. */}
       {projectId !== undefined && <AgentActivity api={api} projectId={projectId} />}
@@ -618,7 +619,7 @@ function CallLog({
         tabIndex={0}
         data-testid="mcp-log-rows"
         onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
+        className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_RING_INSET}`}
       >
         <div role="rowgroup" className="sticky top-0 z-10 min-w-[640px] bg-ui-panel">
           <div

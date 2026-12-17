@@ -26,6 +26,7 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import {
   ancestors,
   innermostAt,
@@ -93,7 +94,7 @@ export function StructureToolWindow(props: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       <div className="flex h-[26px] flex-none items-center gap-1 border-b border-ui-border px-2 text-ui-sm">
         <span className="min-w-0 flex-1 truncate">
@@ -296,7 +297,7 @@ function StructureTree({
       tabIndex={0}
       data-keymap-context="structure"
       onKeyDown={onKeyDown}
-      className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
+      className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_RING_INSET}`}
     >
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((item) => {

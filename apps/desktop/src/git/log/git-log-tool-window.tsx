@@ -32,6 +32,7 @@ import { useActiveWorktree } from "../../open-with/active-worktree";
 import { useHost, targetProjectId } from "../../rpc/host";
 import { useTheme } from "../../theme/theme-switcher";
 import { Button } from "../../ui/button";
+import { FOCUS_RING_INSET } from "../../ui/focus-ring";
 import { useBranch, windowBranch } from "../branch-state";
 import { BranchPanel } from "./branch-panel";
 import { CommitDetail } from "./commit-detail";
@@ -152,7 +153,7 @@ export function GitLogToolWindow({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       <GitLogView load={shown} />
     </div>

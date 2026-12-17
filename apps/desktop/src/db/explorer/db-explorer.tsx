@@ -54,6 +54,7 @@ import {
 import type { GitConfirm } from "../../git/dialogs/git-dialogs";
 import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
+import { FOCUS_RING_INSET } from "../../ui/focus-ring";
 import { isComposingKey } from "../../ui/ime";
 import { ConnectionMark } from "../safety/connection-mark";
 import { EXPLORER_ACTIONS, EXPLORER_CONTEXT, EXTERNAL_ACTIONS } from "./explorer-actions";
@@ -929,7 +930,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
             onContextMenu={(e) => {
               if (e.target === scrollRef.current) setMenuRow(undefined);
             }}
-            className="min-h-0 flex-1 overflow-auto text-ui-base outline-none data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing"
+            className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing ${FOCUS_RING_INSET}`}
           >
             {body}
           </div>

@@ -26,6 +26,7 @@ import {
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { Button } from "../../ui/button";
+import { FOCUS_RING_INSET } from "../../ui/focus-ring";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
@@ -175,7 +176,7 @@ export function CommitToolWindow({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       <CommitView banner={<OperationBanner placement="commit" />} />
     </div>
@@ -447,7 +448,7 @@ function CommitList({
       aria-label={T.title}
       data-commit-list=""
       onKeyDown={onKeyDown}
-      className="h-full overflow-auto text-ui-base outline-none"
+      className={`h-full overflow-auto text-ui-base ${FOCUS_RING_INSET}`}
     >
       {!hasFiles && (
         <div className="px-3 py-2 text-ui-muted-foreground" data-commit-empty="">

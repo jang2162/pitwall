@@ -24,6 +24,7 @@ import {
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
 import {
   BYTES_PER_ROW,
@@ -317,7 +318,7 @@ export function HexViewer({ panel, params, doc }: SelfReadProps) {
         tabIndex={0}
         onScroll={onScroll}
         onKeyDown={onKeyDown}
-        className="relative min-h-0 flex-1 overflow-auto font-mono text-ui-sm outline-none select-text"
+        className={`relative min-h-0 flex-1 overflow-auto font-mono text-ui-sm select-text ${FOCUS_RING_INSET}`}
       >
         <div style={{ height: scrollHeight(size, ROW_PX) }} />
         <div

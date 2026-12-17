@@ -68,6 +68,7 @@ import { useFindStrings } from "../search/strings";
 import { useHost } from "../rpc/host";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { Button } from "../ui/button";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { isComposingKey } from "../ui/ime";
 import { useFileDialogs } from "./file-dialogs";
 import { type FileOps, fileOps, fileOpsActions } from "./file-ops";
@@ -544,7 +545,7 @@ export function FileTree({
                 setMenuRow(rows[0]);
             }}
             data-dragging={drag ? (drag.copy ? "copy" : "move") : undefined}
-            className="min-h-0 flex-1 overflow-auto text-ui-base outline-none data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing"
+            className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing ${FOCUS_RING_INSET}`}
           >
             {root === undefined ? (
               <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>
@@ -943,7 +944,7 @@ export function FileTreeToolWindow({ api }: IDockviewPanelProps) {
       data-tool-window={api.id}
       data-machine={machine}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       <TreeToolbar model={model} />
       <FileTree model={model} handlers={handlers} platform={platform} focusRequest={focusRequest} />

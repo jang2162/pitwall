@@ -20,6 +20,7 @@ import {
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
 import type { UsageFile } from "../lsp/navigation";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { openSnapshotRow, useFindWindow } from "./find-in-files";
 import { FindStatusText, useFindSnapshot } from "./find-popup";
 import type { FindSession } from "./find-session";
@@ -73,7 +74,7 @@ export function SearchResultsToolWindow({ api }: IDockviewPanelProps) {
     <div
       data-tool-window={api.id}
       tabIndex={-1}
-      className="flex h-full flex-col bg-ui-panel text-ui-foreground outline-none"
+      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
     >
       {pinned?.kind === "find" ? (
         // 고정이 바뀌면 펼침 · 선택을 처음부터.
@@ -244,7 +245,7 @@ function ResultTree<F extends TreeFile>({
         tabIndex={0}
         data-keymap-context="searchResults"
         onKeyDown={onKeyDown}
-        className="min-h-0 flex-1 overflow-auto text-ui-sm outline-none"
+        className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_RING_INSET}`}
       >
         <div
           role="presentation"
