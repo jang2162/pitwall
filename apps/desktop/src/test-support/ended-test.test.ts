@@ -193,6 +193,39 @@ describe("endTest", () => {
     }
   });
 
+  // 가짜 타이머를 건 채 닫고 `useRealTimers()` 로 돌리면 지우는 타이머가 버려져 토스트가 영영 남는다(act 가 던져 쌓인 갱신이
+  // 버려질 때도 같다). 그때는 기다릴 것이 없으니 `endTest()` 는 경고만 남기고 돌아와야 한다 — 던지면 `afterEach` 의 unmount 가
+  // 빠지고 같은 파일의 뒤 시험이 줄줄이 실패한다. 시한 2 초를 다 기다리므로 vitest 기본 5 초 대신 넉넉한 시한을 준다.
+  it("does not fail when a closed toast can no longer be removed", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      await act(async () => root.render(createElement(Toaster)));
+      await act(async () => {
+        toast("stuck");
+        vi.advanceTimersByTime(0);
+      });
+      expect(document.querySelector("[data-sonner-toast]")).not.toBeNull();
+      await act(async () => {
+        toast.dismiss();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      expect(document.querySelector(REMOVING_TOAST)).not.toBeNull();
+      vi.useRealTimers();
+      await expect(endTest()).resolves.toBeUndefined();
+      expect(document.querySelector(REMOVING_TOAST)).not.toBeNull();
+      expect(warn).toHaveBeenCalledOnce();
+      expect(globalThis.IS_REACT_ACT_ENVIRONMENT).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+      reactAct(() => root.unmount());
+      host.remove();
+    }
+  }, 10_000);
+
   it("does not wait when no toast is closing", async () => {
     let done = false;
     void endTest().then(() => {
