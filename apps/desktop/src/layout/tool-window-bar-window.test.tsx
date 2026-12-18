@@ -742,6 +742,12 @@ it("does nothing when dropped on its own group or outside the bars, and the clic
   await dragButton("run", "outside");
   expect(place("run")).toBe("bottom");
   expect({ pressed: pressed(), bottom: bottomDock() }).toEqual(before);
+  // 보이지 않는 툴 윈도우(아래 dock 의 뒤 탭)도 제 묶음에 놓으면 열리지 않는다 — 옮기기(`moveToolWindow`)는 제자리면 띄우므로
+  // 놓는 쪽이 먼저 거른다.
+  expect(button("terminal").getAttribute("aria-pressed")).toBe("false");
+  await dragButton("terminal", "bottom");
+  expect(button("terminal").getAttribute("aria-pressed")).toBe("false");
+  expect({ pressed: pressed(), bottom: bottomDock() }).toEqual(before);
   // 끌지 않고 누르면 여전히 토글이다.
   await click("run");
   expect(bottomDock().collapsed).toBe(true);
