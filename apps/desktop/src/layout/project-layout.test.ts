@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EDITOR_PANEL } from "../editor/editor-tabs";
 import {
+  acceptsDrop,
   applyPreset,
   buildDefaultLayout,
   collapseAllDocks,
+  guardDockDrops,
   hiddenPanels,
   LAYOUT_STORAGE_KEY,
   LAYOUT_VERSION,
@@ -524,6 +526,93 @@ describe("moving a tool window", () => {
     moveToolWindow(api, "terminal", "right");
     expect(listener).toHaveBeenCalled();
     watched.dispose();
+  });
+});
+
+/**
+ * dockview 의 HTML5 끌기를 흘린다: `panelId` 의 탭에서 끌기를 시작해 `group` 의 내용 위로 끌고 놓는다. happy-dom 은 요소 크기가 0 이라
+ * dockview 가 놓을 자리를 셈하지 않으므로 내용 요소에 크기를 준다. 놓을 자리 표시가 떴는지(`overlay`)를 돌려준다.
+ */
+function dragTabOnto(panelId: string, group: { element: HTMLElement }) {
+  const tab = document.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${panelId}"]`)!;
+  const content = group.element.querySelector<HTMLElement>(".dv-content-container")!;
+  Object.defineProperty(content, "offsetWidth", { configurable: true, get: () => 260 });
+  Object.defineProperty(content, "offsetHeight", { configurable: true, get: () => 600 });
+  const transfer = new DataTransfer();
+  const at = {
+    bubbles: true,
+    cancelable: true,
+    dataTransfer: transfer,
+    clientX: 100,
+    clientY: 300,
+  };
+  tab.dispatchEvent(new DragEvent("dragstart", at));
+  content.dispatchEvent(new DragEvent("dragenter", at));
+  content.dispatchEvent(new DragEvent("dragover", at));
+  const overlay = content.querySelector(".dv-drop-target-dropzone") !== null;
+  content.dispatchEvent(new DragEvent("drop", at));
+  tab.dispatchEvent(new DragEvent("dragend", at));
+  return { overlay };
+}
+
+describe("dockview drags into a dock", () => {
+  it("refuses drops into a dock, collapsed or not", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    expect(acceptsDrop(edge(api, "left"))).toBe(false);
+    api.getEdgeGroup("bottom")!.collapse();
+    expect(acceptsDrop(edge(api, "bottom"))).toBe(false);
+  });
+
+  it("allows drops in the centre and in floating groups", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    moveToolWindow(api, "terminal", "centre");
+    moveToolWindow(api, "git", "floating");
+    expect(acceptsDrop(api.getPanel("terminal")!.group)).toBe(true);
+    expect(acceptsDrop(api.getPanel("git")!.group)).toBe(true);
+  });
+
+  it("shows no drop target and moves nothing when a centre tab is dragged onto a dock", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    guardDockDrops(api);
+    openEditorTabs(api);
+    moveToolWindow(api, "terminal", "centre");
+    expect(dragTabOnto("terminal", edge(api, "left"))).toEqual({ overlay: false });
+    expect(toolWindowPlace(api, "terminal")).toBe("centre");
+    // 에디터 탭도 — 탭 줄도 바 단추도 없는 dock 에 갇힌다.
+    api.getEdgeGroup("bottom")!.collapse();
+    expect(dragTabOnto("editor-1", edge(api, "bottom"))).toEqual({ overlay: false });
+    expect(api.getPanel("editor-1")!.group.api.location.type).toBe("grid");
+  });
+
+  it("still splits the centre with a dragged tab", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    guardDockDrops(api);
+    openEditorTabs(api);
+    // 오른쪽 그룹(탭 둘)의 탭 하나를 왼쪽 그룹의 왼쪽 가장자리에 놓는다 — 가운데를 다시 쪼갠다. 탭이 하나뿐인 그룹은 dockview 가
+    // 그룹째 옮겨 그룹이 같으므로 탭을 하나 더 둔다.
+    api.addPanel({
+      id: "editor-3",
+      component: EDITOR_PANEL,
+      params: { path: "/p/b.rs" },
+      position: { referencePanel: "editor-2" },
+    });
+    const from = api.getPanel("editor-2")!.group;
+    expect(dragTabOnto("editor-2", api.getPanel("editor-1")!.group)).toEqual({ overlay: true });
+    expect(api.getPanel("editor-2")!.group).not.toBe(from);
+    expect(api.getPanel("editor-2")!.group.api.location.type).toBe("grid");
+  });
+
+  it("stops guarding after dispose", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    guardDockDrops(api).dispose();
+    moveToolWindow(api, "terminal", "centre");
+    expect(dragTabOnto("terminal", edge(api, "left"))).toEqual({ overlay: true });
+    expect(toolWindowPlace(api, "terminal")).toBe("left");
   });
 });
 

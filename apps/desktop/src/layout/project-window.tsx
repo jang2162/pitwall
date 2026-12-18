@@ -190,6 +190,7 @@ import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from ".
 import {
   applyPanelTitles,
   type Dock,
+  guardDockDrops,
   type LayoutStorage,
   openToolWindows,
   type PanelComponent,
@@ -524,7 +525,10 @@ export function ProjectDock({
     const persisted = persistLayout(api, storage);
     const hidden = trackHiddenPanels(api);
     const last = trackLastToolWindow(api);
+    // dock 안으로 떨어뜨리는 dockview 끌기를 거절한다(10-ui §2.4 「툴 윈도우 머리」, V1-46).
+    const drops = guardDockDrops(api);
     return () => {
+      drops.dispose();
       last.dispose();
       hidden.dispose();
       persisted.dispose();

@@ -597,6 +597,33 @@ export function moveToolWindow(api: DockviewApi, id: string, to: ToolWindowTarge
   }
 }
 
+/**
+ * dockview 끌기를 이 그룹에 놓아도 되는가. dock(edge 그룹)은 접혔든 펼쳤든 안 된다 — 에디터 탭이면 탭 줄도 바 단추도 없는 dock 에
+ * 갇히고, 툴 윈도우는 바 단추 끌기 · 머리 ⋮ 로만 dock 에 든다(10-ui §2.4 「툴 윈도우 머리」, V1-46). 가운데 · 떠 있는 창은 된다.
+ */
+export function acceptsDrop(group: { api: { location: { type: string } } } | undefined): boolean {
+  return group?.api.location.type !== "edge";
+}
+
+/**
+ * dock 안으로 떨어뜨리는 dockview 끌기를 거절한다 — 놓을 자리 표시를 띄우지 않고(`onWillShowOverlay`), 그래도 놓이면 막는다
+ * (`onWillDrop`). 가운데 · 떠 있는 창 안의 끌기(쪼개기 포함)는 그대로다. 프로젝트 창이 dockview 를 열 때 한 번 건다.
+ */
+export function guardDockDrops(api: DockviewApi) {
+  const overlay = api.onWillShowOverlay((event) => {
+    if (event.edgeGroup || !acceptsDrop(event.group)) event.preventDefault();
+  });
+  const drop = api.onWillDrop((event) => {
+    if (!acceptsDrop(event.group)) event.preventDefault();
+  });
+  return {
+    dispose() {
+      overlay.dispose();
+      drop.dispose();
+    },
+  };
+}
+
 /** 지금 보이는 툴 윈도우(`PANELS` 차례). */
 export function openToolWindows(api: DockviewApi): string[] {
   return PANELS.filter((p) => isToolWindowOpen(api, p.id)).map((p) => p.id);
