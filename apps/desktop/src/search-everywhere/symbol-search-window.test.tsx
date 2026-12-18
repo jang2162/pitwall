@@ -25,9 +25,8 @@ import type {
 } from "@pitwall/rpc-client";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -40,6 +39,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { FIRST_ROWS } from "./symbol-tab";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -438,7 +438,8 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";

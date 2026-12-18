@@ -18,9 +18,9 @@ import type {
   Project,
   ProjectTrust,
 } from "@pitwall/rpc-client";
-import { act, StrictMode } from "react";
+import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -31,6 +31,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { PREVIEW_DEBOUNCE_MS } from "./markdown-viewer";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -306,7 +307,8 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
@@ -396,7 +398,7 @@ it("opens a png through ranged byte reads into a Blob URL and shows its size", a
   expect(img.className).not.toContain("max-w-full");
 });
 
-it("sets the marker for an svg inserted inline (positive control)", () => {
+it("sets the marker for an svg inserted inline (positive control)", async () => {
   const box = document.createElement("div");
   document.body.append(box);
   box.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" onclick="window.__pwPwned = 'svg-inline'"><rect/></svg>`;
@@ -433,7 +435,7 @@ function pressEverything(scope: ParentNode) {
     el.dispatchEvent(new MouseEvent("click", { bubbles: false, cancelable: true }));
 }
 
-it("sets the global marker when the same payload is inserted raw (positive control)", () => {
+it("sets the global marker when the same payload is inserted raw (positive control)", async () => {
   // 이 환경이 처리기를 실제로 돌리는지 확인한다 — 아래 「돌지 않는다」 시험의 표식이 의미를 가지려면 여기서 서야 한다.
   const box = document.createElement("div");
   document.body.append(box);
