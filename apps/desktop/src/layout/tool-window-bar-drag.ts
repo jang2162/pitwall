@@ -55,7 +55,8 @@ function dropAt(doc: Document, x: number, y: number): Dock | undefined {
  *
  * 놓기(pointerup)를 못 받고 끝나는 길도 닫는다 — 남은 끌기는 나중의 엉뚱한 pointerup(다른 단추 누르기)을 제 놓기로 받아 툴
  * 윈도우를 옮긴다(V1-46 리뷰 F1). 누른 단추에 포인터를 잡아(`setPointerCapture`) 그 잡기를 잃으면(`lostpointercapture` — 놓기
- * 뒤에도 오지만 그때는 이미 풀었다) 놓지 않고 끝내고, 창을 떠나면(`window` `blur` — 끄는 중 ⌘Tab 등) 그만두고, 새 끌기는 남은 앞
+ * 뒤에도 오지만 그때는 이미 풀었다. 끄는 동안 단추가 DOM 에서 빠지거나 옮겨져도 온다(WebKit) — 끄는 동안 단추를 다시 만들지
+ * 않는다) 놓지 않고 끝내고, 창을 떠나면(`window` `blur` — 끄는 중 ⌘Tab 등) 그만두고, 새 끌기는 남은 앞
  * 끌기를 먼저 끝낸다.
  */
 export function startBarDrag(

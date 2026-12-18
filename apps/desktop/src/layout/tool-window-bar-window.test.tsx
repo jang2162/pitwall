@@ -209,6 +209,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // 바 끌기는 모듈 상태다 — 끄는 도중 실패한 시험이 남긴 끌기가 다음 시험으로 새지 않게 푼다(blur 는 남은 끌기를 끝낸다).
+  window.dispatchEvent(new Event("blur"));
   act(() => root?.unmount());
   root = undefined;
   dock = undefined;
