@@ -831,21 +831,28 @@ it("shows an empty group only while a button is dragged", async () => {
     moveToolWindow(dock!, "agent", "left");
   });
   await settle();
-  // 오른쪽 묶음은 비었다 — 바째 그리지 않는다. 비게 된 오른쪽 dock 은 접혀 화면에서 사라진다.
+  // 오른쪽 묶음은 비어 그리지 않는다. 바는 그대로 있다 — 끌기를 시작해도 바가 새로 생겨 가운데 영역 폭이 바뀌지 않는다(리뷰 Q1).
+  // 비게 된 오른쪽 dock 은 접혀 화면에서 사라진다.
   expect(group("right")).toBeNull();
-  expect(bar("right")).toBeNull();
+  const rightBar = bar("right");
+  expect(rightBar).not.toBeNull();
+  expect(rightBar!.className).toContain("w-8");
   expect(dock!.getEdgeGroup("right")!.isCollapsed()).toBe(true);
 
   let shown = false;
+  let barDuring: Element | null = null;
   await dragButton("terminal", "right", () => {
     shown = group("right") !== null;
+    barDuring = bar("right");
   });
   expect(shown).toBe(true);
+  expect(barDuring).toBe(rightBar);
   expect(place("terminal")).toBe("right");
   expect(group("right")).not.toBeNull();
 
   await dragButton("terminal", "bottom");
   expect(group("right")).toBeNull();
+  expect(bar("right")).toBe(rightBar);
 });
 
 it("keeps the moved button group after a restart", async () => {

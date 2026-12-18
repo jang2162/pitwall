@@ -457,8 +457,9 @@ function dropClass(drag: BarDrag | undefined, dock: Dock): string {
 /**
  * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui §2.4). 묶음 셋 — 왼쪽 바 위(왼쪽 dock) · 왼쪽 바 아래 구분선 뒤 바 끝(하단 dock, IntelliJ New UI 꼴,
  * V1-41) · 오른쪽 바(오른쪽 dock). 단추는 그 툴 윈도우가 지금 속한(아니면 마지막으로 속했던) dock 의 묶음에 `PANELS` 차례로
- * 놓인다(`toolWindowDock`). 단추가 없는 묶음은 평소 그리지 않고 단추를 끄는 동안에만 놓을 자리로 나타난다 — 묶음이 하나도 없는 바는
- * 바째 그리지 않는다. 오른쪽 바의 알림 단추는 「보지 않은 오류」 수를 배지로 단다 — 상태바 항목이 아니다.
+ * 놓인다(`toolWindowDock`). 단추가 없는 묶음은 평소 그리지 않고 단추를 끄는 동안에만 놓을 자리로 나타난다. 바 자체는 단추가 하나도
+ * 없어도 늘 그린다(폭 그대로) — 끌기를 시작할 때 바가 생겨 가운데 영역 폭이 흔들리지 않게(사람 판정 2026-12-18, V1-46 리뷰 Q1).
+ * 오른쪽 바의 알림 단추는 「보지 않은 오류」 수를 배지로 단다 — 상태바 항목이 아니다.
  */
 function ToolWindowBar({
   dock: side,
@@ -494,7 +495,6 @@ function ToolWindowBar({
   const bottom = side === "left" ? ids("bottom") : [];
   const showTop = top.length > 0 || drag !== undefined;
   const showBottom = side === "left" && (bottom.length > 0 || drag !== undefined);
-  if (!showTop && !showBottom) return null;
   return (
     <nav
       aria-label={side === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
