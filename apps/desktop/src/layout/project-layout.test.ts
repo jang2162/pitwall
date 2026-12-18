@@ -10,6 +10,8 @@ import {
   hiddenPanels,
   LAYOUT_STORAGE_KEY,
   LAYOUT_VERSION,
+  isToolWindowOpen,
+  moveToolWindow,
   openToolWindows,
   PANELS,
   persistLayout,
@@ -18,6 +20,8 @@ import {
   showPanel,
   toggleFromToolWindowBar,
   toggleToolWindow,
+  toolWindowDock,
+  toolWindowPlace,
   trackHiddenPanels,
   watchToolWindows,
 } from "./project-layout";
@@ -342,6 +346,184 @@ describe("dock chrome", () => {
     const floating = api.getPanel("terminal")!.group;
     expect(floating.api.location.type).toBe("floating");
     expect(headerShown(floating)).toBe(true);
+  });
+});
+
+describe("moving a tool window", () => {
+  it("moves a tool window to another dock and shows it there", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    moveToolWindow(api, "terminal", "right");
+    expect(toolWindowPlace(api, "terminal")).toBe("right");
+    expect(isToolWindowOpen(api, "terminal")).toBe(true);
+    expect(toolWindowDock(api, "terminal")).toBe("right");
+  });
+
+  it("expands the dock it moves into", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.getEdgeGroup("right")!.collapse();
+    moveToolWindow(api, "terminal", "right");
+    expect(api.getEdgeGroup("right")!.isCollapsed()).toBe(false);
+    expect(isToolWindowOpen(api, "terminal")).toBe(true);
+  });
+
+  it("collapses the dock a visible tool window left, even with other tool windows still in it", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    expect(isToolWindowOpen(api, "run")).toBe(true);
+    moveToolWindow(api, "run", "right");
+    expect(edge(api, "bottom").panels.length).toBeGreaterThan(0);
+    expect(api.getEdgeGroup("bottom")!.isCollapsed()).toBe(true);
+    expect(dockSize(api, "bottom")).toBe(0);
+  });
+
+  it("leaves the dock of a back tab as it was", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    // 하단의 앞 탭은 실행이다 — 뒤 탭 터미널을 옮겨도 하단 dock 은 그대로 펼쳐 둔다.
+    moveToolWindow(api, "terminal", "left");
+    expect(api.getEdgeGroup("bottom")!.isCollapsed()).toBe(false);
+    expect(edge(api, "bottom").activePanel?.id).toBe("run");
+  });
+
+  it("collapses an emptied dock, leaving nothing on screen", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    moveToolWindow(api, "notifications", "left");
+    moveToolWindow(api, "agent", "left");
+    expect(edge(api, "right").panels).toHaveLength(0);
+    expect(api.getEdgeGroup("right")!.isCollapsed()).toBe(true);
+    expect(dockSize(api, "right")).toBe(0);
+  });
+
+  it("keeps the last dock while the tool window is in the centre or floating", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    moveToolWindow(api, "terminal", "right");
+    moveToolWindow(api, "terminal", "centre");
+    expect(toolWindowPlace(api, "terminal")).toBe("centre");
+    expect(api.getPanel("terminal")!.group.api.location.type).toBe("grid");
+    expect(isToolWindowOpen(api, "terminal")).toBe(true);
+    expect(toolWindowDock(api, "terminal")).toBe("right");
+    moveToolWindow(api, "terminal", "floating");
+    expect(toolWindowPlace(api, "terminal")).toBe("floating");
+    expect(api.getPanel("terminal")!.group.api.location.type).toBe("floating");
+    expect(toolWindowDock(api, "terminal")).toBe("right");
+    moveToolWindow(api, "terminal", "bottom");
+    expect(toolWindowPlace(api, "terminal")).toBe("bottom");
+    expect(toolWindowDock(api, "terminal")).toBe("bottom");
+    expect(isToolWindowOpen(api, "terminal")).toBe(true);
+  });
+
+  it("keeps the last dock of a tool window hidden in the centre", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    moveToolWindow(api, "terminal", "left");
+    moveToolWindow(api, "terminal", "centre");
+    api.getPanel("terminal")!.api.close();
+    await settle();
+    expect(toolWindowPlace(api, "terminal")).toBeUndefined();
+    expect(toolWindowDock(api, "terminal")).toBe("left");
+  });
+
+  it("opens a hidden tool window where it is moved", async () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.getPanel("git")!.api.close();
+    await settle();
+    moveToolWindow(api, "git", "floating");
+    expect(toolWindowPlace(api, "git")).toBe("floating");
+    expect(hiddenPanels(api).has("git")).toBe(false);
+    expect(isToolWindowOpen(api, "git")).toBe(true);
+  });
+
+  it("only brings a tool window to the front when it is already there", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.getEdgeGroup("bottom")!.collapse();
+    moveToolWindow(api, "terminal", "bottom");
+    expect(api.getEdgeGroup("bottom")!.isCollapsed()).toBe(false);
+    expect(edge(api, "bottom").activePanel?.id).toBe("terminal");
+    expect(placement(api)).toEqual(defaultPlacement);
+  });
+
+  it("restores the last dock from the saved layout", () => {
+    const first = dockview();
+    buildDefaultLayout(first);
+    moveToolWindow(first, "terminal", "right");
+    moveToolWindow(first, "terminal", "centre");
+    const storage = memoryStorage();
+    saveLayout(first, storage);
+
+    const second = dockview();
+    expect(restoreLayout(second, storage)).toBe("restored");
+    expect(toolWindowPlace(second, "terminal")).toBe("centre");
+    expect(toolWindowDock(second, "terminal")).toBe("right");
+  });
+
+  it("fills the last dock from an old save without docks", () => {
+    const first = dockview();
+    buildDefaultLayout(first);
+    first.getPanel("terminal")!.api.moveTo({ group: first.addGroup() });
+    first.getPanel("problems")!.api.moveTo({ group: edge(first, "right") });
+    const storage = memoryStorage(
+      JSON.stringify({ version: LAYOUT_VERSION, layout: first.toJSON() }),
+    );
+
+    const second = dockview();
+    expect(restoreLayout(second, storage)).toBe("restored");
+    expect(toolWindowPlace(second, "terminal")).toBe("centre");
+    expect(toolWindowDock(second, "terminal")).toBe("bottom");
+    expect(toolWindowDock(second, "problems")).toBe("right");
+    // 가운데에 간 것도 다시 dock 으로 되돌릴 수 있다.
+    moveToolWindow(second, "terminal", "left");
+    expect(toolWindowPlace(second, "terminal")).toBe("left");
+  });
+
+  it("ignores unknown ids and docks in the saved docks", () => {
+    const first = dockview();
+    buildDefaultLayout(first);
+    first.getPanel("terminal")!.api.moveTo({ group: first.addGroup() });
+    const storage = memoryStorage(
+      JSON.stringify({
+        version: LAYOUT_VERSION,
+        layout: first.toJSON(),
+        docks: { nope: "left", terminal: "sky", git: "centre", problems: "right" },
+      }),
+    );
+    const second = dockview();
+    expect(restoreLayout(second, storage)).toBe("restored");
+    expect(toolWindowDock(second, "terminal")).toBe("bottom");
+    expect(toolWindowDock(second, "git")).toBe("bottom");
+    // problems 는 저장본의 레이아웃에서 하단에 있다 — 지금 든 dock 이 저장본의 「마지막 dock」 을 이긴다.
+    expect(toolWindowDock(second, "problems")).toBe("bottom");
+  });
+
+  it("a preset brings moved tool windows home, and forgets their last dock", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    moveToolWindow(api, "terminal", "right");
+    moveToolWindow(api, "git", "left");
+    moveToolWindow(api, "git", "centre");
+    applyPreset(api, "default");
+    expect(toolWindowPlace(api, "terminal")).toBe("bottom");
+    expect(toolWindowDock(api, "terminal")).toBe("bottom");
+    expect(toolWindowPlace(api, "git")).toBe("bottom");
+    expect(toolWindowDock(api, "git")).toBe("bottom");
+    const storage = memoryStorage();
+    saveLayout(api, storage);
+    expect(JSON.parse(storage.items.get(LAYOUT_STORAGE_KEY)!).docks).toEqual({});
+  });
+
+  it("notifies watchers when a tool window changes dock", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    const listener = vi.fn();
+    const watched = watchToolWindows(api, listener);
+    moveToolWindow(api, "terminal", "right");
+    expect(listener).toHaveBeenCalled();
+    watched.dispose();
   });
 });
 

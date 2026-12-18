@@ -16,6 +16,10 @@
 // 숨긴 것을 되돌릴 길이 늘 있다. 복원할 때 저장본에도 `hidden` 에도 없는 툴 윈도우는 제자리(`home`)에 채운다 — 새로 더한
 // 툴 윈도우가 저장본이 있는 사용자에게도 나타나게.
 //
+// dock 에는 dockview 탭 줄이 없다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui §2.4 「툴 윈도우 머리」, V1-46). 툴 윈도우를
+// 다른 곳으로 옮기는 길은 `moveToolWindow` 하나이고(바 단추 끌기 · 머리 ⋮ 메뉴), 바 단추는 그 툴 윈도우가 마지막으로 속했던
+// dock 의 묶음에 둔다(`toolWindowDock`). 그 「마지막 dock」 도 저장본(`docks`)에 함께 둔다 — `hidden` 과 같은 꼴이다.
+//
 // 탭 머리의 이름은 UI 언어를 따른다(layout/strings.ts). 패널은 이름 대신 id 를 달고 만들어지고, `applyPanelTitles` 가 지금
 // 언어의 이름을 붙인다 — 저장본에 남은 이름(저장할 때의 언어)도 그것이 덮는다. 언어가 바뀌면 다시 부른다.
 
@@ -72,6 +76,22 @@ export type RestoreResult = "restored" | "default" | "recovered";
 
 /** 툴 윈도우가 있던 곳: 가장자리 dock 이거나 가운데 grid. */
 export type Place = Dock | "centre";
+
+/** 툴 윈도우를 옮길 수 있는 곳(`moveToolWindow`): dock · 가운데 grid · 떠 있는 창(floating 그룹). */
+export type ToolWindowTarget = Place | "floating";
+
+// 툴 윈도우 → 마지막으로 속했던 dock. dockview api 마다 하나. 저장본의 `docks` 가 이것이다. 지금 dock 에 든 툴 윈도우는 이것이
+// 아니라 든 dock 을 믿는다(`toolWindowDock`) — 이 표는 dock 을 떠난 동안(가운데 · 떠 있는 창 · 숨김)만 쓰인다.
+const docksByApi = new WeakMap<DockviewApi, Map<string, Dock>>();
+
+function docksOf(api: DockviewApi): Map<string, Dock> {
+  let docks = docksByApi.get(api);
+  if (!docks) {
+    docks = new Map();
+    docksByApi.set(api, docks);
+  }
+  return docks;
+}
 
 // 숨긴 툴 윈도우 → 숨길 때 있던 곳. dockview api 마다 하나. 저장본의 `hidden` 이 이것이다.
 const hiddenByApi = new WeakMap<DockviewApi, Map<string, Place>>();
@@ -190,6 +210,17 @@ function readHidden(saved: unknown): Map<string, Place> {
   return out;
 }
 
+/** 저장본의 `docks`(`readHidden` 과 같은 꼴). 모르는 툴 윈도우 · dock 은 빼고 읽는다. */
+function readDocks(saved: unknown): Map<string, Dock> {
+  const out = new Map<string, Dock>();
+  const docks = (saved as { docks?: unknown }).docks;
+  if (typeof docks !== "object" || docks === null) return out;
+  for (const [id, dock] of Object.entries(docks)) {
+    if (spec(id) && DOCKS.includes(dock as Dock)) out.set(id, dock as Dock);
+  }
+  return out;
+}
+
 interface SerializedGroupViews {
   views?: unknown;
   activeView?: unknown;
@@ -231,7 +262,9 @@ function removeEmptyGroups(api: DockviewApi) {
 /** 저장본이 이 앱이 열 수 있는 것인지. 형식 검사는 dockview 의 `fromJSON` 이 한다 — 여기서는 버전과 패널만 본다. */
 function readSaved(
   raw: string,
-): { layout: SerializedDockview; hidden: Map<string, Place> } | undefined {
+):
+  | { layout: SerializedDockview; hidden: Map<string, Place>; docks: Map<string, Dock> }
+  | undefined {
   let saved: unknown;
   try {
     saved = JSON.parse(raw);
@@ -262,7 +295,11 @@ function readSaved(
   // 접힌 크기는 저장본이 아니라 이 앱의 규칙을 따른다(`DOCK_COLLAPSED_SIZE`). V1-46 앞의 저장본은 dockview 기본(35)을 들고 있다.
   for (const entry of Object.values((layout as SerializedDockview).edgeGroups ?? {}))
     if (entry) entry.collapsedSize = DOCK_COLLAPSED_SIZE;
-  return { layout: layout as SerializedDockview, hidden: readHidden(saved) };
+  return {
+    layout: layout as SerializedDockview,
+    hidden: readHidden(saved),
+    docks: readDocks(saved),
+  };
 }
 
 // 저장본에 없고 숨기지도 않은 패널을 제자리에 넣는다(머리 주석). 뒤에 넣어 복원된 활성 탭을 바꾸지 않는다.
@@ -297,6 +334,10 @@ export function restoreLayout(api: DockviewApi, storage: LayoutStorage): Restore
       hidden.clear();
       // 저장본에 있는 패널이 `hidden` 에도 있으면(손으로 고친 저장본 등) 보이는 쪽을 믿는다.
       for (const [id, place] of saved.hidden) if (!api.getPanel(id)) hidden.set(id, place);
+      // `docks` 가 없는 예전 저장본은 비어 있다 — `toolWindowDock` 이 지금 든 dock · 숨긴 자리 · `home` 으로 채운다.
+      const docks = docksOf(api);
+      docks.clear();
+      for (const [id, dock] of saved.docks) docks.set(id, dock);
       fillMissingPanels(api);
       return "restored";
     } catch (error) {
@@ -322,6 +363,12 @@ export function saveLayout(api: DockviewApi, storage: LayoutStorage) {
         version: LAYOUT_VERSION,
         layout: api.toJSON(),
         hidden: Object.fromEntries(hiddenOf(api)),
+        // 제자리(`home`)가 아닌 것만 둔다.
+        docks: Object.fromEntries(
+          PANELS.map((p) => [p.id, toolWindowDock(api, p.id)] as const).filter(
+            ([id, dock]) => dock !== spec(id)!.home,
+          ),
+        ),
       }),
     );
   } catch (error) {
@@ -482,6 +529,72 @@ export function toggleFromToolWindowBar(api: DockviewApi, id: string) {
     return;
   }
   showPanel(api, id);
+}
+
+/** 툴 윈도우가 지금 있는 곳 — 머리 ⋮ 메뉴의 체크 항목. 숨겼으면 `undefined`. */
+export function toolWindowPlace(api: DockviewApi, id: string): ToolWindowTarget | undefined {
+  const panel = api.getPanel(id);
+  if (!panel || !spec(id)) return undefined;
+  if (panel.group.api.location.type === "floating") return "floating";
+  return placeOf(api, panel.group.id);
+}
+
+/**
+ * 툴 윈도우 바에서 이 툴 윈도우의 단추가 놓이는 묶음(10-ui §2.4 「왼쪽 툴 윈도우 바」). 지금 dock 에 있으면 그 dock, 아니면(가운데 ·
+ * 떠 있는 창 · 숨김) 마지막으로 속했던 dock — dock 에서 숨겼으면 그 dock, 그 밖에는 기억한 것(`docks`), 그것도 없으면 `home`.
+ */
+export function toolWindowDock(api: DockviewApi, id: string): Dock {
+  const place = toolWindowPlace(api, id);
+  if (place !== undefined && place !== "centre" && place !== "floating") return place;
+  const hidden = hiddenOf(api).get(id);
+  if (place === undefined && hidden !== undefined && hidden !== "centre") return hidden;
+  return docksOf(api).get(id) ?? spec(id)?.home ?? "left";
+}
+
+/** 떠 있는 창으로 옮길 때의 첫 크기(px). 가운데 영역의 한가운데에 놓는다. */
+const FLOATING_SIZE = { width: 480, height: 320 };
+
+/**
+ * 툴 윈도우를 `to` 로 옮기고 보이게 · 앞에 띄운다 — 툴 윈도우 바 단추 끌기와 머리 ⋮ 「옮기기」 가 이것을 부른다(10-ui §2.4
+ * 「툴 윈도우 머리」, V1-46). dock 으로 옮기면 그 dock 이 접혀 있었어도 편다. 이미 `to` 에 있으면 띄우기만 한다. 숨긴 것이면 숨김을
+ * 풀고 `to` 에 연다. 보이던 툴 윈도우가 dock 을 떠났으면 그 dock 에 다른 툴 윈도우가 남아 있어도 접는다(IntelliJ 꼴 — 탭 줄이 없어
+ * dockview 가 저절로 앞에 띄운 것은 사람이 고른 것이 아니다). 숨기기(`toggleFromToolWindowBar`)는 이 규칙을 지나지 않는다.
+ */
+export function moveToolWindow(api: DockviewApi, id: string, to: ToolWindowTarget) {
+  const panel = spec(id);
+  if (!panel) return;
+  lastByApi.set(api, id);
+  const docks = docksOf(api);
+  const from = toolWindowPlace(api, id);
+  if (from === to) {
+    showPanel(api, id);
+    return;
+  }
+  const wasOpen = isToolWindowOpen(api, id);
+  // dock 을 떠나기 전에 그 dock 을 「마지막 dock」 으로 둔다 — 가운데 · 떠 있는 창에 있는 동안 바 단추가 그 묶음에 남는다.
+  if (from !== undefined && from !== "centre" && from !== "floating") docks.set(id, from);
+  let existing = api.getPanel(id);
+  if (!existing) {
+    hiddenOf(api).delete(id);
+    existing = addPanel(api, panel, false, to === "floating" ? "centre" : to);
+  } else if (to !== "floating") {
+    const group =
+      to === "centre" ? centreGroup(api) : api.groups.find((g) => g.id === ensureDock(api, to).id)!;
+    existing.api.moveTo({ group });
+  }
+  if (to === "floating") {
+    const x = Math.max(0, Math.floor((api.width - FLOATING_SIZE.width) / 2));
+    const y = Math.max(0, Math.floor((api.height - FLOATING_SIZE.height) / 2));
+    api.addFloatingGroup(existing, { ...FLOATING_SIZE, x, y });
+  } else if (to !== "centre") {
+    docks.set(id, to);
+  }
+  existing.api.setActive();
+  expandDock(existing.group.api);
+  if (wasOpen && from !== undefined && from !== "centre" && from !== "floating") {
+    const left = api.getEdgeGroup(from);
+    if (left && !left.isCollapsed()) left.collapse();
+  }
 }
 
 /** 지금 보이는 툴 윈도우(`PANELS` 차례). */
@@ -689,6 +802,9 @@ function fitDockSize(area: { width: number; height: number }, dock: Dock, size: 
 export function applyPreset(api: DockviewApi, id: PresetId) {
   const preset = PRESETS[id];
   const hidden = hiddenOf(api);
+  // 프리셋은 툴 윈도우를 모두 제자리 dock 으로 되돌린다 — 사람이 옮겨 둔 「마지막 dock」 도 그것으로 잊는다(사람 판정 2026-12-18,
+  // V1-46). dock 에 든 툴 윈도우는 `docks` 가 아니라 든 dock 을 믿고, 다시 떠날 때 `moveToolWindow` 가 그 dock 을 적으므로 표를
+  // 따로 비우지 않는다.
   const area = dockArea(api);
   const placed: { dock: Dock; edge: NonNullable<SerializedEdgeGroups[Dock]> }[] = [];
   for (const dock of DOCKS) {
