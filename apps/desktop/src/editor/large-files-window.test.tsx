@@ -21,11 +21,10 @@ import type {
   Project,
   ProjectTrust,
 } from "@pitwall/rpc-client";
-import { AsyncLocalStorage } from "node:async_hooks";
 
-import { act as reactAct, StrictMode } from "react";
+import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -34,6 +33,7 @@ import { activeWorktreeStore } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
+import { act, endTest, it } from "../test-support/ended-test";
 import { parseTheme } from "../theme/tokens";
 import { EDITABLE_MAX, HEAD_PREVIEW_BYTES, HEX_PAGE_BYTES, READ_ONLY_MAX } from "./limits";
 
@@ -322,28 +322,6 @@ const HANGUL = '// 한글 주석\nlet 이름 = "가나다";\n';
 
 let root: Root | undefined;
 
-// 시간 초과한 시험의 본문은 멈추지 않고 계속 돈다 — 그대로 두면 다음 시험의 act · DOM · inbox 와 겹쳐 같은 파일의 시험이
-// 줄줄이 실패한다. 시험마다 토큰을 달고, 끝난 시험이 act 를 부르면 던져서 본문을 끊는다.
-const testToken = new AsyncLocalStorage<{ ended: boolean }>();
-let liveToken: { ended: boolean } | undefined;
-const inFlight = new Set<PromiseLike<unknown>>();
-const act = ((callback: Parameters<typeof reactAct>[0]) => {
-  if (testToken.getStore()?.ended) throw new Error("이 시험은 이미 끝났다");
-  const result = reactAct(callback as never) as PromiseLike<unknown> | undefined;
-  if (typeof result?.then === "function") {
-    inFlight.add(result);
-    const done = () => void inFlight.delete(result);
-    void result.then(done, done);
-  }
-  return result;
-}) as typeof reactAct;
-const test = (name: string, body: () => Promise<void>) =>
-  it(name, () => {
-    const token = { ended: false };
-    liveToken = token;
-    return testToken.run(token, body);
-  });
-
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
@@ -386,11 +364,8 @@ afterEach(async () => {
   // 시험이 중간에 실패해도 다음 시험으로 넘기지 않는다: 쌓아 둔 응답을 버리고, 진행 중인 act 를 비우고 나서 내린다.
   host.hold = false;
   host.held = [];
-  if (liveToken) liveToken.ended = true;
-  // 끝난 시험이 남긴 act 가 마치기를 기다린다(영영 안 끝나도 1초만).
-  await Promise.race([Promise.allSettled(inFlight), new Promise((r) => setTimeout(r, 1000))]);
-  inFlight.clear();
-  await reactAct(async () => root?.unmount());
+  await endTest();
+  await act(async () => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
   closeGuard = undefined;
@@ -512,7 +487,7 @@ async function pickMenu(label: string) {
   await settle();
 }
 
-test("shows a 1 GB file as not opened within a second without reading a byte, and hex reads only the last page at the end", async () => {
+it("shows a 1 GB file as not opened within a second without reading a byte, and hex reads only the last page at the end", async () => {
   await mount();
   // 「1초 안에」 는 벽시계가 아니라 진행으로 본다: 안내가 뜨는 데 읽기가 하나도 끼지 않는다(실제 시간 기준은 릴리스 확인 몫).
   await act(async () => projectOpenInbox.push({ file: HUGE }));
@@ -574,7 +549,7 @@ test("shows a 1 GB file as not opened within a second without reading a byte, an
   expect(document.activeElement).toBe(scroller);
 });
 
-test("asks a slow Host for a hex page once, however often the view scrolls within that page", async () => {
+it("asks a slow Host for a hex page once, however often the view scrolls within that page", async () => {
   // 응답이 오기 전에 같은 페이지 안에서 스크롤해도 그 페이지를 다시 요청하지 않고, 도착한 응답을 버리지 않는다.
   host.hold = true;
   await mount();
@@ -604,7 +579,7 @@ test("asks a slow Host for a hex page once, however often the view scrolls withi
   expect(calls("fs.readBytes").map((c) => c.offset)).toEqual([0]);
 });
 
-test("shows the first 1 MiB of a file over 50 MiB as read-only text", async () => {
+it("shows the first 1 MiB of a file over 50 MiB as read-only text", async () => {
   await mount();
   await open(LOG);
   expect(calls("fs.read")).toEqual([]);
@@ -631,7 +606,7 @@ test("shows the first 1 MiB of a file over 50 MiB as read-only text", async () =
   expect(view.state.doc.length).toBe(HEAD_PREVIEW_BYTES);
 });
 
-test("does not read a FIFO and offers only an external tool", async () => {
+it("does not read a FIFO and offers only an external tool", async () => {
   await mount();
   await open(FIFO);
   expect(notice()?.textContent).toContain("일반 파일이 아니어서(FIFO · 장치 · 소켓) 열지 않는다");
@@ -645,7 +620,7 @@ test("does not read a FIFO and offers only an external tool", async () => {
   expect(menuItems()).not.toContain("hex 로 열기");
 });
 
-test("opens a binary file in hex, and as text or back from the tab menu", async () => {
+it("opens a binary file in hex, and as text or back from the tab menu", async () => {
   await mount();
   await open(BLOB);
   // 바이트는 뷰어의 읽기 지연 뒤에 온다 — 줄이 아니라 내용이 뜨기를 기다린다.
@@ -678,7 +653,7 @@ test("opens a binary file in hex, and as text or back from the tab menu", async 
   expect(views()).toEqual([]);
 });
 
-test("opens a text file in hex from the tab menu", async () => {
+it("opens a text file in hex from the tab menu", async () => {
   host.files.set("/work/demo/a.txt", new TextEncoder().encode("hi\n"));
   await mount();
   await open("/work/demo/a.txt");
@@ -689,7 +664,7 @@ test("opens a text file in hex from the tab menu", async () => {
   await vi.waitFor(() => expect(hexRows()[0]?.text).toContain("68 69 0A"));
 });
 
-test("shows EUC-KR text in Hangul, read-only, and no key, save or close writes it back", async () => {
+it("shows EUC-KR text in Hangul, read-only, and no key, save or close writes it back", async () => {
   await mount();
   await open(EUC_KR, 1, 6);
   const view = views()[0]!;
@@ -719,7 +694,7 @@ test("shows EUC-KR text in Hangul, read-only, and no key, save or close writes i
   expect(calls("fs.write")).toEqual([]);
 });
 
-test("shows UTF-8 with a broken byte in Hangul as UTF-8, read-only, and no key, save or close writes it back", async () => {
+it("shows UTF-8 with a broken byte in Hangul as UTF-8, read-only, and no key, save or close writes it back", async () => {
   // 쓰는 중인 한글 로그: 끝에 깨진 바이트 하나. 파일 전체를 다른 인코딩(windows-1252)으로 깨뜨려 보이지 않는다.
   const LOSSY = "/work/demo/app.log";
   host.files.set(LOSSY, Uint8Array.from([...Buffer.from(HANGUL), 0xff]));
@@ -747,7 +722,7 @@ test("shows UTF-8 with a broken byte in Hangul as UTF-8, read-only, and no key, 
   expect(calls("fs.write")).toEqual([]);
 });
 
-test("says the save was blocked when the file turns read-only under unsaved edits, and the close dialog's Save keeps the window", async () => {
+it("says the save was blocked when the file turns read-only under unsaved edits, and the close dialog's Save keeps the window", async () => {
   // 편집하는 사이 디스크의 파일이 같은 글자의 EUC-KR 로 다시 저장됐다(외부 도구). 글자가 같아 배너 없이 판정만 바뀌어 읽기 전용이
   // 된다 — 그때 ⌘S · 닫기의 「저장」 이 말없이 성공한 것처럼 끝나면 편집이 사라진다.
   const NOTE = "/work/demo/note.txt";
@@ -792,7 +767,7 @@ test("says the save was blocked when the file turns read-only under unsaved edit
   expect(calls("fs.write")).toEqual([]);
 });
 
-test("opens files one byte either side of the thresholds as decided", async () => {
+it("opens files one byte either side of the thresholds as decided", async () => {
   const text = new TextEncoder().encode("x\n");
   for (const [name, size] of [
     ["at-5m", EDITABLE_MAX],
@@ -822,7 +797,7 @@ test("opens files one byte either side of the thresholds as decided", async () =
   expect(calls("fs.read")).toHaveLength(before);
 });
 
-test("turns highlighting and wrapping off for a line over 10,000 characters", async () => {
+it("turns highlighting and wrapping off for a line over 10,000 characters", async () => {
   host.files.set("/work/demo/min.js", new TextEncoder().encode(`var a=${"1+".repeat(5001)}1;`));
   host.files.set("/work/demo/ok.js", new TextEncoder().encode("var a = 1;\n"));
   await mount();
@@ -840,7 +815,7 @@ test("turns highlighting and wrapping off for a line over 10,000 characters", as
   expect(view.contentDOM.classList.contains("cm-lineWrapping")).toBe(false);
 });
 
-test("turns highlighting off when the judgment says so, even for a short text", async () => {
+it("turns highlighting off when the judgment says so, even for a short text", async () => {
   // 판정이 크기 등급으로 강조를 끄는 경우(5 MiB + 1 로 알려진 파일). 내용은 짧아 에디터 쪽 길이 검사(limits.ts 의
   // `overHighlightLimit`)는 걸리지 않는다 — 판정의 `highlight` 만 보고 꺼야 한다.
   host.files.set("/work/demo/big.js", new TextEncoder().encode("var a = 1;\n"));

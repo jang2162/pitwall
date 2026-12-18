@@ -4,9 +4,8 @@
 // 따라 바뀌는 것, 셸이 끝나면 탭에 표시되는 것, 파일 드롭이 경로로 붙는 것.
 
 import type { ConfigView, HostInfo, KeymapFile } from "@pitwall/rpc-client";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -16,6 +15,7 @@ import { createThemeStore, type ThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { windowTerminals } from "./terminal-tabs";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -148,7 +148,8 @@ beforeEach(() => {
   activeWorktreeStore.setState({ top: "/wt" });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => windowTerminals().disposeAll());
   act(() => root?.unmount());
   root = undefined;

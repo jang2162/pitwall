@@ -4,9 +4,8 @@
 // 실행이 남은 채 창을 닫으면 확인이 뜨고 처음 포커스가 [취소]다(⑤). StrictMode 로 그린다(test-support/strict-mode.ts).
 
 import type { ConfigView, HostInfo, KeymapFile, RunInfo } from "@pitwall/rpc-client";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -17,6 +16,7 @@ import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { runInfo } from "./fake-run-host";
 import { windowRuns } from "./run-tabs";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -152,7 +152,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?window=project&project=p1");
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => windowRuns().disposeAll());
   act(() => root?.unmount());
   root = undefined;

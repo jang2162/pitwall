@@ -4,9 +4,8 @@
 // 빈자리는 끌리는 것, 상태바에 테마 · 외관 · 외부 도구가 없고 「원격 연결」 이 `local` 인 것, 테마는 액션으로 바뀌는 것.
 
 import type { ConfigView, GitRefs, HostInfo, KeymapFile } from "@pitwall/rpc-client";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -18,6 +17,7 @@ import { createThemeStore, type ThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { TOOLBAR_ACTIONS } from "./project-toolbar";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -149,7 +149,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?window=project&project=p1");
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => root?.unmount());
   root = undefined;
   theme = undefined;
