@@ -267,6 +267,84 @@ describe("collapsed tool window dock", () => {
   });
 });
 
+/** dockview 가 그 그룹에 그리는 탭 머리가 보이는가(`.dv-tabs-and-actions-container` — 감추면 `display: none`). */
+function headerShown(group: { element: HTMLElement }) {
+  const header = group.element.querySelector<HTMLElement>(".dv-tabs-and-actions-container");
+  return header !== null && header.style.display !== "none";
+}
+
+/** dock 이 화면에서 차지하는 크기 — 좌우 dock 은 너비, 하단 dock 은 높이. */
+function dockSize(api: DockviewApi, dock: "left" | "right" | "bottom") {
+  const group = api.getEdgeGroup(dock)!;
+  return dock === "bottom" ? group.height : group.width;
+}
+
+/**
+ * V1-46 앞의 저장본: dock 에 탭 머리가 보이고 접힌 크기가 dockview 기본(35)이다. 지금 앱이 쓴 저장본을 그 꼴로 되돌린다 — 왼쪽 ·
+ * 하단 dock 은 접혀 있다.
+ */
+function legacySave(): string {
+  const first = dockview();
+  buildDefaultLayout(first);
+  first.getEdgeGroup("left")!.collapse();
+  first.getEdgeGroup("bottom")!.collapse();
+  const layout = first.toJSON();
+  for (const entry of Object.values(layout.edgeGroups!)) {
+    entry.collapsedSize = 35;
+    delete (entry.group as { hideHeader?: boolean }).hideHeader;
+  }
+  return JSON.stringify({ version: LAYOUT_VERSION, layout });
+}
+
+describe("dock chrome", () => {
+  it("draws no dockview tab header on any dock", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    for (const dock of ["left", "bottom", "right"] as const)
+      expect(headerShown(edge(api, dock))).toBe(false);
+  });
+
+  it("keeps no strip for a collapsed dock", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    expect(dockSize(api, "left")).toBeGreaterThan(0);
+    for (const dock of ["left", "bottom", "right"] as const) {
+      api.getEdgeGroup(dock)!.collapse();
+      expect(dockSize(api, dock)).toBe(0);
+    }
+  });
+
+  it("hides dock headers and collapses to nothing even when an old save says otherwise", () => {
+    const api = dockview();
+    expect(restoreLayout(api, memoryStorage(legacySave()))).toBe("restored");
+    for (const dock of ["left", "bottom", "right"] as const)
+      expect(headerShown(edge(api, dock))).toBe(false);
+    expect(dockSize(api, "left")).toBe(0);
+    expect(dockSize(api, "bottom")).toBe(0);
+    api.getEdgeGroup("right")!.collapse();
+    expect(dockSize(api, "right")).toBe(0);
+  });
+
+  it("hides the header of a dock a preset creates again after a clear", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.clear();
+    applyPreset(api, "gitReview");
+    for (const dock of ["left", "bottom", "right"] as const)
+      expect(headerShown(edge(api, dock))).toBe(false);
+    expect(dockSize(api, "right")).toBe(0);
+  });
+
+  it("keeps the tab strip of a floating group", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    api.addFloatingGroup(api.getPanel("terminal")!);
+    const floating = api.getPanel("terminal")!.group;
+    expect(floating.api.location.type).toBe("floating");
+    expect(headerShown(floating)).toBe(true);
+  });
+});
+
 describe("tool window actions", () => {
   it("shows a tool window, and collapses its dock when it is already the active one", () => {
     const api = dockview();

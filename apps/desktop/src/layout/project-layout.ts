@@ -101,10 +101,38 @@ function edgeGroupId(dock: Dock) {
 }
 
 function ensureDock(api: DockviewApi, dock: Dock) {
-  return (
-    api.getEdgeGroup(dock) ??
-    api.addEdgeGroup(dock, { id: edgeGroupId(dock), initialSize: DOCK_SIZES[dock] })
-  );
+  const existing = api.getEdgeGroup(dock);
+  if (existing) return existing;
+  const added = api.addEdgeGroup(dock, {
+    id: edgeGroupId(dock),
+    initialSize: DOCK_SIZES[dock],
+    collapsedSize: DOCK_COLLAPSED_SIZE,
+  });
+  applyDockChrome(api);
+  return added;
+}
+
+/**
+ * 접힌 dock 의 크기. 0 이라 접힌 dock 은 화면에서 사라진다 — 접힘은 툴 윈도우 바 단추의 열림 표시로만 보인다(10-ui §2.4 「왼쪽 툴
+ * 윈도우 바」, V1-46). dockview 는 이 값을 edge 그룹을 만들 때만 받으므로 저장본을 읽을 때(`readSaved`)도 이 값으로 고친다.
+ */
+const DOCK_COLLAPSED_SIZE = 0;
+
+/**
+ * dock(edge 그룹)마다 dockview 탭 머리를 감춘다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui §2.4 「툴 윈도우 머리」,
+ * V1-46). 저장본의 머리 감추기는 dockview 가 edge 그룹에 되살리지 않고, 저장본의 값이 이 앱의 규칙을 이기지도 않으므로 dock 을
+ * 만들거나 레이아웃을 통째로 바꾸는 길마다 끝에서 다시 부른다. 떠 있는 창(floating 그룹)의 탭 줄은 창을 옮기는 손잡이라 둔다.
+ *
+ * ⚠ dockview 는 탭 줄을 재어 접힌 크기로 쓴다(`EdgeGroupView._measuredTabSize` — 잰 값이 `collapsedSize` 를 이기고, 0 은 버린다).
+ * 머리를 감추는 것이 그 첫 측정(ResizeObserver, 비동기)보다 늦으면 접힌 dock 에 탭 줄 높이의 띠가 남는다 — 그래서 dock 을 만든 그
+ * 흐름 안에서 감춘다.
+ */
+function applyDockChrome(api: DockviewApi) {
+  for (const dock of DOCKS) {
+    const groupApi = api.getEdgeGroup(dock);
+    const group = groupApi && api.groups.find((g) => g.id === groupApi.id);
+    if (group && !group.model.header.hidden) group.model.header.hidden = true;
+  }
 }
 
 // 가운데 grid 의 그룹. 없으면 만든다. 위치 없이 더한 패널은 활성 그룹(edge group 일 수 있다)으로 가므로 늘 그룹을 집어 준다.
@@ -231,6 +259,9 @@ function readSaved(
     delete (panel as { tabComponent?: string }).tabComponent;
   }
   stripPanels(layout as SerializedDockview, drop);
+  // 접힌 크기는 저장본이 아니라 이 앱의 규칙을 따른다(`DOCK_COLLAPSED_SIZE`). V1-46 앞의 저장본은 dockview 기본(35)을 들고 있다.
+  for (const entry of Object.values((layout as SerializedDockview).edgeGroups ?? {}))
+    if (entry) entry.collapsedSize = DOCK_COLLAPSED_SIZE;
   return { layout: layout as SerializedDockview, hidden: readHidden(saved) };
 }
 
@@ -260,6 +291,7 @@ export function restoreLayout(api: DockviewApi, storage: LayoutStorage): Restore
   if (saved) {
     try {
       api.fromJSON(saved.layout);
+      applyDockChrome(api);
       removeEmptyGroups(api);
       const hidden = hiddenOf(api);
       hidden.clear();
