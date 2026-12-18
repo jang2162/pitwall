@@ -1,8 +1,9 @@
 // ended-test.ts 자기 시험: 시한이 vitest 에 닿는다(`afterEach` 의 `ctx.task.timeout`), `it.each` 가 본문에 넘기는 값이 vitest 와 같다,
-// 끝난 시험의 남은 일이 `act` 를 부르면 던진다, `endTest()` 가 진행 중인 `act` 를 기다린다. 창 시험 64 개 파일이 이 도우미를 쓰지만
+// 끝난 시험의 남은 일이 `act` 를 부르면 던진다, 비동기 본문을 기다려도 「overlapping act()」 가 없다,
+// `endTest()` 가 진행 중인 `act` 를 기다린다. 창 시험 64 개 파일이 이 도우미를 쓰지만
 // 시한을 빠뜨려도 그 시험들은 한가한 기기에서 5 초 안에 끝나 실패하지 않는다 — 여기서 직접 본다.
 
-import { afterEach, describe, expect } from "vitest";
+import { afterEach, describe, expect, vi } from "vitest";
 
 import { act, endTest, it } from "./ended-test";
 
@@ -95,6 +96,23 @@ describe("an ended test", () => {
     expect(outcome).toBeInstanceOf(Error);
     expect((outcome as Error).message).toBe("이 시험은 이미 끝났다");
     await act(async () => {});
+  });
+});
+
+describe("act", () => {
+  it("does not warn of overlapping act calls when an async body is awaited", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let logged: string;
+    try {
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {});
+    } finally {
+      logged = error.mock.calls.flat().map(String).join("\n");
+      error.mockRestore();
+    }
+    expect(logged).not.toContain("overlapping act()");
   });
 });
 

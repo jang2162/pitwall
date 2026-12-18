@@ -15,14 +15,36 @@ const inFlight = new Set<PromiseLike<unknown>>();
 /** react 의 `act`. 끝난 시험의 본문이 부르면 던진다. */
 export const act = ((callback: Parameters<typeof reactAct>[0]) => {
   if (testToken.getStore()?.ended) throw new Error("이 시험은 이미 끝났다");
-  const result = reactAct(callback as never) as PromiseLike<unknown> | undefined;
-  if (typeof result?.then === "function") {
+  let bodyIsAsync = false;
+  const result = reactAct((() => {
+    const value: unknown = (callback as () => unknown)();
+    bodyIsAsync = isThenable(value);
+    return value;
+  }) as never) as PromiseLike<unknown> | undefined;
+  if (!isThenable(result)) return result;
+  if (!bodyIsAsync) {
     inFlight.add(result);
     const done = () => void inFlight.delete(result);
     void result.then(done, done);
+    return result;
   }
-  return result;
+  // 비동기 본문의 thenable 은 `then` 이 불릴 때마다 act 범위를 한 번씩 닫아, 두 번째부터 「overlapping act()」 를 낸다
+  // (react 19.3 `popActScope`). 여기서 한 번만 걸어 네이티브 Promise 로 바꾸고, 부른 쪽 · `endTest` 는 그것을 기다린다.
+  // 동기 본문의 thenable 은 그런 경고가 없어 그대로 돌려준다.
+  const settled = new Promise((resolve, reject) => result.then(resolve, reject));
+  inFlight.add(settled);
+  const done = () => void inFlight.delete(settled);
+  void settled.then(done, done);
+  return settled;
 }) as typeof reactAct;
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as PromiseLike<unknown>).then === "function"
+  );
+}
 
 /** vitest 의 `it`(비동기 본문과 시한만 받는다). 본문이 끝났는지를 `act` 가 안다. */
 export const it = (name: string, body: () => Promise<void>, timeout?: number) =>
