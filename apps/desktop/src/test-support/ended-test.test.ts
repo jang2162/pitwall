@@ -1,5 +1,5 @@
 // ended-test.ts 자기 시험: 시한이 vitest 에 닿는다(`afterEach` 의 `ctx.task.timeout`), `it.each` 가 본문에 넘기는 값이 vitest 와 같다,
-// 끝난 시험의 남은 일이 `act` 를 부르면 던진다, 비동기 본문을 기다려도 「overlapping act()」 가 없다,
+// 끝난 시험의 남은 일이 `act` 를 부르면 던진다(`it` · `it.each` 둘 다), 비동기 본문을 기다려도 「overlapping act()」 가 없다,
 // `endTest()` 가 진행 중인 `act` 를 기다린다. 창 시험 64 개 파일이 이 도우미를 쓰지만
 // 시한을 빠뜨려도 그 시험들은 한가한 기기에서 5 초 안에 끝나 실패하지 않는다 — 여기서 직접 본다.
 
@@ -74,13 +74,11 @@ describe("it.each hands the body", () => {
 });
 
 describe("an ended test", () => {
-  let release!: () => void;
-  let leftover: Promise<unknown> | undefined;
-
-  it("leaves work behind that calls act after it ends", async () => {
+  /** 시험의 맥락(AsyncLocalStorage)을 지닌 채 시험이 끝난 뒤에 도는 일 — 시한을 넘긴 본문과 같은 꼴. `release` 로 풀어 준다. */
+  function leaveWorkBehind() {
+    let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    // 시험의 맥락(AsyncLocalStorage)을 지닌 채 시험이 끝난 뒤에 돈다 — 시한을 넘긴 본문과 같은 꼴.
-    leftover = gate.then(() => {
+    const leftover = gate.then(() => {
       try {
         void act(() => {});
         return "act did not throw";
@@ -88,14 +86,47 @@ describe("an ended test", () => {
         return error;
       }
     });
-  });
+    return { release, leftover };
+  }
 
-  it("throws when that leftover work calls act, and this test's own act does not", async () => {
-    release();
-    const outcome = await leftover;
+  /** 앞 시험이 남긴 일을 풀고, 그 일의 `act` 는 던지고 이 시험의 `act` 는 던지지 않음을 본다. */
+  async function expectLeftoverThrows(
+    left: ReturnType<typeof leaveWorkBehind> | undefined,
+    pair: string,
+  ) {
+    if (!left) throw new Error(`앞 시험 「leaves work behind…」 과 함께 돌린다 — -t "${pair}"`);
+    left.release();
+    const outcome = await left.leftover;
     expect(outcome).toBeInstanceOf(Error);
     expect((outcome as Error).message).toBe("이 시험은 이미 끝났다");
     await act(async () => {});
+  }
+
+  describe("of it", () => {
+    let left: ReturnType<typeof leaveWorkBehind> | undefined;
+
+    it("leaves work behind that calls act after it ends", async () => {
+      left = leaveWorkBehind();
+    });
+
+    it("throws when that leftover work calls act, and this test's own act does not", async () => {
+      await expectLeftoverThrows(left, "an ended test of it ");
+    });
+  });
+
+  describe("of it.each", () => {
+    let left: ReturnType<typeof leaveWorkBehind> | undefined;
+
+    it.each([1])("leaves work behind that calls act after it ends", async () => {
+      left = leaveWorkBehind();
+    });
+
+    it.each([1])(
+      "throws when that leftover work calls act, and this test's own act does not",
+      async () => {
+        await expectLeftoverThrows(left, "an ended test of it.each");
+      },
+    );
   });
 });
 
