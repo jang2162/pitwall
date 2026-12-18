@@ -338,6 +338,12 @@ export function restoreLayout(api: DockviewApi, storage: LayoutStorage): Restore
       const docks = docksOf(api);
       docks.clear();
       for (const [id, dock] of saved.docks) docks.set(id, dock);
+      // 지금 dock 에 든 것은 그 dock 이 「마지막 dock」 이다 — 숨기는 사이(위 `applyPreset` 주석)에도 단추가 제 묶음에 남게.
+      for (const panel of PANELS) {
+        const place = toolWindowPlace(api, panel.id);
+        if (place !== undefined && place !== "centre" && place !== "floating")
+          docks.set(panel.id, place);
+      }
       fillMissingPanels(api);
       return "restored";
     } catch (error) {
@@ -829,9 +835,10 @@ function fitDockSize(area: { width: number; height: number }, dock: Dock, size: 
 export function applyPreset(api: DockviewApi, id: PresetId) {
   const preset = PRESETS[id];
   const hidden = hiddenOf(api);
-  // 프리셋은 툴 윈도우를 모두 제자리 dock 으로 되돌린다 — 사람이 옮겨 둔 「마지막 dock」 도 그것으로 잊는다(사람 판정 2026-12-18,
-  // V1-46). dock 에 든 툴 윈도우는 `docks` 가 아니라 든 dock 을 믿고, 다시 떠날 때 `moveToolWindow` 가 그 dock 을 적으므로 표를
-  // 따로 비우지 않는다.
+  // 프리셋은 툴 윈도우를 모두 제자리 dock 으로 되돌린다 — 사람이 옮겨 둔 「마지막 dock」 도 잊는다(사람 판정 2026-12-18, V1-46).
+  // 표를 비우는 까닭: 숨기면 숨김(`hidden`)은 흐름이 끝난 뒤에 기록되므로(`trackHiddenPanels`) 그 사이에 툴 윈도우 바가 읽는
+  // 「마지막 dock」 이 옛 자리를 가리키지 않게.
+  docksOf(api).clear();
   const area = dockArea(api);
   const placed: { dock: Dock; edge: NonNullable<SerializedEdgeGroups[Dock]> }[] = [];
   for (const dock of DOCKS) {

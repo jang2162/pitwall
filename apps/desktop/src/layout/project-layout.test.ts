@@ -518,6 +518,27 @@ describe("moving a tool window", () => {
     expect(JSON.parse(storage.items.get(LAYOUT_STORAGE_KEY)!).docks).toEqual({});
   });
 
+  it("keeps the button group of a tool window as it is hidden, before the hide is recorded", () => {
+    // 숨김은 dockview 의 패널 지움 뒤 흐름이 끝나야 기록된다(`trackHiddenPanels`) — 그 사이에 바가 다시 읽어도 단추가 제 묶음에 있다.
+    const api = dockview();
+    buildDefaultLayout(api);
+    moveToolWindow(api, "terminal", "right");
+    applyPreset(api, "default");
+    api.getPanel("terminal")!.api.close();
+    expect(toolWindowDock(api, "terminal")).toBe("bottom");
+
+    const first = dockview();
+    buildDefaultLayout(first);
+    first.getPanel("problems")!.api.moveTo({ group: edge(first, "right") });
+    const second = dockview();
+    restoreLayout(
+      second,
+      memoryStorage(JSON.stringify({ version: LAYOUT_VERSION, layout: first.toJSON() })),
+    );
+    second.getPanel("problems")!.api.close();
+    expect(toolWindowDock(second, "problems")).toBe("right");
+  });
+
   it("notifies watchers when a tool window changes dock", () => {
     const api = dockview();
     buildDefaultLayout(api);
