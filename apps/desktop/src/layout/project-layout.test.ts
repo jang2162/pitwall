@@ -608,6 +608,20 @@ describe("dockview drags into a dock", () => {
     expect(api.getPanel("editor-1")!.group.api.location.type).toBe("grid");
   });
 
+  it("shows no drop target and moves nothing when a floating tab is dragged onto a dock", () => {
+    const api = dockview();
+    buildDefaultLayout(api);
+    guardDockDrops(api);
+    moveToolWindow(api, "terminal", "floating");
+    expect(toolWindowPlace(api, "terminal")).toBe("floating");
+    // 떠 있는 창의 탭 줄은 둔다(창을 옮기는 손잡이) — 그 탭도 dock 에는 놓이지 않는다. 펼친 dock · 접힌 dock 둘 다.
+    expect(dragTabOnto("terminal", edge(api, "left"))).toEqual({ overlay: false });
+    expect(toolWindowPlace(api, "terminal")).toBe("floating");
+    api.getEdgeGroup("right")!.collapse();
+    expect(dragTabOnto("terminal", edge(api, "right"))).toEqual({ overlay: false });
+    expect(toolWindowPlace(api, "terminal")).toBe("floating");
+  });
+
   it("still splits the centre with a dragged tab", () => {
     const api = dockview();
     buildDefaultLayout(api);

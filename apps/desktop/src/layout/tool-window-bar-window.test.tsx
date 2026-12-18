@@ -629,6 +629,8 @@ it("renders one focus root for each tool window", async () => {
   ]) {
     if (button(id).getAttribute("aria-pressed") !== "true") await click(id);
     expect(document.querySelectorAll(`[data-tool-window="${id}"]`)).toHaveLength(1);
+    // 뿌리는 Tab 멈춤이 아니면서 스크립트 포커스(⌘1)를 받는다. happy-dom 은 tabindex 없는 div 에도 focus() 를 주므로 속성을 본다.
+    expect(focusRoot(id).getAttribute("tabindex")).toBe("-1");
     expect(header(id)).not.toBeNull();
   }
 });
@@ -764,6 +766,22 @@ it("cancels a drag on Escape", async () => {
   });
   expect(place("terminal")).toBe("bottom");
   expect(button("terminal").getAttribute("aria-pressed")).toBe("false");
+});
+
+it("still toggles when the pointer moves less than the drag threshold before the release", async () => {
+  await mount();
+  expect(bottomDock().collapsed).toBe(false);
+  const el = button("run");
+  // 트랙패드로 누를 때의 흔들림(3 px) — 끌기가 아니라 누르기다.
+  await act(async () => {
+    el.dispatchEvent(pointer("pointerdown", { x: 16, y: 16 }));
+    document.dispatchEvent(pointer("pointermove", { x: 18, y: 18 }));
+    document.dispatchEvent(pointer("pointerup", { x: 18, y: 18 }));
+    el.click();
+  });
+  await settle();
+  expect(barDrag.getState().drag).toBeUndefined();
+  expect(bottomDock().collapsed).toBe(true);
 });
 
 /** 단추를 끌어 `to` 묶음 위까지 옮기고 놓지 않는다. */

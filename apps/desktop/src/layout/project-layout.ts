@@ -578,6 +578,8 @@ export function moveToolWindow(api: DockviewApi, id: string, to: ToolWindowTarge
   }
   const wasOpen = isToolWindowOpen(api, id);
   // dock 을 떠나기 전에 그 dock 을 「마지막 dock」 으로 둔다 — 가운데 · 떠 있는 창에 있는 동안 바 단추가 그 묶음에 남는다.
+  // 아래 「들 때」 기록(`docks.set(id, to)`)과 서로 겹친다 — 하나만 걷으면 시험이 통과한다(둘 다 걷어야 실패).
+  // dock 에 드는 길이 이 함수 · 복원 · 프리셋(`home`)뿐이라 지금은 어느 하나로 충분하다. 둘 다 두는 것은 그 길이 늘 때를 위해서다.
   if (from !== undefined && from !== "centre" && from !== "floating") docks.set(id, from);
   let existing = api.getPanel(id);
   if (!existing) {
@@ -593,6 +595,7 @@ export function moveToolWindow(api: DockviewApi, id: string, to: ToolWindowTarge
     const y = Math.max(0, Math.floor((api.height - FLOATING_SIZE.height) / 2));
     api.addFloatingGroup(existing, { ...FLOATING_SIZE, x, y });
   } else if (to !== "centre") {
+    // 「들 때」 기록 — 위 「떠날 때」 기록과 겹친다(그 주석).
     docks.set(id, to);
   }
   existing.api.setActive();
