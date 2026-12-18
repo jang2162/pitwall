@@ -417,7 +417,9 @@ function ToolWindowButton({
       data-dragging={dragging ? "" : undefined}
       disabled={!api}
       draggable={false}
-      onPointerDown={(e) => api && startBarDrag(e, { api, id, from: dock })}
+      onPointerDown={(e) =>
+        api && startBarDrag(e, { api, id, from: dock, target: e.currentTarget })
+      }
       onClick={() => {
         if (takeSuppressedClick(id)) return;
         if (api) toggleFromToolWindowBar(api, id);

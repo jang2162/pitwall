@@ -29,6 +29,9 @@ const DRAG_THRESHOLD = 4;
 /** 끌다 놓은 단추. 놓은 뒤 따라오는 click 이 토글을 부르지 않게 그 흐름 동안만 남긴다. */
 let suppressedClick: string | undefined;
 
+/** 진행 중인 끌기를 놓지 않고 끝낸다(듣기를 풀고 상태를 지운다). 새 끌기가 남은 앞 끌기를 먼저 끝낼 때 쓴다. */
+let abandonCurrent: (() => void) | undefined;
+
 /** 이 단추의 click 을 건너뛸까(끌다 놓은 직후). */
 export function takeSuppressedClick(id: string): boolean {
   if (suppressedClick !== id) return false;
@@ -49,13 +52,33 @@ function dropAt(doc: Document, x: number, y: number): Dock | undefined {
 /**
  * 단추의 pointerdown 에서 부른다. 문서에 포인터 사건을 걸어 끌기를 따라가고, 놓으면 옮기고, 끝나면 푼다. Escape 는 끌기를
  * 그만둔다.
+ *
+ * 놓기(pointerup)를 못 받고 끝나는 길도 닫는다 — 남은 끌기는 나중의 엉뚱한 pointerup(다른 단추 누르기)을 제 놓기로 받아 툴
+ * 윈도우를 옮긴다(V1-46 리뷰 F1). 누른 단추에 포인터를 잡아(`setPointerCapture`) 그 잡기를 잃으면(`lostpointercapture` — 놓기
+ * 뒤에도 오지만 그때는 이미 풀었다) 놓지 않고 끝내고, 창을 떠나면(`window` `blur` — 끄는 중 ⌘Tab 등) 그만두고, 새 끌기는 남은 앞
+ * 끌기를 먼저 끝낸다.
  */
 export function startBarDrag(
-  event: { button: number; clientX: number; clientY: number },
-  { api, id, from, doc = document }: { api: DockviewApi; id: string; from: Dock; doc?: Document },
+  event: { button: number; clientX: number; clientY: number; pointerId?: number },
+  {
+    api,
+    id,
+    from,
+    doc = document,
+    target,
+  }: {
+    api: DockviewApi;
+    id: string;
+    from: Dock;
+    doc?: Document;
+    /** 누른 단추. 포인터를 여기에 잡는다. */
+    target?: Element;
+  },
 ) {
   if (event.button !== 0) return;
+  abandonCurrent?.();
   const start = { x: event.clientX, y: event.clientY };
+  const view = doc.defaultView;
   // 누르기 → (움직이면) 끌기 → (Escape 면) 그만둠. 그만둔 뒤에도 손을 뗄 때까지 듣는다 — 뒤따르는 click 을 건너뛰게.
   let state: "pressed" | "dragging" | "cancelled" = "pressed";
   const move = (e: PointerEvent) => {
@@ -73,6 +96,9 @@ export function startBarDrag(
     doc.removeEventListener("pointerup", up);
     doc.removeEventListener("pointercancel", end);
     doc.removeEventListener("keydown", key, true);
+    target?.removeEventListener("lostpointercapture", end);
+    view?.removeEventListener("blur", end);
+    if (abandonCurrent === end) abandonCurrent = undefined;
     if (barDrag.getState().drag) barDrag.setState({ drag: undefined });
   };
   const up = (e: PointerEvent) => {
@@ -99,4 +125,14 @@ export function startBarDrag(
   doc.addEventListener("pointerup", up);
   doc.addEventListener("pointercancel", end);
   doc.addEventListener("keydown", key, true);
+  view?.addEventListener("blur", end);
+  abandonCurrent = end;
+  if (target && event.pointerId !== undefined) {
+    try {
+      target.setPointerCapture(event.pointerId);
+      target.addEventListener("lostpointercapture", end);
+    } catch {
+      // 이미 끝난 포인터(합성 사건 등)는 잡을 수 없다 — blur · 새 끌기가 남은 끌기를 끝낸다.
+    }
+  }
 }

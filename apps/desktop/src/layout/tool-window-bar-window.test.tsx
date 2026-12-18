@@ -23,6 +23,7 @@ import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
 import { activeWorktreeStore } from "../open-with/active-worktree";
 import { moveToolWindow, toolWindowPlace } from "./project-layout";
+import { barDrag } from "./tool-window-bar-drag";
 import { projectOpenInbox } from "../project-open";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
@@ -660,6 +661,7 @@ const pointer = (type: string, at: { x: number; y: number }) =>
     bubbles: true,
     cancelable: true,
     button: 0,
+    pointerId: 1,
     pointerType: "mouse",
     clientX: at.x,
     clientY: at.y,
@@ -762,6 +764,64 @@ it("cancels a drag on Escape", async () => {
   });
   expect(place("terminal")).toBe("bottom");
   expect(button("terminal").getAttribute("aria-pressed")).toBe("false");
+});
+
+/** 단추를 끌어 `to` 묶음 위까지 옮기고 놓지 않는다. */
+async function holdOver(id: string, to: keyof typeof RECTS) {
+  await act(async () => button(id).dispatchEvent(pointer("pointerdown", { x: 16, y: 16 })));
+  await act(async () => document.dispatchEvent(pointer("pointermove", { x: 30, y: 30 })));
+  stubGroupRects();
+  await act(async () => document.dispatchEvent(pointer("pointermove", centreOf(to))));
+}
+
+/** 단추를 끌지 않고 누른다 — 누르기 · 떼기 · click. */
+async function pressAt(id: string, at: { x: number; y: number }) {
+  const el = button(id);
+  await act(async () => {
+    el.dispatchEvent(pointer("pointerdown", at));
+    document.dispatchEvent(pointer("pointerup", at));
+    el.click();
+  });
+  await settle();
+}
+
+it("gives up a drag when the window loses focus, so a later release over a group moves nothing", async () => {
+  await mount();
+  await holdOver("terminal", "right");
+  expect(barDrag.getState().drag).toEqual({ id: "terminal", from: "bottom", over: "right" });
+  // 끄는 중 다른 앱으로 가 거기서 손을 뗐다 — 이 창에는 pointerup 이 오지 않는다.
+  await act(async () => window.dispatchEvent(new Event("blur")));
+  expect(barDrag.getState().drag).toBeUndefined();
+  // 돌아와 오른쪽 묶음 위에서 떼는 사건이 와도 앞 끌기의 놓기가 아니다.
+  await act(async () => document.dispatchEvent(pointer("pointerup", centreOf("right"))));
+  await settle();
+  expect(place("terminal")).toBe("bottom");
+  // 리뷰의 재현: 오른쪽 바의 알림 단추를 누르기만 한다.
+  await pressAt("notifications", centreOf("right"));
+  expect(place("terminal")).toBe("bottom");
+  expect(barDrag.getState().drag).toBeUndefined();
+});
+
+it("ends a drag when its button loses the pointer capture", async () => {
+  await mount();
+  await holdOver("terminal", "right");
+  expect(button("terminal").hasPointerCapture(1)).toBe(true);
+  await act(async () =>
+    button("terminal").dispatchEvent(new PointerEvent("lostpointercapture", { pointerId: 1 })),
+  );
+  expect(barDrag.getState().drag).toBeUndefined();
+  await act(async () => document.dispatchEvent(pointer("pointerup", centreOf("right"))));
+  await settle();
+  expect(place("terminal")).toBe("bottom");
+});
+
+it("a new press ends a drag that was left behind", async () => {
+  await mount();
+  await holdOver("terminal", "right");
+  // 앞 끌기가 놓기도 잡기 잃음도 받지 못한 채 다른 단추를 누른다.
+  await pressAt("notifications", centreOf("right"));
+  expect(place("terminal")).toBe("bottom");
+  expect(barDrag.getState().drag).toBeUndefined();
 });
 
 it("shows an empty group only while a button is dragged", async () => {
