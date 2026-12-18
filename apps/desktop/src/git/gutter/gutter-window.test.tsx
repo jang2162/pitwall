@@ -3,16 +3,18 @@
 // blame 범위는 Rust 쪽 시험(crates/pw-git 의 work_tree_form · blame 시험)이 git 과 같음을 본다.
 
 import type { BlameChunk, DiffFile } from "@pitwall/rpc-client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, vi } from "vitest";
 
 import { annotations, toggleAnnotations } from "./blame-extension";
 import { goToChange, gutterLink, gutterState, togglePopupAt } from "./gutter-extension";
 import { BLAME_REVISION_ACTION, HISTORY_ACTION, REVEAL_ACTION } from "./gutter-host";
 import { FakeSource, type Harness, openEditor, textBlob, TOP, unifiedFile } from "./testing";
 import { withTooltips } from "../../test-support/editor-tooltips";
+import { endTest, it } from "../../test-support/ended-test";
 
 let open: Harness[] = [];
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   for (const h of open) h.destroy();
   open = [];
   document.querySelectorAll(".pw-blame-menu").forEach((m) => m.remove());

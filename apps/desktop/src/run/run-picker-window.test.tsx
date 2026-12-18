@@ -9,9 +9,8 @@ import type {
   RunConfigList,
   RunConfirmRequired,
 } from "@pitwall/rpc-client";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -23,6 +22,7 @@ import { closeRunConfigEditor } from "./config-editor";
 import { runInfo } from "./fake-run-host";
 import { resetWindowRunConfigs } from "./run-configs";
 import { windowRuns } from "./run-tabs";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -185,7 +185,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?window=project&project=p1");
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => closeRunConfigEditor());
   act(() => windowRuns().disposeAll());
   act(() => root?.unmount());

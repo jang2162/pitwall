@@ -19,9 +19,8 @@ import type {
   ProjectTrust,
   Resolution,
 } from "@pitwall/rpc-client";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../../extensions/theme-default/themes/default.json";
 import { App } from "../../App";
@@ -37,6 +36,7 @@ import { diffIn, paintedLines, parsePatch } from "../diff/testing";
 import { resetWindowGitStatus } from "../git-status";
 import fixture from "./fixtures/history.json";
 import { ROW_HEIGHT } from "./history-document";
+import { act, endTest, it } from "../../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -360,7 +360,8 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => root?.unmount());
   root = undefined;
   theme?.dispose();

@@ -4,9 +4,8 @@
 // (완료 기준 ⑤). 창이 앞에 없을 때의 주의 요청을 부르고, 세션이 끝나면 화면이 「끝남」 으로 정리된다. StrictMode 로 그린다.
 
 import type { ConfigView, HostInfo, KeymapFile, RunInfo } from "@pitwall/rpc-client";
-import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -18,6 +17,7 @@ import { expectRovingToolbar } from "../test-support/toolbar";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { windowDebug } from "./debug-session";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -187,7 +187,8 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/?window=project&project=p1");
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => windowRuns().disposeAll());
   // 창별 객체를 시험마다 새로(모듈 변수) — 끝난 세션이 다음 시험에 남지 않게.
   windowDebug().store.setState({ sessions: [], activeRunId: undefined });

@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
 import { LocalizationProvider } from "@fluent/react";
 import type { DockviewApi } from "dockview-react";
-import { act, StrictMode } from "react";
+import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import { bundledLocalization, bundledTranslator, KO_PROJECT } from "../i18n/testing";
 import { NotificationProvider } from "../notifications/notifications";
 import { applyPreset, LAYOUT_STORAGE_KEY, moveToolWindow, toolWindowPlace } from "./project-layout";
 import { ProjectDock } from "./project-window";
 import { projectStrings } from "./strings";
+import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -43,7 +44,8 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await endTest();
   act(() => root?.unmount());
   root = undefined;
   vi.restoreAllMocks();
