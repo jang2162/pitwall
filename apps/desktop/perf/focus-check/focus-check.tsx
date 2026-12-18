@@ -12,13 +12,16 @@
 // - `filter` — 커밋 로그의 거르기 줄(git/log/filter-bar.tsx `FilterBar`, `role="toolbar"`). 고른 브랜치 · 켠 토글이 accent 글자다
 // - `toolbar` — 프로젝트 툴바(layout/project-toolbar.tsx `ProjectToolbar`). 실행 단추 자리(`[data-toolbar-run]`)에는 run-picker 처럼
 //   포털로 단추 셋을 그린다
+// - `header` — 툴 윈도우 하나(layout/project-window.tsx `ToolWindow` — 포커스 뿌리 · 머리 · 내용). dockview 그룹에 두고 dock 처럼
+//   탭 줄을 감춘다. 내용은 자리 표시(`search` — 내용 컴포넌트가 없는 툴 윈도우)다. 포커스 뿌리의 링이 머리까지 두르는지(V1-46)
 //
 // 만들기: `pnpm --filter @pitwall/desktop exec vite build perf/focus-check --config perf/focus-check/vite.config.ts --outDir <폴더>
 // --emptyOutDir --base ./`(키맵 제공자 대역이 든 설정). 그 폴더를 `127.0.0.1` 정적 서버로 열고 drive.cjs 로 돈다(그 파일 머리 주석).
 // `mise run test` 에 들지 않는다 — 저장소에 브라우저 · playwright 의존성이 없다. 포커스 링 · 목록 · 툴바 키 이동을 고쳤으면 돌린다.
 //
-// 보지 않는 것: Host 가 있어야 그려지는 툴 윈도우(문제 · 검색 결과 · 구조 · 에이전트 활동)와 툴 윈도우 뿌리(dock 이 그린다)는 여기에
-// 없다 — 같은 링 상수(ui/focus-ring.ts)를 쓰는지는 그 시험(happy-dom)이 본다.
+// 보지 않는 것: Host 가 있어야 그려지는 툴 윈도우(문제 · 검색 결과 · 구조 · 에이전트 활동)의 내용은 여기에 없다 — 같은 링
+// 상수(ui/focus-ring.ts)를 쓰는지는 그 시험(happy-dom)이 본다. `header` 장면은 진짜 dock(edge 그룹 · 접힌 크기)이 아니라 가운데
+// 그룹 하나에 둔다 — dock 의 머리 감추기 · 접힌 크기는 tool-window-bar-window.test.tsx 가 본다.
 
 import "../bench.css";
 
@@ -27,6 +30,7 @@ import type { FsEntry, GitRefs, GitStatusEntry, ObjectInfo } from "@pitwall/rpc-
 import { ActionRegistry } from "@pitwall/keymap";
 import { createMemoryTransportPair, RpcClient } from "@pitwall/rpc-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { DockviewReact, themeLight } from "dockview-react";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -47,6 +51,7 @@ import { EMPTY_QUERY, type LogQuery } from "../../src/git/log/log-model";
 import { gitLogStrings } from "../../src/git/log/strings";
 import { bundledLocalization, bundledTranslator } from "../../src/i18n/testing";
 import { ProjectToolbar, TOOLBAR_ACTIONS } from "../../src/layout/project-toolbar";
+import { ToolWindow } from "../../src/layout/project-window";
 import { HostConnectionProvider } from "../../src/rpc/host";
 import { applyTokens, parseTheme } from "../../src/theme/tokens";
 import { Button } from "../../src/ui/button";
@@ -314,6 +319,23 @@ function toolbarScene(): ReactNode {
   );
 }
 
+function headerScene(): ReactNode {
+  return (
+    <Frame>
+      <DockviewReact
+        className="min-h-0 flex-1"
+        theme={themeLight}
+        components={{ toolWindow: ToolWindow }}
+        onReady={({ api }) => {
+          const panel = api.addPanel({ id: "search", component: "toolWindow" });
+          // dock 처럼 dockview 탭 줄을 감춘다(project-layout.ts `applyDockChrome`) — 그룹 맨 위가 툴 윈도우 머리다.
+          panel.group.header.hidden = true;
+        }}
+      />
+    </Frame>
+  );
+}
+
 const SCENES: Record<string, () => ReactNode | Promise<ReactNode>> = {
   tree: () => treeScene(),
   scroll: () => treeScene(true),
@@ -321,6 +343,7 @@ const SCENES: Record<string, () => ReactNode | Promise<ReactNode>> = {
   db: dbScene,
   filter: () => <FilterScene />,
   toolbar: toolbarScene,
+  header: headerScene,
 };
 
 async function main() {

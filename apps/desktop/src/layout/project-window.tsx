@@ -266,9 +266,10 @@ function ToolWindowPlaceholder({ api }: IDockviewPanelProps) {
 
 /**
  * 툴 윈도우 하나: 포커스 뿌리 안에 머리(`ToolWindowHeader`, 10-ui §2.4 「툴 윈도우 머리」)와 내용. 머리가 뿌리 안이라 `⌘1` 뒤의 안쪽
- * 링이 머리까지 두른다(V1-46). 머리는 dock · 가운데 · 떠 있는 창 어디서나 그린다.
+ * 링이 머리까지 두른다(V1-46). 머리는 dock · 가운데 · 떠 있는 창 어디서나 그린다. 내보내는 것은 포커스 검사 페이지
+ * (perf/focus-check/focus-check.tsx 의 `header` 장면)가 실브라우저에서 그 링을 재기 위해서다.
  */
-function ToolWindow(props: IDockviewPanelProps) {
+export function ToolWindow(props: IDockviewPanelProps) {
   const Content = TOOL_WINDOWS[props.api.id] ?? ToolWindowPlaceholder;
   return (
     <div

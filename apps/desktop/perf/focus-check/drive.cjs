@@ -15,8 +15,10 @@
 // - 툴바 · 거르기 줄: Tab 멈춤 1개, 거르기 글 칸은 포커스 때 테두리가 accent, → 가 옆 항목으로, Home 이 첫 항목으로, 글 칸 안에서는 커서가 끝에 닿을 때까지 → 가 칸에 남고,
 //   Tab 으로 나갔다 돌아오면 마지막 항목으로 온다
 // - accent 글자의 대비 4.5:1 이상
+// - 툴 윈도우(`header` 장면): 스크립트 포커스(`⌘1` 꼴)로 포커스 뿌리에 링이 있고, 링 상자가 머리를 품으며(머리 위 변이 링 위 변과
+//   같은 자리), 링 위 변 · 머리 높이의 왼쪽 변 픽셀이 링 색이다 — 링이 머리까지 두른다(V1-46). 마우스로 내용을 누를 때는 없다
 //
-// 보지 않는 것: 이 다섯 장면 밖의 자리(focus-check.tsx 머리 주석), 스크롤바와 링의 겹침(헤드리스 WebKit 의 스크롤바는 겹쳐 그리는
+// 보지 않는 것: 이 일곱 장면 밖의 자리(focus-check.tsx 머리 주석), 스크롤바와 링의 겹침(헤드리스 WebKit 의 스크롤바는 겹쳐 그리는
 // 꼴이라 앱과 다를 수 있다), 고해상도 화면(배율 1 로 찍는다).
 const [url, pwPath, outDir, prefix, exe] = process.argv.slice(2);
 const pw = require(pwPath);
@@ -185,7 +187,7 @@ function accentText() {
   const results = {};
   const failures = [];
   for (const theme of ["light", "dark"]) {
-    for (const scene of ["tree", "scroll", "commit", "db", "filter", "toolbar"]) {
+    for (const scene of ["tree", "scroll", "commit", "db", "filter", "toolbar", "header"]) {
       const where = `${scene}-${theme}`;
       const expect = (ok, what) => {
         if (!ok) failures.push(`${where}: ${what}`);
@@ -414,6 +416,57 @@ function accentText() {
         expect(moves.at(-1).active === tabIn.active, "Home does not go to the first item");
         const end = moves.find((m) => m.key === "End");
         expect(end.active !== tabIn.active, "End stays on the first item");
+      }
+      if (scene === "header") {
+        const root = "[data-tool-window]";
+        await page.waitForSelector("[data-tool-window-header]", { timeout: 10000 });
+        const header = () =>
+          page.evaluate(() => {
+            const r = document.querySelector("[data-tool-window-header]").getBoundingClientRect();
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+          });
+        // 툴 윈도우 단축키(⌘1 — keymap/actions.ts `focusToolWindow`)처럼 키를 누른 뒤 스크립트로 포커스 뿌리에 포커스를 준다.
+        await page.focus("#before");
+        await page.evaluate((s) => {
+          window.addEventListener(
+            "keydown",
+            () => requestAnimationFrame(() => document.querySelector(s).focus()),
+            { once: true },
+          );
+        }, root);
+        await page.keyboard.press("Meta+Digit1");
+        await page.waitForTimeout(100);
+        const head = await header();
+        const programmatic = await record("programmatic", head);
+        programmatic.header = head;
+        expect(
+          programmatic.active.startsWith("div:") && programmatic.focusVisible,
+          "script focus did not land on the tool window root",
+        );
+        expect(ringDrawn(programmatic), "script focus on the tool window root draws no ring");
+        const ring = programmatic.ring?.rect;
+        expect(
+          ring !== undefined && Math.abs(ring.top - head.top) <= 1 && ring.bottom > head.bottom,
+          "the ring box does not hold the tool window header",
+        );
+        expect(
+          ringVisibleOn(programmatic, "ringPixelTop"),
+          "ring top edge is not drawn over the header",
+        );
+        expect(
+          ringVisibleOn(programmatic, "ringPixelOnRow"),
+          "ring left edge is not drawn beside the header",
+        );
+        // 마우스로 내용을 누르면 포커스는 뿌리로 가지만 링은 뜨지 않는다(focus-visible).
+        await page.focus("#before");
+        const content = await page.evaluate((h) => {
+          const r = document.querySelector("[data-tool-window]").getBoundingClientRect();
+          return { x: (r.left + r.right) / 2, y: (h.bottom + r.bottom) / 2 };
+        }, head);
+        await page.mouse.click(content.x, content.y);
+        const mouse = await record("mouse");
+        expect(mouse.active.startsWith("div:"), "a click on the content did not focus the root");
+        expect(!ringDrawn(mouse), "a mouse click on the tool window draws the ring");
       }
       results[where] = steps;
       await page.close();
