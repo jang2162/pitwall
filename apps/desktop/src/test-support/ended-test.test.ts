@@ -1,11 +1,15 @@
+// @vitest-environment happy-dom
 // ended-test.ts 자기 시험: 시한이 vitest 에 닿는다(`afterEach` 의 `ctx.task.timeout`), `it.each` 가 본문에 넘기는 값이 vitest 와 같다,
 // 끝난 시험의 남은 일이 `act` 를 부르면 던진다(`it` · `it.each` 둘 다), 비동기 본문을 기다려도 「overlapping act()」 가 없다,
-// `endTest()` 가 진행 중인 `act` 를 기다린다. 창 시험 64 개 파일이 이 도우미를 쓰지만
+// `endTest()` 가 진행 중인 `act` 와 닫히는 중인 sonner 토스트를 기다린다(토스트가 없으면 기다리지 않는다). 창 시험 64 개 파일이 이 도우미를 쓰지만
 // 시한을 빠뜨려도 그 시험들은 한가한 기기에서 5 초 안에 끝나 실패하지 않는다 — 여기서 직접 본다.
 
+import { act as reactAct, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { toast, Toaster } from "sonner";
 import { afterEach, describe, expect, vi } from "vitest";
 
-import { act, endTest, it } from "./ended-test";
+import { act, endTest, it, REMOVING_TOAST } from "./ended-test";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -155,6 +159,46 @@ describe("endTest", () => {
       done = true;
     });
     await endTest();
+    expect(done).toBe(true);
+  });
+
+  // sonner 는 닫힌 토스트를 200 ms 타이머로 지우고 그 타이머를 unmount 가 치우지 않는다 — 파일의 마지막 시험이면 환경 teardown 뒤에
+  // 돌아 vitest 가 `Errors` 로 실패한다(ended-test.ts `removingToastsGone`). unmount 앞인 `endTest()` 가 그 지우기를 기다린다.
+  it("waits until a closed sonner toast is removed, without act warnings", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    const error = vi.spyOn(console, "error");
+    try {
+      await act(async () => root.render(createElement(Toaster)));
+      // sonner 는 토스트를 0 ms 타이머 안에서 더한다 — 그 뒤에 건 타이머가 돌면 더해져 있다.
+      await act(async () => {
+        toast("closing");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(document.querySelector("[data-sonner-toast]")).not.toBeNull();
+      // 닫기는 다음 프레임에 반영하고, 그 렌더의 effect 가 지우는 타이머를 건다.
+      await act(async () => {
+        toast.dismiss();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      expect(document.querySelector(REMOVING_TOAST)).not.toBeNull();
+      await endTest();
+      expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+      expect(error.mock.calls.flat().map(String).join("\n")).not.toContain("not wrapped in act");
+      expect(globalThis.IS_REACT_ACT_ENVIRONMENT).toBe(true);
+    } finally {
+      error.mockRestore();
+      reactAct(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  it("does not wait when no toast is closing", async () => {
+    let done = false;
+    void endTest().then(() => {
+      done = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(done).toBe(true);
   });
 });
