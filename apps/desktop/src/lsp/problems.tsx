@@ -27,7 +27,7 @@ import { type ProjectStrings, useProjectStrings } from "../layout/strings";
 import { useActiveWorktree } from "../open-with/active-worktree";
 import { useHost } from "../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import {
   callSafely,
   DIAGNOSTICS_TOPIC,
@@ -355,29 +355,23 @@ function dirName(path: string) {
   return at > 0 ? path.slice(0, at) : "";
 }
 
-export function ProblemsToolWindow({ api, containerApi }: IDockviewPanelProps) {
+export function ProblemsToolWindow({ containerApi }: IDockviewPanelProps) {
   const T = useProjectStrings().diagnostics;
   const connection = useStore(diagnosticsUi, (s) => s.connection);
   // 창의 Host · LSP 세션이 붙기 전(그리고 에디터 작업 공간이 없는 도킹 영역만의 시험)에는 빈 자리다.
   if (!connection)
     return (
-      <div
-        data-tool-window={api.id}
-        tabIndex={-1}
-        className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
-      >
+      <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
         <p className="p-2 text-ui-sm text-ui-muted-foreground">{T.empty}</p>
       </div>
     );
-  return <ProblemsView api={api} dock={containerApi} connection={connection} />;
+  return <ProblemsView dock={containerApi} connection={connection} />;
 }
 
 function ProblemsView({
-  api,
   dock,
   connection,
 }: {
-  api: IDockviewPanelProps["api"];
   dock: DockviewApi;
   connection: DiagnosticsConnection;
 }) {
@@ -488,11 +482,7 @@ function ProblemsView({
     });
 
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
       <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-ui-sm">
         <div role="tablist" aria-label={T.title} className="flex flex-none items-center gap-1">
           {(["file", "project"] as const).map((s) => (

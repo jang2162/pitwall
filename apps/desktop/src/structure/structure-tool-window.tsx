@@ -26,7 +26,7 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import {
   ancestors,
   innermostAt,
@@ -82,7 +82,7 @@ function useVisible(props: IDockviewPanelProps): boolean {
 }
 
 export function StructureToolWindow(props: IDockviewPanelProps) {
-  const { api, containerApi } = props;
+  const { containerApi } = props;
   const T = useStructureStrings();
   const workspace = useEditorWorkspace();
   const service = outlineService(workspace);
@@ -91,11 +91,7 @@ export function StructureToolWindow(props: IDockviewPanelProps) {
   const sort = useStore(toggles, (s) => s.sort);
   const outline = state.status === "ready" ? state.outline : undefined;
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
       <div className="flex h-[26px] flex-none items-center gap-1 border-b border-ui-border px-2 text-ui-sm">
         <span className="min-w-0 flex-1 truncate">
           {outline && <SourceLabel outline={outline} strings={T} />}

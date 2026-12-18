@@ -55,7 +55,7 @@ import {
 import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import { type AuditLog, createAuditLog } from "./audit-log";
 import { useMcpProjectId } from "./mcp-status";
 import { PendingApprovals } from "./pending-approvals";
@@ -262,11 +262,7 @@ function useLiveLog(
 export function AgentActivityToolWindow({ api }: IDockviewPanelProps) {
   const projectId = useMcpProjectId();
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
       {/* 프로젝트가 없으면(도킹 영역만의 시험 · 프로젝트 없는 창) Host 도 찾지 않는다. */}
       {projectId !== undefined && <AgentActivity api={api} projectId={projectId} />}
     </div>

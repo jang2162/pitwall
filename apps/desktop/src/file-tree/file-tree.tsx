@@ -68,7 +68,7 @@ import { useFindStrings } from "../search/strings";
 import { useHost } from "../rpc/host";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { Button } from "../ui/button";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import { isComposingKey } from "../ui/ime";
 import { useFileDialogs } from "./file-dialogs";
 import { type FileOps, fileOps, fileOpsActions } from "./file-ops";
@@ -772,7 +772,7 @@ function hostOps() {
  * 작업 공간으로 열고(탭이 그 워크트리를 기억한다), 「프로젝트 뷰에서 선택」 요청을 받는다. 파일 조작(M1-21)의 액션 · 대화상자 ·
  * Finder 드롭도 여기서 잇는다.
  */
-export function FileTreeToolWindow({ api }: IDockviewPanelProps) {
+export function FileTreeToolWindow(_props: IDockviewPanelProps) {
   const model = windowFileTree();
   const workspace = useEditorWorkspace();
   const notify = useNotify();
@@ -943,10 +943,8 @@ export function FileTreeToolWindow({ api }: IDockviewPanelProps) {
   return (
     <div
       ref={containerRef}
-      data-tool-window={api.id}
       data-machine={machine}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
+      className="flex h-full flex-col bg-ui-panel text-ui-foreground"
     >
       <TreeToolbar model={model} />
       <FileTree model={model} handlers={handlers} platform={platform} focusRequest={focusRequest} />

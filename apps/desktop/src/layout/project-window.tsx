@@ -212,6 +212,7 @@ import {
   type ProjectState,
 } from "./project-state";
 import { useProjectStrings } from "./strings";
+import { ToolWindowHeader } from "./tool-window-header";
 import { createWorktreeSession, type WorktreeSession } from "./worktree-session";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -232,8 +233,9 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 /**
- * 내용이 있는 툴 윈도우: 툴 윈도우 id → 그 내용. 여기 없는 툴 윈도우는 자리 표시를 그린다. 내용 컴포넌트는 툴 윈도우의 바깥
- * 요소에 `data-tool-window={api.id}` 와 `tabIndex={-1}` 을 단다 — 키맵 컨텍스트의 툴 윈도우 층이다(src/keymap/context.ts).
+ * 내용이 있는 툴 윈도우: 툴 윈도우 id → 그 내용. 여기 없는 툴 윈도우는 자리 표시를 그린다. 툴 윈도우 포커스 뿌리
+ * (`data-tool-window` · `tabIndex={-1}` · 안쪽 링 — 키맵 컨텍스트의 툴 윈도우 층, src/keymap/context.ts)는 내용이 아니라 `ToolWindow`
+ * 가 단다. 내용 컴포넌트는 그 안의 머리 아래 자리를 채운다(`h-full`).
  */
 const TOOL_WINDOWS: Readonly<Record<string, ComponentType<IDockviewPanelProps>>> = {
   agent: AgentActivityToolWindow,
@@ -253,19 +255,30 @@ const TOOL_WINDOWS: Readonly<Record<string, ComponentType<IDockviewPanelProps>>>
 function ToolWindowPlaceholder({ api }: IDockviewPanelProps) {
   const T = useProjectStrings();
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full items-center justify-center bg-ui-panel text-ui-muted-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full items-center justify-center bg-ui-panel text-ui-muted-foreground">
       {T.placeholder(T.toolWindows[api.id] ?? api.id)}
     </div>
   );
 }
 
+/**
+ * 툴 윈도우 하나: 포커스 뿌리 안에 머리(`ToolWindowHeader`, 10-ui §2.4 「툴 윈도우 머리」)와 내용. 머리가 뿌리 안이라 `⌘1` 뒤의 안쪽
+ * 링이 머리까지 두른다(V1-46). 머리는 dock · 가운데 · 떠 있는 창 어디서나 그린다.
+ */
 function ToolWindow(props: IDockviewPanelProps) {
   const Content = TOOL_WINDOWS[props.api.id] ?? ToolWindowPlaceholder;
-  return <Content {...props} />;
+  return (
+    <div
+      data-tool-window={props.api.id}
+      tabIndex={-1}
+      className={`flex h-full flex-col bg-ui-panel ${FOCUS_RING_INSET}`}
+    >
+      <ToolWindowHeader id={props.api.id} api={props.containerApi} />
+      <div className="min-h-0 flex-1">
+        <Content {...props} />
+      </div>
+    </div>
+  );
 }
 
 /**

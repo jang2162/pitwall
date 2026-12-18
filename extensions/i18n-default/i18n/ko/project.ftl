@@ -33,6 +33,15 @@ action-tool-window-stretch-down = 툴 윈도우 경계를 아래로
 tool-window-bar-left = 왼쪽 툴 윈도우
 tool-window-bar-right = 오른쪽 툴 윈도우
 tool-window-bar-bottom = 하단 툴 윈도우
+# 툴 윈도우 머리(10-ui §2.4 「툴 윈도우 머리」, V1-46): ⋮ 옵션 메뉴 · — 감추기 단추의 이름과 「옮기기」 항목.
+tool-window-header-options = 옵션
+tool-window-header-hide = 감추기
+tool-window-header-move-to = 옮기기
+tool-window-header-place-left = 왼쪽
+tool-window-header-place-right = 오른쪽
+tool-window-header-place-bottom = 하단
+tool-window-header-place-centre = 가운데
+tool-window-header-place-floating = 떠 있는 창
 # $name: 툴 윈도우 이름(tool-window-*)
 tool-window-placeholder = { $name } — 툴 윈도우 자리
 

@@ -22,6 +22,7 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
 import { activeWorktreeStore } from "../open-with/active-worktree";
+import { moveToolWindow, toolWindowPlace } from "./project-layout";
 import { projectOpenInbox } from "../project-open";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
@@ -443,4 +444,187 @@ it("hides a tool window moved to the centre from its bar button, and brings it b
   const terminal = dock!.getPanel("terminal")!;
   expect(terminal.group.api.location.type).toBe("grid");
   expect(button("terminal").getAttribute("aria-pressed")).toBe("true");
+});
+
+// ── 툴 윈도우 머리(10-ui §2.4 「툴 윈도우 머리」, V1-46) ──
+
+/** 툴 윈도우 포커스 뿌리. */
+const focusRoot = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-tool-window="${id}"]`)!;
+const header = (id: string) =>
+  focusRoot(id).querySelector<HTMLElement>(`[data-tool-window-header="${id}"]`)!;
+const options = (id: string) =>
+  [...header(id).querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.getAttribute("aria-label") === "옵션",
+  )!;
+const hideButton = (id: string) =>
+  [...header(id).querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.getAttribute("aria-label") === "감추기",
+  )!;
+const moveItem = (target: string) =>
+  document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-move-target="${target}"]`);
+const place = (id: string) => toolWindowPlace(dock!, id);
+
+/** ⋮ 를 마우스로 연다(Radix 는 pointerdown 에 연다). */
+async function openOptions(id: string) {
+  await act(async () => {
+    options(id).dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerType: "mouse",
+      }),
+    );
+  });
+  await settle();
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+}
+
+async function pick(target: string) {
+  await act(async () => moveItem(target)!.click());
+  await settle();
+}
+
+async function key(code: string, keyName = code, mods: Partial<KeyboardEventInit> = {}) {
+  await act(async () => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", {
+        code,
+        key: keyName,
+        bubbles: true,
+        cancelable: true,
+        ...mods,
+      }),
+    );
+    document.body.dispatchEvent(
+      new KeyboardEvent("keyup", { code, key: keyName, bubbles: true, ...mods }),
+    );
+  });
+  await settle();
+}
+
+it("shows the tool window name and its actions at the top of a dock, inside the focus root", async () => {
+  await mount();
+  for (const [id, name] of [
+    ["project", "프로젝트"],
+    ["run", "실행"],
+    ["notifications", "알림"],
+  ] as const) {
+    expect(focusRoot(id).firstElementChild).toBe(header(id));
+    expect(header(id).textContent).toContain(name);
+    expect(options(id)).toBeDefined();
+    expect(hideButton(id)).toBeDefined();
+  }
+});
+
+it("the hide button folds the dock like the bar button, and hides a tool window in the centre", async () => {
+  await mount();
+  await act(async () => hideButton("project").click());
+  await settle();
+  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+  expect(button("project").getAttribute("aria-pressed")).toBe("false");
+
+  await act(async () => moveToolWindow(dock!, "terminal", "centre"));
+  await settle();
+  await act(async () => hideButton("terminal").click());
+  await settle();
+  expect(dock!.getPanel("terminal")).toBeUndefined();
+  expect(button("terminal").getAttribute("aria-pressed")).toBe("false");
+});
+
+it("moves a tool window to the centre from the header menu, and back to a dock from there", async () => {
+  await mount();
+  await openOptions("project");
+  await pick("centre");
+  expect(place("project")).toBe("centre");
+  // 가운데에서도 머리가 그 툴 윈도우 위에 있다 — 거기서 dock 으로 돌아가는 길이다.
+  expect(header("project")).not.toBeNull();
+  // 보이던 툴 윈도우가 떠난 dock 은 접힌다.
+  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+
+  await openOptions("project");
+  await pick("right");
+  expect(place("project")).toBe("right");
+  expect(dock!.getEdgeGroup("right")!.isCollapsed()).toBe(false);
+
+  await openOptions("project");
+  await pick("floating");
+  expect(place("project")).toBe("floating");
+
+  await openOptions("project");
+  await pick("left");
+  expect(place("project")).toBe("left");
+  expect(button("project").getAttribute("aria-pressed")).toBe("true");
+});
+
+it("marks the current place in the move menu and does not offer it", async () => {
+  await mount();
+  await openOptions("run");
+  expect(moveItem("bottom")!.getAttribute("aria-checked")).toBe("true");
+  expect(moveItem("bottom")!.hasAttribute("data-disabled")).toBe(true);
+  for (const other of ["left", "right", "centre", "floating"]) {
+    expect(moveItem(other)!.getAttribute("aria-checked")).toBe("false");
+    expect(moveItem(other)!.hasAttribute("data-disabled")).toBe(false);
+  }
+  expect(document.querySelector('[role="menu"]')!.textContent).toContain("옮기기");
+});
+
+it("reaches the move menu with the keyboard and returns the focus to it on Escape", async () => {
+  await mount();
+  // 뿌리 다음 Tab 자리는 머리의 ⋮ 다(머리가 뿌리 안 맨 위).
+  const tabbable = focusRoot("run").querySelector<HTMLElement>(
+    'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+  );
+  expect(tabbable).toBe(options("run"));
+
+  await act(async () => options("run").focus());
+  await key("Enter");
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  // 키로 연 메뉴는 첫 항목(지금 곳 「하단」 은 꺼져 건너뛴다)에 포커스를 둔다.
+  expect(document.activeElement).toBe(moveItem("left"));
+  await key("ArrowDown");
+  expect(document.activeElement).toBe(moveItem("right"));
+  await key("Escape");
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(options("run"));
+  expect(place("run")).toBe("bottom");
+
+  await key("Enter");
+  await key("ArrowDown");
+  await key("Enter");
+  expect(place("run")).toBe("right");
+});
+
+it("the focus root a shortcut focuses is the one that wraps the header", async () => {
+  // 툴 윈도우 뿌리에 포커스를 주는 단축키는 「마지막 툴 윈도우로」(F12, keymap/actions.ts `focusToolWindow`)다 — 그 뒤의 안쪽 링이
+  // 뿌리를 두르므로 머리가 뿌리 안이어야 링이 머리까지 두른다(링 자체는 perf/focus-check 가 헤드리스 WebKit 으로 본다).
+  await mount();
+  await key("F12");
+  await vi.waitFor(() => expect(document.activeElement).toBe(focusRoot("project")));
+  expect(focusRoot("project").contains(header("project"))).toBe(true);
+});
+
+it("renders one focus root for each tool window", async () => {
+  await mount();
+  for (const id of [
+    "project",
+    "commit",
+    "database",
+    "search",
+    "structure",
+    "run",
+    "debug",
+    "problems",
+    "terminal",
+    "git",
+    "queryResults",
+    "searchResults",
+    "notifications",
+    "agent",
+  ]) {
+    if (button(id).getAttribute("aria-pressed") !== "true") await click(id);
+    expect(document.querySelectorAll(`[data-tool-window="${id}"]`)).toHaveLength(1);
+    expect(header(id)).not.toBeNull();
+  }
 });

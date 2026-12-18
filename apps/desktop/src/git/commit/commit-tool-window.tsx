@@ -26,7 +26,7 @@ import {
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { Button } from "../../ui/button";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
@@ -171,13 +171,9 @@ const GROUP_NAME: Record<CommitGroup, (T: GitCommitStrings) => string> = {
   untracked: (T) => T.groups.untracked,
 };
 
-export function CommitToolWindow({ api }: IDockviewPanelProps) {
+export function CommitToolWindow(_props: IDockviewPanelProps) {
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
       <CommitView banner={<OperationBanner placement="commit" />} />
     </div>
   );

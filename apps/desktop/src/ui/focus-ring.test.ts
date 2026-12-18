@@ -186,7 +186,7 @@ describe("webview sources", () => {
     expect(unframed).toEqual([]);
   });
 
-  it("draw the inset focus ring on every tool window root (`data-tool-window`)", () => {
+  it("draw the inset focus ring on the one tool window root (`data-tool-window`)", () => {
     // 뿌리는 `⌘1` 등이 포커스를 주는 곳이고, dockview 의 `.dv-groupview { overflow: hidden }` 이 바깥 링(브라우저 기본 포함)을
     // 자른다(V1-45 리뷰 F1) — 그래서 `outline-none` 이 없어도 안쪽 링을 가져야 한다. 여는 태그(다음 `>` 줄까지)를 본다.
     const roots = files.flatMap(({ path, lines }) =>
@@ -200,7 +200,8 @@ describe("webview sources", () => {
         return [{ at: `${path}:${i + 1}`, ringed: tag.includes("FOCUS_RING_INSET") }];
       }),
     );
-    expect(roots.length).toBeGreaterThanOrEqual(14);
+    // 뿌리는 `ToolWindow` 래퍼 하나다 — 내용 컴포넌트는 뿌리를 따로 달지 않는다(머리가 뿌리 안에 들게, V1-46).
+    expect(roots.map((r) => r.at.split(":")[0])).toEqual(["layout/project-window.tsx"]);
     expect(roots.filter((r) => !r.ringed).map((r) => r.at)).toEqual([]);
   });
 });

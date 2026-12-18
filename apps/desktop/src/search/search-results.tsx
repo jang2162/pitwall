@@ -20,7 +20,7 @@ import {
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
 import type { UsageFile } from "../lsp/navigation";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import { openSnapshotRow, useFindWindow } from "./find-in-files";
 import { FindStatusText, useFindSnapshot } from "./find-popup";
 import type { FindSession } from "./find-session";
@@ -67,15 +67,11 @@ function dirName(path: string): string {
   return at > 0 ? path.slice(0, at) : "";
 }
 
-export function SearchResultsToolWindow({ api }: IDockviewPanelProps) {
+export function SearchResultsToolWindow(_props: IDockviewPanelProps) {
   const T = useFindStrings();
   const pinned = useFindWindow((s) => s.pinned);
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
       {pinned?.kind === "find" ? (
         // 고정이 바뀌면 펼침 · 선택을 처음부터.
         <PinnedResults key={pinned.seq} session={pinned.session} query={pinned.options.query} />

@@ -39,7 +39,6 @@ import { createStore, type StoreApi, useStore } from "zustand";
 import { useProjectStrings } from "../layout/strings";
 import { useHost } from "../rpc/host";
 import { Button } from "../ui/button";
-import { FOCUS_RING_INSET } from "../ui/focus-ring";
 
 export type NotificationLevel = "info" | "warning" | "error";
 
@@ -523,11 +522,7 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
     if (visible) markSeen();
   }, [visible, items, markSeen]);
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-sm ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full flex-col bg-ui-panel text-ui-sm">
       <div className="flex flex-none justify-end border-b border-ui-border px-2 py-0.5">
         <button
           type="button"
