@@ -20,7 +20,6 @@ import { useKeymap, useRegisterActions } from "../../keymap/keymap-provider";
 import { useNotify, usePanelVisible } from "../../notifications/notifications";
 import { useActiveWorktree } from "../../open-with/active-worktree";
 import { useHost, targetProjectId } from "../../rpc/host";
-import { FOCUS_RING_INSET } from "../../ui/focus-ring";
 import { writeClipboardText } from "../grid/clipboard";
 import { useDbAccessPrompt } from "../safety/access-prompt";
 import { DbExplorerView, type ExplorerOps } from "./db-explorer";
@@ -87,11 +86,7 @@ export function DbExplorerToolWindow({ api }: IDockviewPanelProps) {
   const [shown, setShown] = useState(visible);
   if (visible && !shown) setShown(true);
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full flex-col bg-ui-panel text-ui-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
       {shown && <DbExplorerPanel />}
     </div>
   );

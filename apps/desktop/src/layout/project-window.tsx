@@ -51,6 +51,7 @@ import {
 } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Toaster } from "sonner";
+import { useStore } from "zustand";
 
 import { createDocumentStore, FS_CHANGED_TOPIC, type FsChangedEvent } from "../editor/documents";
 import { readInChunks, writeInChunks } from "../editor/link-chunks";
@@ -190,6 +191,7 @@ import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from ".
 import {
   applyPanelTitles,
   type Dock,
+  guardDockDrops,
   type LayoutStorage,
   openToolWindows,
   type PanelComponent,
@@ -197,6 +199,7 @@ import {
   persistLayout,
   restoreLayout,
   toggleFromToolWindowBar,
+  toolWindowDock,
   trackHiddenPanels,
   trackLastToolWindow,
   watchToolWindows,
@@ -211,6 +214,8 @@ import {
   type ProjectState,
 } from "./project-state";
 import { useProjectStrings } from "./strings";
+import { type BarDrag, barDrag, startBarDrag, takeSuppressedClick } from "./tool-window-bar-drag";
+import { ToolWindowHeader } from "./tool-window-header";
 import { createWorktreeSession, type WorktreeSession } from "./worktree-session";
 
 const ICONS: Record<string, LucideIcon> = {
@@ -231,8 +236,9 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 /**
- * 내용이 있는 툴 윈도우: 툴 윈도우 id → 그 내용. 여기 없는 툴 윈도우는 자리 표시를 그린다. 내용 컴포넌트는 툴 윈도우의 바깥
- * 요소에 `data-tool-window={api.id}` 와 `tabIndex={-1}` 을 단다 — 키맵 컨텍스트의 툴 윈도우 층이다(src/keymap/context.ts).
+ * 내용이 있는 툴 윈도우: 툴 윈도우 id → 그 내용. 여기 없는 툴 윈도우는 자리 표시를 그린다. 툴 윈도우 포커스 뿌리
+ * (`data-tool-window` · `tabIndex={-1}` · 안쪽 링 — 키맵 컨텍스트의 툴 윈도우 층, src/keymap/context.ts)는 내용이 아니라 `ToolWindow`
+ * 가 단다. 내용 컴포넌트는 그 안의 머리 아래 자리를 채운다(`h-full`).
  */
 const TOOL_WINDOWS: Readonly<Record<string, ComponentType<IDockviewPanelProps>>> = {
   agent: AgentActivityToolWindow,
@@ -252,19 +258,31 @@ const TOOL_WINDOWS: Readonly<Record<string, ComponentType<IDockviewPanelProps>>>
 function ToolWindowPlaceholder({ api }: IDockviewPanelProps) {
   const T = useProjectStrings();
   return (
-    <div
-      data-tool-window={api.id}
-      tabIndex={-1}
-      className={`flex h-full items-center justify-center bg-ui-panel text-ui-muted-foreground ${FOCUS_RING_INSET}`}
-    >
+    <div className="flex h-full items-center justify-center bg-ui-panel text-ui-muted-foreground">
       {T.placeholder(T.toolWindows[api.id] ?? api.id)}
     </div>
   );
 }
 
-function ToolWindow(props: IDockviewPanelProps) {
+/**
+ * 툴 윈도우 하나: 포커스 뿌리 안에 머리(`ToolWindowHeader`, 10-ui §2.4 「툴 윈도우 머리」)와 내용. 머리가 뿌리 안이라 `⌘1` 뒤의 안쪽
+ * 링이 머리까지 두른다(V1-46). 머리는 dock · 가운데 · 떠 있는 창 어디서나 그린다. 내보내는 것은 포커스 검사 페이지
+ * (perf/focus-check/focus-check.tsx 의 `header` 장면)가 실브라우저에서 그 링을 재기 위해서다.
+ */
+export function ToolWindow(props: IDockviewPanelProps) {
   const Content = TOOL_WINDOWS[props.api.id] ?? ToolWindowPlaceholder;
-  return <Content {...props} />;
+  return (
+    <div
+      data-tool-window={props.api.id}
+      tabIndex={-1}
+      className={`flex h-full flex-col bg-ui-panel ${FOCUS_RING_INSET}`}
+    >
+      <ToolWindowHeader id={props.api.id} api={props.containerApi} />
+      <div className="min-h-0 flex-1">
+        <Content {...props} />
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -339,18 +357,45 @@ function useOpenToolWindows(api: DockviewApi | undefined): ReadonlySet<string> {
 }
 
 /**
+ * 툴 윈도우마다 바 단추가 놓이는 묶음(`toolWindowDock`, 10-ui §2.4 「왼쪽 툴 윈도우 바」). 옮기기 · 프리셋 · 저장본 복원을 따른다
+ * (`watchToolWindows`). 값이 같으면 같은 문자열이라 다시 그리지 않는다.
+ */
+function useToolWindowDocks(api: DockviewApi | undefined): ReadonlyMap<string, Dock> {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!api) return () => {};
+      const watched = watchToolWindows(api, listener);
+      return () => watched.dispose();
+    },
+    [api],
+  );
+  const key = useSyncExternalStore(subscribe, () =>
+    PANELS.map((p) => (api ? toolWindowDock(api, p.id) : p.home)).join(" "),
+  );
+  return useMemo(() => {
+    const docks = key.split(" ");
+    return new Map(PANELS.map((p, i) => [p.id, (docks[i] ?? p.home) as Dock]));
+  }, [key]);
+}
+
+/**
  * 툴 윈도우 바의 단추 하나 — 열기/닫기 토글(10-ui §5.1, `toggleFromToolWindowBar`). 보이면 그 dock 을 접고, 아니면 띄운다(숨겼으면
- * 다시 열고, 접힌 dock 은 편다). `aria-pressed` 가 보임을 따른다.
+ * 다시 열고, 접힌 dock 은 편다). `aria-pressed` 가 보임을 따른다. 다른 묶음으로 끌어 놓으면 그 dock 으로 옮긴다(`startBarDrag`) —
+ * 끌다 놓은 것은 토글하지 않는다.
  */
 function ToolWindowButton({
   id,
+  dock,
   edge,
   api,
   open,
   label,
   badge = 0,
+  dragging,
 }: {
   id: string;
+  /** 단추가 놓인 묶음(그 툴 윈도우의 dock). */
+  dock: Dock;
   /** 바가 붙은 쪽. 열림 막대를 그 바깥 가장자리에 긋는다. */
   edge: "left" | "right";
   api: DockviewApi | undefined;
@@ -358,6 +403,8 @@ function ToolWindowButton({
   label: string;
   /** 0 보다 크면 아이콘 위에 수를 단다. 단추 이름(`label`)이 수를 함께 읽는다. */
   badge?: number;
+  /** 이 단추를 끄는 중. */
+  dragging: boolean;
 }) {
   const Icon = ICONS[id] ?? FolderTree;
   return (
@@ -367,9 +414,19 @@ function ToolWindowButton({
       aria-label={label}
       aria-pressed={open}
       data-tool-window-button={id}
+      data-dragging={dragging ? "" : undefined}
       disabled={!api}
-      onClick={() => api && toggleFromToolWindowBar(api, id)}
-      className={`relative flex size-6 flex-none items-center justify-center rounded-sm ${
+      draggable={false}
+      onPointerDown={(e) =>
+        api && startBarDrag(e, { api, id, from: dock, target: e.currentTarget })
+      }
+      onClick={() => {
+        if (takeSuppressedClick(id)) return;
+        if (api) toggleFromToolWindowBar(api, id);
+      }}
+      className={`relative flex size-6 flex-none touch-none items-center justify-center rounded-sm select-none ${
+        dragging ? "opacity-50" : ""
+      } ${
         open
           ? `bg-ui-active text-ui-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded-full before:bg-ui-accent ${edge === "left" ? "before:-left-1" : "before:-right-1"}`
           : "text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
@@ -389,12 +446,23 @@ function ToolWindowButton({
   );
 }
 
+/** 끄는 동안 묶음의 강조: 놓을 수 있는 묶음(지금 묶음 빼고)은 칠하고, 포인터 아래의 것은 accent 테두리를 더한다. */
+function dropClass(drag: BarDrag | undefined, dock: Dock): string {
+  if (!drag || drag.from === dock) return "";
+  return drag.over === dock
+    ? "rounded-sm bg-ui-active ring-1 ring-ui-accent ring-inset"
+    : "rounded-sm bg-ui-hover";
+}
+
 /**
- * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui §2.4). 왼쪽 바는 위 묶음이 왼쪽 툴 윈도우, 구분선 아래 바 끝 묶음이 하단 툴 윈도우다
- * (IntelliJ New UI 꼴, V1-41). 오른쪽 바의 알림 단추는 「보지 않은 오류」 수를 배지로 단다 — 상태바 항목이 아니다.
+ * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui §2.4). 묶음 셋 — 왼쪽 바 위(왼쪽 dock) · 왼쪽 바 아래 구분선 뒤 바 끝(하단 dock, IntelliJ New UI 꼴,
+ * V1-41) · 오른쪽 바(오른쪽 dock). 단추는 그 툴 윈도우가 지금 속한(아니면 마지막으로 속했던) dock 의 묶음에 `PANELS` 차례로
+ * 놓인다(`toolWindowDock`). 단추가 없는 묶음은 평소 그리지 않고 단추를 끄는 동안에만 놓을 자리로 나타난다. 바 자체는 단추가 하나도
+ * 없어도 늘 그린다(폭 그대로) — 끌기를 시작할 때 바가 생겨 가운데 영역 폭이 흔들리지 않게(사람 판정 2026-12-18, V1-46 리뷰 Q1).
+ * 오른쪽 바의 알림 단추는 「보지 않은 오류」 수를 배지로 단다 — 상태바 항목이 아니다.
  */
 function ToolWindowBar({
-  dock,
+  dock: side,
   api,
 }: {
   dock: Exclude<Dock, "bottom">;
@@ -402,36 +470,54 @@ function ToolWindowBar({
 }) {
   const T = useProjectStrings();
   const open = useOpenToolWindows(api);
+  const docks = useToolWindowDocks(api);
+  const drag = useStore(barDrag, (s) => s.drag);
   const unseen = useNotifications((s) => s.unseenErrors);
-  const button = (id: string) => {
+  const ids = (dock: Dock) => PANELS.filter((p) => docks.get(p.id) === dock).map((p) => p.id);
+  const button = (id: string, dock: Dock) => {
     const name = T.toolWindows[id] ?? id;
     const notifications = id === "notifications";
     return (
       <ToolWindowButton
         key={id}
         id={id}
-        edge={dock}
+        dock={dock}
+        edge={side}
         api={api}
         open={open.has(id)}
         label={notifications ? T.toolWindowBar.notifications(unseen) : name}
         badge={notifications ? unseen : 0}
+        dragging={drag?.id === id}
       />
     );
   };
-  const bottom = dock === "left" ? PANELS.filter((p) => p.home === "bottom") : [];
+  const top = ids(side);
+  const bottom = side === "left" ? ids("bottom") : [];
+  const showTop = top.length > 0 || drag !== undefined;
+  const showBottom = side === "left" && (bottom.length > 0 || drag !== undefined);
   return (
     <nav
-      aria-label={dock === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
-      className={`flex w-8 flex-none flex-col items-center gap-1 border-ui-border bg-ui-toolbar py-1 ${dock === "left" ? "border-r" : "border-l"}`}
+      aria-label={side === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
+      className={`flex w-8 flex-none flex-col items-center gap-1 border-ui-border bg-ui-toolbar py-1 ${side === "left" ? "border-r" : "border-l"}`}
     >
-      {PANELS.filter((p) => p.home === dock).map((p) => button(p.id))}
-      {bottom.length > 0 && (
+      {showTop && (
+        <div
+          data-tool-window-drop={side}
+          className={`flex min-h-8 w-7 flex-1 flex-col items-center gap-1 ${dropClass(drag, side)}`}
+        >
+          {top.map((id) => button(id, side))}
+        </div>
+      )}
+      {showBottom && (
         <div
           role="group"
           aria-label={T.toolWindowBar.bottom}
-          className="mt-auto flex flex-col items-center gap-1 border-t border-ui-border pt-1"
+          data-tool-window-drop="bottom"
+          className={`mt-auto flex w-7 flex-col items-center gap-1 border-t border-ui-border pt-1 ${
+            drag !== undefined ? "min-h-16" : ""
+          } ${dropClass(drag, "bottom")}`}
         >
-          {bottom.map((p) => button(p.id))}
+          {bottom.map((id) => button(id, "bottom"))}
         </div>
       )}
     </nav>
@@ -524,7 +610,10 @@ export function ProjectDock({
     const persisted = persistLayout(api, storage);
     const hidden = trackHiddenPanels(api);
     const last = trackLastToolWindow(api);
+    // dock 안으로 떨어뜨리는 dockview 끌기를 거절한다(10-ui §2.4 「툴 윈도우 머리」, V1-46).
+    const drops = guardDockDrops(api);
     return () => {
+      drops.dispose();
       last.dispose();
       hidden.dispose();
       persisted.dispose();

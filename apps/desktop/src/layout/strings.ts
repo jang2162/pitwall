@@ -47,6 +47,19 @@ export function projectStrings(t: Translate) {
       /** 오른쪽 바의 알림 단추 이름 — 보지 않은 오류 수를 함께 읽는다(배지만 읽히지 않게). */
       notifications: (count: number) => t("tool-window-bar-notifications", { count }),
     },
+    /** 툴 윈도우 머리(layout/tool-window-header.tsx, 10-ui §2.4 「툴 윈도우 머리」, V1-46). */
+    toolWindowHeader: {
+      options: t("tool-window-header-options"),
+      hide: t("tool-window-header-hide"),
+      moveTo: t("tool-window-header-move-to"),
+      places: {
+        left: t("tool-window-header-place-left"),
+        right: t("tool-window-header-place-right"),
+        bottom: t("tool-window-header-place-bottom"),
+        centre: t("tool-window-header-place-centre"),
+        floating: t("tool-window-header-place-floating"),
+      },
+    },
     placeholder: (name: string) => t("tool-window-placeholder", { name }),
     /** 진단 · 문제 툴 윈도우 · 상태바의 진단 수(15-m4-plan M4-06, src/lsp/problems.tsx · diagnostics.ts). */
     diagnostics: {

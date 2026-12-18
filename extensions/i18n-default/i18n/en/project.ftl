@@ -33,6 +33,15 @@ action-tool-window-stretch-down = Move Tool Window Edge Down
 tool-window-bar-left = Left tool windows
 tool-window-bar-right = Right tool windows
 tool-window-bar-bottom = Bottom tool windows
+# Tool window header (10-ui §2.4, V1-46): names of the ⋮ options menu and the — hide button, and the "Move to" items.
+tool-window-header-options = Options
+tool-window-header-hide = Hide
+tool-window-header-move-to = Move to
+tool-window-header-place-left = Left
+tool-window-header-place-right = Right
+tool-window-header-place-bottom = Bottom
+tool-window-header-place-centre = Centre
+tool-window-header-place-floating = Floating window
 # $name: tool window name (tool-window-*)
 tool-window-placeholder = { $name } — tool window placeholder
 

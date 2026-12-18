@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { bundledLocalization, bundledTranslator, KO_PROJECT } from "../i18n/testing";
 import { NotificationProvider } from "../notifications/notifications";
-import { applyPreset, LAYOUT_STORAGE_KEY } from "./project-layout";
+import { applyPreset, LAYOUT_STORAGE_KEY, moveToolWindow, toolWindowPlace } from "./project-layout";
 import { ProjectDock } from "./project-window";
 import { projectStrings } from "./strings";
 
@@ -170,4 +170,33 @@ it("moves tool windows into a preset without mounting their content again", asyn
   expect(api.getEdgeGroup("bottom")!.id).toBe(api.getPanel("git")!.group.id);
   expect(gitLog).toMatchObject({ mounts, unmounts });
   expect(document.querySelector("[data-testid=git-log]")).toBe(node);
+});
+
+it("refuses a centre tab dragged into a dock", async () => {
+  const api = await mount(memoryStorage());
+  await act(async () => moveToolWindow(api, "git", "centre"));
+  const tab = document.querySelector<HTMLElement>('.dv-tab[data-tab-panel-id="git"]')!;
+  const content = edge(api).element.querySelector<HTMLElement>(".dv-content-container")!;
+  // happy-dom 은 요소 크기가 0 이라 dockview 가 놓을 자리를 셈하지 않는다.
+  Object.defineProperty(content, "offsetWidth", { configurable: true, get: () => 260 });
+  Object.defineProperty(content, "offsetHeight", { configurable: true, get: () => 600 });
+  const transfer = new DataTransfer();
+  const at = {
+    bubbles: true,
+    cancelable: true,
+    dataTransfer: transfer,
+    clientX: 100,
+    clientY: 300,
+  };
+  await act(async () => {
+    tab.dispatchEvent(new DragEvent("dragstart", at));
+    content.dispatchEvent(new DragEvent("dragenter", at));
+    content.dispatchEvent(new DragEvent("dragover", at));
+  });
+  expect(content.querySelector(".dv-drop-target-dropzone")).toBeNull();
+  await act(async () => {
+    content.dispatchEvent(new DragEvent("drop", at));
+    tab.dispatchEvent(new DragEvent("dragend", at));
+  });
+  expect(toolWindowPlace(api, "git")).toBe("centre");
 });
