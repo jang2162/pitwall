@@ -12,14 +12,20 @@
         "mcp/codegraph",
         "mcp/context7",
         "rules/base",
+        "rules/base/orca",
+        "rules/browser",
         "rules/codegraph",
+        "rules/github-release",
+        "rules/github-release/macos",
+        "rules/github-release/macos/tauri",
         "rules/lefthook",
         "rules/mise",
-        "rules/orca",
         "rules/oxc",
+        "rules/public-docs",
         "rules/ruler",
         "rules/rust",
         "skills/guideline-export",
+        "skills/guideline-sync",
         "skills/orca-worker"
       ]
     }
