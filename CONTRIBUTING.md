@@ -16,7 +16,7 @@
 mise trust && mise install && pnpm install
 ```
 
-`pnpm install` 은 `prepare` 스크립트로 git 훅(lefthook)과 에이전트 지침 생성(`ruler apply`)도 함께 설치한다.
+`pnpm install` 은 `prepare` 스크립트로 git 훅(lefthook)과 에이전트 지침 생성(`guideline apply`)도 함께 설치한다.
 
 ## 명령
 

@@ -1,5 +1,6 @@
 {
   "ignorePatterns": [
+    ".guideline/**",
     "/.ruler/",
     "/docs/",
     "/AGENTS.md",
