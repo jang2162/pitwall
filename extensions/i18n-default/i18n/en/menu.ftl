@@ -77,4 +77,5 @@ update-package-manager = { $app } { $current } was installed with a system packa
 update-restart-cancelled = The update is installed, but { $app } did not restart because a window kept its unsaved edits.
 
     The new version starts the next time you open { $app }.
+update-already-running = An update check or download is already running. Try again in a moment.
 update-dev-build = Development builds do not check for updates.
