@@ -32,6 +32,13 @@ dist/
 # SwiftPM 빌드 캐시(워크트리 셋업 중 생긴다. 남아 있으면 워크트리 삭제가 막힌다)
 /.build/
 
+# JetBrains IDE 의 개인 설정
+/.idea/
+# 언어 서버 시험 픽스처를 IDE · Gradle 이 열어 만든 것(원본은 src/ 와 Gradle 설정 파일이다)
+/crates/pw-lsp/tests/fixtures/*/.gradle/
+/crates/pw-lsp/tests/fixtures/*/bin/
+/crates/pw-lsp/tests/fixtures/*/build/
+
 # 브라우저 확인 도구(Playwright MCP)가 작업 디렉터리에 남기는 콘솔 로그 · 스냅숏
 .playwright-mcp/
 # START guideline generated files
