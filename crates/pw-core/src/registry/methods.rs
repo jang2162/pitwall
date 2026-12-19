@@ -53,7 +53,8 @@ pub struct ProjectIdParams {
     pub id: String,
 }
 
-/// The project a feature method works on (`docs/design/03-architecture.md` 「RPC 설계」). The MCP server fills this key in when
+// `docs/design/03-architecture.md` 「RPC 설계」. 아래 문서 주석은 에이전트가 읽는 툴 스키마에 실리므로 영어로 쓰고 문서를 가리키지 않는다.
+/// The project a feature method works on. The MCP server fills this key in when
 /// the session has a project.
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,

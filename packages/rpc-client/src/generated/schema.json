@@ -46628,7 +46628,7 @@
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The project a feature method works on (`docs/design/03-architecture.md` 「RPC 설계」). The MCP server fills this key in when\nthe session has a project.",
+        "description": "The project a feature method works on. The MCP server fills this key in when\nthe session has a project.",
         "properties": {
           "projectId": {
             "description": "Project id (`id` from `project_list`).",
@@ -47051,7 +47051,7 @@
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The project a feature method works on (`docs/design/03-architecture.md` 「RPC 설계」). The MCP server fills this key in when\nthe session has a project.",
+        "description": "The project a feature method works on. The MCP server fills this key in when\nthe session has a project.",
         "properties": {
           "projectId": {
             "description": "Project id (`id` from `project_list`).",
@@ -47774,7 +47774,7 @@
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The project a feature method works on (`docs/design/03-architecture.md` 「RPC 설계」). The MCP server fills this key in when\nthe session has a project.",
+        "description": "The project a feature method works on. The MCP server fills this key in when\nthe session has a project.",
         "properties": {
           "projectId": {
             "description": "Project id (`id` from `project_list`).",

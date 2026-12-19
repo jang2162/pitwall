@@ -10290,7 +10290,7 @@ export type ProjectRegisterToolResult = {
 };
 
 /**
- *  The project a feature method works on (`docs/design/03-architecture.md` 「RPC 설계」). The MCP server fills this key in when
+ *  The project a feature method works on. The MCP server fills this key in when
  *  the session has a project.
  */
 export type ProjectScopedParams = {
