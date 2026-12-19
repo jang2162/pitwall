@@ -8,7 +8,8 @@
 //   1. `cargo rustc --profile relay -p pitwall-relay --target <타깃>`(`buildCommand`) — `relay` 프로필은 워크스페이스 Cargo.toml(크기를
 //      줄이는 설정), Linux 는 링크에 RELR 을 더한다.
 //   2. `<out>/pitwall-relay-<판>-<플랫폼>` 으로 복사하고 `file` 결과를 적는다. Linux 는 정적 링크와 아키텍처, macOS 는 그
-//      아키텍처 하나의 Mach-O(유니버설 아님)인지 본다 — 아니면 실패한다(checkFile).
+//      아키텍처 하나의 Mach-O(유니버설 아님)이고 최소 macOS 가 데스크톱과 같은지 본다 — 아니면 실패한다(checkFile ·
+//      checkMinimumMacos).
 //   3. `pw-release relay-describe` 로 항목(`<out>/entries/<플랫폼>.json` — 이름 · sha256 · 크기)을 쓴다. **크기가 상한(M7-P13 —
 //      `pw_release::relay::MAX_BINARY_BYTES`)을 넘으면 실패한다.** 크기는 빌드마다 출력에 남는다.
 // 끝에 `pw-release relay-manifest` 로 `<out>/relay-manifest.json`(서명 없음)을 쓴다. `--complete` 는 네 플랫폼이 다 있어야 한다
@@ -84,6 +85,21 @@ export function checkFile(target, output) {
   return null;
 }
 
+/** 지원하는 가장 낮은 macOS. 정본은 데스크톱 번들 설정 한 곳이다(Tauri 가 앱 빌드에 같은 값을 준다). */
+export function minimumMacos() {
+  const conf = JSON.parse(
+    readFileSync(join(root, "apps", "desktop", "src-tauri", "tauri.conf.json"), "utf8"),
+  );
+  return conf.bundle.macOS.minimumSystemVersion;
+}
+
+/** `vtool -show-build` 가 말하는 최소 판이 `minimum` 인가. 아니면 까닭 글, 맞으면 null. */
+export function checkMinimumMacos(output, minimum) {
+  const found = [...output.matchAll(/^\s*minos (\S+)$/gm)].map((m) => m[1]);
+  if (found.length === 1 && found[0] === minimum) return null;
+  return `minimum macOS is ${found.join(", ") || "not written"}, not ${minimum}`;
+}
+
 function run(command, args, options = {}) {
   console.log(`$ ${command} ${args.join(" ")}`);
   const result = spawnSync(command, args, {
@@ -106,11 +122,15 @@ function run(command, args, options = {}) {
  * 17만 개 · 4.1 MB), RELR 은 그것을 수십 KB 로 줄인다 — 기능 · 프로필 · static-pie 는 그대로다(잰 값은 Cargo.toml 의 `relay` 프로필
  * 주석). musl 1.2.4 부터 static-pie 시작 코드가 RELR 을 푼다(Rust 의 자체 musl crt), 링커는 binutils 2.38 이상이 받는다.
  * static-pie 가 아닌 타깃(aarch64 musl)에는 쌀 것이 없다.
+ *
+ * macOS: 최소 판을 데스크톱과 같게 준다. 없으면 C 코드(sqlite · ring · tree-sitter)는 빌드하는 기기의 macOS 를 대상으로 컴파일되는데
+ * 바이너리에는 Rust 의 기본 최소 판이 적혀, 더 낮은 macOS 에서 뜬 뒤에 깨진다.
  */
 export function buildCommand(target) {
   const args = ["rustc", "--locked", "--profile", "relay", "-p", "pitwall-relay"];
   args.push("--bin", "pitwall-relay", "--target", target);
   const env = {};
+  if (TARGETS[target].os === "macos") env.MACOSX_DEPLOYMENT_TARGET = minimumMacos();
   if (target.endsWith("-linux-musl")) {
     env[`CC_${target.replaceAll("-", "_")}`] = "musl-gcc";
     args.push("--", "-C", "link-arg=-Wl,-z,pack-relative-relocs");
@@ -139,7 +159,11 @@ function buildOne(target, out) {
   copyFileSync(binary, dest);
   const described = run("file", ["-b", dest], { capture: true }).trim();
   console.log(`file: ${name}: ${described}`);
-  const problem = checkFile(target, described);
+  const problem =
+    checkFile(target, described) ??
+    (spec.os === "macos"
+      ? checkMinimumMacos(run("vtool", ["-show-build", dest], { capture: true }), minimumMacos())
+      : null);
   if (problem) throw new Error(`${name}: ${problem}`);
   run("cargo", [
     "run",
