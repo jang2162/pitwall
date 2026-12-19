@@ -1,0 +1,78 @@
+# Troubleshooting
+
+Find the message or behaviour you see, then follow the fix. This page is for anyone who is stuck.
+
+## Agents
+
+### The agent does not see a tool
+
+**Cause:** The preset, a group or a single setting turns the tool off.
+
+**Fix:** Run `pitwall tool list` to see the exposed tools. Then change the preset or the tool in **Settings…** under **MCP**.
+
+### "needs the Pitwall app" or "need approval in the Pitwall app"
+
+**Cause:** Pitwall is not running. Without the app, only the tools that read projects and settings work.
+
+**Fix:** Start Pitwall and open the project. Then run the call again.
+
+### The agent cannot find `pitwall`
+
+**Cause:** The `pitwall` command is not on the `PATH`.
+
+**Fix:** Select **Install Shell Command** in the **Pitwall** menu.
+
+## Remote machines
+
+### "The remote platform is not supported"
+
+**Cause:** Relay runs on Linux (x86_64, aarch64) and macOS only.
+
+**Fix:** Use one of those systems as the remote machine.
+
+### macOS blocked the local network
+
+**Cause:** macOS can stop an app from reaching machines on your network. An update of the app can turn the permission off again.
+
+**Fix:** Open **System Settings → Privacy & Security → Local Network** and turn on Pitwall. Then select **Retry**.
+
+### "The host key changed and ssh refused"
+
+**Cause:** The machine answers with another SSH key than before.
+
+**Fix:** Check that it is the right machine. Then correct `known_hosts` yourself.
+
+## Project environment
+
+### "Runtime environment not applied (trust required)"
+
+**Cause:** The project is not trusted, so Pitwall uses only the login shell environment.
+
+**Fix:** Select the message in the status bar and choose **Trust**.
+
+## Updates
+
+### Pitwall says it runs from a place that cannot be changed
+
+**Cause:** The app runs from a disk image or another read-only place.
+
+**Fix:** Move Pitwall to the Applications folder and open it from there.
+
+### "There is no update information for this version"
+
+**Cause:** No release with update information is published for your channel.
+
+**Fix:** Build a newer version, or wait for the first release.
+
+## Report a problem
+
+1. Select **Copy Diagnostic Info** in the **Help** menu.
+2. Read the copied text and remove anything private.
+3. Open an issue in the [Pitwall issue tracker](https://github.com/jang2162/pitwall/issues) and paste it.
+
+Logs are in `~/.local/state/pitwall/logs/`.
+
+## Next
+
+- [Configuration](configuration.md)
+- [Command reference](reference.md)
