@@ -1,4 +1,4 @@
-//! `http.*` RPC(19-v1-plan V1-26). UI 전용이라 MCP 툴이 아니다(§5 Q3 — V1 의 `.http` 에는 툴이 없다, 05-mcp.md).
+//! `http.*` RPC(19-v1-plan V1-26). UI 전용이라 MCP 툴이 아니다(「판정 필요」 Q3 — V1 의 `.http` 에는 툴이 없다, 05-mcp.md).
 //!
 //! - `http.send` — 사람이 에디터의 ▶ 을 눌러 **그 블록 하나**를 보낸다. 그 프로젝트의 창만 부른다(`scope_may_write` — 다른
 //!   프로젝트 창 · Host · 에이전트 범위는 `PERMISSION_DENIED`). 미신뢰 프로젝트는 보내지 않는다(`PERMISSION_DENIED`,

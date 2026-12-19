@@ -603,7 +603,7 @@ mod live {
         .await;
         assert_eq!(list["staleVersion"], false);
         // JVM 서버는 첫 완성 목록을 색인이 끝나기 전에 준다 — kotlin-lsp 는 `Indexing` 진행의 끝물(77 % → 끝)에 요청을 10 s 넘게 잡아
-        // 두어 5003 이 났다(15-m4-plan.md §3 「lsp-live … 한 번씩 난 실패」 — Docker ubuntu arm64 를 1.5 코어로 묶어 6회 중 1회 그
+        // 두어 5003 이 났다(15-m4-plan.md 「M4 에서 하지 않는 것」 의 「lsp-live … 한 번씩 난 실패」 — Docker ubuntu arm64 를 1.5 코어로 묶어 6회 중 1회 그
         // 끝물이 아래 열 번과 겹쳤다). 잴 것은 준비된 서버의 응답 시간이므로 그 서버의 진행이 다 닫힌 뒤에 잰다.
         if spec.jvm() {
             idle(&mut o, spec).await;
@@ -986,7 +986,7 @@ mod jdtls {
         live::signature(&S).await;
     }
 
-    /// rename 은 프로젝트 JDK 17 을 준 환경에서 돈다(15-m4-plan.md §3 「리눅스 jdtls rename 의 JDT NPE」 — 메인 판정 2026-11-12).
+    /// rename 은 프로젝트 JDK 17 을 준 환경에서 돈다(15-m4-plan.md 「M4 에서 하지 않는 것」 의 「리눅스 jdtls rename 의 JDT NPE」 — 메인 판정 2026-11-12).
     /// 실측(Docker ubuntu 24.04 arm64, 2026-11-12): 수준 17 픽스처에서 JavaSE-17 로 쓸 JDK(17 ~ 24)를 jdtls 가 하나도 모르면 rename 의
     /// 사용처 검색이 JDT 컴파일러 안에서 NPE 를 낸다(`BinaryModuleBinding.create` — 상류 버그). jdtls 1.62.0 · 1.63.0 · 1.64.0 스냅숏 ×
     /// 서버 JDK 25.0.1 · 25.0.5 · 26.0.2 에서 37/37 NPE, JDK 17 이나 21 을 jdtls 가 감지하면 13/13 통과, 픽스처 수준 25 면 3/3 통과.

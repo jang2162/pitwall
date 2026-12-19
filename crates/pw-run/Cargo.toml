@@ -9,7 +9,7 @@ publish.workspace = true
 [dependencies]
 # 출력 청크(PTY 의 바이트)를 JSON 문자열로 잃지 않고 보낸다.
 base64 = "0.23.1"
-# 결정 M1-D14(docs/design/12-m1-plan.md §4). wezterm 저장소 안의 크레이트라 릴리스가 드물다.
+# 결정 M1-D14(docs/design/12-m1-plan.md 「착수 전 준비물 · 결정」). wezterm 저장소 안의 크레이트라 릴리스가 드물다.
 portable-pty = "0.9.0"
 pw-core = { path = "../pw-core" }
 # `.env` 파일을 루트 안 판정 · 연 핸들 재판정으로 읽는다(17-m6-plan M6-03 ② — `scope::Roots::readable` · `open_inside`).

@@ -1,4 +1,4 @@
-// 프로젝트 창의 상태바(docs/design/10-ui.md §2.4 「상태바」 행): 왼쪽 · 오른쪽 두 줄의 항목 슬롯. 상태바는 항목을 모를 뿐
+// 프로젝트 창의 상태바(docs/design/10-ui.md 「S4. 프로젝트 창 (메인)」 의 「상태바」 행): 왼쪽 · 오른쪽 두 줄의 항목 슬롯. 상태바는 항목을 모를 뿐
 // 자리와 순서만 정한다 — 항목은 그 기능의 코드가 등록한다.
 //
 // 항목을 더하는 법:
@@ -34,7 +34,7 @@ export interface StatusBarSlot {
 }
 
 /**
- * 항목 자리. 10-ui §2.4 의 상태바 그림 순서를 따른다 — 왼쪽은 프로젝트 · 연결 상태, 오른쪽은 작업 · 에디터 정보. 상태만 둔다 — 설정
+ * 항목 자리. 10-ui 「S4. 프로젝트 창 (메인)」 의 상태바 그림 순서를 따른다 — 왼쪽은 프로젝트 · 연결 상태, 오른쪽은 작업 · 에디터 정보. 상태만 둔다 — 설정
  * (테마 · 외관 — 설정 창과 `theme.*` 액션)과 툴바 몫(외부 도구로 열기)은 두지 않는다(19-v1-plan V1-40).
  * 값 사이를 띄워 두어 새 항목이 기존 값을 바꾸지 않고 끼어든다. 아직 없는 항목의 자리도 미리 둔다(M1 계획의 행).
  */
@@ -46,7 +46,7 @@ export const STATUS_SLOTS = {
   /** 「원격 연결」 `🖧 local` — 활성 체크아웃이 붙은 Host(이 머신이면 `local`, 다른 머신이면 그 머신 표지 — 상태바의 머신 표지를 겸한다,
    * V1-D6), id · 버전은 툴팁(V1-40, layout/project-window.tsx). */
   host: { side: "left", order: 100 },
-  /** 이 프로젝트에 붙은 MCP 세션 수 「MCP 2」 — 0 이면 없다(M5-10, src/mcp/mcp-status.tsx). 10-ui §2.4 그림의 Host 다음. */
+  /** 이 프로젝트에 붙은 MCP 세션 수 「MCP 2」 — 0 이면 없다(M5-10, src/mcp/mcp-status.tsx). 10-ui 「S4. 프로젝트 창 (메인)」 그림의 Host 다음. */
   mcp: { side: "left", order: 150 },
   /** 프로젝트 신뢰 · 「런타임 환경 미적용」(M1-05). */
   trust: { side: "left", order: 200 },
@@ -58,7 +58,7 @@ export const STATUS_SLOTS = {
   db: { side: "left", order: 400 },
   /** 진단 수 `⚠ n ⛔ n` — 누르면 문제 툴 윈도우(M4-06, src/lsp/problems.tsx). */
   problems: { side: "right", order: 50 },
-  /** 활성 탭 문서의 언어 서버 이름 · 상태(M4-17, src/lsp/lsp-status.tsx). 10-ui §2.4 그림의 「Kotlin LSP ✓」 — 문제 수 다음, 작업 앞. */
+  /** 활성 탭 문서의 언어 서버 이름 · 상태(M4-17, src/lsp/lsp-status.tsx). 10-ui 「S4. 프로젝트 창 (메인)」 그림의 「Kotlin LSP ✓」 — 문제 수 다음, 작업 앞. */
   lsp: { side: "right", order: 75 },
   /** 이 프로젝트에서 도는 실행 수 「▶ 실행 2」 — 0 이면 없다. 누르면 「실행」 툴 윈도우(17-m6-plan M6-06 ⑦, src/run/run-feature.tsx).
    * 포트(M6-08)는 이 항목 안에 그린다(src/run/run-ports.tsx). 백그라운드 작업 앞. */

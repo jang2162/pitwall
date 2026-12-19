@@ -1,5 +1,5 @@
 //! 생성 파일 판정 — Linguist `lib/linguist/generated.rb`(v9.7.0)에서 **경로 규칙과 앞 줄만 보는 규칙**을 손으로 옮긴 것
-//! (결정 M1-D20, `docs/design/12-m1-plan.md` §4). Linguist 의 generated 판정은 YAML 이 아니라 Ruby 코드라 표 변환에 들지 않는다.
+//! (결정 M1-D20, `docs/design/12-m1-plan.md` 「착수 전 준비물 · 결정」). Linguist 의 generated 판정은 YAML 이 아니라 Ruby 코드라 표 변환에 들지 않는다.
 //!
 //! 옮긴 규칙은 [`PATH_RULES`] · [`CONTENT_RULES`] 의 이름(generated.rb 의 메서드 이름)이 목록이다. 앞부분만 받으므로 내용 규칙의
 //! 「줄」은 받은 앞부분의 줄이다(`minified_files?` 의 평균 줄 길이도 앞부분으로 잰다).

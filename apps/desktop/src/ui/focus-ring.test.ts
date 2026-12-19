@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// 키보드 포커스 표시(19-v1-plan V1-45, 10-ui §6): 브라우저 기본 링을 끈(`outline-none`) 요소는 다른 포커스 표시를 가져야 한다.
+// 키보드 포커스 표시(19-v1-plan V1-45, 10-ui 「접근성 · 기타」): 브라우저 기본 링을 끈(`outline-none`) 요소는 다른 포커스 표시를 가져야 한다.
 // 계산된 링 · 키로 옮긴 포커스는 헤드리스 WebKit 검사 페이지(perf/focus-check)로 본다 — happy-dom 은 CSS 를 계산하지 않고
 // `:focus-visible` 을 가리지 않는다.
 //

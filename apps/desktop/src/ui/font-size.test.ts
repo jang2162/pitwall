@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// UI 글자 크기 토큰(19-v1-plan V1-44, 10-ui §1 원칙 4 · §6): 웹뷰의 글자 크기는 styles.css 의 네 토큰(`text-ui-xs` 11 ·
+// UI 글자 크기 토큰(19-v1-plan V1-44, 10-ui 「원칙」 원칙 4 · 「접근성 · 기타」): 웹뷰의 글자 크기는 styles.css 의 네 토큰(`text-ui-xs` 11 ·
 // `text-ui-sm` 12 · `text-ui-base` 13 · `text-ui-lg` 15)만 쓴다. 계산된 크기 · 줄 높이는 헤드리스 WebKit 검사 페이지
 // (perf/font-check)로 본다 — happy-dom 은 CSS 를 계산하지 않는다.
 

@@ -5,7 +5,7 @@
 // - 콘솔은 터미널과 같은 xterm 부품이다(terminal/xterm-view.ts — 테마 · 키 경계 · `파일:줄` 링크). 키 경계도 같다: 콘솔에 포커스가
 //   있으면 `terminalFocus` 컨텍스트라 Ctrl+C 등은 실행 중인 프로그램으로 간다.
 // - 「지우기」 는 화면만 지운다 — Host 의 버퍼는 그대로라 창을 다시 불러오면 다시 보인다.
-// - 시각은 UI 언어로 쓴다(07 §4.1 — `useI18n().locales[0]`).
+// - 시각은 UI 언어로 쓴다(07 「UI 언어 (i18n)」 — `useI18n().locales[0]`).
 
 import type { RunInfo } from "@pitwall/rpc-client";
 import "@xterm/xterm/css/xterm.css";

@@ -1,6 +1,6 @@
 # live 시험 픽스처
 
-실 언어 서버 시험(`crates/pw-lsp/tests/live_lsp.rs` — `live_lsp_<서버>_…`, CI `lsp-live` 잡)이 여는 작은 프로젝트다. 주인은 M4-05 이고 기능 행(M4-06 · 08 · 10 · 11 · 12 · 13 · 16)은 이 위에 시험을 단다(`docs/design/15-m4-plan.md` §2 「공유 부품의 주인」).
+실 언어 서버 시험(`crates/pw-lsp/tests/live_lsp.rs` — `live_lsp_<서버>_…`, CI `lsp-live` 잡)이 여는 작은 프로젝트다. 주인은 M4-05 이고 기능 행(M4-06 · 08 · 10 · 11 · 12 · 13 · 16)은 이 위에 시험을 단다(`docs/design/15-m4-plan.md` 「순서 (의존 관계)」 의 「공유 부품의 주인」).
 
 | 폴더 | 서버 | 꼴 |
 |---|---|---|

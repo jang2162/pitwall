@@ -248,7 +248,7 @@ key = "shift shift"
   });
 });
 
-// 더블 탭 후 누른 채(멀티 커서의 ⌥⌥ 누른 채 ↑ ↓, 10-ui §4.2 「멀티 커서」 · 15-m4-plan M4-14). 한도는 setup 의 doubleTapMs 300.
+// 더블 탭 후 누른 채(멀티 커서의 ⌥⌥ 누른 채 ↑ ↓, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「멀티 커서」 · 15-m4-plan M4-14). 한도는 setup 의 doubleTapMs 300.
 describe("KeymapEngine — double tap and hold", () => {
   const bindings = keymap(`
 [[bindings]]

@@ -693,7 +693,7 @@ impl Registry {
     }
 
     /// 내장이 아닌 확장의 언어 서버 정의는 등록하지 않는다(경고를 남긴다) — 외부 확장이 아무 실행 파일을 이름으로 골라 띄우게
-    /// 하지 않는다. 외부 확장의 실행 권한은 설치 흐름(07 §6 · M8)과 함께 정한다(`docs/design/15-m4-plan.md` M4-02).
+    /// 하지 않는다. 외부 확장의 실행 권한은 설치 흐름(07 「배포 · 설치」 · M8)과 함께 정한다(`docs/design/15-m4-plan.md` M4-02).
     fn drop_language_servers(&mut self, file: &str, manifest: &mut Manifest) {
         for server in std::mem::take(&mut manifest.contributes.language_servers) {
             self.diagnostics.push(Diagnostic {
@@ -724,7 +724,7 @@ impl Registry {
         }
     }
 
-    /// 내장이 아닌 확장의 실행기 기여도 등록하지 않는다(19-v1-plan §5 Q3 ① — 실행기는 앱에 링크된 코드를 고르므로 외부 확장이
+    /// 내장이 아닌 확장의 실행기 기여도 등록하지 않는다(19-v1-plan 「판정 필요」 Q3 ① — 실행기는 앱에 링크된 코드를 고르므로 외부 확장이
     /// 그 코드를 다른 언어에 걸게 하지 않는다. 외부 확장의 실행기는 M8 의 L2 WASM 으로).
     fn drop_runners(&mut self, file: &str, manifest: &mut Manifest) {
         for runner in std::mem::take(&mut manifest.contributes.runners) {
@@ -1696,7 +1696,7 @@ mod tests {
         );
     }
 
-    /// 사용자 확장의 실행기는 등록하지 않는다(내장 확장만 — 07 §2). 없는 언어를 가리키는 실행기도 빠진다.
+    /// 사용자 확장의 실행기는 등록하지 않는다(내장 확장만 — 07 「확장 매니페스트」). 없는 언어를 가리키는 실행기도 빠진다.
     #[test]
     fn runners_come_only_from_builtin_extensions_and_known_languages() {
         let dir = tempfile::tempdir().unwrap();

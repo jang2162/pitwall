@@ -1,4 +1,4 @@
-//! 도구(언어 서버 · 포매터 · 디버거) — Mason registry 데이터와 설치(07-extensibility.md §4.4, D29).
+//! 도구(언어 서버 · 포매터 · 디버거) — Mason registry 데이터와 설치(07-extensibility.md 「LSP · DAP · 포매터 설치 — Mason registry」, D29).
 //!
 //! 이 크레이트의 데이터 쪽(15-m4-plan.md M4-03 · 결정 M4-D16 · D17):
 //! - [`pinned`]: `registry.toml` — Pitwall 판이 고정한 registry 판(산출물 해시까지)과 기본 번들 패키지의 (판, 대상, 파일)별 SHA-256.

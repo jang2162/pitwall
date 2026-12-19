@@ -1,5 +1,5 @@
 //! `rpc_method!` 선언에서 TS 타입과 JSON Schema 를, `rpc_event!` 선언에서 TS 의 토픽 표(`TOPICS`)를 만든다
-//! (`docs/design/02-tech-stack.md` §2.6).
+//! (`docs/design/02-tech-stack.md` 「RPC 계약 우선」).
 //!
 //! 실행 파일 둘이 이 라이브러리를 쓴다. 둘 다 `--check` 를 주면 쓰지 않고 디스크의 파일과 비교만 한다.
 //! - `pw-rpc-gen`: 링크된 크레이트의 선언 전부([`pw_rpc::methods`]) → `packages/rpc-client/src/generated/`

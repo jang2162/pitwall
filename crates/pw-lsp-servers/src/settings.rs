@@ -126,7 +126,7 @@ pub struct ConfiguredPath {
 /// 정의 위에 설정을 합친 서버 하나의 값. 서버 관리자(M4-05)가 띄우고 `workspace/configuration` 에 답할 때 쓴다.
 ///
 /// `env` · `settings` 에는 사람이 적은 비밀(토큰 등)이 있을 수 있어 `Debug` 는 손으로 쓴다 — `env` 는 이름만, `settings` 는 맨 위
-/// 키 이름만 찍는다(`pw_runtime::RuntimeEnv` 와 같은 규칙, `docs/design/03-architecture.md` §5-1).
+/// 키 이름만 찍는다(`pw_runtime::RuntimeEnv` 와 같은 규칙, `docs/design/03-architecture.md` 「런타임 환경」).
 #[derive(Clone, PartialEq)]
 pub struct ServerConfig {
     pub enabled: bool,

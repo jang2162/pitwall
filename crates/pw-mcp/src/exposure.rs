@@ -1,4 +1,4 @@
-//! 툴 노출 설정(`docs/design/05-mcp.md` §3-1): 꺼진 툴은 `tools/list` 에 나오지 않고 부를 수도 없다.
+//! 툴 노출 설정(`docs/design/05-mcp.md` 「툴 노출 설정 (툴별 on/off)」): 꺼진 툴은 `tools/list` 에 나오지 않고 부를 수도 없다.
 //!
 //! ```toml
 //! # $CONFIG/settings.toml (전역) — 프로젝트의 .pitwall/project.toml(또는 .local.toml)이 같은 키로 덮는다

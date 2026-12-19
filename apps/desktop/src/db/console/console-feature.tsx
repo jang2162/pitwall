@@ -121,7 +121,7 @@ export function DbConsoleFeature({
   const prompt = useTransactionPrompt();
   const notify = useNotify();
   const { client } = useHost();
-  // 시각은 고른 UI 언어로(07-extensibility.md §4.1).
+  // 시각은 고른 UI 언어로(07-extensibility.md 「UI 언어 (i18n)」).
   const locale = useI18n().locales[0];
   const latest = useRef({ notify, T, locale });
   latest.current = { notify, T, locale };

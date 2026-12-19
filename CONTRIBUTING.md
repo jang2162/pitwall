@@ -179,7 +179,7 @@ Vitest 는 CSS 를 처리하지 않는다 — `?raw` 로 CSS 를 불러도 오�
 - **끝점**: 프로젝트 창의 첫 화면 — 첫 React 커밋 뒤 두 번째 `requestAnimationFrame` 에서 웹뷰가 `perf_first_frame` 명령을 부르고, 앱이 그것을 받은 때의 벽시계(`apps/desktop/src/perf-mark.tsx`, `apps/desktop/src-tauri/src/perf.rs`). IPC 한 번만큼 늦게 찍힌다. 결과에는 떼어 띄운 앱이 `main` 에 들어온 때도 함께 남는다.
 - **측정 모드**: 앱은 `PITWALL_PERF_MARK=<파일>` 이 있을 때만 그 파일에 표시(`main` · `first_frame` · 가려질 때마다 `hidden` · 다시 보일 때마다 `visible`)를 남긴다. 없으면 프로젝트 창 주소에 `perf=1` 이 붙지 않아 프론트엔드는 표시 컴포넌트를 그리지 않는다. 측정 모드에서 `PITWALL_PERF_PARENT=<pid>` 를 주면 앱은 그 pid(하네스)가 사라질 때 스스로 정상 종료한다.
 - **시나리오 문은 제품 번들에도 있다**: `PITWALL_PERF_MARK` · `PITWALL_PERF_SCENARIO` 는 cargo feature 없이 도는 **런타임** 문이라, 제품 번들에서도 측정 모드 · 시나리오(M7 원격 시나리오 포함 — 서명 Relay · 키체인 키로)가 돈다. 측정 전용 동작(가짜 DB · 개발 Relay · 메모리 키)만 feature(`perf-fake-db` · `perf-remote`) 뒤에 둔다 — 새 측정 동작도 이 선을 따른다(V1 판정 Q8).
-- **유휴 메모리**: 첫 프레임 10 · 20 · 30초 뒤(`--idle-samples`, 기본 `10,20,30` — `--idle-secs S` 만 주면 그 때 하나)의 `phys_footprint`(Activity Monitor 의 「메모리」 와 같은 값)를 그 앱 인스턴스의 프로세스 전부에서 합치고, **그 회의 값은 합이 가장 작은 표본**이다(표본마다의 합과 프로세스별 값은 결과의 `memory_samples` 에 모두 남는다 — `idle-procs` 도 같다). 까닭: 유휴 메모리의 WebContent 는 GC · 해제 시점으로 회마다 수십 MB 흔들린다 — 같은 웹뷰 코드의 번들에서 10초 표본의 WebContent 가 한 실행은 145 – 150 MB, 다른 실행은 186 – 237 MB 였다(M7-26d, 2026-12-02 — 사람 판정). 프로세스별 값을 함께 보고, 앱 코드 변경 없이 판정이 바뀌면 표본 방식을 의심한다. 이 방식 이전의 기준선(표본 하나)과는 견주지 않는다 — 견줄 커밋을 같은 하네스로 다시 잰다(M7-26 측정 보고서 §7). 06 의 300MB 는 300 × 10^6 바이트로 보고, 요약의 MB 도 10^6 바이트다. RSS 도 참고로 남긴다 — 공유 페이지를 프로세스마다 다시 세어 footprint 보다 크게 나온다. 06 의 유휴 메모리 행(「프로젝트 1개」)은 빈 프로젝트를 기준 화면(내장 화면 하나)에서 잰 값으로 판정한다 — 실제 프로젝트에 언어 서버를 켜고 파일을 연 상태의 Pitwall 몫은 기록만 한다(M4-19 메인 판정, 2026-11-11 — 그때 빈 프로젝트 226.7 MB, 이 저장소 + rust-analyzer + 파일 하나 414 MB).
+- **유휴 메모리**: 첫 프레임 10 · 20 · 30초 뒤(`--idle-samples`, 기본 `10,20,30` — `--idle-secs S` 만 주면 그 때 하나)의 `phys_footprint`(Activity Monitor 의 「메모리」 와 같은 값)를 그 앱 인스턴스의 프로세스 전부에서 합치고, **그 회의 값은 합이 가장 작은 표본**이다(표본마다의 합과 프로세스별 값은 결과의 `memory_samples` 에 모두 남는다 — `idle-procs` 도 같다). 까닭: 유휴 메모리의 WebContent 는 GC · 해제 시점으로 회마다 수십 MB 흔들린다 — 같은 웹뷰 코드의 번들에서 10초 표본의 WebContent 가 한 실행은 145 – 150 MB, 다른 실행은 186 – 237 MB 였다(M7-26d, 2026-12-02 — 사람 판정). 프로세스별 값을 함께 보고, 앱 코드 변경 없이 판정이 바뀌면 표본 방식을 의심한다. 이 방식 이전의 기준선(표본 하나)과는 견주지 않는다 — 견줄 커밋을 같은 하네스로 다시 잰다(M7-26 측정 보고서 「3단계 — ① Desktop 기준선」). 06 의 300MB 는 300 × 10^6 바이트로 보고, 요약의 MB 도 10^6 바이트다. RSS 도 참고로 남긴다 — 공유 페이지를 프로세스마다 다시 세어 footprint 보다 크게 나온다. 06 의 유휴 메모리 행(「프로젝트 1개」)은 빈 프로젝트를 기준 화면(내장 화면 하나)에서 잰 값으로 판정한다 — 실제 프로젝트에 언어 서버를 켜고 파일을 연 상태의 Pitwall 몫은 기록만 한다(M4-19 메인 판정, 2026-11-11 — 그때 빈 프로젝트 226.7 MB, 이 저장소 + rust-analyzer + 파일 하나 414 MB).
 - **프로세스 고르기**: WKWebView 의 WebContent · GPU · Networking 은 앱의 자식이 아니라 launchd 가 띄우는 XPC 프로세스이고, 책임 프로세스(responsible pid)를 요청한 쪽에서 물려받는다. 터미널에서 띄우면 앱도 WebKit 도 터미널 앱을 책임 프로세스로 가져 그 터미널의 다른 프로세스와 구별되지 않는다. 그래서 하네스는 실행 파일을 책임 프로세스를 끊고(`responsibility_spawnattrs_setdisclaim`) 띄운다 — 떼어 띄운 앱이 자기 pid 를 책임 프로세스로 갖고, 그 값을 가진 프로세스가 곧 그 인스턴스의 것이다(다른 Pitwall · Safari · 다른 앱의 WebKit 은 섞이지 않는다). 앱의 책임 프로세스가 앱 pid 도 띄운 pid 도 아니면 그 회는 실패한다. 회마다 고른 프로세스와 각자의 값이 결과에 남는다.
 - **반복과 캐시**: 준비 1회 + 측정 5회(`--warmup`, `--runs`). 준비 회와 아래 「화면 잠금 · 가려진 창」 으로 제외한 회는 결과에 남기되 중앙값 · 범위에서 뺀다 — 첫 실행은 디스크 캐시가 찬 정도가 다르다. 회 사이에 캐시를 비우지 않으므로(`sudo purge` 를 쓰지 않는다) **warm 디스크 캐시의 새 프로세스**를 잰 수치다.
 - **화면 구성**: 메모리 · 프레임 측정은 기준선과 같은 화면 구성(내장 화면 하나, 외부 모니터 없음)에서 한다. 조건 파일의 `displays` 가 기준선과 다르면 그 단계는 판정하지 않는다 — 외부 1x 모니터에서는 WebKit 메모리가 작게 나와 유휴 메모리가 낮게 읽힌다 — 같은 빈 프로젝트가 외부 1x 두 대에서 208.7 MB(GPU 17 · WebContent 119 – 122 MB), 내장 화면 하나에서 226.7 MB(GPU 21 – 25 · WebContent 132 – 134 MB)였다(M4-19). `mise run perf-m4` 는 단계를 시작하기 전마다 이것을 보고 다르면 기다린다(아래 「LSP 시나리오」 의 「기다림」). `perf-m6` · `perf-m7` 도 같이 기다린다. 두 스크립트의 `--any-displays` 는 이 기다림만 건너뛴다 — 외부 모니터에서 옛 번들과 지금 번들을 같은 날 번갈아 재는 A/B 용이고(조건 파일에 `anyDisplays: true`), 그 값은 기준선과 견주지 않는다(V1 재측정 후속 ②, 2026-12-15).
@@ -250,7 +250,7 @@ git 저장소를 프로젝트로 잴 때는(M2-22) `--project <폴더>` 를 준�
 `mise run perf-m5`(macOS, `scripts/perf-m5.mjs`)는 16-m5-plan.md M5-22 를 잰다: 판정은 위의 빈 프로젝트 콜드 스타트 · 유휴 메모리(`pw-perf` 그대로 — M4 기준선과 같은 측정)이고, 기록만 하는 둘(결정 M5-D19 — 목표 행이 없다)은 `pw-perf` 의 시나리오가 아니라 따로 짓는 드라이버 `pw-perf-m5`(`crates/pw-perf/src/bin/pw-perf-m5.rs` — 번들에 들지 않는다)가 잰다. 드라이버는 위의 회 준비(임시 `PITWALL_*_DIR` · 미신뢰로 등록한 빈 프로젝트 · 책임 프로세스를 끊은 띄우기 · `first_frame` · 책임 pid 묶음의 `phys_footprint` · pid 로 끄기 · 그 회의 웹뷰 저장소 지우기)를 `pw_perf` 라이브러리로 그대로 쓴다. 단계 앞의 기다림(화면 잠금 · 화면 구성 · 1분 load average — `--max-load`, 기본은 코어 수)과 결과 복사(`docs/superpowers/reports/<날짜>-m5-perf-<종류>[-short]-<시각>.json|.summary.md`, 조건 파일 `…-m5-perf-conditions-…`)는 perf-m4 와 같다. 조건 파일은 단계마다 시작 · 끝의 load average, CPU 를 20 % 넘게 쓰는 프로세스(다른 빌드 · `PerfPowerServices` 등), 입력 유휴(`HIDIdleTime`)도 적는다.
 
 - **`cli-headless` · `cli-app`.** `<번들>/Contents/MacOS/pitwall tool project_list` 의 벽시계 — 시작은 띄우기 직전, 끝은 프로세스 종료. 준비 1 + 20회를 쉬지 않고 잇는다. `cli-app` 은 같은 `$DATA` 로 앱을 띄우고 첫 프레임 10초 뒤부터 부른다. 회마다 종료 0 이고 출력에 등록한 프로젝트 폴더가 있어야 하고, CLI 로그에 `connected to the running app`(앱 있음) 또는 `serving headless`(헤드리스)가 부른 횟수만큼 있어야 한다 — 아니면 실패다. 앞 두 회의 출력은 `outputs/` 에 남는다.
-- **`mcp-idle`.** 회마다 앱을 새로 띄우고 첫 프레임 10초 뒤(표본 0)에 `pitwall mcp --project <그 프로젝트>` 세션 하나를 붙이거나(세션 회 — `initialize` → `notifications/initialized` → `tools/list` 뒤 stdin 을 열어 둔다) 아무것도 하지 않고(대조 회), 그 뒤 10초마다 60초까지 앱 인스턴스(앱 + WebKit)의 footprint 를 잰다. 준비 1회(대조) 뒤 세션 · 대조를 5짝 번갈아 돈다. **회의 값은 붙은 뒤 40초 이후 표본의 중앙값**이고 증가분은 세션 회 값의 중앙값 − 대조 회 값의 중앙값이다 — 대조 회도 첫 프레임 10 – 30초 사이에 WebKit 이 25 MB 쯤 가라앉고, 세션 회는 상태바가 다시 그려져 그 가라앉음이 늦어져 붙은 뒤 10초 표본만 크게 읽힌다(M5-22 첫 측정 §3 ②). 붙은 뒤 10초 표본의 차와 `pitwall mcp` 프록시 자신의 footprint(앱 묶음 밖의 별도 프로세스)도 함께 적는다. 세션이 앱 소켓에 붙지 않았으면(`mcp` 로그에 `connected to the running app` 이 없다) 실패다.
+- **`mcp-idle`.** 회마다 앱을 새로 띄우고 첫 프레임 10초 뒤(표본 0)에 `pitwall mcp --project <그 프로젝트>` 세션 하나를 붙이거나(세션 회 — `initialize` → `notifications/initialized` → `tools/list` 뒤 stdin 을 열어 둔다) 아무것도 하지 않고(대조 회), 그 뒤 10초마다 60초까지 앱 인스턴스(앱 + WebKit)의 footprint 를 잰다. 준비 1회(대조) 뒤 세션 · 대조를 5짝 번갈아 돈다. **회의 값은 붙은 뒤 40초 이후 표본의 중앙값**이고 증가분은 세션 회 값의 중앙값 − 대조 회 값의 중앙값이다 — 대조 회도 첫 프레임 10 – 30초 사이에 WebKit 이 25 MB 쯤 가라앉고, 세션 회는 상태바가 다시 그려져 그 가라앉음이 늦어져 붙은 뒤 10초 표본만 크게 읽힌다(M5-22 첫 측정 「기록만 하는 것」 ②). 붙은 뒤 10초 표본의 차와 `pitwall mcp` 프록시 자신의 footprint(앱 묶음 밖의 별도 프로세스)도 함께 적는다. 세션이 앱 소켓에 붙지 않았으면(`mcp` 로그에 `connected to the running app` 이 없다) 실패다.
 - **제외 · 종료 코드.** 화면이 잠겼거나 창이 가려진 회는 제외(`excluded`)하고, 유효한 회가 요청의 절반보다 적으면 드라이버가 3 으로 끝난다. 드라이버가 신호로 끝나면 앱은 `PITWALL_PERF_PARENT` 로 그것을 보고 스스로 정상 종료한다(임시 폴더 `$TMPDIR/pw-m5-<pid>` 는 남는다).
 
 ### M6 측정
@@ -279,7 +279,7 @@ git 저장소를 프로젝트로 잴 때는(M2-22) `--project <폴더>` 를 준�
 
 ## RPC 타입 생성
 
-RPC 의 TS 타입·메서드 목록·JSON Schema 는 `rpc_method!` 선언과 그 입출력 Rust 타입에서만 나온다(`docs/design/02-tech-stack.md` §2.6). TS 타입을 손으로 쓰지 않는다.
+RPC 의 TS 타입·메서드 목록·JSON Schema 는 `rpc_method!` 선언과 그 입출력 Rust 타입에서만 나온다(`docs/design/02-tech-stack.md` 「RPC 계약 우선」). TS 타입을 손으로 쓰지 않는다.
 
 - **선언이나 그 타입을 바꾸면 `mise run gen` 을 돌려 생성물을 함께 커밋한다.** 생성물은 `packages/rpc-client/src/generated/`(`rpc.ts`·`schema.json`)와 `packages/rpc-client/test/fixtures/`(시험용 메서드의 `rpc.ts`, 실제 Rust 세션이 주고받은 `golden.json`)다. 손으로 고치지 않는다. 최신이 아니면 `mise run lint`·push 전 훅·CI 가 실패한다(`--check` 로 비교만 하고 쓰지 않는다). **리베이스 · 병합에서 생성물이 충돌하거나 저절로 합쳐졌으면 손으로 풀지 않는다** — 한쪽을 받은 뒤 `mise run gen` 으로 다시 만들고, 같은 까닭으로 `THIRD_PARTY_NOTICES.md` 는 `mise run notices`, 메서드 스냅숏은 아래의 갱신 명령으로 다시 쓴다. 저절로 합쳐진 생성물도 두 쪽 선언의 합과 같다는 보장이 없다(M6 · M7 행 보고서마다 되풀이 — M7-12 · M7-24).
 - **메서드가 아직 참조하지 않는 타입을 창이 먼저 써야 하면 `pw_rpc::rpc_type!(타입, …)` 으로 등록한다** — 다른 행의 메서드가 나중에 쓸 공용 값 타입(`pw_db_types::DbValue` 등)이 그렇다. 등록한 타입은 TS 에만 나가고 `schema.json`(메서드 단위)에는 들지 않는다. 메서드가 참조하게 되면 등록을 지워도 되지만 남겨도 같은 타입이 한 번만 나간다. 등록한 크레이트도 메서드를 선언한 크레이트처럼 아래의 두 곳에 더한다. 다른 Rust 타입이 같은 TS 이름을 쓰면 생성이 실패한다(하나를 조용히 덮지 않는다). `rpc_type!` 만 쓰는 크레이트의 `use` 빠뜨림은 아래의 `generated_rpc_covers_the_router`(메서드만 본다)가 잡지 못한다 — 생성기 시험에 그 크레이트의 대표 타입 이름을 하나 더한다(`crates/pw-rpc-gen` 의 `db_value_types_are_registered_for_the_generated_typescript` 처럼). 오류의 `data` 로만 나가는 타입(창이 번역하는 거절 까닭 — `pw_mcp::settings::McpSettingRefused` 등)도 메서드가 참조하지 않으므로 같이 등록한다.
@@ -313,7 +313,7 @@ RPC 의 TS 타입·메서드 목록·JSON Schema 는 `rpc_method!` 선언과 그
 
 ## tree-sitter 문법
 
-구문 분석(`crates/pw-syntax`, `docs/design/07-extensibility.md` §4.2)이 쓰는 내장 언어는 `extensions/lang-<문법>/` 이다. 문법은 앱에 네이티브로 링크한다(결정 M1-D2 의 되돌림 — `docs/design/12-m1-plan.md` §4): 매니페스트의 `builtin_grammar` 가 `crates/pw-syntax/src/native.rs` 의 표에서 이름으로 문법을 고르고, 문법 코드는 `crates/pw-syntax/Cargo.toml` 의 문법 크레이트(crates.io — crates.io 판본이 옛 `tree-sitter` 크레이트에 직접 의존하는 Kotlin 은 고정 커밋의 git 의존성)와 저장소에 넣은 C 소스(Dockerfile, `crates/pw-syntax/grammars/dockerfile/` — `build.rs` 가 빌드)다. 출처표는 `scripts/grammars.toml`(문법마다 저장소 · 태그 · 커밋 · 크레이트 판본 · 라이선스 · 쿼리 파일 순서 · 만든 파일의 SHA-256)이다. 쿼리는 둘이다 — 강조 `highlights.scm`(`crates/pw-syntax`)과 정의 `tags.scm`(심볼 인덱스 `crates/pw-index`, 출처표의 `tags` — 원본에 있는 언어만).
+구문 분석(`crates/pw-syntax`, `docs/design/07-extensibility.md` 「코드 언어 지원」)이 쓰는 내장 언어는 `extensions/lang-<문법>/` 이다. 문법은 앱에 네이티브로 링크한다(결정 M1-D2 의 되돌림 — `docs/design/12-m1-plan.md` 「착수 전 준비물 · 결정」): 매니페스트의 `builtin_grammar` 가 `crates/pw-syntax/src/native.rs` 의 표에서 이름으로 문법을 고르고, 문법 코드는 `crates/pw-syntax/Cargo.toml` 의 문법 크레이트(crates.io — crates.io 판본이 옛 `tree-sitter` 크레이트에 직접 의존하는 Kotlin 은 고정 커밋의 git 의존성)와 저장소에 넣은 C 소스(Dockerfile, `crates/pw-syntax/grammars/dockerfile/` — `build.rs` 가 빌드)다. 출처표는 `scripts/grammars.toml`(문법마다 저장소 · 태그 · 커밋 · 크레이트 판본 · 라이선스 · 쿼리 파일 순서 · 만든 파일의 SHA-256)이다. 쿼리는 둘이다 — 강조 `highlights.scm`(`crates/pw-syntax`)과 정의 `tags.scm`(심볼 인덱스 `crates/pw-index`, 출처표의 `tags` — 원본에 있는 언어만).
 
 - **생성물을 손으로 고치지 않는다.** 확장 폴더의 `queries/<문법>/highlights.scm` · `tags.scm` · `LICENSE*`, 넣은 C 소스, WASM 경로의 시험 입력 `crates/pw-syntax/tests/wasm/json.wasm` 이 생성물이고 저장소에 커밋한다 — 일반 빌드 · 시험에는 네트워크 · tree-sitter CLI 가 필요 없다. 출처표를 고치고 `mise run grammars`(`node scripts/grammars.mjs build [문법…]`)로 다시 만든다. 원본이 빠뜨린 정의는 직접 쓴 쿼리를 `scripts/queries/<문법>/tags.scm` 에 두고 출처표의 `tags` 에 `pitwall:queries/<문법>/tags.scm` 으로 원본 뒤에 적는다(이 저장소의 MIT — 생성물 머리 주석이 원본과 구분한다. Zed(GPL-3.0) · Helix(MPL-2.0) 의 쿼리는 옮기지 않는다). 스크립트는 고정 커밋의 소스를 `target/grammars/src/` 에 받아 쿼리를 이어 붙이고, `vendor` 문법은 `src/` 의 C 소스를 복사하고, `test_wasm` 문법은 `tree-sitter build --wasm` 으로 WASM 을 만든 뒤(CLI 가 wasi-sdk · binaryen 을 자기 캐시에 받는다) 출처표의 해시 줄을 고친다. `mise run lint` 의 `node scripts/grammars.mjs check` 가 커밋된 파일의 해시(`highlights_sha256` · `tags_sha256`), 직접 쓴 쿼리(`pitwall:`)가 생성물에 글자 그대로 들었는지(고치고 다시 만들지 않은 것), 출처표에 없는 `tags.scm`(`extensions/` 전체를 훑는다), 크레이트 판본(`crate` · `version` — git 의존성은 `commit`)과 `Cargo.lock`, `extensions/` 아래와 시험 입력 폴더의 표에 없는 WASM, `licenses/vendored.md` 의 고지(커밋 해시)를 본다. 보지 않는 것: 매니페스트의 `builtin_grammar` · `queries` 가 어느 문법을 가리키는가(강조 스냅숏 시험이 잡는다), 쿼리가 그 문법에 맞게 컴파일되는가(강조 · 심볼 스냅숏 시험이 잡는다), crates.io 크레이트의 C 소스가 그 태그의 커밋과 같은가(크레이트는 `Cargo.lock` 의 체크섬으로 고정된다), `highlights.scm` · `tags.scm` 밖의 쿼리 파일.
 - 재현성: 같은 CLI 버전 · 같은 커밋이면 WASM 바이트가 같다(macOS 에서 경로를 바꿔 두 번 만들어 확인). `node scripts/grammars.mjs verify [문법…]` 이 `target/grammars/verify/` 에 다시 만들어 출처표의 해시와 견준다 — 다른 OS 에서 만든 결과가 다르면 이것으로 차이를 본다.
@@ -330,7 +330,7 @@ RPC 의 TS 타입·메서드 목록·JSON Schema 는 `rpc_method!` 선언과 그
 
 ## mise 제공자
 
-런타임 환경의 mise 제공자(`crates/pw-runtime/src/mise.rs`, `docs/design/03-architecture.md` §5-1)는 사람의 mise 를 부르지 않고 시험한다.
+런타임 환경의 mise 제공자(`crates/pw-runtime/src/mise.rs`, `docs/design/03-architecture.md` 「런타임 환경」)는 사람의 mise 를 부르지 않고 시험한다.
 
 - 기본 시험(`mise run test`)은 가짜 `mise`(sh 스크립트)를 쓴다. 출력 형식은 고정한 mise 두 버전(2025.1.0 · 2026.4.3)의 실제 출력 픽스처 `crates/pw-runtime/fixtures/mise/` 로 본다 — 출처와 만든 방법은 그 폴더의 `README.md`. mise 를 새 판으로 올려 형식을 다시 볼 때는 같은 방법으로 폴더 하나를 더하고 `crates/pw-runtime/src/mise/tests.rs` 의 `VERSIONS` 에 넣는다.
 - 실제 mise 로 터미널의 `node -v` 가 `mise.toml` 을 따르는지 보는 시험(`crates/pw-run` 의 `real_mise_pins_the_node_version_of_a_new_terminal`)은 `#[ignore]` 다(네트워크 · 내려받은 node 가 필요). **격리한 폴더에서만 돌린다** — `MISE_*_DIR` 을 주지 않으면 시험이 멈춘다(사람의 mise 데이터 · 신뢰 목록에 쓰지 않게):
@@ -345,7 +345,7 @@ RPC 의 TS 타입·메서드 목록·JSON Schema 는 `rpc_method!` 선언과 그
 
 ## 도구 registry
 
-언어 서버 · 포매터의 「어디서 받아 무엇을 실행하나」 는 Mason registry 데이터다(`crates/pw-tools`, `docs/design/07-extensibility.md` §4.4, `docs/design/15-m4-plan.md` M4-03 · M4-04 · 결정 M4-D16 · D17). Pitwall 판마다 registry 판 하나를 고정한다.
+언어 서버 · 포매터의 「어디서 받아 무엇을 실행하나」 는 Mason registry 데이터다(`crates/pw-tools`, `docs/design/07-extensibility.md` 「LSP · DAP · 포매터 설치 — Mason registry」, `docs/design/15-m4-plan.md` M4-03 · M4-04 · 결정 M4-D16 · D17). Pitwall 판마다 registry 판 하나를 고정한다.
 
 - **생성물을 손으로 고치지 않는다.** `crates/pw-tools/registry.toml`(고정 판 · 산출물 해시 · 기본 번들 패키지의 (판, 대상, 파일)별 SHA-256), `crates/pw-tools/snapshot/bundled.json`(바이너리에 묶이는 내장 스냅숏 — 번들 패키지의 정의만), `crates/pw-tools/tests/fixtures/registry.json.zip`(고정 판 전체 — 파싱 표 시험의 입력, 배포물에 들지 않는다)은 `node scripts/tools-registry-bump.mjs bump <태그>` 가 다시 쓴다(태그를 빼면 최신). 스냅숏은 oxfmt 가 포맷하지 않는다(`.oxfmtrc.json` 의 `ignorePatterns`).
 - 기본 번들 목록은 `registry.toml` 의 `bundled` 다. 바꾸면 `bump` 를 다시 돌린다.
@@ -403,7 +403,7 @@ MIT 프로젝트라 의존성은 허용형 라이선스만 쓴다(`docs/design/0
 
 ## 릴리스
 
-`.github/workflows/release.yml` 이 태그에서 3 OS 설치 파일과 updater 매니페스트를 만들어 GitHub Release 에 올린다. 결정과 이유는 [`docs/design/02-tech-stack.md`](docs/design/02-tech-stack.md) §3-1 이다.
+`.github/workflows/release.yml` 이 태그에서 3 OS 설치 파일과 updater 매니페스트를 만들어 GitHub Release 에 올린다. 결정과 이유는 [`docs/design/02-tech-stack.md`](docs/design/02-tech-stack.md) 「배포 · 업데이트」 이다.
 
 **태그와 버전.** 버전의 원천은 워크스페이스 `Cargo.toml` 의 `[workspace.package] version` 이다(데스크톱 크레이트가 그것을 쓰고, `tauri.conf.json` 에는 `version` 을 두지 않는다 — `crates/pw-release` 의 시험이 지킨다). `package.json` 의 `version` 은 쓰지 않는다.
 
@@ -454,10 +454,10 @@ MIT 프로젝트라 의존성은 허용형 라이선스만 쓴다(`docs/design/0
 
 **로컬에서 updater 확인.** 사람의 updater 키와 키체인의 Developer ID 로 로컬 서명하지 않는다(실제 서명 · 공증은 dry-run 몫이다).
 
-- 시험 전용 키 쌍을 임시 폴더에 만들고(`tauri signer generate --ci -p <암호> -w <임시 폴더>/test.key`), release 번들을 `--config src-tauri/tauri.release.conf.json --config <임시 json>` 으로 만든다. 임시 json 에 `version` 과 `plugins.updater` 의 `pubkey`(시험 공개 키) · `dangerousInsecureTransportProtocol: true`(localhost http) 를 넣고, 빌드 환경에 `TAURI_SIGNING_PRIVATE_KEY`(시험 개인 키) · `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 를 준다.
+- 시험 전용 키 쌍을 임시 폴더에 만들고(`tauri signer generate --ci -p <암호> -w <임시 폴더>/test.key`), release 번들을 `--config src-tauri/tauri.release.conf.json --config <임시 json>` 으로 만든다. 임시 json 에 `version` 과 앱과 다른 `identifier`(쓰던 앱의 데이터 · 단일 인스턴스와 섞이지 않게) · `bundle.macOS.signingIdentity: "-"` · `plugins.updater` 의 `pubkey`(시험 공개 키) · `dangerousInsecureTransportProtocol: true`(localhost http) 를 넣고, 빌드 환경에 `TAURI_SIGNING_PRIVATE_KEY`(시험 개인 키) · `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 를 준다.
 - 매니페스트 주소는 빌드할 때 `PITWALL_UPDATE_STABLE_MANIFEST` · `PITWALL_UPDATE_RELEASES_API`(GitHub API 의 릴리스 목록 꼴 JSON)로 바꾼다. 실행 중 환경 변수로는 바뀌지 않는다.
 - 시작할 때의 자동 확인은 release 빌드가 기본 `$DATA` 로 떴을 때만 한다. 임시 `PITWALL_*_DIR` 로 띄운 앱은 메뉴 「업데이트 확인…」(macOS 앱 메뉴, 그 밖은 도움말 메뉴)으로 확인한다. debug 빌드는 메뉴로도 확인하지 않는다.
-- 업데이트는 실행 중인 `.app` 을 바꿔 끼우고 다시 띄운다. 시험할 `.app` 은 임시 폴더에 복사해 그것을 띄운다(`target/` 의 번들 · `/Applications` 를 바꾸지 않게). 다시 뜬 앱은 pid 가 바뀐다.
+- 받은 업데이트는 앱이 끝날 때 그 `.app` 을 바꿔 끼우고 다시 띄운다. 시험할 `.app` 은 임시 폴더에 복사해 그것을 띄운다(`target/` 의 번들 · `/Applications` 를 바꾸지 않게). 다시 뜬 앱은 pid 가 바뀐다.
 
 ## 커밋 메시지
 

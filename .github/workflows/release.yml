@@ -1,4 +1,4 @@
-# 릴리스(docs/design/02-tech-stack.md §3-1). 만드는 법 · dry-run · Secrets 는 CONTRIBUTING.md 「릴리스」 절.
+# 릴리스(docs/design/02-tech-stack.md 「배포 · 업데이트」). 만드는 법 · dry-run · Secrets 는 CONTRIBUTING.md 「릴리스」 절.
 #
 # - 태그 `vX.Y.Z` push → stable, `vX.Y.Z-preview.N` → preview(GitHub Release 를 prerelease 로). 태그는 소스 버전(워크스페이스
 #   Cargo.toml)과 같고 태그 커밋이 origin/main 의 조상이어야 한다 — 아니면 plan 잡이 실패한다(crates/pw-release).
@@ -122,7 +122,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 유니버설 바이너리(02 §3 Tier 1). updater 산출물은 .app.tar.gz 하나를 두 아키텍처가 함께 쓴다.
+          # 유니버설 바이너리(02 「지원 플랫폼 — macOS 우선」 Tier 1). updater 산출물은 .app.tar.gz 하나를 두 아키텍처가 함께 쓴다.
           - platform: macos
             os: macos-latest
             bundles: app,dmg
@@ -132,7 +132,7 @@ jobs:
             os: windows-latest
             bundles: msi
             target: ""
-          # AppImage 가 자동 업데이트 대상이다. deb · rpm 은 stable 에서만 낸다(번들은 plan 의 linux_bundles, 02 §3-1).
+          # AppImage 가 자동 업데이트 대상이다. deb · rpm 은 stable 에서만 낸다(번들은 plan 의 linux_bundles, 02 「배포 · 업데이트」).
           - platform: linux
             os: ubuntu-22.04
             bundles: ""
@@ -219,6 +219,8 @@ jobs:
             exit 1
           fi
           umask 077
+          # 중간에 실패해도 인증서 파일을 이 단계에서 지운다(키체인 · p8 은 뒤 단계가 쓰므로 마지막 단계가 지운다).
+          trap 'rm -f "$RUNNER_TEMP/certificate.p12"' EXIT
           keychain="$RUNNER_TEMP/pitwall-signing.keychain-db"
           printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
@@ -231,11 +233,12 @@ jobs:
           existing=$(security list-keychains -d user | tr -d '"' | xargs)
           # shellcheck disable=SC2086 # 키체인 경로 목록을 낱낱의 인자로 넘긴다.
           security list-keychains -d user -s "$keychain" $existing
-          rm -f "$RUNNER_TEMP/certificate.p12"
           # 공증(notarytool)은 App Store Connect API 키 파일을 경로로 받는다.
           printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
           echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8" >> "$GITHUB_ENV"
-          security find-identity -v -p codesigning "$keychain" | grep -q "Developer ID Application"
+          # 변수에 받아서 본다 — `| grep -q` 는 먼저 끝나 앞 명령을 SIGPIPE 로 죽일 수 있다.
+          identities=$(security find-identity -v -p codesigning "$keychain")
+          grep -q "Developer ID Application" <<< "$identities"
 
       # 태그가 곧 소스 버전이라(plan) 앱 버전은 Cargo.toml 그대로다. MSI 만 prerelease 를 숫자로 받아 버전을 따로 준다.
       # Tauri 는 macOS 에서 APPLE_SIGNING_IDENTITY 로 서명하고 APPLE_API_* 가 있으면 공증 · 스테이플까지 한다(dry-run 도 같다).
@@ -326,7 +329,13 @@ jobs:
           }
           {
             codesign --verify --deep --strict --verbose=2 "$app"
-            codesign -dv --verbose=2 "$app" 2>&1 | grep -E "^(Authority|TeamIdentifier|Runtime|Timestamp)"
+            signature=$(codesign -dv --verbose=4 "$app" 2>&1)
+            grep -E "^(Authority|TeamIdentifier|Runtime|Timestamp|CodeDirectory)" <<< "$signature"
+            # 개발용 · ad-hoc 서명으로도 위의 --verify 는 통과한다.
+            grep -q "^Authority=Developer ID Application:" <<< "$signature" \
+              || { echo "::error::not signed with a Developer ID Application certificate"; exit 1; }
+            grep -qE "^CodeDirectory .*flags=0x[0-9a-f]*\(.*runtime.*\)" <<< "$signature" \
+              || { echo "::error::the hardened runtime is off"; exit 1; }
             archs=$(lipo -archs "$app/Contents/MacOS/pitwall")
             echo "$archs"
             grep -qw arm64 <<< "$archs"

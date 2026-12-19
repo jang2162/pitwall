@@ -1,4 +1,4 @@
-// 키보드 포커스 표시의 실브라우저 검사(19-v1-plan V1-45, 10-ui §6). happy-dom 은 CSS 를 계산하지 않고 `:focus-visible` 을 가리지
+// 키보드 포커스 표시의 실브라우저 검사(19-v1-plan V1-45, 10-ui 「접근성 · 기타」). happy-dom 은 CSS 를 계산하지 않고 `:focus-visible` 을 가리지
 // 않아, 포커스가 실제로 보이는지(계산된 `outline` · `box-shadow`)와 툴바의 화살표 이동은 진짜 브라우저의 키 입력으로만 보인다.
 //
 // 이 페이지는 장면 하나를 그리기만 한다 — 키를 누르고 재는 것은 drive.cjs(Playwright 의 `page.keyboard`, OS 에 키를 보내지 않는다)다.

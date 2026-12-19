@@ -5,4 +5,6 @@ scripts:
     mise install
     if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; fi
     npx -y @colbymchenry/codegraph init || echo "codegraph init 실패: 인덱스 없이 진행"
+  archive: |
+    mise exec -- node scripts/stop-containers.mjs
 setupAgentStartupPolicy: wait-for-setup

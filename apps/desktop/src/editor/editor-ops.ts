@@ -1,4 +1,4 @@
-// 에디터 조작 액션(12-m1-plan M1-18, 10-ui §4.2 「검색 · 이동」 · 「코드」): 찾기 · 바꾸기 · 줄로 이동과 LSP 없이 되는 편집 키. 기본
+// 에디터 조작 액션(12-m1-plan M1-18, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「검색 · 이동」 · 「코드」): 찾기 · 바꾸기 · 줄로 이동과 LSP 없이 되는 편집 키. 기본
 // 키는 extensions/keymap-default/keymaps/default.toml 의 「에디터 조작」 묶음이고, 모두 `when` 으로 에디터 안에서만 돈다 — 편집 키는
 // 글자 영역(`editorFocus`)에서만, 찾기 · 바꾸기는 찾기 막대 안(`editorFind`)에서도(extensions/operations.ts). 그래서 웰컴 창의 ⌘⌫
 // (목록에서 제거) · 파일 트리 · 터미널의 같은 키와 겹치지 않는다. 키맵 엔진은 IME 조합 중인 키를 보지 않는다(packages/keymap

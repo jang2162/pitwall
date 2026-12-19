@@ -1,6 +1,6 @@
-# Pitwall 기본 키맵(docs/design/10-ui.md §4.1 · §4.2 — IntelliJ 기본 키맵 기준).
+# Pitwall 기본 키맵(docs/design/10-ui.md 「키맵 정책 — 기본 키맵 1개 + 사용자 커스텀」 · 「기본 단축키 (IntelliJ 기준)」 — IntelliJ 기본 키맵 기준).
 # 형식은 packages/keymap/src/keymap-file.ts 머리 주석. OS별 표기: mac = IntelliJ macOS, win · linux = IntelliJ Windows.
-# 지금 실행할 수 있는 액션만 둔다 — 기능이 생길 때 그 액션의 키를 §4.2 표에서 옮겨 온다.
+# 지금 실행할 수 있는 액션만 둔다 — 기능이 생길 때 그 액션의 키를 10-ui 「기본 단축키 (IntelliJ 기준)」 표에서 옮겨 온다.
 schema = 1
 
 # 검색 · 이동
@@ -24,7 +24,7 @@ win = "ctrl+shift+n"
 linux = "ctrl+shift+n"
 
 # 클래스로 이동 · 심볼로 이동(M4-16, src/search-everywhere/symbol-tab.tsx — 같은 팝업의 심볼 탭). 프로젝트 창에만 등록된다 — ⌘O · Win/Linux
-# Ctrl+N 은 웰컴 창에만 등록되는 폴더 열기 · 새 프로젝트와 같은 키다(10-ui §4.2 「웰컴 창」, 엔진은 그 창에 등록된 액션만 고른다).
+# Ctrl+N 은 웰컴 창에만 등록되는 폴더 열기 · 새 프로젝트와 같은 키다(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「웰컴 창」, 엔진은 그 창에 등록된 액션만 고른다).
 [[bindings]]
 action = "search.gotoClass"
 mac = "cmd+o"
@@ -49,14 +49,14 @@ mac = "cmd+shift+p"
 win = "ctrl+shift+p"
 linux = "ctrl+shift+p"
 
-# 전체에서 찾기(10-ui §4.2, src/search/find-in-files.tsx). 프로젝트 창에만 등록된다.
+# 전체에서 찾기(10-ui 「기본 단축키 (IntelliJ 기준)」, src/search/find-in-files.tsx). 프로젝트 창에만 등록된다.
 [[bindings]]
 action = "search.findInFiles"
 mac = "cmd+shift+f"
 win = "ctrl+shift+f"
 linux = "ctrl+shift+f"
 
-# 내비게이션 기록(M4-09, src/editor/navigation-ui.tsx — 10-ui §4.2 「검색 · 이동」): 뒤로 · 앞으로 · 최근 위치. 에디터가 있는 창
+# 내비게이션 기록(M4-09, src/editor/navigation-ui.tsx — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「검색 · 이동」): 뒤로 · 앞으로 · 최근 위치. 에디터가 있는 창
 # (프로젝트 · 파일 창)에 등록된다. 터미널에 포커스가 있으면 셸로 간다(src/terminal/terminal-keys.ts 의 창 단위 액션이 아니다).
 [[bindings]]
 action = "navigate.back"
@@ -76,7 +76,7 @@ mac = "cmd+shift+e"
 win = "ctrl+shift+e"
 linux = "ctrl+shift+e"
 
-# 파일 구조 팝업(M4-10, src/structure/file-structure-popup.tsx — 10-ui §4.2 「검색 · 이동」). 에디터가 있는 창에 등록되고, 파일 창
+# 파일 구조 팝업(M4-10, src/structure/file-structure-popup.tsx — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「검색 · 이동」). 에디터가 있는 창에 등록되고, 파일 창
 # (프로젝트가 없다)에서는 비활성이라 키를 가져가지 않는다.
 [[bindings]]
 action = "navigate.fileStructure"
@@ -84,7 +84,7 @@ mac = "cmd+f12"
 win = "ctrl+f12"
 linux = "ctrl+f12"
 
-# 프로젝트 · 웰컴 창(10-ui §2.1 · §2.3). 웰컴 창에만 등록되는 액션이라 다른 창의 같은 키와 부딪히지 않는다(registry.ts 머리 주석).
+# 프로젝트 · 웰컴 창(10-ui 「S1. 웰컴 / 프로젝트 런처」 · 「S3. 프로젝트 생성 · 자동 감지」). 웰컴 창에만 등록되는 액션이라 다른 창의 같은 키와 부딪히지 않는다(registry.ts 머리 주석).
 
 [[bindings]]
 action = "project.new"
@@ -124,7 +124,7 @@ mac = "cmd+alt+e"
 win = "ctrl+alt+e"
 linux = "ctrl+alt+e"
 
-# 실행 · 디버그(10-ui §4.2 「실행 · 디버그」, 17-m6-plan M6-07 — src/run/run-actions.ts). 프로젝트 창에만 등록된다. `debug.current` 는
+# 실행 · 디버그(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「실행 · 디버그」, 17-m6-plan M6-07 — src/run/run-actions.ts). 프로젝트 창에만 등록된다. `debug.current` 는
 # 디버그 화면(M6-18) 전에는 꺼져 있어 키를 가져가지 않는다. 중지(⌘F2)는 DB 콘솔 밖에서만 — 콘솔 안의 ⌘F2 는 쿼리 취소다
 # (`db.console.cancel`, 아래 DB 묶음). 터미널 · 실행 콘솔에 포커스가 있으면 Ctrl+R · Ctrl+D 는 셸로 간다(terminal-keys.ts).
 
@@ -219,7 +219,7 @@ linux = "ctrl+shift+f12"
 action = "toolWindow.last"
 key = "f12"
 
-# 레이아웃 프리셋(M2-21 · M3-20, 10-ui §2.4 「프로젝트 창」, src/layout/project-layout.ts 의 `applyPreset`): ⌃⌥1 기본 · ⌃⌥2 Git 리뷰 ·
+# 레이아웃 프리셋(M2-21 · M3-20, 10-ui 「S4. 프로젝트 창 (메인)」 의 「프로젝트 창」, src/layout/project-layout.ts 의 `applyPreset`): ⌃⌥1 기본 · ⌃⌥2 Git 리뷰 ·
 # ⌃⌥3 DB. 터미널에 포커스가 있어도 앱이 받는다(src/terminal/terminal-keys.ts 의 창 단위 액션).
 [[bindings]]
 action = "layout.preset.default"
@@ -241,7 +241,7 @@ linux = "ctrl+alt+3"
 
 # 「에디터로 포커스」(src/keymap/actions.ts)는 툴 윈도우에 포커스가 있고 입력 칸이 아닐 때만 — 에디터의 찾기 막대 · 팝업 · 파일 트리의
 # 빠른 검색 칸이 Esc 로 닫히는 것과 겹치지 않는다. 터미널의 Esc 는 셸로 간다(터미널이 창으로 넘기는 액션이 아니다,
-# src/terminal/terminal-keys.ts). 한글 조합 중의 Esc 는 키맵이 보지 않는다(조합 취소만, 10-ui §4.4).
+# src/terminal/terminal-keys.ts). 한글 조합 중의 Esc 는 키맵이 보지 않는다(조합 취소만, 10-ui 「키맵 엔진 설계 (`packages/keymap`)」).
 [[bindings]]
 action = "editor.focus"
 key = "escape"
@@ -278,8 +278,8 @@ win = "ctrl+shift+down"
 linux = "ctrl+shift+down"
 when = "toolWindowFocus && !inputFocus"
 
-# 에디터 탭(10-ui §4.2 「툴 윈도우 · 창」 · 「검색 · 이동」, src/editor/editor-actions.ts). ⌘⌥W 는 Win/Linux 기본 키가 없다(표의 「—」).
-# macOS 의 ⌘W 는 `window.close` 다 — 에디터 탭이 있으면 탭, 없으면 창을 닫는다(10-ui §5.2). 네이티브 메뉴 「닫기」 가 같은 액션이라
+# 에디터 탭(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「툴 윈도우 · 창」 · 「검색 · 이동」, src/editor/editor-actions.ts). ⌘⌥W 는 Win/Linux 기본 키가 없다(표의 「—」).
+# macOS 의 ⌘W 는 `window.close` 다 — 에디터 탭이 있으면 탭, 없으면 창을 닫는다(10-ui 「탭 · 에디터 영역」). 네이티브 메뉴 「닫기」 가 같은 액션이라
 # 키와 메뉴 accelerator 가 한 액션으로 모인다(src-tauri/src/menu.rs). Win/Linux 의 창 닫기는 OS 의 Alt+F4 다.
 
 [[bindings]]
@@ -315,7 +315,7 @@ mac = "ctrl+tab"
 win = "ctrl+tab"
 linux = "ctrl+tab"
 
-# 에디터 조작(10-ui §4.2 「검색 · 이동」 · 「코드」, src/editor/editor-ops.ts). 편집 키 · 줄로 이동은 글자 영역(`editorFocus`)에서만, 찾기 ·
+# 에디터 조작(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「검색 · 이동」 · 「코드」, src/editor/editor-ops.ts). 편집 키 · 줄로 이동은 글자 영역(`editorFocus`)에서만, 찾기 ·
 # 바꾸기는 찾기 막대 안(`editorFind`)에서도 돈다 — 찾기 칸의 ⌘⌫ 는 글자를 지우고, 웰컴 창의 ⌘⌫(목록에서 제거) · 터미널의 같은 키와
 # 겹치지 않는다. Win/Linux 의 Ctrl+Y 는 IntelliJ 대로 줄 삭제다(redo 는 Ctrl+Shift+Z).
 #
@@ -406,7 +406,7 @@ mac = "cmd+,"
 win = "ctrl+alt+s"
 linux = "ctrl+alt+s"
 
-# 파일 트리(src/file-tree, 10-ui §5.4 · §4.2 「이름 바꾸기」). 트리에 포커스가 있을 때만(`fileTree`) — 에디터의 ⇧F6(M4 LSP 이름 바꾸기)
+# 파일 트리(src/file-tree, 10-ui 「파일 트리」 · 「기본 단축키 (IntelliJ 기준)」 의 「이름 바꾸기」). 트리에 포커스가 있을 때만(`fileTree`) — 에디터의 ⇧F6(M4 LSP 이름 바꾸기)
 # · ⌘⌫(줄 삭제)와 범위가 겹치지 않는다. 삭제는 IntelliJ 처럼 macOS 에서 ⌫ 와 ⌦(fn+⌫) 둘 다다.
 
 [[bindings]]
@@ -426,7 +426,7 @@ action = "fileTree.delete"
 mac = "delete"
 when = "fileTree"
 
-# 터미널(src/terminal/terminal-keys.ts, 10-ui §4.4 「터미널」). 터미널이 포커스를 가지면 키는 대부분 셸로 가고, `when` 이 `terminalFocus` 를
+# 터미널(src/terminal/terminal-keys.ts, 10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 「터미널」). 터미널이 포커스를 가지면 키는 대부분 셸로 가고, `when` 이 `terminalFocus` 를
 # 읽는 바인딩과 창 단위 액션만 앱이 받는다. macOS 의 복사 · 붙여넣기는 네이티브 Edit 메뉴의 ⌘C · ⌘V 가 한다. 터미널의 ⌘W 는 탭을 닫는다
 # (IntelliJ 와 같다) — 메뉴 「닫기」(`window.close`)가 같은 키라 메뉴로 또 오는 것은 keymap-provider.tsx 의 중복 가드가 버린다.
 
@@ -456,7 +456,7 @@ win = "ctrl+shift+v"
 linux = "ctrl+shift+v"
 when = "terminalFocus"
 
-# Git(10-ui §4.2 「Git (VCS)」, 13-m2-plan 「공유 부품의 주인」 — 행마다 이 묶음 아래에 더한다). 프로젝트 창에만 등록된다.
+# Git(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「Git (VCS)」, 13-m2-plan 「공유 부품의 주인」 — 행마다 이 묶음 아래에 더한다). 프로젝트 창에만 등록된다.
 # 브랜치 팝업 · VCS 작업 팝업(M2-13, src/git/git-branch-feature.tsx). 매칭은 물리 키 자리라 한글 입력 상태에서도 같다.
 
 [[bindings]]
@@ -562,14 +562,14 @@ mac = "ctrl+alt+h"
 win = "ctrl+alt+h"
 linux = "ctrl+alt+h"
 
-# DB(10-ui §4.2 「DB」, 14-m3-plan 「공유 부품의 주인」). 프로젝트 창에만 등록된다. 틀과 차례는 M3-20 이 정했다 — 10-ui 의 DB 표 차례
+# DB(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」, 14-m3-plan 「공유 부품의 주인」). 프로젝트 창에만 등록된다. 틀과 차례는 M3-20 이 정했다 — 10-ui 의 DB 표 차례
 # (실행 · 쿼리 취소 · 쿼리 콘솔 열기 · 그리드 셀 편집 · 행 추가 · 행 삭제 · 변경 제출 · 되돌리기 · 다른 형식으로 복사 · DDL 보기)대로 두고,
 # 행마다 자기 바인딩을 그 자리에 더한다. 포커스 범위는 키맵 컨텍스트로 가른다: SQL 콘솔 `dbConsoleFocus`(M3-15), 테이블 데이터
 # `dbTableDataFocus`(M3-17), 결과 · 테이블 데이터 그리드 `dbGridFocus`(M3-16), 탐색기 트리 `dbExplorerFocus`(M3-13). 매칭은 물리 키
 # 자리라 한글 입력 상태에서도 같다.
 
 # SQL 콘솔(M3-15, src/db/console/console-feature.tsx): 실행(⌘↩ — 선택이 있으면 선택, 없으면 커서의 문장)과 쿼리 취소(⌘F2)는 콘솔에
-# 포커스가 있을 때만: ⌘↩ 은 커밋 툴 윈도우의 커밋 · 테이블 데이터의 변경 제출, ⌘F2 는 10-ui §4.2 의 실행 「중지」 와 범위가 갈린다. 새
+# 포커스가 있을 때만: ⌘↩ 은 커밋 툴 윈도우의 커밋 · 테이블 데이터의 변경 제출, ⌘F2 는 10-ui 「기본 단축키 (IntelliJ 기준)」 의 실행 「중지」 와 범위가 갈린다. 새
 # 콘솔(⌘⇧L, Win/Linux Ctrl+Shift+F10)은 프로젝트 창 어디서나 — 인자 없이 부르면 이 창에서 마지막으로 연결한 연결의 새 콘솔이다.
 
 [[bindings]]
@@ -592,7 +592,7 @@ mac = "cmd+shift+l"
 win = "ctrl+shift+f10"
 linux = "ctrl+shift+f10"
 
-# 테이블 데이터(M3-17, src/db/table-data/table-data-feature.tsx — 10-ui §4.2 「DB」 의 그리드 행): 행 추가(⌘N, Win/Linux Alt+Insert) ·
+# 테이블 데이터(M3-17, src/db/table-data/table-data-feature.tsx — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행): 행 추가(⌘N, Win/Linux Alt+Insert) ·
 # 행 삭제(⌘⌫, Win/Linux Ctrl+Y) · 변경 제출(⌘↩) · 되돌리기(⌘⌥Z). 셀 편집(↩)은 액션이 아니라 그리드의 키다. 테이블 데이터 뿌리와 그 안의
 # 그리드에 포커스가 있을 때만(`dbTableDataFocus`) — ⌘↩ 은 콘솔의 실행 · 커밋 창의 커밋, ⌘N 은 웰컴 창의 새 프로젝트, ⌘⌫ · Ctrl+Y 는
 # 에디터의 줄 삭제와 범위가 갈린다. 행 추가 · 삭제는 WHERE · ORDER BY 칸과 셀 편집 칸 안에서는 쉰다(`!inputFocus` — ⌘⌫ 은 줄 앞까지
@@ -637,7 +637,7 @@ linux = "ctrl+shift+c"
 when = "dbGridFocus"
 
 # DB 탐색기의 DDL 보기(M3-13, src/db/explorer/explorer-feature.tsx): 고른 테이블 · 뷰의 DDL 을 읽기 전용 SQL 문서로. 탐색기 트리에
-# 포커스가 있을 때만(`dbExplorerFocus`) — 에디터의 「선언으로 이동」 ⌘B(10-ui §4.2)와 범위가 갈린다.
+# 포커스가 있을 때만(`dbExplorerFocus`) — 에디터의 「선언으로 이동」 ⌘B(10-ui 「기본 단축키 (IntelliJ 기준)」)와 범위가 갈린다.
 
 [[bindings]]
 action = "db.explorer.ddl"
@@ -646,7 +646,7 @@ win = "ctrl+b"
 linux = "ctrl+b"
 when = "dbExplorerFocus"
 
-# 코드 (LSP · 편집)(10-ui §4.2 「코드 (LSP · 편집)」, 15-m4-plan §2 — 행마다 이 묶음 아래에 더한다). 글자 영역(`editorFocus`)에서만 돈다.
+# 코드 (LSP · 편집)(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드 (LSP · 편집)」, 15-m4-plan 「순서 (의존 관계)」 — 행마다 이 묶음 아래에 더한다). 글자 영역(`editorFocus`)에서만 돈다.
 # 내비게이션(M4-08, src/lsp/navigation-host.tsx): ⌘B 는 DB 탐색기의 DDL 보기(`dbExplorerFocus`)와 범위가 갈린다. ⌘+클릭 · ⌘⌥+클릭은
 # 키맵이 아니라 에디터 확장이다(src/lsp/navigation.ts). 사용처 팝업의 ⌘↩(검색 결과에 고정)는 팝업 목록이 받는다.
 # rename · 코드 액션(M4-12, src/lsp/edit-ui.tsx): `⇧F6` 은 파일 트리 포커스의 이름 바꾸기(`fileTree.rename`, `when = "fileTree"`)와
@@ -688,7 +688,7 @@ action = "lsp.codeActions"
 key = "alt+enter"
 when = "editorFocus"
 
-# 진단(10-ui §4.2 「코드」 · 15-m4-plan M4-06, src/lsp/problems.tsx): 파일 안 다음 · 이전 오류(오류가 없으면 경고 · 정보 · 힌트)로
+# 진단(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」 · 15-m4-plan M4-06, src/lsp/problems.tsx): 파일 안 다음 · 이전 오류(오류가 없으면 경고 · 정보 · 힌트)로
 # 커서를 옮기고 그 진단 팝업을 연다. 글자 영역(`editorFocus`)에서만 — 다른 곳의 F2 와 겹치지 않는다(⌘F2 는 실행 중지 · 쿼리 취소).
 
 [[bindings]]
@@ -709,7 +709,7 @@ win = "ctrl+alt+l"
 linux = "ctrl+alt+l"
 when = "editorFocus"
 
-# 멀티 커서(10-ui §4.2 「멀티 커서」 · §5.3, 15-m4-plan M4-14, src/editor/multi-cursor-actions.ts). 글자 영역(`editorFocus`)에서만 돈다.
+# 멀티 커서(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「멀티 커서」 · 「코드 에디터」, 15-m4-plan M4-14, src/editor/multi-cursor-actions.ts). 글자 영역(`editorFocus`)에서만 돈다.
 # 위 · 아래 줄에 커서 추가는 「수정 키 더블 탭 후 누른 채」(packages/keymap 의 `doubleHold`)다 — macOS `⌥⌥` 를 누른 채 `↑` `↓`,
 # Win/Linux `Ctrl Ctrl` 을 누른 채. 수정 키를 떼면 끝나 다음 `⌥↓` 는 보통 키다. Esc 는 툴 윈도우의 「에디터로 포커스」
 # (`toolWindowFocus`)와 범위가 갈리고, 찾기 막대 안의 Esc 는 막대가 닫는다.
@@ -762,9 +762,9 @@ action = "editor.singleCursor"
 key = "escape"
 when = "editorFocus"
 
-# 코드 (LSP · 편집) — 자동완성 · 시그니처 도움말(10-ui §4.2, 15-m4-plan M4-11, src/lsp/completion-actions.ts). 글자 영역(`editorFocus`)
+# 코드 (LSP · 편집) — 자동완성 · 시그니처 도움말(10-ui 「기본 단축키 (IntelliJ 기준)」, 15-m4-plan M4-11, src/lsp/completion-actions.ts). 글자 영역(`editorFocus`)
 # 에서만 돈다. macOS 의 자동완성은 키가 둘이다: ⌃Space(IntelliJ)와 ⌥Space — 입력 소스가 둘 이상이면 macOS 가 ⌃Space 를 먼저
-# 가져가 앱에 오지 않는다(한글 자판을 쓰는 기본 설정). ⌥Space 는 IntelliJ 의 「빠른 정의」 키와 겹친다(10-ui §4.2 아래 문단).
+# 가져가 앱에 오지 않는다(한글 자판을 쓰는 기본 설정). ⌥Space 는 IntelliJ 의 「빠른 정의」 키와 겹친다(10-ui 「기본 단축키 (IntelliJ 기준)」 아래 문단).
 # 완성 목록 · 시그니처 팝업 안의 ↑ ↓ ↩ ⇥ Esc 는 키맵이 아니라 에디터 확장이다(src/lsp/completion.ts).
 
 [[bindings]]

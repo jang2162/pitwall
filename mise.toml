@@ -88,6 +88,10 @@ run = [
   "node --test scripts/relay-build.test.mjs",
   # relay-live 실행 개수 검사(scripts/relay-live.mjs)의 하한 · 인자 — 도커 없이 돈다.
   "node --test scripts/relay-live.test.mjs",
+  # Rust 판이 이 파일과 rust-toolchain.toml 에서 같은지.
+  "node --test scripts/rust-version.test.mjs",
+  # 워크트리를 지울 때 그 워크트리의 시험 컨테이너만 고르는지(scripts/stop-containers.mjs) — 도커 없이 돈다.
+  "node --test scripts/stop-containers.test.mjs",
 ]
 
 # 실 DB 시험(live_*)을 DB 마다 따로 돌리고 실행 개수를 하한(scripts/db-live.toml)과 견준다 — CI 의 `db-live` 잡과 같은 명령이다.

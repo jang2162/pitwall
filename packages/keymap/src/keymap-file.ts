@@ -1,13 +1,13 @@
-// 키맵 파일(docs/design/10-ui.md §4.4 「정의 형식」, §4.5 `keymap.toml`)을 읽고 병합한다. 병합은 이 파일 한 곳에서만 한다 —
+// 키맵 파일(docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「정의 형식」, 「키맵 커스텀」 `keymap.toml`)을 읽고 병합한다. 병합은 이 파일 한 곳에서만 한다 —
 // 네이티브 메뉴의 accelerator 도 이 결과에서 만든다(`menuAccelerators`).
 //
 // 파일 형식(기본 키맵과 사용자 덮어쓰기가 같다):
-//   schema = 1                 # 없으면 설정 계층이 처음 읽을 때 맨 위에 넣어 파일을 다시 쓴다(03 §5)
+//   schema = 1                 # 없으면 설정 계층이 처음 읽을 때 맨 위에 넣어 파일을 다시 쓴다(03 「데이터 저장」)
 //
 //   [[bindings]]
 //   action = "action.find"
 //   key = "cmd+shift+a"        # 모든 OS. 아래 OS별 키가 있으면 그 OS 에서는 그것이 이긴다
-//   mac = "cmd+shift+a"        # OS별 표기(§4.1). win · linux 도 같다
+//   mac = "cmd+shift+a"        # OS별 표기(10-ui 「키맵 정책 — 기본 키맵 1개 + 사용자 커스텀」). win · linux 도 같다
 //   when = "editorFocus"       # 선택
 //   mode = "add"               # 사용자 파일에서만. 없으면 "replace"
 //
@@ -261,7 +261,7 @@ function unbinds(u: Unbind, b: Binding): boolean {
 }
 
 /**
- * 기본 위에 사용자 덮어쓰기를 얹는다(§4.5).
+ * 기본 위에 사용자 덮어쓰기를 얹는다(10-ui 「키맵 커스텀」).
  * 1. `[[unbind]]` 가 가리키는 기본 바인딩을 지운다.
  * 2. `mode = "replace"`(기본값) 바인딩이 있는 액션은 그 액션의 기본 바인딩을 모두 지운다 — 사용자 파일 안의 같은 액션
  *    바인딩끼리는 지우지 않는다(한 액션에 키를 여럿 줄 수 있다).

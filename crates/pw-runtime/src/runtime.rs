@@ -1,4 +1,4 @@
-//! 앱 전체가 함께 쓰는 런타임 환경: (프로젝트, 디렉터리)별 캐시, 「환경 다시 읽기」, `runtime.changed`(03 §5-1 「캐시 · 무효화」).
+//! 앱 전체가 함께 쓰는 런타임 환경: (프로젝트, 디렉터리)별 캐시, 「환경 다시 읽기」, `runtime.changed`(03 「런타임 환경」 의 「캐시 · 무효화」).
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};

@@ -1,5 +1,5 @@
 //! 네이티브 메뉴. 키맵 액션에 해당하는 항목은 id 가 액션 id 이고, 단축키(accelerator)는 웹뷰의 키맵 엔진이 병합한 결과를
-//! `keymap_sync_menu` 로 받아 바꾼다(docs/design/10-ui.md §4.4 「네이티브 메뉴 동기화」). 병합은 웹뷰
+//! `keymap_sync_menu` 로 받아 바꾼다(docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「네이티브 메뉴 동기화」). 병합은 웹뷰
 //! (`packages/keymap`)에만 있다 — 메뉴는 결과만 받는다. 키맵 파일이 바뀌면 웹뷰가 Host 범위 `config.changed` 로 알고
 //! 다시 보내므로 메뉴도 재시작 없이 바뀐다.
 //!
@@ -22,7 +22,7 @@
 //! 「종료」(⌘Q)는 OS 기본 항목(`PredefinedMenuItem::quit`, macOS `terminate:`)이 아니라 [`QUIT`] 다. OS 기본 항목은 창의 닫기 요청을
 //! 거치지 않고 앱을 끝내 미저장 편집을 묻지 못한다. [`QUIT`] 은 모든 창에 닫기를 요청하고(`Window::close` — 닫기 단추와 같은 길),
 //! 미저장이 있는 프로젝트 창은 웹뷰가 묻는다(`src/keymap/native.ts` 의 `guardClose`). 마지막 창이 없어지면 Tauri 가 앱을 끝낸다.
-//! 한 창에서 [취소] 하면 그 창이 남아 앱도 남는다 — 그 전에 닫힌 창은 닫힌 채다. 업데이트를 설치한 뒤의 다시 시작도 이 길로
+//! 한 창에서 [취소] 하면 그 창이 남아 앱도 남는다 — 그 전에 닫힌 창은 닫힌 채다. 업데이트를 설치하기 위한 다시 시작도 이 길로
 //! 창을 닫는다(`update.rs`). Dock 메뉴 · 로그아웃의 종료(macOS `terminate:`)는 여전히 묻지 않는다 — tao 가
 //! `applicationShouldTerminate:` 를 구현하지 않는다(docs/design/12-m1-plan.md 「M1 에서 하지 않는 것」).
 //!
@@ -35,7 +35,7 @@
 //! ⚠ 메뉴에 넣는 액션은 두 번 실행돼도 결과가 같아야 한다(열기 · 보이기). 가드는 짧은 시간 창만 본다. 토글 액션을 메뉴에
 //! 넣으려면 그 전에 키 경로와 메뉴 경로가 한 번만 오는지 플랫폼마다 실측하거나 더 단단한 중복 실행 가드를 둔다. Win/Linux 의
 //! undo · redo 가 이 규칙의 예외다 — 키와 메뉴가 같은 액션이라 가드가 같은 눌림의 둘째를 버리지만, 한 번만 도는지 실기 확인이 남았다
-//! (docs/design/10-ui.md §4.4 「네이티브 메뉴 동기화」).
+//! (docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「네이티브 메뉴 동기화」).
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -51,6 +51,7 @@ const WELCOME_WINDOW: &str = "welcome-window";
 const COPY_DIAGNOSTICS: &str = "copy-diagnostics";
 /// 「업데이트 확인…」(src/update.rs). 웹뷰 액션이 아니라 여기서 직접 한다 — 창이 없어도 동작한다.
 const CHECK_UPDATES: &str = "check-updates";
+const CHECK_UPDATES_LABEL: &str = "menu-check-updates";
 /// 「종료」. 웹뷰 액션이 아니라 여기서 모든 창에 닫기를 요청한다(머리 주석).
 const QUIT: &str = "app-quit";
 /// 키맵 액션 id 를 그대로 메뉴 id 로 쓰는 항목.
@@ -91,6 +92,13 @@ fn action_label(action: &str) -> Option<&'static str> {
 fn label<R: Runtime>(app: &AppHandle<R>, l: &Localizer, id: &str) -> String {
     let mut args = FluentArgs::new();
     args.set("app", app.package_info().name.clone());
+    // 새 버전을 찾아 두었으면 「업데이트 확인…」 대신 그 버전을 보인다.
+    if id == CHECK_UPDATES_LABEL
+        && let Some(version) = update::available()
+    {
+        args.set("version", version);
+        return l.format("menu-update-available", Some(&args));
+    }
     l.format(id, Some(&args))
 }
 
@@ -142,6 +150,23 @@ pub fn relabel<R: Runtime>(app: &AppHandle<R>, l: &Localizer) -> Result<(), Stri
     } else {
         Err(errors.join("; "))
     }
+}
+
+/// 업데이트 항목의 글자만 다시 만든다(`update.rs` 가 새 버전을 찾거나 없음을 안 뒤).
+pub fn relabel_update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let (Some(labels), Some(i18n)) = (
+        app.try_state::<MenuLabels<R>>(),
+        app.try_state::<std::sync::Arc<I18n>>(),
+    ) else {
+        return Ok(());
+    };
+    let text = label(app, &i18n.localizer(), CHECK_UPDATES_LABEL);
+    labels
+        .entries
+        .iter()
+        .filter(|(_, id)| *id == CHECK_UPDATES_LABEL)
+        .try_for_each(|(entry, _)| entry.set_text(&text))
+        .map_err(|e| e.to_string())
 }
 
 /// 키맵이 단축키를 정하는 메뉴 항목과 그 항목이 든 하위 메뉴. `keymap_sync_menu` 가 이것만 바꾼다 — 메뉴에 없는 액션은
@@ -262,11 +287,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let check_updates = MenuItem::with_id(
         app,
         CHECK_UPDATES,
-        t("menu-check-updates"),
+        t(CHECK_UPDATES_LABEL),
         true,
         None::<&str>,
     )?;
-    item("menu-check-updates", Labeled::Item(check_updates.clone()));
+    item(CHECK_UPDATES_LABEL, Labeled::Item(check_updates.clone()));
     #[cfg(target_os = "macos")]
     let cli_install = MenuItem::with_id(
         app,
@@ -572,7 +597,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     }
 }
 
-/// 모든 창에 닫기를 요청한다(머리 주석). 창이 없으면 바로 끝낸다. 업데이트 뒤 다시 시작(`update.rs`)도 이 길을 지난다.
+/// 모든 창에 닫기를 요청한다(머리 주석). 창이 없으면 바로 끝낸다. 업데이트를 위한 다시 시작(`update.rs`)도 이 길을 지난다.
 pub(crate) fn quit<R: Runtime>(app: &AppHandle<R>) {
     let windows = app.webview_windows();
     if windows.is_empty() {

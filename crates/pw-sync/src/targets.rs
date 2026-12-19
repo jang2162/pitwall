@@ -4,9 +4,9 @@
 //! - `settings.toml` — 전역 설정 · 원격 호스트 · 외부 도구. 키 단위로는 설정 키 표의 `sync` 칸이 「안 함」 인 키(비밀 · 기기 고유 —
 //!   [`crate::filter`])를 뺀다.
 //! - `keymap.toml`.
-//! - `themes/<이름>.toml` — `$CONFIG` 는 TOML 만 둔다(03 §5-0).
+//! - `themes/<이름>.toml` — `$CONFIG` 는 TOML 만 둔다(03 「파일 위치 — XDG 규칙」).
 //! - `projects/<slug>/<id>.toml` · `projects/<slug>/run/<이름>.toml` · `projects/<slug>/db/<이름>.toml` — 개인 전용 프로젝트 설정
-//!   (03 §5). 사람이 끌 수 있다([`TargetOptions::projects`]). `project.toml` 도 키 표로 거른다.
+//!   (03 「데이터 저장」). 사람이 끌 수 있다([`TargetOptions::projects`]). `project.toml` 도 키 표로 거른다.
 //!
 //! **빼는 것**: `settings.local.toml` 과 모든 `*.local.toml`(기기 고유 — D27), 비밀(키체인에 있고 파일에 없다), `$DATA`(신뢰 ·
 //! 레지스트리 · 묶음 `state.db` — 기기의 경로가 키다, 기기 키 · 페어링, 사용자 확장 `$DATA/extensions/`), `$STATE` · `$CACHE`,
@@ -26,7 +26,7 @@ pub const KEYMAP: &str = "keymap.toml";
 pub const THEMES: &str = "themes";
 /// 개인 전용 프로젝트 설정 폴더.
 pub const PROJECTS: &str = "projects";
-/// 개인 전용 프로젝트 안의 한 단계 아래 폴더(03 §5 — `.pitwall/` 과 같은 구조).
+/// 개인 전용 프로젝트 안의 한 단계 아래 폴더(03 「데이터 저장」 — `.pitwall/` 과 같은 구조).
 pub const PROJECT_SUBDIRS: [&str; 2] = ["run", "db"];
 /// 이름 조각 하나의 최대 길이(바이트).
 pub const MAX_SEGMENT: usize = 96;

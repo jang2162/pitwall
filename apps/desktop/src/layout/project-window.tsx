@@ -1,4 +1,4 @@
-// 프로젝트 창(10-ui §2.4 S4)의 틀: 툴 윈도우 바 · 도킹 영역(툴 윈도우 · 에디터 탭) · 상태바 · 알림 토스트. 내용이 있는 툴
+// 프로젝트 창(10-ui 「S4. 프로젝트 창 (메인)」 S4)의 틀: 툴 윈도우 바 · 도킹 영역(툴 윈도우 · 에디터 탭) · 상태바 · 알림 토스트. 내용이 있는 툴
 // 윈도우는 `TOOL_WINDOWS` 에 한 줄로 등록하고, 나머지는 자리만 잡는다. 에디터(src/editor)는 창마다 하나의 작업 공간
 // (`createEditorWorkspace`)을 두고, 창이 받은 열기 요청(src/project-open.ts 의 우편함)을 그것으로 연다.
 
@@ -265,7 +265,7 @@ function ToolWindowPlaceholder({ api }: IDockviewPanelProps) {
 }
 
 /**
- * 툴 윈도우 하나: 포커스 뿌리 안에 머리(`ToolWindowHeader`, 10-ui §2.4 「툴 윈도우 머리」)와 내용. 머리가 뿌리 안이라 `⌘1` 뒤의 안쪽
+ * 툴 윈도우 하나: 포커스 뿌리 안에 머리(`ToolWindowHeader`, 10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」)와 내용. 머리가 뿌리 안이라 `⌘1` 뒤의 안쪽
  * 링이 머리까지 두른다(V1-46). 머리는 dock · 가운데 · 떠 있는 창 어디서나 그린다. 내보내는 것은 포커스 검사 페이지
  * (perf/focus-check/focus-check.tsx 의 `header` 장면)가 실브라우저에서 그 링을 재기 위해서다.
  */
@@ -286,7 +286,7 @@ export function ToolWindow(props: IDockviewPanelProps) {
 }
 
 /**
- * 빈 영역 표시에 단축키와 함께 보이는 액션(10-ui §2.8, V1-42). 키맵에 등록돼 있고 단축키가 있는 것만 보인다 — 창 종류에 따라
+ * 빈 영역 표시에 단축키와 함께 보이는 액션(10-ui 「빈 상태 · 오류 상태」, V1-42). 키맵에 등록돼 있고 단축키가 있는 것만 보인다 — 창 종류에 따라
  * 등록되지 않은 것 · 사용자가 키를 뺀 것은 줄째 빠진다.
  */
 const EMPTY_AREA_ACTIONS = [
@@ -357,7 +357,7 @@ function useOpenToolWindows(api: DockviewApi | undefined): ReadonlySet<string> {
 }
 
 /**
- * 툴 윈도우마다 바 단추가 놓이는 묶음(`toolWindowDock`, 10-ui §2.4 「왼쪽 툴 윈도우 바」). 옮기기 · 프리셋 · 저장본 복원을 따른다
+ * 툴 윈도우마다 바 단추가 놓이는 묶음(`toolWindowDock`, 10-ui 「S4. 프로젝트 창 (메인)」 의 「왼쪽 툴 윈도우 바」). 옮기기 · 프리셋 · 저장본 복원을 따른다
  * (`watchToolWindows`). 값이 같으면 같은 문자열이라 다시 그리지 않는다.
  */
 function useToolWindowDocks(api: DockviewApi | undefined): ReadonlyMap<string, Dock> {
@@ -379,7 +379,7 @@ function useToolWindowDocks(api: DockviewApi | undefined): ReadonlyMap<string, D
 }
 
 /**
- * 툴 윈도우 바의 단추 하나 — 열기/닫기 토글(10-ui §5.1, `toggleFromToolWindowBar`). 보이면 그 dock 을 접고, 아니면 띄운다(숨겼으면
+ * 툴 윈도우 바의 단추 하나 — 열기/닫기 토글(10-ui 「공통」, `toggleFromToolWindowBar`). 보이면 그 dock 을 접고, 아니면 띄운다(숨겼으면
  * 다시 열고, 접힌 dock 은 편다). `aria-pressed` 가 보임을 따른다. 다른 묶음으로 끌어 놓으면 그 dock 으로 옮긴다(`startBarDrag`) —
  * 끌다 놓은 것은 토글하지 않는다.
  */
@@ -455,7 +455,7 @@ function dropClass(drag: BarDrag | undefined, dock: Dock): string {
 }
 
 /**
- * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui §2.4). 묶음 셋 — 왼쪽 바 위(왼쪽 dock) · 왼쪽 바 아래 구분선 뒤 바 끝(하단 dock, IntelliJ New UI 꼴,
+ * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui 「S4. 프로젝트 창 (메인)」). 묶음 셋 — 왼쪽 바 위(왼쪽 dock) · 왼쪽 바 아래 구분선 뒤 바 끝(하단 dock, IntelliJ New UI 꼴,
  * V1-41) · 오른쪽 바(오른쪽 dock). 단추는 그 툴 윈도우가 지금 속한(아니면 마지막으로 속했던) dock 의 묶음에 `PANELS` 차례로
  * 놓인다(`toolWindowDock`). 단추가 없는 묶음은 평소 그리지 않고 단추를 끄는 동안에만 놓을 자리로 나타난다. 바 자체는 단추가 하나도
  * 없어도 늘 그린다(폭 그대로) — 끌기를 시작할 때 바가 생겨 가운데 영역 폭이 흔들리지 않게(사람 판정 2026-12-18, V1-46 리뷰 Q1).
@@ -535,8 +535,8 @@ function linkDown(status: RemoteStatus | undefined): boolean {
 }
 
 /**
- * 상태바의 「원격 연결」(10-ui §2.4 그림의 `🖧 local`, 19-v1-plan V1-40): 활성 체크아웃이 붙은 Host. 이 머신이면 `local`, 다른 머신이면
- * 그 머신 표지(`MachineMark` — 상태바의 머신 표지를 겸한다, 19-v1-plan V1-D6 · 10-ui §2.9). Host id · 버전 · OS 는 툴팁으로 둔다.
+ * 상태바의 「원격 연결」(10-ui 「S4. 프로젝트 창 (메인)」 그림의 `🖧 local`, 19-v1-plan V1-40): 활성 체크아웃이 붙은 Host. 이 머신이면 `local`, 다른 머신이면
+ * 그 머신 표지(`MachineMark` — 상태바의 머신 표지를 겸한다, 19-v1-plan V1-D6 · 10-ui 「체크아웃 고르기 · 머신 표지」). Host id · 버전 · OS 는 툴팁으로 둔다.
  * 붙는 중 · 실패면 그 상태를 글로 보인다 — 다른 머신은 표지 뒤에 단다. 다른 머신은 링크가 멈추거나 끊긴 것도 실패다(까닭은 툴팁).
  */
 function HostStatus() {
@@ -610,7 +610,7 @@ export function ProjectDock({
     const persisted = persistLayout(api, storage);
     const hidden = trackHiddenPanels(api);
     const last = trackLastToolWindow(api);
-    // dock 안으로 떨어뜨리는 dockview 끌기를 거절한다(10-ui §2.4 「툴 윈도우 머리」, V1-46).
+    // dock 안으로 떨어뜨리는 dockview 끌기를 거절한다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46).
     const drops = guardDockDrops(api);
     return () => {
       drops.dispose();

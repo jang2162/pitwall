@@ -35,6 +35,8 @@ menu-fullscreen = 전체 화면 전환
 menu-find-action = 액션 찾기…
 menu-copy-diagnostics = 진단 정보 복사
 menu-check-updates = 업데이트 확인…
+# 새 버전을 찾은 뒤 menu-check-updates 대신 보인다. $version: 새 버전.
+menu-update-available = { $version } 으로 업데이트…
 
 ## 「Shell 명령 설치」 결과 대화상자(apps/desktop/src-tauri/src/shell_command.rs). $target: 명령을 설치한 자리.
 
@@ -61,21 +63,29 @@ update-available = { $app } { $version } 이 나왔다. 지금 버전은 { $curr
 update-install = 설치하고 다시 시작
 update-later = 나중에
 update-none = { $app } { $current } 가 최신 버전이다.
-# $error: 실패한 이유
+# $reason: update-reason-* 문장 중 하나
 update-check-failed = 업데이트를 확인하지 못했다.
 
-    { $error }
-# $error: 실패한 이유
-update-install-failed = 업데이트를 설치하지 못했다.
+    { $reason }
+# $reason: update-reason-* 문장 중 하나
+update-install-failed = { $app } { $version } 을 설치하지 못했다. 지금 버전은 그대로 쓸 수 있다.
 
-    { $error }
+    { $reason }
+update-reason-no-manifest = 이 버전의 업데이트 정보가 없다. 릴리스 페이지에서 앱을 직접 받는다.
+update-reason-signature = 받은 파일의 서명이 맞지 않아 설치하지 않았다.
+update-reason-no-package = 새 버전에 이 기기용 파일이 없다.
+update-reason-read-only = { $app } 가 바꿀 수 없는 자리에서 실행 중이다. 응용 프로그램 폴더로 옮겨 거기서 연 뒤 다시 시도한다.
+update-reason-permission = 앱을 바꿀 권한을 얻지 못했다. 관리자 계정으로 다시 시도한다.
+update-reason-app-moved = 앱을 제자리로 되돌리지 못해 다른 이름으로 남겼다. 릴리스 페이지에서 { $app } 를 다시 받는다.
+update-reason-network = 서버가 응답하지 않는다. 네트워크 연결을 확인하고 다시 시도한다.
+update-reason-other = 자세한 내용은 로그에 있다. 릴리스 페이지에서 앱을 직접 받을 수도 있다.
 # deb · rpm 설치본은 스스로 업데이트하지 않는다.
 update-package-manager = { $app } { $current } 는 시스템 패키지(deb · rpm)로 설치되어 스스로 업데이트하지 않는다.
 
     패키지 관리자로 업데이트하거나 릴리스 페이지에서 새 패키지를 받는다.
-# 업데이트를 설치한 뒤 모든 창을 닫는 중에 한 창이 미저장 확인에서 [취소] 했다.
-update-restart-cancelled = 업데이트를 설치했지만 저장하지 않은 편집이 있는 창이 남아 다시 시작하지 않았다.
+# 업데이트를 받은 뒤 모든 창을 닫는 중에 한 창이 미저장 확인에서 [취소] 했다.
+update-restart-cancelled = 저장하지 않은 편집이 있는 창이 남아 다시 시작하지 않았다.
 
-    다음에 { $app } 를 시작할 때 새 버전이 뜬다.
+    { $app } 를 종료할 때 업데이트를 설치한다.
 update-already-running = 업데이트를 이미 확인하거나 받는 중이다. 잠시 뒤 다시 확인한다.
 update-dev-build = 개발 빌드는 업데이트를 확인하지 않는다.

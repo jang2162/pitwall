@@ -1,4 +1,4 @@
-//! 1번 제공자 「mise」(03 §5-1 「런타임 제공자」 표, F14-2): 디렉터리의 mise 설정이 고정한 도구 버전의 환경.
+//! 1번 제공자 「mise」(03 「런타임 환경」 의 「런타임 제공자」 표, F14-2): 디렉터리의 mise 설정이 고정한 도구 버전의 환경.
 //!
 //! - 감지([`Mise::applies_to`]): 디렉터리와 그 위 폴더(사용자 홈 폴더 바로 아래까지 — 홈의 `~/.config/mise` 는 mise 의 전역
 //!   설정이라 프로젝트의 것이 아니다)에 mise 설정 파일([`CONFIG_FILES`])이 있으면 쓴다. `.tool-versions` 만 있으면 asdf 의
@@ -108,7 +108,7 @@ pub fn config_files(dir: &Path, home: Option<&Path>) -> (Vec<PathBuf>, bool) {
     (found, mise_specific)
 }
 
-/// 바뀌면 mise 의 환경이 달라질 수 있는 파일인가(파일 감시 → 다시 계산, 03 §5-1 「캐시 · 무효화」). mise 설정 파일 · 조각,
+/// 바뀌면 mise 의 환경이 달라질 수 있는 파일인가(파일 감시 → 다시 계산, 03 「런타임 환경」 의 「캐시 · 무효화」). mise 설정 파일 · 조각,
 /// `.tool-versions`, 환경 이름이 붙은 `mise.<env>.toml`, mise 가 읽을 수 있는 언어별 버전 파일(`.nvmrc` 등).
 pub fn is_runtime_file(path: &Path) -> bool {
     const IDIOMATIC: [&str; 10] = [

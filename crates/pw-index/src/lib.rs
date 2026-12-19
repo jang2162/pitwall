@@ -1,4 +1,4 @@
-//! 심볼 인덱스(`docs/design/15-m4-plan.md` M4-15, 07-extensibility.md §4.2 「LSP 서버 정의 없을 때 → tree-sitter 심볼 인덱스로
+//! 심볼 인덱스(`docs/design/15-m4-plan.md` M4-15, 07-extensibility.md 「코드 언어 지원」 의 「LSP 서버 정의 없을 때 → tree-sitter 심볼 인덱스로
 //! 폴백」): 프로젝트의 파일을 tree-sitter 로 파싱해 정의 쿼리(`tags.scm`)로 심볼(이름 · 종류 · 컨테이너 · 범위)을 뽑아 메모리에
 //! 두고, 이름으로 퍼지 매칭한다(`index.symbols.search` — 심볼로 이동 · 클래스로 이동 M4-16)과 파일 하나의 심볼을 준다
 //! (`index.file.symbols` — 아웃라인 대체 M4-10).

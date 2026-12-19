@@ -6,7 +6,7 @@ import { cursorAt, type OutlineState } from "./outline-service";
 import type { StructureStrings } from "./strings";
 import { machineOf } from "../checkout/checkout";
 
-/** 종류 표지(글자 — 색만으로 가르지 않는다, 10-ui §6). 줄의 접근성 이름에는 종류 이름이 든다. */
+/** 종류 표지(글자 — 색만으로 가르지 않는다, 10-ui 「접근성 · 기타」). 줄의 접근성 이름에는 종류 이름이 든다. */
 const BADGES: Readonly<Record<OutlineKind, string>> = {
   module: "{}",
   class: "C",

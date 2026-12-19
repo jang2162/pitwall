@@ -1,4 +1,4 @@
-### Welcome window (S1 · S2 · S3, docs/design/10-ui.md §2.1–2.3). The keys are mapped in apps/desktop/src/welcome/strings.ts.
+### Welcome window (S1 · S2 · S3, docs/design/10-ui.md 「S1. 웰컴 / 프로젝트 런처」 ~ 「S3. 프로젝트 생성 · 자동 감지」). The keys are mapped in apps/desktop/src/welcome/strings.ts.
 
 welcome-nav-label = Welcome
 welcome-nav-projects = Projects

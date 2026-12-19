@@ -1,4 +1,4 @@
-// 실행 구성 편집(17-m6-plan M6-07 ③ — 10-ui.md §2.6 「실행 구성 편집(폼 + TOML 보기)」).
+// 실행 구성 편집(17-m6-plan M6-07 ③ — 10-ui.md 「다이얼로그 · 팝업 목록」 의 「실행 구성 편집(폼 + TOML 보기)」).
 //
 // - 폼은 스키마에서(config-form.ts — `RunConfig` 의 `oneOf` 갈래), 상태는 react-hook-form(10-ui.md 「UI 스택」 의 폼 행).
 // - 「TOML 보기」 는 읽기 전용이고 **저장하면 생길 글 그대로**다(`run.config.preview` — 저장과 같은 `pw_run::config::plan`, 주석 ·

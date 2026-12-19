@@ -406,7 +406,7 @@ function Review({
   Y: Y;
 }) {
   // 끈 동안에는 받기 · 버리기를 보이지 않는다 — 대기 자료(`pending.json`)는 지우지 않아 같은 저장소로 다시 켜면 그대로 보인다(다른
-  // 저장소로 켜면 비운다 — 03 §5-0 · 19 V1-30). 말없이 사라져 잃은 것으로 읽히지 않게 수만 한 줄로 둔다.
+  // 저장소로 켜면 비운다 — 03 「파일 위치 — XDG 규칙」 · 19 V1-30). 말없이 사라져 잃은 것으로 읽히지 않게 수만 한 줄로 둔다.
   if (off) {
     return (
       <div data-sync-review="" data-off="" className="mt-2 flex flex-col gap-1">

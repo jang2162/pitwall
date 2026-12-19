@@ -465,7 +465,7 @@ async fn another_servers_progress_does_not_hold_its_format_answer() {
     assert_eq!(answer["edits"], json!([edit(1, 2, 1, 4, " ")]), "{answer}");
 }
 
-/// 보낸 뒤 열렸다 답 전에 닫힌 진행도 버린다(15-m4-plan §3 「lsp-live 실 서버 시험의 한 번씩 난 실패」 ① — rust-analyzer 는 작업
+/// 보낸 뒤 열렸다 답 전에 닫힌 진행도 버린다(15-m4-plan 「M4 에서 하지 않는 것」 의 「lsp-live 실 서버 시험의 한 번씩 난 실패」 ① — rust-analyzer 는 작업
 /// 공간을 두 번 읽고 두 번째는 100 ms 남짓이라 포맷 요청 하나의 왕복 안에 begin · end 가 다 들어온다). 보낼 때도 답할 때도 열려
 /// 있지 않지만 서버는 그 사이에 옛 글로 포맷했을 수 있다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1,4 +1,4 @@
-# mise.toml 의 rust 버전과 같은 값이어야 한다. 올릴 때 둘을 함께 고친다.
+# mise.toml 의 rust 버전과 같은 값이어야 한다(scripts/rust-version.test.mjs 가 본다). 올릴 때 둘을 함께 고친다.
 [toolchain]
 channel = "1.99.0"
 # rust-src: rust-analyzer 가 표준 라이브러리 소스를 읽는다(15-m4-plan.md M4-01 — 정의로 이동이 std 로 간다, M4-08 의 live 시험). CI ·

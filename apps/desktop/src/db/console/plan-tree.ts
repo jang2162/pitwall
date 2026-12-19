@@ -1,4 +1,4 @@
-// 실행 계획(`db.query.explain`, 14-m3-plan.md M3-15)을 들여쓴 트리(노드 · 비용 · 행 수)로. 그림(노드 그래프)은 이후다(§3).
+// 실행 계획(`db.query.explain`, 14-m3-plan.md M3-15)을 들여쓴 트리(노드 · 비용 · 행 수)로. 그림(노드 그래프)은 이후다(「M3 에서 하지 않는 것」).
 //
 // - PG(`EXPLAIN (FORMAT JSON)`): `[{ "Plan": { "Node Type", "Relation Name", "Startup Cost", "Total Cost", "Plan Rows", "Plans" } }]`.
 // - MySQL · MariaDB(`EXPLAIN FORMAT=JSON`): `query_block` 아래의 묶음(`nested_loop` · `ordering_operation` · `grouping_operation`

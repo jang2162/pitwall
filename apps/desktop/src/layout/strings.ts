@@ -47,7 +47,7 @@ export function projectStrings(t: Translate) {
       /** 오른쪽 바의 알림 단추 이름 — 보지 않은 오류 수를 함께 읽는다(배지만 읽히지 않게). */
       notifications: (count: number) => t("tool-window-bar-notifications", { count }),
     },
-    /** 툴 윈도우 머리(layout/tool-window-header.tsx, 10-ui §2.4 「툴 윈도우 머리」, V1-46). */
+    /** 툴 윈도우 머리(layout/tool-window-header.tsx, 10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46). */
     toolWindowHeader: {
       options: t("tool-window-header-options"),
       hide: t("tool-window-header-hide"),
@@ -303,7 +303,7 @@ export function projectStrings(t: Translate) {
         all: t("language-popup-all"),
       },
     },
-    /** 툴바(10-ui §2.4 「타이틀바/툴바」 행, 19-v1-plan V1-39 — layout/project-toolbar.tsx). 단추 이름은 그 단추가 부르는 액션의 이름이다. */
+    /** 툴바(10-ui 「S4. 프로젝트 창 (메인)」 의 「타이틀바/툴바」 행, 19-v1-plan V1-39 — layout/project-toolbar.tsx). 단추 이름은 그 단추가 부르는 액션의 이름이다. */
     toolbar: {
       label: t("toolbar-label"),
       /** 검색 필드(누르면 Search Everywhere)의 글. */

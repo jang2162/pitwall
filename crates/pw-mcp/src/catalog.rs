@@ -26,7 +26,7 @@ use pw_rpc::{McpTool, MethodInfo, MethodKind, Tier};
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-/// 프로젝트 툴이 받는 키(`docs/design/03-architecture.md` §4 「기능 메서드의 params 에는 projectId」).
+/// 프로젝트 툴이 받는 키(`docs/design/03-architecture.md` 「RPC 설계」 의 「기능 메서드의 params 에는 projectId」).
 pub const PROJECT_ID: &str = "projectId";
 
 /// 툴의 그룹(`docs/design/05-mcp.md` 「툴 노출 설정」 의 그룹 행). 노출 설정 `[mcp.groups]` 의 키도 이것만 받는다.

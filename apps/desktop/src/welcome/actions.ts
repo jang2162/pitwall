@@ -1,4 +1,4 @@
-// 웰컴 창의 액션(10-ui §1 원칙 2 — 우클릭 메뉴 항목도 액션이라 액션 찾기 · 키로 닿는다). 기본 키는
+// 웰컴 창의 액션(10-ui 「원칙」 원칙 2 — 우클릭 메뉴 항목도 액션이라 액션 찾기 · 키로 닿는다). 기본 키는
 // extensions/keymap-default/keymaps/default.toml.
 
 import type { Action, Platform } from "@pitwall/keymap";

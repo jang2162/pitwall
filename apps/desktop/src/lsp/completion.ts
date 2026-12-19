@@ -1,4 +1,4 @@
-// 자동완성(15-m4-plan M4-11, 10-ui §4.2 「코드 (LSP · 편집)」): `@codemirror/autocomplete` 의 목록 · 거르기 · 스니펫 위에 언어 서버
+// 자동완성(15-m4-plan M4-11, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드 (LSP · 편집)」): `@codemirror/autocomplete` 의 목록 · 거르기 · 스니펫 위에 언어 서버
 // 소스를 얹는다. 시그니처 도움말(./signature.ts)도 이 기능이 함께 펼친다.
 //
 // - 여는 때: 서버의 트리거 문자(`lsp.document.capabilities` 의 `completion.options.triggerCharacters` — 동적 등록이 바뀌면 능력 칸이
@@ -318,7 +318,7 @@ function lspSource(doc: LspDocument) {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const view = context.view;
     if (!view || view.compositionStarted) return null;
-    // 칸이 비었으면 묻는 중인 칸의 답을 기다려 다시 본다 — 서버가 막 준비된 때 친 트리거 글자를 놓치지 않는다(15-m4-plan §3
+    // 칸이 비었으면 묻는 중인 칸의 답을 기다려 다시 본다 — 서버가 막 준비된 때 친 트리거 글자를 놓치지 않는다(15-m4-plan 「M4 에서 하지 않는 것」
     // 「준비 직후 트리거 글자」). 묻는 중이 아니면 곧바로 풀려 「서버 없음」 그대로다.
     if (!completionOptions(doc)) await doc.capabilitiesSettled();
     const options = completionOptions(doc);

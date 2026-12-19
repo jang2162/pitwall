@@ -1,4 +1,4 @@
-// 날짜 · 숫자를 고른 UI 언어로 포맷하는가(07-extensibility.md §4.1): 화면 코드에서 로캘 없이(`toLocaleString()`,
+// 날짜 · 숫자를 고른 UI 언어로 포맷하는가(07-extensibility.md 「UI 언어 (i18n)」): 화면 코드에서 로캘 없이(`toLocaleString()`,
 // `toLocaleTimeString(undefined, …)`, `new Intl.DateTimeFormat(undefined, …)`) 포맷하면 시스템 로캘을 따라 영어 UI 에 「오전 07:20」 이
 // 섞인다(M5-13b). 로캘은 `useI18n().locales[0]` 을 넘긴다.
 //

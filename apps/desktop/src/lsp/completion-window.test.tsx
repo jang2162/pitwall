@@ -899,7 +899,7 @@ it("runs the accepted item's command on the Host, and a parameter-hint command o
 });
 
 it("asks on a trigger typed while the capabilities are being asked again right after the server became ready (repeated)", async () => {
-  // 15-m4-plan §3 「준비 직후 트리거 글자」: 서버가 준비되면 Host 가 `lsp.status` 를 내고, 상태바와 능력 칸이 그 이벤트에서 따로
+  // 15-m4-plan 「M4 에서 하지 않는 것」 의 「준비 직후 트리거 글자」: 서버가 준비되면 Host 가 `lsp.status` 를 내고, 상태바와 능력 칸이 그 이벤트에서 따로
   // 묻는다. 상태바가 먼저 「준비」 를 그리고 능력 칸의 답이 아직 오가는 동안 친 `.` 도 묻는다 — 회마다 서버가 내려갔다(칸이 빔)
   // 다시 준비되고, 짝수 회는 칸의 답이 오가는 동안, 홀수 회는 답이 든 뒤에 친다.
   const asked = serveCompletion(() => ({ items: [item("area")] }));

@@ -112,7 +112,7 @@ pub enum KeymapKind {
     Bindings,
 }
 
-/// `[contributes.keymaps.<id>]`(`docs/design/10-ui.md` §4.6). 파일 내용은 키맵 엔진이 읽는다.
+/// `[contributes.keymaps.<id>]`(`docs/design/10-ui.md` 「키맵 확장」). 파일 내용은 키맵 엔진이 읽는다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeymapDecl {
     pub id: String,
@@ -121,7 +121,7 @@ pub struct KeymapDecl {
     pub file: PathRef,
 }
 
-/// `[contributes.languages.<id>]`(07 §2 · §4.3). 확장자는 언어 판별(`pw-lang`)이, 문법 · 쿼리는 구문 분석 서비스(`pw-syntax`)가
+/// `[contributes.languages.<id>]`(07 「확장 매니페스트」 · 「언어 판별 — GitHub Linguist 데이터」). 확장자는 언어 판별(`pw-lang`)이, 문법 · 쿼리는 구문 분석 서비스(`pw-syntax`)가
 /// 처음 쓸 때 읽는다(레지스트리는 있는지만 본다).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LanguageDecl {
@@ -138,7 +138,7 @@ pub struct LanguageDecl {
     pub line_comment: Option<String>,
 }
 
-/// `[contributes.runners.<id>]` — 언어의 파일을 「보내는」 실행기(19-v1-plan V1-26 · §5 Q3 ①, 07 §2). 실행 코드는 확장에 없고
+/// `[contributes.runners.<id>]` — 언어의 파일을 「보내는」 실행기(19-v1-plan V1-26 · 「판정 필요」 Q3 ①, 07 「확장 매니페스트」). 실행 코드는 확장에 없고
 /// 앱에 링크된 코어 실행기(`builtin` — 지금은 `http` 하나, `crates/pw-http`)를 이름으로 고른다. 그래서 내장 확장의 것만 등록한다
 /// (레지스트리 — 외부 확장의 실행기는 M8 의 L2 WASM 으로). 실행기가 걸린 언어의 문서에만 에디터가 ▶ 을 그리고, Host 는 그 언어에
 /// 이 기여가 없으면 보내기를 거절한다.
@@ -190,7 +190,7 @@ pub struct TranslationDecl {
     pub dir: PathRef,
 }
 
-/// `[contributes.language_servers.<id>]` — 언어 서버 정의(`docs/design/07-extensibility.md` §2, `docs/design/15-m4-plan.md`
+/// `[contributes.language_servers.<id>]` — 언어 서버 정의(`docs/design/07-extensibility.md` 「확장 매니페스트」, `docs/design/15-m4-plan.md`
 /// M4-02). 어디서 실행 파일을 찾는지는 해석이 정한다(`crates/pw-lsp-servers`). 내장 확장의 것만 등록한다(레지스트리).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LanguageServerDecl {
@@ -198,7 +198,7 @@ pub struct LanguageServerDecl {
     pub pos: Option<Pos>,
     /// 이 서버가 맡는 언어 id(`[contributes.languages.<id>]` — 이 확장이나 다른 확장의 것). 하나 이상이다.
     pub languages: Vec<NameRef>,
-    /// Mason registry 패키지 이름(07 §4.4). 설치본(`$DATA/tools`)을 찾고 설치를 제안할 때 쓴다.
+    /// Mason registry 패키지 이름(07 「LSP · DAP · 포매터 설치 — Mason registry」). 설치본(`$DATA/tools`)을 찾고 설치를 제안할 때 쓴다.
     pub mason: Option<String>,
     /// 실행 파일 이름 하나. 경로 구분자 · 공백이 없다 — 셸을 거치지 않고, 인자는 `args` 로 따로 준다.
     pub command: String,

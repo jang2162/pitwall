@@ -106,7 +106,7 @@ pub struct RuntimeReloadParams {
 }
 
 rpc_method! {
-    /// 그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 §5-1). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).
+    /// 그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 「런타임 환경」). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).
     /// 없는 프로젝트 · 상대 경로 · 프로젝트(와 그 연결 워크트리) 밖의 `dir` 은 invalid params 오류.
     pub RuntimeGet: "runtime.get" {
         params: RuntimeGetParams,

@@ -6,7 +6,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 
-import { TARGETS, buildCommand, checkFile, hostTarget, parseArgs } from "./relay-build.mjs";
+import {
+  TARGETS,
+  buildCommand,
+  checkFile,
+  checkMinimumMacos,
+  hostTarget,
+  minimumMacos,
+  parseArgs,
+} from "./relay-build.mjs";
 
 const STATIC_X86 =
   "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, BuildID[sha1]=ab, stripped";
@@ -89,6 +97,16 @@ test("linux builds pack relative relocations, macOS builds do not get the linux 
   for (const target of ["aarch64-apple-darwin", "x86_64-apple-darwin"]) {
     const { args, env } = buildCommand(target);
     assert.ok(!args.includes("--"), target);
-    assert.deepEqual(env, {});
+    // C 의존성도 데스크톱과 같은 최소 macOS 로 컴파일한다.
+    assert.deepEqual(env, { MACOSX_DEPLOYMENT_TARGET: minimumMacos() });
   }
+});
+
+test("the minimum macOS written in the binary must be the supported one", () => {
+  assert.match(minimumMacos(), /^\d+\.\d+$/);
+  const vtool = (minos) =>
+    `pitwall-relay:\nLoad command 9\n      cmd LC_BUILD_VERSION\n platform MACOS\n    minos ${minos}\n      sdk 27.2\n`;
+  assert.equal(checkMinimumMacos(vtool("14.0"), "14.0"), null);
+  assert.match(checkMinimumMacos(vtool("11.0"), "14.0"), /is 11\.0, not 14\.0/);
+  assert.match(checkMinimumMacos("pitwall-relay:\n", "14.0"), /not written/);
 });

@@ -1,4 +1,4 @@
-//! 도구 설치기(15-m4-plan.md M4-04 · 결정 M4-D17 · D18, 07-extensibility.md §4.4).
+//! 도구 설치기(15-m4-plan.md M4-04 · 결정 M4-D17 · D18, 07-extensibility.md 「LSP · DAP · 포매터 설치 — Mason registry」).
 //!
 //! - [`grant`]: 설치 허가 [`ToolGrant`](설정 창 · 그 프로젝트 창만).
 //! - [`consent`]: 라이선스 · 출처 확인 기록과 라이선스 덮어쓰기 표.
@@ -46,7 +46,7 @@ use crate::target::ToolTarget;
 use extract::Unpacker;
 use layout::{FetchedFile, INSTALLING_MARK, UsedRuntime, dir_size};
 
-/// 설치기의 애플리케이션 오류 코드(`data` 는 객체 — 15-m4-plan.md §2 「오류 코드」: `pw-tools` 4001~).
+/// 설치기의 애플리케이션 오류 코드(`data` 는 객체 — 15-m4-plan.md 「순서 (의존 관계)」 의 「오류 코드」: `pw-tools` 4001~).
 pub mod code {
     /// 라이선스 · 출처 확인이 필요하다(`data` 는 [`super::methods::ToolConfirmRequired`]). 창은 그 값을 보이고 확인을 받은 뒤
     /// `confirmed: { version, licenses, sourceDomains }` 로 다시 부른다.

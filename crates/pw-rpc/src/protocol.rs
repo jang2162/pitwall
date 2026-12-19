@@ -111,7 +111,7 @@ pub enum StreamOutcome {
     Cancelled,
 }
 
-/// `docs/design/03-architecture.md` §4 의 `events.subscribe({ projectId, topics })`.
+/// `docs/design/03-architecture.md` 「RPC 설계」 의 `events.subscribe({ projectId, topics })`.
 /// 토픽은 정확히 일치해야 한다(와일드카드 없음).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]

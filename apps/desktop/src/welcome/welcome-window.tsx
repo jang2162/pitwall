@@ -1,4 +1,4 @@
-// S1 웰컴 / 프로젝트 런처(10-ui §2.1). 프로젝트 목록 · 검색 · 새 프로젝트 · 폴더 열기 · 폴더 드롭, 그리고 파일로 실행했을 때의
+// S1 웰컴 / 프로젝트 런처(10-ui 「S1. 웰컴 / 프로젝트 런처」). 프로젝트 목록 · 검색 · 새 프로젝트 · 폴더 열기 · 폴더 드롭, 그리고 파일로 실행했을 때의
 // 프로젝트 찾기(S2) → 생성 시트(S3) 흐름을 이 창이 이끈다. 네이티브와 주고받는 것은 native.ts 한 곳이다.
 //
 // 키보드: 목록은 cmdk 라 ↑↓ · Enter(열기)를 cmdk 가 받는다 — 한글 조합을 확정하는 Enter 는 열지 않는다. 나머지(새 프로젝트 ·
@@ -126,7 +126,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     [queryClient, key],
   );
   // 쓰기가 STORAGE_UNAVAILABLE 로 거절되면 저장소 상태가 바뀐 것이다 — 배너 · 쓰기 비활성을 창 포커스를 기다리지 않고 맞춘다
-  // (docs/design/03-architecture.md §5-0).
+  // (docs/design/03-architecture.md 「파일 위치 — XDG 규칙」).
   const writeFailed = useCallback(
     (what: string) => (e: unknown) => {
       fail(what)(e);

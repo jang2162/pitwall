@@ -1,4 +1,4 @@
-// 창에 포맷(15-m4-plan M4-13)을 붙인다: 키맵 액션 `lsp.format`(`⌘⌥L` · Win/Linux `Ctrl+Alt+L`, 에디터 포커스 — 10-ui §4.2 「코드」)이
+// 창에 포맷(15-m4-plan M4-13)을 붙인다: 키맵 액션 `lsp.format`(`⌘⌥L` · Win/Linux `Ctrl+Alt+L`, 에디터 포커스 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」)이
 // 활성 탭의 뷰를 포맷한다(format.ts). 문서 모델(`workspace.documents`)의 텍스트에만 넣고 디스크에 쓰지 않는다.
 
 import type { Action } from "@pitwall/keymap";

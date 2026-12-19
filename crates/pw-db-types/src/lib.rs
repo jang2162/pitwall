@@ -1,4 +1,4 @@
-//! DB 계층의 공용 타입(`docs/design/02-tech-stack.md` §2.7, 14-m3-plan.md 결정 M3-D3 · M3-D8).
+//! DB 계층의 공용 타입(`docs/design/02-tech-stack.md` 「DB 계층: DBX 구조 참고」, 14-m3-plan.md 결정 M3-D3 · M3-D8).
 //!
 //! 드라이버 trait(`crates/pw-db-driver`)의 입출력은 모두 이 크레이트의 serde 타입이다 — 드라이버 크레이트의 타입이 trait 밖으로
 //! 새지 않아, 프로세스 밖 구현(JDBC 브리지 F6-3b · 외부 확장 M8)이 같은 trait 를 직렬화로 프록시할 수 있다.

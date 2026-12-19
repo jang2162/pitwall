@@ -16,6 +16,7 @@
 | `apps/` | 실행 앱(데스크톱·relay 데몬). Rust 크레이트는 `Cargo.toml` 의 `members` 에 경로로 하나씩 적는다(데스크톱은 `apps/desktop/src-tauri`) |
 | `extensions/` | 내장 확장 |
 | `docs/design/` | 설계 문서(정본) |
+| `docs/manual/` | 사용자 문서. 영어(`en/`)가 원본이고 `ko/` 가 번역본이다. 앱의 화면 글자 · 설정 키 · 명령을 바꾸면 `README.md` · `README.ko.md` 와 함께 고친다 |
 
 `pnpm-workspace.yaml` 이 `packages/*`·`apps/*`·`extensions/*` 를 묶는다. 디렉터리를 만들거나 옮길 때는 `docs/design/02-tech-stack.md` 「레포 구조」 절과 맞춘다.
 

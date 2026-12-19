@@ -43503,7 +43503,7 @@
             "type": "object"
           },
           "Tier": {
-            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` §3 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
+            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
             "enum": [
               "read",
               "write",
@@ -45051,7 +45051,7 @@
             ]
           },
           "Tier": {
-            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` §3 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
+            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
             "enum": [
               "read",
               "write",
@@ -45421,7 +45421,7 @@
             ]
           },
           "Tier": {
-            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` §3 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
+            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
             "enum": [
               "read",
               "write",
@@ -45673,7 +45673,7 @@
             "type": "object"
           },
           "Tier": {
-            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` §3 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
+            "description": "권한 등급. 값과 순서는 `docs/design/05-mcp.md` 「권한 모델」 표를 따른다.\n\n디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.\n호출 가능 여부는 [`RoleSet`] 이 정한다.\n\n메서드가 도달할 수 있는 **가장 높은** 등급으로 선언한다. `roles` 를 생략하면 등급에서 role 이 정해지므로\n(`read` 는 readonly 까지 연다), 낮게 선언하면 그 위의 조작이 조용히 열린다.\n입력에 따라 등급이 오르는 메서드는 조회용과 쓰기용으로 나눈다 — `db_query`(read) · `db_execute`(dangerous),\n결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.",
             "enum": [
               "read",
               "write",
@@ -46628,7 +46628,7 @@
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The project a feature method works on (`docs/design/03-architecture.md` §4). The MCP server fills this key in when\nthe session has a project.",
+        "description": "The project a feature method works on. The MCP server fills this key in when\nthe session has a project.",
         "properties": {
           "projectId": {
             "description": "Project id (`id` from `project_list`).",
@@ -47051,7 +47051,7 @@
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The project a feature method works on (`docs/design/03-architecture.md` §4). The MCP server fills this key in when\nthe session has a project.",
+        "description": "The project a feature method works on. The MCP server fills this key in when\nthe session has a project.",
         "properties": {
           "projectId": {
             "description": "Project id (`id` from `project_list`).",
@@ -47774,7 +47774,7 @@
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The project a feature method works on (`docs/design/03-architecture.md` §4). The MCP server fills this key in when\nthe session has a project.",
+        "description": "The project a feature method works on. The MCP server fills this key in when\nthe session has a project.",
         "properties": {
           "projectId": {
             "description": "Project id (`id` from `project_list`).",
@@ -58218,7 +58218,7 @@
       "tier": "exec"
     },
     "runtime.get": {
-      "description": "그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 §5-1). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).\n없는 프로젝트 · 상대 경로 · 프로젝트(와 그 연결 워크트리) 밖의 `dir` 은 invalid params 오류.",
+      "description": "그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 「런타임 환경」). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).\n없는 프로젝트 · 상대 경로 · 프로젝트(와 그 연결 워크트리) 밖의 `dir` 은 invalid params 오류.",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -62890,7 +62890,7 @@
                 "type": "object"
               },
               {
-                "description": "설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md §3, 17-m6-plan.md 「3」).",
+                "description": "설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md 「M4 에서 하지 않는 것」, 17-m6-plan.md 「3」).",
                 "properties": {
                   "purlType": {
                     "type": "string"
@@ -63209,7 +63209,7 @@
                 "type": "object"
               },
               {
-                "description": "설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md §3, 17-m6-plan.md 「3」).",
+                "description": "설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md 「M4 에서 하지 않는 것」, 17-m6-plan.md 「3」).",
                 "properties": {
                   "purlType": {
                     "type": "string"

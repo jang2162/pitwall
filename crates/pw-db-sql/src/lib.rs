@@ -1,4 +1,4 @@
-//! SQL 언어 서비스(`docs/design/02-tech-stack.md` §2.7). 모듈마다 주인 행이 다르다 — 겹치지 않게 나눠 채운다(14-m3-plan.md
+//! SQL 언어 서비스(`docs/design/02-tech-stack.md` 「DB 계층: DBX 구조 참고」). 모듈마다 주인 행이 다르다 — 겹치지 않게 나눠 채운다(14-m3-plan.md
 //! 「공유 부품의 주인」).
 //!
 //! - [`risk`]: 문장 하나의 위험도 분류 `classify_statement`(M3-03, DBX 차용 — 결정 M3-D5). 분류기는 이것 하나다.

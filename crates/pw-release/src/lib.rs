@@ -1,5 +1,5 @@
 //! 릴리스 워크플로(`.github/workflows/release.yml`)가 부르는 판정. 무엇을 하는지는 CONTRIBUTING.md 「릴리스」 절, 결정은
-//! `docs/design/02-tech-stack.md` §3-1.
+//! `docs/design/02-tech-stack.md` 「배포 · 업데이트」.
 //!
 //! - [`plan`]: 이 실행이 무엇을 만드는가 — 버전 · 태그 · 채널 · 공개 여부 · MSI 버전 · Linux 번들 · 바이너리 업로드.
 //!   **버전의 원천은 소스다**(워크스페이스 `Cargo.toml` 의 `version`, 데스크톱 크레이트가 그것을 쓴다). 공개는 tag push
@@ -189,7 +189,7 @@ impl Plan {
 ///
 /// - macOS 는 유니버설 하나를 두 아키텍처 키에 건다.
 /// - Linux 는 `-appimage` 를 붙인다. updater 는 `{os}-{arch}-{설치 형식}` 을 먼저, 없으면 `{os}-{arch}` 를 찾는다 — 맨 키를
-///   쓰면 deb · rpm 으로 설치한 앱이 AppImage 를 받아 설치하려 든다. deb · rpm 은 자동 업데이트하지 않는다(02 §3-1).
+///   쓰면 deb · rpm 으로 설치한 앱이 AppImage 를 받아 설치하려 든다. deb · rpm 은 자동 업데이트하지 않는다(02 「배포 · 업데이트」).
 /// - Windows 는 MSI 만 낸다.
 const PLATFORMS: &[(&[&str], &str)] = &[
     (&["darwin-aarch64", "darwin-x86_64"], ".app.tar.gz"),

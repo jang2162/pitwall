@@ -81,7 +81,7 @@ function listFont(): string {
   return `12px ${family || "system-ui, sans-serif"}`;
 }
 
-/** 커밋 시각(유닉스 초)을 고른 UI 언어로 쓰는 함수(07-extensibility.md §4.1 — 시스템 로캘이 아니다). */
+/** 커밋 시각(유닉스 초)을 고른 UI 언어로 쓰는 함수(07-extensibility.md 「UI 언어 (i18n)」 — 시스템 로캘이 아니다). */
 function useFormatDate(): (seconds: number) => string {
   const locale = useI18n().locales[0];
   return useMemo(() => {

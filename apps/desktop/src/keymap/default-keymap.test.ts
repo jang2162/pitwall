@@ -42,7 +42,7 @@ describe("registryKeymapProblem", () => {
 // 먼저 알린다.
 // 창이 가르는 겹침: 같은 키 · 같은 `when` 이지만 두 액션이 한 창에 함께 등록되지 않는다 — 엔진은 그 창에 등록된 액션의 바인딩만
 // 고른다(packages/keymap/src/registry.ts 머리 주석). 웰컴 창에만 등록되는 액션과 프로젝트 창에만 등록되는 액션의 짝만 둔다(10-ui
-// §4.2 「웰컴 창」). 아래 두 검사(같은 `when` · 한 범위)는 이 짝을 하나로 센다 — 표에 없는 같은 `when` 겹침은 여전히 실패한다.
+// 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「웰컴 창」). 아래 두 검사(같은 `when` · 한 범위)는 이 짝을 하나로 센다 — 표에 없는 같은 `when` 겹침은 여전히 실패한다.
 const WINDOW_SEPARATED: Record<Platform, readonly (readonly [string, string, string])[]> = {
   // 웰컴 창의 「폴더 열기」 와 프로젝트 창의 「클래스로 이동」(M4-16).
   mac: [["⌘O", "project.openFolder", "search.gotoClass"]],
@@ -104,8 +104,8 @@ describe("default keymap overlaps", () => {
       mac: [
         // 웰컴 창에만 등록되는 「새 프로젝트」 와 테이블 데이터의 행 추가(M3-17 — 테이블 데이터에 포커스, 입력 칸 밖).
         ["⌘N", ["project.new []", "db.tableData.addRow [dbTableDataFocus && !inputFocus]"]],
-        // 웰컴 창에만 등록되는 「목록에서 제거」 와 프로젝트 창 에디터의 줄 삭제(10-ui §4.2 「웰컴 창」).
-        // …와 테이블 데이터의 행 삭제(M3-17 — 10-ui §4.2 「DB」 의 그리드 행, 입력 칸 밖).
+        // 웰컴 창에만 등록되는 「목록에서 제거」 와 프로젝트 창 에디터의 줄 삭제(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「웰컴 창」).
+        // …와 테이블 데이터의 행 삭제(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행, 입력 칸 밖).
         [
           "⌘⌫",
           [
@@ -126,13 +126,13 @@ describe("default keymap overlaps", () => {
           ],
         ],
         // 툴 윈도우의 「에디터로 포커스」 와 에디터의 커서 하나로(M4-14 — 글자 영역에 포커스).
-        // 실행 중지(M6-07)와 SQL 콘솔의 쿼리 취소(M3-15) — 10-ui §4.2: 콘솔 안의 그 키는 쿼리 취소다.
+        // 실행 중지(M6-07)와 SQL 콘솔의 쿼리 취소(M3-15) — 10-ui 「기본 단축키 (IntelliJ 기준)」: 콘솔 안의 그 키는 쿼리 취소다.
         ["⌘F2", ["run.stop [!dbConsoleFocus]", "db.console.cancel [dbConsoleFocus]"]],
         [
           "⎋",
           ["editor.focus [toolWindowFocus && !inputFocus]", "editor.singleCursor [editorFocus]"],
         ],
-        // 툴 윈도우 크기 조절(툴 윈도우에 포커스)과 에디터의 다음 · 이전 변경 위치(M2-17) — 10-ui §4.2 「툴 윈도우 · 창」 · 「Git (VCS)」.
+        // 툴 윈도우 크기 조절(툴 윈도우에 포커스)과 에디터의 다음 · 이전 변경 위치(M2-17) — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「툴 윈도우 · 창」 · 「Git (VCS)」.
         // Win/Linux 의 크기 조절은 `Ctrl+Shift+화살표` 라 겹치지 않는다.
         [
           "⌃⌥⇧↑",
@@ -152,19 +152,19 @@ describe("default keymap overlaps", () => {
         ["⌘W", ["window.close []", "terminal.closeTab [terminalFocus]"]],
         // 텍스트 에디터의 줄로 이동과 hex 뷰어의 오프셋으로 이동 — hex 뷰어는 `editorFocus` 를 가린다(src/keymap/context.ts).
         ["⌘L", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
-        // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12 — 10-ui §4.2 「코드」 · §5.4, 포커스로 갈린다).
+        // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」 · 「파일 트리」, 포커스로 갈린다).
         ["⇧F6", ["fileTree.rename [fileTree]", "lsp.rename [editorFocus]"]],
         // 업데이트(풀, M2-20)와 터미널의 새 탭 — IntelliJ 처럼 터미널에 포커스가 있으면 새 탭이다.
         ["⌘T", ["terminal.newTab [terminalFocus]", "git.pull.open []"]],
-        // 변경 롤백(M2) 과 테이블 데이터의 변경 되돌리기(M3-17 — 10-ui §4.2 「DB」, 테이블 데이터에 포커스가 있을 때만).
+        // 변경 롤백(M2) 과 테이블 데이터의 변경 되돌리기(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」, 테이블 데이터에 포커스가 있을 때만).
         ["⌥⌘Z", ["git.rollback []", "db.tableData.revert [dbTableDataFocus]"]],
-        // 에디터의 선언으로 이동(M4-08)과 DB 탐색기의 DDL 보기(M3-13) — 10-ui §4.2 「코드」 · 「DB」.
+        // 에디터의 선언으로 이동(M4-08)과 DB 탐색기의 DDL 보기(M3-13) — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」 · 「DB」.
         // diff 뷰의 다음 차이(M2-15 — diff 뷰에 포커스)와 디버그의 들어가기(M6-18 — 세션이 도는 동안). diff 뷰 안에서는 포커스 층이 이긴다.
         ["F7", ["diff.nextChange [diffFocus]", "debug.stepInto [debugging]"]],
         ["⌘B", ["db.explorer.ddl [dbExplorerFocus]", "lsp.gotoDeclaration [editorFocus]"]],
       ],
       win: [
-        // 웰컴 창에만 등록되는 「목록에서 제거」 와 프로젝트 창 파일 트리의 삭제(10-ui §4.2 「웰컴 창」 · §5.4).
+        // 웰컴 창에만 등록되는 「목록에서 제거」 와 프로젝트 창 파일 트리의 삭제(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「웰컴 창」 · 「파일 트리」).
         ["Delete", ["project.removeFromList []", "fileTree.delete [fileTree]"]],
         [
           "Ctrl+Enter",
@@ -175,14 +175,14 @@ describe("default keymap overlaps", () => {
             "db.tableData.submit [dbTableDataFocus]",
           ],
         ],
-        // 실행 중지(M6-07)와 SQL 콘솔의 쿼리 취소(M3-15) — 10-ui §4.2: 콘솔 안의 그 키는 쿼리 취소다.
+        // 실행 중지(M6-07)와 SQL 콘솔의 쿼리 취소(M3-15) — 10-ui 「기본 단축키 (IntelliJ 기준)」: 콘솔 안의 그 키는 쿼리 취소다.
         ["Ctrl+F2", ["run.stop [!dbConsoleFocus]", "db.console.cancel [dbConsoleFocus]"]],
         [
           "Esc",
           ["editor.focus [toolWindowFocus && !inputFocus]", "editor.singleCursor [editorFocus]"],
         ],
         ["Ctrl+G", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
-        // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui §4.2 「DB」 의 그리드 행).
+        // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행).
         [
           "Ctrl+Y",
           [
@@ -202,7 +202,7 @@ describe("default keymap overlaps", () => {
         ["Ctrl+B", ["db.explorer.ddl [dbExplorerFocus]", "lsp.gotoDeclaration [editorFocus]"]],
       ],
       linux: [
-        // 웰컴 창에만 등록되는 「목록에서 제거」 와 프로젝트 창 파일 트리의 삭제(10-ui §4.2 「웰컴 창」 · §5.4).
+        // 웰컴 창에만 등록되는 「목록에서 제거」 와 프로젝트 창 파일 트리의 삭제(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「웰컴 창」 · 「파일 트리」).
         ["Delete", ["project.removeFromList []", "fileTree.delete [fileTree]"]],
         [
           "Ctrl+Enter",
@@ -213,14 +213,14 @@ describe("default keymap overlaps", () => {
             "db.tableData.submit [dbTableDataFocus]",
           ],
         ],
-        // 실행 중지(M6-07)와 SQL 콘솔의 쿼리 취소(M3-15) — 10-ui §4.2: 콘솔 안의 그 키는 쿼리 취소다.
+        // 실행 중지(M6-07)와 SQL 콘솔의 쿼리 취소(M3-15) — 10-ui 「기본 단축키 (IntelliJ 기준)」: 콘솔 안의 그 키는 쿼리 취소다.
         ["Ctrl+F2", ["run.stop [!dbConsoleFocus]", "db.console.cancel [dbConsoleFocus]"]],
         [
           "Esc",
           ["editor.focus [toolWindowFocus && !inputFocus]", "editor.singleCursor [editorFocus]"],
         ],
         ["Ctrl+G", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
-        // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui §4.2 「DB」 의 그리드 행).
+        // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행).
         [
           "Ctrl+Y",
           [
@@ -352,7 +352,7 @@ describe("default keymap text editing keys in tool window inputs", () => {
   );
 });
 
-// 「DB」 묶음의 틀(M3-20, 14-m3-plan 「공유 부품의 주인」): DB 바인딩은 파일의 한 자리에 모여 있고, 10-ui §4.2 의 DB 표 차례를 따른다.
+// 「DB」 묶음의 틀(M3-20, 14-m3-plan 「공유 부품의 주인」): DB 바인딩은 파일의 한 자리에 모여 있고, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 DB 표 차례를 따른다.
 // 행마다 그 자리에 더한다 — 아래 차례 표에 없는 `db.*` 액션은 표의 그 자리에 끼면 된다.
 describe("default keymap DB group", () => {
   const DB_TABLE_ORDER = [

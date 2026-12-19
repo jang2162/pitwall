@@ -1,4 +1,4 @@
-// 디자인 토큰(docs/design/07-extensibility.md §3 「테마」)과 그 값을 CSS 변수로 주입하는 규칙.
+// 디자인 토큰(docs/design/07-extensibility.md 「테마」)과 그 값을 CSS 변수로 주입하는 규칙.
 //
 // 토큰 이름(`ui.background`)은 테마 파일의 키이고, 화면은 CSS 변수(`--pw-ui-background`)로만 읽는다. 기본 테마는 내장
 // 확장의 파일(extensions/theme-default/themes/default.json)이다.
@@ -187,7 +187,7 @@ export const TOKENS = [
   "ui.accent",
   "ui.accentForeground",
   // 강조색 계열(accent · accentText · primary* · activeBackground)은 로고의 빨강에서 만든다. 오류(danger) · 경고(warning)는 색조가 다르고,
-  // 글자의 뜻마다 토큰을 가른다 — 10-ui §6 「색」, 거리와 대비는 tokens.test.ts.
+  // 글자의 뜻마다 토큰을 가른다 — 10-ui 「접근성 · 기타」 의 「색」, 거리와 대비는 tokens.test.ts.
   //
   // 글자로 쓰는 accent(링크 · 켠 토글 · 강조 글 — `text-ui-accent-text`). ui.accent 는 포커스 링 · 강조 막대 · 테두리라 그래픽 대비(3:1)만
   // 지킨다 — 글자는 패널 · 창 배경 · 툴바 · 마우스 올린 · 고른 행 · 에디터 · 팝업 위에서 본문 대비(4.5:1)를 지킨다(V1-45).
