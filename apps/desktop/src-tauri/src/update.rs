@@ -56,6 +56,9 @@ pub struct Settings(pub Option<ConfigStore>);
 /// 시작 확인을 미루는 시간. 첫 화면(콜드 스타트 목표 1.5초)과 다투지 않게.
 const STARTUP_DELAY: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// 받는 중에 이만큼 한 바이트도 오지 않으면 끊는다. updater 의 `timeout` 은 확인 요청에만 걸려, 이것이 없으면 잠자기 · 망 전환으로 멈춘
+/// 받기가 끝나지 않고 [`CHECKING`] 도 풀리지 않는다. 받기 전체의 제한은 두지 않는다 — 느린 망에서 늘 실패한다.
+const STALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
@@ -292,6 +295,14 @@ async fn check<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
     }
     if CHECKING.swap(true, Ordering::SeqCst) {
         tracing::info!(?trigger, "update check already running");
+        if trigger == Trigger::Menu {
+            notify(
+                app,
+                MessageDialogKind::Info,
+                say(app, "update-already-running", &[]),
+            )
+            .await;
+        }
         return;
     }
     run(app, trigger).await;
@@ -363,12 +374,20 @@ async fn find<R: Runtime>(
     let Some(url) = manifest_url(channel).await? else {
         return Ok(None);
     };
-    let updater = app
-        .updater_builder()
-        .endpoints(vec![url])?
+    Ok(updater(app, url, STALL_TIMEOUT)?.check().await?)
+}
+
+/// `stall` 은 [`STALL_TIMEOUT`] 이다(시험은 짧게 준다). 여기서 건 클라이언트 설정은 받기에도 이어진다.
+fn updater<R: Runtime>(
+    app: &AppHandle<R>,
+    manifest: Url,
+    stall: Duration,
+) -> tauri_plugin_updater::Result<tauri_plugin_updater::Updater> {
+    app.updater_builder()
+        .endpoints(vec![manifest])?
         .timeout(REQUEST_TIMEOUT)
-        .build()?;
-    Ok(updater.check().await?)
+        .configure_client(move |client| client.read_timeout(stall))
+        .build()
 }
 
 /// UI 언어의 문장(`extensions/i18n-default/i18n/*/menu.ftl`). `$app` 은 앱 이름이다.
@@ -441,7 +460,75 @@ mod tests {
         json!({"tag_name": tag, "draft": false, "prerelease": tag.contains('-'), "assets": assets})
     }
 
-    /// deb · rpm 설치본(Linux 에서 대상을 못 찾음)은 오류가 아니라 패키지 관리자 안내다. 다른 오류와 다른 OS 는 오류로 둔다.
+    /// 받는 중에 서버가 멈추면(연결은 살아 있고 바이트가 오지 않는다) 받기가 실패로 끝난다 — 끝나지 않으면 앱이 꺼질 때까지 다시
+    /// 확인하지 못한다.
+    #[tokio::test]
+    async fn a_download_that_stops_sending_bytes_fails_instead_of_hanging() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let manifest =
+            json!({"version": "999.0.0", "url": format!("{base}/package"), "signature": "unused"})
+                .to_string();
+        let server = tokio::spawn(async move {
+            let mut open = Vec::new();
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(socket.read_u8().await.unwrap());
+                }
+                let (length, body) = if request.starts_with(b"GET /package") {
+                    (1_000_000, "only the first bytes")
+                } else {
+                    (manifest.len(), manifest.as_str())
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+                );
+                socket.write_all(head.as_bytes()).await.unwrap();
+                // 닫으면 멈춘 것이 아니라 끊긴 것이 된다.
+                open.push(socket);
+            }
+        });
+
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().plugins.0.insert(
+            "updater".into(),
+            json!({"pubkey": "unused", "dangerousInsecureTransportProtocol": true}),
+        );
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(context)
+            .unwrap();
+        let update = updater(
+            app.handle(),
+            format!("{base}/latest.json").parse().unwrap(),
+            Duration::from_millis(200),
+        )
+        .unwrap()
+        .check()
+        .await
+        .unwrap()
+        .expect("a newer version");
+
+        let mut received = 0;
+        let result = tokio::time::timeout(
+            Duration::from_secs(20),
+            update.download(|bytes, _| received += bytes, || {}),
+        )
+        .await
+        .expect("the stalled download never ended");
+        assert!(
+            matches!(&result, Err(tauri_plugin_updater::Error::Reqwest(e)) if e.is_timeout()),
+            "{:?}",
+            result.map(|b| b.len())
+        );
+        assert!(received > 0, "the download had started");
+        server.abort();
+    }
+
     #[test]
     fn a_cancelled_close_withdraws_the_restart_and_quitting_later_does_not_restart() {
         let pending = PendingRestart::new();
@@ -461,6 +548,7 @@ mod tests {
         assert!(!pending.take());
     }
 
+    /// deb · rpm 설치본(Linux 에서 대상을 못 찾음)은 오류가 아니라 패키지 관리자 안내다. 다른 오류와 다른 OS 는 오류로 둔다.
     #[test]
     fn missing_linux_targets_mean_a_package_managed_install() {
         use tauri_plugin_updater::Error;

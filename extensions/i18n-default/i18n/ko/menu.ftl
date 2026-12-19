@@ -77,4 +77,5 @@ update-package-manager = { $app } { $current } 는 시스템 패키지(deb · rp
 update-restart-cancelled = 업데이트를 설치했지만 저장하지 않은 편집이 있는 창이 남아 다시 시작하지 않았다.
 
     다음에 { $app } 를 시작할 때 새 버전이 뜬다.
+update-already-running = 업데이트를 이미 확인하거나 받는 중이다. 잠시 뒤 다시 확인한다.
 update-dev-build = 개발 빌드는 업데이트를 확인하지 않는다.

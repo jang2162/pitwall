@@ -179,6 +179,50 @@ fn publish_resumes_a_draft_and_refuses_a_published_release() {
     assert!(branch("none)").contains("--draft"));
 }
 
+/// 올라간 자산의 이름 · 크기를 만든 것과 견준 뒤에만 공개한다. 빠진 채 공개되면 앱의 업데이트가 조용히 멈추고 되돌릴 수 없다.
+#[test]
+fn publish_compares_the_uploaded_assets_before_leaving_the_draft() {
+    let body = text(&job("publish"));
+    let at = |needle: &str| {
+        body.find(needle)
+            .unwrap_or_else(|| panic!("publish 에 {needle} 이 없다: {body}"))
+    };
+    let compared = at("if ! diff -u want.txt got.txt; then");
+    assert!(at("sha256sum -- *") < at("gh release create"), "{body}");
+    assert!(at("gh release create") < compared, "{body}");
+    assert!(at("gh release upload") < compared, "{body}");
+    assert!(compared < at("--draft=false"), "{body}");
+    assert_eq!(body.matches("--draft=false").count(), 1, "{body}");
+}
+
+/// DMG 도 공증 · staple 한다(번들러는 앱만 한다). staple 이 파일을 바꾸므로 검사 · 체크섬 · 올리기보다 앞이고, dry-run 도 같은 길이다.
+#[test]
+fn the_disk_image_is_notarized_before_it_is_verified_and_collected() {
+    let steps = steps(&job("build"));
+    let position = |needle: &str| {
+        steps
+            .iter()
+            .position(|s| s.contains(needle))
+            .unwrap_or_else(|| panic!("build 잡에 {needle} 이 없다"))
+    };
+    let notarize = position("notarytool submit \"$dmg\"");
+    let step = &steps[notarize];
+    assert!(step.contains("stapler staple \"$dmg\""), "{step}");
+    assert!(
+        step.contains("if: matrix.platform == 'macos'\n"),
+        "공개 실행에서만 돌면 dry-run 이 시험하지 못한다: {step}"
+    );
+    assert!(!step.contains("continue-on-error"), "{step}");
+    let verify = position("report/verify-macos.log");
+    assert!(
+        steps[verify].contains("context:primary-signature"),
+        "{}",
+        steps[verify]
+    );
+    assert!(position("tauri build") < notarize);
+    assert!(notarize < verify && verify < position("name: Collect artifacts"));
+}
+
 /// Relay 바이너리(18-m7-plan M7-05)는 공개하는 실행만 아티팩트로 올린다 — dry-run 은 항목 · `file` 결과 · 체크섬(글)만.
 #[test]
 fn relay_binaries_are_uploaded_only_by_publishing_runs() {

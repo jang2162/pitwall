@@ -184,6 +184,17 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # 서명 인증서의 발급자. 키체인에 없으면 codesign 이 인증서를 무효로 보고 실패하는데, 러너 이미지에 늘 있다는 보장이 없다.
+      # 해시는 https://www.apple.com/certificateauthority/ 의 Developer ID - G2 다. 이미 있으면 add 가 실패하므로 있는지로 판정한다.
+      - name: Apple intermediate certificate (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          cer="$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          curl -fsSL --retry 3 -o "$cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  $cer" | shasum -a 256 -c -
+          sudo security add-certificates -k /Library/Keychains/System.keychain "$cer" || true
+          security find-certificate -c "Developer ID Certification Authority" /Library/Keychains/System.keychain > /dev/null
+
       # Developer ID 인증서를 이 잡만의 키체인에 넣는다. 비밀 값은 echo · set -x 로 찍지 않고 파일로만 쓴다(RUNNER_TEMP).
       # 키체인 · 인증서 · p8 파일은 마지막 단계(always)가 지운다.
       - name: Import the signing certificate (macOS)
@@ -193,8 +204,21 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
+          # 하나라도 비면 번들러가 서명 · 공증을 경고만 남기고 건너뛴다. 긴 빌드 전에 빠진 이름을 알린다(값은 찍지 않는다).
+          missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER \
+            APPLE_API_KEY APPLE_API_KEY_P8 KEYCHAIN_PASSWORD; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::missing repository secrets: ${missing[*]}"
+            exit 1
+          fi
+          umask 077
           keychain="$RUNNER_TEMP/pitwall-signing.keychain-db"
           printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
@@ -248,18 +272,78 @@ jobs:
           fi
           pnpm --filter @pitwall/desktop tauri build "${args[@]}"
 
+      # 번들러는 앱만 공증하고 DMG 에는 서명만 한다 — 그대로 내면 내려받은 DMG 를 열 때 Gatekeeper 가 막는다. 체크섬을 세는
+      # 「Collect artifacts」 보다 앞이어야 한다(staple 이 파일을 바꾼다). 거절의 까닭은 notarytool log 에만 있어 실패하면 찍는다.
+      - name: Notarize the disk image (macOS)
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          dmgs=(target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ] || [ ! -f "${dmgs[0]}" ]; then
+            echo "::error::expected one disk image, found: ${dmgs[*]}"
+            exit 1
+          fi
+          dmg=${dmgs[0]}
+          codesign --verify --strict --verbose=2 "$dmg"
+          auth=(--key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER")
+          result="$RUNNER_TEMP/notarize-dmg.json"
+          xcrun notarytool submit "$dmg" "${auth[@]}" --wait --timeout 60m --output-format json > "$result" || true
+          status=$(plutil -extract status raw -o - "$result" 2> /dev/null || echo unknown)
+          if [ "$status" != Accepted ]; then
+            cat "$result"
+            if id=$(plutil -extract id raw -o - "$result" 2> /dev/null); then
+              xcrun notarytool log "$id" "${auth[@]}" || true
+            fi
+            echo "::error::disk image notarization: $status"
+            exit 1
+          fi
+          xcrun stapler staple "$dmg"
+
       # 서명 · 공증이 실제로 됐는지 로그에 남긴다(dry-run 의 확인 자리). 하나라도 아니면 실패한다.
+      # 보는 것: 앱 · DMG · updater 묶음 안의 앱, 두 아키텍처, Info.plist 의 버전 · 식별자 · 실행 파일.
       - name: Verify signing and notarization (macOS)
         if: matrix.platform == 'macos'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          app=target/universal-apple-darwin/release/bundle/macos/Pitwall.app
+          bundle=target/universal-apple-darwin/release/bundle
+          app=$bundle/macos/Pitwall.app
           mkdir -p report
+          # 종료 코드만 보면 서명만 된 것도 통과할 수 있어 출력의 source 까지 본다.
+          assess() {
+            local out
+            out=$(spctl --assess --verbose=2 "$@" 2>&1) || { echo "$out"; return 1; }
+            echo "$out"
+            grep -q "^source=Notarized Developer ID$" <<< "$out"
+          }
+          plist() {
+            local got
+            got=$(plutil -extract "$1" raw "$app/Contents/Info.plist")
+            echo "$1=$got"
+            [ "$got" = "$2" ]
+          }
           {
             codesign --verify --deep --strict --verbose=2 "$app"
             codesign -dv --verbose=2 "$app" 2>&1 | grep -E "^(Authority|TeamIdentifier|Runtime|Timestamp)"
-            lipo -archs "$app/Contents/MacOS/pitwall"
+            archs=$(lipo -archs "$app/Contents/MacOS/pitwall")
+            echo "$archs"
+            grep -qw arm64 <<< "$archs"
+            grep -qw x86_64 <<< "$archs"
+            plist CFBundleShortVersionString "$VERSION"
+            plist CFBundleIdentifier dev.pitwall.desktop
+            plist CFBundleExecutable pitwall
             xcrun stapler validate "$app"
-            spctl --assess --type execute --verbose=2 "$app"
+            assess --type execute "$app"
+
+            xcrun stapler validate "$bundle"/dmg/*.dmg
+            assess --type open --context context:primary-signature "$bundle"/dmg/*.dmg
+
+            unpacked=$(mktemp -d)
+            tar -xzf "$bundle"/macos/*.app.tar.gz -C "$unpacked"
+            xcrun stapler validate "$unpacked/Pitwall.app"
+            assess --type execute "$unpacked/Pitwall.app"
           } 2>&1 | tee report/verify-macos.log
           exit "${PIPESTATUS[0]}"
 
@@ -636,7 +720,10 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
           PRERELEASE: ${{ needs.plan.outputs.prerelease }}
         run: |
-          ls -l assets
+          # 받은 사람이 견줄 체크섬. 이름 · 크기 목록은 올라간 것과 맞춰 볼 기준이다.
+          (cd assets && rm -f SHA256SUMS && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .)
+          (cd assets && stat -c '%n %s' -- *) | LC_ALL=C sort > want.txt
+          cat want.txt
           if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null); then
             if [ "$draft" = true ]; then existing=draft; else existing=published; fi
           else
@@ -656,4 +743,11 @@ jobs:
               echo "::error::release $TAG is already published; it is left unchanged. Cut a new version instead."
               exit 1 ;;
           esac
+          # 빠지거나 덜 올라간 자산이 있으면 draft 로 남긴다 — 공개하면 앱의 업데이트가 조용히 멈추고, 공개한 뒤에는 고칠 수 없다.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size)"' \
+            | LC_ALL=C sort > got.txt
+          if ! diff -u want.txt got.txt; then
+            echo "::error::the uploaded assets differ from the built ones; $TAG stays a draft"
+            exit 1
+          fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease="$PRERELEASE" --draft=false
