@@ -457,7 +457,7 @@ MIT 프로젝트라 의존성은 허용형 라이선스만 쓴다(`docs/design/0
 - 시험 전용 키 쌍을 임시 폴더에 만들고(`tauri signer generate --ci -p <암호> -w <임시 폴더>/test.key`), release 번들을 `--config src-tauri/tauri.release.conf.json --config <임시 json>` 으로 만든다. 임시 json 에 `version` 과 `plugins.updater` 의 `pubkey`(시험 공개 키) · `dangerousInsecureTransportProtocol: true`(localhost http) 를 넣고, 빌드 환경에 `TAURI_SIGNING_PRIVATE_KEY`(시험 개인 키) · `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 를 준다.
 - 매니페스트 주소는 빌드할 때 `PITWALL_UPDATE_STABLE_MANIFEST` · `PITWALL_UPDATE_RELEASES_API`(GitHub API 의 릴리스 목록 꼴 JSON)로 바꾼다. 실행 중 환경 변수로는 바뀌지 않는다.
 - 시작할 때의 자동 확인은 release 빌드가 기본 `$DATA` 로 떴을 때만 한다. 임시 `PITWALL_*_DIR` 로 띄운 앱은 메뉴 「업데이트 확인…」(macOS 앱 메뉴, 그 밖은 도움말 메뉴)으로 확인한다. debug 빌드는 메뉴로도 확인하지 않는다.
-- 업데이트는 실행 중인 `.app` 을 바꿔 끼우고 다시 띄운다. 시험할 `.app` 은 임시 폴더에 복사해 그것을 띄운다(`target/` 의 번들 · `/Applications` 를 바꾸지 않게). 다시 뜬 앱은 pid 가 바뀐다.
+- 받은 업데이트는 앱이 끝날 때 그 `.app` 을 바꿔 끼우고 다시 띄운다. 시험할 `.app` 은 임시 폴더에 복사해 그것을 띄운다(`target/` 의 번들 · `/Applications` 를 바꾸지 않게). 다시 뜬 앱은 pid 가 바뀐다.
 
 ## 커밋 메시지
 

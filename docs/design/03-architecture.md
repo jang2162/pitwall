@@ -162,7 +162,7 @@ macOS · Linux 모두 **XDG Base Directory** 규칙을 따른다 (mise · gh · 
 - 로그: `$STATE/logs/` 회전 로그(코어 · UI · LSP · DAP · Relay 별), 기본 7일 보관. DAP 만의 파일은 아직 없다 — 어댑터의 stderr 와 디버그 세션의 기록은 `tracing` 대상 `pw_dap` · `pw_debug` 줄로 코어 로그에 든다(17-m6-plan M6-15 · M6-17). 앱 없이 도는 서브커맨드는 자기 구성요소 파일에 쓴다 — `pitwall mcp` 는 `mcp.<날짜>.log`, `pitwall tool` 은 `cli.<날짜>.log`(호출마다 프로세스가 떠 앱의 `core` 와 섞이지 않게). 둘 다 stdout 이 계약(MCP 바이트 · 툴 결과)이라 경고 이상은 stderr 에도 쓴다. 기본(INFO)에서는 툴 인자가 로그에 남지 않지만 `PITWALL_LOG=debug` 면 rmcp 가 MCP 요청을 통째로 남겨 툴 인자도 그 파일에 들어간다(앱 없는 `pitwall tool` 은 서버도 같은 프로세스라 `cli.<날짜>.log` 에). 비밀은 인자로 받지 않는다(05-mcp.md 「CLI」)
 - 사용 통계(텔레메트리) 수집 없음
 - UI 언어: 전역 `settings.toml` 의 `[ui] language`(내장 기본값 `"system"` — OS 언어를 따른다). 고르기 · 쓰기 규칙은 [07-extensibility.md](07-extensibility.md) §4.1
-- 업데이트 채널: 전역 `settings.toml` 의 `[update] channel`(`"stable"` 내장 기본값 | `"preview"`, 그 밖의 값은 경고를 남기고 stable). 매니페스트 위치 · 확인 시점은 [02-tech-stack.md](02-tech-stack.md) §3-1
+- 업데이트 채널: 전역 `settings.toml` 의 `[update] channel`(`"stable"` 내장 기본값 | `"preview"`, 그 밖의 값은 경고를 남기고 stable). 시작할 때 확인할지: `[update] check_on_startup`(`true` 내장 기본값). 매니페스트 위치 · 확인 시점은 [02-tech-stack.md](02-tech-stack.md) §3-1
 - 크래시 리포트: 기본 꺼짐. 켜면 크래시 시 스택 · 버전 · OS만 전송(경로 · 코드 · 비밀 제외), 전송 전 내용 확인 가능. **전송은 아직 없다(v1.0 뒤 — 2026-12-16 판정, 받을 곳도 정해지지 않았다)** — 지금 켜는 값은 "진단 정보 복사" 텍스트에만 실리고 설정 화면의 설명도 그렇게 적는다. 켜는 값은 전역 `settings.toml` 의 `[diagnostics] crash_reports`(내장 기본값 false, 설정 파일이 깨졌으면 꺼짐으로 본다)
 - 설정 읽기 실패(`config.error`)와 다시 읽기 알림(마이그레이션 · 새 스키마 · 끊긴 심링크)은 코어 로그에 경고로 남긴다. TOML 오류의 원문 발췌는 걷는다
 - "진단 정보 복사": 버전 · OS · 활성 기능 · 최근 오류 로그를 클립보드로 (이슈 제보용)
