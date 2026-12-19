@@ -141,7 +141,7 @@ export function RunConfirmDialog({
             <p
               role="alert"
               data-testid="run-confirm-secret"
-              className="flex items-start gap-2 text-ui-sm text-ui-accent-text"
+              className="flex items-start gap-2 text-ui-sm text-ui-warning"
             >
               <TriangleAlert size={14} aria-hidden className="mt-0.5 flex-none" />
               {T.secretWarning}
@@ -184,7 +184,7 @@ export function RunConfirmDialog({
             <Button size="md" onClick={() => onAnswer(true)}>
               {T.run}
             </Button>
-            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+            <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(false)}>
               {T.cancel}
             </Button>
           </div>

@@ -1,15 +1,18 @@
 // 공용 단추(19-v1-plan V1-43, 10-ui §6). 웹뷰의 단추는 이것을 쓴다 — 파일마다 단추 클래스 상수를 두지 않는다.
 //
 // 변형:
-// - `primary` — 대화상자 · 양식의 기본 행동(Enter 가 누르는 것). 칠한 단추(`ui.primaryBackground` 위 `ui.accentForeground` — `ui.accent` 위 흰 글자는
-//   본문 대비에 못 미쳐 따로 둔 토큰이다).
+// - `primary` — 대화상자 · 양식의 기본 행동(Enter 가 누르는 것). 칠한 단추(`ui.primaryBackground` 위 `ui.accentForeground` — 다크의 `ui.accent` 위
+//   흰 글자는 본문 대비에 못 미쳐 따로 둔 토큰이다). 마우스 올림 · 누름은 배경만
+//   `ui.primaryHoverBackground` · `ui.primaryPressedBackground` 로 바꾼다 — 테두리까지 짙게 하면 다크 패널 위 모양 대비가 3:1 아래다.
+// - `neutral` — 기본 행동이 물러나는 것([취소] · [거절] · [신뢰하지 않음])일 때 primary 대신. 로고의 빨강을 칠한 [취소] 는 되돌릴 수
+//   없는 행동으로 읽힌다. 칠한 중립색(`ui.mutedForeground` 위 `ui.panelBackground`)이다.
 // - `secondary` — 보통 단추. 테두리를 두른 패널색.
 // - `ghost` — 툴바 · 아이콘 단추. 테두리 · 배경 없이 마우스를 올리면 칠한다. 글자색은 놓인 곳(툴바 · 툴 윈도우 머리)을
 //   물려받는다 — 흐린 아이콘 단추는 `className` 으로 `text-ui-muted-foreground` 를 준다(다른 변형은 글자색을 정해 덮을 수 없다).
 //   secondary · ghost 는 켜고 끄는 단추(`aria-pressed`)면 켜진 동안 고른 행 배경(`ui.activeBackground`)으로 칠한다.
 // - `danger` — 되돌릴 수 없는 행동(저장 안 함 · 지우기 · 강제 push · 변경 버리기 · DROP). 테두리와 글자를 `ui.danger` 로.
-//   기본 행동이 되돌릴 수 없는 행동이면 primary 가 아니라 danger 다 — 칠한 빨강을 두지 않는 까닭은 대화상자에 칠한 단추가 둘
-//   생기지 않게, 다크의 칠한 빨강이 흰 글자와 4.5:1 을 넘기 어려워서다(tokens.test.ts).
+//   기본 행동이 되돌릴 수 없는 행동이면 primary 가 아니라 danger 다 — 칠하지 않는 까닭은 칠한 빨강이 primary(로고의
+//   빨강)와 같아 보여서다: 칠함은 기본 행동, 테두리는 되돌릴 수 없는 행동이다.
 //
 // 크기는 지금 쓰는 것만: `md` 대화상자, `sm` 패널 · 설정(기본), `xs` 배너 · 알림 줄, `mini` 좁은 줄 안, `bar` 툴바 줄(22px).
 // 아이콘만 든 정사각 상자는 `icon-sm` 18px(입력 칸 머리 — 커밋 메시지의 기록 단추), `icon` 20px(툴 윈도우 머리), `icon-lg` 22px
@@ -22,7 +25,7 @@
 
 import type { ButtonHTMLAttributes, Ref } from "react";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "neutral" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "md" | "sm" | "xs" | "mini" | "bar" | "icon-sm" | "icon" | "icon-lg";
 
 const BASE =
@@ -30,7 +33,9 @@ const BASE =
 
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "border border-ui-primary-background bg-ui-primary-background text-ui-accent-foreground enabled:hover:brightness-90",
+    "border border-ui-primary-background bg-ui-primary-background text-ui-accent-foreground enabled:hover:bg-ui-primary-hover enabled:active:bg-ui-primary-pressed",
+  neutral:
+    "border border-ui-muted-foreground bg-ui-muted-foreground text-ui-panel enabled:hover:border-ui-foreground enabled:hover:bg-ui-foreground",
   secondary:
     "border border-ui-border bg-ui-panel text-ui-foreground enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",
   ghost: "enabled:hover:bg-ui-hover aria-pressed:bg-ui-active",

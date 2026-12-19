@@ -349,7 +349,7 @@ export function PushDialog({
           <Dialog.Description className="sr-only">{P.title}</Dialog.Description>
           {unknown && (
             <div role="alert" data-testid="git-push-unknown" className="flex flex-col gap-1">
-              <p className="text-ui-accent-text">{P.outcomeUnknown}</p>
+              <p className="text-ui-warning">{P.outcomeUnknown}</p>
               {unknown.after && (
                 <p className="text-ui-sm">{rightAfterLine(P, unknown.after, unknown.remoteRef)}</p>
               )}
@@ -364,19 +364,19 @@ export function PushDialog({
             </div>
           )}
           {notice && (
-            <p role="alert" data-testid="git-push-notice" className="text-ui-accent-text">
+            <p role="alert" data-testid="git-push-notice" className="text-ui-warning">
               {notice}
             </p>
           )}
           {load.kind === "loading" && <p className="text-ui-muted-foreground">{P.loading}</p>}
           {load.kind === "failed" && (
-            <p role="alert" className="break-all text-ui-accent-text">
+            <p role="alert" className="break-all text-ui-danger">
               {load.message}
             </p>
           )}
           {plan && plan.refusal && (
             <div data-testid="git-push-refusal" className="flex flex-col gap-1">
-              <p className="text-ui-accent-text">{P.refused(plan.refusal.reason)}</p>
+              <p className="text-ui-danger">{P.refused(plan.refusal.reason)}</p>
               <p className="text-ui-sm text-ui-muted-foreground">{plan.refusal.message}</p>
               {plan.refusal.candidates.length > 0 && (
                 <>
@@ -412,7 +412,7 @@ export function PushDialog({
                   data-testid="git-push-terminal"
                   className="rounded-sm border border-ui-border px-2 py-1 text-ui-sm"
                 >
-                  <p className="text-ui-accent-text">{P.terminal}</p>
+                  <p className="text-ui-warning">{P.terminal}</p>
                   {terminalLines(P, plan.terminal).map((line) => (
                     <p key={line} className="font-mono break-all">
                       {line}
@@ -462,13 +462,13 @@ export function PushDialog({
                   disabled={lease === null}
                   onChange={(e) => setForce(e.target.checked)}
                 />
-                <span className={force ? "text-ui-accent-text" : ""}>{P.force}</span>
+                <span className={force ? "text-ui-danger" : ""}>{P.force}</span>
               </label>
             </div>
           )}
           {rejected && (
             <div data-testid="git-push-rejected" className="flex flex-col gap-1">
-              <p className="text-ui-accent-text">{P.rejected}</p>
+              <p className="text-ui-danger">{P.rejected}</p>
               <pre className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap">
                 {rejected}
               </pre>
@@ -496,9 +496,9 @@ export function PushDialog({
             >
               {sending ? P.sending : force ? P.forceConfirm : P.send}
             </Button>
-            {/* 처음 포커스(Enter)인 [취소] 가 primary 로 오른쪽 끝 — 다른 위험 확인과 같다(ui/button.tsx). */}
+            {/* 처음 포커스(Enter)인 [취소] 가 neutral 로 오른쪽 끝 — 다른 위험 확인과 같다(ui/button.tsx). */}
             <Button
-              variant="primary"
+              variant="neutral"
               size="md"
               data-answer="cancel"
               disabled={cancelling || uncancellable}

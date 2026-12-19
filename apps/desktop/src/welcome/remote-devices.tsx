@@ -91,7 +91,7 @@ export function RemoteDevices({
     >
       {devices.isError && <div role="alert">{T.unreadable}</div>}
       {devices.data?.listen?.wide && (
-        <div role="alert" data-testid="relay-listen-wide" className="text-ui-accent-text">
+        <div role="alert" data-testid="relay-listen-wide" className="text-ui-warning">
           {T.wide}
         </div>
       )}
@@ -141,7 +141,7 @@ export function RemoteDevices({
                   aria-label={T.confirmTitle}
                   className="flex flex-wrap items-center gap-2 pl-2"
                 >
-                  <span className={last && device.you ? "text-ui-accent-text" : ""}>
+                  <span className={last && device.you ? "text-ui-warning" : ""}>
                     {last && device.you
                       ? T.confirmLastOwner
                       : device.you
@@ -152,7 +152,7 @@ export function RemoteDevices({
                   <Button variant="danger" disabled={busy} onClick={() => unpair(device)}>
                     {T.unpairConfirm}
                   </Button>
-                  <Button variant="primary" autoFocus onClick={() => setAsking(undefined)}>
+                  <Button variant="neutral" autoFocus onClick={() => setAsking(undefined)}>
                     {T.cancel}
                   </Button>
                 </div>

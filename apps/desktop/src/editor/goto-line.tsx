@@ -80,7 +80,7 @@ function GotoLineDialog({
             className="rounded-sm border border-ui-border bg-editor-background px-2 py-1 outline-none focus:border-ui-accent"
           />
           {invalid && (
-            <div role="alert" className="text-ui-sm text-ui-error">
+            <div role="alert" className="text-ui-sm text-ui-danger">
               {T.invalid}
             </div>
           )}

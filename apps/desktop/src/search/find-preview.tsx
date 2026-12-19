@@ -50,7 +50,7 @@ const previewTheme = EditorView.theme({
   },
   ".cm-activeLine": { backgroundColor: "var(--pw-ui-hoverBackground)" },
   ".cm-pw-find-match": {
-    backgroundColor: "color-mix(in srgb, var(--pw-ui-accent) 30%, transparent)",
+    backgroundColor: "color-mix(in srgb, var(--pw-ui-matchBackground) 40%, transparent)",
     borderRadius: "2px",
   },
 });

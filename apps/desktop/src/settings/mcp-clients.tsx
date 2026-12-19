@@ -26,7 +26,8 @@ import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent-text";
+const ALERT = "text-ui-sm text-ui-danger";
+const WARNING = "text-ui-sm text-ui-warning";
 const PRE =
   "max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre";
 
@@ -196,7 +197,7 @@ function TargetRow({
       <span className="w-56 shrink-0">
         {CLIENT_NAMES[target.client]} ({C.scope[target.scope]})
       </span>
-      <span data-entry={entry.kind} className={blocked ? ALERT : undefined}>
+      <span data-entry={entry.kind} className={blocked ? WARNING : undefined}>
         {state}
       </span>
       {!target.installed && <span className={NOTE}>{C.notInstalled}</span>}
@@ -262,7 +263,7 @@ function Approval({
       className="ml-4 flex flex-col gap-1 rounded-sm border border-ui-border p-2"
     >
       {stale && (
-        <span role="status" className={ALERT}>
+        <span role="status" className={WARNING}>
           {C.stale}
         </span>
       )}
@@ -286,7 +287,7 @@ function Approval({
             <>
               <span className={NOTE}>{C.approvalFile}</span>
               {plan.change.via && (
-                <span data-via="" className={ALERT}>
+                <span data-via="" className={WARNING}>
                   {C.approvalVia(plan.change.via, plan.change.path)}
                 </span>
               )}
@@ -297,7 +298,7 @@ function Approval({
             </>
           )}
           {plan.committable && (
-            <span data-committable="" className={ALERT}>
+            <span data-committable="" className={WARNING}>
               {C.approvalCommittable}
             </span>
           )}
@@ -312,7 +313,7 @@ function Approval({
       )}
       {plan?.kind === "conflict" && (
         <>
-          <span className={ALERT}>{C.conflict}</span>
+          <span className={WARNING}>{C.conflict}</span>
           <pre data-existing="" className={PRE}>
             {plan.existing}
           </pre>
@@ -334,7 +335,7 @@ function Approval({
       )}
       {plan?.kind === "linked" && (
         <>
-          <span role="alert" className={ALERT}>
+          <span role="alert" className={WARNING}>
             {C.entry.linked(plan.link)}
           </span>
           {cancel}

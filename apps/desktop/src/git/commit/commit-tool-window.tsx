@@ -608,7 +608,7 @@ function CommitList({
                     data-commit-stash-action={how}
                     disabled={disabled}
                     onClick={() => onStash(stash, how)}
-                    className="flex-none rounded-sm px-1 text-ui-sm text-ui-accent-text hover:bg-ui-active disabled:opacity-40"
+                    className={`flex-none rounded-sm px-1 text-ui-sm hover:bg-ui-active disabled:opacity-40 ${how === "drop" ? "text-ui-danger" : "text-ui-accent-text"}`}
                   >
                     {T.stash[how]}
                   </button>

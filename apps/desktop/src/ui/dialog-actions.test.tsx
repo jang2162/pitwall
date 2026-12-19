@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 대화상자의 주 행동(19-v1-plan V1-43): Enter 가 누르는 단추(처음 포커스)가 primary 로 오른쪽 끝, 되돌릴 수 없는 행동이 danger 다.
+// 대화상자의 주 행동(19-v1-plan V1-43): Enter 가 누르는 단추(처음 포커스)가 primary(물러나는 [취소] · [아니오] 는 neutral)로 오른쪽 끝, 되돌릴 수 없는 행동이 danger 다.
 // 처음 포커스(곧 Enter 의 동작)는 이 행이 바꾸지 않는다 — 단추 차례를 바꾼 대화상자마다 처음 포커스가 전과 같은 단추인지도 본다.
 // 시험 셋업이 StrictMode 로 그린다.
 
@@ -74,7 +74,7 @@ describe("dialog actions", () => {
     ]);
   });
 
-  it("dangerous git confirm: the focused [Cancel] is primary at the right end, the action danger on the left", () => {
+  it("dangerous git confirm: the focused [Cancel] is neutral at the right end, the action danger on the left", () => {
     render(
       <ConfirmDialog
         question={{ title: "Reset", confirm: "리셋", danger: true }}
@@ -83,11 +83,11 @@ describe("dialog actions", () => {
     );
     expect(answers()).toEqual([
       ["리셋", "danger", false],
-      ["취소", "primary", true],
+      ["취소", "neutral", true],
     ]);
   });
 
-  it("blocked git confirm (cannot check what is lost, not dangerous): the disabled action secondary, the focused [Cancel] primary", () => {
+  it("blocked git confirm (cannot check what is lost, not dangerous): the disabled action secondary, the focused [Cancel] neutral", () => {
     // git/log/log-ops.ts 의 리셋 — 잃을 것이 없고 지문을 못 셌으면 danger 가 아니고 막힌다.
     render(
       <ConfirmDialog
@@ -101,7 +101,7 @@ describe("dialog actions", () => {
     );
     expect(answers()).toEqual([
       ["리셋", "secondary", false],
-      ["취소", "primary", true],
+      ["취소", "neutral", true],
     ]);
     const confirm = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
       (b) => b.textContent === "리셋",
@@ -119,7 +119,7 @@ describe("dialog actions", () => {
     ]);
   });
 
-  it("open transaction: rollback danger on the left, commit, then the focused [Cancel] primary", () => {
+  it("open transaction: rollback danger on the left, commit, then the focused [Cancel] neutral", () => {
     function Ask() {
       const { ask, element } = useTransactionPrompt();
       useEffect(
@@ -133,20 +133,20 @@ describe("dialog actions", () => {
     expect(row.map(([, variant, focused]) => [variant, focused])).toEqual([
       ["danger", false],
       ["secondary", false],
-      ["primary", true],
+      ["neutral", true],
     ]);
     expect(row[2]![0]).toBe("취소");
   });
 
-  it("closing with live runs: [End and close] danger on the left, the focused [Cancel] primary", () => {
+  it("closing with live runs: [End and close] danger on the left, the focused [Cancel] neutral", () => {
     render(<RunCloseDialog runs={[]} onAnswer={() => {}} />);
     expect(answers()).toEqual([
       ["끝내고 닫기", "danger", false],
-      ["취소", "primary", true],
+      ["취소", "neutral", true],
     ]);
   });
 
-  it("first run: [Run] stays secondary, the focused [Cancel] is primary at the right end", () => {
+  it("first run: [Run] stays secondary, the focused [Cancel] is neutral at the right end", () => {
     render(
       <RunConfirmDialog
         shown={
@@ -167,20 +167,20 @@ describe("dialog actions", () => {
     );
     expect(answers()).toEqual([
       ["실행", "secondary", false],
-      ["취소", "primary", true],
+      ["취소", "neutral", true],
     ]);
   });
 
-  it("remote close: [End] danger on the left, [Keep and close], the focused [Cancel] primary", () => {
+  it("remote close: [End] danger on the left, [Keep and close], the focused [Cancel] neutral", () => {
     render(<RemoteCloseDialog question={{ title: "t", keep: true }} onAnswer={() => {}} />);
     expect(answers()).toEqual([
       ["끝내기", "danger", false],
       ["두고 닫기", "secondary", false],
-      ["취소", "primary", true],
+      ["취소", "neutral", true],
     ]);
   });
 
-  it("detached terminal limit: [End and keep] danger, the focused [Cancel] primary", () => {
+  it("detached terminal limit: [End and keep] danger, the focused [Cancel] neutral", () => {
     render(
       <KeepLimitDialog
         limit={{ limit: 5, wouldEnd: ["a"], otherProjects: 0 } as never}
@@ -189,11 +189,11 @@ describe("dialog actions", () => {
     );
     expect(answers()).toEqual([
       ["끝내고 두기", "danger", false],
-      ["취소", "primary", true],
+      ["취소", "neutral", true],
     ]);
   });
 
-  it("git yes/no question: [Yes] secondary, the focused [No] primary at the right end", () => {
+  it("git yes/no question: [Yes] secondary, the focused [No] neutral at the right end", () => {
     render(
       <AskpassDialog
         prompt={{ promptId: 1, text: "Continue?", hint: "confirm" }}
@@ -203,7 +203,7 @@ describe("dialog actions", () => {
     );
     expect(answers()).toEqual([
       ["예", "secondary", false],
-      ["아니오", "primary", true],
+      ["아니오", "neutral", true],
     ]);
   });
 });

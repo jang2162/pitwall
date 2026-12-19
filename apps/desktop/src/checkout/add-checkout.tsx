@@ -333,7 +333,7 @@ export function AddCheckoutDialog({
             <p role="status">{T.connecting(name(machine))}</p>
           )}
           {result && (
-            <p role="alert" data-testid="add-checkout-result" className="text-ui-accent-text">
+            <p role="alert" data-testid="add-checkout-result" className="text-ui-danger">
               {result.text}
             </p>
           )}

@@ -96,7 +96,7 @@ export function RunConfigEditorHost({ configs = windowRunConfigs() }: { configs?
   // 스키마를 읽기 전에는 그리지 않는다 — 고르기 칸의 처음 값이 그 칸의 선택지가 생기기 전에 걸리면 사라진다.
   if (!schema)
     return schemaError ? (
-      <p role="alert" className="text-ui-accent-text">
+      <p role="alert" className="text-ui-danger">
         {schemaError}
       </p>
     ) : null;
@@ -209,7 +209,7 @@ export function RunConfigEditor({
     key === "id" ? T.id : key === "name" ? T.name : key === "cwd" ? T.cwd : key;
   const required = (key: string) =>
     missing.includes(key) && (
-      <p role="alert" className="text-ui-sm text-ui-accent-text" data-missing={key}>
+      <p role="alert" className="text-ui-sm text-ui-danger" data-missing={key}>
         {T.required(label(key))}
       </p>
     );
@@ -285,7 +285,7 @@ export function RunConfigEditor({
             ))}
           </div>
           {schemaError && (
-            <p role="alert" className="text-ui-accent-text">
+            <p role="alert" className="text-ui-danger">
               {schemaError}
             </p>
           )}
@@ -393,7 +393,7 @@ export function RunConfigEditor({
                 <p className={`${HINT} font-mono`}>{T.tomlPath(toml.path)}</p>
               )}
               {toml && "error" in toml ? (
-                <p role="alert" className="text-ui-accent-text">
+                <p role="alert" className="text-ui-danger">
                   {T.tomlFailed(toml.error)}
                 </p>
               ) : (
@@ -407,11 +407,7 @@ export function RunConfigEditor({
             </div>
           )}
           {failure && (
-            <p
-              role="alert"
-              data-testid="run-config-failure"
-              className="break-all text-ui-accent-text"
-            >
+            <p role="alert" data-testid="run-config-failure" className="break-all text-ui-danger">
               {failure}
             </p>
           )}

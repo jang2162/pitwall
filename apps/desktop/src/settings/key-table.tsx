@@ -33,7 +33,8 @@ import { Button } from "../ui/button";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent-text";
+const ALERT = "text-ui-sm text-ui-danger";
+const WARNING = "text-ui-sm text-ui-warning";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 type T = SettingsStrings["keys"];
@@ -87,7 +88,7 @@ export function Visible({ text }: { text: string }) {
           <span
             key={i}
             data-hidden-char=""
-            className="rounded-sm bg-ui-hover px-0.5 text-ui-accent-text"
+            className="rounded-sm bg-ui-hover px-0.5 text-ui-warning"
           >
             {`\\u{${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}}`}
           </span>
@@ -379,7 +380,7 @@ function KeyRow({
       </div>
       {row.winner && (
         <span data-overridden={row.winner.layer} className="flex flex-wrap items-center gap-2">
-          <span className={ALERT}>{S.overridden(personalFile)}</span>
+          <span className={WARNING}>{S.overridden(personalFile)}</span>
           {row.winner.value !== undefined && (
             <code className="font-mono text-ui-sm break-all">
               <Visible text={JSON.stringify(row.winner.value)} />

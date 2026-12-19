@@ -271,7 +271,7 @@ export function ValueView({
         <p className="p-3 text-ui-muted-foreground">{T.viewer.loading}</p>
       )}
       {load.kind === "failed" && (
-        <p role="alert" className="p-3 text-ui-accent-text">
+        <p role="alert" className="p-3 text-ui-danger">
           {T.viewer.failed(load.message)}
         </p>
       )}

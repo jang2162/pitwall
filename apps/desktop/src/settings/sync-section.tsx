@@ -29,7 +29,8 @@ import { Button } from "../ui/button";
 import { useSettingsStrings } from "./strings";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent-text";
+const ALERT = "text-ui-sm text-ui-danger";
+const WARNING = "text-ui-sm text-ui-warning";
 const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 const VALUE =
   "max-h-40 overflow-auto rounded-sm border border-ui-border p-1 font-mono text-ui-sm whitespace-pre-wrap break-all";
@@ -296,7 +297,7 @@ function LastResult({
           {last.pushed && ` · ${Y.lastPushed}`}
         </span>
       )}
-      {last.outcome === "conflicts" && <span className={ALERT}>{Y.lastConflicts(time(at))}</span>}
+      {last.outcome === "conflicts" && <span className={WARNING}>{Y.lastConflicts(time(at))}</span>}
       {last.outcome === "failed" && last.error && (
         <>
           <span role="alert" className={ALERT}>
@@ -309,7 +310,7 @@ function LastResult({
         </>
       )}
       {(last.secretsDropped ?? 0) > 0 && (
-        <span data-sync-secrets-dropped="" role="alert" className={ALERT}>
+        <span data-sync-secrets-dropped="" role="alert" className={WARNING}>
           {Y.secretsDropped(last.secretsDropped ?? 0)}
         </span>
       )}
@@ -447,17 +448,17 @@ function Review({
               : Y.review.fromUnknown(time(item.at))}
           </span>
           {item.changed && (
-            <span data-changed="" className={ALERT}>
+            <span data-changed="" className={WARNING}>
               {Y.review.changed}
             </span>
           )}
           {item.reasked && (
-            <span data-reasked="" className={ALERT}>
+            <span data-reasked="" className={WARNING}>
               {Y.review.reasked}
             </span>
           )}
           {(item.secretsDropped ?? 0) > 0 && (
-            <span data-secrets-dropped="" className={ALERT}>
+            <span data-secrets-dropped="" className={WARNING}>
               {Y.review.secretsDropped(item.secretsDropped ?? 0)}
             </span>
           )}
@@ -484,7 +485,7 @@ function Review({
         </div>
       ))}
       {dropped > 0 && (
-        <span data-sync-secrets-dropped="" role="alert" className={ALERT}>
+        <span data-sync-secrets-dropped="" role="alert" className={WARNING}>
           {Y.secretsDropped(dropped)}
         </span>
       )}

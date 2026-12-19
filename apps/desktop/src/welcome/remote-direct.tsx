@@ -191,7 +191,7 @@ export function DirectPair({
         </Button>
       </div>
       {error && (
-        <div role="alert" className="text-ui-accent-text">
+        <div role="alert" className="text-ui-danger">
           {error}
         </div>
       )}

@@ -276,7 +276,7 @@ function Watches({
                   title={w.error ? cappedText(w.error).text : undefined}
                 >
                   {oneLine(w.expression).text}
-                  {w.error && <span className="text-ui-error"> = {oneLine(w.error).text}</span>}
+                  {w.error && <span className="text-ui-danger"> = {oneLine(w.error).text}</span>}
                 </div>
               )}
             </div>
@@ -339,7 +339,7 @@ function ConsoleTab({ sessions, T }: { sessions: DebugSessions; T: DebugStrings 
               l.kind === "input"
                 ? "text-ui-accent-text"
                 : l.kind === "error"
-                  ? "text-ui-error"
+                  ? "text-ui-danger"
                   : l.kind === "output"
                     ? "text-ui-muted-foreground"
                     : ""

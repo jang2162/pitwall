@@ -22,9 +22,16 @@ export const editorTheme = EditorView.theme({
     color: "var(--pw-ui-mutedForeground)",
     border: "none",
   },
+  // 패널 틀(찾기 줄 · 언어 서버 배너). 덮지 않으면 CodeMirror 의 라이트 기본값(검은 글자 · 밝은 선)이 다크에도 남는다. 선은 안의
+  // 줄이 스스로 긋는다.
+  ".cm-panels": {
+    backgroundColor: "var(--pw-ui-panelBackground)",
+    color: "var(--pw-ui-foreground)",
+  },
+  ".cm-panels-top": { borderBottom: "none" },
   ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--pw-ui-hoverBackground)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
-    backgroundColor: "var(--pw-ui-activeBackground)",
+    backgroundColor: "var(--pw-editor-selectionBackground)",
   },
 });
 

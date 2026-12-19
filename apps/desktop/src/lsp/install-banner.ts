@@ -149,7 +149,7 @@ function bannerPanel(doc: LspDocument): Panel {
   dom.setAttribute("role", "status");
   dom.dataset.testid = "lsp-banner";
   dom.className =
-    "pw-lsp-banner flex flex-none flex-wrap items-center gap-2 border-b border-ui-accent bg-ui-panel px-2 py-1 text-ui-sm";
+    "pw-lsp-banner flex flex-none flex-wrap items-center gap-2 border-b border-ui-border bg-ui-panel px-2 py-1 text-ui-sm text-ui-foreground";
   dom.hidden = true;
   let win: LspStatusWindow | undefined;
   let release: (() => void) | undefined;

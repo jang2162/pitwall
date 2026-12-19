@@ -601,11 +601,7 @@ function CallLog({
         </select>
       </div>
       {error !== undefined && (
-        <p
-          role="alert"
-          data-testid="mcp-log-error"
-          className="px-2 py-1 text-ui-sm text-ui-accent-text"
-        >
+        <p role="alert" data-testid="mcp-log-error" className="px-2 py-1 text-ui-sm text-ui-danger">
           {T.loadFailed(error)}
         </p>
       )}
@@ -811,7 +807,7 @@ function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolea
               {T.clearConfirm}
             </Button>
             <Button
-              variant="primary"
+              variant="neutral"
               className="text-ui-sm"
               ref={cancel}
               onClick={() => onAnswer(false)}

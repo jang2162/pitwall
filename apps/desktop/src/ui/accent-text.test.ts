@@ -1,9 +1,9 @@
 /// <reference types="node" />
-// accent 글자(19-v1-plan V1-45, 10-ui §6): 글자로 쓰는 accent 는 `ui.accentText`(`text-ui-accent-text`)다. `ui.accent` 는 포커스 링 ·
-// 강조 막대 · 테두리의 색이라 패널 위 글자 대비(4.5:1)에 못 미친다(다크 3.23, 라이트 4.03). 대비 자체는 theme/tokens.test.ts,
-// 계산된 색은 헤드리스 WebKit 검사(perf/focus-check)가 본다. 패널 위에만 놓이는 그래픽은 그래픽 대비(3:1)면 되어 `ui.accent` 를 쓴다
-// — 아래 `GRAPHICS` 의 자리만(V1-45 델타 리뷰 Q1). 글 바로 옆의 아이콘(경고 삼각형 등)과 고르거나 마우스를 올리는 행 안의 그래픽
-// (즐겨찾기 별 · 포트 전달 실패 단추)은 `ui.accentText` 다 — 다크의 고른 행 위에서 `ui.accent` 는 2.29:1 이다.
+// 글자색의 뜻(19-v1-plan V1-45, 10-ui §6). 강조색은 로고의 빨강이라 오류와 헷갈리기 쉽다 — 글자는 뜻마다 다른 토큰을 쓴다:
+// - `ui.accentText`(`text-ui-accent-text`) — 링크 · 켠 토글 · 강조 글
+// - `ui.danger`(`text-ui-danger`) — 오류 · 되돌릴 수 없는 행동, `ui.warning`(`text-ui-warning`) — 경고 · 사람이 할 일
+// - `ui.accent` 는 포커스 링 · 강조 막대 · 테두리의 색이라 글자에 쓰지 않는다(4.5:1 을 지키지 않는다)
+// 대비와 색조의 거리는 theme/tokens.test.ts, 계산된 색은 헤드리스 WebKit 검사(perf/focus-check)가 본다.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -22,22 +22,18 @@ describe("webview sources", () => {
           ? [join(dir, e.name)]
           : [],
     );
-  const lines = sources(root).flatMap((path) =>
-    readFileSync(path, "utf8")
-      .split("\n")
-      .map((line, i) => ({ at: `${relative(root, path).replaceAll("\\", "/")}:${i + 1}`, line })),
+  const files = sources(root).map((path) => ({
+    path: relative(root, path).replaceAll("\\", "/"),
+    lines: readFileSync(path, "utf8").split("\n"),
+  }));
+  const lines = files.flatMap(({ path, lines }) =>
+    lines.map((line, i) => ({ at: `${path}:${i + 1}`, line })),
   );
-
-  /** 패널 위에만 놓이는 그래픽(파일 · 그 줄의 꼴) — 줄 번호는 움직이므로 꼴로 고른다. */
-  const GRAPHICS: readonly (readonly [string, RegExp])[] = [
-    ["notifications/notifications.tsx", /=== "error" \? "text-ui-accent"/], // 알림 오류 아이콘(패널 위)
-  ];
-  const isGraphic = ({ at, line }: { at: string; line: string }) =>
-    GRAPHICS.some(([file, pattern]) => at.startsWith(`${file}:`) && pattern.test(line));
+  const isComment = (line: string) => /^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line);
 
   it("draw accent text with ui.accentText, not the ring and bar color ui.accent", () => {
     // `text-ui-accent` 뒤에 `-` 가 오면 다른 색이다(`-text` · `-foreground`). 변형이 붙은 꼴(`aria-pressed:text-ui-accent`)도 걸린다.
-    const tailwind = lines.filter((l) => /text-ui-accent(?![-\w])/.test(l.line) && !isGraphic(l));
+    const tailwind = lines.filter((l) => /text-ui-accent(?![-\w])/.test(l.line));
     // CSS · CodeMirror 테마에서 글자색(`color`)으로 읽는 것. 테두리 · 링 · 배경(`outline` · `border` · `color-mix`)은 ui.accent 그대로다.
     const css = lines.filter(({ line }) =>
       /(^|[\s"{])color"?\s*:\s*"?var\(--pw-ui-accent\)/.test(line),
@@ -45,13 +41,41 @@ describe("webview sources", () => {
     expect([...tailwind, ...css].map(({ at, line }) => `${at}: ${line.trim()}`)).toEqual([]);
   });
 
-  it("keep each standalone graphic that may use ui.accent where it is listed", () => {
-    // 목록이 낡지 않게 — 꼴마다 그 파일에 정확히 한 줄.
-    for (const [file, pattern] of GRAPHICS) {
-      expect(
-        lines.filter((l) => l.at.startsWith(`${file}:`) && pattern.test(l.line)),
-        file,
-      ).toHaveLength(1);
-    }
+  it("draw alerts with the error or warning color, not the accent color", () => {
+    // `role="alert"` 이 붙은 여는 태그의 클래스를 본다(그 줄부터 태그가 닫히는 줄까지). 클래스가 상수로 오면 상수 정의 줄을 본다 — 아래.
+    const tagged = files.flatMap(({ path, lines }) =>
+      lines.flatMap((line, i) => {
+        if (isComment(line) || !/role="alert"/.test(line)) return [];
+        let end = i;
+        while (end < lines.length - 1 && end < i + 12 && !/>\s*$|>[^=]/.test(lines[end]!)) end++;
+        const tag = lines.slice(i, end + 1).join("\n");
+        return /(text|border)-ui-accent/.test(tag) ? [`${path}:${i + 1}`] : [];
+      }),
+    );
+    const constants = lines.filter((l) => /const (ALERT|ERROR|WARNING)\b.*ui-accent/.test(l.line));
+    expect([...tagged, ...constants.map((l) => l.at)]).toEqual([]);
+  });
+
+  it("use only color classes that styles.css defines", () => {
+    // Tailwind 는 모르는 색 클래스에 아무것도 만들지 않는다 — `text-ui-error` 로 적은 오류 글이 본문 색으로 나왔다.
+    const styles = files.find((f) => f.path === "styles.css")!.lines.join("\n");
+    const defined = new Set([...styles.matchAll(/--color-([a-z-]+):/g)].map((m) => m[1]));
+    const used = lines.flatMap(({ at, line }) =>
+      isComment(line)
+        ? []
+        : [
+            ...line.matchAll(
+              /(?<![\w-])(?:text|bg|border(?:-[trblxy])?|ring|outline|fill|stroke|accent|caret|decoration)-((?:ui|git|db|editor)-[a-z-]*[a-z])(?![\w-])/g,
+            ),
+          ].map((m) => ({ at, name: m[1]! })),
+    );
+    expect(used.length).toBeGreaterThan(100);
+    // 글자 크기 토큰(`text-ui-sm` 등)은 색이 아니다.
+    const size = /^ui-(xs|sm|base|lg)$/;
+    expect(
+      used
+        .filter((u) => !size.test(u.name) && !defined.has(u.name))
+        .map((u) => `${u.at}: ${u.name}`),
+    ).toEqual([]);
   });
 });

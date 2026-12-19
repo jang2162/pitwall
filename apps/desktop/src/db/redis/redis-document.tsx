@@ -551,7 +551,7 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
             (dbRefusal(connectError) ? (
               <DbRefusalMessage error={connectError} />
             ) : (
-              <p role="alert" data-testid="redis-connect-error" className="text-ui-accent-text">
+              <p role="alert" data-testid="redis-connect-error" className="text-ui-danger">
                 {T.bar.connectFailed(errorText(connectError))}
               </p>
             ))}

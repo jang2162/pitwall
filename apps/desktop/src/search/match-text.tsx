@@ -3,9 +3,9 @@
 
 import type { SearchLine } from "@pitwall/rpc-client";
 
-/** 일치 표시. 테마에 검색 전용 토큰이 없어 강조 색(`ui.accent`)을 옅게 깐다. 미리보기 에디터도 같은 색이다(find-preview.tsx). */
+/** 일치 표시. 검색 일치 색(`ui.matchBackground`)을 옅게 깐다. 미리보기 에디터도 같은 색이다(find-preview.tsx). */
 export const MATCH_CLASS =
-  "rounded-[2px] bg-[color-mix(in_srgb,var(--pw-ui-accent)_30%,transparent)] text-ui-foreground";
+  "rounded-[2px] bg-[color-mix(in_srgb,var(--pw-ui-matchBackground)_40%,transparent)] text-ui-foreground";
 
 /** 미리보기를 [일치 아님, 일치, …] 조각으로 나눈다. 앞의 공백은 깎는다(들여쓰기가 목록을 밀지 않게). */
 export function matchSegments(line: SearchLine): { text: string; match: boolean }[] {

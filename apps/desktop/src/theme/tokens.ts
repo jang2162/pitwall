@@ -186,18 +186,23 @@ export const TOKENS = [
   "ui.activeBackground",
   "ui.accent",
   "ui.accentForeground",
-  // 글자로 쓰는 accent(링크 · 켠 토글 · 경고 · 강조 글 — `text-ui-accent-text`). ui.accent 는 포커스 링 · 강조 막대 · 테두리라 글자
-  // 대비(4.5:1)에 못 미쳐도 되지만 글자는 아니다 — 패널 · 창 배경 · 툴바 · 마우스 올린 · 고른 행 · 에디터 · 팝업 위에서 본문 대비를
-  // 지킨다(tokens.test.ts, 19-v1-plan V1-45).
+  // 강조색 계열(accent · accentText · primary* · activeBackground)은 로고의 빨강에서 만든다. 오류(danger) · 경고(warning)는 색조가 다르고,
+  // 글자의 뜻마다 토큰을 가른다 — 10-ui §6 「색」, 거리와 대비는 tokens.test.ts.
+  //
+  // 글자로 쓰는 accent(링크 · 켠 토글 · 강조 글 — `text-ui-accent-text`). ui.accent 는 포커스 링 · 강조 막대 · 테두리라 그래픽 대비(3:1)만
+  // 지킨다 — 글자는 패널 · 창 배경 · 툴바 · 마우스 올린 · 고른 행 · 에디터 · 팝업 위에서 본문 대비(4.5:1)를 지킨다(V1-45).
   "ui.accentText",
-  // 되돌릴 수 없는 행동의 단추(ui/button.tsx 의 `danger`)의 글자 · 테두리. 다이얼로그 · 패널 · 마우스 올린 · 고른 행 · 에디터 배경
-  // 위에서 본문 대비(4.5:1)를 지킨다(tokens.test.ts).
+  // 오류 글과 되돌릴 수 없는 행동의 단추(ui/button.tsx 의 `danger`)의 글자 · 테두리.
   "ui.danger",
-  // 글자가 깔리는 칠한 배경 — 기본 행동 단추(ui/button.tsx 의 `primary`). ui.accentForeground 와 본문 대비(4.5:1), 패널 · 배경
-  // 위에서 모양 대비(3:1)를 지킨다(tokens.test.ts). ui.accent 는 포커스 링 · 링크 · 선이라 따로 둔다.
+  // 경고 글 · 사람이 할 일이 남은 상태(미신뢰 · 연결 끊김 · 설치 안 됨).
+  "ui.warning",
+  // 글자가 깔리는 칠한 배경 — 기본 행동 단추(ui/button.tsx 의 `primary`)와 그 마우스 올림 · 누름. ui.accentForeground 와 본문
+  // 대비(4.5:1), 보통 상태는 패널 · 배경 위에서 모양 대비(3:1)를 지킨다. 네이티브 체크박스 · 라디오의 색(styles.css `accent-color`)이기도 하다.
   "ui.primaryBackground",
-  // 파일 트리의 검색 일치 표시(`<mark>`)의 배경. 위의 글자는 ui.accentForeground 이고 본문 대비(4.5:1)를 지킨다(tokens.test.ts).
-  // 단추 색과 따로 둔다 — 테마가 기본 행동 단추의 색을 바꿔도 일치 표시는 그대로다(V1-44).
+  "ui.primaryHoverBackground",
+  "ui.primaryPressedBackground",
+  // 검색 일치 표시의 배경. 파일 트리는 그대로 칠하고 위의 글자는 ui.accentForeground 다(4.5:1). 찾기 목록 · 미리보기는 옅게 깐다
+  // (search/match-text.tsx). 강조색이면 지운 글자(diff.char.deleted)로 보여 중립색이다.
   "ui.matchBackground",
   "tab.activeBackground",
   "tab.activeForeground",
@@ -205,6 +210,8 @@ export const TOKENS = [
   "tab.inactiveForeground",
   "editor.background",
   "editor.foreground",
+  // 에디터 · diff 의 고른 글. 지운 줄(diff.line.deleted) 위에도 놓여 중립색이다 — 터미널 · 그리드의 선택도 같다.
+  "editor.selectionBackground",
   // 터미널(xterm.js) 색. xterm 은 CSS 변수가 아니라 테마 객체로 칠한다(src/terminal/terminal-theme.ts).
   "terminal.background",
   "terminal.foreground",

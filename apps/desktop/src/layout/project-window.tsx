@@ -703,7 +703,7 @@ function ProjectOpenWith({ projectId }: { projectId: string }) {
       {error && (
         <div
           role="alert"
-          className="flex flex-none items-center gap-2 border-t border-ui-accent px-2 py-0.5 text-ui-sm"
+          className="flex flex-none items-center gap-2 border-t border-ui-danger px-2 py-0.5 text-ui-sm text-ui-danger"
         >
           <span className="min-w-0 flex-1 truncate" title={error}>
             {error}

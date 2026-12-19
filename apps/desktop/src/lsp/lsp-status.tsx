@@ -223,7 +223,7 @@ function InstanceRow({
       <div className="flex items-center gap-2 font-semibold">
         <view.Icon size={12} aria-hidden />
         <span>{instance.server}</span>
-        <span className={view.warning ? "text-ui-accent-text" : "text-ui-muted-foreground"}>
+        <span className={view.warning ? "text-ui-warning" : "text-ui-muted-foreground"}>
           {view.label}
         </span>
       </div>
@@ -490,7 +490,7 @@ function ItemButton({
       {...(offline && { "data-link": "disconnected" })}
       title={T.status.hint(instance.server)}
       onClick={() => win.store.setState({ popup: true })}
-      className={`flex items-center gap-1 rounded-sm px-1 hover:bg-ui-hover ${view.warning || offline ? "text-ui-accent-text" : ""}`}
+      className={`flex items-center gap-1 rounded-sm px-1 hover:bg-ui-hover ${view.warning || offline ? "text-ui-warning" : ""}`}
     >
       <view.Icon size={11} aria-hidden data-icon={view.kind} />
       <span>{instance.server}</span>

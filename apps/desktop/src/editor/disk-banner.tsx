@@ -44,7 +44,7 @@ export function DiskBanner({
       role="alert"
       data-testid="disk-banner"
       data-disk={disk.kind}
-      className="flex flex-none flex-wrap items-center gap-2 border-b border-ui-accent bg-ui-panel px-2 py-1 text-ui-sm"
+      className="flex flex-none flex-wrap items-center gap-2 border-b border-ui-warning bg-ui-panel px-2 py-1 text-ui-sm"
     >
       <span className="min-w-0 flex-1 truncate">
         {disk.kind === "changed"

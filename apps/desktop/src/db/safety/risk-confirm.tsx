@@ -202,10 +202,7 @@ function StatementList({
                   {T.grade[statement.grade]}
                 </span>
                 {unparsed && (
-                  <span
-                    data-testid="db-confirm-unparsed"
-                    className="font-semibold text-ui-accent-text"
-                  >
+                  <span data-testid="db-confirm-unparsed" className="font-semibold text-ui-warning">
                     {T.confirm.unparsed}
                   </span>
                 )}
@@ -248,7 +245,7 @@ function KvArg({ arg, T }: { arg: KvKey; T: DbSafetyStrings }) {
       >
         {JSON.stringify(text)}
         {text !== cut && (
-          <span className="ml-1 text-ui-sm text-ui-accent-text">{T.confirm.kv.invisible}</span>
+          <span className="ml-1 text-ui-sm text-ui-warning">{T.confirm.kv.invisible}</span>
         )}
       </span>
     );
@@ -338,9 +335,7 @@ export function RiskConfirmDialog({
             data-title={titleKind}
             className="flex items-center gap-2 text-ui-lg font-semibold"
           >
-            {risky && (
-              <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent-text" />
-            )}
+            {risky && <TriangleAlert size={16} aria-hidden className="flex-none text-ui-danger" />}
             {titleKind === "unread" ? T.confirm.titleUnread : T.confirm.title[titleKind]}
           </Dialog.Title>
           <TargetMachineLine />
@@ -366,12 +361,12 @@ export function RiskConfirmDialog({
             </div>
           </Dialog.Description>
           {request.rejected !== null && (
-            <p role="alert" data-testid="db-confirm-rejected" className="text-ui-accent-text">
+            <p role="alert" data-testid="db-confirm-rejected" className="text-ui-danger">
               {rejectedText(request.rejected, T.confirm.rejected)}
             </p>
           )}
           {kv?.note !== undefined && (
-            <p role="alert" data-testid="db-confirm-note" className="text-ui-accent-text">
+            <p role="alert" data-testid="db-confirm-note" className="text-ui-warning">
               {kv.note}
             </p>
           )}
@@ -381,7 +376,7 @@ export function RiskConfirmDialog({
               role="alert"
               data-testid="db-confirm-effect"
               data-effect={effect}
-              className="text-ui-accent-text"
+              className="text-ui-warning"
             >
               {T.effect[effect]}
             </p>
@@ -399,7 +394,7 @@ export function RiskConfirmDialog({
               onSubmit={run}
             />
           )}
-          {/* 처음 포커스는 [취소] 라 Enter 가 [취소] 를 누른다 — [취소] 가 primary 로 오른쪽 끝. [실행] 은 그 왼쪽, 되돌릴 수 없는
+          {/* 처음 포커스는 [취소] 라 Enter 가 [취소] 를 누른다 — [취소] 가 neutral 로 오른쪽 끝. [실행] 은 그 왼쪽, 되돌릴 수 없는
               문장이 있으면 danger 로 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
             <Button
@@ -413,7 +408,7 @@ export function RiskConfirmDialog({
               {T.confirm.run}
             </Button>
             <Button
-              variant="primary"
+              variant="neutral"
               size="md"
               data-action="cancel"
               onClick={() => onAnswer(undefined)}

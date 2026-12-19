@@ -41,7 +41,7 @@ export function GitSection() {
       <div role="status" aria-live="polite" className="flex flex-col gap-1">
         {query.isPending && <span className={NOTE}>{T.checking}</span>}
         {query.isError && (
-          <span role="alert" className="text-ui-sm text-ui-accent-text">
+          <span role="alert" className="text-ui-sm text-ui-danger">
             {T.failed(errorText(query.error))}
           </span>
         )}
@@ -64,7 +64,7 @@ export function GitSection() {
             <dt className="text-ui-muted-foreground">{T.writes}</dt>
             <dd
               data-testid="settings-git-writes"
-              className={info.writesOff ? "text-ui-accent-text" : undefined}
+              className={info.writesOff ? "text-ui-warning" : undefined}
             >
               {writesText(info, T)}
             </dd>

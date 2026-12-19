@@ -180,7 +180,7 @@ export function ToolConfirmDialog({
             <dd
               data-testid="tool-confirm-integrity"
               data-checksum={request.checksum}
-              className={request.checksum === "none" ? "text-ui-accent-text" : undefined}
+              className={request.checksum === "none" ? "text-ui-warning" : undefined}
             >
               {request.checksum === "pinned"
                 ? T.integrityPinned
@@ -209,7 +209,7 @@ export function ToolConfirmDialog({
               {kind === "install" ? T.install : T.update}
             </Button>
             <Button
-              variant="primary"
+              variant="neutral"
               ref={cancel}
               data-testid="tool-confirm-cancel"
               onClick={() => onAnswer(false)}
