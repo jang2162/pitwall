@@ -35,6 +35,8 @@ menu-fullscreen = Toggle Full Screen
 menu-find-action = Find Action…
 menu-copy-diagnostics = Copy Diagnostic Info
 menu-check-updates = Check for Updates…
+# Replaces menu-check-updates once a new version is found. $version: the new version.
+menu-update-available = Update to { $version }…
 
 ## "Install Shell Command" result dialog (apps/desktop/src-tauri/src/shell_command.rs). $target: where the command was installed.
 
@@ -61,21 +63,29 @@ update-available = { $app } { $version } is available. You have { $current }.
 update-install = Install and Restart
 update-later = Later
 update-none = { $app } { $current } is the latest version.
-# $error: why it failed
+# $reason: one of the update-reason-* sentences
 update-check-failed = Could not check for updates.
 
-    { $error }
-# $error: why it failed
-update-install-failed = Could not install the update.
+    { $reason }
+# $reason: one of the update-reason-* sentences
+update-install-failed = { $app } { $version } was not installed. You can keep using this version.
 
-    { $error }
+    { $reason }
+update-reason-no-manifest = There is no update information for this version. Download the app from the release page.
+update-reason-signature = The signature of the downloaded file does not match, so it was not installed.
+update-reason-no-package = The new version has no file for this computer.
+update-reason-read-only = { $app } is running from a place that cannot be changed. Move it to the Applications folder, open it from there, and try again.
+update-reason-permission = { $app } did not get permission to replace the app. Try again with an administrator account.
+update-reason-app-moved = The app could not be put back in its place and was left under another name. Download { $app } again from the release page.
+update-reason-network = The server did not answer. Check the network connection and try again.
+update-reason-other = The log has the details. You can also download the app from the release page.
 # The deb/rpm install found a newer release but cannot update itself.
 update-package-manager = { $app } { $current } was installed with a system package (deb or rpm), so it does not update itself.
 
     Update it with your package manager, or download a new package from the release page.
-# After installing an update, a window chose Cancel in its unsaved-edits prompt while every window was closing.
-update-restart-cancelled = The update is installed, but { $app } did not restart because a window kept its unsaved edits.
+# After downloading an update, a window chose Cancel in its unsaved-edits prompt while every window was closing.
+update-restart-cancelled = { $app } did not restart because a window kept its unsaved edits.
 
-    The new version starts the next time you open { $app }.
+    The update is installed when you quit { $app }.
 update-already-running = An update check or download is already running. Try again in a moment.
 update-dev-build = Development builds do not check for updates.

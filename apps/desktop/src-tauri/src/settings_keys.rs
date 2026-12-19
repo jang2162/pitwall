@@ -1,8 +1,8 @@
 //! 데스크톱이 읽는 설정 키의 표 줄(`pw_core::config::keys`, 19-v1-plan V1-20): 업데이트 채널 · 크래시 리포트(이 크레이트가 읽는다)와
 //! 웹뷰가 `config.get` 으로 읽는 키(`[editor]` 글꼴 · `[lsp] lightbulb`). 웹뷰 쪽 기본값은 TS 원본과 대조한다(아래 시험).
 //!
-//! 「에이전트가 쓸 수 있나」: `update.channel` 은 받아 설치할 앱 실행 파일을 정하고, `diagnostics.crash_reports` 는 사람이 고르는
-//! 외부 전송 동의(D22 opt-in)라 둘 다 거짓이다.
+//! 「에이전트가 쓸 수 있나」: `update.channel` 은 받아 설치할 앱 실행 파일을 정하고, `update.check_on_startup` 은 사람이 고르는 네트워크 요청이고, `diagnostics.crash_reports` 는 사람이 고르는
+//! 외부 전송 동의(D22 opt-in)라 모두 거짓이다.
 
 use pw_core::config::keys::{KeyDefault, KeyKind, SettingKey};
 
@@ -18,6 +18,15 @@ pw_core::setting_keys! {
     )
     .default_value(KeyDefault::Text("stable"))
     // 기기마다 고른다(19-v1-plan V1-28) — 동기화하지 않는다.
+    .machine_local(),
+    SettingKey::new(
+        crate::update::CHECK_ON_STARTUP_KEY,
+        KeyKind::Bool,
+        "앱을 시작할 때 새 버전이 있는지 확인한다(GitHub 에 요청한다). 꺼도 메뉴의 「업데이트 확인…」 은 된다",
+        "Check for a new version when the app starts (sends a request to GitHub). Check for Updates… in the menu works even when this is off",
+    )
+    .default_value(KeyDefault::Bool(true))
+    // 네트워크 요청을 끈 것은 그 기기에서 고른 것이다. 채널과 같이 동기화하지 않는다.
     .machine_local(),
     SettingKey::new(
         crate::diag::CRASH_REPORTS_KEY,
@@ -82,6 +91,10 @@ mod tests {
             })
         );
         assert_eq!(
+            table(crate::update::CHECK_ON_STARTUP_KEY).default,
+            KeyDefault::Bool(crate::update::check_on_startup(&global))
+        );
+        assert_eq!(
             table(crate::diag::CRASH_REPORTS_KEY).default,
             KeyDefault::Bool(crate::diag::crash_reports_enabled(&global))
         );
@@ -143,6 +156,7 @@ mod tests {
             "open_with.default",
             "open_with.tools.zed.command",
             "update.channel",
+            "update.check_on_startup",
             "diagnostics.crash_reports",
             "lsp.idle_shutdown_minutes",
             "lsp.lightbulb",
@@ -181,6 +195,7 @@ mod tests {
         for key in [
             "mcp.preset",
             "git.path",
+            "update.check_on_startup",
             "open_with.tools.zed.command",
             "lsp.ra.path",
             "terminal.shell",
@@ -190,7 +205,7 @@ mod tests {
     }
 
     /// 설정 동기화(19-v1-plan V1-28)에 싣지 않는 기기 고유 키: 실행 파일 · 셸의 자리, 다른 기기에서 포트를 여는 MCP HTTP, 기기마다
-    /// 고르는 업데이트 채널, 그 기기에서 준 외부 전송 동의. 나머지 줄은 비밀이 아니면 싣는다 — 목록 밖 줄을 기기 고유로 바꾸면
+    /// 고르는 업데이트 채널과 시작 확인, 그 기기에서 준 외부 전송 동의. 나머지 줄은 비밀이 아니면 싣는다 — 목록 밖 줄을 기기 고유로 바꾸면
     /// (또는 목록의 표지를 걷으면) 실패한다.
     #[test]
     fn the_machine_local_rows_are_not_synced() {
@@ -202,6 +217,7 @@ mod tests {
             "mcp.http.enabled",
             "mcp.http.port",
             "update.channel",
+            "update.check_on_startup",
             "diagnostics.crash_reports",
         ];
         // 받은 바뀜을 사람이 검토한 뒤에만 쓰는 키(19-v1-plan V1-28 S1 판정 A): 실행 파일 · 명령 · 인자 · 환경 변수 · 서버 설정,

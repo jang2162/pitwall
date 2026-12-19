@@ -10,24 +10,34 @@
 //!   GitHub API 는 인증 없이 IP 당 시간당 60회다 — 넘으면 그 확인만 실패한다.
 //!
 //! 언제 확인하나: 시작할 때 조용히(새 버전이 있을 때만 묻는다) + 메뉴 「업데이트 확인…」. 시작 확인은 release 빌드가 기본
-//! `$DATA` 로 떴을 때만 한다([`auto_check`]) — `mise run dev`(debug) · `mise run perf`(회마다 임시 `$DATA`) · 시험은 네트워크에
-//! 나가지 않고 대화상자도 띄우지 않는다. debug 빌드는 메뉴로도 확인하지 않는다 — 설치가 개발 바이너리를 바꿔 끼우지 않게.
+//! `$DATA` 로 떴고([`auto_check`]) 전역 설정 `[update] check_on_startup` 이 켜져 있을 때만 한다 — `mise run dev`(debug) ·
+//! `mise run perf`(회마다 임시 `$DATA`) · 시험은 네트워크에 나가지 않고 대화상자도 띄우지 않는다. debug 빌드는 메뉴로도 확인하지
+//! 않는다 — 설치가 개발 바이너리를 바꿔 끼우지 않게. 찾은 버전은 「나중에」 를 골라도 메뉴 항목의 글자에 남는다([`available`]).
 //!
-//! 설치 뒤 다시 시작: 곧바로 `app.restart()` 하지 않고 「종료」(⌘Q)와 같은 길로 모든 창에 닫기를 요청한다(`menu::quit`) —
-//! 창 닫기 요청을 지나야 미저장 편집을 묻는다(docs/design/10-ui.md §5.2). 창이 모두 닫혀 앱이 끝날 때(`RunEvent::Exit`,
-//! main.rs) [`restart_if_installed`] 가 새 버전을 띄운다. 한 창이라도 [취소] 하면 웹뷰가 `window_close_cancelled` 를 부르고
-//! 다시 시작을 거둔다 — 설치는 이미 됐으니 다음 시작 때 새 버전이 뜬다고 알린다.
+//! 설치는 앱이 끝날 때 한다: 동의를 받으면 패키지를 받아 서명을 확인해 들고만 있고([`PENDING`]), 앱이 끝날 때(`RunEvent::Exit`,
+//! main.rs) [`install_on_exit`] 가 설치한다. 앱이 자기 실행 파일을 git 의 암호 도우미(`pitwall askpass`)로 다시 띄우므로, 도는
+//! 중에 바꿔 끼우면 옛 앱이 새 버전의 도우미와 말하게 된다. Windows 의 설치는 앱을 곧바로 끝내 미저장 편집도 묻지 못한다.
+//!
+//! 다시 시작: 곧바로 `app.restart()` 하지 않고 「종료」(⌘Q)와 같은 길로 모든 창에 닫기를 요청한다(`menu::quit`) — 창 닫기
+//! 요청을 지나야 미저장 편집을 묻는다(docs/design/10-ui.md §5.2). 한 창이라도 [취소] 하면 웹뷰가 `window_close_cancelled` 를
+//! 부르고 다시 시작만 거둔다 — 받은 패키지는 들고 있다가 다음에 앱을 끝낼 때 설치한다.
+//!
+//! 끝나는 중에는 대화상자를 띄울 수 없으므로 설치가 실패하면 까닭을 `$STATE` 의 [`FAILURE_NOTE`] 에 적고, 다음에 뜬 앱이 알린다.
+//! 화면에는 까닭을 나눈 문장만 보이고([`Reason`]) 오류 원문은 로그에 남긴다.
 //!
 //! 매니페스트 주소는 빌드할 때 `PITWALL_UPDATE_STABLE_MANIFEST` · `PITWALL_UPDATE_RELEASES_API` 로 바꿀 수 있다(로컬 업데이트
 //! 왕복 시험, CONTRIBUTING.md 「릴리스」). 실행 중 환경 변수로는 바꾸지 않는다.
 
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use pw_core::config::ConfigStore;
 use pw_i18n::{FluentArgs, I18n};
 use semver::Version;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
@@ -36,6 +46,12 @@ use crate::windows;
 
 /// 채널을 고르는 전역 설정 키. 내장 기본값은 `"stable"`(`crates/pw-core/src/config/source.rs` 의 `BUILTIN_SETTINGS`).
 pub const CHANNEL_KEY: &str = "update.channel";
+
+/// 시작할 때 자동으로 확인할지 고르는 전역 설정 키. 내장 기본값은 `true`(위와 같은 자리).
+pub const CHECK_ON_STARTUP_KEY: &str = "update.check_on_startup";
+
+/// 끝날 때의 설치가 실패한 까닭을 다음 실행에 넘기는 파일(`$STATE` 아래, [`InstallFailure`]).
+const FAILURE_NOTE: &str = "update-failure.json";
 
 /// 릴리스마다 올리는 updater 매니페스트의 파일 이름.
 pub const MANIFEST_ASSET: &str = "latest.json";
@@ -50,8 +66,21 @@ pub const RELEASES_API: &str = match option_env!("PITWALL_UPDATE_RELEASES_API") 
     None => "https://api.github.com/repos/jang2162/pitwall/releases?per_page=30",
 };
 
-/// 채널을 읽을 전역 설정. 앱 상태로 등록한다(main.rs). 설정 계층이 없으면(`None`) stable 이다.
-pub struct Settings(pub Option<ConfigStore>);
+/// 앱 상태로 등록한다(main.rs).
+pub struct Settings {
+    /// 채널 · 시작 확인을 읽을 전역 설정. 설정 계층이 없으면(`None`) stable 이고 시작할 때 확인한다.
+    global: Option<ConfigStore>,
+    failure_note: PathBuf,
+}
+
+impl Settings {
+    pub fn new(global: Option<ConfigStore>, state_dir: &Path) -> Self {
+        Self {
+            global,
+            failure_note: state_dir.join(FAILURE_NOTE),
+        }
+    }
+}
 
 /// 시작 확인을 미루는 시간. 첫 화면(콜드 스타트 목표 1.5초)과 다투지 않게.
 const STARTUP_DELAY: Duration = Duration::from_secs(5);
@@ -83,7 +112,16 @@ fn parse_channel(value: Option<&serde_json::Value>) -> Channel {
     }
 }
 
-/// 시작할 때 확인하는가: release 빌드이고 기본 `$DATA` 로 떴을 때만. `custom_data` 는 기본이 아닌 `$DATA`
+/// 설정이 시작할 때의 확인을 켜 두었는가. `false` 만 끈다 — 키가 없거나 값이 불리언이 아니면 켠 것으로 본다.
+pub fn check_on_startup(global: &ConfigStore) -> bool {
+    parse_check_on_startup(global.snapshot().get("settings", CHECK_ON_STARTUP_KEY))
+}
+
+fn parse_check_on_startup(value: Option<&serde_json::Value>) -> bool {
+    value.and_then(serde_json::Value::as_bool).unwrap_or(true)
+}
+
+/// 이 실행이 시작할 때 확인해도 되는가: release 빌드이고 기본 `$DATA` 로 떴을 때만. `custom_data` 는 기본이 아닌 `$DATA`
 /// (`PITWALL_DATA_DIR`, main.rs 의 `custom_data`)로 떴는지 — 측정(`mise run perf`) · 시험 · 확인용 실행이 그렇다.
 pub fn auto_check(release: bool, custom_data: bool) -> bool {
     release && !custom_data
@@ -152,6 +190,106 @@ impl CheckError {
     }
 }
 
+/// 화면에 보이는 실패의 까닭. 오류 원문은 사람이 무엇을 해야 하는지 말해 주지 않고 경로가 들 수도 있어 로그에만 남긴다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Reason {
+    /// 매니페스트가 없다(404 등).
+    NoManifest,
+    /// 서명이 맞지 않거나, 서명에 실린 버전이 없거나 매니페스트와 다르다.
+    Signature,
+    /// 매니페스트에 이 기기용 파일이 없다.
+    NoPackage,
+    /// 앱이 읽기 전용 자리(DMG 안, macOS 가 격리해 옮긴 자리)에서 떴다.
+    ReadOnly,
+    /// 앱을 바꿀 권한을 얻지 못했다.
+    Permission,
+    /// 설치도 되돌리기도 실패해 옛 앱이 다른 이름으로 남았다.
+    AppMoved,
+    Network,
+    Other,
+}
+
+impl Reason {
+    const fn message(self) -> &'static str {
+        match self {
+            Reason::NoManifest => "update-reason-no-manifest",
+            Reason::Signature => "update-reason-signature",
+            Reason::NoPackage => "update-reason-no-package",
+            Reason::ReadOnly => "update-reason-read-only",
+            Reason::Permission => "update-reason-permission",
+            Reason::AppMoved => "update-reason-app-moved",
+            Reason::Network => "update-reason-network",
+            Reason::Other => "update-reason-other",
+        }
+    }
+
+    fn of(error: &tauri_plugin_updater::Error) -> Self {
+        use tauri_plugin_updater::Error;
+        match error {
+            Error::ReleaseNotFound => Reason::NoManifest,
+            Error::Minisign(_)
+            | Error::Base64(_)
+            | Error::SignatureUtf8(_)
+            | Error::SignedVersionMismatch { .. }
+            | Error::MissingSignedVersion => Reason::Signature,
+            Error::TargetNotFound(_) | Error::TargetsNotFound(_) => Reason::NoPackage,
+            Error::Io(e) if e.kind() == io::ErrorKind::ReadOnlyFilesystem => Reason::ReadOnly,
+            Error::Io(e) if e.kind() == io::ErrorKind::PermissionDenied => Reason::Permission,
+            Error::AuthenticationFailed => Reason::Permission,
+            Error::PreviousAppNotRestored(_) => Reason::AppMoved,
+            Error::Reqwest(_) | Error::Network(_) => Reason::Network,
+            _ => Reason::Other,
+        }
+    }
+}
+
+/// 로그에 남길 오류. 파일 오류의 원문에는 사용자 이름이 든 경로가 들 수 있어 종류만 남긴다.
+fn loggable(error: &tauri_plugin_updater::Error) -> String {
+    use tauri_plugin_updater::Error;
+    match error {
+        Error::Io(e) => format!("io: {:?}", e.kind()),
+        Error::PreviousAppNotRestored(_) => {
+            "the previous app was not restored to its install path".to_owned()
+        }
+        e => e.to_string(),
+    }
+}
+
+impl CheckError {
+    fn reason(&self) -> Reason {
+        match self {
+            CheckError::Releases(_) => Reason::Network,
+            CheckError::Updater(e) => Reason::of(e),
+        }
+    }
+}
+
+/// [`FAILURE_NOTE`] 의 내용.
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct InstallFailure {
+    version: String,
+    reason: Reason,
+}
+
+impl InstallFailure {
+    fn write(&self, note: &Path) -> io::Result<()> {
+        if let Some(dir) = note.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(note, serde_json::to_vec(self)?)
+    }
+
+    /// 적어 둔 실패를 꺼낸다(한 번만). 읽지 못하는 내용은 지우고 없는 것으로 본다.
+    fn take(note: &Path) -> Option<Self> {
+        let bytes = std::fs::read(note).ok()?;
+        if let Err(e) = std::fs::remove_file(note) {
+            tracing::warn!(error = ?e.kind(), "cannot remove the update failure note");
+        }
+        serde_json::from_slice(&bytes).ok()
+    }
+}
+
 impl From<tauri_plugin_updater::Error> for CheckError {
     fn from(e: tauri_plugin_updater::Error) -> Self {
         CheckError::Updater(e)
@@ -211,56 +349,139 @@ enum Trigger {
     Menu,
 }
 
-/// 설치한 업데이트로 다시 시작하려고 모든 창에 닫기를 요청했다. 앱이 끝나면 다시 시작하고, 창이 닫기를 [취소] 하면 거둔다.
-#[derive(Debug, Default)]
-pub struct PendingRestart(AtomicBool);
+/// 받아서 서명을 확인한 패키지와, 앱이 끝난 뒤 다시 시작할지. `T` 는 앱에서 [`Package`] 다(시험은 글자를 넣는다).
+struct Pending<T>(Mutex<State<T>>);
 
-impl PendingRestart {
-    pub const fn new() -> Self {
-        Self(AtomicBool::new(false))
+struct State<T> {
+    package: Option<T>,
+    restart: bool,
+}
+
+impl<T> Pending<T> {
+    const fn new() -> Self {
+        Self(Mutex::new(State {
+            package: None,
+            restart: false,
+        }))
     }
 
-    pub fn request(&self) {
-        self.0.store(true, Ordering::SeqCst);
+    fn state(&self) -> std::sync::MutexGuard<'_, State<T>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// 걸려 있던 다시 시작을 거둔다. 걸려 있었으면 `true` 다(한 번만).
-    pub fn take(&self) -> bool {
-        self.0.swap(false, Ordering::SeqCst)
+    /// 패키지를 든다. 이미 든 것은 새것으로 바꾼다.
+    fn hold(&self, package: T) {
+        self.state().package = Some(package);
+    }
+
+    fn holds(&self, same: impl FnOnce(&T) -> bool) -> bool {
+        self.state().package.as_ref().is_some_and(same)
+    }
+
+    fn request_restart(&self) {
+        self.state().restart = true;
+    }
+
+    /// 다시 시작만 거둔다(패키지는 남는다). 걸려 있었으면 `true` 다(한 번만).
+    fn cancel_restart(&self) -> bool {
+        std::mem::take(&mut self.state().restart)
+    }
+
+    /// 앱이 끝날 때 패키지와 다시 시작 여부를 꺼낸다.
+    fn take(&self) -> Option<(T, bool)> {
+        let mut state = self.state();
+        let restart = std::mem::take(&mut state.restart);
+        state.package.take().map(|package| (package, restart))
     }
 }
 
-static RESTART: PendingRestart = PendingRestart::new();
+struct Package {
+    update: tauri_plugin_updater::Update,
+    bytes: Vec<u8>,
+}
 
-/// main.rs 의 `RunEvent::Exit`(터미널 정리 뒤): 업데이트를 설치하고 창을 모두 닫은 것이면 새 버전으로 다시 시작한다.
-pub fn restart_if_installed<R: Runtime>(app: &AppHandle<R>) {
-    if RESTART.take() {
-        tracing::info!("all windows closed after the update; restarting");
-        // 새 프로세스가 아직 살아 있는 이 앱을 「기존 앱」으로 보고 인자를 넘긴 뒤 끝나지 않게 소켓을 먼저 내려놓는다.
-        tauri_plugin_single_instance::destroy(app);
+static PENDING: Pending<Package> = Pending::new();
+
+/// main.rs 의 `RunEvent::Exit`(터미널 정리 뒤): 받아 둔 업데이트가 있으면 설치하고, 사람이 다시 시작을 골랐으면 다시 띄운다.
+/// 설치가 실패해도 다시 띄운다 — 옛 버전이 떠서 까닭을 알린다. Windows 는 설치 프로그램을 띄우고 여기서 끝난다(다시 띄우는 것도
+/// 설치 프로그램이 한다).
+pub fn install_on_exit<R: Runtime>(app: &AppHandle<R>) {
+    let Some((Package { update, bytes }, restart)) = PENDING.take() else {
+        return;
+    };
+    // 새 프로세스가 아직 살아 있는 이 앱을 「기존 앱」으로 보고 인자를 넘긴 뒤 끝나지 않게 소켓을 먼저 내려놓는다.
+    tauri_plugin_single_instance::destroy(app);
+    let version = update.version.clone();
+    tracing::info!(%version, restart, "installing the update before the app ends");
+    let mut runnable = true;
+    match update.restart_after_install(restart).install(&bytes) {
+        Ok(()) => tracing::info!(%version, "update installed"),
+        Err(e) => {
+            let reason = Reason::of(&e);
+            tracing::error!(%version, ?reason, error = %loggable(&e), "update not installed");
+            runnable = reason != Reason::AppMoved;
+            if let Some(settings) = app.try_state::<Settings>() {
+                let failure = InstallFailure { version, reason };
+                if let Err(e) = failure.write(&settings.failure_note) {
+                    tracing::error!(error = ?e.kind(), "cannot leave the update failure note");
+                }
+            }
+        }
+    }
+    if restart && runnable {
         app.restart();
     }
 }
 
-/// 창이 닫기 요청을 미저장 확인에서 [취소] 했다(`src/keymap/native.ts` 의 `guardClose`). 업데이트 뒤 다시 시작하던 중이면
+/// 창이 닫기 요청을 미저장 확인에서 [취소] 했다(`src/keymap/native.ts` 의 `guardClose`). 업데이트하려고 다시 시작하던 중이면
 /// 거두고 알린다. 아니면(⌘Q · 창 닫기) 할 것이 없다.
 #[tauri::command]
 pub fn window_close_cancelled<R: Runtime>(app: AppHandle<R>) {
-    if !RESTART.take() {
+    if !PENDING.cancel_restart() {
         return;
     }
-    tracing::info!("a window kept its unsaved edits; the update starts next time");
+    tracing::info!("a window kept its unsaved edits; the update is installed when the app ends");
     tauri::async_runtime::spawn(async move {
         let text = say(&app, "update-restart-cancelled", &[]);
         notify(&app, MessageDialogKind::Info, text).await;
     });
 }
 
+/// 찾았지만 아직 설치하지 않은 새 버전.
+static AVAILABLE: Mutex<Option<String>> = Mutex::new(None);
+
+/// 메뉴의 업데이트 항목에 보일 새 버전(`menu.rs`). 「나중에」 를 고른 뒤에도 남는다.
+pub fn available() -> Option<String> {
+    AVAILABLE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+fn set_available<R: Runtime>(app: &AppHandle<R>, version: Option<String>) {
+    *AVAILABLE.lock().unwrap_or_else(PoisonError::into_inner) = version;
+    if let Err(error) = crate::menu::relabel_update(app) {
+        tracing::warn!(%error, "cannot show the new version in the menu");
+    }
+}
+
 /// 확인은 한 번에 하나다 — 시작 확인 중에 메뉴를 고르거나 메뉴를 두 번 골라도 대화상자가 겹치지 않게.
 static CHECKING: AtomicBool = AtomicBool::new(false);
 
-/// 시작 확인(setup 에서 부른다). [`auto_check`] 가 거짓이면 아무것도 하지 않는다.
+/// 시작할 때(setup 에서 부른다): 지난번 끝날 때의 설치가 실패했으면 알리고, `enabled`([`auto_check`])면 잠시 뒤 확인한다.
 pub fn on_startup<R: Runtime>(app: &AppHandle<R>, enabled: bool) {
+    let failure = app
+        .try_state::<Settings>()
+        .and_then(|s| InstallFailure::take(&s.failure_note));
+    if let Some(failure) = failure {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(STARTUP_DELAY).await;
+            install_failed(&app, failure.version, failure.reason).await;
+        });
+        // 방금 실패한 설치를 곧바로 다시 권하지 않는다. 메뉴로는 확인할 수 있다.
+        return;
+    }
     let version = app.package_info().version.to_string();
     if !enabled {
         tracing::info!(%version, "update check on startup is off for this run");
@@ -270,6 +491,15 @@ pub fn on_startup<R: Runtime>(app: &AppHandle<R>, enabled: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(STARTUP_DELAY).await;
+        // 기다리는 동안 끈 것도 지키게 확인 직전에 읽는다.
+        let on = app
+            .try_state::<Settings>()
+            .and_then(|s| s.global.as_ref().map(check_on_startup))
+            .unwrap_or(true);
+        if !on {
+            tracing::info!("update check on startup is off in the settings");
+            return;
+        }
         check(&app, Trigger::Startup).await;
     });
 }
@@ -313,7 +543,7 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
     let current = app.package_info().version.to_string();
     let channel = app
         .try_state::<Settings>()
-        .and_then(|s| s.0.as_ref().map(channel))
+        .and_then(|s| s.global.as_ref().map(channel))
         .unwrap_or(Channel::Stable);
     tracing::info!(?trigger, ?channel, %current, "checking for updates");
     let update = match find(app, channel).await {
@@ -327,9 +557,14 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
             return;
         }
         Err(e) => {
-            tracing::warn!(?trigger, error = %e, "update check failed");
+            let reason = e.reason();
+            tracing::warn!(?trigger, ?reason, error = %e, "update check failed");
             if trigger == Trigger::Menu {
-                let text = say(app, "update-check-failed", &[("error", e.to_string())]);
+                let text = say(
+                    app,
+                    "update-check-failed",
+                    &[("reason", say(app, reason.message(), &[]))],
+                );
                 notify(app, MessageDialogKind::Error, text).await;
             }
             return;
@@ -337,6 +572,7 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
     };
     let Some(update) = update else {
         tracing::info!(?trigger, %current, "no update");
+        set_available(app, None);
         if trigger == Trigger::Menu {
             let text = say(app, "update-none", &[("current", current)]);
             notify(app, MessageDialogKind::Info, text).await;
@@ -344,6 +580,7 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
         return;
     };
     tracing::info!(version = %update.version, url = %update.download_url, "update available");
+    set_available(app, Some(update.version.clone()));
     let text = say(
         app,
         "update-available",
@@ -353,18 +590,44 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
         tracing::info!(version = %update.version, "update postponed");
         return;
     }
-    match update.download_and_install(|_, _| {}, || {}).await {
-        Ok(()) => {
-            tracing::info!(version = %update.version, "update installed; closing windows to restart");
-            RESTART.request();
-            crate::menu::quit(app);
-        }
-        Err(e) => {
-            tracing::error!(version = %update.version, error = %e, "update not installed");
-            let text = say(app, "update-install-failed", &[("error", e.to_string())]);
-            notify(app, MessageDialogKind::Error, text).await;
+    let version = update.version.clone();
+    // 창을 모두 닫은 뒤에야 실패하지 않게 먼저 본다.
+    if on_read_only_volume() {
+        tracing::warn!(%version, "the app runs from a read-only volume; update not downloaded");
+        install_failed(app, version, Reason::ReadOnly).await;
+        return;
+    }
+    // 앞서 받아 두고 [취소] 로 다시 시작만 거둔 버전이면 다시 받지 않는다.
+    if !PENDING.holds(|p| p.update.version == version) {
+        match update.download(|_, _| {}, || {}).await {
+            Ok(bytes) => PENDING.hold(Package { update, bytes }),
+            Err(e) => {
+                let reason = Reason::of(&e);
+                tracing::error!(%version, ?reason, error = %loggable(&e), "update not downloaded");
+                install_failed(app, version, reason).await;
+                return;
+            }
         }
     }
+    tracing::info!(%version, "update ready; closing windows to install it and restart");
+    PENDING.request_restart();
+    crate::menu::quit(app);
+}
+
+async fn install_failed<R: Runtime>(app: &AppHandle<R>, version: String, reason: Reason) {
+    let reason = say(app, reason.message(), &[]);
+    let text = say(
+        app,
+        "update-install-failed",
+        &[("version", version), ("reason", reason)],
+    );
+    notify(app, MessageDialogKind::Error, text).await;
+}
+
+/// 앱이 읽기 전용 볼륨에서 떴는가 — DMG 안에서 연 앱, 또는 macOS 가 격리한 채 임시 자리로 옮겨 띄운 앱. 다른 OS 에서는 늘
+/// 거짓이다(AppImage 의 실행 파일은 읽기 전용 마운트 안에 있지만 설치는 그 밖의 파일을 바꾼다).
+fn on_read_only_volume() -> bool {
+    std::env::current_exe().is_ok_and(|exe| crate::shell_command::read_only_volume(&exe))
 }
 
 async fn find<R: Runtime>(
@@ -530,22 +793,106 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_close_withdraws_the_restart_and_quitting_later_does_not_restart() {
-        let pending = PendingRestart::new();
-        pending.request();
-        // 한 창이 [취소] 했다: 알릴 것이 있고, 나중의 ⌘Q 로 끝날 때는 다시 시작하지 않는다.
-        assert!(pending.take());
-        assert!(!pending.take());
-        assert!(!pending.take());
+    fn a_cancelled_close_withdraws_only_the_restart() {
+        let pending = Pending::new();
+        pending.hold("2.0.0");
+        pending.request_restart();
+        // 한 창이 [취소] 했다: 알릴 것이 한 번 있고, 패키지는 남아 나중에 끝날 때 설치한다(다시 띄우지 않는다).
+        assert!(pending.cancel_restart());
+        assert!(!pending.cancel_restart());
+        assert!(pending.holds(|v| *v == "2.0.0"));
+        assert_eq!(pending.take(), Some(("2.0.0", false)));
+        assert_eq!(pending.take(), None);
     }
 
     #[test]
-    fn closing_every_window_after_the_update_restarts_once() {
-        let pending = PendingRestart::new();
-        assert!(!pending.take(), "nothing installed, nothing to restart");
-        pending.request();
-        assert!(pending.take());
-        assert!(!pending.take());
+    fn closing_every_window_installs_and_restarts_once() {
+        let pending = Pending::new();
+        assert_eq!(pending.take(), None, "nothing downloaded, nothing to do");
+        pending.hold("2.0.0");
+        pending.hold("2.0.1");
+        pending.request_restart();
+        assert_eq!(pending.take(), Some(("2.0.1", true)));
+        assert_eq!(pending.take(), None);
+        assert!(!pending.cancel_restart());
+    }
+
+    #[test]
+    fn failures_are_told_by_their_reason() {
+        use tauri_plugin_updater::Error;
+        let io = |kind| Error::Io(io::Error::new(kind, "/Users/someone/Pitwall.app"));
+        for (error, reason) in [
+            (Error::ReleaseNotFound, Reason::NoManifest),
+            (Error::MissingSignedVersion, Reason::Signature),
+            (
+                Error::SignedVersionMismatch {
+                    signed: "1.0.0".into(),
+                    announced: "2.0.0".into(),
+                },
+                Reason::Signature,
+            ),
+            (Error::TargetsNotFound(Vec::new()), Reason::NoPackage),
+            (io(io::ErrorKind::ReadOnlyFilesystem), Reason::ReadOnly),
+            (io(io::ErrorKind::PermissionDenied), Reason::Permission),
+            (io(io::ErrorKind::StorageFull), Reason::Other),
+            (Error::PreviousAppNotRestored("/x".into()), Reason::AppMoved),
+            (Error::Network("500".into()), Reason::Network),
+        ] {
+            assert_eq!(Reason::of(&error), reason, "{error:?}");
+            assert!(!loggable(&error).contains("/Users/"), "{error:?}");
+        }
+        assert_eq!(CheckError::Releases("403".into()).reason(), Reason::Network);
+    }
+
+    /// 까닭마다 두 언어의 문장이 있다 — 없으면 대화상자에 메시지 id 가 그대로 보인다.
+    #[test]
+    fn every_reason_has_a_sentence_in_both_languages() {
+        for ftl in [
+            include_str!("../../../../extensions/i18n-default/i18n/en/menu.ftl"),
+            include_str!("../../../../extensions/i18n-default/i18n/ko/menu.ftl"),
+        ] {
+            for reason in [
+                Reason::NoManifest,
+                Reason::Signature,
+                Reason::NoPackage,
+                Reason::ReadOnly,
+                Reason::Permission,
+                Reason::AppMoved,
+                Reason::Network,
+                Reason::Other,
+            ] {
+                let id = reason.message();
+                assert!(ftl.contains(&format!("\n{id} = ")), "{id}");
+            }
+            // 오류 원문을 넣던 자리가 되살아나지 않았다.
+            let update = &ftl[ftl.find("\nupdate-title").unwrap()..];
+            assert!(!update.contains("$error"));
+        }
+    }
+
+    #[test]
+    fn an_install_failure_is_told_once_by_the_next_run() {
+        let tmp = tempfile::tempdir().unwrap();
+        let settings = Settings::new(None, &tmp.path().join("state"));
+        assert_eq!(InstallFailure::take(&settings.failure_note), None);
+        let failure = InstallFailure {
+            version: "2.0.0".into(),
+            reason: Reason::ReadOnly,
+        };
+        failure.write(&settings.failure_note).unwrap();
+        assert_eq!(InstallFailure::take(&settings.failure_note), Some(failure));
+        assert_eq!(InstallFailure::take(&settings.failure_note), None);
+        std::fs::write(&settings.failure_note, "{").unwrap();
+        assert_eq!(InstallFailure::take(&settings.failure_note), None);
+        assert!(!settings.failure_note.exists());
+    }
+
+    #[test]
+    fn only_false_turns_the_startup_check_off() {
+        assert!(parse_check_on_startup(None));
+        assert!(parse_check_on_startup(Some(&json!(true))));
+        assert!(parse_check_on_startup(Some(&json!("off"))));
+        assert!(!parse_check_on_startup(Some(&json!(false))));
     }
 
     /// deb · rpm 설치본(Linux 에서 대상을 못 찾음)은 오류가 아니라 패키지 관리자 안내다. 다른 오류와 다른 OS 는 오류로 둔다.
@@ -581,7 +928,7 @@ mod tests {
     }
 
     #[test]
-    fn the_channel_follows_the_global_setting() {
+    fn the_channel_and_the_startup_check_follow_the_global_setting() {
         use pw_core::bus::DEFAULT_CAPACITY;
         use pw_core::config::{AppPaths, ConfigSource};
         use pw_core::{EventBus, Scope};
@@ -596,13 +943,15 @@ mod tests {
             )
         };
         assert_eq!(channel(&open()), Channel::Stable, "내장 기본값");
+        assert!(check_on_startup(&open()), "내장 기본값");
         std::fs::create_dir_all(&paths.config).unwrap();
         std::fs::write(
             paths.config.join("settings.toml"),
-            "schema = 1\n[update]\nchannel = \"preview\"\n",
+            "schema = 1\n[update]\nchannel = \"preview\"\ncheck_on_startup = false\n",
         )
         .unwrap();
         assert_eq!(channel(&open()), Channel::Preview);
+        assert!(!check_on_startup(&open()));
     }
 
     /// 측정 · 시험 · 확인용 실행(기본이 아닌 `$DATA`)과 debug 빌드는 시작할 때 네트워크에 나가지 않는다.

@@ -36,8 +36,9 @@ const PROJECT_SUBDIRS: &[&str] = &["db"];
 /// - `ui.language`: UI 언어. `"system"` 이면 OS 언어를 따른다(`crates/pw-i18n`, `docs/design/07-extensibility.md` §4.1).
 /// - `mcp.preset`: MCP 툴 노출 프리셋(`docs/design/05-mcp.md` 「툴 노출 설정」 절). `crates/pw-mcp` 가 읽는다. 프로젝트 설정의 `[mcp]` 가 덮는다.
 /// - `update.channel`: 자동 업데이트 채널 `"stable"` | `"preview"`(설계 D21, `docs/design/02-tech-stack.md` §3-1). 데스크톱이 읽는다(`apps/desktop/src-tauri/src/update.rs`).
+/// - `update.check_on_startup`: 시작할 때 업데이트를 확인할지. 같은 자리에서 읽는다.
 const BUILTIN_PROJECT: &str = "schema = 1\n\n[sample]\ngreeting = \"hello\"\n";
-const BUILTIN_SETTINGS: &str = "schema = 1\n\n[sample]\ngreeting = \"hello\"\n\n[diagnostics]\ncrash_reports = false\n\n[ui]\nlanguage = \"system\"\n\n[mcp]\npreset = \"standard\"\n\n[update]\nchannel = \"stable\"\n";
+const BUILTIN_SETTINGS: &str = "schema = 1\n\n[sample]\ngreeting = \"hello\"\n\n[diagnostics]\ncrash_reports = false\n\n[ui]\nlanguage = \"system\"\n\n[mcp]\npreset = \"standard\"\n\n[update]\nchannel = \"stable\"\ncheck_on_startup = true\n";
 
 /// 스냅숏: 파일 id 마다 병합된 값과, 이번 읽기에서 생긴 알림.
 #[derive(
@@ -1425,7 +1426,7 @@ mod tests {
                 "diagnostics": {"crash_reports": false},
                 "ui": {"language": "system"},
                 "mcp": {"preset": "standard"},
-                "update": {"channel": "stable"}
+                "update": {"channel": "stable", "check_on_startup": true}
             })
         );
         assert!(paths.state.join("backup/settings.toml.v0").is_file());

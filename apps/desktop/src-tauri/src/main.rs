@@ -390,7 +390,8 @@ fn main() {
             config_log::log_fault(&Scope::Host, &fault);
         }
     }
-    let update_settings = update::Settings(host.config().map(|c| c.global.clone()));
+    let update_settings =
+        update::Settings::new(host.config().map(|c| c.global.clone()), &paths.state);
     let auto_update = update::auto_check(RELEASE, custom_data(&paths).is_some());
     let config_events = config_log::subscribe(host.bus());
     let router = Arc::new(HostRouter::new());
@@ -519,13 +520,13 @@ fn main() {
         .expect("Tauri 앱을 시작하지 못했다")
         .run(|app, event| {
             // Tauri 는 이 뒤에 `std::process::exit` 로 끝나 Drop 이 돌지 않는다. 터미널의 셸 · 그 자식(SIGHUP 을 무시하는 것 포함)을
-            // 여기서 기다려 끝낸다(M1-08). 업데이트를 설치하고 창을 모두 닫은 것이면 그 뒤 새 버전으로 다시 시작한다.
+            // 여기서 기다려 끝낸다(M1-08). 받아 둔 업데이트는 그 뒤에 설치한다.
             if let tauri::RunEvent::Exit = event {
                 // MCP: 대기 중인 승인을 거두고 세션들의 감사 큐를 비운다 — 최대 2초 종료가 늦어질 수 있다(16-m5-plan M5-12).
                 app.state::<pw_mcp::sessions::Sessions>()
                     .shutdown(std::time::Duration::from_secs(2));
                 end_processes_on_exit();
-                update::restart_if_installed(app);
+                update::install_on_exit(app);
             }
         });
 }
