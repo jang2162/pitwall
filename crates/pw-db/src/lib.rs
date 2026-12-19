@@ -1,4 +1,4 @@
-//! DB 코어(`docs/design/02-tech-stack.md` §2.7, 14-m3-plan.md).
+//! DB 코어(`docs/design/02-tech-stack.md` 「DB 계층: DBX 구조 참고」, 14-m3-plan.md).
 //!
 //! 드라이버는 `pw_db_driver` 의 trait 로만 부른다 — 이 크레이트는 드라이버 크레이트(`pw-db-driver-*`)에 의존하지 않는다
 //! (결정 M3-D3, `tests/driver_free.rs`). 드라이버는 데스크톱 크레이트가 [`DriverRegistry`] 에 넣는다.

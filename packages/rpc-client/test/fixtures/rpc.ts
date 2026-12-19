@@ -160,7 +160,7 @@ export type MethodKind = "unary" | "stream";
 
 /**  메서드 하나의 메타데이터. `rpc_method!` 가 상수로 만든다. */
 export type MethodMeta = {
-	/**  `<module>.<action>` (`docs/design/03-architecture.md` §4). */
+	/**  `<module>.<action>` (`docs/design/03-architecture.md` 「RPC 설계」). */
 	name: string,
 	kind: MethodKind,
 	tier: Tier,
@@ -259,7 +259,7 @@ export type StreamOutcome =
 { status: "cancelled" };
 
 /**
- *  `docs/design/03-architecture.md` §4 의 `events.subscribe({ projectId, topics })`.
+ *  `docs/design/03-architecture.md` 「RPC 설계」 의 `events.subscribe({ projectId, topics })`.
  *  토픽은 정확히 일치해야 한다(와일드카드 없음).
  */
 export type SubscribeParams = {
@@ -276,7 +276,7 @@ export type Subscribed = {
 };
 
 /**
- *  권한 등급. 값과 순서는 `docs/design/05-mcp.md` §3 「권한 모델」 표를 따른다.
+ *  권한 등급. 값과 순서는 `docs/design/05-mcp.md` 「권한 모델」 표를 따른다.
  * 
  *  디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.
  *  호출 가능 여부는 [`RoleSet`] 이 정한다.

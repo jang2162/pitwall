@@ -149,7 +149,7 @@ export function declineTrust(doc: Document): boolean {
 /**
  * 원격 체크아웃으로 바뀌었는가 — 그 체크아웃의 트리 행(`perf` 또는 `dir0`)이 보이고 **신뢰 묻기가 DOM 에서 사라졌을 때**의 그 행.
  * 묻기는 「신뢰하지 않음」 을 누른 뒤에도 그 답을 저장하는 동안(첫 버튼이 비활성인 채) 남아 있고, 그동안 키맵은 창 단위 키를 받지
- * 않는다. 행만 보고 끝내면 뒤 단계가 보낸 ⌘⇧O 가 버려져 첫 회만 실패했다(V1 재측정 §7, 2026-12-15 — 키를 보낼 때 묻기가 DOM 에
+ * 않는다. 행만 보고 끝내면 뒤 단계가 보낸 ⌘⇧O 가 버려져 첫 회만 실패했다(V1 재측정 「원격 신뢰를 거절한 회」, 2026-12-15 — 키를 보낼 때 묻기가 DOM 에
  * 있었고 키맵이 받지 않았다, 닫힌 뒤의 두 번째 키는 팝업을 열었다).
  */
 export function remoteCheckoutShown(doc: Document, root?: string): HTMLElement | null {
@@ -159,7 +159,7 @@ export function remoteCheckoutShown(doc: Document, root?: string): HTMLElement |
 
 /**
  * ⌘⇧O 팝업이 열리지 않았을 때 그 자리에 무엇이 있었는지 — 신뢰 묻기가 DOM 에 남았는지(첫 버튼이 눌린 채 비활성인지), 다른 대화상자,
- * 초점. 시간 초과 오류 뒤에 붙여 하네스 탓(키를 너무 일찍 보냄)과 제품 탓(거절 뒤에도 묻기가 남음)을 가른다(V1 재측정 §7).
+ * 초점. 시간 초과 오류 뒤에 붙여 하네스 탓(키를 너무 일찍 보냄)과 제품 탓(거절 뒤에도 묻기가 남음)을 가른다(V1 재측정 「원격 신뢰를 거절한 회」).
  */
 export function popupBlockers(doc: Document): string {
   const trust = doc.querySelector(TRUST_DIALOG);
@@ -243,7 +243,7 @@ async function fuzzy(env: ScenarioEnv, remote: boolean) {
   const { doc } = env;
   const wait = remote ? REMOTE_WAIT_MS : 60_000;
   if (doc.activeElement instanceof HTMLElement) doc.activeElement.blur();
-  // 키맵이 받았으면(preventDefault) 참 — 팝업이 열리지 않을 때 키가 버려졌는지 받아 놓고 못 연 것인지를 가른다(V1 재측정 §7).
+  // 키맵이 받았으면(preventDefault) 참 — 팝업이 열리지 않을 때 키가 버려졌는지 받아 놓고 못 연 것인지를 가른다(V1 재측정 「원격 신뢰를 거절한 회」).
   const goToFile = () =>
     !doc.body.dispatchEvent(
       new KeyboardEvent("keydown", {

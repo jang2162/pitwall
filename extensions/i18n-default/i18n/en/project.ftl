@@ -33,7 +33,7 @@ action-tool-window-stretch-down = Move Tool Window Edge Down
 tool-window-bar-left = Left tool windows
 tool-window-bar-right = Right tool windows
 tool-window-bar-bottom = Bottom tool windows
-# Tool window header (10-ui §2.4, V1-46): names of the ⋮ options menu and the — hide button, and the "Move to" items.
+# Tool window header (10-ui 「S4. 프로젝트 창 (메인)」, V1-46): names of the ⋮ options menu and the — hide button, and the "Move to" items.
 tool-window-header-options = Options
 tool-window-header-hide = Hide
 tool-window-header-move-to = Move to
@@ -167,7 +167,7 @@ editor-unsaved-cancel = Cancel
 editor-unsaved-save-incomplete = Not closed: some files could not be saved
 
 action-editor-close-tab = Close Tab
-# ⌘W · 메뉴 「닫기」: 에디터 탭이 있으면 탭, 없으면 창(10-ui §5.2).
+# ⌘W · 메뉴 「닫기」: 에디터 탭이 있으면 탭, 없으면 창(10-ui 「탭 · 에디터 영역」).
 action-editor-close-tab-or-window = Close Tab or Window
 action-editor-close-other-tabs = Close Other Tabs
 action-editor-split-right = Split Right

@@ -2,7 +2,7 @@
 # 출처표 scripts/grammars.toml 을 고치고 `mise run grammars` 로 다시 만든다.
 #
 # 판별은 Linguist 의 「HTTP」(확장자 `.http`)를 그대로 쓴다. `.rest` 는 Linguist 에서 reStructuredText 이고 확장이 기여한 확장자는
-# Linguist 가 판정하지 못한 파일에만 쓰이므로(07 §4.3) 여기에 적지 않는다 — `.rest` 를 HTTP 로 열려면 설정
+# Linguist 가 판정하지 못한 파일에만 쓰이므로(07 「언어 판별 — GitHub Linguist 데이터」) 여기에 적지 않는다 — `.rest` 를 HTTP 로 열려면 설정
 # `[languages.mapping] "*.rest" = "HTTP"`.
 id = "dev.pitwall.lang-http"
 name = "HTTP"
@@ -17,8 +17,8 @@ builtin_grammar = "http"
 queries = "queries/http"
 line_comment = "#"
 
-# 보내기(19-v1-plan V1-26 · §5 Q3 ①): 실행 코드는 확장에 없다 — 앱에 링크된 코어 실행기 `http`(crates/pw-http)를 이 언어에 건다.
-# 이 기여가 없으면 에디터가 ▶ 을 그리지 않고 Host 도 보내기를 거절한다. 실행기 기여는 내장 확장만 쓴다(07 §2).
+# 보내기(19-v1-plan V1-26 · 「판정 필요」 Q3 ①): 실행 코드는 확장에 없다 — 앱에 링크된 코어 실행기 `http`(crates/pw-http)를 이 언어에 건다.
+# 이 기여가 없으면 에디터가 ▶ 을 그리지 않고 Host 도 보내기를 거절한다. 실행기 기여는 내장 확장만 쓴다(07 「확장 매니페스트」).
 [contributes.runners.http]
 language = "http"
 builtin = "http"

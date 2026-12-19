@@ -7,7 +7,7 @@
 //! - 글 · 목록에 상한을 두고, 저장 이름 · 설치 폴더 안 경로는 폴더 밖으로 나가지 못하게 검사하고, 받을 주소는 HTTPS 만 받는다
 //!   (결정 M4-D17 — 받기 자체의 검사는 설치기 M4-04 가 다시 한다).
 //!
-//! 지원 범위: purl 형식 `github` · `generic` · `npm` · `pypi` · `openvsx`(§3 — 나머지는 「지원하지 않음」), `bin` 의 위임 접두
+//! 지원 범위: purl 형식 `github` · `generic` · `npm` · `pypi` · `openvsx`(15-m4-plan 「M4 에서 하지 않는 것」 — 나머지는 「지원하지 않음」), `bin` 의 위임 접두
 //! `npm:` · `pypi:` · `python:` · `exec:` · `node:` · `pyvenv:` 과 설치 폴더 안 경로(표현식 `{{source.asset.bin}}` ·
 //! `{{source.bin}}` 등을 푼 것), 표현식은 [`crate::expr`]. `openvsx` · `exec:` · `node:` · `pyvenv:` 은 기본 번들 디버거가 쓰는 것이다
 //! (17-m6-plan.md M6-16 — codelldb `exec:`, js-debug-adapter `node:`, debugpy `pyvenv:`, java-debug-adapter `openvsx`).
@@ -80,7 +80,7 @@ pub enum ToolUnsupported {
     /// 형식이 맞지 않는다(필수 키가 없다 · 형이 다르다 · 상한을 넘는다 · 경로가 폴더 밖이다).
     #[serde(rename_all = "camelCase")]
     InvalidDefinition { message: String },
-    /// 설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md §3, 17-m6-plan.md 「3」).
+    /// 설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md 「M4 에서 하지 않는 것」, 17-m6-plan.md 「3」).
     #[serde(rename_all = "camelCase")]
     PurlType { purl_type: String },
     /// 지원하지 않는 `bin` 위임(`java-jar:` · `golang:` 등).

@@ -36,7 +36,7 @@ export function parentDir(path: string): string {
   return i <= 0 ? trimmed : trimmed.slice(0, i);
 }
 
-/** 후보 줄의 이유(10-ui §2.2 `.git · build.gradle.kts`). */
+/** 후보 줄의 이유(10-ui 「S2. 프로젝트 찾기 팝업」 `.git · build.gradle.kts`). */
 export function candidateReasons(candidate: RootCandidate, T: WelcomeStrings): string {
   return [
     ...(candidate.worktreeMain ? [T.find.worktreeMain] : []),
@@ -110,7 +110,7 @@ export function openArgsFor(
   };
 }
 
-/** 레지스트리 파일을 쓸 수 없어 거절된 쓰기(`STORAGE_UNAVAILABLE`, docs/design/03-architecture.md §5-0). */
+/** 레지스트리 파일을 쓸 수 없어 거절된 쓰기(`STORAGE_UNAVAILABLE`, docs/design/03-architecture.md 「파일 위치 — XDG 규칙」). */
 export function isStorageUnavailable(e: unknown): boolean {
   return e instanceof RpcCallError && e.code === ERROR_CODE.STORAGE_UNAVAILABLE;
 }

@@ -316,7 +316,7 @@ describe("updating an expired server", () => {
   });
 });
 
-// 19-v1-plan.md V1-16(18 §7.6 G14): 다른 머신의 설치 · 업데이트가 실패하면 알림 제목 앞에 그 머신 이름이 붙는다(`onMachine`) —
+// 19-v1-plan.md V1-16(18 「M8 이월」 G14): 다른 머신의 설치 · 업데이트가 실패하면 알림 제목 앞에 그 머신 이름이 붙는다(`onMachine`) —
 // 사람이 어느 머신의 서버가 실패했는지 안다. UI 언어(ko · en)마다.
 describe("a failed install or update on another machine", () => {
   function failing() {

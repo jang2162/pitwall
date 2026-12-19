@@ -1,6 +1,6 @@
-// 키 표기(docs/design/10-ui.md §4.5 「키 표기」)를 물리 키 조합으로 읽고, 표시 라벨 · 네이티브 메뉴 accelerator 로 바꾼다.
+// 키 표기(docs/design/10-ui.md 「키맵 커스텀」 의 「키 표기」)를 물리 키 조합으로 읽고, 표시 라벨 · 네이티브 메뉴 accelerator 로 바꾼다.
 //
-// 매칭은 `KeyboardEvent.code`(물리 키 자리)로 한다(§4.4 「물리 키 기준」). 한글 입력 상태에서 ⌘⇧A 의 `key` 는 "ㅁ" 으로
+// 매칭은 `KeyboardEvent.code`(물리 키 자리)로 한다(10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 「물리 키 기준」). 한글 입력 상태에서 ⌘⇧A 의 `key` 는 "ㅁ" 으로
 // 오지만 `code` 는 "KeyA" 다. 그래서 키 이름은 모두 US 배열 자리의 `code` 로 읽는다 — `"a"` 는 「A 자리의 키」다.
 // 그 대가로 AZERTY · Dvorak 처럼 글자 자리가 다른 배열에서는 표기의 글자와 누르는 글자가 다르다. 표시 라벨만은
 // 배열 지도(`LayoutMap`)가 있으면 그 배열의 글자로 보여 준다.
@@ -328,7 +328,7 @@ export function toAccelerator(seq: KeySequence, platform?: Platform): string | u
   return [...mods, s.code].join("+");
 }
 
-// 배정해도 앱에 오지 않는 OS 키(§4.4 「OS 예약 키」). 다 모은 목록이 아니라 흔히 부딪히는 것만이다.
+// 배정해도 앱에 오지 않는 OS 키(10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 「OS 예약 키」). 다 모은 목록이 아니라 흔히 부딪히는 것만이다.
 const RESERVED: Record<Platform, [string, string][]> = {
   mac: [
     ["cmd+h", "앱 가리기"],

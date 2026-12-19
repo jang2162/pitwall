@@ -66,7 +66,7 @@ pub struct LspServers {
 /// 한 프로젝트에서 서버 하나를 띄우는 데 필요한 것. 서버 관리자(M4-05)가 받는다.
 ///
 /// 서버 환경(`env`) · 합친 설정은 비밀을 담을 수 있어 `Debug` 는 손으로 쓴다 — 값 대신 이름 · 키만 찍는다
-/// (`docs/design/03-architecture.md` §5-1). 로그에는 이것을 `{:?}` 로 써도 된다.
+/// (`docs/design/03-architecture.md` 「런타임 환경」). 로그에는 이것을 `{:?}` 로 써도 된다.
 #[derive(Clone, PartialEq)]
 pub struct ServerSetup {
     /// 기여한 확장의 id.

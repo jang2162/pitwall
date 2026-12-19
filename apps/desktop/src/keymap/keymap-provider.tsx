@@ -73,7 +73,7 @@ function writeLastGood(good: LastGoodKeymap) {
 
 export interface ShortcutLabel {
   readonly text: string;
-  /** OS 가 가져가 앱에 오지 않는 키면 그 이유(10-ui §4.4 「OS 예약 키」). */
+  /** OS 가 가져가 앱에 오지 않는 키면 그 이유(10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 「OS 예약 키」). */
   readonly reserved?: string;
 }
 
@@ -406,7 +406,7 @@ export function sharesKey(bindings: readonly Binding[], a: string, b: string): b
   return [...keysOf(b)].some((k) => ofA.has(k));
 }
 
-/** 키맵 파일 오류 · 경고를 창 아래에 띄운다(10-ui §4.5 「오류는 알림으로」 — 알림 기능이 생기기 전의 최소 표시). */
+/** 키맵 파일 오류 · 경고를 창 아래에 띄운다(10-ui 「키맵 커스텀」 의 「오류는 알림으로」 — 알림 기능이 생기기 전의 최소 표시). */
 export function KeymapErrorBar() {
   const { error, warnings } = useKeymap();
   const T = useAppStrings().keymap;

@@ -115,7 +115,7 @@ export function timeIn(locale: string | undefined): (ms: number) => string {
 
 /**
  * 세션 알림의 문장. `formatTime` 은 `unattended` 의 시각(유닉스 밀리초)을 사람의 시각으로 바꾼다 — 고른 UI 언어로 쓰게
- * [`timeIn`] 을 넘긴다(시스템 로캘 기본값은 두지 않는다, 07-extensibility.md §4.1).
+ * [`timeIn`] 을 넘긴다(시스템 로캘 기본값은 두지 않는다, 07-extensibility.md 「UI 언어 (i18n)」).
  */
 export function dbNoticeText(
   notice: DbSessionNotice,

@@ -33,7 +33,7 @@ action-tool-window-stretch-down = 툴 윈도우 경계를 아래로
 tool-window-bar-left = 왼쪽 툴 윈도우
 tool-window-bar-right = 오른쪽 툴 윈도우
 tool-window-bar-bottom = 하단 툴 윈도우
-# 툴 윈도우 머리(10-ui §2.4 「툴 윈도우 머리」, V1-46): ⋮ 옵션 메뉴 · — 감추기 단추의 이름과 「옮기기」 항목.
+# 툴 윈도우 머리(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46): ⋮ 옵션 메뉴 · — 감추기 단추의 이름과 「옮기기」 항목.
 tool-window-header-options = 옵션
 tool-window-header-hide = 감추기
 tool-window-header-move-to = 옮기기
@@ -167,7 +167,7 @@ editor-unsaved-cancel = 취소
 editor-unsaved-save-incomplete = 저장하지 못한 파일이 있어 닫지 않았다
 
 action-editor-close-tab = 탭 닫기
-# ⌘W · 메뉴 「닫기」: 에디터 탭이 있으면 탭, 없으면 창(10-ui §5.2).
+# ⌘W · 메뉴 「닫기」: 에디터 탭이 있으면 탭, 없으면 창(10-ui 「탭 · 에디터 영역」).
 action-editor-close-tab-or-window = 탭 또는 창 닫기
 action-editor-close-other-tabs = 다른 탭 모두 닫기
 action-editor-split-right = 오른쪽으로 분할

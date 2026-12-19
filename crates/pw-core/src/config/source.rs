@@ -33,9 +33,9 @@ const PROJECT_SUBDIRS: &[&str] = &["db"];
 
 /// 내장 기본값 — 키를 정한 기능은 자기 기본값을 여기에 둔다. 아직 키가 없는 자리는 **예시 키**(`sample`)만 있다.
 /// - `diagnostics.crash_reports`: 크래시 리포트 전송(opt-in, 설계 D22). 데스크톱이 읽는다(`apps/desktop/src-tauri/src/diag.rs`).
-/// - `ui.language`: UI 언어. `"system"` 이면 OS 언어를 따른다(`crates/pw-i18n`, `docs/design/07-extensibility.md` §4.1).
+/// - `ui.language`: UI 언어. `"system"` 이면 OS 언어를 따른다(`crates/pw-i18n`, `docs/design/07-extensibility.md` 「UI 언어 (i18n)」).
 /// - `mcp.preset`: MCP 툴 노출 프리셋(`docs/design/05-mcp.md` 「툴 노출 설정」 절). `crates/pw-mcp` 가 읽는다. 프로젝트 설정의 `[mcp]` 가 덮는다.
-/// - `update.channel`: 자동 업데이트 채널 `"stable"` | `"preview"`(설계 D21, `docs/design/02-tech-stack.md` §3-1). 데스크톱이 읽는다(`apps/desktop/src-tauri/src/update.rs`).
+/// - `update.channel`: 자동 업데이트 채널 `"stable"` | `"preview"`(설계 D21, `docs/design/02-tech-stack.md` 「배포 · 업데이트」). 데스크톱이 읽는다(`apps/desktop/src-tauri/src/update.rs`).
 /// - `update.check_on_startup`: 시작할 때 업데이트를 확인할지. 같은 자리에서 읽는다.
 const BUILTIN_PROJECT: &str = "schema = 1\n\n[sample]\ngreeting = \"hello\"\n";
 const BUILTIN_SETTINGS: &str = "schema = 1\n\n[sample]\ngreeting = \"hello\"\n\n[diagnostics]\ncrash_reports = false\n\n[ui]\nlanguage = \"system\"\n\n[mcp]\npreset = \"standard\"\n\n[update]\nchannel = \"stable\"\ncheck_on_startup = true\n";
@@ -268,10 +268,10 @@ impl ConfigSource {
         }
     }
 
-    /// 「개인 전용」 프로젝트 설정: `.pitwall/` 과 같은 구조를 `$CONFIG/projects/<slug>/` 에 둔다(설계 §5).
+    /// 「개인 전용」 프로젝트 설정: `.pitwall/` 과 같은 구조를 `$CONFIG/projects/<slug>/` 에 둔다(설계 03-architecture 「데이터 저장」).
     /// slug 는 프로젝트 레지스트리(M0-09)가 정한다. 경로 한 칸(`[A-Za-z0-9._-]`, `.` 로 시작하지 않음)만 받는다.
     ///
-    /// 원본 보관은 `$STATE/backup/projects/<slug>/` — `$CONFIG` 에는 사람이 편집하는 TOML 만 두므로(§5-0) 그 안에 두지 않는다.
+    /// 원본 보관은 `$STATE/backup/projects/<slug>/` — `$CONFIG` 에는 사람이 편집하는 TOML 만 두므로(03-architecture 「파일 위치 — XDG 규칙」) 그 안에 두지 않는다.
     pub fn personal(paths: &AppPaths, slug: &str) -> Result<Self, ConfigError> {
         let valid = !slug.is_empty()
             && !slug.starts_with('.')
@@ -707,7 +707,7 @@ struct Found {
 }
 
 /// `dir/*.toml` 과 `dir/<sub>/*.toml`. 숨김 파일(`.` 으로 시작)은 건너뛴다. 폴더가 없으면 빈 목록.
-/// 심링크는 따라가서 판정한다 — dotfiles 도구(stow · yadm · chezmoi 링크 모드)가 `$CONFIG/*.toml` 을 링크로 둔다(§5-0).
+/// 심링크는 따라가서 판정한다 — dotfiles 도구(stow · yadm · chezmoi 링크 모드)가 `$CONFIG/*.toml` 을 링크로 둔다(03-architecture 「파일 위치 — XDG 규칙」).
 /// 대상이 없는 심링크는 `broken` 에 모은다(조용히 빠지면 사용자에게는 「설정이 안 먹는다」 로만 보인다).
 fn list(
     dir: &Path,
@@ -1309,7 +1309,7 @@ mod tests {
         }
     }
 
-    /// dotfiles 도구가 둔 심링크를 따라 읽고, 대상이 없는 링크는 알림으로 남긴다(§5-0 dotfiles 동기화).
+    /// dotfiles 도구가 둔 심링크를 따라 읽고, 대상이 없는 링크는 알림으로 남긴다(03-architecture 「파일 위치 — XDG 규칙」 dotfiles 동기화).
     #[cfg(unix)]
     #[test]
     fn symlinked_files_are_read_and_broken_links_are_reported() {

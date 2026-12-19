@@ -1,4 +1,4 @@
-//! Pitwall UI 언어(`docs/design/07-extensibility.md` §4.1): 확장 레지스트리의 UI 번역(Fluent `.ftl`)을 모으고, 언어 설정 ·
+//! Pitwall UI 언어(`docs/design/07-extensibility.md` 「UI 언어 (i18n)」): 확장 레지스트리의 UI 번역(Fluent `.ftl`)을 모으고, 언어 설정 ·
 //! OS 언어로 쓸 언어를 고르고, Rust 가 그리는 문자열(네이티브 메뉴 등)을 만든다. 웹뷰는 같은 리소스를 `i18n.get` 으로 받아
 //! `@fluent/react` 로 그린다(`apps/desktop/src/i18n`).
 //!

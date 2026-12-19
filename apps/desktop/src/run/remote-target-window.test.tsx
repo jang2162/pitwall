@@ -2565,7 +2565,7 @@ it("keeps another machine's debug session in view after the active checkout move
   expect(windowDebug().store.getState().elsewhere).toEqual([]);
 });
 
-// V1-12(18 §7.6 G10): 그 머신에 끝나지 않은 디버그 세션이 있으면 디버그 기능이 활성과 상관없이 그 머신을 쥔다 — 활성을 옮겨도
+// V1-12(18 「M8 이월」 G10): 그 머신에 끝나지 않은 디버그 세션이 있으면 디버그 기능이 활성과 상관없이 그 머신을 쥔다 — 활성을 옮겨도
 // 그 머신 링크가 닫혔다 다시 열리지 않는다(`remote.connect` 가 다시 불리지 않는다). 세션을 끝내면 놓아 링크가 닫힌다.
 it("keeps the link of a machine with a live debug session open while the active checkout moves away", async () => {
   await stopOnMini("/work/demo/src/app.py");

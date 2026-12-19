@@ -92,9 +92,9 @@ pub const SCENARIO_EVENTS: &[&str] = &[
     "symbol_keys",
     "symbol_keys_second",
     "server_ready",
-    // 타이핑 키마다의 몫(15-m4-plan §3 「타이핑 지연 LSP 켬 − 끔」).
+    // 타이핑 키마다의 몫(15-m4-plan 「M4 에서 하지 않는 것」 의 「타이핑 지연 LSP 켬 − 끔」).
     "typing_keys",
-    // 유휴 중에 그리기 갱신을 거는 출처(15-m4-plan §3 「rust-analyzer 창이 유휴에도 다시 그리는 까닭」).
+    // 유휴 중에 그리기 갱신을 거는 출처(15-m4-plan 「M4 에서 하지 않는 것」 의 「rust-analyzer 창이 유휴에도 다시 그리는 까닭」).
     "idle_sources",
     // 실행 · 디버그 시나리오(M6-22, src/perf-scenario-run.ts).
     "run_started",

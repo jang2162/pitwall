@@ -1,4 +1,4 @@
-// 알림(docs/design/10-ui.md §2.8 「빈 상태 · 오류 상태」, F11-5): 토스트로 잠깐 띄우고 알림 툴 윈도우에 기록으로 남긴다.
+// 알림(docs/design/10-ui.md 「빈 상태 · 오류 상태」, F11-5): 토스트로 잠깐 띄우고 알림 툴 윈도우에 기록으로 남긴다.
 // 오류는 알림 툴 윈도우를 볼 때까지 오른쪽 툴 윈도우 바의 알림 단추에 배지로 센다(layout/project-window.tsx, V1-41). 기록은 창 하나의 메모리에만 있다 — 창을 닫으면 사라진다.
 //
 // 알림을 내는 법: 창 안의 컴포넌트에서 `const notify = useNotify();` 를 받아 `notify({ level: "error", title, body })`.
@@ -309,7 +309,7 @@ export interface ProgressInput {
   cancel?: NotificationAction;
   /**
    * [취소] 로 끝난 진행의 기록 제목(「가져오기를 취소했다」). 있으면 `end` 가 그 행을 지우지 않고 이 제목으로 바꿔 남긴다 — 토스트는
-   * 띄우지 않는다(취소는 실패가 아니다, 10-ui.md §2.8). 없으면 다른 끝과 같이 지운다.
+   * 띄우지 않는다(취소는 실패가 아니다, 10-ui.md 「빈 상태 · 오류 상태」). 없으면 다른 끝과 같이 지운다.
    */
   cancelled?: string;
 }
@@ -475,7 +475,7 @@ function firstLocale(bundles: Iterable<{ locales: string[] }>): string | undefin
   return undefined;
 }
 
-/** 시각은 고른 UI 언어로(07-extensibility.md §4.1 — 시스템 로캘이 아니다). */
+/** 시각은 고른 UI 언어로(07-extensibility.md 「UI 언어 (i18n)」 — 시스템 로캘이 아니다). */
 function time(at: number, locale: string | undefined) {
   return new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 }

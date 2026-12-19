@@ -237,7 +237,7 @@ function dragsWindow(target: Element): boolean {
   return false;
 }
 
-it("lays out the toolbar of 10-ui §2.4 in order, each button named after its action with its shortcut", async () => {
+it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, each button named after its action with its shortcut", async () => {
   await mount();
   const order = [
     ...toolbar().querySelectorAll<HTMLElement>("[data-toolbar-action], [data-toolbar-run]"),
@@ -341,8 +341,8 @@ it("drags the window from the toolbar's empty space but not from its buttons", a
   }
 });
 
-it("keeps the status bar to the 10-ui §2.4 list: no theme, appearance or open-with, the connection as `local`", async () => {
-  // 10-ui §2.4 「상태바」 행의 항목 목록과 같은 자리 표. 알림은 오른쪽 바 배지다(V1-41).
+it("keeps the status bar to the 10-ui 「S4. 프로젝트 창 (메인)」 list: no theme, appearance or open-with, the connection as `local`", async () => {
+  // 10-ui 「S4. 프로젝트 창 (메인)」 의 「상태바」 행의 항목 목록과 같은 자리 표. 알림은 오른쪽 바 배지다(V1-41).
   expect(Object.keys(STATUS_SLOTS)).toEqual([
     "branch",
     "fileWindow",

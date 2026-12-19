@@ -190,7 +190,7 @@ impl ProjectOpen {
 
 const PROJECT_LABEL_PREFIX: &str = "project-";
 
-/// 프로젝트 창의 label. 프로젝트마다 창이 하나라(03-architecture §3) label 이 곧 「그 프로젝트의 창」이다.
+/// 프로젝트 창의 label. 프로젝트마다 창이 하나라(03-architecture 「프로세스 · 창 모델」) label 이 곧 「그 프로젝트의 창」이다.
 pub fn project_label(project_id: &str) -> String {
     format!("{PROJECT_LABEL_PREFIX}{project_id}")
 }

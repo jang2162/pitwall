@@ -1,4 +1,4 @@
-// 툴바의 키보드 이동(19-v1-plan V1-45, 10-ui §4 · §6). WAI-ARIA 의 toolbar 꼴 — roving tabindex:
+// 툴바의 키보드 이동(19-v1-plan V1-45, 10-ui 「키보드」 · 「접근성 · 기타」). WAI-ARIA 의 toolbar 꼴 — roving tabindex:
 //
 // - Tab 은 툴바에 한 번 들어간다(항목 하나만 `tabIndex=0`, 나머지는 `-1`). 다시 들어오면 마지막으로 포커스가 있던 항목이다
 // - 가로 툴바는 ← / →, 세로 툴바(`aria-orientation="vertical"`)는 ↑ / ↓ 로 옆 항목에 간다(끝에서 처음으로 돈다). Home / End 는

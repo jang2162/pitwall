@@ -1,4 +1,4 @@
-// diff 뷰 컴포넌트(docs/design/13-m2-plan.md M2-15 · §2 「공유 부품의 주인」): 파일 하나의 diff 를 `@codemirror/merge` 로 그린다.
+// diff 뷰 컴포넌트(docs/design/13-m2-plan.md M2-15 · 「순서 (의존 관계)」 의 「공유 부품의 주인」): 파일 하나의 diff 를 `@codemirror/merge` 로 그린다.
 // 커밋 상세 · 두 커밋 비교(이 행), 커밋 툴 윈도우의 미리보기(M2-16) · 파일 히스토리(M2-18) · 머지 도구(M2-19)가 이것을 쓴다.
 //
 // - 변경은 Rust 가 계산한 hunk 다(`git.diff`, 결정 M2-D9). merge 에는 `diffConfig.override` 로 묶음마다 변경 하나를 넘기고, 칠하는

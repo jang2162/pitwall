@@ -1,4 +1,4 @@
-//! Host 가 창에 알림을 내는 길(`docs/design/10-ui.md` §2.8 「빈 상태 · 오류 상태」, F11-5): 버스 토픽 [`TOPIC_SHOW`].
+//! Host 가 창에 알림을 내는 길(`docs/design/10-ui.md` 「빈 상태 · 오류 상태」, F11-5): 버스 토픽 [`TOPIC_SHOW`].
 //!
 //! 창(`apps/desktop/src/notifications`)이 Host 범위와 자기 프로젝트 범위의 이 토픽을 구독해 토스트 · 알림 기록으로 띄운다. Host 는
 //! 문장을 만들지 않고 Fluent 메시지 id 와 인자를 보낸다 — 원격 창은 Host 와 다른 언어일 수 있다. 본문은 원문(경로 · 오류 메시지)이라

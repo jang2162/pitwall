@@ -1,4 +1,4 @@
-//! 터미널에 띄울 셸과 그 환경(결정 M1-D14, `docs/design/12-m1-plan.md` §4).
+//! 터미널에 띄울 셸과 그 환경(결정 M1-D14, `docs/design/12-m1-plan.md` 「착수 전 준비물 · 결정」).
 //!
 //! - 셸: 전역 설정 `[terminal] shell = [argv]` 가 있으면 그것. 없으면 `$SHELL -l`(`$SHELL` 은 런타임 환경의 것, 없으면 사용자
 //!   계정의 셸, 그것도 없으면 `/bin/sh`). Windows 는 런타임 PATH 의 `pwsh.exe`, 없으면 `powershell.exe`.

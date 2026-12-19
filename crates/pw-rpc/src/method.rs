@@ -2,7 +2,7 @@
 //!
 //! 선언은 [`rpc_method!`](crate::rpc_method) 로 한다. 선언이 만든 [`MethodMeta`] 는
 //! [`Router::methods`](crate::Router::methods) 로 열거할 수 있어, TS 타입 · JSON Schema · MCP 툴 목록이
-//! 같은 정의에서 파생된다(`docs/design/02-tech-stack.md` §2.6).
+//! 같은 정의에서 파생된다(`docs/design/02-tech-stack.md` 「RPC 계약 우선」).
 
 use std::fmt;
 
@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Serialize, Serializer};
 
-/// 권한 등급. 값과 순서는 `docs/design/05-mcp.md` §3 「권한 모델」 표를 따른다.
+/// 권한 등급. 값과 순서는 `docs/design/05-mcp.md` 「권한 모델」 표를 따른다.
 ///
 /// 디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.
 /// 호출 가능 여부는 [`RoleSet`] 이 정한다.
@@ -138,7 +138,7 @@ pub enum MethodKind {
 #[derive(Debug, Clone, Copy, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MethodMeta {
-    /// `<module>.<action>` (`docs/design/03-architecture.md` §4).
+    /// `<module>.<action>` (`docs/design/03-architecture.md` 「RPC 설계」).
     pub name: &'static str,
     pub kind: MethodKind,
     pub tier: Tier,

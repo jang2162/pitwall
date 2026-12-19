@@ -1,6 +1,6 @@
 # 내장 언어 확장(extensions/lang-<id>/)의 tree-sitter 문법 출처표. `node scripts/grammars.mjs` 가 읽고, 해시 줄만 고쳐 쓴다.
 #
-# 문법은 앱에 네이티브로 링크한다(결정 M1-D2 의 되돌림 — docs/design/12-m1-plan.md §4): 대부분 crates.io 의 문법 크레이트를,
+# 문법은 앱에 네이티브로 링크한다(결정 M1-D2 의 되돌림 — docs/design/12-m1-plan.md 「착수 전 준비물 · 결정」): 대부분 crates.io 의 문법 크레이트를,
 # crates.io 판본을 쓸 수 없는 것은 git 의존성 · 저장소에 넣은 C 소스(crates/pw-syntax 의 build.rs)를 쓴다. 강조 쿼리는 원본
 # 저장소의 고정 커밋에서 이어 붙여 `extensions/<extension>/queries/<id>/highlights.scm` 에 쓴다. 손으로 고친 쿼리 · C 소스가 조용히
 # 들어오지 않고 크레이트 판본과 이 표가 갈리지 않도록 `check`(`mise run lint`)가 아래 해시와 커밋된 파일, Cargo.lock 을 견준다.
@@ -307,8 +307,8 @@ commit = "db8b4398de90b6d0b6c780aba96aaa2cd8e9202c"
 vendor = "crates/pw-syntax/grammars/http"
 # 외부 스캐너가 없는 문법이다(src/ 에 scanner.c 가 없다).
 scanner = false
-# 원본 쿼리는 본문 · 머리 값을 잡지 않는다(본문은 injections.scm 의 주입으로 칠하는데 Pitwall 에는 주입이 없다 — 07 §4.2).
+# 원본 쿼리는 본문 · 머리 값을 잡지 않는다(본문은 injections.scm 의 주입으로 칠하는데 Pitwall 에는 주입이 없다 — 07 「코드 언어 지원」).
 highlights = ["queries/highlights.scm", "pitwall:queries/http/highlights.scm"]
 license = "MIT"
 vendor_sha256 = "ce40528c6b6a71131ff648486186f66da00042e5e157c790bc257e0a63f6ba11"
-highlights_sha256 = "495540aee2a783ed3b4097a5c13328f70e2d28899fd4e43ea25f225a17cf60a5"
+highlights_sha256 = "6e344c93406b602479f5103e29bdd52b8b5e1bb66176f304cfe3d97aeff41aa6"

@@ -1,4 +1,4 @@
-// LSP 없이 되는 편집 명령(12-m1-plan M1-18, 10-ui §4.2 「코드」)과 찾기 · 줄로 이동의 계산. 모두 CodeMirror 상태만 보는 순수 함수다 —
+// LSP 없이 되는 편집 명령(12-m1-plan M1-18, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」)과 찾기 · 줄로 이동의 계산. 모두 CodeMirror 상태만 보는 순수 함수다 —
 // 키와 실행은 창의 키맵 액션(editor-ops.ts)이 붙인다. 읽기 전용 문서는 고치지 않는다(`false`).
 //
 // 줄 삭제 · 줄 이동은 CodeMirror 의 명령(`deleteLine` · `moveLineUp` · `moveLineDown`)을 그대로 쓴다. 줄 복제 · 줄 주석은

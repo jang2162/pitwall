@@ -1,4 +1,4 @@
-// `when` 조건식(docs/design/10-ui.md §4.4 「컨텍스트별 바인딩」). VS Code 의 when 절의 부분집합이다.
+// `when` 조건식(docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「컨텍스트별 바인딩」). VS Code 의 when 절의 부분집합이다.
 //
 // 받는 문법:
 //   식      := 또는
@@ -16,7 +16,7 @@ export type ContextValue = string | number | boolean | undefined;
 
 /**
  * 컨텍스트 층. 안쪽(포커스된 컴포넌트)부터 바깥(전역) 순서로 둔다. 키를 찾을 때 안쪽 층이 이긴다.
- * 이 순서가 §4.4 의 우선순위(포커스된 컴포넌트 → 툴 윈도우 → 전역)의 근거다 — `whenDepth`.
+ * 이 순서가 10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 우선순위(포커스된 컴포넌트 → 툴 윈도우 → 전역)의 근거다 — `whenDepth`.
  */
 export type ContextLayers = readonly Readonly<Record<string, ContextValue>>[];
 

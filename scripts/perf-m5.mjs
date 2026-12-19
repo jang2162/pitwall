@@ -34,7 +34,7 @@ export const DRIVER = "target/release/pw-perf-m5";
 export const CLI_CALLS = 20;
 /** MCP 세션 · 대조 짝의 수. */
 export const MCP_PAIRS = 5;
-/** 붙은 뒤 이 초 이후의 표본으로 견준다 — 10초 표본은 WebKit 이 가라앉기 전이다(M5-22 첫 측정 §3 ②). */
+/** 붙은 뒤 이 초 이후의 표본으로 견준다 — 10초 표본은 WebKit 이 가라앉기 전이다(M5-22 첫 측정 「기록만 하는 것」 ②). */
 export const MCP_FROM_SECS = 40;
 export const MCP_HOLD_SECS = 60;
 

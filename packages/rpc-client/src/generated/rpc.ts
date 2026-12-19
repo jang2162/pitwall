@@ -1636,7 +1636,7 @@ export type UnaryMethods = {
 	 */
 	"run.tool.stop": { params: RunToolRunParams; result: RunToolStopped };
 	/**
-	 * 그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 §5-1). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).
+	 * 그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 「런타임 환경」). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).
 	 * 없는 프로젝트 · 상대 경로 · 프로젝트(와 그 연결 워크트리) 밖의 `dir` 은 invalid params 오류.
 	 */
 	"runtime.get": { params: RuntimeGetParams; result: RuntimeInfo };
@@ -2238,7 +2238,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"run.tool.start": {"name":"run.tool.start","kind":"unary","tier":"dangerous","roles":["owner"],"params":"WithClient<Planned<RunToolStartParams>>","output":"RunToolStarted","doc":" Start a run configuration (see `run_config_list`) in Pitwall. A process configuration is started and returned at\n once with its `runId` (read the output with `run_logs`, stop it with `run_stop`); an `sql` configuration runs its\n files on its DB connection and this waits until it ends. The person approves what runs in Pitwall first — the\n command line, working directory, profile and environment values — unless they already saw and ran this exact\n configuration content in a trusted project, or the `sql` configuration only queries. A configuration changed since\n (its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.\n An `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not\n a query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in\n the plan, each step before the last waits until the one before it exited with code 0 (a failure stops the chain and\n nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this\n returns once every step started (`chain` lists the runs). It runs without asking only when the person saw every\n configuration of the chain in this content.\n","mcp":{"group":"run","name":"run_start"},"fileScope":false},
 	"run.tool.status": {"name":"run.tool.status","kind":"unary","tier":"read","roles":["owner"],"params":"RunToolStatusParams","output":"RunToolStatus","doc":" This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,\n exit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall window)\n or an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).\n","mcp":{"group":"run","name":"run_status"},"fileScope":false},
 	"run.tool.stop": {"name":"run.tool.stop","kind":"unary","tier":"exec","roles":["owner"],"params":"Planned<RunToolRunParams>","output":"RunToolStopped","doc":" Stop a run of this project (also one a person started — then the person is asked). The process tree gets SIGTERM,\n then SIGKILL after 5 seconds; an `sql` run is interrupted and its open transaction rolled back. Returns at once.\n","mcp":{"group":"run","name":"run_stop"},"fileScope":false},
-	"runtime.get": {"name":"runtime.get","kind":"unary","tier":"read","roles":["owner"],"params":"RuntimeGetParams","output":"RuntimeInfo","doc":" 그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 §5-1). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).\n 없는 프로젝트 · 상대 경로 · 프로젝트(와 그 연결 워크트리) 밖의 `dir` 은 invalid params 오류.\n","mcp":null,"fileScope":false},
+	"runtime.get": {"name":"runtime.get","kind":"unary","tier":"read","roles":["owner"],"params":"RuntimeGetParams","output":"RuntimeInfo","doc":" 그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 「런타임 환경」). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).\n 없는 프로젝트 · 상대 경로 · 프로젝트(와 그 연결 워크트리) 밖의 `dir` 은 invalid params 오류.\n","mcp":null,"fileScope":false},
 	"runtime.reload": {"name":"runtime.reload","kind":"unary","tier":"write","roles":["owner"],"params":"RuntimeReloadParams","output":"()","doc":" 「환경 다시 읽기」: 로그인 셸 환경과 디렉터리별 캐시를 잊고 `runtime.changed` 를 낸다. 셸은 다음 요청에서 다시 돈다\n (백그라운드로 미리 시작한다). 이미 띄운 프로세스(열린 터미널)의 환경은 바뀌지 않는다.\n","mcp":null,"fileScope":false},
 	"search.files": {"name":"search.files","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"SearchFilesParams","output":"SearchFiles","doc":" 프로젝트의 파일을 이름 · 경로로 퍼지 매칭한다(`⌘⇧O` · Search Everywhere). 목록은 창이 `fs.watch` 로 보는 루트마다 메모리에\n 있고 변경을 따라간다(`pw_fs::index` 머리 주석). 처음 만드는 중이면 다 만들 때까지 기다린다. 빈 질의는 경로순 앞에서부터다.\n","mcp":null,"fileScope":false},
 	"search.text": {"name":"search.text","kind":"stream","tier":"read","roles":["owner","mobile","readonly"],"params":"SearchTextParams","output":"SearchTextChunk","doc":" 프로젝트 안의 텍스트 검색. 결과를 파일별 묶음 청크로 보내고 마지막에 `done` 청크 하나를 보낸다. 규칙(ignore · 심링크 ·\n 바이너리 · 50 MiB · 벤더/생성 제외 · 결과 상한)은 `pw_fs::search` 머리 주석. 루트 밖 경로 · 빈 질의 · 잘못된 정규식 ·\n 글롭은 invalid params 로, 없는 경로는 `NOT_FOUND` 로 스트림이 `failed` 로 끝난다(청크 없이).\n","mcp":null,"fileScope":false},
@@ -3270,7 +3270,7 @@ export type DbEditErrorReason =
 "noRowKey" | 
 /**  수정 · 삭제의 키가 테이블의 키 열과 다르다(빠짐 · 남는 열). */
 "keyMismatch" | 
-/**  수정이 키 열을 바꾼다(이월 — 14 §3). */
+/**  수정이 키 열을 바꾼다(이월 — 14 「M3 에서 하지 않는 것」). */
 "keyColumnChanged" | 
 /**  키 값이 NULL 이다. */
 "nullKey" | 
@@ -9877,7 +9877,7 @@ export type MethodKind = "unary" | "stream";
 
 /**  메서드 하나의 메타데이터. `rpc_method!` 가 상수로 만든다. */
 export type MethodMeta = {
-	/**  `<module>.<action>` (`docs/design/03-architecture.md` §4). */
+	/**  `<module>.<action>` (`docs/design/03-architecture.md` 「RPC 설계」). */
 	name: string,
 	kind: MethodKind,
 	tier: Tier,
@@ -10290,7 +10290,7 @@ export type ProjectRegisterToolResult = {
 };
 
 /**
- *  The project a feature method works on (`docs/design/03-architecture.md` §4). The MCP server fills this key in when
+ *  The project a feature method works on (`docs/design/03-architecture.md` 「RPC 설계」). The MCP server fills this key in when
  *  the session has a project.
  */
 export type ProjectScopedParams = {
@@ -12480,7 +12480,7 @@ export type SubmodulePointer = {
 };
 
 /**
- *  `docs/design/03-architecture.md` §4 의 `events.subscribe({ projectId, topics })`.
+ *  `docs/design/03-architecture.md` 「RPC 설계」 의 `events.subscribe({ projectId, topics })`.
  *  토픽은 정확히 일치해야 한다(와일드카드 없음).
  */
 export type SubscribeParams = {
@@ -13029,7 +13029,7 @@ export type ThemeList = {
 };
 
 /**
- *  권한 등급. 값과 순서는 `docs/design/05-mcp.md` §3 「권한 모델」 표를 따른다.
+ *  권한 등급. 값과 순서는 `docs/design/05-mcp.md` 「권한 모델」 표를 따른다.
  * 
  *  디스패처는 이 값을 강제하지 않는다 — 승인 정책(자동 허용 · UI 승인)은 이 값을 읽는 MCP 계층이 정한다.
  *  호출 가능 여부는 [`RoleSet`] 이 정한다.
@@ -13251,7 +13251,7 @@ export type ToolUnsupported =
 { reason: "unknownKey"; key: string } | 
 /**  형식이 맞지 않는다(필수 키가 없다 · 형이 다르다 · 상한을 넘는다 · 경로가 폴더 밖이다). */
 { reason: "invalidDefinition"; message: string } | 
-/**  설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md §3, 17-m6-plan.md 「3」). */
+/**  설치하지 않는 purl 형식(`cargo` · `golang` 등 — 15-m4-plan.md 「M4 에서 하지 않는 것」, 17-m6-plan.md 「3」). */
 { reason: "purlType"; purlType: string } | 
 /**  지원하지 않는 `bin` 위임(`java-jar:` · `golang:` 등). */
 { reason: "toolBin"; bin: string; value: string } | 

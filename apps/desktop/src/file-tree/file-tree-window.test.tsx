@@ -353,7 +353,7 @@ it("lists the project root and opens files in a preview tab on click, a pinned t
   await vi.waitFor(() => expect(editorTabs()).toEqual([{ text: "Cargo.toml", preview: false }]));
 });
 
-// 10-ui §5.2 「미리보기 탭의 문서에 미저장 편집이 생기면 보통 탭이 된다」 · §5.4 「편집 시작 → 고정 탭」(M1-13 의 문서 모델과 맞물림).
+// 10-ui 「탭 · 에디터 영역」 의 「미리보기 탭의 문서에 미저장 편집이 생기면 보통 탭이 된다」 · 「파일 트리」 의 「편집 시작 → 고정 탭」(M1-13 의 문서 모델과 맞물림).
 // 보통 탭이 되지 않으면 다음 미리보기가 그 자리를 닫아(`openTab`) 문서를 놓고, 미저장 편집이 묻지도 않고 사라진다.
 it("keeps a preview tab that got an unsaved edit when the next file opens in preview", async () => {
   disk(["/work/demo/README.md"]);

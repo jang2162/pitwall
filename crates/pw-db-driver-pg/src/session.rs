@@ -616,7 +616,7 @@ async fn idle_execute(
 }
 
 /// 결과 열에 바이너리 send 함수가 없는 타입(`aclitem` 등)이 있으면 서버는 Bind · Execute 를 42883 으로 거절한다 —
-/// `tokio-postgres` 는 모든 열을 바이너리로 요구하므로 드라이버가 텍스트로 바꿔 받을 수 없다(14 §3 이월). 어느 열 · 어느 타입이
+/// `tokio-postgres` 는 모든 열을 바이너리로 요구하므로 드라이버가 텍스트로 바꿔 받을 수 없다(14 「M3 에서 하지 않는 것」 이월). 어느 열 · 어느 타입이
 /// 문제인지와 `::text` 로 바꿔 다시 실행하라는 힌트를 싣는다. 문장은 돌지 않았다(포털을 시작하기 전에 거절된다).
 fn binary_hint(mut error: DbError, statement: &Statement) -> DbError {
     const PREFIX: &str = "no binary output function available for type ";

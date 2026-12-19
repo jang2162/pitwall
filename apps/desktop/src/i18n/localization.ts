@@ -1,4 +1,4 @@
-// UI 언어(docs/design/07-extensibility.md §4.1). 리소스는 Rust 와 같은 `.ftl` 파일이다 — 확장 레지스트리(crates/pw-i18n 의
+// UI 언어(docs/design/07-extensibility.md 「UI 언어 (i18n)」). 리소스는 Rust 와 같은 `.ftl` 파일이다 — 확장 레지스트리(crates/pw-i18n 의
 // `i18n.get`)가 고른 언어 순서와 그 리소스를 주고, 그 응답 전의 첫 그림은 번들에 묶은 내장 확장(extensions/i18n-default)의 같은
 // 파일로 그린다(테마 · 키맵과 같은 방식, 07 「3. 테마」 「기본 테마」 행). 리소스를 따로 베껴 두지 않는다.
 

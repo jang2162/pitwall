@@ -1,4 +1,4 @@
-//! 앱이 띄우는 프로세스에 줄 환경(`RuntimeEnv`, 03 §5-1 「결과는 `RuntimeEnv { path, vars, tools }` 로 통일」).
+//! 앱이 띄우는 프로세스에 줄 환경(`RuntimeEnv`, 03 「런타임 환경」 의 「결과는 `RuntimeEnv { path, vars, tools }` 로 통일」).
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -14,7 +14,7 @@ pub const EXCLUDED: [&str; 4] = ["PWD", "SHLVL", "_", RESOLVING_ENV];
 ///
 /// 사람의 환경 변수 전체라 비밀(토큰 · 키)을 담는다 — `Debug` 는 손으로 써서 변수 **값**을 찍지 않는다(PATH · 변수 이름 · 개수 ·
 /// 제공자 도구만). 이것이나 이것을 담은 값을 로그 · 오류 · 시험 메시지에 쓸 때도 값을 꺼내 쓰지 않는다
-/// (`docs/design/03-architecture.md` §5-1).
+/// (`docs/design/03-architecture.md` 「런타임 환경」).
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct RuntimeEnv {
     /// PATH.

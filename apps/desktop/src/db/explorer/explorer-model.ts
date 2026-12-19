@@ -127,7 +127,7 @@ export interface ExplorerDeps {
    * 창은 `useDbAccessPrompt`(src/db/safety/access-prompt.tsx)를 잇는다.
    */
   access?(error: unknown, connectionId: string): Promise<boolean>;
-  /** 고른 UI 언어(`useI18n().locales[0]`) — 행 수를 그 언어로 묶어 쓴다(07-extensibility.md §4.1). */
+  /** 고른 UI 언어(`useI18n().locales[0]`) — 행 수를 그 언어로 묶어 쓴다(07-extensibility.md 「UI 언어 (i18n)」). */
   locale?(): string | undefined;
 }
 

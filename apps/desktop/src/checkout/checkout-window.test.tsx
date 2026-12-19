@@ -663,7 +663,7 @@ it("says the connection failed when the active checkout's machine link stopped o
   expect(host().title).toBe("ssh: connect to host mini.lan: refused");
 });
 
-// V1-12(18 §7.6 G10): 같은 머신의 두 체크아웃 사이를 옮겨도 그 머신 링크는 닫혔다 다시 열리지 않는다 — 새 체크아웃이 그 머신을
+// V1-12(18 「M8 이월」 G10): 같은 머신의 두 체크아웃 사이를 옮겨도 그 머신 링크는 닫혔다 다시 열리지 않는다 — 새 체크아웃이 그 머신을
 // 잡은 뒤에 앞 체크아웃이 놓는다. 놓기가 먼저면 쓰는 수가 0 이 되는 틈에 스트림이 닫히고 `remote.connect` 가 다시 불린다.
 it("keeps that machine's link open while the active checkout moves between two checkouts on it", async () => {
   await mount();

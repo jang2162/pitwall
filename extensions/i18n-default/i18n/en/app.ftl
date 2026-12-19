@@ -247,7 +247,7 @@ open-with-problem-exited =
 
 ## Language server status (status bar `lsp` item, status popup, banner above the tab) and tool management (Settings > Tools, the license and source confirmation dialog, update notices) — 15-m4-plan M4-17.
 
-## Status bar item. Each state has its own words (never colour alone — 10-ui §6).
+## Status bar item. Each state has its own words (never colour alone — 10-ui 「접근성 · 기타」).
 
 lsp-status-starting = Starting
 lsp-status-ready = Ready

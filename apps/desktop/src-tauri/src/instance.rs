@@ -1,4 +1,4 @@
-//! 단일 인스턴스의 키(docs/design/03-architecture.md §3 「단일 인스턴스」).
+//! 단일 인스턴스의 키(docs/design/03-architecture.md 「프로세스 · 창 모델」 의 「단일 인스턴스」).
 //!
 //! `tauri-plugin-single-instance` 는 앱 identifier 하나로 기존 인스턴스를 찾는다(2.5.4 macOS: `/tmp/<identifier>_si.sock`,
 //! Windows: 같은 이름의 뮤텍스, Linux: D-Bus 이름). 그대로 두면 이 저장소처럼 여러 워크트리가 dev 앱을 동시에 띄울 때 A

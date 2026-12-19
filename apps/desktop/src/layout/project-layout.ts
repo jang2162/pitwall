@@ -1,4 +1,4 @@
-// 프로젝트 창의 도킹 레이아웃(docs/design/10-ui.md §2.4): 왼쪽 · 오른쪽 · 하단 툴 윈도우와 가운데 에디터 영역.
+// 프로젝트 창의 도킹 레이아웃(docs/design/10-ui.md 「S4. 프로젝트 창 (메인)」): 왼쪽 · 오른쪽 · 하단 툴 윈도우와 가운데 에디터 영역.
 // 툴 윈도우는 dockview 의 edge group 에, 에디터 탭은 가운데 grid 의 그룹(에디터 그룹)에 둔다(결정 M1-D1, src/editor/editor-tabs.ts).
 // 툴 윈도우는 아직 대부분 자리만 잡은 빈 패널이다.
 //
@@ -10,13 +10,13 @@
 // 되살리면 다른 워크트리의 탭이 열린다. 탭을 빼서 빈 grid 그룹은 복원한 뒤 지운다. 에디터 탭이 하나도 없으면 가운데는 빈 영역 표시(dockview watermark, project-window.tsx)다. 예전 저장본의
 // 「에디터 영역」 자리 패널(`editor`)도 같이 빼고 읽는다.
 //
-// 툴 윈도우를 닫는 것은 숨기기다(IntelliJ 와 같다, 10-ui §1 원칙 1). 닫은 툴 윈도우와 닫을 때 있던 자리(`hidden`)를
+// 툴 윈도우를 닫는 것은 숨기기다(IntelliJ 와 같다, 10-ui 「원칙」 원칙 1). 닫은 툴 윈도우와 닫을 때 있던 자리(`hidden`)를
 // 저장본에 함께 두어, 재시작해도 숨은 채로 남고 다시 열면(툴 윈도우 바 · 열기 액션 `toolWindow.<id>`) 그 자리로 돌아온다.
 // 모든 툴 윈도우에 툴 윈도우 바 단추(하단 툴 윈도우는 왼쪽 바의 아래 묶음 — V1-41)와 열기 액션(src/keymap/actions.ts)이 있어
 // 숨긴 것을 되돌릴 길이 늘 있다. 복원할 때 저장본에도 `hidden` 에도 없는 툴 윈도우는 제자리(`home`)에 채운다 — 새로 더한
 // 툴 윈도우가 저장본이 있는 사용자에게도 나타나게.
 //
-// dock 에는 dockview 탭 줄이 없다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui §2.4 「툴 윈도우 머리」, V1-46). 툴 윈도우를
+// dock 에는 dockview 탭 줄이 없다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46). 툴 윈도우를
 // 다른 곳으로 옮기는 길은 `moveToolWindow` 하나이고(바 단추 끌기 · 머리 ⋮ 메뉴), 바 단추는 그 툴 윈도우가 마지막으로 속했던
 // dock 의 묶음에 둔다(`toolWindowDock`). 그 「마지막 dock」 도 저장본(`docks`)에 함께 둔다 — `hidden` 과 같은 꼴이다.
 //
@@ -43,7 +43,7 @@ export type PanelComponent = "toolWindow";
 /** 예전 저장본의 「에디터 영역」 자리 패널. 읽을 때 뺀다(머리 주석). */
 const LEGACY_EDITOR_AREA = { id: "editor", component: "editorArea" };
 
-// 10-ui §2.4 「구역별 구성」 표의 툴 윈도우. 순서가 기본 레이아웃의 탭 순서이고, 각 무리의 첫 패널이 처음에 보인다.
+// 10-ui 「S4. 프로젝트 창 (메인)」 의 「구역별 구성」 표의 툴 윈도우. 순서가 기본 레이아웃의 탭 순서이고, 각 무리의 첫 패널이 처음에 보인다.
 export const PANELS: readonly PanelSpec[] = [
   { id: "project", home: "left", component: "toolWindow" },
   { id: "commit", home: "left", component: "toolWindow" },
@@ -133,13 +133,13 @@ function ensureDock(api: DockviewApi, dock: Dock) {
 }
 
 /**
- * 접힌 dock 의 크기. 0 이라 접힌 dock 은 화면에서 사라진다 — 접힘은 툴 윈도우 바 단추의 열림 표시로만 보인다(10-ui §2.4 「왼쪽 툴
+ * 접힌 dock 의 크기. 0 이라 접힌 dock 은 화면에서 사라진다 — 접힘은 툴 윈도우 바 단추의 열림 표시로만 보인다(10-ui 「S4. 프로젝트 창 (메인)」 의 「왼쪽 툴
  * 윈도우 바」, V1-46). dockview 는 이 값을 edge 그룹을 만들 때만 받으므로 저장본을 읽을 때(`readSaved`)도 이 값으로 고친다.
  */
 const DOCK_COLLAPSED_SIZE = 0;
 
 /**
- * dock(edge 그룹)마다 dockview 탭 머리를 감춘다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui §2.4 「툴 윈도우 머리」,
+ * dock(edge 그룹)마다 dockview 탭 머리를 감춘다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」,
  * V1-46). 저장본의 머리 감추기는 dockview 가 edge 그룹에 되살리지 않고, 저장본의 값이 이 앱의 규칙을 이기지도 않으므로 dock 을
  * 만들거나 레이아웃을 통째로 바꾸는 길마다 끝에서 다시 부른다. 떠 있는 창(floating 그룹)의 탭 줄은 창을 옮기는 손잡이라 둔다.
  *
@@ -509,7 +509,7 @@ export function toggleToolWindow(api: DockviewApi, id: string) {
 }
 
 /**
- * 툴 윈도우가 지금 화면에 보이는가 — 툴 윈도우 바의 열림 표시(10-ui §2.4, V1-41). 그 그룹의 앞 탭이고, 툴 윈도우 dock 이면 펼쳐져
+ * 툴 윈도우가 지금 화면에 보이는가 — 툴 윈도우 바의 열림 표시(10-ui 「S4. 프로젝트 창 (메인)」, V1-41). 그 그룹의 앞 탭이고, 툴 윈도우 dock 이면 펼쳐져
  * 있어야 한다. 숨긴(닫은) 것 · 뒤 탭 · 접힌 dock 의 것은 아니다. 가운데 · floating 으로 옮긴 것은 그 그룹의 앞 탭이면 보인다.
  */
 export function isToolWindowOpen(api: DockviewApi, id: string): boolean {
@@ -521,7 +521,7 @@ export function isToolWindowOpen(api: DockviewApi, id: string): boolean {
 }
 
 /**
- * 툴 윈도우 바 단추(10-ui §5.1 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」, V1-41). 화면에 보이면(`isToolWindowOpen`) 감추고, 아니면
+ * 툴 윈도우 바 단추(10-ui 「공통」 의 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」, V1-41). 화면에 보이면(`isToolWindowOpen`) 감추고, 아니면
  * 띄운다(`showPanel`). 감추기는 dock 의 것이면 그 dock 을 접는다 — dock 탭 줄의 앞 탭을 누를 때와 같다. 가운데 · floating 으로 옮긴
  * 것은 접을 dock 이 없어 ✕ 와 같이 숨긴다(`trackHiddenPanels` 가 있던 곳을 기억해, 다시 누르면 `showPanel` 이 그리로 연다). 열기
  * 액션(`toggleToolWindow`)과 달리 포커스가 든 패널인지는 보지 않는다 — 포커스가 에디터에 있어도 보이는 창의 단추는 감춘다.
@@ -546,7 +546,7 @@ export function toolWindowPlace(api: DockviewApi, id: string): ToolWindowTarget 
 }
 
 /**
- * 툴 윈도우 바에서 이 툴 윈도우의 단추가 놓이는 묶음(10-ui §2.4 「왼쪽 툴 윈도우 바」). 지금 dock 에 있으면 그 dock, 아니면(가운데 ·
+ * 툴 윈도우 바에서 이 툴 윈도우의 단추가 놓이는 묶음(10-ui 「S4. 프로젝트 창 (메인)」 의 「왼쪽 툴 윈도우 바」). 지금 dock 에 있으면 그 dock, 아니면(가운데 ·
  * 떠 있는 창 · 숨김) 마지막으로 속했던 dock — dock 에서 숨겼으면 그 dock, 그 밖에는 기억한 것(`docks`), 그것도 없으면 `home`.
  */
 export function toolWindowDock(api: DockviewApi, id: string): Dock {
@@ -561,7 +561,7 @@ export function toolWindowDock(api: DockviewApi, id: string): Dock {
 const FLOATING_SIZE = { width: 480, height: 320 };
 
 /**
- * 툴 윈도우를 `to` 로 옮기고 보이게 · 앞에 띄운다 — 툴 윈도우 바 단추 끌기와 머리 ⋮ 「옮기기」 가 이것을 부른다(10-ui §2.4
+ * 툴 윈도우를 `to` 로 옮기고 보이게 · 앞에 띄운다 — 툴 윈도우 바 단추 끌기와 머리 ⋮ 「옮기기」 가 이것을 부른다(10-ui 「S4. 프로젝트 창 (메인)」
  * 「툴 윈도우 머리」, V1-46). dock 으로 옮기면 그 dock 이 접혀 있었어도 편다. 이미 `to` 에 있으면 띄우기만 한다. 숨긴 것이면 숨김을
  * 풀고 `to` 에 연다. 보이던 툴 윈도우가 dock 을 떠났으면 그 dock 에 다른 툴 윈도우가 남아 있어도 접는다(IntelliJ 꼴 — 탭 줄이 없어
  * dockview 가 저절로 앞에 띄운 것은 사람이 고른 것이 아니다). 숨기기(`toggleFromToolWindowBar`)는 이 규칙을 지나지 않는다.
@@ -608,7 +608,7 @@ export function moveToolWindow(api: DockviewApi, id: string, to: ToolWindowTarge
 
 /**
  * dockview 끌기를 이 그룹에 놓아도 되는가. dock(edge 그룹)은 접혔든 펼쳤든 안 된다 — 에디터 탭이면 탭 줄도 바 단추도 없는 dock 에
- * 갇히고, 툴 윈도우는 바 단추 끌기 · 머리 ⋮ 로만 dock 에 든다(10-ui §2.4 「툴 윈도우 머리」, V1-46). 가운데 · 떠 있는 창은 된다.
+ * 갇히고, 툴 윈도우는 바 단추 끌기 · 머리 ⋮ 로만 dock 에 든다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46). 가운데 · 떠 있는 창은 된다.
  */
 export function acceptsDrop(group: { api: { location: { type: string } } } | undefined): boolean {
   return group?.api.location.type !== "edge";
@@ -761,7 +761,7 @@ export function collapseAllDocks(api: DockviewApi) {
   }
 }
 
-// 레이아웃 프리셋(10-ui §2.4 「프로젝트 창」, ⌃⌥1~2). 프리셋은 dockview 직렬화의 툴 윈도우 dock 부분(`edgeGroups`) 한 벌 — 저장본의
+// 레이아웃 프리셋(10-ui 「S4. 프로젝트 창 (메인)」 의 「프로젝트 창」, ⌃⌥1~2). 프리셋은 dockview 직렬화의 툴 윈도우 dock 부분(`edgeGroups`) 한 벌 — 저장본의
 // 그 칸과 같은 꼴이다. 적용은 저장본을 여는 `fromJSON` 이 아니라 지금 패널을 그 자리로 옮기는 것이다: `fromJSON` 은 모든 패널을
 // 지웠다 다시 만든다 — 에디터 탭의 뷰(맡긴 선택 · 스크롤도 탭 id 째 잊는다)와 툴 윈도우 내용이 새로 그려지고, 미저장 문서는 옛
 // 탭의 React 정리가 새 탭보다 늦어서 남을 뿐이다(문서 모델은 마지막 탭이 놓으면 곧바로 문서를 버린다). 그래서 가운데 grid 의 에디터

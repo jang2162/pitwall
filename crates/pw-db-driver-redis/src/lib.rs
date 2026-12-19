@@ -1,7 +1,7 @@
 //! Redis 드라이버(14-m3-plan.md M3-09, 결정 M3-D10 · M3-D15): `KvConnection` 의 구현.
 //!
 //! - **연결**: `redis` 크레이트는 기능 `tokio-comp` 만 켠다 — 크레이트 자체의 연결 경로(`Client` · `ConnectionManager` 의 자동
-//!   재연결)와 TLS 기능은 쓰지 않는다(14 §3). Pitwall 이 TCP(또는 터널의 로컬 포트) → `tokio-rustls`(`ring`) +
+//!   재연결)와 TLS 기능은 쓰지 않는다(14 「M3 에서 하지 않는 것」). Pitwall 이 TCP(또는 터널의 로컬 포트) → `tokio-rustls`(`ring`) +
 //!   `rustls-platform-verifier` 스트림을 만들어 `MultiplexedConnection::new_with_config` 에 넘긴다([`tls`] · [`connection`]).
 //!   `sslmode` 는 [`SSL_MODES`] 셋만 받는다.
 //! - **DB 번호마다 연결 하나**: 연결 설정의 `database`(`"0"` …)로 핸드셰이크에서 고르고 `SELECT` 로 바꾸지 않는다 — 콘솔과 키

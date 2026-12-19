@@ -13,7 +13,7 @@
 //! - 쓰기(`upsert` · `delete`)는 파일 쓰기와 같은 연결 범위다 — 그 프로젝트 창의 연결만(결정 M3-D18, `scope_may_write`).
 //! - 감시: 데스크톱은 프로젝트 설정 스토어를 열지 않으므로 파일 감시(`fs.changed`)를 따라가 `.pitwall/` 이 바뀌면 다시 읽고, 병합
 //!   값이 바뀐 연결만 `config.changed { changed: ["db/<id>"] }`(프로젝트 범위)로 낸다([`follow_files`]). 개인 전용 모드 폴더와 메인
-//!   체크아웃의 `.local.toml` 폴백은 파일 감시 밖이라 보지 못한다(14 §3).
+//!   체크아웃의 `.local.toml` 폴백은 파일 감시 밖이라 보지 못한다(14 「M3 에서 하지 않는 것」).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;

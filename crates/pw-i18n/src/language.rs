@@ -1,4 +1,4 @@
-//! 언어 설정 값과 언어 고르기. 규칙의 정본은 `docs/design/07-extensibility.md` §4.1 「언어 고르기」.
+//! 언어 설정 값과 언어 고르기. 규칙의 정본은 `docs/design/07-extensibility.md` 「UI 언어 (i18n)」 의 「언어 고르기」.
 
 use serde_json::Value;
 

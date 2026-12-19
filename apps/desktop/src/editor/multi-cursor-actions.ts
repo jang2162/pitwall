@@ -1,4 +1,4 @@
-// 멀티 커서의 키맵 액션(15-m4-plan M4-14, 10-ui §4.2 「멀티 커서」). 명령 · 상태는 extensions/multi-cursor.ts 에 있고 여기는
+// 멀티 커서의 키맵 액션(15-m4-plan M4-14, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「멀티 커서」). 명령 · 상태는 extensions/multi-cursor.ts 에 있고 여기는
 // 창의 키맵에 거는 자리다. 기본 키는 extensions/keymap-default/keymaps/default.toml 의 「멀티 커서」 묶음이고 모두 글자 영역
 // (`editorFocus`)에서만 돈다 — 찾기 막대 안의 Esc 는 막대가 닫는다(../find-bar.tsx).
 //

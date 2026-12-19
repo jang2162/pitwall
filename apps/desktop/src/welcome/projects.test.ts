@@ -78,7 +78,7 @@ describe("paths", () => {
   });
 });
 
-it("lists candidate reasons in the 10-ui §2.2 order", () => {
+it("lists candidate reasons in the 10-ui 「S2. 프로젝트 찾기 팝업」 order", () => {
   expect(
     candidateReasons(
       { path: "/w", worktreeMain: true, vcs: true, buildFiles: ["Cargo.toml"] },

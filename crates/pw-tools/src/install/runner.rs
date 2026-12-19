@@ -11,7 +11,7 @@
 //! - 패키지 명세 앞에는 `--` 를 둔다(옵션으로 읽히지 않게 — M4-03 의 이름 검사와 두 겹). 고정 해시가 있는 pypi 패키지는 명세를
 //!   해시 파일(`-r`, `--require-hashes`)로 넘기므로 `--` 뒤가 빈다 — 해시 파일의 줄도 검사한 이름으로만 만든다.
 //!
-//! 이 모듈은 환경 값을 로그 · 오류에 싣지 않는다(`docs/design/03-architecture.md` §5-1) — 프로그램 경로 · 인자 · 끝난 코드만.
+//! 이 모듈은 환경 값을 로그 · 오류에 싣지 않는다(`docs/design/03-architecture.md` 「런타임 환경」) — 프로그램 경로 · 인자 · 끝난 코드만.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};

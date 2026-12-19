@@ -1,4 +1,4 @@
-//! MCP 호출 감사 로그(`docs/design/05-mcp.md` §3): `$STATE/mcp/audit.db`(SQLite) 한 파일.
+//! MCP 호출 감사 로그(`docs/design/05-mcp.md` 「권한 모델」): `$STATE/mcp/audit.db`(SQLite) 한 파일.
 //!
 //! - **모든 `tools/call`** 을 한 행으로 남긴다 — 허용 · 실패 · 거절(노출 안 된 툴, 등급 정책) 모두. 세션 시작은 남기지 않는다.
 //! - 프로젝트를 정하지 않는 호출(`project_list`)은 `project_id` 가 `NULL` 이다. 프로젝트마다 파일을 두지 않는 이유가 이것이다 —

@@ -335,7 +335,7 @@ mod tests {
         assert!(wire.titles_since(&both).unwrap().contains("Roots Scanned"));
     }
 
-    /// 15-m4-plan §3 「lsp-live … 한 번씩 난 실패」 ①: 표지 뒤에 열렸다 닫힌 진행도 든다. 그 사이 begin 을 다 기억하지 못하면 `None`.
+    /// 15-m4-plan 「M4 에서 하지 않는 것」 의 「lsp-live … 한 번씩 난 실패」 ①: 표지 뒤에 열렸다 닫힌 진행도 든다. 그 사이 begin 을 다 기억하지 못하면 `None`.
     #[test]
     fn a_progress_begun_and_ended_after_the_mark_is_listed() {
         let mut wire = WireProgress::default();

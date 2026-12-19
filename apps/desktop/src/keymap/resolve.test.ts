@@ -309,7 +309,7 @@ const ACTION_IDS = new Set(
 
 /**
  * OS 가 가져갈 수 있는데도 일부러 둔 기본 키. macOS 의 `⌃Space` 는 입력 소스가 둘 이상일 때만 OS 가 가져간다 — 자동완성은 IntelliJ 의
- * 그 키와 두 번째 키 `⌥Space` 를 함께 둔다(10-ui §4.2 「코드 (LSP · 편집)」, 15-m4-plan §5 #13). 입력 소스가 하나면 `⌃Space` 가 앱에 온다.
+ * 그 키와 두 번째 키 `⌥Space` 를 함께 둔다(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드 (LSP · 편집)」, 15-m4-plan 「설계 문서와 어긋나는 곳」 #13). 입력 소스가 하나면 `⌃Space` 가 앱에 온다.
  */
 const RESERVED_ON_PURPOSE = new Set(["mac editor.completion ctrl+space"]);
 
@@ -328,7 +328,7 @@ describe("default keymap file", () => {
     }
   });
 
-  it("follows the IntelliJ keys of 10-ui §4.2", () => {
+  it("follows the IntelliJ keys of 10-ui 「기본 단축키 (IntelliJ 기준)」", () => {
     const label = (p: Platform, action: string) =>
       defaults(p)
         .filter((b) => b.action === action)
@@ -389,7 +389,7 @@ describe("default keymap file", () => {
     expect(label("mac", "openWith.default")).toEqual(["⌥⌘E"]);
     expect(label("linux", "openWith.default")).toEqual(["Ctrl+Alt+E"]);
     // 10-ui 「툴 윈도우 · 창」 · 「검색 · 이동」 — ⌘⌥W 는 Win/Linux 키가 없다(표의 「—」)
-    // macOS 의 ⌘W 는 탭이 있으면 탭, 없으면 창을 닫는 `window.close` 다(10-ui §5.2).
+    // macOS 의 ⌘W 는 탭이 있으면 탭, 없으면 창을 닫는 `window.close` 다(10-ui 「탭 · 에디터 영역」).
     expect(label("mac", "window.close")).toEqual(["⌘W"]);
     expect(label("win", "window.close")).toEqual([]);
     expect(label("mac", "editor.closeTab")).toEqual([]);

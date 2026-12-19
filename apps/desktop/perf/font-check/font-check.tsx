@@ -1,4 +1,4 @@
-// 글자 크기 토큰(styles.css 의 `--text-ui-*`, 19-v1-plan V1-44 · 10-ui §1 원칙 4)의 실브라우저 검사. happy-dom 은 CSS 를 계산하지
+// 글자 크기 토큰(styles.css 의 `--text-ui-*`, 19-v1-plan V1-44 · 10-ui 「원칙」 원칙 4)의 실브라우저 검사. happy-dom 은 CSS 를 계산하지
 // 않아 클래스가 실제로 몇 px · 어떤 줄 높이가 되는지는 진짜 브라우저에서만 보인다.
 //
 // - 토큰 넷(`text-ui-xs` · `sm` · `base` · `lg`)을 그려 계산된 `font-size` 가 11 · 12 · 13 · 15px 인지, xs · sm · base 의 줄 높이가

@@ -1,5 +1,5 @@
 //! 네이티브 메뉴. 키맵 액션에 해당하는 항목은 id 가 액션 id 이고, 단축키(accelerator)는 웹뷰의 키맵 엔진이 병합한 결과를
-//! `keymap_sync_menu` 로 받아 바꾼다(docs/design/10-ui.md §4.4 「네이티브 메뉴 동기화」). 병합은 웹뷰
+//! `keymap_sync_menu` 로 받아 바꾼다(docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「네이티브 메뉴 동기화」). 병합은 웹뷰
 //! (`packages/keymap`)에만 있다 — 메뉴는 결과만 받는다. 키맵 파일이 바뀌면 웹뷰가 Host 범위 `config.changed` 로 알고
 //! 다시 보내므로 메뉴도 재시작 없이 바뀐다.
 //!
@@ -35,7 +35,7 @@
 //! ⚠ 메뉴에 넣는 액션은 두 번 실행돼도 결과가 같아야 한다(열기 · 보이기). 가드는 짧은 시간 창만 본다. 토글 액션을 메뉴에
 //! 넣으려면 그 전에 키 경로와 메뉴 경로가 한 번만 오는지 플랫폼마다 실측하거나 더 단단한 중복 실행 가드를 둔다. Win/Linux 의
 //! undo · redo 가 이 규칙의 예외다 — 키와 메뉴가 같은 액션이라 가드가 같은 눌림의 둘째를 버리지만, 한 번만 도는지 실기 확인이 남았다
-//! (docs/design/10-ui.md §4.4 「네이티브 메뉴 동기화」).
+//! (docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「네이티브 메뉴 동기화」).
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};

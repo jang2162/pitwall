@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 툴 윈도우 바(10-ui §2.4, V1-41)와 빈 에디터 영역(10-ui §2.8, V1-42)을 프로젝트 창(App kind="project")에서 본다: 왼쪽 바 아래 묶음의
+// 툴 윈도우 바(10-ui 「S4. 프로젝트 창 (메인)」, V1-41)와 빈 에디터 영역(10-ui 「빈 상태 · 오류 상태」, V1-42)을 프로젝트 창(App kind="project")에서 본다: 왼쪽 바 아래 묶음의
 // 하단 툴 윈도우 단추가 그 창을 띄우는 것, 단추의 열림 표시가 dock 상태 · 레이아웃 프리셋 · 다시 연 창의 저장본을 따르는 것,
 // 탭이 없는 가운데에 시작 액션이 단축키와 함께 보이는 것. 가짜 Host 는 layout-preset-window.test.tsx 의 것과 같다.
 
@@ -340,7 +340,7 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
   expect(bottomDock()).toEqual({ active: "problems", collapsed: false });
   expect(pressed()).toEqual(["project", "problems", "notifications"]);
 
-  // 보이는 것을 다시 누르면 그 dock 을 접는다(10-ui §5.1 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」). 한 번 더 누르면 편다.
+  // 보이는 것을 다시 누르면 그 dock 을 접는다(10-ui 「공통」 의 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」). 한 번 더 누르면 편다.
   await click("problems");
   expect(bottomDock()).toEqual({ active: "problems", collapsed: true });
   expect(button("problems").getAttribute("aria-pressed")).toBe("false");
@@ -454,7 +454,7 @@ it("hides a tool window moved to the centre from its bar button, and brings it b
   expect(button("terminal").getAttribute("aria-pressed")).toBe("true");
 });
 
-// ── 툴 윈도우 머리(10-ui §2.4 「툴 윈도우 머리」, V1-46) ──
+// ── 툴 윈도우 머리(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46) ──
 
 /** 툴 윈도우 포커스 뿌리. */
 const focusRoot = (id: string) =>
@@ -639,7 +639,7 @@ it("renders one focus root for each tool window", async () => {
   }
 });
 
-// ── 바 단추의 자리와 끌기(10-ui §2.4 「왼쪽 툴 윈도우 바」 · §5.1 「툴 윈도우 아이콘 드래그」, V1-46) ──
+// ── 바 단추의 자리와 끌기(10-ui 「S4. 프로젝트 창 (메인)」 의 「왼쪽 툴 윈도우 바」 · 「공통」 의 「툴 윈도우 아이콘 드래그」, V1-46) ──
 
 /** 끄는 동안의 묶음 둘레(happy-dom 은 둘레를 셈하지 않는다). 왼쪽 바 위 · 아래, 오른쪽 바. */
 const RECTS = {

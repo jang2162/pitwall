@@ -1,4 +1,4 @@
-// 화면 상단 중앙의 검색 팝업(10-ui §2 S5, S2 「검색 팝업과 같은 컴포넌트」). 액션 찾기(⌘⇧A)와 프로젝트 찾기(S2)가 함께 쓴다.
+// 화면 상단 중앙의 검색 팝업(10-ui 「화면 목록」 S5, S2 「검색 팝업과 같은 컴포넌트」). 액션 찾기(⌘⇧A)와 프로젝트 찾기(S2)가 함께 쓴다.
 // cmdk 의 팝업에 앱의 겉모양과 자모 단위 비교를 입힌다 — 한글을 조합하는 동안에도 목록이 맞는다(packages/keymap hangul.ts).
 // ↑↓ · Enter 는 cmdk 가, Esc 는 Radix Dialog 가 받는다. 조합을 확정하는 Enter 는 cmdk 가 고르지 않고(isComposing · keyCode 229
 // 를 거른다), 조합을 취소하는 Esc 는 팝업을 닫지 않는다(ui/ime.ts). cmdk 의 `Command.Dialog` 는 Radix 의 `onEscapeKeyDown` 을

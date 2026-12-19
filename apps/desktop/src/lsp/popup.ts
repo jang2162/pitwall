@@ -11,7 +11,7 @@
 //   닫히지 않고 자리(`pos` · `end`)를 편집에 맞춰 옮긴다 — 치면 스크롤도 따라오므로 스크롤에도 남는다. `Esc` 는 `main` 칸을 먼저,
 //   없으면 `signature` 칸을 닫는다. `Esc` 는 CodeMirror 키맵(가장 높은 우선순위)이 받아 처리했다고 답하므로 keydown 이
 //   `preventDefault` 된다 — 창 키맵의 `Esc` 「커서 하나로」(`yieldsToHandled`, M4-14)가 그 눌림에서 돌지 않아 멀티 커서가 남는다
-//   (10-ui.md §4.4 「이미 처리된 키」). 팝업이 `view.dom` 밖(포털)에 그려지는 기능이 생기면 그 기능은 `useKeymapPopup` 으로 팝업이
+//   (10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「이미 처리된 키」). 팝업이 `view.dom` 밖(포털)에 그려지는 기능이 생기면 그 기능은 `useKeymapPopup` 으로 팝업이
 //   열렸다고 알려야 Esc 가 팝업 몫이 된다(M4-14 ⓖ). 한글 조합 중의 Esc 는 CodeMirror 가 키맵에 넘기지 않아 조합만 취소한다.
 //   포커스가 팝업 안(액션 단추 · 링크 — Tab 으로 간다)에 있으면 CodeMirror 키맵에 닿지 않으므로 팝업이 직접 Esc 를 받아 닫고
 //   `preventDefault` 한 뒤 에디터로 포커스를 돌린다(리뷰 M-3).

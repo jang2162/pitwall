@@ -2,7 +2,7 @@
 //!
 //! - **루트는 OS 신뢰 저장소뿐이다.** `mysql_async` 의 `rustls-tls` 기능은 `webpki-roots` 를 늘 링크하지만 내장 루트를 늘 끄고
 //!   (`disable_built_in_roots`) [`RootSource`] 가 준 루트(기본은 `rustls-native-certs` 가 읽은 OS 루트)와 설정의 `root_cert` 만 넣는다.
-//!   OS 의 폐기 확인 · 기업 정책은 보지 않는다 — `mysql_async` 가 verifier 를 받지 않는다(14 §3).
+//!   OS 의 폐기 확인 · 기업 정책은 보지 않는다 — `mysql_async` 가 verifier 를 받지 않는다(14 「M3 에서 하지 않는 것」).
 //! - **TLS 이름은 설정의 DB 호스트다** — 터널로 `127.0.0.1:<로컬 포트>` 에 붙어도 `with_danger_tls_hostname_override` 로 그 이름을 쓴다.
 //! - `require` · `prefer` · `allow` 는 인증서를 검증하지 않는다(`accept_invalid_certs`).
 //! - **`verify-ca`(사슬만)는 받지 않는다**([`SSL_MODES`]). `mysql_async` 0.37 의 「이름 검증 건너뛰기」(`skip_domain_validation`)는

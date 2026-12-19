@@ -364,7 +364,7 @@ pub struct KeyTime {
     /// 입력 이벤트 → 결과 줄이 DOM 에 든 때(M4-19 리뷰 뒤의 시나리오만 적는다).
     #[serde(default)]
     pub seen_ms: Option<f64>,
-    /// 입력 이벤트 → 결과 줄 DOM 뒤 첫 rAF(15-m4-plan §3 의 ⌘⌥O 첫 키 행 뒤의 시나리오만 적는다).
+    /// 입력 이벤트 → 결과 줄 DOM 뒤 첫 rAF(15-m4-plan 「M4 에서 하지 않는 것」 의 ⌘⌥O 첫 키 행 뒤의 시나리오만 적는다).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame_ms: Option<f64>,
     pub rpc_ms: Option<f64>,

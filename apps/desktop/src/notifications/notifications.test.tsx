@@ -253,7 +253,7 @@ it("takes a progress off the record and its toast away when it ends", async () =
   await vi.waitFor(() => expect(live().map((t) => t.textContent)).toEqual(["앞선 알림"]));
 });
 
-// V1 e2e1-b 리뷰: [취소] 로 끝난 진행은 기록에서 사라지지 않고 「…를 취소했다」 로 남는다 — 토스트는 띄우지 않는다(10-ui.md §2.8).
+// V1 e2e1-b 리뷰: [취소] 로 끝난 진행은 기록에서 사라지지 않고 「…를 취소했다」 로 남는다 — 토스트는 띄우지 않는다(10-ui.md 「빈 상태 · 오류 상태」).
 // 누르지 않고 끝난 진행은 그대로 지운다.
 it("leaves a progress ended by its Cancel in the record as cancelled, without a toast", async () => {
   const store = createNotificationStore();

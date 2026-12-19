@@ -355,7 +355,7 @@ mod tests {
         );
     }
 
-    /// Windows 매핑은 실제 Windows 에서 돌려 보지 않았다 — 이 표가 설계 §5-0 과 같은지만 고정한다.
+    /// Windows 매핑은 실제 Windows 에서 돌려 보지 않았다 — 이 표가 설계 03-architecture 「파일 위치 — XDG 규칙」 과 같은지만 고정한다.
     #[test]
     fn windows_maps_to_appdata_and_ignores_xdg() {
         let mut env = PathEnv::empty(OsFamily::Windows).var("XDG_CONFIG_HOME", "/xdg");

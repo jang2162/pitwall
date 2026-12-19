@@ -444,7 +444,7 @@ async function problems(env: ScenarioEnv) {
   });
 }
 
-/** 타이핑 한 키의 몫(켬 − 끔을 키별로 가른다 — 15-m4-plan §3 「타이핑 지연 LSP 켬 − 끔」). 시각은 키를 넣기 직전부터. */
+/** 타이핑 한 키의 몫(켬 − 끔을 키별로 가른다 — 15-m4-plan 「M4 에서 하지 않는 것」 의 「타이핑 지연 LSP 켬 − 끔」). 시각은 키를 넣기 직전부터. */
 export interface TypingKey {
   /** 넣은 글자. */
   ch: string;
@@ -605,7 +605,7 @@ export function watchObservers(win: Window, now: () => number) {
 }
 
 /**
- * 그리기 갱신을 거는 것을 출처별로 모은다(15-m4-plan §3 「rust-analyzer 창이 유휴에도 다시 그리는 까닭」 — `lsp-idle` 의 유휴 중.
+ * 그리기 갱신을 거는 것을 출처별로 모은다(15-m4-plan 「M4 에서 하지 않는 것」 의 「rust-analyzer 창이 유휴에도 다시 그리는 까닭」 — `lsp-idle` 의 유휴 중.
  * 타이핑의 키 사이는 탐색 회에서 이것으로 셌다 — 판정 회에는 켜지 않는다, 켬 쪽에만 비용이 얹힌다): DOM 변경(바뀐 곳의 표지), 앱이 건 rAF · CodeMirror 의 측정 요청(부른 자리), 관찰자 콜백(`watchObservers`).
  */
 export function watchFrameSources(
@@ -694,7 +694,7 @@ export function typingStartSpec(start: number): TransactionSpec {
 /**
  * 타이핑 한 키: CodeMirror 가 실제 입력(DOM 입력)을 넣을 때처럼 커서를 보이게 스크롤한다(`scrollIntoView`). 줄이 300자로 자라면
  * 에디터 오른쪽 끝을 넘는다 — 따라가지 않으면 글자 · 자동완성 팝업이 보이지 않는 곳에 그려지고, 툴팁 플러그인이 팝업을 키마다
- * 「에디터 밖」 으로 숨기며 50 ms 뒤 다시 재는 그리기를 건다(15-m4-plan §3 「켬 창의 프레임 대기」, 2026-11-13). 이 전의 타이핑
+ * 「에디터 밖」 으로 숨기며 50 ms 뒤 다시 재는 그리기를 건다(15-m4-plan 「M4 에서 하지 않는 것」 의 「켬 창의 프레임 대기」, 2026-11-13). 이 전의 타이핑
  * 수치와 견주지 않는다.
  */
 export function typingKeySpec(at: number, ch: string): TransactionSpec {
@@ -1024,7 +1024,7 @@ export type LspScenario =
 export async function runLspScenario(env: ScenarioEnv, scenario: LspScenario): Promise<void> {
   const frameEpochMs = env.epochNow();
   // 출처 계측(관찰자 콜백)은 유휴 시나리오에만 — 판정하는 타이핑 · LSP 측정에 비용을 얹지 않는다. 키 사이의 출처는 탐색 회에서
-  // 셌다(15-m4-plan §3 「켬 창의 프레임 대기」, 2026-11-13).
+  // 셌다(15-m4-plan 「M4 에서 하지 않는 것」 의 「켬 창의 프레임 대기」, 2026-11-13).
   if (scenario === "lsp-idle") watchObservers(env.doc.defaultView ?? window, env.now);
   let step = "start";
   try {

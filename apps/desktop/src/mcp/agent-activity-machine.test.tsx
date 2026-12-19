@@ -395,7 +395,7 @@ it("reads the picked machine's audit over that machine's connection only", async
   );
 });
 
-// V1-13(18 §7.6 G11): 다른 머신을 고른 패널은 그 머신 연결로 `mcp.sessionsChanged`(Host 범위, owner 만의 토픽)를 구독한다 — 호출
+// V1-13(18 「M8 이월」 G11): 다른 머신을 고른 패널은 그 머신 연결로 `mcp.sessionsChanged`(Host 범위, owner 만의 토픽)를 구독한다 — 호출
 // 없이 열린 새 세션(`mcp.activity` 가 오지 않는다)이 곧 「연결된 에이전트」 에 보인다.
 it("shows a new session on the picked machine at once, before it makes any call", async () => {
   await openPanel();

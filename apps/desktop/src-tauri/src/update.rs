@@ -1,4 +1,4 @@
-//! 자동 업데이트(docs/design/02-tech-stack.md §3-1 · D21, docs/design/04-features.md F11-11). Tauri `plugin-updater` 가 받은
+//! 자동 업데이트(docs/design/02-tech-stack.md 「배포 · 업데이트」 · D21, docs/design/04-features.md F11-11). Tauri `plugin-updater` 가 받은
 //! 패키지의 서명을 앱에 든 공개 키(`tauri.conf.json` 의 `plugins.updater.pubkey`)로 검증하고 설치한다. 서명에 실린 버전이
 //! 매니페스트의 버전과 다르면 거절한다(`requireSignedVersion`) — 옛 릴리스의 서명된 패키지에 높은 버전을 붙인 매니페스트로
 //! 되돌리지 못하게.
@@ -19,7 +19,7 @@
 //! 중에 바꿔 끼우면 옛 앱이 새 버전의 도우미와 말하게 된다. Windows 의 설치는 앱을 곧바로 끝내 미저장 편집도 묻지 못한다.
 //!
 //! 다시 시작: 곧바로 `app.restart()` 하지 않고 「종료」(⌘Q)와 같은 길로 모든 창에 닫기를 요청한다(`menu::quit`) — 창 닫기
-//! 요청을 지나야 미저장 편집을 묻는다(docs/design/10-ui.md §5.2). 한 창이라도 [취소] 하면 웹뷰가 `window_close_cancelled` 를
+//! 요청을 지나야 미저장 편집을 묻는다(docs/design/10-ui.md 「탭 · 에디터 영역」). 한 창이라도 [취소] 하면 웹뷰가 `window_close_cancelled` 를
 //! 부르고 다시 시작만 거둔다 — 받은 패키지는 들고 있다가 다음에 앱을 끝낼 때 설치한다.
 //!
 //! 끝나는 중에는 대화상자를 띄울 수 없으므로 설치가 실패하면 까닭을 `$STATE` 의 [`FAILURE_NOTE`] 에 적고, 다음에 뜬 앱이 알린다.

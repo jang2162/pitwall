@@ -1,4 +1,4 @@
-//! `pitwall mcp [--project <path>]`(M0-17, `docs/design/05-mcp.md` §1)와 앱 쪽 MCP 소켓.
+//! `pitwall mcp [--project <path>]`(M0-17, `docs/design/05-mcp.md` 「전송 방식」)와 앱 쪽 MCP 소켓.
 //!
 //! - 앱이 떠 있으면(같은 단일 인스턴스 키의 소켓이 있으면) 그 앱의 로컬 소켓에 붙어 stdio 를 잇는 **얇은 프록시**다.
 //!   세션 · 툴 · 감사 로그는 앱 안에서 돈다.

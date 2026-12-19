@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# 19-v1-plan V1-26 · §5 Q3 ①: `.http` 확장(extensions/lang-http)의 실행기 기여(`[contributes.runners.http]`)가 고르는 코어 실행기다.
+# 19-v1-plan V1-26 · 「판정 필요」 Q3 ①: `.http` 확장(extensions/lang-http)의 실행기 기여(`[contributes.runners.http]`)가 고르는 코어 실행기다.
 # pw-host 가 등록하므로 Relay 바이너리에도 든다(원격 체크아웃의 요청은 그 머신에서 보낸다). 아래 의존은 모두 pw-host 의 그래프에
 # 이미 있는 판 · 기능이다(reqwest · rustls 는 pw-tools 와 같다) — Relay 크기에 크레이트가 늘지 않는다(보고서 V1-26).
 [dependencies]

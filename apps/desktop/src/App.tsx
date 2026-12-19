@@ -139,7 +139,7 @@ export function App({
               <AppActions native={native} kind={kind} />
               <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
                 {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 이 줄이 창을 옮기는 손잡이가 된다. 프로젝트 창은 이 줄이 툴바다
-                    (10-ui §2.4 「타이틀바/툴바」, 19-v1-plan V1-39) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
+                    (10-ui 「S4. 프로젝트 창 (메인)」 의 「타이틀바/툴바」, 19-v1-plan V1-39) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
                 <header
                   className="titlebar bg-ui-toolbar"
                   data-tauri-drag-region

@@ -1,4 +1,4 @@
-// 설정 창 「도구」(07 §4.4 「관리 화면」 · 10-ui S7 · 15-m4-plan M4-17): 설치된 도구 표(이름 · 판 · 언어 · 분류 · 라이선스 · 크기 ·
+// 설정 창 「도구」(07 「LSP · DAP · 포매터 설치 — Mason registry」 의 「관리 화면」 · 10-ui S7 · 15-m4-plan M4-17): 설치된 도구 표(이름 · 판 · 언어 · 분류 · 라이선스 · 크기 ·
 // 체크섬 유무 · 쓰는 서버), registry 검색(분류 · 언어 거르기) → 설치 · 업데이트 · 이전 판으로 · 제거, 설치 로그, registry 판 · 마지막
 // 확인 · 「최신 registry 사용」(결정 M4-D16 — `[tools] registry`).
 //
@@ -83,7 +83,7 @@ function checkedText(
   locale: string | undefined,
 ): string {
   if (status.fetchedAtMs === null) return T.registrySnapshot;
-  // 시각은 고른 UI 언어로(07-extensibility.md §4.1).
+  // 시각은 고른 UI 언어로(07-extensibility.md 「UI 언어 (i18n)」).
   return T.registryChecked(new Date(Number(status.fetchedAtMs)).toLocaleString(locale));
 }
 

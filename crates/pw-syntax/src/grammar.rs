@@ -1,7 +1,7 @@
 //! 언어 확장의 문법 · 강조 쿼리를 읽어 tree-sitter 언어로 올린다.
 //!
 //! 내장 언어는 앱에 링크한 네이티브 문법이다(매니페스트의 `builtin_grammar` → [`crate::native`]) — 결정 M1-D2 의 되돌림
-//! (`docs/design/12-m1-plan.md` §4: WASM 문법은 5개 언어를 연 유휴 메모리가 +50 MB 를 넘었다). 문법마다 파서 하나를 둔다
+//! (`docs/design/12-m1-plan.md` 「착수 전 준비물 · 결정」: WASM 문법은 5개 언어를 연 유휴 메모리가 +50 MB 를 넘었다). 문법마다 파서 하나를 둔다
 //! ([`Lane`]). 한 문법의 긴 파싱은 그 문법의 문서만 기다리게 하고, 마지막 문서가 닫힌 문법은 파서째 내린다(`service.rs` 머리
 //! 주석). 쿼리 실행은 파서 없이 된다(쿼리 · 트리는 호스트 쪽 자료다).
 //!
@@ -26,7 +26,7 @@ pub const MAX_GRAMMAR_BYTES: u64 = 32 * 1024 * 1024;
 /// 쿼리 파일의 크기 상한(레지스트리가 통째로 읽는 파일과 같다).
 pub const MAX_QUERY_BYTES: u64 = pw_ext::registry::MAX_CONTENT_BYTES;
 
-/// 강조 쿼리 파일 이름. 쿼리 폴더 바로 아래에 있다(`docs/design/07-extensibility.md` §2 의 `queries`).
+/// 강조 쿼리 파일 이름. 쿼리 폴더 바로 아래에 있다(`docs/design/07-extensibility.md` 「확장 매니페스트」 의 `queries`).
 pub const HIGHLIGHTS: &str = "highlights.scm";
 
 /// 올린 문법.

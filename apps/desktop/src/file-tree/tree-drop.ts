@@ -1,4 +1,4 @@
-// 파일 트리로 끌어 놓기(M1-21, 10-ui §5.4): 놓을 폴더와 Finder(다른 앱)에서의 드롭. 트리 안 드래그는 tree-drag.ts.
+// 파일 트리로 끌어 놓기(M1-21, 10-ui 「파일 트리」): 놓을 폴더와 Finder(다른 앱)에서의 드롭. 트리 안 드래그는 tree-drag.ts.
 //
 // Finder 드롭은 웹뷰의 HTML 드롭이 경로를 주지 않아 데스크톱이 받는다(apps/desktop/src-tauri/src/drop_import.rs): 창이 드롭을 받으면
 // 번호를 붙여 `pitwall://file-drop` 으로 알리고, 여기서 위치로 대상 폴더를 골라 `import_drop` 에 번호를 넘긴다 — 경로 글자를 넘기지
