@@ -274,7 +274,7 @@ describe("built-in translations", () => {
         "window-title-settings",
       ]);
       const { t, problems } = strictTranslator(locale);
-      const vars = { app: "Pitwall", target: "/t", previous: "/p", error: "e" };
+      const vars = { app: "Pitwall", target: "/t", previous: "/p", error: "e", version: "1.2.3" };
       for (const id of nativeIds) t(id, vars);
       expect(problems).toEqual([]);
     },
