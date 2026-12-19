@@ -289,6 +289,13 @@ run = "node scripts/linguist.mjs samples-test"
 description = "내장 언어 확장의 tree-sitter 쿼리 · 넣은 문법 파일 다시 만들기(출처표 scripts/grammars.toml)"
 run = "node scripts/grammars.mjs build"
 
+# 앱 아이콘을 로고 원본(apps/desktop/src-tauri/icons/source/*.svg)에서 다시 만든다. 원본을 바꿨을 때만 돌리고 결과를 커밋한다 —
+# 크기마다 어느 원본을 쓰는지는 scripts/icons.mjs 머리 주석.
+[tasks.icons]
+description = "데스크톱 앱 아이콘 다시 만들기(원본 apps/desktop/src-tauri/icons/source/)"
+depends = ["install-deps"]
+run = "node scripts/icons.mjs"
+
 [tasks.gen]
 description = "RPC 선언에서 TS 타입 · JSON Schema · 클라이언트 테스트 고정 입력 생성(packages/rpc-client)"
 run = [
