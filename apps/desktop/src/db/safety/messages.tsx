@@ -101,7 +101,7 @@ export function DbRefusalMessage({ error }: { error: unknown }) {
       role="alert"
       data-testid="db-refusal"
       data-reason={refusal.reason}
-      className="text-ui-accent-text"
+      className="text-ui-danger"
     >
       {dbRefusalText(refusal, T)}
     </p>

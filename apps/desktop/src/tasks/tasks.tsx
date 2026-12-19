@@ -214,7 +214,7 @@ function ProgressBar({ progress, label }: { progress: TaskProgress; label: strin
       className="h-1 w-16 flex-none overflow-hidden rounded-full bg-ui-border"
     >
       <div
-        className={`h-full bg-ui-accent ${value === undefined ? "w-1/3 animate-pulse" : ""}`}
+        className={`h-full bg-ui-muted-foreground ${value === undefined ? "w-1/3 animate-pulse" : ""}`}
         style={value === undefined ? undefined : { width: `${value * 100}%` }}
       />
     </div>

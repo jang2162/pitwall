@@ -104,12 +104,12 @@ const BADGE_TONE: Record<ConnectionBadge, string> = {
   idle: "text-ui-muted-foreground",
   connecting: "text-ui-muted-foreground",
   connected: "text-ui-foreground",
-  lost: "text-ui-accent-text",
-  configChanged: "text-ui-accent-text",
-  secretRequired: "text-ui-accent-text",
-  approvalRequired: "text-ui-accent-text",
+  lost: "text-ui-warning",
+  configChanged: "text-ui-warning",
+  secretRequired: "text-ui-warning",
+  approvalRequired: "text-ui-warning",
   untrusted: "text-ui-muted-foreground",
-  invalid: "text-ui-accent-text",
+  invalid: "text-ui-danger",
 };
 
 const rowDomId = (index: number) => `db-explorer-row-${index}`;
@@ -339,7 +339,7 @@ function RowView({
             row.kind === "more"
               ? "text-ui-accent-text underline-offset-2 hover:underline"
               : row.kind === "error"
-                ? "text-ui-accent-text"
+                ? "text-ui-danger"
                 : "text-ui-muted-foreground italic"
           }`}
         >
@@ -902,7 +902,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
       {list?.problem && (
         <p
           role="alert"
-          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent-text"
+          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-danger"
         >
           {T.configProblem(list.problem)}
         </p>
@@ -911,7 +911,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <p
           data-testid="db-explorer-state-problem"
           role="alert"
-          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-accent-text"
+          className="flex-none border-b border-ui-border px-2 py-1 text-ui-sm text-ui-danger"
         >
           {T.stateProblem(list.stateProblem)}
         </p>

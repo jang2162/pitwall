@@ -129,7 +129,7 @@ function VariableRow({
         <span className="flex w-3 flex-none justify-center text-ui-muted-foreground">
           {expandable && (open ? <ChevronDown size={11} /> : <ChevronRight size={11} />)}
         </span>
-        <span className="flex-none text-ui-accent-text">{oneLine(node.name).text}</span>
+        <span className="flex-none font-medium">{oneLine(node.name).text}</span>
         {value && (
           <>
             <span className="flex-none text-ui-muted-foreground">=</span>

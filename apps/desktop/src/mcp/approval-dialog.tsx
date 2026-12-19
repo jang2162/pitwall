@@ -199,7 +199,7 @@ function AgentLine({
         {agentLine(text, max)}
       </span>
       {hidden && (
-        <span data-testid={`${testId}-invisible`} className="text-ui-sm text-ui-accent-text">
+        <span data-testid={`${testId}-invisible`} className="text-ui-sm text-ui-warning">
           {T.invisible}
         </span>
       )}
@@ -302,12 +302,12 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
         </p>
       )}
       {change.keepsOnFailure && change.transaction && change.transaction !== "all" && (
-        <p role="alert" data-testid="mcp-approval-keeps-on-failure" className="text-ui-accent-text">
+        <p role="alert" data-testid="mcp-approval-keeps-on-failure" className="text-ui-warning">
           {T.sql.keepsOnFailure[change.transaction]}
         </p>
       )}
       {change.irreversible && (
-        <p role="alert" data-testid="mcp-approval-irreversible" className="text-ui-accent-text">
+        <p role="alert" data-testid="mcp-approval-irreversible" className="text-ui-danger">
           {T.sql.irreversible}
         </p>
       )}
@@ -326,7 +326,7 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
               </span>
               <span
                 data-testid="mcp-approval-statement-grade"
-                className={`font-semibold ${statement.grade === "destructive" ? "text-ui-accent-text" : ""}`}
+                className={`font-semibold ${statement.grade === "destructive" ? "text-ui-danger" : ""}`}
               >
                 {grade[statement.grade]}
               </span>
@@ -481,16 +481,12 @@ export function ApprovalDialog({
         >
           <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             {dangerous && (
-              <TriangleAlert size={16} aria-hidden className="flex-none text-ui-accent-text" />
+              <TriangleAlert size={16} aria-hidden className="flex-none text-ui-danger" />
             )}
             {T.title}
           </Dialog.Title>
           {request.notThisProject && (
-            <p
-              role="alert"
-              data-testid="mcp-approval-not-this-project"
-              className="text-ui-accent-text"
-            >
+            <p role="alert" data-testid="mcp-approval-not-this-project" className="text-ui-warning">
               {T.notThisProject}
             </p>
           )}
@@ -545,7 +541,7 @@ export function ApprovalDialog({
                 <dt className="text-ui-sm text-ui-muted-foreground">{T.tierLabel}</dt>
                 <dd
                   data-testid="mcp-approval-tier"
-                  className={`font-semibold ${dangerous ? "text-ui-accent-text" : ""}`}
+                  className={`font-semibold ${dangerous ? "text-ui-danger" : ""}`}
                 >
                   {T.tier[request.tier]}
                 </dd>
@@ -590,9 +586,9 @@ export function ApprovalDialog({
               {T.position(index, total)}
             </span>
             <span className="flex-1" />
-            {/* 처음 포커스(Enter)는 [거절] 이라 primary 다. 차례는 10-ui §2.6 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
+            {/* 처음 포커스(Enter)는 [거절] 이라 neutral 이다. 차례는 10-ui §2.6 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
                 Enter 자리(오른쪽 끝)로 옮겨 오지 않게. `dangerous` 등급의 허용은 되돌릴 수 없는 행동이라 danger 다(ui/button.tsx). */}
-            <Button variant="primary" size="md" data-answer="deny" onClick={() => onAnswer("deny")}>
+            <Button variant="neutral" size="md" data-answer="deny" onClick={() => onAnswer("deny")}>
               {T.deny}
             </Button>
             {request.answers.includes("once") && (

@@ -139,7 +139,7 @@ export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void 
           {error && (
             <pre
               role="alert"
-              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap text-ui-accent-text"
+              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap text-ui-danger"
             >
               {error}
             </pre>

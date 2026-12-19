@@ -238,7 +238,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
         <span
           role="status"
           data-testid="find-count"
-          className={`min-w-[64px] px-1 text-ui-sm ${query.valid || count === undefined ? "text-ui-muted-foreground" : "text-ui-error"}`}
+          className={`min-w-[64px] px-1 text-ui-sm ${query.valid || count === undefined ? "text-ui-muted-foreground" : "text-ui-danger"}`}
         >
           {status}
         </span>

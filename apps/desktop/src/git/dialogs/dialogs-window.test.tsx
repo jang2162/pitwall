@@ -524,7 +524,7 @@ it("says it is unknown whether it was pushed when the connection is lost while s
   expect(byTestId("git-push-dialog")).not.toBeNull();
 });
 
-it("keeps [Cancel] as the first focus and the primary button at the right end, Push turning danger with force on (V1-43)", async () => {
+it("keeps [Cancel] as the first focus and the neutral button at the right end, Push turning danger with force on (V1-43)", async () => {
   await mount();
   const dialog = await openPush();
   const row = () =>
@@ -537,14 +537,14 @@ it("keeps [Cancel] as the first focus and the primary button at the right end, P
   expect(button(dialog, "푸시")!.disabled).toBe(false);
   expect(row()).toEqual([
     ["send", "secondary", false],
-    ["cancel", "primary", true],
+    ["cancel", "neutral", true],
   ]);
   const force = [...dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]")][1]!;
   await click(force);
   expect(force.checked).toBe(true);
   expect(row()).toEqual([
     ["send", "danger", false],
-    ["cancel", "primary", true],
+    ["cancel", "neutral", true],
   ]);
 });
 

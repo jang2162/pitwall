@@ -297,7 +297,7 @@ function AccessDialog({ asked }: { asked: Asked }) {
           }}
         >
           <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
-            <Icon size={16} aria-hidden className="flex-none text-ui-accent-text" />
+            <Icon size={16} aria-hidden className="flex-none text-ui-warning" />
             {title}
           </Dialog.Title>
           <Dialog.Description asChild>
@@ -336,11 +336,7 @@ function AccessDialog({ asked }: { asked: Asked }) {
             </p>
           )}
           {failed !== undefined && (
-            <p
-              role="alert"
-              data-testid="db-access-failed"
-              className="text-ui-sm text-ui-accent-text"
-            >
+            <p role="alert" data-testid="db-access-failed" className="text-ui-sm text-ui-danger">
               {T.failed(failed)}
             </p>
           )}
@@ -350,7 +346,7 @@ function AccessDialog({ asked }: { asked: Asked }) {
               {need.kind === "secret" ? T.secret.save : T.approve.run}
             </Button>
             <Button
-              variant="primary"
+              variant="neutral"
               size="md"
               data-action="cancel"
               onClick={() => asked.answer(false)}

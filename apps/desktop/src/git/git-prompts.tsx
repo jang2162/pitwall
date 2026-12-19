@@ -237,7 +237,7 @@ export function AskpassDialog({
               <Button size="md" onClick={() => onAnswer({ kind: "askpass", value: "yes" })}>
                 {T.yes}
               </Button>
-              <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+              <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
                 {T.cancel}
               </Button>
             </div>
@@ -270,7 +270,7 @@ export function AskpassDialog({
               <Button size="md" onClick={() => onAnswer({ kind: "proceed" })}>
                 {T.yes}
               </Button>
-              <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+              <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
                 {T.no}
               </Button>
             </div>

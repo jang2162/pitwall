@@ -74,15 +74,11 @@ export function SubmitPreviewDialog({
             ))}
           </ol>
           {failure && (
-            <p
-              role="alert"
-              data-testid="db-table-data-preview-failure"
-              className="text-ui-accent-text"
-            >
+            <p role="alert" data-testid="db-table-data-preview-failure" className="text-ui-danger">
               {failure}
             </p>
           )}
-          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝. 적용은 DB 를 바꿔 되돌릴 수 없으니 danger 로 왼쪽에 떨어뜨린다
+          {/* 처음 포커스(Enter)는 [취소] — neutral 로 오른쪽 끝. 적용은 DB 를 바꿔 되돌릴 수 없으니 danger 로 왼쪽에 떨어뜨린다
               (ui/button.tsx). */}
           <div className="flex items-center justify-end gap-2">
             <Button
@@ -97,7 +93,7 @@ export function SubmitPreviewDialog({
             </Button>
             {applying && <span className="text-ui-muted-foreground">{T.applying}</span>}
             <Button
-              variant="primary"
+              variant="neutral"
               size="md"
               autoFocus
               data-answer="cancel"

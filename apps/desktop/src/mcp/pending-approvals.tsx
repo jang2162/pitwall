@@ -121,9 +121,7 @@ function Rows({ store, origin }: { store: ApprovalStore; origin?: string }) {
                   <MachineName machine={request.machine} />
                 </span>
               )}
-              <span
-                className={request.tier === "dangerous" ? "font-semibold text-ui-accent-text" : ""}
-              >
+              <span className={request.tier === "dangerous" ? "font-semibold text-ui-danger" : ""}>
                 {A.tier[request.tier]}
               </span>
               <span className="text-ui-muted-foreground tabular-nums">

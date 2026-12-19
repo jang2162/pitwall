@@ -36,7 +36,10 @@
   --color-ui-accent-foreground: var(--pw-ui-accentForeground);
   --color-ui-accent-text: var(--pw-ui-accentText);
   --color-ui-danger: var(--pw-ui-danger);
+  --color-ui-warning: var(--pw-ui-warning);
   --color-ui-primary-background: var(--pw-ui-primaryBackground);
+  --color-ui-primary-hover: var(--pw-ui-primaryHoverBackground);
+  --color-ui-primary-pressed: var(--pw-ui-primaryPressedBackground);
   --color-ui-match: var(--pw-ui-matchBackground);
   --color-editor-background: var(--pw-editor-background);
   --color-editor-foreground: var(--pw-editor-foreground);
@@ -65,9 +68,24 @@ body {
   font-size: var(--text-ui-base);
   background: var(--pw-ui-background);
   color: var(--pw-ui-foreground);
+  /* 네이티브 체크박스 · 라디오. 주지 않으면 OS 강조색(파랑 등)으로 칠해진다. */
+  accent-color: var(--pw-ui-primaryBackground);
   -webkit-user-select: none;
   user-select: none;
   cursor: default;
+}
+
+/* 오류 · 경고 알림 글의 표지. 강조색이 빨강이라 색만으로는 오류가 링크 · 켠 토글과 갈리지 않는다. 모양은 진단(lsp/diagnostics.ts)과 같다.
+   `/ ""` 는 스크린 리더가 표지를 읽지 않게 하는 대체 글이다. 아이콘을 이미 둔 알림에는 달지 않는다. */
+[role="alert"]:is(.text-ui-danger, .text-ui-warning):not(:has(> svg))::before {
+  margin-right: 0.35em;
+  font-size: 0.85em;
+}
+[role="alert"].text-ui-danger:not(:has(> svg))::before {
+  content: "✖" / "";
+}
+[role="alert"].text-ui-warning:not(:has(> svg))::before {
+  content: "▲" / "";
 }
 
 /* 다른 OS 는 기본 장식(네이티브 타이틀바)을 쓰므로 웹뷰 안에 타이틀바를 그리지 않는다. */

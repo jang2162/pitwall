@@ -74,7 +74,7 @@ function NameDialog({
             className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
           />
           {touched && problem && (
-            <p role="alert" className="text-ui-sm text-ui-accent-text">
+            <p role="alert" className="text-ui-sm text-ui-danger">
               {problem}
             </p>
           )}
@@ -117,11 +117,11 @@ function ConfirmDialog({
             {question.body}
           </Dialog.Description>
           {question.warning && (
-            <p role="alert" className="whitespace-pre-line text-ui-accent-text">
+            <p role="alert" className="whitespace-pre-line text-ui-warning">
               {question.warning}
             </p>
           )}
-          {/* 위험한 확인(지우기)은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 primary 로 오른쪽 끝, 확인은
+          {/* 위험한 확인(지우기)은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 neutral 로 오른쪽 끝, 확인은
               danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
             {question.danger ? (
@@ -134,7 +134,7 @@ function ConfirmDialog({
                 >
                   {question.confirm}
                 </Button>
-                <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+                <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(false)}>
                   {T.cancel}
                 </Button>
               </>

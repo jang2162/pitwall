@@ -42,7 +42,8 @@ import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
 
 const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-accent-text";
+const ALERT = "text-ui-sm text-ui-danger";
+const WARNING = "text-ui-sm text-ui-warning";
 const SELECT = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 type T = McpStrings["settings"];
@@ -218,7 +219,7 @@ export function McpSection({ native }: { native: SettingsNative }) {
       {view && (
         <>
           {view.warnings.map((w) => (
-            <span key={w} data-warning="" className={ALERT}>
+            <span key={w} data-warning="" className={WARNING}>
               {S.warning(w)}
             </span>
           ))}
@@ -511,7 +512,7 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
         <span className={NOTE}>{H.tokenNote(http.tokenFile)}</span>
         {confirming && (
           <div data-http-regenerate="" className="flex flex-wrap items-center gap-2">
-            <span role="alert" className={ALERT}>
+            <span role="alert" className={WARNING}>
               {H.regenerateConfirm}
             </span>
             <Button
@@ -624,7 +625,7 @@ function ProjectPicker({
             </ul>
           )}
           {project.warnings.map((w) => (
-            <span key={w} data-warning="" className={ALERT}>
+            <span key={w} data-warning="" className={WARNING}>
               {S.warning(w)}
             </span>
           ))}
@@ -802,7 +803,7 @@ function ToolRow({
             </Button>
           )}
           {theirs && (
-            <div data-project-verdict="" className={different ? ALERT : NOTE}>
+            <div data-project-verdict="" className={different ? WARNING : NOTE}>
               {different && (
                 <span className="mr-1 rounded-sm border border-ui-border px-1">
                   {S.differsBadge}

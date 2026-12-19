@@ -216,7 +216,7 @@ export function BreakpointList({
           className="sheet-top fixed left-1/2 flex max-h-[70vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-sm text-ui-foreground shadow-lg"
         >
           <Dialog.Title className="text-ui-lg font-semibold">{S.list.title}</Dialog.Title>
-          {state.problem && <p className="text-ui-error">{S.list.problem(state.problem)}</p>}
+          {state.problem && <p className="text-ui-danger">{S.list.problem(state.problem)}</p>}
           {rows.length === 0 ? (
             <p className="text-ui-muted-foreground">{S.list.empty}</p>
           ) : (

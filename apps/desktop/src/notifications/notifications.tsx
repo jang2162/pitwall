@@ -551,7 +551,7 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
                 <Icon
                   size={14}
                   aria-label={T.level(n.level)}
-                  className={`mt-0.5 flex-none ${n.level === "error" ? "text-ui-accent" : "text-ui-muted-foreground"}`}
+                  className={`mt-0.5 flex-none ${n.level === "error" ? "text-ui-danger" : "text-ui-muted-foreground"}`}
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex gap-2">

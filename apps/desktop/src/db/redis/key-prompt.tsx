@@ -64,7 +64,7 @@ export function KeyPromptDialog({
               className="rounded-sm border border-ui-border bg-transparent px-2 py-1 font-mono outline-none select-text focus:border-ui-accent"
             />
             {problem !== undefined && value !== question.initial && (
-              <span className="text-ui-sm text-ui-accent-text">{problem}</span>
+              <span className="text-ui-sm text-ui-danger">{problem}</span>
             )}
           </label>
           <div className="flex justify-end gap-2">

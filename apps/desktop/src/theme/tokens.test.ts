@@ -143,7 +143,7 @@ describe("git · graph · diff tokens (M2-12)", () => {
     }
   });
 
-  it("keep every git status at body-text contrast (4.5:1) on the tree and tab backgrounds, ignored no lower than the muted color it replaced", () => {
+  it("keep every git status at body-text contrast (4.5:1) on the tree and tab backgrounds", () => {
     expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
     expect(contrast("#777777", "#777777")).toBe(1);
     const short: string[] = [];
@@ -151,15 +151,29 @@ describe("git · graph · diff tokens (M2-12)", () => {
       const values = defaultTheme.variants[appearance]!;
       for (const background of GIT_TEXT_BACKGROUNDS)
         for (const token of GIT_STATUS_TOKENS) {
-          const floor =
-            token === "git.ignored"
-              ? Math.max(4.5, contrast(values["ui.mutedForeground"], values[background]))
-              : 4.5;
           const ratio = contrast(values[token], values[background]);
-          if (ratio < floor)
-            short.push(
-              `${appearance} ${token} on ${background}: ${ratio.toFixed(2)} < ${floor.toFixed(2)}`,
-            );
+          if (ratio < 4.5)
+            short.push(`${appearance} ${token} on ${background}: ${ratio.toFixed(2)} < 4.50`);
+        }
+    }
+    expect(short).toEqual([]);
+  });
+
+  it("keep muted text (ui.mutedForeground · tab.inactiveForeground) at body-text contrast (4.5:1) on the plain, hovered and selected rows too", () => {
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const [token, backgrounds] of [
+        [
+          "ui.mutedForeground",
+          ["ui.background", "ui.panelBackground", "ui.hoverBackground", "ui.activeBackground"],
+        ],
+        ["tab.inactiveForeground", ["tab.inactiveBackground", "ui.hoverBackground"]],
+      ] as const)
+        for (const background of backgrounds) {
+          const ratio = contrast(values[token], values[background]);
+          if (ratio < 4.5)
+            short.push(`${appearance} ${token} on ${background}: ${ratio.toFixed(2)} < 4.50`);
         }
     }
     expect(short).toEqual([]);
@@ -249,12 +263,14 @@ describe("git · graph · diff tokens (M2-12)", () => {
 });
 
 describe("button and search match tokens (V1-43 · V1-44)", () => {
-  it("keep the danger button text (ui.danger) at body-text contrast (4.5:1) on dialogs, panels, hovered and selected rows and the editor", () => {
-    // ui/button.tsx 의 `danger`: 패널색 단추의 글자 · 테두리이고, 마우스를 올리면 ui.hoverBackground 로 칠한다.
+  it("keep error text (ui.danger) and warning text (ui.warning) at body-text contrast (4.5:1) on dialogs, panels, bars, hovered and selected rows and the editor", () => {
+    // ui.danger 는 ui/button.tsx 의 `danger`(패널색 단추의 글자 · 테두리, 마우스를 올리면 ui.hoverBackground)와 오류 글, ui.warning 은
+    // 경고 글(언어 서버의 상태바 항목까지)이다.
     const backgrounds = [
       "ui.panelBackground",
       "ui.background",
       "ui.toolbarBackground",
+      "ui.statusBarBackground",
       "ui.hoverBackground",
       "ui.activeBackground",
       "editor.background",
@@ -262,11 +278,12 @@ describe("button and search match tokens (V1-43 · V1-44)", () => {
     const short: string[] = [];
     for (const appearance of ["light", "dark"] as const) {
       const values = defaultTheme.variants[appearance]!;
-      for (const background of backgrounds) {
-        const ratio = contrast(values["ui.danger"], values[background]);
-        if (ratio < 4.5)
-          short.push(`${appearance} ui.danger on ${background}: ${ratio.toFixed(2)} < 4.50`);
-      }
+      for (const token of ["ui.danger", "ui.warning"] as const)
+        for (const background of backgrounds) {
+          const ratio = contrast(values[token], values[background]);
+          if (ratio < 4.5)
+            short.push(`${appearance} ${token} on ${background}: ${ratio.toFixed(2)} < 4.50`);
+        }
     }
     expect(short).toEqual([]);
   });
@@ -278,11 +295,22 @@ describe("button and search match tokens (V1-43 · V1-44)", () => {
     const short: string[] = [];
     for (const appearance of ["light", "dark"] as const) {
       const values = defaultTheme.variants[appearance]!;
-      const text = contrast(values["ui.accentForeground"], values["ui.primaryBackground"]);
-      if (text < 4.5)
-        short.push(
-          `${appearance} ui.accentForeground on ui.primaryBackground: ${text.toFixed(2)} < 4.50`,
-        );
+      // 올림 · 누름도 같은 글자를 깐다.
+      for (const fill of [
+        "ui.primaryBackground",
+        "ui.primaryHoverBackground",
+        "ui.primaryPressedBackground",
+      ] as const) {
+        const text = contrast(values["ui.accentForeground"], values[fill]);
+        if (text < 4.5)
+          short.push(`${appearance} ui.accentForeground on ${fill}: ${text.toFixed(2)} < 4.50`);
+      }
+      // `neutral` — 물러나는 기본 행동. 올리면 ui.foreground 로 칠한다.
+      for (const fill of ["ui.mutedForeground", "ui.foreground"] as const) {
+        const text = contrast(values["ui.panelBackground"], values[fill]);
+        if (text < 4.5)
+          short.push(`${appearance} ui.panelBackground on ${fill}: ${text.toFixed(2)} < 4.50`);
+      }
       for (const surface of surfaces) {
         const ratio = contrast(values["ui.primaryBackground"], values[surface]);
         if (ratio < 3)
@@ -338,15 +366,101 @@ describe("accent text token (V1-45)", () => {
     expect(short).toEqual([]);
   });
 
-  it("keep ui.accent at graphics contrast (3:1) on the panel, where its one standalone graphic sits", () => {
-    // 알림 오류 아이콘(notifications/notifications.tsx — ui/accent-text.test.ts 의 `GRAPHICS`)은 패널 위에만 놓인다. 고르거나
-    // 마우스를 올리는 행 안의 그래픽은 ui.accent 가 다크에서 3:1 아래라(고른 행 2.29) ui.accentText 를 쓴다.
+  it("keep ui.accent — focus rings, bars and field borders — at graphics contrast (3:1) on every surface it borders", () => {
+    // 링은 고른 행 · 마우스 올린 행 위에도 얹힌다(ui/focus-ring.ts).
+    const surfaces = [
+      "ui.panelBackground",
+      "ui.background",
+      "ui.toolbarBackground",
+      "ui.statusBarBackground",
+      "ui.hoverBackground",
+      "ui.activeBackground",
+      "editor.background",
+      "popup.background",
+    ] as const;
+    const short: string[] = [];
     for (const appearance of ["light", "dark"] as const) {
       const values = defaultTheme.variants[appearance]!;
-      expect(
-        contrast(values["ui.accent"], values["ui.panelBackground"]),
-        appearance,
-      ).toBeGreaterThanOrEqual(3);
+      for (const surface of surfaces) {
+        const ratio = contrast(values["ui.accent"], values[surface]);
+        if (ratio < 3)
+          short.push(`${appearance} ui.accent on ${surface}: ${ratio.toFixed(2)} < 3.00`);
+      }
+    }
+    expect(short).toEqual([]);
+  });
+});
+
+describe("brand accent and state colors", () => {
+  // 강조색은 로고의 빨강이다. 오류 · 경고 · 지운 줄과 헷갈리지 않게 색조를 떼어 두고(아이콘 · 글자가 함께 가른다 — 10-ui §6), 떼기
+  // 어려운 선택 배경은 중립색이다.
+
+  /** OKLCH 의 색조(0 ~ 360)와 채도. */
+  function oklch(hex: string): { hue: number; chroma: number } {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
+    if (!m) throw new Error(`not a #rrggbb color: ${hex}`);
+    const [r, g, b] = m.slice(1).map((c) => {
+      const v = parseInt(c, 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const n = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const A = 1.9779984951 * l - 2.428592205 * n + 0.4505937099 * s;
+    const B = 0.0259040371 * l + 0.7827717662 * n - 0.808675766 * s;
+    return { hue: ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360, chroma: Math.hypot(A, B) };
+  }
+  const apart = (a: string, b: string) => {
+    const d = Math.abs(oklch(a).hue - oklch(b).hue);
+    return Math.min(d, 360 - d);
+  };
+
+  it("take the accent family from the logo's red", () => {
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const token of [
+        "ui.accent",
+        "ui.accentText",
+        "ui.primaryBackground",
+        "ui.primaryHoverBackground",
+        "ui.primaryPressedBackground",
+        "ui.activeBackground",
+        "popup.selectionBackground",
+        "grid.accent",
+      ] as const)
+        expect(apart(values[token], "#e5484d"), `${appearance} ${token}`).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("keep error and warning colors at least 15° of hue away from the accent they sit next to", () => {
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const accent of ["ui.accent", "ui.accentText"] as const)
+        for (const state of [
+          "ui.danger",
+          "ui.warning",
+          "diagnostic.error",
+          "diagnostic.warning",
+          "diagnostic.info",
+          "db.production",
+        ] as const)
+          expect(
+            apart(values[accent], values[state]),
+            `${appearance} ${state} from ${accent}`,
+          ).toBeGreaterThanOrEqual(15);
+    }
+  });
+
+  it("keep selections that share a surface with deleted lines, and search matches, neutral", () => {
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const token of [
+        "editor.selectionBackground",
+        "terminal.selectionBackground",
+        "grid.selection",
+        "ui.matchBackground",
+      ] as const)
+        expect(oklch(values[token]).chroma, `${appearance} ${token}`).toBeLessThanOrEqual(0.04);
     }
   });
 });
@@ -499,10 +613,21 @@ describe("styles.css", () => {
     expect(styles).toContain(`--color-ui-danger: var(${tokenCssVar("ui.danger")});`);
   });
 
-  it("maps the primary background to a Tailwind color (`bg-ui-primary-background`)", () => {
-    expect(styles).toContain(
-      `--color-ui-primary-background: var(${tokenCssVar("ui.primaryBackground")});`,
-    );
+  it("maps the primary backgrounds to Tailwind colors (`bg-ui-primary-background` · `-hover` · `-pressed`)", () => {
+    for (const [name, token] of [
+      ["primary-background", "ui.primaryBackground"],
+      ["primary-hover", "ui.primaryHoverBackground"],
+      ["primary-pressed", "ui.primaryPressedBackground"],
+    ] as const)
+      expect(styles).toContain(`--color-ui-${name}: var(${tokenCssVar(token)});`);
+  });
+
+  it("maps the warning text color to a Tailwind color (`text-ui-warning`)", () => {
+    expect(styles).toContain(`--color-ui-warning: var(${tokenCssVar("ui.warning")});`);
+  });
+
+  it("draws native checkboxes, radios and sliders in the brand color instead of the OS accent", () => {
+    expect(styles).toContain(`accent-color: var(${tokenCssVar("ui.primaryBackground")});`);
   });
 
   it("maps the accent text color to a Tailwind color (`text-ui-accent-text`)", () => {

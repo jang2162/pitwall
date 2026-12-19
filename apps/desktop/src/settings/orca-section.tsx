@@ -61,7 +61,7 @@ function CopyValue({
         </span>
       )}
       {state.kind === "failed" && (
-        <span role="alert" className="text-ui-sm text-ui-accent-text">
+        <span role="alert" className="text-ui-sm text-ui-danger">
           {T.copyFailed(state.error)}
         </span>
       )}
@@ -148,7 +148,7 @@ export function OrcaSection({ native }: { native: SettingsNative }) {
       <div role="status" aria-live="polite" className="mt-1 flex flex-col gap-1">
         {status.isPending && <span className={NOTE}>{T.checking}</span>}
         {status.isError && (
-          <span role="alert" className="text-ui-sm text-ui-accent-text">
+          <span role="alert" className="text-ui-sm text-ui-danger">
             {T.checkFailed(errorText(status.error))}
           </span>
         )}

@@ -66,7 +66,7 @@ export function FindStatusText({
   if (snapshot.status === "idle") return null;
   if (snapshot.status === "failed")
     return (
-      <span role="alert" className="truncate text-ui-accent-text" title={snapshot.error}>
+      <span role="alert" className="truncate text-ui-danger" title={snapshot.error}>
         {snapshot.busy ? strings.busy : strings.failed(snapshot.error ?? "")}
       </span>
     );
@@ -77,7 +77,7 @@ export function FindStatusText({
     <span data-testid="find-status" className="truncate">
       {parts.join(" · ")}
       {snapshot.truncated && (
-        <span data-testid="find-more" className="ml-2 text-ui-accent-text">
+        <span data-testid="find-more" className="ml-2 text-ui-warning">
           {strings.more}
         </span>
       )}

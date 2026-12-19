@@ -24,6 +24,7 @@ import type {
   GitPromptAnswer,
   RemoteFailureKind,
   RemoteHostInfo,
+  RemoteLogLevel,
   RemoteOldRelay,
   RemoteStage,
   RemoteStatus,
@@ -190,7 +191,7 @@ function Relays({
       {data.old.map((old) => (
         <div key={old.file} data-old-relay={old.file} className="flex flex-wrap items-center gap-2">
           <span>{T.old.left(old.version ?? old.file, old.runs, old.terminals)}</span>
-          {old.links > 0 && <span className="text-ui-accent-text">{T.old.links(old.links)}</span>}
+          {old.links > 0 && <span className="text-ui-warning">{T.old.links(old.links)}</span>}
           <Button disabled={busy} onClick={() => stop(old)}>
             {old.links > 0 ? T.old.stopLinks(old.links) : T.old.stop}
           </Button>
@@ -315,7 +316,7 @@ function Stages({
           data-mark={marks[stage]}
           className={
             marks[stage] === "failed"
-              ? "text-ui-accent-text"
+              ? "text-ui-danger"
               : marks[stage] === "done" || marks[stage] === "active"
                 ? ""
                 : "text-ui-muted-foreground"
@@ -340,6 +341,12 @@ function Stages({
   );
 }
 
+const LOG_TONE: Record<RemoteLogLevel, string> = {
+  info: "",
+  warn: "text-ui-warning",
+  error: "text-ui-danger",
+};
+
 function ConnectionLog({ name, T }: { name: string; T: WelcomeStrings["remote"] }) {
   const log = useRpcQuery("remote.log", { name });
   const { locales } = useI18n();
@@ -357,7 +364,7 @@ function ConnectionLog({ name, T }: { name: string; T: WelcomeStrings["remote"] 
       {lines.length === 0
         ? T.logEmpty
         : lines.map((line, i) => (
-            <div key={i} className={line.level === "info" ? "" : "text-ui-accent-text"}>
+            <div key={i} className={LOG_TONE[line.level]}>
               {`${time.format(line.at)} ${line.text}`}
             </div>
           ))}
@@ -497,7 +504,7 @@ function HostRow({
           data-testid="remote-disconnect-ask"
           className="flex flex-wrap items-center gap-2 text-ui-sm"
         >
-          <span className="text-ui-accent-text">
+          <span className="text-ui-warning">
             {ask === "unknown"
               ? T.disconnectAsk.unknown
               : T.disconnectAsk.users(
@@ -509,9 +516,9 @@ function HostRow({
                     .join(" · "),
                 )}
           </span>
-          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). */}
+          {/* 처음 포커스(Enter)는 [취소] — neutral 로 오른쪽 끝(ui/button.tsx). */}
           <Button onClick={onConfirmDisconnect}>{T.disconnect}</Button>
-          <Button variant="primary" autoFocus onClick={onCancelDisconnect}>
+          <Button variant="neutral" autoFocus onClick={onCancelDisconnect}>
             {T.disconnectAsk.cancel}
           </Button>
         </div>
@@ -678,7 +685,7 @@ export function RemoteHostsPanel({
       {error && (
         <div
           role="alert"
-          className="flex-none truncate border-t border-ui-accent px-3 py-0.5 text-ui-sm"
+          className="flex-none truncate border-t border-ui-danger px-3 py-0.5 text-ui-sm text-ui-danger"
         >
           {error}
         </div>

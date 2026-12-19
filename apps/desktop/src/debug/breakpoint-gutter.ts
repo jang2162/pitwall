@@ -262,7 +262,7 @@ export function breakpointGutter(
         width: "9px",
         height: "9px",
         borderRadius: "50%",
-        background: "var(--pw-diagnostic-error, #d33)",
+        background: "var(--pw-diagnostic-error)",
       },
       ".cm-breakpoint-condition": { borderRadius: "2px" },
       ".cm-breakpoint-log": {
@@ -273,19 +273,19 @@ export function breakpointGutter(
       },
       ".cm-breakpoint-disabled": {
         background: "transparent",
-        border: "1px solid var(--pw-diagnostic-error, #d33)",
+        border: "1px solid var(--pw-diagnostic-error)",
       },
       ".cm-breakpoint-unverified": { opacity: "0.5" },
       ".cm-breakpoint-agent": { outline: "1px dashed currentColor", outlineOffset: "1px" },
       ".cm-breakpoint-agent-expression": {
-        outline: "2px solid var(--pw-diagnostic-warning, #c90)",
+        outline: "2px solid var(--pw-diagnostic-warning)",
         outlineOffset: "1px",
       },
       ".cm-debug-current-line": {
-        backgroundColor: "color-mix(in srgb, var(--pw-diagnostic-warning, #c90) 22%, transparent)",
+        backgroundColor: "color-mix(in srgb, var(--pw-diagnostic-warning) 22%, transparent)",
       },
       ".cm-debug-current-arrow": {
-        color: "var(--pw-diagnostic-warning, #c90)",
+        color: "var(--pw-diagnostic-warning)",
         fontSize: "9px",
         lineHeight: "1",
       },

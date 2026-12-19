@@ -242,7 +242,7 @@ function TreeRowView({
       <GitStatusMark decoration={git} strings={gitStrings} className="ml-auto pl-1" />
       {row.loading && <span className="truncate text-ui-sm">{strings.loading}</span>}
       {row.error && (
-        <span role="alert" className="truncate text-ui-sm text-ui-accent-text">
+        <span role="alert" className="truncate text-ui-sm text-ui-danger">
           {strings.failed(row.error)}
         </span>
       )}
@@ -522,7 +522,7 @@ export function FileTree({
               onKeyDown={onSearchKey}
               onBlur={() => closeSearch(false)}
               className={`min-w-0 flex-1 bg-transparent text-ui-sm outline-none ${
-                query && matches.length === 0 ? "text-ui-accent-text" : ""
+                query && matches.length === 0 ? "text-ui-danger" : ""
               }`}
             />
             {query && matches.length === 0 && (

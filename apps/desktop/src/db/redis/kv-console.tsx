@@ -155,7 +155,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
                 role="alert"
                 data-testid="redis-console-refusal"
                 data-reason={entry.outcome.reason}
-                className="text-ui-accent-text"
+                className="text-ui-danger"
               >
                 {entry.outcome.text}
               </p>
@@ -164,7 +164,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
               <p className="text-ui-muted-foreground">{entry.outcome.text}</p>
             )}
             {entry.outcome?.kind === "error" && (
-              <p role="alert" data-testid="redis-console-error" className="text-ui-accent-text">
+              <p role="alert" data-testid="redis-console-error" className="text-ui-danger">
                 {entry.outcome.text}
               </p>
             )}

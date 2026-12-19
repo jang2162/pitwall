@@ -99,7 +99,7 @@ export function RememberedMarks({
           role={note.kind === "failed" ? "alert" : "status"}
           data-testid="db-conn-marks-note"
           data-note={note.kind}
-          className={note.kind === "failed" ? "break-all text-ui-accent-text" : HINT}
+          className={note.kind === "failed" ? "break-all text-ui-danger" : HINT}
         >
           {note.kind === "failed"
             ? T.failed(note.message)
@@ -153,7 +153,7 @@ export function RememberedMarks({
                   {T.confirm}
                 </Button>
                 <Button
-                  variant="primary"
+                  variant="neutral"
                   size="md"
                   data-testid="db-conn-marks-cancel"
                   onClick={() => setAsking(false)}

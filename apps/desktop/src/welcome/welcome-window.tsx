@@ -349,7 +349,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         {banner && (
           <div
             role="status"
-            className="flex-none border-b border-ui-accent bg-ui-panel px-3 py-1 text-ui-sm"
+            className="flex-none border-b border-ui-border bg-ui-panel px-3 py-1 text-ui-sm"
           >
             {banner.text}
           </div>
@@ -467,7 +467,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         {error && (
           <div
             role="alert"
-            className="flex-none truncate border-t border-ui-accent px-3 py-0.5 text-ui-sm"
+            className="flex-none truncate border-t border-ui-danger px-3 py-0.5 text-ui-sm text-ui-danger"
             title={error}
           >
             {error}

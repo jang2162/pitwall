@@ -103,7 +103,7 @@ export function LostList({
 }) {
   if (lost.fingerprint === null)
     return (
-      <p role="alert" data-testid="git-lost-unverifiable" className="text-ui-accent-text">
+      <p role="alert" data-testid="git-lost-unverifiable" className="text-ui-warning">
         {T.lost.unverifiable}
       </p>
     );
@@ -150,11 +150,7 @@ export function ConfirmDialog({
         >
           <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             {question.danger && (
-              <TriangleAlert
-                size={16}
-                aria-label={T.common.danger}
-                className="text-ui-accent-text"
-              />
+              <TriangleAlert size={16} aria-label={T.common.danger} className="text-ui-danger" />
             )}
             {question.title}
           </Dialog.Title>
@@ -163,7 +159,7 @@ export function ConfirmDialog({
             {question.body ?? question.title}
           </Dialog.Description>
           {question.warning && (
-            <p role="alert" className="whitespace-pre-line text-ui-accent-text">
+            <p role="alert" className="whitespace-pre-line text-ui-warning">
               {question.warning}
             </p>
           )}
@@ -176,7 +172,7 @@ export function ConfirmDialog({
             </pre>
           )}
           {question.lost && <LostList lost={question.lost} T={T} />}
-          {/* 위험하거나 막힌 확인은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 primary 로 오른쪽 끝, 확인은
+          {/* 위험하거나 막힌 확인은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 neutral 로 오른쪽 끝, 확인은
               그 왼쪽(위험하면 danger 로 떨어뜨린다). 아니면 확인이 primary 로 오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
             {question.danger || blocked ? (
@@ -190,7 +186,7 @@ export function ConfirmDialog({
                 >
                   {question.confirm}
                 </Button>
-                <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(false)}>
+                <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(false)}>
                   {T.common.cancel}
                 </Button>
               </>
@@ -258,7 +254,7 @@ function BranchNameDialog({
             className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
           />
           {touched && problem && (
-            <p role="alert" className="text-ui-sm text-ui-accent-text">
+            <p role="alert" className="text-ui-sm text-ui-danger">
               {problem}
             </p>
           )}
