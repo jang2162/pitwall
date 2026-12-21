@@ -30,7 +30,7 @@ port = 22
 Pitwall copies a small program, Pitwall Relay, to the machine over SSH and starts it. You do not need to install anything there yourself.
 
 > [!NOTE]
-> An installed app downloads Relay from the GitHub Release of its own version. No release is published yet, so a development build uses the Relay that `mise run relay-build` makes. The build steps are in [CONTRIBUTING.md](../../../../CONTRIBUTING.md) (Korean).
+> An installed app downloads Relay from the GitHub Release of its own version. A development build (`mise run dev`) has no release of its own, so it uses the Relay that `mise run relay-build` makes. The build steps are in [CONTRIBUTING.md](../../../../CONTRIBUTING.md) (Korean).
 
 ## Forward a port
 

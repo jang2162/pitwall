@@ -6,7 +6,7 @@ Pitwall 에서 첫 프로젝트를 열고 둘러봅니다. Pitwall 을 처음 �
 
 ## 시작하기 전에
 
-[README](../../../README.ko.md#설치) 대로 Pitwall 을 빌드하세요. macOS 14 이상이 필요합니다.
+[README](../../../README.ko.md#설치) 대로 Pitwall 을 설치하세요. macOS 14 이상이 필요합니다.
 
 ## 1. 폴더 열기
 
