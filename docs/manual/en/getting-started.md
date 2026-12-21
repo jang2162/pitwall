@@ -4,7 +4,7 @@ Open your first project in Pitwall and look around. This page is for people who 
 
 ## Before you start
 
-Build Pitwall as the [README](../../../README.md#installation) describes. You need macOS 14 or later.
+Install Pitwall as the [README](../../../README.md#installation) describes. You need macOS 14 or later.
 
 ## 1. Open a folder
 

@@ -26,7 +26,7 @@ Pitwall 은 그 일을 프로젝트마다 창 하나에 모읍니다. 에이전�
 macOS 에서 Claude Code, Codex, Cursor 같은 에이전트와 함께 일하는 개발자를 위한 앱입니다.
 
 > [!NOTE]
-> Pitwall 은 미리보기 단계이고 아직 공개된 릴리스가 없습니다. 소스에서 빌드할 수 있습니다. Linux 와 Windows 빌드는 CI 에서 돌지만 정식으로 지원하지 않습니다.
+> 정식으로 지원하는 플랫폼은 macOS 입니다. Linux 와 Windows 빌드도 릴리스마다 함께 올라가지만 아직 정식으로 지원하지 않습니다.
 
 ## 주요 기능
 
@@ -39,6 +39,16 @@ macOS 에서 Claude Code, Codex, Cursor 같은 에이전트와 함께 일하는 
 - 에이전트가 쓸 툴을 정하고, 변경을 승인하고, 모든 호출의 기록을 봅니다.
 
 ## 설치
+
+요구 사항: macOS 14 이상(Apple Silicon 또는 Intel).
+
+1. [최신 릴리스](https://github.com/jang2162/pitwall/releases/latest)에서 `Pitwall_<version>_universal.dmg` 를 받으세요.
+2. 디스크 이미지를 열고 **Pitwall** 을 응용 프로그램 폴더로 끌어다 놓으세요.
+3. 응용 프로그램 폴더에서 Pitwall 을 여세요.
+
+앱은 Apple 의 서명과 공증을 받았습니다. 시작할 때 업데이트를 확인합니다.
+
+### 소스에서 빌드하기
 
 요구 사항: macOS 14 이상, Xcode Command Line Tools, Git, [mise](https://mise.jdx.dev).
 Node.js, pnpm, Rust 는 mise 가 고정한 버전으로 설치합니다.

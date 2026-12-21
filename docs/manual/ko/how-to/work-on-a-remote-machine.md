@@ -32,7 +32,7 @@ port = 22
 Pitwall 은 작은 프로그램인 Pitwall Relay 를 SSH 로 그 머신에 복사하고 시작합니다. 그 머신에 직접 설치할 것은 없습니다.
 
 > [!NOTE]
-> 설치한 앱은 자기 버전의 GitHub Release 에서 Relay 를 받습니다. 아직 공개된 릴리스가 없어, 개발 빌드는 `mise run relay-build` 가 만든 Relay 를 씁니다. 빌드 방법은 [CONTRIBUTING.md](../../../../CONTRIBUTING.md) 에 있습니다.
+> 설치한 앱은 자기 버전의 GitHub Release 에서 Relay 를 받습니다. 개발 빌드(`mise run dev`)는 자기 릴리스가 없어 `mise run relay-build` 가 만든 Relay 를 씁니다. 빌드 방법은 [CONTRIBUTING.md](../../../../CONTRIBUTING.md) 에 있습니다.
 
 ## 포트 전달하기
 

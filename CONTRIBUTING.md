@@ -5,7 +5,7 @@
 ## 준비물
 
 - [mise](https://mise.jdx.dev) — Node·pnpm·Rust·cargo-nextest·cargo-deny·cargo-about·actionlint·shellcheck(actionlint 가 워크플로 스크립트 검사에 부른다)·cmake·tree-sitter CLI 버전을 `mise.toml` 로 고정해 설치한다. cargo-about 은 소스에서 빌드하므로 처음 `mise install` 이 1분 남짓 더 걸린다. cmake 는 구문 분석(`crates/pw-syntax`)의 `wasm` 기능(시험 · 린트만 켠다)이 끌어오는 wasmtime C API 크레이트의 빌드 스크립트가 부르고, tree-sitter CLI 는 WASM 경로의 시험 입력을 다시 만들 때만 쓴다(아래 「tree-sitter 문법」). 내장 문법은 C 소스를 컴파일하므로 C 컴파일러(macOS 는 Xcode Command Line Tools, Windows 는 MSVC)가 필요하다 — Rust 가 링크에 쓰는 도구 모음에 이미 들어 있다.
-- mise 가 셸에 활성화돼 있어야 `pnpm`·`cargo` 가 PATH 에 잡힌다. `mise doctor` 에서 `activated: yes` 인지 본다. 활성화 대신 shim 만 PATH 에 두면 `cargo build` 가 `wasmtime-c-api-impl` 빌드 스크립트에서 「No version is set for shim: cmake」 로 실패한다 — shim 은 부른 프로세스의 작업 폴더로 버전을 찾는데 빌드 스크립트는 cargo 레지스트리 안에서 돈다. `mise run <태스크>` 나 `mise exec -- cargo …` 로 부르면 된다.
+- mise 가 셸에 활성화돼 있어야 `pnpm`·`cargo` 가 PATH 에 잡힌다. `mise doctor` 에서 `activated: yes` 인지 본다. 활성화 대신 shim 만 PATH 에 두면 `cargo build` 가 `wasmtime-c-api-impl` 빌드 스크립트에서 「No version is set for shim: cmake」 로 실패한다 — shim 은 부른 프로세스의 작업 폴더로 버전을 찾는데 빌드 스크립트는 cargo 레지스트리 안에서 돈다. `mise run <태스크>` 나 `mise exec -- cargo …` 로 부르면 된다. git 훅(`lefthook.yml` 의 pre-commit · pre-push)도 같은 까닭으로 명령마다 `mise exec --` 를 붙여 mise 환경 안에서 도구를 부른다 — IDE 의 git 처럼 shim 만 보이는 셸에서 push 해도 clippy 가 이 오류로 멈추지 않는다.
 - Linux 는 Tauri 2 가 컴파일에 쓰는 시스템 라이브러리(WebKitGTK 4.1 등)를 따로 설치한다. 목록은 [Tauri 2 Prerequisites](https://v2.tauri.app/start/prerequisites/#linux) 이고, CI 의 `Tauri system dependencies` 단계가 같은 목록을 쓴다.
 - `git` 이 PATH 에 있어야 한다. 프로젝트 레지스트리 시험(`crates/pw-core/src/registry/tests.rs`)이 실제 `git init`·`git worktree add` 로 워크트리를 만든다(제품 코드는 git 을 띄우지 않는다).
 - 그 밖의 도구를 따로 설치하지 않는다. `npm`·`yarn` 을 쓰지 않는다(패키지 매니저는 pnpm).

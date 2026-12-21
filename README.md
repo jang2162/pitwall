@@ -25,7 +25,7 @@ Pitwall puts those jobs in one window per project. It also gives agents the same
 It is for developers who work with agents such as Claude Code, Codex or Cursor on macOS.
 
 > [!NOTE]
-> Pitwall is in preview and has no published release yet. You can build it from source. Linux and Windows builds run in CI but are not officially supported.
+> macOS is the officially supported platform. Linux and Windows builds are attached to each release, but they are not officially supported yet.
 
 ## Features
 
@@ -38,6 +38,16 @@ It is for developers who work with agents such as Claude Code, Codex or Cursor o
 - Decide which tools agents can use, approve their changes and read the log of every call.
 
 ## Installation
+
+Requirements: macOS 14 or later, on Apple Silicon or Intel.
+
+1. Download `Pitwall_<version>_universal.dmg` from the [latest release](https://github.com/jang2162/pitwall/releases/latest).
+2. Open the disk image and drag **Pitwall** to the Applications folder.
+3. Open Pitwall from the Applications folder.
+
+The app is signed and notarized by Apple. It checks for updates when it starts.
+
+### Build from source
 
 Requirements: macOS 14 or later, Xcode Command Line Tools, Git and [mise](https://mise.jdx.dev).
 mise installs the pinned versions of Node.js, pnpm and Rust.

@@ -62,7 +62,7 @@ Find the message or behaviour you see, then follow the fix. This page is for any
 
 **Cause:** No release with update information is published for your channel.
 
-**Fix:** Build a newer version, or wait for the first release.
+**Fix:** Download the latest version from the [Pitwall releases page](https://github.com/jang2162/pitwall/releases) and install it.
 
 ## Report a problem
 
