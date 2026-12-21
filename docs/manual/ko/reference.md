@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/reference.md @ v1.0.0-preview.1 -->
+<!-- source: docs/manual/en/reference.md @ v0.1.0 -->
 
 # 명령 참조
 

@@ -5340,7 +5340,7 @@ dependencies = [
 
 [[package]]
 name = "pitwall-desktop"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
@@ -5391,7 +5391,7 @@ dependencies = [
 
 [[package]]
 name = "pitwall-relay"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-core",
@@ -5698,7 +5698,7 @@ dependencies = [
 
 [[package]]
 name = "pw-core"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "etcetera",
  "gix",
@@ -5721,7 +5721,7 @@ dependencies = [
 
 [[package]]
 name = "pw-dap"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-core",
@@ -5739,7 +5739,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "keyring",
  "pw-core",
@@ -5770,7 +5770,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db-driver"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-db-types",
@@ -5784,7 +5784,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db-driver-mysql"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "bytes",
  "futures-core",
@@ -5800,7 +5800,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db-driver-pg"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "bytes",
  "deadpool-postgres",
@@ -5819,7 +5819,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db-driver-redis"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-db-driver",
  "pw-db-sql",
@@ -5835,7 +5835,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db-driver-sqlite"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-db-driver",
  "pw-db-sql",
@@ -5847,7 +5847,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db-sql"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-db-types",
@@ -5862,7 +5862,7 @@ dependencies = [
 
 [[package]]
 name = "pw-db-types"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-rpc",
  "schemars 1.2.3",
@@ -5873,7 +5873,7 @@ dependencies = [
 
 [[package]]
 name = "pw-debug"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-core",
@@ -5901,7 +5901,7 @@ dependencies = [
 
 [[package]]
 name = "pw-diag"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-rpc",
  "regex",
@@ -5916,7 +5916,7 @@ dependencies = [
 
 [[package]]
 name = "pw-ext"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "fluent-syntax",
  "globset",
@@ -5934,7 +5934,7 @@ dependencies = [
 
 [[package]]
 name = "pw-fs"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "chardetng",
@@ -5965,7 +5965,7 @@ dependencies = [
 
 [[package]]
 name = "pw-git"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "encoding_rs",
@@ -5994,7 +5994,7 @@ dependencies = [
 
 [[package]]
 name = "pw-host"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "pw-core",
@@ -6037,7 +6037,7 @@ dependencies = [
 
 [[package]]
 name = "pw-http"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-core",
  "pw-ext",
@@ -6059,7 +6059,7 @@ dependencies = [
 
 [[package]]
 name = "pw-i18n"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "fluent-bundle",
  "pw-core",
@@ -6080,7 +6080,7 @@ dependencies = [
 
 [[package]]
 name = "pw-index"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "frizbee",
  "insta",
@@ -6105,7 +6105,7 @@ dependencies = [
 
 [[package]]
 name = "pw-lang"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "bstr",
  "gix-attributes",
@@ -6127,7 +6127,7 @@ dependencies = [
 
 [[package]]
 name = "pw-link"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -6161,7 +6161,7 @@ dependencies = [
 
 [[package]]
 name = "pw-lsp"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "globset",
  "libc",
@@ -6194,7 +6194,7 @@ dependencies = [
 
 [[package]]
 name = "pw-lsp-servers"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-core",
  "pw-ext",
@@ -6213,7 +6213,7 @@ dependencies = [
 
 [[package]]
 name = "pw-mcp"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",
@@ -6238,7 +6238,7 @@ dependencies = [
 
 [[package]]
 name = "pw-mcp-clients"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-core",
  "pw-open-with",
@@ -6256,7 +6256,7 @@ dependencies = [
 
 [[package]]
 name = "pw-open-with"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-core",
@@ -6276,7 +6276,7 @@ dependencies = [
 
 [[package]]
 name = "pw-perf"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-core",
@@ -6290,14 +6290,14 @@ dependencies = [
 
 [[package]]
 name = "pw-redact"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "pw-relay"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
  "if-addrs",
@@ -6329,7 +6329,7 @@ dependencies = [
 
 [[package]]
 name = "pw-release"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",
@@ -6342,7 +6342,7 @@ dependencies = [
 
 [[package]]
 name = "pw-remote"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "mdns-sd",
  "pw-core",
@@ -6367,7 +6367,7 @@ dependencies = [
 
 [[package]]
 name = "pw-rpc"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "inventory",
  "schemars 1.2.3",
@@ -6380,7 +6380,7 @@ dependencies = [
 
 [[package]]
 name = "pw-rpc-gen"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-core",
  "pw-db",
@@ -6419,7 +6419,7 @@ dependencies = [
 
 [[package]]
 name = "pw-run"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "insta",
@@ -6448,7 +6448,7 @@ dependencies = [
 
 [[package]]
 name = "pw-runtime"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "libc",
  "pw-core",
@@ -6464,7 +6464,7 @@ dependencies = [
 
 [[package]]
 name = "pw-spawn"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "tokio",
  "tracing",
@@ -6473,7 +6473,7 @@ dependencies = [
 
 [[package]]
 name = "pw-sync"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "pw-core",
  "pw-git",
@@ -6492,7 +6492,7 @@ dependencies = [
 
 [[package]]
 name = "pw-syntax"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "cc",
  "insta",
@@ -6530,7 +6530,7 @@ dependencies = [
 
 [[package]]
 name = "pw-tools"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "flate2",
  "pw-core",
@@ -6556,7 +6556,7 @@ dependencies = [
 
 [[package]]
 name = "pw-wire"
-version = "1.0.0-preview.1"
+version = "0.1.0"
 dependencies = [
  "tokio",
 ]
