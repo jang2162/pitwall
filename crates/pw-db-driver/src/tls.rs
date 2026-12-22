@@ -8,8 +8,12 @@
 //! - TLS 이름은 늘 설정의 DB 호스트다 — 터널로 `127.0.0.1:<로컬 포트>` 에 붙어도 같다.
 //! - 서버 인증서 검증이 실패하면 셋이 같은 갈래(`TlsProblem`)와 같은 글로 알린다([`certificate_error`]) — 창이 까닭과 풀 길
 //!   (연결 편집 · `require` 로 바꾸기)을 보인다(10-ui.md §2.5 「서버 인증서 검증 실패」).
+//! - 이 컴퓨터의 CA · 클라이언트 인증서 · 키 파일을 쓰지 못하는 것은 서버 인증서의 문제가 아니다 — 갈래 없이 어느 파일인지
+//!   말한다([`file_error`]). `require` 로 내려도 풀리지 않는다.
 
 use std::error::Error as StdError;
+use std::fmt::Display;
+use std::path::Path;
 
 use pw_db_types::{DbError, DbErrorKind, SslMode, Target, TlsProblem, TlsSettings, TlsStatus};
 use rustls::CertificateError;
@@ -117,9 +121,11 @@ pub fn rustls_error<'a>(mut error: &'a (dyn StdError + 'static)) -> Option<&'a r
 /// rustls 오류가 서버 인증서 검증 실패면 그 갈래.
 ///
 /// macOS 의 OS 검증기(`rustls-platform-verifier` 0.7)는 신뢰 평가 오류 가운데 몇만 rustls 갈래로 옮기고(이름 · 사슬을 만들지
-/// 못함 · 폐기) 나머지는 `Other` 에 Security 프레임워크의 글과 번호(`…: -67818`)를 실어 준다. 모르는 CA(스스로 서명한 CA)는
-/// 「사슬을 만들지 못함」 이라 `UnknownIssuer` 로 온다(시험 CA 의 PG 로 실측 — `live_pg_tls_verify_full_trusts_only_the_given_roots`).
-/// 만료 · 아직 유효하지 않음 · 사람이 불신으로 둔 인증서(errSecNotTrusted)는 `Other` 로 와서 그 번호로 가른다.
+/// 못함 · 폐기) 나머지는 `Other` 에 Security 프레임워크의 글과 번호(`…: -67818`)를 실어 준다 — 만료 · 유효 기간이 너무 긺은 그
+/// 번호로 가른다. 아직 유효하지 않은 인증서에도 -67818(만료)이 오는 것을 보았다 — -67819(아직 유효하지 않음) · errSecNotTrusted
+/// 는 실제로 보지 못했고 헤더의 뜻대로 둔다. 신뢰 평가는 오류 하나만 내고 유효 기간이 먼저다: 모르는 CA · 틀린
+/// 이름은 유효 기간이 상한 안일 때만 `UnknownIssuer` · `NotValidForName` 으로 오고, 10년짜리 인증서는 CA 를 지정했든 이름이
+/// 맞든 -67901 이다(`fake_tls` 의 두 시험 묶음).
 pub fn tls_problem(error: &rustls::Error) -> Option<TlsProblem> {
     let rustls::Error::InvalidCertificate(certificate) = error else {
         return None;
@@ -149,6 +155,8 @@ fn apple_trust_problem(text: &str) -> TlsProblem {
         Some("-67818") => TlsProblem::Expired,
         // errSecCertificateNotValidYet
         Some("-67819") => TlsProblem::NotYetValid,
+        // errSecCertificateValidityPeriodTooLong
+        Some("-67901") => TlsProblem::ValidityTooLong,
         // errSecHostNameMismatch
         Some("-67602") => TlsProblem::NameMismatch,
         _ => TlsProblem::Other,
@@ -156,20 +164,82 @@ fn apple_trust_problem(text: &str) -> TlsProblem {
 }
 
 /// 서버 인증서 검증 실패의 [`DbError`] — 사람 말의 까닭 뒤에 rustls 의 글을 괄호로 붙인다. 화면은 `tls_problem` 으로 제 말의
-/// 글과 풀 길을 보이고, 에이전트 · 로그는 이 글을 읽는다.
+/// 글과 풀 길을 보이고, 에이전트 · 로그는 이 글을 읽는다 — `sslmode` 를 고칠 수 있는 에이전트가 읽으므로 검증을 끄라고 권하지
+/// 않는다.
 pub fn certificate_error(problem: TlsProblem, detail: &rustls::Error) -> DbError {
     let reason = match problem {
         TlsProblem::UnknownIssuer => {
             "the server certificate is not trusted: the CA that issued it is not in this computer's trust store \
-             — set the CA certificate (sslrootcert), or use sslmode require to encrypt without verifying"
+             — set the CA certificate (sslrootcert)"
         }
         TlsProblem::NameMismatch => "the server certificate is not valid for the host name",
-        TlsProblem::Expired => "the server certificate has expired",
+        // macOS · Windows 의 검증기는 아직 유효하지 않은 것도 만료로 낸다(`fake_tls::OS_VERIFIER_NOT_YET_VALID`).
+        TlsProblem::Expired => "the server certificate has expired or is not valid yet",
         TlsProblem::NotYetValid => "the server certificate is not valid yet",
         TlsProblem::Revoked => "the server certificate has been revoked",
+        TlsProblem::ValidityTooLong => {
+            "the validity period of the server certificate is longer than this computer allows \
+             — reissue it with a shorter one"
+        }
         TlsProblem::Other => "the server certificate was refused",
     };
+    let detail = match detail {
+        // `Other` 의 Display 는 속의 글을 `Other(OtherError("…"))` 로 감싼다 — OS 검증기의 글만 꺼낸다.
+        rustls::Error::InvalidCertificate(CertificateError::Other(other)) => other.to_string(),
+        other => other.to_string(),
+    };
     DbError::new(DbErrorKind::Tls, format!("{reason} ({detail})")).with_tls_problem(problem)
+}
+
+/// 설정이 가리키는 이 컴퓨터의 TLS 파일.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TlsFile {
+    /// `sslrootcert`.
+    Ca,
+    /// `sslcert`.
+    ClientCertificate,
+    /// `sslkey`.
+    ClientKey,
+}
+
+impl TlsFile {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Ca => "the CA certificate file (sslrootcert)",
+            Self::ClientCertificate => "the client certificate file (sslcert)",
+            Self::ClientKey => "the client key file (sslkey)",
+        }
+    }
+}
+
+/// 그 파일을 쓰지 못한다 — 서버에 붙기 전의 설정 오류다. `tls_problem` 이 없어 화면이 `require` 를 권하지 않는다.
+pub fn file_error(file: TlsFile, path: &Path, why: impl Display) -> DbError {
+    DbError::new(
+        DbErrorKind::Tls,
+        format!("cannot use {} {}: {why}", file.label(), path.display()),
+    )
+}
+
+/// 클라이언트 인증서와 키가 저마다 읽히지만 함께 쓰이지 못한다(짝이 아니다 등).
+pub fn client_pair_error(cert: &Path, key: &Path, why: &rustls::Error) -> DbError {
+    DbError::new(
+        DbErrorKind::Tls,
+        format!(
+            "cannot use the client certificate (sslcert) {} with the client key (sslkey) {}: {}",
+            cert.display(),
+            key.display(),
+            local_reason(why)
+        ),
+    )
+}
+
+/// 이 컴퓨터의 파일에서 난 rustls 오류의 글. rustls 는 인증서 오류를 늘 상대의 것(`invalid peer certificate: …`)이라 적으므로 그
+/// 머리를 뺀다.
+pub fn local_reason(error: &rustls::Error) -> String {
+    match error {
+        rustls::Error::InvalidCertificate(certificate) => certificate.to_string(),
+        other => other.to_string(),
+    }
 }
 
 /// 오류 사슬에 서버 인증서 검증 실패가 있으면 그 [`DbError`].
@@ -308,6 +378,14 @@ mod tests {
                 other("“db” certificate has expired: -67818"),
                 TlsProblem::Expired,
             ),
+            (
+                other("“db” certificate is not yet valid: -67819"),
+                TlsProblem::NotYetValid,
+            ),
+            (
+                other("“db” certificate is not standards compliant: -67901"),
+                TlsProblem::ValidityTooLong,
+            ),
             (other("something else: -1"), TlsProblem::Other),
         ];
         for (error, problem) in table {
@@ -350,11 +428,56 @@ mod tests {
             "{error}"
         );
         assert!(certificate_error_in(&io()).is_some());
+        // OS 검증기의 글은 껍데기 없이 싣는다 — `other` 갈래에서는 화면이 이 글을 보인다.
+        let os = invalid(CertificateError::Other(rustls::OtherError(Arc::new(
+            std::io::Error::other("“db” certificate is odd: -1"),
+        ))));
+        assert_eq!(
+            certificate_error(TlsProblem::Other, &os).message,
+            "the server certificate was refused (“db” certificate is odd: -1)"
+        );
         assert!(certificate_error_in(&std::io::Error::other("reset")).is_none());
         let handshake = std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             rustls::Error::HandshakeNotComplete,
         );
         assert!(certificate_error_in(&handshake).is_none());
+    }
+
+    /// 에이전트가 읽는 글이다 — 검증을 끄라고 권하지 않는다.
+    #[test]
+    fn no_certificate_message_suggests_turning_verification_off() {
+        for problem in [
+            TlsProblem::UnknownIssuer,
+            TlsProblem::NameMismatch,
+            TlsProblem::Expired,
+            TlsProblem::NotYetValid,
+            TlsProblem::Revoked,
+            TlsProblem::ValidityTooLong,
+            TlsProblem::Other,
+        ] {
+            let error = certificate_error(problem, &invalid(CertificateError::UnknownIssuer));
+            assert_eq!(error.tls_problem, Some(problem));
+            assert!(!error.message.contains("require"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_local_file_error_names_the_file_and_is_not_a_server_certificate_problem() {
+        let path = Path::new("ca.pem");
+        for (file, name) in [
+            (TlsFile::Ca, "CA certificate file (sslrootcert) ca.pem"),
+            (
+                TlsFile::ClientCertificate,
+                "client certificate file (sslcert) ca.pem",
+            ),
+            (TlsFile::ClientKey, "client key file (sslkey) ca.pem"),
+        ] {
+            let bad = invalid(CertificateError::BadEncoding);
+            let error = file_error(file, path, local_reason(&bad));
+            assert_eq!((error.kind, error.tls_problem), (DbErrorKind::Tls, None));
+            assert!(error.message.contains(name), "{error}");
+            assert!(!error.message.contains("peer"), "{error}");
+        }
     }
 }

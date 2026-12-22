@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pw_db_driver::tls::TlsAttempt;
+use pw_db_driver::tls::{TlsFile, client_pair_error, file_error, local_reason};
 use pw_db_driver::{DbResult, TlsPlan};
 use pw_db_types::{DbError, DbErrorKind, TlsSettings};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -60,7 +61,7 @@ pub(crate) fn client_config(plan: &TlsPlan, settings: &TlsSettings) -> DbResult<
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier: Arc<dyn ServerCertVerifier> = if plan.verify_chain {
         let extra = match &settings.root_cert {
-            Some(path) => read_certs(path)?,
+            Some(path) => read_certs(TlsFile::Ca, path)?,
             None => Vec::new(),
         };
         let verifier = if extra.is_empty() {
@@ -68,7 +69,13 @@ pub(crate) fn client_config(plan: &TlsPlan, settings: &TlsSettings) -> DbResult<
         } else {
             rustls_platform_verifier::Verifier::new_with_extra_roots(extra, provider.clone())
         }
-        .map_err(|e| DbError::new(DbErrorKind::Tls, format!("TLS verifier: {e}")))?;
+        .map_err(|e| match (&e, &settings.root_cert) {
+            // 설정의 CA 를 읽지 못했다 — 검증기 자체의 문제가 아니다.
+            (rustls::Error::InvalidCertificate(_), Some(path)) => {
+                file_error(TlsFile::Ca, path, local_reason(&e))
+            }
+            _ => DbError::new(DbErrorKind::Tls, format!("TLS verifier: {e}")),
+        })?;
         Arc::new(verifier)
     } else {
         Arc::new(NoVerification(provider.signature_verification_algorithms))
@@ -81,16 +88,12 @@ pub(crate) fn client_config(plan: &TlsPlan, settings: &TlsSettings) -> DbResult<
     match (&settings.client_cert, &settings.client_key) {
         (None, None) => Ok(builder.with_no_client_auth()),
         (Some(cert), Some(key)) => {
-            let chain = read_certs(cert)?;
-            let key = PrivateKeyDer::from_pem_file(key).map_err(|e| {
-                DbError::new(
-                    DbErrorKind::Tls,
-                    format!("cannot read the client key {}: {e}", key.display()),
-                )
-            })?;
+            let chain = read_certs(TlsFile::ClientCertificate, cert)?;
+            let private = PrivateKeyDer::from_pem_file(key)
+                .map_err(|e| file_error(TlsFile::ClientKey, key, e))?;
             builder
-                .with_client_auth_cert(chain, key)
-                .map_err(|e| DbError::new(DbErrorKind::Tls, format!("client certificate: {e}")))
+                .with_client_auth_cert(chain, private)
+                .map_err(|e| client_pair_error(cert, key, &e))
         }
         _ => Err(DbError::new(
             DbErrorKind::Invalid,
@@ -99,13 +102,8 @@ pub(crate) fn client_config(plan: &TlsPlan, settings: &TlsSettings) -> DbResult<
     }
 }
 
-fn read_certs(path: &Path) -> DbResult<Vec<CertificateDer<'static>>> {
-    let unreadable = |e: &dyn std::fmt::Display| {
-        DbError::new(
-            DbErrorKind::Tls,
-            format!("cannot read certificates from {}: {e}", path.display()),
-        )
-    };
+fn read_certs(file: TlsFile, path: &Path) -> DbResult<Vec<CertificateDer<'static>>> {
+    let unreadable = |e: &dyn std::fmt::Display| file_error(file, path, e);
     let certs = CertificateDer::pem_file_iter(path)
         .map_err(|e| unreadable(&e))?
         .collect::<Result<Vec<_>, _>>()

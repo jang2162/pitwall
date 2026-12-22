@@ -10,12 +10,12 @@
 // - 우클릭: 새 콘솔 · DDL 보기(`⌘B`) · 행 수 · 이름 복사 · 테이블 데이터 열기, 연결 행은 연결 편집 · 삭제(확인) · 연결 · 끊기. 다른 행의
 //   액션이 등록되지 않았으면 그 항목을 끈다.
 // - 테이블 · 뷰를 끌어 SQL 콘솔에 놓으면 이름을, `⌥` 면 `SELECT * FROM …` 을 넣는다(explorer-drag.ts).
-// - 서버 인증서 검증 실패의 오류 행은 두 줄이다(`rowHeight`): 까닭(할 일은 툴팁)과 [연결 편집](`db.connection.edit` 의
-//   `focus: "ssl"`) · [검증 없이 암호화(require)로 바꾸기](확인 뒤 `ExplorerModel.encryptWithoutVerifying`) — 10-ui.md §2.5 「서버 인증서 검증 실패」,
+// - 서버 인증서 검증 실패의 오류 행은 두 줄이다(`rowHeight` — 갈래가 `other` 면 드라이버의 글까지 다섯 줄): 까닭(할 일은 툴팁)과 [연결 편집](`db.connection.edit` 의
+//   `focus: "ssl"`) · [검증 없이 연결…](저장할 파일을 적은 확인 뒤 `ExplorerModel.encryptWithoutVerifying`) — 10-ui.md §2.5 「서버 인증서 검증 실패」,
 //   src/db/connection/tls-problem.tsx.
 
 import type { ActionRegistry } from "@pitwall/keymap";
-import type { DriverKind, ObjectRef, TlsProblem } from "@pitwall/rpc-client";
+import type { DriverKind, ObjectRef } from "@pitwall/rpc-client";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -60,7 +60,7 @@ import { Button } from "../../ui/button";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { isComposingKey } from "../../ui/ime";
 import { useDbConnectionStrings } from "../connection/strings";
-import { TlsProblemHelp } from "../connection/tls-problem";
+import { type TlsFailure, TlsProblemHelp, tlsReasonText } from "../connection/tls-problem";
 import { ConnectionMark } from "../safety/connection-mark";
 import { EXPLORER_ACTIONS, EXPLORER_CONTEXT, EXTERNAL_ACTIONS } from "./explorer-actions";
 import { trackExplorerDrag } from "./explorer-drag";
@@ -76,9 +76,10 @@ import { type DbExplorerStrings, useDbExplorerStrings } from "./strings";
 
 export const ROW_HEIGHT = 22;
 
-/** 행의 높이. 서버 인증서 검증 실패의 오류 행은 까닭 줄과 단추 줄의 두 줄이다. */
+/** 행의 높이. 서버 인증서 검증 실패의 오류 행은 까닭 줄과 단추 줄의 두 줄이고, 갈래가 `other` 면 그 사이에 드라이버의 글 세 줄이 든다. */
 export function rowHeight(row: ExplorerRow | undefined): number {
-  return row?.kind === "error" && row.tlsProblem !== undefined ? ROW_HEIGHT * 2 : ROW_HEIGHT;
+  if (row?.kind !== "error" || row.tlsProblem === undefined) return ROW_HEIGHT;
+  return ROW_HEIGHT * (row.tlsProblem === "other" ? 5 : 2);
 }
 const INDENT = 14;
 /** 찾기 칸을 친 뒤 서버에 묻기까지 기다리는 시간(ms). */
@@ -164,7 +165,7 @@ function Label({
   model: ExplorerModel;
   T: DbExplorerStrings;
   /** 서버 인증서 검증 실패의 까닭(「끊김」 툴팁). */
-  tlsReason: (problem: TlsProblem) => string;
+  tlsReason: (failure: TlsFailure) => string;
 }) {
   const muted = "truncate text-ui-muted-foreground";
   switch (node.kind) {
@@ -176,7 +177,9 @@ function Label({
       const hint =
         status.kind === "lost"
           ? T.lostHint(
-              status.tlsProblem !== undefined ? tlsReason(status.tlsProblem) : status.message,
+              status.tlsProblem !== undefined
+                ? tlsReason({ problem: status.tlsProblem, detail: status.message })
+                : status.message,
             )
           : status.kind === "configChanged"
             ? T.configChangedHint
@@ -298,7 +301,7 @@ interface TlsRowHelp {
   /** `db.connection.edit` 이 등록돼 있다. */
   canEdit: boolean;
   edit(connectionId: string): void;
-  useRequire(connectionId: string): Promise<void>;
+  useRequire(connectionId: string, problem: TlsFailure["problem"]): Promise<void>;
 }
 
 function RowView({
@@ -350,18 +353,19 @@ function RowView({
   };
   if (row.kind === "error" && row.tlsProblem !== undefined) {
     const connectionId = model.node(row.parent)?.connectionId;
+    const problem = row.tlsProblem;
     return (
       <div {...common} data-row="error">
         <span className="w-4 flex-none" />
         <span className="min-w-0 text-ui-sm">
           <TlsProblemHelp
             compact
-            problem={row.tlsProblem}
+            failure={{ problem: row.tlsProblem, detail: row.message }}
             T={tls.T}
             {...(connectionId !== undefined &&
               tls.canEdit && { onEdit: () => tls.edit(connectionId) })}
             {...(connectionId !== undefined && {
-              onUseRequire: () => void tls.useRequire(connectionId),
+              onUseRequire: () => void tls.useRequire(connectionId, problem),
             })}
           />
         </span>
@@ -446,7 +450,12 @@ function RowView({
         className="flex-none"
       />
       <span className="flex min-w-0 items-center gap-1">
-        <Label node={node} model={model} T={T} tlsReason={tls.T.reason} />
+        <Label
+          node={node}
+          model={model}
+          T={T}
+          tlsReason={(failure) => tlsReasonText(failure, tls.T)}
+        />
       </span>
     </div>
   );
@@ -672,19 +681,30 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
     T: connT.tlsProblem,
     canEdit: has(EXTERNAL_ACTIONS.editConnection),
     edit: (connectionId) => run(EXTERNAL_ACTIONS.editConnection, { connectionId, focus: "ssl" }),
-    useRequire: async (connectionId) => {
-      const name = model.entry(connectionId)?.config?.name ?? connectionId;
-      const yes = await ops.confirm({
-        title: connT.tlsProblem.confirmTitle(name),
-        body: connT.tlsProblem.confirmBody,
-        confirm: connT.tlsProblem.confirm,
-      });
-      if (!yes) return;
-      await model
-        .encryptWithoutVerifying(connectionId)
-        .catch((e: unknown) =>
-          ops.notify({ level: "error", title: connT.tlsProblem.failed(errorText(e)) }),
-        );
+    useRequire: async (connectionId, problem) => {
+      const S = connT.tlsProblem;
+      try {
+        const plan = await model.planWithoutVerifying(connectionId);
+        if (!plan) return;
+        const name = plan.seen.config.name;
+        const warnings = [
+          ...(problem === "nameMismatch" ? [S.requireMismatch] : []),
+          ...(plan.place === "shared" ? [S.confirmShared] : []),
+        ];
+        const yes = await ops.confirm({
+          title: S.confirmTitle(name),
+          body: `${S.confirmBody}\n\n${S.confirmFile(plan.place, plan.file)}`,
+          ...(warnings.length > 0 && { warning: warnings.join("\n") }),
+          confirm: S.confirm,
+          // 처음 포커스는 [취소] 다 — Enter 한 번으로 보안을 낮추지 않게.
+          danger: true,
+        });
+        if (!yes) return;
+        if ((await model.encryptWithoutVerifying(plan)) === "changed")
+          ops.notify({ level: "warning", title: S.changed(name), body: S.changedBody });
+      } catch (e) {
+        ops.notify({ level: "error", title: S.failed(errorText(e)) });
+      }
     },
   };
 

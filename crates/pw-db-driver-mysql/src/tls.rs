@@ -4,7 +4,8 @@
 //!   (`disable_built_in_roots`) [`RootSource`] 가 준 루트(기본은 `rustls-native-certs` 가 읽은 OS 루트)와 설정의 `root_cert` 만 넣는다.
 //!   OS 의 폐기 확인 · 기업 정책은 보지 않는다 — `mysql_async` 가 verifier 를 받지 않는다(14 「M3 에서 하지 않는 것」).
 //! - **TLS 이름은 설정의 DB 호스트다** — 터널로 `127.0.0.1:<로컬 포트>` 에 붙어도 `with_danger_tls_hostname_override` 로 그 이름을 쓴다.
-//! - `require` · `prefer` · `allow` 는 인증서를 검증하지 않는다(`accept_invalid_certs`).
+//! - `require` · `prefer` · `allow` 는 인증서를 검증하지 않는다(`accept_invalid_certs`). 그래도 `mysql_async` 는 CA 파일을 읽으므로
+//!   틀린 파일이면 이때도 붙지 못한다 — 붙기 전에 [`check_files`] 가 어느 파일인지 말한다(서버 인증서의 문제가 아니다).
 //! - **`verify-ca`(사슬만)는 받지 않는다**([`SSL_MODES`]). `mysql_async` 0.37 의 「이름 검증 건너뛰기」(`skip_domain_validation`)는
 //!   rustls 오류의 글에서 `NotValidForName` 을 찾는데 rustls 0.23 의 글(`certificate not valid for name …`)에는 그 낱말이 없어 이름이
 //!   틀리면 늘 거절한다 — 고르면 말없이 `verify-full` 이 된다. 받지 않는 값을 다른 값으로 바꿔 붙지 않으므로(`TlsPlan::new`) 연결 편집
@@ -13,10 +14,16 @@
 
 use std::sync::Arc;
 
+use std::path::Path;
+
 use mysql_async::{ClientIdentity, SslOpts};
 use pw_db_driver::TlsPlan;
+use pw_db_driver::tls::{TlsFile, client_pair_error, file_error, local_reason};
 use pw_db_types::{DbError, DbErrorKind, SslMode, Target, TlsSettings};
-use rustls::RootCertStore;
+use rustls::pki_types::pem::{self, PemObject};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs1KeyDer};
+use rustls::server::ParsedCertificate;
+use rustls::{ClientConfig, RootCertStore};
 
 /// 이 드라이버가 받는 `sslmode` — `verify-ca` 를 뺀 전부(머리 주석).
 pub const SSL_MODES: [SslMode; 5] = [
@@ -61,6 +68,59 @@ pub fn native_roots() -> Result<Vec<Vec<u8>>, String> {
         ));
     }
     Ok(roots)
+}
+
+/// 설정이 가리키는 CA · 클라이언트 인증서 · 키 파일을 `mysql_async` 가 읽는 규칙(PEM, 아니면 DER) 그대로 미리 읽어 본다. 그쪽은
+/// 파일이 틀린 것을 서버 인증서의 오류와 같은 꼴로 내고 어느 파일인지 말하지 않는다. 블로킹이다.
+pub(crate) fn check_files(settings: &TlsSettings) -> Result<(), DbError> {
+    if let Some(path) = &settings.root_cert {
+        let mut store = RootCertStore::empty();
+        for cert in read_certs(TlsFile::Ca, path)? {
+            store
+                .add(cert)
+                .map_err(|e| file_error(TlsFile::Ca, path, local_reason(&e)))?;
+        }
+    }
+    // 반쪽만 있으면 `ssl_opts` 가 거절한다.
+    let (Some(cert), Some(key)) = (&settings.client_cert, &settings.client_key) else {
+        return Ok(());
+    };
+    let chain = read_certs(TlsFile::ClientCertificate, cert)?;
+    for der in &chain {
+        ParsedCertificate::try_from(der)
+            .map_err(|e| file_error(TlsFile::ClientCertificate, cert, local_reason(&e)))?;
+    }
+    let private = read_key(key)?;
+    ClientConfig::builder()
+        .with_root_certificates(RootCertStore::empty())
+        .with_client_auth_cert(chain, private)
+        .map(|_| ())
+        .map_err(|e| client_pair_error(cert, key, &e))
+}
+
+fn read_certs(file: TlsFile, path: &Path) -> Result<Vec<CertificateDer<'static>>, DbError> {
+    let data = std::fs::read(path).map_err(|e| file_error(file, path, e))?;
+    let certs = CertificateDer::pem_slice_iter(&data)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| file_error(file, path, e))?;
+    match (certs.is_empty(), data.is_empty()) {
+        (false, _) => Ok(certs),
+        (true, false) => Ok(vec![CertificateDer::from(data)]),
+        (true, true) => Err(file_error(file, path, "the file is empty")),
+    }
+}
+
+fn read_key(path: &Path) -> Result<PrivateKeyDer<'static>, DbError> {
+    let data = std::fs::read(path).map_err(|e| file_error(TlsFile::ClientKey, path, e))?;
+    if std::str::from_utf8(&data).is_err() {
+        return Ok(PrivateKeyDer::Pkcs1(PrivatePkcs1KeyDer::from(data)));
+    }
+    PrivateKeyDer::from_pem_slice(&data).map_err(|e| match e {
+        pem::Error::NoItemsFound => {
+            file_error(TlsFile::ClientKey, path, "no private key in the file")
+        }
+        e => file_error(TlsFile::ClientKey, path, e),
+    })
 }
 
 /// TLS 로 붙을 때의 `SslOpts`. `tls_name` 은 이름 검증 · SNI 에 쓸 이름(설정의 DB 호스트).

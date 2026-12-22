@@ -10,7 +10,7 @@
 //   고르면 「서버 인증서를 검증하지 않는다」 를 칸 옆에 적는다.
 // - [연결 테스트] 는 저장 전 초안이다(`db.connection.test { draft, secret }`) — 파일을 쓰지 않는다(crates/pw-db/tests/dialog.rs).
 //   서버 인증서 검증 실패(`DbError.tlsProblem`)면 까닭 · 할 일과 [SSL 탭 열기] · [검증 없이 암호화(require)로 바꾸기] 를 보인다
-//   (tls-problem.tsx, 10-ui.md §2.5 「서버 인증서 검증 실패」). 뒤의 것은 초안의 `sslmode` 를 `require` 로 바꾸고 다시 테스트한다 — 저장은 사람이 [저장] 으로.
+//   (tls-problem.tsx, 10-ui.md §2.5 「서버 인증서 검증 실패」 — 폐기된 인증서에는 뒤의 단추가 없다). 뒤의 것은 초안의 `sslmode` 를 `require` 로 바꾸고 다시 테스트한다 — 저장은 사람이 [저장] 으로.
 // - `focus: "ssl"`(탐색기의 「연결 편집」 — 인증서 오류에서)로 열면 SSL 탭의 `sslmode` 칸에서 시작한다.
 // - 목록의 `stateProblem`(확인 기록 `db.json` 이 깨짐)이 있으면 비밀번호를 묻기 전에 그 문제와 기록 파일 경로를 먼저 보인다
 //   (M3-02 재리뷰 N2 — 그동안 `secretRequired` 는 그 탓일 수 있다).
@@ -58,7 +58,7 @@ import {
 } from "./form";
 import { RememberedMarks } from "./remembered-marks";
 import { type DbConnectionStrings, useDbConnectionStrings } from "./strings";
-import { TlsProblemHelp, tlsProblemOf } from "./tls-problem";
+import { TlsProblemHelp, tlsFailureOf } from "./tls-problem";
 
 /** 다이얼로그를 열 때 먼저 보일 칸. `ssl` 은 SSL 탭의 `sslmode`. */
 export type DialogFocus = "ssl";
@@ -473,7 +473,7 @@ function ConnectionEditor({
     }
   };
 
-  const tlsProblem = test?.kind === "failed" ? tlsProblemOf(test.error) : undefined;
+  const tlsFailure = test?.kind === "failed" ? tlsFailureOf(test.error) : undefined;
   // 초안의 `sslmode` 를 `require` 로 바꾸고 다시 테스트한다. 저장은 하지 않는다 — [저장] 옆의 「검증하지 않음」 경고가 남는다.
   const switchToRequire = () => {
     sslChosen.current = true;
@@ -931,11 +931,10 @@ function ConnectionEditor({
           {test.kind === "failed" &&
             (dbRefusal(test.error) ? (
               <DbRefusalMessage error={test.error} />
-            ) : tlsProblem && network ? (
+            ) : tlsFailure && network ? (
               <TlsProblemHelp
-                problem={tlsProblem}
+                failure={tlsFailure}
                 T={T.tlsProblem}
-                editLabel={T.tlsProblem.openSsl}
                 onEdit={showSsl}
                 {...(sslmode !== "require" &&
                   accepted?.includes("require") !== false && { onUseRequire: switchToRequire })}

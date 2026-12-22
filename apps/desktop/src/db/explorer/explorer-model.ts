@@ -10,14 +10,17 @@
 //   `db.connection.list` 의 것이다.
 // - 미신뢰 프로젝트 · 설정이 틀린 연결은 펼치지 않는다 — 연결을 여는 RPC 를 부르지 않는다.
 // - 서버 인증서 검증 실패(`DbError.tlsProblem`)는 오류 행 · 「끊김」 상태에 그 갈래를 싣는다 — 화면이 까닭과 풀 길을 보인다
-//   (10-ui.md §2.5 「서버 인증서 검증 실패」). 「검증 없이 암호화(require)로 바꾸기」 는 `encryptWithoutVerifying` 이다: 사람이 확인한 뒤 `sslmode` 만
-//   `require` 로 저장하고 다시 붙는다. 그 저장이 낸 `config.changed` 는 한 번 넘긴다(다시 붙은 트리를 「설정 바뀜」 으로 비우지 않게).
+//   (10-ui.md §2.5 「서버 인증서 검증 실패」). 「검증 없이 연결…」 은 `planWithoutVerifying`(확인 창이 적을 파일)과 `encryptWithoutVerifying` 이다:
+//   사람이 확인한 뒤, 설정이 확인 창을 띄울 때와 같으면 `sslmode` 만 `require` 로 저장하고 다시 붙는다. 그 저장이 낸
+//   `config.changed` 는 다시 붙은 트리를 비우지 않는다 — 다시 읽은 설정이 저장한 것과 같을 때만이다(`ownSaves`).
 // - `db.schemaChanged` 는 그 연결의 펼친 노드만 다시 읽고, 접힌 노드에 읽어 둔 것은 버린다(다음에 펼칠 때 새로 읽는다). 연결돼 있지
 //   않은 연결이면 트리를 접고 비운다 — 다시 읽는 것이 연결을 여는 일이라서다.
 
 import {
   type Capabilities,
   type ColumnInfo,
+  type DbConfigLocation,
+  type DbConnectionConfig,
   type DbConnectionEntry,
   type DbConnectionList,
   type DbError,
@@ -31,7 +34,7 @@ import {
   type TlsProblem,
 } from "@pitwall/rpc-client";
 
-import { requireUpsert } from "../connection/tls-problem";
+import { savedLocation } from "../connection/form";
 import { DB_ERROR_CODE } from "../safety/messages";
 
 /** 한 번에 읽는 쪽 크기(`db.schema.*` 의 상한 500). */
@@ -210,6 +213,19 @@ export async function withDbAccess<T>(
   }
 }
 
+/** 「검증 없이 연결…」 의 확인 창이 말할 것과, 그때 본 설정. */
+export interface WithoutVerifyingPlan {
+  seen: DbConnectionEntry & { config: DbConnectionConfig };
+  location: DbConfigLocation;
+  /** 저장할 파일의 이름(`<id>.toml` · `<id>.local.toml`). */
+  file: string;
+  /** 파일의 자리. `personalProject` 는 설정을 저장소 밖에 두는 프로젝트다 — 공유 파일이라도 커밋되지 않는다. */
+  place: "shared" | "local" | "personalProject";
+}
+
+/** 두 설정이 같은가. 둘 다 Host 가 같은 타입을 직렬화한 것이라 키 차례가 같다. */
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 export class ExplorerModel {
   private readonly deps: ExplorerDeps;
   private readonly listeners = new Set<() => void>();
@@ -228,8 +244,12 @@ export class ExplorerModel {
   private shapes = new Map<string, TreeShape>();
   private selectedId: string | undefined;
   private token = 0;
-  /** 이 창이 저장해 곧 올 `config.changed` 를 한 번 넘길 연결(`encryptWithoutVerifying`). */
-  private readonly ownChange = new Set<string>();
+  /** `encryptWithoutVerifying` 이 저장하는 중인 연결. 값은 그동안 `config.changed` 가 왔는가. */
+  private readonly saving = new Map<string, boolean>();
+  /** 이 창이 저장한 설정(`encryptWithoutVerifying`). `config.changed` 뒤에 읽은 설정이 이것과 같으면 그 저장의 이벤트다. */
+  private readonly ownSaves = new Map<string, DbConnectionConfig>();
+  /** `ownSaves` 와 견주려고 다음 목록을 기다리는 연결. */
+  private readonly toCompare = new Set<string>();
 
   constructor(deps: ExplorerDeps) {
     this.deps = deps;
@@ -284,9 +304,11 @@ export class ExplorerModel {
         const root = this.connectionNode(c.id);
         if (!this.canBrowse(c.id) && this.expanded.has(root.id)) this.forget(c.id);
       }
+      this.compareOwnSaves(true);
     } catch (e) {
       if (token !== this.listToken) return;
       this.listError = errorText(e);
+      this.compareOwnSaves(false);
     }
     this.changed();
   }
@@ -568,6 +590,8 @@ export class ExplorerModel {
    * 펼친 노드를 다시 읽는다.
    */
   async resync(): Promise<void> {
+    // 놓친 것이 내 저장의 이벤트인지 다른 변경인지 모른다 — 뒤에 올 이벤트를 내 것으로 넘기지 않는다.
+    this.ownSaves.clear();
     await this.reloadList();
     await Promise.all([...this.status.keys()].map((id) => this.schemaChanged(id)));
   }
@@ -593,44 +617,101 @@ export class ExplorerModel {
     await Promise.all(reloads);
   }
 
-  /**
-   * 「검증 없이 암호화(require)로 바꾸기」(서버 인증서 검증 실패 — 사람이 확인한 뒤): 그 연결의 `sslmode` 만 `require` 로 저장하고
-   * (`db.connection.upsert` — 연결 편집 다이얼로그와 같은 저장 위치) 트리를 비운 뒤 다시 펼쳐 붙는다. 저장이 실패하면 던진다.
-   */
-  async encryptWithoutVerifying(connectionId: string): Promise<void> {
+  /** 「검증 없이 연결…」(서버 인증서 검증 실패)이 무엇을 어디에 저장할지. 설정이 없으면 `undefined`. */
+  async planWithoutVerifying(connectionId: string): Promise<WithoutVerifyingPlan | undefined> {
     const entry = this.entry(connectionId);
-    const config = entry?.config;
-    if (!entry || !config) return;
-    this.ownChange.add(connectionId);
+    if (!entry?.config) return undefined;
+    const seen = { ...entry, config: entry.config };
+    const location = savedLocation(entry);
+    // 읽지 못하면 저장소에 두는 것으로 본다 — 「커밋하면 팀에도」 경고가 남는 쪽이다.
+    const mode = await this.deps.calls
+      .call("project.get", { id: this.deps.projectId })
+      .then((project) => project.configMode)
+      .catch(() => undefined);
+    return {
+      seen,
+      location,
+      file: location === "local" ? `${connectionId}.local.toml` : `${connectionId}.toml`,
+      place: mode === "personal" ? "personalProject" : location,
+    };
+  }
+
+  /**
+   * 그 연결의 `sslmode` 만 `require` 로 저장하고(`db.connection.upsert`) 트리를 비운 뒤 다시 펼쳐 붙는다. 저장 직전에 설정을 다시
+   * 읽어 사람이 확인한 것(`seen`)과 다르면 저장하지 않고 `changed` 를 준다 — 다른 호스트의 검증을 끄거나 옛 설정으로 덮지 않게.
+   * 저장이 실패하면 던진다.
+   */
+  async encryptWithoutVerifying({
+    seen,
+    location,
+  }: WithoutVerifyingPlan): Promise<"saved" | "changed"> {
+    const connectionId = seen.id;
+    const { calls } = this.deps;
+    const now = await calls.call("db.connection.get", { ...this.params(), connectionId });
+    if (!sameJson([now.config, now.layers], [seen.config, seen.layers])) {
+      await this.reloadList();
+      return "changed";
+    }
+    this.saving.set(connectionId, false);
+    let saved: DbConnectionEntry;
     try {
-      await this.deps.calls.call("db.connection.upsert", {
+      saved = await calls.call("db.connection.upsert", {
         ...this.params(),
-        ...requireUpsert({ ...entry, config }),
+        connectionId,
+        config: { ...seen.config, sslmode: "require" },
+        location,
       });
     } catch (e) {
-      this.ownChange.delete(connectionId);
+      const missed = this.saving.get(connectionId);
+      this.saving.delete(connectionId);
+      // 저장하지 못했으므로 그사이 온 이벤트는 다른 변경이다.
+      if (missed) this.configChanged([connectionId]);
       throw e;
     }
+    this.saving.delete(connectionId);
+    if (saved.config) this.ownSaves.set(connectionId, saved.config);
     this.forget(connectionId);
-    this.status.delete(connectionId);
     this.changed();
     await this.reloadList();
+    // 저장하자마자 다른 변경이 겹쳤다 — 사람이 보지 못한 설정으로 붙지 않는다.
+    if (!sameJson(this.entry(connectionId)?.config, saved.config)) {
+      this.ownSaves.delete(connectionId);
+      this.status.set(connectionId, { kind: "configChanged" });
+      this.changed();
+      return "saved";
+    }
     await this.connect(connectionId);
+    return "saved";
   }
 
   /** `config.changed`(`db/<연결 id>`): 열었던 연결은 트리를 비우고 「설정 바뀜」 으로 둔다. 목록은 부른 쪽이 다시 읽는다. */
   configChanged(connectionIds: readonly string[]) {
     let any = false;
     for (const connectionId of connectionIds) {
-      // 이 창이 저장한 변경(`encryptWithoutVerifying`) — 그쪽이 트리를 비우고 다시 붙는다.
-      if (this.ownChange.delete(connectionId)) continue;
-      const status = this.statusOf(connectionId).kind;
-      if (status === "idle") continue;
-      this.forget(connectionId);
-      this.status.set(connectionId, { kind: "configChanged" });
-      any = true;
+      if (this.saving.has(connectionId)) this.saving.set(connectionId, true);
+      // 이 창이 저장한 연결이다. 그 저장의 이벤트인지는 부른 쪽이 다시 읽는 목록으로 안다.
+      else if (this.ownSaves.has(connectionId)) this.toCompare.add(connectionId);
+      else any = this.markConfigChanged(connectionId) || any;
     }
     if (any) this.changed();
+  }
+
+  /** 기다리던 연결의 설정이 이 창이 저장한 그대로가 아니면(또는 목록을 읽지 못했으면) 「설정 바뀜」 으로 둔다. */
+  private compareOwnSaves(listRead: boolean) {
+    for (const connectionId of this.toCompare) {
+      const saved = this.ownSaves.get(connectionId);
+      if (listRead && saved && sameJson(this.entry(connectionId)?.config, saved)) continue;
+      this.markConfigChanged(connectionId);
+    }
+    this.toCompare.clear();
+  }
+
+  private markConfigChanged(connectionId: string): boolean {
+    this.ownSaves.delete(connectionId);
+    if (this.statusOf(connectionId).kind === "idle") return false;
+    this.forget(connectionId);
+    this.status.set(connectionId, { kind: "configChanged" });
+    return true;
   }
 
   /** 노드가 보이는가(조상이 모두 펼쳐져 있다). */

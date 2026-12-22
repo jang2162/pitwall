@@ -1045,6 +1045,15 @@ describe("the agent mark memory (decision M5-D37 — M5-17b)", () => {
 });
 
 describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검증 실패」)", () => {
+  /** 저장한 원격 연결을 열어 그 갈래로 테스트가 실패하게 한다. */
+  const testRefused = async (problem: string) => {
+    const config: DbConnectionConfig = { name: "pg", driver: "postgres", host: "db.example.com" };
+    answers["db.connection.list"] = () => list({ connections: [entryOf("pg", config)] });
+    answers["db.connection.test"] = () => refused(problem);
+    await open("pg");
+    await click(testid("db-conn-test"));
+    return testid("db-tls-problem")!;
+  };
   const refused = (tlsProblem: string) =>
     new RpcCallError({
       code: 3003,
@@ -1071,9 +1080,12 @@ describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검�
     expect(help.dataset.problem).toBe("unknownIssuer");
     expect(help.textContent).toContain(T.tlsProblem.reason("unknownIssuer"));
     expect(help.textContent).toContain(T.tlsProblem.hint("unknownIssuer"));
-    // 보안이 낮아진다는 것을 단추 옆에 적는다. 드라이버의 영어 글은 보이지 않는다.
+    // 보안이 낮아진다는 것을 단추 아래에 적는다.
     expect(testid("db-tls-problem-require-note")!.textContent).toBe(T.tlsProblem.requireNote);
-    expect(help.textContent).not.toContain("UnknownIssuer");
+    // 드라이버의 글은 접힌 「자세히」 에 있다.
+    const details = help.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("invalid peer certificate: UnknownIssuer");
 
     // [SSL 탭 열기] — SSL 탭의 sslmode 칸으로.
     expect(
@@ -1115,5 +1127,26 @@ describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검�
     expect(document.activeElement).toBe(field("sslmode"));
     await click(testid("db-conn-test"));
     expect(testid("db-tls-problem")!.textContent).toContain(T.tlsProblem.reason("nameMismatch"));
+  });
+
+  it("offers no require for a revoked certificate, and says a name mismatch may be another server", async () => {
+    const revoked = await testRefused("revoked");
+    expect(revoked.textContent).toContain(T.tlsProblem.hint("revoked"));
+    expect(testid("db-tls-problem-edit")).not.toBeNull();
+    expect(testid("db-tls-problem-require")).toBeNull();
+    expect(testid("db-tls-problem-require-note")).toBeNull();
+    expect(T.tlsProblem.hint("revoked")).not.toContain("require");
+
+    answers["db.connection.test"] = () => refused("nameMismatch");
+    await click(testid("db-conn-test"));
+    expect(testid("db-tls-problem-require-note")!.textContent).toContain(
+      T.tlsProblem.requireMismatch,
+    );
+  });
+
+  it("shows the driver's own words when it cannot name the reason", async () => {
+    const other = await testRefused("other");
+    expect(testid("db-tls-problem-detail")!.textContent).toContain("invalid peer certificate");
+    expect(other.querySelector("details")).toBeNull();
   });
 });

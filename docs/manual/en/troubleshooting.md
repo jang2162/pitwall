@@ -56,7 +56,19 @@ Find the message or behaviour you see, then follow the fix. This page is for any
 
 **Cause:** The connection uses `sslmode` `verify-full`, the default for a remote host. The CA that signed the server certificate is not in this computer's trust list. Servers that make their own certificates, such as a fresh MySQL, do this.
 
-**Fix:** Select **Edit Connection** and set the CA file in **CA Certificate** on the **SSL** tab. If you accept an unverified server, select **Encrypt Without Verifying (require)** instead. The connection stays encrypted, but a server that pretends to be yours goes unnoticed.
+**Fix:** Select **Edit Connection** and set the CA file in **CA Certificate** on the **SSL** tab. If you accept an unverified server, select **Don't Verify…** instead and read the confirmation. The connection stays encrypted, but a server that pretends to be yours goes unnoticed. The confirmation names the file it changes. If that is the shared file, committing it turns the check off for your team too.
+
+### "The server certificate is valid for longer than this computer allows"
+
+**Cause:** macOS refuses a server certificate that is valid for more than 825 days, even when you set its CA.
+
+**Fix:** Reissue the server certificate with a shorter validity.
+
+### "The server certificate has been revoked"
+
+**Cause:** The certificate's issuer withdrew it. Its key may have leaked.
+
+**Fix:** Ask the server's administrator for a new certificate before you connect. Pitwall does not offer to skip the check here.
 
 ## Updates
 

@@ -146,6 +146,15 @@ impl MysqlDriver {
         spec: &ConnectionSpec,
         plan: &TlsPlan,
     ) -> Result<(Conn, Opts, bool), Attempt> {
+        let settings = spec.tls.clone();
+        tokio::task::spawn_blocking(move || tls::check_files(&settings))
+            .await
+            .map_err(|e| {
+                DbError::new(
+                    DbErrorKind::Tls,
+                    format!("reading the certificate files failed: {e}"),
+                )
+            })??;
         let roots = self.os_roots().await?;
         let name = plan
             .server_name
@@ -246,6 +255,7 @@ impl DbDriver for MysqlDriver {
 
 #[cfg(test)]
 mod tests {
+    use pw_db_driver::fake_tls::{self, Authority, Preamble, SERVER_NAME};
     use pw_db_types::SslMode;
 
     use super::*;
@@ -274,5 +284,108 @@ mod tests {
         );
         let error = MysqlDriver::new().connect(spec).await.err().unwrap();
         assert_eq!(error.kind, DbErrorKind::Invalid);
+    }
+
+    #[tokio::test]
+    async fn a_refused_server_certificate_carries_its_problem() {
+        let dir = tempfile::tempdir().unwrap();
+        fake_tls::assert_certificate_problems(
+            &MysqlDriver::new(),
+            Preamble::Mysql,
+            dir.path(),
+            pw_db_types::TlsProblem::NotYetValid,
+        )
+        .await;
+    }
+
+    /// 이 컴퓨터의 CA · 클라이언트 인증서 · 키가 틀린 것은 서버 인증서의 문제가 아니다 — `mysql_async` 는 `require` 에서도 그 파일을
+    /// 읽어 같은 오류를 낸다. 어느 파일인지 말하고 갈래를 싣지 않는다(화면이 `require` 를 권하지 않는다).
+    #[tokio::test]
+    async fn a_bad_local_file_is_named_and_not_read_as_the_servers_certificate() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        let issued = Authority::new().issue(-1, 200);
+        let address = fake_tls::serve(Preamble::Mysql, &issued).await;
+        issued.write_pem(&at("client.pem"), &at("client.key"));
+        issued.write_pem(&at("other.pem"), &at("unused.key"));
+        Authority::new()
+            .issue(-1, 200)
+            .write_pem(&at("unused.pem"), &at("other.key"));
+        std::fs::write(at("not-a-cert.pem"), "hello\n").unwrap();
+        std::fs::write(at("empty.pem"), "").unwrap();
+
+        type Edit = fn(&mut pw_db_types::TlsSettings, &std::path::Path);
+        let cases: [(&str, Edit, &str); 7] = [
+            (
+                "a wrong CA",
+                |tls, dir| tls.root_cert = Some(dir.join("not-a-cert.pem")),
+                "the CA certificate file (sslrootcert)",
+            ),
+            (
+                "an empty CA",
+                |tls, dir| tls.root_cert = Some(dir.join("empty.pem")),
+                "the CA certificate file (sslrootcert)",
+            ),
+            (
+                "a missing CA",
+                |tls, dir| tls.root_cert = Some(dir.join("missing.pem")),
+                "the CA certificate file (sslrootcert)",
+            ),
+            (
+                "a wrong client certificate",
+                |tls, dir| {
+                    tls.client_cert = Some(dir.join("not-a-cert.pem"));
+                    tls.client_key = Some(dir.join("client.key"));
+                },
+                "the client certificate file (sslcert)",
+            ),
+            (
+                "a wrong client key",
+                |tls, dir| {
+                    tls.client_cert = Some(dir.join("client.pem"));
+                    tls.client_key = Some(dir.join("not-a-cert.pem"));
+                },
+                "the client key file (sslkey)",
+            ),
+            (
+                "a missing client key",
+                |tls, dir| {
+                    tls.client_cert = Some(dir.join("client.pem"));
+                    tls.client_key = Some(dir.join("missing.key"));
+                },
+                "the client key file (sslkey)",
+            ),
+            (
+                "a key of another certificate",
+                |tls, dir| {
+                    tls.client_cert = Some(dir.join("other.pem"));
+                    tls.client_key = Some(dir.join("other.key"));
+                },
+                "the client certificate (sslcert)",
+            ),
+        ];
+        for mode in [SslMode::VerifyFull, SslMode::Require] {
+            for (what, edit, named) in &cases {
+                let mut spec = fake_tls::spec("mysql", address, SERVER_NAME, mode);
+                edit(&mut spec.tls, dir.path());
+                let error = MysqlDriver::new().connect(spec).await.err().unwrap();
+                assert_eq!(error.kind, DbErrorKind::Tls, "{what}, {mode:?}: {error}");
+                assert_eq!(error.tls_problem, None, "{what}, {mode:?}: {error}");
+                assert!(
+                    error.message.contains(named) && !error.message.contains("server certificate"),
+                    "{what}, {mode:?}: {error}"
+                );
+            }
+        }
+        // 읽히는 파일은 막지 않는다 — 그때는 서버 인증서를 본 결과다.
+        let mut spec = fake_tls::spec("mysql", address, SERVER_NAME, SslMode::VerifyFull);
+        spec.tls.client_cert = Some(at("client.pem"));
+        spec.tls.client_key = Some(at("client.key"));
+        let error = MysqlDriver::new().connect(spec).await.err().unwrap();
+        assert_eq!(
+            error.tls_problem,
+            Some(pw_db_types::TlsProblem::UnknownIssuer),
+            "{error}"
+        );
     }
 }

@@ -9463,7 +9463,7 @@
               },
               {
                 "const": "expired",
-                "description": "It has expired.",
+                "description": "It has expired. The macOS and Windows verifiers also report a certificate that is not valid yet this way.",
                 "type": "string"
               },
               {
@@ -9473,12 +9473,17 @@
               },
               {
                 "const": "revoked",
-                "description": "It was revoked.",
+                "description": "It was revoked. The key may have leaked, so the window does not offer to connect without verifying.",
+                "type": "string"
+              },
+              {
+                "const": "validityTooLong",
+                "description": "Its validity period is longer than the OS allows (macOS refuses such a certificate even when its CA is trusted).",
                 "type": "string"
               },
               {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …).",
+                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
@@ -15786,7 +15791,7 @@
               },
               {
                 "const": "expired",
-                "description": "It has expired.",
+                "description": "It has expired. The macOS and Windows verifiers also report a certificate that is not valid yet this way.",
                 "type": "string"
               },
               {
@@ -15796,12 +15801,17 @@
               },
               {
                 "const": "revoked",
-                "description": "It was revoked.",
+                "description": "It was revoked. The key may have leaked, so the window does not offer to connect without verifying.",
+                "type": "string"
+              },
+              {
+                "const": "validityTooLong",
+                "description": "Its validity period is longer than the OS allows (macOS refuses such a certificate even when its CA is trusted).",
                 "type": "string"
               },
               {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …).",
+                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
@@ -17399,7 +17409,7 @@
               },
               {
                 "const": "expired",
-                "description": "It has expired.",
+                "description": "It has expired. The macOS and Windows verifiers also report a certificate that is not valid yet this way.",
                 "type": "string"
               },
               {
@@ -17409,12 +17419,17 @@
               },
               {
                 "const": "revoked",
-                "description": "It was revoked.",
+                "description": "It was revoked. The key may have leaked, so the window does not offer to connect without verifying.",
+                "type": "string"
+              },
+              {
+                "const": "validityTooLong",
+                "description": "Its validity period is longer than the OS allows (macOS refuses such a certificate even when its CA is trusted).",
                 "type": "string"
               },
               {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …).",
+                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]

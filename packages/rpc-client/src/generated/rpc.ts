@@ -13056,13 +13056,15 @@ export type TlsProblem =
 "unknownIssuer" | 
 /**  It is not valid for the configured host name. */
 "nameMismatch" | 
-/**  It has expired. */
+/**  It has expired. The macOS and Windows verifiers also report a certificate that is not valid yet this way. */
 "expired" | 
 /**  It is not valid yet. */
 "notYetValid" | 
-/**  It was revoked. */
+/**  It was revoked. The key may have leaked, so the window does not offer to connect without verifying. */
 "revoked" | 
-/**  Refused for another reason (bad signature, purpose, encoding …). */
+/**  Its validity period is longer than the OS allows (macOS refuses such a certificate even when its CA is trusted). */
+"validityTooLong" | 
+/**  Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation. */
 "other";
 
 /**  연결의 TLS 상태(10-ui.md 의 「서버 인증서를 검증하지 않음」 · 「평문」 표지 — M3-19). */

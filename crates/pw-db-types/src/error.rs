@@ -37,13 +37,15 @@ pub enum TlsProblem {
     UnknownIssuer,
     /// It is not valid for the configured host name.
     NameMismatch,
-    /// It has expired.
+    /// It has expired. The macOS and Windows verifiers also report a certificate that is not valid yet this way.
     Expired,
     /// It is not valid yet.
     NotYetValid,
-    /// It was revoked.
+    /// It was revoked. The key may have leaked, so the window does not offer to connect without verifying.
     Revoked,
-    /// Refused for another reason (bad signature, purpose, encoding …).
+    /// Its validity period is longer than the OS allows (macOS refuses such a certificate even when its CA is trusted).
+    ValidityTooLong,
+    /// Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.
     Other,
 }
 
