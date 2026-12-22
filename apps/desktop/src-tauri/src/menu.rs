@@ -9,7 +9,8 @@
 //! 의 `MENU_DUPLICATE_MS`)를 같이 타게. 포커스된 창이 없을 때(macOS 에서 창을 모두 닫음)만 여기서 직접 한다.
 //!
 //! 탭을 바꾸거나 여는 것([`NEXT_TAB`] · [`PREVIOUS_TAB`] · [`NEW_TAB`])은 웹뷰로 보내지 않고 여기서 한다([`run_tab_action`]). 웹뷰로 보내면
-//! 빠르게 두 번 누른 둘째가 아직 바뀌지 않은 탭에 가서 같은 탭을 또 고르고, 멈춘 탭 · 죽은 탭에서는 다른 탭으로 갈 길이 없다. 「프로젝트 탭
+//! 빠르게 두 번 누른 둘째가 아직 바뀌지 않은 탭에 가서 같은 탭을 또 고르고, 멈춘 탭 · 죽은 탭에서는 다른 탭으로 갈 길이 없다. 페이지가 받은
+//! 다음 · 이전 탭의 단축키도 [`menu_step_tab`] 으로 여기를 지난다. 「프로젝트 탭
 //! 닫기」([`CLOSE_TAB`])는 웹뷰로 보낸다 — 팝업이 열린 동안 돌지 않는 규칙이 웹뷰에 있다. 죽은 탭의 오류 페이지만 여기서 닫는다.
 //!
 //! 메뉴 문자열은 UI 언어(`crates/pw-i18n`, `extensions/i18n-default/i18n/*/menu.ftl`)로 만든다. 언어가 바뀌면
@@ -46,7 +47,7 @@ use std::sync::{Mutex, PoisonError};
 
 use pw_i18n::{FluentArgs, I18n, Localizer};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, Webview};
 
 use crate::tabs::{self, NewTabIn, Tabs};
 use crate::{diag, launch, update, windows};
@@ -102,9 +103,9 @@ fn action_label(action: &str) -> Option<&'static str> {
     })
 }
 
-/// 이 항목에 단축키를 거는가. macOS 의 탭 웹뷰(자식 웹뷰)에서는 ⌘ 키가 메뉴에 먼저 가고 메뉴가 받은 키는 웹뷰에 오지 않는다(`wry` 0.57.0 의
-/// `performKeyEquivalent:`) — 탭의 키는 메뉴에 걸어야 듣는다. 다른 OS 는 한 눌림이 웹뷰와 메뉴 둘 다로 오는지 모르고, 탭이 바뀐 뒤 온 둘째는
-/// 웹뷰의 가드(웹뷰마다 따로다)가 거르지 못한다 — 메뉴에 걸지 않고 웹뷰만 받는다.
+/// 이 항목에 단축키를 거는가. macOS 의 ⌘` 는 메뉴에 걸지 않으면 OS 의 창 돌리기가 가져간다. 페이지가 처리한 키는 메뉴로 오지 않으므로
+/// (`tab_keys.rs`) 한 눌림이 두 번 돌지 않는다. 다른 OS 는 그 차례를 재지 않았고, 탭이 바뀐 뒤 온 둘째는 웹뷰의 가드(웹뷰마다 따로다)가
+/// 거르지 못한다 — 메뉴에 걸지 않고 웹뷰만 받는다.
 fn shows_key(id: &str) -> bool {
     cfg!(target_os = "macos") || !matches!(id, NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB)
 }
@@ -603,6 +604,9 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             launch::open_new_tab_in_background(app, NewTabIn::NewWindow);
             Ok(())
         }
+        // 뜨는 중인 탭은 누르고 있는 키의 반복을 거르지 못한다 — ⌘` 가 탭을 줄줄이 띄우며 돌지 않게.
+        #[cfg(target_os = "macos")]
+        NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB if crate::tab_keys::is_key_repeat() => Ok(()),
         id @ (NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB) => {
             run_tab_action(app, id, tabs::focused_window(app))
         }
@@ -674,6 +678,17 @@ pub(crate) fn run_tab_action<R: Runtime>(
         (CLOSE_TAB, Some((_, tab))) => return send_action(app, &tab, action),
         _ => {}
     }
+    Ok(())
+}
+
+/// 웹뷰의 키맵이 받은 다음 · 이전 탭의 단축키. 메뉴 항목과 같은 길로 가서 빠르게 두 번 누르면 두 칸 간다. 부른 웹뷰의 창에만 닿는다.
+#[tauri::command]
+pub async fn menu_step_tab<R: Runtime>(webview: Webview<R>, forward: bool) -> Result<(), ()> {
+    tabs::step(
+        webview.app_handle(),
+        webview.window().label().to_owned(),
+        forward,
+    );
     Ok(())
 }
 

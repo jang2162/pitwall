@@ -121,5 +121,9 @@ pw-git = { path = "../../../crates/pw-git", features = ["test-support"] }
 pw-index = { path = "../../../crates/pw-index" }
 pw-lsp = { path = "../../../crates/pw-lsp" }
 
+# 자식 웹뷰의 단축키 차례를 고친다(src/tab_keys.rs). 판은 tao · wry 가 쓰는 것과 같다.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+
 [target."cfg(unix)".dependencies]
 libc = "0.2.190"

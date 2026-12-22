@@ -17,6 +17,11 @@ export interface KeymapNative {
   /** 네이티브 메뉴에서 고른 액션. 해제 함수를 돌려준다. */
   onMenuAction(listener: (action: string) => void): () => void;
   openSettings(): Promise<void>;
+  /**
+   * 다음 · 이전 프로젝트 탭(`tabs.next` · `tabs.previous`)의 단축키. 메뉴 항목과 같은 길(src-tauri/src/menu.rs `menu_step_tab`)이라, 탭이
+   * 바뀌기 전에 이 페이지로 온 둘째 눌림도 한 칸을 더 간다. 없으면 레지스트리의 액션이 돈다.
+   */
+  stepTab?(forward: boolean): Promise<void>;
   /** 이 탭(설정 · 단일 파일 창이면 그 창)을 닫는다(`window.close`). 닫기 단추와 같은 확인을 지난다. */
   closeWindow(): Promise<void>;
   /**
@@ -91,6 +96,7 @@ export const tauriKeymapNative: KeymapNative = {
  */
 export const tabKeymapNative: KeymapNative = {
   ...tauriKeymapNative,
+  stepTab: (forward) => invoke("menu_step_tab", { forward }),
   setWindowTitle: (title) => tauriTabsNative.setTitle(title),
   closeWindow: () => tauriTabsNative.close([tauriTabsNative.self()]),
   guardClose: (shouldClose) =>

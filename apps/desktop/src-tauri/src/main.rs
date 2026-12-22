@@ -37,6 +37,8 @@ mod remote;
 mod remote_open;
 mod settings_keys;
 mod shell_command;
+#[cfg(target_os = "macos")]
+mod tab_keys;
 mod tabs;
 mod tool_cli;
 mod update;

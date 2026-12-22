@@ -463,7 +463,10 @@ fn build_titled<R: Runtime>(
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
 
-    builder.build()
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    crate::tab_keys::page_first(window.as_ref());
+    Ok(window)
 }
 
 #[cfg(test)]

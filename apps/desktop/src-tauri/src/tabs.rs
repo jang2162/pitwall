@@ -252,6 +252,8 @@ fn add_webview<R: Runtime>(
         None => builder,
     };
     let webview = window.add_child(builder, LogicalPosition::new(0., 0.), tab_area(window)?)?;
+    #[cfg(target_os = "macos")]
+    crate::tab_keys::page_first(&webview);
     if !visible {
         webview.hide()?;
     }
