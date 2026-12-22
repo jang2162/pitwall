@@ -470,6 +470,8 @@ fn main() {
         .menu(menu::build)
         .on_menu_event(menu::handle)
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            tab_keys::watch_menu();
             // 여기까지 왔으면 기존 앱이 없다(있으면 단일 인스턴스 플러그인이 인자를 넘기고 끝냈다).
             if detach::should_detach(
                 detach::parent_pid(),

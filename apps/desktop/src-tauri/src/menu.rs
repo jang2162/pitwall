@@ -609,7 +609,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     #[cfg(target_os = "macos")]
-    if ignores_repeat(event.id().as_ref()) && crate::tab_keys::is_key_repeat() {
+    // 이벤트마다 꺼내야 차례가 맞는다 — 버리지 않는 항목에서도 먼저 꺼낸다.
+    if crate::tab_keys::take_repeat() && ignores_repeat(event.id().as_ref()) {
         return;
     }
     let result = match event.id().as_ref() {

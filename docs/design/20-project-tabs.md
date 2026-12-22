@@ -199,7 +199,8 @@ Linux(webkit2gtk) · Windows(WebView2)는 실기도 CI 도 돌리지 않았다 �
 |---|---|---|
 | `install` 의 `.on_window_event(on_window_event)` | 닫기 단추가 묻지 않고 창을 없애 미저장 편집을 잃는다. 처리기 안의 `prevent_close` 는 시험이 지킨다 | 파일을 고친 채 창의 닫기 단추 → 확인이 뜬다 |
 | `install` 의 `.on_web_content_process_terminate(tabs::on_process_gone)` | 죽은 탭이 빈 화면으로 남는다 | 그 탭의 WebContent 를 `kill -9` → 오류 페이지 |
-| `add_webview` · `windows.rs` 의 `build_titled` 가 부르는 `tab_keys::page_first` | 메뉴에 걸린 키가 페이지를 건너뛴다. 시험은 메서드가 바뀌는 것만 본다 | 터미널에 포커스를 두고 `⌘W` → 터미널 탭만 닫힌다. 같은 자리에서 `⌘M` → 창이 최소화된다(페이지가 처리하지 않은 키가 메뉴로 간다). `wry` · `tao` 의 판을 올리면 다시 본다 |
+| `add_webview` · `windows.rs` 의 `build_titled` 가 부르는 `tab_keys::page_first` | 메뉴에 걸린 키가 페이지를 건너뛴다. 시험은 메서드가 바뀌는 것만 본다 | 터미널에 포커스를 두고 `⌘W` → 터미널 탭만 닫힌다. 같은 자리에서 `⌘M` → 창이 최소화된다(페이지가 처리하지 않은 키가 메뉴로 간다). 한글을 치던 중의 `⌘S` → 치던 글자가 확정되고 저장된다. 경고음과 키마다의 차례는 `node apps/desktop/scripts/tab-keys-check.mjs` 가 본다(실제 `wry` · `tao` 창. 한글 입력기와 앱의 키맵은 보지 않는다). `wry` · `tao` · `tauri` 의 판을 올리면 둘 다 다시 본다 |
+| 앱 setup 의 `tab_keys::watch_menu` | 누르고 있는 `⌘W` 가 반복으로 읽히지 않아 탭을 잇달아 닫는다. 읽는 자리(`menu::handle`)도 시험이 없다 | 죽은 탭이 보이는 창에서 `⌘W` 를 누르고 있기 → 그 탭 하나만 닫힌다 |
 | 상태 잠금을 쥔 채 메인 스레드를 기다리지 않음 | 창을 끄는 중에 프로젝트를 열면 앱이 멈춘다. debug 빌드의 단언(`waits_for_main`)은 그것을 부르는 자리만 지킨다 — 창에 묻는 호출을 새로 더하면 그 앞에도 둔다 | 창을 끄는 동안 `pitwall tool project_open` |
 | 죽은 탭을 닫을 때의 네이티브 대화상자 | 실행이 조용히 끝난다. 묻는 판정은 시험이 지키고 대화상자를 띄우는 것(`show_question`)은 손으로 본다 | 실행을 띄운 탭의 WebContent 를 `kill -9` 한 뒤 그 탭의 ✕ → 「실행 중 1개」 |
 | `swap_shown` · `on_window_event` 의 `set_focus` | 앱이 뒤에 있는 동안 보이는 탭이 바뀌면(에이전트 · 알림), 앱으로 돌아와 에디터에 친 글이 조용히 사라진다 — keydown 은 오는데 `beforeinput` 이 없다. 탭을 한 번 바꿔야 풀린다 | 다른 앱을 앞에 두고 접근성 도구로 탭을 바꾼 뒤, 앱으로 돌아와 누르지 않고 친다 |
