@@ -36,6 +36,8 @@ export interface GitConfirm {
   confirm: string;
   /** 되돌리기 어려운 작업(위험 표시, 처음 포커스는 취소). */
   danger?: boolean;
+  /** 위험 표시의 이름. 없으면 「Pitwall 에서 되돌릴 수 없다」 — 되돌릴 수 있는데 위험한 작업은 무엇이 위험한지를 준다. */
+  dangerLabel?: string;
 }
 
 /** 브랜치 이름 묻기. */
@@ -150,7 +152,11 @@ export function ConfirmDialog({
         >
           <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
             {question.danger && (
-              <TriangleAlert size={16} aria-label={T.common.danger} className="text-ui-danger" />
+              <TriangleAlert
+                size={16}
+                aria-label={question.dangerLabel ?? T.common.danger}
+                className="text-ui-danger"
+              />
             )}
             {question.title}
           </Dialog.Title>

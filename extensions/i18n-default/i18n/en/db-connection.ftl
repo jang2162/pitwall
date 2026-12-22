@@ -153,6 +153,7 @@ db-conn-tls-problem = { $problem ->
     [notYetValid] The server certificate is not valid yet
     [revoked] The server certificate has been revoked
     [validityTooLong] The server certificate is valid for longer than this computer allows
+    [wrongPurpose] The server certificate is not meant for a server
    *[other] The server certificate was refused
 }
 # $problem: why the driver refused the certificate
@@ -163,6 +164,7 @@ db-conn-tls-problem-hint = { $problem ->
     [notYetValid] Check this computer's clock and the certificate's start date, or encrypt without verifying the certificate (require)
     [revoked] Its key may have leaked. Ask the server's administrator for a new certificate before you connect
     [validityTooLong] Have the certificate reissued with a shorter validity (macOS allows up to 825 days) — setting the CA does not help. Or encrypt without verifying the certificate (require)
+    [wrongPurpose] Have it reissued without the CA flag and with the server authentication usage (serverAuth) — setting this certificate as the CA does not help. Or encrypt without verifying the certificate (require)
    *[other] Have the server certificate fixed, or encrypt without verifying the certificate (require)
 }
 db-conn-tls-details = Details
@@ -182,6 +184,8 @@ db-conn-tls-require-file = { $place ->
     [personalProject] File: db/{ $file } in this project's personal settings folder (outside the repository)
    *[shared] File: .pitwall/db/{ $file } (shared)
 }
+# Name of the danger icon in the confirmation.
+db-conn-tls-require-danger = This lowers the connection's security
 db-conn-tls-require-shared = This is the shared file — once you commit it, the certificate is no longer checked for your team either.
 db-conn-tls-require-confirm = Save and Connect
 # $name: connection name

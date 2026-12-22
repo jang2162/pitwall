@@ -87,6 +87,31 @@ describe("dialog actions", () => {
     ]);
   });
 
+  it("names the danger icon for what the question risks — not as irreversible when it can be undone", () => {
+    const icon = () =>
+      document.querySelector("[role=dialog] h2 [aria-label]")!.getAttribute("aria-label");
+    render(
+      <ConfirmDialog
+        question={{ title: "Reset", confirm: "리셋", danger: true }}
+        onAnswer={() => {}}
+      />,
+    );
+    expect(icon()).toBe("Pitwall 에서 되돌릴 수 없다");
+    act(() => root!.unmount());
+    render(
+      <ConfirmDialog
+        question={{
+          title: "TLS",
+          confirm: "저장하고 연결",
+          danger: true,
+          dangerLabel: "연결의 보안이 낮아진다",
+        }}
+        onAnswer={() => {}}
+      />,
+    );
+    expect(icon()).toBe("연결의 보안이 낮아진다");
+  });
+
   it("blocked git confirm (cannot check what is lost, not dangerous): the disabled action secondary, the focused [Cancel] neutral", () => {
     // git/log/log-ops.ts 의 리셋 — 잃을 것이 없고 지문을 못 셌으면 danger 가 아니고 막힌다.
     render(
