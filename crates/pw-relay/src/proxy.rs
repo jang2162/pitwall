@@ -1,25 +1,32 @@
 //! `pitwall-relay proxy`(08 「연결 · 재연결」 — 18-m7-plan M7-04 ②): SSH 세션의 stdio 를 데몬 소켓에 잇는다. 데몬이 없으면 띄우고
-//! (`setsid` 로 SSH 세션과 떼어 — 세션이 끊겨도 데몬 · 실행이 남는다) 붙는다. 띄운 데몬이 [`SPAWN_DEADLINE`] 안에 받지 않으면 진단
-//! 글과 함께 끝난다.
+//! (`setsid` 로 SSH 세션과 떼어 — 세션이 끊겨도 데몬 · 실행이 남는다) 붙는다. 띄운 데몬이 살아 있는 동안은
+//! 받기를 기다리고([`SPAWN_GUARD`] 까지), 받기 전에 끝나면 곧바로 진단 글과 함께 끝난다.
 //!
 //! stdout 은 링크 바이트다 — 진단은 stderr 에만 쓴다.
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::{Child, ExitStatus};
 use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
 use tokio::net::UnixStream;
 
-/// 띄운 데몬이 소켓에서 받기까지 기다리는 시간.
-pub const SPAWN_DEADLINE: Duration = Duration::from_secs(2);
+/// 띄운 데몬이 **살아 있는데도** 소켓을 열지 않을 때 그만두는 상한 — 「빠르다」 의 기준이 아니라 멈춘 데몬에 매달리지 않게 하는
+/// 감시다([`crate::mcp::SERVING_GUARD`] 와 같은 값). 데몬이 소켓을 여는 일은 수십 ms 지만 그 앞의 exec 는 OS 가 붙잡을 수 있다:
+/// macOS 는 실행 파일 검사가 끝날 때까지 프로세스를 첫 명령 앞에 세워 둔다(디버그 바이너리에서 2 ~ 4초, 바쁘면 더).
+pub const SPAWN_GUARD: Duration = Duration::from_secs(60);
 const RETRY_EVERY: Duration = Duration::from_millis(20);
 
-/// 데몬에 붙는다. 없으면 `spawn` 으로 띄우고 [`SPAWN_DEADLINE`] 동안 다시 붙어 본다.
+/// `relay.toml` 을 읽지 못한 데몬의 종료 코드(sysexits 의 `EX_CONFIG`).
+pub const EXIT_CONFIG: u8 = 78;
+
+/// 데몬에 붙는다. 없으면 `spawn` 으로 띄우고, 띄운 프로세스가 살아 있는 동안 소켓이 열리기를 기다린다([`SPAWN_GUARD`] 까지).
+/// 받기 전에 끝났으면 곧바로 그 까닭으로 끝난다.
 pub async fn connect_or_spawn(
     socket: &Path,
     uid: u32,
-    spawn: impl FnOnce() -> io::Result<()>,
+    spawn: impl FnOnce() -> io::Result<Child>,
 ) -> Result<UnixStream, String> {
     match crate::socket::connect(socket, uid).await {
         Ok(stream) => return Ok(stream),
@@ -29,26 +36,53 @@ pub async fn connect_or_spawn(
         }
         Err(_) => {}
     }
-    spawn().map_err(|e| format!("cannot start the relay daemon: {e}"))?;
-    let deadline = tokio::time::Instant::now() + SPAWN_DEADLINE;
-    let mut last = None;
-    while tokio::time::Instant::now() < deadline {
-        match crate::socket::connect(socket, uid).await {
+    let mut daemon = spawn().map_err(|e| format!("cannot start the relay daemon: {e}"))?;
+    let deadline = tokio::time::Instant::now() + SPAWN_GUARD;
+    loop {
+        // 붙어 보기 전에 본다 — 끝난 것을 본 뒤의 붙기가 실패해야 「받는 데몬이 없다」 가 된다.
+        let ended = daemon
+            .try_wait()
+            .map_err(|e| format!("cannot watch the relay daemon: {e}"))?;
+        let refused = match crate::socket::connect(socket, uid).await {
             Ok(stream) => return Ok(stream),
-            Err(e) => last = Some(e),
+            Err(e) => e,
+        };
+        if let Some(status) = ended {
+            if !status.success() {
+                return Err(ended_early(status));
+            }
+            // 성공으로 끝난 것은 같은 판의 다른 데몬이 자리를 쥐고 있어 물러난 것이다 — 그 데몬이 소켓을 열기를 기다린다. 자리가
+            // 비었으면 그 데몬도 없다.
+            if matches!(crate::socket::held(socket), Ok(false)) {
+                return Err(format!(
+                    "the relay daemon left {} to another daemon of this version, which is gone too ({refused}); try again",
+                    socket.display()
+                ));
+            }
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(format!(
+                "the relay daemon is running but did not accept on {} within {} s ({refused})",
+                socket.display(),
+                SPAWN_GUARD.as_secs()
+            ));
         }
         tokio::time::sleep(RETRY_EVERY).await;
     }
-    Err(format!(
-        "the relay daemon did not accept on {} within {} s ({})",
-        socket.display(),
-        SPAWN_DEADLINE.as_secs(),
-        last.map_or_else(|| "no attempt".to_owned(), |e| e.to_string())
-    ))
 }
 
-/// 이 바이너리를 데몬으로 띄운다: 새 세션(`setsid`), stdio 는 `/dev/null`(로그는 파일로). 기다리지 않는다.
-pub fn spawn_daemon(program: &Path, args: &[&str]) -> io::Result<()> {
+fn ended_early(status: ExitStatus) -> String {
+    let why = if status.code() == Some(i32::from(EXIT_CONFIG)) {
+        "; it could not read relay.toml"
+    } else {
+        ""
+    };
+    format!("the relay daemon ended before it accepted a connection ({status}{why})")
+}
+
+/// 이 바이너리를 데몬으로 띄운다: 새 세션(`setsid`), stdio 는 `/dev/null`(로그는 파일로). 기다리지 않는다 — 돌려준 [`Child`] 는
+/// 일찍 끝났는지 보는 데만 쓴다(버려도 데몬은 산다).
+pub fn spawn_daemon(program: &Path, args: &[&str]) -> io::Result<Child> {
     use std::os::unix::process::CommandExt;
     let mut command = std::process::Command::new(program);
     command
@@ -65,8 +99,8 @@ pub fn spawn_daemon(program: &Path, args: &[&str]) -> io::Result<()> {
             Ok(())
         });
     }
-    // 자식은 기다리지 않는다 — 데몬은 이 프로세스보다 오래 산다. 좀비는 setsid 뒤 init 이 거둔다(이 프로세스가 먼저 끝난다).
-    command.spawn().map(drop)
+    // 붙은 뒤에는 기다리지 않는다 — 데몬은 이 프로세스보다 오래 산다. 좀비는 이 프로세스가 끝난 뒤 init 이 거둔다.
+    command.spawn()
 }
 
 /// stdin → 소켓, 소켓 → stdout. 데몬이 닫으면 끝난다. stdin 이 먼저 끝나면 소켓의 쓰기 쪽만 닫고(반닫기) 데몬이 남은 바이트를 다
@@ -126,5 +160,122 @@ mod tests {
             .unwrap();
         daemon.await.unwrap();
         assert_eq!(output, b"answer:request");
+    }
+
+    /// 시험이 띄운 가짜 데몬 프로세스 — 버리면 끝낸다(`connect_or_spawn` 은 띄운 프로세스를 끝내지 않는다).
+    struct Fake(std::sync::Arc<std::sync::atomic::AtomicI32>);
+
+    impl Fake {
+        fn new() -> Self {
+            Self(std::sync::Arc::default())
+        }
+
+        /// `sh -c <script>` 를 데몬으로 띄우는 `spawn`.
+        fn spawn(&self, script: &'static str) -> impl FnOnce() -> io::Result<Child> + use<> {
+            let pid = std::sync::Arc::clone(&self.0);
+            move || {
+                let child = spawn_daemon(Path::new("/bin/sh"), &["-c", script])?;
+                pid.store(child.id() as i32, std::sync::atomic::Ordering::SeqCst);
+                Ok(child)
+            }
+        }
+    }
+
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            let pid = self.0.load(std::sync::atomic::Ordering::SeqCst);
+            if pid > 0 {
+                // SAFETY: 이 시험이 띄운 자식이고, 거두기 전이라 pid 가 다시 쓰이지 않는다(일찍 끝나는 가짜에는 쓰지 않는다).
+                unsafe {
+                    libc::kill(pid, libc::SIGKILL);
+                    libc::waitpid(pid, std::ptr::null_mut(), 0);
+                }
+            }
+        }
+    }
+
+    /// 살아 있는 데몬이 소켓을 늦게 열어도(OS 가 exec 를 붙잡은 바쁜 기기) 기다려 붙는다. 시계는 멈춰 두고 기다림만 흘린다.
+    #[tokio::test(start_paused = true)]
+    async fn a_living_daemon_that_opens_its_socket_late_is_joined() {
+        let dir = tempfile::tempdir().unwrap();
+        let uid = crate::socket::current_uid();
+        let socket = dir.path().join("relay/daemon.sock");
+        let late = socket.clone();
+        let opens = tokio::spawn(async move {
+            tokio::time::sleep(SPAWN_GUARD - Duration::from_secs(1)).await;
+            let lock = crate::socket::lock(&late, uid).unwrap().unwrap();
+            let listener = crate::socket::bind(&late, uid, &lock).unwrap();
+            (listener, lock)
+        });
+        let fake = Fake::new();
+        let joined = connect_or_spawn(&socket, uid, fake.spawn("exec sleep 600")).await;
+        assert!(joined.is_ok(), "{:?}", joined.err());
+        opens.await.unwrap();
+    }
+
+    /// 살아 있지만 끝내 소켓을 열지 않는 데몬은 감시 상한에서 그만두고, 떠 있다는 것을 말한다.
+    #[tokio::test(start_paused = true)]
+    async fn a_living_daemon_that_never_opens_its_socket_ends_at_the_guard() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("relay/daemon.sock");
+        let started = tokio::time::Instant::now();
+        let fake = Fake::new();
+        let error = connect_or_spawn(
+            &socket,
+            crate::socket::current_uid(),
+            fake.spawn("exec sleep 600"),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("is running but did not accept"), "{error}");
+        assert!(started.elapsed() >= SPAWN_GUARD, "{:?}", started.elapsed());
+    }
+
+    /// 받기 전에 끝난 데몬은 상한을 기다리지 않고 끝난 상태로 알린다.
+    #[tokio::test]
+    async fn a_daemon_that_ends_early_is_reported_with_its_status() {
+        let dir = tempfile::tempdir().unwrap();
+        let uid = crate::socket::current_uid();
+        let socket = dir.path().join("relay/daemon.sock");
+        for (script, said) in [
+            ("exit 78", "could not read relay.toml"),
+            ("exit 1", "exit status: 1)"),
+            ("kill -9 $$", "signal: 9"),
+        ] {
+            let error = connect_or_spawn(&socket, uid, || {
+                spawn_daemon(Path::new("/bin/sh"), &["-c", script])
+            })
+            .await
+            .unwrap_err();
+            assert!(error.contains("ended before it accepted"), "{error}");
+            assert!(error.contains(said), "{error}");
+        }
+    }
+
+    /// 동시에 뜬 같은 판의 다른 데몬에 자리를 내주고 성공으로 끝났으면, 자리를 쥔 그 데몬이 소켓을 열기를 기다려 붙는다. 자리를 쥔
+    /// 데몬도 없으면 곧바로 끝난다.
+    #[tokio::test]
+    async fn a_daemon_that_yields_waits_for_the_holder_of_the_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let uid = crate::socket::current_uid();
+        let socket = dir.path().join("relay/daemon.sock");
+        let yields = || spawn_daemon(Path::new("/bin/sh"), &["-c", "exit 0"]);
+
+        let lock = crate::socket::lock(&socket, uid).unwrap().unwrap();
+        let mut joining = Box::pin(connect_or_spawn(&socket, uid, yields));
+        // 물러난 데몬을 거둔 뒤에도 기다리고 있다 — 판정이 여러 번 돌 만큼만 본다(짧아도 거짓 실패는 없다).
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), &mut joining)
+                .await
+                .is_err(),
+            "gave up while another daemon holds the place"
+        );
+        let listener = crate::socket::bind(&socket, uid, &lock).unwrap();
+        let joined = joining.await;
+        assert!(joined.is_ok(), "{:?}", joined.err());
+        drop((listener, lock));
+
+        let error = connect_or_spawn(&socket, uid, yields).await.unwrap_err();
+        assert!(error.contains("which is gone too"), "{error}");
     }
 }

@@ -670,7 +670,7 @@ fn daemon(resident: bool) -> ExitCode {
         Err(e) => {
             tracing::error!(%e, "cannot read relay.toml; not starting");
             eprintln!("pitwall-relay daemon: {e}");
-            return ExitCode::from(78);
+            return ExitCode::from(pw_relay::proxy::EXIT_CONFIG);
         }
     };
     let socket = match socket_path(&paths) {

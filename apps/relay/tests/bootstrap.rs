@@ -130,7 +130,7 @@ fn identity(key: &Arc<DeviceKey>) -> DesktopIdentity {
 fn limits() -> LinkLimits {
     LinkLimits {
         ping_every: Duration::from_millis(500),
-        dead_after: Duration::from_secs(10),
+        // `dead_after` 는 핸드셰이크 시한이기도 하다 — 띄운 proxy · 데몬의 exec 를 OS 가 붙잡는 시간까지 들어 제품 값(30초)을 쓴다.
         ..LinkLimits::default()
     }
 }
