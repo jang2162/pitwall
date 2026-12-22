@@ -24,7 +24,6 @@ const LABEL_GAP = 4;
 const LABEL_PAD = 4;
 const LABEL_HEIGHT = 16;
 const AUTHOR_WIDTH = 120;
-const DATE_WIDTH = 120;
 const HASH_WIDTH = 64;
 /** 이보다 좁으면 작성자 · 날짜 칸을 감춘다. */
 const NARROW = 520;
@@ -130,6 +129,20 @@ export interface LabelHit {
   width: number;
 }
 
+/**
+ * 날짜 칸의 폭(px): 그 언어의 가장 긴 날짜와 해시 앞 여백. 월 · 일 · 시가 두 자리인 오전 · 오후를 가장 넓은 숫자로 채워 잰다 — 숫자 폭이
+ * 글꼴에서 제각각이라 어느 날짜가 가장 긴지는 글꼴마다 다르다. 화면에 든 날짜로 재면 굴릴 때마다 칸이 흔들린다.
+ */
+export function dateWidth(ctx: Ctx, font: string, formatDate: (seconds: number) => string): number {
+  ctx.font = font;
+  const width = (text: string) => ctx.measureText(text).width;
+  const widest = [..."0123456789"].reduce((a, b) => (width(b) > width(a) ? b : a));
+  const samples = [10, 22].map((hour) =>
+    formatDate(new Date(2028, 11, 28, hour, 58).getTime() / 1000).replace(/\d/g, widest),
+  );
+  return Math.ceil(Math.max(...samples.map(width))) + TEXT_PAD;
+}
+
 export interface DrawInput {
   ctx: Ctx;
   width: number;
@@ -141,6 +154,8 @@ export interface DrawInput {
   first: number;
   /** 그래프 칸의 폭(px, `graphWidth`). 0 이면 그래프 없음. */
   graphPx: number;
+  /** 날짜 칸의 폭(px, `dateWidth`). */
+  datePx: number;
   palette: Palette;
   font: string;
   selected: ReadonlySet<string>;
@@ -244,7 +259,7 @@ export function drawLog(input: DrawInput): LabelHit[] {
   const narrow = width < NARROW;
   const right = width - TEXT_PAD;
   const hashX = right - HASH_WIDTH;
-  const dateX = narrow ? hashX : hashX - DATE_WIDTH;
+  const dateX = narrow ? hashX : hashX - input.datePx;
   const authorX = narrow ? hashX : dateX - AUTHOR_WIDTH;
   const subjectX = gw + TEXT_PAD;
   const labels: LabelHit[] = [];
