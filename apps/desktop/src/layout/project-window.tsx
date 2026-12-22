@@ -1337,7 +1337,7 @@ function ProjectWindowBody({
         (await confirmRunsClose(beforeAsk, agreed)) &&
         (await confirmRemoteClose(beforeAsk)) &&
         (await workspace.confirmWindowClose(beforeAsk)) &&
-        // 묻는 동안 시작된 실행(에이전트)이 있으면 그것도 묻는다 — 보이지 않은 실행을 끝내지 않게.
+        // 뒤의 질문이 떠 있는 동안 시작된 실행(에이전트)이 있으면 그것도 묻는다 — 보이지 않은 실행을 끝내지 않게.
         (await confirmRunsClose(beforeAsk, agreed))
       );
     },

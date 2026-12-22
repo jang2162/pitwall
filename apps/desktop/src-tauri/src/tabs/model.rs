@@ -527,13 +527,18 @@ impl Model {
         true
     }
 
-    /// 그 요청을 아직 기다리는데 웹뷰가 받았다고도 하지 않았으면 멈춘 탭으로 적고 참을 돌려준다.
+    /// 그 요청을 아직 기다리는데 웹뷰가 받았다고도 하지 않았으면 멈춘 탭으로 적고 참을 돌려준다 — 부른 쪽이 네이티브로
+    /// 묻는다. 그사이 죽은 탭이면 거짓이다: 묻는 것은 `on_process_gone` 이 한다.
     pub fn mark_hung(&mut self, tab: &str, request: u64) -> bool {
-        let hung = self.ask_mut(tab, request).is_some_and(|ask| !ask.acked);
-        if let Some(entry) = self.entry_mut(tab).filter(|_| hung) {
-            entry.hung = true;
+        if self.entry(tab).is_none_or(|e| e.dead) {
+            return false;
         }
-        hung
+        let Some(ask) = self.ask_mut(tab, request).filter(|ask| !ask.acked) else {
+            return false;
+        };
+        ask.native = true;
+        self.entry_mut(tab).expect("found above").hung = true;
+        true
     }
 
     /// 그 탭에 묻던 닫기를 거둔다. 그 탭이 남으므로 창 전체의 닫기도 함께 거둔다. 다른 탭만 닫는 것은 그대로 간다.

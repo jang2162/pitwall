@@ -372,6 +372,10 @@ it("asks again about a run that started while it was asking, not about the ones 
   host.runs = [...host.runs, runInfo({ runId: "late", name: "late" })];
   await confirm();
   expect(items()).toEqual(["dev", "late"]);
+  // 다시 묻는 동안 시작된 것도 묻는다.
+  host.runs = [...host.runs, runInfo({ runId: "later", name: "later" })];
+  await confirm();
+  expect(items()).toEqual(["dev", "late", "later"]);
   await confirm();
   expect(items()).toEqual([]);
   await expect(answer).resolves.toBe(true);

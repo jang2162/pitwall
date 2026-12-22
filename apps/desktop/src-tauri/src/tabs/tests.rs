@@ -1176,6 +1176,26 @@ fn a_tab_is_never_asked_about_twice_at_once() {
     }
 }
 
+/// 탭이 죽었다는 신호를 받고 아직 묻기 전에 받음의 시한이 지나도 대화상자는 하나다.
+#[test]
+fn a_crash_and_the_ack_deadline_together_ask_once() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    runs.start(windows::project_of_label(&a).unwrap());
+    f.guard(&a);
+    close(&f, &b, &[&a]);
+    let ask = f.next_ask();
+    let tabs = f.tabs();
+    // 죽음의 뒤처리가 이 잠금을 기다린다.
+    let ops = tabs.ops();
+    on_process_gone(&f.webview(&a));
+    f.time_out(&a, &ask);
+    assert!(f.questions().is_empty(), "죽은 탭을 멈췄다고 묻는다");
+    drop(ops);
+    drop(f.runs_question());
+}
+
 /// 대화상자가 떠 있는 동안 시작된 실행은 보인 적이 없다 — [끝내고 닫기] 를 골라도 끝내지 않고 다시 묻는다. 그사이 끝난 실행은 묻지 않는다.
 #[test]
 fn a_run_started_during_the_question_is_asked_about_before_it_ends() {
@@ -1503,21 +1523,50 @@ fn the_native_questions_are_written_in_both_languages() {
     }
 }
 
-/// 닫기 단추를 누른 때만 닫는다. 그냥 닫힘 · 다른 단추 · 모르는 결과는 탭을 남긴다.
+/// 닫기 단추를 누른 때만 닫는다 — rfd 가 OS 마다 돌려주는 값([`Reported`] 의 표) 그대로. 그냥 닫힘 · 다른 단추 · 모르는 값은 탭을 남긴다.
+/// 이름을 돌려주는 OS 에서는 Return 을 받는 첫 단추가 잃지 않는 쪽이다.
 #[test]
 fn only_the_close_button_closes_the_tab() {
     use MessageDialogResult::{Cancel, Custom, No, Ok, Yes};
-    assert!(pressed_close(&Custom("Close".into()), "Close"));
-    for other in [
-        Cancel,
-        Custom("Wait".into()),
-        Custom(String::new()),
-        Ok,
-        Yes,
-        No,
-    ] {
-        assert!(!pressed_close(&other, "Close"), "{other:?}");
+    type Press = fn(&str) -> MessageDialogResult;
+    let named: Press = |name| Custom(name.to_owned());
+    let table: [(&str, Reported, Press, Press); 3] = [
+        ("macos", Reported::Name, named, named),
+        ("windows", Reported::Name, named, named),
+        ("gtk3", Reported::Slot, |_| Ok, |_| Cancel),
+    ];
+    for (os, reported, press_first, press_second) in table {
+        for (wait, close) in [("Wait", "Close"), ("Same", "Same"), ("", "")] {
+            let MessageButtons::OkCancelCustom(first, second) = reported.buttons(wait, close)
+            else {
+                panic!("two named buttons");
+            };
+            let closes = |result| reported.pressed_close(&result, wait, close);
+            assert_eq!(
+                closes(press_first(&first)),
+                first == close && wait != close,
+                "{os} {wait}"
+            );
+            assert_eq!(
+                closes(press_second(&second)),
+                second == close && wait != close,
+                "{os} {wait}"
+            );
+            if reported == Reported::Name {
+                assert_eq!(first, wait, "{os}");
+            }
+            let unknown = Custom("?".to_owned());
+            for other in [Cancel, Yes, No, unknown] {
+                assert!(!closes(other.clone()), "{os} {wait} {other:?}");
+            }
+        }
     }
+    let here = if cfg!(any(target_os = "macos", windows)) {
+        Reported::Name
+    } else {
+        Reported::Slot
+    };
+    assert_eq!(Reported::HERE, here);
 }
 
 // ── 창 닫기의 연결 ───────────────────────────────────────────────────────

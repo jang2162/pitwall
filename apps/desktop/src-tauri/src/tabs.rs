@@ -1318,7 +1318,6 @@ fn ack_due<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64) {
         tab,
         "a tab did not hear that it is being closed; asking natively"
     );
-    app.state::<Tabs>().model().ask_natively(tab, request);
     let (handle, id) = (app.clone(), tab.to_owned());
     // 이 대화상자는 편집만 묻는다 — 끝날 실행은 답 뒤에 따로 묻는다.
     let answer = Box::new(move |close: bool| {
@@ -1345,8 +1344,8 @@ fn ask_natively<R: Runtime>(app: &AppHandle<R>, question: NativeQuestion, answer
     show_question(app, &question, answer);
 }
 
-/// 「그만두기 / 닫기」 대화상자. 첫 단추가 Return 을 받으므로 잃지 않는 쪽을 앞에 둔다. macOS 의 Esc 는 이름이 「Cancel」 인 단추에만 걸린다 —
-/// 다른 이름이면 아무 단추도 누르지 않는다. 글은 네이티브 메뉴와 같은 카탈로그(`extensions/i18n-default/i18n/*/menu.ftl`)에 있다.
+/// 「그만두기 / 닫기」 대화상자. 단추의 차례와 답을 읽는 법은 [`Reported`]. macOS 의 Esc 는 이름이 「Cancel」 인 단추에만 걸린다 — 다른
+/// 이름이면 아무 단추도 누르지 않는다. 글은 네이티브 메뉴와 같은 카탈로그(`extensions/i18n-default/i18n/*/menu.ftl`)에 있다.
 #[cfg_attr(test, allow(dead_code))]
 fn show_question<R: Runtime>(app: &AppHandle<R>, question: &NativeQuestion, answer: NativeAnswer) {
     let (window, title) = {
@@ -1369,12 +1368,12 @@ fn show_question<R: Runtime>(app: &AppHandle<R>, question: &NativeQuestion, answ
     );
     let l = app.state::<std::sync::Arc<I18n>>().localizer();
     let say = |part: &str| l.format(&format!("{}{part}", question.text), Some(&args));
-    let close = say("-close");
+    let (wait, close) = (say("-wait"), say("-close"));
     let dialog = AsyncMessageDialog::new()
         .set_title(say("-title"))
         .set_description(say(""))
         .set_level(MessageLevel::Warning)
-        .set_buttons(MessageButtons::OkCancelCustom(say("-wait"), close.clone()));
+        .set_buttons(Reported::HERE.buttons(&wait, &close));
     let handle = app.clone();
     // rfd 는 메인 스레드에서 띄운다. 답은 다른 스레드에서 기다린다.
     let shown = app.run_on_main_thread(move || {
@@ -1385,15 +1384,54 @@ fn show_question<R: Runtime>(app: &AppHandle<R>, question: &NativeQuestion, answ
         let pressed = dialog.show();
         std::thread::spawn(move || {
             let pressed = tauri::async_runtime::block_on(pressed);
-            answer(pressed_close(&pressed, &close));
+            answer(Reported::HERE.pressed_close(&pressed, &wait, &close));
         });
     });
     warn_err("showing a question", shown);
 }
 
-/// 그 단추(`close`)를 누른 것인가. 그 밖의 결과는 모두 — 단추 없이 닫힘, 모르는 값 — 탭을 남긴다.
-fn pressed_close(result: &MessageDialogResult, close: &str) -> bool {
-    matches!(result, MessageDialogResult::Custom(label) if label == close)
+/// 이름을 준 단추 둘(`OkCancelCustom`)의 대화상자에서 rfd 0.16.0 의 `AsyncMessageDialog` 가 돌려주는 값의 꼴. 소스의
+/// `src/backend/` 에서 읽었다(rfd 를 올리면 다시 본다):
+///
+/// | OS(백엔드) | 첫 단추 | 둘째 단추 | 단추 없이 닫힘 |
+/// | --- | --- | --- | --- |
+/// | macOS(`macos`) | `Custom(이름)` | `Custom(이름)` | `Cancel` |
+/// | Windows(`win_cid`, `common-controls-v6`) | `Custom(이름)` | `Custom(이름)` | `Cancel` |
+/// | Linux(`gtk3` 의 `show_async`) | `Ok` | `Cancel` | `Cancel` |
+///
+/// Windows 의 기능과 Linux 의 백엔드는 tauri-plugin-dialog 의 기본 기능이 켠다(`cargo tree -i rfd -e features --target …`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reported {
+    /// 누른 단추의 이름. 첫 단추가 Return 을 받으므로 잃지 않는 쪽을 앞에 둔다.
+    Name,
+    /// 단추의 자리. 둘째 단추와 그냥 닫힘이 같은 값이라 닫기를 첫 단추에 둔다.
+    Slot,
+}
+
+impl Reported {
+    const HERE: Self = if cfg!(any(target_os = "macos", windows)) {
+        Self::Name
+    } else {
+        Self::Slot
+    };
+
+    fn buttons(self, wait: &str, close: &str) -> MessageButtons {
+        let (first, second) = match self {
+            Self::Name => (wait, close),
+            Self::Slot => (close, wait),
+        };
+        MessageButtons::OkCancelCustom(first.to_owned(), second.to_owned())
+    }
+
+    /// 닫기 단추를 누른 것인가. 그 밖의 결과는 모두 — 단추 없이 닫힘, 모르는 값 — 탭을 남긴다. 번역이 두 단추에 같은 이름을 주면 사람도
+    /// 무엇을 눌렀는지 모르므로 닫지 않는다.
+    fn pressed_close(self, result: &MessageDialogResult, wait: &str, close: &str) -> bool {
+        wait != close
+            && match self {
+                Self::Name => matches!(result, MessageDialogResult::Custom(name) if name == close),
+                Self::Slot => *result == MessageDialogResult::Ok,
+            }
+    }
 }
 
 /// 창 하나가 닫기를 거절했다: 끝내기와 업데이트 뒤의 다시 시작을 거둔다. 단일 파일 창도 부른다(`window_close_cancelled`).
