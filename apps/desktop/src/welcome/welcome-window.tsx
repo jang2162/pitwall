@@ -31,6 +31,7 @@ import { createPortal } from "react-dom";
 import { useAppStrings } from "../i18n/app-strings";
 import { useProjectStrings } from "../layout/strings";
 import { type BundleRow, MachineMarks, useBundleRows } from "./machines";
+import { RemotePrompts } from "../checkout/remote-prompts";
 import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { McpConnections } from "../mcp/mcp-status";
 import { useOpenWith } from "../open-with/open-with";
@@ -42,7 +43,7 @@ import { isComposingKey } from "../ui/ime";
 import { searchFilter } from "../ui/search-popup";
 import { welcomeActions } from "./actions";
 import { CreateProjectSheet } from "./create-project";
-import { RemoteHostsPanel, RemotePrompts } from "./remote-hosts";
+import { RemoteHostsPanel } from "./remote-hosts";
 import { FindProjectPopup } from "./find-project";
 import type { FindProjectRequest, OpenProjectWindowArgs, WelcomeNative } from "./native";
 import {
@@ -252,7 +253,8 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const byId = (id: string) => list.find((p) => p.id === id);
   // 액션(폴더 보기 · 외부 도구 · 목록에서 빼기)은 로컬 멤버의 프로젝트에 한다 — 원격만인 줄은 열기만.
   const selectedProject = useRef<() => Project | undefined>(() => undefined);
-  selectedProject.current = () => byId(selected)?.project;
+  // 목록이 보이지 않는 동안(「원격 호스트」)에는 고른 것이 없는 것으로 본다 — 보이지 않는 줄을 지우거나 열지 않게.
+  selectedProject.current = () => (tab === "projects" ? byId(selected)?.project : undefined);
   const searchEmpty = useRef(true);
   searchEmpty.current = search === "";
   const writable = useRef(false);
@@ -323,10 +325,11 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     setMenuTarget(row);
   };
 
-  // 「원격 호스트」 를 보다가 검색 칸을 쓰면 목록으로 돌아온다. 돌아오게 한 Enter 는 보이지 않던 줄을 열지 않는다.
+  // 「원격 호스트」 를 보다가 검색 칸에서 목록을 다루는 키를 누르면 목록으로 돌아오기만 한다 — cmdk 가 보이지 않던 줄을 옮기거나 열지 않게
+  // 여기서 막는다. cmdk 의 ⌃N · ⌃P 묶음은 `vimBindings` 로 끈다.
   const onSearchKeyDown = (e: KeyboardEvent) => {
     if (tab === "projects" || isComposingKey(e.nativeEvent)) return;
-    if (!["ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return;
+    if (!["ArrowUp", "ArrowDown", "Home", "End", "Enter"].includes(e.key)) return;
     e.preventDefault();
     showList();
   };
@@ -378,7 +381,6 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
             {T.nav.extensions}
           </button>
         </nav>
-        {/* 원격 호스트의 ssh 질문(호스트 키 · 암호)은 어느 메뉴에서든 이 화면이 떠 있는 동안 듣는다. */}
         <RemotePrompts />
         {/* 원격 호스트의 [체크아웃 추가…] 로 만든 원격만인 프로젝트는 곧바로 연다(18-m7-plan M7-11b ①). */}
         {tab === "remote" && (
@@ -397,6 +399,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
             value={selected}
             onValueChange={setChosen}
             disablePointerSelection
+            vimBindings={tab === "projects"}
             loop
             className="flex min-h-0 flex-1 flex-col"
           >

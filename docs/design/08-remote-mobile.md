@@ -57,6 +57,8 @@
 
 **방법 B. Desktop에서 SSH로 설치 (Zed 방식)**
 1. 시스템 `ssh` 바이너리 사용 (사용자의 `~/.ssh/config`, 에이전트, ProxyJump, ControlMaster를 그대로 존중). 비밀번호는 설정에 저장하지 않고 키 인증 권장, 프롬프트는 GUI askpass로 처리. 처음 보는 호스트 키는 ssh 의 확인이 askpass 로 창에 간다 — 그 질문은 `SSH_ASKPASS_PROMPT` 힌트 없이 오고 `yes`(또는 지문)를 돌려야 받는다(빈 답 · `no` 는 거절). 확인을 끄는 옵션(`StrictHostKeyChecking=no` · `UserKnownHostsFile=/dev/null` 등)은 Pitwall 이 넘기지 않으며 사람의 `ssh_args` 에 있으면 흔한 꼴은 거절한다(사람의 `~/.ssh/config` · `-F` 로 준 설정 파일은 ssh 가 그대로 따른다). 바뀐 호스트 키는 ssh 의 거절 원문을 보인다(18-m7-plan M7-06 · M7-P17 — 구현 `pw_link::ssh`)
+   - **질문을 받는 탭**: 프로젝트 탭과 새 탭 화면이 모두 `remote.prompts` 를 듣고, 보이는 탭만 다이얼로그를 띄운다. 원격을 쓰지 않는 탭도 듣는다 — 링크를 쥔 탭이 숨은 채 다시 붙으며 물을 수 있고, 숨은 탭에 뜬 질문은 사람이 모른다. 탭을 바꾸면 보이게 된 탭이 이어서 묻는다. 창이 둘이면 두 창의 보이는 탭이 함께 묻고, 먼저 온 답을 쓰며 나머지는 내려간다
+   - **질문은 끝없이 기다리지 않는다**: 듣는 탭이 없으면 곧바로, 묻는 중에 마지막으로 듣던 탭이 사라지면 그때, 답이 없으면 120초 뒤에 실패한다(`crates/pw-git/src/write/prompt.rs`). 다른 탭이 듣고 있으면 받던 탭이 닫혀도 질문은 남고, 나중에 뜬 탭은 듣기 시작할 때 열린 질문을 받는다. 새 탭이 프로젝트로 바뀌면 옛 탭이 쥔 링크를 놓으므로, 다른 탭이 쥐고 있지 않으면 프로젝트 탭이 새로 붙으며 다시 물을 수 있다
 2. 원격 OS/아키텍처 감지 (`uname -sm`)
 3. `~/.local/share/pitwall/relay/pitwall-relay-{channel}-{version}` 존재 여부 확인 (원격의 `$XDG_DATA_HOME` 존중) — **Desktop 버전과 정확히 일치**해야 함. 자리는 원격 셸이 Relay 와 같은 순서로 푼다(`PITWALL_DATA_DIR` → `$XDG_DATA_HOME/pitwall` → `$HOME/.local/share/pitwall`, 그 아래 `relay/`). 있어도 해시가 매니페스트와 다르면 다시 올린다
 4. 없으면 설치:

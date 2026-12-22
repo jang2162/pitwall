@@ -1066,6 +1066,76 @@ it("comes back to the project list when the search box is used from the remote h
   expect(rowNames()).toEqual(["infra"]);
 });
 
+it("comes back to the project list when the search box is clicked, but not while composing", async () => {
+  await mount();
+  await act(async () => button("원격 호스트")!.click());
+  await act(async () => searchInput().focus());
+  // 조합 중인 키는 글자를 고르거나 확정하는 키다.
+  await press("Enter", { keyCode: 229 }, "Enter");
+  await press("ArrowDown", { isComposing: true });
+  expect(listShown()).toBe(false);
+  await act(async () =>
+    searchInput().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+  );
+  expect(listShown()).toBe(true);
+});
+
+it("lets no key or action reach the project list while the remote hosts are shown", async () => {
+  await mount();
+  const toRemote = async () => {
+    await act(async () => button("원격 호스트")!.click());
+    await act(async () => searchInput().focus());
+    expect(listShown()).toBe(false);
+  };
+  for (const [code, mods, back] of [
+    ["End", {}, true],
+    ["Home", {}, true],
+    ["ArrowDown", {}, true],
+    ["ArrowUp", {}, true],
+    ["n", { ctrlKey: true }, false],
+    ["j", { ctrlKey: true }, false],
+    ["p", { ctrlKey: true }, false],
+    ["k", { ctrlKey: true }, false],
+  ] as const) {
+    await toRemote();
+    await press(code, mods);
+    expect(selectedRow()?.textContent, code).toContain("billing-api");
+    expect(listShown(), code).toBe(back);
+  }
+
+  await toRemote();
+  await press("Backspace", { metaKey: true });
+  await press("KeyE", { metaKey: true, altKey: true });
+  await press("F1", { altKey: true });
+  for (const action of ["project.removeFromList", "project.open", "project.reveal"])
+    await act(async () => menuListener!(action));
+  await settle();
+  expect(calls("project.delete")).toEqual([]);
+  expect(calls("openWith.run")).toEqual([]);
+  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(native.reveal).not.toHaveBeenCalled();
+  expect(native.openProjectWindow).not.toHaveBeenCalled();
+
+  // 목록으로 돌아오면 다시 듣는다.
+  await act(async () => document.querySelector<HTMLElement>("nav button")!.click());
+  await act(async () => searchInput().focus());
+  await press("n", { ctrlKey: true });
+  expect(selectedRow()?.textContent).toContain("web-console");
+  await press("Backspace", { metaKey: true });
+  expect(calls("project.delete").map((c) => c.params)).toEqual([{ id: "a" }]);
+});
+
+it("shows the registry banner over the remote hosts too", async () => {
+  host.storage = { kind: "readOnly", path: "/d/state.db", reason: "newer schema" };
+  await mount();
+  await act(async () => button("원격 호스트")!.click());
+  const banner = [...document.querySelectorAll('[role="status"]')].find((e) =>
+    e.textContent?.includes("newer schema"),
+  );
+  expect(banner).toBeDefined();
+  expect(banner!.closest(".hidden")).toBeNull();
+});
+
 it("shows a failed toolbar action and the connection count over the remote hosts too", async () => {
   await mount();
   await act(async () => button("원격 호스트")!.click());
