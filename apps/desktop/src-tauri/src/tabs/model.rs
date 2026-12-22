@@ -295,6 +295,22 @@ impl Model {
         old.into_iter().chain(now).collect()
     }
 
+    /// `label` 창 곁에 새로 여는 창의 자리: 같은 크기로 탭 줄 한 줄만큼 비껴, 그 자리에 다른 창이 있으면 더 비껴 둔다. OS 가 정하는 자리는 늘
+    /// 같아서 새 창이 옛 창을 꼭 가린다.
+    pub fn beside(&self, label: &str) -> Option<Bounds> {
+        const STEP: i32 = 28;
+        let mut at = self.window(label)?.bounds?;
+        let taken = |at: &Bounds| {
+            let mut bounds = self.windows.iter().filter_map(|w| w.bounds);
+            bounds.any(|b| (b.x, b.y) == (at.x, at.y))
+        };
+        while taken(&at) {
+            at.x += STEP;
+            at.y += STEP;
+        }
+        Some(at)
+    }
+
     pub fn add_window(&mut self, window: WindowTabs) {
         // 끝내는 중이 아닌데 창이 다시 생겼다 — 들고 있던 세션은 낡았다.
         if !self.quitting {

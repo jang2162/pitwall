@@ -1619,6 +1619,32 @@ fn windows_with_the_same_name_are_told_apart() {
     assert_eq!(from(None), (false, 0));
 }
 
+/// 새 창은 옛 창과 같은 크기로 비껴 뜬다 — 그 자리에 이미 창이 있으면 더 비낀다.
+#[test]
+fn a_new_window_opens_beside_the_old_one() {
+    let f = Fixture::new();
+    f.open("a");
+    let at = |x, y| Bounds {
+        x,
+        y,
+        width: 900,
+        height: 600,
+    };
+    let place = |label: &str, bounds| {
+        f.tabs().model().window_mut(label).unwrap().bounds = bounds;
+    };
+    let beside = || f.tabs().model().beside("main-1");
+    // mock 에는 모니터가 없어 자리를 준 창을 만들지 못한다 — 자리는 만든 뒤에 적는다.
+    let second = f.new_window();
+    place(&second, None);
+    place("main-1", Some(at(10, 20)));
+    assert_eq!(beside(), Some(at(38, 48)));
+    place(&second, Some(at(38, 48)));
+    assert_eq!(beside(), Some(at(66, 76)));
+    place("main-1", None);
+    assert_eq!(beside(), None);
+}
+
 /// 메뉴로 옮긴다: 보이는 탭이 새 창으로, 하위 메뉴에서 고른 창으로.
 #[test]
 fn the_menu_moves_the_shown_tab() {

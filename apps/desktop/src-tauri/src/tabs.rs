@@ -1011,7 +1011,13 @@ pub fn open_new_tab<R: Runtime>(app: &AppHandle<R>, place: &NewTabIn) -> tauri::
             match window {
                 Some(window) => insert(app, &window, entry)?,
                 None => {
-                    open_window(app, vec![entry], &id, None, true)?;
+                    let focused = focused_window(app);
+                    let bounds = {
+                        let model = tabs.model();
+                        let host = model.host_window(focused.as_deref());
+                        host.and_then(|host| model.beside(&host))
+                    };
+                    open_window(app, vec![entry], &id, bounds, true)?;
                     return Ok(id);
                 }
             }
@@ -1061,7 +1067,8 @@ pub fn move_tab<R: Runtime>(app: &AppHandle<R>, id: &str, to: Option<&str>) -> R
         Some(to) => (to.to_owned(), false),
         None => {
             let label = tabs.model().next_window_label();
-            build_window(app, &label, windows::APP_TITLE, None, true, None)
+            let bounds = tabs.model().beside(&from);
+            build_window(app, &label, windows::APP_TITLE, bounds, true, None)
                 .map_err(|e| e.to_string())?;
             (label, true)
         }
