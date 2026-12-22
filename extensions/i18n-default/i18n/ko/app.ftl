@@ -619,6 +619,15 @@ tabs-unsaved = 저장하지 않은 편집
 tabs-approvals = MCP 승인 대기 { $count }건
 tabs-machine = { $name } 에서 작업 중
 tabs-dead = 예기치 않게 멈춤
+# 웹뷰의 프로세스가 죽은 탭의 페이지(src/tabs/crashed-tab.tsx). $name: 프로젝트 이름
+tabs-crashed-title = 「{ $name }」 탭이 예기치 않게 멈췄다
+tabs-crashed-title-unnamed = 탭이 예기치 않게 멈췄다
+tabs-crashed-lost = 이 탭에 있던 다음을 잃었다:
+tabs-crashed-lost-edits = 저장하지 않은 편집
+tabs-crashed-lost-terminals = 이 컴퓨터에서 돌던 터미널
+tabs-crashed-kept = 저장한 파일과 실행 중이던 실행 구성은 그대로다. 다시 읽으면 프로젝트를 새로 연다.
+tabs-crashed-reload = 다시 읽기
+tabs-crashed-close = 탭 닫기
 # $command: show | newTab | close | closeOthers | move | reveal | reorder
 tabs-failed =
     { $command ->

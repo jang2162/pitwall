@@ -19,6 +19,16 @@ export function tabStrings(t: Translate) {
     dead: t("tabs-dead"),
     failed: (command: TabCommand, message: string) => t("tabs-failed", { command, message }),
     dismiss: t("tabs-dismiss"),
+    crashed: {
+      title: (name: string) => t("tabs-crashed-title", { name }),
+      titleUnnamed: t("tabs-crashed-title-unnamed"),
+      lost: t("tabs-crashed-lost"),
+      lostEdits: t("tabs-crashed-lost-edits"),
+      lostTerminals: t("tabs-crashed-lost-terminals"),
+      kept: t("tabs-crashed-kept"),
+      reload: t("tabs-crashed-reload"),
+      close: t("tabs-crashed-close"),
+    },
     menu: {
       close: t("tabs-menu-close"),
       closeOthers: t("tabs-menu-close-others"),

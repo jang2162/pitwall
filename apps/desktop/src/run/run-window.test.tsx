@@ -34,6 +34,7 @@ const host = vi.hoisted(() => ({
 
 const opened = vi.hoisted(() => [] as string[]);
 vi.mock("@tauri-apps/plugin-opener", () => ({
+  revealItemInDir: async () => {},
   openUrl: async (url: string) => {
     opened.push(url);
   },
@@ -115,7 +116,7 @@ vi.mock("../tauri-transport", async () => {
 });
 
 let menuAction: ((action: string) => void) | undefined;
-let guard: (() => Promise<boolean>) | undefined;
+let guard: ((beforeAsk?: () => Promise<void>) => Promise<boolean>) | undefined;
 const native: KeymapNative = {
   syncMenu: async () => {},
   onMenuAction: (handler) => {
@@ -325,6 +326,30 @@ it("asks before closing the window with runs left, Cancel focused first", async 
   )!;
   await act(async () => confirm.click());
   await expect(answer).resolves.toBe(true);
+});
+
+it("shows a hidden tab before it asks about the runs, only when there are some", async () => {
+  host.runs = [runInfo({ runId: "r1", name: "dev" })];
+  await mount();
+  const dialog = () => document.querySelector("[data-testid=run-close-dialog]");
+  // 숨은 탭이 보일 때까지 묻지 않는다.
+  let shown!: () => void;
+  const show = vi.fn(() => new Promise<void>((resolve) => (shown = resolve)));
+  let answer: Promise<boolean> | undefined;
+  await act(async () => void (answer = guard!(show)));
+  await settle();
+  expect(show).toHaveBeenCalledTimes(1);
+  expect(dialog()).toBeNull();
+  await act(async () => shown());
+  await settle();
+  expect(dialog()).not.toBeNull();
+  await act(async () => (document.activeElement as HTMLButtonElement).click());
+  await expect(answer).resolves.toBe(false);
+
+  host.runs = [];
+  await act(async () => void (answer = guard!(show)));
+  await expect(answer).resolves.toBe(true);
+  expect(show).toHaveBeenCalledTimes(1);
 });
 
 it("closes without asking when nothing is running", async () => {

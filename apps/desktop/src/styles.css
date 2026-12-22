@@ -110,9 +110,10 @@ body {
   font-weight: 600;
 }
 
-/* 프로젝트 창의 툴바(App.tsx `data-toolbar` — layout/project-toolbar.tsx, 10-ui 「S4. 프로젝트 창 (메인)」 의 「타이틀바/툴바」). macOS 는 신호등 오른쪽부터
-   채우고, Win/Linux(네이티브 타이틀바)도 같은 줄을 타이틀바 아래 툴바로 보인다. 높이는 macOS 의 신호등 가운데와 맞는 28px 그대로다. */
-.titlebar[data-toolbar] {
+/* 프로젝트 탭의 툴바(App.tsx `data-toolbar` — layout/project-toolbar.tsx, 10-ui 「S4. 프로젝트 창 (메인)」 의 「타이틀바/툴바」). 신호등은 그 위의 탭
+   줄에 있어 자리를 비우지 않는다. 뒤의 선택자는 위 macOS 타이틀바의 여백을 덮는다. */
+.titlebar[data-toolbar],
+:root[data-platform="mac"] .titlebar[data-toolbar] {
   display: flex;
   align-items: center;
   flex: none;
@@ -120,10 +121,6 @@ body {
   padding-left: 6px;
   padding-right: 6px;
   font-weight: 400;
-}
-:root[data-platform="mac"] .titlebar[data-toolbar] {
-  padding-left: 78px;
-  padding-right: 8px;
 }
 
 /* 프로젝트 탭 줄(tabs/tab-strip.tsx, 20-project-tabs.md 「탭 줄」). macOS 는 이 줄이 overlay 타이틀바 자리라 높이 · 신호등 자리가 `.titlebar` 와

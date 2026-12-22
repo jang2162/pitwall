@@ -97,3 +97,15 @@ tab-hung = “{ $name }” is not responding, so it cannot be asked about unsave
     If you close it, its unsaved edits are lost. If you wait, nothing is closed.
 tab-hung-close = Close and Lose Edits
 tab-hung-wait = Wait
+
+# Runs that end when a tab whose page crashed or hung is closed; it cannot ask by itself. $name: project name, $count: number of runs, $runs: run names
+tab-runs-title =
+    { $count ->
+        [one] 1 run is still running
+       *[other] { $count } runs are still running
+    }
+tab-runs = Closing “{ $name }” ends these runs and their child processes: { $runs }
+
+    If you cancel, nothing is closed.
+tab-runs-close = End and Close
+tab-runs-wait = Cancel

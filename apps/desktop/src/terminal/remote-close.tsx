@@ -13,6 +13,7 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { TargetMachineLine, TargetMachineProvider } from "../checkout/machine-mark";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import type { BeforeAsk } from "../tabs/native";
 import type { LeftOn } from "../layout/project-state";
 import { useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
@@ -229,51 +230,55 @@ export function useRemoteWindowClose(
   terminals: TerminalTabs,
   runs: RunTabs,
   onLeft?: (left: LeftOn[]) => void,
-): { confirm(): Promise<boolean>; element: ReactNode } {
+): { confirm(beforeAsk?: BeforeAsk): Promise<boolean>; element: ReactNode } {
   const T = useProjectStrings().terminal.remoteClose;
   const notify = useNotify();
   const { ask, askLimit, element } = useRemoteCloseAsk();
-  const confirm = useCallback(async () => {
-    const shells = terminals.remoteAlive();
-    const remoteRuns = runs.liveTabs().filter((t) => t.machine !== LOCAL_MACHINE);
-    if (shells.length === 0 && remoteRuns.length === 0) {
-      onLeft?.([]);
-      return true;
-    }
-    const machines = new Set([
-      ...shells.map((id) => terminals.instance(id)?.machine ?? LOCAL_MACHINE),
-      ...remoteRuns.map((t) => t.machine),
-    ]);
-    const answer = await ask({
-      title: T.titleWindow(shells.length, remoteRuns.length),
-      ...(machines.size === 1 && { machine: [...machines][0]! }),
-      // 실행만 돌아도 [두고 닫기] 가 있다 — 실행은 그 머신 Host 에서 그대로 돈다(리뷰 F4).
-    });
-    if (answer === "cancel") return false;
-    if (answer === "end") {
-      await Promise.all([
-        ...shells.map((id) => terminals.end(id)),
-        ...remoteRuns.map((t) =>
-          runs.stop(t.key).catch((e: unknown) => console.warn("[run] not stopped", e)),
-        ),
-      ]);
-      onLeft?.([]);
-      return true;
-    }
-    const left: LeftOn[] = remoteRuns.map((t) => ({ machine: t.machine, kinds: ["runs"] }));
-    for (const id of shells) {
-      const machine = terminals.instance(id)?.machine;
-      try {
-        if (!(await keepWithLimit((endOldest) => terminals.keep(id, endOldest), askLimit)))
-          return false;
-      } catch (e) {
-        notify({ level: "error", title: T.keepFailed(errorText(e)) });
-        return false;
+  const confirm = useCallback(
+    async (beforeAsk?: BeforeAsk) => {
+      const shells = terminals.remoteAlive();
+      const remoteRuns = runs.liveTabs().filter((t) => t.machine !== LOCAL_MACHINE);
+      if (shells.length === 0 && remoteRuns.length === 0) {
+        onLeft?.([]);
+        return true;
       }
-      if (machine !== undefined) left.push({ machine, kinds: ["terminals"] });
-    }
-    onLeft?.(left);
-    return true;
-  }, [terminals, runs, ask, askLimit, notify, T, onLeft]);
+      const machines = new Set([
+        ...shells.map((id) => terminals.instance(id)?.machine ?? LOCAL_MACHINE),
+        ...remoteRuns.map((t) => t.machine),
+      ]);
+      await beforeAsk?.();
+      const answer = await ask({
+        title: T.titleWindow(shells.length, remoteRuns.length),
+        ...(machines.size === 1 && { machine: [...machines][0]! }),
+        // 실행만 돌아도 [두고 닫기] 가 있다 — 실행은 그 머신 Host 에서 그대로 돈다(리뷰 F4).
+      });
+      if (answer === "cancel") return false;
+      if (answer === "end") {
+        await Promise.all([
+          ...shells.map((id) => terminals.end(id)),
+          ...remoteRuns.map((t) =>
+            runs.stop(t.key).catch((e: unknown) => console.warn("[run] not stopped", e)),
+          ),
+        ]);
+        onLeft?.([]);
+        return true;
+      }
+      const left: LeftOn[] = remoteRuns.map((t) => ({ machine: t.machine, kinds: ["runs"] }));
+      for (const id of shells) {
+        const machine = terminals.instance(id)?.machine;
+        try {
+          if (!(await keepWithLimit((endOldest) => terminals.keep(id, endOldest), askLimit)))
+            return false;
+        } catch (e) {
+          notify({ level: "error", title: T.keepFailed(errorText(e)) });
+          return false;
+        }
+        if (machine !== undefined) left.push({ machine, kinds: ["terminals"] });
+      }
+      onLeft?.(left);
+      return true;
+    },
+    [terminals, runs, ask, askLimit, notify, T, onLeft],
+  );
   return { confirm, element };
 }

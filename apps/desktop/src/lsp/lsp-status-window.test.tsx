@@ -92,6 +92,7 @@ const host = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
+  revealItemInDir: async () => {},
   openUrl: async (url: string) => void host.opened.push(url),
 }));
 

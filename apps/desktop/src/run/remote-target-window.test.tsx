@@ -634,13 +634,13 @@ const CONFIRM: RunConfirmRequired = {
   },
 };
 
-let closeGuard: (() => Promise<boolean>) | undefined;
+let closeGuard: ((beforeAsk?: () => Promise<void>) => Promise<boolean>) | undefined;
 const native = {
   syncMenu: async () => {},
   onMenuAction: () => () => {},
   openSettings: async () => {},
   closeWindow: async () => {},
-  guardClose: (guard: () => Promise<boolean>) => {
+  guardClose: (guard: NonNullable<typeof closeGuard>) => {
     closeGuard = guard;
     return () => {
       if (closeGuard === guard) closeGuard = undefined;
@@ -1061,8 +1061,10 @@ it("asks before closing the window while shells and runs are left on another mac
   await openMiniShell();
   expect(closeGuard).toBeDefined();
   let closing!: Promise<boolean>;
+  // 숨은 탭이면 묻기 앞에 자기를 보인다.
+  const show = vi.fn(async () => expect(byTestId("remote-close-dialog")).toBeNull());
   await act(async () => {
-    closing = closeGuard!();
+    closing = closeGuard!(show);
   });
   await settle();
   const dialog = await vi.waitFor(() => {
@@ -1070,6 +1072,7 @@ it("asks before closing the window while shells and runs are left on another mac
     expect(d).not.toBeNull();
     return d!;
   });
+  expect(show).toHaveBeenCalledTimes(1);
   expect(dialog.textContent).toContain("터미널 1개");
   expect(document.activeElement?.textContent).toBe("취소");
   await click(document.activeElement);

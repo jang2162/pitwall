@@ -29,6 +29,8 @@ import { HostProvider } from "./rpc/host";
 import { type SettingsNative, tauriSettingsNative } from "./settings/native";
 import { SettingsWindow } from "./settings/settings-window";
 import type { HostTarget } from "./tauri-transport";
+import { type TabsNative, tauriTabsNative } from "./tabs/native";
+import { TabStrip } from "./tabs/tab-strip";
 import { ThemeSwitcher, useTheme } from "./theme/theme-switcher";
 import { tauriWelcomeNative, type WelcomeNative } from "./welcome/native";
 import { type WelcomeLog, WelcomeWindow } from "./welcome/welcome-window";
@@ -86,7 +88,7 @@ function AppActions({ native, kind }: { native: KeymapNative; kind: WindowKind }
   return null;
 }
 
-/** 프로젝트 창이 아닌 창(웰컴 · 설정 · 단일 파일)의 제목 줄. 프로젝트 창은 툴바(layout/project-toolbar.tsx)가 이름을 단다. */
+/** 프로젝트 탭이 아닌 화면(웰컴 · 설정 · 단일 파일)의 제목 줄. 프로젝트 창은 툴바(layout/project-toolbar.tsx)가 이름을 단다. */
 function WindowTitle({ kind }: { kind: Exclude<WindowKind, "project"> }) {
   const titles = useAppStrings().windowTitles;
   const title =
@@ -111,6 +113,7 @@ function WindowCheckouts({ kind, children }: { kind: WindowKind; children: React
 export function App({
   kind,
   native = keymapNativeFor(kind),
+  tabsNative = tauriTabsNative,
   welcomeNative = tauriWelcomeNative,
   settingsNative = tauriSettingsNative,
   fileNative,
@@ -119,6 +122,7 @@ export function App({
 }: {
   kind: WindowKind;
   native?: KeymapNative;
+  tabsNative?: TabsNative;
   welcomeNative?: WelcomeNative;
   settingsNative?: SettingsNative;
   /** 단일 파일 창의 「프로젝트로 열기」(시험은 가짜를 넘긴다). */
@@ -138,8 +142,9 @@ export function App({
             <KeymapProvider native={native} log={log}>
               <AppActions native={native} kind={kind} />
               <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
-                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 이 줄이 창을 옮기는 손잡이가 된다. 프로젝트 창은 이 줄이 툴바다
-                    (10-ui 「S4. 프로젝트 창 (메인)」 의 「타이틀바/툴바」, 19-v1-plan V1-39) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
+                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 맨 윗줄이 창을 옮기는 손잡이가 된다. 프로젝트 탭은 탭 줄이 맨 위이고 그 아래
+                    둘째 줄이 툴바다(20-project-tabs.md 결정 PT-D4) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
+                {kind === "project" && <TabStrip native={tabsNative} />}
                 <header
                   className="titlebar bg-ui-toolbar"
                   data-tauri-drag-region
@@ -159,6 +164,7 @@ export function App({
                     guardClose={native.guardClose}
                     openProjectWindow={native.openProjectWindow}
                     reopenProjectWindow={native.reopenProjectWindow}
+                    setTabMarks={tabsNative.setMarks}
                     onDockApi={onDockApi}
                   />
                 )}

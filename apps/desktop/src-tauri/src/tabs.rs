@@ -59,16 +59,26 @@ pub struct Tabs {
     saving: Mutex<()>,
     /// 앱 페이지의 주소(쿼리 없이). 첫 페이지가 뜰 때 적는다 — 개발 서버와 번들이 다르고, 프로세스가 죽은 웹뷰에는 물을 수 없다.
     page: OnceLock<Url>,
-    /// 시험: 멈춘 탭을 두고 물은 것(탭, 답을 넘길 함수).
+    /// 시험: 네이티브로 물은 것.
     #[cfg(test)]
-    hung: Mutex<Vec<(String, HungAnswer)>>,
+    questions: Mutex<Vec<(NativeQuestion, NativeAnswer)>>,
     /// 시험: [`ACK_WITHIN`] 대신 쓸 값.
     #[cfg(test)]
     ack_soon: Mutex<Option<Duration>>,
 }
 
-/// 멈춘 탭의 대화상자의 답. 참이면 닫는다.
-type HungAnswer = Box<dyn FnOnce(bool) + Send>;
+/// 웹뷰 대신 네이티브 대화상자로 묻는 것.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NativeQuestion {
+    tab: String,
+    /// 글의 메시지 id. 제목 · 닫기 · 그만두기 단추는 `<id>-title` · `<id>-close` · `<id>-wait`.
+    text: &'static str,
+    /// 닫으면 끝나는 실행의 이름.
+    runs: Vec<String>,
+}
+
+/// 네이티브 대화상자의 답. 참이면 닫는다.
+type NativeAnswer = Box<dyn FnOnce(bool) + Send>;
 
 impl Tabs {
     #[cfg(test)]
@@ -699,8 +709,9 @@ fn swap_shown<R: Runtime>(
         if let Some(old) = hide.and_then(|label| app.get_webview(&label)) {
             old.hide()?;
         }
-        // macOS 는 창 안의 첫 응답자만 바꾼다 — 창 · 앱을 앞으로 가져오지 않는다. 다른 OS 는 앞에 있는 창에서만 부른다.
-        if cfg!(target_os = "macos") || webview.window().is_focused()? {
+        // 앞에 있지 않은 창이면 창이 앞에 올 때 옮긴다([`on_window_event`]). macOS 에서 뒤에 있는 창의 첫 응답자를 바꿔 두면 창이 앞에
+        // 온 뒤 친 글이 사라진다 — keydown 은 오는데 입력기가 붙지 않아 `beforeinput` 이 없다(실기).
+        if webview.window().is_focused()? {
             webview.set_focus()?;
         }
         Ok(())
@@ -1134,7 +1145,7 @@ fn advance<R: Runtime>(app: &AppHandle<R>, window: &str) {
         let step = tabs.model().next_step(window);
         match step {
             Step::Idle => return,
-            Step::Drop { tab, reason } => remove(app, &tab, reason),
+            Step::Unasked { tab, request } => close_unless_running(app, &tab, request),
             Step::Ask {
                 tab,
                 request,
@@ -1172,16 +1183,64 @@ pub fn answer_close<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64, clo
         }
         return;
     }
-    let (reason, window) = {
-        let mut model = tabs.model();
-        let Some(reason) = model.answered(tab, request) else {
+    let window = tabs.model().window_of(tab).map(|w| w.label.clone());
+    if let Some(window) = window
+        && close_asked(app, tab, request)
+    {
+        advance(app, &window);
+    }
+}
+
+/// 그 요청의 탭을 닫는다. 이미 거둔 요청이면 거짓. [`Tabs::ops`] 를 쥔 채 부른다.
+fn close_asked<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64) -> bool {
+    let reason = app.state::<Tabs>().model().answered(tab, request);
+    if let Some(reason) = reason {
+        remove(app, tab, reason);
+    }
+    reason.is_some()
+}
+
+/// 탭 `tab` 을 닫으면 끝나는 실행의 이름. 닫을 때의 정리(`ipc::webview_gone`)와 같은 프로젝트를 본다 — 다르면 묻지 않은 실행이 끝난다.
+/// 다른 머신의 실행은 그 머신의 Host 에서 그대로 돌아 여기 없다.
+fn runs_ending_with<R: Runtime>(app: &AppHandle<R>, tab: &str) -> Vec<String> {
+    launch::projects_of_tab(app, tab)
+        .iter()
+        .flat_map(|project| pw_run::runs::live_in_project(project))
+        .map(|run| run.name)
+        .collect()
+}
+
+/// 스스로 묻지 못하는 탭(죽음 · 멈춤 · 띄우지 않음)의 요청 `request` 를 닫는 것으로 끝낸다. 함께 끝날 실행이 있으면 네이티브로 먼저
+/// 묻는다 — 묻지 않으면 실행이 조용히 끝난다. [`Tabs::ops`] 를 쥔 채 부른다.
+fn close_unless_running<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64) {
+    let runs = runs_ending_with(app, tab);
+    if runs.is_empty() {
+        close_asked(app, tab, request);
+        return;
+    }
+    let loaded = {
+        let tabs = app.state::<Tabs>();
+        let model = tabs.model();
+        if model.asked(tab) != Some(request) {
             return;
-        };
-        let window = model.window_of(tab).expect("it was asked").label.clone();
-        (reason, window)
+        }
+        model.entry(tab).is_some_and(|e| e.loaded)
     };
-    remove(app, tab, reason);
-    advance(app, &window);
+    // 띄우지 않은 탭은 물으려고 띄우지 않는다.
+    if loaded {
+        warn_err("showing the tab that asks", activate(app, tab, false));
+    }
+    let (handle, id) = (app.clone(), tab.to_owned());
+    let question = NativeQuestion {
+        tab: tab.to_owned(),
+        text: "tab-runs",
+        runs,
+    };
+    ask_natively(
+        app,
+        question,
+        Box::new(move |close| later(&handle, move |app| answer_close(app, &id, request, close))),
+    );
 }
 
 /// 그 탭에 묻던 닫기를 거둔다(묻고 있지 않으면 아무것도 하지 않는다). 창 · 앱을 닫던 중이면 그것도 그만두고 끝내기 · 다시 시작을 거둔다.
@@ -1212,69 +1271,82 @@ fn withdraw<R: Runtime>(app: &AppHandle<R>, tab: &str, show: bool) {
 /// 물은 지 [`ACK_WITHIN`] 이 지났다. 웹뷰가 받았다고 알렸으면 답은 사람에게 달렸으니 기다린다. 알리지 않았으면 그 페이지는 멈춘 것이라
 /// 스스로 묻지 못한다 — 네이티브 대화상자로 대신 묻는다.
 fn ack_due<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64) {
-    let (window, title) = {
-        let tabs = app.state::<Tabs>();
-        let mut model = tabs.model();
-        if !model.mark_hung(tab, request) {
-            return;
-        }
-        let window = model.window_of(tab).expect("it was asked");
-        let title = window.entry(tab).and_then(|e| e.title.clone());
-        (window.label.clone(), title)
-    };
+    if !app.state::<Tabs>().model().mark_hung(tab, request) {
+        return;
+    }
     tracing::warn!(
         tab,
         "a tab did not hear that it is being closed; asking natively"
     );
     let (handle, id) = (app.clone(), tab.to_owned());
-    let answer = Box::new(move |close| {
+    let answer = Box::new(move |close: bool| {
         later(&handle, move |app| {
-            if close {
-                return answer_close(app, &id, request, true);
-            }
             let tabs = app.state::<Tabs>();
             let _ops = tabs.ops();
-            if tabs.model().asked(&id) == Some(request) {
-                withdraw(app, &id, false);
+            if tabs.model().asked(&id) != Some(request) {
+                return;
             }
+            if !close {
+                return withdraw(app, &id, false);
+            }
+            let window = tabs.model().window_of(&id).map(|w| w.label.clone());
+            // 이 대화상자는 편집만 물었다.
+            close_unless_running(app, &id, request);
+            advance(app, &window.unwrap_or_default());
         });
     });
-    #[cfg(test)]
-    {
-        let _ = (window, title);
-        let tabs = app.state::<Tabs>();
-        tabs.hung.lock().unwrap().push((tab.to_owned(), answer));
-    }
-    #[cfg(not(test))]
-    ask_about_hung_tab(app, &window, title, answer);
+    let question = NativeQuestion {
+        tab: tab.to_owned(),
+        text: "tab-hung",
+        runs: Vec::new(),
+    };
+    ask_natively(app, question, answer);
 }
 
-/// 「기다리기 / 닫기」. 글은 네이티브 메뉴와 같은 카탈로그(`extensions/i18n-default/i18n/*/menu.ftl`)에 있다.
+fn ask_natively<R: Runtime>(app: &AppHandle<R>, question: NativeQuestion, answer: NativeAnswer) {
+    #[cfg(test)]
+    app.state::<Tabs>()
+        .questions
+        .lock()
+        .unwrap()
+        .push((question, answer));
+    #[cfg(not(test))]
+    show_question(app, &question, answer);
+}
+
+/// 「닫기 / 그만두기」 대화상자. 글은 네이티브 메뉴와 같은 카탈로그(`extensions/i18n-default/i18n/*/menu.ftl`)에 있다.
 #[cfg_attr(test, allow(dead_code))]
-fn ask_about_hung_tab<R: Runtime>(
-    app: &AppHandle<R>,
-    window: &str,
-    title: Option<String>,
-    answer: HungAnswer,
-) {
+fn show_question<R: Runtime>(app: &AppHandle<R>, question: &NativeQuestion, answer: NativeAnswer) {
+    let (window, title) = {
+        let tabs = app.state::<Tabs>();
+        let model = tabs.model();
+        let window = model.window_of(&question.tab);
+        let entry = window.and_then(|w| w.entry(&question.tab));
+        (
+            window.map(|w| w.label.clone()),
+            entry.and_then(|e| e.title.clone()),
+        )
+    };
     let mut args = FluentArgs::new();
+    args.set("count", question.runs.len());
+    args.set("runs", question.runs.join(", "));
     args.set(
         "name",
         title.unwrap_or_else(|| windows::APP_TITLE.to_owned()),
     );
     let l = app.state::<std::sync::Arc<I18n>>().localizer();
-    let say = |id: &str| l.format(id, Some(&args));
+    let say = |part: &str| l.format(&format!("{}{part}", question.text), Some(&args));
     let dialog = app
         .dialog()
-        .message(say("tab-hung"))
-        .title(say("tab-hung-title"))
+        .message(say(""))
+        .title(say("-title"))
         .kind(MessageDialogKind::Warning)
-        // 대화상자를 그냥 닫으면 거짓이 온다 — 편집을 잃는 쪽을 「확인」 자리에 두고 나머지를 모두 「기다리기」 로 읽는다.
+        // 대화상자를 그냥 닫으면 거짓이 온다 — 잃는 것이 있는 쪽을 「확인」 자리에 두고 나머지를 모두 그만두기로 읽는다.
         .buttons(MessageDialogButtons::OkCancelCustom(
-            say("tab-hung-close"),
-            say("tab-hung-wait"),
+            say("-close"),
+            say("-wait"),
         ));
-    let dialog = match app.get_window(window) {
+    let dialog = match window.and_then(|label| app.get_window(&label)) {
         Some(window) => dialog.parent(&window),
         None => dialog,
     };
@@ -1356,9 +1428,16 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     let label = window.label();
     match event {
         WindowEvent::Focused(true) => {
-            let mut model = tabs.model();
-            if model.window(label).is_some() {
-                model.came_forward(label);
+            let shown = {
+                let mut model = tabs.model();
+                let shown = model.window(label).map(|w| w.active.clone());
+                if shown.is_some() {
+                    model.came_forward(label);
+                }
+                shown
+            };
+            if let Some(webview) = shown.and_then(|id| app.get_webview(&id)) {
+                warn_err("focusing the shown tab", webview.set_focus());
             }
         }
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
@@ -1390,17 +1469,8 @@ pub fn on_page_started<R: Runtime>(webview: &Webview<R>, url: &Url) {
     page.set_query(None);
     let _ = tabs.page.set(page);
     let id = webview.label();
-    let asked = {
-        let mut model = tabs.model();
-        let Some(entry) = model.entry_mut(id) else {
-            return;
-        };
-        entry.guarded = false;
-        entry.hung = false;
-        entry.marks = TabMarks::default();
-        model.asked(id)
-    };
-    if let Some(request) = asked {
+    let unanswerable = tabs.model().page_started(id);
+    if let Some(request) = unanswerable {
         let id = id.to_owned();
         later(webview.app_handle(), move |app| {
             let tabs = app.state::<Tabs>();
@@ -1424,24 +1494,35 @@ pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
     let Some(tabs) = app.try_state::<Tabs>() else {
         return;
     };
-    let (asked, again) = {
+    let (asked, again, in_dialog) = {
         let mut model = tabs.model();
         let Some(entry) = model.entry_mut(id) else {
             return;
         };
+        // 이미 죽었거나 멈춘 탭을 닫던 중이면 네이티브 대화상자가 떠 있다.
+        let in_dialog = entry.dead || entry.hung;
         // 오류 페이지마저 죽었으면 곧바로 다시 옮기지 않는다 — 되풀이해 죽지 않게. 탭을 다시 고르면 옮긴다.
         let again = entry.dead && entry.error_page;
         entry.dead = true;
         entry.error_page = false;
         entry.guarded = false;
         entry.marks = TabMarks::default();
-        (model.asked(id), again)
+        (model.asked(id), again, in_dialog)
     };
     let id = id.to_owned();
-    later(app, move |app| match asked {
-        // 닫으려던 탭이다. 물을 것(미저장 편집)이 이미 사라졌다.
-        Some(request) => answer_close(app, &id, request, true),
-        None => mark_dead(app, &id, again),
+    later(app, move |app| {
+        // 닫으려던 탭이면 미저장 편집은 이미 사라졌다. 남은 물을 것은 실행뿐이다.
+        if let Some(request) = asked
+            && runs_ending_with(app, &id).is_empty()
+        {
+            return answer_close(app, &id, request, true);
+        }
+        mark_dead(app, &id, again);
+        if let Some(request) = asked.filter(|_| !in_dialog) {
+            let tabs = app.state::<Tabs>();
+            let _ops = tabs.ops();
+            close_unless_running(app, &id, request);
+        }
     });
 }
 

@@ -5,7 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
-import { tauriTabsNative } from "../tabs/native";
+import { type BeforeAsk, tauriTabsNative } from "../tabs/native";
 import type { WindowKind } from "../window-kind";
 
 /** src-tauri/src/menu.rs 의 `MENU_ACTION_EVENT`. 메뉴 항목을 고르면 포커스된 창에 액션 id 를 보낸다. */
@@ -21,10 +21,11 @@ export interface KeymapNative {
   closeWindow(): Promise<void>;
   /**
    * 이 탭 · 창이 닫히려 할 때(닫기 버튼 · `closeWindow` · 앱 종료 · 업데이트 뒤 다시 시작) `shouldClose` 를 묻고 `false` 면 닫지 않는다
-   * (미저장 확인, M1-13). 닫지 않으면 네이티브에 알린다 — 업데이트 뒤 다시 시작하던 중이면 거둔다(src-tauri/src/update.rs).
+   * (미저장 확인, M1-13). 받은 `beforeAsk` 는 사람에게 묻기 바로 앞에 부른다 — 물을 것이 없으면 부르지 않는다. 닫지 않으면 네이티브에
+   * 알린다 — 업데이트 뒤 다시 시작하던 중이면 거둔다(src-tauri/src/update.rs).
    * 해제 함수를 돌려준다. 없으면(시험) 묻지 않는다.
    */
-  guardClose?(shouldClose: () => Promise<boolean>): () => void;
+  guardClose?(shouldClose: (beforeAsk?: BeforeAsk) => Promise<boolean>): () => void;
   /**
    * 그 프로젝트의 탭을 열거나, 이미 열려 있으면 그 탭을 보인다(프로젝트 스위처 ⌘⇧P). 새 탭 화면과 같은 명령
    * `open_project_window`(src/welcome/native.ts 머리 주석)다. 없으면(시험) 프로젝트 탭이 없다.
@@ -94,12 +95,10 @@ export const tabKeymapNative: KeymapNative = {
   setWindowTitle: (title) => tauriTabsNative.setTitle(title),
   closeWindow: () => tauriTabsNative.close([tauriTabsNative.self()]),
   guardClose: (shouldClose) =>
-    tauriTabsNative.guardClose(async () => {
-      // 확인은 다이얼로그를 띄울 수 있다 — 숨은 탭의 다이얼로그는 아무도 보지 못하므로 먼저 이 탭을 보인다. 물을 것이 있는 탭만 보이는 것은
-      // PT-05 가 한다.
-      await tauriTabsNative.show(tauriTabsNative.self());
-      return shouldClose();
-    }),
+    // 숨은 탭의 다이얼로그는 아무도 보지 못한다 — 묻기 앞에 이 탭을 보인다.
+    tauriTabsNative.guardClose(() =>
+      shouldClose(() => tauriTabsNative.show(tauriTabsNative.self())),
+    ),
 };
 
 export function keymapNativeFor(kind: WindowKind): KeymapNative {

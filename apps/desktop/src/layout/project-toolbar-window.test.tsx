@@ -326,6 +326,16 @@ it("enters the toolbar with one Tab and moves between its buttons, the run butto
     expect(b.tabIndex, b.outerHTML).toBe(b === document.activeElement ? 0 : -1);
 });
 
+it("puts the project tab strip on the first row and the toolbar below it", async () => {
+  await mount();
+  const rows = [...document.querySelectorAll("header")];
+  expect(rows).toHaveLength(2);
+  expect(rows[0]!.hasAttribute("data-tab-strip")).toBe(true);
+  expect(rows[0]!.previousElementSibling).toBeNull();
+  expect(rows[1]!.contains(toolbar())).toBe(true);
+  expect(rows[1]!.parentElement).toBe(rows[0]!.parentElement);
+});
+
 it("drags the window from the toolbar's empty space but not from its buttons", async () => {
   await mount();
   const header = document.querySelector<HTMLElement>("header.titlebar")!;
