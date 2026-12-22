@@ -132,6 +132,12 @@ it("draws only the rows near the view, even with 50 000 expanded rows", async ()
   expect(tree().firstElementChild!.getAttribute("style")).toContain(`height: ${50_001 * 22}px`);
 });
 
+it("says there is no root outside the tree", async () => {
+  await render(modelOf({}));
+  expect(document.body.textContent).not.toBe("");
+  expect(ariaTreeProblems(tree())).toEqual([]);
+});
+
 it("opens a preview tab on click and a pinned tab on double click or Enter", async () => {
   const model = modelOf({ "/r": [dir("src"), file("a.rs")], "/r/src": [file("lib.rs")] });
   await model.setRoot("/r");

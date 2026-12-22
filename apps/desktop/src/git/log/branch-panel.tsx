@@ -101,7 +101,10 @@ export function BranchPanel({ refs, chosen, onChoose, onCheckout, strings }: Bra
         aria-multiselectable
         className="min-h-0 flex-1 overflow-auto"
       >
-        <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+        <div
+          role="presentation"
+          style={{ height: virtualizer.getTotalSize(), position: "relative" }}
+        >
           {virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index]!;
             const selected =

@@ -27,6 +27,7 @@ import { act as reactAct } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
+import { ariaTreeProblems } from "../../test-support/aria-tree";
 import defaultTheme from "../../../../../extensions/theme-default/themes/default.json";
 import { App } from "../../App";
 import { resetWindowFileTree } from "../../file-tree/project-view";
@@ -640,6 +641,25 @@ it("rolls back the selected file with ⌘⌥Z only after the confirmation", asyn
   await click(confirm);
   await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
   expect(calls("git.discard")[0]!.params).toMatchObject({ paths: ["src/app.rs"], confirmed: true });
+});
+
+it("keeps the file list a tree for assistive technology", async () => {
+  // WebKit 이 트리로 내보이는 꼴이다(src/test-support/aria-tree.ts).
+  const list = () => document.querySelector<HTMLElement>("[data-commit-list]")!;
+  host.entries = [MODIFIED];
+  await openCommitWindow();
+  expect(ariaTreeProblems(list())).toEqual([]);
+  expect(document.querySelector("[data-commit-empty]")).toBeNull();
+});
+
+it("shows that there are no changes outside the tree", async () => {
+  host.entries = [];
+  await mount();
+  await act(async () => {
+    windowRegistry().run("git.commit");
+  });
+  await vi.waitFor(() => expect(document.querySelector("[data-commit-empty]")).not.toBeNull());
+  expect(ariaTreeProblems(document.querySelector("[data-commit-list]")!)).toEqual([]);
 });
 
 it("stages a file with its checkbox and unstages it from the staged group", async () => {

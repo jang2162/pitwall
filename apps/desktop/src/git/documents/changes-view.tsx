@@ -142,7 +142,7 @@ function FileTree({
         }}
         className={`h-full overflow-auto ${FOCUS_FRAME_CHILD}`}
       >
-        <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
+        <div role="presentation" style={{ height: virtual.getTotalSize(), position: "relative" }}>
           {virtual.getVirtualItems().map((item) => {
             const row = rows[item.index]!;
             const style = {
