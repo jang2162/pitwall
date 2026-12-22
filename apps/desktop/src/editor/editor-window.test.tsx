@@ -41,6 +41,7 @@ import { EDITOR_PANEL, openTab, tabParams } from "./editor-tabs";
 import { cursorOf } from "./editor-workspace";
 import { tooltipHostOf } from "./tooltip-layer";
 import { editorContext } from "./extensions";
+import { tooltipOf } from "../test-support/tooltip";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -1374,6 +1375,23 @@ it("saves and then closes when Save is chosen, and asks also for the tab's close
   await clickButton(dialog()!, "저장");
   expect(host.files.get(README)).toBe("hello!");
   expect(editorTabs()).toEqual([]);
+});
+
+it("names the tab's close button with its shortcut, in the place of the tab's path", async () => {
+  await mount();
+  await openRequest(README);
+  const tab = document.querySelector<HTMLElement>("[data-editor-tab-header]")!;
+  const close = tab.querySelector<HTMLElement>(".dv-default-tab-action")!;
+  expect(tooltipOf(close)).toBe("탭 닫기 (⌘W)");
+  expect(close.getAttribute("aria-label")).toBe("탭 닫기");
+  // 네이티브 툴팁은 조상의 `title` 도 띄운다 — × 위에서는 탭의 경로를 걷는다.
+  expect(tab.title).toBe(README);
+  const over = (el: Element) =>
+    act(async () => void el.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
+  await over(close);
+  expect(tab.hasAttribute("title")).toBe(false);
+  await over(tab);
+  expect(tab.title).toBe(README);
 });
 
 it("does not ask when another tab still shows the unsaved file", async () => {

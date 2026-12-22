@@ -40,6 +40,7 @@ import fixture from "./fixtures/merge.json";
 import { mergeField } from "./merge-model";
 import { resetMergeSessions } from "./merge-sessions";
 import { act, endTest, it } from "../../test-support/ended-test";
+import { tooltipOf } from "../../test-support/tooltip";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -462,6 +463,16 @@ it("resolves the merge fixture in the window: pick a side, ≫ one conflict, typ
     FIXTURE.detail.ours!.content!.kind === "text" ? FIXTURE.detail.ours!.content!.text : "",
   );
   expect(unresolvedText()).toBe("남은 충돌 2개");
+
+  // 단추는 기호뿐이라 이름을 공용 툴팁으로 보인다. 네이티브 `title` 은 없다.
+  for (const [button, name] of [
+    [regionButton("ours", 0, "apply")!, "결과에 넣기(≫)"],
+    [regionButton("theirs", 0, "apply")!, "결과에 넣기(≪)"],
+    [regionButton("ours", 0, "ignore")!, "무시(✕)"],
+  ] as const) {
+    expect([tooltipOf(button), button.getAttribute("aria-label")]).toEqual([name, name]);
+    expect(button.hasAttribute("title")).toBe(false);
+  }
 
   // 첫 충돌은 ≫.
   await click(regionButton("ours", 0, "apply")!);

@@ -28,6 +28,7 @@ import { ariaTreeProblems } from "../../test-support/aria-tree";
 import { act, endTest, it } from "../../test-support/ended-test";
 import { tokenCssVar } from "../../theme/tokens";
 import { DbExplorerView, FILTER_DELAY_MS, type ExplorerOps } from "./db-explorer";
+import { tooltipOf } from "../../test-support/tooltip";
 import { DRAG_THRESHOLD } from "./explorer-drag";
 import { explorerActions, followExplorerEvents } from "./explorer-feature";
 import { type ExplorerCalls, ExplorerModel, shapeOf } from "./explorer-model";
@@ -1200,7 +1201,7 @@ it("tells why a server certificate was refused and offers to edit the connection
   expect(tlsHelp()!.textContent).toBe(
     "서버 인증서를 신뢰할 수 없다 — 발급한 CA 가 이 컴퓨터의 신뢰 목록에 없다연결 편집검증 없이 연결…",
   );
-  const title = tlsHelp()!.querySelector("[role=alert]")!.getAttribute("title");
+  const title = tooltipOf(tlsHelp()!.querySelector("[role=alert]")!);
   expect(title).toContain("CA 인증서");
   expect(title).toContain("driver text for unknownIssuer");
   expect(document.querySelector<HTMLElement>("[data-row=error]")!.style.height).toBe("44px");
@@ -1319,7 +1320,7 @@ it("offers no way around a revoked certificate", async () => {
   expect(tlsHelp()!.textContent).toContain("서버 인증서가 폐기됐다");
   expect(document.querySelector("[data-testid=db-tls-problem-edit]")).not.toBeNull();
   expect(requireButton()).toBeNull();
-  expect(tlsHelp()!.querySelector("[role=alert]")!.getAttribute("title")).not.toContain("require");
+  expect(tooltipOf(tlsHelp()!.querySelector("[role=alert]")!)).not.toContain("require");
 });
 
 it("shows the driver's own words when it cannot name the reason", async () => {

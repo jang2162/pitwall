@@ -19,7 +19,7 @@
 // (커밋 툴 윈도우 툴바)로 — 상자 크기를 `className` 으로 덧대지 않는다(`mini` 의 옆 여백이 상자 안쪽 폭을 줄인다, V1-44).
 // 글자 크기는 정하지 않는다 — 부르는 쪽의 글자를 따르고, 다르게 둘 때는 `className` 으로 토큰(`text-ui-*`)을 준다.
 //
-// 툴팁(ui/tooltip.tsx): 아이콘 크기(`icon-sm` · `icon` · `icon-lg`)의 단추는 `tooltip` 이 없으면 `title` · `aria-label` 을 툴팁으로 보인다 —
+// 툴팁(ui/tooltip-dom.ts): 아이콘 크기(`icon-sm` · `icon` · `icon-lg`)의 단추는 `tooltip` 이 없으면 `title` · `aria-label` 을 툴팁으로 보인다 —
 // 아이콘만 든 단추는 이름이 보이지 않아서다. 그 `title` 은 DOM 에 두지 않는다(네이티브 툴팁과 겹치지 않게). 다른 크기도 `tooltip` 을
 // 주면 툴팁을 단다. 단축키가 있는 액션 단추는 `shortcut` 에 첫 단축키 글을 준다.
 //
@@ -29,7 +29,7 @@
 
 import type { ButtonHTMLAttributes, Ref } from "react";
 
-import { Tooltip } from "./tooltip";
+import { tooltipAttributes } from "./tooltip-dom";
 
 export type ButtonVariant = "primary" | "neutral" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "md" | "sm" | "xs" | "mini" | "bar" | "icon-sm" | "icon" | "icon-lg";
@@ -93,14 +93,13 @@ export function Button({
 }: ButtonProps) {
   const tip = tooltip ?? (ICON_SIZES.has(size) ? (title ?? rest["aria-label"]) : undefined);
   return (
-    <Tooltip label={tip} shortcut={shortcut}>
-      <button
-        {...rest}
-        title={tip ? undefined : title}
-        type={type}
-        data-variant={variant}
-        className={buttonClass(variant, size, className)}
-      />
-    </Tooltip>
+    <button
+      {...tooltipAttributes(tip, { shortcut })}
+      {...rest}
+      title={tip ? undefined : title}
+      type={type}
+      data-variant={variant}
+      className={buttonClass(variant, size, className)}
+    />
   );
 }

@@ -43,6 +43,7 @@ import { resetWindowGitStatus } from "../git-status";
 import { commitPanel, resetCommitPanel } from "./commit-state";
 import discardFixture from "./fixtures/discard.json";
 import fixture from "./fixtures/stage-commit.json";
+import { tooltipOf } from "../../test-support/tooltip";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -966,6 +967,8 @@ it("shows the hunk's lines before reverting it and sends the request git ran", a
   await click(row("changes:src/app.rs")!);
   const revert = () => document.querySelector<HTMLElement>(".cm-merge-b [data-stage-revert]");
   await vi.waitFor(() => expect(revert()).toBeTruthy());
+  expect(tooltipOf(revert()!)).toBe("이 묶음 되돌리기");
+  expect(revert()!.hasAttribute("title")).toBe(false);
   await click(revert()!);
   let dialog = await confirmDialog();
   expectDanger(dialog);

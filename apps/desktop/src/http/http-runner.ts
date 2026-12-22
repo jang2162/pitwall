@@ -24,6 +24,7 @@ import {
 import type { HttpEnvironments, HttpResolved, HttpResponse } from "@pitwall/rpc-client";
 
 import { agentLine } from "../mcp/agent-text";
+import { setTooltip } from "../ui/tooltip-dom";
 import { requestLines } from "./http-blocks";
 
 /** 패널 · 거터의 문자열(run.ftl 의 `http-*`). */
@@ -91,6 +92,12 @@ export interface EditorHttp {
   readonly strings: HttpStrings;
 }
 
+/** ▶ 의 이름과 툴팁(같은 글). */
+function nameMarker(mark: HTMLElement, title: string) {
+  mark.setAttribute("aria-label", title);
+  setTooltip(mark, title);
+}
+
 /** ▶ 하나. 줄을 실어 둔다 — 누른 요소에서 줄을 읽는다(누른 높이로 줄을 찾지 않는다). */
 class RunMarker extends GutterMarker {
   constructor(
@@ -108,9 +115,8 @@ class RunMarker extends GutterMarker {
     const el = document.createElement("span");
     el.className = "pw-http-run";
     el.textContent = "▶";
-    el.title = this.title;
     el.setAttribute("role", "button");
-    el.setAttribute("aria-label", this.title);
+    nameMarker(el, this.title);
     el.dataset["httpRun"] = String(this.line);
     return el;
   }
@@ -345,14 +351,12 @@ class HttpPanel implements Panel {
       const r = await this.host.resolve(this.request(line));
       if (this.destroyed) return;
       const title = T.sendTo(`${r.method} ${shownUrl(r.url)}`, machine);
-      target.title = title;
-      target.setAttribute("aria-label", title);
+      nameMarker(target, title);
     } catch (e) {
       if (this.destroyed) return;
       // 옛 목적지를 남기지 않는다 — 글 · 환경이 바뀌어 풀지 못하면 앞서 풀린 URL 은 이제 틀린 것이다(델타 리뷰 R4).
       const title = T.resolveFailed(e instanceof Error ? e.message : String(e), machine);
-      target.title = title;
-      target.setAttribute("aria-label", title);
+      nameMarker(target, title);
     }
   }
 

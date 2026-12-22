@@ -29,6 +29,7 @@ import { MAX_DEPTH } from "./json-text";
 import { ResultView, type ResultViewProps } from "./result-view";
 import { dbGridStrings } from "./strings";
 import { formatSize } from "./values";
+import { tooltipOf } from "../../test-support/tooltip";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -542,6 +543,14 @@ describe("cell detail", () => {
     const tree = await openDetailAgain({ json: ok });
     expect(tree.textContent).not.toContain(T.detail.jsonInvalid);
     expect(tree.querySelector("[data-json-node]")).not.toBeNull();
+  });
+
+  it("names a json node's fold button in a tooltip", async () => {
+    const body = await openDetail({ json: '{"a":[1]}' });
+    const fold = () => body.querySelector<HTMLElement>("[data-json-node] > button")!;
+    expect(tooltipOf(fold())).toBe(T.detail.collapse);
+    await act(async () => fold().click());
+    expect(tooltipOf(fold())).toBe(T.detail.expand);
   });
 });
 

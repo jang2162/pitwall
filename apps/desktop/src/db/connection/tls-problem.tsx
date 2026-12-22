@@ -13,6 +13,7 @@
 import type { TlsProblem } from "@pitwall/rpc-client";
 
 import { Button } from "../../ui/button";
+import { Tooltip } from "../../ui/tooltip";
 import { dbErrorOf } from "../explorer/explorer-model";
 import type { DbConnectionStrings } from "./strings";
 
@@ -44,7 +45,7 @@ export function tlsReasonText(
 }
 
 /**
- * 까닭 · 할 일 · 두 단추. `compact` 는 탐색기의 행 하나(까닭 한 줄 + 단추 줄 — 할 일과 드라이버의 글은 툴팁, `other` 면 드라이버의
+ * 까닭 · 할 일 · 두 단추. `compact` 는 탐색기의 행 하나(까닭 한 줄 + 단추 줄 — 할 일과 드라이버의 글은 공용 툴팁, `other` 면 드라이버의
  * 글 세 줄까지), 아니면 다이얼로그. 단추가 받는 함수가 없으면 그 단추를 그리지 않는다.
  */
 export function TlsProblemHelp({
@@ -87,21 +88,25 @@ export function TlsProblemHelp({
   if (compact)
     return (
       <span className="flex min-w-0 flex-col" data-testid="db-tls-problem" data-problem={problem}>
-        <span
-          role="alert"
-          title={`${reason}\n${hint}\n${detail}`}
-          className="truncate text-ui-danger"
-        >
-          {reason}
-        </span>
-        {problem === "other" && (
+        {/* 옆으로 띄운다 — 아래로 띄우면 바로 밑 단추 줄을 덮는다. */}
+        <Tooltip label={`${reason}\n${hint}\n${detail}`} side="right">
           <span
-            data-testid="db-tls-problem-detail"
-            title={detail}
-            className="line-clamp-3 break-words whitespace-normal text-ui-muted-foreground"
+            role="alert"
+            aria-description={`${hint}\n${detail}`}
+            className="truncate text-ui-danger"
           >
-            {ownWords(detail)}
+            {reason}
           </span>
+        </Tooltip>
+        {problem === "other" && (
+          <Tooltip label={detail} side="right">
+            <span
+              data-testid="db-tls-problem-detail"
+              className="line-clamp-3 break-words whitespace-normal text-ui-muted-foreground"
+            >
+              {ownWords(detail)}
+            </span>
+          </Tooltip>
         )}
         {buttons}
       </span>

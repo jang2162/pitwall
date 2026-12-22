@@ -14,6 +14,7 @@ import {
   editorExtensions,
   reconfigureEditor,
 } from "../editor/extensions";
+import { tooltipOf } from "../test-support/tooltip";
 import { requestLines } from "./http-blocks";
 import { createEditorHttp, type HttpHosts } from "./http-host";
 import {
@@ -153,7 +154,7 @@ describe("the ▶ gutter of a .http file", () => {
     expect(runLines(view.state)).toEqual([4, 8]);
     const marks = view.dom.querySelectorAll<HTMLElement>("[data-http-run]");
     expect(marks.length).toBe(2);
-    expect(marks[0]!.title).toBe("Send from Dev Box");
+    expect(tooltipOf(marks[0]!)).toBe("Send from Dev Box");
     expect(view.dom.querySelector("[data-http-machine]")!.textContent).toBe("Sent from Dev Box");
     // 열기만으로는 아무것도 보내지 않는다.
     await settle();
@@ -240,12 +241,12 @@ describe("where a request goes (V1-26 review F1 · B1)", () => {
     const { host, sent, resolved } = fakeHost();
     const view = open(host);
     const second = view.dom.querySelectorAll<HTMLElement>("[data-http-run]")[1]!;
-    expect(second.title).toBe("Send from Dev Box");
+    expect(tooltipOf(second)).toBe("Send from Dev Box");
     second.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     await settle();
     await settle();
     expect(resolved.map((r) => r.line)).toEqual([8]);
-    expect(second.title).toBe("Send POST http://api.test/items?t=•••••• from Dev Box");
+    expect(tooltipOf(second)).toBe("Send POST http://api.test/items?t=•••••• from Dev Box");
     expect(sent).toEqual([]);
   });
 
@@ -271,13 +272,13 @@ describe("where a request goes (V1-26 review F1 · B1)", () => {
     mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     await settle();
     await settle();
-    expect(mark.title).toBe("Send POST http://api.test/items?t=•••••• from Dev Box");
+    expect(tooltipOf(mark)).toBe("Send POST http://api.test/items?t=•••••• from Dev Box");
     resolveFails.push(true);
     mark.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
     await settle();
     await settle();
-    expect(mark.title).toBe("cannot resolve: variable `nope` is not defined — from Dev Box");
-    expect(mark.getAttribute("aria-label")).toBe(mark.title);
+    expect(tooltipOf(mark)).toBe("cannot resolve: variable `nope` is not defined — from Dev Box");
+    expect(mark.getAttribute("aria-label")).toBe(tooltipOf(mark));
   });
 
   it("says which environment files were not read because their link points outside the project", async () => {

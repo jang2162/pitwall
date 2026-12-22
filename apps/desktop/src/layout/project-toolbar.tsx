@@ -39,7 +39,7 @@ const SEARCH_FIELD =
   "flex h-[22px] w-full max-w-[360px] min-w-[120px] items-center gap-1.5 rounded border border-ui-border bg-ui-background px-2 text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent";
 
 /**
- * 액션 하나를 부르는 단추. 이름 · 툴팁(이름과 첫 단축키, ui/tooltip.tsx)은 그 액션에서 읽는다. 단추가 글을 보이면(`text` — 프로젝트 · 브랜치 이름,
+ * 액션 하나를 부르는 단추. 이름 · 툴팁(이름과 첫 단축키, ui/tooltip-dom.ts)은 그 액션에서 읽는다. 단추가 글을 보이면(`text` — 프로젝트 · 브랜치 이름,
  * 검색 필드의 「검색」) 접근 이름을 「<액션 이름>: <글>」 로 둔다 — `aria-label` 이 안쪽 글을 덮으므로, 보이는 글이 접근 이름에 들어야
  * 화면 낭독기가 그 이름을 읽고 음성 제어가 보이는 글로 단추를 집는다(WCAG 2.5.3). 툴팁도 같은 글이라 줄여 보인 이름 전체가 거기 있다.
  * 모양은 공용 단추의 ghost(ui/button.tsx), 검색 필드만 `field` 로 글 칸 모양이다.

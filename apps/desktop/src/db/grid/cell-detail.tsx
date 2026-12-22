@@ -7,6 +7,7 @@
 import type { ColumnMeta, DbValue } from "@pitwall/rpc-client";
 import { type ClipboardEvent, useMemo, useState } from "react";
 
+import { Tooltip } from "../../ui/tooltip";
 import { type JsonText, parseJsonText } from "./json-text";
 import type { DbGridStrings } from "./strings";
 import {
@@ -129,15 +130,17 @@ function JsonNode({
   const brackets = value.kind === "array" ? ["[", "]"] : ["{", "}"];
   return (
     <div className="pl-4" data-json-node>
-      <button
-        type="button"
-        className="-ml-4 w-4 text-ui-muted-foreground"
-        aria-label={open ? T.detail.collapse : T.detail.expand}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {open ? "▾" : "▸"}
-      </button>
+      <Tooltip label={open ? T.detail.collapse : T.detail.expand}>
+        <button
+          type="button"
+          className="-ml-4 w-4 text-ui-muted-foreground"
+          aria-label={open ? T.detail.collapse : T.detail.expand}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "▾" : "▸"}
+        </button>
+      </Tooltip>
       {label}
       <span className="text-ui-muted-foreground">
         {brackets[0]}

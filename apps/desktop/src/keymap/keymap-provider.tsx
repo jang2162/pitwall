@@ -116,7 +116,7 @@ export function useKeymap(): KeymapContextValue {
   return value;
 }
 
-/** 액션의 첫 단축키 글(툴팁에 붙인다, ui/tooltip.tsx). 키맵 제공자 밖(키맵 없이 그리는 시험)에서는 없다. */
+/** 액션의 첫 단축키 글(툴팁에 붙인다, ui/tooltip-dom.ts). 키맵 제공자 밖(키맵 없이 그리는 시험)에서는 없다. */
 export function useFirstShortcut(action: string): string | undefined {
   return useContext(KeymapContext)?.shortcuts(action)[0]?.text;
 }

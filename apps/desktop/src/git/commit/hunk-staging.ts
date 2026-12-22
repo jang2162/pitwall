@@ -16,6 +16,7 @@ import { type Extension, RangeSet, type Text } from "@codemirror/state";
 import { EditorView, gutter, GutterMarker } from "@codemirror/view";
 import type { DiffFile, DiffHunk } from "@pitwall/rpc-client";
 
+import { setTooltip } from "../../ui/tooltip-dom";
 import type { DiffSlotContext, DiffViewSlots } from "../diff/diff-view";
 
 /** 변경 묶음 하나와 그것이 든 hunk 의 줄 인덱스. */
@@ -194,7 +195,7 @@ function sideGutter(context: DiffSlotContext, options: StagingSlotOptions): Exte
               revert.textContent = "↶";
               revert.setAttribute("data-stage-revert", String(place.group));
               revert.setAttribute("aria-label", options.labels.revert);
-              revert.title = options.labels.revert;
+              setTooltip(revert, options.labels.revert);
               revert.addEventListener("mousedown", (e) => e.preventDefault());
               revert.addEventListener("click", (e) => {
                 e.stopPropagation();

@@ -256,19 +256,19 @@ it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, 
   // 실행 선택기 · 실행 · 디버그 · 중지는 툴바의 실행 자리에 그려진다(run/run-picker.tsx).
   expect(toolbar().querySelector("[data-toolbar-run] [data-testid=run-toolbar]")).not.toBeNull();
 
-  // 툴팁은 공용 툴팁(ui/tooltip.tsx)이다 — 네이티브 `title` 은 걷어 둘이 함께 뜨지 않는다.
-  const named = async (action: string) => {
+  // 툴팁은 공용 툴팁(ui/tooltip-dom.ts)이다 — 네이티브 `title` 은 걷어 둘이 함께 뜨지 않는다.
+  const named = (action: string) => {
     const b = button(action)!;
     expect(b.hasAttribute("title"), action).toBe(false);
-    return [b.getAttribute("aria-label"), await tooltipOf(b)];
+    return [b.getAttribute("aria-label"), tooltipOf(b)];
   };
   // 글을 보이는 단추는 그 글이 접근 이름에 든다(WCAG 2.5.3 — 리뷰 R1): 「<액션 이름>: <보이는 글>」.
-  expect(await named(TOOLBAR_ACTIONS.project)).toEqual([
+  expect(named(TOOLBAR_ACTIONS.project)).toEqual([
     "프로젝트 전환: demo",
     "프로젝트 전환: demo (⇧⌘P)",
   ]);
-  expect(await named(TOOLBAR_ACTIONS.branch)).toEqual(["브랜치…: main", "브랜치…: main (⌃⇧B)"]);
-  expect(await named(TOOLBAR_ACTIONS.search)).toEqual([
+  expect(named(TOOLBAR_ACTIONS.branch)).toEqual(["브랜치…: main", "브랜치…: main (⌃⇧B)"]);
+  expect(named(TOOLBAR_ACTIONS.search)).toEqual([
     "모든 곳에서 찾기: 검색",
     "모든 곳에서 찾기: 검색 (⇧⇧)",
   ]);
@@ -281,7 +281,7 @@ it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, 
   expect(document.querySelector('[data-testid="toolbar-project"]')!.className).toMatch(
     /max-w-\[\d+px\] truncate/,
   );
-  expect(await named(TOOLBAR_ACTIONS.openWith)).toEqual(["다음에서 열기…", "다음에서 열기… (⌥F1)"]);
+  expect(named(TOOLBAR_ACTIONS.openWith)).toEqual(["다음에서 열기…", "다음에서 열기… (⌥F1)"]);
 });
 
 it("runs the project switcher, branch popup, Search Everywhere and open-with actions from its buttons", async () => {

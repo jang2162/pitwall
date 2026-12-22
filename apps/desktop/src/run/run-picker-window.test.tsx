@@ -280,7 +280,7 @@ it("disables Run for a configuration that cannot be used and shows why", async (
   await vi.waitFor(() => expect(byTestId("run-picker")?.textContent).toContain("Broken"));
   const run = byTestId("run-start") as HTMLButtonElement;
   expect(run.disabled).toBe(true);
-  expect(await tooltipOf(run)).toBe("쓸 수 없음: unknown type `rocket`");
+  expect(tooltipOf(run)).toBe("쓸 수 없음: unknown type `rocket`");
   expect(byTestId("run-unusable-reason")?.textContent).toBe("쓸 수 없음: unknown type `rocket`");
   // ⌃R 도 띄우지 않는다.
   expect(await press("KeyR", { ctrlKey: true }, "r")).toBe(false);
@@ -630,10 +630,9 @@ it("puts each run toolbar action's shortcut in its tooltip, like the other toolb
   await mount();
   act(() => windowRuns().upsert(runInfo({ runId: "r1", config: "dev" })));
   await settle();
-  await vi.waitFor(async () => expect(await tooltipOf(byTestId("run-start")!)).toMatch(/\(/));
+  await vi.waitFor(() => expect(tooltipOf(byTestId("run-start")!)).toMatch(/\(/));
   const tips = [];
-  for (const id of ["run-start", "run-debug", "run-stop"])
-    tips.push(await tooltipOf(byTestId(id)!));
+  for (const id of ["run-start", "run-debug", "run-stop"]) tips.push(tooltipOf(byTestId(id)!));
   expect(tips).toEqual(["실행 (⌃R)", "디버그 (⌃D)", "중지 (⌘F2)"]);
 });
 
@@ -656,7 +655,7 @@ it("follows the person's keymap in the run toolbar tooltips (V1-43 R6)", async (
   await mount();
   act(() => windowRuns().upsert(runInfo({ runId: "r1", config: "dev" })));
   await settle();
-  await vi.waitFor(async () => expect(await tooltipOf(byTestId("run-stop")!)).toBe("중지 (⇧⌘9)"));
+  await vi.waitFor(() => expect(tooltipOf(byTestId("run-stop")!)).toBe("중지 (⇧⌘9)"));
 });
 
 it("speaks English when the UI language is English", async () => {
@@ -664,7 +663,7 @@ it("speaks English when the UI language is English", async () => {
   await mount();
   await vi.waitFor(() => expect(byTestId("run-picker")?.textContent).toContain("Dev Server"));
   expect(byTestId("run-start")?.getAttribute("aria-label")).toBe("Run");
-  expect(await tooltipOf(byTestId("run-debug")!)).toBe("This configuration has no [debug] section");
+  expect(tooltipOf(byTestId("run-debug")!)).toBe("This configuration has no [debug] section");
 });
 
 it("starts debugging the current configuration from 🐞 and ⌃D when it has [debug] (M6-18)", async () => {

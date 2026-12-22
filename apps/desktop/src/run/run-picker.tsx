@@ -468,7 +468,7 @@ export function RunToolbar({
       : T.none;
   const reason = current?.kind === "unusable" ? T.unusable(current.entry.reason) : undefined;
   const stoppable = runTabs.some((t) => isLive(t.run));
-  // 툴팁(ui/tooltip.tsx)에 그 액션(run-actions.ts)의 첫 단축키를 붙인다 — 다른 툴바 단추(layout/project-toolbar.tsx)와 같게. 쓸 수 없는
+  // 툴팁(ui/tooltip-dom.ts)에 그 액션(run-actions.ts)의 첫 단축키를 붙인다 — 다른 툴바 단추(layout/project-toolbar.tsx)와 같게. 쓸 수 없는
   // 까닭이 있으면 그 까닭만 보인다.
   const { shortcuts } = useKeymap();
   const key = (action: string) => shortcuts(action)[0]?.text;

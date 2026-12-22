@@ -12,7 +12,7 @@
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { DockviewDefaultTab, type IDockviewPanelHeaderProps } from "dockview-react";
 import { Pin } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { machineOf, unqualify } from "../checkout/checkout";
@@ -26,11 +26,15 @@ import { useGitHistoryStrings } from "../git/history/strings";
 import { useGitDecoration } from "../git/git-status";
 import { GitStatusMark, gitStatusTitle, gitToneClass } from "../git/git-status-mark";
 import { useAppStrings } from "../i18n/app-strings";
-import { useKeymap, useKeymapPopup } from "../keymap/keymap-provider";
+import { useFirstShortcut, useKeymap, useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
+import { setTooltip } from "../ui/tooltip-dom";
 import type { EditorTabParams } from "./editor-tabs";
 import { useEditorWorkspace } from "./editor-workspace";
 import { chooseViewer, type ViewerKind } from "./viewer-kinds";
+
+/** dockview 기본 탭의 닫기 단추. */
+const CLOSE = ".dv-default-tab-action";
 
 /** 탭 params. `updateParameters`(미리보기 · 고정이 바뀜)를 따라 다시 그린다. */
 function useTabParams(
@@ -96,6 +100,21 @@ export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams
   const [menuOpen, setMenuOpen] = useState(false);
   useKeymapPopup(menuOpen);
 
+  // ×는 dockview 의 기본 탭이 그려 속성을 넘길 길이 없다(이름도 영어 「Close tab」 으로 박혀 있다) — 그린 뒤 DOM 에 단다.
+  const header = useRef<HTMLDivElement>(null);
+  const closeLabel = T.actions.closeTab;
+  // macOS 의 기본 키는 「탭 또는 창 닫기」(`window.close` — 활성 탭이 있으면 그 탭)에 있다.
+  const closeTabKey = useFirstShortcut("editor.closeTab");
+  const closeEitherKey = useFirstShortcut("window.close");
+  const closeKey = closeTabKey ?? closeEitherKey;
+  useLayoutEffect(() => {
+    const close = header.current?.querySelector(CLOSE);
+    close?.setAttribute("aria-label", closeLabel);
+    if (close) setTooltip(close, closeLabel, { shortcut: closeKey });
+  }, [closeLabel, closeKey]);
+  // × 위에서는 탭의 `title`(경로)을 걷는다 — 네이티브 툴팁은 조상의 `title` 도 띄워 둘이 겹친다.
+  const [overClose, setOverClose] = useState(false);
+
   const run = (action: string) => {
     props.api.setActive();
     registry.run(action);
@@ -109,15 +128,20 @@ export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams
           data-preview={params.preview ? "" : undefined}
           data-dirty={dirty ? "" : undefined}
           data-git={git?.tone}
+          ref={header}
           title={
-            params.git
-              ? `${props.api.title ?? ""}\n${gitDocumentDetail(params.git)}`
-              : params.db
-                ? `${props.api.title ?? ""}\n${dbDocumentDetail(params.db)}`
-                : git
-                  ? `${shownPath}\n${gitStatusTitle(git, gitStrings)}`
-                  : shownPath
+            overClose
+              ? undefined
+              : params.git
+                ? `${props.api.title ?? ""}\n${gitDocumentDetail(params.git)}`
+                : params.db
+                  ? `${props.api.title ?? ""}\n${dbDocumentDetail(params.db)}`
+                  : git
+                    ? `${shownPath}\n${gitStatusTitle(git, gitStrings)}`
+                    : shownPath
           }
+          onPointerOver={(e) => setOverClose((e.target as Element).closest(CLOSE) !== null)}
+          onPointerLeave={() => setOverClose(false)}
           onDoubleClick={() => run("editor.toggleMaximized")}
           className={`flex h-full items-center ${params.preview ? "italic" : ""} ${gitToneClass(git)}`}
         >
