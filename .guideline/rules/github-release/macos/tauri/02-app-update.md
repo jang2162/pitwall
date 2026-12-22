@@ -46,7 +46,7 @@ app.updater_builder()
 
 설치한 뒤 곧바로 `app.restart()` 를 부르지 않는다. 창마다 닫기 확인(저장 안 한 변경)을 거치고, 다 닫히면 다시 시작한다. 누가 취소하면 다시 시작을 거두고 「다음에 열 때 새 버전으로 뜬다」 고 알린다.
 
-- **Why:** `restart()`·`request_restart()` 와 JS `relaunch()` 는 창에 닫기를 요청하지 않아 저장 안 한 변경이 묻지 않고 사라진다. 실제로 그렇게 잃다가 고친 앱이 있다. 메인 스레드에서 부른 `restart()` 는 `ExitRequested`·`Exit` 이벤트도 건너뛴다.
+- **Why:** `restart()`·`request_restart()` 와 JS `relaunch()` 는 창에 닫기를 요청하지 않아 저장 안 한 변경이 묻지 않고 사라진다. 메인 스레드에서 부른 `restart()` 는 `ExitRequested`·`Exit` 이벤트도 건너뛴다.
 - **How to apply:**
   - 창을 정리한 뒤 `request_restart()` 를 쓴다.
   - 녹음·처리처럼 끊을 수 없는 일이 도는 동안은 단추를 숨기고 명령도 거절한다.

@@ -15,11 +15,12 @@ scripts:
     set -e
     <런타임을 맞추는 명령>
     <의존성 설치 명령>
-    npx -y @colbymchenry/codegraph init || echo "codegraph init 실패: 인덱스 없이 진행"
+    pnpm dlx @colbymchenry/codegraph init || echo "codegraph init 실패: 인덱스 없이 진행"
 ```
 
 - **Why:** 넣지 않으면 워크트리에는 인덱스가 없다. 루트의 인덱스가 있어도 워크트리에서는 루트 코드로 답하거나 경고를 낸다. 인덱스는 없어도 grep·Read 로 일할 수 있으니 전제 조건이 아니다. 그런데 `set -e` 아래에서 `init` 이 실패하면 셋업이 멈추고, `wait-for-setup` 이면 에이전트가 시작하지 못한다. `|| echo …` 는 실패를 넘기면서 로그에는 남긴다.
 - **How to apply:**
+  - `package.json` 이 없는 저장소에서는 `pnpm dlx` 대신 `npx -y` 로 부른다(`base` 스택 「패키지 매니저」).
   - `|| true` 대신 `|| echo` 를 써서 실패가 셋업 로그에 보이게 한다. 인덱스가 없으면 에이전트는 `00-index.md` 대로 사용자에게 알리고 grep 으로 이어 간다.
   - `.codegraph` 를 `worktree.sharedDirectories` 에 넣지 않는다. 복사나 링크로 가져온 인덱스는 `codegraph sync` 를 하기 전까지 워크트리에서만 바뀐 심볼이 없다.
   - `wait-for-setup` 이면 인덱싱이 끝날 때까지 에이전트 시작이 늦어진다. 저장소가 커서 오래 걸리면 `init` 을 백그라운드로 돌릴지 사람과 정한다.
