@@ -1739,6 +1739,8 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             // 설정 · 단일 파일 창이 앞에 와도 메뉴가 바뀐다.
             tell_front(app);
         }
+        // 새로 뜨는 설정 · 단일 파일 창의 `Focused(true)` 는 창이 등록되기 전에 와서 여기 닿지 않는다(macOS 실기) — 옛 창이 잃을 때도 본다.
+        WindowEvent::Focused(false) => crate::menu::refresh_moves(app),
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
             let ours = tabs.model().window(label).is_some();
             if ours {
