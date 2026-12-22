@@ -594,6 +594,46 @@ fn an_older_commit_reached_through_a_side_branch_keeps_its_own_files() {
     );
 }
 
+/// 위와 같은 고름에서, `base` 가 그 옛 커밋보다 이른 시각이어도(시계가 틀린 기기) 옛 커밋의 파일이 남는다.
+#[test]
+fn an_older_commit_is_found_behind_a_commit_with_a_skewed_clock() {
+    let r = TestRepo::with_commit();
+    let at = |time: u32, args: &[&str]| {
+        let status = r
+            .command_in(r.root())
+            .env(
+                "GIT_COMMITTER_DATE",
+                format!("{} +0000", 1_700_000_000 + time),
+            )
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+        r.head()
+    };
+    let add = |path: &str| {
+        r.write(path, "x\n");
+        r.git(&["add", path]);
+    };
+    add("old.txt");
+    let old = at(100, &["commit", "-qm", "older, on main"]);
+    r.git(&["checkout", "-q", "-b", "side"]);
+    add("side.txt");
+    let side = at(150, &["commit", "-qm", "side"]);
+    r.git(&["checkout", "-q", "main"]);
+    add("main.txt");
+    at(10, &["commit", "-qm", "a wrong clock (not selected)"]);
+    let merge = at(200, &["merge", "-q", "--no-ff", "-m", "merge side", "side"]);
+    let repo = Repo::new(r);
+    assert_eq!(
+        shape(&repo.files(&[&merge, &side, &old])),
+        vec![
+            (FileStatus::Added, "old.txt".into(), None),
+            (FileStatus::Added, "side.txt".into(), None),
+        ]
+    );
+}
+
 /// 멈추라면 다음 커밋으로 넘어가기 전에 `CANCELLED` 로 끝난다.
 #[test]
 fn it_stops_between_commits() {

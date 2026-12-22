@@ -38,6 +38,8 @@ use crate::Opened;
 pub const COMBINED_COMMITS_MAX: usize = 300;
 
 /// [`range_base`] 가 조상을 따라가 보는 커밋 수의 상한. 넘으면 이어진 범위가 아닌 것으로 본다(곁가지를 함께 골랐을 때만 걷는다).
+/// 한도까지 걷는 데 release 빌드로 0.14초, commit-graph 가 있으면 7 ms 다(debug 는 2초 남짓 — `git fast-import` 로 만든 6만 커밋 한 줄에
+/// 곁가지 하나를 머지하고 그 둘을 골라 `range_base` 만 쟀다).
 const RANGE_WALK_MAX: usize = 50_000;
 
 /// 고른 커밋이 바꾼 경로 하나의 양쪽.
@@ -205,8 +207,8 @@ fn touched_paths(
 /// `tip` 은 다른 고른 커밋의 부모가 아닌 하나뿐인 커밋이고, `base` 는 `tip` 의 첫 부모 줄이 고른 것을 처음 벗어나는 커밋이다. 그
 /// 사이의 줄을 모두 골랐으므로 `base` → `tip` 의 변경은 모두 그 줄의 커밋(머지면 들여온 것 전부)이 한 것이다 — 곁가지를 머지에서부터
 /// 일부만 골라도 그렇다. `base` 의 조상도 골랐으면(더 옛것까지 띄엄띄엄 고름) 그 커밋의 변경이 `base` 에 이미 들어 있으므로 범위로
-/// 보지 않는다. 그런 커밋이 있을 수 없으면(고르지 않은 부모가 `base` 하나뿐이고 루트 커밋이 없다 — 가장 흔하다) 걷지 않는다. 걸을
-/// 때는 고른 것 가운데 가장 이른 시각에서 끊는다.
+/// 보지 않는다. 그런 커밋이 있을 수 없으면(고르지 않은 부모가 `base` 하나뿐이고 루트 커밋이 없다 — 가장 흔하다) 걷지 않는다. 걸으면
+/// 없음을 알 때까지 `base` 의 조상을 모두 보고, [`RANGE_WALK_MAX`] 를 넘으면 범위로 보지 않는다.
 fn range_base(
     repo: &gix::Repository,
     chosen: &[Chosen],
@@ -233,17 +235,11 @@ fn range_base(
     if outside == 1 && chosen.iter().all(|c| !c.parents.is_empty()) {
         return Ok(range);
     }
-    let mut oldest = i64::MAX;
-    for id in by_id.keys() {
-        let commit = repo.find_commit(*id).map_err(internal)?;
-        oldest = oldest.min(commit.time().map_err(internal)?.seconds);
-    }
+    // 새것부터 보는 것은 고른 커밋을 일찍 만나려는 것뿐이다. 시각으로 끊지 않는다 — 부모보다 이른 시각의 커밋(시계가 틀린 기기)
+    // 뒤에 있는 것을 놓쳐, 그 커밋만 바꾼 파일이 말없이 목록에서 빠진다.
     let walk = repo
         .rev_walk([base])
-        .sorting(Sorting::ByCommitTimeCutoff {
-            order: CommitTimeOrder::NewestFirst,
-            seconds: oldest,
-        })
+        .sorting(Sorting::ByCommitTime(CommitTimeOrder::NewestFirst))
         .all()
         .map_err(internal)?;
     for (n, info) in walk.enumerate() {
