@@ -1978,6 +1978,21 @@ fn closing_again_checks_a_tab_that_heard_and_then_hung() {
     f.until("the tab stayed", || !f.tabs().has(&a));
 }
 
+/// 뜨는 중이라 네이티브로 물은 탭의 페이지가 그사이 떠도, 다시 닫을 때 페이지에 따로 묻지 않는다 — 답은 그 대화상자에서 온다.
+#[test]
+fn closing_again_leaves_a_native_question_alone() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let a = f.open("a");
+    runs.start(windows::project_of_label(&a).unwrap());
+    close(&f, &a, &[&a]);
+    let _dialog = f.runs_question();
+    f.guard(&a);
+    close(&f, &a, &[&a]);
+    assert!(f.asks.try_recv().is_err());
+    assert!(f.tabs().questions.lock().unwrap().is_empty());
+}
+
 /// 받았다고 알린 탭은 사람이 얼마나 오래 보든 대신 묻지 않는다.
 #[test]
 fn a_person_may_take_as_long_as_they_like() {
