@@ -594,7 +594,7 @@ it("stops drawing Markdown images once the document reaches 100 MiB", async () =
     ["img1", true],
     ["img3", true],
   ]);
-}, 60_000);
+});
 
 it("draws at most 50 images in a Markdown document", async () => {
   const names = Array.from({ length: 52 }, (_, i) => `many/${i}.png`);

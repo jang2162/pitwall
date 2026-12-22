@@ -28,6 +28,9 @@ export default defineConfig(({ command, mode }) => {
     test: {
       // 모든 루트를 앱처럼 StrictMode 로 그린다(src/test-support/strict-mode.ts).
       setupFiles: ["./src/test-support/strict-mode.ts"],
+      // 시험 하나의 시한. 빠르기의 기준이 아니라 멈춘 시험을 잡는 감시다 — 값의 근거와 시험에 따로 주지 않는 까닭은 CONTRIBUTING.md
+      // 「시간을 거는 시험을 쓸 때」.
+      testTimeout: 30_000,
     },
     clearScreen: false,
     server: {

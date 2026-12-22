@@ -18,6 +18,7 @@ import type {
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
+import { ariaTreeProblems } from "../../test-support/aria-tree";
 import defaultTheme from "../../../../../extensions/theme-default/themes/default.json";
 import { App } from "../../App";
 import { resetWindowFileTree } from "../../file-tree/project-view";
@@ -500,6 +501,10 @@ async function answerConfirm(label: string): Promise<string> {
 
 it("opens with ⌘9, streams git.log for this project and draws only the rows on screen", async () => {
   await openLog();
+  // macOS 의 WebKit 이 트리로 내보인다(src/test-support/aria-tree.ts).
+  const branches = document.querySelector('[data-tool-window="git"] [role=tree]')!;
+  expect(branches.querySelectorAll("[role=treeitem]").length).toBeGreaterThan(0);
+  expect(ariaTreeProblems(branches)).toEqual([]);
   expect(logCalls()[0]!.params).toEqual({
     projectId: "p1",
     worktree: null,
