@@ -143,7 +143,15 @@ pub async fn pipe_io(
     };
     tokio::select! {
         result = &mut down => return result,
-        result = up => result?,
+        result = up => match result {
+            // 데몬이 먼저 닫았다 — 오류가 아니라 연결의 끝이다. macOS 는 닫힌 상대에 대한 `shutdown` 을 `ENOTCONN` 으로 거절한다.
+            // 남은 바이트와 끝은 아래 `down` 이 본다.
+            Err(e) if matches!(
+                e.kind(),
+                io::ErrorKind::NotConnected | io::ErrorKind::BrokenPipe
+            ) => {}
+            result => result?,
+        },
     }
     down.await
 }
@@ -176,6 +184,24 @@ mod tests {
             .unwrap();
         daemon.await.unwrap();
         assert_eq!(output, b"answer:request");
+    }
+
+    /// 데몬이 답을 보내고 먼저 닫은 뒤에 stdin 이 끝나거나(macOS 는 닫힌 상대에 대한 `shutdown` 을 `ENOTCONN` 으로 거절한다) 바이트가
+    /// 더 와도(`EPIPE`) 정상으로 끝나고, 데몬이 남긴 답은 stdout 에 다 나간다. 어느 쪽을 먼저 보는지는 `select!` 가 무작위로 고르므로
+    /// 되풀이한다.
+    #[tokio::test]
+    async fn a_daemon_that_closes_first_is_a_normal_end() {
+        for input in [&b""[..], b"too late"] {
+            for _ in 0..32 {
+                let (proxy_side, mut daemon_side) = UnixStream::pair().unwrap();
+                daemon_side.write_all(b"answer").await.unwrap();
+                drop(daemon_side);
+                let mut output = Vec::new();
+                let ended = pipe_io(proxy_side, input, &mut output).await;
+                assert!(ended.is_ok(), "{ended:?} after {input:?}");
+                assert_eq!(output, b"answer");
+            }
+        }
     }
 
     /// 시험이 띄운 가짜 데몬 프로세스 — 버리면 끝낸다(`connect_or_spawn` 은 띄운 프로세스를 끝내지 않는다).
