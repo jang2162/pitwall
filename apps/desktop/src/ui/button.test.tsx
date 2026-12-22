@@ -117,6 +117,12 @@ describe("Button", () => {
     }
   });
 
+  it("never wraps its label, whatever the variant and size", () => {
+    for (const variant of Object.keys(BUTTON_VARIANTS) as (keyof typeof BUTTON_VARIANTS)[])
+      for (const size of Object.keys(BUTTON_SIZES) as (keyof typeof BUTTON_SIZES)[])
+        expect(buttonClass(variant, size).split(" ")).toContain("whitespace-nowrap");
+  });
+
   it("uses the size's padding, sm by default, and appends layout classes", () => {
     expect(classes(render(<Button>x</Button>))).toEqual(expect.arrayContaining(["px-2", "py-0.5"]));
     expect(classes(render(<Button size="md">x</Button>))).toEqual(
