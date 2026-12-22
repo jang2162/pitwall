@@ -12,11 +12,13 @@
 //! | `tabs_close` | `tabs` | 차례로 닫는다. 탭마다 [`CLOSE_REQUESTED_EVENT`] 로 묻고, 한 탭이 거절하면 거기서 멈춘다 |
 //! | `tabs_reorder` | `tab` · `index` | 그 탭을 빼낸 뒤의 줄에서 `index` 번째 자리로 |
 //! | `tabs_new` | — | 이 창 끝에 새 탭 화면을 열고 보인다 |
+//! | `tabs_new_window` | — | 새 탭 화면 하나로 새 창을 연다 |
 //! | `tabs_open_here` | `projectId` · `worktree?` · `file?` · `line?` · `col?` | 부른 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 다른 탭에 있으면 그 탭으로 간다 |
 //! | `tabs_move` | `tab` · `window` | 그 탭을 다른 창(`null` 이면 새 창)으로 옮긴다 |
 //! | `tabs_move_targets` | — | 옮길 수 있는 다른 창들([`MoveTarget`]) |
 //! | `tabs_guard_close` | — | 부른 탭이 이제부터 닫기 요청에 답한다(페이지를 다시 읽으면 풀린다). 부르지 않은 탭은 묻지 않고 닫는다 |
-//! | `tabs_answer_close` | `request` · `close` | [`CLOSE_REQUESTED_EVENT`] 의 답 |
+//! | `tabs_ack_close` | `request` | [`CLOSE_REQUESTED_EVENT`] 를 받았다 — 묻기 전에 곧바로 부른다. 오지 않으면 멈춘 탭으로 보고 네이티브 대화상자로 묻는다. `false` 가 돌아오면 거둔 요청이다: 묻지 않는다 |
+//! | `tabs_answer_close` | `request` · `close` | [`CLOSE_REQUESTED_EVENT`] 의 답. 사람이 보는 동안 얼마든지 늦어도 된다 |
 //! | `tabs_set_title` | `title` | 부른 탭의 이름. 창 제목은 Rust 가 보이는 탭의 것만 쓴다 |
 //! | `tabs_set_marks` | `marks` | 부른 탭의 표지([`TabMarks`]) |
 //! | `tabs_reload` | — | 죽은 탭의 오류 페이지가 부른다 — 프로젝트를 다시 읽는다 |
@@ -28,7 +30,7 @@ use serde::{Deserialize, Serialize};
 /// 이 창의 탭 목록이 바뀌었다. payload [`TabList`]. 그 창의 띄운 탭 웹뷰 모두에 보낸다. 더한 탭은 뜰 때 `tabs_list` 로 읽는다.
 pub const CHANGED_EVENT: &str = "tabs://changed";
 
-/// 이 탭을 닫아도 되는가. payload [`CloseRequested`]. 웹뷰는 `tabs_answer_close` 로 답한다. 물을 것이 있는 탭이 숨어 있으면 묻기 전에
+/// 이 탭을 닫아도 되는가. payload [`CloseRequested`]. 웹뷰는 받자마자 `tabs_ack_close` 를, 정하면 `tabs_answer_close` 를 부른다. 물을 것이 있는 탭이 숨어 있으면 묻기 전에
 /// `tabs_show` 로 자기를 보인다.
 pub const CLOSE_REQUESTED_EVENT: &str = "tabs://close-requested";
 
@@ -119,9 +121,43 @@ pub struct MoveTarget {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use serde_json::{Value, json};
 
     use super::*;
+
+    /// `commands.rs` 의 명령마다 웹뷰가 넘기는 인자 이름(camelCase, 이름 순).
+    fn declared_commands() -> BTreeMap<String, Vec<String>> {
+        let source = include_str!("commands.rs");
+        source
+            .split("#[tauri::command]")
+            .skip(1)
+            .map(|item| {
+                let (name, rest) = item
+                    .split_once("pub async fn ")
+                    .and_then(|(_, item)| item.split_once("<R: Runtime>("))
+                    .expect("a command is a generic async fn");
+                let (parameters, _) = rest.split_once(") ->").expect("a command returns a result");
+                let mut arguments: Vec<String> = parameters
+                    .split(',')
+                    .filter_map(|p| p.split_once(": "))
+                    .map(|(name, _)| camel(name.trim()))
+                    .filter(|name| name != "webview")
+                    .collect();
+                arguments.sort();
+                (name.to_owned(), arguments)
+            })
+            .collect()
+    }
+
+    fn camel(name: &str) -> String {
+        let mut words = name.split('_');
+        let first = words.next().unwrap_or_default().to_owned();
+        words.fold(first, |out, word| {
+            out + &word[..1].to_uppercase() + &word[1..]
+        })
+    }
 
     /// 웹뷰와 함께 읽는 예(머리 주석). 여기서 만든 값이 그 파일과 다르면 한쪽만 바뀐 것이다.
     #[test]
@@ -158,7 +194,9 @@ mod tests {
         };
         let close_requested = [CloseReason::Tab, CloseReason::Window, CloseReason::Quit]
             .map(|reason| CloseRequested { request: 3, reason });
+        // 명령 표는 소스에서 읽는다 — 두 언어의 이름 · 인자가 어긋나면 부를 때에야 거절된다.
         let built = json!({
+            "commands": declared_commands(),
             "events": {
                 "changed": CHANGED_EVENT,
                 "closeRequested": CLOSE_REQUESTED_EVENT,

@@ -1,4 +1,23 @@
 {
+  "commands": {
+    "tabs_list": [],
+    "tabs_show": ["tab"],
+    "tabs_close": ["tabs"],
+    "tabs_reorder": ["index", "tab"],
+    "tabs_new": [],
+    "tabs_new_window": [],
+    "tabs_open_here": ["col", "file", "line", "projectId", "worktree"],
+    "tabs_move": ["tab", "window"],
+    "tabs_move_targets": [],
+    "tabs_guard_close": [],
+    "tabs_ack_close": ["request"],
+    "tabs_answer_close": ["close", "request"],
+    "tabs_set_title": ["title"],
+    "tabs_set_marks": ["marks"],
+    "tabs_reload": [],
+    "window_bring_forward": [],
+    "window_set_theme": ["theme"]
+  },
   "events": {
     "changed": "tabs://changed",
     "closeRequested": "tabs://close-requested",
@@ -16,7 +35,11 @@
         "root": "/Users/me/work/billing-api",
         "loaded": true,
         "dead": false,
-        "marks": { "unsaved": true, "approvals": 2, "machine": "mini" }
+        "marks": {
+          "unsaved": true,
+          "approvals": 2,
+          "machine": "mini"
+        }
       },
       {
         "id": "welcome-1",
@@ -25,17 +48,36 @@
         "root": null,
         "loaded": true,
         "dead": false,
-        "marks": { "unsaved": false, "approvals": 0, "machine": null }
+        "marks": {
+          "unsaved": false,
+          "approvals": 0,
+          "machine": null
+        }
       }
     ]
   },
   "closeRequested": [
-    { "request": 3, "reason": "tab" },
-    { "request": 3, "reason": "window" },
-    { "request": 3, "reason": "quit" }
+    {
+      "request": 3,
+      "reason": "tab"
+    },
+    {
+      "request": 3,
+      "reason": "window"
+    },
+    {
+      "request": 3,
+      "reason": "quit"
+    }
   ],
   "moveTargets": [
-    { "window": "main-2", "title": "web" },
-    { "window": "main-3", "title": null }
+    {
+      "window": "main-2",
+      "title": "web"
+    },
+    {
+      "window": "main-3",
+      "title": null
+    }
   ]
 }

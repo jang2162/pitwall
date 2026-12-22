@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const invoke = vi.fn(async (_command: string, _args?: unknown) => {});
+const invoke = vi.fn(async (_command: string, _args?: unknown): Promise<unknown> => undefined);
 const listeners = new Map<string, (event: { payload: unknown }) => void>();
 let onClose: ((event: { preventDefault(): void }) => Promise<void>) | undefined;
 
@@ -70,7 +70,10 @@ describe("a tab webview", () => {
 
   it("shows itself before it asks, and reports a refusal", async () => {
     const order: string[] = [];
-    invoke.mockImplementation(async (command) => void order.push(command));
+    invoke.mockImplementation(async (command) => {
+      order.push(command);
+      return true;
+    });
     tabKeymapNative.guardClose!(async () => {
       order.push("ask");
       return false;
@@ -79,7 +82,13 @@ describe("a tab webview", () => {
     expect(onClose, "onCloseRequested never reaches a tab").toBeUndefined();
     listeners.get("tabs://close-requested")!({ payload: { request: 8, reason: "window" } });
     await vi.waitFor(() =>
-      expect(order).toEqual(["tabs_guard_close", "tabs_show", "ask", "tabs_answer_close"]),
+      expect(order).toEqual([
+        "tabs_guard_close",
+        "tabs_ack_close",
+        "tabs_show",
+        "ask",
+        "tabs_answer_close",
+      ]),
     );
     expect(invoke).toHaveBeenLastCalledWith("tabs_answer_close", { request: 8, close: false });
   });
