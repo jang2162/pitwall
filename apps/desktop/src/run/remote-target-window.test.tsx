@@ -42,9 +42,6 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
-// 창 하나를 통째로 그리고 두 머신을 오가는 긴 시나리오다 — 여러 워크트리가 함께 빌드하는 부하에서 기본 5초를 넘은 적이 있다.
-vi.setConfig({ testTimeout: 20_000 });
-
 const MINI = "SHA256:mini/fingerprint";
 
 interface Shell {
