@@ -43,6 +43,8 @@ let emit: (list: TabList) => void = () => {};
 let fail: (failed: TabCommandFailed) => void = () => {};
 /** 이 웹뷰가 알린 보임. 사람의 조작(`calls`)과 섞지 않는다. */
 let visibility: boolean[] = [];
+/** 그렸다고 알릴 때마다 그때 화면에 있던 탭의 수. */
+let rendered: number[] = [];
 let targets: TabMoveTarget[] = [];
 let reorderResult: Promise<void> = Promise.resolve();
 let revision = 0;
@@ -74,6 +76,7 @@ const native: TabsNative = {
   guardClose: () => () => {},
   setTitle: call("setTitle"),
   setMarks: call("setMarks"),
+  rendered: async () => void rendered.push(document.querySelectorAll("[role=tab]").length),
   setVisible: async (visible) => void visibility.push(visible),
   onFailure(listener) {
     fail = listener;
@@ -102,6 +105,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, "userAgent", { value: "Mac", configurable: true });
   calls = [];
   visibility = [];
+  rendered = [];
   targets = [];
   reorderResult = Promise.resolve();
   const at = (el: HTMLElement) => [...document.querySelectorAll("[data-tab-id]")].indexOf(el);
@@ -385,6 +389,23 @@ it("reports whether the window is on screen from its shown tab, again after it i
     }),
   );
   expect(reports()).toEqual([true]);
+});
+
+it("tells once that it is drawn, when the tabs are on the page", async () => {
+  await act(async () =>
+    root.render(
+      <LocalizationProvider l10n={bundledLocalization("ko")}>
+        <KeymapProvider native={keymapNative}>
+          <TabStrip native={native} reveal={reveal} />
+        </KeymapProvider>
+      </LocalizationProvider>,
+    ),
+  );
+  expect(rendered).toEqual([]);
+  await send([project("a"), project("b")]);
+  expect(rendered).toEqual([2]);
+  await send([project("a"), project("b"), project("c")]);
+  expect(rendered).toEqual([2]);
 });
 
 it("tells in the strip what failed until the next command or until dismissed", async () => {

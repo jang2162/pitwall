@@ -549,6 +549,8 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
       {openWith.popup}
       {flow.kind === "find" && (
         <FindProjectPopup
+          // 다른 경로로 다시 불리면 새 질문이다. 그대로 두면 앞 후보가 빠질 때 cmdk 가 강조를 「폴더 직접 선택」 으로 옮긴다.
+          key={flow.request.path}
           request={flow.request}
           onPick={(root) => setFlow({ kind: "create", root, origin: flow.request })}
           onPickFolder={() => {

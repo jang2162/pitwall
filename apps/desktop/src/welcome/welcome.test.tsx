@@ -776,6 +776,24 @@ const findItem = (text: string) =>
     i.textContent?.startsWith(text),
   )!;
 
+it("selects the recommended folder again when S2 is asked about another path while it is open", async () => {
+  const candidate = (path: string) => ({ path, worktreeMain: false, vcs: true, buildFiles: [] });
+  const selected = () =>
+    findDialog()!.querySelector("[cmdk-item][data-selected=true]")!.textContent;
+  host.candidates = [candidate("/w/one")];
+  await mount();
+  await openFind({ path: "/w/one/a.txt" });
+  expect(selected()).toContain("/w/one");
+  host.candidates = [candidate("/w/two"), candidate("/w/two/inner")];
+  await openFind({ path: "/w/two/inner/b.txt" });
+  expect(selected()).toContain("(추천)");
+  expect(document.activeElement).toBe(findDialog()!.querySelector("[cmdk-input]"));
+  await press("Enter");
+  await settle();
+  expect(native.pickFolder).not.toHaveBeenCalled();
+  expect(sheet()!.querySelector<HTMLInputElement>("input")!.value).toBe("two");
+});
+
 it("does not pass a folder as the file to open (a worktree directory from `pitwall <dir>`)", async () => {
   host.candidates = [{ path: "/w/app", worktreeMain: true, vcs: false, buildFiles: [] }];
   host.resolve = (path) => {

@@ -83,6 +83,14 @@ function useReportVisible(native: TabsNative, list: TabList | undefined) {
   }, [native, shownIn, visible]);
 }
 
+/** 탭 줄이 그려졌음을 한 번 알린다. */
+function useReportRendered(native: TabsNative, drawn: boolean) {
+  useEffect(() => {
+    if (!drawn) return;
+    native.rendered().catch((e: unknown) => console.warn("[tabs] could not report rendering", e));
+  }, [native, drawn]);
+}
+
 /** 탭 줄의 명령과, 마지막 명령이 실패했으면 그 까닭. */
 function useTabCommands(
   native: TabsNative,
@@ -115,6 +123,7 @@ export function TabStrip({ native = tauriTabsNative, reveal = revealItemInDir }:
   const state = useTabCommands(native, reveal, list);
   const { commands, now } = state;
   useReportVisible(native, list);
+  useReportRendered(native, list !== undefined);
   const actions = useMemo(
     () => tabActions({ strings, platform, commands, list: now }),
     [strings, platform, commands, now],

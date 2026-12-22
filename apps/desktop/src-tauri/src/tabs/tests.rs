@@ -1581,6 +1581,69 @@ fn a_question_about_a_loading_tab_survives_its_page_start() {
     f.until("the answer was ignored", || !f.tabs().has(&a));
 }
 
+// ── 처음 고른 탭 ─────────────────────────────────────────────────────────
+
+/// 두 탭을 되살려 뒤 탭은 띄우지 않은 앱. (앱, 보이는 탭, 띄우지 않은 탭).
+fn restored(render_within: Duration) -> (Fixture, String, String) {
+    let f = Fixture::new();
+    let (cold, shown) = (f.open("cold"), f.open("shown"));
+    let f = f.restart();
+    restore(f.handle(), Some(&f.registry));
+    *f.tabs().render_within.lock().unwrap() = Some(render_within);
+    (f, shown, cold)
+}
+
+/// 처음 고른 탭은 그려졌다고 알릴 때까지 앞 탭이 보인다. 한 번 그려진 탭은 기다리지 않는다.
+#[test]
+fn a_restored_tab_is_shown_once_it_is_drawn() {
+    let (f, shown, cold) = restored(Duration::from_secs(60));
+    menu(&f, "tabs.next", Some("main-1"));
+    f.until("the tab was not loaded", || f.webviews().len() == 2);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(f.layout()[0].1, shown, "빈 화면을 보였다");
+    f.invoke(&cold, "tabs_rendered", json!({})).unwrap();
+    f.until("the drawn tab was not shown", || f.layout()[0].1 == cold);
+    f.invoke(&shown, "tabs_rendered", json!({})).unwrap();
+    f.invoke(&cold, "tabs_show", json!({ "tab": shown }))
+        .unwrap();
+    f.invoke(&shown, "tabs_show", json!({ "tab": cold }))
+        .unwrap();
+    assert_eq!(f.layout()[0].1, cold);
+}
+
+/// 끝내 그려지지 않는 탭(멈춤)도 시한 뒤에 보인다 — 앞 탭에 갇히지 않는다. 그리다 죽으면 곧바로 오류 페이지를 보인다.
+#[test]
+fn a_restored_tab_that_never_draws_is_shown_anyway() {
+    let (f, shown, cold) = restored(Duration::from_millis(50));
+    f.invoke(&shown, "tabs_show", json!({ "tab": cold }))
+        .unwrap();
+    assert_eq!(f.layout()[0].1, cold);
+
+    let (f, _, cold) = restored(Duration::from_secs(60));
+    menu(&f, "tabs.next", Some("main-1"));
+    f.until("the tab was not loaded", || f.webviews().len() == 2);
+    on_process_gone(&f.webview(&cold));
+    f.until("the crashed tab was not shown", || f.layout()[0].1 == cold);
+    f.until("no error page", || query(&f, &cold) == CRASHED_QUERY);
+}
+
+/// 새 문서가 시작되면 앞 문서가 그린 것은 없는 것이다. 탭을 닫았다 다시 연 것도 같다.
+#[test]
+fn a_new_document_has_to_be_drawn_again() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let drawn = |id: &str| f.tabs().rendered().contains(id);
+    f.invoke(&a, "tabs_rendered", json!({})).unwrap();
+    assert!(drawn(&a));
+    let page = Url::parse("tauri://localhost/index.html").unwrap();
+    on_page_started(&f.webview(&a), &page);
+    assert!(!drawn(&a));
+    f.invoke(&a, "tabs_rendered", json!({})).unwrap();
+    close(&f, &b, &[&a]);
+    f.open_id(windows::project_of_label(&a).unwrap(), Activation::Front);
+    assert!(!drawn(&a));
+}
+
 // ── 옮기기 ────────────────────────────────────────────────────────────────
 
 /// 옮긴 탭은 같은 웹뷰다(정리가 돌지 않는다). 두 창의 탭 줄 · 제목이 맞고, 비운 창은 닫힌다.

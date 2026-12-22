@@ -14,6 +14,7 @@
     "tabs_answer_close": ["close", "request"],
     "tabs_set_title": ["title"],
     "tabs_set_marks": ["marks"],
+    "tabs_rendered": [],
     "tabs_set_visible": ["visible"],
     "tabs_reload": [],
     "window_bring_forward": [],

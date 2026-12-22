@@ -9,12 +9,16 @@ const tauri = vi.hoisted(() => ({
   list: undefined as unknown,
   /** `tabs_ack_close` 의 답 — 요청이 아직 살아 있는가. */
   alive: true,
+  /** 있으면 그 명령의 답을 이것이 풀릴 때까지 붙든다. */
+  hold: undefined as { command: string; until: Promise<void> } | undefined,
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (command: string, args?: unknown) => {
     tauri.calls.push({ command, args });
-    if (command === "tabs_ack_close") return tauri.alive;
+    const { alive } = tauri;
+    if (tauri.hold?.command === command) await tauri.hold.until;
+    if (command === "tabs_ack_close") return alive;
     return command === "tabs_list" ? tauri.list : undefined;
   },
 }));
@@ -51,6 +55,7 @@ beforeEach(() => {
   tauri.listeners.clear();
   tauri.list = list;
   tauri.alive = true;
+  tauri.hold = undefined;
 });
 
 describe("the contract with src-tauri/src/tabs", () => {
@@ -139,6 +144,7 @@ describe("tauriTabsNative", () => {
     await native.moveTargets();
     await native.setTitle("t");
     await native.setMarks({ unsaved: false, approvals: 0, machine: null });
+    await native.rendered();
     await native.setVisible(true);
     await native.reload();
     vi.stubGlobal("document", { hasFocus: () => false });
@@ -239,6 +245,28 @@ describe("tauriTabsNative", () => {
       expect(acked()).toEqual([1, 1]);
     });
 
+    it("starts over when a new request comes before the answer to the last one has landed", async () => {
+      await started();
+      let land = () => {};
+      tauri.hold = {
+        command: "tabs_answer_close",
+        until: new Promise((resolve) => (land = resolve)),
+      };
+      decide(false);
+      await vi.waitFor(() => expect(answered()).toEqual([{ request: 1, close: false }]));
+      ask(2, "window");
+      await wait(0);
+      expect(check).toHaveBeenCalledTimes(1);
+      tauri.hold = undefined;
+      land();
+      await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+      expect(check).toHaveBeenLastCalledWith("window");
+      expect(acked()).toEqual([1, 2]);
+      decide(true);
+      await vi.waitFor(() => expect(answered()).toHaveLength(2));
+      expect(answered()[1]).toEqual({ request: 2, close: true });
+    });
+
     it("starts over with the new request when the first one turns out withdrawn", async () => {
       tauri.alive = false;
       ask(1);
@@ -249,6 +277,28 @@ describe("tauriTabsNative", () => {
       decide(false);
       await vi.waitFor(() => expect(answered()).toEqual([{ request: 2, close: false }]));
     });
+  });
+
+  it("sends the visibility one at a time and only the latest of what changed meanwhile", async () => {
+    const native = await freshNative();
+    const sent = () =>
+      tauri.calls
+        .filter((c) => c.command === "tabs_set_visible")
+        .map((c) => (c.args as { visible: boolean }).visible);
+    let land = () => {};
+    tauri.hold = {
+      command: "tabs_set_visible",
+      until: new Promise((resolve) => (land = resolve)),
+    };
+    const all = [false, true, false, true].map((visible) => native.setVisible(visible));
+    expect(sent()).toEqual([false]);
+    tauri.hold = undefined;
+    land();
+    await Promise.all(all);
+    expect(sent()).toEqual([false, true]);
+    // 같은 값이어도 다시 부르면 보낸다 — 다른 창으로 옮긴 뒤다.
+    await native.setVisible(true);
+    expect(sent()).toEqual([false, true, true]);
   });
 
   it("reads the list once it listens and drops lists older than the last one", async () => {

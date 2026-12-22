@@ -28,6 +28,7 @@ export function fakeTabsNative() {
     setTitle: call("setTitle"),
     setMarks: call("setMarks"),
     // 사람의 조작이 아니라 적지 않는다.
+    rendered: async () => {},
     setVisible: async () => {},
     onFailure: () => () => {},
     reload: call("reload"),

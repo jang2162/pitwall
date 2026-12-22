@@ -231,6 +231,7 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::tabs::commands::tabs_answer_close,
             crate::tabs::commands::tabs_set_title,
             crate::tabs::commands::tabs_set_marks,
+            crate::tabs::commands::tabs_rendered,
             crate::tabs::commands::tabs_set_visible,
             crate::tabs::commands::tabs_reload,
             crate::tabs::commands::window_bring_forward,

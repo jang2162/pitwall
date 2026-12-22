@@ -176,6 +176,13 @@ pub async fn tabs_ack_close<R: Runtime>(webview: Webview<R>, request: u64) -> Re
 }
 
 #[tauri::command]
+pub async fn tabs_rendered<R: Runtime>(webview: Webview<R>) -> Result<(), String> {
+    window_of(&webview)?;
+    webview.state::<Tabs>().render_ended(webview.label());
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn tabs_set_visible<R: Runtime>(
     webview: Webview<R>,
     visible: bool,

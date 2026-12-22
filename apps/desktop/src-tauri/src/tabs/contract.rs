@@ -21,6 +21,7 @@
 //! | `tabs_answer_close` | `request` · `close` | [`CLOSE_REQUESTED_EVENT`] 의 답. 사람이 보는 동안 얼마든지 늦어도 된다 |
 //! | `tabs_set_title` | `title` | 부른 탭의 이름. 창 제목은 Rust 가 보이는 탭의 것만 쓴다 |
 //! | `tabs_set_marks` | `marks` | 부른 탭의 표지([`TabMarks`]) |
+//! | `tabs_rendered` | — | 부른 탭의 페이지가 탭 줄까지 그렸다. 처음 고른 탭은 이때 앞 탭과 바뀐다(오지 않으면 1초 뒤) |
 //! | `tabs_set_visible` | `visible` | 부른 탭이 화면에 보이는가(`document.visibilityState`). 보이는 탭의 것만 듣는다 — [`TabList::front`] 를 고른다 |
 //! | `tabs_reload` | — | 죽은 탭의 오류 페이지가 부른다 — 프로젝트를 다시 읽는다 |
 //! | `window_bring_forward` | — | 앱이 포커스를 가졌으면 부른 웹뷰를 보이고 그 창을 앞으로 |

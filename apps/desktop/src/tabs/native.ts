@@ -53,6 +53,8 @@ export interface TabsNative {
   setTitle(title: string): Promise<void>;
   /** 이 탭의 표지. */
   setMarks(marks: TabMarks): Promise<void>;
+  /** 이 페이지가 탭 줄까지 그렸다. 처음 고른 탭은 이때까지 앞 탭이 대신 보인다. */
+  rendered(): Promise<void>;
   /** 이 탭이 화면에 보이는가. 다른 앱에 완전히 가려지거나 최소화한 창은 보이지 않는다. */
   setVisible(visible: boolean): Promise<void>;
   /** 메뉴로 시킨 명령의 실패(이 웹뷰가 부른 것은 거절로 온다). 해제 함수를 돌려준다. */
@@ -111,20 +113,25 @@ async function answerClose(request: number, reason: TabCloseReason) {
   if (checking) return askedAgain(checking, request, reason);
   const now = { request, reason };
   checking = now;
-  try {
-    await check(now);
-  } finally {
-    checking = undefined;
-  }
+  // 답을 보내고 돌아오는 사이 Rust 가 그 답으로 닫기를 거두고 새로 물었을 수 있다 — 답한 것보다 새 요청이면 처음부터 한다.
+  let done: number;
+  do {
+    done = await check(now).catch((e: unknown) => {
+      warn("close answer")(e);
+      return now.request;
+    });
+  } while (now.request !== done);
+  checking = undefined;
 }
 
-async function check(now: Check) {
+/** 확인 하나를 끝까지 한다. 답한(또는 거둔 것으로 드러난) 요청의 번호를 돌려준다. */
+async function check(now: Check): Promise<number> {
   // 받았다고 먼저 알린다 — 알리지 않으면 Rust 는 이 탭이 멈춘 것으로 본다. 그사이 거둔 요청이면 묻지 않는다. 거둔 뒤 새 요청이 와 있으면
   // 그것으로 처음부터 한다.
   for (;;) {
     const { request } = now;
     if (await invoke<boolean>("tabs_ack_close", { request })) break;
-    if (now.request === request) return;
+    if (now.request === request) return request;
   }
   let close = true;
   try {
@@ -134,7 +141,9 @@ async function check(now: Check) {
     warn("close check")(e);
     close = false;
   }
-  await invoke("tabs_answer_close", { request: now.request, close });
+  const { request } = now;
+  await invoke("tabs_answer_close", { request, close });
+  return request;
 }
 
 function armGuard() {
@@ -149,6 +158,28 @@ function armGuard() {
       armed = false;
       warn("close guard")(e);
     });
+}
+
+/** 아직 보내지 않은 보임 값. */
+let nextVisible: { visible: boolean } | undefined;
+/** 보내는 중인 것. */
+let sendingVisible: Promise<void> | undefined;
+
+/** 보임을 알린다. 명령은 저마다 따로 돌아 차례가 뒤바뀔 수 있으므로 하나씩 보내고, 기다리는 사이 바뀐 것은 마지막 값만 보낸다. */
+function sendVisible(visible: boolean): Promise<void> {
+  nextVisible = { visible };
+  sendingVisible ??= (async () => {
+    try {
+      while (nextVisible) {
+        const { visible } = nextVisible;
+        nextVisible = undefined;
+        await invoke("tabs_set_visible", { visible }).catch(warn("visibility"));
+      }
+    } finally {
+      sendingVisible = undefined;
+    }
+  })();
+  return sendingVisible;
 }
 
 export const tauriTabsNative: TabsNative = {
@@ -191,7 +222,8 @@ export const tauriTabsNative: TabsNative = {
   },
   setTitle: (title) => invoke("tabs_set_title", { title }),
   setMarks: (marks) => invoke("tabs_set_marks", { marks }),
-  setVisible: (visible) => invoke("tabs_set_visible", { visible }),
+  rendered: () => invoke("tabs_rendered"),
+  setVisible: sendVisible,
   onFailure(listener) {
     let disposed = false;
     let unlisten: (() => void) | undefined;

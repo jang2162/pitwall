@@ -11,6 +11,7 @@
 //! 탭이 사라지는 길은 셋(닫기 · 자리에서 바꾸기 · 창이 사라짐)이고 모두 [`ipc::webview_gone`] 하나로 정리한다 — 웹뷰에는 닫힘 이벤트가
 //! 없다.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
@@ -45,6 +46,11 @@ const SAVE_AFTER: Duration = Duration::from_millis(400);
 /// 탭의 웹뷰가 닫기 요청을 받았다고 알리기를 기다리는 시간. 넘으면 멈춘 탭으로 보고 사람에게 묻는다.
 const ACK_WITHIN: Duration = Duration::from_secs(5);
 
+/// 처음 띄운 탭의 페이지가 그려지기를 기다리는 시간. 그동안 앞에 보던 탭이 남는다. 넘으면 그대로 보인다 — 멈춘 페이지 때문에 앞 탭에 갇히지
+/// 않게.
+#[cfg_attr(test, allow(dead_code))]
+const RENDER_WITHIN: Duration = Duration::from_secs(1);
+
 /// 앱 상태.
 #[derive(Default)]
 pub struct Tabs {
@@ -53,6 +59,10 @@ pub struct Tabs {
     /// 지난 세션을 되살리는 중이다([`Tabs::starting`]). 여는 일은 [`wait_restored`] 로 끝나기를 기다린다.
     restoring: Mutex<bool>,
     restored: Condvar,
+    /// 페이지가 탭 줄까지 그린(또는 그리다 죽은) 탭. 새 문서가 시작되면 뺀다.
+    rendered: Mutex<HashSet<String>>,
+    /// [`Tabs::rendered`] 에 들어왔다.
+    render_done: Condvar,
     /// 세션 파일([`session::file_name`]). 없으면(시험) 저장하지 않는다.
     file: Option<PathBuf>,
     save_turn: AtomicU64,
@@ -65,6 +75,9 @@ pub struct Tabs {
     /// 시험: [`ACK_WITHIN`] 대신 쓸 값.
     #[cfg(test)]
     ack_soon: Mutex<Option<Duration>>,
+    /// 시험: [`RENDER_WITHIN`] 대신 쓸 값. 없으면 기다리지 않는다 — mock 의 페이지는 그리지 않는다.
+    #[cfg(test)]
+    render_within: Mutex<Option<Duration>>,
     /// 시험: 앞으로 실패할 [`put_into`] 의 수(mock 의 `reparent` 는 실패하지 않는다).
     #[cfg(test)]
     failing_puts: std::sync::atomic::AtomicUsize,
@@ -158,6 +171,37 @@ impl Tabs {
             return within;
         }
         ACK_WITHIN
+    }
+
+    fn render_within(&self) -> Duration {
+        #[cfg(test)]
+        return self.render_within.lock().unwrap().unwrap_or_default();
+        #[cfg(not(test))]
+        RENDER_WITHIN
+    }
+
+    fn rendered(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.rendered.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 그 탭의 페이지가 그려졌다. 죽었을 때도 부른다 — 더 기다릴 것이 없다.
+    fn render_ended(&self, id: &str) {
+        self.rendered().insert(id.to_owned());
+        self.render_done.notify_all();
+    }
+
+    /// 그 탭의 페이지가 그려지기를 [`RENDER_WITHIN`] 까지 기다린다. 상태 잠금을 쥔 채 · 메인 스레드에서 부르지 않는다.
+    fn wait_rendered(&self, id: &str) {
+        waits_for_main();
+        let waiting = |rendered: &mut HashSet<String>| !rendered.contains(id);
+        let (rendered, waited) = self
+            .render_done
+            .wait_timeout_while(self.rendered(), self.render_within(), waiting)
+            .unwrap_or_else(PoisonError::into_inner);
+        drop(rendered);
+        if waited.timed_out() {
+            tracing::debug!(tab = id, "showing a tab that has not rendered yet");
+        }
     }
 
     pub fn quitting(&self) -> bool {
@@ -669,6 +713,8 @@ fn load<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<bool> {
         entry.error_page = entry.dead;
         (window, entry.clone())
     };
+    // 앞서 닫힌 같은 프로젝트의 것이 남아 있을 수 있다.
+    tabs.rendered().remove(id);
     if let Some(project) = entry.project_id() {
         // 띄우지 않은 사이 바뀐 이름을 따라잡는다.
         if let Some((name, root)) = launch::prepare_tab(app, project)
@@ -698,9 +744,14 @@ fn load<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<bool> {
     Ok(true)
 }
 
-/// 탭을 보일 수 있게 한다: 띄우지 않았으면 띄우고, 죽은 채 기다리던 탭이면 오류 페이지로 옮긴다.
+/// 탭을 보일 수 있게 한다: 띄우지 않았으면 띄우고, 죽은 채 기다리던 탭이면 오류 페이지로 옮긴다. 갓 띄운 페이지는 그려질 때까지 기다린다 —
+/// 바로 보이면 탭 줄도 없는 빈 화면이 스친다.
 fn ready_to_show<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<()> {
     load(app, id)?;
+    let tabs = app.state::<Tabs>();
+    if !tabs.is_dead(id) {
+        tabs.wait_rendered(id);
+    }
     let crashed = app
         .state::<Tabs>()
         .model()
@@ -1822,6 +1873,7 @@ pub fn on_page_started<R: Runtime>(webview: &Webview<R>, url: &Url) {
     page.set_query(None);
     let _ = tabs.page.set(page);
     let id = webview.label();
+    tabs.rendered().remove(id);
     let unanswerable = tabs.model().page_started(id);
     tell_front(webview.app_handle());
     if let Some(request) = unanswerable {
@@ -1865,6 +1917,7 @@ pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
         entry.marks = TabMarks::default();
         (asked, again)
     };
+    tabs.render_ended(id);
     let id = id.to_owned();
     later(app, move |app| {
         // 닫으려던 탭이면 미저장 편집은 이미 사라졌다. 남은 물을 것은 실행뿐이다.
