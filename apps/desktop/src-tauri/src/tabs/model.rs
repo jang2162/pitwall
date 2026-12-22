@@ -61,12 +61,20 @@ impl Entry {
     }
 }
 
+/// 답을 기다리는 물음.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Ask {
+    tab: String,
+    request: u64,
+    /// 웹뷰가 받았다고 알렸다 — 이제 답은 사람에게 달렸다.
+    acked: bool,
+}
+
 /// 진행 중인 닫기. 한 번에 한 탭에만 묻는다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Closing {
     queue: VecDeque<String>,
-    /// 답을 기다리는 탭과 요청 번호.
-    asked: Option<(String, u64)>,
+    asked: Option<Ask>,
     reason: CloseReason,
 }
 
@@ -346,7 +354,7 @@ impl Model {
             closing.reason = reason;
             closing.queue.clear();
         }
-        let asked = closing.asked.as_ref().map(|(tab, _)| tab.clone());
+        let asked = closing.asked.as_ref().map(|ask| ask.tab.clone());
         for id in wanted {
             if asked.as_deref() != Some(&id) && !closing.queue.contains(&id) {
                 closing.queue.push_back(id);
@@ -379,7 +387,11 @@ impl Model {
             if !entry.answers() {
                 return Step::Drop { tab, reason };
             }
-            closing.asked = Some((tab.clone(), request));
+            closing.asked = Some(Ask {
+                tab: tab.clone(),
+                request,
+                acked: false,
+            });
             self.next_request = request;
             return Step::Ask {
                 tab,
@@ -394,17 +406,29 @@ impl Model {
     /// 답이 왔다. 지금 기다리는 요청이 아니면 `None`(닫기가 이미 거둬졌다).
     pub fn answered(&mut self, tab: &str, request: u64) -> Option<CloseReason> {
         let closing = self.window_of_mut(tab)?.closing.as_mut()?;
-        if closing.asked.as_ref() != Some(&(tab.to_owned(), request)) {
-            return None;
-        }
+        closing
+            .asked
+            .as_ref()
+            .filter(|ask| ask.tab == tab && ask.request == request)?;
         closing.asked = None;
         Some(closing.reason)
     }
 
     /// 그 탭이 지금 답을 기다리는 요청 번호.
     pub fn asked(&self, tab: &str) -> Option<u64> {
-        let (asked, request) = self.window_of(tab)?.closing.as_ref()?.asked.as_ref()?;
-        (asked == tab).then_some(*request)
+        let ask = self.window_of(tab)?.closing.as_ref()?.asked.as_ref()?;
+        (ask.tab == tab).then_some(ask.request)
+    }
+
+    /// 웹뷰가 물음을 받았다. 지금 기다리는 요청이 아니면 거짓이다(그사이 거뒀다).
+    pub fn ack(&mut self, tab: &str, request: u64) -> bool {
+        let ask = self
+            .window_of_mut(tab)
+            .and_then(|w| w.closing.as_mut()?.asked.as_mut())
+            .filter(|ask| ask.tab == tab && ask.request == request);
+        let Some(ask) = ask else { return false };
+        ask.acked = true;
+        true
     }
 
     /// 닫기를 거둔다.

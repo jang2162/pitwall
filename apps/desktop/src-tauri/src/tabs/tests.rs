@@ -180,11 +180,10 @@ impl Fixture {
     }
 
     fn new_window(&self) -> String {
-        let tabs = self.tabs();
-        let _ops = tabs.ops();
-        let entry = Entry::new_tab(tabs.model().next_new_tab_label());
-        let id = entry.id.clone();
-        open_window(self.handle(), vec![entry], &id, None, true).unwrap()
+        let id = open_new_tab(self.handle(), &NewTabIn::NewWindow).unwrap();
+        let model = self.tabs();
+        let model = model.model();
+        model.window_of(&id).unwrap().label.clone()
     }
 
     /// 다른 스레드로 넘긴 일([`later`])의 결과를 기다린다.

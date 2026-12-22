@@ -746,6 +746,8 @@ fn replace<R: Runtime>(
 pub enum NewTabIn {
     /// 이 창의 끝에 늘 새로(탭 줄의 「+」).
     Window(String),
+    /// 늘 새 창에(「새 창」).
+    NewWindow,
     /// 「드는 창」 — 그 창에 새 탭 화면이 있으면 그것을 보인다(인자 없는 `pitwall` · 메뉴 · S2).
     Host,
 }
@@ -756,6 +758,7 @@ pub fn open_new_tab<R: Runtime>(app: &AppHandle<R>, place: &NewTabIn) -> tauri::
     let _ops = tabs.ops();
     let (window, existing) = match place {
         NewTabIn::Window(label) => (Some(label.clone()), None),
+        NewTabIn::NewWindow => (None, None),
         NewTabIn::Host => {
             let focused = focused_window(app);
             let model = tabs.model();

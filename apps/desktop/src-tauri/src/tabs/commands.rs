@@ -98,6 +98,17 @@ pub async fn tabs_new<R: Runtime>(webview: Webview<R>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn tabs_new_window<R: Runtime>(webview: Webview<R>) -> Result<(), String> {
+    window_of(&webview)?;
+    blocking(&webview, |app| {
+        super::open_new_tab(app, &NewTabIn::NewWindow)
+            .map(drop)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn tabs_open_here<R: Runtime>(
     webview: Webview<R>,
     project_id: String,
@@ -150,6 +161,16 @@ pub async fn tabs_guard_close<R: Runtime>(webview: Webview<R>) -> Result<(), Str
         entry.guarded = true;
     }
     Ok(())
+}
+
+/// 돌려주는 값이 거짓이면 이미 거둔 요청이다 — 웹뷰는 묻지 않는다.
+#[tauri::command]
+pub async fn tabs_ack_close<R: Runtime>(webview: Webview<R>, request: u64) -> Result<bool, String> {
+    window_of(&webview)?;
+    Ok(webview
+        .state::<Tabs>()
+        .model()
+        .ack(webview.label(), request))
 }
 
 #[tauri::command]

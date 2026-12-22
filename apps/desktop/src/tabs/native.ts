@@ -30,6 +30,8 @@ export interface TabsNative {
   reorder(tab: string, index: number): Promise<void>;
   /** 이 창 끝에 새 탭 화면을 열고 보인다. */
   newTab(): Promise<void>;
+  /** 새 탭 화면 하나로 새 창을 연다. */
+  newWindow(): Promise<void>;
   /** 이 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 열려 있으면 그 탭으로 간다. */
   openHere(open: TabOpenHere): Promise<void>;
   /** 다른 창으로 옮긴다. `null` 이면 새 창. */
@@ -62,19 +64,25 @@ function listen<T>(event: string, listener: (payload: T) => void): Promise<() =>
 let guard: ((reason: TabCloseReason) => Promise<boolean>) | undefined;
 let armed = false;
 
+async function answerClose(request: number, reason: TabCloseReason) {
+  // 받았다고 먼저 알린다 — 알리지 않으면 Rust 는 이 탭이 멈춘 것으로 본다. 그사이 거둔 요청이면 묻지 않는다.
+  if (!(await invoke<boolean>("tabs_ack_close", { request }))) return;
+  let close = true;
+  try {
+    if (guard) close = await guard(reason);
+  } catch (e) {
+    // 확인이 던지면 닫지 않는다 — 미저장 편집을 잃는 쪽으로 기울지 않게.
+    warn("close check")(e);
+    close = false;
+  }
+  await invoke("tabs_answer_close", { request, close });
+}
+
 function armGuard() {
   if (armed) return;
   armed = true;
   listen<TabCloseRequested>(TAB_CLOSE_REQUESTED_EVENT, ({ request, reason }) => {
-    const asked = guard ? guard(reason) : Promise.resolve(true);
-    asked
-      // 확인이 던지면 닫지 않는다 — 미저장 편집을 잃는 쪽으로 기울지 않게.
-      .catch((e: unknown) => {
-        warn("close check")(e);
-        return false;
-      })
-      .then((close) => invoke("tabs_answer_close", { request, close }))
-      .catch(warn("close answer"));
+    void answerClose(request, reason).catch(warn("close answer"));
   })
     // 듣기를 건 뒤에 켠다 — 먼저 켜면 그사이의 요청이 답 없이 남는다.
     .then(() => invoke("tabs_guard_close"))
@@ -111,6 +119,7 @@ export const tauriTabsNative: TabsNative = {
   close: (tabs) => invoke("tabs_close", { tabs }),
   reorder: (tab, index) => invoke("tabs_reorder", { tab, index }),
   newTab: () => invoke("tabs_new"),
+  newWindow: () => invoke("tabs_new_window"),
   openHere: (open) => invoke("tabs_open_here", { ...open }),
   move: (tab, window) => invoke("tabs_move", { tab, window }),
   moveTargets: () => invoke("tabs_move_targets"),
