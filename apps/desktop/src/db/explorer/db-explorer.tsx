@@ -698,6 +698,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           confirm: S.confirm,
           // 처음 포커스는 [취소] 다 — Enter 한 번으로 보안을 낮추지 않게.
           danger: true,
+          dangerLabel: S.confirmDanger,
         });
         if (!yes) return;
         if ((await model.encryptWithoutVerifying(plan)) === "changed")
@@ -845,7 +846,9 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
     return copy || null;
   }
 
-  const body = (() => {
+  // 트리에 보일 행이 없을 때의 글. 트리의 앞 형제다 — 트리 안에 두면 WebKit 이 트리를 generic 으로 내리고, 행이 온 뒤에도 그 판정이
+  // 남는다(src/test-support/aria-tree.ts).
+  const notice = (() => {
     if (!list) {
       const error = model.connectionListError();
       return (
@@ -870,45 +873,47 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           </Button>
         </div>
       );
-    return (
-      // 높이 상자는 `presentation` 이다 — 역할 없는 div 가 트리와 항목 사이에 있으면 macOS 의 WebKit 이 트리를 generic 으로 내려
-      // 행을 접근성 트리에서 펼칠 수 없다(src/test-support/aria-tree.ts).
-      <div
-        role="presentation"
-        className="relative w-full"
-        style={{ height: virtualizer.getTotalSize() }}
-      >
-        {virtualizer.getVirtualItems().map((item) => {
-          const row = rows[item.index];
-          if (!row) return null;
-          return (
-            <RowView
-              key={item.key}
-              row={row}
-              index={item.index}
-              start={item.start}
-              height={item.size}
-              selected={item.index === selectedIndex}
-              model={model}
-              T={T}
-              tls={tlsHelp}
-              onPointerDown={startDrag}
-              onClick={(r) => {
-                model.select(r.id);
-                if (r.kind === "more") void model.loadMore(r.parent);
-              }}
-              onDoubleClick={activate}
-              onToggle={(r) => void model.toggle(r.id)}
-              onContextMenu={(r) => {
-                model.select(r.id);
-                setMenuRow(r);
-              }}
-            />
-          );
-        })}
-      </div>
-    );
+    return null;
   })();
+
+  const body = !notice && (
+    // 높이 상자는 `presentation` 이다 — 역할 없는 div 가 트리와 항목 사이에 있으면 macOS 의 WebKit 이 트리를 generic 으로 내려
+    // 행을 접근성 트리에서 펼칠 수 없다(src/test-support/aria-tree.ts).
+    <div
+      role="presentation"
+      className="relative w-full"
+      style={{ height: virtualizer.getTotalSize() }}
+    >
+      {virtualizer.getVirtualItems().map((item) => {
+        const row = rows[item.index];
+        if (!row) return null;
+        return (
+          <RowView
+            key={item.key}
+            row={row}
+            index={item.index}
+            start={item.start}
+            height={item.size}
+            selected={item.index === selectedIndex}
+            model={model}
+            T={T}
+            tls={tlsHelp}
+            onPointerDown={startDrag}
+            onClick={(r) => {
+              model.select(r.id);
+              if (r.kind === "more") void model.loadMore(r.parent);
+            }}
+            onDoubleClick={activate}
+            onToggle={(r) => void model.toggle(r.id)}
+            onContextMenu={(r) => {
+              model.select(r.id);
+              setMenuRow(r);
+            }}
+          />
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -1007,6 +1012,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
       )}
       <ContextMenu.Root>
         <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+          {notice}
           <ContextMenu.Trigger asChild>
             <div
               ref={scrollRef}

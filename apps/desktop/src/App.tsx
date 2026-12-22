@@ -29,12 +29,13 @@ import { HostProvider } from "./rpc/host";
 import { type SettingsNative, tauriSettingsNative } from "./settings/native";
 import { SettingsWindow } from "./settings/settings-window";
 import type { HostTarget } from "./tauri-transport";
+import { StatusBarProvider } from "./status-bar/status-bar";
 import { type TabsNative, tauriTabsNative } from "./tabs/native";
 import { TabStrip } from "./tabs/tab-strip";
-import { ThemeSwitcher, useTheme } from "./theme/theme-switcher";
+import { useTheme } from "./theme/theme-switcher";
 import { tauriWelcomeNative, type WelcomeNative } from "./welcome/native";
-import { type WelcomeLog, WelcomeWindow } from "./welcome/welcome-window";
-import { WELCOME_TITLE, type WindowKind } from "./window-kind";
+import { WelcomeWindow } from "./welcome/welcome-window";
+import type { WindowKind } from "./window-kind";
 
 // src-tauri/src/main.rs 의 LOCAL_HOST_ID.
 const LOCAL_HOST = { hostId: "local" };
@@ -47,19 +48,6 @@ const LOCAL_HOST = { hostId: "local" };
 export function windowHostTarget(kind: WindowKind, search: string): HostTarget {
   const projectId = kind === "project" ? projectIdFromQuery(search) : undefined;
   return projectId === undefined ? LOCAL_HOST : { projectId };
-}
-
-function Welcome({ native, log }: { native: WelcomeNative; log?: WelcomeLog }) {
-  return (
-    <>
-      <main className="flex min-h-0 flex-1 flex-col">
-        <WelcomeWindow native={native} log={log} />
-      </main>
-      <footer className="flex h-[22px] flex-none items-center justify-end border-t border-ui-border bg-ui-statusbar px-2 text-ui-statusbar-foreground">
-        <ThemeSwitcher />
-      </footer>
-    </>
-  );
 }
 
 // 모든 창에 있는 액션. 프로젝트 창의 툴 윈도우 액션은 ProjectWindow 가 등록한다. `window.close` 는 에디터가 있는 창(프로젝트 창 ·
@@ -88,15 +76,13 @@ function AppActions({ native, kind }: { native: KeymapNative; kind: WindowKind }
   return null;
 }
 
-/** 프로젝트 탭이 아닌 화면(웰컴 · 설정 · 단일 파일)의 제목 줄. 프로젝트 창은 툴바(layout/project-toolbar.tsx)가 이름을 단다. */
-function WindowTitle({ kind }: { kind: Exclude<WindowKind, "project"> }) {
+/** 설정 · 단일 파일 창의 제목 줄. 프로젝트 창은 툴바(layout/project-toolbar.tsx)가, 새 탭 화면은 탭 줄이 이름을 단다. */
+function WindowTitle({ kind }: { kind: "settings" | "file" }) {
   const titles = useAppStrings().windowTitles;
   const title =
-    kind === "welcome"
-      ? WELCOME_TITLE
-      : kind === "file"
-        ? fileWindowTitle(filePathFromQuery(window.location.search) ?? "")
-        : titles.settings;
+    kind === "file"
+      ? fileWindowTitle(filePathFromQuery(window.location.search) ?? "")
+      : titles.settings;
   return <span data-tauri-drag-region>{title}</span>;
 }
 
@@ -113,8 +99,8 @@ function WindowCheckouts({ kind, children }: { kind: WindowKind; children: React
 export function App({
   kind,
   native = keymapNativeFor(kind),
-  tabsNative = tauriTabsNative,
   welcomeNative = tauriWelcomeNative,
+  tabsNative = tauriTabsNative,
   settingsNative = tauriSettingsNative,
   fileNative,
   log,
@@ -122,8 +108,9 @@ export function App({
 }: {
   kind: WindowKind;
   native?: KeymapNative;
-  tabsNative?: TabsNative;
   welcomeNative?: WelcomeNative;
+  /** 탭 줄이 네이티브와 주고받는 것(시험은 test-support/tabs.ts 의 가짜를 넘긴다). */
+  tabsNative?: TabsNative;
   settingsNative?: SettingsNative;
   /** 단일 파일 창의 「프로젝트로 열기」(시험은 가짜를 넘긴다). */
   fileNative?: FileWindowNative;
@@ -142,21 +129,27 @@ export function App({
             <KeymapProvider native={native} log={log}>
               <AppActions native={native} kind={kind} />
               <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
-                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 맨 윗줄이 창을 옮기는 손잡이가 된다. 프로젝트 탭은 탭 줄이 맨 위이고 그 아래
-                    둘째 줄이 툴바다(20-project-tabs.md 결정 PT-D4) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
-                {kind === "project" && <TabStrip native={tabsNative} />}
-                <header
-                  className="titlebar bg-ui-toolbar"
-                  data-tauri-drag-region
-                  data-toolbar={kind === "project" ? "" : undefined}
-                >
-                  {kind === "project" ? (
-                    <ProjectToolbar setWindowTitle={native.setWindowTitle} />
-                  ) : (
-                    <WindowTitle kind={kind} />
-                  )}
-                </header>
-                {kind === "welcome" && <Welcome native={welcomeNative} log={log} />}
+                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 맨 윗줄이 창을 옮기는 손잡이가 된다. 탭은 탭 줄이 맨 위이고 그 아래 둘째 줄이
+                    툴바다(20-project-tabs.md 결정 PT-D4) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
+                {(kind === "project" || kind === "welcome") && <TabStrip native={tabsNative} />}
+                {kind !== "welcome" && (
+                  <header
+                    className="titlebar bg-ui-toolbar"
+                    data-tauri-drag-region
+                    data-toolbar={kind === "project" ? "" : undefined}
+                  >
+                    {kind === "project" ? (
+                      <ProjectToolbar setWindowTitle={native.setWindowTitle} />
+                    ) : (
+                      <WindowTitle kind={kind} />
+                    )}
+                  </header>
+                )}
+                {kind === "welcome" && (
+                  <StatusBarProvider>
+                    <WelcomeWindow native={welcomeNative} log={log} />
+                  </StatusBarProvider>
+                )}
                 {kind === "project" && (
                   <ProjectWindow
                     log={log}

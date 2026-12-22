@@ -24,8 +24,6 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
-vi.setConfig({ testTimeout: 20_000 });
-
 const MINI = "SHA256:mini/fingerprint";
 const BOX = "SHA256:box/fingerprint";
 

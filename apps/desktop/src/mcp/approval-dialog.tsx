@@ -572,7 +572,7 @@ export function ApprovalDialog({
               testId="mcp-approval-name"
             />
           ))}
-          <div className="flex flex-none items-center gap-2 border-t border-ui-border pt-2">
+          <div className="flex flex-none flex-wrap items-center gap-2 border-t border-ui-border pt-2">
             <span
               data-testid="mcp-approval-remaining"
               className="text-ui-sm text-ui-muted-foreground"
@@ -625,7 +625,7 @@ export function ApprovalDialog({
             {machine !== undefined && request.answers.includes("machine") && (
               <Button
                 size="md"
-                className="inline-flex items-center gap-1"
+                className="inline-flex max-w-full items-center gap-1"
                 data-answer="machine"
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}
@@ -634,9 +634,11 @@ export function ApprovalDialog({
                 onClick={(e) => allow("machine", e)}
               >
                 {!armed && <Lock size={12} aria-hidden data-testid="mcp-approval-lock" />}
-                <MachineName machine={machine}>
-                  {(name) => (request.cli ? T.allowMachineCli(name) : T.allowMachine(name))}
-                </MachineName>
+                <span className="truncate">
+                  <MachineName machine={machine}>
+                    {(name) => (request.cli ? T.allowMachineCli(name) : T.allowMachine(name))}
+                  </MachineName>
+                </span>
               </Button>
             )}
           </div>

@@ -354,7 +354,7 @@ it("keeps asking while a project it could not read is read again, and names it o
   host.heldProject = undefined;
   await act(async () => held.forEach((answer) => answer()));
   await vi.waitFor(() => expect(dialog()?.textContent).toContain("「demo」 프로젝트를 신뢰할까?"));
-}, 30_000);
+});
 
 // 이 머신 프로젝트는 Windows 데스크톱에서 `\` 경로다(원격 Host 는 유닉스뿐). 루트가 `/` 하나면 폴더 이름이 없어 이름 없는 제목이다.
 it("names a project by its folder on either kind of path", () => {

@@ -58,6 +58,23 @@ Find the message or behaviour you see, then follow the fix. This page is for any
 
 **Fix:** Select **Edit Connection** and set the CA file in **CA Certificate** on the **SSL** tab. If you accept an unverified server, select **Don't Verify…** instead and read the confirmation. The connection stays encrypted, but a server that pretends to be yours goes unnoticed. The confirmation names the file it changes. If that is the shared file, committing it turns the check off for your team too.
 
+### "The server certificate is not meant for a server"
+
+**Cause:** The server uses a CA certificate as its own certificate, or the certificate does not allow server authentication. A certificate made with `openssl req -x509` and no other options is like this. Setting it in **CA Certificate** does not help.
+
+**Fix:** Reissue the certificate for a server. For a self-signed one, replace `db.example.com` with your host name (OpenSSL 3 or later):
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -subj "/CN=db.example.com" \
+  -addext "subjectAltName=DNS:db.example.com" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "extendedKeyUsage=serverAuth" \
+  -keyout server.key -out server.crt
+```
+
+Install both files on the server, then set `server.crt` in **CA Certificate** on the **SSL** tab.
+
 ### "The server certificate is valid for longer than this computer allows"
 
 **Cause:** macOS refuses a server certificate that is valid for more than 825 days, even when you set its CA.

@@ -765,7 +765,7 @@ it("restores five tabs with the active tab, cursor line and a hidden project pan
   expect(dock!.getPanel("project")).toBeUndefined();
 });
 
-// 위 시험과 나눈 것은 한 시험에서 다시 띄움을 세 번 겪으면 부하에서 5 초 제한을 넘기기 때문이다. 여기서는 저장 디바운스를
+// 한 시험에서 다시 띄움을 세 번 겪으면 길어 위 시험과 나눈다. 여기서는 저장 디바운스를
 // 기다리지 않고 창을 닫을 때의 즉시 저장(`closeGuard`)으로 저장본을 만든다 — 디바운스는 위 시험과 「한 번만 되살린다」 시험이 본다.
 it("keeps each project's layout and tabs apart across restarts", async () => {
   await mount();
@@ -883,7 +883,7 @@ it("writes the tab set and layout at once when the window is about to close (qui
   expect(savedState()?.layout).toBeDefined();
 });
 
-// 기다림은 가짜 시계로 흘린다 — 벽시계로 1.5 초를 실제로 기다리면 부하에서 시험 제한(5 초)을 먹는다. 상한 직전에는 닫히지 않고
+// 기다림은 가짜 시계로 흘린다 — 벽시계로 기다리면 1.5 초가 그대로 시험 시간이 된다. 상한 직전에는 닫히지 않고
 // 상한에서 닫히는 것으로 「잠깐만 기다린다」를 본다.
 it("closes the window when the Host does not answer the last write, after a short wait", async () => {
   await mount();

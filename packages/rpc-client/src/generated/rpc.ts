@@ -13130,7 +13130,13 @@ export type TlsProblem =
 "revoked" | 
 /**  Its validity period is longer than the OS allows (macOS refuses such a certificate even when its CA is trusted). */
 "validityTooLong" | 
-/**  Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation. */
+/**
+ *  It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by
+ *  default), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as
+ *  the connection's `sslrootcert` does not help.
+ */
+"wrongPurpose" | 
+/**  Refused for another reason (bad signature, encoding …). `message` holds the only explanation. */
 "other";
 
 /**  연결의 TLS 상태(10-ui.md 의 「서버 인증서를 검증하지 않음」 · 「평문」 표지 — M3-19). */

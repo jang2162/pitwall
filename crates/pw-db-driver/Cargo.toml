@@ -33,6 +33,8 @@ tokio = { workspace = true, features = [
 # 드라이버 셋(PG · MySQL · Redis)이 TLS 핸드셰이크 오류에서 rustls 의 인증서 오류를 같은 갈래로 읽는다(`tls::certificate_error`).
 # 드라이버들이 쓰는 판과 같은 워크스페이스 줄이다.
 rustls = { workspace = true, features = ["std"] }
+# OS 신뢰 저장소의 검증기(`os_verifier` — PG · Redis 가 함께 쓴다).
+rustls-platform-verifier = { workspace = true }
 # `fake_tls`(시험): 시험 CA · 서버 인증서를 그 자리에서 만들고(유효 기간이 시험의 대상이다) 그 인증서로 TLS 를 받는다. 판은 모두
 # 워크스페이스가 이미 쓰는 것이다.
 base64 = { version = "0.22.1", optional = true }

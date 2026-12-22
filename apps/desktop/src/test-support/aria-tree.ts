@@ -5,6 +5,9 @@
 // `aria-expanded` · 키보드가 보조 기술에 닿지 않는다(AccessibilityNodeObject::isValidTree). 역할 없는 `div` 로 감싼 것(가상 목록의
 // 높이 상자 등)도 틀린 트리다 — WebKit 의 커밋 c5d00a47c2 가 역할 없는 `div` · `span` 을 건너뛰게 고쳤지만 그보다 앞의 시스템
 // WebKit(macOS 27.2)은 그렇지 않다. `treeitem` 의 안쪽은 보지 않는다.
+//
+// 불러오는 중 · 비었음의 글도 트리 안에 두지 않는다 — 행이 와서 그 글이 사라진 뒤에도 트리는 generic 으로 남는다(macOS 27.3 의 앱에서 DB
+// 탐색기로 확인). 트리의 앞 형제로 둔다.
 
 /** 트리를 틀린 트리로 만드는 자손(태그 · 역할 · 글). 비면 WebKit 이 트리로 내보인다. */
 export function ariaTreeProblems(tree: Element): string[] {

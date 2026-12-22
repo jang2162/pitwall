@@ -103,6 +103,7 @@ import { GitLogReveal } from "../git/log/log-reveal";
 import { GitMerge } from "../git/merge/git-merge";
 import { OperationBanner } from "../git/merge/operation-banner";
 import { GitPrompts, MemberGitPrompts } from "../git/git-prompts";
+import { RemotePrompts } from "../checkout/remote-prompts";
 import { GitStatusWatch } from "../git/git-status";
 import { GitGutter } from "../git/gutter/git-gutter";
 import { useAppStrings } from "../i18n/app-strings";
@@ -1505,6 +1506,7 @@ function ProjectWindowBody({
                     </div>
                     {/* 활성이 아닌 다른 머신 멤버의 git 질문(미저장 확인 · askpass — 18-m7-plan M7-27). 활성 머신은 아래 `GitPrompts`. */}
                     <MemberGitPrompts active={active.machine} workspace={workspace} />
+                    <RemotePrompts />
                     {/* 기능은 활성 체크아웃의 연결 · 그 머신 프로젝트로 돈다(M7-11 ①). 머신이 바뀌면 다시 그린다 — 탭(도킹 영역)은 남는다. */}
                     <Fragment key={active.machine}>
                       {/* 다른 머신 체크아웃의 신뢰 — 묻기(그 머신 이름을 문장에 — M7-12 ① · M7-11b) · 상태바 항목 · 액션(V1-06). 이 머신은 창의 `TrustProvider`. */}

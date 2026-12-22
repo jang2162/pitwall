@@ -24,6 +24,7 @@ import { act as reactAct } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
+import { ariaTreeProblems } from "../../test-support/aria-tree";
 import defaultTheme from "../../../../../extensions/theme-default/themes/default.json";
 import { App } from "../../App";
 import { resetWindowFileTree } from "../../file-tree/project-view";
@@ -351,6 +352,8 @@ it.each(["split", "unified"] as const)(
     expect(header.querySelector(`[data-git-parent="${FIXTURE.show.parents[0]}"]`)).not.toBeNull();
     // 파일 트리에 바뀐 파일이 모두 있다.
     for (const f of FIXTURE.diff.files) expect(treeRow(f.path), f.path).not.toBeNull();
+    // macOS 의 WebKit 이 트리로 내보인다(src/test-support/aria-tree.ts).
+    expect(ariaTreeProblems(document.querySelector("[data-git-changes-tree]")!)).toEqual([]);
 
     expect(TEXT_FILES.map((f) => f.path)).toEqual(
       expect.arrayContaining([

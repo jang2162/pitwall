@@ -67,6 +67,8 @@ const fake = vi.hoisted(() => ({
   remoteTrust: "trusted" as "trusted" | "untrusted",
   /** 다른 머신의 `git.prompts` 가 처음 열리면 보낼 askpass 질문(그 머신 프로젝트 `r1` 의 스트림만 — 실제 Host 처럼). */
   remotePrompt: undefined as string | undefined,
+  /** 열린 `remote.prompts` 마다 질문 이벤트를 보내는 함수(스트림 id 가 연결마다라 배열로 둔다). */
+  remotePrompts: [] as ((event: unknown) => void)[],
   /** 연결 대상(JSON) → 받은 호출(메서드 · 인자). */
   byTarget: new Map<string, { method: string; params: Record<string, unknown> }[]>(),
   /** `lang.detect` 가 내는 언어(없으면 `null` — 언어 서버에 열지 않는다). */
@@ -238,6 +240,16 @@ vi.mock("../tauri-transport", async () => {
               ],
               warnings: [],
             });
+          case "remote.prompts": {
+            const streamId = next++;
+            reply({ streamId });
+            fake.remotePrompts.push((data) =>
+              send({ method: "stream.chunk", params: { streamId, data } }),
+            );
+            return;
+          }
+          case "remote.prompt.answer":
+            return reply(null);
           case "remote.connect": {
             if (machine !== "local") break;
             const streamId = next++;
@@ -492,6 +504,7 @@ beforeEach(() => {
   fake.localTrust = "trusted";
   fake.remoteTrust = "trusted";
   fake.remotePrompt = undefined;
+  fake.remotePrompts = [];
   fake.language = null;
   fake.remoteRoot = "/work/demo";
   fake.emitters = [];
@@ -1152,6 +1165,97 @@ it("sends what was typed in another machine's git password prompt to that machin
     { projectId: "r1", promptId: 1, answer: { kind: "askpass", value: SECRET } },
   ]);
   expect(answers({ projectId: "p1" })).toEqual([]);
+});
+
+const askpassDialogs = () => [...document.querySelectorAll("[data-testid=git-askpass-dialog]")];
+const sshAsks = (promptId: number, text: string) =>
+  act(async () => {
+    for (const send of fake.remotePrompts)
+      send({
+        kind: "open",
+        prompt: { promptId, request: { kind: "askpass", text, hint: "secret" } },
+      });
+  });
+const HOST = JSON.stringify({ hostId: "local" });
+
+// PT-04 리뷰 F1: 새 탭이 프로젝트로 바뀌면 ssh 의 질문을 받을 웰컴 화면이 없다 — 프로젝트 탭이 스스로 듣는다.
+it("asks the remote ssh question in a project tab, and listens before it opens the link", async () => {
+  window.history.replaceState(null, "", "/?window=project&project=b-2");
+  fake.bundles = [
+    {
+      id: "b-2",
+      name: "farm",
+      favorite: false,
+      tags: [],
+      openedAt: null,
+      implicit: false,
+      members: [{ machine: MINI, projectId: "r1", lastTarget: null }],
+    },
+  ];
+  await mount();
+  await vi.waitFor(() => expect(fake.linkStreams).toBeGreaterThan(0));
+  const order = fake.byTarget.get(HOST)!.map((c) => c.method);
+  expect(order).toContain("remote.prompts");
+  expect(order.indexOf("remote.prompts")).toBeLessThan(order.indexOf("remote.connect"));
+
+  await sshAsks(7, "me@mini's password: ");
+  await vi.waitFor(() => expect(askpassDialogs()).toHaveLength(1));
+  const dialog = askpassDialogs()[0]!;
+  expect(dialog.textContent).toContain("me@mini's password");
+  dialog.querySelector<HTMLInputElement>("input")!.value = "typed";
+  await act(async () => dialog.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+  expect(fake.byTarget.get(HOST)!.filter((c) => c.method === "remote.prompt.answer")).toEqual([
+    {
+      method: "remote.prompt.answer",
+      params: { promptId: 7, answer: { kind: "askpass", value: "typed" } },
+    },
+  ]);
+});
+
+it("keeps a remote ssh question off a hidden tab until the tab is shown", async () => {
+  let shown = false;
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() =>
+    shown ? "visible" : "hidden",
+  );
+  const show = async (now: boolean) => {
+    shown = now;
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  };
+  await mount();
+  await sshAsks(7, "me@mini's password: ");
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+  await show(true);
+  expect(askpassDialogs()).toHaveLength(1);
+  // 감추는 것은 취소가 아니다 — 다른 탭이 이어서 묻는다.
+  await show(false);
+  expect(askpassDialogs()).toHaveLength(0);
+  expect(fake.byTarget.get(HOST)!.filter((c) => c.method === "remote.prompt.answer")).toEqual([]);
+  // 다른 탭에서 답했다.
+  await act(async () => {
+    for (const send of fake.remotePrompts) send({ kind: "closed", promptId: 7 });
+  });
+  await show(true);
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+});
+
+it("asks one question at a time when git and the remote ssh both ask", async () => {
+  fake.remotePrompt = "Password for 'https://me@git.example':";
+  await mount();
+  await push({ worktree: REMOTE_MAIN });
+  await vi.waitFor(() => expect(askpassDialogs()).toHaveLength(1));
+  await sshAsks(7, "me@mini's password: ");
+  await settle();
+  expect(askpassDialogs()).toHaveLength(1);
+  expect(askpassDialogs()[0]!.textContent).toContain("me@git.example");
+  await act(async () =>
+    askpassDialogs()[0]!.querySelector<HTMLButtonElement>("button[type=submit]")!.click(),
+  );
+  await vi.waitFor(() => expect(askpassDialogs()[0]?.textContent).toContain("me@mini's password"));
+  expect(askpassDialogs()).toHaveLength(1);
 });
 
 // 실기 F-4: 활성 체크아웃을 다른 머신으로 갔다가 돌아와도 파일 트리는 그 머신의 루트를 **그 머신 연결 · 그 머신 프로젝트로** 읽는다 —

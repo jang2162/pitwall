@@ -272,7 +272,7 @@ describe("outline", () => {
 
   it("filters incrementally to what a fresh filter gives, matching exactly the fuzzy matches", () => {
     // 증분 거르기(앞 질의의 맞은 것만 다시 본다)가 처음부터 거른 것과 같은지 — 심볼 수와 무관한 성질이라 2천으로 본다(2만 전수
-    // 대조는 부하에서 5초 제한을 넘었다, M4-10 재리뷰 N3).
+    // 대조는 부하에서 5초를 넘었다, M4-10 재리뷰 N3).
     const big = modules(2_000, (i) => `someLongerFunctionName_${i}_한글이름`);
     for (const q of KEYS) {
       const incremental = filterRows(big, q, "position", 300);

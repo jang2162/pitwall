@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 // ended-test.ts 자기 시험: 시한이 vitest 에 닿는다(`afterEach` 의 `ctx.task.timeout`), `it.each` 가 본문에 넘기는 값이 vitest 와 같다,
 // 끝난 시험의 남은 일이 `act` 를 부르면 던진다(`it` · `it.each` 둘 다), 비동기 본문을 기다려도 「overlapping act()」 가 없다,
-// `endTest()` 가 진행 중인 `act` 와 닫히는 중인 sonner 토스트를 기다린다(토스트가 없으면 기다리지 않는다). 창 시험 64 개 파일이 이 도우미를 쓰지만
-// 시한을 빠뜨려도 그 시험들은 한가한 기기에서 5 초 안에 끝나 실패하지 않는다 — 여기서 직접 본다.
+// `endTest()` 가 진행 중인 `act` 와 닫히는 중인 sonner 토스트를 기다린다(토스트가 없으면 기다리지 않는다). 이 도우미를 쓰는 창
+// 시험들은 시한을 빠뜨려도 한가한 기기에서 기본 시한 안에 끝나 실패하지 않는다 — 여기서 직접 본다.
 
 import { act as reactAct, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { toast, Toaster } from "sonner";
-import { afterEach, describe, expect, vi } from "vitest";
+import { afterEach, describe, expect, vi, it as vitestIt } from "vitest";
 
 import { act, endTest, it, REMOVING_TOAST } from "./ended-test";
 
@@ -24,12 +24,25 @@ afterEach(async (ctx) => {
 });
 
 describe("timeout", () => {
+  /** 이 실행의 기본 시한 — 설정(vite.config.ts)이나 `--testTimeout` 이 준 값을 vitest 의 `it` 에게서 읽는다. */
+  let plainTimeout: number | undefined;
+  vitestIt("of a plain vitest test is the default of this run", (ctx) => {
+    plainTimeout = ctx.task.timeout;
+    expect(plainTimeout).toBeGreaterThan(0);
+  });
+  /** 앞 시험이 읽은 기본 시한. 시험 하나만 골라 돌리면 없다. */
+  function defaultTimeout() {
+    if (plainTimeout === undefined)
+      throw new Error('앞 시험 「of a plain vitest test…」 과 함께 돌린다 — -t "timeout"');
+    return plainTimeout;
+  }
+
   it("reaches vitest when given to it", async () => {
     wantTimeout = 1234;
   }, 1234);
 
   it("is the vitest default when not given to it", async () => {
-    wantTimeout = 5000;
+    wantTimeout = defaultTimeout();
   });
 
   it.each([1, 2])(
@@ -41,7 +54,7 @@ describe("timeout", () => {
   );
 
   it.each([1])("is the vitest default when not given to it.each", async () => {
-    wantTimeout = 5000;
+    wantTimeout = defaultTimeout();
   });
 });
 
@@ -195,7 +208,7 @@ describe("endTest", () => {
 
   // 가짜 타이머를 건 채 닫고 `useRealTimers()` 로 돌리면 지우는 타이머가 버려져 토스트가 영영 남는다(act 가 던져 쌓인 갱신이
   // 버려질 때도 같다). 그때는 기다릴 것이 없으니 `endTest()` 는 경고만 남기고 돌아와야 한다 — 던지면 `afterEach` 의 unmount 가
-  // 빠지고 같은 파일의 뒤 시험이 줄줄이 실패한다. 시한 2 초를 다 기다리므로 vitest 기본 5 초 대신 넉넉한 시한을 준다.
+  // 빠지고 같은 파일의 뒤 시험이 줄줄이 실패한다.
   it("does not fail when a closed toast can no longer be removed", async () => {
     const host = document.body.appendChild(document.createElement("div"));
     const root = createRoot(host);
@@ -224,7 +237,7 @@ describe("endTest", () => {
       reactAct(() => root.unmount());
       host.remove();
     }
-  }, 10_000);
+  });
 
   it("does not wait when no toast is closing", async () => {
     let done = false;
