@@ -77,7 +77,7 @@
     "default:rules/rust/01-toolchain.md": "2d13a448c624eda5bc7ab1dddbfc536707bc9d021b44a1cc982828a0d3681b88",
     "default:skills/guideline-export": "c2f53367c5fa9bcbe3ddb1506d90220b7f28fe9b802a8ca6f7ac65d800c26494",
     "default:skills/guideline-sync": "34eb20af84575bb1d0d75780d04fbd612a9e0e66bea8d19691a03c3da096abc9",
-    "default:skills/orca-worker": "21c16400cced87f4d35cee13adf38f62def59244408ba41aa5dc00c1074d6568"
+    "default:skills/orca-worker": "b53a4c02043feb5b545653980ef54aadf3812e20df72f368baf6fcc937d3d930"
   },
   "outputs": [
     {
@@ -652,7 +652,7 @@
       "items": [
         "default:skills/orca-worker"
       ],
-      "hash": "84715e3b693649831cd757ba544d2d6a6bf66c11a9bb1b38bca0d7b6d0e69a89"
+      "hash": "af83b918e0ce1c1f65dd029bebfc62b635ae8381089d64135096274ec74949dc"
     }
   ]
 }
