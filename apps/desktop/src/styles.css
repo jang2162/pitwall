@@ -160,6 +160,12 @@ body {
   display: none;
 }
 
+/* 숨은 뼈대 그룹(src/layout/project-layout.ts `applyDockChrome`). dockview 는 크기만 0 으로 만든다. `inert` 가 포커스와 접근성
+   트리에서 빼고, 이것은 `inert` 를 모르는 접근성 도구에서도 빠지게 한다. */
+.dv-groupview[inert] {
+  visibility: hidden;
+}
+
 /* 툴 윈도우 칸을 접으면(숨긴 grid 그룹, src/layout/project-layout.ts) 그 뒤 칸이 첫 칸이 된다 — 앞 칸이 다 숨었으면 분할선을
    긋지 않는다. dockview 는 둘째 칸부터 앞에 분할선(`::before`)을 긋는다. 숨은 칸 자신의 선은 폭 · 높이 0 안에 잘린다. */
 :root

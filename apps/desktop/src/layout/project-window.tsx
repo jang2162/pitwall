@@ -114,6 +114,7 @@ import {
   NotificationsToolWindow,
   useNotifications,
   useNotify,
+  usePanelVisible,
 } from "../notifications/notifications";
 import type { KeymapNative } from "../keymap/native";
 import {
@@ -334,13 +335,14 @@ function EmptyEditorArea() {
 const EmptyAreaContext = createContext<(() => ReactNode) | undefined>(undefined);
 
 /**
- * 뼈대 그룹의 자리 패널(layout/dock-groups.ts `SLOT_COMPONENT`). 에디터 영역의 것은 에디터 탭이 하나도 없을 때 앞에 와 빈 영역
- * 표시를 그린다. 칸의 것은 앞에 오지 않는다(툴 윈도우가 없는 칸은 숨긴다 — project-layout.ts `syncDocks`).
+ * 뼈대 그룹의 자리 패널(layout/dock-groups.ts `SLOT_COMPONENT`). 에디터 영역의 것은 에디터 그룹이 하나도 없어 그 자리 그룹이 보일 때
+ * 빈 영역 표시를 그린다. 칸의 것은 앞에 오지 않는다(툴 윈도우가 없는 칸은 숨긴다 — project-layout.ts `syncDocks`).
  */
 function SlotPanel({ api }: IDockviewPanelProps) {
-  const emptyArea = useContext(EmptyAreaContext);
+  const EmptyArea = useContext(EmptyAreaContext);
+  const visible = usePanelVisible(api);
   if (api.id !== "slot:editor") return <div className="h-full bg-ui-panel" />;
-  return <div className="h-full bg-editor-background">{emptyArea?.()}</div>;
+  return <div className="h-full bg-editor-background">{visible && EmptyArea && <EmptyArea />}</div>;
 }
 
 /** 자리 패널의 탭. 탭 줄에서 자리를 차지하지 않는다(styles.css 의 `[data-slot-tab]`). */
@@ -616,6 +618,7 @@ export function ProjectDock({
   emptyArea?: () => ReactNode;
 }) {
   const [api, setApi] = useState<DockviewApi>();
+  const root = useRef<HTMLDivElement>(null);
 
   const onReady = ({ api }: DockviewReadyEvent) => {
     console.info("[layout]", restoreLayout(api, storage));
@@ -629,8 +632,8 @@ export function ProjectDock({
     if (!api) return;
     const persisted = persistLayout(api, storage);
     const hidden = trackHiddenPanels(api);
-    // 칸 크기를 지키고 빈 칸을 숨긴다(project-layout.ts 머리 주석의 「뼈대」).
-    const docks = trackDockLayout(api);
+    // 칸 크기와 뼈대를 지킨다(project-layout.ts 머리 주석).
+    const docks = trackDockLayout(api, root.current!);
     const last = trackLastToolWindow(api);
     // dock 안으로 떨어뜨리는 dockview 끌기를 거절한다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46).
     const drops = guardDockDrops(api);
@@ -652,6 +655,7 @@ export function ProjectDock({
   return (
     <EmptyAreaContext.Provider value={emptyArea}>
       <DockviewReact
+        ref={root}
         className="min-w-0 flex-1"
         theme={themeLight}
         components={COMPONENTS}

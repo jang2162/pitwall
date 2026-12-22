@@ -8,18 +8,25 @@
 //   세로[ 가로[ 세로[ leftTop · leftBottom ] | 에디터 영역 | 세로[ rightTop · rightBottom ] ] · bottom ]
 //
 // 칸 그룹 id 는 `dock-<칸>`, 에디터 영역의 자리 그룹은 `editor-area`(layout/dock-groups.ts). dockview 는 탭이 다 빠진 grid 그룹을
-// 지우므로 뼈대 그룹마다 자리 패널(`slot:<칸>` · `slot:editor`, 탭 줄에 보이지 않는다)을 하나씩 둔다. 칸에 툴 윈도우가 없으면 그
-// 칸을 숨긴다. 에디터 영역의 자리 패널은 에디터 탭이 하나도 없을 때의 빈 영역 표시를 그린다(project-window.tsx). 에디터를 쪼갠
-// 그룹은 그 자리 그룹 곁(가운데 줄 안)에 생긴다 — 에디터 영역 밖으로 나가는 끌기(창 바깥 가장자리 · 칸)는 거절한다(`guardDockDrops`).
+// 지우므로 이 뼈대 그룹 여섯마다 자리 패널(`slot:<칸>` · `slot:editor`)을 하나씩 둔다. 접기는 그 칸을 숨기는 것이다(`setVisible(false)`
+// — 폭 · 높이 0). 한 쪽의 두 칸이 다 보이면 위/아래 분할선으로 높이를 나누고, 하나만 보이면 그 칸이 쪽 전체 높이를 쓴다. 둘 다
+// 접히면 그 쪽이 화면에서 사라진다.
 //
-// 접기는 그 칸을 숨기는 것이다(`setVisible(false)` — 폭 · 높이 0, 분할선도 잡히지 않는다). 한 쪽의 두 칸이 다 보이면 위/아래
-// 분할선으로 높이를 나누고, 하나만 보이면 그 칸이 쪽 전체 높이를 쓴다. 둘 다 접히면 그 쪽이 화면에서 사라진다.
-// dockview grid 는 그룹을 더하거나 빼거나 창 크기가 바뀌면 크기를 다시 나눈다 — 칸의 폭 · 높이는 이 앱이 기억해(`DockSizes`)
-// 다시 맞춘다(`fitDocks`, `trackDockLayout`).
+// dockview 는 뼈대의 크기 · 그룹을 스스로 바꾼다(그룹을 더하고 뺄 때 고르게 다시 나누고, 탭 줄의 빈자리를 끌면 그룹을 통째로
+// 옮긴다). 그 순간을 하나씩 가려내지 않고 다음 셋을 늘 참으로 둔다:
 //
-// 저장본은 `{ version, layout: dockview.toJSON(), hidden, docks, sizes }` 이다. 읽을 수 없거나(JSON · 버전 · dockview 검사 · 뼈대)
+// 1. 크기의 원본은 dockview 가 아니라 `DockSizes` 다. 사람이 분할선 · 키 · 프리셋으로 바꿀 때만 그 값을 고치고, 그 밖의 바뀜은 모두
+//    그 값으로 되돌린다(`fitDocks`). 분할선 끌기는 크기 바뀜에서 짐작하지 않고 누르기로 안다(`trackDockLayout`).
+// 2. 뼈대 그룹은 자리 패널과 (칸이면) 툴 윈도우만 담고 탭 줄이 없다 — 끌 손잡이가 없어 옮겨지지도 지워지지도 않는다. 그래서
+//    에디터 탭은 자리 그룹에 넣지 않는다. 자리 그룹 아래에 에디터 그룹을 따로 만들고(`newEditorGroup`) 자리 그룹은 숨긴다. 가운데가
+//    세로[ 자리 그룹 | 에디터 … ] 한 덩어리로 남으므로, 에디터를 쪼개고 닫을 때 dockview 가 다시 나누는 것도 그 안에 머문다.
+// 3. 숨은 뼈대 그룹은 `inert` 다 — 폭 0 이어도 Tab 과 화면 읽기 프로그램이 닿기 때문이다(`applyDockChrome`).
+//
+// dockview 의 구조 바뀜은 `onDidMutateLayout` 하나로 듣고 `settle` 이 셋을 다시 맞춘다.
+//
+// 저장본은 `{ version, layout: dockview.toJSON(), hidden, docks, sizes }` 이다. 읽을 수 없거나(JSON · 버전 · dockview 검사)
 // 이 앱이 모르는 패널이 들어 있으면 버리고 기본 레이아웃으로 연다. 모르는 패널을 그대로 열면 dockview 는 오류 없이 빈 탭을 만든다.
-// 버전 1(edge group 의 저장본)은 버리지 않고 새 뼈대로 바꿔 읽는다(`convertV1`) — 왼쪽 · 오른쪽 dock 은 위 칸이 된다.
+// 뼈대가 없거나 깨진 저장본(버전 1 의 edge group 저장본 포함)은 버리지 않고 살릴 것을 골라 뼈대를 새로 짠다(`rebuildLayout`).
 //
 // 저장소는 프로젝트 상태(layout/project-state.ts, `$DATA/projects/<id>/state.json`)의 레이아웃 칸이다 — 프로젝트마다 따로다.
 // 에디터 탭은 저장본에서 뺀다(`stripPanels`). 탭은 워크트리마다 따로라(활성 워크트리의 탭 묶음, layout/worktree-session.ts) 레이아웃이
@@ -47,6 +54,7 @@ import {
   isDockGroup,
   isEditorGroup,
   isSlotPanel,
+  newEditorGroup,
   SLOT_COMPONENT,
 } from "./dock-groups";
 
@@ -119,7 +127,7 @@ export const PANELS: readonly PanelSpec[] = [
 export const LAYOUT_STORAGE_KEY = "pitwall.layout.project";
 /**
  * 저장 형식이나 패널 구성이 호환되지 않게 바뀌면 올린다. 2 는 edge group dock 을 grid 뼈대로 바꾼 판이다 — 1 의 저장본은 바꿔
- * 읽고(`convertV1`), 그 밖의 버전은 버리고 기본 레이아웃으로 연다.
+ * 읽고(`rebuildLayout`), 그 밖의 버전은 버리고 기본 레이아웃으로 연다.
  */
 export const LAYOUT_VERSION = 2;
 
@@ -216,8 +224,8 @@ export function isDockOpen(api: DockviewApi, dock: Dock): boolean {
 // ---- 칸 크기 -----------------------------------------------------------------------------------------------------------------
 
 /**
- * 칸의 크기(px). 좌 · 우는 쪽의 폭과, 두 칸이 다 보일 때 위 칸의 높이(`leftTop` · `rightTop`, 모르면 반씩). 하단은 높이.
- * 칸을 숨겼다 펴거나 에디터를 쪼개거나 창 크기가 바뀌어도 이 값으로 다시 맞춘다(`fitDocks`).
+ * 칸의 크기(px) — 크기의 원본(머리 주석 1). 좌 · 우는 쪽의 폭과, 두 칸이 다 보일 때 위 칸의 높이(`leftTop` · `rightTop`, 없으면
+ * 반씩). 하단은 높이. 창이 좁아 이대로 그리지 못해도 값은 남아, 창을 다시 키우면 돌아온다.
  */
 export interface DockSizes {
   left: number;
@@ -250,116 +258,183 @@ function canMeasure(api: DockviewApi): boolean {
   return api.width > 0 && api.height > 0 && !api.hasMaximizedGroup();
 }
 
-/** 보이는 칸의 지금 크기를 기억한다. */
-function rememberSizes(api: DockviewApi) {
-  if (!canMeasure(api)) return;
-  const sizes = sizesOf(api);
+/** 보이는 칸이 지금 그려진 크기. 접힌 칸은 빠진다. */
+function measure(api: DockviewApi): Partial<DockSizes> {
+  const out: Partial<DockSizes> = {};
   for (const side of ["left", "right"] as const) {
-    const [top, bottom] = SIDE_CELLS[side].map((d) => dockGroup(api, d));
-    const shown = [top, bottom].filter((g) => g?.api.isVisible);
-    if (shown[0] && shown[0].width > 0) sizes[side] = shown[0].width;
-    if (shown.length === 2 && top!.height > 0) sizes[`${side}Top`] = top!.height;
+    const [top, low] = shownCells(api, side);
+    if (top) out[side] = top.width;
+    if (top && low) out[`${side}Top`] = top.height;
   }
   const bottom = dockGroup(api, "bottom");
-  if (bottom?.api.isVisible && bottom.height > 0) sizes.bottom = bottom.height;
+  if (bottom?.api.isVisible) out.bottom = bottom.height;
+  return out;
 }
 
-const fitting = new WeakSet<DockviewApi>();
-// 마지막으로 맞춘 뒤의 grid 꼴(그룹 · 보임 · 창 크기). 이것이 바뀐 레이아웃 바뀜은 dockview 가 크기를 다시 나눈 것이다.
-const shapeByApi = new WeakMap<DockviewApi, string>();
-
-function shapeOf(api: DockviewApi): string {
-  return `${api.width}x${api.height}|${api.groups
-    .filter((g) => g.api.location.type === "grid")
-    .map((g) => `${g.id}:${g.api.isVisible ? 1 : 0}`)
-    .join(",")}`;
+/** 그 쪽의 보이는 칸(위 → 아래). */
+function shownCells(api: DockviewApi, side: "left" | "right"): DockviewGroupPanel[] {
+  return SIDE_CELLS[side].flatMap((d) => (isDockOpen(api, d) ? [dockGroup(api, d)!] : []));
 }
 
-/** 보이는 칸을 기억한 크기로 맞춘다. */
-export function fitDocks(api: DockviewApi) {
-  if (!canMeasure(api) || fitting.has(api)) return;
-  fitting.add(api);
-  try {
-    const sizes = sizesOf(api);
-    const bottom = dockGroup(api, "bottom");
-    if (bottom?.api.isVisible) bottom.api.setSize({ height: sizes.bottom });
-    for (const side of ["left", "right"] as const) {
-      const [top, low] = SIDE_CELLS[side].map((d) => dockGroup(api, d));
-      const shown = [top, low].filter((g) => g?.api.isVisible);
-      if (shown[0]) shown[0].api.setSize({ width: sizes[side] });
-      if (shown.length === 2) {
-        const height = sizes[`${side}Top`] ?? Math.floor((top!.height + low!.height) / 2);
-        top!.api.setSize({ height });
-        sizes[`${side}Top`] = top!.height;
-      }
-    }
-  } finally {
-    fitting.delete(api);
-    shapeByApi.set(api, shapeOf(api));
+/** 가운데에 남기는 폭(px) — dockview 그룹의 최소 폭. */
+const CENTRE_MIN = 100;
+
+/**
+ * 보이는 칸을 기억한 크기로 맞춘다. 창이 좁아 좌 · 우가 다 들어가지 않으면 비율대로 줄여 그린다(기억한 값은 그대로).
+ * dockview 는 한 칸의 폭을 바꾸면 그 차이를 끝(오른쪽)부터 메우므로, 그대로 둘 쪽(`keep`)을 나중에 맞춘다 — 차이는 가운데가 진다.
+ */
+export function fitDocks(api: DockviewApi, keep: "left" | "right" = "right") {
+  if (!canMeasure(api)) return;
+  const sizes = sizesOf(api);
+  const bottom = dockGroup(api, "bottom");
+  if (bottom && isDockOpen(api, "bottom") && bottom.height !== sizes.bottom)
+    bottom.api.setSize({ height: sizes.bottom });
+  const shown = { left: shownCells(api, "left"), right: shownCells(api, "right") };
+  const wanted =
+    (shown.left.length > 0 ? sizes.left : 0) + (shown.right.length > 0 ? sizes.right : 0);
+  const scale = Math.min(1, Math.max(0, api.width - CENTRE_MIN) / Math.max(1, wanted));
+  for (const side of keep === "right"
+    ? (["left", "right"] as const)
+    : (["right", "left"] as const)) {
+    const [top, low] = shown[side];
+    const width = Math.floor(sizes[side] * scale);
+    if (top && top.width !== width) top.api.setSize({ width });
+    if (!top || !low) continue;
+    const height = sizes[`${side}Top`] ?? Math.floor((top.height + low.height) / 2);
+    if (top.height !== height) top.api.setSize({ height });
   }
+}
+
+/** 한 분할선이 바꾸는 크기. 바깥 것이 바뀌면 안쪽 것은 따라 바뀐 것이라 앞에서부터 본다. */
+const AXES: readonly (readonly (keyof DockSizes)[])[] = [
+  ["bottom"],
+  ["left", "right"],
+  ["leftTop"],
+  ["rightTop"],
+];
+
+/** 분할선을 끄는 중. `axis` 는 그 분할선이 바꾸는 크기 — 처음 움직였을 때 정한다. */
+interface SashDrag {
+  before: Partial<DockSizes>;
+  axis?: readonly (keyof DockSizes)[];
+}
+
+/** 끄는 분할선이 바꾼 크기를 기억한다. */
+function adoptDrag(api: DockviewApi, drag: SashDrag) {
+  if (!canMeasure(api)) return;
+  const now = measure(api);
+  drag.axis ??= AXES.find((axis) => axis.some((key) => now[key] !== drag.before[key]));
+  for (const key of drag.axis ?? []) {
+    const size = now[key];
+    if (size !== undefined) sizesOf(api)[key] = size;
+  }
+}
+
+// 뼈대를 맞추는 중인 api. 그동안 나는 dockview 의 사건은 우리가 낸 것이다.
+const settling = new WeakSet<DockviewApi>();
+
+/** `run` 을 하고 뼈대를 한 번 맞춘다. 겹쳐 부르면 가장 바깥에서 한 번만 맞춘다. */
+function settleAfter<T>(api: DockviewApi, run: () => T): T {
+  if (settling.has(api)) return run();
+  settling.add(api);
+  try {
+    return run();
+  } finally {
+    try {
+      syncDocks(api);
+      fitDocks(api);
+    } finally {
+      settling.delete(api);
+    }
+  }
+}
+
+function settle(api: DockviewApi) {
+  settleAfter(api, () => {});
 }
 
 /**
- * 칸 크기를 지킨다. 사람이 분할선을 끌어 바꾼 크기는 기억하고(`rememberSizes`), dockview 가 grid 꼴이 바뀌어(그룹 더하기 · 빼기 ·
- * 칸 보임 · 창 크기) 다시 나눈 크기는 기억한 값으로 되돌린다(`fitDocks`). 칸에 툴 윈도우가 없으면 숨긴다(`syncDocks`).
- * 프로젝트 창이 dockview 를 열 때 한 번 건다. 해제 함수가 든 객체를 돌려준다.
+ * 뼈대를 지킨다(머리 주석). `root` 는 dockview 를 담은 요소다. 프로젝트 창이 dockview 를 열 때 한 번 건다. 해제 함수가 든 객체를
+ * 돌려준다.
  */
-export function trackDockLayout(api: DockviewApi) {
-  shapeByApi.set(api, shapeOf(api));
-  const sync = () => {
-    if (fitting.has(api) || !canMeasure(api)) return;
-    const now = shapeOf(api);
-    if (now === shapeByApi.get(api)) rememberSizes(api);
-    else fitDocks(api);
-  };
+export function trackDockLayout(api: DockviewApi, root: HTMLElement) {
+  let drag: SashDrag | undefined;
   let queued = false;
+  const flush = () => {
+    if (!queued) return;
+    queued = false;
+    if (drag) adoptDrag(api, drag);
+    settle(api);
+  };
+  // 창 크기 · 분할선이 바뀌면 dockview 가 그룹마다 차례로 크기를 준다 — 다 나눈 뒤에 본다.
   const later = () => {
     if (queued) return;
     queued = true;
-    queueMicrotask(() => {
-      queued = false;
-      syncDocks(api);
-      sync();
-    });
+    queueMicrotask(flush);
   };
-  // 창 크기가 바뀌거나(`api.layout`) 그룹 크기를 api 로 바꾸면 onDidLayoutChange 가 오지 않는다(dockview 8.5) — grid 그룹의
-  // 크기 바뀜도 듣는다. dockview 가 크기를 나누는 흐름 안에서 다시 맞추지 않게 맞추기는 흐름이 끝난 뒤로 미룬다(`later`).
-  const sized = new Map<string, { dispose(): void }>();
-  const watchGroup = (group: DockviewApi["groups"][number]) => {
-    if (group.api.location.type !== "grid" || sized.has(group.id)) return;
-    sized.set(
-      group.id,
-      group.api.onDidDimensionsChange(() => {
-        if (fitting.has(api)) return;
-        if (shapeOf(api) === shapeByApi.get(api)) rememberSizes(api);
-        else later();
-      }),
-    );
+
+  // 분할선은 공개 사건이 없다. dockview 안에서 어느 그룹에도 들지 않은 곳을 누르면 분할선이다(떠 있는 창의 테두리도 그렇지만 칸
+  // 크기를 바꾸지 않는다).
+  const doc = root.ownerDocument;
+  const onDown = (e: Event) => {
+    const target = e.target as Node;
+    if (api.groups.some((g) => g.element.contains(target))) return;
+    drag = { before: measure(api) };
   };
-  api.groups.forEach(watchGroup);
+  const onUp = () => {
+    if (!drag) return;
+    flush();
+    drag = undefined;
+  };
+  const ends = ["pointerup", "pointercancel", "contextmenu"] as const;
+  root.addEventListener("pointerdown", onDown, true);
+  for (const type of ends) doc.addEventListener(type, onUp, true);
+
+  let mutating = false;
+  let activeBefore: DockviewGroupPanel | undefined;
+  const watched = new Map<DockviewGroupPanel, { dispose(): void }>();
+  const watchGroups = () => {
+    for (const [group, listener] of watched)
+      if (!api.groups.includes(group)) {
+        listener.dispose();
+        watched.delete(group);
+      }
+    for (const group of api.groups)
+      if (isDockGroup(group) && !watched.has(group))
+        watched.set(
+          group,
+          group.api.onDidDimensionsChange(() => {
+            if (!mutating && !settling.has(api)) later();
+          }),
+        );
+  };
   const subscriptions = [
-    api.onDidLayoutChange(sync),
-    api.onDidAddGroup((group) => {
-      watchGroup(group);
-      later();
+    api.onWillMutateLayout(() => {
+      // 끌던 분할선의 바뀜이 아직 남았으면 구조가 바뀌기 전에 받는다.
+      flush();
+      mutating = true;
+      activeBefore = api.activeGroup;
     }),
-    api.onDidRemoveGroup((group) => {
-      sized.get(group.id)?.dispose();
-      sized.delete(group.id);
-      later();
-    }),
-    api.onDidAddPanel(later),
-    api.onDidRemovePanel(later),
-    api.onDidMovePanel(later),
-    api.onDidLayoutFromJSON(() => {
-      api.groups.forEach(watchGroup);
-      later();
+    api.onDidMutateLayout(() => {
+      mutating = false;
+      watchGroups();
+      settle(api);
+      // 활성 에디터 그룹이 사라지면 dockview 는 첫 그룹(왼쪽 위 칸)을 활성으로 만든다 — 사람이 고른 것이 아니므로 가운데에 둔다.
+      if (activeBefore && isDockGroup(api.activeGroup) && !isDockGroup(activeBefore)) {
+        const gone = !api.groups.includes(activeBefore);
+        if (gone) (api.groups.find(isEditorGroup) ?? editorArea(api))?.api.setActive();
+      }
+      activeBefore = undefined;
     }),
   ];
+  watchGroups();
+  settle(api);
   return {
     dispose: () => {
+      root.removeEventListener("pointerdown", onDown, true);
+      for (const type of ends) doc.removeEventListener(type, onUp, true);
       subscriptions.forEach((s) => s.dispose());
-      for (const listener of sized.values()) listener.dispose();
+      for (const listener of watched.values()) listener.dispose();
     },
   };
 }
@@ -368,11 +443,17 @@ export function trackDockLayout(api: DockviewApi) {
 
 type GridNode = SerializedDockview["grid"]["root"];
 
+/** 뼈대를 새로 짤 때 가운데 툴 윈도우가 드는 에디터 그룹의 id. */
+const CENTRE_GROUP = "centre";
+
 interface CellContent {
   views: string[];
   active?: string;
   visible: boolean;
 }
+
+/** 칸마다 든 것과 가운데(`centre`)로 옮겨 둔 툴 윈도우. */
+type Cells = Partial<Record<Dock, Partial<CellContent>>> & { centre?: string[] };
 
 function leaf(id: string, content: CellContent, size: number, hideHeader: boolean): GridNode {
   return {
@@ -394,16 +475,14 @@ function leaf(id: string, content: CellContent, size: number, hideHeader: boolea
  */
 function skeletonJSON(
   api: DockviewApi,
-  cells: Partial<Record<Dock | "editor", Partial<CellContent>>>,
+  cells: Cells,
   panels: SerializedDockview["panels"] = {},
   floatingGroups?: SerializedDockview["floatingGroups"],
 ): SerializedDockview {
   const width = api.width > 0 ? api.width : 1000;
   const height = api.height > 0 ? api.height : 700;
   const out: SerializedDockview["panels"] = {};
-  const content = (cell: Dock | "editor"): CellContent => {
-    const given = cells[cell] ?? {};
-    const tools = (given.views ?? []).filter((id) => spec(id));
+  const slotOf = (cell: Dock | "editor") => {
     const slot = slotId(cell);
     out[slot] = {
       id: slot,
@@ -411,15 +490,25 @@ function skeletonJSON(
       tabComponent: SLOT_COMPONENT,
       title: "",
     };
+    return slot;
+  };
+  const toolsOf = (views: readonly string[] = []) => {
+    const tools = views.filter((id) => spec(id));
     for (const id of tools)
       out[id] = panels[id] ?? { id, contentComponent: spec(id)!.component, title: id };
+    return tools;
+  };
+  const content = (cell: Dock): CellContent => {
+    const given = cells[cell] ?? {};
+    const tools = toolsOf(given.views);
+    const slot = slotOf(cell);
     const active =
       given.active !== undefined && tools.includes(given.active) ? given.active : tools[0];
     return {
       views: [slot, ...tools],
       active: active ?? slot,
-      // 툴 윈도우가 없는 칸은 숨긴다. 에디터 영역은 늘 보인다.
-      visible: cell === "editor" || (tools.length > 0 && given.visible !== false),
+      // 툴 윈도우가 없는 칸은 숨긴다.
+      visible: tools.length > 0 && given.visible !== false,
     };
   };
   // 크기는 비워 둔다(0) — 여는 길(`openLayout`)이 고르게 나누고, 연 뒤 `fitDocks` 가 칸 크기를 맞춘다.
@@ -428,7 +517,9 @@ function skeletonJSON(
     data: SIDE_CELLS[side].map((d) => leaf(dockGroupId(d), content(d), 0, true)),
     size: 0,
   });
-  const editor = content("editor");
+  const centre = toolsOf(cells.centre);
+  const area = (visible: boolean) =>
+    leaf(EDITOR_AREA_GROUP, { views: [slotOf("editor")], visible }, 0, true);
   const root = {
     type: "branch",
     data: [
@@ -436,7 +527,13 @@ function skeletonJSON(
         type: "branch",
         data: [
           column("left"),
-          leaf(EDITOR_AREA_GROUP, editor, 0, editor.views.length === 1),
+          centre.length === 0
+            ? area(true)
+            : {
+                type: "branch",
+                data: [area(false), leaf(CENTRE_GROUP, { views: centre, visible: true }, 0, false)],
+                size: 0,
+              },
           column("right"),
         ],
         size: 0,
@@ -502,41 +599,52 @@ function openLayout(api: DockviewApi, layout: SerializedDockview) {
   for (const id of hidden) groupById(api, id)?.api.setVisible(false);
 }
 
-/** 뼈대(에디터 영역 · 칸 다섯, 그룹마다 자리 패널)가 다 있는가. */
-function hasSkeleton(api: DockviewApi): boolean {
-  const ok = (groupId: string, slot: string) =>
-    groupById(api, groupId)?.panels.some((p) => p.id === slot) ?? false;
+/** 저장본의 grid 에 뼈대 그룹 여섯이 제 자리 패널과 함께 다 있는가. 에디터 영역에는 자리 패널만 있어야 한다. */
+function isWhole(layout: SerializedDockview): boolean {
+  const leaves = new Map(gridLeaves(layout.grid?.root).map((l) => [l.id, l.views]));
+  const area = leaves.get(EDITOR_AREA_GROUP);
   return (
-    ok(EDITOR_AREA_GROUP, slotId("editor")) && DOCKS.every((d) => ok(dockGroupId(d), slotId(d)))
+    area?.length === 1 &&
+    area[0] === slotId("editor") &&
+    DOCKS.every((d) => leaves.get(dockGroupId(d))?.includes(slotId(d)))
   );
 }
 
 /**
- * 칸의 그룹마다 dockview 탭 머리를 감춘다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui 「S4. 프로젝트 창 (메인)」 의
- * 「툴 윈도우 머리」, V1-46). 에디터 영역의 자리 그룹은 탭이 자리 패널뿐일 때만 감춘다 — 빈 영역 표시가 탭 줄 없이 가운데를 채운다.
- * 떠 있는 창(floating 그룹)의 탭 줄은 창을 옮기는 손잡이라 둔다. 툴 윈도우가 있는데 접힌 칸의 그룹 요소에는
- * `data-dock-collapsed` 를 단다 — 접힘을 DOM 으로 보는 자리다(시험 · 스타일). 툴 윈도우가 없어 숨은 칸은 접힌 것이 아니다.
+ * 뼈대 그룹의 겉모습.
+ * - dockview 탭 머리를 감춘다 — 툴 윈도우를 고르는 자리는 툴 윈도우 바 하나다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」,
+ *   V1-46). 탭 줄의 빈자리는 그룹을 통째로 끄는 손잡이이기도 해서, 이것이 없으면 뼈대가 옮겨진다(머리 주석 2).
+ * - 숨은 그룹은 `inert` 로 둔다. dockview 의 숨기기는 크기만 0 으로 만들어 그 안에 Tab 과 화면 읽기 프로그램이 닿는다. 포커스가
+ *   그 안에 있었으면 브라우저가 놓는다(문서로 간다).
+ * - 툴 윈도우가 있는데 접힌 칸에는 `data-dock-collapsed` 를 단다 — 접힘을 DOM 으로 보는 자리다(시험).
+ * - 에디터 영역의 자리 패널은 이름이 없다 — dockview 가 그룹과 내용에 다는 역할(`region` · `tabpanel`)을 떼어, 빈 영역 표시의 글만
+ *   접근성 트리에 남긴다.
+ * 떠 있는 창(floating 그룹)의 탭 줄은 창을 옮기는 손잡이라 둔다.
  */
 function applyDockChrome(api: DockviewApi) {
+  const chrome = (group: DockviewGroupPanel) => {
+    if (!group.model.header.hidden) group.model.header.hidden = true;
+    group.element.toggleAttribute("inert", !group.api.isVisible);
+  };
   for (const dock of DOCKS) {
     const group = dockGroup(api, dock);
     if (!group) continue;
-    if (!group.model.header.hidden) group.model.header.hidden = true;
+    chrome(group);
     const folded = !group.api.isVisible && toolPanels(group).length > 0;
-    if (group.element.hasAttribute("data-dock-collapsed") !== folded)
-      group.element.toggleAttribute("data-dock-collapsed", folded);
+    group.element.toggleAttribute("data-dock-collapsed", folded);
   }
   const area = editorArea(api);
-  if (area) {
-    const empty = toolPanels(area).length === 0;
-    if (area.model.header.hidden !== empty) area.model.header.hidden = empty;
-  }
+  if (!area) return;
+  chrome(area);
+  area.element.removeAttribute("role");
+  const content = area.element.querySelector('[role="tabpanel"]');
+  content?.removeAttribute("role");
+  content?.removeAttribute("aria-labelledby");
 }
 
 /**
- * 칸과 에디터 영역을 그 안의 패널에 맞춘다: 툴 윈도우가 없는 칸은 숨기고, 툴 윈도우가 있는데 자리 패널이 앞이면 첫 툴 윈도우를
- * 앞에 띄운다. 에디터 영역의 자리 그룹은 비었고(자리 패널뿐) 다른 에디터 그룹이 보이면 숨긴다 — 쪼갠 쪽에 탭이 다 옮겨 갔을 때
- * 빈 칸이 남지 않게. 다른 에디터 그룹이 없으면 늘 보인다(빈 영역 표시).
+ * 뼈대 그룹의 보임을 그 안의 패널에 맞춘다: 툴 윈도우가 없는 칸은 숨기고, 툴 윈도우가 있는데 자리 패널이 앞이면 첫 툴 윈도우를
+ * 앞에 띄운다. 에디터 영역의 자리 그룹은 에디터 그룹이 하나도 없을 때만 보인다(빈 영역 표시).
  */
 export function syncDocks(api: DockviewApi) {
   for (const dock of DOCKS) {
@@ -550,14 +658,8 @@ export function syncDocks(api: DockviewApi) {
     }
   }
   const area = editorArea(api);
-  if (area) {
-    const empty = toolPanels(area).length === 0;
-    const others = api.groups.some((g) => g !== area && isEditorGroup(g) && g.api.isVisible);
-    const visible = !empty || !others;
-    if (area.api.isVisible !== visible) area.api.setVisible(visible);
-    if (!empty && isSlotPanel(area.activePanel))
-      area.model.openPanel(toolPanels(area)[0]!, { skipSetGroupActive: true });
-  }
+  const empty = !api.groups.some(isEditorGroup);
+  if (area && area.api.isVisible !== empty) area.api.setVisible(empty);
   applyDockChrome(api);
 }
 
@@ -569,32 +671,18 @@ export function expandDock(api: DockviewApi, dock: Dock) {
   if (tools.length === 0) return;
   if (isSlotPanel(group.activePanel))
     group.model.openPanel(tools[0]!, { skipSetGroupActive: true });
-  if (group.api.isVisible) return;
-  rememberSizes(api);
-  group.api.setVisible(true);
-  fitDocks(api);
-  applyDockChrome(api);
+  if (!group.api.isVisible) settleAfter(api, () => group.api.setVisible(true));
 }
 
 /** 칸을 접는다(숨긴다). 그 안의 툴 윈도우는 그대로다. */
 export function collapseDock(api: DockviewApi, dock: Dock) {
   const group = dockGroup(api, dock);
-  if (!group?.api.isVisible) return;
-  rememberSizes(api);
-  group.api.setVisible(false);
-  fitDocks(api);
-  applyDockChrome(api);
+  if (group?.api.isVisible) settleAfter(api, () => group.api.setVisible(false));
 }
 
-// 에디터 탭 · 가운데로 옮긴 툴 윈도우가 들어갈 그룹: 보이는 첫 에디터 그룹, 없으면 에디터 영역의 자리 그룹. 위치 없이 더한
-// 패널은 활성 그룹(칸일 수 있다)으로 가므로 늘 그룹을 집어 준다.
+// 가운데로 옮긴 툴 윈도우가 들어갈 그룹. 위치 없이 더한 패널은 활성 그룹(칸일 수 있다)으로 가므로 늘 그룹을 집어 준다.
 function centreGroup(api: DockviewApi): DockviewGroupPanel {
-  return (
-    api.groups.find((g) => isEditorGroup(g) && g.api.isVisible) ??
-    editorArea(api) ??
-    api.groups.find(isEditorGroup) ??
-    api.addGroup()
-  );
+  return api.groups.find(isEditorGroup) ?? newEditorGroup(api);
 }
 
 function placeOf(groupId: string): Place {
@@ -617,7 +705,7 @@ function addPanel(
     inactive,
   });
   if (place !== "centre") expandDock(api, place);
-  syncDocks(api);
+  settle(api);
   return added;
 }
 
@@ -627,7 +715,6 @@ export function buildDefaultLayout(api: DockviewApi) {
   hiddenOf(api).clear();
   sizesByApi.delete(api);
   openLayout(api, skeletonJSON(api, {}));
-  applyDockChrome(api);
   applyPreset(api, "default");
 }
 
@@ -668,6 +755,7 @@ function readSizes(saved: unknown): DockSizes {
 }
 
 interface SerializedGroupViews {
+  id?: string;
   views?: unknown;
   activeView?: unknown;
 }
@@ -705,51 +793,73 @@ function removeEmptyGroups(api: DockviewApi) {
   for (const group of empty) api.removeGroup(group);
 }
 
-/** grid 잎의 탭 목록을 차례로 모은다. */
-function gridLeaves(node: unknown, out: SerializedGroupViews[] = []): SerializedGroupViews[] {
-  const n = node as { type?: unknown; data?: unknown } | null;
-  if (n?.type === "leaf") out.push(n.data as SerializedGroupViews);
+interface SavedLeaf {
+  id: string | undefined;
+  views: string[];
+  active: string | undefined;
+  visible: boolean;
+}
+
+function savedLeaf(group: unknown, visible: boolean): SavedLeaf {
+  const g = (group ?? {}) as SerializedGroupViews;
+  return {
+    id: g.id,
+    views: Array.isArray(g.views) ? (g.views as string[]) : [],
+    active: typeof g.activeView === "string" ? g.activeView : undefined,
+    visible,
+  };
+}
+
+/** 저장본 grid 의 그룹을 차례로 모은다. */
+function gridLeaves(node: unknown, out: SavedLeaf[] = []): SavedLeaf[] {
+  const n = node as { type?: unknown; data?: unknown; visible?: unknown } | null | undefined;
+  if (n?.type === "leaf") out.push(savedLeaf(n.data, n.visible !== false));
   else if (n?.type === "branch" && Array.isArray(n.data)) n.data.forEach((c) => gridLeaves(c, out));
   return out;
 }
 
 /**
- * 버전 1(edge group dock)의 저장본을 새 뼈대의 직렬화로 바꾼다. 왼쪽 · 오른쪽 dock 은 위 칸, 하단 dock 은 하단 칸으로 — 탭
- * 차례 · 보이던 것 · 접힘을 그대로 옮기고, 크기는 `sizes` 로 돌려준다. 가운데 grid 에 옮겨 두었던 툴 윈도우는 에디터 영역으로,
- * 떠 있는 창은 그대로 옮긴다(에디터 탭은 이미 뺐다).
+ * 뼈대가 없거나 깨진 저장본에서 살릴 것을 골라 뼈대를 새로 짠다. 버전 1(edge group dock)도 이 길로 읽는다 — 왼쪽 · 오른쪽 dock 은
+ * 위 칸, 하단 dock 은 하단 칸이 되고 크기는 `sizes` 로 돌려준다. 칸의 탭 차례 · 앞 탭 · 접힘과 떠 있는 창은 그대로 옮기고, 칸이
+ * 아닌 그룹의 툴 윈도우는 가운데 한 그룹에 모은다(에디터 탭은 이미 뺐다). 살릴 툴 윈도우가 없으면 `undefined`.
  */
-function convertV1(layout: SerializedDockview, api: DockviewApi) {
-  const cells: Partial<Record<Dock | "editor", Partial<CellContent>>> = {};
-  const sizes: DockSizes = { ...DOCK_SIZES };
+function rebuildLayout(layout: SerializedDockview, api: DockviewApi) {
+  const cells: Cells = {};
+  const centre: string[] = [];
+  const sizes: Partial<DockSizes> = {};
   for (const [edge, entry] of Object.entries(layout.edgeGroups ?? {})) {
     const dock = V1_PLACE[edge];
     if (!entry || !isDock(dock)) continue;
-    const group = entry.group as SerializedGroupViews | undefined;
-    const views = Array.isArray(group?.views) ? (group.views as string[]) : [];
-    cells[dock] = {
-      views,
-      active: typeof group?.activeView === "string" ? group.activeView : undefined,
-      visible: entry.visible !== false && !entry.collapsed,
-    };
+    cells[dock] = savedLeaf(entry.group, entry.visible !== false && !entry.collapsed);
     if (typeof entry.size === "number" && entry.size > 0) sizes[SIDE[dock]] = entry.size;
   }
-  const centre = gridLeaves(layout.grid?.root).flatMap((g) =>
-    Array.isArray(g.views) ? (g.views as string[]) : [],
-  );
-  cells.editor = { views: centre };
-  return {
-    layout: skeletonJSON(api, cells, layout.panels, layout.floatingGroups),
-    sizes,
-  };
+  for (const saved of gridLeaves(layout.grid?.root)) {
+    const dock = DOCKS.find((d) => dockGroupId(d) === saved.id);
+    if (dock) cells[dock] = saved;
+    else centre.push(...saved.views);
+  }
+  // 떠 있는 창이 된 뼈대 그룹은 툴 윈도우만 남기고 뼈대의 id 를 떼어 준다.
+  const floating = (layout.floatingGroups ?? []).flatMap((f, i) => {
+    const data = f.data as SerializedGroupViews | undefined;
+    const { views, active } = savedLeaf(data, true);
+    const tools = views.filter((id) => spec(id));
+    if (tools.length === 0) return [];
+    const activeView = active !== undefined && tools.includes(active) ? active : tools[0];
+    return [{ ...f, data: { ...data, id: `floating-${i}`, views: tools, activeView } } as typeof f];
+  });
+  const found = [
+    ...Object.values(cells).flatMap((c) => (Array.isArray(c) ? c : (c.views ?? []))),
+    ...centre,
+  ];
+  if (floating.length === 0 && !found.some((id) => spec(id))) return undefined;
+  return { layout: skeletonJSON(api, { ...cells, centre }, layout.panels, floating), sizes };
 }
 
 interface SavedLayout {
   layout: SerializedDockview;
   hidden: Map<string, Place>;
   docks: Map<string, Dock>;
-  /** 버전 1 의 저장본은 뼈대로 바꿀 때 크기를 함께 낸다. 버전 2 는 저장본의 `sizes`. */
-  sizes: DockSizes | undefined;
-  v1: boolean;
+  sizes: DockSizes;
 }
 
 /** 저장본이 이 앱이 열 수 있는 것인지. 형식 검사는 dockview 의 `fromJSON` 이 한다 — 여기서는 버전과 패널만 본다. */
@@ -792,8 +902,7 @@ function readSaved(raw: string): SavedLayout | undefined {
     layout: layout as SerializedDockview,
     hidden: readHidden(saved, v1),
     docks: readDocks(saved, v1),
-    sizes: v1 ? undefined : readSizes(saved),
-    v1,
+    sizes: readSizes(saved),
   };
 }
 
@@ -822,12 +931,12 @@ export function restoreLayout(api: DockviewApi, storage: LayoutStorage): Restore
   const saved = readSaved(raw);
   if (saved) {
     try {
-      let layout = saved.layout;
-      let sizes = saved.sizes;
-      if (saved.v1) ({ layout, sizes } = convertV1(layout, api));
-      openLayout(api, layout);
-      if (!hasSkeleton(api)) throw new Error("저장본에 뼈대가 없다");
-      sizesByApi.set(api, { ...DOCK_SIZES, ...sizes });
+      const opened = isWhole(saved.layout)
+        ? { layout: saved.layout, sizes: {} }
+        : rebuildLayout(saved.layout, api);
+      if (!opened) throw new Error("저장본에 살릴 툴 윈도우가 없다");
+      sizesByApi.set(api, { ...saved.sizes, ...opened.sizes });
+      openLayout(api, opened.layout);
       removeEmptyGroups(api);
       const hidden = hiddenOf(api);
       hidden.clear();
@@ -842,9 +951,7 @@ export function restoreLayout(api: DockviewApi, storage: LayoutStorage): Restore
         const place = toolWindowPlace(api, panel.id);
         if (isDock(place)) docks.set(panel.id, place);
       }
-      syncDocks(api);
-      fillMissingPanels(api);
-      fitDocks(api);
+      settleAfter(api, () => fillMissingPanels(api));
       return "restored";
     } catch (error) {
       console.warn("[layout] 저장된 레이아웃을 열지 못했다", error);
@@ -863,7 +970,6 @@ export function restoreLayout(api: DockviewApi, storage: LayoutStorage): Restore
 
 export function saveLayout(api: DockviewApi, storage: LayoutStorage) {
   try {
-    rememberSizes(api);
     storage.setItem(
       LAYOUT_STORAGE_KEY,
       JSON.stringify({
@@ -1074,12 +1180,22 @@ export function moveToolWindow(api: DockviewApi, id: string, to: ToolWindowTarge
   const panel = spec(id);
   if (!panel) return;
   lastByApi.set(api, id);
-  const docks = docksOf(api);
   const from = toolWindowPlace(api, id);
   if (from === to) {
     showPanel(api, id);
     return;
   }
+  settleAfter(api, () => relocate(api, panel, from, to));
+}
+
+function relocate(
+  api: DockviewApi,
+  panel: PanelSpec,
+  from: ToolWindowTarget | undefined,
+  to: ToolWindowTarget,
+) {
+  const { id } = panel;
+  const docks = docksOf(api);
   const wasOpen = isToolWindowOpen(api, id);
   // 칸을 떠나기 전에 그 칸을 「마지막 칸」 으로 둔다 — 가운데 · 떠 있는 창에 있는 동안 바 단추가 그 묶음에 남는다.
   // 아래 「들 때」 기록(`docks.set(id, to)`)과 서로 겹친다 — 하나만 걷으면 시험이 통과한다(둘 다 걷어야 실패).
@@ -1104,7 +1220,6 @@ export function moveToolWindow(api: DockviewApi, id: string, to: ToolWindowTarge
   existing.api.setActive();
   if (isDock(to)) expandDock(api, to);
   if (wasOpen && isDock(from)) collapseDock(api, from);
-  syncDocks(api);
 }
 
 /**
@@ -1116,16 +1231,26 @@ export function acceptsDrop(group: { id: string } | undefined): boolean {
 }
 
 /**
- * dockview 끌기를 거절한다 — 칸 안으로 떨어뜨리는 것과, 창 바깥 가장자리(`kind: "edge"` — 놓으면 뼈대 밖에 그룹이 생긴다)에
- * 놓는 것. 놓을 자리 표시를 띄우지 않고(`onWillShowOverlay`), 그래도 놓이면 막는다(`onWillDrop`). 가운데 · 떠 있는 창 안의
- * 끌기(쪼개기 포함)는 그대로다. 프로젝트 창이 dockview 를 열 때 한 번 건다.
+ * dockview 끌기에서 뼈대를 지킨다. 프로젝트 창이 dockview 를 열 때 한 번 건다.
+ * - 칸 안으로 떨어뜨리는 것과, 창 바깥 가장자리(`kind: "edge"` — 놓으면 뼈대 밖에 그룹이 생긴다)에 놓는 것은 거절한다. 놓을 자리
+ *   표시를 띄우지 않고(`onWillShowOverlay`), 그래도 놓이면 막는다(`onWillDrop`).
+ * - 빈 에디터 영역에 놓은 것(떠 있는 창의 탭 · 그룹)은 자리 그룹이 아니라 새 에디터 그룹에 넣는다(머리 주석 2).
+ * - 가운데 · 떠 있는 창 안의 끌기(쪼개기 · 합치기 포함)는 그대로다.
  */
 export function guardDockDrops(api: DockviewApi) {
   const overlay = api.onWillShowOverlay((event) => {
     if (event.kind === "edge" || !acceptsDrop(event.group)) event.preventDefault();
   });
   const drop = api.onWillDrop((event) => {
-    if (event.kind === "edge" || !acceptsDrop(event.group)) event.preventDefault();
+    if (event.kind === "edge" || !acceptsDrop(event.group)) {
+      event.preventDefault();
+      return;
+    }
+    if (event.group?.id !== EDITOR_AREA_GROUP) return;
+    event.preventDefault();
+    const data = event.getData();
+    const dragged = data?.panelId ? api.getPanel(data.panelId) : api.getGroup(data?.groupId ?? "");
+    if (dragged) settleAfter(api, () => dragged.api.moveTo({ group: newEditorGroup(api) }));
   });
   return {
     dispose() {
@@ -1239,7 +1364,6 @@ export function resizeToolWindow(api: DockviewApi, id: string, arrow: Arrow): bo
   if (!panel) return false;
   const dock = placeOf(panel.group.id);
   if (!isDock(dock) || !isDockOpen(api, dock)) return false;
-  const group = panel.group.api;
   const side = SIDE[dock];
   const grow: Partial<Record<Arrow, number>> =
     side === "left"
@@ -1254,10 +1378,26 @@ export function resizeToolWindow(api: DockviewApi, id: string, arrow: Arrow): bo
   }
   const sign = grow[arrow];
   if (sign === undefined) return false;
-  const vertical = arrow === "up" || arrow === "down";
-  if (vertical) group.setSize({ height: Math.max(RESIZE_MIN, group.height + sign * RESIZE_STEP) });
-  else group.setSize({ width: Math.max(RESIZE_MIN, group.width + sign * RESIZE_STEP) });
-  rememberSizes(api);
+  if (!canMeasure(api)) return false;
+  const now = measure(api);
+  const sizes = sizesOf(api);
+  const other = side === "left" ? "right" : "left";
+  if (side === "bottom") sizes.bottom = Math.max(RESIZE_MIN, now.bottom! + sign * RESIZE_STEP);
+  else if (arrow === "up" || arrow === "down")
+    // 위 칸의 높이로 기억한다 — 어느 칸에서 눌러도 ↓ 가 분할선을 내린다.
+    sizes[`${side}Top`] = now[`${side}Top`]! + (arrow === "down" ? RESIZE_STEP : -RESIZE_STEP);
+  else {
+    // 창이 좁아 줄여 그리던 중이면 지금 보이는 폭에서 시작한다. 반대쪽은 그대로 두고 가운데가 줄 만큼만 는다.
+    if (now[other] !== undefined) sizes[other] = now[other];
+    const room = api.width - CENTRE_MIN - (now[other] ?? 0);
+    sizes[side] = Math.max(RESIZE_MIN, Math.min(room, now[side]! + sign * RESIZE_STEP));
+  }
+  fitDocks(api, other);
+  // 더 갈 데가 없으면(그룹의 최소 크기) 멈춘 자리를 기억한다.
+  const key =
+    side !== "bottom" && (arrow === "up" || arrow === "down") ? (`${side}Top` as const) : side;
+  sizes[key] = measure(api)[key]!;
+  settle(api);
   return true;
 }
 
@@ -1362,7 +1502,10 @@ function fitPresetSize(api: DockviewApi, side: Side, size: number): number {
  * 툴 윈도우가 떠나 빈 가운데 · floating 그룹은 dockview 가 지운다(에디터 영역의 자리 그룹은 남는다).
  */
 export function applyPreset(api: DockviewApi, id: PresetId) {
-  const { cells, sizes } = PRESETS[id];
+  settleAfter(api, () => arrange(api, PRESETS[id]));
+}
+
+function arrange(api: DockviewApi, { cells, sizes }: Preset) {
   const hidden = hiddenOf(api);
   // 프리셋은 툴 윈도우를 모두 제자리 칸으로 되돌린다 — 사람이 옮겨 둔 「마지막 칸」 도 잊는다(사람 판정 2026-12-18, V1-46).
   // 표를 비우는 까닭: 숨기면 숨김(`hidden`)은 흐름이 끝난 뒤에 기록되므로(`trackHiddenPanels`) 그 사이에 툴 윈도우 바가 읽는
@@ -1406,6 +1549,4 @@ export function applyPreset(api: DockviewApi, id: PresetId) {
     const visible = toolPanels(group).length > 0 && !cells[dock].collapsed;
     if (group.api.isVisible !== visible) group.api.setVisible(visible);
   }
-  syncDocks(api);
-  fitDocks(api);
 }

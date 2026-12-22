@@ -29,7 +29,7 @@ import type {
 import * as Dialog from "@radix-ui/react-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import type { DockviewPanelApi, IDockviewPanelProps } from "dockview-react";
+import type { IDockviewPanelProps } from "dockview-react";
 import { Trash2 } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
@@ -43,7 +43,7 @@ import {
 import { useMachineName } from "../checkout/machine-mark";
 import { useI18n } from "../i18n/i18n-provider";
 import { useKeymapPopup } from "../keymap/keymap-provider";
-import { useNotify } from "../notifications/notifications";
+import { useNotify, usePanelVisible } from "../notifications/notifications";
 import { useActiveMachine } from "../open-with/active-worktree";
 import {
   type HostConnection,
@@ -120,34 +120,6 @@ const OUTCOME_CLASS: Record<AuditOutcome, string> = {
 
 /** 창이 앞으로 올 때 함께 오는 `focus` · `visibilitychange` 를 한 번의 다시 읽기로 묶는 간격. */
 export const WAKE_COALESCE_MS = 100;
-
-/** 툴 윈도우가 지금 보이는가: 그 그룹의 활성 탭이고, 그 그룹이 접힌 가장자리 dock 이 아니다. */
-function isShown(api: DockviewPanelApi): boolean {
-  const group = api.group?.api;
-  return api.isVisible && !(group?.location.type === "edge" && group.isCollapsed());
-}
-
-function usePanelShown(api: DockviewPanelApi): boolean {
-  const [shown, setShown] = useState(() => isShown(api));
-  useEffect(() => {
-    const update = () => setShown(isShown(api));
-    let groupOff: { dispose(): void } | undefined;
-    const watchGroup = () => {
-      groupOff?.dispose();
-      groupOff = api.group?.api.onDidCollapsedChange(update);
-      update();
-    };
-    watchGroup();
-    const visibility = api.onDidVisibilityChange(update);
-    const moved = api.onDidGroupChange(watchGroup);
-    return () => {
-      groupOff?.dispose();
-      visibility.dispose();
-      moved.dispose();
-    };
-  }, [api]);
-  return shown;
-}
 
 /**
  * 로그를 살아 있게 둔다: `mcp.activity` 를 이 프로젝트 범위와 Host 범위(프로젝트 없는 호출)로 구독해 행 id 를 넘기고, 세션의 호출
@@ -291,7 +263,7 @@ function useMachineSessions(machine: string, connection: HostConnection) {
   }, [remote, client, key, queryClient]);
 }
 
-function AgentActivity({ api, projectId }: { api: DockviewPanelApi; projectId: string }) {
+function AgentActivity({ api, projectId }: { api: IDockviewPanelProps["api"]; projectId: string }) {
   const T = useMcpStrings().activity;
   const context = useHost();
   const hosts = useCheckoutHosts();
@@ -429,7 +401,7 @@ function CallLog({
   host,
   projectId,
 }: {
-  api: DockviewPanelApi;
+  api: IDockviewPanelProps["api"];
   client: RpcClient;
   host: string;
   projectId: string;
@@ -502,7 +474,7 @@ function CallLog({
   };
   const items = virtualizer.getVirtualItems();
   const lastDrawn = items.at(-1)?.index ?? -1;
-  const shownPanel = usePanelShown(api);
+  const shownPanel = usePanelVisible(api);
   const drawnIds = () =>
     virtualizer
       .getVirtualItems()

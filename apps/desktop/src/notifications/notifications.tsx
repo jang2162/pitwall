@@ -480,23 +480,25 @@ function time(at: number, locale: string | undefined) {
   return new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 }
 
-/** 패널이 화면에 보이는가. 탭이 뒤에 있거나 dock 이 접혀 있으면 아니다. 패널이 다른 그룹으로 옮겨지면 그 그룹을 본다. */
-/** 툴 윈도우 패널이 지금 보이는가(그 그룹이 활성 탭으로 보이고 dock 이 펼쳐짐). */
+/**
+ * 툴 윈도우 패널이 지금 화면에 보이는가 — 그 그룹의 앞 탭이고 그 그룹이 접히지 않았다. 다른 그룹으로 옮겨지면 그 그룹을 본다. 패널의
+ * `isVisible` 만으로는 모자라다: 접힌 칸 안에서 앞 탭이 바뀌면 dockview(8.5)는 새 앞 탭을 보인다고 적는다.
+ */
 export function usePanelVisible(api: IDockviewPanelProps["api"]): boolean {
-  const read = useCallback(() => api.isVisible && !api.group.api.isCollapsed(), [api]);
+  const read = useCallback(() => api.isVisible && api.group.api.isVisible, [api]);
   const [visible, setVisible] = useState(read);
   useEffect(() => {
     const update = () => setVisible(read());
-    let collapsed = api.group.api.onDidCollapsedChange(update);
+    let folded = api.group.api.onDidVisibilityChange(update);
     const group = api.onDidGroupChange(() => {
-      collapsed.dispose();
-      collapsed = api.group.api.onDidCollapsedChange(update);
+      folded.dispose();
+      folded = api.group.api.onDidVisibilityChange(update);
       update();
     });
     const visibility = api.onDidVisibilityChange(update);
     update();
     return () => {
-      collapsed.dispose();
+      folded.dispose();
       group.dispose();
       visibility.dispose();
     };
