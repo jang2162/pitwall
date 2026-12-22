@@ -18,6 +18,10 @@ use tokio::net::UnixStream;
 pub const SPAWN_GUARD: Duration = Duration::from_secs(60);
 const RETRY_EVERY: Duration = Duration::from_millis(20);
 
+/// 데몬을 이만큼 기다리면 아직 기다리는 중이라고 한 번 알린다([`noticing`]). macOS 의 보통 실행 파일 검사(2 ~ 4초)에는 말하지 않고,
+/// Desktop 이 핸드셰이크 시한(`pw_link::LinkLimits::dead_after` — 30초)으로 끊기 전에는 닿게 고른 값이다.
+pub const NOTICE_AFTER: Duration = Duration::from_secs(5);
+
 /// `relay.toml` 을 읽지 못한 데몬의 종료 코드(sysexits 의 `EX_CONFIG`).
 pub const EXIT_CONFIG: u8 = 78;
 
@@ -69,6 +73,18 @@ pub async fn connect_or_spawn(
         }
         tokio::time::sleep(RETRY_EVERY).await;
     }
+}
+
+/// `work`(데몬에 붙기)를 끝까지 기다리되, [`NOTICE_AFTER`] 가 지나도 끝나지 않으면 `notice` 를 한 번 부른다. 그 안에 끝나면 부르지
+/// 않는다.
+pub async fn noticing<T>(work: impl Future<Output = T>, notice: impl FnOnce()) -> T {
+    tokio::pin!(work);
+    tokio::select! {
+        biased;
+        done = &mut work => return done,
+        () = tokio::time::sleep(NOTICE_AFTER) => notice(),
+    }
+    work.await
 }
 
 fn ended_early(status: ExitStatus) -> String {
@@ -230,6 +246,28 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("is running but did not accept"), "{error}");
         assert!(started.elapsed() >= SPAWN_GUARD, "{:?}", started.elapsed());
+    }
+
+    /// 오래 걸리는 붙기만 한 번 알린다 — 그 앞에 끝난 붙기는 아무 말도 하지 않고, 알린 뒤에도 끝까지 기다려 결과를 돌려준다.
+    #[tokio::test(start_paused = true)]
+    async fn only_a_long_wait_is_noticed_and_only_once() {
+        let millis = Duration::from_millis;
+        for (takes, notices) in [
+            (millis(0), 0),
+            (NOTICE_AFTER - millis(1), 0),
+            (NOTICE_AFTER + millis(1), 1),
+            (SPAWN_GUARD, 1),
+        ] {
+            let mut noticed = 0;
+            let started = tokio::time::Instant::now();
+            let work = async {
+                tokio::time::sleep(takes).await;
+                "joined"
+            };
+            assert_eq!(noticing(work, || noticed += 1).await, "joined");
+            assert_eq!(noticed, notices, "{takes:?}");
+            assert!(started.elapsed() >= takes, "{takes:?}");
+        }
     }
 
     /// 받기 전에 끝난 데몬은 상한을 기다리지 않고 끝난 상태로 알린다.

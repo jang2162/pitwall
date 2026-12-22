@@ -7,6 +7,8 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -219,6 +221,51 @@ async fn ssh_pairing_admits_only_the_paired_desktops_and_unpairing_cuts_the_link
         "the other desktop still connects"
     );
     second_link.close();
+}
+
+/// 원격 데몬이 늦는 동안 그 알림이 핸드셰이크 도중의 Desktop 에 닿는다: `SshTransport::last_stderr` — 핸드셰이크가 시한을 넘기면
+/// `pw_remote::ssh` 가 연결 로그에 싣는 글이다. 데몬이 뜨면 같은 핸드셰이크가 그대로 이어진다.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_daemon_is_announced_to_the_desktop_during_the_handshake() {
+    let dir = tempfile::tempdir().unwrap();
+    let remote = FakeRemote::new(dir.path(), "home", true);
+    dev_dist(dir.path());
+    let _daemon = Daemon {
+        home: remote.home.clone(),
+    };
+    let held = common::HeldDaemon::new(remote.home.join(".config/pitwall/relay/relay.toml"));
+    let installer = installer(dir.path(), &remote);
+    let key = Arc::new(DeviceKey::generate().unwrap());
+    installer
+        .bootstrap(&key.public(), "mac", &no_progress)
+        .await
+        .unwrap();
+
+    let transport = installer.transport();
+    let stream = transport.open().await.unwrap();
+    let me = identity(&key);
+    let mut dialing = Box::pin(pw_link::dial(stream, &me, &Expect::FirstContact, limits()));
+    let said = async {
+        loop {
+            let said = transport.last_stderr();
+            if !said.is_empty() {
+                break said;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let said = tokio::select! {
+        said = said => said,
+        done = &mut dialing => panic!("the handshake ended before the notice: {:?}", done.err()),
+    };
+    assert!(
+        said.contains("still waiting for the relay daemon"),
+        "{said}"
+    );
+    assert!(said.contains("logs"), "{said}");
+    held.release();
+    let link = dialing.await.unwrap();
+    link.close();
 }
 
 /// 원격에 `sha256sum` · `shasum` 이 없으면 올린 바이너리의 `--verify` 로 해시를 보고 설치한다. 다시 붙으면 같은 길로 「이미 있음」.

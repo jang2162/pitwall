@@ -3,7 +3,9 @@
 
 #![cfg(unix)]
 
-use std::io::{Read, Write};
+mod common;
+
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -233,6 +235,54 @@ fn a_daemon_that_does_not_come_up_ends_the_proxy_with_a_diagnostic() {
     assert!(stderr.contains("ended before it accepted"), "{stderr}");
     assert!(stderr.contains("could not read relay.toml"), "{stderr}");
     assert!(stderr.contains("logs"), "{stderr}");
+}
+
+/// 데몬이 늦으면 proxy 는 기다리는 중이라는 것과 로그 자리를 stderr 에 한 줄 쓰고 계속 기다린다. stdout 은 링크 바이트뿐이다.
+/// 곧바로 붙은 proxy 는 stderr 에 아무것도 쓰지 않는다.
+#[test]
+fn a_slow_daemon_is_announced_once_on_stderr_and_still_joined() {
+    let dir = Root::new();
+    let held = common::HeldDaemon::new(dir.path().join("config/relay/relay.toml"));
+    let run = |held: Option<common::HeldDaemon>| {
+        let mut proxy = relay(dir.path(), &["proxy"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = proxy.stdin.take().unwrap();
+        stdin
+            .write_all(&frame(&serde_json::json!({"kind": "status"})))
+            .unwrap();
+        let mut stderr = BufReader::new(proxy.stderr.take().unwrap());
+        let mut said = String::new();
+        if let Some(held) = held {
+            // 알림이 온 뒤에야 데몬을 놓아준다.
+            stderr.read_line(&mut said).unwrap();
+            held.release();
+        }
+        let mut stdout = proxy.stdout.take().unwrap();
+        let answer = read_frame(&mut stdout);
+        drop(stdin);
+        let mut rest = Vec::new();
+        stdout.read_to_end(&mut rest).unwrap();
+        assert!(rest.is_empty(), "{:?}", String::from_utf8_lossy(&rest));
+        stderr.read_to_string(&mut said).unwrap();
+        assert!(proxy.wait().unwrap().success(), "{said}");
+        (answer, said)
+    };
+    let (answer, said) = run(Some(held));
+    let _daemon = Daemon(answer["body"]["pid"].as_i64().unwrap() as i32);
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.contains("still waiting for the relay daemon"),
+        "{said}"
+    );
+    let logs = dir.path().join("state/relay/logs");
+    assert!(said.contains(&*logs.to_string_lossy()), "{said}");
+
+    let (_, said) = run(None);
+    assert_eq!(said, "");
 }
 
 /// `status` 는 떠 있는 데몬이 없으면 띄우지 않고 3 으로 끝난다.

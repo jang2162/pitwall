@@ -92,6 +92,18 @@ fn runtime(threads: usize) -> tokio::runtime::Runtime {
         .expect("tokio runtime")
 }
 
+/// 데몬을 기다린 지 오래됐다고 stderr 에 한 줄 쓴다(stdout 은 링크 · MCP · 툴의 출력이라 쓰지 않는다). Desktop 이 핸드셰이크 시한으로
+/// 끊어도 ssh 의 stderr 로 연결 로그에 남는다. 받는 쪽이 stderr 를 닫았어도 붙기는 계속한다 — 쓰기 오류는 버린다(`eprintln!` 은
+/// panic 한다).
+fn still_waiting(who: &str, paths: &AppPaths) {
+    use std::io::Write as _;
+    let _ = writeln!(
+        std::io::stderr(),
+        "{who}: still waiting for the relay daemon to start. The daemon log is under {}",
+        pw_relay::proxy::log_hint(paths).display()
+    );
+}
+
 fn proxy() -> ExitCode {
     let (paths, socket) = match paths().and_then(|p| socket_path(&p).map(|s| (p, s))) {
         Ok(found) => found,
@@ -107,7 +119,11 @@ fn proxy() -> ExitCode {
             let exe = std::env::current_exe()?;
             pw_relay::proxy::spawn_daemon(&exe, &["daemon"])
         };
-        let stream = match pw_relay::proxy::connect_or_spawn(&socket, uid, spawn).await {
+        let joining = pw_relay::proxy::noticing(
+            pw_relay::proxy::connect_or_spawn(&socket, uid, spawn),
+            || still_waiting("pitwall-relay proxy", &paths),
+        );
+        let stream = match joining.await {
             Ok(stream) => stream,
             Err(e) => {
                 eprintln!(
@@ -166,19 +182,20 @@ fn mcp(args: &[String]) -> ExitCode {
             let exe = std::env::current_exe()?;
             pw_relay::proxy::spawn_daemon(&exe, &["daemon"])
         };
-        let stream =
-            match pw_relay::mcp::connect_or_spawn(&daemon_socket, &mcp_socket, uid, request, spawn)
-                .await
-            {
-                Ok(stream) => stream,
-                Err(e) => {
-                    eprintln!(
-                        "pitwall-relay mcp: {e}. The daemon log is under {}",
-                        pw_relay::proxy::log_hint(&paths).display()
-                    );
-                    return ExitCode::from(1);
-                }
-            };
+        let joining = pw_relay::proxy::noticing(
+            pw_relay::mcp::connect_or_spawn(&daemon_socket, &mcp_socket, uid, request, spawn),
+            || still_waiting("pitwall-relay mcp", &paths),
+        );
+        let stream = match joining.await {
+            Ok(stream) => stream,
+            Err(e) => {
+                eprintln!(
+                    "pitwall-relay mcp: {e}. The daemon log is under {}",
+                    pw_relay::proxy::log_hint(&paths).display()
+                );
+                return ExitCode::from(1);
+            }
+        };
         let (from_daemon, to_daemon) = stream.into_split();
         let mut stdout = tokio::io::stdout();
         match pw_mcp::proxy::run(tokio::io::stdin(), &mut stdout, from_daemon, to_daemon).await {
@@ -227,19 +244,20 @@ fn tool(args: &[String]) -> ExitCode {
             let exe = std::env::current_exe()?;
             pw_relay::proxy::spawn_daemon(&exe, &["daemon"])
         };
-        let stream =
-            match pw_relay::mcp::connect_or_spawn(&daemon_socket, &mcp_socket, uid, session, spawn)
-                .await
-            {
-                Ok(stream) => stream,
-                Err(e) => {
-                    eprintln!(
-                        "pitwall tool: {e}. The relay daemon log is under {}",
-                        pw_relay::proxy::log_hint(&paths).display()
-                    );
-                    return pw_mcp::cli::exit::FAILED;
-                }
-            };
+        let joining = pw_relay::proxy::noticing(
+            pw_relay::mcp::connect_or_spawn(&daemon_socket, &mcp_socket, uid, session, spawn),
+            || still_waiting("pitwall tool", &paths),
+        );
+        let stream = match joining.await {
+            Ok(stream) => stream,
+            Err(e) => {
+                eprintln!(
+                    "pitwall tool: {e}. The relay daemon log is under {}",
+                    pw_relay::proxy::log_hint(&paths).display()
+                );
+                return pw_mcp::cli::exit::FAILED;
+            }
+        };
         let request = pw_mcp::cli::Request {
             action: &invocation.action,
             input,

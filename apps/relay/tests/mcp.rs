@@ -4,6 +4,8 @@
 
 #![cfg(unix)]
 
+mod common;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -221,5 +223,84 @@ fn tool_starts_the_daemon_and_is_judged_like_an_agent() {
     assert!(
         String::from_utf8_lossy(&refused.stderr).contains("no Pitwall desktop is connected"),
         "{refused:?}"
+    );
+}
+
+/// 데몬이 늦어도 `tool` 의 stdout 은 툴의 출력뿐이고 정상으로 끝난다 — 기다린다는 한 줄은 stderr 에만 있다. 떠 있는 데몬에 붙으면
+/// stderr 는 비어 있다.
+#[test]
+fn a_slow_daemon_is_announced_on_stderr_without_touching_the_tool_output() {
+    let dir = Root::new();
+    let root = dir.path().canonicalize().unwrap();
+    let held = common::HeldDaemon::new(root.join("config/relay/relay.toml"));
+    let mut child = relay(Path::new(BIN), &root, &["tool", "list"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap());
+    let mut said = String::new();
+    stderr.read_line(&mut said).unwrap();
+    held.release();
+    let slow = child.wait_with_output().unwrap();
+    std::io::Read::read_to_string(&mut stderr, &mut said).unwrap();
+    assert!(slow.status.success(), "{slow:?}: {said}");
+    let _daemon = daemon_of(&root);
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.starts_with("pitwall tool: still waiting for the relay daemon"),
+        "{said}"
+    );
+
+    let quick = relay(Path::new(BIN), &root, &["tool", "list"])
+        .output()
+        .unwrap();
+    assert!(quick.status.success(), "{quick:?}");
+    assert!(quick.stderr.is_empty(), "{quick:?}");
+    assert!(!quick.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&slow.stdout),
+        String::from_utf8_lossy(&quick.stdout)
+    );
+}
+
+/// 데몬이 늦어도 `mcp` 의 stdout 첫 줄은 MCP 답이고, stdin 을 닫으면 정상으로 끝난다.
+#[test]
+fn a_slow_daemon_is_announced_on_stderr_without_touching_the_mcp_stream() {
+    let dir = Root::new();
+    let root = dir.path().canonicalize().unwrap();
+    let held = common::HeldDaemon::new(root.join("config/relay/relay.toml"));
+    let mut child = relay(Path::new(BIN), &root, &["mcp"])
+        .current_dir(&root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "remote-agent", "version": "1"}}})
+    )
+    .unwrap();
+    let mut stderr = BufReader::new(child.stderr.take().unwrap());
+    let mut said = String::new();
+    stderr.read_line(&mut said).unwrap();
+    held.release();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    let first = lines.next().expect("no initialize answer").unwrap();
+    let init: Value = serde_json::from_str(&first).unwrap();
+    assert_eq!(init["id"], json!(1), "{init}");
+    assert!(init["result"]["serverInfo"].is_object(), "{init}");
+    let _daemon = daemon_of(&root);
+    drop(stdin);
+    std::io::Read::read_to_string(&mut stderr, &mut said).unwrap();
+    assert!(child.wait().unwrap().success(), "{said}");
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.starts_with("pitwall-relay mcp: still waiting for the relay daemon"),
+        "{said}"
     );
 }
