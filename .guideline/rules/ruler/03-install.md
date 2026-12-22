@@ -9,7 +9,7 @@ when: "guideline-manage·ruler 를 설치하거나 버전을 올리거나, packa
 
 `pnpx @intellectronica/ruler apply` 가 아니라 `pnpm exec guideline apply` 로 부른다(또는 그것을 감싼 패키지 스크립트). `prepare` 는 `guideline apply` 를 부른다.
 
-- **Why:** `pnpx` 는 `pnpm dlx` 의 별칭이라 `node_modules` 를 무시하고 부를 때마다 레지스트리의 **최신본**을 받는다. 사람과 시점마다 다른 ruler 가 생성물을 만들게 된다. 설치본으로 부르면 lockfile 이 버전의 단일 원천이 되고, 설치가 안 됐으면 조용히 다른 버전을 쓰는 대신 실패한다. `prepare` 가 `ruler apply` 만 부르면 클론과 새 워크트리에서 `.ruler/<스택>/`·`ruler.toml` 이 없는 채로 ruler 가 돌아, 공용 지침이 빠진 `AGENTS.md` 와 모든 에이전트 몫의 파일이 생긴다.
+- **Why:** `pnpx` 는 `pnpm dlx` 의 별칭이라 `node_modules` 를 무시하고 부를 때마다 레지스트리의 **최신본**을 받는다. 사람과 시점마다 다른 ruler 가 생성물을 만들게 된다. 설치본으로 부르면 lockfile 이 버전의 단일 원천이 된다. 다만 설치본이 없으면 `pnpm exec` 는 PATH 의 전역판을 오류 없이 부르므로, 새 체크아웃에서는 의존성을 먼저 설치한다. `prepare` 가 `ruler apply` 만 부르면 클론과 새 워크트리에서 `.ruler/<스택>/`·`ruler.toml` 이 없는 채로 ruler 가 돌아, 공용 지침이 빠진 `AGENTS.md` 와 모든 에이전트 몫의 파일이 생긴다.
 - **How to apply:** `package.json` 의 `devDependencies` 에 `guideline-manage` 와 `@intellectronica/ruler` 를 넣고 `"prepare": "guideline apply"` 로 둔다. `package.json` 이 없는 저장소는 셋업 단계(Orca 면 `orca.yaml` 의 `scripts.setup`)에서 `guideline apply` 를 부른다.
 
 ## `.gitignore` 의 도구 블록은 손으로 고치지 않는다

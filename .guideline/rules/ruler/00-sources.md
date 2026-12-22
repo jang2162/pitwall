@@ -35,6 +35,6 @@ load: always
 - **Why:** 생성물은 gitignore 되어 `git status` 에 뜨지 않는다. 안 돌려도 경고가 없고 리뷰에도 안 걸리므로, 다른 에이전트와 다음 세션이 낡은 지침을 최신인 줄 알고 주입받는다. 원칙과 나머지 근거는 `base` 스택 「생성물을 직접 편집하지 않는다」 절.
 - **How to apply:** git 루트에서 apply 를 돌린 뒤 `git status` 를 본다. 생성물은 ignore 되므로 **추적 파일 변경이 없어야 정상**이다(생성물 경로가 새로 생겼으면 `.gitignore` 블록만 바뀐다). 소스 변경만 커밋한다. `ruler apply` 만 따로 돌리지 않는다 — 조합 없이 돌면 위 Why 의 고장이 난다.
   ```bash
-  pnpm exec guideline apply
+  pnpm exec guideline apply   # package.json 이 없는 저장소는 guideline apply
   git status
   ```

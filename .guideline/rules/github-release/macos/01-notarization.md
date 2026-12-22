@@ -58,7 +58,7 @@ submit() {
 
 ## `HTTP 403 … A required agreement is missing or has expired` 는 코드 문제가 아니다
 
-- **Why:** Apple 이 새 계약을 내면 동의할 때까지 공증 API 가 403 을 낸다. 실제로 릴리스 중에 이것으로 멈춘 일이 있다. 코드를 고치거나 태그를 다시 달 일이 아니다.
+- **Why:** Apple 이 새 계약을 내면 동의할 때까지 공증 API 가 403 을 낸다. 코드를 고치거나 태그를 다시 달 일이 아니다.
 - **How to apply:** Account Holder 가 developer.apple.com/account 와 App Store Connect 「비즈니스」 의 대기 중인 계약에 동의하고, 몇 분 뒤 Actions 에서 「Re-run all jobs」 한다. 태그는 그대로 둔다.
 
 ## C/C++ 의존성이 있으면 최소 macOS 를 `MACOSX_DEPLOYMENT_TARGET` 으로 내보낸다
