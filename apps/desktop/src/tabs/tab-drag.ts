@@ -49,6 +49,7 @@ export function shiftOf({ from, to, width }: TabDrag, index: number): number {
 
 let suppressedClick: string | undefined;
 let abandon: (() => void) | undefined;
+let giveUp: (() => void) | undefined;
 
 /** 이 탭의 click 을 건너뛸까(끌다 놓은 직후). */
 export function takeSuppressedClick(id: string): boolean {
@@ -57,8 +58,13 @@ export function takeSuppressedClick(id: string): boolean {
   return true;
 }
 
-/** 진행 중인 끌기를 놓지 않고 끝낸다(끄는 동안 탭이 열리거나 닫혔을 때 · 줄이 사라질 때). */
+/** 끌던 것을 제자리로 돌린다(끄는 동안 줄이 바뀌었을 때). 손을 뗄 때까지는 듣는다 — 뒤따르는 click 이 누르기가 되지 않게. */
 export function cancelTabDrag() {
+  giveUp?.();
+}
+
+/** 누르기 · 끌기를 곧바로 끝낸다(줄이 사라질 때 · 메뉴를 열 때). */
+export function abandonTabDrag() {
   abandon?.();
 }
 
@@ -145,6 +151,11 @@ export function startTabDrag(
     cancelAnimationFrame(frame);
     if (state === "dragging") onChange(undefined);
   };
+  const cancel = () => {
+    if (state !== "dragging") return;
+    stop();
+    state = "cancelled";
+  };
   const end = () => {
     document.removeEventListener("pointermove", move);
     document.removeEventListener("pointerup", up);
@@ -152,7 +163,7 @@ export function startTabDrag(
     document.removeEventListener("keydown", key, true);
     target.removeEventListener("lostpointercapture", end);
     window.removeEventListener("blur", end);
-    if (abandon === end) abandon = undefined;
+    if (abandon === end) abandon = giveUp = undefined;
     stop();
   };
   const up = (e: PointerEvent) => {
@@ -172,8 +183,7 @@ export function startTabDrag(
     if (e.key !== "Escape" || state !== "dragging") return;
     e.preventDefault();
     e.stopPropagation();
-    stop();
-    state = "cancelled";
+    cancel();
   };
   document.addEventListener("pointermove", move);
   document.addEventListener("pointerup", up);
@@ -181,6 +191,7 @@ export function startTabDrag(
   document.addEventListener("keydown", key, true);
   window.addEventListener("blur", end);
   abandon = end;
+  giveUp = cancel;
   try {
     target.setPointerCapture(event.pointerId);
     target.addEventListener("lostpointercapture", end);

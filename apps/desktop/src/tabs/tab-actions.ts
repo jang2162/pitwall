@@ -16,6 +16,16 @@ export interface TabCommands {
   closeOthers(tab: string): void;
   move(tab: string, window: string | null): void;
   reveal(tab: string): void;
+  /** 옮겼으면 참. */
+  reorder(tab: string, index: number): Promise<boolean>;
+}
+
+/** 실패를 알릴 때 무엇을 하려던 것인지(`TabStrings.failed` 의 열쇠). */
+export type TabCommand = Exclude<keyof TabCommands, "step">;
+
+export interface TabFailure {
+  command: TabCommand;
+  error: unknown;
 }
 
 export function tabCommands(
@@ -23,10 +33,21 @@ export function tabCommands(
   /** 파일 관리자에서 그 경로를 보인다. */
   reveal: (path: string) => Promise<void>,
   list: () => TabList | undefined,
+  /** 명령을 시작하면 `undefined`(앞의 실패를 지운다), 실패하면 그 까닭. */
+  report: (failure: TabFailure | undefined) => void,
 ): TabCommands {
-  const run = (what: string, done: Promise<void>) =>
-    void done.catch((e: unknown) => console.warn(`[tabs] ${what} failed`, e));
-  const show = (tab: string) => run("show", native.show(tab));
+  const run = (command: TabCommand, done: Promise<void>): Promise<boolean> => {
+    report(undefined);
+    return done.then(
+      () => true,
+      (error: unknown) => {
+        console.warn(`[tabs] ${command} failed`, error);
+        report({ command, error });
+        return false;
+      },
+    );
+  };
+  const show = (tab: string) => void run("show", native.show(tab));
   return {
     show,
     step(by) {
@@ -35,17 +56,18 @@ export function tabCommands(
       const at = now.tabs.findIndex((t) => t.id === now.active);
       show(now.tabs[(at + by + now.tabs.length) % now.tabs.length]!.id);
     },
-    newTab: () => run("new tab", native.newTab()),
-    close: (tab) => run("close", native.close([tab])),
+    newTab: () => void run("newTab", native.newTab()),
+    close: (tab) => void run("close", native.close([tab])),
     closeOthers(tab) {
       const others = list()?.tabs.flatMap((t) => (t.id === tab ? [] : [t.id])) ?? [];
-      if (others.length > 0) run("close others", native.close(others));
+      if (others.length > 0) void run("closeOthers", native.close(others));
     },
-    move: (tab, window) => run("move", native.move(tab, window)),
+    move: (tab, window) => void run("move", native.move(tab, window)),
     reveal(tab) {
       const root = list()?.tabs.find((t) => t.id === tab)?.root;
-      if (root) run("reveal", reveal(root));
+      if (root) void run("reveal", reveal(root));
     },
+    reorder: (tab, index) => run("reorder", native.reorder(tab, index)),
   };
 }
 

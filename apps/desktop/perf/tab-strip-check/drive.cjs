@@ -186,6 +186,47 @@ const shown = (s) => {
     await page.keyboard.press("Enter");
     s = await page.evaluate(read);
     check("Enter shows the focused tab", s.tabs[1].active, s.calls);
+    check("and gives the focus back to the editor", s.focus === "editor", s.focus);
+    // 끄는 동안 탭이 닫히면 그만둔다 — 그 자리에서 놓아도 누르기가 아니다.
+    const before = s.calls.length;
+    await page.mouse.move(...middle(s.tabs[0]));
+    await page.mouse.down();
+    await page.mouse.move(middle(s.tabs[0])[0] + 12, 14, { steps: 4 });
+    await page.evaluate(() => {
+      const { tabs } = window.tabStrip.now();
+      window.tabStrip.change({ tabs: tabs.slice(0, 2) });
+    });
+    await page.mouse.up();
+    s = await page.evaluate(read);
+    check("a drag given up is not a click", s.calls.length === before, s.calls);
+    // 메뉴를 연 탭이 사라지면 메뉴도 닫힌다.
+    await page.mouse.click(...middle(s.tabs[0]), { button: "right" });
+    await page.waitForSelector("[role=menu]");
+    await page.evaluate(() => {
+      const { tabs } = window.tabStrip.now();
+      window.tabStrip.change({ tabs: tabs.slice(1) });
+    });
+    await page.waitForTimeout(100);
+    check("the menu closes with its tab", (await page.$("[role=menu]")) === null);
+    await page.close();
+  }
+
+  // 실패한 명령은 줄 아래에 알린다. Delete 로 닫은 탭이 사라지면 그 자리의 탭이 포커스를 받는다.
+  {
+    const page = await open("three&fail");
+    let s = await page.evaluate(read);
+    await page.mouse.click(...middle(s.tabs[1]), { button: "middle" });
+    await page.waitForSelector("[role=alert]");
+    await page.screenshot({ path: join(shots, "failed-light.png") });
+    await page.evaluate(() => document.querySelectorAll("[role=tab]")[1].focus());
+    await page.keyboard.press("Delete");
+    await page.evaluate(() => {
+      const { tabs } = window.tabStrip.now();
+      window.tabStrip.change({ tabs: [tabs[0], tabs[2]] });
+    });
+    await page.waitForTimeout(100);
+    s = await page.evaluate(read);
+    check("after Delete the next tab has the focus", s.focus === "welcome-1", s.focus);
     await page.close();
   }
   check("no page errors", errors.length === 0, errors);

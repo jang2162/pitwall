@@ -107,6 +107,16 @@ describe("built-in translations", () => {
     callAll(toolsStrings(t));
     callAll(tabStrings(t));
     for (const count of [1, 3]) tabStrings(t).approvals(count);
+    for (const command of [
+      "show",
+      "newTab",
+      "close",
+      "closeOthers",
+      "move",
+      "reveal",
+      "reorder",
+    ] as const)
+      tabStrings(t).failed(command, "e");
     callAll(mcpStrings(t));
     callAll(runStrings(t));
     for (const differs of [true, false]) projectStrings(t).terminal.linkHint("https://a/", differs);

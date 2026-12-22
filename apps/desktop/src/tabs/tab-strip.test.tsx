@@ -198,6 +198,9 @@ it("tells the root and the machine in the shared tooltip, never in a native titl
   await show([project("a", { marks: { ...NO_MARKS, machine: "mini" } }), newTab]);
   expect(tab("a").dataset.tooltip).toBe(`/work/a\n${KO_TABS.machine("mini")}`);
   expect(tab("welcome-1").dataset.tooltip).toBe("새 탭");
+  // 폴더 이름과 다른 이름은 잘려도 툴팁에서 다 읽힌다.
+  await send([project("a", { title: "Billing", root: "/work/api" })]);
+  expect(tab("a").dataset.tooltip).toBe("Billing\n/work/api");
   expect(document.querySelector("[data-tab-strip] [title]")).toBeNull();
 });
 
@@ -286,6 +289,68 @@ it("takes a press that barely moved as a click", async () => {
     tab("b").click();
   });
   expect(calls).toEqual([["show", "b"]]);
+});
+
+it("closes on a middle button that arrives as a click (WebKit before 18.2)", async () => {
+  await show([project("a"), project("b")]);
+  await mouse(tab("b"), "click", { button: 1 });
+  await mouse(button("b 닫기"), "click", { button: 1 });
+  await mouse(button("새 탭"), "click", { button: 1 });
+  expect(calls).toEqual([
+    ["close", ["b"]],
+    ["close", ["b"]],
+  ]);
+});
+
+it("keeps the dropped order while only marks change, during the drag and after it", async () => {
+  const marked = { marks: { ...NO_MARKS, unsaved: true } };
+  await show([project("a"), project("b"), project("c")]);
+  await pointer(tab("a"), "pointerdown", 60);
+  await pointer(document, "pointermove", 220);
+  await send([project("a"), project("b", marked), project("c")]);
+  expect(item("a").style.transform).toBe("translateX(160px)");
+  await pointer(document, "pointerup", 220);
+  expect(order()).toEqual(["b", "c", "a"]);
+  await send([project("a", marked), project("b", marked), project("c")]);
+  expect(order()).toEqual(["b", "c", "a"]);
+  expect(tab("a").querySelector("[role=img]")).not.toBeNull();
+  // 다른 웹뷰의 탭 줄에서 옛 차례로 되돌려도 버린 차례가 살아나지 않는다.
+  await send([project("b"), project("c"), project("a")]);
+  await send([project("a"), project("b"), project("c")]);
+  expect(order()).toEqual(["a", "b", "c"]);
+});
+
+it.each<[string, Tab[], string]>([
+  ["a tab closes", [project("a"), project("b")], "b"],
+  ["another tab is shown", [project("a"), project("b"), project("c")], "a"],
+])("gives the drag up when %s, without taking the drop as a click", async (_, tabs, active) => {
+  await show([project("a"), project("b"), project("c")], "b");
+  await pointer(tab("a"), "pointerdown", 60);
+  await pointer(document, "pointermove", 220);
+  await send(tabs, active);
+  expect(item("a").style.transform).toBe("");
+  await act(async () => {
+    document.dispatchEvent(new PointerEvent("pointerup", { clientX: 220, clientY: 10 }));
+    tab("a").click();
+  });
+  expect(calls).toEqual([]);
+});
+
+it("tells in the strip what failed until the next command or until dismissed", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(native, "close").mockRejectedValue("the window is closed");
+  await show([project("a"), project("b")]);
+  const alert = () => document.querySelector("[role=alert]")?.textContent;
+  expect(alert()).toBeUndefined();
+  await mouse(button("b 닫기"), "click");
+  expect(alert()).toBe(KO_TABS.failed("close", "the window is closed"));
+  await mouse(button(KO_TABS.dismiss), "click");
+  expect(alert()).toBeUndefined();
+  // 단축키로 부른 명령의 실패도 같은 자리다.
+  await key(document.body, { code: "KeyW", key: "w", metaKey: true, shiftKey: true });
+  expect(alert()).toBe(KO_TABS.failed("close", "the window is closed"));
+  await mouse(tab("b"), "click");
+  expect(alert()).toBeUndefined();
 });
 
 const menu = () =>
@@ -382,6 +447,50 @@ it("keeps window shortcuts off while its menu is open", async () => {
   await mouse(tab("a"), "contextmenu");
   await act(async () => menuAction("tabs.next"));
   expect(calls).toEqual([]);
+});
+
+it("closes its menu when the tab it was opened on goes away", async () => {
+  await show([project("a"), project("b"), project("c")]);
+  await mouse(tab("b"), "contextmenu");
+  expect(menu()).not.toEqual([]);
+  await send([project("a"), project("c")]);
+  expect(document.querySelector("[role=menu]")).toBeNull();
+  // 옮겨 갔던 탭이 돌아와도 메뉴가 저절로 열리지 않는다.
+  await send([project("a"), project("b"), project("c")]);
+  expect(document.querySelector("[role=menu]")).toBeNull();
+  await send([project("a"), project("c")]);
+  await act(async () => menuAction("tabs.next"));
+  expect(calls).toEqual([["show", "c"]]);
+  await mouse(tab("c"), "contextmenu");
+  expect(menu()).not.toEqual([]);
+});
+
+it("gives the focus back to where it was before a tab is picked with the keyboard", async () => {
+  const editor = document.getElementById("editor")!;
+  await show([project("a"), project("b")]);
+  await act(async () => editor.focus());
+  await act(async () => tab("a").focus());
+  await key(tab("a"), { key: "ArrowRight" });
+  await mouse(tab("b"), "click");
+  expect(document.activeElement).toBe(editor);
+  // 「+」 를 거쳐 들어와도, 돌아갈 곳이 없어도 줄에 남지 않는다.
+  await act(async () => button("새 탭").focus());
+  await act(async () => tab("a").focus());
+  await mouse(tab("a"), "click");
+  expect(document.activeElement).toBe(editor);
+  await act(async () => editor.blur());
+  await act(async () => button("새 탭").focus());
+  await mouse(button("새 탭"), "click");
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("does not take the focus later for a tab whose close was refused", async () => {
+  await show([project("a"), project("b"), project("c")]);
+  await act(async () => tab("b").focus());
+  await key(tab("b"), { key: "Delete" });
+  await act(async () => tab("b").blur());
+  await send([project("a"), project("c")]);
+  expect(document.activeElement).toBe(document.body);
 });
 
 it("draws without a keymap, for the page of a stopped tab", async () => {

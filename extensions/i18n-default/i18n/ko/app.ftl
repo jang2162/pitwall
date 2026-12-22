@@ -619,6 +619,18 @@ tabs-unsaved = 저장하지 않은 편집
 tabs-approvals = MCP 승인 대기 { $count }건
 tabs-machine = { $name } 에서 작업 중
 tabs-dead = 예기치 않게 멈춤
+# $command: show | newTab | close | closeOthers | move | reveal | reorder
+tabs-failed =
+    { $command ->
+        [show] 탭을 보이지 못했다: { $message }
+        [newTab] 새 탭을 열지 못했다: { $message }
+        [close] 탭을 닫지 못했다: { $message }
+        [closeOthers] 다른 탭을 닫지 못했다: { $message }
+        [move] 탭을 옮기지 못했다: { $message }
+        [reveal] 폴더를 보이지 못했다: { $message }
+       *[other] 탭의 차례를 바꾸지 못했다: { $message }
+    }
+tabs-dismiss = 알림 닫기
 tabs-menu-close = 닫기
 tabs-menu-close-others = 다른 탭 닫기
 tabs-menu-move-to-new-window = 탭을 새 창으로 옮기기

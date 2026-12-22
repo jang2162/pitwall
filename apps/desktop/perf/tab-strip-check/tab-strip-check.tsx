@@ -4,7 +4,7 @@
 // `?scene=<one|three|thirty|long|marks>&theme=<light|dark>`. 조작 · 판정 · 스크린숏은 drive.cjs 가 한다.
 
 import { LocalizationProvider } from "@fluent/react";
-import { StrictMode, useState } from "react";
+import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
@@ -86,6 +86,7 @@ const native: TabsNative = {
   },
   async close(tabs) {
     calls.push(["close", tabs]);
+    if (params.has("fail")) throw "the window is closed";
   },
   async reorder(tab, index) {
     calls.push(["reorder", tab, index]);
@@ -113,18 +114,13 @@ const native: TabsNative = {
 const l10n = buildLocalization(BUNDLED_RESOURCES, ["ko", "en"], (m) => console.error(m));
 
 function Page() {
-  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <LocalizationProvider l10n={l10n}>
-      <div
-        className="flex h-full flex-col bg-ui-background text-ui-foreground"
-        data-menu={menuOpen}
-      >
+      <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
         <TabStripBar
           native={native}
           reveal={async (path) => void calls.push(["reveal", path])}
           list={useTabList(native)}
-          onMenuOpenChange={setMenuOpen}
         />
         <div className="h-7 border-b border-ui-border bg-ui-toolbar" />
         <input id="editor" className="m-3 w-60 border border-ui-border bg-transparent" />

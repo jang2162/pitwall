@@ -635,6 +635,18 @@ tabs-approvals =
     }
 tabs-machine = Working on { $name }
 tabs-dead = Stopped unexpectedly
+# $command: show | newTab | close | closeOthers | move | reveal | reorder
+tabs-failed =
+    { $command ->
+        [show] Could not show the tab: { $message }
+        [newTab] Could not open a new tab: { $message }
+        [close] Could not close the tab: { $message }
+        [closeOthers] Could not close the other tabs: { $message }
+        [move] Could not move the tab: { $message }
+        [reveal] Could not show the folder: { $message }
+       *[other] Could not reorder the tabs: { $message }
+    }
+tabs-dismiss = Dismiss
 tabs-menu-close = Close
 tabs-menu-close-others = Close Other Tabs
 tabs-menu-move-to-new-window = Move Tab to New Window

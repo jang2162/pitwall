@@ -9,12 +9,10 @@ export interface NamedTab extends Tab {
   tail: string | undefined;
 }
 
-/** 루트의 부모 폴더 이름. Windows 경로도 읽는다. */
-export function parentFolder(root: string): string | undefined {
-  return root
-    .split(/[\\/]+/)
-    .filter(Boolean)
-    .at(-2);
+/** 루트의 폴더 이름과 그 부모 폴더 이름. Windows 경로도 읽는다. */
+export function folders(root: string): { folder: string | undefined; parent: string | undefined } {
+  const names = root.split(/[\\/]+/).filter(Boolean);
+  return { folder: names.at(-1), parent: names.at(-2) };
 }
 
 export function nameTabs(tabs: readonly Tab[], newTab: string): NamedTab[] {
@@ -25,19 +23,14 @@ export function nameTabs(tabs: readonly Tab[], newTab: string): NamedTab[] {
     name: tab.title ?? newTab,
     tail:
       tab.title !== null && tab.root !== null && count.get(tab.title)! > 1
-        ? parentFolder(tab.root)
+        ? folders(tab.root).parent
         : undefined,
   }));
 }
 
 /** `id` 를 빼낸 뒤의 줄에서 `index` 번째 자리로(`tabs_reorder` 와 같은 뜻). */
-export function moveTab<T extends { id: string }>(
-  tabs: readonly T[],
-  id: string,
-  index: number,
-): T[] {
-  const moved = tabs.find((t) => t.id === id);
-  const rest = tabs.filter((t) => t.id !== id);
-  if (moved) rest.splice(index, 0, moved);
+export function moveId(ids: readonly string[], id: string, index: number): string[] {
+  const rest = ids.filter((x) => x !== id);
+  rest.splice(index, 0, id);
   return rest;
 }

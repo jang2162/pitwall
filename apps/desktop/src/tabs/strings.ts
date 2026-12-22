@@ -6,6 +6,7 @@ import type { Platform } from "@pitwall/keymap";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../i18n/localization";
+import type { TabCommand } from "./tab-actions";
 
 export function tabStrings(t: Translate) {
   return {
@@ -16,6 +17,8 @@ export function tabStrings(t: Translate) {
     approvals: (count: number) => t("tabs-approvals", { count }),
     machine: (name: string) => t("tabs-machine", { name }),
     dead: t("tabs-dead"),
+    failed: (command: TabCommand, message: string) => t("tabs-failed", { command, message }),
+    dismiss: t("tabs-dismiss"),
     menu: {
       close: t("tabs-menu-close"),
       closeOthers: t("tabs-menu-close-others"),

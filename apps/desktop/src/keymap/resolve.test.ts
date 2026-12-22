@@ -235,6 +235,7 @@ const ACTION_IDS = new Set(
         closeOthers() {},
         move() {},
         reveal() {},
+        reorder: async () => true,
       },
     }),
     ...terminalActions({
