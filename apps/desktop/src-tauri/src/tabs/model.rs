@@ -597,6 +597,19 @@ impl Model {
         }
     }
 
+    /// 끝내려고 건 닫기를 모든 창에서 그만둔다. 이미 물은 탭의 답은 그 탭만 닫는다. 끝내는 중이 아니었으면 거짓.
+    pub fn stop_quit_closings(&mut self) -> bool {
+        if !self.quitting {
+            return false;
+        }
+        for closing in self.windows.iter_mut().flat_map(|w| &mut w.closings) {
+            if closing.reason == CloseReason::Quit {
+                closing.reason = CloseReason::Tab;
+            }
+        }
+        true
+    }
+
     /// 끝내기를 거뒀다. 거둘 것이 있었으면 참.
     pub fn thaw(&mut self) -> bool {
         self.quitting = false;

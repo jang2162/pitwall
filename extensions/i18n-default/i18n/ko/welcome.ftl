@@ -1,6 +1,6 @@
 ### 웰컴 창(S1 · S2 · S3, docs/design/10-ui.md 「S1. 웰컴 / 프로젝트 런처」 ~ 「S3. 프로젝트 생성 · 자동 감지」). 키는 apps/desktop/src/welcome/strings.ts 가 화면에 잇는다.
 
-welcome-nav-label = 웰컴
+welcome-nav-label = 새 탭
 welcome-nav-projects = 프로젝트
 welcome-nav-remote-hosts = 원격 호스트
 welcome-nav-extensions = 확장

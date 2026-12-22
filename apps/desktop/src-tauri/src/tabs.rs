@@ -820,6 +820,7 @@ pub fn open_project<R: Runtime>(
                         }
                     }
                     None => {
+                        opened_while_quitting(app);
                         open_window(app, vec![entry], &id, None, front)?;
                     }
                 }
@@ -901,6 +902,7 @@ pub fn open_new_tab<R: Runtime>(app: &AppHandle<R>, place: &NewTabIn) -> tauri::
     wait_restored(app);
     let tabs = app.state::<Tabs>();
     let _ops = tabs.ops();
+    opened_while_quitting(app);
     let (window, existing) = match place {
         NewTabIn::Window(label) => (Some(label.clone()), None),
         NewTabIn::NewWindow => (None, None),
@@ -1461,6 +1463,14 @@ impl Reported {
                 Self::Name => matches!(result, MessageDialogResult::Custom(name) if name == close),
                 Self::Slot => *result == MessageDialogResult::Ok,
             }
+    }
+}
+
+/// 끝내는 중에 사람이 새 탭이나 새 창을 열었다 — 끝내기를 그만둔 것으로 본다. 끝내기는 이미 있던 창에만 닫기를 걸었으므로, 거두지 않으면
+/// 새 창이 남아 앱은 끝나지 않는데 세션은 끝내기 전의 것으로 굳는다.
+fn opened_while_quitting<R: Runtime>(app: &AppHandle<R>) {
+    if app.state::<Tabs>().model().stop_quit_closings() {
+        close_cancelled(app);
     }
 }
 

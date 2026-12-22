@@ -918,7 +918,7 @@ it("draws the whole welcome window in English when the host picks en", async () 
   host.locale = "en";
   await mount();
   expect(searchInput().placeholder).toBe("Search projects");
-  expect(document.querySelector("nav")?.getAttribute("aria-label")).toBe("Welcome");
+  expect(document.querySelector("nav")?.getAttribute("aria-label")).toBe("New Tab");
   expect(document.querySelector("nav")?.textContent).toBe("ProjectsRemote HostsExtensions");
   expect(button("New Project…")).toBeDefined();
   expect(button("Open Folder…")).toBeDefined();

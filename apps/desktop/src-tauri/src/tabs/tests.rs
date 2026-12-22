@@ -801,6 +801,75 @@ fn quitting_keeps_the_session_from_before_the_tabs_closed() {
     assert_eq!(projects(&f), [id(&b)]);
 }
 
+/// 끝내는 중에 연 새 창은 끝내기가 묻지 않는다. 끝내는 중으로 남으면 그 뒤에 연 탭이 저장되지 않는다. 떠 있던 질문은 그 탭만 닫는다.
+#[test]
+fn a_new_window_while_quitting_withdraws_the_quit() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.guard(&a);
+    f.guard(&b);
+    quit(f.handle());
+    let ask = f.next_ask();
+    f.new_window();
+    assert!(!f.tabs().quitting());
+    f.answer(&a, &ask, true);
+    assert_eq!(
+        f.layout(),
+        [
+            (strings(&[&b]), b.clone()),
+            (strings(&["welcome-1"]), "welcome-1".to_owned())
+        ]
+    );
+    assert!(f.tabs().model().asked(&b).is_none(), "b 는 묻지 않는다");
+    let c = f.open("c");
+    let saved: Vec<String> = f
+        .tabs()
+        .model()
+        .session()
+        .windows
+        .into_iter()
+        .flat_map(|w| w.projects)
+        .collect();
+    for (tab, kept) in [(&a, false), (&b, true), (&c, true)] {
+        let id = windows::project_of_label(tab).unwrap();
+        assert_eq!(saved.iter().any(|p| p == id), kept, "{tab}");
+    }
+}
+
+/// 같은 창의 새 탭도 같다 — 진행 중이던 창 전체의 닫기가 방금 연 탭을 닫지 않는다.
+#[test]
+fn a_new_tab_while_quitting_withdraws_the_quit() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.guard(&a);
+    f.guard(&b);
+    quit(f.handle());
+    let ask = f.next_ask();
+    let window = f.window_labels()[0].clone();
+    let new = open_new_tab(f.handle(), &NewTabIn::Window(window)).unwrap();
+    assert!(!f.tabs().quitting());
+    f.answer(&a, &ask, true);
+    assert_eq!(f.layout(), [(strings(&[&b, &new]), new.clone())]);
+    assert!(f.tabs().model().asked(&b).is_none());
+}
+
+/// 탭 창이 모두 닫힌 뒤 다른 창이 끝내기를 붙들고 있을 때 연 프로젝트도 새 창에 든다.
+#[test]
+fn a_project_in_a_new_window_while_quitting_withdraws_the_quit() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.guard(&a);
+    windows::open_settings(f.handle()).unwrap();
+    quit(f.handle());
+    let ask = f.next_ask();
+    f.answer(&a, &ask, true);
+    assert_eq!(f.layout(), []);
+    assert!(f.tabs().quitting());
+    let b = f.open("b");
+    assert_eq!(f.layout(), [(strings(&[&b]), b.clone())]);
+    assert!(!f.tabs().quitting());
+}
+
 /// 묻는 사이 페이지가 다시 읽히면 답은 오지 않는다 — 닫기를 거두어 탭이 영영 닫히지 않게 되지 않는다.
 #[test]
 fn a_reload_while_asked_withdraws_the_close() {
@@ -1650,24 +1719,28 @@ fn the_clock_starts_with_the_question() {
     });
 }
 
-/// 끝내기를 시작한 뒤 연 창에서 탭 하나만 닫으려다 [취소] 한 것은 끝내기와 무관하다. 끝내기에 묻던 탭의 [취소] 는 끝내기를 거둔다.
+/// 탭 하나를 닫으려다 [취소] 한 것은 다른 창에 묻던 닫기를 거두지 않는다.
 #[test]
 fn a_refusal_only_withdraws_what_it_stands_in_the_way_of() {
     let f = Fixture::new();
     let a = f.open("a");
-    f.guard(&a);
-    quit(f.handle());
-    let quitting = f.next_ask();
     f.new_window();
     let b = f.open("b");
+    f.guard(&a);
     f.guard(&b);
+    let window = f.window_labels()[0].clone();
+    assert!(on_close_requested(f.handle(), &window));
+    let whole = f.next_ask();
+    assert_eq!(whole["reason"], "window");
     close(&f, &b, &[&b]);
     let single = f.next_ask();
     assert_eq!(single["reason"], "tab");
     f.answer(&b, &single, false);
-    assert!(f.tabs().quitting());
-    f.answer(&a, &quitting, false);
-    assert!(!f.tabs().quitting());
+    assert!(f.tabs().model().asked(&a).is_some());
+    f.answer(&a, &whole, true);
+    assert!(!f.tabs().has(&a));
+    assert!(f.tabs().has(&b));
+    assert!(!f.window_labels().contains(&window));
 }
 
 /// 네이티브로 묻는 글이 두 언어에 다 있고 이름과 잃는 것을 말한다.
