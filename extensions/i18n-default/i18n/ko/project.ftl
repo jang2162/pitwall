@@ -173,6 +173,8 @@ editor-unsaved-save-incomplete = 저장하지 못한 파일이 있어 닫지 않
 action-editor-close-tab = 탭 닫기
 # ⌘W · 메뉴 「닫기」: 에디터 탭이 있으면 탭, 없으면 창(10-ui 「탭 · 에디터 영역」).
 action-editor-close-tab-or-window = 탭 또는 창 닫기
+# 프로젝트 탭에서의 같은 액션: 보고 있는 파일 탭을, 열린 파일이 없으면 프로젝트 탭을 닫는다.
+action-editor-close-tab-or-project = 에디터 탭 또는 프로젝트 탭 닫기
 action-editor-close-other-tabs = 다른 탭 모두 닫기
 action-editor-split-right = 오른쪽으로 분할
 action-editor-toggle-pin = 탭 고정 / 고정 해제

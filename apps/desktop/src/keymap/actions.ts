@@ -36,6 +36,8 @@ export function appActions(deps: {
    * 먼저 닫는다(src/editor/editor-actions.ts).
    */
   closeWindow?: () => Promise<void>;
+  /** `closeWindow` 가 닫는 것이 창이 아니라 탭이다(새 탭 화면). */
+  closesTab?: boolean;
 }): Action[] {
   const { installShellCommand, closeWindow } = deps;
   const T = deps.strings.actions;
@@ -67,7 +69,7 @@ export function appActions(deps: {
       ? [
           {
             id: "window.close",
-            label: T.closeWindow,
+            label: deps.closesTab ? T.closeTab : T.closeWindow,
             keywords: ["Close Window"],
             run: closeWindow,
           } satisfies Action,

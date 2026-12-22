@@ -182,8 +182,28 @@ impl Fixture {
     }
 
     /// 멈춘 탭을 두고 네이티브로 물은 것.
-    fn hung_questions(&self) -> Vec<(String, HungAnswer)> {
-        std::mem::take(&mut *self.tabs().hung.lock().unwrap())
+    fn hung_questions(&self) -> Vec<(String, NativeAnswer)> {
+        self.questions()
+            .into_iter()
+            .inspect(|(question, _)| assert_eq!(question.text, "tab-hung"))
+            .map(|(question, answer)| (question.tab, answer))
+            .collect()
+    }
+
+    fn questions(&self) -> Vec<(NativeQuestion, NativeAnswer)> {
+        std::mem::take(&mut *self.tabs().questions.lock().unwrap())
+    }
+
+    /// 실행이 남은 탭을 닫겠느냐고 네이티브로 물을 때까지 기다린다.
+    fn runs_question(&self) -> (NativeQuestion, NativeAnswer) {
+        self.until("nobody was asked about the runs", || {
+            !self.tabs().questions.lock().unwrap().is_empty()
+        });
+        let mut questions = self.questions();
+        assert_eq!(questions.len(), 1);
+        let asked = questions.remove(0);
+        assert_eq!(asked.0.text, "tab-runs");
+        asked
     }
 
     fn answer(&self, id: &str, ask: &Value, close: bool) {
@@ -462,6 +482,13 @@ fn close(f: &Fixture, from: &str, tabs: &[&str]) {
         .unwrap();
 }
 
+/// 탭이 스스로 닫고, 물음에 닫아도 된다고 답한다.
+fn close_agreeing(f: &Fixture, tab: &str) {
+    f.guard(tab);
+    close(f, tab, &[tab]);
+    f.answer(tab, &f.next_ask(), true);
+}
+
 #[test]
 fn closing_the_last_project_tab_of_the_last_window_leaves_a_new_tab() {
     let f = Fixture::new();
@@ -533,10 +560,14 @@ impl TestRuns {
     }
 
     fn start(&self, project: &str) -> String {
+        self.start_named(project, "dev")
+    }
+
+    fn start_named(&self, project: &str, name: &str) -> String {
         let new = pw_run::runs::NewRun {
             project_id: project.to_owned(),
             config: "dev".into(),
-            name: "dev".into(),
+            name: name.into(),
             launched_by: pw_run::runs::LaunchedBy::Window { window: None },
             worktree: None,
             cwd: None,
@@ -638,7 +669,7 @@ fn a_tab_that_goes_away_takes_its_connections_runs_and_place_in_line() {
         assert_eq!(approval_goes_to(&f, &[&other, &tab]), 1);
 
         match how {
-            "close" => close(&f, &tab, &[&tab]),
+            "close" => close_agreeing(&f, &tab),
             "replace" => {
                 let next = f.project("next");
                 launch::open_project_at(
@@ -1148,6 +1179,123 @@ fn a_tab_that_crashes_while_asked_is_closed() {
     assert_eq!(f.layout(), [(strings(&[&b]), b)]);
 }
 
+/// 죽은 탭을 닫으면 끝날 실행이 있으면 네이티브로 묻는다: 그 탭을 보이고(오류 페이지가 뜨는 것으로 질문을 거두지 않는다), [취소] 면 탭도
+/// 실행도 남고, 닫기면 둘 다 끝난다. 실행이 없으면 묻지 않는다.
+#[test]
+fn closing_a_crashed_tab_asks_about_the_runs_it_would_end() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let project = windows::project_of_label(&a).unwrap().to_owned();
+    let run = runs.start(&project);
+    f.guard(&a);
+    on_process_gone(&f.webview(&a));
+    f.until("the tab is not marked", || {
+        f.tabs().model().entry(&a).unwrap().dead
+    });
+
+    close(&f, &b, &[&a]);
+    let (question, reply) = f.runs_question();
+    assert_eq!(
+        (question.tab, question.runs),
+        (a.clone(), vec!["dev".to_owned()])
+    );
+    assert_eq!(f.layout()[0].1, a, "묻는 탭을 보인다");
+    assert_eq!(
+        f.tabs().model().page_started(&a),
+        None,
+        "질문을 거두지 않는다"
+    );
+    reply(false);
+    f.until("still asking", || f.tabs().model().asked(&a).is_none());
+    assert!(f.tabs().has(&a) && runs.running(&project, &run));
+
+    assert!(quit(f.handle()));
+    let (_, reply) = f.runs_question();
+    assert!(f.tabs().has(&b), "답을 기다린다");
+    reply(true);
+    f.until("the window stayed", || f.layout().is_empty());
+    assert!(!runs.running(&project, &run));
+
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    on_process_gone(&f.webview(&a));
+    close(&f, &b, &[&a]);
+    assert!(!f.tabs().has(&a));
+    assert!(f.questions().is_empty());
+}
+
+/// 닫기 앞의 질문이 세는 실행은 닫을 때의 정리가 끝내는 실행과 정확히 같다 — 묶음 탭이면 로컬 멤버의 실행도, 그 멤버의 탭이 따로 있으면 그
+/// 탭의 것이라 빼고. 둘이 갈리면 묻지 않은 실행이 조용히 끝난다.
+#[test]
+fn the_runs_asked_about_are_the_runs_the_close_ends() {
+    for member_has_its_own_tab in [false, true] {
+        let f = Fixture::new();
+        let runs = TestRuns::new();
+        let (member, other) = (f.project("member"), f.project("other"));
+        let bundle = "b-0123456789abcdef";
+        let tab = windows::project_label(bundle);
+        f.open_id(&other, Activation::Front);
+        if member_has_its_own_tab {
+            f.open_id(&member, Activation::Front);
+        }
+        let window = f.window_labels()[0].clone();
+        {
+            let tabs = f.tabs();
+            let _ops = tabs.ops();
+            insert(f.handle(), &window, Entry::project(bundle, "bundle", None)).unwrap();
+        }
+        f.app.state::<Launch>().remember_local(bundle, &member);
+        let started = [bundle, &member, &other].map(|project| {
+            // 이름을 프로젝트로 두어 질문의 목록과 견준다.
+            (project.to_owned(), runs.start_named(project, project))
+        });
+        on_process_gone(&f.webview(&tab));
+
+        close(&f, &windows::project_label(&other), &[&tab]);
+        let (question, reply) = f.runs_question();
+        reply(true);
+        f.until("the tab stayed", || !f.tabs().has(&tab));
+        let ended: Vec<String> = started
+            .into_iter()
+            .filter(|(project, run)| !runs.running(project, run))
+            .map(|(project, _)| project)
+            .collect();
+        assert_eq!(question.runs, ended);
+        assert_eq!(ended.contains(&member), !member_has_its_own_tab);
+        assert!(!ended.contains(&other));
+    }
+}
+
+/// 닫으려고 묻던 탭이 실행을 남기고 죽으면 닫지 않고 실행을 묻는다. 멈춘 탭의 대화상자에서 닫기를 골라도 실행은 따로 묻는다 — 그
+/// 대화상자는 편집만 물었다.
+#[test]
+fn a_tab_that_crashes_or_hangs_while_asked_still_asks_about_its_runs() {
+    for hung in [false, true] {
+        let f = Fixture::new();
+        let runs = TestRuns::new();
+        let (a, b) = (f.open("a"), f.open("b"));
+        let project = windows::project_of_label(&a).unwrap().to_owned();
+        let run = runs.start(&project);
+        f.guard(&a);
+        close(&f, &b, &[&a]);
+        let ask = f.next_ask();
+        if hung {
+            f.time_out(&a, &ask);
+            let (_, reply) = f.hung_questions().pop().expect("nobody was asked");
+            reply(true);
+        } else {
+            f.ack(&a, &ask);
+            on_process_gone(&f.webview(&a));
+        }
+        let (_, reply) = f.runs_question();
+        assert!(f.tabs().has(&a) && runs.running(&project, &run));
+        reply(true);
+        f.until("the tab stayed", || !f.tabs().has(&a));
+        assert!(!runs.running(&project, &run));
+    }
+}
+
 // ── 옮기기 ────────────────────────────────────────────────────────────────
 
 /// 옮긴 탭은 같은 웹뷰다(정리가 돌지 않는다). 두 창의 탭 줄 · 제목이 맞고, 비운 창은 닫힌다.
@@ -1376,7 +1524,7 @@ fn the_clock_starts_with_the_question() {
     *f.tabs().ack_soon.lock().unwrap() = Some(Duration::ZERO);
     close(&f, &a, &[&a]);
     f.until("nobody was asked", || {
-        !f.tabs().hung.lock().unwrap().is_empty()
+        !f.tabs().questions.lock().unwrap().is_empty()
     });
 }
 
@@ -1400,23 +1548,35 @@ fn a_refusal_only_withdraws_what_it_stands_in_the_way_of() {
     assert!(!f.tabs().quitting());
 }
 
-/// 멈춘 탭의 글이 두 언어에 다 있고 이름과 잃는 것을 말한다.
+/// 네이티브로 묻는 글이 두 언어에 다 있고 이름과 잃는 것을 말한다.
 #[test]
-fn the_hung_tab_question_is_written_in_both_languages() {
+fn the_native_questions_are_written_in_both_languages() {
     let registry =
         pw_ext::Registry::from_roots(&semver::Version::new(0, 0, 0), pw_ext::builtin::roots());
     let catalog = pw_i18n::Catalog::from_registry(&registry);
-    for (locale, lost) in [("en", "unsaved edits are lost"), ("ko", "편집을 잃는다")] {
+    for (locale, question, lost) in [
+        ("en", "tab-hung", "unsaved edits are lost"),
+        ("ko", "tab-hung", "편집을 잃는다"),
+        (
+            "en",
+            "tab-runs",
+            "ends these runs and their child processes: dev, web",
+        ),
+        ("ko", "tab-runs", "자식 프로세스를 끝낸다: dev, web"),
+    ] {
         let l = catalog.localizer(&[locale.to_owned()]);
         let mut args = FluentArgs::new();
         args.set("name", "billing-api");
-        let text = l.format("tab-hung", Some(&args));
+        args.set("runs", "dev, web");
+        args.set("count", 2);
+        let text = l.format(question, Some(&args));
         assert!(
             text.contains("billing-api") && text.contains(lost),
             "{text}"
         );
-        for id in ["tab-hung-title", "tab-hung-close", "tab-hung-wait"] {
-            assert_ne!(l.text(id), id, "{locale}");
+        for part in ["title", "close", "wait"] {
+            let id = format!("{question}-{part}");
+            assert_ne!(l.format(&id, Some(&args)), id, "{locale}");
         }
     }
 }
@@ -1582,10 +1742,10 @@ fn a_bundle_tab_ends_its_local_members_runs_unless_that_member_has_its_own_tab()
         open(bundle, &place);
         let tab = windows::project_label(bundle);
         match how {
-            "alone" => close(&f, &tab, &[&tab]),
+            "alone" => close_agreeing(&f, &tab),
             "beside" => {
                 open(&local, &place);
-                close(&f, &tab, &[&tab]);
+                close_agreeing(&f, &tab);
             }
             _ => open(
                 &local,

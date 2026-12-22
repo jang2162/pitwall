@@ -111,6 +111,14 @@ fn shows_key(id: &str) -> bool {
     cfg!(target_os = "macos") || !matches!(id, NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB)
 }
 
+/// 단축키를 누르고 있어 되풀이된 메뉴 이벤트를 버리는 항목인가: 키맵 액션과 「종료」. 키맵 엔진이 반복 keydown 을 다루는 것과 같다 — 반복을
+/// 허락하는 액션(`Action.repeat`)은 메뉴에 없다. 보통은 엔진이 반복을 가져가 메뉴까지 오지 않지만, 키맵이 없는 페이지(뜨는 중인 탭 · 죽은
+/// 탭의 오류 페이지)와 포커스가 웹뷰 밖일 때는 메뉴로 온다 — ⌘W 를 누르고 있으면 탭이 이어서 닫힌다. OS 기본 항목은 여기를 지나지 않는다.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn ignores_repeat(id: &str) -> bool {
+    id == QUIT || action_label(id).is_some()
+}
+
 /// 메뉴 문자열. `$app` 은 앱 이름이다.
 fn label<R: Runtime>(app: &AppHandle<R>, l: &Localizer, id: &str) -> String {
     let mut args = FluentArgs::new();
@@ -600,14 +608,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 }
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    #[cfg(target_os = "macos")]
+    if ignores_repeat(event.id().as_ref()) && crate::tab_keys::is_key_repeat() {
+        return;
+    }
     let result = match event.id().as_ref() {
         NEW_WINDOW => {
             launch::open_new_tab_in_background(app, NewTabIn::NewWindow);
             Ok(())
         }
-        // 뜨는 중인 탭은 누르고 있는 키의 반복을 거르지 못한다 — ⌘` 가 탭을 줄줄이 띄우며 돌지 않게.
-        #[cfg(target_os = "macos")]
-        NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB if crate::tab_keys::is_key_repeat() => Ok(()),
         id @ (NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB) => {
             run_tab_action(app, id, tabs::focused_window(app))
         }
@@ -718,4 +727,30 @@ fn send_action<R: Runtime>(app: &AppHandle<R>, webview: &str, action: &str) -> R
         action,
     )
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 누르고 있는 키가 되풀이해 온 것은 키맵 액션과 「종료」 만 버린다. 키가 없는 항목은 마우스로만 고른다.
+    #[test]
+    fn a_held_key_does_not_repeat_the_keymap_actions() {
+        for id in [
+            WINDOW_CLOSE_ACTION,
+            SAVE_ACTION,
+            SETTINGS_ACTION,
+            FIND_ACTION,
+            NEW_TAB,
+            CLOSE_TAB,
+            NEXT_TAB,
+            PREVIOUS_TAB,
+            QUIT,
+        ] {
+            assert!(ignores_repeat(id), "{id}");
+        }
+        for id in [NEW_WINDOW, COPY_DIAGNOSTICS, CHECK_UPDATES] {
+            assert!(!ignores_repeat(id), "{id}");
+        }
+    }
 }

@@ -69,7 +69,7 @@ impl Entry {
 struct Ask {
     tab: String,
     request: u64,
-    /// 웹뷰가 받았다고 알렸다 — 이제 답은 사람에게 달렸다.
+    /// 웹뷰가 받았다고 알렸다 — 이제 답은 사람에게 달렸다. 웹뷰에 묻지 않은 것([`Step::Unasked`])은 처음부터 참이다.
     acked: bool,
 }
 
@@ -182,8 +182,8 @@ pub enum Step {
         request: u64,
         reason: CloseReason,
     },
-    /// 묻지 않고 닫는다.
-    Drop { tab: String, reason: CloseReason },
+    /// 스스로 물을 수 없는 탭이다(띄우지 않음 · 죽음 · 물을 것이 없는 페이지). 이 요청의 답은 [`super`] 가 정한다.
+    Unasked { tab: String, request: u64 },
     /// 할 것이 없다(끝났거나 답을 기다린다).
     Idle,
 }
@@ -404,7 +404,7 @@ impl Model {
         shown
     }
 
-    /// 창의 닫기들의 다음 걸음 하나. [`Step::Ask`] 면 그 탭의 답을 기다리는 상태가 된다.
+    /// 창의 닫기들의 다음 걸음 하나. 그 탭의 답([`Model::answered`] · [`Model::withdraw`])을 기다리는 상태가 된다.
     pub fn next_step(&mut self, label: &str) -> Step {
         let request = self.next_request + 1;
         let Some(window) = self.windows.iter_mut().find(|w| w.label == label) else {
@@ -443,15 +443,16 @@ impl Model {
                 continue;
             };
             let tab = entry.id.clone();
-            if !entry.answers() {
-                return Step::Drop { tab, reason };
-            }
+            let answers = entry.answers();
             window.closings[at].asked = Some(Ask {
                 tab: tab.clone(),
                 request,
-                acked: false,
+                acked: !answers,
             });
             self.next_request = request;
+            if !answers {
+                return Step::Unasked { tab, request };
+            }
             return Step::Ask {
                 tab,
                 request,
@@ -487,6 +488,16 @@ impl Model {
     pub fn asked(&self, tab: &str) -> Option<u64> {
         let ask = self.window_of(tab)?.asks().find(|ask| ask.tab == tab)?;
         Some(ask.request)
+    }
+
+    /// 그 탭에 새 문서가 떴다. 옛 문서에 묻던 것이 있으면 답이 오지 않을 그 요청을 돌려준다. 죽은 탭의 오류 페이지가 뜬 것이면 묻는 이가
+    /// 페이지가 아니라 네이티브 대화상자라 답이 온다.
+    pub fn page_started(&mut self, tab: &str) -> Option<u64> {
+        let entry = self.entry_mut(tab)?;
+        entry.guarded = false;
+        entry.hung = false;
+        entry.marks = TabMarks::default();
+        if entry.dead { None } else { self.asked(tab) }
     }
 
     /// 웹뷰가 물음을 받았다. 지금 기다리는 요청이 아니면 거짓이다(그사이 거뒀다).

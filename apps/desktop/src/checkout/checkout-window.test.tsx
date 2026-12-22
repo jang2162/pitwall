@@ -5,6 +5,7 @@
 // (`?project=p1`)과 다른 머신 `MINI` 의 멤버(`r1`). 두 머신에 **같은 경로**의 파일이 있다 — 섞이면 내용 · 저장이 바뀐다.
 
 import { EditorView } from "@codemirror/view";
+import type { McpApprovalRequest } from "@pitwall/rpc-client";
 import type { DockviewApi } from "dockview-react";
 import { act as reactAct } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,6 +16,16 @@ import { App } from "../App";
 import { openTab } from "../editor/editor-tabs";
 import { resetWindowFileTree } from "../file-tree/project-view";
 import type { KeymapNative } from "../keymap/native";
+import {
+  approvalStore,
+  approvalStoreFor,
+  dismiss,
+  listening,
+  opened,
+  resetApprovals,
+} from "../mcp/approvals";
+import type { TabMarks } from "../tabs/contract";
+import { tauriTabsNative } from "../tabs/native";
 import { activeWorktree, activeWorktreeStore } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
 import { act, endTest, it } from "../test-support/ended-test";
@@ -39,6 +50,8 @@ const fake = vi.hoisted(() => ({
   targets: [] as unknown[],
   /** 열린 `remote.connect` 스트림 수. */
   linkStreams: 0,
+  /** 탭 줄에 알린 표지. */
+  marks: [] as TabMarks[],
   /** 열린 `mcp.approvals` 스트림: 스트림 id → (머신, 들은 프로젝트). */
   approvals: new Map<number, { machine: string; projectId: unknown }>(),
   /** 다른 머신의 `mcp.approvals` 가 열리면 보낼 승인 요청(그 머신 Relay 에서 도는 에이전트의 것 — M7-20). */
@@ -459,6 +472,8 @@ const native = {
   },
 } satisfies KeymapNative;
 
+const setMarks = async (marks: TabMarks) => void fake.marks.push(marks);
+
 let root: Root | undefined;
 let dock: DockviewApi | undefined;
 
@@ -480,6 +495,7 @@ beforeEach(() => {
   ]);
   fake.targets = [];
   fake.linkStreams = 0;
+  fake.marks = [];
   fake.approvals = new Map();
   fake.remoteApproval = undefined;
   fake.answers = [];
@@ -542,7 +558,12 @@ async function mount() {
   await act(async () =>
     root!.render(
       <ThemeStoreProvider store={store}>
-        <App kind="project" native={native} onDockApi={(api) => (dock = api)} />
+        <App
+          kind="project"
+          native={native}
+          tabsNative={{ ...tauriTabsNative, watch: () => () => {}, setMarks }}
+          onDockApi={(api) => (dock = api)}
+        />
       </ThemeStoreProvider>,
     ),
   );
@@ -613,6 +634,54 @@ it("keeps another machine's tab on its own connection while the active checkout 
   expect(writes("local")).toHaveLength(0);
   expect(fake.files.get(MINI)!.get(FILE)).toBe("edited remote text");
   expect(fake.files.get("local")!.get(FILE)).toBe("local text");
+});
+
+it("marks its project tab with unsaved edits, waiting approvals and the other machine, only when they change", async () => {
+  await mount();
+  expect(fake.marks).toEqual([]);
+  await push({ file: FILE });
+  await vi.waitFor(() => expect(viewWith("local text")).toBeDefined());
+  const type = (insert: string) =>
+    act(async () => viewWith("local text")!.dispatch({ changes: { from: 0, insert } }));
+  await type("a");
+  await type("b");
+  await type("c");
+  await settle();
+  const none = { unsaved: false, approvals: 0, machine: null };
+  expect(fake.marks, "편집마다 알리지 않는다").toEqual([{ ...none, unsaved: true }]);
+  await save(viewWith("local text")!, "d");
+  await vi.waitFor(() => expect(fake.marks.at(-1)).toEqual(none));
+
+  // Esc 로 닫은 요청도 답을 기다린다. 다른 머신 Relay 의 요청도 센다.
+  const request = (id: number) =>
+    ({
+      id,
+      client: "c",
+      tool: "t",
+      expiresAt: Date.now() + 60_000,
+    }) as McpApprovalRequest;
+  const mini = approvalStoreFor(MINI);
+  const stop = listening(MINI, mini);
+  await act(async () => {
+    for (const id of [1, 2]) dismiss(approvalStore, id);
+    for (const id of [1, 2]) opened(approvalStore, request(id));
+    dismiss(mini, 1);
+    opened(mini, request(1));
+  });
+  await settle();
+  expect(fake.marks.at(-1)).toEqual({ ...none, approvals: 3 });
+  await act(async () => {
+    stop();
+    resetApprovals(mini);
+    resetApprovals();
+  });
+  await settle();
+  expect(fake.marks.at(-1)).toEqual(none);
+
+  await push({ worktree: REMOTE_MAIN, file: REMOTE_FILE });
+  await vi.waitFor(() => expect(fake.marks.at(-1)).toEqual({ ...none, machine: "mini" }));
+  await push({ mainCheckout: true });
+  await vi.waitFor(() => expect(fake.marks.at(-1)).toEqual(none));
 });
 
 it("shows the active machine as text in the title and status bars and unmarks its own tabs", async () => {
@@ -908,7 +977,7 @@ it("starts a remote-only bundle window on its remote checkout, named after the b
   fake.files.get(MINI)!.set("/work/demo/src/farm.rs", "remote farm");
   await mount();
   await vi.waitFor(() => expect(activeWorktreeStore.getState().top).toBe(REMOTE_MAIN));
-  expect(document.querySelector("header")?.textContent).toContain("farm");
+  expect(document.querySelector("header.titlebar")?.textContent).toContain("farm");
   expect(document.querySelector("header [data-machine]")?.textContent).toBe("mini");
   const own = fake.byTarget.get(JSON.stringify({ projectId: "b-2" })) ?? [];
   expect(own.filter((c) => c.method === "project.state.get").map((c) => c.params)).toContainEqual({
@@ -1387,7 +1456,7 @@ it("follows a renamed bundle in the title bar and the window title", async () =>
   fake.bundles = [{ ...(fake.bundles[0] as object), name: "demo renamed" }];
   await act(async () => emit("project.changed"));
   await vi.waitFor(() => expect(fake.titles.at(-1)).toBe("demo renamed"));
-  expect(document.querySelector("header")?.textContent).toContain("demo renamed");
+  expect(document.querySelector("header.titlebar")?.textContent).toContain("demo renamed");
   expect(document.querySelector("[data-testid=bundle-changed]")).toBeNull();
 });
 

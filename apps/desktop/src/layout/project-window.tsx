@@ -123,6 +123,8 @@ import {
   usePanelVisible,
 } from "../notifications/notifications";
 import type { KeymapNative } from "../keymap/native";
+import type { TabsNative } from "../tabs/native";
+import { ProjectTabMarks } from "./project-tab-marks";
 import {
   activeCheckoutKey,
   activeWorktree,
@@ -1240,6 +1242,7 @@ function ProjectWindowBody({
   openProjectWindow,
   bundleChange,
   reopenProjectWindow,
+  setTabMarks,
   onDockApi,
 }: {
   /** 이 창의 로컬 프로젝트 id(`WindowProject.localProject`). 원격만인 묶음 창 · 프로젝트 없는 창(시험)은 없다. */
@@ -1253,6 +1256,7 @@ function ProjectWindowBody({
   /** 묶음 창의 묶음이 바뀌었다(bundle-change.tsx) — 배너를 띄우고 창 상태를 쓰지 않는다. */
   bundleChange?: BundleChange;
   reopenProjectWindow?: KeymapNative["reopenProjectWindow"];
+  setTabMarks?: TabsNative["setMarks"];
   onDockApi?(api: DockviewApi): void;
 }) {
   const strings = useProjectStrings();
@@ -1322,16 +1326,16 @@ function ProjectWindowBody({
   const session = useRef<WorktreeSession>(undefined);
   // 마지막으로 만든 세션. 해제돼도 남긴다 — 다음 세션이 그 처리 끝을 기다린다(worktree-session.ts 의 `after`).
   const lastSession = useRef<WorktreeSession>(undefined);
-  // 창을 닫기 전(닫기 단추 · ⌘W · 앱 종료) 남은 실행(M6-06 ⑥ — 닫으면 Host 가 끝낸다)과 미저장 편집을 묻고, 닫을 것이면 탭
+  // 이 탭을 닫기 전(탭의 ✕ · ⌘W · 창의 닫기 단추 · 앱 종료) 남은 실행(M6-06 ⑥ — 닫으면 Host 가 끝낸다)과 미저장 편집을 묻고, 닫을 것이면 탭
   // 묶음 · 레이아웃을 마저 쓴다. 실행을 먼저 묻는다 — 거기서 취소하면 미저장 대화상자를 지나지 않는다.
   const confirmRunsClose = runClose.confirm;
   const confirmRemoteClose = remoteClose.confirm;
   useEffect(
     () =>
-      guardClose?.(async () => {
-        if (!(await confirmRunsClose())) return false;
-        if (!(await confirmRemoteClose())) return false;
-        if (!(await workspace.confirmWindowClose())) return false;
+      guardClose?.(async (beforeAsk) => {
+        if (!(await confirmRunsClose(beforeAsk))) return false;
+        if (!(await confirmRemoteClose(beforeAsk))) return false;
+        if (!(await workspace.confirmWindowClose(beforeAsk))) return false;
         session.current?.flush();
         await projectState.store.flush(CLOSE_FLUSH_LIMIT_MS);
         return true;
@@ -1456,6 +1460,7 @@ function ProjectWindowBody({
         strings: strings.editor,
         openSwitcher: switcher.open,
         closeWindow,
+        inProjectTab: true,
         copyText: (text) => navigator.clipboard.writeText(text),
         onCopyFailed: (e) =>
           notify({ level: "error", title: strings.editor.copyFailed, body: errorText(e) }),
@@ -1470,6 +1475,7 @@ function ProjectWindowBody({
       <PreviewHostProvider host={previewHost}>
         {/* Desktop 의 승인은 활성 체크아웃과 무관하게 창의 이 머신 연결로 듣는다(M7-18). */}
         <ProjectWindowApprovals />
+        <ProjectTabMarks workspace={workspace} setMarks={setTabMarks} />
         <ActiveCheckoutHost>
           {(active) => (
             <TargetMachineProvider machine={active.machine}>
@@ -1706,13 +1712,14 @@ export function ProjectWindow({
   guardClose,
   openProjectWindow,
   reopenProjectWindow,
+  setTabMarks,
   onDockApi,
 }: {
   /** 창 쿼리의 프로젝트 id(`?project=`). 없으면 외부 도구 액션 · 신뢰(trust/trust.tsx) · 파일 열기가 없다. */
   projectId?: string;
   /** UI 로그(첫 그림 시간 등 진단). */
   log?: WindowLog;
-  /** 이 창을 닫는다(`window.close` 가 에디터 탭이 없을 때 부른다, editor-actions.ts). */
+  /** 이 탭을 닫는다(`window.close` 가 에디터 탭이 없을 때 부른다, editor-actions.ts). */
   closeWindow(): Promise<void>;
   /** 창이 닫히려 할 때 묻는다(미저장 확인). 없으면 묻지 않는다. */
   guardClose?: KeymapNative["guardClose"];
@@ -1720,6 +1727,8 @@ export function ProjectWindow({
   openProjectWindow?: KeymapNative["openProjectWindow"];
   /** 묶음 창의 [다시 열기](bundle-change.tsx). 없으면(시험) 배너만 뜬다. */
   reopenProjectWindow?: KeymapNative["reopenProjectWindow"];
+  /** 탭 줄에 보일 이 탭의 표지(project-tab-marks.tsx). 없으면(시험) 알리지 않는다. */
+  setTabMarks?: TabsNative["setMarks"];
   /** 도킹 영역이 준비되면 그 api 를 받는다(시험이 탭을 그룹 사이로 옮긴다). */
   onDockApi?(api: DockviewApi): void;
 }) {
@@ -1739,6 +1748,7 @@ export function ProjectWindow({
       openProjectWindow={openProjectWindow}
       bundleChange={change}
       reopenProjectWindow={reopenProjectWindow}
+      setTabMarks={setTabMarks}
       onDockApi={onDockApi}
     />
   );

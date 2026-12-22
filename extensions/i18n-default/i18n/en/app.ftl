@@ -635,6 +635,15 @@ tabs-approvals =
     }
 tabs-machine = Working on { $name }
 tabs-dead = Stopped unexpectedly
+# The page of a tab whose webview process ended (src/tabs/crashed-tab.tsx). $name: project name
+tabs-crashed-title = “{ $name }” stopped unexpectedly
+tabs-crashed-title-unnamed = This tab stopped unexpectedly
+tabs-crashed-lost = This tab lost:
+tabs-crashed-lost-edits = Unsaved edits
+tabs-crashed-lost-terminals = Terminals running on this computer
+tabs-crashed-kept = Saved files and running run configurations are not affected. Reloading opens the project again.
+tabs-crashed-reload = Reload
+tabs-crashed-close = Close Tab
 # $command: show | newTab | close | closeOthers | move | reveal | reorder
 tabs-failed =
     { $command ->
