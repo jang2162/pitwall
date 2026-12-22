@@ -620,3 +620,43 @@ settings-sync-secrets-dropped = { $count ->
     [one] { $count } secret of this machine was dropped — the received list moved, so it could not be carried over. Add it again.
    *[other] { $count } secrets of this machine were dropped — the received list moved, so they could not be carried over. Add them again.
 }
+
+## Project tab strip (src/tabs/tab-strip.tsx)
+
+tabs-label = Project tabs
+# Name of a tab that shows the new tab page instead of a project, and of the + button.
+tabs-new-tab = New Tab
+tabs-close = Close { $name }
+tabs-unsaved = Unsaved changes
+tabs-approvals =
+    { $count ->
+        [one] { $count } MCP approval waiting
+       *[other] { $count } MCP approvals waiting
+    }
+tabs-machine = Working on { $name }
+tabs-dead = Stopped unexpectedly
+tabs-menu-close = Close
+tabs-menu-close-others = Close Other Tabs
+tabs-menu-move-to-new-window = Move Tab to New Window
+tabs-menu-move-to-window = Move Tab to Window
+# $platform: mac | win | linux
+tabs-menu-reveal =
+    { $platform ->
+        [mac] Reveal in Finder
+        [win] Show in Explorer
+       *[other] Show in File Manager
+    }
+tabs-action-next = Next Project Tab
+tabs-action-previous = Previous Project Tab
+tabs-action-new = New Tab
+tabs-action-close = Close Project Tab
+tabs-action-close-others = Close Other Project Tabs
+tabs-action-move-to-new-window = Move Project Tab to New Window
+tabs-action-move-to-window = Move Project Tab to Window
+# $platform: mac | win | linux
+tabs-action-reveal =
+    { $platform ->
+        [mac] Reveal Project in Finder
+        [win] Show Project in Explorer
+       *[other] Show Project in File Manager
+    }

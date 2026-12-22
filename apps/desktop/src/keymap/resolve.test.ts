@@ -54,7 +54,8 @@ import { DEFAULT_KEYMAP_TOML } from "./default-keymap";
 import { sharesKey } from "./keymap-provider";
 import { RUN_ACTION_IDS } from "../run/run-actions";
 import { resolveKeymap } from "./resolve";
-import { bundledTranslator, KO_APP, KO_PROJECT, KO_WELCOME } from "../i18n/testing";
+import { bundledTranslator, KO_APP, KO_PROJECT, KO_TABS, KO_WELCOME } from "../i18n/testing";
+import { tabActions } from "../tabs/tab-actions";
 
 const PLATFORMS: Platform[] = ["mac", "win", "linux"];
 const defaults = (platform: Platform) =>
@@ -221,6 +222,20 @@ const ACTION_IDS = new Set(
       }),
       strings: KO_PROJECT.editor.lspFormat,
       notify() {},
+    }),
+    ...tabActions({
+      strings: KO_TABS,
+      platform: "mac",
+      list: () => undefined,
+      commands: {
+        show() {},
+        step() {},
+        newTab() {},
+        close() {},
+        closeOthers() {},
+        move() {},
+        reveal() {},
+      },
     }),
     ...terminalActions({
       strings: KO_PROJECT.terminal,

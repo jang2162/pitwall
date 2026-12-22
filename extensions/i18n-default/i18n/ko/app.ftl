@@ -608,3 +608,39 @@ settings-sync-review-discard-all = 전부 버리기
 settings-sync-review-item-failed = { $key }: { $error }
 settings-sync-review-secrets-dropped = 받으면 이 기기의 비밀 { $count }개가 빠진다 — 받은 목록의 자리가 바뀌어 옮기지 못한다. 받은 뒤 다시 넣는다.
 settings-sync-secrets-dropped = 이 기기의 비밀 { $count }개가 빠졌다 — 받은 목록의 자리가 바뀌어 옮기지 못했다. 다시 넣는다.
+
+## 프로젝트 탭 줄(src/tabs/tab-strip.tsx)
+
+tabs-label = 프로젝트 탭
+# 프로젝트가 아니라 새 탭 화면인 탭의 이름, 「+」 단추의 이름.
+tabs-new-tab = 새 탭
+tabs-close = { $name } 닫기
+tabs-unsaved = 저장하지 않은 편집
+tabs-approvals = MCP 승인 대기 { $count }건
+tabs-machine = { $name } 에서 작업 중
+tabs-dead = 예기치 않게 멈춤
+tabs-menu-close = 닫기
+tabs-menu-close-others = 다른 탭 닫기
+tabs-menu-move-to-new-window = 탭을 새 창으로 옮기기
+tabs-menu-move-to-window = 탭을 다른 창으로 옮기기
+# $platform: mac | win | linux
+tabs-menu-reveal =
+    { $platform ->
+        [mac] Finder 에서 보기
+        [win] 탐색기에서 보기
+       *[other] 파일 관리자에서 보기
+    }
+tabs-action-next = 다음 프로젝트 탭
+tabs-action-previous = 이전 프로젝트 탭
+tabs-action-new = 새 탭
+tabs-action-close = 프로젝트 탭 닫기
+tabs-action-close-others = 다른 프로젝트 탭 닫기
+tabs-action-move-to-new-window = 프로젝트 탭을 새 창으로 옮기기
+tabs-action-move-to-window = 프로젝트 탭을 다른 창으로 옮기기
+# $platform: mac | win | linux
+tabs-action-reveal =
+    { $platform ->
+        [mac] 프로젝트를 Finder 에서 보기
+        [win] 프로젝트를 탐색기에서 보기
+       *[other] 프로젝트를 파일 관리자에서 보기
+    }
