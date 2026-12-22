@@ -60,6 +60,10 @@ serde_json = { workspace = true }
 tauri = { version = "2.12.3", features = ["unstable"] }
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-dialog = "2.8.3"
+# 탭을 닫기 전의 네이티브 확인(src/tabs.rs `show_question`)만 직접 부른다. 플러그인은 단추 없이 닫힌 것을 둘째 단추를 누른 것으로 돌려주어,
+# 잃는 단추를 둘째에 둘 수 없다. 플러그인이 쓰는 것과 같은 판이어야 한다(기능 · 백엔드도 플러그인이 켠 것을 쓴다) — tauri-plugin-dialog 를
+# 올릴 때 함께 올린다.
+rfd = { version = "=0.16.0", default-features = false }
 tauri-plugin-opener = "2.7.2"
 tauri-plugin-single-instance = "2.5.4"
 # 자동 업데이트(src/update.rs). 받은 패키지를 tauri.conf.json 의 공개 키로 검증해 설치한다.

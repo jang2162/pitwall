@@ -2,15 +2,15 @@
 // (10-ui 「기본 단축키 (IntelliJ 기준)」 의 「툴 윈도우 · 창」 · 「검색 · 이동」). 탭 우클릭 메뉴(editor-tab.tsx)도 이 액션을 부른다.
 // 「Finder 에서 보기」(`editor.reveal`)와 「외부 도구로 열기」 는 외부 도구 실행을 가진 project-window.tsx 의 ProjectOpenWith 가 등록한다.
 //
-// `window.close`(macOS ⌘W, 네이티브 메뉴 「닫기」)는 에디터 탭이 있으면 활성 탭을 닫고, 없으면 창을 닫는다(VS Code 와 같다,
-// 10-ui 「탭 · 에디터 영역」). 메뉴 항목이 OS 기본 「창 닫기」(performClose:)가 아니라 이 액션이라, 같은 ⌘W 가 키(웹뷰 keydown)와 메뉴
+// `window.close`(macOS ⌘W, 네이티브 메뉴 「닫기」)는 에디터 탭이 있으면 활성 탭을 닫고, 없으면 프로젝트 탭(단일 파일 창이면 창)을 닫는다
+// (10-ui 「탭 · 에디터 영역」, 20-project-tabs.md 「탭 줄」). 메뉴 항목이 OS 기본 「창 닫기」(performClose:)가 아니라 이 액션이라, 같은 ⌘W 가 키(웹뷰 keydown)와 메뉴
 // accelerator 둘로 와도 둘 다 이 한 액션이고 키맵의 메뉴 중복 가드(`MENU_DUPLICATE_MS`)가 뒤의 것을 버린다. 키맵이 키를
-// 보지 않는 경우(IME 조합 중)에 메뉴로만 와도 같은 규칙이라 탭이 있는 창이 통째로 닫히지 않는다. 팝업이 열린 동안에는 키도
-// 메뉴도 이 액션을 돌리지 않는다(keymap-provider.tsx 의 창 팝업 규칙). 다른 창(웰컴 · 설정)의 `window.close` 는 창을 닫기만
+// 보지 않는 경우(IME 조합 중)에 메뉴로만 와도 같은 규칙이라 에디터 탭이 있는 프로젝트 탭이 통째로 닫히지 않는다. 팝업이 열린 동안에는 키도
+// 메뉴도 이 액션을 돌리지 않는다(keymap-provider.tsx 의 창 팝업 규칙). 새 탭 화면 · 설정 창의 `window.close` 는 그 탭 · 창을 닫기만
 // 한다(src/keymap/actions.ts).
 //
 // 탭을 닫는 액션은 모두 작업 공간의 `closeTabs` 를 지난다 — 그 문서를 보는 마지막 탭에 미저장 편집이 있으면 먼저 묻는다(M1-13).
-// 탭이 없을 때의 `window.close` 는 창을 닫고, 창의 닫기 요청이 미저장을 묻는다(project-window.tsx).
+// 에디터 탭이 없을 때의 `window.close` 가 부른 닫기 요청은 그 탭 · 창이 실행 · 미저장을 묻는다(project-window.tsx).
 // 「텍스트로 열기」 · 「hex 로 열기」 · 「기본 뷰어로 열기」(M1-23)는 활성 탭의 뷰어만 바꾼다(탭 params `viewer`) — 같은 파일의 다른
 // 탭은 그대로다. `hex.gotoOffset`(⌘L, hex 뷰어에 포커스가 있을 때)은 활성 탭의 hex 뷰어에 오프셋 칸을 연다.
 // `editor.save`(⌘S)는 활성 탭의 문서를 저장한다(자동 저장 없음, 결정 M1-D13). 네이티브 메뉴 「저장」 이 같은 액션이라 키와 메뉴
@@ -35,7 +35,7 @@ export function editorActions(deps: {
   workspace: EditorWorkspace;
   strings: ProjectStrings["editor"];
   openSwitcher(): void;
-  /** 이 창을 닫는다(`window.close` 가 탭이 없을 때). */
+  /** 이 프로젝트 탭 · 단일 파일 창을 닫는다(`window.close` 가 에디터 탭이 없을 때). */
   closeWindow(): Promise<void>;
   /** 클립보드에 쓴다. 시험은 가짜를 넘긴다. */
   copyText(text: string): Promise<void>;

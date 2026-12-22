@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import defaultTheme from "../../../extensions/theme-default/themes/default.json";
 import { App } from "./App";
+import { BundledI18nProvider } from "./i18n/i18n-provider";
 import { FirstFrameMark, perfMarkRequested, perfScenarioRequested } from "./perf-mark";
 import { connectHost } from "./tauri-transport";
 import "./styles.css";
@@ -32,6 +33,14 @@ import { installUiLog } from "./ui-log";
 import { detectPlatform, installWebviewGuards } from "./webview-guards";
 import { isCrashedPage, parseWindowKind } from "./window-kind";
 
+/** 모든 페이지가 그리기 전에 하는 것. */
+function preparePage() {
+  const platform = detectPlatform(navigator.userAgent);
+  installWebviewGuards(window, platform);
+  document.documentElement.dataset.platform = platform.mac ? "mac" : "other";
+  installTooltips();
+}
+
 /** 앱 페이지. */
 function startWindow(root: HTMLElement) {
   const log = installUiLog(window);
@@ -54,9 +63,7 @@ function startWindow(root: HTMLElement) {
   }
   // 원격 셸의 열기 요청이 고를 「마지막 사람 입력」(remote-input.ts).
   watchInput(window, tauriNoteInput);
-  const platform = detectPlatform(navigator.userAgent);
-  installWebviewGuards(window, platform);
-  document.documentElement.dataset.platform = platform.mac ? "mac" : "other";
+  preparePage();
 
   // 렌더 전에 만든다 — 첫 그림부터 저장된 테마의 색으로 그린다. 번들의 기본 테마로 먼저 칠하고 확장 레지스트리의 것으로
   // 바꾼다(theme/registry-theme.ts).
@@ -112,8 +119,6 @@ function startWindow(root: HTMLElement) {
     );
   }
 
-  installTooltips();
-
   createRoot(root).render(
     <StrictMode>
       <ThemeStoreProvider store={themeStore}>
@@ -128,6 +133,7 @@ function startWindow(root: HTMLElement) {
 
 /** 죽은 탭의 페이지. 번들의 기본 테마로만 칠한다 — 아무 Host 에도 연결하지 않는다. */
 function startCrashedTab(root: HTMLElement) {
+  preparePage();
   createThemeStore({
     system: mediaAppearance(window),
     storage: localPreferenceStorage(window),
@@ -136,7 +142,9 @@ function startCrashedTab(root: HTMLElement) {
   });
   createRoot(root).render(
     <StrictMode>
-      <CrashedTab />
+      <BundledI18nProvider>
+        <CrashedTab />
+      </BundledI18nProvider>
     </StrictMode>,
   );
 }

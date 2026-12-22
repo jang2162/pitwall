@@ -68,19 +68,29 @@ describe("a tab webview", () => {
     ]);
   });
 
-  it("shows itself before it asks, and reports a refusal", async () => {
+  it("shows itself just before it asks, not when there is nothing to ask, and reports a refusal", async () => {
     const order: string[] = [];
     invoke.mockImplementation(async (command) => {
       order.push(command);
       return true;
     });
-    tabKeymapNative.guardClose!(async () => {
+    let unsaved = false;
+    tabKeymapNative.guardClose!(async (beforeAsk) => {
+      if (!unsaved) return true;
+      await beforeAsk!();
       order.push("ask");
       return false;
     });
     await vi.waitFor(() => expect(order).toEqual(["tabs_guard_close"]));
     expect(onClose, "onCloseRequested never reaches a tab").toBeUndefined();
-    listeners.get("tabs://close-requested")!({ payload: { request: 8, reason: "window" } });
+    const requested = listeners.get("tabs://close-requested")!;
+    requested({ payload: { request: 7, reason: "window" } });
+    await vi.waitFor(() =>
+      expect(order).toEqual(["tabs_guard_close", "tabs_ack_close", "tabs_answer_close"]),
+    );
+    order.length = 1;
+    unsaved = true;
+    requested({ payload: { request: 8, reason: "window" } });
     await vi.waitFor(() =>
       expect(order).toEqual([
         "tabs_guard_close",

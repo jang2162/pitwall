@@ -34,6 +34,7 @@ const host = vi.hoisted(() => ({
 
 const opened = vi.hoisted(() => [] as string[]);
 vi.mock("@tauri-apps/plugin-opener", () => ({
+  revealItemInDir: async () => {},
   openUrl: async (url: string) => {
     opened.push(url);
   },
@@ -115,7 +116,7 @@ vi.mock("../tauri-transport", async () => {
 });
 
 let menuAction: ((action: string) => void) | undefined;
-let guard: (() => Promise<boolean>) | undefined;
+let guard: ((beforeAsk?: () => Promise<void>) => Promise<boolean>) | undefined;
 const native: KeymapNative = {
   syncMenu: async () => {},
   onMenuAction: (handler) => {
@@ -324,6 +325,55 @@ it("asks before closing the window with runs left, Cancel focused first", async 
     (b) => b.textContent === "끝내고 닫기",
   )!;
   await act(async () => confirm.click());
+  await expect(answer).resolves.toBe(true);
+});
+
+it("shows a hidden tab before it asks about the runs, only when there are some", async () => {
+  host.runs = [runInfo({ runId: "r1", name: "dev" })];
+  await mount();
+  const dialog = () => document.querySelector("[data-testid=run-close-dialog]");
+  // 숨은 탭이 보일 때까지 묻지 않는다.
+  let shown!: () => void;
+  const show = vi.fn(() => new Promise<void>((resolve) => (shown = resolve)));
+  let answer: Promise<boolean> | undefined;
+  await act(async () => void (answer = guard!(show)));
+  await settle();
+  expect(show).toHaveBeenCalledTimes(1);
+  expect(dialog()).toBeNull();
+  await act(async () => shown());
+  await settle();
+  expect(dialog()).not.toBeNull();
+  await act(async () => (document.activeElement as HTMLButtonElement).click());
+  await expect(answer).resolves.toBe(false);
+
+  host.runs = [];
+  await act(async () => void (answer = guard!(show)));
+  await expect(answer).resolves.toBe(true);
+  expect(show).toHaveBeenCalledTimes(1);
+});
+
+it("asks again about a run that started while it was asking, not about the ones already shown", async () => {
+  host.runs = [runInfo({ runId: "r1", name: "dev" })];
+  await mount();
+  const items = () =>
+    [...document.querySelectorAll("[data-testid=run-close-item] .font-medium")].map(
+      (e) => e.textContent,
+    );
+  const confirm = async () => {
+    const button = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "끝내고 닫기",
+    )!;
+    await act(async () => button.click());
+    await settle();
+  };
+  let answer: Promise<boolean> | undefined;
+  await act(async () => void (answer = guard!()));
+  await settle();
+  host.runs = [...host.runs, runInfo({ runId: "late", name: "late" })];
+  await confirm();
+  expect(items()).toEqual(["dev", "late"]);
+  await confirm();
+  expect(items()).toEqual([]);
   await expect(answer).resolves.toBe(true);
 });
 

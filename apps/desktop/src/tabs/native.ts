@@ -15,6 +15,9 @@ import {
   TABS_CHANGED_EVENT,
 } from "./contract";
 
+/** 닫기 확인의 질문을 띄우기 앞에 할 일: 숨은 탭이면 자기를 보인다. 창이 웹뷰 하나인 창에는 없다. */
+export type BeforeAsk = () => Promise<void>;
+
 export interface TabsNative {
   /** 이 웹뷰의 탭 id. */
   self(): string;
@@ -52,8 +55,8 @@ export interface TabsNative {
 
 const warn = (what: string) => (e: unknown) => console.warn(`[tabs] ${what} failed`, e);
 
-/** 이 웹뷰를 대상으로 보낸 것만 듣는다 — `@tauri-apps/api/event` 의 `listen` 은 다른 웹뷰의 것도 받는다. */
-function listen<T>(event: string, listener: (payload: T) => void): Promise<() => void> {
+/** 이 웹뷰를 대상으로 보낸 것만 듣는다 — `@tauri-apps/api/event` 의 `listen` 은 다른 웹뷰의 것도 받는다. Tauri 밖(시험)이면 거절된다. */
+async function listen<T>(event: string, listener: (payload: T) => void): Promise<() => void> {
   return getCurrentWebviewWindow().listen<T>(event, (e) => listener(e.payload));
 }
 

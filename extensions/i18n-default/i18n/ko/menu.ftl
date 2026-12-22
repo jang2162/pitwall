@@ -97,3 +97,11 @@ tab-hung = 「{ $name }」 탭이 응답하지 않아 저장하지 않은 편집
     닫으면 저장하지 않은 편집을 잃는다. 기다리면 아무것도 닫지 않는다.
 tab-hung-close = 편집을 버리고 닫기
 tab-hung-wait = 기다리기
+
+# 웹뷰가 죽거나 멈춰 스스로 묻지 못하는 탭을 닫으면 끝나는 실행. $name: 프로젝트 이름, $count: 실행 수, $runs: 실행 이름들
+tab-runs-title = 실행 중 { $count }개
+tab-runs = 「{ $name }」 탭을 닫으면 이 실행과 그 자식 프로세스를 끝낸다: { $runs }
+
+    취소하면 아무것도 닫지 않는다.
+tab-runs-close = 끝내고 닫기
+tab-runs-wait = 취소

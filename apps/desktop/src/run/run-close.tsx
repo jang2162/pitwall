@@ -13,6 +13,7 @@ import { Bot, User } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import type { BeforeAsk } from "../tabs/native";
 import { Button } from "../ui/button";
 import { isLive, type RunClient, type RunTabs } from "./run-tabs";
 import { useRunStrings } from "./strings";
@@ -95,31 +96,40 @@ export function useRunClosePrompt(
   tabs: RunTabs,
   client: RunClient | undefined,
   projectId: string | undefined,
-): { confirm(): Promise<boolean>; element: ReactNode } {
+): {
+  /** `agreed` 에 든 실행(id)은 이미 끝내도 된다고 한 것이라 묻지 않는다. 끝내도 된다고 하면 보인 실행을 거기 더한다. */
+  confirm(beforeAsk?: BeforeAsk, agreed?: Set<string>): Promise<boolean>;
+  element: ReactNode;
+} {
   const [question, setQuestion] = useState<{
     runs: RunInfo[];
     answer(close: boolean): void;
   }>();
   const open = useRef(false);
-  const confirm = useCallback(async () => {
-    if (open.current) return false;
-    open.current = true;
-    try {
-      const runs = await liveRuns(tabs, client, projectId);
-      if (runs.length === 0) return true;
-      return await new Promise<boolean>((resolve) =>
-        setQuestion({
-          runs,
-          answer: (close) => {
-            setQuestion(undefined);
-            resolve(close);
-          },
-        }),
-      );
-    } finally {
-      open.current = false;
-    }
-  }, [tabs, client, projectId]);
+  const confirm = useCallback(
+    async (beforeAsk?: BeforeAsk, agreed?: Set<string>) => {
+      if (open.current) return false;
+      open.current = true;
+      try {
+        const runs = await liveRuns(tabs, client, projectId);
+        if (runs.every((run) => agreed?.has(run.runId))) return true;
+        await beforeAsk?.();
+        return await new Promise<boolean>((resolve) =>
+          setQuestion({
+            runs,
+            answer: (close) => {
+              setQuestion(undefined);
+              if (close) for (const run of runs) agreed?.add(run.runId);
+              resolve(close);
+            },
+          }),
+        );
+      } finally {
+        open.current = false;
+      }
+    },
+    [tabs, client, projectId],
+  );
   return {
     confirm,
     element: question && <RunCloseDialog runs={question.runs} onAnswer={question.answer} />,

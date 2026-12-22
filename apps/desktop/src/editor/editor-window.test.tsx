@@ -295,7 +295,7 @@ const native = {
   },
   openSettings: async () => {},
   closeWindow: vi.fn<KeymapNative["closeWindow"]>(async () => {}),
-  guardClose: (shouldClose: () => Promise<boolean>) => {
+  guardClose: (shouldClose: CloseGuard) => {
     closeGuard = shouldClose;
     return () => {
       if (closeGuard === shouldClose) closeGuard = undefined;
@@ -304,7 +304,8 @@ const native = {
 } satisfies KeymapNative;
 
 /** 창의 닫기 요청을 받으면 묻는 함수(`guardClose`). */
-let closeGuard: (() => Promise<boolean>) | undefined;
+type CloseGuard = (beforeAsk?: () => Promise<void>) => Promise<boolean>;
+let closeGuard: CloseGuard | undefined;
 
 async function menuAction(action: string) {
   await act(async () => menuListener?.(action));
@@ -605,6 +606,18 @@ it("closes the window on ⌘W only when no editor tab is left", async () => {
   expect(native.closeWindow).toHaveBeenCalledTimes(1);
 });
 
+// 키가 아니라 액션으로 본다 — 탭 웹뷰에서 메뉴에 걸린 키는 메뉴로 온다. `closeWindow` 는 그 탭을 닫는 명령이다(keymap/native.test.ts).
+// 사슬의 셋째 칸(새 탭 화면의 「닫기」)은 keymap/keymap-app.test.tsx 가 본다.
+it("closes the editor tab, then the project tab, one per 「닫기」", async () => {
+  await mount();
+  await openRequest(LIB);
+  await menuAction("window.close");
+  expect(editorTabs()).toEqual([]);
+  expect(native.closeWindow).not.toHaveBeenCalled();
+  await menuAction("window.close");
+  expect(native.closeWindow).toHaveBeenCalledTimes(1);
+});
+
 it("closes one tab when ⌘W arrives both as a key and as the menu accelerator", async () => {
   await mount();
   await openRequest(LIB);
@@ -835,6 +848,24 @@ it("asks before switching worktrees over unsaved edits: Cancel stays, Don't Save
   await settle();
   expect(editorTabs().map((t) => t.title)).toEqual(["README.txt"]);
   expect(views()[0]!.state.doc.toString()).toBe("hello");
+});
+
+it("shows a hidden project tab just before it asks about unsaved edits, and not when there are none", async () => {
+  await mount();
+  await openRequest(MAIN);
+  const order: string[] = [];
+  const show = async () => void order.push(dialog() ? "shown late" : "shown");
+  await act(async () => (await closeGuard!(show)) || undefined);
+  expect(order).toEqual([]);
+
+  await typeInto(views()[0]!, 0, "x");
+  let answer: Promise<boolean> | undefined;
+  await act(async () => void (answer = closeGuard!(show)));
+  await settle();
+  expect(order).toEqual(["shown"]);
+  await clickButton(dialog()!, "취소");
+  await expect(answer).resolves.toBe(false);
+  expect(dirtyTabs()).toEqual([MAIN]);
 });
 
 it("writes the tab set and layout at once when the window is about to close (quit included)", async () => {

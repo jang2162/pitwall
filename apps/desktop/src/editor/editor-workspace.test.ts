@@ -167,14 +167,16 @@ it("asks the close guards of the closing tabs, and every pending guard when the 
   expect(asked).toEqual(["console"]);
   answers.console = true;
   asked.length = 0;
-  expect(await workspace.confirmWindowClose()).toBe(true);
-  expect(asked).toEqual(["console", "table"]);
+  // 숨은 프로젝트 탭이면 묻기 앞에 한 번 자기를 보인다.
+  const show = async () => void asked.push("shown");
+  expect(await workspace.confirmWindowClose(show)).toBe(true);
+  expect(asked).toEqual(["shown", "console", "table"]);
 
   // 물을 것이 없거나 거둔 등록은 묻지 않는다.
   pending.console = false;
   unguard();
   asked.length = 0;
-  expect(await workspace.confirmWindowClose()).toBe(true);
+  expect(await workspace.confirmWindowClose(show)).toBe(true);
   expect(await workspace.closeTabs([panel("console"), panel("table")])).toBe(true);
   expect(asked).toEqual([]);
   expect(dock.api.panels).toEqual([]);
