@@ -1,0 +1,90 @@
+// 프로젝트 창 뼈대의 실브라우저 검사(10-ui 「S4. 프로젝트 창 (메인)」, src/layout/project-layout.ts 머리 주석). happy-dom 은 레이아웃을 하지
+// 않고 Tab 차례 · 접근성 트리 · 브라우저의 끌기가 없어, 사람이 하는 조작 뒤에 칸이 제 크기 · 제자리에 있고 접힌 칸에 포커스가 들지
+// 않는지는 진짜 브라우저로만 보인다.
+//
+// 이 페이지는 앱의 레이아웃 코드(project-layout.ts · dock-groups.ts · editor/editor-tabs.ts)와 CSS 로 도킹 영역만 그린다. 툴 윈도우와
+// 에디터의 내용은 단추 하나(`btn-<패널 id>`)다. 조작하고 재는 것은 drive.cjs 다 — `window.dock` 으로 앱의 함수를 부른다. 레이아웃은
+// sessionStorage 에 저장해 새로 고치면 저장본으로 연다. 제목이 `done` 이 되면 그려진 것이다.
+//
+// 만들기: `pnpm --filter @pitwall/desktop exec vite build perf/dock-check --config vite.config.ts --outDir <폴더> --emptyOutDir --base ./`.
+// 그 폴더를 `127.0.0.1` 정적 서버로 열고 drive.cjs 로 돈다(그 파일 머리 주석). `mise run test` 에 들지 않는다 — 저장소에 브라우저 ·
+// playwright 의존성이 없다. 칸 · 에디터 그룹의 배치를 고치거나 dockview 판을 올렸으면 돌린다.
+//
+// 보지 않는 것: 툴 윈도우 바와 그 끌기(tool-window-bar-window.test.tsx), 실제 툴 윈도우 내용.
+
+import "dockview-react/dist/styles/dockview.css";
+import "../bench.css";
+
+import {
+  type DockviewApi,
+  DockviewReact,
+  type IDockviewPanelHeaderProps,
+  type IDockviewPanelProps,
+  themeLight,
+} from "dockview-react";
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+
+import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
+import { EDITOR_PANEL, EDITOR_TAB_HEADER, openTab, splitRight } from "../../src/editor/editor-tabs";
+import { SLOT_COMPONENT } from "../../src/layout/dock-groups";
+import * as layout from "../../src/layout/project-layout";
+import { applyTokens, parseTheme } from "../../src/theme/tokens";
+
+applyTokens(document.documentElement.style, parseTheme(defaultTheme).variants.light!);
+
+function Content({ api }: IDockviewPanelProps) {
+  return (
+    <div className="flex h-full items-center justify-center bg-ui-panel text-ui-foreground">
+      <button type="button" id={`btn-${api.id}`}>
+        {api.id}
+      </button>
+    </div>
+  );
+}
+
+function Slot({ api }: IDockviewPanelProps) {
+  return <div className="h-full bg-editor-background">{api.id === "slot:editor" && "empty"}</div>;
+}
+
+const Tab = ({ api }: IDockviewPanelHeaderProps) => <span className="px-2">{api.title}</span>;
+const SlotTab = () => <span data-slot-tab hidden />;
+
+function Page() {
+  const root = useRef<HTMLDivElement>(null);
+  const [api, setApi] = useState<DockviewApi>();
+  useEffect(() => {
+    if (!api) return;
+    const titles = Object.fromEntries(layout.PANELS.map((p) => [p.id, p.id]));
+    const all = [
+      layout.applyPanelTitles(api, titles),
+      layout.persistLayout(api, sessionStorage),
+      layout.trackHiddenPanels(api),
+      layout.trackDockLayout(api, root.current!),
+      layout.guardDockDrops(api),
+    ];
+    document.title = "done";
+    return () => all.forEach((d) => d.dispose());
+  }, [api]);
+  return (
+    <div className="flex h-screen w-screen">
+      <DockviewReact
+        ref={root}
+        className="min-w-0 flex-1"
+        theme={themeLight}
+        components={{ toolWindow: Content, [EDITOR_PANEL]: Content, [SLOT_COMPONENT]: Slot }}
+        tabComponents={{ [EDITOR_TAB_HEADER]: Tab, [SLOT_COMPONENT]: SlotTab }}
+        onReady={({ api: ready }) => {
+          const opened = layout.restoreLayout(ready, sessionStorage);
+          Object.assign(window, { dock: { ...layout, api: ready, opened, openTab, splitRight } });
+          setApi(ready);
+        }}
+      />
+    </div>
+  );
+}
+
+// 스타일시트가 오기 전에 그리면 도킹 영역의 높이가 아직 없어 기본 배치가 그 크기에 맞춰진다.
+if (document.readyState !== "complete")
+  await new Promise((resolve) => window.addEventListener("load", resolve, { once: true }));
+createRoot(document.getElementById("root")!).render(<Page />);

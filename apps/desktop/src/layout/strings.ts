@@ -44,6 +44,8 @@ export function projectStrings(t: Translate) {
       left: t("tool-window-bar-left"),
       right: t("tool-window-bar-right"),
       bottom: t("tool-window-bar-bottom"),
+      leftBottom: t("tool-window-bar-left-bottom"),
+      rightBottom: t("tool-window-bar-right-bottom"),
       /** 오른쪽 바의 알림 단추 이름 — 보지 않은 오류 수를 함께 읽는다(배지만 읽히지 않게). */
       notifications: (count: number) => t("tool-window-bar-notifications", { count }),
     },
@@ -53,8 +55,10 @@ export function projectStrings(t: Translate) {
       hide: t("tool-window-header-hide"),
       moveTo: t("tool-window-header-move-to"),
       places: {
-        left: t("tool-window-header-place-left"),
-        right: t("tool-window-header-place-right"),
+        leftTop: t("tool-window-header-place-left-top"),
+        leftBottom: t("tool-window-header-place-left-bottom"),
+        rightTop: t("tool-window-header-place-right-top"),
+        rightBottom: t("tool-window-header-place-right-bottom"),
         bottom: t("tool-window-header-place-bottom"),
         centre: t("tool-window-header-place-centre"),
         floating: t("tool-window-header-place-floating"),

@@ -21,7 +21,15 @@ import {
 import { useProjectStrings } from "./strings";
 
 /** ⋮ 「옮기기」 의 항목 차례. */
-const TARGETS: readonly ToolWindowTarget[] = ["left", "right", "bottom", "centre", "floating"];
+const TARGETS: readonly ToolWindowTarget[] = [
+  "leftTop",
+  "leftBottom",
+  "rightTop",
+  "rightBottom",
+  "bottom",
+  "centre",
+  "floating",
+];
 
 /**
  * 메뉴가 열린 동안 창 단축키를 끈다(`useKeymapPopup` — 에디터 탭 메뉴와 같다). 열린 메뉴 안에만 그려, 키맵이 없는 도킹 영역만의

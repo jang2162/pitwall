@@ -7,7 +7,14 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import { bundledLocalization, bundledTranslator, KO_PROJECT } from "../i18n/testing";
 import { NotificationProvider } from "../notifications/notifications";
-import { applyPreset, LAYOUT_STORAGE_KEY, moveToolWindow, toolWindowPlace } from "./project-layout";
+import { EDITOR_AREA_GROUP } from "./dock-groups";
+import {
+  applyPreset,
+  dockGroup,
+  LAYOUT_STORAGE_KEY,
+  moveToolWindow,
+  toolWindowPlace,
+} from "./project-layout";
 import { ProjectDock } from "./project-window";
 import { projectStrings } from "./strings";
 import { act, endTest, it } from "../test-support/ended-test";
@@ -99,7 +106,7 @@ it("keeps saving layout changes after StrictMode remounts effects, and restores 
   const api = await mount(storage);
   expect(edge(api).activePanel?.id).toBe("project");
 
-  await act(async () => api.getPanel("structure")!.api.setActive());
+  await act(async () => api.getPanel("commit")!.api.setActive());
   await vi.waitFor(() => expect(storage.items.has(LAYOUT_STORAGE_KEY)).toBe(true), {
     timeout: 2000,
   });
@@ -107,13 +114,12 @@ it("keeps saving layout changes after StrictMode remounts effects, and restores 
   act(() => root!.unmount());
   root = undefined;
   const restored = await mount(storage);
-  expect(edge(restored).activePanel?.id).toBe("structure");
+  expect(edge(restored).activePanel?.id).toBe("commit");
 });
 
-/** 왼쪽 툴 윈도우의 그룹. */
+/** 왼쪽 위 칸의 그룹. */
 function edge(api: DockviewApi) {
-  const id = api.getEdgeGroup("left")!.id;
-  return api.groups.find((g) => g.id === id)!;
+  return dockGroup(api, "leftTop")!;
 }
 
 function tabOf(title: string) {
@@ -154,7 +160,7 @@ it("moves tool windows into a preset without mounting their content again", asyn
   const api = await mount(memoryStorage());
   // 다른 패널이 든 가운데 그룹 · floating 그룹으로 Git 로그를 옮겨 두고 프리셋을 오간다(옮기기 자체도 다시 마운트하지 않는다).
   await act(async () => {
-    const group = api.addGroup();
+    const group = api.addGroup({ referenceGroup: EDITOR_AREA_GROUP, direction: "right" });
     api.addPanel({ id: "e1", component: "toolWindow", position: { referenceGroup: group.id } });
     api.getPanel("git")!.api.moveTo({ group });
   });
@@ -163,13 +169,13 @@ it("moves tool windows into a preset without mounting their content again", asyn
   expect(node).not.toBeNull();
 
   await act(async () => applyPreset(api, "gitReview"));
-  expect(api.getEdgeGroup("bottom")!.id).toBe(api.getPanel("git")!.group.id);
+  expect(dockGroup(api, "bottom")!.id).toBe(api.getPanel("git")!.group.id);
   await act(async () => {
     api.addFloatingGroup(api.getPanel("git")!);
   });
   await act(async () => applyPreset(api, "default"));
   await act(async () => applyPreset(api, "gitReview"));
-  expect(api.getEdgeGroup("bottom")!.id).toBe(api.getPanel("git")!.group.id);
+  expect(dockGroup(api, "bottom")!.id).toBe(api.getPanel("git")!.group.id);
   expect(gitLog).toMatchObject({ mounts, unmounts });
   expect(document.querySelector("[data-testid=git-log]")).toBe(node);
 });

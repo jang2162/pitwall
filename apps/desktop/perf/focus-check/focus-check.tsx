@@ -20,8 +20,8 @@
 // `mise run test` 에 들지 않는다 — 저장소에 브라우저 · playwright 의존성이 없다. 포커스 링 · 목록 · 툴바 키 이동을 고쳤으면 돌린다.
 //
 // 보지 않는 것: Host 가 있어야 그려지는 툴 윈도우(문제 · 검색 결과 · 구조 · 에이전트 활동)의 내용은 여기에 없다 — 같은 링
-// 상수(ui/focus-ring.ts)를 쓰는지는 그 시험(happy-dom)이 본다. `header` 장면은 진짜 dock(edge 그룹 · 접힌 크기)이 아니라 가운데
-// 그룹 하나에 둔다 — dock 의 머리 감추기 · 접힌 크기는 tool-window-bar-window.test.tsx 가 본다.
+// 상수(ui/focus-ring.ts)를 쓰는지는 그 시험(happy-dom)이 본다. `header` 장면은 진짜 칸(grid 뼈대의 칸 그룹 · 접힘)이 아니라 가운데
+// 그룹 하나에 둔다 — 칸의 머리 감추기 · 접힘은 project-layout.test.ts · tool-window-bar-window.test.tsx 가 본다.
 
 import "../bench.css";
 

@@ -20,6 +20,7 @@ import { createRoot } from "react-dom/client";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../../src/App";
+import { collapseDock, DOCKS, dockSizes, resizeToolWindow } from "../../src/layout/project-layout";
 import { installFrameWork, scrollFrames } from "../../src/perf-frames";
 import type { KeymapNative } from "../../src/keymap/native";
 import { createThemeStore } from "../../src/theme/theme-store";
@@ -121,10 +122,15 @@ async function main() {
     () => list.getAttribute("aria-rowcount") === String(total),
   );
   const small = { width: list.clientWidth, height: list.clientHeight };
-  // 스크롤은 툴 윈도우를 키운 모양으로 잰다: 하단 dock 을 높이고 왼쪽 · 오른쪽 dock 을 접는다(가운데로 끌어 크게 본 것과 비슷한 폭).
-  dock?.getEdgeGroup("left")?.collapse();
-  dock?.getEdgeGroup("right")?.collapse();
-  dock?.getPanel("git")?.group.api.setSize({ height: 600 });
+  // 스크롤은 툴 윈도우를 키운 모양으로 잰다: 하단 칸을 높이고 나머지 칸을 접는다. 높이는 앱이 기억한 값으로 되돌리므로
+  // (project-layout.ts 머리 주석) 크기 조절 키의 길로 키운다.
+  const api = dock!;
+  for (const d of DOCKS) if (d !== "bottom") collapseDock(api, d);
+  while (dockSizes(api).bottom < 600) {
+    const before = dockSizes(api).bottom;
+    resizeToolWindow(api, "git", "up");
+    if (dockSizes(api).bottom === before) break;
+  }
   await nextFrame();
   await nextFrame();
   const height = total * ROW - list.clientHeight;

@@ -12,7 +12,7 @@ Install Pitwall as the [README](../../../README.md#installation) describes. You 
 2. Select **Open Folder…** and choose a folder, or drop a folder on the window.
 3. Check the detected languages and tools, then select **Create**.
 
-The project window opens with the file tree on the left.
+The project window opens with the file tree on the left and the **Structure** tool window below it.
 
 **Save settings** decides where the project settings go:
 
@@ -35,7 +35,7 @@ Choose **Trust** for your own code. Choose **Don't Trust** to look around first.
 | Find text in all files | `⌘⇧F` |
 | Switch projects | `⌘⇧P` |
 
-The edges of the window hold the tool windows, such as **Git**, **Database**, **Run** and **Terminal**.
+The edges of the window hold the tool windows, such as **Git**, **Database**, **Run** and **Terminal**. The left and right edges each show up to two tool windows, one above the other. The bottom tool window spans the full width of the window. To move a tool window, drag its button on a side bar to another group.
 
 ## 4. Install the `pitwall` command
 

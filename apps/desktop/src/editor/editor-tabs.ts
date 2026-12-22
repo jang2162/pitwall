@@ -14,6 +14,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-r
 import type { DbDocumentSpec } from "../db/documents/spec";
 import type { GitDocumentSpec } from "../git/documents/spec";
 import type { ViewerKind } from "./viewer-kinds";
+import { isEditorGroup, newEditorGroup } from "../layout/dock-groups";
 import { qualifyOpen } from "../open-with/active-worktree";
 
 /** 에디터 탭의 내용 컴포넌트 이름(project-window.tsx 의 COMPONENTS 키). */
@@ -87,22 +88,19 @@ export function baseName(path: string): string {
   return trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1) || path;
 }
 
-function isGrid(group: DockviewGroupPanel): boolean {
-  return group.api.location.type === "grid";
-}
-
 /**
- * 새 탭이 들어갈 그룹: 활성 그룹이 grid 면 그것, 아니면 마지막으로 쓴 에디터 탭(`recent` 앞쪽)의 grid 그룹, 그것도 없으면 첫 grid
- * 그룹. grid 가 비었으면(빈 영역 표시) 그룹을 만든다. 툴 윈도우 dock(edge group)에는 넣지 않는다.
+ * 새 탭이 들어갈 그룹: 활성 그룹이 에디터 그룹이면 그것, 아니면 마지막으로 쓴 에디터 탭(`recent` 앞쪽)의 그룹, 그것도 없으면
+ * 첫 에디터 그룹이다. 에디터 그룹이 하나도 없으면(빈 영역 표시) 만든다. 툴 윈도우 칸과 에디터 영역의 자리 그룹은 같은 grid 에 있어도
+ * 에디터 그룹이 아니다(layout/dock-groups.ts) — 거기에는 넣지 않는다.
  */
 export function targetGroup(api: DockviewApi, recent: readonly string[] = []): DockviewGroupPanel {
   const active = api.activeGroup;
-  if (active && isGrid(active)) return active;
+  if (active && isEditorGroup(active)) return active;
   for (const id of recent) {
     const panel = api.getPanel(id);
-    if (panel && isGrid(panel.group)) return panel.group;
+    if (panel && isEditorGroup(panel.group)) return panel.group;
   }
-  return api.groups.find(isGrid) ?? api.addGroup();
+  return api.groups.find(isEditorGroup) ?? newEditorGroup(api);
 }
 
 let serial = 0;
@@ -247,26 +245,6 @@ export function setTabViewer(
   viewer: ViewerKind | undefined,
 ) {
   api.updateParameters({ ...params, viewer });
-}
-
-const DOCKS = ["left", "bottom", "right"] as const;
-// 최대화로 접은 dock. api 마다 하나. 비어 있으면 최대화 상태가 아니다.
-const maximizedByApi = new WeakMap<DockviewApi, (typeof DOCKS)[number][]>();
-
-/** 에디터 최대화 토글(탭 더블클릭). 펼친 dock 이 있으면 모두 접고 기억한다. 없으면 기억한 것을 다시 편다. */
-export function toggleEditorMaximized(api: DockviewApi) {
-  const open = DOCKS.filter((d) => {
-    const edge = api.getEdgeGroup(d);
-    const panels = edge ? (api.getGroup(edge.id)?.panels.length ?? 0) : 0;
-    return edge !== undefined && panels > 0 && !edge.isCollapsed();
-  });
-  if (open.length > 0) {
-    for (const d of open) api.getEdgeGroup(d)?.collapse();
-    maximizedByApi.set(api, open);
-    return;
-  }
-  for (const d of maximizedByApi.get(api) ?? []) api.getEdgeGroup(d)?.expand();
-  maximizedByApi.delete(api);
 }
 
 /**
