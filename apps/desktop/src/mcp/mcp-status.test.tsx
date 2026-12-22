@@ -19,6 +19,7 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
+import { fakeTabsNative } from "../test-support/tabs";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
@@ -153,6 +154,7 @@ const keymapNative: KeymapNative = {
 
 const welcomeNative: WelcomeNative = {
   openProjectWindow: async () => {},
+  openProjectBeside: async () => {},
   openFileWindow: async () => {},
   takePendingFindProject: async () => null,
   onFindProjectRequested: () => () => {},
@@ -203,7 +205,12 @@ async function mount(kind: "project" | "welcome") {
         {kind === "project" ? (
           <App kind="project" native={keymapNative} />
         ) : (
-          <App kind="welcome" native={keymapNative} welcomeNative={welcomeNative} />
+          <App
+            kind="welcome"
+            native={keymapNative}
+            welcomeNative={welcomeNative}
+            tabsNative={fakeTabsNative().native}
+          />
         )}
       </ThemeStoreProvider>,
     ),

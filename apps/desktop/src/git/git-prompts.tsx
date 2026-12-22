@@ -146,8 +146,19 @@ export function listenGitPrompts(
 
 const CANCEL: GitPromptAnswer = { kind: "cancel" };
 
-/** 창의 askpass 차례(머리 주석) — 열린 질문이 있는 `GitPrompts` 가 줄을 서고, 맨 앞만 다이얼로그를 그린다. 창(웹뷰)마다 하나다. */
+/** 창의 askpass 차례(머리 주석) — 열린 질문이 있는 쪽(`GitPrompts` · 원격 호스트의 `RemotePrompts`)이 줄을 서고, 맨 앞만 다이얼로그를 그린다. 창(웹뷰)마다 하나다. */
 const askpassTurn = createStore<{ queue: readonly symbol[] }>()(() => ({ queue: [] }));
+
+/** 물을 것이 있는(`waiting`) 동안 줄을 선다. 지금 다이얼로그를 그릴 차례면 참. */
+export function useAskpassTurn(waiting: boolean): boolean {
+  const [turn] = useState(() => Symbol("askpass"));
+  useEffect(() => {
+    if (!waiting) return;
+    askpassTurn.setState((s) => ({ queue: [...s.queue, turn] }));
+    return () => askpassTurn.setState((s) => ({ queue: s.queue.filter((t) => t !== turn) }));
+  }, [waiting, turn]);
+  return useStore(askpassTurn, (s) => s.queue[0] === turn);
+}
 
 /**
  * ssh 의 호스트 키 확인 질문인가(OpenSSH `sshconnect.c` 의 문장 — 힌트 없이 온다). 글의 **맨 앞**에서만 본다 — 원격이 고르는
@@ -310,14 +321,7 @@ export function GitPrompts({
   const [askpass, setAskpass] = useState<readonly AskpassPrompt[]>([]);
   const latest = useRef(workspace);
   latest.current = workspace;
-  const [turn] = useState(() => Symbol("askpass"));
-  const waiting = askpass.length > 0;
-  useEffect(() => {
-    if (!waiting) return;
-    askpassTurn.setState((s) => ({ queue: [...s.queue, turn] }));
-    return () => askpassTurn.setState((s) => ({ queue: s.queue.filter((t) => t !== turn) }));
-  }, [waiting, turn]);
-  const mine = useStore(askpassTurn, (s) => s.queue[0] === turn);
+  const mine = useAskpassTurn(askpass.length > 0);
   useEffect(() => {
     if (!client) return;
     setAskpass([]);

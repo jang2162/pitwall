@@ -24,6 +24,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
+import { fakeTabsNative } from "../test-support/tabs";
+import { expectRovingToolbar } from "../test-support/toolbar";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
@@ -202,6 +204,7 @@ let pickedFolder: string | null = null;
 let pathKinds: Record<string, "file" | "dir" | "missing"> = {};
 const native = {
   openProjectWindow: vi.fn<WelcomeNative["openProjectWindow"]>(async () => {}),
+  openProjectBeside: vi.fn<WelcomeNative["openProjectBeside"]>(async () => {}),
   openFileWindow: vi.fn<WelcomeNative["openFileWindow"]>(async () => {}),
   takePendingFindProject: vi.fn<WelcomeNative["takePendingFindProject"]>(async () => {
     const taken = pending;
@@ -221,6 +224,7 @@ const native = {
   pathKind: vi.fn<WelcomeNative["pathKind"]>(async (path) => pathKinds[path] ?? "dir"),
 } satisfies WelcomeNative;
 
+let tabs = fakeTabsNative();
 let root: Root | undefined;
 const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
 
@@ -241,6 +245,7 @@ beforeEach(() => {
   host.candidates = [];
   host.resolve = () => null;
   host.calls = [];
+  tabs = fakeTabsNative();
   pending = null;
   pickedFolder = null;
   pathKinds = {};
@@ -277,7 +282,13 @@ async function mount() {
     root!.render(
       <StrictMode>
         <ThemeStoreProvider store={store}>
-          <App kind="welcome" native={keymapNative} welcomeNative={native} log={log} />
+          <App
+            kind="welcome"
+            native={keymapNative}
+            welcomeNative={native}
+            tabsNative={tabs.native}
+            log={log}
+          />
         </ThemeStoreProvider>
       </StrictMode>,
     ),
@@ -785,7 +796,9 @@ it("opens only the project window when the chosen folder does not hold the file"
   expect(calls("project.create").map((c) => c.params)).toEqual([
     { root: "/elsewhere/proj", name: "proj", configMode: "repository" },
   ]);
-  expect(native.openProjectWindow).toHaveBeenCalledWith({ projectId: "n3" });
+  // 이 탭의 자리를 내주면 아래 알림이 함께 사라진다 — 이 탭을 남기고 연다.
+  expect(native.openProjectBeside).toHaveBeenCalledWith({ projectId: "n3" });
+  expect(native.openProjectWindow).not.toHaveBeenCalled();
   expect(document.querySelector('[role="status"]')?.textContent).toContain(
     "/w/x/file.txt 를 담지 않아",
   );
@@ -967,6 +980,172 @@ it("switches the language from Find Action without remounting the window", async
   );
   expect(names).toContain("Language: 한국어");
   expect(names.some((n) => n?.startsWith("New Project"))).toBe(true);
+});
+
+it("stacks the tab strip, toolbar, list and status bar like a project tab", async () => {
+  await mount();
+  const NO_MARKS = { unsaved: false, approvals: 0, machine: null };
+  await act(async () =>
+    tabs.emit({
+      revision: 1,
+      window: "main-1",
+      active: "welcome-1",
+      tabs: [
+        {
+          id: "project-a",
+          kind: "project",
+          title: "web-console",
+          root: "/w/web-console",
+          loaded: true,
+          dead: false,
+          marks: NO_MARKS,
+        },
+        {
+          id: "welcome-1",
+          kind: "newTab",
+          title: null,
+          root: null,
+          loaded: true,
+          dead: false,
+          marks: NO_MARKS,
+        },
+      ],
+    }),
+  );
+  const strip = document.querySelector("[data-tab-strip]")!;
+  expect([...strip.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual([
+    "web-console",
+    "새 탭",
+  ]);
+  const toolbar = document.querySelector('[role="toolbar"]')!;
+  const parts = [strip, toolbar, rows()[0]!, document.querySelector("footer")!];
+  for (const [i, part] of parts.slice(1).entries())
+    expect(parts[i]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  expect(toolbar.contains(searchInput())).toBe(true);
+  expect(toolbar.contains(button("새 프로젝트…")!)).toBe(true);
+  expect(toolbar.contains(button("폴더 열기…")!)).toBe(true);
+  expect(document.querySelectorAll(".titlebar")).toHaveLength(0);
+  expectRovingToolbar(toolbar as HTMLElement);
+
+  await act(async () => strip.querySelectorAll<HTMLElement>('[role="tab"]')[0]!.click());
+  expect(tabs.calls).toEqual([["show", "project-a"]]);
+});
+
+it("leaves Enter on a toolbar button to that button instead of opening the selected project", async () => {
+  await mount();
+  for (const name of ["새 프로젝트…", "폴더 열기…"]) {
+    await act(async () => button(name)!.focus());
+    // 막히면 브라우저가 그 단추를 누르지 않는다.
+    expect(await press("Enter"), name).toBe(false);
+  }
+  expect(native.openProjectWindow).not.toHaveBeenCalled();
+});
+
+const listShown = () => !rows()[0]!.closest("section")!.classList.contains("hidden");
+
+it("comes back to the project list when the search box is used from the remote hosts", async () => {
+  await mount();
+  const toRemote = async () => {
+    await act(async () => button("원격 호스트")!.click());
+    await settle();
+    expect(listShown()).toBe(false);
+    await act(async () => searchInput().focus());
+    expect(listShown()).toBe(false);
+  };
+  await toRemote();
+  await press("Enter");
+  expect(listShown()).toBe(true);
+  // 돌아오게 한 Enter 는 보이지 않던 줄을 열지 않는다.
+  expect(native.openProjectWindow).not.toHaveBeenCalled();
+  await press("Enter");
+  expect(native.openProjectWindow).toHaveBeenCalledWith({ projectId: "b" });
+
+  await toRemote();
+  await type(searchInput(), "infra");
+  expect(listShown()).toBe(true);
+  expect(rowNames()).toEqual(["infra"]);
+});
+
+it("comes back to the project list when the search box is clicked, but not while composing", async () => {
+  await mount();
+  await act(async () => button("원격 호스트")!.click());
+  await act(async () => searchInput().focus());
+  // 조합 중인 키는 글자를 고르거나 확정하는 키다.
+  await press("Enter", { keyCode: 229 }, "Enter");
+  await press("ArrowDown", { isComposing: true });
+  expect(listShown()).toBe(false);
+  await act(async () =>
+    searchInput().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+  );
+  expect(listShown()).toBe(true);
+});
+
+it("lets no key or action reach the project list while the remote hosts are shown", async () => {
+  await mount();
+  const toRemote = async () => {
+    await act(async () => button("원격 호스트")!.click());
+    await act(async () => searchInput().focus());
+    expect(listShown()).toBe(false);
+  };
+  for (const [code, mods, back] of [
+    ["End", {}, true],
+    ["Home", {}, true],
+    ["ArrowDown", {}, true],
+    ["ArrowUp", {}, true],
+    ["n", { ctrlKey: true }, false],
+    ["j", { ctrlKey: true }, false],
+    ["p", { ctrlKey: true }, false],
+    ["k", { ctrlKey: true }, false],
+  ] as const) {
+    await toRemote();
+    await press(code, mods);
+    expect(selectedRow()?.textContent, code).toContain("billing-api");
+    expect(listShown(), code).toBe(back);
+  }
+
+  await toRemote();
+  await press("Backspace", { metaKey: true });
+  await press("KeyE", { metaKey: true, altKey: true });
+  await press("F1", { altKey: true });
+  for (const action of ["project.removeFromList", "project.open", "project.reveal"])
+    await act(async () => menuListener!(action));
+  await settle();
+  expect(calls("project.delete")).toEqual([]);
+  expect(calls("openWith.run")).toEqual([]);
+  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(native.reveal).not.toHaveBeenCalled();
+  expect(native.openProjectWindow).not.toHaveBeenCalled();
+
+  // 목록으로 돌아오면 다시 듣는다.
+  await act(async () => document.querySelector<HTMLElement>("nav button")!.click());
+  await act(async () => searchInput().focus());
+  await press("n", { ctrlKey: true });
+  expect(selectedRow()?.textContent).toContain("web-console");
+  await press("Backspace", { metaKey: true });
+  expect(calls("project.delete").map((c) => c.params)).toEqual([{ id: "a" }]);
+});
+
+it("shows the registry banner over the remote hosts too", async () => {
+  host.storage = { kind: "readOnly", path: "/d/state.db", reason: "newer schema" };
+  await mount();
+  await act(async () => button("원격 호스트")!.click());
+  const banner = [...document.querySelectorAll('[role="status"]')].find((e) =>
+    e.textContent?.includes("newer schema"),
+  );
+  expect(banner).toBeDefined();
+  expect(banner!.closest(".hidden")).toBeNull();
+});
+
+it("shows a failed toolbar action and the connection count over the remote hosts too", async () => {
+  await mount();
+  await act(async () => button("원격 호스트")!.click());
+  native.pickFolder.mockRejectedValueOnce(new Error("no dialog"));
+  await act(async () => button("폴더 열기…")!.click());
+  await settle();
+  const alert = document.querySelector('[role="alert"]')!;
+  expect(alert.textContent).toContain("no dialog");
+  expect(alert.closest(".hidden")).toBeNull();
+  expect(document.querySelector('footer [data-testid="welcome-mcp"]')).not.toBeNull();
 });
 
 describe("open with an external tool", () => {
