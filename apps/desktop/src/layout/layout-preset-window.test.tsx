@@ -28,6 +28,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
+import { type Dock, DOCKS, dockGroup, isDockOpen } from "./project-layout";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -276,32 +277,41 @@ async function pressPreset(digit: 1 | 2 | 3) {
   await settle();
 }
 
-function edge(dockName: "left" | "right" | "bottom") {
-  const api = dock!;
-  const groupApi = api.getEdgeGroup(dockName)!;
+function cell(name: Dock) {
+  const group = dockGroup(dock!, name)!;
   return {
-    active: api.groups.find((g) => g.id === groupApi.id)!.activePanel?.id,
-    collapsed: groupApi.isCollapsed(),
+    active: toolPanelsOf(group)[0] && group.activePanel?.id,
+    collapsed: !isDockOpen(dock!, name),
   };
 }
 
-const layoutOf = () => ({ left: edge("left"), bottom: edge("bottom"), right: edge("right") });
+/** 칸의 툴 윈도우(자리 패널 빼고). 툴 윈도우가 없는 칸은 `active` 가 `undefined` 다. */
+const toolPanelsOf = (group: NonNullable<ReturnType<typeof dockGroup>>) =>
+  group.panels.filter((p) => !p.id.startsWith("slot:"));
+
+const layoutOf = () => Object.fromEntries(DOCKS.map((d) => [d, cell(d)]));
 
 const GIT_REVIEW = {
-  left: { active: "commit", collapsed: false },
+  leftTop: { active: "commit", collapsed: false },
+  leftBottom: { active: "structure", collapsed: true },
   bottom: { active: "git", collapsed: false },
-  right: { active: "notifications", collapsed: true },
+  rightTop: { active: "notifications", collapsed: true },
+  rightBottom: { active: undefined, collapsed: true },
 };
-// DB(M3-20): 탐색기를 띄우고 하단 · 오른쪽을 접는다.
+// DB(M3-20): 탐색기를 띄우고 나머지 칸을 접는다.
 const DB = {
-  left: { active: "database", collapsed: false },
+  leftTop: { active: "database", collapsed: false },
+  leftBottom: { active: "structure", collapsed: true },
   bottom: { active: "run", collapsed: true },
-  right: { active: "notifications", collapsed: true },
+  rightTop: { active: "notifications", collapsed: true },
+  rightBottom: { active: undefined, collapsed: true },
 };
 const DEFAULT = {
-  left: { active: "project", collapsed: false },
+  leftTop: { active: "project", collapsed: false },
+  leftBottom: { active: "structure", collapsed: false },
   bottom: { active: "run", collapsed: false },
-  right: { active: "notifications", collapsed: false },
+  rightTop: { active: "notifications", collapsed: false },
+  rightBottom: { active: undefined, collapsed: true },
 };
 
 const editorTabs = () =>

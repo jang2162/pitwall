@@ -22,7 +22,16 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
 import { activeWorktreeStore } from "../open-with/active-worktree";
-import { moveToolWindow, toolWindowPlace } from "./project-layout";
+import { EDITOR_AREA_GROUP } from "./dock-groups";
+import {
+  collapseDock,
+  type Dock,
+  DOCKS,
+  dockGroup,
+  isDockOpen,
+  moveToolWindow,
+  toolWindowPlace,
+} from "./project-layout";
 import { barDrag } from "./tool-window-bar-drag";
 import { projectOpenInbox } from "../project-open";
 import { createThemeStore } from "../theme/theme-store";
@@ -280,8 +289,8 @@ const bar = (side: "left" | "right") =>
   )!;
 const bottomGroup = () =>
   bar("left").querySelector<HTMLElement>('[role="group"][aria-label="하단 툴 윈도우"]')!;
-/** 바 묶음(왼쪽 바 위 = 왼쪽 dock, 왼쪽 바 아래 = 하단 dock, 오른쪽 바 = 오른쪽 dock). 없으면 `null`. */
-const group = (dock: "left" | "bottom" | "right") =>
+/** 바 묶음 — 칸마다 하나(왼쪽 바: 왼쪽 위 · 왼쪽 아래 · 바 끝의 하단, 오른쪽 바: 오른쪽 위 · 오른쪽 아래). 없으면 `null`. */
+const group = (dock: Dock) =>
   document.querySelector<HTMLElement>(`[data-tool-window-drop="${dock}"]`)!;
 const labels = (buttons: Iterable<Element>) =>
   [...buttons].map((b) => b.getAttribute("aria-label"));
@@ -295,24 +304,36 @@ const pressed = () =>
     ),
   ].map((b) => b.dataset.toolWindowButton);
 
+/** 가운데 줄 안, 에디터 영역 오른쪽에 새 에디터 그룹을 만든다(쪼갠 에디터 그룹과 같은 자리). */
+const newCentreGroup = () =>
+  dock!.addGroup({ referenceGroup: EDITOR_AREA_GROUP, direction: "right" });
+
 async function click(id: string) {
   await act(async () => button(id).click());
   await settle();
 }
 
 function bottomDock() {
-  const api = dock!;
-  const groupApi = api.getEdgeGroup("bottom")!;
   return {
-    active: api.groups.find((g) => g.id === groupApi.id)!.activePanel?.id,
-    collapsed: groupApi.isCollapsed(),
+    active: dockGroup(dock!, "bottom")!.activePanel?.id,
+    collapsed: !isDockOpen(dock!, "bottom"),
   };
 }
 
+const collapsed = (name: Dock) => !isDockOpen(dock!, name);
+
 it("puts the bottom tool windows under a separator at the end of the left bar, each opening its tool window", async () => {
   await mount();
-  const top = [...group("left").querySelectorAll(":scope > button")];
-  expect(labels(top)).toEqual(["프로젝트", "커밋", "DB 탐색기", "검색", "구조"]);
+  const top = [...group("leftTop").querySelectorAll(":scope > button")];
+  expect(labels(top)).toEqual(["프로젝트", "커밋", "DB 탐색기", "검색"]);
+  // 왼쪽 아래 칸의 묶음은 왼쪽 위 묶음 바로 아래, 구분선 아래에 있다.
+  const lower = bar("left").querySelector<HTMLElement>(
+    '[role="group"][aria-label="왼쪽 아래 툴 윈도우"]',
+  )!;
+  expect(lower).toBe(group("leftBottom"));
+  expect(labels(lower.querySelectorAll("button"))).toEqual(["구조"]);
+  expect(lower.className).toContain("border-t");
+  expect(lower.previousElementSibling).toBe(group("leftTop"));
   expect(labels(bottomGroup().querySelectorAll("button"))).toEqual([
     "실행",
     "디버그",
@@ -322,29 +343,30 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
     "쿼리 결과",
     "검색 결과",
   ]);
-  // 아래 묶음이 바 끝으로 밀리고 위에 구분선이 있다.
-  expect(bottomGroup().className).toContain("mt-auto");
+  // 하단 묶음이 빈자리 뒤 바 끝에 있고 위에 구분선이 있다.
+  expect(bar("left").lastElementChild).toBe(bottomGroup());
+  expect(bottomGroup().previousElementSibling!.className).toContain("flex-1");
   expect(bottomGroup().className).toContain("border-t");
-  expect(pressed()).toEqual(["project", "run", "notifications"]);
+  expect(pressed()).toEqual(["project", "structure", "run", "notifications"]);
 
   // 같은 dock 의 뒤 탭.
   await click("terminal");
   expect(bottomDock()).toEqual({ active: "terminal", collapsed: false });
-  expect(pressed()).toEqual(["project", "terminal", "notifications"]);
+  expect(pressed()).toEqual(["project", "structure", "terminal", "notifications"]);
 
-  // 접힌 dock 은 편다.
-  await act(async () => dock!.getEdgeGroup("bottom")!.collapse());
+  // 접힌 칸은 편다.
+  await act(async () => collapseDock(dock!, "bottom"));
   await settle();
-  expect(pressed()).toEqual(["project", "notifications"]);
+  expect(pressed()).toEqual(["project", "structure", "notifications"]);
   await click("problems");
   expect(bottomDock()).toEqual({ active: "problems", collapsed: false });
-  expect(pressed()).toEqual(["project", "problems", "notifications"]);
+  expect(pressed()).toEqual(["project", "structure", "problems", "notifications"]);
 
   // 보이는 것을 다시 누르면 그 dock 을 접는다(10-ui 「공통」 의 「툴 윈도우 아이콘 클릭 — 열기/닫기 토글」). 한 번 더 누르면 편다.
   await click("problems");
   expect(bottomDock()).toEqual({ active: "problems", collapsed: true });
   expect(button("problems").getAttribute("aria-pressed")).toBe("false");
-  expect(pressed()).toEqual(["project", "notifications"]);
+  expect(pressed()).toEqual(["project", "structure", "notifications"]);
   await click("problems");
   expect(bottomDock()).toEqual({ active: "problems", collapsed: false });
   expect(button("problems").getAttribute("aria-pressed")).toBe("true");
@@ -355,7 +377,7 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
   expect(dock!.getPanel("git")).toBeUndefined();
   await click("git");
   expect(bottomDock()).toEqual({ active: "git", collapsed: false });
-  expect(pressed()).toEqual(["project", "git", "notifications"]);
+  expect(pressed()).toEqual(["project", "structure", "git", "notifications"]);
 
   // 쿼리 결과 · 검색 결과는 제 아이콘이 있다(자리 아이콘인 폴더 트리가 아니다).
   const icon = (id: string) => button(id).querySelector("svg")!.getAttribute("class");
@@ -373,20 +395,22 @@ it("hides a tool window that is on screen even while the focus is in the editor,
   expect((dock!.activePanel?.params as { path?: string } | undefined)?.path).toBe(
     "/work/demo/src/lib.rs",
   );
-  expect(pressed()).toEqual(["project", "run", "notifications"]);
+  expect(pressed()).toEqual(["project", "structure", "run", "notifications"]);
 
+  // 왼쪽 위 칸만 접힌다 — 왼쪽 아래 칸(구조)은 그대로 보인다.
   await click("project");
-  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+  expect(collapsed("leftTop")).toBe(true);
+  expect(collapsed("leftBottom")).toBe(false);
   expect(button("project").getAttribute("aria-pressed")).toBe("false");
-  expect(pressed()).toEqual(["run", "notifications"]);
+  expect(pressed()).toEqual(["structure", "run", "notifications"]);
 
   await click("project");
-  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(false);
+  expect(collapsed("leftTop")).toBe(false);
   expect(button("project").getAttribute("aria-pressed")).toBe("true");
 
   // 오른쪽 바도 같다.
   await click("notifications");
-  expect(dock!.getEdgeGroup("right")!.isCollapsed()).toBe(true);
+  expect(collapsed("rightTop")).toBe(true);
   expect(button("notifications").getAttribute("aria-pressed")).toBe("false");
 });
 
@@ -401,7 +425,7 @@ it("marks the tool windows a preset shows, and the ones a reopened window restor
   expect(pressed()).toEqual(["database"]);
 
   // 가운데로 옮긴 툴 윈도우도 그 그룹의 앞 탭이면 켜지고, 다시 연 창에서도 그렇다.
-  await act(async () => dock!.getPanel("terminal")!.api.moveTo({ group: dock!.addGroup() }));
+  await act(async () => dock!.getPanel("terminal")!.api.moveTo({ group: newCentreGroup() }));
   await settle();
   expect(pressed()).toEqual(["database", "terminal"]);
   await restart();
@@ -440,7 +464,7 @@ it("drops a start action whose key the user's keymap takes away", async () => {
 
 it("hides a tool window moved to the centre from its bar button, and brings it back there", async () => {
   await mount();
-  await act(async () => dock!.getPanel("terminal")!.api.moveTo({ group: dock!.addGroup() }));
+  await act(async () => dock!.getPanel("terminal")!.api.moveTo({ group: newCentreGroup() }));
   await settle();
   expect(button("terminal").getAttribute("aria-pressed")).toBe("true");
 
@@ -530,7 +554,7 @@ it("the hide button folds the dock like the bar button, and hides a tool window 
   await mount();
   await act(async () => hideButton("project").click());
   await settle();
-  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+  expect(collapsed("leftTop")).toBe(true);
   expect(button("project").getAttribute("aria-pressed")).toBe("false");
 
   await act(async () => moveToolWindow(dock!, "terminal", "centre"));
@@ -548,22 +572,25 @@ it("moves a tool window to the centre from the header menu, and back to a dock f
   expect(place("project")).toBe("centre");
   // 가운데에서도 머리가 그 툴 윈도우 위에 있다 — 거기서 dock 으로 돌아가는 길이다.
   expect(header("project")).not.toBeNull();
-  // 보이던 툴 윈도우가 떠난 dock 은 접힌다.
-  expect(dock!.getEdgeGroup("left")!.isCollapsed()).toBe(true);
+  // 보이던 툴 윈도우가 떠난 칸은 접힌다.
+  expect(collapsed("leftTop")).toBe(true);
 
   await openOptions("project");
-  await pick("right");
-  expect(place("project")).toBe("right");
-  expect(dock!.getEdgeGroup("right")!.isCollapsed()).toBe(false);
+  await pick("rightBottom");
+  expect(place("project")).toBe("rightBottom");
+  // 오른쪽 쪽의 두 칸이 다 보인다(위/아래로 높이를 나눈다).
+  expect(collapsed("rightBottom")).toBe(false);
+  expect(collapsed("rightTop")).toBe(false);
 
   await openOptions("project");
   await pick("floating");
   expect(place("project")).toBe("floating");
 
   await openOptions("project");
-  await pick("left");
-  expect(place("project")).toBe("left");
+  await pick("leftBottom");
+  expect(place("project")).toBe("leftBottom");
   expect(button("project").getAttribute("aria-pressed")).toBe("true");
+  expect(group("leftBottom").querySelector('[data-tool-window-button="project"]')).not.toBeNull();
 });
 
 it("marks the current place in the move menu and does not offer it", async () => {
@@ -571,7 +598,7 @@ it("marks the current place in the move menu and does not offer it", async () =>
   await openOptions("run");
   expect(moveItem("bottom")!.getAttribute("aria-checked")).toBe("true");
   expect(moveItem("bottom")!.hasAttribute("data-disabled")).toBe(true);
-  for (const other of ["left", "right", "centre", "floating"]) {
+  for (const other of ["leftTop", "leftBottom", "rightTop", "rightBottom", "centre", "floating"]) {
     expect(moveItem(other)!.getAttribute("aria-checked")).toBe("false");
     expect(moveItem(other)!.hasAttribute("data-disabled")).toBe(false);
   }
@@ -590,9 +617,9 @@ it("reaches the move menu with the keyboard and returns the focus to it on Escap
   await key("Enter");
   expect(document.querySelector('[role="menu"]')).not.toBeNull();
   // 키로 연 메뉴는 첫 항목(지금 곳 「하단」 은 꺼져 건너뛴다)에 포커스를 둔다.
-  expect(document.activeElement).toBe(moveItem("left"));
+  expect(document.activeElement).toBe(moveItem("leftTop"));
   await key("ArrowDown");
-  expect(document.activeElement).toBe(moveItem("right"));
+  expect(document.activeElement).toBe(moveItem("leftBottom"));
   await key("Escape");
   expect(document.querySelector('[role="menu"]')).toBeNull();
   expect(document.activeElement).toBe(options("run"));
@@ -601,7 +628,7 @@ it("reaches the move menu with the keyboard and returns the focus to it on Escap
   await key("Enter");
   await key("ArrowDown");
   await key("Enter");
-  expect(place("run")).toBe("right");
+  expect(place("run")).toBe("leftBottom");
 });
 
 it("the focus root a shortcut focuses is the one that wraps the header", async () => {
@@ -641,19 +668,21 @@ it("renders one focus root for each tool window", async () => {
 
 // ── 바 단추의 자리와 끌기(10-ui 「S4. 프로젝트 창 (메인)」 의 「왼쪽 툴 윈도우 바」 · 「공통」 의 「툴 윈도우 아이콘 드래그」, V1-46) ──
 
-/** 끄는 동안의 묶음 둘레(happy-dom 은 둘레를 셈하지 않는다). 왼쪽 바 위 · 아래, 오른쪽 바. */
-const RECTS = {
-  left: { left: 0, top: 0, width: 32, height: 400 },
-  bottom: { left: 0, top: 400, width: 32, height: 400 },
-  right: { left: 1248, top: 0, width: 32, height: 800 },
-} as const;
+/** 끄는 동안의 묶음 둘레(happy-dom 은 둘레를 셈하지 않는다). 왼쪽 바 위 · 아래 · 바 끝, 오른쪽 바 위 · 아래. */
+const RECTS: Record<Dock, { left: number; top: number; width: number; height: number }> = {
+  leftTop: { left: 0, top: 0, width: 32, height: 300 },
+  leftBottom: { left: 0, top: 300, width: 32, height: 200 },
+  bottom: { left: 0, top: 600, width: 32, height: 200 },
+  rightTop: { left: 1248, top: 0, width: 32, height: 400 },
+  rightBottom: { left: 1248, top: 400, width: 32, height: 400 },
+};
 const centreOf = (dock: keyof typeof RECTS) => ({
   x: RECTS[dock].left + RECTS[dock].width / 2,
   y: RECTS[dock].top + RECTS[dock].height / 2,
 });
 
 function stubGroupRects() {
-  for (const dock of ["left", "bottom", "right"] as const) {
+  for (const dock of DOCKS) {
     const el = document.querySelector<HTMLElement>(`[data-tool-window-drop="${dock}"]`);
     if (!el) continue;
     const r = RECTS[dock];
@@ -696,12 +725,12 @@ async function dragButton(id: string, to: keyof typeof RECTS | "outside", during
 
 it("puts the button in the group of the dock the tool window is in", async () => {
   await mount();
-  await act(async () => moveToolWindow(dock!, "terminal", "right"));
+  await act(async () => moveToolWindow(dock!, "terminal", "rightTop"));
   await settle();
-  expect(group("right").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
+  expect(group("rightTop").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
   expect(group("bottom").querySelector('[data-tool-window-button="terminal"]')).toBeNull();
   // 묶음 안 차례는 PANELS 차례다.
-  expect(labels(group("right").querySelectorAll("button"))).toEqual([
+  expect(labels(group("rightTop").querySelectorAll("button"))).toEqual([
     "터미널",
     "알림",
     "에이전트 활동",
@@ -710,35 +739,39 @@ it("puts the button in the group of the dock the tool window is in", async () =>
   // 가운데 · 떠 있는 창에 있거나 숨긴 동안은 마지막으로 속했던 dock 의 묶음에 남는다.
   await act(async () => moveToolWindow(dock!, "terminal", "centre"));
   await settle();
-  expect(group("right").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
+  expect(group("rightTop").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
   await click("terminal");
   expect(dock!.getPanel("terminal")).toBeUndefined();
-  expect(group("right").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
+  expect(group("rightTop").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
 });
 
 it("moves a tool window by dragging its button onto another group", async () => {
   await mount();
   let highlighted: string[] = [];
-  await dragButton("terminal", "right", () => {
-    // 끄는 동안 놓을 수 있는 묶음(지금 묶음 빼고)을 강조하고, 포인터 아래의 것은 테두리를 더한다.
-    highlighted = (["left", "bottom", "right"] as const).filter((d) =>
-      group(d).className.includes("bg-ui-"),
-    );
-    expect(group("right").className).toContain("ring-ui-accent");
-    expect(group("left").className).not.toContain("ring-ui-accent");
+  await dragButton("terminal", "rightBottom", () => {
+    // 끄는 동안 놓을 수 있는 묶음(지금 묶음 빼고, 빈 칸 포함)을 강조하고, 포인터 아래의 것은 테두리를 더한다.
+    highlighted = DOCKS.filter((d) => group(d).className.includes("bg-ui-"));
+    expect(group("rightBottom").className).toContain("ring-ui-accent");
+    expect(group("rightTop").className).not.toContain("ring-ui-accent");
   });
-  expect(highlighted).toEqual(["left", "right"]);
-  expect(place("terminal")).toBe("right");
-  expect(dock!.getEdgeGroup("right")!.isCollapsed()).toBe(false);
+  expect(highlighted).toEqual(["leftTop", "leftBottom", "rightTop", "rightBottom"]);
+  expect(place("terminal")).toBe("rightBottom");
+  expect(collapsed("rightBottom")).toBe(false);
+  // 같은 쪽의 위 칸(알림)도 그대로 보인다.
+  expect(collapsed("rightTop")).toBe(false);
   // 따라온 click 은 토글하지 않았다 — 옮긴 툴 윈도우가 보인다.
   expect(button("terminal").getAttribute("aria-pressed")).toBe("true");
-  expect(group("right").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
+  expect(group("rightBottom").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
   // 끄기가 끝나면 강조가 없다.
-  expect(group("left").className).not.toContain("bg-ui-hover");
+  expect(group("leftTop").className).not.toContain("bg-ui-hover");
 
   await dragButton("project", "bottom");
   expect(place("project")).toBe("bottom");
   expect(group("bottom").querySelector('[data-tool-window-button="project"]')).not.toBeNull();
+
+  await dragButton("git", "leftBottom");
+  expect(place("git")).toBe("leftBottom");
+  expect(group("leftBottom").querySelector('[data-tool-window-button="git"]')).not.toBeNull();
 });
 
 it("does nothing when dropped on its own group or outside the bars, and the click after it does not toggle", async () => {
@@ -763,7 +796,7 @@ it("does nothing when dropped on its own group or outside the bars, and the clic
 
 it("cancels a drag on Escape", async () => {
   await mount();
-  await dragButton("terminal", "right", () => {
+  await dragButton("terminal", "rightTop", () => {
     document.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
     );
@@ -809,39 +842,39 @@ async function pressAt(id: string, at: { x: number; y: number }) {
 
 it("gives up a drag when the window loses focus, so a later release over a group moves nothing", async () => {
   await mount();
-  await holdOver("terminal", "right");
-  expect(barDrag.getState().drag).toEqual({ id: "terminal", from: "bottom", over: "right" });
+  await holdOver("terminal", "rightTop");
+  expect(barDrag.getState().drag).toEqual({ id: "terminal", from: "bottom", over: "rightTop" });
   // 끄는 중 다른 앱으로 가 거기서 손을 뗐다 — 이 창에는 pointerup 이 오지 않는다.
   await act(async () => window.dispatchEvent(new Event("blur")));
   expect(barDrag.getState().drag).toBeUndefined();
   // 돌아와 오른쪽 묶음 위에서 떼는 사건이 와도 앞 끌기의 놓기가 아니다.
-  await act(async () => document.dispatchEvent(pointer("pointerup", centreOf("right"))));
+  await act(async () => document.dispatchEvent(pointer("pointerup", centreOf("rightTop"))));
   await settle();
   expect(place("terminal")).toBe("bottom");
   // 리뷰의 재현: 오른쪽 바의 알림 단추를 누르기만 한다.
-  await pressAt("notifications", centreOf("right"));
+  await pressAt("notifications", centreOf("rightTop"));
   expect(place("terminal")).toBe("bottom");
   expect(barDrag.getState().drag).toBeUndefined();
 });
 
 it("ends a drag when its button loses the pointer capture", async () => {
   await mount();
-  await holdOver("terminal", "right");
+  await holdOver("terminal", "rightTop");
   expect(button("terminal").hasPointerCapture(1)).toBe(true);
   await act(async () =>
     button("terminal").dispatchEvent(new PointerEvent("lostpointercapture", { pointerId: 1 })),
   );
   expect(barDrag.getState().drag).toBeUndefined();
-  await act(async () => document.dispatchEvent(pointer("pointerup", centreOf("right"))));
+  await act(async () => document.dispatchEvent(pointer("pointerup", centreOf("rightTop"))));
   await settle();
   expect(place("terminal")).toBe("bottom");
 });
 
 it("a new press ends a drag that was left behind", async () => {
   await mount();
-  await holdOver("terminal", "right");
+  await holdOver("terminal", "rightTop");
   // 앞 끌기가 놓기도 잡기 잃음도 받지 못한 채 다른 단추를 누른다.
-  await pressAt("notifications", centreOf("right"));
+  await pressAt("notifications", centreOf("rightTop"));
   expect(place("terminal")).toBe("bottom");
   expect(barDrag.getState().drag).toBeUndefined();
 });
@@ -849,42 +882,45 @@ it("a new press ends a drag that was left behind", async () => {
 it("shows an empty group only while a button is dragged", async () => {
   await mount();
   await act(async () => {
-    moveToolWindow(dock!, "notifications", "left");
-    moveToolWindow(dock!, "agent", "left");
+    moveToolWindow(dock!, "notifications", "leftTop");
+    moveToolWindow(dock!, "agent", "leftTop");
   });
   await settle();
   // 오른쪽 묶음은 비어 그리지 않는다. 바는 그대로 있다 — 끌기를 시작해도 바가 새로 생겨 가운데 영역 폭이 바뀌지 않는다(리뷰 Q1).
-  // 비게 된 오른쪽 dock 은 접혀 화면에서 사라진다.
-  expect(group("right")).toBeNull();
+  // 비게 된 오른쪽 칸은 접혀 화면에서 사라진다.
+  expect(group("rightTop")).toBeNull();
+  expect(group("rightBottom")).toBeNull();
   const rightBar = bar("right");
   expect(rightBar).not.toBeNull();
   expect(rightBar!.className).toContain("w-8");
-  expect(dock!.getEdgeGroup("right")!.isCollapsed()).toBe(true);
+  expect(collapsed("rightTop")).toBe(true);
+  expect(collapsed("rightBottom")).toBe(true);
 
-  let shown = false;
+  let shown: Dock[] = [];
   let barDuring: Element | null = null;
-  await dragButton("terminal", "right", () => {
-    shown = group("right") !== null;
+  await dragButton("terminal", "rightTop", () => {
+    shown = DOCKS.filter((d) => group(d) !== null);
     barDuring = bar("right");
   });
-  expect(shown).toBe(true);
+  expect(shown).toEqual(DOCKS);
   expect(barDuring).toBe(rightBar);
-  expect(place("terminal")).toBe("right");
-  expect(group("right")).not.toBeNull();
+  expect(place("terminal")).toBe("rightTop");
+  expect(group("rightTop")).not.toBeNull();
+  expect(group("rightBottom")).toBeNull();
 
   await dragButton("terminal", "bottom");
-  expect(group("right")).toBeNull();
+  expect(group("rightTop")).toBeNull();
   expect(bar("right")).toBe(rightBar);
 });
 
 it("keeps the moved button group after a restart", async () => {
   await mount();
-  await dragButton("terminal", "right");
+  await dragButton("terminal", "rightBottom");
   await act(async () => moveToolWindow(dock!, "terminal", "centre"));
   await settle();
   await restart();
   expect(place("terminal")).toBe("centre");
-  expect(group("right").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
+  expect(group("rightBottom").querySelector('[data-tool-window-button="terminal"]')).not.toBeNull();
 
   // 프리셋은 원래 자리로 되돌리고 단추도 원래 묶음으로 간다.
   await pressPreset(1);

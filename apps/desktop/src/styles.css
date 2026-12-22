@@ -155,6 +155,27 @@ body {
   --dv-active-sash-color: var(--pw-ui-accent);
 }
 
+/* 프로젝트 창 grid 뼈대의 자리 패널(src/layout/dock-groups.ts `SLOT_COMPONENT`)은 탭 줄에서 자리를 차지하지 않는다. */
+.dv-tab:has([data-slot-tab]) {
+  display: none;
+}
+
+/* 툴 윈도우 칸을 접으면(숨긴 grid 그룹, src/layout/project-layout.ts) 그 뒤 칸이 첫 칸이 된다 — 앞 칸이 다 숨었으면 분할선을
+   긋지 않는다. dockview 는 둘째 칸부터 앞에 분할선(`::before`)을 긋는다. 숨은 칸 자신의 선은 폭 · 높이 0 안에 잘린다. */
+:root
+  .dv-split-view-container
+  > .dv-view-container
+  > .dv-view:first-child:not(.visible)
+  + .dv-view::before,
+:root
+  .dv-split-view-container
+  > .dv-view-container
+  > .dv-view:first-child:not(.visible)
+  + .dv-view:not(.visible)
+  + .dv-view::before {
+  display: none;
+}
+
 /* 창 위에 뜨는 층(실기 F-2): body 바로 아래에서 앱 뿌리(#root)와 에디터 툴팁 층이 아닌 것 — Radix 의 포털(모달 대화상자 · 그
    덮개 · 메뉴 · 팝업)과 body 에 붙는 메뉴 — 은 모두 창 안의 겹침 위에 둔다. 창 안에는 z-index 를 가진 것이 많다: CodeMirror 의 위쪽
    패널(언어 서버 · 디스크 배너 — 10), dockview 의 탭(5 · 10)과 플로팅 그룹(999 + 2i), 툴팁 층(2000), 탭 전환기 · 탐색 팝업(2100).
