@@ -30,6 +30,10 @@ pub(crate) fn db_error(error: &tokio_postgres::Error) -> DbError {
     if error.is_closed() {
         return DbError::new(DbErrorKind::Disconnected, "the connection is closed");
     }
+    // 서버 인증서 검증 실패는 갈래와 사람 말의 글로(드라이버 셋이 같다 — `pw_db_driver::tls::certificate_error`).
+    if let Some(certificate) = pw_db_driver::tls::certificate_error_in(error) {
+        return certificate;
+    }
     // 그 밖의 종류는 공개 API 가 없어 글의 머리로 가른다(`tokio_postgres::error::Kind` 의 Display).
     let message = error.to_string();
     let kind = if message.starts_with("error performing TLS handshake") {

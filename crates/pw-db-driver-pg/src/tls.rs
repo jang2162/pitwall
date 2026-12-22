@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pw_db_driver::TlsPlan;
+use pw_db_driver::tls::{TlsFile, client_pair_error, file_error, local_reason};
 use pw_db_types::{DbError, DbErrorKind, TlsSettings};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
@@ -28,12 +29,18 @@ pub(crate) fn connector(
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let verifier: Arc<dyn ServerCertVerifier> = if plan.verify_chain {
         let roots = match &settings.root_cert {
-            Some(path) => read_certs(path)?,
+            Some(path) => read_certs(TlsFile::Ca, path)?,
             None => Vec::new(),
         };
         let platform =
             rustls_platform_verifier::Verifier::new_with_extra_roots(roots, provider.clone())
-                .map_err(|e| tls_error(format!("cannot load the OS trust store: {e}")))?;
+                .map_err(|e| match (&e, &settings.root_cert) {
+                    // 설정의 CA 를 읽지 못했다 — OS 저장소의 문제가 아니다.
+                    (rustls::Error::InvalidCertificate(_), Some(path)) => {
+                        file_error(TlsFile::Ca, path, local_reason(&e))
+                    }
+                    _ => tls_error(format!("cannot load the OS trust store: {e}")),
+                })?;
         if plan.verify_name {
             Arc::new(platform)
         } else {
@@ -51,13 +58,12 @@ pub(crate) fn connector(
         .with_custom_certificate_verifier(verifier);
     let config = match (&settings.client_cert, &settings.client_key) {
         (Some(cert), Some(key)) => {
-            let certs = read_certs(cert)?;
-            let key = PrivateKeyDer::from_pem_file(key).map_err(|e| {
-                tls_error(format!("cannot read the client key {}: {e}", key.display()))
-            })?;
+            let certs = read_certs(TlsFile::ClientCertificate, cert)?;
+            let private = PrivateKeyDer::from_pem_file(key)
+                .map_err(|e| file_error(TlsFile::ClientKey, key, e))?;
             builder
-                .with_client_auth_cert(certs, key)
-                .map_err(|e| tls_error(format!("bad client certificate: {e}")))?
+                .with_client_auth_cert(certs, private)
+                .map_err(|e| client_pair_error(cert, key, &e))?
         }
         (None, None) => builder.with_no_client_auth(),
         _ => {
@@ -70,17 +76,12 @@ pub(crate) fn connector(
     Ok(MakeRustlsConnect::new(config))
 }
 
-fn read_certs(path: &Path) -> Result<Vec<CertificateDer<'static>>, DbError> {
+fn read_certs(file: TlsFile, path: &Path) -> Result<Vec<CertificateDer<'static>>, DbError> {
     let certs = CertificateDer::pem_file_iter(path)
         .and_then(|certs| certs.collect::<Result<Vec<_>, _>>())
-        .map_err(|e| {
-            tls_error(format!(
-                "cannot read certificates from {}: {e}",
-                path.display()
-            ))
-        })?;
+        .map_err(|e| file_error(file, path, e))?;
     if certs.is_empty() {
-        return Err(tls_error(format!("no certificate in {}", path.display())));
+        return Err(file_error(file, path, "no PEM certificate in the file"));
     }
     Ok(certs)
 }

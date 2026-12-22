@@ -142,6 +142,54 @@ db-conn-test-approval = 연결하기 전에 확인이 필요하다({ $kind ->
     [tunnel] SSH 터널 목적지
    *[other] 인증서 파일
 }) — 저장한 뒤 연결할 때 묻는다
+
+## 서버 인증서 검증 실패(10-ui.md §2.5) — 탐색기의 연결 행과 연결 테스트 결과.
+
+# $problem: 드라이버가 인증서를 거절한 까닭. macOS · Windows 의 검증기는 「아직 유효하지 않음」 도 만료로 낸다.
+db-conn-tls-problem = { $problem ->
+    [unknownIssuer] 서버 인증서를 신뢰할 수 없다 — 발급한 CA 가 이 컴퓨터의 신뢰 목록에 없다
+    [nameMismatch] 서버 인증서가 호스트 이름과 맞지 않는다
+    [expired] 서버 인증서가 만료됐거나 아직 유효하지 않다
+    [notYetValid] 서버 인증서가 아직 유효하지 않다
+    [revoked] 서버 인증서가 폐기됐다
+    [validityTooLong] 서버 인증서의 유효 기간이 이 컴퓨터가 받는 것보다 길다
+   *[other] 서버 인증서가 거절됐다
+}
+# $problem: 드라이버가 인증서를 거절한 까닭
+db-conn-tls-problem-hint = { $problem ->
+    [unknownIssuer] SSL 탭의 CA 인증서 칸에 그 CA 를 지정하거나, 인증서를 검증하지 않고 암호화한다(require)
+    [nameMismatch] 인증서가 발급된 호스트 이름으로 붙거나, 인증서를 검증하지 않고 암호화한다(require)
+    [expired] 이 컴퓨터의 시계를 확인하고 인증서를 새로 발급받거나, 인증서를 검증하지 않고 암호화한다(require)
+    [notYetValid] 이 컴퓨터의 시계와 인증서의 시작일을 확인하거나, 인증서를 검증하지 않고 암호화한다(require)
+    [revoked] 키가 샜을 수 있다. 연결하기 전에 서버 관리자에게 새 인증서를 받는다
+    [validityTooLong] 유효 기간이 더 짧은 인증서로 다시 발급받는다(macOS 는 825일까지 받는다) — CA 를 지정해도 풀리지 않는다. 아니면 인증서를 검증하지 않고 암호화한다(require)
+   *[other] 서버 인증서를 고치거나, 인증서를 검증하지 않고 암호화한다(require)
+}
+db-conn-tls-details = 자세히
+db-conn-tls-edit = 연결 편집
+db-conn-tls-open-ssl = SSL 탭 열기
+db-conn-tls-use-require = 검증 없이 암호화(require)로 바꾸기
+# 탐색기의 좁은 행(기본 폭 260px)에서 쓰는 같은 단추 — 전체 뜻은 확인 창이 말한다.
+db-conn-tls-use-require-short = 검증 없이 연결…
+db-conn-tls-require-note = require 는 암호화는 하지만 서버 인증서를 더는 확인하지 않는다 — 이 서버를 사칭하는 서버를 알아채지 못한다.
+db-conn-tls-require-mismatch = 인증서에 다른 이름이 적혀 있다 — 지금 답하는 서버가 의도한 서버가 아닌 다른 서버일 수 있다.
+# $name: 연결 이름
+db-conn-tls-require-title = 「{ $name }」 을 인증서 검증 없이 암호화할까?
+db-conn-tls-require-body = 이 연결의 sslmode 를 require 로 저장하고 다시 붙는다. 연결은 여전히 암호화되지만 서버 인증서를 더는 확인하지 않는다 — 이 서버를 사칭하는 서버를 알아채지 못한다. 다시 검증하려면 연결 편집에서 verify-full 을 고른다.
+# $place: 어느 설정 파일인가, $file: 파일 이름
+db-conn-tls-require-file = { $place ->
+    [local] 저장할 파일: .pitwall/db/{ $file } (개인 — 커밋하지 않는다)
+    [personalProject] 저장할 파일: 이 프로젝트의 개인 설정 폴더에 있는 db/{ $file } (저장소 밖)
+   *[shared] 저장할 파일: .pitwall/db/{ $file } (공유)
+}
+db-conn-tls-require-shared = 공유 파일이다 — 커밋하면 팀에도 적용돼 모두가 서버 인증서를 확인하지 않게 된다.
+db-conn-tls-require-confirm = 저장하고 연결
+# $name: 연결 이름
+db-conn-tls-require-changed = 저장하지 않았다 — 그사이 「{ $name }」 의 설정이 바뀌었다
+db-conn-tls-require-changed-body = 연결 설정을 확인하고 다시 시도한다.
+# $message: 오류 글
+db-conn-tls-require-failed = sslmode require 를 저장하지 못했다: { $message }
+
 db-conn-save-failed = 저장하지 못했다: { $message }
 db-conn-secret-failed = 설정은 저장했지만 비밀번호를 저장하지 못했다: { $message }
 db-conn-saved = 연결 「{ $name }」 을 저장했다

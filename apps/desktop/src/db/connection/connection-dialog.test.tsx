@@ -166,7 +166,12 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function open(connectionId?: string, closed: () => void = () => {}, focusSecret = false) {
+async function open(
+  connectionId?: string,
+  closed: () => void = () => {},
+  focusSecret = false,
+  focus?: "ssl",
+) {
   const deps: ConnectionDialogDeps = {
     client: client(),
     projectId: "p1",
@@ -183,6 +188,7 @@ async function open(connectionId?: string, closed: () => void = () => {}, focusS
           deps={deps}
           {...(connectionId !== undefined && { connectionId })}
           focusSecret={focusSecret}
+          {...(focus !== undefined && { focus })}
           onClose={closed}
         />
       </LocalizationProvider>,
@@ -842,6 +848,12 @@ describe("actions", () => {
     void edit!.run("prod");
     expect(opened).toEqual([undefined, "prod"]);
     expect(editArgs({ connectionId: "" })).toBeUndefined();
+    // 서버 인증서 오류의 「연결 편집」 은 SSL 탭으로 연다. 모르는 칸은 버린다.
+    expect(editArgs({ connectionId: "prod", focus: "ssl" })).toEqual({
+      connectionId: "prod",
+      focus: "ssl",
+    });
+    expect(editArgs({ connectionId: "prod", focus: "general" })).toEqual({ connectionId: "prod" });
   });
 });
 
@@ -1029,5 +1041,112 @@ describe("the agent mark memory (decision M5-D37 — M5-17b)", () => {
       expect(S.forgottenAgain).not.toMatch(/^db-conn-/);
       expect(S.failed("x")).toContain("x");
     }
+  });
+});
+
+describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검증 실패」)", () => {
+  /** 저장한 원격 연결을 열어 그 갈래로 테스트가 실패하게 한다. */
+  const testRefused = async (problem: string) => {
+    const config: DbConnectionConfig = { name: "pg", driver: "postgres", host: "db.example.com" };
+    answers["db.connection.list"] = () => list({ connections: [entryOf("pg", config)] });
+    answers["db.connection.test"] = () => refused(problem);
+    await open("pg");
+    await click(testid("db-conn-test"));
+    return testid("db-tls-problem")!;
+  };
+  const refused = (tlsProblem: string) =>
+    new RpcCallError({
+      code: 3003,
+      message: "db",
+      data: {
+        error: {
+          kind: "tls",
+          message:
+            "the server certificate is not trusted (invalid peer certificate: UnknownIssuer)",
+          code: null,
+          tlsProblem,
+        },
+      },
+    });
+
+  it("tells why, opens the SSL tab, and only switches the draft to require when the person asks", async () => {
+    const config: DbConnectionConfig = { name: "my", driver: "mysql", host: "db.example.com" };
+    answers["db.connection.list"] = () => list({ connections: [entryOf("my", config)] });
+    answers["db.connection.test"] = () => refused("unknownIssuer");
+    await open("my");
+    expect(sslmode()).toBe("verify-full");
+    await click(testid("db-conn-test"));
+    const help = testid("db-tls-problem")!;
+    expect(help.dataset.problem).toBe("unknownIssuer");
+    expect(help.textContent).toContain(T.tlsProblem.reason("unknownIssuer"));
+    expect(help.textContent).toContain(T.tlsProblem.hint("unknownIssuer"));
+    // 보안이 낮아진다는 것을 단추 아래에 적는다.
+    expect(testid("db-tls-problem-require-note")!.textContent).toBe(T.tlsProblem.requireNote);
+    // 드라이버의 글은 접힌 「자세히」 에 있다.
+    const details = help.querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("invalid peer certificate: UnknownIssuer");
+
+    // [SSL 탭 열기] — SSL 탭의 sslmode 칸으로.
+    expect(
+      document.querySelector('[role=tab][data-tab="ssl"]')!.getAttribute("aria-selected"),
+    ).toBe("false");
+    expect(testid("db-tls-problem-edit")!.textContent).toBe(T.tlsProblem.openSsl);
+    await click(testid("db-tls-problem-edit"));
+    expect(
+      document.querySelector('[role=tab][data-tab="ssl"]')!.getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(document.activeElement).toBe(field("sslmode"));
+    expect(calledWith("db.connection.test")).toHaveLength(1);
+
+    // [검증 없이 암호화] — 초안을 require 로 바꿔 다시 테스트한다. 저장하지 않는다.
+    answers["db.connection.test"] = () => ({ version: "8.4.6", tls: "unverified" });
+    await click(testid("db-tls-problem-require"));
+    expect(sslmode()).toBe("require");
+    const tests = calledWith("db.connection.test");
+    expect(tests).toHaveLength(2);
+    expect(tests[1]!.params).toMatchObject({ draft: { sslmode: "require" } });
+    expect(testid("db-conn-test-result")!.dataset.result).toBe("ok");
+    expect(testid("db-conn-ssl-summary")?.dataset.warning).toBe("unverified");
+    expect(calledWith("db.connection.upsert")).toHaveLength(0);
+    // [저장] 하면 require 가 저장된다(사람이 고른 값 — 호스트를 따르지 않는다).
+    await submit();
+    expect(calledWith("db.connection.upsert")[0]!.params.config).toMatchObject({
+      sslmode: "require",
+    });
+  });
+
+  it("opens at the SSL tab when asked to, and names a host-name mismatch", async () => {
+    const config: DbConnectionConfig = { name: "pg", driver: "postgres", host: "db.example.com" };
+    answers["db.connection.list"] = () => list({ connections: [entryOf("pg", config)] });
+    answers["db.connection.test"] = () => refused("nameMismatch");
+    await open("pg", () => {}, false, "ssl");
+    expect(
+      document.querySelector('[role=tab][data-tab="ssl"]')!.getAttribute("aria-selected"),
+    ).toBe("true");
+    expect(document.activeElement).toBe(field("sslmode"));
+    await click(testid("db-conn-test"));
+    expect(testid("db-tls-problem")!.textContent).toContain(T.tlsProblem.reason("nameMismatch"));
+  });
+
+  it("offers no require for a revoked certificate, and says a name mismatch may be another server", async () => {
+    const revoked = await testRefused("revoked");
+    expect(revoked.textContent).toContain(T.tlsProblem.hint("revoked"));
+    expect(testid("db-tls-problem-edit")).not.toBeNull();
+    expect(testid("db-tls-problem-require")).toBeNull();
+    expect(testid("db-tls-problem-require-note")).toBeNull();
+    expect(T.tlsProblem.hint("revoked")).not.toContain("require");
+
+    answers["db.connection.test"] = () => refused("nameMismatch");
+    await click(testid("db-conn-test"));
+    expect(testid("db-tls-problem-require-note")!.textContent).toContain(
+      T.tlsProblem.requireMismatch,
+    );
+  });
+
+  it("shows the driver's own words when it cannot name the reason", async () => {
+    const other = await testRefused("other");
+    expect(testid("db-tls-problem-detail")!.textContent).toContain("invalid peer certificate");
+    expect(other.querySelector("details")).toBeNull();
   });
 });
