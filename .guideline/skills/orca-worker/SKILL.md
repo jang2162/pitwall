@@ -23,11 +23,11 @@ requires: [rules/base/orca]
 
 **워커를 띄우는 명령을 바꾸는 스택이 프로젝트 지침에 있으면 2~3단계와 모델 고르기는 그 스택을 따른다.** 나머지 단계는 그대로 밟는다.
 
-1. **환경 확인을 워크트리보다 먼저 한다.** `orca status --json` 이 running runtime 을 보이면 Orca 환경이다. 아니면 워크트리만 만들고 서브에이전트로 진행하거나 사용자에게 경로를 알린다.
+1. **환경 확인을 워크트리보다 먼저 한다.** `orca status --json` 이 running runtime 을 보이면 Orca 환경이다. 아니면 이 스킬을 쓰지 않는다 — `base/orca` 스택 「Orca 가 살아 있을 때」 의 마지막 항목을 따른다.
 2. **워크트리를 만든다.** 기준 브랜치와 생성 위치에서 사고가 난다 — [worktree.md](worktree.md).
 3. **Task 를 세우고 워커를 붙인다.** `worker-start` 에 `--agent` 를 주어 **Orca 가 터미널까지 띄우게 한다.** 터미널을 먼저 만들어 놓고 붙이지 않는다 — [worker-start.md](worker-start.md).
    ```bash
-   orca orchestration task-create --spec <브리프> --task-title <역할:슬러그> --json
+   orca orchestration task-create --spec-file <브리프 파일> --task-title <역할:슬러그> --json
    orca orchestration worker-start --task <task_id> --worktree id:<fullId> \
        --agent claude --model <모델> --timeout-ms 180000 --json
    ```

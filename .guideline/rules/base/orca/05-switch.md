@@ -15,5 +15,5 @@ load: always
   - **명령 이름은 환경마다 다르다.** `ORCA_CLI_COMMAND` 가 있으면 그 값을 쓴다. 없으면 `orca` 이고 **Linux 는 `orca-ide`** 다 — 리눅스에서 맨 `orca` 는 GNOME 화면 낭독기가 뜬다.
   - **Orca 가 만든 워크트리는 저장소 밖에 있어도 된다.** 찾을 때는 경로를 짐작하지 말고 `orca worktree list --json`(또는 `git worktree list`)으로 본다. 저장소 밖이라 `.gitignore` 의 `/.worktrees/` 와 무관하다.
   - **환경 확인은 워크트리를 만들기 전에 한다.** git 으로 먼저 만들면 셋업 훅이 돌지 않은 워크트리가 된다.
-  - `git worktree add` 로 만든 것도 Orca 는 인식한다(`orca worktree list --json` 에 id 로 나온다). 그러니 **이미 손으로 만들었더라도 워커는 Orca 로 붙인다.**
-  - Orca 환경이 아니면 워크트리는 그대로 만들고, 그 안에서 서브에이전트로 진행하거나 사용자에게 워크트리 경로를 알려 직접 세션을 띄우게 한다.
+  - `git worktree add` 로 만든 것도 Orca 는 인식한다(`orca worktree list --json` 에 id 로 나온다). 그러니 **이미 손으로 만들었더라도 워커는 Orca 로 붙인다.** 저장소 설정 `externalWorktreeVisibility` 가 `hide` 면 목록에 나오지 않으므로, 워커를 붙일 워크트리는 Orca 로 만든다.
+  - Orca 환경이 아니면 워크트리는 `git worktree add` 로 만든다. 직접 할 일이면 메인 세션이 그 안에서 하고, 맡길 일이면 서브에이전트로 진행하거나 사용자에게 워크트리 경로를 알려 직접 세션을 띄우게 한다.
