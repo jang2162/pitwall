@@ -7,6 +7,7 @@ import {
   type Binding,
   formatSequence,
   KeymapEngine,
+  keysByAction,
   type LayoutMap,
   menuAccelerators,
   type Platform,
@@ -86,7 +87,7 @@ export interface KeymapContextValue {
   /** 사용자 키맵 파일의 경고(그 OS 에 없는 키 등). */
   readonly warnings: readonly string[];
   /** 액션의 단축키 라벨(병합 순서). */
-  shortcuts(action: string): ShortcutLabel[];
+  shortcuts(action: string): readonly ShortcutLabel[];
   /** 창이 띄운 팝업 상태로 보아 지금 실행할 수 있는가 — 키와 같은 기준(액션 찾기 목록이 쓴다). */
   runnable(action: string): boolean;
   /**
@@ -107,6 +108,8 @@ export interface KeymapContextValue {
    */
   popupOpen(): boolean;
 }
+
+const NO_SHORTCUTS: readonly ShortcutLabel[] = [];
 
 const KeymapContext = createContext<KeymapContextValue | undefined>(undefined);
 
@@ -359,6 +362,21 @@ export function KeymapProvider({
   );
 
   const layout = useLayoutMap();
+  // 액션마다 보일 단축키. 단추마다 렌더할 때 읽으므로 한 번에 만들어 둔다 — 가려진 키를 가리는 셈(`reachableBindings`)이 바인딩을 모두
+  // 서로 견준다. 글은 바인딩 · OS · 키보드 배열로만 정해진다(등록된 액션과 UI 언어는 들지 않는다). 그 밖의 것을 읽게 하면 아래 deps
+  // 에 넣는다 — 빠지면 옛 단축키가 오류 없이 남는다.
+  const labels = useMemo(() => {
+    const out = new Map<string, readonly ShortcutLabel[]>();
+    for (const [action, keys] of keysByAction(reachableBindings(resolved.bindings)))
+      out.set(
+        action,
+        keys.map((b) => ({
+          text: formatSequence(b.sequence, platform, layout),
+          reserved: reservedReason(b.sequence, platform),
+        })),
+      );
+    return out;
+  }, [resolved.bindings, platform, layout]);
   const value = useMemo<KeymapContextValue>(
     () => ({
       registry,
@@ -366,13 +384,7 @@ export function KeymapProvider({
       platform,
       error: resolved.error,
       warnings: resolved.warnings,
-      shortcuts: (action) =>
-        reachableBindings(resolved.bindings)
-          .filter((b) => b.action === action)
-          .map((b) => ({
-            text: formatSequence(b.sequence, platform, layout),
-            reserved: reservedReason(b.sequence, platform),
-          })),
+      shortcuts: (action) => labels.get(action) ?? NO_SHORTCUTS,
       openFindAction: () => openSearch("actions"),
       openSearch,
       registerSearchSource,
@@ -385,7 +397,7 @@ export function KeymapProvider({
       registry,
       resolved,
       platform,
-      layout,
+      labels,
       enterPopup,
       isPopupOpen,
       windowGate,

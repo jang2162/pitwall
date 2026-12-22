@@ -703,7 +703,7 @@ it("asks for quick fixes with only the diagnostics of the code action server fro
 /** 지금 떠 있는 알림의 글. sonner 의 토스트는 앞 시험의 것이 전역에 남는다 — 견줄 때는 시험 앞의 것을 빼거나 먼저 걷는다. */
 const toastTexts = () =>
   [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent ?? "");
-/** `check` 가 참이 될 때까지(최대 2 s — 시험 시한 5 s 안에서 단언이 먼저 실패하게) 기다린다. 단언하지 않는다. */
+/** `check` 가 참이 될 때까지(최대 2 s — 시험 시한보다 단언이 먼저 실패하게) 기다린다. 단언하지 않는다. */
 const waitFor = async (check: () => boolean) => {
   const deadline = Date.now() + 2000;
   while (!check() && Date.now() < deadline) await settle();

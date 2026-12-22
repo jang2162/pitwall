@@ -60,6 +60,23 @@
 
 **해결:** **연결 편집** 을 누르고 **SSL** 탭의 **CA 인증서** 에 그 CA 파일을 지정하세요. 검증하지 않은 서버를 받아들인다면 대신 **검증 없이 연결…** 을 누르고 확인 글을 읽으세요. 연결은 암호화되지만 내 서버를 사칭하는 서버를 알아채지 못합니다. 확인 창은 고칠 파일을 알려 줍니다. 공유 파일이면 커밋할 때 팀의 검증도 꺼집니다.
 
+### 서버 인증서가 서버용이 아니라고 나옵니다
+
+**원인:** 서버가 CA 인증서를 자기 인증서로 쓰거나, 인증서에 서버 인증 용도가 없습니다. 다른 옵션 없이 `openssl req -x509` 로 만든 인증서가 이렇습니다. 그 인증서를 **CA 인증서** 에 지정해도 풀리지 않습니다.
+
+**해결:** 서버용 인증서로 다시 발급하세요. 자체 서명이면 `db.example.com` 을 내 호스트 이름으로 바꿔 만듭니다(OpenSSL 3 이상).
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -subj "/CN=db.example.com" \
+  -addext "subjectAltName=DNS:db.example.com" \
+  -addext "basicConstraints=critical,CA:FALSE" \
+  -addext "extendedKeyUsage=serverAuth" \
+  -keyout server.key -out server.crt
+```
+
+두 파일을 서버에 설치한 뒤 **SSL** 탭의 **CA 인증서** 에 `server.crt` 를 지정하세요.
+
 ### 서버 인증서의 유효 기간이 이 컴퓨터가 받는 것보다 길다고 나옵니다
 
 **원인:** macOS 는 유효 기간이 825일을 넘는 서버 인증서를 거절합니다. CA 를 지정해도 같습니다.

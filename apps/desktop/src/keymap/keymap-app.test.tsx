@@ -12,6 +12,7 @@ import { App } from "../App";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
+import { installTooltips } from "../ui/tooltip-dom";
 import { DEFAULT_KEYMAP_TOML as DEFAULT_KEYMAP_TOML_FOR_TEST } from "./default-keymap";
 import type { KeymapNative } from "./native";
 
@@ -32,6 +33,19 @@ const host = vi.hoisted(() => ({
   /** `i18n.get` 이 돌려줄 설정 값(사람이 적은 그대로). 고른 언어는 언제나 한국어다. */
   languageSetting: "ko",
 }));
+
+/** 창이 가려진 키를 가린 횟수. 메뉴 동기화(`menuAccelerators`)가 패키지 안에서 부르는 것은 세지 않는다. */
+const reachable = vi.hoisted(() => ({ calls: 0 }));
+vi.mock("@pitwall/keymap", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@pitwall/keymap")>();
+  return {
+    ...real,
+    reachableBindings: (bindings: Parameters<typeof real.reachableBindings>[0]) => {
+      reachable.calls++;
+      return real.reachableBindings(bindings);
+    },
+  };
+});
 
 vi.mock("../tauri-transport", async () => {
   const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
@@ -457,6 +471,92 @@ it("asks the registry for the default keymap once, not on every focus", async ()
   await settle();
   expect(host.keymapGets).toBe(1);
   expect(log.warn).not.toHaveBeenCalled();
+});
+
+/** 툴 윈도우 바의 단추 · 툴바의 검색 칸에 달린 단축키. */
+const shownKey = (selector: string) =>
+  document.querySelector(selector)!.getAttribute("data-tooltip-shortcut");
+const TERMINAL_BUTTON = '[data-tool-window-button="terminal"]';
+const SEARCH_FIELD = '[data-toolbar-action="search.everywhere"]';
+
+const changeKeymap = async (bindings: { action: string; key: string }[]) => {
+  host.keymap = { bindings };
+  await act(async () => host.emitHostEvent("config.changed"));
+  await settle();
+};
+
+it("follows a keymap change in the tooltip on screen, the toolbar and Find Action", async () => {
+  const uninstall = installTooltips();
+  try {
+    await mount("project");
+    const shownTooltip = () => document.querySelector("[data-pw-tooltip-shortcut]")?.textContent;
+    expect(shownKey(SEARCH_FIELD)).toBe("⇧⇧");
+    // 키보드로 온 포커스에는 툴팁이 곧바로 뜬다.
+    await press("Tab");
+    await act(async () => document.querySelector<HTMLElement>(TERMINAL_BUTTON)!.focus());
+    expect(shownTooltip()).toBe("⌥F12");
+
+    await changeKeymap([
+      { action: "toolWindow.terminal", key: "cmd+k" },
+      { action: "search.everywhere", key: "cmd+j" },
+    ]);
+    expect(shownTooltip()).toBe("⌘K");
+    expect(shownKey(SEARCH_FIELD)).toBe("⌘J");
+    // 다른 액션이 그 키를 가져가면 가려진 키는 사라진다.
+    await changeKeymap([{ action: "settings.open", key: "alt+f12" }]);
+    expect(shownTooltip()).toBeUndefined();
+    expect(shownKey(TERMINAL_BUTTON)).toBeNull();
+    expect(shownKey(SEARCH_FIELD)).toBe("⇧⇧");
+
+    await press("KeyA", { metaKey: true, shiftKey: true });
+    const settings = () =>
+      document.querySelector('[cmdk-item][data-value="action:settings.open"]')?.textContent;
+    expect(settings()).toBe("설정⌥F12");
+    await changeKeymap([{ action: "settings.open", key: "cmd+j" }]);
+    expect(settings()).toBe("설정⌘J");
+  } finally {
+    uninstall();
+  }
+});
+
+it("shows the shortcuts of a registry default keymap that arrives after the window is drawn", async () => {
+  host.registryKeymap = DEFAULT_KEYMAP_TOML_FOR_TEST.replace('mac = "alt+f12"', 'mac = "cmd+j"');
+  host.registryDelayMs = 50;
+  await mount("project");
+  await vi.waitFor(() => expect(shownKey(TERMINAL_BUTTON)).toBe("⌘J"));
+});
+
+it("draws shortcuts in the keyboard layout once the browser tells it", async () => {
+  let answer!: (layout: ReadonlyMap<string, string>) => void;
+  const layout = new Promise<ReadonlyMap<string, string>>((resolve) => (answer = resolve));
+  Object.defineProperty(navigator, "keyboard", {
+    configurable: true,
+    value: { getLayoutMap: () => layout },
+  });
+  try {
+    host.keymap = { bindings: [{ action: "toolWindow.terminal", key: "cmd+q" }] };
+    await mount("project");
+    expect(shownKey(TERMINAL_BUTTON)).toBe("⌘Q");
+    await act(async () => answer(new Map([["KeyQ", "a"]])));
+    await settle();
+    expect(shownKey(TERMINAL_BUTTON)).toBe("⌘A");
+  } finally {
+    Reflect.deleteProperty(navigator, "keyboard");
+  }
+});
+
+// 단추마다 렌더할 때 가려진 키를 다시 가리면 창을 그리는 시간이 단추 수만큼 는다(keymap-provider.tsx `labels`). 시간은 기기마다 달라
+// 횟수로 본다.
+it("works out the reachable keys once per keymap, not once per button", async () => {
+  await mount("project");
+  const buttons = document.querySelectorAll("[data-tool-window-button]").length;
+  expect(buttons).toBeGreaterThan(4);
+  reachable.calls = 0;
+  await changeKeymap([{ action: "toolWindow.terminal", key: "cmd+k" }]);
+  expect(shownKey(TERMINAL_BUTTON)).toBe("⌘K");
+  expect(reachable.calls).toBeGreaterThan(0);
+  // StrictMode 는 메모한 셈을 두 번 부른다.
+  expect(reachable.calls).toBeLessThanOrEqual(2);
 });
 
 /** 설정 값이 등록 태그와 다르게 적혀 있어도(`ko-KR`) 설정 창의 언어 고르기는 실제로 쓰는 한국어를 보인다 — 「시스템」이 아니다. */

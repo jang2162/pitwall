@@ -531,6 +531,8 @@ export function FileTree({
           </div>
         )}
         <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+          {/* 트리 밖에 둔다 — 트리 안의 글은 WebKit 이 트리를 generic 으로 내리게 한다(src/test-support/aria-tree.ts). */}
+          {root === undefined && <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>}
           <ContextMenu.Trigger asChild>
             <div
               ref={scrollRef}
@@ -548,9 +550,7 @@ export function FileTree({
               data-dragging={drag ? (drag.copy ? "copy" : "move") : undefined}
               className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
             >
-              {root === undefined ? (
-                <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>
-              ) : (
+              {root !== undefined && (
                 <div
                   role="presentation"
                   className="relative w-full"

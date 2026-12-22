@@ -153,6 +153,7 @@ db-conn-tls-problem = { $problem ->
     [notYetValid] 서버 인증서가 아직 유효하지 않다
     [revoked] 서버 인증서가 폐기됐다
     [validityTooLong] 서버 인증서의 유효 기간이 이 컴퓨터가 받는 것보다 길다
+    [wrongPurpose] 서버 인증서가 서버용이 아니다
    *[other] 서버 인증서가 거절됐다
 }
 # $problem: 드라이버가 인증서를 거절한 까닭
@@ -163,6 +164,7 @@ db-conn-tls-problem-hint = { $problem ->
     [notYetValid] 이 컴퓨터의 시계와 인증서의 시작일을 확인하거나, 인증서를 검증하지 않고 암호화한다(require)
     [revoked] 키가 샜을 수 있다. 연결하기 전에 서버 관리자에게 새 인증서를 받는다
     [validityTooLong] 유효 기간이 더 짧은 인증서로 다시 발급받는다(macOS 는 825일까지 받는다) — CA 를 지정해도 풀리지 않는다. 아니면 인증서를 검증하지 않고 암호화한다(require)
+    [wrongPurpose] CA 표시가 없고 서버 인증 용도(serverAuth)가 있는 인증서로 다시 발급받는다 — 이 인증서를 CA 로 지정해도 풀리지 않는다. 아니면 인증서를 검증하지 않고 암호화한다(require)
    *[other] 서버 인증서를 고치거나, 인증서를 검증하지 않고 암호화한다(require)
 }
 db-conn-tls-details = 자세히
@@ -182,6 +184,8 @@ db-conn-tls-require-file = { $place ->
     [personalProject] 저장할 파일: 이 프로젝트의 개인 설정 폴더에 있는 db/{ $file } (저장소 밖)
    *[shared] 저장할 파일: .pitwall/db/{ $file } (공유)
 }
+# 확인 창의 위험 표시(그림)의 이름.
+db-conn-tls-require-danger = 연결의 보안이 낮아진다
 db-conn-tls-require-shared = 공유 파일이다 — 커밋하면 팀에도 적용돼 모두가 서버 인증서를 확인하지 않게 된다.
 db-conn-tls-require-confirm = 저장하고 연결
 # $name: 연결 이름

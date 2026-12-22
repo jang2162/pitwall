@@ -1144,6 +1144,21 @@ describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검�
     );
   });
 
+  it("asks to reissue a certificate that is not meant for a server instead of setting it as the CA", async () => {
+    const help = await testRefused("wrongPurpose");
+    expect(help.textContent).toContain(T.tlsProblem.hint("wrongPurpose"));
+    expect(testid("db-tls-problem-require")).not.toBeNull();
+    for (const [locale, noHelp] of [
+      ["ko", "이 인증서를 CA 로 지정해도 풀리지 않는다"],
+      ["en", "setting this certificate as the CA does not help"],
+    ] as const) {
+      const S = dbConnectionStrings(bundledTranslator(locale)).tlsProblem;
+      expect(S.hint("wrongPurpose")).toContain("serverAuth");
+      expect(S.hint("wrongPurpose")).toContain(noHelp);
+      expect(S.reason("wrongPurpose")).not.toBe(S.reason("other"));
+    }
+  });
+
   it("shows the driver's own words when it cannot name the reason", async () => {
     const other = await testRefused("other");
     expect(testid("db-tls-problem-detail")!.textContent).toContain("invalid peer certificate");

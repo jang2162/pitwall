@@ -384,8 +384,9 @@ export function PushDialog({
                   {plan.refusal.candidates.map((c) => (
                     <Button
                       size="md"
-                      className="text-left font-mono text-ui-sm"
+                      className="truncate text-left font-mono text-ui-sm"
                       key={c}
+                      title={c}
                       data-candidate={c}
                       onClick={() => {
                         setNotice(undefined);
@@ -474,7 +475,7 @@ export function PushDialog({
               </pre>
             </div>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             {rejected && deps.pull && (
               <Button
                 size="md"

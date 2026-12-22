@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use pw_db_driver::TlsPlan;
+use pw_db_driver::os_verifier::os_verifier;
 use pw_db_driver::tls::{TlsFile, client_pair_error, file_error, local_reason};
 use pw_db_types::{DbError, DbErrorKind, TlsSettings};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
@@ -32,17 +33,17 @@ pub(crate) fn connector(
             Some(path) => read_certs(TlsFile::Ca, path)?,
             None => Vec::new(),
         };
-        let platform =
-            rustls_platform_verifier::Verifier::new_with_extra_roots(roots, provider.clone())
-                .map_err(|e| match (&e, &settings.root_cert) {
-                    // 설정의 CA 를 읽지 못했다 — OS 저장소의 문제가 아니다.
-                    (rustls::Error::InvalidCertificate(_), Some(path)) => {
-                        file_error(TlsFile::Ca, path, local_reason(&e))
-                    }
-                    _ => tls_error(format!("cannot load the OS trust store: {e}")),
-                })?;
+        let platform = os_verifier(roots, provider.clone()).map_err(|e| {
+            match (&e, &settings.root_cert) {
+                // 설정의 CA 를 읽지 못했다 — OS 저장소의 문제가 아니다.
+                (rustls::Error::InvalidCertificate(_), Some(path)) => {
+                    file_error(TlsFile::Ca, path, local_reason(&e))
+                }
+                _ => tls_error(format!("cannot load the OS trust store: {e}")),
+            }
+        })?;
         if plan.verify_name {
-            Arc::new(platform)
+            platform
         } else {
             Arc::new(ChainOnly { inner: platform })
         }
@@ -97,7 +98,7 @@ fn tls_error(message: String) -> DbError {
 /// 인증서(IP 만)는 설정의 이름으로 검증하고 이름 오류만 받아들인다.
 #[derive(Debug)]
 struct ChainOnly {
-    inner: rustls_platform_verifier::Verifier,
+    inner: Arc<dyn ServerCertVerifier>,
 }
 
 impl ServerCertVerifier for ChainOnly {
