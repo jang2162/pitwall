@@ -6,7 +6,7 @@
 //! 공식 이미지는 기본으로 켠다).
 //!
 //! 인증서(`tests/fixtures`)는 `openssl` 로 만든 P-256 키 · 100년짜리다: `ca.pem`(CA, 키는 버렸다), `server.pem` · `server.key`
-//! (SAN `DNS:db.pitwall.test`, EKU serverAuth).
+//! (SAN `DNS:db.pitwall.test`, EKU serverAuth). `ca-v1.pem` 은 확장이 없는 X.509 v1 CA 다(키는 버렸다 — `src/lib.rs` 의 시험이 쓴다).
 
 use std::net::SocketAddr;
 use std::sync::Arc;

@@ -2,7 +2,7 @@
 // 있다. 여기 적은 id 가 ko · en 리소스에 모두 있는지는 src/i18n/resources.test.ts 가 본다.
 
 import { useLocalization } from "@fluent/react";
-import type { SslMode, TlsStatus } from "@pitwall/rpc-client";
+import type { SslMode, TlsProblem, TlsStatus } from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../../i18n/localization";
@@ -142,6 +142,29 @@ export function dbConnectionStrings(t: Translate) {
       failed: (message: string) => t("db-conn-test-failed", { message }),
       secret: t("db-conn-test-secret"),
       approval: (kind: string) => t("db-conn-test-approval", { kind }),
+    },
+    // 서버 인증서 검증 실패의 안내(tls-problem.tsx — DB 탐색기도 쓴다).
+    tlsProblem: {
+      reason: (problem: TlsProblem) => t("db-conn-tls-problem", { problem }),
+      hint: (problem: TlsProblem) => t("db-conn-tls-problem-hint", { problem }),
+      edit: t("db-conn-tls-edit"),
+      openSsl: t("db-conn-tls-open-ssl"),
+      useRequire: t("db-conn-tls-use-require"),
+      /** 탐색기의 좁은 행에서 — 확인 창이 전체 뜻을 말한다. */
+      useRequireShort: t("db-conn-tls-use-require-short"),
+      requireNote: t("db-conn-tls-require-note"),
+      requireMismatch: t("db-conn-tls-require-mismatch"),
+      details: t("db-conn-tls-details"),
+      confirmTitle: (name: string) => t("db-conn-tls-require-title", { name }),
+      confirmBody: t("db-conn-tls-require-body"),
+      /** 저장할 파일. `personalProject` 는 설정을 저장소 밖에 두는 프로젝트(개인 전용)다. */
+      confirmFile: (place: "shared" | "local" | "personalProject", file: string) =>
+        t("db-conn-tls-require-file", { place, file }),
+      confirmShared: t("db-conn-tls-require-shared"),
+      confirm: t("db-conn-tls-require-confirm"),
+      changed: (name: string) => t("db-conn-tls-require-changed", { name }),
+      changedBody: t("db-conn-tls-require-changed-body"),
+      failed: (message: string) => t("db-conn-tls-require-failed", { message }),
     },
     saveFailed: (message: string) => t("db-conn-save-failed", { message }),
     secretFailed: (message: string) => t("db-conn-secret-failed", { message }),

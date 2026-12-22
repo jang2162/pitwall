@@ -1,8 +1,9 @@
 // 연결 편집 다이얼로그를 여는 액션(14-m3-plan.md M3-14). 프로젝트 창이 그린다.
 //
 // - `db.connection.add`: 「연결 추가」. 액션 찾기에 보인다. DB 탐색기(M3-13)의 툴바 · 빈 상태가 이 id 로 부른다.
-// - `db.connection.edit`: 인자 `{ connectionId: string }` 가 있어야만 돈다(`args: true` — 액션 찾기에 나오지 않는다). 탐색기의
-//   우클릭 「연결 편집」 이 `registry.run("db.connection.edit", { connectionId })` 로 부른다.
+// - `db.connection.edit`: 인자 `{ connectionId: string, focus?: "ssl" }` 가 있어야만 돈다(`args: true` — 액션 찾기에 나오지 않는다).
+//   탐색기의 우클릭 「연결 편집」 이 `registry.run("db.connection.edit", { connectionId })` 로, 서버 인증서 오류의 「연결 편집」 이
+//   `focus: "ssl"` 을 더해 부른다(SSL 탭의 `sslmode` 칸에서 연다 — tls-problem.tsx).
 //
 // 키 바인딩은 두지 않는다. 부르는 연결은 프로젝트 창의 연결이다 — 설정 쓰기 · 비밀 쓰기 · 연결 테스트가 그 창의 범위를 지난다.
 //
@@ -18,19 +19,20 @@ import { useRegisterActions } from "../../keymap/keymap-provider";
 import { useNotify } from "../../notifications/notifications";
 import { activeWorktree } from "../../open-with/active-worktree";
 import { useHost } from "../../rpc/host";
-import { ConnectionDialog } from "./connection-dialog";
+import { ConnectionDialog, type DialogFocus } from "./connection-dialog";
 import { type DbConnectionStrings, useDbConnectionStrings } from "./strings";
 
-/** `db.connection.edit` 의 인자. 맞지 않으면 `undefined`. */
-export function editArgs(args: unknown): { connectionId: string } | undefined {
+/** `db.connection.edit` 의 인자. 맞지 않으면 `undefined`. 모르는 `focus` 는 버린다. */
+export function editArgs(args: unknown): { connectionId: string; focus?: DialogFocus } | undefined {
   if (typeof args !== "object" || args === null) return undefined;
-  const id = (args as { connectionId?: unknown }).connectionId;
-  return typeof id === "string" && id !== "" ? { connectionId: id } : undefined;
+  const { connectionId: id, focus } = args as { connectionId?: unknown; focus?: unknown };
+  if (typeof id !== "string" || id === "") return undefined;
+  return focus === "ssl" ? { connectionId: id, focus } : { connectionId: id };
 }
 
 export function connectionActions(
   T: DbConnectionStrings["actions"],
-  open: (connectionId: string | undefined) => void,
+  open: (connectionId: string | undefined, focus?: DialogFocus) => void,
 ): Action[] {
   return [
     {
@@ -49,7 +51,7 @@ export function connectionActions(
           console.warn("[db] db.connection.edit needs { connectionId }", args);
           return;
         }
-        open(parsed.connectionId);
+        open(parsed.connectionId, parsed.focus);
       },
     },
   ];
@@ -86,6 +88,7 @@ interface OpenDialog {
   seq: number;
   /** 비밀 입력 요청으로 열었다 — 그 요청의 워크트리 설정으로 열고 비밀번호 칸으로 간다. */
   secret?: { worktree: string | null };
+  focus?: DialogFocus;
 }
 
 export function DbConnectionFeature({ projectId }: { projectId: string }) {
@@ -97,7 +100,9 @@ export function DbConnectionFeature({ projectId }: { projectId: string }) {
   const seq = useRef(0);
   const actions = useMemo(
     () =>
-      connectionActions(T.actions, (connectionId) => setOpen({ connectionId, seq: ++seq.current })),
+      connectionActions(T.actions, (connectionId, focus) =>
+        setOpen({ connectionId, seq: ++seq.current, ...(focus !== undefined && { focus }) }),
+      ),
     [T],
   );
   useRegisterActions(actions);
@@ -130,6 +135,7 @@ export function DbConnectionFeature({ projectId }: { projectId: string }) {
       deps={{ client, projectId, ...(worktree !== undefined && { worktree }), notify }}
       {...(open.connectionId !== undefined && { connectionId: open.connectionId })}
       focusSecret={open.secret !== undefined}
+      {...(open.focus !== undefined && { focus: open.focus })}
       onClose={() => setOpen(undefined)}
     />
   );

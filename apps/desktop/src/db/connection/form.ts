@@ -226,7 +226,12 @@ export function newForm(id: string): ConnectionForm {
   };
 }
 
-/** 저장한 연결의 값. 처음 고를 저장 위치는 값을 준 파일 중 마지막(개인 파일이 있으면 그것). */
+/** 저장한 연결을 고칠 때 처음 고를 저장 위치: 값을 준 파일 중 마지막(개인 파일이 있으면 그것). */
+export function savedLocation(entry: Pick<DbConnectionEntry, "layers">): DbConfigLocation {
+  return entry.layers.includes("local") ? "local" : "shared";
+}
+
+/** 저장한 연결의 값. */
 export function formOf(entry: DbConnectionEntry & { config: DbConnectionConfig }): ConnectionForm {
   const c = entry.config;
   const text = (v: string | null | undefined) => v ?? "";
@@ -251,7 +256,7 @@ export function formOf(entry: DbConnectionEntry & { config: DbConnectionConfig }
     production: c.production ?? false,
     color: text(c.color),
     connectTimeout: c.connectTimeout == null ? "" : String(c.connectTimeout),
-    location: entry.layers.includes("local") ? "local" : "shared",
+    location: savedLocation(entry),
   };
 }
 
