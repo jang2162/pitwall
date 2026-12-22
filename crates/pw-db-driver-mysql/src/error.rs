@@ -72,8 +72,8 @@ pub(crate) fn map(error: Error, phase: Phase) -> DbError {
             };
             DbError::new(kind, server.message).with_code(server.code.to_string())
         }
-        // 파일은 붙기 전에 `tls::check_files` 가 보고 어느 것인지 말한다. 그 뒤에 바뀐 파일만 여기로 온다 — 서버 인증서의 문제로
-        // 읽지 않는다(`require` 로 내려도 같은 파일을 읽어 풀리지 않는다).
+        // 여는 중이면 `tls::LocalFailure` 가 먼저 어느 파일인지 가린다. 가리지 못한 것만 여기로 온다 — 서버 인증서의 문제로 읽지
+        // 않는다(`require` 로 내려도 같은 파일을 읽어 풀리지 않는다).
         Error::Io(IoError::Tls(TlsError::Tls(tls))) => DbError::new(
             DbErrorKind::Tls,
             format!(
@@ -82,6 +82,9 @@ pub(crate) fn map(error: Error, phase: Phase) -> DbError {
             ),
         ),
         Error::Io(IoError::Tls(tls)) => DbError::new(DbErrorKind::Tls, tls.to_string()),
+        Error::Driver(driver @ DriverError::NoKeyFound) => {
+            DbError::new(DbErrorKind::Tls, driver.to_string())
+        }
         Error::Io(IoError::Io(io)) => {
             let kind = match phase {
                 Phase::Connect => DbErrorKind::Connect,

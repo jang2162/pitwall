@@ -152,7 +152,7 @@ async fn speak(preamble: Preamble, client: &mut TcpStream) -> std::io::Result<()
             client.write_all(b"S").await
         }
         Preamble::Mysql => {
-            client.write_all(&mysql_greeting()).await?;
+            client.write_all(&mysql_greeting(CLIENT_SSL)).await?;
             // `SSLRequest`: 머리 4 + 능력 4 · 최대 패킷 4 · 문자 집합 1 · 채움 23.
             client.read_exact(&mut [0_u8; 36]).await.map(|_| ())
         }
@@ -160,10 +160,12 @@ async fn speak(preamble: Preamble, client: &mut TcpStream) -> std::io::Result<()
     }
 }
 
-/// 서버 핸드셰이크 v10. 능력은 `PROTOCOL_41` · `SSL` · `TRANSACTIONS` · `SECURE_CONNECTION` · `PLUGIN_AUTH`.
-fn mysql_greeting() -> Vec<u8> {
-    const CAPABILITIES: u32 = 0x0200 | 0x0800 | 0x2000 | 0x8000 | 0x0008_0000;
-    let [low0, low1, high0, high1] = CAPABILITIES.to_le_bytes();
+const CLIENT_SSL: u32 = 0x0800;
+
+/// 서버 핸드셰이크 v10. 능력은 `PROTOCOL_41` · `TRANSACTIONS` · `SECURE_CONNECTION` · `PLUGIN_AUTH` 와 `extra`.
+fn mysql_greeting(extra: u32) -> Vec<u8> {
+    let capabilities: u32 = 0x0200 | 0x2000 | 0x8000 | 0x0008_0000 | extra;
+    let [low0, low1, high0, high1] = capabilities.to_le_bytes();
     let mut payload = vec![10];
     payload.extend_from_slice(b"8.4.6\0");
     payload.extend_from_slice(&1_u32.to_le_bytes());
@@ -172,10 +174,90 @@ fn mysql_greeting() -> Vec<u8> {
     payload.extend_from_slice(&[0; 10]);
     payload.extend_from_slice(b"123456789012\0");
     payload.extend_from_slice(b"caching_sha2_password\0");
+    mysql_packet(0, &payload)
+}
+
+fn mysql_packet(sequence: u8, payload: &[u8]) -> Vec<u8> {
     let mut packet = (payload.len() as u32).to_le_bytes()[..3].to_vec();
-    packet.push(0);
-    packet.extend_from_slice(&payload);
+    packet.push(sequence);
+    packet.extend_from_slice(payload);
     packet
+}
+
+/// TLS 를 못 하는 MySQL. 누구든 들이고, 드라이버가 붙으며 묻는 값(`SELECT …` 한 행)에만 답한다 — 평문으로 붙는 것까지 본다.
+pub async fn serve_mysql_without_tls() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((client, _)) = listener.accept().await {
+            tokio::spawn(answer_mysql(client));
+        }
+    });
+    address
+}
+
+async fn answer_mysql(mut client: TcpStream) -> std::io::Result<()> {
+    const OK: [u8; 7] = [0, 0, 0, 2, 0, 0, 0];
+    const EOF: [u8; 5] = [0xfe, 0, 0, 2, 0];
+    const COM_QUERY: u8 = 3;
+    client.write_all(&mysql_greeting(0)).await?;
+    // 로그인. 비밀번호는 보지 않는다.
+    let (sequence, _) = read_mysql_packet(&mut client).await?;
+    client.write_all(&mysql_packet(sequence + 1, &OK)).await?;
+    loop {
+        let (_, command) = read_mysql_packet(&mut client).await?;
+        let query = match command.split_first() {
+            Some((&COM_QUERY, query)) => String::from_utf8_lossy(query).into_owned(),
+            _ => return Ok(()),
+        };
+        let Some(columns) = query.strip_prefix("SELECT ") else {
+            client.write_all(&mysql_packet(1, &OK)).await?;
+            continue;
+        };
+        let values: Vec<&str> = columns
+            .split(',')
+            .map(|column| match column.trim() {
+                "VERSION()" => "8.4.6",
+                "@@max_allowed_packet" => "16777216",
+                "@@wait_timeout" => "28800",
+                _ => "1",
+            })
+            .collect();
+        let mut packets = vec![vec![values.len() as u8]];
+        packets.extend(values.iter().map(|_| mysql_text_column()));
+        packets.push(EOF.to_vec());
+        packets.push(values.iter().flat_map(|value| mysql_text(value)).collect());
+        packets.push(EOF.to_vec());
+        for (sequence, payload) in (1..).zip(&packets) {
+            client.write_all(&mysql_packet(sequence, payload)).await?;
+        }
+    }
+}
+
+async fn read_mysql_packet(client: &mut TcpStream) -> std::io::Result<(u8, Vec<u8>)> {
+    let mut header = [0_u8; 4];
+    client.read_exact(&mut header).await?;
+    let length = u32::from_le_bytes([header[0], header[1], header[2], 0]);
+    let mut payload = vec![0; length as usize];
+    client.read_exact(&mut payload).await?;
+    Ok((header[3], payload))
+}
+
+/// 길이를 앞에 단 짧은 글(251 바이트 미만).
+fn mysql_text(text: &str) -> Vec<u8> {
+    let mut bytes = vec![text.len() as u8];
+    bytes.extend_from_slice(text.as_bytes());
+    bytes
+}
+
+/// `VAR_STRING`(utf8mb4) 열 하나의 정의.
+fn mysql_text_column() -> Vec<u8> {
+    let mut column = ["def", "", "", "", "c", ""]
+        .into_iter()
+        .flat_map(mysql_text)
+        .collect::<Vec<u8>>();
+    column.extend_from_slice(&[12, 45, 0, 255, 0, 0, 0, 0xfd, 0, 0, 0, 0, 0]);
+    column
 }
 
 /// 가짜 서버에 붙는 설정 — TCP 는 터널처럼 `address` 로, TLS 이름은 `host` 로.

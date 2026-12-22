@@ -125,7 +125,7 @@ pub fn rustls_error<'a>(mut error: &'a (dyn StdError + 'static)) -> Option<&'a r
 /// 번호로 가른다. 아직 유효하지 않은 인증서에도 -67818(만료)이 오는 것을 보았다 — -67819(아직 유효하지 않음) · errSecNotTrusted
 /// 는 실제로 보지 못했고 헤더의 뜻대로 둔다. 신뢰 평가는 오류 하나만 내고 유효 기간이 먼저다: 모르는 CA · 틀린
 /// 이름은 유효 기간이 상한 안일 때만 `UnknownIssuer` · `NotValidForName` 으로 오고, 10년짜리 인증서는 CA 를 지정했든 이름이
-/// 맞든 -67901 이다(`fake_tls` 의 두 시험 묶음).
+/// 맞든 -67901 이다(`fake_tls` 의 두 시험 묶음). Windows 는 사슬을 잇지 못한 것(CERT_E_CHAINING)을 옮기지 않아 역시 번호로 가른다.
 pub fn tls_problem(error: &rustls::Error) -> Option<TlsProblem> {
     let rustls::Error::InvalidCertificate(certificate) = error else {
         return None;
@@ -140,17 +140,22 @@ pub fn tls_problem(error: &rustls::Error) -> Option<TlsProblem> {
             TlsProblem::NotYetValid
         }
         CertificateError::Revoked => TlsProblem::Revoked,
-        CertificateError::Other(other) => apple_trust_problem(&other.to_string()),
+        CertificateError::Other(other) => os_trust_problem(&other.to_string()),
         _ => TlsProblem::Other,
     })
 }
 
-/// macOS 신뢰 평가의 오류 번호(Security 프레임워크 `SecBase.h`)를 갈래로. 글의 끝이 `: <번호>` 다.
-fn apple_trust_problem(text: &str) -> TlsProblem {
-    let code = text.rsplit_once(": ").map(|(_, code)| code.trim());
+/// OS 검증기가 rustls 갈래로 옮기지 않은 오류의 번호를 갈래로. 글의 끝이 macOS 는 `: <번호>`(Security 프레임워크 `SecBase.h`),
+/// Windows 는 `(os error <번호>)`(`winerror.h` 의 HRESULT 를 `io::Error` 로 적은 것)다.
+fn os_trust_problem(text: &str) -> TlsProblem {
+    let code = text
+        .strip_suffix(')')
+        .and_then(|text| text.rsplit_once("(os error "))
+        .or_else(|| text.rsplit_once(": "))
+        .map(|(_, code)| code.trim());
     match code {
-        // errSecNotTrusted
-        Some("-67843") => TlsProblem::UnknownIssuer,
+        // errSecNotTrusted · CERT_E_CHAINING(0x800B010A — 서버가 보낸 인증서에서 믿는 루트까지 사슬을 잇지 못했다)
+        Some("-67843" | "-2146762486") => TlsProblem::UnknownIssuer,
         // errSecCertificateExpired
         Some("-67818") => TlsProblem::Expired,
         // errSecCertificateNotValidYet
@@ -385,6 +390,15 @@ mod tests {
             (
                 other("“db” certificate is not standards compliant: -67901"),
                 TlsProblem::ValidityTooLong,
+            ),
+            // Windows 의 검증기가 싣는 글은 `io::Error` 의 Display 다(rustls-platform-verifier `windows.rs`).
+            (
+                other(&std::io::Error::from_raw_os_error(0x800B_010A_u32 as i32).to_string()),
+                TlsProblem::UnknownIssuer,
+            ),
+            (
+                other(&std::io::Error::from_raw_os_error(0x800B_0110_u32 as i32).to_string()),
+                TlsProblem::Other,
             ),
             (other("something else: -1"), TlsProblem::Other),
         ];
