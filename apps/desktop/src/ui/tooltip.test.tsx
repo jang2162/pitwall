@@ -192,7 +192,7 @@ describe("by keyboard", () => {
     expect(shownTooltip()).toBeNull();
   });
 
-  // 메뉴를 마우스로 닫으면 포커스가 트리거로 돌아온다. WebKit 은 그 포커스를 `:focus-visible` 이라 한다.
+  // 메뉴를 마우스로 닫으면 포커스가 트리거로 돌아온다. WebKit 은 그 포커스를 `:focus-visible` 이라 하기도 한다.
   it("does not show on focus a script moves after the mouse was used", () => {
     const b = render(two);
     key("Tab");

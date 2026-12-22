@@ -185,10 +185,18 @@ const report = {};
       );
       await page.waitForTimeout(700);
     };
+    // 새로 연 페이지에서 밟는다 — WebKit 은 앞서 마우스로 단추를 누른 적이 있으면 돌아온 포커스를 `:focus-visible` 이 아니라 해서,
+    // 그것으로 가르는 툴팁의 결함(다시 뜬다)이 가려진다.
+    const fresh = async () => {
+      await page.reload();
+      await page.waitForFunction(() => document.title === "ready");
+    };
+    await fresh();
     await openMenu();
     await menu.click();
     await closed();
     expect("menu closed by choosing an item", await text(), null);
+    await fresh();
     await openMenu();
     await page.mouse.click(...(await center("blank")));
     await closed();
@@ -277,7 +285,12 @@ const report = {};
     await page.screenshot({ path: path.join(outDir, `tooltip-focus-${theme}.png`) });
     await page.close();
   };
-  await Promise.all(["light", "dark"].map(check));
+  await Promise.all(
+    ["light", "dark"].map((theme) =>
+      // 앞의 어긋남 때문에 다음 장면을 밟지 못한 것도 어긋남으로 남긴다.
+      check(theme).catch((e) => failures.push(`${theme} stopped: ${String(e).split("\n")[0]}`)),
+    ),
+  );
   await browser.close();
   console.log(JSON.stringify({ failures, report }, null, 1));
   process.exit(failures.length ? 1 : 0);
