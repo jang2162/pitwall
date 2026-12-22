@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseWindowKind } from "./window-kind";
+import { isCrashedPage, parseWindowKind } from "./window-kind";
 
 describe("parseWindowKind", () => {
   it("reads the kind Rust puts in the query", () => {
@@ -14,4 +14,10 @@ describe("parseWindowKind", () => {
     expect(parseWindowKind("")).toBe("welcome");
     expect(parseWindowKind("?window=nope")).toBe("welcome");
   });
+});
+
+it("tells the page of a crashed tab apart from the app pages", () => {
+  expect(isCrashedPage("?window=crashed")).toBe(true);
+  expect(isCrashedPage("?window=project&project=ab12")).toBe(false);
+  expect(isCrashedPage("")).toBe(false);
 });

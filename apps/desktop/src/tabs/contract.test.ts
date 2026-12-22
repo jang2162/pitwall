@@ -116,7 +116,7 @@ describe("tauriTabsNative", () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const stop = tauriTabsNative.guardClose(() => answers.shift()!());
     await vi.waitFor(() =>
-      expect(tauri.calls).toEqual([{ command: "tabs_guard_close", args: { on: true } }]),
+      expect(tauri.calls).toEqual([{ command: "tabs_guard_close", args: undefined }]),
     );
     const ask = tauri.listeners.get(TAB_CLOSE_REQUESTED_EVENT)!;
     for (const request of [1, 2, 3]) ask({ payload: { request, reason: "tab" } });
@@ -128,8 +128,16 @@ describe("tauriTabsNative", () => {
         { request: 3, close: false },
       ]),
     );
-    stop();
-    expect(tauri.calls.at(-1)).toEqual({ command: "tabs_guard_close", args: { on: false } });
     warned.mockRestore();
+
+    // effect 가 다시 돌면(풀고 바로 건다) 듣기는 그대로이고 새 확인이 답한다. 확인이 없으면 닫아도 된다고 답한다.
+    stop();
+    const stopNext = tauriTabsNative.guardClose(async () => false);
+    ask({ payload: { request: 4, reason: "window" } });
+    await vi.waitFor(() => expect(tauri.calls.at(-1)!.args).toEqual({ request: 4, close: false }));
+    stopNext();
+    ask({ payload: { request: 5, reason: "window" } });
+    await vi.waitFor(() => expect(tauri.calls.at(-1)!.args).toEqual({ request: 5, close: true }));
+    expect(tauri.calls.filter((c) => c.command === "tabs_guard_close")).toHaveLength(1);
   });
 });

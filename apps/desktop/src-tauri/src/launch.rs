@@ -3,12 +3,13 @@
 //! 첫 실행(콜드 스타트)과 두 번째 실행(단일 인스턴스 플러그인이 넘긴 인자)이 **같은 [`dispatch`]** 를 지난다 — 플러그인은
 //! 첫 실행의 인자를 콜백으로 주지 않으므로 첫 실행은 [`invocation_from_env`] 로 같은 모양의 인자를 만들어 넘긴다.
 //!
-//! - 레지스트리(`project.resolve`, 워크트리 → 메인 저장소 포함)가 찾으면: 그 프로젝트 창을 열거나 앞으로 가져오고
-//!   워크트리 · 파일 · 줄 · 열을 넘긴다([`windows::open_project`]).
+//! - 첫 실행이면 먼저 지난 창 · 탭을 되살린다([`first_dispatch`]).
+//! - 레지스트리(`project.resolve`, 워크트리 → 메인 저장소 포함)가 찾으면: 그 프로젝트 탭을 열거나 보이고 창을 앞으로 가져온 뒤
+//!   워크트리 · 파일 · 줄 · 열을 넘긴다([`tabs::open_project`]).
 //! - 못 찾았는데 그 파일(실제 경로)의 단일 파일 창(M1-24)이 열려 있으면: 그 창을 앞으로 가져오고 줄 · 열을 넘긴다.
-//! - 못 찾으면: 「프로젝트 찾기」(S2) 요청을 보류해 두고 웰컴 창을 열어 [`FIND_PROJECT_EVENT`] 를 보낸다. 웰컴 창은
-//!   마운트할 때와 그 이벤트를 받을 때 [`take_pending_find_project`] 로 꺼낸다 — 갓 만든 창이 이벤트를 놓쳐도 잃지 않는다.
-//! - 경로가 없으면 웰컴 창을 열거나 앞으로 가져온다.
+//! - 못 찾으면: 「드는 창」 의 새 탭 화면에 「프로젝트 찾기」(S2) 요청을 남기고 [`FIND_PROJECT_EVENT`] 를 보낸다. 그 탭은
+//!   마운트할 때와 그 이벤트를 받을 때 [`take_pending_find_project`] 로 꺼낸다 — 갓 만든 웹뷰가 이벤트를 놓쳐도 잃지 않는다.
+//! - 경로가 없으면 새 탭 화면을 열거나 보인다.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -18,15 +19,16 @@ use pw_core::registry::Registry;
 use pw_core::registry::bundle::{LOCAL_MACHINE, ProjectBundle, is_bundle_row_id};
 use pw_core::registry::path::normalize;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, State, Webview};
 
 use crate::cli::{self, Command, OpenTarget, Skipped};
+use crate::tabs::{self, NewTabIn, Place, Tabs};
 use crate::windows::{self, ProjectOpen};
 
-/// 웰컴 창에 「보류된 프로젝트 찾기 요청이 있다」를 알리는 이벤트. payload 는 없다.
+/// 새 탭 화면에 「보류된 프로젝트 찾기 요청이 있다」를 알리는 이벤트. payload 는 없다.
 pub const FIND_PROJECT_EVENT: &str = "find-project-requested";
 
-/// 레지스트리에서 못 찾은 경로. 웰컴 창의 S2 가 루트 후보를 고르게 한다.
+/// 레지스트리에서 못 찾은 경로. 새 탭 화면의 S2 가 루트 후보를 고르게 한다.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FindProjectRequest {
@@ -41,9 +43,10 @@ pub struct FindProjectRequest {
 /// 앱 상태. 보류 요청은 하나만 둔다 — S2 는 한 번에 하나를 보여 주므로 새 요청이 옛 것을 바꾼다(로그에 남긴다).
 pub struct Launch {
     registry: Option<Registry>,
-    pending: Mutex<Option<FindProjectRequest>>,
-    /// 묶음 창(`project-b-…`)의 창 id → 그 창을 열(앞으로 가져올) 때 그 묶음의 로컬 멤버 프로젝트 id. 묶음 행이 사라진 뒤
-    /// [다시 열기]의 대상을 웹뷰가 아니라 이것으로 정한다([`reopen_bundle_window`]).
+    /// 그 요청을 받을 새 탭 화면의 label 과 함께 — 다른 새 탭 화면이 가로채지 않게.
+    pending: Mutex<Option<(String, FindProjectRequest)>>,
+    /// 묶음 탭(`project-b-…`)의 창 id → 그 탭을 열(보일) 때 그 묶음의 로컬 멤버 프로젝트 id. 묶음 행이 사라진 뒤 [다시 열기]의 대상을
+    /// 웹뷰가 아니라 이것으로 정하고([`reopen_bundle_window`]), 탭이 닫힐 때 끝낼 실행도 이것으로 찾는다([`projects_of_tab`]).
     bundle_locals: Mutex<HashMap<String, String>>,
 }
 
@@ -62,7 +65,9 @@ impl Launch {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn pending(&self) -> std::sync::MutexGuard<'_, Option<FindProjectRequest>> {
+    pub(crate) fn pending(
+        &self,
+    ) -> std::sync::MutexGuard<'_, Option<(String, FindProjectRequest)>> {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -84,6 +89,30 @@ pub fn invocation_from_env() -> (Vec<String>, String) {
 pub fn dispatch<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd: String) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || handle(&app, argv.get(1..).unwrap_or(&[]), &cwd));
+}
+
+/// 첫 실행의 [`dispatch`]: 지난 창 · 탭을 되살린 뒤 인자를 연다. 되살린 창이 있고 인자가 없으면 새 탭 화면을 더 열지 않는다.
+pub fn first_dispatch<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd: String) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<Launch>().registry.clone();
+        let restored = tabs::restore(&app, registry.as_ref());
+        let args = argv.get(1..).unwrap_or(&[]);
+        if restored == 0 || !args.is_empty() {
+            handle(&app, args, &cwd);
+        }
+    });
+}
+
+/// 새 탭 화면을 열거나 보인다(「드는 창」 — 창이 없으면 새 창). 메인 스레드에서 부르는 길.
+pub fn open_new_tab_in_background<R: Runtime>(app: &AppHandle<R>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        log_err(
+            "open a new tab",
+            tabs::open_new_tab(&app, &NewTabIn::Host).map(drop),
+        );
+    });
 }
 
 /// [`dispatch`] 의 본체. `args` 는 실행 파일을 뺀 인자.
@@ -108,7 +137,10 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, args: &[String], cwd: &str) {
     };
     tracing::info!(?targets, cwd = ?cwd, "open request");
     if targets.is_empty() {
-        log_err("open welcome window", windows::open_welcome(app).map(drop));
+        log_err(
+            "open a new tab",
+            tabs::open_new_tab(app, &NewTabIn::Host).map(drop),
+        );
         return;
     }
     for target in targets {
@@ -159,7 +191,7 @@ fn open_target<R: Runtime>(app: &AppHandle<R>, target: OpenTarget) {
         checkout: None,
     };
     log_err(
-        "open project window",
+        "open project tab",
         open_project(app, &resolution.project.id, &open),
     );
 }
@@ -177,7 +209,7 @@ fn without_directory_file(mut open: ProjectOpen) -> ProjectOpen {
     open
 }
 
-/// 등록된 프로젝트의 창을 열거나 앞으로 가져오고 「열었음」(`project.markOpened`)을 기록한다.
+/// 등록된 프로젝트의 탭을 열거나 보이고(창도 앞으로) 「열었음」(`project.markOpened`)을 기록한다.
 pub fn open_project<R: Runtime>(
     app: &AppHandle<R>,
     project_id: &str,
@@ -187,15 +219,26 @@ pub fn open_project<R: Runtime>(
 }
 
 /// [`open_project`] 에 창 활성화([`windows::Activation`])를 고른 것. 에이전트의 `project_open`(agent_open.rs)이
-/// [`windows::Activation::Background`] 로 부른다. 돌려주는 `bool` 은 창을 새로 만들었는가.
+/// [`windows::Activation::Background`] 로 부른다. 돌려주는 `bool` 은 탭의 웹뷰를 새로 띄웠는가.
 ///
-/// `project_id` 는 로컬 프로젝트 id 이거나 행 있는 묶음 id(`b-…` — 웰컴 · 스위처의 묶음 줄, 18-m7-plan M7-11b)다. 창은 묶음마다
-/// 하나다(08-remote-mobile.md 「창과 활성 체크아웃」): 로컬 프로젝트가 행 있는 묶음의 멤버면 그 묶음의 창을 연다([`open_bundle_as`]).
+/// `project_id` 는 로컬 프로젝트 id 이거나 행 있는 묶음 id(`b-…` — 웰컴 · 스위처의 묶음 줄, 18-m7-plan M7-11b)다. 탭은 묶음마다
+/// 하나다(20-project-tabs.md 「창과 탭」): 로컬 프로젝트가 행 있는 묶음의 멤버면 그 묶음의 탭을 연다([`open_bundle_as`]).
 pub fn open_project_as<R: Runtime>(
     app: &AppHandle<R>,
     project_id: &str,
     open: &ProjectOpen,
     activation: windows::Activation,
+) -> Result<bool, String> {
+    open_project_at(app, project_id, open, activation, &Place::Host)
+}
+
+/// [`open_project_as`] 에 새 탭이 드는 자리를 고른 것.
+pub fn open_project_at<R: Runtime>(
+    app: &AppHandle<R>,
+    project_id: &str,
+    open: &ProjectOpen,
+    activation: windows::Activation,
+    place: &Place,
 ) -> Result<bool, String> {
     let launch = app.state::<Launch>();
     let registry = launch
@@ -212,12 +255,12 @@ pub fn open_project_as<R: Runtime>(
             .map_err(|e| e.to_string())?
             .ok_or_else(|| format!("unknown project `{project_id}`"))?
     };
-    open_bundle_as(app, &bundle, open, activation)
+    open_bundle_at(app, &bundle, open, activation, place)
 }
 
-/// 묶음의 창을 열거나 앞으로 가져온다(창 하나 = 묶음 하나). 창 label 은 `project-<묶음 id>` 다 — 단, 그 묶음의 로컬 멤버 프로젝트
-/// 창(`project-<로컬 id>`)이 이미 열려 있으면 그 창이다: 암묵 묶음이던 프로젝트에 체크아웃을 더하면 묶음 id 가 `b-…` 로 바뀌지만
-/// 열린 창의 label 은 바꿀 수 없다(18-m7-plan M7-11b ③). 그 창의 웹뷰 · 연결은 로컬 id 로도 그 묶음을 보고(ipc.rs `window_admits`),
+/// 묶음의 탭을 열거나 보인다(탭 하나 = 묶음 하나). 탭 label 은 `project-<묶음 id>` 다 — 단, 그 묶음의 로컬 멤버 프로젝트
+/// 탭(`project-<로컬 id>`)이 이미 열려 있으면 그 탭이다: 암묵 묶음이던 프로젝트에 체크아웃을 더하면 묶음 id 가 `b-…` 로 바뀌지만
+/// 열린 웹뷰의 label 은 바꿀 수 없다(18-m7-plan M7-11b ③). 그 웹뷰 · 연결은 로컬 id 로도 그 묶음을 보고(ipc.rs `window_admits`),
 /// 창 상태는 두 id 가 같은 파일이다(pw-core `Registry::project_state`). 로컬 멤버가 있으면 그 프로젝트를 라우터에 묶고 「열었음」 을
 /// 적는다.
 pub fn open_bundle_as<R: Runtime>(
@@ -226,20 +269,30 @@ pub fn open_bundle_as<R: Runtime>(
     open: &ProjectOpen,
     activation: windows::Activation,
 ) -> Result<bool, String> {
+    open_bundle_at(app, bundle, open, activation, &Place::Host)
+}
+
+fn open_bundle_at<R: Runtime>(
+    app: &AppHandle<R>,
+    bundle: &ProjectBundle,
+    open: &ProjectOpen,
+    activation: windows::Activation,
+    place: &Place,
+) -> Result<bool, String> {
     let open = without_directory_file(open.clone());
-    let local = bundle.local_project();
-    // 창은 그 프로젝트로 연결한다(ipc.rs `caller_for`) — 창을 만들기 전에 Host Router 가 그 프로젝트를 알게 한다.
-    if let (Some(project_id), Some(ipc)) = (local, app.try_state::<crate::ipc::IpcState>()) {
-        ipc.bind_local_project(project_id);
-    }
-    let window_id = window_id_for(bundle, |label| app.get_webview_window(label).is_some());
-    let (_, created) = windows::open_project_as(app, window_id, &bundle.name, &open, activation)
-        .map_err(|e| e.to_string())?;
-    if let (true, Some(project_id)) = (is_bundle_row_id(window_id), local) {
-        app.state::<Launch>()
-            .bundle_locals()
-            .insert(window_id.to_owned(), project_id.to_owned());
-    }
+    // 되살렸지만 아직 띄우지 않은 탭도 「열려 있다」 — 같은 묶음의 탭이 둘 생기지 않게.
+    let window_id = {
+        let tabs = app.state::<Tabs>();
+        window_id_for(bundle, |label| tabs.has(label))
+    };
+    prepare_bundle(app, bundle, window_id);
+    let project = tabs::Project {
+        id: window_id,
+        name: &bundle.name,
+        root: root_of(app.state::<Launch>().registry.as_ref(), bundle),
+    };
+    let (_, created) =
+        tabs::open_project(app, &project, &open, activation, place).map_err(|e| e.to_string())?;
     // 읽기 전용 레지스트리 등으로 기록하지 못해도 창은 열렸다. 로컬 멤버의 프로젝트와, 행 있는 묶음이면 묶음 행에도 적는다 —
     // 원격만인 묶음은 묶음 행이 유일한 자리다(19-v1-plan V1-06).
     if let Some(registry) = app.state::<Launch>().registry.as_ref()
@@ -253,12 +306,71 @@ pub fn open_bundle_as<R: Runtime>(
         ?open,
         ?activation,
         created,
-        "project window opened"
+        "project tab opened"
     );
     Ok(created)
 }
 
-/// 묶음의 창 id(창 label 은 `project-<id>`). 로컬 멤버 프로젝트의 창이 이미 열려 있으면 그 id, 아니면 묶음 id([`open_bundle_as`]).
+/// 이 머신 체크아웃의 루트. 원격만인 묶음이면 없다.
+fn root_of(registry: Option<&Registry>, bundle: &ProjectBundle) -> Option<String> {
+    let project = registry?.get(bundle.local_project()?).ok()?;
+    Some(project.root().display().to_string())
+}
+
+/// 탭의 웹뷰를 띄우기 전에: 탭은 그 묶음의 로컬 멤버로 연결하므로(ipc.rs `caller_for`) Host Router 가 그 프로젝트를 먼저 알게 하고,
+/// 묶음 탭이면 그 로컬 멤버를 적어 둔다([`Launch::bundle_locals`]).
+fn prepare_bundle<R: Runtime>(app: &AppHandle<R>, bundle: &ProjectBundle, window_id: &str) {
+    let Some(local) = bundle.local_project() else {
+        return;
+    };
+    if let Some(ipc) = app.try_state::<crate::ipc::IpcState>() {
+        ipc.bind_local_project(local);
+    }
+    if is_bundle_row_id(window_id) {
+        app.state::<Launch>()
+            .bundle_locals()
+            .insert(window_id.to_owned(), local.to_owned());
+    }
+}
+
+/// 묶음 `id`(로컬 프로젝트 id 도 받는다)가 지금 든 묶음. 레지스트리에 없으면 `None`.
+fn bundle_now(registry: &Registry, id: &str) -> Option<ProjectBundle> {
+    if is_bundle_row_id(id) {
+        return registry.bundle(id).ok();
+    }
+    registry.get(id).ok()?;
+    registry.bundle_of(LOCAL_MACHINE, id).ok().flatten()
+}
+
+/// 탭 줄에 보일 것: 지금의 묶음 id · 이름 · 이 머신 루트. 레지스트리에서 사라진 프로젝트면 `None`.
+pub fn describe(registry: &Registry, id: &str) -> Option<(String, String, Option<String>)> {
+    let bundle = bundle_now(registry, id)?;
+    let root = root_of(Some(registry), &bundle);
+    Some((bundle.id, bundle.name, root))
+}
+
+/// 되살렸거나 다시 읽는 탭의 웹뷰를 띄우기 전([`prepare_bundle`]). 지금 이름 · 루트를 돌려준다.
+pub fn prepare_tab<R: Runtime>(
+    app: &AppHandle<R>,
+    window_id: &str,
+) -> Option<(String, Option<String>)> {
+    let launch = app.try_state::<Launch>()?;
+    let registry = launch.registry.as_ref()?;
+    let bundle = bundle_now(registry, window_id)?;
+    prepare_bundle(app, &bundle, window_id);
+    let root = root_of(Some(registry), &bundle);
+    Some((bundle.name, root))
+}
+
+/// 탭이 닫힐 때 실행을 끝낼 프로젝트: 그 탭의 id 와, 묶음 탭이면 그 묶음의 로컬 멤버(실행은 멤버 프로젝트의 id 로 적힌다).
+pub fn projects_of_tab<R: Runtime>(app: &AppHandle<R>, window_id: &str) -> Vec<String> {
+    let local = app
+        .try_state::<Launch>()
+        .and_then(|launch| launch.bundle_locals().get(window_id).cloned());
+    std::iter::once(window_id.to_owned()).chain(local).collect()
+}
+
+/// 묶음의 창 id(탭 label 은 `project-<id>`). 로컬 멤버 프로젝트의 탭이 이미 열려 있으면 그 id, 아니면 묶음 id([`open_bundle_as`]).
 pub fn window_id_for(bundle: &ProjectBundle, is_open: impl Fn(&str) -> bool) -> &str {
     match bundle.local_project() {
         Some(local)
@@ -275,19 +387,26 @@ pub fn window_id_for(bundle: &ProjectBundle, is_open: impl Fn(&str) -> bool) -> 
 fn request_find_project<R: Runtime>(app: &AppHandle<R>, request: FindProjectRequest) {
     tracing::info!(
         ?request,
-        "no project contains the path; asking the welcome window to find one"
+        "no project contains the path; asking a new tab to find one"
     );
-    if let Some(replaced) = app.state::<Launch>().pending().replace(request) {
+    let tab = match tabs::open_new_tab(app, &NewTabIn::Host) {
+        Ok(tab) => tab,
+        Err(error) => {
+            tracing::error!(%error, "open a new tab failed");
+            return;
+        }
+    };
+    // 갓 만든 웹뷰는 아직 페이지를 읽는 중이라 먼저 꺼내 가지 못한다 — 꺼냈어도 아래 알림으로 다시 꺼낸다.
+    let replaced = app
+        .state::<Launch>()
+        .pending()
+        .replace((tab.clone(), request));
+    if let Some(replaced) = replaced {
         tracing::info!(?replaced, "replaced an unclaimed find-project request");
     }
-    log_err("open welcome window", windows::open_welcome(app).map(drop));
     log_err(
-        "notify the welcome window",
-        app.emit_to(
-            EventTarget::webview_window(windows::WELCOME_LABEL),
-            FIND_PROJECT_EVENT,
-            (),
-        ),
+        "notify the new tab",
+        app.emit_to(EventTarget::webview_window(&tab), FIND_PROJECT_EVENT, ()),
     );
 }
 
@@ -327,7 +446,7 @@ pub async fn open_project_window<R: Runtime>(
 pub enum Reopened {
     /// 같은 창 id — 웹뷰가 페이지를 다시 읽는다(창 연결이 지금 묶음의 범위로 다시 열린다, ipc.rs `window_target`).
     Reload,
-    /// 다른 id 의 창을 열었다 — 부른 창은 닫는다.
+    /// 다른 id 의 웹뷰를 같은 탭 자리에 띄우고 부른 웹뷰를 없앴다(그 프로젝트가 이미 다른 탭이면 그 탭으로 갔다).
     Moved,
 }
 
@@ -335,8 +454,8 @@ pub enum Reopened {
 /// 로컬 멤버를 잃었거나(원격만이 됨) 사라졌을 때만 받는다 — 창 연결은 연 때의 로컬 멤버 범위라 그 창 상태를 더는 쓰지 못한다(pw-core
 /// `Registry::may_write_project_state`). 웹뷰가 미저장 확인을 거친 뒤 지금 묶음 id(사라졌으면 그 창의 옛 로컬 멤버가 든 묶음)와 창
 /// 상태(탭 묶음 · 레이아웃)를 넘긴다 — 그 id 는 Rust 가 정한 대상과 같아야 한다(묶음이 남았으면 그 묶음, 사라졌으면 그 창을 열 때
-/// 기록한 로컬 멤버가 지금 든 묶음 — `Launch::bundle_locals`). 상태를 그 id 의 자리에 적고, 같은 id 면 [`Reopened::Reload`], 아니면 그 창을 열고
-/// [`Reopened::Moved`]. 묶음이 그대로인 창 · 묶음 창이 아닌 창은 거절한다.
+/// 기록한 로컬 멤버가 지금 든 묶음 — `Launch::bundle_locals`). 상태를 그 id 의 자리에 적고, 같은 id 면 [`Reopened::Reload`], 아니면 같은 탭
+/// 자리에서 그 id 의 웹뷰로 바꾸고 [`Reopened::Moved`]. 묶음이 그대로인 창 · 묶음 창이 아닌 창은 거절한다.
 pub fn reopen_bundle_window<R: Runtime>(
     app: &AppHandle<R>,
     label: &str,
@@ -382,34 +501,34 @@ pub fn reopen_bundle_window<R: Runtime>(
     if project_id == window {
         return Ok(Reopened::Reload);
     }
-    open_project_as(
+    open_project_at(
         app,
         project_id,
         &ProjectOpen::default(),
         windows::Activation::Front,
+        &Place::Instead {
+            tab: label.to_owned(),
+            always_close: true,
+        },
     )?;
     Ok(Reopened::Moved)
 }
 
-/// 묶음 창의 [다시 열기](src/layout/bundle-change.tsx). 다른 창을 열었으면 부른 창을 없앤다 — 미저장 확인은 웹뷰가 이미 했다(닫기
-/// 요청을 다시 지나지 않게 `destroy`). 창을 만들므로 async command 다(windows.rs 의 open_* 주석).
+/// 묶음 탭의 [다시 열기](src/layout/bundle-change.tsx). 미저장 확인은 웹뷰가 이미 했다 — 바뀐 자리의 옛 웹뷰는 묻지 않고 없앤다.
+/// 웹뷰를 만들므로 async command 다(windows.rs 의 open_* 주석).
 #[tauri::command]
 pub async fn reopen_project_window<R: Runtime>(
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     project_id: String,
     state: Option<serde_json::Value>,
 ) -> Result<Reopened, String> {
-    let app = window.app_handle().clone();
-    let label = window.label().to_owned();
-    let reopened = tauri::async_runtime::spawn_blocking(move || {
+    let app = webview.app_handle().clone();
+    let label = webview.label().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
         reopen_bundle_window(&app, &label, &project_id, state.as_ref())
     })
     .await
-    .map_err(|e| e.to_string())??;
-    if reopened == Reopened::Moved {
-        window.destroy().map_err(|e| e.to_string())?;
-    }
-    Ok(reopened)
+    .map_err(|e| e.to_string())?
 }
 
 /// S2 의 「프로젝트 없이 파일만 열기」(웰컴 창, M1-24). `path` 는 S2 요청의 절대 경로다. 정규화한 실제 경로의 단일 파일 창을
@@ -467,11 +586,11 @@ pub async fn open_settings_file<R: Runtime>(
 /// 다시 해석하되 단일 파일 창으로 돌아가지 않는다: 그새 그 파일을 담는 프로젝트가 생겼으면 그 창을, 아니면 S2 를 연다. 단일 파일
 /// 창은 그대로 둔다(미저장 편집이 있을 수 있다).
 #[tauri::command]
-pub async fn open_file_as_project<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
-    let app = window.app_handle().clone();
+pub async fn open_file_as_project<R: Runtime>(webview: Webview<R>) -> Result<(), String> {
+    let app = webview.app_handle().clone();
     let file = app
         .state::<windows::FileWindows>()
-        .file_of(window.label())
+        .file_of(webview.label())
         .ok_or_else(|| "this window has no file".to_owned())?;
     tauri::async_runtime::spawn_blocking(move || open_as_project(&app, &file))
         .await
@@ -534,10 +653,16 @@ pub fn path_kind(path: String) -> PathKind {
     path_kind_of(Path::new(&path))
 }
 
-/// 보류된 「프로젝트 찾기」 요청을 꺼낸다(꺼내면 비운다). 없으면 `null`.
+/// 부른 새 탭 화면에 온 「프로젝트 찾기」 요청을 꺼낸다(꺼내면 비운다). 없으면 `null`.
 #[tauri::command]
-pub fn take_pending_find_project(launch: State<'_, Launch>) -> Option<FindProjectRequest> {
-    launch.pending().take()
+pub fn take_pending_find_project<R: Runtime>(
+    webview: Webview<R>,
+    launch: State<'_, Launch>,
+) -> Option<FindProjectRequest> {
+    launch
+        .pending()
+        .take_if(|(tab, _)| tab == webview.label())
+        .map(|(_, request)| request)
 }
 
 #[cfg(test)]
@@ -554,6 +679,9 @@ mod tests {
     use tauri::test::{MockRuntime, mock_app};
 
     use super::*;
+
+    /// 첫 새 탭 화면의 웹뷰 label.
+    const NEW_TAB: &str = "welcome-1";
 
     #[test]
     fn path_kind_tells_files_folders_and_missing_paths_apart() {
@@ -599,6 +727,7 @@ mod tests {
             );
             let app = mock_app();
             app.manage(Launch::new(Some(registry.clone())));
+            app.manage(Tabs::default());
             app.manage(windows::PendingOpens::default());
             app.manage(windows::FileWindows::default());
             Self {
@@ -631,13 +760,13 @@ mod tests {
         }
 
         fn labels(&self) -> Vec<String> {
-            let mut labels: Vec<String> = self.app.webview_windows().into_keys().collect();
+            let mut labels: Vec<String> = self.app.webviews().into_keys().collect();
             labels.sort();
             labels
         }
 
         fn query(&self, label: &str) -> Vec<(String, String)> {
-            let url = self.app.get_webview_window(label).unwrap().url().unwrap();
+            let url = self.app.get_webview(label).unwrap().url().unwrap();
             url.query_pairs().into_owned().collect()
         }
 
@@ -645,14 +774,19 @@ mod tests {
         fn opens(&self, project_id: &str) -> Vec<ProjectOpen> {
             let window = self
                 .app
-                .get_webview_window(&windows::project_label(project_id))
+                .get_webview(&windows::project_label(project_id))
                 .expect("프로젝트 창");
             windows::take_pending_project_opens(window, self.app.state())
         }
 
         /// 웰컴 창이 부르는 명령 그대로.
         fn take(&self) -> Option<FindProjectRequest> {
-            take_pending_find_project(self.app.state::<Launch>())
+            let tab = self
+                .app
+                .webviews()
+                .into_values()
+                .find(|w| w.label().starts_with(windows::WELCOME_LABEL_PREFIX))?;
+            take_pending_find_project(tab, self.app.state::<Launch>())
         }
     }
 
@@ -673,7 +807,7 @@ mod tests {
         }
 
         fn file_opens(&self, label: &str) -> Vec<ProjectOpen> {
-            let window = self.app.get_webview_window(label).expect("단일 파일 창");
+            let window = self.app.get_webview(label).expect("단일 파일 창");
             windows::take_pending_project_opens(window, self.app.state())
         }
     }
@@ -703,10 +837,7 @@ mod tests {
             f.run(&["link.txt"], &dir);
         }
         assert_eq!(f.take(), None, "S2 를 다시 띄우지 않는다");
-        assert_eq!(
-            f.labels(),
-            [label.clone(), windows::WELCOME_LABEL.to_owned()]
-        );
+        assert_eq!(f.labels(), [label.clone(), NEW_TAB.to_owned()]);
         let expected = vec![
             open_file(&file, Some(5), Some(2)),
             #[cfg(unix)]
@@ -957,7 +1088,7 @@ mod tests {
         let file = wt.join("x.rs");
         fs::write(&file, "").unwrap();
         f.run(&[format!("{}:5", file.display()).as_str()], &f.base);
-        assert_eq!(f.labels(), [windows::WELCOME_LABEL]);
+        assert_eq!(f.labels(), [NEW_TAB]);
         assert_eq!(*notified.lock().unwrap(), 1);
         assert_eq!(
             f.take(),
@@ -993,7 +1124,7 @@ mod tests {
         );
         let label = windows::project_label(&id);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while f.app.get_webview_window(&label).is_none() {
+        while f.app.get_webview(&label).is_none() {
             assert!(std::time::Instant::now() < deadline, "창이 열리지 않았다");
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
@@ -1004,7 +1135,7 @@ mod tests {
     fn no_path_brings_up_the_welcome_window() {
         let f = Fixture::new();
         f.run(&[], &f.base);
-        assert_eq!(f.labels(), [windows::WELCOME_LABEL]);
+        assert_eq!(f.labels(), [NEW_TAB]);
         assert_eq!(f.take(), None);
     }
 
@@ -1172,7 +1303,7 @@ mod tests {
         assert!(open_project_as(f.app.handle(), unknown, &ProjectOpen::default(), front).is_err());
         assert!(
             f.app
-                .get_webview_window(&windows::project_label(unknown))
+                .get_webview(&windows::project_label(unknown))
                 .is_none()
         );
     }
@@ -1230,11 +1361,7 @@ mod tests {
         f.registry.remove_bundle_member(&first.id, "mini").unwrap();
         assert!(reopen_bundle_window(f.app.handle(), &label, &other, Some(&state)).is_err());
         assert_eq!(saved(&other), None, "거절한 다시 열기는 상태를 쓰지 않는다");
-        assert!(
-            f.app
-                .get_webview_window(&windows::project_label(&other))
-                .is_none()
-        );
+        assert!(f.app.get_webview(&windows::project_label(&other)).is_none());
         assert!(
             !f.registry
                 .may_write_project_state(&old_scope, &first.id)
@@ -1244,11 +1371,7 @@ mod tests {
             reopen_bundle_window(f.app.handle(), &label, &p, Some(&state)),
             Ok(Reopened::Moved)
         );
-        assert!(
-            f.app
-                .get_webview_window(&windows::project_label(&p))
-                .is_some()
-        );
+        assert!(f.app.get_webview(&windows::project_label(&p)).is_some());
         assert_eq!(saved(&p), Some(state.clone()));
 
         // 로컬 멤버를 빼 원격만이 됨 → 같은 창을 다시 읽는다. 그 묶음 id 의 자리에 적힌다.

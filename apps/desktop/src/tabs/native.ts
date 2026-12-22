@@ -55,6 +55,35 @@ function listen<T>(event: string, listener: (payload: T) => void): Promise<() =>
   return getCurrentWebviewWindow().listen<T>(event, (e) => listener(e.payload));
 }
 
+/**
+ * 지금 이 탭의 확인. 듣기와 `tabs_guard_close` 는 한 번 켜면 페이지가 사는 동안 끄지 않고 이 자리만 바꾼다 — effect 가 다시 돌며
+ * 끄고 켜는 사이(둘 다 비동기다)에 온 닫기 요청이 묻지 않고 탭을 닫지 않게. 비었으면(확인할 화면이 없다) 닫아도 된다고 답한다.
+ */
+let guard: ((reason: TabCloseReason) => Promise<boolean>) | undefined;
+let armed = false;
+
+function armGuard() {
+  if (armed) return;
+  armed = true;
+  listen<TabCloseRequested>(TAB_CLOSE_REQUESTED_EVENT, ({ request, reason }) => {
+    const asked = guard ? guard(reason) : Promise.resolve(true);
+    asked
+      // 확인이 던지면 닫지 않는다 — 미저장 편집을 잃는 쪽으로 기울지 않게.
+      .catch((e: unknown) => {
+        warn("close check")(e);
+        return false;
+      })
+      .then((close) => invoke("tabs_answer_close", { request, close }))
+      .catch(warn("close answer"));
+  })
+    // 듣기를 건 뒤에 켠다 — 먼저 켜면 그사이의 요청이 답 없이 남는다.
+    .then(() => invoke("tabs_guard_close"))
+    .catch((e: unknown) => {
+      armed = false;
+      warn("close guard")(e);
+    });
+}
+
 export const tauriTabsNative: TabsNative = {
   self: () => getCurrentWebviewWindow().label,
   watch(listener) {
@@ -86,30 +115,10 @@ export const tauriTabsNative: TabsNative = {
   move: (tab, window) => invoke("tabs_move", { tab, window }),
   moveTargets: () => invoke("tabs_move_targets"),
   guardClose(shouldClose) {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen<TabCloseRequested>(TAB_CLOSE_REQUESTED_EVENT, ({ request, reason }) => {
-      // 확인이 던지면 닫지 않는다 — 미저장 편집을 잃는 쪽으로 기울지 않게.
-      shouldClose(reason)
-        .catch((e: unknown) => {
-          warn("close check")(e);
-          return false;
-        })
-        .then((close) => invoke("tabs_answer_close", { request, close }))
-        .catch(warn("close answer"));
-    })
-      .then((off) => {
-        if (disposed) return off();
-        unlisten = off;
-        // 듣기를 건 뒤에 켠다 — 먼저 켜면 그사이의 요청이 답 없이 남는다.
-        return invoke<void>("tabs_guard_close", { on: true });
-      })
-      .catch(warn("close guard"));
+    guard = shouldClose;
+    armGuard();
     return () => {
-      disposed = true;
-      if (!unlisten) return;
-      unlisten();
-      invoke("tabs_guard_close", { on: false }).catch(warn("close guard"));
+      if (guard === shouldClose) guard = undefined;
     };
   },
   setTitle: (title) => invoke("tabs_set_title", { title }),

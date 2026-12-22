@@ -13,7 +13,7 @@ import {
   useKeymap,
   useRegisterActions,
 } from "./keymap/keymap-provider";
-import { type KeymapNative, tauriKeymapNative } from "./keymap/native";
+import { type KeymapNative, keymapNativeFor } from "./keymap/native";
 import {
   FileWindow,
   type FileWindowNative,
@@ -110,7 +110,7 @@ function WindowCheckouts({ kind, children }: { kind: WindowKind; children: React
 
 export function App({
   kind,
-  native = tauriKeymapNative,
+  native = keymapNativeFor(kind),
   welcomeNative = tauriWelcomeNative,
   settingsNative = tauriSettingsNative,
   fileNative,

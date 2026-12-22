@@ -56,7 +56,8 @@ pw-runtime = { path = "../../../crates/pw-runtime" }
 pw-rpc = { path = "../../../crates/pw-rpc" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
-tauri = { version = "2.12.3", features = [] }
+# `unstable`: 한 창에 웹뷰를 여럿 두는 API(`Window::add_child` · `Webview::reparent` — src/tabs.rs, 20-project-tabs.md 결정 PT-D2).
+tauri = { version = "2.12.3", features = ["unstable"] }
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-dialog = "2.8.3"
 tauri-plugin-opener = "2.7.2"

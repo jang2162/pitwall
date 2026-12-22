@@ -15,7 +15,7 @@
 //! | `tabs_open_here` | `projectId` · `worktree?` · `file?` · `line?` · `col?` | 부른 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 다른 탭에 있으면 그 탭으로 간다 |
 //! | `tabs_move` | `tab` · `window` | 그 탭을 다른 창(`null` 이면 새 창)으로 옮긴다 |
 //! | `tabs_move_targets` | — | 옮길 수 있는 다른 창들([`MoveTarget`]) |
-//! | `tabs_guard_close` | `on` | 부른 탭이 닫기 요청에 답할 수 있다 · 없다. 켜지 않은 탭은 묻지 않고 닫는다 |
+//! | `tabs_guard_close` | — | 부른 탭이 이제부터 닫기 요청에 답한다(페이지를 다시 읽으면 풀린다). 부르지 않은 탭은 묻지 않고 닫는다 |
 //! | `tabs_answer_close` | `request` · `close` | [`CLOSE_REQUESTED_EVENT`] 의 답 |
 //! | `tabs_set_title` | `title` | 부른 탭의 이름. 창 제목은 Rust 가 보이는 탭의 것만 쓴다 |
 //! | `tabs_set_marks` | `marks` | 부른 탭의 표지([`TabMarks`]) |

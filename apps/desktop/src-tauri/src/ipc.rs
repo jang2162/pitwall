@@ -35,13 +35,17 @@ use pw_core::registry::Registry;
 use pw_core::registry::bundle::{LOCAL_MACHINE, is_bundle_row_id};
 use pw_core::{FrameSink, HostError, HostRouter, Target};
 
+use crate::tabs::{self, Tabs};
 use crate::windows::{self, FileWindows, WindowKind};
 use pw_rpc::{Caller, Role};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::ipc::{Channel, Invoke};
 use tauri::webview::PageLoadEvent;
-use tauri::{Builder, Manager, Runtime, State, Webview, Window, WindowEvent};
+use tauri::{
+    AppHandle, Builder, Emitter, EventTarget, Manager, Runtime, State, Url, Webview, Window,
+    WindowEvent,
+};
 
 pub type ConnId = u64;
 
@@ -211,10 +215,33 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::perf::perf_report,
             crate::update::window_close_cancelled,
             crate::approval_notice::mcp_approval_notify,
-            crate::debug_attention::debug_stopped_attention
+            crate::debug_attention::debug_stopped_attention,
+            crate::tabs::commands::tabs_list,
+            crate::tabs::commands::tabs_show,
+            crate::tabs::commands::tabs_close,
+            crate::tabs::commands::tabs_reorder,
+            crate::tabs::commands::tabs_new,
+            crate::tabs::commands::tabs_open_here,
+            crate::tabs::commands::tabs_move,
+            crate::tabs::commands::tabs_move_targets,
+            crate::tabs::commands::tabs_guard_close,
+            crate::tabs::commands::tabs_answer_close,
+            crate::tabs::commands::tabs_set_title,
+            crate::tabs::commands::tabs_set_marks,
+            crate::tabs::commands::tabs_reload,
+            crate::tabs::commands::window_bring_forward,
+            crate::tabs::commands::window_set_theme
         ]))
         .on_window_event(on_window_event)
-        .on_page_load(|webview, payload| on_page_load(webview, payload.event()))
+        // Finder 드롭(drop_import.rs). 시험 앱에는 상태가 없다.
+        .on_webview_event(|webview, event| {
+            if let Some(drops) = webview.try_state::<crate::drop_import::DropImport>() {
+                crate::drop_import::on_webview_event(webview, event, &drops);
+            }
+        })
+        .on_page_load(|webview, payload| on_page_load(webview, payload.event(), payload.url()))
+        // macOS · iOS 만 부른다.
+        .on_web_content_process_terminate(tabs::on_process_gone)
 }
 
 /// 부른 창의 종류에 열리지 않은 명령은 `handler` 에 넘기지 않고 거절한다([`crate::app_commands`]).
@@ -238,57 +265,94 @@ fn allow_listed<R: Runtime>(
 }
 
 /// 새로고침하면 프론트엔드는 연결 id 와 채널을 잃는다. 남은 연결은 아무도 닫지 못하므로 새 페이지가 시작될 때 닫는다.
-pub fn on_page_load<R: Runtime>(webview: &Webview<R>, event: PageLoadEvent) {
+pub fn on_page_load<R: Runtime>(webview: &Webview<R>, event: PageLoadEvent, url: &Url) {
     if event == PageLoadEvent::Started {
         webview.state::<IpcState>().page_reloaded(webview.label());
+        tabs::on_page_started(webview, url);
     }
 }
 
-/// 창이 사라지면 그 창의 연결을 닫는다. 창마다 웹뷰가 하나라 창 label 이 곧 웹뷰 label 이다.
-pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
-    if matches!(event, WindowEvent::Destroyed) {
-        window.state::<IpcState>().close_webview(window.label());
-        if let Some(files) = window.try_state::<FileWindows>() {
-            files.forget(window.label());
-        }
-        // 프로젝트 창이 사라지면 그 프로젝트의 실행을 끝낸다(17-m6-plan M6-02 ① — 실행이 남아 있으면 창이 닫기 전에 확인한다,
-        // M6-06 ⑥). 다시 불러오기는 창을 없애지 않으므로 실행이 그대로다.
-        if let Some(project) = window.label().strip_prefix("project-") {
-            pw_run::runs::project_closed(project);
-        }
-        // MCP 승인의 포커스 순서에서 뺀다(pw_mcp::approval).
-        if let Some(mcp) = window.try_state::<pw_mcp::sessions::Sessions>() {
-            mcp.approvals().window_closed(window.label());
-        }
-        // 그 창의 승인 알림 상태(approval_notice.rs)를 지운다.
-        if let Some(notices) = window.try_state::<crate::approval_notice::ApprovalNotices>() {
-            notices.focused(window.label());
+/// 웹뷰가 사라졌다 — 그 웹뷰의 것을 모두 정리한다. 탭을 닫는 길 · 탭 자리에서 웹뷰를 바꾸는 길 · 창이 사라지는 길이 모두 이것을 부른다
+/// (tabs.rs 머리 주석).
+pub fn webview_gone<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if let Some(ipc) = app.try_state::<IpcState>() {
+        ipc.close_webview(label);
+    }
+    if let Some(files) = app.try_state::<FileWindows>() {
+        files.forget(label);
+    }
+    // 프로젝트 탭이 사라지면 그 프로젝트의 실행을 끝낸다(17-m6-plan M6-02 ① — 실행이 남아 있으면 탭이 닫기 전에 확인한다,
+    // M6-06 ⑥). 다시 불러오기 · 웹뷰 프로세스의 죽음은 탭을 없애지 않으므로 실행이 그대로다.
+    if let Some(project) = windows::project_of_label(label) {
+        for id in crate::launch::projects_of_tab(app, project) {
+            pw_run::runs::project_closed(&id);
         }
     }
-    // 창이 앞에 온 것도 사람의 입력이다(원격의 열기 요청이 고를 Desktop — remote_open.rs). 시험 앱에는 없다.
-    if let (WindowEvent::Focused(true), Some(input)) = (
-        event,
-        window.try_state::<Arc<crate::remote_open::LastInput>>(),
-    ) {
+    // MCP 승인의 포커스 순서에서 뺀다(pw_mcp::approval).
+    if let Some(mcp) = app.try_state::<pw_mcp::sessions::Sessions>() {
+        mcp.approvals().window_closed(label);
+    }
+    // 그 웹뷰의 승인 알림 상태(approval_notice.rs)를 지운다.
+    if let Some(notices) = app.try_state::<crate::approval_notice::ApprovalNotices>() {
+        notices.focused(label);
+    }
+    // Finder 드롭 기록(drop_import.rs).
+    if let Some(drops) = app.try_state::<crate::drop_import::DropImport>() {
+        drops.drops.forget(label);
+    }
+}
+
+/// 이 웹뷰가 앞에 왔다: 창이 앞에 왔고 그 창에 보이는 웹뷰이거나, 앞에 있는 창에서 이 탭으로 바꿨다. 시험 앱에는 상태가 없다.
+pub fn came_forward<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    // 사람의 입력이다(원격의 열기 요청이 고를 Desktop — remote_open.rs).
+    if let Some(input) = app.try_state::<Arc<crate::remote_open::LastInput>>() {
         input.note();
     }
-    // MCP 승인의 「가장 최근에 앞에 있던 창」(pw_mcp::approval — 프로젝트 없는 요청이 갈 창). 시험 앱에는 없다.
-    if let (WindowEvent::Focused(true), Some(mcp)) =
-        (event, window.try_state::<pw_mcp::sessions::Sessions>())
-    {
-        mcp.approvals().focused(window.label());
+    // MCP 승인의 「가장 최근에 앞에 있던 창」(pw_mcp::approval — 프로젝트 없는 요청이 갈 곳).
+    if let Some(mcp) = app.try_state::<pw_mcp::sessions::Sessions>() {
+        mcp.approvals().focused(label);
     }
-    // 앞에 온 창의 승인 요청은 다시 OS 알림을 낼 수 있다(approval_notice.rs — 창마다 앞에 올 때까지 한 번).
-    if let (WindowEvent::Focused(true), Some(notices)) = (
-        event,
-        window.try_state::<crate::approval_notice::ApprovalNotices>(),
-    ) {
-        notices.focused(window.label());
+    // 앞에 온 웹뷰의 승인 요청은 다시 OS 알림을 낼 수 있다(approval_notice.rs — 앞에 올 때까지 한 번).
+    if let Some(notices) = app.try_state::<crate::approval_notice::ApprovalNotices>() {
+        notices.focused(label);
     }
-    // Finder 드롭 기록(drop_import.rs). 시험 앱에는 없다.
-    if let Some(drops) = window.try_state::<crate::drop_import::DropImport>() {
-        crate::drop_import::on_window_event(window, event, &drops);
+}
+
+/// 사람이 지금 이 웹뷰를 보고 있는가: 창이 포커스를 가졌고, 탭이면 보이는 탭이다.
+pub fn in_front<R: Runtime>(webview: &Webview<R>) -> bool {
+    let shown = webview
+        .try_state::<Tabs>()
+        .is_none_or(|tabs| tabs.is_shown(webview.label()));
+    shown && webview.window().is_focused().unwrap_or(false)
+}
+
+/// 창 이벤트. 탭 창의 label 은 웹뷰 label 이 아니다 — 그 창의 탭은 [`crate::tabs`] 가 안다. 설정 · 단일 파일 창은 웹뷰 하나가 창 하나라
+/// 창 label 이 곧 웹뷰 label 이다.
+pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    let app = window.app_handle();
+    let label = window.label();
+    match event {
+        WindowEvent::CloseRequested { api, .. } if tabs::on_close_requested(app, label) => {
+            api.prevent_close();
+        }
+        WindowEvent::Destroyed if WindowKind::of_label(label).is_some() => {
+            webview_gone(app, label);
+        }
+        WindowEvent::Focused(true) => {
+            let shown = window
+                .try_state::<Tabs>()
+                .and_then(|tabs| tabs.active_in(label));
+            came_forward(app, shown.as_deref().unwrap_or(label));
+        }
+        WindowEvent::ThemeChanged(theme) => {
+            for webview in window.webviews() {
+                let target = EventTarget::webview_window(webview.label());
+                let _ = app.emit_to(target, tabs::contract::THEME_CHANGED_EVENT, theme);
+            }
+        }
+        _ => {}
     }
+    tabs::on_window_event(window, event);
 }
 
 // Session 이 메시지를 처리하며 tokio 태스크를 띄우므로 command 는 async 로 둔다 — Tauri 의 async command 는
@@ -329,9 +393,9 @@ async fn rpc_connect<R: Runtime>(
         _ => conn.sink,
     };
     let id = state.next_conn.fetch_add(1, Ordering::Relaxed);
-    // Tauri 는 Destroyed 를 창별 훅에 넘기기 전에 매니저에서 창을 지운다. 그래서 이 확인과 훅 중 어느 쪽이 먼저든
-    // 닫힌 창의 연결은 남지 않는다.
-    let alive = webview.app_handle().get_webview_window(&label).is_some();
+    // 웹뷰가 매니저에서 빠진 뒤에 정리([`webview_gone`])가 돈다 — 탭은 `Webview::close` 가, 창은 Tauri 가 Destroyed 를 넘기기 전에
+    // 뺀다. 그래서 이 확인과 정리 중 어느 쪽이 먼저든 닫힌 웹뷰의 연결은 남지 않는다.
+    let alive = webview.app_handle().get_webview(&label).is_some();
     if !state.register(&label, page, alive, id, sink) {
         return Err(IpcError::PageGone);
     }
@@ -724,7 +788,7 @@ mod tests {
     #[test]
     fn ping_round_trips_through_ipc() {
         let f = fixture();
-        let welcome = window(&f.app, "welcome");
+        let welcome = window(&f.app, "welcome-1");
         let conn = connect(&welcome, 7, json!({"hostId": "local"}));
 
         send(
@@ -849,7 +913,7 @@ mod tests {
             denied
         );
         assert!(set(&wb, json!({"projectId": b}), &b).get("error").is_none());
-        let welcome = window(&f.app, "welcome");
+        let welcome = window(&f.app, "welcome-1");
         let settings = window(&f.app, "settings");
         for w in [&welcome, &settings] {
             assert_eq!(
@@ -1076,7 +1140,7 @@ mod tests {
         for other in [
             window(&f.app, &crate::windows::project_label(&a)),
             window(&f.app, &crate::windows::project_label(&other_bundle.id)),
-            window(&f.app, "welcome"),
+            window(&f.app, "welcome-1"),
         ] {
             assert_eq!(
                 refused(&other, json!({"projectId": bundle.id})),
@@ -1267,7 +1331,10 @@ mod tests {
             .unwrap_err();
             assert_eq!(err, json!({"kind": "projectScope"}), "{label}");
         }
-        for label in [crate::windows::project_label(&other), "welcome".to_owned()] {
+        for label in [
+            crate::windows::project_label(&other),
+            "welcome-1".to_owned(),
+        ] {
             let w = window(&f.app, &label);
             let page = invoke(&w, "rpc_page", json!({})).unwrap();
             let err = invoke(
@@ -1283,7 +1350,7 @@ mod tests {
     #[test]
     fn a_window_cannot_use_another_windows_connection() {
         let f = fixture();
-        let a = window(&f.app, "welcome");
+        let a = window(&f.app, "welcome-1");
         let b = window(&f.app, "settings");
         let conn = connect(&a, 1, json!({"hostId": "local"}));
         let frame = json!({"jsonrpc": "2.0", "id": 1, "method": "host.ping"});
@@ -1292,13 +1359,13 @@ mod tests {
             json!({"kind": "unknownConnection", "conn": conn})
         );
         assert!(invoke(&b, "rpc_disconnect", json!({"conn": conn})).is_err());
-        assert_eq!(f.app.state::<IpcState>().connection_count("welcome"), 1);
+        assert_eq!(f.app.state::<IpcState>().connection_count("welcome-1"), 1);
     }
 
     #[test]
     fn disconnect_closes_the_connection_and_cancels_its_streams() {
         let f = fixture();
-        let w = window(&f.app, "welcome");
+        let w = window(&f.app, "welcome-1");
         let conn = connect(&w, 3, json!({"hostId": "local"}));
         let mut finished = finished_events(&f.host);
         start_demo(&f, &w, conn, 3);
@@ -1351,7 +1418,7 @@ mod tests {
         let (mine, theirs) = (start("p1"), start("p2"));
         let state = |project: &str, id: &str| runs.find(project, id).unwrap().state();
 
-        let welcome = window(&f.app, "welcome");
+        let welcome = window(&f.app, "welcome-1");
         on_window_event(&welcome.as_ref().window(), &WindowEvent::Destroyed);
         assert_eq!(state("p1", &mine), RunState::Running);
 
@@ -1364,7 +1431,7 @@ mod tests {
     #[test]
     fn closing_a_window_closes_its_connections_and_cancels_their_work() {
         let f = fixture();
-        let welcome = window(&f.app, "welcome");
+        let welcome = window(&f.app, "welcome-1");
         let other = window(&f.app, "settings");
         let conn = connect(&welcome, 5, json!({"hostId": "local"}));
         connect(&welcome, 6, json!({"hostId": "local"}));
@@ -1376,7 +1443,7 @@ mod tests {
         on_window_event(&welcome.as_ref().window(), &WindowEvent::Destroyed);
 
         let state = f.app.state::<IpcState>();
-        assert_eq!(state.connection_count("welcome"), 0);
+        assert_eq!(state.connection_count("welcome-1"), 0);
         assert_eq!(state.connection_count("settings"), 1);
         assert_eq!(wait_finished(&mut finished), TaskStatus::Cancelled);
         // 닫힌 연결의 스트림은 cancelled 로 끝났다고 웹뷰 쪽에 알린다.
@@ -1393,25 +1460,25 @@ mod tests {
     #[test]
     fn page_reload_closes_the_pages_connections_and_cancels_their_work() {
         let f = fixture();
-        let w = window(&f.app, "welcome");
+        let w = window(&f.app, "welcome-1");
         let conn = connect(&w, 4, json!({"hostId": "local"}));
         let mut finished = finished_events(&f.host);
         start_demo(&f, &w, conn, 4);
 
         // 로드가 끝난 것(Finished)으로는 닫지 않는다.
-        on_page_load(w.as_ref(), PageLoadEvent::Finished);
-        assert_eq!(f.app.state::<IpcState>().connection_count("welcome"), 1);
+        on_page_load(w.as_ref(), PageLoadEvent::Finished, &w.url().unwrap());
+        assert_eq!(f.app.state::<IpcState>().connection_count("welcome-1"), 1);
 
         // mock 런타임은 페이지 로드 이벤트를 내지 않는다. 앱에 건 것과 같은 훅을 직접 부른다.
-        on_page_load(w.as_ref(), PageLoadEvent::Started);
-        assert_eq!(f.app.state::<IpcState>().connection_count("welcome"), 0);
+        on_page_load(w.as_ref(), PageLoadEvent::Started, &w.url().unwrap());
+        assert_eq!(f.app.state::<IpcState>().connection_count("welcome-1"), 0);
         assert_eq!(wait_finished(&mut finished), TaskStatus::Cancelled);
         // Host 쪽에서 닫힌 연결의 채널은 종료 표시로 끝난다.
         let closed: Value = serde_json::from_str(CLOSED_FRAME).unwrap();
         while next_frame(&f, 4) != closed {}
         // 새 페이지는 다시 연결할 수 있다.
         connect(&w, 5, json!({"hostId": "local"}));
-        assert_eq!(f.app.state::<IpcState>().connection_count("welcome"), 1);
+        assert_eq!(f.app.state::<IpcState>().connection_count("welcome-1"), 1);
     }
 
     /// 버려지면 표시하는 sink. 등록되지 않은 연결이 실제로 닫히는지(버려지는지) 본다.
@@ -1435,22 +1502,22 @@ mod tests {
     #[test]
     fn a_connect_that_races_a_reload_is_closed_not_registered() {
         let f = fixture();
-        let w = window(&f.app, "welcome");
+        let w = window(&f.app, "welcome-1");
         let state = f.app.state::<IpcState>();
         // rpc_connect 가 연결을 여는 동안(await) 페이지가 다시 로드된 경우.
-        let page = state.current_page("welcome");
-        on_page_load(w.as_ref(), PageLoadEvent::Started);
+        let page = state.current_page("welcome-1");
+        on_page_load(w.as_ref(), PageLoadEvent::Started, &w.url().unwrap());
         let (dropped, sink) = flag();
-        assert!(!state.register("welcome", page, true, 100, sink));
+        assert!(!state.register("welcome-1", page, true, 100, sink));
         assert!(dropped.load(Ordering::SeqCst));
-        assert_eq!(state.connection_count("welcome"), 0);
+        assert_eq!(state.connection_count("welcome-1"), 0);
 
         // 세대가 그대로면 등록된다.
-        let page = state.current_page("welcome");
+        let page = state.current_page("welcome-1");
         let (dropped, sink) = flag();
-        assert!(state.register("welcome", page, true, 101, sink));
+        assert!(state.register("welcome-1", page, true, 101, sink));
         assert!(!dropped.load(Ordering::SeqCst));
-        assert_eq!(state.connection_count("welcome"), 1);
+        assert_eq!(state.connection_count("welcome-1"), 1);
     }
 
     #[test]
@@ -1470,10 +1537,10 @@ mod tests {
     #[test]
     fn a_connect_sent_by_the_old_page_is_refused_after_the_reload() {
         let f = fixture();
-        let w = window(&f.app, "welcome");
+        let w = window(&f.app, "welcome-1");
         let state = f.app.state::<IpcState>();
-        let old_page = state.current_page("welcome");
-        on_page_load(w.as_ref(), PageLoadEvent::Started);
+        let old_page = state.current_page("welcome-1");
+        on_page_load(w.as_ref(), PageLoadEvent::Started, &w.url().unwrap());
 
         let err = invoke(
             &w,
@@ -1482,21 +1549,21 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err, json!({"kind": "pageGone"}));
-        assert_eq!(state.connection_count("welcome"), 0);
+        assert_eq!(state.connection_count("welcome-1"), 0);
     }
 
     #[test]
     fn rpc_page_hands_out_a_new_generation_after_each_reload() {
         let f = fixture();
-        let w = window(&f.app, "welcome");
+        let w = window(&f.app, "welcome-1");
         let first = invoke(&w, "rpc_page", json!({})).unwrap();
         assert_eq!(invoke(&w, "rpc_page", json!({})).unwrap(), first);
-        on_page_load(w.as_ref(), PageLoadEvent::Started);
+        on_page_load(w.as_ref(), PageLoadEvent::Started, &w.url().unwrap());
         let second = invoke(&w, "rpc_page", json!({})).unwrap();
         assert_ne!(second, first);
         // 새 문서는 새 세대로 연결할 수 있다.
         connect(&w, 3, json!({"hostId": "local"}));
-        assert_eq!(f.app.state::<IpcState>().connection_count("welcome"), 1);
+        assert_eq!(f.app.state::<IpcState>().connection_count("welcome-1"), 1);
     }
 
     /// 단일 파일 창의 연결은 그 창의 파일 하나로 범위가 좁다: 파일 범위로 선언하지 않은 메서드(`host.demoTask`)는 owner 메서드여도
@@ -1540,7 +1607,7 @@ mod tests {
         assert_eq!(err, json!({"kind": "fileScope"}));
 
         // 같은 Host 에 연 다른 창의 연결은 owner 전체다.
-        let welcome = window(&f.app, "welcome");
+        let welcome = window(&f.app, "welcome-1");
         let other = connect(&welcome, 3, json!({"hostId": "local"}));
         send(
             &welcome,

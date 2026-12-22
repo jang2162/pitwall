@@ -43,6 +43,7 @@ impl WindowHost {
         let app = tauri::test::mock_app();
         app.manage(crate::launch::Launch::new(host.registry().cloned()));
         app.manage(windows::PendingOpens::default());
+        app.manage(crate::tabs::Tabs::default());
         requests.attach(Arc::new(crate::agent_open::WindowOpener::new(
             app.handle().clone(),
         )));
@@ -68,7 +69,7 @@ impl WindowHost {
 
     fn has_window(&self, project: &str) -> bool {
         self.app
-            .get_webview_window(&windows::project_label(project))
+            .get_webview(&windows::project_label(project))
             .is_some()
     }
 }

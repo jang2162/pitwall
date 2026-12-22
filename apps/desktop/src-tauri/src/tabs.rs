@@ -1,5 +1,1320 @@
-//! 프로젝트 탭 계층(docs/design/20-project-tabs.md 「창과 탭」 · 「한 webview 냐, 탭마다 webview 냐」).
+//! 프로젝트 탭 계층(docs/design/20-project-tabs.md 「창과 탭」 · 「한 webview 냐, 탭마다 webview 냐」). OS 창 하나에 자식 웹뷰를 탭마다 두고
+//! 보이는 하나만 `show` 한다. 웹뷰와의 명령 · 이벤트는 [`contract`], 상태는 [`model`], 창 · 웹뷰를 만들고 바꾸는 일이 여기다.
+//!
+//! 잠금 둘을 이렇게 쓴다:
+//! - [`Tabs::ops`] 는 창 · 웹뷰를 바꾸는 일 하나(열기 · 보이기 · 닫기 · 옮기기)를 통째로 직렬화한다. 그 일은 메인 스레드를 기다리므로
+//!   **메인 스레드에서 이 잠금을 기다리면 교착한다** — 메인 스레드의 이벤트 처리기 · 메뉴는 [`later`] 로 다른 스레드에 넘긴다.
+//! - [`Tabs::model`] 은 상태를 읽고 고치는 동안만 잡는다. 잡은 채 Tauri 를 부르지 않는다(메인 스레드의 처리기도 이것을 잡는다).
+//!
+//! 탭이 사라지는 길은 셋(닫기 · 자리에서 바꾸기 · 창이 사라짐)이고 모두 [`ipc::webview_gone`] 하나로 정리한다 — 웹뷰에는 닫힘 이벤트가
+//! 없다.
 
-// 계약만 먼저 둔다 — 쓰는 쪽(탭 열기 · 닫기 · 명령)이 다음 커밋에 온다.
-#[allow(dead_code)]
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
+use std::time::Duration;
+
+use pw_core::Subscription;
+use pw_core::registry::Registry;
+use tauri::webview::WebviewBuilder;
+use tauri::window::WindowBuilder;
+use tauri::{
+    AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, PhysicalPosition,
+    Runtime, Url, Webview, WebviewUrl, Window, WindowEvent,
+};
+
+use crate::windows::{self, Activation, PendingOpens, ProjectOpen, WindowKind};
+use crate::{ipc, launch, update};
+
+pub mod commands;
 pub mod contract;
+mod model;
+mod session;
+
+use contract::{CloseReason, CloseRequested, TabKind, TabList, TabMarks};
+use model::{Entry, Model, Step, WindowTabs};
+use session::{Bounds, Session};
+
+/// 창을 끌거나 크기를 바꾸는 동안 세션 파일을 다시 쓰지 않게 기다리는 시간.
+const SAVE_AFTER: Duration = Duration::from_millis(400);
+
+/// 앱 상태.
+#[derive(Default)]
+pub struct Tabs {
+    model: Mutex<Model>,
+    ops: Mutex<()>,
+    /// `$DATA/session.json`. 없으면(시험) 저장하지 않는다.
+    file: Option<PathBuf>,
+    save_turn: AtomicU64,
+    saving: Mutex<()>,
+    /// 앱 페이지의 주소(쿼리 없이). 첫 페이지가 뜰 때 적는다 — 개발 서버와 번들이 다르고, 프로세스가 죽은 웹뷰에는 물을 수 없다.
+    page: OnceLock<Url>,
+}
+
+impl Tabs {
+    pub fn new(data: &std::path::Path) -> Self {
+        Self {
+            file: Some(data.join(session::FILE)),
+            ..Self::default()
+        }
+    }
+
+    fn model(&self) -> MutexGuard<'_, Model> {
+        self.model.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn ops(&self) -> MutexGuard<'_, ()> {
+        self.ops.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 그 웹뷰가 자기 창의 보이는 탭인가. 탭이 아닌 웹뷰(설정 · 단일 파일 창)는 창 전체라 늘 참이다.
+    pub fn is_shown(&self, label: &str) -> bool {
+        let model = self.model();
+        model.entry(label).is_none() || model.is_active(label)
+    }
+
+    /// 그 창의 보이는 탭. 탭 창이 아니면 `None`.
+    pub fn active_in(&self, window: &str) -> Option<String> {
+        self.model().window(window).map(|w| w.active.clone())
+    }
+
+    /// 그 탭이 탭 줄에 있는가(아직 띄우지 않은 탭도).
+    pub fn has(&self, label: &str) -> bool {
+        self.model().entry(label).is_some()
+    }
+
+    pub fn quitting(&self) -> bool {
+        self.model().quitting
+    }
+}
+
+/// 열 프로젝트(묶음).
+pub struct Project<'a> {
+    /// 창 id — `launch::window_id_for`.
+    pub id: &'a str,
+    pub name: &'a str,
+    pub root: Option<String>,
+}
+
+/// 새 프로젝트 탭이 드는 자리.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// 「드는 창」 의 끝(20-project-tabs.md 「창과 탭」).
+    Host,
+    /// 이 탭의 자리. 그 프로젝트가 이미 다른 탭이면 그리로 가고, 이 탭은 `always_close` 이거나 창에 다른 탭이 있을 때 닫는다.
+    Instead { tab: String, always_close: bool },
+}
+
+/// 메인 스레드에서 돌리고 결과를 기다린다. 메인 스레드에서 부르면 그 자리에서 돈다.
+fn on_main<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    f: impl FnOnce(&AppHandle<R>) -> T + Send + 'static,
+) -> tauri::Result<T> {
+    let (tx, rx) = mpsc::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(f(&handle));
+    })?;
+    // 보내는 쪽이 사라졌다 = 이벤트 루프가 끝나는 중이다.
+    rx.recv()
+        .map_err(|e| tauri::Error::Io(std::io::Error::other(e)))
+}
+
+/// 메인 스레드의 처리기가 [`Tabs::ops`] 를 쓰는 일을 넘기는 길.
+fn later<R: Runtime>(app: &AppHandle<R>, f: impl FnOnce(&AppHandle<R>) + Send + 'static) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || f(&app));
+}
+
+fn warn_err(what: &str, result: tauri::Result<()>) {
+    if let Err(error) = result {
+        tracing::warn!(%error, "{what} failed");
+    }
+}
+
+// ── 창 · 웹뷰 ─────────────────────────────────────────────────────────────
+
+/// 탭 웹뷰가 덮을 크기. macOS 는 창 크기로 잰다 — 탭을 받은 창의 `inner_size` 가 창이 아니라 옮겨 온 웹뷰의 크기를 준다
+/// (`tauri-runtime-wry` 2.12.1). overlay 타이틀바라 두 크기가 같다.
+fn tab_area<R: Runtime>(window: &Window<R>) -> tauri::Result<LogicalSize<f64>> {
+    let size = if cfg!(target_os = "macos") {
+        window.outer_size()?
+    } else {
+        window.inner_size()?
+    };
+    Ok(size.to_logical(window.scale_factor()?))
+}
+
+/// 창에 탭 웹뷰를 더한다. 메인 스레드에서 부른다. 숨길 것이면 만들자마자 숨긴다 — 사이에 그리기가 끼지 않는다.
+fn add_webview<R: Runtime>(
+    window: &Window<R>,
+    id: &str,
+    url: WebviewUrl,
+    visible: bool,
+) -> tauri::Result<Webview<R>> {
+    let builder = WebviewBuilder::new(id, url)
+        .auto_resize()
+        // 뒤 탭이 보이는 탭의 키보드 포커스를 가져가지 않게.
+        .focused(visible)
+        // 줌 · 스와이프는 windows.rs 의 `build_titled` 와 같다.
+        .zoom_hotkeys_enabled(false);
+    let builder = match windows::webview_store(window.app_handle()) {
+        Some(id) => builder.data_store_identifier(id),
+        None => builder,
+    };
+    let webview = window.add_child(builder, LogicalPosition::new(0., 0.), tab_area(window)?)?;
+    if !visible {
+        webview.hide()?;
+    }
+    Ok(webview)
+}
+
+/// 탭 창과 그 첫 웹뷰를 만든다. 둘을 메인 스레드의 한 번에 만들어 빈 창이 그려지지 않는다.
+fn build_window<R: Runtime>(
+    app: &AppHandle<R>,
+    label: &str,
+    title: &str,
+    bounds: Option<Bounds>,
+    focused: bool,
+    first: Option<(String, WebviewUrl)>,
+) -> tauri::Result<()> {
+    let (label, title) = (label.to_owned(), title.to_owned());
+    on_main(app, move |app| {
+        let (width, height) = WindowKind::Project.inner_size();
+        let builder = WindowBuilder::new(app, &label)
+            .title(title)
+            .inner_size(width, height)
+            // 끄면 앱을 활성화하지 않는다(windows.rs 의 `build_titled`).
+            .focused(focused);
+        let builder = match bounds {
+            Some(b) => {
+                let sized = builder.inner_size(b.width.into(), b.height.into());
+                if b.reachable(&screens(app)) {
+                    sized.position(b.x.into(), b.y.into())
+                } else {
+                    sized
+                }
+            }
+            None => builder,
+        };
+        #[cfg(target_os = "macos")]
+        let builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+        let window = builder.build()?;
+        if let Some((id, url)) = first
+            && let Err(e) = add_webview(&window, &id, url, true)
+        {
+            let _ = window.destroy();
+            return Err(e);
+        }
+        note_bounds(&window);
+        Ok(())
+    })?
+}
+
+fn screens<R: Runtime>(app: &AppHandle<R>) -> Vec<Bounds> {
+    app.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let position = m.position().to_logical::<i32>(m.scale_factor());
+            let size = m.size().to_logical::<u32>(m.scale_factor());
+            Bounds {
+                x: position.x,
+                y: position.y,
+                width: size.width,
+                height: size.height,
+            }
+        })
+        .collect()
+}
+
+/// 창의 지금 자리 · 크기를 적는다. 전체 화면 · 최소화 · (macOS 밖의) 최대화 동안의 값은 되살릴 자리가 아니라 건너뛴다.
+fn note_bounds<R: Runtime>(window: &Window<R>) {
+    let read = || -> tauri::Result<Option<Bounds>> {
+        let maximized = !cfg!(target_os = "macos") && window.is_maximized()?;
+        if maximized || window.is_fullscreen()? || window.is_minimized()? {
+            return Ok(None);
+        }
+        let scale = window.scale_factor()?;
+        let position: PhysicalPosition<i32> = window.outer_position()?;
+        let position = position.to_logical::<i32>(scale);
+        let size = tab_area(window)?;
+        Ok((size.width >= 1. && size.height >= 1.).then_some(Bounds {
+            x: position.x,
+            y: position.y,
+            width: size.width as u32,
+            height: size.height as u32,
+        }))
+    };
+    match read() {
+        Ok(Some(bounds)) => {
+            if let Some(tabs) = window.try_state::<Tabs>()
+                && let Some(entry) = tabs.model().window_mut(window.label())
+            {
+                entry.bounds = Some(bounds);
+            }
+        }
+        Ok(None) => {}
+        Err(error) => tracing::debug!(%error, "cannot read the window bounds"),
+    }
+}
+
+/// 그 창을 앞으로 가져온다.
+fn raise<R: Runtime>(app: &AppHandle<R>, window: &str) -> tauri::Result<()> {
+    let Some(window) = app.get_window(window) else {
+        return Ok(());
+    };
+    window.unminimize()?;
+    window.show()?;
+    window.set_focus()
+}
+
+fn is_focused<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
+    app.get_window(window)
+        .is_some_and(|w| w.is_focused().unwrap_or(false))
+}
+
+/// 포커스된 OS 창의 label.
+fn focused_window<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.windows()
+        .into_iter()
+        .find(|(_, w)| w.is_focused().unwrap_or(false))
+        .map(|(label, _)| label)
+}
+
+/// 보이는 탭의 이름을 창 제목으로 쓴다. 창 제목을 쓰는 곳은 여기뿐이다 — 숨은 탭이 낸 이름은 닿지 않는다.
+fn apply_title<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let title = {
+        let tabs = app.state::<Tabs>();
+        let model = tabs.model();
+        let Some(window) = model.window(label) else {
+            return;
+        };
+        window
+            .active_title()
+            .unwrap_or(windows::APP_TITLE)
+            .to_owned()
+    };
+    #[cfg(test)]
+    tests::titled(label, &title);
+    if let Some(window) = app.get_window(label) {
+        warn_err("setting the window title", window.set_title(&title));
+    }
+}
+
+/// 창의 탭 웹뷰 모두에 지금 목록을 보내고 세션 저장을 건다.
+fn announce<R: Runtime>(app: &AppHandle<R>, window: &str) {
+    let list = app.state::<Tabs>().model().list(window, true);
+    if let Some(list) = list {
+        for tab in list.tabs.iter().filter(|t| t.loaded) {
+            warn_err(
+                "sending the tab list",
+                app.emit_to(
+                    EventTarget::webview_window(&tab.id),
+                    contract::CHANGED_EVENT,
+                    &list,
+                ),
+            );
+        }
+    }
+    save_soon(app);
+}
+
+// ── 세션 ──────────────────────────────────────────────────────────────────
+
+fn save_soon<R: Runtime>(app: &AppHandle<R>) {
+    let tabs = app.state::<Tabs>();
+    if tabs.file.is_none() {
+        return;
+    }
+    let turn = tabs.save_turn.fetch_add(1, Ordering::Relaxed) + 1;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SAVE_AFTER).await;
+        if app.state::<Tabs>().save_turn.load(Ordering::Relaxed) == turn {
+            let _ = tauri::async_runtime::spawn_blocking(move || save_now(&app)).await;
+        }
+    });
+}
+
+/// 지금 세션을 쓴다. 앱이 끝날 때도 부른다.
+pub fn save_now<R: Runtime>(app: &AppHandle<R>) {
+    let Some(tabs) = app.try_state::<Tabs>() else {
+        return;
+    };
+    let Some(file) = &tabs.file else { return };
+    let _saving = tabs.saving.lock().unwrap_or_else(PoisonError::into_inner);
+    let session = tabs.model().session();
+    if let Err(error) = session.write(file) {
+        tracing::warn!(file = %file.display(), %error, "cannot save the session");
+    }
+}
+
+/// 지난 창 · 탭을 되살린다. 창마다 보이던 탭만 띄우고 나머지는 처음 고를 때 띄운다(PT-D3). 레지스트리에 없는 프로젝트의 탭은 뺀다.
+/// 되살린 창 수를 돌려준다.
+pub fn restore<R: Runtime>(app: &AppHandle<R>, registry: Option<&Registry>) -> usize {
+    let tabs = app.state::<Tabs>();
+    let Some(file) = &tabs.file else { return 0 };
+    let session = Session::read(file);
+    let _ops = tabs.ops();
+    let count = session.windows.len();
+    let mut restored = 0;
+    let mut taken = std::collections::HashSet::new();
+    for (at, saved) in session.windows.into_iter().enumerate() {
+        let projects: Vec<Entry> = saved
+            .projects
+            .iter()
+            .filter_map(|id| launch::describe(registry?, id))
+            // 묶음으로 합쳐진 두 프로젝트는 탭 하나다.
+            .filter(|(id, _, _)| taken.insert(id.clone()))
+            .map(|(id, name, root)| Entry::project(&id, &name, root))
+            .collect();
+        // 새 탭 화면뿐이던 창은 새 탭 화면 하나로 연다. 프로젝트가 모두 사라진 창은 열지 않는다.
+        let entries = match (projects.is_empty(), saved.projects.is_empty()) {
+            (false, _) => projects,
+            (true, true) => vec![Entry::new_tab(tabs.model().next_new_tab_label())],
+            (true, false) => continue,
+        };
+        let active = saved
+            .active
+            .and_then(|id| Some(launch::describe(registry?, &id)?.0))
+            .map(|id| windows::project_label(&id))
+            .filter(|id| entries.iter().any(|e| e.id == *id))
+            .unwrap_or_else(|| entries[0].id.clone());
+        match open_window(app, entries, &active, saved.bounds, at + 1 == count) {
+            Ok(_) => restored += 1,
+            Err(error) => tracing::error!(%error, "cannot restore a window"),
+        }
+    }
+    tracing::info!(restored, "restored the last session");
+    restored
+}
+
+/// 탭 창을 연다. `active` 만 띄운다. [`Tabs::ops`] 를 쥔 채 부른다.
+fn open_window<R: Runtime>(
+    app: &AppHandle<R>,
+    mut entries: Vec<Entry>,
+    active: &str,
+    bounds: Option<Bounds>,
+    front: bool,
+) -> tauri::Result<String> {
+    let tabs = app.state::<Tabs>();
+    let first = entries
+        .iter_mut()
+        .find(|e| e.id == active)
+        .expect("the active tab is one of the tabs");
+    first.loaded = true;
+    let title = first.title.clone();
+    let url = tab_url(app, first);
+    if let Some(project) = first.project_id() {
+        launch::prepare_tab(app, project);
+    }
+    // 웹뷰가 뜨자마자 부르는 명령이 자기를 찾게 목록에 먼저 적는다.
+    let label = {
+        let mut model = tabs.model();
+        let label = model.next_window_label();
+        model.add_window(WindowTabs::new(
+            label.clone(),
+            entries,
+            active.to_owned(),
+            bounds,
+        ));
+        if front {
+            model.came_forward(&label);
+        }
+        label
+    };
+    let title = title.as_deref().unwrap_or(windows::APP_TITLE);
+    #[cfg(test)]
+    windows::tests::built(active, title, front);
+    let first = Some((active.to_owned(), url));
+    if let Err(e) = build_window(app, &label, title, bounds, front, first) {
+        tabs.model().remove_window(&label);
+        return Err(e);
+    }
+    announce(app, &label);
+    Ok(label)
+}
+
+// ── 탭 열기 · 보이기 ───────────────────────────────────────────────────────
+
+fn tab_url<R: Runtime>(app: &AppHandle<R>, entry: &Entry) -> WebviewUrl {
+    match entry.project_id() {
+        Some(project) => {
+            let perf = crate::perf::project_query(app);
+            let mut query = vec![("project", project)];
+            query.extend(perf.iter().map(|(k, v)| (*k, v.as_str())));
+            WindowKind::Project.url_with(&query)
+        }
+        None => WindowKind::Welcome.url(),
+    }
+}
+
+/// 탭의 웹뷰를 (숨긴 채) 띄운다. 이미 떠 있으면 아무것도 하지 않는다. 새로 띄웠으면 참.
+fn load<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<bool> {
+    let tabs = app.state::<Tabs>();
+    let (window, entry) = {
+        let mut model = tabs.model();
+        let Some(window) = model.window_of(id).map(|w| w.label.clone()) else {
+            return Err(tauri::Error::WebviewNotFound);
+        };
+        let entry = model.entry_mut(id).expect("found above");
+        if entry.loaded {
+            return Ok(false);
+        }
+        entry.loaded = true;
+        (window, entry.clone())
+    };
+    if let Some(project) = entry.project_id() {
+        // 띄우지 않은 사이 바뀐 이름을 따라잡는다.
+        if let Some((name, root)) = launch::prepare_tab(app, project)
+            && let Some(entry) = tabs.model().entry_mut(id)
+        {
+            entry.title = Some(name);
+            entry.root = root;
+        }
+    }
+    #[cfg(test)]
+    windows::tests::built(id, entry.title.as_deref().unwrap_or_default(), false);
+    let url = tab_url(app, &entry);
+    let label = id.to_owned();
+    let added = on_main(app, move |app| {
+        let window = app
+            .get_window(&window)
+            .ok_or(tauri::Error::WindowNotFound)?;
+        add_webview(&window, &label, url, false).map(drop)
+    })
+    .and_then(|r| r);
+    if let Err(e) = added {
+        if let Some(entry) = tabs.model().entry_mut(id) {
+            entry.loaded = false;
+        }
+        return Err(e);
+    }
+    Ok(true)
+}
+
+/// 탭을 보인다. `front` 면 그 창을 앞으로 가져온다. [`Tabs::ops`] 를 쥔 채 부른다.
+fn activate<R: Runtime>(app: &AppHandle<R>, id: &str, front: bool) -> tauri::Result<()> {
+    let tabs = app.state::<Tabs>();
+    load(app, id)?;
+    let (window, old, crashed) = {
+        let mut model = tabs.model();
+        let old = model.activate(id);
+        let window = model
+            .window_of(id)
+            .ok_or(tauri::Error::WebviewNotFound)?
+            .label
+            .clone();
+        let crashed = model.entry(id).is_some_and(|e| e.dead && !e.error_page);
+        (window, old, crashed)
+    };
+    if crashed {
+        show_error_page(app, id)?;
+    }
+    if let Some(old) = old {
+        swap_shown(app, id, Some(old))?;
+        apply_title(app, &window);
+        announce(app, &window);
+        if is_focused(app, &window) {
+            ipc::came_forward(app, id);
+        }
+    }
+    if front {
+        #[cfg(test)]
+        windows::tests::focused(id);
+        raise(app, &window)?;
+    }
+    Ok(())
+}
+
+/// 한 번의 메인 스레드 일로 새 탭을 보이고 옛 탭을 숨긴다(사이에 그리기가 끼지 않는다). 키보드 포커스도 새 탭으로 옮긴다.
+fn swap_shown<R: Runtime>(
+    app: &AppHandle<R>,
+    show: &str,
+    hide: Option<String>,
+) -> tauri::Result<()> {
+    let show = show.to_owned();
+    on_main(app, move |app| {
+        let webview = app
+            .get_webview(&show)
+            .ok_or(tauri::Error::WebviewNotFound)?;
+        webview.show()?;
+        if let Some(old) = hide.and_then(|label| app.get_webview(&label)) {
+            old.hide()?;
+        }
+        // macOS 는 창 안의 첫 응답자만 바꾼다 — 창 · 앱을 앞으로 가져오지 않는다. 다른 OS 는 앞에 있는 창에서만 부른다.
+        if cfg!(target_os = "macos") || webview.window().is_focused()? {
+            webview.set_focus()?;
+        }
+        Ok(())
+    })?
+}
+
+/// 그 웹뷰(탭 · 설정 · 단일 파일 창)를 보이고 그 창을 앞으로 가져온다.
+pub fn reveal<R: Runtime>(app: &AppHandle<R>, label: &str) -> tauri::Result<()> {
+    if let Some(tabs) = app.try_state::<Tabs>() {
+        let _ops = tabs.ops();
+        if tabs.has(label) {
+            return activate(app, label, true);
+        }
+    }
+    raise(app, label)
+}
+
+/// 프로젝트 탭을 연다. 한 프로젝트는 앱 전체에서 탭 하나다 — 이미 있으면 그 탭이다. `open` 은 그 탭의 [`PendingOpens`] 큐로 간다.
+/// [`Activation::Background`] 면 보이는 탭도 앞에 있는 창도 바꾸지 않는다. 돌려주는 `bool` 은 웹뷰를 새로 띄웠는가.
+pub fn open_project<R: Runtime>(
+    app: &AppHandle<R>,
+    project: &Project<'_>,
+    open: &ProjectOpen,
+    activation: Activation,
+    place: &Place,
+) -> tauri::Result<(Webview<R>, bool)> {
+    let tabs = app.state::<Tabs>();
+    let pending = app.state::<PendingOpens>();
+    let front = activation == Activation::Front;
+    let id = windows::project_label(project.id);
+    let _ops = tabs.ops();
+    #[cfg(test)]
+    windows::tests::after_focus_check();
+    let loaded = tabs.model().entry(&id).map(|e| e.loaded);
+    let queued = (!open.is_empty()).then(|| open.clone());
+    if let Some(loaded) = loaded {
+        if loaded {
+            if let Some(open) = queued {
+                pending.push(&id, open);
+                app.emit_to(
+                    EventTarget::webview_window(&id),
+                    windows::PROJECT_OPEN_EVENT,
+                    (),
+                )?;
+            }
+        } else {
+            pending.reset(&id, queued);
+        }
+        if front {
+            activate(app, &id, true)?;
+        } else {
+            load(app, &id)?;
+        }
+        if let Place::Instead { tab, always_close } = place
+            && *tab != id
+            && (*always_close || !alone(app, tab))
+        {
+            remove(app, tab, CloseReason::Tab);
+        }
+    } else {
+        pending.reset(&id, queued);
+        let mut entry = Entry::project(project.id, project.name, project.root.clone());
+        match place {
+            Place::Instead { tab, .. } if tabs.has(tab) => replace(app, tab, entry, front)?,
+            _ => {
+                let host = tabs.model().host_window(focused_window(app).as_deref());
+                match host {
+                    Some(window) => {
+                        entry.loaded = false;
+                        insert(app, &window, entry)?;
+                        if front {
+                            activate(app, &id, true)?;
+                        }
+                    }
+                    None => {
+                        open_window(app, vec![entry], &id, None, front)?;
+                    }
+                }
+            }
+        }
+    }
+    let webview = app.get_webview(&id).ok_or(tauri::Error::WebviewNotFound)?;
+    Ok((webview, loaded != Some(true)))
+}
+
+/// 창 끝에 탭을 더하고 숨긴 채 띄운다. 띄우지 못하면 뺀다.
+fn insert<R: Runtime>(app: &AppHandle<R>, window: &str, entry: Entry) -> tauri::Result<()> {
+    let tabs = app.state::<Tabs>();
+    let id = entry.id.clone();
+    if let Some(window) = tabs.model().window_mut(window) {
+        window.tabs.push(entry);
+    }
+    if let Err(e) = load(app, &id) {
+        tabs.model().remove_tab(&id, true);
+        return Err(e);
+    }
+    announce(app, window);
+    Ok(())
+}
+
+/// 탭 `old` 의 자리(차례)에서 웹뷰를 바꾼다. label 이 다르므로 같은 웹뷰를 옮겨 읽지 않는다 — label 이 곧 Host 범위다.
+fn replace<R: Runtime>(
+    app: &AppHandle<R>,
+    old: &str,
+    entry: Entry,
+    front: bool,
+) -> tauri::Result<()> {
+    let tabs = app.state::<Tabs>();
+    if tabs.model().asked(old).is_some() {
+        refuse(app, old);
+    }
+    let id = entry.id.clone();
+    let (previous, window, shown) = {
+        let mut model = tabs.model();
+        let previous = model
+            .replace(old, entry)
+            .ok_or(tauri::Error::WebviewNotFound)?;
+        let shown = model.is_active(&id);
+        let window = model.window_of(&id).expect("just replaced").label.clone();
+        (previous, window, shown)
+    };
+    if let Err(e) = load(app, &id) {
+        tabs.model().replace(&id, previous);
+        return Err(e);
+    }
+    if shown {
+        swap_shown(app, &id, Some(old.to_owned()))?;
+        apply_title(app, &window);
+        if is_focused(app, &window) {
+            ipc::came_forward(app, &id);
+        }
+    }
+    close_webview(app, old);
+    announce(app, &window);
+    if front {
+        activate(app, &id, true)?;
+    }
+    Ok(())
+}
+
+/// 새 탭 화면이 드는 창.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NewTabIn {
+    /// 이 창의 끝에 늘 새로(탭 줄의 「+」).
+    Window(String),
+    /// 「드는 창」 — 그 창에 새 탭 화면이 있으면 그것을 보인다(인자 없는 `pitwall` · 메뉴 · S2).
+    Host,
+}
+
+/// 새 탭 화면을 열고 보인다. 그 탭의 id 를 돌려준다.
+pub fn open_new_tab<R: Runtime>(app: &AppHandle<R>, place: &NewTabIn) -> tauri::Result<String> {
+    let tabs = app.state::<Tabs>();
+    let _ops = tabs.ops();
+    let (window, existing) = match place {
+        NewTabIn::Window(label) => (Some(label.clone()), None),
+        NewTabIn::Host => {
+            let focused = focused_window(app);
+            let model = tabs.model();
+            let window = model.host_window(focused.as_deref());
+            let existing = window.as_ref().and_then(|label| {
+                let window = model.window(label)?;
+                let is_new = |id: &str| window.entry(id).is_some_and(|e| e.kind == TabKind::NewTab);
+                if is_new(&window.active) {
+                    return Some(window.active.clone());
+                }
+                window
+                    .tabs
+                    .iter()
+                    .find(|e| e.kind == TabKind::NewTab)
+                    .map(|e| e.id.clone())
+            });
+            (window, existing)
+        }
+    };
+    let id = match existing {
+        Some(id) => id,
+        None => {
+            let entry = Entry::new_tab(tabs.model().next_new_tab_label());
+            let id = entry.id.clone();
+            match window {
+                Some(window) => insert(app, &window, entry)?,
+                None => {
+                    open_window(app, vec![entry], &id, None, true)?;
+                    return Ok(id);
+                }
+            }
+            id
+        }
+    };
+    activate(app, &id, true)?;
+    Ok(id)
+}
+
+/// 탭을 다른 창으로 옮긴다. `to` 가 없으면 새 창이다. 웹뷰를 그대로 옮겨(`reparent`) 페이지의 상태가 남는다.
+pub fn move_tab<R: Runtime>(app: &AppHandle<R>, id: &str, to: Option<&str>) -> Result<(), String> {
+    let tabs = app.state::<Tabs>();
+    let _ops = tabs.ops();
+    let (from, only) = {
+        let model = tabs.model();
+        let window = model.window_of(id).ok_or("the tab is closed")?;
+        (window.label.clone(), window.tabs.len() == 1)
+    };
+    match to {
+        Some(to) if to == from => return Ok(()),
+        Some(to) if tabs.model().window(to).is_none() => {
+            return Err(format!("`{to}` is not a tab window"));
+        }
+        None if only => return Ok(()),
+        _ => {}
+    }
+    if tabs.model().asked(id).is_some() {
+        refuse(app, id);
+    }
+    load(app, id).map_err(|e| e.to_string())?;
+    // 옛 창에서 뺀다. 보이던 탭이면 옛 창은 다음 탭을 보인다.
+    let entry = tabs.model().entry(id).cloned().ok_or("the tab is closed")?;
+    let next = if only {
+        None
+    } else {
+        tabs.model().remove_tab(id, false)
+    };
+    if let Some(next) = &next {
+        load(app, next).map_err(|e| e.to_string())?;
+    }
+    let title = entry.title.clone();
+    let (target, new_window) = {
+        let mut model = tabs.model();
+        if only {
+            model.remove_window(&from);
+        }
+        match to {
+            Some(to) => {
+                let window = model.window_mut(to).ok_or("the window is closed")?;
+                window.tabs.push(entry);
+                (to.to_owned(), false)
+            }
+            None => {
+                let label = model.next_window_label();
+                model.add_window(WindowTabs::new(
+                    label.clone(),
+                    vec![entry],
+                    id.to_owned(),
+                    None,
+                ));
+                (label, true)
+            }
+        }
+    };
+    if new_window {
+        let title = title.as_deref().unwrap_or(windows::APP_TITLE);
+        build_window(app, &target, title, None, true, None).map_err(|e| e.to_string())?;
+    }
+    let hide = tabs.model().activate(id);
+    let (moved, window, old) = (id.to_owned(), target.clone(), from.clone());
+    let show_in_old = next.clone();
+    on_main(app, move |app| -> tauri::Result<()> {
+        let webview = app
+            .get_webview(&moved)
+            .ok_or(tauri::Error::WebviewNotFound)?;
+        let window = app
+            .get_window(&window)
+            .ok_or(tauri::Error::WindowNotFound)?;
+        webview.reparent(&window)?;
+        webview.set_bounds(tauri::Rect {
+            position: LogicalPosition::new(0., 0.).into(),
+            size: tab_area(&window)?.into(),
+        })?;
+        webview.set_auto_resize(true)?;
+        webview.show()?;
+        for (label, visible) in [(hide, false), (show_in_old, true)] {
+            if let Some(other) = label.and_then(|l| app.get_webview(&l)) {
+                if visible { other.show() } else { other.hide() }?;
+            }
+        }
+        if only && let Some(old) = app.get_window(&old) {
+            old.destroy()?;
+        }
+        window.set_focus()?;
+        webview.set_focus()
+    })
+    .and_then(|r| r)
+    .map_err(|e| e.to_string())?;
+    for window in [&from, &target] {
+        apply_title(app, window);
+        announce(app, window);
+    }
+    Ok(())
+}
+
+// ── 닫기 ──────────────────────────────────────────────────────────────────
+
+fn alone<R: Runtime>(app: &AppHandle<R>, id: &str) -> bool {
+    let tabs = app.state::<Tabs>();
+    let model = tabs.model();
+    model.window_of(id).is_some_and(|w| w.tabs.len() == 1)
+}
+
+/// 탭 웹뷰를 없애고 정리한다.
+fn close_webview<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    let label = id.to_owned();
+    let closed = on_main(app, move |app| {
+        app.get_webview(&label).map_or(Ok(()), |w| w.close())
+    });
+    warn_err("closing a tab", closed.and_then(|r| r));
+    ipc::webview_gone(app, id);
+}
+
+/// 탭 하나를 확인 없이 닫는다. 마지막 탭의 규칙(20-project-tabs.md 「창과 탭」): 앱의 마지막 창의 프로젝트 탭이면 그 자리에 새 탭
+/// 화면이 남고, 아니면 창을 닫는다. 창을 닫는 중(`reason`)이면 늘 창까지 닫는다. [`Tabs::ops`] 를 쥔 채 부른다.
+fn remove<R: Runtime>(app: &AppHandle<R>, id: &str, reason: CloseReason) {
+    let tabs = app.state::<Tabs>();
+    let whole = reason != CloseReason::Tab;
+    let (window, last_tab, last_window, kind) = {
+        let model = tabs.model();
+        let Some(window) = model.window_of(id) else {
+            return;
+        };
+        (
+            window.label.clone(),
+            window.tabs.len() == 1,
+            model.windows.len() == 1,
+            model.entry(id).expect("found above").kind,
+        )
+    };
+    if !last_tab {
+        let next = tabs.model().remove_tab(id, whole);
+        if let Some(next) = next {
+            let shown = load(app, &next).and_then(|_| {
+                let crashed = tabs
+                    .model()
+                    .entry(&next)
+                    .is_some_and(|e| e.dead && !e.error_page);
+                if crashed {
+                    show_error_page(app, &next)?;
+                }
+                swap_shown(app, &next, Some(id.to_owned()))
+            });
+            warn_err("showing the next tab", shown);
+            apply_title(app, &window);
+            if is_focused(app, &window) {
+                ipc::came_forward(app, &next);
+            }
+        }
+        close_webview(app, id);
+        announce(app, &window);
+        return;
+    }
+    if !whole && last_window && kind == TabKind::Project {
+        let entry = Entry::new_tab(tabs.model().next_new_tab_label());
+        match replace(app, id, entry, false) {
+            Ok(()) => return,
+            Err(error) => tracing::error!(%error, "cannot open a new tab in the last window"),
+        }
+    }
+    tabs.model().remove_window(&window);
+    let label = id.to_owned();
+    let closed = on_main(app, move |app| {
+        if let Some(webview) = app.get_webview(&label) {
+            webview.close()?;
+        }
+        app.get_window(&window).map_or(Ok(()), |w| w.destroy())
+    });
+    warn_err("closing a window", closed.and_then(|r| r));
+    ipc::webview_gone(app, id);
+    save_soon(app);
+}
+
+/// 탭들(창 · 앱 닫기면 그 창의 탭 모두)을 차례로 닫기 시작한다. 물을 탭에는 묻고 돌아온다 — 나머지는 답([`answer_close`])이 잇는다.
+pub fn request_close<R: Runtime>(
+    app: &AppHandle<R>,
+    window: &str,
+    ids: &[String],
+    reason: CloseReason,
+) {
+    let tabs = app.state::<Tabs>();
+    let _ops = tabs.ops();
+    let asked = {
+        let mut model = tabs.model();
+        // macOS 밖에서는 마지막 창이 닫히면 앱이 끝난다 — 다음 실행이 이 창을 되살리게 닫기 전의 세션을 남긴다.
+        let ends_app =
+            reason == CloseReason::Window && !cfg!(target_os = "macos") && model.windows.len() == 1;
+        if ends_app {
+            model.freeze_session();
+        }
+        model.start_closing(window, ids, reason)
+    };
+    if let Some(asked) = asked {
+        // 앞의 질문이 아직 떠 있다 — 그것을 보인다.
+        warn_err("showing the tab that asks", activate(app, &asked, false));
+    }
+    advance(app, window);
+}
+
+fn advance<R: Runtime>(app: &AppHandle<R>, window: &str) {
+    let tabs = app.state::<Tabs>();
+    loop {
+        let step = tabs.model().next_step(window);
+        match step {
+            Step::Idle => return,
+            Step::Drop { tab, reason } => remove(app, &tab, reason),
+            Step::Ask {
+                tab,
+                request,
+                reason,
+            } => {
+                let asked = app.emit_to(
+                    EventTarget::webview_window(&tab),
+                    contract::CLOSE_REQUESTED_EVENT,
+                    CloseRequested { request, reason },
+                );
+                if let Err(error) = asked {
+                    // 묻지 못했다 — 미저장 편집을 잃느니 남긴다.
+                    tracing::error!(%error, tab, "cannot ask a tab to close");
+                    refuse(app, &tab);
+                }
+                return;
+            }
+        }
+    }
+}
+
+/// 탭의 답. 이미 거둔 요청의 답은 버린다.
+pub fn answer_close<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64, close: bool) {
+    let tabs = app.state::<Tabs>();
+    let _ops = tabs.ops();
+    if !close {
+        if tabs.model().asked(tab) == Some(request) {
+            refuse(app, tab);
+        }
+        return;
+    }
+    let (reason, window) = {
+        let mut model = tabs.model();
+        let Some(reason) = model.answered(tab, request) else {
+            return;
+        };
+        let window = model.window_of(tab).expect("it was asked").label.clone();
+        (reason, window)
+    };
+    remove(app, tab, reason);
+    advance(app, &window);
+}
+
+/// 묻던 탭이 닫기를 거절했다 — 그 창의 닫기를 멈추고 그 탭을 보인다. 끝내기 · 다시 시작도 거둔다.
+fn refuse<R: Runtime>(app: &AppHandle<R>, tab: &str) {
+    let tabs = app.state::<Tabs>();
+    {
+        let mut model = tabs.model();
+        if let Some(window) = model.window_of(tab).map(|w| w.label.clone()) {
+            model.stop_closing(&window);
+        }
+    }
+    warn_err("showing the tab that stays", activate(app, tab, false));
+    close_cancelled(app);
+}
+
+/// 창 하나가 닫기를 거절했다: 끝내기와 업데이트 뒤의 다시 시작을 거둔다. 단일 파일 창도 부른다(`window_close_cancelled`).
+pub fn close_cancelled<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(tabs) = app.try_state::<Tabs>() {
+        let thawed = tabs.model().thaw();
+        if thawed {
+            save_soon(app);
+        }
+    }
+    update::restart_cancelled(app);
+}
+
+/// OS 가 창을 닫으려 한다(닫기 단추 · `Window::close`). 탭 창이면 닫기를 막고(참) 탭에 묻는다 — Tauri 의 `onCloseRequested` 는 OS 창
+/// label 로만 가서 탭에 닿지 않는다.
+pub fn on_close_requested<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
+    let Some(tabs) = app.try_state::<Tabs>() else {
+        return false;
+    };
+    let reason = {
+        let model = tabs.model();
+        if model.window(window).is_none() {
+            return false;
+        }
+        if model.quitting {
+            CloseReason::Quit
+        } else {
+            CloseReason::Window
+        }
+    };
+    let window = window.to_owned();
+    later(app, move |app| request_close(app, &window, &[], reason));
+    true
+}
+
+/// 앱을 끝내려 모든 창에 닫기를 요청한다. 창이 없으면 `false` — 부른 쪽이 바로 끝낸다.
+pub fn quit<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let windows = app.windows();
+    if windows.is_empty() {
+        return false;
+    }
+    let tab_windows: Vec<String> = match app.try_state::<Tabs>() {
+        Some(tabs) => {
+            let mut model = tabs.model();
+            model.freeze_session();
+            model.quitting = true;
+            model.windows.iter().map(|w| w.label.clone()).collect()
+        }
+        None => Vec::new(),
+    };
+    for window in windows.values() {
+        // 탭 창은 아래에서 차례로 묻는다.
+        if !tab_windows.iter().any(|l| l == window.label())
+            && let Err(error) = window.close()
+        {
+            tracing::error!(window = window.label(), %error, "cannot ask a window to close");
+        }
+    }
+    later(app, move |app| {
+        for window in tab_windows {
+            request_close(app, &window, &[], CloseReason::Quit);
+        }
+    });
+    true
+}
+
+// ── 이벤트 ────────────────────────────────────────────────────────────────
+
+/// 창 이벤트(메인 스레드 — ipc.rs 의 `on_window_event` 가 부른다). 닫기 요청은 [`on_close_requested`].
+pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    let Some(tabs) = window.try_state::<Tabs>() else {
+        return;
+    };
+    let app = window.app_handle();
+    let label = window.label();
+    match event {
+        WindowEvent::Focused(true) => {
+            let mut model = tabs.model();
+            if model.window(label).is_some() {
+                model.came_forward(label);
+            }
+        }
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            let ours = tabs.model().window(label).is_some();
+            if ours {
+                note_bounds(window);
+                save_soon(app);
+            }
+        }
+        WindowEvent::Destroyed => {
+            let gone = tabs.model().remove_window(label);
+            for id in &gone {
+                ipc::webview_gone(app, id);
+            }
+            if !gone.is_empty() {
+                save_soon(app);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// 새 문서가 시작됐다(메인 스레드). 옛 문서의 확인 · 표지는 사라졌다 — 묻던 중이면 답이 오지 않으므로 닫기를 거둔다.
+pub fn on_page_started<R: Runtime>(webview: &Webview<R>, url: &Url) {
+    let Some(tabs) = webview.try_state::<Tabs>() else {
+        return;
+    };
+    let mut page = url.clone();
+    page.set_query(None);
+    let _ = tabs.page.set(page);
+    let id = webview.label();
+    let asked = {
+        let mut model = tabs.model();
+        let Some(entry) = model.entry_mut(id) else {
+            return;
+        };
+        entry.guarded = false;
+        entry.marks = TabMarks::default();
+        model.asked(id)
+    };
+    if let Some(request) = asked {
+        let id = id.to_owned();
+        later(webview.app_handle(), move |app| {
+            answer_close(app, &id, request, false);
+        });
+    }
+}
+
+/// 웹뷰의 프로세스가 죽었다(메인 스레드 — `Builder::on_web_content_process_terminate`, macOS 만). 연결을 닫되 **탭을 닫은 것이 아니므로
+/// 실행은 남긴다**. 보이는 탭이면 오류 페이지로 옮기고, 숨은 탭은 목록에 죽음만 싣는다 — 고를 때 옮긴다(PT-D6).
+pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
+    let app = webview.app_handle();
+    let id = webview.label();
+    tracing::error!(webview = id, "a webview process ended");
+    if let Some(ipc) = app.try_state::<ipc::IpcState>() {
+        ipc.page_reloaded(id);
+    }
+    let Some(tabs) = app.try_state::<Tabs>() else {
+        return;
+    };
+    let (asked, again) = {
+        let mut model = tabs.model();
+        let Some(entry) = model.entry_mut(id) else {
+            return;
+        };
+        // 오류 페이지마저 죽었으면 곧바로 다시 옮기지 않는다 — 되풀이해 죽지 않게. 탭을 다시 고르면 옮긴다.
+        let again = entry.dead && entry.error_page;
+        entry.dead = true;
+        entry.error_page = false;
+        entry.guarded = false;
+        entry.marks = TabMarks::default();
+        (model.asked(id), again)
+    };
+    let id = id.to_owned();
+    later(app, move |app| match asked {
+        // 닫으려던 탭이다. 물을 것(미저장 편집)이 이미 사라졌다.
+        Some(request) => answer_close(app, &id, request, true),
+        None => mark_dead(app, &id, again),
+    });
+}
+
+fn mark_dead<R: Runtime>(app: &AppHandle<R>, id: &str, again: bool) {
+    let tabs = app.state::<Tabs>();
+    let _ops = tabs.ops();
+    let (window, shown) = {
+        let model = tabs.model();
+        let Some(window) = model.window_of(id) else {
+            return;
+        };
+        let waiting = model.entry(id).is_some_and(|e| e.dead && !e.error_page);
+        (window.label.clone(), waiting && model.is_active(id))
+    };
+    if shown && !again {
+        warn_err("showing the crashed tab page", show_error_page(app, id));
+    }
+    announce(app, &window);
+}
+
+/// 앱 페이지의 주소에 쿼리를 단 것. 살아 있는 웹뷰를 옮길 때 쓴다.
+fn page_with<R: Runtime>(app: &AppHandle<R>, query: &str) -> Url {
+    let mut url = app.state::<Tabs>().page.get().cloned().unwrap_or_else(|| {
+        let page = if cfg!(windows) {
+            "http://tauri.localhost/index.html"
+        } else {
+            "tauri://localhost/index.html"
+        };
+        page.parse().expect("a constant url")
+    });
+    url.set_query(Some(query));
+    url
+}
+
+/// 죽은 탭을 가벼운 오류 페이지로 옮긴다. 프로세스가 죽은 웹뷰도 `navigate` 하면 새 프로세스로 다시 뜬다(macOS 실기 — 보이는 웹뷰 ·
+/// 숨은 웹뷰 모두). 그 페이지는 프로젝트를 읽지 않는다(`src/main.tsx`).
+fn show_error_page<R: Runtime>(app: &AppHandle<R>, id: &str) -> tauri::Result<()> {
+    if let Some(entry) = app.state::<Tabs>().model().entry_mut(id) {
+        entry.error_page = true;
+    }
+    navigate(app, id, page_with(app, CRASHED_QUERY))
+}
+
+/// 오류 페이지의 쿼리(`src/window-kind.ts` 의 `isCrashedPage`).
+const CRASHED_QUERY: &str = "window=crashed";
+
+fn navigate<R: Runtime>(app: &AppHandle<R>, id: &str, url: Url) -> tauri::Result<()> {
+    let id = id.to_owned();
+    on_main(app, move |app| {
+        app.get_webview(&id)
+            .ok_or(tauri::Error::WebviewNotFound)?
+            .navigate(url)
+    })?
+}
+
+/// 죽은 탭을 다시 읽는다([다시 읽기]). 죽지 않은 탭이면 거절한다.
+pub fn reload<R: Runtime>(app: &AppHandle<R>, id: &str) -> Result<(), String> {
+    let tabs = app.state::<Tabs>();
+    let _ops = tabs.ops();
+    let (window, entry) = {
+        let mut model = tabs.model();
+        let window = model
+            .window_of(id)
+            .ok_or("the tab is closed")?
+            .label
+            .clone();
+        let entry = model.entry_mut(id).expect("found above");
+        if !entry.dead {
+            return Err("the tab has not crashed".to_owned());
+        }
+        entry.dead = false;
+        entry.error_page = false;
+        (window, entry.clone())
+    };
+    if let Some(project) = entry.project_id() {
+        launch::prepare_tab(app, project);
+    }
+    let WebviewUrl::App(path) = tab_url(app, &entry) else {
+        unreachable!("tabs open app pages");
+    };
+    let path = path.to_string_lossy();
+    let query = path.split_once('?').map_or("", |(_, query)| query);
+    navigate(app, id, page_with(app, query)).map_err(|e| e.to_string())?;
+    announce(app, &window);
+    Ok(())
+}
+
+// ── 이름 ──────────────────────────────────────────────────────────────────
+
+fn set_title<R: Runtime>(app: &AppHandle<R>, id: &str, title: &str) {
+    let tabs = app.state::<Tabs>();
+    let window = {
+        let mut model = tabs.model();
+        let Some(entry) = model.entry_mut(id) else {
+            return;
+        };
+        // 새 탭 화면의 이름은 웹뷰가 UI 언어로 쓴다.
+        if entry.kind != TabKind::Project || entry.title.as_deref() == Some(title) {
+            return;
+        }
+        entry.title = Some(title.to_owned());
+        model.window_of(id).expect("found above").label.clone()
+    };
+    if tabs.is_shown(id) {
+        apply_title(app, &window);
+    }
+    announce(app, &window);
+}
+
+fn set_marks<R: Runtime>(app: &AppHandle<R>, id: &str, marks: TabMarks) {
+    let tabs = app.state::<Tabs>();
+    let window = {
+        let mut model = tabs.model();
+        let Some(entry) = model.entry_mut(id).filter(|e| !e.dead && e.marks != marks) else {
+            return;
+        };
+        entry.marks = marks;
+        model.window_of(id).expect("found above").label.clone()
+    };
+    announce(app, &window);
+}
+
+/// 프로젝트의 이름이 바뀌면 탭 이름을 따라 바꾼다. 떠 있는 탭은 웹뷰도 알리지만(`tabs_set_title`) 띄우지 않은 탭은 여기뿐이다.
+pub async fn follow_names<R: Runtime>(
+    app: AppHandle<R>,
+    registry: Registry,
+    mut events: Subscription,
+) {
+    while events.recv().await.is_some() {
+        let (app, registry) = (app.clone(), registry.clone());
+        let _ = tauri::async_runtime::spawn_blocking(move || refresh_names(&app, &registry)).await;
+    }
+}
+
+fn refresh_names<R: Runtime>(app: &AppHandle<R>, registry: &Registry) {
+    let projects: Vec<(String, String)> = app
+        .state::<Tabs>()
+        .model()
+        .windows
+        .iter()
+        .flat_map(|w| &w.tabs)
+        .filter_map(|t| Some((t.id.clone(), t.project_id()?.to_owned())))
+        .collect();
+    for (id, project) in projects {
+        if let Some((_, name, _)) = launch::describe(registry, &project) {
+            set_title(app, &id, &name);
+        }
+    }
+}
+
+fn list<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<TabList> {
+    let tabs = app.state::<Tabs>();
+    let mut model = tabs.model();
+    let window = model.window_of(id)?.label.clone();
+    model.list(&window, false)
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

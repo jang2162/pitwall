@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "file",
+  "description": "단일 파일 창(M1-24)만 쓰는 권한: 자기 창의 OS 제목(set-title). 탭 창의 제목은 Rust 가 보이는 탭의 이름으로 쓴다(src/tabs.rs `apply_title`).",
+  "webviews": ["file-*"],
+  "permissions": ["core:window:allow-set-title"]
+}

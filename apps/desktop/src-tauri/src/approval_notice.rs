@@ -2,7 +2,7 @@
 //! 그 창이 앞에 없으면 사람이 요청을 못 보고 시한(기본 5분)이 지난다. 그래서 웹뷰가 새 요청마다 [`mcp_approval_notify`] 를 부르고,
 //! 여기서 가른다:
 //!
-//! - 그 창이 앞에 있으면 아무것도 하지 않는다(다이얼로그가 보인다).
+//! - 그 웹뷰가 앞에 있으면(창이 포커스를 가졌고, 탭이면 보이는 탭이다) 아무것도 하지 않는다(다이얼로그가 보인다).
 //! - 앞에 없으면 OS 알림 「<에이전트>가 <툴> 승인을 기다린다」 를 낸다. **창이 다시 앞에 올 때까지 창마다 한 번** — 에이전트가 요청을
 //!   여럿 보내도 알림이 쌓이지 않는다(Host 는 세션당 대기를 8개로 묶는다 — `pw_mcp::approval::MAX_PENDING_PER_SESSION`).
 //! - 알림과 **함께 늘** 그 창의 주의 요청(macOS 는 Dock 아이콘 튀기기 — [`UserAttentionType::Critical`], 앱이 앞에 올 때까지)을
@@ -20,7 +20,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, UserAttentionType, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, UserAttentionType, Webview};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
 
 /// 알림을 누른 창에 보내는 이벤트(payload [`ApprovalReveal`]). `src/mcp/approval-native.ts` 의 `REVEAL_EVENT` 와 같다.
@@ -202,18 +202,18 @@ impl<R: Runtime> Notifier for PluginNotifier<R> {
 /// 없음).
 #[tauri::command]
 pub async fn mcp_approval_notify<R: Runtime>(
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     notices: State<'_, ApprovalNotices>,
     request: u64,
     machine: Option<String>,
     title: String,
     body: String,
 ) -> Result<(), ()> {
-    let in_front = window.is_focused().unwrap_or(false);
-    let notifier = PluginNotifier(window.app_handle().clone());
+    let in_front = crate::ipc::in_front(&webview);
+    let notifier = PluginNotifier(webview.app_handle().clone());
     notices.announce(
         Arrival {
-            window: window.label(),
+            window: webview.label(),
             in_front,
             request,
             machine: machine.as_deref(),
@@ -222,6 +222,7 @@ pub async fn mcp_approval_notify<R: Runtime>(
         },
         &notifier,
         || {
+            let window = webview.window();
             if let Err(error) = window.request_user_attention(Some(UserAttentionType::Critical)) {
                 tracing::warn!(%error, "could not ask for attention for an approval request");
             }
@@ -243,7 +244,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
         let Some((label, request)) = handle.state::<ApprovalNotices>().tapped(id) else {
             return;
         };
-        reveal(&handle, &label, request);
+        // 이 콜백이 어느 스레드에서 오는지 정해져 있지 않다 — 탭을 보이는 일은 메인 스레드를 기다리므로 넘긴다.
+        let handle = handle.clone();
+        tauri::async_runtime::spawn_blocking(move || reveal(&handle, &label, request));
     });
     if let Err(error) = registered {
         tracing::warn!(%error, "could not listen for clicks on approval notifications");
@@ -251,12 +254,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
 }
 
 fn reveal<R: Runtime>(app: &AppHandle<R>, label: &str, request: ApprovalReveal) {
-    let Some(window) = app.get_webview_window(label) else {
-        return;
-    };
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
+    if let Err(error) = crate::tabs::reveal(app, label) {
+        tracing::warn!(%error, "could not bring the approval's tab forward");
+    }
     if let Err(error) = app.emit_to(label, REVEAL_EVENT, request) {
         tracing::warn!(%error, "could not reopen the approval dialog");
     }

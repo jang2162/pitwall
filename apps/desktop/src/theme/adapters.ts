@@ -1,7 +1,9 @@
 // theme-store 의 입출력을 웹뷰 · Tauri 에 잇는다.
 
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
+import { WINDOW_THEME_CHANGED_EVENT } from "../tabs/contract";
 import {
   type NativeWindowTheme,
   parsePreference,
@@ -61,18 +63,23 @@ export function localPreferenceStorage(
   };
 }
 
-/** Tauri 창 밖(브라우저로 연 개발 서버 등)이면 undefined. */
+/**
+ * 이 웹뷰가 든 창의 테마. `getCurrentWindow()` 의 창 API 를 쓰지 않는다 — 탭을 다른 창으로 옮긴 뒤에도 옛 창을 가리킨다
+ * (20-project-tabs.md 「바꿀 자리」). Tauri 창 밖(브라우저로 연 개발 서버 등)이면 undefined.
+ */
 export function tauriWindowTheme(): NativeWindowTheme | undefined {
-  let win: ReturnType<typeof getCurrentWindow>;
+  let webview: ReturnType<typeof getCurrentWebviewWindow>;
   try {
-    win = getCurrentWindow();
+    webview = getCurrentWebviewWindow();
   } catch {
     return undefined;
   }
   return {
-    set: (theme) => win.setTheme(theme),
+    set: (theme) => invoke("window_set_theme", { theme }),
     subscribe(listener) {
-      const unlisten = win.onThemeChanged(({ payload }) => listener(payload));
+      const unlisten = webview.listen<Appearance>(WINDOW_THEME_CHANGED_EVENT, ({ payload }) =>
+        listener(payload),
+      );
       unlisten.catch((error: unknown) => console.warn("[theme] 창 테마 변화를 듣지 못했다", error));
       return () => void unlisten.then((stop) => stop()).catch(() => {});
     },

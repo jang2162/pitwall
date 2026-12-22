@@ -20,9 +20,9 @@
 //! 첫 저장 뒤에 줄을 선다.
 //!
 //! 「종료」(⌘Q)는 OS 기본 항목(`PredefinedMenuItem::quit`, macOS `terminate:`)이 아니라 [`QUIT`] 다. OS 기본 항목은 창의 닫기 요청을
-//! 거치지 않고 앱을 끝내 미저장 편집을 묻지 못한다. [`QUIT`] 은 모든 창에 닫기를 요청하고(`Window::close` — 닫기 단추와 같은 길),
-//! 미저장이 있는 프로젝트 창은 웹뷰가 묻는다(`src/keymap/native.ts` 의 `guardClose`). 마지막 창이 없어지면 Tauri 가 앱을 끝낸다.
-//! 한 창에서 [취소] 하면 그 창이 남아 앱도 남는다 — 그 전에 닫힌 창은 닫힌 채다. 업데이트를 설치하기 위한 다시 시작도 이 길로
+//! 거치지 않고 앱을 끝내 미저장 편집을 묻지 못한다. [`QUIT`] 은 모든 창에 닫기를 요청하고([`tabs::quit`] — 닫기 단추와 같은 길),
+//! 탭 창은 탭마다 차례로, 단일 파일 창은 그 창이 웹뷰에서 묻는다(`src/keymap/native.ts` 의 `guardClose`). 마지막 창이 없어지면 Tauri 가
+//! 앱을 끝낸다. 한 탭에서 [취소] 하면 그 창이 남아 앱도 남는다 — 그 전에 닫힌 탭 · 창은 닫힌 채다. 업데이트를 설치하기 위한 다시 시작도 이 길로
 //! 창을 닫는다(`update.rs`). Dock 메뉴 · 로그아웃의 종료(macOS `terminate:`)는 여전히 묻지 않는다 — tao 가
 //! `applicationShouldTerminate:` 를 구현하지 않는다(docs/design/12-m1-plan.md 「M1 에서 하지 않는 것」).
 //!
@@ -44,9 +44,10 @@ use pw_i18n::{FluentArgs, I18n, Localizer};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime};
 
-use crate::{diag, update, windows};
+use crate::tabs::{self, Tabs};
+use crate::{diag, launch, update, windows};
 
-/// 프로젝트 창은 프로젝트에 묶여 열리므로(`launch::open_project`) 빈 프로젝트 창 대신 웰컴 창(새 프로젝트 · 폴더 열기)을 연다.
+/// 새 탭 화면(새 프로젝트 · 폴더 열기)을 연다.
 const WELCOME_WINDOW: &str = "welcome-window";
 const COPY_DIAGNOSTICS: &str = "copy-diagnostics";
 /// 「업데이트 확인…」(src/update.rs). 웹뷰 액션이 아니라 여기서 직접 한다 — 창이 없어도 동작한다.
@@ -556,9 +557,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     let result = match event.id().as_ref() {
-        WELCOME_WINDOW => windows::open_welcome(app)
-            .map(drop)
-            .map_err(|e| e.to_string()),
+        WELCOME_WINDOW => {
+            launch::open_new_tab_in_background(app);
+            Ok(())
+        }
         #[cfg(target_os = "macos")]
         CLI_INSTALL_ACTION => run_in_focused_window(app, CLI_INSTALL_ACTION).or_else(|_| {
             crate::shell_command::install_in_background(app);
@@ -599,27 +601,32 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 
 /// 모든 창에 닫기를 요청한다(머리 주석). 창이 없으면 바로 끝낸다. 업데이트를 위한 다시 시작(`update.rs`)도 이 길을 지난다.
 pub(crate) fn quit<R: Runtime>(app: &AppHandle<R>) {
-    let windows = app.webview_windows();
-    if windows.is_empty() {
+    if !tabs::quit(app) {
         app.exit(0);
-        return;
-    }
-    for window in windows.values() {
-        if let Err(error) = window.close() {
-            tracing::error!(window = window.label(), %error, "cannot ask a window to close");
-        }
     }
 }
 
-/// 웹뷰 액션을 포커스된 창에서 실행하게 한다. 포커스된 창이 없으면(macOS 에서 창을 모두 닫은 경우) 할 것이 없다.
-fn run_in_focused_window<R: Runtime>(app: &AppHandle<R>, action: &str) -> Result<(), String> {
+/// 메뉴의 액션을 받을 웹뷰: 포커스된 창의 보이는 탭, 탭 창이 아니면 그 창의 웹뷰(label 이 창과 같다).
+fn focused_webview<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
     let window = app
-        .webview_windows()
+        .windows()
         .into_values()
-        .find(|w| w.is_focused().unwrap_or(false))
-        .ok_or_else(|| "no focused window".to_owned())?;
+        .find(|w| w.is_focused().unwrap_or(false))?;
+    Some(webview_shown_in(app, window.label()))
+}
+
+/// 그 창에 보이는 웹뷰의 label.
+pub(crate) fn webview_shown_in<R: Runtime>(app: &AppHandle<R>, window: &str) -> String {
+    app.try_state::<Tabs>()
+        .and_then(|tabs| tabs.active_in(window))
+        .unwrap_or_else(|| window.to_owned())
+}
+
+/// 웹뷰 액션을 포커스된 창의 보이는 웹뷰에서 실행하게 한다. 포커스된 창이 없으면(macOS 에서 창을 모두 닫은 경우) 할 것이 없다.
+fn run_in_focused_window<R: Runtime>(app: &AppHandle<R>, action: &str) -> Result<(), String> {
+    let webview = focused_webview(app).ok_or_else(|| "no focused window".to_owned())?;
     app.emit_to(
-        EventTarget::webview_window(window.label()),
+        EventTarget::webview_window(&webview),
         MENU_ACTION_EVENT,
         action,
     )
