@@ -15,8 +15,10 @@ menu-hide-others = 기타 가리기
 menu-show-all = 모두 보기
 menu-quit = { $app } 종료
 
-menu-welcome-window = 웰컴 창
-# ⌘W(키맵 액션 window.close): 에디터 탭이 있으면 탭, 없으면 창을 닫는다.
+menu-new-tab = 새 탭
+menu-new-window = 새 창
+menu-close-project-tab = 프로젝트 탭 닫기
+# ⌘W(키맵 액션 window.close): 에디터 탭이 있으면 그 탭, 없으면 프로젝트 탭을 닫는다.
 menu-close = 닫기
 # ⌘S(키맵 액션 editor.save): 활성 탭의 문서를 저장한다.
 menu-save = 저장
@@ -28,6 +30,8 @@ menu-copy = 복사하기
 menu-paste = 붙여넣기
 menu-select-all = 전체 선택
 
+menu-next-project-tab = 다음 프로젝트 탭
+menu-previous-project-tab = 이전 프로젝트 탭
 menu-minimize = 최소화
 menu-maximize = 확대/축소
 menu-fullscreen = 전체 화면 전환

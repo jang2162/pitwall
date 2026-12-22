@@ -542,7 +542,7 @@ fn main() {
             // 창이 없을 때 Dock 아이콘을 눌렀다.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } if app.windows().is_empty() => {
-                launch::open_new_tab_in_background(app);
+                launch::open_new_tab_in_background(app, tabs::NewTabIn::Host);
             }
             // Tauri 는 이 뒤에 `std::process::exit` 로 끝나 Drop 이 돌지 않는다. 터미널의 셸 · 그 자식(SIGHUP 을 무시하는 것 포함)을
             // 여기서 기다려 끝낸다(M1-08). 받아 둔 업데이트는 그 뒤에 설치한다.

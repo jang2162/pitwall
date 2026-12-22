@@ -122,6 +122,14 @@ impl WindowTabs {
         self.tabs.iter().position(|t| t.id == id)
     }
 
+    /// 보이는 탭의 다음(`forward`) · 이전 탭. 끝에서 처음으로 돈다. 탭이 하나면 없다.
+    pub fn neighbour(&self, forward: bool) -> Option<String> {
+        let count = self.tabs.len();
+        let at = self.index(&self.active).filter(|_| count > 1)?;
+        let by = if forward { 1 } else { count - 1 };
+        Some(self.tabs[(at + by) % count].id.clone())
+    }
+
     pub fn active_title(&self) -> Option<&str> {
         self.entry(&self.active)?.title.as_deref()
     }

@@ -105,6 +105,11 @@ impl Tabs {
         model.entry(label).is_none() || model.is_active(label)
     }
 
+    /// 그 탭이 죽었고 아직 다시 읽지 않았는가. 그 페이지에는 키맵이 없다.
+    pub fn is_dead(&self, label: &str) -> bool {
+        self.model().entry(label).is_some_and(|e| e.dead)
+    }
+
     /// 그 창의 보이는 탭. 탭 창이 아니면 `None`.
     pub fn active_in(&self, window: &str) -> Option<String> {
         self.model().window(window).map(|w| w.active.clone())
@@ -364,7 +369,7 @@ fn is_focused<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
 }
 
 /// 포커스된 OS 창의 label.
-fn focused_window<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+pub fn focused_window<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
     waits_for_main();
     app.windows()
         .into_iter()
@@ -684,6 +689,22 @@ fn activate<R: Runtime>(app: &AppHandle<R>, id: &str, front: bool) -> tauri::Res
     Ok(())
 }
 
+/// 창의 보이는 탭에서 한 칸 옆 탭을 보인다(끝에서 처음으로 돈다). 메인 스레드에서 부르는 길(메뉴). 어느 탭에서 옮길지는 잠금을 얻은 뒤에
+/// 정하므로 빠르게 두 번 부르면 두 칸 간다.
+pub fn step<R: Runtime>(app: &AppHandle<R>, window: String, forward: bool) {
+    later(app, move |app| {
+        let tabs = app.state::<Tabs>();
+        let _ops = tabs.ops();
+        let next = tabs
+            .model()
+            .window(&window)
+            .and_then(|w| w.neighbour(forward));
+        if let Some(next) = next {
+            warn_err("showing the next tab", activate(app, &next, false));
+        }
+    });
+}
+
 /// 한 번의 메인 스레드 일로 새 탭을 보이고 옛 탭을 숨긴다(사이에 그리기가 끼지 않는다). 키보드 포커스도 새 탭으로 옮긴다.
 fn swap_shown<R: Runtime>(
     app: &AppHandle<R>,
@@ -847,11 +868,11 @@ fn replace<R: Runtime>(
 /// 새 탭 화면이 드는 창.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewTabIn {
-    /// 이 창의 끝에 늘 새로(탭 줄의 「+」).
+    /// 이 창의 끝에 늘 새로(탭 줄의 「+」 · 메뉴 「새 탭」).
     Window(String),
     /// 늘 새 창에(「새 창」).
     NewWindow,
-    /// 「드는 창」 — 그 창에 새 탭 화면이 있으면 그것을 보인다(인자 없는 `pitwall` · 메뉴 · S2).
+    /// 「드는 창」 — 그 창에 새 탭 화면이 있으면 그것을 보인다(인자 없는 `pitwall` · S2 · Dock 아이콘 · 탭 창이 앞에 없을 때의 메뉴).
     Host,
 }
 
@@ -1100,6 +1121,13 @@ fn remove<R: Runtime>(app: &AppHandle<R>, id: &str, reason: CloseReason) {
     warn_err("closing a window", closed.and_then(|r| r));
     ipc::webview_gone(app, id);
     save_soon(app);
+}
+
+/// 탭 하나를 닫기 시작한다. 메인 스레드에서 부르는 길(메뉴).
+pub fn close_in_background<R: Runtime>(app: &AppHandle<R>, window: String, tab: String) {
+    later(app, move |app| {
+        request_close(app, &window, &[tab], CloseReason::Tab);
+    });
 }
 
 /// 탭들(창 · 앱 닫기면 그 창의 탭 모두)을 차례로 닫기 시작한다. 물을 탭에는 묻고 돌아온다 — 나머지는 답([`answer_close`])이 잇는다.

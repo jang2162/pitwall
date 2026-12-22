@@ -511,6 +511,16 @@ pub(crate) mod tests {
         FOCUSED_ANYWHERE.lock().unwrap().iter().any(|l| l == label)
     }
 
+    /// 그 label 의 창을 앞으로 가져온 횟수(어느 스레드에서든).
+    pub(crate) fn times_focused(label: &str) -> usize {
+        FOCUSED_ANYWHERE
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| *l == label)
+            .count()
+    }
+
     pub(crate) fn built(label: &str, title: &str, focused: bool) {
         BUILT
             .lock()
