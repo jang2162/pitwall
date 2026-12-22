@@ -124,6 +124,7 @@ async fn the_window_answer_reaches_the_helper_and_stays_out_of_tasks_and_notific
         [GitPromptRequest::Askpass {
             text: QUESTION.into(),
             hint: AskpassHint::Secret,
+            remote_host: None,
         }]
     );
     let events = until_finished(&mut events).await;
@@ -355,6 +356,7 @@ async fn ssh_prompt_kinds_reach_the_window_and_confirm_answers_yes() {
         GitPromptRequest::Askpass {
             hint: AskpassHint::Confirm,
             text,
+            ..
         } if text.contains("yes") => Some(GitPromptAnswer::Proceed),
         _ => Some(GitPromptAnswer::Cancel),
     });
