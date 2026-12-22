@@ -91,6 +91,28 @@ impl Authority {
 }
 
 impl Issued {
+    /// 자기가 서명한 1년짜리 서버 인증서. `ca` 는 CA 표시, `server_auth` 는 서버 인증 용도 — `(true, false)` 가 `openssl req -x509`
+    /// 의 기본값이다.
+    pub fn self_signed(ca: bool, server_auth: bool) -> Self {
+        let mut params = params(&[SERVER_NAME.to_owned()], -1, 365);
+        params
+            .distinguished_name
+            .push(rcgen::DnType::CommonName, SERVER_NAME);
+        params.is_ca = if ca {
+            IsCa::Ca(BasicConstraints::Unconstrained)
+        } else {
+            IsCa::ExplicitNoCa
+        };
+        if server_auth {
+            params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        }
+        let key = KeyPair::generate().unwrap();
+        Self {
+            cert: params.self_signed(&key).unwrap().der().clone(),
+            key: key.serialize_der(),
+        }
+    }
+
     /// 인증서와 키를 PEM 파일로 쓴다(클라이언트 인증서 시험의 `sslcert` · `sslkey`).
     pub fn write_pem(&self, cert: &Path, key: &Path) {
         std::fs::write(cert, pem("CERTIFICATE", &self.cert)).unwrap();
@@ -327,6 +349,52 @@ pub async fn assert_certificate_problems(
         problem_of(driver, with_ca(future, SERVER_NAME)).await,
         Some(not_yet_valid)
     );
+}
+
+/// 자체 서명 인증서 하나를 그대로 내미는 서버. 서버용이 아닌 인증서(CA 표시가 있고 용도가 없는 `openssl req -x509` 의 기본값)는 CA 로
+/// 지정하든 아니든 거절되고 그 까닭이 갈래로 실린다 — 화면이 CA 를 지정하라고 권하지 않게. 안내대로 다시 발급한 것은 지정하면 악수가
+/// 끝난다. `usage_required` 는 CA 표시가 없어도 용도가 없으면 거절하는 검증기(macOS)인가다.
+pub async fn assert_self_signed_certificates(
+    driver: &dyn DbDriver,
+    preamble: Preamble,
+    dir: &Path,
+    usage_required: bool,
+) {
+    let ca = dir.join("self.pem");
+    let connect = async |issued: &Issued, trusted: bool| {
+        issued.write_pem(&ca, &dir.join("self.key"));
+        let address = serve(preamble, issued).await;
+        let mut spec = spec(driver.id(), address, SERVER_NAME, SslMode::VerifyFull);
+        spec.tls.root_cert = trusted.then(|| ca.clone());
+        driver.connect(spec).await.err().unwrap()
+    };
+    let openssl_default = Issued::self_signed(true, false);
+    for trusted in [false, true] {
+        let error = connect(&openssl_default, trusted).await;
+        assert_eq!(
+            error.tls_problem,
+            Some(TlsProblem::WrongPurpose),
+            "trusted: {trusted}, {error}"
+        );
+    }
+    let no_usage = connect(&Issued::self_signed(false, false), false).await;
+    let expected = if usage_required {
+        TlsProblem::WrongPurpose
+    } else {
+        TlsProblem::UnknownIssuer
+    };
+    assert_eq!(no_usage.tls_problem, Some(expected), "{no_usage}");
+
+    let reissued = Issued::self_signed(false, true);
+    let unknown = connect(&reissued, false).await;
+    assert_eq!(
+        unknown.tls_problem,
+        Some(TlsProblem::UnknownIssuer),
+        "{unknown}"
+    );
+    // 악수가 끝나면 가짜 서버가 끊는다 — 남는 오류는 TLS 의 것이 아니다.
+    let accepted = connect(&reissued, true).await;
+    assert_ne!(accepted.kind, DbErrorKind::Tls, "{accepted}");
 }
 
 /// macOS 의 OS 검증기를 쓰는 드라이버: 유효 기간이 10년인 인증서는 CA 를 지정해도 거절되고, 그 까닭이 갈래로 실린다.

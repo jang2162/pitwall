@@ -17,6 +17,8 @@
 // 크기는 지금 쓰는 것만: `md` 대화상자, `sm` 패널 · 설정(기본), `xs` 배너 · 알림 줄, `mini` 좁은 줄 안, `bar` 툴바 줄(22px).
 // 아이콘만 든 정사각 상자는 `icon-sm` 18px(입력 칸 머리 — 커밋 메시지의 기록 단추), `icon` 20px(툴 윈도우 머리), `icon-lg` 22px
 // (커밋 툴 윈도우 툴바)로 — 상자 크기를 `className` 으로 덧대지 않는다(`mini` 의 옆 여백이 상자 안쪽 폭을 줄인다, V1-44).
+// 단추 글은 줄바꿈하지 않는다 — 좁은 줄에서는 옆의 글이 줄바꿈하거나 단추 줄이 `flex-wrap` 으로 꺾인다. 길이를 알 수 없는 이름(브랜치 ·
+// 머신)이 든 단추만 `truncate` 로 줄이고 전체를 `title` 로 준다.
 // 글자 크기는 정하지 않는다 — 부르는 쪽의 글자를 따르고, 다르게 둘 때는 `className` 으로 토큰(`text-ui-*`)을 준다.
 //
 // 툴팁(ui/tooltip-dom.ts): 아이콘 크기(`icon-sm` · `icon` · `icon-lg`)의 단추는 `tooltip` 이 없으면 `title` · `aria-label` 을 툴팁으로 보인다 —
@@ -35,7 +37,7 @@ export type ButtonVariant = "primary" | "neutral" | "secondary" | "ghost" | "dan
 export type ButtonSize = "md" | "sm" | "xs" | "mini" | "bar" | "icon-sm" | "icon" | "icon-lg";
 
 const BASE =
-  "rounded-sm disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ui-accent";
+  "rounded-sm whitespace-nowrap disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ui-accent";
 
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:

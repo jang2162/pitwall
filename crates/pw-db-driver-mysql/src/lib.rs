@@ -314,6 +314,18 @@ mod tests {
         .await;
     }
 
+    #[tokio::test]
+    async fn a_self_signed_certificate_not_made_for_a_server_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        fake_tls::assert_self_signed_certificates(
+            &MysqlDriver::new(),
+            Preamble::Mysql,
+            dir.path(),
+            false,
+        )
+        .await;
+    }
+
     /// 이 컴퓨터의 CA · 클라이언트 인증서 · 키가 틀린 것은 서버 인증서의 문제가 아니다 — `mysql_async` 는 `require` 에서도 그 파일을
     /// 읽어 같은 오류를 낸다. 어느 파일인지 말하고 갈래를 싣지 않는다(화면이 `require` 를 권하지 않는다).
     #[tokio::test]

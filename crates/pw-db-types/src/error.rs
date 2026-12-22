@@ -45,7 +45,11 @@ pub enum TlsProblem {
     Revoked,
     /// Its validity period is longer than the OS allows (macOS refuses such a certificate even when its CA is trusted).
     ValidityTooLong,
-    /// Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.
+    /// It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by
+    /// default), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as
+    /// the connection's `sslrootcert` does not help.
+    WrongPurpose,
+    /// Refused for another reason (bad signature, encoding …). `message` holds the only explanation.
     Other,
 }
 

@@ -11,6 +11,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use pw_db_driver::os_verifier::os_verifier;
 use pw_db_driver::tls::TlsAttempt;
 use pw_db_driver::tls::{TlsFile, client_pair_error, file_error, local_reason};
 use pw_db_driver::{DbResult, TlsPlan};
@@ -64,19 +65,13 @@ pub(crate) fn client_config(plan: &TlsPlan, settings: &TlsSettings) -> DbResult<
             Some(path) => read_certs(TlsFile::Ca, path)?,
             None => Vec::new(),
         };
-        let verifier = if extra.is_empty() {
-            rustls_platform_verifier::Verifier::new(provider.clone())
-        } else {
-            rustls_platform_verifier::Verifier::new_with_extra_roots(extra, provider.clone())
-        }
-        .map_err(|e| match (&e, &settings.root_cert) {
+        os_verifier(extra, provider.clone()).map_err(|e| match (&e, &settings.root_cert) {
             // 설정의 CA 를 읽지 못했다 — 검증기 자체의 문제가 아니다.
             (rustls::Error::InvalidCertificate(_), Some(path)) => {
                 file_error(TlsFile::Ca, path, local_reason(&e))
             }
             _ => DbError::new(DbErrorKind::Tls, format!("TLS verifier: {e}")),
-        })?;
-        Arc::new(verifier)
+        })?
     } else {
         Arc::new(NoVerification(provider.signature_verification_algorithms))
     };

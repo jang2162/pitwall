@@ -212,6 +212,20 @@ mod tests {
         .await;
     }
 
+    // Windows 의 검증기가 이 인증서들을 어떻게 가르는지는 보지 못했다.
+    #[cfg(not(windows))]
+    #[tokio::test]
+    async fn a_self_signed_certificate_not_made_for_a_server_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        fake_tls::assert_self_signed_certificates(
+            &RedisDriver::new(),
+            Preamble::None,
+            dir.path(),
+            cfg!(target_os = "macos"),
+        )
+        .await;
+    }
+
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn a_certificate_valid_for_too_long_is_named() {
