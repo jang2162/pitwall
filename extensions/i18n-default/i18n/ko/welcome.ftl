@@ -75,7 +75,7 @@ welcome-create-cancel = 취소
 welcome-create-submit = 만들기
 
 # $path: 열려던 파일
-welcome-notice-file-not-in-project = 만든 프로젝트가 { $path } 를 담지 않아 프로젝트만 열었다
+welcome-notice-file-not-in-project = 만든 프로젝트가 { $path } 를 담지 않아 프로젝트 탭만 열었다
 
 # $what: 아래 welcome-error-* 중 하나, $message: 오류 문장
 welcome-error-action = { $what } 실패: { $message }

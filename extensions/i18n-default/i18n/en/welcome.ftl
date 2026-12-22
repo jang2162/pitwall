@@ -75,7 +75,7 @@ welcome-create-cancel = Cancel
 welcome-create-submit = Create
 
 # $path: the file the user tried to open
-welcome-notice-file-not-in-project = The new project does not contain { $path }, so only the project was opened
+welcome-notice-file-not-in-project = The new project does not contain { $path }, so only the project tab was opened
 
 # $what: one of the welcome-error-* labels below, $message: the error text
 welcome-error-action = { $what } failed: { $message }
