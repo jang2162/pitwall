@@ -27,6 +27,9 @@ export function fakeTabsNative() {
     guardClose: () => () => {},
     setTitle: call("setTitle"),
     setMarks: call("setMarks"),
+    // 사람의 조작이 아니라 적지 않는다.
+    setVisible: async () => {},
+    onFailure: () => () => {},
     reload: call("reload"),
   };
   return {

@@ -52,6 +52,7 @@ import {
   type NavLocation,
   type NavTarget,
 } from "./navigation";
+import { closeWork } from "../tabs/close-work";
 import type { BeforeAsk } from "../tabs/native";
 import { createLspSessions, type LspSessionsDeps } from "../lsp/lsp-sessions";
 import { createSyntaxSessions, type SyntaxSource } from "./syntax-sessions";
@@ -248,8 +249,8 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
     }
     if (answer === "cancel") return false;
     if (answer === "discard") return true;
-    const saved = await Promise.all(
-      paths.map((path) => extraUnsaved.get(path)?.save() ?? save(path)),
+    const saved = await closeWork(
+      Promise.all(paths.map((path) => extraUnsaved.get(path)?.save() ?? save(path))),
     );
     if (saved.every(Boolean)) return true;
     deps.onCloseAborted?.();

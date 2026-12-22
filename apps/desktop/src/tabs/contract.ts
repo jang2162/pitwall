@@ -5,6 +5,8 @@
 export const TABS_CHANGED_EVENT = "tabs://changed";
 /** 이 탭을 닫아도 되는가(payload `TabCloseRequested`). */
 export const TAB_CLOSE_REQUESTED_EVENT = "tabs://close-requested";
+/** 메뉴로 시킨 탭 명령이 실패했다(payload `TabCommandFailed`). */
+export const TABS_FAILED_EVENT = "tabs://failed";
 /** 이 웹뷰가 든 창의 테마가 바뀌었다(payload `"light"` · `"dark"`). */
 export const WINDOW_THEME_CHANGED_EVENT = "window://theme-changed";
 
@@ -41,7 +43,7 @@ export interface TabList {
   window: string;
   /** 보이는 탭의 id. */
   active: string;
-  /** 앱이 한 번만 물을 것(원격 호스트의 ssh 암호)을 묻는 창이다: 앞에 있는 탭 창, 없으면 마지막으로 앞에 있던 것. */
+  /** 앱이 한 번만 물을 것(원격 호스트의 ssh 암호)을 묻는 창이다: 앞에 있는 탭 창, 없으면 보이는 창 가운데 마지막으로 앞에 있던 것. */
   front: boolean;
   tabs: Tab[];
 }
@@ -51,6 +53,11 @@ export type TabCloseReason = "tab" | "window" | "quit";
 export interface TabCloseRequested {
   request: number;
   reason: TabCloseReason;
+}
+
+export interface TabCommandFailed {
+  command: "move";
+  error: string;
 }
 
 export interface TabMoveTarget {

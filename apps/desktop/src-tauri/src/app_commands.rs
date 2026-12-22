@@ -74,6 +74,7 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("tabs_answer_close", TABS),
     ("tabs_set_title", TABS),
     ("tabs_set_marks", TABS),
+    ("tabs_set_visible", TABS),
     ("tabs_reload", TABS),
     // 새 탭 화면의 자리를 프로젝트로 바꾼다.
     ("tabs_open_here", &[Welcome]),
@@ -147,6 +148,7 @@ mod tests {
         "tabs_answer_close",
         "tabs_set_title",
         "tabs_set_marks",
+        "tabs_set_visible",
         "tabs_reload",
     ];
 

@@ -802,14 +802,16 @@ pub(crate) fn run_tab_action<R: Runtime>(
             launch::open_new_tab_in_background(app, NewTabIn::Window(window));
         }
         (NEW_TAB, None) => launch::open_new_tab_in_background(app, NewTabIn::Host),
-        (MOVE_TO_NEW_WINDOW, Some((_, tab))) => tabs::move_in_background(app, tab, None),
+        (MOVE_TO_NEW_WINDOW, Some((window, tab))) => {
+            tabs::move_in_background(app, window, tab, None)
+        }
         (CLOSE_TAB, Some((window, tab))) if tabs.is_dead(&tab) => {
             tabs::close_in_background(app, window, tab);
         }
         (CLOSE_TAB, Some((_, tab))) => return send_action(app, &tab, action),
-        (_, Some((_, tab))) => {
+        (_, Some((window, tab))) => {
             if let Some(to) = action.strip_prefix(MOVE_TO) {
-                tabs::move_in_background(app, tab, Some(to.to_owned()));
+                tabs::move_in_background(app, window, tab, Some(to.to_owned()));
             }
         }
         _ => {}

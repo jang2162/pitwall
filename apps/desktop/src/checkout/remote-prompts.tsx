@@ -3,29 +3,19 @@
 //
 // - 모든 탭이 듣고 **보이는 탭만** 다이얼로그를 그린다. 숨은 탭에 뜬 질문은 사람이 모르고, 링크를 쥔 탭이 숨어 있을 수도 있다. 탭을 바꾸면
 //   보이게 된 탭이 이어서 묻는다(치던 값은 옮기지 않는다).
-// - 창이 둘이면 보이는 탭도 둘이다. 앞에 있는 창(없으면 마지막으로 앞에 있던 창)의 것만 묻는다 — 어느 창인지는 Rust 가 탭 목록에 싣는다
-//   (`TabList.front`). 답하면 Host 가 모두에 닫힘을 보내 다른 창의 줄에서도 빠진다(crates/pw-git/src/write/prompt.rs).
+// - 창이 둘이면 보이는 탭도 둘이다. 앞에 있는 창(없으면 화면에 보이는 창 가운데 마지막으로 앞에 있던 창)의 것만 묻는다 — 어느 창인지는 Rust 가
+//   탭 목록에 싣는다(`TabList.front`). 답하면 Host 가 모두에 닫힘을 보내 다른 창의 줄에서도 빠진다(crates/pw-git/src/write/prompt.rs).
 // - 듣기는 이 창의 Host 범위 연결로 한다(`remote.*` 는 프로젝트 연결을 받지 않는다). 답의 값은 남기지 않는다.
 
 import type { GitPromptAnswer } from "@pitwall/rpc-client";
-import { useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState } from "react";
 
 import { AskpassDialog, type AskpassPrompt, useAskpassTurn } from "../git/git-prompts";
 import { TabsNativeContext } from "../tabs/native";
-import { useTabList } from "../tabs/tab-strip";
+import { usePageVisible, useTabList } from "../tabs/tab-strip";
 import { useLinkHost } from "./checkout-hosts";
 
 const LOG = "[remote]";
-
-function onVisibility(listener: () => void): () => void {
-  document.addEventListener("visibilitychange", listener);
-  return () => document.removeEventListener("visibilitychange", listener);
-}
-
-/** 이 탭이 보이는가. 숨은 탭의 웹뷰는 `hidden` 이다(20-project-tabs.md 「스파이크로 잰 것」). */
-function useTabVisible(): boolean {
-  return useSyncExternalStore(onVisibility, () => document.visibilityState !== "hidden");
-}
 
 export function RemotePrompts() {
   const { client } = useLinkHost();
@@ -52,7 +42,7 @@ export function RemotePrompts() {
     })();
     return () => abort.abort();
   }, [client]);
-  const visible = useTabVisible();
+  const visible = usePageVisible();
   // 목록을 아직 받지 못했으면 묻는다 — 아무도 묻지 않는 것보다 낫다.
   const front = useTabList(useContext(TabsNativeContext))?.front ?? true;
   const current = visible && front ? queue[0] : undefined;

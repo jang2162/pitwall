@@ -109,6 +109,8 @@ const native: TabsNative = {
   guardClose: () => () => {},
   setTitle: async () => {},
   setMarks: async () => {},
+  setVisible: async () => {},
+  onFailure: () => () => {},
   reload: async () => {},
 };
 

@@ -6,6 +6,7 @@ import type { FsRead, FsStat } from "@pitwall/rpc-client";
 import type { DockviewApi } from "dockview-react";
 import { expect, it } from "vitest";
 
+import { isCloseWorkRunning } from "../tabs/close-work";
 import { createDocumentStore, type DocumentSource } from "./documents";
 import { EDITOR_PANEL } from "./editor-tabs";
 import { createEditorWorkspace } from "./editor-workspace";
@@ -180,4 +181,32 @@ it("asks the close guards of the closing tabs, and every pending guard when the 
   expect(await workspace.closeTabs([panel("console"), panel("table")])).toBe(true);
   expect(asked).toEqual([]);
   expect(dock.api.panels).toEqual([]);
+});
+
+/** [저장] 을 고른 뒤 저장하는 동안은 멈춘 탭이 아니다(tabs/close-work.ts). 묻는 동안은 질문이 그것을 말한다. */
+it("marks the save chosen in the close question as work until it ends", async () => {
+  const during: boolean[] = [];
+  const workspace = createEditorWorkspace({
+    documents: createDocumentStore(source),
+    stat: source.stat,
+    onOpenFailed() {},
+    onSaveFailed() {},
+    onSaveBlocked() {},
+    confirmUnsaved: async () => {
+      during.push(isCloseWorkRunning());
+      return "save";
+    },
+  });
+  workspace.markUnsavedTab({
+    key: "k",
+    panelId: "p",
+    save: async () => {
+      await flush();
+      during.push(isCloseWorkRunning());
+      return true;
+    },
+  });
+  expect(await workspace.confirmWindowClose()).toBe(true);
+  expect(during).toEqual([false, true]);
+  expect(isCloseWorkRunning()).toBe(false);
 });

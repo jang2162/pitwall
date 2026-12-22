@@ -26,6 +26,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import {
@@ -59,6 +60,29 @@ export function useTabList(native: TabsNative): TabList | undefined {
   return list;
 }
 
+/** 이 페이지가 화면에 보이는가. 숨은 탭 · 최소화한 창 · 다른 앱에 완전히 가려진 창의 웹뷰는 `hidden` 이다. */
+export function usePageVisible(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      document.addEventListener("visibilitychange", listener);
+      return () => document.removeEventListener("visibilitychange", listener);
+    },
+    () => document.visibilityState !== "hidden",
+  );
+}
+
+/** 이 창이 화면에 보이는지를 보이는 탭이 알린다. 이 탭이 보이게 되거나 다른 창으로 옮겨진 뒤에도 다시 알린다 — 그 전에 알린 것은 버려진다. */
+function useReportVisible(native: TabsNative, list: TabList | undefined) {
+  const visible = usePageVisible();
+  const shownIn = list && list.active === native.self() ? list.window : undefined;
+  useEffect(() => {
+    if (shownIn === undefined) return;
+    native
+      .setVisible(visible)
+      .catch((e: unknown) => console.warn("[tabs] could not report visibility", e));
+  }, [native, shownIn, visible]);
+}
+
 /** 탭 줄의 명령과, 마지막 명령이 실패했으면 그 까닭. */
 function useTabCommands(
   native: TabsNative,
@@ -73,6 +97,7 @@ function useTabCommands(
     () => tabCommands(native, reveal, now, setFailure),
     [native, reveal, now],
   );
+  useEffect(() => native.onFailure(setFailure), [native]);
   return { native, list, now, commands, failure, dismiss: () => setFailure(undefined) };
 }
 
@@ -89,6 +114,7 @@ export function TabStrip({ native = tauriTabsNative, reveal = revealItemInDir }:
   const list = useTabList(native);
   const state = useTabCommands(native, reveal, list);
   const { commands, now } = state;
+  useReportVisible(native, list);
   const actions = useMemo(
     () => tabActions({ strings, platform, commands, list: now }),
     [strings, platform, commands, now],

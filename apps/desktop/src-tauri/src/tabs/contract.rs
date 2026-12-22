@@ -21,6 +21,7 @@
 //! | `tabs_answer_close` | `request` · `close` | [`CLOSE_REQUESTED_EVENT`] 의 답. 사람이 보는 동안 얼마든지 늦어도 된다 |
 //! | `tabs_set_title` | `title` | 부른 탭의 이름. 창 제목은 Rust 가 보이는 탭의 것만 쓴다 |
 //! | `tabs_set_marks` | `marks` | 부른 탭의 표지([`TabMarks`]) |
+//! | `tabs_set_visible` | `visible` | 부른 탭이 화면에 보이는가(`document.visibilityState`). 보이는 탭의 것만 듣는다 — [`TabList::front`] 를 고른다 |
 //! | `tabs_reload` | — | 죽은 탭의 오류 페이지가 부른다 — 프로젝트를 다시 읽는다 |
 //! | `window_bring_forward` | — | 앱이 포커스를 가졌으면 부른 웹뷰를 보이고 그 창을 앞으로 |
 //! | `window_set_theme` | `theme` | 부른 웹뷰가 든 창의 테마(`null` 이면 시스템) |
@@ -33,6 +34,9 @@ pub const CHANGED_EVENT: &str = "tabs://changed";
 /// 이 탭을 닫아도 되는가. payload [`CloseRequested`]. 웹뷰는 받자마자 `tabs_ack_close` 를, 정하면 `tabs_answer_close` 를 부른다. 물을 것이 있는 탭이 숨어 있으면 묻기 전에
 /// `tabs_show` 로 자기를 보인다.
 pub const CLOSE_REQUESTED_EVENT: &str = "tabs://close-requested";
+
+/// 메뉴로 시킨 탭 명령이 실패했다. payload [`CommandFailed`]. 고른 때 보이던 탭에 보낸다 — 웹뷰가 부른 명령의 거절과 같은 줄에 알린다.
+pub const FAILED_EVENT: &str = "tabs://failed";
 
 /// 이 웹뷰가 든 창의 테마가 바뀌었다. payload 는 `"light"` · `"dark"`.
 pub const THEME_CHANGED_EVENT: &str = "window://theme-changed";
@@ -86,8 +90,8 @@ pub struct TabList {
     pub window: String,
     /// 보이는 탭의 id.
     pub active: String,
-    /// 앱이 한 번만 물을 것(원격 호스트의 ssh 암호)을 묻는 창이다: 앞에 있는 탭 창, 없으면 마지막으로 앞에 있던 것. 보이는 탭이 죽었거나 멈춘
-    /// 창은 건너뛴다.
+    /// 앱이 한 번만 물을 것(원격 호스트의 ssh 암호)을 묻는 창이다: 앞에 있는 탭 창, 없으면 화면에 보이는 창 가운데 마지막으로 앞에 있던 것,
+    /// 보이는 창도 없으면 마지막으로 앞에 있던 것. 보이는 탭이 죽었거나 멈춘 창은 건너뛴다.
     pub front: bool,
     pub tabs: Vec<Tab>,
 }
@@ -110,6 +114,14 @@ pub struct CloseRequested {
     /// 답에 그대로 싣는다.
     pub request: u64,
     pub reason: CloseReason,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandFailed {
+    /// 웹뷰의 명령 이름(`tab-actions.ts` 의 `TabCommand`).
+    pub command: &'static str,
+    pub error: String,
 }
 
 /// 탭을 옮길 수 있는 다른 창.
@@ -206,10 +218,12 @@ mod tests {
             "events": {
                 "changed": CHANGED_EVENT,
                 "closeRequested": CLOSE_REQUESTED_EVENT,
+                "failed": FAILED_EVENT,
                 "themeChanged": THEME_CHANGED_EVENT,
             },
             "list": list,
             "closeRequested": close_requested,
+            "failed": CommandFailed { command: "move", error: "the tab is closed".into() },
             "moveTargets": [
                 MoveTarget { window: "main-2".into(), title: Some("web".into()), tail: Some("work".into()) },
                 MoveTarget { window: "main-3".into(), title: None, tail: None },

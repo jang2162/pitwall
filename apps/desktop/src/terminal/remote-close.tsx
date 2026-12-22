@@ -13,6 +13,7 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { TargetMachineLine, TargetMachineProvider } from "../checkout/machine-mark";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { closeWork } from "../tabs/close-work";
 import type { BeforeAsk } from "../tabs/native";
 import type { LeftOn } from "../layout/project-state";
 import { useProjectStrings } from "../layout/strings";
@@ -254,12 +255,14 @@ export function useRemoteWindowClose(
       });
       if (answer === "cancel") return false;
       if (answer === "end") {
-        await Promise.all([
-          ...shells.map((id) => terminals.end(id)),
-          ...remoteRuns.map((t) =>
-            runs.stop(t.key).catch((e: unknown) => console.warn("[run] not stopped", e)),
-          ),
-        ]);
+        await closeWork(
+          Promise.all([
+            ...shells.map((id) => terminals.end(id)),
+            ...remoteRuns.map((t) =>
+              runs.stop(t.key).catch((e: unknown) => console.warn("[run] not stopped", e)),
+            ),
+          ]),
+        );
         onLeft?.([]);
         return true;
       }
@@ -267,7 +270,11 @@ export function useRemoteWindowClose(
       for (const id of shells) {
         const machine = terminals.instance(id)?.machine;
         try {
-          if (!(await keepWithLimit((endOldest) => terminals.keep(id, endOldest), askLimit)))
+          if (
+            !(await closeWork(
+              keepWithLimit((endOldest) => terminals.keep(id, endOldest), askLimit),
+            ))
+          )
             return false;
         } catch (e) {
           notify({ level: "error", title: T.keepFailed(errorText(e)) });

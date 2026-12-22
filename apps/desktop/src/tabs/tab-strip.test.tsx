@@ -18,7 +18,7 @@ import { KeymapProvider } from "../keymap/keymap-provider";
 import type { KeymapNative } from "../keymap/native";
 import { act, endTest, it } from "../test-support/ended-test";
 import projectTab from "../../src-tauri/capabilities/project-tab.json";
-import type { Tab, TabList, TabMarks, TabMoveTarget } from "./contract";
+import type { Tab, TabList, TabMarks, TabMoveTarget, TabCommandFailed } from "./contract";
 import type { TabsNative } from "./native";
 import { TabStrip, TabStripBar } from "./tab-strip";
 
@@ -40,6 +40,9 @@ const newTab: Tab = { ...project("welcome-1"), kind: "newTab", title: null, root
 
 let calls: unknown[][] = [];
 let emit: (list: TabList) => void = () => {};
+let fail: (failed: TabCommandFailed) => void = () => {};
+/** 이 웹뷰가 알린 보임. 사람의 조작(`calls`)과 섞지 않는다. */
+let visibility: boolean[] = [];
 let targets: TabMoveTarget[] = [];
 let reorderResult: Promise<void> = Promise.resolve();
 let revision = 0;
@@ -71,6 +74,13 @@ const native: TabsNative = {
   guardClose: () => () => {},
   setTitle: call("setTitle"),
   setMarks: call("setMarks"),
+  setVisible: async (visible) => void visibility.push(visible),
+  onFailure(listener) {
+    fail = listener;
+    return () => {
+      fail = () => {};
+    };
+  },
   reload: call("reload"),
 };
 const reveal = call("reveal") as (path: string) => Promise<void>;
@@ -91,6 +101,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(navigator, "userAgent", { value: "Mac", configurable: true });
   calls = [];
+  visibility = [];
   targets = [];
   reorderResult = Promise.resolve();
   const at = (el: HTMLElement) => [...document.querySelectorAll("[data-tab-id]")].indexOf(el);
@@ -336,6 +347,44 @@ it.each<[string, Tab[], string]>([
     tab("a").click();
   });
   expect(calls).toEqual([]);
+});
+
+it("tells a move that failed from the menu like one that failed here", async () => {
+  await show([project("a"), project("b")]);
+  await act(async () => fail({ command: "move", error: "`main-9` is not a tab window" }));
+  expect(document.querySelector("[role=alert]")?.textContent).toBe(
+    KO_TABS.failed("move", "`main-9` is not a tab window"),
+  );
+});
+
+it("reports whether the window is on screen from its shown tab, again after it is shown or moved", async () => {
+  let state = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(
+    () => state as DocumentVisibilityState,
+  );
+  const look = async (now: string) => {
+    state = now;
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  };
+  const reports = () => visibility.splice(0);
+  // 이 웹뷰는 `a` 다.
+  await show([project("a"), project("b")], "b");
+  await look("hidden");
+  expect(reports()).toEqual([]);
+  await send([project("a"), project("b")], "a");
+  expect(reports()).toEqual([false]);
+  await look("visible");
+  expect(reports()).toEqual([true]);
+  await act(async () =>
+    emit({
+      revision: ++revision,
+      window: "main-2",
+      active: "a",
+      front: true,
+      tabs: [project("a")],
+    }),
+  );
+  expect(reports()).toEqual([true]);
 });
 
 it("tells in the strip what failed until the next command or until dismissed", async () => {

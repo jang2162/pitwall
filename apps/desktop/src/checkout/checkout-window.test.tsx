@@ -575,7 +575,7 @@ async function mount() {
         <App
           kind="project"
           native={native}
-          tabsNative={{ ...tauriTabsNative, watch: watchTabs, setMarks }}
+          tabsNative={{ ...tauriTabsNative, watch: watchTabs, setMarks, self: () => "project-p1" }}
           onDockApi={(api) => (dock = api)}
         />
       </ThemeStoreProvider>,

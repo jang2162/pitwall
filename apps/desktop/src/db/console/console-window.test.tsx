@@ -40,6 +40,7 @@ import { parseTheme } from "../../theme/tokens";
 import { type DbDocumentSpec, dbDocumentKey } from "../documents/spec";
 import { dbStatusStore } from "../safety/db-status";
 import { SAVE_DELAY_MS } from "./console-document";
+import { isCloseWorkRunning } from "../../tabs/close-work";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -58,6 +59,8 @@ const host = vi.hoisted(() => ({
   consoleText: null as string | null,
   /** `db.session.resume` 의 답. */
   resumed: null as unknown,
+  /** 커밋 · 롤백을 받을 때 닫기의 일로 표시돼 있었는가(tabs/close-work.ts). */
+  closeWork: [] as boolean[],
   /** 저장된 프로젝트 상태(`project.state.*`). */
   state: null as unknown,
   /** 실행 스트림을 끝까지 보낸다(아니면 `accepted` · `started` 뒤에 멈춰 있다). */
@@ -299,6 +302,7 @@ vi.mock("../../tauri-transport", async () => {
             return reply(session({ mode: params.mode as "auto" | "manual" }));
           case "db.session.commit":
           case "db.session.rollback":
+            host.closeWork.push(isCloseWorkRunning());
             return reply(session({ mode: "manual" }));
           case "db.sql.split":
             return reply({ statements: split(String(params.sql)) });
@@ -437,6 +441,7 @@ beforeEach(() => {
   host.resumeGate = null;
   host.secretFor = "dev";
   host.unattended = [];
+  host.closeWork = [];
   glide.rows = [];
 });
 
@@ -702,6 +707,8 @@ it("asks [커밋] [롤백] [취소] before closing the window or quitting with a
   await click(q("[data-testid=db-transaction-dialog] [data-answer=rollback]")!);
   expect(await answer).toBe(true);
   expect(callsOf("db.session.rollback")).toHaveLength(1);
+  // 도는 동안 다시 닫아도 멈춘 탭으로 읽히지 않는다.
+  expect(host.closeWork).toEqual([true]);
 });
 
 it("restores an open console tab after a restart without opening a session", async () => {

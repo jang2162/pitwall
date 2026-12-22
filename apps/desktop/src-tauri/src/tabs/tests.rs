@@ -526,6 +526,55 @@ fn a_project_is_not_opened_when_its_new_tab_was_closed_meanwhile() {
     );
 }
 
+/// 먼저 고른 프로젝트가 이미 다른 탭에 열려 있어 새 탭 화면이 닫힌 것도 자리를 내준 것이다 — 잇달아 고른 둘째는 열린다.
+#[test]
+fn a_second_pick_opens_after_the_first_went_to_its_open_tab() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    let place = Place::Instead {
+        tab: "welcome-1".into(),
+        always_close: false,
+    };
+    let open = |id: &str| {
+        let open = ProjectOpen::default();
+        launch::open_project_at(f.handle(), id, &open, Activation::Front, &place).unwrap()
+    };
+    open(windows::project_of_label(&a).unwrap());
+    assert_eq!(f.layout(), [(strings(&[&a]), a.clone())]);
+    let c = f.project("c");
+    assert!(open(&c));
+    let c = windows::project_label(&c);
+    assert_eq!(f.layout(), [(strings(&[&a, &c]), c)]);
+}
+
+/// 프로젝트를 띄우지 못해 되돌아온 새 탭 화면은 자리를 내준 것이 아니다 — 다시 여는 사이 닫으면 열지 않는다.
+#[test]
+fn a_new_tab_that_came_back_can_still_be_closed_to_give_up() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    let place = Place::Instead {
+        tab: "welcome-1".into(),
+        always_close: false,
+    };
+    let open = |id: &str| {
+        let open = ProjectOpen::default();
+        launch::open_project_at(f.handle(), id, &open, Activation::Front, &place)
+    };
+    let (b, c) = (f.project("b"), f.project("c"));
+    // 같은 label 의 웹뷰가 이미 있어 띄울 수 없다.
+    let label = windows::project_label(&b);
+    tauri::WebviewWindowBuilder::new(&f.app, &label, WebviewUrl::default())
+        .build()
+        .unwrap();
+    assert!(open(&b).is_err());
+    assert_eq!(f.layout()[0].0, strings(&[&a, "welcome-1"]));
+    remove(f.handle(), "welcome-1", CloseReason::Tab);
+    assert!(!open(&c).unwrap());
+    assert_eq!(f.layout(), [(strings(&[&a]), a)]);
+}
+
 // ── 마지막 탭의 규칙 ─────────────────────────────────────────────────────
 
 fn close(f: &Fixture, from: &str, tabs: &[&str]) {
@@ -1793,6 +1842,102 @@ fn only_the_window_in_front_asks_for_the_app() {
     assert_eq!(left["front"], true);
 }
 
+/// 앞에 탭 창이 없으면 화면에 보이는 창 가운데 마지막으로 앞에 있던 것이 묻는다. 보이는 창이 없으면 마지막으로 앞에 있던 것이고, 먼저 보이게
+/// 된 창이 넘겨받는다. 앞에 있는 창은 페이지가 무엇이라 하든 그 창이다. 숨은 탭이 알린 것은 창의 것이 아니다.
+#[test]
+fn a_covered_window_leaves_the_question_to_a_visible_one() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    let hidden = f.open("hidden");
+    f.invoke(&hidden, "tabs_show", json!({ "tab": a })).unwrap();
+    f.new_window();
+    let b = "welcome-1".to_owned();
+    let focus = |label: &str, focused: bool| {
+        let window = f.app.get_window(label).unwrap();
+        on_window_event(&window, &WindowEvent::Focused(focused));
+    };
+    let see = |tab: &str, visible: bool| {
+        f.invoke(tab, "tabs_set_visible", json!({ "visible": visible }))
+            .unwrap();
+    };
+    let asks = |tab: &str| f.invoke(tab, "tabs_list", json!({})).unwrap()["front"] == true;
+    focus("main-1", true);
+    see(&a, false);
+    assert!(asks(&a), "앞에 있는 창이다");
+    focus("main-1", false);
+    assert!(asks(&b) && !asks(&a), "a 의 창은 가려졌다");
+    see(&b, false);
+    assert!(asks(&a) && !asks(&b), "둘 다 가려졌다");
+    see(&b, true);
+    assert!(asks(&b), "먼저 보이게 된 창이다");
+    see(&a, true);
+    assert!(asks(&a), "마지막으로 앞에 있던 창이다");
+    see(&hidden, false);
+    assert!(asks(&a), "숨은 탭이 알렸다");
+}
+
+/// 앞 창의 탭이 멈춘 것으로 드러나거나 깨어나면 묻는 창이 바뀌었다고 곧 알린다.
+#[test]
+fn a_hung_or_woken_tab_tells_who_asks_now() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.new_window();
+    let window = f.app.get_window("main-1").unwrap();
+    on_window_event(&window, &WindowEvent::Focused(true));
+    f.guard(&a);
+    let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = heard.clone();
+    f.app.listen_any(contract::CHANGED_EVENT, move |event| {
+        let list: Value = serde_json::from_str(event.payload()).unwrap();
+        if list["front"] == true {
+            let window = list["window"].as_str().unwrap().to_owned();
+            sink.lock().unwrap().push(window);
+        }
+    });
+    let asks_now = || std::mem::take(&mut *heard.lock().unwrap()).pop();
+    let hang = || {
+        close(&f, &a, &[&a]);
+        let ask = f.next_ask();
+        heard.lock().unwrap().clear();
+        f.time_out(&a, &ask);
+        assert_eq!(asks_now().as_deref(), Some("main-2"));
+        ask
+    };
+    // 받음을 알려 깨어났다.
+    let ask = hang();
+    f.ack(&a, &ask);
+    assert_eq!(asks_now().as_deref(), Some("main-1"));
+    f.answer(&a, &ask, false);
+    // 답해서 깨어났다.
+    let ask = hang();
+    f.answer(&a, &ask, false);
+    assert_eq!(asks_now().as_deref(), Some("main-1"));
+    // 페이지가 새로 떴다.
+    hang();
+    let page = Url::parse("tauri://localhost/index.html").unwrap();
+    on_page_started(&f.webview(&a), &page);
+    assert_eq!(asks_now().as_deref(), Some("main-1"));
+}
+
+/// 메뉴로 옮기다 실패하면 메뉴를 고른 창의 보이는 탭이 듣는다 — 까닭은 웹뷰가 부른 명령의 거절과 같은 글이다.
+#[test]
+fn a_move_that_fails_from_the_menu_is_told_to_the_shown_tab() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    let (tx, told) = mpsc::channel();
+    f.app.listen_any(contract::FAILED_EVENT, move |event| {
+        let _ = tx.send(serde_json::from_str::<Value>(event.payload()).unwrap());
+    });
+    // 목록이 낡아 이미 닫힌 창을 골랐다.
+    menu(&f, "move-tab-to:main-9", Some("main-1"));
+    let failed = told
+        .recv_timeout(Duration::from_secs(10))
+        .expect("nobody was told");
+    let refused = f.invoke(&a, "tabs_move", json!({ "tab": a, "window": "main-9" }));
+    assert_eq!(failed["command"], "move");
+    assert_eq!(failed["error"], refused.unwrap_err());
+}
+
 // ── capability ────────────────────────────────────────────────────────────
 
 fn capabilities() -> Vec<(String, Value)> {
@@ -2404,4 +2549,27 @@ fn a_webview_lost_in_a_move_becomes_a_crashed_tab() {
     f.invoke(&b, "tabs_reload", json!({})).unwrap();
     assert!(!f.tabs().is_dead(&b));
     assert!(query(&f, &b).contains(id));
+}
+
+/// 새 창을 만들기 바로 앞에 온 ⌘Q 는 그 창을 모른다 — 목록에 든 뒤 거둔다. 줄을 서 있던 끝내기는 남은 창도 닫지 않는다.
+#[test]
+fn a_quit_that_lands_in_the_middle_of_a_move_is_withdrawn() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.tabs().quit_in_move.store(true, Ordering::Relaxed);
+    move_tab(f.handle(), &b, None).unwrap();
+    assert!(!f.tabs().quitting());
+    // 줄 서 있던 끝내기가 지나간 것을 보려고 다른 스레드로 넘어가는 일을 하나 더 시킨다.
+    menu(&f, "tabs.new", Some("main-2"));
+    f.until("no new tab", || f.layout().last().unwrap().0.len() == 2);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(
+        f.layout(),
+        [
+            (strings(&[&a]), a.clone()),
+            (strings(&[&b, "welcome-1"]), "welcome-1".to_owned())
+        ]
+    );
+    let saved = f.tabs().model().session();
+    assert_eq!(saved.windows.len(), 2, "세션이 굳지 않았다");
 }

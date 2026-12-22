@@ -14,6 +14,7 @@
     "tabs_answer_close": ["close", "request"],
     "tabs_set_title": ["title"],
     "tabs_set_marks": ["marks"],
+    "tabs_set_visible": ["visible"],
     "tabs_reload": [],
     "window_bring_forward": [],
     "window_set_theme": ["theme"]
@@ -21,6 +22,7 @@
   "events": {
     "changed": "tabs://changed",
     "closeRequested": "tabs://close-requested",
+    "failed": "tabs://failed",
     "themeChanged": "window://theme-changed"
   },
   "list": {
@@ -71,6 +73,10 @@
       "reason": "quit"
     }
   ],
+  "failed": {
+    "command": "move",
+    "error": "the tab is closed"
+  },
   "moveTargets": [
     {
       "window": "main-2",

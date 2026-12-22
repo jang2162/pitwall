@@ -1,7 +1,7 @@
 // Rust 와 함께 읽는 예(contract.fixture.json)가 여기 타입 · 이벤트 이름과 맞는가. 같은 파일을 src-tauri/src/tabs/contract.rs 의 시험이 자기
 // 타입으로 만들어 견준다.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const tauri = vi.hoisted(() => ({
   calls: [] as { command: string; args: unknown }[],
@@ -36,7 +36,9 @@ import {
   type TabKind,
   type TabList,
   type TabMoveTarget,
+  type TabCommandFailed,
   TABS_CHANGED_EVENT,
+  TABS_FAILED_EVENT,
   WINDOW_THEME_CHANGED_EVENT,
 } from "./contract";
 import { bringForward } from "../lsp/window-focus";
@@ -56,6 +58,7 @@ describe("the contract with src-tauri/src/tabs", () => {
     expect(fixture.events).toEqual({
       changed: TABS_CHANGED_EVENT,
       closeRequested: TAB_CLOSE_REQUESTED_EVENT,
+      failed: TABS_FAILED_EVENT,
       themeChanged: WINDOW_THEME_CHANGED_EVENT,
     });
   });
@@ -93,6 +96,10 @@ describe("the contract with src-tauri/src/tabs", () => {
     expect(fixture.closeRequested).toEqual(
       reasons.map((reason) => ({ request: 3, reason }) satisfies TabCloseRequested),
     );
+    expect(fixture.failed).toEqual({
+      command: "move",
+      error: "the tab is closed",
+    } satisfies TabCommandFailed);
     expect(fixture.moveTargets).toEqual([
       { window: "main-2", title: "web", tail: "work" },
       { window: "main-3", title: null, tail: null },
@@ -132,6 +139,7 @@ describe("tauriTabsNative", () => {
     await native.moveTargets();
     await native.setTitle("t");
     await native.setMarks({ unsaved: false, approvals: 0, machine: null });
+    await native.setVisible(true);
     await native.reload();
     vi.stubGlobal("document", { hasFocus: () => false });
     await bringForward();
@@ -159,38 +167,88 @@ describe("tauriTabsNative", () => {
     expect(answered()).toHaveLength(1);
   });
 
-  it("hears a repeated close only while its question is up, and answers the latest request", async () => {
-    let decide: (close: boolean) => void = () => {};
-    const check = vi.fn(() => new Promise<boolean>((resolve) => (decide = resolve)));
-    (await freshNative()).guardClose(check);
-    await vi.waitFor(() => expect(tauri.calls).toHaveLength(1));
+  describe("when the close is requested again", () => {
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    /** 다시 온 요청을 한 번 넘게 살핀 시간. */
+    const LOOKS = 350;
+    let dialog: object | null;
+    let decide: (close: boolean) => void;
+    let check: ReturnType<typeof vi.fn<(reason: TabCloseReason) => Promise<boolean>>>;
+    beforeEach(async () => {
+      dialog = null;
+      vi.stubGlobal("document", { querySelector: () => dialog });
+      check = vi.fn(() => new Promise<boolean>((resolve) => (decide = resolve)));
+      (await freshNative()).guardClose(check);
+      await vi.waitFor(() => expect(tauri.calls).toHaveLength(1));
+    });
+    afterEach(() => vi.unstubAllGlobals());
     const acked = () =>
       tauri.calls
         .filter((c) => c.command === "tabs_ack_close")
         .map((c) => (c.args as { request: number }).request);
-    let dialog: object | null = null;
-    vi.stubGlobal("document", { querySelector: () => dialog });
-    ask(1);
-    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
-    expect(acked()).toEqual([1]);
-    // 확인이 Host 의 답을 기다리며 멈췄다 — 받았다고 하지 않아야 Rust 가 대신 묻는다.
-    ask(1);
-    await Promise.resolve();
-    expect(acked()).toEqual([1]);
-    // 질문이 떠 있다 — 사람의 차례다.
-    dialog = {};
-    ask(1);
-    expect(acked()).toEqual([1, 1]);
-    // 「기다리기」 로 거둔 뒤 새로 닫는다. 같은 확인이 그 요청에 답한다.
-    ask(2);
-    expect(acked()).toEqual([1, 1, 2]);
-    decide(true);
-    await vi.waitFor(() => expect(answered()).toEqual([{ request: 2, close: true }]));
-    expect(check).toHaveBeenCalledTimes(1);
-    // 끝난 뒤의 요청은 처음부터 묻는다.
-    ask(3);
-    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2));
-    vi.unstubAllGlobals();
+    const started = async () => {
+      ask(1);
+      await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+    };
+
+    it("stays silent while the check is stuck, so that Rust asks instead", async () => {
+      await started();
+      ask(1);
+      await wait(LOOKS);
+      expect(acked()).toEqual([1]);
+      // 「기다리기」 로 거둔 뒤 새로 닫은 것도, 뒤늦게 풀린 같은 확인이 답한다.
+      ask(2);
+      await wait(LOOKS);
+      expect(acked()).toEqual([1]);
+      decide(true);
+      await vi.waitFor(() => expect(answered()).toEqual([{ request: 2, close: true }]));
+      expect(check).toHaveBeenCalledTimes(1);
+      ask(3);
+      await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+    });
+
+    it("hears it once the question is drawn, even when the repeat came first", async () => {
+      await started();
+      ask(1);
+      dialog = {};
+      await vi.waitFor(() => expect(acked()).toEqual([1, 1]));
+      ask(1);
+      expect(acked()).toEqual([1, 1, 1]);
+      await wait(LOOKS);
+      expect(acked()).toEqual([1, 1, 1]);
+    });
+
+    it("hears it during a slow save after the question was answered", async () => {
+      const { closeWork, CLOSE_WORK_LIMIT_MS } = await import("./close-work");
+      await started();
+      let saved = () => {};
+      const saving = closeWork(new Promise<void>((resolve) => (saved = resolve)));
+      ask(1);
+      await vi.waitFor(() => expect(acked()).toEqual([1, 1]));
+      // 끝나지 않는 저장은 멈춘 것이다 — 닫을 길을 남긴다.
+      const now = performance.now();
+      const clock = vi.spyOn(performance, "now").mockReturnValue(now + CLOSE_WORK_LIMIT_MS);
+      ask(1);
+      await wait(LOOKS);
+      expect(acked()).toEqual([1, 1]);
+      clock.mockRestore();
+      saved();
+      await saving;
+      ask(1);
+      await wait(LOOKS);
+      expect(acked()).toEqual([1, 1]);
+    });
+
+    it("starts over with the new request when the first one turns out withdrawn", async () => {
+      tauri.alive = false;
+      ask(1);
+      tauri.alive = true;
+      ask(2, "window");
+      await vi.waitFor(() => expect(check).toHaveBeenCalledWith("window"));
+      expect(acked()).toEqual([1, 2]);
+      decide(false);
+      await vi.waitFor(() => expect(answered()).toEqual([{ request: 2, close: false }]));
+    });
   });
 
   it("reads the list once it listens and drops lists older than the last one", async () => {

@@ -35,6 +35,7 @@ import { resetWindowRunConfigs } from "./run-configs";
 import { windowForwards } from "./port-forwards";
 import { windowRuns } from "./run-tabs";
 import { runStrings } from "./strings";
+import { isCloseWorkRunning } from "../tabs/close-work";
 
 const KO_RUN = runStrings(bundledTranslator("ko"));
 
@@ -55,6 +56,8 @@ interface Shell {
 }
 
 const fake = vi.hoisted(() => ({
+  /** 셸을 끝내거나 떼라는 호출을 받을 때 닫기의 일로 표시돼 있었는가(tabs/close-work.ts). */
+  closeWork: [] as boolean[],
   /** 머신 → 셸. 두 머신 모두 1번부터 센다. */
   shells: new Map<string, Map<number, Shell>>(),
   nextShell: new Map<string, number>(),
@@ -431,6 +434,7 @@ vi.mock("../tauri-transport", async () => {
             if (!mine(params.terminalId)) return fail(-32602, "terminal is not running");
             return reply(null);
           case "terminal.close": {
+            fake.closeWork.push(isCloseWorkRunning());
             const s = mine(params.terminalId);
             if (s) {
               if (s.stream) chunk(s.stream.streamId, { kind: "exited", code: null });
@@ -444,6 +448,7 @@ vi.mock("../tauri-transport", async () => {
               terminals: [...shells().values()].filter((s) => s.project === project).map(info),
             });
           case "terminal.detach": {
+            fake.closeWork.push(isCloseWorkRunning());
             if (!remote) return fail(-32602, "a local terminal is not detached");
             if (!fake.trusted.get(machine))
               return fail(-32001, "untrusted project", { reason: "untrusted" });
@@ -678,6 +683,7 @@ beforeEach(() => {
   fake.confirm = undefined;
   fake.sqlConfirm = false;
   fake.limit = 16;
+  fake.closeWork = [];
   fake.status = { state: "connected", machine: MINI };
   fake.forwards = [];
   fake.inUse = new Set();
@@ -1082,6 +1088,22 @@ it("asks before closing the window while shells and runs are left on another mac
   await click(byTestId("remote-close-dialog")!.querySelector("[data-answer=keep]"));
   expect(await closing).toBe(true);
   expect(calls(MINI, "terminal.detach")).toHaveLength(1);
+  // 떼는 동안 다시 닫아도 멈춘 탭으로 읽히지 않는다.
+  expect(fake.closeWork).toEqual([true]);
+});
+
+it("marks ending the shells chosen in the close question as work", async () => {
+  await mount();
+  await openMiniShell();
+  let closing!: Promise<boolean>;
+  await act(async () => {
+    closing = closeGuard!();
+  });
+  await settle();
+  await click(byTestId("remote-close-dialog")!.querySelector("[data-answer=end]"));
+  expect(await closing).toBe(true);
+  expect(calls(MINI, "terminal.close")).toHaveLength(1);
+  expect(fake.closeWork).toEqual([true]);
 });
 
 it("opens a path the remote shell printed on that machine, not this machine's same path", async () => {

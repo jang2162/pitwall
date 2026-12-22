@@ -103,6 +103,8 @@ pub struct WindowTabs {
     /// 바로 앞에 보던 탭 — 보이는 탭을 닫으면 여기로 돌아간다.
     previous: Option<String>,
     pub bounds: Option<Bounds>,
+    /// 화면에 보인다 — 최소화하거나 다른 앱에 완전히 가려지지 않았다. 보이는 탭의 페이지가 알린다. 알리기 전에는 보인다고 본다.
+    on_screen: bool,
     closings: Vec<Closing>,
 }
 
@@ -114,6 +116,7 @@ impl WindowTabs {
             active,
             previous: None,
             bounds,
+            on_screen: true,
             closings: Vec::new(),
         }
     }
@@ -197,6 +200,8 @@ pub struct Model {
     pub windows: Vec<WindowTabs>,
     /// 앞에 있던 차례의 창 label. 마지막이 가장 최근이다.
     front: Vec<String>,
+    /// 지금 포커스를 가진 OS 창(탭 창이 아닐 수도 있다).
+    focused: Option<String>,
     revision: u64,
     next_window: u64,
     next_new_tab: u64,
@@ -271,16 +276,35 @@ impl Model {
             .map(|w| w.label.clone())
     }
 
-    /// 앱이 한 번만 물을 것을 묻는 창([`TabList::front`]). 사람이 볼 수 없는 탭(죽음 · 멈춤)이 보이는 창은 다른 창이 없을 때만 고른다.
+    /// OS 창이 포커스를 얻었거나 잃었다.
+    pub fn set_focused(&mut self, label: &str, focused: bool) {
+        if focused {
+            self.focused = Some(label.to_owned());
+        } else {
+            self.focused.take_if(|l| l == label);
+        }
+    }
+
+    /// 탭 `tab` 의 페이지가 화면에 보이는가. 숨은 탭의 것은 버린다 — 창이 아니라 탭이 숨은 것이다.
+    pub fn set_on_screen(&mut self, tab: &str, visible: bool) {
+        if let Some(window) = self.window_of_mut(tab).filter(|w| w.active == tab) {
+            window.on_screen = visible;
+        }
+    }
+
+    /// 앱이 한 번만 물을 것을 묻는 창([`TabList::front`]). 물을 수 없는 탭(죽음 · 멈춤)이 보이는 창은 다른 창이 없을 때만 고른다.
     pub fn asking_window(&self) -> Option<&str> {
         let can_ask = |w: &&WindowTabs| {
             w.entry(&w.active)
                 .is_some_and(|t| t.loaded && !t.dead && !t.hung)
         };
         let recent = || self.front.iter().rev().filter_map(|l| self.window(l));
-        recent()
-            .chain(self.windows.iter().rev())
-            .find(can_ask)
+        let candidates = || recent().chain(self.windows.iter().rev()).filter(can_ask);
+        let focused = self.focused.as_deref().and_then(|l| self.window(l));
+        focused
+            .filter(can_ask)
+            .or_else(|| candidates().find(|w| w.on_screen))
+            .or_else(|| candidates().next())
             .or_else(|| recent().next())
             .map(|w| w.label.as_str())
     }
@@ -369,11 +393,19 @@ impl Model {
         if window.previous.as_deref() == Some(tab) {
             window.previous = Some(with.id.clone());
         }
+        // 자리를 준 프로젝트가 뜨지 못해 되돌아온 새 탭 화면이면 자리를 내준 것이 아니다.
+        let back = with.id.clone();
         let old = std::mem::replace(&mut window.tabs[at], with);
-        if old.kind == TabKind::NewTab {
-            self.gave_way.push(old.id.clone());
-        }
+        self.gave_way.retain(|id| *id != back);
+        self.give_way(&old.id);
         Some(old)
+    }
+
+    /// 새 탭 화면 `tab` 이 거기서 고른 프로젝트에 자리를 내준다(그 자리에 들거나, 이미 열린 그 탭으로 가며 닫힌다).
+    pub fn give_way(&mut self, tab: &str) {
+        if tab.starts_with(windows::WELCOME_LABEL_PREFIX) {
+            self.gave_way.push(tab.to_owned());
+        }
     }
 
     /// 닫힌 것이 아니라 프로젝트에 자리를 내준 새 탭 화면인가.

@@ -5,15 +5,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { createContext } from "react";
 
+import { isCloseWorkRunning } from "./close-work";
 import {
   TAB_CLOSE_REQUESTED_EVENT,
   type TabCloseReason,
   type TabCloseRequested,
+  type TabCommandFailed,
   type TabList,
   type TabMarks,
   type TabMoveTarget,
   type TabOpenHere,
   TABS_CHANGED_EVENT,
+  TABS_FAILED_EVENT,
 } from "./contract";
 
 /** 닫기 확인의 질문을 띄우기 앞에 할 일: 숨은 탭이면 자기를 보인다. 창이 웹뷰 하나인 창에는 없다. */
@@ -50,6 +53,10 @@ export interface TabsNative {
   setTitle(title: string): Promise<void>;
   /** 이 탭의 표지. */
   setMarks(marks: TabMarks): Promise<void>;
+  /** 이 탭이 화면에 보이는가. 다른 앱에 완전히 가려지거나 최소화한 창은 보이지 않는다. */
+  setVisible(visible: boolean): Promise<void>;
+  /** 메뉴로 시킨 명령의 실패(이 웹뷰가 부른 것은 거절로 온다). 해제 함수를 돌려준다. */
+  onFailure(listener: (failed: TabCommandFailed) => void): () => void;
   /** 죽은 탭의 오류 페이지: 프로젝트를 다시 읽는다. */
   reload(): Promise<void>;
 }
@@ -68,37 +75,60 @@ async function listen<T>(event: string, listener: (payload: T) => void): Promise
 let guard: ((reason: TabCloseReason) => Promise<boolean>) | undefined;
 let armed = false;
 
-/** 확인이 도는 동안 답할 요청. 도는 동안 또 온 요청은 새로 묻지 않고 이 확인의 답을 받는다. */
-let checking: { request: number } | undefined;
+interface Check {
+  /** 답할 요청. 도는 동안 또 온 요청은 새로 묻지 않고 이 확인의 답을 받는다. */
+  request: number;
+  reason: TabCloseReason;
+}
+
+/** 지금 도는 확인. */
+let checking: Check | undefined;
+
+/** 다시 온 요청에 받았다고 할 수 있는지 보는 간격. */
+const TURN_POLL_MS = 100;
+
+/** 사람의 차례이거나(질문이 떠 있다) 사람이 고른 일을 하는 중이다(저장 등). */
+const isBusyForPerson = () =>
+  document.querySelector('[role="dialog"], [role="alertdialog"]') !== null || isCloseWorkRunning();
 
 /**
- * 확인이 도는데 닫기가 또 왔다: 사람이 다시 요청했다. 질문이 떠 있으면 사람의 차례라 받았다고 한다. 없으면 확인이 Host 의 답 등에 걸려 있는
- * 것이라 답하지 않는다 — Rust 가 멈춘 탭으로 보고 네이티브로 물어, 나올 길이 생긴다.
+ * 확인이 도는데 닫기가 또 왔다: 사람이 다시 요청했다. 질문이 떠 있거나 저장하는 중이면 받았다고 한다. 아직 아니면 그렇게 될 때 한다 — 질문이
+ * 곧 그려질 수 있다. 끝내 그렇게 되지 않으면 확인이 Host 의 답 등에 걸려 있는 것이라, 받음이 없어 Rust 가 멈춘 탭으로 보고 네이티브로 묻는다.
  */
-async function askedAgain(now: { request: number }, request: number) {
+async function askedAgain(now: Check, request: number, reason: TabCloseReason) {
   now.request = request;
-  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
-    await invoke("tabs_ack_close", { request });
+  now.reason = reason;
+  while (checking === now && now.request === request) {
+    if (isBusyForPerson()) {
+      await invoke("tabs_ack_close", { request });
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, TURN_POLL_MS));
   }
 }
 
 async function answerClose(request: number, reason: TabCloseReason) {
-  if (checking) return askedAgain(checking, request);
-  const now = { request };
+  if (checking) return askedAgain(checking, request, reason);
+  const now = { request, reason };
   checking = now;
   try {
-    await check(now, reason);
+    await check(now);
   } finally {
     checking = undefined;
   }
 }
 
-async function check(now: { request: number }, reason: TabCloseReason) {
-  // 받았다고 먼저 알린다 — 알리지 않으면 Rust 는 이 탭이 멈춘 것으로 본다. 그사이 거둔 요청이면 묻지 않는다.
-  if (!(await invoke<boolean>("tabs_ack_close", { request: now.request }))) return;
+async function check(now: Check) {
+  // 받았다고 먼저 알린다 — 알리지 않으면 Rust 는 이 탭이 멈춘 것으로 본다. 그사이 거둔 요청이면 묻지 않는다. 거둔 뒤 새 요청이 와 있으면
+  // 그것으로 처음부터 한다.
+  for (;;) {
+    const { request } = now;
+    if (await invoke<boolean>("tabs_ack_close", { request })) break;
+    if (now.request === request) return;
+  }
   let close = true;
   try {
-    if (guard) close = await guard(reason);
+    if (guard) close = await guard(now.reason);
   } catch (e) {
     // 확인이 던지면 닫지 않는다 — 미저장 편집을 잃는 쪽으로 기울지 않게.
     warn("close check")(e);
@@ -161,6 +191,18 @@ export const tauriTabsNative: TabsNative = {
   },
   setTitle: (title) => invoke("tabs_set_title", { title }),
   setMarks: (marks) => invoke("tabs_set_marks", { marks }),
+  setVisible: (visible) => invoke("tabs_set_visible", { visible }),
+  onFailure(listener) {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<TabCommandFailed>(TABS_FAILED_EVENT, listener)
+      .then((off) => (disposed ? off() : (unlisten = off)))
+      .catch(warn("failure listen"));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  },
   reload: () => invoke("tabs_reload"),
 };
 

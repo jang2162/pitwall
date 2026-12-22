@@ -68,6 +68,9 @@ pub struct Tabs {
     /// 시험: 앞으로 실패할 [`put_into`] 의 수(mock 의 `reparent` 는 실패하지 않는다).
     #[cfg(test)]
     failing_puts: std::sync::atomic::AtomicUsize,
+    /// 시험: 새 창을 만들기 바로 앞에 ⌘Q 가 온다([`move_tab`]).
+    #[cfg(test)]
+    quit_in_move: std::sync::atomic::AtomicBool,
 }
 
 /// 웹뷰 대신 네이티브 대화상자로 묻는 것.
@@ -879,6 +882,7 @@ pub fn open_project<R: Runtime>(
             && *tab != id
             && (*always_close || !alone(app, tab))
         {
+            tabs.model().give_way(tab);
             remove(app, tab, CloseReason::Tab);
         }
     } else {
@@ -1063,6 +1067,10 @@ pub fn move_tab<R: Runtime>(app: &AppHandle<R>, id: &str, to: Option<&str>) -> R
     if let Some(next) = &next {
         ready_to_show(app, next).map_err(|e| e.to_string())?;
     }
+    #[cfg(test)]
+    if tabs.quit_in_move.swap(false, Ordering::Relaxed) {
+        quit(app);
+    }
     let (target, new_window) = match to {
         Some(to) => (to.to_owned(), false),
         None => {
@@ -1147,6 +1155,10 @@ pub fn move_tab<R: Runtime>(app: &AppHandle<R>, id: &str, to: Option<&str>) -> R
         model.activate(id);
         model.came_forward(&target);
     }
+    if new_window {
+        // 옮기는 사이 시작된 끝내기는 이 창을 모른다.
+        opened_while_quitting(app);
+    }
     let (to_window, from_window, moved) = (target.clone(), from.clone(), id.to_owned());
     let settled = on_main(app, move |app| -> tauri::Result<()> {
         // 목록에서 뺀 뒤에 없앤다 — `Destroyed` 의 정리가 옮긴 탭을 닫힌 것으로 보지 않게.
@@ -1170,11 +1182,29 @@ pub fn move_tab<R: Runtime>(app: &AppHandle<R>, id: &str, to: Option<&str>) -> R
     Ok(())
 }
 
-/// [`move_tab`] 을 메인 스레드의 처리기(메뉴)에서 부르는 길.
-pub fn move_in_background<R: Runtime>(app: &AppHandle<R>, id: String, to: Option<String>) {
+/// [`move_tab`] 을 메인 스레드의 처리기(메뉴)에서 부르는 길. 실패하면 메뉴를 고른 창의 보이는 탭이 알린다([`contract::FAILED_EVENT`]).
+pub fn move_in_background<R: Runtime>(
+    app: &AppHandle<R>,
+    window: String,
+    id: String,
+    to: Option<String>,
+) {
     later(app, move |app| {
         if let Err(error) = move_tab(app, &id, to.as_deref()) {
             tracing::error!(tab = id, %error, "cannot move a tab");
+            let Some(shown) = app.state::<Tabs>().active_in(&window) else {
+                return;
+            };
+            let failed = contract::CommandFailed {
+                command: "move",
+                error,
+            };
+            let told = app.emit_to(
+                EventTarget::webview_window(&shown),
+                contract::FAILED_EVENT,
+                failed,
+            );
+            warn_err("telling about the failed move", told);
         }
     });
 }
@@ -1327,6 +1357,12 @@ pub fn request_close<R: Runtime>(
 ) {
     let tabs = app.state::<Tabs>();
     let _ops = tabs.ops();
+    start_close(app, window, ids, reason);
+}
+
+/// [`request_close`] 의 본체. [`Tabs::ops`] 를 쥔 채 부른다.
+fn start_close<R: Runtime>(app: &AppHandle<R>, window: &str, ids: &[String], reason: CloseReason) {
+    let tabs = app.state::<Tabs>();
     let (asked, again) = {
         let mut model = tabs.model();
         // macOS 밖에서는 마지막 창이 닫히면 앱이 끝난다 — 다음 실행이 이 창을 되살리게 닫기 전의 세션을 남긴다.
@@ -1522,6 +1558,7 @@ fn ack_due<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64, round: u32) 
     if !app.state::<Tabs>().model().mark_hung(tab, request, round) {
         return;
     }
+    tell_front(app);
     tracing::warn!(
         tab,
         "a tab did not hear that it is being closed; asking natively"
@@ -1707,8 +1744,14 @@ pub fn quit<R: Runtime>(app: &AppHandle<R>) -> bool {
         }
     }
     later(app, move |app| {
+        let tabs = app.state::<Tabs>();
+        let _ops = tabs.ops();
+        // 줄을 서는 사이 거뒀다(탭을 새 창으로 옮기던 중이었다).
+        if !tabs.quitting() {
+            return;
+        }
         for window in tab_windows {
-            request_close(app, &window, &[], CloseReason::Quit);
+            start_close(app, &window, &[], CloseReason::Quit);
         }
     });
     true
@@ -1727,6 +1770,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::Focused(true) => {
             let shown = {
                 let mut model = tabs.model();
+                model.set_focused(label, true);
                 let shown = model.window(label).map(|w| w.active.clone());
                 if shown.is_some() {
                     model.came_forward(label);
@@ -1740,7 +1784,10 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             tell_front(app);
         }
         // 새로 뜨는 설정 · 단일 파일 창의 `Focused(true)` 는 창이 등록되기 전에 와서 여기 닿지 않는다(macOS 실기) — 옛 창이 잃을 때도 본다.
-        WindowEvent::Focused(false) => crate::menu::refresh_moves(app),
+        WindowEvent::Focused(false) => {
+            tabs.model().set_focused(label, false);
+            tell_front(app);
+        }
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
             let ours = tabs.model().window(label).is_some();
             if ours {
@@ -1749,7 +1796,11 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             }
         }
         WindowEvent::Destroyed => {
-            let gone = tabs.model().remove_window(label);
+            let gone = {
+                let mut model = tabs.model();
+                model.set_focused(label, false);
+                model.remove_window(label)
+            };
             for id in &gone {
                 ipc::webview_gone(app, id);
             }
@@ -1772,6 +1823,7 @@ pub fn on_page_started<R: Runtime>(webview: &Webview<R>, url: &Url) {
     let _ = tabs.page.set(page);
     let id = webview.label();
     let unanswerable = tabs.model().page_started(id);
+    tell_front(webview.app_handle());
     if let Some(request) = unanswerable {
         let id = id.to_owned();
         later(webview.app_handle(), move |app| {

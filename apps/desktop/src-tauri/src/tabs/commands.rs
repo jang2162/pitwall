@@ -167,10 +167,26 @@ pub async fn tabs_guard_close<R: Runtime>(webview: Webview<R>) -> Result<(), Str
 #[tauri::command]
 pub async fn tabs_ack_close<R: Runtime>(webview: Webview<R>, request: u64) -> Result<bool, String> {
     window_of(&webview)?;
-    Ok(webview
+    let alive = webview
         .state::<Tabs>()
         .model()
-        .ack(webview.label(), request))
+        .ack(webview.label(), request);
+    super::tell_front(webview.app_handle());
+    Ok(alive)
+}
+
+#[tauri::command]
+pub async fn tabs_set_visible<R: Runtime>(
+    webview: Webview<R>,
+    visible: bool,
+) -> Result<(), String> {
+    window_of(&webview)?;
+    webview
+        .state::<Tabs>()
+        .model()
+        .set_on_screen(webview.label(), visible);
+    super::tell_front(webview.app_handle());
+    Ok(())
 }
 
 #[tauri::command]
@@ -185,6 +201,7 @@ pub async fn tabs_answer_close<R: Runtime>(
     if let Some(entry) = webview.state::<Tabs>().model().entry_mut(&tab) {
         entry.hung = false;
     }
+    super::tell_front(webview.app_handle());
     blocking(&webview, move |app| {
         super::answer_close(app, &tab, request, close);
         Ok(())
