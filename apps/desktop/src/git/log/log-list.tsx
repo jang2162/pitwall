@@ -26,6 +26,7 @@ import { useKeymap } from "../../keymap/keymap-provider";
 import {
   colorAtLane,
   type Ctx,
+  dateWidth,
   drawLog,
   graphWidth,
   type LabelHit,
@@ -107,6 +108,10 @@ export function LogList(props: LogListProps) {
     labels: LabelHit[];
   }>({ first: 0, lanes: [], graphPx: 0, labels: [] });
   const fitCache = useRef(new Map<string, string>());
+  // 날짜 칸의 폭은 글꼴 · 언어가 바뀔 때만 다시 잰다.
+  const dateColumn = useRef<{ font: string; formatDate: LogListProps["formatDate"]; px: number }>(
+    undefined,
+  );
   const drag = useRef<Drag | undefined>(undefined);
   const latest = useRef(props);
   latest.current = props;
@@ -137,6 +142,11 @@ export function LogList(props: LogListProps) {
     const lanes = p.model.filtered ? [] : p.model.lanes.range(first, last);
     const rowsLanes = lanes.length > 0 ? lanes : Array.from({ length: last - first }, () => null);
     const graphPx = graphWidth(widestLane(lanes), width);
+    let date = dateColumn.current;
+    if (date?.font !== p.font || date.formatDate !== p.formatDate) {
+      date = { font: p.font, formatDate: p.formatDate, px: dateWidth(ctx, p.font, p.formatDate) };
+      dateColumn.current = date;
+    }
     const labels = drawLog({
       ctx,
       width,
@@ -146,6 +156,7 @@ export function LogList(props: LogListProps) {
       lanes: rowsLanes,
       first,
       graphPx,
+      datePx: date.px,
       palette: p.palette,
       font: p.font,
       selected: p.selected,
@@ -188,7 +199,17 @@ export function LogList(props: LogListProps) {
   }, [font]);
 
   // 그릴 것이 바뀌면 다음 프레임에 그린다.
-  useEffect(schedule, [schedule, version, size, palette, font, selected, hoverColor, dpr]);
+  useEffect(schedule, [
+    schedule,
+    version,
+    size,
+    palette,
+    font,
+    props.formatDate,
+    selected,
+    hoverColor,
+    dpr,
+  ]);
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;

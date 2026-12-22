@@ -19,7 +19,15 @@ import { parseTheme } from "../../theme/tokens";
 import { panelRows, pickRef } from "./branch-panel";
 import { fileRows } from "./commit-detail";
 import { selectRows } from "./git-log-tool-window";
-import { graphWidth, laneAt, laneColor, paletteOf, visibleRange } from "./graph-render";
+import {
+  dateWidth,
+  drawLog,
+  graphWidth,
+  laneAt,
+  laneColor,
+  paletteOf,
+  visibleRange,
+} from "./graph-render";
 import { FOLDED_COLOR } from "./lanes";
 import {
   dayToUnix,
@@ -32,7 +40,7 @@ import {
 } from "./log-model";
 import { LogOps, refFullName, refNameProblem, undoModeOf } from "./log-ops";
 import { gitLogStrings } from "./strings";
-import { fixtureRows } from "./testing";
+import { fixtureRows, RecordingContext } from "./testing";
 
 const T = gitLogStrings(bundledTranslator("ko"));
 const D = gitDialogStrings(bundledTranslator("ko"));
@@ -260,6 +268,60 @@ describe("drawing math", () => {
     expect(visibleRange(0, 220, 100_000)).toEqual([0, 10]);
     expect(visibleRange(22 * 500 + 5, 220, 100_000)).toEqual([500, 511]);
     expect(visibleRange(22 * 99_995, 220, 100_000)).toEqual([99_995, 100_000]);
+  });
+
+  // 글자마다 폭이 다른 글꼴: 숫자는 WebKit 이 macOS 시스템 글꼴 12 px 로 잰 값, 그 밖은 어림. 글꼴 크기에 비례한다.
+  class ProportionalContext extends RecordingContext {
+    override measureText(text: string) {
+      const digits = [7.56, 5.57, 7.24, 7.52, 7.72, 7.42, 7.64, 6.83, 7.66, 7.64];
+      const of = (c: string) =>
+        /\d/.test(c) ? digits[Number(c)]! : /[가-힣]/.test(c) ? 10.4 : /[A-Z]/.test(c) ? 9.5 : 3.4;
+      const at12 = [...text].reduce((sum, c) => sum + of(c), 0);
+      return { width: (at12 * Number.parseFloat(this.font)) / 12 } as TextMetrics;
+    }
+  }
+
+  it.each([
+    ["ko", 12],
+    ["ko", 18],
+    ["en", 12],
+    ["en", 18],
+  ])("keeps every date clear of the hash (%s, %i px)", (locale, px) => {
+    const format = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+    const formatDate = (seconds: number) => format.format(new Date(seconds * 1000));
+    // 한 해의 날마다 모든 시와, 폭이 다른 숫자가 드는 분.
+    const [row] = fixtureRows("synth");
+    const rows = Array.from({ length: 366 * 24 }, (_, i) => ({
+      ...row!,
+      refs: [],
+      authorTime: new Date(2028, 0, 1, i, (i * 7) % 60).getTime() / 1000,
+    }));
+    const ctx = new ProportionalContext();
+    const font = `${px}px sans-serif`;
+    drawLog({
+      ctx,
+      width: 900,
+      height: 22 * rows.length,
+      scrollTop: 0,
+      rows,
+      lanes: rows.map(() => null),
+      first: 0,
+      graphPx: 0,
+      datePx: dateWidth(ctx, font, formatDate),
+      palette,
+      font,
+      selected: new Set(),
+      formatDate,
+      fitCache: new Map(),
+    });
+    const hashX = ctx.texts.find((t) => t.text === row!.hash.slice(0, 8))!.x;
+    const dates = new Set(rows.map((r) => formatDate(r.authorTime)));
+    const drawn = ctx.texts.filter((t) => dates.has(t.text));
+    expect(drawn).toHaveLength(rows.length);
+    const gap = Math.min(...drawn.map((t) => hashX - (t.x + ctx.measureText(t.text).width)));
+    expect(gap).toBeGreaterThanOrEqual(8);
+    // 빈칸을 넉넉히 잡아 통과하지 않는다 — 제목 자리가 그만큼 준다.
+    expect(gap).toBeLessThan(8 + px);
   });
 });
 

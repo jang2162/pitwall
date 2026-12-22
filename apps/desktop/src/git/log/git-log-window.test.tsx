@@ -535,6 +535,15 @@ it("opens with ⌘9, streams git.log for this project and draws only the rows on
   expect(subjects()).toEqual(Array.from({ length: 10 }, (_, i) => `subject ${100 + i}`));
 });
 
+it("leaves room for the whole date before the hash", async () => {
+  await openLog();
+  const short = (host.rows as LogRow[]).map((r) => r.hash.slice(0, 8));
+  const hashX = ctx.texts.find((t) => short.includes(t.text))!.x;
+  const dates = ctx.texts.filter((t) => /오전|오후/.test(t.text));
+  expect(dates.length).toBeGreaterThan(0);
+  for (const t of dates) expect(t.x + ctx.measureText(t.text).width).toBeLessThan(hashX);
+});
+
 it("asks for git.log only once the tool window is first shown, and keeps the rows when it is hidden again", async () => {
   await mount();
   // 하단 dock 의 Git 탭은 처음에 뒤에 있다 — dockview 는 그 컴포넌트를 마운트해 두지만(요소는 문서 밖) 로그는 아직 받지 않는다.
