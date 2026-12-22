@@ -96,25 +96,30 @@ export function useRunClosePrompt(
   tabs: RunTabs,
   client: RunClient | undefined,
   projectId: string | undefined,
-): { confirm(beforeAsk?: BeforeAsk): Promise<boolean>; element: ReactNode } {
+): {
+  /** `agreed` 에 든 실행(id)은 이미 끝내도 된다고 한 것이라 묻지 않는다. 끝내도 된다고 하면 보인 실행을 거기 더한다. */
+  confirm(beforeAsk?: BeforeAsk, agreed?: Set<string>): Promise<boolean>;
+  element: ReactNode;
+} {
   const [question, setQuestion] = useState<{
     runs: RunInfo[];
     answer(close: boolean): void;
   }>();
   const open = useRef(false);
   const confirm = useCallback(
-    async (beforeAsk?: BeforeAsk) => {
+    async (beforeAsk?: BeforeAsk, agreed?: Set<string>) => {
       if (open.current) return false;
       open.current = true;
       try {
         const runs = await liveRuns(tabs, client, projectId);
-        if (runs.length === 0) return true;
+        if (runs.every((run) => agreed?.has(run.runId))) return true;
         await beforeAsk?.();
         return await new Promise<boolean>((resolve) =>
           setQuestion({
             runs,
             answer: (close) => {
               setQuestion(undefined);
+              if (close) for (const run of runs) agreed?.add(run.runId);
               resolve(close);
             },
           }),

@@ -356,13 +356,13 @@ vi.mock("../../tauri-transport", async () => {
   };
 });
 
-let closeGuard: (() => Promise<boolean>) | undefined;
+let closeGuard: ((beforeAsk?: () => Promise<void>) => Promise<boolean>) | undefined;
 const native = {
   syncMenu: async () => {},
   onMenuAction: () => () => {},
   openSettings: async () => {},
   closeWindow: async () => {},
-  guardClose: (shouldClose: () => Promise<boolean>) => {
+  guardClose: (shouldClose: NonNullable<typeof closeGuard>) => {
     closeGuard = shouldClose;
     return () => {
       if (closeGuard === shouldClose) closeGuard = undefined;
@@ -673,12 +673,14 @@ it("asks before closing a tab or the window with unsubmitted changes", async () 
   expect(tableTabs()).toHaveLength(1);
   expect(methods()).not.toContain("db.session.close");
 
-  // 창 닫기 · 앱 종료(같은 `guardClose`): 묻고, [취소] 면 닫지 않는다.
+  // 창 닫기 · 앱 종료(같은 `guardClose`): 숨은 프로젝트 탭이면 자기를 보인 뒤 묻고, [취소] 면 닫지 않는다.
+  const show = vi.fn(async () => expect(dialog()).toBeNull());
   let answer: Promise<boolean> | undefined;
   await act(async () => {
-    answer = closeGuard!();
+    answer = closeGuard!(show);
   });
   await settle();
+  expect(show).toHaveBeenCalledTimes(1);
   expect(dialog()).not.toBeNull();
   await click([...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
   expect(await answer).toBe(false);

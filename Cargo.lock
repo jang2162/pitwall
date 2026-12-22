@@ -5366,6 +5366,7 @@ dependencies = [
  "pw-runtime",
  "pw-syntax",
  "reqwest",
+ "rfd",
  "rmcp",
  "rusqlite",
  "rustls",
