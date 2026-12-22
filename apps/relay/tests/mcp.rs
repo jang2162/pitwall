@@ -205,8 +205,9 @@ fn tool_starts_the_daemon_and_is_judged_like_an_agent() {
     let listed = relay(Path::new(BIN), &root, &["tool", "list"])
         .output()
         .unwrap();
-    let _daemon = daemon_of(&root);
+    // 먼저 본다 — 데몬이 없으면 `daemon_of` 가 `status` 의 실패로 이 까닭을 가린다.
     assert!(listed.status.success(), "{listed:?}");
+    let _daemon = daemon_of(&root);
     let out = String::from_utf8_lossy(&listed.stdout);
     assert!(out.contains("run_config_upsert"), "{out}");
 

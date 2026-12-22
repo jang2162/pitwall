@@ -202,7 +202,8 @@ mod tests {
         let socket = dir.path().join("relay/daemon.sock");
         let late = socket.clone();
         let opens = tokio::spawn(async move {
-            tokio::time::sleep(SPAWN_GUARD - Duration::from_secs(1)).await;
+            // 상한에 견주지 않고 적는다 — 상한을 도로 짧게 하면 실패해야 한다.
+            tokio::time::sleep(Duration::from_secs(30)).await;
             let lock = crate::socket::lock(&late, uid).unwrap().unwrap();
             let listener = crate::socket::bind(&late, uid, &lock).unwrap();
             (listener, lock)
