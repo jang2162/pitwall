@@ -485,6 +485,7 @@ fn a_project_without_a_repository_is_invalid_params() {
             from: None,
             to: DiffSide::WorkTree,
             paths: None,
+            pair: None,
             ignore_whitespace: false,
         })
         .unwrap_err();

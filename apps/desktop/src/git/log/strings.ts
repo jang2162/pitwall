@@ -53,10 +53,9 @@ export function gitLogStrings(t: Translate) {
       containedLoading: t("git-log-detail-contained-loading"),
       containedNone: t("git-log-detail-contained-none"),
       generated: t("git-log-detail-generated"),
-      compare: (a: string, b: string) => t("git-log-detail-compare", { a, b }),
-      openCompare: t("git-log-detail-open-compare"),
       openCommit: t("git-log-detail-open-commit"),
-      many: (count: number) => t("git-log-detail-many", { count }),
+      commits: (count: number) => t("git-log-detail-commits", { count }),
+      tooMany: (count: number, max: number) => t("git-log-detail-too-many", { count, max }),
       failed: (message: string) => t("git-log-detail-failed", { message }),
     },
     menu: {

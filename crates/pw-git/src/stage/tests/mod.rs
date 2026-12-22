@@ -55,6 +55,7 @@ fn diff(f: &WriteFixture, to: DiffSide, path: &str) -> DiffFile {
             from: None,
             to,
             paths: Some(vec![path.to_owned()]),
+            pair: None,
             ignore_whitespace: false,
         })
         .unwrap()

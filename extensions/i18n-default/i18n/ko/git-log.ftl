@@ -56,12 +56,11 @@ git-log-detail-contained-in = 포함한 브랜치 · 태그
 git-log-detail-contained-loading = 찾는 중…
 git-log-detail-contained-none = 없음
 git-log-detail-generated = 생성
-# $a, $b: 짧은 해시(옛 쪽, 새 쪽)
-git-log-detail-compare = { $a } ↔ { $b } 비교
-git-log-detail-open-compare = 비교 탭으로 열기
 git-log-detail-open-commit = 커밋 상세 탭으로 열기
 # $count: 고른 커밋 수
-git-log-detail-many = 커밋 { $count }개를 골랐다
+git-log-detail-commits = 커밋 { $count }개
+# $count: 고른 커밋 수, $max: 변경을 합칠 수 있는 커밋 수의 상한
+git-log-detail-too-many = 커밋 { $count }개를 골랐다. 합친 변경은 커밋 { $max }개까지 보인다
 # $message: Host 의 오류 원문
 git-log-detail-failed = 상세를 읽지 못했다: { $message }
 

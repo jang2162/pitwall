@@ -40,7 +40,9 @@ use pw_rpc::RpcError;
 
 use super::blob::{BIG_BLOB_WAIT, BIG_BLOBS, BIG_BLOBS_AT_ONCE};
 use super::hunks;
-use super::methods::{DiffFile, DiffSide, FileStatus, GitDiff, GitDiffParams, SubmodulePointer};
+use super::methods::{
+    DiffFile, DiffSide, FileStatus, GitDiff, GitDiffPair, GitDiffParams, SubmodulePointer,
+};
 use crate::Opened;
 
 /// 파일 하나의 hunk 가 응답에서 차지할 수 있는 크기([`super::hunks::size`]). 편집 상한(결정 M1-D9)과 같다 — 넘으면 `tooLarge`.
@@ -56,11 +58,11 @@ pub struct Stats {
 }
 
 /// 객체 저장소를 감싸 풀어 낸 바이트를 센다.
-struct Counted<'a, T> {
-    inner: &'a T,
-    stats: &'a Stats,
+pub(super) struct Counted<'a, T> {
+    pub(super) inner: &'a T,
+    pub(super) stats: &'a Stats,
     /// 저장소의 해시 종류(작업 트리 · 없는 쪽을 나타내는 null id).
-    hash: gix::hash::Kind,
+    pub(super) hash: gix::hash::Kind,
 }
 
 impl<T: gix::objs::Find> gix::objs::Find for Counted<'_, T> {
@@ -86,19 +88,19 @@ impl<T: gix::objs::FindHeader> gix::objs::FindHeader for Counted<'_, T> {
 }
 
 /// diff 의 한쪽에서 본 항목 하나.
-#[derive(Debug, Clone)]
-struct Side {
-    path: BString,
-    mode: IndexMode,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Side {
+    pub(super) path: BString,
+    pub(super) mode: IndexMode,
     /// 작업 트리 쪽이면 `None`.
-    id: Option<ObjectId>,
+    pub(super) id: Option<ObjectId>,
 }
 
 #[derive(Debug, Clone)]
-struct Entry {
+pub(super) struct Entry {
     status: FileStatus,
-    old: Option<Side>,
-    new: Option<Side>,
+    pub(super) old: Option<Side>,
+    pub(super) new: Option<Side>,
     /// 작업 트리 쪽이 실행 비트만 바뀌었다 — 내용을 다시 읽지 않는다.
     mode_only: bool,
     /// 작업 트리 쪽 서브모듈 안에 커밋하지 않은 변경이 있다(`git diff` 의 `-dirty`).
@@ -135,6 +137,14 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
     let repo = &opened.repo;
     let pair = pair(repo, params)?;
     let filter = PathFilter::new(params.paths.as_deref())?;
+    if let Some(files) = &params.pair {
+        if !matches!(pair, Pair::Trees { .. }) || params.paths.is_some() {
+            return Err(RpcError::invalid_params(
+                "`pair` compares one file of two commits: use it with a commit as `to` and without `paths`",
+            ));
+        }
+        PathFilter::new(Some(&[files.old_path.clone(), files.new_path.clone()]))?;
+    }
     let (old_commit, new_commit) = match &pair {
         Pair::Trees { old, new } => (old.map(|(c, _)| c), Some(new.0)),
         Pair::TreeIndex { old } => (old.map(|(c, _)| c), None),
@@ -162,7 +172,10 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
         Pair::Trees { old, new } => {
             let lhs = tree_state(repo, old.map(|(_, t)| t))?;
             let rhs = tree_state(repo, Some(new.1))?;
-            index_changes(repo, lhs, rhs, &filter, &mut cache, &objects)?
+            match &params.pair {
+                Some(files) => fixed_pair(&lhs, &rhs, files).into_iter().collect(),
+                None => index_changes(repo, lhs, rhs, &filter, &mut cache, &objects)?,
+            }
         }
         Pair::TreeIndex { old } => {
             let lhs = tree_state(repo, old.map(|(_, t)| t))?;
@@ -256,7 +269,7 @@ pub fn without_safecrlf(repo: &mut gix::Repository) -> Result<(), RpcError> {
 fn pair(repo: &gix::Repository, params: &GitDiffParams) -> Result<Pair, RpcError> {
     let invalid = || {
         RpcError::invalid_params(
-            "unsupported diff sides: use commit↔commit (or a commit and its first parent), commit↔index, or index↔workTree",
+            "unsupported diff sides: use commit↔commit (or a commit and its first parent, or the empty tree and a commit), commit↔index, or index↔workTree",
         )
     };
     match (&params.from, &params.to) {
@@ -273,6 +286,13 @@ fn pair(repo: &gix::Repository, params: &GitDiffParams) -> Result<Pair, RpcError
             Ok(Pair::Trees {
                 old: parent,
                 new: (commit.id, tree),
+            })
+        }
+        (Some(DiffSide::Empty), DiffSide::Commit { rev }) => {
+            let commit = super::commit(repo, rev)?;
+            Ok(Pair::Trees {
+                old: None,
+                new: (commit.id, tree_of(&commit)?),
             })
         }
         (Some(DiffSide::Commit { rev: from }), DiffSide::Commit { rev: to }) => {
@@ -303,12 +323,12 @@ fn pair(repo: &gix::Repository, params: &GitDiffParams) -> Result<Pair, RpcError
     }
 }
 
-fn tree_of(commit: &gix::Commit<'_>) -> Result<ObjectId, RpcError> {
+pub(super) fn tree_of(commit: &gix::Commit<'_>) -> Result<ObjectId, RpcError> {
     commit.tree_id().map(|id| id.detach()).map_err(internal)
 }
 
 /// 트리를 index 꼴로 편다. `None` 이면 빈 트리.
-fn tree_state(
+pub(super) fn tree_state(
     repo: &gix::Repository,
     tree: Option<ObjectId>,
 ) -> Result<gix::index::State, RpcError> {
@@ -318,8 +338,43 @@ fn tree_state(
     }
 }
 
+/// index 꼴에서 그 경로의 항목.
+pub(super) fn side_at(state: &gix::index::State, path: &BStr) -> Option<Side> {
+    state.entry_by_path(path).map(|e| Side {
+        path: path.to_owned(),
+        mode: e.mode,
+        id: Some(e.id),
+    })
+}
+
+/// 부른 쪽이 고정한 짝(`GitDiffParams::pair`) 하나. 닮음은 보지 않는다. 양쪽에 다 없거나 바뀐 것이 없으면 없다.
+fn fixed_pair(
+    lhs: &gix::index::State,
+    rhs: &gix::index::State,
+    files: &GitDiffPair,
+) -> Option<Entry> {
+    let old = side_at(lhs, files.old_path.as_str().into());
+    let new = side_at(rhs, files.new_path.as_str().into());
+    let status = match (&old, &new) {
+        (None, None) => return None,
+        (None, Some(_)) => FileStatus::Added,
+        (Some(_), None) => FileStatus::Deleted,
+        (Some(o), Some(n)) if o == n => return None,
+        (Some(o), Some(n)) if class(o.mode) != class(n.mode) => FileStatus::TypeChanged,
+        (Some(o), Some(n)) if o.path != n.path => FileStatus::Renamed,
+        _ => FileStatus::Modified,
+    };
+    Some(Entry {
+        status,
+        old,
+        new,
+        mode_only: false,
+        dirty: false,
+    })
+}
+
 /// 두 index 꼴의 차이(이름 바뀜 포함). 거르기는 이름 바뀜을 찾기 전에 한다.
-fn index_changes(
+pub(super) fn index_changes(
     repo: &gix::Repository,
     mut lhs: gix::index::State,
     mut rhs: gix::index::State,
@@ -923,7 +978,11 @@ fn contents(
 }
 
 /// `linguist-generated` 속성, 없으면 Linguist 규칙(경로 · 앞부분). `head` 가 없으면(바이너리 · 대용량) 경로 규칙만.
-fn generated_flag(attributes: &RepoAttributes, path: &BStr, head: Option<&[u8]>) -> bool {
+pub(super) fn generated_flag(
+    attributes: &RepoAttributes,
+    path: &BStr,
+    head: Option<&[u8]>,
+) -> bool {
     let path = path.to_str_lossy();
     if let Some(flag) = attributes.get(&path).generated {
         return flag;
@@ -933,7 +992,7 @@ fn generated_flag(attributes: &RepoAttributes, path: &BStr, head: Option<&[u8]>)
 }
 
 /// 종류(blob · 심링크 · 서브모듈). 종류가 바뀌면 `typeChanged` 다.
-fn class(mode: IndexMode) -> u8 {
+pub(super) fn class(mode: IndexMode) -> u8 {
     match mode {
         IndexMode::SYMLINK => 1,
         IndexMode::COMMIT => 2,
@@ -943,7 +1002,7 @@ fn class(mode: IndexMode) -> u8 {
 }
 
 /// diff 파이프라인이 받는 종류. 내용이 없는 것(서브모듈 · 폴더)은 `None`.
-fn kind(mode: IndexMode) -> Option<EntryKind> {
+pub(super) fn kind(mode: IndexMode) -> Option<EntryKind> {
     match mode {
         IndexMode::FILE => Some(EntryKind::Blob),
         IndexMode::FILE_EXECUTABLE => Some(EntryKind::BlobExecutable),
@@ -956,12 +1015,12 @@ fn mode(mode: IndexMode) -> String {
     format!("{:06o}", mode.bits())
 }
 
-fn parent_dir(path: &BStr) -> &str {
+pub(super) fn parent_dir(path: &BStr) -> &str {
     let path = path.to_str().unwrap_or_default();
     path.rfind('/').map_or("", |i| &path[..i])
 }
 
-fn internal(e: impl std::fmt::Display) -> RpcError {
+pub(super) fn internal(e: impl std::fmt::Display) -> RpcError {
     RpcError::internal(e.to_string())
 }
 
@@ -969,7 +1028,7 @@ fn internal(e: impl std::fmt::Display) -> RpcError {
 pub struct PathFilter(Option<Vec<BString>>);
 
 impl PathFilter {
-    fn new(paths: Option<&[String]>) -> Result<Self, RpcError> {
+    pub(super) fn new(paths: Option<&[String]>) -> Result<Self, RpcError> {
         let Some(paths) = paths else {
             return Ok(Self(None));
         };

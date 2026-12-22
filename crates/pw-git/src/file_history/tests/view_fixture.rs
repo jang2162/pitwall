@@ -41,6 +41,7 @@ fn fixture_value() -> serde_json::Value {
                     rev: row.hash.clone(),
                 },
                 paths: Some(paths.clone()),
+                pair: None,
                 ignore_whitespace: false,
             })
             .unwrap();

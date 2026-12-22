@@ -13,6 +13,7 @@
 // - 다른 화면의 「로그에서 선택」(`git.log.reveal`, log-reveal.ts)을 받아 그 커밋을 고른다 — 지금 필터에 없으면 필터를 푼다.
 // - 커밋 상세 탭 · 두 커밋 비교 탭 · 리비전 파일 열기는 M2-15 의 액션을 id 로 부른다(`registry.run(id, args)`). 셋 다 인자가
 //   있어야 도는 액션이라 `isEnabled` 는 늘 거짓이다 — 메뉴 항목 · 버튼을 둘지는 `isAvailable` 로 정한다(없는 창이면 감춘다).
+//   커밋을 여럿 골랐을 때의 합친 변경 파일 diff 는 작업 공간에 `pair` 문서로 직접 연다(commit-detail.tsx).
 
 import { useI18n } from "../../i18n/i18n-provider";
 import * as ContextMenu from "@radix-ui/react-context-menu";
@@ -20,6 +21,7 @@ import type { GitRefMove, GitRefs, LogRef, LogRow, ResetMode } from "@pitwall/rp
 import type { IDockviewPanelProps } from "dockview-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useFileDialogs } from "../../file-tree/file-dialogs";
 import { useKeymap } from "../../keymap/keymap-provider";
 import {
@@ -40,6 +42,8 @@ import { paletteOf } from "./graph-render";
 import { type DropTarget, LogList } from "./log-list";
 import { EMPTY_QUERY, LogModel, type LogQuery, type LogSource, logParams } from "./log-model";
 import { useGitDialogs } from "../dialogs/git-dialogs";
+import { openGitDocument } from "../documents/git-documents";
+import type { GitDocumentSpec } from "../documents/spec";
 import { useGitDialogStrings } from "../dialogs/strings";
 import { type UndoKind, canUndo } from "../dialogs/undo";
 import { LogOps, refFullName, short } from "./log-ops";
@@ -281,6 +285,12 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
     : undefined;
   const openRevisionFile = registry.isAvailable("git.openRevisionFile")
     ? (rev: string, path: string) => void registry.run("git.openRevisionFile", { rev, path })
+    : undefined;
+  // 합친 변경의 파일 diff 는 에디터 탭이다(커밋 툴 윈도우의 미리보기와 같은 길 — 액션이 아니라 작업 공간에 직접 연다).
+  const workspace = useEditorWorkspaceOptional();
+  const openDiff = workspace
+    ? (spec: Extract<GitDocumentSpec, { kind: "pair" }>) =>
+        void openGitDocument(workspace, spec, spec.path.split("/").pop() ?? spec.path, worktree)
     : undefined;
   const copyHashes = (hashes: readonly string[]) => {
     if (hashes.length === 0) return;
@@ -560,15 +570,25 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
           strings={T.detail}
           formatDate={formatDate}
           onSelectCommit={selectHash}
+          subjectOf={(h) => model.rows[model.indexOf(h)]?.subject}
           onOpenFile={openRevisionFile}
           onOpenCommit={openCommit}
-          onCompare={compare}
+          onOpenDiff={openDiff}
         />
       </div>
       {dialogs.element}
       {gitDialogs.element}
     </div>
   );
+}
+
+/** 툴 윈도우는 프로젝트 창의 에디터 작업 공간 안에서 그려진다. 측정 하네스처럼 밖이면 없다. */
+function useEditorWorkspaceOptional() {
+  try {
+    return useEditorWorkspace();
+  } catch {
+    return undefined;
+  }
 }
 
 function RowMenu({

@@ -24,6 +24,11 @@ export type GitDocumentSpec =
    */
   | { kind: "diff"; from?: DiffSide; to: DiffSide; path: string; oldPath?: string }
   /**
+   * 짝을 정해 견주는 파일 하나의 diff(`git.diff` 의 `pair`): `from` 의 `oldPath` ↔ `to` 의 `path`. Git 로그에서 커밋을 여럿 골랐을 때의
+   * 합친 변경이 연다 — 목록이 말하는 짝 그대로이고, `diff` 처럼 양끝에서 이름 바뀜을 다시 찾지 않는다. 이름이 그대로면 두 경로가 같다.
+   */
+  | { kind: "pair"; from: DiffSide; to: DiffSide; oldPath: string; path: string }
+  /**
    * 충돌 중인 파일 하나의 3-way 머지(M2-19, 결정 M2-D4): 왼쪽 ours · 가운데 결과 · 오른쪽 theirs. `path` 는 저장소 꼭대기 기준(`/`).
    * 내용은 연 때의 `git.conflict.get` 이고, 저장하면 `git.conflict.resolve` 로 푼다(src/git/merge/merge-document.tsx).
    */
@@ -53,6 +58,9 @@ export function gitDocumentKey(spec: GitDocumentSpec): string {
       return `git:revision:${spec.rev}:${spec.path}`;
     case "diff":
       return `git:diff:${sideKey(spec.from)}..${sideKey(spec.to)}:${spec.path}`;
+    case "pair":
+      // 양끝 · 새 경로가 같아도 옛 경로가 다르면 다른 문서다. 경로에 들 수 있는 글자로 이으면 다른 짝과 겹치므로 JSON 으로 적는다.
+      return `git:pair:${sideKey(spec.from)}..${sideKey(spec.to)}:${JSON.stringify([spec.oldPath, spec.path])}`;
     case "merge":
       return `git:merge:${spec.path}`;
     case "history":
@@ -76,6 +84,8 @@ export function gitDocumentDetail(spec: GitDocumentSpec): string {
       return `${spec.path} @ ${spec.rev}`;
     case "diff":
       return spec.oldPath ? `${spec.oldPath} → ${spec.path}` : spec.path;
+    case "pair":
+      return spec.oldPath === spec.path ? spec.path : `${spec.oldPath} → ${spec.path}`;
     case "merge":
     case "history":
       return spec.path;
@@ -87,6 +97,7 @@ export function isGitDocumentSpec(value: unknown): value is GitDocumentSpec {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   const str = (k: string) => typeof v[k] === "string" && v[k] !== "";
+  const side = (k: string) => typeof v[k] === "object" && v[k] !== null;
   switch (v.kind) {
     case "commit":
       return str("rev");
@@ -96,7 +107,9 @@ export function isGitDocumentSpec(value: unknown): value is GitDocumentSpec {
     case "blame":
       return str("rev") && str("path");
     case "diff":
-      return str("path") && typeof v.to === "object" && v.to !== null;
+      return str("path") && side("to");
+    case "pair":
+      return str("oldPath") && str("path") && side("from") && side("to");
     case "merge":
     case "history":
       return str("path");

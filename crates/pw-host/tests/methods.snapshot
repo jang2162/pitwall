@@ -109,6 +109,7 @@ git.branch.delete Unary Write {Owner}
 git.branch.rename Unary Write {Owner}
 git.checkout Unary Write {Owner}
 git.cherryPick Unary Write {Owner}
+git.combinedChanges Unary Read {Owner}
 git.commit Unary Write {Owner}
 git.commit.template Unary Read {Owner}
 git.conflict.get Unary Read {Owner}
