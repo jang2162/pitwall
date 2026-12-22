@@ -170,6 +170,7 @@ async fn server_version(connection: &mut Connection) -> DbResult<Option<String>>
 
 #[cfg(test)]
 mod tests {
+    use pw_db_driver::fake_tls::{self, Preamble};
     use pw_db_types::{SocketTarget, TlsSettings};
 
     use super::*;
@@ -196,6 +197,54 @@ mod tests {
         );
         assert_eq!(RedisDriver::new().id(), "redis");
         assert_eq!(RedisDriver::new().dialect(), None);
+    }
+
+    /// 실 DB 없이 — 가짜 서버가 시험 인증서로 악수한다.
+    #[tokio::test]
+    async fn a_refused_server_certificate_carries_its_problem() {
+        let dir = tempfile::tempdir().unwrap();
+        fake_tls::assert_certificate_problems(
+            &RedisDriver::new(),
+            Preamble::None,
+            dir.path(),
+            fake_tls::OS_VERIFIER_NOT_YET_VALID,
+        )
+        .await;
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_certificate_valid_for_too_long_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        fake_tls::assert_long_validity_is_named(&RedisDriver::new(), Preamble::None, dir.path())
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_bad_local_file_is_named_and_not_read_as_the_servers_certificate() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.pem");
+        // PEM 이지만 속이 인증서가 아니다.
+        std::fs::write(
+            &bad,
+            "-----BEGIN CERTIFICATE-----\naGVsbG8=\n-----END CERTIFICATE-----\n",
+        )
+        .unwrap();
+        let settings = |mode| TlsSettings::mode(mode);
+        let mut ca = settings(SslMode::VerifyFull);
+        ca.root_cert = Some(bad.clone());
+        let mut client = settings(SslMode::Require);
+        client.client_cert = Some(dir.path().join("missing.pem"));
+        client.client_key = Some(bad);
+        for (tls, named) in [
+            (ca, "the CA certificate file (sslrootcert)"),
+            (client, "the client certificate file (sslcert)"),
+        ] {
+            let plan = TlsPlan::new(&tls, &spec().target, &SSL_MODES).unwrap();
+            let error = crate::tls::client_config(&plan, &tls).err().unwrap();
+            assert_eq!((error.kind, error.tls_problem), (DbErrorKind::Tls, None));
+            assert!(error.message.contains(named), "{error}");
+        }
     }
 
     #[test]

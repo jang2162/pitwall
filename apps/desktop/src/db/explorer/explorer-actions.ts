@@ -11,7 +11,7 @@ export const EXTERNAL_ACTIONS = {
   redis: "db.redis.open",
   /** M3-14 — 인자 없음. */
   addConnection: "db.connection.add",
-  /** M3-14 — `{ connectionId }`. */
+  /** M3-14 — `{ connectionId, focus?: "ssl" }`(인증서 오류에서는 SSL 탭으로). */
   editConnection: "db.connection.edit",
 } as const;
 

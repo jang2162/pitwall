@@ -13,7 +13,7 @@ use pw_db_driver::{DbConnection, DbDriver, QueryCancel, SqlConnection};
 use pw_db_driver_mysql::{MysqlDriver, tls};
 use pw_db_types::{
     BeginOptions, DbErrorKind, DbInt, DbValue, ExecuteRequest, FetchLimit, ObjectKind, ObjectQuery,
-    ObjectRef, RiskGrade, SocketTarget, SslMode, Target, TlsStatus, TransactionState,
+    ObjectRef, RiskGrade, SocketTarget, SslMode, Target, TlsProblem, TlsStatus, TransactionState,
 };
 use support::proxy::{self, Mode};
 use support::*;
@@ -371,11 +371,23 @@ async fn live_mysql_test_ca_verifies_full_through_a_tunnel_and_is_refused_withou
         .err()
         .unwrap();
     assert_eq!(refused.kind, DbErrorKind::Tls, "{refused}");
+    // 화면이 까닭과 풀 길을 보이는 갈래(10-ui.md §2.5 「서버 인증서 검증 실패」). 겹친 `Input/output error:` 가 없다.
+    assert_eq!(
+        refused.tls_problem,
+        Some(TlsProblem::UnknownIssuer),
+        "{refused}"
+    );
+    assert!(!refused.message.contains("Input/output error"), "{refused}");
 
     // 이름이 다르면 거절한다. verify-ca(이름을 보지 않는다)는 이 드라이버가 받지 않는다 — 붙어 보지도 않고 거절한다.
     let wrong_name = tunnelled(SslMode::VerifyFull, "other.pitwall.test", via);
     let refused = with_test_ca().connect(wrong_name).await.err().unwrap();
     assert_eq!(refused.kind, DbErrorKind::Tls, "{refused}");
+    assert_eq!(
+        refused.tls_problem,
+        Some(TlsProblem::NameMismatch),
+        "{refused}"
+    );
     let chain_only = tunnelled(SslMode::VerifyCa, "other.pitwall.test", via);
     let refused = with_test_ca().connect(chain_only).await.err().unwrap();
     assert_eq!(refused.kind, DbErrorKind::Invalid, "{refused}");

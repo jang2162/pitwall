@@ -13,7 +13,7 @@ use pw_db_driver::{DbDriver, Interrupt, SqlConnection};
 use pw_db_types::{
     BeginOptions, CellLimit, ConnectionSpec, DbErrorKind, DbValue, DriverKind, ExecuteRequest,
     FetchLimit, ObjectKind, ObjectQuery, ObjectRef, RiskGrade, Row, Secret, SocketTarget, SslMode,
-    Target, TlsSettings, TlsStatus, TransactionState,
+    Target, TlsProblem, TlsSettings, TlsStatus, TransactionState,
 };
 
 use crate::{PgConnection, PgDriver};
@@ -1434,6 +1434,12 @@ async fn live_pg_tls_verify_full_trusts_only_the_given_roots() {
         .await
         .unwrap_err();
     assert_eq!(refused.kind, DbErrorKind::Tls, "{refused:?}");
+    // 화면이 까닭과 풀 길을 보이는 갈래(10-ui.md §2.5 「서버 인증서 검증 실패」) — OS 검증기(macOS 는 Security 프레임워크)의 오류에서도 같다.
+    assert_eq!(
+        refused.tls_problem,
+        Some(TlsProblem::UnknownIssuer),
+        "{refused:?}"
+    );
 
     let mut trusted = tls_spec(SslMode::VerifyFull);
     trusted.tls.root_cert = Some(tls_ca());
@@ -1527,6 +1533,11 @@ async fn live_pg_tls_through_a_tunnel_checks_the_db_host_name() {
         .await
         .unwrap_err();
     assert_eq!(error.kind, DbErrorKind::Tls, "{error:?}");
+    assert_eq!(
+        error.tls_problem,
+        Some(TlsProblem::NameMismatch),
+        "{error:?}"
+    );
     let chain_only = PgDriver::new()
         .test(tunnelled("db.pitwall.invalid", SslMode::VerifyCa))
         .await

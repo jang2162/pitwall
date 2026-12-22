@@ -5772,11 +5772,16 @@ dependencies = [
 name = "pw-db-driver"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "libc",
  "pw-db-types",
  "pw-redact",
  "pw-spawn",
+ "rcgen",
+ "rustls",
+ "time",
  "tokio",
+ "tokio-rustls",
  "tokio-util",
  "tracing",
  "windows-sys 0.61.2",
@@ -5794,6 +5799,7 @@ dependencies = [
  "pw-db-types",
  "rustls",
  "rustls-native-certs",
+ "tempfile",
  "tokio",
  "tokio-rustls",
 ]
@@ -5812,6 +5818,7 @@ dependencies = [
  "rustls-platform-verifier",
  "rustls-webpki",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-postgres",
  "tokio-postgres-rustls",
@@ -5829,6 +5836,7 @@ dependencies = [
  "rustls-platform-verifier",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-rustls",
 ]

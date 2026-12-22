@@ -20,6 +20,8 @@ tokio = { workspace = true, features = ["rt", "sync", "macros", "time", "net"] }
 tokio-rustls = { workspace = true }
 
 [dev-dependencies]
+# 가짜 TLS 서버 시험의 CA 파일.
+tempfile = "3.27.0"
 pw-db-driver = { path = "../pw-db-driver", features = ["test-support"] }
 # 실 Redis 시험이 분류표를 서버의 명령 플래그와 대조한다(완료 기준 ②).
 pw-db-sql = { path = "../pw-db-sql" }

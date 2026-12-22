@@ -29,7 +29,7 @@ pub mod spec;
 pub mod value;
 
 pub use capability::{Capabilities, DriverInfo};
-pub use error::{DbError, DbErrorKind};
+pub use error::{DbError, DbErrorKind, TlsProblem};
 pub use kv::{
     KvField, KvKey, KvKeyBytes, KvKeyInfo, KvRange, KvRenameOutcome, KvReply, KvReplyPair,
     KvReplyTruncated, KvScanPage, KvScanRequest, KvScored, KvStreamEntry, KvType, KvValue,

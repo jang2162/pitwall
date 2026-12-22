@@ -21,6 +21,8 @@ pub mod cancel;
 pub mod driver;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
+#[cfg(feature = "test-support")]
+pub mod fake_tls;
 #[cfg(any(test, feature = "test-support"))]
 pub mod live;
 pub mod redact;
