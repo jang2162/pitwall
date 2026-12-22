@@ -801,38 +801,97 @@ async fn removing_a_folder_drops_only_the_files_under_it() {
     );
 }
 
-/// 한 줄이 긴 1 MiB 파일이 있어도 첫 색인이 그 파일 하나에 붙잡히지 않는다(리뷰 H1 — 파일 하나의 시한 안에 끝나거나 심볼 없이
-/// 건너뛴다). JS 번들은 minified 판정으로 빠지므로(M2) 판정에 걸리지 않는 Rust 로 잰다.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_one_line_megabyte_file_does_not_hold_the_first_index() {
-    let f = Fixture::new();
-    let (id, root) = f.repo("proj");
+/// 함수 정의로 채운 `bytes` 바이트 남짓의 Rust 글. 정의 사이는 `between` 이다(빈 글자면 한 줄짜리 파일). JS 번들은 minified
+/// 판정으로 빠지므로(M2) 판정에 걸리지 않는 Rust 로 만든다.
+fn many_functions(bytes: usize, between: &str) -> String {
     let mut text = String::from("const S: &str = \"é\";");
     let mut i = 0;
-    while text.len() < 1_000_000 {
-        text.push_str(&format!("fn long_{i}(){{}}"));
+    while text.len() < bytes {
+        text.push_str(&format!("{between}fn long_{i}(){{}}"));
         i += 1;
     }
-    write(&root.join("src/one.rs"), &text);
+    text
+}
+
+/// 한 줄이 긴 1 MiB 파일이 있어도 첫 색인은 끝나고 옆 파일의 심볼을 찾는다. 얼마나 걸리는지는 재지 않는다 — 그 파일이 색인을 오래
+/// 붙잡지 않는다는 것은 아래 두 시험이 본다. 상한은 멈춘 색인에 매달리지 않게 하는 감시다.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_one_line_megabyte_file_does_not_stop_the_first_index() {
+    let f = Fixture::new();
+    let (id, root) = f.repo("proj");
+    write(&root.join("src/one.rs"), &many_functions(1_000_000, ""));
     write(
         &root.join("src/lib.rs"),
         "pub fn beside_the_long_file() {}\n",
     );
-    let started = Instant::now();
     let _lease = f.open(&id);
-    f.ready(&id, &root).await;
-    let took = started.elapsed();
-    // CI 에서는 한도가 두 배(`PARSE_BUDGET` × 4)다: 공유 Windows 러너의 첫 색인이 한도 근처에서 흔들린다(실측 1.75 · 3.10 ·
-    // 4.21 s — 2026-11-11, run 42910504824 · 42916693969 · 42932668158). CI 의 한도는 첫 색인이 두 배를 넘게 느려지는 회귀만
-    // 잡는다. 로컬은 × 2 그대로다.
-    let limit = if std::env::var_os("CI").is_some_and(|v| !v.is_empty()) {
-        extract::PARSE_BUDGET * 4
-    } else {
-        extract::PARSE_BUDGET * 2
-    };
-    assert!(took < limit, "first index took {took:?} (limit {limit:?})");
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while !f.symbols.ready(&id, &root).await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the symbol index never became ready");
     let found = f.search(&id, "beside").await.unwrap();
     assert_eq!(found.matched, 1);
+}
+
+/// 한 줄짜리 파일의 심볼을 뽑는 비용은 같은 정의를 줄마다 나눈 파일과 비슷하다(리뷰 H1 — 심볼마다 줄 머리부터 글자를 세어 1 MiB 한
+/// 줄에 45 s 가 걸렸다. 이 단계는 [`extract::PARSE_BUDGET`] 밖이라 시한이 막지 못한다). 벽시계 한도는 바쁜 기기에서 넘으므로
+/// 같은 기기에서 번갈아 잰 가장 빠른 값끼리 견준다: 선형이면 1배 안팎이고, 줄 머리부터 세면 수십 배다.
+#[test]
+fn a_one_line_file_costs_about_as_much_as_the_same_file_in_lines() {
+    let registry = Registry::from_roots(&Version::new(0, 0, 0), pw_ext::builtin::roots());
+    let languages = lang::Languages::new(Arc::new(registry));
+    let rust = languages.get("Rust").unwrap();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let mut extractor = Extractor::default();
+    // 심볼 수 상한(`MAX_SYMBOLS_PER_FILE`) 아래의 크기 — 모든 심볼의 위치를 구한다.
+    let texts = ["", "\n"].map(|between| many_functions(250_000, between));
+    let mut best = [Duration::MAX; 2];
+    for _ in 0..5 {
+        for (text, best) in texts.iter().zip(&mut best) {
+            let started = Instant::now();
+            let found = extractor
+                .extract_within(&rust, text, &stop, Duration::from_secs(600))
+                .unwrap();
+            *best = started.elapsed().min(*best);
+            assert!(found.symbols.len() > 10_000, "{}", found.symbols.len());
+        }
+    }
+    let [one_line, lines] = best;
+    assert!(
+        one_line < lines * 4,
+        "one line {one_line:?}, in lines {lines:?}"
+    );
+}
+
+/// 시한은 파싱 도중에도 걸린다 — 시한이 이미 지났으면 큰 파일을 끝까지 파싱하지 않고 그만둔다. 끝까지 뽑는 시간과 견준다.
+#[test]
+fn a_spent_budget_stops_the_parse_midway() {
+    let registry = Registry::from_roots(&Version::new(0, 0, 0), pw_ext::builtin::roots());
+    let languages = lang::Languages::new(Arc::new(registry));
+    let rust = languages.get("Rust").unwrap();
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let mut extractor = Extractor::default();
+    let text = many_functions(1_000_000, "");
+    let mut best = [Duration::MAX; 2];
+    for _ in 0..3 {
+        for (budget, best) in [Duration::from_secs(600), Duration::ZERO]
+            .into_iter()
+            .zip(&mut best)
+        {
+            let started = Instant::now();
+            let found = extractor.extract_within(&rust, &text, &stop, budget);
+            *best = started.elapsed().min(*best);
+            assert_eq!(found.is_none(), budget.is_zero());
+        }
+    }
+    let [whole, stopped] = best;
+    assert!(
+        stopped < whole / 10,
+        "stopped in {stopped:?}, whole {whole:?}"
+    );
 }
 
 /// 시한은 파싱 뒤의 쿼리 매칭에도 걸린다 — 시한이 지나면 그 파일은 심볼이 없다(일부만 내지 않는다). 작은 입력은 파싱의 진행
