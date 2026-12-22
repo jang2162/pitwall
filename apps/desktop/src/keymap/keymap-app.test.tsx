@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
+import { fakeTabsNative } from "../test-support/tabs";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
@@ -170,7 +171,7 @@ async function mount(kind: "project" | "settings") {
   await act(async () =>
     root!.render(
       <ThemeStoreProvider store={store}>
-        <App kind={kind} native={native} log={log} />
+        <App kind={kind} native={native} tabsNative={fakeTabsNative().native} log={log} />
       </ThemeStoreProvider>,
     ),
   );
