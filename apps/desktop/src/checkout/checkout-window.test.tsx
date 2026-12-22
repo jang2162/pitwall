@@ -25,6 +25,7 @@ import {
   resetApprovals,
 } from "../mcp/approvals";
 import type { TabMarks } from "../tabs/contract";
+import type { TabList } from "../tabs/contract";
 import { tauriTabsNative } from "../tabs/native";
 import { activeWorktree, activeWorktreeStore } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
@@ -549,6 +550,13 @@ afterEach(async () => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
 
+/** 탭 목록을 듣는 것들. 시험이 「앞에 있는 창」 을 바꾼다. */
+const tabWatchers = new Set<(list: TabList) => void>();
+const watchTabs = (listener: (list: TabList) => void) => {
+  tabWatchers.add(listener);
+  return () => void tabWatchers.delete(listener);
+};
+
 async function mount() {
   const element = document.createElement("div");
   element.style.width = "1280px";
@@ -567,7 +575,7 @@ async function mount() {
         <App
           kind="project"
           native={native}
-          tabsNative={{ ...tauriTabsNative, watch: () => () => {}, setMarks }}
+          tabsNative={{ ...tauriTabsNative, watch: watchTabs, setMarks }}
           onDockApi={(api) => (dock = api)}
         />
       </ThemeStoreProvider>,
@@ -1255,6 +1263,32 @@ it("keeps a remote ssh question off a hidden tab until the tab is shown", async 
   await show(true);
   await settle();
   expect(askpassDialogs()).toHaveLength(0);
+});
+
+it("asks for a remote ssh password only in the window in front", async () => {
+  let revision = 0;
+  const front = (front: boolean) =>
+    act(async () => {
+      const list = {
+        revision: ++revision,
+        window: "main-1",
+        active: "project-p1",
+        front,
+        tabs: [],
+      };
+      for (const send of tabWatchers) send(list);
+    });
+  await mount();
+  await front(false);
+  await sshAsks(7, "me@mini's password: ");
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+  await front(true);
+  expect(askpassDialogs()).toHaveLength(1);
+  // 다른 창이 앞에 왔다 — 거기서 이어서 묻는다.
+  await front(false);
+  expect(askpassDialogs()).toHaveLength(0);
+  expect(fake.byTarget.get(HOST)!.filter((c) => c.method === "remote.prompt.answer")).toEqual([]);
 });
 
 it("asks one question at a time when git and the remote ssh both ask", async () => {

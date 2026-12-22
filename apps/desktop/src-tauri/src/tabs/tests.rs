@@ -23,6 +23,12 @@ use crate::windows::FileWindows;
 thread_local! {
     /// 이 스레드에서 단 창 제목(창 label, 제목).
     static TITLES: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// 이 스레드에서 옮기다 실패해 치운 창. mock 은 창을 없애도 매니저에 남긴다.
+    static DISCARDED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub(super) fn discarded(window: &str) {
+    DISCARDED.with(|d| d.borrow_mut().push(window.to_owned()));
 }
 
 pub(super) fn titled(window: &str, title: &str) {
@@ -184,7 +190,12 @@ impl Fixture {
 
     /// 받음을 기다리는 시간이 지났다.
     fn time_out(&self, id: &str, ask: &Value) {
-        ack_due(self.handle(), id, ask["request"].as_u64().unwrap());
+        self.time_out_round(id, ask, 0);
+    }
+
+    /// `round` 번째 기다림의 시간이 지났다(사람이 같은 닫기를 다시 요청하면 하나씩 커진다).
+    fn time_out_round(&self, id: &str, ask: &Value, round: u32) {
+        ack_due(self.handle(), id, ask["request"].as_u64().unwrap(), round);
     }
 
     /// 멈춘 탭을 두고 네이티브로 물은 것.
@@ -478,6 +489,40 @@ fn picking_an_open_project_closes_the_new_tab_only_when_its_window_has_others() 
             (strings(&[&a]), a.clone()),
             (strings(&["welcome-2"]), "welcome-2".to_owned())
         ]
+    );
+}
+
+/// 여는 사이 새 탭 화면을 닫은 것은 그만둔 것이다 — 다른 자리에 열거나 이미 열린 탭으로 끌고 가지 않는다. 그 화면에서 먼저 고른 프로젝트가
+/// 자리를 받은 것은 닫은 것이 아니다.
+#[test]
+fn a_project_is_not_opened_when_its_new_tab_was_closed_meanwhile() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    let place = |tab: &str| Place::Instead {
+        tab: tab.to_owned(),
+        always_close: false,
+    };
+    let open = |id: &str, tab: &str| {
+        let (open, place) = (ProjectOpen::default(), place(tab));
+        launch::open_project_at(f.handle(), id, &open, Activation::Front, &place).unwrap()
+    };
+    let (b, c) = (f.project("b"), f.project("c"));
+    open(&b, "welcome-1");
+    open(&c, "welcome-1");
+    let (b, c) = (windows::project_label(&b), windows::project_label(&c));
+    let before = [(strings(&[&a, &b, &c]), c.clone())];
+    assert_eq!(f.layout(), before);
+
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    remove(f.handle(), "welcome-2", CloseReason::Tab);
+    let d = f.project("d");
+    assert!(!open(&d, "welcome-2"));
+    assert!(!open(windows::project_of_label(&a).unwrap(), "welcome-2"));
+    assert_eq!(f.layout(), before);
+    assert!(
+        f.registry.get(&d).unwrap().opened_at.is_none(),
+        "연 것으로 적지 않는다"
     );
 }
 
@@ -951,7 +996,7 @@ fn a_tab_cannot_touch_another_window() {
     assert_eq!(list["window"], f.window_labels()[1]);
     assert_eq!(
         f.invoke(&b, "tabs_move_targets", json!({})).unwrap(),
-        json!([{ "window": f.window_labels()[0], "title": "a" }])
+        json!([{ "window": f.window_labels()[0], "title": "a", "tail": null }])
     );
 }
 
@@ -1512,6 +1557,216 @@ fn moving_a_tab_keeps_its_webview_and_closes_an_emptied_window() {
     assert!(move_tab(f.handle(), &b, Some("settings")).is_err());
 }
 
+/// 옮긴 탭은 승인 순서에서 맨 앞이다 — 새 창의 `Focused` 는 탭이 들기 전에 와서 버려진다.
+#[test]
+fn a_moved_tab_is_the_one_in_front_for_approvals() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    ipc::came_forward(f.handle(), &b);
+    ipc::came_forward(f.handle(), &a);
+    move_tab(f.handle(), &b, None).unwrap();
+    assert_eq!(approval_goes_to(&f, &[&a, &b]), 1);
+}
+
+/// 새 탭 화면의 탭도 옮긴다. 창 이름은 보이는 탭의 것이고, 같은 이름은 부모 폴더로, 그것으로 갈리지 않으면 차례로 가른다.
+#[test]
+fn windows_with_the_same_name_are_told_apart() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    let windows = [f.new_window(), f.new_window()];
+    let tails = |titles: [Option<&str>; 2], roots: [Option<&str>; 2]| -> Vec<Option<String>> {
+        let tabs = f.tabs();
+        let mut model = tabs.model();
+        for ((window, title), root) in windows.iter().zip(titles).zip(roots) {
+            let entry = &mut model.window_mut(window).unwrap().tabs[0];
+            entry.title = title.map(Into::into);
+            entry.root = root.map(Into::into);
+        }
+        let targets = model.move_targets("main-1");
+        assert_eq!(
+            targets.iter().map(|t| &t.window).collect::<Vec<_>>(),
+            windows.iter().collect::<Vec<_>>()
+        );
+        assert_eq!(
+            targets
+                .iter()
+                .map(|t| t.title.as_deref())
+                .collect::<Vec<_>>(),
+            titles
+        );
+        targets.into_iter().map(|t| t.tail).collect()
+    };
+    let some = |s: &str| Some(s.to_owned());
+    let (x, y, z) = (Some("/x/web"), Some("/y/web"), Some("/x/other"));
+    assert_eq!(tails([None, Some("web")], [None, x]), [None, None]);
+    assert_eq!(tails([Some("web"); 2], [x, y]), [some("x"), some("y")]);
+    assert_eq!(tails([Some("web"); 2], [x, z]), [some("1"), some("2")]);
+    assert_eq!(tails([Some("web"); 2], [x, None]), [some("1"), some("2")]);
+    assert_eq!(tails([None, None], [None, None]), [some("1"), some("2")]);
+
+    let from = |window: Option<&str>| {
+        let (alone, targets) = f.tabs().moves_from(window);
+        (alone, targets.len())
+    };
+    assert_eq!(
+        from(Some("main-1")),
+        (false, 2),
+        "탭이 하나면 새 창으로는 꺼진다"
+    );
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    assert_eq!(from(Some("main-1")), (true, 2));
+    assert_eq!(from(Some("settings")), (false, 0));
+    assert_eq!(from(None), (false, 0));
+}
+
+/// 메뉴로 옮긴다: 보이는 탭이 새 창으로, 하위 메뉴에서 고른 창으로.
+#[test]
+fn the_menu_moves_the_shown_tab() {
+    let f = Fixture::new();
+    let (a, new) = (f.open("a"), "welcome-1".to_owned());
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    menu(&f, "tabs.moveToNewWindow", Some("main-1"));
+    f.until("the tab did not move out", || {
+        f.layout() == [(strings(&[&a]), a.clone()), (strings(&[&new]), new.clone())]
+    });
+    menu(&f, "move-tab-to:main-1", Some("main-2"));
+    f.until("the tab did not move back", || {
+        f.layout() == [(strings(&[&a, &new]), new.clone())]
+    });
+}
+
+/// 옮긴 뒤 두 창의 제목과 탭 목록이 저마다의 것이고, 세션에도 두 창으로 남는다.
+#[test]
+fn both_windows_are_named_and_saved_after_a_move() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    take_titles();
+    move_tab(f.handle(), &b, None).unwrap();
+    let titles = take_titles();
+    assert!(
+        titles.contains(&("main-1".to_owned(), "a".to_owned())),
+        "{titles:?}"
+    );
+    assert!(
+        titles.contains(&("main-2".to_owned(), "b".to_owned())),
+        "{titles:?}"
+    );
+    for (tab, window) in [(&a, "main-1"), (&b, "main-2")] {
+        let list = f.invoke(tab, "tabs_list", json!({})).unwrap();
+        assert_eq!(list["window"], window);
+        assert_eq!(list["tabs"].as_array().unwrap().len(), 1);
+    }
+    let f = f.restart();
+    assert_eq!(restore(f.handle(), Some(&f.registry)), 2);
+    assert_eq!(
+        f.layout(),
+        [(strings(&[&a]), a.clone()), (strings(&[&b]), b.clone())]
+    );
+}
+
+/// 끝내는 중에 탭을 새 창으로 옮긴 것은 새 창을 연 것이다 — 그 창에는 닫기가 걸려 있지 않다.
+#[test]
+fn moving_a_tab_out_while_quitting_withdraws_the_quit() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.guard(&a);
+    f.guard(&b);
+    quit(f.handle());
+    let ask = f.next_ask();
+    move_tab(f.handle(), &b, None).unwrap();
+    assert!(!f.tabs().quitting());
+    f.answer(&a, &ask, true);
+    assert_eq!(f.layout(), [(strings(&[&b]), b.clone())]);
+}
+
+// ── 다음 · 이전 창 ───────────────────────────────────────────────────────
+
+/// 탭이 하나인 창과 탭이 없는 창에서는 다음 · 이전 탭이 창을 돈다. 차례는 앞에 온 순서와 무관해 되풀이하면 모든 창을 돈다.
+#[test]
+fn the_tab_keys_go_around_the_windows_when_there_is_no_other_tab() {
+    let f = Fixture::new();
+    f.open("a");
+    f.new_window();
+    f.new_window();
+    windows::open_settings(f.handle()).unwrap();
+    let layout = f.layout();
+    let goes = |action: &str, from: &str, to: &str| {
+        let before = windows::tests::times_focused(to);
+        menu(&f, action, Some(from));
+        f.until(&format!("{action} from {from} did not reach {to}"), || {
+            windows::tests::times_focused(to) == before + 1
+        });
+    };
+    for (from, to) in [
+        ("main-1", "main-2"),
+        ("main-2", "main-3"),
+        ("main-3", "settings"),
+        ("settings", "main-1"),
+    ] {
+        goes("tabs.next", from, to);
+        goes("tabs.previous", to, from);
+    }
+    assert_eq!(f.layout(), layout);
+    // 탭이 둘이 되면 창을 떠나지 않는다.
+    let a = layout[0].1.clone();
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    let before = windows::tests::times_focused("main-2");
+    menu(&f, "tabs.next", Some("main-1"));
+    f.until("the tab did not change", || f.layout()[0].1 == a);
+    assert_eq!(windows::tests::times_focused("main-2"), before);
+}
+
+// ── 앱이 한 번만 물을 것을 묻는 창 ────────────────────────────────────────
+
+/// 앞에 있는 탭 창 하나만 묻는다. 탭 창이 아닌 창이 앞에 오면 마지막으로 앞에 있던 창이고, 바뀌면 두 창이 모두 안다. 죽은 탭이 보이는
+/// 창은 묻지 못한다.
+#[test]
+fn only_the_window_in_front_asks_for_the_app() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.new_window();
+    let heard: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+    let sink = heard.clone();
+    f.app.listen_any(contract::CHANGED_EVENT, move |event| {
+        let list: Value = serde_json::from_str(event.payload()).unwrap();
+        let said = (
+            list["window"].as_str().unwrap().to_owned(),
+            list["front"] == true,
+        );
+        sink.lock().unwrap().push(said);
+    });
+    let asks = || -> Vec<bool> {
+        [a.as_str(), "welcome-1"]
+            .iter()
+            .map(|tab| f.invoke(tab, "tabs_list", json!({})).unwrap()["front"] == true)
+            .collect()
+    };
+    let focus = |label: &str| {
+        let window = f.app.get_window(label).unwrap();
+        on_window_event(&window, &WindowEvent::Focused(true));
+    };
+    assert_eq!(asks(), [false, true]);
+    focus("main-1");
+    assert_eq!(asks(), [true, false]);
+    let mut told = std::mem::take(&mut *heard.lock().unwrap());
+    told.sort();
+    told.dedup();
+    assert_eq!(
+        told,
+        [("main-1".to_owned(), true), ("main-2".to_owned(), false)]
+    );
+    windows::open_settings(f.handle()).unwrap();
+    focus("settings");
+    assert_eq!(asks(), [true, false]);
+
+    on_process_gone(&f.webview(&a));
+    f.until("the crashed tab still asks", || asks() == [false, true]);
+    // 다른 창이 사라지면 남은 창이 묻는다.
+    remove(f.handle(), "welcome-1", CloseReason::Tab);
+    let left = f.invoke(&a, "tabs_list", json!({})).unwrap();
+    assert_eq!(left["front"], true);
+}
+
 // ── capability ────────────────────────────────────────────────────────────
 
 fn capabilities() -> Vec<(String, Value)> {
@@ -1689,6 +1944,38 @@ fn waiting_does_not_strand_the_person_on_the_hung_tab() {
     f.ack(&b, &ask);
     f.answer(&b, &ask, true);
     assert_eq!(f.layout(), [(strings(&[&hung, &c]), c)]);
+}
+
+/// 받았다고 한 뒤에 멈춘 탭: 사람이 같은 닫기를 다시 요청하면 받음을 한 번 더 받아 보고, 없으면 네이티브로 묻는다. 먼저 걸린 시계는 새 기다림을
+/// 끝내지 않는다. 다시 받았다고 하면 사람의 차례다.
+#[test]
+fn closing_again_checks_a_tab_that_heard_and_then_hung() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.guard(&a);
+    close(&f, &a, &[&a]);
+    let ask = f.next_ask();
+    assert!(f.ack(&a, &ask));
+    close(&f, &a, &[&a]);
+    assert_eq!(f.next_ask(), ask, "같은 요청을 다시 묻는다");
+    f.time_out_round(&a, &ask, 0);
+    assert!(f.hung_questions().is_empty(), "앞의 시계다");
+    assert!(f.ack(&a, &ask));
+    f.time_out_round(&a, &ask, 1);
+    assert!(f.hung_questions().is_empty(), "질문이 떠 있다");
+
+    // 창의 닫기 단추로 다시 요청해도 같다.
+    assert!(on_close_requested(f.handle(), "main-1"));
+    let again = f.next_ask();
+    assert_eq!(again["request"], ask["request"]);
+    f.time_out_round(&a, &again, 2);
+    let (about, reply) = f.hung_questions().pop().expect("nobody was asked");
+    assert_eq!(about, a);
+    // 대화상자가 떠 있는 동안에는 페이지에 다시 묻지 않는다.
+    close(&f, &a, &[&a]);
+    assert!(f.asks.try_recv().is_err());
+    reply(true);
+    f.until("the tab stayed", || !f.tabs().has(&a));
 }
 
 /// 받았다고 알린 탭은 사람이 얼마나 오래 보든 대신 묻지 않는다.
@@ -2033,4 +2320,47 @@ fn a_crashed_tab_left_behind_shows_the_error_page() {
     on_process_gone(&f.webview(&a));
     move_tab(f.handle(), &b, None).unwrap();
     assert_eq!(query(&f, &a), CRASHED_QUERY);
+}
+
+/// 옮길 웹뷰나 창을 찾지 못해 일찍 돌아가도 방금 만든 빈 창은 남지 않는다.
+#[test]
+fn a_move_that_stops_early_leaves_no_empty_window() {
+    let f = Fixture::new();
+    let (_, b) = (f.open("a"), f.open("b"));
+    f.tabs().model().windows[0].label = "gone".into();
+    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert_eq!(DISCARDED.take(), ["main-2"]);
+    assert_eq!(f.window_labels(), ["gone"]);
+}
+
+/// 웹뷰를 옮기지 못했는데 되돌리지도 못하면 그 탭은 죽은 탭이다: 있던 자리에서 오류 페이지로 새로 뜨고 [다시 읽기] 로 돌아온다. 되돌렸으면
+/// 그대로다. 연결은 닫고 실행은 남긴다.
+#[test]
+fn a_webview_lost_in_a_move_becomes_a_crashed_tab() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let (_, b) = (f.open("a"), f.open("b"));
+    let id = windows::project_of_label(&b).unwrap();
+    let run = runs.start(id);
+    connect(&f, &b);
+    let before = f.layout();
+    let fail = |times| f.tabs().failing_puts.store(times, Ordering::Relaxed);
+
+    fail(1);
+    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert_eq!(f.layout(), before);
+    assert!(!f.tabs().is_dead(&b));
+    assert_eq!(connections(&f, &b), 1);
+
+    fail(2);
+    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert_eq!(f.layout(), before);
+    assert!(f.tabs().is_dead(&b));
+    assert_eq!(connections(&f, &b), 0);
+    assert!(runs.running(id, &run));
+    assert_eq!(query(&f, &b), CRASHED_QUERY);
+    assert_eq!(f.window_labels(), ["main-1"]);
+    f.invoke(&b, "tabs_reload", json!({})).unwrap();
+    assert!(!f.tabs().is_dead(&b));
+    assert!(query(&f, &b).contains(id));
 }

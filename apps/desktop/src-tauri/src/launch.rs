@@ -295,8 +295,12 @@ fn open_bundle_at<R: Runtime>(
         name: &bundle.name,
         root: root_of(app.state::<Launch>().registry.as_ref(), bundle),
     };
-    let (_, created) =
+    let opened =
         tabs::open_project(app, &project, &open, activation, place).map_err(|e| e.to_string())?;
+    let Some((_, created)) = opened else {
+        tracing::info!(window_id, "the tab was closed before its project opened");
+        return Ok(false);
+    };
     // 읽기 전용 레지스트리 등으로 기록하지 못해도 창은 열렸다. 로컬 멤버의 프로젝트와, 행 있는 묶음이면 묶음 행에도 적는다 —
     // 원격만인 묶음은 묶음 행이 유일한 자리다(19-v1-plan V1-06).
     if let Some(registry) = app.state::<Launch>().registry.as_ref()

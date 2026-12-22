@@ -181,6 +181,10 @@ pub async fn tabs_answer_close<R: Runtime>(
 ) -> Result<(), String> {
     window_of(&webview)?;
     let tab = webview.label().to_owned();
+    // 답한 페이지는 멈추지 않았다.
+    if let Some(entry) = webview.state::<Tabs>().model().entry_mut(&tab) {
+        entry.hung = false;
+    }
     blocking(&webview, move |app| {
         super::answer_close(app, &tab, request, close);
         Ok(())

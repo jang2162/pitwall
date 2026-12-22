@@ -27,6 +27,7 @@
     "revision": 7,
     "window": "main-1",
     "active": "project-ab12",
+    "front": true,
     "tabs": [
       {
         "id": "project-ab12",
@@ -73,11 +74,13 @@
   "moveTargets": [
     {
       "window": "main-2",
-      "title": "web"
+      "title": "web",
+      "tail": "work"
     },
     {
       "window": "main-3",
-      "title": null
+      "title": null,
+      "tail": null
     }
   ]
 }

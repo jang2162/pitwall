@@ -32,6 +32,8 @@ menu-select-all = Select All
 
 menu-next-project-tab = Next Project Tab
 menu-previous-project-tab = Previous Project Tab
+menu-move-tab-to-new-window = Move Tab to New Window
+menu-move-tab-to-window = Move Tab to Window
 menu-minimize = Minimize
 menu-maximize = Zoom
 menu-fullscreen = Toggle Full Screen

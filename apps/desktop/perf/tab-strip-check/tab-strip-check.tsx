@@ -64,6 +64,7 @@ let list: TabList = {
   revision: 1,
   window: "main-1",
   active: "",
+  front: true,
   tabs: SCENES[params.get("scene") ?? "three"]!,
 };
 list = { ...list, active: list.tabs[0]!.id };
@@ -104,7 +105,7 @@ const native: TabsNative = {
   newWindow: async () => {},
   openHere: async () => {},
   move: async () => {},
-  moveTargets: async () => [{ window: "main-2", title: "web" }],
+  moveTargets: async () => [{ window: "main-2", title: "web", tail: null }],
   guardClose: () => () => {},
   setTitle: async () => {},
   setMarks: async () => {},
