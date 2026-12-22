@@ -1615,8 +1615,13 @@ fn a_restored_tab_is_shown_once_it_is_drawn() {
 #[test]
 fn a_restored_tab_that_never_draws_is_shown_anyway() {
     let (f, shown, cold) = restored(Duration::from_millis(50));
+    let asked = Instant::now();
     f.invoke(&shown, "tabs_show", json!({ "tab": cold }))
         .unwrap();
+    assert!(
+        asked.elapsed() < Duration::from_secs(10),
+        "시한을 넘겨 기다렸다"
+    );
     assert_eq!(f.layout()[0].1, cold);
 
     let (f, _, cold) = restored(Duration::from_secs(60));
