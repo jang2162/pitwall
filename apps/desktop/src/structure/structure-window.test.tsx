@@ -38,6 +38,7 @@ import { parseTheme } from "../theme/tokens";
 import { fakeTreeLayout } from "../file-tree/testing";
 import { fakeSyntaxServer } from "../editor/syntax-testing";
 import { fakeLspServer } from "../lsp/lsp-testing";
+import { isToolWindowOpen, toggleFromToolWindowBar } from "../layout/project-layout";
 import { createDocumentStore } from "../editor/documents";
 import { createEditorWorkspace } from "../editor/editor-workspace";
 import { openTab } from "../editor/editor-tabs";
@@ -361,6 +362,15 @@ async function mount() {
     ),
   );
   await settle();
+  // 기본 레이아웃은 구조를 왼쪽 아래 칸에 띄운다(project-layout.ts `PANELS`). 이 시험들은 숨긴 채 시작해, 열 때(`openStructure`)의
+  // 읽기를 본다.
+  hideStructure();
+  await settle();
+}
+
+function hideStructure() {
+  if (dock && isToolWindowOpen(dock, "structure"))
+    act(() => toggleFromToolWindowBar(dock!, "structure"));
 }
 
 async function open(file: string, line?: number, col?: number) {

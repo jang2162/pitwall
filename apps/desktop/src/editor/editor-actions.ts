@@ -25,10 +25,10 @@ import {
   setTabViewer,
   splitRight,
   tabParams,
-  toggleEditorMaximized,
   togglePinned,
 } from "./editor-tabs";
 import type { EditorWorkspace } from "./editor-workspace";
+import { toggleEditorMaximized } from "../layout/project-layout";
 import { hexControls } from "./hex-controls";
 
 export function editorActions(deps: {

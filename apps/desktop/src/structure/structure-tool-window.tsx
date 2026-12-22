@@ -26,6 +26,7 @@ import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
+import { usePanelVisible } from "../notifications/notifications";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import {
   ancestors,
@@ -55,38 +56,13 @@ export function useOutline(service: OutlineService, active = true, api?: Dockvie
   return useSyncExternalStore(service.store.subscribe, service.store.getState);
 }
 
-/**
- * 툴 윈도우가 보이는가: 그 dock 의 앞 탭이고 dock 이 접혀 있지 않다. 숨긴 툴 윈도우도 도킹 영역에 마운트돼 있고(레이아웃 복원),
- * 숨기기(⌘⇧F12 · 같은 열기 액션)는 dock 을 접기만 한다 — 보이는 동안만 읽는다.
- */
-function useVisible(props: IDockviewPanelProps): boolean {
-  const { api } = props;
-  return useSyncExternalStore(
-    (listener) => {
-      const subs = [api.onDidVisibilityChange(listener), api.onDidGroupChange(listener)];
-      let group = api.group;
-      let collapse = group.api.onDidCollapsedChange(listener);
-      const regroup = api.onDidGroupChange(() => {
-        collapse.dispose();
-        group = api.group;
-        collapse = group.api.onDidCollapsedChange(listener);
-      });
-      return () => {
-        for (const sub of subs) sub.dispose();
-        regroup.dispose();
-        collapse.dispose();
-      };
-    },
-    () => api.isVisible && !api.group.api.isCollapsed(),
-  );
-}
-
 export function StructureToolWindow(props: IDockviewPanelProps) {
   const { containerApi } = props;
   const T = useStructureStrings();
   const workspace = useEditorWorkspace();
   const service = outlineService(workspace);
-  const state = useOutline(service, useVisible(props), containerApi);
+  // 숨긴 툴 윈도우도 도킹 영역에 마운트돼 있다(레이아웃 복원 · 칸 접기) — 보이는 동안만 읽는다.
+  const state = useOutline(service, usePanelVisible(props.api), containerApi);
   const follow = useStore(toggles, (s) => s.follow);
   const sort = useStore(toggles, (s) => s.sort);
   const outline = state.status === "ready" ? state.outline : undefined;

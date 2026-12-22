@@ -26,7 +26,7 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
-import { LAYOUT_STORAGE_KEY } from "../layout/project-layout";
+import { dockGroup, DOCKS, isDockOpen, LAYOUT_STORAGE_KEY } from "../layout/project-layout";
 import { CLOSE_FLUSH_LIMIT_MS } from "../layout/project-state";
 import { resetWindowFileTree } from "../file-tree/project-view";
 import { activeWorktreeStore } from "../open-with/active-worktree";
@@ -1088,7 +1088,9 @@ it("moves the old localStorage layout into the first project once and removes it
   await vi.waitFor(() => expect(localStorage.getItem(LAYOUT_STORAGE_KEY)).toBeNull(), {
     timeout: 2000,
   });
-  expect(JSON.stringify(savedState("p1")?.layout)).toBe(old);
+  // grid 의 `size` 는 읽지 않는 값이다(칸 크기는 저장본의 `sizes`, project-layout.ts `openLayout`) — 숨은 칸의 것은 열 때마다 다르다.
+  const unsized = (layout: string) => layout.replace(/"size":\d+/g, '"size":0');
+  expect(unsized(JSON.stringify(savedState("p1")?.layout))).toBe(unsized(old));
 
   await restart("p2");
   expect(dock!.getPanel("project")).toBeDefined();
@@ -1168,47 +1170,46 @@ it("jumps to the last tool window on F12 and hides every tool window dock on ⌘
   expect(dock!.activePanel?.id).toBe("agent");
 
   await press("F12", { metaKey: true, shiftKey: true });
-  for (const edge of ["left", "right", "bottom"] as const)
-    expect(dock!.getEdgeGroup(edge)?.isCollapsed() ?? true).toBe(true);
+  expect(DOCKS.filter((d) => isDockOpen(dock!, d))).toEqual([]);
 });
 
 it("moves the edge of the focused tool window's dock with ⌃⌥⇧ arrows, only from a tool window", async () => {
   await mount();
   await openRequest(MAIN);
-  // happy-dom 은 레이아웃을 하지 않아 dock 의 실제 폭이 바뀌지 않는다 — 요청한 크기를 본다.
-  const right = dock!.getEdgeGroup("right")!;
-  const left = dock!.getEdgeGroup("left")!;
-  const sized = (group: typeof right) => vi.spyOn(group, "setSize").mockImplementation(() => {});
-  const rightSizes = sized(right);
-  const leftSizes = sized(left);
+  // happy-dom 은 요소 크기가 없다 — 도킹 영역의 크기를 직접 준다.
+  await act(async () => dock!.layout(1280, 800));
+  const sizes = () => {
+    const [left, right] = (["leftTop", "rightTop"] as const).map((d) => dockGroup(dock!, d)!);
+    return [left!.width, left!.height, right!.width];
+  };
+  const [left, top, right] = sizes() as [number, number, number];
   await focusToolWindow("notifications");
   const mods = { ctrlKey: true, altKey: true, shiftKey: true };
   await press("ArrowLeft", mods, "ArrowLeft");
+  await press("ArrowLeft", mods, "ArrowLeft");
   await press("ArrowRight", mods, "ArrowRight");
-  // 오른쪽 dock 에 엇갈린 ↑ 는 아무것도 하지 않는다.
+  // 오른쪽 위 칸이 혼자 보이면 ↑ 는 엇갈린 화살표라 아무것도 하지 않는다.
   await press("ArrowUp", mods, "ArrowUp");
-  const w = right.width;
-  expect(rightSizes.mock.calls).toEqual([
-    [{ width: Math.max(60, w + 20) }],
-    [{ width: Math.max(60, w - 20) }],
-  ]);
+  expect(sizes()).toEqual([left, top, right + 20]);
 
   await focusToolWindow("project");
   await press("ArrowRight", mods, "ArrowRight");
-  expect(leftSizes.mock.calls).toEqual([[{ width: Math.max(60, left.width + 20) }]]);
+  // 왼쪽은 위(프로젝트) · 아래(구조) 칸이 다 보인다 — ↓ 가 그 사이 분할선을 내려 위 칸을 늘린다.
+  await press("ArrowDown", mods, "ArrowDown");
+  const moved = [left + 20, top + 20, right + 20];
+  expect(sizes()).toEqual(moved);
   // 툴 윈도우 안의 입력 칸(트리의 빠른 검색 등)에서는 그 칸의 키다(Win/Linux 의 Ctrl+Shift+←→ 는 단어 선택).
   const input = document.createElement("input");
   document.querySelector("[data-tool-window=project]")!.append(input);
   await act(async () => input.focus());
   await press("ArrowRight", mods, "ArrowRight");
   input.remove();
-  expect(leftSizes).toHaveBeenCalledTimes(1);
+  expect(sizes()).toEqual(moved);
 
   // 에디터에서는 이 키를 가져가지 않는다(Win/Linux 의 Ctrl+Shift+←→ 는 단어 선택이다).
   await act(async () => views()[0]!.focus());
   await press("ArrowLeft", mods, "ArrowLeft");
-  expect(leftSizes).toHaveBeenCalledTimes(1);
-  expect(rightSizes).toHaveBeenCalledTimes(2);
+  expect(sizes()).toEqual(moved);
 });
 
 /** 액션 찾기(⌘⇧A)에서 `label` 로 시작하는 항목을 고른다. */
