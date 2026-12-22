@@ -34,7 +34,7 @@ Choose **Trust** for your own code. Choose **Don't Trust** to look around first.
 | Go to a file | `⌘⇧O` |
 | Find text in all files | `⌘⇧F` |
 | Switch projects | `⌘⇧P` |
-| Go to the next or previous project tab | `` ⌘` `` or `` ⌘⇧` `` |
+| Go to the next or previous project tab. With one tab, go to the next or previous window | `` ⌘` `` or `` ⌘⇧` `` |
 
 The edges of the window hold the tool windows, such as **Git**, **Database**, **Run** and **Terminal**. The left and right edges each show up to two tool windows, one above the other. The bottom tool window spans the full width of the window. To move a tool window, drag its button on a side bar to another group.
 
@@ -48,8 +48,11 @@ Each project opens in its own tab at the top of the window. A project has one ta
 | Change the order of tabs | Drag a tab |
 | Close the project tab | Press `⌘⇧W` |
 | Work with two windows | Select **New Window** in the **File** menu |
+| Move a tab to another window | Right-click the tab, then select **Move Tab to New Window** or **Move Tab to Window** |
 
 `⌘W` closes the file tab that you are in. If no file is open, it closes the project tab.
+
+A tab keeps its unsaved edits and terminals when you move it. The **Window** menu has the same commands for the current tab.
 
 Pitwall opens the same windows and tabs the next time you start it.
 

@@ -32,6 +32,8 @@ menu-select-all = 전체 선택
 
 menu-next-project-tab = 다음 프로젝트 탭
 menu-previous-project-tab = 이전 프로젝트 탭
+menu-move-tab-to-new-window = 탭을 새 창으로 옮기기
+menu-move-tab-to-window = 탭을 다른 창으로 옮기기
 menu-minimize = 최소화
 menu-maximize = 확대/축소
 menu-fullscreen = 전체 화면 전환

@@ -71,6 +71,8 @@ struct Ask {
     request: u64,
     /// 웹뷰가 받았다고 알렸다 — 이제 답은 사람에게 달렸다. 웹뷰에 묻지 않은 것([`Step::Unasked`])은 처음부터 참이다.
     acked: bool,
+    /// 몇 번째로 받음을 기다리는가. 사람이 같은 닫기를 다시 요청하면 커진다([`Model::ask_again`]) — 앞의 시한이 새 기다림을 끝내지 않게.
+    round: u32,
     /// 네이티브 대화상자가 떠 있다 — 이 물음의 답은 웹뷰가 아니라 거기서 온다. 탭 하나에 대화상자가 둘 뜨지 않게 하는 표지다.
     native: bool,
 }
@@ -201,6 +203,10 @@ pub struct Model {
     next_request: u64,
     /// 앱을 끝내려고 창을 닫는 중이다.
     pub quitting: bool,
+    /// 프로젝트에 자리를 내준 새 탭 화면. 닫힌 것과 가른다([`Model::gave_way`]).
+    gave_way: Vec<String>,
+    /// 마지막으로 웹뷰에 알린 「묻는 창」([`Model::asking_window`]).
+    told_front: Option<String>,
     /// 끝내는 동안 저장할 세션. 탭이 하나씩 닫히는 것이 다음 실행의 세션을 비우지 않게 닫기 전의 것을 들고 있는다.
     frozen: Option<Session>,
 }
@@ -265,6 +271,46 @@ impl Model {
             .map(|w| w.label.clone())
     }
 
+    /// 앱이 한 번만 물을 것을 묻는 창([`TabList::front`]). 사람이 볼 수 없는 탭(죽음 · 멈춤)이 보이는 창은 다른 창이 없을 때만 고른다.
+    pub fn asking_window(&self) -> Option<&str> {
+        let can_ask = |w: &&WindowTabs| {
+            w.entry(&w.active)
+                .is_some_and(|t| t.loaded && !t.dead && !t.hung)
+        };
+        let recent = || self.front.iter().rev().filter_map(|l| self.window(l));
+        recent()
+            .chain(self.windows.iter().rev())
+            .find(can_ask)
+            .or_else(|| recent().next())
+            .map(|w| w.label.as_str())
+    }
+
+    /// 묻는 창이 앞서 알린 것과 다르면 목록을 다시 보낼 창들(물러난 창 · 새 창)을 돌려주고 알린 것으로 적는다.
+    pub fn take_front_change(&mut self) -> Vec<String> {
+        let now = self.asking_window().map(str::to_owned);
+        if now == self.told_front {
+            return Vec::new();
+        }
+        let old = std::mem::replace(&mut self.told_front, now.clone());
+        old.into_iter().chain(now).collect()
+    }
+
+    /// `label` 창 곁에 새로 여는 창의 자리: 같은 크기로 탭 줄 한 줄만큼 비껴, 그 자리에 다른 창이 있으면 더 비껴 둔다. OS 가 정하는 자리는 늘
+    /// 같아서 새 창이 옛 창을 꼭 가린다.
+    pub fn beside(&self, label: &str) -> Option<Bounds> {
+        const STEP: i32 = 28;
+        let mut at = self.window(label)?.bounds?;
+        let taken = |at: &Bounds| {
+            let mut bounds = self.windows.iter().filter_map(|w| w.bounds);
+            bounds.any(|b| (b.x, b.y) == (at.x, at.y))
+        };
+        while taken(&at) {
+            at.x += STEP;
+            at.y += STEP;
+        }
+        Some(at)
+    }
+
     pub fn add_window(&mut self, window: WindowTabs) {
         // 끝내는 중이 아닌데 창이 다시 생겼다 — 들고 있던 세션은 낡았다.
         if !self.quitting {
@@ -323,7 +369,16 @@ impl Model {
         if window.previous.as_deref() == Some(tab) {
             window.previous = Some(with.id.clone());
         }
-        Some(std::mem::replace(&mut window.tabs[at], with))
+        let old = std::mem::replace(&mut window.tabs[at], with);
+        if old.kind == TabKind::NewTab {
+            self.gave_way.push(old.id.clone());
+        }
+        Some(old)
+    }
+
+    /// 닫힌 것이 아니라 프로젝트에 자리를 내준 새 탭 화면인가.
+    pub fn gave_way(&self, tab: &str) -> bool {
+        self.gave_way.iter().any(|id| id == tab)
     }
 
     /// 그 탭을 빼낸 뒤의 줄에서 `index` 번째 자리로.
@@ -345,6 +400,7 @@ impl Model {
             revision,
             window: window.label.clone(),
             active: window.active.clone(),
+            front: self.asking_window() == Some(label),
             tabs: window
                 .tabs
                 .iter()
@@ -361,13 +417,38 @@ impl Model {
         })
     }
 
+    /// `from` 말고 다른 창들. 이름이 같으면 모두에 꼬리를 붙인다([`MoveTarget::tail`]).
     pub fn move_targets(&self, from: &str) -> Vec<MoveTarget> {
-        self.windows
+        let others: Vec<&WindowTabs> = self.windows.iter().filter(|w| w.label != from).collect();
+        let parent = |w: &WindowTabs| {
+            let root = w.entry(&w.active)?.root.as_deref()?;
+            let name = std::path::Path::new(root).parent()?.file_name()?;
+            Some(name.to_string_lossy().into_owned())
+        };
+        others
             .iter()
-            .filter(|w| w.label != from)
-            .map(|w| MoveTarget {
-                window: w.label.clone(),
-                title: w.active_title().map(str::to_owned),
+            .map(|w| {
+                let same: Vec<&WindowTabs> = others
+                    .iter()
+                    .copied()
+                    .filter(|o| o.active_title() == w.active_title())
+                    .collect();
+                let mut parents: Vec<Option<String>> = same.iter().map(|o| parent(o)).collect();
+                parents.sort();
+                parents.dedup();
+                let tail = if same.len() < 2 {
+                    None
+                } else if parents.len() == same.len() && parents.iter().all(Option::is_some) {
+                    parent(w)
+                } else {
+                    let at = same.iter().position(|o| o.label == w.label);
+                    at.map(|at| (at + 1).to_string())
+                };
+                MoveTarget {
+                    window: w.label.clone(),
+                    title: w.active_title().map(str::to_owned),
+                    tail,
+                }
             })
             .collect()
     }
@@ -404,6 +485,36 @@ impl Model {
             None => {}
         }
         shown
+    }
+
+    /// 사람이 이미 묻고 있는 닫기를 다시 요청했다. 받았다고 한 뒤에 멈춘 페이지일 수 있으니 받음을 다시 기다린다. 다시 보낼
+    /// (탭, 요청 번호, 까닭, 몇 번째 기다림)을 돌려준다. 네이티브 대화상자가 묻고 있거나 아직 첫 받음을 기다리는 것은 뺀다.
+    pub fn ask_again(
+        &mut self,
+        label: &str,
+        tabs: &[String],
+        whole: bool,
+    ) -> Vec<(String, u64, CloseReason, u32)> {
+        let Some(window) = self.window_mut(label) else {
+            return Vec::new();
+        };
+        let answering: Vec<String> = window
+            .tabs
+            .iter()
+            .filter(|t| t.answers() && (whole || tabs.contains(&t.id)))
+            .map(|t| t.id.clone())
+            .collect();
+        window
+            .closings
+            .iter_mut()
+            .filter_map(|c| Some((c.reason, c.asked.as_mut()?)))
+            .filter(|(_, ask)| ask.acked && !ask.native && answering.contains(&ask.tab))
+            .map(|(reason, ask)| {
+                ask.acked = false;
+                ask.round += 1;
+                (ask.tab.clone(), ask.request, reason, ask.round)
+            })
+            .collect()
     }
 
     /// 창의 닫기들의 다음 걸음 하나. 그 탭의 답([`Model::answered`] · [`Model::withdraw`])을 기다리는 상태가 된다.
@@ -450,6 +561,7 @@ impl Model {
                 tab: tab.clone(),
                 request,
                 acked: !answers,
+                round: 0,
                 native: false,
             });
             self.next_request = request;
@@ -536,12 +648,13 @@ impl Model {
     }
 
     /// 그 요청을 아직 기다리는데 웹뷰가 받았다고도 하지 않았으면 멈춘 탭으로 적고 참을 돌려준다 — 부른 쪽이 네이티브로
-    /// 묻는다. 그사이 죽은 탭이면 거짓이다: 묻는 것은 `on_process_gone` 이 한다.
-    pub fn mark_hung(&mut self, tab: &str, request: u64) -> bool {
+    /// 묻는다. `round` 는 그 시한이 시작된 기다림이다. 그사이 죽은 탭이면 거짓이다: 묻는 것은 `on_process_gone` 이 한다.
+    pub fn mark_hung(&mut self, tab: &str, request: u64, round: u32) -> bool {
         if self.entry(tab).is_none_or(|e| e.dead) {
             return false;
         }
-        let Some(ask) = self.ask_mut(tab, request).filter(|ask| !ask.acked) else {
+        let waiting = |ask: &&mut Ask| !ask.acked && ask.round == round;
+        let Some(ask) = self.ask_mut(tab, request).filter(waiting) else {
             return false;
         };
         ask.native = true;

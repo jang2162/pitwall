@@ -41,6 +41,8 @@ export interface TabList {
   window: string;
   /** 보이는 탭의 id. */
   active: string;
+  /** 앱이 한 번만 물을 것(원격 호스트의 ssh 암호)을 묻는 창이다: 앞에 있는 탭 창, 없으면 마지막으로 앞에 있던 것. */
+  front: boolean;
   tabs: Tab[];
 }
 
@@ -55,6 +57,8 @@ export interface TabMoveTarget {
   window: string;
   /** 그 창의 보이는 탭 이름. 새 탭 화면이면 `null`. */
   title: string | null;
+  /** 이름이 같은 창이 또 있으면 가를 글(부모 폴더 이름이나 차례). */
+  tail: string | null;
 }
 
 export interface TabOpenHere {

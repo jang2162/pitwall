@@ -998,6 +998,7 @@ it("stacks the tab strip, toolbar, list and status bar like a project tab", asyn
       revision: 1,
       window: "main-1",
       active: "welcome-1",
+      front: true,
       tabs: [
         {
           id: "project-a",

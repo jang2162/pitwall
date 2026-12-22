@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { createContext } from "react";
 
 import {
   TAB_CLOSE_REQUESTED_EVENT,
@@ -67,9 +68,34 @@ async function listen<T>(event: string, listener: (payload: T) => void): Promise
 let guard: ((reason: TabCloseReason) => Promise<boolean>) | undefined;
 let armed = false;
 
+/** 확인이 도는 동안 답할 요청. 도는 동안 또 온 요청은 새로 묻지 않고 이 확인의 답을 받는다. */
+let checking: { request: number } | undefined;
+
+/**
+ * 확인이 도는데 닫기가 또 왔다: 사람이 다시 요청했다. 질문이 떠 있으면 사람의 차례라 받았다고 한다. 없으면 확인이 Host 의 답 등에 걸려 있는
+ * 것이라 답하지 않는다 — Rust 가 멈춘 탭으로 보고 네이티브로 물어, 나올 길이 생긴다.
+ */
+async function askedAgain(now: { request: number }, request: number) {
+  now.request = request;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+    await invoke("tabs_ack_close", { request });
+  }
+}
+
 async function answerClose(request: number, reason: TabCloseReason) {
+  if (checking) return askedAgain(checking, request);
+  const now = { request };
+  checking = now;
+  try {
+    await check(now, reason);
+  } finally {
+    checking = undefined;
+  }
+}
+
+async function check(now: { request: number }, reason: TabCloseReason) {
   // 받았다고 먼저 알린다 — 알리지 않으면 Rust 는 이 탭이 멈춘 것으로 본다. 그사이 거둔 요청이면 묻지 않는다.
-  if (!(await invoke<boolean>("tabs_ack_close", { request }))) return;
+  if (!(await invoke<boolean>("tabs_ack_close", { request: now.request }))) return;
   let close = true;
   try {
     if (guard) close = await guard(reason);
@@ -78,7 +104,7 @@ async function answerClose(request: number, reason: TabCloseReason) {
     warn("close check")(e);
     close = false;
   }
-  await invoke("tabs_answer_close", { request, close });
+  await invoke("tabs_answer_close", { request: now.request, close });
 }
 
 function armGuard() {
@@ -137,3 +163,6 @@ export const tauriTabsNative: TabsNative = {
   setMarks: (marks) => invoke("tabs_set_marks", { marks }),
   reload: () => invoke("tabs_reload"),
 };
+
+/** 이 창의 것. `App` 이 준다 — 시험은 `App` 의 `tabsNative` 로 갈아 끼운다. */
+export const TabsNativeContext = createContext<TabsNative>(tauriTabsNative);

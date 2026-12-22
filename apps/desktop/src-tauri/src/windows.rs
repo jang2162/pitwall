@@ -273,7 +273,9 @@ pub fn open_project_as<R: Runtime>(
         name,
         root: None,
     };
-    crate::tabs::open_project(app, &project, open, activation, &crate::tabs::Place::Host)
+    let place = crate::tabs::Place::Host;
+    crate::tabs::open_project(app, &project, open, activation, &place)
+        .map(|opened| opened.expect("the host window always has room"))
 }
 
 /// 창을 열 때 사람의 화면을 어떻게 다루나.

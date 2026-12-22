@@ -68,6 +68,7 @@ describe("the contract with src-tauri/src/tabs", () => {
       revision: 7,
       window: "main-1",
       active: "project-ab12",
+      front: true,
       tabs: [
         {
           id: "project-ab12",
@@ -93,8 +94,8 @@ describe("the contract with src-tauri/src/tabs", () => {
       reasons.map((reason) => ({ request: 3, reason }) satisfies TabCloseRequested),
     );
     expect(fixture.moveTargets).toEqual([
-      { window: "main-2", title: "web" },
-      { window: "main-3", title: null },
+      { window: "main-2", title: "web", tail: "work" },
+      { window: "main-3", title: null, tail: null },
     ] satisfies TabMoveTarget[]);
   });
 });
@@ -158,6 +159,40 @@ describe("tauriTabsNative", () => {
     expect(answered()).toHaveLength(1);
   });
 
+  it("hears a repeated close only while its question is up, and answers the latest request", async () => {
+    let decide: (close: boolean) => void = () => {};
+    const check = vi.fn(() => new Promise<boolean>((resolve) => (decide = resolve)));
+    (await freshNative()).guardClose(check);
+    await vi.waitFor(() => expect(tauri.calls).toHaveLength(1));
+    const acked = () =>
+      tauri.calls
+        .filter((c) => c.command === "tabs_ack_close")
+        .map((c) => (c.args as { request: number }).request);
+    let dialog: object | null = null;
+    vi.stubGlobal("document", { querySelector: () => dialog });
+    ask(1);
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+    expect(acked()).toEqual([1]);
+    // 확인이 Host 의 답을 기다리며 멈췄다 — 받았다고 하지 않아야 Rust 가 대신 묻는다.
+    ask(1);
+    await Promise.resolve();
+    expect(acked()).toEqual([1]);
+    // 질문이 떠 있다 — 사람의 차례다.
+    dialog = {};
+    ask(1);
+    expect(acked()).toEqual([1, 1]);
+    // 「기다리기」 로 거둔 뒤 새로 닫는다. 같은 확인이 그 요청에 답한다.
+    ask(2);
+    expect(acked()).toEqual([1, 1, 2]);
+    decide(true);
+    await vi.waitFor(() => expect(answered()).toEqual([{ request: 2, close: true }]));
+    expect(check).toHaveBeenCalledTimes(1);
+    // 끝난 뒤의 요청은 처음부터 묻는다.
+    ask(3);
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2));
+    vi.unstubAllGlobals();
+  });
+
   it("reads the list once it listens and drops lists older than the last one", async () => {
     const tauriTabsNative = await freshNative();
     const seen: number[] = [];
@@ -183,8 +218,10 @@ describe("tauriTabsNative", () => {
     await vi.waitFor(() =>
       expect(tauri.calls).toEqual([{ command: "tabs_guard_close", args: undefined }]),
     );
-    for (const request of [1, 2, 3]) ask(request);
-    await vi.waitFor(() => expect(answered()).toHaveLength(3));
+    for (const request of [1, 2, 3]) {
+      ask(request);
+      await vi.waitFor(() => expect(answered()).toHaveLength(request));
+    }
     expect(answered()).toEqual(
       expect.arrayContaining([
         { request: 1, close: true },

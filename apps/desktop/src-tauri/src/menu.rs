@@ -13,6 +13,9 @@
 //! 다음 · 이전 탭의 단축키도 [`menu_step_tab`] 으로 여기를 지난다. 「프로젝트 탭
 //! 닫기」([`CLOSE_TAB`])는 웹뷰로 보낸다 — 팝업이 열린 동안 돌지 않는 규칙이 웹뷰에 있다. 죽은 탭의 오류 페이지만 여기서 닫는다.
 //!
+//! 「탭을 새 창으로 옮기기」([`MOVE_TO_NEW_WINDOW`]) · 「탭을 다른 창으로 옮기기 ▸」([`MOVE_TO`])도 여기서 한다 — 멈춘 탭 · 죽은 탭도 옮긴다. 켜고 끔과
+//! 하위 메뉴의 창 목록은 앞에 있는 창과 탭 목록이 바뀔 때마다 [`refresh_moves`] 가 다시 만든다.
+//!
 //! 메뉴 문자열은 UI 언어(`crates/pw-i18n`, `extensions/i18n-default/i18n/*/menu.ftl`)로 만든다. 언어가 바뀌면
 //! [`relabel`] 이 항목의 글자만 바꾼다(`src/i18n.rs`) — 메뉴를 다시 만들지 않으므로 동기화한 단축키가 남는다.
 //!
@@ -47,9 +50,10 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use pw_i18n::{FluentArgs, I18n, Localizer};
-use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, Webview};
 
+use crate::tabs::contract::MoveTarget;
 use crate::tabs::{self, NewTabIn, Tabs};
 use crate::{diag, launch, update, windows};
 
@@ -69,6 +73,9 @@ const NEW_TAB: &str = "tabs.new";
 const CLOSE_TAB: &str = "tabs.close";
 const NEXT_TAB: &str = "tabs.next";
 const PREVIOUS_TAB: &str = "tabs.previous";
+const MOVE_TO_NEW_WINDOW: &str = "tabs.moveToNewWindow";
+/// 「탭을 다른 창으로 옮기기」 의 창 항목 id 의 앞부분. 뒤는 받을 창의 label 이다.
+const MOVE_TO: &str = "move-tab-to:";
 /// 「새 창」. 키맵 액션이 아니다.
 const NEW_WINDOW: &str = "new-window";
 /// Win/Linux Edit 메뉴의 「실행 취소」 · 「실행 복귀」(머리 주석).
@@ -94,6 +101,7 @@ fn action_label(action: &str) -> Option<&'static str> {
         CLOSE_TAB => "menu-close-project-tab",
         NEXT_TAB => "menu-next-project-tab",
         PREVIOUS_TAB => "menu-previous-project-tab",
+        MOVE_TO_NEW_WINDOW => "menu-move-tab-to-new-window",
         #[cfg(not(target_os = "macos"))]
         UNDO_ACTION => "menu-undo",
         #[cfg(not(target_os = "macos"))]
@@ -108,7 +116,11 @@ fn action_label(action: &str) -> Option<&'static str> {
 /// (`tab_keys.rs`) 한 눌림이 두 번 돌지 않는다. 다른 OS 는 그 차례를 재지 않았고, 탭이 바뀐 뒤 온 둘째는 웹뷰의 가드(웹뷰마다 따로다)가
 /// 거르지 못한다 — 메뉴에 걸지 않고 웹뷰만 받는다.
 fn shows_key(id: &str) -> bool {
-    cfg!(target_os = "macos") || !matches!(id, NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB)
+    cfg!(target_os = "macos")
+        || !matches!(
+            id,
+            NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB | MOVE_TO_NEW_WINDOW
+        )
 }
 
 /// 단축키를 누르고 있어 되풀이된 메뉴 이벤트를 버리는 항목인가: 키맵 액션과 「종료」. 키맵 엔진이 반복 keydown 을 다루는 것과 같다 — 반복을
@@ -176,11 +188,94 @@ pub fn relabel<R: Runtime>(app: &AppHandle<R>, l: &Localizer) -> Result<(), Stri
             }
         }
     }
+    // 창 목록의 「새 탭」 도 UI 언어다.
+    refresh_moves(app);
     if errors.is_empty() {
         Ok(())
     } else {
         Err(errors.join("; "))
     }
+}
+
+/// 「탭을 다른 창으로 옮기기」 의 하위 메뉴와, 메뉴에 지금 반영한 것. 잠금을 쥔 채 메인 스레드를 기다리므로(메뉴 항목은 메인 스레드에서만
+/// 바꾼다) 메인 스레드에서 잡지 않는다 — [`KeymapMenuItems`] 도 같다.
+struct MoveMenu<R: Runtime> {
+    submenu: Submenu<R>,
+    applied: Mutex<Option<Moves>>,
+}
+
+/// 옮기기 항목들의 상태.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Moves {
+    /// 「새 창으로」 가 켜졌는가.
+    to_new_window: bool,
+    /// 받을 창의 (label, 보일 글).
+    windows: Vec<(String, String)>,
+}
+
+/// 옮기기 항목들을 지금의 창 · 탭에 맞춘다. 어느 스레드에서 불러도 되고 기다리지 않는다. 시험 앱에는 메뉴가 없다.
+pub fn refresh_moves<R: Runtime>(app: &AppHandle<R>) {
+    if app.try_state::<MoveMenu<R>>().is_none() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let menu = app.state::<MoveMenu<R>>();
+        // 잠금 안에서 읽는다 — 겹쳐 불리면 나중에 읽은 것이 남는다.
+        let mut applied = menu.applied.lock().unwrap_or_else(PoisonError::into_inner);
+        let (to_new_window, targets) = {
+            let focused = tabs::focused_window(&app);
+            app.state::<Tabs>().moves_from(focused.as_deref())
+        };
+        let l = app.state::<std::sync::Arc<I18n>>().localizer();
+        let new_tab = label(&app, &l, "menu-new-tab");
+        let now = Moves {
+            to_new_window,
+            windows: targets
+                .iter()
+                .map(|t| (t.window.clone(), window_text(t, &new_tab)))
+                .collect(),
+        };
+        if applied.as_ref() == Some(&now) {
+            return;
+        }
+        match apply_moves(&app, &menu.submenu, &now) {
+            Ok(()) => *applied = Some(now),
+            Err(error) => {
+                *applied = None;
+                tracing::warn!(%error, "cannot update the tab moving menu items");
+            }
+        }
+    });
+}
+
+/// 하위 메뉴에 보일 창의 이름. 네이티브 메뉴는 `&` 를 단축 글자 표시로 읽어 지우므로 겹쳐 쓴다.
+fn window_text(target: &MoveTarget, new_tab: &str) -> String {
+    let name = target.title.as_deref().unwrap_or(new_tab);
+    let text = match &target.tail {
+        Some(tail) => format!("{name} — {tail}"),
+        None => name.to_owned(),
+    };
+    text.replace('&', "&&")
+}
+
+fn apply_moves<R: Runtime>(
+    app: &AppHandle<R>,
+    submenu: &Submenu<R>,
+    moves: &Moves,
+) -> tauri::Result<()> {
+    if let Some(items) = app.try_state::<KeymapMenuItems<R>>() {
+        let entries = items.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        for (_, item) in entries.iter().filter(|(_, i)| i.id() == MOVE_TO_NEW_WINDOW) {
+            item.set_enabled(moves.to_new_window)?;
+        }
+    }
+    while submenu.remove_at(0)?.is_some() {}
+    for (window, text) in &moves.windows {
+        let id = format!("{MOVE_TO}{window}");
+        submenu.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
+    }
+    submenu.set_enabled(!moves.windows.is_empty())
 }
 
 /// 업데이트 항목의 글자만 다시 만든다(`update.rs` 가 새 버전을 찾거나 없음을 안 뒤).
@@ -320,6 +415,19 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let close_tab = tab_item(CLOSE_TAB, "Cmd+Shift+KeyW")?;
     let next_tab = tab_item(NEXT_TAB, "Cmd+Backquote")?;
     let previous_tab = tab_item(PREVIOUS_TAB, "Cmd+Shift+Backquote")?;
+    // 켜고 끄는 것은 `refresh_moves` 다.
+    let move_to_new_window = MenuItem::with_id(
+        app,
+        MOVE_TO_NEW_WINDOW,
+        t("menu-move-tab-to-new-window"),
+        false,
+        None::<&str>,
+    )?;
+    let move_to_window = Submenu::new(app, t("menu-move-tab-to-window"), false)?;
+    item(
+        "menu-move-tab-to-window",
+        Labeled::Submenu(move_to_window.clone()),
+    );
     let new_window = MenuItem::with_id(app, NEW_WINDOW, t("menu-new-window"), true, None::<&str>)?;
     item("menu-new-window", Labeled::Item(new_window.clone()));
     let check_updates = MenuItem::with_id(
@@ -518,13 +626,17 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     ];
     let window_menu = {
         let [minimize, maximize, fullscreen] = &window_items;
-        Submenu::with_items(
+        // 이 id 의 메뉴에 macOS 가 창 목록을 붙인다(`tauri` 의 `init_app_menu`). 목록의 이름은 창 제목 — 보이는 탭의 이름이다.
+        Submenu::with_id_and_items(
             app,
+            WINDOW_SUBMENU_ID,
             t("menu-window"),
             true,
             &[
                 &next_tab,
                 &previous_tab,
+                &move_to_new_window,
+                &move_to_window,
                 &PredefinedMenuItem::separator(app)?,
                 &minimize.1,
                 &maximize.1,
@@ -576,6 +688,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         item(id, Labeled::Predefined(made));
     }
     app.manage(MenuLabels { entries: labels });
+    app.manage(MoveMenu {
+        submenu: move_to_window,
+        applied: Mutex::new(None),
+    });
 
     #[cfg(target_os = "macos")]
     let settings_parent = app_menu.clone();
@@ -591,6 +707,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         (file_menu.clone(), close_tab),
         (window_menu.clone(), next_tab),
         (window_menu.clone(), previous_tab),
+        (window_menu.clone(), move_to_new_window),
     ];
     #[cfg(target_os = "macos")]
     entries.push((settings_parent, cli_install));
@@ -618,9 +735,10 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             launch::open_new_tab_in_background(app, NewTabIn::NewWindow);
             Ok(())
         }
-        id @ (NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB) => {
+        id @ (NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB | MOVE_TO_NEW_WINDOW) => {
             run_tab_action(app, id, tabs::focused_window(app))
         }
+        id if id.starts_with(MOVE_TO) => run_tab_action(app, id, tabs::focused_window(app)),
         #[cfg(target_os = "macos")]
         CLI_INSTALL_ACTION => run_in_focused_window(app, CLI_INSTALL_ACTION).or_else(|_| {
             crate::shell_command::install_in_background(app);
@@ -667,26 +785,33 @@ pub(crate) fn quit<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// 탭 항목을 고른 것(머리 주석). `window` 는 고른 때 포커스된 창이다. 메인 스레드에서 부른다 — 창을 바꾸는 일은 다른 스레드로 넘어간다.
-/// 탭 창이 앞에 없으면(설정 · 단일 파일 창 · 창 없음) 새 탭만 「드는 창」 에 연다.
+/// 탭 창이 앞에 없으면(설정 · 단일 파일 창 · 창 없음) 새 탭은 「드는 창」 에 열고, 다음 · 이전 탭은 앞에 있는 창의 옆 창으로 간다.
 pub(crate) fn run_tab_action<R: Runtime>(
     app: &AppHandle<R>,
     action: &str,
     window: Option<String>,
 ) -> Result<(), String> {
     let tabs = app.state::<Tabs>();
+    if let (NEXT_TAB | PREVIOUS_TAB, Some(window)) = (action, &window) {
+        tabs::step(app, window.clone(), action == NEXT_TAB);
+        return Ok(());
+    }
     let shown = window.and_then(|w| tabs.active_in(&w).map(|tab| (w, tab)));
     match (action, shown) {
         (NEW_TAB, Some((window, _))) => {
             launch::open_new_tab_in_background(app, NewTabIn::Window(window));
         }
         (NEW_TAB, None) => launch::open_new_tab_in_background(app, NewTabIn::Host),
-        (NEXT_TAB | PREVIOUS_TAB, Some((window, _))) => {
-            tabs::step(app, window, action == NEXT_TAB);
-        }
+        (MOVE_TO_NEW_WINDOW, Some((_, tab))) => tabs::move_in_background(app, tab, None),
         (CLOSE_TAB, Some((window, tab))) if tabs.is_dead(&tab) => {
             tabs::close_in_background(app, window, tab);
         }
         (CLOSE_TAB, Some((_, tab))) => return send_action(app, &tab, action),
+        (_, Some((_, tab))) => {
+            if let Some(to) = action.strip_prefix(MOVE_TO) {
+                tabs::move_in_background(app, tab, Some(to.to_owned()));
+            }
+        }
         _ => {}
     }
     Ok(())
@@ -746,6 +871,7 @@ mod tests {
             CLOSE_TAB,
             NEXT_TAB,
             PREVIOUS_TAB,
+            MOVE_TO_NEW_WINDOW,
             QUIT,
         ] {
             assert!(ignores_repeat(id), "{id}");
@@ -753,5 +879,22 @@ mod tests {
         for id in [NEW_WINDOW, COPY_DIAGNOSTICS, CHECK_UPDATES] {
             assert!(!ignores_repeat(id), "{id}");
         }
+    }
+
+    /// 하위 메뉴의 창 이름: 새 탭 화면은 UI 언어의 「새 탭」, 이름이 같은 창은 꼬리로 가르고 `&` 는 살린다.
+    #[test]
+    fn a_window_item_shows_its_tab_and_what_tells_it_apart() {
+        let text = |title: Option<&str>, tail: Option<&str>| {
+            let target = MoveTarget {
+                window: "main-2".into(),
+                title: title.map(Into::into),
+                tail: tail.map(Into::into),
+            };
+            window_text(&target, "새 탭")
+        };
+        assert_eq!(text(Some("web"), None), "web");
+        assert_eq!(text(Some("web"), Some("work")), "web — work");
+        assert_eq!(text(None, Some("2")), "새 탭 — 2");
+        assert_eq!(text(Some("R&D"), None), "R&&D");
     }
 }

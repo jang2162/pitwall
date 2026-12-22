@@ -114,7 +114,9 @@ afterEach(async () => {
 });
 
 async function send(tabs: Tab[], active = tabs[0]!.id) {
-  await act(async () => emit({ revision: ++revision, window: "main-1", active, tabs }));
+  await act(async () =>
+    emit({ revision: ++revision, window: "main-1", active, front: true, tabs }),
+  );
 }
 async function show(tabs: Tab[], active?: string) {
   await act(async () =>
@@ -384,8 +386,8 @@ it("runs every context menu item on the tab it was opened on", async () => {
 it("offers other windows, and drops what the tab or window cannot do", async () => {
   const M = KO_TABS.menu;
   targets = [
-    { window: "main-2", title: "web" },
-    { window: "main-3", title: null },
+    { window: "main-2", title: "web", tail: "work" },
+    { window: "main-3", title: null, tail: null },
   ];
   await show([newTab]);
   await mouse(tab("welcome-1"), "contextmenu");
@@ -398,7 +400,7 @@ it("offers other windows, and drops what the tab or window cannot do", async () 
   const sub = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].at(-1)!;
   await mouse(sub, "click");
   const web = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].slice(-2);
-  expect(web.map((el) => el.textContent)).toEqual(["web", "새 탭"]);
+  expect(web.map((el) => el.textContent)).toEqual(["webwork", "새 탭"]);
   await mouse(web[0]!, "click");
   expect(calls).toEqual([["move", "welcome-1", "main-2"]]);
 });
@@ -499,7 +501,13 @@ it("draws without a keymap, for the page of a stopped tab", async () => {
       <LocalizationProvider l10n={bundledLocalization("ko")}>
         <TabStripBar
           native={native}
-          list={{ revision: 1, window: "main-1", active: "a", tabs: [project("a"), project("b")] }}
+          list={{
+            revision: 1,
+            window: "main-1",
+            active: "a",
+            front: true,
+            tabs: [project("a"), project("b")],
+          }}
         />
       </LocalizationProvider>,
     ),

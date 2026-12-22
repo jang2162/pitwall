@@ -17,7 +17,7 @@
 //! | `tabs_move` | `tab` · `window` | 그 탭을 다른 창(`null` 이면 새 창)으로 옮긴다 |
 //! | `tabs_move_targets` | — | 옮길 수 있는 다른 창들([`MoveTarget`]) |
 //! | `tabs_guard_close` | — | 부른 탭이 이제부터 닫기 요청에 답한다(페이지를 다시 읽으면 풀린다). 부르지 않은 탭은 묻지 않고 닫는다 |
-//! | `tabs_ack_close` | `request` | [`CLOSE_REQUESTED_EVENT`] 를 받았다 — 묻기 전에 곧바로 부른다. 오지 않으면 멈춘 탭으로 보고 네이티브 대화상자로 묻는다. `false` 가 돌아오면 거둔 요청이다: 묻지 않는다 |
+//! | `tabs_ack_close` | `request` | [`CLOSE_REQUESTED_EVENT`] 를 받았다 — 묻기 전에 곧바로 부른다. 사람이 같은 닫기를 다시 요청하면 같은 `request` 가 또 온다: 질문이 떠 있을 때만 다시 부른다. 오지 않으면 멈춘 탭으로 보고 네이티브 대화상자로 묻는다. `false` 가 돌아오면 거둔 요청이다: 묻지 않는다 |
 //! | `tabs_answer_close` | `request` · `close` | [`CLOSE_REQUESTED_EVENT`] 의 답. 사람이 보는 동안 얼마든지 늦어도 된다 |
 //! | `tabs_set_title` | `title` | 부른 탭의 이름. 창 제목은 Rust 가 보이는 탭의 것만 쓴다 |
 //! | `tabs_set_marks` | `marks` | 부른 탭의 표지([`TabMarks`]) |
@@ -86,6 +86,9 @@ pub struct TabList {
     pub window: String,
     /// 보이는 탭의 id.
     pub active: String,
+    /// 앱이 한 번만 물을 것(원격 호스트의 ssh 암호)을 묻는 창이다: 앞에 있는 탭 창, 없으면 마지막으로 앞에 있던 것. 보이는 탭이 죽었거나 멈춘
+    /// 창은 건너뛴다.
+    pub front: bool,
     pub tabs: Vec<Tab>,
 }
 
@@ -117,6 +120,8 @@ pub struct MoveTarget {
     pub window: String,
     /// 그 창의 보이는 탭 이름. 새 탭 화면이면 `null`.
     pub title: Option<String>,
+    /// 이름이 같은 창이 또 있으면 가를 글: 보이는 탭 루트의 부모 폴더 이름, 그것으로 갈리지 않으면 차례(`1` 부터).
+    pub tail: Option<String>,
 }
 
 #[cfg(test)]
@@ -190,6 +195,7 @@ mod tests {
             revision: 7,
             window: "main-1".into(),
             active: "project-ab12".into(),
+            front: true,
             tabs: vec![project, new_tab],
         };
         let close_requested = [CloseReason::Tab, CloseReason::Window, CloseReason::Quit]
@@ -205,8 +211,8 @@ mod tests {
             "list": list,
             "closeRequested": close_requested,
             "moveTargets": [
-                MoveTarget { window: "main-2".into(), title: Some("web".into()) },
-                MoveTarget { window: "main-3".into(), title: None },
+                MoveTarget { window: "main-2".into(), title: Some("web".into()), tail: Some("work".into()) },
+                MoveTarget { window: "main-3".into(), title: None, tail: None },
             ],
         });
         assert_eq!(built, fixture);

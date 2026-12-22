@@ -555,6 +555,7 @@ function TabMenu({
             {targets.map((t) => (
               <MenuItem key={t.window} onSelect={() => commands.move(tab.id, t.window)}>
                 {t.title ?? T.newTab}
+                {t.tail !== null && <span className="text-ui-muted-foreground">{t.tail}</span>}
               </MenuItem>
             ))}
           </ContextMenu.SubContent>
