@@ -4,7 +4,9 @@
 //! 잠금 둘을 이렇게 쓴다:
 //! - [`Tabs::ops`] 는 창 · 웹뷰를 바꾸는 일 하나(열기 · 보이기 · 닫기 · 옮기기)를 통째로 직렬화한다. 그 일은 메인 스레드를 기다리므로
 //!   **메인 스레드에서 이 잠금을 기다리면 교착한다** — 메인 스레드의 이벤트 처리기 · 메뉴는 [`later`] 로 다른 스레드에 넘긴다.
-//! - [`Tabs::model`] 은 상태를 읽고 고치는 동안만 잡는다. 잡은 채 Tauri 를 부르지 않는다(메인 스레드의 처리기도 이것을 잡는다).
+//! - [`Tabs::model`] 은 상태를 읽고 고치는 동안만 잡는다. 메인 스레드의 처리기(창 이동 · 포커스 · 닫기 요청)도 이것을 잡으므로 **잡은 채
+//!   Tauri 를 부르면 교착한다** — 창에 묻는 것(`is_focused` 등)도 메인 스레드의 답을 기다린다. debug 빌드는 [`waits_for_main`] 이 그
+//!   자리에서 패닉한다. `tabs.model().f(창에 묻는 식)` 은 잠금을 먼저 잡고 인자를 계산하므로 인자는 앞에서 변수에 받는다.
 //!
 //! 탭이 사라지는 길은 셋(닫기 · 자리에서 바꾸기 · 창이 사라짐)이고 모두 [`ipc::webview_gone`] 하나로 정리한다 — 웹뷰에는 닫힘 이벤트가
 //! 없다.
@@ -59,8 +61,11 @@ impl Tabs {
         }
     }
 
-    fn model(&self) -> MutexGuard<'_, Model> {
-        self.model.lock().unwrap_or_else(PoisonError::into_inner)
+    fn model(&self) -> ModelGuard<'_> {
+        let guard = self.model.lock().unwrap_or_else(PoisonError::into_inner);
+        #[cfg(debug_assertions)]
+        MODEL_HELD.with(|held| held.set(held.get() + 1));
+        ModelGuard(guard)
     }
 
     fn ops(&self) -> MutexGuard<'_, ()> {
@@ -88,6 +93,49 @@ impl Tabs {
     }
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// 이 스레드가 쥔 [`Tabs::model`] 의 수.
+    static MODEL_HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// [`Tabs::model`] 의 잠금. debug 빌드에서는 이 스레드가 쥐고 있음을 적어 [`waits_for_main`] 이 본다.
+struct ModelGuard<'a>(MutexGuard<'a, Model>);
+
+impl std::ops::Deref for ModelGuard<'_> {
+    type Target = Model;
+    fn deref(&self) -> &Model {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for ModelGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Model {
+        &mut self.0
+    }
+}
+
+#[cfg(debug_assertions)]
+impl Drop for ModelGuard<'_> {
+    fn drop(&mut self) {
+        MODEL_HELD.with(|held| held.set(held.get() - 1));
+    }
+}
+
+/// 메인 스레드의 답을 기다리는 호출 바로 앞에 둔다. 상태 잠금을 쥔 채 오면 debug 빌드에서 패닉한다 — mock 런타임은 기다리지 않아 교착이
+/// 시험에서 멈춤으로 드러나지 않는다.
+#[track_caller]
+fn waits_for_main() {
+    #[cfg(debug_assertions)]
+    MODEL_HELD.with(|held| {
+        assert_eq!(
+            held.get(),
+            0,
+            "waiting for the main thread with the tab state locked"
+        );
+    });
+}
+
 /// 열 프로젝트(묶음).
 pub struct Project<'a> {
     /// 창 id — `launch::window_id_for`.
@@ -110,6 +158,7 @@ fn on_main<R: Runtime, T: Send + 'static>(
     app: &AppHandle<R>,
     f: impl FnOnce(&AppHandle<R>) -> T + Send + 'static,
 ) -> tauri::Result<T> {
+    waits_for_main();
     let (tx, rx) = mpsc::channel();
     let handle = app.clone();
     app.run_on_main_thread(move || {
@@ -232,6 +281,7 @@ fn screens<R: Runtime>(app: &AppHandle<R>) -> Vec<Bounds> {
 
 /// 창의 지금 자리 · 크기를 적는다. 전체 화면 · 최소화 · (macOS 밖의) 최대화 동안의 값은 되살릴 자리가 아니라 건너뛴다.
 fn note_bounds<R: Runtime>(window: &Window<R>) {
+    waits_for_main();
     let read = || -> tauri::Result<Option<Bounds>> {
         let maximized = !cfg!(target_os = "macos") && window.is_maximized()?;
         if maximized || window.is_fullscreen()? || window.is_minimized()? {
@@ -263,6 +313,7 @@ fn note_bounds<R: Runtime>(window: &Window<R>) {
 
 /// 그 창을 앞으로 가져온다.
 fn raise<R: Runtime>(app: &AppHandle<R>, window: &str) -> tauri::Result<()> {
+    waits_for_main();
     let Some(window) = app.get_window(window) else {
         return Ok(());
     };
@@ -272,12 +323,14 @@ fn raise<R: Runtime>(app: &AppHandle<R>, window: &str) -> tauri::Result<()> {
 }
 
 fn is_focused<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
+    waits_for_main();
     app.get_window(window)
         .is_some_and(|w| w.is_focused().unwrap_or(false))
 }
 
 /// 포커스된 OS 창의 label.
 fn focused_window<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    waits_for_main();
     app.windows()
         .into_iter()
         .find(|(_, w)| w.is_focused().unwrap_or(false))
@@ -612,7 +665,8 @@ pub fn open_project<R: Runtime>(
         match place {
             Place::Instead { tab, .. } if tabs.has(tab) => replace(app, tab, entry, front)?,
             _ => {
-                let host = tabs.model().host_window(focused_window(app).as_deref());
+                let focused = focused_window(app);
+                let host = tabs.model().host_window(focused.as_deref());
                 match host {
                     Some(window) => {
                         entry.loaded = false;
