@@ -15,7 +15,7 @@ import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import type { EditorWorkspace } from "../editor/editor-workspace";
 import { targetView } from "../editor/editor-ops";
 import { editorContext } from "../editor/extensions/context";
-import { useRegisterActions } from "../keymap/keymap-provider";
+import { useFirstShortcut, useRegisterActions } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { useRetirableNotify } from "../notifications/notifications";
 import { useRpcQuery } from "../rpc/host";
@@ -85,8 +85,16 @@ export function useLspEditUi(workspace: EditorWorkspace): ReactNode {
   const notify = useRetirableNotify();
   const config = useRpcQuery("config.get", {});
   const preview = useEditPreview(strings);
-  const latest = useRef({ strings, notify, lightbulb: lightbulbOf(config.data), ask: preview.ask });
-  latest.current = { strings, notify, lightbulb: lightbulbOf(config.data), ask: preview.ask };
+  const codeActionsKey = useFirstShortcut("lsp.codeActions");
+  const now = {
+    strings,
+    notify,
+    lightbulb: lightbulbOf(config.data),
+    codeActionsKey,
+    ask: preview.ask,
+  };
+  const latest = useRef(now);
+  latest.current = now;
   const win = useRef<EditWindow>(undefined);
   const sessions = workspace.lsp;
   useEffect(() => {
@@ -103,6 +111,7 @@ export function useLspEditUi(workspace: EditorWorkspace): ReactNode {
       strings: () => latest.current.strings,
       notify: (input) => latest.current.notify(input),
       lightbulb: () => latest.current.lightbulb,
+      codeActionsKey: () => latest.current.codeActionsKey,
       route: (machine) => sessions.route(machine),
     });
     win.current = created;

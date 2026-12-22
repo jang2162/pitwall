@@ -36,6 +36,7 @@ import { parseTheme } from "../theme/tokens";
 import { fakeLspServer } from "./lsp-testing";
 import { fakeDisk } from "./edit-testing";
 import { currentPopup, openPopup } from "./popup";
+import { tooltipOf } from "../test-support/tooltip";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -648,6 +649,22 @@ it("runs a code action's command with ⌥↩ and applies only the server edit of
   await emit("lsp.applyEdit", { flowId, requestId: 2, server: "rust-analyzer", label: null, edit });
   expect(host.lsp!.called("call:lsp.applyEdit.answer")).toHaveLength(1);
   expect(host.disk.text(LIB)).toBe("// fixed\n" + LIB_TEXT);
+});
+
+it("names the light bulb after the action it runs, with its shortcut", async () => {
+  host.lsp!.handle("lsp.codeAction.list", async () => ({
+    server: "rust-analyzer",
+    staleVersion: false,
+    truncated: false,
+    actions: [{ title: "Fix it", kind: "quickfix", isPreferred: true, disabled: null, raw: {} }],
+  }));
+  await openMain();
+  const bulb = () => document.querySelector<HTMLElement>(".pw-lsp-lightbulb");
+  await until(() => bulb() !== null);
+  expect(tooltipOf(bulb()!)).toBe("코드 액션 · 빠른 수정 보기 (⌥↩)");
+  expect(bulb()!.getAttribute("role")).toBe("button");
+  expect(bulb()!.getAttribute("aria-label")).toBe("코드 액션 · 빠른 수정 보기");
+  expect(bulb()!.hasAttribute("aria-hidden")).toBe(false);
 });
 
 it("asks for quick fixes with only the diagnostics of the code action server from a diagnostic popup", async () => {

@@ -50,6 +50,7 @@ import {
   windowTerminals,
 } from "./terminal-tabs";
 import { terminalTheme } from "./terminal-theme";
+import { Tooltip } from "../ui/tooltip";
 
 /** 기본 이름이거나 사용자가 바꾼 이름. 다른 머신의 셸은 `remoteName`(있으면)으로 — 「로컬」 이라 부르지 않는다. */
 export function tabTitle(
@@ -381,20 +382,21 @@ function TerminalPanel({
           />
         ))}
         <TargetChooser store={windowTarget} label={T.target} testId="terminal-target" />
-        <button
-          type="button"
-          title={T.newTab}
-          aria-label={T.newTab}
-          data-testid="terminal-new-tab"
-          disabled={!ready}
-          onClick={() => {
-            openTarget();
-            requestAnimationFrame(() => tabs.active()?.focus());
-          }}
-          className="flex size-5 flex-none items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground disabled:opacity-50"
-        >
-          <Plus size={13} aria-hidden />
-        </button>
+        <Tooltip label={T.newTab}>
+          <button
+            type="button"
+            aria-label={T.newTab}
+            data-testid="terminal-new-tab"
+            disabled={!ready}
+            onClick={() => {
+              openTarget();
+              requestAnimationFrame(() => tabs.active()?.focus());
+            }}
+            className="flex size-5 flex-none items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground disabled:opacity-50"
+          >
+            <Plus size={13} aria-hidden />
+          </button>
+        </Tooltip>
       </div>
       <div ref={viewRef} className="relative min-h-0 flex-1">
         {!ready && (
@@ -493,15 +495,16 @@ function TerminalTabButton({
           {T.readOnly}
         </span>
       )}
-      <button
-        type="button"
-        title={T.closeTab(title)}
-        aria-label={T.closeTab(title)}
-        onClick={onClose}
-        className="flex size-3.5 items-center justify-center rounded-sm opacity-60 hover:bg-ui-hover hover:opacity-100"
-      >
-        <X size={11} aria-hidden />
-      </button>
+      <Tooltip label={T.closeTab(title)}>
+        <button
+          type="button"
+          aria-label={T.closeTab(title)}
+          onClick={onClose}
+          className="flex size-3.5 items-center justify-center rounded-sm opacity-60 hover:bg-ui-hover hover:opacity-100"
+        >
+          <X size={11} aria-hidden />
+        </button>
+      </Tooltip>
     </div>
   );
 }

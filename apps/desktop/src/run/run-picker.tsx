@@ -35,6 +35,7 @@ import { useToolConfirm } from "../tools/confirm-dialog";
 import { changeTool, type ToolsCall } from "../tools/install";
 import { useToolsStrings } from "../tools/strings";
 import { Button } from "../ui/button";
+import { Tooltip } from "../ui/tooltip";
 import { SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
 import { formOf, formOfEntry, idFromName, newForm } from "./config-form";
 import { openRunConfigEditor, RunConfigEditorHost } from "./config-editor";
@@ -467,27 +468,26 @@ export function RunToolbar({
       : T.none;
   const reason = current?.kind === "unusable" ? T.unusable(current.entry.reason) : undefined;
   const stoppable = runTabs.some((t) => isLive(t.run));
-  // 툴팁에 그 액션(run-actions.ts)의 첫 단축키를 붙인다 — 다른 툴바 단추(layout/project-toolbar.tsx)와 같게.
+  // 툴팁(ui/tooltip-dom.ts)에 그 액션(run-actions.ts)의 첫 단축키를 붙인다 — 다른 툴바 단추(layout/project-toolbar.tsx)와 같게. 쓸 수 없는
+  // 까닭이 있으면 그 까닭만 보인다.
   const { shortcuts } = useKeymap();
-  const tip = (text: string, action: string) => {
-    const key = shortcuts(action)[0]?.text;
-    return key ? `${text} (${key})` : text;
-  };
+  const key = (action: string) => shortcuts(action)[0]?.text;
   return (
     <div className="flex items-center gap-0.5 font-normal" data-testid="run-toolbar">
       <TargetChooser store={windowTarget} label={T.target} testId="run-target" />
-      <button
-        type="button"
-        className="flex max-w-[220px] items-center gap-1 rounded-sm px-1.5 py-0.5 hover:bg-ui-hover"
-        aria-label={T.choose}
-        title={reason ?? T.choose}
-        data-testid="run-picker"
-        onClick={onChoose}
-      >
-        {reason ? <TriangleAlert size={12} aria-hidden /> : <Play size={12} aria-hidden />}
-        <span className="truncate">{label}</span>
-        <ChevronDown size={12} aria-hidden />
-      </button>
+      <Tooltip label={reason ?? T.choose}>
+        <button
+          type="button"
+          className="flex max-w-[220px] items-center gap-1 rounded-sm px-1.5 py-0.5 hover:bg-ui-hover"
+          aria-label={T.choose}
+          data-testid="run-picker"
+          onClick={onChoose}
+        >
+          {reason ? <TriangleAlert size={12} aria-hidden /> : <Play size={12} aria-hidden />}
+          <span className="truncate">{label}</span>
+          <ChevronDown size={12} aria-hidden />
+        </button>
+      </Tooltip>
       {reason && (
         <span className="sr-only" data-testid="run-unusable-reason">
           {reason}
@@ -497,7 +497,8 @@ export function RunToolbar({
         variant="ghost"
         size="bar"
         aria-label={T.run}
-        title={reason ?? tip(T.run, "run.current")}
+        tooltip={reason ?? T.run}
+        shortcut={reason ? undefined : key("run.current")}
         data-testid="run-start"
         disabled={!usable}
         onClick={() => usable && onRun(usable.entry, usable.profile)}
@@ -508,14 +509,10 @@ export function RunToolbar({
         variant="ghost"
         size="bar"
         aria-label={T.debug}
-        title={
-          reason ??
-          (debuggable
-            ? tip(T.debug, "debug.current")
-            : debugElsewhere
-              ? T.debugActiveOnly
-              : T.debugNone)
+        tooltip={
+          reason ?? (debuggable ? T.debug : debugElsewhere ? T.debugActiveOnly : T.debugNone)
         }
+        shortcut={!reason && debuggable ? key("debug.current") : undefined}
         data-testid="run-debug"
         disabled={!debuggable}
         onClick={() => debuggable && onDebug(debuggable.entry, debuggable.profile)}
@@ -526,7 +523,8 @@ export function RunToolbar({
         variant="ghost"
         size="bar"
         aria-label={T.stop}
-        title={tip(T.stop, "run.stop")}
+        tooltip={T.stop}
+        shortcut={key("run.stop")}
         data-testid="run-stop"
         disabled={!stoppable}
         onClick={() => {

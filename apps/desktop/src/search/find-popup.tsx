@@ -45,6 +45,7 @@ import {
 } from "./find-session";
 import { baseName, MatchText } from "./match-text";
 import { type FindStrings, useFindStrings } from "./strings";
+import { Tooltip } from "../ui/tooltip";
 
 /** 칸을 바꾼 뒤 이만큼 멈춰야 새로 찾는다. 이전 검색은 바꾼 즉시 닫는다. */
 export const SEARCH_DELAY_MS = 120;
@@ -97,18 +98,19 @@ function Toggle({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={pressed}
-      onClick={() => onChange(!pressed)}
-      className={`flex h-6 min-w-6 items-center justify-center rounded-sm px-1 text-ui-sm ${
-        pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"
-      }`}
-    >
-      {children}
-    </button>
+    <Tooltip label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={pressed}
+        onClick={() => onChange(!pressed)}
+        className={`flex h-6 min-w-6 items-center justify-center rounded-sm px-1 text-ui-sm ${
+          pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"
+        }`}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 

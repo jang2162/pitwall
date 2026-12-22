@@ -29,6 +29,7 @@ import {
 import type { MergeRegion } from "@pitwall/rpc-client";
 
 import { tokenCssVar } from "../../theme/tokens";
+import { setTooltip } from "../../ui/tooltip-dom";
 import {
   isResolved,
   lineOffset,
@@ -205,7 +206,7 @@ class ButtonsMarker extends GutterMarker {
         b.dataset.mergeSide = this.side;
       }
       b.textContent = action === "ignore" ? "✕" : this.side === "ours" ? "≫" : "≪";
-      b.title = this.labels[action];
+      setTooltip(b, this.labels[action]);
       b.setAttribute("aria-label", this.labels[action]);
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.addEventListener("click", (e) => {

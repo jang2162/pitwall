@@ -107,7 +107,12 @@ import { GitStatusWatch } from "../git/git-status";
 import { GitGutter } from "../git/gutter/git-gutter";
 import { useAppStrings } from "../i18n/app-strings";
 import { toolWindowActions } from "../keymap/actions";
-import { useKeymap, useRegisterActions, useRegistryVersion } from "../keymap/keymap-provider";
+import {
+  useFirstShortcut,
+  useKeymap,
+  useRegisterActions,
+  useRegistryVersion,
+} from "../keymap/keymap-provider";
 import {
   HostNotifications,
   NotificationProvider,
@@ -190,6 +195,7 @@ import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-w
 import { useTheme } from "../theme/theme-switcher";
 import { CheckoutTrust, TrustProvider } from "../trust/trust";
 import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { Tooltip } from "../ui/tooltip";
 import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from "./bundle-change";
 import { SLOT_COMPONENT } from "./dock-groups";
 import {
@@ -433,42 +439,45 @@ function ToolWindowButton({
   dragging: boolean;
 }) {
   const Icon = ICONS[id] ?? FolderTree;
+  // 툴팁은 바 바깥이 아니라 창 안쪽으로 띄운다. 단축키는 그 툴 윈도우를 여닫는 액션(`toolWindow.<id>`)의 것이다.
+  const shortcut = useFirstShortcut(`toolWindow.${id}`);
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      aria-pressed={open}
-      data-tool-window-button={id}
-      data-dragging={dragging ? "" : undefined}
-      disabled={!api}
-      draggable={false}
-      onPointerDown={(e) =>
-        api && startBarDrag(e, { api, id, from: dock, target: e.currentTarget })
-      }
-      onClick={() => {
-        if (takeSuppressedClick(id)) return;
-        if (api) toggleFromToolWindowBar(api, id);
-      }}
-      className={`relative flex size-6 flex-none touch-none items-center justify-center rounded-sm select-none ${
-        dragging ? "opacity-50" : ""
-      } ${
-        open
-          ? `bg-ui-active text-ui-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded-full before:bg-ui-accent ${edge === "left" ? "before:-left-1" : "before:-right-1"}`
-          : "text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
-      }`}
-    >
-      <Icon size={16} aria-hidden />
-      {badge > 0 && (
-        <span
-          data-badge
-          aria-hidden
-          className="absolute -top-1 -right-1 min-w-3 rounded-full bg-[var(--pw-diagnostic-error)] px-0.5 text-center text-ui-xs leading-3 text-ui-background"
-        >
-          {badge > 99 ? "99+" : badge}
-        </span>
-      )}
-    </button>
+    <Tooltip label={label} shortcut={shortcut} side={edge === "left" ? "right" : "left"}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={open}
+        data-tool-window-button={id}
+        data-dragging={dragging ? "" : undefined}
+        disabled={!api}
+        draggable={false}
+        onPointerDown={(e) =>
+          api && startBarDrag(e, { api, id, from: dock, target: e.currentTarget })
+        }
+        onClick={() => {
+          if (takeSuppressedClick(id)) return;
+          if (api) toggleFromToolWindowBar(api, id);
+        }}
+        className={`relative flex size-6 flex-none touch-none items-center justify-center rounded-sm select-none ${
+          dragging ? "opacity-50" : ""
+        } ${
+          open
+            ? `bg-ui-active text-ui-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded-full before:bg-ui-accent ${edge === "left" ? "before:-left-1" : "before:-right-1"}`
+            : "text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
+        }`}
+      >
+        <Icon size={16} aria-hidden />
+        {badge > 0 && (
+          <span
+            data-badge
+            aria-hidden
+            className="absolute -top-1 -right-1 min-w-3 rounded-full bg-[var(--pw-diagnostic-error)] px-0.5 text-center text-ui-xs leading-3 text-ui-background"
+          >
+            {badge > 99 ? "99+" : badge}
+          </span>
+        )}
+      </button>
+    </Tooltip>
   );
 }
 

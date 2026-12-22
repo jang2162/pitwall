@@ -29,6 +29,7 @@ import type {
 } from "@pitwall/rpc-client";
 
 import { editorContext } from "../editor/extensions/context";
+import { setTooltip } from "../ui/tooltip-dom";
 import { editWindowOf, type EditWindow } from "./edit-window";
 import type { LspDocument } from "./lsp-sessions";
 import { closePopup, openPopup } from "./popup";
@@ -226,16 +227,29 @@ export const lightbulbField = StateField.define<number | null>({
   },
 });
 
+/** 전구 하나. 누르면 코드 액션 목록(`⌥↩`)이라 이름 · 툴팁은 그 액션의 것이다. */
 class BulbMarker extends GutterMarker {
+  constructor(
+    readonly label: string,
+    readonly shortcut: string | undefined,
+  ) {
+    super();
+  }
+  override eq(other: GutterMarker) {
+    return (
+      other instanceof BulbMarker && other.label === this.label && other.shortcut === this.shortcut
+    );
+  }
   override toDOM() {
     const el = document.createElement("span");
     el.className = "pw-lsp-lightbulb";
     el.textContent = "💡";
-    el.setAttribute("aria-hidden", "true");
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", this.label);
+    setTooltip(el, this.label, { shortcut: this.shortcut });
     return el;
   }
 }
-const bulb = new BulbMarker();
 
 /** 문서 하나의 전구(커서가 멈추면 묻는다). */
 export function lightbulb(doc: LspDocument) {
@@ -295,7 +309,10 @@ export function lightbulb(doc: LspDocument) {
       class: "pw-lsp-lightbulb-gutter",
       markers: (view) => {
         const at = view.state.field(lightbulbField);
-        return at === null ? RangeSet.empty : RangeSet.of(bulb.range(at));
+        const win = at === null ? undefined : editWindowOf(doc);
+        if (at === null || !win) return RangeSet.empty;
+        const bulb = new BulbMarker(win.strings().actions.codeActions, win.codeActionsKey?.());
+        return RangeSet.of(bulb.range(at));
       },
       domEventHandlers: {
         mousedown(view, line) {

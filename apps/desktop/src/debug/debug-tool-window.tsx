@@ -20,6 +20,7 @@ import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
 import { Button } from "../ui/button";
 import { rovingToolbarRef } from "../ui/toolbar-keys";
+import { Tooltip } from "../ui/tooltip";
 
 type DebugToolWindowProps = IDockviewPanelProps & { sessions?: DebugSessions };
 
@@ -280,14 +281,16 @@ function Watches({
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              aria-label={T.removeWatch}
-              onClick={() => sessions.removeWatch(i)}
-              className="invisible flex-none p-0.5 group-hover:visible"
-            >
-              <X size={11} aria-hidden />
-            </button>
+            <Tooltip label={T.removeWatch}>
+              <button
+                type="button"
+                aria-label={T.removeWatch}
+                onClick={() => sessions.removeWatch(i)}
+                className="invisible flex-none p-0.5 group-hover:visible"
+              >
+                <X size={11} aria-hidden />
+              </button>
+            </Tooltip>
           </li>
         ))}
       </ul>
@@ -398,14 +401,7 @@ function Tool({
   children: ReactNode;
 }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
+    <Button variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick}>
       {children}
     </Button>
   );

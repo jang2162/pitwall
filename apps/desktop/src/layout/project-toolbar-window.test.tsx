@@ -13,6 +13,7 @@ import { resetWindowGitStatus } from "../git/git-status";
 import type { KeymapNative } from "../keymap/native";
 import { STATUS_SLOTS } from "../status-bar/status-bar";
 import { expectRovingToolbar } from "../test-support/toolbar";
+import { tooltipOf } from "../test-support/tooltip";
 import { createThemeStore, type ThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
@@ -255,9 +256,11 @@ it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, 
   // 실행 선택기 · 실행 · 디버그 · 중지는 툴바의 실행 자리에 그려진다(run/run-picker.tsx).
   expect(toolbar().querySelector("[data-toolbar-run] [data-testid=run-toolbar]")).not.toBeNull();
 
+  // 툴팁은 공용 툴팁(ui/tooltip-dom.ts)이다 — 네이티브 `title` 은 걷어 둘이 함께 뜨지 않는다.
   const named = (action: string) => {
     const b = button(action)!;
-    return [b.getAttribute("aria-label"), b.title];
+    expect(b.hasAttribute("title"), action).toBe(false);
+    return [b.getAttribute("aria-label"), tooltipOf(b)];
   };
   // 글을 보이는 단추는 그 글이 접근 이름에 든다(WCAG 2.5.3 — 리뷰 R1): 「<액션 이름>: <보이는 글>」.
   expect(named(TOOLBAR_ACTIONS.project)).toEqual([

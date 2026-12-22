@@ -38,6 +38,7 @@ import { Button } from "../ui/button";
 import { isComposingKey } from "../ui/ime";
 import { type MatchCount, MatchScan } from "./edit-commands";
 import { EDITOR_FIND, type FindMode, findMode, setFindMode } from "./extensions/operations";
+import { Tooltip } from "../ui/tooltip";
 
 /** 일치를 한 번에 세는 시간. 넘으면 나머지는 다음 틱에 센다 — 큰 문서에서 50 ms 넘는 멈춤을 만들지 않게. */
 const SCAN_BUDGET_MS = 8;
@@ -100,16 +101,17 @@ function Toggle({
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      aria-label={label}
-      title={label}
-      onClick={onToggle}
-      className={`h-[20px] min-w-[22px] rounded px-1 font-mono text-ui-sm ${pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
-    >
-      {children}
-    </button>
+    <Tooltip label={label}>
+      <button
+        type="button"
+        aria-pressed={pressed}
+        aria-label={label}
+        onClick={onToggle}
+        className={`h-[20px] min-w-[22px] rounded px-1 font-mono text-ui-sm ${pressed ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -247,7 +249,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
           size="bar"
           className="text-ui-sm"
           aria-label={T.previous}
-          title={T.previous}
+          tooltip={T.previous}
           onClick={() => findPrevious(view)}
         >
           ↑
@@ -257,7 +259,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
           size="bar"
           className="text-ui-sm"
           aria-label={T.next}
-          title={T.next}
+          tooltip={T.next}
           onClick={() => findNext(view)}
         >
           ↓
@@ -268,7 +270,7 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
           size="bar"
           className="text-ui-sm"
           aria-label={T.close}
-          title={T.close}
+          tooltip={T.close}
           onClick={close}
         >
           ×

@@ -56,6 +56,7 @@ import { useGitDialogStrings } from "../dialogs/strings";
 import { errorText, shortHash, undoMove } from "../dialogs/undo";
 import { SendCancelled, type SendResult, sendCommits } from "./send-flow";
 import { type GitSendStrings, useGitSendStrings } from "./strings";
+import { Tooltip } from "../../ui/tooltip";
 
 const LOG = "[git-send]";
 
@@ -143,15 +144,16 @@ function SendProgressItem() {
         aria-valuemax={100}
         aria-valuenow={percent}
       >{`${percent}%`}</span>
-      <button
-        type="button"
-        aria-label={T.result.cancel}
-        title={T.result.cancel}
-        onClick={now.cancel}
-        className="rounded-sm px-1 hover:bg-ui-hover"
-      >
-        ×
-      </button>
+      <Tooltip label={T.result.cancel}>
+        <button
+          type="button"
+          aria-label={T.result.cancel}
+          onClick={now.cancel}
+          className="rounded-sm px-1 hover:bg-ui-hover"
+        >
+          ×
+        </button>
+      </Tooltip>
     </div>
   );
 }

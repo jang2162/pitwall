@@ -29,6 +29,7 @@ import { useRegisterActions } from "../keymap/keymap-provider";
 import { type ProjectStrings, useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
 import { useHost } from "../rpc/host";
+import { Tooltip } from "../ui/tooltip";
 
 /** 버스 토픽(task.rs 의 `TOPIC_PROGRESS` · `TOPIC_FINISHED`). */
 export const TASK_TOPICS = ["task.progress", "task.finished"];
@@ -249,15 +250,16 @@ function TaskRow({ task }: { task: TaskInfo }) {
           {T.uncancellable}
         </span>
       ) : (
-        <button
-          type="button"
-          title={T.cancel(title)}
-          aria-label={T.cancel(title)}
-          onClick={cancel}
-          className="flex items-center rounded-sm hover:bg-ui-hover"
-        >
-          <X size={11} aria-hidden />
-        </button>
+        <Tooltip label={T.cancel(title)}>
+          <button
+            type="button"
+            aria-label={T.cancel(title)}
+            onClick={cancel}
+            className="flex items-center rounded-sm hover:bg-ui-hover"
+          >
+            <X size={11} aria-hidden />
+          </button>
+        </Tooltip>
       )}
     </div>
   );

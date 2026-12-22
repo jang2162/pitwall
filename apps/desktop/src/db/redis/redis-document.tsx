@@ -43,6 +43,7 @@ import { KvConsole, type KvConsoleSession } from "./kv-console";
 import { redisProject } from "./redis-feature";
 import { useDbRedisStrings } from "./strings";
 import { ValueView } from "./value-view";
+import { Tooltip } from "../../ui/tooltip";
 
 /** 위 막대의 DB 번호 고르기에 늘 보이는 번호(Redis 기본 `databases 16`). 지금 번호가 더 크면 그것도 넣는다. */
 const DATABASES = 16;
@@ -514,25 +515,23 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
           />
         </label>
         {scanState.kind === "scanning" ? (
-          <button
-            type="button"
-            data-action="stop-scan"
-            title={T.bar.stop}
-            onClick={() => scan.stop()}
-          >
-            <Square size={14} aria-label={T.bar.stop} />
-          </button>
+          <Tooltip label={T.bar.stop}>
+            <button type="button" data-action="stop-scan" onClick={() => scan.stop()}>
+              <Square size={14} aria-label={T.bar.stop} />
+            </button>
+          </Tooltip>
         ) : (
-          <button
-            type="button"
-            data-action="rescan"
-            title={T.bar.rescan}
-            disabled={!sessionId}
-            onClick={() => sessionId && startScan(sessionId, pattern)}
-            className="disabled:opacity-50"
-          >
-            <RotateCw size={14} aria-label={T.bar.rescan} />
-          </button>
+          <Tooltip label={T.bar.rescan}>
+            <button
+              type="button"
+              data-action="rescan"
+              disabled={!sessionId}
+              onClick={() => sessionId && startScan(sessionId, pattern)}
+              className="disabled:opacity-50"
+            >
+              <RotateCw size={14} aria-label={T.bar.rescan} />
+            </button>
+          </Tooltip>
         )}
         <span
           data-testid="redis-scan-status"

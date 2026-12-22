@@ -16,6 +16,7 @@ import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "../ui/button";
 import type { Breakpoints } from "./breakpoints";
 import { useDebugStrings } from "./strings";
+import { Tooltip } from "../ui/tooltip";
 
 const INPUT =
   "w-full rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5 font-mono text-ui-sm text-ui-foreground";
@@ -252,18 +253,20 @@ export function BreakpointList({
                       <span className="flex-none text-ui-muted-foreground">{S.list.unsaved}</span>
                     )}
                   </button>
-                  <button
-                    type="button"
-                    aria-label={S.breakpoint.remove}
-                    className="flex-none rounded-sm p-0.5 hover:bg-ui-hover"
-                    onClick={() =>
-                      row.path
-                        ? breakpoints.remove(row.path, row.bp.line)
-                        : void breakpoints.removeSaved(row.rel, row.bp.line)
-                    }
-                  >
-                    <Trash2 size={12} aria-hidden />
-                  </button>
+                  <Tooltip label={S.breakpoint.remove}>
+                    <button
+                      type="button"
+                      aria-label={S.breakpoint.remove}
+                      className="flex-none rounded-sm p-0.5 hover:bg-ui-hover"
+                      onClick={() =>
+                        row.path
+                          ? breakpoints.remove(row.path, row.bp.line)
+                          : void breakpoints.removeSaved(row.rel, row.bp.line)
+                      }
+                    >
+                      <Trash2 size={12} aria-hidden />
+                    </button>
+                  </Tooltip>
                 </li>
               ))}
             </ul>

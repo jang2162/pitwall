@@ -56,6 +56,8 @@ export interface EditWindowDeps extends Omit<EditApplierDeps, "synced"> {
   notify(input: NotificationInput): NotificationHandle;
   /** 설정 `[lsp] lightbulb`(기본 켬). */
   lightbulb(): boolean;
+  /** 코드 액션 목록(`lsp.codeActions`)의 첫 단축키 글 — 전구의 툴팁에 붙는다. */
+  codeActionsKey?(): string | undefined;
   /**
    * 다른 머신의 언어 서버 길(`LspSessions.route`). 다른 머신 문서의 기능(전구 · 빠른 수정 · 완성 명령)이 그 문서의 `services` 로 이
    * 창을 찾을 때 쓴다(`editWindowOf`). 없으면 그 길로는 찾지 못한다(창 액션 `⇧F6` · `⌥↩` 은 창이 넘긴다).
@@ -97,6 +99,7 @@ export interface EditWindow {
   strings(): LspEditStrings;
   notify(input: NotificationInput): NotificationHandle;
   lightbulb(): boolean;
+  codeActionsKey?(): string | undefined;
   /** 이 창이 동기화한 문서(탭이 보이는 동안 — 기능 칸이 단다). 해제 함수를 돌려준다. */
   register(doc: LspDocument): () => void;
   /**
@@ -558,6 +561,7 @@ export function createEditWindow(deps: EditWindowDeps): EditWindow {
     strings: deps.strings,
     notify: deps.notify,
     lightbulb: deps.lightbulb,
+    ...(deps.codeActionsKey && { codeActionsKey: deps.codeActionsKey }),
     register(doc) {
       const lane = laneOf(doc);
       const { docs } = lane;

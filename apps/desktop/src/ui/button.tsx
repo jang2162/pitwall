@@ -19,11 +19,17 @@
 // (커밋 툴 윈도우 툴바)로 — 상자 크기를 `className` 으로 덧대지 않는다(`mini` 의 옆 여백이 상자 안쪽 폭을 줄인다, V1-44).
 // 글자 크기는 정하지 않는다 — 부르는 쪽의 글자를 따르고, 다르게 둘 때는 `className` 으로 토큰(`text-ui-*`)을 준다.
 //
+// 툴팁(ui/tooltip-dom.ts): 아이콘 크기(`icon-sm` · `icon` · `icon-lg`)의 단추는 `tooltip` 이 없으면 `title` · `aria-label` 을 툴팁으로 보인다 —
+// 아이콘만 든 단추는 이름이 보이지 않아서다. 그 `title` 은 DOM 에 두지 않는다(네이티브 툴팁과 겹치지 않게). 다른 크기도 `tooltip` 을
+// 주면 툴팁을 단다. 단축키가 있는 액션 단추는 `shortcut` 에 첫 단축키 글을 준다.
+//
 // 마우스 올림은 켜진 단추에만(`enabled:`) 칠해 꺼진 단추에서 배경을 되돌리지 않아도 된다. `className` 은 덧붙인다 — 배치(여백 ·
 // 정렬 · `flex`)만 주고, 위의 색 · 안쪽 여백을 덮는 클래스는 주지 않는다(같은 속성의 두 클래스는 CSS 의 차례로 갈려 어느 쪽이 이길지
 // 정해지지 않는다).
 
 import type { ButtonHTMLAttributes, Ref } from "react";
+
+import { tooltipAttributes } from "./tooltip-dom";
 
 export type ButtonVariant = "primary" | "neutral" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "md" | "sm" | "xs" | "mini" | "bar" | "icon-sm" | "icon" | "icon-lg";
@@ -66,7 +72,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   ref?: Ref<HTMLButtonElement>;
+  /** 툴팁 글. 아이콘 크기는 없으면 `title` · `aria-label` 이다(위 머리 주석). */
+  tooltip?: string;
+  /** 툴팁에 이름과 함께 보일 단축키 글. */
+  shortcut?: string;
 }
+
+const ICON_SIZES: ReadonlySet<ButtonSize> = new Set(["icon-sm", "icon", "icon-lg"]);
 
 /** `type` 은 따로 주지 않으면 `button` 이다 — 양식 안에서 뜻하지 않게 제출하지 않게. 제출 단추는 `type="submit"` 을 준다. */
 export function Button({
@@ -74,11 +86,17 @@ export function Button({
   size = "sm",
   className,
   type = "button",
+  tooltip,
+  shortcut,
+  title,
   ...rest
 }: ButtonProps) {
+  const tip = tooltip ?? (ICON_SIZES.has(size) ? (title ?? rest["aria-label"]) : undefined);
   return (
     <button
+      {...tooltipAttributes(tip, { shortcut })}
       {...rest}
+      title={tip ? undefined : title}
       type={type}
       data-variant={variant}
       className={buttonClass(variant, size, className)}
