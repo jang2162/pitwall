@@ -68,12 +68,11 @@ git-log-detail-contained-in = Contained in
 git-log-detail-contained-loading = Searching…
 git-log-detail-contained-none = None
 git-log-detail-generated = generated
-# $a, $b: short hashes (older, newer)
-git-log-detail-compare = Comparing { $a } ↔ { $b }
-git-log-detail-open-compare = Open comparison in a tab
 git-log-detail-open-commit = Open commit details in a tab
 # $count: number of selected commits
-git-log-detail-many = { $count } commits selected
+git-log-detail-commits = { $count } commits
+# $count: number of selected commits, $max: the most commits whose changes are combined
+git-log-detail-too-many = { $count } commits selected. Combined changes are shown for up to { $max } commits
 # $message: the Host's error text
 git-log-detail-failed = Could not read the details: { $message }
 

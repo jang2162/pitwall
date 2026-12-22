@@ -113,6 +113,9 @@ pub struct GitContainedIn {
 pub enum DiffSide {
     /// A commit's tree. `rev` uses the same revision syntax as [`GitRevParams::rev`].
     Commit { rev: String },
+    /// The empty tree (`git diff 4b825dc…`): only as `from` with a commit as `to` — a root commit's missing parent, so a
+    /// combined change (`git.combinedChanges`) whose oldest commit is a root commit can be opened as one diff.
+    Empty,
     /// The index (staging area). Paths in conflict (stages 1–3) are left out.
     Index,
     /// The working tree. Only tracked files (untracked files are left out, as in `git diff`).
@@ -129,7 +132,8 @@ pub struct GitDiffParams {
     #[serde(default)]
     pub worktree: Option<String>,
     /// 옛 쪽. 고를 수 있는 짝은 넷이다(결정 M2-D5):
-    /// - `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 있으면 그 커밋(두 커밋 비교).
+    /// - `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 커밋이면 그 커밋(두 커밋 비교),
+    ///   빈 트리(`empty`)면 빈 트리.
     /// - `to` 가 index: `from` 은 커밋(없으면 `HEAD`, 커밋이 없는 저장소면 빈 트리) — `git diff --cached`.
     /// - `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`.
     ///
@@ -366,6 +370,63 @@ rpc_method! {
     }
 }
 
+/// `git.combinedChanges` 의 요청.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCombinedChangesParams {
+    pub project_id: String,
+    /// 활성 워크트리의 꼭대기(`ActiveWorktree.top`, 절대 경로).
+    #[serde(default)]
+    pub worktree: Option<String>,
+    /// 고른 커밋(리비전 문법). Git 로그의 차례(새것부터)로 준다 — 뒤의 것부터 합친다. 같은 커밋은 한 번만 센다. 비었거나
+    /// [`super::combined::COMBINED_COMMITS_MAX`](300)개를 넘으면 invalid params.
+    pub commits: Vec<String>,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCombinedChanges {
+    /// 받은 커밋을 해시로 푼 것(받은 차례, 겹친 것은 뺀다).
+    pub commits: Vec<String>,
+    /// 경로순(이름이 바뀐 것은 새 경로 자리).
+    pub files: Vec<CombinedFile>,
+}
+
+/// 합친 변경의 파일 하나. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit, paths: [path, oldPath] }` 다.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct CombinedFile {
+    /// 옛 쪽 · 새 쪽으로 정한다: 한쪽에 없으면 더함 · 지움, 경로가 다르면 이름 바뀜, 종류(파일 · 심링크 · 서브모듈)가 다르면 종류 바뀜.
+    pub status: FileStatus,
+    /// 새 경로(지워졌으면 옛 경로). 저장소 꼭대기 기준, `/` 구분.
+    pub path: String,
+    /// 이름이 바뀌었으면 옛 경로.
+    pub old_path: Option<String>,
+    /// 고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모. `null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋).
+    pub old_commit: Option<String>,
+    /// 이 파일을 마지막으로 바꾼 고른 커밋.
+    pub new_commit: String,
+    /// 생성 파일이다([`DiffFile::generated`] 와 같은 판정).
+    pub generated: bool,
+}
+
+rpc_method! {
+    /// Git 로그에서 고른 커밋 여럿이 바꾼 파일을 합친 목록(파일마다 처음 바꾼 커밋의 첫 부모 → 마지막으로 바꾼 커밋). hunk 는
+    /// 싣지 않는다 — 파일의 diff 는 `git.diff` 로 받는다.
+    pub GitCombinedChangesMethod: "git.combinedChanges" {
+        params: GitCombinedChangesParams,
+        result: GitCombinedChanges,
+        tier: Read,
+        roles: [Owner],
+    }
+}
+
 rpc_method! {
     /// 리비전(또는 index)의 파일 내용 — 전체 또는 범위. 50 MiB 를 넘는 blob 은 풀지 않고 크기만 준다(`tooLarge`).
     pub GitBlobMethod: "git.blob" {
@@ -393,6 +454,14 @@ pub fn register(router: &mut Router, git: Arc<Git>) {
         let git = Arc::clone(&g);
         blocking(move || git.diff(&params))
     });
+    let g = Arc::clone(&git);
+    router.unary(
+        GitCombinedChangesMethod,
+        move |_ctx, params: GitCombinedChangesParams| {
+            let git = Arc::clone(&g);
+            blocking(move || git.combined_changes(&params))
+        },
+    );
     router.unary(GitBlobMethod, move |_ctx, params: GitBlobParams| {
         let git = Arc::clone(&git);
         blocking(move || git.blob(&params))

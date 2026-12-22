@@ -1,6 +1,7 @@
 //! diff · 커밋 상세 데이터(`docs/design/13-m2-plan.md` M2-04 — 결정 M2-D5 · M2-D9).
 //!
 //! - [`changes`]: `git.diff` — 커밋 ↔ 커밋(커밋 ↔ 첫 부모) · 커밋 ↔ index · index ↔ 작업 트리의 바뀐 파일 목록과 hunk.
+//! - [`combined`]: `git.combinedChanges` — Git 로그에서 고른 커밋 여럿의 합친 변경 파일 목록.
 //! - [`hunks`]: 줄 diff 를 `git diff -U3` 과 같은 hunk 로.
 //! - [`show`]: `git.show` · `git.containedIn`.
 //! - [`blob`]: `git.blob` — 리비전 · index 의 파일 내용(전체 · 범위).
@@ -11,6 +12,7 @@
 
 pub mod blob;
 pub mod changes;
+pub mod combined;
 pub mod hunks;
 pub mod methods;
 pub mod show;
@@ -25,7 +27,8 @@ use pw_rpc::RpcError;
 
 use crate::{Git, Opened};
 use methods::{
-    GitBlob, GitBlobParams, GitContainedIn, GitDiff, GitDiffParams, GitRevParams, GitShow,
+    GitBlob, GitBlobParams, GitCombinedChanges, GitCombinedChangesParams, GitContainedIn, GitDiff,
+    GitDiffParams, GitRevParams, GitShow,
 };
 
 impl Git {
@@ -50,6 +53,18 @@ impl Git {
         }
         changes::without_safecrlf(&mut opened.repo)?;
         changes::diff(&opened, params, &changes::Stats::default())
+    }
+
+    /// `git.combinedChanges`. `git.diff` 처럼 미신뢰 프로젝트는 필터 드라이버를 떼고 읽는다(이름 바뀜 추적이 내용을 푼다).
+    pub fn combined_changes(
+        &self,
+        params: &GitCombinedChangesParams,
+    ) -> Result<GitCombinedChanges, RpcError> {
+        let mut opened = self.opened(&params.project_id, params.worktree.as_deref())?;
+        if !opened.trusted {
+            changes::without_filter_drivers(&mut opened.repo)?;
+        }
+        combined::combined(&opened, params)
     }
 
     /// `git.blob`.

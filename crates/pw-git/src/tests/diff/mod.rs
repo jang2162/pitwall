@@ -2,6 +2,7 @@
 //! 목록은 `git diff --raw -z --find-renames`, hunk 는 `git diff --find-renames -U3` 의 patch 를 줄 단위로.
 
 mod blob;
+mod combined;
 mod compare;
 mod flags;
 mod limits;

@@ -1,15 +1,27 @@
-// Git 로그의 오른쪽 커밋 상세(docs/design/13-m2-plan.md M2-14): 커밋 하나면 변경 파일 트리(`git.diff` — 커밋 ↔ 첫 부모) · 메시지 ·
-// 작성자 · 커미터 · 부모(누르면 그 커밋을 고른다) · 포함한 브랜치 · 태그(`git.containedIn` — 비싸서 상세를 받은 뒤 따로), 커밋 둘이면
-// 두 커밋 비교(F5-4 — 옛 쪽 → 새 쪽의 바뀐 파일)와 비교 탭 열기. 파일을 더블클릭하면 그 리비전의 파일을 읽기 전용으로 연다
-// (M2-15 의 `git.openRevisionFile`). 생성 파일(lockfile 등)은 흐리게 「생성」 을 단다(F5-3).
+// Git 로그의 오른쪽 커밋 상세(docs/design/13-m2-plan.md M2-14 · 10-ui.md 「Git 로그」): 커밋 하나면 변경 파일 트리(`git.diff` — 커밋 ↔
+// 첫 부모) · 메시지 · 작성자 · 커미터 · 부모(누르면 그 커밋을 고른다) · 포함한 브랜치 · 태그(`git.containedIn` — 비싸서 상세를 받은 뒤
+// 따로). 파일을 더블클릭 · Enter 하면 그 리비전의 파일을 읽기 전용으로 연다(M2-15 의 `git.openRevisionFile`).
+// 커밋이 둘 이상이면 개수와 상관없이 그 커밋들의 합친 변경 파일 트리(`git.combinedChanges` — 파일마다 처음 바꾼 커밋의 첫 부모 →
+// 마지막으로 바꾼 커밋, IntelliJ 의 다중 커밋 변경)와 맨 위에 고른 커밋 요약을 보인다. 파일을 더블클릭 · Enter 하면 그 합친 diff 를
+// 탭으로 연다. 두 커밋 비교는 우클릭 메뉴의 「두 커밋 비교」 다. 생성 파일(lockfile 등)은 흐리게 「생성」 을 단다(F5-3).
 //
 // 고른 커밋이 바뀌면 앞 요청의 답은 버린다.
 
 import { Button } from "../../ui/button";
-import type { DiffFile, GitContainedIn, GitShow, RpcClient } from "@pitwall/rpc-client";
+import type {
+  CombinedFile,
+  DiffFile,
+  GitCombinedChanges,
+  GitContainedIn,
+  GitShow,
+  RpcClient,
+} from "@pitwall/rpc-client";
 import { useEffect, useRef, useState } from "react";
 
+import type { GitDocumentSpec } from "../documents/spec";
 import { short } from "./log-ops";
+
+type DiffSpec = Extract<GitDocumentSpec, { kind: "diff" }>;
 import type { GitLogStrings } from "./strings";
 
 export interface DetailSource {
@@ -49,15 +61,18 @@ function useLoad<T>(key: string | undefined, run: () => Promise<T>): Load<T> | u
   return state && state.key === key ? state.load : { kind: "loading" };
 }
 
-/** 파일 트리의 행: 폴더(깊이)와 파일. 폴더는 한 갈래뿐이면 이어 붙인다(`src/main`). */
-export type FileRow =
-  | { kind: "dir"; path: string; depth: number }
-  | { kind: "file"; file: DiffFile; name: string; depth: number };
+/** 트리에 두는 파일: 단일 커밋의 `DiffFile` 과 합친 변경의 `CombinedFile` 이 함께 갖는 칸. */
+export type TreeFile = Pick<DiffFile, "status" | "path" | "oldPath" | "generated">;
 
-export function fileRows(files: readonly DiffFile[]): FileRow[] {
+/** 파일 트리의 행: 폴더(깊이)와 파일. 폴더는 한 갈래뿐이면 이어 붙인다(`src/main`). */
+export type FileRow<F extends TreeFile = TreeFile> =
+  | { kind: "dir"; path: string; depth: number }
+  | { kind: "file"; file: F; name: string; depth: number };
+
+export function fileRows<F extends TreeFile>(files: readonly F[]): FileRow<F>[] {
   interface Dir {
     dirs: Map<string, Dir>;
-    files: DiffFile[];
+    files: F[];
   }
   const root: Dir = { dirs: new Map(), files: [] };
   for (const file of files) {
@@ -73,7 +88,7 @@ export function fileRows(files: readonly DiffFile[]): FileRow[] {
     }
     dir.files.push(file);
   }
-  const rows: FileRow[] = [];
+  const rows: FileRow<F>[] = [];
   const walk = (dir: Dir, depth: number) => {
     for (const [name, sub] of [...dir.dirs].sort(([a], [b]) => a.localeCompare(b))) {
       let path = name;
@@ -109,16 +124,14 @@ const TONE: Record<DiffFile["status"], string> = {
   typeChanged: "text-git-modified",
 };
 
-function FileTree({
+function FileTree<F extends TreeFile>({
   files,
-  rev,
   strings,
-  onOpenFile,
+  onOpen,
 }: {
-  files: readonly DiffFile[];
-  rev: string;
+  files: readonly F[];
   strings: GitLogStrings["detail"];
-  onOpenFile?(rev: string, path: string): void;
+  onOpen?(file: F): void;
 }) {
   return (
     <ul role="tree" aria-label={strings.files(files.length)} className="text-ui-sm">
@@ -135,14 +148,18 @@ function FileTree({
           </li>
         ) : (
           <li
-            key={`f:${row.file.path}`}
+            // 합친 변경에서는 지운 경로에 다른 파일이 이름을 바꿔 오면 같은 경로가 두 줄일 수 있다.
+            key={`f:${row.file.status}:${row.file.path}`}
             role="treeitem"
+            tabIndex={0}
             title={row.file.oldPath ? `${row.file.oldPath} → ${row.file.path}` : row.file.path}
-            className={`flex cursor-default items-center gap-1 truncate hover:bg-ui-hover ${row.file.generated ? "opacity-60" : ""}`}
+            className={`flex cursor-default items-center gap-1 truncate outline-none hover:bg-ui-hover focus:bg-ui-active ${row.file.generated ? "opacity-60" : ""}`}
             style={{ paddingLeft: 4 + row.depth * 12 }}
-            onDoubleClick={() => {
-              // 지운 파일은 새 리비전에 없다 — 부모 쪽을 연다.
-              onOpenFile?.(row.file.status === "deleted" ? `${rev}^` : rev, row.file.path);
+            onDoubleClick={() => onOpen?.(row.file)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              onOpen?.(row.file);
             }}
           >
             <span className="truncate">{row.name}</span>
@@ -161,6 +178,23 @@ function FileTree({
   );
 }
 
+/**
+ * 합친 변경의 파일 하나를 여는 diff 문서(`diff` — 처음 바꾼 커밋의 첫 부모 → 마지막으로 바꾼 커밋, 그 경로로). 옛 쪽이 없으면(루트
+ * 커밋) 빈 트리다.
+ */
+export function combinedDiffSpec(file: CombinedFile): DiffSpec {
+  return {
+    kind: "diff",
+    from: file.oldCommit ? { kind: "commit", rev: file.oldCommit } : { kind: "empty" },
+    to: { kind: "commit", rev: file.newCommit },
+    path: file.path,
+    ...(file.oldPath && { oldPath: file.oldPath }),
+  };
+}
+
+/** 한 번에 합칠 수 있는 커밋 수. Host 의 상한(crates/pw-git/src/diff/combined.rs `COMBINED_COMMITS_MAX`)과 같은 값이다. */
+export const COMBINED_COMMITS_MAX = 300;
+
 export interface CommitDetailProps {
   source: DetailSource | undefined;
   /** 고른 커밋(로그 차례 — 새것부터). */
@@ -168,25 +202,26 @@ export interface CommitDetailProps {
   strings: GitLogStrings["detail"];
   formatDate(seconds: number): string;
   onSelectCommit(hash: string): void;
-  /** 리비전의 파일 · 커밋 상세 탭 · 비교 탭(M2-15 의 액션). 그 액션이 이 창에 없으면 없다 — 버튼을 두지 않는다. */
+  /** 그 커밋의 제목(받은 로그 행에서). 모르면 없다. */
+  subjectOf?(hash: string): string | undefined;
+  /** 리비전의 파일 · 커밋 상세 탭(M2-15 의 액션). 그 액션이 이 창에 없으면 없다 — 버튼을 두지 않는다. */
   onOpenFile?(rev: string, path: string): void;
   onOpenCommit?(rev: string): void;
-  onCompare?(a: string, b: string): void;
+  /** 합친 변경의 파일 diff 탭. 에디터 작업 공간 밖(측정 하네스)이면 없다. */
+  onOpenDiff?(spec: DiffSpec): void;
 }
 
 export function CommitDetail(props: CommitDetailProps) {
   const { selected, strings } = props;
   if (selected.length === 0)
     return <p className="p-2 text-ui-sm text-ui-muted-foreground">{strings.none}</p>;
-  if (selected.length > 2)
+  if (selected.length > COMBINED_COMMITS_MAX)
     return (
-      <p className="p-2 text-ui-sm text-ui-muted-foreground">{strings.many(selected.length)}</p>
+      <p className="p-2 text-ui-sm text-ui-muted-foreground">
+        {strings.tooMany(selected.length, COMBINED_COMMITS_MAX)}
+      </p>
     );
-  if (selected.length === 2) {
-    // 로그 차례가 새것부터이므로 뒤가 옛 쪽이다.
-    const [b, a] = selected as [string, string];
-    return <CompareDetail {...props} a={a} b={b} />;
-  }
+  if (selected.length > 1) return <CombinedDetail {...props} />;
   return <SingleDetail {...props} rev={selected[0]!} />;
 }
 
@@ -214,9 +249,11 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
             <h3 className="font-semibold">{strings.files(diff.value.length)}</h3>
             <FileTree
               files={diff.value}
-              rev={rev}
               strings={strings}
-              onOpenFile={props.onOpenFile}
+              // 지운 파일은 새 리비전에 없다 — 부모 쪽을 연다.
+              onOpen={(file) =>
+                props.onOpenFile?.(file.status === "deleted" ? `${rev}^` : rev, file.path)
+              }
             />
           </>
         ) : diff?.kind === "error" ? (
@@ -282,37 +319,52 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
   );
 }
 
-function CompareDetail(props: CommitDetailProps & { a: string; b: string }) {
-  const { source, a, b, strings } = props;
-  const key = source ? `${a}..${b}` : undefined;
-  const diff = useLoad<DiffFile[]>(key, () =>
-    source!.client
-      .call("git.diff", {
-        projectId: source!.projectId,
-        worktree: source!.worktree ?? null,
-        from: { kind: "commit", rev: a },
-        to: { kind: "commit", rev: b },
-      })
-      .then((d) => d.files),
+function CombinedDetail(props: CommitDetailProps) {
+  const { source, selected, strings } = props;
+  const key = source ? selected.join(",") : undefined;
+  const changes = useLoad<GitCombinedChanges>(key, () =>
+    source!.client.call("git.combinedChanges", {
+      projectId: source!.projectId,
+      worktree: source!.worktree ?? null,
+      commits: [...selected],
+    }),
   );
   return (
-    <div data-testid="git-log-compare" className="flex flex-col gap-2 p-2 text-ui-sm">
-      <h3 className="font-semibold">{strings.compare(short(a), short(b))}</h3>
-      {props.onCompare && (
-        <Button className="self-start" onClick={() => props.onCompare?.(a, b)}>
-          {strings.openCompare}
-        </Button>
-      )}
-      {diff?.kind === "done" ? (
-        <>
-          <h3 className="font-semibold">{strings.files(diff.value.length)}</h3>
-          <FileTree files={diff.value} rev={b} strings={strings} onOpenFile={props.onOpenFile} />
-        </>
-      ) : diff?.kind === "error" ? (
-        <p className="text-ui-danger">{strings.failed(diff.message)}</p>
-      ) : (
-        <p className="text-ui-muted-foreground">{strings.filesLoading}</p>
-      )}
+    <div data-testid="git-log-combined" className="flex flex-col gap-2 p-2 text-ui-sm">
+      <section>
+        <h3 className="font-semibold">{strings.commits(selected.length)}</h3>
+        <ul aria-label={strings.commits(selected.length)}>
+          {selected.map((hash) => (
+            <li key={hash} className="flex gap-2 truncate">
+              <button
+                type="button"
+                className="shrink-0 font-mono text-ui-accent-text hover:underline"
+                onClick={() => props.onSelectCommit(hash)}
+              >
+                {short(hash)}
+              </button>
+              <span className="truncate">{props.subjectOf?.(hash) ?? ""}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <hr className="border-ui-border" />
+      <section>
+        {changes?.kind === "done" ? (
+          <>
+            <h3 className="font-semibold">{strings.files(changes.value.files.length)}</h3>
+            <FileTree
+              files={changes.value.files}
+              strings={strings}
+              onOpen={(file: CombinedFile) => props.onOpenDiff?.(combinedDiffSpec(file))}
+            />
+          </>
+        ) : changes?.kind === "error" ? (
+          <p className="text-ui-danger">{strings.failed(changes.message)}</p>
+        ) : (
+          <p className="text-ui-muted-foreground">{strings.filesLoading}</p>
+        )}
+      </section>
     </div>
   );
 }

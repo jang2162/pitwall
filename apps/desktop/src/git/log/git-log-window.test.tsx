@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Git 로그 툴 윈도우(13-m2-plan M2-14)를 프로젝트 창(App kind="project")에 가짜 Host 를 붙여 본다: ⌘9 로 열고 `git.log` 를 받아
 // canvas 에 화면 범위만 그리고, 테마 전환에 다시 칠하고, 필터 바 · 브랜치 패널의 값이 `git.log` 의 `refs` · `filter` 로 그대로 가고,
-// 고르기 · 상세 · 비교, 우클릭의 쓰기(브랜치 · cherry-pick · reset 확인 · 되돌리기), 라벨 끌어 놓기, ref 바뀜에 다시 받기.
+// 고르기 · 상세 · 여럿을 고른 합친 변경 · 비교, 우클릭의 쓰기(브랜치 · cherry-pick · reset 확인 · 되돌리기), 라벨 끌어 놓기, ref 바뀜에 다시 받기.
 // canvas 는 기록기(testing.ts)로 바꿔 그린 것을 본다. M2-15 의 액션(`git.showCommit` 등)은 레지스트리에 가짜로 둔다.
 
 import { ActionRegistry } from "@pitwall/keymap";
@@ -306,6 +306,38 @@ beforeEach(() => {
     [
       "git.containedIn",
       { refs: [{ name: "main", fullName: "refs/heads/main", kind: "localBranch" }] },
+    ],
+    [
+      "git.combinedChanges",
+      (p: { commits: string[] }) => ({
+        commits: p.commits,
+        files: [
+          {
+            status: "renamed",
+            path: "src/new/Name.kt",
+            oldPath: "src/old/Name.kt",
+            oldCommit: hashOf(9),
+            newCommit: p.commits[0],
+            generated: false,
+          },
+          {
+            status: "added",
+            path: "README.md",
+            oldPath: null,
+            oldCommit: null,
+            newCommit: p.commits.at(-1),
+            generated: false,
+          },
+          {
+            status: "modified",
+            path: "Cargo.lock",
+            oldPath: null,
+            oldCommit: hashOf(9),
+            newCommit: p.commits[0],
+            generated: true,
+          },
+        ],
+      }),
     ],
   ]);
   activeWorktreeStore.setState({ top: undefined });
@@ -741,26 +773,115 @@ it("shows a commit's files, message, parents and branches, and compares two comm
     expect(host.calls.filter((c) => c.method === "git.show").at(-1)!.params.rev).toBe(hashOf(1)),
   );
 
-  // ⌘+클릭으로 둘 → 비교(옛 쪽 → 새 쪽).
-  await clickRow(5, { metaKey: true });
-  await vi.waitFor(() =>
-    expect(document.querySelector("[data-testid=git-log-compare]")).not.toBeNull(),
-  );
-  expect(host.calls.filter((c) => c.method === "git.diff").at(-1)!.params).toMatchObject({
-    from: { kind: "commit", rev: hashOf(5) },
-    to: { kind: "commit", rev: hashOf(1) },
-  });
-  const open = [...document.querySelectorAll<HTMLElement>("button")].find(
-    (b) => b.textContent === "비교 탭으로 열기",
-  )!;
-  await mouse(open, "click");
-  expect(ran.at(-1)).toEqual({ id: "git.compareCommits", args: { a: hashOf(5), b: hashOf(1) } });
-
-  // ⇧+클릭은 범위.
+  // ⇧+클릭은 범위 — 여럿이면 합친 변경(아래 시험).
   await clickRow(3);
   await clickRow(6, { shiftKey: true });
   await vi.waitFor(() => expect(document.querySelector("[data-testid=git-log-detail]")).toBeNull());
-  expect(document.body.textContent).toContain("커밋 4개를 골랐다");
+  expect(document.querySelector("[data-testid=git-log-combined]")?.textContent).toContain(
+    "커밋 4개",
+  );
+});
+
+it("shows the combined changed files of two or more commits and opens a file's combined diff in a tab", async () => {
+  await openLog();
+  await clickRow(1);
+  // ⌘+클릭으로 둘 → 두 커밋의 합친 변경(두 커밋 비교가 아니다).
+  await clickRow(5, { metaKey: true });
+  const combined = () => document.querySelector<HTMLElement>("[data-testid=git-log-combined]");
+  await vi.waitFor(() => expect(combined()?.textContent).toContain("변경 파일 (3)"));
+  expect(document.querySelector("[data-testid=git-log-detail]")).toBeNull();
+  const calls = () => host.calls.filter((c) => c.method === "git.combinedChanges");
+  // 로그 차례(새것부터)로 넘긴다 — Host 가 뒤의 것부터 합친다.
+  expect(calls().at(-1)!.params).toMatchObject({
+    projectId: "p1",
+    worktree: null,
+    commits: [hashOf(1), hashOf(5)],
+  });
+  expect(host.calls.some((c) => c.method === "git.diff" && "from" in c.params)).toBe(false);
+  // 맨 위에 「커밋 n개」 와 고른 커밋의 짧은 해시 · 제목.
+  const text = combined()!.textContent!;
+  expect(text).toContain("커밋 2개");
+  expect(text).toContain(hashOf(1).slice(0, 8));
+  expect(text).toContain("subject 1");
+  expect(text).toContain("subject 5");
+  // 트리는 단일 커밋과 같은 꼴: 폴더 · 상태 글자 · 생성 파일.
+  expect(text).toContain("Name.kt");
+  expect(text).toContain("생성");
+  const fileItem = (name: string) =>
+    [...combined()!.querySelectorAll<HTMLElement>("[role=treeitem]")].find((e) =>
+      e.textContent?.startsWith(name),
+    )!;
+  expect(fileItem("Name.kt").title).toBe("src/old/Name.kt → src/new/Name.kt");
+
+  // 셋 이상도 개수와 상관없이 합친 변경이다.
+  await clickRow(7, { metaKey: true });
+  await vi.waitFor(() => expect(combined()?.textContent).toContain("커밋 3개"));
+  expect(calls().at(-1)!.params.commits).toEqual([hashOf(1), hashOf(5), hashOf(7)]);
+  await vi.waitFor(() => expect(combined()?.textContent).toContain("변경 파일 (3)"));
+
+  // 더블클릭하면 그 파일의 합친 diff(처음 바꾼 커밋의 부모 → 마지막으로 바꾼 커밋)를 탭으로 연다.
+  await act(async () => {
+    fileItem("Name.kt").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  });
+  await vi.waitFor(() =>
+    expect(
+      host.calls.find(
+        (c) => c.method === "git.diff" && (c.params.from as { kind?: string })?.kind === "commit",
+      )?.params,
+    ).toMatchObject({
+      from: { kind: "commit", rev: hashOf(9) },
+      to: { kind: "commit", rev: hashOf(1) },
+      paths: ["src/new/Name.kt", "src/old/Name.kt"],
+    }),
+  );
+  // Enter 도 연다. 옛 쪽이 없는(루트 커밋에서 더한) 파일은 빈 트리에서.
+  const readme = fileItem("README.md");
+  readme.focus();
+  await press({ key: "Enter", code: "Enter" }, readme);
+  await vi.waitFor(() =>
+    expect(
+      host.calls.find(
+        (c) => c.method === "git.diff" && (c.params.from as { kind?: string })?.kind === "empty",
+      )?.params,
+    ).toMatchObject({ to: { kind: "commit", rev: hashOf(7) }, paths: ["README.md"] }),
+  );
+});
+
+it("offers the two-commit comparison in the context menu only when exactly two commits are chosen", async () => {
+  await openLog();
+  await clickRow(1);
+  await mouse(list()!, "contextmenu", 400, rowY(1));
+  expect(menuItem("두 커밋 비교 탭으로 열기")!.getAttribute("data-disabled")).not.toBeNull();
+  await press({ key: "Escape", code: "Escape" });
+  await clickRow(5, { metaKey: true });
+  await mouse(list()!, "contextmenu", 400, rowY(5));
+  await mouse(menuItem("두 커밋 비교 탭으로 열기")!, "click");
+  // 옛 쪽 → 새 쪽.
+  expect(ran.at(-1)).toEqual({ id: "git.compareCommits", args: { a: hashOf(5), b: hashOf(1) } });
+  await clickRow(7, { metaKey: true });
+  await mouse(list()!, "contextmenu", 400, rowY(7));
+  expect(menuItem("두 커밋 비교 탭으로 열기")!.getAttribute("data-disabled")).not.toBeNull();
+});
+
+it("says how many commits it combines at most instead of asking the Host for more", async () => {
+  // 고정물의 행은 몇십 개뿐이다 — 상한(300)을 넘게 고르려고 행을 늘린다.
+  const rows = fixtureRows("synth");
+  host.rows = Array.from({ length: 310 }, (_, i) => ({
+    ...rows[i % rows.length]!,
+    hash: hashOf(i),
+    subject: `subject ${i}`,
+    refs: [],
+  }));
+  await openLog();
+  await clickRow(0);
+  list()!.focus();
+  await press({ key: "End", code: "End", shiftKey: true }, list());
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain(
+      "커밋 310개를 골랐다. 합친 변경은 커밋 300개까지 보인다",
+    ),
+  );
+  expect(host.calls.some((c) => c.method === "git.combinedChanges")).toBe(false);
 });
 
 it("opens the commit details tab on double click and Enter, and copies the hash with ⌘C", async () => {

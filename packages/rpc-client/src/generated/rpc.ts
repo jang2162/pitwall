@@ -615,6 +615,11 @@ export type UnaryMethods = {
 	 */
 	"git.cherryPick": { params: GitCommitsParams; result: GitHistoryResult };
 	/**
+	 * Git 로그에서 고른 커밋 여럿이 바꾼 파일을 합친 목록(파일마다 처음 바꾼 커밋의 첫 부모 → 마지막으로 바꾼 커밋). hunk 는
+	 * 싣지 않는다 — 파일의 diff 는 `git.diff` 로 받는다.
+	 */
+	"git.combinedChanges": { params: GitCombinedChangesParams; result: GitCombinedChanges };
+	/**
 	 * index 를 커밋한다(`git commit -F -`, 메시지는 stdin). 훅 · 서명 · 정리는 사람의 git 설정대로 돌고, 훅이 실패하면 커밋하지
 	 * 않고 git 오류(`2004`, `data.stderr` 에 훅의 출력)로 끝난다. 성공해도 훅의 출력은 `output` 에 있다.
 	 */
@@ -2030,6 +2035,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.branch.rename": {"name":"git.branch.rename","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchRenameParams","output":"GitBranchResult","doc":" 브랜치 이름을 바꾼다(`git branch --move`). 새 이름이 이미 있으면 git 의 원문으로 실패한다.\n","mcp":null,"fileScope":false},
 	"git.checkout": {"name":"git.checkout","kind":"unary","tier":"write","roles":["owner"],"params":"GitCheckoutParams","output":"GitCheckoutResult","doc":" 체크아웃: 로컬 브랜치, 원격 브랜치(추적 브랜치를 만든다), 커밋(분리된 HEAD). 바뀔 경로가 미저장 문서와 겹치면 창이 먼저\n 확인한다. 로컬 변경 때문에 못 하는 등 git 이 거절하면 그 원문으로 실패한다(`2004`). 잠금을 기다리는 사이 HEAD · 대상이\n 움직였으면 아무것도 하지 않고 conflict.\n","mcp":null,"fileScope":false},
 	"git.cherryPick": {"name":"git.cherryPick","kind":"unary","tier":"write","roles":["owner"],"params":"GitCommitsParams","output":"GitHistoryResult","doc":" 커밋들을 차례로 cherry-pick 한다. 하나가 충돌하면 앞의 것은 커밋된 채 `outcome: stopped` — 나머지는\n `git.operation.continue` 가 잇는다.\n","mcp":null,"fileScope":false},
+	"git.combinedChanges": {"name":"git.combinedChanges","kind":"unary","tier":"read","roles":["owner"],"params":"GitCombinedChangesParams","output":"GitCombinedChanges","doc":" Git 로그에서 고른 커밋 여럿이 바꾼 파일을 합친 목록(파일마다 처음 바꾼 커밋의 첫 부모 → 마지막으로 바꾼 커밋). hunk 는\n 싣지 않는다 — 파일의 diff 는 `git.diff` 로 받는다.\n","mcp":null,"fileScope":false},
 	"git.commit": {"name":"git.commit","kind":"unary","tier":"write","roles":["owner"],"params":"GitCommitParams","output":"GitCommitResult","doc":" index 를 커밋한다(`git commit -F -`, 메시지는 stdin). 훅 · 서명 · 정리는 사람의 git 설정대로 돌고, 훅이 실패하면 커밋하지\n 않고 git 오류(`2004`, `data.stderr` 에 훅의 출력)로 끝난다. 성공해도 훅의 출력은 `output` 에 있다.\n","mcp":null,"fileScope":false},
 	"git.commit.template": {"name":"git.commit.template","kind":"unary","tier":"read","roles":["owner"],"params":"GitCommitTemplateParams","output":"GitCommitTemplate","doc":" `commit.template` 파일의 내용(머리 주석) — 창이 비어 있는 메시지 칸에 미리 채운다. 미신뢰 프로젝트는 저장소 안의 설정이\n 정한 경로를 읽지 않는다.\n","mcp":null,"fileScope":false},
 	"git.conflict.get": {"name":"git.conflict.get","kind":"unary","tier":"read","roles":["owner"],"params":"GitConflictParams","output":"GitConflictDetail","doc":" 충돌 경로 하나: base · ours · theirs 내용과 자동 병합 결과 · 구간(diff3). 충돌 중이 아닌 경로면 not found.\n","mcp":null,"fileScope":false},
@@ -2728,6 +2734,22 @@ export type ColumnMeta = {
 	dbType: string,
 	/**  Whether the column accepts NULL. `None` if the driver does not know. */
 	nullable: boolean | null,
+};
+
+/**  합친 변경의 파일 하나. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit, paths: [path, oldPath] }` 다. */
+export type CombinedFile = {
+	/**  옛 쪽 · 새 쪽으로 정한다: 한쪽에 없으면 더함 · 지움, 경로가 다르면 이름 바뀜, 종류(파일 · 심링크 · 서브모듈)가 다르면 종류 바뀜. */
+	status: FileStatus,
+	/**  새 경로(지워졌으면 옛 경로). 저장소 꼭대기 기준, `/` 구분. */
+	path: string,
+	/**  이름이 바뀌었으면 옛 경로. */
+	oldPath: string | null,
+	/**  고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모. `null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋). */
+	oldCommit: string | null,
+	/**  이 파일을 마지막으로 바꾼 고른 커밋. */
+	newCommit: string,
+	/**  생성 파일이다([`DiffFile::generated`] 와 같은 판정). */
+	generated: boolean,
 };
 
 /**  How a `compound` configuration starts its configurations. */
@@ -5337,6 +5359,11 @@ export type DiffLine = {
 export type DiffSide = 
 /**  A commit's tree. `rev` uses the same revision syntax as [`GitRevParams::rev`]. */
 { kind: "commit"; rev: string } | 
+/**
+ *  The empty tree (`git diff 4b825dc…`): only as `from` with a commit as `to` — a root commit's missing parent, so a
+ *  combined change (`git.combinedChanges`) whose oldest commit is a root commit can be opened as one diff.
+ */
+{ kind: "empty" } | 
 /**  The index (staging area). Paths in conflict (stages 1–3) are left out. */
 { kind: "index" } | 
 /**  The working tree. Only tracked files (untracked files are left out, as in `git diff`). */
@@ -6208,6 +6235,25 @@ export type GitCheckoutTarget =
 /**  커밋(해시 · 태그 등 리비전)으로 간다 — 분리된 HEAD. */
 { kind: "commit"; rev: string };
 
+export type GitCombinedChanges = {
+	/**  받은 커밋을 해시로 푼 것(받은 차례, 겹친 것은 뺀다). */
+	commits: string[],
+	/**  경로순(이름이 바뀐 것은 새 경로 자리). */
+	files: CombinedFile[],
+};
+
+/**  `git.combinedChanges` 의 요청. */
+export type GitCombinedChangesParams = {
+	projectId: string,
+	/**  활성 워크트리의 꼭대기(`ActiveWorktree.top`, 절대 경로). */
+	worktree?: string | null,
+	/**
+	 *  고른 커밋(리비전 문법). Git 로그의 차례(새것부터)로 준다 — 뒤의 것부터 합친다. 같은 커밋은 한 번만 센다. 비었거나
+	 *  [`super::combined::COMBINED_COMMITS_MAX`](300)개를 넘으면 invalid params.
+	 */
+	commits: string[],
+};
+
 export type GitCommitParams = {
 	projectId: string,
 	/**  활성 워크트리의 꼭대기(`git.repo` 와 같다). */
@@ -6358,7 +6404,8 @@ export type GitDiffParams = {
 	worktree?: string | null,
 	/**
 	 *  옛 쪽. 고를 수 있는 짝은 넷이다(결정 M2-D5):
-	 *  - `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 있으면 그 커밋(두 커밋 비교).
+	 *  - `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 커밋이면 그 커밋(두 커밋 비교),
+	 *    빈 트리(`empty`)면 빈 트리.
 	 *  - `to` 가 index: `from` 은 커밋(없으면 `HEAD`, 커밋이 없는 저장소면 빈 트리) — `git diff --cached`.
 	 *  - `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`.
 	 * 
