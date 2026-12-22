@@ -64,6 +64,7 @@ const native: TabsNative = {
     return reorderResult;
   },
   newTab: call("newTab"),
+  newWindow: call("newWindow"),
   openHere: call("openHere"),
   move: call("move"),
   moveTargets: async () => targets,
@@ -258,7 +259,7 @@ it("puts the tabs back when the reorder is refused", async () => {
   expect(order()).toEqual(["a", "b"]);
 });
 
-it("changes nothing when the tab is dropped outside, given up, or barely moved", async () => {
+it("changes nothing when the tab is dropped outside, or given up", async () => {
   await show([project("a"), project("b"), project("c")]);
   const drag = async (x: number, y: number, before?: () => Promise<void>) => {
     await pointer(tab("a"), "pointerdown", 60);
@@ -272,9 +273,19 @@ it("changes nothing when the tab is dropped outside, given up, or barely moved",
   await drag(220, 10, () => key(document.body, { key: "Escape" }));
   await drag(220, 10, () => act(async () => void window.dispatchEvent(new Event("blur"))));
   await drag(220, 10, () => send([project("a"), project("b")]));
-  await drag(62, 10);
   expect(calls).toEqual([]);
   expect(items().every((el) => el.style.transform === "")).toBe(true);
+});
+
+it("takes a press that barely moved as a click", async () => {
+  await show([project("a"), project("b")]);
+  await pointer(tab("b"), "pointerdown", 160);
+  await pointer(document, "pointermove", 162);
+  await act(async () => {
+    document.dispatchEvent(new PointerEvent("pointerup", { clientX: 162, clientY: 10 }));
+    tab("b").click();
+  });
+  expect(calls).toEqual([["show", "b"]]);
 });
 
 const menu = () =>
@@ -346,6 +357,8 @@ it("is one Tab stop; arrows move, and only Enter or a click shows a tab", async 
   expect(calls).toEqual([["close", ["c"]]]);
   await send([project("a"), project("b")], "b");
   expect(document.activeElement).toBe(tab("b"));
+  await key(tab("b"), { key: "ArrowLeft" });
+  expect(stops()).toEqual([0, -1]);
   await act(async () => document.getElementById("editor")!.focus());
   expect(stops()).toEqual([-1, 0]);
 });

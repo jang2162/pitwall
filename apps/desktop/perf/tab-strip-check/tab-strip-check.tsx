@@ -100,6 +100,7 @@ const native: TabsNative = {
   async newTab() {
     calls.push(["newTab"]);
   },
+  newWindow: async () => {},
   openHere: async () => {},
   move: async () => {},
   moveTargets: async () => [{ window: "main-2", title: "web" }],
