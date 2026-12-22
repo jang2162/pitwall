@@ -3,12 +3,18 @@
 
 #![cfg(unix)]
 
-use std::io::{Read, Write};
+mod common;
+
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_pitwall-relay");
+
+/// 갓 띄운 프로세스의 사건을 기다리는 감시 상한 — 「빠르다」 의 기준이 아니다. macOS 는 실행 파일 검사가 끝날 때까지 프로세스를 첫
+/// 명령 앞에 세워 두므로(바쁜 기기에서 몇 초씩) 짧게 두지 않는다.
+const STUCK: Duration = Duration::from_secs(60);
 
 /// 시험의 임시 루트. 시험이 실패하면 지우지 않는다 — 시험이 띄우게 한 데몬이 늦게 떠도(바쁜 기기에서 받기 시한을 넘김) 지워진 폴더의
 /// 기본 설정(유휴 30분 · LAN 듣기)이 아니라 이 루트의 설정(유휴 10초 · 듣기 없음)을 읽고 스스로 끝나게(V1-08 리뷰 권고 6).
@@ -206,7 +212,8 @@ fn two_proxies_of_one_version_share_one_daemon() {
     );
 }
 
-/// 띄운 데몬이 받지 못하면(여기서는 `relay.toml` 이 틀려 뜨지 않는다) proxy 는 2초 안팎에 진단 글과 함께 끝난다.
+/// 띄운 데몬이 받기 전에 끝나면(여기서는 `relay.toml` 이 틀려 뜨지 않는다) proxy 는 상한을 기다리지 않고 끝난 까닭 · 로그 자리와 함께
+/// 끝난다. 걸린 시간은 재지 않는다 — 문구가 「끝난 것을 보았다」(상한까지 기다린 것이 아니라)를 가른다.
 #[test]
 fn a_daemon_that_does_not_come_up_ends_the_proxy_with_a_diagnostic() {
     let dir = Root::new();
@@ -216,28 +223,66 @@ fn a_daemon_that_does_not_come_up_ends_the_proxy_with_a_diagnostic() {
         "root = [\"/x\"]\n",
     )
     .unwrap();
-    // nextest 가 띄운 시험 프로세스에서는 이 바이너리(디버그 빌드 ~300 MB)의 **첫 exec 만** 2.5초 남짓 걸린다(둘째부터 10 ms —
-    // 2026-11-23 M7-15 리뷰 반영에서 잼, main 도 같다. 시험 바이너리를 직접 돌리면 첫 exec 도 10 ms). 재는 것은 「띄운 데몬을 2초
-    // 기다리고 끝난다」 이므로 한 번 실행해 둔 뒤 잰다(CONTRIBUTING 「남은 흔들림」 의 「써 둔 뒤 한 번 실행해 둔다」 와 같은 까닭).
-    let warm = Command::new(BIN).arg("--version").output().unwrap();
-    assert!(warm.status.success());
-    let started = Instant::now();
     let output = relay(dir.path(), &["proxy"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
         .unwrap();
-    let took = started.elapsed();
     assert!(!output.status.success());
     assert!(output.stdout.is_empty(), "the proxy wrote to stdout");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("did not accept"), "{stderr}");
+    assert!(stderr.contains("ended before it accepted"), "{stderr}");
+    assert!(stderr.contains("could not read relay.toml"), "{stderr}");
     assert!(stderr.contains("logs"), "{stderr}");
+}
+
+/// 데몬이 늦으면 proxy 는 기다리는 중이라는 것과 로그 자리를 stderr 에 한 줄 쓰고 계속 기다린다. stdout 은 링크 바이트뿐이다.
+/// 곧바로 붙은 proxy 는 stderr 에 아무것도 쓰지 않는다.
+#[test]
+fn a_slow_daemon_is_announced_once_on_stderr_and_still_joined() {
+    let dir = Root::new();
+    let held = common::HeldDaemon::new(dir.path().join("config/relay/relay.toml"));
+    let run = |held: Option<common::HeldDaemon>| {
+        let mut proxy = relay(dir.path(), &["proxy"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = proxy.stdin.take().unwrap();
+        stdin
+            .write_all(&frame(&serde_json::json!({"kind": "status"})))
+            .unwrap();
+        let mut stderr = BufReader::new(proxy.stderr.take().unwrap());
+        let mut said = String::new();
+        if let Some(held) = held {
+            // 알림이 온 뒤에야 데몬을 놓아준다.
+            stderr.read_line(&mut said).unwrap();
+            held.release();
+        }
+        let mut stdout = proxy.stdout.take().unwrap();
+        let answer = read_frame(&mut stdout);
+        drop(stdin);
+        let mut rest = Vec::new();
+        stdout.read_to_end(&mut rest).unwrap();
+        assert!(rest.is_empty(), "{:?}", String::from_utf8_lossy(&rest));
+        stderr.read_to_string(&mut said).unwrap();
+        assert!(proxy.wait().unwrap().success(), "{said}");
+        (answer, said)
+    };
+    let (answer, said) = run(Some(held));
+    let _daemon = Daemon(answer["body"]["pid"].as_i64().unwrap() as i32);
+    assert_eq!(said.lines().count(), 1, "{said}");
     assert!(
-        took >= Duration::from_secs(2) && took < Duration::from_secs(6),
-        "{took:?}"
+        said.contains("still waiting for the relay daemon"),
+        "{said}"
     );
+    let logs = dir.path().join("state/relay/logs");
+    assert!(said.contains(&*logs.to_string_lossy()), "{said}");
+
+    let (_, said) = run(None);
+    assert_eq!(said, "");
 }
 
 /// `status` 는 떠 있는 데몬이 없으면 띄우지 않고 3 으로 끝난다.
@@ -277,7 +322,7 @@ fn a_second_daemon_of_the_same_version_leaves_the_first_in_place() {
             .success()
             .then(|| serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap())
     };
-    let first = Spawned(
+    let mut first = Spawned(
         relay(root, &["daemon"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -286,10 +331,13 @@ fn a_second_daemon_of_the_same_version_leaves_the_first_in_place() {
             .unwrap(),
     );
     let first_pid = first.0.id() as i32;
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + STUCK;
     let answer = loop {
         if let Some(answer) = status() {
             break answer;
+        }
+        if let Some(exit) = first.0.try_wait().unwrap() {
+            panic!("the first daemon ended before it answered: {exit:?}");
         }
         assert!(Instant::now() < deadline, "the first daemon did not answer");
         std::thread::sleep(Duration::from_millis(20));
@@ -305,7 +353,7 @@ fn a_second_daemon_of_the_same_version_leaves_the_first_in_place() {
             .spawn()
             .unwrap(),
     );
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + STUCK;
     let exit = loop {
         if let Some(exit) = second.0.try_wait().unwrap() {
             break exit;

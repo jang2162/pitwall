@@ -127,7 +127,7 @@ pub fn serve_http(
 }
 
 /// `pitwall-relay mcp` 가 붙는다: 데몬이 없으면 데몬 소켓으로 띄우고(`crate::proxy::connect_or_spawn` — 띄운 데몬이
-/// [`crate::proxy::SPAWN_DEADLINE`] 안에 데몬 소켓을 열지 않으면 거기서 끝난다), 데몬이 그 소켓에서 받기 시작할 때까지 기다린 뒤
+/// 데몬 소켓을 열기 전에 끝나거나 [`crate::proxy::SPAWN_GUARD`] 까지 열지 않으면 거기서 끝난다), 데몬이 그 소켓에서 받기 시작할 때까지 기다린 뒤
 /// MCP 소켓에 붙어 핸드셰이크까지 한다. 헤드리스로 떨어지지 않는다.
 ///
 /// 데몬은 데몬 소켓을 연 뒤 Host 를 조립하고 MCP 소켓을 열고(또는 열지 못하고) 나서야 데몬 소켓에서 받는다. 그 사이는 기기 부하에
@@ -138,7 +138,7 @@ pub async fn connect_or_spawn(
     mcp_socket: &Path,
     uid: u32,
     request: pw_mcp::SessionRequest,
-    spawn: impl FnOnce() -> std::io::Result<()>,
+    spawn: impl FnOnce() -> std::io::Result<std::process::Child>,
 ) -> Result<tokio::net::UnixStream, String> {
     if let Ok(stream) = pw_mcp::socket::connect(mcp_socket, uid, request.clone()).await {
         return Ok(stream);
@@ -187,11 +187,11 @@ mod tests {
 
     use super::*;
 
-    /// 데몬 소켓은 열었지만 Host 조립이 [`crate::proxy::SPAWN_DEADLINE`] 보다 오래 걸려 MCP 소켓을 늦게 여는 데몬(CI 의 바쁜 기기 —
+    /// 데몬 소켓은 열었지만 Host 조립이 오래 걸려 MCP 소켓을 늦게 여는 데몬(CI 의 바쁜 기기 —
     /// ci-fix15). `mcp` 는 데몬이 받기 시작한 사건을 기다려 붙는다 — 시간으로 짐작해 「MCP 소켓을 열지 않았다」 로 끝내지 않는다.
     /// 시계는 멈춰 두고(가짜 시계) 조립 시간만 흘린다.
     #[tokio::test(start_paused = true)]
-    async fn a_daemon_slower_than_the_spawn_deadline_to_open_its_mcp_socket_is_still_joined() {
+    async fn a_daemon_slow_to_open_its_mcp_socket_is_still_joined() {
         let dir = tempfile::tempdir().unwrap();
         let uid = crate::socket::current_uid();
         let daemon_socket = dir.path().join("relay/daemon.sock");
@@ -201,8 +201,8 @@ mod tests {
 
         let mcp_path = mcp_socket.clone();
         let daemon = tokio::spawn(async move {
-            // Host 조립 — 띄우기 기한보다 길다.
-            tokio::time::sleep(crate::proxy::SPAWN_DEADLINE + Duration::from_secs(1)).await;
+            // Host 조립 — 감시 상한 바로 앞까지 걸린다.
+            tokio::time::sleep(SERVING_GUARD - Duration::from_secs(1)).await;
             pw_mcp::socket::prepare_dir(mcp_path.parent().unwrap(), uid).unwrap();
             let mcp = tokio::net::UnixListener::bind(&mcp_path).unwrap();
             // 그 뒤에야 데몬 소켓에서 받는다(`Daemon::run`).

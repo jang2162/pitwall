@@ -126,7 +126,7 @@ fn remote_host(installer: &Arc<Installer>, key: &Arc<DeviceKey>, version: &str) 
         Expect::FirstContact,
         LinkLimits {
             ping_every: Duration::from_millis(500),
-            dead_after: Duration::from_secs(10),
+            // `dead_after` 는 핸드셰이크 시한이기도 하다 — 띄운 proxy · 데몬의 exec 를 OS 가 붙잡는 시간까지 들어 제품 값(30초)을 쓴다.
             ..LinkLimits::default()
         },
     )
@@ -528,15 +528,21 @@ fn status_gives_up_on_a_daemon_that_never_answers() {
     std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).unwrap();
     let _ = std::fs::remove_file(&socket);
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let started = std::time::Instant::now();
+    // 시간은 `status` 가 붙은 때부터 잰다 — 그 앞의 exec 는 OS 가 바쁜 기기에서 몇 초씩 붙잡는다.
+    let accepted = std::thread::spawn(move || {
+        let connection = listener.accept().unwrap();
+        (std::time::Instant::now(), connection, listener)
+    });
     assert_eq!(
-        status_code(&home, "7.7.7", Duration::from_secs(20)),
+        status_code(&home, "7.7.7", Duration::from_secs(60)),
         Some(4)
     );
+    let ended = std::time::Instant::now();
+    let (joined, _connection, listener) = accepted.join().unwrap();
     assert!(
-        started.elapsed() < Duration::from_secs(12),
+        ended - joined < Duration::from_secs(12),
         "{:?}",
-        started.elapsed()
+        ended - joined
     );
     drop(listener);
     let _ = std::fs::remove_file(&socket);
