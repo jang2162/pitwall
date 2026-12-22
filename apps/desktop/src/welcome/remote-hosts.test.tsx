@@ -59,6 +59,12 @@ const host = vi.hoisted(() => ({
   listFails: false,
 }));
 
+// 뜬 순간의 잠금(git/askpass-dialog.test.tsx 가 본다)을 기다리지 않는다.
+vi.mock("../ui/armed", async (original) => ({
+  ...(await original<typeof import("../ui/armed")>()),
+  ARM_DELAY_MS: 0,
+}));
+
 vi.mock("../tauri-transport", async () => {
   const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
   const { DEFAULT_KEYMAP_TOML } = await import("../keymap/default-keymap");

@@ -656,11 +656,28 @@ db-closed-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭�
 ## git 인증(src/git/git-prompts.tsx). git 이나 ssh 가 암호 · 토큰 · 키 암호 · 호스트 키 확인을 묻는다.
 ## 다이얼로그의 질문은 git · ssh 가 준 문장 그대로이고 번역하지 않는다.
 
-git-askpass-title = git 이 인증 정보를 묻는다
-git-askpass-confirm-title = git 이 확인을 묻는다
+# $asker: git | ssh(원격 호스트를 붙이는 ssh)
+git-askpass-title =
+    { $asker ->
+        [ssh] 원격 호스트에 붙는 ssh 가 인증 정보를 묻는다
+       *[git] git 이 인증 정보를 묻는다
+    }
+git-askpass-confirm-title =
+    { $asker ->
+        [ssh] 원격 호스트에 붙는 ssh 가 확인을 묻는다
+       *[git] git 이 확인을 묻는다
+    }
 git-askpass-host-key-title = 처음 보는 호스트 키 — 이 호스트에 붙을까?
 git-askpass-machine = { $machine } 의 git · ssh 가 묻는다
-git-askpass-notice-title = git 이 보안 키를 기다린다
+git-askpass-notice-title =
+    { $asker ->
+        [ssh] 원격 호스트에 붙는 ssh 가 보안 키를 기다린다
+       *[git] git 이 보안 키를 기다린다
+    }
+# $host: 이 Desktop 의 원격 호스트 목록에 있는 이름
+git-askpass-remote-host = 원격 호스트: { $host }
+# 뜬 뒤 칸이나 단추를 잠근 동안
+git-askpass-locked = 뜬 순간의 키 · 누름이 답이 되지 않게 잠갔다 — 잠깐 멈추면 풀린다
 git-askpass-input = 답
 git-askpass-submit = 확인
 git-askpass-cancel = 취소

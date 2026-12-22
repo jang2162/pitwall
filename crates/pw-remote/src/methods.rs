@@ -1,5 +1,5 @@
-//! `remote.*` RPC(18-m7-plan M7-08 ①). 모두 owner 만이고 **Host 범위 연결만** 받는다(웰컴 · 설정 창 — 프로젝트 창 · 파일 창 · MCP
-//! 세션은 거절). MCP 툴이 아니다. 읽기는 `read`, 붙기 · 끊기 · 믿기는 `write` 다.
+//! `remote.*` RPC(18-m7-plan M7-08 ①). 모두 owner 만이고 **Host 범위 연결만** 받는다(새 탭 화면 · 설정 창과, 프로젝트 탭이
+//! 따로 여는 Host 연결 — 프로젝트 · 파일 범위 연결과 MCP 세션은 거절). MCP 툴이 아니다. 읽기는 `read`, 붙기 · 끊기 · 믿기는 `write` 다.
 //!
 //! - `remote.connect` 는 **스트림**이다: 열려 있는 동안 그 호스트를 「쓴다」([`RemoteHosts::hold`]) — 지금 상태부터 바뀔 때마다
 //!   보낸다. 스트림을 모두 닫으면 링크를 닫는다(연결은 쓰는 머신만 — 08 「창과 활성 체크아웃」).
@@ -229,13 +229,13 @@ rpc_method! {
     }
 }
 
-/// Host 범위 연결만(웰컴 · 설정 창).
+/// Host 범위 연결만 — 새 탭 화면 · 설정 창의 것과, 프로젝트 탭이 따로 여는 것(08-remote-mobile.md 「질문을 받는 탭」).
 fn host_scope(ctx: &Ctx) -> Result<(), RpcError> {
     match ctx.scope() {
         ConnectionScope::Host => Ok(()),
         _ => Err(RpcError::new(
             code::PERMISSION_DENIED,
-            "remote hosts are managed from a host connection (the welcome or settings window)",
+            "remote hosts are managed from a host connection (project and file connections cannot use them)",
         )),
     }
 }

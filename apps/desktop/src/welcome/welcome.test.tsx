@@ -361,6 +361,14 @@ const button = (text: string) =>
 it("lists favorites first, then recent, then the rest, and opens the selected row with Enter", async () => {
   await mount();
   expect(rowNames()).toEqual(["billing-api", "web-console", "infra"]);
+  // 검색 칸과 목록의 접근 이름(cmdk 는 숨은 label 로 검색 칸을 부른다).
+  const search = searchInput();
+  expect(document.getElementById(search.getAttribute("aria-labelledby")!)?.textContent).toBe(
+    "프로젝트 검색",
+  );
+  expect(document.querySelector('[role="listbox"]')?.getAttribute("aria-label")).toBe(
+    "프로젝트 목록",
+  );
   const first = rows()[0]!;
   expect(first.textContent).toContain("/w/billing-api");
   expect(first.textContent).toContain("work");

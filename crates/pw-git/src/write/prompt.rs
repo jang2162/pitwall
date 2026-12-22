@@ -37,10 +37,10 @@ pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(600);
 pub const MAX_PROMPT_CHARS: usize = 512;
 
 /// askpass 문장을 창에 보일 꼴로 다듬는다: 줄바꿈(`\n`)만 남기고 제어 문자(C0 · DEL · C1)를 빼고(탭은 빈칸), 양방향 제어 문자
-/// (방향 표식 · 덮어쓰기 · 고립)를 빼서 문장이 다른 글로 보이지 않게 하고, [`MAX_PROMPT_CHARS`] 에서 자른다.
+/// (방향 표식 · 덮어쓰기 · 고립)를 빼서 문장이 다른 글로 보이지 않게 하고, 이어진 빈 줄은 하나로(처음 · 끝의 빈 줄은 없이) 줄여
+/// 상대가 진짜 질문을 아래로 밀거나 잘리게 하지 못하게 하고, [`MAX_PROMPT_CHARS`] 에서 자른다.
 pub fn askpass_text(raw: &str) -> String {
-    let mut text = String::new();
-    for (count, c) in raw
+    let clean: String = raw
         .chars()
         .filter_map(|c| match c {
             '\n' => Some('\n'),
@@ -48,15 +48,42 @@ pub fn askpass_text(raw: &str) -> String {
             c if c.is_control() || is_bidi_control(c) => None,
             c => Some(c),
         })
-        .enumerate()
-    {
-        if count == MAX_PROMPT_CHARS {
-            text.push('…');
-            break;
+        .collect();
+    let mut lines: Vec<&str> = Vec::new();
+    for line in clean.split('\n') {
+        if !is_blank(line) {
+            lines.push(line);
+        } else if lines.last().is_some_and(|last| !last.is_empty()) {
+            lines.push("");
         }
-        text.push(c);
     }
-    text
+    if lines.last() == Some(&"") {
+        lines.pop();
+    }
+    let text = lines.join("\n");
+    match text.char_indices().nth(MAX_PROMPT_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    }
+}
+
+/// 화면에 아무것도 보이지 않는 줄: 공백과 폭이 없거나 빈 글자뿐이다.
+fn is_blank(line: &str) -> bool {
+    line.chars().all(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '\u{00AD}'
+                    | '\u{115F}'
+                    | '\u{1160}'
+                    | '\u{200B}'..='\u{200D}'
+                    | '\u{2060}'..='\u{2064}'
+                    | '\u{2800}'
+                    | '\u{3164}'
+                    | '\u{FEFF}'
+                    | '\u{FFA0}'
+            )
+    })
 }
 
 /// 글의 방향을 바꾸는 보이지 않는 문자(Unicode 「Bidi_Control」).
@@ -103,7 +130,15 @@ pub enum AskpassHint {
 pub enum GitPromptRequest {
     /// git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은
     /// 것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.
-    Askpass { text: String, hint: AskpassHint },
+    ///
+    /// `remoteHost` 는 원격 호스트를 붙이는 ssh 의 질문(`remote.prompts`)이면 그 호스트의 **이 Desktop 목록의** 이름이다 — 상대가 보낸
+    /// 글에서 뽑지 않는다. 그 밖의 질문은 `null`. 다른 머신(Relay)이 낸 `git.prompts` 의 값은 창이 읽지 않는다.
+    Askpass {
+        text: String,
+        hint: AskpassHint,
+        #[serde(default)]
+        remote_host: Option<String>,
+    },
     /// 작업 트리를 바꾸는 쓰기를 하기 전이다. 창은 이 경로와 겹치는 미저장 문서가 있으면 확인하고(M1-13 의 확인 — 저장 · 저장 안
     /// 함 · 취소), 없으면 바로 `proceed` 로 답한다. `paths` 는 `workTree` 기준 상대 경로(`/` 구분)이고, `null` 이면 작업 트리
     /// 전체다(바뀔 경로를 미리 모르는 쓰기 — 진행 중 작업의 계속 · 중단 등).

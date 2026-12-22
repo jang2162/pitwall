@@ -436,7 +436,13 @@ function CommitList({
 
   const hasFiles = GROUPS.some((g) => groups[g].length > 0);
   return (
-    <div className={`h-full ${FOCUS_FRAME}`}>
+    <div className={`flex h-full flex-col ${FOCUS_FRAME}`}>
+      {/* 트리 밖에 둔다 — 트리 안의 글은 WebKit 이 트리를 generic 으로 내리게 한다(src/test-support/aria-tree.ts). */}
+      {!hasFiles && (
+        <div className="px-3 py-2 text-ui-muted-foreground" data-commit-empty="">
+          {T.list.noChanges}
+        </div>
+      )}
       <div
         ref={scroller}
         role="tree"
@@ -444,14 +450,9 @@ function CommitList({
         aria-label={T.title}
         data-commit-list=""
         onKeyDown={onKeyDown}
-        className={`h-full overflow-auto text-ui-base ${FOCUS_FRAME_CHILD}`}
+        className={`min-h-0 flex-1 overflow-auto text-ui-base ${FOCUS_FRAME_CHILD}`}
       >
-        {!hasFiles && (
-          <div className="px-3 py-2 text-ui-muted-foreground" data-commit-empty="">
-            {T.list.noChanges}
-          </div>
-        )}
-        <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
+        <div role="presentation" style={{ height: virtual.getTotalSize(), position: "relative" }}>
           {virtual.getVirtualItems().map((v) => {
             const row = rows[v.index]!;
             const style = {

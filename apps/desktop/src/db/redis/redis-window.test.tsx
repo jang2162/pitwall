@@ -502,6 +502,13 @@ describe("the Redis key document", () => {
     expect($("[data-testid=redis-page]")?.textContent).toBe(R.viewer.page(1));
   });
 
+  it("says that there are no keys outside the tree", async () => {
+    host.keys = [];
+    await openConnected();
+    expect($("[data-testid=redis-key-tree]")!.parentElement!.textContent).toContain(R.tree.empty);
+    expect(ariaTreeProblems($("[data-testid=redis-key-tree]")!)).toEqual([]);
+  });
+
   it("reads a value only when the key is opened, not when it is picked", async () => {
     host.keys = [info("a", "string"), info("b", "string")];
     host.pages.set("b@", { value: { string: { text: "1" } }, total: 1, nextCursor: null });

@@ -26,6 +26,7 @@ import type { DockviewApi } from "dockview-react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
+import { ariaTreeProblems } from "../test-support/aria-tree";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
@@ -706,6 +707,8 @@ it("goes to a picked symbol on click and Enter, and records where it left for �
   expect(cursor()).toBe(0);
   // 키보드: 트리에서 ↓ 로 고르고 ↩.
   const tree = structure().querySelector<HTMLElement>('[role="tree"]')!;
+  // macOS 의 WebKit 이 트리로 내보인다(src/test-support/aria-tree.ts).
+  expect(ariaTreeProblems(tree)).toEqual([]);
   await act(async () => tree.focus());
   await keydown({ key: "Home" }, tree);
   await keydown({ key: "ArrowDown" }, tree);

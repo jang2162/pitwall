@@ -9482,8 +9482,13 @@
                 "type": "string"
               },
               {
+                "const": "wrongPurpose",
+                "description": "It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by\ndefault), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as\nthe connection's `sslrootcert` does not help.",
+                "type": "string"
+              },
+              {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
+                "description": "Refused for another reason (bad signature, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
@@ -15810,8 +15815,13 @@
                 "type": "string"
               },
               {
+                "const": "wrongPurpose",
+                "description": "It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by\ndefault), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as\nthe connection's `sslrootcert` does not help.",
+                "type": "string"
+              },
+              {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
+                "description": "Refused for another reason (bad signature, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
@@ -17428,8 +17438,13 @@
                 "type": "string"
               },
               {
+                "const": "wrongPurpose",
+                "description": "It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by\ndefault), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as\nthe connection's `sslrootcert` does not help.",
+                "type": "string"
+              },
+              {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
+                "description": "Refused for another reason (bad signature, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
@@ -27936,7 +27951,7 @@
             "description": "창에 묻는 것.",
             "oneOf": [
               {
-                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.",
+                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.\n\n`remoteHost` 는 원격 호스트를 붙이는 ssh 의 질문(`remote.prompts`)이면 그 호스트의 **이 Desktop 목록의** 이름이다 — 상대가 보낸\n글에서 뽑지 않는다. 그 밖의 질문은 `null`. 다른 머신(Relay)이 낸 `git.prompts` 의 값은 창이 읽지 않는다.",
                 "properties": {
                   "hint": {
                     "$ref": "#/$defs/AskpassHint"
@@ -27945,6 +27960,13 @@
                     "const": "askpass",
                     "type": "string"
                   },
+                  "remoteHost": {
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "text": {
                     "type": "string"
                   }
@@ -27952,7 +27974,8 @@
                 "required": [
                   "kind",
                   "text",
-                  "hint"
+                  "hint",
+                  "remoteHost"
                 ],
                 "type": "object"
               },
@@ -51027,7 +51050,7 @@
             "description": "창에 묻는 것.",
             "oneOf": [
               {
-                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.",
+                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.\n\n`remoteHost` 는 원격 호스트를 붙이는 ssh 의 질문(`remote.prompts`)이면 그 호스트의 **이 Desktop 목록의** 이름이다 — 상대가 보낸\n글에서 뽑지 않는다. 그 밖의 질문은 `null`. 다른 머신(Relay)이 낸 `git.prompts` 의 값은 창이 읽지 않는다.",
                 "properties": {
                   "hint": {
                     "$ref": "#/$defs/AskpassHint"
@@ -51036,6 +51059,13 @@
                     "const": "askpass",
                     "type": "string"
                   },
+                  "remoteHost": {
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "text": {
                     "type": "string"
                   }
@@ -51043,7 +51073,8 @@
                 "required": [
                   "kind",
                   "text",
-                  "hint"
+                  "hint",
+                  "remoteHost"
                 ],
                 "type": "object"
               },

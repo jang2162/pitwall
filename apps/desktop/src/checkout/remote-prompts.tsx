@@ -40,7 +40,8 @@ export function RemotePrompts() {
             setQueue((q) => q.filter((p) => p.promptId !== event.promptId));
           } else if (event.prompt.request.kind === "askpass") {
             const { promptId, request } = event.prompt;
-            setQueue((q) => [...q, { promptId, text: request.text, hint: request.hint }]);
+            const { text, hint, remoteHost } = request;
+            setQueue((q) => [...q, { promptId, text, hint, remoteHost }]);
           }
         }
       } catch (error) {
@@ -61,5 +62,5 @@ export function RemotePrompts() {
         console.warn(LOG, "could not answer the remote prompt", current.promptId, error),
       );
   };
-  return <AskpassDialog key={current.promptId} prompt={current} onAnswer={answer} />;
+  return <AskpassDialog key={current.promptId} asker="ssh" prompt={current} onAnswer={answer} />;
 }

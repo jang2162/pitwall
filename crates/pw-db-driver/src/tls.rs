@@ -140,7 +140,15 @@ pub fn tls_problem(error: &rustls::Error) -> Option<TlsProblem> {
             TlsProblem::NotYetValid
         }
         CertificateError::Revoked => TlsProblem::Revoked,
-        CertificateError::Other(other) => os_trust_problem(&other.to_string()),
+        CertificateError::InvalidPurpose | CertificateError::InvalidPurposeContext { .. } => {
+            TlsProblem::WrongPurpose
+        }
+        CertificateError::Other(other) => match other.to_string().as_str() {
+            // webpki(MySQL, Linux 의 PG · Redis)는 CA 표시가 있는 인증서를 서버 인증서로 받지 않는다 — CA 로 지정해도 같다.
+            // 뒤의 것은 `rustls-platform-verifier` 의 `EkuError`(서버 인증 용도가 없다)다. 둘 다 그 형을 여기서 볼 수 없어 글로 가른다.
+            "CaUsedAsEndEntity" | "certificate had invalid extensions" => TlsProblem::WrongPurpose,
+            text => os_trust_problem(text),
+        },
         _ => TlsProblem::Other,
     })
 }
@@ -185,6 +193,11 @@ pub fn certificate_error(problem: TlsProblem, detail: &rustls::Error) -> DbError
         TlsProblem::ValidityTooLong => {
             "the validity period of the server certificate is longer than this computer allows \
              — reissue it with a shorter one"
+        }
+        TlsProblem::WrongPurpose => {
+            "the server certificate was not issued for a server: it is a CA certificate or lacks the server \
+             authentication usage — reissue it with CA:FALSE and extendedKeyUsage=serverAuth; setting it as \
+             sslrootcert does not help"
         }
         TlsProblem::Other => "the server certificate was refused",
     };
@@ -375,6 +388,15 @@ mod tests {
             ),
             (invalid(CertificateError::Revoked), TlsProblem::Revoked),
             (invalid(CertificateError::BadSignature), TlsProblem::Other),
+            (
+                invalid(CertificateError::InvalidPurpose),
+                TlsProblem::WrongPurpose,
+            ),
+            (other("CaUsedAsEndEntity"), TlsProblem::WrongPurpose),
+            (
+                other("certificate had invalid extensions"),
+                TlsProblem::WrongPurpose,
+            ),
             (
                 other("“db” certificate is not trusted: -67843"),
                 TlsProblem::UnknownIssuer,

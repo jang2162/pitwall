@@ -271,7 +271,11 @@ function StructureTree({
         onKeyDown={onKeyDown}
         className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
       >
-        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+        <div
+          role="presentation"
+          className="relative w-full"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
           {virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index];
             if (!row) return null;

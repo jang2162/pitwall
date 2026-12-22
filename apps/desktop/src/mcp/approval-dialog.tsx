@@ -35,7 +35,7 @@ import type {
   ToolPlan,
 } from "@pitwall/rpc-client";
 import { Lock, TriangleAlert } from "lucide-react";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 
 import { useMachineName } from "../checkout/machine-mark";
 import { ConnectionMark } from "../db/safety/connection-mark";
@@ -43,6 +43,7 @@ import { ConnectionNameField } from "../db/safety/name-confirm";
 import { useDbSafetyStrings } from "../db/safety/strings";
 import { DiffView } from "../git/diff/diff-view";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { ARM_DELAY_MS, useArmed } from "../ui/armed";
 import { Button } from "../ui/button";
 import { keepOpenWhileComposing } from "../ui/ime";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
@@ -51,8 +52,6 @@ import { type McpStrings, useMcpStrings } from "./strings";
 
 type Strings = McpStrings["approval"];
 
-/** 허용 단추를 잠그는 시간(밀리초). 잠긴 동안의 키 · 포인터 누름은 이 시간을 처음부터 다시 센다. */
-export const ARM_DELAY_MS = 1000;
 /** 조회 문장을 보이는 수. 조회가 아닌 문장(쓰기 · 파괴 등)은 수와 상관없이 모두 보이고, 넘는 조회 문장만 접는다. */
 export const STATEMENTS_SHOWN = 50;
 /** 문장 하나의 원문을 보일 글자 상한. */
@@ -93,76 +92,6 @@ export function namesRequired(plan: ToolPlan): string[] {
     if (!names.includes(change.connection.name)) names.push(change.connection.name);
   }
   return names;
-}
-
-/**
- * 허용 단추의 잠금. 사람이 그 요청을 볼 수 있게 된 순간부터 `delayMs` 를 센다(M5-14 재리뷰 G1):
- * - 컴포넌트가 요청마다 새로 그려지므로(approvals-host.tsx 의 `key`) 뜰 때 · 다른 요청으로 바뀔 때 잠긴다. `epoch` 가 바뀌면(목록 ·
- *   알림으로 다시 엶 — 이미 떠 있던 요청이어도) 다시 잠근다.
- * - 창이 앞에 없으면(`blur` · 숨김) 잠근 채 세지 않는다 — 뒤에 있는 동안 시간이 흘러 풀리지 않는다. 창이 앞으로 오면(`focus` ·
- *   보임) 처음부터 센다.
- * - 세는 동안 창에 키 · 포인터가 눌리면 처음부터 다시 센다(입력 칸 안의 키는 빼고 — 이름 칸에 치는 글자는 이 다이얼로그에 뜻을 둔
- *   것이다).
- * `delayMs` 가 0 이하면 늘 풀려 있다.
- */
-export function useArmed(delayMs: number, epoch = 0): boolean {
-  const [armed, setArmed] = useState(delayMs <= 0);
-  useEffect(() => {
-    if (delayMs <= 0) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let done = false;
-    const inFront = () => document.visibilityState !== "hidden" && document.hasFocus();
-    const lock = () => {
-      done = false;
-      clearTimeout(timer);
-      timer = undefined;
-      setArmed(false);
-    };
-    const count = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        done = true;
-        setArmed(true);
-      }, delayMs);
-    };
-    const pressed = (event: Event) => {
-      if (done || event.target instanceof HTMLInputElement) return;
-      if (timer !== undefined) count();
-    };
-    // 요소의 blur · focus 는 거품이 없어 창의 (capture 아닌) 듣기까지 오지 않는다 — 그래도 요소에서 온 것은 거른다. 창 자체가
-    // 포커스를 잃고 얻을 때만이다.
-    const fromElement = (event: Event) => event.target instanceof Element;
-    const away = (event: Event) => {
-      if (!fromElement(event)) lock();
-    };
-    const back = (event: Event) => {
-      if (fromElement(event)) return;
-      lock();
-      if (inFront()) count();
-    };
-    const visibility = () => {
-      lock();
-      if (inFront()) count();
-    };
-    lock();
-    if (inFront()) count();
-    window.addEventListener("keydown", pressed, true);
-    window.addEventListener("pointerdown", pressed, true);
-    window.addEventListener("mousedown", pressed, true);
-    window.addEventListener("blur", away);
-    window.addEventListener("focus", back);
-    document.addEventListener("visibilitychange", visibility);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("keydown", pressed, true);
-      window.removeEventListener("pointerdown", pressed, true);
-      window.removeEventListener("mousedown", pressed, true);
-      window.removeEventListener("blur", away);
-      window.removeEventListener("focus", back);
-      document.removeEventListener("visibilitychange", visibility);
-    };
-  }, [delayMs, epoch]);
-  return armed;
 }
 
 /**
@@ -572,7 +501,7 @@ export function ApprovalDialog({
               testId="mcp-approval-name"
             />
           ))}
-          <div className="flex flex-none items-center gap-2 border-t border-ui-border pt-2">
+          <div className="flex flex-none flex-wrap items-center gap-2 border-t border-ui-border pt-2">
             <span
               data-testid="mcp-approval-remaining"
               className="text-ui-sm text-ui-muted-foreground"
@@ -625,7 +554,7 @@ export function ApprovalDialog({
             {machine !== undefined && request.answers.includes("machine") && (
               <Button
                 size="md"
-                className="inline-flex items-center gap-1"
+                className="inline-flex max-w-full items-center gap-1"
                 data-answer="machine"
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}
@@ -634,9 +563,11 @@ export function ApprovalDialog({
                 onClick={(e) => allow("machine", e)}
               >
                 {!armed && <Lock size={12} aria-hidden data-testid="mcp-approval-lock" />}
-                <MachineName machine={machine}>
-                  {(name) => (request.cli ? T.allowMachineCli(name) : T.allowMachine(name))}
-                </MachineName>
+                <span className="truncate">
+                  <MachineName machine={machine}>
+                    {(name) => (request.cli ? T.allowMachineCli(name) : T.allowMachine(name))}
+                  </MachineName>
+                </span>
               </Button>
             )}
           </div>
