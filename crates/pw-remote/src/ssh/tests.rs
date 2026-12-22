@@ -59,6 +59,12 @@ impl SshAskpass for Answers {
     }
 }
 
+impl HostAskpass for Answers {
+    fn for_host(&self, _name: &str) -> Arc<dyn SshAskpass> {
+        Arc::new(Self(self.0.clone()))
+    }
+}
+
 /// 「원격」 에 올릴 Relay 스크립트를 `script` 로.
 fn dev_dist_with(dir: &Path, script: &str) {
     let dist = dir.join("relay-dist-dev");
@@ -96,7 +102,7 @@ fn setup_with(script: &str) -> Setup {
 }
 
 impl Setup {
-    fn backend(&self, extra: &[(&str, &str)], askpass: Option<Arc<dyn SshAskpass>>) -> SshBackend {
+    fn backend(&self, extra: &[(&str, &str)], askpass: Option<Arc<dyn HostAskpass>>) -> SshBackend {
         SshBackend::new(SshParts {
             keys: Arc::new(Fixed),
             dist: self.dir.path().join("cache/relay-dist"),
@@ -113,7 +119,7 @@ impl Setup {
         )
     }
 
-    fn answers(&self, answer: &str) -> Arc<dyn SshAskpass> {
+    fn answers(&self, answer: &str) -> Arc<dyn HostAskpass> {
         let path = self.dir.path().join("answer.sh");
         write_executable(&path, &format!("#!/bin/sh\nprintf '%s\\n' '{answer}'\n"));
         Arc::new(Answers(path))
@@ -504,3 +510,77 @@ fn a_local_network_block_is_told_apart_from_other_ssh_failures() {
 #[cfg(test)]
 mod direct;
 mod link_forward;
+
+// 질문에는 이 Desktop 목록의 이름이 실린다(PT-04 리뷰 R2) — ssh 가 붙는 주소도, 상대가 보낸 글에 든 이름도 아니다. 가짜 ssh 가 진짜 askpass
+// 세션의 도우미를 부르고, 도우미 자리의 스크립트가 그 토큰을 남긴다.
+#[tokio::test]
+async fn the_question_names_the_host_from_this_desktops_list() {
+    use pw_git::write::{AskpassHint, GitPromptAnswer, GitPromptEvent, GitPromptRequest};
+
+    let s = setup();
+    let (token, done) = (s.dir.path().join("token"), s.dir.path().join("done"));
+    let exe = s.dir.path().join("helper.sh");
+    write_executable(
+        &exe,
+        &format!(
+            "#!/bin/sh\nprintf '%s' \"$PITWALL_ASKPASS_TOKEN\" > '{0}.part'\nmv '{0}.part' '{0}'\nwhile [ ! -e '{1}' ]; do sleep 0.05; done\nexit 1\n",
+            token.display(),
+            done.display()
+        ),
+    );
+    let askpass = Askpass::default();
+    let _through = askpass
+        .serve_through(s.dir.path().join("x.sock"), &exe)
+        .unwrap();
+    let prompts = Prompts::default();
+    let mut window = prompts.listen(PROMPTS_KEY);
+    let backend = s.backend(
+        &[("FAKE_SSH_PASSWORD", "right")],
+        Some(Arc::new(RemoteAskpass::new(
+            askpass.clone(),
+            prompts.clone(),
+        ))),
+    );
+    let entry = HostEntry {
+        name: "Build server".into(),
+        host: "10.0.0.7".into(),
+        ..mini()
+    };
+    let connecting = async { backend.connect(&entry, None, &|_| {}).await };
+    let asking = async {
+        while !token.exists() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let body = Askpass::request_body(
+            &std::fs::read_to_string(&token).unwrap(),
+            "root@production's password: ",
+            AskpassHint::Secret,
+        );
+        let answered = askpass.answer(body);
+        let answering = async {
+            let Some(GitPromptEvent::Open { prompt }) = window.recv().await else {
+                panic!("expected a question");
+            };
+            prompts
+                .answer(PROMPTS_KEY, prompt.prompt_id, GitPromptAnswer::Cancel)
+                .unwrap();
+            prompt.request
+        };
+        let (_, request) = tokio::join!(answered, answering);
+        std::fs::write(&done, "").unwrap();
+        request
+    };
+    let (_, request) = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(connecting, asking)
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        request,
+        GitPromptRequest::Askpass {
+            text: "root@production's password: ".into(),
+            hint: AskpassHint::Secret,
+            remote_host: Some("Build server".into()),
+        }
+    );
+}

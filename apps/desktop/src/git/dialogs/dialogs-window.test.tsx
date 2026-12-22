@@ -102,6 +102,12 @@ function refs(): GitRefs {
   };
 }
 
+// 뜬 순간의 잠금(git/askpass-dialog.test.tsx 가 본다)을 기다리지 않는다.
+vi.mock("../../ui/armed", async (original) => ({
+  ...(await original<typeof import("../../ui/armed")>()),
+  ARM_DELAY_MS: 0,
+}));
+
 vi.mock("../../tauri-transport", async () => {
   const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
   const { DEFAULT_KEYMAP_TOML } = await import("../../keymap/default-keymap");
@@ -714,7 +720,9 @@ it("answers askpass through git.prompt.answer only — the value is not logged, 
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, SECRET);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await click(document.querySelector("[data-testid=git-askpass-dialog] button[type=submit]")!);
+  await click(
+    document.querySelector("[data-testid=git-askpass-dialog] button[data-variant=primary]")!,
+  );
   await vi.waitFor(() => expect(calls("git.prompt.answer")).toHaveLength(1));
   expect(calls("git.prompt.answer")[0]!.params).toEqual({
     projectId: "p1",

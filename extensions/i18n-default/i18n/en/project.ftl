@@ -669,11 +669,28 @@ db-closed-transaction-rolled-back = The open transaction on { $connection } was 
 ## Git authentication (src/git/git-prompts.tsx). git or ssh asks for a password, token, key passphrase or host key confirmation.
 ## The question shown in the dialog is git's or ssh's own text and is not translated.
 
-git-askpass-title = Git asks for your credentials
-git-askpass-confirm-title = Git asks for your confirmation
+# $asker: git | ssh (the ssh that connects a remote host)
+git-askpass-title =
+    { $asker ->
+        [ssh] SSH asks for your credentials to connect to a remote host
+       *[git] Git asks for your credentials
+    }
+git-askpass-confirm-title =
+    { $asker ->
+        [ssh] SSH asks for your confirmation to connect to a remote host
+       *[git] Git asks for your confirmation
+    }
 git-askpass-host-key-title = Unknown host key — connect to this host?
 git-askpass-machine = Asked by git or ssh on { $machine }
-git-askpass-notice-title = Git is waiting for your security key
+git-askpass-notice-title =
+    { $asker ->
+        [ssh] SSH is waiting for your security key to connect to a remote host
+       *[git] Git is waiting for your security key
+    }
+# $host: the name in this Desktop's list of remote hosts
+git-askpass-remote-host = Remote host: { $host }
+# While the field or the buttons are locked after the dialog opens
+git-askpass-locked = Locked so a stray key or click cannot answer — pause for a moment
 git-askpass-input = Answer
 git-askpass-submit = OK
 git-askpass-cancel = Cancel

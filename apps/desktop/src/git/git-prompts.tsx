@@ -33,7 +33,8 @@ import type {
   GitPromptRequest,
   RpcClient,
 } from "@pitwall/rpc-client";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Lock } from "lucide-react";
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
@@ -45,7 +46,8 @@ import { HostConnectionProvider, useHost } from "../rpc/host";
 import { LOCAL_MACHINE, qualify } from "../checkout/checkout";
 import { useLinkedCheckoutHost, useRemoteMembers } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
-import { Button } from "../ui/button";
+import { ARM_DELAY_MS, useArmed } from "../ui/armed";
+import { Button, type ButtonProps } from "../ui/button";
 
 const LOG = "[git]";
 
@@ -59,6 +61,8 @@ export interface AskpassPrompt {
   promptId: number;
   text: string;
   hint: AskpassHint;
+  /** 원격 호스트를 붙이는 ssh 의 질문이면 그 호스트의 이 Desktop 목록의 이름(`remote.prompts` 만 채운다). */
+  remoteHost?: string | null;
 }
 
 /** `workTree` 기준 상대 경로(`/` 구분, git RPC 의 꼴)를 그 작업 트리의 Host 경로로 잇는다 — Windows 의 작업 트리면 `\` 로. */
@@ -171,62 +175,136 @@ export function isHostKeyQuestion(text: string): boolean {
 /** 창에 보일 askpass 질문 글의 최대 글자 수(`pw_git::write::MAX_PROMPT_CHARS` 와 같다). */
 export const MAX_PROMPT_CHARS = 512;
 
+/** 화면에 아무것도 보이지 않는 줄(`pw_git::write::prompt` 의 `is_blank` 와 같은 글자). */
+const BLANK = /^[\s\u00AD\u115F\u1160\u200B-\u200D\u2060-\u2064\u2800\u3164\uFEFF\uFFA0]*$/u;
+
 /**
  * askpass 질문 글을 보일 꼴로: 줄바꿈만 남기고 제어 문자(C0 · DEL · C1 — 탭은 빈칸)와 양방향 제어 문자(방향 표식 · 덮어쓰기 ·
- * 고립)를 빼고, `MAX_PROMPT_CHARS` 글자(코드 포인트)에서 잘라 `…` 를 붙인다. Host 가 이미 같은 규칙(`pw_git::write::askpass_text`)
+ * 고립)를 빼고, 이어진 빈 줄은 하나로(처음 · 끝의 빈 줄은 없이) 줄이고 — 긴 빈 줄로 진짜 질문을 아래로 밀지 못하게 — `MAX_PROMPT_CHARS` 글자(코드 포인트)에서 잘라 `…` 를 붙인다. Host 가 이미 같은 규칙(`pw_git::write::askpass_text`)
  * 으로 다듬어 보내지만 원격 Host(Relay)의 글은 Desktop 이 다시 걷는다 — Desktop 은 Relay 를 믿지 않는다(18-m7-plan 메인 판정
  * M7-P19, M7-15 리뷰 F5). 같은 규칙이라 두 번 걸러도 같다.
  */
 export function askpassText(raw: string): string {
-  let out = "";
-  let count = 0;
+  let clean = "";
   for (const c of raw) {
-    let kept: string | undefined = c;
-    if (c === "\t") kept = " ";
-    else if (c !== "\n" && /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(c))
-      kept = undefined;
-    if (kept === undefined) continue;
-    if (count === MAX_PROMPT_CHARS) return `${out}…`;
-    out += kept;
-    count += 1;
+    if (c === "\t") clean += " ";
+    else if (c === "\n" || !/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u.test(c))
+      clean += c;
   }
-  return out;
+  const lines: string[] = [];
+  for (const line of clean.split("\n")) {
+    if (BLANK.test(line)) {
+      if (lines.length > 0 && lines.at(-1) !== "") lines.push("");
+    } else lines.push(line);
+  }
+  if (lines.at(-1) === "") lines.pop();
+  const points = Array.from(lines.join("\n"));
+  return points.length > MAX_PROMPT_CHARS
+    ? `${points.slice(0, MAX_PROMPT_CHARS).join("")}…`
+    : points.join("");
+}
+
+/** askpass 의 답이 되는 단추. 잠긴 동안의 누름과, 잠긴 동안 시작해 풀린 뒤 뗀 누름은 받지 않는다. */
+function AnswerButton({
+  locked,
+  lockNote,
+  onPress,
+  children,
+  ...rest
+}: Pick<ButtonProps, "variant" | "autoFocus" | "children"> & {
+  locked: boolean;
+  /** 잠근 까닭을 적은 요소의 id. */
+  lockNote: string;
+  onPress(): void;
+}) {
+  const down = useRef(false);
+  return (
+    <Button
+      {...rest}
+      size="md"
+      aria-disabled={locked || undefined}
+      aria-describedby={locked ? lockNote : undefined}
+      className="inline-flex items-center gap-1.5 aria-disabled:opacity-50"
+      onPointerDown={() => (down.current = !locked)}
+      onClick={(e) => {
+        // `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다.
+        const started = e.detail === 0 || down.current;
+        down.current = false;
+        if (!locked && started) onPress();
+      }}
+    >
+      {locked && <Lock size={12} aria-hidden />}
+      {children}
+    </Button>
+  );
 }
 
 /**
  * askpass 질문의 다이얼로그(git · 원격 호스트의 ssh 가 같이 쓴다). `machine` 은 질문을 낸 다른 머신의 이름(Desktop 의 별명 — Relay 가
  * 댄 이름이 아니다, 18-m7-plan 메인 판정 M7-P19)이다. 있으면 제목 위에 「<머신> 의 git · ssh 가 묻는다」 를 글로 보인다 — 사람이
  * 원격의 질문을 이 Mac 의 것으로 읽고 암호를 넣지 않게(M7-15). 이 머신의 질문이면 비운다.
+ *
+ * `asker` 가 `ssh` 면 원격 호스트를 붙이는 ssh 의 질문이다 — 제목이 ssh 라고 말하고 `prompt.remoteHost`(우리 목록의 이름)를 따로 보인다.
+ * 상대가 보낸 글은 왼쪽 선을 그은 인용 안에만 그려, 그 안에 다른 호스트 이름을 적어도 우리가 붙인 이름으로 보이지 않는다.
+ *
+ * **뜬 뒤 잠깐 잠근다**(ui/armed.ts). 칸과 단추의 잠금은 따로다:
+ * - 칸 · 키: 원격 ssh 의 질문은 뒤에서 저절로 다시 붙다가도 온다. 에디터에 치던 글과 Enter · Esc 가 암호나 취소로 가지 않게, 키가 멎을
+ *   때까지 키를 버리고(에디터로도 돌아가지 않는다) 칸을 읽기 전용으로 둔다. 칸을 마우스로 누르면 곧바로 받는다.
+ * - 단추 · 바깥 누름: MCP 승인의 허용 단추와 같은 잠금이다. 뜬 순간의 누름이나 앞 질문의 단추를 두 번 누른 둘째 누름이 모르는 호스트 키를
+ *   받아들이거나 취소가 되지 않게 한다. 화면 낭독기의 누름도 같다. `disabled` 가 아니라 `aria-disabled` 다 — 처음 포커스가 단추인 질문이
+ *   있다.
  */
 export function AskpassDialog({
   prompt,
   machine,
+  asker = "git",
   onAnswer,
 }: {
   prompt: AskpassPrompt;
   machine?: string;
+  asker?: "git" | "ssh";
   onAnswer(answer: GitPromptAnswer): void;
 }) {
   const T = useProjectStrings().git.askpass;
   // 답은 제출할 때 칸에서 읽는다(React 상태가 아니다 — 실기 2회차 F-7): 접근성 도구의 값 설정 · 자동 채우기는 `input` 이벤트 없이
   // 칸을 바꿀 수 있고, 상태를 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다. 칸에 보이는 것이 답이다.
   const field = useRef<HTMLInputElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const armed = useArmed(ARM_DELAY_MS, 0, content);
+  const pressable = useArmed(ARM_DELAY_MS);
+  const lockNote = useId();
   useKeymapPopup(true);
+  // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
+  const dropKey = (e: KeyboardEvent) => {
+    if (!armed && (e.key === "Enter" || !(e.metaKey || e.ctrlKey))) e.preventDefault();
+  };
+  const send = () => onAnswer({ kind: "askpass", value: field.current?.value ?? "" });
+  // 칸의 Enter. [확인] 은 submit 단추가 아니다 — 그러면 Enter 도 그 단추의 누름으로 와서 두 잠금을 가를 수 없다.
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onAnswer({ kind: "askpass", value: field.current?.value ?? "" });
+    if (armed) send();
   };
+  const lock = { locked: !pressable, lockNote };
   const text = askpassText(prompt.text);
   const hostKey = prompt.hint === "secret" && isHostKeyQuestion(text);
   const title = hostKey
     ? T.hostKeyTitle
-    : { secret: T.title, confirm: T.confirmTitle, notice: T.noticeTitle }[prompt.hint];
+    : { secret: T.title, confirm: T.confirmTitle, notice: T.noticeTitle }[prompt.hint](asker);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onAnswer(CANCEL)}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content
+          ref={content}
           data-testid="git-askpass-dialog"
+          data-locked={armed ? undefined : ""}
+          onKeyDownCapture={dropKey}
+          onEscapeKeyDown={(e) => {
+            if (!armed) e.preventDefault();
+          }}
+          onInteractOutside={(e) => {
+            if (!pressable) e.preventDefault();
+          }}
           className="sheet-top fixed left-1/2 flex w-[460px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
           {machine !== undefined && (
@@ -234,23 +312,38 @@ export function AskpassDialog({
               data-testid="git-askpass-machine"
               className="text-ui-sm leading-4 text-ui-muted-foreground"
             >
-              {T.machine(machine)}
+              {T.machine(askpassText(machine))}
             </p>
           )}
           <Dialog.Title className="text-ui-lg font-semibold">{title}</Dialog.Title>
-          <Dialog.Description className="break-all whitespace-pre-line text-ui-muted-foreground">
+          {asker === "ssh" && prompt.remoteHost != null && (
+            <p data-testid="git-askpass-host" className="break-all">
+              {T.remoteHost(askpassText(prompt.remoteHost))}
+            </p>
+          )}
+          <Dialog.Description className="max-h-[40vh] overflow-y-auto border-l-2 border-ui-border pl-2 break-all whitespace-pre-line text-ui-muted-foreground">
             {text}
           </Dialog.Description>
+          {/* 풀려도 자리를 남긴다 — 단추가 마우스 아래에서 움직이지 않게. */}
+          <p
+            id={lockNote}
+            data-testid="git-askpass-lock"
+            role="status"
+            className={`flex items-center gap-1.5 text-ui-sm text-ui-muted-foreground ${armed && pressable ? "invisible" : ""}`}
+          >
+            <Lock size={12} aria-hidden className="flex-none" />
+            {T.locked}
+          </p>
           {hostKey && (
             <div className="flex justify-end gap-2">
               {/* 처음 포커스는 [취소] 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이다(M7-P17). [예] 는 ssh 가 받는 `yes` 다.
                   Enter 가 누르는 [취소] 가 primary 로 오른쪽 끝이다(ui/button.tsx). */}
-              <Button size="md" onClick={() => onAnswer({ kind: "askpass", value: "yes" })}>
+              <AnswerButton onPress={() => onAnswer({ kind: "askpass", value: "yes" })} {...lock}>
                 {T.yes}
-              </Button>
-              <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+              </AnswerButton>
+              <AnswerButton variant="neutral" autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
                 {T.cancel}
-              </Button>
+              </AnswerButton>
             </div>
           )}
           {prompt.hint === "secret" && !hostKey && (
@@ -261,16 +354,17 @@ export function AskpassDialog({
                 autoFocus
                 autoComplete="off"
                 spellCheck={false}
-                className="rounded-sm border border-ui-border bg-ui-background px-2 py-1"
+                readOnly={!armed}
+                className="rounded-sm border border-ui-border bg-ui-background px-2 py-1 read-only:opacity-60"
                 ref={field}
               />
               <div className="flex justify-end gap-2">
-                <Button size="md" onClick={() => onAnswer(CANCEL)}>
+                <AnswerButton onPress={() => onAnswer(CANCEL)} {...lock}>
                   {T.cancel}
-                </Button>
-                <Button variant="primary" size="md" type="submit">
+                </AnswerButton>
+                <AnswerButton variant="primary" onPress={send} {...lock}>
                   {T.submit}
-                </Button>
+                </AnswerButton>
               </div>
             </form>
           )}
@@ -278,19 +372,19 @@ export function AskpassDialog({
             <div className="flex justify-end gap-2">
               {/* 처음 포커스는 「아니오」 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이라 뜬 순간 친 Enter · Space 로 예가 되면
                   안 된다(신뢰 확인 · 위험 작업 확인과 같은 원칙). */}
-              <Button size="md" onClick={() => onAnswer({ kind: "proceed" })}>
+              <AnswerButton onPress={() => onAnswer({ kind: "proceed" })} {...lock}>
                 {T.yes}
-              </Button>
-              <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+              </AnswerButton>
+              <AnswerButton variant="neutral" autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
                 {T.no}
-              </Button>
+              </AnswerButton>
             </div>
           )}
           {prompt.hint === "notice" && (
             <div className="flex justify-end gap-2">
-              <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(CANCEL)}>
+              <AnswerButton variant="primary" autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
                 {T.dismiss}
-              </Button>
+              </AnswerButton>
             </div>
           )}
         </Dialog.Content>

@@ -98,11 +98,37 @@ impl RemoteAskpass {
     }
 }
 
-impl SshAskpass for RemoteAskpass {
+/// 붙이는 호스트마다의 askpass.
+pub trait HostAskpass: Send + Sync {
+    /// `name` 은 목록의 이름([`HostEntry::name`])이다 — 질문에 실려 창이 어느 호스트의 것인지 보인다.
+    fn for_host(&self, name: &str) -> Arc<dyn SshAskpass>;
+}
+
+impl HostAskpass for RemoteAskpass {
+    fn for_host(&self, name: &str) -> Arc<dyn SshAskpass> {
+        Arc::new(NamedAskpass {
+            askpass: self.askpass.clone(),
+            prompts: self.prompts.clone(),
+            name: name.to_owned(),
+        })
+    }
+}
+
+/// [`RemoteAskpass`] 의 호스트 하나.
+struct NamedAskpass {
+    askpass: Askpass,
+    prompts: Prompts,
+    name: String,
+}
+
+impl SshAskpass for NamedAskpass {
     fn session(&self) -> Option<AskpassSession> {
-        let session = self
-            .askpass
-            .session(PROMPTS_KEY, &self.prompts, ASKPASS_TIMEOUT)?;
+        let session = self.askpass.session_for_host(
+            PROMPTS_KEY,
+            &self.name,
+            &self.prompts,
+            ASKPASS_TIMEOUT,
+        )?;
         let mut env = Vec::new();
         session.apply(&mut env);
         // 창에 질문이 떠 있는 동안은 `Ssh::run` 의 시간 상한을 세지 않는다.
@@ -119,7 +145,7 @@ pub struct SshParts {
     /// `$CACHE/relay-dist/`(서명 매니페스트로 검증한 바이너리)와 받기.
     pub dist: PathBuf,
     pub fetch: Arc<dyn Fetch>,
-    pub askpass: Option<Arc<dyn SshAskpass>>,
+    pub askpass: Option<Arc<dyn HostAskpass>>,
     /// 페어링 표에 남길 이 기기의 이름(`[A-Za-z0-9._-]`, 64자까지).
     pub device_name: String,
     /// `~/.ssh/config` 를 찾을 홈.
@@ -205,7 +231,7 @@ impl SshBackend {
             ssh = ssh.env(env.clone());
         }
         if let Some(askpass) = &self.parts.askpass {
-            ssh = ssh.askpass(Arc::clone(askpass));
+            ssh = ssh.askpass(askpass.for_host(&entry.name));
         }
         Ok(ssh)
     }
