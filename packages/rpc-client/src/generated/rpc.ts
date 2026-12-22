@@ -6829,8 +6829,11 @@ export type GitPromptRequest =
 /**
  *  git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은
  *  것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.
+ * 
+ *  `remoteHost` 는 원격 호스트를 붙이는 ssh 의 질문(`remote.prompts`)이면 그 호스트의 **이 Desktop 목록의** 이름이다 — 상대가 보낸
+ *  글에서 뽑지 않는다. 그 밖의 질문은 `null`. 다른 머신(Relay)이 낸 `git.prompts` 의 값은 창이 읽지 않는다.
  */
-{ kind: "askpass"; text: string; hint: AskpassHint } | 
+{ kind: "askpass"; text: string; hint: AskpassHint; remoteHost?: string | null } | 
 /**
  *  작업 트리를 바꾸는 쓰기를 하기 전이다. 창은 이 경로와 겹치는 미저장 문서가 있으면 확인하고(M1-13 의 확인 — 저장 · 저장 안
  *  함 · 취소), 없으면 바로 `proceed` 로 답한다. `paths` 는 `workTree` 기준 상대 경로(`/` 구분)이고, `null` 이면 작업 트리

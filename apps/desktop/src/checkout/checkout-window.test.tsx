@@ -1104,7 +1104,10 @@ const sshAsks = (promptId: number, text: string) =>
     for (const send of fake.remotePrompts)
       send({
         kind: "open",
-        prompt: { promptId, request: { kind: "askpass", text, hint: "secret" } },
+        prompt: {
+          promptId,
+          request: { kind: "askpass", text, hint: "secret", remoteHost: "mini" },
+        },
       });
   });
 const HOST = JSON.stringify({ hostId: "local" });
@@ -1133,6 +1136,10 @@ it("asks the remote ssh question in a project tab, and listens before it opens t
   await vi.waitFor(() => expect(askpassDialogs()).toHaveLength(1));
   const dialog = askpassDialogs()[0]!;
   expect(dialog.textContent).toContain("me@mini's password");
+  expect(dialog.querySelector("h2")?.textContent).toContain("ssh");
+  expect(dialog.querySelector("[data-testid=git-askpass-host]")?.textContent).toBe(
+    "원격 호스트: mini",
+  );
   dialog.querySelector<HTMLInputElement>("input")!.value = "typed";
   await act(async () => dialog.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
   await settle();

@@ -1007,6 +1007,7 @@ async fn an_answer_given_through_the_rpc_is_hidden_from_the_log_and_only_host_co
                 GitPromptRequest::Askpass {
                     text: "dev@mini's password: ".into(),
                     hint: AskpassHint::Secret,
+                    remote_host: None,
                 },
                 Duration::from_secs(10),
             )

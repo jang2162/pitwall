@@ -345,11 +345,13 @@ export function projectStrings(t: Translate) {
     },
     git: {
       askpass: {
-        title: t("git-askpass-title"),
-        confirmTitle: t("git-askpass-confirm-title"),
+        title: (asker: "git" | "ssh") => t("git-askpass-title", { asker }),
+        confirmTitle: (asker: "git" | "ssh") => t("git-askpass-confirm-title", { asker }),
         hostKeyTitle: t("git-askpass-host-key-title"),
         machine: (machine: string) => t("git-askpass-machine", { machine }),
-        noticeTitle: t("git-askpass-notice-title"),
+        noticeTitle: (asker: "git" | "ssh") => t("git-askpass-notice-title", { asker }),
+        remoteHost: (host: string) => t("git-askpass-remote-host", { host }),
+        locked: t("git-askpass-locked"),
         input: t("git-askpass-input"),
         submit: t("git-askpass-submit"),
         cancel: t("git-askpass-cancel"),

@@ -33,7 +33,8 @@ import type {
   GitPromptRequest,
   RpcClient,
 } from "@pitwall/rpc-client";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Lock } from "lucide-react";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
@@ -45,6 +46,7 @@ import { HostConnectionProvider, useHost } from "../rpc/host";
 import { LOCAL_MACHINE, qualify } from "../checkout/checkout";
 import { useLinkedCheckoutHost, useRemoteMembers } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
+import { ARM_DELAY_MS, useArmed } from "../ui/armed";
 import { Button } from "../ui/button";
 
 const LOG = "[git]";
@@ -59,6 +61,8 @@ export interface AskpassPrompt {
   promptId: number;
   text: string;
   hint: AskpassHint;
+  /** 원격 호스트를 붙이는 ssh 의 질문이면 그 호스트의 이 Desktop 목록의 이름(`remote.prompts` 만 채운다). */
+  remoteHost?: string | null;
 }
 
 /** `workTree` 기준 상대 경로(`/` 구분, git RPC 의 꼴)를 그 작업 트리의 Host 경로로 잇는다 — Windows 의 작업 트리면 `\` 로. */
@@ -197,21 +201,36 @@ export function askpassText(raw: string): string {
  * askpass 질문의 다이얼로그(git · 원격 호스트의 ssh 가 같이 쓴다). `machine` 은 질문을 낸 다른 머신의 이름(Desktop 의 별명 — Relay 가
  * 댄 이름이 아니다, 18-m7-plan 메인 판정 M7-P19)이다. 있으면 제목 위에 「<머신> 의 git · ssh 가 묻는다」 를 글로 보인다 — 사람이
  * 원격의 질문을 이 Mac 의 것으로 읽고 암호를 넣지 않게(M7-15). 이 머신의 질문이면 비운다.
+ *
+ * `asker` 가 `ssh` 면 원격 호스트를 붙이는 ssh 의 질문이다 — 제목이 ssh 라고 말하고 `prompt.remoteHost`(우리 목록의 이름)를 따로 보인다.
+ * 상대가 보낸 글은 왼쪽 선을 그은 인용 안에만 그려, 그 안에 다른 호스트 이름을 적어도 우리가 붙인 이름으로 보이지 않는다.
+ *
+ * **뜬 뒤 키가 멎을 때까지 잠근다**(ui/armed.ts): 원격 ssh 의 질문은 뒤에서 저절로 다시 붙다가도 온다. 에디터에 치던 글과 Enter · Esc 가
+ * 암호나 취소로 가지 않게, 잠긴 동안의 키는 버리고(에디터로도 돌아가지 않는다) 칸을 읽기 전용으로 둔다. 칸 · 단추를 마우스로 누르면 곧바로
+ * 받는다.
  */
 export function AskpassDialog({
   prompt,
   machine,
+  asker = "git",
   onAnswer,
 }: {
   prompt: AskpassPrompt;
   machine?: string;
+  asker?: "git" | "ssh";
   onAnswer(answer: GitPromptAnswer): void;
 }) {
   const T = useProjectStrings().git.askpass;
   // 답은 제출할 때 칸에서 읽는다(React 상태가 아니다 — 실기 2회차 F-7): 접근성 도구의 값 설정 · 자동 채우기는 `input` 이벤트 없이
   // 칸을 바꿀 수 있고, 상태를 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다. 칸에 보이는 것이 답이다.
   const field = useRef<HTMLInputElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const armed = useArmed(ARM_DELAY_MS, 0, content);
   useKeymapPopup(true);
+  // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
+  const dropKey = (e: KeyboardEvent) => {
+    if (!armed && (e.key === "Enter" || !(e.metaKey || e.ctrlKey))) e.preventDefault();
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     onAnswer({ kind: "askpass", value: field.current?.value ?? "" });
@@ -220,13 +239,22 @@ export function AskpassDialog({
   const hostKey = prompt.hint === "secret" && isHostKeyQuestion(text);
   const title = hostKey
     ? T.hostKeyTitle
-    : { secret: T.title, confirm: T.confirmTitle, notice: T.noticeTitle }[prompt.hint];
+    : { secret: T.title, confirm: T.confirmTitle, notice: T.noticeTitle }[prompt.hint](asker);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onAnswer(CANCEL)}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content
+          ref={content}
           data-testid="git-askpass-dialog"
+          data-locked={armed ? undefined : ""}
+          onKeyDownCapture={dropKey}
+          onEscapeKeyDown={(e) => {
+            if (!armed) e.preventDefault();
+          }}
+          onInteractOutside={(e) => {
+            if (!armed) e.preventDefault();
+          }}
           className="sheet-top fixed left-1/2 flex w-[460px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
         >
           {machine !== undefined && (
@@ -238,9 +266,23 @@ export function AskpassDialog({
             </p>
           )}
           <Dialog.Title className="text-ui-lg font-semibold">{title}</Dialog.Title>
-          <Dialog.Description className="break-all whitespace-pre-line text-ui-muted-foreground">
+          {asker === "ssh" && prompt.remoteHost != null && (
+            <p data-testid="git-askpass-host" className="break-all">
+              {T.remoteHost(prompt.remoteHost)}
+            </p>
+          )}
+          <Dialog.Description className="max-h-[40vh] overflow-y-auto border-l-2 border-ui-border pl-2 break-all whitespace-pre-line text-ui-muted-foreground">
             {text}
           </Dialog.Description>
+          {/* 풀려도 자리를 남긴다 — 단추가 마우스 아래에서 움직이지 않게. */}
+          <p
+            data-testid="git-askpass-lock"
+            role="status"
+            className={`flex items-center gap-1.5 text-ui-sm text-ui-muted-foreground ${armed ? "invisible" : ""}`}
+          >
+            <Lock size={12} aria-hidden className="flex-none" />
+            {T.locked}
+          </p>
           {hostKey && (
             <div className="flex justify-end gap-2">
               {/* 처음 포커스는 [취소] 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이다(M7-P17). [예] 는 ssh 가 받는 `yes` 다.
@@ -261,7 +303,8 @@ export function AskpassDialog({
                 autoFocus
                 autoComplete="off"
                 spellCheck={false}
-                className="rounded-sm border border-ui-border bg-ui-background px-2 py-1"
+                readOnly={!armed}
+                className="rounded-sm border border-ui-border bg-ui-background px-2 py-1 read-only:opacity-60"
                 ref={field}
               />
               <div className="flex justify-end gap-2">

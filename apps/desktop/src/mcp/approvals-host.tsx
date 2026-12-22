@@ -164,7 +164,7 @@ export function WindowApprovals({
   projectId: string | null;
   native?: ApprovalNative;
   store?: ApprovalStore;
-  /** 허용 단추를 잠그는 시간(approval-dialog.tsx 의 `ARM_DELAY_MS`). 시험만 바꾼다. */
+  /** 허용 단추를 잠그는 시간(ui/armed.ts 의 `ARM_DELAY_MS`). 시험만 바꾼다. */
   armDelayMs?: number;
   /** 요청이 온 머신 — 그 머신 Relay 의 허브를 들을 때(다이얼로그의 「<머신> 의 에이전트」). 이 Desktop 의 허브면 없다. */
   origin?: string;

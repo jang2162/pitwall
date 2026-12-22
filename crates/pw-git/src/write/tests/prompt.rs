@@ -12,6 +12,7 @@ fn askpass() -> GitPromptRequest {
     GitPromptRequest::Askpass {
         text: "Password for 'https://host': ".into(),
         hint: AskpassHint::Secret,
+        remote_host: None,
     }
 }
 
@@ -193,6 +194,7 @@ async fn each_askpass_hint_takes_only_its_answers() {
             let request = GitPromptRequest::Askpass {
                 text: "q".into(),
                 hint,
+                remote_host: None,
             };
             async move { prompts.ask("p", request, LONG).await }
         });
@@ -259,9 +261,22 @@ fn prompts_and_answers_have_the_documented_wire_format() {
         serde_json::to_value(GitPromptRequest::Askpass {
             text: "q".into(),
             hint: AskpassHint::Confirm,
+            remote_host: None,
         })
         .unwrap(),
-        serde_json::json!({ "kind": "askpass", "text": "q", "hint": "confirm" })
+        serde_json::json!({ "kind": "askpass", "text": "q", "hint": "confirm", "remoteHost": null })
+    );
+    // 호스트 이름이 없는 글도 읽는다.
+    assert_eq!(
+        serde_json::from_value::<GitPromptRequest>(
+            serde_json::json!({ "kind": "askpass", "text": "q", "hint": "confirm" })
+        )
+        .unwrap(),
+        GitPromptRequest::Askpass {
+            text: "q".into(),
+            hint: AskpassHint::Confirm,
+            remote_host: None,
+        }
     );
     let event = GitPromptEvent::Open {
         prompt: GitPrompt {

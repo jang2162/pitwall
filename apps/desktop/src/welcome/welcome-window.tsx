@@ -394,7 +394,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         )}
         <section className={`min-w-0 flex-1 flex-col ${tab === "projects" ? "flex" : "hidden"}`}>
           <Command
-            label={T.list.label}
+            label={T.list.search}
             filter={searchFilter}
             value={selected}
             onValueChange={setChosen}
@@ -434,7 +434,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                   // 검색 칸의 포커스를 지킨다 — 클릭한 뒤에도 ↑↓ · Enter 가 목록으로 간다.
                   onMouseDown={(e) => e.preventDefault()}
                 >
-                  <Command.List className={`${COLUMN} py-1`}>
+                  <Command.List label={T.list.label} className={`${COLUMN} py-1`}>
                     <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
                       {list.length === 0 ? T.list.empty : T.list.noMatch}
                     </Command.Empty>

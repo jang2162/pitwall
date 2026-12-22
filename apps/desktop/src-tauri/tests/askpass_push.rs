@@ -181,6 +181,7 @@ async fn the_askpass_answer_authenticates_a_push_and_is_kept_nowhere() {
         [GitPromptRequest::Askpass {
             text: QUESTION.into(),
             hint: pw_git::write::AskpassHint::Secret,
+            remote_host: None,
         }],
         "the question went to the project window"
     );

@@ -5,12 +5,13 @@
 import { LocalizationProvider } from "@fluent/react";
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GitPromptAnswer } from "@pitwall/rpc-client";
 
 import { bundledLocalization } from "../i18n/testing";
-import { AskpassDialog, askpassText, MAX_PROMPT_CHARS } from "./git-prompts";
+import { ARM_DELAY_MS } from "../ui/armed";
+import { AskpassDialog, type AskpassPrompt, askpassText, MAX_PROMPT_CHARS } from "./git-prompts";
 
 // 키맵의 팝업 표시는 이 시험이 보는 것이 아니다(키맵 제공자는 Host 연결을 요구한다).
 vi.mock("../keymap/keymap-provider", () => ({ useKeymapPopup: () => {} }));
@@ -103,4 +104,163 @@ it("answers with what the field holds even when it changed without an input even
       .click(),
   );
   expect(answers).toEqual([{ kind: "askpass", value: "typed-user" }]);
+});
+
+// --- 뜬 뒤의 잠금(PT-04 리뷰 R1) · 묻는 쪽(R2). ---
+
+const dialog = () => document.querySelector<HTMLElement>("[data-testid=git-askpass-dialog]")!;
+const field = () => dialog().querySelector<HTMLInputElement>("input")!;
+const locked = () => dialog().hasAttribute("data-locked");
+const buttonNamed = (name: string) =>
+  [...dialog().querySelectorAll("button")].find((b) => b.textContent === name)!;
+const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+/** 포커스가 있는 자리에 키를 누른다. 다이얼로그가 버렸으면 참. */
+function key(name: string, mods: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", {
+    key: name,
+    bubbles: true,
+    cancelable: true,
+    ...mods,
+  });
+  act(() => void (document.activeElement ?? document.body).dispatchEvent(event));
+  return event.defaultPrevented;
+}
+const point = (el: Element) =>
+  act(() => void el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+
+describe("the lock right after it opens", () => {
+  let answers: GitPromptAnswer[];
+  let focused: boolean;
+  function ask(over: Partial<AskpassPrompt> = {}, asker: "git" | "ssh" = "ssh") {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    act(() =>
+      root!.render(
+        <StrictMode>
+          <LocalizationProvider l10n={bundledLocalization("ko")}>
+            <AskpassDialog
+              prompt={{ promptId: 1, text: "me@mini's password: ", hint: "secret", ...over }}
+              asker={asker}
+              onAnswer={(a) => answers.push(a)}
+            />
+          </LocalizationProvider>
+        </StrictMode>,
+      ),
+    );
+  }
+  beforeEach(() => {
+    vi.useFakeTimers();
+    answers = [];
+    focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+  });
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = undefined;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it.each(["git", "ssh"] as const)(
+    "drops what was being typed until the keys pause for a second (%s)",
+    (asker) => {
+      ask({}, asker);
+      expect(document.activeElement).toBe(field());
+      expect(locked()).toBe(true);
+      expect(field().readOnly).toBe(true);
+      expect(dialog().querySelector("[data-testid=git-askpass-lock]")?.className).not.toMatch(
+        /invisible/,
+      );
+      // 1초가 넘게 쳐도 풀리지 않는다.
+      for (const name of ["c", "o", "n", " ", "Tab", "Enter", "Escape", "x"]) {
+        wait(ARM_DELAY_MS - 1);
+        expect(key(name), name).toBe(true);
+      }
+      expect(key("Enter", { metaKey: true })).toBe(true);
+      expect(locked()).toBe(true);
+      expect(answers).toEqual([]);
+
+      wait(ARM_DELAY_MS - 1);
+      expect(locked()).toBe(true);
+      wait(1);
+      expect(locked()).toBe(false);
+      expect(field().readOnly).toBe(false);
+      expect(dialog().querySelector("[data-testid=git-askpass-lock]")?.className).toMatch(
+        /invisible/,
+      );
+      expect(key("p")).toBe(false);
+      expect(key("Enter")).toBe(false);
+      key("Escape");
+      expect(answers).toEqual([{ kind: "cancel" }]);
+    },
+  );
+
+  it("answers at once when the field or a button is pressed with the mouse", () => {
+    ask();
+    point(dialog());
+    expect(locked()).toBe(true);
+    point(field());
+    expect(locked()).toBe(false);
+    expect(key("p")).toBe(false);
+    act(() => root?.unmount());
+
+    ask();
+    point(buttonNamed("취소"));
+    expect(locked()).toBe(false);
+    act(() => buttonNamed("취소").click());
+    expect(answers).toEqual([{ kind: "cancel" }]);
+  });
+
+  it("does not take a click outside for a cancel while locked", () => {
+    ask();
+    // Radix 는 바깥 누름을 뜬 다음 차례부터 듣고, 누름이 클릭으로 끝난 다음 차례에 닫는다.
+    const clickOutside = () => {
+      wait(1);
+      point(document.body);
+      act(() => document.body.click());
+      wait(1);
+    };
+    clickOutside();
+    expect(answers).toEqual([]);
+    expect(locked()).toBe(true);
+    wait(ARM_DELAY_MS);
+    clickOutside();
+    expect(answers).toEqual([{ kind: "cancel" }]);
+  });
+
+  it("counts only while the window has the focus, and stays unlocked once unlocked", () => {
+    focused = false;
+    ask();
+    wait(ARM_DELAY_MS * 5);
+    expect(locked()).toBe(true);
+    focused = true;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    wait(ARM_DELAY_MS);
+    expect(locked()).toBe(false);
+    // 암호를 복사하러 다른 앱에 다녀온다.
+    act(() => void window.dispatchEvent(new Event("blur")));
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(locked()).toBe(false);
+  });
+
+  it("says ssh asks and names the host apart from the text the other side sent", () => {
+    ask({ text: "Remote host: production\npassword: ", remoteHost: "build-server" });
+    expect(dialog().querySelector("h2")?.textContent).toBe(
+      "원격 호스트에 붙는 ssh 가 인증 정보를 묻는다",
+    );
+    const host = dialog().querySelector("[data-testid=git-askpass-host]")!;
+    expect(host.textContent).toBe("원격 호스트: build-server");
+    const sent = [...dialog().querySelectorAll("p")].find((p) =>
+      p.textContent?.includes("production"),
+    )!;
+    expect(sent).not.toBe(host);
+    expect(sent.className).toContain("border");
+    act(() => root?.unmount());
+
+    // git 의 질문에 실린 이름은 읽지 않는다 — 다른 머신의 Relay 가 보낸 것일 수 있다.
+    ask({ remoteHost: "build-server" }, "git");
+    expect(dialog().querySelector("h2")?.textContent).toBe("git 이 인증 정보를 묻는다");
+    expect(dialog().querySelector("[data-testid=git-askpass-host]")).toBeNull();
+  });
 });
