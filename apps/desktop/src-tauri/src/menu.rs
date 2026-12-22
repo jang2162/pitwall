@@ -50,7 +50,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use pw_i18n::{FluentArgs, I18n, Localizer};
-use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, Webview};
 
 use crate::tabs::contract::MoveTarget;
@@ -626,8 +626,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     ];
     let window_menu = {
         let [minimize, maximize, fullscreen] = &window_items;
-        Submenu::with_items(
+        // 이 id 의 메뉴에 macOS 가 창 목록을 붙인다(`tauri` 의 `init_app_menu`). 목록의 이름은 창 제목 — 보이는 탭의 이름이다.
+        Submenu::with_id_and_items(
             app,
+            WINDOW_SUBMENU_ID,
             t("menu-window"),
             true,
             &[
