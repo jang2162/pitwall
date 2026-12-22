@@ -2,7 +2,7 @@
 
 목표: **「한 창 위쪽의 탭 줄로 프로젝트를 오가고, 시작 화면(옛 S1 웰컴)은 그 탭 줄의 「+」 가 여는 「새 탭」 화면이 된다.」** 사용자 결정은 06-roadmap.md 「결정 기록」 의 D90 — 앱 안 탭이다(macOS 기본 창 탭은 고르지 않았다).
 
-이 설계는 **승인됐다**(2026-12-22, 사용자). 고른 것과 그 대가는 「결정」 에 있고, 구현은 「작업 분할」 의 행 단위로 한다. 탭마다 webview 를 두는 구조(PT-D2)는 PT-01 의 결과가 막으면 다시 정한다.
+이 설계는 **승인됐다**(2026-12-22, 사용자). 고른 것과 그 대가는 「결정」 에 있고, 구현은 「작업 분할」 의 행 단위로 한다. 탭마다 webview 를 두는 구조(PT-D2)는 **아직 확정이 아니다** — PT-01 이 잰 것에는 막는 결과가 없었지만, 「사람 확인 대기」 의 항목이 막으면 다시 정한다.
 
 ## 범위
 
@@ -29,37 +29,67 @@
 
 ## 2. 한 webview 냐, 탭마다 webview 냐
 
-**고른 쪽: 탭마다 webview 하나**(PT-D2 — PT-01 의 결과가 막으면 다시 정한다). 한 OS 창에 Tauri 의 자식 webview(`Window::add_child`)를 탭마다 두고, 보이는 탭 하나만 `show` 하고 나머지는 `hide` 한다. 탭 webview 의 label 은 지금 창 label 그대로다 — 프로젝트 탭은 `project-<묶음 id>`, 새 탭 화면은 `welcome-<n>`.
+**고른 쪽: 탭마다 webview 하나**(PT-D2 — 「사람 확인 대기」 의 항목이 막으면 다시 정한다). 한 OS 창에 Tauri 의 자식 webview(`Window::add_child`)를 탭마다 두고, 보이는 탭 하나만 `show` 하고 나머지는 `hide` 한다. 탭 webview 의 label 은 지금 창 label 그대로다 — 프로젝트 탭은 `project-<묶음 id>`, 새 탭 화면은 `welcome-<n>`.
 
 | 기준 | 한 webview 에서 프로젝트를 바꿔 그림 | 탭마다 webview (고름) |
 |---|---|---|
 | Host 범위 · 보안 경계 | 웹뷰 하나가 모든 열린 프로젝트에 연결해야 한다. 지금 Host 는 **웹뷰 label 로** 그 웹뷰가 열 수 있는 묶음을 가른다(`ipc.rs` 의 `caller_for` · `window_admits` — 18-m7-plan M7-11 리뷰 F1) — label 이 하나가 되면 웹뷰가 스스로 「나는 이 탭」 이라고 대는 값으로 가르게 되어 경계가 사라진다. 한 페이지의 결함이 모든 열린 프로젝트에 닿는다 | 지금 규칙 그대로다. 탭 webview 하나 = label 하나 = 묶음 하나 |
-| 프로젝트별 상태의 격리(에디터 문서 · LSP 세션 · 터미널 · 실행 · 키맵 범위 · dockview · 알림 기록 · 툴팁 층 · 쿼리 캐시) | 지금 모두 「한 JS 영역에 프로젝트 하나」 로 만들어져 있다(`layout/project-window.tsx` 의 `useWindowProjectState`, `window-kind.ts` 가 `?window=project&project=<id>` 로 프로젝트를 받음, 알림 기록 「창마다 메모리」 — 10-ui.md 「빈 상태 · 오류 상태」). 전부 프로젝트 열쇠로 다시 짜야 한다 | 그대로다. 웹뷰마다 따로 JS 영역이다. WebKit 이 웹뷰마다 WebContent 프로세스를 따로 두면 한 탭이 멈추거나 죽어도 다른 탭은 산다(PT-01 에서 본다) |
+| 프로젝트별 상태의 격리(에디터 문서 · LSP 세션 · 터미널 · 실행 · 키맵 범위 · dockview · 알림 기록 · 툴팁 층 · 쿼리 캐시) | 지금 모두 「한 JS 영역에 프로젝트 하나」 로 만들어져 있다(`layout/project-window.tsx` 의 `useWindowProjectState`, `window-kind.ts` 가 `?window=project&project=<id>` 로 프로젝트를 받음, 알림 기록 「창마다 메모리」 — 10-ui.md 「빈 상태 · 오류 상태」). 전부 프로젝트 열쇠로 다시 짜야 한다 | 그대로다. 웹뷰마다 따로 JS 영역이다. macOS 에서는 WebContent 프로세스도 웹뷰마다 따로라, 한 탭의 JS 가 멈추거나 프로세스가 죽어도 다른 탭은 산다(PT-01) |
 | 탭 전환 속도 | 상태를 살리려면 모든 프로젝트의 React 트리를 마운트한 채 감춰야 한다(전환은 빠르지만 메모리는 아래와 비슷하고 한 영역에 몰린다). 내렸다 다시 그리면 느리고 에디터 · 터미널 상태를 잃는다 | `hide` · `show` 두 번의 네이티브 호출이다. 상태가 그대로 남는다 |
-| 메모리 | 웹뷰 하나 몫 + 프로젝트마다의 상태 | 탭마다 웹뷰 하나. **지금(프로젝트마다 창 하나 = 웹뷰 하나)과 같다** — 탭이 생겨 프로젝트를 많이 열기 쉬워질 뿐이다. 되살릴 때 보이던 탭만 띄워(「창과 탭」) 시작 비용을 줄인다 |
-| 「창 = 프로젝트」 를 전제한 코드 | 웹뷰 · 프런트엔드 전반 | **Rust 의 창 계층만** — 아래 「바꿀 자리」 |
+| 메모리 | 웹뷰 하나 몫 + 프로젝트마다의 상태 | 탭마다 웹뷰 하나. **지금(프로젝트마다 창 하나 = 웹뷰 하나)과 같다** — 탭이 생겨 프로젝트를 많이 열기 쉬워질 뿐이다. 빈 페이지에서 탭 하나는 WebContent 약 17 MB 와 앱 프로세스 약 1 MB 다(PT-01 — 본 앱 페이지의 몫은 PT-02 가 잰다). 되살릴 때 보이던 탭만 띄워(「창과 탭」) 시작 비용을 줄인다 |
+| 「창 = 프로젝트」 를 전제한 코드 | 웹뷰 · 프런트엔드 전반 | **Rust 의 창 계층 · capability · 웹뷰의 창 API 어댑터** — 아래 「바꿀 자리」 |
 | Tauri API | 안정 API | `unstable` 기능 플래그 뒤의 다중 webview API(아래) |
 
-**Why:** 갈림의 무게는 Host 범위다. 웹뷰 label 이 곧 묶음이라는 규칙 위에 원격 연결 · MCP 승인 라우팅 · 실행 정리 · 창 상태 쓰기 권한이 서 있다. 탭마다 webview 면 그 규칙이 그대로 서고, 바뀌는 것은 「창 하나에 웹뷰 하나」 를 가정한 Rust 의 창 계층과 탭 줄을 그리는 UI 다.
+**Why:** 갈림의 무게는 Host 범위다. 웹뷰 label 이 곧 묶음이라는 규칙 위에 원격 연결 · MCP 승인 라우팅 · 실행 정리 · 창 상태 쓰기 권한이 서 있다. 탭마다 webview 면 그 규칙이 그대로 서고, 바뀌는 것은 「창 하나에 웹뷰 하나」 를 가정한 Rust 의 창 계층 · capability · 웹뷰의 창 API 어댑터와, 탭 줄을 그리는 UI 다.
 
-**Tauri 2.12.3 에서 되는 것**(쓰는 판은 `Cargo.lock` 의 `tauri` — 소스 `tauri-2.12.3/src/window/mod.rs` · `src/webview/mod.rs` · `src/lib.rs` 에서 확인):
+**Tauri 2.12.3 에서 되는 것**(쓰는 판은 `Cargo.lock` 의 `tauri` — 소스 `tauri-2.12.3/src/window/mod.rs` · `src/webview/mod.rs` · `src/lib.rs` 에서 확인했고, 실기로 잰 것은 PT-01 보고서 `docs/superpowers/reports/2026-12-22-pt-01-multi-webview-spike.md` 에 있다):
 
 - `tauri` 의 `unstable` 기능이 켜야 한다 — `Window::builder` · `Window::add_child(WebviewBuilder, 위치, 크기)` · `Webview::builder` · `Manager::get_webview` · `Manager::webviews` 가 그 뒤에 있다.
 - `Webview` 에 `show` · `hide` · `set_focus` · `set_bounds` · `set_auto_resize`(창 크기에 맞춰 비율대로 늘림 — 창 전체를 덮는 자식은 늘 창 전체다) · `reparent(&Window)`(다른 창으로 옮김 — 「탭을 새 창으로 옮기기」 가 쓴다) · `close` 가 있다.
 - **웹뷰의 닫힘 이벤트가 없다.** `WebviewEvent` 에는 `DragDrop` 하나뿐이고 창의 `WindowEvent::Destroyed` 는 창 단위다. 탭을 닫는 길(우리 코드가 `Webview::close` 를 부르는 자리)과 창이 사라지는 길(그 창의 자식 웹뷰 모두)이 같은 정리 함수 하나를 부르게 한다.
-- `WebviewWindow` 전용 API(`get_webview_window` · `webview_windows` · `EventTarget::webview_window`)는 자식 웹뷰를 찾지 못한다 — 탭 웹뷰는 `get_webview` · `webviews` · `EventTarget::webview` 로 찾는다.
-- Windows 에서는 `add_child` 를 동기 명령 · 이벤트 처리기 안에서 부르면 멈춘다(그 함수의 「Known issues」 — WebView2). 탭을 만드는 명령은 async 로 둔다.
+- **찾기**: `get_webview_window` 는 자식 웹뷰를 찾지 못하고 `webview_windows` 에도 들지 않는다 — 탭 웹뷰는 `get_webview` · `webviews` 로 찾는다.
+- **명령의 인자**: `window: WebviewWindow` 를 받는 Tauri 명령은 자식 웹뷰가 부르면 거절된다(`current webview is not a WebviewWindow`). `window: Window` 를 받으면 거절되지 않지만 label 이 OS 창의 것이다. 탭이 부르는 명령은 `Webview` 를 받는다.
+- **이벤트 보내기**: `emit_to(EventTarget::webview_window(<웹뷰 label>))` 이 자식 웹뷰의 `getCurrentWebviewWindow().listen` 에 닿는다 — 지금 꼴을 그대로 둔다. `EventTarget::webview` 로 바꾸면 그 듣기에 닿지 않는다(듣는 쪽의 종류가 `WebviewWindow` 다). `@tauri-apps/api/event` 의 맨 `listen` 은 다른 웹뷰에 보낸 것도 받으므로 쓰지 않는다.
+- **숨긴 채 만드는 옵션이 `WebviewBuilder` 에 없다** — 뒤 탭은 메인 스레드 클로저 하나에서 `add_child` 와 `hide` 를 함께 불러 그 사이에 그리기가 끼지 않게 한다. `add_child` 는 메인 스레드를 수십 ms 막는다(PT-01 에서 37 ~ 94 ms).
+- Windows 에서는 `add_child` 를 동기 명령 · 이벤트 처리기 안에서 부르면 멈춘다(그 함수의 「Known issues」 — WebView2). 탭을 만드는 명령은 async 로 둔다. 위의 클로저 꼴이 Windows 에서도 멈추지 않는지는 보지 않았다.
+- Linux 는 자식 웹뷰를 창의 `GtkBox` 에 쌓는다(`tauri-runtime-wry` 2.12.1) — `add_child` 의 위치 · 크기와 `set_bounds` 가 먹지 않고, 숨긴 웹뷰가 자리를 비워 보이는 하나가 창을 채운다. 2.14.0 은 `GtkFixed` 로 바뀐다.
 
-**바꿀 자리**(Rust 의 창 계층 — 코드에서 「창 label = 웹뷰 label」 을 가정한 곳):
+**바꿀 자리**(코드에서 「창 label = 웹뷰 label」 을 가정한 곳):
 
-- `apps/desktop/src-tauri/src/windows.rs` — `open_project_as` · `open_welcome` 이 창을 만드는 대신 탭을 연다. 프로젝트 · 웰컴 창의 `build_titled` 가 「창 + 자식 웹뷰」 로 간다. 설정 · 단일 파일 창은 그대로 `WebviewWindow` 다.
-- `apps/desktop/src-tauri/src/ipc.rs` — `on_window_event` 의 `Destroyed` 정리(연결 닫기 · `pw_run::runs::project_closed` · MCP 승인 순서 · 승인 알림 · 단일 파일 기록)를 웹뷰 단위 정리 함수로 옮긴다. `Focused(true)` 가 부르던 「이 웹뷰가 앞에 왔다」(`remote_open::LastInput` · `approvals().focused` · `ApprovalNotices::focused`)는 「앞에 온 창의 보이는 탭」 과 「포커스된 창에서 탭을 바꿈」 둘 다에서 부른다. `rpc_connect` 의 「아직 살아 있는가」 는 `get_webview` 로 본다.
-- `apps/desktop/src-tauri/src/menu.rs` — `run_in_focused_window` 가 포커스된 창의 **보이는 탭 웹뷰**에 보낸다. `quit` 은 창마다 닫기를 요청한다(아래 「탭 줄」 의 「창 닫기」).
-- `apps/desktop/src-tauri/src/drop_import.rs` — 드롭은 `WindowEvent` 가 아니라 웹뷰의 `WebviewEvent::DragDrop` 으로 받는다.
-- `apps/desktop/src-tauri/src/launch.rs` — `reopen_bundle_window` 의 `Moved`(다른 id 의 창을 열고 부른 창을 닫음)는 같은 탭 자리에서 웹뷰만 바꾼다.
+- `apps/desktop/src-tauri/src/windows.rs` — `open_project_as` · `open_welcome` 이 창을 만드는 대신 탭을 연다. 프로젝트 · 웰컴 창의 `build_titled` 가 「창 + 자식 웹뷰」 로 간다. 설정 · 단일 파일 창은 그대로 `WebviewWindow` 다. `dialog_parent`(네이티브 대화상자의 부모 — `shell_command.rs` · `update.rs` 가 쓴다)는 탭이 든 OS 창도 찾게 한다.
+- `apps/desktop/src-tauri/src/ipc.rs` — `on_window_event` 의 `Destroyed` 정리(연결 닫기 · `pw_run::runs::project_closed` · MCP 승인 순서 · 승인 알림 · 단일 파일 기록)를 웹뷰 단위 정리 함수로 옮긴다. `Focused(true)` 가 부르던 「이 웹뷰가 앞에 왔다」(`remote_open::LastInput` · `approvals().focused` · `ApprovalNotices::focused`)는 「앞에 온 창의 보이는 탭」 과 「포커스된 창에서 탭을 바꿈」 둘 다에서 부른다. `rpc_connect` 의 「아직 살아 있는가」 는 `get_webview` 로 본다. 창 닫기 요청은 Rust 가 스스로 막고(`prevent_close`) 탭에 묻는다 — `tauri://close-requested` 는 OS 창 label 로만 가서 탭 웹뷰의 `onCloseRequested` 에 닿지 않고, 듣는 이가 없다고 보아 **묻지 않고 닫힌다**.
+- `apps/desktop/src-tauri/src/menu.rs` — `run_in_focused_window` 가 포커스된 창의 **보이는 탭 웹뷰**에 보낸다. `quit` 은 OS 창마다 닫기를 요청한다(아래 「탭 줄」 의 「창 닫기」) — 지금처럼 `webview_windows` 를 세면 탭만 열려 있을 때 비어 있어 **미저장을 묻지 않고 앱을 끝낸다**.
+- `apps/desktop/src-tauri/src/drop_import.rs` — 드롭은 `WindowEvent` 가 아니라 웹뷰의 `WebviewEvent::DragDrop` 으로 받는다. `import_drop` 은 쓸 수 있는 프로젝트를 `Window` 의 label 로 정하므로 `Webview` 를 받게 한다.
+- `apps/desktop/src-tauri/src/launch.rs` — `reopen_bundle_window` 의 `Moved`(다른 id 의 창을 열고 부른 창을 닫음)는 같은 탭 자리에서 웹뷰만 바꾼다. 「이미 열렸는가」(`window_id_for` 에 넘기는 판정)는 `get_webview` 로 본다.
+- `WebviewWindow` 를 받는 명령 — `take_pending_project_opens`(`windows.rs`) · `reopen_project_window`(`launch.rs`) · `mcp_approval_notify`(`approval_notice.rs`) · `debug_stopped_attention`(`debug_attention.rs`) · `perf_first_frame` · `perf_hidden` · `perf_visible` · `perf_report`(`perf.rs`)를 `Webview` 로 바꾼다. 승인 · 디버그 알림의 `in_front` 는 「창이 포커스를 가졌고 그 탭이 보인다」 가 된다. `approval_notice.rs` 의 `reveal` 은 웹뷰를 `get_webview` 로 찾아 그 탭을 보인다.
+- `apps/desktop/src-tauri/capabilities/*.json` — `windows` 칸 대신 `webviews` 칸으로 고른다(`welcome-*` · `project-*` 탭 웹뷰와 `settings` · `file-*` 창). 자식 웹뷰는 `windows` 칸을 자기가 든 OS 창의 label 로 맞춰 보므로, OS 창 label 이 패턴 밖이면 끌기 · 이벤트 듣기를 포함한 권한을 모두 잃는다. `webviews` 칸의 권한은 `reparent` 뒤에도 따라온다.
+- **웹뷰의 창 API 어댑터** — 자식 웹뷰에서 `getCurrentWebviewWindow()` 의 창 명령은 창 label 자리에 웹뷰 label 을 넣어 `window not found` 로 실패하고, `getCurrentWindow()` 는 `reparent` 뒤에도 옛 창을 가리킨다. 창 일은 Rust 명령으로 넘긴다.
+  - `apps/desktop/src/keymap/native.ts` — 닫기 · 제목 · `onCloseRequested`
+  - `apps/desktop/src/lsp/window-focus.ts` — `setFocus` 와, 앱이 포커스를 가졌는지 보는 창 목록(`getAllWebviewWindows` 에 탭이 들지 않는다)
+  - `apps/desktop/src/theme/adapters.ts` — `getCurrentWindow()` 의 `setTheme` · `onThemeChanged`
+  - `apps/desktop/src/mcp/approval-native.ts` — 듣기만 하므로 웹뷰 쪽은 그대로다. 그것이 부르는 `mcp_approval_notify` 가 위의 명령이다
+- **`reparent` 뒤의 크기** — macOS 에서 받은 창의 `Window::inner_size()` 가 창이 아니라 옮긴 웹뷰의 frame 을 돌려준다(`tauri-runtime-wry` 2.12.1 · 2.14.0 — 받은 창에 `has_children` 를 켜지 않는다). 옮긴 탭의 크기는 `outer_size` 로 재거나, 받을 창을 자식 웹뷰 하나(새 탭 화면)와 함께 만든 뒤 옮긴다.
+- **죽은 탭** — WebContent 프로세스가 죽은 탭은 스스로 돌아오지 않는다. `Builder::on_web_content_process_terminate`(macOS 만)가 그 웹뷰 label 로 불린다. 탭 줄도 그 웹뷰가 그리므로(「탭 줄」) 보이는 탭이 죽으면 다른 탭으로 갈 단추까지 사라진다. 미저장 편집은 웹뷰 메모리에만 있어(06-roadmap.md D80) 함께 잃는다. 무엇을 보일지는 「결정」 의 PT-D6 이다.
 - 웹뷰의 창 제목 쓰기(`layout/project-toolbar.tsx` 의 `TitleName` 이 부르는 `set-title`) — 숨은 탭도 같은 OS 창의 제목을 쓸 수 있으므로 웹뷰는 제목을 Rust 에 알리기만 하고 Rust 가 보이는 탭의 것만 창 제목으로 쓴다(「탭 줄」 의 「이름 · 제목」).
 
-**스파이크로 먼저 볼 것**(「작업 분할」 의 PT-01 — 소스로 확인할 수 없고 실기로만 안다): 숨긴 자식 웹뷰의 `document.visibilityState` 가 `hidden` 이 되는가(MCP 승인 단추의 1초 잠금 · 「에이전트 활동」 의 다시 읽기가 이 값을 본다 — `mcp/approval-dialog.tsx` · `mcp/agent-activity.tsx`), macOS overlay 타이틀바 · `data-tauri-drag-region` 이 자식 웹뷰에서 되는가, 네이티브 메뉴 accelerator 와 웹뷰 키가 보이는 탭에 가는가(macOS 의 `` ⌘` `` 는 OS 가 창 돌리기로 먼저 가져갈 수 있다), `reparent` 뒤 상태(에디터 · 터미널 · 스트림)가 남는가, `tauri::test` 의 MockRuntime 이 자식 웹뷰를 만드는가, 탭 웹뷰마다 WebContent 프로세스가 따로인가와 탭 하나가 더하는 메모리(Activity Monitor 의 프로세스별 메모리로 잰다), Linux(webkit2gtk) · Windows(WebView2)에서 같은가.
+**스파이크로 잰 것**(PT-01, macOS 실기 — 값과 다시 재는 법은 위 보고서의 「조건」 · 「항목별 결과」):
+
+| 항목 | 결과 |
+|---|---|
+| 숨긴 웹뷰의 `document.visibilityState` | `hidden` 이 되고 rAF 가 멈춘다. 타이머 · IPC · 스트림은 돈다(오래 숨긴 탭의 타이머가 얼마나 늦춰지는지는 재지 않았다). 보이면 몇 ms 안에 `visibilitychange` 가 온다 — MCP 승인 단추의 잠금(`mcp/approval-dialog.tsx`)과 「에이전트 활동」 의 다시 읽기(`mcp/agent-activity.tsx`)가 보는 값이 맞다 |
+| 숨은 사이 창 크기 바뀜 | 숨은 웹뷰도 `auto_resize` 로 따라와, 보일 때 크기가 맞다 |
+| `reparent` | JS 영역 · 스트림이 그대로 이어진다. 크기 · 창 label · capability 는 「바꿀 자리」 대로 우회한다. 본 앱의 에디터 · 터미널 화면은 PT-07 이 본다 |
+| 프로세스 · 메모리 | WebContent 가 탭마다 하나. 탭을 닫거나 창이 사라지면 그 프로세스가 1초 안에 끝난다. 앱 프로세스의 메모리는 줄지 않는다 |
+| `tauri::test` 의 MockRuntime | 자식 웹뷰를 만들고 숨기고 옮기고 닫는다. 창을 없애도 자식 웹뷰가 매니저에 남는 것만 실기와 다르다 |
+
+**사람 확인 대기** — 화면 · 키를 조작해야 알 수 있어 재지 못했다. 따라 할 순서는 위 보고서의 「사람이 볼 것」 에 있다. 막는 결과가 나오면 PT-D2 를 다시 정한다.
+
+- 끌기 · 신호등: 자식 웹뷰에서 `data-tauri-drag-region` 끌기 · 더블클릭 확대가 되고, overlay 타이틀바의 신호등이 웹뷰에 덮이지 않는가
+- 메뉴 accelerator 와 `` ⌘` ``: 메뉴 키와 웹뷰 키가 보이는 탭에 닿는가, `` ⌘` `` 를 OS 가 창 돌리기로 먼저 가져가지 않는가
+- 탭 전환 뒤 포커스 · 한글 입력: 누르지 않고 바로 친 키가 보이는 탭에 들어가는가, 조합 중에 탭을 바꾸면 글자가 어디에 남는가
+- 깜빡임: 탭을 바꿀 때 흰 번쩍임이 없는가
+
+Linux(webkit2gtk) · Windows(WebView2)는 실기도 CI 도 돌리지 않았다 — 위의 두 OS 문장은 소스로만 안 것이다.
 
 ## 3. 새 탭 화면 (옛 S1)
 
@@ -124,21 +154,21 @@
 
 | ID | 작업 | 원본 | 할 일 | 선행 | 완료 기준 · 시험 |
 |---|---|---|---|---|---|
-| **PT-01** | 다중 webview 스파이크 | 「한 webview 냐」 의 「스파이크로 먼저 볼 것」 | 버릴 브랜치에서 `tauri` 의 `unstable` 을 켜고 overlay 타이틀바 창 하나에 전체 크기 자식 웹뷰 둘을 띄워 `hide` · `show` 로 바꾼다. 「스파이크로 먼저 볼 것」 의 항목마다 macOS 실기로 보고, Linux · Windows 는 CI 빌드와(가능하면) 실기로 본다. 갈래를 바꿔야 할 결과(가려진 웹뷰가 `visible` 으로 남음 · 드래그 손잡이가 안 됨 등)면 대안과 함께 멈춘다 — PT-D2 를 사람이 다시 정한다 | — | 보고서 `docs/superpowers/reports/` 에 항목별 「됨 / 안 됨 / 우회」 와 잰 방법. 코드는 병합하지 않는다 |
-| **PT-02** | Rust 탭 계층 | 「창과 탭」 · 「한 webview 냐」 의 「바꿀 자리」 | 새 모듈(가칭 `src-tauri/src/tabs.rs`): 창 목록 → 탭 차례 → 웹뷰 label, 탭 열기 · 보이기 · 닫기 · 옮기기(`reparent`) · 차례 바꾸기, 「드는 창」, 마지막 탭 규칙, 창 제목, `session.json` 저장 · 되살리기(PT-D3), 탭 목록 이벤트. `windows.rs` 의 프로젝트 · 웰컴 창 만들기를 탭으로 바꾸고, `ipc.rs` · `menu.rs` · `drop_import.rs` · `launch.rs` 의 창 label 가정(「바꿀 자리」)을 웹뷰 단위로 옮긴다. 웹뷰와의 계약(명령 · 이벤트 이름과 꼴)을 먼저 정해 PT-03 에 준다 | PT-01 | Rust 시험(MockRuntime — PT-01 결과에 따라): 같은 묶음을 두 번 열면 탭 하나 · 다른 창에 있으면 그 창, 마지막 탭 규칙 셋, 탭을 닫으면 그 웹뷰의 연결 · 실행 · 승인 순서가 정리됨(정리를 빼면 실패), 숨은 탭이 낸 제목이 창 제목이 되지 않음, `session.json` 되살리기에서 사라진 프로젝트를 뺌 |
-| **PT-03** | 탭 줄 컴포넌트 | 「탭 줄」 | 웹뷰의 탭 줄(가칭 `apps/desktop/src/tabs/`): PT-02 의 계약으로 그리기 · 누르기 · 가운데 클릭 · ✕ · 끌어 차례 바꾸기 · 우클릭 메뉴 · 이름 겹침 꼬리 · 표지(`●` · 승인 배지 · 머신). 키맵 액션(가칭 `tabs.next` · `tabs.previous` · `tabs.new` · `tabs.close`)과 기본 키맵 줄(PT-D5). 키보드로 탭 줄에 들어가 고르는 길(WAI-ARIA tablist) | PT-01 · PT-02 의 계약(구현과 나란히) | 웹뷰 시험: 계약 이벤트대로 그린다, 누르면 보이기 명령, 끌면 차례 명령, 이름이 같은 둘에 꼬리, 미저장 · 승인 표지. 개발 앱 화면 확인 |
+| **PT-01** | 다중 webview 스파이크 | 「한 webview 냐」 의 「스파이크로 잰 것」 · 「사람 확인 대기」 | macOS 실기로 잰 것은 끝났다 — 설계를 막는 결과가 없다. **사람 확인 대기**: 끌기 · 신호등, 메뉴 accelerator 와 `` ⌘` ``, 탭 전환 뒤 포커스 · 한글 입력, 깜빡임. 막는 결과가 나오면 대안과 함께 PT-D2 를 사람이 다시 정한다 | — | 보고서 `docs/superpowers/reports/2026-12-22-pt-01-multi-webview-spike.md` 의 「사람이 볼 것」 표를 사람이 본 결과로 채운다. 스파이크 코드는 병합하지 않는다 |
+| **PT-02** | Rust 탭 계층 | 「창과 탭」 · 「한 webview 냐」 의 「바꿀 자리」 | 새 모듈(가칭 `src-tauri/src/tabs.rs`): 창 목록 → 탭 차례 → 웹뷰 label, 탭 열기 · 보이기 · 닫기 · 옮기기(`reparent`) · 차례 바꾸기, 「드는 창」, 마지막 탭 규칙, 창 제목, `session.json` 저장 · 되살리기(PT-D3), 탭 목록 이벤트. `windows.rs` 의 프로젝트 · 웰컴 창 만들기를 탭으로 바꾸고, `ipc.rs` · `menu.rs` · `drop_import.rs` · `launch.rs` 의 창 label 가정(「바꿀 자리」)을 웹뷰 단위로 옮긴다. `WebviewWindow` 를 받는 명령을 `Webview` 로 바꾼다. capability 를 `webviews` 로 고른다. 뒤 탭은 `add_child` 와 `hide` 를 메인 스레드 클로저 하나에서 부른다. 웹뷰의 창 API 어댑터 셋(`keymap/native.ts` · `lsp/window-focus.ts` · `theme/adapters.ts`)의 속을 Rust 명령으로 바꾼다 — 이 행만 병합된 동안에도 창 닫기 · 종료가 미저장을 묻게 한다. 죽은 탭의 신호(`on_web_content_process_terminate`)를 받아 정리하고 PT-D6 대로 되살린다. 웹뷰와의 계약(명령 · 이벤트 이름과 꼴)을 먼저 정해 PT-03 에 준다 | PT-01 | Rust 시험(MockRuntime): 같은 묶음을 두 번 열면 탭 하나 · 다른 창에 있으면 그 창, 마지막 탭 규칙 셋, 탭을 닫으면 그 웹뷰의 연결 · 실행 · 승인 순서가 정리됨(정리를 빼면 실패), 숨은 탭이 낸 제목이 창 제목이 되지 않음, `session.json` 되살리기에서 사라진 프로젝트를 뺌, 탭만 열려 있을 때 `quit` 이 곧바로 끝내지 않고 닫기를 물음, 창 닫기 요청을 Rust 가 막음, 자식 웹뷰가 부른 명령이 거절되지 않음(`WebviewWindow` 로 되돌리면 실패), capability 파일이 모두 `webviews` 로 고름(`windows` 로 되돌리면 실패), 죽은 탭의 정리. MockRuntime 은 창을 없애도 자식 웹뷰를 매니저에서 빼지 않는다 — 창이 사라질 때의 정리는 정리 함수를 직접 불러 시험한다. 웹뷰 시험: 어댑터 셋이 창 API 가 아니라 Rust 명령을 부름. 개발 앱: 끌기 · 이벤트 듣기가 됨, 뒤 탭을 열 때 보이는 탭이 번쩍이지 않음, WebContent 를 `kill -9` 하면 다른 탭이 살아 있음, 본 앱 탭 하나의 메모리(`footprint`)를 보고에 |
+| **PT-03** | 탭 줄 컴포넌트 | 「탭 줄」 | 웹뷰의 탭 줄(가칭 `apps/desktop/src/tabs/`): PT-02 의 계약으로 그리기 · 누르기 · 가운데 클릭 · ✕ · 끌어 차례 바꾸기 · 우클릭 메뉴 · 이름 겹침 꼬리 · 표지(`●` · 승인 배지 · 머신). 탭 목록 이벤트는 `getCurrentWebviewWindow().listen` 으로 듣는다(맨 `listen` 은 다른 웹뷰의 것도 받는다). 키맵 액션(가칭 `tabs.next` · `tabs.previous` · `tabs.new` · `tabs.close`)과 기본 키맵 줄(PT-D5). 키보드로 탭 줄에 들어가 고르는 길(WAI-ARIA tablist) | PT-01 · PT-02 의 계약(구현과 나란히) | 웹뷰 시험: 계약 이벤트대로 그린다, 누르면 보이기 명령, 끌면 차례 명령, 이름이 같은 둘에 꼬리, 미저장 · 승인 표지. 개발 앱 화면 확인 |
 | **PT-04** | 새 탭 화면 | 「새 탭 화면」 | `apps/desktop/src/welcome/` 을 새 탭 화면으로: 메인 레이아웃 꼴(탭 줄 · 툴바 · 가운데 · 상태바)에 지금 S1 의 몸통을 옮긴다. 웰컴 동작 · 키 · S2 · S3 · S8 은 그대로. 프로젝트를 고르면 PT-02 의 「이 탭 자리를 그 프로젝트로」 명령 | PT-02 · PT-03 | 지금 웰컴 시험(`welcome/*.test.*`)이 그대로 통과(개수를 보고에), 고르면 같은 자리에 프로젝트 탭, 이미 열린 프로젝트면 그 탭으로 가고 이 탭을 닫음(창에 다른 탭이 있을 때만). 개발 앱 화면 확인 |
-| **PT-05** | 프로젝트 탭으로 | 「탭 줄」 의 닫기 · `⌘W` · 이름 | `layout/project-window.tsx` 에 탭 줄 자리(PT-D4)와 툴바 둘째 줄, `window.close` 사슬(`editor/editor-actions.ts`), 창 제목 쓰기를 Rust 알림으로(`layout/project-toolbar.tsx` `TitleName`), 탭 닫기 확인(미저장 · 실행 · 원격)을 「탭 닫기 요청」 으로 받기 | PT-02 · PT-03 | 웹뷰 시험: `⌘W` 사슬 세 칸, 숨은 탭이 확인을 묻기 전에 보이기 명령, [취소] 면 탭이 남음. 10-ui.md 의 `⌘W` 문단 · 「타이틀바/툴바」 행을 고친다 |
+| **PT-05** | 프로젝트 탭으로 | 「탭 줄」 의 닫기 · `⌘W` · 이름 | `layout/project-window.tsx` 에 탭 줄 자리(PT-D4)와 툴바 둘째 줄, `window.close` 사슬(`editor/editor-actions.ts`), 창 제목 쓰기를 Rust 알림으로(`layout/project-toolbar.tsx` `TitleName` — PT-02 가 바꾼 `keymap/native.ts` 어댑터 위에서), 탭 닫기 확인(미저장 · 실행 · 원격)을 「탭 닫기 요청」 으로 받기, 죽은 탭의 화면(PT-D6) | PT-02 · PT-03 | 웹뷰 시험: `⌘W` 사슬 세 칸, 숨은 탭이 확인을 묻기 전에 보이기 명령, [취소] 면 탭이 남음, 죽은 탭의 화면에도 탭 줄이 있음. 개발 앱에서 보이는 탭의 WebContent 를 `kill -9` 한 뒤 다른 탭으로 가고 그 탭을 다시 읽을 수 있음. 10-ui.md 의 `⌘W` 문단 · 「타이틀바/툴바」 행을 고친다 |
 | **PT-06** | 진입 경로 · 메뉴 · MCP 문구 | 「바뀌는 것 목록」 의 표 | `pitwall <path>` · 단일 인스턴스 · 스위처 · Search Everywhere · S4f 「프로젝트로 열기」 · MCP `project_open`(뒤 탭) · 승인 알림 누르기(그 탭으로) · 메뉴(File · Window). 화면 글자 · `docs/manual/` · README 의 「웰컴 창」 · 「프로젝트 창」 · 「다른 창 n개」 | PT-02 | Rust 시험: `project_open` 은 보이는 탭 · 창 앞을 바꾸지 않음(바꾸면 실패), 승인 알림 누르기가 그 탭을 보임. 05 · 08 · 03 의 해당 문장을 고친다 |
-| **PT-07** | 창 여럿 | 「창과 탭」 의 「창은 여럿」 | 「새 창」 · 「탭을 새 창으로 옮기기」 · 「탭을 다른 창으로 옮기기 ▸」(`reparent`), 옮긴 탭의 상태가 남는지 | PT-05 · PT-06 | Rust 시험: 옮긴 뒤 두 창의 탭 목록 · 제목. 개발 앱에서 옮긴 탭의 에디터 · 터미널이 그대로인지 확인 |
+| **PT-07** | 창 여럿 | 「창과 탭」 의 「창은 여럿」 | 「새 창」 · 「탭을 새 창으로 옮기기」 · 「탭을 다른 창으로 옮기기 ▸」(`reparent`), 옮긴 탭의 상태가 남는지. 받을 창은 자식 웹뷰 하나(새 탭 화면)와 함께 만든 뒤 옮기거나 크기를 `outer_size` 로 잰다. 옮긴 웹뷰의 `getCurrentWindow()` 는 옛 창 label 을 가리키므로 창 일은 Rust 명령만 쓴다 | PT-05 · PT-06 | Rust 시험: 옮긴 뒤 두 창의 탭 목록 · 제목. 개발 앱에서 옮긴 탭의 에디터 · 터미널이 그대로이고, 새 창을 꽉 채우고 창 크기를 따라가며, 끌기 · 이벤트 듣기 권한이 남고, 닫기 · 제목 · 테마가 옛 창이 아니라 새 창에 닿는지 확인 |
 | **PT-08** | 설계 문서 맞추기 | 「바뀌는 것 목록」 의 마지막 문단 | 10-ui.md 「화면 목록」 · S1 · S4 의 남은 「창」 문장, 03-architecture.md 「프로세스 · 창 모델」, 08-remote-mobile.md 「창과 활성 체크아웃」 을 이 문서와 구현에 맞춘다 | PT-04 ~ PT-07 | `grep -n '프로젝트 창\|웰컴 창' docs/design/*.md` 의 남은 줄이 모두 단일 파일 · 설정 창이거나 의도한 것(센 명령과 줄 수를 보고에) |
 
 **순서 · 병렬**
 
 | 겹침 | 파일 · 부품 | 차례 |
 |---|---|---|
-| PT-01 | 버릴 브랜치 | 맨 먼저, 홀로 |
-| PT-02 · PT-03 | Rust `src-tauri/src/` · 웹뷰 `tabs/` | 나란히 — PT-02 가 계약을 먼저 내고 PT-03 은 그 계약의 가짜로 시험한다. 늦게 병합하는 쪽이 리베이스 |
+| PT-01 | 사람 확인 대기 | 막는 결과가 나오면 PT-02 부터의 행을 다시 정한다 |
+| PT-02 · PT-03 | Rust `src-tauri/src/` · `capabilities/` 와 웹뷰의 창 API 어댑터 셋 · 웹뷰 `tabs/` | 나란히 — PT-02 가 계약을 먼저 내고 PT-03 은 그 계약의 가짜로 시험한다. 늦게 병합하는 쪽이 리베이스 |
 | PT-04 · PT-05 | 웹뷰 `welcome/` · `layout/` · `editor/editor-actions.ts` | 나란히(파일이 겹치지 않는다). 둘 다 PT-02 · PT-03 병합 뒤 |
 | PT-06 | Rust `launch.rs` · `menu.rs` · `instance.rs`, 화면 글자 · 문서 | PT-02 뒤. PT-04 · PT-05 와 나란히 — `menu.rs` 는 PT-02 가 먼저 고친다 |
 | PT-07 | `tabs.rs` · 메뉴 | PT-05 · PT-06 뒤 |
@@ -148,12 +178,13 @@
 
 ## 7. 결정
 
-모두 사용자가 2026-12-22 에 정했다.
+PT-D1 ~ PT-D5 는 사용자가 2026-12-22 에 정했다. PT-D2 는 사람 확인이 남아 확정이 아니고, PT-D6 은 아직 정하지 않았다.
 
 | # | 항목 | 고른 것 | 대가 · 고르지 않은 것 |
 |---|---|---|---|
 | PT-D1 | 탭의 꼴 | **앱 안 탭** — 한 창 위쪽의 프로젝트 탭 줄, 시작 화면은 「새 탭」(06-roadmap.md D90) | 고르지 않은 것: macOS 기본 창 탭 |
-| PT-D2 | webview 구조 | **탭마다 webview 하나**(「한 webview 냐, 탭마다 webview 냐」). **PT-01 의 결과가 막으면 다시 정한다** | 대가: Tauri 의 `unstable` API 에 기댄다. 고르지 않은 것: 한 webview 에서 프로젝트를 바꿔 그리기 — Host 의 범위 경계가 사라지고 프런트엔드 전반을 다시 짜야 한다 |
+| PT-D2 | webview 구조 | **탭마다 webview 하나**(「한 webview 냐, 탭마다 webview 냐」). **확정이 아니다** — PT-01 이 잰 것에는 막는 결과가 없었고, 「사람 확인 대기」 의 항목이 막으면 다시 정한다 | 대가: Tauri 의 `unstable` API 에 기댄다. 고르지 않은 것: 한 webview 에서 프로젝트를 바꿔 그리기 — Host 의 범위 경계가 사라지고 프런트엔드 전반을 다시 짜야 한다 |
 | PT-D3 | 되살린 탭을 띄우는 때 | **보이던 탭만 곧, 나머지는 처음 고를 때** — 시작 시간 · 메모리가 탭 수에 비례하지 않는다 | 대가: 띄우지 않은 탭은 Host · MCP 에 「열리지 않은 프로젝트」 라 그 프로젝트의 쓰기 툴이 거절되고(승인을 물을 탭이 없다) 언어 서버 진단이 비어 있다. 고르지 않은 것: 모두 곧 띄우기 — 탭 수만큼 웹뷰 · 언어 서버가 뜬다 |
 | PT-D4 | 탭 줄 자리 | **맨 위 따로 한 줄**(신호등 + 탭), 툴바는 둘째 줄. 탭이 하나여도 보인다 | 대가: 세로 한 줄(약 28 px)을 쓴다. 고르지 않은 것: 툴바 줄 안(브랜치 · 검색 · 실행 · 외부 도구로 이미 차 있어 탭이 셋만 넘어도 좁다), 탭이 하나면 감추기(「+」 자리가 사라진다) |
 | PT-D5 | 「새 탭」 단축키 | **macOS `⌘⇧T` · Win/Linux `Ctrl+Shift+T`** — `⌘T` 는 IntelliJ 의 업데이트(풀)로 남긴다(10-ui.md 「키맵 정책」) | 대가: 브라우저의 `⌘⇧T`(닫은 탭 다시 열기)와 엇갈리고, IntelliJ macOS 의 「테스트로 이동」 키를 쓴다(Pitwall 에 그 액션이 없다). 고르지 않은 것: 기본 키 없음, `⌘T` 를 새 탭으로 하고 풀을 옮기기 |
+| PT-D6 | 죽은 탭(WebContent 프로세스가 죽음)의 처리 | **정하지 않았다** — 저절로 다시 읽히기 / 오류와 [다시 읽기] 를 보이기. PT-02 · PT-05 의 그 부분이 이것을 기다린다 | 어느 쪽이든 그 탭의 미저장 편집은 이미 잃은 뒤다 |
