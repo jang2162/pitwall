@@ -116,6 +116,11 @@ export function useKeymap(): KeymapContextValue {
   return value;
 }
 
+/** 액션의 첫 단축키 글(툴팁에 붙인다, ui/tooltip.tsx). 키맵 제공자 밖(키맵 없이 그리는 시험)에서는 없다. */
+export function useFirstShortcut(action: string): string | undefined {
+  return useContext(KeymapContext)?.shortcuts(action)[0]?.text;
+}
+
 /** 액션을 이 창의 레지스트리에 등록한다. `actions` 는 메모해서 넘긴다 — 바뀔 때마다 다시 등록한다. */
 export function useRegisterActions(actions: readonly Action[]) {
   const { registry } = useKeymap();

@@ -153,7 +153,6 @@ function ToolButton({
     <Button
       variant="ghost"
       size="icon-lg"
-      title={label}
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
@@ -659,7 +658,6 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         <Button
           variant="ghost"
           size="icon-sm"
-          title={T.message.history}
           aria-label={T.message.history}
           data-commit-history=""
           onClick={() => setHistory((h) => (h ? undefined : feature.history()))}

@@ -29,6 +29,7 @@ import {
 } from "./config-form";
 import { errorText, type RunConfigs, windowRunConfigs } from "./run-configs";
 import { useRunStrings } from "./strings";
+import { Tooltip } from "../ui/tooltip";
 
 const INPUT =
   "min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-2 py-0.5 disabled:opacity-50";
@@ -339,14 +340,16 @@ export function RunConfigEditor({
                     placeholder={T.envValue}
                     {...register(`env.${i}.value`)}
                   />
-                  <button
-                    type="button"
-                    className="rounded-sm p-1 hover:bg-ui-hover"
-                    aria-label={T.envRemove(getValues(`env.${i}.name`))}
-                    onClick={() => env.remove(i)}
-                  >
-                    <X size={12} aria-hidden />
-                  </button>
+                  <Tooltip label={T.envRemove(getValues(`env.${i}.name`))}>
+                    <button
+                      type="button"
+                      className="rounded-sm p-1 hover:bg-ui-hover"
+                      aria-label={T.envRemove(getValues(`env.${i}.name`))}
+                      onClick={() => env.remove(i)}
+                    >
+                      <X size={12} aria-hidden />
+                    </button>
+                  </Tooltip>
                 </div>
               ))}
               <Button

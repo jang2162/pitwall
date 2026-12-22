@@ -5,6 +5,7 @@ import { useStore } from "zustand";
 
 import { useAppStrings } from "../i18n/app-strings";
 import type { ThemePreference, ThemeState, ThemeStore } from "./theme-store";
+import { Tooltip } from "../ui/tooltip";
 
 const ThemeStoreContext = createContext<ThemeStore | undefined>(undefined);
 
@@ -46,16 +47,16 @@ export function ThemeSwitcher() {
       className="flex items-center"
     >
       {OPTIONS.map(({ value, icon: Icon }) => (
-        <ToggleGroup.Item
-          key={value}
-          value={value}
-          aria-label={T[value]}
-          title={T[value]}
-          data-testid={`theme-${value}`}
-          className="flex h-[18px] w-[22px] items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent data-[state=on]:bg-ui-active data-[state=on]:text-ui-foreground"
-        >
-          <Icon size={12} aria-hidden />
-        </ToggleGroup.Item>
+        <Tooltip label={T[value]} key={value}>
+          <ToggleGroup.Item
+            value={value}
+            aria-label={T[value]}
+            data-testid={`theme-${value}`}
+            className="flex h-[18px] w-[22px] items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent aria-checked:bg-ui-active aria-checked:text-ui-foreground"
+          >
+            <Icon size={12} aria-hidden />
+          </ToggleGroup.Item>
+        </Tooltip>
       ))}
     </ToggleGroup.Root>
   );

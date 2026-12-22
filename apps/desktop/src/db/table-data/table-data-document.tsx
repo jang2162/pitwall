@@ -596,7 +596,7 @@ function TopBar({
         className="text-ui-sm"
         data-testid="db-table-data-add-row"
         aria-label={T.bar.addRow}
-        title={T.bar.addRow}
+        tooltip={T.bar.addRow}
         disabled={!canEdit}
         onClick={onAddRow}
       >
@@ -607,7 +607,7 @@ function TopBar({
         className="text-ui-sm"
         data-testid="db-table-data-delete-row"
         aria-label={T.bar.deleteRow}
-        title={T.bar.deleteRow}
+        tooltip={T.bar.deleteRow}
         disabled={!canEdit}
         onClick={onDeleteRows}
       >

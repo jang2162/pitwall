@@ -11,6 +11,7 @@ import { rovingToolbarRef } from "../../ui/toolbar-keys";
 import { pickRef } from "./branch-panel";
 import { EMPTY_QUERY, type LogQuery } from "./log-model";
 import type { GitLogStrings } from "./strings";
+import { Tooltip } from "../../ui/tooltip";
 
 export const DEBOUNCE_MS = 250;
 
@@ -127,26 +128,28 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
           className={`${INPUT} w-full`}
         />
       </label>
-      <button
-        type="button"
-        aria-pressed={query.regex}
-        title={strings.regex}
-        aria-label={strings.regex}
-        className={TOGGLE}
-        onClick={() => set({ regex: !query.regex })}
-      >
-        .*
-      </button>
-      <button
-        type="button"
-        aria-pressed={!query.ignoreCase}
-        title={strings.matchCase}
-        aria-label={strings.matchCase}
-        className={TOGGLE}
-        onClick={() => set({ ignoreCase: !query.ignoreCase })}
-      >
-        Aa
-      </button>
+      <Tooltip label={strings.regex}>
+        <button
+          type="button"
+          aria-pressed={query.regex}
+          aria-label={strings.regex}
+          className={TOGGLE}
+          onClick={() => set({ regex: !query.regex })}
+        >
+          .*
+        </button>
+      </Tooltip>
+      <Tooltip label={strings.matchCase}>
+        <button
+          type="button"
+          aria-pressed={!query.ignoreCase}
+          aria-label={strings.matchCase}
+          className={TOGGLE}
+          onClick={() => set({ ignoreCase: !query.ignoreCase })}
+        >
+          Aa
+        </button>
+      </Tooltip>
       <Dropdown
         label={query.refs.length > 0 ? strings.branchCount(query.refs.length) : strings.branch}
         active={query.refs.length > 0}
@@ -206,15 +209,16 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
         />
       </Dropdown>
       {dirty && (
-        <button
-          type="button"
-          aria-label={strings.clear}
-          title={strings.clear}
-          className="rounded-sm p-0.5 hover:bg-ui-hover"
-          onClick={() => onChange(EMPTY_QUERY)}
-        >
-          <X size={12} />
-        </button>
+        <Tooltip label={strings.clear}>
+          <button
+            type="button"
+            aria-label={strings.clear}
+            className="rounded-sm p-0.5 hover:bg-ui-hover"
+            onClick={() => onChange(EMPTY_QUERY)}
+          >
+            <X size={12} />
+          </button>
+        </Tooltip>
       )}
     </div>
   );

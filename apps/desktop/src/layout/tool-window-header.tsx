@@ -50,7 +50,6 @@ export function ToolWindowHeader({ id, api }: { id: string; api: DockviewApi }) 
             variant="ghost"
             size="icon"
             aria-label={S.options}
-            title={S.options}
             className="flex-none text-ui-muted-foreground"
           >
             <EllipsisVertical size={14} aria-hidden />
@@ -93,7 +92,6 @@ export function ToolWindowHeader({ id, api }: { id: string; api: DockviewApi }) 
         variant="ghost"
         size="icon"
         aria-label={S.hide}
-        title={S.hide}
         onClick={() => toggleFromToolWindowBar(api, id)}
         className="flex-none text-ui-muted-foreground"
       >

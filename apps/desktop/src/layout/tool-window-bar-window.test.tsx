@@ -29,6 +29,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
+import { tooltipOf } from "../test-support/tooltip";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -362,6 +363,20 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
   expect(icon("queryResults")).not.toBe(icon("project"));
   expect(icon("searchResults")).not.toBe(icon("project"));
   expect(icon("queryResults")).not.toBe(icon("searchResults"));
+});
+
+it("names each bar button in a tooltip with the shortcut that opens its tool window", async () => {
+  await mount();
+  const project = document.querySelector<HTMLElement>('[data-tool-window-button="project"]')!;
+  expect(project.hasAttribute("title")).toBe(false);
+  expect(await tooltipOf(project)).toBe("프로젝트 (⌘1)");
+  expect(await tooltipOf(document.querySelector('[data-tool-window-button="terminal"]')!)).toBe(
+    "터미널 (⌥F12)",
+  );
+  // 단축키가 없는 툴 윈도우는 이름만.
+  expect(
+    await tooltipOf(document.querySelector('[data-tool-window-button="searchResults"]')!),
+  ).toBe("검색 결과");
 });
 
 it("hides a tool window that is on screen even while the focus is in the editor, and shows it again", async () => {

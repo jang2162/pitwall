@@ -15,6 +15,7 @@ import { useCheckoutHosts } from "../checkout/checkout-hosts";
 import { MachineMark, useMachineName } from "../checkout/machine-mark";
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { activeCheckout, activeWorktreeStore } from "../open-with/active-worktree";
+import { Tooltip } from "../ui/tooltip";
 import { useRunStrings } from "./strings";
 
 /** 고른 대상. `undefined` 면 활성 체크아웃을 따라간다. */
@@ -122,24 +123,25 @@ export function TargetChooser({
   };
   return (
     <span className="relative flex items-center">
-      <button
-        type="button"
-        data-testid={testId}
-        data-target={checkoutKey(target) ?? ""}
-        aria-label={`${label}: ${labelOf(target)}`}
-        title={`${label}: ${labelOf(target)}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-0.5 rounded-sm px-1 py-0.5 hover:bg-ui-hover"
-      >
-        {target.machine === LOCAL_MACHINE ? (
-          <span className="text-ui-sm text-ui-muted-foreground">{labelOf(target)}</span>
-        ) : (
-          <MachineMark machine={target.machine} />
-        )}
-        <ChevronDown size={11} aria-hidden />
-      </button>
+      <Tooltip label={`${label}: ${labelOf(target)}`}>
+        <button
+          type="button"
+          data-testid={testId}
+          data-target={checkoutKey(target) ?? ""}
+          aria-label={`${label}: ${labelOf(target)}`}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className="flex items-center gap-0.5 rounded-sm px-1 py-0.5 hover:bg-ui-hover"
+        >
+          {target.machine === LOCAL_MACHINE ? (
+            <span className="text-ui-sm text-ui-muted-foreground">{labelOf(target)}</span>
+          ) : (
+            <MachineMark machine={target.machine} />
+          )}
+          <ChevronDown size={11} aria-hidden />
+        </button>
+      </Tooltip>
       {open && (
         <TargetMenu
           label={label}

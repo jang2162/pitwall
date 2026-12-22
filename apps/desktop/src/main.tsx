@@ -18,6 +18,7 @@ import { applyRegistryTheme } from "./theme/registry-theme";
 import { createThemeStore } from "./theme/theme-store";
 import { ThemeStoreProvider } from "./theme/theme-switcher";
 import { parseTheme } from "./theme/tokens";
+import { TooltipProvider } from "./ui/tooltip";
 import {
   describeOpen,
   projectIdFromQuery,
@@ -112,7 +113,9 @@ if (!root) throw new Error("#root 가 index.html 에 없다");
 createRoot(root).render(
   <StrictMode>
     <ThemeStoreProvider store={themeStore}>
-      <App kind={windowKind} log={log} />
+      <TooltipProvider>
+        <App kind={windowKind} log={log} />
+      </TooltipProvider>
     </ThemeStoreProvider>
     {perfMarkRequested(window.location.search) && (
       <FirstFrameMark onFrame={markFirstFrame} onHidden={markHidden} onVisible={markVisible} />

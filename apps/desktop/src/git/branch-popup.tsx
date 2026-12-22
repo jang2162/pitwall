@@ -39,6 +39,7 @@ import { type BranchStrings, useBranchStrings } from "./branch-strings";
 import { canCompareCommits } from "./compare-action";
 import { RECEIVE_ACTION, SEND_ACTION } from "./send/send-feature";
 import { ADD_CHECKOUT_ACTION } from "../checkout/add-checkout";
+import { Tooltip } from "../ui/tooltip";
 
 export interface BranchFavorites {
   readonly list: readonly string[];
@@ -145,28 +146,29 @@ function Muted({ children }: { children: ReactNode }) {
 function FavoriteButton({ T, on, onToggle }: { T: BranchStrings; on: boolean; onToggle(): void }) {
   const label = on ? T.popup.unfavorite : T.popup.favorite;
   return (
-    <button
-      type="button"
-      tabIndex={-1}
-      aria-label={label}
-      aria-pressed={on}
-      title={label}
-      data-favorite-toggle=""
-      // 입력 칸의 포커스와 고른 줄을 지킨다 — 별을 눌러도 그 줄을 고르지 않는다.
-      onMouseDown={(e) => e.preventDefault()}
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={(e) => {
-        e.stopPropagation();
-        onToggle();
-      }}
-      className="flex-none rounded-sm p-0.5 hover:bg-ui-hover"
-    >
-      <Star
-        size={11}
-        aria-hidden
-        className={on ? "fill-current text-ui-accent-text" : "text-ui-muted-foreground"}
-      />
-    </button>
+    <Tooltip label={label}>
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={label}
+        aria-pressed={on}
+        data-favorite-toggle=""
+        // 입력 칸의 포커스와 고른 줄을 지킨다 — 별을 눌러도 그 줄을 고르지 않는다.
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        className="flex-none rounded-sm p-0.5 hover:bg-ui-hover"
+      >
+        <Star
+          size={11}
+          aria-hidden
+          className={on ? "fill-current text-ui-accent-text" : "text-ui-muted-foreground"}
+        />
+      </button>
+    </Tooltip>
   );
 }
 

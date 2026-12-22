@@ -711,7 +711,6 @@ function TreeToolbar({ model }: { model: FileTreeModel }) {
         variant="ghost"
         size="icon"
         className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
-        title={strings.actions.selectIn}
         aria-label={strings.actions.selectIn}
         disabled={!selectIn}
         onClick={() => registry.run("fileTree.selectIn")}
@@ -722,7 +721,6 @@ function TreeToolbar({ model }: { model: FileTreeModel }) {
         variant="ghost"
         size="icon"
         className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
-        title={hidden ? strings.showIgnored : strings.hideIgnored}
         aria-label={hidden ? strings.showIgnored : strings.hideIgnored}
         aria-pressed={hidden}
         onClick={() => model.setIgnoredMode(hidden ? "dim" : "hide")}

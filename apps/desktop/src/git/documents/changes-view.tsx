@@ -400,7 +400,7 @@ function DiffToolbar({
         variant="ghost"
         size="mini"
         className="flex h-[18px] items-center text-ui-muted-foreground"
-        title={T.previous}
+        tooltip={T.previous}
         aria-label={T.previous}
         disabled={!controller}
         onClick={() => controller?.go(-1)}
@@ -411,7 +411,7 @@ function DiffToolbar({
         variant="ghost"
         size="mini"
         className="flex h-[18px] items-center text-ui-muted-foreground"
-        title={T.next}
+        tooltip={T.next}
         aria-label={T.next}
         disabled={!controller}
         onClick={() => controller?.go(1)}

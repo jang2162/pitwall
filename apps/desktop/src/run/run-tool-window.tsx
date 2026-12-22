@@ -25,6 +25,7 @@ import { isLive, type RunConsole, type RunTab, type RunTabs, windowRuns } from "
 import { type RunStrings, useRunStrings } from "./strings";
 import { Button } from "../ui/button";
 import { rovingToolbarRef } from "../ui/toolbar-keys";
+import { Tooltip } from "../ui/tooltip";
 
 type RunToolWindowProps = IDockviewPanelProps & { tabs?: RunTabs };
 
@@ -211,7 +212,6 @@ function ToolButton({
     <Button
       variant="ghost"
       size="icon"
-      title={label}
       aria-label={label}
       aria-pressed={pressed}
       disabled={disabled}
@@ -278,15 +278,16 @@ function RunTabButton({
         </span>
       )}
       {!live && (
-        <button
-          type="button"
-          title={T.closeTab(run.name)}
-          aria-label={T.closeTab(run.name)}
-          onClick={onClose}
-          className="flex size-3.5 items-center justify-center rounded-sm opacity-60 hover:bg-ui-hover hover:opacity-100"
-        >
-          <X size={11} aria-hidden />
-        </button>
+        <Tooltip label={T.closeTab(run.name)}>
+          <button
+            type="button"
+            aria-label={T.closeTab(run.name)}
+            onClick={onClose}
+            className="flex size-3.5 items-center justify-center rounded-sm opacity-60 hover:bg-ui-hover hover:opacity-100"
+          >
+            <X size={11} aria-hidden />
+          </button>
+        </Tooltip>
       )}
     </div>
   );

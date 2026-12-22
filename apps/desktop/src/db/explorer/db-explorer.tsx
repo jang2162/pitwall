@@ -826,7 +826,6 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           size="icon"
           className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
           aria-label={T.toolbar.add}
-          title={T.toolbar.add}
           data-testid="db-explorer-add"
           disabled={!has(EXTERNAL_ACTIONS.addConnection)}
           onClick={() => run(EXTERNAL_ACTIONS.addConnection)}
@@ -838,7 +837,6 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           size="icon"
           className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
           aria-label={T.toolbar.refresh}
-          title={T.toolbar.refresh}
           data-testid="db-explorer-refresh"
           onClick={() => void model.refresh().catch(fail(T.toolbar.refresh))}
         >
@@ -849,7 +847,6 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           size="icon"
           className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
           aria-label={T.toolbar.find}
-          title={T.toolbar.find}
           aria-pressed={finding}
           data-testid="db-explorer-find"
           onClick={() => setFinding((f) => !f)}

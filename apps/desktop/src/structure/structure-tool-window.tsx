@@ -159,7 +159,6 @@ function ToggleButton({
       size="icon"
       aria-pressed={pressed}
       aria-label={label}
-      title={label}
       onClick={onClick}
       className="flex-none text-ui-muted-foreground aria-pressed:text-ui-foreground"
     >

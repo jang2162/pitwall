@@ -42,6 +42,7 @@ import {
 } from "./diagnostics-model";
 import { gotoDiagnostic } from "./diagnostics";
 import { LOCAL_MACHINE } from "../checkout/checkout";
+import { Tooltip } from "../ui/tooltip";
 
 const ROW_HEIGHT = 22;
 /** 툴 윈도우가 한 번에 읽는 쪽의 크기(Host 의 `LIST_LIMIT`). */
@@ -501,23 +502,25 @@ function ProblemsView({
         </div>
         <div className="flex flex-none items-center gap-1" aria-label={T.filter} role="group">
           {SEVERITIES.map((severity) => (
-            <button
-              key={severity}
-              type="button"
-              aria-pressed={shown.has(severity)}
-              data-problems-filter={severity}
-              title={T.severity[severity]}
-              aria-label={`${T.severity[severity]} ${counts[severity]}`}
-              onClick={() => toggleSeverity(severity)}
-              className={`flex items-center gap-0.5 rounded-sm px-1 ${
-                shown.has(severity) ? "bg-ui-active" : "text-ui-muted-foreground hover:bg-ui-hover"
-              }`}
-            >
-              <span aria-hidden className={GLYPH_CLASS[severity]}>
-                {GLYPHS[severity]}
-              </span>
-              {counts[severity]}
-            </button>
+            <Tooltip label={T.severity[severity]} key={severity}>
+              <button
+                type="button"
+                aria-pressed={shown.has(severity)}
+                data-problems-filter={severity}
+                aria-label={`${T.severity[severity]} ${counts[severity]}`}
+                onClick={() => toggleSeverity(severity)}
+                className={`flex items-center gap-0.5 rounded-sm px-1 ${
+                  shown.has(severity)
+                    ? "bg-ui-active"
+                    : "text-ui-muted-foreground hover:bg-ui-hover"
+                }`}
+              >
+                <span aria-hidden className={GLYPH_CLASS[severity]}>
+                  {GLYPHS[severity]}
+                </span>
+                {counts[severity]}
+              </button>
+            </Tooltip>
           ))}
         </div>
         {truncated && (

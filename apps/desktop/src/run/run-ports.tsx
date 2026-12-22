@@ -23,6 +23,7 @@ import { Button } from "../ui/button";
 import { forwardKey, windowForwards } from "./port-forwards";
 import { isLive, type RunTab, windowRuns } from "./run-tabs";
 import { useRunStrings } from "./strings";
+import { Tooltip } from "../ui/tooltip";
 
 const EMPTY_NAMES: ReadonlyMap<string, string> = new Map();
 
@@ -137,19 +138,20 @@ function ForwardControl({
         >
           {`→ ${T.label(state.forward.localPort)}`}
         </button>
-        <button
-          type="button"
-          data-testid="run-port-forward-stop"
-          title={T.forwardStop}
-          aria-label={T.forwardStop}
-          onClick={(e) => {
-            e.stopPropagation();
-            forwards.stop(key);
-          }}
-          className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover"
-        >
-          <X size={10} aria-hidden />
-        </button>
+        <Tooltip label={T.forwardStop}>
+          <button
+            type="button"
+            data-testid="run-port-forward-stop"
+            aria-label={T.forwardStop}
+            onClick={(e) => {
+              e.stopPropagation();
+              forwards.stop(key);
+            }}
+            className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover"
+          >
+            <X size={10} aria-hidden />
+          </button>
+        </Tooltip>
       </span>
     );
   }
@@ -190,21 +192,22 @@ function ForwardControl({
     );
   const failed = state?.kind === "failed" ? T.forwardFailed(state.message) : undefined;
   return (
-    <button
-      type="button"
-      data-testid="run-port-forward"
-      disabled={!link || hostName === undefined || state?.kind === "opening"}
-      title={failed ?? (state?.kind === "opening" ? T.forwardOpening : T.forward)}
-      aria-label={`${T.forward} — ${title}`}
-      data-failed={failed !== undefined || undefined}
-      onClick={(e) => {
-        e.stopPropagation();
-        open();
-      }}
-      className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-50 data-[failed]:text-ui-danger"
-    >
-      <ArrowDownToLine size={10} aria-hidden />
-    </button>
+    <Tooltip label={failed ?? (state?.kind === "opening" ? T.forwardOpening : T.forward)}>
+      <button
+        type="button"
+        data-testid="run-port-forward"
+        disabled={!link || hostName === undefined || state?.kind === "opening"}
+        aria-label={`${T.forward} — ${title}`}
+        data-failed={failed !== undefined || undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          open();
+        }}
+        className="flex items-center rounded-sm px-0.5 text-ui-muted-foreground hover:bg-ui-hover disabled:opacity-50 data-[failed]:text-ui-danger"
+      >
+        <ArrowDownToLine size={10} aria-hidden />
+      </button>
+    </Tooltip>
   );
 }
 
