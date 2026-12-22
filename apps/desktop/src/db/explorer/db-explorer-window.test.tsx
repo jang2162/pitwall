@@ -900,6 +900,22 @@ it("drops a table's name into an editable editor, and SELECT * FROM with ⌥", a
   readOnly.destroy();
 });
 
+it("keeps the loading and the empty text out of the tree", async () => {
+  // 트리 안의 글은 행이 온 뒤에도 WebKit 이 트리를 generic 으로 두게 한다(src/test-support/aria-tree.ts).
+  let loading: { text: string | null | undefined; problems: string[] } | undefined;
+  host.override.set("db.connection.list", () => {
+    loading ??= {
+      text: document.querySelector("[role=status]")?.textContent,
+      problems: ariaTreeProblems(tree()),
+    };
+    return { ...structuredClone(host.list), connections: [] };
+  });
+  await mount();
+  expect(loading).toEqual({ text: expect.stringMatching(/./), problems: [] });
+  expect(document.querySelector("[data-testid=db-explorer-empty]")).not.toBeNull();
+  expect(ariaTreeProblems(tree())).toEqual([]);
+});
+
 it("offers Add Connection on an empty list once the dialog's action exists", async () => {
   host.list.connections = [];
   await mount();
@@ -1223,6 +1239,8 @@ it("tells why a server certificate was refused and offers to edit the connection
   expect(question.body).toContain(".pitwall/db/my.local.toml (개인");
   expect(question.warning).toBeUndefined();
   expect(question.danger).toBe(true);
+  // 연결 편집에서 되돌릴 수 있다 — 위험 표시가 「되돌릴 수 없다」 고 하지 않는다.
+  expect(question.dangerLabel).toBe("연결의 보안이 낮아진다");
   expect(called("db.connection.upsert")).toEqual([]);
 
   // 확인하면 sslmode 만 require 로(개인 파일이 있으면 그곳에) 저장하고 다시 붙는다.
@@ -1312,6 +1330,15 @@ it("names the shared file, warns that a commit reaches the team, and says anothe
   const personal = ops.confirm.mock.calls[1]![0];
   expect(personal.body).toContain("저장소 밖");
   expect(personal.warning).not.toContain("커밋하면");
+});
+
+it("does not suggest setting the CA for a certificate that was not made for a server", async () => {
+  await openRefused("wrongPurpose");
+  expect(tlsHelp()!.textContent).toContain("서버용이 아니다");
+  expect(requireButton()).not.toBeNull();
+  expect(tooltipOf(tlsHelp()!.querySelector("[role=alert]")!)).toContain(
+    "이 인증서를 CA 로 지정해도 풀리지 않는다",
+  );
 });
 
 it("offers no way around a revoked certificate", async () => {

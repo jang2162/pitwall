@@ -160,6 +160,8 @@ export function dbConnectionStrings(t: Translate) {
       /** 저장할 파일. `personalProject` 는 설정을 저장소 밖에 두는 프로젝트(개인 전용)다. */
       confirmFile: (place: "shared" | "local" | "personalProject", file: string) =>
         t("db-conn-tls-require-file", { place, file }),
+      /** 확인 창의 위험 표시. 연결 편집에서 되돌릴 수 있어 git 의 「되돌릴 수 없다」 를 쓰지 않는다. */
+      confirmDanger: t("db-conn-tls-require-danger"),
       confirmShared: t("db-conn-tls-require-shared"),
       confirm: t("db-conn-tls-require-confirm"),
       changed: (name: string) => t("db-conn-tls-require-changed", { name }),

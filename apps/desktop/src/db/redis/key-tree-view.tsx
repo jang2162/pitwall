@@ -177,6 +177,10 @@ export function KeyTreeView({
 
   return (
     <ContextMenu.Root onOpenChange={setMenuOpen}>
+      {/* 트리 밖에 둔다 — 트리 안의 글은 WebKit 이 트리를 generic 으로 내리게 한다(src/test-support/aria-tree.ts). */}
+      {rows.items.length === 0 && !loading && (
+        <p className="p-2 text-ui-muted-foreground">{T.tree.empty}</p>
+      )}
       <ContextMenu.Trigger asChild>
         <div
           ref={scrollRef}
@@ -187,9 +191,6 @@ export function KeyTreeView({
           onKeyDown={onKeyDown}
           className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
         >
-          {rows.items.length === 0 && !loading && (
-            <p className="p-2 text-ui-muted-foreground">{T.tree.empty}</p>
-          )}
           <div
             role="presentation"
             style={{ height: virtualizer.getTotalSize(), position: "relative" }}

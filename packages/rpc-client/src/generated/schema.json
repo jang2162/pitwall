@@ -9482,8 +9482,13 @@
                 "type": "string"
               },
               {
+                "const": "wrongPurpose",
+                "description": "It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by\ndefault), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as\nthe connection's `sslrootcert` does not help.",
+                "type": "string"
+              },
+              {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
+                "description": "Refused for another reason (bad signature, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
@@ -15810,8 +15815,13 @@
                 "type": "string"
               },
               {
+                "const": "wrongPurpose",
+                "description": "It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by\ndefault), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as\nthe connection's `sslrootcert` does not help.",
+                "type": "string"
+              },
+              {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
+                "description": "Refused for another reason (bad signature, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
@@ -17428,8 +17438,13 @@
                 "type": "string"
               },
               {
+                "const": "wrongPurpose",
+                "description": "It was not issued for a server: a CA certificate used as the server certificate (`openssl req -x509` makes one by\ndefault), or one without the server authentication usage where the verifier asks for it (macOS). Setting it as\nthe connection's `sslrootcert` does not help.",
+                "type": "string"
+              },
+              {
                 "const": "other",
-                "description": "Refused for another reason (bad signature, purpose, encoding …). `message` holds the only explanation.",
+                "description": "Refused for another reason (bad signature, encoding …). `message` holds the only explanation.",
                 "type": "string"
               }
             ]
