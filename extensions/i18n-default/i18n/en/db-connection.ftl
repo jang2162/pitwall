@@ -142,6 +142,35 @@ db-conn-test-approval = Something must be confirmed before connecting ({ $kind -
     [tunnel] SSH tunnel destination
    *[other] certificate files
 }) — you are asked when connecting after saving
+
+## Server certificate refused (10-ui.md §5.6) — the explorer's connection row and the test result.
+
+# $problem: why the driver refused the certificate
+db-conn-tls-problem = { $problem ->
+    [unknownIssuer] The server certificate is not trusted — the CA that issued it is not in this computer's trust list
+    [nameMismatch] The server certificate does not match the host name
+    [expired] The server certificate has expired
+    [notYetValid] The server certificate is not valid yet
+    [revoked] The server certificate has been revoked
+   *[other] The server certificate was refused
+}
+# $problem: why the driver refused the certificate
+db-conn-tls-problem-hint = { $problem ->
+    [unknownIssuer] Set that CA certificate in the SSL tab (CA Certificate), or encrypt without verifying the certificate (require)
+    [nameMismatch] Connect with the host name the certificate was issued for, or encrypt without verifying the certificate (require)
+   *[other] Have the server certificate fixed, or encrypt without verifying the certificate (require)
+}
+db-conn-tls-edit = Edit Connection
+db-conn-tls-open-ssl = Open the SSL Tab
+db-conn-tls-use-require = Encrypt Without Verifying (require)
+db-conn-tls-require-note = require still encrypts but no longer checks the server certificate — a server pretending to be this one goes unnoticed
+# $name: connection name
+db-conn-tls-require-title = Encrypt “{ $name }” without verifying the certificate?
+db-conn-tls-require-body = Saves sslmode require for this connection and connects again. The connection stays encrypted, but the server certificate is no longer checked — a server pretending to be this one goes unnoticed. To verify it again, set the CA certificate and choose verify-full in Edit Connection.
+db-conn-tls-require-confirm = Save and Connect
+# $message: error text
+db-conn-tls-require-failed = Could not save sslmode require: { $message }
+
 db-conn-save-failed = Could not save: { $message }
 db-conn-secret-failed = The settings were saved but the password was not: { $message }
 db-conn-saved = Saved the connection “{ $name }”

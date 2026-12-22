@@ -3381,6 +3381,12 @@ export type DbError = {
 	 *  means false.
 	 */
 	rolledBack?: boolean,
+	/**
+	 *  Why the server certificate was refused, when a TLS error is a certificate check (`kind` is `tls`). The window
+	 *  turns it into the reason and the way out (10-ui.md §2.5, the database explorer's certificate failure row).
+	 *  Missing means not a certificate check (or a driver that does not tell).
+	 */
+	tlsProblem?: TlsProblem | null,
 };
 
 export type DbErrorKind = 
@@ -13040,6 +13046,24 @@ export type ThemeList = {
  *  결정 M5-D4(`docs/design/16-m5-plan.md`). 그래서 MCP 툴의 등급도 이 규칙에 예외가 없다 — 툴의 등급은 그 선언의 `tier` 다.
  */
 export type Tier = "read" | "write" | "exec" | "dangerous";
+
+/**  Why the server certificate failed verification (`sslmode` `verify-ca` · `verify-full`). */
+export type TlsProblem = 
+/**
+ *  The CA that issued it is not in this computer's trust store nor the connection's `sslrootcert` (a self-signed
+ *  or private CA).
+ */
+"unknownIssuer" | 
+/**  It is not valid for the configured host name. */
+"nameMismatch" | 
+/**  It has expired. */
+"expired" | 
+/**  It is not valid yet. */
+"notYetValid" | 
+/**  It was revoked. */
+"revoked" | 
+/**  Refused for another reason (bad signature, purpose, encoding …). */
+"other";
 
 /**  연결의 TLS 상태(10-ui.md 의 「서버 인증서를 검증하지 않음」 · 「평문」 표지 — M3-19). */
 export type TlsStatus = 

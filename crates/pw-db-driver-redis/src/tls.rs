@@ -46,7 +46,12 @@ pub(crate) async fn wrap(
     let stream = TlsConnector::from(Arc::new(config))
         .connect(name, tcp)
         .await
-        .map_err(|e| DbError::new(DbErrorKind::Tls, format!("TLS handshake failed: {e}")))?;
+        .map_err(|e| {
+            // 서버 인증서 검증 실패는 갈래와 사람 말의 글로(드라이버 셋이 같다 — `pw_db_driver::tls::certificate_error`).
+            pw_db_driver::tls::certificate_error_in(&e).unwrap_or_else(|| {
+                DbError::new(DbErrorKind::Tls, format!("TLS handshake failed: {e}"))
+            })
+        })?;
     Ok((Box::new(stream), true))
 }
 

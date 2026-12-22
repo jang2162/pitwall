@@ -29,6 +29,9 @@ tokio = { workspace = true, features = [
   "net",
   "io-util",
 ] }
+# 드라이버 셋(PG · MySQL · Redis)이 TLS 핸드셰이크 오류에서 rustls 의 인증서 오류를 같은 갈래로 읽는다(`tls::certificate_error`).
+# 드라이버들이 쓰는 판과 같은 워크스페이스 줄이다.
+rustls = { workspace = true, features = ["std"] }
 # 실행 하나의 취소 토큰.
 tokio-util = { workspace = true }
 # 터널을 띄우고 끝낸 것을 남긴다(`target: "pw_db"`).

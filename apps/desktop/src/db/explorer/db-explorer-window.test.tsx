@@ -1132,3 +1132,115 @@ it("registers db.explorer.reveal as an action that needs its target", async () =
     }).map((a) => a.id),
   ).toEqual(["db.explorer.ddl"]);
 });
+
+/** 드라이버가 서버 인증서를 거절한 답(crates/pw-db-driver/src/tls.rs `certificate_error`). */
+function certificateRefused(tlsProblem: string | null = "unknownIssuer") {
+  return new RpcCallError({
+    code: 3003,
+    message: "db error",
+    data: {
+      error: {
+        kind: "tls",
+        message:
+          "the server certificate is not trusted: the CA that issued it is not in this computer's trust store (invalid peer certificate: UnknownIssuer)",
+        code: null,
+        tlsProblem,
+      },
+    },
+  });
+}
+
+it("tells why a server certificate was refused and offers to edit the connection or encrypt without verifying", async () => {
+  host.list.connections = [
+    {
+      ...entry("my", { driver: "mysql", host: "db.example.com", sslmode: "verify-full" }),
+      layers: ["shared", "local"],
+    },
+  ];
+  const edit = vi.fn();
+  registry.register({ id: "db.connection.edit", label: "edit", args: true, run: edit });
+  host.override.set("db.schema.databases", () => {
+    throw certificateRefused();
+  });
+  await mount();
+  const events = fakeEvents();
+  followExplorerEvents(events.client, PROJECT, model);
+  await expand("connection", "my");
+
+  // 겹친 드라이버 글 대신 까닭 한 줄(할 일은 툴팁)과 두 단추 — 행은 두 줄 높이다.
+  const help = document.querySelector<HTMLElement>("[data-testid=db-tls-problem]")!;
+  expect(help.dataset.problem).toBe("unknownIssuer");
+  expect(help.textContent).toContain(
+    "서버 인증서를 신뢰할 수 없다 — 발급한 CA 가 이 컴퓨터의 신뢰 목록에 없다",
+  );
+  expect(help.textContent).not.toContain("UnknownIssuer");
+  expect(help.querySelector("[role=alert]")!.getAttribute("title")).toContain("CA 인증서");
+  const errorRow = document.querySelector<HTMLElement>("[data-row=error]")!;
+  expect(errorRow.style.height).toBe("44px");
+  expect(statusOf("my")).toBe("lost");
+  expect(row("connection", "my")!.querySelector("[data-status]")!.getAttribute("title")).toContain(
+    "서버 인증서를 신뢰할 수 없다",
+  );
+  expect(ariaTreeProblems(tree())).toEqual([]);
+
+  // 「연결 편집」 은 다이얼로그를 SSL 탭으로 연다.
+  await mouse(help.querySelector("[data-testid=db-tls-problem-edit]")!, "click");
+  expect(edit).toHaveBeenCalledWith({ connectionId: "my", focus: "ssl" });
+
+  // 「검증 없이 암호화」 — 확인을 물리면 아무것도 쓰지 않는다.
+  ops.confirm.mockResolvedValueOnce(false);
+  await mouse(help.querySelector("[data-testid=db-tls-problem-require]")!, "click");
+  expect(ops.confirm).toHaveBeenCalledTimes(1);
+  expect(ops.confirm.mock.calls[0]![0].body).toContain("서버 인증서를 더는 확인하지 않는다");
+  expect(called("db.connection.upsert")).toEqual([]);
+
+  // 확인하면 sslmode 만 require 로(개인 파일이 있으면 그곳에) 저장하고 다시 붙는다.
+  host.override.set("db.connection.upsert", () => null);
+  host.override.set("db.schema.databases", () => ({ items: [{ name: "shop" }], nextCursor: null }));
+  host.calls.length = 0;
+  await mouse(document.querySelector("[data-testid=db-tls-problem-require]")!, "click");
+  const [upsert] = called("db.connection.upsert");
+  expect(upsert?.params).toMatchObject({
+    projectId: PROJECT,
+    connectionId: "my",
+    location: "local",
+    config: { driver: "mysql", host: "db.example.com", sslmode: "require" },
+  });
+  // 그 저장이 낸 config.changed 는 다시 붙은 트리를 비우지 않는다.
+  await events.emit("config.changed", { changed: ["db/my"] });
+  expect(called("db.schema.databases")).toHaveLength(1);
+  expect(statusOf("my")).toBe("connected");
+  expect(rowsOf("database")).toEqual(["shop"]);
+  expect(document.querySelector("[data-testid=db-tls-problem]")).toBeNull();
+  // 다음 config.changed(사람이 고친 것)는 다시 「설정 바뀜」 이다.
+  await events.emit("config.changed", { changed: ["db/my"] });
+  expect(statusOf("my")).toBe("configChanged");
+});
+
+it("shows the plain error row for a TLS error that is not a certificate check, and reports a failed save", async () => {
+  host.override.set("db.schema.databases", () => {
+    throw certificateRefused(null);
+  });
+  await mount();
+  await expand("connection", "pg");
+  expect(document.querySelector("[data-testid=db-tls-problem]")).toBeNull();
+  expect(document.querySelector<HTMLElement>("[data-row=error]")!.style.height).toBe("22px");
+
+  host.override.set("db.schema.databases", () => {
+    throw certificateRefused("nameMismatch");
+  });
+  await expand("connection", "pg"); // 접는다
+  await expand("connection", "pg");
+  const help = document.querySelector<HTMLElement>("[data-testid=db-tls-problem]")!;
+  expect(help.textContent).toContain("서버 인증서가 호스트 이름과 맞지 않는다");
+  // 「연결 편집」 이 등록되지 않았으면 그 단추를 그리지 않는다.
+  expect(help.querySelector("[data-testid=db-tls-problem-edit]")).toBeNull();
+  host.override.set("db.connection.upsert", () => {
+    throw new RpcCallError({ code: ERROR_CODE.INVALID_PARAMS, message: "bad", data: "disk full" });
+  });
+  await mouse(help.querySelector("[data-testid=db-tls-problem-require]")!, "click");
+  expect(ops.notify).toHaveBeenCalledWith({
+    level: "error",
+    title: expect.stringContaining("sslmode require 를 저장하지 못했다"),
+  });
+});

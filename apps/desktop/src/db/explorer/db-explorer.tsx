@@ -10,9 +10,12 @@
 // - 우클릭: 새 콘솔 · DDL 보기(`⌘B`) · 행 수 · 이름 복사 · 테이블 데이터 열기, 연결 행은 연결 편집 · 삭제(확인) · 연결 · 끊기. 다른 행의
 //   액션이 등록되지 않았으면 그 항목을 끈다.
 // - 테이블 · 뷰를 끌어 SQL 콘솔에 놓으면 이름을, `⌥` 면 `SELECT * FROM …` 을 넣는다(explorer-drag.ts).
+// - 서버 인증서 검증 실패의 오류 행은 두 줄이다(`rowHeight`): 까닭(할 일은 툴팁)과 [연결 편집](`db.connection.edit` 의
+//   `focus: "ssl"`) · [검증 없이 암호화(require)로 바꾸기](확인 뒤 `ExplorerModel.encryptWithoutVerifying`) — 10-ui.md §2.5 「서버 인증서 검증 실패」,
+//   src/db/connection/tls-problem.tsx.
 
 import type { ActionRegistry } from "@pitwall/keymap";
-import type { DriverKind, ObjectRef } from "@pitwall/rpc-client";
+import type { DriverKind, ObjectRef, TlsProblem } from "@pitwall/rpc-client";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -56,6 +59,8 @@ import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { isComposingKey } from "../../ui/ime";
+import { useDbConnectionStrings } from "../connection/strings";
+import { TlsProblemHelp } from "../connection/tls-problem";
 import { ConnectionMark } from "../safety/connection-mark";
 import { EXPLORER_ACTIONS, EXPLORER_CONTEXT, EXTERNAL_ACTIONS } from "./explorer-actions";
 import { trackExplorerDrag } from "./explorer-drag";
@@ -70,6 +75,11 @@ import { countSql, dropText } from "./sql-names";
 import { type DbExplorerStrings, useDbExplorerStrings } from "./strings";
 
 export const ROW_HEIGHT = 22;
+
+/** 행의 높이. 서버 인증서 검증 실패의 오류 행은 까닭 줄과 단추 줄의 두 줄이다. */
+export function rowHeight(row: ExplorerRow | undefined): number {
+  return row?.kind === "error" && row.tlsProblem !== undefined ? ROW_HEIGHT * 2 : ROW_HEIGHT;
+}
 const INDENT = 14;
 /** 찾기 칸을 친 뒤 서버에 묻기까지 기다리는 시간(ms). */
 export const FILTER_DELAY_MS = 200;
@@ -148,10 +158,13 @@ function Label({
   node,
   model,
   T,
+  tlsReason,
 }: {
   node: ExplorerNode;
   model: ExplorerModel;
   T: DbExplorerStrings;
+  /** 서버 인증서 검증 실패의 까닭(「끊김」 툴팁). */
+  tlsReason: (problem: TlsProblem) => string;
 }) {
   const muted = "truncate text-ui-muted-foreground";
   switch (node.kind) {
@@ -162,7 +175,9 @@ function Label({
       const status = model.statusOf(node.connectionId);
       const hint =
         status.kind === "lost"
-          ? T.lostHint(status.message)
+          ? T.lostHint(
+              status.tlsProblem !== undefined ? tlsReason(status.tlsProblem) : status.message,
+            )
           : status.kind === "configChanged"
             ? T.configChangedHint
             : entry?.state.kind === "invalid"
@@ -277,13 +292,24 @@ function iconOf(node: ExplorerNode, expanded: boolean, model: ExplorerModel): Lu
   }
 }
 
+/** 서버 인증서 검증 실패 행이 부르는 것(화면이 채운다). */
+interface TlsRowHelp {
+  T: ReturnType<typeof useDbConnectionStrings>["tlsProblem"];
+  /** `db.connection.edit` 이 등록돼 있다. */
+  canEdit: boolean;
+  edit(connectionId: string): void;
+  useRequire(connectionId: string): Promise<void>;
+}
+
 function RowView({
   row,
   index,
   start,
+  height,
   selected,
   model,
   T,
+  tls,
   onPointerDown,
   onClick,
   onDoubleClick,
@@ -293,9 +319,12 @@ function RowView({
   row: ExplorerRow;
   index: number;
   start: number;
+  height: number;
   selected: boolean;
   model: ExplorerModel;
   T: DbExplorerStrings;
+  /** 서버 인증서 검증 실패 행의 글과 단추(그 행에만 쓴다). */
+  tls: TlsRowHelp;
   onPointerDown(row: ExplorerRow, e: PointerEvent<HTMLElement>): void;
   onClick(row: ExplorerRow): void;
   onDoubleClick(row: ExplorerRow): void;
@@ -308,7 +337,7 @@ function RowView({
     "aria-level": row.depth + 1,
     "aria-selected": selected,
     style: {
-      height: ROW_HEIGHT,
+      height,
       transform: `translateY(${start}px)`,
       paddingLeft: row.depth * INDENT + 4,
     },
@@ -319,6 +348,26 @@ function RowView({
     onDoubleClick: () => onDoubleClick(row),
     onContextMenu: () => onContextMenu(row),
   };
+  if (row.kind === "error" && row.tlsProblem !== undefined) {
+    const connectionId = model.node(row.parent)?.connectionId;
+    return (
+      <div {...common} data-row="error">
+        <span className="w-4 flex-none" />
+        <span className="min-w-0 text-ui-sm">
+          <TlsProblemHelp
+            compact
+            problem={row.tlsProblem}
+            T={tls.T}
+            {...(connectionId !== undefined &&
+              tls.canEdit && { onEdit: () => tls.edit(connectionId) })}
+            {...(connectionId !== undefined && {
+              onUseRequire: () => void tls.useRequire(connectionId),
+            })}
+          />
+        </span>
+      </div>
+    );
+  }
   if (row.kind !== "node") {
     const text =
       row.kind === "error"
@@ -397,7 +446,7 @@ function RowView({
         className="flex-none"
       />
       <span className="flex min-w-0 items-center gap-1">
-        <Label node={node} model={model} T={T} />
+        <Label node={node} model={model} T={T} tlsReason={tls.T.reason} />
       </span>
     </div>
   );
@@ -444,6 +493,7 @@ export interface DbExplorerViewProps {
 
 export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExplorerViewProps) {
   const T = useDbExplorerStrings();
+  const connT = useDbConnectionStrings();
   useModel(model);
   useRegistry(registry);
   const rows = model.rows();
@@ -464,7 +514,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: (index) => rowHeight(rows[index]),
     getItemKey: (index) => rows[index]?.id ?? index,
     overscan: 12,
   });
@@ -616,6 +666,26 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         }),
       fail(T.menu.rowCount),
     );
+  };
+
+  const tlsHelp: TlsRowHelp = {
+    T: connT.tlsProblem,
+    canEdit: has(EXTERNAL_ACTIONS.editConnection),
+    edit: (connectionId) => run(EXTERNAL_ACTIONS.editConnection, { connectionId, focus: "ssl" }),
+    useRequire: async (connectionId) => {
+      const name = model.entry(connectionId)?.config?.name ?? connectionId;
+      const yes = await ops.confirm({
+        title: connT.tlsProblem.confirmTitle(name),
+        body: connT.tlsProblem.confirmBody,
+        confirm: connT.tlsProblem.confirm,
+      });
+      if (!yes) return;
+      await model
+        .encryptWithoutVerifying(connectionId)
+        .catch((e: unknown) =>
+          ops.notify({ level: "error", title: connT.tlsProblem.failed(errorText(e)) }),
+        );
+    },
   };
 
   const deleteConnection = async (connectionId: string) => {
@@ -797,9 +867,11 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
               row={row}
               index={item.index}
               start={item.start}
+              height={item.size}
               selected={item.index === selectedIndex}
               model={model}
               T={T}
+              tls={tlsHelp}
               onPointerDown={startDrag}
               onClick={(r) => {
                 model.select(r.id);

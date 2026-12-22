@@ -2,7 +2,7 @@
 // 있다. 여기 적은 id 가 ko · en 리소스에 모두 있는지는 src/i18n/resources.test.ts 가 본다.
 
 import { useLocalization } from "@fluent/react";
-import type { SslMode, TlsStatus } from "@pitwall/rpc-client";
+import type { SslMode, TlsProblem, TlsStatus } from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../../i18n/localization";
@@ -142,6 +142,19 @@ export function dbConnectionStrings(t: Translate) {
       failed: (message: string) => t("db-conn-test-failed", { message }),
       secret: t("db-conn-test-secret"),
       approval: (kind: string) => t("db-conn-test-approval", { kind }),
+    },
+    // 서버 인증서 검증 실패의 안내(tls-problem.tsx — DB 탐색기도 쓴다).
+    tlsProblem: {
+      reason: (problem: TlsProblem) => t("db-conn-tls-problem", { problem }),
+      hint: (problem: TlsProblem) => t("db-conn-tls-problem-hint", { problem }),
+      edit: t("db-conn-tls-edit"),
+      openSsl: t("db-conn-tls-open-ssl"),
+      useRequire: t("db-conn-tls-use-require"),
+      requireNote: t("db-conn-tls-require-note"),
+      confirmTitle: (name: string) => t("db-conn-tls-require-title", { name }),
+      confirmBody: t("db-conn-tls-require-body"),
+      confirm: t("db-conn-tls-require-confirm"),
+      failed: (message: string) => t("db-conn-tls-require-failed", { message }),
     },
     saveFailed: (message: string) => t("db-conn-save-failed", { message }),
     secretFailed: (message: string) => t("db-conn-secret-failed", { message }),

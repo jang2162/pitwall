@@ -9072,13 +9072,26 @@
                 "default": false,
                 "description": "True only when the server or driver rolled back the whole transaction — the pipeline (M3-05) sets the session\nstate to idle and tells the person (e.g. a write inside a manual SQLite transaction was cancelled). Missing\nmeans false.",
                 "type": "boolean"
+              },
+              "tlsProblem": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TlsProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the server certificate was refused, when a TLS error is a certificate check (`kind` is `tls`). The window\nturns it into the reason and the way out (10-ui.md §2.5, the database explorer's certificate failure row).\nMissing means not a certificate check (or a driver that does not tell)."
               }
             },
             "required": [
               "kind",
               "message",
               "code",
-              "rolledBack"
+              "rolledBack",
+              "tlsProblem"
             ],
             "type": "object"
           },
@@ -9434,6 +9447,41 @@
               "to"
             ],
             "type": "object"
+          },
+          "TlsProblem": {
+            "description": "Why the server certificate failed verification (`sslmode` `verify-ca` · `verify-full`).",
+            "oneOf": [
+              {
+                "const": "unknownIssuer",
+                "description": "The CA that issued it is not in this computer's trust store nor the connection's `sslrootcert` (a self-signed\nor private CA).",
+                "type": "string"
+              },
+              {
+                "const": "nameMismatch",
+                "description": "It is not valid for the configured host name.",
+                "type": "string"
+              },
+              {
+                "const": "expired",
+                "description": "It has expired.",
+                "type": "string"
+              },
+              {
+                "const": "notYetValid",
+                "description": "It is not valid yet.",
+                "type": "string"
+              },
+              {
+                "const": "revoked",
+                "description": "It was revoked.",
+                "type": "string"
+              },
+              {
+                "const": "other",
+                "description": "Refused for another reason (bad signature, purpose, encoding …).",
+                "type": "string"
+              }
+            ]
           },
           "TruncatedKind": {
             "enum": [
@@ -15195,13 +15243,26 @@
                 "default": false,
                 "description": "True only when the server or driver rolled back the whole transaction — the pipeline (M3-05) sets the session\nstate to idle and tells the person (e.g. a write inside a manual SQLite transaction was cancelled). Missing\nmeans false.",
                 "type": "boolean"
+              },
+              "tlsProblem": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TlsProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the server certificate was refused, when a TLS error is a certificate check (`kind` is `tls`). The window\nturns it into the reason and the way out (10-ui.md §2.5, the database explorer's certificate failure row).\nMissing means not a certificate check (or a driver that does not tell)."
               }
             },
             "required": [
               "kind",
               "message",
               "code",
-              "rolledBack"
+              "rolledBack",
+              "tlsProblem"
             ],
             "type": "object"
           },
@@ -15709,6 +15770,41 @@
               "to"
             ],
             "type": "object"
+          },
+          "TlsProblem": {
+            "description": "Why the server certificate failed verification (`sslmode` `verify-ca` · `verify-full`).",
+            "oneOf": [
+              {
+                "const": "unknownIssuer",
+                "description": "The CA that issued it is not in this computer's trust store nor the connection's `sslrootcert` (a self-signed\nor private CA).",
+                "type": "string"
+              },
+              {
+                "const": "nameMismatch",
+                "description": "It is not valid for the configured host name.",
+                "type": "string"
+              },
+              {
+                "const": "expired",
+                "description": "It has expired.",
+                "type": "string"
+              },
+              {
+                "const": "notYetValid",
+                "description": "It is not valid yet.",
+                "type": "string"
+              },
+              {
+                "const": "revoked",
+                "description": "It was revoked.",
+                "type": "string"
+              },
+              {
+                "const": "other",
+                "description": "Refused for another reason (bad signature, purpose, encoding …).",
+                "type": "string"
+              }
+            ]
           },
           "TruncatedKind": {
             "enum": [
@@ -16773,13 +16869,26 @@
                 "default": false,
                 "description": "True only when the server or driver rolled back the whole transaction — the pipeline (M3-05) sets the session\nstate to idle and tells the person (e.g. a write inside a manual SQLite transaction was cancelled). Missing\nmeans false.",
                 "type": "boolean"
+              },
+              "tlsProblem": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/TlsProblem"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the server certificate was refused, when a TLS error is a certificate check (`kind` is `tls`). The window\nturns it into the reason and the way out (10-ui.md §2.5, the database explorer's certificate failure row).\nMissing means not a certificate check (or a driver that does not tell)."
               }
             },
             "required": [
               "kind",
               "message",
               "code",
-              "rolledBack"
+              "rolledBack",
+              "tlsProblem"
             ],
             "type": "object"
           },
@@ -17274,6 +17383,41 @@
               "to"
             ],
             "type": "object"
+          },
+          "TlsProblem": {
+            "description": "Why the server certificate failed verification (`sslmode` `verify-ca` · `verify-full`).",
+            "oneOf": [
+              {
+                "const": "unknownIssuer",
+                "description": "The CA that issued it is not in this computer's trust store nor the connection's `sslrootcert` (a self-signed\nor private CA).",
+                "type": "string"
+              },
+              {
+                "const": "nameMismatch",
+                "description": "It is not valid for the configured host name.",
+                "type": "string"
+              },
+              {
+                "const": "expired",
+                "description": "It has expired.",
+                "type": "string"
+              },
+              {
+                "const": "notYetValid",
+                "description": "It is not valid yet.",
+                "type": "string"
+              },
+              {
+                "const": "revoked",
+                "description": "It was revoked.",
+                "type": "string"
+              },
+              {
+                "const": "other",
+                "description": "Refused for another reason (bad signature, purpose, encoding …).",
+                "type": "string"
+              }
+            ]
           },
           "TruncatedKind": {
             "enum": [

@@ -142,6 +142,35 @@ db-conn-test-approval = 연결하기 전에 확인이 필요하다({ $kind ->
     [tunnel] SSH 터널 목적지
    *[other] 인증서 파일
 }) — 저장한 뒤 연결할 때 묻는다
+
+## 서버 인증서 검증 실패(10-ui.md §5.6) — 탐색기의 연결 행과 연결 테스트 결과.
+
+# $problem: 드라이버가 인증서를 거절한 까닭
+db-conn-tls-problem = { $problem ->
+    [unknownIssuer] 서버 인증서를 신뢰할 수 없다 — 발급한 CA 가 이 컴퓨터의 신뢰 목록에 없다
+    [nameMismatch] 서버 인증서가 호스트 이름과 맞지 않는다
+    [expired] 서버 인증서가 만료됐다
+    [notYetValid] 서버 인증서가 아직 유효하지 않다
+    [revoked] 서버 인증서가 폐기됐다
+   *[other] 서버 인증서가 거절됐다
+}
+# $problem: 드라이버가 인증서를 거절한 까닭
+db-conn-tls-problem-hint = { $problem ->
+    [unknownIssuer] SSL 탭의 CA 인증서 칸에 그 CA 를 지정하거나, 인증서를 검증하지 않고 암호화한다(require)
+    [nameMismatch] 인증서가 발급된 호스트 이름으로 붙거나, 인증서를 검증하지 않고 암호화한다(require)
+   *[other] 서버 인증서를 고치거나, 인증서를 검증하지 않고 암호화한다(require)
+}
+db-conn-tls-edit = 연결 편집
+db-conn-tls-open-ssl = SSL 탭 열기
+db-conn-tls-use-require = 검증 없이 암호화(require)로 바꾸기
+db-conn-tls-require-note = require 는 암호화는 하지만 서버 인증서를 더는 확인하지 않는다 — 이 서버를 사칭하는 서버를 알아채지 못한다
+# $name: 연결 이름
+db-conn-tls-require-title = 「{ $name }」 을 인증서 검증 없이 암호화할까?
+db-conn-tls-require-body = 이 연결의 sslmode 를 require 로 저장하고 다시 붙는다. 연결은 여전히 암호화되지만 서버 인증서를 더는 확인하지 않는다 — 이 서버를 사칭하는 서버를 알아채지 못한다. 다시 검증하려면 연결 편집에서 CA 인증서를 지정하고 verify-full 을 고른다.
+db-conn-tls-require-confirm = 저장하고 연결
+# $message: 오류 글
+db-conn-tls-require-failed = sslmode require 를 저장하지 못했다: { $message }
+
 db-conn-save-failed = 저장하지 못했다: { $message }
 db-conn-secret-failed = 설정은 저장했지만 비밀번호를 저장하지 못했다: { $message }
 db-conn-saved = 연결 「{ $name }」 을 저장했다

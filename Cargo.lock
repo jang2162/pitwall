@@ -5776,6 +5776,7 @@ dependencies = [
  "pw-db-types",
  "pw-redact",
  "pw-spawn",
+ "rustls",
  "tokio",
  "tokio-util",
  "tracing",

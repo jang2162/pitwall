@@ -50,6 +50,14 @@ Find the message or behaviour you see, then follow the fix. This page is for any
 
 **Fix:** Select the message in the status bar and choose **Trust**.
 
+## Databases
+
+### "The server certificate is not trusted"
+
+**Cause:** The connection uses `sslmode` `verify-full`, the default for a remote host. The CA that signed the server certificate is not in this computer's trust list. Servers that make their own certificates, such as a fresh MySQL, do this.
+
+**Fix:** Select **Edit Connection** and set the CA file in **CA Certificate** on the **SSL** tab. If you accept an unverified server, select **Encrypt Without Verifying (require)** instead. The connection stays encrypted, but a server that pretends to be yours goes unnoticed.
+
 ## Updates
 
 ### Pitwall says it runs from a place that cannot be changed

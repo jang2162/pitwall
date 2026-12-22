@@ -9,6 +9,9 @@
 //   받지 않는 값(`Capabilities.sslModes` — `db.driver.list`)은 흐리게 하고 까닭을 툴팁으로 보인다. `allow` · `prefer` · `require` 를
 //   고르면 「서버 인증서를 검증하지 않는다」 를 칸 옆에 적는다.
 // - [연결 테스트] 는 저장 전 초안이다(`db.connection.test { draft, secret }`) — 파일을 쓰지 않는다(crates/pw-db/tests/dialog.rs).
+//   서버 인증서 검증 실패(`DbError.tlsProblem`)면 까닭 · 할 일과 [SSL 탭 열기] · [검증 없이 암호화(require)로 바꾸기] 를 보인다
+//   (tls-problem.tsx, 10-ui.md §2.5 「서버 인증서 검증 실패」). 뒤의 것은 초안의 `sslmode` 를 `require` 로 바꾸고 다시 테스트한다 — 저장은 사람이 [저장] 으로.
+// - `focus: "ssl"`(탐색기의 「연결 편집」 — 인증서 오류에서)로 열면 SSL 탭의 `sslmode` 칸에서 시작한다.
 // - 목록의 `stateProblem`(확인 기록 `db.json` 이 깨짐)이 있으면 비밀번호를 묻기 전에 그 문제와 기록 파일 경로를 먼저 보인다
 //   (M3-02 재리뷰 N2 — 그동안 `secretRequired` 는 그 탓일 수 있다).
 // - 「옵션」 탭: 저장한 연결이면 그 대상의 에이전트용 표지 기억을 보이고 사람이 푼다(remembered-marks.tsx — M5-17b).
@@ -55,6 +58,10 @@ import {
 } from "./form";
 import { RememberedMarks } from "./remembered-marks";
 import { type DbConnectionStrings, useDbConnectionStrings } from "./strings";
+import { TlsProblemHelp, tlsProblemOf } from "./tls-problem";
+
+/** 다이얼로그를 열 때 먼저 보일 칸. `ssl` 은 SSL 탭의 `sslmode`. */
+export type DialogFocus = "ssl";
 
 export const SHEET =
   "sheet-top fixed left-1/2 flex max-h-[86vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg";
@@ -126,12 +133,15 @@ export function ConnectionDialog({
   deps,
   connectionId,
   focusSecret = false,
+  focus,
   onClose,
 }: {
   deps: ConnectionDialogDeps;
   connectionId?: string;
   /** 열자마자 비밀번호 칸으로 간다(에이전트의 비밀 입력 요청 — 16-m5-plan M5-17 ②). */
   focusSecret?: boolean;
+  /** 열자마자 갈 칸(탐색기의 인증서 오류 — tls-problem.tsx). */
+  focus?: DialogFocus;
   onClose(): void;
 }) {
   const T = useDbConnectionStrings();
@@ -234,6 +244,7 @@ export function ConnectionDialog({
             | undefined
         }
         focusSecret={focusSecret}
+        {...(focus !== undefined && { focus })}
         onClose={onClose}
       />
     );
@@ -310,12 +321,14 @@ function ConnectionEditor({
   loaded,
   entry,
   focusSecret,
+  focus,
   onClose,
 }: {
   deps: ConnectionDialogDeps;
   loaded: Loaded;
   entry: (DbConnectionEntry & { config: NonNullable<DbConnectionEntry["config"]> }) | undefined;
   focusSecret: boolean;
+  focus?: DialogFocus;
   onClose(): void;
 }) {
   const T = useDbConnectionStrings();
@@ -333,12 +346,11 @@ function ConnectionEditor({
           ),
         ),
   );
-  const { register, watch, setValue, getValues, handleSubmit, formState } = useForm<ConnectionForm>(
-    {
+  const { register, watch, setValue, getValues, handleSubmit, formState, setFocus } =
+    useForm<ConnectionForm>({
       defaultValues: initial,
-    },
-  );
-  const [tab, setTab] = useState<TabId>("general");
+    });
+  const [tab, setTab] = useState<TabId>(focus === "ssl" ? "ssl" : "general");
   const [test, setTest] = useState<TestResult>();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>();
@@ -353,6 +365,15 @@ function ConnectionEditor({
     setTab("general");
     queueMicrotask(() => password.current?.focus());
   }, [focusSecret]);
+  // SSL 탭의 `sslmode` 칸으로 간다 — 탭을 바꾼 뒤 칸이 보이면.
+  const [sslFocus, setSslFocus] = useState(focus === "ssl" ? 1 : 0);
+  const showSsl = () => {
+    setTab("ssl");
+    setSslFocus((n) => n + 1);
+  };
+  useEffect(() => {
+    if (sslFocus > 0) setFocus("sslmode");
+  }, [sslFocus, setFocus]);
   // 사람이 sslmode 를 골랐는가. 저장한 연결이 sslmode 를 적어 두었으면 고른 것으로 본다.
   // 저장한 값이 저장한 호스트의 기본값이면 다이얼로그가 적은 것으로 본다(새 연결은 기본값을 파일에 적는다) — 그러지 않으면
   // `localhost` 로 만든 연결의 호스트를 원격으로 고쳐도 `disable` 이 남아 비밀번호가 평문 연결의 대상에 묶인다.
@@ -450,6 +471,14 @@ function ConnectionEditor({
     } catch (e) {
       setTest({ kind: "failed", text: testErrorText(T, e), error: e });
     }
+  };
+
+  const tlsProblem = test?.kind === "failed" ? tlsProblemOf(test.error) : undefined;
+  // 초안의 `sslmode` 를 `require` 로 바꾸고 다시 테스트한다. 저장은 하지 않는다 — [저장] 옆의 「검증하지 않음」 경고가 남는다.
+  const switchToRequire = () => {
+    sslChosen.current = true;
+    setValue("sslmode", "require");
+    void runTest();
   };
 
   const save = handleSubmit(async (values) => {
@@ -902,6 +931,15 @@ function ConnectionEditor({
           {test.kind === "failed" &&
             (dbRefusal(test.error) ? (
               <DbRefusalMessage error={test.error} />
+            ) : tlsProblem && network ? (
+              <TlsProblemHelp
+                problem={tlsProblem}
+                T={T.tlsProblem}
+                editLabel={T.tlsProblem.openSsl}
+                onEdit={showSsl}
+                {...(sslmode !== "require" &&
+                  accepted?.includes("require") !== false && { onUseRequire: switchToRequire })}
+              />
             ) : (
               <p role="alert" className="break-all text-ui-danger">
                 {test.text}

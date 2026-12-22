@@ -9,6 +9,9 @@
 //   때까지 읽지 않는다(결정 M3-D13 — 저절로 다시 붙지 않는다). 목록의 상태(미신뢰 · 설정 오류 · 비밀 필요 · 확인 필요)는
 //   `db.connection.list` 의 것이다.
 // - 미신뢰 프로젝트 · 설정이 틀린 연결은 펼치지 않는다 — 연결을 여는 RPC 를 부르지 않는다.
+// - 서버 인증서 검증 실패(`DbError.tlsProblem`)는 오류 행 · 「끊김」 상태에 그 갈래를 싣는다 — 화면이 까닭과 풀 길을 보인다
+//   (10-ui.md §2.5 「서버 인증서 검증 실패」). 「검증 없이 암호화(require)로 바꾸기」 는 `encryptWithoutVerifying` 이다: 사람이 확인한 뒤 `sslmode` 만
+//   `require` 로 저장하고 다시 붙는다. 그 저장이 낸 `config.changed` 는 한 번 넘긴다(다시 붙은 트리를 「설정 바뀜」 으로 비우지 않게).
 // - `db.schemaChanged` 는 그 연결의 펼친 노드만 다시 읽고, 접힌 노드에 읽어 둔 것은 버린다(다음에 펼칠 때 새로 읽는다). 연결돼 있지
 //   않은 연결이면 트리를 접고 비운다 — 다시 읽는 것이 연결을 여는 일이라서다.
 
@@ -25,8 +28,10 @@ import {
   type ObjectRef,
   RpcCallError,
   type RpcClient,
+  type TlsProblem,
 } from "@pitwall/rpc-client";
 
+import { requireUpsert } from "../connection/tls-problem";
 import { DB_ERROR_CODE } from "../safety/messages";
 
 /** 한 번에 읽는 쪽 크기(`db.schema.*` 의 상한 500). */
@@ -92,14 +97,22 @@ export type ExplorerRow =
     }
   /** 펼친 노드 아래의 상태 줄: 읽는 중 · 다음 쪽 · 오류 · 비었음. `parent` 가 그 노드다. */
   | { kind: "loading" | "more" | "empty"; id: string; parent: string; depth: number }
-  | { kind: "error"; id: string; parent: string; depth: number; message: string };
+  | {
+      kind: "error";
+      id: string;
+      parent: string;
+      depth: number;
+      message: string;
+      /** 서버 인증서 검증 실패의 갈래(그 오류일 때만). */
+      tlsProblem?: TlsProblem;
+    };
 
 /** 연결의 실행 상태(창이 RPC 결과로 정한다). */
 export type ConnectionStatus =
   | { kind: "idle" }
   | { kind: "connecting" }
   | { kind: "connected" }
-  | { kind: "lost"; message: string }
+  | { kind: "lost"; message: string; tlsProblem?: TlsProblem }
   | { kind: "configChanged" };
 
 /** 연결 행의 상태 표시. 목록의 상태가 먼저다(미신뢰 · 설정 오류 · 비밀 필요 · 확인 필요), 아니면 실행 상태. */
@@ -145,6 +158,7 @@ interface Kids {
   cursor: string | null;
   loading: boolean;
   error?: string;
+  tlsProblem?: TlsProblem;
   /** 이 읽기의 번호. 뒤에 시작한 읽기 · 버리기가 있으면 늦게 온 답을 버린다. */
   token: number;
 }
@@ -214,6 +228,8 @@ export class ExplorerModel {
   private shapes = new Map<string, TreeShape>();
   private selectedId: string | undefined;
   private token = 0;
+  /** 이 창이 저장해 곧 올 `config.changed` 를 한 번 넘길 연결(`encryptWithoutVerifying`). */
+  private readonly ownChange = new Set<string>();
 
   constructor(deps: ExplorerDeps) {
     this.deps = deps;
@@ -390,6 +406,7 @@ export class ExplorerModel {
           parent: id,
           depth: at,
           message: kids.error,
+          ...(kids.tlsProblem !== undefined && { tlsProblem: kids.tlsProblem }),
         });
       else if (kids.cursor !== null)
         rows.push({ kind: "more", id: `${id}#more`, parent: id, depth: at });
@@ -576,10 +593,37 @@ export class ExplorerModel {
     await Promise.all(reloads);
   }
 
+  /**
+   * 「검증 없이 암호화(require)로 바꾸기」(서버 인증서 검증 실패 — 사람이 확인한 뒤): 그 연결의 `sslmode` 만 `require` 로 저장하고
+   * (`db.connection.upsert` — 연결 편집 다이얼로그와 같은 저장 위치) 트리를 비운 뒤 다시 펼쳐 붙는다. 저장이 실패하면 던진다.
+   */
+  async encryptWithoutVerifying(connectionId: string): Promise<void> {
+    const entry = this.entry(connectionId);
+    const config = entry?.config;
+    if (!entry || !config) return;
+    this.ownChange.add(connectionId);
+    try {
+      await this.deps.calls.call("db.connection.upsert", {
+        ...this.params(),
+        ...requireUpsert({ ...entry, config }),
+      });
+    } catch (e) {
+      this.ownChange.delete(connectionId);
+      throw e;
+    }
+    this.forget(connectionId);
+    this.status.delete(connectionId);
+    this.changed();
+    await this.reloadList();
+    await this.connect(connectionId);
+  }
+
   /** `config.changed`(`db/<연결 id>`): 열었던 연결은 트리를 비우고 「설정 바뀜」 으로 둔다. 목록은 부른 쪽이 다시 읽는다. */
   configChanged(connectionIds: readonly string[]) {
     let any = false;
     for (const connectionId of connectionIds) {
+      // 이 창이 저장한 변경(`encryptWithoutVerifying`) — 그쪽이 트리를 비우고 다시 붙는다.
+      if (this.ownChange.delete(connectionId)) continue;
       const status = this.statusOf(connectionId).kind;
       if (status === "idle") continue;
       this.forget(connectionId);
@@ -711,17 +755,23 @@ export class ExplorerModel {
 
   private failed(node: ExplorerNode, id: string, e: unknown) {
     const kids = this.kids.get(id);
+    const db = dbErrorOf(e);
+    const tlsProblem = db?.kind === "tls" ? (db.tlsProblem ?? undefined) : undefined;
     this.kids.set(id, {
       ids: kids?.ids ?? [],
       cursor: kids?.cursor ?? null,
       loading: false,
       error: errorText(e),
+      ...(tlsProblem !== undefined && { tlsProblem }),
       token: kids?.token ?? 0,
     });
-    const db = dbErrorOf(e);
     const connectionId = node.connectionId;
     if (db && breaksConnection(db)) {
-      this.status.set(connectionId, { kind: "lost", message: db.message });
+      this.status.set(connectionId, {
+        kind: "lost",
+        message: db.message,
+        ...(tlsProblem !== undefined && { tlsProblem }),
+      });
       return;
     }
     if (db) {

@@ -45,8 +45,13 @@ pub(crate) fn rustls_error(error: &Error) -> Option<&rustls::Error> {
 }
 
 pub(crate) fn map(error: Error, phase: Phase) -> DbError {
-    if rustls_error(&error).is_some() {
-        return DbError::new(DbErrorKind::Tls, error.to_string());
+    if let Some(tls) = rustls_error(&error) {
+        // 서버 인증서 검증 실패는 갈래와 사람 말의 글로(드라이버 셋이 같다). 그 밖의 TLS 오류는 rustls 의 글만 — `Error` 의
+        // Display 는 `Input/output error: ` 를 두 번 붙인다(`Error::Io` 와 `IoError::Io` 가 저마다 붙인다).
+        return match pw_db_driver::tls::tls_problem(tls) {
+            Some(problem) => pw_db_driver::tls::certificate_error(problem, tls),
+            None => DbError::new(DbErrorKind::Tls, format!("TLS handshake failed: {tls}")),
+        };
     }
     match error {
         Error::Server(server) => {
@@ -149,7 +154,27 @@ mod tests {
             rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer),
         )));
         assert!(rustls_error(&wrapped).is_some());
-        assert_eq!(map(wrapped, Phase::Connect).kind, DbErrorKind::Tls);
+        let error = map(wrapped, Phase::Connect);
+        assert_eq!(error.kind, DbErrorKind::Tls);
+        // 사용자 보고(M3-D10 의 verify-full 처음 값): 「Input/output error: Input/output error: invalid peer certificate: UnknownIssuer」.
+        assert_eq!(
+            error.tls_problem,
+            Some(pw_db_types::TlsProblem::UnknownIssuer)
+        );
+        assert!(!error.message.contains("Input/output error"), "{error}");
+        assert!(
+            error
+                .message
+                .ends_with("(invalid peer certificate: UnknownIssuer)"),
+            "{error}"
+        );
+        let handshake = Error::Io(IoError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            rustls::Error::HandshakeNotComplete,
+        )));
+        let error = map(handshake, Phase::Connect);
+        assert_eq!((error.kind, error.tls_problem), (DbErrorKind::Tls, None));
+        assert!(!error.message.contains("Input/output error"), "{error}");
         let no_tls = Error::Driver(DriverError::NoClientSslFlagFromServer);
         assert_eq!(map(no_tls, Phase::Connect).kind, DbErrorKind::Tls);
     }
