@@ -2736,7 +2736,10 @@ export type ColumnMeta = {
 	nullable: boolean | null,
 };
 
-/**  합친 변경의 파일 하나. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit, paths: [path, oldPath] }` 다. */
+/**
+ *  합친 변경의 파일 하나. 경로마다 많아야 한 줄이다. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit,
+ *  pair: { oldPath(없으면 path), newPath: path } }` 다.
+ */
 export type CombinedFile = {
 	/**  옛 쪽 · 새 쪽으로 정한다: 한쪽에 없으면 더함 · 지움, 경로가 다르면 이름 바뀜, 종류(파일 · 심링크 · 서브모듈)가 다르면 종류 바뀜. */
 	status: FileStatus,
@@ -2744,9 +2747,12 @@ export type CombinedFile = {
 	path: string,
 	/**  이름이 바뀌었으면 옛 경로. */
 	oldPath: string | null,
-	/**  고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모. `null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋). */
+	/**
+	 *  옛 쪽을 읽을 커밋: 고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모, 이어진 범위에서 그것이 범위의 앞과 다르면 범위의 앞.
+	 *  `null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋).
+	 */
 	oldCommit: string | null,
-	/**  이 파일을 마지막으로 바꾼 고른 커밋. */
+	/**  새 쪽을 읽을 커밋: 이 파일을 마지막으로 바꾼 고른 커밋, 이어진 범위에서 그것이 범위의 끝과 다르면 범위의 끝. */
 	newCommit: string,
 	/**  생성 파일이다([`DiffFile::generated`] 와 같은 판정). */
 	generated: boolean,
@@ -6398,6 +6404,17 @@ export type GitDiff = {
 /**  Why a file's patch is withheld from agents (`pw_fs::agent::HiddenReason`). */
 export type GitDiffHiddenReason = "outsideRoot" | "ignored" | "secretName";
 
+/**
+ *  견줄 파일의 짝을 부른 쪽이 정한 것: 옛 쪽의 `oldPath` ↔ 새 쪽의 `newPath`. 합친 변경의 목록은 이름 바뀜을 커밋마다 이으므로,
+ *  양끝 트리만 보고 짝을 다시 찾으면(닮음 50% 미만 · 옛 경로에 새 파일) 목록과 다른 답이 나온다. 답은 많아야 한 파일이다: 한쪽에 없으면
+ *  추가 · 삭제, 양쪽에 있고 경로가 다르면 닮음과 상관없이 이름 바뀜.
+ */
+export type GitDiffPair = {
+	/**  저장소 꼭대기 기준, `/` 구분. */
+	oldPath: string,
+	newPath: string,
+};
+
 export type GitDiffParams = {
 	projectId: string,
 	/**  활성 워크트리의 꼭대기(`ActiveWorktree.top`, 절대 경로). */
@@ -6418,6 +6435,8 @@ export type GitDiffParams = {
 	 *  경로들 사이에서만 찾는다(`git diff -- <경로>` 와 같다).
 	 */
 	paths?: string[] | null,
+	/**  이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋일 때만이고 `paths` 와 함께면 invalid params. */
+	pair?: GitDiffPair | null,
 	/**  공백을 모두 무시한다(`git diff -w`). 공백만 바뀐 파일(이름 · 모드는 그대로)은 목록에서 빠진다. */
 	ignoreWhitespace?: boolean,
 };

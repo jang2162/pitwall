@@ -23374,18 +23374,18 @@
       "result": {
         "$defs": {
           "CombinedFile": {
-            "description": "합친 변경의 파일 하나. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit, paths: [path, oldPath] }` 다.",
+            "description": "합친 변경의 파일 하나. 경로마다 많아야 한 줄이다. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit,\npair: { oldPath(없으면 path), newPath: path } }` 다.",
             "properties": {
               "generated": {
                 "description": "생성 파일이다([`DiffFile::generated`] 와 같은 판정).",
                 "type": "boolean"
               },
               "newCommit": {
-                "description": "이 파일을 마지막으로 바꾼 고른 커밋.",
+                "description": "새 쪽을 읽을 커밋: 이 파일을 마지막으로 바꾼 고른 커밋, 이어진 범위에서 그것이 범위의 끝과 다르면 범위의 끝.",
                 "type": "string"
               },
               "oldCommit": {
-                "description": "고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모. `null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋).",
+                "description": "옛 쪽을 읽을 커밋: 고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모, 이어진 범위에서 그것이 범위의 앞과 다르면 범위의 앞.\n`null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋).",
                 "type": [
                   "string",
                   "null"
@@ -24746,6 +24746,23 @@
                 "type": "object"
               }
             ]
+          },
+          "GitDiffPair": {
+            "description": "견줄 파일의 짝을 부른 쪽이 정한 것: 옛 쪽의 `oldPath` ↔ 새 쪽의 `newPath`. 합친 변경의 목록은 이름 바뀜을 커밋마다 이으므로,\n양끝 트리만 보고 짝을 다시 찾으면(닮음 50% 미만 · 옛 경로에 새 파일) 목록과 다른 답이 나온다. 답은 많아야 한 파일이다: 한쪽에 없으면\n추가 · 삭제, 양쪽에 있고 경로가 다르면 닮음과 상관없이 이름 바뀜.",
+            "properties": {
+              "newPath": {
+                "type": "string"
+              },
+              "oldPath": {
+                "description": "저장소 꼭대기 기준, `/` 구분.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "oldPath",
+              "newPath"
+            ],
+            "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -24766,6 +24783,18 @@
             "default": false,
             "description": "공백을 모두 무시한다(`git diff -w`). 공백만 바뀐 파일(이름 · 모드는 그대로)은 목록에서 빠진다.",
             "type": "boolean"
+          },
+          "pair": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/GitDiffPair"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋일 때만이고 `paths` 와 함께면 invalid params."
           },
           "paths": {
             "default": null,

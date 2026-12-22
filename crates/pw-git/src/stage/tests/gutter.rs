@@ -134,6 +134,7 @@ fn work_tree_diff(f: &WriteFixture) -> Value {
             from: None,
             to: DiffSide::WorkTree,
             paths: Some(vec![PATH.to_owned()]),
+            pair: None,
             ignore_whitespace: false,
         })
         .unwrap()

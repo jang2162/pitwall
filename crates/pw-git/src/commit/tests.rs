@@ -794,6 +794,7 @@ mod window_fixture {
             from: None,
             to: DiffSide::WorkTree,
             paths: Some(vec![PATH.to_owned()]),
+            pair: None,
             ignore_whitespace: false,
         };
         let state = || {
@@ -1189,6 +1190,7 @@ mod discard_fixture {
                 from: None,
                 to: DiffSide::WorkTree,
                 paths: Some(vec![PATH.to_owned()]),
+                pair: None,
                 ignore_whitespace: false,
             })
             .unwrap();

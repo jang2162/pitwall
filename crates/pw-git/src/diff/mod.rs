@@ -55,16 +55,18 @@ impl Git {
         changes::diff(&opened, params, &changes::Stats::default())
     }
 
-    /// `git.combinedChanges`. `git.diff` 처럼 미신뢰 프로젝트는 필터 드라이버를 떼고 읽는다(이름 바뀜 추적이 내용을 푼다).
+    /// `git.combinedChanges`. `git.diff` 처럼 미신뢰 프로젝트는 필터 드라이버를 떼고 읽는다(이름 바뀜 추적이 내용을 푼다). `stopped` 가 참을
+    /// 돌려주면 커밋 사이에서 멈춘다.
     pub fn combined_changes(
         &self,
         params: &GitCombinedChangesParams,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<GitCombinedChanges, RpcError> {
         let mut opened = self.opened(&params.project_id, params.worktree.as_deref())?;
         if !opened.trusted {
             changes::without_filter_drivers(&mut opened.repo)?;
         }
-        combined::combined(&opened, params)
+        combined::combined(&opened, params, stopped)
     }
 
     /// `git.blob`.

@@ -151,6 +151,7 @@ pub(crate) async fn call(
         from: params.from,
         to: params.to.unwrap_or(DiffSide::WorkTree),
         paths: params.path.map(|p| vec![p]),
+        pair: None,
         ignore_whitespace: params.ignore_whitespace,
     };
     let git = Arc::clone(git);

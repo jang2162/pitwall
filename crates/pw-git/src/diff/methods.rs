@@ -2,6 +2,7 @@
 //! `projectId` 를 담는다 — M5 가 조회 툴로 켤 수 있는 꼴이다.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use pw_fs::judge::Judgment;
 use pw_fs::methods::FsContent;
@@ -9,6 +10,7 @@ use pw_rpc::{Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
 use crate::Git;
+use crate::blame::methods::StopOnDrop;
 
 /// 커밋 하나를 고르는 요청(`git.show` · `git.containedIn`).
 #[derive(
@@ -145,9 +147,25 @@ pub struct GitDiffParams {
     /// 경로들 사이에서만 찾는다(`git diff -- <경로>` 와 같다).
     #[serde(default)]
     pub paths: Option<Vec<String>>,
+    /// 이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋일 때만이고 `paths` 와 함께면 invalid params.
+    #[serde(default)]
+    pub pair: Option<GitDiffPair>,
     /// 공백을 모두 무시한다(`git diff -w`). 공백만 바뀐 파일(이름 · 모드는 그대로)은 목록에서 빠진다.
     #[serde(default)]
     pub ignore_whitespace: bool,
+}
+
+/// 견줄 파일의 짝을 부른 쪽이 정한 것: 옛 쪽의 `oldPath` ↔ 새 쪽의 `newPath`. 합친 변경의 목록은 이름 바뀜을 커밋마다 이으므로,
+/// 양끝 트리만 보고 짝을 다시 찾으면(닮음 50% 미만 · 옛 경로에 새 파일) 목록과 다른 답이 나온다. 답은 많아야 한 파일이다: 한쪽에 없으면
+/// 추가 · 삭제, 양쪽에 있고 경로가 다르면 닮음과 상관없이 이름 바뀜.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitDiffPair {
+    /// 저장소 꼭대기 기준, `/` 구분.
+    pub old_path: String,
+    pub new_path: String,
 }
 
 #[derive(
@@ -396,7 +414,8 @@ pub struct GitCombinedChanges {
     pub files: Vec<CombinedFile>,
 }
 
-/// 합친 변경의 파일 하나. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit, paths: [path, oldPath] }` 다.
+/// 합친 변경의 파일 하나. 경로마다 많아야 한 줄이다. 그 diff 는 `git.diff { from: oldCommit(없으면 empty), to: newCommit,
+/// pair: { oldPath(없으면 path), newPath: path } }` 다.
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
@@ -408,9 +427,10 @@ pub struct CombinedFile {
     pub path: String,
     /// 이름이 바뀌었으면 옛 경로.
     pub old_path: Option<String>,
-    /// 고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모. `null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋).
+    /// 옛 쪽을 읽을 커밋: 고른 커밋 가운데 이 파일을 처음 바꾼 커밋의 첫 부모, 이어진 범위에서 그것이 범위의 앞과 다르면 범위의 앞.
+    /// `null` 이면 빈 트리(그 커밋이 루트 · 얕은 클론의 경계 커밋).
     pub old_commit: Option<String>,
-    /// 이 파일을 마지막으로 바꾼 고른 커밋.
+    /// 새 쪽을 읽을 커밋: 이 파일을 마지막으로 바꾼 고른 커밋, 이어진 범위에서 그것이 범위의 끝과 다르면 범위의 끝.
     pub new_commit: String,
     /// 생성 파일이다([`DiffFile::generated`] 와 같은 판정).
     pub generated: bool,
@@ -459,13 +479,22 @@ pub fn register(router: &mut Router, git: Arc<Git>) {
         GitCombinedChangesMethod,
         move |_ctx, params: GitCombinedChangesParams| {
             let git = Arc::clone(&g);
-            blocking(move || git.combined_changes(&params))
+            stoppable(move |stopped| git.combined_changes(&params, stopped))
         },
     );
     router.unary(GitBlobMethod, move |_ctx, params: GitBlobParams| {
         let git = Arc::clone(&git);
         blocking(move || git.blob(&params))
     });
+}
+
+/// [`blocking`] 과 같고, 부른 쪽이 취소해(`request.cancel` · 연결 끊김) 이 future 가 버려지면 `f` 에 넘긴 물음이 참이 된다.
+pub(crate) async fn stoppable<T: Send + 'static>(
+    f: impl FnOnce(&dyn Fn() -> bool) -> Result<T, RpcError> + Send + 'static,
+) -> Result<T, RpcError> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let _stop_on_drop = StopOnDrop(Arc::clone(&stop));
+    blocking(move || f(&|| stop.load(Ordering::Relaxed))).await
 }
 
 async fn blocking<T: Send + 'static>(

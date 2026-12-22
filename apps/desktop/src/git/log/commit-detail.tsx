@@ -2,8 +2,9 @@
 // 첫 부모) · 메시지 · 작성자 · 커미터 · 부모(누르면 그 커밋을 고른다) · 포함한 브랜치 · 태그(`git.containedIn` — 비싸서 상세를 받은 뒤
 // 따로). 파일을 더블클릭 · Enter 하면 그 리비전의 파일을 읽기 전용으로 연다(M2-15 의 `git.openRevisionFile`).
 // 커밋이 둘 이상이면 개수와 상관없이 그 커밋들의 합친 변경 파일 트리(`git.combinedChanges` — 파일마다 처음 바꾼 커밋의 첫 부모 →
-// 마지막으로 바꾼 커밋, IntelliJ 의 다중 커밋 변경)와 맨 위에 고른 커밋 요약을 보인다. 파일을 더블클릭 · Enter 하면 그 합친 diff 를
-// 탭으로 연다. 두 커밋 비교는 우클릭 메뉴의 「두 커밋 비교」 다. 생성 파일(lockfile 등)은 흐리게 「생성」 을 단다(F5-3).
+// 마지막으로 바꾼 커밋, IntelliJ 의 다중 커밋 변경)와 맨 위에 고른 커밋 요약을 보인다. 선택이 멈춘 뒤 부르고, 바뀌면 앞 요청을
+// 취소한다. 파일을 더블클릭 · Enter 하면 목록이 말하는 그 짝의 diff 를 탭으로 연다. 두 커밋 비교는 우클릭 메뉴의 「두 커밋 비교」 다.
+// 생성 파일(lockfile 등)은 흐리게 「생성」 을 단다(F5-3).
 //
 // 고른 커밋이 바뀌면 앞 요청의 답은 버린다.
 
@@ -20,9 +21,9 @@ import { useEffect, useRef, useState } from "react";
 
 import type { GitDocumentSpec } from "../documents/spec";
 import { short } from "./log-ops";
-
-type DiffSpec = Extract<GitDocumentSpec, { kind: "diff" }>;
 import type { GitLogStrings } from "./strings";
+
+type PairSpec = Extract<GitDocumentSpec, { kind: "pair" }>;
 
 export interface DetailSource {
   client: RpcClient;
@@ -39,24 +40,39 @@ function message(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** `run` 을 `key` 가 바뀔 때마다 부르고 그 답을 들고 있는다. */
-function useLoad<T>(key: string | undefined, run: () => Promise<T>): Load<T> | undefined {
+/**
+ * `run` 을 `key` 가 바뀔 때마다 부르고 그 답을 들고 있는다. `key` 가 바뀌거나 사라지면 `signal` 을 끊고 늦게 온 답은 버린다. `delay` 를
+ * 주면 `key` 가 그만큼(ms) 그대로일 때 부른다.
+ */
+function useLoad<T>(
+  key: string | undefined,
+  run: (signal: AbortSignal) => Promise<T>,
+  delay = 0,
+): Load<T> | undefined {
   const [state, setState] = useState<{ key: string; load: Load<T> }>();
   // `run` 은 `key` 로 정해진다 — 렌더마다 새 함수라도 `key` 가 같으면 다시 부르지 않는다.
   const runRef = useRef(run);
   runRef.current = run;
   useEffect(() => {
     if (key === undefined) return;
-    let current = true;
-    setState({ key, load: { kind: "loading" } });
-    runRef.current().then(
-      (value) => current && setState({ key, load: { kind: "done", value } }),
-      (e: unknown) => current && setState({ key, load: { kind: "error", message: message(e) } }),
-    );
-    return () => {
-      current = false;
+    const abort = new AbortController();
+    const show = (load: Load<T>) => {
+      if (!abort.signal.aborted) setState({ key, load });
     };
-  }, [key]);
+    const start = () => {
+      runRef.current(abort.signal).then(
+        (value) => show({ kind: "done", value }),
+        (e: unknown) => show({ kind: "error", message: message(e) }),
+      );
+    };
+    show({ kind: "loading" });
+    const timer = delay > 0 ? setTimeout(start, delay) : undefined;
+    if (timer === undefined) start();
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [key, delay]);
   if (key === undefined) return undefined;
   return state && state.key === key ? state.load : { kind: "loading" };
 }
@@ -135,10 +151,11 @@ function FileTree<F extends TreeFile>({
 }) {
   return (
     <ul role="tree" aria-label={strings.files(files.length)} className="text-ui-sm">
-      {fileRows(files).map((row) =>
+      {/* 접고 펴지 않는 고정된 목록이라 차례가 key 다 — 경로는 겹칠 수 있다(다른 폴더 아래의 같은 이름, UTF-8 이 아닌 이름). */}
+      {fileRows(files).map((row, i) =>
         row.kind === "dir" ? (
           <li
-            key={`d:${row.path}`}
+            key={i}
             role="treeitem"
             aria-expanded
             className="truncate text-ui-muted-foreground"
@@ -148,8 +165,7 @@ function FileTree<F extends TreeFile>({
           </li>
         ) : (
           <li
-            // 합친 변경에서는 지운 경로에 다른 파일이 이름을 바꿔 오면 같은 경로가 두 줄일 수 있다.
-            key={`f:${row.file.status}:${row.file.path}`}
+            key={i}
             role="treeitem"
             tabIndex={0}
             title={row.file.oldPath ? `${row.file.oldPath} → ${row.file.path}` : row.file.path}
@@ -179,21 +195,24 @@ function FileTree<F extends TreeFile>({
 }
 
 /**
- * 합친 변경의 파일 하나를 여는 diff 문서(`diff` — 처음 바꾼 커밋의 첫 부모 → 마지막으로 바꾼 커밋, 그 경로로). 옛 쪽이 없으면(루트
- * 커밋) 빈 트리다.
+ * 합친 변경의 파일 하나를 여는 diff 문서: 목록이 말하는 짝 그대로(옛 쪽 커밋의 옛 경로 ↔ 새 쪽 커밋의 새 경로)다. 옛 쪽 커밋이 없으면
+ * (루트 커밋) 빈 트리다.
  */
-export function combinedDiffSpec(file: CombinedFile): DiffSpec {
+export function combinedDiffSpec(file: CombinedFile): PairSpec {
   return {
-    kind: "diff",
+    kind: "pair",
     from: file.oldCommit ? { kind: "commit", rev: file.oldCommit } : { kind: "empty" },
     to: { kind: "commit", rev: file.newCommit },
+    oldPath: file.oldPath ?? file.path,
     path: file.path,
-    ...(file.oldPath && { oldPath: file.oldPath }),
   };
 }
 
 /** 한 번에 합칠 수 있는 커밋 수. Host 의 상한(crates/pw-git/src/diff/combined.rs `COMBINED_COMMITS_MAX`)과 같은 값이다. */
 export const COMBINED_COMMITS_MAX = 300;
+
+/** 여럿을 고른 뒤 합친 변경을 묻기까지 기다리는 시간. `⇧↓` 를 누르고 있거나 `⌘클릭` 을 이어 하는 동안에는 묻지 않는다. */
+export const COMBINED_DELAY_MS = 200;
 
 export interface CommitDetailProps {
   source: DetailSource | undefined;
@@ -208,7 +227,7 @@ export interface CommitDetailProps {
   onOpenFile?(rev: string, path: string): void;
   onOpenCommit?(rev: string): void;
   /** 합친 변경의 파일 diff 탭. 에디터 작업 공간 밖(측정 하네스)이면 없다. */
-  onOpenDiff?(spec: DiffSpec): void;
+  onOpenDiff?(spec: PairSpec): void;
 }
 
 export function CommitDetail(props: CommitDetailProps) {
@@ -322,12 +341,19 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
 function CombinedDetail(props: CommitDetailProps) {
   const { source, selected, strings } = props;
   const key = source ? selected.join(",") : undefined;
-  const changes = useLoad<GitCombinedChanges>(key, () =>
-    source!.client.call("git.combinedChanges", {
-      projectId: source!.projectId,
-      worktree: source!.worktree ?? null,
-      commits: [...selected],
-    }),
+  const changes = useLoad<GitCombinedChanges>(
+    key,
+    (signal) =>
+      source!.client.call(
+        "git.combinedChanges",
+        {
+          projectId: source!.projectId,
+          worktree: source!.worktree ?? null,
+          commits: [...selected],
+        },
+        { signal },
+      ),
+    COMBINED_DELAY_MS,
   );
   return (
     <div data-testid="git-log-combined" className="flex flex-col gap-2 p-2 text-ui-sm">

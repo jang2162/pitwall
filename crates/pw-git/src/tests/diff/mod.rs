@@ -50,6 +50,7 @@ impl Repo {
             from,
             to,
             paths: None,
+            pair: None,
             ignore_whitespace: false,
         }
     }

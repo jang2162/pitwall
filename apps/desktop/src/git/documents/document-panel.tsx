@@ -293,6 +293,16 @@ export function GitDocumentPanel({
           tree={false}
         />
       );
+    case "pair":
+      return (
+        <ChangesView
+          from={spec.from}
+          to={spec.to}
+          worktree={params.worktree}
+          pair={{ oldPath: spec.oldPath, newPath: spec.path }}
+          tree={false}
+        />
+      );
     case "merge":
       return <MergeDocument path={spec.path} worktree={params.worktree} panelId={panelId} />;
     case "history":

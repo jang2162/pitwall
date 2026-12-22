@@ -13,7 +13,7 @@
 // - 다른 화면의 「로그에서 선택」(`git.log.reveal`, log-reveal.ts)을 받아 그 커밋을 고른다 — 지금 필터에 없으면 필터를 푼다.
 // - 커밋 상세 탭 · 두 커밋 비교 탭 · 리비전 파일 열기는 M2-15 의 액션을 id 로 부른다(`registry.run(id, args)`). 셋 다 인자가
 //   있어야 도는 액션이라 `isEnabled` 는 늘 거짓이다 — 메뉴 항목 · 버튼을 둘지는 `isAvailable` 로 정한다(없는 창이면 감춘다).
-//   커밋을 여럿 골랐을 때의 합친 변경 파일 diff 는 작업 공간에 `diff` 문서로 직접 연다(commit-detail.tsx).
+//   커밋을 여럿 골랐을 때의 합친 변경 파일 diff 는 작업 공간에 `pair` 문서로 직접 연다(commit-detail.tsx).
 
 import { useI18n } from "../../i18n/i18n-provider";
 import * as ContextMenu from "@radix-ui/react-context-menu";
@@ -289,7 +289,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
   // 합친 변경의 파일 diff 는 에디터 탭이다(커밋 툴 윈도우의 미리보기와 같은 길 — 액션이 아니라 작업 공간에 직접 연다).
   const workspace = useEditorWorkspaceOptional();
   const openDiff = workspace
-    ? (spec: Extract<GitDocumentSpec, { kind: "diff" }>) =>
+    ? (spec: Extract<GitDocumentSpec, { kind: "pair" }>) =>
         void openGitDocument(workspace, spec, spec.path.split("/").pop() ?? spec.path, worktree)
     : undefined;
   const copyHashes = (hashes: readonly string[]) => {

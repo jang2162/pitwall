@@ -40,7 +40,9 @@ use pw_rpc::RpcError;
 
 use super::blob::{BIG_BLOB_WAIT, BIG_BLOBS, BIG_BLOBS_AT_ONCE};
 use super::hunks;
-use super::methods::{DiffFile, DiffSide, FileStatus, GitDiff, GitDiffParams, SubmodulePointer};
+use super::methods::{
+    DiffFile, DiffSide, FileStatus, GitDiff, GitDiffPair, GitDiffParams, SubmodulePointer,
+};
 use crate::Opened;
 
 /// 파일 하나의 hunk 가 응답에서 차지할 수 있는 크기([`super::hunks::size`]). 편집 상한(결정 M1-D9)과 같다 — 넘으면 `tooLarge`.
@@ -135,6 +137,14 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
     let repo = &opened.repo;
     let pair = pair(repo, params)?;
     let filter = PathFilter::new(params.paths.as_deref())?;
+    if let Some(files) = &params.pair {
+        if !matches!(pair, Pair::Trees { .. }) || params.paths.is_some() {
+            return Err(RpcError::invalid_params(
+                "`pair` compares one file of two commits: use it with a commit as `to` and without `paths`",
+            ));
+        }
+        PathFilter::new(Some(&[files.old_path.clone(), files.new_path.clone()]))?;
+    }
     let (old_commit, new_commit) = match &pair {
         Pair::Trees { old, new } => (old.map(|(c, _)| c), Some(new.0)),
         Pair::TreeIndex { old } => (old.map(|(c, _)| c), None),
@@ -162,7 +172,10 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
         Pair::Trees { old, new } => {
             let lhs = tree_state(repo, old.map(|(_, t)| t))?;
             let rhs = tree_state(repo, Some(new.1))?;
-            index_changes(repo, lhs, rhs, &filter, &mut cache, &objects)?
+            match &params.pair {
+                Some(files) => fixed_pair(&lhs, &rhs, files).into_iter().collect(),
+                None => index_changes(repo, lhs, rhs, &filter, &mut cache, &objects)?,
+            }
         }
         Pair::TreeIndex { old } => {
             let lhs = tree_state(repo, old.map(|(_, t)| t))?;
@@ -323,6 +336,41 @@ pub(super) fn tree_state(
         Some(tree) => Ok(repo.index_from_tree(&tree).map_err(internal)?.into()),
         None => Ok(gix::index::State::new(repo.object_hash())),
     }
+}
+
+/// index 꼴에서 그 경로의 항목.
+pub(super) fn side_at(state: &gix::index::State, path: &BStr) -> Option<Side> {
+    state.entry_by_path(path).map(|e| Side {
+        path: path.to_owned(),
+        mode: e.mode,
+        id: Some(e.id),
+    })
+}
+
+/// 부른 쪽이 고정한 짝(`GitDiffParams::pair`) 하나. 닮음은 보지 않는다. 양쪽에 다 없거나 바뀐 것이 없으면 없다.
+fn fixed_pair(
+    lhs: &gix::index::State,
+    rhs: &gix::index::State,
+    files: &GitDiffPair,
+) -> Option<Entry> {
+    let old = side_at(lhs, files.old_path.as_str().into());
+    let new = side_at(rhs, files.new_path.as_str().into());
+    let status = match (&old, &new) {
+        (None, None) => return None,
+        (None, Some(_)) => FileStatus::Added,
+        (Some(_), None) => FileStatus::Deleted,
+        (Some(o), Some(n)) if o == n => return None,
+        (Some(o), Some(n)) if class(o.mode) != class(n.mode) => FileStatus::TypeChanged,
+        (Some(o), Some(n)) if o.path != n.path => FileStatus::Renamed,
+        _ => FileStatus::Modified,
+    };
+    Some(Entry {
+        status,
+        old,
+        new,
+        mode_only: false,
+        dirty: false,
+    })
 }
 
 /// 두 index 꼴의 차이(이름 바뀜 포함). 거르기는 이름 바뀜을 찾기 전에 한다.

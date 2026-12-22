@@ -30,6 +30,7 @@ import { parseTheme } from "../../theme/tokens";
 import { resetWindowBranch } from "../branch-state";
 import { expectRovingToolbar } from "../../test-support/toolbar";
 import { resetWindowGitStatus } from "../git-status";
+import { COMBINED_DELAY_MS } from "./commit-detail";
 import { DEBOUNCE_MS } from "./filter-bar";
 import { ROW_HEIGHT } from "./graph-render";
 import { fixtureRows, hashOf, RecordingContext } from "./testing";
@@ -816,7 +817,9 @@ it("shows the combined changed files of two or more commits and opens a file's c
   // 셋 이상도 개수와 상관없이 합친 변경이다.
   await clickRow(7, { metaKey: true });
   await vi.waitFor(() => expect(combined()?.textContent).toContain("커밋 3개"));
-  expect(calls().at(-1)!.params.commits).toEqual([hashOf(1), hashOf(5), hashOf(7)]);
+  await vi.waitFor(() =>
+    expect(calls().at(-1)!.params.commits).toEqual([hashOf(1), hashOf(5), hashOf(7)]),
+  );
   await vi.waitFor(() => expect(combined()?.textContent).toContain("변경 파일 (3)"));
 
   // 더블클릭하면 그 파일의 합친 diff(처음 바꾼 커밋의 부모 → 마지막으로 바꾼 커밋)를 탭으로 연다.
@@ -831,7 +834,7 @@ it("shows the combined changed files of two or more commits and opens a file's c
     ).toMatchObject({
       from: { kind: "commit", rev: hashOf(9) },
       to: { kind: "commit", rev: hashOf(1) },
-      paths: ["src/new/Name.kt", "src/old/Name.kt"],
+      pair: { oldPath: "src/old/Name.kt", newPath: "src/new/Name.kt" },
     }),
   );
   // Enter 도 연다. 옛 쪽이 없는(루트 커밋에서 더한) 파일은 빈 트리에서.
@@ -843,8 +846,99 @@ it("shows the combined changed files of two or more commits and opens a file's c
       host.calls.find(
         (c) => c.method === "git.diff" && (c.params.from as { kind?: string })?.kind === "empty",
       )?.params,
-    ).toMatchObject({ to: { kind: "commit", rev: hashOf(7) }, paths: ["README.md"] }),
+    ).toMatchObject({
+      to: { kind: "commit", rev: hashOf(7) },
+      pair: { oldPath: "README.md", newPath: "README.md" },
+    }),
   );
+  // 짝을 정했으므로 경로로 거르지 않는다.
+  expect(host.calls.some((c) => c.method === "git.diff" && c.params.paths)).toBe(false);
+});
+
+// 양끝 트리에서 짝을 다시 찾으면(`paths`) 목록과 다른 답이 나오는 두 이력. Host 의 답은 pw-git 의 시험
+// (`a_renamed_file_rewritten_later_…` · `a_rename_across_a_gap_…`)과 같은 꼴이다.
+it.each([
+  { history: "a renamed file rewritten since", again: ["deleted", "added"] },
+  { history: "a new file at the old path", again: ["modified", "added"] },
+])("opens the listed pair of a rename: $history", async ({ again }) => {
+  const file = (path: string, status: string, oldPath: string | null = null) => ({
+    ...diffFile(path, "modified"),
+    status,
+    oldPath,
+  });
+  host.answers.set("git.combinedChanges", (p: { commits: string[] }) => ({
+    commits: p.commits,
+    files: [
+      {
+        status: "renamed",
+        path: "z.txt",
+        oldPath: "a.txt",
+        oldCommit: hashOf(9),
+        newCommit: hashOf(1),
+        generated: false,
+      },
+    ],
+  }));
+  host.answers.set("git.diff", (p: { pair?: { oldPath: string; newPath: string } }) => ({
+    workTree: "/work/demo",
+    oldCommit: hashOf(9),
+    newCommit: hashOf(1),
+    files: p.pair
+      ? [file(p.pair.newPath, "renamed", p.pair.oldPath)]
+      : [file("a.txt", again[0]!), file("z.txt", again[1]!)],
+  }));
+  await openLog();
+  await clickRow(1);
+  await clickRow(5, { metaKey: true });
+  const row = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>("[data-testid=git-log-combined] [role=treeitem]"),
+    ].find((e) => e.textContent?.startsWith("z.txt"));
+  await vi.waitFor(() => expect(row()).toBeDefined());
+  await mouse(row()!, "dblclick");
+  const panes = () => [...document.querySelectorAll<HTMLElement>("[data-git-file-diff]")];
+  await vi.waitFor(() => expect(panes()).toHaveLength(1));
+  expect(panes()[0]!.dataset.gitFileDiff).toBe("z.txt");
+  expect(panes()[0]!.textContent).toContain("a.txt");
+  // 다시 열면 그 탭이다 — 새로 묻지 않는다.
+  const asked = () => host.calls.filter((c) => c.method === "git.diff").length;
+  const before = asked();
+  await mouse(row()!, "dblclick");
+  expect(panes()).toHaveLength(1);
+  expect(asked()).toBe(before);
+});
+
+it("asks for the combined changes once the range stops growing, not at every ⇧↓", async () => {
+  await openLog();
+  await clickRow(1);
+  list()!.focus();
+  const calls = () => host.calls.filter((c) => c.method === "git.combinedChanges");
+  // 여기부터 기다림은 가짜 시계로만 흐른다 — 부하로 키 사이가 벌어져도 같다.
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {
+        list()!.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "ArrowDown",
+            code: "ArrowDown",
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      await act(async () => vi.advanceTimersByTime(COMBINED_DELAY_MS - 1));
+    }
+    await act(async () => vi.advanceTimersByTime(1));
+  } finally {
+    vi.useRealTimers();
+  }
+  // 요청은 보낸 차례로 닿는다 — 앞서 보낸 것이 있으면 함께 보인다.
+  await vi.waitFor(() => expect(calls().length).toBeGreaterThan(0));
+  expect(calls().map((c) => c.params.commits)).toEqual([
+    Array.from({ length: 11 }, (_, i) => hashOf(1 + i)),
+  ]);
 });
 
 it("offers the two-commit comparison in the context menu only when exactly two commits are chosen", async () => {

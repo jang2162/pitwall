@@ -10,7 +10,7 @@
 // - 코드 글꼴(`[editor] font_family` · `font_size`)을 diff 뷰에 넘긴다. 확장 지점(`slots`)과 다시 읽기(`reloadKey`)는 커밋 툴 윈도우의
 //   미리보기(M2-16 — git/commit/staging-changes.tsx)가 쓴다.
 
-import type { DiffFile, DiffSide, GitDiff } from "@pitwall/rpc-client";
+import type { DiffFile, DiffSide, GitDiff, GitDiffPair } from "@pitwall/rpc-client";
 import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
@@ -243,6 +243,7 @@ function FileDiffPane({
   from,
   to,
   worktree,
+  pair,
   ignoreWhitespace,
   expanded,
   onExpand,
@@ -254,6 +255,7 @@ function FileDiffPane({
   from: DiffSide | undefined;
   to: DiffSide;
   worktree: string | undefined;
+  pair: GitDiffPair | undefined;
   ignoreWhitespace: boolean;
   expanded: boolean;
   onExpand(): void;
@@ -286,7 +288,7 @@ function FileDiffPane({
           {
             from,
             to,
-            paths: [file.path, ...(file.oldPath ? [file.oldPath] : [])],
+            ...(pair ? { pair } : { paths: [file.path, ...(file.oldPath ? [file.oldPath] : [])] }),
             ignoreWhitespace,
           },
           worktree,
@@ -315,6 +317,8 @@ function FileDiffPane({
     return () => {
       current = false;
     };
+    // `pair` 는 `diff` 를 물은 것과 같다 — 바뀌면 `diff` 도 새로 온다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diff, file, from, to, worktree, ignoreWhitespace, skip, source]);
 
   const phrases = useMemo(() => ({ "$ unchanged lines": T.diff.unchangedLines }), [T]);
@@ -460,6 +464,7 @@ export function ChangesView({
   worktree,
   header,
   paths,
+  pair,
   tree = true,
   slots,
   reloadKey,
@@ -470,6 +475,8 @@ export function ChangesView({
   header?: ReactNode;
   /** 이 경로들만(`git.diff` 의 `paths`). */
   paths?: readonly string[];
+  /** 이 짝 하나만(`git.diff` 의 `pair` — 이름 바뀜을 다시 찾지 않는다). `paths` 와 함께 쓰지 않는다. */
+  pair?: GitDiffPair;
   /** 파일 트리를 둔다. 파일 하나의 diff 문서는 두지 않는다. */
   tree?: boolean;
   /** diff 뷰의 확장 지점. 공백 무시 여부를 받는다 — 같은 값이면 같은 객체를 돌려준다. */
@@ -490,19 +497,24 @@ export function ChangesView({
   useEffect(() => {
     if (!source) return;
     let current = true;
-    source.diff({ from, to, ignoreWhitespace, ...(paths && { paths: [...paths] }) }, worktree).then(
-      (diff) => {
-        if (!current) return;
-        setState({ kind: "ready", diff });
-        setSelected((s) =>
-          s !== undefined && diff.files.some((f) => f.path === s) ? s : diff.files[0]?.path,
-        );
-      },
-      (e: unknown) => {
-        if (current)
-          setState({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
-      },
-    );
+    source
+      .diff(
+        { from, to, ignoreWhitespace, ...(paths && { paths: [...paths] }), ...(pair && { pair }) },
+        worktree,
+      )
+      .then(
+        (diff) => {
+          if (!current) return;
+          setState({ kind: "ready", diff });
+          setSelected((s) =>
+            s !== undefined && diff.files.some((f) => f.path === s) ? s : diff.files[0]?.path,
+          );
+        },
+        (e: unknown) => {
+          if (current)
+            setState({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
+        },
+      );
     return () => {
       current = false;
     };
@@ -513,6 +525,7 @@ export function ChangesView({
     JSON.stringify(from),
     JSON.stringify(to),
     JSON.stringify(paths),
+    JSON.stringify(pair),
     worktree,
     ignoreWhitespace,
     reloadKey,
@@ -556,6 +569,7 @@ export function ChangesView({
                 from={from}
                 to={to}
                 worktree={worktree}
+                pair={pair}
                 ignoreWhitespace={ignoreWhitespace}
                 expanded={expanded.has(file.path)}
                 onExpand={() => setExpanded((s) => new Set(s).add(file.path))}

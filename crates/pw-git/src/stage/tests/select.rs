@@ -212,6 +212,7 @@ async fn a_renamed_file_unstages_lines_against_its_old_path() {
             from: None,
             to: DiffSide::Index,
             paths: Some(vec!["old.txt".into(), "new.txt".into()]),
+            pair: None,
             ignore_whitespace: false,
         })
         .unwrap()
