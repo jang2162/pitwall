@@ -980,7 +980,7 @@ it("stops a rename that touches a file open in another window and says so (H1)",
   const input = document.querySelector<HTMLInputElement>(".cm-lsp-rename-input")!;
   input.value = "neo";
   await keydown({ key: "Enter", code: "Enter" }, input);
-  await until(() => document.body.textContent!.includes("다른 창에서 연 파일이 있다"));
+  await until(() => document.body.textContent!.includes("다른 탭이나 창에서 연 파일이 있다"));
   expect(document.body.textContent).toContain("lib.rs");
   expect(document.querySelector("[data-testid='lsp-edit-preview']")).toBeNull();
   expect(host.disk.text(LIB)).toBe(LIB_TEXT);

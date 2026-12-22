@@ -102,7 +102,7 @@ rpc_method! {
     /// that must all match the symbol name, each fuzzily (its letters in order; case-sensitive only if the word has an
     /// uppercase letter); results are best match first. Narrow with `kinds`. Lines and columns start at 1; columns count
     /// UTF-16 code units. The index is a tree-sitter parse of the project files and exists only while the project is open
-    /// in a Pitwall window: roots without one are listed in `unindexed` with a `hint` — open the project in Pitwall and call
+    /// in a Pitwall tab: roots without one are listed in `unindexed` with a `hint` — open the project in Pitwall and call
     /// again. Works in untrusted projects (nothing is run).
     pub SymbolSearchTool: "index.tool.symbolSearch" {
         params: SymbolSearchToolParams,
@@ -160,7 +160,7 @@ async fn call(
     let next = u64::from(offset) + symbols.len() as u64;
     let next_cursor = (next < found.matched).then(|| format!("{CURSOR_PREFIX}{next}"));
     let hint = (!found.unindexed.is_empty()).then(|| {
-        "the symbol index exists only while the project is open in a Pitwall window; open the project in Pitwall and call again"
+        "the symbol index exists only while the project is open in a Pitwall tab; open the project in Pitwall and call again"
             .to_owned()
     });
     Ok(SymbolSearchToolResult {

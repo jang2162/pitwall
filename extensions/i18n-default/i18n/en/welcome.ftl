@@ -1,6 +1,6 @@
 ### Welcome window (S1 · S2 · S3, docs/design/10-ui.md 「S1. 웰컴 / 프로젝트 런처」 ~ 「S3. 프로젝트 생성 · 자동 감지」). The keys are mapped in apps/desktop/src/welcome/strings.ts.
 
-welcome-nav-label = Welcome
+welcome-nav-label = New Tab
 welcome-nav-projects = Projects
 welcome-nav-remote-hosts = Remote Hosts
 welcome-nav-extensions = Extensions
@@ -150,11 +150,11 @@ welcome-remote-log-title = { $name } connection log
 welcome-remote-log-empty = Nothing logged yet
 # Under the disconnect button while reconnecting (M7-09 review, recommendation 7)
 welcome-remote-disconnect-holds = Even if you disconnect, the relay keeps that machine's runs and terminals for its resume window (2 minutes).
-# Asked before Disconnect — only when another window or agent session uses that link (follow-up A). $count: how many
+# Asked before Disconnect — only when another project tab or agent session uses that link (follow-up A). $count: how many
 welcome-remote-disconnect-ask-windows =
     { $count ->
-        [one] another window
-       *[other] { $count } other windows
+        [one] another project tab
+       *[other] { $count } other project tabs
     }
 welcome-remote-disconnect-ask-agents =
     { $count ->
@@ -163,7 +163,7 @@ welcome-remote-disconnect-ask-agents =
     }
 # $users: the two above joined with " · "
 welcome-remote-disconnect-ask = Used by { $users } — disconnecting drops the link for all of them (runs and terminals stay).
-welcome-remote-disconnect-ask-unknown = Other windows or agent sessions may use this link (could not read how many) — disconnecting drops the link for all of them (runs and terminals stay).
+welcome-remote-disconnect-ask-unknown = Other project tabs or agent sessions may use this link (could not read how many) — disconnecting drops the link for all of them (runs and terminals stay).
 welcome-remote-disconnect-ask-title = Confirm disconnecting
 welcome-remote-disconnect-cancel = Cancel
 welcome-remote-old-title = Old relay versions

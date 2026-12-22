@@ -849,7 +849,7 @@ async fn call_tool(
                 noted = true;
                 let _ = writeln!(
                     err,
-                    "pitwall tool: waiting for `{name}`; if Pitwall asks for approval, answer it in the project window"
+                    "pitwall tool: waiting for `{name}`; if Pitwall asks for approval, answer it in the project's tab"
                 );
             }
         }

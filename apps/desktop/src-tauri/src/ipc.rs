@@ -196,6 +196,7 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             rpc_send,
             rpc_disconnect,
             crate::menu::keymap_sync_menu,
+            crate::menu::menu_step_tab,
             crate::windows::open_settings_window,
             crate::launch::open_project_window,
             crate::launch::reopen_project_window,

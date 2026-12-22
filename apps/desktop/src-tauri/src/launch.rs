@@ -110,14 +110,11 @@ pub fn first_dispatch<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd: St
     });
 }
 
-/// 새 탭 화면을 열거나 보인다(「드는 창」 — 창이 없으면 새 창). 메인 스레드에서 부르는 길.
-pub fn open_new_tab_in_background<R: Runtime>(app: &AppHandle<R>) {
+/// 새 탭 화면을 연다. 메인 스레드에서 부르는 길(메뉴 · Dock 아이콘).
+pub fn open_new_tab_in_background<R: Runtime>(app: &AppHandle<R>, place: NewTabIn) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        log_err(
-            "open a new tab",
-            tabs::open_new_tab(&app, &NewTabIn::Host).map(drop),
-        );
+        log_err("open a new tab", tabs::open_new_tab(&app, &place).map(drop));
     });
 }
 

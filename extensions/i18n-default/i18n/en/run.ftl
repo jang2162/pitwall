@@ -17,7 +17,7 @@ run-state =
 run-exit-code = exit { $code }
 # $signal: the signal that ended the run, e.g. “Terminated: 15”
 run-exit-signal = { $signal }
-run-launched-by-window = Started from this window
+run-launched-by-window = Started from this project tab
 # $client: the agent's client name (e.g. “claude-code”)
 run-launched-by-agent = Started by an agent ({ $client })
 run-agent-unknown = unknown client
@@ -114,7 +114,7 @@ run-status-label = Running { $count }
 # $count: as above
 run-status-hint = { $count } running in this project — click to open the Run tool window
 
-## Closing the project window with runs left (M6-06 ⑥)
+## Closing the project tab with runs left (M6-06 ⑥)
 
 # $count: runs still running
 run-close-title =
@@ -122,7 +122,7 @@ run-close-title =
         [one] 1 run is still running
        *[other] { $count } runs are still running
     }
-run-close-body = Closing this window ends them and their child processes.
+run-close-body = Closing this project tab ends them and their child processes.
 run-close-human = Started by you
 # $client: the agent's client name
 run-close-agent = Started by an agent ({ $client })
@@ -256,7 +256,7 @@ run-editor-kept = Values outside the form (profiles, [debug]) are kept as they a
 ## Settings window "Run" (M6-07 ③)
 
 run-settings-title = Run
-run-settings-body = Run configurations belong to each project. Create and edit them from the project window's title bar: the run configuration selector (▾) → "Edit configurations…".
+run-settings-body = Run configurations belong to each project. Create and edit them from the project tab's toolbar: the run configuration selector (▾) → "Edit configurations…".
 
 ## Debug (M6-18 — the Debug tool window, the breakpoint gutter, the breakpoint editor and list, src/debug/)
 

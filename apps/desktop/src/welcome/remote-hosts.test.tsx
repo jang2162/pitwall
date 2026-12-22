@@ -1215,7 +1215,7 @@ it("asks before it disconnects a link other windows and agent sessions use", asy
     expect(asking()).not.toBeNull();
     return asking()!;
   });
-  expect(ask.textContent).toContain("다른 창 2개 · 에이전트 1개가 이 연결을 쓴다");
+  expect(ask.textContent).toContain("다른 프로젝트 탭 2개 · 에이전트 1개가 이 연결을 쓴다");
   expect(disconnects()).toHaveLength(0);
   await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
   expect(asking()).toBeNull();
@@ -1236,7 +1236,7 @@ it("names only agent sessions when no other window uses the link", async () => {
     return asking()!;
   });
   expect(ask.textContent).toContain("에이전트 1개가 이 연결을 쓴다");
-  expect(ask.textContent).not.toContain("다른 창");
+  expect(ask.textContent).not.toContain("다른 프로젝트 탭");
 });
 
 // 이 웰컴 창만 쓰는 링크는 묻지 않고 끊는다 — 자기 쓰기는 「다른 창」 에 넣지 않는다.

@@ -40,7 +40,7 @@ git-log-matched-hash = 해시 접두로 찾은 커밋 { $count }개
 # $message: Host 의 오류 원문
 git-log-failed = 로그를 읽지 못했다: { $message }
 git-log-empty = 커밋이 없다
-git-log-no-project = 프로젝트 창에서만 열 수 있다
+git-log-no-project = 프로젝트 탭에서만 열 수 있다
 
 ## 오른쪽 커밋 상세.
 

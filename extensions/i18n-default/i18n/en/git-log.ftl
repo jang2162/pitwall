@@ -52,7 +52,7 @@ git-log-matched-hash = { $count ->
 # $message: the Host's error text
 git-log-failed = Could not read the log: { $message }
 git-log-empty = No commits
-git-log-no-project = Only available in a project window
+git-log-no-project = Only available in a project tab
 
 ## Commit details on the right.
 

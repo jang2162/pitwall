@@ -37,6 +37,8 @@ export function editorActions(deps: {
   openSwitcher(): void;
   /** 이 프로젝트 탭 · 단일 파일 창을 닫는다(`window.close` 가 에디터 탭이 없을 때). */
   closeWindow(): Promise<void>;
+  /** 프로젝트 탭의 에디터인가. 아니면 단일 파일 창이다 — `window.close` 의 이름이 다르다. */
+  inProjectTab?: boolean;
   /** 클립보드에 쓴다. 시험은 가짜를 넘긴다. */
   copyText(text: string): Promise<void>;
   onCopyFailed(error: unknown): void;
@@ -57,7 +59,7 @@ export function editorActions(deps: {
   return [
     {
       id: "window.close",
-      label: T.closeTabOrWindow,
+      label: deps.inProjectTab ? T.closeTabOrProject : T.closeTabOrWindow,
       keywords: ["Close", "Close Editor", "Close Window"],
       run: async () => {
         const panel = workspace.activeTab();

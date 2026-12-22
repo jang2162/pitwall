@@ -60,6 +60,8 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("window_set_theme", ALL),
     // 탭 줄(src/tabs/native.ts, 뜻은 tabs/contract.rs) — 자기 창의 탭에만 닿는다.
     ("tabs_list", TABS),
+    // 다음 · 이전 탭의 단축키(src/keymap/native.ts, menu.rs).
+    ("menu_step_tab", TABS),
     ("tabs_show", TABS),
     ("tabs_close", TABS),
     ("tabs_reorder", TABS),
@@ -132,6 +134,7 @@ mod tests {
     /// 탭 창의 자식 웹뷰에만 열린 명령.
     const TAB: &[&str] = &[
         "tabs_list",
+        "menu_step_tab",
         "tabs_show",
         "tabs_close",
         "tabs_reorder",

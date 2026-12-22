@@ -27,7 +27,7 @@ git-commit-conflict-hint = Resolve conflicts in the merge tool
 git-commit-no-changes = No changed files
 git-commit-no-repository = No Git repository
 git-commit-unsupported = Unsupported repository
-git-commit-no-project = Only available in a project window
+git-commit-no-project = Only available in a project tab
 
 ## Message box
 

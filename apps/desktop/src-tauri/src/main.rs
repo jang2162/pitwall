@@ -37,6 +37,8 @@ mod remote;
 mod remote_open;
 mod settings_keys;
 mod shell_command;
+#[cfg(target_os = "macos")]
+mod tab_keys;
 mod tabs;
 mod tool_cli;
 mod update;
@@ -468,6 +470,8 @@ fn main() {
         .menu(menu::build)
         .on_menu_event(menu::handle)
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            tab_keys::watch_menu();
             // 여기까지 왔으면 기존 앱이 없다(있으면 단일 인스턴스 플러그인이 인자를 넘기고 끝냈다).
             if detach::should_detach(
                 detach::parent_pid(),
@@ -542,7 +546,7 @@ fn main() {
             // 창이 없을 때 Dock 아이콘을 눌렀다.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } if app.windows().is_empty() => {
-                launch::open_new_tab_in_background(app);
+                launch::open_new_tab_in_background(app, tabs::NewTabIn::Host);
             }
             // Tauri 는 이 뒤에 `std::process::exit` 로 끝나 Drop 이 돌지 않는다. 터미널의 셸 · 그 자식(SIGHUP 을 무시하는 것 포함)을
             // 여기서 기다려 끝낸다(M1-08). 받아 둔 업데이트는 그 뒤에 설치한다.

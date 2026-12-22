@@ -1460,6 +1460,7 @@ function ProjectWindowBody({
         strings: strings.editor,
         openSwitcher: switcher.open,
         closeWindow,
+        inProjectTab: true,
         copyText: (text) => navigator.clipboard.writeText(text),
         onCopyFailed: (e) =>
           notify({ level: "error", title: strings.editor.copyFailed, body: errorText(e) }),

@@ -14,7 +14,7 @@
 
 ## 직접 Pitwall 등록하기
 
-먼저 `pitwall` 명령을 설치하세요([시작하기](../getting-started.md#4-pitwall-명령-설치하기) 참고).
+먼저 `pitwall` 명령을 설치하세요([시작하기](../getting-started.md#5-pitwall-명령-설치하기) 참고).
 
 Claude Code, 모든 프로젝트:
 

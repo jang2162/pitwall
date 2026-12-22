@@ -62,9 +62,11 @@ describe("a tab webview", () => {
     expect(keymapNativeFor("file")).toBe(tauriKeymapNative);
     await tabKeymapNative.closeWindow();
     await tabKeymapNative.setWindowTitle!("billing-api");
+    await tabKeymapNative.stepTab!(false);
     expect(invoke.mock.calls).toEqual([
       ["tabs_close", { tabs: ["project-ab12"] }],
       ["tabs_set_title", { title: "billing-api" }],
+      ["menu_step_tab", { forward: false }],
     ]);
   });
 

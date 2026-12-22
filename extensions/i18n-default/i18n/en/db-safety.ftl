@@ -111,7 +111,7 @@ db-reason-other = A kind of statement that is not classified, so it counts as a 
 
 db-refusal-read-only-connection = This connection is read-only and only runs queries; the statement did not run
 db-refusal-untrusted = This project is not trusted, so it does not connect to databases. Trust the project, then connect again
-db-refusal-not-project-window = A database connection is used only from its project's window
+db-refusal-not-project-window = A database connection is used only from its project's tab
 db-refusal-not-a-query = Only a single query runs here; the statement did not run
 db-refusal-changes-sql-reading = This statement changes how the server reads SQL text, so the risk classification would no longer hold; it did not run
 # $message: the Host's reason
@@ -136,7 +136,7 @@ db-notice-connection-lost-rolled-back = The connection was lost; the database ro
 db-notice-connection-lost-outcome-unknown = The connection was lost during a commit, so the outcome is unknown; check from another connection
 db-notice-config-changed = The connection settings changed; connect again to run new statements
 # $until: when keeping ends
-db-notice-unattended = The window closed, so the open transaction is kept until { $until }; it rolls back unless this tab reattaches by then
+db-notice-unattended = The project tab closed, so the open transaction is kept until { $until }; it rolls back unless this console reattaches by then
 db-notice-unattended-rolled-back = Nobody reattached, so the open transaction was rolled back
 
 ## The status bar's `db` item (the current tab's session).

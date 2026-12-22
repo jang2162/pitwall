@@ -463,7 +463,10 @@ fn build_titled<R: Runtime>(
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
 
-    builder.build()
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    crate::tab_keys::page_first(window.as_ref());
+    Ok(window)
 }
 
 #[cfg(test)]
@@ -509,6 +512,16 @@ pub(crate) mod tests {
     /// 그 label 의 창을 앞으로 가져온 적이 있는가(어느 스레드에서든).
     pub(crate) fn was_focused(label: &str) -> bool {
         FOCUSED_ANYWHERE.lock().unwrap().iter().any(|l| l == label)
+    }
+
+    /// 그 label 의 창을 앞으로 가져온 횟수(어느 스레드에서든).
+    pub(crate) fn times_focused(label: &str) -> usize {
+        FOCUSED_ANYWHERE
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| *l == label)
+            .count()
     }
 
     pub(crate) fn built(label: &str, title: &str, focused: bool) {

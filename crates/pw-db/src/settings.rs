@@ -180,8 +180,8 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::session::UNATTENDED_MINUTES_KEY,
         KeyKind::Int { min: 1, max: UNATTENDED_MINUTES_MAX },
-        "창이 닫힌 뒤 열린 트랜잭션을 남겨 두는 시간(분). 지나면 롤백한다",
-        "Minutes an open transaction is kept after its window closes; then it is rolled back",
+        "프로젝트 탭이 닫힌 뒤 열린 트랜잭션을 남겨 두는 시간(분). 지나면 롤백한다",
+        "Minutes an open transaction is kept after its project tab closes; then it is rolled back",
     )
     .default_value(KeyDefault::Int(10))
     .agent_writable(),

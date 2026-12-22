@@ -563,7 +563,11 @@ async fn without_the_bundle_window_or_machines_another_machine_is_refused() {
     for (tool, tag) in [("fake_echo", "x"), ("fake_write", "y")] {
         let result = agent.call(tool, on("mini", json!({ "tag": tag }))).await;
         assert_eq!(mark(&result), Mark::denied(Reason::MachineUnavailable));
-        assert!(text(&result).contains("window"), "{}", text(&result));
+        assert!(
+            text(&result).contains("needs the tab of project"),
+            "{}",
+            text(&result)
+        );
     }
     assert!(r.connects().is_empty());
     assert_eq!((r.mini.plans(), r.mini.runs()), (0, 0));
@@ -1083,7 +1087,7 @@ async fn a_bundle_without_a_member_here_is_refused() {
             text(&result)
         );
         assert!(
-            text(&result).contains("needs the window of project `remote only`"),
+            text(&result).contains("needs the tab of project `remote only`"),
             "{}",
             text(&result)
         );

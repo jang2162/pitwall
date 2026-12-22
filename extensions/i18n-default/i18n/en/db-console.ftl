@@ -73,4 +73,4 @@ db-console-unattended-title = Transactions rolled back while no one was attached
 # $connection: connection name, $since: when the transaction opened, $minutes: minutes kept
 db-console-unattended-body = { $connection } — the transaction opened at { $since } was rolled back after { $minutes } minutes.
 # $connection: connection name
-db-console-unattended-body-unknown = { $connection } — the window closed, so its open transaction was rolled back.
+db-console-unattended-body-unknown = { $connection } — its project tab closed, so its open transaction was rolled back.

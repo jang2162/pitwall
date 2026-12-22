@@ -6,9 +6,9 @@
 //! 연다. 그 Host 를 만들 때 [`crate::LocalHostBuilder::open_requests`] 를 준 Host(앱)에만 이 메서드가 붙는다 — 헤드리스 Host 에는 없어
 //! CLI 는 `needs_app` 으로 가른다(결정 M5-D3).
 //!
-//! - **창을 앞으로 가져오지 않는다**(결정 M5-D24): 그 프로젝트 창이 열려 있으면 그 안에서 탭만 열고, 없으면 활성화하지 않고 창을
-//!   만든다. 승인 없는 툴이 사람의 화면 포커스를 가져가면 에이전트가 일하는 동안 사람의 작업이 되풀이해 끊긴다. 창이 생겨도 신뢰
-//!   관문은 그대로다 — 미신뢰 프로젝트의 창은 제한 모드다.
+//! - **보이는 탭도 앞에 있는 창도 바꾸지 않는다**(결정 M5-D24): 그 프로젝트 탭이 열려 있으면 그 안에서 파일만 열고, 없으면 뒤 탭으로
+//!   연다. 승인 없는 툴이 사람의 화면 포커스를 가져가면 에이전트가 일하는 동안 사람의 작업이 되풀이해 끊긴다. 탭이 생겨도 신뢰
+//!   관문은 그대로다 — 미신뢰 프로젝트의 탭은 제한 모드다.
 //! - **경로**: 프로젝트 루트(워크트리를 주면 그 워크트리 안의 프로젝트 루트) 안만. 상대 경로는 그 루트 기준이다. 판정은 `fs.*` 와
 //!   같다 — 레지스트리의 정규화([`crate::registry::path::normalize`])로 심링크를 푼 실제 경로가 루트 안이어야 한다.
 //! - **빈도 제한**: Host 전체에 한 벌 — 이 Host 의 모든 에이전트 호출(MCP 세션 · `pitwall tool` 전부)을 합쳐 [`RATE_WINDOW`] 에
@@ -44,12 +44,12 @@ pub struct ProjectOpenToolParams {
     /// Project id (`id` from `project_list`). When the session has a project, leaving it out means that project.
     pub project_id: String,
     /// Top of the worktree to open (absolute path). Empty means the session's worktree, or else the project's main
-    /// checkout. The window opens with this worktree as its active worktree.
+    /// checkout. The tab opens with this worktree as its active worktree.
     #[serde(default)]
     pub worktree: Option<String>,
     /// File to open. A relative path is relative to the project root (inside the chosen worktree, if one is given).
     /// Paths outside the root (including symlinks pointing outside) are refused. A folder opens only the project.
-    /// Without it, only the project window.
+    /// Without it, only the project.
     #[serde(default)]
     pub path: Option<String>,
     /// Line to put the cursor on (from 1). Needs `path`.
@@ -66,9 +66,10 @@ pub struct ProjectOpenToolParams {
 )]
 #[serde(rename_all = "camelCase")]
 pub enum OpenedIn {
-    /// The project's window that was already open (not brought to the front).
+    /// The project's tab that was already open (neither shown nor brought to the front).
     ExistingWindow,
-    /// A newly created window for the project (not activated).
+    /// A new tab for the project, behind the tab the person is looking at (or in a new window that is not activated,
+    /// when Pitwall has none).
     NewWindow,
 }
 
@@ -83,10 +84,11 @@ pub struct ProjectOpenToolResult {
 }
 
 rpc_method! {
-    /// Open a project, file or line in the Pitwall app. Does not bring a window to the front — if the project's window
-    /// is open, only a tab opens in it; otherwise a window is created without activating it. `path` must be inside the
-    /// project root (relative paths are relative to the root). At most 5 calls per 10 seconds across all agents (beyond
-    /// that `rateLimited`). The app must be running.
+    /// Open a project, file or line in the Pitwall app. Does not change what the person is looking at — if the
+    /// project's tab is open, only a file tab opens in it; otherwise the project opens in a tab behind the shown one (in
+    /// a new window that is not activated when Pitwall has none). `path` must be inside the project root (relative paths
+    /// are relative to the root). At most 5 calls per 10 seconds across all agents (beyond that `rateLimited`). The app
+    /// must be running.
     pub ProjectOpenTool: "project.tool.open" {
         params: ProjectOpenToolParams,
         result: ProjectOpenToolResult,
@@ -161,7 +163,7 @@ pub enum OpenFailure {
 impl std::fmt::Display for OpenFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotReady => f.write_str("the Pitwall app is not ready to open windows yet"),
+            Self::NotReady => f.write_str("the Pitwall app is not ready to open projects yet"),
             Self::RateLimited(_) => write!(
                 f,
                 "opening is rate limited: at most {RATE_LIMIT} opens per {} seconds",

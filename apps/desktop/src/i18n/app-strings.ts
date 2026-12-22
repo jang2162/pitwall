@@ -26,6 +26,7 @@ export function appStrings(t: Translate) {
       settings: t("action-settings"),
       cliInstall: t("action-cli-install"),
       closeWindow: t("action-window-close"),
+      closeTab: t("action-editor-close-tab"),
       theme: (theme: ThemePreference) => t("action-theme", { theme }),
       /** `name` 은 그 언어로 쓴 그 언어의 이름(`i18n.get` 의 `languages[].name`). */
       language: (name: string) => t("action-language", { name }),

@@ -1600,10 +1600,7 @@ async fn without_the_target_project_window_the_call_is_refused_at_once() {
     assert!(started.elapsed() < Duration::from_secs(5), "기다렸다");
     assert_eq!(mark(&result), Mark::denied(Reason::NeedsApproval));
     assert!(
-        text(&result).contains(&format!(
-            "no Pitwall window of project `{}` is open",
-            f.alpha
-        )),
+        text(&result).contains(&format!("no Pitwall tab of project `{}` is open", f.alpha)),
         "{}",
         text(&result)
     );

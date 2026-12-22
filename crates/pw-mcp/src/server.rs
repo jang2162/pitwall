@@ -1060,7 +1060,7 @@ impl Session {
             return Err(Refusal::cancelled());
         }
         let window = match project_id {
-            Some(p) => format!("no Pitwall window of project `{p}` is open"),
+            Some(p) => format!("no Pitwall tab of project `{p}` is open"),
             None => "no Pitwall window is open".to_owned(),
         };
         match answered {
@@ -1078,7 +1078,7 @@ impl Session {
             Err(AskError::WindowLeft) => Err(Refusal::denied(
                 Reason::NeedsApproval,
                 format!(
-                    "the Pitwall window closed before anyone answered the approval request for `{name}`"
+                    "the Pitwall tab closed before anyone answered the approval request for `{name}`"
                 ),
             )),
             Err(AskError::TimedOut) => Err(Refusal::denied(
@@ -1387,7 +1387,7 @@ impl Session {
         };
         if !hears {
             return Err(unavailable(format!(
-                "targeting machine `{shown}` needs the window of project `{}` open in Pitwall; open it and call again",
+                "targeting machine `{shown}` needs the tab of project `{}` open in Pitwall; open it and call again",
                 bundle.name
             )));
         }

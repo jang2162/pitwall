@@ -5342,8 +5342,10 @@ dependencies = [
 name = "pitwall-desktop"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "getrandom 0.4.3",
  "libc",
+ "objc2",
  "pw-core",
  "pw-db",
  "pw-db-driver",

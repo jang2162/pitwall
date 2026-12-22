@@ -8,6 +8,11 @@
 //! 웹뷰가 「키로 방금 실행한 액션이 같은 눌림의 accelerator 로 또 온 것」을 버리는 가드(`src/keymap/keymap-provider.tsx`
 //! 의 `MENU_DUPLICATE_MS`)를 같이 타게. 포커스된 창이 없을 때(macOS 에서 창을 모두 닫음)만 여기서 직접 한다.
 //!
+//! 탭을 바꾸거나 여는 것([`NEXT_TAB`] · [`PREVIOUS_TAB`] · [`NEW_TAB`])은 웹뷰로 보내지 않고 여기서 한다([`run_tab_action`]). 웹뷰로 보내면
+//! 빠르게 두 번 누른 둘째가 아직 바뀌지 않은 탭에 가서 같은 탭을 또 고르고, 멈춘 탭 · 죽은 탭에서는 다른 탭으로 갈 길이 없다. 페이지가 받은
+//! 다음 · 이전 탭의 단축키도 [`menu_step_tab`] 으로 여기를 지난다. 「프로젝트 탭
+//! 닫기」([`CLOSE_TAB`])는 웹뷰로 보낸다 — 팝업이 열린 동안 돌지 않는 규칙이 웹뷰에 있다. 죽은 탭의 오류 페이지만 여기서 닫는다.
+//!
 //! 메뉴 문자열은 UI 언어(`crates/pw-i18n`, `extensions/i18n-default/i18n/*/menu.ftl`)로 만든다. 언어가 바뀌면
 //! [`relabel`] 이 항목의 글자만 바꾼다(`src/i18n.rs`) — 메뉴를 다시 만들지 않으므로 동기화한 단축키가 남는다.
 //!
@@ -35,20 +40,19 @@
 //! ⚠ 메뉴에 넣는 액션은 두 번 실행돼도 결과가 같아야 한다(열기 · 보이기). 가드는 짧은 시간 창만 본다. 토글 액션을 메뉴에
 //! 넣으려면 그 전에 키 경로와 메뉴 경로가 한 번만 오는지 플랫폼마다 실측하거나 더 단단한 중복 실행 가드를 둔다. Win/Linux 의
 //! undo · redo 가 이 규칙의 예외다 — 키와 메뉴가 같은 액션이라 가드가 같은 눌림의 둘째를 버리지만, 한 번만 도는지 실기 확인이 남았다
-//! (docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「네이티브 메뉴 동기화」).
+//! (docs/design/10-ui.md 「키맵 엔진 설계 (`packages/keymap`)」 의 「네이티브 메뉴 동기화」). 탭의 액션도 예외다 — macOS 는 재었고(페이지가
+//! 처리한 키는 메뉴로 오지 않는다), 다른 OS 에서는 메뉴에 단축키를 걸지 않는다([`shows_key`]).
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use pw_i18n::{FluentArgs, I18n, Localizer};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, Webview};
 
-use crate::tabs::{self, Tabs};
+use crate::tabs::{self, NewTabIn, Tabs};
 use crate::{diag, launch, update, windows};
 
-/// 새 탭 화면(새 프로젝트 · 폴더 열기)을 연다.
-const WELCOME_WINDOW: &str = "welcome-window";
 const COPY_DIAGNOSTICS: &str = "copy-diagnostics";
 /// 「업데이트 확인…」(src/update.rs). 웹뷰 액션이 아니라 여기서 직접 한다 — 창이 없어도 동작한다.
 const CHECK_UPDATES: &str = "check-updates";
@@ -60,6 +64,13 @@ const SETTINGS_ACTION: &str = "settings.open";
 const FIND_ACTION: &str = "action.find";
 const WINDOW_CLOSE_ACTION: &str = "window.close";
 const SAVE_ACTION: &str = "editor.save";
+/// 프로젝트 탭의 액션. 웹뷰의 같은 액션은 `src/tabs/tab-actions.ts`(액션 찾기 · 탭 줄 · Win/Linux 의 단축키).
+const NEW_TAB: &str = "tabs.new";
+const CLOSE_TAB: &str = "tabs.close";
+const NEXT_TAB: &str = "tabs.next";
+const PREVIOUS_TAB: &str = "tabs.previous";
+/// 「새 창」. 키맵 액션이 아니다.
+const NEW_WINDOW: &str = "new-window";
 /// Win/Linux Edit 메뉴의 「실행 취소」 · 「실행 복귀」(머리 주석).
 #[cfg(not(target_os = "macos"))]
 const UNDO_ACTION: &str = "editor.undo";
@@ -79,6 +90,10 @@ fn action_label(action: &str) -> Option<&'static str> {
         FIND_ACTION => "menu-find-action",
         WINDOW_CLOSE_ACTION => "menu-close",
         SAVE_ACTION => "menu-save",
+        NEW_TAB => "menu-new-tab",
+        CLOSE_TAB => "menu-close-project-tab",
+        NEXT_TAB => "menu-next-project-tab",
+        PREVIOUS_TAB => "menu-previous-project-tab",
         #[cfg(not(target_os = "macos"))]
         UNDO_ACTION => "menu-undo",
         #[cfg(not(target_os = "macos"))]
@@ -87,6 +102,21 @@ fn action_label(action: &str) -> Option<&'static str> {
         CLI_INSTALL_ACTION => "menu-install-shell-command",
         _ => return None,
     })
+}
+
+/// 이 항목에 단축키를 거는가. macOS 의 ⌘` 는 메뉴에 걸지 않으면 OS 의 창 돌리기가 가져간다. 페이지가 처리한 키는 메뉴로 오지 않으므로
+/// (`tab_keys.rs`) 한 눌림이 두 번 돌지 않는다. 다른 OS 는 그 차례를 재지 않았고, 탭이 바뀐 뒤 온 둘째는 웹뷰의 가드(웹뷰마다 따로다)가
+/// 거르지 못한다 — 메뉴에 걸지 않고 웹뷰만 받는다.
+fn shows_key(id: &str) -> bool {
+    cfg!(target_os = "macos") || !matches!(id, NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB)
+}
+
+/// 단축키를 누르고 있어 되풀이된 메뉴 이벤트를 버리는 항목인가: 키맵 액션과 「종료」. 키맵 엔진이 반복 keydown 을 다루는 것과 같다 — 반복을
+/// 허락하는 액션(`Action.repeat`)은 메뉴에 없다. 보통은 엔진이 반복을 가져가 메뉴까지 오지 않지만, 키맵이 없는 페이지(뜨는 중인 탭 · 죽은
+/// 탭의 오류 페이지)와 포커스가 웹뷰 밖일 때는 메뉴로 온다 — ⌘W 를 누르고 있으면 탭이 이어서 닫힌다. OS 기본 항목은 여기를 지나지 않는다.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn ignores_repeat(id: &str) -> bool {
+    id == QUIT || action_label(id).is_some()
 }
 
 /// 메뉴 문자열. `$app` 은 앱 이름이다.
@@ -192,7 +222,7 @@ impl<R: Runtime> KeymapMenuItems<R> {
         let mut errors = Vec::new();
         for (parent, item) in entries.iter_mut() {
             let id = item.id().as_ref().to_owned();
-            let Some(accelerator) = accelerators.get(&id) else {
+            let Some(accelerator) = accelerators.get(&id).filter(|_| shows_key(&id)) else {
                 continue;
             };
             match replace(parent, item, accelerator.as_deref()) {
@@ -277,14 +307,21 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         Some("CmdOrCtrl+Shift+KeyA"),
     )?;
-    let welcome = MenuItem::with_id(
-        app,
-        WELCOME_WINDOW,
-        t("menu-welcome-window"),
-        true,
-        None::<&str>,
-    )?;
-    item("menu-welcome-window", Labeled::Item(welcome.clone()));
+    let tab_item = |id: &str, key: &str| {
+        MenuItem::with_id(
+            app,
+            id,
+            t(action_label(id).expect("a tab action has a label")),
+            true,
+            shows_key(id).then_some(key),
+        )
+    };
+    let new_tab = tab_item(NEW_TAB, "Cmd+Shift+KeyT")?;
+    let close_tab = tab_item(CLOSE_TAB, "Cmd+Shift+KeyW")?;
+    let next_tab = tab_item(NEXT_TAB, "Cmd+Backquote")?;
+    let previous_tab = tab_item(PREVIOUS_TAB, "Cmd+Shift+Backquote")?;
+    let new_window = MenuItem::with_id(app, NEW_WINDOW, t("menu-new-window"), true, None::<&str>)?;
+    item("menu-new-window", Labeled::Item(new_window.clone()));
     let check_updates = MenuItem::with_id(
         app,
         CHECK_UPDATES,
@@ -376,9 +413,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         t("menu-file"),
         true,
         &[
-            &welcome,
+            &new_tab,
+            &new_window,
             &PredefinedMenuItem::separator(app)?,
             &save,
+            &close_tab,
             &close,
         ],
     )?;
@@ -389,10 +428,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         t("menu-file"),
         true,
         &[
-            &welcome,
+            &new_tab,
+            &new_window,
             &settings,
             &PredefinedMenuItem::separator(app)?,
             &save,
+            &close_tab,
             &close,
             &quit_item,
         ],
@@ -481,7 +522,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             app,
             t("menu-window"),
             true,
-            &[&minimize.1, &maximize.1, &fullscreen.1],
+            &[
+                &next_tab,
+                &previous_tab,
+                &PredefinedMenuItem::separator(app)?,
+                &minimize.1,
+                &maximize.1,
+                &fullscreen.1,
+            ],
         )?
     };
 
@@ -539,6 +587,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         (help_menu.clone(), find_action),
         (file_menu.clone(), close),
         (file_menu.clone(), save),
+        (file_menu.clone(), new_tab),
+        (file_menu.clone(), close_tab),
+        (window_menu.clone(), next_tab),
+        (window_menu.clone(), previous_tab),
     ];
     #[cfg(target_os = "macos")]
     entries.push((settings_parent, cli_install));
@@ -556,10 +608,18 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 }
 
 pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    #[cfg(target_os = "macos")]
+    // 이벤트마다 꺼내야 차례가 맞는다 — 버리지 않는 항목에서도 먼저 꺼낸다.
+    if crate::tab_keys::take_repeat() && ignores_repeat(event.id().as_ref()) {
+        return;
+    }
     let result = match event.id().as_ref() {
-        WELCOME_WINDOW => {
-            launch::open_new_tab_in_background(app);
+        NEW_WINDOW => {
+            launch::open_new_tab_in_background(app, NewTabIn::NewWindow);
             Ok(())
+        }
+        id @ (NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB) => {
+            run_tab_action(app, id, tabs::focused_window(app))
         }
         #[cfg(target_os = "macos")]
         CLI_INSTALL_ACTION => run_in_focused_window(app, CLI_INSTALL_ACTION).or_else(|_| {
@@ -606,13 +666,46 @@ pub(crate) fn quit<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// 탭 항목을 고른 것(머리 주석). `window` 는 고른 때 포커스된 창이다. 메인 스레드에서 부른다 — 창을 바꾸는 일은 다른 스레드로 넘어간다.
+/// 탭 창이 앞에 없으면(설정 · 단일 파일 창 · 창 없음) 새 탭만 「드는 창」 에 연다.
+pub(crate) fn run_tab_action<R: Runtime>(
+    app: &AppHandle<R>,
+    action: &str,
+    window: Option<String>,
+) -> Result<(), String> {
+    let tabs = app.state::<Tabs>();
+    let shown = window.and_then(|w| tabs.active_in(&w).map(|tab| (w, tab)));
+    match (action, shown) {
+        (NEW_TAB, Some((window, _))) => {
+            launch::open_new_tab_in_background(app, NewTabIn::Window(window));
+        }
+        (NEW_TAB, None) => launch::open_new_tab_in_background(app, NewTabIn::Host),
+        (NEXT_TAB | PREVIOUS_TAB, Some((window, _))) => {
+            tabs::step(app, window, action == NEXT_TAB);
+        }
+        (CLOSE_TAB, Some((window, tab))) if tabs.is_dead(&tab) => {
+            tabs::close_in_background(app, window, tab);
+        }
+        (CLOSE_TAB, Some((_, tab))) => return send_action(app, &tab, action),
+        _ => {}
+    }
+    Ok(())
+}
+
+/// 웹뷰의 키맵이 받은 다음 · 이전 탭의 단축키. 메뉴 항목과 같은 길로 가서 빠르게 두 번 누르면 두 칸 간다. 부른 웹뷰의 창에만 닿는다.
+#[tauri::command]
+pub async fn menu_step_tab<R: Runtime>(webview: Webview<R>, forward: bool) -> Result<(), ()> {
+    tabs::step(
+        webview.app_handle(),
+        webview.window().label().to_owned(),
+        forward,
+    );
+    Ok(())
+}
+
 /// 메뉴의 액션을 받을 웹뷰: 포커스된 창의 보이는 탭, 탭 창이 아니면 그 창의 웹뷰(label 이 창과 같다).
 fn focused_webview<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
-    let window = app
-        .windows()
-        .into_values()
-        .find(|w| w.is_focused().unwrap_or(false))?;
-    Some(webview_shown_in(app, window.label()))
+    tabs::focused_window(app).map(|window| webview_shown_in(app, &window))
 }
 
 /// 그 창에 보이는 웹뷰의 label.
@@ -625,10 +718,40 @@ pub(crate) fn webview_shown_in<R: Runtime>(app: &AppHandle<R>, window: &str) -> 
 /// 웹뷰 액션을 포커스된 창의 보이는 웹뷰에서 실행하게 한다. 포커스된 창이 없으면(macOS 에서 창을 모두 닫은 경우) 할 것이 없다.
 fn run_in_focused_window<R: Runtime>(app: &AppHandle<R>, action: &str) -> Result<(), String> {
     let webview = focused_webview(app).ok_or_else(|| "no focused window".to_owned())?;
+    send_action(app, &webview, action)
+}
+
+fn send_action<R: Runtime>(app: &AppHandle<R>, webview: &str, action: &str) -> Result<(), String> {
     app.emit_to(
-        EventTarget::webview_window(&webview),
+        EventTarget::webview_window(webview),
         MENU_ACTION_EVENT,
         action,
     )
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 누르고 있는 키가 되풀이해 온 것은 키맵 액션과 「종료」 만 버린다. 키가 없는 항목은 마우스로만 고른다.
+    #[test]
+    fn a_held_key_does_not_repeat_the_keymap_actions() {
+        for id in [
+            WINDOW_CLOSE_ACTION,
+            SAVE_ACTION,
+            SETTINGS_ACTION,
+            FIND_ACTION,
+            NEW_TAB,
+            CLOSE_TAB,
+            NEXT_TAB,
+            PREVIOUS_TAB,
+            QUIT,
+        ] {
+            assert!(ignores_repeat(id), "{id}");
+        }
+        for id in [NEW_WINDOW, COPY_DIAGNOSTICS, CHECK_UPDATES] {
+            assert!(!ignores_repeat(id), "{id}");
+        }
+    }
 }

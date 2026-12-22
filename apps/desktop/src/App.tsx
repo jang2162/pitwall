@@ -69,6 +69,7 @@ function AppActions({ native, kind }: { native: KeymapNative; kind: WindowKind }
         setTheme,
         installShellCommand: native.installShellCommand,
         closeWindow: kind === "project" || kind === "file" ? undefined : native.closeWindow,
+        closesTab: kind === "welcome",
       }),
     [strings, languages, setLanguage, openFindAction, openSearch, native, setTheme, kind],
   );

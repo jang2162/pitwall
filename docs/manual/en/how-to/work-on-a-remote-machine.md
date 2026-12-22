@@ -24,7 +24,7 @@ port = 22
 
 ## Connect
 
-1. Open the welcome window and select **Remote Hosts**.
+1. Open a new tab (`⌘⇧T`) and select **Remote Hosts**.
 2. Select the host, then select **Connect**.
 
 Pitwall copies a small program, Pitwall Relay, to the machine over SSH and starts it. You do not need to install anything there yourself.

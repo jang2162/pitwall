@@ -210,6 +210,7 @@ export function projectStrings(t: Translate) {
       actions: {
         closeTab: t("action-editor-close-tab"),
         closeTabOrWindow: t("action-editor-close-tab-or-window"),
+        closeTabOrProject: t("action-editor-close-tab-or-project"),
         closeOtherTabs: t("action-editor-close-other-tabs"),
         splitRight: t("action-editor-split-right"),
         togglePin: t("action-editor-toggle-pin"),

@@ -241,23 +241,25 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
         let Some(id) = performed.notification().map(|n| n.id()) else {
             return;
         };
-        let Some((label, request)) = handle.state::<ApprovalNotices>().tapped(id) else {
-            return;
-        };
         // 이 콜백이 어느 스레드에서 오는지 정해져 있지 않다 — 탭을 보이는 일은 메인 스레드를 기다리므로 넘긴다.
         let handle = handle.clone();
-        tauri::async_runtime::spawn_blocking(move || reveal(&handle, &label, request));
+        tauri::async_runtime::spawn_blocking(move || open_tapped(&handle, id));
     });
     if let Err(error) = registered {
         tracing::warn!(%error, "could not listen for clicks on approval notifications");
     }
 }
 
-fn reveal<R: Runtime>(app: &AppHandle<R>, label: &str, request: ApprovalReveal) {
-    if let Err(error) = crate::tabs::reveal(app, label) {
+/// 누른 알림 `id` 의 탭을 보이고(다른 창에 있으면 그 창을 앞으로) 그 다이얼로그를 다시 열게 한다. 탭을 보이면 [`ApprovalNotices::focused`]
+/// 가 그 알림을 잊으므로 요청을 먼저 꺼낸다.
+pub(crate) fn open_tapped<R: Runtime>(app: &AppHandle<R>, id: i32) {
+    let Some((label, request)) = app.state::<ApprovalNotices>().tapped(id) else {
+        return;
+    };
+    if let Err(error) = crate::tabs::reveal(app, &label) {
         tracing::warn!(%error, "could not bring the approval's tab forward");
     }
-    if let Err(error) = app.emit_to(label, REVEAL_EVENT, request) {
+    if let Err(error) = app.emit_to(label.as_str(), REVEAL_EVENT, request) {
         tracing::warn!(%error, "could not reopen the approval dialog");
     }
 }
