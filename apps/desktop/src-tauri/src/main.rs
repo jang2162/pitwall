@@ -426,7 +426,8 @@ fn main() {
         });
 
     let mut context = context();
-    let identifier = single_instance_key(&context.config().identifier, &paths);
+    let base_identifier = context.config().identifier.clone();
+    let identifier = single_instance_key(&base_identifier, &paths);
     tracing::info!(%identifier, "single-instance key");
     context.config_mut().identifier = identifier.clone();
     let webview_store = custom_data(&paths).map(|data| instance::webview_store_id(&data));
@@ -448,7 +449,11 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(approval_notice::ApprovalNotices::default())
         .manage(launch::Launch::new(host.registry().cloned()))
-        .manage(tabs::Tabs::new(&paths.data))
+        .manage(tabs::Tabs::starting(
+            &paths.data,
+            &base_identifier,
+            &identifier,
+        ))
         .manage(windows::PendingOpens::default())
         .manage(windows::FileWindows::default())
         .manage(windows::WebviewStore(webview_store))

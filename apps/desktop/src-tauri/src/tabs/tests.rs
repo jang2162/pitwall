@@ -62,7 +62,7 @@ impl Fixture {
             .unwrap();
         let app = ipc::install(mock_builder(), router)
             .manage(Launch::new(Some(registry.clone())))
-            .manage(Tabs::new(&paths.data))
+            .manage(Tabs::new(paths.data.join("session.json")))
             .manage(PendingOpens::default())
             .manage(FileWindows::default())
             .manage(pw_mcp::sessions::Sessions::new())
@@ -168,6 +168,22 @@ impl Fixture {
         self.asks
             .recv_timeout(Duration::from_secs(10))
             .expect("the tab was not asked to close")
+    }
+
+    /// 웹뷰가 물음을 받았다고 알린다. 돌려주는 값은 그 요청이 아직 살아 있는가.
+    fn ack(&self, id: &str, ask: &Value) -> bool {
+        let args = json!({ "request": ask["request"] });
+        self.invoke(id, "tabs_ack_close", args).unwrap() == json!(true)
+    }
+
+    /// 받음을 기다리는 시간이 지났다.
+    fn time_out(&self, id: &str, ask: &Value) {
+        ack_due(self.handle(), id, ask["request"].as_u64().unwrap());
+    }
+
+    /// 멈춘 탭을 두고 네이티브로 물은 것.
+    fn hung_questions(&self) -> Vec<(String, HungAnswer)> {
+        std::mem::take(&mut *self.tabs().hung.lock().unwrap())
     }
 
     fn answer(&self, id: &str, ask: &Value, close: bool) {
@@ -1036,4 +1052,394 @@ fn a_tab_webview_has_no_window_closing_permission() {
     }
     assert!(has("settings", "core:window:allow-close"));
     assert!(has("project-ab12", "core:event:allow-listen"));
+}
+
+// ── 멈춘 탭 ───────────────────────────────────────────────────────────────
+
+/// 답하지 않는 탭이 있어도 다른 탭의 닫기는 되고, 보이는 탭이 멈춘 탭으로 바뀌지 않는다.
+#[test]
+fn a_hung_tab_does_not_hold_the_others() {
+    let f = Fixture::new();
+    let (a, hung, c, d) = (f.open("a"), f.open("hung"), f.open("c"), f.open("d"));
+    f.guard(&hung);
+    f.guard(&c);
+    // 바로 앞에 보던 탭이 멈춘 탭이다.
+    f.invoke(&a, "tabs_show", json!({ "tab": hung })).unwrap();
+    f.invoke(&a, "tabs_show", json!({ "tab": d })).unwrap();
+    close(&f, &d, &[&hung]);
+    f.next_ask();
+    close(&f, &d, &[&d]);
+    assert_eq!(f.layout()[0].0, strings(&[&a, &hung, &c]));
+    assert_ne!(f.layout()[0].1, hung, "멈춘 탭을 보이지 않는다");
+    let shown = f.layout()[0].1.clone();
+    // 물을 것이 있는 탭도 따로 묻고 닫는다.
+    close(&f, &a, &[&c]);
+    let ask = f.next_ask();
+    assert!(f.ack(&c, &ask));
+    f.answer(&c, &ask, true);
+    assert_eq!(f.layout()[0].0, strings(&[&a, &hung]));
+    assert_ne!(f.layout()[0].1, hung, "{shown}");
+    // 멈춘 탭을 다시 닫으려 해도 두 번 묻지 않고, 그 탭으로 바꾸지도 않는다.
+    close(&f, &a, &[&hung]);
+    assert!(f.asks.try_recv().is_err());
+    assert_eq!(f.layout()[0].1, a);
+}
+
+/// 받음이 없으면 네이티브로 묻는다. 「닫기」 면 닫고 나머지 닫기를 잇는다.
+#[test]
+fn a_tab_that_never_hears_is_asked_about_natively_and_can_be_closed() {
+    let f = Fixture::new();
+    let (hung, b) = (f.open("hung"), f.open("b"));
+    f.guard(&hung);
+    let window = f.window_labels()[0].clone();
+    assert!(on_close_requested(f.handle(), &window));
+    let ask = f.next_ask();
+    assert!(f.hung_questions().is_empty());
+    f.time_out(&hung, &ask);
+    let (about, reply) = f.hung_questions().pop().expect("nobody was asked");
+    assert_eq!(about, hung);
+    assert!(f.tabs().has(&b));
+    reply(true);
+    f.until("the window stayed", || f.layout().is_empty());
+}
+
+/// 「기다리기」 는 닫기 · 끝내기를 그만둔 것이다: 탭이 남고 세션도 지금 것을 저장한다. 보이는 탭은 그대로다. 뒤늦게 깨어난 페이지는
+/// 거둔 요청임을 알아 묻지 않고, 그 답은 아무것도 닫지 않는다. 다시 끝내면 다시 묻는다.
+#[test]
+fn waiting_for_a_hung_tab_withdraws_the_quit() {
+    let f = Fixture::new();
+    let (closed, hung, b) = (f.open("closed"), f.open("hung"), f.open("b"));
+    f.guard(&hung);
+    f.guard(&b);
+    assert!(quit(f.handle()));
+    let ask = f.next_ask();
+    assert!(!f.tabs().has(&closed));
+    f.time_out(&hung, &ask);
+    let (_, reply) = f.hung_questions().pop().expect("nobody was asked");
+    reply(false);
+    f.until("still quitting", || !f.tabs().quitting());
+    f.until("still asking", || f.tabs().model().asked(&hung).is_none());
+    assert_eq!(f.layout(), [(strings(&[&hung, &b]), b.clone())]);
+    assert_eq!(
+        f.tabs().model().session().windows[0].projects.len(),
+        2,
+        "얼린 세션을 풀었다"
+    );
+    assert!(!f.ack(&hung, &ask));
+    f.answer(&hung, &ask, true);
+    assert!(f.tabs().has(&hung));
+    quit(f.handle());
+    assert_ne!(f.next_ask()["request"], ask["request"]);
+}
+
+/// 창을 닫으며 다른 탭이 먼저 닫혀 멈춘 탭이 보이게 됐으면, 「기다리기」 뒤에 다른 탭을 보인다 — 멈춘 탭은 탭 줄도 그리지 못한다. 처음부터
+/// 그 탭을 보고 있었으면 그대로 둔다. 멈춘 것이 드러난 탭은 그 뒤의 닫기에서도 뒤로 미룬다.
+#[test]
+fn waiting_does_not_strand_the_person_on_the_hung_tab() {
+    let f = Fixture::new();
+    let (seen, hung, b, c) = (f.open("seen"), f.open("hung"), f.open("b"), f.open("c"));
+    for tab in [&hung, &b, &c] {
+        f.guard(tab);
+    }
+    let wait = |expected: &str| {
+        quit(f.handle());
+        let ask = f.next_ask();
+        f.time_out(&hung, &ask);
+        let (_, reply) = f.hung_questions().pop().expect("nobody was asked");
+        reply(false);
+        f.until("still quitting", || !f.tabs().quitting());
+        f.until("the shown tab is wrong", || f.layout()[0].1 == expected);
+    };
+    // `seen` 이 묻지 않고 닫힌다. 바로 앞에 보던 탭이 멈춘 탭이라 그리로 간다.
+    f.invoke(&seen, "tabs_show", json!({ "tab": hung }))
+        .unwrap();
+    f.invoke(&seen, "tabs_show", json!({ "tab": seen }))
+        .unwrap();
+    wait(&b);
+    f.invoke(&b, "tabs_show", json!({ "tab": hung })).unwrap();
+    wait(&hung);
+    // 앞에 보던 탭이 멈춘 것으로 드러난 탭이어도 그리로 가지 않는다.
+    f.invoke(&b, "tabs_show", json!({ "tab": b })).unwrap();
+    close(&f, &c, &[&b]);
+    let ask = f.next_ask();
+    f.ack(&b, &ask);
+    f.answer(&b, &ask, true);
+    assert_eq!(f.layout(), [(strings(&[&hung, &c]), c)]);
+}
+
+/// 받았다고 알린 탭은 사람이 얼마나 오래 보든 대신 묻지 않는다.
+#[test]
+fn a_person_may_take_as_long_as_they_like() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.guard(&a);
+    close(&f, &a, &[&a]);
+    let ask = f.next_ask();
+    assert!(f.ack(&a, &ask));
+    f.time_out(&a, &ask);
+    assert!(f.hung_questions().is_empty());
+    assert!(f.tabs().has(&a));
+}
+
+/// 묻고 나면 시계가 돈다 — 정한 시간 뒤 받음이 없으면 저절로 묻는다.
+#[test]
+fn the_clock_starts_with_the_question() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.guard(&a);
+    assert_eq!(f.tabs().ack_within(), Duration::from_secs(5));
+    *f.tabs().ack_soon.lock().unwrap() = Some(Duration::ZERO);
+    close(&f, &a, &[&a]);
+    f.until("nobody was asked", || {
+        !f.tabs().hung.lock().unwrap().is_empty()
+    });
+}
+
+/// 끝내기를 시작한 뒤 연 창에서 탭 하나만 닫으려다 [취소] 한 것은 끝내기와 무관하다. 끝내기에 묻던 탭의 [취소] 는 끝내기를 거둔다.
+#[test]
+fn a_refusal_only_withdraws_what_it_stands_in_the_way_of() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.guard(&a);
+    quit(f.handle());
+    let quitting = f.next_ask();
+    f.new_window();
+    let b = f.open("b");
+    f.guard(&b);
+    close(&f, &b, &[&b]);
+    let single = f.next_ask();
+    assert_eq!(single["reason"], "tab");
+    f.answer(&b, &single, false);
+    assert!(f.tabs().quitting());
+    f.answer(&a, &quitting, false);
+    assert!(!f.tabs().quitting());
+}
+
+/// 멈춘 탭의 글이 두 언어에 다 있고 이름과 잃는 것을 말한다.
+#[test]
+fn the_hung_tab_question_is_written_in_both_languages() {
+    let registry =
+        pw_ext::Registry::from_roots(&semver::Version::new(0, 0, 0), pw_ext::builtin::roots());
+    let catalog = pw_i18n::Catalog::from_registry(&registry);
+    for (locale, lost) in [("en", "unsaved edits are lost"), ("ko", "편집을 잃는다")] {
+        let l = catalog.localizer(&[locale.to_owned()]);
+        let mut args = FluentArgs::new();
+        args.set("name", "billing-api");
+        let text = l.format("tab-hung", Some(&args));
+        assert!(
+            text.contains("billing-api") && text.contains(lost),
+            "{text}"
+        );
+        for id in ["tab-hung-title", "tab-hung-close", "tab-hung-wait"] {
+            assert_ne!(l.text(id), id, "{locale}");
+        }
+    }
+}
+
+// ── 창 닫기의 연결 ───────────────────────────────────────────────────────
+
+/// 창의 닫기 요청이 앱에 건 처리기(`ipc::on_window_event`)를 지나면 창이 남는다. mock 의 실행 루프가 막지 않은 창을 없애므로, 막는 줄이
+/// 빠지면 창이 사라지고 앱이 끝난다.
+#[test]
+fn the_window_event_handler_prevents_the_close() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.guard(&a);
+    let Fixture { app, _tmp, .. } = f;
+    let window = app.get_webview(&a).unwrap().window();
+    let (tx, prevented) = mpsc::channel();
+    let mut asked = false;
+    app.run(move |app, event| match event {
+        tauri::RunEvent::Ready => window.close().unwrap(),
+        tauri::RunEvent::WindowEvent { label, event, .. } => {
+            let window = app.get_window(&label).unwrap();
+            ipc::on_window_event(&window, &event);
+            asked = matches!(event, WindowEvent::CloseRequested { .. });
+        }
+        // 막지 않으면 mock 이 창을 없애고 여기로 온다.
+        tauri::RunEvent::ExitRequested { .. } => tx.send(false).unwrap(),
+        tauri::RunEvent::MainEventsCleared if asked => {
+            // 막았다. 창을 없애 실행 루프를 끝낸다.
+            asked = false;
+            tx.send(true).unwrap();
+            window.destroy().unwrap();
+        }
+        _ => {}
+    });
+    assert!(
+        prevented.recv().unwrap(),
+        "the window closed without asking"
+    );
+}
+
+// ── 되살리기와 겹친 열기 ─────────────────────────────────────────────────
+
+/// 되살리기가 끝날 때까지 다른 열기는 기다린다. 끝난 뒤에는 되살린 탭을 보일 뿐 새로 만들지 않는다.
+#[test]
+fn an_open_during_startup_waits_for_the_restore() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let f = f.restart();
+    *f.tabs().restoring.lock().unwrap() = true;
+    let (tx, opened) = mpsc::channel();
+    let (handle, id) = (
+        f.handle().clone(),
+        windows::project_of_label(&b).unwrap().to_owned(),
+    );
+    let opener = std::thread::spawn(move || {
+        let open = ProjectOpen::default();
+        let created = launch::open_project_as(&handle, &id, &open, Activation::Front);
+        tx.send(created).unwrap();
+    });
+    // 기다리지 않으면 이 사이에 열린다. 통과하는 쪽은 이 시간에 기대지 않는다.
+    assert!(opened.recv_timeout(Duration::from_millis(200)).is_err());
+    assert_eq!(f.layout(), []);
+    assert_eq!(restore(f.handle(), Some(&f.registry)), 1);
+    let created = opened.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(created, Ok(false));
+    opener.join().unwrap();
+    assert_eq!(f.layout(), [(strings(&[&a, &b]), b)]);
+}
+
+/// 이미 열린 탭이 있어도 되살리기는 그것을 다시 만들지 않고, 저장된 창의 나머지 탭을 잃지 않는다.
+#[test]
+fn a_restore_skips_tabs_that_are_already_open() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let f = f.restart();
+    f.open_id(windows::project_of_label(&b).unwrap(), Activation::Front);
+    assert_eq!(restore(f.handle(), Some(&f.registry)), 1);
+    assert_eq!(f.layout(), [(strings(&[&b]), b), (strings(&[&a]), a)]);
+}
+
+/// 레지스트리를 읽지 못해 되살리지 못한 세션은 사본이 남는다.
+#[test]
+fn a_session_that_cannot_be_restored_is_kept() {
+    let f = Fixture::new();
+    f.open("a");
+    let f = f.restart();
+    let file = f.tabs().file.clone().unwrap();
+    let before = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(restore(f.handle(), None), 0);
+    save_now(f.handle());
+    assert_ne!(std::fs::read_to_string(&file).unwrap(), before);
+    let backup = file.with_file_name("session.json.bak");
+    assert_eq!(std::fs::read_to_string(backup).unwrap(), before);
+}
+
+/// 마지막에 앞에 있던 창을 되살리지 못하면 그 앞의 창이 앞에 온다.
+#[test]
+fn the_last_window_that_comes_back_is_in_front() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.new_window();
+    close_after_opening_only(&f, "gone");
+    let gone = f.layout()[1].0[0].clone();
+    f.registry
+        .delete(windows::project_of_label(&gone).unwrap())
+        .unwrap();
+    let f = f.restart();
+    let before = windows::tests::built_focus(&a).len();
+    assert_eq!(restore(f.handle(), Some(&f.registry)), 1);
+    assert_eq!(windows::tests::built_focus(&a)[before..], [true]);
+}
+
+/// 새 창의 새 탭 화면을 프로젝트 하나로 바꾼다.
+fn close_after_opening_only(f: &Fixture, name: &str) {
+    let project = f.project(name);
+    let new_tab = f.layout().last().unwrap().1.clone();
+    f.invoke(&new_tab, "tabs_open_here", json!({ "projectId": project }))
+        .unwrap();
+}
+
+/// 뒤에서 띄운 탭을 다른 탭의 목록이 안다.
+#[test]
+fn loading_a_restored_tab_behind_is_announced() {
+    let f = Fixture::new();
+    let (b, _a) = (f.open("b"), f.open("a"));
+    let f = f.restart();
+    restore(f.handle(), Some(&f.registry));
+    let (tx, lists) = mpsc::channel();
+    f.app.listen_any(contract::CHANGED_EVENT, move |event| {
+        let _ = tx.send(serde_json::from_str::<Value>(event.payload()).unwrap());
+    });
+    f.open_id(
+        windows::project_of_label(&b).unwrap(),
+        Activation::Background,
+    );
+    let heard = lists.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(heard["tabs"][0]["loaded"], true);
+}
+
+// ── 묶음 탭의 실행 ───────────────────────────────────────────────────────
+
+/// 묶음 탭을 닫으면 그 로컬 멤버의 실행도 끝낸다. 그 로컬 멤버의 탭이 따로 있으면 실행은 그 탭의 것이라 남긴다. 묶음 탭의 자리를 그
+/// 로컬 멤버가 이어받을 때는 끝낸다 — 사람이 그 창에서 끝낸다고 답했다.
+#[test]
+fn a_bundle_tab_ends_its_local_members_runs_unless_that_member_has_its_own_tab() {
+    for (how, survives) in [("alone", false), ("beside", true), ("replaced", false)] {
+        let f = Fixture::new();
+        let runs = TestRuns::new();
+        let local = f.project("local");
+        let run = runs.start(&local);
+        let bundle = "b-0000000000000001";
+        let place = Place::Host;
+        let open = |id: &str, place: &Place| {
+            let open = ProjectOpen::default();
+            let project = Project {
+                id,
+                name: "x",
+                root: None,
+            };
+            open_project(f.handle(), &project, &open, Activation::Front, place).unwrap();
+        };
+        f.app.state::<Launch>().remember_local(bundle, &local);
+        open(bundle, &place);
+        let tab = windows::project_label(bundle);
+        match how {
+            "alone" => close(&f, &tab, &[&tab]),
+            "beside" => {
+                open(&local, &place);
+                close(&f, &tab, &[&tab]);
+            }
+            _ => open(
+                &local,
+                &Place::Instead {
+                    tab: tab.clone(),
+                    always_close: true,
+                },
+            ),
+        }
+        assert!(!f.tabs().has(&tab), "{how}");
+        assert_eq!(runs.running(&local, &run), survives, "{how}");
+    }
+}
+
+// ── 옮기기의 실패 ────────────────────────────────────────────────────────
+
+/// 옮기다 실패하면(새 창을 만들지 못함 · 옛 창에 보일 탭을 띄우지 못함) 탭은 있던 자리에 그대로다.
+#[test]
+fn a_failed_move_leaves_the_tab_where_it_was() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let before = f.layout();
+    WindowBuilder::new(&f.app, "main-2").build().unwrap();
+    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert_eq!(f.layout(), before);
+    assert_eq!(f.webview(&b).window().label(), f.window_labels()[0]);
+
+    // 띄우지 않은 탭의 label 을 다른 웹뷰가 쥐고 있어 띄울 수 없다.
+    f.tabs().model().entry_mut(&a).unwrap().loaded = false;
+    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert_eq!(f.layout(), before);
+}
+
+/// 보이던 탭을 옮기면 옛 창에 남는 탭이 죽은 탭일 때 오류 페이지를 보인다.
+#[test]
+fn a_crashed_tab_left_behind_shows_the_error_page() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    on_process_gone(&f.webview(&a));
+    move_tab(f.handle(), &b, None).unwrap();
+    assert_eq!(query(&f, &a), CRASHED_QUERY);
 }

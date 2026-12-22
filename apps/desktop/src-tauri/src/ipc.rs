@@ -277,6 +277,12 @@ pub fn on_page_load<R: Runtime>(webview: &Webview<R>, event: PageLoadEvent, url:
 /// 웹뷰가 사라졌다 — 그 웹뷰의 것을 모두 정리한다. 탭을 닫는 길 · 탭 자리에서 웹뷰를 바꾸는 길 · 창이 사라지는 길이 모두 이것을 부른다
 /// (tabs.rs 머리 주석).
 pub fn webview_gone<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    let ending = crate::launch::projects_of_tab(app, label);
+    webview_gone_ending(app, label, &ending);
+}
+
+/// [`webview_gone`] 에 실행을 끝낼 프로젝트를 정해 준 것.
+pub fn webview_gone_ending<R: Runtime>(app: &AppHandle<R>, label: &str, ending: &[String]) {
     if let Some(ipc) = app.try_state::<IpcState>() {
         ipc.close_webview(label);
     }
@@ -285,10 +291,8 @@ pub fn webview_gone<R: Runtime>(app: &AppHandle<R>, label: &str) {
     }
     // 프로젝트 탭이 사라지면 그 프로젝트의 실행을 끝낸다(17-m6-plan M6-02 ① — 실행이 남아 있으면 탭이 닫기 전에 확인한다,
     // M6-06 ⑥). 다시 불러오기 · 웹뷰 프로세스의 죽음은 탭을 없애지 않으므로 실행이 그대로다.
-    if let Some(project) = windows::project_of_label(label) {
-        for id in crate::launch::projects_of_tab(app, project) {
-            pw_run::runs::project_closed(&id);
-        }
+    for project in ending {
+        pw_run::runs::project_closed(project);
     }
     // MCP 승인의 포커스 순서에서 뺀다(pw_mcp::approval).
     if let Some(mcp) = app.try_state::<pw_mcp::sessions::Sessions>() {
@@ -344,7 +348,10 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             let shown = window
                 .try_state::<Tabs>()
                 .and_then(|tabs| tabs.active_in(label));
-            came_forward(app, shown.as_deref().unwrap_or(label));
+            // 아직 탭이 들지 않은 탭 창이면 앞에 온 웹뷰가 없다.
+            if shown.is_some() || WindowKind::of_label(label).is_some() {
+                came_forward(app, shown.as_deref().unwrap_or(label));
+            }
         }
         WindowEvent::ThemeChanged(theme) => {
             for webview in window.webviews() {
