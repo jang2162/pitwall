@@ -44,12 +44,12 @@ pub struct ProjectOpenToolParams {
     /// Project id (`id` from `project_list`). When the session has a project, leaving it out means that project.
     pub project_id: String,
     /// Top of the worktree to open (absolute path). Empty means the session's worktree, or else the project's main
-    /// checkout. The window opens with this worktree as its active worktree.
+    /// checkout. The tab opens with this worktree as its active worktree.
     #[serde(default)]
     pub worktree: Option<String>,
     /// File to open. A relative path is relative to the project root (inside the chosen worktree, if one is given).
     /// Paths outside the root (including symlinks pointing outside) are refused. A folder opens only the project.
-    /// Without it, only the project window.
+    /// Without it, only the project.
     #[serde(default)]
     pub path: Option<String>,
     /// Line to put the cursor on (from 1). Needs `path`.
@@ -66,9 +66,10 @@ pub struct ProjectOpenToolParams {
 )]
 #[serde(rename_all = "camelCase")]
 pub enum OpenedIn {
-    /// The project's window that was already open (not brought to the front).
+    /// The project's tab that was already open (neither shown nor brought to the front).
     ExistingWindow,
-    /// A newly created window for the project (not activated).
+    /// A new tab for the project, behind the tab the person is looking at (or in a new window that is not activated,
+    /// when Pitwall has none).
     NewWindow,
 }
 
@@ -83,10 +84,11 @@ pub struct ProjectOpenToolResult {
 }
 
 rpc_method! {
-    /// Open a project, file or line in the Pitwall app. Does not bring a window to the front — if the project's window
-    /// is open, only a tab opens in it; otherwise a window is created without activating it. `path` must be inside the
-    /// project root (relative paths are relative to the root). At most 5 calls per 10 seconds across all agents (beyond
-    /// that `rateLimited`). The app must be running.
+    /// Open a project, file or line in the Pitwall app. Does not change what the person is looking at — if the
+    /// project's tab is open, only a file tab opens in it; otherwise the project opens in a tab behind the shown one (in
+    /// a new window that is not activated when Pitwall has none). `path` must be inside the project root (relative paths
+    /// are relative to the root). At most 5 calls per 10 seconds across all agents (beyond that `rateLimited`). The app
+    /// must be running.
     pub ProjectOpenTool: "project.tool.open" {
         params: ProjectOpenToolParams,
         result: ProjectOpenToolResult,
@@ -161,7 +163,7 @@ pub enum OpenFailure {
 impl std::fmt::Display for OpenFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NotReady => f.write_str("the Pitwall app is not ready to open windows yet"),
+            Self::NotReady => f.write_str("the Pitwall app is not ready to open projects yet"),
             Self::RateLimited(_) => write!(
                 f,
                 "opening is rate limited: at most {RATE_LIMIT} opens per {} seconds",

@@ -27,7 +27,7 @@ git-commit-conflict-hint = 충돌은 머지 도구에서 푼다
 git-commit-no-changes = 바뀐 파일이 없다
 git-commit-no-repository = Git 저장소가 없다
 git-commit-unsupported = 지원하지 않는 저장소
-git-commit-no-project = 프로젝트 창에서만 쓸 수 있다
+git-commit-no-project = 프로젝트 탭에서만 쓸 수 있다
 
 ## 메시지 칸
 

@@ -782,7 +782,7 @@ async fn a_target_without_a_window_is_not_changed() {
     let result = call.await.unwrap();
     assert_eq!(mark(&result).outcome, Outcome::Error, "{}", text(&result));
     assert!(
-        text(&result).contains("open the Pitwall window of this project and call again")
+        text(&result).contains("open the Pitwall tab of this project and call again")
             && text(&result).contains("`refs/pitwall/incoming/local/feat`"),
         "{}",
         text(&result)

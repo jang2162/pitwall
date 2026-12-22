@@ -111,7 +111,7 @@ db-reason-other = 분류하지 못한 종류의 문장이라 쓰기로 본다
 
 db-refusal-read-only-connection = 읽기 전용 연결이라 조회만 돌린다 — 이 문장은 돌리지 않았다
 db-refusal-untrusted = 이 프로젝트를 신뢰하지 않아 DB 에 연결하지 않는다 — 프로젝트를 신뢰한 뒤 다시 연결한다
-db-refusal-not-project-window = DB 연결은 그 프로젝트의 창에서만 쓴다
+db-refusal-not-project-window = DB 연결은 그 프로젝트의 탭에서만 쓴다
 db-refusal-not-a-query = 조회 문장 하나만 돌린다 — 이 문장은 돌리지 않았다
 db-refusal-changes-sql-reading = 이 문장은 서버가 SQL 글을 읽는 방식을 바꿔 위험도 분류가 맞지 않게 된다 — 돌리지 않았다
 # $message: Host 가 준 까닭
@@ -136,7 +136,7 @@ db-notice-connection-lost-rolled-back = 연결이 끊겼다 — 열린 트랜잭
 db-notice-connection-lost-outcome-unknown = 커밋 도중 끊겨 결과를 모른다 — 다른 연결로 확인하라
 db-notice-config-changed = 연결 설정이 바뀌었다 — 다시 연결해야 새 문장을 돌린다
 # $until: 보존이 끝나는 시각
-db-notice-unattended = 창이 닫혀 열린 트랜잭션을 { $until } 까지 보존한다 — 그때까지 이 탭이 다시 붙지 않으면 롤백한다
+db-notice-unattended = 프로젝트 탭이 닫혀 열린 트랜잭션을 { $until } 까지 보존한다 — 그때까지 이 콘솔이 다시 붙지 않으면 롤백한다
 db-notice-unattended-rolled-back = 아무도 다시 붙지 않아 열린 트랜잭션을 롤백했다
 
 ## 상태바 `db` 항목(지금 탭의 세션).

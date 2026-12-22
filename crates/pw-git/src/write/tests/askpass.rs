@@ -219,7 +219,7 @@ async fn without_a_window_or_with_cancel_the_helper_fails_without_waiting() {
     let started = tokio::time::Instant::now();
     let (asked, _, _) = ask_inside_a_write(&f).await;
     let error = asked.unwrap_err();
-    assert!(error.contains("no Pitwall window"), "{error}");
+    assert!(error.contains("no Pitwall tab"), "{error}");
     assert!(
         started.elapsed() < Duration::from_secs(60),
         "it did not wait for the hour-long timeout"

@@ -12,7 +12,7 @@ Pitwall writes nothing before you approve. If the settings file exists, Pitwall 
 
 ## Register Pitwall yourself
 
-Install the `pitwall` command first (see [Getting started](../getting-started.md#4-install-the-pitwall-command)).
+Install the `pitwall` command first (see [Getting started](../getting-started.md#5-install-the-pitwall-command)).
 
 Claude Code, for all projects:
 

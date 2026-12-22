@@ -9,7 +9,7 @@ action-git-fetch = Fetch
 
 git-dialog-cancel = Cancel
 git-dialog-danger = This cannot be undone from Pitwall
-git-dialog-no-project = Git needs a project window
+git-dialog-no-project = Git needs a project tab
 git-dialog-no-repository = This project is not in a Git repository
 # $what: the operation that failed
 git-dialog-failed = { $what } failed

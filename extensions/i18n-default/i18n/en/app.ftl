@@ -59,7 +59,7 @@ search-placeholder-db-objects = Table or view name (only those the explorer has 
 search-placeholder-recent-files = File name
 search-empty = Nothing found
 search-more = More
-search-no-recent-files = No files opened in this window yet
+search-no-recent-files = No files opened in this project yet
 search-files-searching = Searching…
 search-files-busy = File search is busy, searching again shortly
 # $message: why it failed
@@ -69,7 +69,7 @@ search-files-truncated = { $shown } of { $matched }
 # $line: the line to go to (from 1)
 search-files-at-line = line { $line }
 search-recent-badge = recent
-search-current-project = this window
+search-current-project = this tab
 machine-this = This computer
 machine-marks-label = Machines
 machine-mark-title = Machine: { $machine }
@@ -433,7 +433,7 @@ checkout-add-title = Add Remote Checkout
 checkout-add-into = Adds another machine's checkout to “{ $project }”. It must be the same repository (a clone with a common commit).
 checkout-add-new = Makes a new project from a repository on this machine. It has no checkout on this computer.
 checkout-add-machine = Machine
-checkout-add-no-machines = No machine to pick — connect to it once from Remote Hosts in the welcome window
+checkout-add-no-machines = No machine to pick — connect to it once from Remote Hosts in a new tab
 checkout-add-path = Path
 checkout-add-path-hint = An absolute path on that machine (inside the Relay's roots)
 checkout-add-submit = Add

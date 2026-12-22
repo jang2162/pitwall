@@ -205,7 +205,7 @@ pub struct RunToolStatusParams {
 )]
 #[serde(rename_all = "camelCase")]
 pub enum RunToolLauncher {
-    /// A person, from the project window.
+    /// A person, from the project's tab.
     Person,
     /// An agent, through a run tool.
     Agent,
@@ -247,7 +247,7 @@ pub struct RunToolRun {
     /// `process` (later also `sql` and `debug`).
     pub kind: String,
     pub launched_by: RunToolLauncher,
-    /// The worktree the person's window had active, if not the main checkout.
+    /// The worktree the person's tab had active, if not the main checkout.
     pub worktree: Option<String>,
     /// Working directory (absolute path).
     pub cwd: Option<String>,
@@ -355,7 +355,7 @@ rpc_method! {
     }
 
     /// This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,
-    /// exit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall window)
+    /// exit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall tab)
     /// or an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).
     pub RunToolStatusMethod: "run.tool.status" {
         params: RunToolStatusParams,

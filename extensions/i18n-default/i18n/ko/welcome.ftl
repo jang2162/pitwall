@@ -75,7 +75,7 @@ welcome-create-cancel = 취소
 welcome-create-submit = 만들기
 
 # $path: 열려던 파일
-welcome-notice-file-not-in-project = 만든 프로젝트가 { $path } 를 담지 않아 프로젝트 창만 열었다
+welcome-notice-file-not-in-project = 만든 프로젝트가 { $path } 를 담지 않아 프로젝트만 열었다
 
 # $what: 아래 welcome-error-* 중 하나, $message: 오류 문장
 welcome-error-action = { $what } 실패: { $message }
@@ -154,12 +154,12 @@ welcome-remote-log-title = { $name } 연결 로그
 welcome-remote-log-empty = 아직 기록이 없다
 # 끊기 단추 아래 — 다시 붙는 중일 때(M7-09 리뷰 권고 7)
 welcome-remote-disconnect-holds = 끊어도 Relay 가 이어 붙기 시한(2분) 동안 그 머신의 실행 · 터미널을 쥐고 있다.
-# [끊기] 전에 묻기 — 다른 창이나 에이전트 세션이 그 링크를 쓸 때만(후속 A). $count: 수
-welcome-remote-disconnect-ask-windows = 다른 창 { $count }개
+# [끊기] 전에 묻기 — 다른 프로젝트 탭이나 에이전트 세션이 그 링크를 쓸 때만(후속 A). $count: 수
+welcome-remote-disconnect-ask-windows = 다른 프로젝트 탭 { $count }개
 welcome-remote-disconnect-ask-agents = 에이전트 { $count }개
 # $users: 위 둘을 「 · 」 로 이은 것
 welcome-remote-disconnect-ask = { $users }가 이 연결을 쓴다 — 끊으면 그 링크도 모두 끊긴다(실행 · 터미널은 남는다).
-welcome-remote-disconnect-ask-unknown = 다른 창이나 에이전트가 이 연결을 쓰고 있을 수 있다(쓰는 수를 읽지 못했다) — 끊으면 그 링크도 모두 끊긴다(실행 · 터미널은 남는다).
+welcome-remote-disconnect-ask-unknown = 다른 프로젝트 탭이나 에이전트가 이 연결을 쓰고 있을 수 있다(쓰는 수를 읽지 못했다) — 끊으면 그 링크도 모두 끊긴다(실행 · 터미널은 남는다).
 welcome-remote-disconnect-ask-title = 연결 끊기 확인
 welcome-remote-disconnect-cancel = 취소
 welcome-remote-old-title = 옛 판 Relay

@@ -1,4 +1,4 @@
-### MCP — status bar item and connection count in the welcome window (16-m5-plan M5-10), Agent Activity tool window (M5-13).
+### MCP — status bar item and connection count in the new tab page (16-m5-plan M5-10), Agent Activity tool window (M5-13).
 ### Keys are wired to the screen by apps/desktop/src/mcp/strings.ts.
 
 ## Status bar item
@@ -26,7 +26,7 @@ mcp-sessions-calls =
        *[other] { $count } calls
     }
 
-## Welcome window bottom line
+## New tab page status bar
 
 # $count: all MCP sessions open in this app
 mcp-welcome-connections = MCP: { $count } connected
@@ -65,7 +65,7 @@ mcp-activity-outcome-started = end unknown
 mcp-activity-approval-auto = auto
 mcp-activity-approval-once = once
 mcp-activity-approval-session = session
-mcp-activity-approval-window = while window open
+mcp-activity-approval-window = while tab open
 # The tool skipped the question by its own rule (a run configuration the person has seen, a read-only sql configuration)
 mcp-activity-approval-policy = by rule
 # The call that targeted another machine passed by that machine's allowance (this session, or the CLI while the window is open)
@@ -97,7 +97,7 @@ mcp-activity-clear-failed = Cannot clear the call log
 ## Approval dialog and OS notification (16-m5-plan M5-14)
 
 mcp-approval-title = An agent is waiting for approval
-mcp-approval-not-this-project = This request is not for this project — it is a write without a project, so it opened in the most recently focused window
+mcp-approval-not-this-project = This request is not for this project — it is a write without a project, so it opened in the most recently focused tab
 mcp-approval-agent = Agent
 mcp-approval-unknown-agent = An agent that did not give its name
 mcp-approval-cli = Called from the CLI (pitwall tool)
@@ -159,9 +159,9 @@ mcp-approval-locked = Available in a moment — locked so that a key or click fr
 mcp-approval-deny = Deny
 mcp-approval-once = Allow once
 mcp-approval-session = Allow for this session
-mcp-approval-window = Allow the CLI while this window is open
+mcp-approval-window = Allow the CLI while this project tab is open
 mcp-approval-allow-machine = Allow { $machine } for this session
-mcp-approval-allow-machine-cli = Allow the CLI on { $machine } while this window is open
+mcp-approval-allow-machine-cli = Allow the CLI on { $machine } while this project tab is open
 mcp-approval-notify-title = Pitwall approval request
 # $agent: requesting agent ("An agent" if it gave no name), $tool: tool name
 mcp-approval-notify-body = { $agent } is waiting for approval of { $tool }

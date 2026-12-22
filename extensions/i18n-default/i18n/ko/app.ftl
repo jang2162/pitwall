@@ -59,7 +59,7 @@ search-placeholder-db-objects = 테이블 · 뷰 이름(탐색기에서 읽은 �
 search-placeholder-recent-files = 파일 이름
 search-empty = 맞는 것이 없다
 search-more = 더 보기
-search-no-recent-files = 이 창에서 연 파일이 아직 없다
+search-no-recent-files = 이 프로젝트에서 연 파일이 아직 없다
 search-files-searching = 찾는 중…
 search-files-busy = 파일 검색이 바쁘다 — 잠시 뒤 다시 찾는다
 # $message: 실패 이유
@@ -69,7 +69,7 @@ search-files-truncated = { $matched }개 중 { $shown }개
 # $line: 갈 줄(1부터)
 search-files-at-line = { $line }줄
 search-recent-badge = 최근
-search-current-project = 이 창
+search-current-project = 이 탭
 # 묶음(한 저장소의 여러 머신 체크아웃)의 머신 표지 — 웰컴 · 프로젝트 스위처의 프로젝트 줄
 machine-this = 이 컴퓨터
 machine-marks-label = 머신
@@ -430,7 +430,7 @@ checkout-add-title = 원격 체크아웃 추가
 checkout-add-into = 「{ $project }」 에 다른 머신의 체크아웃을 더합니다. 같은 저장소(공통 커밋이 있는 클론)여야 합니다.
 checkout-add-new = 이 머신의 저장소로 새 프로젝트를 만듭니다. 이 컴퓨터에는 체크아웃이 없는 프로젝트가 됩니다.
 checkout-add-machine = 머신
-checkout-add-no-machines = 고를 머신이 없다 — 웰컴 창의 「원격 호스트」 에서 먼저 한 번 연결한다
+checkout-add-no-machines = 고를 머신이 없다 — 새 탭의 「원격 호스트」 에서 먼저 한 번 연결한다
 checkout-add-path = 경로
 checkout-add-path-hint = 그 머신의 절대 경로(Relay 의 roots 안)
 checkout-add-submit = 추가

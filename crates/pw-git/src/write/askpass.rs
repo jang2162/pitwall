@@ -204,11 +204,11 @@ impl Askpass {
             }
             Err(super::PromptError::NoWindow) => {
                 tracing::info!(target: "pw_git", project = entry.project, "askpass: no window of the project is open; failing at once");
-                refuse("no Pitwall window of this project is open to answer")
+                refuse("no Pitwall tab of this project is open to answer")
             }
             Err(super::PromptError::WindowLeft) => {
                 tracing::info!(target: "pw_git", project = entry.project, "askpass: the project window closed while asking");
-                refuse("the Pitwall window of this project closed before answering")
+                refuse("the Pitwall tab of this project closed before answering")
             }
             Err(super::PromptError::TimedOut) => {
                 tracing::info!(target: "pw_git", project = entry.project, "askpass: no answer in time");

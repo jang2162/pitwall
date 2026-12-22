@@ -74,7 +74,7 @@ pub struct DbSecretRequested {
 )]
 pub enum DbToolPasswordRef {
     /// The person enters the password in Pitwall (it is kept in the OS keychain). After saving, Pitwall asks the
-    /// person in the project window.
+    /// person in the project's tab.
     Keychain,
     /// The value of this environment variable (only its name is saved). Pitwall asks the person to confirm the
     /// variable before it first sends its value.
@@ -255,7 +255,7 @@ pub enum DbToolSavedState {
     Untrusted,
     /// The merged settings (shared and personal file) are wrong — see the reason in Pitwall.
     Invalid,
-    /// The password is needed — the person enters it in Pitwall (a request was shown in the project window).
+    /// The password is needed — the person enters it in Pitwall (a request was shown in the project's tab).
     SecretRequired,
     /// The person's confirmation is needed (an environment variable, SSH tunnel destination, certificate files or a
     /// SQLite file outside the project) — the person confirms it in Pitwall when the connection is opened.
@@ -337,7 +337,7 @@ rpc_method! {
     /// default) or `<id>.local.toml` (personal, `location: "local"`). `config` is the whole connection: keys left out
     /// are removed from that file. The person sees the file's diff and approves it in Pitwall first. **No secret is
     /// taken**: `password` only says where the password comes from — `{ "kind": "keychain" }` (the person enters it in
-    /// Pitwall; a request is shown in the project window) or `{ "kind": "env", "variable": "NAME" }`. Saving does not
+    /// Pitwall; a request is shown in the project's tab) or `{ "kind": "env", "variable": "NAME" }`. Saving does not
     /// approve anything: SSH tunnel destinations, certificate files and environment variables are still confirmed by
     /// the person when the connection is opened. Agent DB tools do not use a connection until the person opened it in
     /// Pitwall, or approved it through `db_connection_test`.
@@ -357,7 +357,7 @@ rpc_method! {
     /// (`db_schema`, `db_query`, …) may use the same connection id and target until the session ends. Connections
     /// whose target is marked production are refused without asking — only the person can open them. If the
     /// connection needs a password or a confirmation, the person has to give it in Pitwall (a request is shown in the
-    /// project window); call again after that.
+    /// project's tab); call again after that.
     pub DbToolConnectionTestMethod: "db.tool.connectionTest" {
         params: Planned<DbToolConnectionTestParams>,
         result: DbToolConnectionTest,
@@ -423,7 +423,7 @@ fn secret_required(connection_id: &str) -> RpcError {
         trust_code::SECRET_REQUIRED,
         format!(
             "db connection `{connection_id}` needs its password, which only the person can enter in Pitwall; a request \
-             was shown in the project window — call again after the person has entered it"
+             was shown in the project's tab — call again after the person has entered it"
         ),
     )
     .with_data(json!({ "reason": "secretRequired", "connectionId": connection_id }))
@@ -524,7 +524,7 @@ impl DbSessions {
                     );
                     (
                         DbToolSavedState::SecretRequired,
-                        Some("This connection needs its password, which only the person can enter in Pitwall; a request was shown in the project window.".to_owned()),
+                        Some("This connection needs its password, which only the person can enter in Pitwall; a request was shown in the project's tab.".to_owned()),
                     )
                 }
                 DbConnectionState::ApprovalRequired { .. } => (

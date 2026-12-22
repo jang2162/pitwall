@@ -17,7 +17,7 @@ run-state =
 run-exit-code = 끝 { $code }
 # $signal: 실행을 끝낸 신호(예: 「Terminated: 15」)
 run-exit-signal = { $signal }
-run-launched-by-window = 이 창에서 띄움
+run-launched-by-window = 이 프로젝트 탭에서 띄움
 # $client: 에이전트의 클라이언트 이름(예: 「claude-code」)
 run-launched-by-agent = 에이전트가 띄움({ $client })
 run-agent-unknown = 알 수 없는 클라이언트
@@ -107,11 +107,11 @@ run-status-label = 실행 { $count }
 # $count: 위와 같다
 run-status-hint = 이 프로젝트에서 { $count }개 실행 중 — 눌러서 「실행」 툴 윈도우 열기
 
-## 실행이 남은 채 프로젝트 창을 닫을 때(M6-06 ⑥)
+## 실행이 남은 채 프로젝트 탭을 닫을 때(M6-06 ⑥)
 
 # $count: 아직 실행 중인 것
 run-close-title = 실행 중 { $count }개
-run-close-body = 이 창을 닫으면 그 실행과 자식 프로세스를 끝낸다.
+run-close-body = 이 프로젝트 탭을 닫으면 그 실행과 자식 프로세스를 끝낸다.
 run-close-human = 사람이 띄움
 # $client: 에이전트의 클라이언트 이름
 run-close-agent = 에이전트가 띄움({ $client })
@@ -248,7 +248,7 @@ run-editor-kept = 프로필 · [debug] 같은 폼 밖의 값은 그대로 둔다
 ## 설정 창 「실행」(M6-07 ③)
 
 run-settings-title = 실행
-run-settings-body = 실행 구성은 프로젝트마다 다르다. 프로젝트 창 타이틀바의 실행 구성 선택(▾) → 「구성 편집…」 에서 만들고 고친다.
+run-settings-body = 실행 구성은 프로젝트마다 다르다. 프로젝트 탭 툴바의 실행 구성 선택(▾) → 「구성 편집…」 에서 만들고 고친다.
 
 ## 디버그(M6-18 — 「디버그」 툴 윈도우 · 브레이크포인트 거터 · 편집 · 목록, src/debug/)
 

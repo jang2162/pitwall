@@ -158,7 +158,7 @@ pub struct CodeToolUnavailable {
 pub enum CodeToolUnavailableReason {
     /// The project is not trusted, so language servers do not start.
     Untrusted,
-    /// No running language server handles this file (none is defined for its language, or no Pitwall window started
+    /// No running language server handles this file (none is defined for its language, or no Pitwall tab started
     /// one, or it is still starting). This tool never starts a server.
     NoServer,
 }
@@ -167,9 +167,9 @@ rpc_method! {
     /// Where the symbol at a position is defined, from the language server: give a file (`path`, absolute or relative to
     /// the project root) and a `line` · `column` (from 1; columns count UTF-16 code units). Locations inside the project
     /// come back relative to the project root with a preview of the line; ones outside it (standard library,
-    /// dependencies) are absolute and `external`. Uses the language servers a Pitwall window of this project has started
+    /// dependencies) are absolute and `external`. Uses the language servers the Pitwall tab of this project has started
     /// (they start when a file of that language is opened there) and never starts one: with no running server the result
-    /// is empty with `unavailable.reason = "noServer"`. The file need not be open in a window; if it is, its unsaved
+    /// is empty with `unavailable.reason = "noServer"`. The file need not be open in Pitwall; if it is, its unsaved
     /// editor text is what the server sees. An untrusted project runs no language servers (`unavailable.reason =
     /// "untrusted"`).
     pub GotoDefinitionTool: "lsp.tool.gotoDefinition" {
@@ -187,8 +187,8 @@ rpc_method! {
     /// `includeDeclaration` (default true) also lists the declaration. Results are in path · line · column order;
     /// locations inside the project come back relative to the project root with a preview of the line, ones outside it are
     /// absolute and `external`. `total` counts every reference; follow `nextCursor` for the rest (each page asks the server
-    /// again). Uses the language servers a Pitwall window of this project has started and never starts one: with no
-    /// running server the result is empty with `unavailable.reason = "noServer"`. The file need not be open in a window;
+    /// again). Uses the language servers the Pitwall tab of this project has started and never starts one: with no
+    /// running server the result is empty with `unavailable.reason = "noServer"`. The file need not be open in Pitwall;
     /// if it is, its unsaved editor text is what the server sees. An untrusted project runs no language servers
     /// (`unavailable.reason = "untrusted"`).
     pub FindReferencesTool: "lsp.tool.findReferences" {
@@ -260,7 +260,7 @@ fn untrusted() -> CodeToolUnavailable {
 fn no_server(language: Option<&str>) -> CodeToolUnavailable {
     let message = match language {
         Some(language) => format!(
-            "no language server for {language} is running for this project; one starts when a {language} file is opened in a Pitwall window of this project (this tool never starts one)"
+            "no language server for {language} is running for this project; one starts when a {language} file is opened in the Pitwall tab of this project (this tool never starts one)"
         ),
         None => "Pitwall does not know a language server for this file's language".to_owned(),
     };

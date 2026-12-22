@@ -15,13 +15,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/manual/images/project-window.png" width="800" alt="A Pitwall project window with the file tree, a source file and the Git commit graph">
+  <img src="docs/manual/images/project-window.png" width="800" alt="A project in Pitwall with the file tree, a source file and the Git commit graph">
 </p>
 
 ## Overview
 
 Coding agents write much of the code now, but you still read it, query data, run it, debug it and manage Git. A full IDE is heavy for that work, and separate tools do not share the project.
-Pitwall puts those jobs in one window per project. It also gives agents the same tools over MCP (Model Context Protocol), behind your approval.
+Pitwall puts those jobs in one app, with a tab for each project. It also gives agents the same tools over MCP (Model Context Protocol), behind your approval.
 It is for developers who work with agents such as Claude Code, Codex or Cursor on macOS.
 
 > [!NOTE]
@@ -34,7 +34,7 @@ It is for developers who work with agents such as Claude Code, Codex or Cursor o
 - Run and debug tasks that Pitwall detects in your project, such as `package.json` scripts and mise tasks.
 - Navigate code with language servers for Rust, TypeScript, JavaScript, Python, Java and Kotlin.
 - Send requests from `.http` files and read the responses next to your code.
-- Work on a remote Linux or macOS machine over SSH in the same project window.
+- Work on a remote Linux or macOS machine over SSH in the same project tab.
 - Decide which tools agents can use, approve their changes and read the log of every call.
 
 ## Installation
@@ -68,7 +68,7 @@ open /Applications/Pitwall.app
 
 ## Quick Start
 
-1. Select **Open Folder…** in the welcome window, choose your project and select **Create**.
+1. Select **Open Folder…** in the new tab, choose your project and select **Create**.
 2. Select **Install Shell Command** in the **Pitwall** menu.
 3. Run a tool in the project folder, the way an agent does:
 

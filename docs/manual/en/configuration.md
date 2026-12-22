@@ -66,7 +66,7 @@ channel = "preview"
 | `db.connect_timeout` | integer, 1 to 600 | `10` | Seconds to wait for a connection |
 | `db.redis_response_timeout` | integer, 1 to 600 | `30` | Seconds to wait for a Redis reply |
 | `db.redis_key_separator` | text | `":"` | Separator of the Redis key tree |
-| `db.unattended_transaction_minutes` | integer, 1 to 1440 | `10` | Minutes an open transaction is kept after its window closes |
+| `db.unattended_transaction_minutes` | integer, 1 to 1440 | `10` | Minutes an open transaction is kept after its project tab closes |
 
 ### Agents
 

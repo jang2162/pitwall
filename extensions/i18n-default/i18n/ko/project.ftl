@@ -92,11 +92,11 @@ editor-read-only-encoding = { $encoding } 로 읽었다 · UTF-8 이 아니라 �
 editor-read-only-lossy = UTF-8 로 읽었다 · 깨진 바이트가 있어(�) 읽기 전용으로 연다
 # 다른 머신의 문서인데 그 머신과 링크가 끊겼다(src/editor/text-viewer.tsx). $machine: 머신 이름(별명)
 editor-offline = { $machine } 와 연결이 끊겼다 · 다시 붙을 때까지 읽기 전용이다. 저장하지 않은 편집은 탭에 남아 있다.
-# 링크가 실패로 멈췄다(V1 실기 1회차 O-3) — 까닭은 웰컴 창 「원격 호스트」 탭의 그 호스트 줄
-editor-offline-stopped = 실패로 멈춰 저절로 다시 붙지 않는다 — 까닭은 웰컴 창 「원격 호스트」 탭에 있다.
+# 링크가 실패로 멈췄다(V1 실기 1회차 O-3) — 까닭은 새 탭의 「원격 호스트」 의 그 호스트 줄
+editor-offline-stopped = 실패로 멈춰 저절로 다시 붙지 않는다 — 까닭은 새 탭의 「원격 호스트」 에 있다.
 editor-offline-retry = 다시 시도
-# 사람이 웰컴 창에서 끊은 링크(후속 A 리뷰 R-2) — 저절로 다시 붙지 않는다. $machine: 그 머신의 이름(별명)
-editor-offline-by-user = { $machine } 와의 연결을 끊었다(웰컴 창 「원격 호스트」 의 [끊기]) · 저절로 다시 붙지 않는다. 그동안 읽기 전용이고, 저장하지 않은 편집은 탭에 남아 있다.
+# 사람이 새 탭에서 끊은 링크(후속 A 리뷰 R-2) — 저절로 다시 붙지 않는다. $machine: 그 머신의 이름(별명)
+editor-offline-by-user = { $machine } 와의 연결을 끊었다(새 탭의 「원격 호스트」 의 [끊기]) · 저절로 다시 붙지 않는다. 그동안 읽기 전용이고, 저장하지 않은 편집은 탭에 남아 있다.
 # hex 뷰어(M1-23)
 editor-hex-label = hex · 읽기 전용 · 16바이트/줄
 editor-hex-goto-title = 오프셋으로 이동
@@ -505,7 +505,7 @@ action-project-untrust = 이 프로젝트 신뢰 해제
 trust-save-failed = 프로젝트 신뢰를 저장하지 못했다
 # 신뢰 저장이 시한 안에 답을 받지 못했다(V1 실기 2회차 F-1). 저장됐을 수도 있다 — 상태바가 다시 읽은 값을 보인다.
 trust-save-no-answer = { $seconds }초 동안 답이 없어 기다리기를 멈췄다. 저장됐는지는 상태바의 신뢰 표시로 확인한다
-bundle-changed = 이 프로젝트의 체크아웃 구성이 바뀌었다 — 다시 열어야 이 창이 지금 구성을 따른다
+bundle-changed = 이 프로젝트의 체크아웃 구성이 바뀌었다 — 다시 열어야 이 탭이 지금 구성을 따른다
 bundle-changed-reopen = 다시 열기
 bundle-changed-failed = 다시 열지 못했다
 
@@ -584,7 +584,7 @@ terminal-target = 새 터미널의 체크아웃
 remote-close-title-tab = 「{ $name }」 는 { $machine } 에서 돌고 있다
 # $terminals · $runs: 다른 머신에서 도는 터미널 · 실행 수
 remote-close-title-window = 다른 머신에서 도는 것이 있다 — 터미널 { $terminals }개 · 실행 { $runs }개
-remote-close-body = [끝내기] 는 그 머신에서 끝낸다. [두고 닫기] 는 그 머신에 남겨 두고, 다시 붙거나 창을 다시 열면 이어 받는다.
+remote-close-body = [끝내기] 는 그 머신에서 끝낸다. [두고 닫기] 는 그 머신에 남겨 두고, 다시 붙거나 프로젝트를 다시 열면 이어 받는다.
 remote-close-end = 끝내기
 remote-close-keep = 두고 닫기
 remote-close-cancel = 취소
@@ -647,9 +647,9 @@ git-too-old = git { $version } 은(는) { $required } 보다 낮아 커밋 · �
 ## 다음에 창이 열릴 때 db.session.unattendedRollbacks 로도 읽힌다.
 
 # $connection: 연결 이름, $minutes: 창이 돌아오기를 기다린 시간(분)
-db-unattended-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — { $minutes }분 안에 다시 붙은 창이 없었다
+db-unattended-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — { $minutes }분 안에 다시 붙은 프로젝트 탭이 없었다
 # $connection: 연결 이름
-db-closed-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — 창의 연결이 닫혔다
+db-closed-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — 프로젝트 탭이 닫혔다
 
 ## git 인증(src/git/git-prompts.tsx). git 이나 ssh 가 암호 · 토큰 · 키 암호 · 호스트 키 확인을 묻는다.
 ## 다이얼로그의 질문은 git · ssh 가 준 문장 그대로이고 번역하지 않는다.
@@ -726,10 +726,10 @@ branch-current = 지금
 branch-favorite = 즐겨찾기에 더하기
 branch-unfavorite = 즐겨찾기에서 빼기
 branch-worktree-main = 메인
-branch-worktree-current = 이 창
+branch-worktree-current = 이 탭
 branch-worktree-missing = 폴더 없음
 branch-worktree-locked = 잠김
-branch-worktree-other = 이 창에서 열 수 없음
+branch-worktree-other = 이 탭에서 열 수 없음
 branch-back = 뒤로
 branch-checkout = 체크아웃
 # 원격 브랜치를 따를 로컬 브랜치 이름을 묻는다(같은 이름이 이미 있을 때). $local: 원격 브랜치(origin/x)
@@ -757,10 +757,10 @@ branch-result-rebased = { $name } 를 rebase 했다
 branch-result-up-to-date = 이미 최신이다
 branch-result-stopped = 충돌로 멈췄다 — 충돌을 풀고 계속한다
 branch-result-failed = { $what } 실패
-branch-compare-missing = 이 창에는 아직 비교 화면이 없다
+branch-compare-missing = 이 탭에는 아직 비교 화면이 없다
 vcs-popup-label = VCS 작업
 vcs-popup-placeholder = 작업 찾기
-vcs-popup-empty = 이 창에서 할 수 있는 git 작업이 없다
+vcs-popup-empty = 이 탭에서 할 수 있는 git 작업이 없다
 
 ## git 문서(src/git/documents · src/git/diff, M2-15): diff 뷰 · 커밋 상세 · 두 커밋 비교 · 리비전의 파일. 해시는 앞 7글자다.
 
