@@ -12,41 +12,40 @@ import {
   splitRight,
   tabParams,
   targetGroup,
-  toggleEditorMaximized,
   togglePinned,
   trackRecentTabs,
 } from "./editor-tabs";
+import { isEditorGroup, isSlotPanel } from "../layout/dock-groups";
+import { buildDefaultLayout } from "../layout/project-layout";
 
 function dockview(): DockviewApi {
   const element = document.createElement("div");
   document.body.append(element);
   const api = createDockview(element, {
     createComponent: () => ({ element: document.createElement("div"), init: () => {} }),
+    createTabComponent: () => ({ element: document.createElement("div"), init: () => {} }),
   });
   api.layout(1280, 760);
-  // 앱처럼 왼쪽 · 하단 dock 에 툴 윈도우를 둔다.
-  for (const [dock, id] of [
-    ["left", "project"],
-    ["bottom", "terminal"],
-  ] as const) {
-    api.addEdgeGroup(dock, { id: `dock-${dock}`, initialSize: 200 });
-    api.addPanel({ id, component: "toolWindow", position: { referenceGroup: `dock-${dock}` } });
-  }
+  // 앱처럼 툴 윈도우 칸(같은 grid 의 그룹)과 에디터 영역의 자리 그룹을 둔다(layout/project-layout.ts 의 뼈대).
+  buildDefaultLayout(api);
   return api;
 }
 
 const settle = () => new Promise<void>((resolve) => queueMicrotask(resolve));
 
-/** 그룹마다 탭(파일 이름 + 미리보기 표시). */
+/** 에디터 그룹마다 탭(파일 이름 + 미리보기 표시). 자리 패널은 빼고, 탭이 없는 그룹(빈 에디터 영역)은 빠진다. */
 function groups(api: DockviewApi): string[][] {
   return api.groups
-    .filter((g) => g.api.location.type === "grid")
+    .filter(isEditorGroup)
     .map((g) =>
-      g.panels.map((p) => {
-        const { path, preview, pinned } = tabParams(p);
-        return `${path.split("/").pop()}${preview ? "*" : ""}${pinned ? "!" : ""}`;
-      }),
-    );
+      g.panels
+        .filter((p) => !isSlotPanel(p))
+        .map((p) => {
+          const { path, preview, pinned } = tabParams(p);
+          return `${path.split("/").pop()}${preview ? "*" : ""}${pinned ? "!" : ""}`;
+        }),
+    )
+    .filter((tabs) => tabs.length > 0);
 }
 
 beforeEach(() => {
@@ -58,7 +57,7 @@ describe("openTab", () => {
     const api = dockview();
     api.getPanel("project")!.api.setActive();
     const { panel } = openTab(api, { path: "/p/a.rs" });
-    expect(panel.group.api.location.type).toBe("grid");
+    expect(isEditorGroup(panel.group)).toBe(true);
     expect(panel.api.component).toBe(EDITOR_PANEL);
     expect(panel.title).toBe("a.rs");
     expect(targetGroup(api).id).toBe(panel.group.id);
@@ -161,19 +160,6 @@ describe("tab operations", () => {
     // 같은 파일을 다시 열면 지금 그룹의 탭을 고른다.
     expect(findTab(api, "/p/a.rs", { group: panel.group })?.id).toBe(panel.id);
     expect(openTab(api, { path: "/p/a.rs" }).panel.id).toBe(right.id);
-  });
-
-  it("toggles the maximized editor by folding only the docks that were open", () => {
-    const api = dockview();
-    openTab(api, { path: "/p/a.rs" });
-    api.getEdgeGroup("bottom")!.collapse();
-    toggleEditorMaximized(api);
-    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(true);
-    expect(api.getEdgeGroup("bottom")!.isCollapsed()).toBe(true);
-    toggleEditorMaximized(api);
-    expect(api.getEdgeGroup("left")!.isCollapsed()).toBe(false);
-    // 최대화 전에 접혀 있던 dock 은 그대로 접혀 있다.
-    expect(api.getEdgeGroup("bottom")!.isCollapsed()).toBe(true);
   });
 });
 

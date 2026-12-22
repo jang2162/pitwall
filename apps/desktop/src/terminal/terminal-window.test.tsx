@@ -246,7 +246,7 @@ it("hides the terminal on ⌥F12 from inside it instead of sending the key to th
   await mount();
   await openTerminal();
   textarea().focus();
-  const collapsed = () => document.querySelectorAll(".dv-edge-collapsed").length;
+  const collapsed = () => document.querySelectorAll("[data-dock-collapsed]").length;
   const before = collapsed();
   // xterm 은 ⌥F12 를 셸의 이스케이프 시퀀스로 바꿔 보내고 이벤트를 멈춘다 — 양보하지 않으면 창이 이 키를 받지 못한다.
   await keydown(textarea(), "F12", { key: "F12", keyCode: 123, altKey: true });
