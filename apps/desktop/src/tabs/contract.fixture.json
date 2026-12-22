@@ -1,0 +1,41 @@
+{
+  "events": {
+    "changed": "tabs://changed",
+    "closeRequested": "tabs://close-requested",
+    "themeChanged": "window://theme-changed"
+  },
+  "list": {
+    "revision": 7,
+    "window": "main-1",
+    "active": "project-ab12",
+    "tabs": [
+      {
+        "id": "project-ab12",
+        "kind": "project",
+        "title": "billing-api",
+        "root": "/Users/me/work/billing-api",
+        "loaded": true,
+        "dead": false,
+        "marks": { "unsaved": true, "approvals": 2, "machine": "mini" }
+      },
+      {
+        "id": "welcome-1",
+        "kind": "newTab",
+        "title": null,
+        "root": null,
+        "loaded": true,
+        "dead": false,
+        "marks": { "unsaved": false, "approvals": 0, "machine": null }
+      }
+    ]
+  },
+  "closeRequested": [
+    { "request": 3, "reason": "tab" },
+    { "request": 3, "reason": "window" },
+    { "request": 3, "reason": "quit" }
+  ],
+  "moveTargets": [
+    { "window": "main-2", "title": "web" },
+    { "window": "main-3", "title": null }
+  ]
+}

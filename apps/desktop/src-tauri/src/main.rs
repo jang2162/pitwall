@@ -37,6 +37,7 @@ mod remote;
 mod remote_open;
 mod settings_keys;
 mod shell_command;
+mod tabs;
 mod tool_cli;
 mod update;
 mod windows;

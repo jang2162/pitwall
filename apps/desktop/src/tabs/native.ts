@@ -1,0 +1,118 @@
+// 탭 줄이 네이티브(Tauri)와 주고받는 것. 시험 · 브라우저에서는 이 인터페이스로 갈아 끼운다. 명령마다의 뜻은
+// src-tauri/src/tabs/contract.rs 머리 주석.
+
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+
+import {
+  TAB_CLOSE_REQUESTED_EVENT,
+  type TabCloseReason,
+  type TabCloseRequested,
+  type TabList,
+  type TabMarks,
+  type TabMoveTarget,
+  type TabOpenHere,
+  TABS_CHANGED_EVENT,
+} from "./contract";
+
+export interface TabsNative {
+  /** 이 웹뷰의 탭 id. */
+  self(): string;
+  /**
+   * 이 창의 탭 목록을 듣는다. 듣기를 건 뒤 지금 목록을 한 번 읽어 넘기고, 그 뒤로 바뀔 때마다 넘긴다. 앞서 넘긴 것보다 낡은 목록은
+   * 넘기지 않는다. 해제 함수를 돌려준다.
+   */
+  watch(listener: (list: TabList) => void): () => void;
+  show(tab: string): Promise<void>;
+  /** 차례로 닫는다. 한 탭이 닫기를 거절하면 거기서 멈춘다. 확인을 기다리지 않고 돌아온다. */
+  close(tabs: string[]): Promise<void>;
+  /** 그 탭을 빼낸 뒤의 줄에서 `index` 번째 자리로 옮긴다. */
+  reorder(tab: string, index: number): Promise<void>;
+  /** 이 창 끝에 새 탭 화면을 열고 보인다. */
+  newTab(): Promise<void>;
+  /** 이 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 열려 있으면 그 탭으로 간다. */
+  openHere(open: TabOpenHere): Promise<void>;
+  /** 다른 창으로 옮긴다. `null` 이면 새 창. */
+  move(tab: string, window: string | null): Promise<void>;
+  moveTargets(): Promise<TabMoveTarget[]>;
+  /**
+   * 이 탭을 닫으려 할 때(✕ · 창 닫기 · 앱 종료) `shouldClose` 를 묻는다. `false` 면 탭이 남고 남은 닫기도 멈춘다. 걸지 않은 탭은 묻지
+   * 않고 닫힌다. 해제 함수를 돌려준다.
+   */
+  guardClose(shouldClose: (reason: TabCloseReason) => Promise<boolean>): () => void;
+  /** 이 탭의 이름. */
+  setTitle(title: string): Promise<void>;
+  /** 이 탭의 표지. */
+  setMarks(marks: TabMarks): Promise<void>;
+  /** 죽은 탭의 오류 페이지: 프로젝트를 다시 읽는다. */
+  reload(): Promise<void>;
+}
+
+const warn = (what: string) => (e: unknown) => console.warn(`[tabs] ${what} failed`, e);
+
+/** 이 웹뷰를 대상으로 보낸 것만 듣는다 — `@tauri-apps/api/event` 의 `listen` 은 다른 웹뷰의 것도 받는다. */
+function listen<T>(event: string, listener: (payload: T) => void): Promise<() => void> {
+  return getCurrentWebviewWindow().listen<T>(event, (e) => listener(e.payload));
+}
+
+export const tauriTabsNative: TabsNative = {
+  self: () => getCurrentWebviewWindow().label,
+  watch(listener) {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    let last = -1;
+    const deliver = (list: TabList) => {
+      if (disposed || list.revision <= last) return;
+      last = list.revision;
+      listener(list);
+    };
+    listen<TabList>(TABS_CHANGED_EVENT, deliver)
+      .then((off) => {
+        if (disposed) return off();
+        unlisten = off;
+        return invoke<TabList>("tabs_list").then(deliver);
+      })
+      .catch(warn("tab list"));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  },
+  show: (tab) => invoke("tabs_show", { tab }),
+  close: (tabs) => invoke("tabs_close", { tabs }),
+  reorder: (tab, index) => invoke("tabs_reorder", { tab, index }),
+  newTab: () => invoke("tabs_new"),
+  openHere: (open) => invoke("tabs_open_here", { ...open }),
+  move: (tab, window) => invoke("tabs_move", { tab, window }),
+  moveTargets: () => invoke("tabs_move_targets"),
+  guardClose(shouldClose) {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen<TabCloseRequested>(TAB_CLOSE_REQUESTED_EVENT, ({ request, reason }) => {
+      // 확인이 던지면 닫지 않는다 — 미저장 편집을 잃는 쪽으로 기울지 않게.
+      shouldClose(reason)
+        .catch((e: unknown) => {
+          warn("close check")(e);
+          return false;
+        })
+        .then((close) => invoke("tabs_answer_close", { request, close }))
+        .catch(warn("close answer"));
+    })
+      .then((off) => {
+        if (disposed) return off();
+        unlisten = off;
+        // 듣기를 건 뒤에 켠다 — 먼저 켜면 그사이의 요청이 답 없이 남는다.
+        return invoke<void>("tabs_guard_close", { on: true });
+      })
+      .catch(warn("close guard"));
+    return () => {
+      disposed = true;
+      if (!unlisten) return;
+      unlisten();
+      invoke("tabs_guard_close", { on: false }).catch(warn("close guard"));
+    };
+  },
+  setTitle: (title) => invoke("tabs_set_title", { title }),
+  setMarks: (marks) => invoke("tabs_set_marks", { marks }),
+  reload: () => invoke("tabs_reload"),
+};
