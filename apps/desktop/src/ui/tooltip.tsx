@@ -12,6 +12,8 @@ export interface TooltipProps extends TooltipOptions {
   children: ReactElement;
 }
 
-export function Tooltip({ label, shortcut, side, children }: TooltipProps) {
-  return label ? cloneElement(children, tooltipAttributes(label, { shortcut, side })) : children;
+export function Tooltip({ label, shortcut, side, around, children }: TooltipProps) {
+  return label
+    ? cloneElement(children, tooltipAttributes(label, { shortcut, side, around }))
+    : children;
 }

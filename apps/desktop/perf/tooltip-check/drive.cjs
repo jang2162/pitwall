@@ -16,6 +16,7 @@
 // - 떠 있어도 Esc 한 번에 검색 팝업(마우스 · 포커스로 뜬 것) · CodeMirror 자동완성이 닫힌다
 // - Tab 포커스에는 곧바로 뜬다
 // - CodeMirror 거터의 DOM 단추에도 뜬다. 인증서 오류 행의 툴팁은 까닭 · 할 일 · 드라이버의 글을 줄마다 보인다
+// - 양옆이 좁은 넓은 인증서 오류 행에서도 창 안에 있고 그 행의 글 · 단추를 덮지 않는다. 80줄 글은 창 안에서 온전한 줄로 잘린다
 // - 테마 전환기의 고른 칸만 `ui.activeBackground` 로 칠해진다
 // 스크린숏은 `<폴더>/tooltip-<장면>-<테마>.png`.
 const [url, pwPath, outDir, exe] = process.argv.slice(2);
@@ -259,6 +260,55 @@ const report = {};
     if (!tls || !within(tls) || tls.rect.bottom - tls.rect.top < 50)
       fail(`tls: not shown on its own lines ${JSON.stringify(tls?.rect)}`);
     await page.screenshot({ path: path.join(outDir, `tooltip-tls-${theme}.png`) });
+
+    // 양옆에 자리가 없는 넓은 행: 창 안에 있고, 그 행의 글 · 단추를 덮지 않는다
+    const overlaps = (t, b) =>
+      t.rect.left < b.x + b.width &&
+      t.rect.right > b.x &&
+      t.rect.top < b.y + b.height &&
+      t.rect.bottom > b.y;
+    for (const part of ["[role=alert]", "[data-testid=db-tls-problem-detail]"]) {
+      await away();
+      const at = await page.locator(`[data-check="wide"] ${part}`).boundingBox();
+      await page.mouse.move(at.x + 20, at.y + 8);
+      await page.waitForTimeout(700);
+      const wide = await tip();
+      const row = await box("wide");
+      seen[`wide ${part}`] = wide && { ...wide.rect, side: wide.side };
+      if (!wide) fail(`wide ${part}: no tooltip`);
+      else {
+        if (!within(wide)) fail(`wide ${part}: outside the window ${JSON.stringify(wide.rect)}`);
+        if (overlaps(wide, row)) fail(`wide ${part}: covers its row ${JSON.stringify(wide.rect)}`);
+      }
+      await page.screenshot({
+        path: path.join(
+          outDir,
+          `tooltip-wide-${part.includes("alert") ? "reason" : "detail"}-${theme}.png`,
+        ),
+      });
+    }
+
+    // 80줄 글: 창 안에 있고, 온전한 줄에서 잘려 「…」 가 보인다
+    await away();
+    await hoverAndTime("long");
+    await page.waitForTimeout(100);
+    const long = await tip();
+    const cut = await page.evaluate(() => {
+      const label = document.querySelector("[data-pw-tooltip-label]");
+      const line = Number.parseFloat(getComputedStyle(label).lineHeight);
+      return {
+        lines: label.clientHeight / line,
+        hidden: label.scrollHeight > label.clientHeight,
+        clamp: getComputedStyle(label).webkitLineClamp,
+      };
+    });
+    seen.long = { ...long.rect, side: long.side, ...cut };
+    if (!within(long)) fail(`long: outside the window ${JSON.stringify(long.rect)}`);
+    if (overlaps(long, await box("long"))) fail("long: covers its button");
+    // `-webkit-line-clamp` 가 자른 줄에만 WebKit 이 「…」 를 그린다 — 보이는 줄 수가 그 값과 같아야 한다.
+    if (!cut.hidden || String(cut.lines) !== cut.clamp)
+      fail(`long: not cut at a whole line with an ellipsis ${JSON.stringify(cut)}`);
+    await page.screenshot({ path: path.join(outDir, `tooltip-long-${theme}.png`) });
 
     // 테마 전환기의 칠
     await away();

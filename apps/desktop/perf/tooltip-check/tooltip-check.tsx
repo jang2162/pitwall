@@ -7,7 +7,8 @@
 // - 가운데 줄: 단축키가 있는 단추 · 바로 옆 단추 · 꺼진 단추 · Radix `DropdownMenu` 의 ⋮ · 끌기를 받는(pointer capture) 단추
 // - 검색 팝업(`SearchPopup` — Radix Dialog)과 그 안의 토글
 // - CodeMirror: 자동완성 목록과, 거터에 `setTooltip` 으로 단 단추
-// - DB 탐색기 행 꼴의 인증서 오류(`TlsProblemHelp compact`), 테마 전환기(`ThemeSwitcher`)
+// - DB 탐색기 행 꼴의 인증서 오류(`TlsProblemHelp compact`) 둘 — 좁은 것과, 양옆에 툴팁 자리가 없는 넓은 것(긴 드라이버 글)
+// - 툴팁 글이 80줄인 단추, 테마 전환기(`ThemeSwitcher`)
 // 그린 뒤 제목이 `ready` 이고, 토큰 색은 `window.__tooltipTokens` 에 둔다.
 //
 // 만들기: `pnpm --filter @pitwall/desktop exec vite build perf/tooltip-check --config perf/tooltip-check/vite.config.ts --outDir <폴더>
@@ -161,6 +162,14 @@ function Editor() {
   );
 }
 
+const LONG_DETAIL = Array.from(
+  { length: 8 },
+  (_, i) => `the server certificate chain ends at an authority nobody here knows (${i + 1})`,
+).join("; ");
+const EIGHTY = Array.from({ length: 80 }, (_, i) => `line ${i + 1} of an error nobody cut`).join(
+  "\n",
+);
+
 const T = dbConnectionStrings(bundledTranslator("ko")).tlsProblem;
 
 function Page() {
@@ -235,6 +244,19 @@ function Page() {
           T={T}
           onEdit={() => {}}
         />
+      </div>
+      <div className="absolute top-8 left-10 w-[700px] text-ui-sm" data-check="wide">
+        <TlsProblemHelp
+          compact
+          failure={{ problem: "other", detail: LONG_DETAIL }}
+          T={T}
+          onEdit={() => {}}
+        />
+      </div>
+      <div className="absolute top-[250px] left-[600px]">
+        <Button variant="ghost" size="icon" aria-label="Failed" tooltip={EIGHTY} data-check="long">
+          ✖
+        </Button>
       </div>
       <div className="absolute top-[400px] left-40">
         <ThemeSwitcher />

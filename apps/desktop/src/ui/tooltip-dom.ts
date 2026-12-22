@@ -13,12 +13,15 @@
 //   (`yieldsToHandled`)가 같은 Esc 로 닫힌다. 한글 조합 중의 Esc 도 그대로 지나가 조합만 취소한다(ui/ime.ts 의 규칙은 받는 쪽의
 //   것이다). Radix 툴팁을 쓰지 않는 까닭이 이것이다 — 대화상자와 같은 층 묶음의 맨 위에 서서 첫 Esc 를 가져간다.
 // - 꺼진 단추에도 뜬다 — 앱의 WebKit 은 꺼진 단추에도 pointer 사건을 보낸다(perf/tooltip-check). 꺼진 까닭을 툴팁에 두는 단추가 있다.
-// - 몸은 body 에 붙어 패널 경계에 잘리지 않고 창 안 겹침 위에 그려진다(styles.css 「창 위에 뜨는 층」). 창 가장자리에서는 뒤집거나
-//   밀어 넣는다. 마우스를 받지 않는다 — 받으면 옆 단추를 덮는다.
+// - 몸은 body 에 붙어 패널 경계에 잘리지 않고 창 안 겹침 위에 그려진다(styles.css 「창 위에 뜨는 층」). 마우스를 받지 않는다 — 받으면
+//   옆 단추를 덮는다.
+// - 늘 창 안에 있다. 정한 쪽에 자리가 없으면 반대쪽, 옆으로 띄우는 것은 양옆이 다 좁으면 위 · 아래로 넘기고, 어디에도 없으면 창
+//   안으로 밀어 넣는다. 길이를 모르는 글(오류 글)은 줄 수를 막고 끝에 「…」 를 보인다 — 마우스를 받지 않아 스크롤할 수 없으므로,
+//   길 수 있는 글은 온전히 읽을 자리를 따로 둔다.
 // - 화면 낭독기에는 이름에 없는 것만 설명(`aria-describedby`)으로 준다 — 글이 이름과 같으면 단축키만, 단축키도 없으면 아무것도.
 //   같은 글을 이름과 설명으로 두 번 읽지 않게.
 
-import { autoUpdate, computePosition, flip, offset, shift } from "@floating-ui/dom";
+import { autoUpdate, computePosition, flip, offset, type Placement, shift } from "@floating-ui/dom";
 
 /** 마우스를 올린 뒤 뜨기까지(10-ui §5.1 「호버 0.5s」). */
 export const TOOLTIP_DELAY_MS = 500;
@@ -32,29 +35,33 @@ export interface TooltipOptions {
   shortcut?: string | undefined;
   /** 뜨는 쪽. 없으면 아래. */
   side?: TooltipSide | undefined;
+  /** 툴팁이 덮지 않을 조상의 선택자. 없으면 그 요소만 덮지 않는다. 글 바로 밑에 단추가 딸린 행처럼 함께 읽을 것이 있을 때 준다. */
+  around?: string | undefined;
 }
 
 const LABEL = "data-tooltip";
 const SHORTCUT = "data-tooltip-shortcut";
 const SIDE = "data-tooltip-side";
+const AROUND = "data-tooltip-around";
 
 /** 툴팁을 다는 속성. `label` 의 줄바꿈은 그대로 보인다. 비었으면 아무것도 달지 않는다. */
 export function tooltipAttributes(
   label: string | undefined,
-  { shortcut, side }: TooltipOptions = {},
+  { shortcut, side, around }: TooltipOptions = {},
 ): Record<string, string> {
   if (!label) return {};
   return {
     [LABEL]: label,
     ...(shortcut && { [SHORTCUT]: shortcut }),
     ...(side && { [SIDE]: side }),
+    ...(around && { [AROUND]: around }),
   };
 }
 
 /** React 밖에서 만든 요소에 툴팁을 단다(다시 부르면 바꾼다 — 떠 있는 툴팁도 따라 바뀐다). */
 export function setTooltip(el: Element, label: string | undefined, options?: TooltipOptions) {
   const attributes = tooltipAttributes(label, options);
-  for (const name of [LABEL, SHORTCUT, SIDE]) {
+  for (const name of [LABEL, SHORTCUT, SIDE, AROUND]) {
     const value = attributes[name];
     if (value === undefined) el.removeAttribute(name);
     else el.setAttribute(name, value);
@@ -65,6 +72,19 @@ const BODY_ID = "pw-tooltip";
 const SHORTCUT_ID = "pw-tooltip-shortcut";
 const BODY_CLASS =
   "pointer-events-none fixed top-0 left-0 flex w-max max-w-[min(360px,calc(100vw-8px))] items-baseline gap-2 rounded-sm border border-ui-border bg-ui-panel px-1.5 py-0.5 text-ui-sm text-ui-foreground shadow-md select-none";
+
+/** 보이는 줄 수의 상한. 낮은 창에서는 더 줄인다(`Shown.lines`). */
+const MAX_LINES = 16;
+/** 요소와의 사이 · 창 가장자리와의 사이. */
+const GAP = 4;
+
+/** 차례로 넘겨 볼 자리. 옆에서 위 · 아래로 넘어가면 넓은 요소의 가운데가 아니라 글이 시작하는 쪽에 맞춘다. */
+const FALLBACKS: Record<TooltipSide, Placement[]> = {
+  bottom: ["top"],
+  top: ["bottom"],
+  right: ["left", "top-start", "bottom-start"],
+  left: ["right", "top-start", "bottom-start"],
+};
 
 /** 수정 키만 누른 것은 「키보드로 옮겼다」 가 아니다 — `⌘` 를 누른 채 마우스를 쓰거나 다른 앱으로 간다. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Meta", "Control", "Alt", "Shift", "CapsLock"]);
@@ -97,6 +117,8 @@ class Shown {
   private readonly body = document.createElement("div");
   private readonly label = document.createElement("span");
   private readonly shortcut = document.createElement("span");
+  /** 툴팁이 비켜 갈 상자. */
+  private readonly box: Element;
   private readonly stops: (() => void)[] = [];
   private described: string | undefined;
 
@@ -107,19 +129,21 @@ class Shown {
     private readonly gone: () => void,
   ) {
     const { body, label, shortcut } = this;
+    const around = anchor.getAttribute(AROUND);
+    this.box = (around && anchor.closest(around)) || anchor;
     body.id = BODY_ID;
     body.setAttribute("role", "tooltip");
     body.setAttribute("data-pw-tooltip", "");
     body.className = BODY_CLASS;
     label.setAttribute("data-pw-tooltip-label", "");
-    label.className = "min-w-0 break-words whitespace-pre-line";
+    label.className = "line-clamp-16 min-w-0 break-words whitespace-pre-line";
     shortcut.id = SHORTCUT_ID;
     shortcut.setAttribute("data-pw-tooltip-shortcut", "");
     shortcut.className = "flex-none text-ui-muted-foreground";
     this.fill();
     document.body.append(body);
     this.stops.push(
-      autoUpdate(anchor, body, () => void this.place(), { ancestorScroll: false }),
+      autoUpdate(this.box, body, () => void this.place(), { ancestorScroll: false }),
       // 떠 있는 동안 글이 바뀐다(켜고 끄는 단추의 이름, http/http-runner.ts 가 푼 URL).
       watch(anchor, { attributeFilter: [LABEL, SHORTCUT, SIDE, "aria-label"] }, () => {
         if (!anchor.hasAttribute(LABEL)) this.gone();
@@ -159,16 +183,33 @@ class Shown {
     else anchor.removeAttribute("aria-describedby");
   }
 
+  /** 요소의 위 · 아래 가운데 넓은 쪽에 들어가는 줄 수. */
+  private lines(): number {
+    const { body, label, box } = this;
+    const line = Number.parseFloat(getComputedStyle(label).lineHeight) || 18;
+    const chrome = body.offsetHeight - label.offsetHeight;
+    const { top, bottom } = box.getBoundingClientRect();
+    const room = Math.max(top, window.innerHeight - bottom) - 2 * GAP - chrome;
+    return Math.min(MAX_LINES, Math.max(1, Math.floor(room / line)));
+  }
+
   private async place() {
-    const { anchor, body } = this;
-    const { x, y, placement } = await computePosition(anchor, body, {
+    const { anchor, body, label, box } = this;
+    const side = (anchor.getAttribute(SIDE) as TooltipSide | null) ?? "bottom";
+    label.style.setProperty("-webkit-line-clamp", String(this.lines()));
+    const { x, y, placement } = await computePosition(box, body, {
       strategy: "fixed",
-      placement: (anchor.getAttribute(SIDE) as TooltipSide | null) ?? "bottom",
-      middleware: [offset(4), flip({ padding: 4 }), shift({ padding: 4 })],
+      placement: side,
+      middleware: [
+        offset(GAP),
+        // 띄우는 쪽의 자리만 본다 — 그 옆으로 넘치는 것은 `shift` 가 민다.
+        flip({ padding: GAP, crossAxis: false, fallbackPlacements: FALLBACKS[side] }),
+        shift({ padding: GAP, crossAxis: true }),
+      ],
     });
     body.style.left = `${x}px`;
     body.style.top = `${y}px`;
-    body.dataset["side"] = placement;
+    body.dataset["side"] = placement.split("-")[0];
   }
 
   close() {

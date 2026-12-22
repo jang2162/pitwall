@@ -88,8 +88,8 @@ export function TlsProblemHelp({
   if (compact)
     return (
       <span className="flex min-w-0 flex-col" data-testid="db-tls-problem" data-problem={problem}>
-        {/* 옆으로 띄운다 — 아래로 띄우면 바로 밑 단추 줄을 덮는다. */}
-        <Tooltip label={`${reason}\n${hint}\n${detail}`} side="right">
+        {/* 옆으로 띄운다 — 아래로 띄우면 바로 밑 단추 줄을 덮는다. 행이 넓어 위 · 아래로 넘어가도 단추 줄째 비켜 간다. */}
+        <Tooltip label={`${reason}\n${hint}\n${detail}`} side="right" around="[data-problem]">
           <span
             role="alert"
             aria-description={`${hint}\n${detail}`}
@@ -99,7 +99,7 @@ export function TlsProblemHelp({
           </span>
         </Tooltip>
         {problem === "other" && (
-          <Tooltip label={detail} side="right">
+          <Tooltip label={detail} side="right" around="[data-problem]">
             <span
               data-testid="db-tls-problem-detail"
               className="line-clamp-3 break-words whitespace-normal text-ui-muted-foreground"
