@@ -65,6 +65,12 @@ impl Launch {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[cfg(test)]
+    pub(crate) fn remember_local(&self, window_id: &str, local: &str) {
+        self.bundle_locals()
+            .insert(window_id.to_owned(), local.to_owned());
+    }
+
     pub(crate) fn pending(
         &self,
     ) -> std::sync::MutexGuard<'_, Option<(String, FindProjectRequest)>> {
@@ -279,6 +285,7 @@ fn open_bundle_at<R: Runtime>(
     activation: windows::Activation,
     place: &Place,
 ) -> Result<bool, String> {
+    tabs::wait_restored(app);
     let open = without_directory_file(open.clone());
     // 되살렸지만 아직 띄우지 않은 탭도 「열려 있다」 — 같은 묶음의 탭이 둘 생기지 않게.
     let window_id = {
@@ -362,11 +369,19 @@ pub fn prepare_tab<R: Runtime>(
     Some((bundle.name, root))
 }
 
-/// 탭이 닫힐 때 실행을 끝낼 프로젝트: 그 탭의 id 와, 묶음 탭이면 그 묶음의 로컬 멤버(실행은 멤버 프로젝트의 id 로 적힌다).
-pub fn projects_of_tab<R: Runtime>(app: &AppHandle<R>, window_id: &str) -> Vec<String> {
+/// 탭 `label` 이 닫힐 때 실행을 끝낼 프로젝트: 그 탭의 id 와, 묶음 탭이면 그 묶음의 로컬 멤버(실행은 멤버 프로젝트의 id 로 적힌다).
+/// 그 로컬 멤버의 탭이 따로 열려 있으면(묶음이 사라진 뒤 그 프로젝트를 다시 열었다) 실행은 그 탭의 것이라 뺀다. 프로젝트 탭이 아니면 없다.
+pub fn projects_of_tab<R: Runtime>(app: &AppHandle<R>, label: &str) -> Vec<String> {
+    let Some(window_id) = windows::project_of_label(label) else {
+        return Vec::new();
+    };
     let local = app
         .try_state::<Launch>()
-        .and_then(|launch| launch.bundle_locals().get(window_id).cloned());
+        .and_then(|launch| launch.bundle_locals().get(window_id).cloned())
+        .filter(|local| {
+            app.try_state::<Tabs>()
+                .is_none_or(|tabs| !tabs.has(&windows::project_label(local)))
+        });
     std::iter::once(window_id.to_owned()).chain(local).collect()
 }
 

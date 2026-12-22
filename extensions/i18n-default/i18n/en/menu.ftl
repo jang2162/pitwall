@@ -89,3 +89,11 @@ update-restart-cancelled = { $app } did not restart because a window kept its un
     The update is installed when you quit { $app }.
 update-already-running = An update check or download is already running. Try again in a moment.
 update-dev-build = Development builds do not check for updates.
+
+# A tab whose page hung while it was being closed. $name: project name
+tab-hung-title = The tab is not responding
+tab-hung = “{ $name }” is not responding, so it cannot be asked about unsaved edits.
+
+    If you close it, its unsaved edits are lost. If you wait, nothing is closed.
+tab-hung-close = Close and Lose Edits
+tab-hung-wait = Wait

@@ -20,6 +20,8 @@ pub struct Entry {
     pub error_page: bool,
     /// 닫기 요청에 답하는 페이지다(`tabs_guard_close`).
     pub guarded: bool,
+    /// 닫기 요청을 제때 받지 못했다. 다시 말을 걸어 오면 풀린다.
+    pub hung: bool,
     pub marks: TabMarks,
 }
 
@@ -46,6 +48,7 @@ impl Entry {
             dead: false,
             error_page: false,
             guarded: false,
+            hung: false,
             marks: TabMarks::default(),
         }
     }
@@ -70,12 +73,22 @@ struct Ask {
     acked: bool,
 }
 
-/// 진행 중인 닫기. 한 번에 한 탭에만 묻는다.
+/// 진행 중인 닫기. 창 하나에 여럿일 수 있고 서로 기다리지 않는다 — 답하지 않는 탭 하나가 다른 탭의 닫기를 붙들지 않게. 닫기 하나는 한 번에
+/// 한 탭에만 묻는다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Closing {
+    /// 닫을 탭. 창 전체를 닫는 것([`Closing::whole`])은 비워 두고 그 창에 남은 탭을 차례로 본다.
     queue: VecDeque<String>,
     asked: Option<Ask>,
     reason: CloseReason,
+    /// 닫기를 시작할 때 보이던 탭.
+    started_on: String,
+}
+
+impl Closing {
+    fn whole(&self) -> bool {
+        self.reason != CloseReason::Tab
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,7 +99,7 @@ pub struct WindowTabs {
     /// 바로 앞에 보던 탭 — 보이는 탭을 닫으면 여기로 돌아간다.
     previous: Option<String>,
     pub bounds: Option<Bounds>,
-    closing: Option<Closing>,
+    closings: Vec<Closing>,
 }
 
 impl WindowTabs {
@@ -97,7 +110,7 @@ impl WindowTabs {
             active,
             previous: None,
             bounds,
-            closing: None,
+            closings: Vec::new(),
         }
     }
 
@@ -113,19 +126,43 @@ impl WindowTabs {
         self.entry(&self.active)?.title.as_deref()
     }
 
-    /// `id` 를 닫으면 보일 탭: 바로 앞에 보던 탭 → 오른쪽 → 왼쪽. `loaded_only` 면 떠 있는 것만(닫히는 창에서 새로 띄우지 않게).
-    fn successor(&self, id: &str, loaded_only: bool) -> Option<String> {
+    fn asks(&self) -> impl Iterator<Item = &Ask> {
+        self.closings.iter().filter_map(|c| c.asked.as_ref())
+    }
+
+    fn is_asked(&self, id: &str) -> bool {
+        self.asks().any(|ask| ask.tab == id)
+    }
+
+    /// `id` 가 빠지면 보일 탭: 바로 앞에 보던 탭 → 오른쪽 → 왼쪽. 멈춘 탭과 아직 물음을 받지 못한 탭(탭 줄도 그 탭이 그린다)은
+    /// 다른 탭이 없을 때만 고른다. `loaded_only` 면 떠 있는 것만(닫히는 창에서 새로 띄우지 않게).
+    pub fn successor(&self, id: &str, loaded_only: bool) -> Option<String> {
         let at = self.index(id)?;
         let previous = self.previous.as_ref().and_then(|p| self.index(p));
-        previous
+        let order: Vec<&Entry> = previous
             .into_iter()
             .chain(at + 1..self.tabs.len())
             .chain((0..at).rev())
             .filter(|&i| i != at)
             .map(|i| &self.tabs[i])
-            .find(|t| t.loaded || !loaded_only)
+            .filter(|t| t.loaded || !loaded_only)
+            .collect();
+        let unheard = |t: &Entry| t.hung || self.asks().any(|ask| ask.tab == t.id && !ask.acked);
+        order
+            .iter()
+            .find(|t| !unheard(t))
+            .or(order.first())
             .map(|t| t.id.clone())
     }
+}
+
+/// 거둔 닫기([`Model::withdraw`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Withdrawn {
+    /// 창 · 앱을 닫던 것도 거뒀다.
+    pub whole: bool,
+    /// 그 닫기가 다른 탭들을 닫으며 이 탭을 보이게 했다 — 사람이 고른 탭이 아니다.
+    pub landed_here: bool,
 }
 
 /// 닫기의 다음 걸음([`Model::next_step`]).
@@ -325,8 +362,8 @@ impl Model {
             .collect()
     }
 
-    /// 닫기를 건다. 이미 닫는 중이면 보탠다(창 · 앱 닫기는 그 창의 탭 모두로 넓힌다). 답을 기다리는 탭이 있으면 그 id — 사람이 볼
-    /// 질문이 거기 있다.
+    /// 닫기를 건다. 이미 묻고 있는 탭은 다시 묻지 않는다. 사람이 방금 닫으려 한 것에 앞의 질문이 떠 있으면 그 탭의 id — 보일 질문이
+    /// 거기 있다.
     pub fn start_closing(
         &mut self,
         label: &str,
@@ -335,59 +372,73 @@ impl Model {
     ) -> Option<String> {
         let window = self.window_mut(label)?;
         let whole = reason != CloseReason::Tab;
-        let wanted: Vec<String> = window
+        let queue: VecDeque<String> = window
             .tabs
             .iter()
             .map(|t| &t.id)
-            .filter(|id| whole || tabs.contains(id))
+            .filter(|id| !whole && tabs.contains(id) && !window.is_asked(id))
             .cloned()
             .collect();
-        let Some(closing) = &mut window.closing else {
-            window.closing = Some(Closing {
-                queue: wanted.into(),
+        let shown = window
+            .asks()
+            .find(|ask| ask.acked && (whole || tabs.contains(&ask.tab)))
+            .map(|ask| ask.tab.clone());
+        match window.closings.iter_mut().find(|c| whole && c.whole()) {
+            Some(closing) => closing.reason = reason,
+            None if whole || !queue.is_empty() => window.closings.push(Closing {
+                queue,
                 asked: None,
                 reason,
-            });
-            return None;
-        };
-        if whole {
-            closing.reason = reason;
-            closing.queue.clear();
+                started_on: window.active.clone(),
+            }),
+            None => {}
         }
-        let asked = closing.asked.as_ref().map(|ask| ask.tab.clone());
-        for id in wanted {
-            if asked.as_deref() != Some(&id) && !closing.queue.contains(&id) {
-                closing.queue.push_back(id);
-            }
-        }
-        asked
+        shown
     }
 
-    /// 닫기의 다음 걸음. [`Step::Ask`] 면 그 탭의 답을 기다리는 상태가 된다.
+    /// 창의 닫기들의 다음 걸음 하나. [`Step::Ask`] 면 그 탭의 답을 기다리는 상태가 된다.
     pub fn next_step(&mut self, label: &str) -> Step {
         let request = self.next_request + 1;
         let Some(window) = self.windows.iter_mut().find(|w| w.label == label) else {
             return Step::Idle;
         };
-        let Some(closing) = &mut window.closing else {
-            return Step::Idle;
-        };
-        if closing.asked.is_some() {
-            return Step::Idle;
+        // 묻던 탭이 다른 길로 사라졌으면 답은 오지 않는다.
+        let tabs = &window.tabs;
+        for closing in &mut window.closings {
+            closing
+                .asked
+                .take_if(|ask| !tabs.iter().any(|t| t.id == ask.tab));
         }
-        // 창을 닫는 사이 새로 들어온 탭(에이전트의 `project_open`)도 닫는다.
-        if closing.queue.is_empty() && closing.reason != CloseReason::Tab {
-            closing.queue = window.tabs.iter().map(|t| t.id.clone()).collect();
-        }
-        let reason = closing.reason;
-        while let Some(tab) = closing.queue.pop_front() {
-            let Some(entry) = window.tabs.iter().find(|t| t.id == tab) else {
+        let mut at = 0;
+        while let Some(closing) = window.closings.get_mut(at) {
+            if closing.asked.is_some() {
+                at += 1;
+                continue;
+            }
+            let (whole, reason) = (closing.whole(), closing.reason);
+            let queued = closing.queue.pop_front();
+            let candidate = if whole {
+                // 다른 닫기가 묻고 있는 탭은 그 답을 기다린다. 그사이 새로 들어온 탭(에이전트의 `project_open`)도 닫는다.
+                window.tabs.iter().find(|t| !window.is_asked(&t.id))
+            } else {
+                queued
+                    .as_deref()
+                    .and_then(|id| window.entry(id))
+                    .filter(|t| !window.is_asked(&t.id))
+            };
+            let Some(entry) = candidate else {
+                if whole {
+                    at += 1;
+                } else if queued.is_none() {
+                    window.closings.remove(at);
+                }
                 continue;
             };
+            let tab = entry.id.clone();
             if !entry.answers() {
                 return Step::Drop { tab, reason };
             }
-            closing.asked = Some(Ask {
+            window.closings[at].asked = Some(Ask {
                 tab: tab.clone(),
                 request,
                 acked: false,
@@ -399,43 +450,74 @@ impl Model {
                 reason,
             };
         }
-        window.closing = None;
         Step::Idle
     }
 
-    /// 답이 왔다. 지금 기다리는 요청이 아니면 `None`(닫기가 이미 거둬졌다).
+    fn ask_mut(&mut self, tab: &str, request: u64) -> Option<&mut Ask> {
+        self.window_of_mut(tab)?
+            .closings
+            .iter_mut()
+            .filter_map(|c| c.asked.as_mut())
+            .find(|ask| ask.tab == tab && ask.request == request)
+    }
+
+    /// 닫아도 된다는 답이 왔다. 지금 기다리는 요청이 아니면 `None`(이미 거뒀다). 창 전체도 닫는 중이면 그 까닭을 돌려준다.
     pub fn answered(&mut self, tab: &str, request: u64) -> Option<CloseReason> {
-        let closing = self.window_of_mut(tab)?.closing.as_mut()?;
-        closing
-            .asked
-            .as_ref()
-            .filter(|ask| ask.tab == tab && ask.request == request)?;
-        closing.asked = None;
-        Some(closing.reason)
+        self.ask_mut(tab, request)?;
+        let window = self.window_of_mut(tab)?;
+        let mut reason = CloseReason::Tab;
+        for closing in &mut window.closings {
+            closing.asked.take_if(|ask| ask.tab == tab);
+            if closing.whole() {
+                reason = closing.reason;
+            }
+        }
+        Some(reason)
     }
 
     /// 그 탭이 지금 답을 기다리는 요청 번호.
     pub fn asked(&self, tab: &str) -> Option<u64> {
-        let ask = self.window_of(tab)?.closing.as_ref()?.asked.as_ref()?;
-        (ask.tab == tab).then_some(ask.request)
+        let ask = self.window_of(tab)?.asks().find(|ask| ask.tab == tab)?;
+        Some(ask.request)
     }
 
     /// 웹뷰가 물음을 받았다. 지금 기다리는 요청이 아니면 거짓이다(그사이 거뒀다).
     pub fn ack(&mut self, tab: &str, request: u64) -> bool {
-        let ask = self
-            .window_of_mut(tab)
-            .and_then(|w| w.closing.as_mut()?.asked.as_mut())
-            .filter(|ask| ask.tab == tab && ask.request == request);
-        let Some(ask) = ask else { return false };
+        // 거둔 요청이어도 페이지가 깨어난 것은 맞다.
+        if let Some(entry) = self.entry_mut(tab) {
+            entry.hung = false;
+        }
+        let Some(ask) = self.ask_mut(tab, request) else {
+            return false;
+        };
         ask.acked = true;
         true
     }
 
-    /// 닫기를 거둔다.
-    pub fn stop_closing(&mut self, label: &str) {
-        if let Some(window) = self.window_mut(label) {
-            window.closing = None;
+    /// 그 요청을 아직 기다리는데 웹뷰가 받았다고도 하지 않았으면 멈춘 탭으로 적고 참을 돌려준다.
+    pub fn mark_hung(&mut self, tab: &str, request: u64) -> bool {
+        let hung = self.ask_mut(tab, request).is_some_and(|ask| !ask.acked);
+        if let Some(entry) = self.entry_mut(tab).filter(|_| hung) {
+            entry.hung = true;
         }
+        hung
+    }
+
+    /// 그 탭에 묻던 닫기를 거둔다. 그 탭이 남으므로 창 전체의 닫기도 함께 거둔다. 다른 탭만 닫는 것은 그대로 간다.
+    pub fn withdraw(&mut self, tab: &str) -> Withdrawn {
+        let Some(window) = self.window_of_mut(tab) else {
+            return Withdrawn::default();
+        };
+        let whole = window.closings.iter().any(Closing::whole);
+        let landed_here = window.active == tab
+            && window
+                .closings
+                .iter()
+                .any(|c| c.whole() && c.started_on != tab);
+        window
+            .closings
+            .retain(|c| !c.whole() && c.asked.as_ref().is_none_or(|ask| ask.tab != tab));
+        Withdrawn { whole, landed_here }
     }
 
     /// 지금의 창 · 탭. 새 탭 화면은 싣지 않는다.

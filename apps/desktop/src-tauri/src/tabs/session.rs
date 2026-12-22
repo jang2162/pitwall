@@ -1,10 +1,33 @@
-//! `$DATA/session.json` — 지난 창 · 탭(20-project-tabs.md 「창과 탭」). 기기 상태라 설정 동기화(D89)에 들지 않는다.
+//! 지난 창 · 탭(20-project-tabs.md 「창과 탭」)의 파일 — `$DATA` 의 [`file_name`]. 기기 상태라 설정 동기화(D89)에 들지 않는다.
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-pub const FILE: &str = "session.json";
+/// 세션 파일의 이름. 나란히 도는 앱(설치판과 워크트리마다의 개발판)은 같은 `$DATA` 를 쓸 수 있으므로 단일 인스턴스 키를 가르는 것과 같은
+/// 기준으로 가른다(instance.rs): 키가 기본 identifier 그대로면 `session.json`, 뒤에 붙은 것이 있으면 `session.<붙은 것>.json`.
+pub fn file_name(base: &str, identifier: &str) -> String {
+    match identifier.strip_prefix(base).unwrap_or(identifier) {
+        "" => "session.json".to_owned(),
+        suffix => format!("session.{}.json", suffix.trim_start_matches('.')),
+    }
+}
+
+/// 세션 파일 옆에 남기는 사본(`<이름>.bak`).
+fn backup_of(file: &Path) -> std::path::PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".bak");
+    name.into()
+}
+
+/// 곧 덮어쓸 세션을 남긴다. 실패해도 앱은 뜬다.
+pub fn keep_copy(file: &Path) {
+    let backup = backup_of(file);
+    match std::fs::copy(file, &backup) {
+        Ok(_) => tracing::info!(backup = %backup.display(), "kept the last session"),
+        Err(e) => tracing::warn!(file = %file.display(), %e, "cannot keep the last session"),
+    }
+}
 
 const VERSION: u32 = 1;
 
@@ -60,13 +83,20 @@ impl Session {
         }
     }
 
-    /// 없는 파일 · 읽지 못한 파일 · 모르는 판은 빈 세션이다 — 앱은 새 탭 화면으로 뜬다.
+    /// 되살릴 프로젝트가 없는가.
+    pub fn is_empty(&self) -> bool {
+        self.windows.iter().all(|w| w.projects.is_empty())
+    }
+
+    /// 없는 파일 · 읽지 못한 파일 · 모르는 판은 빈 세션이다 — 앱은 새 탭 화면으로 뜬다. 뜬 뒤의 저장이 그 파일을 덮으므로 읽지 못한 것은
+    /// 사본을 남긴다(깨진 것은 사람이 고칠 수 있고, 더 새 판의 것은 그 판이 다시 쓸 수 있다).
     pub fn read(file: &Path) -> Self {
         let text = match std::fs::read_to_string(file) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Self::default(),
             Err(e) => {
                 tracing::warn!(file = %file.display(), %e, "cannot read the last session");
+                keep_copy(file);
                 return Self::default();
             }
         };
@@ -77,10 +107,12 @@ impl Session {
                     version = session.version,
                     "unknown session version; ignored"
                 );
+                keep_copy(file);
                 Self::default()
             }
             Err(e) => {
                 tracing::warn!(file = %file.display(), %e, "the last session is damaged; ignored");
+                keep_copy(file);
                 Self::default()
             }
         }
@@ -113,7 +145,7 @@ mod tests {
     #[test]
     fn a_session_survives_the_file_and_a_damaged_one_is_empty() {
         let tmp = tempfile::tempdir().unwrap();
-        let file = tmp.path().join("data").join(FILE);
+        let file = tmp.path().join("data").join("session.json");
         assert_eq!(Session::read(&file), Session::default(), "없는 파일");
         let session = Session::new(vec![
             SavedWindow {
@@ -133,7 +165,23 @@ mod tests {
         for bad in ["{", r#"{"version": 99, "windows": []}"#] {
             std::fs::write(&file, bad).unwrap();
             assert_eq!(Session::read(&file), Session::default(), "{bad}");
+            // 뜬 뒤의 저장이 덮어도 읽지 못한 것이 남는다.
+            Session::new(vec![]).write(&file).unwrap();
+            assert_eq!(std::fs::read_to_string(backup_of(&file)).unwrap(), bad);
         }
+    }
+
+    /// 설치판과 개발판, 다른 워크트리의 개발판은 같은 `$DATA` 에서 다른 파일을 쓴다.
+    #[test]
+    fn each_single_instance_key_has_its_own_file() {
+        let base = "dev.pitwall.desktop";
+        assert_eq!(file_name(base, base), "session.json");
+        let dev = |build: &str| {
+            let paths = (Path::new(build), Path::new("/data"));
+            file_name(base, &crate::instance::identifier(base, Some(paths)))
+        };
+        assert!(dev("/w/a").starts_with("session.dev-"), "{}", dev("/w/a"));
+        assert_ne!(dev("/w/a"), dev("/w/b"));
     }
 
     #[test]
