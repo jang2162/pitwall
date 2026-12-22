@@ -35,6 +35,7 @@ import { runStrings } from "../run/strings";
 import { findStrings } from "../search/strings";
 import { structureStrings } from "../structure/strings";
 import { settingsStrings } from "../settings/strings";
+import { tabStrings } from "../tabs/strings";
 import { toolsStrings } from "../tools/strings";
 import { welcomeStrings } from "../welcome/strings";
 import { appStrings } from "./app-strings";
@@ -104,6 +105,18 @@ describe("built-in translations", () => {
     callAll(projectStrings(t));
     callAll(settingsStrings(t));
     callAll(toolsStrings(t));
+    callAll(tabStrings(t));
+    for (const count of [1, 3]) tabStrings(t).approvals(count);
+    for (const command of [
+      "show",
+      "newTab",
+      "close",
+      "closeOthers",
+      "move",
+      "reveal",
+      "reorder",
+    ] as const)
+      tabStrings(t).failed(command, "e");
     callAll(mcpStrings(t));
     callAll(runStrings(t));
     for (const differs of [true, false]) projectStrings(t).terminal.linkHint("https://a/", differs);
@@ -239,6 +252,8 @@ describe("built-in translations", () => {
       welcomeStrings(t).menu.reveal(platform);
       welcomeStrings(t).actions.reveal(platform);
       welcomeStrings(t).errors.reveal(platform);
+      tabStrings(t).menu.reveal(platform);
+      tabStrings(t).actions.reveal(platform);
     }
     expect(problems).toEqual([]);
     expect(used.size).toBeGreaterThan(50);
