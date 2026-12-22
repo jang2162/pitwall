@@ -16,7 +16,7 @@ use pw_db_sql::kv_command::{
 };
 use pw_db_types::{
     ConnectionSpec, DbErrorKind, DbValue, DriverKind, KvKey, KvRange, KvRenameOutcome, KvReply,
-    KvScanRequest, KvType, KvValue, Secret, SslMode, Target, TlsSettings, TlsStatus,
+    KvScanRequest, KvType, KvValue, Secret, SslMode, Target, TlsProblem, TlsSettings, TlsStatus,
 };
 use redis::AsyncCommands;
 
@@ -681,6 +681,12 @@ async fn live_redis_tls_verify_full_trusts_only_the_given_ca() {
         .err()
         .expect("an unknown CA is refused");
     assert_eq!(refused.kind, DbErrorKind::Tls, "{refused}");
+    // 화면이 까닭과 풀 길을 보이는 갈래(10-ui.md §2.5 「서버 인증서 검증 실패」).
+    assert_eq!(
+        refused.tls_problem,
+        Some(TlsProblem::UnknownIssuer),
+        "{refused}"
+    );
 
     let wrong_name = driver
         .connect(tls_spec(SslMode::VerifyFull, true, "cache.invalid"))
@@ -688,6 +694,11 @@ async fn live_redis_tls_verify_full_trusts_only_the_given_ca() {
         .err()
         .expect("a name outside the certificate is refused");
     assert_eq!(wrong_name.kind, DbErrorKind::Tls, "{wrong_name}");
+    assert_eq!(
+        wrong_name.tls_problem,
+        Some(TlsProblem::NameMismatch),
+        "{wrong_name}"
+    );
 
     let connected = driver
         .connect(tls_spec(SslMode::VerifyFull, true, "localhost"))

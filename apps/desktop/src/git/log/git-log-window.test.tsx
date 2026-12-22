@@ -551,7 +551,7 @@ it("asks for git.log only once the tool window is first shown, and keeps the row
   expect(logCalls()).toHaveLength(1);
 
   // ⌘9 를 다시 누르면 dock 이 접힌다. 받은 행은 갖고 있다 — 다시 열어도 다시 받지 않는다.
-  const collapsed = () => document.querySelectorAll(".dv-edge-collapsed").length;
+  const collapsed = () => document.querySelectorAll("[data-dock-collapsed]").length;
   const before = collapsed();
   await press({ code: "Digit9", key: "9", metaKey: true }, list());
   expect(collapsed()).toBe(before + 1);

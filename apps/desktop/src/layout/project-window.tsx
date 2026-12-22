@@ -40,9 +40,11 @@ import {
 } from "lucide-react";
 import {
   type ComponentType,
+  createContext,
   Fragment,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -112,6 +114,7 @@ import {
   NotificationsToolWindow,
   useNotifications,
   useNotify,
+  usePanelVisible,
 } from "../notifications/notifications";
 import type { KeymapNative } from "../keymap/native";
 import {
@@ -188,6 +191,7 @@ import { useTheme } from "../theme/theme-switcher";
 import { CheckoutTrust, TrustProvider } from "../trust/trust";
 import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from "./bundle-change";
+import { SLOT_COMPONENT } from "./dock-groups";
 import {
   applyPanelTitles,
   type Dock,
@@ -200,6 +204,7 @@ import {
   restoreLayout,
   toggleFromToolWindowBar,
   toolWindowDock,
+  trackDockLayout,
   trackHiddenPanels,
   trackLastToolWindow,
   watchToolWindows,
@@ -298,7 +303,7 @@ const EMPTY_AREA_ACTIONS = [
   "toolWindow.terminal",
 ];
 
-/** 가운데에 에디터 탭이 하나도 없을 때(dockview watermark). */
+/** 가운데에 에디터 탭이 하나도 없을 때(에디터 영역의 자리 패널 — `SlotPanel`). */
 function EmptyEditorArea() {
   const T = useProjectStrings().editor;
   const { registry, shortcuts } = useKeymap();
@@ -326,17 +331,38 @@ function EmptyEditorArea() {
   );
 }
 
+/** 가운데에 에디터 탭이 없을 때 그리는 것(`ProjectDock` 의 `emptyArea`). 에디터 영역의 자리 패널이 읽는다. */
+const EmptyAreaContext = createContext<(() => ReactNode) | undefined>(undefined);
+
+/**
+ * 뼈대 그룹의 자리 패널(layout/dock-groups.ts `SLOT_COMPONENT`). 에디터 영역의 것은 에디터 그룹이 하나도 없어 그 자리 그룹이 보일 때
+ * 빈 영역 표시를 그린다. 칸의 것은 앞에 오지 않는다(툴 윈도우가 없는 칸은 숨긴다 — project-layout.ts `syncDocks`).
+ */
+function SlotPanel({ api }: IDockviewPanelProps) {
+  const EmptyArea = useContext(EmptyAreaContext);
+  const visible = usePanelVisible(api);
+  if (api.id !== "slot:editor") return <div className="h-full bg-ui-panel" />;
+  return <div className="h-full bg-editor-background">{visible && EmptyArea && <EmptyArea />}</div>;
+}
+
+/** 자리 패널의 탭. 탭 줄에서 자리를 차지하지 않는다(styles.css 의 `[data-slot-tab]`). */
+function SlotTab() {
+  return <span data-slot-tab hidden />;
+}
+
 // 저장본의 contentComponent 가 이 키를 가리킨다. 에디터 탭은 저장본에서 빠진다(project-layout.ts 머리 주석).
 const COMPONENTS: Record<
-  PanelComponent | typeof EDITOR_PANEL,
+  PanelComponent | typeof EDITOR_PANEL | typeof SLOT_COMPONENT,
   (props: IDockviewPanelProps) => ReactNode
 > = {
   toolWindow: ToolWindow,
   [EDITOR_PANEL]: EditorPanel,
+  [SLOT_COMPONENT]: SlotPanel,
 };
 
 const TAB_COMPONENTS: Record<string, (props: IDockviewPanelHeaderProps) => ReactNode> = {
   [EDITOR_TAB_HEADER]: EditorTabHeader,
+  [SLOT_COMPONENT]: SlotTab,
 };
 
 /**
@@ -455,19 +481,14 @@ function dropClass(drag: BarDrag | undefined, dock: Dock): string {
 }
 
 /**
- * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui 「S4. 프로젝트 창 (메인)」). 묶음 셋 — 왼쪽 바 위(왼쪽 dock) · 왼쪽 바 아래 구분선 뒤 바 끝(하단 dock, IntelliJ New UI 꼴,
- * V1-41) · 오른쪽 바(오른쪽 dock). 단추는 그 툴 윈도우가 지금 속한(아니면 마지막으로 속했던) dock 의 묶음에 `PANELS` 차례로
- * 놓인다(`toolWindowDock`). 단추가 없는 묶음은 평소 그리지 않고 단추를 끄는 동안에만 놓을 자리로 나타난다. 바 자체는 단추가 하나도
- * 없어도 늘 그린다(폭 그대로) — 끌기를 시작할 때 바가 생겨 가운데 영역 폭이 흔들리지 않게(사람 판정 2026-12-18, V1-46 리뷰 Q1).
- * 오른쪽 바의 알림 단추는 「보지 않은 오류」 수를 배지로 단다 — 상태바 항목이 아니다.
+ * 왼쪽 · 오른쪽 툴 윈도우 바(10-ui 「S4. 프로젝트 창 (메인)」). IntelliJ New UI 꼴로 칸마다 묶음 하나 — 왼쪽 바는 [왼쪽 위 칸] 구분선
+ * [왼쪽 아래 칸] … 바 끝 구분선 [하단 칸](V1-41), 오른쪽 바는 [오른쪽 위 칸] 구분선 [오른쪽 아래 칸]. 단추는 그 툴 윈도우가 지금
+ * 속한(아니면 마지막으로 속했던) 칸의 묶음에 `PANELS` 차례로 놓인다(`toolWindowDock`). 단추가 없는 묶음은 평소 그리지 않고 단추를
+ * 끄는 동안에만 놓을 자리로 나타난다. 바 자체는 단추가 하나도 없어도 늘 그린다(폭 그대로) — 끌기를 시작할 때 바가 생겨 가운데 영역
+ * 폭이 흔들리지 않게(사람 판정 2026-12-18, V1-46 리뷰 Q1). 오른쪽 바의 알림 단추는 「보지 않은 오류」 수를 배지로 단다 — 상태바
+ * 항목이 아니다.
  */
-function ToolWindowBar({
-  dock: side,
-  api,
-}: {
-  dock: Exclude<Dock, "bottom">;
-  api: DockviewApi | undefined;
-}) {
+function ToolWindowBar({ side, api }: { side: "left" | "right"; api: DockviewApi | undefined }) {
   const T = useProjectStrings();
   const open = useOpenToolWindows(api);
   const docks = useToolWindowDocks(api);
@@ -491,35 +512,36 @@ function ToolWindowBar({
       />
     );
   };
-  const top = ids(side);
-  const bottom = side === "left" ? ids("bottom") : [];
-  const showTop = top.length > 0 || drag !== undefined;
-  const showBottom = side === "left" && (bottom.length > 0 || drag !== undefined);
+  const top: Dock = side === "left" ? "leftTop" : "rightTop";
+  const low: Dock = side === "left" ? "leftBottom" : "rightBottom";
+  /** 칸 하나의 묶음. 단추가 없으면 끄는 동안에만 놓을 자리로 그린다. `label` 이 있으면 묶음 이름(`role="group"`). */
+  const cell = (dock: Dock, className: string, label?: string) => {
+    const buttons = ids(dock);
+    if (buttons.length === 0 && drag === undefined) return null;
+    return (
+      <div
+        {...(label !== undefined && { role: "group", "aria-label": label })}
+        data-tool-window-drop={dock}
+        className={`flex w-7 flex-col items-center gap-1 ${drag !== undefined ? "min-h-12" : ""} ${className} ${dropClass(drag, dock)}`}
+      >
+        {buttons.map((id) => button(id, dock))}
+      </div>
+    );
+  };
   return (
     <nav
       aria-label={side === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
       className={`flex w-8 flex-none flex-col items-center gap-1 border-ui-border bg-ui-toolbar py-1 ${side === "left" ? "border-r" : "border-l"}`}
     >
-      {showTop && (
-        <div
-          data-tool-window-drop={side}
-          className={`flex min-h-8 w-7 flex-1 flex-col items-center gap-1 ${dropClass(drag, side)}`}
-        >
-          {top.map((id) => button(id, side))}
-        </div>
+      {cell(top, "")}
+      {cell(
+        low,
+        "border-t border-ui-border pt-1",
+        side === "left" ? T.toolWindowBar.leftBottom : T.toolWindowBar.rightBottom,
       )}
-      {showBottom && (
-        <div
-          role="group"
-          aria-label={T.toolWindowBar.bottom}
-          data-tool-window-drop="bottom"
-          className={`mt-auto flex w-7 flex-col items-center gap-1 border-t border-ui-border pt-1 ${
-            drag !== undefined ? "min-h-16" : ""
-          } ${dropClass(drag, "bottom")}`}
-        >
-          {bottom.map((id) => button(id, "bottom"))}
-        </div>
-      )}
+      {/* 빈자리. 아래 칸 묶음과 바 끝의 하단 묶음 사이를 벌린다. */}
+      <div className="flex-1" />
+      {side === "left" && cell("bottom", "border-t border-ui-border pt-1", T.toolWindowBar.bottom)}
     </nav>
   );
 }
@@ -592,10 +614,11 @@ export function ProjectDock({
   /** 툴 윈도우 id → 지금 언어의 이름(`ProjectStrings.toolWindows`). 바뀌면 탭 머리를 다시 단다. */
   titles: Readonly<Record<string, string>>;
   onApi(api: DockviewApi): void;
-  /** 가운데에 탭이 없을 때 그리는 것(dockview watermark). 창은 `EmptyEditorArea` 를 넘긴다. */
+  /** 가운데에 탭이 없을 때 그리는 것(에디터 영역의 자리 패널이 그린다). 창은 `EmptyEditorArea` 를 넘긴다. */
   emptyArea?: () => ReactNode;
 }) {
   const [api, setApi] = useState<DockviewApi>();
+  const root = useRef<HTMLDivElement>(null);
 
   const onReady = ({ api }: DockviewReadyEvent) => {
     console.info("[layout]", restoreLayout(api, storage));
@@ -609,12 +632,15 @@ export function ProjectDock({
     if (!api) return;
     const persisted = persistLayout(api, storage);
     const hidden = trackHiddenPanels(api);
+    // 칸 크기와 뼈대를 지킨다(project-layout.ts 머리 주석).
+    const docks = trackDockLayout(api, root.current!);
     const last = trackLastToolWindow(api);
     // dock 안으로 떨어뜨리는 dockview 끌기를 거절한다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46).
     const drops = guardDockDrops(api);
     return () => {
       drops.dispose();
       last.dispose();
+      docks.dispose();
       hidden.dispose();
       persisted.dispose();
     };
@@ -627,14 +653,16 @@ export function ProjectDock({
   }, [api, titles]);
 
   return (
-    <DockviewReact
-      className="min-w-0 flex-1"
-      theme={themeLight}
-      components={COMPONENTS}
-      tabComponents={TAB_COMPONENTS}
-      watermarkComponent={emptyArea}
-      onReady={onReady}
-    />
+    <EmptyAreaContext.Provider value={emptyArea}>
+      <DockviewReact
+        ref={root}
+        className="min-w-0 flex-1"
+        theme={themeLight}
+        components={COMPONENTS}
+        tabComponents={TAB_COMPONENTS}
+        onReady={onReady}
+      />
+    </EmptyAreaContext.Provider>
   );
 }
 
@@ -1445,7 +1473,7 @@ function ProjectWindowBody({
                     <ReattachBanner />
                     {projectId !== undefined && <OperationBanner placement="editor" />}
                     <div className="flex min-h-0 flex-1">
-                      <ToolWindowBar dock="left" api={api} />
+                      <ToolWindowBar side="left" api={api} />
                       {projectState.ready ? (
                         <ProjectDock
                           storage={projectState.store.layout}
@@ -1459,7 +1487,7 @@ function ProjectWindowBody({
                       ) : (
                         <div className="min-w-0 flex-1 bg-editor-background" />
                       )}
-                      <ToolWindowBar dock="right" api={api} />
+                      <ToolWindowBar side="right" api={api} />
                     </div>
                     {/* 활성이 아닌 다른 머신 멤버의 git 질문(미저장 확인 · askpass — 18-m7-plan M7-27). 활성 머신은 아래 `GitPrompts`. */}
                     <MemberGitPrompts active={active.machine} workspace={workspace} />

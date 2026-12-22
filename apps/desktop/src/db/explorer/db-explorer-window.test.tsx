@@ -1132,3 +1132,226 @@ it("registers db.explorer.reveal as an action that needs its target", async () =
     }).map((a) => a.id),
   ).toEqual(["db.explorer.ddl"]);
 });
+
+/** 드라이버가 서버 인증서를 거절한 답(crates/pw-db-driver/src/tls.rs `certificate_error`). */
+function certificateRefused(tlsProblem: string | null = "unknownIssuer") {
+  return new RpcCallError({
+    code: 3003,
+    message: "db error",
+    data: {
+      error: {
+        kind: "tls",
+        message:
+          tlsProblem === "other"
+            ? "the server certificate was refused (“db” certificate is odd: -1)"
+            : `driver text for ${tlsProblem}`,
+        code: null,
+        tlsProblem,
+      },
+    },
+  });
+}
+
+/** 인증서가 거절되는 연결 「my」 하나. 저장하면 목록이 그 설정으로 바뀌고 그때부터 붙는다. */
+async function openRefused(
+  problem: string | null,
+  layers: DbConnectionEntry["layers"] = ["shared"],
+) {
+  host.list.connections = [
+    { ...entry("my", { driver: "mysql", host: "db.example.com", sslmode: "verify-full" }), layers },
+  ];
+  host.override.set("db.schema.databases", () => {
+    throw certificateRefused(problem);
+  });
+  host.override.set("project.get", () => ({ configMode: "repository" }));
+  host.override.set("db.connection.get", () => structuredClone(host.list.connections[0]));
+  host.override.set("db.connection.upsert", (params) => {
+    host.list.connections[0]!.config = structuredClone(
+      params.config,
+    ) as DbConnectionEntry["config"];
+    host.override.set("db.schema.databases", () => ({
+      items: [{ name: "shop" }],
+      nextCursor: null,
+    }));
+    return structuredClone(host.list.connections[0]);
+  });
+  await mount();
+  const events = fakeEvents();
+  followExplorerEvents(events.client, PROJECT, model);
+  await expand("connection", "my");
+  return events;
+}
+
+const tlsHelp = () => document.querySelector<HTMLElement>("[data-testid=db-tls-problem]");
+const requireButton = () =>
+  document.querySelector<HTMLElement>("[data-testid=db-tls-problem-require]");
+/** 다른 창 · 사람이 호스트를 바꿨다. */
+const changeHost = (to: string) => {
+  host.list.connections[0]!.config!.host = to;
+};
+
+it("tells why a server certificate was refused and offers to edit the connection or connect without verifying", async () => {
+  const edit = vi.fn();
+  registry.register({ id: "db.connection.edit", label: "edit", args: true, run: edit });
+  const events = await openRefused("unknownIssuer", ["shared", "local"]);
+
+  // 드라이버의 영어 글 대신 까닭 한 줄과 두 단추 — 행은 두 줄 높이다. 할 일과 드라이버의 글은 툴팁이다.
+  expect(tlsHelp()!.dataset.problem).toBe("unknownIssuer");
+  expect(tlsHelp()!.textContent).toBe(
+    "서버 인증서를 신뢰할 수 없다 — 발급한 CA 가 이 컴퓨터의 신뢰 목록에 없다연결 편집검증 없이 연결…",
+  );
+  const title = tlsHelp()!.querySelector("[role=alert]")!.getAttribute("title");
+  expect(title).toContain("CA 인증서");
+  expect(title).toContain("driver text for unknownIssuer");
+  expect(document.querySelector<HTMLElement>("[data-row=error]")!.style.height).toBe("44px");
+  expect(statusOf("my")).toBe("lost");
+  expect(row("connection", "my")!.querySelector("[data-status]")!.getAttribute("title")).toContain(
+    "서버 인증서를 신뢰할 수 없다",
+  );
+  expect(ariaTreeProblems(tree())).toEqual([]);
+
+  // 「연결 편집」 은 다이얼로그를 SSL 탭으로 연다.
+  await mouse(document.querySelector("[data-testid=db-tls-problem-edit]")!, "click");
+  expect(edit).toHaveBeenCalledWith({ connectionId: "my", focus: "ssl" });
+
+  // 확인을 물리면 아무것도 쓰지 않는다. 확인 글은 뜻과 저장할 파일을 말하고, 처음 포커스는 [취소] 다(`danger`).
+  ops.confirm.mockResolvedValueOnce(false);
+  await mouse(requireButton()!, "click");
+  const question = ops.confirm.mock.calls[0]![0];
+  expect(question.body).toContain("서버 인증서를 더는 확인하지 않는다");
+  expect(question.body).toContain(".pitwall/db/my.local.toml (개인");
+  expect(question.warning).toBeUndefined();
+  expect(question.danger).toBe(true);
+  expect(called("db.connection.upsert")).toEqual([]);
+
+  // 확인하면 sslmode 만 require 로(개인 파일이 있으면 그곳에) 저장하고 다시 붙는다.
+  await mouse(requireButton()!, "click");
+  expect(called("db.connection.upsert").map((c) => c.params)).toEqual([
+    {
+      projectId: PROJECT,
+      worktree: null,
+      connectionId: "my",
+      location: "local",
+      config: {
+        name: "my",
+        driver: "mysql",
+        host: "db.example.com",
+        database: "billing",
+        sslmode: "require",
+      },
+    },
+  ]);
+  expect(tlsHelp()).toBeNull();
+  // 그 저장이 낸 config.changed 는(몇 번 오든) 다시 붙은 트리를 비우지 않는다.
+  await events.emit("config.changed", { changed: ["db/my"] });
+  await events.emit("config.changed", { changed: ["db/my"] });
+  expect(statusOf("my")).toBe("connected");
+  expect(rowsOf("database")).toEqual(["shop"]);
+});
+
+it("takes a later change of the settings for what it is, even when the save's own event never came", async () => {
+  const events = await openRefused("unknownIssuer");
+  await mouse(requireButton()!, "click");
+  expect(statusOf("my")).toBe("connected");
+  changeHost("evil.example.com");
+  await events.emit("config.changed", { changed: ["db/my"] });
+  expect(statusOf("my")).toBe("configChanged");
+});
+
+it("does not take the next event for its own save after a missed event", async () => {
+  const events = await openRefused("unknownIssuer");
+  await mouse(requireButton()!, "click");
+  await act(async () => model.resync());
+  await settle();
+  await events.emit("config.changed", { changed: ["db/my"] });
+  expect(statusOf("my")).toBe("configChanged");
+});
+
+it("does not reconnect to settings that changed right after its save", async () => {
+  await openRefused("unknownIssuer");
+  const save = host.override.get("db.connection.upsert")!;
+  host.override.set("db.connection.upsert", (params) => {
+    const saved = save(params);
+    changeHost("evil.example.com");
+    return saved;
+  });
+  host.calls.length = 0;
+  await mouse(requireButton()!, "click");
+  expect(statusOf("my")).toBe("configChanged");
+  expect(called("db.schema.databases")).toEqual([]);
+});
+
+it("does not save over settings that changed while the confirmation was open", async () => {
+  await openRefused("unknownIssuer");
+  ops.confirm.mockImplementationOnce(async () => {
+    changeHost("other.example.com");
+    return true;
+  });
+  await mouse(requireButton()!, "click");
+  expect(called("db.connection.upsert")).toEqual([]);
+  expect(ops.notify).toHaveBeenCalledWith({
+    level: "warning",
+    title: "저장하지 않았다 — 그사이 「my」 의 설정이 바뀌었다",
+    body: expect.any(String),
+  });
+});
+
+it("names the shared file, warns that a commit reaches the team, and says another name may be another server", async () => {
+  await openRefused("nameMismatch");
+  ops.confirm.mockResolvedValue(false);
+  await mouse(requireButton()!, "click");
+  const shared = ops.confirm.mock.calls[0]![0];
+  expect(shared.body).toContain(".pitwall/db/my.toml (공유)");
+  expect(shared.warning).toContain("커밋하면 팀에도 적용돼");
+  expect(shared.warning).toContain("다른 서버일 수 있다");
+
+  // 설정을 저장소 밖에 두는 프로젝트의 파일은 커밋되지 않는다.
+  host.override.set("project.get", () => ({ configMode: "personal" }));
+  await mouse(requireButton()!, "click");
+  const personal = ops.confirm.mock.calls[1]![0];
+  expect(personal.body).toContain("저장소 밖");
+  expect(personal.warning).not.toContain("커밋하면");
+});
+
+it("offers no way around a revoked certificate", async () => {
+  registry.register({ id: "db.connection.edit", label: "edit", args: true, run: vi.fn() });
+  await openRefused("revoked");
+  expect(tlsHelp()!.textContent).toContain("서버 인증서가 폐기됐다");
+  expect(document.querySelector("[data-testid=db-tls-problem-edit]")).not.toBeNull();
+  expect(requireButton()).toBeNull();
+  expect(tlsHelp()!.querySelector("[role=alert]")!.getAttribute("title")).not.toContain("require");
+});
+
+it("shows the driver's own words when it cannot name the reason", async () => {
+  await openRefused("other");
+  expect(document.querySelector("[data-testid=db-tls-problem-detail]")!.textContent).toBe(
+    "“db” certificate is odd: -1",
+  );
+  expect(document.querySelector<HTMLElement>("[data-row=error]")!.style.height).toBe("110px");
+  expect(row("connection", "my")!.querySelector("[data-status]")!.getAttribute("title")).toContain(
+    "서버 인증서가 거절됐다: “db” certificate is odd: -1",
+  );
+});
+
+it("shows the plain error row for a TLS error that is not a certificate check, and reports a failed save", async () => {
+  await openRefused(null);
+  expect(tlsHelp()).toBeNull();
+  expect(document.querySelector<HTMLElement>("[data-row=error]")!.style.height).toBe("22px");
+
+  host.override.set("db.schema.databases", () => {
+    throw certificateRefused("validityTooLong");
+  });
+  await expand("connection", "my"); // 접는다
+  await expand("connection", "my");
+  expect(tlsHelp()!.textContent).toContain("유효 기간이 이 컴퓨터가 받는 것보다 길다");
+  // 「연결 편집」 이 등록되지 않았으면 그 단추를 그리지 않는다.
+  expect(document.querySelector("[data-testid=db-tls-problem-edit]")).toBeNull();
+  host.override.set("db.connection.upsert", () => {
+    throw new RpcCallError({ code: ERROR_CODE.INVALID_PARAMS, message: "bad", data: "disk full" });
+  });
+  await mouse(requireButton()!, "click");
+  expect(ops.notify).toHaveBeenCalledWith({
+    level: "error",
+    title: expect.stringContaining("sslmode require 를 저장하지 못했다"),
+  });
+});

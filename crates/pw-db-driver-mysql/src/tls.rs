@@ -4,19 +4,25 @@
 //!   (`disable_built_in_roots`) [`RootSource`] 가 준 루트(기본은 `rustls-native-certs` 가 읽은 OS 루트)와 설정의 `root_cert` 만 넣는다.
 //!   OS 의 폐기 확인 · 기업 정책은 보지 않는다 — `mysql_async` 가 verifier 를 받지 않는다(14 「M3 에서 하지 않는 것」).
 //! - **TLS 이름은 설정의 DB 호스트다** — 터널로 `127.0.0.1:<로컬 포트>` 에 붙어도 `with_danger_tls_hostname_override` 로 그 이름을 쓴다.
-//! - `require` · `prefer` · `allow` 는 인증서를 검증하지 않는다(`accept_invalid_certs`).
+//! - `require` · `prefer` · `allow` 는 인증서를 검증하지 않는다(`accept_invalid_certs`). 그래도 `mysql_async` 는 CA 파일을 읽으므로
+//!   틀린 파일이면 이때도 붙지 못한다. 그 오류가 난 뒤에 [`LocalFailure`] 가 어느 파일인지 가린다(서버 인증서의 문제가 아니다).
 //! - **`verify-ca`(사슬만)는 받지 않는다**([`SSL_MODES`]). `mysql_async` 0.37 의 「이름 검증 건너뛰기」(`skip_domain_validation`)는
 //!   rustls 오류의 글에서 `NotValidForName` 을 찾는데 rustls 0.23 의 글(`certificate not valid for name …`)에는 그 낱말이 없어 이름이
 //!   틀리면 늘 거절한다 — 고르면 말없이 `verify-full` 이 된다. 받지 않는 값을 다른 값으로 바꿔 붙지 않으므로(`TlsPlan::new`) 연결 편집
 //!   다이얼로그(M3-14)가 고를 수 없게 지원 목록에서 뺀다. 인증서가 내민 이름으로 다시 붙는 우회는 그 이름이 rustls 오류의 `Debug`
 //!   글로만 오므로 쓰지 않는다.
 
+use std::io;
+use std::path::Path;
 use std::sync::Arc;
 
-use mysql_async::{ClientIdentity, SslOpts};
+use mysql_async::{ClientIdentity, DriverError, Error, IoError, SslOpts};
 use pw_db_driver::TlsPlan;
+use pw_db_driver::tls::{TlsFile, client_pair_error, file_error, local_reason};
 use pw_db_types::{DbError, DbErrorKind, SslMode, Target, TlsSettings};
-use rustls::RootCertStore;
+use rustls::pki_types::pem::{self, PemObject};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs1KeyDer};
+use rustls::{ClientConfig, RootCertStore};
 
 /// 이 드라이버가 받는 `sslmode` — `verify-ca` 를 뺀 전부(머리 주석).
 pub const SSL_MODES: [SslMode; 5] = [
@@ -61,6 +67,107 @@ pub fn native_roots() -> Result<Vec<Vec<u8>>, String> {
         ));
     }
     Ok(roots)
+}
+
+/// `mysql_async` 의 오류 가운데 이 컴퓨터의 TLS 파일에서 났을 수 있는 것. 그 글은 어느 파일인지 말하지 않고, 인증서 파일이 틀린 것은
+/// 서버 인증서의 오류와 같은 꼴이다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalFailure {
+    /// 읽은 파일로 TLS 설정을 만들지 못했다.
+    Setup,
+    /// 파일을 읽지 못했거나, 네트워크 오류다 — `mysql_async` 는 둘을 같은 꼴로 낸다.
+    Io(io::ErrorKind, Option<i32>),
+}
+
+impl LocalFailure {
+    pub(crate) fn of(error: &Error) -> Option<Self> {
+        match error {
+            Error::Io(IoError::Tls(_)) | Error::Driver(DriverError::NoKeyFound) => {
+                Some(Self::Setup)
+            }
+            Error::Io(IoError::Io(e)) => Some(Self::Io(e.kind(), e.raw_os_error())),
+            _ => None,
+        }
+    }
+
+    /// 그 오류가 난 파일을 다시 읽어 가린다. 지금은 문제가 없으면 `None` — 부른 쪽이 `mysql_async` 의 글로 알린다. 붙는 것을 막는
+    /// 검사가 아니다: `mysql_async` 가 파일을 읽는 때(서버가 TLS 를 한다고 한 뒤)와 받는 꼴은 그쪽이 정한다. 블로킹이다.
+    pub(crate) fn name_file(self, settings: &TlsSettings) -> Option<DbError> {
+        match self {
+            Self::Setup => check_files(settings).err(),
+            Self::Io(kind, code) => files(settings).find_map(|(file, path)| {
+                let e = std::fs::read(path).err()?;
+                ((e.kind(), e.raw_os_error()) == (kind, code)).then(|| file_error(file, path, e))
+            }),
+        }
+    }
+}
+
+/// `mysql_async` 가 읽는 차례의 파일들. 클라이언트 인증서가 반쪽만 있으면 `ssl_opts` 가 먼저 거절한다.
+fn files(settings: &TlsSettings) -> impl Iterator<Item = (TlsFile, &Path)> {
+    [
+        (TlsFile::Ca, &settings.root_cert),
+        (TlsFile::ClientCertificate, &settings.client_cert),
+        (TlsFile::ClientKey, &settings.client_key),
+    ]
+    .into_iter()
+    .filter_map(|(file, path)| Some((file, path.as_deref()?)))
+}
+
+/// 파일들을 `mysql_async`(`load_root_certs` · `ClientIdentity::load` · `build_tls_connector`)와 같은 규칙으로 다시 읽어 틀린 것을
+/// 찾는다. CA 는 PEM 이 없으면 DER 로, 클라이언트 인증서 · 키는 UTF-8 이 아니면 DER 로 읽는다. 빈 CA 파일은 그쪽이 받으므로 틀린
+/// 것이 아니다.
+fn check_files(settings: &TlsSettings) -> Result<(), DbError> {
+    let read = |file, path: &Path| std::fs::read(path).map_err(|e| file_error(file, path, e));
+    if let Some(path) = &settings.root_cert {
+        let bad = |why: String| file_error(TlsFile::Ca, path, why);
+        let data = read(TlsFile::Ca, path)?;
+        let mut certs = pem_certs(&data).map_err(|e| bad(e.to_string()))?;
+        if certs.is_empty() && !data.is_empty() {
+            certs.push(CertificateDer::from(data));
+        }
+        let mut store = RootCertStore::empty();
+        for cert in certs {
+            store.add(cert).map_err(|e| bad(local_reason(&e)))?;
+        }
+    }
+    let (Some(cert), Some(key)) = (&settings.client_cert, &settings.client_key) else {
+        return Ok(());
+    };
+    let bad_cert = |why: String| file_error(TlsFile::ClientCertificate, cert, why);
+    let bad_key = |why: String| file_error(TlsFile::ClientKey, key, why);
+    let data = read(TlsFile::ClientCertificate, cert)?;
+    let chain = if std::str::from_utf8(&data).is_err() {
+        vec![CertificateDer::from(data)]
+    } else {
+        pem_certs(&data).map_err(|e| bad_cert(e.to_string()))?
+    };
+    let data = read(TlsFile::ClientKey, key)?;
+    let private = if std::str::from_utf8(&data).is_err() {
+        PrivateKeyDer::Pkcs1(PrivatePkcs1KeyDer::from(data))
+    } else {
+        PrivateKeyDer::from_pem_slice(&data).map_err(|e| match e {
+            pem::Error::NoItemsFound => bad_key("no private key in the file".to_owned()),
+            e => bad_key(e.to_string()),
+        })?
+    };
+    ClientConfig::builder()
+        .with_root_certificates(RootCertStore::empty())
+        .with_client_auth_cert(chain, private)
+        .map(|_| ())
+        .map_err(|e| match &e {
+            rustls::Error::NoCertificatesPresented => {
+                bad_cert("no certificate in the file".to_owned())
+            }
+            rustls::Error::InvalidCertificate(_) => bad_cert(local_reason(&e)),
+            // 공급자가 키를 읽지 못한 것(rustls 의 `load_private_key`).
+            rustls::Error::General(why) => bad_key(why.clone()),
+            _ => client_pair_error(cert, key, &e),
+        })
+}
+
+fn pem_certs(data: &[u8]) -> Result<Vec<CertificateDer<'static>>, pem::Error> {
+    CertificateDer::pem_slice_iter(data).collect()
 }
 
 /// TLS 로 붙을 때의 `SslOpts`. `tls_name` 은 이름 검증 · SNI 에 쓸 이름(설정의 DB 호스트).

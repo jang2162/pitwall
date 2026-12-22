@@ -1,3 +1,4 @@
+use pw_db_driver::fake_tls::{self, Preamble};
 use pw_db_types::{Secret, SocketTarget, TlsSettings};
 
 use super::*;
@@ -149,4 +150,51 @@ async fn a_file_target_is_refused_before_connecting() {
     );
     let error = PgDriver::new().test(spec).await.unwrap_err();
     assert_eq!(error.kind, DbErrorKind::Invalid);
+}
+
+/// 실 DB 없이 — 가짜 서버가 `SSLRequest` 를 받고 시험 인증서로 악수한다.
+#[tokio::test]
+async fn a_refused_server_certificate_carries_its_problem() {
+    let dir = tempfile::tempdir().unwrap();
+    fake_tls::assert_certificate_problems(
+        &PgDriver::new(),
+        Preamble::Postgres,
+        dir.path(),
+        fake_tls::OS_VERIFIER_NOT_YET_VALID,
+    )
+    .await;
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn a_certificate_valid_for_too_long_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    fake_tls::assert_long_validity_is_named(&PgDriver::new(), Preamble::Postgres, dir.path()).await;
+}
+
+#[tokio::test]
+async fn a_bad_local_file_is_named_and_not_read_as_the_servers_certificate() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = dir.path().join("bad.pem");
+    // PEM 이지만 속이 인증서가 아니다.
+    std::fs::write(
+        &bad,
+        "-----BEGIN CERTIFICATE-----\naGVsbG8=\n-----END CERTIFICATE-----\n",
+    )
+    .unwrap();
+    let mut ca = spec(None);
+    ca.tls = TlsSettings::mode(SslMode::VerifyFull);
+    ca.tls.root_cert = Some(bad.clone());
+    let mut client = spec(None);
+    client.tls = TlsSettings::mode(SslMode::Require);
+    client.tls.client_cert = Some(dir.path().join("missing.pem"));
+    client.tls.client_key = Some(bad);
+    for (spec, named) in [
+        (ca, "the CA certificate file (sslrootcert)"),
+        (client, "the client certificate file (sslcert)"),
+    ] {
+        let error = PgDriver::new().connect(spec).await.err().unwrap();
+        assert_eq!((error.kind, error.tls_problem), (DbErrorKind::Tls, None));
+        assert!(error.message.contains(named), "{error}");
+    }
 }
