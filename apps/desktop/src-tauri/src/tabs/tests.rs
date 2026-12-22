@@ -33,6 +33,12 @@ fn take_titles() -> Vec<(String, String)> {
     TITLES.with(|t| std::mem::take(&mut *t.borrow_mut()))
 }
 
+impl NativeQuestion {
+    fn names(&self) -> Vec<String> {
+        self.runs.iter().map(|run| run.name.clone()).collect()
+    }
+}
+
 struct Fixture {
     app: App<MockRuntime>,
     registry: Registry,
@@ -1197,7 +1203,7 @@ fn closing_a_crashed_tab_asks_about_the_runs_it_would_end() {
     close(&f, &b, &[&a]);
     let (question, reply) = f.runs_question();
     assert_eq!(
-        (question.tab, question.runs),
+        (question.tab.clone(), question.names()),
         (a.clone(), vec!["dev".to_owned()])
     );
     assert_eq!(f.layout()[0].1, a, "묻는 탭을 보인다");
@@ -1261,7 +1267,7 @@ fn the_runs_asked_about_are_the_runs_the_close_ends() {
             .filter(|(project, run)| !runs.running(project, run))
             .map(|(project, _)| project)
             .collect();
-        assert_eq!(question.runs, ended);
+        assert_eq!(question.names(), ended);
         assert_eq!(ended.contains(&member), !member_has_its_own_tab);
         assert!(!ended.contains(&other));
     }
@@ -1294,6 +1300,122 @@ fn a_tab_that_crashes_or_hangs_while_asked_still_asks_about_its_runs() {
         f.until("the tab stayed", || !f.tabs().has(&a));
         assert!(!runs.running(&project, &run));
     }
+}
+
+/// 멈춘 탭에서 닫기를 골라 실행을 물을 때도 그 탭을 보이지 않는다. [취소] 하면 보던 탭에 남는다 — 멈춘 탭은 탭 줄을 그리지 못해 돌아갈
+/// 단추가 없다. 다시 닫으려 해도 마찬가지다.
+#[test]
+fn cancelling_the_runs_question_of_a_hung_tab_leaves_the_shown_tab() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let project = windows::project_of_label(&a).unwrap().to_owned();
+    let run = runs.start(&project);
+    f.guard(&a);
+    close(&f, &b, &[&a]);
+    let ask = f.next_ask();
+    f.time_out(&a, &ask);
+    let (_, reply) = f.hung_questions().pop().expect("nobody was asked");
+    reply(true);
+    let (_, reply) = f.runs_question();
+    close(&f, &b, &[&a]);
+    assert_eq!(f.layout()[0].1, b, "묻는 동안");
+    reply(false);
+    f.until("still asking", || f.tabs().model().asked(&a).is_none());
+    // 거둔 뒤의 일까지 끝난 뒤에 본다.
+    drop(f.tabs().ops());
+    assert_eq!(f.layout()[0].1, b, "취소한 뒤");
+    assert!(f.tabs().has(&a) && runs.running(&project, &run));
+}
+
+/// 탭 하나에 대화상자는 하나다: 받음 전에 죽어 실행을 묻는 중에 받음의 시한이 지나거나, 멈춘 탭을 묻는 중에 죽거나 깨어나도 더 묻지 않는다.
+#[test]
+fn a_tab_is_never_asked_about_twice_at_once() {
+    for then in ["crashed", "hung then crashed", "hung then woke"] {
+        let f = Fixture::new();
+        let runs = TestRuns::new();
+        let (a, b) = (f.open("a"), f.open("b"));
+        runs.start(windows::project_of_label(&a).unwrap());
+        f.guard(&a);
+        close(&f, &b, &[&a]);
+        let ask = f.next_ask();
+        if then == "crashed" {
+            on_process_gone(&f.webview(&a));
+            drop(f.runs_question());
+            f.time_out(&a, &ask);
+        } else {
+            f.time_out(&a, &ask);
+            assert_eq!(f.hung_questions().len(), 1);
+            if then == "hung then crashed" {
+                on_process_gone(&f.webview(&a));
+                f.until("the tab is not marked", || {
+                    f.tabs().model().entry(&a).unwrap().dead
+                });
+                std::thread::sleep(Duration::from_millis(100));
+            } else {
+                assert!(!f.ack(&a, &ask), "웹뷰도 묻는다");
+            }
+        }
+        assert!(f.questions().is_empty(), "{then}");
+        assert!(f.tabs().model().asked(&a).is_some(), "{then}");
+    }
+}
+
+/// 탭이 죽었다는 신호를 받고 아직 묻기 전에 받음의 시한이 지나도 대화상자는 하나다.
+#[test]
+fn a_crash_and_the_ack_deadline_together_ask_once() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    runs.start(windows::project_of_label(&a).unwrap());
+    f.guard(&a);
+    close(&f, &b, &[&a]);
+    let ask = f.next_ask();
+    let tabs = f.tabs();
+    // 죽음의 뒤처리가 이 잠금을 기다린다.
+    let ops = tabs.ops();
+    on_process_gone(&f.webview(&a));
+    f.time_out(&a, &ask);
+    assert!(f.questions().is_empty(), "죽은 탭을 멈췄다고 묻는다");
+    drop(ops);
+    drop(f.runs_question());
+}
+
+/// 대화상자가 떠 있는 동안 시작된 실행은 보인 적이 없다 — [끝내고 닫기] 를 골라도 끝내지 않고 다시 묻는다. 그사이 끝난 실행은 묻지 않는다.
+#[test]
+fn a_run_started_during_the_question_is_asked_about_before_it_ends() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let project = windows::project_of_label(&a).unwrap().to_owned();
+    runs.start(&project);
+    on_process_gone(&f.webview(&a));
+    close(&f, &b, &[&a]);
+    let (question, reply) = f.runs_question();
+    assert_eq!(question.names(), ["dev"]);
+    // 이름이 같아도 다른 실행이다.
+    let late = runs.start(&project);
+    reply(true);
+    let (question, reply) = f.runs_question();
+    assert_eq!(question.names(), ["dev", "dev"]);
+    assert!(f.tabs().has(&a) && runs.running(&project, &late));
+    runs.0.stop(&project, &late).unwrap();
+    reply(true);
+    f.until("the tab stayed", || !f.tabs().has(&a));
+}
+
+/// 뜨는 중인 탭을 두고 물은 것은 문서가 시작돼도 거두지 않는다 — 거두면 답을 눌러도 아무 일이 없다.
+#[test]
+fn a_question_about_a_loading_tab_survives_its_page_start() {
+    let f = Fixture::new();
+    let runs = TestRuns::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    runs.start(windows::project_of_label(&a).unwrap());
+    close(&f, &b, &[&a]);
+    let (_, reply) = f.runs_question();
+    assert_eq!(f.tabs().model().page_started(&a), None);
+    reply(true);
+    f.until("the answer was ignored", || !f.tabs().has(&a));
 }
 
 // ── 옮기기 ────────────────────────────────────────────────────────────────
@@ -1578,7 +1700,58 @@ fn the_native_questions_are_written_in_both_languages() {
             let id = format!("{question}-{part}");
             assert_ne!(l.format(&id, Some(&args)), id, "{locale}");
         }
+        // 누른 단추를 이름으로 가른다.
+        assert_ne!(
+            l.text(&format!("{question}-close")),
+            l.text(&format!("{question}-wait"))
+        );
     }
+}
+
+/// 닫기 단추를 누른 때만 닫는다 — rfd 가 OS 마다 돌려주는 값([`Reported`] 의 표) 그대로. 그냥 닫힘 · 다른 단추 · 모르는 값은 탭을 남긴다.
+/// 이름을 돌려주는 OS 에서는 Return 을 받는 첫 단추가 잃지 않는 쪽이다.
+#[test]
+fn only_the_close_button_closes_the_tab() {
+    use MessageDialogResult::{Cancel, Custom, No, Ok, Yes};
+    type Press = fn(&str) -> MessageDialogResult;
+    let named: Press = |name| Custom(name.to_owned());
+    let table: [(&str, Reported, Press, Press); 3] = [
+        ("macos", Reported::Name, named, named),
+        ("windows", Reported::Name, named, named),
+        ("gtk3", Reported::Slot, |_| Ok, |_| Cancel),
+    ];
+    for (os, reported, press_first, press_second) in table {
+        for (wait, close) in [("Wait", "Close"), ("Same", "Same"), ("", "")] {
+            let MessageButtons::OkCancelCustom(first, second) = reported.buttons(wait, close)
+            else {
+                panic!("two named buttons");
+            };
+            let closes = |result| reported.pressed_close(&result, wait, close);
+            assert_eq!(
+                closes(press_first(&first)),
+                first == close && wait != close,
+                "{os} {wait}"
+            );
+            assert_eq!(
+                closes(press_second(&second)),
+                second == close && wait != close,
+                "{os} {wait}"
+            );
+            if reported == Reported::Name {
+                assert_eq!(first, wait, "{os}");
+            }
+            let unknown = Custom("?".to_owned());
+            for other in [Cancel, Yes, No, unknown] {
+                assert!(!closes(other.clone()), "{os} {wait} {other:?}");
+            }
+        }
+    }
+    let here = if cfg!(any(target_os = "macos", windows)) {
+        Reported::Name
+    } else {
+        Reported::Slot
+    };
+    assert_eq!(Reported::HERE, here);
 }
 
 // ── 창 닫기의 연결 ───────────────────────────────────────────────────────

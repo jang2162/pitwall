@@ -28,7 +28,7 @@ use tauri::{
 use crate::windows::{self, Activation, PendingOpens, ProjectOpen, WindowKind};
 use crate::{ipc, launch, update};
 use pw_i18n::{FluentArgs, I18n};
-use tauri_plugin_dialog::{DialogExt as _, MessageDialogButtons, MessageDialogKind};
+use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
 
 pub mod commands;
 pub mod contract;
@@ -73,8 +73,15 @@ struct NativeQuestion {
     tab: String,
     /// 글의 메시지 id. 제목 · 닫기 · 그만두기 단추는 `<id>-title` · `<id>-close` · `<id>-wait`.
     text: &'static str,
-    /// 닫으면 끝나는 실행의 이름.
-    runs: Vec<String>,
+    /// 닫으면 끝나는 실행.
+    runs: Vec<EndingRun>,
+}
+
+/// 탭을 닫으면 끝나는 실행 하나.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct EndingRun {
+    id: String,
+    name: String,
 }
 
 /// 네이티브 대화상자의 답. 참이면 닫는다.
@@ -1175,7 +1182,7 @@ fn advance<R: Runtime>(app: &AppHandle<R>, window: &str) {
         let step = tabs.model().next_step(window);
         match step {
             Step::Idle => return,
-            Step::Unasked { tab, request } => close_unless_running(app, &tab, request),
+            Step::Unasked { tab, request } => close_unless_running(app, &tab, request, &[]),
             Step::Ask {
                 tab,
                 request,
@@ -1230,47 +1237,80 @@ fn close_asked<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64) -> bool 
     reason.is_some()
 }
 
-/// 탭 `tab` 을 닫으면 끝나는 실행의 이름. 닫을 때의 정리(`ipc::webview_gone`)와 같은 프로젝트를 본다 — 다르면 묻지 않은 실행이 끝난다.
+/// 탭 `tab` 을 닫으면 끝나는 실행. 닫을 때의 정리(`ipc::webview_gone`)와 같은 프로젝트를 본다 — 다르면 묻지 않은 실행이 끝난다.
 /// 다른 머신의 실행은 그 머신의 Host 에서 그대로 돌아 여기 없다.
-fn runs_ending_with<R: Runtime>(app: &AppHandle<R>, tab: &str) -> Vec<String> {
+fn runs_ending_with<R: Runtime>(app: &AppHandle<R>, tab: &str) -> Vec<EndingRun> {
     launch::projects_of_tab(app, tab)
         .iter()
         .flat_map(|project| pw_run::runs::live_in_project(project))
-        .map(|run| run.name)
+        .map(|run| EndingRun {
+            id: run.run_id,
+            name: run.name,
+        })
         .collect()
 }
 
 /// 스스로 묻지 못하는 탭(죽음 · 멈춤 · 띄우지 않음)의 요청 `request` 를 닫는 것으로 끝낸다. 함께 끝날 실행이 있으면 네이티브로 먼저
-/// 묻는다 — 묻지 않으면 실행이 조용히 끝난다. [`Tabs::ops`] 를 쥔 채 부른다.
-fn close_unless_running<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64) {
+/// 묻는다 — 묻지 않으면 실행이 조용히 끝난다. `agreed` 는 사람이 이미 끝내도 된다고 한 실행이다: 대화상자가 떠 있는 동안 시작된 실행이
+/// 있으면 다시 묻는다. [`Tabs::ops`] 를 쥔 채 부른다.
+fn close_unless_running<R: Runtime>(
+    app: &AppHandle<R>,
+    tab: &str,
+    request: u64,
+    agreed: &[EndingRun],
+) {
     let runs = runs_ending_with(app, tab);
-    if runs.is_empty() {
+    if runs.iter().all(|run| agreed.contains(run)) {
         close_asked(app, tab, request);
         return;
     }
-    let loaded = {
+    // 띄우지 않은 탭은 물으려고 띄우지 않는다. 멈춘 탭은 탭 줄을 그리지 못해, 보이면 다른 탭으로 돌아갈 단추가 없다.
+    let show = {
         let tabs = app.state::<Tabs>();
-        let model = tabs.model();
-        if model.asked(tab) != Some(request) {
+        let mut model = tabs.model();
+        if !model.ask_natively(tab, request) {
             return;
         }
-        model.entry(tab).is_some_and(|e| e.loaded)
+        model.entry(tab).is_some_and(|e| e.loaded && !e.hung)
     };
-    // 띄우지 않은 탭은 물으려고 띄우지 않는다.
-    if loaded {
+    if show {
         warn_err("showing the tab that asks", activate(app, tab, false));
     }
     let (handle, id) = (app.clone(), tab.to_owned());
     let question = NativeQuestion {
         tab: tab.to_owned(),
         text: "tab-runs",
-        runs,
+        runs: runs.clone(),
     };
-    ask_natively(
-        app,
-        question,
-        Box::new(move |close| later(&handle, move |app| answer_close(app, &id, request, close))),
-    );
+    let answer = Box::new(move |close: bool| {
+        later(&handle, move |app| {
+            native_answer(app, &id, request, close, show, &runs);
+        });
+    });
+    ask_natively(app, question, answer);
+}
+
+/// 네이티브 대화상자의 답. 이미 거둔 요청이면 버린다. 그만두면 `show` 일 때만 그 탭을 보인다([`withdraw`]). `agreed` 는 그 대화상자가 보인
+/// 실행이다.
+fn native_answer<R: Runtime>(
+    app: &AppHandle<R>,
+    tab: &str,
+    request: u64,
+    close: bool,
+    show: bool,
+    agreed: &[EndingRun],
+) {
+    let tabs = app.state::<Tabs>();
+    let _ops = tabs.ops();
+    if tabs.model().asked(tab) != Some(request) {
+        return;
+    }
+    if !close {
+        return withdraw(app, tab, show);
+    }
+    let window = tabs.model().window_of(tab).map(|w| w.label.clone());
+    close_unless_running(app, tab, request, agreed);
+    advance(app, &window.unwrap_or_default());
 }
 
 /// 그 탭에 묻던 닫기를 거둔다(묻고 있지 않으면 아무것도 하지 않는다). 창 · 앱을 닫던 중이면 그것도 그만두고 끝내기 · 다시 시작을 거둔다.
@@ -1309,20 +1349,10 @@ fn ack_due<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64) {
         "a tab did not hear that it is being closed; asking natively"
     );
     let (handle, id) = (app.clone(), tab.to_owned());
+    // 이 대화상자는 편집만 묻는다 — 끝날 실행은 답 뒤에 따로 묻는다.
     let answer = Box::new(move |close: bool| {
         later(&handle, move |app| {
-            let tabs = app.state::<Tabs>();
-            let _ops = tabs.ops();
-            if tabs.model().asked(&id) != Some(request) {
-                return;
-            }
-            if !close {
-                return withdraw(app, &id, false);
-            }
-            let window = tabs.model().window_of(&id).map(|w| w.label.clone());
-            // 이 대화상자는 편집만 물었다.
-            close_unless_running(app, &id, request);
-            advance(app, &window.unwrap_or_default());
+            native_answer(app, &id, request, close, false, &[]);
         });
     });
     let question = NativeQuestion {
@@ -1344,7 +1374,8 @@ fn ask_natively<R: Runtime>(app: &AppHandle<R>, question: NativeQuestion, answer
     show_question(app, &question, answer);
 }
 
-/// 「닫기 / 그만두기」 대화상자. 글은 네이티브 메뉴와 같은 카탈로그(`extensions/i18n-default/i18n/*/menu.ftl`)에 있다.
+/// 「그만두기 / 닫기」 대화상자. 단추의 차례와 답을 읽는 법은 [`Reported`]. macOS 의 Esc 는 이름이 「Cancel」 인 단추에만 걸린다 — 다른
+/// 이름이면 아무 단추도 누르지 않는다. 글은 네이티브 메뉴와 같은 카탈로그(`extensions/i18n-default/i18n/*/menu.ftl`)에 있다.
 #[cfg_attr(test, allow(dead_code))]
 fn show_question<R: Runtime>(app: &AppHandle<R>, question: &NativeQuestion, answer: NativeAnswer) {
     let (window, title) = {
@@ -1359,28 +1390,78 @@ fn show_question<R: Runtime>(app: &AppHandle<R>, question: &NativeQuestion, answ
     };
     let mut args = FluentArgs::new();
     args.set("count", question.runs.len());
-    args.set("runs", question.runs.join(", "));
+    let names: Vec<&str> = question.runs.iter().map(|run| run.name.as_str()).collect();
+    args.set("runs", names.join(", "));
     args.set(
         "name",
         title.unwrap_or_else(|| windows::APP_TITLE.to_owned()),
     );
     let l = app.state::<std::sync::Arc<I18n>>().localizer();
     let say = |part: &str| l.format(&format!("{}{part}", question.text), Some(&args));
-    let dialog = app
-        .dialog()
-        .message(say(""))
-        .title(say("-title"))
-        .kind(MessageDialogKind::Warning)
-        // 대화상자를 그냥 닫으면 거짓이 온다 — 잃는 것이 있는 쪽을 「확인」 자리에 두고 나머지를 모두 그만두기로 읽는다.
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            say("-close"),
-            say("-wait"),
-        ));
-    let dialog = match window.and_then(|label| app.get_window(&label)) {
-        Some(window) => dialog.parent(&window),
-        None => dialog,
+    let (wait, close) = (say("-wait"), say("-close"));
+    let dialog = AsyncMessageDialog::new()
+        .set_title(say("-title"))
+        .set_description(say(""))
+        .set_level(MessageLevel::Warning)
+        .set_buttons(Reported::HERE.buttons(&wait, &close));
+    let handle = app.clone();
+    // rfd 는 메인 스레드에서 띄운다. 답은 다른 스레드에서 기다린다.
+    let shown = app.run_on_main_thread(move || {
+        let dialog = match window.and_then(|label| handle.get_window(&label)) {
+            Some(window) => dialog.set_parent(&window),
+            None => dialog,
+        };
+        let pressed = dialog.show();
+        std::thread::spawn(move || {
+            let pressed = tauri::async_runtime::block_on(pressed);
+            answer(Reported::HERE.pressed_close(&pressed, &wait, &close));
+        });
+    });
+    warn_err("showing a question", shown);
+}
+
+/// 이름을 준 단추 둘(`OkCancelCustom`)의 대화상자에서 rfd 0.16.0 의 `AsyncMessageDialog` 가 돌려주는 값의 꼴. 소스의
+/// `src/backend/` 에서 읽었다(rfd 를 올리면 다시 본다):
+///
+/// | OS(백엔드) | 첫 단추 | 둘째 단추 | 단추 없이 닫힘 |
+/// | --- | --- | --- | --- |
+/// | macOS(`macos`) | `Custom(이름)` | `Custom(이름)` | `Cancel` |
+/// | Windows(`win_cid`, `common-controls-v6`) | `Custom(이름)` | `Custom(이름)` | `Cancel` |
+/// | Linux(`gtk3` 의 `show_async`) | `Ok` | `Cancel` | `Cancel` |
+///
+/// Windows 의 기능과 Linux 의 백엔드는 tauri-plugin-dialog 의 기본 기능이 켠다(`cargo tree -i rfd -e features --target …`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reported {
+    /// 누른 단추의 이름. 첫 단추가 Return 을 받으므로 잃지 않는 쪽을 앞에 둔다.
+    Name,
+    /// 단추의 자리. 둘째 단추와 그냥 닫힘이 같은 값이라 닫기를 첫 단추에 둔다.
+    Slot,
+}
+
+impl Reported {
+    const HERE: Self = if cfg!(any(target_os = "macos", windows)) {
+        Self::Name
+    } else {
+        Self::Slot
     };
-    dialog.show(answer);
+
+    fn buttons(self, wait: &str, close: &str) -> MessageButtons {
+        let (first, second) = match self {
+            Self::Name => (wait, close),
+            Self::Slot => (close, wait),
+        };
+        MessageButtons::OkCancelCustom(first.to_owned(), second.to_owned())
+    }
+
+    /// 닫기 단추를 누른 것인가. 그 밖의 결과는 모두 — 단추 없이 닫힘, 모르는 값 — 탭을 남긴다. 번역이 두 단추에 같은 이름을 주면 사람도
+    /// 무엇을 눌렀는지 모르므로 닫지 않는다.
+    fn pressed_close(self, result: &MessageDialogResult, wait: &str, close: &str) -> bool {
+        wait != close
+            && match self {
+                Self::Name => matches!(result, MessageDialogResult::Custom(name) if name == close),
+                Self::Slot => *result == MessageDialogResult::Ok,
+            }
+    }
 }
 
 /// 창 하나가 닫기를 거절했다: 끝내기와 업데이트 뒤의 다시 시작을 거둔다. 단일 파일 창도 부른다(`window_close_cancelled`).
@@ -1524,20 +1605,22 @@ pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
     let Some(tabs) = app.try_state::<Tabs>() else {
         return;
     };
-    let (asked, again, in_dialog) = {
+    let (asked, again) = {
         let mut model = tabs.model();
+        // 네이티브 대화상자가 이미 묻고 있으면 답은 거기서 온다.
+        let asked = model.asked(id).filter(|_| !model.asks_natively(id));
         let Some(entry) = model.entry_mut(id) else {
             return;
         };
-        // 이미 죽었거나 멈춘 탭을 닫던 중이면 네이티브 대화상자가 떠 있다.
-        let in_dialog = entry.dead || entry.hung;
         // 오류 페이지마저 죽었으면 곧바로 다시 옮기지 않는다 — 되풀이해 죽지 않게. 탭을 다시 고르면 옮긴다.
         let again = entry.dead && entry.error_page;
         entry.dead = true;
         entry.error_page = false;
         entry.guarded = false;
+        // 오류 페이지는 멈추지 않았다.
+        entry.hung = false;
         entry.marks = TabMarks::default();
-        (model.asked(id), again, in_dialog)
+        (asked, again)
     };
     let id = id.to_owned();
     later(app, move |app| {
@@ -1548,10 +1631,10 @@ pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
             return answer_close(app, &id, request, true);
         }
         mark_dead(app, &id, again);
-        if let Some(request) = asked.filter(|_| !in_dialog) {
+        if let Some(request) = asked {
             let tabs = app.state::<Tabs>();
             let _ops = tabs.ops();
-            close_unless_running(app, &id, request);
+            close_unless_running(app, &id, request, &[]);
         }
     });
 }

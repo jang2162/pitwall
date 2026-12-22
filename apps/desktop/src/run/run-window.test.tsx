@@ -352,6 +352,35 @@ it("shows a hidden tab before it asks about the runs, only when there are some",
   expect(show).toHaveBeenCalledTimes(1);
 });
 
+it("asks again about a run that started while it was asking, not about the ones already shown", async () => {
+  host.runs = [runInfo({ runId: "r1", name: "dev" })];
+  await mount();
+  const items = () =>
+    [...document.querySelectorAll("[data-testid=run-close-item] .font-medium")].map(
+      (e) => e.textContent,
+    );
+  const confirm = async () => {
+    const button = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "끝내고 닫기",
+    )!;
+    await act(async () => button.click());
+    await settle();
+  };
+  let answer: Promise<boolean> | undefined;
+  await act(async () => void (answer = guard!()));
+  await settle();
+  host.runs = [...host.runs, runInfo({ runId: "late", name: "late" })];
+  await confirm();
+  expect(items()).toEqual(["dev", "late"]);
+  // 다시 묻는 동안 시작된 것도 묻는다.
+  host.runs = [...host.runs, runInfo({ runId: "later", name: "later" })];
+  await confirm();
+  expect(items()).toEqual(["dev", "late", "later"]);
+  await confirm();
+  expect(items()).toEqual([]);
+  await expect(answer).resolves.toBe(true);
+});
+
 it("closes without asking when nothing is running", async () => {
   host.runs = [runInfo({ runId: "old", state: "exited", exit: { code: 0, signal: null } })];
   await mount();

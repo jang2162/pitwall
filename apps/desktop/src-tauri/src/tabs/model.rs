@@ -71,6 +71,8 @@ struct Ask {
     request: u64,
     /// 웹뷰가 받았다고 알렸다 — 이제 답은 사람에게 달렸다. 웹뷰에 묻지 않은 것([`Step::Unasked`])은 처음부터 참이다.
     acked: bool,
+    /// 네이티브 대화상자가 떠 있다 — 이 물음의 답은 웹뷰가 아니라 거기서 온다. 탭 하나에 대화상자가 둘 뜨지 않게 하는 표지다.
+    native: bool,
 }
 
 /// 진행 중인 닫기. 창 하나에 여럿일 수 있고 서로 기다리지 않는다 — 답하지 않는 탭 하나가 다른 탭의 닫기를 붙들지 않게. 닫기 하나는 한 번에
@@ -448,6 +450,7 @@ impl Model {
                 tab: tab.clone(),
                 request,
                 acked: !answers,
+                native: false,
             });
             self.next_request = request;
             if !answers {
@@ -490,36 +493,60 @@ impl Model {
         Some(ask.request)
     }
 
-    /// 그 탭에 새 문서가 떴다. 옛 문서에 묻던 것이 있으면 답이 오지 않을 그 요청을 돌려준다. 죽은 탭의 오류 페이지가 뜬 것이면 묻는 이가
-    /// 페이지가 아니라 네이티브 대화상자라 답이 온다.
+    /// 그 탭에 새 문서가 떴다. 옛 문서에 묻던 것이 있으면 답이 오지 않을 그 요청을 돌려준다. 네이티브 대화상자가 묻고 있으면
+    /// 답은 거기서 온다.
     pub fn page_started(&mut self, tab: &str) -> Option<u64> {
         let entry = self.entry_mut(tab)?;
         entry.guarded = false;
         entry.hung = false;
         entry.marks = TabMarks::default();
-        if entry.dead { None } else { self.asked(tab) }
+        self.asked(tab).filter(|_| !self.asks_natively(tab))
     }
 
-    /// 웹뷰가 물음을 받았다. 지금 기다리는 요청이 아니면 거짓이다(그사이 거뒀다).
+    /// 그 탭을 두고 네이티브 대화상자가 떠 있다.
+    pub fn asks_natively(&self, tab: &str) -> bool {
+        self.window_of(tab)
+            .is_some_and(|w| w.asks().any(|ask| ask.tab == tab && ask.native))
+    }
+
+    /// 그 요청을 네이티브 대화상자로 묻기 시작한다. 이미 거둔 요청이면 거짓.
+    pub fn ask_natively(&mut self, tab: &str, request: u64) -> bool {
+        let hung = self.entry(tab).is_some_and(|e| e.hung);
+        let Some(ask) = self.ask_mut(tab, request) else {
+            return false;
+        };
+        ask.native = true;
+        // 이제 답은 사람에게 달렸다 — 받음의 시한이 지나도 멈춘 것이 아니다. 멈춘 탭만은 그대로 둔다: 다시 닫으려 해도 보이지 않게
+        // ([`Model::start_closing`]) — 탭 줄을 그리지 못한다.
+        ask.acked = !hung;
+        true
+    }
+
+    /// 웹뷰가 물음을 받았다. 웹뷰가 물을 요청이 아니면(그사이 거뒀다 · 네이티브 대화상자가 묻고 있다) 거짓이다.
     pub fn ack(&mut self, tab: &str, request: u64) -> bool {
         // 거둔 요청이어도 페이지가 깨어난 것은 맞다.
         if let Some(entry) = self.entry_mut(tab) {
             entry.hung = false;
         }
-        let Some(ask) = self.ask_mut(tab, request) else {
+        let Some(ask) = self.ask_mut(tab, request).filter(|ask| !ask.native) else {
             return false;
         };
         ask.acked = true;
         true
     }
 
-    /// 그 요청을 아직 기다리는데 웹뷰가 받았다고도 하지 않았으면 멈춘 탭으로 적고 참을 돌려준다.
+    /// 그 요청을 아직 기다리는데 웹뷰가 받았다고도 하지 않았으면 멈춘 탭으로 적고 참을 돌려준다 — 부른 쪽이 네이티브로
+    /// 묻는다. 그사이 죽은 탭이면 거짓이다: 묻는 것은 `on_process_gone` 이 한다.
     pub fn mark_hung(&mut self, tab: &str, request: u64) -> bool {
-        let hung = self.ask_mut(tab, request).is_some_and(|ask| !ask.acked);
-        if let Some(entry) = self.entry_mut(tab).filter(|_| hung) {
-            entry.hung = true;
+        if self.entry(tab).is_none_or(|e| e.dead) {
+            return false;
         }
-        hung
+        let Some(ask) = self.ask_mut(tab, request).filter(|ask| !ask.acked) else {
+            return false;
+        };
+        ask.native = true;
+        self.entry_mut(tab).expect("found above").hung = true;
+        true
     }
 
     /// 그 탭에 묻던 닫기를 거둔다. 그 탭이 남으므로 창 전체의 닫기도 함께 거둔다. 다른 탭만 닫는 것은 그대로 간다.

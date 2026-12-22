@@ -130,8 +130,8 @@ export function App({
             <KeymapProvider native={native} log={log}>
               <AppActions native={native} kind={kind} />
               <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
-                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 맨 윗줄이 창을 옮기는 손잡이가 된다. 탭은 탭 줄이 맨 위이고, 프로젝트 탭은 그 아래
-                    둘째 줄이 툴바다(20-project-tabs.md 결정 PT-D4) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
+                {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 맨 윗줄이 창을 옮기는 손잡이가 된다. 탭은 탭 줄이 맨 위이고 그 아래 둘째 줄이
+                    툴바다(20-project-tabs.md 결정 PT-D4) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
                 {(kind === "project" || kind === "welcome") && <TabStrip native={tabsNative} />}
                 {kind !== "welcome" && (
                   <header

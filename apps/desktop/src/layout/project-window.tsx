@@ -123,7 +123,7 @@ import {
   usePanelVisible,
 } from "../notifications/notifications";
 import type { KeymapNative } from "../keymap/native";
-import type { TabsNative } from "../tabs/native";
+import type { BeforeAsk, TabsNative } from "../tabs/native";
 import { ProjectTabMarks } from "./project-tab-marks";
 import {
   activeCheckoutKey,
@@ -1330,17 +1330,28 @@ function ProjectWindowBody({
   // 묶음 · 레이아웃을 마저 쓴다. 실행을 먼저 묻는다 — 거기서 취소하면 미저장 대화상자를 지나지 않는다.
   const confirmRunsClose = runClose.confirm;
   const confirmRemoteClose = remoteClose.confirm;
+  const confirmClose = useCallback(
+    async (beforeAsk?: BeforeAsk) => {
+      const agreed = new Set<string>();
+      return (
+        (await confirmRunsClose(beforeAsk, agreed)) &&
+        (await confirmRemoteClose(beforeAsk)) &&
+        (await workspace.confirmWindowClose(beforeAsk)) &&
+        // 뒤의 질문이 떠 있는 동안 시작된 실행(에이전트)이 있으면 그것도 묻는다 — 보이지 않은 실행을 끝내지 않게.
+        (await confirmRunsClose(beforeAsk, agreed))
+      );
+    },
+    [confirmRunsClose, confirmRemoteClose, workspace],
+  );
   useEffect(
     () =>
       guardClose?.(async (beforeAsk) => {
-        if (!(await confirmRunsClose(beforeAsk))) return false;
-        if (!(await confirmRemoteClose(beforeAsk))) return false;
-        if (!(await workspace.confirmWindowClose(beforeAsk))) return false;
+        if (!(await confirmClose(beforeAsk))) return false;
         session.current?.flush();
         await projectState.store.flush(CLOSE_FLUSH_LIMIT_MS);
         return true;
       }),
-    [guardClose, workspace, projectState.store, confirmRunsClose, confirmRemoteClose],
+    [guardClose, projectState.store, confirmClose],
   );
   // 묶음이 바뀐 창은 다시 열 때까지 창 상태를 쓰지 않는다 — 창 연결은 옛 범위라 엉뚱한 자리를 겨눈다(bundle-change.tsx).
   const changed = bundleChange !== undefined;
@@ -1352,9 +1363,7 @@ function ProjectWindowBody({
     if (reopenTarget === undefined || !reopenProjectWindow) return undefined;
     return async () => {
       // 창 닫기와 같은 확인(남은 실행 · 다른 머신 셸 · 미저장 편집) — 다시 열기는 이 창을 닫는다.
-      if (!(await confirmRunsClose())) return;
-      if (!(await confirmRemoteClose())) return;
-      if (!(await workspace.confirmWindowClose())) return;
+      if (!(await confirmClose())) return;
       session.current?.flush();
       try {
         const how = await reopenProjectWindow(reopenTarget, projectState.store.snapshot());
@@ -1363,16 +1372,7 @@ function ProjectWindowBody({
         notify({ level: "error", title: strings.bundleChanged.failed, body: errorText(e) });
       }
     };
-  }, [
-    reopenTarget,
-    reopenProjectWindow,
-    confirmRunsClose,
-    confirmRemoteClose,
-    workspace,
-    projectState.store,
-    notify,
-    strings,
-  ]);
+  }, [reopenTarget, reopenProjectWindow, confirmClose, projectState.store, notify, strings]);
   useEffect(() => {
     const flush = () => {
       session.current?.flush();

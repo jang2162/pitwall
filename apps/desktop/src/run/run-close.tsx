@@ -96,29 +96,40 @@ export function useRunClosePrompt(
   tabs: RunTabs,
   client: RunClient | undefined,
   projectId: string | undefined,
-): { confirm(beforeAsk?: BeforeAsk): Promise<boolean>; element: ReactNode } {
+): {
+  /**
+   * 끝날 실행이 모두 끝내도 된다고 한 것일 때까지 묻는다 — 묻는 동안 시작된 실행을 보이지 않고 끝내지 않게. `agreed` 는 앞서 끝내도 된다고 한
+   * 실행(id)이고, 여기서 한 답을 더한다.
+   */
+  confirm(beforeAsk?: BeforeAsk, agreed?: Set<string>): Promise<boolean>;
+  element: ReactNode;
+} {
   const [question, setQuestion] = useState<{
     runs: RunInfo[];
     answer(close: boolean): void;
   }>();
   const open = useRef(false);
   const confirm = useCallback(
-    async (beforeAsk?: BeforeAsk) => {
+    async (beforeAsk?: BeforeAsk, agreed = new Set<string>()) => {
       if (open.current) return false;
       open.current = true;
       try {
-        const runs = await liveRuns(tabs, client, projectId);
-        if (runs.length === 0) return true;
-        await beforeAsk?.();
-        return await new Promise<boolean>((resolve) =>
-          setQuestion({
-            runs,
-            answer: (close) => {
-              setQuestion(undefined);
-              resolve(close);
-            },
-          }),
-        );
+        for (;;) {
+          const runs = await liveRuns(tabs, client, projectId);
+          if (runs.every((run) => agreed.has(run.runId))) return true;
+          await beforeAsk?.();
+          const close = await new Promise<boolean>((resolve) =>
+            setQuestion({
+              runs,
+              answer: (close) => {
+                setQuestion(undefined);
+                resolve(close);
+              },
+            }),
+          );
+          if (!close) return false;
+          for (const run of runs) agreed.add(run.runId);
+        }
       } finally {
         open.current = false;
       }
