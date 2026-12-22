@@ -689,8 +689,8 @@ git-askpass-notice-title =
     }
 # $host: the name in this Desktop's list of remote hosts
 git-askpass-remote-host = Remote host: { $host }
-# While locked, until typing pauses after the dialog opens
-git-askpass-locked = Locked to drop what you were typing — pause or click to answer
+# While the field or the buttons are locked after the dialog opens
+git-askpass-locked = Locked so a stray key or click cannot answer — pause for a moment
 git-askpass-input = Answer
 git-askpass-submit = OK
 git-askpass-cancel = Cancel

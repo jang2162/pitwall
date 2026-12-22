@@ -243,6 +243,12 @@ fn askpass_text_keeps_new_lines_and_drops_controls_bidi_and_the_overlong_tail() 
         exact,
         "the limit counts characters, not bytes"
     );
+    // 긴 빈 줄이 진짜 질문을 밀어내거나 상한 뒤로 잘리게 하지 못한다.
+    let blank = "\n\u{200B}\n \u{00A0}\n\u{2800}\n\u{3164}".repeat(200);
+    assert_eq!(
+        askpass_text(&format!("{blank}\nWelcome{blank}\npassword: {blank}")),
+        "Welcome\n\npassword: "
+    );
 }
 
 #[test]

@@ -674,8 +674,8 @@ git-askpass-notice-title =
     }
 # $host: 이 Desktop 의 원격 호스트 목록에 있는 이름
 git-askpass-remote-host = 원격 호스트: { $host }
-# 뜬 뒤 키가 멎을 때까지 잠근 동안
-git-askpass-locked = 치던 글을 막으려고 잠갔다 — 키를 잠깐 멈추거나 마우스로 누르면 풀린다
+# 뜬 뒤 칸이나 단추를 잠근 동안
+git-askpass-locked = 뜬 순간의 키 · 누름이 답이 되지 않게 잠갔다 — 잠깐 멈추면 풀린다
 git-askpass-input = 답
 git-askpass-submit = 확인
 git-askpass-cancel = 취소

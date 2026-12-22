@@ -37,10 +37,10 @@ pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(600);
 pub const MAX_PROMPT_CHARS: usize = 512;
 
 /// askpass 문장을 창에 보일 꼴로 다듬는다: 줄바꿈(`\n`)만 남기고 제어 문자(C0 · DEL · C1)를 빼고(탭은 빈칸), 양방향 제어 문자
-/// (방향 표식 · 덮어쓰기 · 고립)를 빼서 문장이 다른 글로 보이지 않게 하고, [`MAX_PROMPT_CHARS`] 에서 자른다.
+/// (방향 표식 · 덮어쓰기 · 고립)를 빼서 문장이 다른 글로 보이지 않게 하고, 이어진 빈 줄은 하나로(처음 · 끝의 빈 줄은 없이) 줄여
+/// 상대가 진짜 질문을 아래로 밀거나 잘리게 하지 못하게 하고, [`MAX_PROMPT_CHARS`] 에서 자른다.
 pub fn askpass_text(raw: &str) -> String {
-    let mut text = String::new();
-    for (count, c) in raw
+    let clean: String = raw
         .chars()
         .filter_map(|c| match c {
             '\n' => Some('\n'),
@@ -48,15 +48,42 @@ pub fn askpass_text(raw: &str) -> String {
             c if c.is_control() || is_bidi_control(c) => None,
             c => Some(c),
         })
-        .enumerate()
-    {
-        if count == MAX_PROMPT_CHARS {
-            text.push('…');
-            break;
+        .collect();
+    let mut lines: Vec<&str> = Vec::new();
+    for line in clean.split('\n') {
+        if !is_blank(line) {
+            lines.push(line);
+        } else if lines.last().is_some_and(|last| !last.is_empty()) {
+            lines.push("");
         }
-        text.push(c);
     }
-    text
+    if lines.last() == Some(&"") {
+        lines.pop();
+    }
+    let text = lines.join("\n");
+    match text.char_indices().nth(MAX_PROMPT_CHARS) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text,
+    }
+}
+
+/// 화면에 아무것도 보이지 않는 줄: 공백과 폭이 없거나 빈 글자뿐이다.
+fn is_blank(line: &str) -> bool {
+    line.chars().all(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '\u{00AD}'
+                    | '\u{115F}'
+                    | '\u{1160}'
+                    | '\u{200B}'..='\u{200D}'
+                    | '\u{2060}'..='\u{2064}'
+                    | '\u{2800}'
+                    | '\u{3164}'
+                    | '\u{FEFF}'
+                    | '\u{FFA0}'
+            )
+    })
 }
 
 /// 글의 방향을 바꾸는 보이지 않는 문자(Unicode 「Bidi_Control」).

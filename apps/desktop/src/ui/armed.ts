@@ -1,5 +1,5 @@
 // 저절로 뜨는 다이얼로그의 잠금. 사람이 다른 곳에 치던 키 · 누르던 클릭이 뜬 순간의 다이얼로그에 닿아 답이 되지 않게 한다. MCP 승인
-// (mcp/approval-dialog.tsx)의 허용 단추와 askpass(git/git-prompts.tsx)의 답 · 취소가 쓴다.
+// (mcp/approval-dialog.tsx)의 허용 단추와 askpass(git/git-prompts.tsx)의 칸 · 단추가 쓴다.
 
 import { type RefObject, useEffect, useState } from "react";
 
@@ -19,7 +19,8 @@ export const ARM_DELAY_MS = 1000;
  * `answerIn` 을 주면 글로 답하는 다이얼로그(askpass)의 규칙이다. 치던 글이 답이 되는 것만 막으면 되므로 MCP 승인보다 느슨하다 — 승인에는
  * 주지 않는다:
  * - 입력 칸 안의 키도 다시 센다. 뜨자마자 포커스가 칸으로 가서, 에디터에 치던 글이 그 칸의 키로 온다.
- * - 그 요소 안의 입력 칸 · 단추를 포인터로 누르면 곧바로 푼다. 다른 곳의 누름은 세기를 바꾸지 않는다.
+ * - 그 요소 안의 입력 칸을 포인터로 누르면 곧바로 푼다 — 답할 뜻이고, 누름 자체는 답이 아니다. 단추의 누름은 풀지 않는다: 답이 되는 단추는
+ *   `answerIn` 없는 잠금을 따로 둔다. 칸 밖의 누름은 세기를 바꾸지 않는다.
  * - 한 번 풀리면 다시 잠그지 않는다. 암호를 복사하러 다른 앱에 다녀와도 이어서 넣는다.
  */
 export function useArmed(
@@ -52,8 +53,8 @@ export function useArmed(
       if (done) return;
       if (answerIn) {
         if (event.type !== "keydown") {
-          const control = event.target instanceof Element && event.target.closest("input, button");
-          if (control && answerIn.current?.contains(control)) arm();
+          const input = event.target instanceof Element && event.target.closest("input");
+          if (input && answerIn.current?.contains(input)) arm();
           return;
         }
       } else if (event.target instanceof HTMLInputElement) return;

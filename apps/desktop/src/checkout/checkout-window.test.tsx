@@ -81,6 +81,12 @@ function emit(topic: string) {
   for (const send of fake.emitters) send(topic);
 }
 
+// 뜬 순간의 잠금(git/askpass-dialog.test.tsx 가 본다)을 기다리지 않는다.
+vi.mock("../ui/armed", async (original) => ({
+  ...(await original<typeof import("../ui/armed")>()),
+  ARM_DELAY_MS: 0,
+}));
+
 vi.mock("../tauri-transport", async () => {
   const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
   const { DEFAULT_KEYMAP_TOML } = await import("../keymap/default-keymap");
@@ -1084,7 +1090,7 @@ it("sends what was typed in another machine's git password prompt to that machin
   await settle();
   await settle();
   const submit = document.querySelector<HTMLButtonElement>(
-    "[data-testid=git-askpass-dialog] button[type=submit]",
+    "[data-testid=git-askpass-dialog] button[data-variant=primary]",
   )!;
   await act(async () => submit.click());
   await settle();
@@ -1141,7 +1147,9 @@ it("asks the remote ssh question in a project tab, and listens before it opens t
     "원격 호스트: mini",
   );
   dialog.querySelector<HTMLInputElement>("input")!.value = "typed";
-  await act(async () => dialog.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+  await act(async () =>
+    dialog.querySelector<HTMLButtonElement>("button[data-variant=primary]")!.click(),
+  );
   await settle();
   expect(askpassDialogs()).toHaveLength(0);
   expect(fake.byTarget.get(HOST)!.filter((c) => c.method === "remote.prompt.answer")).toEqual([
@@ -1190,7 +1198,7 @@ it("asks one question at a time when git and the remote ssh both ask", async () 
   expect(askpassDialogs()).toHaveLength(1);
   expect(askpassDialogs()[0]!.textContent).toContain("me@git.example");
   await act(async () =>
-    askpassDialogs()[0]!.querySelector<HTMLButtonElement>("button[type=submit]")!.click(),
+    askpassDialogs()[0]!.querySelector<HTMLButtonElement>("button[data-variant=primary]")!.click(),
   );
   await vi.waitFor(() => expect(askpassDialogs()[0]?.textContent).toContain("me@mini's password"));
   expect(askpassDialogs()).toHaveLength(1);
