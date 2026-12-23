@@ -59,7 +59,7 @@ search-placeholder-db-objects = Table or view name (only those the explorer has 
 search-placeholder-recent-files = File name
 search-empty = Nothing found
 search-more = More
-search-no-recent-files = No files opened in this window yet
+search-no-recent-files = No files opened in this project yet
 search-files-searching = Searching…
 search-files-busy = File search is busy, searching again shortly
 # $message: why it failed
@@ -69,7 +69,7 @@ search-files-truncated = { $shown } of { $matched }
 # $line: the line to go to (from 1)
 search-files-at-line = line { $line }
 search-recent-badge = recent
-search-current-project = this window
+search-current-project = this tab
 machine-this = This computer
 machine-marks-label = Machines
 machine-mark-title = Machine: { $machine }
@@ -433,7 +433,7 @@ checkout-add-title = Add Remote Checkout
 checkout-add-into = Adds another machine's checkout to “{ $project }”. It must be the same repository (a clone with a common commit).
 checkout-add-new = Makes a new project from a repository on this machine. It has no checkout on this computer.
 checkout-add-machine = Machine
-checkout-add-no-machines = No machine to pick — connect to it once from Remote Hosts in the welcome window
+checkout-add-no-machines = No machine to pick — connect to it once from Remote Hosts in a new tab
 checkout-add-path = Path
 checkout-add-path-hint = An absolute path on that machine (inside the Relay's roots)
 checkout-add-submit = Add
@@ -620,3 +620,64 @@ settings-sync-secrets-dropped = { $count ->
     [one] { $count } secret of this machine was dropped — the received list moved, so it could not be carried over. Add it again.
    *[other] { $count } secrets of this machine were dropped — the received list moved, so they could not be carried over. Add them again.
 }
+
+## Project tab strip (src/tabs/tab-strip.tsx)
+
+tabs-label = Project tabs
+# Name of a tab that shows the new tab page instead of a project, and of the + button.
+tabs-new-tab = New Tab
+tabs-close = Close { $name }
+tabs-unsaved = Unsaved changes
+tabs-approvals =
+    { $count ->
+        [one] { $count } MCP approval waiting
+       *[other] { $count } MCP approvals waiting
+    }
+tabs-machine = Working on { $name }
+tabs-dead = Stopped unexpectedly
+# The page of a tab whose webview process ended (src/tabs/crashed-tab.tsx). $name: project name
+tabs-crashed-title = “{ $name }” stopped unexpectedly
+tabs-crashed-title-unnamed = This tab stopped unexpectedly
+tabs-crashed-lost = This tab lost:
+tabs-crashed-lost-edits = Unsaved edits
+tabs-crashed-lost-terminals = Terminals running on this computer
+tabs-crashed-kept = Saved files and running run configurations are not affected. Reloading opens the project again.
+tabs-crashed-reload = Reload
+tabs-crashed-close = Close Tab
+# $command: show | newTab | close | closeOthers | move | reveal | reorder
+tabs-failed =
+    { $command ->
+        [show] Could not show the tab: { $message }
+        [newTab] Could not open a new tab: { $message }
+        [close] Could not close the tab: { $message }
+        [closeOthers] Could not close the other tabs: { $message }
+        [move] Could not move the tab: { $message }
+        [reveal] Could not show the folder: { $message }
+       *[other] Could not reorder the tabs: { $message }
+    }
+tabs-dismiss = Dismiss
+tabs-menu-close = Close
+tabs-menu-close-others = Close Other Tabs
+tabs-menu-move-to-new-window = Move Tab to New Window
+tabs-menu-move-to-window = Move Tab to Window
+# $platform: mac | win | linux
+tabs-menu-reveal =
+    { $platform ->
+        [mac] Reveal in Finder
+        [win] Show in Explorer
+       *[other] Show in File Manager
+    }
+tabs-action-next = Next Project Tab
+tabs-action-previous = Previous Project Tab
+tabs-action-new = New Tab
+tabs-action-close = Close Project Tab
+tabs-action-close-others = Close Other Project Tabs
+tabs-action-move-to-new-window = Move Project Tab to New Window
+tabs-action-move-to-window = Move Project Tab to Window
+# $platform: mac | win | linux
+tabs-action-reveal =
+    { $platform ->
+        [mac] Reveal Project in Finder
+        [win] Show Project in Explorer
+       *[other] Show Project in File Manager
+    }

@@ -1,8 +1,8 @@
-//! 앱 명령(Tauri `invoke`, `#[tauri::command]`)의 창 종류별 허용 목록. 목록에 없는 명령은 어느 창에서도 거절한다.
+//! 앱 명령(Tauri `invoke`, `#[tauri::command]`)의 웹뷰 종류별 허용 목록. 목록에 없는 명령은 어느 창에서도 거절한다.
 //!
 //! 앱 매니페스트가 없으면 Tauri 는 등록된 앱 명령을 모든 창에 연다 — capabilities(`capabilities/*.json`)는 플러그인 권한만
-//! 가른다. 그래서 [`ipc::install`](crate::ipc::install) 이 invoke handler 를 [`allowed`] 로 감싼다: 부른 창의 label 을
-//! [`WindowKind`] 로 읽어 그 종류에 열린 명령만 넘긴다. 모르는 label 의 창은 아무 명령도 부르지 못한다.
+//! 가른다. 그래서 [`ipc::install`](crate::ipc::install) 이 invoke handler 를 [`allowed`] 로 감싼다: 부른 웹뷰의 label(탭이 든 OS 창의
+//! label 이 아니다)을 [`WindowKind`] 로 읽어 그 종류에 열린 명령만 넘긴다. 모르는 label 의 창은 아무 명령도 부르지 못한다.
 //!
 //! 단일 파일 창(M1-24)이 웰컴 창의 명령으로 범위 밖 경로를 묻거나(`path_kind`) 다른 파일의 창을 만들지(`open_file_window`)
 //! 못하게 하는 것이 이 목록의 이유다. 명령을 더하면 [`COMMANDS`] 에도 더한다 — 빠뜨리면 모든 창이 거절하고 시험이 잡는다.
@@ -11,6 +11,8 @@ use crate::windows::WindowKind;
 use crate::windows::WindowKind::{File, Project, Settings, Welcome};
 
 const ALL: &[WindowKind] = &[Welcome, Settings, Project, File];
+/// 탭 창의 자식 웹뷰.
+const TABS: &[WindowKind] = &[Welcome, Project];
 
 /// 명령 이름과 그것을 부를 수 있는 창 종류. 각 창이 지금 쓰는 명령만 연다(웹뷰에서 부르는 곳은 머리 주석의 파일).
 pub const COMMANDS: &[(&str, &[WindowKind])] = &[
@@ -53,9 +55,37 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("reopen_project_window", &[Project]),
     // 단일 파일 창의 「프로젝트로 열기」(src/file-window/file-window.tsx).
     ("open_file_as_project", &[File]),
+    // 웹뷰가 든 창의 일(src/lsp/window-focus.ts, src/theme/adapters.ts) — 자기 창에만 닿는다(tabs/commands.rs).
+    ("window_bring_forward", ALL),
+    ("window_set_theme", ALL),
+    // 탭 줄(src/tabs/native.ts, 뜻은 tabs/contract.rs) — 자기 창의 탭에만 닿는다.
+    ("tabs_list", TABS),
+    // 다음 · 이전 탭의 단축키(src/keymap/native.ts, menu.rs).
+    ("menu_step_tab", TABS),
+    ("tabs_show", TABS),
+    ("tabs_close", TABS),
+    ("tabs_reorder", TABS),
+    ("tabs_new", TABS),
+    ("tabs_new_window", TABS),
+    ("tabs_move", TABS),
+    ("tabs_drag_move", TABS),
+    ("tabs_drag_end", TABS),
+    ("tabs_drop", TABS),
+    ("tabs_drag_slots", TABS),
+    ("tabs_move_targets", TABS),
+    ("tabs_guard_close", TABS),
+    ("tabs_ack_close", TABS),
+    ("tabs_answer_close", TABS),
+    ("tabs_set_title", TABS),
+    ("tabs_set_marks", TABS),
+    ("tabs_rendered", TABS),
+    ("tabs_set_visible", TABS),
+    ("tabs_reload", TABS),
+    // 새 탭 화면의 자리를 프로젝트로 바꾼다.
+    ("tabs_open_here", &[Welcome]),
 ];
 
-/// label 이 `label` 인 창이 `command` 를 부를 수 있는가.
+/// label 이 `label` 인 웹뷰가 `command` 를 부를 수 있는가.
 pub fn allowed(label: &str, command: &str) -> bool {
     let Some(kind) = WindowKind::of_label(label) else {
         return false;
@@ -103,7 +133,41 @@ mod tests {
         "window_close_cancelled",
         "install_shell_command",
         "note_input",
+        "window_bring_forward",
+        "window_set_theme",
     ];
+
+    /// 탭 창의 자식 웹뷰에만 열린 명령.
+    const TAB: &[&str] = &[
+        "tabs_list",
+        "menu_step_tab",
+        "tabs_show",
+        "tabs_close",
+        "tabs_reorder",
+        "tabs_new",
+        "tabs_new_window",
+        "tabs_move",
+        "tabs_drag_move",
+        "tabs_drag_end",
+        "tabs_drop",
+        "tabs_drag_slots",
+        "tabs_move_targets",
+        "tabs_guard_close",
+        "tabs_ack_close",
+        "tabs_answer_close",
+        "tabs_set_title",
+        "tabs_set_marks",
+        "tabs_rendered",
+        "tabs_set_visible",
+        "tabs_reload",
+    ];
+
+    fn tab_and(extra: &[&'static str]) -> BTreeSet<&'static str> {
+        common_and(TAB)
+            .into_iter()
+            .chain(extra.iter().copied())
+            .collect()
+    }
 
     fn allowed_in(label: &str) -> BTreeSet<&'static str> {
         COMMANDS
@@ -117,12 +181,13 @@ mod tests {
         COMMON.iter().chain(extra).copied().collect()
     }
 
-    /// 각 창 종류에 열린 명령은 그 창이 지금 쓰는 것 그대로다. 모르는 label 의 창(`main`)은 아무것도 못 부른다.
+    /// 각 창 종류에 열린 명령은 그 창이 지금 쓰는 것 그대로다. 모르는 label(탭이 든 OS 창의 `main-1` 포함)은 아무것도 못 부른다.
     #[test]
     fn each_window_kind_may_call_only_the_commands_it_uses() {
         assert_eq!(
-            allowed_in("welcome"),
-            common_and(&[
+            allowed_in("welcome-1"),
+            tab_and(&[
+                "tabs_open_here",
                 "open_file_window",
                 "take_pending_find_project",
                 "path_kind",
@@ -140,7 +205,7 @@ mod tests {
         );
         assert_eq!(
             allowed_in("project-ab12"),
-            common_and(&[
+            tab_and(&[
                 "take_pending_project_opens",
                 "import_drop",
                 "perf_report",
@@ -154,8 +219,8 @@ mod tests {
             allowed_in("file-1"),
             common_and(&["take_pending_project_opens", "open_file_as_project"])
         );
-        assert!(allowed_in("main").is_empty());
-        assert!(!allowed("welcome", "no_such_command"));
+        assert!(allowed_in("main-1").is_empty());
+        assert!(!allowed("welcome-1", "no_such_command"));
     }
 
     /// `generate_handler!` 에 등록한 명령(ipc.rs)과 이 목록이 같다 — 등록만 하고 목록에 없으면 모든 창이 거절하고, 목록에만 있는
@@ -188,6 +253,7 @@ mod tests {
         router.add_host(Arc::new(LocalHost::new("local"))).unwrap();
         crate::ipc::install(mock_builder(), router)
             .manage(Launch::new(None))
+            .manage(crate::tabs::Tabs::default())
             .manage(PendingOpens::default())
             .manage(FileWindows::default())
             .build(mock_context(noop_assets()))
@@ -242,7 +308,9 @@ mod tests {
             line: None,
             col: None,
         };
-        app.state::<Launch>().pending().replace(request.clone());
+        app.state::<Launch>()
+            .pending()
+            .replace(("welcome-1".to_owned(), request.clone()));
 
         let base_arg = json!({"path": base.display().to_string()});
         assert_eq!(
@@ -263,14 +331,17 @@ mod tests {
             invoke(&file, "take_pending_find_project", json!({})),
             refused("take_pending_find_project")
         );
-        assert_eq!(*app.state::<Launch>().pending(), Some(request.clone()));
+        assert_eq!(
+            *app.state::<Launch>().pending(),
+            Some(("welcome-1".to_owned(), request.clone()))
+        );
         // 목록에 없는 명령은 handler 에 닿기 전에 거절한다.
         assert_eq!(
             invoke(&file, "no_such_command", json!({})),
             refused("no_such_command")
         );
 
-        let welcome = WebviewWindowBuilder::new(&app, "welcome", Default::default())
+        let welcome = WebviewWindowBuilder::new(&app, "welcome-1", Default::default())
             .build()
             .unwrap();
         assert_eq!(invoke(&welcome, "path_kind", base_arg), Ok(json!("dir")));

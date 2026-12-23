@@ -34,6 +34,7 @@ import { useNotify } from "../../notifications/notifications";
 import { useActiveWorktree, activeWorktree } from "../../open-with/active-worktree";
 import { useHost, useRpcQuery } from "../../rpc/host";
 import { Button } from "../../ui/button";
+import { closeWork } from "../../tabs/close-work";
 import { ResultView } from "../grid/result-view";
 import type { StatementResult } from "../grid/query-stream";
 import { ConnectionMark, TlsMark, connectionFrameStyle } from "../safety/connection-mark";
@@ -359,7 +360,7 @@ function ConsoleBody({
             },
             failed: isFailed(now.session),
           });
-          return store.settleClose(answer);
+          return closeWork(store.settleClose(answer));
         },
       }),
     [workspace, panelId, store],

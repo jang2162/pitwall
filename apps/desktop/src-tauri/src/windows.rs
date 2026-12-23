@@ -5,14 +5,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use pw_i18n::{I18n, Localizer};
 use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, EventTarget, Manager, Runtime, State, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    AppHandle, Emitter, EventTarget, Manager, Runtime, State, Webview, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window,
 };
 
 /// 네이티브 대화상자의 부모 창: 포커스된 창, 없으면 아무 창. 부모 없는 대화상자는 앱이 활성화되지 않았으면 화면에 오르지
-/// 않았다(macOS, 창 목록에 오프스크린으로만 생김) — 창이 있으면 그 창의 시트로 띄운다.
-pub fn dialog_parent<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
-    let windows = app.webview_windows();
+/// 않았다(macOS, 창 목록에 오프스크린으로만 생김) — 창이 있으면 그 창의 시트로 띄운다. 탭이 든 창도 든다.
+pub fn dialog_parent<R: Runtime>(app: &AppHandle<R>) -> Option<Window<R>> {
+    let windows = app.windows();
     windows
         .values()
         .find(|w| w.is_focused().unwrap_or(false))
@@ -20,7 +20,8 @@ pub fn dialog_parent<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>>
         .cloned()
 }
 
-/// 창 종류. 프론트엔드는 하나의 엔트리에서 `?window=` 쿼리로 종류를 받는다(src/window-kind.ts).
+/// 웹뷰의 종류. 프론트엔드는 하나의 엔트리에서 `?window=` 쿼리로 종류를 받는다(src/window-kind.ts). 새 탭 화면(`Welcome`) · 프로젝트는
+/// 탭 창의 자식 웹뷰이고([`crate::tabs`]), 설정 · 단일 파일은 웹뷰 하나가 창 하나다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
     Welcome,
@@ -56,35 +57,31 @@ impl WindowKind {
         WebviewUrl::App(url.into())
     }
 
-    /// OS 창 제목(창 전환기 · Window 메뉴 · Dock 에 보인다). 웰컴 창은 앱 이름이라 번역하지 않는다
-    /// (docs/design/07-extensibility.md 「UI 언어 (i18n)」 표의 「번역하지 않는 것」 행). 웹뷰의 제목 줄과 같은 메시지다
-    /// (`src/i18n/app-strings.ts` 의 `windowTitles`).
-    ///
-    /// 프로젝트 창은 그 프로젝트의 이름, 단일 파일 창은 그 파일의 이름이라(번역하지 않는다) 이 값이 없다 — [`open_project_as`] ·
-    /// [`open_file`] 이 단다. 언어를 바꿔도 그 제목은 그대로다([`retitle`]).
+    /// UI 언어를 따르는 OS 창 제목(창 전환기 · Window 메뉴 · Dock 에 보인다). 웹뷰의 제목 줄과 같은 메시지다
+    /// (`src/i18n/app-strings.ts` 의 `windowTitles`). 단일 파일 창의 제목은 그 파일의 이름이고([`open_file`]) 탭 창의 제목은 보이는
+    /// 탭의 이름이라([`crate::tabs`]) 이 값이 없다 — 언어를 바꿔도 그 제목은 그대로다([`retitle`]).
     pub fn title(self, l: &Localizer) -> Option<String> {
         match self {
-            WindowKind::Welcome => Some("Pitwall".to_owned()),
             WindowKind::Settings => Some(l.text("window-title-settings")),
-            WindowKind::Project | WindowKind::File => None,
+            WindowKind::Welcome | WindowKind::Project | WindowKind::File => None,
         }
     }
 
-    /// 창 label 의 종류. 이 모듈이 만든 창이 아니면 `None`.
+    /// 웹뷰 label 의 종류. 이 앱이 만든 웹뷰가 아니면 `None`.
     pub fn of_label(label: &str) -> Option<Self> {
         match label {
-            WELCOME_LABEL => Some(WindowKind::Welcome),
             SETTINGS_LABEL => Some(WindowKind::Settings),
+            _ if label.starts_with(WELCOME_LABEL_PREFIX) => Some(WindowKind::Welcome),
             _ if label.starts_with(PROJECT_LABEL_PREFIX) => Some(WindowKind::Project),
             _ if label.starts_with(FILE_LABEL_PREFIX) => Some(WindowKind::File),
             _ => None,
         }
     }
 
-    fn inner_size(self) -> (f64, f64) {
+    /// 처음 만드는 창의 안쪽 크기. 탭 창은 새 탭 화면으로 열어도 프로젝트 창의 크기다.
+    pub fn inner_size(self) -> (f64, f64) {
         match self {
-            WindowKind::Welcome => (800.0, 520.0),
-            WindowKind::Project => (1280.0, 800.0),
+            WindowKind::Welcome | WindowKind::Project => (1280.0, 800.0),
             WindowKind::Settings => (900.0, 640.0),
             WindowKind::File => (960.0, 720.0),
         }
@@ -108,7 +105,18 @@ fn encode_query_value(value: &str) -> String {
 /// 웹뷰 데이터 저장소 id(instance.rs 의 `webview_store_id`). 기본 `$DATA` 로 뜬 앱은 `None` — 번들의 기본 저장소를 쓴다.
 pub struct WebviewStore(pub Option<[u8; 16]>);
 
-pub const WELCOME_LABEL: &str = "welcome";
+pub fn webview_store<R: Runtime>(app: &AppHandle<R>) -> Option<[u8; 16]> {
+    app.try_state::<WebviewStore>().and_then(|store| store.0)
+}
+
+/// 새 탭 화면이 보이는 창의 OS 제목. 앱 이름이라 번역하지 않는다(docs/design/07-extensibility.md 「UI 언어 (i18n)」 표의 「번역하지 않는
+/// 것」 행).
+pub const APP_TITLE: &str = "Pitwall";
+
+/// 탭을 담는 OS 창의 label. 웹뷰 label 과 겹치지 않는다 — 명령 · 연결의 범위는 웹뷰 label 로만 정한다.
+pub const TAB_WINDOW_LABEL_PREFIX: &str = "main-";
+/// 새 탭 화면 웹뷰의 label(`welcome-<n>`).
+pub const WELCOME_LABEL_PREFIX: &str = "welcome-";
 pub const SETTINGS_LABEL: &str = "settings";
 
 /// 프로젝트 창에 「꺼낼 열기 요청이 있다」를 알리는 이벤트. payload 는 없다 — 요청은 [`PendingOpens`] 에 쌓이고 창이
@@ -118,16 +126,12 @@ pub const SETTINGS_LABEL: &str = "settings";
 /// 창은 마운트할 때 리스너를 먼저 걸고 큐를 꺼내므로, 리스너가 없던 사이에 온 요청은 그 꺼내기가 받는다.
 pub const PROJECT_OPEN_EVENT: &str = "project://open";
 
-/// 프로젝트 창 label → 그 창이 아직 꺼내지 않은 열기 요청(온 순서). 새 창의 첫 요청도 여기로 간다(쿼리로 싣지 않는다 —
-/// 경로가 하나다).
+/// 프로젝트 탭 · 단일 파일 창의 웹뷰 label → 그 웹뷰가 아직 꺼내지 않은 열기 요청(온 순서). 새 웹뷰의 첫 요청도 여기로 간다(쿼리로
+/// 싣지 않는다 — 경로가 하나다). 넣는 쪽은 열기 하나(있는지 확인 → 큐 → 만들기)를 통째로 직렬화한다([`crate::tabs::Tabs`] 의 `ops` ·
+/// [`FileWindows`] 의 `opening`) — 아니면 동시에 온 둘째의 큐 초기화가 첫째의 요청을 지운다.
 #[derive(Default)]
 pub struct PendingOpens {
     queues: Mutex<HashMap<String, Vec<ProjectOpen>>>,
-    /// [`open_project`] 한 번(창 확인 → 큐 → 창 만들기)을 통째로 직렬화한다. 같은 프로젝트로 두 요청이 동시에 오면 둘 다
-    /// 「창 없음」을 보고 둘째의 큐 초기화가 첫째의 요청을 지우기 때문이다. 큐 잠금과 따로 둔다 — 창 만들기는 메인 스레드를
-    /// 기다리는데, 메인 스레드에서 도는 동기 명령 [`take_pending_project_opens`] 가 이 잠금을 기다리면 교착한다.
-    /// 그래서 `open_project` 는 메인 스레드에서 부르지 않는다(지금은 블로킹 스레드에서만 부른다).
-    opening: Mutex<()>,
 }
 
 impl PendingOpens {
@@ -135,7 +139,7 @@ impl PendingOpens {
         self.queues.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn push(&self, label: &str, open: ProjectOpen) {
+    pub fn push(&self, label: &str, open: ProjectOpen) {
         self.queues()
             .entry(label.to_owned())
             .or_default()
@@ -143,7 +147,7 @@ impl PendingOpens {
     }
 
     /// 새로 만드는 창의 큐. 같은 label 의 닫힌 창이 꺼내지 않고 남긴 요청은 버린다.
-    fn reset(&self, label: &str, first: Option<ProjectOpen>) {
+    pub fn reset(&self, label: &str, first: Option<ProjectOpen>) {
         self.queues()
             .insert(label.to_owned(), first.into_iter().collect());
     }
@@ -156,10 +160,10 @@ impl PendingOpens {
 /// 프로젝트 창이 마운트할 때와 [`PROJECT_OPEN_EVENT`] 를 받을 때 부른다. 부른 창의 요청만 꺼낸다(꺼내면 비운다).
 #[tauri::command]
 pub fn take_pending_project_opens<R: Runtime>(
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     pending: State<'_, PendingOpens>,
 ) -> Vec<ProjectOpen> {
-    pending.take(window.label())
+    pending.take(webview.label())
 }
 
 /// 프로젝트 창에서 열 것. 모두 비면 창만 앞으로 가져온다.
@@ -183,19 +187,19 @@ pub struct ProjectOpen {
 }
 
 impl ProjectOpen {
-    fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
 }
 
 const PROJECT_LABEL_PREFIX: &str = "project-";
 
-/// 프로젝트 창의 label. 프로젝트마다 창이 하나라(03-architecture 「프로세스 · 창 모델」) label 이 곧 「그 프로젝트의 창」이다.
+/// 프로젝트 탭의 웹뷰 label. 프로젝트마다 탭이 하나라(20-project-tabs.md 「창과 탭」) label 이 곧 「그 프로젝트의 탭」이다.
 pub fn project_label(project_id: &str) -> String {
     format!("{PROJECT_LABEL_PREFIX}{project_id}")
 }
 
-/// 프로젝트 창 label 의 프로젝트 id([`project_label`] 의 반대). 프로젝트 창이 아니면 `None`.
+/// 프로젝트 탭 label 의 프로젝트 id([`project_label`] 의 반대). 프로젝트 탭이 아니면 `None`.
 pub fn project_of_label(label: &str) -> Option<&str> {
     label.strip_prefix(PROJECT_LABEL_PREFIX)
 }
@@ -234,10 +238,6 @@ pub fn retitle(
 // 아래 open_* 를 Tauri command 에서 부를 때는 async command 로 만든다. Windows 에서 동기 command·이벤트 핸들러
 // 안에서 창을 만들면 deadlock 난다(tauri 2.12 WebviewWindowBuilder::new 문서 「Known issues」). 메뉴 이벤트 경로는
 // WebView2 콜백 밖이라 해당하지 않는다고 보지만 Windows 에서 확인하지 않았다.
-pub fn open_welcome<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
-    open_single(app, WindowKind::Welcome, WELCOME_LABEL)
-}
-
 /// 설정 창은 하나뿐이다. 이미 열려 있으면 새로 만들지 않고 앞으로 가져온다.
 pub fn open_settings<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
     open_single(app, WindowKind::Settings, SETTINGS_LABEL)
@@ -249,70 +249,43 @@ pub async fn open_settings_window<R: Runtime>(app: AppHandle<R>) -> Result<(), S
     open_settings(&app).map(drop).map_err(|e| e.to_string())
 }
 
-/// [`open_project_as`] 의 [`Activation::Front`]. 앱의 길은 `launch::open_project_as` 를 지난다 — 이것은 시험의 줄임이다.
+/// [`crate::tabs::open_project`] 의 줄임(시험). 앱의 길은 `launch::open_project_as` 를 지난다.
 #[cfg(test)]
 pub fn open_project<R: Runtime>(
     app: &AppHandle<R>,
     project_id: &str,
     name: &str,
     open: &ProjectOpen,
-) -> tauri::Result<WebviewWindow<R>> {
-    open_project_as(app, project_id, name, open, Activation::Front).map(|(window, _)| window)
+) -> tauri::Result<Webview<R>> {
+    open_project_as(app, project_id, name, open, Activation::Front).map(|(webview, _)| webview)
 }
 
-/// 창을 열 때 사람의 화면을 어떻게 다루나.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Activation {
-    /// 열린 창은 앞으로 가져오고 새 창은 포커스를 받는다 — 사람이 부른 열기(`pitwall <path>`, 웰컴 창, 프로젝트 스위처).
-    Front,
-    /// 앞으로 가져오지 않는다: 열린 창은 그대로 두고 큐에만 넣고, 새 창은 포커스 없이 만든다(macOS 는 `orderFront` 만 — 앱을
-    /// 활성화하지 않아 키보드 포커스는 사람이 쓰던 앱에 남는다). 에이전트의 `project_open`(16-m5-plan 결정 M5-D24).
-    Background,
-}
-
-/// 프로젝트 창을 연다. `open` 은 그 창의 [`PendingOpens`] 큐에 넣는다. 창이 이미 있으면 [`PROJECT_OPEN_EVENT`] 로 알린다
-/// ([`Activation::Front`] 면 앞으로 가져온다). 없으면 `?window=project&project=<id>` 창을 만든다(창은 마운트할 때 큐를 꺼낸다).
-/// 프로젝트가 레지스트리에 있는지는 부르는 쪽이 본다(`launch::open_project_as`). 새 창의 OS 제목은 `name`(프로젝트 이름 — 웹뷰의
-/// 제목 줄과 같다, `src/App.tsx` 의 `WindowTitle`)이다. 돌려주는 `bool` 은 창을 새로 만들었는가.
+#[cfg(test)]
 pub fn open_project_as<R: Runtime>(
     app: &AppHandle<R>,
     project_id: &str,
     name: &str,
     open: &ProjectOpen,
     activation: Activation,
-) -> tauri::Result<(WebviewWindow<R>, bool)> {
-    let label = project_label(project_id);
-    let pending = app.state::<PendingOpens>();
-    let _opening = pending
-        .opening
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    let existing = match activation {
-        Activation::Front => focus(app, &label)?,
-        Activation::Background => app.get_webview_window(&label),
-    };
-    #[cfg(test)]
-    tests::after_focus_check();
-    if let Some(window) = existing {
-        if !open.is_empty() {
-            pending.push(&label, open.clone());
-            app.emit_to(EventTarget::webview_window(&label), PROJECT_OPEN_EVENT, ())?;
-        }
-        return Ok((window, false));
-    }
-    pending.reset(&label, (!open.is_empty()).then(|| open.clone()));
-    let perf = crate::perf::project_query(app);
-    let mut query = vec![("project", project_id)];
-    query.extend(perf.iter().map(|(k, v)| (*k, v.as_str())));
-    build_titled(
-        app,
-        WindowKind::Project,
-        &label,
-        WindowKind::Project.url_with(&query),
+) -> tauri::Result<(Webview<R>, bool)> {
+    let project = crate::tabs::Project {
+        id: project_id,
         name,
-        activation == Activation::Front,
-    )
-    .map(|window| (window, true))
+        root: None,
+    };
+    let place = crate::tabs::Place::Host;
+    crate::tabs::open_project(app, &project, open, activation, &place)
+        .map(|opened| opened.expect("the host window always has room"))
+}
+
+/// 창을 열 때 사람의 화면을 어떻게 다루나.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activation {
+    /// 그 탭을 보이고 창을 앞으로 가져온다 — 사람이 부른 열기(`pitwall <path>`, 웰컴 창, 프로젝트 스위처).
+    Front,
+    /// 앞으로 가져오지 않는다: 보이는 탭도 앞에 있는 창도 바꾸지 않는다 — 열린 탭은 큐에만 넣고 새 탭은 뒤에 만든다. 창이 하나도 없으면 포커스 없이 만든다(macOS 는 `orderFront` 만 — 앱을
+    /// 활성화하지 않아 키보드 포커스는 사람이 쓰던 앱에 남는다). 에이전트의 `project_open`(16-m5-plan 결정 M5-D24).
+    Background,
 }
 
 const FILE_LABEL_PREFIX: &str = "file-";
@@ -323,7 +296,7 @@ const FILE_LABEL_PREFIX: &str = "file-";
 #[derive(Default)]
 pub struct FileWindows {
     state: Mutex<FileWindowsState>,
-    /// [`open_file`] 한 번을 통째로 직렬화한다([`PendingOpens::opening`] 과 같은 이유 — 같은 파일로 동시에 온 두 요청이 창을
+    /// [`open_file`] 한 번을 통째로 직렬화한다([`PendingOpens`] — 같은 파일로 동시에 온 두 요청이 창을
     /// 둘 만들지 않게).
     opening: Mutex<()>,
 }
@@ -480,7 +453,7 @@ fn build_titled<R: Runtime>(
         .zoom_hotkeys_enabled(false);
     // 기본이 아닌 `$DATA` 로 뜬 앱은 localStorage 를 그 `$DATA` 의 저장소에 둔다(instance.rs 머리 주석). macOS 14+ 만 —
     // 그보다 낮은 macOS 와 다른 OS 에서는 wry 가 무시한다.
-    let builder = match app.try_state::<WebviewStore>().and_then(|store| store.0) {
+    let builder = match webview_store(app) {
         Some(id) => builder.data_store_identifier(id),
         None => builder,
     };
@@ -492,7 +465,10 @@ fn build_titled<R: Runtime>(
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
 
-    builder.build()
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    crate::tab_keys::page_first(window.as_ref());
+    Ok(window)
 }
 
 #[cfg(test)]
@@ -504,10 +480,10 @@ pub(crate) mod tests {
 
     type Hook = Arc<dyn Fn() + Send + Sync>;
 
-    /// [`open_project`] 가 창을 확인한 직후에 부르는 시험용 자리. 동시 요청 시험이 두 스레드를 거기서 만나게 한다.
+    /// 탭 열기([`crate::tabs::open_project`])가 그 탭이 있는지 보기 직전에 부르는 시험용 자리. 동시 요청 시험이 두 스레드를 거기서 만나게 한다.
     static AFTER_FOCUS_CHECK: Mutex<Option<Hook>> = Mutex::new(None);
 
-    pub(super) fn after_focus_check() {
+    pub(crate) fn after_focus_check() {
         let hook = AFTER_FOCUS_CHECK.lock().unwrap().clone();
         if let Some(hook) = hook {
             hook();
@@ -526,7 +502,7 @@ pub(crate) mod tests {
     /// 기억하지 않는다.
     static BUILT: Mutex<Vec<(String, String, bool)>> = Mutex::new(Vec::new());
 
-    pub(super) fn focused(label: &str) {
+    pub(crate) fn focused(label: &str) {
         FOCUSED.with(|f| f.borrow_mut().push(label.to_owned()));
         FOCUSED_ANYWHERE.lock().unwrap().push(label.to_owned());
     }
@@ -540,7 +516,17 @@ pub(crate) mod tests {
         FOCUSED_ANYWHERE.lock().unwrap().iter().any(|l| l == label)
     }
 
-    pub(super) fn built(label: &str, title: &str, focused: bool) {
+    /// 그 label 의 창을 앞으로 가져온 횟수(어느 스레드에서든).
+    pub(crate) fn times_focused(label: &str) -> usize {
+        FOCUSED_ANYWHERE
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|l| *l == label)
+            .count()
+    }
+
+    pub(crate) fn built(label: &str, title: &str, focused: bool) {
         BUILT
             .lock()
             .unwrap()
@@ -590,20 +576,17 @@ pub(crate) mod tests {
         pw_i18n::Catalog::from_registry(&registry).localizer(&locales)
     }
 
-    /// OS 창 제목은 UI 언어의 메시지다. 웰컴 창은 앱 이름 그대로다.
+    /// 설정 창의 OS 제목은 UI 언어의 메시지다.
     #[test]
     fn window_titles_follow_the_ui_language() {
-        let kinds = [WindowKind::Welcome, WindowKind::Settings];
         let ko = builtin_localizer(&["ko", "en"]);
         let en = builtin_localizer(&["en"]);
-        assert_eq!(kinds.map(|k| k.title(&ko).unwrap()), ["Pitwall", "설정"]);
-        assert_eq!(
-            kinds.map(|k| k.title(&en).unwrap()),
-            ["Pitwall", "Settings"]
-        );
-        // 프로젝트 창 · 단일 파일 창의 제목은 프로젝트 · 파일 이름이라 언어를 따르지 않는다.
-        assert_eq!(WindowKind::Project.title(&ko), None);
-        assert_eq!(WindowKind::File.title(&ko), None);
+        assert_eq!(WindowKind::Settings.title(&ko).as_deref(), Some("설정"));
+        assert_eq!(WindowKind::Settings.title(&en).as_deref(), Some("Settings"));
+        // 탭 창 · 단일 파일 창의 제목은 보이는 탭 · 파일의 이름이라 언어를 따르지 않는다.
+        for kind in [WindowKind::Welcome, WindowKind::Project, WindowKind::File] {
+            assert_eq!(kind.title(&ko), None, "{kind:?}");
+        }
     }
 
     /// 프로젝트 창의 OS 제목은 그 프로젝트의 이름이다(창 전환기 · Window 메뉴 · Dock 에서 프로젝트를 가른다).
@@ -623,10 +606,7 @@ pub(crate) mod tests {
     /// 언어를 바꿀 때 제목을 고칠 창을 label 로 고른다.
     #[test]
     fn window_kind_is_read_back_from_its_label() {
-        assert_eq!(
-            WindowKind::of_label(WELCOME_LABEL),
-            Some(WindowKind::Welcome)
-        );
+        assert_eq!(WindowKind::of_label("welcome-3"), Some(WindowKind::Welcome));
         assert_eq!(
             WindowKind::of_label(SETTINGS_LABEL),
             Some(WindowKind::Settings)
@@ -636,7 +616,8 @@ pub(crate) mod tests {
             Some(WindowKind::Project)
         );
         assert_eq!(WindowKind::of_label("file-3"), Some(WindowKind::File));
-        assert_eq!(WindowKind::of_label("main"), None);
+        // 탭이 든 OS 창의 label 은 어느 웹뷰도 아니다.
+        assert_eq!(WindowKind::of_label("main-1"), None);
     }
 
     #[test]
@@ -650,7 +631,7 @@ pub(crate) mod tests {
     }
 
     fn labels<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
-        app.webview_windows().into_keys().collect()
+        app.webviews().into_keys().collect()
     }
 
     #[test]
@@ -661,14 +642,6 @@ pub(crate) mod tests {
         assert_eq!(first.label(), SETTINGS_LABEL);
         assert_eq!(second.label(), SETTINGS_LABEL);
         assert_eq!(labels(app.handle()), [SETTINGS_LABEL]);
-    }
-
-    #[test]
-    fn welcome_window_is_opened_once_and_reused() {
-        let app = tauri::test::mock_app();
-        open_welcome(app.handle()).unwrap();
-        open_welcome(app.handle()).unwrap();
-        assert_eq!(labels(app.handle()), [WELCOME_LABEL]);
     }
 
     #[test]
@@ -688,13 +661,14 @@ pub(crate) mod tests {
 
     fn app() -> tauri::App<tauri::test::MockRuntime> {
         let app = tauri::test::mock_app();
+        app.manage(crate::tabs::Tabs::default());
         app.manage(PendingOpens::default());
         app.manage(FileWindows::default());
         app
     }
 
-    fn take<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) -> Vec<ProjectOpen> {
-        take_pending_project_opens(window.clone(), app.state())
+    fn take<R: Runtime>(app: &AppHandle<R>, webview: &Webview<R>) -> Vec<ProjectOpen> {
+        take_pending_project_opens(webview.clone(), app.state())
     }
 
     fn file(path: &str, line: Option<u32>) -> ProjectOpen {
@@ -726,11 +700,7 @@ pub(crate) mod tests {
         let app = app();
         open_project(app.handle(), "aaaa", "aaaa", &ProjectOpen::default()).unwrap();
         open_project(app.handle(), "bbbb", "bbbb", &ProjectOpen::default()).unwrap();
-        assert_eq!(
-            take_focused(),
-            Vec::<String>::new(),
-            "새 창은 앞으로 가져온 것이 아니다"
-        );
+        take_focused();
         let window = open_project(app.handle(), "aaaa", "aaaa", &ProjectOpen::default()).unwrap();
         assert_eq!(window.label(), "project-aaaa");
         assert_eq!(take_focused(), ["project-aaaa"]);
@@ -788,7 +758,10 @@ pub(crate) mod tests {
         );
 
         open_project(app.handle(), "fg-aaaa", "fg-aaaa", &ProjectOpen::default()).unwrap();
-        assert_eq!(built_focus("project-fg-aaaa"), [true]);
+        assert!(
+            was_focused("project-fg-aaaa"),
+            "사람의 열기는 앞으로 가져온다"
+        );
     }
 
     #[test]
@@ -875,7 +848,7 @@ pub(crate) mod tests {
         *AFTER_FOCUS_CHECK.lock().unwrap() = None;
         assert!(results.iter().all(Result::is_ok), "{results:?}");
         assert_eq!(labels(app.handle()), ["project-aaaa"]);
-        let window = app.get_webview_window("project-aaaa").unwrap();
+        let window = app.get_webview("project-aaaa").unwrap();
         let mut got = take(app.handle(), &window);
         got.sort_by(|x, y| x.file.cmp(&y.file));
         assert_eq!(got, [file("/r/a.rs", None), file("/r/b.rs", None)]);
@@ -900,7 +873,7 @@ pub(crate) mod tests {
         let window = open_project(app.handle(), "aaaa", "aaaa", &ProjectOpen::default()).unwrap();
         let received = Arc::new(Mutex::new(Vec::<String>::new()));
         let sink = Arc::clone(&received);
-        window.listen(PROJECT_OPEN_EVENT, move |event| {
+        app.listen_any(PROJECT_OPEN_EVENT, move |event| {
             sink.lock().unwrap().push(event.payload().to_owned())
         });
         // 빈 요청은 창만 앞으로 가져온다.
@@ -929,7 +902,10 @@ pub(crate) mod tests {
         assert_eq!(labels.len(), 2);
         let files = app.state::<FileWindows>();
         assert_eq!(files.file_of(first.label()).as_deref(), Some(a));
-        assert_eq!(take(app.handle(), &first), [file("/x/a.txt", Some(9))]);
+        assert_eq!(
+            take(app.handle(), first.as_ref()),
+            [file("/x/a.txt", Some(9))]
+        );
         let query: Vec<(String, String)> =
             first.url().unwrap().query_pairs().into_owned().collect();
         assert_eq!(

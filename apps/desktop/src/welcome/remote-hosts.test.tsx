@@ -23,6 +23,7 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
+import { fakeTabsNative } from "../test-support/tabs";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
@@ -56,6 +57,12 @@ const host = vi.hoisted(() => ({
   resident: false,
   /** 참이면 `remote.hosts.list` 가 실패한다(쓰는 수를 읽지 못한 꼴). */
   listFails: false,
+}));
+
+// 뜬 순간의 잠금(git/askpass-dialog.test.tsx 가 본다)을 기다리지 않는다.
+vi.mock("../ui/armed", async (original) => ({
+  ...(await original<typeof import("../ui/armed")>()),
+  ARM_DELAY_MS: 0,
 }));
 
 vi.mock("../tauri-transport", async () => {
@@ -250,6 +257,7 @@ const keymapNative = {
 
 const native = {
   openProjectWindow: vi.fn<WelcomeNative["openProjectWindow"]>(async () => {}),
+  openProjectBeside: async () => {},
   openFileWindow: vi.fn<WelcomeNative["openFileWindow"]>(async () => {}),
   takePendingFindProject: vi.fn<WelcomeNative["takePendingFindProject"]>(async () => null),
   onFindProjectRequested: vi.fn<WelcomeNative["onFindProjectRequested"]>(() => () => {}),
@@ -322,7 +330,12 @@ async function mount() {
     root!.render(
       <StrictMode>
         <ThemeStoreProvider store={store}>
-          <App kind="welcome" native={keymapNative} welcomeNative={native} />
+          <App
+            kind="welcome"
+            native={keymapNative}
+            welcomeNative={native}
+            tabsNative={fakeTabsNative().native}
+          />
         </ThemeStoreProvider>
       </StrictMode>,
     ),
@@ -1202,7 +1215,7 @@ it("asks before it disconnects a link other windows and agent sessions use", asy
     expect(asking()).not.toBeNull();
     return asking()!;
   });
-  expect(ask.textContent).toContain("다른 창 2개 · 에이전트 1개가 이 연결을 쓴다");
+  expect(ask.textContent).toContain("다른 프로젝트 탭 2개 · 에이전트 1개가 이 연결을 쓴다");
   expect(disconnects()).toHaveLength(0);
   await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
   expect(asking()).toBeNull();
@@ -1223,7 +1236,7 @@ it("names only agent sessions when no other window uses the link", async () => {
     return asking()!;
   });
   expect(ask.textContent).toContain("에이전트 1개가 이 연결을 쓴다");
-  expect(ask.textContent).not.toContain("다른 창");
+  expect(ask.textContent).not.toContain("다른 프로젝트 탭");
 });
 
 // 이 웰컴 창만 쓰는 링크는 묻지 않고 끊는다 — 자기 쓰기는 「다른 창」 에 넣지 않는다.

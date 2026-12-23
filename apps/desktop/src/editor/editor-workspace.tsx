@@ -52,6 +52,8 @@ import {
   type NavLocation,
   type NavTarget,
 } from "./navigation";
+import { closeWork } from "../tabs/close-work";
+import type { BeforeAsk } from "../tabs/native";
 import { createLspSessions, type LspSessionsDeps } from "../lsp/lsp-sessions";
 import { createSyntaxSessions, type SyntaxSource } from "./syntax-sessions";
 import {
@@ -234,20 +236,21 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
   }
 
   /** 미저장 편집을 묻고 답대로 한다. 닫아도 되면 `true`. */
-  async function settleUnsaved(paths: readonly string[]): Promise<boolean> {
+  async function settleUnsaved(paths: readonly string[], beforeAsk?: BeforeAsk): Promise<boolean> {
     if (paths.length === 0) return true;
     if (confirming) return false;
     confirming = true;
     let answer: UnsavedAnswer;
     try {
+      await beforeAsk?.();
       answer = await deps.confirmUnsaved(paths);
     } finally {
       confirming = false;
     }
     if (answer === "cancel") return false;
     if (answer === "discard") return true;
-    const saved = await Promise.all(
-      paths.map((path) => extraUnsaved.get(path)?.save() ?? save(path)),
+    const saved = await closeWork(
+      Promise.all(paths.map((path) => extraUnsaved.get(path)?.save() ?? save(path))),
     );
     if (saved.every(Boolean)) return true;
     deps.onCloseAborted?.();
@@ -255,12 +258,16 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
   }
 
   /** `guards` 중 물을 것이 있는 것을 하나씩 묻는다(머리 주석). 다 닫아도 되면 `true` — 하나라도 취소면 거기서 멈춘다. */
-  async function settleGuards(chosen: readonly CloseGuard[]): Promise<boolean> {
+  async function settleGuards(
+    chosen: readonly CloseGuard[],
+    beforeAsk?: BeforeAsk,
+  ): Promise<boolean> {
     const asking = chosen.filter((guard) => guard.pending());
     if (asking.length === 0) return true;
     if (confirming) return false;
     confirming = true;
     try {
+      await beforeAsk?.();
       for (const guard of asking) if (!(await guard.settle())) return false;
       return true;
     } finally {
@@ -530,7 +537,7 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
      * `paths` 의 미저장 편집을 묻고(저장 · 저장 안 함 · 취소) 답대로 한다. 계속해도 되면 `true` — 저장했거나 저장하지 않기로 했다.
      * 취소했거나 저장하지 못한 편집이 있으면 `false`. git 쓰기 전의 확인(git/git-prompts.tsx)도 이것이다.
      */
-    settleUnsaved,
+    settleUnsaved: (paths: readonly string[]) => settleUnsaved(paths),
 
     /** `from` 을 `to` 로 옮겼다(이름 바꾸기 · 이동). 그 아래 문서와 탭이 새 경로를 따라간다. */
     moved(from: string, to: string) {
@@ -568,12 +575,12 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
 
     /**
      * 창을 닫기 전(창의 닫기 단추 · ⌘W · 앱 종료). 미저장 편집이 있으면 묻고, 그다음 닫기 전에 물을 탭(`guardClose`)을 하나씩
-     * 묻는다. 닫아도 되면 `true`.
+     * 묻는다. 닫아도 되면 `true`. `beforeAsk` 는 물을 것이 있을 때만, 묻기 앞에 부른다(숨은 탭이 자기를 보인다).
      */
-    async confirmWindowClose(): Promise<boolean> {
-      if (!(await settleUnsaved([...deps.documents.unsaved(), ...extraUnsaved.keys()])))
-        return false;
-      return settleGuards([...guards]);
+    async confirmWindowClose(beforeAsk?: BeforeAsk): Promise<boolean> {
+      const unsaved = [...deps.documents.unsaved(), ...extraUnsaved.keys()];
+      if (!(await settleUnsaved(unsaved, beforeAsk))) return false;
+      return settleGuards([...guards], beforeAsk);
     },
 
     /** 탭의 문서를 저장한다(`⌘S`). */

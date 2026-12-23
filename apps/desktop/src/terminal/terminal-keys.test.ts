@@ -51,6 +51,26 @@ function engine(
 const actionOf = (e: KeymapEngine, k: KeyEventLike) => e.keydown(k).action;
 
 describe("keys while the terminal has focus", () => {
+  it("switch, open and close project tabs, except where the terminal has the key itself", () => {
+    const meta = { metaKey: true };
+    const shift = { metaKey: true, shiftKey: true };
+    const mac = [
+      key("Backquote", meta),
+      key("Backquote", shift),
+      key("KeyT", shift),
+      key("KeyW", shift),
+    ];
+    expect(mac.map((k) => actionOf(engine("mac", true), k))).toEqual([
+      "tabs.next",
+      "tabs.previous",
+      "tabs.new",
+      "tabs.close",
+    ]);
+    const newTab = key("KeyT", { ctrlKey: true, shiftKey: true });
+    expect(actionOf(engine("win", true), newTab)).toBe("terminal.newTab");
+    expect(actionOf(engine("win", false), newTab)).toBe("tabs.new");
+  });
+
   it("go to the shell, except terminal actions and window-wide actions (macOS)", () => {
     const t = engine("mac", true);
     // 셸로: Ctrl 조합 · ⌥ · 에디터 액션.

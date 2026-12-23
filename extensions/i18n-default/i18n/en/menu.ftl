@@ -15,8 +15,10 @@ menu-hide-others = Hide Others
 menu-show-all = Show All
 menu-quit = Quit { $app }
 
-menu-welcome-window = Welcome Window
-# ⌘W(키맵 액션 window.close): 에디터 탭이 있으면 탭, 없으면 창을 닫는다.
+menu-new-tab = New Tab
+menu-new-window = New Window
+menu-close-project-tab = Close Project Tab
+# ⌘W(키맵 액션 window.close): 에디터 탭이 있으면 그 탭, 없으면 프로젝트 탭을 닫는다.
 menu-close = Close
 # ⌘S(키맵 액션 editor.save): 활성 탭의 문서를 저장한다.
 menu-save = Save
@@ -28,6 +30,10 @@ menu-copy = Copy
 menu-paste = Paste
 menu-select-all = Select All
 
+menu-next-project-tab = Next Project Tab
+menu-previous-project-tab = Previous Project Tab
+menu-move-tab-to-new-window = Move Tab to New Window
+menu-move-tab-to-window = Move Tab to Window
 menu-minimize = Minimize
 menu-maximize = Zoom
 menu-fullscreen = Toggle Full Screen
@@ -89,3 +95,23 @@ update-restart-cancelled = { $app } did not restart because a window kept its un
     The update is installed when you quit { $app }.
 update-already-running = An update check or download is already running. Try again in a moment.
 update-dev-build = Development builds do not check for updates.
+
+# A tab whose page hung while it was being closed. $name: project name
+tab-hung-title = The tab is not responding
+tab-hung = “{ $name }” is not responding, so it cannot be asked about unsaved edits.
+
+    If you close it, its unsaved edits are lost. If you wait, nothing is closed.
+tab-hung-close = Close and Lose Edits
+tab-hung-wait = Wait
+
+# Runs that end when a tab whose page crashed or hung is closed; it cannot ask by itself. $name: project name, $count: number of runs, $runs: run names
+tab-runs-title =
+    { $count ->
+        [one] 1 run is still running
+       *[other] { $count } runs are still running
+    }
+tab-runs = Closing “{ $name }” ends these runs and their child processes: { $runs }
+
+    If you cancel, nothing is closed.
+tab-runs-close = End and Close
+tab-runs-wait = Cancel

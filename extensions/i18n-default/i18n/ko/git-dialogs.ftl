@@ -8,7 +8,7 @@ action-git-fetch = 가져오기(Fetch)
 
 git-dialog-cancel = 취소
 git-dialog-danger = Pitwall 에서 되돌릴 수 없다
-git-dialog-no-project = Git 은 프로젝트 창에서만 쓴다
+git-dialog-no-project = Git 은 프로젝트 탭에서만 쓴다
 git-dialog-no-repository = 이 프로젝트는 Git 저장소에 있지 않다
 # $what: 실패한 작업
 git-dialog-failed = { $what } 실패

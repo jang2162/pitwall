@@ -1,4 +1,4 @@
-### MCP — 상태바 항목 · 웰컴 창의 연결 수(16-m5-plan M5-10)와 「에이전트 활동」 툴 윈도우(M5-13). 키는 apps/desktop/src/mcp/strings.ts 가 화면에 잇는다.
+### MCP — 상태바 항목 · 새 탭 화면의 연결 수(16-m5-plan M5-10)와 「에이전트 활동」 툴 윈도우(M5-13). 키는 apps/desktop/src/mcp/strings.ts 가 화면에 잇는다.
 ### 승인 다이얼로그(M5-14) · 설정 > MCP(M5-15)도 이 파일에 `mcp-…` 묶음으로 더한다.
 ### MCP 메시지(툴 설명 · 오류 문장)는 번역하지 않는다 — 에이전트가 읽는 영어 계약이다.
 
@@ -19,7 +19,7 @@ mcp-sessions-started = { $time } 시작
 # $count: 그 세션이 받은 툴 호출 수
 mcp-sessions-calls = 호출 { $count }회
 
-## 웰컴 창 아래 줄(10-ui.md 「S1. 웰컴」 그림)
+## 새 탭 화면 상태바(10-ui.md 「S1. 웰컴」 그림)
 
 # $count: 이 앱에 열린 MCP 세션 수 전부
 mcp-welcome-connections = MCP: 연결 { $count }
@@ -54,7 +54,7 @@ mcp-activity-outcome-started = 끝을 모름
 mcp-activity-approval-auto = 자동
 mcp-activity-approval-once = 이번만
 mcp-activity-approval-session = 세션 동안
-mcp-activity-approval-window = 창이 열린 동안
+mcp-activity-approval-window = 탭이 열린 동안
 # 툴이 자기 규칙(사람이 본 실행 구성 · 조회만 하는 sql 구성)으로 묻지 않은 호출
 mcp-activity-approval-policy = 규칙
 # 다른 머신을 겨눈 호출이 그 머신의 허용(이 세션 동안 · 창이 열린 동안의 CLI)으로 지나갔다
@@ -86,7 +86,7 @@ mcp-activity-clear-failed = 호출 기록을 지우지 못했다
 ## 승인 다이얼로그 · OS 알림(16-m5-plan M5-14)
 
 mcp-approval-title = 에이전트가 승인을 기다린다
-mcp-approval-not-this-project = 이 요청은 이 프로젝트의 것이 아니다 — 프로젝트 없는 쓰기라 가장 최근에 앞에 있던 창에 떴다
+mcp-approval-not-this-project = 이 요청은 이 프로젝트의 것이 아니다 — 프로젝트 없는 쓰기라 가장 최근에 앞에 있던 탭에 떴다
 mcp-approval-agent = 에이전트
 mcp-approval-unknown-agent = 이름을 알리지 않은 에이전트
 mcp-approval-cli = CLI(pitwall tool)로 온 호출
@@ -136,9 +136,9 @@ mcp-approval-locked = 잠시 뒤 누를 수 있다 — 뜬 순간의 키 · 클�
 mcp-approval-deny = 거절
 mcp-approval-once = 이번만 허용
 mcp-approval-session = 이 세션 동안 허용
-mcp-approval-window = 창이 열려 있는 동안 CLI 허용
+mcp-approval-window = 이 프로젝트 탭이 열려 있는 동안 CLI 허용
 mcp-approval-allow-machine = 이 세션 동안 { $machine } 허용
-mcp-approval-allow-machine-cli = 창이 열려 있는 동안 CLI 에 { $machine } 허용
+mcp-approval-allow-machine-cli = 이 프로젝트 탭이 열려 있는 동안 CLI 에 { $machine } 허용
 mcp-approval-notify-title = Pitwall 승인 요청
 # $agent: 요청 에이전트(이름을 알리지 않았으면 「에이전트」), $tool: 툴 이름
 mcp-approval-notify-body = { $agent }가 { $tool } 승인을 기다린다

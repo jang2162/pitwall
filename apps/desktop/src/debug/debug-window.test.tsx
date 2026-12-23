@@ -47,6 +47,7 @@ vi.mock("@tauri-apps/api/core", async (original) => ({
 
 const opened = vi.hoisted(() => [] as string[]);
 vi.mock("@tauri-apps/plugin-opener", () => ({
+  revealItemInDir: async () => {},
   openUrl: async (url: string) => {
     opened.push(url);
   },

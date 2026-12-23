@@ -1,13 +1,15 @@
-// 웰컴 창이 네이티브(Tauri)와 주고받는 것을 한 곳에 모은다. 시험 · 브라우저에서는 이 인터페이스로 갈아 끼운다.
+// 새 탭 화면이 네이티브(Tauri)와 주고받는 것을 한 곳에 모은다. 시험 · 브라우저에서는 이 인터페이스로 갈아 끼운다.
 //
-// 프로젝트 창 열기와 「파일로 실행 → 프로젝트 찾기」 보류 요청은 src-tauri 가 만든다(M0-10 과의 계약):
-// - 명령 `open_project_window` { projectId, worktree?, file?, line?, col? } — 그 프로젝트 창을 열거나 앞으로 가져오고
+// 프로젝트를 고르면 이 탭의 자리를 그 프로젝트로 바꾼다 — 탭 계약의 `tabs_open_here`(src-tauri/src/tabs/contract.rs 머리 주석).
+//
+// 프로젝트 탭 열기와 「파일로 실행 → 프로젝트 찾기」 보류 요청은 src-tauri 가 만든다(M0-10 과의 계약):
+// - 명령 `open_project_window` { projectId, worktree?, file?, line?, col? } — 그 프로젝트의 탭을 열거나 보이고(이 탭은 남는다)
 //   `project.markOpened` 를 갱신한다. `worktree` 는 활성 워크트리의 꼭대기(`ActiveWorktree.top`), `file` 은 절대 경로.
 // - 이벤트 `find-project-requested` + 명령 `take_pending_find_project` → { path, line?, col? } | null. 꺼내면 비워진다.
 // - 명령 `path_kind` { path } → "file" | "dir" | "missing" — 끌어다 놓은 경로를 가른다.
 // - 명령 `open_file_window` { path, line?, col? } — S2 「파일만 열기」. 그 파일(실제 경로)의 단일 파일 창을 열거나 앞으로
 //   가져온다(M1-24). 파일이 아니면 거절한다.
-//   웰컴 창은 뜰 때와 이벤트를 받을 때 꺼내 본다 — 창이 뜨기 전에 온 요청도 놓치지 않게.
+//   새 탭 화면은 뜰 때와 이벤트를 받을 때 꺼내 본다 — 창이 뜨기 전에 온 요청도 놓치지 않게.
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -15,13 +17,15 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
+import { tauriTabsNative } from "../tabs/native";
+
 export const FIND_PROJECT_EVENT = "find-project-requested";
 
 export interface OpenProjectWindowArgs {
   projectId: string;
   /** 활성 워크트리의 꼭대기(`ActiveWorktree.top`). */
   worktree?: string;
-  /** 창이 열 파일(절대 경로). */
+  /** 탭이 열 파일(절대 경로). */
   file?: string;
   line?: number;
   col?: number;
@@ -43,7 +47,10 @@ export type DragDropEvent =
   | { kind: "drop"; paths: string[] };
 
 export interface WelcomeNative {
+  /** 이 탭의 자리를 그 프로젝트로 바꾼다 — 바뀌면 이 페이지는 없어진다. 이미 열린 프로젝트면 그 탭으로 간다. */
   openProjectWindow(args: OpenProjectWindowArgs): Promise<void>;
+  /** 이 탭을 남기고 그 프로젝트의 탭을 열어 보인다 — 이 화면에 알릴 것이 남았을 때. */
+  openProjectBeside(args: OpenProjectWindowArgs): Promise<void>;
   /** 프로젝트 없이 파일 하나를 단일 파일 창으로 연다(S2 「파일만 열기」). */
   openFileWindow(request: FindProjectRequest): Promise<void>;
   takePendingFindProject(): Promise<FindProjectRequest | null>;
@@ -73,7 +80,8 @@ function lazyUnlisten(start: () => Promise<() => void>, what: string): () => voi
 }
 
 export const tauriWelcomeNative: WelcomeNative = {
-  openProjectWindow: (args) => invoke("open_project_window", { ...args }),
+  openProjectWindow: (args) => tauriTabsNative.openHere(args),
+  openProjectBeside: (args) => invoke("open_project_window", { ...args }),
   openFileWindow: ({ path, line, col }) =>
     invoke("open_file_window", { path, line: line ?? null, col: col ?? null }),
   takePendingFindProject: () => invoke<FindProjectRequest | null>("take_pending_find_project"),

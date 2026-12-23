@@ -5,6 +5,7 @@ import type { ReactLocalization } from "@fluent/react";
 import type { I18nState } from "@pitwall/rpc-client";
 
 import { projectStrings } from "../layout/strings";
+import { tabStrings } from "../tabs/strings";
 import { welcomeStrings } from "../welcome/strings";
 import { appStrings } from "./app-strings";
 import {
@@ -35,6 +36,7 @@ export function bundledTranslator(locale: string): Translate {
 
 export const KO_APP = appStrings(bundledTranslator("ko"));
 export const KO_WELCOME = welcomeStrings(bundledTranslator("ko"));
+export const KO_TABS = tabStrings(bundledTranslator("ko"));
 export const KO_PROJECT = projectStrings(bundledTranslator("ko"));
 
 /** 가짜 Host 의 `i18n.get` 응답. 실제 Host 처럼 고른 언어 순서의 리소스만 싣는다. */

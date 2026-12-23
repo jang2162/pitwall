@@ -16,13 +16,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/manual/images/project-window.png" width="800" alt="파일 트리, 소스 파일, Git 커밋 그래프가 보이는 Pitwall 프로젝트 창">
+  <img src="docs/manual/images/project-window.png" width="800" alt="파일 트리, 소스 파일, Git 커밋 그래프가 보이는 Pitwall 의 프로젝트">
 </p>
 
 ## 소개
 
 이제 코드의 많은 부분을 코딩 에이전트가 쓰지만, 코드를 읽고 데이터를 조회하고 실행하고 디버그하고 Git 을 다루는 일은 여전히 사람이 합니다. 그 일에 전체 IDE 는 무겁고, 따로 떨어진 도구들은 프로젝트를 함께 알지 못합니다.
-Pitwall 은 그 일을 프로젝트마다 창 하나에 모읍니다. 에이전트에게도 같은 툴을 MCP(Model Context Protocol)로 주고, 사람의 승인을 거치게 합니다.
+Pitwall 은 그 일을 앱 하나에 모으고, 프로젝트마다 탭을 하나씩 둡니다. 에이전트에게도 같은 툴을 MCP(Model Context Protocol)로 주고, 사람의 승인을 거치게 합니다.
 macOS 에서 Claude Code, Codex, Cursor 같은 에이전트와 함께 일하는 개발자를 위한 앱입니다.
 
 > [!NOTE]
@@ -35,7 +35,7 @@ macOS 에서 Claude Code, Codex, Cursor 같은 에이전트와 함께 일하는 
 - `package.json` 스크립트와 mise 태스크처럼 프로젝트에서 감지한 태스크를 실행하고 디버그합니다.
 - Rust, TypeScript, JavaScript, Python, Java, Kotlin 언어 서버로 코드를 이동합니다.
 - `.http` 파일에서 요청을 보내고 코드 옆에서 응답을 읽습니다.
-- SSH 로 연결한 Linux 나 macOS 원격 머신에서 같은 프로젝트 창으로 작업합니다.
+- SSH 로 연결한 Linux 나 macOS 원격 머신에서 같은 프로젝트 탭에서 작업합니다.
 - 에이전트가 쓸 툴을 정하고, 변경을 승인하고, 모든 호출의 기록을 봅니다.
 
 ## 설치
@@ -69,7 +69,7 @@ open /Applications/Pitwall.app
 
 ## 빠른 시작
 
-1. 웰컴 창에서 **폴더 열기…** 를 눌러 프로젝트를 고르고 **만들기** 를 누르세요.
+1. 새 탭에서 **폴더 열기…** 를 눌러 프로젝트를 고르고 **만들기** 를 누르세요.
 2. **Pitwall** 메뉴에서 **Shell 명령 설치** 를 누르세요.
 3. 프로젝트 폴더에서 에이전트처럼 툴을 실행하세요.
 

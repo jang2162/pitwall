@@ -264,13 +264,21 @@ export function KeymapProvider({
     };
   }, []);
 
+  const nativeRef = useRef(native);
+  nativeRef.current = native;
   // 키로 실행한 마지막 액션. 같은 눌림이 메뉴 accelerator 로도 와서 두 번 실행되는 것을 막는다(아래 onMenuAction).
   const lastKeyRun = useRef<{ action: string; at: number }>(undefined);
   const [engine] = useState(
     () =>
       new KeymapEngine({
         run: (action) => {
-          const ran = registry.run(action);
+          const forward = action === "tabs.next";
+          const stepTab =
+            forward || action === "tabs.previous" ? nativeRef.current.stepTab : undefined;
+          const ran = stepTab ? registry.isEnabled(action) : registry.run(action);
+          if (stepTab && ran) {
+            stepTab(forward).catch((e: unknown) => console.warn("[keymap] tab step failed", e));
+          }
           if (ran) {
             lastKeyRun.current = { action, at: performance.now() };
             log?.debug(`ran ${action} from a key`, "keymap");
@@ -322,9 +330,12 @@ export function KeymapProvider({
       .catch((e: unknown) => console.warn("[keymap] menu sync failed", e));
   }, [native, base, registry, resolved.bindings, version, platform]);
 
-  // ⚠ 한 번의 키 눌림이 웹뷰 keydown 과 메뉴 accelerator 둘 다로 올 수 있다. macOS(WKWebView)는 웹이 처리(preventDefault)한
-  // key equivalent 를 메뉴로 보내지 않는다고 보지만 실측하지 않았고, Windows · Linux 는 순서 · 배타성을 모른다. 그래서
-  // 키로 실행한 직후(`MENU_DUPLICATE_MS` 안) 같은 액션이 메뉴로 오면 버린다. 다른 액션이어도 그 키를 함께 쓰면(`sharesKey` —
+  // 한 번의 키 눌림이 웹뷰 keydown 과 메뉴 accelerator 둘 다로 오는가:
+  // - macOS: 페이지가 먼저 받고, 처리(preventDefault)하지 않은 것만 메뉴로 간다(실기 — 처리한 키에는 메뉴 이벤트가 없었다). 자식 웹뷰도
+  //   그렇게 되도록 고쳐 둔다(src-tauri/src/tab_keys.rs).
+  // - Windows: 페이지에 포커스가 있으면 키는 WebView2 의 프로세스로 가고 메뉴의 `TranslateAcceleratorW` 는 앱 스레드의 메시지만 본다. Linux:
+  //   GTK 창이 `AccelGroup` 을 포커스된 위젯보다 먼저 본다 — 메뉴에 걸린 키는 페이지에 오지 않는다. 둘 다 소스로만 보았다.
+  // ⚠ 뒤의 둘을 재지 않았으므로 가드를 둔다. 키로 실행한 직후(`MENU_DUPLICATE_MS` 안) 같은 액션이 메뉴로 오면 버린다. 다른 액션이어도 그 키를 함께 쓰면(`sharesKey` —
   // 터미널 포커스의 ⌘W 는 `terminal.closeTab`, 메뉴 「닫기」 는 `window.close`) 같은 눌림으로 보고 버린다. 이 가드가 있어도 **메뉴에 넣는 액션은 두 번
   // 실행돼도 결과가 같아야 한다**(열기 · 보이기) — 가드의 시간 창 밖에서 늦게 온 메뉴 이벤트는 걸러지지 않는다. 토글
   // 액션을 메뉴에 넣으려면 먼저 그 경로가 정말 한 번만 오는지 실측하거나 더 단단한 중복 제거를 둔다(src-tauri/src/menu.rs).

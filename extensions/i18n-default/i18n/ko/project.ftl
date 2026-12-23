@@ -92,11 +92,11 @@ editor-read-only-encoding = { $encoding } 로 읽었다 · UTF-8 이 아니라 �
 editor-read-only-lossy = UTF-8 로 읽었다 · 깨진 바이트가 있어(�) 읽기 전용으로 연다
 # 다른 머신의 문서인데 그 머신과 링크가 끊겼다(src/editor/text-viewer.tsx). $machine: 머신 이름(별명)
 editor-offline = { $machine } 와 연결이 끊겼다 · 다시 붙을 때까지 읽기 전용이다. 저장하지 않은 편집은 탭에 남아 있다.
-# 링크가 실패로 멈췄다(V1 실기 1회차 O-3) — 까닭은 웰컴 창 「원격 호스트」 탭의 그 호스트 줄
-editor-offline-stopped = 실패로 멈춰 저절로 다시 붙지 않는다 — 까닭은 웰컴 창 「원격 호스트」 탭에 있다.
+# 링크가 실패로 멈췄다(V1 실기 1회차 O-3) — 까닭은 새 탭의 「원격 호스트」 의 그 호스트 줄
+editor-offline-stopped = 실패로 멈춰 저절로 다시 붙지 않는다 — 까닭은 새 탭의 「원격 호스트」 에 있다.
 editor-offline-retry = 다시 시도
-# 사람이 웰컴 창에서 끊은 링크(후속 A 리뷰 R-2) — 저절로 다시 붙지 않는다. $machine: 그 머신의 이름(별명)
-editor-offline-by-user = { $machine } 와의 연결을 끊었다(웰컴 창 「원격 호스트」 의 [끊기]) · 저절로 다시 붙지 않는다. 그동안 읽기 전용이고, 저장하지 않은 편집은 탭에 남아 있다.
+# 사람이 새 탭에서 끊은 링크(후속 A 리뷰 R-2) — 저절로 다시 붙지 않는다. $machine: 그 머신의 이름(별명)
+editor-offline-by-user = { $machine } 와의 연결을 끊었다(새 탭의 「원격 호스트」 의 [끊기]) · 저절로 다시 붙지 않는다. 그동안 읽기 전용이고, 저장하지 않은 편집은 탭에 남아 있다.
 # hex 뷰어(M1-23)
 editor-hex-label = hex · 읽기 전용 · 16바이트/줄
 editor-hex-goto-title = 오프셋으로 이동
@@ -173,6 +173,8 @@ editor-unsaved-save-incomplete = 저장하지 못한 파일이 있어 닫지 않
 action-editor-close-tab = 탭 닫기
 # ⌘W · 메뉴 「닫기」: 에디터 탭이 있으면 탭, 없으면 창(10-ui 「탭 · 에디터 영역」).
 action-editor-close-tab-or-window = 탭 또는 창 닫기
+# 프로젝트 탭에서의 같은 액션: 보고 있는 파일 탭을, 열린 파일이 없으면 프로젝트 탭을 닫는다.
+action-editor-close-tab-or-project = 에디터 탭 또는 프로젝트 탭 닫기
 action-editor-close-other-tabs = 다른 탭 모두 닫기
 action-editor-split-right = 오른쪽으로 분할
 action-editor-toggle-pin = 탭 고정 / 고정 해제
@@ -505,7 +507,7 @@ action-project-untrust = 이 프로젝트 신뢰 해제
 trust-save-failed = 프로젝트 신뢰를 저장하지 못했다
 # 신뢰 저장이 시한 안에 답을 받지 못했다(V1 실기 2회차 F-1). 저장됐을 수도 있다 — 상태바가 다시 읽은 값을 보인다.
 trust-save-no-answer = { $seconds }초 동안 답이 없어 기다리기를 멈췄다. 저장됐는지는 상태바의 신뢰 표시로 확인한다
-bundle-changed = 이 프로젝트의 체크아웃 구성이 바뀌었다 — 다시 열어야 이 창이 지금 구성을 따른다
+bundle-changed = 이 프로젝트의 체크아웃 구성이 바뀌었다 — 다시 열어야 이 탭이 지금 구성을 따른다
 bundle-changed-reopen = 다시 열기
 bundle-changed-failed = 다시 열지 못했다
 
@@ -584,7 +586,7 @@ terminal-target = 새 터미널의 체크아웃
 remote-close-title-tab = 「{ $name }」 는 { $machine } 에서 돌고 있다
 # $terminals · $runs: 다른 머신에서 도는 터미널 · 실행 수
 remote-close-title-window = 다른 머신에서 도는 것이 있다 — 터미널 { $terminals }개 · 실행 { $runs }개
-remote-close-body = [끝내기] 는 그 머신에서 끝낸다. [두고 닫기] 는 그 머신에 남겨 두고, 다시 붙거나 창을 다시 열면 이어 받는다.
+remote-close-body = [끝내기] 는 그 머신에서 끝낸다. [두고 닫기] 는 그 머신에 남겨 두고, 다시 붙거나 프로젝트를 다시 열면 이어 받는다.
 remote-close-end = 끝내기
 remote-close-keep = 두고 닫기
 remote-close-cancel = 취소
@@ -647,18 +649,35 @@ git-too-old = git { $version } 은(는) { $required } 보다 낮아 커밋 · �
 ## 다음에 창이 열릴 때 db.session.unattendedRollbacks 로도 읽힌다.
 
 # $connection: 연결 이름, $minutes: 창이 돌아오기를 기다린 시간(분)
-db-unattended-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — { $minutes }분 안에 다시 붙은 창이 없었다
+db-unattended-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — { $minutes }분 안에 다시 붙은 프로젝트 탭이 없었다
 # $connection: 연결 이름
-db-closed-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — 창의 연결이 닫혔다
+db-closed-transaction-rolled-back = 연결 { $connection } 의 열린 트랜잭션을 롤백했다 — 프로젝트 탭이 닫혔다
 
 ## git 인증(src/git/git-prompts.tsx). git 이나 ssh 가 암호 · 토큰 · 키 암호 · 호스트 키 확인을 묻는다.
 ## 다이얼로그의 질문은 git · ssh 가 준 문장 그대로이고 번역하지 않는다.
 
-git-askpass-title = git 이 인증 정보를 묻는다
-git-askpass-confirm-title = git 이 확인을 묻는다
+# $asker: git | ssh(원격 호스트를 붙이는 ssh)
+git-askpass-title =
+    { $asker ->
+        [ssh] 원격 호스트에 붙는 ssh 가 인증 정보를 묻는다
+       *[git] git 이 인증 정보를 묻는다
+    }
+git-askpass-confirm-title =
+    { $asker ->
+        [ssh] 원격 호스트에 붙는 ssh 가 확인을 묻는다
+       *[git] git 이 확인을 묻는다
+    }
 git-askpass-host-key-title = 처음 보는 호스트 키 — 이 호스트에 붙을까?
 git-askpass-machine = { $machine } 의 git · ssh 가 묻는다
-git-askpass-notice-title = git 이 보안 키를 기다린다
+git-askpass-notice-title =
+    { $asker ->
+        [ssh] 원격 호스트에 붙는 ssh 가 보안 키를 기다린다
+       *[git] git 이 보안 키를 기다린다
+    }
+# $host: 이 Desktop 의 원격 호스트 목록에 있는 이름
+git-askpass-remote-host = 원격 호스트: { $host }
+# 뜬 뒤 칸이나 단추를 잠근 동안
+git-askpass-locked = 뜬 순간의 키 · 누름이 답이 되지 않게 잠갔다 — 잠깐 멈추면 풀린다
 git-askpass-input = 답
 git-askpass-submit = 확인
 git-askpass-cancel = 취소
@@ -726,10 +745,10 @@ branch-current = 지금
 branch-favorite = 즐겨찾기에 더하기
 branch-unfavorite = 즐겨찾기에서 빼기
 branch-worktree-main = 메인
-branch-worktree-current = 이 창
+branch-worktree-current = 이 탭
 branch-worktree-missing = 폴더 없음
 branch-worktree-locked = 잠김
-branch-worktree-other = 이 창에서 열 수 없음
+branch-worktree-other = 이 탭에서 열 수 없음
 branch-back = 뒤로
 branch-checkout = 체크아웃
 # 원격 브랜치를 따를 로컬 브랜치 이름을 묻는다(같은 이름이 이미 있을 때). $local: 원격 브랜치(origin/x)
@@ -757,10 +776,10 @@ branch-result-rebased = { $name } 를 rebase 했다
 branch-result-up-to-date = 이미 최신이다
 branch-result-stopped = 충돌로 멈췄다 — 충돌을 풀고 계속한다
 branch-result-failed = { $what } 실패
-branch-compare-missing = 이 창에는 아직 비교 화면이 없다
+branch-compare-missing = 이 탭에는 아직 비교 화면이 없다
 vcs-popup-label = VCS 작업
 vcs-popup-placeholder = 작업 찾기
-vcs-popup-empty = 이 창에서 할 수 있는 git 작업이 없다
+vcs-popup-empty = 이 탭에서 할 수 있는 git 작업이 없다
 
 ## git 문서(src/git/documents · src/git/diff, M2-15): diff 뷰 · 커밋 상세 · 두 커밋 비교 · 리비전의 파일. 해시는 앞 7글자다.
 
@@ -829,7 +848,7 @@ lsp-edit-machines = 이 편집은 두 머신의 파일에 걸쳐 적용하지 �
 lsp-edit-outside-checkout = 이 편집은 그 체크아웃 밖의 파일을 바꾸려 해 적용하지 않았다 — 아무것도 바꾸지 않았다. 다른 워크트리의 파일이면 그 워크트리로 바꿔 그 문서에서 다시 시도한다
 lsp-edit-stale = 서버가 본 뒤 파일이 바뀌었다 — 다시 시도한다
 # $files: 다른 창에서 연 파일 이름(쉼표로 이음)
-lsp-edit-foreign = 다른 창에서 연 파일이 있다 — 그 창에서 저장한 뒤 다시 시도한다: { $files }
+lsp-edit-foreign = 다른 탭이나 창에서 연 파일이 있다 — 거기서 저장한 뒤 다시 시도한다: { $files }
 lsp-edit-ended = 명령이 끝나 편집을 적용하지 않았다
 # $message: 거절한 까닭(영어 원문)
 lsp-edit-refused = 이 편집은 적용하지 않는다: { $message }

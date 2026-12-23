@@ -68,7 +68,7 @@ channel = "preview"
 | `db.connect_timeout` | 정수, 1 ~ 600 | `10` | 연결을 기다리는 시간(초)입니다 |
 | `db.redis_response_timeout` | 정수, 1 ~ 600 | `30` | Redis 응답을 기다리는 시간(초)입니다 |
 | `db.redis_key_separator` | 글 | `":"` | Redis 키 트리의 구분자입니다 |
-| `db.unattended_transaction_minutes` | 정수, 1 ~ 1440 | `10` | 창을 닫은 뒤 열린 트랜잭션을 남겨 두는 시간(분)입니다 |
+| `db.unattended_transaction_minutes` | 정수, 1 ~ 1440 | `10` | 프로젝트 탭을 닫은 뒤 열린 트랜잭션을 남겨 두는 시간(분)입니다 |
 
 ### 에이전트
 

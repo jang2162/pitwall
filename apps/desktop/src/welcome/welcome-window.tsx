@@ -1,5 +1,9 @@
-// S1 웰컴 / 프로젝트 런처(10-ui 「S1. 웰컴 / 프로젝트 런처」). 프로젝트 목록 · 검색 · 새 프로젝트 · 폴더 열기 · 폴더 드롭, 그리고 파일로 실행했을 때의
-// 프로젝트 찾기(S2) → 생성 시트(S3) 흐름을 이 창이 이끈다. 네이티브와 주고받는 것은 native.ts 한 곳이다.
+// 새 탭 화면(옛 S1 웰컴 — docs/design/20-project-tabs.md 「새 탭 화면 (옛 S1)」, 동작은 10-ui 「S1. 웰컴 / 프로젝트 런처」)의 탭 줄 아래:
+// 툴바(toolbar.tsx) · 가운데(왼쪽 메뉴와 목록) · 상태바. 프로젝트 목록 · 검색 · 새 프로젝트 · 폴더 열기 · 폴더 드롭, 그리고 파일로 실행했을
+// 때의 프로젝트 찾기(S2) → 생성 시트(S3) 흐름을 이끈다. 네이티브와 주고받는 것은 native.ts 한 곳이다.
+//
+// 검색 칸은 툴바에 있지만 목록(cmdk)의 것이라 툴바 자리에 포털로 그린다. 툴바째 cmdk 안에 두지 않는다 — cmdk 는 자기 안에서 난 Enter 를
+// 모두 가져가, 툴바 단추에서 누른 Enter 가 단추 대신 고른 프로젝트를 연다.
 //
 // 키보드: 목록은 cmdk 라 ↑↓ · Enter(열기)를 cmdk 가 받는다 — 한글 조합을 확정하는 Enter 는 열지 않는다. 나머지(새 프로젝트 ·
 // 폴더 열기 · 목록에서 제거 · 파일 관리자에서 보기 · 외부 도구로 열기)는 키맵 액션이고 기본 키는 extensions/keymap-default/keymaps/default.toml.
@@ -11,8 +15,9 @@ import type { Project } from "@pitwall/rpc-client";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
-import { FolderOpen, GitBranch, Plus, Star } from "lucide-react";
+import { GitBranch, Search, Star } from "lucide-react";
 import {
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   useCallback,
@@ -21,19 +26,24 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 
 import { useAppStrings } from "../i18n/app-strings";
-import { Button } from "../ui/button";
+import { useProjectStrings } from "../layout/strings";
 import { type BundleRow, MachineMarks, useBundleRows } from "./machines";
+import { RemotePrompts } from "../checkout/remote-prompts";
 import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import { McpConnections } from "../mcp/mcp-status";
 import { useOpenWith } from "../open-with/open-with";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
+import { STATUS_SLOTS, StatusBar, useStatusBarItem } from "../status-bar/status-bar";
+import { ThemeSwitcher } from "../theme/theme-switcher";
+import { isComposingKey } from "../ui/ime";
 import { searchFilter } from "../ui/search-popup";
 import { welcomeActions } from "./actions";
 import { CreateProjectSheet } from "./create-project";
-import { RemoteHostsPanel, RemotePrompts } from "./remote-hosts";
+import { RemoteHostsPanel } from "./remote-hosts";
 import { FindProjectPopup } from "./find-project";
 import type { FindProjectRequest, OpenProjectWindowArgs, WelcomeNative } from "./native";
 import {
@@ -45,6 +55,7 @@ import {
   storageBanner,
 } from "./projects";
 import { useWelcomeStrings } from "./strings";
+import { WelcomeToolbar } from "./toolbar";
 
 type Flow =
   | { kind: "idle" }
@@ -53,9 +64,8 @@ type Flow =
   | { kind: "picking"; request: FindProjectRequest }
   | { kind: "create"; root: string; origin?: FindProjectRequest };
 
-function Kbd({ text }: { text: string | undefined }) {
-  return text ? <kbd className="font-sans text-ui-xs text-ui-muted-foreground">{text}</kbd> : null;
-}
+/** 가운데 내용의 폭. 창이 넓어도 줄의 이름과 오른쪽 끝(브랜치 · 태그)이 멀어지지 않게 여기서 멈춘다. */
+const COLUMN = "mx-auto w-full max-w-[960px]";
 
 /** 웰컴 창이 UI 로그(`$STATE/logs/ui.*.log`)에 남기는 것: 네이티브 동작과 실패. */
 export type WelcomeLog = Pick<UiLogger, "info" | "warn">;
@@ -79,10 +89,10 @@ function BranchTag({ name, label }: { name: string | undefined; label(name: stri
 export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: WelcomeLog }) {
   const { client, key } = useHost();
   const queryClient = useQueryClient();
-  const { platform, shortcuts } = useKeymap();
+  const { platform } = useKeymap();
   const S = useWelcomeStrings();
   // 줄은 묶음 하나다(18-m7-plan M7-11b ② — welcome/machines.tsx).
-  const { rows: list } = useBundleRows();
+  const { rows: list, projects } = useBundleRows();
   // 행의 현재 브랜치(10-ui.md S1). Host 가 HEAD 파일만 읽는다 — git 을 실행하지 않는다. 분리된 HEAD 면 비어 있다.
   const branches = useRpcQuery("git.projectBranches", {});
   const branchOf = useMemo(
@@ -94,7 +104,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const readOnly = banner?.readOnly === true;
 
   const [chosen, setChosen] = useState("");
-  // 고른 줄이 목록에 없으면(처음 · 제거 · 다른 창에서 지움) 첫 줄. cmdk 가 스스로 첫 줄을 고르게 두지 않는다 — cmdk 는 자기 선택을
+  // 고른 줄이 목록에 없으면(처음 · 제거 · 다른 탭에서 지움) 첫 줄. cmdk 가 스스로 첫 줄을 고르게 두지 않는다 — cmdk 는 자기 선택을
   // 바꿀 때 포커스가 어느 cmdk 입력 칸에든 있으면 자기 입력 칸으로 가져가서, S2 팝업이 떠 있는 동안 목록이 로드되면 팝업의
   // 포커스를 뺏는다.
   const selected = list.some((p) => p.id === chosen) ? chosen : (list[0]?.id ?? "");
@@ -108,6 +118,12 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   useKeymapPopup(menuOpen);
   /** 왼쪽 탭(10-ui.md S1 · S8). */
   const [tab, setTab] = useState<"projects" | "remote">("projects");
+  const showList = () => setTab("projects");
+  /** 툴바의 검색 칸 자리. */
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
+  useStatusBarItem({ id: "mcp", ...STATUS_SLOTS.mcp, component: McpConnections });
+  useStatusBarItem({ id: "theme", side: "right", order: 100, component: ThemeSwitcher });
+  const statusLabel = useProjectStrings().status.label;
 
   const fail = useCallback(
     (what: string) => (e: unknown) => {
@@ -138,11 +154,12 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   );
 
   const openWindow = useCallback(
-    (args: OpenProjectWindowArgs) => {
+    (args: OpenProjectWindowArgs, keepThisTab = false) => {
       setError(undefined);
       setNotice(undefined);
       log?.info(`open project window: ${JSON.stringify(args)}`, "welcome");
-      return native.openProjectWindow(args).catch(fail(S.errors.open));
+      const opened = keepThisTab ? native.openProjectBeside(args) : native.openProjectWindow(args);
+      return opened.catch(fail(S.errors.open));
     },
     [native, fail, log, S],
   );
@@ -236,7 +253,8 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const byId = (id: string) => list.find((p) => p.id === id);
   // 액션(폴더 보기 · 외부 도구 · 목록에서 빼기)은 로컬 멤버의 프로젝트에 한다 — 원격만인 줄은 열기만.
   const selectedProject = useRef<() => Project | undefined>(() => undefined);
-  selectedProject.current = () => byId(selected)?.project;
+  // 목록이 보이지 않는 동안(「원격 호스트」)에는 고른 것이 없는 것으로 본다 — 보이지 않는 줄을 지우거나 열지 않게.
+  selectedProject.current = () => (tab === "projects" ? byId(selected)?.project : undefined);
   const searchEmpty = useRef(true);
   searchEmpty.current = search === "";
   const writable = useRef(false);
@@ -307,202 +325,225 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     setMenuTarget(row);
   };
 
+  // 「원격 호스트」 를 보다가 검색 칸에서 목록을 다루는 키를 누르면 목록으로 돌아오기만 한다 — cmdk 가 보이지 않던 줄을 옮기거나 열지 않게
+  // 여기서 막는다. cmdk 의 ⌃N · ⌃P 묶음은 `vimBindings` 로 끈다.
+  const onSearchKeyDown = (e: KeyboardEvent) => {
+    if (tab === "projects" || isComposingKey(e.nativeEvent)) return;
+    if (!["ArrowUp", "ArrowDown", "Home", "End", "Enter"].includes(e.key)) return;
+    e.preventDefault();
+    showList();
+  };
+
   const T = S;
   return (
-    <div className="relative flex min-h-0 flex-1">
-      <nav
-        aria-label={T.nav.label}
-        className="flex w-[150px] flex-none flex-col gap-0.5 border-r border-ui-border p-1.5"
-      >
-        {(
-          [
-            ["projects", T.nav.projects],
-            ["remote", T.nav.remoteHosts],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            aria-current={tab === id ? "page" : undefined}
-            onClick={() => setTab(id)}
-            className={`rounded-sm px-2 py-0.5 text-left ${tab === id ? "bg-ui-active" : "hover:bg-ui-hover"}`}
-          >
-            {label}
-          </button>
-        ))}
-        <button
-          type="button"
-          disabled
-          title={T.nav.notYet}
-          className="rounded-sm px-2 py-0.5 text-left text-ui-muted-foreground"
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <WelcomeToolbar
+        searchRef={setSearchSlot}
+        readOnly={readOnly}
+        onNewProject={() => setFlow({ kind: "create", root: "" })}
+        onOpenFolder={() => void pickAndOpenFolder()}
+      />
+      {banner && (
+        <div
+          role="status"
+          className="flex-none border-y border-ui-border bg-ui-panel px-3 py-1 text-ui-sm"
         >
-          {T.nav.extensions}
-        </button>
-      </nav>
-      {/* 원격 호스트의 ssh 질문(호스트 키 · 암호)은 어느 탭이든 웰컴 창이 떠 있는 동안 듣는다. */}
-      <RemotePrompts />
-      {/* 원격 호스트의 [체크아웃 추가…] 로 만든 원격만인 프로젝트는 곧바로 그 창을 연다(18-m7-plan M7-11b ①). */}
-      {tab === "remote" && (
-        <RemoteHostsPanel onBundleAdded={(bundle) => void openWindow({ projectId: bundle.id })} />
+          {banner.text}
+        </div>
       )}
-      <section className={`min-w-0 flex-1 flex-col ${tab === "projects" ? "flex" : "hidden"}`}>
-        {banner && (
-          <div
-            role="status"
-            className="flex-none border-b border-ui-border bg-ui-panel px-3 py-1 text-ui-sm"
-          >
-            {banner.text}
-          </div>
-        )}
-        <Command
-          label={T.list.label}
-          filter={searchFilter}
-          value={selected}
-          onValueChange={setChosen}
-          disablePointerSelection
-          loop
-          className="flex min-h-0 flex-1 flex-col"
+      <main className="flex min-h-0 flex-1">
+        <nav
+          aria-label={T.nav.label}
+          className="flex w-[150px] flex-none flex-col gap-0.5 border-r border-ui-border bg-ui-panel p-1.5"
         >
-          <Command.Input
-            autoFocus
-            value={search}
-            onValueChange={setSearch}
-            placeholder={T.list.search}
-            className="flex-none border-b border-ui-border bg-transparent px-3 py-1.5 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
-          />
-          <ContextMenu.Root onOpenChange={setMenuOpen}>
-            <ContextMenu.Trigger asChild>
-              <div
-                className="min-h-0 flex-1 overflow-y-auto"
-                onContextMenu={onContextMenu}
-                // 검색 칸의 포커스를 지킨다 — 클릭한 뒤에도 ↑↓ · Enter 가 목록으로 간다.
-                onMouseDown={(e) => e.preventDefault()}
-              >
-                <Command.List className="py-1">
-                  <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
-                    {list.length === 0 ? T.list.empty : T.list.noMatch}
-                  </Command.Empty>
-                  {list.map((row) => (
-                    <Command.Item
-                      key={row.id}
-                      value={row.id}
-                      keywords={[row.name, ...(row.project?.roots ?? []), ...row.tags]}
-                      onPointerDown={() => (pointerSelect.current = true)}
-                      onSelect={() => {
-                        if (pointerSelect.current) pointerSelect.current = false;
-                        else void openWindow({ projectId: row.id });
-                      }}
-                      onDoubleClick={() => void openWindow({ projectId: row.id })}
-                      className="flex h-[22px] cursor-default items-center gap-2 px-3 data-[selected=true]:bg-ui-active"
-                    >
-                      <Star
-                        aria-label={row.favorite ? T.list.favorite : undefined}
-                        aria-hidden={!row.favorite}
-                        className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent-text" : "invisible"}`}
-                      />
-                      <span className="w-[180px] flex-none truncate">{row.name}</span>
-                      {/* 경로는 앞에서 자른다 — 프로젝트를 가르는 것은 끝 조각이다. rtl 로 말줄임을 앞에 두고 글자 순서는 LRM 으로 지킨다.
-                          원격만인 줄은 이 머신의 경로가 없다 — 머신 표지가 그 줄을 가른다. */}
-                      <span
-                        dir="rtl"
-                        className="min-w-0 flex-1 truncate text-left text-ui-muted-foreground"
-                        title={row.project?.roots[0]}
-                      >
-                        {row.project && `\u200e${row.project.roots[0]}\u200e`}
-                      </span>
-                      <MachineMarks machines={row.machines} />
-                      <BranchTag
-                        name={(row.project && branchOf.get(row.project.id)) ?? undefined}
-                        label={T.list.branch}
-                      />
-                      {row.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </Command.Item>
-                  ))}
-                </Command.List>
-              </div>
-            </ContextMenu.Trigger>
-            <ContextMenu.Portal>
-              <ContextMenu.Content
-                onCloseAutoFocus={(e) => {
-                  // 「다음에서 열기…」 는 팝업을 띄운다 — 메뉴가 닫히며 포커스를 목록에 돌려놓으면 팝업 입력 칸의 포커스를 뺏는다.
-                  // 그 항목일 때만 되돌리기를 막는다(다른 항목은 목록으로 돌아가야 키로 이어 다룬다).
-                  if (keepFocusOnClose.current) e.preventDefault();
-                  keepFocusOnClose.current = false;
-                }}
-                className="min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
-              >
-                {menuTarget && (
-                  <>
-                    <MenuItem onSelect={() => void openWindow({ projectId: menuTarget.id })}>
-                      {T.menu.open}
-                    </MenuItem>
-                    {menuTarget.project && (
-                      <RowProjectMenu
-                        project={menuTarget.project}
-                        readOnly={readOnly}
-                        T={T}
-                        platform={platform}
-                        openWithLabel={openWithStrings.action}
-                        reveal={reveal}
-                        remove={removeProject}
-                        openWith={(project) => {
-                          keepFocusOnClose.current = true;
-                          openWith.openPopup({ projectId: project.id, name: project.name });
-                        }}
-                      />
+          {(
+            [
+              ["projects", T.nav.projects],
+              ["remote", T.nav.remoteHosts],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? "page" : undefined}
+              onClick={() => setTab(id)}
+              className={`rounded-sm px-2 py-0.5 text-left ${tab === id ? "bg-ui-active" : "hover:bg-ui-hover"}`}
+            >
+              {label}
+            </button>
+          ))}
+          <button
+            type="button"
+            disabled
+            title={T.nav.notYet}
+            className="rounded-sm px-2 py-0.5 text-left text-ui-muted-foreground"
+          >
+            {T.nav.extensions}
+          </button>
+        </nav>
+        <RemotePrompts />
+        {/* 원격 호스트의 [체크아웃 추가…] 로 만든 원격만인 프로젝트는 곧바로 연다(18-m7-plan M7-11b ①). */}
+        {tab === "remote" && (
+          <div className="flex min-w-0 flex-1">
+            <div className={`${COLUMN} flex min-h-0`}>
+              <RemoteHostsPanel
+                onBundleAdded={(bundle) => void openWindow({ projectId: bundle.id })}
+              />
+            </div>
+          </div>
+        )}
+        <section className={`min-w-0 flex-1 flex-col ${tab === "projects" ? "flex" : "hidden"}`}>
+          <Command
+            label={T.list.search}
+            filter={searchFilter}
+            value={selected}
+            onValueChange={setChosen}
+            disablePointerSelection
+            vimBindings={tab === "projects"}
+            loop
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            {searchSlot &&
+              createPortal(
+                <>
+                  <Search
+                    size={12}
+                    aria-hidden
+                    className="pointer-events-none absolute left-2 text-ui-muted-foreground"
+                  />
+                  <Command.Input
+                    autoFocus
+                    value={search}
+                    onValueChange={(value) => {
+                      setSearch(value);
+                      showList();
+                    }}
+                    onPointerDown={showList}
+                    onKeyDown={onSearchKeyDown}
+                    placeholder={T.list.search}
+                    className="h-[22px] min-w-0 flex-1 rounded border border-ui-border bg-ui-background pr-2 pl-[25px] outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
+                  />
+                </>,
+                searchSlot,
+              )}
+            <ContextMenu.Root onOpenChange={setMenuOpen}>
+              <ContextMenu.Trigger asChild>
+                <div
+                  className="min-h-0 flex-1 overflow-y-auto"
+                  onContextMenu={onContextMenu}
+                  // 검색 칸의 포커스를 지킨다 — 클릭한 뒤에도 ↑↓ · Enter 가 목록으로 간다.
+                  onMouseDown={(e) => e.preventDefault()}
+                >
+                  <Command.List label={T.list.label} className={`${COLUMN} py-1`}>
+                    {/* 목록을 받기 전에는 비었다고 하지 않는다. */}
+                    {!projects.isPending && (
+                      <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
+                        {list.length === 0 ? T.list.empty : T.list.noMatch}
+                      </Command.Empty>
                     )}
-                  </>
-                )}
-              </ContextMenu.Content>
-            </ContextMenu.Portal>
-          </ContextMenu.Root>
-        </Command>
-        {error && (
-          <div
-            role="alert"
-            className="flex-none truncate border-t border-ui-danger px-3 py-0.5 text-ui-sm text-ui-danger"
-            title={error}
-          >
-            {error}
-          </div>
-        )}
-        {notice && (
-          <div
-            role="status"
-            className="flex-none truncate border-t border-ui-border px-3 py-0.5 text-ui-sm text-ui-muted-foreground"
-            title={notice}
-          >
-            {notice}
-          </div>
-        )}
-        <div className="flex flex-none gap-2 border-t border-ui-border px-3 py-2">
-          <Button
-            className="flex items-center gap-1.5"
-            disabled={readOnly}
-            onClick={() => setFlow({ kind: "create", root: "" })}
-          >
-            <Plus className="size-3.5" />
-            {T.buttons.newProject}
-            <Kbd text={shortcuts("project.new")[0]?.text} />
-          </Button>
-          <Button className="flex items-center gap-1.5" onClick={() => void pickAndOpenFolder()}>
-            <FolderOpen className="size-3.5" />
-            {T.buttons.openFolder}
-            <Kbd text={shortcuts("project.openFolder")[0]?.text} />
-          </Button>
+                    {list.map((row) => (
+                      <Command.Item
+                        key={row.id}
+                        value={row.id}
+                        keywords={[row.name, ...(row.project?.roots ?? []), ...row.tags]}
+                        onPointerDown={() => (pointerSelect.current = true)}
+                        onSelect={() => {
+                          if (pointerSelect.current) pointerSelect.current = false;
+                          else void openWindow({ projectId: row.id });
+                        }}
+                        onDoubleClick={() => void openWindow({ projectId: row.id })}
+                        className="flex h-[22px] cursor-default items-center gap-2 px-3 data-[selected=true]:bg-ui-active"
+                      >
+                        <Star
+                          aria-label={row.favorite ? T.list.favorite : undefined}
+                          aria-hidden={!row.favorite}
+                          className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent-text" : "invisible"}`}
+                        />
+                        <span className="w-[180px] flex-none truncate">{row.name}</span>
+                        {/* 경로는 앞에서 자른다 — 프로젝트를 가르는 것은 끝 조각이다. rtl 로 말줄임을 앞에 두고 글자 순서는 LRM 으로 지킨다.
+                          원격만인 줄은 이 머신의 경로가 없다 — 머신 표지가 그 줄을 가른다. */}
+                        <span
+                          dir="rtl"
+                          className="min-w-0 flex-1 truncate text-left text-ui-muted-foreground"
+                          title={row.project?.roots[0]}
+                        >
+                          {row.project && `\u200e${row.project.roots[0]}\u200e`}
+                        </span>
+                        <MachineMarks machines={row.machines} />
+                        <BranchTag
+                          name={(row.project && branchOf.get(row.project.id)) ?? undefined}
+                          label={T.list.branch}
+                        />
+                        {row.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </Command.Item>
+                    ))}
+                  </Command.List>
+                </div>
+              </ContextMenu.Trigger>
+              <ContextMenu.Portal>
+                <ContextMenu.Content
+                  onCloseAutoFocus={(e) => {
+                    // 「다음에서 열기…」 는 팝업을 띄운다 — 메뉴가 닫히며 포커스를 목록에 돌려놓으면 팝업 입력 칸의 포커스를 뺏는다.
+                    // 그 항목일 때만 되돌리기를 막는다(다른 항목은 목록으로 돌아가야 키로 이어 다룬다).
+                    if (keepFocusOnClose.current) e.preventDefault();
+                    keepFocusOnClose.current = false;
+                  }}
+                  className="min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
+                >
+                  {menuTarget && (
+                    <>
+                      <MenuItem onSelect={() => void openWindow({ projectId: menuTarget.id })}>
+                        {T.menu.open}
+                      </MenuItem>
+                      {menuTarget.project && (
+                        <RowProjectMenu
+                          project={menuTarget.project}
+                          readOnly={readOnly}
+                          T={T}
+                          platform={platform}
+                          openWithLabel={openWithStrings.action}
+                          reveal={reveal}
+                          remove={removeProject}
+                          openWith={(project) => {
+                            keepFocusOnClose.current = true;
+                            openWith.openPopup({ projectId: project.id, name: project.name });
+                          }}
+                        />
+                      )}
+                    </>
+                  )}
+                </ContextMenu.Content>
+              </ContextMenu.Portal>
+            </ContextMenu.Root>
+          </Command>
+        </section>
+      </main>
+      {error && (
+        <div
+          role="alert"
+          className="flex-none truncate border-t border-ui-danger px-3 py-0.5 text-ui-sm text-ui-danger"
+          title={error}
+        >
+          {error}
         </div>
-        {/* 아래 줄(10-ui.md 「S1. 웰컴」 그림). 지금은 MCP 연결 수만 있다 — CLI 설치 · 업데이트 칸은 그 기능이 더한다. */}
-        <div className="flex flex-none gap-3 border-t border-ui-border px-3 py-0.5 text-ui-sm text-ui-muted-foreground">
-          <McpConnections />
+      )}
+      {notice && (
+        <div
+          role="status"
+          className="flex-none truncate border-t border-ui-border px-3 py-0.5 text-ui-sm text-ui-muted-foreground"
+          title={notice}
+        >
+          {notice}
         </div>
-      </section>
+      )}
+      <StatusBar label={statusLabel} />
       {dropping && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center border-2 border-dashed border-ui-accent bg-ui-background/70">
           {T.drop}
@@ -511,6 +552,8 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
       {openWith.popup}
       {flow.kind === "find" && (
         <FindProjectPopup
+          // 다른 경로로 다시 불리면 새 질문이다. 그대로 두면 앞 후보가 빠질 때 cmdk 가 강조를 「폴더 직접 선택」 으로 옮긴다.
+          key={flow.request.path}
           request={flow.request}
           onPick={(root) => setFlow({ kind: "create", root, origin: flow.request })}
           onPickFolder={() => {
@@ -554,8 +597,10 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
             setFlow({ kind: "idle" });
             void refreshList();
             const args = origin && (await originArgs(origin, project.id));
-            await openWindow(args ?? { projectId: project.id });
-            if (origin && !args) setNotice(S.notices.fileNotInProject(origin.path));
+            // 이 탭의 자리를 내주면 알림도 함께 사라지므로, 알릴 것이 있으면 이 탭을 남긴다.
+            const missed = origin !== undefined && args === undefined;
+            await openWindow(args ?? { projectId: project.id }, missed);
+            if (missed) setNotice(S.notices.fileNotInProject(origin.path));
           }}
         />
       )}

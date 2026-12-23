@@ -462,9 +462,9 @@ impl Session {
             Err(SendFailure::Call(CallError::Rpc { code, .. })) if code == NO_WINDOW => {
                 // 받기는 끝났다 — 받은 커밋은 대상의 전용 ref 에 남는다(브랜치 · HEAD · 작업 트리는 그대로).
                 let message = format!(
-                    "the target checkout on {} has no Pitwall window to confirm its unsaved documents, so its \
+                    "the target checkout on {} has no Pitwall tab to confirm its unsaved documents, so its \
                      branch and work tree were not changed (the received commits are in `{}` there); open the \
-                     Pitwall window of this project and call again",
+                     Pitwall tab of this project and call again",
                     target.describe(),
                     pw_git_incoming_ref(&source_name, &branch)
                 );
@@ -539,7 +539,7 @@ impl Session {
             return Err(Refusal::denied(
                 Reason::MachineUnavailable,
                 format!(
-                    "project `{}` has no checkout on this computer, so Pitwall has no window to ask in",
+                    "project `{}` has no checkout on this computer, so Pitwall has no tab to ask in",
                     bundle.name
                 ),
             ));
@@ -553,7 +553,7 @@ impl Session {
             return Err(Refusal::denied(
                 Reason::MachineUnavailable,
                 format!(
-                    "`{}` needs the window of project `{}` open in Pitwall to ask for approval; open it and call again",
+                    "`{}` needs the tab of project `{}` open in Pitwall to ask for approval; open it and call again",
                     tool.name, bundle.name
                 ),
             ));

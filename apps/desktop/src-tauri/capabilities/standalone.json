@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "standalone",
+  "description": "웹뷰 하나가 창 하나인 창(설정 · 단일 파일)만 쓰는 권한: 키맵 액션 `window.close`(⌘W · 메뉴 「닫기」, src/keymap/native.ts)가 자기 창을 닫는 것과, 닫기 요청을 듣는 창(미저장 확인, `guardClose`)이 확인 뒤 자기 창을 없애는 것(destroy — Tauri 의 `onCloseRequested` 가 막지 않은 요청에 부른다). 탭 웹뷰(`welcome-*` · `project-*`)에는 주지 않는다 — 이 명령은 창 label 을 인자로 받아, 숨은 탭도 다른 탭이 든 창을 묻지 않고 없앨 수 있다.",
+  "webviews": ["settings", "file-*"],
+  "permissions": ["core:window:allow-close", "core:window:allow-destroy"]
+}

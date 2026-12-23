@@ -124,6 +124,7 @@ async fn the_window_answer_reaches_the_helper_and_stays_out_of_tasks_and_notific
         [GitPromptRequest::Askpass {
             text: QUESTION.into(),
             hint: AskpassHint::Secret,
+            remote_host: None,
         }]
     );
     let events = until_finished(&mut events).await;
@@ -219,7 +220,7 @@ async fn without_a_window_or_with_cancel_the_helper_fails_without_waiting() {
     let started = tokio::time::Instant::now();
     let (asked, _, _) = ask_inside_a_write(&f).await;
     let error = asked.unwrap_err();
-    assert!(error.contains("no Pitwall window"), "{error}");
+    assert!(error.contains("no Pitwall tab"), "{error}");
     assert!(
         started.elapsed() < Duration::from_secs(60),
         "it did not wait for the hour-long timeout"
@@ -355,6 +356,7 @@ async fn ssh_prompt_kinds_reach_the_window_and_confirm_answers_yes() {
         GitPromptRequest::Askpass {
             hint: AskpassHint::Confirm,
             text,
+            ..
         } if text.contains("yes") => Some(GitPromptAnswer::Proceed),
         _ => Some(GitPromptAnswer::Cancel),
     });

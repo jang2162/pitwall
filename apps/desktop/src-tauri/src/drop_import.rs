@@ -5,7 +5,7 @@
 //! 을 열면 원격 · MCP 연결이 디스크의 아무 파일이나 프로젝트로 끌어올 수 있다. 그래서 이 데스크톱 command 만 하고 원본은 **그 창의
 //! 네이티브 드롭 이벤트가 준 경로뿐**이다:
 //!
-//! - 창이 드롭을 받으면(`WindowEvent::DragDrop::Drop`) 경로를 기록하고 번호를 붙여 그 창에 [`DROP_EVENT`] 로 알린다(번호 · 경로 ·
+//! - 웹뷰가 드롭을 받으면(`WebviewEvent::DragDrop`) 경로를 기록하고 번호를 붙여 그 창에 [`DROP_EVENT`] 로 알린다(번호 · 경로 ·
 //!   위치). 웹뷰는 위치로 트리의 대상 폴더를 고르고 `import_drop` 에 **번호와 인덱스**를 넘긴다 — 경로 글자를 넘겨 임의의 파일을
 //!   고르지 못한다.
 //! - 기록은 창마다 마지막 드롭 하나이고, 한 번 꺼내면 버리고, [`DROP_TTL`] 이 지나면 버린다. 번호가 다르거나(위조 · 옛 드롭) 다른
@@ -29,7 +29,7 @@ use pw_fs::Fs;
 use pw_fs::ops::Imported;
 use pw_rpc::{ConnectionScope, RpcError};
 use serde::Serialize;
-use tauri::{DragDropEvent, Emitter, EventTarget, Runtime, State, Window, WindowEvent};
+use tauri::{DragDropEvent, Emitter, EventTarget, Runtime, State, Webview, WebviewEvent};
 use tokio_util::sync::CancellationToken;
 
 /// 드롭을 기록했다고 그 창에 알리는 이벤트(src/file-tree/tree-drop.ts 가 듣는다).
@@ -148,29 +148,33 @@ impl DropImport {
     }
 }
 
-/// 창 이벤트(ipc.rs 의 `on_window_event` 가 부른다): 드롭을 기록해 그 창에 알리고, 창이 닫히면 기록을 버린다.
-pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent, state: &DropImport) {
-    match event {
-        WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) if !paths.is_empty() => {
-            let id = state
-                .drops
-                .record(window.label(), paths.clone(), Instant::now());
-            let payload = DropRecorded {
-                id,
-                paths: paths.iter().map(|p| p.display().to_string()).collect(),
-                x: position.x,
-                y: position.y,
-            };
-            if let Err(e) = window.emit_to(
-                EventTarget::webview_window(window.label()),
-                DROP_EVENT,
-                payload,
-            ) {
-                tracing::warn!(%e, "cannot announce a file drop");
-            }
-        }
-        WindowEvent::Destroyed => state.drops.forget(window.label()),
-        _ => {}
+/// 웹뷰 이벤트(ipc.rs 의 `install` 이 건다): 드롭을 기록해 그 웹뷰에 알린다. 기록은 웹뷰가 사라질 때 버린다(ipc.rs `webview_gone`).
+pub fn on_webview_event<R: Runtime>(
+    webview: &Webview<R>,
+    event: &WebviewEvent,
+    state: &DropImport,
+) {
+    let WebviewEvent::DragDrop(DragDropEvent::Drop { paths, position }) = event else {
+        return;
+    };
+    if paths.is_empty() {
+        return;
+    }
+    let id = state
+        .drops
+        .record(webview.label(), paths.clone(), Instant::now());
+    let payload = DropRecorded {
+        id,
+        paths: paths.iter().map(|p| p.display().to_string()).collect(),
+        x: position.x,
+        y: position.y,
+    };
+    if let Err(e) = webview.emit_to(
+        EventTarget::webview_window(webview.label()),
+        DROP_EVENT,
+        payload,
+    ) {
+        tracing::warn!(%e, "cannot announce a file drop");
     }
 }
 
@@ -178,7 +182,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent, stat
 #[allow(clippy::too_many_arguments)] // Tauri command 의 인자는 웹뷰가 넘기는 필드 그대로다.
 #[tauri::command]
 pub async fn import_drop<R: Runtime>(
-    window: Window<R>,
+    webview: Webview<R>,
     state: State<'_, DropImport>,
     drop_id: u64,
     indices: Option<Vec<usize>>,
@@ -190,7 +194,7 @@ pub async fn import_drop<R: Runtime>(
     // 그 프로젝트의 창만 그 프로젝트로 들여온다 — RPC 연결의 범위와 같은 판정이다([`Fs::write_roots`]). 창의 범위는 label 로
     // 정한다(Rust 가 창을 만들 때 붙인 것, 웹뷰가 보낸 값이 아니다): 프로젝트 창은 그 프로젝트, 웰컴 · 설정 · 단일 파일 창(M1-24)은
     // 어느 프로젝트에도 쓰지 못한다. 거절하면 드롭 기록을 꺼내지 않는다.
-    let scope = crate::windows::project_of_label(window.label())
+    let scope = crate::windows::project_of_label(webview.label())
         .map_or(ConnectionScope::Host, |id| {
             ConnectionScope::Project(id.to_owned())
         });
@@ -203,7 +207,7 @@ pub async fn import_drop<R: Runtime>(
     )?;
     let sources = state
         .drops
-        .take(window.label(), drop_id, indices.as_deref(), Instant::now())
+        .take(webview.label(), drop_id, indices.as_deref(), Instant::now())
         .map_err(|r| RpcError::invalid_params(r.to_string()))?;
     let total = sources.len() as u64;
     let fs = Arc::clone(&state.fs);
@@ -357,7 +361,7 @@ mod tests {
                 .drops
                 .record(label, vec![dropped.clone()], Instant::now());
             let result = tauri::async_runtime::block_on(import_drop(
-                window.as_ref().window(),
+                window.as_ref().clone(),
                 app.state::<DropImport>(),
                 id,
                 None,
@@ -370,7 +374,7 @@ mod tests {
         };
         for label in [
             crate::windows::project_label(&p2),
-            crate::windows::WELCOME_LABEL.to_owned(),
+            "welcome-1".to_owned(),
             crate::windows::SETTINGS_LABEL.to_owned(),
             "file-1".to_owned(),
         ] {

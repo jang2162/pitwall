@@ -401,7 +401,7 @@ it("tells that a link could not be opened instead of dropping it", async () => {
 // 설정 창의 링크는 Tauri ACL 이 열게 해야 열린다 — 가짜 Host 시험은 ACL 을 보지 못하므로 capability 파일을 본다(실제 창의 클릭은
 // 사람 확인 몫). 범위는 http(s) 만이다.
 it("lets the settings window open only http(s) links", async () => {
-  expect(settingsCapability.windows).toEqual(["settings"]);
+  expect(settingsCapability.webviews).toEqual(["settings"]);
   expect(settingsCapability.permissions).toEqual([
     {
       identifier: "opener:allow-open-url",

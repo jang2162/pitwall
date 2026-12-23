@@ -59,7 +59,7 @@ search-placeholder-db-objects = 테이블 · 뷰 이름(탐색기에서 읽은 �
 search-placeholder-recent-files = 파일 이름
 search-empty = 맞는 것이 없다
 search-more = 더 보기
-search-no-recent-files = 이 창에서 연 파일이 아직 없다
+search-no-recent-files = 이 프로젝트에서 연 파일이 아직 없다
 search-files-searching = 찾는 중…
 search-files-busy = 파일 검색이 바쁘다 — 잠시 뒤 다시 찾는다
 # $message: 실패 이유
@@ -69,7 +69,7 @@ search-files-truncated = { $matched }개 중 { $shown }개
 # $line: 갈 줄(1부터)
 search-files-at-line = { $line }줄
 search-recent-badge = 최근
-search-current-project = 이 창
+search-current-project = 이 탭
 # 묶음(한 저장소의 여러 머신 체크아웃)의 머신 표지 — 웰컴 · 프로젝트 스위처의 프로젝트 줄
 machine-this = 이 컴퓨터
 machine-marks-label = 머신
@@ -430,7 +430,7 @@ checkout-add-title = 원격 체크아웃 추가
 checkout-add-into = 「{ $project }」 에 다른 머신의 체크아웃을 더합니다. 같은 저장소(공통 커밋이 있는 클론)여야 합니다.
 checkout-add-new = 이 머신의 저장소로 새 프로젝트를 만듭니다. 이 컴퓨터에는 체크아웃이 없는 프로젝트가 됩니다.
 checkout-add-machine = 머신
-checkout-add-no-machines = 고를 머신이 없다 — 웰컴 창의 「원격 호스트」 에서 먼저 한 번 연결한다
+checkout-add-no-machines = 고를 머신이 없다 — 새 탭의 「원격 호스트」 에서 먼저 한 번 연결한다
 checkout-add-path = 경로
 checkout-add-path-hint = 그 머신의 절대 경로(Relay 의 roots 안)
 checkout-add-submit = 추가
@@ -608,3 +608,60 @@ settings-sync-review-discard-all = 전부 버리기
 settings-sync-review-item-failed = { $key }: { $error }
 settings-sync-review-secrets-dropped = 받으면 이 기기의 비밀 { $count }개가 빠진다 — 받은 목록의 자리가 바뀌어 옮기지 못한다. 받은 뒤 다시 넣는다.
 settings-sync-secrets-dropped = 이 기기의 비밀 { $count }개가 빠졌다 — 받은 목록의 자리가 바뀌어 옮기지 못했다. 다시 넣는다.
+
+## 프로젝트 탭 줄(src/tabs/tab-strip.tsx)
+
+tabs-label = 프로젝트 탭
+# 프로젝트가 아니라 새 탭 화면인 탭의 이름, 「+」 단추의 이름.
+tabs-new-tab = 새 탭
+tabs-close = { $name } 닫기
+tabs-unsaved = 저장하지 않은 편집
+tabs-approvals = MCP 승인 대기 { $count }건
+tabs-machine = { $name } 에서 작업 중
+tabs-dead = 예기치 않게 멈춤
+# 웹뷰의 프로세스가 죽은 탭의 페이지(src/tabs/crashed-tab.tsx). $name: 프로젝트 이름
+tabs-crashed-title = 「{ $name }」 탭이 예기치 않게 멈췄다
+tabs-crashed-title-unnamed = 탭이 예기치 않게 멈췄다
+tabs-crashed-lost = 이 탭에 있던 다음을 잃었다:
+tabs-crashed-lost-edits = 저장하지 않은 편집
+tabs-crashed-lost-terminals = 이 컴퓨터에서 돌던 터미널
+tabs-crashed-kept = 저장한 파일과 실행 중이던 실행 구성은 그대로다. 다시 읽으면 프로젝트를 새로 연다.
+tabs-crashed-reload = 다시 읽기
+tabs-crashed-close = 탭 닫기
+# $command: show | newTab | close | closeOthers | move | reveal | reorder
+tabs-failed =
+    { $command ->
+        [show] 탭을 보이지 못했다: { $message }
+        [newTab] 새 탭을 열지 못했다: { $message }
+        [close] 탭을 닫지 못했다: { $message }
+        [closeOthers] 다른 탭을 닫지 못했다: { $message }
+        [move] 탭을 옮기지 못했다: { $message }
+        [reveal] 폴더를 보이지 못했다: { $message }
+       *[other] 탭의 차례를 바꾸지 못했다: { $message }
+    }
+tabs-dismiss = 알림 닫기
+tabs-menu-close = 닫기
+tabs-menu-close-others = 다른 탭 닫기
+tabs-menu-move-to-new-window = 탭을 새 창으로 옮기기
+tabs-menu-move-to-window = 탭을 다른 창으로 옮기기
+# $platform: mac | win | linux
+tabs-menu-reveal =
+    { $platform ->
+        [mac] Finder 에서 보기
+        [win] 탐색기에서 보기
+       *[other] 파일 관리자에서 보기
+    }
+tabs-action-next = 다음 프로젝트 탭
+tabs-action-previous = 이전 프로젝트 탭
+tabs-action-new = 새 탭
+tabs-action-close = 프로젝트 탭 닫기
+tabs-action-close-others = 다른 프로젝트 탭 닫기
+tabs-action-move-to-new-window = 프로젝트 탭을 새 창으로 옮기기
+tabs-action-move-to-window = 프로젝트 탭을 다른 창으로 옮기기
+# $platform: mac | win | linux
+tabs-action-reveal =
+    { $platform ->
+        [mac] 프로젝트를 Finder 에서 보기
+        [win] 프로젝트를 탐색기에서 보기
+       *[other] 프로젝트를 파일 관리자에서 보기
+    }

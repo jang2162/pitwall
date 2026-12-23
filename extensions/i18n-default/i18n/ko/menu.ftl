@@ -15,8 +15,10 @@ menu-hide-others = 기타 가리기
 menu-show-all = 모두 보기
 menu-quit = { $app } 종료
 
-menu-welcome-window = 웰컴 창
-# ⌘W(키맵 액션 window.close): 에디터 탭이 있으면 탭, 없으면 창을 닫는다.
+menu-new-tab = 새 탭
+menu-new-window = 새 창
+menu-close-project-tab = 프로젝트 탭 닫기
+# ⌘W(키맵 액션 window.close): 에디터 탭이 있으면 그 탭, 없으면 프로젝트 탭을 닫는다.
 menu-close = 닫기
 # ⌘S(키맵 액션 editor.save): 활성 탭의 문서를 저장한다.
 menu-save = 저장
@@ -28,6 +30,10 @@ menu-copy = 복사하기
 menu-paste = 붙여넣기
 menu-select-all = 전체 선택
 
+menu-next-project-tab = 다음 프로젝트 탭
+menu-previous-project-tab = 이전 프로젝트 탭
+menu-move-tab-to-new-window = 탭을 새 창으로 옮기기
+menu-move-tab-to-window = 탭을 다른 창으로 옮기기
 menu-minimize = 최소화
 menu-maximize = 확대/축소
 menu-fullscreen = 전체 화면 전환
@@ -89,3 +95,19 @@ update-restart-cancelled = 저장하지 않은 편집이 있는 창이 남아 �
     { $app } 를 종료할 때 업데이트를 설치한다.
 update-already-running = 업데이트를 이미 확인하거나 받는 중이다. 잠시 뒤 다시 확인한다.
 update-dev-build = 개발 빌드는 업데이트를 확인하지 않는다.
+
+# 닫는 중에 페이지가 멈춘 탭. $name: 프로젝트 이름
+tab-hung-title = 탭이 응답하지 않는다
+tab-hung = 「{ $name }」 탭이 응답하지 않아 저장하지 않은 편집이 있는지 물을 수 없다.
+
+    닫으면 저장하지 않은 편집을 잃는다. 기다리면 아무것도 닫지 않는다.
+tab-hung-close = 편집을 버리고 닫기
+tab-hung-wait = 기다리기
+
+# 웹뷰가 죽거나 멈춰 스스로 묻지 못하는 탭을 닫으면 끝나는 실행. $name: 프로젝트 이름, $count: 실행 수, $runs: 실행 이름들
+tab-runs-title = 실행 중 { $count }개
+tab-runs = 「{ $name }」 탭을 닫으면 이 실행과 그 자식 프로세스를 끝낸다: { $runs }
+
+    취소하면 아무것도 닫지 않는다.
+tab-runs-close = 끝내고 닫기
+tab-runs-wait = 취소

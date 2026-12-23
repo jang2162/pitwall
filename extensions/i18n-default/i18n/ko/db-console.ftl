@@ -73,4 +73,4 @@ db-console-unattended-title = 보는 사람이 없어 롤백한 트랜잭션
 # $connection: 연결 이름, $since: 트랜잭션을 연 시각, $minutes: 보존한 시간(분)
 db-console-unattended-body = { $connection } — { $since }에 연 트랜잭션을 { $minutes }분 기다린 뒤 롤백했다.
 # $connection: 연결 이름
-db-console-unattended-body-unknown = { $connection } — 창이 닫혀 열린 트랜잭션을 롤백했다.
+db-console-unattended-body-unknown = { $connection } — 프로젝트 탭이 닫혀 열린 트랜잭션을 롤백했다.

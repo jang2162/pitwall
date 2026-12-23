@@ -1,0 +1,99 @@
+{
+  "commands": {
+    "tabs_list": [],
+    "tabs_show": ["tab"],
+    "tabs_close": ["tabs"],
+    "tabs_reorder": ["index", "tab"],
+    "tabs_new": [],
+    "tabs_new_window": [],
+    "tabs_open_here": ["col", "file", "line", "projectId", "worktree"],
+    "tabs_move": ["tab", "window"],
+    "tabs_drag_move": ["at", "name", "tab"],
+    "tabs_drag_end": [],
+    "tabs_drop": ["at", "tab"],
+    "tabs_drag_slots": ["centers"],
+    "tabs_move_targets": [],
+    "tabs_guard_close": [],
+    "tabs_ack_close": ["request"],
+    "tabs_answer_close": ["close", "request"],
+    "tabs_set_title": ["title"],
+    "tabs_set_marks": ["marks"],
+    "tabs_rendered": [],
+    "tabs_set_visible": ["visible"],
+    "tabs_reload": [],
+    "window_bring_forward": [],
+    "window_set_theme": ["theme"]
+  },
+  "events": {
+    "changed": "tabs://changed",
+    "closeRequested": "tabs://close-requested",
+    "dragOver": "tabs://drag-over",
+    "failed": "tabs://failed",
+    "themeChanged": "window://theme-changed"
+  },
+  "list": {
+    "revision": 7,
+    "window": "main-1",
+    "active": "project-ab12",
+    "front": true,
+    "tabs": [
+      {
+        "id": "project-ab12",
+        "kind": "project",
+        "title": "billing-api",
+        "root": "/Users/me/work/billing-api",
+        "loaded": true,
+        "dead": false,
+        "marks": {
+          "unsaved": true,
+          "approvals": 2,
+          "machine": "mini"
+        }
+      },
+      {
+        "id": "welcome-1",
+        "kind": "newTab",
+        "title": null,
+        "root": null,
+        "loaded": true,
+        "dead": false,
+        "marks": {
+          "unsaved": false,
+          "approvals": 0,
+          "machine": null
+        }
+      }
+    ]
+  },
+  "closeRequested": [
+    {
+      "request": 3,
+      "reason": "tab"
+    },
+    {
+      "request": 3,
+      "reason": "window"
+    },
+    {
+      "request": 3,
+      "reason": "quit"
+    }
+  ],
+  "failed": {
+    "command": "move",
+    "error": "the tab is closed"
+  },
+  "dragOver": [{ "index": null }, { "index": 1 }],
+  "moveTargets": [
+    {
+      "window": "main-2",
+      "title": "web",
+      "tail": "work"
+    },
+    {
+      "window": "main-3",
+      "title": null,
+      "tail": null
+    }
+  ]
+}

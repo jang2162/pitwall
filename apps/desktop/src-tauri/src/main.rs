@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use pw_core::config::AppPaths;
-use pw_core::{HostRouter, LocalHost, Scope};
+use pw_core::{Filter, HostRouter, LocalHost, Scope};
 use pw_diag::Diagnostics;
 use pw_ext::{LoadOptions, Registry};
 use pw_fs::Fs;
@@ -37,6 +37,9 @@ mod remote;
 mod remote_open;
 mod settings_keys;
 mod shell_command;
+#[cfg(target_os = "macos")]
+mod tab_keys;
+mod tabs;
 mod tool_cli;
 mod update;
 mod windows;
@@ -325,7 +328,15 @@ fn start<R: tauri::Runtime>(
     if let Err(e) = host.watch_config(tauri::async_runtime::handle().inner()) {
         tracing::warn!(%e, "config watch disabled");
     }
-    launch::dispatch(app, argv, cwd);
+    if let (Some(registry), Some(_)) = (host.registry(), app.try_state::<tabs::Tabs>()) {
+        let events = host.bus().subscribe(
+            Filter::all()
+                .scope(Scope::Host)
+                .topics([pw_core::registry::TOPIC_CHANGED]),
+        );
+        tauri::async_runtime::spawn(tabs::follow_names(app.clone(), registry.clone(), events));
+    }
+    launch::first_dispatch(app, argv, cwd);
 }
 
 fn main() {
@@ -417,7 +428,8 @@ fn main() {
         });
 
     let mut context = context();
-    let identifier = single_instance_key(&context.config().identifier, &paths);
+    let base_identifier = context.config().identifier.clone();
+    let identifier = single_instance_key(&base_identifier, &paths);
     tracing::info!(%identifier, "single-instance key");
     context.config_mut().identifier = identifier.clone();
     let webview_store = custom_data(&paths).map(|data| instance::webview_store_id(&data));
@@ -439,6 +451,11 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(approval_notice::ApprovalNotices::default())
         .manage(launch::Launch::new(host.registry().cloned()))
+        .manage(tabs::Tabs::starting(
+            &paths.data,
+            &base_identifier,
+            &identifier,
+        ))
         .manage(windows::PendingOpens::default())
         .manage(windows::FileWindows::default())
         .manage(windows::WebviewStore(webview_store))
@@ -453,6 +470,8 @@ fn main() {
         .menu(menu::build)
         .on_menu_event(menu::handle)
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            tab_keys::watch_menu();
             // 여기까지 왔으면 기존 앱이 없다(있으면 단일 인스턴스 플러그인이 인자를 넘기고 끝냈다).
             if detach::should_detach(
                 detach::parent_pid(),
@@ -518,22 +537,34 @@ fn main() {
         })
         .build(context)
         .expect("Tauri 앱을 시작하지 못했다")
-        .run(|app, event| {
+        .run(|app, event| match event {
+            // macOS 는 창이 없어도 앱이 남는다 — 「종료」 로 창을 닫은 때만 끝난다. 다른 OS 는 마지막 창과 함께 끝난다.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } if !app.state::<tabs::Tabs>().quitting() => api.prevent_exit(),
+            // 창이 없을 때 Dock 아이콘을 눌렀다.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } if app.windows().is_empty() => {
+                launch::open_new_tab_in_background(app, tabs::NewTabIn::Host);
+            }
             // Tauri 는 이 뒤에 `std::process::exit` 로 끝나 Drop 이 돌지 않는다. 터미널의 셸 · 그 자식(SIGHUP 을 무시하는 것 포함)을
             // 여기서 기다려 끝낸다(M1-08). 받아 둔 업데이트는 그 뒤에 설치한다.
-            if let tauri::RunEvent::Exit = event {
+            tauri::RunEvent::Exit => {
                 // MCP: 대기 중인 승인을 거두고 세션들의 감사 큐를 비운다 — 최대 2초 종료가 늦어질 수 있다(16-m5-plan M5-12).
                 app.state::<pw_mcp::sessions::Sessions>()
                     .shutdown(std::time::Duration::from_secs(2));
                 end_processes_on_exit();
+                tabs::save_now(app);
                 update::install_on_exit(app);
             }
+            _ => {}
         });
 }
 
 /// 앱이 끝날 때(`RunEvent::Exit` — 뒤에 `std::process::exit` 가 와 Drop 이 돌지 않는다) 남은 자식 프로세스를 끝낸다: 터미널의 셸과
 /// 실행(`run.*` — 중지 중인 것 포함, 17-m6-plan M6-02 · M6-06)은 `pw_run::shutdown`, DB 의 SSH 터널(M3-11)은 남은 ssh 프로세스 그룹.
-/// 프로젝트 창을 닫을 때의 확인(M6-06 ⑥)은 창이 하고, 여기는 묻지 않는다 — 이미 닫기로 한 뒤다.
+/// 프로젝트 탭을 닫을 때의 확인(M6-06 ⑥)은 그 탭이 하고, 여기는 묻지 않는다 — 이미 닫기로 한 뒤다.
 fn end_processes_on_exit() {
     pw_run::shutdown();
     pw_db_driver::tunnel::shutdown();
@@ -650,6 +681,7 @@ mod tests {
             .id;
         let app = tauri::test::mock_app();
         app.manage(launch::Launch::new(Some(registry)));
+        app.manage(tabs::Tabs::default());
         app.manage(windows::PendingOpens::default());
         app.manage(windows::FileWindows::default());
         let events = config_log::subscribe(host.bus());
@@ -664,14 +696,14 @@ mod tests {
         );
         let label = windows::project_label(&id);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while app.get_webview_window(&label).is_none() {
+        while app.get_webview(&label).is_none() {
             assert!(
                 std::time::Instant::now() < deadline,
                 "프로젝트 창이 열리지 않았다"
             );
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert!(app.get_webview_window(windows::WELCOME_LABEL).is_none());
+        assert_eq!(app.webviews().len(), 1, "새 탭 화면은 열지 않는다");
     }
 
     /// 생성물(`packages/rpc-client`)의 메서드 목록 == 앱의 Host 가 실제로 등록한 메서드 목록.
@@ -739,7 +771,7 @@ mod tests {
         let is_settings = settings_window();
         assert!(is_settings(windows::SETTINGS_LABEL));
         for label in [
-            windows::WELCOME_LABEL.to_owned(),
+            "welcome-1".to_owned(),
             windows::project_label("abc"),
             "file-1".to_owned(),
             "settings-2".to_owned(),

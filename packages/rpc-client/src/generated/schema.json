@@ -14679,7 +14679,7 @@
       "tier": "read"
     },
     "db.tool.connectionTest": {
-      "description": "Test a saved DB connection: connect, report the server version and TLS, and close. The input is the connection\nid only (no draft settings, no secrets). If the person opened this connection (with its current target) in\nPitwall's DB explorer during this app run, it follows the usual approval rules for `write`. Otherwise this asks\nthe person to **open this connection for this agent session**: the request shows its target (host · port ·\ndatabase · user · SSH tunnel, or the SQLite file), and once approved the other DB tools of this session\n(`db_schema`, `db_query`, …) may use the same connection id and target until the session ends. Connections\nwhose target is marked production are refused without asking — only the person can open them. If the\nconnection needs a password or a confirmation, the person has to give it in Pitwall (a request is shown in the\nproject window); call again after that.",
+      "description": "Test a saved DB connection: connect, report the server version and TLS, and close. The input is the connection\nid only (no draft settings, no secrets). If the person opened this connection (with its current target) in\nPitwall's DB explorer during this app run, it follows the usual approval rules for `write`. Otherwise this asks\nthe person to **open this connection for this agent session**: the request shows its target (host · port ·\ndatabase · user · SSH tunnel, or the SQLite file), and once approved the other DB tools of this session\n(`db_schema`, `db_query`, …) may use the same connection id and target until the session ends. Connections\nwhose target is marked production are refused without asking — only the person can open them. If the\nconnection needs a password or a confirmation, the person has to give it in Pitwall (a request is shown in the\nproject's tab); call again after that.",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -14766,7 +14766,7 @@
       "tier": "write"
     },
     "db.tool.connectionUpsert": {
-      "description": "Create or change a DB connection's settings file — `.pitwall/db/<id>.toml` (shared, `location: \"shared\"`, the\ndefault) or `<id>.local.toml` (personal, `location: \"local\"`). `config` is the whole connection: keys left out\nare removed from that file. The person sees the file's diff and approves it in Pitwall first. **No secret is\ntaken**: `password` only says where the password comes from — `{ \"kind\": \"keychain\" }` (the person enters it in\nPitwall; a request is shown in the project window) or `{ \"kind\": \"env\", \"variable\": \"NAME\" }`. Saving does not\napprove anything: SSH tunnel destinations, certificate files and environment variables are still confirmed by\nthe person when the connection is opened. Agent DB tools do not use a connection until the person opened it in\nPitwall, or approved it through `db_connection_test`.",
+      "description": "Create or change a DB connection's settings file — `.pitwall/db/<id>.toml` (shared, `location: \"shared\"`, the\ndefault) or `<id>.local.toml` (personal, `location: \"local\"`). `config` is the whole connection: keys left out\nare removed from that file. The person sees the file's diff and approves it in Pitwall first. **No secret is\ntaken**: `password` only says where the password comes from — `{ \"kind\": \"keychain\" }` (the person enters it in\nPitwall; a request is shown in the project's tab) or `{ \"kind\": \"env\", \"variable\": \"NAME\" }`. Saving does not\napprove anything: SSH tunnel destinations, certificate files and environment variables are still confirmed by\nthe person when the connection is opened. Agent DB tools do not use a connection until the person opened it in\nPitwall, or approved it through `db_connection_test`.",
       "kind": "unary",
       "params": {
         "$defs": {
@@ -14935,7 +14935,7 @@
             "oneOf": [
               {
                 "additionalProperties": false,
-                "description": "The person enters the password in Pitwall (it is kept in the OS keychain). After saving, Pitwall asks the\nperson in the project window.",
+                "description": "The person enters the password in Pitwall (it is kept in the OS keychain). After saving, Pitwall asks the\nperson in the project's tab.",
                 "properties": {
                   "kind": {
                     "const": "keychain",
@@ -15083,7 +15083,7 @@
               },
               {
                 "const": "secretRequired",
-                "description": "The password is needed — the person enters it in Pitwall (a request was shown in the project window).",
+                "description": "The password is needed — the person enters it in Pitwall (a request was shown in the project's tab).",
                 "type": "string"
               },
               {
@@ -27951,7 +27951,7 @@
             "description": "창에 묻는 것.",
             "oneOf": [
               {
-                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.",
+                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.\n\n`remoteHost` 는 원격 호스트를 붙이는 ssh 의 질문(`remote.prompts`)이면 그 호스트의 **이 Desktop 목록의** 이름이다 — 상대가 보낸\n글에서 뽑지 않는다. 그 밖의 질문은 `null`. 다른 머신(Relay)이 낸 `git.prompts` 의 값은 창이 읽지 않는다.",
                 "properties": {
                   "hint": {
                     "$ref": "#/$defs/AskpassHint"
@@ -27960,6 +27960,13 @@
                     "const": "askpass",
                     "type": "string"
                   },
+                  "remoteHost": {
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "text": {
                     "type": "string"
                   }
@@ -27967,7 +27974,8 @@
                 "required": [
                   "kind",
                   "text",
-                  "hint"
+                  "hint",
+                  "remoteHost"
                 ],
                 "type": "object"
               },
@@ -35569,7 +35577,7 @@
       "tier": "read"
     },
     "index.tool.symbolSearch": {
-      "description": "Find symbols (functions, types, methods, fields, constants …) in a project by name. `query` is space-separated words\nthat must all match the symbol name, each fuzzily (its letters in order; case-sensitive only if the word has an\nuppercase letter); results are best match first. Narrow with `kinds`. Lines and columns start at 1; columns count\nUTF-16 code units. The index is a tree-sitter parse of the project files and exists only while the project is open\nin a Pitwall window: roots without one are listed in `unindexed` with a `hint` — open the project in Pitwall and call\nagain. Works in untrusted projects (nothing is run).",
+      "description": "Find symbols (functions, types, methods, fields, constants …) in a project by name. `query` is space-separated words\nthat must all match the symbol name, each fuzzily (its letters in order; case-sensitive only if the word has an\nuppercase letter); results are best match first. Narrow with `kinds`. Lines and columns start at 1; columns count\nUTF-16 code units. The index is a tree-sitter parse of the project files and exists only while the project is open\nin a Pitwall tab: roots without one are listed in `unindexed` with a `hint` — open the project in Pitwall and call\nagain. Works in untrusted projects (nothing is run).",
       "kind": "unary",
       "params": {
         "$defs": {
@@ -41741,7 +41749,7 @@
       "tier": "read"
     },
     "lsp.tool.diagnostics": {
-      "description": "Language server diagnostics (errors, warnings, hints) for a project, one page at a time: files in path order, each\nfile's diagnostics most severe first. Filter by one file (`path`, absolute or relative to the project root) and by\n`minSeverity`. Lines and columns start at 1; columns count UTF-16 code units. Only what the language servers have\npublished on their own: servers run while the project is open in a Pitwall window (they start when a file of that\nlanguage is opened there), and many servers only report files that are open in the editor, so files nobody opened\nmay be missing — an empty list is not proof the project builds. `servers` tells \"no problems\" apart from \"no server\nyet / still starting / still indexing\" (a `progress` means more diagnostics may come). This tool never starts a\nserver. An untrusted project runs no language servers: the result is empty with `unavailable.reason = \"untrusted\"`.",
+      "description": "Language server diagnostics (errors, warnings, hints) for a project, one page at a time: files in path order, each\nfile's diagnostics most severe first. Filter by one file (`path`, absolute or relative to the project root) and by\n`minSeverity`. Lines and columns start at 1; columns count UTF-16 code units. Only what the language servers have\npublished on their own: servers run while the project is open in a Pitwall tab (they start when a file of that\nlanguage is opened there), and many servers only report files that are open in the editor, so files nobody opened\nmay be missing — an empty list is not proof the project builds. `servers` tells \"no problems\" apart from \"no server\nyet / still starting / still indexing\" (a `progress` means more diagnostics may come). This tool never starts a\nserver. An untrusted project runs no language servers: the result is empty with `unavailable.reason = \"untrusted\"`.",
       "kind": "unary",
       "params": {
         "$defs": {
@@ -42291,7 +42299,7 @@
             ]
           },
           "servers": {
-            "description": "Language server instances of this project (worktree) and their state — tells \"no errors\" apart from \"no server\nyet · still starting\" for an empty list. Empty means no server has been started (one starts when a file of that\nlanguage is opened in a Pitwall window). If `state.kind` is not `ready` the server is not answering; if\n`progress` is present the server is indexing · checking, so more diagnostics may come.",
+            "description": "Language server instances of this project (worktree) and their state — tells \"no errors\" apart from \"no server\nyet · still starting\" for an empty list. Empty means no server has been started (one starts when a file of that\nlanguage is opened in the Pitwall tab of the project). If `state.kind` is not `ready` the server is not answering; if\n`progress` is present the server is indexing · checking, so more diagnostics may come.",
             "items": {
               "$ref": "#/$defs/LspInstanceStatus"
             },
@@ -42328,7 +42336,7 @@
       "tier": "read"
     },
     "lsp.tool.findReferences": {
-      "description": "Where the symbol at a position is used, from the language server, one page at a time: give a file (`path`, absolute\nor relative to the project root) and a `line` · `column` (from 1; columns count UTF-16 code units).\n`includeDeclaration` (default true) also lists the declaration. Results are in path · line · column order;\nlocations inside the project come back relative to the project root with a preview of the line, ones outside it are\nabsolute and `external`. `total` counts every reference; follow `nextCursor` for the rest (each page asks the server\nagain). Uses the language servers a Pitwall window of this project has started and never starts one: with no\nrunning server the result is empty with `unavailable.reason = \"noServer\"`. The file need not be open in a window;\nif it is, its unsaved editor text is what the server sees. An untrusted project runs no language servers\n(`unavailable.reason = \"untrusted\"`).",
+      "description": "Where the symbol at a position is used, from the language server, one page at a time: give a file (`path`, absolute\nor relative to the project root) and a `line` · `column` (from 1; columns count UTF-16 code units).\n`includeDeclaration` (default true) also lists the declaration. Results are in path · line · column order;\nlocations inside the project come back relative to the project root with a preview of the line, ones outside it are\nabsolute and `external`. `total` counts every reference; follow `nextCursor` for the rest (each page asks the server\nagain). Uses the language servers the Pitwall tab of this project has started and never starts one: with no\nrunning server the result is empty with `unavailable.reason = \"noServer\"`. The file need not be open in Pitwall;\nif it is, its unsaved editor text is what the server sees. An untrusted project runs no language servers\n(`unavailable.reason = \"untrusted\"`).",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -42478,7 +42486,7 @@
               },
               {
                 "const": "noServer",
-                "description": "No running language server handles this file (none is defined for its language, or no Pitwall window started\none, or it is still starting). This tool never starts a server.",
+                "description": "No running language server handles this file (none is defined for its language, or no Pitwall tab started\none, or it is still starting). This tool never starts a server.",
                 "type": "string"
               }
             ]
@@ -42545,7 +42553,7 @@
       "tier": "read"
     },
     "lsp.tool.gotoDefinition": {
-      "description": "Where the symbol at a position is defined, from the language server: give a file (`path`, absolute or relative to\nthe project root) and a `line` · `column` (from 1; columns count UTF-16 code units). Locations inside the project\ncome back relative to the project root with a preview of the line; ones outside it (standard library,\ndependencies) are absolute and `external`. Uses the language servers a Pitwall window of this project has started\n(they start when a file of that language is opened there) and never starts one: with no running server the result\nis empty with `unavailable.reason = \"noServer\"`. The file need not be open in a window; if it is, its unsaved\neditor text is what the server sees. An untrusted project runs no language servers (`unavailable.reason =\n\"untrusted\"`).",
+      "description": "Where the symbol at a position is defined, from the language server: give a file (`path`, absolute or relative to\nthe project root) and a `line` · `column` (from 1; columns count UTF-16 code units). Locations inside the project\ncome back relative to the project root with a preview of the line; ones outside it (standard library,\ndependencies) are absolute and `external`. Uses the language servers the Pitwall tab of this project has started\n(they start when a file of that language is opened there) and never starts one: with no running server the result\nis empty with `unavailable.reason = \"noServer\"`. The file need not be open in Pitwall; if it is, its unsaved\neditor text is what the server sees. An untrusted project runs no language servers (`unavailable.reason =\n\"untrusted\"`).",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -42669,7 +42677,7 @@
               },
               {
                 "const": "noServer",
-                "description": "No running language server handles this file (none is defined for its language, or no Pitwall window started\none, or it is still starting). This tool never starts a server.",
+                "description": "No running language server handles this file (none is defined for its language, or no Pitwall tab started\none, or it is still starting). This tool never starts a server.",
                 "type": "string"
               }
             ]
@@ -46123,12 +46131,12 @@
             "oneOf": [
               {
                 "const": "existingWindow",
-                "description": "The project's window that was already open (not brought to the front).",
+                "description": "The project's tab that was already open (neither shown nor brought to the front).",
                 "type": "string"
               },
               {
                 "const": "newWindow",
-                "description": "A newly created window for the project (not activated).",
+                "description": "A new tab for the project, behind the tab the person is looking at (or in a new window that is not activated,\nwhen Pitwall has none).",
                 "type": "string"
               }
             ]
@@ -48306,7 +48314,7 @@
       "tier": "read"
     },
     "project.tool.open": {
-      "description": "Open a project, file or line in the Pitwall app. Does not bring a window to the front — if the project's window\nis open, only a tab opens in it; otherwise a window is created without activating it. `path` must be inside the\nproject root (relative paths are relative to the root). At most 5 calls per 10 seconds across all agents (beyond\nthat `rateLimited`). The app must be running.",
+      "description": "Open a project, file or line in the Pitwall app. Does not change what the person is looking at — if the\nproject's tab is open, only a file tab opens in it; otherwise the project opens in a tab behind the shown one (in\na new window that is not activated when Pitwall has none). `path` must be inside the project root (relative paths\nare relative to the root). At most 5 calls per 10 seconds across all agents (beyond that `rateLimited`). The app\nmust be running.",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -48333,7 +48341,7 @@
           },
           "path": {
             "default": null,
-            "description": "File to open. A relative path is relative to the project root (inside the chosen worktree, if one is given).\nPaths outside the root (including symlinks pointing outside) are refused. A folder opens only the project.\nWithout it, only the project window.",
+            "description": "File to open. A relative path is relative to the project root (inside the chosen worktree, if one is given).\nPaths outside the root (including symlinks pointing outside) are refused. A folder opens only the project.\nWithout it, only the project.",
             "type": [
               "string",
               "null"
@@ -48345,7 +48353,7 @@
           },
           "worktree": {
             "default": null,
-            "description": "Top of the worktree to open (absolute path). Empty means the session's worktree, or else the project's main\ncheckout. The window opens with this worktree as its active worktree.",
+            "description": "Top of the worktree to open (absolute path). Empty means the session's worktree, or else the project's main\ncheckout. The tab opens with this worktree as its active worktree.",
             "type": [
               "string",
               "null"
@@ -48364,12 +48372,12 @@
             "oneOf": [
               {
                 "const": "existingWindow",
-                "description": "The project's window that was already open (not brought to the front).",
+                "description": "The project's tab that was already open (neither shown nor brought to the front).",
                 "type": "string"
               },
               {
                 "const": "newWindow",
-                "description": "A newly created window for the project (not activated).",
+                "description": "A new tab for the project, behind the tab the person is looking at (or in a new window that is not activated,\nwhen Pitwall has none).",
                 "type": "string"
               }
             ]
@@ -51042,7 +51050,7 @@
             "description": "창에 묻는 것.",
             "oneOf": [
               {
-                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.",
+                "description": "git · ssh 가 묻는 것(암호 · 토큰 · 키 암호 · 호스트 키 확인). `text` 는 그 프로그램이 준 문장을 [`askpass_text`] 로 다듬은\n것이다 — 번역하지 않는다. `hint` 가 `secret` 이면 답은 비밀번호 칸으로 받는다.\n\n`remoteHost` 는 원격 호스트를 붙이는 ssh 의 질문(`remote.prompts`)이면 그 호스트의 **이 Desktop 목록의** 이름이다 — 상대가 보낸\n글에서 뽑지 않는다. 그 밖의 질문은 `null`. 다른 머신(Relay)이 낸 `git.prompts` 의 값은 창이 읽지 않는다.",
                 "properties": {
                   "hint": {
                     "$ref": "#/$defs/AskpassHint"
@@ -51051,6 +51059,13 @@
                     "const": "askpass",
                     "type": "string"
                   },
+                  "remoteHost": {
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "text": {
                     "type": "string"
                   }
@@ -51058,7 +51073,8 @@
                 "required": [
                   "kind",
                   "text",
-                  "hint"
+                  "hint",
+                  "remoteHost"
                 ],
                 "type": "object"
               },
@@ -57608,7 +57624,7 @@
             "oneOf": [
               {
                 "const": "person",
-                "description": "A person, from the project window.",
+                "description": "A person, from the project's tab.",
                 "type": "string"
               },
               {
@@ -57713,7 +57729,7 @@
                 "$ref": "#/$defs/RunToolState"
               },
               "worktree": {
-                "description": "The worktree the person's window had active, if not the main checkout.",
+                "description": "The worktree the person's tab had active, if not the main checkout.",
                 "type": [
                   "string",
                   "null"
@@ -57892,7 +57908,7 @@
             "oneOf": [
               {
                 "const": "person",
-                "description": "A person, from the project window.",
+                "description": "A person, from the project's tab.",
                 "type": "string"
               },
               {
@@ -57997,7 +58013,7 @@
                 "$ref": "#/$defs/RunToolState"
               },
               "worktree": {
-                "description": "The worktree the person's window had active, if not the main checkout.",
+                "description": "The worktree the person's tab had active, if not the main checkout.",
                 "type": [
                   "string",
                   "null"
@@ -58079,7 +58095,7 @@
       "tier": "dangerous"
     },
     "run.tool.status": {
-      "description": "This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,\nexit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall window)\nor an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).",
+      "description": "This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,\nexit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall tab)\nor an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -58160,7 +58176,7 @@
             "oneOf": [
               {
                 "const": "person",
-                "description": "A person, from the project window.",
+                "description": "A person, from the project's tab.",
                 "type": "string"
               },
               {
@@ -58265,7 +58281,7 @@
                 "$ref": "#/$defs/RunToolState"
               },
               "worktree": {
-                "description": "The worktree the person's window had active, if not the main checkout.",
+                "description": "The worktree the person's tab had active, if not the main checkout.",
                 "type": [
                   "string",
                   "null"
@@ -58411,7 +58427,7 @@
             "oneOf": [
               {
                 "const": "person",
-                "description": "A person, from the project window.",
+                "description": "A person, from the project's tab.",
                 "type": "string"
               },
               {
@@ -58516,7 +58532,7 @@
                 "$ref": "#/$defs/RunToolState"
               },
               "worktree": {
-                "description": "The worktree the person's window had active, if not the main checkout.",
+                "description": "The worktree the person's tab had active, if not the main checkout.",
                 "type": [
                   "string",
                   "null"

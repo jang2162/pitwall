@@ -59,6 +59,20 @@ export function useI18n(): I18nContextValue {
   return value;
 }
 
+/** Host 에 연결하지 않는 페이지(죽은 탭의 오류 페이지)의 글: 마지막으로 쓴 언어를 번들의 번역으로 그린다. */
+export function BundledI18nProvider({ children }: { children: ReactNode }) {
+  const l10n = useMemo(
+    () =>
+      buildLocalization(
+        BUNDLED_RESOURCES,
+        initialLocales(readRemembered(), navigator.languages ?? []),
+        (message) => console.warn("[i18n]", message),
+      ),
+    [],
+  );
+  return <LocalizationProvider l10n={l10n}>{children}</LocalizationProvider>;
+}
+
 export function I18nProvider({
   log,
   children,

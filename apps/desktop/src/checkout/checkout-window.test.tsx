@@ -5,6 +5,7 @@
 // (`?project=p1`)과 다른 머신 `MINI` 의 멤버(`r1`). 두 머신에 **같은 경로**의 파일이 있다 — 섞이면 내용 · 저장이 바뀐다.
 
 import { EditorView } from "@codemirror/view";
+import type { McpApprovalRequest } from "@pitwall/rpc-client";
 import type { DockviewApi } from "dockview-react";
 import { act as reactAct } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,6 +16,17 @@ import { App } from "../App";
 import { openTab } from "../editor/editor-tabs";
 import { resetWindowFileTree } from "../file-tree/project-view";
 import type { KeymapNative } from "../keymap/native";
+import {
+  approvalStore,
+  approvalStoreFor,
+  dismiss,
+  listening,
+  opened,
+  resetApprovals,
+} from "../mcp/approvals";
+import type { TabMarks } from "../tabs/contract";
+import type { TabList } from "../tabs/contract";
+import { tauriTabsNative } from "../tabs/native";
 import { activeWorktree, activeWorktreeStore } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
 import { act, endTest, it } from "../test-support/ended-test";
@@ -39,6 +51,8 @@ const fake = vi.hoisted(() => ({
   targets: [] as unknown[],
   /** 열린 `remote.connect` 스트림 수. */
   linkStreams: 0,
+  /** 탭 줄에 알린 표지. */
+  marks: [] as TabMarks[],
   /** 열린 `mcp.approvals` 스트림: 스트림 id → (머신, 들은 프로젝트). */
   approvals: new Map<number, { machine: string; projectId: unknown }>(),
   /** 다른 머신의 `mcp.approvals` 가 열리면 보낼 승인 요청(그 머신 Relay 에서 도는 에이전트의 것 — M7-20). */
@@ -54,6 +68,8 @@ const fake = vi.hoisted(() => ({
   remoteTrust: "trusted" as "trusted" | "untrusted",
   /** 다른 머신의 `git.prompts` 가 처음 열리면 보낼 askpass 질문(그 머신 프로젝트 `r1` 의 스트림만 — 실제 Host 처럼). */
   remotePrompt: undefined as string | undefined,
+  /** 열린 `remote.prompts` 마다 질문 이벤트를 보내는 함수(스트림 id 가 연결마다라 배열로 둔다). */
+  remotePrompts: [] as ((event: unknown) => void)[],
   /** 연결 대상(JSON) → 받은 호출(메서드 · 인자). */
   byTarget: new Map<string, { method: string; params: Record<string, unknown> }[]>(),
   /** `lang.detect` 가 내는 언어(없으면 `null` — 언어 서버에 열지 않는다). */
@@ -78,6 +94,12 @@ const fake = vi.hoisted(() => ({
 function emit(topic: string) {
   for (const send of fake.emitters) send(topic);
 }
+
+// 뜬 순간의 잠금(git/askpass-dialog.test.tsx 가 본다)을 기다리지 않는다.
+vi.mock("../ui/armed", async (original) => ({
+  ...(await original<typeof import("../ui/armed")>()),
+  ARM_DELAY_MS: 0,
+}));
 
 vi.mock("../tauri-transport", async () => {
   const { createMemoryTransportPair: pair } = await import("@pitwall/rpc-client");
@@ -225,6 +247,16 @@ vi.mock("../tauri-transport", async () => {
               ],
               warnings: [],
             });
+          case "remote.prompts": {
+            const streamId = next++;
+            reply({ streamId });
+            fake.remotePrompts.push((data) =>
+              send({ method: "stream.chunk", params: { streamId, data } }),
+            );
+            return;
+          }
+          case "remote.prompt.answer":
+            return reply(null);
           case "remote.connect": {
             if (machine !== "local") break;
             const streamId = next++;
@@ -447,6 +479,8 @@ const native = {
   },
 } satisfies KeymapNative;
 
+const setMarks = async (marks: TabMarks) => void fake.marks.push(marks);
+
 let root: Root | undefined;
 let dock: DockviewApi | undefined;
 
@@ -468,6 +502,7 @@ beforeEach(() => {
   ]);
   fake.targets = [];
   fake.linkStreams = 0;
+  fake.marks = [];
   fake.approvals = new Map();
   fake.remoteApproval = undefined;
   fake.answers = [];
@@ -476,6 +511,7 @@ beforeEach(() => {
   fake.localTrust = "trusted";
   fake.remoteTrust = "trusted";
   fake.remotePrompt = undefined;
+  fake.remotePrompts = [];
   fake.language = null;
   fake.remoteRoot = "/work/demo";
   fake.emitters = [];
@@ -514,6 +550,13 @@ afterEach(async () => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
 
+/** 탭 목록을 듣는 것들. 시험이 「앞에 있는 창」 을 바꾼다. */
+const tabWatchers = new Set<(list: TabList) => void>();
+const watchTabs = (listener: (list: TabList) => void) => {
+  tabWatchers.add(listener);
+  return () => void tabWatchers.delete(listener);
+};
+
 async function mount() {
   const element = document.createElement("div");
   element.style.width = "1280px";
@@ -529,7 +572,12 @@ async function mount() {
   await act(async () =>
     root!.render(
       <ThemeStoreProvider store={store}>
-        <App kind="project" native={native} onDockApi={(api) => (dock = api)} />
+        <App
+          kind="project"
+          native={native}
+          tabsNative={{ ...tauriTabsNative, watch: watchTabs, setMarks, self: () => "project-p1" }}
+          onDockApi={(api) => (dock = api)}
+        />
       </ThemeStoreProvider>,
     ),
   );
@@ -600,6 +648,54 @@ it("keeps another machine's tab on its own connection while the active checkout 
   expect(writes("local")).toHaveLength(0);
   expect(fake.files.get(MINI)!.get(FILE)).toBe("edited remote text");
   expect(fake.files.get("local")!.get(FILE)).toBe("local text");
+});
+
+it("marks its project tab with unsaved edits, waiting approvals and the other machine, only when they change", async () => {
+  await mount();
+  expect(fake.marks).toEqual([]);
+  await push({ file: FILE });
+  await vi.waitFor(() => expect(viewWith("local text")).toBeDefined());
+  const type = (insert: string) =>
+    act(async () => viewWith("local text")!.dispatch({ changes: { from: 0, insert } }));
+  await type("a");
+  await type("b");
+  await type("c");
+  await settle();
+  const none = { unsaved: false, approvals: 0, machine: null };
+  expect(fake.marks, "편집마다 알리지 않는다").toEqual([{ ...none, unsaved: true }]);
+  await save(viewWith("local text")!, "d");
+  await vi.waitFor(() => expect(fake.marks.at(-1)).toEqual(none));
+
+  // Esc 로 닫은 요청도 답을 기다린다. 다른 머신 Relay 의 요청도 센다.
+  const request = (id: number) =>
+    ({
+      id,
+      client: "c",
+      tool: "t",
+      expiresAt: Date.now() + 60_000,
+    }) as McpApprovalRequest;
+  const mini = approvalStoreFor(MINI);
+  const stop = listening(MINI, mini);
+  await act(async () => {
+    for (const id of [1, 2]) dismiss(approvalStore, id);
+    for (const id of [1, 2]) opened(approvalStore, request(id));
+    dismiss(mini, 1);
+    opened(mini, request(1));
+  });
+  await settle();
+  expect(fake.marks.at(-1)).toEqual({ ...none, approvals: 3 });
+  await act(async () => {
+    stop();
+    resetApprovals(mini);
+    resetApprovals();
+  });
+  await settle();
+  expect(fake.marks.at(-1)).toEqual(none);
+
+  await push({ worktree: REMOTE_MAIN, file: REMOTE_FILE });
+  await vi.waitFor(() => expect(fake.marks.at(-1)).toEqual({ ...none, machine: "mini" }));
+  await push({ mainCheckout: true });
+  await vi.waitFor(() => expect(fake.marks.at(-1)).toEqual(none));
 });
 
 it("shows the active machine as text in the title and status bars and unmarks its own tabs", async () => {
@@ -895,7 +991,7 @@ it("starts a remote-only bundle window on its remote checkout, named after the b
   fake.files.get(MINI)!.set("/work/demo/src/farm.rs", "remote farm");
   await mount();
   await vi.waitFor(() => expect(activeWorktreeStore.getState().top).toBe(REMOTE_MAIN));
-  expect(document.querySelector("header")?.textContent).toContain("farm");
+  expect(document.querySelector("header.titlebar")?.textContent).toContain("farm");
   expect(document.querySelector("header [data-machine]")?.textContent).toBe("mini");
   const own = fake.byTarget.get(JSON.stringify({ projectId: "b-2" })) ?? [];
   expect(own.filter((c) => c.method === "project.state.get").map((c) => c.params)).toContainEqual({
@@ -1071,7 +1167,7 @@ it("sends what was typed in another machine's git password prompt to that machin
   await settle();
   await settle();
   const submit = document.querySelector<HTMLButtonElement>(
-    "[data-testid=git-askpass-dialog] button[type=submit]",
+    "[data-testid=git-askpass-dialog] button[data-variant=primary]",
   )!;
   await act(async () => submit.click());
   await settle();
@@ -1083,6 +1179,132 @@ it("sends what was typed in another machine's git password prompt to that machin
     { projectId: "r1", promptId: 1, answer: { kind: "askpass", value: SECRET } },
   ]);
   expect(answers({ projectId: "p1" })).toEqual([]);
+});
+
+const askpassDialogs = () => [...document.querySelectorAll("[data-testid=git-askpass-dialog]")];
+const sshAsks = (promptId: number, text: string) =>
+  act(async () => {
+    for (const send of fake.remotePrompts)
+      send({
+        kind: "open",
+        prompt: {
+          promptId,
+          request: { kind: "askpass", text, hint: "secret", remoteHost: "mini" },
+        },
+      });
+  });
+const HOST = JSON.stringify({ hostId: "local" });
+
+// PT-04 리뷰 F1: 새 탭이 프로젝트로 바뀌면 ssh 의 질문을 받을 웰컴 화면이 없다 — 프로젝트 탭이 스스로 듣는다.
+it("asks the remote ssh question in a project tab, and listens before it opens the link", async () => {
+  window.history.replaceState(null, "", "/?window=project&project=b-2");
+  fake.bundles = [
+    {
+      id: "b-2",
+      name: "farm",
+      favorite: false,
+      tags: [],
+      openedAt: null,
+      implicit: false,
+      members: [{ machine: MINI, projectId: "r1", lastTarget: null }],
+    },
+  ];
+  await mount();
+  await vi.waitFor(() => expect(fake.linkStreams).toBeGreaterThan(0));
+  const order = fake.byTarget.get(HOST)!.map((c) => c.method);
+  expect(order).toContain("remote.prompts");
+  expect(order.indexOf("remote.prompts")).toBeLessThan(order.indexOf("remote.connect"));
+
+  await sshAsks(7, "me@mini's password: ");
+  await vi.waitFor(() => expect(askpassDialogs()).toHaveLength(1));
+  const dialog = askpassDialogs()[0]!;
+  expect(dialog.textContent).toContain("me@mini's password");
+  expect(dialog.querySelector("h2")?.textContent).toContain("ssh");
+  expect(dialog.querySelector("[data-testid=git-askpass-host]")?.textContent).toBe(
+    "원격 호스트: mini",
+  );
+  dialog.querySelector<HTMLInputElement>("input")!.value = "typed";
+  await act(async () =>
+    dialog.querySelector<HTMLButtonElement>("button[data-variant=primary]")!.click(),
+  );
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+  expect(fake.byTarget.get(HOST)!.filter((c) => c.method === "remote.prompt.answer")).toEqual([
+    {
+      method: "remote.prompt.answer",
+      params: { promptId: 7, answer: { kind: "askpass", value: "typed" } },
+    },
+  ]);
+});
+
+it("keeps a remote ssh question off a hidden tab until the tab is shown", async () => {
+  let shown = false;
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() =>
+    shown ? "visible" : "hidden",
+  );
+  const show = async (now: boolean) => {
+    shown = now;
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  };
+  await mount();
+  await sshAsks(7, "me@mini's password: ");
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+  await show(true);
+  expect(askpassDialogs()).toHaveLength(1);
+  // 감추는 것은 취소가 아니다 — 다른 탭이 이어서 묻는다.
+  await show(false);
+  expect(askpassDialogs()).toHaveLength(0);
+  expect(fake.byTarget.get(HOST)!.filter((c) => c.method === "remote.prompt.answer")).toEqual([]);
+  // 다른 탭에서 답했다.
+  await act(async () => {
+    for (const send of fake.remotePrompts) send({ kind: "closed", promptId: 7 });
+  });
+  await show(true);
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+});
+
+it("asks for a remote ssh password only in the window in front", async () => {
+  let revision = 0;
+  const front = (front: boolean) =>
+    act(async () => {
+      const list = {
+        revision: ++revision,
+        window: "main-1",
+        active: "project-p1",
+        front,
+        tabs: [],
+      };
+      for (const send of tabWatchers) send(list);
+    });
+  await mount();
+  await front(false);
+  await sshAsks(7, "me@mini's password: ");
+  await settle();
+  expect(askpassDialogs()).toHaveLength(0);
+  await front(true);
+  expect(askpassDialogs()).toHaveLength(1);
+  // 다른 창이 앞에 왔다 — 거기서 이어서 묻는다.
+  await front(false);
+  expect(askpassDialogs()).toHaveLength(0);
+  expect(fake.byTarget.get(HOST)!.filter((c) => c.method === "remote.prompt.answer")).toEqual([]);
+});
+
+it("asks one question at a time when git and the remote ssh both ask", async () => {
+  fake.remotePrompt = "Password for 'https://me@git.example':";
+  await mount();
+  await push({ worktree: REMOTE_MAIN });
+  await vi.waitFor(() => expect(askpassDialogs()).toHaveLength(1));
+  await sshAsks(7, "me@mini's password: ");
+  await settle();
+  expect(askpassDialogs()).toHaveLength(1);
+  expect(askpassDialogs()[0]!.textContent).toContain("me@git.example");
+  await act(async () =>
+    askpassDialogs()[0]!.querySelector<HTMLButtonElement>("button[data-variant=primary]")!.click(),
+  );
+  await vi.waitFor(() => expect(askpassDialogs()[0]?.textContent).toContain("me@mini's password"));
+  expect(askpassDialogs()).toHaveLength(1);
 });
 
 // 실기 F-4: 활성 체크아웃을 다른 머신으로 갔다가 돌아와도 파일 트리는 그 머신의 루트를 **그 머신 연결 · 그 머신 프로젝트로** 읽는다 —
@@ -1283,7 +1505,7 @@ it("follows a renamed bundle in the title bar and the window title", async () =>
   fake.bundles = [{ ...(fake.bundles[0] as object), name: "demo renamed" }];
   await act(async () => emit("project.changed"));
   await vi.waitFor(() => expect(fake.titles.at(-1)).toBe("demo renamed"));
-  expect(document.querySelector("header")?.textContent).toContain("demo renamed");
+  expect(document.querySelector("header.titlebar")?.textContent).toContain("demo renamed");
   expect(document.querySelector("[data-testid=bundle-changed]")).toBeNull();
 });
 

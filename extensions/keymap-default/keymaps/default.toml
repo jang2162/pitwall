@@ -278,6 +278,30 @@ win = "ctrl+shift+down"
 linux = "ctrl+shift+down"
 when = "toolWindowFocus && !inputFocus"
 
+# 프로젝트 탭(docs/design/20-project-tabs.md 「탭 줄」, apps/desktop/src/tabs/tab-actions.ts). Win/Linux 의 Ctrl+Shift+T 는 터미널 포커스면
+# `terminal.newTab` 이 이긴다. 프로젝트 탭 닫기는 Win/Linux 기본 키가 없다 — Ctrl+Shift+W 는 터미널 탭 닫기다.
+[[bindings]]
+action = "tabs.next"
+mac = "cmd+backquote"
+win = "ctrl+alt+]"
+linux = "ctrl+alt+]"
+
+[[bindings]]
+action = "tabs.previous"
+mac = "cmd+shift+backquote"
+win = "ctrl+alt+["
+linux = "ctrl+alt+["
+
+[[bindings]]
+action = "tabs.new"
+mac = "cmd+shift+t"
+win = "ctrl+shift+t"
+linux = "ctrl+shift+t"
+
+[[bindings]]
+action = "tabs.close"
+mac = "cmd+shift+w"
+
 # 에디터 탭(10-ui 「기본 단축키 (IntelliJ 기준)」 의 「툴 윈도우 · 창」 · 「검색 · 이동」, src/editor/editor-actions.ts). ⌘⌥W 는 Win/Linux 기본 키가 없다(표의 「—」).
 # macOS 의 ⌘W 는 `window.close` 다 — 에디터 탭이 있으면 탭, 없으면 창을 닫는다(10-ui 「탭 · 에디터 영역」). 네이티브 메뉴 「닫기」 가 같은 액션이라
 # 키와 메뉴 accelerator 가 한 액션으로 모인다(src-tauri/src/menu.rs). Win/Linux 의 창 닫기는 OS 의 Alt+F4 다.

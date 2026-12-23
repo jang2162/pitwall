@@ -92,11 +92,11 @@ editor-read-only-encoding = Read as { $encoding } · opened read-only because it
 editor-read-only-lossy = Read as UTF-8 · opened read-only because some bytes are invalid (�)
 # A document of another machine whose link dropped (src/editor/text-viewer.tsx). $machine: the machine's name (alias)
 editor-offline = Disconnected from { $machine } · read-only until it reconnects. Your unsaved changes are still in the tab.
-# The link stopped on a failure (V1 hands-on round 1, O-3) — the reason is on the host's row in the welcome window's Remote Hosts tab
-editor-offline-stopped = It stopped on a failure and does not retry on its own — the reason is in the welcome window's Remote Hosts tab.
+# The link stopped on a failure (V1 hands-on round 1, O-3) — the reason is on the host's row under Remote Hosts in a new tab
+editor-offline-stopped = It stopped on a failure and does not retry on its own — the reason is under Remote Hosts in a new tab.
 editor-offline-retry = Retry
-# The person disconnected the link in the welcome window (follow-up A review R-2) — it does not reconnect on its own. $machine: the machine's name (alias)
-editor-offline-by-user = The link to { $machine } was disconnected (Disconnect in the welcome window's Remote Hosts tab) · it does not reconnect on its own. Read-only until then; your unsaved changes are still in the tab.
+# The person disconnected the link in a new tab (follow-up A review R-2) — it does not reconnect on its own. $machine: the machine's name (alias)
+editor-offline-by-user = The link to { $machine } was disconnected (Disconnect under Remote Hosts in a new tab) · it does not reconnect on its own. Read-only until then; your unsaved changes are still in the tab.
 # Hex viewer (M1-23)
 editor-hex-label = Hex · read-only · 16 bytes per row
 editor-hex-goto-title = Go to Offset
@@ -173,6 +173,8 @@ editor-unsaved-save-incomplete = Not closed: some files could not be saved
 action-editor-close-tab = Close Tab
 # ⌘W · 메뉴 「닫기」: 에디터 탭이 있으면 탭, 없으면 창(10-ui 「탭 · 에디터 영역」).
 action-editor-close-tab-or-window = Close Tab or Window
+# The same action in a project tab: it closes the file tab you are in, or the project tab when no file is open.
+action-editor-close-tab-or-project = Close Editor Tab or Project Tab
 action-editor-close-other-tabs = Close Other Tabs
 action-editor-split-right = Split Right
 action-editor-toggle-pin = Pin / Unpin Tab
@@ -516,14 +518,14 @@ action-project-untrust = Stop Trusting This Project
 trust-save-failed = Could not save the project trust
 # The trust save got no answer in time (V1 field check 2, F-1). It may have been saved — the status bar shows the value read again.
 trust-save-no-answer = No answer for { $seconds } seconds, so it stopped waiting. Check the trust item in the status bar to see whether it was saved
-bundle-changed = This project's checkouts changed — reopen the window to follow them
+bundle-changed = This project's checkouts changed — reopen the tab to follow them
 bundle-changed-reopen = Reopen
-bundle-changed-failed = Could not reopen the window
+bundle-changed-failed = Could not reopen the tab
 
 ## The last active checkout of a reopened window (V1 hands-on round 1 O-6, src/layout/worktree-session.ts).
 
-last-checkout-machine-gone = { $machine } left this project, so the window opened on the main checkout instead of its checkout
-last-checkout-gone = The last checkout { $checkout } is gone, so the window opened on the main checkout
+last-checkout-machine-gone = { $machine } left this project, so the project opened on the main checkout instead of its checkout
+last-checkout-gone = The last checkout { $checkout } is gone, so the project opened on the main checkout
 
 ## File watching. The Host sends the limit warning as a notification (notification.show, crates/pw-fs/src/watch). The status bar item is src/fs/file-watch.tsx.
 
@@ -592,7 +594,7 @@ terminal-target = Checkout for new terminals
 remote-close-title-tab = “{ $name }” is running on { $machine }
 # $terminals · $runs: terminals and runs on other machines
 remote-close-title-window = Things are running on other machines — { $terminals } terminals · { $runs } runs
-remote-close-body = [End] ends them on that machine. [Keep and Close] leaves them there; reconnecting or reopening the window picks them up again.
+remote-close-body = [End] ends them on that machine. [Keep and Close] leaves them there; reconnecting or reopening the project picks them up again.
 remote-close-end = End
 remote-close-keep = Keep and Close
 remote-close-cancel = Cancel
@@ -662,18 +664,35 @@ git-too-old = Git { $version } is older than { $required }, so commits, branches
 ## transaction nobody came back to. The same rollbacks are listed by db.session.unattendedRollbacks for the next time the window opens.
 
 # $connection: the connection name, $minutes: how long the Host kept the transaction for the window to come back
-db-unattended-transaction-rolled-back = The open transaction on { $connection } was rolled back: no window came back to it within { $minutes } min
+db-unattended-transaction-rolled-back = The open transaction on { $connection } was rolled back: no project tab came back to it within { $minutes } min
 # $connection: the connection name
-db-closed-transaction-rolled-back = The open transaction on { $connection } was rolled back because its window's connection closed
+db-closed-transaction-rolled-back = The open transaction on { $connection } was rolled back because its project tab closed
 
 ## Git authentication (src/git/git-prompts.tsx). git or ssh asks for a password, token, key passphrase or host key confirmation.
 ## The question shown in the dialog is git's or ssh's own text and is not translated.
 
-git-askpass-title = Git asks for your credentials
-git-askpass-confirm-title = Git asks for your confirmation
+# $asker: git | ssh (the ssh that connects a remote host)
+git-askpass-title =
+    { $asker ->
+        [ssh] SSH asks for your credentials to connect to a remote host
+       *[git] Git asks for your credentials
+    }
+git-askpass-confirm-title =
+    { $asker ->
+        [ssh] SSH asks for your confirmation to connect to a remote host
+       *[git] Git asks for your confirmation
+    }
 git-askpass-host-key-title = Unknown host key — connect to this host?
 git-askpass-machine = Asked by git or ssh on { $machine }
-git-askpass-notice-title = Git is waiting for your security key
+git-askpass-notice-title =
+    { $asker ->
+        [ssh] SSH is waiting for your security key to connect to a remote host
+       *[git] Git is waiting for your security key
+    }
+# $host: the name in this Desktop's list of remote hosts
+git-askpass-remote-host = Remote host: { $host }
+# While the field or the buttons are locked after the dialog opens
+git-askpass-locked = Locked so a stray key or click cannot answer — pause for a moment
 git-askpass-input = Answer
 git-askpass-submit = OK
 git-askpass-cancel = Cancel
@@ -741,7 +760,7 @@ branch-current = current
 branch-favorite = Add to Favorites
 branch-unfavorite = Remove from Favorites
 branch-worktree-main = main
-branch-worktree-current = this window
+branch-worktree-current = this tab
 branch-worktree-missing = folder missing
 branch-worktree-locked = locked
 branch-worktree-other = cannot open here
@@ -772,10 +791,10 @@ branch-result-rebased = Rebased { $name }
 branch-result-up-to-date = Already up to date
 branch-result-stopped = Stopped on a conflict — resolve it and continue
 branch-result-failed = { $what } failed
-branch-compare-missing = This window has no compare view yet
+branch-compare-missing = This tab has no compare view yet
 vcs-popup-label = VCS Operations
 vcs-popup-placeholder = Find an operation
-vcs-popup-empty = No git operations in this window
+vcs-popup-empty = No git operations in this tab
 
 ## Git documents (src/git/documents · src/git/diff, M2-15): diff view · commit details · compare two commits · file at a revision. Hashes are 7 characters.
 
@@ -839,7 +858,7 @@ lsp-edit-code-action-failed = Could not apply the code action: { $message }
 lsp-edit-machines = This edit spans files on two machines, so it was not applied. Nothing was changed
 lsp-edit-outside-checkout = This edit would change files outside that checkout, so it was not applied. Nothing was changed. If they belong to another worktree, switch to that worktree and run it again from its document
 lsp-edit-stale = Files changed after the language server read them — try again
-lsp-edit-foreign = A file is open in another window — save it there and try again: { $files }
+lsp-edit-foreign = A file is open in another tab or window — save it there and try again: { $files }
 lsp-edit-ended = The command ended, so its edit was not applied
 lsp-edit-refused = This edit is not applied: { $message }
 lsp-edit-failed = Could not apply the edit: { $message }

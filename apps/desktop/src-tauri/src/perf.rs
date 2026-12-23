@@ -19,7 +19,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
+use tauri::{AppHandle, Manager, Runtime, State, Webview};
 
 /// 표시를 덧붙일 파일의 절대 경로.
 pub const MARK_ENV: &str = "PITWALL_PERF_MARK";
@@ -282,30 +282,30 @@ fn alive(_pid: u32) -> bool {
 /// 아니면 아무것도 하지 않는다.
 #[tauri::command]
 pub fn perf_first_frame<R: Runtime>(
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     marks: State<'_, PerfMarks>,
     hidden: bool,
 ) {
-    marks.record("first_frame", Some(window.label()), Some(hidden));
+    marks.record("first_frame", Some(webview.label()), Some(hidden));
 }
 
 /// 프로젝트 창의 문서가 가려졌다(src/perf-mark.tsx, 첫 프레임 뒤에도 가려질 때마다). 측정 모드가 아니면 아무것도 하지 않는다.
 #[tauri::command]
-pub fn perf_hidden<R: Runtime>(window: WebviewWindow<R>, marks: State<'_, PerfMarks>) {
-    marks.record("hidden", Some(window.label()), Some(true));
+pub fn perf_hidden<R: Runtime>(webview: Webview<R>, marks: State<'_, PerfMarks>) {
+    marks.record("hidden", Some(webview.label()), Some(true));
 }
 
 /// 가려졌던 프로젝트 창의 문서가 다시 보인다(src/perf-mark.tsx). 하네스가 멈춘 회의 끝에 창이 가려져 있었는지 가른다. 측정
 /// 모드가 아니면 아무것도 하지 않는다.
 #[tauri::command]
-pub fn perf_visible<R: Runtime>(window: WebviewWindow<R>, marks: State<'_, PerfMarks>) {
-    marks.record("visible", Some(window.label()), Some(false));
+pub fn perf_visible<R: Runtime>(webview: Webview<R>, marks: State<'_, PerfMarks>) {
+    marks.record("visible", Some(webview.label()), Some(false));
 }
 
 /// 시나리오의 한 단계(src/perf-scenario.ts): 이름(`event`)과 잰 값(`data`). 측정 모드가 아니면 아무것도 하지 않는다.
 #[tauri::command]
 pub fn perf_report<R: Runtime>(
-    window: WebviewWindow<R>,
+    webview: Webview<R>,
     marks: State<'_, PerfMarks>,
     event: String,
     data: serde_json::Value,
@@ -314,7 +314,7 @@ pub fn perf_report<R: Runtime>(
         tracing::warn!(%event, why, "ignoring a perf scenario report");
         return;
     }
-    marks.record_with(&event, Some(window.label()), None, Some(&data));
+    marks.record_with(&event, Some(webview.label()), None, Some(&data));
 }
 
 /// 남기지 않을 시나리오 표시의 까닭(아는 이름 · 크기 상한 밖).

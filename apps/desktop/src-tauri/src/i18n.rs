@@ -145,6 +145,7 @@ mod tests {
     fn a_language_change_retitles_the_open_windows() {
         let app = tauri::test::mock_app();
         app.manage(crate::windows::PendingOpens::default());
+        app.manage(crate::tabs::Tabs::default());
         crate::windows::open_project(app.handle(), "ab12", "billing-api", &Default::default())
             .unwrap();
         crate::windows::open_settings(app.handle()).unwrap();

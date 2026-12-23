@@ -434,13 +434,19 @@ pub fn install_on_exit<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// 창이 닫기 요청을 미저장 확인에서 [취소] 했다(`src/keymap/native.ts` 의 `guardClose`). 업데이트하려고 다시 시작하던 중이면
-/// 거두고 알린다. 아니면(⌘Q · 창 닫기) 할 것이 없다.
+/// 거두고 알린다. 탭 웹뷰는 이것 대신 `tabs_answer_close` 로 답한다.
 #[tauri::command]
 pub fn window_close_cancelled<R: Runtime>(app: AppHandle<R>) {
+    crate::tabs::close_cancelled(&app);
+}
+
+/// 창 하나가 닫기를 거절했다 — 다시 시작하던 중이면 거두고 알린다.
+pub fn restart_cancelled<R: Runtime>(app: &AppHandle<R>) {
     if !PENDING.cancel_restart() {
         return;
     }
     tracing::info!("a window kept its unsaved edits; the update is installed when the app ends");
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let text = say(&app, "update-restart-cancelled", &[]);
         notify(&app, MessageDialogKind::Info, text).await;

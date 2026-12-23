@@ -1377,6 +1377,17 @@ pub fn project_closed(project_id: &str) {
     }
 }
 
+/// [`project_closed`] 가 지금 중지할 실행(끝나지 않은 것, 시작 순). 읽기만 한다 — 웹뷰가 죽어 스스로 묻지 못하는 탭을 닫기 전에 데스크톱
+/// 앱이 대신 물을 때 본다.
+pub fn live_in_project(project_id: &str) -> Vec<RunInfo> {
+    let managers: Vec<Arc<Inner>> = lock(&MANAGERS).iter().filter_map(Weak::upgrade).collect();
+    managers
+        .into_iter()
+        .flat_map(|inner| Runs { inner }.list(project_id))
+        .filter(|run| run.state != RunState::Exited)
+        .collect()
+}
+
 /// 구성 자리에서 쓸 수 있는 구성 하나(열쇠, 구성). 쓸 수 없으면 그 까닭(invalid params), 없으면 not found.
 fn config_of(
     place: &RunConfigPlace,

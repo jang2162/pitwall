@@ -107,6 +107,7 @@ async fn the_window_answer_reaches_git_through_pitwall_askpass_and_not_the_log()
         [GitPromptRequest::Askpass {
             text: QUESTION.into(),
             hint: AskpassHint::Secret,
+            remote_host: None,
         }],
         "the question went to the project window"
     );

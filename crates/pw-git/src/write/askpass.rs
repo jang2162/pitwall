@@ -96,6 +96,8 @@ struct Serving {
 )]
 struct Entry {
     project: String,
+    /// 질문에 실을 원격 호스트의 이름([`Askpass::session_for_host`]).
+    remote_host: Option<String>,
     prompts: Prompts,
     cancel: CancellationToken,
     timeout: Duration,
@@ -126,6 +128,27 @@ impl Askpass {
     /// 쓰기(또는 DB 터널의 ssh) 한 번의 askpass. 질문은 `project` 를 듣는 창으로 간다. 소켓을 열지 않았으면 `None`. 버리면 그
     /// 토큰의 질문을 끝낸다.
     pub fn session(&self, project: &str, prompts: &Prompts, timeout: Duration) -> Option<Session> {
+        self.open_session(project, None, prompts, timeout)
+    }
+
+    /// [`Self::session`] — 원격 호스트를 붙이는 ssh 의 것이다. 질문마다 `remote_host`(Desktop 목록의 이름)를 싣는다.
+    pub fn session_for_host(
+        &self,
+        project: &str,
+        remote_host: &str,
+        prompts: &Prompts,
+        timeout: Duration,
+    ) -> Option<Session> {
+        self.open_session(project, Some(remote_host.to_owned()), prompts, timeout)
+    }
+
+    fn open_session(
+        &self,
+        project: &str,
+        remote_host: Option<String>,
+        prompts: &Prompts,
+        timeout: Duration,
+    ) -> Option<Session> {
         let serving = lock(&self.inner.serving).clone()?;
         let token = new_token();
         let cancel = CancellationToken::new();
@@ -134,6 +157,7 @@ impl Askpass {
             token.clone(),
             Entry {
                 project: project.to_owned(),
+                remote_host,
                 prompts: prompts.clone(),
                 cancel: cancel.clone(),
                 timeout,
@@ -175,6 +199,7 @@ impl Askpass {
             super::GitPromptRequest::Askpass {
                 text: super::askpass_text(&request.prompt),
                 hint: request.hint,
+                remote_host: entry.remote_host.clone(),
             },
             entry.timeout,
         );
@@ -204,11 +229,11 @@ impl Askpass {
             }
             Err(super::PromptError::NoWindow) => {
                 tracing::info!(target: "pw_git", project = entry.project, "askpass: no window of the project is open; failing at once");
-                refuse("no Pitwall window of this project is open to answer")
+                refuse("no Pitwall tab of this project is open to answer")
             }
             Err(super::PromptError::WindowLeft) => {
                 tracing::info!(target: "pw_git", project = entry.project, "askpass: the project window closed while asking");
-                refuse("the Pitwall window of this project closed before answering")
+                refuse("the Pitwall tab of this project closed before answering")
             }
             Err(super::PromptError::TimedOut) => {
                 tracing::info!(target: "pw_git", project = entry.project, "askpass: no answer in time");

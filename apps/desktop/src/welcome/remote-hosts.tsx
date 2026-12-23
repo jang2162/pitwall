@@ -16,12 +16,11 @@
 // - 직접 연결(18-m7-plan M7-24): 붙으면 무엇으로 붙었는지(`via` — 직접 연결(QUIC) · SSH)를 보인다. 직접 연결이 안 되어 SSH 로
 //   떨어졌으면 SSH 다. SSH 로 닿는 호스트에는 [이 머신에 상주시키기](`remote.resident` — 사람이 고를 때만, 결정 M7-D2). 수동 배치
 //   Relay 는 [코드로 Relay 붙이기…](`DirectPair` — 검색 · 주소 · 6자리 코드)로 더한다.
-// - ssh 의 질문(호스트 키 확인 · 암호)은 `RemotePrompts` 가 `remote.prompts` 로 듣고 git 과 같은 askpass 다이얼로그로 묻는다 —
+// - ssh 의 질문(호스트 키 확인 · 암호)은 `RemotePrompts`(checkout/remote-prompts.tsx)가 `remote.prompts` 로 듣고 git 과 같은 askpass 다이얼로그로 묻는다 —
 //   호스트 키 질문은 [취소](처음 포커스) · [예](`yes`)다(git-prompts.tsx).
 
 import type {
   ProjectBundle,
-  GitPromptAnswer,
   RemoteFailureKind,
   RemoteHostInfo,
   RemoteLogLevel,
@@ -37,7 +36,6 @@ import { AddCheckoutDialog, useRefreshBundles } from "../checkout/add-checkout";
 import { Button } from "../ui/button";
 import { RemoteDevices } from "./remote-devices";
 import { DirectPair } from "./remote-direct";
-import { type AskpassPrompt, AskpassDialog } from "../git/git-prompts";
 import { useAppStrings } from "../i18n/app-strings";
 import { useI18n } from "../i18n/i18n-provider";
 import { useHost, useRpcQuery } from "../rpc/host";
@@ -705,42 +703,4 @@ export function RemoteHostsPanel({
       )}
     </section>
   );
-}
-
-/** 원격 호스트를 붙이는 ssh 의 질문(호스트 키 확인 · 암호). 웰컴 창이 떠 있는 동안 듣는다. 답의 값은 남기지 않는다. */
-export function RemotePrompts() {
-  const { client } = useHost();
-  const [queue, setQueue] = useState<readonly AskpassPrompt[]>([]);
-  useEffect(() => {
-    if (!client) return;
-    setQueue([]);
-    const abort = new AbortController();
-    void (async () => {
-      try {
-        for await (const event of client.stream("remote.prompts", null, { signal: abort.signal })) {
-          if (abort.signal.aborted) return;
-          if (event.kind === "closed") {
-            setQueue((q) => q.filter((p) => p.promptId !== event.promptId));
-          } else if (event.prompt.request.kind === "askpass") {
-            const { promptId, request } = event.prompt;
-            setQueue((q) => [...q, { promptId, text: request.text, hint: request.hint }]);
-          }
-        }
-      } catch (error) {
-        if (!abort.signal.aborted) console.warn(LOG, "stopped listening for remote prompts", error);
-      }
-    })();
-    return () => abort.abort();
-  }, [client]);
-  const current = queue[0];
-  if (!current || !client) return null;
-  const answer = (reply: GitPromptAnswer) => {
-    setQueue((q) => q.filter((p) => p.promptId !== current.promptId));
-    client
-      .call("remote.prompt.answer", { promptId: current.promptId, answer: reply })
-      .catch((error: unknown) =>
-        console.warn(LOG, "could not answer the remote prompt", current.promptId, error),
-      );
-  };
-  return <AskpassDialog key={current.promptId} prompt={current} onAnswer={answer} />;
 }

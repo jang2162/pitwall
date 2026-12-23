@@ -181,6 +181,8 @@ describe("default keymap overlaps", () => {
           "Esc",
           ["editor.focus [toolWindowFocus && !inputFocus]", "editor.singleCursor [editorFocus]"],
         ],
+        // 새 프로젝트 탭과 터미널의 새 탭(20-project-tabs.md 「탭 줄」) — 터미널에 포커스가 있으면 터미널 탭이다.
+        ["Ctrl+Shift+T", ["tabs.new []", "terminal.newTab [terminalFocus]"]],
         ["Ctrl+G", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
         // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행).
         [
@@ -219,6 +221,8 @@ describe("default keymap overlaps", () => {
           "Esc",
           ["editor.focus [toolWindowFocus && !inputFocus]", "editor.singleCursor [editorFocus]"],
         ],
+        // 새 프로젝트 탭과 터미널의 새 탭(20-project-tabs.md 「탭 줄」) — 터미널에 포커스가 있으면 터미널 탭이다.
+        ["Ctrl+Shift+T", ["tabs.new []", "terminal.newTab [terminalFocus]"]],
         ["Ctrl+G", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
         // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행).
         [

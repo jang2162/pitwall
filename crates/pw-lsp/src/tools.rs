@@ -64,7 +64,7 @@ pub struct DiagnosticsToolParams {
 pub struct DiagnosticsToolResult {
     /// Language server instances of this project (worktree) and their state — tells "no errors" apart from "no server
     /// yet · still starting" for an empty list. Empty means no server has been started (one starts when a file of that
-    /// language is opened in a Pitwall window). If `state.kind` is not `ready` the server is not answering; if
+    /// language is opened in the Pitwall tab of the project). If `state.kind` is not `ready` the server is not answering; if
     /// `progress` is present the server is indexing · checking, so more diagnostics may come.
     pub servers: Vec<LspInstanceStatus>,
     /// Files in path order. Within a file, by severity (errors first) and position. One file's diagnostics can span two
@@ -149,7 +149,7 @@ rpc_method! {
     /// Language server diagnostics (errors, warnings, hints) for a project, one page at a time: files in path order, each
     /// file's diagnostics most severe first. Filter by one file (`path`, absolute or relative to the project root) and by
     /// `minSeverity`. Lines and columns start at 1; columns count UTF-16 code units. Only what the language servers have
-    /// published on their own: servers run while the project is open in a Pitwall window (they start when a file of that
+    /// published on their own: servers run while the project is open in a Pitwall tab (they start when a file of that
     /// language is opened there), and many servers only report files that are open in the editor, so files nobody opened
     /// may be missing — an empty list is not proof the project builds. `servers` tells "no problems" apart from "no server
     /// yet / still starting / still indexing" (a `progress` means more diagnostics may come). This tool never starts a
