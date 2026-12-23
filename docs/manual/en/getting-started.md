@@ -48,9 +48,12 @@ Each project opens in its own tab at the top of the window. A project has one ta
 | Change the order of tabs | Drag a tab |
 | Close the project tab | Press `⌘⇧W` |
 | Work with two windows | Select **New Window** in the **File** menu |
-| Move a tab to another window | Right-click the tab, then select **Move Tab to New Window** or **Move Tab to Window** |
+| Move a tab to a new window | Drag the tab out of the tab row, or right-click it and select **Move Tab to New Window** |
+| Move a tab to another window | Drag the tab onto the tab row of that window (macOS), or right-click it and select **Move Tab to Window** |
 
 `⌘W` closes the file tab that you are in. If no file is open, it closes the project tab.
+
+To cancel a drag, press `Esc`. If the window has only one tab, dragging the tab out moves the window.
 
 A tab keeps its unsaved edits and terminals when you move it. The **Window** menu has the same commands for the current tab.
 

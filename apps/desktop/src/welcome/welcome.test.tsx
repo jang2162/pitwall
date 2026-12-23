@@ -49,6 +49,8 @@ const host = vi.hoisted(() => ({
   /** 쓰기(만들기 · 지우기)를 STORAGE_UNAVAILABLE 로 거절하고 저장소를 이 상태로 바꾼다. */
   failWrites: undefined as StorageStatus | undefined,
   calls: [] as { method: string; params: unknown }[],
+  /** 답하지 않는 메서드. */
+  silent: undefined as string | undefined,
   emitHostEvent: (_topic: string) => {},
   /** `i18n.get` 이 고른 언어. 시험은 기본으로 한국어에 고정한다(브라우저 언어에 기대지 않는다). */
   locale: "ko",
@@ -82,6 +84,7 @@ vi.mock("../tauri-transport", async () => {
             error: { code: -32003, message: "storage unavailable", data: "locked" },
           });
         }
+        if (m.method === host.silent) return;
         switch (m.method) {
           case "i18n.get":
             return reply(i18nState(host.locale));
@@ -378,6 +381,18 @@ it("lists favorites first, then recent, then the rest, and opens the selected ro
   expect(selectedRow()?.textContent).toContain("web-console");
   await press("Enter");
   expect(native.openProjectWindow).toHaveBeenCalledWith({ projectId: "a" });
+});
+
+it("does not call the list empty before it has arrived", async () => {
+  const empty = () => document.body.textContent!.includes("등록된 프로젝트가 없다");
+  host.projects = [];
+  host.silent = "project.list";
+  await mount().finally(() => (host.silent = undefined));
+  expect(searchInput()).toBeDefined();
+  expect(empty()).toBe(false);
+  await act(async () => root!.unmount());
+  await mount();
+  expect(empty()).toBe(true);
 });
 
 it("shows each project's branch and nothing for a detached HEAD, read again when the registry changes", async () => {

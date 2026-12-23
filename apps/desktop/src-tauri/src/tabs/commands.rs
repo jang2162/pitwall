@@ -3,8 +3,8 @@
 
 use tauri::{AppHandle, Manager, Runtime, Theme, Webview};
 
-use super::contract::{CloseReason, MoveTarget, TabList, TabMarks};
-use super::{NewTabIn, Place, Tabs};
+use super::contract::{CloseReason, DragAt, MoveTarget, TabList, TabMarks};
+use super::{MoveTo, NewTabIn, Place, Tabs, drag};
 use crate::launch;
 use crate::windows::{Activation, ProjectOpen};
 
@@ -142,10 +142,52 @@ pub async fn tabs_move<R: Runtime>(
     window: Option<String>,
 ) -> Result<(), String> {
     in_my_window(&webview, &tab)?;
+    let to = MoveTo::menu(window);
+    blocking(&webview, move |app| super::move_tab(app, &tab, &to)).await
+}
+
+#[tauri::command]
+pub async fn tabs_drag_move<R: Runtime>(
+    webview: Webview<R>,
+    tab: String,
+    name: String,
+    at: DragAt,
+) -> Result<(), String> {
+    in_my_window(&webview, &tab)?;
+    let page = webview.label().to_owned();
+    blocking(&webview, move |app| drag::moved(app, &page, &tab, name, at)).await
+}
+
+#[tauri::command]
+pub async fn tabs_drag_end<R: Runtime>(webview: Webview<R>) -> Result<(), String> {
+    window_of(&webview)?;
+    let page = webview.label().to_owned();
     blocking(&webview, move |app| {
-        super::move_tab(app, &tab, window.as_deref())
+        drag::ended(app, &page);
+        Ok(())
     })
     .await
+}
+
+#[tauri::command]
+pub async fn tabs_drop<R: Runtime>(
+    webview: Webview<R>,
+    tab: String,
+    at: DragAt,
+) -> Result<(), String> {
+    in_my_window(&webview, &tab)?;
+    let page = webview.label().to_owned();
+    blocking(&webview, move |app| drag::dropped(app, &page, &tab, at)).await
+}
+
+#[tauri::command]
+pub async fn tabs_drag_slots<R: Runtime>(
+    webview: Webview<R>,
+    centers: Vec<f64>,
+) -> Result<(), String> {
+    window_of(&webview)?;
+    drag::slots(webview.app_handle(), webview.label(), centers);
+    Ok(())
 }
 
 #[tauri::command]

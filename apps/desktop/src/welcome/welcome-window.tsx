@@ -92,7 +92,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const { platform } = useKeymap();
   const S = useWelcomeStrings();
   // 줄은 묶음 하나다(18-m7-plan M7-11b ② — welcome/machines.tsx).
-  const { rows: list } = useBundleRows();
+  const { rows: list, projects } = useBundleRows();
   // 행의 현재 브랜치(10-ui.md S1). Host 가 HEAD 파일만 읽는다 — git 을 실행하지 않는다. 분리된 HEAD 면 비어 있다.
   const branches = useRpcQuery("git.projectBranches", {});
   const branchOf = useMemo(
@@ -435,9 +435,12 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                   onMouseDown={(e) => e.preventDefault()}
                 >
                   <Command.List label={T.list.label} className={`${COLUMN} py-1`}>
-                    <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
-                      {list.length === 0 ? T.list.empty : T.list.noMatch}
-                    </Command.Empty>
+                    {/* 목록을 받기 전에는 비었다고 하지 않는다. */}
+                    {!projects.isPending && (
+                      <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
+                        {list.length === 0 ? T.list.empty : T.list.noMatch}
+                      </Command.Empty>
+                    )}
                     {list.map((row) => (
                       <Command.Item
                         key={row.id}

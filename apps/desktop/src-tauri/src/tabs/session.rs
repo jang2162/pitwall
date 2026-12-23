@@ -57,6 +57,36 @@ impl Bounds {
     }
 }
 
+impl Bounds {
+    /// 창을 가장 가까운 화면으로 들여, 위쪽 줄을 잡을 수 있게 한다([`Bounds::reachable`]). 화면을 모르면 그대로다.
+    pub fn kept_reachable(self, screens: &[Bounds]) -> Self {
+        if self.reachable(screens) {
+            return self;
+        }
+        let grip = (GRIP.0 as i32, GRIP.1 as i32);
+        let inside = |s: &Bounds| {
+            let (right, bottom) = (s.x + s.width as i32, s.y + s.height as i32);
+            // 창이 화면보다 좁아도 min 이 max 를 넘지 않게 `clamp` 대신 차례로 자른다.
+            Self {
+                x: self
+                    .x
+                    .min(right - grip.0)
+                    .max(s.x + grip.0 - self.width as i32),
+                y: self.y.min(bottom - grip.1).max(s.y),
+                ..self
+            }
+        };
+        let far = |b: &Bounds| {
+            let (dx, dy) = (
+                i64::from(b.x) - i64::from(self.x),
+                i64::from(b.y) - i64::from(self.y),
+            );
+            dx * dx + dy * dy
+        };
+        screens.iter().map(inside).min_by_key(far).unwrap_or(self)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedWindow {
     #[serde(default, skip_serializing_if = "Option::is_none")]

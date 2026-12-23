@@ -2,8 +2,8 @@
 //! `native.ts` 이고, 두 쪽의 꼴은 `apps/desktop/src/tabs/contract.fixture.json` 으로 맞춘다(이 파일의 시험과 `contract.test.ts` 가 함께
 //! 읽는다).
 //!
-//! 명령은 모두 **부른 웹뷰가 든 창**에만 닿는다. 다른 창의 탭 id 를 대면 거절한다(`tabs_move` 의 받을 창만
-//! 다른 창이다). 탭 id 는 그 탭의 웹뷰 label 이다(`project-<묶음 id>` · `welcome-<n>`).
+//! 명령은 모두 **부른 웹뷰가 든 창**에만 닿는다. 다른 창의 탭 id 를 대면 거절한다(`tabs_move` 의 받을 창과
+//! `tabs_drop` 이 놓은 자리의 창만 다른 창이다). 탭 id 는 그 탭의 웹뷰 label 이다(`project-<묶음 id>` · `welcome-<n>`).
 //!
 //! | 명령 | 인자 | 하는 일 |
 //! | --- | --- | --- |
@@ -15,6 +15,10 @@
 //! | `tabs_new_window` | — | 새 탭 화면 하나로 새 창을 연다 |
 //! | `tabs_open_here` | `projectId` · `worktree?` · `file?` · `line?` · `col?` | 부른 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 다른 탭에 있으면 그 탭으로 간다 |
 //! | `tabs_move` | `tab` · `window` | 그 탭을 다른 창(`null` 이면 새 창)으로 옮긴다 |
+//! | `tabs_drag_move` | `tab` · `name` · `at` | 끄는 탭이 줄 밖의 [`DragAt`] 에 있다. `name` 을 단 표지가 포인터를 따라가고 받을 창에 [`DRAG_OVER_EVENT`] 를 보낸다 |
+//! | `tabs_drag_end` | — | 끌기를 거뒀거나 줄 안으로 돌아왔다. 표지와 자리 표시를 지운다 |
+//! | `tabs_drop` | `tab` · `at` | 줄 밖에 놓았다: 다른 탭 창의 탭 줄 위면 그 차례에 들고, 아니면 그 자리의 새 창이 된다(창의 하나뿐인 탭이면 그 창을 옮긴다) |
+//! | `tabs_drag_slots` | `centers` | [`DRAG_OVER_EVENT`] 를 받은 웹뷰의 탭마다의 가운데 x(차례대로, 그 웹뷰 기준). 줄이 구르거나 바뀌면 다시 부른다 |
 //! | `tabs_move_targets` | — | 옮길 수 있는 다른 창들([`MoveTarget`]) |
 //! | `tabs_guard_close` | — | 부른 탭이 이제부터 닫기 요청에 답한다(페이지를 다시 읽으면 풀린다). 부르지 않은 탭은 묻지 않고 닫는다 |
 //! | `tabs_ack_close` | `request` | [`CLOSE_REQUESTED_EVENT`] 를 받았다 — 묻기 전에 곧바로 부른다. 사람이 같은 닫기를 다시 요청하면 같은 `request` 가 또 온다: 질문이 떠 있을 때만 다시 부른다. 오지 않으면 멈춘 탭으로 보고 네이티브 대화상자로 묻는다. `false` 가 돌아오면 거둔 요청이다: 묻지 않는다 |
@@ -38,6 +42,9 @@ pub const CLOSE_REQUESTED_EVENT: &str = "tabs://close-requested";
 
 /// 메뉴로 시킨 탭 명령이 실패했다. payload [`CommandFailed`]. 고른 때 보이던 탭에 보낸다 — 웹뷰가 부른 명령의 거절과 같은 줄에 알린다.
 pub const FAILED_EVENT: &str = "tabs://failed";
+
+/// 다른 창에서 끌어온 탭이 이 탭 줄 위에 있다. payload [`DragOver`], 떠났으면 `null`.
+pub const DRAG_OVER_EVENT: &str = "tabs://drag-over";
 
 /// 이 웹뷰가 든 창의 테마가 바뀌었다. payload 는 `"light"` · `"dark"`.
 pub const THEME_CHANGED_EVENT: &str = "window://theme-changed";
@@ -123,6 +130,24 @@ pub struct CommandFailed {
     /// 웹뷰의 명령 이름(`tab-actions.ts` 의 `TabCommand`).
     pub command: &'static str,
     pub error: String,
+}
+
+/// 끄는 탭의 자리. 부른 웹뷰 기준의 논리 픽셀이고 웹뷰 밖이면 음수이거나 크기를 넘는다.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DragAt {
+    pub x: f64,
+    pub y: f64,
+    /// 새 창에서 포인터가 놓일 자리(그 창 기준) — 첫 탭의 잡은 곳.
+    pub grab_x: f64,
+    pub grab_y: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DragOver {
+    /// 놓으면 들어갈 차례. 웹뷰가 `tabs_drag_slots` 로 알리기 전에는 `null`.
+    pub index: Option<usize>,
 }
 
 /// 탭을 옮길 수 있는 다른 창.
@@ -219,12 +244,14 @@ mod tests {
             "events": {
                 "changed": CHANGED_EVENT,
                 "closeRequested": CLOSE_REQUESTED_EVENT,
+                "dragOver": DRAG_OVER_EVENT,
                 "failed": FAILED_EVENT,
                 "themeChanged": THEME_CHANGED_EVENT,
             },
             "list": list,
             "closeRequested": close_requested,
             "failed": CommandFailed { command: "move", error: "the tab is closed".into() },
+            "dragOver": [DragOver { index: None }, DragOver { index: Some(1) }],
             "moveTargets": [
                 MoveTarget { window: "main-2".into(), title: Some("web".into()), tail: Some("work".into()) },
                 MoveTarget { window: "main-3".into(), title: None, tail: None },

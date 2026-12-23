@@ -285,6 +285,13 @@ fn strings(ids: &[&str]) -> Vec<String> {
     ids.iter().map(|s| (*s).to_owned()).collect()
 }
 
+fn into(window: &str) -> MoveTo {
+    MoveTo::Window {
+        label: window.to_owned(),
+        index: None,
+    }
+}
+
 // ── 열기 ──────────────────────────────────────────────────────────────────
 
 #[test]
@@ -1649,6 +1656,154 @@ fn a_new_document_has_to_be_drawn_again() {
     assert!(!drawn(&a));
 }
 
+/// 새 탭 화면 `welcome-1` 이 보이는 앱과 등록만 한 프로젝트 둘. 처음 띄우는 페이지는 `render_within` 까지 기다린다.
+fn picking(render_within: Duration) -> (Fixture, String, [String; 2]) {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.invoke(&a, "tabs_rendered", json!({})).unwrap();
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    *f.tabs().render_within.lock().unwrap() = Some(render_within);
+    let projects = [f.project("b"), f.project("c")];
+    (f, a, projects)
+}
+
+/// 새 탭 화면에서 고른다. 답은 돌려준 스레드에서 온다. 그 페이지가 뜰 때까지 기다리고 돌아온다.
+fn pick(f: &Fixture, project: &str) -> std::thread::JoinHandle<Result<Value, Value>> {
+    let webview = f.webview("welcome-1");
+    let args = json!({ "projectId": project });
+    let picked = std::thread::spawn(move || invoke(&webview, "tabs_open_here", args));
+    let label = windows::project_label(project);
+    f.until("the project was not loaded", || {
+        f.webviews().contains(&label)
+    });
+    picked
+}
+
+/// 고른 프로젝트가 그려질 때까지 새 탭 화면이 보이고 그 화면의 명령도 받는다. 뜨는 페이지에는 자리에 든 뒤의 목록을 준다.
+#[test]
+fn a_picked_project_takes_the_place_once_it_is_drawn() {
+    let (f, a, [b, _]) = picking(Duration::from_secs(60));
+    let before = [(strings(&[&a, "welcome-1"]), "welcome-1".to_owned())];
+    let picked = pick(&f, &b);
+    let b = windows::project_label(&b);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(f.layout(), before, "빈 화면을 보였다");
+    f.invoke("welcome-1", "tabs_set_title", json!({ "title": "x" }))
+        .unwrap();
+    let list = |tab: &str| {
+        let list = f.invoke(tab, "tabs_list", json!({})).unwrap();
+        let ids = list["tabs"].as_array().unwrap().iter();
+        let ids: Vec<String> = ids.map(|t| t["id"].as_str().unwrap().to_owned()).collect();
+        (ids, list["active"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(list("welcome-1"), before[0]);
+    assert_eq!(list(&b), (strings(&[&a, &b]), b.clone()));
+    // 뜨는 중에 끝내도 다음 실행이 고른 것을 되살린다.
+    let session = f.tabs().model().session();
+    let project = windows::project_of_label(&b).map(str::to_owned);
+    assert_eq!(session.windows[0].active, project);
+    f.invoke(&b, "tabs_rendered", json!({})).unwrap();
+    picked.join().unwrap().unwrap();
+    assert_eq!(f.layout(), [(strings(&[&a, &b]), b.clone())]);
+    assert_eq!(f.webviews().len(), 2);
+}
+
+/// 같은 것을 두 번 고르면 탭 하나이고, 이어서 다른 것을 고르면 둘째는 그 옆에 열린다.
+#[test]
+fn picking_twice_while_the_first_loads_loses_nothing() {
+    let (f, a, [b, c]) = picking(Duration::from_secs(60));
+    let first = pick(&f, &b);
+    let (again, second) = (pick(&f, &b), {
+        let webview = f.webview("welcome-1");
+        let args = json!({ "projectId": c });
+        std::thread::spawn(move || invoke(&webview, "tabs_open_here", args))
+    });
+    let (b, c) = (windows::project_label(&b), windows::project_label(&c));
+    std::thread::sleep(Duration::from_millis(100));
+    f.invoke(&b, "tabs_rendered", json!({})).unwrap();
+    first.join().unwrap().unwrap();
+    f.until("the other project was not loaded", || {
+        f.webviews().contains(&c)
+    });
+    f.invoke(&c, "tabs_rendered", json!({})).unwrap();
+    again.join().unwrap().unwrap();
+    second.join().unwrap().unwrap();
+    assert_eq!(f.layout()[0].0, strings(&[&a, &b, &c]));
+}
+
+/// 뜨는 사이 새 탭 화면을 닫으면 그만둔 것이다. 기다림도 곧바로 끝난다.
+#[test]
+fn closing_the_new_tab_while_its_project_loads_gives_the_open_up() {
+    let (f, a, [b, _]) = picking(Duration::from_secs(60));
+    let picked = pick(&f, &b);
+    let closed = Instant::now();
+    f.invoke(&a, "tabs_close", json!({ "tabs": ["welcome-1"] }))
+        .unwrap();
+    picked.join().unwrap().unwrap();
+    assert!(
+        closed.elapsed() < Duration::from_secs(10),
+        "시한까지 기다렸다"
+    );
+    f.until("the new tab stayed", || !f.tabs().has("welcome-1"));
+    assert_eq!(f.layout(), [(strings(&[&a]), a.clone())]);
+    assert_eq!(f.webviews(), [a]);
+    assert!(f.registry.get(&b).unwrap().opened_at.is_none());
+}
+
+/// 뜨는 사이 온 옮기기는 자리를 받은 프로젝트를 옮기고, 끝내기는 자리를 받은 뒤에 이어진다.
+#[test]
+fn a_move_or_a_quit_waits_for_the_picked_project() {
+    let (f, a, [b, _]) = picking(Duration::from_secs(60));
+    let picked = pick(&f, &b);
+    let app = f.handle().clone();
+    let moved = std::thread::spawn(move || move_tab(&app, "welcome-1", &MoveTo::NewWindow(None)));
+    std::thread::sleep(Duration::from_millis(100));
+    let b = windows::project_label(&b);
+    f.invoke(&b, "tabs_rendered", json!({})).unwrap();
+    picked.join().unwrap().unwrap();
+    moved.join().unwrap().unwrap();
+    let after = [(strings(&[&a]), a.clone()), (strings(&[&b]), b.clone())];
+    assert_eq!(f.layout(), after);
+
+    let (f, _, [b, _]) = picking(Duration::from_secs(60));
+    let picked = pick(&f, &b);
+    assert!(quit(f.handle()));
+    f.invoke(&windows::project_label(&b), "tabs_rendered", json!({}))
+        .unwrap();
+    picked.join().unwrap().unwrap();
+    f.until("the tabs stayed", || f.layout().is_empty());
+    let saved = f.tabs().model().session();
+    assert_eq!(saved.windows[0].active.as_deref(), Some(b.as_str()));
+}
+
+/// 고른 프로젝트의 페이지가 뜨다 죽거나 뜨지 못하면 새 탭 화면이 그대로 남고 까닭을 듣는다. 창이 사라져도 남는 것이 없다.
+#[test]
+fn a_picked_project_that_cannot_open_leaves_the_new_tab() {
+    let (f, a, [b, c]) = picking(Duration::from_secs(60));
+    let before = [(strings(&[&a, "welcome-1"]), "welcome-1".to_owned())];
+    let picked = pick(&f, &b);
+    on_process_gone(&f.webview(&windows::project_label(&b)));
+    assert!(picked.join().unwrap().is_err());
+    assert_eq!(f.layout(), before);
+    assert_eq!(f.webviews().len(), 2);
+
+    // 그 label 을 다른 웹뷰가 쥐고 있어 만들 수 없다.
+    let taken = windows::project_label(&c);
+    let window = f.app.get_window("main-1").unwrap();
+    add_webview(&window, &taken, WindowKind::Welcome.url(), false).unwrap();
+    let args = json!({ "projectId": c });
+    assert!(f.invoke("welcome-1", "tabs_open_here", args).is_err());
+    assert_eq!(f.layout(), before);
+    assert!(!f.tabs().has(&taken));
+
+    let (f, _, [b, _]) = picking(Duration::from_secs(60));
+    let picked = pick(&f, &b);
+    f.tabs().model().remove_window("main-1");
+    f.tabs().render_ended(&windows::project_label(&b));
+    assert!(picked.join().unwrap().is_err());
+    assert!(!f.webviews().contains(&windows::project_label(&b)));
+}
+
 // ── 옮기기 ────────────────────────────────────────────────────────────────
 
 /// 옮긴 탭은 같은 웹뷰다(정리가 돌지 않는다). 두 창의 탭 줄 · 제목이 맞고, 비운 창은 닫힌다.
@@ -1657,7 +1812,7 @@ fn moving_a_tab_keeps_its_webview_and_closes_an_emptied_window() {
     let f = Fixture::new();
     let (a, b) = (f.open("a"), f.open("b"));
     connect(&f, &b);
-    move_tab(f.handle(), &b, None).unwrap();
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
     assert_eq!(
         f.layout(),
         [(strings(&[&a]), a.clone()), (strings(&[&b]), b.clone())]
@@ -1666,12 +1821,12 @@ fn moving_a_tab_keeps_its_webview_and_closes_an_emptied_window() {
     assert_eq!(f.webview(&b).window().label(), windows[1]);
     assert_eq!(connections(&f, &b), 1);
     // 하나뿐인 탭을 새 창으로 옮기는 것은 아무것도 하지 않는다.
-    move_tab(f.handle(), &b, None).unwrap();
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
     assert_eq!(f.window_labels(), windows);
-    move_tab(f.handle(), &b, Some(&windows[0])).unwrap();
+    move_tab(f.handle(), &b, &into(&windows[0])).unwrap();
     assert_eq!(f.layout(), [(strings(&[&a, &b]), b.clone())]);
     assert_eq!(connections(&f, &b), 1);
-    assert!(move_tab(f.handle(), &b, Some("settings")).is_err());
+    assert!(move_tab(f.handle(), &b, &into("settings")).is_err());
 }
 
 /// 옮긴 탭은 승인 순서에서 맨 앞이다 — 새 창의 `Focused` 는 탭이 들기 전에 와서 버려진다.
@@ -1681,7 +1836,7 @@ fn a_moved_tab_is_the_one_in_front_for_approvals() {
     let (a, b) = (f.open("a"), f.open("b"));
     ipc::came_forward(f.handle(), &b);
     ipc::came_forward(f.handle(), &a);
-    move_tab(f.handle(), &b, None).unwrap();
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
     assert_eq!(approval_goes_to(&f, &[&a, &b]), 1);
 }
 
@@ -1784,7 +1939,7 @@ fn both_windows_are_named_and_saved_after_a_move() {
     let f = Fixture::new();
     let (a, b) = (f.open("a"), f.open("b"));
     take_titles();
-    move_tab(f.handle(), &b, None).unwrap();
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
     let titles = take_titles();
     assert!(
         titles.contains(&("main-1".to_owned(), "a".to_owned())),
@@ -1816,7 +1971,7 @@ fn moving_a_tab_out_while_quitting_withdraws_the_quit() {
     f.guard(&b);
     quit(f.handle());
     let ask = f.next_ask();
-    move_tab(f.handle(), &b, None).unwrap();
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
     assert!(!f.tabs().quitting());
     f.answer(&a, &ask, true);
     assert_eq!(f.layout(), [(strings(&[&b]), b.clone())]);
@@ -2547,6 +2702,150 @@ fn a_bundle_tab_ends_its_local_members_runs_unless_that_member_has_its_own_tab()
     }
 }
 
+// ── 줄 밖으로 끌기 ────────────────────────────────────────────────────────
+
+impl Fixture {
+    /// 포인터 아래의 맨 위 탭 창. mock 의 창은 모두 (0, 0) 에 있다.
+    fn on_top(&self, window: Option<&str>) {
+        *self.tabs().on_top.lock().unwrap() = window.map(str::to_owned);
+    }
+
+    fn drag(&self, cmd: &str, page: &str, tab: &str, x: f64, y: f64) {
+        let mut args = json!({ "tab": tab, "at": { "x": x, "y": y, "grabX": 90, "grabY": 10 } });
+        if cmd == "tabs_drag_move" {
+            args["name"] = json!("name");
+        }
+        self.invoke(page, cmd, args).unwrap();
+    }
+
+    /// 웹뷰에 간 자리 표시를 모은다.
+    fn landings(&self) -> mpsc::Receiver<Value> {
+        let (tx, rx) = mpsc::channel();
+        self.app
+            .listen_any(contract::DRAG_OVER_EVENT, move |event| {
+                let _ = tx.send(serde_json::from_str(event.payload()).unwrap());
+            });
+        rx
+    }
+}
+
+/// 줄 밖에 놓은 탭은 그 자리의 새 창이 된다. 창의 하나뿐인 탭이면 그 창이 옮겨 간다.
+#[test]
+fn a_tab_dropped_outside_becomes_a_window_there() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    // 제 창의 본문 위에 놓아도 뗀다. 끄는 탭은 뒤 탭이다.
+    f.on_top(Some("main-1"));
+    f.drag("tabs_drop", &b, &a, 400., 300.);
+    let after = [(strings(&[&b]), b.clone()), (strings(&[&a]), a.clone())];
+    assert_eq!(f.layout(), after);
+    let corner = || f.tabs().model().windows[1].bounds.map(|b| (b.x, b.y));
+    assert_eq!(corner(), Some((310, 290)));
+    let made = f.app.get_window("main-2").unwrap();
+    assert_eq!(f.webview(&a).window().label(), made.label());
+    f.on_top(None);
+    f.drag("tabs_drop", &a, &a, 500., 200.);
+    assert_eq!(f.layout(), after, "창을 새로 만들었다");
+    assert_eq!(corner(), Some((410, 190)));
+}
+
+/// 다른 창의 탭 줄 위에서는 그 창의 웹뷰에 들어갈 자리를 알리고, 놓으면 그 차례에 든다. 비운 창은 닫힌다. 본문 위에 놓으면 새 창이다.
+#[test]
+fn a_tab_dropped_on_another_strip_joins_it_in_place() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.new_window();
+    let c = f.open("c");
+    let landings = f.landings();
+    f.on_top(Some("main-1"));
+    f.drag("tabs_drag_move", &c, &c, 150., 10.);
+    assert_eq!(landings.try_iter().last(), Some(json!({ "index": null })));
+    let centers = json!({ "centers": [100, 200] });
+    f.invoke(&a, "tabs_drag_slots", centers.clone()).unwrap();
+    assert_eq!(
+        landings.try_iter().last(),
+        None,
+        "보이지 않는 탭의 말을 들었다"
+    );
+    f.invoke(&b, "tabs_drag_slots", centers).unwrap();
+    assert_eq!(landings.try_iter().last(), Some(json!({ "index": 1 })));
+    f.drag("tabs_drag_move", &c, &c, 250., 10.);
+    assert_eq!(landings.try_iter().last(), Some(json!({ "index": 2 })));
+    // 본문으로 내려가면 표시를 지운다.
+    f.drag("tabs_drag_move", &c, &c, 150., 200.);
+    assert_eq!(landings.try_iter().last(), Some(Value::Null));
+    f.drag("tabs_drag_move", &c, &c, 250., 10.);
+    f.invoke(&b, "tabs_drag_slots", json!({ "centers": [100, 200] }))
+        .unwrap();
+    // 마지막 움직임과 다른 자리에 놓으면 놓은 자리가 맞다.
+    f.drag("tabs_drop", &c, &c, 150., 10.);
+    assert_eq!(landings.try_iter().last(), Some(Value::Null));
+    assert_eq!(f.layout()[0], (strings(&[&a, &c, &b]), c.clone()));
+    assert_eq!(f.layout()[1].0, ["welcome-1"]);
+
+    // 하나 남은 탭도 합치면 빈 창은 닫힌다. 자리를 알리기 전에 놓으면 끝에 든다.
+    f.drag("tabs_drop", "welcome-1", "welcome-1", 150., 10.);
+    assert_eq!(f.layout()[0].0, strings(&[&a, &c, &b, "welcome-1"]));
+    assert_eq!(f.window_labels(), ["main-1"]);
+}
+
+/// 거두거나, 받을 창이 사라지거나, 끄던 페이지가 죽거나, 창이 포커스를 잃으면 탭은 그대로이고 자리 표시가 남지 않는다.
+#[test]
+fn a_drag_that_is_given_up_leaves_nothing() {
+    let f = Fixture::new();
+    let (a, _) = (f.open("a"), f.open("b"));
+    f.new_window();
+    let c = f.open("c");
+    let before = f.layout();
+    let landings = f.landings();
+    let window = f.app.get_window("main-2").unwrap();
+    let ends: [(&str, &dyn Fn()); 3] = [
+        ("Esc", &|| {
+            f.invoke(&c, "tabs_drag_end", json!({})).unwrap();
+        }),
+        ("blur", &|| {
+            on_window_event(&window, &WindowEvent::Focused(false));
+        }),
+        ("crash", &|| on_process_gone(&f.webview(&c))),
+    ];
+    for (how, end) in ends {
+        f.on_top(Some("main-1"));
+        f.drag("tabs_drag_move", &c, &c, 150., 10.);
+        // 끌지 않는 페이지의 끝은 듣지 않는다.
+        f.invoke(&a, "tabs_drag_end", json!({})).unwrap();
+        assert_ne!(landings.try_iter().last(), Some(Value::Null), "{how}");
+        end();
+        assert_eq!(landings.try_iter().last(), Some(Value::Null), "{how}");
+        assert!(f.tabs().drag.lock().unwrap().is_none(), "{how}");
+        assert_eq!(f.layout(), before, "{how}");
+    }
+
+    let f = Fixture::new();
+    f.open("a");
+    f.new_window();
+    let (c, d) = (f.open("c"), f.open("d"));
+    f.on_top(Some("main-1"));
+    f.drag("tabs_drag_move", &d, &d, 150., 10.);
+    f.tabs().model().remove_window("main-1");
+    f.on_top(None);
+    f.drag("tabs_drop", &d, &d, 150., 10.);
+    assert_eq!(f.layout(), [(strings(&["welcome-1", &c, &d]), d)]);
+}
+
+/// 부른 웹뷰의 창에 있는 탭만 끈다.
+#[test]
+fn a_tab_of_another_window_cannot_be_dragged() {
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.new_window();
+    let at = json!({ "x": 0, "y": 99, "grabX": 0, "grabY": 0 });
+    for cmd in ["tabs_drag_move", "tabs_drop"] {
+        let args = json!({ "tab": a, "name": "a", "at": at });
+        assert!(f.invoke("welcome-1", cmd, args).is_err(), "{cmd}");
+    }
+    assert!(f.tabs().drag.lock().unwrap().is_none());
+}
+
 // ── 옮기기의 실패 ────────────────────────────────────────────────────────
 
 /// 옮기다 실패하면(새 창을 만들지 못함 · 옛 창에 보일 탭을 띄우지 못함) 탭은 있던 자리에 그대로다.
@@ -2556,13 +2855,13 @@ fn a_failed_move_leaves_the_tab_where_it_was() {
     let (a, b) = (f.open("a"), f.open("b"));
     let before = f.layout();
     WindowBuilder::new(&f.app, "main-2").build().unwrap();
-    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert!(move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).is_err());
     assert_eq!(f.layout(), before);
     assert_eq!(f.webview(&b).window().label(), f.window_labels()[0]);
 
     // 띄우지 않은 탭의 label 을 다른 웹뷰가 쥐고 있어 띄울 수 없다.
     f.tabs().model().entry_mut(&a).unwrap().loaded = false;
-    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert!(move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).is_err());
     assert_eq!(f.layout(), before);
 }
 
@@ -2572,7 +2871,7 @@ fn a_crashed_tab_left_behind_shows_the_error_page() {
     let f = Fixture::new();
     let (a, b) = (f.open("a"), f.open("b"));
     on_process_gone(&f.webview(&a));
-    move_tab(f.handle(), &b, None).unwrap();
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
     assert_eq!(query(&f, &a), CRASHED_QUERY);
 }
 
@@ -2582,7 +2881,7 @@ fn a_move_that_stops_early_leaves_no_empty_window() {
     let f = Fixture::new();
     let (_, b) = (f.open("a"), f.open("b"));
     f.tabs().model().windows[0].label = "gone".into();
-    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert!(move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).is_err());
     assert_eq!(DISCARDED.take(), ["main-2"]);
     assert_eq!(f.window_labels(), ["gone"]);
 }
@@ -2601,13 +2900,13 @@ fn a_webview_lost_in_a_move_becomes_a_crashed_tab() {
     let fail = |times| f.tabs().failing_puts.store(times, Ordering::Relaxed);
 
     fail(1);
-    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert!(move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).is_err());
     assert_eq!(f.layout(), before);
     assert!(!f.tabs().is_dead(&b));
     assert_eq!(connections(&f, &b), 1);
 
     fail(2);
-    assert!(move_tab(f.handle(), &b, None).is_err());
+    assert!(move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).is_err());
     assert_eq!(f.layout(), before);
     assert!(f.tabs().is_dead(&b));
     assert_eq!(connections(&f, &b), 0);
@@ -2625,7 +2924,7 @@ fn a_quit_that_lands_in_the_middle_of_a_move_is_withdrawn() {
     let f = Fixture::new();
     let (a, b) = (f.open("a"), f.open("b"));
     f.tabs().quit_in_move.store(true, Ordering::Relaxed);
-    move_tab(f.handle(), &b, None).unwrap();
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
     assert!(!f.tabs().quitting());
     // 줄 서 있던 끝내기가 지나간 것을 보려고 다른 스레드로 넘어가는 일을 하나 더 시킨다.
     menu(&f, "tabs.new", Some("main-2"));

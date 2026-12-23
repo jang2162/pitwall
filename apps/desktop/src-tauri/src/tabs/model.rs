@@ -106,6 +106,17 @@ pub struct WindowTabs {
     /// 화면에 보인다 — 최소화하거나 다른 앱에 완전히 가려지지 않았다. 보이는 탭의 페이지가 알린다. 알리기 전에는 보인다고 본다.
     on_screen: bool,
     closings: Vec<Closing>,
+    /// 탭 자리에서 갈음할 탭. 그려질 때까지 탭 줄에 들지 않는다([`Model::begin_replace`]).
+    incoming: Option<Incoming>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Incoming {
+    /// 자리를 내줄 탭.
+    old: String,
+    entry: Entry,
+    /// 기다리는 사이 사람이 자리를 내줄 새 탭 화면을 닫았다.
+    given_up: bool,
 }
 
 impl WindowTabs {
@@ -118,11 +129,21 @@ impl WindowTabs {
             bounds,
             on_screen: true,
             closings: Vec::new(),
+            incoming: None,
         }
     }
 
+    /// 자리를 기다리는 탭([`WindowTabs::incoming`])도 찾는다 — 그 페이지도 명령을 부른다.
     pub fn entry(&self, id: &str) -> Option<&Entry> {
-        self.tabs.iter().find(|t| t.id == id)
+        let incoming = self.incoming.iter().map(|i| &i.entry);
+        self.tabs.iter().chain(incoming).find(|t| t.id == id)
+    }
+
+    /// 그 탭의 자리에 남을 프로젝트(묶음 id). 자리를 기다리는 탭이 있으면 그것의.
+    fn settled(&self, id: &str) -> Option<String> {
+        let incoming = self.incoming.as_ref().filter(|i| i.old == id);
+        let id = incoming.map_or(id, |i| &i.entry.id);
+        windows::project_of_label(id).map(str::to_owned)
     }
 
     fn index(&self, id: &str) -> Option<usize> {
@@ -171,6 +192,15 @@ impl WindowTabs {
     }
 }
 
+/// 탭의 자리를 바꾸지 않은 까닭([`Model::finish_replace`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotReplaced {
+    /// 자리나 창이 사라졌다.
+    Gone,
+    GivenUp,
+    Crashed,
+}
+
 /// 거둔 닫기([`Model::withdraw`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Withdrawn {
@@ -208,8 +238,8 @@ pub struct Model {
     next_request: u64,
     /// 앱을 끝내려고 창을 닫는 중이다.
     pub quitting: bool,
-    /// 프로젝트에 자리를 내준 새 탭 화면. 닫힌 것과 가른다([`Model::gave_way`]).
-    gave_way: Vec<String>,
+    /// 프로젝트에 자리를 내준 새 탭 화면과 그 프로젝트의 탭. 닫힌 것과 가른다([`Model::gave_way`]).
+    gave_way: Vec<(String, String)>,
     /// 마지막으로 웹뷰에 알린 「묻는 창」([`Model::asking_window`]).
     told_front: Option<String>,
     /// 끝내는 동안 저장할 세션. 탭이 하나씩 닫히는 것이 다음 실행의 세션을 비우지 않게 닫기 전의 것을 들고 있는다.
@@ -252,7 +282,10 @@ impl Model {
     pub fn entry_mut(&mut self, tab: &str) -> Option<&mut Entry> {
         self.windows
             .iter_mut()
-            .flat_map(|w| &mut w.tabs)
+            .flat_map(|w| {
+                let incoming = w.incoming.iter_mut().map(|i| &mut i.entry);
+                w.tabs.iter_mut().chain(incoming)
+            })
             .find(|t| t.id == tab)
     }
 
@@ -349,10 +382,12 @@ impl Model {
         let Some(at) = self.windows.iter().position(|w| w.label == label) else {
             return Vec::new();
         };
-        self.windows
-            .remove(at)
+        let window = self.windows.remove(at);
+        let incoming = window.incoming.map(|i| i.entry);
+        window
             .tabs
             .into_iter()
+            .chain(incoming)
             .map(|t| t.id)
             .collect()
     }
@@ -383,34 +418,80 @@ impl Model {
         next
     }
 
-    /// 탭 자리에서 바꾼다. 옛 탭을 돌려준다.
-    pub fn replace(&mut self, tab: &str, with: Entry) -> Option<Entry> {
-        let window = self.window_of_mut(tab)?;
-        let at = window.index(tab)?;
-        if window.active == tab {
-            window.active.clone_from(&with.id);
+    /// 탭 `old` 의 자리를 갈음할 탭을 적는다. 자리는 [`Model::finish_replace`] 가 바꾼다 — 그때까지 옛 탭이 탭 줄에 남아 명령도 받는다.
+    pub fn begin_replace(&mut self, old: &str, entry: Entry) -> bool {
+        let Some(window) = self.window_of_mut(old) else {
+            return false;
+        };
+        window.incoming = Some(Incoming {
+            old: old.to_owned(),
+            entry,
+            given_up: false,
+        });
+        true
+    }
+
+    /// 기다리던 탭이 옛 탭의 자리에 든다. 자리를 줄 수 없게 됐으면(옛 탭이 사라짐 · 사람이 그만둠 · 뜨다 죽음) 기다리던 탭을 버리고 까닭을
+    /// 돌려준다.
+    pub fn finish_replace(&mut self, new: &str) -> Result<(), NotReplaced> {
+        let waiting = |w: &&mut WindowTabs| w.incoming.as_ref().is_some_and(|i| i.entry.id == new);
+        let window = self.windows.iter_mut().find(waiting);
+        let window = window.ok_or(NotReplaced::Gone)?;
+        let Incoming {
+            old,
+            entry,
+            given_up,
+        } = window.incoming.take().expect("found above");
+        if given_up {
+            return Err(NotReplaced::GivenUp);
         }
-        if window.previous.as_deref() == Some(tab) {
-            window.previous = Some(with.id.clone());
+        if entry.dead {
+            return Err(NotReplaced::Crashed);
         }
-        // 자리를 준 프로젝트가 뜨지 못해 되돌아온 새 탭 화면이면 자리를 내준 것이 아니다.
-        let back = with.id.clone();
-        let old = std::mem::replace(&mut window.tabs[at], with);
-        self.gave_way.retain(|id| *id != back);
-        self.give_way(&old.id);
-        Some(old)
+        let at = window.index(&old).ok_or(NotReplaced::Gone)?;
+        if window.active == old {
+            window.active.clone_from(&entry.id);
+        }
+        if window.previous.as_deref() == Some(&old) {
+            window.previous = Some(entry.id.clone());
+        }
+        window.tabs[at] = entry;
+        self.give_way(&old, new);
+        Ok(())
+    }
+
+    /// 기다리던 탭을 버린다.
+    pub fn cancel_replace(&mut self, new: &str) {
+        for window in &mut self.windows {
+            window.incoming.take_if(|i| i.entry.id == new);
+        }
+    }
+
+    /// 사람이 `tabs` 를 닫는다. 그 가운데 프로젝트에 자리를 내주려 기다리는 새 탭 화면이 있으면 여는 것을 그만둔 것이다. 기다리던 탭을
+    /// 돌려준다.
+    pub fn give_up_replace(&mut self, tabs: &[String]) -> Option<String> {
+        let incoming = self.windows.iter_mut().find_map(|w| {
+            let closing = |i: &&mut Incoming| tabs.contains(&i.old);
+            w.incoming.as_mut().filter(closing)
+        })?;
+        if !incoming.old.starts_with(windows::WELCOME_LABEL_PREFIX) {
+            return None;
+        }
+        incoming.given_up = true;
+        Some(incoming.entry.id.clone())
     }
 
     /// 새 탭 화면 `tab` 이 거기서 고른 프로젝트에 자리를 내준다(그 자리에 들거나, 이미 열린 그 탭으로 가며 닫힌다).
-    pub fn give_way(&mut self, tab: &str) {
+    pub fn give_way(&mut self, tab: &str, to: &str) {
         if tab.starts_with(windows::WELCOME_LABEL_PREFIX) {
-            self.gave_way.push(tab.to_owned());
+            self.gave_way.push((tab.to_owned(), to.to_owned()));
         }
     }
 
-    /// 닫힌 것이 아니라 프로젝트에 자리를 내준 새 탭 화면인가.
-    pub fn gave_way(&self, tab: &str) -> bool {
-        self.gave_way.iter().any(|id| id == tab)
+    /// 닫힌 것이 아니라 프로젝트에 자리를 내준 새 탭 화면이면 그 프로젝트의 탭.
+    pub fn gave_way(&self, tab: &str) -> Option<String> {
+        let (_, to) = self.gave_way.iter().find(|(from, _)| from == tab)?;
+        Some(to.clone())
     }
 
     /// 그 탭을 빼낸 뒤의 줄에서 `index` 번째 자리로.
@@ -426,13 +507,28 @@ impl Model {
     /// 창의 탭 목록. `bump` 면 바뀐 것으로 센다.
     pub fn list(&mut self, label: &str, bump: bool) -> Option<TabList> {
         self.revision += u64::from(bump);
-        let revision = self.revision;
+        self.list_of(self.window(label)?)
+    }
+
+    /// 자리를 기다리는 탭에 보낼 목록: 그 자리에 든 뒤의 것이다 — 보이기 전에 그 꼴로 그려 둔다.
+    pub fn list_of_incoming(&self, label: &str) -> Option<(String, TabList)> {
         let window = self.window(label)?;
+        let incoming = window.incoming.as_ref()?;
+        let mut after = window.clone();
+        let at = after.index(&incoming.old)?;
+        if after.active == incoming.old {
+            after.active.clone_from(&incoming.entry.id);
+        }
+        after.tabs[at] = incoming.entry.clone();
+        Some((incoming.entry.id.clone(), self.list_of(&after)?))
+    }
+
+    fn list_of(&self, window: &WindowTabs) -> Option<TabList> {
         Some(TabList {
-            revision,
+            revision: self.revision,
             window: window.label.clone(),
             active: window.active.clone(),
-            front: self.asking_window() == Some(label),
+            front: self.asking_window() == Some(&window.label),
             tabs: window
                 .tabs
                 .iter()
@@ -724,12 +820,8 @@ impl Model {
                 .into_iter()
                 .map(|w| SavedWindow {
                     bounds: w.bounds,
-                    projects: w
-                        .tabs
-                        .iter()
-                        .filter_map(|t| t.project_id().map(str::to_owned))
-                        .collect(),
-                    active: windows::project_of_label(&w.active).map(str::to_owned),
+                    projects: w.tabs.iter().filter_map(|t| w.settled(&t.id)).collect(),
+                    active: w.settled(&w.active),
                 })
                 .collect(),
         )

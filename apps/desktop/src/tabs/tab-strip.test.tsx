@@ -18,7 +18,14 @@ import { KeymapProvider } from "../keymap/keymap-provider";
 import type { KeymapNative } from "../keymap/native";
 import { act, endTest, it } from "../test-support/ended-test";
 import projectTab from "../../src-tauri/capabilities/project-tab.json";
-import type { Tab, TabList, TabMarks, TabMoveTarget, TabCommandFailed } from "./contract";
+import type {
+  Tab,
+  TabDragOver,
+  TabList,
+  TabMarks,
+  TabMoveTarget,
+  TabCommandFailed,
+} from "./contract";
 import type { TabsNative } from "./native";
 import { TabStrip, TabStripBar } from "./tab-strip";
 
@@ -40,6 +47,7 @@ const newTab: Tab = { ...project("welcome-1"), kind: "newTab", title: null, root
 
 let calls: unknown[][] = [];
 let emit: (list: TabList) => void = () => {};
+let dragOver: (over: TabDragOver | null) => void = () => {};
 let fail: (failed: TabCommandFailed) => void = () => {};
 /** 이 웹뷰가 알린 보임. 사람의 조작(`calls`)과 섞지 않는다. */
 let visibility: boolean[] = [];
@@ -47,6 +55,7 @@ let visibility: boolean[] = [];
 let rendered: number[] = [];
 let targets: TabMoveTarget[] = [];
 let reorderResult: Promise<void> = Promise.resolve();
+let dropResult: Promise<void> = Promise.resolve();
 let revision = 0;
 let menuAction: (action: string) => void = () => {};
 
@@ -73,6 +82,19 @@ const native: TabsNative = {
   openHere: call("openHere"),
   move: call("move"),
   moveTargets: async () => targets,
+  dragMove: (...args) => void calls.push(["dragMove", ...args]),
+  dragEnd: () => void calls.push(["dragEnd"]),
+  drop: (...args) => {
+    calls.push(["drop", ...args]);
+    return dropResult;
+  },
+  onDragOver(listener) {
+    dragOver = listener;
+    return () => {
+      dragOver = () => {};
+    };
+  },
+  dragSlots: call("dragSlots"),
   guardClose: () => () => {},
   setTitle: call("setTitle"),
   setMarks: call("setMarks"),
@@ -108,6 +130,7 @@ beforeEach(() => {
   rendered = [];
   targets = [];
   reorderResult = Promise.resolve();
+  dropResult = Promise.resolve();
   const at = (el: HTMLElement) => [...document.querySelectorAll("[data-tab-id]")].indexOf(el);
   vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (
     this: HTMLElement,
@@ -279,22 +302,133 @@ it("puts the tabs back when the reorder is refused", async () => {
   expect(order()).toEqual(["a", "b"]);
 });
 
-it("changes nothing when the tab is dropped outside, or given up", async () => {
+/** 줄을 구르지 않게 한다 — happy-dom 은 줄의 폭을 0 으로 보고 끝없이 구른다. */
+const stayPut = () =>
+  Object.defineProperty(document.querySelector("[role=tablist]")!, "scrollLeft", {
+    get: () => 0,
+    set: () => {},
+  });
+
+/** a 를 잡아 (x, y) 로 끌고, `before` 를 한 뒤 거기 놓는다. */
+const dragA = async (x: number, y: number, before?: () => Promise<void>) => {
+  await pointer(tab("a"), "pointerdown", 60);
+  await pointer(document, "pointermove", x, y);
+  await before?.();
+  await pointer(document, "pointerup", x, y);
+};
+
+it("changes nothing when the drag is given up inside the strip", async () => {
   await show([project("a"), project("b"), project("c")]);
-  const drag = async (x: number, y: number, before?: () => Promise<void>) => {
-    await pointer(tab("a"), "pointerdown", 60);
-    await pointer(document, "pointermove", x, y);
-    await before?.();
-    await pointer(document, "pointerup", x, y);
-  };
-  await drag(220, -5);
-  await drag(220, 400);
-  await drag(window.innerWidth + 10, 10);
-  await drag(220, 10, () => key(document.body, { key: "Escape" }));
-  await drag(220, 10, () => act(async () => void window.dispatchEvent(new Event("blur"))));
-  await drag(220, 10, () => send([project("a"), project("b")]));
+  await dragA(220, 10, () => key(document.body, { key: "Escape" }));
+  await dragA(220, 10, () => act(async () => void window.dispatchEvent(new Event("blur"))));
+  await dragA(220, 10, () => send([project("a"), project("b", { dead: true }), project("c")]));
+  await dragA(220, 10, () => send([project("a"), project("b")]));
   expect(calls).toEqual([]);
   expect(items().every((el) => el.style.transform === "")).toBe(true);
+});
+
+it("tears a tab off only beyond the slack around the strip, on every side", async () => {
+  await show([project("a"), project("b"), project("c")]);
+  stayPut();
+  const right = window.innerWidth;
+  // 줄은 0 ~ 28px 이고 여유는 28px 이다.
+  for (const [x, y] of [
+    [60, 55],
+    [60, -28],
+    [-28, 10],
+    [right + 27, 10],
+  ] as const) {
+    await dragA(x, y);
+    expect(calls.filter(([name]) => name !== "reorder")).toEqual([]);
+  }
+  // 위에서 바꾼 차례를 버린다.
+  await send([project("b"), project("a"), project("c")]);
+  await send([project("a"), project("b"), project("c")]);
+  calls = [];
+  for (const [x, y] of [
+    [60, 56],
+    [60, -29],
+    [-29, 10],
+    [right + 28, 10],
+  ] as const) {
+    await dragA(x, y);
+    // 잡은 자리는 새 창의 첫 탭에서 같은 곳이다.
+    const at = { x, y, grabX: 60, grabY: 10 };
+    expect(calls).toEqual([
+      ["dragMove", "a", "a", at],
+      ["drop", "a", at],
+    ]);
+    calls = [];
+  }
+});
+
+it("fades the tab outside the strip and takes it back inside", async () => {
+  await show([project("a"), project("b"), project("c")]);
+  stayPut();
+  await pointer(tab("c"), "pointerdown", 250);
+  await pointer(document, "pointermove", 60, 10);
+  expect(item("a").style.transform).toBe("translateX(100px)");
+  await pointer(document, "pointermove", 60, 300);
+  expect(item("c").className).toContain("opacity-50");
+  expect(items().map((el) => el.style.transform)).toEqual(Array(3).fill("translateX(0px)"));
+  // c 는 왼쪽에서 200px 이다.
+  expect(calls).toEqual([["dragMove", "c", "c", { x: 60, y: 300, grabX: 50, grabY: 10 }]]);
+  await pointer(document, "pointermove", 60, 10);
+  expect(item("c").className).not.toContain("opacity-50");
+  await pointer(document, "pointerup", 60, 10);
+  expect(calls.slice(1)).toEqual([["dragEnd"], ["reorder", "c", 0]]);
+});
+
+it("ends a drag outside when it is given up, and then drops nothing", async () => {
+  await show([project("a"), project("b")]);
+  for (const giveUp of [
+    () => key(document.body, { key: "Escape" }),
+    () => act(async () => void window.dispatchEvent(new Event("blur"))),
+    () => send([project("a", { dead: true }), project("b")]),
+    () => send([project("b"), project("a")]),
+  ]) {
+    calls = [];
+    await dragA(60, 300, giveUp);
+    expect(calls.map(([name]) => name)).toEqual(["dragMove", "dragEnd"]);
+    expect(item("a").className).not.toContain("opacity-50");
+    await send([project("a"), project("b")]);
+  }
+});
+
+it("tells like a failed move that a dropped tab could not go", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  await show([project("a"), project("b")]);
+  let refuse: (e: Error) => void = () => {};
+  dropResult = new Promise((_, reject) => (refuse = reject));
+  await dragA(60, 300);
+  await act(async () => refuse(new Error("no window")));
+  expect(document.querySelector("[role=alert]")!.textContent).toContain("no window");
+  expect(order()).toEqual(["a", "b"]);
+});
+
+it("shows where a tab from another window lands, and tells its places again when they change", async () => {
+  await show([project("a"), project("b")]);
+  const landing = () => document.querySelector<HTMLElement>("[data-tab-landing]")?.style.left;
+  const over = (index: number | null) => act(async () => dragOver({ index }));
+  await over(null);
+  // 가짜 상자는 모두 0 ~ 1000px 이다.
+  expect(calls).toEqual([["dragSlots", [500, 500]]]);
+  expect(landing()).toBeUndefined();
+  await over(1);
+  expect(landing()).toBe("100px");
+  await over(2);
+  expect(landing()).toBe("198px");
+  calls = [];
+  await send([project("a"), project("b"), project("c")]);
+  await act(
+    async () => void document.querySelector("[role=tablist]")!.dispatchEvent(new Event("scroll")),
+  );
+  expect(calls).toEqual([
+    ["dragSlots", [500, 500, 500]],
+    ["dragSlots", [500, 500, 500]],
+  ]);
+  await act(async () => dragOver(null));
+  expect(landing()).toBeUndefined();
 });
 
 it("takes a press that barely moved as a click", async () => {

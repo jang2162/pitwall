@@ -35,8 +35,10 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 import fixture from "./contract.fixture.json";
 import {
   TAB_CLOSE_REQUESTED_EVENT,
+  TAB_DRAG_OVER_EVENT,
   type TabCloseReason,
   type TabCloseRequested,
+  type TabDragOver,
   type TabKind,
   type TabList,
   type TabMoveTarget,
@@ -63,6 +65,7 @@ describe("the contract with src-tauri/src/tabs", () => {
     expect(fixture.events).toEqual({
       changed: TABS_CHANGED_EVENT,
       closeRequested: TAB_CLOSE_REQUESTED_EVENT,
+      dragOver: TAB_DRAG_OVER_EVENT,
       failed: TABS_FAILED_EVENT,
       themeChanged: WINDOW_THEME_CHANGED_EVENT,
     });
@@ -105,6 +108,7 @@ describe("the contract with src-tauri/src/tabs", () => {
       command: "move",
       error: "the tab is closed",
     } satisfies TabCommandFailed);
+    expect(fixture.dragOver).toEqual([{ index: null }, { index: 1 }] satisfies TabDragOver[]);
     expect(fixture.moveTargets).toEqual([
       { window: "main-2", title: "web", tail: "work" },
       { window: "main-3", title: null, tail: null },
@@ -142,6 +146,12 @@ describe("tauriTabsNative", () => {
     await native.openHere({ projectId: "p", worktree: "/w", file: "/f", line: 1, col: 1 });
     await native.move("t", null);
     await native.moveTargets();
+    const at = { x: 1, y: 2, grabX: 3, grabY: 4 };
+    native.dragMove("t", "name", at);
+    await vi.waitFor(() => expect(tauri.calls.at(-1)!.command).toBe("tabs_drag_move"));
+    native.dragEnd();
+    await native.drop("t", at);
+    await native.dragSlots([1]);
     await native.setTitle("t");
     await native.setMarks({ unsaved: false, approvals: 0, machine: null });
     await native.rendered();
@@ -299,6 +309,40 @@ describe("tauriTabsNative", () => {
     // 같은 값이어도 다시 부르면 보낸다 — 다른 창으로 옮긴 뒤다.
     await native.setVisible(true);
     expect(sent()).toEqual([false, true, true]);
+  });
+
+  it("sends the drag in order, only the latest place, and nothing after its end", async () => {
+    const native = await freshNative();
+    const at = (x: number) => ({ x, y: 99, grabX: 0, grabY: 0 });
+    const sent = () =>
+      tauri.calls.map((c) => [c.command, (c.args as { at?: { x: number } } | undefined)?.at?.x]);
+    let land = () => {};
+    tauri.hold = {
+      command: "tabs_drag_move",
+      until: new Promise((resolve) => (land = resolve)),
+    };
+    native.dragMove("t", "t", at(1));
+    await vi.waitFor(() => expect(sent()).toEqual([["tabs_drag_move", 1]]));
+    native.dragMove("t", "t", at(2));
+    native.dragMove("t", "t", at(3));
+    native.dragEnd();
+    // 거둔 뒤 곧바로 다시 끈다.
+    native.dragMove("t", "t", at(4));
+    native.dragMove("t", "t", at(5));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent()).toHaveLength(1);
+    tauri.hold = undefined;
+    land();
+    await vi.waitFor(() =>
+      expect(sent()).toEqual([
+        ["tabs_drag_move", 1],
+        ["tabs_drag_end", undefined],
+        ["tabs_drag_move", 5],
+      ]),
+    );
+    native.dragMove("t", "t", at(6));
+    await native.drop("t", at(7));
+    expect(sent().slice(3)).toEqual([["tabs_drop", 7]]);
   });
 
   it("reads the list once it listens and drops lists older than the last one", async () => {

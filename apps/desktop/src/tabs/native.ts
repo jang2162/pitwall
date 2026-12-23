@@ -8,9 +8,12 @@ import { createContext } from "react";
 import { isCloseWorkRunning } from "./close-work";
 import {
   TAB_CLOSE_REQUESTED_EVENT,
+  TAB_DRAG_OVER_EVENT,
   type TabCloseReason,
   type TabCloseRequested,
   type TabCommandFailed,
+  type TabDragAt,
+  type TabDragOver,
   type TabList,
   type TabMarks,
   type TabMoveTarget,
@@ -44,6 +47,16 @@ export interface TabsNative {
   /** 다른 창으로 옮긴다. `null` 이면 새 창. */
   move(tab: string, window: string | null): Promise<void>;
   moveTargets(): Promise<TabMoveTarget[]>;
+  /** 끄는 탭이 줄 밖의 `at` 에 있다. `name` 을 단 표지가 포인터를 따라간다. */
+  dragMove(tab: string, name: string, at: TabDragAt): void;
+  /** 끌기를 거뒀거나 줄 안으로 돌아왔다. */
+  dragEnd(): void;
+  /** 줄 밖에 놓았다: 다른 창의 탭 줄 위면 그 차례에 들고, 아니면 그 자리의 새 창이 된다. */
+  drop(tab: string, at: TabDragAt): Promise<void>;
+  /** 다른 창에서 끌어온 탭이 이 줄 위에 있다. 떠나면 `null`. 해제 함수를 돌려준다. */
+  onDragOver(listener: (over: TabDragOver | null) => void): () => void;
+  /** 이 줄의 탭마다의 가운데 x(이 웹뷰 기준) — `onDragOver` 의 차례를 정하는 자다. */
+  dragSlots(centers: number[]): Promise<void>;
   /**
    * 이 탭을 닫으려 할 때(✕ · 창 닫기 · 앱 종료) `shouldClose` 를 묻는다. `false` 면 탭이 남고 남은 닫기도 멈춘다. 걸지 않은 탭은 묻지
    * 않고 닫힌다. 해제 함수를 돌려준다.
@@ -68,6 +81,19 @@ const warn = (what: string) => (e: unknown) => console.warn(`[tabs] ${what} fail
 /** 이 웹뷰를 대상으로 보낸 것만 듣는다 — `@tauri-apps/api/event` 의 `listen` 은 다른 웹뷰의 것도 받는다. Tauri 밖(시험)이면 거절된다. */
 async function listen<T>(event: string, listener: (payload: T) => void): Promise<() => void> {
   return getCurrentWebviewWindow().listen<T>(event, (e) => listener(e.payload));
+}
+
+/** [`listen`] 을 곧바로 풀 수 있는 꼴로. */
+function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
+  let disposed = false;
+  let unlisten: (() => void) | undefined;
+  listen<T>(event, listener)
+    .then((off) => (disposed ? off() : (unlisten = off)))
+    .catch(warn(`listening to ${event}`));
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
 }
 
 /**
@@ -182,6 +208,34 @@ function sendVisible(visible: boolean): Promise<void> {
   return sendingVisible;
 }
 
+/** 끌기의 명령을 하나씩 보낸다 — 저마다 따로 돌아 차례가 뒤바뀌면 끝난 뒤에 표지가 남는다. */
+let dragging: Promise<unknown> = Promise.resolve();
+/** 줄에 서 있는 움직임. 보내기 전에 또 움직이면 자리만 바꾼다. */
+let nextMove: { args: { tab: string; name: string; at: TabDragAt } } | undefined;
+
+function sendMove(tab: string, name: string, at: TabDragAt) {
+  const args = { tab, name, at };
+  if (nextMove) {
+    nextMove.args = args;
+    return;
+  }
+  const move = { args };
+  nextMove = move;
+  dragging = dragging.then(() => {
+    if (nextMove !== move) return;
+    nextMove = undefined;
+    return invoke("tabs_drag_move", move.args).catch(warn("drag"));
+  });
+}
+
+/** 끌기를 끝내는 명령. 아직 보내지 않은 움직임은 버린다. */
+function finishDrag(command: string, args?: Record<string, unknown>): Promise<void> {
+  nextMove = undefined;
+  const done = dragging.then(() => invoke<void>(command, args));
+  dragging = done.catch(() => {});
+  return done;
+}
+
 export const tauriTabsNative: TabsNative = {
   self: () => getCurrentWebviewWindow().label,
   watch(listener) {
@@ -213,6 +267,11 @@ export const tauriTabsNative: TabsNative = {
   openHere: (open) => invoke("tabs_open_here", { ...open }),
   move: (tab, window) => invoke("tabs_move", { tab, window }),
   moveTargets: () => invoke("tabs_move_targets"),
+  dragMove: sendMove,
+  dragEnd: () => void finishDrag("tabs_drag_end").catch(warn("drag end")),
+  drop: (tab, at) => finishDrag("tabs_drop", { tab, at }),
+  onDragOver: (listener) => subscribe<TabDragOver | null>(TAB_DRAG_OVER_EVENT, listener),
+  dragSlots: (centers) => invoke("tabs_drag_slots", { centers }),
   guardClose(shouldClose) {
     guard = shouldClose;
     armGuard();
@@ -224,17 +283,7 @@ export const tauriTabsNative: TabsNative = {
   setMarks: (marks) => invoke("tabs_set_marks", { marks }),
   rendered: () => invoke("tabs_rendered"),
   setVisible: sendVisible,
-  onFailure(listener) {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen<TabCommandFailed>(TABS_FAILED_EVENT, listener)
-      .then((off) => (disposed ? off() : (unlisten = off)))
-      .catch(warn("failure listen"));
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  },
+  onFailure: (listener) => subscribe<TabCommandFailed>(TABS_FAILED_EVENT, listener),
   reload: () => invoke("tabs_reload"),
 };
 

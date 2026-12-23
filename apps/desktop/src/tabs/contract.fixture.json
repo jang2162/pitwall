@@ -8,6 +8,10 @@
     "tabs_new_window": [],
     "tabs_open_here": ["col", "file", "line", "projectId", "worktree"],
     "tabs_move": ["tab", "window"],
+    "tabs_drag_move": ["at", "name", "tab"],
+    "tabs_drag_end": [],
+    "tabs_drop": ["at", "tab"],
+    "tabs_drag_slots": ["centers"],
     "tabs_move_targets": [],
     "tabs_guard_close": [],
     "tabs_ack_close": ["request"],
@@ -23,6 +27,7 @@
   "events": {
     "changed": "tabs://changed",
     "closeRequested": "tabs://close-requested",
+    "dragOver": "tabs://drag-over",
     "failed": "tabs://failed",
     "themeChanged": "window://theme-changed"
   },
@@ -78,6 +83,7 @@
     "command": "move",
     "error": "the tab is closed"
   },
+  "dragOver": [{ "index": null }, { "index": 1 }],
   "moveTargets": [
     {
       "window": "main-2",

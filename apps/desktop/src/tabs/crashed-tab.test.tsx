@@ -32,6 +32,7 @@ const native = {
   reload: vi.fn(async () => {}),
   close: vi.fn(async () => {}),
   moveTargets: async () => [],
+  onDragOver: () => () => {},
   onFailure: () => () => {},
 };
 let fromMenu: (action: string) => void = () => {};

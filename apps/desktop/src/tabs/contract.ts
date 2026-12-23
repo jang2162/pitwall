@@ -7,6 +7,8 @@ export const TABS_CHANGED_EVENT = "tabs://changed";
 export const TAB_CLOSE_REQUESTED_EVENT = "tabs://close-requested";
 /** 메뉴로 시킨 탭 명령이 실패했다(payload `TabCommandFailed`). */
 export const TABS_FAILED_EVENT = "tabs://failed";
+/** 다른 창에서 끌어온 탭이 이 탭 줄 위에 있다(payload `TabDragOver`, 떠났으면 `null`). */
+export const TAB_DRAG_OVER_EVENT = "tabs://drag-over";
 /** 이 웹뷰가 든 창의 테마가 바뀌었다(payload `"light"` · `"dark"`). */
 export const WINDOW_THEME_CHANGED_EVENT = "window://theme-changed";
 
@@ -58,6 +60,20 @@ export interface TabCloseRequested {
 export interface TabCommandFailed {
   command: "move";
   error: string;
+}
+
+/** 줄 밖으로 끄는 탭의 자리. 이 웹뷰 기준(px)이고 웹뷰 밖이면 음수이거나 크기를 넘는다. */
+export interface TabDragAt {
+  x: number;
+  y: number;
+  /** 새 창에서 포인터가 놓일 자리(그 창 기준) — 첫 탭의 잡은 곳. */
+  grabX: number;
+  grabY: number;
+}
+
+export interface TabDragOver {
+  /** 놓으면 들어갈 차례. 탭들의 자리(`TabsNative.dragSlots`)를 알리기 전에는 `null`. */
+  index: number | null;
 }
 
 export interface TabMoveTarget {

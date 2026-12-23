@@ -3,7 +3,7 @@
 
 import type { Action, Platform } from "@pitwall/keymap";
 
-import type { TabList } from "./contract";
+import type { TabDragAt, TabList } from "./contract";
 import type { TabsNative } from "./native";
 import type { TabStrings } from "./strings";
 
@@ -15,13 +15,15 @@ export interface TabCommands {
   close(tab: string): void;
   closeOthers(tab: string): void;
   move(tab: string, window: string | null): void;
+  /** 줄 밖의 `at` 에 놓았다. */
+  drop(tab: string, at: TabDragAt): void;
   reveal(tab: string): void;
   /** 옮겼으면 참. */
   reorder(tab: string, index: number): Promise<boolean>;
 }
 
 /** 실패를 알릴 때 무엇을 하려던 것인지(`TabStrings.failed` 의 열쇠). */
-export type TabCommand = Exclude<keyof TabCommands, "step">;
+export type TabCommand = Exclude<keyof TabCommands, "step" | "drop">;
 
 export interface TabFailure {
   command: TabCommand;
@@ -63,6 +65,7 @@ export function tabCommands(
       if (others.length > 0) void run("closeOthers", native.close(others));
     },
     move: (tab, window) => void run("move", native.move(tab, window)),
+    drop: (tab, at) => void run("move", native.drop(tab, at)),
     reveal(tab) {
       const root = list()?.tabs.find((t) => t.id === tab)?.root;
       if (root) void run("reveal", reveal(root));

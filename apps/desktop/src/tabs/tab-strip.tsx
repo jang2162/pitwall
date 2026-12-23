@@ -198,8 +198,37 @@ function StripView({
   const [drag, setDrag] = useState<TabDrag>();
   const ids = tabs.map((t) => t.id).join("\n");
   const active = list?.active;
-  useEffect(() => cancelTabDrag, [ids, active]);
+  const dead = tabs.flatMap((t) => (t.dead ? [t.id] : [])).join("\n");
+  useEffect(() => cancelTabDrag, [ids, active, dead]);
   useEffect(() => abandonTabDrag, []);
+
+  // 다른 창에서 끌어온 탭이 들어갈 자리(줄의 왼쪽 끝에서 px).
+  const [landing, setLanding] = useState<number>();
+  /** 탭들의 자리를 알린다. 끌어온 탭이 줄 위에 있을 때만 부른다. */
+  const tellSlots = useCallback(() => {
+    const centers = [...strip.current!.querySelectorAll("[data-tab-id]")].map((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left + box.width / 2;
+    });
+    native.dragSlots(centers).catch((e: unknown) => console.warn("[tabs] drag slots failed", e));
+  }, [native]);
+  useEffect(
+    () =>
+      native.onDragOver((over) => {
+        if (over === null) return setLanding(undefined);
+        if (over.index === null) return tellSlots();
+        const all = strip.current!.querySelectorAll<HTMLElement>("[data-tab-id]");
+        const next = all[over.index];
+        const last = all[all.length - 1];
+        // 끝에서는 줄이 넘쳐도 보이게 마지막 탭 안쪽에 둔다.
+        setLanding(next ? next.offsetLeft : last ? last.offsetLeft + last.offsetWidth - 2 : 0);
+      }),
+    [native, tellSlots],
+  );
+  const landingHere = landing !== undefined;
+  useEffect(() => {
+    if (landingHere) tellSlots();
+  }, [landingHere, ids, tellSlots]);
 
   // 보이는 탭을 화면에 들게 굴린다: 보이는 탭 · 탭의 수와 이름 · 줄의 폭이 바뀔 때만. 표지가 바뀔 때는 하지 않는다 — 사람이 굴려 둔 자리를
   // 빼앗지 않게.
@@ -316,6 +345,7 @@ function StripView({
               className="relative flex h-full min-w-0 scrollbar-none overflow-x-auto overflow-y-hidden"
               onContextMenu={onContextMenu}
               onKeyDown={onKeyDown}
+              onScroll={landingHere ? tellSlots : undefined}
               onWheel={(e) => {
                 // 세로 바퀴만 있는 마우스로도 굴린다.
                 if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
@@ -337,6 +367,7 @@ function StripView({
                   closeKey={closeKey}
                   commands={commands}
                   dragging={drag?.id === tab.id}
+                  out={drag?.id === tab.id && drag.out}
                   offset={drag && (drag.id === tab.id ? drag.dx : shiftOf(drag, index))}
                   onFocus={() => setCursor(tab.id)}
                   onPick={() => {
@@ -351,10 +382,23 @@ function StripView({
                       target: e.currentTarget,
                       onChange: setDrag,
                       onDrop: (to) => drop(tab.id, to),
+                      outside: {
+                        move: (at) => native.dragMove(tab.id, tab.name, at),
+                        leave: () => native.dragEnd(),
+                        drop: (at) => commands.drop(tab.id, at),
+                      },
                     })
                   }
                 />
               ))}
+              {landingHere && (
+                <div
+                  data-tab-landing
+                  role="presentation"
+                  className="pointer-events-none absolute top-0 z-20 h-full w-0.5 bg-ui-accent"
+                  style={{ left: landing }}
+                />
+              )}
             </div>
           </ContextMenu.Trigger>
           <ContextMenu.Portal>
@@ -418,6 +462,7 @@ function TabItem({
   closeKey,
   commands,
   dragging,
+  out,
   offset,
   onFocus,
   onPick,
@@ -430,6 +475,8 @@ function TabItem({
   closeKey: string | undefined;
   commands: TabCommands;
   dragging: boolean;
+  /** 줄 밖에서 끌고 있다. */
+  out: boolean;
   /** 끄는 동안 제자리에서 비킨 거리. 끌기가 없으면 `undefined`. */
   offset: number | undefined;
   onFocus(): void;
@@ -462,7 +509,7 @@ function TabItem({
         active
           ? "bg-tab-active text-tab-active-foreground inset-shadow-[0_-2px_var(--pw-ui-accent)]"
           : `bg-tab-inactive text-tab-inactive-foreground ${dragging ? "" : "hover:bg-ui-hover"}`
-      } ${dragging ? "z-10 shadow-md" : offset === undefined ? "" : "transition-transform"}`}
+      } ${out ? "opacity-50" : dragging ? "z-10 shadow-md" : offset === undefined ? "" : "transition-transform"}`}
     >
       <Tooltip label={tip.filter(Boolean).join("\n")}>
         <button

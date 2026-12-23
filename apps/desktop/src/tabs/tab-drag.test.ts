@@ -27,9 +27,9 @@ describe("dropIndex", () => {
 
 describe("shiftOf", () => {
   it("makes room only between the old and the new place", () => {
-    const right = { id: "a", dx: 0, from: 0, to: 1, width: 100 };
+    const right = { id: "a", dx: 0, from: 0, to: 1, width: 100, out: false };
     expect([1, 2].map((i) => shiftOf(right, i))).toEqual([-100, 0]);
-    const left = { id: "c", dx: 0, from: 2, to: 1, width: 100 };
+    const left = { id: "c", dx: 0, from: 2, to: 1, width: 100, out: false };
     expect([0, 1].map((i) => shiftOf(left, i))).toEqual([0, 100]);
   });
 });
