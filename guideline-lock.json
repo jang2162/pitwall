@@ -1,7 +1,7 @@
 {
   "version": 3,
   "revisions": {
-    "default": 47
+    "default": 48
   },
   "sources": {
     "default:mcp/codegraph": "8ac143155467a0e5d254026b1543abed9100c46229b0172102d16ef1d746e041",
@@ -35,6 +35,11 @@
     "default:rules/codegraph/00-index.md": "dfb04e418ad4e592a161c6cc0d895ba534c7191106b3945d91f4c29dde211f8e",
     "default:rules/codegraph/01-orca-setup.md": "4a7e292e43511c21672e3303568cf86e1778fccc3595598d3c692ace7a2cb20f",
     "default:rules/codegraph/SETUP.md": "593bdd9e0711a012643703ac2380b1fe84ffc472d55084975695c8eeb78bbfc9",
+    "default:rules/develma-ui/00-screens.md": "d278364c26c55e19bff196060ef24e90c4c7f935b60f87d83165145dca3668cd",
+    "default:rules/develma-ui/01-setup-upgrade.md": "69058d2865d7e6a8bebdaf9c8f50ee51c36903d54034e2ebddffccb05619c9b7",
+    "default:rules/develma-ui/02-missing.md": "04abcce8394d48174f22bb4af0f0056636bf88c45ab8c81553dbe11e5e2123d2",
+    "default:rules/develma-ui/03-verify.md": "772b9839f039c7b74d9e2e46fdf7311c6212eae522cabbda0e2da650c113aa10",
+    "default:rules/develma-ui/SETUP.md": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567",
     "default:rules/github-release/00-release-flow.md": "c3fca49e2e3213a7171befb41c7235b011a97980d893ca0dea2f8b5ce1c39ba6",
     "default:rules/github-release/01-tag-version.md": "366f3fc7b165c090f4380afce036b45567623c2a30f57e18a5e3e1740a85545e",
     "default:rules/github-release/02-workflow-security.md": "c5f430c35f1673c0b34a6ee892ca73805e90e9af04bbcdccdea35e49e88bfd5e",
@@ -310,6 +315,41 @@
         "default:rules/codegraph/SETUP.md"
       ],
       "hash": "593bdd9e0711a012643703ac2380b1fe84ffc472d55084975695c8eeb78bbfc9"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/00-screens.md",
+      "items": [
+        "default:rules/develma-ui/00-screens.md"
+      ],
+      "hash": "d278364c26c55e19bff196060ef24e90c4c7f935b60f87d83165145dca3668cd"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/01-setup-upgrade.md",
+      "items": [
+        "default:rules/develma-ui/01-setup-upgrade.md"
+      ],
+      "hash": "69058d2865d7e6a8bebdaf9c8f50ee51c36903d54034e2ebddffccb05619c9b7"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/02-missing.md",
+      "items": [
+        "default:rules/develma-ui/02-missing.md"
+      ],
+      "hash": "04abcce8394d48174f22bb4af0f0056636bf88c45ab8c81553dbe11e5e2123d2"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/03-verify.md",
+      "items": [
+        "default:rules/develma-ui/03-verify.md"
+      ],
+      "hash": "772b9839f039c7b74d9e2e46fdf7311c6212eae522cabbda0e2da650c113aa10"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/SETUP.md",
+      "items": [
+        "default:rules/develma-ui/SETUP.md"
+      ],
+      "hash": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567"
     },
     {
       "path": ".guideline/rules/github-release/00-release-flow.md",
