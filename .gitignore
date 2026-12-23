@@ -52,6 +52,7 @@ dist/
 /.ruler/base/orca/99-reference.md
 /.ruler/browser/99-reference.md
 /.ruler/codegraph/99-reference.md
+/.ruler/develma-ui/99-reference.md
 /.ruler/github-release/99-reference.md
 /.ruler/github-release/macos/99-reference.md
 /.ruler/github-release/macos/tauri/99-reference.md
@@ -99,6 +100,11 @@ dist/
 /docs/guideline/codegraph/00-index.md
 /docs/guideline/codegraph/01-orca-setup.md
 /docs/guideline/codegraph/SETUP.md
+/docs/guideline/develma-ui/00-screens.md
+/docs/guideline/develma-ui/01-setup-upgrade.md
+/docs/guideline/develma-ui/02-missing.md
+/docs/guideline/develma-ui/03-verify.md
+/docs/guideline/develma-ui/SETUP.md
 /docs/guideline/github-release/00-release-flow.md
 /docs/guideline/github-release/01-tag-version.md
 /docs/guideline/github-release/02-workflow-security.md

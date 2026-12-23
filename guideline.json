@@ -16,6 +16,7 @@
         "rules/base/orca",
         "rules/browser",
         "rules/codegraph",
+        "rules/develma-ui",
         "rules/github-release",
         "rules/github-release/macos",
         "rules/github-release/macos/tauri",
