@@ -12,25 +12,30 @@ orca orchestration worker-start --task <task_id> --worktree id:<fullId> \
 - **Why:** 갓 만든 터미널은 **한동안 붙지 않는다.** 그 창에 `worker-start` 를 부르면 `agent_unconfigured`(*is not running a recognized agent*)로 거절당하고, 같은 인자를 1분쯤 뒤에 부르면 붙는다 — **갈리는 것은 재시도 횟수가 아니라 경과 시간이다.** 그런데 그 등록을 기다릴 신호가 없다: `terminal wait --for` 가 아는 조건은 `exit` 과 `tui-idle` 뿐이고 **`tui-idle` 통과는 「붙일 수 있다」를 뜻하지 않는다.** 터미널 목록의 `agentIdentity` 도 그 게이트가 아니다 — **거절당하는 순간에도 이미 그 값으로 나온다.** 그래서 기다리는 일을 **게이트를 아는 쪽에 넘긴다.** `--agent` 를 주면 「띄웠지만 아직 붙일 수 없는」 구간 자체가 없다.
 - **How to apply:**
   - `--timeout-ms` 로 그 호출의 예산을 준다.
-  - **이미 도는 에이전트에 붙일 때만 `--terminal <핸들>` 을 쓰고, 그때는 `--worktree` 를 같이 준다** — 빼면 코디네이터의 워크트리로 해석해 `terminal_worktree_mismatch` 로 실패한다.
+  - **이미 도는 에이전트에 붙일 때만 `--terminal <핸들>` 을 쓰고, 그때는 `--worktree` 를 뺀다** — 빼면 그 터미널의 워크스페이스에서 시작한다. `--worktree current` 는 코디네이터의 워크트리를 뜻한다.
   - **`--model`·`--effort` 는 `--terminal` 과 함께 쓸 수 없다.** 이미 도는 에이전트의 모델은 바꿀 수 없다.
   - `terminal create` 는 **붙이지 않는 터미널**(빌드·로그 창)에만 쓴다.
   - 워커가 시작했는지는 `SKILL.md` 절차 4단계로 확인한다. 시작하지 않는 것은 **그 확인으로** 잡는 것이지 터미널 생성과 주입 사이를 벌려서 막는 것이 아니다.
 
 ## Task 의 `--spec` 에는 브리프 본문이나 절대 경로를 준다
 
-`task-create --spec` 에 브리프 파일의 **상대 경로**를 주지 않는다. 본문(`--spec "$(cat <브리프>)"`)이나 절대 경로를 준다.
+`task-create --spec` 에 브리프 파일의 **상대 경로**를 주지 않는다. 본문(`--spec-file <브리프 파일>`)이나 절대 경로를 준다.
 
 - **Why:** `--spec` 값은 글자 그대로 워커에게 전달되고, 워커는 **자기 워크트리를 작업 디렉터리로** 그것을 읽는다. 브리프가 코디네이터 쪽 디렉터리(최상위 체크아웃의 작업 폴더 등)에 있으면 상대 경로는 워크트리 기준으로 풀려 **없는 파일**이 된다. 워커는 에러 없이 파일시스템을 뒤지며 브리프를 찾아 헤매고, 그동안 코디네이터는 제출이 됐다고 보고 대기에 들어가 있다.
 - **How to apply:** 짧은 브리프는 본문을 넣는다. 파일로 넘기면 절대 경로를 쓰고, 경로가 코디네이터 쪽 디렉터리라는 것을 한 줄 적는다. 이미 상대 경로로 붙였으면 `orca orchestration send --to dispatch:<dispatch_id>` 로 절대 경로를 알려 준다.
 
 ## 붙이기가 실패해도 워크트리를 버리지 않는다
 
-세팅이 끝난 워크트리와 살아 있는 터미널은 그대로 두고 **Task 만 새로 세워 다시 붙인다.**
+세팅이 끝난 워크트리와 살아 있는 터미널은 그대로 두고 **같은 Task 를 `--retry-of` 로 다시 시작한다.**
 
-- **Why:** 실패한 Task 는 `failed` 로 잠겨 재시작할 수 없다. 그런데 워크트리 세팅(런타임·의존성·로컬 설정)은 이미 끝나 있으므로, 워크트리를 버리면 그 비용을 다시 치른다.
+```bash
+orca orchestration worker-start --task <task_id> --retry-of <실패한 dispatch_id> --json
+```
+
+- **Why:** 워크트리 세팅(런타임·의존성·로컬 설정)은 이미 끝나 있으므로, 워크트리를 버리면 그 비용을 다시 치른다. `--spec` 으로 다시 부르면 새 Task 가 생겨 실패 이력이 끊긴다.
 - **How to apply:**
-  - **진행 중인 Dispatch 가 붙어 있는 터미널에는 붙이지 않는다.** 그 워커는 이미 브리프를 받고 일하는 중일 수 있고, 다시 붙이면 **같은 지시가 두 번 주입된다.** 터미널을 먼저 읽어 확인한다.
+  - 실패 원인이 바뀐 뒤에만 다시 시작한다. 세 번 이어 실패하면 Orca 가 그 Task 를 멈춘다. 새 Task 나 Run 으로 우회하지 않고 사용자에게 알린다.
+  - **진행 중인 Dispatch 가 붙어 있는 터미널에는 붙이지 않는다.** 그 워커는 이미 브리프를 받고 일하는 중일 수 있고, 다시 붙이면 **같은 지시가 두 번 주입된다.** `orca orchestration worker-read --dispatch <dispatch_id>` 로 먼저 확인한다.
   - **핸들을 지정해 붙일 때는 그 핸들이 이 워크트리 것인지 확인한 뒤에만 받는다.** 확인 없이 넘기면 **다른 워크트리(다른 프로젝트일 수도 있다)에서 도는 워커에 브리프가 주입된다.** 이것은 중복 주입이 아니라 **오폭**이므로 강제 옵션으로도 뚫지 않는다.
   - **Orca 런타임이 바뀐 뒤에는 그 전에 띄운 워커 터미널에 붙이지 않는다** — `orca status --json` 의 `result.runtime.runtimeId` 가 그 워커를 띄울 때와 다르면 런타임이 바뀐 것이다. 이 값은 워커마다 남지 않으므로(`worker-list` 의 행에는 없고, 응답의 `_meta.runtimeId` 는 지금 런타임의 값이다) **워커를 띄울 때 적어 둔다.** 적어 둔 값이 없으면 `worker-list` 에서 그 터미널의 옛 Dispatch 가 `terminalState: retained` 인지로 가린다. 겪은 동작이다: 런타임이 바뀐 뒤 `--terminal` 로 붙이면 `failedStage: agent_readiness`·`lastError: timeout` 으로 실패하고(브리프 미주입, 남은 자원 없음), 같은 인자로 다시 불러도 같다. 그 터미널의 옛 Dispatch 는 `worker-list` 에 `terminalState: retained` 로 나온다. 같은 워크트리에 `--agent` 로 새 워커를 띄우면 바로 붙는다 — 새 워커는 앞 워커의 문맥이 없으므로 브리프가 앞 회차의 산출물(보고서·커밋)을 절대 경로로 가리키게 한다.
   - **그 터미널의 직전 Dispatch 가 `failed` 일 때만 재시도로 잇는다.** 성공한 Dispatch 를 이으면 `task_not_startable` 로 거절당해 붙이기가 통째로 실패한다 — **정상 종료한 워커의 터미널에 다음 역할을 붙이는 것이 흔한 쓰임이라 구멍이 정확히 그 자리에서 열린다.** 그리고 **마지막 것을 고른 뒤에 상태를 본다**: 실패한 것만 먼저 걸러 마지막을 잡으면 그 뒤에 성공이 있어도 **옛 실패를 끌어온다.**
@@ -53,7 +58,7 @@ orca orchestration worker-start --task <task_id> --worktree id:<fullId> \
 코디네이터는 **붙은 워커의 `worker_done` 만** 받는다.
 
 - **Why:** 붙이기에 실패한 워커는 **정상적으로 일을 마쳐도 완료 신호가 오지 않는다.** Orca 가 코디네이터를 깨울 일이 없고, 결과는 터미널 안에만 남는다.
-- **How to apply:** 붙이기에 최종 실패했으면 **그 사실과 터미널을 읽을 명령을 함께 남긴다.**
+- **How to apply:** 붙이기에 최종 실패했으면 **그 사실과 출력을 읽을 명령을 함께 남긴다.**
   ```bash
-  orca terminal read --terminal <핸들> --screen --json
+  orca orchestration worker-read --dispatch <dispatch_id> --json
   ```

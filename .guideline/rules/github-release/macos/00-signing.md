@@ -17,7 +17,7 @@ when: "macOS 릴리스 잡의 인증서 가져오기·키체인·codesign 단계
     security find-certificate -c "Developer ID Certification Authority" /Library/Keychains/System.keychain >/dev/null
 ```
 
-- **Why:** 서명 인증서의 발급자(G2 중간 인증서)가 키체인에 없으면 인증서가 **무효로 잡혀 codesign 이 실패**한다. 러너 이미지에 늘 있다고 기대할 수 없다. 첫 릴리스 직전에 이것으로 막혀 이 단계를 넣은 일이 있다. 도구(Tauri 번들러 등)가 키체인을 대신 만들어 줘도 이 단계는 필요하다.
+- **Why:** 서명 인증서의 발급자(G2 중간 인증서)가 키체인에 없으면 인증서가 **무효로 잡혀 codesign 이 실패**한다. 러너 이미지에 늘 있다고 기대할 수 없다. 도구(Tauri 번들러 등)가 키체인을 대신 만들어 줘도 이 단계는 필요하다.
 - **How to apply:** 해시가 계속 맞지 않으면 https://www.apple.com/certificateauthority/ 에서 값을 다시 확인한다. 받은 인증서를 해시 없이 믿지 않는다.
 
 ## 키체인을 직접 만들면 partition list 와 검색 목록까지 설정하고, identity 는 인증서에서 읽는다
