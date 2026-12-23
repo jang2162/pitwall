@@ -11,7 +11,7 @@ import type { TabDragAt } from "./contract";
 
 /** 이만큼(px) 움직여야 끌기로 친다 — 그보다 작으면 누르기다. */
 const DRAG_THRESHOLD = 4;
-/** 줄에서 이만큼(px) 벗어나도 줄 안이다 — 손이 흔들린 것은 떼기가 아니다. */
+/** 줄에서 이만큼(px) 벗어나도 줄 안이다 — 손이 흔들린 것은 떼기가 아니다. 다만 웹뷰 밖이고 거기 다른 창의 탭 줄이 보이면 그 줄이다. */
 const DROP_SLACK = 28;
 /** 줄의 양 끝 이 폭(px) 안에서 끌고 있으면 줄을 굴린다. */
 const EDGE = 24;
@@ -19,9 +19,11 @@ const EDGE_STEP = 8;
 
 /** 줄 밖으로 끄는 것을 받는 쪽. `leave` 는 줄 안으로 돌아왔거나 거뒀을 때다. `drop` 뒤에는 부르지 않는다. */
 export interface OutsideStrip {
-  move(at: TabDragAt): void;
+  /** 거짓이면 제 줄 안으로 친다. 답이 없으면(뒤의 움직임이 갈음함) `undefined`. */
+  move(at: TabDragAt): Promise<boolean | undefined>;
   leave(): void;
-  drop(at: TabDragAt): void;
+  /** 거짓이면 제 줄 안에 놓은 것이다. */
+  drop(at: TabDragAt): Promise<boolean>;
 }
 
 export interface Slot {
@@ -121,19 +123,23 @@ export function startTabDrag(
       at.y < bottom + DROP_SLACK
     );
   };
-  /** 줄 밖이라고 알려 두었다. */
+  /** 줄 안의 여유지만 웹뷰 밖이다. 거기 다른 창의 탭 줄이 보이는지는 Rust 만 안다. */
+  const near = () => inside() && (at.x < 0 || at.x >= window.innerWidth || at.y < 0);
+  /** Rust 에 자리를 알려 두었다. */
   let left = false;
+  /** 여유에서 물은 자리가 다른 창의 탭 줄이었다. */
+  let taken = false;
   const outsideAt = (): TabDragAt => ({
     ...at,
     // 새 창에서는 끄는 탭이 줄의 맨 앞이다.
     grabX: start.x + start.scroll - slots[from]!.left,
     grabY: start.y,
+    near: near(),
   });
-  const current = (): TabDrag => {
+  const current = (droppable = inside() && !(taken && near())): TabDrag => {
     const dragged = slots[from]!;
     const last = slots.at(-1)!;
     const moved = at.x - start.x + strip.scrollLeft - start.scroll;
-    const droppable = inside();
     const dx = droppable
       ? Math.min(
           last.left + last.width - dragged.left - dragged.width,
@@ -174,11 +180,20 @@ export function startTabDrag(
       state = "dragging";
       frame = requestAnimationFrame(scrollAtEdge);
     }
-    const now = current();
-    onChange(now);
-    if (now.out) outside.move(outsideAt());
-    else if (left) outside.leave();
-    left = now.out;
+    const asks = near();
+    if (!asks) taken = false;
+    onChange(current());
+    if (asks || !inside()) {
+      left = true;
+      void outside.move(outsideAt()).then((answer) => {
+        if (answer === undefined || state !== "dragging" || !near()) return;
+        taken = answer;
+        onChange(current());
+      });
+    } else if (left) {
+      left = false;
+      outside.leave();
+    }
   };
   const stop = () => {
     cancelAnimationFrame(frame);
@@ -203,9 +218,10 @@ export function startTabDrag(
   };
   const up = (e: PointerEvent) => {
     at = { x: e.clientX, y: e.clientY };
-    const drag = state === "dragging" ? current() : undefined;
     const pressed = state === "pressed";
-    const dropped = drag?.out ? outsideAt() : undefined;
+    // 웹뷰 밖의 여유면 Rust 에 묻고, 제 줄 안이라고 하면 이 자리로 차례를 바꾼다.
+    const drag = state === "dragging" ? current(inside()) : undefined;
+    const dropped = drag && (drag.out || near()) ? outsideAt() : undefined;
     // 놓은 것은 거둔 것이 아니다.
     if (dropped) left = false;
     end();
@@ -215,8 +231,13 @@ export function startTabDrag(
     setTimeout(() => {
       if (suppressedClick === id) suppressedClick = undefined;
     }, 0);
-    if (dropped) outside.drop(dropped);
-    else if (drag && drag.to !== drag.from) onDrop(drag.to);
+    const reorder = () => {
+      if (drag && drag.to !== drag.from) onDrop(drag.to);
+    };
+    if (!dropped) return reorder();
+    void outside.drop(dropped).then((took) => {
+      if (!took) reorder();
+    });
   };
   const key = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || state !== "dragging") return;

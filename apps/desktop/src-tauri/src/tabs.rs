@@ -68,6 +68,8 @@ pub struct Tabs {
     file: Option<PathBuf>,
     /// 탭 줄 밖으로 나온 끌기.
     drag: Mutex<Option<drag::Drag>>,
+    /// 받을 창의 웹뷰가 탭 자리를 알렸다.
+    slots_told: Condvar,
     save_turn: AtomicU64,
     saving: Mutex<()>,
     /// 앱 페이지의 주소(쿼리 없이). 첫 페이지가 뜰 때 적는다 — 개발 서버와 번들이 다르고, 프로세스가 죽은 웹뷰에는 물을 수 없다.

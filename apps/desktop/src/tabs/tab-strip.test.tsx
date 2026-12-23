@@ -55,7 +55,9 @@ let visibility: boolean[] = [];
 let rendered: number[] = [];
 let targets: TabMoveTarget[] = [];
 let reorderResult: Promise<void> = Promise.resolve();
-let dropResult: Promise<void> = Promise.resolve();
+let dropResult: Promise<boolean> = Promise.resolve(true);
+/** 이 자리에 다른 창의 탭 줄이 보이는가. */
+let stripAt: (y: number) => boolean = () => false;
 let revision = 0;
 let menuAction: (action: string) => void = () => {};
 
@@ -82,11 +84,14 @@ const native: TabsNative = {
   openHere: call("openHere"),
   move: call("move"),
   moveTargets: async () => targets,
-  dragMove: (...args) => void calls.push(["dragMove", ...args]),
+  dragMove: async (tab, name, at) => {
+    calls.push(["dragMove", tab, name, at]);
+    return !at.near || stripAt(at.y);
+  },
   dragEnd: () => void calls.push(["dragEnd"]),
-  drop: (...args) => {
-    calls.push(["drop", ...args]);
-    return dropResult;
+  drop: async (tab, at) => {
+    calls.push(["drop", tab, at]);
+    return (await dropResult) && (!at.near || stripAt(at.y));
   },
   onDragOver(listener) {
     dragOver = listener;
@@ -130,7 +135,8 @@ beforeEach(() => {
   rendered = [];
   targets = [];
   reorderResult = Promise.resolve();
-  dropResult = Promise.resolve();
+  dropResult = Promise.resolve(true);
+  stripAt = () => false;
   const at = (el: HTMLElement) => [...document.querySelectorAll("[data-tab-id]")].indexOf(el);
   vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (
     this: HTMLElement,
@@ -338,9 +344,17 @@ it("tears a tab off only beyond the slack around the strip, on every side", asyn
     [-28, 10],
     [right + 27, 10],
   ] as const) {
+    calls = [];
     await dragA(x, y);
-    expect(calls.filter(([name]) => name !== "reorder")).toEqual([]);
+    // 웹뷰 밖이면 묻기는 한다. 거기 다른 창의 탭 줄이 없다.
+    const asked = calls.flatMap(([, , ...rest]) => rest).filter((v) => typeof v === "object");
+    expect(asked).toEqual(
+      y === 55 ? [] : Array(2).fill({ x, y, grabX: 60, grabY: 10, near: true }),
+    );
+    expect(item("a").className).not.toContain("opacity-50");
   }
+  // 오른쪽 여유에 놓은 것만 차례를 바꿨다.
+  expect(calls.at(-1)).toEqual(["reorder", "a", 2]);
   // 위에서 바꾼 차례를 버린다.
   await send([project("b"), project("a"), project("c")]);
   await send([project("a"), project("b"), project("c")]);
@@ -353,13 +367,36 @@ it("tears a tab off only beyond the slack around the strip, on every side", asyn
   ] as const) {
     await dragA(x, y);
     // 잡은 자리는 새 창의 첫 탭에서 같은 곳이다.
-    const at = { x, y, grabX: 60, grabY: 10 };
+    const at = { x, y, grabX: 60, grabY: 10, near: false };
     expect(calls).toEqual([
       ["dragMove", "a", "a", at],
       ["drop", "a", at],
     ]);
     calls = [];
   }
+});
+
+// 앱이 여는 새 창은 28px 비껴 떠서, 옛 창의 탭 줄이 새 창의 y -28 ~ 0 에 보인다.
+it("gives the slack above the page to the strip of the window that shows there", async () => {
+  await show([project("a"), project("b"), project("c")]);
+  stayPut();
+  stripAt = (y) => y >= -28 && y < 0;
+  for (const y of [-1, -14, -28]) {
+    calls = [];
+    await dragA(220, y, async () => {
+      expect(item("a").className).toContain("opacity-50");
+      expect(item("b").style.transform).toBe("translateX(0px)");
+    });
+    expect(calls.map(([name]) => name)).toEqual(["dragMove", "drop"]);
+  }
+  // 거기서 제 줄로 돌아오면 다시 차례를 바꾼다.
+  calls = [];
+  await pointer(tab("a"), "pointerdown", 60);
+  await pointer(document, "pointermove", 220, -14);
+  await pointer(document, "pointermove", 220, 10);
+  expect(item("a").className).not.toContain("opacity-50");
+  await pointer(document, "pointerup", 220, 10);
+  expect(calls.map(([name]) => name)).toEqual(["dragMove", "dragEnd", "reorder"]);
 });
 
 it("fades the tab outside the strip and takes it back inside", async () => {
@@ -372,7 +409,9 @@ it("fades the tab outside the strip and takes it back inside", async () => {
   expect(item("c").className).toContain("opacity-50");
   expect(items().map((el) => el.style.transform)).toEqual(Array(3).fill("translateX(0px)"));
   // c 는 왼쪽에서 200px 이다.
-  expect(calls).toEqual([["dragMove", "c", "c", { x: 60, y: 300, grabX: 50, grabY: 10 }]]);
+  expect(calls).toEqual([
+    ["dragMove", "c", "c", { x: 60, y: 300, grabX: 50, grabY: 10, near: false }],
+  ]);
   await pointer(document, "pointermove", 60, 10);
   expect(item("c").className).not.toContain("opacity-50");
   await pointer(document, "pointerup", 60, 10);

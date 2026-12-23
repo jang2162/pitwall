@@ -2711,11 +2711,16 @@ impl Fixture {
     }
 
     fn drag(&self, cmd: &str, page: &str, tab: &str, x: f64, y: f64) {
-        let mut args = json!({ "tab": tab, "at": { "x": x, "y": y, "grabX": 90, "grabY": 10 } });
+        assert_eq!(self.drag_near(cmd, page, tab, (x, y), false), json!(true));
+    }
+
+    fn drag_near(&self, cmd: &str, page: &str, tab: &str, at: (f64, f64), near: bool) -> Value {
+        let at = json!({ "x": at.0, "y": at.1, "grabX": 90, "grabY": 10, "near": near });
+        let mut args = json!({ "tab": tab, "at": at });
         if cmd == "tabs_drag_move" {
             args["name"] = json!("name");
         }
-        self.invoke(page, cmd, args).unwrap();
+        self.invoke(page, cmd, args).unwrap()
     }
 
     /// 웹뷰에 간 자리 표시를 모은다.
@@ -2783,10 +2788,75 @@ fn a_tab_dropped_on_another_strip_joins_it_in_place() {
     assert_eq!(f.layout()[0], (strings(&[&a, &c, &b]), c.clone()));
     assert_eq!(f.layout()[1].0, ["welcome-1"]);
 
-    // 하나 남은 탭도 합치면 빈 창은 닫힌다. 자리를 알리기 전에 놓으면 끝에 든다.
+    // 하나 남은 탭도 합치면 빈 창은 닫힌다. 받을 웹뷰가 끝내 자리를 알리지 않으면 끝에 든다.
     f.drag("tabs_drop", "welcome-1", "welcome-1", 150., 10.);
     assert_eq!(f.layout()[0].0, strings(&[&a, &c, &b, "welcome-1"]));
     assert_eq!(f.window_labels(), ["main-1"]);
+}
+
+/// 줄에 들자마자 놓아 받을 웹뷰의 탭 자리를 모르면 물어서 놓은 차례에 넣는다. 움직임을 한 번도 보내지 못했어도 같다.
+#[test]
+fn a_quick_drop_still_lands_where_it_was_dropped() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.new_window();
+    let c = f.open("c");
+    let target = f.webview(&b);
+    // 자리를 묻는 말에만 답한다.
+    f.app.listen_any(contract::DRAG_OVER_EVENT, move |event| {
+        if event.payload() != r#"{"index":null}"# {
+            return;
+        }
+        let target = target.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            invoke(&target, "tabs_drag_slots", json!({ "centers": [100, 200] })).unwrap();
+        });
+    });
+    f.on_top(Some("main-1"));
+    f.drag("tabs_drop", &c, &c, 150., 10.);
+    assert_eq!(f.layout()[0], (strings(&[&a, &c, &b]), c));
+}
+
+/// 웹뷰 바로 밖의 여유에서는 다른 창의 탭 줄 위일 때만 줄 밖이다.
+#[test]
+fn the_slack_around_the_page_belongs_to_another_strip_if_one_shows_there() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.new_window();
+    let c = f.open("c");
+    let before = f.layout();
+    f.on_top(None);
+    for cmd in ["tabs_drag_move", "tabs_drop"] {
+        let taken = f.drag_near(cmd, &c, &c, (50., -14.), true);
+        assert_eq!(taken, json!(false), "{cmd}");
+        assert_eq!(f.layout(), before, "{cmd}");
+    }
+    f.on_top(Some("main-1"));
+    // mock 의 창은 모두 (0, 0) 에 있어 줄 위의 y 는 0 이상이다.
+    for cmd in ["tabs_drag_move", "tabs_drop"] {
+        let taken = f.drag_near(cmd, &c, &c, (50., 14.), true);
+        assert_eq!(taken, json!(true), "{cmd}");
+    }
+    assert_eq!(f.layout()[0].0, strings(&[&a, &b, &c]));
+}
+
+/// 끄던 페이지가 멈춘 뒤 다른 탭을 보여도, 그 창이 포커스를 잃으면 거둔다.
+#[test]
+fn a_blur_ends_the_drag_of_a_page_that_is_no_longer_shown() {
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    f.new_window();
+    f.drag("tabs_drag_move", &b, &b, 150., 200.);
+    f.invoke(&a, "tabs_show", json!({ "tab": a })).unwrap();
+    let blur = |window: &str| {
+        let window = f.app.get_window(window).unwrap();
+        on_window_event(&window, &WindowEvent::Focused(false));
+    };
+    blur("main-2");
+    assert!(f.tabs().drag.lock().unwrap().is_some());
+    blur("main-1");
+    assert!(f.tabs().drag.lock().unwrap().is_none());
 }
 
 /// 거두거나, 받을 창이 사라지거나, 끄던 페이지가 죽거나, 창이 포커스를 잃으면 탭은 그대로이고 자리 표시가 남지 않는다.
@@ -2838,7 +2908,7 @@ fn a_tab_of_another_window_cannot_be_dragged() {
     let f = Fixture::new();
     let a = f.open("a");
     f.new_window();
-    let at = json!({ "x": 0, "y": 99, "grabX": 0, "grabY": 0 });
+    let at = json!({ "x": 0, "y": 99, "grabX": 0, "grabY": 0, "near": false });
     for cmd in ["tabs_drag_move", "tabs_drop"] {
         let args = json!({ "tab": a, "name": "a", "at": at });
         assert!(f.invoke("welcome-1", cmd, args).is_err(), "{cmd}");

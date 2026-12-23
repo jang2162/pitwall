@@ -15,8 +15,8 @@ export interface TabCommands {
   close(tab: string): void;
   closeOthers(tab: string): void;
   move(tab: string, window: string | null): void;
-  /** 줄 밖의 `at` 에 놓았다. */
-  drop(tab: string, at: TabDragAt): void;
+  /** 줄 밖의 `at` 에 놓았다. 거짓이면 제 줄 안에 놓은 것이다. */
+  drop(tab: string, at: TabDragAt): Promise<boolean>;
   reveal(tab: string): void;
   /** 옮겼으면 참. */
   reorder(tab: string, index: number): Promise<boolean>;
@@ -65,7 +65,14 @@ export function tabCommands(
       if (others.length > 0) void run("closeOthers", native.close(others));
     },
     move: (tab, window) => void run("move", native.move(tab, window)),
-    drop: (tab, at) => void run("move", native.drop(tab, at)),
+    async drop(tab, at) {
+      let taken = true;
+      await run(
+        "move",
+        native.drop(tab, at).then((t) => void (taken = t)),
+      );
+      return taken;
+    },
     reveal(tab) {
       const root = list()?.tabs.find((t) => t.id === tab)?.root;
       if (root) void run("reveal", reveal(root));

@@ -152,7 +152,7 @@ pub async fn tabs_drag_move<R: Runtime>(
     tab: String,
     name: String,
     at: DragAt,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     in_my_window(&webview, &tab)?;
     let page = webview.label().to_owned();
     blocking(&webview, move |app| drag::moved(app, &page, &tab, name, at)).await
@@ -174,7 +174,7 @@ pub async fn tabs_drop<R: Runtime>(
     webview: Webview<R>,
     tab: String,
     at: DragAt,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     in_my_window(&webview, &tab)?;
     let page = webview.label().to_owned();
     blocking(&webview, move |app| drag::dropped(app, &page, &tab, at)).await

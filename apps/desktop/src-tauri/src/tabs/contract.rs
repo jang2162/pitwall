@@ -15,9 +15,9 @@
 //! | `tabs_new_window` | — | 새 탭 화면 하나로 새 창을 연다 |
 //! | `tabs_open_here` | `projectId` · `worktree?` · `file?` · `line?` · `col?` | 부른 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 다른 탭에 있으면 그 탭으로 간다 |
 //! | `tabs_move` | `tab` · `window` | 그 탭을 다른 창(`null` 이면 새 창)으로 옮긴다 |
-//! | `tabs_drag_move` | `tab` · `name` · `at` | 끄는 탭이 줄 밖의 [`DragAt`] 에 있다. `name` 을 단 표지가 포인터를 따라가고 받을 창에 [`DRAG_OVER_EVENT`] 를 보낸다 |
+//! | `tabs_drag_move` | `tab` · `name` · `at` | 끄는 탭이 줄 밖의 [`DragAt`] 에 있다. `name` 을 단 표지가 포인터를 따라가고 받을 창에 [`DRAG_OVER_EVENT`] 를 보낸다. `false` 면 제 줄 안으로 친다([`DragAt::near`]) |
 //! | `tabs_drag_end` | — | 끌기를 거뒀거나 줄 안으로 돌아왔다. 표지와 자리 표시를 지운다 |
-//! | `tabs_drop` | `tab` · `at` | 줄 밖에 놓았다: 다른 탭 창의 탭 줄 위면 그 차례에 들고, 아니면 그 자리의 새 창이 된다(창의 하나뿐인 탭이면 그 창을 옮긴다) |
+//! | `tabs_drop` | `tab` · `at` | 줄 밖에 놓았다: 다른 탭 창의 탭 줄 위면 그 차례에 들고, 아니면 그 자리의 새 창이 된다(창의 하나뿐인 탭이면 그 창을 옮긴다). `false` 면 제 줄 안에 놓은 것이라 아무것도 하지 않았다 |
 //! | `tabs_drag_slots` | `centers` | [`DRAG_OVER_EVENT`] 를 받은 웹뷰의 탭마다의 가운데 x(차례대로, 그 웹뷰 기준). 줄이 구르거나 바뀌면 다시 부른다 |
 //! | `tabs_move_targets` | — | 옮길 수 있는 다른 창들([`MoveTarget`]) |
 //! | `tabs_guard_close` | — | 부른 탭이 이제부터 닫기 요청에 답한다(페이지를 다시 읽으면 풀린다). 부르지 않은 탭은 묻지 않고 닫는다 |
@@ -141,6 +141,8 @@ pub struct DragAt {
     /// 새 창에서 포인터가 놓일 자리(그 창 기준) — 첫 탭의 잡은 곳.
     pub grab_x: f64,
     pub grab_y: f64,
+    /// 웹뷰 바로 밖의 여유 안이다: 다른 창의 탭 줄 위가 아니면 손이 흔들린 것이고 제 줄 안으로 친다.
+    pub near: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

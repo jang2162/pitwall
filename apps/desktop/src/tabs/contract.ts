@@ -69,6 +69,8 @@ export interface TabDragAt {
   /** 새 창에서 포인터가 놓일 자리(그 창 기준) — 첫 탭의 잡은 곳. */
   grabX: number;
   grabY: number;
+  /** 웹뷰 바로 밖의 여유 안이다: 다른 창의 탭 줄 위가 아니면 제 줄 안으로 친다. */
+  near: boolean;
 }
 
 export interface TabDragOver {

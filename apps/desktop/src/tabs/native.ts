@@ -47,12 +47,15 @@ export interface TabsNative {
   /** 다른 창으로 옮긴다. `null` 이면 새 창. */
   move(tab: string, window: string | null): Promise<void>;
   moveTargets(): Promise<TabMoveTarget[]>;
-  /** 끄는 탭이 줄 밖의 `at` 에 있다. `name` 을 단 표지가 포인터를 따라간다. */
-  dragMove(tab: string, name: string, at: TabDragAt): void;
+  /**
+   * 끄는 탭이 줄 밖의 `at` 에 있다. `name` 을 단 표지가 포인터를 따라간다. 거짓이면 제 줄 안으로 친다(`TabDragAt.near`). 뒤의 움직임이
+   * 갈음했거나 실패하면 `undefined`.
+   */
+  dragMove(tab: string, name: string, at: TabDragAt): Promise<boolean | undefined>;
   /** 끌기를 거뒀거나 줄 안으로 돌아왔다. */
   dragEnd(): void;
-  /** 줄 밖에 놓았다: 다른 창의 탭 줄 위면 그 차례에 들고, 아니면 그 자리의 새 창이 된다. */
-  drop(tab: string, at: TabDragAt): Promise<void>;
+  /** 줄 밖에 놓았다: 다른 창의 탭 줄 위면 그 차례에 들고, 아니면 그 자리의 새 창이 된다. 거짓이면 제 줄 안에 놓은 것이다. */
+  drop(tab: string, at: TabDragAt): Promise<boolean>;
   /** 다른 창에서 끌어온 탭이 이 줄 위에 있다. 떠나면 `null`. 해제 함수를 돌려준다. */
   onDragOver(listener: (over: TabDragOver | null) => void): () => void;
   /** 이 줄의 탭마다의 가운데 x(이 웹뷰 기준) — `onDragOver` 의 차례를 정하는 자다. */
@@ -210,28 +213,30 @@ function sendVisible(visible: boolean): Promise<void> {
 
 /** 끌기의 명령을 하나씩 보낸다 — 저마다 따로 돌아 차례가 뒤바뀌면 끝난 뒤에 표지가 남는다. */
 let dragging: Promise<unknown> = Promise.resolve();
-/** 줄에 서 있는 움직임. 보내기 전에 또 움직이면 자리만 바꾼다. */
-let nextMove: { args: { tab: string; name: string; at: TabDragAt } } | undefined;
+/** 아직 보내지 않은 움직임. 보내기 전에 또 움직이면 갈음한다. */
+let nextMove: object | undefined;
 
-function sendMove(tab: string, name: string, at: TabDragAt) {
-  const args = { tab, name, at };
-  if (nextMove) {
-    nextMove.args = args;
-    return;
-  }
-  const move = { args };
+function sendMove(tab: string, name: string, at: TabDragAt): Promise<boolean | undefined> {
+  const move = { tab, name, at };
   nextMove = move;
-  dragging = dragging.then(() => {
-    if (nextMove !== move) return;
+  const sent = dragging.then(async () => {
+    if (nextMove !== move) return undefined;
     nextMove = undefined;
-    return invoke("tabs_drag_move", move.args).catch(warn("drag"));
+    try {
+      return await invoke<boolean>("tabs_drag_move", move);
+    } catch (e) {
+      warn("drag")(e);
+      return undefined;
+    }
   });
+  dragging = sent;
+  return sent;
 }
 
 /** 끌기를 끝내는 명령. 아직 보내지 않은 움직임은 버린다. */
-function finishDrag(command: string, args?: Record<string, unknown>): Promise<void> {
+function finishDrag<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   nextMove = undefined;
-  const done = dragging.then(() => invoke<void>(command, args));
+  const done = dragging.then(() => invoke<T>(command, args));
   dragging = done.catch(() => {});
   return done;
 }

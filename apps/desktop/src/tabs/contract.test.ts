@@ -146,8 +146,8 @@ describe("tauriTabsNative", () => {
     await native.openHere({ projectId: "p", worktree: "/w", file: "/f", line: 1, col: 1 });
     await native.move("t", null);
     await native.moveTargets();
-    const at = { x: 1, y: 2, grabX: 3, grabY: 4 };
-    native.dragMove("t", "name", at);
+    const at = { x: 1, y: 2, grabX: 3, grabY: 4, near: false };
+    void native.dragMove("t", "name", at);
     await vi.waitFor(() => expect(tauri.calls.at(-1)!.command).toBe("tabs_drag_move"));
     native.dragEnd();
     await native.drop("t", at);
@@ -313,7 +313,7 @@ describe("tauriTabsNative", () => {
 
   it("sends the drag in order, only the latest place, and nothing after its end", async () => {
     const native = await freshNative();
-    const at = (x: number) => ({ x, y: 99, grabX: 0, grabY: 0 });
+    const at = (x: number) => ({ x, y: 99, grabX: 0, grabY: 0, near: false });
     const sent = () =>
       tauri.calls.map((c) => [c.command, (c.args as { at?: { x: number } } | undefined)?.at?.x]);
     let land = () => {};
@@ -321,14 +321,14 @@ describe("tauriTabsNative", () => {
       command: "tabs_drag_move",
       until: new Promise((resolve) => (land = resolve)),
     };
-    native.dragMove("t", "t", at(1));
+    void native.dragMove("t", "t", at(1));
     await vi.waitFor(() => expect(sent()).toEqual([["tabs_drag_move", 1]]));
-    native.dragMove("t", "t", at(2));
-    native.dragMove("t", "t", at(3));
+    void native.dragMove("t", "t", at(2));
+    void native.dragMove("t", "t", at(3));
     native.dragEnd();
     // 거둔 뒤 곧바로 다시 끈다.
-    native.dragMove("t", "t", at(4));
-    native.dragMove("t", "t", at(5));
+    void native.dragMove("t", "t", at(4));
+    void native.dragMove("t", "t", at(5));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(sent()).toHaveLength(1);
     tauri.hold = undefined;
@@ -340,7 +340,7 @@ describe("tauriTabsNative", () => {
         ["tabs_drag_move", 5],
       ]),
     );
-    native.dragMove("t", "t", at(6));
+    void native.dragMove("t", "t", at(6));
     await native.drop("t", at(7));
     expect(sent().slice(3)).toEqual([["tabs_drop", 7]]);
   });
