@@ -1996,6 +1996,7 @@ pub fn on_page_started<R: Runtime>(webview: &Webview<R>, url: &Url) {
 
 /// 웹뷰의 프로세스가 죽었다(메인 스레드 — `Builder::on_web_content_process_terminate`, macOS 만). 연결을 닫되 **탭을 닫은 것이 아니므로
 /// 실행은 남긴다**. 보이는 탭이면 오류 페이지로 옮기고, 숨은 탭은 목록에 죽음만 싣는다 — 고를 때 옮긴다(PT-D6).
+#[cfg(any(target_os = "macos", test))]
 pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
     let app = webview.app_handle();
     let id = webview.label();
@@ -2042,6 +2043,7 @@ pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
     });
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn mark_dead<R: Runtime>(app: &AppHandle<R>, id: &str, again: bool) {
     let tabs = app.state::<Tabs>();
     let _ops = tabs.ops();

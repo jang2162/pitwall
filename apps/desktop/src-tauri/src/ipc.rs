@@ -187,7 +187,7 @@ pub enum IpcError {
 
 /// transport 를 앱에 붙인다: 상태, command, 웹뷰가 닫히거나 다시 로드될 때의 정리.
 pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Builder<R> {
-    builder
+    let builder = builder
         .manage(IpcState::new(router))
         // Tauri 는 invoke handler 를 하나만 받으므로 앱의 다른 command 도 여기에 둔다. 창 종류별 허용 목록은 app_commands.rs.
         .invoke_handler(allow_listed(tauri::generate_handler![
@@ -248,9 +248,11 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
                 crate::drop_import::on_webview_event(webview, event, &drops);
             }
         })
-        .on_page_load(|webview, payload| on_page_load(webview, payload.event(), payload.url()))
-        // macOS · iOS 만 부른다.
-        .on_web_content_process_terminate(tabs::on_process_gone)
+        .on_page_load(|webview, payload| on_page_load(webview, payload.event(), payload.url()));
+    // Tauri 는 이 메서드를 macOS · iOS 에만 둔다.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(tabs::on_process_gone);
+    builder
 }
 
 /// 부른 창의 종류에 열리지 않은 명령은 `handler` 에 넘기지 않고 거절한다([`crate::app_commands`]).
