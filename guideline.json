@@ -3,7 +3,8 @@
   "form": "ruler",
   "agents": [
     "claude",
-    "codex"
+    "codex",
+    "opencode"
   ],
   "sources": {
     "default": {
