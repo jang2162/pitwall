@@ -2,6 +2,7 @@
 // 파일 트리 화면: 펼친 행이 많아도 보이는 것만 그리는 것, 클릭 → 미리보기 · 더블클릭 · Enter → 고정, IntelliJ 식 키보드 이동,
 // speed search, 루트 밖 링크 표시, ignore · 벤더 흐림 표시, 우클릭 메뉴의 경로 복사, 「프로젝트 뷰에서 선택」 의 굴림 · 포커스.
 
+import type { Platform } from "@pitwall/keymap";
 import { LocalizationProvider } from "@fluent/react";
 import type { FsEntry } from "@pitwall/rpc-client";
 import { act } from "react";
@@ -13,6 +14,11 @@ import { FileTree, type FileTreeHandlers } from "./file-tree";
 import { fakeTreeLayout } from "./testing";
 import { FileTreeModel } from "./tree-model";
 import { ariaTreeProblems } from "../test-support/aria-tree";
+
+vi.mock("../keymap/keymap-provider", () => ({ useKeymapPopup: () => {} }));
+
+/** 닫힌 메뉴가 포커스를 돌려주는 두 그림을 기다린다. */
+const settleFrames = () => act(async () => new Promise((r) => setTimeout(r, 60)));
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -70,7 +76,7 @@ afterEach(() => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 10)));
 
-async function render(model: FileTreeModel, focusRequest = 0) {
+async function render(model: FileTreeModel, focusRequest = 0, platform: Platform = "mac") {
   if (!root) {
     const element = document.createElement("div");
     element.style.height = "400px";
@@ -83,7 +89,7 @@ async function render(model: FileTreeModel, focusRequest = 0) {
         <FileTree
           model={model}
           handlers={handlers as unknown as FileTreeHandlers}
-          platform="mac"
+          platform={platform}
           focusRequest={focusRequest}
         />
       </LocalizationProvider>,
@@ -297,6 +303,9 @@ it("copies the absolute and the relative path and finds in the folder from the c
     );
     if (!item) throw new Error(`메뉴 항목 ${label} 이 없다`);
     await mouse(item, "click");
+    // 고른 일은 메뉴가 사라지고 포커스가 트리로 돌아온 뒤에 한다(ui/context-menu.tsx).
+    await vi.waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
+    await settleFrames();
   };
   await pick("경로 복사");
   expect(handlers.copy).toHaveBeenLastCalledWith("/r/src/lib.rs");
@@ -310,6 +319,41 @@ it("copies the absolute and the relative path and finds in the folder from the c
   expect(handlers.findInFolder).toHaveBeenLastCalledWith(
     expect.objectContaining({ path: "/r/src/lib.rs", dir: false }),
   );
+});
+
+it("opens the menu on the selected row with the menu key and gives the focus back to the tree", async () => {
+  const model = modelOf({ "/r": [dir("src")], "/r/src": [file("lib.rs")] });
+  await model.setRoot("/r");
+  await model.expand("/r/src");
+  await render(model);
+  await mouse(row("/r/src/lib.rs")!, "click");
+  await act(async () => tree().focus());
+  await key(tree(), "ContextMenu");
+  await settleFrames();
+  const menu = document.querySelector<HTMLElement>("[role=menu]")!;
+  expect(menu.getAttribute("aria-label")).toBe("lib.rs");
+  // happy-dom 에서는 메뉴를 감싼 창이 포커스를 쥔다. 첫 항목에 서는 것은 실제 브라우저에서 본다(perf/screens/README.md).
+  expect(menu.closest("[role=dialog]")!.contains(document.activeElement)).toBe(true);
+  await key(document.activeElement as HTMLElement, "Escape");
+  await settleFrames();
+  expect(document.querySelector("[role=menu]")).toBeNull();
+  expect(document.activeElement).toBe(tree());
+});
+
+it("leaves ⇧F10 to the keymap on Windows and Linux, where it runs the configuration", async () => {
+  const model = modelOf({ "/r": [file("a.rs")] });
+  await model.setRoot("/r");
+  await render(model, 0, "win");
+  await act(async () => tree().focus());
+  const event = new KeyboardEvent("keydown", {
+    key: "F10",
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  await act(async () => void tree().dispatchEvent(event));
+  expect(event.defaultPrevented).toBe(false);
+  expect(document.querySelector("[role=menu]")).toBeNull();
 });
 
 it("shows the history of a file from the context menu, and not of a folder", async () => {
@@ -327,8 +371,8 @@ it("shows the history of a file from the context menu, and not of a folder", asy
   const onFile = await historyItem("/r/src/lib.rs");
   expect(onFile?.hasAttribute("data-disabled")).toBe(false);
   await mouse(onFile!, "click");
+  await settleFrames();
   expect(handlers.history).toHaveBeenLastCalledWith("/r/src/lib.rs");
-  await key(document.activeElement as HTMLElement, "Escape");
   const onFolder = await historyItem("/r/src");
   expect(onFolder?.hasAttribute("data-disabled")).toBe(true);
 });

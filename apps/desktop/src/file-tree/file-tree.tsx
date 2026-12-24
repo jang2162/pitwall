@@ -15,7 +15,6 @@
 //   구독해 그 상태가 바뀐 행만 다시 그린다. 툴팁이 두 쪽(스테이징됨 · 작업 트리)을 적는다.
 
 import type { Platform } from "@pitwall/keymap";
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
@@ -68,6 +67,13 @@ import { useFindStrings } from "../search/strings";
 import { useHost } from "../rpc/host";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { Button } from "../ui/button";
+import {
+  ContextMenu,
+  type ContextMenuPoint,
+  MenuItem,
+  menuPoint,
+  MenuSeparator,
+} from "../ui/context-menu";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import { isComposingKey } from "../ui/ime";
 import { useFileDialogs } from "./file-dialogs";
@@ -250,26 +256,6 @@ function TreeRowView({
   );
 }
 
-function MenuItem({
-  onSelect,
-  disabled,
-  children,
-}: {
-  onSelect(): void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu.Item
-      onSelect={onSelect}
-      disabled={disabled}
-      className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-    >
-      {children}
-    </ContextMenu.Item>
-  );
-}
-
 /**
  * 트리 화면. `model` 의 행을 가상화해 그리고 키보드 · 마우스 · speed search · 우클릭 메뉴를 받는다. `scrollTo` 가 바뀌면(번호가
  * 오르면) 고른 행을 화면 안으로 굴리고 트리에 포커스를 준다(「프로젝트 뷰에서 선택」).
@@ -307,6 +293,7 @@ export function FileTree({
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState<string>();
   const [menuRow, setMenuRow] = useState<TreeRow>();
+  const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
   /** 끄는 중이면 놓을 폴더(그 행을 테두리로 보인다)와 복사 여부. */
   const [drag, setDrag] = useState<TreeDragState>();
   const stopDrag = useRef<() => void>(undefined);
@@ -510,7 +497,7 @@ export function FileTree({
     entry && root !== undefined ? folderOf(entry, root) : root;
 
   return (
-    <ContextMenu.Root>
+    <>
       <div className={`relative flex min-h-0 flex-1 flex-col ${className}`}>
         {query !== undefined && (
           <div className="absolute top-0 right-2 left-2 z-10 flex items-center gap-1 rounded-sm border border-ui-border bg-ui-panel px-1 shadow has-[>input:focus]:border-ui-accent">
@@ -533,167 +520,171 @@ export function FileTree({
         <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
           {/* 트리 밖에 둔다 — 트리 안의 글은 WebKit 이 트리를 generic 으로 내리게 한다(src/test-support/aria-tree.ts). */}
           {root === undefined && <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>}
-          <ContextMenu.Trigger asChild>
-            <div
-              ref={scrollRef}
-              role="tree"
-              aria-label={strings.label}
-              aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
-              tabIndex={0}
-              data-keymap-context="fileTree"
-              onKeyDown={onTreeKey}
-              onContextMenu={(e) => {
-                // 빈 자리를 누르면 루트가 대상이다.
-                if (e.target === scrollRef.current || e.target === e.currentTarget.firstChild)
-                  setMenuRow(rows[0]);
-              }}
-              data-dragging={drag ? (drag.copy ? "copy" : "move") : undefined}
-              className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
-            >
-              {root !== undefined && (
-                <div
-                  role="presentation"
-                  className="relative w-full"
-                  style={{ height: virtualizer.getTotalSize() }}
-                >
-                  {virtualizer.getVirtualItems().map((item) => {
-                    const row = rows[item.index];
-                    if (!row) return null;
-                    return (
-                      <TreeRowView
-                        key={item.key}
-                        row={row}
-                        index={item.index}
-                        selected={item.index === selectedIndex}
-                        query={query}
-                        strings={strings}
-                        gitStrings={gitStrings}
-                        start={item.start}
-                        dropTarget={drag !== undefined && row.entry.path === drag.dir}
-                        onPointerDown={startDrag}
-                        onClick={(r) => {
-                          model.select(r.entry.path);
-                          if (!r.entry.dir && !r.entry.outside) handlers.open(r.entry.path, true);
-                        }}
-                        onDoubleClick={(r) => activate(r, false)}
-                        onToggle={(r) => void model.toggle(r.entry.path)}
-                        onContextMenu={(r) => {
-                          model.select(r.entry.path);
-                          setMenuRow(r);
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </ContextMenu.Trigger>
+          <div
+            ref={scrollRef}
+            role="tree"
+            aria-label={strings.label}
+            aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
+            tabIndex={0}
+            data-keymap-context="fileTree"
+            onKeyDown={(e) => {
+              const at = menuPoint(e, {
+                mac: platform === "mac",
+                row: document.getElementById(rowDomId(selectedIndex)),
+              });
+              if (!at) return onTreeKey(e);
+              setMenuRow(rows[selectedIndex] ?? rows[0]);
+              setMenuAt(at);
+            }}
+            onContextMenu={(e) => {
+              // 빈 자리를 누르면 루트가 대상이다. 행은 제 처리기가 먼저 정했다.
+              if (e.target === scrollRef.current || e.target === e.currentTarget.firstChild)
+                setMenuRow(rows[0]);
+              setMenuAt(menuPoint(e, { mac: platform === "mac" }));
+            }}
+            data-dragging={drag ? (drag.copy ? "copy" : "move") : undefined}
+            className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging=copy]:cursor-copy data-[dragging=copy]:[&_*]:cursor-copy data-[dragging=move]:cursor-grabbing data-[dragging=move]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
+          >
+            {root !== undefined && (
+              <div
+                role="presentation"
+                className="relative w-full"
+                style={{ height: virtualizer.getTotalSize() }}
+              >
+                {virtualizer.getVirtualItems().map((item) => {
+                  const row = rows[item.index];
+                  if (!row) return null;
+                  return (
+                    <TreeRowView
+                      key={item.key}
+                      row={row}
+                      index={item.index}
+                      selected={item.index === selectedIndex}
+                      query={query}
+                      strings={strings}
+                      gitStrings={gitStrings}
+                      start={item.start}
+                      dropTarget={drag !== undefined && row.entry.path === drag.dir}
+                      onPointerDown={startDrag}
+                      onClick={(r) => {
+                        model.select(r.entry.path);
+                        if (!r.entry.dir && !r.entry.outside) handlers.open(r.entry.path, true);
+                      }}
+                      onDoubleClick={(r) => activate(r, false)}
+                      onToggle={(r) => void model.toggle(r.entry.path)}
+                      onContextMenu={(r) => {
+                        model.select(r.entry.path);
+                        setMenuRow(r);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
-      <ContextMenu.Portal>
-        <ContextMenu.Content
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
-            scrollRef.current?.focus({ preventScroll: true });
-          }}
-          className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
-        >
-          {handlers.ops && (
-            <>
-              <MenuItem
-                disabled={menuFolder(target) === undefined}
-                onSelect={() => {
-                  const dir = menuFolder(target);
-                  if (dir !== undefined) void handlers.ops?.create(dir, "file");
-                }}
-              >
-                {strings.ops.menu.newFile}
-              </MenuItem>
-              <MenuItem
-                disabled={menuFolder(target) === undefined}
-                onSelect={() => {
-                  const dir = menuFolder(target);
-                  if (dir !== undefined) void handlers.ops?.create(dir, "dir");
-                }}
-              >
-                {strings.ops.menu.newFolder}
-              </MenuItem>
-              <MenuItem
-                disabled={!target || target.path === root}
-                onSelect={() => target && void handlers.ops?.rename(target.path)}
-              >
-                {strings.ops.menu.rename}
-              </MenuItem>
-              <MenuItem
-                disabled={!target || target.path === root}
-                onSelect={() => target && void handlers.ops?.remove([target.path])}
-              >
-                {strings.ops.menu.delete}
-              </MenuItem>
-              <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-            </>
-          )}
-          <MenuItem disabled={!target} onSelect={() => target && handlers.copy(target.path)}>
-            {project.actions.copyPath}
-          </MenuItem>
-          <MenuItem
-            disabled={!target}
-            onSelect={() => target && handlers.copy(relativePath(target.path, root))}
-          >
-            {strings.copyRelativePath}
-          </MenuItem>
-          {handlers.reveal && (
+      <ContextMenu
+        at={menuAt}
+        onClose={() => setMenuAt(null)}
+        label={target ? target.path.split("/").at(-1)! : strings.label}
+        fallbackFocusRef={scrollRef}
+      >
+        {handlers.ops && (
+          <>
             <MenuItem
-              disabled={!target || target.outside}
-              onSelect={() => target && handlers.reveal?.(target.path)}
-            >
-              {project.actions.reveal(platform)}
-            </MenuItem>
-          )}
-          {handlers.openInTerminal && (
-            <MenuItem
-              disabled={!target || target.outside || menuFolder(target) === undefined}
+              disabled={menuFolder(target) === undefined}
               onSelect={() => {
                 const dir = menuFolder(target);
-                if (dir !== undefined) handlers.openInTerminal?.(dir);
+                if (dir !== undefined) void handlers.ops?.create(dir, "file");
               }}
             >
-              {strings.ops.menu.openInTerminal}
+              {strings.ops.menu.newFile}
             </MenuItem>
-          )}
-          {handlers.openWith && (
             <MenuItem
-              disabled={!target || target.outside}
-              onSelect={() => target && handlers.openWith?.(target.path)}
+              disabled={menuFolder(target) === undefined}
+              onSelect={() => {
+                const dir = menuFolder(target);
+                if (dir !== undefined) void handlers.ops?.create(dir, "dir");
+              }}
             >
-              {openWith.action}
+              {strings.ops.menu.newFolder}
             </MenuItem>
-          )}
-          {handlers.findInFolder && (
             <MenuItem
-              disabled={!target || target.outside}
-              onSelect={() => target && handlers.findInFolder?.(target)}
+              disabled={!target || target.path === root}
+              onSelect={() => target && void handlers.ops?.rename(target.path)}
             >
-              {findStrings.inFolder}
+              {strings.ops.menu.rename}
             </MenuItem>
-          )}
-          {handlers.history && (
             <MenuItem
-              // 서브모듈 · 중첩 저장소 안의 파일은 이 저장소의 이력에 없다.
-              disabled={
-                !target ||
-                target.dir ||
-                target.outside ||
-                nestedRepository(model, target.path) !== undefined
-              }
-              onSelect={() => target && handlers.history?.(target.path)}
+              disabled={!target || target.path === root}
+              onSelect={() => target && void handlers.ops?.remove([target.path])}
             >
-              {historyStrings.menu}
+              {strings.ops.menu.delete}
             </MenuItem>
-          )}
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem disabled={!target} onSelect={() => target && handlers.copy(target.path)}>
+          {project.actions.copyPath}
+        </MenuItem>
+        <MenuItem
+          disabled={!target}
+          onSelect={() => target && handlers.copy(relativePath(target.path, root))}
+        >
+          {strings.copyRelativePath}
+        </MenuItem>
+        {handlers.reveal && (
+          <MenuItem
+            disabled={!target || target.outside}
+            onSelect={() => target && handlers.reveal?.(target.path)}
+          >
+            {project.actions.reveal(platform)}
+          </MenuItem>
+        )}
+        {handlers.openInTerminal && (
+          <MenuItem
+            disabled={!target || target.outside || menuFolder(target) === undefined}
+            onSelect={() => {
+              const dir = menuFolder(target);
+              if (dir !== undefined) handlers.openInTerminal?.(dir);
+            }}
+          >
+            {strings.ops.menu.openInTerminal}
+          </MenuItem>
+        )}
+        {handlers.openWith && (
+          <MenuItem
+            disabled={!target || target.outside}
+            onSelect={() => target && handlers.openWith?.(target.path)}
+          >
+            {openWith.action}
+          </MenuItem>
+        )}
+        {handlers.findInFolder && (
+          <MenuItem
+            disabled={!target || target.outside}
+            onSelect={() => target && handlers.findInFolder?.(target)}
+          >
+            {findStrings.inFolder}
+          </MenuItem>
+        )}
+        {handlers.history && (
+          <MenuItem
+            // 서브모듈 · 중첩 저장소 안의 파일은 이 저장소의 이력에 없다.
+            disabled={
+              !target ||
+              target.dir ||
+              target.outside ||
+              nestedRepository(model, target.path) !== undefined
+            }
+            onSelect={() => target && handlers.history?.(target.path)}
+          >
+            {historyStrings.menu}
+          </MenuItem>
+        )}
+      </ContextMenu>
+    </>
   );
 }
 
