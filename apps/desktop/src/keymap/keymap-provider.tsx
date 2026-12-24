@@ -41,6 +41,7 @@ import {
 import type { KeymapNative } from "./native";
 import { keymapPlatform } from "./platform";
 import { type LastGoodKeymap, type PreviousKeymap, resolveKeymap } from "./resolve";
+import { leaveF6ToTerminal } from "./terminal-f6";
 
 /**
  * 창이 띄운 팝업(`useKeymapPopup`)이 열려 있어도 네이티브 메뉴에서 고르면 도는 액션. 다른 창을 열 뿐 팝업 뒤의 창 내용을 바꾸지
@@ -179,7 +180,7 @@ const MODIFIERS: ReadonlySet<string> = new Set(["Meta", "Control", "Alt", "Shift
  *
  * - 단추 · 탭 · 체크박스에 포커스가 있을 때 수정 키와 함께 누른 키: react-aria 는 ⌘ 이 눌린 Enter 도 그 단추의 누름으로, ⌃⌥⇧ 가 눌린
  *   화살표도 탭 이동으로 쓴다. 글을 치는 칸 · 에디터 · 트리는 차례를 바꾸지 않는다 — 그쪽이 먼저 쓰고 남긴 키를 엔진이 받는 것이 규칙이다.
- * - F6: 토스트가 떠 있는 동안 react-aria 가 어디서 눌러도 토스트로 가는 키로 쓴다. ⇧F6 은 이름 바꾸기다.
+ * - F6: 토스트 영역이 landmark 로 등록되면 react-aria 가 토스트로 가는 키로 쓴다(terminal-f6.ts). ⇧F6 은 이름 바꾸기다.
  */
 function seesFirst(e: KeyboardEvent): boolean {
   if (e.key === "F6") return true;
@@ -322,7 +323,10 @@ export function KeymapProvider({
     const onEarlyDown = (e: KeyboardEvent) => {
       if (!seesFirst(e)) return;
       early.add(e);
-      if (!engine.keydown(e).handled) return;
+      if (!engine.keydown(e).handled) {
+        leaveF6ToTerminal(e);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
     };
