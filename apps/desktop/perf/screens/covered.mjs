@@ -33,7 +33,12 @@ async function play(what, run, options) {
     try {
       await playOnce(run, options, (...check) => void checks.push(check));
     } catch (e) {
-      if (e instanceof TooSlow && i < TRIES) continue;
+      // 이미 틀린 것이 있으면 다시 하지 않는다 — 가끔 나는 결함을 덮지 않게.
+      const wrong = checks.some(([, got, want]) => JSON.stringify(got) !== JSON.stringify(want));
+      if (e instanceof TooSlow && i < TRIES && !wrong) {
+        console.log(engine, `다시 ${i}`, `${what}: ${e.message}`);
+        continue;
+      }
       checks.push([String(e.message).split("\n")[0], "오류", "끝까지 돔"]);
     }
     for (const [part, got, want] of checks) {
@@ -134,6 +139,8 @@ async function playOnce(run, options, check) {
         page.mouse.down({ clickCount }),
         page.mouse.up({ clickCount }),
       ]),
+    /** 누름의 처리를 기다리지 않고 뗀다(`keyboard.press` 는 기다린다). */
+    enter: () => Promise.all([page.keyboard.down("Enter"), page.keyboard.up("Enter")]),
     /** 답이 `want` 가 되기를 기다린다. 그대로면 마지막 답. */
     async answered(read, want) {
       let got = await read();
@@ -285,7 +292,7 @@ scenario("같은 id 로 내용이 바뀐 승인", async (t, check) => {
 });
 for (const [how, twice] of [
   ["마우스", (t) => t.twice((n) => t.click(t.at, n))],
-  ["Enter", (t) => t.twice(() => t.page.keyboard.press("Enter"))],
+  ["Enter", (t) => t.twice(() => t.enter())],
   [
     "누르고 있는 Enter",
     async (t) => {
@@ -311,30 +318,29 @@ for (const [how, twice] of [
     const both = ["deny", "deny"];
     check(`${how}: 사이를 두면 바로 거절한다`, await t.answered(t.mcp, both), both);
   });
-scenario("화면이 멈춘 사이의 [거절] 두 번", async (t, check) => {
-  // Firefox 에서는 도구가 누른 때를 처리할 때 찍어 이 장면을 만들 수 없다.
-  if (engine === "firefox") return;
-  // 다음 창을 그리느라 멈춘 동안 누른 것은 늦게 처리된다. 누른 때로 재야 되풀이로 보인다.
-  await t.approve({ id: 1 });
-  await t.approve({ id: 2 });
-  await t.pause(300);
-  await t.page.evaluate(() =>
-    addEventListener(
-      "click",
-      () => {
+for (const [how, type, act] of [
+  ["마우스", "pointerup", (t, n) => t.click(t.at, n)],
+  ["Enter", "keyup", (t) => t.enter()],
+])
+  scenario("화면이 멈춘 사이의 [거절] 두 번", async (t, check) => {
+    // Firefox 에서는 도구가 누른 때를 처리할 때 찍어 이 장면을 만들 수 없다.
+    if (engine === "firefox") return;
+    // 다음 창을 그리느라 멈춘 동안 누른 것은 늦게 처리된다. 누른 때로 재야 되풀이로 보인다.
+    await t.approve({ id: 1 });
+    await t.approve({ id: 2 });
+    t.at = await t.spot("거절");
+    await t.page.evaluate((on) => {
+      const stall = () =>
         setTimeout(() => {
           const until = performance.now() + 900;
           while (performance.now() < until);
         });
-      },
-      { once: true, capture: true },
-    ),
-  );
-  const at = await t.spot("거절");
-  await t.twice((n) => t.click(at, n));
-  await t.pause(300);
-  check("다음 요청은 남는다", await t.mcp(), ["deny"]);
-});
+      addEventListener(on, stall, { once: true, capture: true });
+    }, type);
+    await t.twice((n) => act(t, n));
+    await t.pause(300);
+    check(`${how}: 다음 요청은 남는다`, await t.mcp(), ["deny"]);
+  });
 scenario("허용한 자리에 온 다음 요청의 [거절]", async (t, check) => {
   // 단추 수와 글의 길이가 요청마다 달라 자리가 겹친다. 겹치는 짝을 먼저 찾는다.
   const next = { id: 2, tier: "dangerous", answers: ["deny", "once"] };

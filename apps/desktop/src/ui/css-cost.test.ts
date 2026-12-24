@@ -17,8 +17,9 @@ it("keeps the between-rows utilities that make WebKit restyle the whole document
   expect(files.length).toBeGreaterThan(300);
   const costly = new RegExp(
     [
-      `(?<![\\w-])(?:${["divide", "space"].join("|")})-(?:[xy]|ui)(?![\\w])`,
-      "(?<![\\w-])group-(?:first|last|odd|even):",
+      `(?<![\\w])(?:${["divide", "space"].join("|")})-(?:[xy]|ui)(?![\\w])`,
+      "(?<![\\w-])group-(?:first|last|odd|even)(?:/[\\w-]+)?:",
+      "(?<![\\w-])not-(?:first|last):",
       '&[^\\s"]*:not\\(:(?:first|last)-child',
     ].join("|"),
   );
