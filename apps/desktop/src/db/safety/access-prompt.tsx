@@ -19,7 +19,7 @@
 //   거짓으로 끝난다(M3-19 `useRiskConfirm` 과 같다).
 // - 오류의 `data.connectionId` 가 부른 쪽의 연결과 다르면 묻지 않는다 — 다른 연결에 비밀번호 · 확인이 가지 않게.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import {
   type DbApproval,
   type DbApprovalRequest,

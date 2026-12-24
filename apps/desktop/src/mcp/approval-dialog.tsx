@@ -26,7 +26,7 @@
 // - 남은 시한과 「n개 중 k」 를 보인다. 시한이 지나면 approvals.ts 가 요청을 빼 다이얼로그가 내려간다. 시계가 1초마다 다이얼로그를
 //   다시 그려도 바뀔 것 목록(`Changes`)은 다시 그리지 않는다.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import type {
   McpApprovalAnswer,
   McpApprovalRequest,

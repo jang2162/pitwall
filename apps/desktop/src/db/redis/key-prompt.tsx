@@ -2,7 +2,7 @@
 // 바깥 · Esc 는 취소, 떠 있는 동안 창의 키맵은 쉰다, 한글 조합 중의 Enter 는 조합을 끝낼 뿐이고 조합 중의 Esc 는 닫지 않는다.
 // 바꾸기 자체의 확인(등급 · 서버에 갈 명령)은 Host 의 `3001` 로 M3-19 다이얼로그가 따로 묻는다.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import { useState } from "react";
 
 import { SHEET } from "../../git/dialogs/git-dialogs";

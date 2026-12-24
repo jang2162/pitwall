@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, showTooltip, type Tooltip } from "@codemirror/view";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";

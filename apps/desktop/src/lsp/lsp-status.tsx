@@ -24,7 +24,7 @@ import {
   type LspServerInfo,
   RpcCallError,
 } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import type { DockviewApi } from "dockview-react";
 import {
   Ban,

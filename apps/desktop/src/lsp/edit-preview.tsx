@@ -6,7 +6,7 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { unifiedMergeView } from "@codemirror/merge";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { MachineMark } from "../checkout/machine-mark";

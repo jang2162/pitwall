@@ -11,7 +11,7 @@
 // - 요청 중인 페이지는 다시 요청하지 않고, 그 응답은 화면이 옮겨 갔어도 받아 둔다 — 느린 Host 에서 같은 페이지 안을 스크롤할
 //   때마다 요청이 쌓이지 않게. 응답을 버리는 것은 파일(경로 · 워크트리 · 크기)이 바뀌었을 때뿐이다.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import {
   type KeyboardEvent,
   useCallback,

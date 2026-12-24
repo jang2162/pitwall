@@ -7,7 +7,7 @@
 //   ⌘Enter(Win/Linux Ctrl+Enter)는 툴 윈도우로 고정한다, Esc 는 닫는다. 한글 조합 중의 Enter · Esc 는 조합에 쓴다(ui/ime.ts).
 // - 팝업이 열린 동안 창 단축키는 꺼진다(`useKeymapPopup`, 액션 찾기와 같다).
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CaseSensitive, Regex, Square, WholeWord } from "lucide-react";
 import {

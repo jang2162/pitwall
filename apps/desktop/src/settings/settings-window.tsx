@@ -14,16 +14,7 @@
 // - V1-23 · V1-30 은 아래 `GlobalSections` 에 절 자리 한 줄씩 더한다.
 
 import type { ConfigScope, ConfigValues, Project, SettingKeyInfo } from "@pitwall/rpc-client";
-import {
-  NativeSelect,
-  Radio,
-  RadioGroup,
-  SearchInput,
-  SettingsRow,
-  Tab,
-  TabList,
-  Tabs,
-} from "@develma/ui";
+import { NativeSelect, Radio, RadioGroup, SettingsRow, Tab, TabList, Tabs } from "@develma/ui";
 import { useState } from "react";
 
 import { useI18n } from "../i18n/i18n-provider";
@@ -33,6 +24,7 @@ import { RunSettingsSection } from "../run/run-settings-section";
 import { ThemeSwitcher } from "../theme/theme-switcher";
 import { ToolsSection } from "../tools/tools-section";
 import { Button } from "../ui/button";
+import { SearchInput } from "../ui/inputs";
 import type { SettingsNative } from "./native";
 import { DbSection } from "./db-section";
 import { GitSection } from "./git-section";

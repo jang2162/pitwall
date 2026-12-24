@@ -26,7 +26,7 @@
 // 비밀(askpass 의 답)은 로그 · 상태 · 알림에 남기지 않는다 — 다이얼로그를 내리면 칸도 사라지고, 답하지 못한 실패는 값 없이 경고만
 // 남긴다.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import type {
   AskpassHint,
   GitPromptAnswer,

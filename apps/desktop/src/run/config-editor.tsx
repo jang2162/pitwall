@@ -9,7 +9,7 @@
 // - 감지된 태스크의 「구성으로 저장」 은 그 태스크의 구성 값으로 새 구성 편집을 연다(`openRunConfigEditor`).
 
 import type { RunConfig } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";

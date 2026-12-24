@@ -7,7 +7,7 @@
 // 되돌릴 수 없어 Enter 한 번에 되지 않게(M2-20 위험 작업 확인과 같은 규칙). 적용하는 동안 두 단추를 끈다. 적용이 실패하면 다이얼로그를
 // 닫지 않고 까닭을 보인다(변경은 그대로다).
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import type { DbEditPreview } from "@pitwall/rpc-client";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";

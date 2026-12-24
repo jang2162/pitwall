@@ -21,7 +21,7 @@ import {
   RpcCallError,
 } from "@pitwall/rpc-client";
 import type { Action } from "@pitwall/keymap";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 

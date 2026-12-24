@@ -92,7 +92,10 @@ export function Button({
         tooltip={false}
         className={className}
         icon={
-          muted && !pressed && !rest.disabled ? (
+          // 꺼진 아이콘은 한 번 더 흐리게 한다 — 부품의 꺼진 색은 흐린 아이콘(`muted`)과 거의 같아 켜진 단추로 보인다.
+          rest.disabled ? (
+            <span className="inline-flex opacity-50">{children}</span>
+          ) : muted && !pressed ? (
             <span className="inline-flex text-ui-muted-foreground">{children}</span>
           ) : (
             children

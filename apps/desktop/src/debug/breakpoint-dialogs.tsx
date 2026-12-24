@@ -6,7 +6,7 @@
 //   자리에서 지운다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
 import type { Breakpoint } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useStore } from "zustand";

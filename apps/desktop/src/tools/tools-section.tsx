@@ -18,13 +18,12 @@ import type {
 } from "@pitwall/rpc-client";
 import { RpcCallError } from "@pitwall/rpc-client";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import {
   Cell,
   Column,
   NativeSelect,
   Row,
-  SearchInput,
   SettingsRow,
   Switch,
   Table,
@@ -37,6 +36,7 @@ import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useHost } from "../rpc/host";
 import { ALERT, Block, NOTE, Section } from "../settings/parts";
 import { Button } from "../ui/button";
+import { SearchInput } from "../ui/inputs";
 import { useToolConfirm } from "./confirm-dialog";
 import { changeTool, formatBytes, TOOLS_ERROR, type ToolsCall } from "./install";
 import { type ToolsStrings, useToolsStrings } from "./strings";

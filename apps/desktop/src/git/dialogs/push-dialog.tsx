@@ -19,7 +19,7 @@
 //   수 없음」 으로 알리면(`task.progress` 의 `cancellable: false` — 보내는 동안 그 연결로 듣는다) [취소] 는 「취소할 수 없음 — 끝을
 //   기다린다」 로 꺼진다(실기 V1 1회차 O-4).
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import {
   ERROR_CODE,
   type GitPushAfterCancel,

@@ -8,7 +8,7 @@
 // - 처음 포커스는 [취소]다. 바깥을 누르거나 Esc 로 닫아도 [취소]다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
 import type { RunInfo } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { Bot, User } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 

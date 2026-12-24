@@ -202,8 +202,14 @@ async function open(
     );
 }
 
+/** 표지를 잊을지 묻는 확인 창과 그 단추. */
+const marksConfirm = () =>
+  testid("db-conn-marks-confirm")?.closest<HTMLElement>("[role=alertdialog]") ?? undefined;
+const marksButton = (label: string) =>
+  [...(marksConfirm()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label)!;
 const form = () => document.querySelector<HTMLFormElement>("[data-testid=db-connection-form]");
 const field = <E extends HTMLElement = HTMLInputElement>(name: string) =>
+  document.querySelector<E>(`div[data-field="${name}"] input`) ??
   document.querySelector<E>(`[data-field="${name}"]`);
 const testid = <E extends HTMLElement = HTMLElement>(id: string) =>
   document.querySelector<E>(`[data-testid="${id}"]`);
@@ -232,7 +238,7 @@ async function click(el: HTMLElement | null) {
 }
 
 async function tab(id: string) {
-  await click(document.querySelector<HTMLElement>(`[role=tab][data-tab="${id}"]`));
+  await click(document.querySelector<HTMLElement>(`[role=tab][data-key="${id}"]`));
 }
 
 async function submit() {
@@ -321,11 +327,11 @@ describe("sslmode of a saved connection (review H1)", () => {
     await open("q");
     expect(sslmode()).toBe("disable");
     // 일반 탭에 있어도 [저장] 옆에 보인다(SSL 탭은 숨어 있다).
-    expect(document.querySelector<HTMLElement>("[data-panel=ssl]")!.hidden).toBe(true);
+    expect(document.querySelector("[data-panel=ssl]")!.closest("[data-inert]") !== null).toBe(true);
     const summary = testid("db-conn-ssl-summary")!;
     expect(summary.dataset.warning).toBe("plaintext");
     expect(summary.textContent).toBe(T.ssl.plaintext);
-    expect(summary.closest("[hidden]")).toBeNull();
+    expect(summary.closest("[data-inert]")).toBeNull();
   });
 });
 
@@ -345,7 +351,7 @@ describe("sslmode beside [Save] (re-review N1 · N2)", () => {
     const summary = testid("db-conn-ssl-summary")!;
     expect(summary.dataset.warning).toBe("unverified");
     expect(summary.textContent).toBe(T.ssl.unverified);
-    expect(summary.closest("[hidden]")).toBeNull();
+    expect(summary.closest("[data-inert]")).toBeNull();
     await choose(field("sslmode"), "verify-full");
     expect(testid("db-conn-ssl-summary")).toBeNull();
   });
@@ -364,7 +370,7 @@ describe("sslmode beside [Save] (re-review N1 · N2)", () => {
     expect(sslmode()).toBe("disable");
     const followed = testid("db-conn-ssl-followed")!;
     expect(followed.textContent).toBe(T.ssl.followed("verify-full", "disable"));
-    expect(followed.closest("[hidden]")).toBeNull();
+    expect(followed.closest("[data-inert]")).toBeNull();
     // 저장한 호스트로 돌아오면 사라진다.
     await type(field("host"), "db.a.com");
     expect(testid("db-conn-ssl-followed")).toBeNull();
@@ -426,7 +432,7 @@ describe("sslmode warnings and the driver's modes", () => {
     await tab("general");
     const summary = testid("db-conn-ssl-summary")!;
     expect(summary.dataset.warning).toBe("unsupported");
-    expect(summary.closest("[hidden]")).toBeNull();
+    expect(summary.closest("[data-inert]")).toBeNull();
     expect(summary.textContent).toContain(T.ssl.unsupportedChosen);
     expect(testid<HTMLButtonElement>("db-conn-save")!.disabled).toBe(true);
     expect(testid<HTMLButtonElement>("db-conn-test")!.disabled).toBe(true);
@@ -446,7 +452,7 @@ describe("fields per driver", () => {
     await open();
     await choose(field("driver"), "sqlite");
     const tabs = [...document.querySelectorAll<HTMLElement>("[role=tab]")].map(
-      (t) => t.dataset.tab,
+      (t) => t.dataset.key,
     );
     expect(tabs).toEqual(["general", "options"]);
     for (const gone of ["host", "port", "user", "database", "passwordSource"])
@@ -967,19 +973,20 @@ describe("the agent mark memory (decision M5-D37 — M5-17b)", () => {
     expect(testid("db-conn-marks")?.textContent).toContain(T.marks.remembered("production"));
     expect(testid("db-conn-marks-configured")).toBeNull();
 
-    // 취소하면 부르지 않는다. 확인 다이얼로그의 처음 포커스는 [취소] 다.
+    // 취소하면 부르지 않는다.
     await click(testid("db-conn-marks-forget"));
-    expect(testid("db-conn-marks-confirm")?.textContent).toContain(T.marks.confirmTitle("prod"));
+    expect(marksConfirm()?.textContent).toContain(T.marks.confirmTitle("prod"));
     // 기억은 모든 프로젝트에 걸쳐 있다는 것을 말한다(재리뷰 P3).
-    expect(testid("db-conn-marks-confirm")?.textContent).toContain(T.marks.confirmBody);
+    expect(marksConfirm()?.textContent).toContain(T.marks.confirmBody);
     expect(T.marks.confirmBody).toContain("모든 프로젝트");
-    expect(document.activeElement).toBe(testid("db-conn-marks-cancel"));
-    await click(testid("db-conn-marks-cancel"));
-    expect(testid("db-conn-marks-confirm")).toBeNull();
+    // 되돌릴 수 없는 확인(`alertdialog`)이다 — [취소] 에서 시작하는 것은 부품의 규칙이고 happy-dom 은 겹친 창의 포커스를 따르지 못한다.
+    expect(marksConfirm()?.getAttribute("role")).toBe("alertdialog");
+    await click(marksButton(T.button.cancel));
+    expect(marksConfirm()).toBeUndefined();
     expect(calledWith("db.connection.forgetMarks")).toHaveLength(0);
 
     await click(testid("db-conn-marks-forget"));
-    await click(testid("db-conn-marks-confirm-forget"));
+    await click(marksButton(T.marks.confirm));
     await act(() => new Promise((r) => setTimeout(r, 0)));
     expect(calledWith("db.connection.forgetMarks")[0]!.params).toEqual({
       projectId: "p1",
@@ -1005,7 +1012,7 @@ describe("the agent mark memory (decision M5-D37 — M5-17b)", () => {
     await tab("options");
     expect(testid("db-conn-marks-configured")?.textContent).toBe(T.marks.configured);
     await click(testid("db-conn-marks-forget"));
-    await click(testid("db-conn-marks-confirm-forget"));
+    await click(marksButton(T.marks.confirm));
     await act(() => new Promise((r) => setTimeout(r, 0)));
     expect(testid("db-conn-marks-note")?.dataset.note).toBe("again");
     expect(testid("db-conn-marks")?.dataset.remembered).toBe("production");
@@ -1022,7 +1029,7 @@ describe("the agent mark memory (decision M5-D37 — M5-17b)", () => {
       });
     await open("prod");
     await click(testid("db-conn-marks-forget"));
-    await click(testid("db-conn-marks-confirm-forget"));
+    await click(marksButton(T.marks.confirm));
     await act(() => new Promise((r) => setTimeout(r, 0)));
     const note = testid("db-conn-marks-note");
     expect(note?.dataset.note).toBe("failed");
@@ -1089,12 +1096,12 @@ describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검�
 
     // [SSL 탭 열기] — SSL 탭의 sslmode 칸으로.
     expect(
-      document.querySelector('[role=tab][data-tab="ssl"]')!.getAttribute("aria-selected"),
+      document.querySelector('[role=tab][data-key="ssl"]')!.getAttribute("aria-selected"),
     ).toBe("false");
     expect(testid("db-tls-problem-edit")!.textContent).toBe(T.tlsProblem.openSsl);
     await click(testid("db-tls-problem-edit"));
     expect(
-      document.querySelector('[role=tab][data-tab="ssl"]')!.getAttribute("aria-selected"),
+      document.querySelector('[role=tab][data-key="ssl"]')!.getAttribute("aria-selected"),
     ).toBe("true");
     expect(document.activeElement).toBe(field("sslmode"));
     expect(calledWith("db.connection.test")).toHaveLength(1);
@@ -1122,7 +1129,7 @@ describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검�
     answers["db.connection.test"] = () => refused("nameMismatch");
     await open("pg", () => {}, false, "ssl");
     expect(
-      document.querySelector('[role=tab][data-tab="ssl"]')!.getAttribute("aria-selected"),
+      document.querySelector('[role=tab][data-key="ssl"]')!.getAttribute("aria-selected"),
     ).toBe("true");
     expect(document.activeElement).toBe(field("sslmode"));
     await click(testid("db-conn-test"));

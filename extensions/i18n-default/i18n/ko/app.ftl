@@ -125,7 +125,6 @@ settings-language-system = 시스템
 # $error: 설정을 저장하지 못한 이유
 settings-language-failed = 언어를 바꾸지 못했다: { $error }
 
-settings-external-tools = 외부 도구
 settings-orca-title = Orca 에서 Pitwall 열기
 settings-orca-intro = Orca 의 Settings → General → Open in menu 에 앱을 추가하고 아래 값을 적는다. Orca 는 워크트리 폴더나 파일의 절대 경로를 명령 뒤에 붙여 실행한다.
 settings-orca-label = 라벨
@@ -507,7 +506,6 @@ settings-keys-layer-builtin = 내장 기본값
 settings-keys-layer-global = 전역
 settings-keys-layer-shared-tag = 공유
 settings-keys-layer-personal-tag = 개인
-settings-keys-layer-default = 기본값
 settings-keys-personal-only = 개인 파일에만
 settings-keys-reset = 기본값으로
 # 공유 탭에서 개인 레이어가 그 키를 이긴다(V1 실기 2회차 F-6). $file 은 개인 파일의 이름(project.local.toml).
@@ -665,3 +663,10 @@ tabs-action-reveal =
         [win] 프로젝트를 탐색기에서 보기
        *[other] 프로젝트를 파일 관리자에서 보기
     }
+
+# 부품(단추 · 창 · 입력)이 스스로 다는 이름
+part-close = 닫기
+part-maximize = 크게 보기
+part-clear-search = 검색어 지우기
+part-show-password = 비밀번호 보기
+part-hide-password = 비밀번호 숨기기

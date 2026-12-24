@@ -17,7 +17,6 @@ export function settingsStrings(t: Translate) {
       languageSystem: t("settings-language-system"),
       languageFailed: (error: string) => t("settings-language-failed", { error }),
     },
-    externalTools: t("settings-external-tools"),
     /** 표 기반 화면(V1-21 — settings-window.tsx · key-table.tsx). */
     keys: {
       tabs: t("settings-keys-tabs"),
@@ -51,7 +50,6 @@ export function settingsStrings(t: Translate) {
         shared: t("settings-keys-layer-shared-tag"),
         personal: t("settings-keys-layer-personal-tag"),
       },
-      layerDefault: t("settings-keys-layer-default"),
       personalOnly: t("settings-keys-personal-only"),
       reset: t("settings-keys-reset"),
       overridden: (file: string) => t("settings-keys-overridden", { file }),

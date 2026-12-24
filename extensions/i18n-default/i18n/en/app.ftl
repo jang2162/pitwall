@@ -124,7 +124,6 @@ settings-language-system = System
 # $error: why the setting could not be saved
 settings-language-failed = Could not change the language: { $error }
 
-settings-external-tools = External Tools
 settings-orca-title = Open Pitwall from Orca
 settings-orca-intro = In Orca, add an app under Settings → General → Open in menu with the values below. Orca runs the command with the absolute path of a worktree folder or a file appended.
 settings-orca-label = Label
@@ -510,7 +509,6 @@ settings-keys-layer-builtin = Built-in default
 settings-keys-layer-global = Global
 settings-keys-layer-shared-tag = Shared
 settings-keys-layer-personal-tag = Personal
-settings-keys-layer-default = Default
 settings-keys-personal-only = Personal file only
 settings-keys-reset = Reset to Default
 # The personal layer wins the key in the shared tab (V1 field check 2, F-6). $file is the personal file's name (project.local.toml).
@@ -681,3 +679,10 @@ tabs-action-reveal =
         [win] Show Project in Explorer
        *[other] Show Project in File Manager
     }
+
+# Names that shared parts (buttons, dialogs, inputs) give themselves
+part-close = Close
+part-maximize = Maximize
+part-clear-search = Clear Search
+part-show-password = Show Password
+part-hide-password = Hide Password

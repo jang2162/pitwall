@@ -9,7 +9,7 @@
 
 import type { Action } from "@pitwall/keymap";
 import { ERROR_CODE, type Project, RpcCallError, type StorageStatus } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { ShieldAlert } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createStore, useStore } from "zustand";

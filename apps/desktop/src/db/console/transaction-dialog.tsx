@@ -6,7 +6,7 @@
 // 포커스는 [취소] 다 — 커밋도 롤백도 되돌릴 수 없어 Enter 한 번에 어느 쪽도 되지 않게(M2-20 위험 작업 확인과 같은 규칙). 오류 뒤
 // 롤백만 되는 트랜잭션(`failed`)이면 [커밋] 을 끈다.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../../keymap/keymap-provider";

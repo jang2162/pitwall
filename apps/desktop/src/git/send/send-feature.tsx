@@ -29,7 +29,7 @@
 
 import type { Action, ActionRegistry } from "@pitwall/keymap";
 import type { CheckoutRef, GitWorktree, ProjectBundle } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import { Command } from "cmdk";
 import { useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";

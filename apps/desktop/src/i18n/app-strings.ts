@@ -15,6 +15,14 @@ export function appStrings(t: Translate) {
     windowTitles: {
       settings: t("window-title-settings"),
     },
+    /** `@develma/ui` 부품이 스스로 다는 이름(부품의 기본은 한국어다). */
+    parts: {
+      close: t("part-close"),
+      maximize: t("part-maximize"),
+      clearSearch: t("part-clear-search"),
+      showPassword: t("part-show-password"),
+      hidePassword: t("part-hide-password"),
+    },
     actions: {
       find: t("action-find"),
       searchEverywhere: t("action-search-everywhere"),

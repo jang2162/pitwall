@@ -2,7 +2,7 @@
 // 묻는 때와 답에 따라 하는 일은 작업 공간(editor-workspace.tsx 의 `closeTabs` · `confirmWindowClose`)이 정하고, 여기는 묻기만
 // 한다. 바깥을 누르거나 Esc 로 닫으면 [취소] 다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙, keymap-provider.tsx).
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";

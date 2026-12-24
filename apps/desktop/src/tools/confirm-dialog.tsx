@@ -7,7 +7,7 @@
 // 확인 값(`4001` 의 data)만으로 그린다.
 
 import type { ToolConfirmRequired, ToolPackageDetail } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { LOCAL_MACHINE } from "../checkout/checkout";

@@ -391,7 +391,9 @@ const unresolvedText = () =>
 const calls = (method: string) =>
   host.calls.filter((c) => c.method === method).map((c) => c.params);
 const confirmDialog = () =>
-  document.querySelector<HTMLElement>("[data-testid=file-confirm-dialog]");
+  document
+    .querySelector("[data-testid=file-confirm-dialog]")
+    ?.closest<HTMLElement>("[role$=dialog]") ?? null;
 /** [중단] 의 확인 — 위험 작업 다이얼로그(M2-20). */
 const abortDialog = () => document.querySelector<HTMLElement>("[data-testid=git-confirm-dialog]");
 const toasts = () => document.body.textContent ?? "";

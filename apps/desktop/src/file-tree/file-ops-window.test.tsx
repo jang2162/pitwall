@@ -493,7 +493,9 @@ async function answerName(name: string) {
 /** 확인 대화상자의 단추를 누른다. 그 대화상자의 글자를 돌려준다. */
 async function answerConfirm(label: string): Promise<string> {
   const dialog = await vi.waitFor(() => {
-    const el = document.querySelector<HTMLElement>("[data-testid=file-confirm-dialog]");
+    const el = document
+      .querySelector("[data-testid=file-confirm-dialog]")
+      ?.closest<HTMLElement>("[role$=dialog]");
     if (!el) throw new Error("no confirm dialog");
     return el;
   });

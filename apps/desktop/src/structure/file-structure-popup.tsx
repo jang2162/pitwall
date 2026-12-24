@@ -13,7 +13,7 @@
 // - 출처(LSP · 서버 / 인덱스)를 제목 줄에 흐리게 적는다.
 
 import type { Action } from "@pitwall/keymap";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { Command } from "cmdk";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 

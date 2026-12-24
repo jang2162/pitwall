@@ -20,7 +20,7 @@
 //   바이트)라 둘을 갈라 보인다 — 글 `"0xff"` 와 바이트 `0xff` 가 같아 보이지 않게. 처음 포커스 · 이름 치기 · 돌려주는 값은 SQL 과
 //   같다.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import type {
   DbConfirmed,
   DbConfirmRequired,

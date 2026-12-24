@@ -6,7 +6,7 @@
 //   너무 많아 Host 가 셈하지 않았다) 「확인할 수 없음」 을 보이고 확인 단추를 끈다 — 그 reset 은 할 수 없다.
 // - 위험(`danger`)이면 머리에 위험 표시를 두고 처음 포커스는 취소다(Enter 한 번에 덮지 않게).
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import type { GitLostChanges, GitStatusEntry } from "@pitwall/rpc-client";
 import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";

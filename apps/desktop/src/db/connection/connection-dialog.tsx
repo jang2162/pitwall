@@ -16,7 +16,19 @@
 //   (M3-02 재리뷰 N2 — 그동안 `secretRequired` 는 그 탓일 수 있다).
 // - 「옵션」 탭: 저장한 연결이면 그 대상의 에이전트용 표지 기억을 보이고 사람이 푼다(remembered-marks.tsx — M5-17b).
 
-import * as Dialog from "@radix-ui/react-dialog";
+import {
+  Alert,
+  Checkbox,
+  Field,
+  NativeSelect,
+  Radio,
+  RadioGroup,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  TextInput,
+} from "@develma/ui";
 import {
   type DbConnectionEntry,
   type DbConnectionList,
@@ -29,13 +41,15 @@ import {
   type ServerInfo,
   type SslMode,
 } from "@pitwall/rpc-client";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { type UseFormRegisterReturn, useForm } from "react-hook-form";
 
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import type { NotificationInput } from "../../notifications/notifications";
 import { DB_TAG_TOKENS } from "../../theme/tokens";
 import { Button } from "../../ui/button";
+import { Dialog } from "../../ui/dialog";
+import { PasswordInput } from "../../ui/inputs";
 import { ConnectionMark, TlsMark } from "../safety/connection-mark";
 import { DB_ERROR_CODE, DbRefusalMessage, dbRefusal } from "../safety/messages";
 import {
@@ -63,10 +77,6 @@ import { TlsProblemHelp, tlsFailureOf } from "./tls-problem";
 /** 다이얼로그를 열 때 먼저 보일 칸. `ssl` 은 SSL 탭의 `sslmode`. */
 export type DialogFocus = "ssl";
 
-export const SHEET =
-  "sheet-top fixed left-1/2 flex max-h-[86vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg";
-const INPUT =
-  "min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-2 py-0.5 disabled:opacity-50";
 const HINT = "text-ui-sm text-ui-muted-foreground";
 
 export interface ConnectionDialogDeps {
@@ -145,8 +155,9 @@ export function ConnectionDialog({
   onClose(): void;
 }) {
   const T = useDbConnectionStrings();
-  useKeymapPopup(true);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  /** 편집기의 단추 줄이 들어갈 자리 — 칸만 스크롤되고 단추는 늘 보인다. */
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
   const latest = useRef(deps);
   latest.current = deps;
 
@@ -245,28 +256,28 @@ export function ConnectionDialog({
         }
         focusSecret={focusSecret}
         {...(focus !== undefined && { focus })}
+        footer={footer}
         onClose={onClose}
       />
     );
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content data-testid="db-connection-dialog" className={SHEET}>
-          <Dialog.Title className="text-ui-lg font-semibold">{title}</Dialog.Title>
-          <Dialog.Description className="sr-only">{title}</Dialog.Description>
-          {body}
-          {load.kind !== "ready" && (
-            <div className="flex justify-end">
-              <Button size="md" onClick={onClose}>
-                {T.button.cancel}
-              </Button>
-            </div>
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="lg"
+      title={title}
+      onClose={onClose}
+      footer={
+        load.kind === "ready" ? (
+          <div ref={setFooter} className="flex w-full flex-wrap items-center gap-2" />
+        ) : (
+          <Button size="md" onClick={onClose}>
+            {T.button.cancel}
+          </Button>
+        )
+      }
+    >
+      <div data-testid="db-connection-dialog">{body}</div>
+    </Dialog>
   );
 }
 
@@ -322,6 +333,7 @@ function ConnectionEditor({
   entry,
   focusSecret,
   focus,
+  footer,
   onClose,
 }: {
   deps: ConnectionDialogDeps;
@@ -329,9 +341,12 @@ function ConnectionEditor({
   entry: (DbConnectionEntry & { config: NonNullable<DbConnectionEntry["config"]> }) | undefined;
   focusSecret: boolean;
   focus?: DialogFocus;
+  /** 단추 줄을 그릴 자리. */
+  footer: HTMLElement | null;
   onClose(): void;
 }) {
   const T = useDbConnectionStrings();
+  const formId = useId();
   const editing = entry !== undefined;
   const { fields, drivers, list, hosts } = loaded;
   const trusted = list.trusted;
@@ -395,6 +410,7 @@ function ConnectionEditor({
   const production = watch("production");
   const readOnly = watch("readOnly");
   const hostRef = watch("hostRef");
+  const location = watch("location");
   useEffect(() => {
     if (!directChosen.current) setDirect(hostRef !== "" && !hostNames.includes(hostRef));
     // 목록이 도착할 때만 다시 정한다 — 칸을 고칠 때마다 바꾸지 않는다.
@@ -539,379 +555,376 @@ function ConnectionEditor({
   });
   const error = (key: keyof ConnectionForm) => {
     const message = formState.errors[key]?.message;
-    return message ? (
-      <p role="alert" data-error={key} className="text-ui-sm text-ui-danger">
-        {message}
-      </p>
-    ) : null;
+    return message
+      ? {
+          isInvalid: true,
+          errorMessage: (
+            <span role="alert" data-error={key}>
+              {message}
+            </span>
+          ),
+        }
+      : {};
   };
-
-  const tabButton = (t: TabId) => (
-    <button
-      key={t}
-      type="button"
-      role="tab"
-      data-tab={t}
-      aria-selected={visibleTab === t}
-      className={`rounded-t-sm border-b-2 px-3 py-1 ${visibleTab === t ? "border-ui-accent" : "border-transparent text-ui-muted-foreground"}`}
-      onClick={() => setTab(t)}
-    >
-      {T.tab[t]}
-    </button>
-  );
 
   const portSpec = fields.get("port");
   const port = defaultPort(driver);
 
   return (
     <form
+      id={formId}
       data-testid="db-connection-form"
-      className="flex min-h-0 flex-col gap-3"
+      className="flex flex-col gap-3"
       autoComplete="off"
       onSubmit={(e) => void save(e)}
     >
       {list.stateProblem !== null && (
-        <p role="alert" data-testid="db-conn-state-problem" className="break-all text-ui-danger">
+        <Alert color="danger" role="alert" data-testid="db-conn-state-problem">
           {T.password.stateProblem(list.stateProblem)}
-        </p>
+        </Alert>
       )}
-      <div role="tablist" className="flex gap-1 border-b border-ui-border">
-        {tabs.map(tabButton)}
-      </div>
+      <Tabs selectedKey={visibleTab} onSelectionChange={(key) => setTab(key as TabId)}>
+        <TabList aria-label={T.title.new}>
+          {tabs.map((t) => (
+            <Tab key={t} id={t}>
+              {T.tab[t]}
+            </Tab>
+          ))}
+        </TabList>
 
-      {/* 탭은 모두 그려 두고 숨긴다 — 비밀번호 칸(제어하지 않는 칸)의 값이 탭을 바꿔도 남게. */}
-      <div
-        role="tabpanel"
-        data-panel="general"
-        hidden={visibleTab !== "general"}
-        className="flex flex-col gap-2"
-      >
-        <Row label={T.field.name}>
-          <input
-            className={INPUT}
-            {...register("name", required(T.field.name))}
-            data-field="name"
-          />
-        </Row>
-        {error("name")}
-        <Row label={T.field.id} hint={T.field.idHint}>
-          <input
-            className={INPUT}
-            readOnly={editing}
-            {...withChange(register("id", required(T.field.id)), () => (idTouched.current = true))}
-            data-field="id"
-          />
-        </Row>
-        {error("id")}
-        {fields.has("driver") && (
-          <Row label={T.field.driver}>
-            <select className={INPUT} {...register("driver")} data-field="driver">
-              {(fields.get("driver")?.values ?? []).map((d) => (
-                <option
-                  key={d}
-                  value={d}
-                  disabled={drivers !== undefined && !drivers.some((i) => i.kind === d)}
-                >
-                  {T.field.driverName(d)}
-                </option>
-              ))}
-            </select>
-          </Row>
-        )}
-        {applies("host") && (
-          <Row label={T.field.host} hint={tunnel ? T.field.hostTunnel : undefined}>
-            <input
-              className={INPUT}
-              {...register(
-                "host",
-                requiredIf(T.field.host, (all) => all.driver !== "sqlite"),
-              )}
-              data-field="host"
-            />
-          </Row>
-        )}
-        {applies("host") && error("host")}
-        {applies("port") && (
-          <Row label={T.field.port}>
-            <input
-              className={INPUT}
-              inputMode="numeric"
-              placeholder={port === null ? "" : T.field.portDefault(String(port))}
-              {...(portSpec?.minimum !== undefined && { min: portSpec.minimum })}
-              {...(portSpec?.maximum !== undefined && { max: portSpec.maximum })}
-              {...register("port")}
-              data-field="port"
-            />
-          </Row>
-        )}
-        {applies("database") && (
-          <Row label={driver === "redis" ? T.field.databaseRedis : T.field.database}>
-            <input className={INPUT} {...register("database")} data-field="database" />
-          </Row>
-        )}
-        {applies("user") && (
-          <Row label={T.field.user}>
-            <input className={INPUT} {...register("user")} data-field="user" />
-          </Row>
-        )}
-        {applies("path") && (
-          <Row label={T.field.path} hint={T.field.pathHint}>
-            <input
-              className={INPUT}
-              {...register(
-                "path",
-                requiredIf(T.field.path, (all) => all.driver === "sqlite"),
-              )}
-              data-field="path"
-            />
-          </Row>
-        )}
-        {applies("path") && error("path")}
-        {applies("password") && (
-          <fieldset className="flex flex-col gap-1" data-testid="db-conn-password-group">
-            <Row label={T.password.label}>
-              <select className={INPUT} {...register("passwordSource")} data-field="passwordSource">
-                <option value="none">{T.password.source.none}</option>
-                <option value="keychain">{T.password.source.keychain}</option>
-                <option value="env">{T.password.source.env}</option>
-              </select>
-            </Row>
-            {/* 칸은 늘 그려 두고(값이 남게) 키체인일 때만 보인다. */}
-            <div hidden={!keychain} className="flex flex-col gap-1">
-              <Row label="">
-                <input
-                  ref={password}
-                  type="password"
-                  name="db-connection-password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={!trusted}
-                  aria-label={T.password.label}
-                  data-testid="db-conn-password"
-                  className={INPUT}
-                />
-              </Row>
-              <p className={HINT} data-testid="db-conn-password-note">
-                {!trusted ? T.password.untrusted : (note ?? T.password.hint)}
-              </p>
-            </div>
-            {network && passwordSource === "env" && (
-              <>
-                <Row label={T.password.envVariable}>
-                  <input
-                    className={INPUT}
-                    spellCheck={false}
-                    {...register(
-                      "envVariable",
-                      requiredIf(
-                        T.password.envVariable,
-                        (all) => all.driver !== "sqlite" && all.passwordSource === "env",
-                      ),
-                    )}
-                    data-field="envVariable"
-                  />
-                </Row>
-                {error("envVariable")}
-                <p className={HINT}>{T.password.envHint}</p>
-              </>
-            )}
-          </fieldset>
-        )}
-      </div>
-
-      <div
-        role="tabpanel"
-        data-panel="ssh"
-        hidden={visibleTab !== "ssh"}
-        className="flex flex-col gap-2"
-      >
-        <label className="flex items-center gap-2">
-          <input type="checkbox" {...register("tunnel")} data-field="tunnel" />
-          {T.ssh.use}
-        </label>
-        {tunnel && (
-          <>
-            <Row label={T.ssh.host}>
-              <select
-                className={INPUT}
-                value={direct ? "" : hostRef}
-                disabled={hostNames.length === 0}
-                data-field="hostPick"
-                onChange={(e) => {
-                  directChosen.current = true;
-                  if (e.target.value === "") setDirect(true);
-                  else {
-                    setDirect(false);
-                    setValue("hostRef", e.target.value, { shouldDirty: true });
-                  }
-                }}
-              >
-                <option value="">{T.ssh.direct}</option>
-                {hostNames.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
+        {/* 탭은 모두 그려 두고 숨긴다 — 비밀번호 칸(제어하지 않는 칸)의 값이 탭을 바꿔도 남게. */}
+        <Panel id="general">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={T.field.name} {...error("name")}>
+              <TextInput
+                size="sm"
+                {...register("name", required(T.field.name))}
+                data-field="name"
+              />
+            </Field>
+            <Field label={T.field.id} description={T.field.idHint} {...error("id")}>
+              <TextInput
+                size="sm"
+                readonly={editing}
+                {...withChange(
+                  register("id", required(T.field.id)),
+                  () => (idTouched.current = true),
+                )}
+                data-field="id"
+              />
+            </Field>
+          </div>
+          {fields.has("driver") && (
+            <Field label={T.field.driver}>
+              <NativeSelect size="sm" {...register("driver")} data-field="driver">
+                {(fields.get("driver")?.values ?? []).map((d) => (
+                  <option
+                    key={d}
+                    value={d}
+                    disabled={drivers !== undefined && !drivers.some((i) => i.kind === d)}
+                  >
+                    {T.field.driverName(d)}
                   </option>
                 ))}
-              </select>
-            </Row>
-            <Row label="">
-              <input
-                className={INPUT}
-                spellCheck={false}
-                placeholder={T.ssh.directPlaceholder}
-                readOnly={!direct && hostNames.length > 0}
-                {...register(
-                  "hostRef",
-                  requiredIf(T.ssh.host, (all) => all.driver !== "sqlite" && all.tunnel),
-                )}
-                data-field="hostRef"
-              />
-            </Row>
-            {error("hostRef")}
-            <p className={HINT}>
-              {hosts.kind === "untrusted"
-                ? T.ssh.untrusted
-                : hosts.kind === "loading"
-                  ? T.loading
-                  : hostNames.length === 0
-                    ? T.ssh.noHosts
-                    : T.ssh.pick}
-            </p>
-          </>
-        )}
-        <p className={HINT}>{T.ssh.hint}</p>
-      </div>
-
-      <div
-        role="tabpanel"
-        data-panel="ssl"
-        hidden={visibleTab !== "ssl"}
-        className="flex flex-col gap-2"
-      >
-        <Row label={T.ssl.mode} hint={keepAutomaticSslMode() ? T.ssl.auto : undefined}>
-          <select
-            className={INPUT}
-            {...withChange(register("sslmode"), () => (sslChosen.current = true))}
-            data-field="sslmode"
-          >
-            {sslValues.map((mode) => {
-              const refused = accepted !== undefined && !accepted.includes(mode);
-              return (
-                <option
-                  key={mode}
-                  value={mode}
-                  disabled={refused}
-                  data-unsupported={refused ? "true" : undefined}
-                  title={refused ? unsupportedReason(T.ssl, driver, driverName, mode) : undefined}
+              </NativeSelect>
+            </Field>
+          )}
+          {(applies("host") || applies("port")) && (
+            <div className="grid grid-cols-[1fr_8rem] gap-3">
+              {applies("host") && (
+                <Field
+                  label={T.field.host}
+                  description={tunnel ? T.field.hostTunnel : undefined}
+                  {...error("host")}
                 >
-                  {mode}
-                </option>
-              );
-            })}
-          </select>
-        </Row>
-        {UNVERIFIED_MODES.has(sslmode) && (
-          <p
-            data-testid="db-conn-ssl-warning"
-            data-warning="unverified"
-            className="text-db-insecure"
-          >
-            {T.ssl.unverified}
-          </p>
-        )}
-        {plaintext && (
-          <p
-            data-testid="db-conn-ssl-warning"
-            data-warning="plaintext"
-            className="text-db-insecure"
-          >
-            {T.ssl.plaintext}
-          </p>
-        )}
-        {accepted !== undefined && sslValues.some((m) => !accepted.includes(m)) && (
-          <ul data-testid="db-conn-ssl-unsupported-list" className={HINT}>
-            {sslValues
-              .filter((m) => !accepted.includes(m))
-              .map((m) => (
-                <li key={m} data-mode={m}>
-                  {m}: {unsupportedReason(T.ssl, driver, driverName, m)}
-                </li>
-              ))}
-          </ul>
-        )}
-        {unsupportedChosen && (
-          <p role="alert" data-testid="db-conn-ssl-unsupported" className="text-ui-warning">
-            {T.ssl.unsupportedChosen} — {unsupportedReason(T.ssl, driver, driverName, sslmode)}
-          </p>
-        )}
-        {(["sslrootcert", "sslcert", "sslkey"] as const).map((key) => (
-          <Row
-            key={key}
-            label={T.ssl[key === "sslrootcert" ? "rootcert" : key === "sslcert" ? "cert" : "key"]}
-          >
-            <input className={INPUT} spellCheck={false} {...register(key)} data-field={key} />
-          </Row>
-        ))}
-        <p className={HINT}>{T.ssl.pathHint}</p>
-      </div>
+                  <TextInput
+                    size="sm"
+                    {...register(
+                      "host",
+                      requiredIf(T.field.host, (all) => all.driver !== "sqlite"),
+                    )}
+                    data-field="host"
+                  />
+                </Field>
+              )}
+              {applies("port") && (
+                <Field label={T.field.port}>
+                  <TextInput
+                    size="sm"
+                    inputMode="numeric"
+                    placeholder={port === null ? "" : T.field.portDefault(String(port))}
+                    {...(portSpec?.minimum !== undefined && { min: portSpec.minimum })}
+                    {...(portSpec?.maximum !== undefined && { max: portSpec.maximum })}
+                    {...register("port")}
+                    data-field="port"
+                  />
+                </Field>
+              )}
+            </div>
+          )}
+          {(applies("database") || applies("user")) && (
+            <div className="grid grid-cols-2 gap-3">
+              {applies("database") && (
+                <Field label={driver === "redis" ? T.field.databaseRedis : T.field.database}>
+                  <TextInput size="sm" {...register("database")} data-field="database" />
+                </Field>
+              )}
+              {applies("user") && (
+                <Field label={T.field.user}>
+                  <TextInput size="sm" {...register("user")} data-field="user" />
+                </Field>
+              )}
+            </div>
+          )}
+          {applies("path") && (
+            <Field label={T.field.path} description={T.field.pathHint} {...error("path")}>
+              <TextInput
+                size="sm"
+                {...register(
+                  "path",
+                  requiredIf(T.field.path, (all) => all.driver === "sqlite"),
+                )}
+                data-field="path"
+              />
+            </Field>
+          )}
+          {applies("password") && (
+            <div className="flex flex-col gap-1" data-testid="db-conn-password-group">
+              <div className="grid grid-cols-2 items-end gap-3">
+                <Field label={T.password.label}>
+                  <NativeSelect
+                    size="sm"
+                    {...register("passwordSource")}
+                    data-field="passwordSource"
+                  >
+                    <option value="none">{T.password.source.none}</option>
+                    <option value="keychain">{T.password.source.keychain}</option>
+                    <option value="env">{T.password.source.env}</option>
+                  </NativeSelect>
+                </Field>
+                {/* 칸은 늘 그려 두고(값이 남게) 키체인일 때만 보인다. */}
+                <div hidden={!keychain}>
+                  <PasswordInput
+                    ref={password}
+                    size="sm"
+                    name="db-connection-password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={!trusted}
+                    aria-label={T.password.label}
+                    data-testid="db-conn-password"
+                    className="w-full"
+                  />
+                </div>
+                {network && passwordSource === "env" && (
+                  <Field label={T.password.envVariable} {...error("envVariable")}>
+                    <TextInput
+                      size="sm"
+                      spellCheck={false}
+                      {...register(
+                        "envVariable",
+                        requiredIf(
+                          T.password.envVariable,
+                          (all) => all.driver !== "sqlite" && all.passwordSource === "env",
+                        ),
+                      )}
+                      data-field="envVariable"
+                    />
+                  </Field>
+                )}
+              </div>
+              {keychain && (
+                <p className={HINT} data-testid="db-conn-password-note">
+                  {!trusted ? T.password.untrusted : (note ?? T.password.hint)}
+                </p>
+              )}
+              {network && passwordSource === "env" && <p className={HINT}>{T.password.envHint}</p>}
+            </div>
+          )}
+        </Panel>
 
-      <div
-        role="tabpanel"
-        data-panel="options"
-        hidden={visibleTab !== "options"}
-        className="flex flex-col gap-2"
-      >
-        <label className="flex items-center gap-2" title={T.options.readOnlyHint}>
-          <input type="checkbox" {...register("readOnly")} data-field="readOnly" />
-          {T.options.readOnly}
-        </label>
-        <label className="flex items-center gap-2" title={T.options.productionHint}>
-          <input type="checkbox" {...register("production")} data-field="production" />
-          {T.options.production}
-        </label>
-        <p className={HINT}>{T.options.productionHint}</p>
-        {editing && (
-          <RememberedMarks deps={deps} connectionId={entry.id} name={entry.config.name} />
-        )}
-        <Row label={T.options.color}>
-          <select className={INPUT} {...register("color")} data-field="color">
-            <option value="">{T.options.colorNone}</option>
-            {DB_TAG_TOKENS.map((tag) => (
-              <option key={tag} value={tag}>
-                {T.options.colorTag(tag)}
-              </option>
-            ))}
-            {color !== "" && !(DB_TAG_TOKENS as readonly string[]).includes(color) && (
-              <option value={color}>{color}</option>
-            )}
-          </select>
-          <ConnectionMark production={production} readOnly={readOnly} color={color || null} />
-        </Row>
-        <Row label={T.options.connectTimeout} hint={T.options.connectTimeoutHint}>
-          <input
-            className={INPUT}
-            inputMode="numeric"
-            {...register("connectTimeout")}
-            data-field="connectTimeout"
-          />
-        </Row>
-      </div>
+        <Panel id="ssh">
+          <div data-field="tunnel">
+            <Checkbox isSelected={tunnel} onChange={(on) => setValue("tunnel", on)}>
+              {T.ssh.use}
+            </Checkbox>
+          </div>
+          {tunnel && (
+            <>
+              <Field label={T.ssh.host}>
+                <NativeSelect
+                  size="sm"
+                  value={direct ? "" : hostRef}
+                  disabled={hostNames.length === 0}
+                  data-field="hostPick"
+                  onChange={(e) => {
+                    directChosen.current = true;
+                    if (e.target.value === "") setDirect(true);
+                    else {
+                      setDirect(false);
+                      setValue("hostRef", e.target.value, { shouldDirty: true });
+                    }
+                  }}
+                >
+                  <option value="">{T.ssh.direct}</option>
+                  {hostNames.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field
+                description={
+                  hosts.kind === "untrusted"
+                    ? T.ssh.untrusted
+                    : hosts.kind === "loading"
+                      ? T.loading
+                      : hostNames.length === 0
+                        ? T.ssh.noHosts
+                        : T.ssh.pick
+                }
+                {...error("hostRef")}
+              >
+                <TextInput
+                  size="sm"
+                  spellCheck={false}
+                  aria-label={T.ssh.directPlaceholder}
+                  placeholder={T.ssh.directPlaceholder}
+                  readonly={!direct && hostNames.length > 0}
+                  {...register(
+                    "hostRef",
+                    requiredIf(T.ssh.host, (all) => all.driver !== "sqlite" && all.tunnel),
+                  )}
+                  data-field="hostRef"
+                />
+              </Field>
+            </>
+          )}
+          <p className={HINT}>{T.ssh.hint}</p>
+        </Panel>
 
-      <fieldset
-        className="flex flex-col gap-1 border-t border-ui-border pt-2"
-        data-testid="db-conn-location"
-      >
-        <span>{T.location.label}</span>
-        <label className="flex items-center gap-2">
-          <input type="radio" value="shared" {...register("location")} />
-          {T.location.shared(id || "<id>")}
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="radio" value="local" {...register("location")} />
-          {T.location.local(id || "<id>")}
-        </label>
-        <p className={HINT}>{T.location.localHint}</p>
-      </fieldset>
+        <Panel id="ssl">
+          <Field label={T.ssl.mode} description={keepAutomaticSslMode() ? T.ssl.auto : undefined}>
+            <NativeSelect
+              size="sm"
+              {...withChange(register("sslmode"), () => (sslChosen.current = true))}
+              data-field="sslmode"
+            >
+              {sslValues.map((mode) => {
+                const refused = accepted !== undefined && !accepted.includes(mode);
+                return (
+                  <option
+                    key={mode}
+                    value={mode}
+                    disabled={refused}
+                    data-unsupported={refused ? "true" : undefined}
+                    title={refused ? unsupportedReason(T.ssl, driver, driverName, mode) : undefined}
+                  >
+                    {mode}
+                  </option>
+                );
+              })}
+            </NativeSelect>
+          </Field>
+          {UNVERIFIED_MODES.has(sslmode) && (
+            <p
+              data-testid="db-conn-ssl-warning"
+              data-warning="unverified"
+              className="text-db-insecure"
+            >
+              {T.ssl.unverified}
+            </p>
+          )}
+          {plaintext && (
+            <p
+              data-testid="db-conn-ssl-warning"
+              data-warning="plaintext"
+              className="text-db-insecure"
+            >
+              {T.ssl.plaintext}
+            </p>
+          )}
+          {accepted !== undefined && sslValues.some((m) => !accepted.includes(m)) && (
+            <ul data-testid="db-conn-ssl-unsupported-list" className={HINT}>
+              {sslValues
+                .filter((m) => !accepted.includes(m))
+                .map((m) => (
+                  <li key={m} data-mode={m}>
+                    {m}: {unsupportedReason(T.ssl, driver, driverName, m)}
+                  </li>
+                ))}
+            </ul>
+          )}
+          {unsupportedChosen && (
+            <p role="alert" data-testid="db-conn-ssl-unsupported" className="text-ui-warning">
+              {T.ssl.unsupportedChosen} — {unsupportedReason(T.ssl, driver, driverName, sslmode)}
+            </p>
+          )}
+          {(["sslrootcert", "sslcert", "sslkey"] as const).map((key) => (
+            <Field
+              key={key}
+              label={T.ssl[key === "sslrootcert" ? "rootcert" : key === "sslcert" ? "cert" : "key"]}
+            >
+              <TextInput size="sm" spellCheck={false} {...register(key)} data-field={key} />
+            </Field>
+          ))}
+          <p className={HINT}>{T.ssl.pathHint}</p>
+        </Panel>
+
+        <Panel id="options">
+          <div data-field="readOnly" title={T.options.readOnlyHint}>
+            <Checkbox isSelected={readOnly} onChange={(on) => setValue("readOnly", on)}>
+              {T.options.readOnly}
+            </Checkbox>
+          </div>
+          <div data-field="production" title={T.options.productionHint}>
+            <Checkbox isSelected={production} onChange={(on) => setValue("production", on)}>
+              {T.options.production}
+            </Checkbox>
+          </div>
+          <p className={HINT}>{T.options.productionHint}</p>
+          {editing && (
+            <RememberedMarks deps={deps} connectionId={entry.id} name={entry.config.name} />
+          )}
+          <div className="flex items-end gap-2">
+            <Field label={T.options.color} className="flex-1">
+              <NativeSelect size="sm" {...register("color")} data-field="color">
+                <option value="">{T.options.colorNone}</option>
+                {DB_TAG_TOKENS.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {T.options.colorTag(tag)}
+                  </option>
+                ))}
+                {color !== "" && !(DB_TAG_TOKENS as readonly string[]).includes(color) && (
+                  <option value={color}>{color}</option>
+                )}
+              </NativeSelect>
+            </Field>
+            <ConnectionMark production={production} readOnly={readOnly} color={color || null} />
+          </div>
+          <Field label={T.options.connectTimeout} description={T.options.connectTimeoutHint}>
+            <TextInput
+              size="sm"
+              inputMode="numeric"
+              {...register("connectTimeout")}
+              data-field="connectTimeout"
+            />
+          </Field>
+        </Panel>
+      </Tabs>
+
+      <div data-testid="db-conn-location" className="border-t border-ui-border pt-3">
+        <Field label={T.location.label} description={T.location.localHint}>
+          <RadioGroup
+            value={location}
+            onChange={(value) => setValue("location", value as ConnectionForm["location"])}
+          >
+            <Radio value="shared">{T.location.shared(id || "<id>")}</Radio>
+            <Radio value="local">{T.location.local(id || "<id>")}</Radio>
+          </RadioGroup>
+        </Field>
+      </div>
 
       {test && (
         <div
@@ -940,33 +953,28 @@ function ConnectionEditor({
                   accepted?.includes("require") !== false && { onUseRequire: switchToRequire })}
               />
             ) : (
-              <p role="alert" className="break-all text-ui-danger">
+              <Alert color="danger" role="alert">
                 {test.text}
-              </p>
+              </Alert>
             ))}
         </div>
       )}
       {saveError !== undefined && (
-        <p role="alert" data-testid="db-conn-save-error" className="break-all text-ui-danger">
+        <Alert color="danger" role="alert" data-testid="db-conn-save-error">
           {typeof saveError === "object" && saveError !== null && "secret" in saveError
             ? T.secretFailed(errorText((saveError as { secret: unknown }).secret))
             : T.saveFailed(errorText(saveError))}
-        </p>
+        </Alert>
       )}
 
       {summary && (
-        <p
-          role="alert"
-          data-testid="db-conn-ssl-summary"
-          data-warning={summary}
-          className="text-db-insecure"
-        >
+        <Alert color="warn" role="alert" data-testid="db-conn-ssl-summary" data-warning={summary}>
           {summary === "unsupported"
             ? `${T.ssl.unsupportedChosen} — ${unsupportedReason(T.ssl, driver, driverName, sslmode)}`
             : summary === "plaintext"
               ? T.ssl.plaintext
               : T.ssl.unverified}
-        </p>
+        </Alert>
       )}
       {followed && (
         <p
@@ -978,29 +986,35 @@ function ConnectionEditor({
           {T.ssl.followed(followed.from, followed.to)}
         </p>
       )}
-      <div className="flex items-center justify-end gap-2">
-        <span className={`mr-auto ${HINT}`}>{T.test.draft}</span>
-        <Button
-          size="md"
-          disabled={!trusted || test?.kind === "running" || unsupportedChosen}
-          data-testid="db-conn-test"
-          onClick={() => void runTest()}
-        >
-          {test?.kind === "running" ? T.button.testing : T.button.test}
-        </Button>
-        <Button size="md" onClick={onClose}>
-          {T.button.cancel}
-        </Button>
-        <Button
-          variant="primary"
-          size="md"
-          type="submit"
-          disabled={saving || unsupportedChosen}
-          data-testid="db-conn-save"
-        >
-          {saving ? T.button.saving : T.button.save}
-        </Button>
-      </div>
+      <p className={HINT}>{T.test.draft}</p>
+      {footer &&
+        createPortal(
+          <>
+            <Button
+              size="md"
+              className="mr-auto"
+              disabled={!trusted || test?.kind === "running" || unsupportedChosen}
+              data-testid="db-conn-test"
+              onClick={() => void runTest()}
+            >
+              {test?.kind === "running" ? T.button.testing : T.button.test}
+            </Button>
+            <Button size="md" onClick={onClose}>
+              {T.button.cancel}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              type="submit"
+              form={formId}
+              disabled={saving || unsupportedChosen}
+              data-testid="db-conn-save"
+            >
+              {saving ? T.button.saving : T.button.save}
+            </Button>
+          </>,
+          footer,
+        )}
     </form>
   );
 }
@@ -1019,22 +1033,13 @@ function withChange<N extends string>(
   };
 }
 
-function Row({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string | undefined;
-  children: ReactNode;
-}) {
+/** 탭 하나의 칸들. 고르지 않은 탭도 남겨 두고(값이 사라지지 않게) 보이지만 않게 한다. */
+function Panel({ id, children }: { id: TabId; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <label className="flex items-center gap-2">
-        <span className="w-28 flex-none text-ui-muted-foreground">{label}</span>
+    <TabPanel id={id} shouldForceMount className="mt-3 data-[inert]:hidden">
+      <div data-panel={id} className="flex flex-col gap-3">
         {children}
-      </label>
-      {hint && <p className={`pl-30 ${HINT}`}>{hint}</p>}
-    </div>
+      </div>
+    </TabPanel>
   );
 }

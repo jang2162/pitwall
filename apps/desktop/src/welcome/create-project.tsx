@@ -4,7 +4,7 @@
 // 않는다(ui/ime.ts).
 
 import type { ConfigMode, Project } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { useMemo, useRef, useState } from "react";
 
 import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";

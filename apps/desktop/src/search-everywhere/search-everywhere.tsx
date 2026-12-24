@@ -16,7 +16,7 @@
 // - 조합을 확정하는 Enter 는 cmdk 가 고르지 않고, 조합을 취소하는 Esc 는 팝업을 닫지 않는다(ui/ime.ts). Tab 도 조합 중이면 탭을
 //   돌지 않는다.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { Command } from "cmdk";
 import {
   type ComponentType,

@@ -17,7 +17,7 @@
 
 import { matchScore } from "@pitwall/keymap";
 import type { GitBranch, GitWorktree } from "@pitwall/rpc-client";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { Command } from "cmdk";
 import { ArrowLeft, Star } from "lucide-react";
 import { type ReactNode, useState } from "react";

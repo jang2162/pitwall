@@ -5,7 +5,7 @@
 // 열어 주지 않아 같은 구성(Radix Dialog 안의 `Command`)을 여기서 직접 짠다. `cmdk-dialog` 속성은 그대로 단다.
 
 import { matchScore } from "@pitwall/keymap";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "./radix-dialog";
 import { Command } from "cmdk";
 import type { ReactNode } from "react";
 

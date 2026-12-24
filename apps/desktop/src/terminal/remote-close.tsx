@@ -7,7 +7,7 @@
 //   셸은 연결 수명이라 그 머신이 거절한다 — 그 까닭을 알리고 탭은 그대로 둔다. 실행은 Host 의 것이라 그대로 돈다.
 // - 문장에 그 머신의 이름이 든다(M7-11 의 `TargetMachineLine`).
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { LOCAL_MACHINE } from "../checkout/checkout";

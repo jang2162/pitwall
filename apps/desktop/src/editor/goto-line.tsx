@@ -5,7 +5,7 @@
 // 자리를 내비게이션 기록에 넣는다, M4-09)로 넘긴다.
 
 import type { EditorView } from "@codemirror/view";
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../ui/radix-dialog";
 import { type ReactNode, useCallback, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";

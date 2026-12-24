@@ -39,7 +39,6 @@ import {
   Column,
   NativeSelect,
   Row,
-  SearchInput,
   SettingsRow,
   Switch,
   Table,
@@ -54,6 +53,7 @@ import { type McpStrings, useMcpStrings } from "../mcp/strings";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
+import { SearchInput } from "../ui/inputs";
 import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
 import { ALERT, Block, NOTE, rowError, Section, WARNING } from "./parts";

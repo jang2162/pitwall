@@ -7,7 +7,7 @@
 // 같다(실기 3회차 O-10). 보내는 동안은 그 머신을 쥔다(`hold`) — 활성 체크아웃을 바꿔도 그 머신 연결이 닫혀 결과(「업데이트했다」 알림)를
 // 잃지 않게.
 
-import * as Dialog from "@radix-ui/react-dialog";
+import * as Dialog from "../../ui/radix-dialog";
 import type { GitPullMode, GitRefs, RpcClient } from "@pitwall/rpc-client";
 import { useRef, useState } from "react";
 
