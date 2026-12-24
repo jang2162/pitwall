@@ -419,9 +419,10 @@ function StripView({
         <Button
           variant="ghost"
           size="icon"
+          muted
           aria-label={T.newTab}
           shortcut={newTabKey}
-          className="mx-1 flex-none text-ui-muted-foreground"
+          className="mx-1 flex-none"
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             if (e.button !== 0) return;
@@ -441,7 +442,7 @@ function StripView({
           <span className="min-w-0 flex-1 break-words">
             {T.failed(failure.command, errorText(failure.error))}
           </span>
-          <Button variant="ghost" size="icon-sm" aria-label={T.dismiss} onClick={dismiss}>
+          <Button variant="ghost" size="icon" aria-label={T.dismiss} onClick={dismiss}>
             <X size={12} aria-hidden />
           </Button>
         </div>
@@ -569,7 +570,7 @@ function TabItem({
       </Tooltip>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         tabIndex={-1}
         aria-label={T.close(tab.name)}
         // 단축키는 보이는 탭을 닫는다.

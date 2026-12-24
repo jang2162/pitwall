@@ -345,12 +345,7 @@ function AccessDialog({ asked }: { asked: Asked }) {
             <Button size="md" data-action="run" disabled={busy} onClick={() => void submit()}>
               {need.kind === "secret" ? T.secret.save : T.approve.run}
             </Button>
-            <Button
-              variant="neutral"
-              size="md"
-              data-action="cancel"
-              onClick={() => asked.answer(false)}
-            >
+            <Button size="md" data-action="cancel" onClick={() => asked.answer(false)}>
               {T.cancel}
             </Button>
           </div>

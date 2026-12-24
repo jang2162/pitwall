@@ -152,7 +152,7 @@ export function RemoteDevices({
                   <Button variant="danger" disabled={busy} onClick={() => unpair(device)}>
                     {T.unpairConfirm}
                   </Button>
-                  <Button variant="neutral" autoFocus onClick={() => setAsking(undefined)}>
+                  <Button autoFocus onClick={() => setAsking(undefined)}>
                     {T.cancel}
                   </Button>
                 </div>

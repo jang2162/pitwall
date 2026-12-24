@@ -212,11 +212,11 @@ function ToolButton({
     <Button
       variant="ghost"
       size="icon"
+      muted
       aria-label={label}
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className="text-ui-muted-foreground enabled:hover:text-ui-foreground aria-pressed:text-ui-foreground"
     >
       {children}
     </Button>

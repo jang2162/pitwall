@@ -1,9 +1,9 @@
 // 공용 단추(src/ui/button.tsx)의 실브라우저 검사(19-v1-plan V1-43). happy-dom 은 CSS 를 계산하지 않아 단추가 실제로 토큰 색으로
 // 칠해지는지는 진짜 브라우저에서만 보인다.
 //
-// - 주소에 `dialog` 가 없으면: 라이트 · 다크마다 변형 다섯을 그리고, 계산된 색(`getComputedStyle`)이 토큰 색인지 본다 — primary 의
-//   배경 · 글자(`ui.primaryBackground` · `ui.accentForeground`), neutral 의 배경 · 글자, secondary 의 배경 · 테두리 · 글자, danger 의 글자 · 테두리(`ui.danger`),
-//   ghost 는 배경이 없다. 결과는 `window.__buttonCheck` 와 페이지 제목(`done ok` · `done FAIL`)에 남는다.
+// - 주소에 `dialog` 가 없으면: 라이트 · 다크마다 변형 넷을 그리고, 계산된 색(`getComputedStyle`)이 토큰 색인지 본다 — primary 의
+//   배경 · 글자(`ui.primaryBackground` · `ui.accentForeground`), secondary 의 배경 · 글자, danger 의 글자 · 테두리(`ui.danger`),
+//   ghost 는 배경 · 테두리가 없다. 결과는 `window.__buttonCheck` 와 페이지 제목(`done ok` · `done FAIL`)에 남는다.
 // - `?dialog=<이름>&theme=<light|dark>` 면 그 대화상자 하나를 그린다(스크린숏용 — 이름은 아래 `DIALOGS`). 제목은 곧바로 `done ok`.
 //
 // 만들기: `pnpm --filter @pitwall/desktop exec vite build perf/button-check --config perf/button-check/vite.config.ts --outDir <폴더>
@@ -25,7 +25,8 @@ import { ConfirmDialog } from "../../src/git/dialogs/git-dialogs";
 import { bundledLocalization } from "../../src/i18n/testing";
 import { RunCloseDialog } from "../../src/run/run-close";
 import { RemoteCloseDialog } from "../../src/terminal/remote-close";
-import { applyTokens, parseTheme, tokenCssVar } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme, tokenCssVar } from "../../src/theme/tokens";
 import { Button, type ButtonVariant } from "../../src/ui/button";
 
 declare global {
@@ -35,6 +36,7 @@ declare global {
 }
 
 const theme = parseTheme(defaultTheme);
+const applyTheme = documentThemeApplier(document.documentElement);
 const params = new URLSearchParams(location.search);
 
 function UnsavedAsk() {
@@ -88,9 +90,9 @@ const TRANSPARENT = "rgba(0, 0, 0, 0)";
 function colors(root: HTMLElement) {
   const failures: string[] = [];
   const seen: Record<string, Record<string, string>> = {};
-  const variants: ButtonVariant[] = ["primary", "neutral", "secondary", "ghost", "danger"];
+  const variants: ButtonVariant[] = ["primary", "secondary", "ghost", "danger"];
   for (const appearance of ["light", "dark"] as const) {
-    applyTokens(document.documentElement.style, theme.variants[appearance]!);
+    applyTheme(theme, appearance);
     const reactRoot = createRoot(root);
     flushSync(() =>
       reactRoot.render(
@@ -107,7 +109,6 @@ function colors(root: HTMLElement) {
       primary: tokenColor("ui.primaryBackground"),
       accentForeground: tokenColor("ui.accentForeground"),
       panel: tokenColor("ui.panelBackground"),
-      border: tokenColor("ui.border"),
       foreground: tokenColor("ui.foreground"),
       danger: tokenColor("ui.danger"),
     };
@@ -119,17 +120,10 @@ function colors(root: HTMLElement) {
     };
     expect("primary background", style("primary").backgroundColor, want.primary);
     expect("primary text", style("primary").color, want.accentForeground);
-    expect(
-      "neutral background",
-      style("neutral").backgroundColor,
-      tokenColor("ui.mutedForeground"),
-    );
-    expect("neutral text", style("neutral").color, tokenColor("ui.panelBackground"));
     expect("secondary background", style("secondary").backgroundColor, want.panel);
-    expect("secondary border", style("secondary").borderTopColor, want.border);
     expect("secondary text", style("secondary").color, want.foreground);
     expect("ghost background", style("ghost").backgroundColor, TRANSPARENT);
-    expect("ghost border width", style("ghost").borderTopWidth, "0px");
+    expect("ghost border", style("ghost").borderTopColor, TRANSPARENT);
     expect("danger background", style("danger").backgroundColor, want.panel);
     expect("danger text", style("danger").color, want.danger);
     expect("danger border", style("danger").borderTopColor, want.danger);
@@ -143,7 +137,7 @@ const root = document.getElementById("root")!;
 const dialog = params.get("dialog");
 if (dialog) {
   const appearance = params.get("theme") === "dark" ? "dark" : "light";
-  applyTokens(document.documentElement.style, theme.variants[appearance]!);
+  applyTheme(theme, appearance);
   document.body.className = "bg-ui-background";
   document.body.style.height = "100vh";
   createRoot(root).render(

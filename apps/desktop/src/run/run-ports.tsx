@@ -178,8 +178,6 @@ function ForwardControl({
           className="w-[64px] rounded-sm border border-ui-border bg-ui-background px-0.5 text-ui-sm"
         />
         <Button
-          size="mini"
-          className="text-ui-sm"
           data-testid="run-port-forward-other"
           onClick={() => {
             const chosen = Number.parseInt(other, 10);

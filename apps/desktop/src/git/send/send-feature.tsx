@@ -405,7 +405,7 @@ function SendConfirm({
             >
               {go}
             </Button>
-            <Button variant="neutral" size="md" autoFocus onClick={onCancel}>
+            <Button size="md" autoFocus onClick={onCancel}>
               {D.common.cancel}
             </Button>
           </div>

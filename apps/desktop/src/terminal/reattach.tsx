@@ -269,16 +269,11 @@ export function ReattachBanner({ reattach = windowReattach() }: { reattach?: Rea
                 : T.failed(f.name)}
           </span>
           {f.reason !== "gone" && (
-            <Button size="xs" data-action="retry" onClick={() => reattach.retry(f.machine)}>
+            <Button data-action="retry" onClick={() => reattach.retry(f.machine)}>
               {T.retry}
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="xs"
-            data-action="dismiss"
-            onClick={() => reattach.dismiss(f.machine)}
-          >
+          <Button variant="ghost" data-action="dismiss" onClick={() => reattach.dismiss(f.machine)}>
             {T.dismiss}
           </Button>
         </div>

@@ -152,11 +152,11 @@ function ToolButton({
   return (
     <Button
       variant="ghost"
-      size="icon-lg"
+      size="icon"
+      muted
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="text-ui-muted-foreground"
     >
       {children}
     </Button>
@@ -658,7 +658,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         <span>{T.message.label}</span>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           aria-label={T.message.history}
           data-commit-history=""
           onClick={() => setHistory((h) => (h ? undefined : feature.history()))}
@@ -729,7 +729,6 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
       <div className="flex items-center gap-1.5">
         <Button
           variant="primary"
-          className="text-ui-sm"
           data-commit-run=""
           disabled={busy}
           onClick={() => void runCommit(feature, false)}
@@ -737,7 +736,6 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
           {busy ? T.message.running : T.message.commit}
         </Button>
         <Button
-          className="text-ui-sm"
           data-commit-run-push=""
           disabled={busy}
           onClick={() => void runCommit(feature, true)}

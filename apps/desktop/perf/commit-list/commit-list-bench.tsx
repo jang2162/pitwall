@@ -23,7 +23,8 @@ import { CommitView } from "../../src/git/commit/commit-tool-window";
 import { gitCommitStrings } from "../../src/git/commit/strings";
 import { windowGitStatus } from "../../src/git/git-status";
 import { bundledLocalization, bundledTranslator } from "../../src/i18n/testing";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 
 const FILES = 10_000;
 
@@ -49,7 +50,7 @@ function percentile(sorted: number[], p: number): number {
 
 async function main() {
   const theme = parseTheme(defaultTheme);
-  applyTokens(document.documentElement.style, theme.variants.light ?? theme.variants.dark!);
+  documentThemeApplier(document.documentElement)(theme, "light");
   windowGitStatus().apply({ workTree: "/bench", entries: entries(), unsupported: null });
   const strings = gitCommitStrings(bundledTranslator("ko"));
   const ops = createCommitOps({

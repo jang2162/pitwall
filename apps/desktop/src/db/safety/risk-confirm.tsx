@@ -394,7 +394,7 @@ export function RiskConfirmDialog({
               onSubmit={run}
             />
           )}
-          {/* 처음 포커스는 [취소] 라 Enter 가 [취소] 를 누른다 — [취소] 가 neutral 로 오른쪽 끝. [실행] 은 그 왼쪽, 되돌릴 수 없는
+          {/* 처음 포커스는 [취소] 라 Enter 가 [취소] 를 누른다 — [취소] 가 오른쪽 끝. [실행] 은 그 왼쪽, 되돌릴 수 없는
               문장이 있으면 danger 로 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
             <Button
@@ -407,12 +407,7 @@ export function RiskConfirmDialog({
             >
               {T.confirm.run}
             </Button>
-            <Button
-              variant="neutral"
-              size="md"
-              data-action="cancel"
-              onClick={() => onAnswer(undefined)}
-            >
+            <Button size="md" data-action="cancel" onClick={() => onAnswer(undefined)}>
               {T.confirm.cancel}
             </Button>
           </div>

@@ -153,7 +153,6 @@ export function RememberedMarks({
                   {T.confirm}
                 </Button>
                 <Button
-                  variant="neutral"
                   size="md"
                   data-testid="db-conn-marks-cancel"
                   onClick={() => setAsking(false)}

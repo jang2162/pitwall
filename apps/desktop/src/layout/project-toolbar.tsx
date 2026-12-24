@@ -79,14 +79,7 @@ function ActionButton({
       </button>
     </Tooltip>
   ) : (
-    <Button
-      variant="ghost"
-      size="bar"
-      {...props}
-      tooltip={name}
-      shortcut={key}
-      className={className}
-    >
+    <Button variant="ghost" {...props} tooltip={name} shortcut={key} className={className}>
       {children}
     </Button>
   );

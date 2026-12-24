@@ -184,7 +184,7 @@ export function RunConfirmDialog({
             <Button size="md" onClick={() => onAnswer(true)}>
               {T.run}
             </Button>
-            <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(false)}>
+            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
               {T.cancel}
             </Button>
           </div>

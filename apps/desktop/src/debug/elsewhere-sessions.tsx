@@ -96,7 +96,6 @@ function ElsewhereRow({ entry, sessions }: { entry: ElsewhereSessions; sessions:
           : T.elsewhere.disconnected(name)}
       </span>
       <Button
-        size="mini"
         data-testid="elsewhere-debug-end"
         disabled={!connected}
         title={T.elsewhere.endTitle(name)}

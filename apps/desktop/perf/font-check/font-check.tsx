@@ -31,7 +31,8 @@ import { bundledLocalization } from "../../src/i18n/testing";
 import { RunCloseDialog } from "../../src/run/run-close";
 import { StatusBar, StatusBarProvider, useStatusBarItem } from "../../src/status-bar/status-bar";
 import { RemoteCloseDialog } from "../../src/terminal/remote-close";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 
 declare global {
   interface Window {
@@ -41,7 +42,7 @@ declare global {
 
 const theme = parseTheme(defaultTheme);
 const params = new URLSearchParams(location.search);
-applyTokens(document.documentElement.style, theme.variants.light!);
+documentThemeApplier(document.documentElement)(theme, "light");
 
 function UnsavedAsk() {
   const { ask, element } = useUnsavedPrompt();

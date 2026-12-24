@@ -402,8 +402,6 @@ function DiffToolbar({
       )}
       <Button
         variant="ghost"
-        size="mini"
-        className="flex h-[18px] items-center text-ui-muted-foreground"
         tooltip={T.previous}
         aria-label={T.previous}
         disabled={!controller}
@@ -413,8 +411,6 @@ function DiffToolbar({
       </Button>
       <Button
         variant="ghost"
-        size="mini"
-        className="flex h-[18px] items-center text-ui-muted-foreground"
         tooltip={T.next}
         aria-label={T.next}
         disabled={!controller}

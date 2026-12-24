@@ -178,7 +178,7 @@ export function ConfirmDialog({
             </pre>
           )}
           {question.lost && <LostList lost={question.lost} T={T} />}
-          {/* 위험하거나 막힌 확인은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 neutral 로 오른쪽 끝, 확인은
+          {/* 위험하거나 막힌 확인은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 오른쪽 끝, 확인은
               그 왼쪽(위험하면 danger 로 떨어뜨린다). 아니면 확인이 primary 로 오른쪽 끝(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
             {question.danger || blocked ? (
@@ -192,7 +192,7 @@ export function ConfirmDialog({
                 >
                   {question.confirm}
                 </Button>
-                <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(false)}>
+                <Button size="md" autoFocus onClick={() => onAnswer(false)}>
                   {T.common.cancel}
                 </Button>
               </>

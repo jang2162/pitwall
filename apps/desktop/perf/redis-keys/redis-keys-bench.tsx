@@ -36,7 +36,8 @@ import { bundledLocalization } from "../../src/i18n/testing";
 import { frameStats, installFrameWork, scrollFrames } from "../../src/perf-frames";
 import { createThemeStore } from "../../src/theme/theme-store";
 import { ThemeStoreProvider } from "../../src/theme/theme-switcher";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 
 const KEYS = 1_000_000;
 const CHUNK = 1_000;
@@ -118,8 +119,7 @@ const store = createThemeStore({
   system: { current: () => "light", subscribe: () => () => {} },
   storage: { read: () => undefined, write: () => {} },
   theme,
-  apply: (t, appearance) =>
-    applyTokens(document.documentElement.style, t.variants[appearance] ?? t.variants.light!),
+  apply: documentThemeApplier(document.documentElement),
 });
 const l10n = bundledLocalization("ko");
 const root = createRoot(document.getElementById("root")!);

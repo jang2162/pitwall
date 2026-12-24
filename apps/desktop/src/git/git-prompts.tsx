@@ -222,9 +222,9 @@ function AnswerButton({
     <Button
       {...rest}
       size="md"
-      aria-disabled={locked || undefined}
+      disabled={locked}
+      disabledMode="aria"
       aria-describedby={locked ? lockNote : undefined}
-      className="inline-flex items-center gap-1.5 aria-disabled:opacity-50"
       onPointerDown={() => (down.current = !locked)}
       onClick={(e) => {
         // `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다.
@@ -337,11 +337,11 @@ export function AskpassDialog({
           {hostKey && (
             <div className="flex justify-end gap-2">
               {/* 처음 포커스는 [취소] 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이다(M7-P17). [예] 는 ssh 가 받는 `yes` 다.
-                  Enter 가 누르는 [취소] 가 primary 로 오른쪽 끝이다(ui/button.tsx). */}
+                  Enter 가 누르는 [취소] 가 오른쪽 끝이다(ui/button.tsx). */}
               <AnswerButton onPress={() => onAnswer({ kind: "askpass", value: "yes" })} {...lock}>
                 {T.yes}
               </AnswerButton>
-              <AnswerButton variant="neutral" autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
+              <AnswerButton autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
                 {T.cancel}
               </AnswerButton>
             </div>
@@ -375,7 +375,7 @@ export function AskpassDialog({
               <AnswerButton onPress={() => onAnswer({ kind: "proceed" })} {...lock}>
                 {T.yes}
               </AnswerButton>
-              <AnswerButton variant="neutral" autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
+              <AnswerButton autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
                 {T.no}
               </AnswerButton>
             </div>

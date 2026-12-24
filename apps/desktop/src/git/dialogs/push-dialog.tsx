@@ -384,7 +384,6 @@ export function PushDialog({
                   {plan.refusal.candidates.map((c) => (
                     <Button
                       size="md"
-                      className="truncate text-left font-mono text-ui-sm"
                       key={c}
                       title={c}
                       data-candidate={c}
@@ -393,7 +392,7 @@ export function PushDialog({
                         setInput({ ...input, remoteRef: c });
                       }}
                     >
-                      {c}
+                      <span className="truncate font-mono">{c}</span>
                     </Button>
                   ))}
                 </>
@@ -497,9 +496,8 @@ export function PushDialog({
             >
               {sending ? P.sending : force ? P.forceConfirm : P.send}
             </Button>
-            {/* 처음 포커스(Enter)인 [취소] 가 neutral 로 오른쪽 끝 — 다른 위험 확인과 같다(ui/button.tsx). */}
+            {/* 처음 포커스(Enter)인 [취소] 가 오른쪽 끝 — 다른 위험 확인과 같다(ui/button.tsx). */}
             <Button
-              variant="neutral"
               size="md"
               data-answer="cancel"
               disabled={cancelling || uncancellable}

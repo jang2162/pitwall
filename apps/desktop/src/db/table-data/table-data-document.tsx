@@ -531,8 +531,6 @@ function TopBar({
       </span>
       {opened && !disconnected ? (
         <Button
-          size="bar"
-          className="text-ui-sm"
           data-testid="db-table-data-disconnect"
           disabled={busy || submitting}
           onClick={() => void store.disconnect()}
@@ -541,8 +539,6 @@ function TopBar({
         </Button>
       ) : (
         <Button
-          size="bar"
-          className="text-ui-sm"
           data-testid="db-table-data-connect"
           disabled={busy}
           onClick={() => {
@@ -581,8 +577,6 @@ function TopBar({
         />
       </label>
       <Button
-        size="bar"
-        className="text-ui-sm"
         data-testid="db-table-data-read"
         title={pendingCount > 0 ? T.bar.pendingBlocksRead : T.bar.readHint}
         disabled={reading}
@@ -592,8 +586,6 @@ function TopBar({
       </Button>
       <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
       <Button
-        size="bar"
-        className="text-ui-sm"
         data-testid="db-table-data-add-row"
         aria-label={T.bar.addRow}
         tooltip={T.bar.addRow}
@@ -603,8 +595,6 @@ function TopBar({
         <Plus size={11} aria-hidden />
       </Button>
       <Button
-        size="bar"
-        className="text-ui-sm"
         data-testid="db-table-data-delete-row"
         aria-label={T.bar.deleteRow}
         tooltip={T.bar.deleteRow}
@@ -614,8 +604,6 @@ function TopBar({
         <Minus size={11} aria-hidden />
       </Button>
       <Button
-        size="bar"
-        className="text-ui-sm"
         data-testid="db-table-data-submit"
         disabled={!canEdit || pendingCount === 0}
         onClick={onSubmit}
@@ -623,8 +611,6 @@ function TopBar({
         {T.bar.submit}
       </Button>
       <Button
-        size="bar"
-        className="text-ui-sm"
         data-testid="db-table-data-revert"
         disabled={pendingCount === 0 || submitting}
         onClick={onRevert}
@@ -819,23 +805,11 @@ function LongEditor({
         }}
       />
       <div className="flex justify-end gap-1">
-        <Button
-          size="bar"
-          className="text-ui-sm"
-          data-testid="db-table-data-edit-null"
-          onClick={() => onCommit("null")}
-        >
+        <Button data-testid="db-table-data-edit-null" onClick={() => onCommit("null")}>
           {T.edit.null}
         </Button>
-        <Button size="bar" className="text-ui-sm" onClick={() => onCommit(undefined)}>
-          {T.edit.cancel}
-        </Button>
-        <Button
-          size="bar"
-          className="text-ui-sm"
-          data-testid="db-table-data-edit-apply"
-          onClick={() => onCommit("input")}
-        >
+        <Button onClick={() => onCommit(undefined)}>{T.edit.cancel}</Button>
+        <Button data-testid="db-table-data-edit-apply" onClick={() => onCommit("input")}>
           {T.edit.apply}
         </Button>
       </div>

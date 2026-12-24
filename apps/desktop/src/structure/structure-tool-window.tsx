@@ -133,10 +133,11 @@ function ToggleButton({
     <Button
       variant="ghost"
       size="icon"
+      muted
       aria-pressed={pressed}
       aria-label={label}
       onClick={onClick}
-      className="flex-none text-ui-muted-foreground aria-pressed:text-ui-foreground"
+      className="flex-none"
     >
       {children}
     </Button>

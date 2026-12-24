@@ -24,7 +24,8 @@ import { ExplorerModel } from "../../src/db/explorer/explorer-model";
 import { bundledLocalization } from "../../src/i18n/testing";
 import { createThemeStore } from "../../src/theme/theme-store";
 import { ThemeStoreProvider } from "../../src/theme/theme-switcher";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 
 const TABLES = 10_000;
 const PROJECT = "bench";
@@ -98,8 +99,7 @@ const store = createThemeStore({
   system: { current: () => "light", subscribe: () => () => {} },
   storage: { read: () => undefined, write: () => {} },
   theme,
-  apply: (t, appearance) =>
-    applyTokens(document.documentElement.style, t.variants[appearance] ?? t.variants.light!),
+  apply: documentThemeApplier(document.documentElement),
 });
 const l10n = bundledLocalization("ko");
 const root = createRoot(document.getElementById("root")!);

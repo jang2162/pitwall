@@ -48,7 +48,7 @@ function TransactionDialog({
           <Dialog.Description className="whitespace-pre-line text-ui-muted-foreground">
             {question.failed ? T.failedBody : T.body}
           </Dialog.Description>
-          {/* 처음 포커스(Enter)는 [취소] — neutral 로 오른쪽 끝. 롤백은 바뀐 것을 버려 되돌릴 수 없으니 danger 로 왼쪽에 떨어뜨린다
+          {/* 처음 포커스(Enter)는 [취소] — 오른쪽 끝. 롤백은 바뀐 것을 버려 되돌릴 수 없으니 danger 로 왼쪽에 떨어뜨린다
               (ui/button.tsx). */}
           <div className="flex justify-end gap-2">
             <Button
@@ -68,13 +68,7 @@ function TransactionDialog({
             >
               {T.commit}
             </Button>
-            <Button
-              variant="neutral"
-              size="md"
-              autoFocus
-              data-answer="cancel"
-              onClick={() => onAnswer("cancel")}
-            >
+            <Button size="md" autoFocus data-answer="cancel" onClick={() => onAnswer("cancel")}>
               {T.cancel}
             </Button>
           </div>

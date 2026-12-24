@@ -495,7 +495,6 @@ export function RunToolbar({
       )}
       <Button
         variant="ghost"
-        size="bar"
         aria-label={T.run}
         tooltip={reason ?? T.run}
         shortcut={reason ? undefined : key("run.current")}
@@ -507,7 +506,6 @@ export function RunToolbar({
       </Button>
       <Button
         variant="ghost"
-        size="bar"
         aria-label={T.debug}
         tooltip={
           reason ?? (debuggable ? T.debug : debugElsewhere ? T.debugActiveOnly : T.debugNone)
@@ -521,7 +519,6 @@ export function RunToolbar({
       </Button>
       <Button
         variant="ghost"
-        size="bar"
         aria-label={T.stop}
         tooltip={T.stop}
         shortcut={key("run.stop")}

@@ -75,13 +75,7 @@ export function RemoteCloseDialog({
                 {T.keep}
               </Button>
             )}
-            <Button
-              variant="neutral"
-              size="md"
-              data-answer="cancel"
-              autoFocus
-              onClick={() => onAnswer("cancel")}
-            >
+            <Button size="md" data-answer="cancel" autoFocus onClick={() => onAnswer("cancel")}>
               {T.cancel}
             </Button>
           </div>
@@ -127,13 +121,7 @@ export function KeepLimitDialog({
             >
               {T.limitConfirm}
             </Button>
-            <Button
-              variant="neutral"
-              size="md"
-              data-answer="cancel"
-              autoFocus
-              onClick={() => onAnswer(false)}
-            >
+            <Button size="md" data-answer="cancel" autoFocus onClick={() => onAnswer(false)}>
               {T.cancel}
             </Button>
           </div>

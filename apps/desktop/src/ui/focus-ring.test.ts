@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { buttonClass } from "./button";
+import { DOM_BUTTON } from "./button";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "./focus-ring";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -103,8 +103,8 @@ describe("focus ring classes", () => {
       "has-[>:focus-visible]:after:block",
     ]);
     expect(FOCUS_FRAME_CHILD).toBe("outline-none");
-    // 공용 단추와 같은 굵기 · 색(단추는 바깥 outline, 영역은 안쪽 겹).
-    const button = buttonClass().split(" ");
+    // DOM 으로 만드는 단추도 같은 굵기 · 색이다(단추는 바깥 outline, 영역은 안쪽 겹). 부품의 링 색은 theme/ui-theme.ts 가 잇는다.
+    const button = DOM_BUTTON.split(" ");
     expect(button).toContain("focus-visible:outline-2");
     expect(button).toContain("focus-visible:outline-ui-accent");
   });

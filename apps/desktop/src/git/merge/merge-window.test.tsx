@@ -528,11 +528,11 @@ it("aborts a rebase from the banner only after the confirmation", async () => {
   expect(abortDialog()!.dataset.danger).toBe("true");
   expect(document.activeElement?.textContent).toBe("취소");
   expect(calls("git.operation.abort")).toHaveLength(0);
-  // Enter 가 누르는 [취소] 가 neutral 로 오른쪽 끝, 되돌릴 수 없는 중단은 danger 로 왼쪽(19-v1-plan V1-43).
+  // Enter 가 누르는 [취소] 가 오른쪽 끝, 되돌릴 수 없는 중단은 danger 로 왼쪽(19-v1-plan V1-43).
   const answers = [...abortDialog()!.querySelectorAll<HTMLButtonElement>("button")];
   expect(answers.map((b) => [b.textContent, b.dataset.variant])).toEqual([
     [abortDialog()!.querySelector("[data-variant=danger]")!.textContent, "danger"],
-    ["취소", "neutral"],
+    ["취소", "secondary"],
   ]);
   const cancel = answers.at(-1);
   await click(cancel!);

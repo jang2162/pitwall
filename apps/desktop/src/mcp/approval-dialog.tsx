@@ -515,16 +515,15 @@ export function ApprovalDialog({
               {T.position(index, total)}
             </span>
             <span className="flex-1" />
-            {/* 처음 포커스(Enter)는 [거절] 이라 neutral 이다. 차례는 10-ui 「다이얼로그 · 팝업 목록」 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
+            {/* 처음 포커스(Enter)는 [거절] 이라 칠하지 않는다. 차례는 10-ui 「다이얼로그 · 팝업 목록」 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
                 Enter 자리(오른쪽 끝)로 옮겨 오지 않게. `dangerous` 등급의 허용은 되돌릴 수 없는 행동이라 danger 다(ui/button.tsx). */}
-            <Button variant="neutral" size="md" data-answer="deny" onClick={() => onAnswer("deny")}>
+            <Button size="md" data-answer="deny" onClick={() => onAnswer("deny")}>
               {T.deny}
             </Button>
             {request.answers.includes("once") && (
               <Button
                 variant={dangerous ? "danger" : "secondary"}
                 size="md"
-                className="inline-flex items-center gap-1"
                 data-answer="once"
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}
@@ -539,7 +538,6 @@ export function ApprovalDialog({
             {third !== undefined && (
               <Button
                 size="md"
-                className="inline-flex items-center gap-1"
                 data-answer={third}
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}
@@ -554,7 +552,7 @@ export function ApprovalDialog({
             {machine !== undefined && request.answers.includes("machine") && (
               <Button
                 size="md"
-                className="inline-flex max-w-full items-center gap-1"
+                className="max-w-full"
                 data-answer="machine"
                 data-locked={armed ? undefined : "true"}
                 disabled={!armed || !namesOk}

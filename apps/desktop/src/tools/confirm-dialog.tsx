@@ -208,12 +208,7 @@ export function ToolConfirmDialog({
             <Button data-testid="tool-confirm-accept" onClick={() => onAnswer(true)}>
               {kind === "install" ? T.install : T.update}
             </Button>
-            <Button
-              variant="neutral"
-              ref={cancel}
-              data-testid="tool-confirm-cancel"
-              onClick={() => onAnswer(false)}
-            >
+            <Button ref={cancel} data-testid="tool-confirm-cancel" onClick={() => onAnswer(false)}>
               {T.cancel}
             </Button>
           </div>

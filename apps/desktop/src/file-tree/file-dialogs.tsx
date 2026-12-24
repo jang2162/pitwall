@@ -121,7 +121,7 @@ function ConfirmDialog({
               {question.warning}
             </p>
           )}
-          {/* 위험한 확인(지우기)은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 neutral 로 오른쪽 끝, 확인은
+          {/* 위험한 확인(지우기)은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 오른쪽 끝, 확인은
               danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
           <div className="flex justify-end gap-2">
             {question.danger ? (
@@ -134,7 +134,7 @@ function ConfirmDialog({
                 >
                   {question.confirm}
                 </Button>
-                <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(false)}>
+                <Button size="md" autoFocus onClick={() => onAnswer(false)}>
                   {T.cancel}
                 </Button>
               </>

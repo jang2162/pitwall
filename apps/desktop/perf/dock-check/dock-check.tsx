@@ -29,9 +29,10 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { EDITOR_PANEL, EDITOR_TAB_HEADER, openTab, splitRight } from "../../src/editor/editor-tabs";
 import { SLOT_COMPONENT } from "../../src/layout/dock-groups";
 import * as layout from "../../src/layout/project-layout";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 
-applyTokens(document.documentElement.style, parseTheme(defaultTheme).variants.light!);
+documentThemeApplier(document.documentElement)(parseTheme(defaultTheme), "light");
 
 function Content({ api }: IDockviewPanelProps) {
   return (

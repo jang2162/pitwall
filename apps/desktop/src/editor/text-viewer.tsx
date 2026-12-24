@@ -168,7 +168,6 @@ function OfflineNotice({ path, worktree }: { path: string; worktree: string | un
       </span>
       {(stopped || byUser) && retry && (
         <Button
-          size="xs"
           className="flex-none"
           data-offline-retry=""
           onClick={() =>

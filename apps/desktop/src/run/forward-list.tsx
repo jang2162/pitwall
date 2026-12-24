@@ -120,8 +120,6 @@ export function ForwardList({
                 </span>
               )}
               <Button
-                size="mini"
-                className="text-ui-sm"
                 data-testid="remote-forward-off"
                 disabled={!connection.client}
                 onClick={() =>

@@ -53,14 +53,15 @@ import { bundledLocalization, bundledTranslator } from "../../src/i18n/testing";
 import { ProjectToolbar, TOOLBAR_ACTIONS } from "../../src/layout/project-toolbar";
 import { ToolWindow } from "../../src/layout/project-window";
 import { HostConnectionProvider } from "../../src/rpc/host";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 import { Button } from "../../src/ui/button";
 import { stubRegistry } from "./keymap-stub";
 
 const theme = parseTheme(defaultTheme);
 const params = new URLSearchParams(location.search);
 const appearance = params.get("theme") === "dark" ? "dark" : "light";
-applyTokens(document.documentElement.style, theme.variants[appearance]!);
+documentThemeApplier(document.documentElement)(theme, appearance);
 document.documentElement.style.colorScheme = appearance;
 document.body.style.background = "var(--pw-ui-background)";
 document.body.style.color = "var(--pw-ui-foreground)";
@@ -272,13 +273,13 @@ function RunSlot() {
   }
   return createPortal(
     <>
-      <Button variant="ghost" size="bar" data-run="picker">
+      <Button variant="ghost" data-run="picker">
         app ▾
       </Button>
-      <Button variant="ghost" size="bar" data-run="run" aria-label="run">
+      <Button variant="ghost" data-run="run" aria-label="run">
         ▶
       </Button>
-      <Button variant="ghost" size="bar" data-run="stop" aria-label="stop" disabled>
+      <Button variant="ghost" data-run="stop" aria-label="stop" disabled>
         ■
       </Button>
     </>,

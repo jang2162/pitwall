@@ -684,6 +684,27 @@ it("commit and push opens git.push.open when that action is in the window", asyn
   expect(calls("git.commit")).toHaveLength(1);
 });
 
+it("commits with ⌘↩ from a focused button instead of pressing that button", async () => {
+  // react-aria 의 단추는 수정 키가 눌린 Enter 도 누름으로 쓰고 전파를 끊는다 — 창에서 듣는 단축키가 못 받는다.
+  host.entries = [{ ...MODIFIED, staged: "modified" }];
+  await openCommitWindow();
+  const pushed = vi.fn();
+  windowRegistry().register({ id: "git.push.open", label: "push", run: pushed });
+  await type("feat: from a button\n");
+  const button = document.querySelector<HTMLElement>("[data-commit-run-push]")!;
+  await act(async () => button.focus());
+  await key(button, { key: "Enter", code: "Enter", metaKey: true });
+  await act(async () => {
+    button.dispatchEvent(
+      new KeyboardEvent("keyup", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }),
+    );
+  });
+  await vi.waitFor(() => expect(calls("git.commit")).toHaveLength(1));
+  await settle(50);
+  expect(calls("git.commit")).toHaveLength(1);
+  expect(pushed).not.toHaveBeenCalled();
+});
+
 it("uses the editor font setting in the diff preview", async () => {
   host.editor = { font_family: "Iosevka Test", font_size: 17 };
   await openCommitWindow();

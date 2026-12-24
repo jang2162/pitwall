@@ -64,7 +64,7 @@ export function RunCloseDialog({
             <Button variant="danger" size="md" className="mr-auto" onClick={() => onAnswer(true)}>
               {T.confirm}
             </Button>
-            <Button variant="neutral" size="md" autoFocus onClick={() => onAnswer(false)}>
+            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
               {T.cancel}
             </Button>
           </div>

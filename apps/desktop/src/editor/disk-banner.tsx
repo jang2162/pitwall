@@ -55,18 +55,14 @@ export function DiskBanner({
       </span>
       {disk.kind === "changed" && (
         <>
-          <Button
-            size="xs"
-            className="flex-none"
-            onClick={() => void documents.takeDisk(path).catch(failed)}
-          >
+          <Button className="flex-none" onClick={() => void documents.takeDisk(path).catch(failed)}>
             {T.take}
           </Button>
-          <Button size="xs" className="flex-none" onClick={() => documents.keepMine(path)}>
+          <Button className="flex-none" onClick={() => documents.keepMine(path)}>
             {T.keep}
           </Button>
           {disk.read.content.kind === "text" && (
-            <Button size="xs" className="flex-none" aria-pressed={comparing} onClick={onCompare}>
+            <Button className="flex-none" aria-pressed={comparing} onClick={onCompare}>
               {comparing ? T.compareClose : T.compare}
             </Button>
           )}
@@ -74,7 +70,6 @@ export function DiskBanner({
       )}
       {disk.kind === "renamed" && (
         <Button
-          size="xs"
           className="flex-none"
           onClick={() => void workspace.open({ path: disk.to, worktree })}
         >
@@ -82,7 +77,7 @@ export function DiskBanner({
         </Button>
       )}
       {disk.kind !== "changed" && (
-        <Button size="xs" className="flex-none" onClick={() => documents.keepMine(path)}>
+        <Button className="flex-none" onClick={() => documents.keepMine(path)}>
           {T.dismiss}
         </Button>
       )}

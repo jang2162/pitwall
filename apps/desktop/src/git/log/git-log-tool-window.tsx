@@ -476,7 +476,6 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
             </span>
             {canUndo(move, kind) && (
               <Button
-                size="xs"
                 onClick={() => {
                   // 알림(되돌렸다 · 실패)은 undo 가 낸다.
                   void ops?.undo(move, kind).then((done) => {

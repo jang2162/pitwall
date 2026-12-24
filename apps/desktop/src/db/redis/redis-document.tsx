@@ -469,13 +469,12 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
           </select>
         </label>
         {opened ? (
-          <Button size="xs" data-action="disconnect" onClick={disconnect}>
+          <Button data-action="disconnect" onClick={disconnect}>
             {T.bar.disconnect}
           </Button>
         ) : (
           <Button
             variant="primary"
-            size="xs"
             data-action="connect"
             disabled={connecting || !client || !projectId}
             onClick={() => void connect()}

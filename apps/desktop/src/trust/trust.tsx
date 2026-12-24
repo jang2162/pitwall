@@ -304,8 +304,8 @@ function TrustDialog({
           <div className="flex justify-end gap-2">
             {/* 처음 포커스는 「신뢰하지 않음」 이다 — 신뢰는 훅 · mise · git 설정을 켜는 보안 결정이라, 다이얼로그가 뜬 순간 사람이 치던
                 Enter · Space 한 번으로 신뢰가 되면 안 된다(위험 작업 확인이 취소에 처음 포커스를 두는 것과 같다). Enter 가 누르는 단추라
-                neutral 이다. 차례는 그대로 둔다 — 10-ui 「다이얼로그 · 팝업 목록」 의 「신뢰는 Tab 으로 [신뢰] 에 옮겨」(ui/button.tsx). */}
-            <Button variant="neutral" autoFocus disabled={busy} onClick={() => onAnswer(false)}>
+                칠하지 않는다. 차례는 그대로 둔다 — 10-ui 「다이얼로그 · 팝업 목록」 의 「신뢰는 Tab 으로 [신뢰] 에 옮겨」(ui/button.tsx). */}
+            <Button autoFocus disabled={busy} onClick={() => onAnswer(false)}>
               {T.distrust}
             </Button>
             <Button disabled={busy} onClick={() => onAnswer(true)}>

@@ -337,7 +337,7 @@ describe("what a screen reader gets", () => {
 
 describe("where it is put", () => {
   it("turns an icon Button's title into the tooltip and leaves no native title behind", () => {
-    const b = render(<Button size="icon-lg" aria-label="Stop" title="Stop it" />);
+    const b = render(<Button size="icon" aria-label="Stop" title="Stop it" />);
     expect(b.hasAttribute("title")).toBe(false);
     move(b);
     wait(TOOLTIP_DELAY_MS);

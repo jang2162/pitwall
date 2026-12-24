@@ -517,7 +517,7 @@ function CallLog({
           {T.logScope}
         </span>
         <Button
-          className="text-ui-sm ml-auto flex items-center gap-1"
+          className="ml-auto"
           data-testid="mcp-clear"
           disabled={clearing}
           onClick={() => setConfirming(true)}
@@ -772,18 +772,13 @@ function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolea
           <div className="flex justify-end gap-2">
             <Button
               variant="danger"
-              className="mr-auto text-ui-sm"
+              className="mr-auto"
               data-testid="mcp-clear-confirm-button"
               onClick={() => onAnswer(true)}
             >
               {T.clearConfirm}
             </Button>
-            <Button
-              variant="neutral"
-              className="text-ui-sm"
-              ref={cancel}
-              onClick={() => onAnswer(false)}
-            >
+            <Button ref={cancel} onClick={() => onAnswer(false)}>
               {T.clearCancel}
             </Button>
           </div>

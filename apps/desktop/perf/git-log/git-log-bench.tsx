@@ -25,7 +25,8 @@ import { installFrameWork, scrollFrames } from "../../src/perf-frames";
 import type { KeymapNative } from "../../src/keymap/native";
 import { createThemeStore } from "../../src/theme/theme-store";
 import { ThemeStoreProvider } from "../../src/theme/theme-switcher";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 
 const FLING_FRAMES = 2000;
 const STEADY_FRAMES = 600;
@@ -86,8 +87,7 @@ async function main() {
     system: { current: () => "light", subscribe: () => () => {} },
     storage: { read: () => undefined, write: () => {} },
     theme,
-    apply: (t, appearance) =>
-      applyTokens(document.documentElement.style, t.variants[appearance] ?? t.variants.light!),
+    apply: documentThemeApplier(document.documentElement),
   });
   let dock: DockviewApi | undefined;
   createRoot(document.getElementById("root")!).render(

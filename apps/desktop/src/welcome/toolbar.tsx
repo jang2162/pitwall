@@ -42,8 +42,7 @@ export function WelcomeToolbar({
       <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-1">
         <Button
           variant="ghost"
-          size="bar"
-          className="flex-none whitespace-nowrap"
+          className="flex-none"
           tooltip={T.newProject}
           shortcut={newProjectKey}
           disabled={readOnly}
@@ -54,8 +53,7 @@ export function WelcomeToolbar({
         </Button>
         <Button
           variant="ghost"
-          size="bar"
-          className="flex-none whitespace-nowrap"
+          className="flex-none"
           tooltip={T.openFolder}
           shortcut={openFolderKey}
           onClick={onOpenFolder}

@@ -54,12 +54,7 @@ export function ToolWindowHeader({ id, api }: { id: string; api: DockviewApi }) 
       <span className="min-w-0 flex-1 truncate text-ui-foreground">{T.toolWindows[id] ?? id}</span>
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={S.options}
-            className="flex-none text-ui-muted-foreground"
-          >
+          <Button variant="ghost" size="icon" muted aria-label={S.options} className="flex-none">
             <EllipsisVertical size={14} aria-hidden />
           </Button>
         </DropdownMenu.Trigger>
@@ -99,9 +94,10 @@ export function ToolWindowHeader({ id, api }: { id: string; api: DockviewApi }) 
       <Button
         variant="ghost"
         size="icon"
+        muted
         aria-label={S.hide}
         onClick={() => toggleFromToolWindowBar(api, id)}
-        className="flex-none text-ui-muted-foreground"
+        className="flex-none"
       >
         <Minus size={14} aria-hidden />
       </Button>

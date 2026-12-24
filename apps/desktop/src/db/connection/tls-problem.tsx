@@ -66,8 +66,7 @@ export function TlsProblemHelp({
   const useRequire = problem === "revoked" ? undefined : onUseRequire;
   const button = (testId: string, label: string, run: () => void) => (
     <Button
-      size={compact ? "mini" : "sm"}
-      className="min-w-0 truncate"
+      className="min-w-0"
       data-testid={testId}
       onClick={(e) => {
         e.stopPropagation();
@@ -75,7 +74,7 @@ export function TlsProblemHelp({
       }}
       onDoubleClick={(e) => e.stopPropagation()}
     >
-      {label}
+      <span className="truncate">{label}</span>
     </Button>
   );
   const buttons = (onEdit || useRequire) && (

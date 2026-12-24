@@ -921,7 +921,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <Button
           variant="ghost"
           size="icon"
-          className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
+          muted
           aria-label={T.toolbar.add}
           data-testid="db-explorer-add"
           disabled={!has(EXTERNAL_ACTIONS.addConnection)}
@@ -932,7 +932,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <Button
           variant="ghost"
           size="icon"
-          className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
+          muted
           aria-label={T.toolbar.refresh}
           data-testid="db-explorer-refresh"
           onClick={() => void model.refresh().catch(fail(T.toolbar.refresh))}
@@ -942,7 +942,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <Button
           variant="ghost"
           size="icon"
-          className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
+          muted
           aria-label={T.toolbar.find}
           aria-pressed={finding}
           data-testid="db-explorer-find"
@@ -975,7 +975,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
             <Button
               variant="ghost"
               size="icon"
-              className="text-ui-muted-foreground enabled:hover:text-ui-foreground"
+              muted
               aria-label={T.toolbar.findClear}
               onClick={() => setFindText("")}
             >

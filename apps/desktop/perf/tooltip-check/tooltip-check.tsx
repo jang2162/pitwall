@@ -31,7 +31,8 @@ import { TlsProblemHelp } from "../../src/db/connection/tls-problem";
 import { bundledLocalization, bundledTranslator } from "../../src/i18n/testing";
 import { createThemeStore } from "../../src/theme/theme-store";
 import { ThemeStoreProvider, ThemeSwitcher } from "../../src/theme/theme-switcher";
-import { applyTokens, parseTheme, tokenCssVar } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme, tokenCssVar } from "../../src/theme/tokens";
 import { Button } from "../../src/ui/button";
 import { SearchPopup } from "../../src/ui/search-popup";
 import { Tooltip } from "../../src/ui/tooltip";
@@ -50,7 +51,7 @@ const themeStore = createThemeStore({
   system: { current: () => appearance, subscribe: () => () => {} },
   storage: { read: () => appearance, write() {} },
   theme,
-  apply: (t, a) => applyTokens(document.documentElement.style, t.variants[a]!),
+  apply: documentThemeApplier(document.documentElement),
 });
 installTooltips();
 
@@ -90,7 +91,7 @@ function Popup() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="mini" data-check="open-popup" onClick={() => setOpen(true)}>
+      <Button data-check="open-popup" onClick={() => setOpen(true)}>
         popup
       </Button>
       <SearchPopup
@@ -145,7 +146,6 @@ function Editor() {
   return (
     <>
       <Button
-        size="mini"
         data-check="complete"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {

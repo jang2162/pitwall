@@ -231,7 +231,7 @@ function extraButtons(
       {input.body && <span className="whitespace-pre-line">{input.body}</span>}
       <span className="flex flex-wrap gap-1" data-notification-buttons="">
         {input.actions.map((b, i) => (
-          <Button size="xs" key={i} onClick={() => store.getState().act(id, offset + i)}>
+          <Button key={i} onClick={() => store.getState().act(id, offset + i)}>
             {b.label}
           </Button>
         ))}
@@ -565,7 +565,6 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
                     <div className="flex flex-wrap gap-1">
                       {buttonsOf(n).map((b, index) => (
                         <Button
-                          size="xs"
                           className="mt-0.5"
                           key={index}
                           disabled={n.acted || n.pressed?.includes(index)}

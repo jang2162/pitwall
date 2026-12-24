@@ -530,8 +530,6 @@ function ConsoleBody({
         )}
         {opened && !disconnected ? (
           <Button
-            size="bar"
-            className="text-ui-sm"
             data-testid="db-console-disconnect"
             disabled={choosingLocked}
             title={txOpen ? T.bar.chooseLocked : undefined}
@@ -541,8 +539,6 @@ function ConsoleBody({
           </Button>
         ) : (
           <Button
-            size="bar"
-            className="text-ui-sm"
             data-testid="db-console-connect"
             disabled={!state.spec.connectionId || state.busy || !state.resumed}
             onClick={() => {
@@ -555,8 +551,6 @@ function ConsoleBody({
         )}
         <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
         <Button
-          size="bar"
-          className="text-ui-sm"
           data-testid="db-console-run"
           title={T.bar.runHint}
           disabled={!opened || disconnected || running || state.busy || !sqlCapable}
@@ -566,8 +560,6 @@ function ConsoleBody({
           {T.bar.run}
         </Button>
         <Button
-          size="bar"
-          className="text-ui-sm"
           data-testid="db-console-cancel"
           title={T.bar.cancelHint}
           disabled={!running}
@@ -577,8 +569,6 @@ function ConsoleBody({
           {T.bar.cancel}
         </Button>
         <Button
-          size="bar"
-          className="text-ui-sm"
           data-testid="db-console-explain"
           disabled={!opened || disconnected || running || state.busy || !capabilities?.explain}
           onClick={() => void explainNow()}
@@ -601,8 +591,6 @@ function ConsoleBody({
           </select>
         </label>
         <Button
-          size="bar"
-          className="text-ui-sm"
           data-testid="db-console-commit"
           disabled={!txOpen || failed || running || state.busy}
           onClick={() => void store.commit()}
@@ -610,8 +598,6 @@ function ConsoleBody({
           {T.bar.commit}
         </Button>
         <Button
-          size="bar"
-          className="text-ui-sm"
           data-testid="db-console-rollback"
           disabled={!txOpen || running || state.busy}
           onClick={() => void store.rollback()}
@@ -718,12 +704,7 @@ function ConsoleNotices({
         >
           {line.text}
           {line.key === "read" && (
-            <Button
-              size="bar"
-              className="text-ui-sm ml-2 inline-flex"
-              data-testid="db-console-reload"
-              onClick={onReload}
-            >
+            <Button className="ml-2" data-testid="db-console-reload" onClick={onReload}>
               {T.error.reload}
             </Button>
           )}

@@ -246,33 +246,17 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
         </span>
         <Button
           variant="ghost"
-          size="bar"
-          className="text-ui-sm"
           aria-label={T.previous}
           tooltip={T.previous}
           onClick={() => findPrevious(view)}
         >
           ↑
         </Button>
-        <Button
-          variant="ghost"
-          size="bar"
-          className="text-ui-sm"
-          aria-label={T.next}
-          tooltip={T.next}
-          onClick={() => findNext(view)}
-        >
+        <Button variant="ghost" aria-label={T.next} tooltip={T.next} onClick={() => findNext(view)}>
           ↓
         </Button>
         <span className="flex-1" />
-        <Button
-          variant="ghost"
-          size="bar"
-          className="text-ui-sm"
-          aria-label={T.close}
-          tooltip={T.close}
-          onClick={close}
-        >
+        <Button variant="ghost" aria-label={T.close} tooltip={T.close} onClick={close}>
           ×
         </Button>
       </div>
@@ -290,8 +274,6 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
           />
           <Button
             variant="ghost"
-            size="bar"
-            className="text-ui-sm"
             disabled={readOnly || !query.valid}
             onClick={() => replaceNext(view)}
           >
@@ -299,8 +281,6 @@ export function FindBar({ view, host }: { view: EditorView; host: HTMLElement })
           </Button>
           <Button
             variant="ghost"
-            size="bar"
-            className="text-ui-sm"
             disabled={readOnly || !query.valid}
             onClick={() => replaceAll(view)}
           >

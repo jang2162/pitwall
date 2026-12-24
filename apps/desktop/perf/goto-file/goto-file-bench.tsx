@@ -23,7 +23,8 @@ import { App } from "../../src/App";
 import type { KeymapNative } from "../../src/keymap/native";
 import { createThemeStore } from "../../src/theme/theme-store";
 import { ThemeStoreProvider } from "../../src/theme/theme-switcher";
-import { applyTokens, parseTheme } from "../../src/theme/tokens";
+import { documentThemeApplier } from "../../src/theme/adapters";
+import { parseTheme } from "../../src/theme/tokens";
 
 const QUERIES = [
   "handler",
@@ -101,8 +102,7 @@ async function main() {
     system: { current: () => "light", subscribe: () => () => {} },
     storage: { read: () => undefined, write: () => {} },
     theme,
-    apply: (t, appearance) =>
-      applyTokens(document.documentElement.style, t.variants[appearance] ?? t.variants.light!),
+    apply: documentThemeApplier(document.documentElement),
   });
   createRoot(document.getElementById("root")!).render(
     <ThemeStoreProvider store={store}>

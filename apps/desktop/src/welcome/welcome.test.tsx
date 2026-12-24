@@ -1077,9 +1077,15 @@ it("leaves Enter on a toolbar button to that button instead of opening the selec
   await mount();
   for (const name of ["새 프로젝트…", "폴더 열기…"]) {
     await act(async () => button(name)!.focus());
-    // 막히면 브라우저가 그 단추를 누르지 않는다.
-    expect(await press("Enter"), name).toBe(false);
+    // 뗌도 단추가 받는다 — 부품은 눌렀다 뗀 Enter 를 누름으로 친다.
+    for (const type of ["keydown", "keyup"])
+      await act(async () => {
+        button(name)!.dispatchEvent(
+          new KeyboardEvent(type, { key: "Enter", code: "Enter", bubbles: true, cancelable: true }),
+        );
+      });
   }
+  expect(native.pickFolder).toHaveBeenCalledTimes(1);
   expect(native.openProjectWindow).not.toHaveBeenCalled();
 });
 
