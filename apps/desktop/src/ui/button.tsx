@@ -7,7 +7,7 @@
 //   없는 행동으로 읽힌다. 기본인 것은 첫 포커스의 링이 알린다.
 // - `ghost` — 툴바 · 아이콘 단추. 마우스를 올리면 칠한다. 아이콘은 `muted` 로 흐리게 둔다.
 // - `danger` — 되돌릴 수 없는 행동(저장 안 함 · 지우기 · 강제 push · 변경 버리기 · DROP). 테두리와 글자가 `ui.danger` 다. 칠한 위험색은
-//   확인 창(`@develma/ui` 의 `ConfirmDialog`)의 마지막 단추에만 있다.
+//   확인 창(`@develma/ui` 의 `ConfirmDialog`)의 마지막 단추에만 있다. 목록의 행 안에서는 테두리 없는 `ghost-danger` 다.
 // 켜고 끄는 단추는 `aria-pressed` 를 준다 — 켜진 동안 고른 항목의 모양이다.
 //
 // 크기: `md` 28px(대화상자), `sm` 24px(그 밖, 기본), `icon` 24px 정사각(아이콘만). 글자 크기도 크기가 정한다.
@@ -23,7 +23,7 @@ import type { ButtonHTMLAttributes, ComponentProps, Ref } from "react";
 
 import { tooltipAttributes } from "./tooltip-dom";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "ghost-danger";
 export type ButtonSize = "md" | "sm" | "icon";
 
 const LOOKS = {
@@ -31,6 +31,7 @@ const LOOKS = {
   secondary: { color: "neutral" },
   ghost: { color: "neutral", buttonStyle: "plain" },
   danger: { color: "danger" },
+  "ghost-danger": { color: "danger", buttonStyle: "plain" },
 } as const;
 
 /**
@@ -76,6 +77,8 @@ export function Button({
     ...rest,
     title: tip ? undefined : title,
     type,
+    // react-aria 는 `tabIndex` 를 제 값으로 덮는다. Tab 에서 빼는 길은 이것뿐이다.
+    excludeFromTabOrder: rest.tabIndex === -1 || undefined,
     "data-variant": variant,
   } as unknown as Omit<
     ComponentProps<typeof IconButton>,

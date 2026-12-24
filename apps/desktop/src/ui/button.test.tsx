@@ -52,6 +52,11 @@ describe("Button", () => {
     expect(render(<Button type="submit">Go</Button>).type).toBe("submit");
   });
 
+  it("stays out of the Tab order when asked", () => {
+    expect(render(<Button tabIndex={-1}>x</Button>).tabIndex).toBe(-1);
+    expect(render(<Button>x</Button>).tabIndex).toBe(0);
+  });
+
   it("names an icon button by its label, or by its title when it has none", () => {
     const icon = <svg aria-hidden />;
     const named = render(
@@ -160,6 +165,17 @@ describe("webview sources", () => {
             /(^|[\s"`:])bg-ui-accent(?![-\w])/.test(line) && /text-ui-accent-foreground/.test(line),
         )
         .map((line) => `${path}: ${line.trim()}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("listen for a press outside in the capture phase — the button keeps its press from bubbling to the document", () => {
+    const found = files.flatMap(({ path, text }) =>
+      [
+        ...text.matchAll(
+          /(?:document|window)\.addEventListener\("(?:pointerdown|mousedown|click)", *\w+\)/g,
+        ),
+      ].map((m) => `${path}: ${m[0]}`),
     );
     expect(found).toEqual([]);
   });

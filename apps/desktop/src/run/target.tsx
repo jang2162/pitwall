@@ -183,8 +183,9 @@ function TargetMenu({
     const outside = (e: MouseEvent) => {
       if (ref.current && !ref.current.parentElement?.contains(e.target as Node)) onClose();
     };
-    document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
+    // 캡처로 듣는다 — 공용 단추(react-aria)는 누름의 전파를 끊어 버블 단계에는 오지 않는다.
+    document.addEventListener("mousedown", outside, true);
+    return () => document.removeEventListener("mousedown", outside, true);
   }, [onClose]);
   return (
     <div

@@ -39,7 +39,8 @@ import { useI18n } from "../i18n/i18n-provider";
 import { useHost } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
-import { ALERT, Block, NOTE, rowError, WARNING } from "./parts";
+import { MONO_TEXT } from "../ui/inputs";
+import { ALERT, Block, NOTE, rowError, useRowFocus, WARNING } from "./parts";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
 type T = SettingsStrings["keys"];
@@ -348,6 +349,7 @@ function KeyRow({
   const writePersonal = useWrite("personal", projectId);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const { rowRef, keepFocus } = useRowFocus();
   const save = async (value: JsonValue | null) => {
     setBusy(true);
     setError(await write(row.key, value));
@@ -361,7 +363,7 @@ function KeyRow({
   // 「기본값으로」 는 이 탭이 쓰는 자리의 파일에서 그 키를 지운다 — 그 자리에 적힌 값일 때만 켠다.
   const here = row.layer !== undefined && row.layer === (target === "global" ? "global" : target);
   return (
-    <div data-setting-key={row.key}>
+    <div ref={rowRef} data-setting-key={row.key}>
       <SettingsRow
         label={
           <code className="font-mono text-ui-sm break-all">
@@ -381,7 +383,7 @@ function KeyRow({
         }
         error={rowError(error)}
         resetLabel={S.reset}
-        {...(here && !busy && { onReset: () => void save(null) })}
+        {...(here && !busy && { onReset: () => void keepFocus(save(null)) })}
       >
         <Editor row={row} busy={busy} onSave={save} />
       </SettingsRow>
@@ -641,7 +643,7 @@ function TextField({
           rows={Math.min(8, text.split("\n").length)}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
-          className="font-mono"
+          style={MONO_TEXT}
         />
       ) : (
         <TextInput

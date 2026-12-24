@@ -247,9 +247,14 @@ it("sends what was typed and shows the value the host kept", async () => {
   expect(field("gridMaxRows").value).toBe("5000");
   expect(row("gridMaxRows").querySelector("[role=alert]")).toBeNull();
   // 기본값으로: 그 키를 지운다(`null`).
+  act(() =>
+    row("gridMaxRows").querySelector<HTMLElement>(`button[aria-label="${T.reset}"]`)!.focus(),
+  );
   await click("gridMaxRows", T.reset);
   expect(sets()[1]).toEqual({ key: "gridMaxRows", value: null });
   expect(field("gridMaxRows").value).toBe("100000");
+  // 누른 단추는 사라진다. 포커스가 그 줄에 남는다.
+  expect(document.activeElement).toBe(field("gridMaxRows"));
 });
 
 it("leaves the range to the host and shows why it refused", async () => {

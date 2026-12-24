@@ -1,7 +1,7 @@
 // 설정 창의 절이 함께 쓰는 틀. 모양은 `@develma/ui` 의 `SettingsGroup` 이고, 여기서는 앱이 쓰는 이름(제목 단계 · 접근명)만 잇는다.
 
 import { SettingsGroup } from "@develma/ui";
-import type { HTMLAttributes, ReactNode } from "react";
+import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
 
 /** 흐린 도움말. */
 export const NOTE = "text-ui-sm text-ui-muted-foreground";
@@ -53,4 +53,26 @@ export function Block({ children, ...rest }: HTMLAttributes<HTMLDivElement>) {
 /** `SettingsRow` 의 `error`. 값을 바꾼 답으로 뒤늦게 나타나므로 바로 읽히게 한다. */
 export function rowError(error: ReactNode): ReactNode {
   return error ? <span role="alert">{error}</span> : undefined;
+}
+
+/**
+ * 「기본값으로」 를 누른 뒤의 포커스. 그 단추는 되돌리면 사라지므로, 포커스를 잃었으면 그 줄의 칸으로 옮긴다 — 키보드로 쓰는 사람이 긴 창에서
+ * 자리를 잃지 않게. 그사이 다른 곳으로 갔으면 건드리지 않는다.
+ */
+export function useRowFocus() {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [done, setDone] = useState(0);
+  useEffect(() => {
+    if (done === 0) return;
+    const at = document.activeElement;
+    if (at !== null && at !== document.body) return;
+    rowRef.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+  }, [done]);
+  return {
+    rowRef,
+    keepFocus: async (saving: Promise<void>) => {
+      await saving;
+      setDone((n) => n + 1);
+    },
+  };
 }

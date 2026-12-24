@@ -8,11 +8,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Dialog as UiDialog } from "@develma/ui";
+import { LocalizationProvider } from "@fluent/react";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { bundledLocalization } from "../i18n/testing";
+import { ConfirmDialog } from "./dialog";
 import * as RadixDialog from "./radix-dialog";
+
+vi.mock("../keymap/keymap-provider", () => ({ useKeymapPopup: () => {} }));
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -67,6 +72,65 @@ it("lets a Radix dialog that arrives over an open part dialog be answered", asyn
   await act(async () => deny.focus());
   await settle();
   expect(document.activeElement).toBe(deny);
+});
+
+it("holds a part dialog back until the Radix dialog that was there first is answered", async () => {
+  const answered = vi.fn<(ok: boolean) => void>();
+  function Late({ radix }: { radix: boolean }) {
+    return (
+      <>
+        <RadixDialog.Root open={radix}>
+          <RadixDialog.Portal>
+            <RadixDialog.Content aria-describedby={undefined}>
+              <RadixDialog.Title>Allow?</RadixDialog.Title>
+              <button>Deny</button>
+            </RadixDialog.Content>
+          </RadixDialog.Portal>
+        </RadixDialog.Root>
+        {late && (
+          <ConfirmDialog
+            danger
+            title="Delete for good?"
+            confirmLabel="Delete"
+            cancelLabel="Keep"
+            onAnswer={answered}
+          />
+        )}
+      </>
+    );
+  }
+  let late = false;
+  await act(async () => root.render(<Late radix />));
+  await settle();
+  late = true;
+  await act(async () => root.render(<Late radix />));
+  await settle();
+  expect(document.querySelector("[role=alertdialog]")).toBeNull();
+  expect(document.activeElement?.textContent).toBe("Deny");
+
+  await act(async () => root.render(<Late radix={false} />));
+  await settle();
+  expect(document.activeElement?.textContent).toBe("Keep");
+  expect(answered).not.toHaveBeenCalled();
+});
+
+it("reads what a confirmation is about with its title", async () => {
+  await act(async () =>
+    root.render(
+      <LocalizationProvider l10n={bundledLocalization("ko")}>
+        <ConfirmDialog
+          title="Delete"
+          description="a.txt goes to the trash"
+          confirmLabel="Move"
+          cancelLabel="Keep"
+          onAnswer={() => {}}
+        />
+      </LocalizationProvider>,
+    ),
+  );
+  await settle();
+  const id = document.querySelector("[role=dialog]")!.getAttribute("aria-describedby")!;
+  expect(document.getElementById(id)?.textContent).toBe("a.txt goes to the trash");
 });
 
 it("is what every remaining Radix dialog goes through", () => {

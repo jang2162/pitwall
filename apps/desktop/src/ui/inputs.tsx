@@ -10,6 +10,13 @@ import {
 
 import { useAppStrings } from "../i18n/app-strings";
 
+/**
+ * 코드 · 커밋 메시지를 쓰는 `Textarea` 의 `style`.
+ *
+ * TODO(develma-ui): `Textarea` 에 고정폭 글꼴이 생기면 지운다. `className` 은 바깥 틀에 붙어 글에 닿지 않는다.
+ */
+export const MONO_TEXT = { fontFamily: "var(--font-mono)" } as const;
+
 export function SearchInput(props: Omit<SearchInputProps, "clearLabel">) {
   return <UiSearchInput {...props} clearLabel={useAppStrings().parts.clearSearch} />;
 }

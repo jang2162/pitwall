@@ -38,8 +38,9 @@ function Dropdown({
     const away = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    // 캡처로 듣는다 — 공용 단추(react-aria)는 누름의 전파를 끊어 버블 단계에는 오지 않는다.
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
   }, [open]);
   return (
     <div ref={ref} className="relative">

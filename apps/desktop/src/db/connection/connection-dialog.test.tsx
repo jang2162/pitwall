@@ -979,7 +979,7 @@ describe("the agent mark memory (decision M5-D37 — M5-17b)", () => {
     // 기억은 모든 프로젝트에 걸쳐 있다는 것을 말한다(재리뷰 P3).
     expect(marksConfirm()?.textContent).toContain(T.marks.confirmBody);
     expect(T.marks.confirmBody).toContain("모든 프로젝트");
-    // 되돌릴 수 없는 확인(`alertdialog`)이다 — [취소] 에서 시작하는 것은 부품의 규칙이고 happy-dom 은 겹친 창의 포커스를 따르지 못한다.
+    // 되돌릴 수 없는 확인(`alertdialog`)이다. 이것이 [취소] 에서 시작하는 것은 ui/modal-coexist.test.tsx 가 본다.
     expect(marksConfirm()?.getAttribute("role")).toBe("alertdialog");
     await click(marksButton(T.button.cancel));
     expect(marksConfirm()).toBeUndefined();

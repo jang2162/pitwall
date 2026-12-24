@@ -31,6 +31,7 @@ import {
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { Button } from "../../ui/button";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
+import { MONO_TEXT } from "../../ui/inputs";
 import { tooltipAttributes } from "../../ui/tooltip-dom";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
@@ -625,7 +626,7 @@ function CommitList({
                 {(["apply", "pop", "drop"] as const).map((how) => (
                   <Button
                     key={how}
-                    variant="ghost"
+                    variant={how === "drop" ? "ghost-danger" : "ghost"}
                     data-commit-stash-action={how}
                     disabled={disabled}
                     onClick={() => onStash(stash, how)}
@@ -727,8 +728,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         aria-busy={busy}
         spellCheck={false}
         onChange={(e) => setMessage(e.target.value)}
-        // TODO(develma-ui): `Textarea` 에 고정폭 글꼴이 생기면 지운다. `className` 은 바깥 틀에 붙어 글에 닿지 않는다.
-        style={{ fontFamily: "var(--font-mono)" }}
+        style={MONO_TEXT}
       />
       <div className="flex items-center gap-3 text-ui-sm">
         <span data-commit-amend="">

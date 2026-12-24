@@ -222,12 +222,12 @@ body > :not(#root, #pw-editor-tooltips) {
 }
 
 /* 에디터 툴팁 층(src/editor/tooltip-layer.ts): body 의 user-select: none 을 푼다(호버 · 진단 글을 골라 복사한다). 모달 대화상자 ·
-   메뉴가 열려 Radix 가 나머지에 `aria-hidden` 을 걸면 숨긴다 — 포털이 층 위에 그려지지만(위 절) 모달 동안 층의 툴팁이 남아 보이지
+   메뉴가 열려 나머지가 막히면(Radix 는 `aria-hidden`, `@develma/ui` 는 `inert`) 숨긴다 — 포털이 층 위에 그려지지만(위 절) 모달 동안 층의 툴팁이 남아 보이지
    않게. */
 #pw-editor-tooltips {
   -webkit-user-select: text;
   user-select: text;
 }
-#pw-editor-tooltips[aria-hidden="true"] {
+#pw-editor-tooltips:is([aria-hidden="true"], [inert]) {
   display: none;
 }

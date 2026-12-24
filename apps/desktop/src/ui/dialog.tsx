@@ -9,15 +9,24 @@ import {
   Dialog as UiDialog,
   type DialogProps as UiDialogProps,
 } from "@develma/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 
 import { useAppStrings } from "../i18n/app-strings";
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "./button";
+import { useRadixGone } from "./radix-dialog";
 
 export interface DialogProps extends Pick<
   UiDialogProps,
-  "size" | "title" | "footer" | "headerEnd" | "nav" | "flush" | "returnFocusRef" | "isDismissable"
+  | "size"
+  | "title"
+  | "footer"
+  | "headerEnd"
+  | "nav"
+  | "flush"
+  | "returnFocusRef"
+  | "isDismissable"
+  | "aria-describedby"
 > {
   children: ReactNode;
   /** Esc · 닫기 단추. */
@@ -31,7 +40,7 @@ export function Dialog({ onClose, children, ...rest }: DialogProps) {
   return (
     <UiDialog
       {...rest}
-      isOpen
+      isOpen={useRadixGone()}
       onOpenChange={(open) => !open && onClose()}
       closeLabel={T.close}
       maximizeLabel={T.maximize}
@@ -65,6 +74,7 @@ export function ConfirmDialog({
   onAnswer(ok: boolean): void;
   children?: ReactNode;
 }) {
+  const descriptionId = useId();
   if (danger)
     return (
       <DangerConfirm {...{ title, description, confirmLabel, cancelLabel, onAnswer }}>
@@ -76,6 +86,7 @@ export function ConfirmDialog({
       size="sm"
       isDismissable
       title={title}
+      aria-describedby={description ? descriptionId : undefined}
       onClose={() => onAnswer(false)}
       footer={
         <>
@@ -89,7 +100,11 @@ export function ConfirmDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        {description && <div className="text-ui-muted-foreground">{description}</div>}
+        {description && (
+          <div id={descriptionId} className="text-ui-muted-foreground">
+            {description}
+          </div>
+        )}
         {children}
       </div>
     </Dialog>
@@ -112,7 +127,7 @@ function DangerConfirm({
   return (
     <UiConfirmDialog
       {...rest}
-      isOpen
+      isOpen={useRadixGone()}
       tone="danger"
       // 답하면 부르는 쪽이 이 창을 치운다. 부품이 스스로 한 번 더 닫으면 그사이 새로 연 물음에 「취소」 로 답한다.
       closesOnConfirm={false}

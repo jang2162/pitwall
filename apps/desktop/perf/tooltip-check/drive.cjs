@@ -314,9 +314,10 @@ const report = {};
     await away();
     const painted = await page.evaluate(
       (active) =>
-        [...document.querySelectorAll("[data-testid^=theme-]")]
-          .filter((b) => getComputedStyle(b).backgroundColor === active)
-          .map((b) => b.getAttribute("data-testid"))
+        [...document.querySelectorAll("[role=radiogroup] [role=radio]")]
+          .map((b, i) => [b, `theme-${["system", "light", "dark"][i]}`])
+          .filter(([b]) => getComputedStyle(b).backgroundColor === active)
+          .map(([, name]) => name)
           .join(),
       tokens.active,
     );

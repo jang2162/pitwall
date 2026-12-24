@@ -344,13 +344,11 @@ function accentText() {
           const r = await record("menu");
           r.menuItemBackground = await page.evaluate(
             () =>
-              getComputedStyle(document.querySelector("[role=menuitem][data-highlighted]"))
-                .backgroundColor,
+              getComputedStyle(document.querySelector("[role=menuitem][data-focused]"))
+                .backgroundImage,
           );
-          expect(
-            rgb(r.menuItemBackground).length === 3 && !r.menuItemBackground.endsWith(", 0)"),
-            "the highlighted menu item has no background",
-          );
+          // ui 의 메뉴는 고른 항목에 한 색의 그라데이션을 얹는다.
+          expect(r.menuItemBackground !== "none", "the highlighted menu item has no background");
           await page.keyboard.press("Escape");
         }
       }

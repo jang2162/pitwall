@@ -20,7 +20,7 @@ import { useState } from "react";
 
 import { useHost, useRpcQuery } from "../rpc/host";
 import { Button } from "../ui/button";
-import { ALERT, Block, NOTE, rowError, Section } from "./parts";
+import { ALERT, Block, NOTE, rowError, Section, useRowFocus } from "./parts";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
 type DbStrings = SettingsStrings["db"];
@@ -125,6 +125,7 @@ function SettingRow({
     setSeen(item.value);
     setText(shown(item.value));
   }
+  const { rowRef, keepFocus } = useRowFocus();
   const save = async (value: unknown) => {
     if (!client) return;
     setBusy(true);
@@ -148,7 +149,7 @@ function SettingRow({
       : undefined;
   const readable = item.unit === "bytes" ? bytesText(item.value) : undefined;
   return (
-    <div data-setting={item.key}>
+    <div ref={rowRef} data-setting={item.key}>
       <SettingsRow
         label={T.labels[item.key as DbSettingKey]}
         description={[T.defaultIs(shown(item.default)), range, readable && T.now(readable)]
@@ -156,7 +157,7 @@ function SettingRow({
           .join(" · ")}
         error={rowError(error)}
         resetLabel={T.reset}
-        {...(item.configured && !busy && { onReset: () => void save(null) })}
+        {...(item.configured && !busy && { onReset: () => void keepFocus(save(null)) })}
       >
         <form
           className="flex items-center gap-2"
