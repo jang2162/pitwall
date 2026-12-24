@@ -1,0 +1,212 @@
+// 저절로 뜨는 보안 창 둘(git 암호 · 호스트 키와 MCP 승인)이 서로 가렸다 드러날 때의 잠금을 실제 브라우저에서 본다. 드러난 순간의
+// 누름 · 키는 답이 되지 않고, 풀린 뒤의 보통 답하기는 그대로여야 한다.
+//
+//   PLAYWRIGHT=<playwright-core 폴더> node apps/desktop/perf/screens/covered.mjs <지은 앱 폴더> [webkit|chromium|firefox]
+
+import { openWindow, playwright, serve } from "./browser.mjs";
+
+const [dir, engine = "webkit"] = process.argv.slice(2);
+const server = await serve(dir);
+const browser = await playwright()[engine].launch({ headless: true });
+const HOST = "The authenticity of host 'mini (10.0.0.1)' can't be established.\nContinue?";
+const YES = [{ kind: "askpass", value: "yes" }];
+/** 잠금(1초)이 풀리고도 남는 시간. */
+const UNLOCK = 1300;
+let failed = 0;
+let ran = 0;
+
+async function scenario(what, run) {
+  const page = await openWindow(browser, server.url, "project");
+  page.setDefaultTimeout(5000);
+  await page.getByRole("treeitem", { name: /README/ }).click();
+  const stream = (method, data) => page.evaluate(([m, d]) => window.__stream(m, d), [method, data]);
+  const called = (method) =>
+    page.evaluate(
+      (m) => window.__calls.filter((c) => c.method === m).map((c) => c.params.answer),
+      method,
+    );
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const t = {
+    page,
+    button,
+    git: () => called("git.prompt.answer"),
+    mcp: () => called("mcp.approval.answer"),
+    pause: (ms) => page.waitForTimeout(ms),
+    /** 자리를 바로 누른다 — `locator.click` 은 꺼진 단추가 풀리기를 기다린다. */
+    async press(name) {
+      const box = await button(name).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    },
+    async ask(request) {
+      await stream("git.prompts", {
+        kind: "open",
+        prompt: { promptId: 7, request: { kind: "askpass", hint: "secret", ...request } },
+      });
+      await page.getByText(request.text.split("\n")[0].slice(0, 20)).first().waitFor();
+    },
+    async approve() {
+      await stream("mcp.approvals", {
+        kind: "open",
+        request: {
+          id: 1,
+          projectId: "p1",
+          machine: null,
+          notThisProject: false,
+          session: "s1",
+          client: "demo-agent",
+          cli: false,
+          tool: "fake_write",
+          tier: "write",
+          plan: {
+            method: "test.write",
+            tier: "write",
+            summary: "write a.txt",
+            changes: [],
+            rules: { autoApprove: true, remember: { kind: "tool" }, policyAuto: false },
+            hash: "sha256:1",
+          },
+          answers: ["deny", "once", "session"],
+          timeoutSecs: 300,
+          expiresAt: await page.evaluate(() => Date.now() + 300_000),
+        },
+      });
+      await button("거절").waitFor();
+    },
+    closeApproval: () => stream("mcp.approvals", { kind: "closed", id: 1 }),
+  };
+  const check = (part, got, want) => {
+    const ok = JSON.stringify(got) === JSON.stringify(want);
+    ran += 1;
+    if (!ok) failed += 1;
+    const tail = ok ? "" : JSON.stringify(want);
+    console.log(engine, ok ? "맞음" : "틀림", `${what}: ${part}`, JSON.stringify(got), tail);
+  };
+  try {
+    await run(t, check);
+  } catch (e) {
+    check(String(e.message).split("\n")[0], "오류", "끝까지 돔");
+  }
+  await page.context().close();
+}
+
+await Promise.all([
+  scenario("가려진 채 1초가 지난 호스트 키", async (t, check) => {
+    await t.ask({ text: HOST });
+    await t.approve();
+    await t.pause(1800);
+    await t.press("거절");
+    await t.button("거절").waitFor({ state: "detached" });
+    await t.press("예");
+    await t.page.keyboard.press("Enter");
+    await t.page.keyboard.press("Space");
+    check("드러난 순간의 누름", await t.git(), []);
+    await t.pause(UNLOCK);
+    await t.press("예");
+    await t.pause(200);
+    check("풀린 뒤 [예]", await t.git(), YES);
+  }),
+  scenario("풀린 뒤 가려진 호스트 키", async (t, check) => {
+    await t.ask({ text: HOST });
+    await t.pause(UNLOCK);
+    await t.approve();
+    await t.press("거절");
+    await t.button("거절").waitFor({ state: "detached" });
+    await t.press("예");
+    check("드러난 순간의 누름", await t.git(), []);
+  }),
+  scenario("가려진 채 뜬 암호 칸", async (t, check) => {
+    await t.ask({ text: "me@mini's password: " });
+    await t.approve();
+    await t.pause(1800);
+    await t.page.keyboard.press("Enter");
+    await t.button("거절").waitFor({ state: "detached" });
+    await t.page.locator("input[type=password]").evaluate((el) => el.focus());
+    await t.page.keyboard.type("ls");
+    await t.page.keyboard.press("Enter");
+    check("드러난 직후 치던 글과 Enter", await t.git(), []);
+    await t.pause(UNLOCK);
+    await t.page.locator("input[type=password]").focus();
+    await t.page.keyboard.type("pw");
+    await t.page.keyboard.press("Enter");
+    await t.pause(200);
+    check("풀린 뒤의 암호", await t.git(), [{ kind: "askpass", value: "pw" }]);
+  }),
+  scenario("누르고 있는 Enter", async (t, check) => {
+    await t.ask({ text: "me@mini's password: " });
+    await t.pause(UNLOCK);
+    await t.approve();
+    // 단추에 따라 누를 때 또는 뗄 때 답한다. 어느 쪽이든 이어지는 Enter 가 드러난 칸의 답이 되지 않아야 한다.
+    await t.page.keyboard.down("Enter");
+    await t.pause(300);
+    if ((await t.button("거절").count()) === 0)
+      await t.page.locator("input[type=password]").evaluate((el) => el.focus());
+    for (let i = 0; i < 4; i += 1) {
+      await t.page.keyboard.down("Enter");
+      await t.pause(50);
+    }
+    await t.page.keyboard.up("Enter");
+    await t.pause(300);
+    check("드러난 암호 칸", await t.git(), []);
+    check("위의 승인 창은 거절로 답한다", await t.mcp(), ["deny"]);
+  }),
+  scenario("마우스를 누른 채 드러난 [예]", async (t, check) => {
+    await t.ask({ text: HOST });
+    await t.pause(UNLOCK);
+    const box = await t.button("예").boundingBox();
+    await t.approve();
+    await t.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await t.page.mouse.down();
+    await t.closeApproval();
+    await t.pause(UNLOCK);
+    await t.page.mouse.up();
+    await t.pause(200);
+    check("뗀 순간", await t.git(), []);
+  }),
+  scenario("호스트 키가 가린 승인 창", async (t, check) => {
+    await t.approve();
+    await t.pause(UNLOCK);
+    await t.ask({ text: HOST });
+    await t.pause(1800);
+    await t.press("취소");
+    await t.button("취소").waitFor({ state: "detached" });
+    const allow = await t.button("이번만 허용").boundingBox();
+    await t.page.mouse.click(allow.x + allow.width / 2, allow.y + allow.height / 2);
+    check("드러난 순간의 [이번만 허용]", await t.mcp(), []);
+    await t.pause(UNLOCK);
+    await t.press("이번만 허용");
+    await t.pause(200);
+    check("풀린 뒤", await t.mcp(), ["once"]);
+  }),
+  scenario("창에 다녀온 뒤 오래 누른 Space", async (t, check) => {
+    await t.ask({ text: HOST });
+    await t.pause(UNLOCK);
+    await t.page.evaluate(() => {
+      window.dispatchEvent(new Event("blur"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await t.button("취소").focus();
+    await t.page.keyboard.down("Space");
+    await t.pause(1400);
+    await t.page.keyboard.up("Space");
+    await t.pause(200);
+    check("뗀 순간", await t.git(), []);
+  }),
+  ...[
+    ["마우스", (t) => t.press("예")],
+    ["Enter", (t) => t.button("예").press("Enter")],
+    ["Space", (t) => t.button("예").press("Space")],
+    ["낭독기의 click()", (t) => t.button("예").evaluate((el) => el.click())],
+  ].map(([how, answer]) =>
+    scenario("보통의 답하기", async (t, check) => {
+      await t.ask({ text: HOST });
+      await t.pause(UNLOCK);
+      await answer(t);
+      await t.pause(200);
+      check(how, await t.git(), YES);
+    }),
+  ),
+]);
+await browser.close();
+server.close();
+console.log(engine, `${ran}개 확인, 틀림 ${failed}`);
+process.exit(failed > 0 || ran === 0 ? 1 : 0);
