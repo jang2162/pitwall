@@ -129,21 +129,27 @@ export function useArmed(
  * 단추로 돌아와, 위에서 치던 Enter 의 둘째 누름이 답이 된다. 한 번 풀리면 다시 잠그지 않는 칸(askpass)도 쓴다. 처음 뜰 때는 참이 아니다.
  *
  * `at` 은 누른 때(사건의 `timeStamp`)다. 드러난 창을 그리느라 화면이 멈추면 둘째 누름이 늦게 처리되므로, 처리한 때로 재면 샌다.
+ * 그 시각이 시계와 어긋난 키라도 드러난 지 `delayMs` 의 다섯 배가 지나면 거짓이다 — 답할 길이 막히지 않게.
  */
 export function useJustRevealed(
   delayMs: number,
   within: RefObject<HTMLElement | null>,
 ): (at?: number) => boolean {
-  const until = useRef(0);
+  // 드러난 때. 드러난 적이 없거나 지금 가려져 있으면 없다.
+  const shown = useRef<number>(undefined);
   useEffect(() => {
     let under = covered(within.current);
     const stack = new MutationObserver(() => {
       const now = covered(within.current);
-      if (under && !now) until.current = performance.now() + delayMs;
+      if (now) shown.current = undefined;
+      else if (under) shown.current = performance.now();
       under = now;
     });
     stack.observe(document.body, { childList: true });
     return () => stack.disconnect();
   }, [delayMs, within]);
-  return (at = performance.now()) => at < until.current;
+  return (at = performance.now()) =>
+    shown.current !== undefined &&
+    at < shown.current + delayMs &&
+    performance.now() < shown.current + delayMs * 5;
 }

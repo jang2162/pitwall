@@ -391,18 +391,45 @@ describe("the lock right after it opens", () => {
       if (name === "Escape") expect(answers).toEqual([{ kind: "cancel" }]);
     });
 
-    it("goes by when the key was pressed, not when it is handled", async () => {
+    /** 누른 때가 `timeStamp` 인 Esc 를 지금 처리한다. */
+    const escapeAt = (timeStamp: number, on: Element = field()) => {
+      const e = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      Object.defineProperty(e, "timeStamp", { value: timeStamp });
+      act(() => void on.dispatchEvent(e));
+      return e.defaultPrevented;
+    };
+
+    it("goes by when the key was pressed, but never blocks for long", async () => {
       ask();
       wait(ARM_DELAY_MS);
       const uncover = await cover();
       await uncover();
-      act(() => field().focus());
       const pressedAt = performance.now() + 100;
       wait(ARM_DELAY_MS * 2);
-      const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-      Object.defineProperty(late, "timeStamp", { value: pressedAt });
-      act(() => void field().dispatchEvent(late));
-      expect(late.defaultPrevented).toBe(true);
+      expect(escapeAt(pressedAt)).toBe(true);
+      expect(answers).toEqual([]);
+      // 누른 때가 시계와 어긋난 키여도 답할 수 있다.
+      wait(ARM_DELAY_MS * 3);
+      escapeAt(pressedAt);
+      expect(answers).toEqual([{ kind: "cancel" }]);
+    });
+
+    it("takes a key at once when nothing covered it", () => {
+      ask();
+      wait(ARM_DELAY_MS);
+      escapeAt(-1);
+      expect(answers).toEqual([{ kind: "cancel" }]);
+    });
+
+    it("leaves a key to the dialog that covers it again", async () => {
+      ask();
+      wait(ARM_DELAY_MS);
+      await (
+        await cover()
+      )();
+      const uncover = await cover();
+      expect(escapeAt(performance.now(), document.body)).toBe(false);
+      await uncover();
       expect(answers).toEqual([]);
     });
 

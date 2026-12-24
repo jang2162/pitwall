@@ -463,13 +463,17 @@ scenario("허용한 자리에 온 다음 요청의 [거절]", async (t, check) =
   await t.twice(async (n) => {
     if (n === 2)
       under = await t.page.evaluate(
-        ([px, py]) => document.elementFromPoint(px, py)?.closest("button")?.textContent,
+        ([px, py]) => ({
+          answered: window.__calls.some((c) => c.method === "mcp.approval.answer"),
+          button: document.elementFromPoint(px, py)?.closest("button")?.textContent,
+        }),
         [x, y],
       );
     await t.click([x, y], n);
   });
   // 첫 누름이 아직 처리되지 않았으면 앞 요청의 단추를 또 누른 것이다.
-  if (under !== "거절") throw new TooSlow(`누른 자리에 [거절] 이 아니라 [${under}] 이 있었다`);
+  if (!under.answered) throw new TooSlow("첫 누름이 아직 처리되지 않았다");
+  check("누른 자리에 [거절] 이 왔다", under.button, "거절");
   await t.pause(200);
   check("둘째 누름은 거절이 아니다", await t.mcp(), [["once", "session"][at]]);
 });
