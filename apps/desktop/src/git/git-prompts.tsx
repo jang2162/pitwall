@@ -34,7 +34,7 @@ import type {
   RpcClient,
 } from "@pitwall/rpc-client";
 import { Lock } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
@@ -205,7 +205,12 @@ export function askpassText(raw: string): string {
     : points.join("");
 }
 
-/** askpass 의 답이 되는 단추. 잠긴 동안의 누름과, 잠긴 동안 시작해 풀린 뒤 뗀 누름은 받지 않는다. */
+/**
+ * askpass 의 답이 되는 단추. 잠긴 동안의 누름과, 잠긴 동안 시작해 풀린 뒤 뗀 누름은 받지 않는다.
+ *
+ * 잠긴 동안 시작한 누름은 `detail` 이 0 인 `click` 으로도 온다 — 누른 요소가 사라지면 브라우저가 `click` 을 내지 않고, react-aria 가 대신
+ * `click()` 을 부른다. 그래서 `detail` 로만 가르지 않고 누름이 어디서 시작했는지를 적어 둔다.
+ */
 function AnswerButton({
   locked,
   lockNote,
@@ -218,7 +223,8 @@ function AnswerButton({
   lockNote: string;
   onPress(): void;
 }) {
-  const down = useRef(false);
+  // 마지막 포인터 누름이 잠긴 동안 시작했는가(`locked`) 풀린 뒤인가(`open`). 답이 되었거나 키를 누르면 비운다.
+  const down = useRef<"locked" | "open">(undefined);
   return (
     <Button
       {...rest}
@@ -226,15 +232,17 @@ function AnswerButton({
       disabled={locked}
       disabledMode="aria"
       aria-describedby={locked ? lockNote : undefined}
-      onPointerDown={() => (down.current = !locked)}
+      onPointerDown={() => (down.current = locked ? "locked" : "open")}
+      onKeyDown={() => (down.current = undefined)}
       onClick={(e) => {
         // `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다.
-        const started = e.detail === 0 || down.current;
-        down.current = false;
+        const started = down.current === "open" || (e.detail === 0 && down.current === undefined);
+        down.current = undefined;
         if (!locked && started) onPress();
       }}
     >
-      {locked && <Lock size={12} aria-hidden />}
+      {/* 풀리면 사라진다. 누름을 받으면 react-aria 가 사라진 요소의 누름을 살려 내므로 단추가 받게 한다. */}
+      {locked && <Lock size={12} aria-hidden className="pointer-events-none" />}
       {children}
     </Button>
   );
@@ -277,13 +285,36 @@ function AskpassForm({ prompt, machine, asker = "git", onAnswer }: AskpassProps)
   const pressable = useArmed(ARM_DELAY_MS);
   const lockNote = useId();
   const question = useId();
-  // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
-  const dropKey = (e: KeyboardEvent) => {
-    if (armed || (e.key !== "Enter" && (e.metaKey || e.ctrlKey))) return;
-    e.preventDefault();
-    // 창의 포커스 가두기(react-aria)는 막은 Tab 도 스스로 옮긴다 — 치던 Tab 이 포커스를 [취소] 로 보내지 않게 여기서 끝낸다.
-    e.stopPropagation();
-  };
+  // 창 전체에서 거른다(제목 · 여백까지). `content` 안에서만 거르면 글을 눌러 포커스가 창 요소로 간 뒤의 Tab 이 [예] 로 간다.
+  const latest = useRef({ armed, pressable });
+  latest.current = { armed, pressable };
+  useEffect(() => {
+    const dialog = content.current?.closest("[role=dialog]");
+    if (!dialog) return;
+    const inside = (e: Event) =>
+      e.target === document.body || (e.target instanceof Node && dialog.contains(e.target));
+    // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
+    const dropKey = (e: KeyboardEvent) => {
+      if (latest.current.armed || !inside(e)) return;
+      if (e.key !== "Enter" && (e.metaKey || e.ctrlKey)) return;
+      e.preventDefault();
+      // 창의 포커스 가두기(react-aria)는 막은 Tab 도 스스로 옮긴다 — 치던 Tab 이 포커스를 [취소] 로 보내지 않게 여기서 끝낸다.
+      e.stopPropagation();
+    };
+    // 잠긴 동안의 누름은 포커스를 옮기지 않는다. 앞 질문의 [예] 를 두 번 누른 둘째 누름이 포커스를 [예] 에 두면, 풀린 뒤의 Enter 가 모르는
+    // 호스트 키를 받아들인다. 칸은 누르면 곧바로 받는다.
+    const keepFocus = (e: MouseEvent) => {
+      if (latest.current.pressable || !inside(e)) return;
+      if (e.target instanceof Element && e.target.closest("input")) return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", dropKey, true);
+    window.addEventListener("mousedown", keepFocus, true);
+    return () => {
+      window.removeEventListener("keydown", dropKey, true);
+      window.removeEventListener("mousedown", keepFocus, true);
+    };
+  }, []);
   const send = () => onAnswer({ kind: "askpass", value: field.current?.value ?? "" });
   // 칸의 Enter. [확인] 은 submit 단추가 아니다 — 그러면 Enter 도 그 단추의 누름으로 와서 두 잠금을 가를 수 없다.
   const submit = (e: FormEvent) => {
@@ -320,12 +351,7 @@ function AskpassForm({ prompt, machine, asker = "git", onAnswer }: AskpassProps)
       isDismissable={pressable}
       onClose={() => onAnswer(CANCEL)}
     >
-      <div
-        ref={content}
-        data-locked={armed ? undefined : ""}
-        onKeyDownCapture={dropKey}
-        className="flex flex-col gap-3"
-      >
+      <div ref={content} data-locked={armed ? undefined : ""} className="flex flex-col gap-3">
         {asker === "ssh" && prompt.remoteHost != null && (
           <p data-testid="git-askpass-host" className="break-all">
             {T.remoteHost(askpassText(prompt.remoteHost))}

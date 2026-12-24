@@ -260,6 +260,30 @@ describe("the lock right after it opens", () => {
     expect(answers).toEqual([YES]);
   });
 
+  // 누른 요소가 사라지면 브라우저의 `click` 대신 react-aria 의 `click()`(`detail` 0)이 온다.
+  it("does not take the stand-in click of a press that began while locked", () => {
+    ask({ text: HOST_KEY });
+    point(buttonNamed("예"));
+    wait(ARM_DELAY_MS);
+    act(() => buttonNamed("예").click());
+    expect(answers).toEqual([]);
+    act(() => buttonNamed("예").click());
+    expect(answers).toEqual([YES]);
+  });
+
+  it("does not let a press move the focus while locked", () => {
+    ask({ text: HOST_KEY });
+    const press = (el: Element) =>
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    expect(press(buttonNamed("예"))).toBe(false);
+    expect(press(dialog().querySelector("h2")!)).toBe(false);
+    // 다른 창의 것은 건드리지 않는다.
+    const outside = document.body.appendChild(document.createElement("button"));
+    expect(press(outside)).toBe(true);
+    wait(ARM_DELAY_MS);
+    expect(press(dialog().querySelector("h2")!)).toBe(true);
+  });
+
   it("does not let the second press on one question answer the next", () => {
     const container = document.createElement("div");
     document.body.append(container);

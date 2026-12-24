@@ -94,6 +94,40 @@ async function ask(request) {
   await page.context().close();
 }
 {
+  // 앞 질문의 [예] 를 두 번 누른 둘째 누름. 포커스가 [예] 로 가면 풀린 뒤의 Enter 가 받아들인다.
+  const { page, answers, focus } = await ask({ text: HOST, hint: "secret" });
+  await pressAt(page, "예", 2);
+  check("호스트 키: 잠긴 [예] 를 누른 뒤 포커스", await focus(), "취소");
+  await page.getByText("Continue?").click();
+  await page.getByRole("heading").first().click();
+  await page.keyboard.press("Tab");
+  check("호스트 키: 잠긴 동안 글 · 제목을 누르고 Tab", await focus(), "취소");
+  await page.waitForTimeout(1300);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(200);
+  check("호스트 키: 그 뒤 풀리고 Enter 는 취소", await answers(), [{ kind: "cancel" }]);
+  await page.context().close();
+}
+for (const [request, name] of [
+  [{ text: "me@mini's password: ", hint: "secret" }, "확인"],
+  [{ text: HOST, hint: "secret" }, "취소"],
+  [{ text: HOST, hint: "secret" }, "예"],
+]) {
+  // 사라지는 자물쇠 위를 누른 채 풀린 뒤, 그 단추 위에서 뗀다.
+  const { page, answers } = await ask(request);
+  const button = page.getByRole("button", { name });
+  const icon = await button.locator("svg").boundingBox();
+  await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1400);
+  const box = await button.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  check(`잠긴 동안 누르기 시작한 [${name}]`, await answers(), []);
+  await page.context().close();
+}
+{
   // 찾기 팝업이 떠 있어도 그 위에 뜬다.
   const page = await openWindow(browser, server.url, "project");
   await page.getByRole("treeitem", { name: /README/ }).click();
