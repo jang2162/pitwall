@@ -12,7 +12,7 @@
 // - **허용 단추의 잠금**(M5-14 리뷰 B1): 요청이 보이기 시작하면(다이얼로그가 뜨거나 다른 요청으로 바뀌거나 목록 · 알림으로 다시
 //   열면 — 요청마다 새로 그린다) 허용 계열 단추(이번만 · 세션 · CLI)를 `ARM_DELAY_MS` 동안 잠근다. 잠긴 동안 창에 키 · 포인터가
 //   눌리면 다시 센다 — 에디터에서 치던 `Tab` … `Enter`, 더블클릭의 둘째 누름, 앞 요청이 닫히는 순간의 클릭이 새 요청의 허용에
-//   닿지 않는다. 포인터로 누른 허용은 잠금이 풀린 뒤에 그 단추에서 내려간 누름이어야 한다(뜨기 전 · 잠긴 동안의 마우스 다운이 풀린
+//   닿지 않는다. 다른 다이얼로그(askpass)에 가려진 동안은 세지 않고 드러나면 다시 센다. 포인터로 누른 허용은 잠금이 풀린 뒤에 그 단추에서 내려간 누름이어야 한다(뜨기 전 · 잠긴 동안의 마우스 다운이 풀린
 //   뒤의 떼기로 이어지지 않게). [거절] 은 잠그지 않는다. 잠금 시간은 브라우저 권한 창 · Firefox 의 설치 확인
 //   (`security.dialog_enable_delay`)과 같은 꼴이다.
 // - 에이전트가 보낸 글(클라이언트 이름 · 요약 · 경로 · 바뀔 글 · 문장)은 테두리 친 칸 안에만 그리고 넓은 규칙(agent-text.ts)으로
@@ -35,7 +35,7 @@ import type {
   ToolPlan,
 } from "@pitwall/rpc-client";
 import { Lock, TriangleAlert } from "lucide-react";
-import { memo, type ReactNode, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { useMachineName } from "../checkout/machine-mark";
 import { ConnectionMark } from "../db/safety/connection-mark";
@@ -374,9 +374,14 @@ export function ApprovalDialog({
   const required = useMemo(() => namesRequired(plan), [plan]);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const namesOk = required.every((name) => typed[name] === name);
-  const armed = useArmed(armDelayMs, epoch);
+  const body = useRef<HTMLDivElement>(null);
+  const armed = useArmed(armDelayMs, epoch, undefined, body);
   /** 잠금이 풀린 뒤 포인터가 내려간 허용 단추 — 포인터로 누른 허용은 이 단추여야 받는다. */
   const pressed = useRef<McpApprovalAnswer | undefined>(undefined);
+  // 누르고 있는 사이에 다시 잠겼으면(창이 뒤로 감 · 다른 다이얼로그가 가림) 그 누름은 버린다.
+  useEffect(() => {
+    if (!armed) pressed.current = undefined;
+  }, [armed]);
   const press = (answer: McpApprovalAnswer) => {
     pressed.current = armed ? answer : undefined;
   };
@@ -393,6 +398,7 @@ export function ApprovalDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/20" />
         <Dialog.Content
+          ref={body}
           data-testid="mcp-approval-dialog"
           data-request={request.id}
           data-tier={request.tier}

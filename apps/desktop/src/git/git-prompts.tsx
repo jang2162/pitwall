@@ -206,7 +206,7 @@ export function askpassText(raw: string): string {
 }
 
 /**
- * askpass 의 답이 되는 단추. 잠긴 동안의 누름과, 잠긴 동안 시작해 풀린 뒤 뗀 누름은 받지 않는다.
+ * askpass 의 답이 되는 단추. 잠긴 동안의 누름과, 잠긴 동안 시작해 풀린 뒤 뗀 누름(마우스 · Space), 누른 사이에 다시 잠긴 누름은 받지 않는다.
  *
  * 잠긴 동안 시작한 누름은 `detail` 이 0 인 `click` 으로도 온다 — 누른 요소가 사라지면 브라우저가 `click` 을 내지 않고, react-aria 가 대신
  * `click()` 을 부른다. 그래서 `detail` 로만 가르지 않고 누름이 어디서 시작했는지를 적어 둔다.
@@ -223,8 +223,12 @@ function AnswerButton({
   lockNote: string;
   onPress(): void;
 }) {
-  // 마지막 포인터 누름이 잠긴 동안 시작했는가(`locked`) 풀린 뒤인가(`open`). 답이 되었거나 키를 누르면 비운다.
-  const down = useRef<"locked" | "open">(undefined);
+  // 마지막 누름(포인터 · 키)이 잠긴 동안 시작했는가. 답이 되면 비운다 — 화면 낭독기의 누름은 앞선 누름 없이 `click` 만 온다.
+  const began = useRef<"locked" | "open">(undefined);
+  const press = () => void (began.current = locked ? "locked" : "open");
+  useEffect(() => {
+    if (locked && began.current) began.current = "locked";
+  }, [locked]);
   return (
     <Button
       {...rest}
@@ -232,12 +236,15 @@ function AnswerButton({
       disabled={locked}
       disabledMode="aria"
       aria-describedby={locked ? lockNote : undefined}
-      onPointerDown={() => (down.current = locked ? "locked" : "open")}
-      onKeyDown={() => (down.current = undefined)}
+      onPointerDown={press}
+      // 꺼진 단추(`aria`)에는 부품이 `onKeyDown` 을 넘기지 않는다.
+      onKeyDownCapture={press}
+      // 잠긴 채 끝난 누름은 잊는다. `onClick` 은 꺼진 동안 오지 않아, 남겨 두면 다음에 오는 화면 낭독기의 누름을 버린다.
+      onClickCapture={() => locked && (began.current = undefined)}
       onClick={(e) => {
         // `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다.
-        const started = down.current === "open" || (e.detail === 0 && down.current === undefined);
-        down.current = undefined;
+        const started = began.current === "open" || (e.detail === 0 && began.current === undefined);
+        began.current = undefined;
         if (!locked && started) onPress();
       }}
     >
@@ -281,8 +288,8 @@ function AskpassForm({ prompt, machine, asker = "git", onAnswer }: AskpassProps)
   // 칸을 바꿀 수 있고, 상태를 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다. 칸에 보이는 것이 답이다.
   const field = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const armed = useArmed(ARM_DELAY_MS, 0, content);
-  const pressable = useArmed(ARM_DELAY_MS);
+  const armed = useArmed(ARM_DELAY_MS, 0, content, content);
+  const pressable = useArmed(ARM_DELAY_MS, 0, undefined, content);
   const lockNote = useId();
   const question = useId();
   // 창 전체에서 거른다(제목 · 여백까지). `content` 안에서만 거르면 글을 눌러 포커스가 창 요소로 간 뒤의 Tab 이 [예] 로 간다.
@@ -295,7 +302,10 @@ function AskpassForm({ prompt, machine, asker = "git", onAnswer }: AskpassProps)
       e.target === document.body || (e.target instanceof Node && dialog.contains(e.target));
     // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
     const dropKey = (e: KeyboardEvent) => {
-      if (latest.current.armed || !inside(e)) return;
+      if (!inside(e)) return;
+      // 누르고 있는 Enter 는 답이 아니다 — 위에 있던 다이얼로그에 답한 Enter 가 드러난 칸으로 이어진다.
+      const held = e.key === "Enter" && e.repeat;
+      if (!held && latest.current.armed) return;
       if (e.key !== "Enter" && (e.metaKey || e.ctrlKey)) return;
       e.preventDefault();
       // 창의 포커스 가두기(react-aria)는 막은 Tab 도 스스로 옮긴다 — 치던 Tab 이 포커스를 [취소] 로 보내지 않게 여기서 끝낸다.

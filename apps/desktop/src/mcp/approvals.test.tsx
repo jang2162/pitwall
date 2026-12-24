@@ -1093,6 +1093,38 @@ it("a hidden window keeps the lock and showing it again starts the count over", 
   }
 });
 
+// askpass 등 다른 창이 위에 떠 가린 동안은 창이 뒤에 있을 때와 같다.
+it("the lock does not run out under another dialog; showing again locks again", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  await f.push(open(request()));
+  const other = document.createElement("div");
+  other.innerHTML = '<div role="dialog"></div>';
+  document.body.append(other);
+  await advance(ARM_DELAY_MS * 3);
+  expect(button("once")!.disabled).toBe(true);
+  other.remove();
+  await advance(0);
+  await advance(ARM_DELAY_MS - 1);
+  expect(button("once")!.disabled).toBe(true);
+  await advance(1);
+  expect(button("once")!.disabled).toBe(false);
+  // 풀린 뒤에 가려졌다 드러나면 다시 잠긴다. 가려지기 전에 시작한 누름도 받지 않는다.
+  pointerDown(button("once")!);
+  document.body.append(other);
+  await advance(0);
+  expect(button("once")!.disabled).toBe(true);
+  other.remove();
+  await advance(0);
+  expect(button("once")!.disabled).toBe(true);
+  await advance(ARM_DELAY_MS);
+  await clickAt(button("once")!);
+  expect(f.answers).toEqual([]);
+  // [거절] 은 잠그지 않는다.
+  await act(async () => button("deny")!.click());
+  expect(f.answers).toEqual([{ id: 1, answer: "deny" }]);
+});
+
 it("the app's default lock is ARM_DELAY_MS", async () => {
   expect(ARM_DELAY_MS).toBeGreaterThanOrEqual(500);
   fakeClock();
