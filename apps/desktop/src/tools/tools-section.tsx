@@ -19,16 +19,28 @@ import type {
 import { RpcCallError } from "@pitwall/rpc-client";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import * as Dialog from "@radix-ui/react-dialog";
+import {
+  Cell,
+  Column,
+  NativeSelect,
+  Row,
+  SearchInput,
+  SettingsRow,
+  Switch,
+  Table,
+  TableBody,
+  TableHeader,
+} from "@develma/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useHost } from "../rpc/host";
+import { ALERT, Block, NOTE, Section } from "../settings/parts";
 import { Button } from "../ui/button";
 import { useToolConfirm } from "./confirm-dialog";
 import { changeTool, formatBytes, TOOLS_ERROR, type ToolsCall } from "./install";
 import { type ToolsStrings, useToolsStrings } from "./strings";
 
-const NOTE = "text-ui-sm text-ui-muted-foreground";
 /** registry 의 분류(Mason `categories`). */
 const CATEGORIES = ["LSP", "Formatter", "Linter", "DAP"];
 
@@ -223,231 +235,239 @@ export function ToolsSection() {
   );
 
   return (
-    <section
-      aria-labelledby="settings-tools"
-      className="flex flex-col gap-2"
-      data-testid="tools-section"
-    >
-      <h3 id="settings-tools" className="font-semibold">
-        {T.title}
-      </h3>
-      <p className={NOTE}>{T.intro}</p>
-      {loadError && (
-        <span role="alert" className="text-ui-sm text-ui-danger">
-          {T.loadFailed(loadError)}
-        </span>
-      )}
-      {data.registry && (
-        <div data-testid="tools-registry" className="flex flex-col gap-1">
-          <span>
-            {T.registry}: {T.registryVersion(data.registry.version, data.registry.pinnedVersion)}
-          </span>
-          <span className={NOTE}>{checkedText(data.registry, T, locale)}</span>
-          {data.registry.fetching && <span className={NOTE}>{T.registryFetching}</span>}
-          {data.registry.lastError && (
-            <span className="text-ui-sm text-ui-danger">
-              {T.registryError(data.registry.lastError)}
+    <div data-testid="tools-section">
+      <Section id="settings-tools" title={T.title} intro={T.intro}>
+        {loadError && (
+          <Block>
+            <span role="alert" className={ALERT}>
+              {T.loadFailed(loadError)}
             </span>
-          )}
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              data-testid="tools-registry-latest"
-              checked={data.registry.mode === "latest"}
-              onChange={(e) => void setLatest(e.target.checked)}
-            />
-            {T.registryLatest}
-          </label>
-        </div>
-      )}
-      <div role="status" aria-live="polite" className="text-ui-sm">
-        {busy && <span className={NOTE}>{T.busy(busy)}</span>}
-        {result && (
-          <span
-            data-testid="tools-result"
-            role={result.ok ? undefined : "alert"}
-            className={result.ok ? undefined : "text-ui-danger"}
-          >
-            {result.text}
-          </span>
+          </Block>
         )}
-      </div>
-      <h4 className="font-semibold">{T.installed}</h4>
-      {!data.list && !loadError && <span className={NOTE}>{T.loading}</span>}
-      {data.list && data.list.items.length === 0 && data.list.unreadable.length === 0 && (
-        <span className={NOTE}>{T.installedEmpty}</span>
-      )}
-      {data.list && data.list.items.length > 0 && (
-        <table data-testid="tools-installed" className="w-full text-left text-ui-sm">
-          <thead className="text-ui-muted-foreground">
-            <tr>
-              <th>{T.columns.name}</th>
-              <th>{T.columns.version}</th>
-              <th>{T.columns.language}</th>
-              <th>{T.columns.category}</th>
-              <th>{T.columns.license}</th>
-              <th>{T.columns.size}</th>
-              <th>{T.columns.checksum}</th>
-              <th>{T.columns.servers}</th>
-              <th>{T.columns.actions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.list.items.map((item: ToolInstalledInfo) => {
-              const summary = data.summaries[item.name];
-              const next = update.get(item.name);
-              return (
-                <tr
-                  key={item.name}
-                  data-testid="tools-row"
-                  data-name={item.name}
-                  className="align-top"
+        {data.registry && (
+          <div data-testid="tools-registry">
+            <SettingsRow
+              label={`${T.registry}: ${T.registryVersion(data.registry.version, data.registry.pinnedVersion)}`}
+              description={
+                <>
+                  {checkedText(data.registry, T, locale)}
+                  {data.registry.fetching && ` · ${T.registryFetching}`}
+                </>
+              }
+              error={data.registry.lastError ? T.registryError(data.registry.lastError) : undefined}
+            >
+              <div data-testid="tools-registry-latest">
+                <Switch
+                  isSelected={data.registry.mode === "latest"}
+                  onChange={(on) => void setLatest(on)}
                 >
-                  <td>
-                    {item.name}
-                    {item.problem && (
-                      <div className="text-ui-danger">{T.problem(item.problem)}</div>
-                    )}
-                  </td>
-                  <td>
-                    {item.version}
-                    {item.previous && <div className={NOTE}>{T.previous(item.previous)}</div>}
-                  </td>
-                  <td>{summary?.languages.join(", ") ?? ""}</td>
-                  <td>{summary?.categories.join(", ") ?? ""}</td>
-                  <td data-testid="tools-license">{item.licenses.join(" · ")}</td>
-                  <td data-testid="tools-size">{formatBytes(Number(item.size))}</td>
-                  <td
-                    data-testid="tools-checksum"
-                    className={item.checksum === "none" ? "text-ui-warning" : undefined}
-                  >
-                    {item.checksum === "pinned"
-                      ? T.checksumPinned
-                      : item.checksum === "vendor"
-                        ? T.checksumVendor
-                        : T.checksumNone}
-                  </td>
-                  <td>{users(item.name)}</td>
-                  <td className="flex flex-wrap gap-1">
-                    {next && (
-                      <Button
-                        data-testid="tools-update"
-                        disabled={busy !== undefined}
-                        onClick={() => void change("update", item.name)}
-                      >
-                        {T.updateTo(next.available)}
-                      </Button>
-                    )}
-                    {item.previous && (
-                      <Button
-                        disabled={busy !== undefined}
-                        onClick={() => void rollback(item.name)}
-                      >
-                        {T.rollback}
-                      </Button>
-                    )}
-                    <Button disabled={busy !== undefined} onClick={() => void uninstall(item.name)}>
-                      {T.uninstall}
-                    </Button>
-                    <Button onClick={() => void showLog(item.name)}>{T.log}</Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-      {data.list?.unreadable.map((b) => (
-        <span key={b.name} className="text-ui-sm text-ui-danger">
-          {b.name}: {T.problem(b.problem)}
-        </span>
-      ))}
-      <h4 className="mt-2 font-semibold">{T.search}</h4>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          data-testid="tools-search"
-          aria-label={T.search}
-          placeholder={T.searchPlaceholder}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
-        />
-        <label className="flex items-center gap-1">
-          {T.filterCategory}
-          <select
-            data-testid="tools-filter-category"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
-          >
-            <option value="">{T.filterAll}</option>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1">
-          {T.filterLanguage}
-          <select
-            data-testid="tools-filter-language"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
-          >
-            <option value="">{T.filterAll}</option>
-            {[...new Set([...languages, ...(language ? [language] : [])])].map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {found && found.items.length === 0 && <span className={NOTE}>{T.searchEmpty}</span>}
-      {found && found.truncated && <span className={NOTE}>{T.truncated(found.items.length)}</span>}
-      <ul data-testid="tools-results" className="flex flex-col gap-1">
-        {found?.items.map((p) => (
-          <li
-            key={p.name}
-            data-testid="tools-result-row"
-            data-name={p.name}
-            className="flex items-start gap-2 text-ui-sm"
-          >
-            <div className="min-w-0 flex-1">
-              <div>
-                <span className="font-semibold">{p.name}</span> {p.version}
-                {p.bundled && <span className={`${NOTE} ml-1`}>{T.bundled}</span>}
-                {p.deprecated && <span className="ml-1 text-ui-warning">{T.deprecated}</span>}
+                  {T.registryLatest}
+                </Switch>
               </div>
-              <div className={NOTE}>
-                {[p.licenses.join(" · "), p.languages.join(", "), p.categories.join(", ")]
-                  .filter(Boolean)
-                  .join(" — ")}
-              </div>
-              <div className="whitespace-pre-wrap">{p.description}</div>
-              {p.unsupported && (
-                <div className="text-ui-warning">{T.unsupported(p.unsupported.reason)}</div>
-              )}
-            </div>
-            {installed.has(p.name) ? (
-              <span className={NOTE}>{T.installedBadge}</span>
-            ) : (
-              <Button
-                data-testid="tools-install"
-                disabled={busy !== undefined || p.unsupported !== null}
-                onClick={() => void change("install", p.name)}
+            </SettingsRow>
+          </div>
+        )}
+        <Block>
+          <div role="status" aria-live="polite" className="text-ui-sm">
+            {busy && <span className={NOTE}>{T.busy(busy)}</span>}
+            {result && (
+              <span
+                data-testid="tools-result"
+                role={result.ok ? undefined : "alert"}
+                className={result.ok ? undefined : "text-ui-danger"}
               >
-                {T.install}
-              </Button>
+                {result.text}
+              </span>
             )}
-          </li>
-        ))}
-      </ul>
+          </div>
+          <h3 className="font-semibold">{T.installed}</h3>
+          {!data.list && !loadError && <span className={NOTE}>{T.loading}</span>}
+          {data.list && data.list.items.length === 0 && data.list.unreadable.length === 0 && (
+            <span className={NOTE}>{T.installedEmpty}</span>
+          )}
+          {data.list && data.list.items.length > 0 && (
+            <div data-testid="tools-installed">
+              <Table aria-label={T.installed} verticalAlign="top" narrow="stack">
+                <TableHeader>
+                  <Column isRowHeader>{T.columns.name}</Column>
+                  <Column>{T.columns.version}</Column>
+                  <Column>{T.columns.language}</Column>
+                  <Column>{T.columns.category}</Column>
+                  <Column>{T.columns.license}</Column>
+                  <Column align="end">{T.columns.size}</Column>
+                  <Column>{T.columns.checksum}</Column>
+                  <Column>{T.columns.servers}</Column>
+                  <Column>{T.columns.actions}</Column>
+                </TableHeader>
+                <TableBody>
+                  {data.list.items.map((item: ToolInstalledInfo) => {
+                    const summary = data.summaries[item.name];
+                    const next = update.get(item.name);
+                    return (
+                      <Row key={item.name} id={item.name}>
+                        <Cell>
+                          <div data-testid="tools-row" data-name={item.name}>
+                            {item.name}
+                          </div>
+                          {item.problem && <div className={ALERT}>{T.problem(item.problem)}</div>}
+                        </Cell>
+                        <Cell nowrap>
+                          {item.version}
+                          {item.previous && <div className={NOTE}>{T.previous(item.previous)}</div>}
+                        </Cell>
+                        <Cell>{summary?.languages.join(", ") ?? ""}</Cell>
+                        <Cell>{summary?.categories.join(", ") ?? ""}</Cell>
+                        <Cell>
+                          <span data-testid="tools-license">{item.licenses.join(" · ")}</span>
+                        </Cell>
+                        <Cell align="end" nowrap>
+                          <span data-testid="tools-size">{formatBytes(Number(item.size))}</span>
+                        </Cell>
+                        <Cell nowrap>
+                          <span
+                            data-testid="tools-checksum"
+                            className={item.checksum === "none" ? "text-ui-warning" : undefined}
+                          >
+                            {item.checksum === "pinned"
+                              ? T.checksumPinned
+                              : item.checksum === "vendor"
+                                ? T.checksumVendor
+                                : T.checksumNone}
+                          </span>
+                        </Cell>
+                        <Cell>{users(item.name)}</Cell>
+                        <Cell>
+                          <div className="flex flex-wrap gap-1">
+                            {next && (
+                              <Button
+                                data-testid="tools-update"
+                                disabled={busy !== undefined}
+                                onClick={() => void change("update", item.name)}
+                              >
+                                {T.updateTo(next.available)}
+                              </Button>
+                            )}
+                            {item.previous && (
+                              <Button
+                                disabled={busy !== undefined}
+                                onClick={() => void rollback(item.name)}
+                              >
+                                {T.rollback}
+                              </Button>
+                            )}
+                            <Button
+                              disabled={busy !== undefined}
+                              onClick={() => void uninstall(item.name)}
+                            >
+                              {T.uninstall}
+                            </Button>
+                            <Button onClick={() => void showLog(item.name)}>{T.log}</Button>
+                          </div>
+                        </Cell>
+                      </Row>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          {data.list?.unreadable.map((b) => (
+            <span key={b.name} className="text-ui-sm text-ui-danger">
+              {b.name}: {T.problem(b.problem)}
+            </span>
+          ))}
+        </Block>
+        <Block>
+          <h3 className="font-semibold">{T.search}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <SearchInput
+              size="sm"
+              data-testid="tools-search"
+              aria-label={T.search}
+              placeholder={T.searchPlaceholder}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="w-64"
+            />
+            <label className="flex items-center gap-1">
+              {T.filterCategory}
+              <NativeSelect
+                size="sm"
+                data-testid="tools-filter-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">{T.filterAll}</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className="flex items-center gap-1">
+              {T.filterLanguage}
+              <NativeSelect
+                size="sm"
+                data-testid="tools-filter-language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+              >
+                <option value="">{T.filterAll}</option>
+                {[...new Set([...languages, ...(language ? [language] : [])])].map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          </div>
+          {found && found.items.length === 0 && <span className={NOTE}>{T.searchEmpty}</span>}
+          {found && found.truncated && (
+            <span className={NOTE}>{T.truncated(found.items.length)}</span>
+          )}
+          <ul data-testid="tools-results" className="flex flex-col gap-1">
+            {found?.items.map((p) => (
+              <li
+                key={p.name}
+                data-testid="tools-result-row"
+                data-name={p.name}
+                className="flex items-start gap-2 text-ui-sm"
+              >
+                <div className="min-w-0 flex-1">
+                  <div>
+                    <span className="font-semibold">{p.name}</span> {p.version}
+                    {p.bundled && <span className={`${NOTE} ml-1`}>{T.bundled}</span>}
+                    {p.deprecated && <span className="ml-1 text-ui-warning">{T.deprecated}</span>}
+                  </div>
+                  <div className={NOTE}>
+                    {[p.licenses.join(" · "), p.languages.join(", "), p.categories.join(", ")]
+                      .filter(Boolean)
+                      .join(" — ")}
+                  </div>
+                  <div className="whitespace-pre-wrap">{p.description}</div>
+                  {p.unsupported && (
+                    <div className="text-ui-warning">{T.unsupported(p.unsupported.reason)}</div>
+                  )}
+                </div>
+                {installed.has(p.name) ? (
+                  <span className={NOTE}>{T.installedBadge}</span>
+                ) : (
+                  <Button
+                    data-testid="tools-install"
+                    disabled={busy !== undefined || p.unsupported !== null}
+                    onClick={() => void change("install", p.name)}
+                  >
+                    {T.install}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      </Section>
       {log && <LogDialog name={log.name} log={log.log} onClose={() => setLog(undefined)} />}
       {confirm.element}
-    </section>
+    </div>
   );
 }

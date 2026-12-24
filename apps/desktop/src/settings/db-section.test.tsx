@@ -216,7 +216,9 @@ async function enter(key: string, text: string) {
 
 async function click(key: string, label: string) {
   await act(async () => {
-    [...row(key).querySelectorAll("button")].find((b) => b.textContent === label)!.click();
+    [...row(key).querySelectorAll("button")]
+      .find((b) => b.textContent === label || b.getAttribute("aria-label") === label)!
+      .click();
   });
   await settle();
 }

@@ -219,6 +219,10 @@ let opened: unknown[] = [];
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 const table = (which: "global" | "project") =>
   document.querySelector<HTMLElement>(`[data-settings-keys="${which}"]`);
+const tab = (id: "global" | "project") =>
+  document.querySelector<HTMLElement>(`[role=tab][data-key="${id}"]`);
+/** 「기본값으로」. 이 자리에 적힌 값일 때만 있다. */
+const reset = (of: HTMLElement) => of.querySelector<HTMLElement>(`button[aria-label="${T.reset}"]`);
 const row = (k: string) => document.querySelector<HTMLElement>(`[data-setting-key='${k}']`);
 const sets = () => host.calls.filter((c) => c.method === "config.set").map((c) => c.params);
 
@@ -255,9 +259,7 @@ async function mount() {
   await vi.waitFor(() => expect(row("editor.font_size")).toBeTruthy());
   // UI 언어(ko)는 `i18n.get` 응답이 따로 들여온다 — 표가 먼저 그려지면 그 사이는 기본 언어(en)다. 시험이 그 사이에 글을 읽지 않게
   // 언어가 바뀐 것까지 기다린다(Windows CI 가 en 을 읽었다, run 47308333863).
-  await vi.waitFor(() =>
-    expect(document.querySelector('[data-tab="global"]')?.textContent).toBe(T.tab.global),
-  );
+  await vi.waitFor(() => expect(tab("global")?.textContent).toBe(T.tab.global));
 }
 
 function setValue(input: HTMLInputElement | HTMLSelectElement, value: string) {
@@ -284,7 +286,7 @@ async function click(el: HTMLElement) {
 }
 
 async function openProjectTab() {
-  await click(document.querySelector<HTMLElement>('[data-tab="project"]')!);
+  await click(tab("project")!);
   const select = table("project")!.querySelector("select")!;
   await act(async () => {
     setValue(select, "p1");
@@ -298,18 +300,14 @@ it("writes only the editor key that changed, to the global settings", async () =
   const font = row("editor.font_size")!;
   expect(font.querySelector("input")!.value).toBe("14");
   expect(font.querySelector("[data-layer]")!.textContent).toBe(T.layer.global);
-  expect(row("editor.font_family")!.querySelector("[data-layer]")!.textContent).toBe(
-    T.layerDefault,
-  );
+  expect(row("editor.font_family")!.querySelector("[data-layer]")).toBeNull();
   await type("editor.font_size", "16");
   expect(sets()).toEqual([
     { scope: "global", projectId: null, key: "editor.font_size", value: 16 },
   ]);
-  // 「기본값으로」 는 그 키를 지운다(`null`) — 전역에 적힌 값일 때만 켜진다.
-  expect(
-    row("editor.font_family")!.querySelector<HTMLButtonElement>("[data-reset]")!.disabled,
-  ).toBe(true);
-  await click(font.querySelector<HTMLElement>("[data-reset]")!);
+  // 「기본값으로」 는 그 키를 지운다(`null`) — 전역에 적힌 값일 때만 보인다.
+  expect(reset(row("editor.font_family")!)).toBeNull();
+  await click(reset(font)!);
   expect(sets()[1]).toEqual({
     scope: "global",
     projectId: null,
@@ -331,9 +329,9 @@ it("keeps the picked project and layer across a trip to the global tab", async (
   await mount();
   await openProjectTab();
   await click(table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!);
-  await click(document.querySelector<HTMLElement>('[data-tab="global"]')!);
+  await click(tab("global")!);
   expect(table("project")).toBeNull();
-  await click(document.querySelector<HTMLElement>('[data-tab="project"]')!);
+  await click(tab("project")!);
   expect(table("project")!.querySelector("select")!.value).toBe("p1");
   await vi.waitFor(() => expect(row("lsp.rust.enabled")).toBeTruthy());
   expect(
@@ -446,7 +444,7 @@ it("shows in the shared tab that the personal file wins a key, writes the shared
   // 공유 파일의 값(켬)과 그 레이어 — 「기본값으로」 는 공유 파일의 그 키를 지운다.
   expect(enabled.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
   expect(enabled.querySelector("[data-layer]")!.textContent).toBe(T.layer.shared);
-  expect(enabled.querySelector<HTMLButtonElement>("[data-reset]")!.disabled).toBe(false);
+  expect(reset(enabled)).not.toBeNull();
   const note = enabled.querySelector<HTMLElement>("[data-overridden=personal]")!;
   expect(note.textContent).toContain(T.overridden("project.local.toml"));
   expect(note.querySelector("code")!.textContent).toBe("false");

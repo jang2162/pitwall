@@ -306,7 +306,9 @@ it("lists installed tools with version, license, size, checksum and the servers 
   ];
   await mount();
   const row = (name: string) =>
-    section().querySelector<HTMLElement>(`[data-testid="tools-row"][data-name="${name}"]`)!;
+    section()
+      .querySelector(`[data-testid="tools-row"][data-name="${name}"]`)!
+      .closest<HTMLElement>("[role=row]")!;
   expect(row("basedpyright").textContent).toContain("1.0.0");
   expect(row("basedpyright").textContent).toContain(T.manage.previous("0.9.0"));
   expect(row("basedpyright").querySelector('[data-testid="tools-size"]')!.textContent).toBe(
@@ -464,7 +466,7 @@ it("updates without asking when the installer has a covering confirmation", asyn
 it("writes the latest registry setting through tools.registry.setMode only", async () => {
   await mount();
   const toggle = section().querySelector<HTMLInputElement>(
-    '[data-testid="tools-registry-latest"]',
+    '[data-testid="tools-registry-latest"] input',
   )!;
   expect(toggle.checked).toBe(false);
   expect(section().querySelector('[data-testid="tools-registry"]')!.textContent).toContain(
@@ -473,8 +475,9 @@ it("writes the latest registry setting through tools.registry.setMode only", asy
   await click(toggle);
   expect(called("tools.registry.setMode")).toEqual([{ mode: "latest" }]);
   expect(
-    section().querySelector<HTMLInputElement>('[data-testid="tools-registry-latest"]')!.checked,
+    section().querySelector<HTMLInputElement>('[data-testid="tools-registry-latest"] input')!
+      .checked,
   ).toBe(true);
-  await click(section().querySelector('[data-testid="tools-registry-latest"]'));
+  await click(section().querySelector('[data-testid="tools-registry-latest"] input'));
   expect(called("tools.registry.setMode")).toEqual([{ mode: "latest" }, { mode: "pinned" }]);
 });

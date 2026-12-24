@@ -19,6 +19,7 @@ import type {
   SyncReviewItem,
   SyncReviewResult,
 } from "@pitwall/rpc-client";
+import { Radio, RadioGroup, SettingsRow, TextInput } from "@develma/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -26,12 +27,9 @@ import { useI18n } from "../i18n/i18n-provider";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
+import { ALERT, Block, NOTE, Section, WARNING } from "./parts";
 import { useSettingsStrings } from "./strings";
 
-const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-danger";
-const WARNING = "text-ui-sm text-ui-warning";
-const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 const VALUE =
   "max-h-40 overflow-auto rounded-sm border border-ui-border p-1 font-mono text-ui-sm whitespace-pre-wrap break-all";
 
@@ -142,19 +140,25 @@ export function SyncSection() {
 
   if (status.error) {
     return (
-      <div data-setting="sync" className="flex flex-col gap-1">
-        <h2 className="text-ui-lg font-semibold">{Y.title}</h2>
-        <span role="alert" className={ALERT}>
-          {Y.failed(message(status.error))}
-        </span>
+      <div data-setting="sync">
+        <Section id="settings-sync" title={Y.title}>
+          <Block>
+            <span role="alert" className={ALERT}>
+              {Y.failed(message(status.error))}
+            </span>
+          </Block>
+        </Section>
       </div>
     );
   }
   if (!view) {
     return (
-      <div data-setting="sync" className="flex flex-col gap-1">
-        <h2 className="text-ui-lg font-semibold">{Y.title}</h2>
-        <span className={NOTE}>{Y.loading}</span>
+      <div data-setting="sync">
+        <Section id="settings-sync" title={Y.title}>
+          <Block>
+            <span className={NOTE}>{Y.loading}</span>
+          </Block>
+        </Section>
       </div>
     );
   }
@@ -166,93 +170,104 @@ export function SyncSection() {
   const items = review.data ?? [];
   const disabled = busy || running;
   return (
-    <div data-setting="sync" className="flex flex-col gap-1">
-      <h2 className="text-ui-lg font-semibold">{Y.title}</h2>
-      <span className={NOTE}>{Y.intro}</span>
-      <span className={NOTE}>{Y.twoWays}</span>
-      <span className={NOTE}>{Y.network}</span>
-      <label className="flex items-center gap-2">
-        <span>{Y.repo}</span>
-        <input
-          data-sync-repo=""
-          className={`${FIELD} w-96`}
-          value={address}
-          disabled={view.enabled || disabled}
-          spellCheck={false}
-          onChange={(e) => setRepo(e.currentTarget.value)}
-        />
-      </label>
-      <div className="flex items-center gap-2">
-        {view.enabled ? (
+    <div data-setting="sync">
+      <Section
+        id="settings-sync"
+        title={Y.title}
+        intro={
           <>
-            <Button data-action="run" disabled={disabled} onClick={() => void sync()}>
-              {Y.run}
-            </Button>
-            <Button
-              data-action="disable"
-              disabled={disabled}
-              onClick={() => void configure(false, view.repo)}
-            >
-              {Y.disable}
-            </Button>
+            {Y.intro} {Y.twoWays} {Y.network}
           </>
-        ) : (
-          <Button
-            data-action="enable"
-            disabled={disabled || address.trim() === ""}
-            onClick={() => void configure(true, address.trim())}
-          >
-            {Y.enable}
-          </Button>
-        )}
-        {running && (
-          <span data-sync-running="" role="status" className={NOTE}>
-            {Y.running}
-          </span>
-        )}
-      </div>
-      {!view.enabled && view.repo && <span className={NOTE}>{Y.off}</span>}
-      {view.device && <span className={NOTE}>{Y.device(view.device)}</span>}
-      {error && (
-        <span role="alert" className={ALERT}>
-          {error}
-        </span>
-      )}
-      <LastResult last={last} time={time} Y={Y} />
-      {asksFirst && (
-        <div data-sync-first="" className="mt-2 flex flex-col gap-1">
-          <span className="font-semibold">{Y.first.title}</span>
-          <span className={NOTE}>{Y.first.intro}</span>
-          {FIRST.map((first) => (
-            <div key={first} className="flex items-center gap-2">
-              <Button data-action={first} disabled={disabled} onClick={() => void sync({ first })}>
-                {Y.first[first]}
+        }
+      >
+        <SettingsRow label={Y.repo} description={view.device ? Y.device(view.device) : undefined}>
+          <TextInput
+            size="sm"
+            data-sync-repo=""
+            className="w-96"
+            value={address}
+            disabled={view.enabled || disabled}
+            spellCheck={false}
+            onChange={(e) => setRepo(e.currentTarget.value)}
+          />
+        </SettingsRow>
+        <Block>
+          <div className="flex items-center gap-2">
+            {view.enabled ? (
+              <>
+                <Button data-action="run" disabled={disabled} onClick={() => void sync()}>
+                  {Y.run}
+                </Button>
+                <Button
+                  data-action="disable"
+                  disabled={disabled}
+                  onClick={() => void configure(false, view.repo)}
+                >
+                  {Y.disable}
+                </Button>
+              </>
+            ) : (
+              <Button
+                data-action="enable"
+                disabled={disabled || address.trim() === ""}
+                onClick={() => void configure(true, address.trim())}
+              >
+                {Y.enable}
               </Button>
-              <span className={NOTE}>{Y.first[`${first}Note`]}</span>
+            )}
+            {running && (
+              <span data-sync-running="" role="status" className={NOTE}>
+                {Y.running}
+              </span>
+            )}
+          </div>
+          {!view.enabled && view.repo && <span className={NOTE}>{Y.off}</span>}
+          {error && (
+            <span role="alert" className={ALERT}>
+              {error}
+            </span>
+          )}
+          <LastResult last={last} time={time} Y={Y} />
+          {asksFirst && (
+            <div data-sync-first="" className="mt-2 flex flex-col gap-1">
+              <span className="font-semibold">{Y.first.title}</span>
+              <span className={NOTE}>{Y.first.intro}</span>
+              {FIRST.map((first) => (
+                <div key={first} className="flex items-center gap-2">
+                  <Button
+                    data-action={first}
+                    disabled={disabled}
+                    onClick={() => void sync({ first })}
+                  >
+                    {Y.first[first]}
+                  </Button>
+                  <span className={NOTE}>{Y.first[`${first}Note`]}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      )}
-      {conflicts.length > 0 && (
-        <Conflicts
-          conflicts={conflicts}
-          picks={picks}
-          disabled={disabled}
-          onPick={(id, pick) => setPicks((now) => ({ ...now, [id]: pick }))}
-          onApply={() => void sync({ conflicts, picks })}
-          Y={Y}
-        />
-      )}
-      <Review
-        items={items}
-        off={!view.enabled}
-        failed={reviewFailed}
-        dropped={reviewDropped}
-        disabled={disabled}
-        time={time}
-        onDecide={(accept, ids) => void decide(accept, ids)}
-        Y={Y}
-      />
+          )}
+          {conflicts.length > 0 && (
+            <Conflicts
+              conflicts={conflicts}
+              picks={picks}
+              disabled={disabled}
+              onPick={(id, pick) => setPicks((now) => ({ ...now, [id]: pick }))}
+              onApply={() => void sync({ conflicts, picks })}
+              Y={Y}
+            />
+          )}
+          <Review
+            items={items}
+            off={!view.enabled}
+            failed={reviewFailed}
+            dropped={reviewDropped}
+            disabled={disabled}
+            time={time}
+            onDecide={(accept, ids) => void decide(accept, ids)}
+            Y={Y}
+          />
+        </Block>
+      </Section>
     </div>
   );
 }
@@ -359,20 +374,20 @@ function Conflicts({
             <legend className="font-mono text-ui-sm">
               {c.file}: {c.key}
             </legend>
-            {PICKS.map((pick) => (
-              <label key={pick} className="flex items-start gap-2">
-                <input
-                  type="radio"
-                  name={id}
-                  data-pick={pick}
-                  checked={picks[id] === pick}
-                  disabled={disabled}
-                  onChange={() => onPick(id, pick)}
-                />
-                <span className="w-32 shrink-0">{Y.conflicts[pick]}</span>
-                <Value text={c[pick]} Y={Y} kind={pick} />
-              </label>
-            ))}
+            <RadioGroup
+              value={picks[id]}
+              isDisabled={disabled}
+              onChange={(pick) => onPick(id, pick as SyncPick)}
+            >
+              {PICKS.map((pick) => (
+                <div key={pick} className="flex items-start gap-2">
+                  <Radio value={pick} className="w-36 shrink-0">
+                    {Y.conflicts[pick]}
+                  </Radio>
+                  <Value text={c[pick]} Y={Y} kind={pick} />
+                </div>
+              ))}
+            </RadioGroup>
           </fieldset>
         );
       })}

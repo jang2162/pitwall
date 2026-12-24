@@ -1,11 +1,11 @@
-import * as ToggleGroup from "@radix-ui/react-toggle-group";
+import { Segment, SegmentedControl } from "@develma/ui";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { useStore } from "zustand";
 
 import { useAppStrings } from "../i18n/app-strings";
 import type { ThemePreference, ThemeState, ThemeStore } from "./theme-store";
-import { Tooltip } from "../ui/tooltip";
+import { tooltipAttributes } from "../ui/tooltip-dom";
 
 const ThemeStoreContext = createContext<ThemeStore | undefined>(undefined);
 
@@ -36,28 +36,25 @@ export function ThemeSwitcher() {
   const setPreference = useTheme((s) => s.setPreference);
   const T = useAppStrings().theme;
   return (
-    <ToggleGroup.Root
-      type="single"
+    <SegmentedControl
+      size="sm"
       aria-label={T.label}
       value={preference}
-      // 이미 눌린 항목을 다시 누르면 Radix 는 빈 값을 준다. 선택 해제는 없으므로 무시한다.
-      onValueChange={(value) => {
-        if (value) setPreference(value as ThemePreference);
-      }}
-      className="flex items-center"
+      onChange={(value) => setPreference(value as ThemePreference)}
     >
       {OPTIONS.map(({ value, icon: Icon }) => (
-        <Tooltip label={T[value]} key={value}>
-          <ToggleGroup.Item
-            value={value}
-            aria-label={T[value]}
-            data-testid={`theme-${value}`}
-            className="flex h-[18px] w-[22px] items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent data-[state=on]:bg-ui-active data-[state=on]:text-ui-foreground"
-          >
-            <Icon size={12} aria-hidden />
-          </ToggleGroup.Item>
-        </Tooltip>
+        <Segment
+          key={value}
+          value={value}
+          label={T[value]}
+          icon={
+            // `Segment` 는 툴팁 속성을 DOM 에 넘기지 않아 그림에 단다. 키보드로 왔을 때는 뜨지 않는다(이름은 읽힌다).
+            <span {...tooltipAttributes(T[value])} className="inline-flex">
+              <Icon size={14} aria-hidden />
+            </span>
+          }
+        />
       ))}
-    </ToggleGroup.Root>
+    </SegmentedControl>
   );
 }

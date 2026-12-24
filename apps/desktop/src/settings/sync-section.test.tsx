@@ -299,9 +299,9 @@ it("sends only the picked values with what was seen and closes the conflicts onc
   expect(save.querySelector('[data-value="remote"]')!.textContent).toBe(Y.none);
   // 모든 키를 고르기 전에는 동기화하지 않는다.
   const apply = button(screen, "resolve");
-  await click(font.querySelector<HTMLInputElement>('[data-pick="remote"]')!);
+  await click(font.querySelector<HTMLInputElement>('input[value="remote"]')!);
   expect(apply.disabled).toBe(true);
-  await click(save.querySelector<HTMLInputElement>('[data-pick="base"]')!);
+  await click(save.querySelector<HTMLInputElement>('input[value="base"]')!);
   expect(apply.disabled).toBe(false);
   expect(calls("sync.run")).toEqual([]);
 
@@ -515,7 +515,7 @@ it("finishes a first sync that merged into conflicts once the keys are picked", 
   await click(button(ask, "merge"));
   expect(calls("sync.run").at(-1)).toEqual({ resolutions: [], first: "merge" });
   const screen = part().querySelector<HTMLElement>("[data-sync-conflicts]")!;
-  await click(screen.querySelector<HTMLInputElement>('[data-pick="remote"]')!);
+  await click(screen.querySelector<HTMLInputElement>('input[value="remote"]')!);
   await click(button(screen, "resolve"));
   expect(calls("sync.run").at(-1)).toMatchObject({
     resolutions: [{ key: "editor.font_size", pick: "remote" }],

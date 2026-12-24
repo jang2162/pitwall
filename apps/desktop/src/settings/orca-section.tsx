@@ -7,14 +7,13 @@ import { useState } from "react";
 
 import { useRpcQuery } from "../rpc/host";
 import { Button } from "../ui/button";
+import { Block, NOTE, Section } from "./parts";
 import type { SettingsNative } from "./native";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
 /** Orca 에 등록할 라벨과 명령(04 「Orca 연동 범위」 표). */
 export const ORCA_LABEL = "Pitwall";
 export const ORCA_COMMAND = "pitwall";
-
-const NOTE = "text-ui-sm text-ui-muted-foreground";
 
 /** 오류의 글. RPC 오류는 `data` 에 이유가 있다(`internal error (-32603)` 만으로는 무엇이 실패했는지 모른다). */
 function errorText(e: unknown): string {
@@ -43,7 +42,7 @@ function CopyValue({
   return (
     <div className="flex items-center gap-3">
       <span className="w-14 text-ui-muted-foreground">{name}</span>
-      <code className="rounded-sm bg-ui-panel px-1.5 py-0.5 select-all">{value}</code>
+      <code className="font-mono text-ui-sm select-all">{value}</code>
       <Button
         aria-label={T.copyValue(value)}
         onClick={() => {
@@ -137,58 +136,56 @@ export function OrcaSection({ native }: { native: SettingsNative }) {
   };
 
   return (
-    <section aria-labelledby="settings-orca" className="flex flex-col gap-2">
-      <h3 id="settings-orca" className="font-semibold">
-        {T.title}
-      </h3>
-      <p className={NOTE}>{T.intro}</p>
-      <CopyValue name={T.label} value={ORCA_LABEL} native={native} T={T} />
-      <CopyValue name={T.command} value={ORCA_COMMAND} native={native} T={T} />
+    <Section id="settings-orca" title={T.title} intro={T.intro}>
+      <Block>
+        <CopyValue name={T.label} value={ORCA_LABEL} native={native} T={T} />
+        <CopyValue name={T.command} value={ORCA_COMMAND} native={native} T={T} />
 
-      <div role="status" aria-live="polite" className="mt-1 flex flex-col gap-1">
-        {status.isPending && <span className={NOTE}>{T.checking}</span>}
-        {status.isError && (
-          <span role="alert" className="text-ui-sm text-ui-danger">
-            {T.checkFailed(errorText(status.error))}
-          </span>
-        )}
-        {view && (
-          <>
-            <span data-testid="orca-headline" className="font-semibold">
-              {view.headline}
+        <div role="status" aria-live="polite" className="mt-1 flex flex-col gap-1">
+          {status.isPending && <span className={NOTE}>{T.checking}</span>}
+          {status.isError && (
+            <span role="alert" className="text-ui-sm text-ui-danger">
+              {T.checkFailed(errorText(status.error))}
             </span>
-            {view.details.map((d) => (
-              <span key={d} className={NOTE}>
-                {d}
+          )}
+          {view && (
+            <>
+              <span data-testid="orca-headline" className="font-semibold">
+                {view.headline}
               </span>
-            ))}
-            {view.fallback !== undefined && (
-              <span className={NOTE}>{T.pathFallback(view.fallback)}</span>
-            )}
-          </>
-        )}
-      </div>
-
-      {view?.refused !== undefined && install && <p className={NOTE}>{view.refused}</p>}
-      <div className="flex items-center gap-2">
-        {view?.canInstall && install && (
-          <Button disabled={installing} onClick={runInstall}>
-            {installing ? T.installing : T.installButton}
-          </Button>
-        )}
-        <Button disabled={status.isFetching} onClick={() => void status.refetch()}>
-          {T.recheck}
-        </Button>
-      </div>
-
-      {view?.needsAbsolute && status.data && (
-        <div className="flex flex-col gap-1">
-          <span className={NOTE}>{T.absolute(status.data.target)}</span>
-          <CopyValue name={T.command} value={status.data.target} native={native} T={T} />
+              {view.details.map((d) => (
+                <span key={d} className={NOTE}>
+                  {d}
+                </span>
+              ))}
+              {view.fallback !== undefined && (
+                <span className={NOTE}>{T.pathFallback(view.fallback)}</span>
+              )}
+            </>
+          )}
         </div>
-      )}
 
-      <p className={NOTE}>{T.worktree}</p>
-    </section>
+        {view?.refused !== undefined && install && <p className={NOTE}>{view.refused}</p>}
+        <div className="flex items-center gap-2">
+          {view?.canInstall && install && (
+            <Button disabled={installing} onClick={runInstall}>
+              {installing ? T.installing : T.installButton}
+            </Button>
+          )}
+          <Button disabled={status.isFetching} onClick={() => void status.refetch()}>
+            {T.recheck}
+          </Button>
+        </div>
+
+        {view?.needsAbsolute && status.data && (
+          <div className="flex flex-col gap-1">
+            <span className={NOTE}>{T.absolute(status.data.target)}</span>
+            <CopyValue name={T.command} value={status.data.target} native={native} T={T} />
+          </div>
+        )}
+
+        <p className={NOTE}>{T.worktree}</p>
+      </Block>
+    </Section>
   );
 }

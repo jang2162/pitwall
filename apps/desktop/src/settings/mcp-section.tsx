@@ -31,6 +31,22 @@ import {
   RpcCallError,
   type Tier,
 } from "@pitwall/rpc-client";
+import {
+  Badge,
+  Cell,
+  Checkbox,
+  CheckboxGroup,
+  Column,
+  NativeSelect,
+  Row,
+  SearchInput,
+  SettingsRow,
+  Switch,
+  Table,
+  TableBody,
+  TableHeader,
+  TextInput,
+} from "@develma/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
@@ -40,11 +56,7 @@ import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
-
-const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-danger";
-const WARNING = "text-ui-sm text-ui-warning";
-const SELECT = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
+import { ALERT, Block, NOTE, rowError, Section, WARNING } from "./parts";
 
 type T = McpStrings["settings"];
 
@@ -202,27 +214,31 @@ export function McpSection({ native }: { native: SettingsNative }) {
   };
   const failure = settings.error ?? ofProject.error ?? tools.error;
   return (
-    <section aria-labelledby="settings-mcp" className="flex flex-col gap-3">
-      <h3 id="settings-mcp" className="font-semibold">
-        {S.title}
-      </h3>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={NOTE}>{S.intro}</span>
-        {view && <OpenFile path={view.file} native={native} />}
-      </div>
-      {!view && !failure && <span className={NOTE}>{S.loading}</span>}
-      {failure && (
-        <span role="alert" className={ALERT}>
-          {S.failed(failure instanceof Error ? failure.message : String(failure))}
-        </span>
-      )}
-      {view && (
-        <>
-          {view.warnings.map((w) => (
+    <Section id="settings-mcp" title={S.title} intro={S.intro}>
+      {(!view || failure || view.warnings.length > 0) && (
+        <Block>
+          {!view && !failure && <span className={NOTE}>{S.loading}</span>}
+          {failure && (
+            <span role="alert" className={ALERT}>
+              {S.failed(failure instanceof Error ? failure.message : String(failure))}
+            </span>
+          )}
+          {view?.warnings.map((w) => (
             <span key={w} data-warning="" className={WARNING}>
               {S.warning(w)}
             </span>
           ))}
+        </Block>
+      )}
+      {view && (
+        <>
+          {native.openFile && (
+            <Block>
+              <div className="flex flex-wrap items-center gap-2">
+                <OpenFile path={view.file} native={native} />
+              </div>
+            </Block>
+          )}
           <PresetRow view={view} />
           <AutoApproveRow view={view} />
           <RetentionRow view={view} />
@@ -244,7 +260,7 @@ export function McpSection({ native }: { native: SettingsNative }) {
         ))}
       <ClientRegistration projectId={projectId} />
       <Registration native={native} />
-    </section>
+    </Section>
   );
 }
 
@@ -271,24 +287,25 @@ function PresetRow({ view }: { view: McpSettingsView }) {
   const S = useMcpStrings().settings;
   const { save, error, busy } = useSetting();
   return (
-    <div data-setting="preset" className="flex flex-col gap-0.5">
-      <label className="flex items-center gap-3">
-        <span>{S.preset}</span>
-        <select
+    <div data-setting="preset">
+      <SettingsRow
+        label={S.preset}
+        description={<OverrideNote view={view} settingKey="preset" />}
+        error={rowError(error)}
+      >
+        <NativeSelect
+          size="sm"
           value={view.preset}
           disabled={busy}
           onChange={(e) => void save("preset", null, e.target.value)}
-          className={SELECT}
         >
           {PRESETS.map((p) => (
             <option key={p} value={p}>
               {S.presets[p]}
             </option>
           ))}
-        </select>
-      </label>
-      <OverrideNote view={view} settingKey="preset" />
-      <ErrorLine error={error} />
+        </NativeSelect>
+      </SettingsRow>
     </div>
   );
 }
@@ -298,38 +315,39 @@ function AutoApproveRow({ view }: { view: McpSettingsView }) {
   const tier = useMcpStrings().approval.tier;
   const { save, error, busy } = useSetting();
   return (
-    <div data-setting="autoApprove" className="flex flex-col gap-0.5">
-      <div className="flex flex-wrap items-center gap-3">
-        <span>{S.autoApprove}</span>
-        {AUTO_TIERS.map((t) => (
-          <label key={t} className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              data-tier={t}
-              checked={view.autoApprove.includes(t)}
-              disabled={busy}
-              onChange={(e) => {
-                const next = e.target.checked
-                  ? [...view.autoApprove, t]
-                  : view.autoApprove.filter((x) => x !== t);
-                void save("autoApprove", null, next);
-              }}
-            />
-            {tier[t]}
-          </label>
-        ))}
-      </div>
-      <span className={NOTE}>{S.autoApproveNote}</span>
-      <OverrideNote view={view} settingKey="auto_approve" />
-      {view.project && (
-        <span data-project-auto-approve="" className={NOTE}>
-          {S.projectAutoApprove}:{" "}
-          {view.project.autoApprove.length > 0
-            ? view.project.autoApprove.map((t) => tier[t]).join(", ")
-            : S.projectAutoApproveNone}
-        </span>
-      )}
-      <ErrorLine error={error} />
+    <div data-setting="autoApprove">
+      <SettingsRow
+        label={S.autoApprove}
+        description={
+          <>
+            {S.autoApproveNote}
+            <OverrideNote view={view} settingKey="auto_approve" />
+            {view.project && (
+              <div data-project-auto-approve="">
+                {S.projectAutoApprove}:{" "}
+                {view.project.autoApprove.length > 0
+                  ? view.project.autoApprove.map((t) => tier[t]).join(", ")
+                  : S.projectAutoApproveNone}
+              </div>
+            )}
+          </>
+        }
+        error={rowError(error)}
+      >
+        <CheckboxGroup
+          orientation="horizontal"
+          isDisabled={busy}
+          // 이 화면이 모르는 등급이 파일에 있어도 지우지 않는다.
+          value={view.autoApprove}
+          onChange={(next) => void save("autoApprove", null, next)}
+        >
+          {AUTO_TIERS.map((t) => (
+            <Checkbox key={t} value={t}>
+              {tier[t]}
+            </Checkbox>
+          ))}
+        </CheckboxGroup>
+      </SettingsRow>
     </div>
   );
 }
@@ -345,38 +363,37 @@ function RetentionRow({ view }: { view: McpSettingsView }) {
     setText(String(view.retentionDays));
   }
   return (
-    <div data-setting="retentionDays" className="flex flex-col gap-0.5">
-      <form
-        className="flex items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          // 수로 읽히면 수, 아니면 글 그대로 — 판정은 Host 가 한다.
-          const trimmed = text.trim();
-          const n = Number(trimmed);
-          void save("retentionDays", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed);
-        }}
+    <div data-setting="retentionDays">
+      <SettingsRow
+        label={S.retention}
+        description={S.retentionHint(view.maxRetentionDays, view.defaultRetentionDays)}
+        error={rowError(error)}
       >
-        <label htmlFor="mcp-retention">{S.retention}</label>
-        <input
-          id="mcp-retention"
-          value={text}
-          inputMode="numeric"
-          onChange={(e) => setText(e.target.value)}
-          aria-invalid={error !== undefined}
-          className="w-20 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
-        />
-        <span className={NOTE}>{S.retentionUnit}</span>
-        <Button type="submit" disabled={busy}>
-          {S.apply}
-        </Button>
-        <Button disabled={busy} onClick={() => void save("retentionDays", null, null)}>
-          {S.reset}
-        </Button>
-      </form>
-      <span className={NOTE}>
-        {S.retentionHint(view.maxRetentionDays, view.defaultRetentionDays)}
-      </span>
-      <ErrorLine error={error} />
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = text.trim();
+            const n = Number(trimmed);
+            void save("retentionDays", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed);
+          }}
+        >
+          <TextInput
+            size="sm"
+            value={text}
+            inputMode="numeric"
+            onChange={(e) => setText(e.target.value)}
+            suffix={S.retentionUnit}
+            className="w-24"
+          />
+          <Button type="submit" disabled={busy}>
+            {S.apply}
+          </Button>
+          <Button disabled={busy} onClick={() => void save("retentionDays", null, null)}>
+            {S.reset}
+          </Button>
+        </form>
+      </SettingsRow>
     </div>
   );
 }
@@ -426,144 +443,150 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
     return view.token;
   };
   return (
-    <div data-setting="http" className="flex flex-col gap-1">
-      <span className="font-semibold">{H.title}</span>
-      <span className={NOTE}>{H.intro}</span>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          data-http-enabled=""
-          checked={http.enabled}
-          disabled={busy}
-          onChange={(e) => void save("httpEnabled", null, e.target.checked)}
-        />
-        {H.enabled}
-      </label>
-      <form
-        className="flex items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const trimmed = port.trim();
-          const n = Number(trimmed);
-          void save("httpPort", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed);
-        }}
+    <div data-setting="http" className="divide-y divide-ui-border">
+      <div data-http-enabled="">
+        <SettingsRow label={H.title} description={H.intro}>
+          <Switch
+            isDisabled={busy}
+            disabledMode="aria"
+            isSelected={http.enabled}
+            onChange={(on) => void save("httpEnabled", null, on)}
+          >
+            {H.enabled}
+          </Switch>
+        </SettingsRow>
+      </div>
+      <SettingsRow
+        label={H.port}
+        description={
+          <span data-http-state="" className={http.problem ? ALERT : undefined}>
+            {!http.enabled ? H.off : http.problem ? H.problem[http.problem] : H.listening}
+          </span>
+        }
+        error={rowError(error)}
       >
-        <label htmlFor="mcp-http-port">{H.port}</label>
-        <input
-          id="mcp-http-port"
-          value={port}
-          inputMode="numeric"
-          onChange={(e) => setPort(e.target.value)}
-          aria-invalid={error !== undefined}
-          className="w-24 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
-        />
-        <Button type="submit" disabled={busy}>
-          {S.apply}
-        </Button>
-        <Button disabled={busy} onClick={() => void save("httpPort", null, null)}>
-          {S.reset}
-        </Button>
-      </form>
-      <ErrorLine error={error} />
-      <span data-http-state="" className={http.problem ? ALERT : NOTE}>
-        {!http.enabled ? H.off : http.problem ? H.problem[http.problem] : H.listening}
-      </span>
-      {http.url && <CopyRow id="httpAddress" label={H.address} text={http.url} native={native} />}
-      <div data-http-token="" className="flex flex-col gap-0.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="w-56 shrink-0">{H.token}</span>
-          <code
-            data-token-value=""
-            className="flex-1 rounded-sm border border-ui-border px-1.5 py-0.5 font-mono text-ui-sm break-all"
-          >
-            {shown ?? MASK}
-          </code>
-          <Button
-            onClick={() => {
-              if (shown !== null) {
-                setShown(null);
-                return;
-              }
-              setNote(undefined);
-              readToken().then((t) => setShown(t ?? H.tokenNone), fail);
-            }}
-          >
-            {shown !== null ? H.hide : H.show}
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = port.trim();
+            const n = Number(trimmed);
+            void save("httpPort", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed);
+          }}
+        >
+          <TextInput
+            size="sm"
+            value={port}
+            inputMode="numeric"
+            onChange={(e) => setPort(e.target.value)}
+            className="w-24"
+          />
+          <Button type="submit" disabled={busy}>
+            {S.apply}
           </Button>
-          <Button
-            onClick={() => {
-              setNote(undefined);
-              readToken()
-                .then(async (t) => {
-                  if (t === null) {
-                    setShown(H.tokenNone);
-                    return;
-                  }
-                  await native.copyText(t);
-                  setNote({ kind: "copied" });
-                })
-                .catch(fail);
-            }}
-          >
-            {S.copy}
+          <Button disabled={busy} onClick={() => void save("httpPort", null, null)}>
+            {S.reset}
           </Button>
-          {!confirming && <Button onClick={() => setConfirming(true)}>{H.regenerate}</Button>}
-        </div>
-        <span className={NOTE}>{H.tokenNote(http.tokenFile)}</span>
-        {confirming && (
-          <div data-http-regenerate="" className="flex flex-wrap items-center gap-2">
-            <span role="alert" className={WARNING}>
-              {H.regenerateConfirm}
-            </span>
+        </form>
+      </SettingsRow>
+      <Block>
+        {http.url && <CopyRow id="httpAddress" label={H.address} text={http.url} native={native} />}
+        <div data-http-token="" className="flex flex-col gap-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-56 shrink-0">{H.token}</span>
+            <code
+              data-token-value=""
+              className="flex-1 rounded-sm border border-ui-border px-1.5 py-0.5 font-mono text-ui-sm break-all"
+            >
+              {shown ?? MASK}
+            </code>
             <Button
-              data-confirm=""
               onClick={() => {
-                setConfirming(false);
-                setNote(undefined);
-                if (!client) return;
-                client.call("mcp.http.regenerateToken", null).then(() => {
-                  // 보이던 옛 토큰은 버린다 — 새 토큰은 [보기] 로 다시 읽는다.
+                if (shown !== null) {
                   setShown(null);
-                  setNote({ kind: "regenerated" });
-                }, fail);
+                  return;
+                }
+                setNote(undefined);
+                readToken().then((t) => setShown(t ?? H.tokenNone), fail);
               }}
             >
-              {H.regenerateYes}
+              {shown !== null ? H.hide : H.show}
             </Button>
-            <Button onClick={() => setConfirming(false)}>{H.cancel}</Button>
+            <Button
+              onClick={() => {
+                setNote(undefined);
+                readToken()
+                  .then(async (t) => {
+                    if (t === null) {
+                      setShown(H.tokenNone);
+                      return;
+                    }
+                    await native.copyText(t);
+                    setNote({ kind: "copied" });
+                  })
+                  .catch(fail);
+              }}
+            >
+              {S.copy}
+            </Button>
+            {!confirming && <Button onClick={() => setConfirming(true)}>{H.regenerate}</Button>}
+          </div>
+          <span className={NOTE}>{H.tokenNote(http.tokenFile)}</span>
+          {confirming && (
+            <div data-http-regenerate="" className="flex flex-wrap items-center gap-2">
+              <span role="alert" className={WARNING}>
+                {H.regenerateConfirm}
+              </span>
+              <Button
+                data-confirm=""
+                onClick={() => {
+                  setConfirming(false);
+                  setNote(undefined);
+                  if (!client) return;
+                  client.call("mcp.http.regenerateToken", null).then(() => {
+                    // 보이던 옛 토큰은 버린다 — 새 토큰은 [보기] 로 다시 읽는다.
+                    setShown(null);
+                    setNote({ kind: "regenerated" });
+                  }, fail);
+                }}
+              >
+                {H.regenerateYes}
+              </Button>
+              <Button onClick={() => setConfirming(false)}>{H.cancel}</Button>
+            </div>
+          )}
+          {note?.kind === "copied" && (
+            <span role="status" className={NOTE}>
+              {S.copied}
+            </span>
+          )}
+          {note?.kind === "regenerated" && (
+            <span role="status" className={NOTE}>
+              {H.regenerated}
+            </span>
+          )}
+          {note?.kind === "failed" && (
+            <span role="alert" className={ALERT}>
+              {H.tokenFailed(note.error)}
+            </span>
+          )}
+        </div>
+        {http.url && (
+          <div data-http-clients="" className="flex flex-col gap-1">
+            <span>{H.clients}</span>
+            <span className={NOTE}>{H.clientsNote}</span>
+            {httpClients(http.url).map((c) => (
+              <CopyRow
+                key={c.id}
+                id={`http-${c.id}`}
+                label={S.registerClient[c.id]}
+                text={c.text}
+                native={native}
+              />
+            ))}
           </div>
         )}
-        {note?.kind === "copied" && (
-          <span role="status" className={NOTE}>
-            {S.copied}
-          </span>
-        )}
-        {note?.kind === "regenerated" && (
-          <span role="status" className={NOTE}>
-            {H.regenerated}
-          </span>
-        )}
-        {note?.kind === "failed" && (
-          <span role="alert" className={ALERT}>
-            {H.tokenFailed(note.error)}
-          </span>
-        )}
-      </div>
-      {http.url && (
-        <div data-http-clients="" className="flex flex-col gap-1">
-          <span>{H.clients}</span>
-          <span className={NOTE}>{H.clientsNote}</span>
-          {httpClients(http.url).map((c) => (
-            <CopyRow
-              key={c.id}
-              id={`http-${c.id}`}
-              label={S.registerClient[c.id]}
-              text={c.text}
-              native={native}
-            />
-          ))}
-        </div>
-      )}
+      </Block>
     </div>
   );
 }
@@ -583,20 +606,24 @@ function ProjectPicker({
   const projects = useRpcQuery("project.list", null);
   const project = view.project;
   return (
-    <div data-setting="project" className="flex flex-col gap-1">
-      <label className="flex items-center gap-3">
-        <span>{S.project}</span>
-        <select value={projectId} onChange={(e) => onChange(e.target.value)} className={SELECT}>
+    <div data-setting="project">
+      <SettingsRow label={S.project}>
+        <NativeSelect
+          size="sm"
+          value={projectId}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-64"
+        >
           <option value="">{S.projectNone}</option>
           {(projects.data ?? []).map((p: Project) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
-        </select>
-      </label>
+        </NativeSelect>
+      </SettingsRow>
       {project && project.projectId === projectId && (
-        <div data-project-overrides="" className="flex flex-col gap-1 pl-3">
+        <div data-project-overrides="" className="flex flex-col gap-1 px-3 pb-2">
           <span data-project-note="" className={NOTE}>
             {S.projectNote}
           </span>
@@ -639,7 +666,7 @@ function GroupsRow({ view }: { view: McpSettingsView }) {
   const S = useMcpStrings().settings;
   const { save, error, busy } = useSetting();
   return (
-    <div data-setting="groups" className="flex flex-col gap-1">
+    <Block data-setting="groups">
       <span>{S.groups}</span>
       <div className="grid grid-cols-[max-content_max-content_1fr] items-center gap-x-3 gap-y-1">
         {view.groups.map((g) => (
@@ -647,7 +674,8 @@ function GroupsRow({ view }: { view: McpSettingsView }) {
             <label htmlFor={`mcp-group-${g.group}`} className="font-mono">
               {g.group}
             </label>
-            <select
+            <NativeSelect
+              size="sm"
               id={`mcp-group-${g.group}`}
               value={g.enabled === null ? "default" : g.enabled ? "on" : "off"}
               disabled={busy}
@@ -658,18 +686,19 @@ function GroupsRow({ view }: { view: McpSettingsView }) {
                   e.target.value === "default" ? null : e.target.value === "on",
                 )
               }
-              className={SELECT}
             >
               <option value="default">{S.group.default}</option>
               <option value="on">{S.group.on}</option>
               <option value="off">{S.group.off}</option>
-            </select>
-            <OverrideNote view={view} settingKey={`groups.${g.group}`} />
+            </NativeSelect>
+            <div>
+              <OverrideNote view={view} settingKey={`groups.${g.group}`} />
+            </div>
           </div>
         ))}
       </div>
       <ErrorLine error={error} />
-    </div>
+    </Block>
   );
 }
 
@@ -700,16 +729,16 @@ function ToolList({
     [global, query],
   );
   return (
-    <div data-setting="tools" className="flex flex-col gap-1">
+    <Block data-setting="tools">
       <div className="flex items-center gap-3">
         <span>{S.tools}</span>
-        <input
-          type="search"
+        <SearchInput
+          size="sm"
           aria-label={S.search}
           placeholder={S.search}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="w-56 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
+          className="w-56"
         />
         <span className={NOTE}>{S.toolsCount(shown.length)}</span>
       </div>
@@ -717,37 +746,33 @@ function ToolList({
       {shown.length === 0 ? (
         <span className={NOTE}>{S.noTools}</span>
       ) : (
-        <table className="w-full text-left text-ui-sm">
-          <thead className="text-ui-muted-foreground">
-            <tr>
-              <th className="pr-2 font-normal">{S.column.on}</th>
-              <th className="pr-2 font-normal">{S.column.name}</th>
-              <th className="pr-2 font-normal">{S.column.tier}</th>
-              <th className="pr-2 font-normal">{S.column.group}</th>
-              <th className="pr-2 font-normal">{S.column.calls}</th>
-              <th className="font-normal">{S.column.why}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((tool) => {
-              return (
-                <ToolRow
-                  key={tool.name}
-                  tool={tool}
-                  theirs={byName.get(tool.name)}
-                  tierText={tier[tool.tier]}
-                  busy={busy}
-                  open={open === tool.name}
-                  onOpen={() => setOpen(open === tool.name ? undefined : tool.name)}
-                  onToggle={(on) => void save("tool", tool.name, on)}
-                  onReset={() => void save("tool", tool.name, null)}
-                />
-              );
-            })}
-          </tbody>
-        </table>
+        <Table aria-label={S.tools} verticalAlign="top" narrow="stack">
+          <TableHeader>
+            <Column>{S.column.on}</Column>
+            <Column isRowHeader>{S.column.name}</Column>
+            <Column>{S.column.tier}</Column>
+            <Column>{S.column.group}</Column>
+            <Column align="end">{S.column.calls}</Column>
+            <Column>{S.column.why}</Column>
+          </TableHeader>
+          <TableBody>
+            {shown.map((tool) => (
+              <ToolRow
+                key={tool.name}
+                tool={tool}
+                theirs={byName.get(tool.name)}
+                tierText={tier[tool.tier]}
+                busy={busy}
+                open={open === tool.name}
+                onOpen={() => setOpen(open === tool.name ? undefined : tool.name)}
+                onToggle={(on) => void save("tool", tool.name, on)}
+                onReset={() => void save("tool", tool.name, null)}
+              />
+            ))}
+          </TableBody>
+        </Table>
       )}
-    </div>
+    </Block>
   );
 }
 
@@ -774,64 +799,59 @@ function ToolRow({
   const S = useMcpStrings().settings;
   const different = differs(tool, theirs);
   return (
-    <>
-      <tr data-tool={tool.name} data-differs={different ? "" : undefined} className="align-top">
-        <td className="pr-2">
-          <input
-            type="checkbox"
-            aria-label={tool.name}
-            checked={tool.enabled}
-            disabled={busy}
-            onChange={(e) => onToggle(e.target.checked)}
-          />
-        </td>
-        <td className="pr-2">
-          <div className="font-mono">{tool.name}</div>
-          <div className={NOTE}>{tool.description}</div>
-          <button type="button" className="text-ui-sm underline" onClick={onOpen}>
-            {open ? S.schemaHide : S.schemaShow}
-          </button>
-        </td>
-        <td className="pr-2">{tierText}</td>
-        <td className="pr-2 font-mono">{tool.group}</td>
-        <td className="pr-2 tabular-nums">{tool.recentCalls}</td>
-        <td>
-          <div data-why="">{ruleText(tool, S)}</div>
-          {tool.rule === "tool" && (
-            <Button disabled={busy} onClick={onReset}>
-              {S.reset}
-            </Button>
-          )}
-          {theirs && (
-            <div data-project-verdict="" className={different ? WARNING : NOTE}>
-              {different && (
-                <span className="mr-1 rounded-sm border border-ui-border px-1">
-                  {S.differsBadge}
-                </span>
-              )}
-              {S.inProject(theirs.enabled ? S.stateOn : S.stateOff, ruleText(theirs, S))}
-            </div>
-          )}
-        </td>
-      </tr>
-      {open && (
-        <tr data-schema={tool.name}>
-          <td />
-          <td colSpan={5}>
-            <pre className="max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm">
-              {JSON.stringify(tool.inputSchema, null, 2)}
-            </pre>
-          </td>
-        </tr>
-      )}
-    </>
+    <Row id={tool.name}>
+      <Cell>
+        <Checkbox
+          aria-label={tool.name}
+          isSelected={tool.enabled}
+          isDisabled={busy}
+          onChange={onToggle}
+        />
+      </Cell>
+      <Cell wide>
+        <div data-tool={tool.name} data-differs={different ? "" : undefined} className="font-mono">
+          {tool.name}
+        </div>
+        <div className={NOTE}>{tool.description}</div>
+        <Button variant="ghost" aria-expanded={open} className="-ml-2" onClick={onOpen}>
+          {open ? S.schemaHide : S.schemaShow}
+        </Button>
+        {open && (
+          <pre
+            data-schema={tool.name}
+            className="max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm"
+          >
+            {JSON.stringify(tool.inputSchema, null, 2)}
+          </pre>
+        )}
+      </Cell>
+      <Cell nowrap>{tierText}</Cell>
+      <Cell>
+        <span className="font-mono">{tool.group}</span>
+      </Cell>
+      <Cell align="end">{tool.recentCalls}</Cell>
+      <Cell>
+        <div data-why="">{ruleText(tool, S)}</div>
+        {tool.rule === "tool" && (
+          <Button disabled={busy} onClick={onReset}>
+            {S.reset}
+          </Button>
+        )}
+        {theirs && (
+          <div data-project-verdict="" className={different ? WARNING : NOTE}>
+            {different && <Badge className="mr-1.5">{S.differsBadge}</Badge>}
+            {S.inProject(theirs.enabled ? S.stateOn : S.stateOff, ruleText(theirs, S))}
+          </div>
+        )}
+      </Cell>
+    </Row>
   );
 }
 
 function Registration({ native }: { native: SettingsNative }) {
   const S = useMcpStrings().settings;
   return (
-    <div data-setting="register" className="flex flex-col gap-1">
+    <Block data-setting="register">
       <span>{S.register}</span>
       <span className={NOTE}>{S.registerIntro}</span>
       {REGISTRATIONS.map((r) => (
@@ -843,7 +863,7 @@ function Registration({ native }: { native: SettingsNative }) {
           native={native}
         />
       ))}
-    </div>
+    </Block>
   );
 }
 

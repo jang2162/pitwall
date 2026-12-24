@@ -6,6 +6,7 @@
 // - 파일의 값이 틀려 기본값을 쓰고 있으면(사람이 손으로 고친 범위 밖 값) 그렇다고 적는다. 「기본값으로」 는 그 키를 파일에서 지운다.
 // - 바꾼 값은 다음 실행 · 다음 연결부터 쓰인다(이미 도는 실행 · 열린 연결은 그대로) — 칸 위에 적는다.
 
+import { SettingsRow, TextInput } from "@develma/ui";
 import {
   type DbSettingItem,
   type DbSettingKey,
@@ -19,9 +20,8 @@ import { useState } from "react";
 
 import { useHost, useRpcQuery } from "../rpc/host";
 import { Button } from "../ui/button";
+import { ALERT, Block, NOTE, rowError, Section } from "./parts";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
-
-const NOTE = "text-ui-sm text-ui-muted-foreground";
 
 type DbStrings = SettingsStrings["db"];
 
@@ -87,25 +87,23 @@ export function DbSection() {
   const [latest, setLatest] = useState<DbSettingsView>();
   const view = latest ?? query.data;
   return (
-    <section aria-labelledby="settings-db" className="flex flex-col gap-2">
-      <h3 id="settings-db" className="font-semibold">
-        {T.title}
-      </h3>
-      <span className={NOTE}>{T.intro}</span>
-      {query.isPending && !view && <span className={NOTE}>{T.loading}</span>}
+    <Section id="settings-db" title={T.title} intro={T.intro}>
+      {query.isPending && !view && (
+        <Block>
+          <span className={NOTE}>{T.loading}</span>
+        </Block>
+      )}
       {query.isError && !view && (
-        <span role="alert" className="text-ui-sm text-ui-danger">
-          {T.failed(query.error instanceof Error ? query.error.message : String(query.error))}
-        </span>
+        <Block>
+          <span role="alert" className={ALERT}>
+            {T.failed(query.error instanceof Error ? query.error.message : String(query.error))}
+          </span>
+        </Block>
       )}
-      {view && (
-        <div className="grid grid-cols-[max-content_1fr] items-start gap-x-3 gap-y-2">
-          {view.items.map((item) => (
-            <SettingRow key={item.key} item={item} onSaved={setLatest} />
-          ))}
-        </div>
-      )}
-    </section>
+      {view?.items.map((item) => (
+        <SettingRow key={item.key} item={item} onSaved={setLatest} />
+      ))}
+    </Section>
   );
 }
 
@@ -127,7 +125,6 @@ function SettingRow({
     setSeen(item.value);
     setText(shown(item.value));
   }
-  const id = `db-setting-${item.key}`;
   const save = async (value: unknown) => {
     if (!client) return;
     setBusy(true);
@@ -151,11 +148,16 @@ function SettingRow({
       : undefined;
   const readable = item.unit === "bytes" ? bytesText(item.value) : undefined;
   return (
-    <>
-      <label htmlFor={id} className="pt-0.5 text-ui-muted-foreground">
-        {T.labels[item.key as DbSettingKey]}
-      </label>
-      <div data-setting={item.key} className="flex flex-col gap-0.5">
+    <div data-setting={item.key}>
+      <SettingsRow
+        label={T.labels[item.key as DbSettingKey]}
+        description={[T.defaultIs(shown(item.default)), range, readable && T.now(readable)]
+          .filter(Boolean)
+          .join(" · ")}
+        error={rowError(error)}
+        resetLabel={T.reset}
+        {...(item.configured && !busy && { onReset: () => void save(null) })}
+      >
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {
@@ -163,38 +165,24 @@ function SettingRow({
             void save(inputValue(item, text));
           }}
         >
-          <input
-            id={id}
+          <TextInput
+            size="sm"
             value={text}
             inputMode={item.unit === "text" ? "text" : "numeric"}
             onChange={(e) => setText(e.target.value)}
-            aria-invalid={error !== undefined}
-            className="w-36 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
+            suffix={unitText(item, T) || undefined}
+            className="w-44"
           />
-          <span className={NOTE}>{unitText(item, T)}</span>
           <Button type="submit" disabled={busy}>
             {T.apply}
           </Button>
-          <Button disabled={busy || !item.configured} onClick={() => void save(null)}>
-            {T.reset}
-          </Button>
         </form>
-        <span className={NOTE}>
-          {[T.defaultIs(shown(item.default)), range, readable && T.now(readable)]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-        {item.refused && (
-          <span data-refused="" className="text-ui-sm text-ui-danger">
-            {T.fileRefused(item.fileKey, refusalText(item.refused, T))}
-          </span>
-        )}
-        {error && (
-          <span role="alert" className="text-ui-sm text-ui-danger">
-            {error}
-          </span>
-        )}
-      </div>
-    </>
+      </SettingsRow>
+      {item.refused && (
+        <div data-refused="" className={`${ALERT} px-3 pb-2`}>
+          {T.fileRefused(item.fileKey, refusalText(item.refused, T))}
+        </div>
+      )}
+    </div>
   );
 }

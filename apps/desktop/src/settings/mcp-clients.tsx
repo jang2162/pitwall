@@ -24,10 +24,8 @@ import { type McpStrings, useMcpStrings } from "../mcp/strings";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
+import { ALERT, Block, NOTE, WARNING } from "./parts";
 
-const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-danger";
-const WARNING = "text-ui-sm text-ui-warning";
 const PRE =
   "max-h-64 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre";
 
@@ -106,7 +104,7 @@ export function ClientRegistration({ projectId }: { projectId: string }) {
 
   const view = detect.data;
   return (
-    <div data-setting="clients" className="flex flex-col gap-1">
+    <Block data-setting="clients">
       <span>{C.title}</span>
       <span className={NOTE}>{C.intro}</span>
       {!view && !detect.error && <span className={NOTE}>{C.loading}</span>}
@@ -158,7 +156,7 @@ export function ClientRegistration({ projectId }: { projectId: string }) {
           {!projectId && <span className={NOTE}>{C.projectHint}</span>}
         </>
       )}
-    </div>
+    </Block>
   );
 }
 

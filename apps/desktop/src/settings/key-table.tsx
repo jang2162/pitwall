@@ -23,6 +23,15 @@ import {
   type SettingKeyInfo,
   type SettingLayer,
 } from "@pitwall/rpc-client";
+import {
+  Checkbox,
+  CheckboxGroup,
+  NativeSelect,
+  SettingsRow,
+  Switch,
+  Textarea,
+  TextInput,
+} from "@develma/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -30,12 +39,8 @@ import { useI18n } from "../i18n/i18n-provider";
 import { useHost } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
+import { ALERT, Block, NOTE, rowError, WARNING } from "./parts";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
-
-const NOTE = "text-ui-sm text-ui-muted-foreground";
-const ALERT = "text-ui-sm text-ui-danger";
-const WARNING = "text-ui-sm text-ui-warning";
-const FIELD = "rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5";
 
 type T = SettingsStrings["keys"];
 
@@ -231,11 +236,16 @@ export function KeyTable({
     const text = `${def.key} ${ko ? def.description.ko : def.description.en}`.toLowerCase();
     return text.includes(q);
   });
-  if (shown.length === 0) return <span className={NOTE}>{S.none}</span>;
+  if (shown.length === 0)
+    return (
+      <Block>
+        <span className={NOTE}>{S.none}</span>
+      </Block>
+    );
   return (
-    <div data-key-table="" className="flex flex-col gap-2">
+    <div data-key-table="" className="divide-y divide-ui-border">
       {shown.map((def) => (
-        <div key={def.key} className="flex flex-col gap-1">
+        <div key={def.key} className="divide-y divide-ui-border">
           {rowsFor(def, values, target).map((row) => (
             <KeyRow
               key={`${row.key}:${target}:${projectId ?? ""}`}
@@ -320,22 +330,6 @@ export function refusalText(e: unknown, key: string, S: T): string {
   return S.failed(e instanceof Error ? e.message : String(e));
 }
 
-function Head({ row, description }: { row: Row; description: string }) {
-  const S = useSettingsStrings().keys;
-  return (
-    <div className="flex flex-wrap items-baseline gap-2">
-      <code className="font-mono text-ui-sm break-all">
-        <Visible text={row.key} />
-      </code>
-      <span data-layer={row.layer ?? "default"} className={NOTE}>
-        {row.layer ? S.layer[row.layer] : S.layerDefault}
-      </span>
-      {row.def.layers === "personal" && <span className={NOTE}>{S.personalOnly}</span>}
-      <span className={NOTE}>{description}</span>
-    </div>
-  );
-}
-
 function KeyRow({
   row,
   target,
@@ -367,19 +361,35 @@ function KeyRow({
   // 「기본값으로」 는 이 탭이 쓰는 자리의 파일에서 그 키를 지운다 — 그 자리에 적힌 값일 때만 켠다.
   const here = row.layer !== undefined && row.layer === (target === "global" ? "global" : target);
   return (
-    <div data-setting-key={row.key} className="flex flex-col gap-0.5">
-      <Head row={row} description={description} />
-      <div className="flex flex-wrap items-center gap-2">
+    <div data-setting-key={row.key}>
+      <SettingsRow
+        label={
+          <code className="font-mono text-ui-sm break-all">
+            <Visible text={row.key} />
+          </code>
+        }
+        status={row.layer ? "changed" : undefined}
+        statusLabel={row.layer && <span data-layer={row.layer}>{S.layer[row.layer]}</span>}
+        description={
+          <>
+            {description}
+            {row.def.layers === "personal" && ` · ${S.personalOnly}`}
+            {row.def.default !== null &&
+              !row.redacted &&
+              ` · ${S.defaultIs(JSON.stringify(row.def.default))}`}
+          </>
+        }
+        error={rowError(error)}
+        resetLabel={S.reset}
+        {...(here && !busy && { onReset: () => void save(null) })}
+      >
         <Editor row={row} busy={busy} onSave={save} />
-        <Button data-reset="" disabled={busy || !here} onClick={() => void save(null)}>
-          {S.reset}
-        </Button>
-        {row.def.default !== null && !row.redacted && (
-          <span className={NOTE}>{S.defaultIs(JSON.stringify(row.def.default))}</span>
-        )}
-      </div>
+      </SettingsRow>
       {row.winner && (
-        <span data-overridden={row.winner.layer} className="flex flex-wrap items-center gap-2">
+        <div
+          data-overridden={row.winner.layer}
+          className="flex flex-wrap items-center gap-2 px-3 pb-2"
+        >
           <span className={WARNING}>{S.overridden(personalFile)}</span>
           {row.winner.value !== undefined && (
             <code className="font-mono text-ui-sm break-all">
@@ -391,17 +401,12 @@ function KeyRow({
               {S.overriddenClear}
             </Button>
           )}
-        </span>
+        </div>
       )}
       {!row.redacted && hasHiddenChars(shownValue(row)) && (
-        <span data-value-hidden-chars="" className={`${NOTE} break-all`}>
+        <div data-value-hidden-chars="" className={`${NOTE} px-3 pb-2 break-all`}>
           {S.hiddenChars} <Visible text={shownValue(row)} />
-        </span>
-      )}
-      {error && (
-        <span role="alert" className={ALERT}>
-          {error}
-        </span>
+        </div>
       )}
     </div>
   );
@@ -428,18 +433,19 @@ function NewNameRow({
   const key = renderKey(segments.map((s) => (s === "*" ? name : s)));
   const row: Row = { def, key, value: undefined, layer: undefined, redacted: def.secret };
   return (
-    <div data-setting-new={def.key} className="flex flex-col gap-0.5">
+    <Block data-setting-new={def.key}>
       <div className="flex flex-wrap items-baseline gap-2">
         <code className="font-mono text-ui-sm">{def.key}</code>
         <span className={NOTE}>{description}</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <TextInput
+          size="sm"
           aria-label={S.name}
           placeholder={S.name}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className={FIELD}
+          className="w-48"
         />
         {name.trim() && (
           <Editor
@@ -460,7 +466,7 @@ function NewNameRow({
           {error}
         </span>
       )}
-    </div>
+    </Block>
   );
 }
 
@@ -495,22 +501,22 @@ function Editor({
   switch (type.kind) {
     case "bool":
       return (
-        <input
-          type="checkbox"
+        <Switch
           aria-label={row.key}
-          disabled={busy}
-          checked={current === true}
-          onChange={(e) => void onSave(e.target.checked)}
+          isDisabled={busy}
+          disabledMode="aria"
+          isSelected={current === true}
+          onChange={(on) => void onSave(on)}
         />
       );
     case "choice":
       return (
-        <select
+        <NativeSelect
+          size="sm"
           aria-label={row.key}
           disabled={busy}
           value={typeof current === "string" ? current : ""}
           onChange={(e) => void onSave(e.target.value)}
-          className={FIELD}
         >
           {typeof current !== "string" && <option value="">{S.unset}</option>}
           {type.choices.map((c) => (
@@ -518,26 +524,24 @@ function Editor({
               {c}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       );
     case "choiceList": {
       const list = Array.isArray(current) ? (current as string[]) : [];
       return (
-        <span className="flex flex-wrap gap-2">
+        <CheckboxGroup
+          orientation="horizontal"
+          aria-label={row.key}
+          isDisabled={busy}
+          value={list}
+          onChange={(next) => void onSave(next)}
+        >
           {type.choices.map((c) => (
-            <label key={c} className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                disabled={busy}
-                checked={list.includes(c)}
-                onChange={(e) =>
-                  void onSave(e.target.checked ? [...list, c] : list.filter((item) => item !== c))
-                }
-              />
+            <Checkbox key={c} value={c}>
               {c}
-            </label>
+            </Checkbox>
           ))}
-        </span>
+        </CheckboxGroup>
       );
     }
     case "int":
@@ -629,17 +633,19 @@ function TextField({
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-2">
       {multiline ? (
-        <textarea
+        <Textarea
+          size="sm"
           aria-label={label}
           disabled={busy}
           value={text}
           rows={Math.min(8, text.split("\n").length)}
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}
-          className={`${FIELD} w-full font-mono text-ui-sm`}
+          className="font-mono"
         />
       ) : (
-        <input
+        <TextInput
+          size="sm"
           aria-label={label}
           inputMode={numeric ? "numeric" : undefined}
           disabled={busy}
@@ -649,7 +655,7 @@ function TextField({
           onKeyDown={(e) => {
             if (e.key === "Enter") commit();
           }}
-          className={`${FIELD} min-w-0`}
+          className={numeric ? "w-28" : "w-64"}
         />
       )}
       {open && <Button onClick={() => setOpen(false)}>{S.collapse}</Button>}
@@ -684,7 +690,8 @@ function SecretEditor({
       <span data-secret="" className={NOTE}>
         {S.secret}
       </span>
-      <input
+      <TextInput
+        size="sm"
         type="password"
         aria-label={S.secretNew}
         placeholder={S.secretNew}
@@ -699,7 +706,7 @@ function SecretEditor({
             void onSave(value);
           }
         }}
-        className={FIELD}
+        className="w-64"
       />
     </span>
   );

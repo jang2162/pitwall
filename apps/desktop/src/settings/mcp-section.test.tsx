@@ -250,7 +250,10 @@ afterEach(async () => {
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 const section = () => document.querySelector('section[aria-labelledby="settings-mcp"]')!;
 const part = (name: string) => section().querySelector<HTMLElement>(`[data-setting="${name}"]`)!;
-const row = (name: string) => section().querySelector<HTMLElement>(`tr[data-tool="${name}"]`);
+const row = (name: string) =>
+  section().querySelector(`[data-tool="${name}"]`)?.closest<HTMLElement>("[role=row]") ?? null;
+const differs = (name: string) =>
+  section().querySelector<HTMLElement>(`[data-tool="${name}"]`)!.dataset.differs;
 const sets = () => host.calls.filter((c) => c.method === "mcp.settings.set").map((c) => c.params);
 
 async function mount() {
@@ -364,13 +367,13 @@ it("shows each tool's verdict in a chosen project beside the global switch, whic
   await mount();
   const picker = part("project").querySelector("select")!;
   await choose(picker, "p1");
-  await vi.waitFor(() => expect(row("db_query")!.dataset.differs).toBe(""));
+  await vi.waitFor(() => expect(differs("db_query")).toBe(""));
   // 판정이 다른 툴: 「전역과 다름」 표지와 그 프로젝트에서의 판정 · 까닭(Host 의 verdict 그대로).
   const differing = row("db_query")!.querySelector("[data-project-verdict]")!;
   expect(differing.textContent).toContain(S.differsBadge);
   expect(differing.textContent).toContain(S.inProject(S.stateOff, S.rule.group("db")));
   // 판정이 같은 툴도 그 프로젝트에서의 판정을 보이고, 표지는 없다.
-  expect(row("git_status")!.dataset.differs).toBeUndefined();
+  expect(differs("git_status")).toBeUndefined();
   const same = row("git_status")!.querySelector("[data-project-verdict]")!;
   expect(same.textContent).toBe(S.inProject(S.stateOn, S.rule.preset("standard")));
   expect(part("project").querySelector("[data-project-note]")!.textContent).toBe(S.projectNote);
@@ -388,7 +391,7 @@ it("shows each tool's verdict in a chosen project beside the global switch, whic
       S.inProject(S.stateOff, S.rule.tool),
     ),
   );
-  expect(row("db_query")!.dataset.differs).toBeUndefined();
+  expect(differs("db_query")).toBeUndefined();
   // 그 프로젝트가 적은 값과 파일.
   const overrides = part("project").querySelector("[data-project-overrides]")!;
   expect(overrides.querySelector('[data-override-key="groups.db"]')!.textContent).toContain(
@@ -465,8 +468,8 @@ it("preset and auto-approve go to the host, and there is no dangerous auto-appro
   await mount();
   await choose(part("preset").querySelector("select")!, "full");
   expect(sets()).toEqual([{ key: "preset", name: null, value: "full" }]);
-  const boxes = [...part("autoApprove").querySelectorAll<HTMLInputElement>("input[data-tier]")];
-  expect(boxes.map((b) => b.dataset.tier)).toEqual(["read", "write", "exec"]);
+  const boxes = [...part("autoApprove").querySelectorAll<HTMLInputElement>("input")];
+  expect(boxes.map((b) => b.value)).toEqual(["read", "write", "exec"]);
   await click(boxes[1]!);
   expect(sets()[1]).toEqual({ key: "autoApprove", name: null, value: ["read", "write"] });
   host.refuse = "dangerousAutoApprove";
@@ -501,7 +504,7 @@ it("turns http on through the host and shows the address and a masked token", as
   await mount();
   await vi.waitFor(() => expect(httpPart()).toBeTruthy());
   expect(httpPart().querySelector("[data-http-state]")!.textContent).toBe(S.http.off);
-  await click(httpPart().querySelector<HTMLInputElement>("input[data-http-enabled]")!);
+  await click(httpPart().querySelector<HTMLInputElement>("[data-http-enabled] input")!);
   expect(sets()).toEqual([{ key: "httpEnabled", name: null, value: true }]);
   await vi.waitFor(() =>
     expect(httpPart().querySelector("[data-http-state]")!.textContent).toBe(S.http.listening),
@@ -560,7 +563,7 @@ it("a port goes to the host, and a busy port or a refused one says why", async (
   host.view.http = { ...host.view.http!, enabled: true, listening: true };
   await mount();
   await vi.waitFor(() => expect(httpPart()).toBeTruthy());
-  const input = httpPart().querySelector<HTMLInputElement>("#mcp-http-port")!;
+  const input = httpPart().querySelector<HTMLInputElement>("form input")!;
   host.busyPort = true;
   await type(input, "8080");
   await act(async () => input.form!.requestSubmit());

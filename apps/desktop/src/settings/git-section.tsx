@@ -2,13 +2,13 @@
 // crates/pw-git/src/executable.rs). 설정 창은 Host 연결이고 읽기만 한다 — 경로를 바꾸는 칸은 없다(`[git] path` 는 settings.toml).
 // 버전은 쓰기가 쓰는 판정 그대로다(같은 캐시). 찾는 PATH 는 로그인 셸의 것이라 그렇게 적는다.
 
+import { DescriptionItem, DescriptionList } from "@develma/ui";
 import type { GitExecutable } from "@pitwall/rpc-client";
 
 import { type GitDialogStrings, useGitDialogStrings } from "../git/dialogs/strings";
 import { useRpcQuery } from "../rpc/host";
 import { Button } from "../ui/button";
-
-const NOTE = "text-ui-sm text-ui-muted-foreground";
+import { ALERT, Block, NOTE, Section } from "./parts";
 
 function errorText(e: unknown): string {
   if (typeof e === "object" && e !== null && "message" in e) return String(e.message);
@@ -34,53 +34,50 @@ export function GitSection() {
   const query = useRpcQuery("git.executable", null, { retry: false });
   const info = query.data;
   return (
-    <section aria-labelledby="settings-git" className="flex flex-col gap-2">
-      <h3 id="settings-git" className="font-semibold">
-        {T.title}
-      </h3>
-      <div role="status" aria-live="polite" className="flex flex-col gap-1">
-        {query.isPending && <span className={NOTE}>{T.checking}</span>}
-        {query.isError && (
-          <span role="alert" className="text-ui-sm text-ui-danger">
-            {T.failed(errorText(query.error))}
-          </span>
-        )}
-        {info && (
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
-            <dt className="text-ui-muted-foreground">{T.path}</dt>
-            <dd>
-              <code data-testid="settings-git-program" className="select-all">
-                {info.program ?? "—"}
-              </code>
-              <div className={NOTE}>
-                {info.configured !== null ? T.configured(info.configured) : T.notConfigured}
-              </div>
-            </dd>
-            <dt className="text-ui-muted-foreground">{T.version}</dt>
-            <dd>
-              <span data-testid="settings-git-version">{info.version ?? "—"}</span>
-              <div className={NOTE}>{T.minimum(info.minimum)}</div>
-            </dd>
-            <dt className="text-ui-muted-foreground">{T.writes}</dt>
-            <dd
-              data-testid="settings-git-writes"
-              className={info.writesOff ? "text-ui-warning" : undefined}
-            >
-              {writesText(info, T)}
-            </dd>
-          </dl>
-        )}
-        {info && (
-          <span className={NOTE}>
-            {info.shellFailure !== null ? T.processPath(info.shellFailure) : T.shellPath}
-          </span>
-        )}
-      </div>
-      <div>
-        <Button disabled={query.isFetching} onClick={() => void query.refetch()}>
-          {T.recheck}
-        </Button>
-      </div>
-    </section>
+    <Section
+      id="settings-git"
+      title={T.title}
+      intro={info && (info.shellFailure !== null ? T.processPath(info.shellFailure) : T.shellPath)}
+    >
+      <Block>
+        <div role="status" aria-live="polite">
+          {query.isPending && <span className={NOTE}>{T.checking}</span>}
+          {query.isError && (
+            <span role="alert" className={ALERT}>
+              {T.failed(errorText(query.error))}
+            </span>
+          )}
+          {info && (
+            <DescriptionList size="sm">
+              <DescriptionItem term={T.path}>
+                <code data-testid="settings-git-program" className="font-mono select-all">
+                  {info.program ?? "—"}
+                </code>
+                <div className={NOTE}>
+                  {info.configured !== null ? T.configured(info.configured) : T.notConfigured}
+                </div>
+              </DescriptionItem>
+              <DescriptionItem term={T.version}>
+                <span data-testid="settings-git-version">{info.version ?? "—"}</span>
+                <div className={NOTE}>{T.minimum(info.minimum)}</div>
+              </DescriptionItem>
+              <DescriptionItem term={T.writes}>
+                <span
+                  data-testid="settings-git-writes"
+                  className={info.writesOff ? "text-ui-warning" : undefined}
+                >
+                  {writesText(info, T)}
+                </span>
+              </DescriptionItem>
+            </DescriptionList>
+          )}
+        </div>
+        <div>
+          <Button disabled={query.isFetching} onClick={() => void query.refetch()}>
+            {T.recheck}
+          </Button>
+        </div>
+      </Block>
+    </Section>
   );
 }
