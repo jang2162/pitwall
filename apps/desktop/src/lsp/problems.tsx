@@ -12,6 +12,7 @@
 //   파일의 진단도 보인다(서버가 보낸 만큼). 툴 윈도우가 열려 있는 동안 `lsp.diagnostics.list` 를 쪽마다 끝까지 읽고 이벤트로 경로를
 //   바꾼다. 상한에 걸리면 위에 그렇다고 알린다. 미신뢰 프로젝트에서는 서버가 없어 빈 목록이다(오류를 보이지 않는다 — 결정 M4-D8).
 
+import { Segment, SegmentedControl } from "@develma/ui";
 import type { Action } from "@pitwall/keymap";
 import type { LspDiagnostic, LspDiagnosticsCounts } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -42,7 +43,7 @@ import {
 } from "./diagnostics-model";
 import { gotoDiagnostic } from "./diagnostics";
 import { LOCAL_MACHINE } from "../checkout/checkout";
-import { Tooltip } from "../ui/tooltip";
+import { Button } from "../ui/button";
 
 const ROW_HEIGHT = 22;
 /** 툴 윈도우가 한 번에 읽는 쪽의 크기(Host 의 `LIST_LIMIT`). */
@@ -484,43 +485,33 @@ function ProblemsView({
 
   return (
     <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
-      <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-ui-sm">
-        <div role="tablist" aria-label={T.title} className="flex flex-none items-center gap-1">
-          {(["file", "project"] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              role="tab"
-              aria-selected={scope === s}
-              data-problems-scope={s}
-              onClick={() => setScope(s)}
-              className={`rounded-sm px-1.5 ${scope === s ? "bg-ui-active" : "hover:bg-ui-hover"}`}
-            >
-              {s === "file" ? T.currentFile : T.project}
-            </button>
-          ))}
-        </div>
+      <div className="flex h-7 flex-none items-center gap-2 border-b border-ui-border px-2 text-ui-sm">
+        <SegmentedControl
+          size="sm"
+          aria-label={T.title}
+          value={scope}
+          onChange={(key) => setScope(key as typeof scope)}
+          className="flex-none"
+        >
+          <Segment value="file">{T.currentFile}</Segment>
+          <Segment value="project">{T.project}</Segment>
+        </SegmentedControl>
         <div className="flex flex-none items-center gap-1" aria-label={T.filter} role="group">
           {SEVERITIES.map((severity) => (
-            <Tooltip label={T.severity[severity]} key={severity}>
-              <button
-                type="button"
-                aria-pressed={shown.has(severity)}
-                data-problems-filter={severity}
-                aria-label={`${T.severity[severity]} ${counts[severity]}`}
-                onClick={() => toggleSeverity(severity)}
-                className={`flex items-center gap-0.5 rounded-sm px-1 ${
-                  shown.has(severity)
-                    ? "bg-ui-active"
-                    : "text-ui-muted-foreground hover:bg-ui-hover"
-                }`}
-              >
-                <span aria-hidden className={GLYPH_CLASS[severity]}>
-                  {GLYPHS[severity]}
-                </span>
-                {counts[severity]}
-              </button>
-            </Tooltip>
+            <Button
+              key={severity}
+              variant="ghost"
+              tooltip={T.severity[severity]}
+              aria-pressed={shown.has(severity)}
+              data-problems-filter={severity}
+              aria-label={`${T.severity[severity]} ${counts[severity]}`}
+              onClick={() => toggleSeverity(severity)}
+            >
+              <span aria-hidden className={GLYPH_CLASS[severity]}>
+                {GLYPHS[severity]}
+              </span>
+              {counts[severity]}
+            </Button>
           ))}
         </div>
         {truncated && (

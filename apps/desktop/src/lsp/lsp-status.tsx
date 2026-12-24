@@ -24,7 +24,6 @@ import {
   type LspServerInfo,
   RpcCallError,
 } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import type { DockviewApi } from "dockview-react";
 import {
   Ban,
@@ -50,7 +49,7 @@ import { useMachineName } from "../checkout/machine-mark";
 import { useEditorWorkspace, type EditorWorkspace } from "../editor/editor-workspace";
 import { editorContext } from "../editor/extensions/context";
 import { useI18n } from "../i18n/i18n-provider";
-import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
+import { useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
 import { useHost } from "../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
@@ -59,6 +58,7 @@ import { runtimeHint } from "../tools/install";
 import { type ToolsStrings, useToolsStrings } from "../tools/strings";
 import { TRUST_ACTION } from "../trust/trust";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 import type { LspServices, LspSessions } from "./lsp-sessions";
 import {
   createStatusWindow,
@@ -331,82 +331,71 @@ function InstanceRow({
 
 function StatusPopup({ win, doc }: { win: LspStatusWindow; doc: StatusDoc & { key: string } }) {
   const T = useToolsStrings().popup;
-  useKeymapPopup(true);
   const status = useStore(win.store, (s) => s.docs[doc.key]?.status);
   const close = () => win.store.setState({ popup: false });
-  const closeButton = useRef<HTMLButtonElement>(null);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && close()}>
-      <Dialog.Portal>
-        <Dialog.Content
-          data-testid="lsp-status-popup"
-          aria-describedby={undefined}
-          // Radix 기본은 첫 단추(인스턴스의 [설치…] · [다시 시작])다 — 동작 단추가 아닌 [닫기] 에 둔다.
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            closeButton.current?.focus();
-          }}
-          className="fixed bottom-7 left-2 flex max-h-[70vh] w-[480px] max-w-[94vw] flex-col gap-1 overflow-y-auto rounded-md border border-ui-border bg-ui-panel px-3 py-2 text-ui-foreground shadow-lg"
+    <Dialog
+      size="xl"
+      isDismissable
+      testId="lsp-status-popup"
+      title={T.title}
+      onClose={close}
+      footer={
+        // 처음 포커스는 동작 단추(인스턴스의 [설치…] · [다시 시작])가 아닌 [닫기] 다.
+        <Button
+          variant="primary"
+          size="md"
+          autoFocus
+          data-testid="lsp-status-close"
+          onClick={close}
         >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
-          <ul>
-            {status?.instances.map((instance) => (
-              <InstanceRow
-                key={`${instance.server}\u0000${instance.root}`}
-                win={win}
-                instance={instance}
-                worktree={doc.worktree}
-              />
-            ))}
-          </ul>
-          <div className="flex justify-end">
-            <Button
-              variant="primary"
-              ref={closeButton}
-              data-testid="lsp-status-close"
-              onClick={close}
-            >
-              {T.close}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          {T.close}
+        </Button>
+      }
+    >
+      <ul>
+        {status?.instances.map((instance) => (
+          <InstanceRow
+            key={`${instance.server}\u0000${instance.root}`}
+            win={win}
+            instance={instance}
+            worktree={doc.worktree}
+          />
+        ))}
+      </ul>
+    </Dialog>
   );
 }
 
 function LogDialog({ win }: { win: LspStatusWindow }) {
   const T = useToolsStrings().popup;
   const log = useStore(win.store, (s) => s.log);
-  useKeymapPopup(log !== undefined);
   if (!log) return null;
   const close = () => win.store.setState({ log: undefined });
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && close()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="lsp-status-log-dialog"
-          aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 flex h-[70vh] w-[760px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-md border border-ui-border bg-ui-panel px-3 py-2 text-ui-foreground shadow-lg"
+    <Dialog
+      size="xl"
+      isDismissable
+      testId="lsp-status-log-dialog"
+      title={T.logTitle(log.server)}
+      onClose={close}
+      footer={
+        <Button variant="primary" size="md" onClick={close}>
+          {T.close}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {log.file && <p className="truncate text-ui-sm text-ui-muted-foreground">{log.file}</p>}
+        {log.truncated && <p className="text-ui-sm text-ui-muted-foreground">{T.logTruncated}</p>}
+        <pre
+          data-testid="lsp-status-log-text"
+          className="font-mono text-ui-sm whitespace-pre-wrap select-text"
         >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.logTitle(log.server)}</Dialog.Title>
-          {log.file && <p className="truncate text-ui-sm text-ui-muted-foreground">{log.file}</p>}
-          {log.truncated && <p className="text-ui-sm text-ui-muted-foreground">{T.logTruncated}</p>}
-          <pre
-            data-testid="lsp-status-log-text"
-            className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre-wrap"
-          >
-            {log.text || T.logEmpty}
-          </pre>
-          <div className="flex justify-end">
-            <Button variant="primary" onClick={close}>
-              {T.close}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          {log.text || T.logEmpty}
+        </pre>
+      </div>
+    </Dialog>
   );
 }
 

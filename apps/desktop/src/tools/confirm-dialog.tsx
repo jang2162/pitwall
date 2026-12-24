@@ -7,13 +7,12 @@
 // 확인 값(`4001` 의 data)만으로 그린다.
 
 import type { ToolConfirmRequired, ToolPackageDetail } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { useMachineName } from "../checkout/machine-mark";
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 import {
   formatBytes,
   licenseUrl,
@@ -108,113 +107,113 @@ export function ToolConfirmDialog({
   onAnswer(ok: boolean): void;
 }) {
   const T = useToolsStrings().confirm;
-  useKeymapPopup(true);
-  const cancel = useRef<HTMLButtonElement>(null);
+  const intro = useId();
   const urls = sourceUrls(detail);
   const homepage = safeUrl(detail?.homepage);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="tool-confirm-dialog"
-          data-kind={kind}
-          onOpenAutoFocus={(e) => {
-            // 처음 포커스는 [취소]. Radix 의 기본(링크를 건너뛴 첫 요소)은 지금 단추 순서에서 [취소] 와 같지만, 순서가
-            // 바뀌어도 [설치] 로 가지 않게 직접 둔다.
-            e.preventDefault();
-            cancel.current?.focus();
-          }}
-          className="sheet-top fixed left-1/2 flex max-h-[80vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 overflow-y-auto rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {kind === "install"
-              ? T.title(request.name, request.version)
-              : T.updateTitle(request.name, request.version)}
-          </Dialog.Title>
-          {machine !== undefined && machine !== LOCAL_MACHINE && (
-            <ToolMachineLine machine={machine} />
-          )}
-          <Dialog.Description className="text-ui-muted-foreground">
-            {request.rejected ? T.changed : T.intro}
-          </Dialog.Description>
-          <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-ui-sm">
-            {detail?.summary.description ? (
-              <>
-                <dt className="text-ui-muted-foreground">{T.description}</dt>
-                <dd data-testid="tool-confirm-description" className="whitespace-pre-wrap">
-                  {detail.summary.description}
-                </dd>
-              </>
-            ) : null}
-            <dt className="text-ui-muted-foreground">{T.version}</dt>
-            <dd data-testid="tool-confirm-version">{request.version}</dd>
-            <dt className="text-ui-muted-foreground">{T.license}</dt>
-            <dd data-testid="tool-confirm-license" className="flex flex-wrap gap-x-2">
-              {request.licenses.map((id) => (
-                <ExternalLink key={id} url={licenseUrl(id)} open={openUrl}>
-                  {id}
+    <Dialog
+      size="lg"
+      isDismissable
+      testId="tool-confirm-dialog"
+      marks={{ "data-kind": kind }}
+      title={
+        kind === "install"
+          ? T.title(request.name, request.version)
+          : T.updateTitle(request.name, request.version)
+      }
+      aria-describedby={intro}
+      onClose={() => onAnswer(false)}
+      // 단추 차례와 처음 포커스([취소])를 바꾸지 않는다 — 손에 익은 누름이 설치가 되지 않게(21-ui-migration 「대화상자」 8).
+      footer={
+        <>
+          <Button size="md" data-testid="tool-confirm-accept" onClick={() => onAnswer(true)}>
+            {kind === "install" ? T.install : T.update}
+          </Button>
+          <Button
+            size="md"
+            autoFocus
+            data-testid="tool-confirm-cancel"
+            onClick={() => onAnswer(false)}
+          >
+            {T.cancel}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {machine !== undefined && machine !== LOCAL_MACHINE && (
+          <ToolMachineLine machine={machine} />
+        )}
+        <p id={intro} className="text-ui-muted-foreground">
+          {request.rejected ? T.changed : T.intro}
+        </p>
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-ui-sm">
+          {detail?.summary.description ? (
+            <>
+              <dt className="text-ui-muted-foreground">{T.description}</dt>
+              <dd data-testid="tool-confirm-description" className="whitespace-pre-wrap">
+                {detail.summary.description}
+              </dd>
+            </>
+          ) : null}
+          <dt className="text-ui-muted-foreground">{T.version}</dt>
+          <dd data-testid="tool-confirm-version">{request.version}</dd>
+          <dt className="text-ui-muted-foreground">{T.license}</dt>
+          <dd data-testid="tool-confirm-license" className="flex flex-wrap gap-x-2">
+            {request.licenses.map((id) => (
+              <ExternalLink key={id} url={licenseUrl(id)} open={openUrl}>
+                {id}
+              </ExternalLink>
+            ))}
+          </dd>
+          {request.note ? (
+            <>
+              <dt className="text-ui-muted-foreground">{T.note}</dt>
+              <dd data-testid="tool-confirm-note" className="whitespace-pre-wrap">
+                {request.note}
+              </dd>
+            </>
+          ) : null}
+          <dt className="text-ui-muted-foreground">{T.source}</dt>
+          <dd data-testid="tool-confirm-source" className="flex min-w-0 flex-col">
+            <span>{request.sourceDomains.join(" · ")}</span>
+            {urls.map((url) => (
+              <span key={url} className="truncate">
+                <ExternalLink url={safeUrl(url)} open={openUrl}>
+                  {url}
                 </ExternalLink>
-              ))}
-            </dd>
-            {request.note ? (
-              <>
-                <dt className="text-ui-muted-foreground">{T.note}</dt>
-                <dd data-testid="tool-confirm-note" className="whitespace-pre-wrap">
-                  {request.note}
-                </dd>
-              </>
-            ) : null}
-            <dt className="text-ui-muted-foreground">{T.source}</dt>
-            <dd data-testid="tool-confirm-source" className="flex min-w-0 flex-col">
-              <span>{request.sourceDomains.join(" · ")}</span>
-              {urls.map((url) => (
-                <span key={url} className="truncate">
-                  <ExternalLink url={safeUrl(url)} open={openUrl}>
-                    {url}
-                  </ExternalLink>
-                </span>
-              ))}
-            </dd>
-            <dt className="text-ui-muted-foreground">{T.integrity}</dt>
-            <dd
-              data-testid="tool-confirm-integrity"
-              data-checksum={request.checksum}
-              className={request.checksum === "none" ? "text-ui-warning" : undefined}
-            >
-              {request.checksum === "pinned"
-                ? T.integrityPinned
-                : request.checksum === "vendor"
-                  ? T.integrityVendor
-                  : T.integrityNone}
-            </dd>
-            <dt className="text-ui-muted-foreground">{T.size}</dt>
-            <dd data-testid="tool-confirm-size">
-              {request.size === null ? T.sizeUnknown : formatBytes(Number(request.size))}
-            </dd>
-            {homepage ? (
-              <>
-                <dt className="text-ui-muted-foreground">{T.homepage}</dt>
-                <dd className="truncate">
-                  <ExternalLink url={homepage} open={openUrl}>
-                    {homepage}
-                  </ExternalLink>
-                </dd>
-              </>
-            ) : null}
-          </dl>
-          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). */}
-          <div className="flex justify-end gap-2">
-            <Button data-testid="tool-confirm-accept" onClick={() => onAnswer(true)}>
-              {kind === "install" ? T.install : T.update}
-            </Button>
-            <Button ref={cancel} data-testid="tool-confirm-cancel" onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+              </span>
+            ))}
+          </dd>
+          <dt className="text-ui-muted-foreground">{T.integrity}</dt>
+          <dd
+            data-testid="tool-confirm-integrity"
+            data-checksum={request.checksum}
+            className={request.checksum === "none" ? "text-ui-warning" : undefined}
+          >
+            {request.checksum === "pinned"
+              ? T.integrityPinned
+              : request.checksum === "vendor"
+                ? T.integrityVendor
+                : T.integrityNone}
+          </dd>
+          <dt className="text-ui-muted-foreground">{T.size}</dt>
+          <dd data-testid="tool-confirm-size">
+            {request.size === null ? T.sizeUnknown : formatBytes(Number(request.size))}
+          </dd>
+          {homepage ? (
+            <>
+              <dt className="text-ui-muted-foreground">{T.homepage}</dt>
+              <dd className="truncate">
+                <ExternalLink url={homepage} open={openUrl}>
+                  {homepage}
+                </ExternalLink>
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      </div>
+    </Dialog>
   );
 }
 

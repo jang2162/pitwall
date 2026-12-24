@@ -438,6 +438,8 @@ function serveCounts(counts: () => LspDiagnosticsCounts) {
 }
 
 const statusItem = () => document.querySelector<HTMLElement>('[data-testid="status-problems"]');
+const scopeButton = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=radio]")].find((b) => b.textContent === name)!;
 const problemRows = () => [...document.querySelectorAll<HTMLElement>("[data-problem-row]")];
 
 async function openProblems() {
@@ -583,15 +585,11 @@ it("opens a diagnostic's place with a double click or Enter, shows the current f
   await vi.waitFor(() => expect(view().state.doc.toString()).toBe("fn main() {}\n"));
   expect(view().state.selection.main.head).toBe(3);
   // 「현재 파일」 탭은 활성 에디터 탭의 파일만.
-  await act(async () =>
-    document.querySelector<HTMLElement>('[data-problems-scope="file"]')!.click(),
-  );
+  await act(async () => scopeButton("현재 파일").click());
   await vi.waitFor(() =>
     expect(problemRows().map((r) => r.dataset.problemRow)).toEqual([MAIN, `${MAIN}\n0`]),
   );
-  await act(async () =>
-    document.querySelector<HTMLElement>('[data-problems-scope="project"]')!.click(),
-  );
+  await act(async () => scopeButton("프로젝트").click());
   // 오류를 거르면 경고만 남는다.
   await act(async () =>
     document.querySelector<HTMLElement>('[data-problems-filter="error"]')!.click(),

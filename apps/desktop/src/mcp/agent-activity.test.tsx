@@ -570,7 +570,9 @@ it("clears the log only after confirmation, keeping rows without a project", asy
   await act(async () => clearButton.click());
   await settle();
   await act(async () =>
-    document.querySelector<HTMLElement>("[data-testid=mcp-clear-confirm-button]")!.click(),
+    [...dialog()!.querySelectorAll("button")]
+      .find((b) => b.textContent === T.activity.clearConfirm)!
+      .click(),
   );
   await settle();
   expect(host.clearCalls).toEqual([{ projectId: "p1" }]);

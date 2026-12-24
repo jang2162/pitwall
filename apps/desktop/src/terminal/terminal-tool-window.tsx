@@ -50,6 +50,7 @@ import {
   windowTerminals,
 } from "./terminal-tabs";
 import { terminalTheme } from "./terminal-theme";
+import { Button } from "../ui/button";
 import { Tooltip } from "../ui/tooltip";
 
 /** 기본 이름이거나 사용자가 바꾼 이름. 다른 머신의 셸은 `remoteName`(있으면)으로 — 「로컬」 이라 부르지 않는다. */
@@ -382,21 +383,21 @@ function TerminalPanel({
           />
         ))}
         <TargetChooser store={windowTarget} label={T.target} testId="terminal-target" />
-        <Tooltip label={T.newTab}>
-          <button
-            type="button"
-            aria-label={T.newTab}
-            data-testid="terminal-new-tab"
-            disabled={!ready}
-            onClick={() => {
-              openTarget();
-              requestAnimationFrame(() => tabs.active()?.focus());
-            }}
-            className="flex size-5 flex-none items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground disabled:opacity-50"
-          >
-            <Plus size={13} aria-hidden />
-          </button>
-        </Tooltip>
+        <Button
+          variant="ghost"
+          size="icon"
+          muted
+          aria-label={T.newTab}
+          data-testid="terminal-new-tab"
+          disabled={!ready}
+          onClick={() => {
+            openTarget();
+            requestAnimationFrame(() => tabs.active()?.focus());
+          }}
+          className="flex-none"
+        >
+          <Plus size={13} aria-hidden />
+        </Button>
       </div>
       <div ref={viewRef} className="relative min-h-0 flex-1">
         {!ready && (

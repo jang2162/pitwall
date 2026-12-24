@@ -11,7 +11,7 @@
 // - 요청 중인 페이지는 다시 요청하지 않고, 그 응답은 화면이 옮겨 갔어도 받아 둔다 — 느린 Host 에서 같은 페이지 안을 스크롤할
 //   때마다 요청이 쌓이지 않게. 응답을 버리는 것은 파일(경로 · 워크트리 · 크기)이 바뀌었을 때뿐이다.
 
-import * as Dialog from "../ui/radix-dialog";
+import { Field, TextInput } from "@develma/ui";
 import {
   type KeyboardEvent,
   useCallback,
@@ -21,11 +21,12 @@ import {
   useState,
 } from "react";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
+import { MONO_TEXT } from "../ui/inputs";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
-import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
+import { isComposingKey } from "../ui/ime";
 import {
   BYTES_PER_ROW,
   firstRowAt,
@@ -64,7 +65,6 @@ function GotoOffsetDialog({
 }) {
   const T = useProjectStrings().editor.hex;
   const G = useProjectStrings().editor.gotoLine;
-  useKeymapPopup(true);
   const digits = offsetDigits(size);
   const [text, setText] = useState(`0x${formatOffset(current, 1)}`);
   const [invalid, setInvalid] = useState(false);
@@ -74,56 +74,50 @@ function GotoOffsetDialog({
     onGo(offset);
   };
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="goto-offset-dialog"
-          onEscapeKeyDown={keepOpenWhileComposing}
-          className="sheet-top fixed left-1/2 flex w-[360px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.gotoTitle}</Dialog.Title>
-          <Dialog.Description className="text-ui-sm text-ui-muted-foreground">
-            {T.gotoHint(
-              `0x${formatOffset(current, digits)}`,
-              `0x${formatOffset(Math.max(0, size - 1), digits)}`,
-            )}
-          </Dialog.Description>
-          <input
-            autoFocus
-            aria-label={T.gotoInput}
-            placeholder={T.gotoInput}
-            value={text}
-            spellCheck={false}
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => {
-              setText(e.target.value);
-              setInvalid(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || isComposingKey(e.nativeEvent)) return;
-              e.preventDefault();
-              go();
-            }}
-            aria-invalid={invalid}
-            className="rounded-sm border border-ui-border bg-editor-background px-2 py-1 font-mono outline-none focus:border-ui-accent"
-          />
-          {invalid && (
-            <div role="alert" className="text-ui-sm text-ui-danger">
-              {T.gotoInvalid}
-            </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button size="md" onClick={onClose}>
-              {G.cancel}
-            </Button>
-            <Button variant="primary" size="md" onClick={go}>
-              {G.go}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="sm"
+      isDismissable
+      testId="goto-offset-dialog"
+      title={T.gotoTitle}
+      onClose={onClose}
+      footer={
+        <>
+          <Button size="md" onClick={onClose}>
+            {G.cancel}
+          </Button>
+          <Button variant="primary" size="md" onClick={go}>
+            {G.go}
+          </Button>
+        </>
+      }
+    >
+      <Field
+        label={T.gotoInput}
+        description={T.gotoHint(
+          `0x${formatOffset(current, digits)}`,
+          `0x${formatOffset(Math.max(0, size - 1), digits)}`,
+        )}
+        isInvalid={invalid}
+        errorMessage={<span role="alert">{T.gotoInvalid}</span>}
+      >
+        <TextInput
+          autoFocus
+          value={text}
+          spellCheck={false}
+          style={MONO_TEXT}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            setText(e.target.value);
+            setInvalid(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || isComposingKey(e.nativeEvent)) return;
+            e.preventDefault();
+            go();
+          }}
+        />
+      </Field>
+    </Dialog>
   );
 }
 

@@ -4,6 +4,7 @@
 //   PLAYWRIGHT=<playwright-core 폴더> node apps/desktop/perf/screens/covered.mjs <지은 앱 폴더> [webkit|chromium|firefox]
 
 import { openWindow, playwright, serve } from "./browser.mjs";
+import { APPROVAL } from "./data.mjs";
 
 const [dir, engine = "webkit"] = process.argv.slice(2);
 const server = await serve(dir);
@@ -48,25 +49,7 @@ async function scenario(what, run) {
       await stream("mcp.approvals", {
         kind: "open",
         request: {
-          id: 1,
-          projectId: "p1",
-          machine: null,
-          notThisProject: false,
-          session: "s1",
-          client: "demo-agent",
-          cli: false,
-          tool: "fake_write",
-          tier: "write",
-          plan: {
-            method: "test.write",
-            tier: "write",
-            summary: "write a.txt",
-            changes: [],
-            rules: { autoApprove: true, remember: { kind: "tool" }, policyAuto: false },
-            hash: "sha256:1",
-          },
-          answers: ["deny", "once", "session"],
-          timeoutSecs: 300,
+          ...APPROVAL,
           expiresAt: await page.evaluate(() => Date.now() + 300_000),
         },
       });

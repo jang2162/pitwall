@@ -1,7 +1,7 @@
 // 화면 검사의 장면. `open` 은 창을 연 뒤 그 화면까지 가는 길이다. 역할과 이름으로 찾아 옮기기 전 · 후의 빌드에 같은 길을 쓴다.
 
 import { runAction } from "./browser.mjs";
-import { ROOT } from "./data.mjs";
+import { APPROVAL, NOW, ROOT } from "./data.mjs";
 import { gitAnswers } from "./git-data.mjs";
 import { remoteAnswers } from "./remote-data.mjs";
 import { runAnswers, STOPPED } from "./run-data.mjs";
@@ -370,6 +370,36 @@ export const SCENES = {
       );
       await p.getByText("authenticity").waitFor();
     },
+  },
+  "dialog-mcp-approval": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await p.evaluate((request) => window.__stream("mcp.approvals", { kind: "open", request }), {
+        ...APPROVAL,
+        expiresAt: NOW + 300_000,
+      });
+      await p.getByRole("button", { name: "거절" }).waitFor();
+      // 허용 단추의 잠금이 풀린 모양을 찍는다.
+      await settle(p, 1300);
+    },
+  },
+  "dialog-goto-line": {
+    kind: "project",
+    open: withFile(async (p) => {
+      await p.locator(".cm-content").first().click();
+      await runAction(p, "editor.gotoLine");
+      await p.getByRole("dialog").waitFor();
+    }),
+  },
+  "dialog-unsaved": {
+    kind: "project",
+    open: withFile(async (p) => {
+      await p.locator(".cm-content").first().click();
+      await p.keyboard.type("x");
+      await runAction(p, "editor.closeTab");
+      await p.getByTestId("unsaved-dialog").waitFor();
+    }),
   },
   "db-console": {
     kind: "project",

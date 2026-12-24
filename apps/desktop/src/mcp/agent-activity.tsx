@@ -19,6 +19,7 @@
 // 에이전트가 보낸 글(클라이언트 이름 · 툴 이름 · 인자 · 상세)은 React 텍스트로만 그리고, 제어 문자 · 양방향 제어 문자는 `�` 로
 // 바꿔 보인다(03-architecture.md 「보안」 의 git 인증 줄과 같은 규칙).
 
+import { NativeSelect } from "@develma/ui";
 import type {
   AuditOutcome,
   AuditRow,
@@ -26,7 +27,6 @@ import type {
   McpToolInfo,
   RpcClient,
 } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -42,7 +42,6 @@ import {
 } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
 import { useI18n } from "../i18n/i18n-provider";
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useNotify, usePanelVisible } from "../notifications/notifications";
 import { useActiveMachine } from "../open-with/active-worktree";
 import {
@@ -55,6 +54,7 @@ import {
 import { connectEventInvalidation } from "../rpc/invalidation";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
+import { ConfirmDialog } from "../ui/dialog";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import { type AuditLog, createAuditLog } from "./audit-log";
 import { useMcpProjectId } from "./mcp-status";
@@ -71,7 +71,6 @@ const LOAD_AHEAD = 20;
 const UNKNOWN_CLIENT = "\u0000";
 /** 거르기 · 열 머리 · 줄이 함께 쓰는 열 너비. */
 const COLUMNS = "grid grid-cols-[64px_96px_120px_minmax(80px,1fr)_76px_56px_88px] gap-x-2";
-const SELECT = "min-w-0 rounded-sm border border-ui-border bg-ui-panel px-1 text-ui-sm";
 
 type ActivityStrings = McpStrings["activity"];
 
@@ -332,10 +331,11 @@ function MachinePicker({
   const name = useMachineName();
   return (
     <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-1 text-ui-sm">
-      <select
+      <NativeSelect
+        size="sm"
         data-testid="mcp-machine"
         aria-label={T.machine}
-        className={SELECT}
+        className="min-w-0"
         value={machine}
         onChange={(e) => onPick(e.target.value)}
       >
@@ -344,7 +344,7 @@ function MachinePicker({
             {name(m)}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   );
 }
@@ -527,10 +527,11 @@ function CallLog({
         </Button>
       </div>
       <div className="flex flex-none flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1">
-        <select
+        <NativeSelect
+          size="sm"
           data-mcp-filter="outcome"
           aria-label={T.filter.outcome}
-          className={SELECT}
+          className="min-w-0"
           value={filter.outcome ?? ""}
           onChange={(e) =>
             log.setFilter({ ...filter, outcome: (e.target.value || null) as AuditOutcome | null })
@@ -542,11 +543,12 @@ function CallLog({
               {T.outcome[o]}
             </option>
           ))}
-        </select>
-        <select
+        </NativeSelect>
+        <NativeSelect
+          size="sm"
           data-mcp-filter="tool"
           aria-label={T.filter.tool}
-          className={SELECT}
+          className="min-w-0"
           value={filter.tool ?? ""}
           onChange={(e) => log.setFilter({ ...filter, tool: e.target.value || null })}
         >
@@ -556,11 +558,12 @@ function CallLog({
               {displayText(name)}
             </option>
           ))}
-        </select>
-        <select
+        </NativeSelect>
+        <NativeSelect
+          size="sm"
           data-mcp-filter="client"
           aria-label={T.filter.client}
-          className={SELECT}
+          className="min-w-0"
           value={clientFilter ?? ""}
           onChange={(e) => setClientFilter(e.target.value === "" ? null : e.target.value)}
         >
@@ -570,7 +573,7 @@ function CallLog({
               {name === UNKNOWN_CLIENT ? strings.sessions.unknownClient : displayText(name)}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
       {error !== undefined && (
         <p role="alert" data-testid="mcp-log-error" className="px-2 py-1 text-ui-sm text-ui-danger">
@@ -749,41 +752,15 @@ function CallRow({
 }
 
 function ClearConfirm({ T, onAnswer }: { T: ActivityStrings; onAnswer(ok: boolean): void }) {
-  useKeymapPopup(true);
-  const cancel = useRef<HTMLButtonElement>(null);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="mcp-clear-confirm"
-          onOpenAutoFocus={(e) => {
-            // 처음 포커스는 [취소] — 치던 Enter · Space 한 번으로 지워지지 않게(신뢰 확인 · 위험 작업 확인과 같은 규칙).
-            e.preventDefault();
-            cancel.current?.focus();
-          }}
-          className="fixed top-1/2 left-1/2 flex w-[420px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-md border border-ui-border bg-ui-panel px-4 py-3 text-ui-base text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.clearTitle}</Dialog.Title>
-          <Dialog.Description className="text-ui-muted-foreground">
-            {T.clearBody}
-          </Dialog.Description>
-          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝, 지우기는 danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="danger"
-              className="mr-auto"
-              data-testid="mcp-clear-confirm-button"
-              onClick={() => onAnswer(true)}
-            >
-              {T.clearConfirm}
-            </Button>
-            <Button ref={cancel} onClick={() => onAnswer(false)}>
-              {T.clearCancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <ConfirmDialog
+      danger
+      testId="mcp-clear-confirm"
+      title={T.clearTitle}
+      description={T.clearBody}
+      confirmLabel={T.clearConfirm}
+      cancelLabel={T.clearCancel}
+      onAnswer={onAnswer}
+    />
   );
 }

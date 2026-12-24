@@ -6,12 +6,11 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { unifiedMergeView } from "@codemirror/merge";
-import * as Dialog from "../ui/radix-dialog";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { MachineMark } from "../checkout/machine-mark";
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 import type { LspEditStrings } from "./edit-strings";
 import type { PreviewFile } from "./workspace-edit";
 
@@ -58,7 +57,6 @@ function EditPreview({
   strings: LspEditStrings["preview"];
   onAnswer(apply: boolean): void;
 }) {
-  useKeymapPopup(true);
   const [picked, setPicked] = useState(0);
   const file = files[picked] ?? files[0]!;
   const items = useRef<(HTMLLIElement | null)[]>([]);
@@ -76,82 +74,82 @@ function EditPreview({
           ? T.delete
           : undefined;
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="lsp-edit-preview"
-          className="sheet-top fixed left-1/2 flex h-[70vh] w-[880px] max-w-[96vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
+    <Dialog
+      size="2xl"
+      isDismissable
+      testId="lsp-edit-preview"
+      title={
+        <>
+          {T.title(files.length)}
+          {label !== undefined && (
+            <span className="ml-2 font-normal text-ui-muted-foreground">{label}</span>
+          )}
+        </>
+      }
+      onClose={() => onAnswer(false)}
+      footer={
+        <>
+          <Button size="md" onClick={() => onAnswer(false)}>
+            {T.cancel}
+          </Button>
+          <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(true)}>
+            {T.apply}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex h-[60vh] gap-3">
+        <ul
+          role="listbox"
+          aria-label={T.title(files.length)}
+          className="w-[300px] flex-none overflow-auto rounded-sm border border-ui-border"
         >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {T.title(files.length)}
-            {label !== undefined && (
-              <span className="ml-2 font-normal text-ui-muted-foreground">{label}</span>
-            )}
-          </Dialog.Title>
-          <Dialog.Description className="sr-only">{T.title(files.length)}</Dialog.Description>
-          <div className="flex min-h-0 flex-1 gap-3">
-            <ul
-              role="listbox"
-              aria-label={T.title(files.length)}
-              className="w-[300px] flex-none overflow-auto rounded-sm border border-ui-border"
+          {files.map((f, i) => (
+            <li
+              key={f.path}
+              role="option"
+              aria-selected={i === picked}
+              tabIndex={i === picked ? 0 : -1}
+              ref={(el) => {
+                items.current[i] = el;
+              }}
+              data-path={f.path}
+              {...(f.machine !== undefined && { "data-machine": f.machine })}
+              onClick={() => setPicked(i)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") pick(Math.min(i + 1, files.length - 1));
+                else if (e.key === "ArrowUp") pick(Math.max(i - 1, 0));
+                else if (e.key === "Home") pick(0);
+                else if (e.key === "End") pick(files.length - 1);
+                else return;
+                e.preventDefault();
+              }}
+              className={`cursor-default px-2 py-1 ${i === picked ? "bg-ui-hover" : ""}`}
+              title={f.path}
             >
-              {files.map((f, i) => (
-                <li
-                  key={f.path}
-                  role="option"
-                  aria-selected={i === picked}
-                  tabIndex={i === picked ? 0 : -1}
-                  ref={(el) => {
-                    items.current[i] = el;
-                  }}
-                  data-path={f.path}
-                  {...(f.machine !== undefined && { "data-machine": f.machine })}
-                  onClick={() => setPicked(i)}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowDown") pick(Math.min(i + 1, files.length - 1));
-                    else if (e.key === "ArrowUp") pick(Math.max(i - 1, 0));
-                    else if (e.key === "Home") pick(0);
-                    else if (e.key === "End") pick(files.length - 1);
-                    else return;
-                    e.preventDefault();
-                  }}
-                  className={`cursor-default px-2 py-1 ${i === picked ? "bg-ui-hover" : ""}`}
-                  title={f.path}
+              <div className="truncate">{baseName(f.path)}</div>
+              {/* 다른 머신 문서의 편집이면 어느 머신의 파일인지 글로 보인다(19-v1-plan V1-05). */}
+              {f.machine !== undefined && (
+                <div
+                  className="truncate text-ui-sm leading-4"
+                  data-testid="lsp-edit-preview-machine"
                 >
-                  <div className="truncate">{baseName(f.path)}</div>
-                  {/* 다른 머신 문서의 편집이면 어느 머신의 파일인지 글로 보인다(19-v1-plan V1-05). */}
-                  {f.machine !== undefined && (
-                    <div
-                      className="truncate text-ui-sm leading-4"
-                      data-testid="lsp-edit-preview-machine"
-                    >
-                      <MachineMark machine={f.machine} /> {f.path}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-x-2 text-ui-sm leading-4 text-ui-muted-foreground">
-                    {f.lines > 0 && <span>{T.lines(f.lines)}</span>}
-                    {tag(f) !== undefined && <span>{tag(f)}</span>}
-                    {f.editorOnly && (
-                      <span data-testid="lsp-edit-preview-editor-only">{T.editorOnly}</span>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <DiffPane file={file} />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button size="md" onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </Button>
-            <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(true)}>
-              {T.apply}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+                  <MachineMark machine={f.machine} /> {f.path}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-x-2 text-ui-sm leading-4 text-ui-muted-foreground">
+                {f.lines > 0 && <span>{T.lines(f.lines)}</span>}
+                {tag(f) !== undefined && <span>{tag(f)}</span>}
+                {f.editorOnly && (
+                  <span data-testid="lsp-edit-preview-editor-only">{T.editorOnly}</span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <DiffPane file={file} />
+      </div>
+    </Dialog>
   );
 }
 

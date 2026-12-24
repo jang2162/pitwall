@@ -7,12 +7,10 @@
 //   셸은 연결 수명이라 그 머신이 거절한다 — 그 까닭을 알리고 탭은 그대로 둔다. 실행은 Host 의 것이라 그대로 돈다.
 // - 문장에 그 머신의 이름이 든다(M7-11 의 `TargetMachineLine`).
 
-import * as Dialog from "../ui/radix-dialog";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useId, useRef, useState } from "react";
 
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { TargetMachineLine, TargetMachineProvider } from "../checkout/machine-mark";
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { closeWork } from "../tabs/close-work";
 import type { BeforeAsk } from "../tabs/native";
 import type { LeftOn } from "../layout/project-state";
@@ -21,6 +19,7 @@ import { useNotify } from "../notifications/notifications";
 import { errorText } from "../run/run-configs";
 import type { RunTabs } from "../run/run-tabs";
 import { Button } from "../ui/button";
+import { ConfirmDialog, Dialog } from "../ui/dialog";
 import { KeepLimit, type TerminalTabs } from "./terminal-tabs";
 
 export type RemoteCloseAnswer = "end" | "keep" | "cancel";
@@ -41,47 +40,49 @@ export function RemoteCloseDialog({
   onAnswer(answer: RemoteCloseAnswer): void;
 }) {
   const T = useProjectStrings().terminal.remoteClose;
-  useKeymapPopup(true);
+  const body = useId();
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer("cancel")}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        {/* 늦게 오는 포커스(터미널이 다음 프레임에 잡는 포커스 등)는 답이 아니다 — 바깥 포커스로 닫지 않는다. */}
-        <Dialog.Content
-          onFocusOutside={(e) => e.preventDefault()}
-          data-testid="remote-close-dialog"
-          className="sheet-top fixed left-1/2 flex w-[480px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{question.title}</Dialog.Title>
-          {question.machine !== undefined && (
-            <TargetMachineProvider machine={question.machine}>
-              <TargetMachineLine />
-            </TargetMachineProvider>
+    <Dialog
+      size="md"
+      isDismissable
+      testId="remote-close-dialog"
+      title={question.title}
+      aria-describedby={body}
+      onClose={() => onAnswer("cancel")}
+      footer={
+        <>
+          {/* [끝내기] 는 그 머신에서 끝내 되돌릴 수 없다 — danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
+          <Button
+            variant="danger"
+            size="md"
+            className="mr-auto"
+            data-answer="end"
+            onClick={() => onAnswer("end")}
+          >
+            {T.end}
+          </Button>
+          {question.keep !== false && (
+            <Button size="md" data-answer="keep" onClick={() => onAnswer("keep")}>
+              {T.keep}
+            </Button>
           )}
-          <Dialog.Description className="text-ui-muted-foreground">{T.body}</Dialog.Description>
-          <div className="flex justify-end gap-2">
-            {/* [끝내기] 는 그 머신에서 끝내 되돌릴 수 없다 — danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
-            <Button
-              variant="danger"
-              size="md"
-              className="mr-auto"
-              data-answer="end"
-              onClick={() => onAnswer("end")}
-            >
-              {T.end}
-            </Button>
-            {question.keep !== false && (
-              <Button size="md" data-answer="keep" onClick={() => onAnswer("keep")}>
-                {T.keep}
-              </Button>
-            )}
-            <Button size="md" data-answer="cancel" autoFocus onClick={() => onAnswer("cancel")}>
-              {T.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          <Button size="md" data-answer="cancel" autoFocus onClick={() => onAnswer("cancel")}>
+            {T.cancel}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {question.machine !== undefined && (
+          <TargetMachineProvider machine={question.machine}>
+            <TargetMachineLine />
+          </TargetMachineProvider>
+        )}
+        <p id={body} className="text-ui-muted-foreground">
+          {T.body}
+        </p>
+      </div>
+    </Dialog>
   );
 }
 
@@ -94,40 +95,17 @@ export function KeepLimitDialog({
   onAnswer(confirm: boolean): void;
 }) {
   const T = useProjectStrings().terminal.remoteClose;
-  useKeymapPopup(true);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          onFocusOutside={(e) => e.preventDefault()}
-          data-testid="keep-limit-dialog"
-          className="sheet-top fixed left-1/2 flex w-[460px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {T.limitTitle(limit.limit)}
-          </Dialog.Title>
-          <Dialog.Description className="text-ui-muted-foreground">
-            {T.limitBody(limit.wouldEnd.length, limit.otherProjects)}
-          </Dialog.Description>
-          <div className="flex justify-end gap-2">
-            {/* 「끝내고 두기」 는 가장 오래 떼어 둔 터미널을 끝낸다 — danger. */}
-            <Button
-              variant="danger"
-              size="md"
-              className="mr-auto"
-              data-answer="confirm"
-              onClick={() => onAnswer(true)}
-            >
-              {T.limitConfirm}
-            </Button>
-            <Button size="md" data-answer="cancel" autoFocus onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    // 「끝내고 두기」 는 가장 오래 떼어 둔 터미널을 끝낸다.
+    <ConfirmDialog
+      danger
+      testId="keep-limit-dialog"
+      title={T.limitTitle(limit.limit)}
+      description={T.limitBody(limit.wouldEnd.length, limit.otherProjects)}
+      confirmLabel={T.limitConfirm}
+      cancelLabel={T.cancel}
+      onAnswer={onAnswer}
+    />
   );
 }
 

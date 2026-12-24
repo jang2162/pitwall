@@ -4,14 +4,14 @@
 // 규칙, keymap-provider.tsx). 한글을 조합하는 중의 ↩ · Esc 는 조합에 둔다(ui/ime.ts). 창은 이동을 위치로 가기(`go` — 떠나는
 // 자리를 내비게이션 기록에 넣는다, M4-09)로 넘긴다.
 
+import { Field, TextInput } from "@develma/ui";
 import type { EditorView } from "@codemirror/view";
-import * as Dialog from "../ui/radix-dialog";
 import { type ReactNode, useCallback, useState } from "react";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { Button } from "../ui/button";
-import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
+import { Dialog } from "../ui/dialog";
+import { isComposingKey } from "../ui/ime";
 import { parseLineColumn } from "./edit-commands";
 import { cursorOf, placeCursor } from "./editor-workspace";
 
@@ -33,7 +33,6 @@ function GotoLineDialog({
   onClose(): void;
 }) {
   const T = useProjectStrings().editor.gotoLine;
-  useKeymapPopup(true);
   const now = cursorOf(view);
   const [text, setText] = useState(`${now.line}:${now.column}`);
   const [invalid, setInvalid] = useState(false);
@@ -48,53 +47,46 @@ function GotoLineDialog({
     move(view, target);
   };
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && close()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="goto-line-dialog"
-          onEscapeKeyDown={keepOpenWhileComposing}
-          className="sheet-top fixed left-1/2 flex w-[360px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
-          <Dialog.Description className="text-ui-sm text-ui-muted-foreground">
-            {T.hint(`${now.line}:${now.column}`, view.state.doc.lines)}
-          </Dialog.Description>
-          <input
-            autoFocus
-            aria-label={T.input}
-            placeholder={T.input}
-            value={text}
-            spellCheck={false}
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => {
-              setText(e.target.value);
-              setInvalid(false);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || isComposingKey(e.nativeEvent)) return;
-              e.preventDefault();
-              go();
-            }}
-            aria-invalid={invalid}
-            className="rounded-sm border border-ui-border bg-editor-background px-2 py-1 outline-none focus:border-ui-accent"
-          />
-          {invalid && (
-            <div role="alert" className="text-ui-sm text-ui-danger">
-              {T.invalid}
-            </div>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button size="md" onClick={close}>
-              {T.cancel}
-            </Button>
-            <Button variant="primary" size="md" onClick={go}>
-              {T.go}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="sm"
+      isDismissable
+      testId="goto-line-dialog"
+      title={T.title}
+      onClose={close}
+      footer={
+        <>
+          <Button size="md" onClick={close}>
+            {T.cancel}
+          </Button>
+          <Button variant="primary" size="md" onClick={go}>
+            {T.go}
+          </Button>
+        </>
+      }
+    >
+      <Field
+        label={T.input}
+        description={T.hint(`${now.line}:${now.column}`, view.state.doc.lines)}
+        isInvalid={invalid}
+        errorMessage={<span role="alert">{T.invalid}</span>}
+      >
+        <TextInput
+          autoFocus
+          value={text}
+          spellCheck={false}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            setText(e.target.value);
+            setInvalid(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || isComposingKey(e.nativeEvent)) return;
+            e.preventDefault();
+            go();
+          }}
+        />
+      </Field>
+    </Dialog>
   );
 }
 

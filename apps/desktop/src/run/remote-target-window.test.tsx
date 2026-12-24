@@ -1002,7 +1002,7 @@ it("asks End / Keep / Cancel when closing a remote shell's tab, Cancel focused, 
     expect(d).not.toBeNull();
     return d!;
   });
-  expect([...dialog.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+  expect([...dialog.querySelectorAll("[data-answer]")].map((b) => b.textContent)).toEqual([
     "끝내기",
     "두고 닫기",
     "취소",
@@ -1025,7 +1025,9 @@ it("asks End / Keep / Cancel when closing a remote shell's tab, Cancel focused, 
   });
   expect(limit.textContent).toContain("다른 프로젝트 1개");
   expect(document.activeElement?.textContent).toBe("취소");
-  await click(limit.querySelector("[data-answer=confirm]"));
+  await click(
+    [...limit.querySelectorAll("button")].find((b) => b.textContent === "끝내고 두기") ?? null,
+  );
   expect(calls(MINI, "terminal.detach").map((c) => c.params)).toEqual([
     { terminalId: 1, endOldest: false },
     { terminalId: 1, endOldest: true },

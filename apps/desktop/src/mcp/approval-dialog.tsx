@@ -26,7 +26,6 @@
 // - 남은 시한과 「n개 중 k」 를 보인다. 시한이 지나면 approvals.ts 가 요청을 빼 다이얼로그가 내려간다. 시계가 1초마다 다이얼로그를
 //   다시 그려도 바뀔 것 목록(`Changes`)은 다시 그리지 않는다.
 
-import * as Dialog from "../ui/radix-dialog";
 import type {
   McpApprovalAnswer,
   McpApprovalRequest,
@@ -35,17 +34,16 @@ import type {
   ToolPlan,
 } from "@pitwall/rpc-client";
 import { Lock, TriangleAlert } from "lucide-react";
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useMachineName } from "../checkout/machine-mark";
 import { ConnectionMark } from "../db/safety/connection-mark";
 import { ConnectionNameField } from "../db/safety/name-confirm";
 import { useDbSafetyStrings } from "../db/safety/strings";
 import { DiffView } from "../git/diff/diff-view";
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { ARM_DELAY_MS, useArmed } from "../ui/armed";
 import { Button } from "../ui/button";
-import { keepOpenWhileComposing } from "../ui/ime";
+import { Dialog } from "../ui/dialog";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
 import { planDiff } from "./plan-diff";
 import { type McpStrings, useMcpStrings } from "./strings";
@@ -334,6 +332,18 @@ const Changes = memo(function Changes({
   );
 });
 
+/** 잠긴 단추의 자물쇠. 풀리면 사라지므로 누름은 단추가 받는다(git-prompts.tsx 의 `AnswerButton`). */
+function LockMark() {
+  return (
+    <Lock
+      size={12}
+      aria-hidden
+      data-testid="mcp-approval-lock"
+      className="pointer-events-none flex-none"
+    />
+  );
+}
+
 export interface ApprovalDialogProps {
   request: McpApprovalRequest;
   /** 이 창의 대기 가운데 이 요청의 차례(1 기준)와 전체 수. */
@@ -367,7 +377,7 @@ export function ApprovalDialog({
   origin,
 }: ApprovalDialogProps) {
   const T = useMcpStrings().approval;
-  useKeymapPopup(true);
+  const description = useId();
   const { plan } = request;
   const third = thirdAnswer(request);
   const machine = request.machine ?? undefined;
@@ -394,109 +404,25 @@ export function ApprovalDialog({
   const phrases = useMemo(() => ({ "$ unchanged lines": T.unchangedLines }), [T]);
   const dangerous = request.tier === "dangerous";
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onDismiss()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          ref={body}
-          data-testid="mcp-approval-dialog"
-          data-request={request.id}
-          data-tier={request.tier}
-          className="sheet-top fixed left-1/2 flex max-h-[85vh] w-[640px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-          onEscapeKeyDown={keepOpenWhileComposing}
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.preventDefault()}
-          onOpenAutoFocus={(e) => {
-            // 처음 포커스는 [거절] — Radix 가 첫 포커스 가능한 것(이름 칸 · diff)을 고르지 않게 직접 둔다.
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)
-              ?.querySelector<HTMLButtonElement>("[data-answer=deny]")
-              ?.focus();
-          }}
-        >
-          <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
-            {dangerous && (
-              <TriangleAlert size={16} aria-hidden className="flex-none text-ui-danger" />
-            )}
-            {T.title}
-          </Dialog.Title>
-          {request.notThisProject && (
-            <p role="alert" data-testid="mcp-approval-not-this-project" className="text-ui-warning">
-              {T.notThisProject}
-            </p>
+    <Dialog
+      size="lg"
+      testId="mcp-approval-dialog"
+      marks={{ "data-request": String(request.id), "data-tier": request.tier }}
+      title={
+        <span className="flex items-center gap-2">
+          {dangerous && (
+            <TriangleAlert size={16} aria-hidden className="flex-none text-ui-danger" />
           )}
-          <Dialog.Description asChild>
-            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
-              <p className="text-ui-sm text-ui-muted-foreground">{T.agentText}</p>
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
-                <dt className="text-ui-sm text-ui-muted-foreground">{T.agent}</dt>
-                <dd className="flex min-w-0 flex-col gap-0.5">
-                  {request.client === null ? (
-                    <span data-testid="mcp-approval-client">{T.unknownAgent}</span>
-                  ) : (
-                    <AgentLine text={request.client} T={T} testId="mcp-approval-client" />
-                  )}
-                  {request.cli && (
-                    <span data-testid="mcp-approval-cli" className="text-ui-sm">
-                      {T.cli}
-                    </span>
-                  )}
-                  {origin !== undefined && (
-                    <>
-                      <span
-                        data-testid="mcp-approval-origin"
-                        data-machine={origin}
-                        className="truncate font-semibold"
-                      >
-                        <MachineName machine={origin}>{(name) => T.agentOn(name)}</MachineName>
-                      </span>
-                      <span className="text-ui-sm text-ui-muted-foreground">{T.agentOnNote}</span>
-                    </>
-                  )}
-                </dd>
-                <dt className="text-ui-sm text-ui-muted-foreground">{T.tool}</dt>
-                <dd>
-                  <AgentLine text={request.tool} T={T} testId="mcp-approval-tool" />
-                </dd>
-                {machine !== undefined && (
-                  <>
-                    <dt className="text-ui-sm text-ui-muted-foreground">{T.machine}</dt>
-                    <dd className="flex min-w-0 flex-col gap-0.5">
-                      <span
-                        data-testid="mcp-approval-machine"
-                        data-machine={machine}
-                        className="truncate font-semibold"
-                      >
-                        <MachineName machine={machine} />
-                      </span>
-                      <span className="text-ui-sm text-ui-muted-foreground">{T.machineNote}</span>
-                    </dd>
-                  </>
-                )}
-                <dt className="text-ui-sm text-ui-muted-foreground">{T.tierLabel}</dt>
-                <dd
-                  data-testid="mcp-approval-tier"
-                  className={`font-semibold ${dangerous ? "text-ui-danger" : ""}`}
-                >
-                  {T.tier[request.tier]}
-                </dd>
-                {plan.summary !== "" && (
-                  <>
-                    <dt className="text-ui-sm text-ui-muted-foreground">{T.summary}</dt>
-                    <dd>
-                      <AgentLine
-                        text={plan.summary}
-                        max={SUMMARY_CHARS}
-                        T={T}
-                        testId="mcp-approval-summary"
-                      />
-                    </dd>
-                  </>
-                )}
-              </dl>
-              <Changes changes={plan.changes} T={T} phrases={phrases} />
-            </div>
-          </Dialog.Description>
+          {T.title}
+        </span>
+      }
+      aria-describedby={description}
+      // Esc 만 닫는다. 닫기 단추는 두지 않는다 — 요청은 남으므로 거절로 읽히면 안 된다.
+      showCloseButton={false}
+      onClose={onDismiss}
+      // 이름 칸과 단추 줄은 굴리는 칸 밖에 늘 있다 — 에이전트의 긴 글이 밀어내지 못하게.
+      footer={
+        <div className="flex w-full flex-col gap-3">
           {required.map((name) => (
             <ConnectionNameField
               key={name}
@@ -507,7 +433,7 @@ export function ApprovalDialog({
               testId="mcp-approval-name"
             />
           ))}
-          <div className="flex flex-none flex-wrap items-center gap-2 border-t border-ui-border pt-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span
               data-testid="mcp-approval-remaining"
               className="text-ui-sm text-ui-muted-foreground"
@@ -523,7 +449,7 @@ export function ApprovalDialog({
             <span className="flex-1" />
             {/* 처음 포커스(Enter)는 [거절] 이라 칠하지 않는다. 차례는 10-ui 「다이얼로그 · 팝업 목록」 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
                 Enter 자리(오른쪽 끝)로 옮겨 오지 않게. `dangerous` 등급의 허용은 되돌릴 수 없는 행동이라 danger 다(ui/button.tsx). */}
-            <Button size="md" data-answer="deny" onClick={() => onAnswer("deny")}>
+            <Button size="md" autoFocus data-answer="deny" onClick={() => onAnswer("deny")}>
               {T.deny}
             </Button>
             {request.answers.includes("once") && (
@@ -537,7 +463,7 @@ export function ApprovalDialog({
                 onPointerDown={() => press("once")}
                 onClick={(e) => allow("once", e)}
               >
-                {!armed && <Lock size={12} aria-hidden data-testid="mcp-approval-lock" />}
+                {!armed && <LockMark />}
                 {T.once}
               </Button>
             )}
@@ -551,7 +477,7 @@ export function ApprovalDialog({
                 onPointerDown={() => press(third)}
                 onClick={(e) => allow(third, e)}
               >
-                {!armed && <Lock size={12} aria-hidden data-testid="mcp-approval-lock" />}
+                {!armed && <LockMark />}
                 {third === "window" ? T.window : T.session}
               </Button>
             )}
@@ -566,7 +492,7 @@ export function ApprovalDialog({
                 onPointerDown={() => press("machine")}
                 onClick={(e) => allow("machine", e)}
               >
-                {!armed && <Lock size={12} aria-hidden data-testid="mcp-approval-lock" />}
+                {!armed && <LockMark />}
                 <span className="truncate">
                   <MachineName machine={machine}>
                     {(name) => (request.cli ? T.allowMachineCli(name) : T.allowMachine(name))}
@@ -575,8 +501,84 @@ export function ApprovalDialog({
               </Button>
             )}
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+      }
+    >
+      <div ref={body} id={description} className="flex flex-col gap-2">
+        {request.notThisProject && (
+          <p role="alert" data-testid="mcp-approval-not-this-project" className="text-ui-warning">
+            {T.notThisProject}
+          </p>
+        )}
+        <p className="text-ui-sm text-ui-muted-foreground">{T.agentText}</p>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+          <dt className="text-ui-sm text-ui-muted-foreground">{T.agent}</dt>
+          <dd className="flex min-w-0 flex-col gap-0.5">
+            {request.client === null ? (
+              <span data-testid="mcp-approval-client">{T.unknownAgent}</span>
+            ) : (
+              <AgentLine text={request.client} T={T} testId="mcp-approval-client" />
+            )}
+            {request.cli && (
+              <span data-testid="mcp-approval-cli" className="text-ui-sm">
+                {T.cli}
+              </span>
+            )}
+            {origin !== undefined && (
+              <>
+                <span
+                  data-testid="mcp-approval-origin"
+                  data-machine={origin}
+                  className="truncate font-semibold"
+                >
+                  <MachineName machine={origin}>{(name) => T.agentOn(name)}</MachineName>
+                </span>
+                <span className="text-ui-sm text-ui-muted-foreground">{T.agentOnNote}</span>
+              </>
+            )}
+          </dd>
+          <dt className="text-ui-sm text-ui-muted-foreground">{T.tool}</dt>
+          <dd>
+            <AgentLine text={request.tool} T={T} testId="mcp-approval-tool" />
+          </dd>
+          {machine !== undefined && (
+            <>
+              <dt className="text-ui-sm text-ui-muted-foreground">{T.machine}</dt>
+              <dd className="flex min-w-0 flex-col gap-0.5">
+                <span
+                  data-testid="mcp-approval-machine"
+                  data-machine={machine}
+                  className="truncate font-semibold"
+                >
+                  <MachineName machine={machine} />
+                </span>
+                <span className="text-ui-sm text-ui-muted-foreground">{T.machineNote}</span>
+              </dd>
+            </>
+          )}
+          <dt className="text-ui-sm text-ui-muted-foreground">{T.tierLabel}</dt>
+          <dd
+            data-testid="mcp-approval-tier"
+            className={`font-semibold ${dangerous ? "text-ui-danger" : ""}`}
+          >
+            {T.tier[request.tier]}
+          </dd>
+          {plan.summary !== "" && (
+            <>
+              <dt className="text-ui-sm text-ui-muted-foreground">{T.summary}</dt>
+              <dd>
+                <AgentLine
+                  text={plan.summary}
+                  max={SUMMARY_CHARS}
+                  T={T}
+                  testId="mcp-approval-summary"
+                />
+              </dd>
+            </>
+          )}
+        </dl>
+        <Changes changes={plan.changes} T={T} phrases={phrases} />
+      </div>
+    </Dialog>
   );
 }

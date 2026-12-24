@@ -206,7 +206,7 @@ describe("dialog actions", () => {
     ]);
   });
 
-  it("detached terminal limit: [End and keep] danger, the focused [Cancel] unfilled", () => {
+  it("detached terminal limit: starts on [Cancel], and [End and keep] is the last button", () => {
     render(
       <KeepLimitDialog
         limit={{ limit: 5, wouldEnd: ["a"], otherProjects: 0 } as never}
@@ -214,8 +214,8 @@ describe("dialog actions", () => {
       />,
     );
     expect(answers()).toEqual([
-      ["끝내고 두기", "danger", false],
-      ["취소", "secondary", true],
+      ["취소", undefined, true],
+      ["끝내고 두기", undefined, false],
     ]);
   });
 

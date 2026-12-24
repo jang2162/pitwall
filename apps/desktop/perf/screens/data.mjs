@@ -608,3 +608,26 @@ export function answers({ theme, manyChanges = 0 } = {}) {
     { method: "db.ssh.hosts", result: { hosts: ["bastion.example.com"], problem: null } },
   ];
 }
+
+/** MCP 승인 요청. 시한(`expiresAt`)은 쓰는 쪽이 준다. */
+export const APPROVAL = {
+  id: 1,
+  projectId: "p1",
+  machine: null,
+  notThisProject: false,
+  session: "s1",
+  client: "demo-agent",
+  cli: false,
+  tool: "fake_write",
+  tier: "write",
+  plan: {
+    method: "test.write",
+    tier: "write",
+    summary: "write a.txt",
+    changes: [{ kind: "text", label: "a.txt", text: "세율을 표로 뺀다.\nrate = 0.1" }],
+    rules: { autoApprove: true, remember: { kind: "tool" }, policyAuto: false },
+    hash: "sha256:1",
+  },
+  answers: ["deny", "once", "session"],
+  timeoutSecs: 300,
+};

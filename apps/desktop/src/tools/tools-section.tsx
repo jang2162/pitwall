@@ -18,7 +18,6 @@ import type {
 } from "@pitwall/rpc-client";
 import { RpcCallError } from "@pitwall/rpc-client";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import * as Dialog from "../ui/radix-dialog";
 import {
   Cell,
   Column,
@@ -32,10 +31,10 @@ import {
 } from "@develma/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useHost } from "../rpc/host";
 import { ALERT, Block, NOTE, Section } from "../settings/parts";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 import { SearchInput } from "../ui/inputs";
 import { useToolConfirm } from "./confirm-dialog";
 import { changeTool, formatBytes, TOOLS_ERROR, type ToolsCall } from "./install";
@@ -64,28 +63,23 @@ interface Data {
 
 function LogDialog({ name, log, onClose }: { name: string; log: ToolLog; onClose(): void }) {
   const T = useToolsStrings().manage;
-  useKeymapPopup(true);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="tools-log-dialog"
-          aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 flex h-[70vh] w-[760px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 flex-col gap-2 rounded-md border border-ui-border bg-ui-panel px-3 py-2 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{`${T.log} — ${name}`}</Dialog.Title>
-          <pre className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border p-2 font-mono text-ui-sm whitespace-pre-wrap">
-            {log.text || T.logEmpty}
-          </pre>
-          <div className="flex justify-end">
-            <Button variant="primary" onClick={onClose}>
-              {T.logClose}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="xl"
+      isDismissable
+      testId="tools-log-dialog"
+      title={`${T.log} — ${name}`}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" size="md" onClick={onClose}>
+          {T.logClose}
+        </Button>
+      }
+    >
+      <pre className="font-mono text-ui-sm whitespace-pre-wrap select-text">
+        {log.text || T.logEmpty}
+      </pre>
+    </Dialog>
   );
 }
 
