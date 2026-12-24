@@ -37,6 +37,7 @@ import { resetWindowGitStatus } from "../git-status";
 import fixture from "./fixtures/history.json";
 import { ROW_HEIGHT } from "./history-document";
 import { act, endTest, it } from "../../test-support/ended-test";
+import { menuClosed } from "../../test-support/menu";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -645,9 +646,11 @@ it("the row menu selects the commit in the Git log and opens its details by regi
   const row = FIXTURE.rows[3]!;
   await mouse(historyRow(row.hash), "contextmenu");
   await mouse(menuItem("Git 로그에서 선택")!, "click");
+  await menuClosed();
   expect(ran.at(-1)).toEqual({ id: "git.log.reveal", args: { rev: row.hash } });
   await mouse(historyRow(row.hash), "contextmenu");
   await mouse(menuItem("커밋 상세 열기")!, "click");
+  await menuClosed();
   expect(ran.at(-1)).toEqual({ id: "git.showCommit", args: { rev: row.hash } });
 });
 

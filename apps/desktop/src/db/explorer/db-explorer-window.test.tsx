@@ -33,6 +33,7 @@ import { DRAG_THRESHOLD } from "./explorer-drag";
 import { explorerActions, followExplorerEvents } from "./explorer-feature";
 import { type ExplorerCalls, ExplorerModel, shapeOf } from "./explorer-model";
 import { type DbAccessPrompt, useDbAccessPrompt } from "../safety/access-prompt";
+import { menuClosed } from "../../test-support/menu";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -287,6 +288,9 @@ async function expand(kind: string, name: string) {
 }
 
 /** 행의 우클릭 메뉴 항목. */
+const turnedOff = (item: Element | null | undefined) =>
+  item?.getAttribute("aria-disabled") === "true";
+
 async function menuItem(kind: string, name: string, item: string) {
   await mouse(row(kind, name)!, "contextmenu");
   return document.querySelector<HTMLElement>(`[data-menu="${item}"]`);
@@ -294,9 +298,16 @@ async function menuItem(kind: string, name: string, item: string) {
 
 async function closeMenu() {
   await act(async () => {
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    document
+      .querySelector("[role=menu]")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
-  await settle();
+  await menuClosed();
+}
+
+async function choose(item: HTMLElement | null) {
+  await mouse(item!, "click");
+  await menuClosed();
 }
 
 /** pg → billing → public → 테이블. */
@@ -362,8 +373,8 @@ it("lists an untrusted project's connections and opens nothing however a row is 
   await mouse(r.firstElementChild!, "click");
   await press({ key: "ArrowRight" });
   await press({ key: "Enter" });
-  expect(await menuItem("connection", "pg", "connect")).toHaveProperty("dataset.disabled", "");
-  expect(document.querySelector("[data-menu=newConsole]")).toHaveProperty("dataset.disabled", "");
+  expect(await menuItem("connection", "pg", "connect")).toSatisfy(turnedOff);
+  expect(document.querySelector("[data-menu=newConsole]")).toSatisfy(turnedOff);
   await closeMenu();
   await act(async () => model.connect("pg"));
   expect(opens()).toEqual([]);
@@ -460,7 +471,7 @@ it("marks a production connection with its color and a label, and a read-only on
 
 it("turns New Console off until db.console.open is registered, then runs it for the row", async () => {
   await mount();
-  expect(await menuItem("connection", "pg", "newConsole")).toHaveProperty("dataset.disabled", "");
+  expect(await menuItem("connection", "pg", "newConsole")).toSatisfy(turnedOff);
   await closeMenu();
   const console = vi.fn();
   const off = registry.register({
@@ -470,15 +481,15 @@ it("turns New Console off until db.console.open is registered, then runs it for 
     run: console,
   });
   const item = await menuItem("connection", "pg", "newConsole");
-  expect(item?.dataset.disabled).toBeUndefined();
-  await mouse(item!, "click");
+  expect(item?.getAttribute("aria-disabled")).toBeNull();
+  await choose(item);
   expect(console).toHaveBeenCalledWith({ connectionId: "pg" });
 
   await openTables();
-  await mouse((await menuItem("object", "t00001", "newConsole"))!, "click");
+  await choose(await menuItem("object", "t00001", "newConsole"));
   expect(console).toHaveBeenLastCalledWith({ connectionId: "pg", database: "billing" });
   off();
-  expect(await menuItem("object", "t00001", "newConsole")).toHaveProperty("dataset.disabled", "");
+  expect(await menuItem("object", "t00001", "newConsole")).toSatisfy(turnedOff);
   await closeMenu();
 });
 
@@ -486,7 +497,7 @@ it("opens table data on a double-click only when db.tableData.open is registered
   await mount();
   await openTables();
   await mouse(row("object", "t00002")!, "dblclick");
-  expect(await menuItem("object", "t00002", "tableData")).toHaveProperty("dataset.disabled", "");
+  expect(await menuItem("object", "t00002", "tableData")).toSatisfy(turnedOff);
   await closeMenu();
   const open = vi.fn();
   registry.register({ id: "db.tableData.open", label: "data", args: true, run: open });
@@ -721,7 +732,7 @@ it("counts rows with a read-only page query and names the table as the console w
   await expand("schema", "sales");
   const tables = document.querySelector<HTMLElement>(`[data-row="group"][data-connection="pg"]`)!;
   await mouse(tables.firstElementChild!, "click");
-  await mouse((await menuItem("object", "t00000", "rowCount"))!, "click");
+  await choose(await menuItem("object", "t00000", "rowCount"));
   expect(called("db.query.page").map((c) => c.params)).toEqual([
     {
       projectId: PROJECT,
@@ -757,7 +768,7 @@ it("asks for the approval counting rows needs, and counts again once it is given
   });
   await mount();
   await openTables();
-  await mouse((await menuItem("object", "t00000", "rowCount"))!, "click");
+  await choose(await menuItem("object", "t00000", "rowCount"));
   const dialog = document.querySelector<HTMLElement>("[data-testid=db-access-prompt]")!;
   expect(dialog.dataset.kind).toBe("file");
   await mouse(dialog.querySelector<HTMLElement>("[data-action=run]")!, "click");
@@ -810,17 +821,17 @@ it("cannot count rows of another PostgreSQL database than the connection's", asy
   const tables = document.querySelector<HTMLElement>(`[data-row="group"][data-connection="pg"]`)!;
   await mouse(tables.firstElementChild!, "click");
   const item = await menuItem("object", "t00000", "rowCount");
-  expect(item?.dataset.disabled).toBe("");
-  expect(item?.title).toBe("연결의 기본 DB 가 아닌 DB 의 행 수는 콘솔에서 센다");
+  expect(item?.getAttribute("aria-disabled")).toBe("true");
+  expect(item?.textContent).toContain("연결의 기본 DB 가 아닌 DB 의 행 수는 콘솔에서 센다");
   await closeMenu();
 });
 
 it("deletes a connection only after the dangerous confirmation", async () => {
   await mount();
   ops.confirm.mockResolvedValueOnce(false);
-  await mouse((await menuItem("connection", "pg", "delete"))!, "click");
+  await choose(await menuItem("connection", "pg", "delete"));
   expect(called("db.connection.delete")).toEqual([]);
-  await mouse((await menuItem("connection", "pg", "delete"))!, "click");
+  await choose(await menuItem("connection", "pg", "delete"));
   expect(ops.confirm).toHaveBeenLastCalledWith(
     expect.objectContaining({ title: "연결 pg 을 지운다", danger: true, confirm: "삭제" }),
   );
@@ -833,7 +844,7 @@ it("deletes a connection only after the dangerous confirmation", async () => {
 it("copies a name and opens the DDL from the menu", async () => {
   await mount();
   await openTables();
-  await mouse((await menuItem("object", "t00001", "copyName"))!, "click");
+  await choose(await menuItem("object", "t00001", "copyName"));
   expect(ops.copy).toHaveBeenCalledWith("t00001");
   const ddl = await menuItem("object", "t00001", "ddl");
   expect(ddl?.textContent).toContain("⌘B");

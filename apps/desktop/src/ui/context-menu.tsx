@@ -1,14 +1,18 @@
-// 좌표로 여는 우클릭 메뉴(21-ui-migration 「메뉴」). 그리는 것은 `@develma/ui` 의 `ContextMenuPopup` 이고, 여기서는 앱의 키보드 규칙을 잇는다.
+// 우클릭 메뉴와 단추에서 여는 메뉴(21-ui-migration 「무엇을 옮기고 무엇을 남기나」). 그리는 것은 `@develma/ui` 이고, 여기서는 앱의 키보드
+// 규칙을 잇는다.
 //
 // - 떠 있는 동안 창의 키맵은 쉰다(keymap-provider.tsx).
 // - 고른 일은 메뉴가 사라지고 포커스가 돌아간 뒤에 한다. 누른 순간에 하면 그 일이 연 창에서 닫히는 메뉴가 포커스를 되가져간다.
+// - 하위 메뉴는 없다. 이름 붙은 묶음(`MenuSection`)으로 편다.
 
 import {
   type ContextMenuPoint,
   contextMenuPoint,
   ContextMenuPopup,
+  Menu as UiMenu,
   MenuItem as UiMenuItem,
   type MenuItemProps as UiMenuItemProps,
+  type MenuProps as UiMenuProps,
 } from "@develma/ui";
 import {
   createContext,
@@ -18,11 +22,13 @@ import {
   type RefObject,
   useContext,
   useRef,
+  useState,
 } from "react";
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { keymapPlatform } from "../keymap/platform";
 
-export { MenuSeparator } from "@develma/ui";
+export { MenuSection, MenuSeparator } from "@develma/ui";
 export type { ContextMenuPoint };
 
 const ChooseContext = createContext<(run: () => void) => void>((run) => run());
@@ -39,9 +45,39 @@ export function menuPoint(
   return contextMenuPoint(event, row);
 }
 
+/** 우클릭 메뉴의 여닫힘. `menu` 를 `ContextMenu` 에 펴 넣는다. */
+export function useContextMenu() {
+  const [at, setAt] = useState<ContextMenuPoint | null>(null);
+  return {
+    menu: { at, onClose: () => setAt(null) },
+    /** 메뉴를 여는 사건이면 열고 `true`. 키로 열 때는 `row`(고른 줄) 옆에 연다. */
+    open(event: MouseEvent | KeyboardEvent, row?: Element | null): boolean {
+      const point = menuPoint(event, {
+        mac: keymapPlatform(navigator.userAgent) === "mac",
+        row,
+      });
+      if (point) setAt(point);
+      return point !== null;
+    },
+  };
+}
+
 function KeymapRests() {
   useKeymapPopup(true);
   return null;
+}
+
+/** 고른 일을 적어 두었다가 메뉴가 사라진 뒤에 한다. */
+function useChosen() {
+  const chosen = useRef<() => void>(undefined);
+  return {
+    choose: (run: () => void) => void (chosen.current = run),
+    onAfterClose: () => {
+      const run = chosen.current;
+      chosen.current = undefined;
+      run?.();
+    },
+  };
 }
 
 export function ContextMenu({
@@ -60,23 +96,45 @@ export function ContextMenu({
   fallbackFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
-  const chosen = useRef<() => void>(undefined);
+  const { choose, onAfterClose } = useChosen();
   return (
     <>
       {at && <KeymapRests />}
       <ContextMenuPopup
         at={at}
         onClose={onClose}
-        onAfterClose={() => {
-          const run = chosen.current;
-          chosen.current = undefined;
-          run?.();
-        }}
+        onAfterClose={onAfterClose}
         label={label}
         {...(fallbackFocusRef && { fallbackFocusRef })}
       >
-        <ChooseContext value={(run) => (chosen.current = run)}>{children}</ChooseContext>
+        <ChooseContext value={choose}>{children}</ChooseContext>
       </ContextMenuPopup>
+    </>
+  );
+}
+
+/** 단추(`trigger`)에서 여는 메뉴. */
+export function Menu({
+  children,
+  onOpenChange,
+  ...rest
+}: Pick<UiMenuProps, "trigger" | "placement" | "onOpenChange"> & { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { choose, onAfterClose } = useChosen();
+  return (
+    <>
+      {open && <KeymapRests />}
+      <UiMenu
+        {...rest}
+        isOpen={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          onOpenChange?.(next);
+        }}
+        onAfterClose={onAfterClose}
+      >
+        <ChooseContext value={choose}>{children}</ChooseContext>
+      </UiMenu>
     </>
   );
 }
@@ -85,7 +143,18 @@ export function MenuItem({
   onSelect,
   disabled,
   ...rest
-}: Omit<UiMenuItemProps, "onAction" | "isDisabled"> & { onSelect(): void; disabled?: boolean }) {
+}: Omit<UiMenuItemProps, "onAction" | "isDisabled"> & {
+  onSelect?(): void;
+  disabled?: boolean;
+  /** 시험 · 검사가 항목을 찾는 이름. */
+  "data-menu"?: string;
+}) {
   const choose = useContext(ChooseContext);
-  return <UiMenuItem {...rest} isDisabled={disabled === true} onAction={() => choose(onSelect)} />;
+  return (
+    <UiMenuItem
+      {...rest}
+      isDisabled={disabled === true}
+      onAction={() => onSelect && choose(onSelect)}
+    />
+  );
 }

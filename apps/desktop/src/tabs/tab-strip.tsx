@@ -12,14 +12,12 @@
 // - ✕ 는 Tab 멈춤이 아니다(Delete 가 같은 일을 한다).
 
 import type { Platform } from "@pitwall/keymap";
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { ChevronRight, Plus, TriangleAlert, X } from "lucide-react";
+import { Plus, TriangleAlert, X } from "lucide-react";
 import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -29,12 +27,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import {
-  useFirstShortcut,
-  useKeymap,
-  useKeymapPopup,
-  useRegisterActions,
-} from "../keymap/keymap-provider";
+import { useFirstShortcut, useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { keymapPlatform } from "../keymap/platform";
 import { Button } from "../ui/button";
 import { FOCUS_RING_INSET } from "../ui/focus-ring";
@@ -52,6 +45,13 @@ import {
   takeSuppressedClick,
 } from "./tab-drag";
 import { folders, moveId, type NamedTab, nameTabs } from "./tab-model";
+import {
+  ContextMenu,
+  MenuItem,
+  MenuSection,
+  MenuSeparator,
+  useContextMenu,
+} from "../ui/context-menu";
 
 /** 이 창의 탭 목록. 처음 받기 전에는 없다. */
 export function useTabList(native: TabsNative): TabList | undefined {
@@ -129,15 +129,8 @@ export function TabStrip({ native = tauriTabsNative, reveal = revealItemInDir }:
     [strings, platform, commands, now],
   );
   useRegisterActions(actions);
-  const [menuOpen, setMenuOpen] = useState(false);
-  useKeymapPopup(menuOpen);
-  return <StripView {...state} onMenuOpenChange={setMenuOpen} />;
+  return <StripView {...state} />;
 }
-
-const MENU =
-  "min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg";
-const MENU_ITEM =
-  "flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active data-[state=open]:bg-ui-active";
 
 /** 탭 줄의 그리기와 조작. 키맵 제공자가 없어도 된다(단축키 글만 빠진다). */
 export function TabStripBar({
@@ -155,10 +148,7 @@ function StripView({
   commands,
   failure,
   dismiss,
-  onMenuOpenChange,
-}: Omit<ReturnType<typeof useTabCommands>, "now"> & {
-  onMenuOpenChange?(open: boolean): void;
-}) {
+}: Omit<ReturnType<typeof useTabCommands>, "now">) {
   const T = useTabStrings();
   const newTabKey = useFirstShortcut("tabs.new");
   const closeKey = useFirstShortcut("tabs.close");
@@ -301,7 +291,7 @@ function StripView({
   };
 
   const [menuTab, setMenuTab] = useState<string>();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { menu, open: openMenu } = useContextMenu();
   const [targets, setTargets] = useState<TabMoveTarget[]>([]);
   const onContextMenu = (e: MouseEvent) => {
     const id = (e.target as Element).closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
@@ -310,17 +300,17 @@ function StripView({
       return;
     }
     abandonTabDrag();
+    openMenu(e);
     setMenuTab(id);
     setTargets([]);
     native.moveTargets().then(setTargets, (e: unknown) => console.warn("[tabs] windows failed", e));
   };
   const menuTarget = tabs.find((t) => t.id === menuTab);
-  // 메뉴를 연 탭이 사라지면 메뉴도 닫는다 — 빈 메뉴가 남아 창 단축키를 막지 않게.
-  const open = menuOpen && menuTarget !== undefined;
+  // 메뉴를 연 탭이 사라지면 메뉴도 닫는다 — 그 탭이 돌아와도 저절로 다시 열리지 않는다.
+  const orphan = menu.at !== null && menuTarget === undefined;
   useEffect(() => {
-    if (!open) setMenuOpen(false);
-    onMenuOpenChange?.(open);
-  }, [open, onMenuOpenChange]);
+    if (orphan) menu.onClose();
+  });
 
   return (
     <>
@@ -336,86 +326,80 @@ function StripView({
           if (outside(e)) cameFrom.current = undefined;
         }}
       >
-        <ContextMenu.Root open={open} onOpenChange={setMenuOpen}>
-          <ContextMenu.Trigger asChild>
+        <div
+          ref={strip}
+          role="tablist"
+          aria-label={T.label}
+          className="relative flex h-full min-w-0 scrollbar-none overflow-x-auto overflow-y-hidden"
+          onContextMenu={onContextMenu}
+          onKeyDown={onKeyDown}
+          onScroll={landingHere ? tellSlots : undefined}
+          onWheel={(e) => {
+            // 세로 바퀴만 있는 마우스로도 굴린다.
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
+          }}
+          onBlur={(e) => {
+            if (e.currentTarget.contains(e.relatedTarget)) return;
+            setCursor(undefined);
+            // 창이 아니라 이 페이지 안에서 포커스가 떠났다 — 닫기가 거절됐다. 나중에 그 탭이 닫힐 때 포커스를 가져가지 않는다.
+            if (document.hasFocus()) deleted.current = undefined;
+          }}
+        >
+          {tabs.map((tab, index) => (
+            <TabItem
+              key={tab.id}
+              tab={tab}
+              T={T}
+              active={tab.id === active}
+              tabStop={tab.id === stop}
+              closeKey={closeKey}
+              commands={commands}
+              dragging={drag?.id === tab.id}
+              out={drag?.id === tab.id && drag.out}
+              offset={drag && (drag.id === tab.id ? drag.dx : shiftOf(drag, index))}
+              onFocus={() => setCursor(tab.id)}
+              onPick={() => {
+                leave();
+                commands.show(tab.id);
+              }}
+              onPress={(e) =>
+                strip.current &&
+                startTabDrag(e, {
+                  id: tab.id,
+                  strip: strip.current,
+                  target: e.currentTarget,
+                  onChange: setDrag,
+                  onDrop: (to) => drop(tab.id, to),
+                  outside: {
+                    move: (at) => native.dragMove(tab.id, tab.name, at),
+                    leave: () => native.dragEnd(),
+                    drop: (at) => commands.drop(tab.id, at),
+                  },
+                })
+              }
+            />
+          ))}
+          {landingHere && (
             <div
-              ref={strip}
-              role="tablist"
-              aria-label={T.label}
-              className="relative flex h-full min-w-0 scrollbar-none overflow-x-auto overflow-y-hidden"
-              onContextMenu={onContextMenu}
-              onKeyDown={onKeyDown}
-              onScroll={landingHere ? tellSlots : undefined}
-              onWheel={(e) => {
-                // 세로 바퀴만 있는 마우스로도 굴린다.
-                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
-              }}
-              onBlur={(e) => {
-                if (e.currentTarget.contains(e.relatedTarget)) return;
-                setCursor(undefined);
-                // 창이 아니라 이 페이지 안에서 포커스가 떠났다 — 닫기가 거절됐다. 나중에 그 탭이 닫힐 때 포커스를 가져가지 않는다.
-                if (document.hasFocus()) deleted.current = undefined;
-              }}
-            >
-              {tabs.map((tab, index) => (
-                <TabItem
-                  key={tab.id}
-                  tab={tab}
-                  T={T}
-                  active={tab.id === active}
-                  tabStop={tab.id === stop}
-                  closeKey={closeKey}
-                  commands={commands}
-                  dragging={drag?.id === tab.id}
-                  out={drag?.id === tab.id && drag.out}
-                  offset={drag && (drag.id === tab.id ? drag.dx : shiftOf(drag, index))}
-                  onFocus={() => setCursor(tab.id)}
-                  onPick={() => {
-                    leave();
-                    commands.show(tab.id);
-                  }}
-                  onPress={(e) =>
-                    strip.current &&
-                    startTabDrag(e, {
-                      id: tab.id,
-                      strip: strip.current,
-                      target: e.currentTarget,
-                      onChange: setDrag,
-                      onDrop: (to) => drop(tab.id, to),
-                      outside: {
-                        move: (at) => native.dragMove(tab.id, tab.name, at),
-                        leave: () => native.dragEnd(),
-                        drop: (at) => commands.drop(tab.id, at),
-                      },
-                    })
-                  }
-                />
-              ))}
-              {landingHere && (
-                <div
-                  data-tab-landing
-                  role="presentation"
-                  className="pointer-events-none absolute top-0 z-20 h-full w-0.5 bg-ui-accent"
-                  style={{ left: landing }}
-                />
-              )}
-            </div>
-          </ContextMenu.Trigger>
-          <ContextMenu.Portal>
-            <ContextMenu.Content className={MENU}>
-              {menuTarget && (
-                <TabMenu
-                  tab={menuTarget}
-                  only={tabs.length < 2}
-                  targets={targets}
-                  T={T}
-                  platform={keymapPlatform(navigator.userAgent)}
-                  commands={commands}
-                />
-              )}
-            </ContextMenu.Content>
-          </ContextMenu.Portal>
-        </ContextMenu.Root>
+              data-tab-landing
+              role="presentation"
+              className="pointer-events-none absolute top-0 z-20 h-full w-0.5 bg-ui-accent"
+              style={{ left: landing }}
+            />
+          )}
+        </div>
+        <ContextMenu {...menu} at={menuTarget ? menu.at : null} label={menuTarget?.name ?? T.label}>
+          {menuTarget && (
+            <TabMenu
+              tab={menuTarget}
+              only={tabs.length < 2}
+              targets={targets}
+              T={T}
+              platform={keymapPlatform(navigator.userAgent)}
+              commands={commands}
+            />
+          )}
+        </ContextMenu>
         <Button
           variant="ghost"
           size="icon"
@@ -586,22 +570,6 @@ function TabItem({
   );
 }
 
-function MenuItem({
-  children,
-  disabled,
-  onSelect,
-}: {
-  children: ReactNode;
-  disabled?: boolean;
-  onSelect(): void;
-}) {
-  return (
-    <ContextMenu.Item disabled={disabled} onSelect={onSelect} className={MENU_ITEM}>
-      {children}
-    </ContextMenu.Item>
-  );
-}
-
 function TabMenu({
   tab,
   only,
@@ -624,29 +592,29 @@ function TabMenu({
       <MenuItem disabled={only} onSelect={() => commands.closeOthers(tab.id)}>
         {T.menu.closeOthers}
       </MenuItem>
-      <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
+      <MenuSeparator />
       <MenuItem disabled={only} onSelect={() => commands.move(tab.id, null)}>
         {T.menu.moveToNewWindow}
       </MenuItem>
-      <ContextMenu.Sub>
-        <ContextMenu.SubTrigger disabled={targets.length === 0} className={MENU_ITEM}>
-          <span className="flex-1">{T.menu.moveToWindow}</span>
-          <ChevronRight size={12} aria-hidden />
-        </ContextMenu.SubTrigger>
-        <ContextMenu.Portal>
-          <ContextMenu.SubContent className={MENU}>
-            {targets.map((t) => (
-              <MenuItem key={t.window} onSelect={() => commands.move(tab.id, t.window)}>
-                {t.title ?? T.newTab}
-                {t.tail !== null && <span className="text-ui-muted-foreground">{t.tail}</span>}
-              </MenuItem>
-            ))}
-          </ContextMenu.SubContent>
-        </ContextMenu.Portal>
-      </ContextMenu.Sub>
+      {targets.length === 0 ? (
+        <MenuItem disabled>{T.menu.moveToWindow}</MenuItem>
+      ) : (
+        <MenuSection label={T.menu.moveToWindow}>
+          {targets.map((t) => (
+            <MenuItem
+              key={t.window}
+              textValue={t.title ?? T.newTab}
+              onSelect={() => commands.move(tab.id, t.window)}
+            >
+              {t.title ?? T.newTab}
+              {t.tail !== null && <span className="ml-3 text-ui-muted-foreground">{t.tail}</span>}
+            </MenuItem>
+          ))}
+        </MenuSection>
+      )}
       {tab.root !== null && (
         <>
-          <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
+          <MenuSeparator />
           <MenuItem onSelect={() => commands.reveal(tab.id)}>{T.menu.reveal(platform)}</MenuItem>
         </>
       )}

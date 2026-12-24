@@ -43,6 +43,13 @@ log("↓ 뒤:", await focus());
 await press("Escape");
 log("메뉴를 닫은 뒤:", await focus());
 
+const options = page.locator("[data-tool-window-header=project] button").first();
+await options.focus();
+await press("Enter");
+log("⋮ 메뉴의 포커스:", await focus());
+await press("ArrowDown", "Enter");
+log("옮긴 뒤 메뉴:", await page.getByRole("menu").count(), "포커스:", await focus());
+
 await act("fileTree.newFile");
 log("새 파일의 포커스:", await focus());
 await page.keyboard.type("a.txt");

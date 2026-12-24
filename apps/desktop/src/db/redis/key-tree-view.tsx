@@ -4,23 +4,14 @@
 //
 // 스캔 중에는 줄을 다시 펴는 것을 `RELAYOUT_MS` 에 한 번으로 묶는다 — 100만 키 그룹을 펼친 채 묶음마다 다시 펴면 스크롤이 끊긴다.
 
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import { type KeyEntry, type KeyGroup, type KeyRows, type KeyTree } from "./key-tree";
 import { useDbRedisStrings } from "./strings";
 import { typeName } from "./value-view";
+import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 
 export const ROW_HEIGHT = 22;
 /** 스캔 중 줄을 다시 펴는 간격(머리 주석). */
@@ -65,17 +56,6 @@ function useTreeVersion(tree: KeyTree, loading: boolean): number {
   return version;
 }
 
-function MenuItem({ children, onSelect }: { children: ReactNode; onSelect(): void }) {
-  return (
-    <ContextMenu.Item
-      onSelect={onSelect}
-      className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[highlighted]:bg-ui-active"
-    >
-      {children}
-    </ContextMenu.Item>
-  );
-}
-
 export function KeyTreeView({
   tree,
   loading,
@@ -101,8 +81,7 @@ export function KeyTreeView({
   );
   const [cursor, setCursor] = useState(-1);
   const [menuFor, setMenuFor] = useState<KeyEntry>();
-  const [menuOpen, setMenuOpen] = useState(false);
-  useKeymapPopup(menuOpen);
+  const { menu, open: openMenu } = useContextMenu();
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.items.length,
@@ -142,6 +121,13 @@ export function KeyTreeView({
 
   const onKeyDown = (e: KeyboardEvent) => {
     const item = rows.items[at];
+    if (
+      typeof item === "number" &&
+      openMenu(e, scrollRef.current?.querySelector("[aria-selected=true]"))
+    ) {
+      setMenuFor(tree.entries[item]);
+      return;
+    }
     switch (e.key) {
       case "ArrowDown":
         pick(Math.min(rows.items.length - 1, at + 1));
@@ -176,122 +162,116 @@ export function KeyTreeView({
   };
 
   return (
-    <ContextMenu.Root onOpenChange={setMenuOpen}>
+    <>
       {/* 트리 밖에 둔다 — 트리 안의 글은 WebKit 이 트리를 generic 으로 내리게 한다(src/test-support/aria-tree.ts). */}
       {rows.items.length === 0 && !loading && (
         <p className="p-2 text-ui-muted-foreground">{T.tree.empty}</p>
       )}
-      <ContextMenu.Trigger asChild>
+      <div
+        ref={scrollRef}
+        role="tree"
+        aria-label={T.tree.label}
+        tabIndex={0}
+        data-testid="redis-key-tree"
+        onKeyDown={onKeyDown}
+        className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
+      >
         <div
-          ref={scrollRef}
-          role="tree"
-          aria-label={T.tree.label}
-          tabIndex={0}
-          data-testid="redis-key-tree"
-          onKeyDown={onKeyDown}
-          className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
+          role="presentation"
+          style={{ height: virtualizer.getTotalSize(), position: "relative" }}
         >
-          <div
-            role="presentation"
-            style={{ height: virtualizer.getTotalSize(), position: "relative" }}
-          >
-            {virtualizer.getVirtualItems().map((v) => {
-              const item = rows.items[v.index]!;
-              const depth = rows.depths[v.index] ?? 0;
-              const style = {
-                position: "absolute" as const,
-                top: 0,
-                left: 0,
-                right: 0,
-                height: ROW_HEIGHT,
-                transform: `translateY(${v.start}px)`,
-                paddingLeft: 4 + depth * 14,
-              };
-              const current = v.index === at;
-              if (typeof item !== "number") {
-                const open = expanded.has(item.path);
-                return (
-                  <div
-                    key={`g${item.path}`}
-                    role="treeitem"
-                    aria-expanded={open}
-                    aria-level={depth + 1}
-                    aria-selected={current}
-                    data-group={item.path}
-                    style={style}
-                    onClick={() => {
-                      setCursor(v.index);
-                      toggle(item);
-                    }}
-                    // 그룹에는 메뉴가 없다 — 메뉴 부품이 열지 않게 기본 동작을 막는다.
-                    onContextMenu={(e) => e.preventDefault()}
-                    className={`flex cursor-default items-center gap-1 whitespace-nowrap ${current ? "bg-ui-active" : "hover:bg-ui-hover"}`}
-                  >
-                    {open ? (
-                      <ChevronDown size={12} aria-hidden />
-                    ) : (
-                      <ChevronRight size={12} aria-hidden />
-                    )}
-                    <span className="truncate">{item.name}</span>
-                    <span className="text-ui-sm text-ui-muted-foreground">{item.count}</span>
-                  </div>
-                );
-              }
-              const entry = tree.entries[item]!;
-              const isSelected = entry === selected;
+          {virtualizer.getVirtualItems().map((v) => {
+            const item = rows.items[v.index]!;
+            const depth = rows.depths[v.index] ?? 0;
+            const style = {
+              position: "absolute" as const,
+              top: 0,
+              left: 0,
+              right: 0,
+              height: ROW_HEIGHT,
+              transform: `translateY(${v.start}px)`,
+              paddingLeft: 4 + depth * 14,
+            };
+            const current = v.index === at;
+            if (typeof item !== "number") {
+              const open = expanded.has(item.path);
               return (
                 <div
-                  key={`k${item}`}
+                  key={`g${item.path}`}
                   role="treeitem"
+                  aria-expanded={open}
                   aria-level={depth + 1}
-                  aria-selected={isSelected}
-                  data-key={entry.name}
-                  title={entry.name}
+                  aria-selected={current}
+                  data-group={item.path}
                   style={style}
-                  onClick={() => pick(v.index)}
-                  onDoubleClick={() => actions.open(entry)}
-                  onContextMenu={() => {
+                  onClick={() => {
                     setCursor(v.index);
-                    setMenuFor(entry);
+                    toggle(item);
                   }}
-                  className={`flex cursor-default items-center gap-2 whitespace-nowrap pl-4 ${isSelected ? "bg-ui-active" : current ? "bg-ui-hover" : "hover:bg-ui-hover"}`}
+                  // 그룹에는 메뉴가 없다.
+                  onContextMenu={(e) => e.preventDefault()}
+                  className={`flex cursor-default items-center gap-1 whitespace-nowrap ${current ? "bg-ui-active" : "hover:bg-ui-hover"}`}
                 >
-                  <span className="w-12 flex-none text-ui-sm text-ui-muted-foreground">
-                    {typeName(entry.info.kind, T.type)}
-                  </span>
-                  <span className={`truncate ${typeof entry.key === "string" ? "" : "font-mono"}`}>
-                    {tree.leafLabel(item)}
-                  </span>
-                  {typeof entry.key !== "string" && (
-                    <span className="text-ui-sm text-ui-muted-foreground">{T.tree.bytesKey}</span>
+                  {open ? (
+                    <ChevronDown size={12} aria-hidden />
+                  ) : (
+                    <ChevronRight size={12} aria-hidden />
                   )}
+                  <span className="truncate">{item.name}</span>
+                  <span className="text-ui-sm text-ui-muted-foreground">{item.count}</span>
                 </div>
               );
-            })}
-          </div>
+            }
+            const entry = tree.entries[item]!;
+            const isSelected = entry === selected;
+            return (
+              <div
+                key={`k${item}`}
+                role="treeitem"
+                aria-level={depth + 1}
+                aria-selected={isSelected}
+                data-key={entry.name}
+                title={entry.name}
+                style={style}
+                onClick={() => pick(v.index)}
+                onDoubleClick={() => actions.open(entry)}
+                onContextMenu={(e) => {
+                  setCursor(v.index);
+                  setMenuFor(entry);
+                  openMenu(e);
+                }}
+                className={`flex cursor-default items-center gap-2 whitespace-nowrap pl-4 ${isSelected ? "bg-ui-active" : current ? "bg-ui-hover" : "hover:bg-ui-hover"}`}
+              >
+                <span className="w-12 flex-none text-ui-sm text-ui-muted-foreground">
+                  {typeName(entry.info.kind, T.type)}
+                </span>
+                <span className={`truncate ${typeof entry.key === "string" ? "" : "font-mono"}`}>
+                  {tree.leafLabel(item)}
+                </span>
+                {typeof entry.key !== "string" && (
+                  <span className="text-ui-sm text-ui-muted-foreground">{T.tree.bytesKey}</span>
+                )}
+              </div>
+            );
+          })}
         </div>
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content
-          data-testid="redis-key-menu"
-          className="min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
-        >
-          {menuFor && (
-            <>
-              <MenuItem onSelect={() => actions.open(menuFor)}>{T.key.open}</MenuItem>
-              {!readOnly && (
-                <>
-                  <MenuItem onSelect={() => actions.editTtl(menuFor)}>{T.key.editTtl}</MenuItem>
-                  <MenuItem onSelect={() => actions.rename(menuFor)}>{T.key.rename}</MenuItem>
-                  <MenuItem onSelect={() => actions.remove(menuFor)}>{T.key.delete}</MenuItem>
-                </>
-              )}
-              <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-              <MenuItem onSelect={() => actions.copyName(menuFor)}>{T.key.copyName}</MenuItem>
-            </>
-          )}
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+      </div>
+      <ContextMenu {...menu} label={menuFor?.name ?? T.tree.label} fallbackFocusRef={scrollRef}>
+        {menuFor && (
+          <>
+            <MenuItem onSelect={() => actions.open(menuFor)}>{T.key.open}</MenuItem>
+            {!readOnly && (
+              <>
+                <MenuItem onSelect={() => actions.editTtl(menuFor)}>{T.key.editTtl}</MenuItem>
+                <MenuItem onSelect={() => actions.rename(menuFor)}>{T.key.rename}</MenuItem>
+                <MenuItem onSelect={() => actions.remove(menuFor)}>{T.key.delete}</MenuItem>
+              </>
+            )}
+            <MenuSeparator />
+            <MenuItem onSelect={() => actions.copyName(menuFor)}>{T.key.copyName}</MenuItem>
+          </>
+        )}
+      </ContextMenu>
+    </>
   );
 }

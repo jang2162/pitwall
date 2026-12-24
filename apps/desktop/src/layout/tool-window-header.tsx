@@ -5,13 +5,12 @@
 // 머리는 툴 윈도우 포커스 뿌리(project-window.tsx 의 `ToolWindow`, `data-tool-window`) 안에 그린다 — `⌘1` 뒤의 안쪽 링이 머리까지
 // 두른다(V1-45 보고 「V1-46 에게」).
 
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { DockviewApi } from "dockview-react";
-import { Check, EllipsisVertical, Minus } from "lucide-react";
-import { useState } from "react";
+import { EllipsisVertical, Minus } from "lucide-react";
+import { useRef, useState } from "react";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuSection } from "../ui/context-menu";
 import {
   moveToolWindow,
   toggleFromToolWindowBar,
@@ -31,19 +30,11 @@ const TARGETS: readonly ToolWindowTarget[] = [
   "floating",
 ];
 
-/**
- * 메뉴가 열린 동안 창 단축키를 끈다(`useKeymapPopup` — 에디터 탭 메뉴와 같다). 열린 메뉴 안에만 그려, 키맵이 없는 도킹 영역만의
- * 시험(project-window.test.tsx)은 메뉴를 열지 않는 한 키맵 없이 그린다.
- */
-function PopupWhileOpen() {
-  useKeymapPopup(true);
-  return null;
-}
-
 export function ToolWindowHeader({ id, api }: { id: string; api: DockviewApi }) {
   const T = useProjectStrings();
   const S = T.toolWindowHeader;
   const [open, setOpen] = useState(false);
+  const options = useRef<HTMLButtonElement>(null);
   // 지금 있는 곳은 메뉴를 열 때 읽는다 — 머리는 옮겨도 다시 그려지지 않을 수 있다(같은 패널 내용이 그룹만 옮긴다).
   const place = open ? toolWindowPlace(api, id) : undefined;
   return (
@@ -52,45 +43,44 @@ export function ToolWindowHeader({ id, api }: { id: string; api: DockviewApi }) 
       className="flex h-7 flex-none items-center gap-0.5 border-b border-ui-border pr-1 pl-2 text-ui-sm"
     >
       <span className="min-w-0 flex-1 truncate text-ui-foreground">{T.toolWindows[id] ?? id}</span>
-      <DropdownMenu.Root open={open} onOpenChange={setOpen}>
-        <DropdownMenu.Trigger asChild>
-          <Button variant="ghost" size="icon" muted aria-label={S.options} className="flex-none">
+      <Menu
+        placement="bottom end"
+        onOpenChange={setOpen}
+        trigger={
+          <Button
+            ref={options}
+            variant="ghost"
+            size="icon"
+            muted
+            aria-label={S.options}
+            className="flex-none"
+          >
             <EllipsisVertical size={14} aria-hidden />
           </Button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            align="end"
-            sideOffset={2}
-            className="z-50 min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg"
-          >
-            <PopupWhileOpen />
-            <DropdownMenu.Label className="px-3 py-0.5 text-ui-xs text-ui-muted-foreground">
-              {S.moveTo}
-            </DropdownMenu.Label>
-            {TARGETS.map((target) => {
-              const here = target === place;
-              return (
-                <DropdownMenu.CheckboxItem
-                  key={target}
-                  checked={here}
-                  disabled={here}
-                  data-move-target={target}
-                  onSelect={() => moveToolWindow(api, id, target)}
-                  className="flex h-[24px] cursor-default items-center gap-2 pr-3 pl-2 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-                >
-                  <span className="flex size-3.5 flex-none items-center justify-center">
-                    <DropdownMenu.ItemIndicator>
-                      <Check size={12} aria-hidden />
-                    </DropdownMenu.ItemIndicator>
-                  </span>
-                  {S.places[target]}
-                </DropdownMenu.CheckboxItem>
-              );
-            })}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+        }
+      >
+        <MenuSection
+          label={S.moveTo}
+          selectionMode="single"
+          selectedKeys={place === undefined ? [] : [place]}
+        >
+          {TARGETS.map((target) => (
+            <MenuItem
+              key={target}
+              id={target}
+              disabled={target === place}
+              data-move-target={target}
+              onSelect={() => {
+                moveToolWindow(api, id, target);
+                // 옮기면 DOM 에서 떼었다 붙어 포커스를 잃는다.
+                options.current?.focus();
+              }}
+            >
+              {S.places[target]}
+            </MenuItem>
+          ))}
+        </MenuSection>
+      </Menu>
       <Button
         variant="ghost"
         size="icon"

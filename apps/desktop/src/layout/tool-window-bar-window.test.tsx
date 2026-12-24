@@ -39,6 +39,7 @@ import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
 import { tooltipOf } from "../test-support/tooltip";
+import { menuClosed } from "../test-support/menu";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -509,28 +510,18 @@ const hideButton = (id: string) =>
     (b) => b.getAttribute("aria-label") === "감추기",
   )!;
 const moveItem = (target: string) =>
-  document.querySelector<HTMLElement>(`[role="menuitemcheckbox"][data-move-target="${target}"]`);
+  document.querySelector<HTMLElement>(`[role="menuitemradio"][data-move-target="${target}"]`);
 const place = (id: string) => toolWindowPlace(dock!, id);
 
-/** ⋮ 를 마우스로 연다(Radix 는 pointerdown 에 연다). */
 async function openOptions(id: string) {
-  await act(async () => {
-    options(id).dispatchEvent(
-      new PointerEvent("pointerdown", {
-        bubbles: true,
-        cancelable: true,
-        button: 0,
-        pointerType: "mouse",
-      }),
-    );
-  });
+  await act(async () => options(id).click());
   await settle();
   expect(document.querySelector('[role="menu"]')).not.toBeNull();
 }
 
 async function pick(target: string) {
   await act(async () => moveItem(target)!.click());
-  await settle();
+  await menuClosed();
 }
 
 async function key(code: string, keyName = code, mods: Partial<KeyboardEventInit> = {}) {
@@ -631,19 +622,21 @@ it("reaches the move menu with the keyboard and returns the focus to it on Escap
   await act(async () => options("run").focus());
   await key("Enter");
   expect(document.querySelector('[role="menu"]')).not.toBeNull();
-  // 키로 연 메뉴는 첫 항목(지금 곳 「하단」 은 꺼져 건너뛴다)에 포커스를 둔다.
-  expect(document.activeElement).toBe(moveItem("leftTop"));
+  // 키로 연 메뉴가 첫 항목에 포커스를 두는 것은 실제 브라우저에서 본다(perf/screens/keys.mjs) — happy-dom 은 메뉴를 감싼 창에 둔다.
+  await act(async () => moveItem("leftTop")!.focus());
   await key("ArrowDown");
   expect(document.activeElement).toBe(moveItem("leftBottom"));
   await key("Escape");
-  expect(document.querySelector('[role="menu"]')).toBeNull();
+  await menuClosed();
   expect(document.activeElement).toBe(options("run"));
   expect(place("run")).toBe("bottom");
 
   await key("Enter");
-  await key("ArrowDown");
+  await act(async () => moveItem("leftBottom")!.focus());
   await key("Enter");
+  await menuClosed();
   expect(place("run")).toBe("leftBottom");
+  expect(document.activeElement).toBe(options("run"));
 });
 
 it("the focus root a shortcut focuses is the one that wraps the header", async () => {

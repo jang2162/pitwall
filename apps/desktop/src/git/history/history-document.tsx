@@ -11,13 +11,12 @@
 //   지운 커밋은 끈다) · 해시 복사. 다른 행의 액션은 이 창에 있을 때만 둔다(`isAvailable`).
 
 import { useI18n } from "../../i18n/i18n-provider";
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { FileChangeKind, FileHistoryRow } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
-import { useKeymap, useKeymapPopup } from "../../keymap/keymap-provider";
+import { useKeymap } from "../../keymap/keymap-provider";
 import { useProjectStrings } from "../../layout/strings";
 import { useNotify } from "../../notifications/notifications";
 import { useHost, targetProjectId } from "../../rpc/host";
@@ -26,6 +25,7 @@ import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
 import { HistoryModel, type HistorySource } from "./history-model";
 import { type GitHistoryStrings, useGitHistoryStrings } from "./strings";
+import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 
 /** 목록 행 높이(px). */
 export const ROW_HEIGHT = 22;
@@ -64,26 +64,6 @@ export function rowDiffSpec(row: FileHistoryRow): GitDocumentSpec {
 /** 그 커밋에서 `git.diff` 를 거를 경로: 그때 경로와 이름 바뀜 · 복사의 원래 경로. */
 export function rowPaths(row: FileHistoryRow): string[] {
   return row.oldPath !== null ? [row.path, row.oldPath] : [row.path];
-}
-
-function MenuItem({
-  onSelect,
-  disabled,
-  children,
-}: {
-  onSelect(): void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu.Item
-      onSelect={onSelect}
-      disabled={disabled}
-      className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-    >
-      {children}
-    </ContextMenu.Item>
-  );
 }
 
 function RenameNote({ row, strings: T }: { row: FileHistoryRow; strings: GitHistoryStrings }) {
@@ -201,8 +181,7 @@ export function HistoryDocument({
   useSyncExternalStore(registry.subscribe, registry.getVersion);
   const [chosen, setChosen] = useState<string>();
   const [menuRow, setMenuRow] = useState<FileHistoryRow>();
-  const [menuOpen, setMenuOpen] = useState(false);
-  useKeymapPopup(menuOpen);
+  const { menu, open: openMenu } = useContextMenu();
 
   const source: HistorySource | undefined = useMemo(
     () => (client && projectId ? { client, projectId, worktree } : undefined),
@@ -284,6 +263,10 @@ export function HistoryDocument({
 
   const page = () => Math.max(1, Math.floor((scroller.current?.clientHeight ?? 0) / ROW_HEIGHT));
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (row && openMenu(e, document.getElementById(`git-history-${row.hash}`))) {
+      setMenuRow(row);
+      return;
+    }
     if (e.key === "ArrowDown") select(index + 1);
     else if (e.key === "ArrowUp") select(index - 1);
     else if (e.key === "PageDown") select(index + page());
@@ -321,79 +304,71 @@ export function HistoryDocument({
           {status}
         </span>
       </div>
-      <ContextMenu.Root onOpenChange={setMenuOpen}>
-        <ContextMenu.Trigger asChild>
-          <div
-            ref={scroller}
-            role="listbox"
-            aria-label={T.list}
-            aria-activedescendant={row ? `git-history-${row.hash}` : undefined}
-            tabIndex={0}
-            data-git-history-list=""
-            onKeyDown={onKeyDown}
-            className="h-[38%] min-h-[120px] flex-none overflow-auto border-b border-ui-border outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
-          >
-            <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
-              {virtual.getVirtualItems().map((item) => {
-                const r = rows[item.index];
-                if (!r) return null;
-                return (
-                  <HistoryRow
-                    key={r.hash}
-                    row={r}
-                    selected={r === row}
-                    current={current}
-                    start={item.start}
-                    strings={T}
-                    onSelect={(x) => {
-                      setChosen(x.hash);
-                      setMenuRow(x);
-                    }}
-                    onOpen={openDiff}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        </ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenu.Content
-            data-testid="git-history-menu"
-            className="min-w-[220px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg"
-          >
-            {menuRow && (
-              <>
-                {registry.isAvailable("git.log.reveal") && (
-                  <MenuItem onSelect={() => registry.run("git.log.reveal", { rev: menuRow.hash })}>
-                    {T.rowMenu.reveal}
-                  </MenuItem>
-                )}
-                {registry.isAvailable("git.showCommit") && (
-                  <MenuItem onSelect={() => registry.run("git.showCommit", { rev: menuRow.hash })}>
-                    {T.rowMenu.showCommit}
-                  </MenuItem>
-                )}
-                <MenuItem onSelect={() => openDiff(menuRow)}>{T.rowMenu.openDiff}</MenuItem>
-                {registry.isAvailable("git.openRevisionFile") && (
-                  <MenuItem
-                    disabled={menuRow.change === "deleted"}
-                    onSelect={() =>
-                      registry.run("git.openRevisionFile", {
-                        rev: menuRow.hash,
-                        path: menuRow.path,
-                      })
-                    }
-                  >
-                    {T.rowMenu.openRevision}
-                  </MenuItem>
-                )}
-                <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-                <MenuItem onSelect={() => copyHash(menuRow.hash)}>{T.rowMenu.copyHash}</MenuItem>
-              </>
+      <div
+        ref={scroller}
+        role="listbox"
+        aria-label={T.list}
+        aria-activedescendant={row ? `git-history-${row.hash}` : undefined}
+        tabIndex={0}
+        data-git-history-list=""
+        onKeyDown={onKeyDown}
+        onContextMenu={openMenu}
+        className="h-[38%] min-h-[120px] flex-none overflow-auto border-b border-ui-border outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
+      >
+        <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
+          {virtual.getVirtualItems().map((item) => {
+            const r = rows[item.index];
+            if (!r) return null;
+            return (
+              <HistoryRow
+                key={r.hash}
+                row={r}
+                selected={r === row}
+                current={current}
+                start={item.start}
+                strings={T}
+                onSelect={(x) => {
+                  setChosen(x.hash);
+                  setMenuRow(x);
+                }}
+                onOpen={openDiff}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <ContextMenu {...menu} at={menuRow ? menu.at : null} label={menuRow?.subject ?? T.list}>
+        {menuRow && (
+          <>
+            {registry.isAvailable("git.log.reveal") && (
+              <MenuItem onSelect={() => registry.run("git.log.reveal", { rev: menuRow.hash })}>
+                {T.rowMenu.reveal}
+              </MenuItem>
             )}
-          </ContextMenu.Content>
-        </ContextMenu.Portal>
-      </ContextMenu.Root>
+            {registry.isAvailable("git.showCommit") && (
+              <MenuItem onSelect={() => registry.run("git.showCommit", { rev: menuRow.hash })}>
+                {T.rowMenu.showCommit}
+              </MenuItem>
+            )}
+            <MenuItem onSelect={() => openDiff(menuRow)}>{T.rowMenu.openDiff}</MenuItem>
+            {registry.isAvailable("git.openRevisionFile") && (
+              <MenuItem
+                disabled={menuRow.change === "deleted"}
+                onSelect={() =>
+                  registry.run("git.openRevisionFile", {
+                    rev: menuRow.hash,
+                    path: menuRow.path,
+                  })
+                }
+              >
+                {T.rowMenu.openRevision}
+              </MenuItem>
+            )}
+            <MenuSeparator />
+            <MenuItem onSelect={() => copyHash(menuRow.hash)}>{T.rowMenu.copyHash}</MenuItem>
+          </>
+        )}
+      </ContextMenu>
       <div className="min-h-0 flex-1">
         {row ? (
           <ChangesView

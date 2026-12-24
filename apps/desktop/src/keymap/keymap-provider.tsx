@@ -135,11 +135,11 @@ export function useRegisterActions(actions: readonly Action[]) {
 
 /**
  * 창이 띄운 팝업(시트 · 대화상자 · 우클릭 메뉴)이 열려 있는 동안 키를 팝업 액션(`Action.popup`)에만 준다 — 액션 찾기와 같다.
- * 팝업을 그리는 컴포넌트가 자기 `open` 으로 부른다.
+ * 팝업을 그리는 컴포넌트가 자기 `open` 으로 부른다. 키맵이 없는 곳(탭 줄 · 도킹만의 시험)에서는 쉴 키도 없어 아무것도 하지 않는다.
  */
 export function useKeymapPopup(open: boolean) {
-  const { enterPopup } = useKeymap();
-  useEffect(() => (open ? enterPopup() : undefined), [open, enterPopup]);
+  const enterPopup = useContext(KeymapContext)?.enterPopup;
+  useEffect(() => (open ? enterPopup?.() : undefined), [open, enterPopup]);
 }
 
 /** Search Everywhere 에 결과 묶음을 더한다. `source` 는 메모해서 넘긴다. */

@@ -16,10 +16,9 @@
 //   커밋을 여럿 골랐을 때의 합친 변경 파일 diff 는 작업 공간에 `pair` 문서로 직접 연다(commit-detail.tsx).
 
 import { useI18n } from "../../i18n/i18n-provider";
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { GitRefMove, GitRefs, LogRef, LogRow, ResetMode } from "@pitwall/rpc-client";
 import type { IDockviewPanelProps } from "dockview-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useFileDialogs } from "../../file-tree/file-dialogs";
@@ -49,6 +48,13 @@ import { type UndoKind, canUndo } from "../dialogs/undo";
 import { LogOps, refFullName, short } from "./log-ops";
 import { logRevealRequests } from "./log-reveal";
 import { useGitLogStrings } from "./strings";
+import {
+  ContextMenu,
+  MenuItem,
+  MenuSection,
+  MenuSeparator,
+  useContextMenu,
+} from "../../ui/context-menu";
 
 const RESET_MODES: readonly ResetMode[] = ["soft", "mixed", "keep", "hard"];
 
@@ -57,27 +63,7 @@ type MenuTarget =
   | { kind: "row"; row: LogRow; ref?: LogRef }
   | { kind: "drop"; source: LogRef; from: LogRow; target: DropTarget };
 
-function MenuItem({
-  onSelect,
-  disabled,
-  children,
-}: {
-  onSelect(): void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu.Item
-      onSelect={onSelect}
-      disabled={disabled}
-      className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-    >
-      {children}
-    </ContextMenu.Item>
-  );
-}
-
-const SEPARATOR = <ContextMenu.Separator className="my-1 h-px bg-ui-border" />;
+const SEPARATOR = <MenuSeparator />;
 
 /** 글꼴: 앱 본문의 글꼴로 12 px. */
 function listFont(): string {
@@ -189,6 +175,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
   const [reveal, setReveal] = useState<{ index: number; seq: number }>();
   const [, setTick] = useState(0);
   const triggerRef = useRef<HTMLDivElement>(null);
+  const { menu: contextMenu, open: openMenu } = useContextMenu();
   const pendingDrop = useRef<MenuTarget | undefined>(undefined);
 
   const source: LogSource | undefined = useMemo(
@@ -495,65 +482,57 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
             </button>
           </div>
         ))}
-        <ContextMenu.Root>
-          <ContextMenu.Trigger asChild>
-            <div
-              ref={triggerRef}
-              className="flex min-h-0 flex-1"
-              onContextMenu={() => {
-                if (pendingDrop.current) {
-                  setMenu(pendingDrop.current);
-                  pendingDrop.current = undefined;
-                }
+        <div
+          ref={triggerRef}
+          className="flex min-h-0 flex-1"
+          onContextMenu={(e) => {
+            if (pendingDrop.current) {
+              setMenu(pendingDrop.current);
+              pendingDrop.current = undefined;
+            }
+            openMenu(e);
+          }}
+        >
+          {palette && (
+            <LogList
+              model={model}
+              palette={palette}
+              font={font}
+              selected={selectedSet}
+              onSelect={(index, mode) =>
+                setSelection((s) => selectRows(model.rows, s.selected, s.anchor, index, mode))
+              }
+              onOpen={(row) => openCommit?.(row.hash)}
+              onCopy={() => copyHashes(selected)}
+              onContextRow={(row, ref) => {
+                if (!pendingDrop.current) setMenu({ kind: "row", row, ref });
               }}
-            >
-              {palette && (
-                <LogList
-                  model={model}
-                  palette={palette}
-                  font={font}
-                  selected={selectedSet}
-                  onSelect={(index, mode) =>
-                    setSelection((s) => selectRows(model.rows, s.selected, s.anchor, index, mode))
-                  }
-                  onOpen={(row) => openCommit?.(row.hash)}
-                  onCopy={() => copyHashes(selected)}
-                  onContextRow={(row, ref) => {
-                    if (!pendingDrop.current) setMenu({ kind: "row", row, ref });
-                  }}
-                  onDropLabel={onDropLabel}
-                  onDrawn={onDrawn}
-                  reveal={reveal}
-                  label={T.list}
-                  describe={(row) => `${short(row.hash)} ${row.subject} — ${row.authorName}`}
-                  formatDate={formatDate}
-                />
-              )}
-            </div>
-          </ContextMenu.Trigger>
-          <ContextMenu.Portal>
-            <ContextMenu.Content
-              data-testid="git-log-menu"
-              className="min-w-[220px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg"
-            >
-              {menu?.kind === "row" && ops && (
-                <RowMenu
-                  target={menu}
-                  selected={selected}
-                  ops={ops}
-                  strings={T}
-                  isMerge={(h) => (model.rows[model.indexOf(h)]?.parents.length ?? 0) > 1}
-                  onOpen={openCommit}
-                  onCompare={compare}
-                  onCopy={copyHashes}
-                />
-              )}
-              {menu?.kind === "drop" && ops && (
-                <DropMenu target={menu} refs={refs} ops={ops} strings={T} onCompare={compare} />
-              )}
-            </ContextMenu.Content>
-          </ContextMenu.Portal>
-        </ContextMenu.Root>
+              onDropLabel={onDropLabel}
+              onDrawn={onDrawn}
+              reveal={reveal}
+              label={T.list}
+              describe={(row) => `${short(row.hash)} ${row.subject} — ${row.authorName}`}
+              formatDate={formatDate}
+            />
+          )}
+        </div>
+        <ContextMenu {...contextMenu} label={menu?.kind === "row" ? menu.row.subject : T.list}>
+          {menu?.kind === "row" && ops && (
+            <RowMenu
+              target={menu}
+              selected={selected}
+              ops={ops}
+              strings={T}
+              isMerge={(h) => (model.rows[model.indexOf(h)]?.parents.length ?? 0) > 1}
+              onOpen={openCommit}
+              onCompare={compare}
+              onCopy={copyHashes}
+            />
+          )}
+          {menu?.kind === "drop" && ops && (
+            <DropMenu target={menu} refs={refs} ops={ops} strings={T} onCompare={compare} />
+          )}
+        </ContextMenu>
         <div
           data-testid="git-log-status"
           className="border-t border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
@@ -663,26 +642,18 @@ function RowMenu({
       >
         {T.menu.revert(commits.length)}
       </MenuItem>
-      <ContextMenu.Sub>
-        <ContextMenu.SubTrigger
-          disabled={many}
-          className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-        >
-          {T.menu.reset} ▸
-        </ContextMenu.SubTrigger>
-        <ContextMenu.Portal>
-          <ContextMenu.SubContent className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg">
-            {RESET_MODES.map((mode) => (
-              <MenuItem
-                key={mode}
-                onSelect={() => void ops.reset(hash, mode, T.menu.resetMode(mode))}
-              >
-                {T.menu.resetMode(mode)}
-              </MenuItem>
-            ))}
-          </ContextMenu.SubContent>
-        </ContextMenu.Portal>
-      </ContextMenu.Sub>
+      {SEPARATOR}
+      <MenuSection label={T.menu.reset}>
+        {RESET_MODES.map((mode) => (
+          <MenuItem
+            key={mode}
+            disabled={many}
+            onSelect={() => void ops.reset(hash, mode, T.menu.resetMode(mode))}
+          >
+            {T.menu.resetMode(mode)}
+          </MenuItem>
+        ))}
+      </MenuSection>
       {SEPARATOR}
       <MenuItem onSelect={() => onCopy(commits)}>{T.menu.copyHash}</MenuItem>
       {onOpen && (

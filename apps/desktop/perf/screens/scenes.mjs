@@ -162,6 +162,36 @@ export const SCENES = {
       await p.getByRole("menu").waitFor();
     }),
   },
+  "menu-project-tab": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await p.getByRole("tab", { name: /admin-console/ }).click({ button: "right" });
+      await p.getByRole("menu").waitFor();
+    },
+  },
+  "menu-tool-window": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await p.locator("[data-tool-window-header=project] button").first().click();
+      await p.getByRole("menu").waitFor();
+    },
+  },
+  "menu-db-explorer": {
+    kind: "project",
+    open: action("toolWindow.database", async (p) => {
+      await p.getByText("billing (개발)").click({ button: "right" });
+      await p.getByRole("menu").waitFor();
+    }),
+  },
+  "menu-welcome": {
+    kind: "welcome",
+    open: async (p) => {
+      await p.getByText("admin-console").last().click({ button: "right" });
+      await p.getByRole("menu").waitFor();
+    },
+  },
   "popup-search-everywhere": { kind: "project", open: action("search.everywhere") },
   "popup-recent-files": {
     kind: "project",

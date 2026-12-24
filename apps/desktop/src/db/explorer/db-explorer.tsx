@@ -16,7 +16,6 @@
 
 import type { ActionRegistry } from "@pitwall/keymap";
 import type { DriverKind, ObjectRef } from "@pitwall/rpc-client";
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   Boxes,
@@ -44,6 +43,7 @@ import {
 } from "lucide-react";
 import {
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   useEffect,
@@ -73,6 +73,7 @@ import {
 } from "./explorer-model";
 import { countSql, dropText } from "./sql-names";
 import { type DbExplorerStrings, useDbExplorerStrings } from "./strings";
+import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 
 export const ROW_HEIGHT = 22;
 
@@ -332,7 +333,7 @@ function RowView({
   onClick(row: ExplorerRow): void;
   onDoubleClick(row: ExplorerRow): void;
   onToggle(row: ExplorerRow): void;
-  onContextMenu(row: ExplorerRow): void;
+  onContextMenu(row: ExplorerRow, e: MouseEvent<HTMLElement>): void;
 }) {
   const common = {
     id: rowDomId(index),
@@ -349,7 +350,7 @@ function RowView({
     }`,
     onClick: () => onClick(row),
     onDoubleClick: () => onDoubleClick(row),
-    onContextMenu: () => onContextMenu(row),
+    onContextMenu: (e: MouseEvent<HTMLElement>) => onContextMenu(row, e),
   };
   if (row.kind === "error" && row.tlsProblem !== undefined) {
     const connectionId = model.node(row.parent)?.connectionId;
@@ -461,36 +462,7 @@ function RowView({
   );
 }
 
-function MenuItem({
-  onSelect,
-  disabled,
-  title,
-  shortcut,
-  testId,
-  children,
-}: {
-  onSelect(): void;
-  disabled?: boolean;
-  title?: string;
-  shortcut?: string;
-  testId: string;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu.Item
-      onSelect={onSelect}
-      disabled={disabled}
-      title={title}
-      data-menu={testId}
-      className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-    >
-      <span className="flex-1">{children}</span>
-      {shortcut && <span className="text-ui-xs text-ui-muted-foreground">{shortcut}</span>}
-    </ContextMenu.Item>
-  );
-}
-
-const SEPARATOR = <ContextMenu.Separator className="my-1 h-px bg-ui-border" />;
+const SEPARATOR = <MenuSeparator />;
 
 export interface DbExplorerViewProps {
   model: ExplorerModel;
@@ -513,6 +485,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   );
   const scrollRef = useRef<HTMLDivElement>(null);
   const [menuRow, setMenuRow] = useState<ExplorerRow>();
+  const { menu: contextMenu, open: openMenu } = useContextMenu();
   const [finding, setFinding] = useState(model.filterText() !== "");
   const [findText, setFindText] = useState(model.filterText());
   const [dragging, setDragging] = useState(false);
@@ -586,6 +559,10 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   const onTreeKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== scrollRef.current || isComposingKey(e.nativeEvent)) return;
     const row = rows[selectedIndex];
+    if (openMenu(e, document.getElementById(rowDomId(selectedIndex)))) {
+      setMenuRow(row);
+      return;
+    }
     const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
     let handled = true;
     switch (e.key) {
@@ -735,7 +712,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
     const isRedis = driverOf(id) === "redis";
     const newConsole = !isRedis && (
       <MenuItem
-        testId="newConsole"
+        data-menu="newConsole"
         disabled={!open || !has(EXTERNAL_ACTIONS.console)}
         onSelect={() => run(EXTERNAL_ACTIONS.console, consoleArgs)}
       >
@@ -743,7 +720,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
       </MenuItem>
     );
     const copy = nodeName(node, model) !== undefined && (
-      <MenuItem testId="copyName" onSelect={() => copyName(node)}>
+      <MenuItem data-menu="copyName" onSelect={() => copyName(node)}>
         {T.menu.copyName}
       </MenuItem>
     );
@@ -754,7 +731,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <>
           {isRedis ? (
             <MenuItem
-              testId="openRedis"
+              data-menu="openRedis"
               disabled={!open || !has(EXTERNAL_ACTIONS.redis)}
               onSelect={() => run(EXTERNAL_ACTIONS.redis, { connectionId: id })}
             >
@@ -765,14 +742,14 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
               {newConsole}
               {connected ? (
                 <MenuItem
-                  testId="disconnect"
+                  data-menu="disconnect"
                   onSelect={() => void model.disconnect(id).catch(fail(T.menu.disconnect))}
                 >
                   {T.menu.disconnect}
                 </MenuItem>
               ) : (
                 <MenuItem
-                  testId="connect"
+                  data-menu="connect"
                   disabled={!model.canBrowse(id)}
                   onSelect={() => void model.connect(id)}
                 >
@@ -783,13 +760,13 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           )}
           {SEPARATOR}
           <MenuItem
-            testId="edit"
+            data-menu="edit"
             disabled={!has(EXTERNAL_ACTIONS.editConnection)}
             onSelect={() => run(EXTERNAL_ACTIONS.editConnection, { connectionId: id })}
           >
             {T.menu.edit}
           </MenuItem>
-          <MenuItem testId="delete" onSelect={() => void deleteConnection(id)}>
+          <MenuItem data-menu="delete" onSelect={() => void deleteConnection(id)}>
             {T.menu.delete}
           </MenuItem>
           {SEPARATOR}
@@ -808,16 +785,16 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <>
           {newConsole}
           <MenuItem
-            testId="ddl"
+            data-menu="ddl"
             shortcut={ops.shortcut?.(EXPLORER_ACTIONS.ddl)}
             onSelect={() => ops.openDdl(id, node.object)}
           >
             {T.menu.ddl}
           </MenuItem>
           <MenuItem
-            testId="rowCount"
+            data-menu="rowCount"
             disabled={otherDatabase}
-            title={otherDatabase ? T.menu.rowCountOtherDatabase : undefined}
+            disabledReason={otherDatabase ? T.menu.rowCountOtherDatabase : undefined}
             onSelect={() => countRows(node)}
           >
             {T.menu.rowCount}
@@ -825,7 +802,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           {copy}
           {SEPARATOR}
           <MenuItem
-            testId="tableData"
+            data-menu="tableData"
             disabled={!has(EXTERNAL_ACTIONS.tableData)}
             onSelect={() =>
               run(EXTERNAL_ACTIONS.tableData, { connectionId: id, object: node.object })
@@ -1010,43 +987,34 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           {T.stateProblem(list.stateProblem)}
         </p>
       )}
-      <ContextMenu.Root>
-        <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
-          {notice}
-          <ContextMenu.Trigger asChild>
-            <div
-              ref={scrollRef}
-              role="tree"
-              aria-label={T.label}
-              aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
-              tabIndex={0}
-              data-keymap-context={EXPLORER_CONTEXT}
-              data-dragging={dragging ? "" : undefined}
-              onKeyDown={onTreeKey}
-              onContextMenu={(e) => {
-                if (e.target === scrollRef.current) setMenuRow(undefined);
-              }}
-              className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
-            >
-              {body}
-            </div>
-          </ContextMenu.Trigger>
+      <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+        {notice}
+        <div
+          ref={scrollRef}
+          role="tree"
+          aria-label={T.label}
+          aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
+          tabIndex={0}
+          data-keymap-context={EXPLORER_CONTEXT}
+          data-dragging={dragging ? "" : undefined}
+          onKeyDown={onTreeKey}
+          onContextMenu={(e) => {
+            if (e.target === scrollRef.current) setMenuRow(undefined);
+            openMenu(e);
+          }}
+          className={`min-h-0 flex-1 overflow-auto text-ui-base data-[dragging]:cursor-grabbing data-[dragging]:[&_*]:cursor-grabbing ${FOCUS_FRAME_CHILD}`}
+        >
+          {body}
         </div>
-        {menu && (
-          <ContextMenu.Portal>
-            <ContextMenu.Content
-              data-testid="db-explorer-menu"
-              onCloseAutoFocus={(e) => {
-                e.preventDefault();
-                scrollRef.current?.focus({ preventScroll: true });
-              }}
-              className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
-            >
-              {menu}
-            </ContextMenu.Content>
-          </ContextMenu.Portal>
-        )}
-      </ContextMenu.Root>
+      </div>
+      <ContextMenu
+        {...contextMenu}
+        at={menu ? contextMenu.at : null}
+        label={T.label}
+        fallbackFocusRef={scrollRef}
+      >
+        {menu}
+      </ContextMenu>
     </div>
   );
 }

@@ -9,10 +9,9 @@
 // 그 액션이 이 창에 있을 때만). 활성 체크아웃과 다른 머신의 탭(18-m7-plan M7-11 ③)은 이름 앞에 그 머신의 표지(글)를 단다 — 툴팁의
 // 경로는 그 머신의 경로다.
 
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import { DockviewDefaultTab, type IDockviewPanelHeaderProps } from "dockview-react";
 import { Pin } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { machineOf, unqualify } from "../checkout/checkout";
@@ -26,8 +25,9 @@ import { useGitHistoryStrings } from "../git/history/strings";
 import { useGitDecoration } from "../git/git-status";
 import { GitStatusMark, gitStatusTitle, gitToneClass } from "../git/git-status-mark";
 import { useAppStrings } from "../i18n/app-strings";
-import { useFirstShortcut, useKeymap, useKeymapPopup } from "../keymap/keymap-provider";
+import { useFirstShortcut, useKeymap } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
+import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../ui/context-menu";
 import { setTooltip } from "../ui/tooltip-dom";
 import type { EditorTabParams } from "./editor-tabs";
 import { useEditorWorkspace } from "./editor-workspace";
@@ -47,26 +47,6 @@ function useTabParams(
     return () => changed.dispose();
   }, [api]);
   return params;
-}
-
-function MenuItem({
-  children,
-  onSelect,
-  disabled,
-}: {
-  children: ReactNode;
-  onSelect(): void;
-  disabled?: boolean;
-}) {
-  return (
-    <ContextMenu.Item
-      onSelect={onSelect}
-      disabled={disabled}
-      className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-    >
-      {children}
-    </ContextMenu.Item>
-  );
 }
 
 export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams>) {
@@ -97,8 +77,7 @@ export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams
   const machine = machineOf(params.path, params.worktree);
   const otherMachine = machine !== useActiveMachine() ? machine : undefined;
   const shownPath = unqualify(params.path).path;
-  const [menuOpen, setMenuOpen] = useState(false);
-  useKeymapPopup(menuOpen);
+  const { menu, open } = useContextMenu();
 
   // ×는 dockview 의 기본 탭이 그려 속성을 넘길 길이 없다(이름도 영어 「Close tab」 으로 박혀 있다) — 그린 뒤 DOM 에 단다.
   const header = useRef<HTMLDivElement>(null);
@@ -121,95 +100,87 @@ export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams
   };
 
   return (
-    <ContextMenu.Root onOpenChange={setMenuOpen}>
-      <ContextMenu.Trigger asChild>
-        <div
-          data-editor-tab-header={props.api.id}
-          data-preview={params.preview ? "" : undefined}
-          data-dirty={dirty ? "" : undefined}
-          data-git={git?.tone}
-          ref={header}
-          title={
-            overClose
-              ? undefined
-              : params.git
-                ? `${props.api.title ?? ""}\n${gitDocumentDetail(params.git)}`
-                : params.db
-                  ? `${props.api.title ?? ""}\n${dbDocumentDetail(params.db)}`
-                  : git
-                    ? `${shownPath}\n${gitStatusTitle(git, gitStrings)}`
-                    : shownPath
-          }
-          onPointerOver={(e) => setOverClose((e.target as Element).closest(CLOSE) !== null)}
-          onPointerLeave={() => setOverClose(false)}
-          onDoubleClick={() => run("editor.toggleMaximized")}
-          className={`flex h-full items-center ${params.preview ? "italic" : ""} ${gitToneClass(git)}`}
-        >
-          <MachineMark machine={otherMachine} className="ml-1.5 not-italic" />
-          {params.pinned && <Pin size={11} aria-label={T.pinned} className="ml-1.5 flex-none" />}
-          {dirty && (
-            <span role="img" aria-label={T.unsaved} title={T.unsaved} className="ml-1.5 flex-none">
-              ●
-            </span>
-          )}
-          <GitStatusMark decoration={git} strings={gitStrings} className="ml-1.5 not-italic" />
-          <DockviewDefaultTab {...props} closeActionOverride={() => run("editor.closeTab")} />
-        </div>
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content
-          onCloseAutoFocus={(e) => e.preventDefault()}
-          className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
-        >
-          <MenuItem onSelect={() => run("editor.closeTab")}>{T.actions.closeTab}</MenuItem>
-          <MenuItem onSelect={() => run("editor.closeOtherTabs")}>
-            {T.actions.closeOtherTabs}
-          </MenuItem>
-          <MenuItem onSelect={() => run("editor.togglePin")}>
-            {params.pinned ? T.menu.unpin : T.menu.pin}
-          </MenuItem>
-          <MenuItem onSelect={() => run("editor.splitRight")}>{T.actions.splitRight}</MenuItem>
-          {viewer !== null && (
-            <>
-              <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-              {viewer !== "text" && (
-                <MenuItem onSelect={() => run("editor.openAsText")}>
-                  {T.actions.openAsText}
-                </MenuItem>
-              )}
-              {viewer !== "hex" && (
-                <MenuItem onSelect={() => run("editor.openAsHex")}>{T.actions.openAsHex}</MenuItem>
-              )}
-              {params.viewer !== undefined && (
-                <MenuItem onSelect={() => run("editor.openAsDefault")}>
-                  {T.actions.openAsDefault}
-                </MenuItem>
-              )}
-            </>
-          )}
-          <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-          <MenuItem onSelect={() => run("editor.copyPath")}>{T.actions.copyPath}</MenuItem>
-          <MenuItem onSelect={() => run("editor.reveal")}>{T.actions.reveal(platform)}</MenuItem>
-          <MenuItem onSelect={() => run("openWith.popup")}>{openWith.action}</MenuItem>
-          {!params.git && !params.db && registry.isAvailable("git.showFileHistory") && (
-            <>
-              <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-              <MenuItem
-                // 서브모듈 · 중첩 저장소 안의 파일(트리가 읽은 행으로 판정)은 끈다.
-                disabled={nestedRepository(windowFileTree(), params.path) !== undefined}
-                onSelect={() =>
-                  registry.run("git.showFileHistory", {
-                    path: params.path,
-                    ...(params.worktree !== undefined && { worktree: params.worktree }),
-                  })
-                }
-              >
-                {history.menu}
+    <>
+      <div
+        data-editor-tab-header={props.api.id}
+        onContextMenu={open}
+        data-preview={params.preview ? "" : undefined}
+        data-dirty={dirty ? "" : undefined}
+        data-git={git?.tone}
+        ref={header}
+        title={
+          overClose
+            ? undefined
+            : params.git
+              ? `${props.api.title ?? ""}\n${gitDocumentDetail(params.git)}`
+              : params.db
+                ? `${props.api.title ?? ""}\n${dbDocumentDetail(params.db)}`
+                : git
+                  ? `${shownPath}\n${gitStatusTitle(git, gitStrings)}`
+                  : shownPath
+        }
+        onPointerOver={(e) => setOverClose((e.target as Element).closest(CLOSE) !== null)}
+        onPointerLeave={() => setOverClose(false)}
+        onDoubleClick={() => run("editor.toggleMaximized")}
+        className={`flex h-full items-center ${params.preview ? "italic" : ""} ${gitToneClass(git)}`}
+      >
+        <MachineMark machine={otherMachine} className="ml-1.5 not-italic" />
+        {params.pinned && <Pin size={11} aria-label={T.pinned} className="ml-1.5 flex-none" />}
+        {dirty && (
+          <span role="img" aria-label={T.unsaved} title={T.unsaved} className="ml-1.5 flex-none">
+            ●
+          </span>
+        )}
+        <GitStatusMark decoration={git} strings={gitStrings} className="ml-1.5 not-italic" />
+        <DockviewDefaultTab {...props} closeActionOverride={() => run("editor.closeTab")} />
+      </div>
+      <ContextMenu {...menu} label={props.api.title ?? shownPath}>
+        <MenuItem onSelect={() => run("editor.closeTab")}>{T.actions.closeTab}</MenuItem>
+        <MenuItem onSelect={() => run("editor.closeOtherTabs")}>
+          {T.actions.closeOtherTabs}
+        </MenuItem>
+        <MenuItem onSelect={() => run("editor.togglePin")}>
+          {params.pinned ? T.menu.unpin : T.menu.pin}
+        </MenuItem>
+        <MenuItem onSelect={() => run("editor.splitRight")}>{T.actions.splitRight}</MenuItem>
+        {viewer !== null && (
+          <>
+            <MenuSeparator />
+            {viewer !== "text" && (
+              <MenuItem onSelect={() => run("editor.openAsText")}>{T.actions.openAsText}</MenuItem>
+            )}
+            {viewer !== "hex" && (
+              <MenuItem onSelect={() => run("editor.openAsHex")}>{T.actions.openAsHex}</MenuItem>
+            )}
+            {params.viewer !== undefined && (
+              <MenuItem onSelect={() => run("editor.openAsDefault")}>
+                {T.actions.openAsDefault}
               </MenuItem>
-            </>
-          )}
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+            )}
+          </>
+        )}
+        <MenuSeparator />
+        <MenuItem onSelect={() => run("editor.copyPath")}>{T.actions.copyPath}</MenuItem>
+        <MenuItem onSelect={() => run("editor.reveal")}>{T.actions.reveal(platform)}</MenuItem>
+        <MenuItem onSelect={() => run("openWith.popup")}>{openWith.action}</MenuItem>
+        {!params.git && !params.db && registry.isAvailable("git.showFileHistory") && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              // 서브모듈 · 중첩 저장소 안의 파일(트리가 읽은 행으로 판정)은 끈다.
+              disabled={nestedRepository(windowFileTree(), params.path) !== undefined}
+              onSelect={() =>
+                registry.run("git.showFileHistory", {
+                  path: params.path,
+                  ...(params.worktree !== undefined && { worktree: params.worktree }),
+                })
+              }
+            >
+              {history.menu}
+            </MenuItem>
+          </>
+        )}
+      </ContextMenu>
+    </>
   );
 }

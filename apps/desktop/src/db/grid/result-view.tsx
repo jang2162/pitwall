@@ -19,7 +19,6 @@
 // - 「다른 형식으로 복사」 는 Host 의 클립보드 쓰기로 쓴다(clipboard.ts — 비동기 뒤의 `navigator.clipboard.writeText` 는 WebKit
 //   이 거절할 수 있다).
 
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import type { ObjectRef, RpcClient, SqlDialect } from "@pitwall/rpc-client";
 import {
   type KeyboardEvent,
@@ -45,6 +44,7 @@ import type { ResultBuffer } from "./result-buffer";
 import { isEmptyPick, pickBlock } from "./selection";
 import { type DbGridStrings, useDbGridStrings } from "./strings";
 import { formatSize } from "./values";
+import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 
 export interface ResultViewProps {
   buffer: ResultBuffer;
@@ -216,9 +216,6 @@ function CopyAsMenu({
   );
 }
 
-const MENU_ITEM =
-  "flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active";
-
 export function ResultView(props: ResultViewProps) {
   // 결과와 무관한 화면 상태만 여기 — 결과에 묶인 것은 `ResultBody`(결과 id 를 키로).
   const [detail, setDetail] = useState(false);
@@ -241,6 +238,7 @@ function ResultBody({
   detail,
   setDetail,
 }: ResultViewProps & { detail: boolean; setDetail: (open: boolean) => void }) {
+  const { menu, open: openMenu } = useContextMenu();
   const T = useDbGridStrings();
   const themeValue = useTheme((s) => s.theme);
   const appearance = useTheme((s) => s.appearance);
@@ -366,51 +364,38 @@ function ResultBody({
         )}
       </div>
       <div className="flex min-h-0 flex-1">
-        <ContextMenu.Root>
-          <ContextMenu.Trigger asChild>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <ResultGrid
-                ref={(handle) => {
-                  grid.current = handle;
-                  if (gridRef) gridRef.current = handle;
-                }}
-                buffer={buffer}
-                colors={colors}
-                cellMark={cellMark}
-                onCellClick={onCellClick}
-                onCursor={(cell) => {
-                  setCursor(cell);
-                  onCursor?.(cell);
-                }}
-                onActivate={(cell) => {
-                  setCursor(cell);
-                  if (onActivate) onActivate(cell);
-                  else setDetail(true);
-                }}
-              />
-            </div>
-          </ContextMenu.Trigger>
-          <ContextMenu.Portal>
-            <ContextMenu.Content
-              data-testid="db-grid-menu"
-              className="min-w-[200px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm text-ui-foreground shadow-lg"
-            >
-              <ContextMenu.Item className={MENU_ITEM} onSelect={() => void copy("tsv")}>
-                {T.copy.copy}
-              </ContextMenu.Item>
-              <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-              {formats.map((f) => (
-                <ContextMenu.Item key={f} className={MENU_ITEM} onSelect={() => void copy(f)}>
-                  {T.copy.copyAsTitle}: {T.copy.format[f]}
-                </ContextMenu.Item>
-              ))}
-              <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
-              <ContextMenu.Item className={MENU_ITEM} onSelect={() => setDetail(true)}>
-                {T.detail.show}
-              </ContextMenu.Item>
-            </ContextMenu.Content>
-          </ContextMenu.Portal>
-        </ContextMenu.Root>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" onContextMenu={openMenu}>
+          <ResultGrid
+            ref={(handle) => {
+              grid.current = handle;
+              if (gridRef) gridRef.current = handle;
+            }}
+            buffer={buffer}
+            colors={colors}
+            cellMark={cellMark}
+            onCellClick={onCellClick}
+            onCursor={(cell) => {
+              setCursor(cell);
+              onCursor?.(cell);
+            }}
+            onActivate={(cell) => {
+              setCursor(cell);
+              if (onActivate) onActivate(cell);
+              else setDetail(true);
+            }}
+          />
+        </div>
+        <ContextMenu {...menu} label={T.copy.copy}>
+          <MenuItem onSelect={() => void copy("tsv")}>{T.copy.copy}</MenuItem>
+          <MenuSeparator />
+          {formats.map((f) => (
+            <MenuItem key={f} onSelect={() => void copy(f)}>
+              {T.copy.copyAsTitle}: {T.copy.format[f]}
+            </MenuItem>
+          ))}
+          <MenuSeparator />
+          <MenuItem onSelect={() => setDetail(true)}>{T.detail.show}</MenuItem>
+        </ContextMenu>
         {detail && (
           <aside
             className="flex w-80 min-w-0 shrink-0 flex-col border-l border-ui-border"

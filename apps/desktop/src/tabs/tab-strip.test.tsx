@@ -28,6 +28,7 @@ import type {
 } from "./contract";
 import type { TabsNative } from "./native";
 import { TabStrip, TabStripBar } from "./tab-strip";
+import { menuClosed } from "../test-support/menu";
 
 const NO_MARKS: TabMarks = { unsaved: false, approvals: 0, machine: null };
 
@@ -609,6 +610,7 @@ async function choose(id: string, label: string) {
     (el) => el.textContent === label,
   )!;
   await mouse(found, "click");
+  await menuClosed();
 }
 
 it("runs every context menu item on the tab it was opened on", async () => {
@@ -638,13 +640,16 @@ it("offers other windows, and drops what the tab or window cannot do", async () 
     [M.close, true],
     [M.closeOthers, false],
     [M.moveToNewWindow, false],
-    [M.moveToWindow, true],
+    ["webwork", true],
+    ["새 탭", true],
   ]);
-  const sub = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].at(-1)!;
-  await mouse(sub, "click");
-  const web = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].slice(-2);
-  expect(web.map((el) => el.textContent)).toEqual(["webwork", "새 탭"]);
-  await mouse(web[0]!, "click");
+  // 다른 창은 그 이름의 묶음 안에 있다.
+  const group = document.querySelector("[role=menu] [role=group]")!;
+  expect(document.getElementById(group.getAttribute("aria-labelledby")!)!.textContent).toBe(
+    M.moveToWindow,
+  );
+  await mouse(group.querySelector("[role=menuitem]")!, "click");
+  await menuClosed();
   expect(calls).toEqual([["move", "welcome-1", "main-2"]]);
 });
 
@@ -699,7 +704,7 @@ it("closes its menu when the tab it was opened on goes away", async () => {
   await mouse(tab("b"), "contextmenu");
   expect(menu()).not.toEqual([]);
   await send([project("a"), project("c")]);
-  expect(document.querySelector("[role=menu]")).toBeNull();
+  await menuClosed();
   // 옮겨 갔던 탭이 돌아와도 메뉴가 저절로 열리지 않는다.
   await send([project("a"), project("b"), project("c")]);
   expect(document.querySelector("[role=menu]")).toBeNull();

@@ -12,14 +12,12 @@
 
 import type { UiLogger } from "@pitwall/logger";
 import type { Project } from "@pitwall/rpc-client";
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import { GitBranch, Search, Star } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -32,7 +30,7 @@ import { useAppStrings } from "../i18n/app-strings";
 import { useProjectStrings } from "../layout/strings";
 import { type BundleRow, MachineMarks, useBundleRows } from "./machines";
 import { RemotePrompts } from "../checkout/remote-prompts";
-import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
+import { useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { McpConnections } from "../mcp/mcp-status";
 import { useOpenWith } from "../open-with/open-with";
 import { useHost, useRpcQuery } from "../rpc/host";
@@ -56,6 +54,7 @@ import {
 } from "./projects";
 import { useWelcomeStrings } from "./strings";
 import { WelcomeToolbar } from "./toolbar";
+import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../ui/context-menu";
 
 type Flow =
   | { kind: "idle" }
@@ -114,8 +113,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   /** 오류는 아니지만 알릴 것(만든 프로젝트가 열려던 파일을 포함하지 않음 등). */
   const [notice, setNotice] = useState<string>();
   const [dropping, setDropping] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  useKeymapPopup(menuOpen);
+  const { menu, open: openMenu } = useContextMenu();
   /** 왼쪽 탭(10-ui.md S1 · S8). */
   const [tab, setTab] = useState<"projects" | "remote">("projects");
   const showList = () => setTab("projects");
@@ -313,7 +311,6 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   // 클릭은 고르기만 한다(cmdk 는 클릭을 onSelect 로 보낸다). 키보드 Enter 의 onSelect 만 연다.
   const pointerSelect = useRef(false);
   const [menuTarget, setMenuTarget] = useState<BundleRow>();
-  const keepFocusOnClose = useRef(false);
   const onContextMenu = (e: MouseEvent) => {
     const id = (e.target as Element).closest("[cmdk-item]")?.getAttribute("data-value");
     const row = id ? byId(id) : undefined;
@@ -323,6 +320,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     }
     setChosen(row.id);
     setMenuTarget(row);
+    openMenu(e);
   };
 
   // 「원격 호스트」 를 보다가 검색 칸에서 목록을 다루는 키를 누르면 목록으로 돌아오기만 한다 — cmdk 가 보이지 않던 줄을 옮기거나 열지 않게
@@ -426,102 +424,87 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                 </>,
                 searchSlot,
               )}
-            <ContextMenu.Root onOpenChange={setMenuOpen}>
-              <ContextMenu.Trigger asChild>
-                <div
-                  className="min-h-0 flex-1 overflow-y-auto"
-                  onContextMenu={onContextMenu}
-                  // 검색 칸의 포커스를 지킨다 — 클릭한 뒤에도 ↑↓ · Enter 가 목록으로 간다.
-                  onMouseDown={(e) => e.preventDefault()}
-                >
-                  <Command.List label={T.list.label} className={`${COLUMN} py-1`}>
-                    {/* 목록을 받기 전에는 비었다고 하지 않는다. */}
-                    {!projects.isPending && (
-                      <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
-                        {list.length === 0 ? T.list.empty : T.list.noMatch}
-                      </Command.Empty>
-                    )}
-                    {list.map((row) => (
-                      <Command.Item
-                        key={row.id}
-                        value={row.id}
-                        keywords={[row.name, ...(row.project?.roots ?? []), ...row.tags]}
-                        onPointerDown={() => (pointerSelect.current = true)}
-                        onSelect={() => {
-                          if (pointerSelect.current) pointerSelect.current = false;
-                          else void openWindow({ projectId: row.id });
-                        }}
-                        onDoubleClick={() => void openWindow({ projectId: row.id })}
-                        className="flex h-[22px] cursor-default items-center gap-2 px-3 data-[selected=true]:bg-ui-active"
-                      >
-                        <Star
-                          aria-label={row.favorite ? T.list.favorite : undefined}
-                          aria-hidden={!row.favorite}
-                          className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent-text" : "invisible"}`}
-                        />
-                        <span className="w-[180px] flex-none truncate">{row.name}</span>
-                        {/* 경로는 앞에서 자른다 — 프로젝트를 가르는 것은 끝 조각이다. rtl 로 말줄임을 앞에 두고 글자 순서는 LRM 으로 지킨다.
+            <div
+              className="min-h-0 flex-1 overflow-y-auto"
+              onContextMenu={onContextMenu}
+              // 검색 칸의 포커스를 지킨다 — 클릭한 뒤에도 ↑↓ · Enter 가 목록으로 간다.
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              <Command.List label={T.list.label} className={`${COLUMN} py-1`}>
+                {/* 목록을 받기 전에는 비었다고 하지 않는다. */}
+                {!projects.isPending && (
+                  <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
+                    {list.length === 0 ? T.list.empty : T.list.noMatch}
+                  </Command.Empty>
+                )}
+                {list.map((row) => (
+                  <Command.Item
+                    key={row.id}
+                    value={row.id}
+                    keywords={[row.name, ...(row.project?.roots ?? []), ...row.tags]}
+                    onPointerDown={() => (pointerSelect.current = true)}
+                    onSelect={() => {
+                      if (pointerSelect.current) pointerSelect.current = false;
+                      else void openWindow({ projectId: row.id });
+                    }}
+                    onDoubleClick={() => void openWindow({ projectId: row.id })}
+                    className="flex h-[22px] cursor-default items-center gap-2 px-3 data-[selected=true]:bg-ui-active"
+                  >
+                    <Star
+                      aria-label={row.favorite ? T.list.favorite : undefined}
+                      aria-hidden={!row.favorite}
+                      className={`size-3 flex-none ${row.favorite ? "fill-current text-ui-accent-text" : "invisible"}`}
+                    />
+                    <span className="w-[180px] flex-none truncate">{row.name}</span>
+                    {/* 경로는 앞에서 자른다 — 프로젝트를 가르는 것은 끝 조각이다. rtl 로 말줄임을 앞에 두고 글자 순서는 LRM 으로 지킨다.
                           원격만인 줄은 이 머신의 경로가 없다 — 머신 표지가 그 줄을 가른다. */}
-                        <span
-                          dir="rtl"
-                          className="min-w-0 flex-1 truncate text-left text-ui-muted-foreground"
-                          title={row.project?.roots[0]}
-                        >
-                          {row.project && `\u200e${row.project.roots[0]}\u200e`}
-                        </span>
-                        <MachineMarks machines={row.machines} />
-                        <BranchTag
-                          name={(row.project && branchOf.get(row.project.id)) ?? undefined}
-                          label={T.list.branch}
-                        />
-                        {row.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </Command.Item>
+                    <span
+                      dir="rtl"
+                      className="min-w-0 flex-1 truncate text-left text-ui-muted-foreground"
+                      title={row.project?.roots[0]}
+                    >
+                      {row.project && `\u200e${row.project.roots[0]}\u200e`}
+                    </span>
+                    <MachineMarks machines={row.machines} />
+                    <BranchTag
+                      name={(row.project && branchOf.get(row.project.id)) ?? undefined}
+                      label={T.list.branch}
+                    />
+                    {row.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs"
+                      >
+                        {tag}
+                      </span>
                     ))}
-                  </Command.List>
-                </div>
-              </ContextMenu.Trigger>
-              <ContextMenu.Portal>
-                <ContextMenu.Content
-                  onCloseAutoFocus={(e) => {
-                    // 「다음에서 열기…」 는 팝업을 띄운다 — 메뉴가 닫히며 포커스를 목록에 돌려놓으면 팝업 입력 칸의 포커스를 뺏는다.
-                    // 그 항목일 때만 되돌리기를 막는다(다른 항목은 목록으로 돌아가야 키로 이어 다룬다).
-                    if (keepFocusOnClose.current) e.preventDefault();
-                    keepFocusOnClose.current = false;
-                  }}
-                  className="min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
-                >
-                  {menuTarget && (
-                    <>
-                      <MenuItem onSelect={() => void openWindow({ projectId: menuTarget.id })}>
-                        {T.menu.open}
-                      </MenuItem>
-                      {menuTarget.project && (
-                        <RowProjectMenu
-                          project={menuTarget.project}
-                          readOnly={readOnly}
-                          T={T}
-                          platform={platform}
-                          openWithLabel={openWithStrings.action}
-                          reveal={reveal}
-                          remove={removeProject}
-                          openWith={(project) => {
-                            keepFocusOnClose.current = true;
-                            openWith.openPopup({ projectId: project.id, name: project.name });
-                          }}
-                        />
-                      )}
-                    </>
+                  </Command.Item>
+                ))}
+              </Command.List>
+            </div>
+            <ContextMenu {...menu} label={menuTarget?.name ?? T.list.label}>
+              {menuTarget && (
+                <>
+                  <MenuItem onSelect={() => void openWindow({ projectId: menuTarget.id })}>
+                    {T.menu.open}
+                  </MenuItem>
+                  {menuTarget.project && (
+                    <RowProjectMenu
+                      project={menuTarget.project}
+                      readOnly={readOnly}
+                      T={T}
+                      platform={platform}
+                      openWithLabel={openWithStrings.action}
+                      reveal={reveal}
+                      remove={removeProject}
+                      openWith={(project) => {
+                        openWith.openPopup({ projectId: project.id, name: project.name });
+                      }}
+                    />
                   )}
-                </ContextMenu.Content>
-              </ContextMenu.Portal>
-            </ContextMenu.Root>
+                </>
+              )}
+            </ContextMenu>
           </Command>
         </section>
       </main>
@@ -646,31 +629,11 @@ function RowProjectMenu({
     <>
       <MenuItem onSelect={() => reveal(project)}>{T.menu.reveal(platform)}</MenuItem>
       <MenuItem onSelect={() => openWith(project)}>{openWithLabel}</MenuItem>
-      <ContextMenu.Separator className="my-1 h-px bg-ui-border" />
+      <MenuSeparator />
       {/* 단축키를 적지 않는다 — 메뉴가 열린 동안은 창 단축키가 꺼져(useKeymapPopup) ⌘⌫ 가 돌지 않는다. */}
       <MenuItem disabled={readOnly} onSelect={() => void remove(project)}>
         {T.menu.remove}
       </MenuItem>
     </>
-  );
-}
-
-function MenuItem({
-  children,
-  disabled,
-  onSelect,
-}: {
-  children: ReactNode;
-  disabled?: boolean;
-  onSelect(): void;
-}) {
-  return (
-    <ContextMenu.Item
-      disabled={disabled}
-      onSelect={onSelect}
-      className="flex h-[24px] cursor-default items-center gap-3 px-3 outline-none data-[disabled]:text-ui-muted-foreground data-[highlighted]:bg-ui-active"
-    >
-      {children}
-    </ContextMenu.Item>
   );
 }
