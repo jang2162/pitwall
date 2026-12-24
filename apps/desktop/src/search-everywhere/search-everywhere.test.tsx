@@ -3,6 +3,7 @@
 // 이동(`search.files` · 일치 글자 강조 · 최근 연 파일 먼저 · `파일:줄`), ⇧⇧ 의 전체 탭에 액션과 파일이 함께, ⌘⇧P 프로젝트 스위처가
 // 그 창을 열거나 앞으로 가져오는 명령을 부르는 것, ⌘E 최근 파일, 한글 입력 상태의 키, 한 창에 팝업이 하나뿐인 것.
 
+import { toastNodes } from "../test-support/toasts";
 import type {
   ConfigView,
   FsEntry,
@@ -687,7 +688,7 @@ it("says so when the worktree a recent file was opened from is gone", async () =
   await vi.waitFor(() => expect(selected()).toBe("file:/work/demo/src/lib.rs"));
   await press({ code: "Enter", key: "Enter" });
   await vi.waitFor(() => {
-    const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent);
+    const toasts = toastNodes().map((t) => t.textContent);
     expect(toasts.some((t) => t?.includes("파일을 열지 못했다: /work/demo/src/lib.rs"))).toBe(true);
   });
   // 지금 트리(메인 체크아웃)로 바꿔 열지 않는다.

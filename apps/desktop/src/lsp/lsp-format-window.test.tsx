@@ -6,6 +6,7 @@
 //
 // CodeMirror 는 불러올 때 macOS 인지 정한다(navigator.platform) — 그래서 불러오기 전에 Mac 으로 둔다.
 
+import { clearToasts, toastTexts } from "../test-support/toasts";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type {
@@ -21,7 +22,6 @@ import type {
   ProjectTrust,
 } from "@pitwall/rpc-client";
 import { createRoot, type Root } from "react-dom/client";
-import { toast } from "sonner";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
@@ -458,15 +458,10 @@ const formatted = (edits: unknown[] = [WHOLE]) => ({
   edits,
 });
 
-/**
- * 이 뒤로 뜬 토스트 글. sonner 의 토스트는 앞 시험의 것이 전역에 남고, 같은 알림(같은 등급 · 제목 — 같은 토스트 id)은 그 토스트를
- * 다시 그려 「새로 뜬 것」 으로 보이지 않는다 — 그래서 먼저 모두 닫고 사라질 때까지 기다린다.
- */
+/** 이 뒤로 뜬 토스트 글. 같은 알림은 떠 있는 토스트를 고쳐 쓰므로 앞 시험의 것을 먼저 걷는다. */
 async function toasts() {
-  await act(async () => void toast.dismiss());
-  await until(() => document.querySelectorAll("[data-sonner-toast]").length === 0);
-  return () =>
-    [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent ?? "");
+  await clearToasts();
+  return toastTexts;
 }
 
 const dirtyTabs = () =>

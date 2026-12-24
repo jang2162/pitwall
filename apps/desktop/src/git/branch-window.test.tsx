@@ -5,6 +5,7 @@
 // 거치고, 지운 · merge 한 뒤의 알림에 [되돌리기] 가 있다; 즐겨찾기가 프로젝트
 // 상태에 남는다; 워크트리를 고르면 M1-25 의 경로로 활성 워크트리가 바뀐다; ⇧⇧ 브랜치 탭에서 찾아 체크아웃한다; ⌃V 가 git 액션을 보인다.
 
+import { TOAST } from "../test-support/toasts";
 import type {
   ConfigView,
   FsEntry,
@@ -566,10 +567,10 @@ it("asks to force-delete only after the Host says the branch is not merged (2101
   );
 });
 
-/** 토스트(sonner)의 단추. */
+/** 토스트의 단추. */
 const toastButton = (label: string) =>
   vi.waitFor(() => {
-    const b = [...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button")].find(
+    const b = [...document.querySelectorAll<HTMLButtonElement>(`${TOAST} button`)].find(
       (e) => e.textContent === label,
     );
     if (!b) throw new Error(`no toast button ${label}`);

@@ -3,16 +3,16 @@
 
 import { type RefObject, useEffect, useState } from "react";
 
+import { MODAL } from "./modal-selector";
+
 /** 잠그는 시간(밀리초). 잠긴 동안의 키 · 포인터 누름은 이 시간을 처음부터 다시 센다. */
 export const ARM_DELAY_MS = 1000;
 
-const DIALOG = "[role=dialog], [role=alertdialog]";
-
 /** `el` 이 든 다이얼로그 위에 다른 다이얼로그가 있는가. 나중에 뜬 것이 문서의 뒤에 붙고 위에 그려진다. */
 function covered(el: Element | null | undefined): boolean {
-  const own = el?.closest(DIALOG);
+  const own = el?.closest(MODAL);
   if (!own) return false;
-  return [...document.querySelectorAll(DIALOG)].some(
+  return [...document.querySelectorAll(MODAL)].some(
     (other) =>
       !own.contains(other) &&
       (own.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,

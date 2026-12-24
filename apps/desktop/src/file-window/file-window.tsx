@@ -24,12 +24,12 @@ import {
 } from "dockview-react";
 import { FolderInput } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Toaster } from "sonner";
 
 import { createDocumentStore, FS_CHANGED_TOPIC, type FsChangedEvent } from "../editor/documents";
 import { editorActions } from "../editor/editor-actions";
 import { useEditorOperations } from "../editor/editor-operations";
 import { EditorPanel } from "../editor/editor-panel";
+import { Toasts } from "../ui/toast";
 import { EditorTabHeader } from "../editor/editor-tab";
 import { EDITOR_PANEL, EDITOR_TAB_HEADER, editorPanels } from "../editor/editor-tabs";
 import {
@@ -59,7 +59,6 @@ import {
   StatusBarProvider,
   useStatusBarItem,
 } from "../status-bar/status-bar";
-import { useTheme } from "../theme/theme-switcher";
 import { useFileWindowStrings } from "./strings";
 
 /** 이 창이 「프로젝트로 열기」 를 Rust 에 부탁한다. 시험은 가짜를 넘긴다. */
@@ -270,7 +269,6 @@ function FileWindowBody({
 }) {
   const strings = useProjectStrings();
   const T = useFileWindowStrings();
-  const appearance = useTheme((s) => s.appearance);
   const notify = useNotify();
   const { client } = useHost();
   const [api, setApi] = useState<DockviewApi>();
@@ -360,7 +358,7 @@ function FileWindowBody({
           {switcher.element}
           {editorOperations}
           {unsaved.element}
-          <Toaster theme={appearance} position="bottom-right" offset={{ bottom: 30, right: 12 }} />
+          <Toasts />
         </div>
       </PreviewHostProvider>
     </EditorWorkspaceProvider>

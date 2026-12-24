@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // 「환경 다시 읽기」: 성공하면 조용하고, 실패하면 알림(오류)이 하나 생긴다.
 
+import { clearToasts } from "../test-support/toasts";
 import { LocalizationProvider } from "@fluent/react";
 import type { Action } from "@pitwall/keymap";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { bundledLocalization } from "../i18n/testing";
@@ -30,9 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await act(async () => {
-    toast.dismiss();
-  });
+  await clearToasts();
   act(() => root?.unmount());
   root = undefined;
   action = undefined;

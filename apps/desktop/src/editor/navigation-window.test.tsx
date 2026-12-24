@@ -3,6 +3,7 @@
 // ⌘L · ⌘⇧O)와 마우스 4 · 5 버튼(합성 이벤트)으로 뒤로 · 앞으로를 본다. 정의 이동(M4-08)은 아직 없다 — 같은 위치로 가기
 // (`navigateTo`)를 부르는 「파일로 이동」(⌘⇧O `main.rs:7`)이 그 자리를 대신한다.
 
+import { toastNodes } from "../test-support/toasts";
 import { EditorSelection, EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type {
@@ -358,8 +359,7 @@ async function moveCursor(line: number) {
   );
 }
 
-const toasts = () =>
-  [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent ?? "");
+const toasts = () => toastNodes().map((t) => t.textContent ?? "");
 
 /** 줄로 이동(⌘L) 대화상자에 `text` 를 넣고 이동한다. */
 async function gotoLine(text: string) {

@@ -6,7 +6,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { act as reactAct } from "react";
-import { vi, it as vitestIt } from "vitest";
+import { it as vitestIt } from "vitest";
 
 const testToken = new AsyncLocalStorage<{ ended: boolean }>();
 let liveToken: { ended: boolean } | undefined;
@@ -77,43 +77,9 @@ it.each =
       timeout,
     );
 
-/** 시험이 끝났음을 알리고, 진행 중인 `act` 가 마치기를 기다린다(영영 안 끝나도 1 초만). 닫히는 중인 sonner 토스트가 다 지워지기도
- * 기다린다. `afterEach` 맨 앞(unmount 앞)에서 부른다. */
+/** 시험이 끝났음을 알리고, 진행 중인 `act` 가 마치기를 기다린다(영영 안 끝나도 1 초만). `afterEach` 맨 앞(unmount 앞)에서 부른다. */
 export async function endTest() {
   if (liveToken) liveToken.ended = true;
   await Promise.race([Promise.allSettled(inFlight), new Promise((r) => setTimeout(r, 1000))]);
   inFlight.clear();
-  await removingToastsGone();
-}
-
-/** 닫혀서 지워지는 중인 sonner 토스트(`li`). */
-export const REMOVING_TOAST = "[data-sonner-toast][data-removed=true]";
-
-// sonner 2 는 닫힌 토스트를 200 ms 뒤 Node 의 `setTimeout` 으로 지우고(`deleteToast`), 그 타이머를 unmount 가 치우지 않는다. 파일의
-// 마지막 시험이 토스트를 닫으면 그 타이머가 환경 teardown 뒤에 돌아 `ReferenceError: window is not defined` 로 vitest 가 시험은 다
-// 통과한 채 `Errors` 로 실패한다. 그래서 unmount 앞에서 그 `li` 가 DOM 에서 빠지기(= 타이머가 돈 것)를 기다린다. 토스트가 없으면
-// 곧바로 돌아와 기다림이 없다. 전역 `afterEach`(setupFiles)는 vitest 의 `sequence.hooks: "stack"` 으로 파일의 `afterEach` 뒤
-// (unmount 뒤)에 돌아 이 자리를 대신하지 못한다.
-// - act 로 감싸지 않는다: act 범위 안의 갱신은 범위가 끝나야 DOM 에 닿아 기다림이 끝나지 않는다. 대신 기다리는 동안만 act 환경을
-//   꺼서, 끝난 시험 뒤의 이 지우기가 「not wrapped in act」 경고를 내지 않게 한다.
-// - 시한은 200 ms 타이머가 부하에 밀려도 닿을 만큼 둔다. 넘으면 던지지 않고 경고만 남기고 그만둔다 — 그때는 지울 타이머가 이미
-//   없다(그 타이머가 돈 act 가 던져 쌓인 갱신이 버려졌거나, 가짜 타이머를 건 채 닫고 `useRealTimers()` 로 버렸다). 던지면 창 시험의
-//   `afterEach` 가 이 뒤의 unmount 를 건너뛰고, 남은 토스트 때문에 같은 파일의 뒤 시험도 매번 기다린 끝에 줄줄이 실패한다.
-async function removingToastsGone() {
-  if (typeof document === "undefined" || !document.querySelector(REMOVING_TOAST)) return;
-  const actEnvironment = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
-  try {
-    await vi
-      .waitFor(
-        () => {
-          if (document.querySelector(REMOVING_TOAST))
-            throw new Error("닫힌 sonner 토스트가 2 초 안에 지워지지 않았다");
-        },
-        { timeout: 2000, interval: 20 },
-      )
-      .catch((e: unknown) => console.warn(String(e)));
-  } finally {
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
-  }
 }

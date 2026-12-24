@@ -10,6 +10,7 @@
 //
 // 액션은 키 · 다른 행이 부르는 길 그대로 부른다(⌘↩ 키, `registry.run`).
 
+import { toastNodes } from "../../test-support/toasts";
 import { ActionRegistry } from "@pitwall/keymap";
 import type {
   ConfigView,
@@ -635,7 +636,7 @@ it("rolls back the selected file with ⌘⌥Z only after the confirmation", asyn
     row("changes:src/app.rs")!.closest<HTMLElement>("[data-commit-list]")!.focus(),
   );
   await key(document.activeElement!, { key: "z", code: "KeyZ", metaKey: true, altKey: true });
-  // 다이얼로그 안의 단추다 — 앞 시험의 토스트(sonner 는 시험 사이에 남는다)에도 「되돌리기」 가 있다.
+  // 다이얼로그 안의 단추다 — 앞 시험의 토스트(시험 사이에 남는다)에도 「되돌리기」 가 있다.
   const confirm = dialogButton(await confirmDialog(), "되돌리기");
   expect(calls("git.discard")).toHaveLength(0);
   await click(confirm);
@@ -847,12 +848,10 @@ function expectDanger(dialog: HTMLElement) {
   expect(document.activeElement).toBe(dialogButton(dialog, "취소"));
 }
 
-/** 제목에 `title` 이 든 토스트(sonner — 앞 시험의 토스트가 남아 있다)의 단추. */
+/** 제목에 `title` 이 든 토스트(앞 시험의 토스트가 남아 있다)의 단추. */
 const toastButton = (title: string, label: string) =>
   vi.waitFor(() => {
-    const toast = [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")].find((t) =>
-      t.textContent?.includes(title),
-    );
+    const toast = toastNodes().find((t) => t.textContent?.includes(title));
     const b = [...(toast?.querySelectorAll("button") ?? [])].find((e) => e.textContent === label);
     if (!b) throw new Error(`no toast button ${label} for ${title}`);
     return b;

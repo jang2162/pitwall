@@ -175,11 +175,14 @@ const CONTROLS =
 const MODIFIERS: ReadonlySet<string> = new Set(["Meta", "Control", "Alt", "Shift"]);
 
 /**
- * 단추 · 탭 · 체크박스에 포커스가 있을 때 수정 키와 함께 누른 키인가. 이 키는 엔진이 부품보다 먼저 본다: react-aria 는 ⌘ 이 눌린 Enter 도
- * 그 단추의 누름으로, ⌃⌥⇧ 가 눌린 화살표도 탭 이동으로 쓰고 전파를 끊어, 창에서 듣는 엔진에 닿지 않는다(오류 없이 단축키만 죽는다). 글을
- * 치는 칸 · 에디터 · 트리는 차례를 바꾸지 않는다 — 그쪽이 먼저 쓰고 남긴 키를 엔진이 받는 것이 규칙이다.
+ * 엔진이 부품보다 먼저 볼 키인가. 부품이 쓰고 전파를 끊으면 창에서 듣는 엔진에 닿지 않는다(오류 없이 단축키만 죽는다).
+ *
+ * - 단추 · 탭 · 체크박스에 포커스가 있을 때 수정 키와 함께 누른 키: react-aria 는 ⌘ 이 눌린 Enter 도 그 단추의 누름으로, ⌃⌥⇧ 가 눌린
+ *   화살표도 탭 이동으로 쓴다. 글을 치는 칸 · 에디터 · 트리는 차례를 바꾸지 않는다 — 그쪽이 먼저 쓰고 남긴 키를 엔진이 받는 것이 규칙이다.
+ * - F6: 토스트가 떠 있는 동안 react-aria 가 어디서 눌러도 토스트로 가는 키로 쓴다. ⇧F6 은 이름 바꾸기다.
  */
-function isChordOnControl(e: KeyboardEvent): boolean {
+function seesFirst(e: KeyboardEvent): boolean {
+  if (e.key === "F6") return true;
   if (!(e.metaKey || e.ctrlKey || e.altKey) || MODIFIERS.has(e.key)) return false;
   return e.target instanceof Element && e.target.matches(CONTROLS);
 }
@@ -314,10 +317,10 @@ export function KeymapProvider({
   bindingsRef.current = resolved.bindings;
 
   useEffect(() => {
-    /** 단추보다 먼저 엔진에 준 눌림. 버블 단계에서 다시 주지 않는다. */
+    /** 부품보다 먼저 엔진에 준 눌림. 버블 단계에서 다시 주지 않는다. */
     const early = new WeakSet<KeyboardEvent>();
     const onEarlyDown = (e: KeyboardEvent) => {
-      if (!isChordOnControl(e)) return;
+      if (!seesFirst(e)) return;
       early.add(e);
       if (!engine.keydown(e).handled) return;
       e.preventDefault();

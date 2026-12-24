@@ -3,6 +3,7 @@
 // Host 와 같은 규칙: 같은 이름이면 `CONFLICT` 이고 아무것도 바꾸지 않는다)에 붙여, 조작마다 트리 · 디스크 · 열린 탭이 일치하는지
 // 본다. 이름 바꾸기(⇧F6) · 드래그 이동 · ⌥+드래그 복사(포인터 이벤트) · 드래그 취소 · 삭제(⌫, 확인 · 휴지통 없음 → 영구 삭제 확인) · 이름 겹침 · Finder 드롭.
 
+import { toastNodes } from "../test-support/toasts";
 import type {
   ConfigView,
   FsEntry,
@@ -407,8 +408,7 @@ const selectedRow = () =>
     ?.getAttribute("data-path");
 const tabTitles = () =>
   [...document.querySelectorAll<HTMLElement>("[data-editor-tab-header]")].map((t) => t.textContent);
-const toasts = () =>
-  [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent ?? "");
+const toasts = () => toastNodes().map((t) => t.textContent ?? "");
 const fsCalls = (method: string) => host.calls.filter((c) => c.method === method);
 
 async function mouse(el: Element, type: "click" | "dblclick" | "contextmenu") {

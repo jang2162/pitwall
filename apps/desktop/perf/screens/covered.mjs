@@ -160,6 +160,27 @@ await Promise.all([
     await t.pause(200);
     check("풀린 뒤", await t.mcp(), ["once"]);
   }),
+  scenario("토스트가 떠 있는 동안", async (t, check) => {
+    // 토스트도 `role=alertdialog` 다. 가린 창으로 세면 잠금이 영영 풀리지 않는다.
+    await t.page.evaluate(() =>
+      window.__emit("notification.show", {
+        level: "error",
+        message: "notification-dropped-too-large",
+      }),
+    );
+    await t.page.getByText("너무 커서 빠졌다 (×2)").waitFor();
+    await t.page.getByRole("treeitem", { name: /README/ }).click();
+    await t.page.keyboard.press("Shift+F6");
+    await t.page.getByTestId("file-name-dialog").waitFor();
+    check("⇧F6 은 이름 바꾸기다", await t.page.getByTestId("file-name-dialog").count(), 1);
+    await t.page.keyboard.press("Escape");
+    await t.page.getByTestId("file-name-dialog").waitFor({ state: "detached" });
+    await t.ask({ text: HOST });
+    await t.pause(UNLOCK);
+    await t.press("예");
+    await t.pause(200);
+    check("호스트 키에 답한다", await t.git(), YES);
+  }),
   scenario("창에 다녀온 뒤 오래 누른 Space", async (t, check) => {
     await t.ask({ text: HOST });
     await t.pause(UNLOCK);

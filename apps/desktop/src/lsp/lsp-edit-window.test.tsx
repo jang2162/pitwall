@@ -6,6 +6,7 @@
 //
 // CodeMirror 는 불러올 때 macOS 인지 정한다(navigator.platform) — 그래서 불러오기 전에 Mac 으로 둔다.
 
+import { clearToasts, toastTexts } from "../test-support/toasts";
 import { EditorView } from "@codemirror/view";
 import type {
   ConfigView,
@@ -20,7 +21,6 @@ import type {
   ProjectTrust,
 } from "@pitwall/rpc-client";
 import { createRoot, type Root } from "react-dom/client";
-import { toast } from "sonner";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
@@ -701,24 +701,11 @@ it("asks for quick fixes with only the diagnostics of the code action server fro
   expect(currentPopup(view())).toBeNull();
 });
 
-/** 지금 떠 있는 알림의 글. sonner 의 토스트는 앞 시험의 것이 전역에 남는다 — 견줄 때는 시험 앞의 것을 빼거나 먼저 걷는다. */
-const toastTexts = () =>
-  [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent ?? "");
 /** `check` 가 참이 될 때까지(최대 2 s — 시험 시한보다 단언이 먼저 실패하게) 기다린다. 단언하지 않는다. */
 const waitFor = async (check: () => boolean) => {
   const deadline = Date.now() + 2000;
   while (!check() && Date.now() < deadline) await settle();
 };
-/**
- * 앞 시험의 토스트를 걷는다. sonner 는 전역 상태이고 토스트 id 가 `등급:제목`(notifications.tsx)이라, 같은 제목이 남아 있으면 새
- * 알림이 그 자리를 덮어써 새로 뜬 것으로 보이지 않는다.
- */
-async function clearToasts() {
-  await act(async () => void toast.dismiss());
-  await waitFor(() => toastTexts().length === 0);
-  expect(toastTexts()).toEqual([]);
-}
-
 /** `run` 동안 처리되지 않은 거부를 모은다. */
 async function rejectionsDuring(run: () => Promise<void>): Promise<unknown[]> {
   const rejections: unknown[] = [];

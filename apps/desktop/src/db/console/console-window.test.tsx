@@ -10,6 +10,7 @@
 //
 // Glide 는 canvas 라 happy-dom 에서 그릴 수 없어 기록하는 가짜로 바꾼다(결과 그리드 자체는 src/db/grid 의 시험이 본다).
 
+import { clearToasts, toastNodes } from "../../test-support/toasts";
 import { EditorView } from "@codemirror/view";
 import type {
   ConfigView,
@@ -25,7 +26,6 @@ import type {
 import type { DockviewApi } from "dockview-react";
 import { forwardRef, useImperativeHandle } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { toast } from "sonner";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../../extensions/theme-default/themes/default.json";
@@ -1090,15 +1090,14 @@ it("tells once about transactions Host rolled back while no one was attached", a
     },
   ];
   await mount();
-  const toasts = () =>
-    [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent);
+  const toasts = () => toastNodes().map((t) => t.textContent);
   await vi.waitFor(() =>
     expect(toasts()).toEqual([expect.stringContaining("보는 사람이 없어 롤백한 트랜잭션")]),
   );
   expect(toasts()[0]).toContain("dev db");
   expect(toasts()[0]).toContain("10분 기다린 뒤 롤백했다");
-  // 토스트는 sonner 의 전역 상태라 창을 다시 열어도 남는다 — 걷은 뒤 다시 연다.
-  await act(async () => void toast.dismiss());
+  // 토스트는 모듈 전역이라 창을 다시 열어도 남는다 — 걷은 뒤 다시 연다.
+  await clearToasts();
   await settle();
   await restart();
   await vi.waitFor(() => expect(callsOf("db.session.unattendedRollbacks")).toHaveLength(2));

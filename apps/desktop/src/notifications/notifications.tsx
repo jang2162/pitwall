@@ -11,14 +11,13 @@
 // 이 창의 언어로 만든다.
 //
 // 토스트는 폭주해도 쌓이지 않는다(`ToastGate`): 같은 등급 · 같은 제목은 떠 있는 토스트 하나를 덮어쓰며 횟수를 붙이고, 동시에
-// 떠 있는 토스트는 `TOAST_LIMIT` 개까지다 — 넘는 알림은 기록에만 남는다. sonner 는 보이는 수(`visibleToasts`)만 줄일 뿐
-// 받은 토스트를 모두 DOM 과 타이머로 들고 있기 때문이다.
+// 떠 있는 토스트는 `TOAST_LIMIT` 개까지다 — 넘는 알림은 기록에만 남는다. 오류 토스트는 저절로 닫히지 않으므로, 자리가 없으면 가장 오래된
+// 오류 토스트가 비켜 준다(기록과 배지에는 남는다). 그러지 않으면 오류 셋이 뜬 뒤로 아무 알림도 보이지 않는다.
 //
 // 진행 중인 일(fetch 등)은 `useProgressNotify` 로 낸다: 토스트와 기록에 같은 [취소] 가 달리고, 일이 끝나면 기록의 그 행과 토스트를
 // 걷는다 — 끝난 일이 「…하는 중」 으로 남지 않는다(실기 V1 1회차 O-5). [취소] 로 끝난 일은 그 행이 「…를 취소했다」 로 남는다
-// (`cancelled` — 토스트 없이 기록에만, V1 e2e1-b 리뷰). 진행 토스트는 합치지 않고 저마다 id 를 갖는다. 같은 제목의
-// 토스트를 같은 id 로 다시 띄우면, 앞 토스트를 단추로 닫은 직후 sonner 가 늦게 보내는 닫기(`requestAnimationFrame`)가 새 토스트를
-// 지운다(F-5 — 두 번째 fetch 의 [취소] 가 사라졌다).
+// (`cancelled` — 토스트 없이 기록에만, V1 e2e1-b 리뷰). 진행 토스트는 합치지 않고 저마다 id 를 갖는다 — 앞
+// 진행을 닫는 일이 같은 제목의 다음 진행을 지우지 않게(F-5 — 두 번째 fetch 의 [취소] 가 사라졌다).
 
 import { useLocalization } from "@fluent/react";
 import type { EventMessage, RpcClient } from "@pitwall/rpc-client";
@@ -33,12 +32,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { toast } from "sonner";
 import { createStore, type StoreApi, useStore } from "zustand";
 
 import { useProjectStrings } from "../layout/strings";
 import { useHost } from "../rpc/host";
 import { Button } from "../ui/button";
+import { toast, TOAST_LIMIT } from "../ui/toast";
 
 export type NotificationLevel = "info" | "warning" | "error";
 
@@ -152,20 +151,27 @@ export function createNotificationStore(): NotificationStore {
   }));
 }
 
-/** 동시에 떠 있는 토스트의 최대 수. sonner 의 기본 보이는 수(3)와 같다. */
-export const TOAST_LIMIT = 3;
+export { TOAST_LIMIT };
+
+/** 저절로 닫히는 토스트가 떠 있는 시간(밀리초). */
+const TOAST_MS = 4000;
 
 /** 떠 있는 토스트(키 → 합친 횟수). 토스트가 닫히면(자동 · 손) 빠진다. 창 하나에 하나다. */
 export class ToastGate {
-  private readonly open = new Map<string, number>();
+  private readonly open = new Map<string, { count: number; error: boolean }>();
 
   /** 띄울 수 있으면 이 키로 합친 횟수(처음이면 1), 상한에 걸려 띄우지 않으면 `undefined`. */
-  admit(key: string): number | undefined {
-    const count = this.open.get(key);
-    if (count === undefined && this.open.size >= TOAST_LIMIT) return undefined;
-    const next = (count ?? 0) + 1;
-    this.open.set(key, next);
-    return next;
+  admit(key: string, error = false): number | undefined {
+    const now = this.open.get(key);
+    if (now === undefined && this.open.size >= TOAST_LIMIT) return undefined;
+    const count = (now?.count ?? 0) + 1;
+    this.open.set(key, { count, error });
+    return count;
+  }
+
+  /** 자리가 없을 때 비켜 줄 토스트 — 떠 있는 지 가장 오래된 오류. */
+  oldestError(): string | undefined {
+    return [...this.open].find(([, t]) => t.error)?.[0];
   }
 
   release(key: string): void {
@@ -215,7 +221,7 @@ export function useNotifications<T>(selector: (state: NotificationState) => T): 
 }
 
 /**
- * 토스트는 단추 하나(sonner 의 `action`)만 그린다 — `actions` 가 있으면 본문 아래에 단추 줄을 그린다(첫 단추는 `action`). 누르면
+ * 토스트는 단추 하나(`action`)만 그린다 — `actions` 가 있으면 본문 아래에 단추 줄을 그린다(첫 단추는 `action`). 누르면
  * 기록의 그 단추와 함께 꺼진다(`act`). 단추가 `actions` 에 없으면 `undefined` — 본문 글 그대로다.
  */
 function extraButtons(
@@ -240,7 +246,7 @@ function extraButtons(
   );
 }
 
-const TOASTS = { info: toast.info, warning: toast.warning, error: toast.error } as const;
+const COLORS = { info: "info", warning: "warn", error: "danger" } as const;
 
 /** `notify` 가 돌려주는 손잡이. */
 export interface NotificationHandle {
@@ -264,30 +270,38 @@ export function useRetirableNotify(): (input: NotificationInput) => Notification
     (input: NotificationInput): NotificationHandle => {
       const item = store.getState().push(input);
       const key = `${input.level}:${input.title}`;
-      const count = gate.admit(key);
-      const release = () => gate.release(key);
+      const error = input.level === "error";
+      let count = gate.admit(key, error);
+      if (count === undefined) {
+        const oldest = gate.oldestError();
+        if (oldest !== undefined) {
+          toast.close(oldest);
+          count = gate.admit(key, error);
+        }
+      }
+      const { action } = input;
       const show = (withAction: boolean) =>
-        TOASTS[input.level](
-          count !== undefined && count > 1 ? repeatedRef.current(input.title, count) : input.title,
+        toast(
           {
             id: key,
+            color: COLORS[input.level],
+            title:
+              count !== undefined && count > 1
+                ? repeatedRef.current(input.title, count)
+                : input.title,
             description: extraButtons(input, item.id, withAction, store) ?? input.body,
-            // 같은 id 로 다시 그리면 sonner 는 옛 옵션에 덮어쓴다 — 단추를 없앨 때는 `undefined` 를 적어 넘긴다.
-            // 단추를 누르면 sonner 가 토스트를 닫지만 `onDismiss` 는 부르지 않는다 — 여기서 놓는다(놓지 않으면 그 제목이 떠 있는
-            // 것으로 남아 다음 알림에 횟수가 붙고, 그런 제목이 쌓이면 상한에 걸려 토스트가 뜨지 않는다).
             action:
-              withAction && input.action
+              withAction && action
                 ? {
-                    label: input.action.label,
-                    onClick: () => {
-                      release();
+                    label: action.label,
+                    onPress: () => {
+                      toast.close(key);
                       store.getState().act(item.id);
                     },
                   }
                 : undefined,
-            onDismiss: release,
-            onAutoClose: release,
           },
+          { timeout: TOAST_MS, onClose: () => gate.release(key) },
         );
       if (count !== undefined) show(true);
       return {
@@ -333,11 +347,8 @@ export function useProgressNotify(): (input: ProgressInput) => ProgressHandle {
     (input: ProgressInput): ProgressHandle => {
       // 단추는 토스트 id 를 알아야 한다 — id 는 기록 행의 id 로 짓는다.
       let toastId = "";
-      // 닫은 토스트의 `onDismiss` 는 sonner 가 다음 프레임에 부른다 — 창이 가려져 프레임이 멈추면 오지 않으므로 닫을 때 직접 놓는다.
       const close = () => {
-        if (!gate.isOpen(toastId)) return;
-        gate.release(toastId);
-        toast.dismiss(toastId);
+        if (gate.isOpen(toastId)) toast.close(toastId);
       };
       const cancel = input.cancel && {
         label: input.cancel.label,
@@ -354,23 +365,21 @@ export function useProgressNotify(): (input: ProgressInput) => ProgressHandle {
           true,
         );
       toastId = `progress:${item.id}`;
-      const release = () => gate.release(toastId);
       if (gate.admit(toastId) !== undefined)
-        toast.info(input.title, {
-          id: toastId,
-          // 끝날 때까지 둔다 — 진행 중인 일의 [취소] 가 몇 초 뒤 사라지지 않게. 끝나면 `end` 가 걷는다.
-          duration: Infinity,
-          action: cancel && {
-            label: cancel.label,
-            onClick: (event) => {
-              // 닫기는 단추(`cancel.run`)가 한다.
-              event.preventDefault();
-              store.getState().act(item.id);
-            },
+        toast(
+          {
+            id: toastId,
+            color: "info",
+            title: input.title,
+            // 끝날 때까지 둔다 — 진행 중인 일의 [취소] 가 몇 초 뒤 사라지지 않게. 끝나면 `end` 가 걷는다.
+            progress: "indeterminate",
+            ...(cancel && {
+              cancelLabel: cancel.label,
+              onCancel: () => void store.getState().act(item.id),
+            }),
           },
-          onDismiss: release,
-          onAutoClose: release,
-        });
+          { onClose: () => gate.release(toastId) },
+        );
       let ended = false;
       return {
         end: () => {

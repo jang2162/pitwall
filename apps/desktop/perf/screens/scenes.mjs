@@ -401,6 +401,22 @@ export const SCENES = {
       await p.getByTestId("unsaved-dialog").waitFor();
     }),
   },
+  toasts: {
+    kind: "project",
+    open: withFile(async (p) => {
+      for (const [level, body] of [
+        ["error", "disk full: /Users/demo/work/billing-api"],
+        ["warning", "토픽 fs.changed"],
+        ["info", undefined],
+      ])
+        await p.evaluate((n) => window.__emit("notification.show", n), {
+          level,
+          message: "notification-dropped-too-large",
+          ...(body && { body }),
+        });
+      await settle(p, 500);
+    }),
+  },
   "db-console": {
     kind: "project",
     open: action("toolWindow.database", async (p) => {

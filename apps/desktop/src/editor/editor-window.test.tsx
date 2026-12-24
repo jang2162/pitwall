@@ -3,6 +3,7 @@
 // 커서 자리가 되고, 같은 파일은 그 탭을 다시 쓰고, ⌘⌥E 가 활성 탭의 파일 · 줄 · 열을 openWith.run 에 넘기고, ⌘\ 로 나눈 두 그룹이
 // 스크롤을 따로 갖고, 탭 단축키(⌘W · ⌘⌥W · ⌃Tab)가 돈다. 편집 · 저장 · 외부 변경(M1-13 완료 기준 ①~⑤)도 여기서 본다.
 
+import { toastNodes } from "../test-support/toasts";
 import { StateEffect } from "@codemirror/state";
 import { EditorView, showTooltip, type Tooltip } from "@codemirror/view";
 import type {
@@ -679,7 +680,7 @@ it("says why a file could not be opened", async () => {
   await mount();
   await openRequest("/work/demo/gone.rs", 3);
   expect(editorTabs()).toEqual([]);
-  const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent);
+  const toasts = toastNodes().map((t) => t.textContent);
   expect(toasts.some((t) => t?.includes("파일을 열지 못했다: /work/demo/gone.rs"))).toBe(true);
 });
 
@@ -986,7 +987,7 @@ it("says so when a saved tab's worktree is gone, instead of dropping it or openi
   await restart();
   expect(editorTabs().map((t) => t.path)).toEqual([LIB, MAIN]);
   await vi.waitFor(() => {
-    const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent);
+    const toasts = toastNodes().map((t) => t.textContent);
     expect(toasts.some((t) => t?.includes(`파일을 열지 못했다: ${README}`))).toBe(true);
   });
   expect(readScopes(README)).not.toContain(null);

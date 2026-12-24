@@ -21,6 +21,7 @@ import {
   TABS_CHANGED_EVENT,
   TABS_FAILED_EVENT,
 } from "./contract";
+import { MODAL } from "../ui/modal-selector";
 
 /** 닫기 확인의 질문을 띄우기 앞에 할 일: 숨은 탭이면 자기를 보인다. 창이 웹뷰 하나인 창에는 없다. */
 export type BeforeAsk = () => Promise<void>;
@@ -119,8 +120,7 @@ let checking: Check | undefined;
 const TURN_POLL_MS = 100;
 
 /** 사람의 차례이거나(질문이 떠 있다) 사람이 고른 일을 하는 중이다(저장 등). */
-const isBusyForPerson = () =>
-  document.querySelector('[role="dialog"], [role="alertdialog"]') !== null || isCloseWorkRunning();
+const isBusyForPerson = () => document.querySelector(MODAL) !== null || isCloseWorkRunning();
 
 /**
  * 확인이 도는데 닫기가 또 왔다: 사람이 다시 요청했다. 질문이 떠 있거나 저장하는 중이면 받았다고 한다. 아직 아니면 그렇게 될 때 한다 — 질문이

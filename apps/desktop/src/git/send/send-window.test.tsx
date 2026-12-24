@@ -7,6 +7,7 @@
 // 가짜 Host 는 연결 대상마다 따로이고 실제 범위 규칙대로 거절한다(fake-send-host.ts — M7-11 리뷰 B1). 이 머신(`?project=p1`)과 다른
 // 머신 `MINI` 의 멤버(`r1`)가 **같은 작업 트리 경로**(`/work/demo`)를 가진다 — 머신을 섞으면 경로가 같아 티가 나지 않는 자리를 잡는다.
 
+import { clearToasts, TOAST, toastNodes } from "../../test-support/toasts";
 import { EditorView } from "@codemirror/view";
 import { ActionRegistry } from "@pitwall/keymap";
 import type { DockviewApi } from "dockview-react";
@@ -343,6 +344,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await endTest();
+  await clearToasts();
   await reactAct(async () => root?.unmount());
   root = undefined;
   dock = undefined;
@@ -388,7 +390,7 @@ const items = () => [...document.querySelectorAll<HTMLElement>("[data-checkout]"
 const itemFor = (machine: string, worktree?: string) =>
   items().find((e) => e.dataset.checkout === `checkout:${machine}:${worktree ?? ""}`);
 const confirm = () => document.querySelector<HTMLElement>("[data-testid=git-send-confirm]");
-const toasts = () => [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")];
+const toasts = () => toastNodes();
 const toastWith = (text: string) => toasts().find((t) => t.textContent?.includes(text));
 const sendCalls = (host: FakeGitHost) =>
   host.repo.calls.filter((c) => c.method.startsWith("git.send.") || c.method === "git.reset");
@@ -506,9 +508,9 @@ it("undoes a fast-forward on the target only while its ref has not moved since",
   await sendTo(MINI);
   const undoButton = async () =>
     vi.waitFor(() => {
-      const button = [
-        ...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button"),
-      ].find((b) => b.textContent === "되돌리기");
+      const button = [...document.querySelectorAll<HTMLButtonElement>(`${TOAST} button`)].find(
+        (b) => b.textContent === "되돌리기",
+      );
       expect(button).toBeDefined();
       return button!;
     });
@@ -538,9 +540,9 @@ it("undoes an untouched fast-forward on the target machine", async () => {
   await mount();
   await sendTo(MINI);
   const button = await vi.waitFor(() => {
-    const found = [
-      ...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button"),
-    ].find((b) => b.textContent === "되돌리기");
+    const found = [...document.querySelectorAll<HTMLButtonElement>(`${TOAST} button`)].find(
+      (b) => b.textContent === "되돌리기",
+    );
     expect(found).toBeDefined();
     return found!;
   });

@@ -8,6 +8,7 @@
 // 그 인코딩이 `UTF-8` 이면 깨진 바이트를 U+FFFD 로 푼 `lossy`, 크기 등급은 limits.ts 의 기준값). 큰 파일은 바이트를 만들지 않는 가상
 // 파일(`virtual`)이다.
 
+import { toastNodes } from "../test-support/toasts";
 import { EditorView } from "@codemirror/view";
 import type {
   ConfigView,
@@ -454,8 +455,7 @@ async function typeInto(input: HTMLInputElement, value: string) {
   });
 }
 
-const toasts = () =>
-  [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent ?? "");
+const toasts = () => toastNodes().map((t) => t.textContent ?? "");
 const notice = () => document.querySelector<HTMLElement>("[data-editor-tab] [role=status]");
 const hexRows = () =>
   [...document.querySelectorAll<HTMLElement>("[data-hex-row]")].map((r) => ({

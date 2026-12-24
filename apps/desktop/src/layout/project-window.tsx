@@ -52,7 +52,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Toaster } from "sonner";
 import { useStore } from "zustand";
 
 import { createDocumentStore, FS_CHANGED_TOPIC, type FsChangedEvent } from "../editor/documents";
@@ -65,6 +64,7 @@ import { formatMiB } from "../editor/viewers";
 import { editorActions } from "../editor/editor-actions";
 import { useEditorOperations } from "../editor/editor-operations";
 import { EditorPanel } from "../editor/editor-panel";
+import { Toasts } from "../ui/toast";
 import { EditorTabHeader } from "../editor/editor-tab";
 import { EDITOR_PANEL, EDITOR_TAB_HEADER, editorPanels, tabParams } from "../editor/editor-tabs";
 import {
@@ -195,7 +195,6 @@ import { useRemoteWindowClose } from "../terminal/remote-close";
 import { ReattachBanner, ReattachFeature, windowReattach } from "../terminal/reattach";
 import { windowTerminals } from "../terminal/terminal-tabs";
 import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-window";
-import { useTheme } from "../theme/theme-switcher";
 import { CheckoutTrust, TrustProvider } from "../trust/trust";
 import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { Tooltip } from "../ui/tooltip";
@@ -1260,7 +1259,6 @@ function ProjectWindowBody({
   onDockApi?(api: DockviewApi): void;
 }) {
   const strings = useProjectStrings();
-  const appearance = useTheme((s) => s.appearance);
   const notify = useNotify();
   const { client } = useHost();
   const [api, setApi] = useState<DockviewApi>();
@@ -1637,12 +1635,7 @@ function ProjectWindowBody({
                       {runClose.element}
                     </TargetMachineProvider>
                     {remoteClose.element}
-                    {/* 상태바(22px) 위에 띄운다. */}
-                    <Toaster
-                      theme={appearance}
-                      position="bottom-right"
-                      offset={{ bottom: 30, right: 12 }}
-                    />
+                    <Toasts />
                   </div>
                 )}
               </ProjectWindowContent>

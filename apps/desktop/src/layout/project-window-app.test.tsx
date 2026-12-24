@@ -3,6 +3,7 @@
 // 없이 바뀌는 것, 백그라운드 작업이 상태바에 진행률로 보이고 취소되는 것, 오류 알림이 토스트로 뜨고 알림 툴 윈도우에 남으며
 // 오른쪽 툴 윈도우 바의 알림 단추에 배지로 세어지는 것.
 
+import { toastNodes } from "../test-support/toasts";
 import type { ConfigView, HostInfo, KeymapFile, TaskInfo } from "@pitwall/rpc-client";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -259,7 +260,7 @@ it("shows a demo task's progress in the status bar and stops it with the cancel 
   expect(host.cancelled).toEqual([7]);
   expect(statusItem("tasks")!.textContent).toBe("");
   // 취소는 실패가 아니다 — 알림을 내지 않는다.
-  expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+  expect(toastNodes()[0] ?? null).toBeNull();
 });
 
 // V1-01: 멈출 수 없게 된 작업(팩을 보내기 시작한 push)은 취소 단추 대신 「취소할 수 없음」 을 보인다.
@@ -308,7 +309,7 @@ it("toasts an error, keeps it in the notifications tool window and badges the no
   );
   await settle();
 
-  const toasts = [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent);
+  const toasts = toastNodes().map((t) => t.textContent);
   expect(toasts.some((t) => t?.includes("작업을 시작하지 못했다"))).toBe(true);
   expect(toasts.some((t) => t?.includes("작업 실패: index") && t.includes("disk gone"))).toBe(true);
   expect(badge()).toBe("2");

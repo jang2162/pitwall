@@ -2,11 +2,12 @@
 // 알림 폭주: 토스트는 합치고 상한을 두어 쌓이지 않고, 기록은 상한(200)까지 남는다. Host 알림(`notification.show`)은 이 창의
 // 언어로 만들어 같은 기록에 들어간다.
 
+import { clearToasts, toastButton, toastNodes, toastTexts } from "../test-support/toasts";
+import { Toasts } from "../ui/toast";
 import { LocalizationProvider } from "@fluent/react";
 import { createMemoryTransportPair, RpcClient } from "@pitwall/rpc-client";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { toast, Toaster } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { bundledLocalization, KO_PROJECT } from "../i18n/testing";
@@ -42,12 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  // sonner 의 토스트 목록은 모듈 전역이다 — 다음 시험에 남지 않게 닫는다. 닫힌 토스트는 sonner 가 200ms 타이머로 DOM 에서
-  // 걷는다. 그 타이머를 남긴 채 끝내면 부하에서 환경이 내려간 뒤에 터지므로(`window is not defined`) 걷힐 때까지 기다린다.
-  await act(async () => {
-    toast.dismiss();
-  });
-  await vi.waitFor(() => expect(toastNodes()).toHaveLength(0), { timeout: 5000 });
+  await clearToasts();
   act(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
@@ -70,14 +66,13 @@ async function mount(store: NotificationStore, client?: RpcClient, projectId?: s
       <LocalizationProvider l10n={bundledLocalization("ko")}>
         <NotificationProvider store={store}>
           <Notifier client={client} projectId={projectId} />
-          <Toaster />
+          <Toasts />
         </NotificationProvider>
       </LocalizationProvider>,
     ),
   );
 }
 
-const toastNodes = () => [...document.querySelectorAll<HTMLElement>("[data-sonner-toast]")];
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 
 it("merges the same error into one toast with a count, but records every one", async () => {
@@ -97,12 +92,25 @@ it("keeps at most TOAST_LIMIT toasts open and only records the rest", async () =
   const store = createNotificationStore();
   await mount(store);
   await act(async () => {
-    for (let i = 0; i < 100; i++) notify({ level: "error", title: `오류 ${i}` });
+    for (let i = 0; i < 100; i++) notify({ level: "info", title: `알림 ${i}` });
   });
   await settle();
-  expect(toastNodes().length).toBeLessThanOrEqual(TOAST_LIMIT);
-  expect(toastNodes().map((t) => t.textContent)).toEqual(["오류 2", "오류 1", "오류 0"]);
+  expect(toastTexts()).toEqual(["알림 2", "알림 1", "알림 0"]);
   expect(store.getState().items).toHaveLength(100);
+});
+
+// 오류 토스트는 저절로 닫히지 않는다. 비켜 주지 않으면 오류 셋 뒤로 진행의 [취소] 도 뜨지 않는다.
+it("makes room by closing the oldest error, never a progress", async () => {
+  const store = createNotificationStore();
+  await mount(store);
+  await act(async () => {
+    notifyProgress({ title: "가져오는 중", cancel: { label: "취소", run: () => {} } });
+    for (let i = 0; i < 4; i++) notify({ level: "error", title: `오류 ${i}` });
+    notify({ level: "info", title: "다음 알림" });
+  });
+  await settle();
+  expect(toastTexts()).toEqual(["다음 알림", "오류 3", expect.stringContaining("가져오는 중")]);
+  expect(store.getState().items).toHaveLength(6);
 });
 
 it("runs a notification's action once, from the toast or the record, and keeps it out of what is stored", async () => {
@@ -113,7 +121,7 @@ it("runs a notification's action once, from the toast or the record, and keeps i
     notify({ level: "info", title: "main: a → b", action: { label: "되돌리기", run } });
   });
   await settle();
-  const button = toastNodes()[0]!.querySelector<HTMLButtonElement>("button[data-button]")!;
+  const button = toastButton("되돌리기")!;
   expect(button.textContent).toBe("되돌리기");
   await act(async () => button.click());
   expect(run).toHaveBeenCalledTimes(1);
@@ -172,19 +180,18 @@ it("retires an action without running it: the record's button is off and the toa
     });
   });
   await settle();
-  expect(toastNodes()[0]!.querySelector("button[data-button]")).not.toBeNull();
+  expect(toastButton("되돌리기")).toBeDefined();
   await act(async () => handle!.retire());
   await settle();
   expect(toastNodes()[0]!.textContent).toContain("필터를 풀었다");
-  expect(toastNodes()[0]!.querySelector("button[data-button]")).toBeNull();
+  expect(toastButton("되돌리기")).toBeUndefined();
   const [item] = store.getState().items;
   expect(item!.acted).toBe(true);
   expect(store.getState().act(item!.id)).toBe(false);
   expect(run).not.toHaveBeenCalled();
 });
 
-// 실기 V1 1회차 F-5 를 보다 찾은 것: 단추로 닫은 토스트는 sonner 가 `onDismiss` 를 부르지 않는다 — 그 자리를 놓지 않으면 같은 제목의
-// 다음 알림에 횟수가 붙는다(「(×2)」).
+// 실기 V1 1회차 F-5 를 보다 찾은 것: 단추로 닫은 토스트의 자리를 놓지 않으면 같은 제목의 다음 알림에 횟수가 붙는다(「(×2)」).
 it("frees a toast's slot when its button closes it", async () => {
   const store = createNotificationStore();
   await mount(store);
@@ -192,16 +199,12 @@ it("frees a toast's slot when its button closes it", async () => {
     notify({ level: "info", title: "가져오는 중", action: { label: "취소", run: () => {} } });
   });
   await settle();
-  await act(async () =>
-    toastNodes()[0]!.querySelector<HTMLButtonElement>("button[data-button]")!.click(),
-  );
+  await act(async () => toastButton("취소")!.click());
   await vi.waitFor(() => expect(toastNodes()).toHaveLength(0), { timeout: 5000 });
   await act(async () => notify({ level: "info", title: "가져오는 중" }));
   await settle();
   expect(toastNodes().map((t) => t.textContent)).toEqual(["가져오는 중"]);
 });
-
-const live = () => toastNodes().filter((t) => t.getAttribute("data-removed") === "false");
 
 // 실기 V1 1회차 F-5: 진행의 [취소] 는 토스트와 기록이 같은 단추다 — 어느 쪽을 눌러도 같은 취소가 한 번 돌고 토스트가 닫힌다.
 it("runs one cancel from a progress's toast or its record, and closes the toast either way", async () => {
@@ -213,14 +216,12 @@ it("runs one cancel from a progress's toast or its record, and closes the toast 
       void notifyProgress({ title: "가져오는 중…", cancel: { label: "취소", run: fromToast } }),
   );
   await settle();
-  await act(async () =>
-    live()[0]!.querySelector<HTMLButtonElement>("button[data-button]")!.click(),
-  );
+  await act(async () => toastButton("취소")!.click());
   expect(fromToast).toHaveBeenCalledTimes(1);
   expect(store.getState().items[0]!.acted).toBe(true);
   expect(store.getState().act(store.getState().items[0]!.id)).toBe(false);
   expect(fromToast).toHaveBeenCalledTimes(1);
-  await vi.waitFor(() => expect(live()).toHaveLength(0));
+  await vi.waitFor(() => expect(toastNodes()).toHaveLength(0));
 
   const fromRecord = vi.fn();
   await act(
@@ -228,10 +229,10 @@ it("runs one cancel from a progress's toast or its record, and closes the toast 
       void notifyProgress({ title: "가져오는 중…", cancel: { label: "취소", run: fromRecord } }),
   );
   await settle();
-  expect(live()).toHaveLength(1);
+  expect(toastNodes()).toHaveLength(1);
   await act(async () => void store.getState().act(store.getState().items[0]!.id));
   expect(fromRecord).toHaveBeenCalledTimes(1);
-  await vi.waitFor(() => expect(live()).toHaveLength(0));
+  await vi.waitFor(() => expect(toastNodes()).toHaveLength(0));
 });
 
 // 실기 V1 1회차 O-5: 끝난 진행은 기록에 「…하는 중 [취소]」 로 남지 않고 토스트도 걷힌다. 다른 알림은 그대로다.
@@ -250,7 +251,7 @@ it("takes a progress off the record and its toast away when it ends", async () =
   ]);
   await act(async () => handle!.end());
   expect(store.getState().items.map((n) => n.title)).toEqual(["앞선 알림"]);
-  await vi.waitFor(() => expect(live().map((t) => t.textContent)).toEqual(["앞선 알림"]));
+  await vi.waitFor(() => expect(toastNodes().map((t) => t.textContent)).toEqual(["앞선 알림"]));
 });
 
 // V1 e2e1-b 리뷰: [취소] 로 끝난 진행은 기록에서 사라지지 않고 「…를 취소했다」 로 남는다 — 토스트는 띄우지 않는다(10-ui.md 「빈 상태 · 오류 상태」).
@@ -276,7 +277,7 @@ it("leaves a progress ended by its Cancel in the record as cancelled, without a 
   expect(store.getState().items.map((n) => [n.title, n.progress ?? false, n.action])).toEqual([
     ["가져오기를 취소했다", false, undefined],
   ]);
-  await vi.waitFor(() => expect(live()).toHaveLength(0));
+  await vi.waitFor(() => expect(toastNodes()).toHaveLength(0));
   expect(toastNodes().some((t) => t.textContent?.includes("취소했다"))).toBe(false);
 });
 

@@ -4,6 +4,7 @@
 // 고르기 · 상세 · 여럿을 고른 합친 변경 · 비교, 우클릭의 쓰기(브랜치 · cherry-pick · reset 확인 · 되돌리기), 라벨 끌어 놓기, ref 바뀜에 다시 받기.
 // canvas 는 기록기(testing.ts)로 바꿔 그린 것을 본다. M2-15 의 액션(`git.showCommit` 등)은 레지스트리에 가짜로 둔다.
 
+import { TOAST } from "../../test-support/toasts";
 import { ActionRegistry } from "@pitwall/keymap";
 import type {
   ConfigView,
@@ -1478,9 +1479,9 @@ const restoreButtons = () =>
   );
 /** 누를 수 있는 [필터 되돌리기]. */
 const restoreButton = () => restoreButtons().find((b) => !b.disabled);
-/** 토스트의 [필터 되돌리기](sonner 의 단추는 `data-button`). 기록(알림 툴 윈도우)의 단추는 그 밖의 것이다. */
-const toastRestore = () => restoreButtons().find((b) => b.hasAttribute("data-button"));
-const recordRestore = () => restoreButtons().find((b) => !b.hasAttribute("data-button"));
+/** 토스트의 [필터 되돌리기]. 기록(알림 툴 윈도우)의 단추는 그 밖의 것이다. */
+const toastRestore = () => restoreButtons().find((b) => b.closest(TOAST) !== null);
+const recordRestore = () => restoreButtons().find((b) => b.closest(TOAST) === null);
 
 it("git.log.reveal turns the restore button off once the person changes the filter", async () => {
   const registry = captureRegistry();
