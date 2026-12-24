@@ -23,6 +23,9 @@ export function useRegistryVersion(registry: ActionRegistry): number {
   return useSyncExternalStore(registry.subscribe, registry.getVersion);
 }
 
+export function useFirstShortcut(_action: string): string | undefined {
+  return undefined;
+}
 export function useRegisterActions() {}
 export function useKeymapPopup(_open: boolean) {}
 export function useSearchSource() {}

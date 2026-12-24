@@ -142,7 +142,8 @@ function tokens(root: HTMLElement, failures: string[]) {
     seen[cls] = { fontSize: s.fontSize, lineHeight: s.lineHeight };
     if (s.fontSize !== `${px}px`) failures.push(`${cls} font-size ${s.fontSize} != ${px}px`);
     const line = cls === "text-ui-lg" ? 20 : px * 1.5;
-    if (s.lineHeight !== `${line}px`)
+    // WebKit 은 비율로 적은 줄 높이를 19.999998px 처럼 낸다.
+    if (Math.abs(parseFloat(s.lineHeight) - line) > 0.01)
       failures.push(`${cls} line-height ${s.lineHeight} != ${line}px`);
   }
   reactRoot.unmount();
