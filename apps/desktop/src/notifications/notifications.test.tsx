@@ -113,6 +113,16 @@ it("makes room by closing the oldest error, never a progress", async () => {
   expect(store.getState().items).toHaveLength(6);
 });
 
+it("makes room for a progress that starts after the errors", async () => {
+  await mount(createNotificationStore());
+  await act(async () => {
+    for (let i = 0; i < 3; i++) notify({ level: "error", title: `오류 ${i}` });
+    notifyProgress({ title: "가져오는 중", cancel: { label: "취소", run: () => {} } });
+  });
+  await settle();
+  expect(toastTexts()).toEqual([expect.stringContaining("가져오는 중"), "오류 2", "오류 1"]);
+});
+
 it("runs a notification's action once, from the toast or the record, and keeps it out of what is stored", async () => {
   const store = createNotificationStore();
   await mount(store);

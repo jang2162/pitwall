@@ -246,6 +246,15 @@ function extraButtons(
   );
 }
 
+/** 토스트 자리를 얻는다. 꽉 찼으면 가장 오래된 오류를 비킨다 — 오류는 저절로 닫히지 않아 새 알림과 진행의 [취소] 를 오래 막는다. */
+function admit(gate: ToastGate, key: string, error = false): number | undefined {
+  const count = gate.admit(key, error);
+  const oldest = count === undefined ? gate.oldestError() : undefined;
+  if (oldest === undefined) return count;
+  toast.close(oldest);
+  return gate.admit(key, error);
+}
+
 const COLORS = { info: "info", warning: "warn", error: "danger" } as const;
 
 /** `notify` 가 돌려주는 손잡이. */
@@ -271,14 +280,7 @@ export function useRetirableNotify(): (input: NotificationInput) => Notification
       const item = store.getState().push(input);
       const key = `${input.level}:${input.title}`;
       const error = input.level === "error";
-      let count = gate.admit(key, error);
-      if (count === undefined) {
-        const oldest = gate.oldestError();
-        if (oldest !== undefined) {
-          toast.close(oldest);
-          count = gate.admit(key, error);
-        }
-      }
+      const count = admit(gate, key, error);
       const { action } = input;
       const show = (withAction: boolean) =>
         toast(
@@ -365,7 +367,7 @@ export function useProgressNotify(): (input: ProgressInput) => ProgressHandle {
           true,
         );
       toastId = `progress:${item.id}`;
-      if (gate.admit(toastId) !== undefined)
+      if (admit(gate, toastId) !== undefined)
         toast(
           {
             id: toastId,
