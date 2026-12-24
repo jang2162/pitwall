@@ -153,7 +153,7 @@ const JOBS = {
     },
   },
   "우클릭 메뉴 여닫기": { kind: "project", open: tree, run: menus },
-  "우클릭 메뉴 여닫기, 창 위의 창을 닫은 뒤": {
+  "창 위의 창 뒤 우클릭 메뉴": {
     kind: "project",
     open: async (p) => {
       await tree(p);
