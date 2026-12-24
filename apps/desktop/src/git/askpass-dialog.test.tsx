@@ -127,6 +127,23 @@ function key(name: string, mods: KeyboardEventInit = {}) {
 const point = (el: Element) =>
   act(() => void el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
 
+/** 나중에 뜬 다른 창을 흉내 낸다 — 포털이라 body 의 끝에 붙는다. 돌려준 함수가 닫는다. */
+async function cover() {
+  const settle = () =>
+    act(async () => {
+      // 붙고 떨어진 것을 듣는 쪽(MutationObserver)이 돈다.
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  const other = document.createElement("div");
+  other.innerHTML = '<div role="dialog"></div>';
+  document.body.append(other);
+  await settle();
+  return async () => {
+    other.remove();
+    await settle();
+  };
+}
+
 describe("the lock right after it opens", () => {
   let answers: GitPromptAnswer[];
   let focused: boolean;
@@ -258,6 +275,112 @@ describe("the lock right after it opens", () => {
     expect(answers).toEqual([]);
     act(() => buttonNamed("예").click());
     expect(answers).toEqual([YES]);
+  });
+
+  // 다른 창(MCP 승인)이 위에 떠 가린 동안은 창이 뒤에 있을 때와 같다. 안 보이는 사이에 풀리면, 가린 창을 닫은 손의 둘째 누름이 드러난
+  // [예] 에 닿아 모르는 호스트 키를 받아들인다.
+  describe("while another dialog covers it", () => {
+    it("does not count, and starts over once it shows", async () => {
+      ask({ text: HOST_KEY });
+      wait(ARM_DELAY_MS - 1);
+      const uncover = await cover();
+      wait(ARM_DELAY_MS * 3);
+      expect(buttonsLocked()).toBe(true);
+      await uncover();
+      mouse(buttonNamed("예"));
+      act(() => buttonNamed("예").click());
+      wait(ARM_DELAY_MS - 1);
+      expect(buttonsLocked()).toBe(true);
+      expect(answers).toEqual([]);
+      mouse(buttonNamed("예"));
+      wait(ARM_DELAY_MS);
+      mouse(buttonNamed("예"));
+      expect(answers).toEqual([YES]);
+    });
+
+    it("locks buttons that were already unlocked", async () => {
+      ask({ hint: "confirm" });
+      wait(ARM_DELAY_MS);
+      expect(buttonsLocked()).toBe(false);
+      const uncover = await cover();
+      expect(buttonsLocked()).toBe(true);
+      wait(ARM_DELAY_MS * 3);
+      await uncover();
+      expect(buttonsLocked()).toBe(true);
+      for (const name of ["예", "아니오"]) mouse(buttonNamed(name));
+      expect(answers).toEqual([]);
+      wait(ARM_DELAY_MS);
+      act(() => buttonNamed("아니오").click());
+      expect(answers).toEqual([{ kind: "cancel" }]);
+    });
+
+    it("does not unlock the field behind the other dialog", async () => {
+      ask();
+      const uncover = await cover();
+      wait(ARM_DELAY_MS * 3);
+      expect(locked()).toBe(true);
+      await uncover();
+      act(() => field().focus());
+      expect(key("l")).toBe(true);
+      expect(key("Enter")).toBe(true);
+      expect(answers).toEqual([]);
+      wait(ARM_DELAY_MS);
+      expect(locked()).toBe(false);
+    });
+
+    it("leaves a field that was unlocked before open, but drops a held Enter", async () => {
+      ask();
+      wait(ARM_DELAY_MS);
+      const uncover = await cover();
+      wait(ARM_DELAY_MS * 3);
+      await uncover();
+      expect(locked()).toBe(false);
+      act(() => field().focus());
+      expect(key("Enter", { repeat: true })).toBe(true);
+      expect(key("p")).toBe(false);
+      expect(key("Enter")).toBe(false);
+    });
+
+    it("does not take a mouse press that began before it was covered", async () => {
+      ask({ text: HOST_KEY });
+      wait(ARM_DELAY_MS);
+      point(buttonNamed("예"));
+      const uncover = await cover();
+      await uncover();
+      wait(ARM_DELAY_MS);
+      act(
+        () =>
+          void buttonNamed("예").dispatchEvent(
+            new MouseEvent("click", { bubbles: true, detail: 1 }),
+          ),
+      );
+      expect(answers).toEqual([]);
+    });
+
+    it("counts through a dialog that opened before it", async () => {
+      const uncover = await cover();
+      ask({ text: HOST_KEY });
+      wait(ARM_DELAY_MS);
+      expect(buttonsLocked()).toBe(false);
+      await uncover();
+      expect(buttonsLocked()).toBe(false);
+    });
+  });
+
+  // Space 는 뗄 때 누름이 된다. 잠긴 동안 누르기 시작해 풀린 뒤 떼면 답이 되지 않는다.
+  it("does not take a key press that began while locked", () => {
+    ask({ text: HOST_KEY });
+    wait(ARM_DELAY_MS);
+    act(() => void window.dispatchEvent(new Event("blur")));
+    act(() => void window.dispatchEvent(new Event("focus")));
+    act(() => buttonNamed("취소").focus());
+    key(" ");
+    wait(ARM_DELAY_MS);
+    act(() => buttonNamed("취소").click());
+    expect(answers).toEqual([]);
+    key(" ");
+    act(() => buttonNamed("취소").click());
+    expect(answers).toEqual([{ kind: "cancel" }]);
   });
 
   it("does not let the second press on one question answer the next", () => {

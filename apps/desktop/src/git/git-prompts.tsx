@@ -204,7 +204,9 @@ export function askpassText(raw: string): string {
     : points.join("");
 }
 
-/** askpass 의 답이 되는 단추. 잠긴 동안의 누름과, 잠긴 동안 시작해 풀린 뒤 뗀 누름은 받지 않는다. */
+/**
+ * askpass 의 답이 되는 단추. 잠긴 동안의 누름과, 잠긴 동안 시작해 풀린 뒤 뗀 누름(마우스 · Space), 누른 사이에 다시 잠긴 누름은 받지 않는다.
+ */
 function AnswerButton({
   locked,
   lockNote,
@@ -217,7 +219,12 @@ function AnswerButton({
   lockNote: string;
   onPress(): void;
 }) {
-  const down = useRef(false);
+  // 마지막 누름(포인터 · 키)이 잠긴 동안 시작했는가. 답이 되면 비운다 — 화면 낭독기의 누름은 앞선 누름 없이 `click` 만 온다.
+  const began = useRef<"locked" | "open">(undefined);
+  const press = () => void (began.current = locked ? "locked" : "open");
+  useEffect(() => {
+    if (locked && began.current) began.current = "locked";
+  }, [locked]);
   return (
     <Button
       {...rest}
@@ -225,11 +232,12 @@ function AnswerButton({
       aria-disabled={locked || undefined}
       aria-describedby={locked ? lockNote : undefined}
       className="inline-flex items-center gap-1.5 aria-disabled:opacity-50"
-      onPointerDown={() => (down.current = !locked)}
+      onPointerDown={press}
+      onKeyDown={press}
       onClick={(e) => {
         // `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다.
-        const started = e.detail === 0 || down.current;
-        down.current = false;
+        const started = began.current === "open" || (e.detail === 0 && began.current === undefined);
+        began.current = undefined;
         if (!locked && started) onPress();
       }}
     >
@@ -270,12 +278,14 @@ export function AskpassDialog({
   // 칸을 바꿀 수 있고, 상태를 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다. 칸에 보이는 것이 답이다.
   const field = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const armed = useArmed(ARM_DELAY_MS, 0, content);
-  const pressable = useArmed(ARM_DELAY_MS);
+  const armed = useArmed(ARM_DELAY_MS, 0, content, content);
+  const pressable = useArmed(ARM_DELAY_MS, 0, undefined, content);
   const lockNote = useId();
   useKeymapPopup(true);
   // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
   const dropKey = (e: KeyboardEvent) => {
+    // 누르고 있는 Enter 는 답이 아니다 — 위에 있던 다이얼로그에 답한 Enter 가 드러난 칸으로 이어진다.
+    if (e.key === "Enter" && e.repeat) e.preventDefault();
     if (!armed && (e.key === "Enter" || !(e.metaKey || e.ctrlKey))) e.preventDefault();
   };
   const send = () => onAnswer({ kind: "askpass", value: field.current?.value ?? "" });

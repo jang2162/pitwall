@@ -6,6 +6,19 @@ import { type RefObject, useEffect, useState } from "react";
 /** 잠그는 시간(밀리초). 잠긴 동안의 키 · 포인터 누름은 이 시간을 처음부터 다시 센다. */
 export const ARM_DELAY_MS = 1000;
 
+const DIALOG = "[role=dialog], [role=alertdialog]";
+
+/** `el` 이 든 다이얼로그 위에 다른 다이얼로그가 있는가. 나중에 뜬 것이 문서의 뒤에 붙고 위에 그려진다. */
+function covered(el: Element | null | undefined): boolean {
+  const own = el?.closest(DIALOG);
+  if (!own) return false;
+  return [...document.querySelectorAll(DIALOG)].some(
+    (other) =>
+      !own.contains(other) &&
+      (own.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+  );
+}
+
 /**
  * 뜬 순간의 입력이 다이얼로그의 답이 되지 않게 잠근다. 사람이 그것을 볼 수 있게 된 순간부터 `delayMs` 를 센다(M5-14 재리뷰 G1):
  * - 컴포넌트가 요청마다 새로 그려지므로(approvals-host.tsx 의 `key`) 뜰 때 · 다른 요청으로 바뀔 때 잠긴다. `epoch` 가 바뀌면(목록 ·
@@ -14,6 +27,8 @@ export const ARM_DELAY_MS = 1000;
  *   보임) 처음부터 센다.
  * - 세는 동안 창에 키 · 포인터가 눌리면 처음부터 다시 센다(입력 칸 안의 키는 빼고 — 이름 칸에 치는 글자는 이 다이얼로그에 뜻을 둔
  *   것이다).
+ * - 나중에 뜬 다른 다이얼로그가 `within` 이 든 다이얼로그를 가린 동안은 창이 뒤에 있을 때와 같다 — 잠근 채 세지 않고, 드러나면 처음부터
+ *   센다. 안 보이는 사이에 풀리면 가린 것을 닫은 손의 둘째 누름이 드러난 단추에 닿아 답이 된다.
  * `delayMs` 가 0 이하면 늘 풀려 있다.
  *
  * `answerIn` 을 주면 글로 답하는 다이얼로그(askpass)의 규칙이다. 치던 글이 답이 되는 것만 막으면 되므로 MCP 승인보다 느슨하다 — 승인에는
@@ -27,13 +42,15 @@ export function useArmed(
   delayMs: number,
   epoch = 0,
   answerIn?: RefObject<HTMLElement | null>,
+  within?: RefObject<HTMLElement | null>,
 ): boolean {
   const [armed, setArmed] = useState(delayMs <= 0);
   useEffect(() => {
     if (delayMs <= 0) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let done = false;
-    const inFront = () => document.visibilityState !== "hidden" && document.hasFocus();
+    const inFront = () =>
+      document.visibilityState !== "hidden" && document.hasFocus() && !covered(within?.current);
     const lock = () => {
       done = false;
       clearTimeout(timer);
@@ -76,6 +93,15 @@ export function useArmed(
       lock();
       if (inFront()) count();
     };
+    // 다이얼로그는 포털이라 `body` 의 자식으로 붙고 떨어진다. 어느 것이 위인지가 바뀔 때만 본다.
+    let under = covered(within?.current);
+    const stack = new MutationObserver(() => {
+      const now = covered(within?.current);
+      if (now === under) return;
+      under = now;
+      visibility();
+    });
+    if (within) stack.observe(document.body, { childList: true });
     lock();
     if (inFront()) count();
     window.addEventListener("keydown", pressed, true);
@@ -86,6 +112,7 @@ export function useArmed(
     document.addEventListener("visibilitychange", visibility);
     return () => {
       clearTimeout(timer);
+      stack.disconnect();
       window.removeEventListener("keydown", pressed, true);
       window.removeEventListener("pointerdown", pressed, true);
       window.removeEventListener("mousedown", pressed, true);
@@ -93,6 +120,6 @@ export function useArmed(
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [delayMs, epoch, answerIn]);
+  }, [delayMs, epoch, answerIn, within]);
   return armed;
 }
