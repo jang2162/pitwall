@@ -773,7 +773,7 @@ it("planDiff turns the before and after text into hunks", async () => {
 
 const fakeClock = () =>
   vi.useFakeTimers({
-    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"],
+    toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"],
   });
 const advance = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
 const clickAt = (el: HTMLElement) =>
