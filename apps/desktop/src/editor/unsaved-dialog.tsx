@@ -23,6 +23,8 @@ function UnsavedDialog({
     <Dialog
       size="md"
       isDismissable
+      // Tab 의 차례가 [저장] → [저장 안 함] → [취소] 다(10-ui 「다이얼로그 · 팝업 목록」). 닫기 단추는 [취소] 와 같은 일이고 그 사이에 낀다.
+      showCloseButton={false}
       testId="unsaved-dialog"
       title={T.title}
       aria-describedby={body}
