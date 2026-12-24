@@ -3,7 +3,7 @@
 // 바꾸기 자체의 확인(등급 · 서버에 갈 명령)은 Host 의 `3001` 로 M3-19 다이얼로그가 따로 묻는다.
 
 import { Field, TextInput } from "@develma/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "../../ui/button";
 import { isComposingKey } from "../../ui/ime";
@@ -28,6 +28,7 @@ export function KeyPromptDialog({
   onAnswer(value: string | undefined): void;
 }) {
   const [value, setValue] = useState(question.initial);
+  const picked = useRef(false);
   const problem = question.check(value);
   const submit = () => {
     if (problem === undefined) onAnswer(value);
@@ -65,7 +66,11 @@ export function KeyPromptDialog({
           data-testid="redis-key-prompt-input"
           autoFocus
           // 옛 값을 고른 채 연다 — 바로 친 값이 옛 값 뒤에 붙지 않게.
-          onFocus={(e) => e.currentTarget.select()}
+          // 처음 한 번만이다. 다른 앱에 다녀와도 포커스가 다시 와, 치던 글이 골라진다.
+          onFocus={(e) => {
+            if (!picked.current) e.currentTarget.select();
+            picked.current = true;
+          }}
           value={value}
           spellCheck={false}
           autoComplete="off"
