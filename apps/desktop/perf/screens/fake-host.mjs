@@ -79,6 +79,7 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime })
   const calls = (window.__calls = []);
   const listeners = new Map();
   const conns = new Map();
+  const streams = [];
   const transformCallback = (fn, once = false) => {
     const id = nextCallback++;
     callbacks.set(id, (value) => {
@@ -122,12 +123,21 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime })
       return reply(result);
     }
     const streamId = nextStream++;
+    streams.push({
+      method,
+      chunk: (data) => send({ method: "stream.chunk", params: { streamId, data } }),
+    });
     reply({ streamId });
     // 정하지 않은 스트림은 열어 두기만 한다 — 빈 조각은 「암호를 묻는다」 처럼 뜻이 있는 것이 있다.
     for (const data of rule?.chunks ?? [])
       send({ method: "stream.chunk", params: { streamId, data } });
     if (rule?.ends) send({ method: "stream.end", params: { streamId, status: "completed" } });
   }
+
+  /** 열린 스트림에 조각을 보낸다(장면이 부른다) — 뒤늦게 오는 MCP 승인 요청 등. */
+  window.__stream = (method, data) => {
+    for (const s of streams) if (s.method === method) s.chunk(data);
+  };
 
   /** Host 의 이벤트를 보낸다(장면이 부른다). */
   window.__emit = (topic, payload, projectId = null) => {
