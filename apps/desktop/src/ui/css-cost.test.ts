@@ -30,3 +30,12 @@ it("keeps the between-rows utilities that make WebKit restyle the whole document
   );
   expect(found).toEqual([]);
 });
+
+it("keeps an element after #root, so that a last-child rule of a library does not restyle the whole document", () => {
+  const html = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "../../index.html"),
+    "utf8",
+  );
+  const body = html.slice(html.indexOf('<div id="root">')).replace(/<!--[^]*?-->/g, "");
+  expect(body).toMatch(/^<div id="root"><\/div>\s*<div hidden><\/div>/);
+});

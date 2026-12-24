@@ -10,6 +10,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- 비워 둔다. `#root` 가 끝 자식이면 WebKit 은 창 위에 창을 띄웠다 닫은 뒤로 메뉴 · 툴팁이 뜰 때마다 문서 전체의 스타일을 다시 계산한다.
+         결과 그리드(Glide)의 CSS 에 있는 `.gdg-… *:last-child` 때문이다. perf/screens/css-cost.mjs 가 잰다. -->
+    <div hidden></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

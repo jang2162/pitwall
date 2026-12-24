@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 
-import { answers, NOW, ROOT } from "./data.mjs";
+import { answers, APPROVAL, NOW, ROOT } from "./data.mjs";
 import { installFakeNative, rpcDefaults } from "./fake-host.mjs";
 
 const TYPES = {
@@ -110,3 +110,21 @@ export async function openWindow(browser, base, kind, options = {}) {
 /** 액션 하나를 네이티브 메뉴가 부르듯 부른다. */
 export const runAction = (page, action) =>
   page.evaluate((id) => window.__native("keymap://run-action", id), action);
+
+/** 승인 창 위에 git 암호 창을 띄웠다가 둘 다 거둔다. */
+export async function stackDialogs(page) {
+  const stream = (method, data) => page.evaluate(([m, d]) => window.__stream(m, d), [method, data]);
+  const request = {
+    ...APPROVAL,
+    expiresAt: await page.evaluate(() => Date.now() + 300_000),
+  };
+  await stream("mcp.approvals", { kind: "open", request });
+  await page.getByTestId("mcp-approval-dialog").waitFor();
+  const ask = { kind: "askpass", hint: "secret", text: "password: " };
+  await stream("git.prompts", { kind: "open", prompt: { promptId: 7, request: ask } });
+  await page.locator("input[type=password]").waitFor();
+  await stream("git.prompts", { kind: "closed", promptId: 7 });
+  await page.locator("input[type=password]").waitFor({ state: "detached" });
+  await stream("mcp.approvals", { kind: "closed", id: APPROVAL.id });
+  await page.getByTestId("mcp-approval-dialog").waitFor({ state: "detached" });
+}

@@ -1,12 +1,12 @@
 // `body` 끝에 상자를 붙였다 뗄 때(툴팁 · 메뉴 · 창이 뜰 때) 문서 전체의 스타일을 다시 계산하게 하는 규칙을 찾는다. 구조 선택자(`:last-child`
-// 따위)를 하나씩 끄며 잰다. WebKit 은 창 위에 창을 띄웠다 닫은 뒤에 비싸지는 꼴이 따로 있어, 그 뒤에도 잰다. 규칙의 값은 요소 수에 비례하므로 창에 요소를 더 넣어 키운다.
+// 따위)를 하나씩 끄며 잰다. WebKit 은 창 위에 창을 띄웠다 닫은 뒤에 비싸지는 꼴이 따로 있어, 그 뒤에도 잰다
+// (그 꼴은 하나씩 켜서는 안 나온다 — 창을 띄우기 전에 규칙을 덜어 내며 좁힌다). 규칙의 값은 요소 수에 비례하므로 창에 요소를 더 넣어 키운다.
 //
 //   PLAYWRIGHT=<playwright-core 폴더> node apps/desktop/perf/screens/css-cost.mjs <지은 앱 폴더>... [--engine webkit|chromium] [--elements 10000]
 
 import { parseArgs } from "node:util";
 
-import { openWindow, playwright, serve } from "./browser.mjs";
-import { APPROVAL } from "./data.mjs";
+import { openWindow, playwright, serve, stackDialogs } from "./browser.mjs";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -15,24 +15,6 @@ const { values, positionals } = parseArgs({
     elements: { type: "string", default: "10000" },
   },
 });
-
-/** 승인 창 위에 git 암호 창을 띄웠다가 둘 다 거둔다. */
-async function stackDialogs(page) {
-  const stream = (method, data) => page.evaluate(([m, d]) => window.__stream(m, d), [method, data]);
-  const request = {
-    ...APPROVAL,
-    expiresAt: await page.evaluate(() => Date.now() + 300_000),
-  };
-  await stream("mcp.approvals", { kind: "open", request });
-  await page.getByTestId("mcp-approval-dialog").waitFor();
-  const ask = { kind: "askpass", hint: "secret", text: "password: " };
-  await stream("git.prompts", { kind: "open", prompt: { promptId: 7, request: ask } });
-  await page.locator("input[type=password]").waitFor();
-  await stream("git.prompts", { kind: "closed", promptId: 7 });
-  await page.locator("input[type=password]").waitFor({ state: "detached" });
-  await stream("mcp.approvals", { kind: "closed", id: APPROVAL.id });
-  await page.getByTestId("mcp-approval-dialog").waitFor({ state: "detached" });
-}
 
 const WINDOWS = [
   ["설정 창", "settings", (page) => page.getByText("update.channel").waitFor()],

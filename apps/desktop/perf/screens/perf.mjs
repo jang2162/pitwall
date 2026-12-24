@@ -7,7 +7,7 @@
 
 import { parseArgs } from "node:util";
 
-import { openWindow, playwright, runAction, serve } from "./browser.mjs";
+import { openWindow, playwright, runAction, serve, stackDialogs } from "./browser.mjs";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -152,17 +152,14 @@ const JOBS = {
         }
     },
   },
-  "우클릭 메뉴 여닫기": {
+  "우클릭 메뉴 여닫기": { kind: "project", open: tree, run: menus },
+  "우클릭 메뉴 여닫기, 창 위의 창을 닫은 뒤": {
     kind: "project",
-    open: tree,
-    run: async (p) => {
-      for (let i = 0; i < 6; i += 1) {
-        await p.getByRole("treeitem", { name: /README\.md/ }).click({ button: "right" });
-        await p.getByRole("menu").waitFor();
-        await p.keyboard.press("Escape");
-        await p.getByRole("menu").waitFor({ state: "detached" });
-      }
+    open: async (p) => {
+      await tree(p);
+      await stackDialogs(p);
     },
+    run: menus,
   },
   "패널 폭 끌기": {
     kind: "project",
@@ -180,6 +177,15 @@ const JOBS = {
     },
   },
 };
+
+async function menus(page) {
+  for (let i = 0; i < 6; i += 1) {
+    await page.getByRole("treeitem", { name: /README\.md/ }).click({ button: "right" });
+    await page.getByRole("menu").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("menu").waitFor({ state: "detached" });
+  }
+}
 
 async function commitList(page) {
   await tree(page);
