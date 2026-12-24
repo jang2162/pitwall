@@ -383,6 +383,19 @@ describe("the lock right after it opens", () => {
     expect(answers).toEqual([{ kind: "cancel" }]);
   });
 
+  // Chromium(Windows 의 웹뷰)은 누른 단추로 포커스를 옮긴다. 잠긴 [예] 로 가면 풀린 뒤의 Enter 가 모르는 호스트 키를 받아들인다.
+  it("does not move the focus to a button pressed while locked", () => {
+    ask({ text: HOST_KEY });
+    const press = () => {
+      const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      act(() => void buttonNamed("예").dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    expect(press()).toBe(true);
+    wait(ARM_DELAY_MS);
+    expect(press()).toBe(false);
+  });
+
   it("does not let the second press on one question answer the next", () => {
     const container = document.createElement("div");
     document.body.append(container);

@@ -233,6 +233,8 @@ function AnswerButton({
       aria-describedby={locked ? lockNote : undefined}
       className="inline-flex items-center gap-1.5 aria-disabled:opacity-50"
       onPointerDown={press}
+      // 잠긴 단추의 누름은 포커스도 옮기지 않는다. [예] 로 옮기면 풀린 뒤의 Enter 가 모르는 호스트 키를 받아들인다(Chromium).
+      onMouseDown={(e) => locked && e.preventDefault()}
       onKeyDown={press}
       onClick={(e) => {
         // `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다.
