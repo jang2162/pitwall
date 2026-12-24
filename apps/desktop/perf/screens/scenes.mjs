@@ -1,0 +1,194 @@
+// 화면 검사의 장면. `open` 은 창을 연 뒤 그 화면까지 가는 길이다. 역할과 이름으로 찾아 옮기기 전 · 후의 빌드에 같은 길을 쓴다.
+
+import { ROOT } from "./data.mjs";
+import { runAction } from "./browser.mjs";
+
+const settle = (page, ms = 250) => page.waitForTimeout(ms);
+
+async function project(page) {
+  await page.getByRole("treeitem", { name: /README\.md/ }).waitFor();
+}
+
+/** 트리에서 파일 하나를 연다. */
+async function openFile(page, folder, file) {
+  await project(page);
+  await page.getByRole("treeitem", { name: folder, exact: true }).dblclick();
+  await page.getByRole("treeitem", { name: new RegExp(file.replace(".", "\\.")) }).dblclick();
+  await page.locator(".cm-content").first().waitFor();
+}
+
+/** 커밋 툴 윈도우를 열고 아래 칸(구조)을 닫아 목록을 길게 본다. */
+async function commit(page) {
+  await runAction(page, "toolWindow.commit");
+  await page.locator("[data-commit-list]").waitFor();
+  await runAction(page, "toolWindow.structure");
+  await settle(page, 200);
+}
+
+const withFile = (then) => async (page) => {
+  await openFile(page, "src", "App.kt");
+  await then?.(page);
+};
+
+const action = (id, wait) => async (page) => {
+  await project(page);
+  await runAction(page, id);
+  await wait?.(page);
+};
+
+const scrollTo = (text) => async (page) => {
+  const heading = page.getByRole("heading", { name: text, exact: true });
+  await heading.waitFor();
+  await settle(page, 400);
+  await heading.evaluate((el) => el.scrollIntoView({ block: "start" }));
+};
+
+const readme = (page) => page.getByRole("treeitem", { name: /README\.md/ });
+
+export const SCENES = {
+  "welcome-projects": {
+    kind: "welcome",
+    open: (p) => p.getByText("admin-console").last().waitFor(),
+  },
+  "welcome-empty": {
+    kind: "welcome",
+    overrides: [{ method: "project.list", result: [] }],
+    open: (p) => settle(p, 500),
+  },
+  "project-empty-editor": { kind: "project", open: project },
+  "project-main": { kind: "project", open: withFile() },
+  "settings-global": {
+    kind: "settings",
+    open: (p) => p.getByText("rust-analyzer").first().waitFor(),
+  },
+  "settings-global-mcp": { kind: "settings", open: scrollTo("MCP") },
+  "settings-global-tools": { kind: "settings", open: scrollTo("도구") },
+  "settings-global-other": { kind: "settings", open: scrollTo("그 밖의 설정") },
+  "settings-search": {
+    kind: "settings",
+    open: async (p) => {
+      await p.getByText("rust-analyzer").first().waitFor();
+      await p.getByRole("searchbox").first().fill("font");
+    },
+  },
+  "settings-project": {
+    kind: "settings",
+    open: (p) => p.getByRole("tab", { name: "프로젝트" }).click(),
+  },
+  "settings-project-picked": {
+    kind: "settings",
+    open: async (p) => {
+      await p.getByRole("tab", { name: "프로젝트" }).click();
+      await p.getByRole("option", { name: "billing-api" }).waitFor({ state: "attached" });
+      await p.getByRole("combobox", { name: "프로젝트" }).selectOption("p1");
+      await p.getByText("files.exclude").waitFor();
+    },
+  },
+  "dialog-new-file": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await readme(p).click();
+      await runAction(p, "fileTree.newFile");
+      await p.getByRole("dialog").waitFor();
+    },
+  },
+  "dialog-delete-file": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await readme(p).click();
+      await runAction(p, "fileTree.delete");
+      await p.getByRole("button", { name: "취소" }).waitFor();
+    },
+  },
+  "dialog-db-connection": {
+    kind: "project",
+    open: action("db.connection.add", (p) =>
+      p.getByRole("dialog").getByRole("tab", { name: "일반" }).waitFor(),
+    ),
+  },
+  "dialog-db-connection-ssl": {
+    kind: "project",
+    open: action("db.connection.add", (p) =>
+      p.getByRole("dialog").getByRole("tab", { name: "SSL" }).click(),
+    ),
+  },
+  "dialog-run-config-editor": {
+    kind: "project",
+    open: action("run.editConfigs", (p) => p.getByRole("dialog").waitFor()),
+  },
+  "tw-commit": {
+    kind: "project",
+    open: async (p) => {
+      await withFile()(p);
+      await commit(p);
+    },
+  },
+  "tw-commit-filled": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await commit(p);
+      await p.locator("[data-commit-path='src/App.kt']").click();
+      await p
+        .getByRole("textbox", { name: "커밋 메시지" })
+        .fill("Split tax rules\n\n세율을 표로 뺀다.");
+    },
+  },
+  "tw-database": {
+    kind: "project",
+    open: action("toolWindow.database", (p) => p.getByText("billing (운영)").waitFor()),
+  },
+  "tw-git-log": { kind: "project", open: action("toolWindow.git") },
+  "tw-run": { kind: "project", open: action("toolWindow.run") },
+  "tw-debug": { kind: "project", open: action("toolWindow.debug") },
+  "tw-problems": { kind: "project", open: action("toolWindow.problems") },
+  "tw-structure": { kind: "project", open: action("toolWindow.structure") },
+  "tw-notifications": { kind: "project", open: action("toolWindow.notifications") },
+  "tw-agent": { kind: "project", open: action("toolWindow.agent") },
+  "menu-file-tree": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await readme(p).click({ button: "right" });
+      await p.getByRole("menu").waitFor();
+    },
+  },
+  "menu-editor-tab": {
+    kind: "project",
+    open: withFile(async (p) => {
+      await p.locator(".dv-tab", { hasText: "App.kt" }).click({ button: "right" });
+      await p.getByRole("menu").waitFor();
+    }),
+  },
+  "popup-search-everywhere": { kind: "project", open: action("search.everywhere") },
+  "popup-recent-files": {
+    kind: "project",
+    open: withFile((p) => runAction(p, "search.recentFiles")),
+  },
+  "popup-find-in-files": { kind: "project", open: action("search.findInFiles") },
+  "popup-find-action": { kind: "project", open: action("action.find") },
+  "editor-find-bar": {
+    kind: "project",
+    open: withFile(async (p) => {
+      await p.locator(".cm-content").first().click();
+      await p.keyboard.press("Meta+f");
+    }),
+  },
+};
+
+/** 다크로도 찍는 장면. */
+export const DARK = [
+  "welcome-projects",
+  "project-main",
+  "settings-global",
+  "settings-project-picked",
+  "dialog-db-connection",
+  "dialog-delete-file",
+  "dialog-new-file",
+  "tw-commit",
+  "menu-file-tree",
+];
+
+export { ROOT };
