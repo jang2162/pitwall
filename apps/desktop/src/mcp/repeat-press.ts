@@ -14,9 +14,19 @@ export type Press = Pick<MouseEvent, "detail" | "clientX" | "clientY" | "timeSta
 // 창(웹뷰) 하나에 하나다. 다른 머신의 요청이 이어서 떠도 같은 손이다.
 let last: Press | undefined;
 
+/**
+ * 누른 때. 키로 누른 `onClick` 은 react-aria 가 `keyup` 을 처리하며 만든 사건으로 부르고, 그 `timeStamp` 는 만든 때다. 그동안 브라우저가
+ * 처리하고 있는 사건(`window.event`)이 그 `keyup` 이다.
+ */
+function pressedAt({ detail, timeStamp }: Press): number {
+  const now = window.event;
+  return detail === 0 && now instanceof KeyboardEvent ? now.timeStamp : timeStamp;
+}
+
 /** 이 누름으로 답했다. */
-export function answeredWith({ detail, clientX, clientY, timeStamp }: Press): void {
-  last = { detail, clientX, clientY, timeStamp };
+export function answeredWith(press: Press): void {
+  const { detail, clientX, clientY } = press;
+  last = { detail, clientX, clientY, timeStamp: pressedAt(press) };
 }
 
 /**
@@ -25,11 +35,12 @@ export function answeredWith({ detail, clientX, clientY, timeStamp }: Press): vo
  * 처리된다. 참이면 그 누름부터 다시 센다 — 이어진 셋째 · 넷째 누름도 되풀이다.
  */
 export function repeatsAnswer(press: Press): boolean {
-  if (!last || press.timeStamp - last.timeStamp >= REPEAT_PRESS_MS) return false;
+  const at = pressedAt(press);
+  if (!last || at - last.timeStamp >= REPEAT_PRESS_MS) return false;
   if ((last.detail === 0) !== (press.detail === 0)) return false;
   const away = Math.hypot(press.clientX - last.clientX, press.clientY - last.clientY);
   if (press.detail !== 0 && away > SAME_PLACE_PX) return false;
-  last = { ...last, timeStamp: press.timeStamp };
+  last = { ...last, timeStamp: at };
   return true;
 }
 
