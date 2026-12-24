@@ -581,7 +581,7 @@ it("runs every selected statement and shows one result tab each", async () => {
   expect(tabs.map((t) => t.textContent)).toEqual(["결과 1", "결과 2", "결과 3"]);
   await click(tabs[2]!);
   const shown = document.querySelectorAll<HTMLElement>("[data-testid=db-console-result-tab]");
-  expect(shown[2]!.getAttribute("aria-selected")).toBe("true");
+  expect(shown[2]!.closest("[role=tab]")!.getAttribute("aria-selected")).toBe("true");
 });
 
 // 결과 칸은 flex 열 용기여야 한다 — 그 안의 결과 화면(ResultView 뿌리 `flex-1`)이 칸을 채운다. 아니면 결과 화면이 내용 높이로 줄어

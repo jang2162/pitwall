@@ -19,7 +19,7 @@
 //   거짓으로 끝난다(M3-19 `useRiskConfirm` 과 같다).
 // - 오류의 `data.connectionId` 가 부른 쪽의 연결과 다르면 묻지 않는다 — 다른 연결에 비밀번호 · 확인이 가지 않게.
 
-import * as Dialog from "../../ui/radix-dialog";
+import { Field, TextInput } from "@develma/ui";
 import {
   type DbApproval,
   type DbApprovalRequest,
@@ -30,14 +30,12 @@ import {
   type SecretMissing,
 } from "@pitwall/rpc-client";
 import { KeyRound, ShieldQuestion } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useId, useState } from "react";
 
-import { SHEET } from "../../git/dialogs/git-dialogs";
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import { Button } from "../../ui/button";
-import { keepOpenWhileComposing } from "../../ui/ime";
 import { type DbAccessStrings, useDbAccessStrings } from "./access-strings";
 import { DB_ERROR_CODE } from "./messages";
+import { Dialog } from "../../ui/dialog";
 
 /** `3101` 의 `data`(crates/pw-db/src/trust.rs `code::SECRET_REQUIRED`). */
 export interface DbSecretRequired {
@@ -232,7 +230,7 @@ function previousRows(
 
 function AccessDialog({ asked }: { asked: Asked }) {
   const T = useDbAccessStrings();
-  useKeymapPopup(true);
+  const hint = useId();
   const { need, target } = asked;
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -280,77 +278,69 @@ function AccessDialog({ asked }: { asked: Asked }) {
     need.kind === "secret" ? targetRows(need.data.target, T) : requestRows(need.request, T);
 
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && asked.answer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="db-access-prompt"
-          data-kind={need.kind === "secret" ? "secret" : need.request.kind}
-          className={SHEET}
-          onEscapeKeyDown={keepOpenWhileComposing}
-          onOpenAutoFocus={(e) => {
-            // 처음 포커스는 [취소] — Radix 가 첫 포커스 가능한 것(비밀번호 칸)을 고르지 않게 직접 둔다.
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)
-              ?.querySelector<HTMLButtonElement>("[data-action=cancel]")
-              ?.focus();
-          }}
-        >
-          <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
-            <Icon size={16} aria-hidden className="flex-none text-ui-warning" />
-            {title}
-          </Dialog.Title>
-          <Dialog.Description asChild>
-            <p className="text-ui-sm text-ui-muted-foreground">
-              {need.kind === "secret" ? T.secret.reason[need.data.reason] : T.approve.hint}
-            </p>
-          </Dialog.Description>
-          {previous && (
-            <div className="flex flex-col gap-1">
-              <span className="text-ui-sm font-semibold">{T.previous}</span>
-              <Rows rows={previous} testId="db-access-previous" />
-              <span className="text-ui-sm font-semibold">{T.now}</span>
-            </div>
-          )}
-          <Rows rows={now} testId="db-access-now" />
-          {need.kind === "secret" && (
-            <label className="flex flex-col gap-1 text-ui-sm">
-              {T.secret.label}
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                data-testid="db-access-secret"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing && !busy) void submit();
-                }}
-                className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
-              />
-            </label>
-          )}
-          {busy && (
-            <p data-testid="db-access-sending" className="text-ui-sm text-ui-muted-foreground">
-              {T.sending}
-            </p>
-          )}
-          {failed !== undefined && (
-            <p role="alert" data-testid="db-access-failed" className="text-ui-sm text-ui-danger">
-              {T.failed(failed)}
-            </p>
-          )}
-          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). 칸 안의 Enter 는 그대로 [실행] · [저장] 이다. */}
-          <div className="flex justify-end gap-2">
-            <Button size="md" data-action="run" disabled={busy} onClick={() => void submit()}>
-              {need.kind === "secret" ? T.secret.save : T.approve.run}
-            </Button>
-            <Button size="md" data-action="cancel" onClick={() => asked.answer(false)}>
-              {T.cancel}
-            </Button>
+    <Dialog
+      size="lg"
+      isDismissable
+      testId="db-access-prompt"
+      marks={{ "data-kind": need.kind === "secret" ? "secret" : need.request.kind }}
+      title={
+        <span className="flex items-center gap-2">
+          <Icon size={16} aria-hidden className="flex-none text-ui-warning" />
+          {title}
+        </span>
+      }
+      aria-describedby={hint}
+      onClose={() => asked.answer(false)}
+      footer={
+        <>
+          {/* 승인의 차례(10-ui §2.6): 처음 포커스(Enter)인 [취소] 가 오른쪽 끝이다. 칸 안의 Enter 는 그대로 [실행] · [저장] 이다. */}
+          <Button size="md" data-action="run" disabled={busy} onClick={() => void submit()}>
+            {need.kind === "secret" ? T.secret.save : T.approve.run}
+          </Button>
+          <Button size="md" autoFocus data-action="cancel" onClick={() => asked.answer(false)}>
+            {T.cancel}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p id={hint} className="text-ui-sm text-ui-muted-foreground">
+          {need.kind === "secret" ? T.secret.reason[need.data.reason] : T.approve.hint}
+        </p>
+        {previous && (
+          <div className="flex flex-col gap-1">
+            <span className="text-ui-sm font-semibold">{T.previous}</span>
+            <Rows rows={previous} testId="db-access-previous" />
+            <span className="text-ui-sm font-semibold">{T.now}</span>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        )}
+        <Rows rows={now} testId="db-access-now" />
+        {need.kind === "secret" && (
+          <Field label={T.secret.label}>
+            <TextInput
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              data-testid="db-access-secret"
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && !busy) void submit();
+              }}
+            />
+          </Field>
+        )}
+        {busy && (
+          <p data-testid="db-access-sending" className="text-ui-sm text-ui-muted-foreground">
+            {T.sending}
+          </p>
+        )}
+        {failed !== undefined && (
+          <p role="alert" data-testid="db-access-failed" className="text-ui-sm text-ui-danger">
+            {T.failed(failed)}
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }

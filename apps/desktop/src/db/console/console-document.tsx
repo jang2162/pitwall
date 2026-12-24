@@ -11,6 +11,7 @@
 // - DB · 스키마 목록은 세션을 연 뒤에만 읽는다 — 목록을 읽는 것도 연결을 여는 일이라 사람이 [연결] 을 누르기 전에는 하지 않는다
 //   (결정 M3-D13). 트랜잭션이 열려 있으면 연결 · DB · 스키마 고르기를 끈다.
 
+import { NativeSelect, Tab, TabList, Tabs } from "@develma/ui";
 import { useI18n } from "../../i18n/i18n-provider";
 import type { DbSessionChanged, DbSessionMode, ExplainPlan, RpcClient } from "@pitwall/rpc-client";
 import { Play, Square } from "lucide-react";
@@ -62,9 +63,6 @@ import { type DbConsoleStrings, useDbConsoleStrings } from "./strings";
 
 /** 편집을 모아 쓰는 시간. */
 export const SAVE_DELAY_MS = 300;
-
-const SELECT =
-  "h-[22px] max-w-[180px] rounded-sm border border-ui-border bg-ui-panel px-1 text-ui-sm disabled:opacity-50";
 
 export interface ConsoleDocumentProps {
   /** 탭(dockview 패널) id. */
@@ -461,10 +459,11 @@ function ConsoleBody({
         data-testid="db-console-bar"
         className="flex flex-wrap items-center gap-1 border-b border-ui-border bg-ui-panel px-2 py-1 text-ui-sm"
       >
-        <select
+        <NativeSelect
+          size="sm"
           aria-label={T.bar.connection}
           data-testid="db-console-connection"
-          className={SELECT}
+          className="max-w-[180px]"
           value={state.spec.connectionId ?? ""}
           disabled={choosingLocked}
           title={choosingLocked && txOpen ? T.bar.chooseLocked : undefined}
@@ -482,7 +481,7 @@ function ConsoleBody({
               {c.config?.name ?? c.id}
             </option>
           ))}
-        </select>
+        </NativeSelect>
         {opened && capabilities?.multipleDatabases && (
           <NamePicker
             label={T.bar.database}
@@ -578,17 +577,18 @@ function ConsoleBody({
         <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
         <label className="flex items-center gap-1">
           <span>{T.bar.mode}</span>
-          <select
+          <NativeSelect
+            size="sm"
             aria-label={T.bar.mode}
             data-testid="db-console-mode"
-            className={SELECT}
+            className="max-w-[180px]"
             value={session?.mode ?? "auto"}
             disabled={!opened || disconnected || running || !capabilities?.transactions}
             onChange={(e) => void store.setMode(e.target.value as DbSessionMode)}
           >
             <option value="auto">{S.status.mode.auto}</option>
             <option value="manual">{S.status.mode.manual}</option>
-          </select>
+          </NativeSelect>
         </label>
         <Button
           data-testid="db-console-commit"
@@ -742,9 +742,10 @@ function NamePicker({
   const shown = names ?? [];
   const options = value !== null && !shown.includes(value) ? [value, ...shown] : shown;
   return (
-    <select
+    <NativeSelect
+      size="sm"
       aria-label={label}
-      className={SELECT}
+      className="max-w-[180px]"
       value={value ?? ""}
       disabled={disabled}
       onFocus={ensure}
@@ -757,7 +758,7 @@ function NamePicker({
           {name}
         </option>
       ))}
-    </select>
+    </NativeSelect>
   );
 }
 
@@ -825,34 +826,35 @@ function ConsoleResults({
   const current =
     shown.kind === "result" ? (results[shown.index] ?? results[results.length - 1]) : undefined;
   const tabs = (
-    <div role="tablist" aria-label={T.results.label} className="flex flex-wrap gap-0.5">
-      {results.map((r, i) => (
-        <button
-          key={r.index}
-          type="button"
-          role="tab"
-          data-testid="db-console-result-tab"
-          data-statement={r.index}
-          aria-selected={current === r}
-          className={`rounded-sm px-2 text-ui-sm ${current === r ? "bg-ui-active" : "hover:bg-ui-hover"}`}
-          onClick={() => store.show({ kind: "result", index: i })}
-        >
-          {T.results.tab(r.index + 1)}
-        </button>
-      ))}
-      {plan && (
-        <button
-          type="button"
-          role="tab"
-          data-testid="db-console-plan-tab"
-          aria-selected={shown.kind === "plan"}
-          className={`rounded-sm px-2 text-ui-sm ${shown.kind === "plan" ? "bg-ui-active" : "hover:bg-ui-hover"}`}
-          onClick={() => store.show({ kind: "plan" })}
-        >
-          {T.results.plan}
-        </button>
-      )}
-    </div>
+    <Tabs
+      selectedKey={shown.kind === "plan" ? "plan" : `r${results.indexOf(current!)}`}
+      onSelectionChange={(key) =>
+        store.show(
+          key === "plan"
+            ? { kind: "plan" }
+            : { kind: "result", index: Number(String(key).slice(1)) },
+        )
+      }
+    >
+      <TabList size="sm" aria-label={T.results.label}>
+        {[
+          ...results.map((r, i) => (
+            <Tab key={r.index} id={`r${i}`}>
+              <span data-testid="db-console-result-tab" data-statement={r.index}>
+                {T.results.tab(r.index + 1)}
+              </span>
+            </Tab>
+          )),
+          ...(plan
+            ? [
+                <Tab key="plan" id="plan">
+                  <span data-testid="db-console-plan-tab">{T.results.plan}</span>
+                </Tab>,
+              ]
+            : []),
+        ]}
+      </TabList>
+    </Tabs>
   );
   if (shown.kind === "plan" && plan)
     return (

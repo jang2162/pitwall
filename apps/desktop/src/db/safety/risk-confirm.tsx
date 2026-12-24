@@ -20,7 +20,6 @@
 //   바이트)라 둘을 갈라 보인다 — 글 `"0xff"` 와 바이트 `0xff` 가 같아 보이지 않게. 처음 포커스 · 이름 치기 · 돌려주는 값은 SQL 과
 //   같다.
 
-import * as Dialog from "../../ui/radix-dialog";
 import type {
   DbConfirmed,
   DbConfirmRequired,
@@ -32,17 +31,15 @@ import type {
   RiskReason,
 } from "@pitwall/rpc-client";
 import { TriangleAlert } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { SHEET } from "../../git/dialogs/git-dialogs";
 import { Button } from "../../ui/button";
 import { showInvisible } from "../grid/values";
-import { useKeymapPopup } from "../../keymap/keymap-provider";
-import { keepOpenWhileComposing } from "../../ui/ime";
 import { ConnectionMark, type DbConnectionMarkInput } from "./connection-mark";
 import { ConnectionNameField } from "./name-confirm";
 import { type DbSafetyStrings, useDbSafetyStrings } from "./strings";
 import { TargetMachineLine } from "../../checkout/machine-mark";
+import { Dialog } from "../../ui/dialog";
 
 /** 위험도 순서(crates/pw-db-sql 의 `RiskGrade` 의 `Ord`). */
 export const RISK_GRADES: readonly RiskGrade[] = [
@@ -296,7 +293,7 @@ export function RiskConfirmDialog({
   onAnswer(confirmed: DbConfirmed | undefined): void;
 }) {
   const T = useDbSafetyStrings();
-  useKeymapPopup(true);
+  const what = useId();
   const { connection } = question;
   const request = headOf(question);
   const kv = isKvQuestion(question) ? question : undefined;
@@ -315,105 +312,93 @@ export function RiskConfirmDialog({
   // Redis 명령에는 「읽지 못한 문장」 이 없다 — 등급 그대로.
   const titleKind = sql ? confirmTitleKind(sql.request) : request.grade;
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(undefined)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="db-risk-confirm"
-          data-grade={request.grade}
-          className={SHEET}
-          onEscapeKeyDown={keepOpenWhileComposing}
-          onOpenAutoFocus={(e) => {
-            // 처음 포커스는 [취소] — Radix 가 첫 포커스 가능한 것(이름 칸)을 고르지 않게 직접 둔다.
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)
-              ?.querySelector<HTMLButtonElement>("[data-action=cancel]")
-              ?.focus();
-          }}
-        >
-          <Dialog.Title
-            data-title={titleKind}
-            className="flex items-center gap-2 text-ui-lg font-semibold"
+    <Dialog
+      size="lg"
+      isDismissable
+      testId="db-risk-confirm"
+      marks={{ "data-grade": request.grade, "data-title": titleKind }}
+      title={
+        <span className="flex items-center gap-2">
+          {risky && <TriangleAlert size={16} aria-hidden className="flex-none text-ui-danger" />}
+          {titleKind === "unread" ? T.confirm.titleUnread : T.confirm.title[titleKind]}
+        </span>
+      }
+      aria-describedby={what}
+      onClose={() => onAnswer(undefined)}
+      footer={
+        <>
+          <Button size="md" autoFocus data-action="cancel" onClick={() => onAnswer(undefined)}>
+            {T.confirm.cancel}
+          </Button>
+          <Button
+            variant={risky ? "danger" : "primary"}
+            size="md"
+            data-action="run"
+            disabled={!nameOk}
+            onClick={run}
           >
-            {risky && <TriangleAlert size={16} aria-hidden className="flex-none text-ui-danger" />}
-            {titleKind === "unread" ? T.confirm.titleUnread : T.confirm.title[titleKind]}
-          </Dialog.Title>
-          <TargetMachineLine />
-          <Dialog.Description asChild>
-            <div className="flex flex-col gap-1">
-              <span className="flex items-center gap-2">
-                <span>{T.confirm.grade(T.grade[request.grade])}</span>
-                <span aria-hidden className="text-ui-muted-foreground">
-                  ·
-                </span>
-                <ConnectionMark
-                  name={connection.name}
-                  production={connection.production}
-                  readOnly={connection.readOnly}
-                  color={connection.color}
-                />
-              </span>
-              {connection.production && (
-                <span data-testid="db-confirm-production" className="text-db-production">
-                  {T.confirm.production(connection.name)}
-                </span>
-              )}
-            </div>
-          </Dialog.Description>
-          {request.rejected !== null && (
-            <p role="alert" data-testid="db-confirm-rejected" className="text-ui-danger">
-              {rejectedText(request.rejected, T.confirm.rejected)}
-            </p>
-          )}
-          {kv?.note !== undefined && (
-            <p role="alert" data-testid="db-confirm-note" className="text-ui-warning">
-              {kv.note}
-            </p>
-          )}
-          {(sql?.request.effects ?? []).map((effect) => (
-            <p
-              key={effect}
-              role="alert"
-              data-testid="db-confirm-effect"
-              data-effect={effect}
-              className="text-ui-warning"
-            >
-              {T.effect[effect]}
-            </p>
-          ))}
-          {sql ? (
-            <StatementList request={sql.request} sql={sql.sql} T={T} />
-          ) : (
-            <KvCommandLine argv={kv!.kv.argv} T={T} />
-          )}
-          {request.nameRequired && (
-            <ConnectionNameField
+            {T.confirm.run}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <TargetMachineLine />
+        <div id={what} className="flex flex-col gap-1">
+          <span className="flex items-center gap-2">
+            <span>{T.confirm.grade(T.grade[request.grade])}</span>
+            <span aria-hidden className="text-ui-muted-foreground">
+              ·
+            </span>
+            <ConnectionMark
               name={connection.name}
-              typed={typed}
-              onTyped={setTyped}
-              onSubmit={run}
+              production={connection.production}
+              readOnly={connection.readOnly}
+              color={connection.color}
             />
+          </span>
+          {connection.production && (
+            <span data-testid="db-confirm-production" className="text-db-production">
+              {T.confirm.production(connection.name)}
+            </span>
           )}
-          {/* 처음 포커스는 [취소] 라 Enter 가 [취소] 를 누른다 — [취소] 가 오른쪽 끝. [실행] 은 그 왼쪽, 되돌릴 수 없는
-              문장이 있으면 danger 로 떨어뜨린다(ui/button.tsx). */}
-          <div className="flex justify-end gap-2">
-            <Button
-              variant={risky ? "danger" : "secondary"}
-              size="md"
-              className={risky ? "mr-auto" : undefined}
-              data-action="run"
-              disabled={!nameOk}
-              onClick={run}
-            >
-              {T.confirm.run}
-            </Button>
-            <Button size="md" data-action="cancel" onClick={() => onAnswer(undefined)}>
-              {T.confirm.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </div>
+        {request.rejected !== null && (
+          <p role="alert" data-testid="db-confirm-rejected" className="text-ui-danger">
+            {rejectedText(request.rejected, T.confirm.rejected)}
+          </p>
+        )}
+        {kv?.note !== undefined && (
+          <p role="alert" data-testid="db-confirm-note" className="text-ui-warning">
+            {kv.note}
+          </p>
+        )}
+        {(sql?.request.effects ?? []).map((effect) => (
+          <p
+            key={effect}
+            role="alert"
+            data-testid="db-confirm-effect"
+            data-effect={effect}
+            className="text-ui-warning"
+          >
+            {T.effect[effect]}
+          </p>
+        ))}
+        {sql ? (
+          <StatementList request={sql.request} sql={sql.sql} T={T} />
+        ) : (
+          <KvCommandLine argv={kv!.kv.argv} T={T} />
+        )}
+        {request.nameRequired && (
+          <ConnectionNameField
+            name={connection.name}
+            typed={typed}
+            onTyped={setTyped}
+            onSubmit={run}
+          />
+        )}
+      </div>
+    </Dialog>
   );
 }
 

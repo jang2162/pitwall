@@ -11,6 +11,7 @@
 //   정한다 — 화면은 미리 판정하지 않고 받은 `3001` 을 M3-19 다이얼로그(`KvConfirmQuestion`)로 묻는다. 이름 바꾸기는 먼저 덮지 않고
 //   (`RENAMENX` — 그것도 확인이다), 대상이 있으면(`targetExists`) 「덮어쓴다」 안내와 함께 덮는 이름 바꾸기(`RENAME`)를 다시 묻는다.
 
+import { NativeSelect, TextInput } from "@develma/ui";
 import type {
   DbConfirmed,
   DbConnectionConfig,
@@ -43,7 +44,7 @@ import { KvConsole, type KvConsoleSession } from "./kv-console";
 import { redisProject } from "./redis-feature";
 import { useDbRedisStrings } from "./strings";
 import { ValueView } from "./value-view";
-import { Tooltip } from "../../ui/tooltip";
+import { MONO_TEXT } from "../../ui/inputs";
 
 /** 위 막대의 DB 번호 고르기에 늘 보이는 번호(Redis 기본 `databases 16`). 지금 번호가 더 크면 그것도 넣는다. */
 const DATABASES = 16;
@@ -453,20 +454,20 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
         {opened && <TlsMark tls={opened.server.tls} />}
         <label className="flex items-center gap-1">
           <span className="text-ui-muted-foreground">DB</span>
-          <select
+          <NativeSelect
+            size="sm"
             data-testid="redis-database"
             aria-label={T.bar.database}
             value={spec.database}
             disabled={connecting}
             onChange={(e) => switchDatabase(e.target.value)}
-            className="rounded-sm border border-ui-border bg-transparent px-1"
           >
             {databases.map((d) => (
               <option key={d} value={d}>
                 {d}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {opened ? (
           <Button data-action="disconnect" onClick={disconnect}>
@@ -482,7 +483,9 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
             {connecting ? T.bar.connecting : T.bar.connect}
           </Button>
         )}
-        <input
+        <TextInput
+          size="sm"
+          style={MONO_TEXT}
           data-testid="redis-pattern"
           aria-label={T.bar.pattern}
           placeholder={T.bar.patternPlaceholder}
@@ -495,11 +498,13 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
             e.preventDefault();
             if (sessionId) startScan(sessionId, pattern);
           }}
-          className="min-w-[12rem] flex-1 rounded-sm border border-ui-border bg-transparent px-1 font-mono outline-none select-text focus:border-ui-accent"
+          className="min-w-[12rem] flex-1"
         />
         <label className="flex items-center gap-1">
           <span className="text-ui-muted-foreground">{T.bar.separator}</span>
-          <input
+          <TextInput
+            size="sm"
+            style={MONO_TEXT}
             data-testid="redis-separator"
             aria-label={T.bar.separator}
             value={separator}
@@ -510,27 +515,30 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
               setSeparator(e.target.value);
               tree.setSeparator(e.target.value);
             }}
-            className="w-10 rounded-sm border border-ui-border bg-transparent px-1 font-mono outline-none select-text focus:border-ui-accent"
+            className="w-14"
           />
         </label>
         {scanState.kind === "scanning" ? (
-          <Tooltip label={T.bar.stop}>
-            <button type="button" data-action="stop-scan" onClick={() => scan.stop()}>
-              <Square size={14} aria-label={T.bar.stop} />
-            </button>
-          </Tooltip>
+          <Button
+            variant="ghost"
+            size="icon"
+            data-action="stop-scan"
+            aria-label={T.bar.stop}
+            onClick={() => scan.stop()}
+          >
+            <Square size={14} aria-hidden />
+          </Button>
         ) : (
-          <Tooltip label={T.bar.rescan}>
-            <button
-              type="button"
-              data-action="rescan"
-              disabled={!sessionId}
-              onClick={() => sessionId && startScan(sessionId, pattern)}
-              className="disabled:opacity-50"
-            >
-              <RotateCw size={14} aria-label={T.bar.rescan} />
-            </button>
-          </Tooltip>
+          <Button
+            variant="ghost"
+            size="icon"
+            data-action="rescan"
+            aria-label={T.bar.rescan}
+            disabled={!sessionId}
+            onClick={() => sessionId && startScan(sessionId, pattern)}
+          >
+            <RotateCw size={14} aria-hidden />
+          </Button>
         )}
         <span
           data-testid="redis-scan-status"

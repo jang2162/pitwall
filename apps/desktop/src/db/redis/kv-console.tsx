@@ -5,6 +5,7 @@
 //
 // 기록은 최근 `MAX_LOG` 개 — 응답 하나의 줄은 reply-text.ts 가 묶는다. 입력 칸의 ↑ ↓ 는 보낸 명령을 다시 꺼낸다.
 
+import { TextInput } from "@develma/ui";
 import type { DbKvConfirmRequired, KvReply, RpcClient } from "@pitwall/rpc-client";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
@@ -15,6 +16,8 @@ import { useDbSafetyStrings } from "../safety/strings";
 import { errorText, kvBlockedOf, kvDbErrorOf, kvParseRefusalOf, withKvConfirm } from "./kv-gate";
 import { replyLines } from "./reply-text";
 import { useDbRedisStrings } from "./strings";
+import { MONO_TEXT } from "../../ui/inputs";
+import { Button } from "../../ui/button";
 
 /** 기록에 남기는 명령 수. */
 export const MAX_LOG = 200;
@@ -172,11 +175,15 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
         ))}
         <div ref={end} />
       </div>
-      <div className="flex items-center gap-2 border-t border-ui-border px-2 py-1 has-[>input:focus]:border-ui-accent">
-        <span aria-hidden className="font-mono text-ui-muted-foreground">
-          &gt;
-        </span>
-        <input
+      <div className="flex items-center gap-2 border-t border-ui-border px-2 py-1">
+        <TextInput
+          size="sm"
+          prefix={
+            <span aria-hidden className="font-mono text-ui-muted-foreground">
+              &gt;
+            </span>
+          }
+          style={MONO_TEXT}
           data-testid="redis-console-input"
           aria-label={T.label}
           placeholder={session ? T.placeholder : T.needsSession}
@@ -185,11 +192,11 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
           autoComplete="off"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          className="min-w-0 flex-1 bg-transparent font-mono outline-none select-text"
+          className="min-w-0 flex-1"
         />
-        <button type="button" data-action="send" disabled={text.trim() === ""} onClick={send}>
+        <Button data-action="send" disabled={text.trim() === ""} onClick={send}>
           {T.send}
-        </button>
+        </Button>
       </div>
     </section>
   );

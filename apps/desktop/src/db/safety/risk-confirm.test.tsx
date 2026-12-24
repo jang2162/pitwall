@@ -304,9 +304,9 @@ describe("RiskConfirmDialog", () => {
         }),
         connection: DEV,
       });
-      const heading = dialog().querySelector<HTMLElement>("[data-title]")!;
+      const heading = dialog().closest<HTMLElement>("[data-title]")!;
       expect(heading.dataset.title).toBe(title);
-      expect(heading.textContent).toBe(
+      expect(heading.querySelector("h2")!.textContent).toBe(
         title === "unread" ? T.confirm.titleUnread : T.confirm.title.destructive,
       );
     },

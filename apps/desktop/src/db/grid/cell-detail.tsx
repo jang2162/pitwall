@@ -4,6 +4,7 @@
 // 보인다. 보이지 않는 제어 · 방향 · 0폭 문자는 `⟨U+XXXX⟩` 로 보인다(values.ts 의 `showInvisible`). 표지는 보이기만 하는 것이다
 // — 고른 글을 복사하면(⌘C · 우클릭 「복사」 모두 `copy` 이벤트) 표지 대신 원래 글자가 간다(`copyOriginal`).
 
+import { Segment, SegmentedControl } from "@develma/ui";
 import type { ColumnMeta, DbValue } from "@pitwall/rpc-client";
 import { type ClipboardEvent, useMemo, useState } from "react";
 
@@ -19,6 +20,7 @@ import {
   valueKind,
   valueText,
 } from "./values";
+import { TextButton } from "../../ui/button";
 
 /** 트리의 한 마디에서 처음 펼쳐 보이는 자식 수. 나머지는 「… N개 더」 를 눌러 본다. */
 export const TREE_PAGE = 200;
@@ -153,13 +155,9 @@ function JsonNode({
             <JsonNode key={i} name={k} value={v} depth={depth + 1} T={T} />
           ))}
           {entries.length > shown && (
-            <button
-              type="button"
-              className="pl-4 text-ui-accent-text"
-              onClick={() => setShown(shown + TREE_PAGE)}
-            >
+            <TextButton className="pl-4" onClick={() => setShown(shown + TREE_PAGE)}>
               {T.detail.more(entries.length - shown)}
-            </button>
+            </TextButton>
           )}
           <div className="text-ui-muted-foreground">{brackets[1]}</div>
         </>
@@ -234,20 +232,20 @@ export function CellDetail({
         <span className="font-semibold">{column?.name}</span>
         <span className="text-ui-muted-foreground">{column?.dbType}</span>
         <span className="flex-1" />
-        {views.length > 1 &&
-          views.map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              className={
-                view === v ? "font-semibold text-ui-accent-text" : "text-ui-muted-foreground"
-              }
-              onClick={() => setPicked(v)}
-            >
-              {T.detail[v]}
-            </button>
-          ))}
+        {views.length > 1 && (
+          <SegmentedControl
+            size="sm"
+            aria-label={column?.name ?? T.detail.show}
+            value={view}
+            onChange={(v) => setPicked(v as typeof view)}
+          >
+            {views.map((v) => (
+              <Segment key={v} value={v}>
+                {T.detail[v]}
+              </Segment>
+            ))}
+          </SegmentedControl>
+        )}
       </div>
       {isTruncated(value) && size !== undefined && (
         <div

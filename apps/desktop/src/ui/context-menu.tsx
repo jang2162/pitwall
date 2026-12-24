@@ -116,11 +116,16 @@ export function ContextMenu({
 /** 단추(`trigger`)에서 여는 메뉴. */
 export function Menu({
   children,
+  isOpen,
   onOpenChange,
+  onAfterClose,
   ...rest
-}: Pick<UiMenuProps, "trigger" | "placement" | "onOpenChange"> & { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const { choose, onAfterClose } = useChosen();
+}: Pick<UiMenuProps, "trigger" | "placement" | "isOpen" | "onOpenChange" | "onAfterClose"> & {
+  children: ReactNode;
+}) {
+  const [own, setOwn] = useState(false);
+  const open = isOpen ?? own;
+  const chosen = useChosen();
   return (
     <>
       {open && <KeymapRests />}
@@ -128,12 +133,15 @@ export function Menu({
         {...rest}
         isOpen={open}
         onOpenChange={(next) => {
-          setOpen(next);
+          setOwn(next);
           onOpenChange?.(next);
         }}
-        onAfterClose={onAfterClose}
+        onAfterClose={() => {
+          onAfterClose?.();
+          chosen.onAfterClose();
+        }}
       >
-        <ChooseContext value={choose}>{children}</ChooseContext>
+        <ChooseContext value={chosen.choose}>{children}</ChooseContext>
       </UiMenu>
     </>
   );
@@ -148,6 +156,7 @@ export function MenuItem({
   disabled?: boolean;
   /** 시험 · 검사가 항목을 찾는 이름. */
   "data-menu"?: string;
+  "data-format"?: string;
 }) {
   const choose = useContext(ChooseContext);
   return (

@@ -278,6 +278,26 @@ export const SCENES = {
       await p.getByText("authenticity").waitFor();
     },
   },
+  "db-console": {
+    kind: "project",
+    open: action("toolWindow.database", async (p) => {
+      await p.getByText("billing (개발)").click({ button: "right" });
+      await p.getByRole("menuitem", { name: "새 콘솔" }).click();
+      await p.locator("[data-testid=db-console-bar]").waitFor();
+    }),
+  },
+  "db-explorer-find": {
+    kind: "project",
+    open: action("toolWindow.database", async (p) => {
+      await p.getByText("billing (개발)").click();
+      await p.locator("[role=tree][data-keymap-context=dbExplorer]").focus();
+      await p
+        .getByRole("button", { name: /찾기/ })
+        .last()
+        .click();
+      await p.locator("[data-testid=db-explorer-find-input]").waitFor();
+    }),
+  },
   "popup-search-everywhere": { kind: "project", open: action("search.everywhere") },
   "popup-recent-files": {
     kind: "project",

@@ -19,9 +19,9 @@
 // - 「다른 형식으로 복사」 는 Host 의 클립보드 쓰기로 쓴다(clipboard.ts — 비동기 뒤의 `navigator.clipboard.writeText` 는 WebKit
 //   이 거절할 수 있다).
 
+import { NativeSelect } from "@develma/ui";
 import type { ObjectRef, RpcClient, SqlDialect } from "@pitwall/rpc-client";
 import {
-  type KeyboardEvent,
   type MutableRefObject,
   type ReactNode,
   useCallback,
@@ -44,7 +44,9 @@ import type { ResultBuffer } from "./result-buffer";
 import { isEmptyPick, pickBlock } from "./selection";
 import { type DbGridStrings, useDbGridStrings } from "./strings";
 import { formatSize } from "./values";
-import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
+import { ContextMenu, Menu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
+import { SearchInput } from "../../ui/inputs";
+import { Button } from "../../ui/button";
 
 export interface ResultViewProps {
   buffer: ResultBuffer;
@@ -135,21 +137,21 @@ function FilterBar({ buffer, T }: { buffer: ResultBuffer; T: DbGridStrings }) {
   }, [buffer, text, column]);
   return (
     <>
-      <input
-        type="search"
+      <SearchInput
+        size="sm"
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder={T.filter.placeholder}
         aria-label={T.filter.placeholder}
         data-testid="db-grid-filter"
-        className="h-6 w-56 rounded border border-ui-border bg-ui-background px-2 text-ui-sm"
+        className="w-56"
       />
-      <select
+      <NativeSelect
+        size="sm"
         value={column ?? ""}
         onChange={(e) => setColumn(e.target.value === "" ? undefined : Number(e.target.value))}
         aria-label={T.filter.column}
         data-testid="db-grid-filter-column"
-        className="h-6 rounded border border-ui-border bg-ui-background px-1 text-ui-sm"
       >
         <option value="">{T.filter.allColumns}</option>
         {columns.map((c, i) => (
@@ -157,62 +159,8 @@ function FilterBar({ buffer, T }: { buffer: ResultBuffer; T: DbGridStrings }) {
             {c.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </>
-  );
-}
-
-function CopyAsMenu({
-  formats,
-  T,
-  onPick,
-  onClose,
-}: {
-  formats: readonly CopyFormat[];
-  T: DbGridStrings;
-  onPick: (f: CopyFormat) => void;
-  onClose: () => void;
-}) {
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => first.current?.focus(), []);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onClose();
-      return;
-    }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const items = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
-    const i = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length];
-    next?.focus();
-  };
-  return (
-    <div
-      role="menu"
-      aria-label={T.copy.copyAsTitle}
-      data-testid="db-grid-copy-as"
-      onKeyDown={onKeyDown}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onClose();
-      }}
-      className="absolute top-7 right-2 z-20 min-w-[180px] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-sm shadow-lg"
-    >
-      {formats.map((f, i) => (
-        <button
-          key={f}
-          ref={i === 0 ? first : undefined}
-          type="button"
-          role="menuitem"
-          data-format={f}
-          className="flex h-6 w-full items-center px-3 text-left outline-none hover:bg-ui-active focus:bg-ui-active"
-          onClick={() => onPick(f)}
-        >
-          {T.copy.format[f]}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -328,40 +276,31 @@ function ResultBody({
         {localFilter && <FilterBar buffer={buffer} T={T} />}
         <span className="flex-1" />
         {toolbar}
-        <button
-          type="button"
-          className="h-6 rounded px-2 text-ui-sm hover:bg-ui-hover"
-          aria-haspopup="menu"
-          aria-expanded={copyAs}
-          data-testid="db-grid-copy-as-button"
-          onClick={() => setCopyAs(!copyAs)}
+        <Menu
+          isOpen={copyAs}
+          onOpenChange={setCopyAs}
+          onAfterClose={() => grid.current?.focus()}
+          placement="bottom end"
+          trigger={
+            <Button variant="ghost" data-testid="db-grid-copy-as-button">
+              {T.copy.copyAs}
+            </Button>
+          }
         >
-          {T.copy.copyAs}
-        </button>
-        <button
-          type="button"
-          className="h-6 rounded px-2 text-ui-sm hover:bg-ui-hover"
+          {formats.map((f) => (
+            <MenuItem key={f} data-format={f} onSelect={() => void copy(f)}>
+              {T.copy.format[f]}
+            </MenuItem>
+          ))}
+        </Menu>
+        <Button
+          variant="ghost"
           aria-pressed={detail}
           data-testid="db-grid-detail-toggle"
           onClick={() => setDetail(!detail)}
         >
           {detail ? T.detail.close : T.detail.show}
-        </button>
-        {copyAs && (
-          <CopyAsMenu
-            formats={formats}
-            T={T}
-            onClose={() => {
-              setCopyAs(false);
-              grid.current?.focus();
-            }}
-            onPick={(f) => {
-              setCopyAs(false);
-              grid.current?.focus();
-              void copy(f);
-            }}
-          />
-        )}
+        </Button>
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" onContextMenu={openMenu}>

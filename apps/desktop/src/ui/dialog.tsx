@@ -35,22 +35,26 @@ export interface DialogProps extends Pick<
   onClose(): void;
   /** 시험 · 검사가 이 창을 찾는 이름. */
   testId?: string;
+  /** 창 요소에 더 달 `data-*`. */
+  marks?: Readonly<Record<`data-${string}`, string>>;
 }
 
 /** 창 요소에 `data-testid` 를 단다. ui 의 창은 속성을 넘기지 않는다. */
-function Mark({ testId }: { testId: string }) {
+function Mark({ testId, marks }: Pick<DialogProps, "testId" | "marks">) {
   return (
     <span
       hidden
       ref={(el) => {
-        el?.closest("[role=dialog], [role=alertdialog]")?.setAttribute("data-testid", testId);
+        const dialog = el?.closest("[role=dialog], [role=alertdialog]");
+        for (const [name, value] of Object.entries({ "data-testid": testId, ...marks }))
+          if (value !== undefined) dialog?.setAttribute(name, value);
       }}
     />
   );
 }
 
 /** 떠 있는 대화상자. 닫는 것은 부르는 쪽이 그리지 않는 것이다. */
-export function Dialog({ onClose, children, testId, ...rest }: DialogProps) {
+export function Dialog({ onClose, children, testId, marks, ...rest }: DialogProps) {
   useKeymapPopup(true);
   const T = useAppStrings().parts;
   return (
@@ -61,7 +65,7 @@ export function Dialog({ onClose, children, testId, ...rest }: DialogProps) {
       closeLabel={T.close}
       maximizeLabel={T.maximize}
     >
-      {testId && <Mark testId={testId} />}
+      {(testId || marks) && <Mark testId={testId} marks={marks} />}
       {children}
     </UiDialog>
   );

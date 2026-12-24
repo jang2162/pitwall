@@ -2,8 +2,10 @@
 // 쳐야 실행 단추가 켜진다. 위험 쿼리 확인(risk-confirm.tsx)과 MCP 승인 다이얼로그(mcp/approval-dialog.tsx, 16-m5-plan M5-14)가 같은
 // 칸을 쓴다. 한글 조합 중의 Enter 는 조합을 끝낼 뿐이다(친 이름을 잃지 않게). 맞는지 판정은 부르는 쪽이 `typed === name` 으로 한다.
 
+import { Field, TextInput } from "@develma/ui";
 import { isComposingKey } from "../../ui/ime";
 import { useDbSafetyStrings } from "./strings";
+import { MONO_TEXT } from "../../ui/inputs";
 
 export function ConnectionNameField({
   name,
@@ -23,24 +25,20 @@ export function ConnectionNameField({
   const T = useDbSafetyStrings().confirm;
   const ok = typed === name;
   return (
-    <label className="flex flex-col gap-1">
-      <span>{T.namePrompt(name)}</span>
-      <input
+    <Field label={T.namePrompt(name)} isInvalid={typed !== "" && !ok} errorMessage={T.nameMismatch}>
+      <TextInput
         data-testid={testId}
-        aria-label={T.name}
-        aria-invalid={typed !== "" && !ok}
         value={typed}
         spellCheck={false}
         autoComplete="off"
+        style={MONO_TEXT}
         onChange={(e) => onTyped(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || isComposingKey(e.nativeEvent)) return;
           e.preventDefault();
           onSubmit();
         }}
-        className="rounded-sm border border-ui-border bg-transparent px-2 py-1 font-mono outline-none select-text focus:border-ui-accent"
       />
-      {typed !== "" && !ok && <span className="text-ui-sm text-ui-danger">{T.nameMismatch}</span>}
-    </label>
+    </Field>
   );
 }

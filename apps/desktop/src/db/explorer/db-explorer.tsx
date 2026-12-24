@@ -74,6 +74,7 @@ import {
 import { countSql, dropText } from "./sql-names";
 import { type DbExplorerStrings, useDbExplorerStrings } from "./strings";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
+import { SearchInput } from "../../ui/inputs";
 
 export const ROW_HEIGHT = 22;
 
@@ -929,8 +930,9 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         </Button>
       </div>
       {finding && (
-        <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-0.5 has-[>input:focus]:border-ui-accent">
-          <input
+        <div className="flex flex-none items-center gap-1 border-b border-ui-border px-2 py-1">
+          <SearchInput
+            size="sm"
             aria-label={T.toolbar.find}
             placeholder={T.toolbar.findPlaceholder}
             data-testid="db-explorer-find-input"
@@ -946,7 +948,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
                 scrollRef.current?.focus({ preventScroll: true });
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-ui-sm outline-none"
+            className="min-w-0 flex-1"
           />
           {findText !== "" && (
             <Button

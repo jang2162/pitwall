@@ -3,18 +3,18 @@
 // `previewHash` 로 `db.edit.apply` 를 부른다. [적용] 이 결정 M3-D20 의 확인이다(프로덕션 연결의 「쓰기도 확인」 을 이 다이얼로그가
 // 채운다 — M3-12 ⓐ).
 //
-// 틀은 M1 의 확인 시트와 같다(위쪽 시트 · 바깥 · Esc 는 [취소] · 떠 있는 동안 창의 키맵은 쉰다). 처음 포커스는 [취소] — 적용은
+// 바깥 · Esc 는 [취소] 다. 처음 포커스는 [취소] — 적용은
 // 되돌릴 수 없어 Enter 한 번에 되지 않게(M2-20 위험 작업 확인과 같은 규칙). 적용하는 동안 두 단추를 끈다. 적용이 실패하면 다이얼로그를
 // 닫지 않고 까닭을 보인다(변경은 그대로다).
 
-import * as Dialog from "../../ui/radix-dialog";
 import type { DbEditPreview } from "@pitwall/rpc-client";
+import { useId } from "react";
 
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import { Button } from "../../ui/button";
 import { ConnectionMark, type DbConnectionMarkInput } from "../safety/connection-mark";
 import { useDbSafetyStrings } from "../safety/strings";
 import { useDbTableDataStrings } from "./strings";
+import { Dialog } from "../../ui/dialog";
 
 export function SubmitPreviewDialog({
   preview,
@@ -34,70 +34,71 @@ export function SubmitPreviewDialog({
 }) {
   const T = useDbTableDataStrings().preview;
   const S = useDbSafetyStrings();
-  useKeymapPopup(true);
+  const how = useId();
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && !applying && onCancel()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="db-table-data-preview"
-          className="sheet-top fixed left-1/2 flex max-h-[80vh] w-[720px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
-          <div className="flex items-center gap-2">
-            <ConnectionMark {...connection} />
-            <span className="text-ui-muted-foreground">
-              {T.statements(preview.statements.length)}
-            </span>
-          </div>
-          <Dialog.Description className="text-ui-muted-foreground">
-            {preview.applies === "ownTransaction" ? T.own : T.open}
-          </Dialog.Description>
-          <ol
-            data-testid="db-table-data-preview-statements"
-            className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border"
+    <Dialog
+      size="2xl"
+      isDismissable={!applying}
+      isKeyboardDismissDisabled={applying}
+      showCloseButton={!applying}
+      testId="db-table-data-preview"
+      title={T.title}
+      aria-describedby={how}
+      onClose={onCancel}
+      footer={
+        <>
+          {applying && <span className="mr-auto text-ui-muted-foreground">{T.applying}</span>}
+          <Button size="md" autoFocus data-answer="cancel" disabled={applying} onClick={onCancel}>
+            {T.cancel}
+          </Button>
+          <Button
+            variant="danger"
+            size="md"
+            data-answer="apply"
+            disabled={applying}
+            onClick={onApply}
           >
-            {preview.statements.map((s) => (
-              <li
-                key={s.index}
-                data-statement={s.index}
-                data-grade={s.grade}
-                className="flex gap-2 border-b border-ui-border px-2 py-1 last:border-b-0"
-              >
-                <span className="shrink-0 text-ui-sm text-ui-muted-foreground">
-                  {S.grade[s.grade]}
-                </span>
-                <pre className="min-w-0 flex-1 font-mono text-ui-sm whitespace-pre-wrap break-all">
-                  {s.sql}
-                </pre>
-              </li>
-            ))}
-          </ol>
-          {failure && (
-            <p role="alert" data-testid="db-table-data-preview-failure" className="text-ui-danger">
-              {failure}
-            </p>
-          )}
-          {/* 처음 포커스(Enter)는 [취소] — 오른쪽 끝. 적용은 DB 를 바꿔 되돌릴 수 없으니 danger 로 왼쪽에 떨어뜨린다
-              (ui/button.tsx). */}
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              variant="danger"
-              size="md"
-              className="mr-auto"
-              data-answer="apply"
-              disabled={applying}
-              onClick={onApply}
+            {T.apply}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <ConnectionMark {...connection} />
+          <span className="text-ui-muted-foreground">
+            {T.statements(preview.statements.length)}
+          </span>
+        </div>
+        <p id={how} className="text-ui-muted-foreground">
+          {preview.applies === "ownTransaction" ? T.own : T.open}
+        </p>
+        <ol
+          data-testid="db-table-data-preview-statements"
+          className="min-h-0 flex-1 overflow-auto rounded-sm border border-ui-border"
+        >
+          {preview.statements.map((s) => (
+            <li
+              key={s.index}
+              data-statement={s.index}
+              data-grade={s.grade}
+              className="flex gap-2 border-b border-ui-border px-2 py-1 last:border-b-0"
             >
-              {T.apply}
-            </Button>
-            {applying && <span className="text-ui-muted-foreground">{T.applying}</span>}
-            <Button size="md" autoFocus data-answer="cancel" disabled={applying} onClick={onCancel}>
-              {T.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+              <span className="shrink-0 text-ui-sm text-ui-muted-foreground">
+                {S.grade[s.grade]}
+              </span>
+              <pre className="min-w-0 flex-1 font-mono text-ui-sm whitespace-pre-wrap break-all">
+                {s.sql}
+              </pre>
+            </li>
+          ))}
+        </ol>
+        {failure && (
+          <p role="alert" data-testid="db-table-data-preview-failure" className="text-ui-danger">
+            {failure}
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }

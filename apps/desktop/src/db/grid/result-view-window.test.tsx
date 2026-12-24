@@ -30,6 +30,7 @@ import { ResultView, type ResultViewProps } from "./result-view";
 import { dbGridStrings } from "./strings";
 import { formatSize } from "./values";
 import { tooltipOf } from "../../test-support/tooltip";
+import { menuClosed } from "../../test-support/menu";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -755,10 +756,11 @@ describe("copy", () => {
     });
     const pickFormat = async (format: string) => {
       await act(async () => byTestId("db-grid-copy-as-button")!.click());
-      const item = element.querySelector<HTMLButtonElement>(
-        `[data-testid="db-grid-copy-as"] [data-format="${format}"]`,
+      const item = document.querySelector<HTMLButtonElement>(
+        `[role=menu] [data-format="${format}"]`,
       );
       await act(async () => item!.click());
+      await menuClosed();
     };
     await act(async () => select({ x: 0, y: 0, width: 2, height: 1 }));
     await pickFormat("csv");
@@ -802,12 +804,9 @@ describe("copy", () => {
     const pick = async (format: string) => {
       await act(async () => byTestId("db-grid-copy-as-button")!.click());
       await act(async () =>
-        element
-          .querySelector<HTMLButtonElement>(
-            `[data-testid="db-grid-copy-as"] [data-format="${format}"]`,
-          )!
-          .click(),
+        document.querySelector<HTMLButtonElement>(`[role=menu] [data-format="${format}"]`)!.click(),
       );
+      await menuClosed();
     };
     await pick("csv");
     expect(host.invoke).toHaveBeenLastCalledWith("write_clipboard", {
@@ -830,10 +829,9 @@ describe("copy", () => {
     const pickCsv = async () => {
       await act(async () => byTestId("db-grid-copy-as-button")!.click());
       await act(async () =>
-        element
-          .querySelector<HTMLButtonElement>(`[data-testid="db-grid-copy-as"] [data-format="csv"]`)!
-          .click(),
+        document.querySelector<HTMLButtonElement>(`[role=menu] [data-format="csv"]`)!.click(),
       );
+      await menuClosed();
     };
     // clipboard.rs 의 거절 꼴.
     host.invoke.mockRejectedValueOnce({
@@ -855,7 +853,7 @@ describe("copy", () => {
     const buffer = run([...STARTED, { kind: "rows", index: 0, rows: rows(1) }]);
     await mount({ buffer });
     await act(async () => byTestId("db-grid-copy-as-button")!.click());
-    const formats = [...element.querySelectorAll("[data-format]")].map((e) =>
+    const formats = [...document.querySelectorAll("[data-format]")].map((e) =>
       e.getAttribute("data-format"),
     );
     expect(formats).toEqual(["csv", "json", "tsv"]);
@@ -876,7 +874,7 @@ describe("copy", () => {
     expect(action!.enabled!()).toBe(false);
     await act(async () => byTestId("fake-glide")!.focus());
     await act(async () => void action!.run());
-    expect(byTestId("db-grid-copy-as")).not.toBeNull();
+    expect(document.querySelector("[role=menu]")).not.toBeNull();
     outside.remove();
   });
 });

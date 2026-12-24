@@ -145,7 +145,7 @@ describe("dialog actions", () => {
     ]);
   });
 
-  it("open transaction: rollback danger on the left, commit, then the focused [Cancel] unfilled", () => {
+  it("open transaction: rollback danger on the left, the focused [Cancel], then commit unfilled", () => {
     function Ask() {
       const { ask, element } = useTransactionPrompt();
       useEffect(
@@ -158,10 +158,10 @@ describe("dialog actions", () => {
     const row = answers();
     expect(row.map(([, variant, focused]) => [variant, focused])).toEqual([
       ["danger", false],
-      ["secondary", false],
       ["secondary", true],
+      ["secondary", false],
     ]);
-    expect(row[2]![0]).toBe("취소");
+    expect(row[1]![0]).toBe("취소");
   });
 
   it("closing with live runs: [End and close] danger on the left, the focused [Cancel] unfilled", () => {

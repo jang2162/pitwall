@@ -12,6 +12,7 @@
 // - **복원된 탭은 연결하지 않은 채 열린다**(결정 M3-D13) — 마운트만으로는 연결 · 세션 RPC 를 부르지 않는다. 이 창에서 사람이 연
 //   탭만 곧바로 연결한다(`takeOpenedHere`).
 
+import { Textarea, TextInput } from "@develma/ui";
 import { useI18n } from "../../i18n/i18n-provider";
 import type { DbSessionChanged, DbValue } from "@pitwall/rpc-client";
 import { Minus, Plus } from "lucide-react";
@@ -54,15 +55,13 @@ import { createTableDataStore, type TableDataSpec, type TableDataStore } from ".
 import { foreignKeyWhere } from "./table-sql";
 import { registerTableData, takeOpenedHere, tableDataWindow } from "./table-data-window";
 import { SubmitPreviewDialog } from "./submit-preview";
+import { MONO_TEXT } from "../../ui/inputs";
 
 /** 이 길이를 넘는 글은 상세 패널의 여러 줄 편집기로 연다. */
 export const LONG_TEXT = 200;
 
 /** 테이블 데이터 뿌리의 키맵 컨텍스트 키(그리드 안에서도 산다 — `ResultView` 의 `keymapContext`). */
 export const TABLE_DATA_CONTEXT = "dbTableDataFocus";
-
-const INPUT =
-  "h-[22px] min-w-0 rounded-sm border border-ui-border bg-ui-background px-1 font-mono text-ui-sm disabled:opacity-50";
 
 export interface TableDataDocumentProps {
   panelId: string;
@@ -552,8 +551,10 @@ function TopBar({
       <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
       <label className="flex min-w-0 flex-1 items-center gap-1">
         <span className="font-mono text-ui-muted-foreground">{T.bar.where}</span>
-        <input
-          className={`${INPUT} flex-1`}
+        <TextInput
+          size="sm"
+          style={MONO_TEXT}
+          className="flex-1"
           data-testid="db-table-data-where"
           aria-label={T.bar.where}
           placeholder={T.bar.wherePlaceholder}
@@ -565,8 +566,10 @@ function TopBar({
       </label>
       <label className="flex min-w-0 items-center gap-1">
         <span className="font-mono text-ui-muted-foreground">{T.bar.orderBy}</span>
-        <input
-          className={`${INPUT} w-48`}
+        <TextInput
+          size="sm"
+          style={MONO_TEXT}
+          className="w-48"
           data-testid="db-table-data-order-by"
           aria-label={T.bar.orderBy}
           placeholder={T.bar.orderByPlaceholder}
@@ -789,11 +792,13 @@ function LongEditor({
       className="flex w-96 min-w-0 shrink-0 flex-col gap-1 border-l border-ui-border p-2"
     >
       <div className="text-ui-sm font-semibold">{T.edit.label(column)}</div>
-      <textarea
+      <Textarea
+        size="sm"
+        rows={16}
+        style={MONO_TEXT}
         ref={area}
         aria-label={T.edit.label(column)}
         spellCheck={false}
-        className="min-h-0 flex-1 resize-none rounded-sm border border-ui-border bg-ui-background p-1 font-mono text-ui-sm"
         value={text}
         onChange={(e) => onText(e.target.value)}
         onKeyDown={(e) => {

@@ -7,6 +7,7 @@
 //   list 의 index 는 쪽의 시작 번호(커서)부터 센다. stream 은 항목의 필드마다 한 줄(id 를 되풀이한다).
 // - 앞 쪽으로 가려고 지나온 커서를 쌓는다(SCAN 류 커서는 뒤로 갈 수 없다).
 
+import { Segment, SegmentedControl } from "@develma/ui";
 import type {
   ColumnMeta,
   DbValue,
@@ -25,6 +26,7 @@ import { formatSize } from "../grid/values";
 import type { KeyEntry } from "./key-tree";
 import { errorText } from "./kv-gate";
 import { type DbRedisStrings, useDbRedisStrings } from "./strings";
+import { Button } from "../../ui/button";
 
 /** 컬렉션 쪽 하나의 원소 수(Host 의 기본과 같다). */
 export const PAGE_COUNT = 1_000;
@@ -163,20 +165,18 @@ function StringValue({ value, name, json }: { value: DbValue; name: string; json
         role="group"
         className="flex gap-2 border-b border-ui-border px-2 py-1 text-ui-sm leading-4"
       >
-        {(["text", "json", "hex"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            data-view={v}
-            aria-pressed={view === v}
-            onClick={() => setView(v)}
-            className={
-              view === v ? "font-semibold text-ui-accent-text" : "text-ui-muted-foreground"
-            }
-          >
-            {T.view[v]}
-          </button>
-        ))}
+        <SegmentedControl
+          size="sm"
+          aria-label={name}
+          value={view}
+          onChange={(v) => setView(v as "text" | "json" | "hex")}
+        >
+          {(["text", "json", "hex"] as const).map((v) => (
+            <Segment key={v} value={v}>
+              {T.view[v]}
+            </Segment>
+          ))}
+        </SegmentedControl>
       </div>
       <CellDetail value={shown} column={col(name, json ? "json" : "string")} T={G} />
     </div>
@@ -243,29 +243,32 @@ export function ValueView({
         <span className="flex-1" />
         {!readOnly && (
           <>
-            <button type="button" data-action="edit-ttl" onClick={() => actions.editTtl(entry)}>
+            <Button variant="ghost" data-action="edit-ttl" onClick={() => actions.editTtl(entry)}>
               {T.key.editTtl}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
               data-action="clear-ttl"
               disabled={entry.info.ttlMs === null}
               onClick={() => actions.clearTtl(entry)}
-              className="disabled:opacity-50"
             >
               {T.key.clearTtl}
-            </button>
-            <button type="button" data-action="rename" onClick={() => actions.rename(entry)}>
+            </Button>
+            <Button variant="ghost" data-action="rename" onClick={() => actions.rename(entry)}>
               {T.key.rename}
-            </button>
-            <button type="button" data-action="delete" onClick={() => actions.remove(entry)}>
+            </Button>
+            <Button
+              variant="ghost-danger"
+              data-action="delete"
+              onClick={() => actions.remove(entry)}
+            >
               {T.key.delete}
-            </button>
+            </Button>
           </>
         )}
-        <button type="button" data-action="reload" onClick={() => setRound((r) => r + 1)}>
+        <Button variant="ghost" data-action="reload" onClick={() => setRound((r) => r + 1)}>
           {T.viewer.reload}
-        </button>
+        </Button>
       </div>
       {load.kind === "loading" && (
         <p className="p-3 text-ui-muted-foreground">{T.viewer.loading}</p>
@@ -298,28 +301,26 @@ export function ValueView({
         ))}
       {(cursors.length > 1 || page?.nextCursor != null) && (
         <div className="flex items-center gap-3 border-t border-ui-border px-2 py-1 text-ui-sm leading-4">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             data-action="prev-page"
             disabled={cursors.length <= 1}
             onClick={() => setCursors((c) => c.slice(0, -1))}
-            className="disabled:opacity-50"
           >
             {T.viewer.prev}
-          </button>
+          </Button>
           <span data-testid="redis-page">{T.viewer.page(cursors.length)}</span>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             data-action="next-page"
             disabled={page?.nextCursor == null}
             onClick={() => {
               const next = page?.nextCursor;
               if (next != null) setCursors((c) => [...c, next]);
             }}
-            className="disabled:opacity-50"
           >
             {T.viewer.next}
-          </button>
+          </Button>
         </div>
       )}
     </div>

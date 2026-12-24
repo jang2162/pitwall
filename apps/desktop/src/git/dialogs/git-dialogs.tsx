@@ -17,9 +17,6 @@ import { isComposingKey } from "../../ui/ime";
 import { type GitDialogStrings, useGitDialogStrings } from "./strings";
 import { TargetMachineLine } from "../../checkout/machine-mark";
 
-export const SHEET =
-  "sheet-top fixed left-1/2 flex max-h-[80vh] w-[480px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg";
-
 /** 목록에 보이는 잃을 항목 수. 넘는 것은 「그리고 n개 더」. */
 export const LOST_SHOWN = 30;
 
