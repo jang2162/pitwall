@@ -13,18 +13,17 @@
 // - 출처(LSP · 서버 / 인덱스)를 제목 줄에 흐리게 적는다.
 
 import type { Action } from "@pitwall/keymap";
-import * as Dialog from "../ui/radix-dialog";
 import { Command } from "cmdk";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
 import type { EditorWorkspace } from "../editor/editor-workspace";
-import { keepOpenWhileComposing } from "../ui/ime";
 import { filterRows, innermostAt } from "./outline";
 import { outlineService } from "./outline-service";
 import { useOutline } from "./structure-tool-window";
 import { goToSymbol, SourceLabel, SymbolLabel } from "./symbol-row";
 import { emptyText, type StructureStrings, useStructureStrings } from "./strings";
+import { Popup, POPUP_INPUT } from "../ui/popup";
 
 /** cmdk 가 고른 줄을 옮기는 키(`ctrl+n/j/p/k` 와 함께). */
 const MOVE_KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
@@ -140,89 +139,75 @@ function FileStructurePopup({
   };
 
   return (
-    <Dialog.Root open onOpenChange={(next) => !next && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay cmdk-overlay="" className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          cmdk-dialog=""
-          aria-label={T.fileStructure}
-          aria-describedby={undefined}
-          onEscapeKeyDown={keepOpenWhileComposing}
-          data-file-structure=""
-          className="fixed top-[15%] left-1/2 w-[560px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-sm text-ui-foreground shadow-lg"
+    <Popup width="md" label={T.fileStructure} onClose={onClose}>
+      <div data-file-structure="" className="text-ui-sm">
+        <Command
+          label={T.fileStructure}
+          shouldFilter={false}
+          value={value}
+          onValueChange={pick}
+          onKeyDown={(e) => {
+            byUser.current = MOVE_KEYS.has(e.key) || (e.ctrlKey && "njpk".includes(e.key));
+          }}
+          loop
         >
-          <Dialog.Title className="sr-only">{T.fileStructure}</Dialog.Title>
-          <Command
-            label={T.fileStructure}
-            shouldFilter={false}
-            value={value}
-            onValueChange={pick}
-            onKeyDown={(e) => {
-              byUser.current = MOVE_KEYS.has(e.key) || (e.ctrlKey && "njpk".includes(e.key));
-            }}
-            loop
+          <div className="flex items-center gap-2 border-b border-ui-border px-3 py-1">
+            <span className="font-medium">{T.fileStructure}</span>
+            <span className="min-w-0 flex-1 truncate text-right">
+              {outline && <SourceLabel outline={outline} strings={T} />}
+            </span>
+          </div>
+          <Command.Input
+            autoFocus
+            value={query}
+            onValueChange={filter}
+            placeholder={T.popupPlaceholder}
+            className={POPUP_INPUT}
+          />
+          <Command.List
+            onPointerMoveCapture={() => (byUser.current = true)}
+            className="max-h-[360px] overflow-y-auto py-1"
           >
-            <div className="flex items-center gap-2 border-b border-ui-border px-3 py-1">
-              <span className="font-medium">{T.fileStructure}</span>
-              <span className="min-w-0 flex-1 truncate text-right">
-                {outline && <SourceLabel outline={outline} strings={T} />}
-              </span>
-            </div>
-            <Command.Input
-              autoFocus
-              value={query}
-              onValueChange={filter}
-              placeholder={T.popupPlaceholder}
-              className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
-            />
-            <Command.List
-              onPointerMoveCapture={() => (byUser.current = true)}
-              className="max-h-[360px] overflow-y-auto py-1"
-            >
-              {outline ? (
-                <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
-                  {T.popupEmpty}
-                </Command.Empty>
-              ) : (
-                <p className="px-3 py-2 text-ui-muted-foreground" data-structure-empty="">
-                  {emptyText(T, state.status)}
-                </p>
-              )}
-              {outline &&
-                shown.map((row) => {
-                  const symbol = outline.symbols[row.id]!;
-                  return (
-                    <Command.Item
-                      key={row.id}
-                      value={String(row.id)}
-                      disabled={!row.match}
-                      onSelect={() => go(row.id)}
-                      aria-label={T.row(symbol.name, T.kinds[symbol.kind])}
-                      data-structure-item={row.id}
-                      style={{ paddingLeft: 12 + row.depth * 12 }}
-                      className="flex h-[24px] cursor-default items-center gap-1 pr-3 data-[selected=true]:bg-ui-active"
-                    >
-                      <SymbolLabel symbol={symbol} strings={T} dim={!row.match} />
-                    </Command.Item>
-                  );
-                })}
-              {outline && state.serverFailed && (
-                <p
-                  className="px-3 py-1 text-ui-sm text-ui-muted-foreground"
-                  data-structure-notice=""
-                >
-                  {T.serverFailed}
-                </p>
-              )}
-              {total > shown.length && (
-                <p className="px-3 py-1 text-ui-sm text-ui-muted-foreground" data-structure-more="">
-                  {T.popupMore(total - shown.length)}
-                </p>
-              )}
-            </Command.List>
-          </Command>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            {outline ? (
+              <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
+                {T.popupEmpty}
+              </Command.Empty>
+            ) : (
+              <p className="px-3 py-2 text-ui-muted-foreground" data-structure-empty="">
+                {emptyText(T, state.status)}
+              </p>
+            )}
+            {outline &&
+              shown.map((row) => {
+                const symbol = outline.symbols[row.id]!;
+                return (
+                  <Command.Item
+                    key={row.id}
+                    value={String(row.id)}
+                    disabled={!row.match}
+                    onSelect={() => go(row.id)}
+                    aria-label={T.row(symbol.name, T.kinds[symbol.kind])}
+                    data-structure-item={row.id}
+                    style={{ paddingLeft: 12 + row.depth * 12 }}
+                    className="flex h-[24px] cursor-default items-center gap-1 pr-3 data-[selected=true]:bg-ui-active"
+                  >
+                    <SymbolLabel symbol={symbol} strings={T} dim={!row.match} />
+                  </Command.Item>
+                );
+              })}
+            {outline && state.serverFailed && (
+              <p className="px-3 py-1 text-ui-sm text-ui-muted-foreground" data-structure-notice="">
+                {T.serverFailed}
+              </p>
+            )}
+            {total > shown.length && (
+              <p className="px-3 py-1 text-ui-sm text-ui-muted-foreground" data-structure-more="">
+                {T.popupMore(total - shown.length)}
+              </p>
+            )}
+          </Command.List>
+        </Command>
+      </div>
+    </Popup>
   );
 }

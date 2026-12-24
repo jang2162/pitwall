@@ -212,7 +212,7 @@ async function press(code: string, mods: Partial<KeyboardEventInit> = {}, key = 
   return prevented;
 }
 
-const dialog = () => document.querySelector("[cmdk-dialog]");
+const dialog = () => document.querySelector("[data-popup]");
 
 it("opens Find Action with ⌘⇧A even when the IME sends a hangul key, but not while composing", async () => {
   await mount("settings");

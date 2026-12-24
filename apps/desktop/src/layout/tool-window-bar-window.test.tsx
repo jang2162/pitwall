@@ -622,8 +622,8 @@ it("reaches the move menu with the keyboard and returns the focus to it on Escap
   await act(async () => options("run").focus());
   await key("Enter");
   expect(document.querySelector('[role="menu"]')).not.toBeNull();
-  // 키로 연 메뉴가 첫 항목에 포커스를 두는 것은 실제 브라우저에서 본다(perf/screens/keys.mjs) — happy-dom 은 메뉴를 감싼 창에 둔다.
-  await act(async () => moveItem("leftTop")!.focus());
+  // 키로 연 메뉴는 첫 항목(지금 곳 「하단」 은 꺼져 건너뛴다)에 포커스를 둔다.
+  await vi.waitFor(() => expect(document.activeElement).toBe(moveItem("leftTop")));
   await key("ArrowDown");
   expect(document.activeElement).toBe(moveItem("leftBottom"));
   await key("Escape");
@@ -632,7 +632,7 @@ it("reaches the move menu with the keyboard and returns the focus to it on Escap
   expect(place("run")).toBe("bottom");
 
   await key("Enter");
-  await act(async () => moveItem("leftBottom")!.focus());
+  await key("ArrowDown");
   await key("Enter");
   await menuClosed();
   expect(place("run")).toBe("leftBottom");

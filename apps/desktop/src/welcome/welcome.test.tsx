@@ -579,7 +579,7 @@ it("takes a pending find request on mount and walks S2 → S3 → the project wi
   expect(new Set(calls("project.candidates").map((c) => JSON.stringify(c.params)))).toEqual(
     new Set([JSON.stringify({ path: "/w/app/wt/src/App.kt" })]),
   );
-  const dialog = document.querySelector("[cmdk-dialog]")!;
+  const dialog = document.querySelector("[data-popup]")!;
   expect(dialog.textContent).toContain("/w/app/wt/src/App.kt 를 열 프로젝트");
   const items = [...dialog.querySelectorAll<HTMLElement>("[cmdk-item]")];
   expect(items.map((i) => i.textContent)).toEqual([
@@ -591,7 +591,7 @@ it("takes a pending find request on mount and walks S2 → S3 → the project wi
   expect(items[3]!.getAttribute("aria-disabled")).toBe("false");
 
   await press("Enter");
-  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(document.querySelector("[data-popup]")).toBeNull();
   expect(sheet()?.textContent).toContain("새 프로젝트: app");
   expect(sheet()?.textContent).toContain("감지된 항목이 없다");
   await act(async () =>
@@ -617,13 +617,13 @@ it("opens the file alone from S2 and comes back to S2 when that fails", async ()
   pending = { path: "/tmp/x/a.txt", line: 4, col: 2 };
   await mount();
   const fileOnly = () =>
-    [...document.querySelectorAll<HTMLElement>("[cmdk-dialog] [cmdk-item]")].find(
+    [...document.querySelectorAll<HTMLElement>("[data-popup] [cmdk-item]")].find(
       (i) => i.textContent === "프로젝트 없이 파일만 열기",
     )!;
   await act(async () => fileOnly().click());
   await settle();
   expect(native.openFileWindow).toHaveBeenCalledWith({ path: "/tmp/x/a.txt", line: 4, col: 2 });
-  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(document.querySelector("[data-popup]")).toBeNull();
   expect(calls("project.create")).toEqual([]);
 
   native.openFileWindow.mockRejectedValueOnce(new Error("`/tmp/x/a.txt` is not a file"));
@@ -632,28 +632,28 @@ it("opens the file alone from S2 and comes back to S2 when that fails", async ()
   await settle();
   await act(async () => fileOnly().click());
   await settle();
-  expect(document.querySelector("[cmdk-dialog]")).not.toBeNull();
+  expect(document.querySelector("[data-popup]")).not.toBeNull();
   expect(document.body.textContent).toContain("파일 열기 실패: `/tmp/x/a.txt` is not a file");
 });
 
 it("opens S2 when a find request arrives later, and goes back to it when the folder dialog is cancelled", async () => {
   await mount();
   expect(native.takePendingFindProject).toHaveBeenCalled();
-  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(document.querySelector("[data-popup]")).toBeNull();
 
   pending = { path: "/w/x/file.txt" };
   await act(async () => findListener!());
   await settle();
-  const pick = [...document.querySelectorAll<HTMLElement>("[cmdk-dialog] [cmdk-item]")].find(
+  const pick = [...document.querySelectorAll<HTMLElement>("[data-popup] [cmdk-item]")].find(
     (i) => i.textContent === "폴더 직접 선택…",
   )!;
   await act(async () => pick.click());
   await settle();
   expect(native.pickFolder).toHaveBeenCalledWith("/w/x");
-  expect(document.querySelector("[cmdk-dialog]")).not.toBeNull();
+  expect(document.querySelector("[data-popup]")).not.toBeNull();
 
   await press("Escape", {}, "Escape");
-  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(document.querySelector("[data-popup]")).toBeNull();
   expect(sheet()).toBeNull();
 });
 
@@ -785,9 +785,9 @@ async function openFind(request: FindProjectRequest) {
   await settle();
 }
 
-const findDialog = () => document.querySelector("[cmdk-dialog]");
+const findDialog = () => document.querySelector("[data-popup]");
 const findItem = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>("[cmdk-dialog] [cmdk-item]")].find((i) =>
+  [...document.querySelectorAll<HTMLElement>("[data-popup] [cmdk-item]")].find((i) =>
     i.textContent?.startsWith(text),
   )!;
 
@@ -926,7 +926,7 @@ it("follows the real IME order: a composing Esc keeps S3 and S2 open, the Enter 
   expect(sheet()).toBeNull();
 
   await openFind({ path: "/w/x/file.txt" });
-  await compose(document.querySelector<HTMLInputElement>("[cmdk-dialog] [cmdk-input]")!, "폴");
+  await compose(document.querySelector<HTMLInputElement>("[data-popup] [cmdk-input]")!, "폴");
   await press("Escape", { isComposing: true, keyCode: 229 }, "Escape");
   expect(findDialog()).not.toBeNull();
   await press("Escape", {}, "Escape");
@@ -1000,7 +1000,7 @@ it("switches the language from Find Action without remounting the window", async
 
   await press("KeyA", { metaKey: true, shiftKey: true }, "A");
   const languageAction = [
-    ...document.querySelectorAll<HTMLElement>("[cmdk-dialog] [cmdk-item]"),
+    ...document.querySelectorAll<HTMLElement>("[data-popup] [cmdk-item]"),
   ].find((e) => e.textContent === "언어: English");
   expect(languageAction).toBeDefined();
   await act(async () => languageAction!.click());
@@ -1017,7 +1017,7 @@ it("switches the language from Find Action without remounting the window", async
 
   // 액션 이름도 바뀐다.
   await press("KeyA", { metaKey: true, shiftKey: true }, "A");
-  const names = [...document.querySelectorAll("[cmdk-dialog] [cmdk-item]")].map(
+  const names = [...document.querySelectorAll("[data-popup] [cmdk-item]")].map(
     (e) => e.textContent,
   );
   expect(names).toContain("Language: 한국어");
@@ -1161,7 +1161,7 @@ it("lets no key or action reach the project list while the remote hosts are show
   await settle();
   expect(calls("project.delete")).toEqual([]);
   expect(calls("openWith.run")).toEqual([]);
-  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(document.querySelector("[data-popup]")).toBeNull();
   expect(native.reveal).not.toHaveBeenCalled();
   expect(native.openProjectWindow).not.toHaveBeenCalled();
 
@@ -1206,8 +1206,8 @@ describe("open with an external tool", () => {
     opensFiles: true,
     problem,
   });
-  const popupItems = () => [...document.querySelectorAll<HTMLElement>("[cmdk-dialog] [cmdk-item]")];
-  const popupText = () => document.querySelector("[cmdk-dialog]")?.textContent ?? "";
+  const popupItems = () => [...document.querySelectorAll<HTMLElement>("[data-popup] [cmdk-item]")];
+  const popupText = () => document.querySelector("[data-popup]")?.textContent ?? "";
   const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
   beforeEach(() => {
@@ -1265,7 +1265,7 @@ describe("open with an external tool", () => {
     expect(calls("openWith.run")).toEqual([]);
     await press("Enter");
     await settle();
-    expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+    expect(document.querySelector("[data-popup]")).toBeNull();
     expect(calls("openWith.run").map((c) => c.params)).toEqual([
       { projectId: "c", tool: "zed", worktree: null },
     ]);
@@ -1306,7 +1306,7 @@ describe("open with an external tool", () => {
     expect(popupText()).toContain("기본 도구 「explorer」 는 이 시스템에서 쓸 수 없다");
     await press("Escape");
     await settle();
-    expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+    expect(document.querySelector("[data-popup]")).toBeNull();
     // ⌥F1 은 고른 프로젝트로 팝업을 연다.
     await press("F1", { altKey: true });
     await settle();

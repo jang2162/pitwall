@@ -448,7 +448,7 @@ it("finds files with ⌘⇧O through search.files and marks the matched characte
   await mount();
   await gotoFile();
   expect(popup()?.getAttribute("data-search-everywhere")).toBe("files");
-  expect(document.querySelectorAll("[cmdk-dialog]")).toHaveLength(1);
+  expect(document.querySelectorAll("[data-popup]")).toHaveLength(1);
   await type("mars");
   await vi.waitFor(() => expect(values()).toEqual(["file:/work/demo/src/main.rs"]));
   expect(host.fileSearches.at(-1)).toEqual({
@@ -541,7 +541,7 @@ it("cycles the tabs with Tab and keeps a single popup when another search key is
   expect(popup()?.getAttribute("data-search-everywhere")).toBe("actions");
   // 팝업이 열린 채 ⌘⇧A 를 눌러도 두 번째 팝업이 생기지 않고 입력 칸이 포커스를 지킨다.
   await press({ code: "KeyA", key: "A", metaKey: true, shiftKey: true }, input());
-  expect(document.querySelectorAll("[cmdk-dialog]")).toHaveLength(1);
+  expect(document.querySelectorAll("[data-popup]")).toHaveLength(1);
   expect(document.activeElement).toBe(input());
 });
 

@@ -17,7 +17,6 @@
 
 import { matchScore } from "@pitwall/keymap";
 import type { GitBranch, GitWorktree } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { Command } from "cmdk";
 import { ArrowLeft, Star } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -40,6 +39,7 @@ import { canCompareCommits } from "./compare-action";
 import { RECEIVE_ACTION, SEND_ACTION } from "./send/send-feature";
 import { ADD_CHECKOUT_ACTION } from "../checkout/add-checkout";
 import { Tooltip } from "../ui/tooltip";
+import { Popup, POPUP_INPUT } from "../ui/popup";
 
 export interface BranchFavorites {
   readonly list: readonly string[];
@@ -91,51 +91,46 @@ function PopupShell({
   onEmptyBackspace?: () => void;
   children: ReactNode;
 }) {
+  if (!open) return null;
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay cmdk-overlay="" className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          cmdk-dialog=""
-          data-git-popup={kind}
-          aria-label={label}
-          aria-describedby={undefined}
-          onEscapeKeyDown={(e) => {
-            if (isComposingKey(e) || onEscape?.()) e.preventDefault();
-          }}
-          className="fixed top-[15%] left-1/2 w-[520px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="sr-only">{label}</Dialog.Title>
-          <Command label={label} filter={keywordFilter} loop>
-            <div className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
-              {title}
-            </div>
-            <Command.Input
-              autoFocus
-              value={query}
-              onValueChange={onQueryChange}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Backspace" &&
-                  query === "" &&
-                  onEmptyBackspace &&
-                  !isComposingKey(e.nativeEvent)
-                ) {
-                  e.preventDefault();
-                  onEmptyBackspace();
-                }
-              }}
-              placeholder={placeholder}
-              className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
-            />
-            <Command.List className="max-h-[360px] overflow-y-auto py-1">
-              <Command.Empty className="px-3 py-2 text-ui-muted-foreground">{empty}</Command.Empty>
-              {children}
-            </Command.List>
-          </Command>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Popup label={label} onClose={() => onOpenChange(false)}>
+      <div
+        data-git-popup={kind}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape" || isComposingKey(e.nativeEvent) || !onEscape?.()) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
+        <Command label={label} filter={keywordFilter} loop>
+          <div className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
+            {title}
+          </div>
+          <Command.Input
+            autoFocus
+            value={query}
+            onValueChange={onQueryChange}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Backspace" &&
+                query === "" &&
+                onEmptyBackspace &&
+                !isComposingKey(e.nativeEvent)
+              ) {
+                e.preventDefault();
+                onEmptyBackspace();
+              }
+            }}
+            placeholder={placeholder}
+            className={POPUP_INPUT}
+          />
+          <Command.List className="max-h-[360px] overflow-y-auto py-1">
+            <Command.Empty className="px-3 py-2 text-ui-muted-foreground">{empty}</Command.Empty>
+            {children}
+          </Command.List>
+        </Command>
+      </div>
+    </Popup>
   );
 }
 

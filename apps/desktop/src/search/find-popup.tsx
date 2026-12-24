@@ -7,7 +7,6 @@
 //   ⌘Enter(Win/Linux Ctrl+Enter)는 툴 윈도우로 고정한다, Esc 는 닫는다. 한글 조합 중의 Enter · Esc 는 조합에 쓴다(ui/ime.ts).
 // - 팝업이 열린 동안 창 단축키는 꺼진다(`useKeymapPopup`, 액션 찾기와 같다).
 
-import * as Dialog from "../ui/radix-dialog";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CaseSensitive, Regex, Square, WholeWord } from "lucide-react";
 import {
@@ -24,10 +23,9 @@ import type { EditorWorkspace } from "../editor/editor-workspace";
 import { isWithin, joinPath, separatorOf } from "../file-tree/tree-model";
 import { useKeymap, useKeymapPopup } from "../keymap/keymap-provider";
 import { useHost } from "../rpc/host";
-import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
+import { isComposingKey } from "../ui/ime";
 import {
   closeFindInFiles,
-  openFindInFiles,
   openSnapshotRow,
   pinFindResults,
   searchPlace,
@@ -46,6 +44,7 @@ import {
 import { baseName, MatchText } from "./match-text";
 import { type FindStrings, useFindStrings } from "./strings";
 import { Tooltip } from "../ui/tooltip";
+import { Popup } from "../ui/popup";
 
 /** 칸을 바꾼 뒤 이만큼 멈춰야 새로 찾는다. 이전 검색은 바꾼 즉시 닫는다. */
 export const SEARCH_DELAY_MS = 120;
@@ -137,17 +136,13 @@ function folderScope(text: string): FindScope {
 
 export function FindPopup({ workspace }: { workspace: EditorWorkspace }) {
   const open = useFindWindow((s) => s.open);
+  const T = useFindStrings();
   useKeymapPopup(open);
+  if (!open) return null;
   return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(next) => (next ? openFindInFiles() : closeFindInFiles())}
-    >
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        {open && <FindPopupContent workspace={workspace} />}
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Popup width="xl" label={T.action} onClose={closeFindInFiles}>
+      <FindPopupContent workspace={workspace} />
+    </Popup>
   );
 }
 
@@ -244,15 +239,7 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
   const pinKey = platform === "mac" ? "⌘↩" : "Ctrl+Enter";
 
   return (
-    <Dialog.Content
-      aria-label={T.action}
-      aria-describedby={undefined}
-      data-find-popup=""
-      onEscapeKeyDown={keepOpenWhileComposing}
-      onKeyDown={onKeyDown}
-      className="fixed top-[10%] left-1/2 flex w-[760px] max-w-[94vw] -translate-x-1/2 flex-col overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-foreground shadow-lg"
-    >
-      <Dialog.Title className="sr-only">{T.action}</Dialog.Title>
+    <div data-find-popup="" onKeyDown={onKeyDown} className="flex min-h-0 flex-col">
       <div className="flex items-center gap-1 border-b border-ui-border px-2 py-1 has-[>input:focus]:border-ui-accent">
         <input
           autoFocus
@@ -407,6 +394,6 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
           {T.pin} <kbd className="font-sans">{pinKey}</kbd>
         </button>
       </div>
-    </Dialog.Content>
+    </div>
   );
 }

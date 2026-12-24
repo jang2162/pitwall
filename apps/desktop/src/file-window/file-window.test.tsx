@@ -416,13 +416,13 @@ it("has no symbol search: ⌘⌥O · ⌘O open nothing and the popup has no symb
   await mount();
   await press("KeyO", { metaKey: true, altKey: true }, "ø");
   await press("KeyO", { metaKey: true }, "o");
-  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(document.querySelector("[data-popup]")).toBeNull();
   expect(calls("index.symbols.search")).toEqual([]);
   expect(calls("lsp.workspaceSymbol")).toEqual([]);
   expect(await findActions("심볼로 이동")).toEqual([]);
   expect(await findActions("클래스로 이동")).toEqual([]);
   await press("KeyA", { metaKey: true, shiftKey: true }, "a");
-  expect(document.querySelector("[cmdk-dialog] [role=tablist]")).toBeNull();
+  expect(document.querySelector("[data-popup] [role=tablist]")).toBeNull();
   await press("Escape", {}, "Escape");
 });
 
@@ -435,7 +435,7 @@ it("has no file tree, search or terminal: their keys do nothing and their action
   await press("F12", { altKey: true }, "F12");
   await press("KeyF", { metaKey: true, shiftKey: true }, "f");
   expect(panels()).toEqual(before);
-  expect(document.querySelector("[cmdk-dialog]")).toBeNull();
+  expect(document.querySelector("[data-popup]")).toBeNull();
   expect(calls("search.text")).toEqual([]);
   expect(await findActions("툴 윈도우")).toEqual([]);
   expect(await findActions("전체에서 찾기")).toEqual([]);

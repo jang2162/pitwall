@@ -16,7 +16,6 @@
 // - 조합을 확정하는 Enter 는 cmdk 가 고르지 않고, 조합을 취소하는 Esc 는 팝업을 닫지 않는다(ui/ime.ts). Tab 도 조합 중이면 탭을
 //   돌지 않는다.
 
-import * as Dialog from "../ui/radix-dialog";
 import { Command } from "cmdk";
 import {
   type ComponentType,
@@ -30,8 +29,9 @@ import {
 import { type AppStrings, useAppStrings } from "../i18n/app-strings";
 import { useI18n } from "../i18n/i18n-provider";
 import { useKeymap, useRegistryVersion } from "../keymap/keymap-provider";
-import { isComposingKey, keepOpenWhileComposing } from "../ui/ime";
+import { isComposingKey } from "../ui/ime";
 import { SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
+import { Popup, POPUP_INPUT } from "../ui/popup";
 
 /** 팝업의 탭. `recentFiles` 는 탭 줄 없이 최근 파일만 보인다(⌘E). */
 export type SearchMode =
@@ -120,18 +120,16 @@ export function SearchEverywhere({
   onModeChange(mode: SearchMode | undefined): void;
   sources: readonly SearchSource[];
 }) {
+  const T = useAppStrings();
+  if (mode === undefined) return null;
   return (
-    <Dialog.Root
-      open={mode !== undefined}
-      onOpenChange={(open) => !open && onModeChange(undefined)}
+    <Popup
+      width="lg"
+      label={modeLabel(T, mode, visibleTabs(sources))}
+      onClose={() => onModeChange(undefined)}
     >
-      <Dialog.Portal>
-        <Dialog.Overlay cmdk-overlay="" className="fixed inset-0 bg-black/20" />
-        {mode !== undefined && (
-          <SearchContent mode={mode} onModeChange={onModeChange} sources={sources} />
-        )}
-      </Dialog.Portal>
-    </Dialog.Root>
+      <SearchContent mode={mode} onModeChange={onModeChange} sources={sources} />
+    </Popup>
   );
 }
 
@@ -239,16 +237,7 @@ function SearchContent({
   }, [T, choose, mode, onModeChange, query, selectFirst, sources, tabs]);
 
   return (
-    <Dialog.Content
-      cmdk-dialog=""
-      data-search-everywhere={mode}
-      aria-label={label}
-      aria-describedby={undefined}
-      onEscapeKeyDown={keepOpenWhileComposing}
-      onKeyDown={onKeyDown}
-      className="fixed top-[15%] left-1/2 w-[640px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-foreground shadow-lg"
-    >
-      <Dialog.Title className="sr-only">{label}</Dialog.Title>
+    <div data-search-everywhere={mode} onKeyDown={onKeyDown}>
       <Command label={label} shouldFilter={false} loop value={selected} onValueChange={setSelected}>
         {mode === "recentFiles" && (
           <div className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
@@ -279,7 +268,7 @@ function SearchContent({
           value={query}
           onValueChange={setQuery}
           placeholder={placeholder(T, mode, tabs)}
-          className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
+          className={POPUP_INPUT}
         />
         <Command.List ref={list} className="max-h-[360px] overflow-y-auto py-1">
           <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
@@ -288,7 +277,7 @@ function SearchContent({
           {body}
         </Command.List>
       </Command>
-    </Dialog.Content>
+    </div>
   );
 }
 

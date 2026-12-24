@@ -193,7 +193,7 @@ async function click(el: HTMLElement) {
 
 /** 열린 Search Everywhere 의 고른 탭 이름. */
 const searchTab = () =>
-  document.querySelector('[cmdk-dialog] [role="tab"][aria-selected="true"]')?.textContent;
+  document.querySelector('[data-popup] [role="tab"][aria-selected="true"]')?.textContent;
 
 /**
  * 그 요소를 누르면 창이 끌리는가 — Tauri 2.12.3 `src/window/scripts/drag.js` 의 `isClickableElement` · `isDragRegion` 을 그대로 옮겼다.
@@ -290,7 +290,9 @@ it("runs the project switcher, branch popup, Search Everywhere and open-with act
   await click(button(TOOLBAR_ACTIONS.search)!);
   expect(searchTab()).toBe("전체");
   await act(async () =>
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
   );
   await settle();
   expect(searchTab()).toBeUndefined();
@@ -298,20 +300,24 @@ it("runs the project switcher, branch popup, Search Everywhere and open-with act
   await click(button(TOOLBAR_ACTIONS.project)!);
   expect(searchTab()).toBe("프로젝트");
   await act(async () =>
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
   );
   await settle();
 
   await click(button(TOOLBAR_ACTIONS.branch)!);
   expect(document.querySelector('[data-git-popup="branches"]')).not.toBeNull();
   await act(async () =>
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
   );
   await settle();
   expect(document.querySelector('[data-git-popup="branches"]')).toBeNull();
 
   await click(button(TOOLBAR_ACTIONS.openWith)!);
-  expect(document.querySelector('[cmdk-dialog][aria-label="다음에서 열기"]')).not.toBeNull();
+  expect(document.querySelector('[data-popup="다음에서 열기"]')).not.toBeNull();
 });
 
 it("enters the toolbar with one Tab and moves between its buttons, the run buttons included, with ← / →", async () => {

@@ -10,5 +10,14 @@ if (section && !("rows" in section.prototype))
     },
   });
 
+// `document` 가 `window.Document` 의 것이 아니라고 답한다. react-aria 는 창 · 메뉴가 뜰 때 안에 이미 포커스가 있는지 보며 이것을 묻는다 —
+// 거짓이면 `autoFocus` 가 선 칸이나 메뉴의 첫 항목에서 포커스를 창으로 빼앗는다. 브라우저에서는 그러지 않는다.
+const view = globalThis.document?.defaultView as (Window & { Document: typeof Document }) | null;
+if (view && !(document instanceof view.Document))
+  Object.defineProperty(view.Document, Symbol.hasInstance, {
+    configurable: true,
+    value: (node: unknown) => (node as Node | null)?.nodeType === 9,
+  });
+
 // 모듈로 둔다.
 export {};

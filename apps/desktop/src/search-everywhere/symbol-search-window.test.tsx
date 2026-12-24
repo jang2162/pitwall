@@ -680,7 +680,7 @@ it("shows only types with ⌘O, keeps the symbols tab lit and asks both sources 
   await mount();
   await gotoClass();
   expect(popup()?.getAttribute("data-search-everywhere")).toBe("classes");
-  expect(popup()!.getAttribute("aria-label")).toBe("클래스로 이동");
+  expect(popup()!.closest<HTMLElement>("[data-popup]")!.dataset.popup).toBe("클래스로 이동");
   expect(selectedTab()).toBe("심볼");
   await type("wid");
   await vi.waitFor(() =>

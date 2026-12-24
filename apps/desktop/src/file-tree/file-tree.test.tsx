@@ -332,8 +332,7 @@ it("opens the menu on the selected row with the menu key and gives the focus bac
   await settleFrames();
   const menu = document.querySelector<HTMLElement>("[role=menu]")!;
   expect(menu.getAttribute("aria-label")).toBe("lib.rs");
-  // happy-dom 에서는 메뉴를 감싼 창이 포커스를 쥔다. 첫 항목에 서는 것은 실제 브라우저에서 본다(perf/screens/README.md).
-  expect(menu.closest("[role=dialog]")!.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).toBe(menu.querySelector("[role=menuitem]"));
   await key(document.activeElement as HTMLElement, "Escape");
   await settleFrames();
   expect(document.querySelector("[role=menu]")).toBeNull();

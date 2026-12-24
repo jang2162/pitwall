@@ -57,6 +57,7 @@ import { errorText, shortHash, undoMove } from "../dialogs/undo";
 import { SendCancelled, type SendResult, sendCommits } from "./send-flow";
 import { type GitSendStrings, useGitSendStrings } from "./strings";
 import { Tooltip } from "../../ui/tooltip";
+import { Popup, POPUP_INPUT } from "../../ui/popup";
 
 const LOG = "[git-send]";
 
@@ -249,42 +250,30 @@ function SendPicker({
   const [value, setValue] = useState(first ? itemValue(first) : "");
   const label = direction === "send" ? T.pick.send : T.pick.receive;
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-git-send-picker={direction}
-          aria-label={label}
-          aria-describedby={undefined}
-          className="fixed top-[15%] left-1/2 w-[520px] max-w-[90vw] -translate-x-1/2 overflow-hidden rounded-md border border-ui-border bg-ui-panel text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
-            {label}
-          </Dialog.Title>
-          <Command label={label} value={value} onValueChange={setValue} loop>
-            <Command.Input
-              autoFocus
-              placeholder={T.pick.placeholder}
-              className="w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
-            />
-            <Command.List className="max-h-[360px] overflow-y-auto py-1">
-              <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
-                {T.pick.empty}
-              </Command.Empty>
-              {others.map((machine) => (
-                <MachineGroup
-                  key={machine}
-                  machine={machine}
-                  hosts={hosts}
-                  extra={first?.machine === machine ? first.worktree : undefined}
-                  onPick={onPick}
-                />
-              ))}
-            </Command.List>
-          </Command>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Popup label={label} onClose={onClose}>
+      <div data-git-send-picker={direction}>
+        <div className="truncate border-b border-ui-border px-3 py-1 text-center text-ui-sm text-ui-muted-foreground">
+          {label}
+        </div>
+        <Command label={label} value={value} onValueChange={setValue} loop>
+          <Command.Input autoFocus placeholder={T.pick.placeholder} className={POPUP_INPUT} />
+          <Command.List className="max-h-[360px] overflow-y-auto py-1">
+            <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
+              {T.pick.empty}
+            </Command.Empty>
+            {others.map((machine) => (
+              <MachineGroup
+                key={machine}
+                machine={machine}
+                hosts={hosts}
+                extra={first?.machine === machine ? first.worktree : undefined}
+                onPick={onPick}
+              />
+            ))}
+          </Command.List>
+        </Command>
+      </div>
+    </Popup>
   );
 }
 
