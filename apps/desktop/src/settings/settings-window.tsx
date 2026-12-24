@@ -83,7 +83,9 @@ export function SettingsWindow({ native }: { native: SettingsNative }) {
     </div>
   );
   return (
-    <main className="flex-1 overflow-y-auto px-6 py-4">
+    // `relative` 를 떼지 않는다 — ui 의 체크 · 스위치가 숨겨 둔 입력이 창 기준으로 놓여 문서가 늘어나고, 그 입력에 포커스가 갈 때
+    // 제목 줄까지 창 전체가 밀린다.
+    <main className="relative flex-1 overflow-y-auto px-6 py-4">
       <div className="mx-auto max-w-[920px]">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Tabs selectedKey={tab} onSelectionChange={(key) => setTab(key as TabName)}>

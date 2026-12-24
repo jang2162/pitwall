@@ -727,7 +727,8 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         aria-busy={busy}
         spellCheck={false}
         onChange={(e) => setMessage(e.target.value)}
-        className="font-mono"
+        // TODO(develma-ui): `Textarea` 에 고정폭 글꼴이 생기면 지운다. `className` 은 바깥 틀에 붙어 글에 닿지 않는다.
+        style={{ fontFamily: "var(--font-mono)" }}
       />
       <div className="flex items-center gap-3 text-ui-sm">
         <span data-commit-amend="">
