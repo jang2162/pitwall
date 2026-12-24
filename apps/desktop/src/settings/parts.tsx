@@ -10,9 +10,10 @@ export const WARNING = "text-ui-sm text-ui-warning";
 
 /**
  * 줄 사이의 선. Tailwind 의 줄 사이 규칙(`divide` · `space`)은 쓰지 않는다 — WebKit 에서는 그 규칙 하나가 있는 것만으로 툴팁 · 메뉴 · 창이 뜰
- * 때마다 문서 전체의 스타일을 다시 계산한다(perf/screens/css-cost.mjs 가 잰다, ui/css-cost.test.ts 가 막는다).
+ * 때마다 문서 전체의 스타일을 다시 계산한다. `:not` 안에 `:last-child` 를 넣은 꼴도 창을 겹쳐 띄운 뒤 같아진다(perf/screens/css-cost.mjs 가 잰다, ui/css-cost.test.ts 가 막는다).
  */
-export const DIVIDED = "[&>*:not(:last-child)]:border-b [&>*:not(:last-child)]:border-ui-border";
+export const DIVIDED =
+  "[&>*:nth-last-child(n+2)]:border-b [&>*:nth-last-child(n+2)]:border-ui-border";
 
 /** 제목과 설명이 붙은 상자 하나. 안에는 `SettingsRow` 나 `Block` 을 둔다. */
 export function Section({
