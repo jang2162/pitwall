@@ -943,8 +943,8 @@ it("logs what it asks the native side to do, and every failure", async () => {
 
 /** 상태바의 테마 고르기: 묶음 이름과 「시스템」 버튼 이름. */
 const footerThemeLabel = () => {
-  const system = document.querySelector("footer [role=radio]");
-  const group = system?.closest("[role=radiogroup]");
+  const system = document.querySelector("footer [role=toolbar] button");
+  const group = system?.closest("[role=toolbar][aria-label]");
   return `${group?.getAttribute("aria-label")} / ${system?.getAttribute("aria-label")}`;
 };
 

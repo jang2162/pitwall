@@ -37,7 +37,7 @@ import { useOpenWith } from "../open-with/open-with";
 import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { STATUS_SLOTS, StatusBar, useStatusBarItem } from "../status-bar/status-bar";
-import { ThemeSwitcher } from "../theme/theme-switcher";
+import { StatusThemeSwitcher } from "../theme/theme-switcher";
 import { isComposingKey } from "../ui/ime";
 import { searchFilter } from "../ui/search-popup";
 import { welcomeActions } from "./actions";
@@ -121,7 +121,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   /** 툴바의 검색 칸 자리. */
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   useStatusBarItem({ id: "mcp", ...STATUS_SLOTS.mcp, component: McpConnections });
-  useStatusBarItem({ id: "theme", side: "right", order: 100, component: ThemeSwitcher });
+  useStatusBarItem({ id: "theme", side: "right", order: 100, component: StatusThemeSwitcher });
   const statusLabel = useProjectStrings().status.label;
 
   const fail = useCallback(
