@@ -64,6 +64,8 @@ export function KeyPromptDialog({
         <TextInput
           data-testid="redis-key-prompt-input"
           autoFocus
+          // 옛 값을 고른 채 연다 — 바로 친 값이 옛 값 뒤에 붙지 않게.
+          onFocus={(e) => e.currentTarget.select()}
           value={value}
           spellCheck={false}
           autoComplete="off"

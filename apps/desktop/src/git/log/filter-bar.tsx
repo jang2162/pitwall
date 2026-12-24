@@ -5,14 +5,13 @@
 
 import { Checkbox, Popover, PopoverContent, PopoverTrigger, TextInput } from "@develma/ui";
 import type { GitRefs } from "@pitwall/rpc-client";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { rovingToolbarRef } from "../../ui/toolbar-keys";
 import { pickRef } from "./branch-panel";
 import { EMPTY_QUERY, type LogQuery } from "./log-model";
 import type { GitLogStrings } from "./strings";
-import { SearchInput } from "../../ui/inputs";
 import { Button } from "../../ui/button";
 
 export const DEBOUNCE_MS = 250;
@@ -88,8 +87,10 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
       aria-label={strings.text}
       className="flex flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1"
     >
-      <SearchInput
+      {/* `SearchInput` 은 Esc 로 친 글을 지운다. 지우면 로그를 다시 읽으므로 쓰지 않는다 — 비우는 것은 [지우기] 다. */}
+      <TextInput
         size="sm"
+        prefix={<Search size={12} aria-hidden />}
         aria-label={strings.text}
         placeholder={strings.text}
         value={text}

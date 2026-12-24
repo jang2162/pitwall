@@ -654,6 +654,13 @@ it("the row menu selects the commit in the Git log and opens its details by regi
   expect(ran.at(-1)).toEqual({ id: "git.showCommit", args: { rev: row.hash } });
 });
 
+it("a right click outside the rows opens no menu, then or at the next click on a row", async () => {
+  await openHistoryFromTree();
+  await mouse(document.querySelector<HTMLElement>("[data-git-history-list]")!, "contextmenu");
+  await mouse(historyRow(FIXTURE.rows[3]!.hash), "click");
+  expect(menuItem("Git 로그에서 선택")).toBeFalsy();
+});
+
 it("reloads when HEAD moves and keeps the chosen commit", async () => {
   await openHistoryFromTree();
   const row = FIXTURE.rows[2]!;

@@ -312,7 +312,11 @@ export function HistoryDocument({
         tabIndex={0}
         data-git-history-list=""
         onKeyDown={onKeyDown}
-        onContextMenu={openMenu}
+        onContextMenu={(e) => {
+          // 줄 밖에서는 열 메뉴가 없다. 자리만 남기면 다음에 고른 줄의 메뉴가 거기 뜬다.
+          if ((e.target as Element).closest("[role=option]")) openMenu(e);
+          else e.preventDefault();
+        }}
         className="h-[38%] min-h-[120px] flex-none overflow-auto border-b border-ui-border outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
       >
         <div style={{ height: virtual.getTotalSize(), position: "relative" }}>

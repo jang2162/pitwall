@@ -555,6 +555,8 @@ describe("the Redis key document", () => {
     await openKey("session:1");
     await click($("[data-testid=redis-value] [data-action=edit-ttl]"));
     const input = $<HTMLInputElement>("[data-testid=redis-key-prompt-input]");
+    // 옛 값을 고른 채 연다. 바로 친 값이 뒤에 붙지 않는다.
+    expect([input!.selectionStart, input!.selectionEnd]).toEqual([0, input!.value.length]);
     await type(input, "120");
     await click($("[data-testid=redis-key-prompt] [data-action=apply]"));
     // 확인 없이 한 번 → 3001 → 다이얼로그(서버에 갈 명령) → [실행] 이 받은 해시로 다시.
