@@ -17866,7 +17866,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tailwindcss 4.3.3 (MIT)
+### tailwindcss 4.3.5 (MIT)
 
 Homepage: https://tailwindcss.com
 

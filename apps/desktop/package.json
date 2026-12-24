@@ -44,11 +44,10 @@
     "react-aria-components": "^1.23.0",
     "react-dom": "^19.3.0",
     "react-hook-form": "^7.91.0",
-    "tailwindcss": "^4.3.3",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
+    "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.12.2",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^24.0.0",
@@ -56,6 +55,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
     "happy-dom": "^21.0.3",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^7.0.0",
     "vitest": "^3.2.4"
