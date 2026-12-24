@@ -7,6 +7,7 @@
 //   ⌘Enter(Win/Linux Ctrl+Enter)는 툴 윈도우로 고정한다, Esc 는 닫는다. 한글 조합 중의 Enter · Esc 는 조합에 쓴다(ui/ime.ts).
 // - 팝업이 열린 동안 창 단축키는 꺼진다(`useKeymapPopup`, 액션 찾기와 같다).
 
+import { TextInput } from "@develma/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CaseSensitive, Regex, Square, WholeWord } from "lucide-react";
 import {
@@ -112,9 +113,6 @@ function Toggle({
     </Tooltip>
   );
 }
-
-const INPUT_CLASS =
-  "min-w-0 rounded-sm border border-ui-border bg-transparent px-2 py-0.5 text-ui-sm outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent";
 
 /** 폴더 칸의 글자 ↔ 절대 경로. 칸에는 루트 기준 상대 경로를 쓴다(루트 밖이면 절대 경로 그대로). */
 function folderText(path: string, root: string | undefined): string {
@@ -291,7 +289,8 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
           ))}
         </div>
         {options.scope.kind === "folder" && (
-          <input
+          <TextInput
+            size="sm"
             aria-label={T.folder}
             title={T.folder}
             value={folder}
@@ -301,16 +300,17 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
                 scope: folderScope(e.target.value),
               });
             }}
-            className={`${INPUT_CLASS} flex-1`}
+            className="min-w-0 flex-1"
           />
         )}
-        <input
+        <TextInput
+          size="sm"
           aria-label={T.mask}
           title={T.mask}
           placeholder={T.maskPlaceholder}
           value={options.mask}
           onChange={(e) => update({ mask: e.target.value })}
-          className={`${INPUT_CLASS} ${options.scope.kind === "folder" ? "w-[160px]" : "flex-1"}`}
+          className={options.scope.kind === "folder" ? "w-[160px]" : "min-w-0 flex-1"}
         />
         <Toggle
           pressed={options.excludeVendored}
