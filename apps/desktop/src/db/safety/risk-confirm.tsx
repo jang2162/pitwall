@@ -2,7 +2,7 @@
 // 사람의 확인을 `DbConfirmed { grade, statementsHash, name? }` 로 돌려준다. 부르는 쪽(콘솔 M3-15 · 그리드 편집 M3-17 · Redis 콘솔
 // M3-18)은 그것을 실행 RPC 의 `confirmed` 에 그대로 싣는다.
 //
-// - 바탕은 M2-20 의 위험 작업 확인(git/dialogs/git-dialogs.tsx 의 `ConfirmDialog`)과 같다: 위쪽 시트, 바깥 · Esc 는 취소, 떠 있는
+// - 바탕은 M2-20 의 위험 작업 확인(git/dialogs/git-dialogs.tsx 의 `ConfirmDialog`)과 같다: 가운데 창, 바깥 · Esc 는 취소, 떠 있는
 //   동안 창의 키맵은 쉰다, **처음 포커스는 [취소]**(Enter 한 번에 실행되지 않게 — 등급과 상관없이), 한글 조합 중의 Enter 는 조합을
 //   끝낼 뿐이고 조합 중의 Esc 는 조합만 취소한다(친 이름을 잃지 않게).
 // - 제목은 실제 등급을 말한다. 파괴 등급이라도 그것이 문장을 읽지 못해서(`unparsed` · `tooLarge` · `tooDeep`)라면 「되돌릴 수
