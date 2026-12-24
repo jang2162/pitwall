@@ -40,7 +40,7 @@ import { useHost } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 import { MONO_TEXT } from "../ui/inputs";
-import { ALERT, Block, NOTE, rowError, useRowFocus, WARNING } from "./parts";
+import { ALERT, Block, NOTE, rowError, useRowFocus, WARNING, DIVIDED } from "./parts";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
 type T = SettingsStrings["keys"];
@@ -244,9 +244,9 @@ export function KeyTable({
       </Block>
     );
   return (
-    <div data-key-table="" className="divide-y divide-ui-border">
+    <div data-key-table="" className={DIVIDED}>
       {shown.map((def) => (
-        <div key={def.key} className="divide-y divide-ui-border">
+        <div key={def.key} className={DIVIDED}>
           {rowsFor(def, values, target).map((row) => (
             <KeyRow
               key={`${row.key}:${target}:${projectId ?? ""}`}

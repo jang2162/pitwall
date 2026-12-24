@@ -117,6 +117,7 @@ UM-06 이 먼저다. UM-07 ~ UM-11 은 만지는 폴더가 겹치지 않아 나�
 - **키를 조용히 빼앗긴다.** ui 부품을 새로 넣는 화면마다 그 화면의 단축키를 부품에 포커스를 둔 채 눌러 본다.
 - **누름이 문서까지 오지 않는다.** react-aria 단추는 `pointerdown` · `click` 의 전파를 끊는다. 바깥 누름은 캡처로 듣는다(`ui/button.test.tsx` 가 지킨다).
 - **숨은 입력이 문서를 늘린다.** 체크 · 스위치가 든 스크롤 영역에는 `relative` 를 단다. 없으면 포커스가 갈 때 창 전체가 밀린다.
+- **줄 사이 규칙이 WebKit 을 느리게 한다.** Tailwind 의 `divide` · `space` 가 하나라도 있으면 툴팁 · 메뉴 · 창이 뜰 때마다 문서 전체의 스타일을 다시 계산한다. 줄 사이의 선은 `DIVIDED`(`settings/parts.tsx`), 간격은 `gap` 이다(`ui/css-cost.test.ts` 가 지키고 `perf/screens/css-cost.mjs` 가 잰다). ui 0.10.0 의 CSS 에도 같은 규칙이 셋 있어 0.10.1 을 기다린다.
 - **두 벌을 함께 싣는다.** Radix · cmdk · sonner 가 남아 있는 동안 번들이 크다(JS 4.04 → 4.46 MB).
 
 ## 결정

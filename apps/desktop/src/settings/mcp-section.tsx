@@ -56,7 +56,7 @@ import { Button } from "../ui/button";
 import { SearchInput } from "../ui/inputs";
 import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
-import { ALERT, Block, NOTE, rowError, Section, WARNING } from "./parts";
+import { ALERT, Block, NOTE, rowError, Section, WARNING, DIVIDED } from "./parts";
 
 type T = McpStrings["settings"];
 
@@ -443,7 +443,7 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
     return view.token;
   };
   return (
-    <div data-setting="http" className="divide-y divide-ui-border">
+    <div data-setting="http" className={DIVIDED}>
       <div data-http-enabled="">
         <SettingsRow label={H.title} description={H.intro}>
           <Switch
