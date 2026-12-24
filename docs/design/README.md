@@ -25,6 +25,7 @@
 | [18-m7-plan.md](18-m7-plan.md) | M7(원격) 작업 분할 · M7 결정 |
 | [19-v1-plan.md](19-v1-plan.md) | V1(v1.0 준비 — M7 이월 · P1 · `.http` 확장 · 설정 동기화) 작업 분할 · 결정(초안) |
 | [20-project-tabs.md](20-project-tabs.md) | 프로젝트 탭 — 한 창에 프로젝트 여럿 · 시작 화면은 「새 탭」(D90) 설계 · 작업 분할 · 결정 |
+| [21-ui-migration.md](21-ui-migration.md) | 화면을 `@develma/ui` 로 옮기기 — 색 · 크기 · 대화상자 규칙 · 작업 분할(첫 단계 구현, 나머지는 결정 필요) |
 
 ## 한 줄 요약
 

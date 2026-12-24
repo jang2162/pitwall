@@ -1,0 +1,17 @@
+# 지은 앱의 화면 검사
+
+배포용으로 지은 웹뷰를 가짜 Tauri(`fake-host.mjs`)와 가짜 자료(`data.mjs`)로 헤드리스 브라우저에 띄운다. 실제 Host · 설정 · 자료 폴더는 열지 않는다. 앱 코드에는 이것을 위한 갈래가 없어, 옮기기 전과 뒤의 빌드를 같은 조건으로 견준다.
+
+```bash
+pnpm --filter @pitwall/desktop exec vite build --outDir /tmp/after --emptyOutDir
+export PLAYWRIGHT=<playwright-core 의 폴더>   # 저장소는 playwright 에 의존하지 않는다
+node apps/desktop/perf/screens/shoot.mjs /tmp/after /tmp/shots [--engine chromium] [--dark] [--width 390]
+```
+
+| 스크립트      | 하는 일                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------ |
+| `shoot.mjs`   | 장면(`scenes.mjs`)마다 그림 · 콘솔 오류 · 가로 넘침                                        |
+| `compare.mjs` | 두 그림 폴더를 픽셀로 견준다                                                               |
+| `measure.mjs` | 줄 높이 · 보이는 줄 수 · 좁은 폭에서 넘친 줄                                               |
+| `keys.mjs`    | 키보드만으로 하는 일: 포커스가 서는 자리, `Esc` · `Enter`, 단추 · 체크박스에서 누른 단축키 |
+| `perf.mjs`    | 두 빌드의 속도를 번갈아 잰다. 다른 무거운 일이 없을 때 돌린다                              |
