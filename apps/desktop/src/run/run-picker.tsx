@@ -35,7 +35,6 @@ import { useToolConfirm } from "../tools/confirm-dialog";
 import { changeTool, type ToolsCall } from "../tools/install";
 import { useToolsStrings } from "../tools/strings";
 import { Button } from "../ui/button";
-import { Tooltip } from "../ui/tooltip";
 import { SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
 import { formOf, formOfEntry, idFromName, newForm } from "./config-form";
 import { openRunConfigEditor, RunConfigEditorHost } from "./config-editor";
@@ -475,19 +474,18 @@ export function RunToolbar({
   return (
     <div className="flex items-center gap-0.5 font-normal" data-testid="run-toolbar">
       <TargetChooser store={windowTarget} label={T.target} testId="run-target" />
-      <Tooltip label={reason ?? T.choose}>
-        <button
-          type="button"
-          className="flex max-w-[220px] items-center gap-1 rounded-sm px-1.5 py-0.5 hover:bg-ui-hover"
-          aria-label={T.choose}
-          data-testid="run-picker"
-          onClick={onChoose}
-        >
-          {reason ? <TriangleAlert size={12} aria-hidden /> : <Play size={12} aria-hidden />}
-          <span className="truncate">{label}</span>
-          <ChevronDown size={12} aria-hidden />
-        </button>
-      </Tooltip>
+      <Button
+        variant="ghost"
+        className="max-w-[220px] min-w-0"
+        aria-label={T.choose}
+        tooltip={reason ?? T.choose}
+        data-testid="run-picker"
+        onClick={onChoose}
+      >
+        {reason ? <TriangleAlert size={12} aria-hidden /> : <Play size={12} aria-hidden />}
+        <span className="truncate">{label}</span>
+        <ChevronDown size={12} aria-hidden />
+      </Button>
       {reason && (
         <span className="sr-only" data-testid="run-unusable-reason">
           {reason}

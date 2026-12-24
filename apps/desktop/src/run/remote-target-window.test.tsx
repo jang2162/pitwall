@@ -31,6 +31,7 @@ import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { bundledTranslator } from "../i18n/testing";
 import { runTarget } from "./run-picker";
+import { menuClosed } from "../test-support/menu";
 import { resetWindowRunConfigs } from "./run-configs";
 import { windowForwards } from "./port-forwards";
 import { windowRuns } from "./run-tabs";
@@ -824,9 +825,10 @@ async function runOut(machine: string, text: string) {
 /** 고르기 단추로 대상 체크아웃을 고른다(`which` 는 `data-checkout` 의 값 — 활성 체크아웃 따라가기는 `active`). */
 async function choose(testId: string, which: string) {
   await click(byTestId(testId));
-  const menu = byTestId("checkout-target-menu");
+  const menu = document.querySelector("[role=menu]");
   expect(menu).not.toBeNull();
   await click(menu!.querySelector(`[data-checkout="${which}"]`));
+  await menuClosed();
 }
 
 async function showTerminal() {

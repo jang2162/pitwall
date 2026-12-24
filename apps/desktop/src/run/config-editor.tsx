@@ -8,16 +8,29 @@
 //   파일이면 Host 가 거절한다 — ⑤).
 // - 감지된 태스크의 「구성으로 저장」 은 그 태스크의 구성 값으로 새 구성 편집을 연다(`openRunConfigEditor`).
 
+import {
+  Alert,
+  Field,
+  NativeSelect,
+  Radio,
+  RadioGroup,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Textarea,
+  TextInput,
+} from "@develma/ui";
 import type { RunConfig } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
+import { MONO_TEXT } from "../ui/inputs";
 import {
   configOf,
   loadSaveSchema,
@@ -29,10 +42,7 @@ import {
 } from "./config-form";
 import { errorText, type RunConfigs, windowRunConfigs } from "./run-configs";
 import { useRunStrings } from "./strings";
-import { Tooltip } from "../ui/tooltip";
 
-const INPUT =
-  "min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-2 py-0.5 disabled:opacity-50";
 const HINT = "text-ui-sm text-ui-muted-foreground";
 
 /** 편집기를 여는 값. */
@@ -56,26 +66,6 @@ export function openRunConfigEditor(open: RunEditorOpen): void {
 /** 시험: 떠 있는 편집기를 닫는다. */
 export function closeRunConfigEditor(): void {
   editorStore.setState({ open: undefined });
-}
-
-function Row({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="flex flex-col gap-0.5">
-      <span className="flex items-center gap-2">
-        <span className="w-28 flex-none">{label}</span>
-        {children}
-      </span>
-      {hint && <span className={`${HINT} pl-30`}>{hint}</span>}
-    </label>
-  );
 }
 
 /** 이 창의 구성 편집기. 열린 것이 없으면 그리지 않는다. */
@@ -127,12 +117,12 @@ export function RunConfigEditor({
   onClose(): void;
 }) {
   const T = useRunStrings().editor;
-  useKeymapPopup(true);
-  const { register, control, watch, getValues, handleSubmit } = useForm<RunConfigForm>({
+  const { register, control, watch, getValues, setValue, handleSubmit } = useForm<RunConfigForm>({
     defaultValues: open.form,
   });
   const env = useFieldArray({ control, name: "env" });
   const type = watch("type");
+  const location = watch("location");
   const [view, setView] = useState<"form" | "toml">("form");
   const [toml, setToml] = useState<{ path: string; text: string } | { error: string }>();
   const [failure, setFailure] = useState<string>();
@@ -208,197 +198,215 @@ export function RunConfigEditor({
 
   const label = (key: string) =>
     key === "id" ? T.id : key === "name" ? T.name : key === "cwd" ? T.cwd : key;
-  const required = (key: string) =>
-    missing.includes(key) && (
-      <p role="alert" className="text-ui-sm text-ui-danger" data-missing={key}>
-        {T.required(label(key))}
-      </p>
-    );
+  const problem = (key: string) =>
+    missing.includes(key)
+      ? {
+          isInvalid: true,
+          errorMessage: (
+            <span role="alert" data-missing={key}>
+              {T.required(label(key))}
+            </span>
+          ),
+        }
+      : {};
 
   const kindField = (field: RunFieldSpec) => (
-    <div key={`${type}:${field.key}`}>
-      <Row
-        label={`${field.key}${field.required ? " *" : ""}`}
-        hint={field.kind === "list" ? T.listHint : undefined}
-      >
-        {field.kind === "enum" ? (
-          <select
-            className={INPUT}
-            data-field={field.key}
-            {...register(`kind.${field.key}`)}
-            defaultValue={field.values[0]}
-          >
-            {field.nullable && <option value="" />}
-            {field.values.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
-        ) : field.kind === "list" ? (
-          <textarea
-            rows={2}
-            className={`${INPUT} font-mono`}
-            data-field={field.key}
-            aria-required={field.required}
-            {...register(`kind.${field.key}`)}
-          />
-        ) : (
-          <input
-            className={`${INPUT} font-mono`}
-            data-field={field.key}
-            aria-required={field.required}
-            {...register(`kind.${field.key}`)}
-          />
-        )}
-      </Row>
-      {required(field.key)}
-    </div>
+    <Field
+      key={`${type}:${field.key}`}
+      label={field.key}
+      isRequired={field.required}
+      description={field.kind === "list" ? T.listHint : undefined}
+      {...problem(field.key)}
+    >
+      {field.kind === "enum" ? (
+        <NativeSelect
+          size="sm"
+          data-field={field.key}
+          {...register(`kind.${field.key}`)}
+          defaultValue={field.values[0]}
+        >
+          {field.nullable && <option value="" />}
+          {field.values.map((v) => (
+            <option key={v} value={v}>
+              {v}
+            </option>
+          ))}
+        </NativeSelect>
+      ) : field.kind === "list" ? (
+        <Textarea
+          size="sm"
+          rows={2}
+          style={MONO_TEXT}
+          data-field={field.key}
+          {...register(`kind.${field.key}`)}
+        />
+      ) : (
+        <TextInput
+          size="sm"
+          style={MONO_TEXT}
+          data-field={field.key}
+          {...register(`kind.${field.key}`)}
+        />
+      )}
+    </Field>
   );
 
   const kept = open.kept && (open.kept.profiles || open.kept.debug);
 
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="run-config-editor"
-          aria-describedby={undefined}
-          className="sheet-top fixed left-1/2 flex max-h-[85vh] w-[600px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 overflow-y-auto rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {open.creating ? T.titleNew : T.titleEdit(open.form.name || open.form.id)}
-          </Dialog.Title>
-          <div role="tablist" className="flex gap-1 border-b border-ui-border">
-            {(["form", "toml"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                data-tab={v}
-                aria-selected={view === v}
-                className={`rounded-t-sm border-b-2 px-3 py-1 ${view === v ? "border-ui-accent" : "border-transparent text-ui-muted-foreground"}`}
-                onClick={() => (v === "toml" ? void showToml() : setView("form"))}
-              >
-                {v === "form" ? T.form : T.toml}
-              </button>
-            ))}
-          </div>
-          {schemaError && (
-            <p role="alert" className="text-ui-danger">
-              {schemaError}
-            </p>
+    <Dialog
+      size="lg"
+      testId="run-config-editor"
+      title={open.creating ? T.titleNew : T.titleEdit(open.form.name || open.form.id)}
+      onClose={onClose}
+      footer={
+        <>
+          {!open.creating && (
+            <Button
+              variant="danger"
+              size="md"
+              className="mr-auto"
+              disabled={busy}
+              onClick={() => void remove()}
+            >
+              {T.remove}
+            </Button>
           )}
-          <form
-            className="flex flex-col gap-2"
-            autoComplete="off"
-            hidden={view !== "form"}
-            data-testid="run-config-form"
-            onSubmit={(e) => void save(e)}
+          <Button size="md" onClick={onClose}>
+            {T.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            disabled={busy || !schema || !place}
+            onClick={() => void save()}
           >
-            <Row label={`${T.name} *`}>
-              <input className={INPUT} data-field="name" autoFocus {...register("name")} />
-            </Row>
-            {required("name")}
-            <Row label={`${T.id} *`} hint={T.idHint}>
-              <input
-                className={`${INPUT} font-mono`}
-                data-field="id"
-                readOnly={!open.creating}
-                {...register("id")}
-              />
-            </Row>
-            {required("id")}
-            <Row label={T.type}>
-              <select className={INPUT} data-field="type" {...register("type")}>
-                {(schema?.kinds ?? []).map((k) => (
-                  <option key={k.type} value={k.type} title={k.description}>
-                    {k.type}
-                  </option>
-                ))}
-              </select>
-            </Row>
-            {kind?.description && <p className={HINT}>{kind.description}</p>}
-            {kind?.fields.map(kindField)}
-            <Row label={T.cwd} hint={T.cwdHint}>
-              <input className={`${INPUT} font-mono`} data-field="cwd" {...register("cwd")} />
-            </Row>
-            <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1">{T.env}</legend>
-              {env.fields.map((field, i) => (
-                <div key={field.id} className="flex items-center gap-1" data-env-row={i}>
-                  <input
-                    className={`${INPUT} font-mono`}
-                    aria-label={T.envName}
-                    placeholder={T.envName}
-                    {...register(`env.${i}.name`)}
+            {T.save}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Tabs
+          selectedKey={view}
+          onSelectionChange={(key) => (key === "toml" ? void showToml() : setView("form"))}
+        >
+          <TabList
+            aria-label={open.creating ? T.titleNew : T.titleEdit(open.form.name || open.form.id)}
+          >
+            <Tab id="form">{T.form}</Tab>
+            <Tab id="toml">{T.toml}</Tab>
+          </TabList>
+          {/* 폼은 늘 그려 두고 숨긴다 — TOML 을 보고 돌아와도 제어하지 않는 칸의 값이 남게. */}
+          <TabPanel id="form" shouldForceMount className={view === "form" ? "" : "hidden"}>
+            <form
+              className="flex flex-col gap-3"
+              autoComplete="off"
+              data-testid="run-config-form"
+              onSubmit={(e) => void save(e)}
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={T.name} isRequired {...problem("name")}>
+                  <TextInput size="sm" data-field="name" autoFocus {...register("name")} />
+                </Field>
+                <Field label={T.id} isRequired description={T.idHint} {...problem("id")}>
+                  <TextInput
+                    size="sm"
+                    style={MONO_TEXT}
+                    data-field="id"
+                    readonly={!open.creating}
+                    {...register("id")}
                   />
-                  <input
-                    className={`${INPUT} font-mono`}
-                    aria-label={T.envValue}
-                    placeholder={T.envValue}
-                    {...register(`env.${i}.value`)}
-                  />
-                  <Tooltip label={T.envRemove(getValues(`env.${i}.name`))}>
-                    <button
-                      type="button"
-                      className="rounded-sm p-1 hover:bg-ui-hover"
+                </Field>
+              </div>
+              <Field label={T.type} description={kind?.description}>
+                <NativeSelect size="sm" data-field="type" {...register("type")}>
+                  {(schema?.kinds ?? []).map((k) => (
+                    <option key={k.type} value={k.type} title={k.description}>
+                      {k.type}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              {kind?.fields.map(kindField)}
+              <Field label={T.cwd} description={T.cwdHint}>
+                <TextInput size="sm" style={MONO_TEXT} data-field="cwd" {...register("cwd")} />
+              </Field>
+              <fieldset className="flex flex-col gap-1">
+                <legend className="mb-1 font-medium">{T.env}</legend>
+                {env.fields.map((field, i) => (
+                  <div key={field.id} className="flex items-center gap-1" data-env-row={i}>
+                    <TextInput
+                      size="sm"
+                      className="min-w-0 flex-1"
+                      style={MONO_TEXT}
+                      aria-label={T.envName}
+                      placeholder={T.envName}
+                      {...register(`env.${i}.name`)}
+                    />
+                    <TextInput
+                      size="sm"
+                      className="min-w-0 flex-1"
+                      style={MONO_TEXT}
+                      aria-label={T.envValue}
+                      placeholder={T.envValue}
+                      {...register(`env.${i}.value`)}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      muted
                       aria-label={T.envRemove(getValues(`env.${i}.name`))}
                       onClick={() => env.remove(i)}
                     >
-                      <X size={12} aria-hidden />
-                    </button>
-                  </Tooltip>
-                </div>
-              ))}
-              <Button
-                size="md"
-                className="self-start"
-                onClick={() => env.append({ name: "", value: "" })}
-              >
-                {T.envAdd}
-              </Button>
-            </fieldset>
-            <Row label={T.envFile} hint={T.envFileHint}>
-              <textarea
-                rows={2}
-                className={`${INPUT} font-mono`}
-                data-field="envFile"
-                {...register("envFile")}
-              />
-            </Row>
-            <Row label={T.before} hint={T.beforeHint}>
-              <textarea
-                rows={2}
-                className={`${INPUT} font-mono`}
-                data-field="before"
-                {...register("before")}
-              />
-            </Row>
-            <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1">{T.location}</legend>
-              <label className="flex items-center gap-2">
-                <input type="radio" value="shared" {...register("location")} />
-                {T.locationShared}
-              </label>
-              <label className="flex items-center gap-2">
-                <input type="radio" value="local" {...register("location")} />
-                {T.locationLocal}
-              </label>
-            </fieldset>
-            {kept && <p className={HINT}>{T.kept}</p>}
-          </form>
-          {view === "toml" && (
+                      <X size={13} aria-hidden />
+                    </Button>
+                  </div>
+                ))}
+                <Button className="self-start" onClick={() => env.append({ name: "", value: "" })}>
+                  {T.envAdd}
+                </Button>
+              </fieldset>
+              <Field label={T.envFile} description={T.envFileHint}>
+                <Textarea
+                  size="sm"
+                  rows={2}
+                  style={MONO_TEXT}
+                  data-field="envFile"
+                  {...register("envFile")}
+                />
+              </Field>
+              <Field label={T.before} description={T.beforeHint}>
+                <Textarea
+                  size="sm"
+                  rows={2}
+                  style={MONO_TEXT}
+                  data-field="before"
+                  {...register("before")}
+                />
+              </Field>
+              <Field label={T.location}>
+                <RadioGroup
+                  value={location}
+                  onChange={(value) => setValue("location", value as RunConfigForm["location"])}
+                >
+                  <Radio value="shared">{T.locationShared}</Radio>
+                  <Radio value="local">{T.locationLocal}</Radio>
+                </RadioGroup>
+              </Field>
+              {kept && <p className={HINT}>{T.kept}</p>}
+            </form>
+          </TabPanel>
+          <TabPanel id="toml">
             <div className="flex flex-col gap-1" data-testid="run-config-toml">
               <p className={HINT}>{T.tomlHint}</p>
               {toml && "path" in toml && (
                 <p className={`${HINT} font-mono`}>{T.tomlPath(toml.path)}</p>
               )}
               {toml && "error" in toml ? (
-                <p role="alert" className="text-ui-danger">
+                <Alert color="danger" role="alert">
                   {T.tomlFailed(toml.error)}
-                </p>
+                </Alert>
               ) : (
                 <pre
                   aria-readonly
@@ -408,33 +416,19 @@ export function RunConfigEditor({
                 </pre>
               )}
             </div>
-          )}
-          {failure && (
-            <p role="alert" data-testid="run-config-failure" className="break-all text-ui-danger">
-              {failure}
-            </p>
-          )}
-          <div className="flex items-center gap-2">
-            {!open.creating && (
-              <Button variant="danger" size="md" disabled={busy} onClick={() => void remove()}>
-                {T.remove}
-              </Button>
-            )}
-            <span className="flex-1" />
-            <Button size="md" onClick={onClose}>
-              {T.cancel}
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              disabled={busy || !schema || !place}
-              onClick={() => void save()}
-            >
-              {T.save}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </TabPanel>
+        </Tabs>
+        {schemaError && (
+          <Alert color="danger" role="alert">
+            {schemaError}
+          </Alert>
+        )}
+        {failure && (
+          <Alert color="danger" role="alert" data-testid="run-config-failure">
+            {failure}
+          </Alert>
+        )}
+      </div>
+    </Dialog>
   );
 }

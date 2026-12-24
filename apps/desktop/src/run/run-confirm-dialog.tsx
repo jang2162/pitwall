@@ -9,12 +9,11 @@
 // - 처음 포커스는 [취소]다. Esc · 바깥 누르기도 취소다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
 import type { RunConfirmRequired, RunShown } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { TriangleAlert } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 import { setRunConfirmAsker } from "./run-confirm";
 import { useRunStrings } from "./strings";
 import { TargetMachineLine, TargetMachineProvider } from "../checkout/machine-mark";
@@ -123,74 +122,76 @@ export function RunConfirmDialog({
   onAnswer(run: boolean): void;
 }) {
   const T = useRunStrings().confirm;
-  useKeymapPopup(true);
+  const bodyId = useId();
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="run-confirm-dialog"
-          className="sheet-top fixed left-1/2 flex max-h-[80vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 overflow-y-auto rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {T.title(title ?? shown.name)}
-          </Dialog.Title>
-          <TargetMachineLine />
-          <Dialog.Description className="text-ui-muted-foreground">{T.body}</Dialog.Description>
-          {shown.secretLooking && (
-            <p
-              role="alert"
-              data-testid="run-confirm-secret"
-              className="flex items-start gap-2 text-ui-sm text-ui-warning"
-            >
-              <TriangleAlert size={14} aria-hidden className="mt-0.5 flex-none" />
-              {T.secretWarning}
-            </p>
-          )}
-          {steps.length > 0 ? (
-            <>
-              {order !== null && (
-                <p data-testid="run-confirm-order" className="text-ui-sm">
-                  <span className="text-ui-muted-foreground">{T.order} </span>
-                  <span className="font-mono">{order}</span>
-                </p>
-              )}
-              {sqlConnections.length > 0 && (
-                <p data-testid="run-confirm-sql-connections" className="text-ui-sm">
-                  <span className="text-ui-muted-foreground">{T.sqlConnections} </span>
-                  <span className="font-mono">{sqlConnections.join(", ")}</span>
-                </p>
-              )}
-              <ol data-testid="run-confirm-steps" className="flex flex-col gap-3">
-                {steps.map((step, i) => (
-                  <li key={`${i}-${step.key}`} data-step={step.key} className="flex flex-col gap-1">
-                    <p className="text-ui-sm font-semibold">
-                      {i + 1}. {step.name}{" "}
-                      <span className="font-mono text-ui-muted-foreground">({step.key})</span>
-                    </p>
-                    <StepRows shown={step} />
-                  </li>
-                ))}
-              </ol>
-            </>
-          ) : (
-            <StepRows shown={shown} />
-          )}
-          {!shown.recordable && steps.length === 0 && (
-            <p className="text-ui-sm text-ui-muted-foreground">{T.notRecorded}</p>
-          )}
-          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝(ui/button.tsx). */}
-          <div className="flex justify-end gap-2">
-            <Button size="md" onClick={() => onAnswer(true)}>
-              {T.run}
-            </Button>
-            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="lg"
+      isDismissable
+      testId="run-confirm-dialog"
+      title={T.title(title ?? shown.name)}
+      aria-describedby={bodyId}
+      onClose={() => onAnswer(false)}
+      // 단추 차례와 처음 포커스([취소])를 바꾸지 않는다 — 손에 익은 누름이 허용이 되지 않게(21-ui-migration 「대화상자」 8).
+      footer={
+        <>
+          <Button size="md" onClick={() => onAnswer(true)}>
+            {T.run}
+          </Button>
+          <Button size="md" autoFocus onClick={() => onAnswer(false)}>
+            {T.cancel}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <TargetMachineLine />
+        <p id={bodyId} className="text-ui-muted-foreground">
+          {T.body}
+        </p>
+        {shown.secretLooking && (
+          <p
+            role="alert"
+            data-testid="run-confirm-secret"
+            className="flex items-start gap-2 text-ui-sm text-ui-warning"
+          >
+            <TriangleAlert size={14} aria-hidden className="mt-0.5 flex-none" />
+            {T.secretWarning}
+          </p>
+        )}
+        {steps.length > 0 ? (
+          <>
+            {order !== null && (
+              <p data-testid="run-confirm-order" className="text-ui-sm">
+                <span className="text-ui-muted-foreground">{T.order} </span>
+                <span className="font-mono">{order}</span>
+              </p>
+            )}
+            {sqlConnections.length > 0 && (
+              <p data-testid="run-confirm-sql-connections" className="text-ui-sm">
+                <span className="text-ui-muted-foreground">{T.sqlConnections} </span>
+                <span className="font-mono">{sqlConnections.join(", ")}</span>
+              </p>
+            )}
+            <ol data-testid="run-confirm-steps" className="flex flex-col gap-3">
+              {steps.map((step, i) => (
+                <li key={`${i}-${step.key}`} data-step={step.key} className="flex flex-col gap-1">
+                  <p className="text-ui-sm font-semibold">
+                    {i + 1}. {step.name}{" "}
+                    <span className="font-mono text-ui-muted-foreground">({step.key})</span>
+                  </p>
+                  <StepRows shown={step} />
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <StepRows shown={shown} />
+        )}
+        {!shown.recordable && steps.length === 0 && (
+          <p className="text-ui-sm text-ui-muted-foreground">{T.notRecorded}</p>
+        )}
+      </div>
+    </Dialog>
   );
 }
 

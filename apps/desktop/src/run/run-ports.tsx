@@ -10,6 +10,7 @@
 // 아니다, 실기 F-5)가 생기고 그것을 누르면 브라우저로 연다. 로컬 포트가 이미
 // 쓰이면 그 사실과 다른 포트를 고르는 칸을 보인다. 상태바는 머신마다 따로 모은다(두 머신의 같은 번호를 하나로 합치지 않는다).
 
+import { TextInput } from "@develma/ui";
 import type { RunInfo, RunPort } from "@pitwall/rpc-client";
 import { ArrowDownToLine, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -165,7 +166,8 @@ function ForwardControl({
         >
           {state.recent ? T.forwardJustUsed(state.port) : T.forwardInUse(state.port)}
         </span>
-        <input
+        <TextInput
+          size="sm"
           type="number"
           min={1}
           max={65535}
@@ -175,7 +177,7 @@ function ForwardControl({
           placeholder={T.forwardOtherHint}
           value={other}
           onChange={(e) => setOther(e.target.value)}
-          className="w-[64px] rounded-sm border border-ui-border bg-ui-background px-0.5 text-ui-sm"
+          className="w-24"
         />
         <Button
           data-testid="run-port-forward-other"

@@ -6,6 +6,7 @@
 // - 변수 나무는 펼칠 때 읽는다(variables-tree.tsx). 값 · 이름은 디버그 대상의 글이라 보이게 바꿔 자른다(value-text.ts).
 // - 세션이 끝나면 「끝남」 을 보이고 툴바 · 프레임 · 변수를 걷는다. 콘솔 기록은 다음 세션이 열릴 때까지 남는다.
 
+import { NativeSelect, Tab, TabList, TabPanel, Tabs, TextInput } from "@develma/ui";
 import type { DebugAction } from "@pitwall/rpc-client";
 import type { IDockviewPanelProps } from "dockview-react";
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Pause, Play, Square, X } from "lucide-react";
@@ -19,8 +20,8 @@ import { type DebugStrings, useDebugStrings } from "./strings";
 import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
 import { Button } from "../ui/button";
+import { MONO_TEXT } from "../ui/inputs";
 import { rovingToolbarRef } from "../ui/toolbar-keys";
-import { Tooltip } from "../ui/tooltip";
 
 type DebugToolWindowProps = IDockviewPanelProps & { sessions?: DebugSessions };
 
@@ -75,89 +76,87 @@ export function DebugPanel({ sessions }: { sessions: DebugSessions }) {
     );
 
   return (
-    <>
+    <Tabs
+      selectedKey={tab}
+      onSelectionChange={(key) => sessions.setView(key as typeof tab)}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       {elsewhere}
-      <div
-        // ← / → 로 항목 사이를 옮긴다(ui/toolbar-keys.ts).
-        ref={rovingToolbarRef}
-        role="toolbar"
-        aria-label={T.sessions}
-        className="flex flex-none items-center gap-0.5 border-b border-ui-border px-1 py-0.5"
-      >
-        {state.sessions.length > 1 ? (
-          <select
-            aria-label={T.sessions}
-            value={active.runId}
-            onChange={(e) => sessions.select(e.target.value)}
-            className="max-w-[180px] truncate rounded-sm border border-ui-border bg-ui-background px-1"
-          >
-            {state.sessions.map((s) => (
-              <option key={s.runId} value={s.runId}>
-                {s.name} — {T.state(s.state)}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="max-w-[180px] truncate font-medium">{active.name}</span>
-        )}
-        <span data-debug-state={active.state} className="px-1 text-ui-muted-foreground">
-          {paused && active.stopped
-            ? T.stoppedReason(oneLine(active.stopped.reason).text)
-            : T.state(active.state)}
-        </span>
-        <span className="mx-1 h-4 w-px bg-ui-border" />
-        <Tool label={T.toolbar.resume} disabled={!paused} onClick={run("continue")}>
-          <Play size={13} aria-hidden />
-        </Tool>
-        <Tool label={T.toolbar.pause} disabled={!live || paused} onClick={run("pause")}>
-          <Pause size={13} aria-hidden />
-        </Tool>
-        <Tool label={T.toolbar.stepOver} disabled={!paused} onClick={run("next")}>
-          <ArrowRight size={13} aria-hidden />
-        </Tool>
-        <Tool label={T.toolbar.stepInto} disabled={!paused} onClick={run("stepIn")}>
-          <ArrowDownToLine size={13} aria-hidden />
-        </Tool>
-        <Tool label={T.toolbar.stepOut} disabled={!paused} onClick={run("stepOut")}>
-          <ArrowUpFromLine size={13} aria-hidden />
-        </Tool>
-        <Tool
-          label={T.toolbar.stop}
-          disabled={!live}
-          onClick={() =>
-            void sessions.stop().catch((e: unknown) =>
-              notify({
-                level: "error",
-                title: T.controlFailed,
-                body: e instanceof Error ? e.message : String(e),
-              }),
-            )
-          }
+      <div className="flex flex-none items-center border-b border-ui-border pr-1">
+        <div
+          // ← / → 로 항목 사이를 옮긴다(ui/toolbar-keys.ts).
+          ref={rovingToolbarRef}
+          role="toolbar"
+          aria-label={T.sessions}
+          className="flex min-w-0 flex-1 items-center gap-0.5 px-1 py-0.5"
         >
-          <Square size={12} aria-hidden />
-        </Tool>
-        <div role="tablist" className="ml-auto flex gap-0.5">
-          {(["debugger", "console"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              data-debug-tab={t}
-              onClick={() => sessions.setView(t)}
-              className={`rounded-sm px-2 py-0.5 ${tab === t ? "bg-ui-active" : "hover:bg-ui-hover"}`}
+          {state.sessions.length > 1 ? (
+            <NativeSelect
+              size="sm"
+              aria-label={T.sessions}
+              value={active.runId}
+              onChange={(e) => sessions.select(e.target.value)}
+              className="max-w-[180px]"
             >
-              {t === "debugger" ? T.panes.debugger : T.panes.console}
-            </button>
-          ))}
+              {state.sessions.map((s) => (
+                <option key={s.runId} value={s.runId}>
+                  {s.name} — {T.state(s.state)}
+                </option>
+              ))}
+            </NativeSelect>
+          ) : (
+            <span className="max-w-[180px] truncate font-medium">{active.name}</span>
+          )}
+          <span data-debug-state={active.state} className="px-1 text-ui-muted-foreground">
+            {paused && active.stopped
+              ? T.stoppedReason(oneLine(active.stopped.reason).text)
+              : T.state(active.state)}
+          </span>
+          <span className="mx-1 h-4 w-px bg-ui-border" />
+          <Tool label={T.toolbar.resume} disabled={!paused} onClick={run("continue")}>
+            <Play size={13} aria-hidden />
+          </Tool>
+          <Tool label={T.toolbar.pause} disabled={!live || paused} onClick={run("pause")}>
+            <Pause size={13} aria-hidden />
+          </Tool>
+          <Tool label={T.toolbar.stepOver} disabled={!paused} onClick={run("next")}>
+            <ArrowRight size={13} aria-hidden />
+          </Tool>
+          <Tool label={T.toolbar.stepInto} disabled={!paused} onClick={run("stepIn")}>
+            <ArrowDownToLine size={13} aria-hidden />
+          </Tool>
+          <Tool label={T.toolbar.stepOut} disabled={!paused} onClick={run("stepOut")}>
+            <ArrowUpFromLine size={13} aria-hidden />
+          </Tool>
+          <Tool
+            label={T.toolbar.stop}
+            disabled={!live}
+            onClick={() =>
+              void sessions.stop().catch((e: unknown) =>
+                notify({
+                  level: "error",
+                  title: T.controlFailed,
+                  body: e instanceof Error ? e.message : String(e),
+                }),
+              )
+            }
+          >
+            <Square size={12} aria-hidden />
+          </Tool>
         </div>
+        {/* 툴바 밖에 둔다 — 탭 줄과 툴바가 같은 화살표를 함께 받지 않게. */}
+        <TabList variant="pill" size="sm" aria-label={T.sessions}>
+          <Tab id="debugger">{T.panes.debugger}</Tab>
+          <Tab id="console">{T.panes.console}</Tab>
+        </TabList>
       </div>
-      {tab === "debugger" ? (
+      <TabPanel id="debugger" className="flex min-h-0 flex-1 flex-col">
         <DebuggerTab sessions={sessions} T={T} />
-      ) : (
+      </TabPanel>
+      <TabPanel id="console" className="flex min-h-0 flex-1 flex-col">
         <ConsoleTab sessions={sessions} T={T} />
-      )}
-    </>
+      </TabPanel>
+    </Tabs>
   );
 }
 
@@ -177,18 +176,19 @@ function DebuggerTab({ sessions, T }: { sessions: DebugSessions; T: DebugStrings
         className="flex w-[40%] min-w-[160px] flex-col border-r border-ui-border"
       >
         {state.threads.length > 1 && (
-          <select
+          <NativeSelect
+            size="sm"
             aria-label={T.panes.threads}
             value={state.threadId ?? ""}
             onChange={(e) => void sessions.selectThread(Number(e.target.value))}
-            className="m-1 rounded-sm border border-ui-border bg-ui-background px-1"
+            className="m-1"
           >
             {state.threads.map((t) => (
               <option key={t.id} value={t.id}>
                 {oneLine(t.name).text}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         )}
         {state.frames.length === 0 ? (
           <p className="p-2 text-ui-muted-foreground">{T.noFrames}</p>
@@ -281,33 +281,38 @@ function Watches({
                 </div>
               )}
             </div>
-            <Tooltip label={T.removeWatch}>
-              <button
-                type="button"
-                aria-label={T.removeWatch}
-                onClick={() => sessions.removeWatch(i)}
-                className="invisible flex-none p-0.5 group-hover:visible"
-              >
-                <X size={11} aria-hidden />
-              </button>
-            </Tooltip>
+            <Button
+              variant="ghost"
+              size="icon"
+              muted
+              aria-label={T.removeWatch}
+              onClick={() => sessions.removeWatch(i)}
+              className="flex-none opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <X size={12} aria-hidden />
+            </Button>
           </li>
         ))}
       </ul>
-      <input
-        aria-label={T.addWatch}
-        placeholder={T.addWatch}
-        value={text}
-        spellCheck={false}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-            sessions.addWatch(text);
-            setText("");
-          }
-        }}
-        className="m-1 w-[calc(100%-8px)] rounded-sm border border-ui-border bg-ui-background px-1 font-mono"
-      />
+      <div className="p-1">
+        {" "}
+        <TextInput
+          size="sm"
+          aria-label={T.addWatch}
+          placeholder={T.addWatch}
+          value={text}
+          spellCheck={false}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              sessions.addWatch(text);
+              setText("");
+            }
+          }}
+          className="w-full"
+          style={MONO_TEXT}
+        />
+      </div>
     </div>
   );
 }
@@ -353,38 +358,45 @@ function ConsoleTab({ sessions, T }: { sessions: DebugSessions; T: DebugStrings 
         ))}
         <div ref={end} />
       </div>
-      <input
-        ref={input}
-        aria-label={T.consoleInput}
-        placeholder={T.consoleInput}
-        title={T.consoleHint}
-        data-debug-console-input=""
-        disabled={!live}
-        value={text}
-        spellCheck={false}
-        onChange={(e) => {
-          setText(e.target.value);
-          setBack(-1);
-        }}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
-          if (e.key === "Enter") {
-            e.preventDefault();
-            void sessions.evaluate(text);
-            setText("");
+      <div className="flex-none p-1">
+        {" "}
+        <TextInput
+          size="sm"
+          ref={input}
+          aria-label={T.consoleInput}
+          placeholder={T.consoleInput}
+          title={T.consoleHint}
+          data-debug-console-input=""
+          disabled={!live}
+          value={text}
+          spellCheck={false}
+          onChange={(e) => {
+            setText(e.target.value);
             setBack(-1);
-          } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-            const history = sessions.history();
-            if (history.length === 0) return;
-            e.preventDefault();
-            const next =
-              e.key === "ArrowUp" ? Math.min(back + 1, history.length - 1) : Math.max(back - 1, -1);
-            setBack(next);
-            setText(next < 0 ? "" : (history[history.length - 1 - next] ?? ""));
-          }
-        }}
-        className="flex-none border-t border-ui-border bg-ui-background px-2 py-1 font-mono"
-      />
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void sessions.evaluate(text);
+              setText("");
+              setBack(-1);
+            } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+              const history = sessions.history();
+              if (history.length === 0) return;
+              e.preventDefault();
+              const next =
+                e.key === "ArrowUp"
+                  ? Math.min(back + 1, history.length - 1)
+                  : Math.max(back - 1, -1);
+              setBack(next);
+              setText(next < 0 ? "" : (history[history.length - 1 - next] ?? ""));
+            }
+          }}
+          className="w-full"
+          style={MONO_TEXT}
+        />
+      </div>
     </div>
   );
 }

@@ -215,8 +215,6 @@ describe("a conditional breakpoint", () => {
             breakpoints={breakpoints}
             path={PATH}
             line={2}
-            x={10}
-            y={10}
             onClose={() => (closed = true)}
           />
         </LocalizationProvider>,

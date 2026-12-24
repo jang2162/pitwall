@@ -7,6 +7,7 @@
 // - 「지우기」 는 화면만 지운다 — Host 의 버퍼는 그대로라 창을 다시 불러오면 다시 보인다.
 // - 시각은 UI 언어로 쓴다(07 「UI 언어 (i18n)」 — `useI18n().locales[0]`).
 
+import { TextInput } from "@develma/ui";
 import type { RunInfo } from "@pitwall/rpc-client";
 import "@xterm/xterm/css/xterm.css";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -307,7 +308,8 @@ function SearchBar({
   const previous = () => text !== "" && runConsole?.search.findPrevious(text);
   return (
     <div className="flex flex-none items-center gap-1 border-b border-ui-border px-1 py-0.5">
-      <input
+      <TextInput
+        size="sm"
         aria-label={T.input}
         placeholder={T.input}
         autoFocus
@@ -325,7 +327,7 @@ function SearchBar({
             onClose();
           }
         }}
-        className="w-48 rounded-sm border border-ui-border bg-ui-background px-1 text-ui-foreground"
+        className="w-48"
       />
       <ToolButton label={T.previous} onClick={previous}>
         <ArrowUp size={12} aria-hidden />

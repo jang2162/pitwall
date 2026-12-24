@@ -19,5 +19,24 @@ if (view && !(document instanceof view.Document))
     value: (node: unknown) => (node as Node | null)?.nodeType === 9,
   });
 
+// `<select>` 의 `size` 와 `<option>` 의 `defaultSelected` 가 없다. react-hook-form 은 창과 함께 처음 그려진 고르기 칸을 사람이 이미 고쳤는지
+// 이 둘로 보고, 없으면 고친 것으로 여겨 넘긴 처음 값 대신 첫 항목을 쓴다.
+const selectElement = globalThis.HTMLSelectElement as typeof HTMLSelectElement | undefined;
+if (selectElement && !("size" in selectElement.prototype))
+  Object.defineProperty(selectElement.prototype, "size", {
+    configurable: true,
+    get(this: HTMLSelectElement) {
+      return Number(this.getAttribute("size") ?? 0);
+    },
+  });
+const optionElement = globalThis.HTMLOptionElement as typeof HTMLOptionElement | undefined;
+if (optionElement && !("defaultSelected" in optionElement.prototype))
+  Object.defineProperty(optionElement.prototype, "defaultSelected", {
+    configurable: true,
+    get(this: HTMLOptionElement) {
+      return this.hasAttribute("selected");
+    },
+  });
+
 // 모듈로 둔다.
 export {};

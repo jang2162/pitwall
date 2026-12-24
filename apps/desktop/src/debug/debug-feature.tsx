@@ -237,7 +237,7 @@ export function DebugFeature({
           release?.();
         };
       },
-      editBreakpoint: (path, line, at) => breakpointUi.setState({ editing: { path, line, ...at } }),
+      editBreakpoint: (path, line) => breakpointUi.setState({ editing: { path, line } }),
       describe: (bp, unverified) => describe(T.breakpoint, bp, unverified),
     };
     debugEditorHost.setState({ host });

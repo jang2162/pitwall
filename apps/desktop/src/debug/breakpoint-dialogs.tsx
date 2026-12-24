@@ -5,24 +5,21 @@
 // - 목록: 열린 문서의 것(지금 줄 — 미저장이면 「저장 전」)과 열지 않은 파일의 Host 목록. 줄을 누르면 그 자리로 가고, 지우기는 그
 //   자리에서 지운다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
+import { Checkbox, CheckboxGroup, Field, TextInput } from "@develma/ui";
 import type { Breakpoint } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
+import { MONO_TEXT } from "../ui/inputs";
 import type { Breakpoints } from "./breakpoints";
 import { useDebugStrings } from "./strings";
-import { Tooltip } from "../ui/tooltip";
-
-const INPUT =
-  "w-full rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5 font-mono text-ui-sm text-ui-foreground";
 
 export interface BreakpointUi {
-  editing?: { path: string; line: number; x: number; y: number };
+  editing?: { path: string; line: number };
   listing: boolean;
 }
 
@@ -38,19 +35,14 @@ export function BreakpointEditor({
   breakpoints,
   path,
   line,
-  x,
-  y,
   onClose,
 }: {
   breakpoints: Breakpoints;
   path: string;
   line: number;
-  x: number;
-  y: number;
   onClose(): void;
 }) {
   const T = useDebugStrings().breakpoint;
-  useKeymapPopup(true);
   const now = breakpoints.lines(path).find((b) => b.line === line);
   const [enabled, setEnabled] = useState(now?.enabled ?? true);
   const [condition, setCondition] = useState(now?.condition ?? "");
@@ -61,74 +53,70 @@ export function BreakpointEditor({
     onClose();
   };
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Content
-          data-testid="breakpoint-editor"
-          aria-describedby={undefined}
-          style={{
-            left: Math.min(x, window.innerWidth - 340),
-            top: Math.min(y, window.innerHeight - 220),
-          }}
-          className="fixed z-50 flex w-[320px] flex-col gap-2 rounded-md border border-ui-border bg-ui-panel p-3 text-ui-sm text-ui-foreground shadow-lg"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              apply();
-            }
-          }}
-        >
-          <Dialog.Title className="font-semibold">{T.title(fileName(path), line)}</Dialog.Title>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              data-field="enabled"
-              checked={enabled}
-              onChange={(e) => setEnabled(e.target.checked)}
-            />
-            {T.enabled}
-          </label>
-          <Field
-            label={T.condition}
-            name="condition"
-            value={condition}
-            onChange={setCondition}
-            autoFocus
-          />
-          <Field
-            label={T.logMessage}
-            name="logMessage"
-            value={logMessage}
-            onChange={setLogMessage}
-          />
-          <Field
-            label={T.hitCondition}
-            name="hitCondition"
-            value={hitCondition}
-            onChange={setHitCondition}
-          />
-          <div className="flex justify-between gap-2">
-            <Button
-              variant="danger"
-              size="md"
-              onClick={() => {
-                breakpoints.remove(path, line);
-                onClose();
-              }}
-            >
-              {T.remove}
-            </Button>
-            <Button variant="primary" size="md" onClick={apply}>
-              {T.done}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="sm"
+      isDismissable
+      testId="breakpoint-editor"
+      // [닫기] 는 고친 것을 넣고 Esc 는 버린다. 오른쪽 위의 닫기 단추는 같은 이름으로 버리게 되어 두지 않는다.
+      showCloseButton={false}
+      title={T.title(fileName(path), line)}
+      onClose={onClose}
+      footer={
+        <>
+          <Button
+            variant="danger"
+            size="md"
+            className="mr-auto"
+            onClick={() => {
+              breakpoints.remove(path, line);
+              onClose();
+            }}
+          >
+            {T.remove}
+          </Button>
+          <Button variant="primary" size="md" onClick={apply}>
+            {T.done}
+          </Button>
+        </>
+      }
+    >
+      <div
+        className="flex flex-col gap-3"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            apply();
+          }
+        }}
+      >
+        <Checkbox isSelected={enabled} onChange={setEnabled}>
+          {T.enabled}
+        </Checkbox>
+        <Expression
+          label={T.condition}
+          name="condition"
+          value={condition}
+          onChange={setCondition}
+          autoFocus
+        />
+        <Expression
+          label={T.logMessage}
+          name="logMessage"
+          value={logMessage}
+          onChange={setLogMessage}
+        />
+        <Expression
+          label={T.hitCondition}
+          name="hitCondition"
+          value={hitCondition}
+          onChange={setHitCondition}
+        />
+      </div>
+    </Dialog>
   );
 }
 
-function Field({
+function Expression({
   label,
   name,
   value,
@@ -142,17 +130,17 @@ function Field({
   autoFocus?: boolean;
 }) {
   return (
-    <label className="flex flex-col gap-0.5">
-      <span className="text-ui-muted-foreground">{label}</span>
-      <input
+    <Field label={label}>
+      <TextInput
+        size="sm"
         data-field={name}
-        className={INPUT}
+        style={MONO_TEXT}
         value={value}
         autoFocus={autoFocus}
         spellCheck={false}
         onChange={(e) => onChange(e.target.value)}
       />
-    </label>
+    </Field>
   );
 }
 
@@ -195,7 +183,6 @@ export function BreakpointList({
   onClose(): void;
 }) {
   const S = useDebugStrings();
-  useKeymapPopup(true);
   const state = useStore(breakpoints.store);
   const rows: Row[] = [];
   const openRels = new Set<string>();
@@ -208,40 +195,38 @@ export function BreakpointList({
     if (!openRels.has(rel)) for (const bp of list) rows.push({ rel, bp, unsaved: false });
   rows.sort((a, b) => a.rel.localeCompare(b.rel) || a.bp.line - b.bp.line);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="breakpoint-list"
-          aria-describedby={undefined}
-          className="sheet-top fixed left-1/2 flex max-h-[70vh] w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-2 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-sm text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{S.list.title}</Dialog.Title>
-          {state.problem && <p className="text-ui-danger">{S.list.problem(state.problem)}</p>}
-          {rows.length === 0 ? (
-            <p className="text-ui-muted-foreground">{S.list.empty}</p>
-          ) : (
-            <ul className="flex min-h-0 flex-col overflow-y-auto">
-              {rows.map((row) => (
+    <Dialog size="xl" isDismissable testId="breakpoint-list" title={S.list.title} onClose={onClose}>
+      <div className="relative flex flex-col gap-2 text-ui-sm">
+        {state.problem && <p className="text-ui-danger">{S.list.problem(state.problem)}</p>}
+        {rows.length === 0 ? (
+          <p className="text-ui-muted-foreground">{S.list.empty}</p>
+        ) : (
+          <ul className="flex flex-col">
+            {rows.map((row) => {
+              const { path } = row;
+              return (
                 <li
                   key={`${row.rel}:${row.bp.line}`}
                   data-breakpoint-row={`${row.rel}:${row.bp.line}`}
-                  className="flex items-center gap-2 py-0.5"
+                  className="flex items-center gap-2"
                 >
-                  <input
-                    type="checkbox"
-                    aria-label={S.breakpoint.enabled}
-                    checked={row.bp.enabled !== false}
-                    disabled={!row.path}
-                    onChange={(e) =>
-                      row.path &&
-                      breakpoints.edit(row.path, row.bp.line, { enabled: e.target.checked })
+                  <CheckboxGroup
+                    aria-label={`${row.rel}:${row.bp.line}`}
+                    value={row.bp.enabled === false ? [] : ["enabled"]}
+                    isDisabled={path === undefined}
+                    onChange={(on) =>
+                      path !== undefined &&
+                      breakpoints.edit(path, row.bp.line, { enabled: on.length > 0 })
                     }
-                  />
+                  >
+                    <Checkbox value="enabled">
+                      <span className="sr-only">{S.breakpoint.enabled}</span>
+                    </Checkbox>
+                  </CheckboxGroup>
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 items-baseline gap-2 text-left hover:underline"
-                    onClick={() => onOpen({ rel: row.rel, path: row.path, line: row.bp.line })}
+                    onClick={() => onOpen({ rel: row.rel, path, line: row.bp.line })}
                   >
                     <span className="flex-none font-mono">
                       {row.rel}:{row.bp.line}
@@ -253,26 +238,25 @@ export function BreakpointList({
                       <span className="flex-none text-ui-muted-foreground">{S.list.unsaved}</span>
                     )}
                   </button>
-                  <Tooltip label={S.breakpoint.remove}>
-                    <button
-                      type="button"
-                      aria-label={S.breakpoint.remove}
-                      className="flex-none rounded-sm p-0.5 hover:bg-ui-hover"
-                      onClick={() =>
-                        row.path
-                          ? breakpoints.remove(row.path, row.bp.line)
-                          : void breakpoints.removeSaved(row.rel, row.bp.line)
-                      }
-                    >
-                      <Trash2 size={12} aria-hidden />
-                    </button>
-                  </Tooltip>
+                  <Button
+                    variant="ghost-danger"
+                    size="icon"
+                    aria-label={S.breakpoint.remove}
+                    className="flex-none"
+                    onClick={() =>
+                      path !== undefined
+                        ? breakpoints.remove(path, row.bp.line)
+                        : void breakpoints.removeSaved(row.rel, row.bp.line)
+                    }
+                  >
+                    <Trash2 size={13} aria-hidden />
+                  </Button>
                 </li>
-              ))}
-            </ul>
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Dialog>
   );
 }

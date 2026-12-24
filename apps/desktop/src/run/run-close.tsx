@@ -8,13 +8,11 @@
 // - 처음 포커스는 [취소]다. 바깥을 누르거나 Esc 로 닫아도 [취소]다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
 import type { RunInfo } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { Bot, User } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import type { BeforeAsk } from "../tabs/native";
-import { Button } from "../ui/button";
+import { ConfirmDialog } from "../ui/dialog";
 import { isLive, type RunClient, type RunTabs } from "./run-tabs";
 import { useRunStrings } from "./strings";
 import { LOCAL_MACHINE } from "../checkout/checkout";
@@ -28,49 +26,37 @@ export function RunCloseDialog({
   onAnswer(close: boolean): void;
 }) {
   const T = useRunStrings().close;
-  useKeymapPopup(true);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="run-close-dialog"
-          className="sheet-top fixed left-1/2 flex w-[460px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.title(runs.length)}</Dialog.Title>
-          <TargetMachineLine />
-          <Dialog.Description className="text-ui-muted-foreground">{T.body}</Dialog.Description>
-          <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-ui-sm">
-            {runs.map((run) => {
-              const agent = run.launchedBy.kind === "agent";
-              return (
-                <li
-                  key={run.runId}
-                  data-testid="run-close-item"
-                  data-launched-by={run.launchedBy.kind}
-                  className="flex items-center gap-2"
-                >
-                  {agent ? <Bot size={12} aria-hidden /> : <User size={12} aria-hidden />}
-                  <span className="truncate font-medium">{run.name}</span>
-                  <span className="text-ui-muted-foreground">
-                    {run.launchedBy.kind === "agent" ? T.agent(run.launchedBy.client) : T.human}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          {/* 처음 포커스(Enter)는 [취소] — primary 로 오른쪽 끝, 되돌릴 수 없는 행동은 danger 로 왼쪽에 떨어뜨린다(ui/button.tsx). */}
-          <div className="flex justify-end gap-2">
-            <Button variant="danger" size="md" className="mr-auto" onClick={() => onAnswer(true)}>
-              {T.confirm}
-            </Button>
-            <Button size="md" autoFocus onClick={() => onAnswer(false)}>
-              {T.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <ConfirmDialog
+      danger
+      testId="run-close-dialog"
+      title={T.title(runs.length)}
+      description={T.body}
+      confirmLabel={T.confirm}
+      cancelLabel={T.cancel}
+      onAnswer={onAnswer}
+    >
+      <TargetMachineLine />
+      <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto text-ui-sm">
+        {runs.map((run) => {
+          const agent = run.launchedBy.kind === "agent";
+          return (
+            <li
+              key={run.runId}
+              data-testid="run-close-item"
+              data-launched-by={run.launchedBy.kind}
+              className="flex items-center gap-2"
+            >
+              {agent ? <Bot size={12} aria-hidden /> : <User size={12} aria-hidden />}
+              <span className="truncate font-medium">{run.name}</span>
+              <span className="text-ui-muted-foreground">
+                {run.launchedBy.kind === "agent" ? T.agent(run.launchedBy.client) : T.human}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </ConfirmDialog>
   );
 }
 

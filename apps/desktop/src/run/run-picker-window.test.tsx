@@ -580,7 +580,9 @@ it("edits a configuration with the form and shows what saving writes as TOML", a
     setter.call(command, "pnpm dev --host");
     command.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await click(editor.querySelector("[data-tab=toml]"));
+  await click(
+    [...editor.querySelectorAll("[role=tab]")].find((t) => t.textContent === "TOML 보기")!,
+  );
   await vi.waitFor(() =>
     expect(byTestId("run-config-toml")?.textContent).toContain('command = "pnpm dev --host"'),
   );

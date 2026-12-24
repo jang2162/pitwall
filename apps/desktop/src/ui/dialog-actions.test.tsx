@@ -164,11 +164,11 @@ describe("dialog actions", () => {
     expect(row[1]![0]).toBe("취소");
   });
 
-  it("closing with live runs: [End and close] danger on the left, the focused [Cancel] unfilled", () => {
+  it("closing with live runs: starts on [Cancel], and [End and close] is the last button", () => {
     render(<RunCloseDialog runs={[]} onAnswer={() => {}} />);
     expect(answers()).toEqual([
-      ["끝내고 닫기", "danger", false],
-      ["취소", "secondary", true],
+      ["취소", undefined, true],
+      ["끝내고 닫기", undefined, false],
     ]);
   });
 

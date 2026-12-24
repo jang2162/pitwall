@@ -3,6 +3,7 @@
 import { runAction } from "./browser.mjs";
 import { ROOT } from "./data.mjs";
 import { gitAnswers } from "./git-data.mjs";
+import { runAnswers, STOPPED } from "./run-data.mjs";
 
 const settle = (page, ms = 250) => page.waitForTimeout(ms);
 
@@ -118,6 +119,55 @@ export const SCENES = {
   "dialog-run-config-editor": {
     kind: "project",
     open: action("run.editConfigs", (p) => p.getByRole("dialog").waitFor()),
+  },
+  "dialog-run-config-npm": {
+    kind: "project",
+    overrides: runAnswers(),
+    open: async (p) => {
+      await project(p);
+      await p.getByTestId("run-picker").click();
+      await p.locator("[cmdk-item]").filter({ hasText: "test" }).first().click();
+      await runAction(p, "run.editConfigs");
+      await p.getByRole("dialog").waitFor();
+    },
+  },
+  "dialog-run-confirm": {
+    kind: "project",
+    overrides: runAnswers(),
+    open: async (p) => {
+      await project(p);
+      await p.getByTestId("run-start").click();
+      await p.getByTestId("run-confirm-dialog").waitFor();
+    },
+  },
+  "dialog-breakpoints": {
+    kind: "project",
+    overrides: runAnswers(),
+    open: action("debug.viewBreakpoints", (p) => p.getByTestId("breakpoint-list").waitFor()),
+  },
+  "dialog-breakpoint": {
+    kind: "project",
+    overrides: runAnswers(),
+    open: withFile(async (p) => {
+      await p.locator(".cm-debug-gutter .cm-gutterElement").nth(3).click({ button: "right" });
+      await p.getByTestId("breakpoint-editor").waitFor();
+    }),
+  },
+  "tw-run-tabs": {
+    kind: "project",
+    overrides: runAnswers(),
+    open: action("toolWindow.run", (p) => p.getByTestId("run-tab").first().waitFor()),
+  },
+  "tw-debug-stopped": {
+    kind: "project",
+    overrides: runAnswers(),
+    open: async (p) => {
+      await withFile()(p);
+      await settle(p, 300);
+      // 처음 멈추면 앱이 디버그 툴 윈도우를 연다.
+      await p.evaluate((e) => window.__emit("debug.stopped", e, "p1"), STOPPED);
+      await p.locator("[data-debug-state=stopped]").waitFor();
+    },
   },
   "tw-commit": {
     kind: "project",
@@ -290,7 +340,7 @@ export const SCENES = {
     kind: "project",
     open: action("toolWindow.database", async (p) => {
       await p.getByText("billing (개발)").click();
-      await p.locator("[role=tree][data-keymap-context=dbExplorer]").focus();
+      await p.locator("[role=tree][data-keymap-context=dbExplorerFocus]").focus();
       await p
         .getByRole("button", { name: /찾기/ })
         .last()

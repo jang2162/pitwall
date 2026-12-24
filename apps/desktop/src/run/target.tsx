@@ -5,17 +5,16 @@
 // 고른 체크아웃의 실행 · 셸은 그 머신 연결로 간다(`useCheckoutHost` — M7-11 의 부품을 그대로 쓴다). 이 머신이 아니면 단추에 그 머신
 // 이름이 글로 보인다(색만으로 가르지 않는다 — M7-11 의 머신 표지).
 
-import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import { type Checkout, checkoutKey, checkoutOfKey, LOCAL_MACHINE } from "../checkout/checkout";
 import { useCheckoutHosts } from "../checkout/checkout-hosts";
 import { MachineMark, useMachineName } from "../checkout/machine-mark";
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { activeCheckout, activeWorktreeStore } from "../open-with/active-worktree";
-import { Tooltip } from "../ui/tooltip";
+import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuSection } from "../ui/context-menu";
 import { useRunStrings } from "./strings";
 
 /** 고른 대상. `undefined` 면 활성 체크아웃을 따라간다. */
@@ -93,6 +92,9 @@ export function useCheckoutLabel(): (checkout: Checkout) => string {
   return (c) => T.checkout(name(c.machine), c.worktree?.split(/[\\/]/).pop());
 }
 
+/** 메뉴 항목의 이름. 이 머신의 메인 체크아웃은 `checkoutKey` 가 없다. */
+const keyOf = (checkout: Checkout) => `checkout:${checkoutKey(checkout) ?? ""}`;
+
 /**
  * 대상 체크아웃 단추와 그 고르기 목록. 단추는 대상이 이 머신이 아니면 그 머신 이름을 글로 보인다. 목록의 첫 줄은 「활성 체크아웃
  * 따라가기」 다. 목록이 떠 있는 동안 창의 키맵은 쉰다.
@@ -108,7 +110,6 @@ export function TargetChooser({
   testId: string;
 }) {
   const T = useRunStrings().picker;
-  const [open, setOpen] = useState(false);
   const chosen = useStore(store, (s) => s.chosen);
   const active = useActiveCheckout();
   const machines = useWindowMachines();
@@ -117,22 +118,17 @@ export function TargetChooser({
   const choices = targetChoices(active, machines);
   // 머신이 하나뿐인 창(묶음이 아님)은 고를 것이 없다 — 단추를 그리지 않는다.
   if (machines.length <= 1 && chosen === undefined && active.machine === LOCAL_MACHINE) return null;
-  const pick = (checkout: Checkout | undefined) => {
-    store.setState({ chosen: checkout });
-    setOpen(false);
-  };
+  const pick = (checkout: Checkout | undefined) => store.setState({ chosen: checkout });
   return (
-    <span className="relative flex items-center">
-      <Tooltip label={`${label}: ${labelOf(target)}`}>
-        <button
-          type="button"
+    <Menu
+      placement="bottom start"
+      trigger={
+        <Button
+          variant="ghost"
           data-testid={testId}
           data-target={checkoutKey(target) ?? ""}
           aria-label={`${label}: ${labelOf(target)}`}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-          className="flex items-center gap-0.5 rounded-sm px-1 py-0.5 hover:bg-ui-hover"
+          tooltip={`${label}: ${labelOf(target)}`}
         >
           {target.machine === LOCAL_MACHINE ? (
             <span className="text-ui-sm text-ui-muted-foreground">{labelOf(target)}</span>
@@ -140,89 +136,29 @@ export function TargetChooser({
             <MachineMark machine={target.machine} />
           )}
           <ChevronDown size={11} aria-hidden />
-        </button>
-      </Tooltip>
-      {open && (
-        <TargetMenu
-          label={label}
-          onClose={() => setOpen(false)}
-          items={[
-            {
-              key: "active",
-              text: T.targetActive(labelOf(active)),
-              checked: chosen === undefined,
-              onSelect: () => pick(undefined),
-            },
-            ...choices.map((c) => ({
-              key: checkoutKey(c) ?? "",
-              text: labelOf(c),
-              machine: c.machine,
-              checked: chosen !== undefined && sameCheckout(chosen, c),
-              onSelect: () => pick(c),
-            })),
-          ]}
-        />
-      )}
-    </span>
-  );
-}
-
-function TargetMenu({
-  label,
-  items,
-  onClose,
-}: {
-  label: string;
-  items: { key: string; text: string; machine?: string; checked: boolean; onSelect(): void }[];
-  onClose(): void;
-}) {
-  useKeymapPopup(true);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("[role=menuitemradio]")?.focus();
-    const outside = (e: MouseEvent) => {
-      if (ref.current && !ref.current.parentElement?.contains(e.target as Node)) onClose();
-    };
-    // 캡처로 듣는다 — 공용 단추(react-aria)는 누름의 전파를 끊어 버블 단계에는 오지 않는다.
-    document.addEventListener("mousedown", outside, true);
-    return () => document.removeEventListener("mousedown", outside, true);
-  }, [onClose]);
-  return (
-    <div
-      ref={ref}
-      role="menu"
-      aria-label={label}
-      data-testid="checkout-target-menu"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onClose();
-          return;
-        }
-        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-        e.preventDefault();
-        const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitemradio]") ?? [])];
-        const at = all.indexOf(document.activeElement as HTMLElement);
-        const next = all[(at + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length];
-        next?.focus();
-      }}
-      className="absolute top-full left-0 z-50 mt-0.5 flex min-w-[220px] flex-col rounded-sm border border-ui-border bg-ui-panel py-0.5 text-ui-sm text-ui-foreground shadow-lg"
+        </Button>
+      }
     >
-      {items.map((item) => (
-        <button
-          key={item.key}
-          type="button"
-          role="menuitemradio"
-          aria-checked={item.checked}
-          data-checkout={item.key}
-          data-machine={item.machine}
-          onClick={item.onSelect}
-          className="flex items-center gap-1.5 px-2 py-1 text-left hover:bg-ui-hover focus:bg-ui-hover focus:outline-none"
-        >
-          <Check size={11} aria-hidden className={item.checked ? "" : "invisible"} />
-          <span className="truncate">{item.text}</span>
-        </button>
-      ))}
-    </div>
+      <MenuSection
+        aria-label={label}
+        selectionMode="single"
+        selectedKeys={[chosen === undefined ? "active" : keyOf(chosen)]}
+      >
+        <MenuItem id="active" data-checkout="active" onSelect={() => pick(undefined)}>
+          {T.targetActive(labelOf(active))}
+        </MenuItem>
+        {choices.map((c) => (
+          <MenuItem
+            key={keyOf(c)}
+            id={keyOf(c)}
+            data-checkout={checkoutKey(c) ?? ""}
+            data-machine={c.machine}
+            onSelect={() => pick(c)}
+          >
+            {labelOf(c)}
+          </MenuItem>
+        ))}
+      </MenuSection>
+    </Menu>
   );
 }
