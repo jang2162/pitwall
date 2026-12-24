@@ -223,7 +223,7 @@ describe("AddCheckoutDialog", () => {
     expect(closed).not.toHaveBeenCalled();
   });
 
-  // 리뷰 2: 진행 중에 Esc(Radix 의 닫기)로 닫아도 그 요청을 취소한다 — 닫은 뒤 판정이 끝나 멤버가 붙지 않게.
+  // 리뷰 2: 진행 중에 Esc 로 닫아도 그 요청을 취소한다 — 닫은 뒤 판정이 끝나 멤버가 붙지 않게.
   it("cancels the running request when the dialog is closed with Esc", async () => {
     const fake = newFake();
     const { added, closed } = await show(fake);

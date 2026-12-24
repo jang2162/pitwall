@@ -152,15 +152,6 @@ body {
   }
 }
 
-/* 창 위에서 내려오는 시트(S3). macOS 는 시트가 overlay 타이틀바 아래에서 내려와 신호등 · 창 제목을 덮지 않는다. */
-.sheet-top {
-  top: 0;
-}
-
-:root[data-platform="mac"] .sheet-top {
-  top: 28px;
-}
-
 /* dockview 의 색을 토큰으로 바꾼다. 구조 변수(크기 · 간격)는 dockview 의 라이트 테마(`themeLight`)가 준 것을 쓰고 색만
    덮는다. `:root` 를 붙여 dockview.css 의 `.dockview-theme-light` 보다 우선한다 — 두 파일의 불러오는 순서와 무관하게. */
 :root .dockview-theme-light {
@@ -212,17 +203,17 @@ body {
   display: none;
 }
 
-/* 창 위에 뜨는 층(실기 F-2): body 바로 아래에서 앱 뿌리(#root)와 에디터 툴팁 층이 아닌 것 — Radix 의 포털(모달 대화상자 · 그
-   덮개 · 메뉴 · 팝업)과 body 에 붙는 메뉴 — 은 모두 창 안의 겹침 위에 둔다. 창 안에는 z-index 를 가진 것이 많다: CodeMirror 의 위쪽
+/* 창 위에 뜨는 층(실기 F-2): body 바로 아래에서 앱 뿌리(#root)와 에디터 툴팁 층이 아닌 것 — 포털(모달 대화상자 · 그
+   덮개 · 메뉴 · 팝업 · 토스트)과 body 에 붙는 메뉴 — 은 모두 창 안의 겹침 위에 둔다. 창 안에는 z-index 를 가진 것이 많다: CodeMirror 의 위쪽
    패널(언어 서버 · 디스크 배너 — 10), dockview 의 탭(5 · 10)과 플로팅 그룹(999 + 2i), 툴팁 층(2000), 탭 전환기 · 탐색 팝업(2100).
-   z-index 가 없던 포털은 그것들 아래로 그려져 배너가 대화상자를 가렸다. 포털끼리는 DOM 순서다(나중에 연 것이 위). Radix 메뉴의
-   popper 감싸개는 안쪽 내용의 z-index 를 인라인(`auto`)으로 옮겨 적어 !important 로 덮는다. 값은 tooltip-layer.ts `PORTAL_Z`. */
+   z-index 가 없던 포털은 그것들 아래로 그려져 배너가 대화상자를 가렸다. 포털끼리는 DOM 순서다(나중에 연 것이 위). 인라인
+   z-index 를 단 포털이 있어 !important 로 덮는다. 값은 tooltip-layer.ts `PORTAL_Z`. */
 body > :not(#root, #pw-editor-tooltips) {
   z-index: 2200 !important;
 }
 
 /* 에디터 툴팁 층(src/editor/tooltip-layer.ts): body 의 user-select: none 을 푼다(호버 · 진단 글을 골라 복사한다). 모달 대화상자 ·
-   메뉴가 열려 나머지가 막히면(Radix 는 `aria-hidden`, `@develma/ui` 는 `inert`) 숨긴다 — 포털이 층 위에 그려지지만(위 절) 모달 동안 층의 툴팁이 남아 보이지
+   메뉴가 열려 나머지가 막히면(`inert` 또는 `aria-hidden`) 숨긴다 — 포털이 층 위에 그려지지만(위 절) 모달 동안 층의 툴팁이 남아 보이지
    않게. */
 #pw-editor-tooltips {
   -webkit-user-select: text;

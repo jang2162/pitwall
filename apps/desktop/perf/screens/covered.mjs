@@ -160,6 +160,22 @@ await Promise.all([
     await t.pause(200);
     check("풀린 뒤", await t.mcp(), ["once"]);
   }),
+  scenario("암호에 두 번 친 Enter 와 가려진 승인", async (t, check) => {
+    await t.approve();
+    await t.ask({ text: "me@mini's password: " });
+    await t.pause(UNLOCK);
+    await t.page.locator("input[type=password]").focus();
+    await t.page.keyboard.type("pw");
+    await t.page.keyboard.press("Enter");
+    await t.pause(300);
+    await t.page.keyboard.press("Enter");
+    await t.pause(200);
+    check("둘째 Enter 는 거절이 아니다", await t.mcp(), []);
+    await t.pause(UNLOCK);
+    await t.button("거절").press("Enter");
+    await t.pause(200);
+    check("그 뒤의 Enter 는 거절이다", await t.mcp(), ["deny"]);
+  }),
   scenario("토스트가 떠 있는 동안", async (t, check) => {
     // 토스트도 `role=alertdialog` 다. 가린 창으로 세면 잠금이 영영 풀리지 않는다.
     await t.page.evaluate(() =>

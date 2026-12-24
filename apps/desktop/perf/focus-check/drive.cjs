@@ -365,10 +365,27 @@ function accentText() {
         if (scene === "filter") {
           // 글 칸 안: 커서가 끝이 아니면 →는 커서만 옮긴다, 끝이면 다음 항목으로.
           expect(tabIn.active.startsWith("input:"), "Tab does not land on the filter field first");
-          expect(
-            near(rgb(tabIn.borderColor), rgb(tabIn.accent)),
-            "the focused filter field has no accent border",
-          );
+          // 테두리는 `<input>` 을 감싼 상자(ui 의 입력)에 있고, 색은 짧은 전환 뒤에 다 바뀐다.
+          const bordered = await page
+            .waitForFunction(
+              (accent) => {
+                const probe = document.createElement("span");
+                probe.style.color = accent;
+                document.body.append(probe);
+                const want = getComputedStyle(probe).color;
+                probe.remove();
+                let el = document.activeElement;
+                while (el && getComputedStyle(el).borderTopWidth === "0px") el = el.parentElement;
+                return el !== null && getComputedStyle(el).borderTopColor === want;
+              },
+              tabIn.accent,
+              { timeout: 2000 },
+            )
+            .then(
+              () => true,
+              () => false,
+            );
+          expect(bordered, "the focused filter field has no accent border");
           await page.keyboard.press("Home");
           const caret = await arrows(["ArrowRight"]);
           steps.push({ step: "input-caret", moves: caret });

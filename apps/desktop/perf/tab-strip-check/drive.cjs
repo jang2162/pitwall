@@ -176,6 +176,10 @@ const shown = (s) => {
     await page.waitForTimeout(100);
     await page.screenshot({ path: join(shots, "menu-light.png") });
     await page.keyboard.press("Escape");
+    // 메뉴가 사라지고 두 그림 뒤에 돌아온다. 오지 않으면 아래 판정이 말한다.
+    await page
+      .waitForFunction(() => document.activeElement?.id === "editor", null, { timeout: 2000 })
+      .catch(() => {});
     s = await page.evaluate(read);
     check("closing the menu gives the focus back", s.focus === "editor", s.focus);
     await page.evaluate(() => document.querySelector("[role=tab][tabindex='0']").focus());

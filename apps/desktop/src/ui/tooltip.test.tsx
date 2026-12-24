@@ -2,7 +2,6 @@
 // 공용 툴팁(ui/tooltip-dom.ts 의 층 · ui/tooltip.tsx · ui/button.tsx): 여닫는 규칙, 글, 화면 낭독기에 주는 설명. 실제 자리 · 색 ·
 // 창 가장자리와 진짜 메뉴 · 자동완성에서의 Esc 는 perf/tooltip-check 가 WebKit 으로 본다.
 
-import * as ToggleGroup from "@radix-ui/react-toggle-group";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -372,11 +371,9 @@ describe("where it is put", () => {
 
   it("leaves the child's own state alone", () => {
     const item = render(
-      <ToggleGroup.Root type="single" value="dark">
-        <Tooltip label="Dark">
-          <ToggleGroup.Item value="dark">☾</ToggleGroup.Item>
-        </Tooltip>
-      </ToggleGroup.Root>,
+      <Tooltip label="Dark">
+        <button data-state="on">☾</button>
+      </Tooltip>,
     );
     move(item);
     wait(TOOLTIP_DELAY_MS);

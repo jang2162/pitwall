@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, showTooltip, type Tooltip } from "@codemirror/view";
-import * as Dialog from "../ui/radix-dialog";
+import { Dialog } from "@develma/ui";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
@@ -109,7 +109,7 @@ it("lets the tooltip text be selected under the body's user-select: none", () =>
   drop();
 });
 
-it("hides the layer while a modal Radix dialog marks the rest aria-hidden, and shows it again after", async () => {
+it("hides the layer while a modal dialog blocks the rest, and shows it again after", async () => {
   // 그래서 모달 안 에디터(찾기 미리보기 · 일괄 편집 미리보기)는 층에 넣지 않는다 — 넣으면 그 툴팁이 모달 동안 보이지 않는다
   // (tooltip-layer.ts 머리 주석, 메인 판정 2026-11-17).
   const drop = layerRules();
@@ -122,21 +122,16 @@ it("hides the layer while a modal Radix dialog marks the rest aria-hidden, and s
   const render = (open: boolean) =>
     act(async () =>
       app.render(
-        <Dialog.Root open={open}>
-          <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0" />
-            <Dialog.Content aria-describedby={undefined}>
-              <Dialog.Title>t</Dialog.Title>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>,
+        <Dialog isOpen={open} onOpenChange={() => {}} title="t">
+          x
+        </Dialog>,
       ),
     );
   await render(true);
-  expect(layer.getAttribute("aria-hidden")).toBe("true");
+  expect(layer.matches("[inert], [aria-hidden=true]")).toBe(true);
   expect(getComputedStyle(layer).display).toBe("none");
   await render(false);
-  expect(layer.getAttribute("aria-hidden")).toBeNull();
+  expect(layer.matches("[inert], [aria-hidden=true]")).toBe(false);
   expect(getComputedStyle(layer).display).not.toBe("none");
   await act(async () => app.unmount());
   view.destroy();
@@ -160,26 +155,17 @@ it("puts body portals (dialogs, their overlay, menus) over everything inside the
   const app = createRoot(host);
   await act(async () =>
     app.render(
-      <Dialog.Root open>
-        <Dialog.Portal>
-          <Dialog.Overlay data-testid="overlay" className="fixed inset-0" />
-          <Dialog.Content data-testid="content" aria-describedby={undefined}>
-            <Dialog.Title>t</Dialog.Title>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>,
+      <Dialog isOpen onOpenChange={() => {}} title="t">
+        x
+      </Dialog>,
     ),
   );
-  // Radix 메뉴의 popper 감싸개처럼 인라인 `z-index: auto` 를 단 포털.
+  // 인라인 `z-index: auto` 를 단 포털.
   const popper = document.createElement("div");
   popper.style.position = "fixed";
   popper.style.zIndex = "auto";
   document.body.append(popper);
-  for (const el of [
-    document.querySelector("[data-testid=overlay]")!,
-    document.querySelector("[data-testid=content]")!,
-    popper,
-  ]) {
+  for (const el of [document.querySelector("[role=dialog]")!.closest("body > *")!, popper]) {
     expect(el.parentElement).toBe(document.body);
     expect(getComputedStyle(el).zIndex).toBe(String(PORTAL_Z));
   }

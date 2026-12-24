@@ -1125,6 +1125,27 @@ it("the lock does not run out under another dialog; showing again locks again", 
   expect(f.answers).toEqual([{ id: 1, answer: "deny" }]);
 });
 
+// 위에 있던 창(askpass)이 닫히면 포커스가 [거절] 로 돌아온다. 거기 치던 Enter 의 둘째 누름이 거절이 되지 않게 한다.
+it("does not take a key meant for the dialog above for a Deny; a press of the pointer still denies", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  await f.push(open(request({ id: 1 })), open(request({ id: 2 })));
+  const other = document.createElement("div");
+  other.innerHTML = '<div role="dialog"></div>';
+  document.body.append(other);
+  await advance(0);
+  other.remove();
+  await advance(0);
+  await act(async () => button("deny")!.click());
+  expect(f.answers).toEqual([]);
+  pointerDown(button("deny")!);
+  await clickAt(button("deny")!);
+  expect(f.answers).toEqual([{ id: 1, answer: "deny" }]);
+  // 처음 뜬 요청의 [거절] 은 곧바로 듣는다.
+  await act(async () => button("deny")!.click());
+  expect(f.answers).toHaveLength(2);
+});
+
 it("the app's default lock is ARM_DELAY_MS", async () => {
   expect(ARM_DELAY_MS).toBeGreaterThanOrEqual(500);
   fakeClock();

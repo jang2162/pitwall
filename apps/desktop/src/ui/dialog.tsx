@@ -14,7 +14,6 @@ import { type ReactNode, useId } from "react";
 import { useAppStrings } from "../i18n/app-strings";
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { Button } from "./button";
-import { useRadixGone } from "./radix-dialog";
 
 export interface DialogProps extends Pick<
   UiDialogProps,
@@ -60,7 +59,7 @@ export function Dialog({ onClose, children, testId, marks, ...rest }: DialogProp
   return (
     <UiDialog
       {...rest}
-      isOpen={useRadixGone()}
+      isOpen
       onOpenChange={(open) => !open && onClose()}
       closeLabel={T.close}
       maximizeLabel={T.maximize}
@@ -166,7 +165,7 @@ function DangerConfirm({
   return (
     <UiConfirmDialog
       {...rest}
-      isOpen={useRadixGone()}
+      isOpen
       tone="danger"
       isConfirmDisabled={blocked}
       // 답하면 부르는 쪽이 이 창을 치운다. 부품이 스스로 한 번 더 닫으면 그사이 새로 연 물음에 「취소」 로 답한다.

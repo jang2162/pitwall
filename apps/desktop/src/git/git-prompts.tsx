@@ -48,7 +48,6 @@ import { useMachineName } from "../checkout/machine-mark";
 import { ARM_DELAY_MS, useArmed } from "../ui/armed";
 import { Button, type ButtonProps } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-import { useRadixGone } from "../ui/radix-dialog";
 
 const LOG = "[git]";
 
@@ -255,6 +254,13 @@ function AnswerButton({
   );
 }
 
+interface AskpassProps {
+  prompt: AskpassPrompt;
+  machine?: string;
+  asker?: "git" | "ssh";
+  onAnswer(answer: GitPromptAnswer): void;
+}
+
 /**
  * askpass 질문의 다이얼로그(git · 원격 호스트의 ssh 가 같이 쓴다). `machine` 은 질문을 낸 다른 머신의 이름(Desktop 의 별명 — Relay 가
  * 댄 이름이 아니다, 18-m7-plan 메인 판정 M7-P19)이다. 있으면 제목 위에 「<머신> 의 git · ssh 가 묻는다」 를 글로 보인다 — 사람이
@@ -270,19 +276,7 @@ function AnswerButton({
  *   받아들이거나 취소가 되지 않게 한다. 화면 낭독기의 누름도 같다. `disabled` 가 아니라 `aria-disabled` 다 — 처음 포커스가 단추인 질문이
  *   있다.
  */
-export function AskpassDialog(props: AskpassProps) {
-  // 다른 창에 가려 그리지 못하는 동안에는 잠금도 세지 않는다 — 보이지 않는 사이에 풀려, 뜬 순간의 누름이 답이 되지 않게.
-  return useRadixGone() ? <AskpassForm {...props} /> : null;
-}
-
-interface AskpassProps {
-  prompt: AskpassPrompt;
-  machine?: string;
-  asker?: "git" | "ssh";
-  onAnswer(answer: GitPromptAnswer): void;
-}
-
-function AskpassForm({ prompt, machine, asker = "git", onAnswer }: AskpassProps) {
+export function AskpassDialog({ prompt, machine, asker = "git", onAnswer }: AskpassProps) {
   const T = useProjectStrings().git.askpass;
   // 답은 제출할 때 칸에서 읽는다(React 상태가 아니다 — 실기 2회차 F-7): 접근성 도구의 값 설정 · 자동 채우기는 `input` 이벤트 없이
   // 칸을 바꿀 수 있고, 상태를 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다. 칸에 보이는 것이 답이다.

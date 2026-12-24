@@ -13,7 +13,7 @@
 //   바로 안의 자식이 `focus-visible` 이면 링을 그린다. 스크롤 영역에는 `FOCUS_FRAME_CHILD`(브라우저 링만 끈다)를 준다.
 //
 // 글 칸(input)은 이것을 쓰지 않는다 — 칸 · 칸의 줄 테두리를 accent 로 바꾼다(`focus:border-ui-accent`, 테두리가 칸을 둘러싼
-// 줄에 있으면 그 줄의 `has-[>input:focus]:border-ui-accent`). 메뉴 항목(Radix)은 키로 옮긴 항목을 칠한다(`data-[highlighted]:bg-ui-active`).
+// 줄에 있으면 그 줄의 `has-[>input:focus]:border-ui-accent`).
 
 const RING =
   "after:pointer-events-none after:absolute after:inset-0 after:z-10 after:hidden after:rounded-[inherit] after:border-2 after:border-ui-accent";

@@ -41,7 +41,7 @@ import { ConnectionMark } from "../db/safety/connection-mark";
 import { ConnectionNameField } from "../db/safety/name-confirm";
 import { useDbSafetyStrings } from "../db/safety/strings";
 import { DiffView } from "../git/diff/diff-view";
-import { ARM_DELAY_MS, useArmed } from "../ui/armed";
+import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
@@ -386,6 +386,7 @@ export function ApprovalDialog({
   const namesOk = required.every((name) => typed[name] === name);
   const body = useRef<HTMLDivElement>(null);
   const armed = useArmed(armDelayMs, epoch, undefined, body);
+  const justRevealed = useJustRevealed(armDelayMs, body);
   /** 잠금이 풀린 뒤 포인터가 내려간 허용 단추 — 포인터로 누른 허용은 이 단추여야 받는다. */
   const pressed = useRef<McpApprovalAnswer | undefined>(undefined);
   // 누르고 있는 사이에 다시 잠겼으면(창이 뒤로 감 · 다른 다이얼로그가 가림) 그 누름은 버린다.
@@ -405,7 +406,7 @@ export function ApprovalDialog({
   const dangerous = request.tier === "dangerous";
   return (
     <Dialog
-      size="lg"
+      size="xl"
       testId="mcp-approval-dialog"
       marks={{ "data-request": String(request.id), "data-tier": request.tier }}
       title={
@@ -423,17 +424,22 @@ export function ApprovalDialog({
       // 이름 칸과 단추 줄은 굴리는 칸 밖에 늘 있다 — 에이전트의 긴 글이 밀어내지 못하게.
       footer={
         <div className="flex w-full flex-col gap-3">
-          {required.map((name) => (
-            <ConnectionNameField
-              key={name}
-              name={name}
-              typed={typed[name] ?? ""}
-              onTyped={(value) => setTyped((t) => ({ ...t, [name]: value }))}
-              onSubmit={() => undefined}
-              testId="mcp-approval-name"
-            />
-          ))}
-          <div className="flex flex-wrap items-center gap-2">
+          {required.length > 0 && (
+            // 이름이 많아도 바뀔 내용을 밀어내지 않는다.
+            <div className="flex max-h-[25vh] flex-col gap-2 overflow-y-auto">
+              {required.map((name) => (
+                <ConnectionNameField
+                  key={name}
+                  name={name}
+                  typed={typed[name] ?? ""}
+                  onTyped={(value) => setTyped((t) => ({ ...t, [name]: value }))}
+                  onSubmit={() => undefined}
+                  testId="mcp-approval-name"
+                />
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <span
               data-testid="mcp-approval-remaining"
               className="text-ui-sm text-ui-muted-foreground"
@@ -449,7 +455,16 @@ export function ApprovalDialog({
             <span className="flex-1" />
             {/* 처음 포커스(Enter)는 [거절] 이라 칠하지 않는다. 차례는 10-ui 「다이얼로그 · 팝업 목록」 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
                 Enter 자리(오른쪽 끝)로 옮겨 오지 않게. `dangerous` 등급의 허용은 되돌릴 수 없는 행동이라 danger 다(ui/button.tsx). */}
-            <Button size="md" autoFocus data-answer="deny" onClick={() => onAnswer("deny")}>
+            <Button
+              size="md"
+              autoFocus
+              data-answer="deny"
+              onClick={(e) => {
+                // 잠그지 않지만, 위에 있던 다이얼로그에 치던 키(`detail` 0)가 이어진 것은 답이 아니다.
+                if (e.detail === 0 && justRevealed()) return;
+                onAnswer("deny");
+              }}
+            >
               {T.deny}
             </Button>
             {request.answers.includes("once") && (

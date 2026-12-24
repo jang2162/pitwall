@@ -481,7 +481,7 @@ describe("the lock right after it opens", () => {
 
   it("does not take a click outside for a cancel while locked", () => {
     ask();
-    // Radix 는 바깥 누름을 뜬 다음 차례부터 듣고, 누름이 클릭으로 끝난 다음 차례에 닫는다.
+    // 창은 바깥 누름을 뜬 다음 차례부터 듣고, 누름이 클릭으로 끝난 다음 차례에 닫는다.
     const clickOutside = () => {
       wait(1);
       point(document.body);

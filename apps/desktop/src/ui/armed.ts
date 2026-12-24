@@ -1,7 +1,7 @@
 // 저절로 뜨는 다이얼로그의 잠금. 사람이 다른 곳에 치던 키 · 누르던 클릭이 뜬 순간의 다이얼로그에 닿아 답이 되지 않게 한다. MCP 승인
 // (mcp/approval-dialog.tsx)의 허용 단추와 askpass(git/git-prompts.tsx)의 칸 · 단추가 쓴다.
 
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { MODAL } from "./modal-selector";
 
@@ -122,4 +122,26 @@ export function useArmed(
     };
   }, [delayMs, epoch, answerIn, within]);
   return armed;
+}
+
+/**
+ * 다른 다이얼로그에 가려졌다 드러난 지 `delayMs` 가 지나지 않았는가. 잠그지 않는 단추(승인의 [거절])가 쓴다: 위의 창이 닫히면 포커스가 그
+ * 단추로 돌아와, 위에서 치던 Enter 의 둘째 누름이 답이 된다. 처음 뜰 때는 참이 아니다.
+ */
+export function useJustRevealed(
+  delayMs: number,
+  within: RefObject<HTMLElement | null>,
+): () => boolean {
+  const until = useRef(0);
+  useEffect(() => {
+    let under = covered(within.current);
+    const stack = new MutationObserver(() => {
+      const now = covered(within.current);
+      if (under && !now) until.current = Date.now() + delayMs;
+      under = now;
+    });
+    stack.observe(document.body, { childList: true });
+    return () => stack.disconnect();
+  }, [delayMs, within]);
+  return () => Date.now() < until.current;
 }

@@ -150,7 +150,6 @@ describe("webview sources", () => {
     // 다른 표시로 치는 것:
     // - 같은 줄에 포커스로 무언가를 그리는 클래스(`focus:border-ui-accent` 등 — `focus:outline-none` 은 치지 않는다)
     // - ui/focus-ring.ts 의 `FOCUS_RING_INSET`(`FOCUS_FRAME_CHILD` 는 글자 `outline-none` 이 없어 여기서 보지 않는다 — 아래 짝 시험)
-    // - Radix 메뉴 항목: 키로 옮긴 항목을 칠한다(`data-[highlighted]:`)
     // - 글 칸(`input` · `textarea`): 테두리가 칸을 둘러싼 줄에 있으면 그 줄의 `has-[>input:focus]:` — 커서만으로는 치지 않는다
     // 파일 단위로 세면(같은 파일의 다른 요소에 focus 스타일이 있으면 통과) 가려지는 자리가 있어 줄 · 요소 단위로 본다.
     const unmarked = files.flatMap(({ path, lines }) =>
@@ -161,7 +160,6 @@ describe("webview sources", () => {
         if (line.includes("FOCUS_RING_INSET")) return [];
         // 감싸개 안의 스크롤 영역에 주는 상수 자체 — 아래 짝 시험이 본다.
         if (path === "ui/focus-ring.ts" && /const FOCUS_FRAME_CHILD =/.test(line)) return [];
-        if (line.includes("data-[highlighted]:")) return [];
         const tag = owner(lines, i);
         if ((tag === "input" || tag === "textarea") && rowShowsInputFocus(lines, i)) return [];
         return [`${path}:${i + 1}: <${tag}> ${line.trim()}`];

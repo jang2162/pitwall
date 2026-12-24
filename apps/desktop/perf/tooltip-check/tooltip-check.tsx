@@ -4,8 +4,8 @@
 //
 // `?theme=<light|dark>` 의 테마로 그린다. 놓는 것(모두 앱의 것 그대로 — 대역은 글자뿐이다):
 // - 창 왼쪽 가장자리의 세로 바 단추(툴 윈도우 바 꼴 — 툴팁은 오른쪽), 오른쪽 위 · 아래 모서리의 아이콘 단추
-// - 가운데 줄: 단축키가 있는 단추 · 바로 옆 단추 · 꺼진 단추 · Radix `DropdownMenu` 의 ⋮ · 끌기를 받는(pointer capture) 단추
-// - 검색 팝업(`SearchPopup` — Radix Dialog)과 그 안의 토글
+// - 가운데 줄: 단축키가 있는 단추 · 바로 옆 단추 · 꺼진 단추 · ui `Menu` 의 ⋮ · 끌기를 받는(pointer capture) 단추
+// - 검색 팝업(`SearchPopup`)과 그 안의 토글
 // - CodeMirror: 자동완성 목록과, 거터에 `setTooltip` 으로 단 단추
 // - DB 탐색기 행 꼴의 인증서 오류(`TlsProblemHelp compact`) 둘 — 좁은 것과, 양옆에 툴팁 자리가 없는 넓은 것(긴 드라이버 글)
 // - 툴팁 글이 80줄인 단추, 테마 전환기(`ThemeSwitcher`)
@@ -15,13 +15,13 @@
 // --emptyOutDir --base ./`. 그 폴더를 `127.0.0.1` 정적 서버로 열고 drive.cjs 에 `index.html` 주소를 넘긴다. 이 검사는 `mise run test`
 // 에 들지 않는다 — 저장소에 브라우저 · playwright 의존성이 없다. 툴팁의 모양 · 자리 · 여닫는 규칙을 고쳤으면 돌린다.
 
+import { Menu, MenuItem } from "@develma/ui";
 import "../bench.css";
 
 import { autocompletion, startCompletion } from "@codemirror/autocomplete";
 import { RangeSet } from "@codemirror/state";
 import { EditorView, gutter, GutterMarker } from "@codemirror/view";
 import { LocalizationProvider } from "@fluent/react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -65,25 +65,20 @@ function tokenColor(token: string): string {
   return color;
 }
 
-function Menu() {
+function Options() {
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
+    <Menu
+      placement="bottom end"
+      trigger={
         <Button variant="ghost" size="icon" aria-label="Options" data-check="menu">
           ⋮
         </Button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="end"
-          className="min-w-[120px] rounded-md border border-ui-border bg-ui-panel py-1"
-        >
-          <DropdownMenu.Item data-check="menu-item" className="px-3">
-            Move
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+      }
+    >
+      <MenuItem>
+        <span data-check="menu-item">Move</span>
+      </MenuItem>
+    </Menu>
   );
 }
 
@@ -219,7 +214,7 @@ function Page() {
         >
           ■
         </Button>
-        <Menu />
+        <Options />
         <Button
           variant="ghost"
           size="icon"
