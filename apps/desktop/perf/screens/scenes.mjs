@@ -429,12 +429,8 @@ export const SCENES = {
     kind: "project",
     open: action("toolWindow.database", async (p) => {
       await p.getByText("billing (개발)").click();
-      await p.locator("[role=tree][data-keymap-context=dbExplorerFocus]").focus();
-      await p
-        .getByRole("button", { name: /찾기/ })
-        .last()
-        .click();
-      await p.locator("[data-testid=db-explorer-find-input]").waitFor();
+      await p.locator("[data-testid=db-explorer-find]").click();
+      await p.locator("[data-testid=db-explorer-find-input]").fill("inv");
     }),
   },
   "popup-search-everywhere": { kind: "project", open: action("search.everywhere") },

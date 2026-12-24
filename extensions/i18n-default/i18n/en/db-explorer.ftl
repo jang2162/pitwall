@@ -8,7 +8,6 @@ db-explorer-add = Add Connection
 db-explorer-refresh = Refresh
 db-explorer-find = Find
 db-explorer-find-placeholder = Table or view name (searched on the server)
-db-explorer-find-clear = Clear Find
 
 ## Empty and list states.
 

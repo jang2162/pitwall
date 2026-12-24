@@ -39,7 +39,6 @@ import {
   Search,
   Server,
   Table2,
-  X,
 } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -950,17 +949,6 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
             }}
             className="min-w-0 flex-1"
           />
-          {findText !== "" && (
-            <Button
-              variant="ghost"
-              size="icon"
-              muted
-              aria-label={T.toolbar.findClear}
-              onClick={() => setFindText("")}
-            >
-              <X size={12} aria-hidden />
-            </Button>
-          )}
         </div>
       )}
       {list && !list.trusted && (

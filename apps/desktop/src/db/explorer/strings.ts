@@ -37,7 +37,6 @@ export function dbExplorerStrings(t: Translate) {
       refresh: t("db-explorer-refresh"),
       find: t("db-explorer-find"),
       findPlaceholder: t("db-explorer-find-placeholder"),
-      findClear: t("db-explorer-find-clear"),
     },
     empty: t("db-explorer-empty"),
     untrusted: t("db-explorer-untrusted"),

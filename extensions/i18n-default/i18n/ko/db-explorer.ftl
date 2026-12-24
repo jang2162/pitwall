@@ -8,7 +8,6 @@ db-explorer-add = 연결 추가
 db-explorer-refresh = 새로 고침
 db-explorer-find = 찾기
 db-explorer-find-placeholder = 테이블 · 뷰 이름(서버에서 찾는다)
-db-explorer-find-clear = 찾기 지우기
 
 ## 빈 상태 · 목록 상태.
 
