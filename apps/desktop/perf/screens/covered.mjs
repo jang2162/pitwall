@@ -45,11 +45,12 @@ async function scenario(what, run) {
       });
       await page.getByText(request.text.split("\n")[0].slice(0, 20)).first().waitFor();
     },
-    async approve() {
+    async approve(over = {}) {
       await stream("mcp.approvals", {
         kind: "open",
         request: {
           ...APPROVAL,
+          ...over,
           expiresAt: await page.evaluate(() => Date.now() + 300_000),
         },
       });
@@ -176,6 +177,60 @@ await Promise.all([
     await t.pause(200);
     check("그 뒤의 Enter 는 거절이다", await t.mcp(), ["deny"]);
   }),
+  scenario("같은 id 로 내용이 바뀐 승인", async (t, check) => {
+    await t.approve();
+    await t.pause(UNLOCK);
+    const allow = await t.button("이번만 허용").boundingBox();
+    const [x, y] = [allow.x + allow.width / 2, allow.y + allow.height / 2];
+    await t.page.mouse.move(x, y);
+    await t.page.mouse.down();
+    await t.approve({ tool: "other_tool" });
+    await t.page.getByText("other_tool").first().waitFor();
+    await t.page.mouse.up();
+    await t.page.mouse.click(x, y);
+    await t.pause(200);
+    check("바뀌기 전에 누르던 것과 바뀐 순간의 누름", await t.mcp(), []);
+    await t.pause(UNLOCK);
+    await t.press("이번만 허용");
+    await t.pause(200);
+    check("다시 풀린 뒤", await t.mcp(), ["once"]);
+  }),
+  ...[
+    ["마우스", (t) => t.page.mouse.dblclick(...t.at, { delay: 40 })],
+    [
+      "Enter",
+      async (t) => {
+        await t.page.keyboard.press("Enter");
+        await t.pause(120);
+        await t.page.keyboard.press("Enter");
+      },
+    ],
+    [
+      "누르고 있는 Enter",
+      async (t) => {
+        for (let i = 0; i < 20; i += 1) {
+          await t.page.keyboard.down("Enter");
+          await t.pause(50);
+        }
+        await t.page.keyboard.up("Enter");
+      },
+    ],
+  ].map(([how, twice]) =>
+    scenario("[거절] 을 두 번", async (t, check) => {
+      await t.approve({ id: 1 });
+      await t.approve({ id: 2 });
+      await t.pause(300);
+      const box = await t.button("거절").boundingBox();
+      t.at = [box.x + box.width / 2, box.y + box.height / 2];
+      await twice(t);
+      await t.pause(300);
+      check(`${how}: 다음 요청은 남는다`, await t.mcp(), ["deny"]);
+      await t.pause(600);
+      await t.press("거절");
+      await t.pause(200);
+      check(`${how}: 사이를 두면 바로 거절한다`, await t.mcp(), ["deny", "deny"]);
+    }),
+  ),
   scenario("토스트가 떠 있는 동안", async (t, check) => {
     // 토스트도 `role=alertdialog` 다. 가린 창으로 세면 잠금이 영영 풀리지 않는다.
     await t.page.evaluate(() =>

@@ -46,6 +46,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
 import { planDiff } from "./plan-diff";
+import { answeredWith, pressedWith, repeatsAnswer } from "./repeat-press";
 import { type McpStrings, useMcpStrings } from "./strings";
 
 type Strings = McpStrings["approval"];
@@ -400,7 +401,17 @@ export function ApprovalDialog({
     if (!armed || !namesOk) return;
     // `detail` 이 0 이면 키보드(Enter · Space)나 프로그램의 누름이다. 포인터 누름은 풀린 뒤에 이 단추에서 시작했어야 한다.
     if (event.detail > 0 && pressed.current !== answer) return;
+    answeredWith(pressedWith(event, answer));
     onAnswer(answer);
+  };
+  /** [거절] 은 잠그지 않는다. 앞 요청에 답한 누름의 되풀이만 버린다. */
+  const deny = (event: { detail: number }) => {
+    // 위에 있던 다이얼로그에 치던 키가 이어진 것도 답이 아니다.
+    if (event.detail === 0 && justRevealed()) return;
+    const how = pressedWith(event, "deny");
+    if (repeatsAnswer(how)) return;
+    answeredWith(how);
+    onAnswer("deny");
   };
   const phrases = useMemo(() => ({ "$ unchanged lines": T.unchangedLines }), [T]);
   const dangerous = request.tier === "dangerous";
@@ -455,16 +466,7 @@ export function ApprovalDialog({
             <span className="flex-1" />
             {/* 처음 포커스(Enter)는 [거절] 이라 칠하지 않는다. 차례는 10-ui 「다이얼로그 · 팝업 목록」 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
                 Enter 자리(오른쪽 끝)로 옮겨 오지 않게. `dangerous` 등급의 허용은 되돌릴 수 없는 행동이라 danger 다(ui/button.tsx). */}
-            <Button
-              size="md"
-              autoFocus
-              data-answer="deny"
-              onClick={(e) => {
-                // 잠그지 않지만, 위에 있던 다이얼로그에 치던 키(`detail` 0)가 이어진 것은 답이 아니다.
-                if (e.detail === 0 && justRevealed()) return;
-                onAnswer("deny");
-              }}
-            >
+            <Button size="md" autoFocus data-answer="deny" onClick={deny}>
               {T.deny}
             </Button>
             {request.answers.includes("once") && (
