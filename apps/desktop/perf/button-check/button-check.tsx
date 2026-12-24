@@ -21,7 +21,7 @@ import { flushSync } from "react-dom";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { useTransactionPrompt } from "../../src/db/console/transaction-dialog";
 import { useUnsavedPrompt } from "../../src/editor/unsaved-dialog";
-import { ConfirmDialog } from "../../src/git/dialogs/git-dialogs";
+import { GitConfirmDialog as ConfirmDialog } from "../../src/git/dialogs/git-dialogs";
 import { bundledLocalization } from "../../src/i18n/testing";
 import { RunCloseDialog } from "../../src/run/run-close";
 import { RemoteCloseDialog } from "../../src/terminal/remote-close";

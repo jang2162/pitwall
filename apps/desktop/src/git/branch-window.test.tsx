@@ -586,7 +586,7 @@ it("offers [Undo] after deleting a branch and restores it at the commit it point
     if (!el) throw new Error("no confirm");
     return el;
   });
-  expect(dialog.getAttribute("data-danger")).toBe("true");
+  expect(dialog.getAttribute("role")).toBe("alertdialog");
   expect(dialog.querySelector("[data-testid=git-confirm-detail]")!.textContent).toContain(
     "error: the branch 'feature' is not fully merged",
   );
@@ -667,7 +667,7 @@ it("shows that an undo cannot be confirmed when the preview has no fingerprint, 
   const confirm = [...blocked.querySelectorAll("button")].find(
     (b) => b.textContent === "되돌리기",
   )!;
-  expect(confirm.disabled).toBe(true);
+  expect(confirm.getAttribute("aria-disabled")).toBe("true");
   await click([...blocked.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
   await settle(50);
   expect(reads("git.reset")).toHaveLength(0);

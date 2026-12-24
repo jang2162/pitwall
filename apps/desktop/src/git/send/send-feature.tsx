@@ -29,7 +29,7 @@
 
 import type { Action, ActionRegistry } from "@pitwall/keymap";
 import type { CheckoutRef, GitWorktree, ProjectBundle } from "@pitwall/rpc-client";
-import * as Dialog from "../../ui/radix-dialog";
+import { Dialog } from "../../ui/dialog";
 import { Command } from "cmdk";
 import { useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
@@ -51,7 +51,7 @@ import { useRpcQueryOn } from "../../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../../status-bar/status-bar";
 import { Button } from "../../ui/button";
 import { SEARCH_ITEM_CLASS } from "../../ui/search-popup";
-import { SHEET, useGitDialogs } from "../dialogs/git-dialogs";
+import { useGitDialogs } from "../dialogs/git-dialogs";
 import { useGitDialogStrings } from "../dialogs/strings";
 import { errorText, shortHash, undoMove } from "../dialogs/undo";
 import { SendCancelled, type SendResult, sendCommits } from "./send-flow";
@@ -310,7 +310,6 @@ function SendConfirm({
 }) {
   const T = useGitSendStrings();
   const D = useGitDialogStrings();
-  useKeymapPopup(true);
   const name = useMachineName();
   const source = useCheckoutHost(plan.source.machine);
   const target = useCheckoutHost(plan.target.machine);
@@ -357,50 +356,52 @@ function SendConfirm({
     name(plan.target.machine),
   );
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onCancel()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content data-testid="git-send-confirm" className={SHEET}>
-          <Dialog.Title className="text-ui-lg font-semibold">{title}</Dialog.Title>
-          <Dialog.Description className="sr-only">{title}</Dialog.Description>
-          <CheckoutLine label={T.confirm.from} checkout={plan.source} />
-          <CheckoutLine label={T.confirm.to} checkout={plan.target} />
-          {!connected && <p className="text-ui-muted-foreground">{T.confirm.notConnected}</p>}
-          {connected && !refs.data && !refs.error && (
-            <p className="text-ui-muted-foreground">{T.confirm.loading}</p>
-          )}
-          {refs.error && <p role="alert">{errorText(refs.error)}</p>}
-          {refs.data && !branch && <p role="alert">{T.confirm.notBranch}</p>}
-          {(status.data?.entries.length ?? 0) > 0 && (
-            <p data-send-note="uncommitted">{T.confirm.uncommitted}</p>
-          )}
-          {(busyRuns.length > 0 || busyTerminals.length > 0) && (
-            <p data-send-note="busy">{T.confirm.busy(busyRuns.length, busyTerminals.length)}</p>
-          )}
-          <p className="text-ui-muted-foreground">{T.confirm.noForce}</p>
-          {plan.direction === "receive" && (
-            <p data-send-note="hooks" data-machine={plan.target.machine}>
-              {T.confirm.receiveHooks(name(plan.target.machine))}
-            </p>
-          )}
-          {/* 처음 포커스(Enter)는 [취소] 다 — 전에는 첫 단추라 Radix 가 골랐고, 오른쪽 끝으로 옮기며 `autoFocus` 로 둔다. neutral 로
-              오른쪽 끝(ui/button.tsx). */}
-          <div className="flex justify-end gap-2">
-            <Button
-              size="md"
-              data-send-go=""
-              disabled={!branch || !connected}
-              onClick={() => branch && onGo(branch)}
-            >
-              {go}
-            </Button>
-            <Button size="md" autoFocus onClick={onCancel}>
-              {D.common.cancel}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="lg"
+      isDismissable
+      testId="git-send-confirm"
+      title={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button size="md" autoFocus onClick={onCancel}>
+            {D.common.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            data-send-go=""
+            disabled={!branch || !connected}
+            onClick={() => branch && onGo(branch)}
+          >
+            {go}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <CheckoutLine label={T.confirm.from} checkout={plan.source} />
+        <CheckoutLine label={T.confirm.to} checkout={plan.target} />
+        {!connected && <p className="text-ui-muted-foreground">{T.confirm.notConnected}</p>}
+        {connected && !refs.data && !refs.error && (
+          <p className="text-ui-muted-foreground">{T.confirm.loading}</p>
+        )}
+        {refs.error && <p role="alert">{errorText(refs.error)}</p>}
+        {refs.data && !branch && <p role="alert">{T.confirm.notBranch}</p>}
+        {(status.data?.entries.length ?? 0) > 0 && (
+          <p data-send-note="uncommitted">{T.confirm.uncommitted}</p>
+        )}
+        {(busyRuns.length > 0 || busyTerminals.length > 0) && (
+          <p data-send-note="busy">{T.confirm.busy(busyRuns.length, busyTerminals.length)}</p>
+        )}
+        <p className="text-ui-muted-foreground">{T.confirm.noForce}</p>
+        {plan.direction === "receive" && (
+          <p data-send-note="hooks" data-machine={plan.target.machine}>
+            {T.confirm.receiveHooks(name(plan.target.machine))}
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }
 

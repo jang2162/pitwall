@@ -1,18 +1,18 @@
 // 위험 작업 다이얼로그 부품(13-m2-plan.md M2-20, 결정 M2-D6 ①): 확인(위험 표시 · 잃을 변경 목록 · git 원문)과 브랜치 이름 묻기(만들기 ·
 // 이름 바꾸기, 「만든 뒤 체크아웃」). 무엇을 묻고 답대로 무엇을 부를지는 부르는 쪽(branch-ops · log-ops · undo · 푸시)이 정하고 여기는
-// 묻기만 한다. 바깥을 누르거나 Esc 로 닫으면 취소다. 떠 있는 동안 창의 키맵은 쉰다. 한글 조합 중의 Enter 는 조합을 끝낼 뿐이다.
+// 묻기만 한다. Esc 로 닫거나 바깥을 누르면 취소다 — 되돌릴 수 없는 확인만 바깥을 눌러도 남는다(ui/dialog.tsx). 한글 조합 중의 Enter 는 조합을 끝낼 뿐이다.
 //
 // - 잃을 변경은 `git.resetPreview` 의 목록 그대로(경로순)를 30줄까지 보이고 나머지는 수로 적는다. 지문이 `null` 이면(잃을 폴더 아래가
 //   너무 많아 Host 가 셈하지 않았다) 「확인할 수 없음」 을 보이고 확인 단추를 끈다 — 그 reset 은 할 수 없다.
-// - 위험(`danger`)이면 머리에 위험 표시를 두고 처음 포커스는 취소다(Enter 한 번에 덮지 않게).
+// - 위험(`danger`)이면 제목에 위험 표시를 두고 처음 포커스는 취소다(Enter 한 번에 덮지 않게).
 
-import * as Dialog from "../../ui/radix-dialog";
+import { Checkbox, Field, TextInput } from "@develma/ui";
 import type { GitLostChanges, GitStatusEntry } from "@pitwall/rpc-client";
 import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import { Button } from "../../ui/button";
+import { ConfirmDialog, Dialog } from "../../ui/dialog";
 import { isComposingKey } from "../../ui/ime";
 import { type GitDialogStrings, useGitDialogStrings } from "./strings";
 import { TargetMachineLine } from "../../checkout/machine-mark";
@@ -131,7 +131,7 @@ export function LostList({
   );
 }
 
-export function ConfirmDialog({
+export function GitConfirmDialog({
   question,
   onAnswer,
 }: {
@@ -139,77 +139,46 @@ export function ConfirmDialog({
   onAnswer(ok: boolean): void;
 }) {
   const T = useGitDialogStrings();
-  useKeymapPopup(true);
-  const blocked = question.lost?.fingerprint === null;
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="git-confirm-dialog"
-          data-danger={question.danger ? "true" : undefined}
-          className={SHEET}
-        >
-          <Dialog.Title className="flex items-center gap-2 text-ui-lg font-semibold">
-            {question.danger && (
-              <TriangleAlert
-                size={16}
-                aria-label={question.dangerLabel ?? T.common.danger}
-                className="text-ui-danger"
-              />
-            )}
+    <ConfirmDialog
+      testId="git-confirm-dialog"
+      title={
+        question.danger ? (
+          <span className="flex items-center gap-2">
+            <TriangleAlert
+              size={16}
+              aria-label={question.dangerLabel ?? T.common.danger}
+              className="flex-none text-ui-danger"
+            />
             {question.title}
-          </Dialog.Title>
-          <TargetMachineLine />
-          <Dialog.Description className={question.body ? "whitespace-pre-line" : "sr-only"}>
-            {question.body ?? question.title}
-          </Dialog.Description>
-          {question.warning && (
-            <p role="alert" className="whitespace-pre-line text-ui-warning">
-              {question.warning}
-            </p>
-          )}
-          {question.detail && (
-            <pre
-              data-testid="git-confirm-detail"
-              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap"
-            >
-              {question.detail}
-            </pre>
-          )}
-          {question.lost && <LostList lost={question.lost} T={T} />}
-          {/* 위험하거나 막힌 확인은 [취소] 가 처음 포커스라 Enter 가 [취소] 를 누른다 — [취소] 가 오른쪽 끝, 확인은
-              그 왼쪽(위험하면 danger 로 떨어뜨린다). 아니면 확인이 primary 로 오른쪽 끝(ui/button.tsx). */}
-          <div className="flex justify-end gap-2">
-            {question.danger || blocked ? (
-              <>
-                <Button
-                  variant={question.danger ? "danger" : "secondary"}
-                  size="md"
-                  className={question.danger ? "mr-auto" : undefined}
-                  disabled={blocked}
-                  onClick={() => onAnswer(true)}
-                >
-                  {question.confirm}
-                </Button>
-                <Button size="md" autoFocus onClick={() => onAnswer(false)}>
-                  {T.common.cancel}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button size="md" onClick={() => onAnswer(false)}>
-                  {T.common.cancel}
-                </Button>
-                <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(true)}>
-                  {question.confirm}
-                </Button>
-              </>
-            )}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </span>
+        ) : (
+          question.title
+        )
+      }
+      description={question.body && <span className="whitespace-pre-line">{question.body}</span>}
+      confirmLabel={question.confirm}
+      cancelLabel={T.common.cancel}
+      danger={question.danger === true}
+      blocked={question.lost?.fingerprint === null}
+      onAnswer={onAnswer}
+    >
+      <TargetMachineLine />
+      {question.warning && (
+        <p role="alert" className="whitespace-pre-line text-ui-warning">
+          {question.warning}
+        </p>
+      )}
+      {question.detail && (
+        <pre
+          data-testid="git-confirm-detail"
+          className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap"
+        >
+          {question.detail}
+        </pre>
+      )}
+      {question.lost && <LostList lost={question.lost} T={T} />}
+    </ConfirmDialog>
   );
 }
 
@@ -221,7 +190,6 @@ function BranchNameDialog({
   onAnswer(answer: BranchNameAnswer | undefined): void;
 }) {
   const T = useGitDialogStrings();
-  useKeymapPopup(true);
   const [name, setName] = useState(question.initial);
   const [checkout, setCheckout] = useState(question.checkout ?? false);
   // 처음에는 빈 이름을 탓하지 않는다 — 친 뒤에 지웠을 때부터.
@@ -232,17 +200,36 @@ function BranchNameDialog({
     if (!problem) onAnswer({ name, checkout });
   };
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(undefined)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content data-testid="git-branch-dialog" className={SHEET}>
-          <Dialog.Title className="text-ui-lg font-semibold">{question.title}</Dialog.Title>
-          <Dialog.Description className={question.hint ? "text-ui-muted-foreground" : "sr-only"}>
-            {question.hint ?? question.title}
-          </Dialog.Description>
-          <input
-            aria-label={T.branch.name}
-            aria-invalid={touched && problem !== undefined}
+    <Dialog
+      size="sm"
+      isDismissable
+      testId="git-branch-dialog"
+      title={question.title}
+      onClose={() => onAnswer(undefined)}
+      footer={
+        <>
+          <Button size="md" onClick={() => onAnswer(undefined)}>
+            {T.common.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            disabled={touched && problem !== undefined}
+            onClick={submit}
+          >
+            {question.confirm}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field
+          label={T.branch.name}
+          description={question.hint}
+          isInvalid={touched && problem !== undefined}
+          errorMessage={<span role="alert">{problem}</span>}
+        >
+          <TextInput
             autoFocus
             value={name}
             spellCheck={false}
@@ -257,39 +244,15 @@ function BranchNameDialog({
               e.preventDefault();
               submit();
             }}
-            className="rounded-sm border border-ui-border bg-transparent px-2 py-1 outline-none focus:border-ui-accent"
           />
-          {touched && problem && (
-            <p role="alert" className="text-ui-sm text-ui-danger">
-              {problem}
-            </p>
-          )}
-          {question.checkout !== undefined && (
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={checkout}
-                onChange={(e) => setCheckout(e.target.checked)}
-              />
-              {T.branch.checkout}
-            </label>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button size="md" onClick={() => onAnswer(undefined)}>
-              {T.common.cancel}
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              disabled={touched && problem !== undefined}
-              onClick={submit}
-            >
-              {question.confirm}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </Field>
+        {question.checkout !== undefined && (
+          <Checkbox isSelected={checkout} onChange={setCheckout}>
+            {T.branch.checkout}
+          </Checkbox>
+        )}
+      </div>
+    </Dialog>
   );
 }
 
@@ -340,7 +303,7 @@ export function useGitDialogs(): GitDialogs & { element: ReactNode } {
   );
   const element =
     asked?.kind === "confirm" ? (
-      <ConfirmDialog question={asked.question} onAnswer={asked.answer} />
+      <GitConfirmDialog question={asked.question} onAnswer={asked.answer} />
     ) : asked?.kind === "branch" ? (
       <BranchNameDialog question={asked.question} onAnswer={asked.answer} />
     ) : undefined;

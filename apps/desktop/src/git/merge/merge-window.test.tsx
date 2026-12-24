@@ -527,23 +527,18 @@ it("aborts a rebase from the banner only after the confirmation", async () => {
   await vi.waitFor(() => expect(abortDialog()).not.toBeNull());
   expect(abortDialog()!.textContent).toContain("리베이스을(를) 중단할까?");
   // 위험 표시 — 처음 포커스는 취소다(Enter 한 번에 중단하지 않는다).
-  expect(abortDialog()!.dataset.danger).toBe("true");
+  expect(abortDialog()!.getAttribute("role")).toBe("alertdialog");
   expect(document.activeElement?.textContent).toBe("취소");
   expect(calls("git.operation.abort")).toHaveLength(0);
-  // Enter 가 누르는 [취소] 가 오른쪽 끝, 되돌릴 수 없는 중단은 danger 로 왼쪽(19-v1-plan V1-43).
-  const answers = [...abortDialog()!.querySelectorAll<HTMLButtonElement>("button")];
-  expect(answers.map((b) => [b.textContent, b.dataset.variant])).toEqual([
-    [abortDialog()!.querySelector("[data-variant=danger]")!.textContent, "danger"],
-    ["취소", "secondary"],
-  ]);
-  const cancel = answers.at(-1);
-  await click(cancel!);
+  const answers = () => [...abortDialog()!.querySelectorAll<HTMLButtonElement>("button")];
+  await click(answers().find((b) => b.textContent === "취소")!);
   expect(abortDialog()).toBeNull();
   expect(calls("git.operation.abort")).toHaveLength(0);
 
   await click(bannerButton("abort")!);
   await vi.waitFor(() => expect(abortDialog()).not.toBeNull());
-  await click(abortDialog()!.querySelector<HTMLButtonElement>("[data-variant=danger]")!);
+  // 되돌릴 수 없는 행동은 오른쪽 끝이다.
+  await click(answers().at(-1)!);
   await vi.waitFor(() =>
     expect(calls("git.operation.abort")).toEqual([{ projectId: "p1", worktree: null }]),
   );

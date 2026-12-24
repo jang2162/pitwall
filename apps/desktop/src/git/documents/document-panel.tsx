@@ -42,6 +42,7 @@ import { isStagingDiff, StagingChanges } from "../commit/staging-changes";
 import { ChangesView } from "./changes-view";
 import { gitDocumentSource, revisionText, type SideText } from "./source";
 import type { GitDocumentSpec } from "./spec";
+import { TextButton } from "../../ui/button";
 
 const short = (hash: string) => hash.slice(0, 7);
 
@@ -93,15 +94,14 @@ function CommitHeader({ show }: { show: GitShow }) {
             <span>{show.shallow ? T.shallow : T.noParents}</span>
           ) : (
             show.parents.map((p) => (
-              <button
+              <TextButton
                 key={p}
-                type="button"
                 data-git-parent={p}
                 onClick={() => registry.run("git.showCommit", { rev: p })}
-                className="font-mono text-ui-accent-text hover:underline"
+                className="font-mono"
               >
                 {short(p)}
-              </button>
+              </TextButton>
             ))
           )}
         </span>

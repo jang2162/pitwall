@@ -473,13 +473,13 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
                 {T.result.undo}
               </Button>
             )}
-            <button
-              type="button"
-              className="ml-auto text-ui-muted-foreground hover:text-ui-foreground"
+            <Button
+              variant="ghost"
+              className="ml-auto"
               onClick={() => setMoves((m) => m.filter((x) => x.move !== move))}
             >
               {T.result.dismiss}
-            </button>
+            </Button>
           </div>
         ))}
         <div

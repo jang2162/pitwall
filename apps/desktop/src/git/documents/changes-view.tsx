@@ -11,7 +11,7 @@
 //   미리보기(M2-16 — git/commit/staging-changes.tsx)가 쓴다.
 
 import type { DiffFile, DiffSide, GitDiff, GitDiffPair } from "@pitwall/rpc-client";
-import * as ToggleGroup from "@radix-ui/react-toggle-group";
+import { Checkbox, Segment, SegmentedControl } from "@develma/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -402,7 +402,7 @@ function DiffToolbar({
       )}
       <Button
         variant="ghost"
-        tooltip={T.previous}
+        size="icon"
         aria-label={T.previous}
         disabled={!controller}
         onClick={() => controller?.go(-1)}
@@ -411,42 +411,27 @@ function DiffToolbar({
       </Button>
       <Button
         variant="ghost"
-        tooltip={T.next}
+        size="icon"
         aria-label={T.next}
         disabled={!controller}
         onClick={() => controller?.go(1)}
       >
         <ChevronDown size={12} aria-hidden />
       </Button>
-      <label className="flex items-center gap-1">
-        <input
-          type="checkbox"
-          data-git-ignore-whitespace=""
-          checked={ignoreWhitespace}
-          onChange={(e) => onIgnoreWhitespace(e.target.checked)}
-        />
-        {T.ignoreWhitespace}
-      </label>
-      <ToggleGroup.Root
-        type="single"
+      <span data-git-ignore-whitespace="" className="flex-none">
+        <Checkbox isSelected={ignoreWhitespace} onChange={onIgnoreWhitespace}>
+          <span className="text-ui-sm">{T.ignoreWhitespace}</span>
+        </Checkbox>
+      </span>
+      <SegmentedControl
+        size="sm"
         aria-label={T.mode}
         value={mode}
-        onValueChange={(value) => {
-          if (value) diffPreferences.setState({ mode: value as DiffMode });
-        }}
-        className="flex items-center"
+        onChange={(value) => diffPreferences.setState({ mode: value as DiffMode })}
       >
-        {(["split", "unified"] as const).map((m) => (
-          <ToggleGroup.Item
-            key={m}
-            value={m}
-            data-git-diff-mode={m}
-            className="rounded-sm px-1.5 text-ui-muted-foreground hover:bg-ui-hover data-[state=on]:bg-ui-active data-[state=on]:text-ui-foreground"
-          >
-            {m === "split" ? T.split : T.unified}
-          </ToggleGroup.Item>
-        ))}
-      </ToggleGroup.Root>
+        <Segment value="split">{T.split}</Segment>
+        <Segment value="unified">{T.unified}</Segment>
+      </SegmentedControl>
     </div>
   );
 }

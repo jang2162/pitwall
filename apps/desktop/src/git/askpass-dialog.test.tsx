@@ -109,7 +109,7 @@ it("answers with what the field holds even when it changed without an input even
 
 const dialog = () => document.querySelector<HTMLElement>("[data-testid=git-askpass-dialog]")!;
 const field = () => dialog().querySelector<HTMLInputElement>("input")!;
-const locked = () => dialog().hasAttribute("data-locked");
+const locked = () => dialog().querySelector("[data-locked]") !== null;
 const buttonNamed = (name: string) =>
   [...dialog().querySelectorAll("button")].find((b) => b.textContent === name)!;
 const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));

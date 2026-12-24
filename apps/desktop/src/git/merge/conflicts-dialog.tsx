@@ -7,12 +7,11 @@
 // - [병합…] 은 다이얼로그를 닫고 그 파일의 3-way 머지 문서를 연다(액션 `git.openMerge { path }`). 바이너리 · 5 MiB 초과 · 한쪽에서 지움 ·
 //   서브모듈 · 심링크는 머지 문서가 없다 — 단추를 끄고 까닭을 툴팁으로 보인다(결정 M2-D4).
 
-import * as Dialog from "../../ui/radix-dialog";
 import type { ConflictFile, ConflictPick } from "@pitwall/rpc-client";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import { Button } from "../../ui/button";
+import { Dialog } from "../../ui/dialog";
 import { windowGitStatus } from "../git-status";
 import { isConflict, isGone, type MergeSource, pickOnlyReason, pickSide } from "./source";
 import type { GitMergeStrings } from "./strings";
@@ -44,7 +43,6 @@ export function ConflictsDialog({
   onMerge(path: string): void;
   notify(level: "warning" | "error", title: string, body?: string): void;
 }) {
-  useKeymapPopup(open);
   const [listed, setListed] = useState<Listed>({ kind: "loading" });
   const [busy, setBusy] = useState<string>();
   const status = windowGitStatus();
@@ -93,88 +91,80 @@ export function ConflictsDialog({
     }
   };
 
+  if (!open) return null;
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="git-conflicts-dialog"
-          className="sheet-top fixed left-1/2 flex max-h-[70vh] w-[640px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.conflicts.title}</Dialog.Title>
-          <Dialog.Description className="sr-only">{T.conflicts.title}</Dialog.Description>
-          <div className="min-h-0 flex-1 overflow-auto">
-            {listed.kind === "loading" && (
-              <p className="text-ui-muted-foreground">{T.conflicts.loading}</p>
-            )}
-            {listed.kind === "failed" && (
-              <p role="alert" className="text-ui-muted-foreground">
-                {T.conflicts.failed(listed.message)}
-              </p>
-            )}
-            {listed.kind === "ready" && listed.files.length === 0 && (
-              <p data-testid="git-conflicts-empty" className="text-ui-muted-foreground">
-                {T.conflicts.empty}
-              </p>
-            )}
-            {listed.kind === "ready" && listed.files.length > 0 && (
-              <ul className="flex flex-col">
-                {listed.files.map((file) => {
-                  const reason = pickOnlyReason(file);
-                  const disabled = busy !== undefined;
-                  return (
-                    <li
-                      key={file.path}
-                      data-git-conflict={file.path}
-                      className="flex items-center gap-2 border-b border-ui-border py-1 last:border-b-0"
-                    >
-                      <span
-                        className="min-w-0 flex-1 truncate font-mono text-ui-sm"
-                        title={file.path}
-                      >
-                        {file.path}
-                      </span>
-                      <span className="flex-none text-ui-sm text-git-conflicted">
-                        {T.conflicts.kind(file.kind)}
-                      </span>
-                      <Button
-                        data-git-pick="ours"
-                        disabled={disabled}
-                        onClick={() => void pick(file.path, "ours")}
-                      >
-                        {T.conflicts.ours}
-                      </Button>
-                      <Button
-                        data-git-pick="theirs"
-                        disabled={disabled}
-                        onClick={() => void pick(file.path, "theirs")}
-                      >
-                        {T.conflicts.theirs}
-                      </Button>
-                      <Button
-                        data-git-merge-open=""
-                        disabled={disabled || reason !== undefined}
-                        title={reason && T.conflicts.pickOnly(reason)}
-                        onClick={() => {
-                          onOpenChange(false);
-                          onMerge(file.path);
-                        }}
-                      >
-                        {T.conflicts.merge}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-          <div className="flex justify-end">
-            <Dialog.Close asChild>
-              <Button>{T.conflicts.close}</Button>
-            </Dialog.Close>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="xl"
+      isDismissable
+      testId="git-conflicts-dialog"
+      title={T.conflicts.title}
+      onClose={() => onOpenChange(false)}
+      footer={
+        <Button size="md" onClick={() => onOpenChange(false)}>
+          {T.conflicts.close}
+        </Button>
+      }
+    >
+      {listed.kind === "loading" && (
+        <p className="text-ui-muted-foreground">{T.conflicts.loading}</p>
+      )}
+      {listed.kind === "failed" && (
+        <p role="alert" className="text-ui-muted-foreground">
+          {T.conflicts.failed(listed.message)}
+        </p>
+      )}
+      {listed.kind === "ready" && listed.files.length === 0 && (
+        <p data-testid="git-conflicts-empty" className="text-ui-muted-foreground">
+          {T.conflicts.empty}
+        </p>
+      )}
+      {listed.kind === "ready" && listed.files.length > 0 && (
+        <ul className="flex flex-col">
+          {listed.files.map((file) => {
+            const reason = pickOnlyReason(file);
+            const disabled = busy !== undefined;
+            return (
+              <li
+                key={file.path}
+                data-git-conflict={file.path}
+                className="flex items-center gap-2 border-b border-ui-border py-1 last:border-b-0"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono text-ui-sm" title={file.path}>
+                  {file.path}
+                </span>
+                <span className="flex-none text-ui-sm text-git-conflicted">
+                  {T.conflicts.kind(file.kind)}
+                </span>
+                <Button
+                  data-git-pick="ours"
+                  disabled={disabled}
+                  onClick={() => void pick(file.path, "ours")}
+                >
+                  {T.conflicts.ours}
+                </Button>
+                <Button
+                  data-git-pick="theirs"
+                  disabled={disabled}
+                  onClick={() => void pick(file.path, "theirs")}
+                >
+                  {T.conflicts.theirs}
+                </Button>
+                <Button
+                  data-git-merge-open=""
+                  disabled={disabled || reason !== undefined}
+                  title={reason && T.conflicts.pickOnly(reason)}
+                  onClick={() => {
+                    onOpenChange(false);
+                    onMerge(file.path);
+                  }}
+                >
+                  {T.conflicts.merge}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Dialog>
   );
 }

@@ -26,7 +26,7 @@
 // 비밀(askpass 의 답)은 로그 · 상태 · 알림에 남기지 않는다 — 다이얼로그를 내리면 칸도 사라지고, 답하지 못한 실패는 값 없이 경고만
 // 남긴다.
 
-import * as Dialog from "../ui/radix-dialog";
+import { TextInput } from "@develma/ui";
 import type {
   AskpassHint,
   GitPromptAnswer,
@@ -40,7 +40,6 @@ import { createStore } from "zustand/vanilla";
 
 import type { EditorWorkspace } from "../editor/editor-workspace";
 import { joinPath, separatorOf } from "../file-tree/tree-model";
-import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { HostConnectionProvider, useHost } from "../rpc/host";
 import { LOCAL_MACHINE, qualify } from "../checkout/checkout";
@@ -48,6 +47,8 @@ import { useLinkedCheckoutHost, useRemoteMembers } from "../checkout/checkout-ho
 import { useMachineName } from "../checkout/machine-mark";
 import { ARM_DELAY_MS, useArmed } from "../ui/armed";
 import { Button, type ButtonProps } from "../ui/button";
+import { Dialog } from "../ui/dialog";
+import { useRadixGone } from "../ui/radix-dialog";
 
 const LOG = "[git]";
 
@@ -254,17 +255,19 @@ function AnswerButton({
  *   받아들이거나 취소가 되지 않게 한다. 화면 낭독기의 누름도 같다. `disabled` 가 아니라 `aria-disabled` 다 — 처음 포커스가 단추인 질문이
  *   있다.
  */
-export function AskpassDialog({
-  prompt,
-  machine,
-  asker = "git",
-  onAnswer,
-}: {
+export function AskpassDialog(props: AskpassProps) {
+  // 다른 창에 가려 그리지 못하는 동안에는 잠금도 세지 않는다 — 보이지 않는 사이에 풀려, 뜬 순간의 누름이 답이 되지 않게.
+  return useRadixGone() ? <AskpassForm {...props} /> : null;
+}
+
+interface AskpassProps {
   prompt: AskpassPrompt;
   machine?: string;
   asker?: "git" | "ssh";
   onAnswer(answer: GitPromptAnswer): void;
-}) {
+}
+
+function AskpassForm({ prompt, machine, asker = "git", onAnswer }: AskpassProps) {
   const T = useProjectStrings().git.askpass;
   // 답은 제출할 때 칸에서 읽는다(React 상태가 아니다 — 실기 2회차 F-7): 접근성 도구의 값 설정 · 자동 채우기는 `input` 이벤트 없이
   // 칸을 바꿀 수 있고, 상태를 읽으면 칸에 글자가 보이는데 빈 값이 git 에 간다. 칸에 보이는 것이 답이다.
@@ -273,10 +276,13 @@ export function AskpassDialog({
   const armed = useArmed(ARM_DELAY_MS, 0, content);
   const pressable = useArmed(ARM_DELAY_MS);
   const lockNote = useId();
-  useKeymapPopup(true);
+  const question = useId();
   // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
   const dropKey = (e: KeyboardEvent) => {
-    if (!armed && (e.key === "Enter" || !(e.metaKey || e.ctrlKey))) e.preventDefault();
+    if (armed || (e.key !== "Enter" && (e.metaKey || e.ctrlKey))) return;
+    e.preventDefault();
+    // 창의 포커스 가두기(react-aria)는 막은 Tab 도 스스로 옮긴다 — 치던 Tab 이 포커스를 [취소] 로 보내지 않게 여기서 끝낸다.
+    e.stopPropagation();
   };
   const send = () => onAnswer({ kind: "askpass", value: field.current?.value ?? "" });
   // 칸의 Enter. [확인] 은 submit 단추가 아니다 — 그러면 Enter 도 그 단추의 누름으로 와서 두 잠금을 가를 수 없다.
@@ -291,105 +297,110 @@ export function AskpassDialog({
     ? T.hostKeyTitle
     : { secret: T.title, confirm: T.confirmTitle, notice: T.noticeTitle }[prompt.hint](asker);
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onAnswer(CANCEL)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          ref={content}
-          data-testid="git-askpass-dialog"
-          data-locked={armed ? undefined : ""}
-          onKeyDownCapture={dropKey}
-          onEscapeKeyDown={(e) => {
-            if (!armed) e.preventDefault();
-          }}
-          onInteractOutside={(e) => {
-            if (!pressable) e.preventDefault();
-          }}
-          className="sheet-top fixed left-1/2 flex w-[460px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
+    <Dialog
+      size="md"
+      testId="git-askpass-dialog"
+      title={
+        <span className="flex flex-col gap-1">
           {machine !== undefined && (
-            <p
+            <span
               data-testid="git-askpass-machine"
-              className="text-ui-sm leading-4 text-ui-muted-foreground"
+              className="text-ui-sm leading-4 font-normal text-ui-muted-foreground"
             >
               {T.machine(askpassText(machine))}
-            </p>
+            </span>
           )}
-          <Dialog.Title className="text-ui-lg font-semibold">{title}</Dialog.Title>
-          {asker === "ssh" && prompt.remoteHost != null && (
-            <p data-testid="git-askpass-host" className="break-all">
-              {T.remoteHost(askpassText(prompt.remoteHost))}
-            </p>
-          )}
-          <Dialog.Description className="max-h-[40vh] overflow-y-auto border-l-2 border-ui-border pl-2 break-all whitespace-pre-line text-ui-muted-foreground">
-            {text}
-          </Dialog.Description>
-          {/* 풀려도 자리를 남긴다 — 단추가 마우스 아래에서 움직이지 않게. */}
-          <p
-            id={lockNote}
-            data-testid="git-askpass-lock"
-            role="status"
-            className={`flex items-center gap-1.5 text-ui-sm text-ui-muted-foreground ${armed && pressable ? "invisible" : ""}`}
-          >
-            <Lock size={12} aria-hidden className="flex-none" />
-            {T.locked}
+          <span>{title}</span>
+        </span>
+      }
+      aria-describedby={question}
+      // 닫기 단추는 두지 않는다 — 잠금이 아는 답은 아래 단추 · Esc · 바깥 누름뿐이다. 두면 뜬 순간의 누름이 거기로 새어 취소가 된다.
+      showCloseButton={false}
+      isKeyboardDismissDisabled={!armed}
+      isDismissable={pressable}
+      onClose={() => onAnswer(CANCEL)}
+    >
+      <div
+        ref={content}
+        data-locked={armed ? undefined : ""}
+        onKeyDownCapture={dropKey}
+        className="flex flex-col gap-3"
+      >
+        {asker === "ssh" && prompt.remoteHost != null && (
+          <p data-testid="git-askpass-host" className="break-all">
+            {T.remoteHost(askpassText(prompt.remoteHost))}
           </p>
-          {hostKey && (
-            <div className="flex justify-end gap-2">
-              {/* 처음 포커스는 [취소] 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이다(M7-P17). [예] 는 ssh 가 받는 `yes` 다.
+        )}
+        <p
+          id={question}
+          className="max-h-[40vh] overflow-y-auto border-l-2 border-ui-border pl-2 break-all whitespace-pre-line text-ui-muted-foreground"
+        >
+          {text}
+        </p>
+        {/* 풀려도 자리를 남긴다 — 단추가 마우스 아래에서 움직이지 않게. */}
+        <p
+          id={lockNote}
+          data-testid="git-askpass-lock"
+          role="status"
+          className={`flex items-center gap-1.5 text-ui-sm text-ui-muted-foreground ${armed && pressable ? "invisible" : ""}`}
+        >
+          <Lock size={12} aria-hidden className="flex-none" />
+          {T.locked}
+        </p>
+        {hostKey && (
+          <div className="flex justify-end gap-2">
+            {/* 처음 포커스는 [취소] 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이다(M7-P17). [예] 는 ssh 가 받는 `yes` 다.
                   Enter 가 누르는 [취소] 가 오른쪽 끝이다(ui/button.tsx). */}
-              <AnswerButton onPress={() => onAnswer({ kind: "askpass", value: "yes" })} {...lock}>
-                {T.yes}
-              </AnswerButton>
-              <AnswerButton autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
+            <AnswerButton onPress={() => onAnswer({ kind: "askpass", value: "yes" })} {...lock}>
+              {T.yes}
+            </AnswerButton>
+            <AnswerButton autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
+              {T.cancel}
+            </AnswerButton>
+          </div>
+        )}
+        {prompt.hint === "secret" && !hostKey && (
+          <form className="flex flex-col gap-3" onSubmit={submit}>
+            <TextInput
+              type="password"
+              aria-label={T.input}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              readonly={!armed}
+              ref={field}
+            />
+            <div className="flex justify-end gap-2">
+              <AnswerButton onPress={() => onAnswer(CANCEL)} {...lock}>
                 {T.cancel}
               </AnswerButton>
+              <AnswerButton variant="primary" onPress={send} {...lock}>
+                {T.submit}
+              </AnswerButton>
             </div>
-          )}
-          {prompt.hint === "secret" && !hostKey && (
-            <form className="flex flex-col gap-3" onSubmit={submit}>
-              <input
-                type="password"
-                aria-label={T.input}
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                readOnly={!armed}
-                className="rounded-sm border border-ui-border bg-ui-background px-2 py-1 read-only:opacity-60"
-                ref={field}
-              />
-              <div className="flex justify-end gap-2">
-                <AnswerButton onPress={() => onAnswer(CANCEL)} {...lock}>
-                  {T.cancel}
-                </AnswerButton>
-                <AnswerButton variant="primary" onPress={send} {...lock}>
-                  {T.submit}
-                </AnswerButton>
-              </div>
-            </form>
-          )}
-          {prompt.hint === "confirm" && (
-            <div className="flex justify-end gap-2">
-              {/* 처음 포커스는 「아니오」 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이라 뜬 순간 친 Enter · Space 로 예가 되면
+          </form>
+        )}
+        {prompt.hint === "confirm" && (
+          <div className="flex justify-end gap-2">
+            {/* 처음 포커스는 「아니오」 다 — 모르는 호스트 키를 받아들이는 것은 보안 결정이라 뜬 순간 친 Enter · Space 로 예가 되면
                   안 된다(신뢰 확인 · 위험 작업 확인과 같은 원칙). */}
-              <AnswerButton onPress={() => onAnswer({ kind: "proceed" })} {...lock}>
-                {T.yes}
-              </AnswerButton>
-              <AnswerButton autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
-                {T.no}
-              </AnswerButton>
-            </div>
-          )}
-          {prompt.hint === "notice" && (
-            <div className="flex justify-end gap-2">
-              <AnswerButton variant="primary" autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
-                {T.dismiss}
-              </AnswerButton>
-            </div>
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            <AnswerButton onPress={() => onAnswer({ kind: "proceed" })} {...lock}>
+              {T.yes}
+            </AnswerButton>
+            <AnswerButton autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
+              {T.no}
+            </AnswerButton>
+          </div>
+        )}
+        {prompt.hint === "notice" && (
+          <div className="flex justify-end gap-2">
+            <AnswerButton variant="primary" autoFocus onPress={() => onAnswer(CANCEL)} {...lock}>
+              {T.dismiss}
+            </AnswerButton>
+          </div>
+        )}
+      </div>
+    </Dialog>
   );
 }
 

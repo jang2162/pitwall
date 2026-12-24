@@ -530,7 +530,7 @@ it("says it is unknown whether it was pushed when the connection is lost while s
   expect(byTestId("git-push-dialog")).not.toBeNull();
 });
 
-it("keeps [Cancel] as the first focus and at the right end, Push turning danger with force on (V1-43)", async () => {
+it("keeps [Cancel] as the first focus with Push at the right end, turning danger with force on", async () => {
   await mount();
   const dialog = await openPush();
   const row = () =>
@@ -542,15 +542,15 @@ it("keeps [Cancel] as the first focus and at the right end, Push turning danger 
   // 계획이 온 뒤([푸시] 가 켜진 뒤)에도 처음 포커스는 [취소] 그대로다.
   expect(button(dialog, "푸시")!.disabled).toBe(false);
   expect(row()).toEqual([
-    ["send", "secondary", false],
     ["cancel", "secondary", true],
+    ["send", "primary", false],
   ]);
   const force = [...dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]")][1]!;
   await click(force);
   expect(force.checked).toBe(true);
   expect(row()).toEqual([
-    ["send", "danger", false],
     ["cancel", "secondary", true],
+    ["send", "danger", false],
   ]);
 });
 
@@ -565,7 +565,7 @@ it("force pushes only after the warning dialog, with the plan's lease as the exp
     if (!el) throw new Error("no warning");
     return el;
   });
-  expect(warning.getAttribute("data-danger")).toBe("true");
+  expect(warning.getAttribute("role")).toBe("alertdialog");
   expect(warning.textContent).toContain("5ee00000");
   expect(calls("git.push")).toHaveLength(0);
   await click(button(warning, "취소")!);

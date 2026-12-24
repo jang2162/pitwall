@@ -26,15 +26,31 @@ export interface DialogProps extends Pick<
   | "flush"
   | "returnFocusRef"
   | "isDismissable"
+  | "isKeyboardDismissDisabled"
+  | "showCloseButton"
   | "aria-describedby"
 > {
   children: ReactNode;
   /** Esc · 닫기 단추. */
   onClose(): void;
+  /** 시험 · 검사가 이 창을 찾는 이름. */
+  testId?: string;
+}
+
+/** 창 요소에 `data-testid` 를 단다. ui 의 창은 속성을 넘기지 않는다. */
+function Mark({ testId }: { testId: string }) {
+  return (
+    <span
+      hidden
+      ref={(el) => {
+        el?.closest("[role=dialog], [role=alertdialog]")?.setAttribute("data-testid", testId);
+      }}
+    />
+  );
 }
 
 /** 떠 있는 대화상자. 닫는 것은 부르는 쪽이 그리지 않는 것이다. */
-export function Dialog({ onClose, children, ...rest }: DialogProps) {
+export function Dialog({ onClose, children, testId, ...rest }: DialogProps) {
   useKeymapPopup(true);
   const T = useAppStrings().parts;
   return (
@@ -45,6 +61,7 @@ export function Dialog({ onClose, children, ...rest }: DialogProps) {
       closeLabel={T.close}
       maximizeLabel={T.maximize}
     >
+      {testId && <Mark testId={testId} />}
       {children}
     </UiDialog>
   );
@@ -62,6 +79,8 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   danger = false,
+  blocked = false,
+  testId,
   onAnswer,
   children,
 }: {
@@ -71,13 +90,18 @@ export function ConfirmDialog({
   cancelLabel: string;
   /** 되돌릴 수 없는 일인가. */
   danger?: boolean;
+  /** 확인할 수 없다 — 확인 단추를 끄고 [취소] 에서 시작한다. */
+  blocked?: boolean;
+  testId?: string;
   onAnswer(ok: boolean): void;
   children?: ReactNode;
 }) {
   const descriptionId = useId();
   if (danger)
     return (
-      <DangerConfirm {...{ title, description, confirmLabel, cancelLabel, onAnswer }}>
+      <DangerConfirm
+        {...{ title, description, confirmLabel, cancelLabel, blocked, testId, onAnswer }}
+      >
         {children}
       </DangerConfirm>
     );
@@ -86,14 +110,21 @@ export function ConfirmDialog({
       size="sm"
       isDismissable
       title={title}
+      testId={testId}
       aria-describedby={description ? descriptionId : undefined}
       onClose={() => onAnswer(false)}
       footer={
         <>
-          <Button size="md" onClick={() => onAnswer(false)}>
+          <Button size="md" autoFocus={blocked} onClick={() => onAnswer(false)}>
             {cancelLabel}
           </Button>
-          <Button variant="primary" size="md" autoFocus onClick={() => onAnswer(true)}>
+          <Button
+            variant="primary"
+            size="md"
+            autoFocus={!blocked}
+            disabled={blocked}
+            onClick={() => onAnswer(true)}
+          >
             {confirmLabel}
           </Button>
         </>
@@ -112,6 +143,8 @@ export function ConfirmDialog({
 }
 
 function DangerConfirm({
+  blocked,
+  testId,
   onAnswer,
   children,
   ...rest
@@ -120,6 +153,8 @@ function DangerConfirm({
   description?: ReactNode;
   confirmLabel: string;
   cancelLabel: string;
+  blocked: boolean;
+  testId: string | undefined;
   onAnswer(ok: boolean): void;
   children?: ReactNode;
 }) {
@@ -129,11 +164,13 @@ function DangerConfirm({
       {...rest}
       isOpen={useRadixGone()}
       tone="danger"
+      isConfirmDisabled={blocked}
       // 답하면 부르는 쪽이 이 창을 치운다. 부품이 스스로 한 번 더 닫으면 그사이 새로 연 물음에 「취소」 로 답한다.
       closesOnConfirm={false}
       onConfirm={() => onAnswer(true)}
       onOpenChange={(open) => !open && onAnswer(false)}
     >
+      {testId && <Mark testId={testId} />}
       {children}
     </UiConfirmDialog>
   );

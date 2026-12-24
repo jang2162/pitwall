@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useTransactionPrompt } from "../db/console/transaction-dialog";
 import { useUnsavedPrompt } from "../editor/unsaved-dialog";
-import { ConfirmDialog } from "../git/dialogs/git-dialogs";
+import { GitConfirmDialog as ConfirmDialog } from "../git/dialogs/git-dialogs";
 import { AskpassDialog } from "../git/git-prompts";
 import { bundledLocalization } from "../i18n/testing";
 import { RunCloseDialog } from "../run/run-close";
@@ -48,13 +48,13 @@ function render(node: ReactNode) {
 }
 
 /** 대화상자의 단추 줄(마지막 단추의 부모)에 놓인 차례대로 [글, 변형, 처음 포커스]. */
-function answers(): [string, string, boolean][] {
-  const dialog = document.querySelector<HTMLElement>("[role=dialog]")!;
+function answers(): [string, string | undefined, boolean][] {
+  const dialog = document.querySelector<HTMLElement>("[role=dialog], [role=alertdialog]")!;
   const buttons = [...dialog.querySelectorAll<HTMLButtonElement>("button")];
   const row = buttons.at(-1)!.parentElement!;
   return [...row.querySelectorAll<HTMLButtonElement>(":scope > button")].map((b) => [
     b.textContent!.trim(),
-    b.dataset.variant!,
+    b.dataset.variant,
     document.activeElement === b,
   ]);
 }
@@ -74,7 +74,7 @@ describe("dialog actions", () => {
     ]);
   });
 
-  it("dangerous git confirm: the focused [Cancel] is unfilled at the right end, the action danger on the left", () => {
+  it("dangerous git confirm: starts on [Cancel], the action at the right end", () => {
     render(
       <ConfirmDialog
         question={{ title: "Reset", confirm: "리셋", danger: true }}
@@ -82,14 +82,15 @@ describe("dialog actions", () => {
       />,
     );
     expect(answers()).toEqual([
-      ["리셋", "danger", false],
-      ["취소", "secondary", true],
+      // 두 단추 다 ui 의 `ConfirmDialog` 가 그린다.
+      ["취소", undefined, true],
+      ["리셋", undefined, false],
     ]);
   });
 
   it("names the danger icon for what the question risks — not as irreversible when it can be undone", () => {
     const icon = () =>
-      document.querySelector("[role=dialog] h2 [aria-label]")!.getAttribute("aria-label");
+      document.querySelector("[role=alertdialog] h2 [aria-label]")!.getAttribute("aria-label");
     render(
       <ConfirmDialog
         question={{ title: "Reset", confirm: "리셋", danger: true }}
@@ -112,7 +113,7 @@ describe("dialog actions", () => {
     expect(icon()).toBe("연결의 보안이 낮아진다");
   });
 
-  it("blocked git confirm (cannot check what is lost, not dangerous): the disabled action secondary, the focused [Cancel] unfilled", () => {
+  it("blocked git confirm (cannot check what is lost, not dangerous): starts on [Cancel], the action is off", () => {
     // git/log/log-ops.ts 의 리셋 — 잃을 것이 없고 지문을 못 셌으면 danger 가 아니고 막힌다.
     render(
       <ConfirmDialog
@@ -125,8 +126,8 @@ describe("dialog actions", () => {
       />,
     );
     expect(answers()).toEqual([
-      ["리셋", "secondary", false],
       ["취소", "secondary", true],
+      ["리셋", "primary", false],
     ]);
     const confirm = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
       (b) => b.textContent === "리셋",

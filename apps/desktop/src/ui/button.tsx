@@ -127,3 +127,17 @@ export function Button({
     </UiButton>
   );
 }
+
+/**
+ * 글 속의 누르는 글자(커밋 해시 …). 글의 크기 · 글꼴을 따르고 줄 높이를 바꾸지 않는다. ui 의 `Link` 는 주소가 있어야 하고 `Button` 은 24px
+ * 상자라 문장 안에 두지 못한다. 줄 · 단추 줄에 따로 놓는 것은 `Button` 이다.
+ */
+export function TextButton({ className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={`text-ui-accent-text hover:underline ${className ?? ""}`}
+    />
+  );
+}

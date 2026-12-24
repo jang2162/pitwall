@@ -8,7 +8,7 @@
 //
 // 고른 커밋이 바뀌면 앞 요청의 답은 버린다.
 
-import { Button } from "../../ui/button";
+import { Button, TextButton } from "../../ui/button";
 import type {
   CombinedFile,
   DiffFile,
@@ -302,14 +302,13 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
               {commit.parents.length === 0
                 ? strings.root
                 : commit.parents.map((p) => (
-                    <button
+                    <TextButton
                       key={p}
-                      type="button"
-                      className="font-mono text-ui-accent-text hover:underline"
+                      className="font-mono"
                       onClick={() => props.onSelectCommit(p)}
                     >
                       {short(p)}
-                    </button>
+                    </TextButton>
                   ))}
             </dd>
             <dt className="text-ui-muted-foreground">{strings.containedIn}</dt>
@@ -362,13 +361,9 @@ function CombinedDetail(props: CommitDetailProps) {
         <ul aria-label={strings.commits(selected.length)}>
           {selected.map((hash) => (
             <li key={hash} className="flex gap-2 truncate">
-              <button
-                type="button"
-                className="shrink-0 font-mono text-ui-accent-text hover:underline"
-                onClick={() => props.onSelectCommit(hash)}
-              >
+              <TextButton className="shrink-0 font-mono" onClick={() => props.onSelectCommit(hash)}>
                 {short(hash)}
-              </button>
+              </TextButton>
               <span className="truncate">{props.subjectOf?.(hash) ?? ""}</span>
             </li>
           ))}

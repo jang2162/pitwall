@@ -19,7 +19,7 @@
 //   수 없음」 으로 알리면(`task.progress` 의 `cancellable: false` — 보내는 동안 그 연결로 듣는다) [취소] 는 「취소할 수 없음 — 끝을
 //   기다린다」 로 꺼진다(실기 V1 1회차 O-4).
 
-import * as Dialog from "../../ui/radix-dialog";
+import { Checkbox } from "@develma/ui";
 import {
   ERROR_CODE,
   type GitPushAfterCancel,
@@ -32,10 +32,10 @@ import {
 } from "@pitwall/rpc-client";
 import { useEffect, useRef, useState } from "react";
 
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
-import { type GitConfirm, SHEET } from "./git-dialogs";
+import { Dialog } from "../../ui/dialog";
+import type { GitConfirm } from "./git-dialogs";
 import { type GitDialogStrings, useGitDialogStrings } from "./strings";
 import { GIT_FAILED, errorText, shortHash } from "./undo";
 
@@ -154,7 +154,6 @@ export function PushDialog({
 }) {
   const T = useGitDialogStrings();
   const P = T.push;
-  useKeymapPopup(true);
   const [input, setInput] = useState<PushInput>(initial);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [notice, setNotice] = useState<string>();
@@ -328,186 +327,165 @@ export function PushDialog({
 
   const commits = load.kind === "ready" ? load.commits : undefined;
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && cancel()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="git-push-dialog"
-          className={SHEET}
-          onOpenAutoFocus={(e) => {
-            // 처음 포커스는 [취소] 다(강제 push 를 켜도 끄도). [푸시] 는 계획이 오기 전까지 꺼져 있어 거기에 둘 수 없다 — 전에는
-            // [푸시] 의 `autoFocus` 가 듣지 않아 Radix 가 첫 단추인 [취소] 를 골랐고, 그 동작을 직접 둔다(19-v1-plan V1-43 판정).
-            e.preventDefault();
-            (e.currentTarget as HTMLElement | null)
-              ?.querySelector<HTMLButtonElement>("[data-answer=cancel]")
-              ?.focus();
-          }}
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {T.common.onMachine(deps.machine, P.title)}
-          </Dialog.Title>
-          <Dialog.Description className="sr-only">{P.title}</Dialog.Description>
-          {unknown && (
-            <div role="alert" data-testid="git-push-unknown" className="flex flex-col gap-1">
-              <p className="text-ui-warning">{P.outcomeUnknown}</p>
-              {unknown.after && (
-                <p className="text-ui-sm">{rightAfterLine(P, unknown.after, unknown.remoteRef)}</p>
-              )}
-              {unknown.reread && (
-                <p data-testid="git-push-reread" className="text-ui-sm">
-                  {unknown.reread}
-                </p>
-              )}
-              <Button size="md" className="self-start" onClick={() => void reread()}>
-                {P.reread}
-              </Button>
-            </div>
-          )}
-          {notice && (
-            <p role="alert" data-testid="git-push-notice" className="text-ui-warning">
-              {notice}
-            </p>
-          )}
-          {load.kind === "loading" && <p className="text-ui-muted-foreground">{P.loading}</p>}
-          {load.kind === "failed" && (
-            <p role="alert" className="break-all text-ui-danger">
-              {load.message}
-            </p>
-          )}
-          {plan && plan.refusal && (
-            <div data-testid="git-push-refusal" className="flex flex-col gap-1">
-              <p className="text-ui-danger">{P.refused(plan.refusal.reason)}</p>
-              <p className="text-ui-sm text-ui-muted-foreground">{plan.refusal.message}</p>
-              {plan.refusal.candidates.length > 0 && (
-                <>
-                  <p>{P.candidates}</p>
-                  {plan.refusal.candidates.map((c) => (
-                    <Button
-                      size="md"
-                      key={c}
-                      title={c}
-                      data-candidate={c}
-                      onClick={() => {
-                        setNotice(undefined);
-                        setInput({ ...input, remoteRef: c });
-                      }}
-                    >
-                      <span className="truncate font-mono">{c}</span>
-                    </Button>
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-          {plan && plan.remoteRef !== null && (
-            <div className="flex flex-col gap-1">
-              <p data-testid="git-push-target" className="font-mono text-ui-sm">
-                {P.target(plan.branch, plan.remote, plan.remoteRef)}
-              </p>
-              {plan.target && (
-                <p className="text-ui-sm text-ui-muted-foreground">{P.source(plan.target)}</p>
-              )}
-              {plan.terminal && (
-                <div
-                  data-testid="git-push-terminal"
-                  className="rounded-sm border border-ui-border px-2 py-1 text-ui-sm"
-                >
-                  <p className="text-ui-warning">{P.terminal}</p>
-                  {terminalLines(P, plan.terminal).map((line) => (
-                    <p key={line} className="font-mono break-all">
-                      {line}
-                    </p>
-                  ))}
-                </div>
-              )}
-              {commits && (
-                <div className="flex min-h-0 flex-col gap-1">
-                  <p>
-                    {commits.commits.length === 0 ? P.noCommits : P.commits(commits.commits.length)}
-                  </p>
-                  {commits.commits.length > 0 && (
-                    <ul
-                      data-testid="git-push-commits"
-                      className="max-h-48 min-h-0 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm"
-                    >
-                      {commits.commits.map((c) => (
-                        <li key={c.hash} className="flex gap-2">
-                          <code className="text-ui-muted-foreground">{shortHash(c.hash)}</code>
-                          <span className="min-w-0 flex-1 truncate">{c.subject}</span>
-                          <span className="text-ui-muted-foreground">{c.author}</span>
-                        </li>
-                      ))}
-                      {commits.truncated && (
-                        <li className="text-ui-muted-foreground">{P.commitsMore}</li>
-                      )}
-                    </ul>
-                  )}
-                </div>
-              )}
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={setUpstream}
-                  onChange={(e) => setSetUpstream(e.target.checked)}
-                />
-                {P.setUpstream}
-              </label>
-              <label
-                className="flex items-center gap-2"
-                title={lease === null ? P.forceUnavailable : undefined}
-              >
-                <input
-                  type="checkbox"
-                  checked={force}
-                  disabled={lease === null}
-                  onChange={(e) => setForce(e.target.checked)}
-                />
-                <span className={force ? "text-ui-danger" : ""}>{P.force}</span>
-              </label>
-            </div>
-          )}
-          {rejected && (
-            <div data-testid="git-push-rejected" className="flex flex-col gap-1">
-              <p className="text-ui-danger">{P.rejected}</p>
-              <pre className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap">
-                {rejected}
-              </pre>
-            </div>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            {rejected && deps.pull && (
-              <Button
-                size="md"
-                onClick={() => {
-                  onClose();
-                  deps.pull?.();
-                }}
-              >
-                {P.pull}
-              </Button>
-            )}
-            {/* 강제 push 는 되돌릴 수 없어 danger 다. 체크 상자를 켜고 끌 때 단추가 옮겨 다니지 않게 자리는 그대로 둔다. */}
+    <Dialog
+      size="lg"
+      isDismissable
+      testId="git-push-dialog"
+      title={T.common.onMachine(deps.machine, P.title)}
+      onClose={cancel}
+      footer={
+        <>
+          {rejected && deps.pull && (
             <Button
-              variant={force ? "danger" : "secondary"}
               size="md"
-              data-answer="send"
-              disabled={!plan || plan.remoteRef === null || sending}
-              onClick={() => void send()}
+              className="mr-auto"
+              onClick={() => {
+                onClose();
+                deps.pull?.();
+              }}
             >
-              {sending ? P.sending : force ? P.forceConfirm : P.send}
+              {P.pull}
             </Button>
-            {/* 처음 포커스(Enter)인 [취소] 가 오른쪽 끝 — 다른 위험 확인과 같다(ui/button.tsx). */}
-            <Button
-              size="md"
-              data-answer="cancel"
-              disabled={cancelling || uncancellable}
-              onClick={cancel}
-            >
-              {uncancellable ? P.uncancellable : cancelling ? P.cancelling : T.common.cancel}
+          )}
+          {/* 처음 포커스는 [취소] 다(강제 push 를 켜도 끄도). [푸시] 는 계획이 오기 전까지 꺼져 있어 거기에 둘 수 없다. */}
+          <Button
+            size="md"
+            autoFocus
+            data-answer="cancel"
+            disabled={cancelling || uncancellable}
+            onClick={cancel}
+          >
+            {uncancellable ? P.uncancellable : cancelling ? P.cancelling : T.common.cancel}
+          </Button>
+          <Button
+            variant={force ? "danger" : "primary"}
+            size="md"
+            data-answer="send"
+            disabled={!plan || plan.remoteRef === null || sending}
+            onClick={() => void send()}
+          >
+            {sending ? P.sending : force ? P.forceConfirm : P.send}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {unknown && (
+          <div role="alert" data-testid="git-push-unknown" className="flex flex-col gap-1">
+            <p className="text-ui-warning">{P.outcomeUnknown}</p>
+            {unknown.after && (
+              <p className="text-ui-sm">{rightAfterLine(P, unknown.after, unknown.remoteRef)}</p>
+            )}
+            {unknown.reread && (
+              <p data-testid="git-push-reread" className="text-ui-sm">
+                {unknown.reread}
+              </p>
+            )}
+            <Button size="md" className="self-start" onClick={() => void reread()}>
+              {P.reread}
             </Button>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        )}
+        {notice && (
+          <p role="alert" data-testid="git-push-notice" className="text-ui-warning">
+            {notice}
+          </p>
+        )}
+        {load.kind === "loading" && <p className="text-ui-muted-foreground">{P.loading}</p>}
+        {load.kind === "failed" && (
+          <p role="alert" className="break-all text-ui-danger">
+            {load.message}
+          </p>
+        )}
+        {plan && plan.refusal && (
+          <div data-testid="git-push-refusal" className="flex flex-col gap-1">
+            <p className="text-ui-danger">{P.refused(plan.refusal.reason)}</p>
+            <p className="text-ui-sm text-ui-muted-foreground">{plan.refusal.message}</p>
+            {plan.refusal.candidates.length > 0 && (
+              <>
+                <p>{P.candidates}</p>
+                {plan.refusal.candidates.map((c) => (
+                  <Button
+                    size="md"
+                    key={c}
+                    title={c}
+                    data-candidate={c}
+                    onClick={() => {
+                      setNotice(undefined);
+                      setInput({ ...input, remoteRef: c });
+                    }}
+                  >
+                    <span className="truncate font-mono">{c}</span>
+                  </Button>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+        {plan && plan.remoteRef !== null && (
+          <div className="flex flex-col gap-1">
+            <p data-testid="git-push-target" className="font-mono text-ui-sm">
+              {P.target(plan.branch, plan.remote, plan.remoteRef)}
+            </p>
+            {plan.target && (
+              <p className="text-ui-sm text-ui-muted-foreground">{P.source(plan.target)}</p>
+            )}
+            {plan.terminal && (
+              <div
+                data-testid="git-push-terminal"
+                className="rounded-sm border border-ui-border px-2 py-1 text-ui-sm"
+              >
+                <p className="text-ui-warning">{P.terminal}</p>
+                {terminalLines(P, plan.terminal).map((line) => (
+                  <p key={line} className="font-mono break-all">
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
+            {commits && (
+              <div className="flex min-h-0 flex-col gap-1">
+                <p>
+                  {commits.commits.length === 0 ? P.noCommits : P.commits(commits.commits.length)}
+                </p>
+                {commits.commits.length > 0 && (
+                  <ul
+                    data-testid="git-push-commits"
+                    className="max-h-48 min-h-0 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm"
+                  >
+                    {commits.commits.map((c) => (
+                      <li key={c.hash} className="flex gap-2">
+                        <code className="text-ui-muted-foreground">{shortHash(c.hash)}</code>
+                        <span className="min-w-0 flex-1 truncate">{c.subject}</span>
+                        <span className="text-ui-muted-foreground">{c.author}</span>
+                      </li>
+                    ))}
+                    {commits.truncated && (
+                      <li className="text-ui-muted-foreground">{P.commitsMore}</li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            )}
+            <Checkbox isSelected={setUpstream} onChange={setSetUpstream}>
+              {P.setUpstream}
+            </Checkbox>
+            <span title={lease === null ? P.forceUnavailable : undefined} className="self-start">
+              <Checkbox isSelected={force} isDisabled={lease === null} onChange={setForce}>
+                <span className={force ? "text-ui-danger" : ""}>{P.force}</span>
+              </Checkbox>
+            </span>
+          </div>
+        )}
+        {rejected && (
+          <div data-testid="git-push-rejected" className="flex flex-col gap-1">
+            <p className="text-ui-danger">{P.rejected}</p>
+            <pre className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap">
+              {rejected}
+            </pre>
+          </div>
+        )}
+      </div>
+    </Dialog>
   );
 }

@@ -7,14 +7,13 @@
 // 같다(실기 3회차 O-10). 보내는 동안은 그 머신을 쥔다(`hold`) — 활성 체크아웃을 바꿔도 그 머신 연결이 닫혀 결과(「업데이트했다」 알림)를
 // 잃지 않게.
 
-import * as Dialog from "../../ui/radix-dialog";
+import { Field, NativeSelect, Radio, RadioGroup } from "@develma/ui";
 import type { GitPullMode, GitRefs, RpcClient } from "@pitwall/rpc-client";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
-import { useKeymapPopup } from "../../keymap/keymap-provider";
 import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
-import { SHEET } from "./git-dialogs";
+import { Dialog } from "../../ui/dialog";
 import { useGitDialogStrings } from "./strings";
 import { errorText } from "./undo";
 
@@ -33,7 +32,7 @@ export interface PullDeps {
 export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void }) {
   const T = useGitDialogStrings();
   const P = T.pull;
-  useKeymapPopup(true);
+  const hint = useId();
   const [refs] = useState(() => deps.refs());
   const head = refs?.branches.find((b) => b.head);
   const upstream = head?.upstream ?? null;
@@ -94,72 +93,63 @@ export function PullDialog({ deps, onClose }: { deps: PullDeps; onClose(): void 
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && cancel()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content data-testid="git-pull-dialog" className={SHEET}>
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {T.common.onMachine(deps.machine, P.title)}
-          </Dialog.Title>
-          <Dialog.Description className="text-ui-muted-foreground">
-            {upstream ? P.upstream(upstream.name) : P.noUpstream}
-          </Dialog.Description>
-          <fieldset className="flex items-center gap-3">
-            <legend className="sr-only">{P.mode}</legend>
-            <span>{P.mode}</span>
-            {(["merge", "rebase"] as const).map((m) => (
-              <label key={m} className="flex items-center gap-1">
-                <input
-                  type="radio"
-                  name="git-pull-mode"
-                  value={m}
-                  checked={mode === m}
-                  onChange={() => setMode(m)}
-                />
-                {m === "merge" ? P.merge : P.rebase}
-              </label>
+    <Dialog
+      size="lg"
+      isDismissable
+      testId="git-pull-dialog"
+      title={T.common.onMachine(deps.machine, P.title)}
+      aria-describedby={hint}
+      onClose={cancel}
+      footer={
+        <>
+          <Button size="md" data-answer="cancel" onClick={cancel}>
+            {T.common.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            autoFocus
+            disabled={chosen === "" || sending}
+            onClick={() => void send()}
+          >
+            {P.send}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p id={hint} className="text-ui-muted-foreground">
+          {upstream ? P.upstream(upstream.name) : P.noUpstream}
+        </p>
+        <Field label={P.mode}>
+          <RadioGroup
+            orientation="horizontal"
+            value={mode}
+            onChange={(value) => setMode(value as GitPullMode)}
+          >
+            <Radio value="merge">{P.merge}</Radio>
+            <Radio value="rebase">{P.rebase}</Radio>
+          </RadioGroup>
+        </Field>
+        <Field label={P.branch}>
+          <NativeSelect value={chosen} onChange={(e) => setChosen(e.target.value)}>
+            {!upstream && <option value="">—</option>}
+            {remotes.map((r) => (
+              <option key={r.refName} value={r.refName}>
+                {r.name}
+              </option>
             ))}
-          </fieldset>
-          <label className="flex items-center gap-3">
-            <span>{P.branch}</span>
-            <select
-              aria-label={P.branch}
-              value={chosen}
-              onChange={(e) => setChosen(e.target.value)}
-              className="min-w-0 flex-1 rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5"
-            >
-              {!upstream && <option value="">—</option>}
-              {remotes.map((r) => (
-                <option key={r.refName} value={r.refName}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {error && (
-            <pre
-              role="alert"
-              className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap text-ui-danger"
-            >
-              {error}
-            </pre>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button size="md" data-answer="cancel" onClick={cancel}>
-              {T.common.cancel}
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              autoFocus
-              disabled={chosen === "" || sending}
-              onClick={() => void send()}
-            >
-              {P.send}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </NativeSelect>
+        </Field>
+        {error && (
+          <pre
+            role="alert"
+            className="max-h-40 overflow-auto rounded-sm border border-ui-border px-2 py-1 text-ui-sm whitespace-pre-wrap text-ui-danger"
+          >
+            {error}
+          </pre>
+        )}
+      </div>
+    </Dialog>
   );
 }

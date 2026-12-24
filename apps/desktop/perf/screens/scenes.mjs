@@ -1,7 +1,8 @@
 // 화면 검사의 장면. `open` 은 창을 연 뒤 그 화면까지 가는 길이다. 역할과 이름으로 찾아 옮기기 전 · 후의 빌드에 같은 길을 쓴다.
 
-import { ROOT } from "./data.mjs";
 import { runAction } from "./browser.mjs";
+import { ROOT } from "./data.mjs";
+import { gitAnswers } from "./git-data.mjs";
 
 const settle = (page, ms = 250) => page.waitForTimeout(ms);
 
@@ -190,6 +191,91 @@ export const SCENES = {
     open: async (p) => {
       await p.getByText("admin-console").last().click({ button: "right" });
       await p.getByRole("menu").waitFor();
+    },
+  },
+  "git-log": {
+    kind: "project",
+    overrides: gitAnswers(),
+    open: action("toolWindow.git", async (p) => {
+      await p
+        .getByText("Round invoice totals")
+        .first()
+        .waitFor({ state: "attached" })
+        .catch(() => {});
+      await settle(p, 500);
+    }),
+  },
+  "git-log-filter": {
+    kind: "project",
+    overrides: gitAnswers(),
+    open: action("toolWindow.git", async (p) => {
+      await settle(p, 400);
+      await p.getByRole("button", { name: "날짜" }).click();
+      await p.getByRole("dialog", { name: "날짜" }).waitFor();
+    }),
+  },
+  "git-history": {
+    kind: "project",
+    overrides: gitAnswers(),
+    open: async (p) => {
+      await openFile(p, "src", "TaxRules.kt");
+      await runAction(p, "git.showFileHistory");
+      await p.locator("[data-git-history-row]").first().waitFor();
+    },
+  },
+  "git-branches": {
+    kind: "project",
+    overrides: gitAnswers(),
+    open: action("git.branches", (p) => p.locator("[data-git-popup]").waitFor()),
+  },
+  "dialog-git-push": {
+    kind: "project",
+    overrides: gitAnswers(),
+    open: action("git.push.open", (p) => p.getByText("Split tax rules").first().waitFor()),
+  },
+  "dialog-git-pull": {
+    kind: "project",
+    overrides: gitAnswers(),
+    open: action("git.pull.open", (p) => p.getByRole("dialog").waitFor()),
+  },
+  "dialog-git-conflicts": {
+    kind: "project",
+    overrides: gitAnswers({ operation: true }),
+    open: action("git.resolveConflicts", (p) => p.getByText("diagram.png").waitFor()),
+  },
+  "dialog-git-abort": {
+    kind: "project",
+    overrides: gitAnswers({ operation: true }),
+    open: action("git.abortOperation", (p) =>
+      p.locator("[role=dialog], [role=alertdialog]").waitFor(),
+    ),
+  },
+  "dialog-git-branch-name": {
+    kind: "project",
+    overrides: gitAnswers(),
+    open: action("git.branches", async (p) => {
+      await p.locator("[cmdk-item]").filter({ hasText: "새 브랜치" }).first().click();
+      await p.locator("[data-testid=git-branch-dialog]").waitFor();
+    }),
+  },
+  "dialog-git-askpass": {
+    kind: "project",
+    open: async (p) => {
+      await project(p);
+      await p.evaluate(() =>
+        window.__stream("git.prompts", {
+          kind: "open",
+          prompt: {
+            promptId: 7,
+            request: {
+              kind: "askpass",
+              text: "The authenticity of host 'mini (10.0.0.1)' can't be established.\nED25519 key fingerprint is SHA256:demo.\nAre you sure you want to continue connecting (yes/no/[fingerprint])?",
+              hint: "secret",
+            },
+          },
+        }),
+      );
+      await p.getByText("authenticity").waitFor();
     },
   },
   "popup-search-everywhere": { kind: "project", open: action("search.everywhere") },

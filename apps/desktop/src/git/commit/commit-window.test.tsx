@@ -842,7 +842,7 @@ const dialogButton = (dialog: HTMLElement, label: string) =>
 
 /** 위험 표시가 있고 처음 포커스가 취소다(M2-20 의 다른 확인과 같다). */
 function expectDanger(dialog: HTMLElement) {
-  expect(dialog.dataset.danger).toBe("true");
+  expect(dialog.getAttribute("role")).toBe("alertdialog");
   expect(dialog.querySelector('[aria-label="Pitwall 에서 되돌릴 수 없다"]')).not.toBeNull();
   expect(document.activeElement).toBe(dialogButton(dialog, "취소"));
 }
