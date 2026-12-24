@@ -10,6 +10,7 @@
 //   툴 윈도우가 넘긴다 — 키맵 없이 목록만 그리는 측정 하네스는 넘기지 않는다.
 // - stash 는 목록 끝의 그룹이다: 만들기(메시지를 묻는다, untracked 포함 체크) · 적용 · 꺼내기 · 버리기(확인).
 
+import { Checkbox, Textarea } from "@develma/ui";
 import type { StashEntry } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { IDockviewPanelProps } from "dockview-react";
@@ -17,7 +18,10 @@ import { ChevronDown, ChevronRight, FileDiff, History, RefreshCw, Undo2 } from "
 import {
   type KeyboardEvent,
   type ReactNode,
+  memo,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +31,7 @@ import {
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { Button } from "../../ui/button";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
+import { tooltipAttributes } from "../../ui/tooltip-dom";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
@@ -58,7 +63,7 @@ import {
 } from "./commit-state";
 import { type GitCommitStrings, useGitCommitStrings } from "./strings";
 
-/** 목록 한 행의 높이(px). */
+/** 목록 한 행의 높이(px). 다른 트리와 같다 — stash 행의 단추(24px)는 테두리가 없어 위아래 1px 넘치는 것이 보이지 않는다. */
 export const ROW = 22;
 
 /** 창의 git 상태의 그룹. 상태가 바뀔 때만 다시 묶는다. */
@@ -102,41 +107,46 @@ export function previewSpec(item: CommitItem): GitDocumentSpec | undefined {
   return undefined;
 }
 
-function Checkbox({
-  state,
-  label,
-  disabled,
-  onToggle,
-}: {
+type StageCheckProps<T> = {
   state: CheckState;
   label: string;
   disabled?: boolean;
-  onToggle(): void;
-}) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = state === "mixed";
-  }, [state]);
-  if (state === "none") return <span className="w-[13px] flex-none" />;
+  target: T;
+  onToggle(target: T): void;
+};
+
+/**
+ * 체크 = 스테이징. 누른 때 바꾸지 않는다 — 다시 읽은 git 상태가 정한다.
+ *
+ * `memo` 를 떼지 않는다. 고르거나 굴릴 때마다 목록이 다시 그려지는데, ui 의 `Checkbox` 는 줄 수만큼 다시 그리기에
+ * 무겁다. 그래서 `target` 과 `onToggle` 은 목록이 다시 그려져도 같은 값이어야 한다.
+ */
+const StageCheck = memo(function StageCheck<T>({
+  state,
+  label,
+  disabled,
+  target,
+  onToggle,
+}: StageCheckProps<T>) {
+  if (state === "none") return <span className="w-[14px] flex-none" />;
   return (
-    <input
-      ref={ref}
-      type="checkbox"
-      aria-label={label}
-      title={label}
+    // 행을 고르거나 접는 클릭과 겹치지 않게 여기서 멈춘다.
+    <span
       data-commit-check={state}
-      checked={state === "checked"}
-      disabled={disabled}
+      {...tooltipAttributes(label)}
       onClick={(e) => e.stopPropagation()}
-      onChange={(e) => {
-        // 체크는 다시 읽은 상태가 정한다 — 누른 때 바꾸지 않는다.
-        e.preventDefault();
-        onToggle();
-      }}
-      className="h-[13px] w-[13px] flex-none"
-    />
+      className="flex flex-none items-center"
+    >
+      <Checkbox
+        aria-label={label}
+        isSelected={state === "checked"}
+        isIndeterminate={state === "mixed"}
+        isDisabled={disabled === true}
+        onChange={() => onToggle(target)}
+      />
+    </span>
   );
-}
+}) as <T>(props: StageCheckProps<T>) => ReactNode;
 
 function ToolButton({
   label,
@@ -414,6 +424,14 @@ function CommitList({
   });
   useEffect(() => onDrawn?.());
 
+  // `StageCheck` 에 늘 같은 함수를 준다.
+  const latest = useRef({ onToggleGroup, onToggleItem });
+  useLayoutEffect(() => {
+    latest.current = { onToggleGroup, onToggleItem };
+  });
+  const toggleGroup = useCallback((g: CommitGroup) => latest.current.onToggleGroup(g), []);
+  const toggleItem = useCallback((i: CommitItem) => latest.current.onToggleItem(i), []);
+
   const fileRows = rows.flatMap((r) => (r.kind === "file" ? [r.item] : []));
   const onKeyDown = (e: KeyboardEvent) => {
     const current = fileRows.findIndex((i) => i.key === selected.at(-1));
@@ -481,11 +499,12 @@ function CommitList({
                   ) : (
                     <ChevronRight size={12} aria-hidden />
                   )}
-                  <Checkbox
+                  <StageCheck
                     state={check}
                     disabled={disabled}
                     label={row.group === "staged" ? T.list.unstageAll : T.list.stageAll}
-                    onToggle={() => onToggleGroup(row.group)}
+                    target={row.group}
+                    onToggle={toggleGroup}
                   />
                   <span className="truncate">
                     {T.groups.count(GROUP_NAME[row.group](T), row.count)}
@@ -517,11 +536,12 @@ function CommitList({
                   onDoubleClick={() => onOpen(item)}
                   className={`flex cursor-default items-center gap-1.5 pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"}`}
                 >
-                  <Checkbox
+                  <StageCheck
                     state={itemCheck(item)}
                     disabled={disabled}
                     label={item.group === "staged" ? T.list.unstage : T.list.stage}
-                    onToggle={() => onToggleItem(item)}
+                    target={item}
+                    onToggle={toggleItem}
                   />
                   <span className={`truncate ${gitToneClass({ tone: item.tone })}`}>{name}</span>
                   {dir && (
@@ -566,24 +586,25 @@ function CommitList({
                       {row.count > 0 ? T.groups.count(T.groups.stash, row.count) : T.groups.stash}
                     </span>
                   </button>
-                  <label className="ml-auto flex items-center gap-1 text-ui-sm font-normal text-ui-muted-foreground">
-                    <input
-                      type="checkbox"
-                      data-commit-stash-untracked=""
-                      checked={includeUntracked}
-                      onChange={(e) => commitPanel.setState({ includeUntracked: e.target.checked })}
-                    />
-                    {T.stash.includeUntracked}
-                  </label>
-                  <button
-                    type="button"
+                  <span
+                    data-commit-stash-untracked=""
+                    className="ml-auto flex min-w-0 items-center text-ui-sm font-normal text-ui-muted-foreground"
+                  >
+                    <Checkbox
+                      isSelected={includeUntracked}
+                      onChange={(on) => commitPanel.setState({ includeUntracked: on })}
+                    >
+                      <span className="text-ui-sm">{T.stash.includeUntracked}</span>
+                    </Checkbox>
+                  </span>
+                  <Button
+                    variant="ghost"
                     data-commit-stash-create=""
                     disabled={disabled}
                     onClick={onStashCreate}
-                    className="rounded-sm px-1 text-ui-sm font-normal text-ui-accent-text hover:bg-ui-hover disabled:opacity-40"
                   >
                     {T.stash.create}
-                  </button>
+                  </Button>
                 </div>
               );
             }
@@ -597,21 +618,20 @@ function CommitList({
                 style={{ ...style, paddingLeft: 20 }}
                 className="group flex cursor-default items-center gap-1.5 pr-1 hover:bg-ui-hover"
               >
-                <span className="flex-none font-mono text-ui-sm text-ui-muted-foreground">
+                <span className="min-w-0 truncate font-mono text-ui-sm text-ui-muted-foreground">
                   {`stash@{${stash.index}}`}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{stash.message}</span>
                 {(["apply", "pop", "drop"] as const).map((how) => (
-                  <button
+                  <Button
                     key={how}
-                    type="button"
+                    variant="ghost"
                     data-commit-stash-action={how}
                     disabled={disabled}
                     onClick={() => onStash(stash, how)}
-                    className={`flex-none rounded-sm px-1 text-ui-sm hover:bg-ui-active disabled:opacity-40 ${how === "drop" ? "text-ui-danger" : "text-ui-accent-text"}`}
                   >
                     {T.stash[how]}
-                  </button>
+                  </Button>
                 ))}
               </div>
             );
@@ -641,13 +661,13 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
             <span className={output.failed ? "text-git-deleted" : "text-ui-muted-foreground"}>
               {output.failed ? T.result.outputFailed : T.result.output}
             </span>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              className="ml-auto"
               onClick={() => commitPanel.setState({ output: undefined })}
-              className="ml-auto rounded-sm px-1 text-ui-muted-foreground hover:bg-ui-hover"
             >
               {T.result.close}
-            </button>
+            </Button>
           </div>
           <pre className="min-h-0 overflow-auto px-1.5 pb-1 font-mono text-ui-sm whitespace-pre-wrap select-text">
             {output.text}
@@ -659,6 +679,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         <Button
           variant="ghost"
           size="icon"
+          muted
           aria-label={T.message.history}
           data-commit-history=""
           onClick={() => setHistory((h) => (h ? undefined : feature.history()))}
@@ -695,36 +716,30 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
           </div>
         )}
       </div>
-      <textarea
+      <Textarea
+        size="sm"
+        rows={5}
         data-commit-message=""
         aria-label={T.message.label}
         placeholder={T.message.label}
         value={message}
-        readOnly={busy}
+        readonly={busy}
         aria-busy={busy}
         spellCheck={false}
         onChange={(e) => setMessage(e.target.value)}
-        className="h-[96px] min-h-[48px] resize-y rounded-sm border border-ui-border bg-editor-background px-1.5 py-1 font-mono text-ui-sm text-ui-foreground outline-none focus:border-ui-accent"
+        className="font-mono"
       />
       <div className="flex items-center gap-3 text-ui-sm">
-        <label className="flex items-center gap-1">
-          <input
-            type="checkbox"
-            data-commit-amend=""
-            checked={amend}
-            onChange={(e) => void setAmend(feature, e.target.checked)}
-          />
-          {T.message.amend}
-        </label>
-        <label className="flex items-center gap-1">
-          <input
-            type="checkbox"
-            data-commit-signoff=""
-            checked={signoff}
-            onChange={(e) => commitPanel.setState({ signoff: e.target.checked })}
-          />
-          {T.message.signoff}
-        </label>
+        <span data-commit-amend="">
+          <Checkbox isSelected={amend} onChange={(on) => void setAmend(feature, on)}>
+            {T.message.amend}
+          </Checkbox>
+        </span>
+        <span data-commit-signoff="">
+          <Checkbox isSelected={signoff} onChange={(on) => commitPanel.setState({ signoff: on })}>
+            {T.message.signoff}
+          </Checkbox>
+        </span>
       </div>
       <div className="flex items-center gap-1.5">
         <Button

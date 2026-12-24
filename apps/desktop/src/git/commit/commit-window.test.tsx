@@ -595,14 +595,14 @@ it("prefills commit.template and drops its untouched comment lines on commit", a
 it("fills the HEAD message for amend and restores the box when amend is turned off", async () => {
   await openCommitWindow();
   await type("draft");
-  await click(document.querySelector("[data-commit-amend]")!);
+  await click(document.querySelector("[data-commit-amend] input")!);
   // 칸이 비어 있지 않으면 덮지 않는다.
   expect(messageBox()!.value).toBe("draft");
-  await click(document.querySelector("[data-commit-amend]")!);
+  await click(document.querySelector("[data-commit-amend] input")!);
   await type("");
-  await click(document.querySelector("[data-commit-amend]")!);
+  await click(document.querySelector("[data-commit-amend] input")!);
   await vi.waitFor(() => expect(messageBox()!.value).toBe(host.headMessage));
-  await click(document.querySelector("[data-commit-signoff]")!);
+  await click(document.querySelector("[data-commit-signoff] input")!);
   await act(async () => {
     windowRegistry().run("git.commit.run");
   });
@@ -665,10 +665,10 @@ it("shows that there are no changes outside the tree", async () => {
 it("stages a file with its checkbox and unstages it from the staged group", async () => {
   host.entries = [{ ...MODIFIED, staged: "added", unstaged: null, path: "src/new.rs" }, MODIFIED];
   await openCommitWindow();
-  await click(row("changes:src/app.rs")!.querySelector("[data-commit-check]")!);
+  await click(row("changes:src/app.rs")!.querySelector("[data-commit-check] input")!);
   await vi.waitFor(() => expect(calls("git.stage")).toHaveLength(1));
   expect(calls("git.stage")[0]!.params.paths).toEqual(["src/app.rs"]);
-  await click(row("staged:src/new.rs")!.querySelector("[data-commit-check]")!);
+  await click(row("staged:src/new.rs")!.querySelector("[data-commit-check] input")!);
   await vi.waitFor(() => expect(calls("git.unstage")).toHaveLength(1));
   expect(calls("git.unstage")[0]!.params.paths).toEqual(["src/new.rs"]);
 });
@@ -1077,7 +1077,7 @@ it("offers [Undo] after amend through git.undo.offer and resets soft to the prev
   host.entries = [{ ...MODIFIED, staged: "modified" }];
   host.moved = DISCARD.amend.moved;
   await openCommitWindow();
-  await click(document.querySelector("[data-commit-amend]")!);
+  await click(document.querySelector("[data-commit-amend] input")!);
   await vi.waitFor(() => expect(messageBox()!.value).toBe(host.headMessage));
   await act(async () => {
     windowRegistry().run("git.commit.run");
