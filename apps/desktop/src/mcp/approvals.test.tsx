@@ -1146,6 +1146,73 @@ it("does not take a key meant for the dialog above for a Deny; a press of the po
   expect(f.answers).toHaveLength(2);
 });
 
+/** 파괴 문장이 있어 연결 이름(`prod-main`)을 쳐야 허용되는 요청. */
+const dropTable = (text: string) =>
+  request({
+    tier: "dangerous",
+    answers: ["deny", "once"],
+    plan: { ...request().plan, changes: [sql([stmt(0, "destructive", text)])] },
+  });
+const nameField = () =>
+  dialog()!.querySelector<HTMLInputElement>("[data-testid=mcp-approval-name]")!;
+
+it("a request that comes again with other contents is locked again, and loses the typed name", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  await f.push(open(dropTable("DROP TABLE a")));
+  await advance(ARM_DELAY_MS);
+  type(nameField(), "prod-main");
+  expect(button("once")!.disabled).toBe(false);
+  pointerDown(button("once")!);
+  await f.push(open(dropTable("DROP TABLE b")));
+  expect(dialog()!.textContent).toContain("DROP TABLE b");
+  expect(button("once")!.disabled).toBe(true);
+  expect(nameField().value).toBe("");
+  // 바뀌기 전에 시작한 누름은 잠금이 풀리고 이름을 다시 친 뒤에 떼도 답이 아니다.
+  type(nameField(), "prod-main");
+  await advance(ARM_DELAY_MS - 1);
+  expect(button("once")!.disabled).toBe(true);
+  await advance(1);
+  await clickAt(button("once")!);
+  expect(f.answers).toEqual([]);
+  pointerDown(button("once")!);
+  await clickAt(button("once")!);
+  expect(f.answers).toEqual([{ id: 1, answer: "once" }]);
+});
+
+it("an id the Host uses again after closing it is a new request", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  await f.push(open(request()));
+  await advance(ARM_DELAY_MS);
+  // 한꺼번에 와서 그 사이에 그려지지 않는다.
+  await f.push({ kind: "closed", id: 1 }, open(request({ tool: "other_tool" })));
+  expect(text("mcp-approval-tool")).toBe("other_tool");
+  expect(button("once")!.disabled).toBe(true);
+});
+
+it("the same request coming again keeps the lock open and the typed name", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  const same = dropTable("DROP TABLE a");
+  await f.push(open(same));
+  await advance(ARM_DELAY_MS);
+  type(nameField(), "prod-main");
+  await f.push(open(structuredClone(same)));
+  expect(button("once")!.disabled).toBe(false);
+  expect(f.notices).toHaveLength(1);
+});
+
+it("a dismissed request that comes again with other contents shows itself again", async () => {
+  const f = await mount();
+  await f.push(open(request()));
+  press("Escape", dialog());
+  expect(dialog()).toBeNull();
+  await f.push(open(request({ tool: "other_tool" })));
+  expect(text("mcp-approval-tool")).toBe("other_tool");
+  expect(f.notices).toHaveLength(2);
+});
+
 it("the app's default lock is ARM_DELAY_MS", async () => {
   expect(ARM_DELAY_MS).toBeGreaterThanOrEqual(500);
   fakeClock();

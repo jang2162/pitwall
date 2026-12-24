@@ -198,7 +198,7 @@ export function WindowApprovals({
   if (!current || waiting) return null;
   return (
     <ApprovalDialog
-      key={current.id}
+      key={state.shown.get(current.id)}
       request={current}
       index={state.requests.indexOf(current) + 1}
       total={state.requests.length}

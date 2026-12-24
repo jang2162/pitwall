@@ -26,11 +26,24 @@ export interface ApprovalsState {
   readonly front: number | undefined;
   /** 다시 연 횟수(`reveal` 마다 하나). 이미 떠 있던 요청을 다시 열어도 다이얼로그가 허용 단추를 다시 잠근다. */
   readonly revealed: number;
+  /**
+   * 요청 id → 그 내용의 번호. 같은 id 로 다른 내용이 오면 새 번호다 — 다이얼로그가 이것으로 새로 그려져 잠금 · 쳐 둔 이름 · 누르던
+   * 단추가 처음으로 돌아간다(approvals-host.tsx 의 `key`). 읽은 것과 다른 내용을 허용하지 않게.
+   */
+  readonly shown: ReadonlyMap<number, number>;
 }
 
 export type ApprovalStore = StoreApi<ApprovalsState>;
 
-const EMPTY: ApprovalsState = { requests: [], dismissed: new Set(), front: undefined, revealed: 0 };
+const EMPTY: ApprovalsState = {
+  requests: [],
+  dismissed: new Set(),
+  front: undefined,
+  revealed: 0,
+  shown: new Map(),
+};
+
+let lastShown = 0;
 
 export function createApprovalStore(): ApprovalStore {
   return createStore<ApprovalsState>(() => EMPTY);
@@ -78,13 +91,28 @@ export function resetApprovals(store: ApprovalStore = approvalStore): void {
   store.setState(EMPTY, true);
 }
 
-/** 새 요청(같은 id 가 다시 오면 — 듣기를 다시 열었을 때 — 바꿔 넣는다). */
-export function opened(store: ApprovalStore, request: McpApprovalRequest): void {
-  store.setState((s) => ({
-    requests: [...s.requests.filter((r) => r.id !== request.id), request].sort(
-      (a, b) => a.id - b.id,
-    ),
-  }));
+/**
+ * 온 요청을 넣는다. 처음 보는 내용이면 참. 같은 id 로 같은 내용이 다시 온 것(듣기를 다시 열었을 때)은 아무것도 바꾸지 않는다 — 사람이
+ * 읽던 것 그대로다. 내용이 다르면 새 요청으로 다룬다: 번호가 바뀌고, Esc 로 닫아 둔 것도 다시 뜬다.
+ *
+ * 지금 Host 는 떠 있는 요청의 내용을 바꾸지 않는다(crates/pw-mcp/src/approval.rs — id 는 하나씩 늘고 다시 보낼 때는 같은 사본이다).
+ * 다만 id 는 Host 가 다시 뜨면 1 부터라 겹칠 수 있고, 다른 머신의 Host 는 이 앱과 판이 다를 수 있어 창이 스스로 지킨다.
+ */
+export function opened(store: ApprovalStore, request: McpApprovalRequest): boolean {
+  const before = store.getState().requests.find((r) => r.id === request.id);
+  if (before && JSON.stringify(before) === JSON.stringify(request)) return false;
+  store.setState((s) => {
+    const dismissed = new Set(s.dismissed);
+    dismissed.delete(request.id);
+    return {
+      requests: [...s.requests.filter((r) => r.id !== request.id), request].sort(
+        (a, b) => a.id - b.id,
+      ),
+      dismissed,
+      shown: new Map(s.shown).set(request.id, ++lastShown),
+    };
+  });
+  return true;
 }
 
 /** 그 요청이 끝났다(Host 의 닫힘 · 답함 · 시한). */
@@ -93,7 +121,10 @@ export function closed(store: ApprovalStore, id: number): void {
     if (!s.requests.some((r) => r.id === id)) return s;
     const dismissed = new Set(s.dismissed);
     dismissed.delete(id);
+    const shown = new Map(s.shown);
+    shown.delete(id);
     return {
+      shown,
       requests: s.requests.filter((r) => r.id !== id),
       dismissed,
       front: s.front === id ? undefined : s.front,
@@ -164,9 +195,7 @@ export function listenApprovals(
           closed(store, event.id);
           continue;
         }
-        const known = store.getState().requests.some((r) => r.id === event.request.id);
-        opened(store, event.request);
-        if (!known) onOpen?.(event.request);
+        if (opened(store, event.request)) onOpen?.(event.request);
       }
     } catch (error) {
       if (!abort.signal.aborted)
