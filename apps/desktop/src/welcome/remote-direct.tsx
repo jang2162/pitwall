@@ -6,15 +6,16 @@
 //   쓰지 않는다. 페어링(`remote.pairDirect`)은 Noise 위 PAKE 라, 코드를 모르는 Relay(가짜 광고 · 주소 가로채기)와는 되지 않는다.
 // - 끝나면 직접 연결 전용 호스트 항목이 목록에 생긴다(그 머신 id 만 받는다).
 
+import { TextInput } from "@develma/ui";
 import type { RemoteDiscovered } from "@pitwall/rpc-client";
 import { useState } from "react";
 
 import { useHost } from "../rpc/host";
 import { Button } from "../ui/button";
+import { MONO_TEXT } from "../ui/inputs";
 import type { WelcomeStrings } from "./strings";
 
 const LOG = "[remote-direct]";
-const FIELD = "rounded-sm border border-ui-border bg-ui-panel px-1";
 
 /** 코드 칸의 값에서 숫자만(`123 456` 도 받는다). */
 export function codeDigits(text: string): string {
@@ -149,8 +150,9 @@ export function DirectPair({
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1">
           {T.address}
-          <input
-            className={FIELD}
+          <TextInput
+            size="sm"
+            className="w-40"
             value={address}
             spellCheck={false}
             onChange={(e) => setAddress(e.currentTarget.value)}
@@ -158,8 +160,9 @@ export function DirectPair({
         </label>
         <label className="flex items-center gap-1">
           {T.port}
-          <input
-            className={`${FIELD} w-[70px]`}
+          <TextInput
+            size="sm"
+            className="w-20"
             value={port}
             placeholder="7420"
             inputMode="numeric"
@@ -168,8 +171,9 @@ export function DirectPair({
         </label>
         <label className="flex items-center gap-1">
           {T.nickname}
-          <input
-            className={FIELD}
+          <TextInput
+            size="sm"
+            className="w-40"
             value={nickname}
             placeholder={suggestedName(address)}
             spellCheck={false}
@@ -178,8 +182,10 @@ export function DirectPair({
         </label>
         <label className="flex items-center gap-1">
           {T.code}
-          <input
-            className={`${FIELD} w-[90px] font-mono tracking-widest`}
+          <TextInput
+            size="sm"
+            className="w-28"
+            style={MONO_TEXT}
             value={code}
             inputMode="numeric"
             autoComplete="one-time-code"

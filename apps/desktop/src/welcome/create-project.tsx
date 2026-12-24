@@ -1,16 +1,16 @@
 // S3 프로젝트 생성 시트(10-ui 「S3. 프로젝트 생성 · 자동 감지」). 이름 · 루트 · 설정 저장 위치를 받아 `project.create` 를 부른다. 자동 감지(F1-4)는
 // 아직 없으므로 「감지됨」 은 빈 목록이다. 만들기는 `⌘↩`(팝업 액션 `project.create`), 취소는 Esc · 취소 버튼.
 // Enter 로 만들지 않는다 — 이름 칸에서 한글 조합을 확정하는 Enter 가 폼 제출로 새지 않게. 조합을 취소하는 Esc 는 시트를 닫지
-// 않는다(ui/ime.ts).
+// 않는다(ui 의 창이 거른다).
 
+import { Alert, Field, Radio, RadioGroup, TextInput } from "@develma/ui";
 import type { ConfigMode, Project } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { useMemo, useRef, useState } from "react";
 
-import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
+import { useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { useHost } from "../rpc/host";
 import { Button } from "../ui/button";
-import { keepOpenWhileComposing } from "../ui/ime";
+import { Dialog } from "../ui/dialog";
 import { createProjectActions } from "./actions";
 import { baseName, errorText } from "./projects";
 import { useWelcomeStrings } from "./strings";
@@ -44,7 +44,6 @@ export function CreateProjectSheet({
   const [configMode, setConfigMode] = useState<ConfigMode>("repository");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  useKeymapPopup(true);
 
   const canSubmit = !busy && !readOnly && client !== undefined && root !== "" && name.trim() !== "";
   const submit = useRef<() => Promise<void>>(async () => {});
@@ -91,77 +90,68 @@ export function CreateProjectSheet({
 
   const submitKey = shortcuts("project.create")[0]?.text;
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && !busy && onCancel()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          onEscapeKeyDown={keepOpenWhileComposing}
-          data-keymap-context="createProjectSheet"
-          className="sheet-top fixed left-1/2 flex w-[560px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {T.title(name.trim() || baseName(root))}
-          </Dialog.Title>
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2">
-              <span>{T.name}</span>
-              <input
-                autoFocus
-                value={name}
-                onChange={(e) => {
-                  nameEdited.current = true;
-                  setName(e.target.value);
-                }}
-                className="w-[180px] rounded-sm border border-ui-border bg-ui-background px-1.5 py-0.5 outline-none focus:border-ui-accent"
-              />
-            </label>
-            <span className="ml-2">{T.root}</span>
-            <span className="min-w-0 flex-1 truncate text-ui-muted-foreground" title={root}>
-              {root || T.rootNone}
-            </span>
-            <Button onClick={() => void changeRoot()}>{root ? T.changeRoot : T.chooseRoot}</Button>
-          </div>
-          <div role="radiogroup" aria-label={T.configMode} className="flex items-center gap-3">
-            <span>{T.configMode}</span>
-            {(
-              [
-                ["repository", T.repository],
-                ["personal", T.personal],
-              ] as const
-            ).map(([mode, label]) => (
-              <label key={mode} className="flex items-center gap-1">
-                <input
-                  type="radio"
-                  name="configMode"
-                  value={mode}
-                  checked={configMode === mode}
-                  onChange={() => setConfigMode(mode)}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-          <section>
-            <h3 className="mb-1 text-ui-sm font-semibold">{T.detected}</h3>
-            <p className="text-ui-muted-foreground">{T.detectedEmpty}</p>
-          </section>
-          {error && (
-            <p role="alert" className="text-ui-sm text-ui-danger">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button disabled={busy} onClick={onCancel}>
-              {T.cancel}
-            </Button>
-            <Button variant="primary" disabled={!canSubmit} onClick={() => void submit.current()}>
-              {T.submit}
-              {submitKey && <kbd className="ml-2 font-sans text-ui-xs">{submitKey}</kbd>}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="lg"
+      marks={{ "data-keymap-context": "createProjectSheet" }}
+      title={T.title(name.trim() || baseName(root))}
+      onClose={() => !busy && onCancel()}
+      footer={
+        <>
+          <Button size="md" disabled={busy} onClick={onCancel}>
+            {T.cancel}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            disabled={!canSubmit}
+            onClick={() => void submit.current()}
+          >
+            {T.submit}
+            {submitKey && <kbd className="ml-2 font-sans text-ui-xs">{submitKey}</kbd>}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label={T.name}>
+          <TextInput
+            size="sm"
+            autoFocus
+            value={name}
+            onChange={(e) => {
+              nameEdited.current = true;
+              setName(e.target.value);
+            }}
+          />
+        </Field>
+        <div className="flex items-center gap-2">
+          <span className="flex-none font-medium">{T.root}</span>
+          <span className="min-w-0 flex-1 truncate text-ui-muted-foreground" title={root}>
+            {root || T.rootNone}
+          </span>
+          <Button onClick={() => void changeRoot()}>{root ? T.changeRoot : T.chooseRoot}</Button>
+        </div>
+        <Field label={T.configMode}>
+          <RadioGroup
+            orientation="horizontal"
+            name="configMode"
+            value={configMode}
+            onChange={(mode) => setConfigMode(mode as ConfigMode)}
+          >
+            <Radio value="repository">{T.repository}</Radio>
+            <Radio value="personal">{T.personal}</Radio>
+          </RadioGroup>
+        </Field>
+        <section>
+          <h3 className="mb-1 font-medium">{T.detected}</h3>
+          <p className="text-ui-muted-foreground">{T.detectedEmpty}</p>
+        </section>
+        {error && (
+          <Alert color="danger" role="alert">
+            {error}
+          </Alert>
+        )}
+      </div>
+    </Dialog>
   );
 }

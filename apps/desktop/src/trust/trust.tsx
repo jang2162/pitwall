@@ -9,12 +9,11 @@
 
 import type { Action } from "@pitwall/keymap";
 import { ERROR_CODE, type Project, RpcCallError, type StorageStatus } from "@pitwall/rpc-client";
-import * as Dialog from "../ui/radix-dialog";
 import { ShieldAlert } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createStore, useStore } from "zustand";
 
-import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
+import { useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { type ProjectStrings, useProjectStrings } from "../layout/strings";
 import { type NotificationInput, useNotify } from "../notifications/notifications";
 import { LOCAL_MACHINE, MachineMark, TargetMachineLine } from "../checkout/machine-mark";
@@ -22,6 +21,7 @@ import { useHost, useRpcQuery } from "../rpc/host";
 import { useActiveMachine } from "../open-with/active-worktree";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
 
 /** 액션 id. 상태바 항목은 신뢰 액션을 부른다(status-bar.tsx 머리 주석). */
 export const TRUST_ACTION = "project.trust";
@@ -283,38 +283,40 @@ function TrustDialog({
   onAnswer(trusted: boolean): void;
 }) {
   const T = useProjectStrings().trust;
-  useKeymapPopup(true);
+  const bodyId = useId();
   return (
     // 바깥을 누르거나 Esc 로 닫으면 「신뢰하지 않음」 이다 — 이미 미신뢰로 기록돼 있다.
-    <Dialog.Root open onOpenChange={(open) => !open && !busy && onAnswer(false)}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="trust-dialog"
-          className="sheet-top fixed left-1/2 flex w-[520px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-foreground shadow-lg"
-        >
-          <Dialog.Title className="text-ui-lg font-semibold">
-            {name === undefined ? T.titleUnnamed : T.title(name)}
-          </Dialog.Title>
-          {/* 다른 머신의 체크아웃이면 그 머신 이름(18-m7-plan M7-12 ① · M7-11b). 이 머신이면 그리지 않는다. */}
-          <TargetMachineLine />
-          <Dialog.Description className="whitespace-pre-line text-ui-muted-foreground">
-            {T.body}
-          </Dialog.Description>
-          <div className="flex justify-end gap-2">
-            {/* 처음 포커스는 「신뢰하지 않음」 이다 — 신뢰는 훅 · mise · git 설정을 켜는 보안 결정이라, 다이얼로그가 뜬 순간 사람이 치던
-                Enter · Space 한 번으로 신뢰가 되면 안 된다(위험 작업 확인이 취소에 처음 포커스를 두는 것과 같다). Enter 가 누르는 단추라
-                칠하지 않는다. 차례는 그대로 둔다 — 10-ui 「다이얼로그 · 팝업 목록」 의 「신뢰는 Tab 으로 [신뢰] 에 옮겨」(ui/button.tsx). */}
-            <Button autoFocus disabled={busy} onClick={() => onAnswer(false)}>
-              {T.distrust}
-            </Button>
-            <Button disabled={busy} onClick={() => onAnswer(true)}>
-              {T.trust}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog
+      size="md"
+      testId="trust-dialog"
+      title={name === undefined ? T.titleUnnamed : T.title(name)}
+      aria-describedby={bodyId}
+      isDismissable={!busy}
+      isKeyboardDismissDisabled={busy}
+      showCloseButton={false}
+      onClose={() => !busy && onAnswer(false)}
+      footer={
+        <>
+          {/* 처음 포커스는 「신뢰하지 않음」 이다 — 신뢰는 훅 · mise · git 설정을 켜는 보안 결정이라, 다이얼로그가 뜬 순간 사람이 치던
+              Enter · Space 한 번으로 신뢰가 되면 안 된다(위험 작업 확인이 취소에 처음 포커스를 두는 것과 같다). Enter 가 누르는 단추라
+              칠하지 않는다. 차례는 그대로 둔다 — 10-ui 「다이얼로그 · 팝업 목록」 의 「신뢰는 Tab 으로 [신뢰] 에 옮겨」(ui/button.tsx). */}
+          <Button size="md" autoFocus disabled={busy} onClick={() => onAnswer(false)}>
+            {T.distrust}
+          </Button>
+          <Button size="md" disabled={busy} onClick={() => onAnswer(true)}>
+            {T.trust}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {/* 다른 머신의 체크아웃이면 그 머신 이름(18-m7-plan M7-12 ① · M7-11b). 이 머신이면 그리지 않는다. */}
+        <TargetMachineLine />
+        <p id={bodyId} className="whitespace-pre-line text-ui-muted-foreground">
+          {T.body}
+        </p>
+      </div>
+    </Dialog>
   );
 }
 

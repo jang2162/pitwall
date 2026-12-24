@@ -8,6 +8,7 @@
 // - 코드는 화면에만 보인다(로그 · 콘솔에 쓰지 않는다). 칸을 닫으면 잊는다.
 // - 그 Relay 의 직접 연결 듣기(`listen` — 18-m7-plan M7-24 ②)를 보이고, `"all"`(공인 주소 포함)이면 경고한다.
 
+import { NativeSelect } from "@develma/ui";
 import type { RelayDevice, RelayPairCode, Role } from "@pitwall/rpc-client";
 import { useEffect, useMemo, useState } from "react";
 
@@ -164,18 +165,18 @@ export function RemoteDevices({
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-1">
           {T.codeRole}
-          <select
+          <NativeSelect
+            size="sm"
             value={role}
             disabled={busy}
             onChange={(e) => setRole(e.currentTarget.value as Role)}
-            className="rounded-sm border border-ui-border bg-ui-panel"
           >
             {ROLES.map((r) => (
               <option key={r} value={r}>
                 {T.role[r]}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         <Button disabled={busy} onClick={issue}>
           {T.showCode}

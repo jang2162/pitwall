@@ -12,6 +12,7 @@
 // - 고른 머신은 대화상자가 떠 있는 동안 링크를 쥔다(`remote.connect` — 창의 로컬 Host 범위 연결, M7-08). 웰컴 창의 원격 호스트 줄은
 //   이미 그 호스트를 쓰는 중이라 쥐지 않는다.
 
+import { Alert, Field, NativeSelect, TextInput } from "@develma/ui";
 import {
   type AddMemberOutcome,
   ERROR_CODE,
@@ -21,25 +22,23 @@ import {
   RpcCallError,
 } from "@pitwall/rpc-client";
 import type { Action } from "@pitwall/keymap";
-import * as Dialog from "../ui/radix-dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAppStrings } from "../i18n/app-strings";
 import { agentLine } from "../mcp/agent-text";
-import { useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
+import { useRegisterActions } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
 import { useRpcQueryOn } from "../rpc/host";
 import { Button } from "../ui/button";
+import { Dialog } from "../ui/dialog";
+import { MONO_TEXT } from "../ui/inputs";
 import { LOCAL_MACHINE } from "./checkout";
 import { useLinkHost, useLocalHost, type WindowProject } from "./checkout-hosts";
 import { useMachineName } from "./machine-mark";
 
 /** 브랜치 팝업의 「+ 원격 체크아웃 추가…」 가 부르는 액션(git/branch-popup.tsx). */
 export const ADD_CHECKOUT_ACTION = "checkout.addRemote";
-
-const FIELD =
-  "rounded-sm border border-ui-border bg-ui-background px-2 py-1 outline-none focus:border-ui-accent";
 
 type Strings = ReturnType<typeof useAppStrings>["checkoutAdd"];
 
@@ -202,7 +201,6 @@ export function AddCheckoutDialog({
 }) {
   const T = useAppStrings().checkoutAdd;
   const name = useMachineName();
-  useKeymapPopup(true);
   const link = useLinkHost();
   const hosts = useRpcQueryOn(link, "remote.hosts.list", null, { retry: false });
   const taken = new Set(bundle?.members.map((m) => m.machine));
@@ -225,7 +223,7 @@ export function AddCheckoutDialog({
       alive.current = false;
     };
   }, []);
-  const ids = { machine: useId(), path: useId() };
+  const ids = { into: useId() };
 
   async function add(allowLarge: boolean) {
     if (!client || machine === undefined || path.trim() === "") return;
@@ -266,39 +264,56 @@ export function AddCheckoutDialog({
     onClose();
   };
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && close()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/20" />
-        <Dialog.Content
-          data-testid="add-checkout-dialog"
-          className="sheet-top fixed left-1/2 flex w-[520px] max-w-[94vw] -translate-x-1/2 flex-col gap-3 rounded-b-md border border-t-0 border-ui-border bg-ui-panel px-4 py-3 text-ui-sm text-ui-foreground shadow-lg"
+    <Dialog
+      size="md"
+      testId="add-checkout-dialog"
+      title={T.title}
+      aria-describedby={ids.into}
+      isDismissable
+      onClose={close}
+      footer={
+        running ? (
+          // 도는 동안의 [취소] 는 그 요청을 취소한다 — 대화상자는 남아 결과(「취소했다」)를 보인다.
+          <Button size="md" onClick={() => running.abort()}>
+            {T.cancel}
+          </Button>
+        ) : (
+          <>
+            <Button size="md" onClick={close}>
+              {T.close}
+            </Button>
+            {result?.kind === "large" && (
+              <Button size="md" onClick={() => void add(true)}>
+                {T.allowLarge}
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="md"
+              disabled={!client || machine === undefined || path.trim() === "" || connecting}
+              onClick={() => void add(false)}
+            >
+              {T.submit}
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p id={ids.into} className="text-ui-muted-foreground">
+          {bundle ? T.into(bundle.name) : T.newBundle}
+        </p>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!running && !connecting) void add(false);
+          }}
         >
-          <Dialog.Title className="text-ui-lg font-semibold">{T.title}</Dialog.Title>
-          <Dialog.Description className="text-ui-muted-foreground">
-            {bundle ? T.into(bundle.name) : T.newBundle}
-          </Dialog.Description>
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!running && !connecting) void add(false);
-            }}
-          >
-            <label htmlFor={ids.machine} className="text-ui-muted-foreground">
-              {T.machine}
-            </label>
-            {fixed !== undefined ? (
-              <span id={ids.machine} data-testid="add-checkout-machine" data-machine={fixed}>
-                {name(fixed)}
-              </span>
-            ) : choices.length === 0 ? (
-              <span id={ids.machine} role="status">
-                {allTaken ? T.allTaken : T.noMachines}
-              </span>
-            ) : (
-              <select
-                id={ids.machine}
-                className={FIELD}
+          {fixed === undefined && choices.length > 0 ? (
+            <Field label={T.machine}>
+              <NativeSelect
+                size="sm"
                 value={machine}
                 disabled={running !== undefined}
                 onChange={(e) => setPicked(e.target.value)}
@@ -308,65 +323,48 @@ export function AddCheckoutDialog({
                     {name(c.machine)}
                   </option>
                 ))}
-              </select>
-            )}
-            <label htmlFor={ids.path} className="text-ui-muted-foreground">
-              {T.path}
-            </label>
-            <input
-              id={ids.path}
+              </NativeSelect>
+            </Field>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <span className="font-medium">{T.machine}</span>
+              {fixed !== undefined ? (
+                <span data-testid="add-checkout-machine" data-machine={fixed}>
+                  {name(fixed)}
+                </span>
+              ) : (
+                <span role="status">{allTaken ? T.allTaken : T.noMachines}</span>
+              )}
+            </div>
+          )}
+          <Field label={T.path}>
+            <TextInput
+              size="sm"
               autoFocus
-              className={`${FIELD} font-mono`}
+              style={MONO_TEXT}
               value={path}
               placeholder={T.pathHint}
               spellCheck={false}
               disabled={running !== undefined}
               onChange={(e) => setPath(e.target.value)}
             />
-          </form>
-          {running && machine !== undefined && (
-            <p role="status" data-testid="add-checkout-running">
-              {T.running(name(machine))}
-            </p>
-          )}
-          {!running && connecting && machine !== undefined && (
-            <p role="status">{T.connecting(name(machine))}</p>
-          )}
-          {result && (
-            <p role="alert" data-testid="add-checkout-result" className="text-ui-danger">
-              {result.text}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            {running ? (
-              // 도는 동안의 [취소] 는 그 요청을 취소한다 — 대화상자는 남아 결과(「취소했다」)를 보인다.
-              <Button size="md" onClick={() => running.abort()}>
-                {T.cancel}
-              </Button>
-            ) : (
-              <>
-                <Button size="md" onClick={close}>
-                  {T.close}
-                </Button>
-                {result?.kind === "large" && (
-                  <Button size="md" onClick={() => void add(true)}>
-                    {T.allowLarge}
-                  </Button>
-                )}
-                <Button
-                  variant="primary"
-                  size="md"
-                  disabled={!client || machine === undefined || path.trim() === "" || connecting}
-                  onClick={() => void add(false)}
-                >
-                  {T.submit}
-                </Button>
-              </>
-            )}
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </Field>
+        </form>
+        {running && machine !== undefined && (
+          <p role="status" data-testid="add-checkout-running">
+            {T.running(name(machine))}
+          </p>
+        )}
+        {!running && connecting && machine !== undefined && (
+          <p role="status">{T.connecting(name(machine))}</p>
+        )}
+        {result && (
+          <Alert color="danger" role="alert" data-testid="add-checkout-result">
+            {result.text}
+          </Alert>
+        )}
+      </div>
+    </Dialog>
   );
 }
 

@@ -19,6 +19,7 @@
 // - ssh 의 질문(호스트 키 확인 · 암호)은 `RemotePrompts`(checkout/remote-prompts.tsx)가 `remote.prompts` 로 듣고 git 과 같은 askpass 다이얼로그로 묻는다 —
 //   호스트 키 질문은 [취소](처음 포커스) · [예](`yes`)다(git-prompts.tsx).
 
+import { Checkbox } from "@develma/ui";
 import type {
   ProjectBundle,
   RemoteFailureKind,
@@ -201,15 +202,13 @@ function Relays({
         </div>
       ))}
       {said && <div role="status">{said}</div>}
-      <label className="flex items-center gap-1">
-        <input
-          type="checkbox"
-          checked={data.command === "linked"}
-          disabled={busy || data.command === "other"}
-          onChange={(e) => link(e.currentTarget.checked)}
-        />
+      <Checkbox
+        isSelected={data.command === "linked"}
+        isDisabled={busy || data.command === "other"}
+        onChange={link}
+      >
         {T.command}
-      </label>
+      </Checkbox>
       {data.command === "other" && (
         <span className="text-ui-muted-foreground">{T.commandOther}</span>
       )}
@@ -249,16 +248,11 @@ function Resident({
   };
   return (
     <>
-      <label className="flex items-center gap-1">
-        <input
-          type="checkbox"
-          data-testid="remote-resident"
-          checked={status.data.resident}
-          disabled={busy}
-          onChange={(e) => set(e.currentTarget.checked)}
-        />
-        {T.resident}
-      </label>
+      <div data-testid="remote-resident">
+        <Checkbox isSelected={status.data.resident} isDisabled={busy} onChange={set}>
+          {T.resident}
+        </Checkbox>
+      </div>
       {/* 상주 단위는 이 판의 Relay 바이너리를 가리킨다 — 판을 올리면 다시 골라야 한다. Linux 는 로그아웃 뒤에도 살리려면 linger 가
           따로 든다(`resident on` 이 터미널에만 말하던 것 — 18-m7-plan M7-30 · A14). */}
       {status.data.resident && (
@@ -641,7 +635,7 @@ export function RemoteHostsPanel({
       {using.map((name) => (
         <HostUse key={name} name={name} onStatus={onStatus(name)} />
       ))}
-      <ul className="min-h-0 flex-1 overflow-y-auto">
+      <ul className="relative min-h-0 flex-1 overflow-y-auto">
         {hosts.length === 0 && list.isSuccess && (
           <li className="px-3 py-2 text-ui-muted-foreground">{T.empty}</li>
         )}

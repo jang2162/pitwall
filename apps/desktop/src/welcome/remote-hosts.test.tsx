@@ -1086,7 +1086,7 @@ it("makes the relay resident only when the person ticks it, and really turns it 
   host.relays = relaysOf([]);
   await connectMini();
   const box = await vi.waitFor(() => {
-    const el = document.querySelector<HTMLInputElement>("[data-testid=remote-resident]");
+    const el = document.querySelector<HTMLInputElement>("[data-testid=remote-resident] input");
     expect(el).not.toBeNull();
     return el!;
   });
@@ -1100,9 +1100,9 @@ it("makes the relay resident only when the person ticks it, and really turns it 
     on: true,
   });
   await vi.waitFor(() =>
-    expect(document.querySelector<HTMLInputElement>("[data-testid=remote-resident]")!.checked).toBe(
-      true,
-    ),
+    expect(
+      document.querySelector<HTMLInputElement>("[data-testid=remote-resident] input")!.checked,
+    ).toBe(true),
   );
   // 상주가 켜지면 판 올림 · Linux linger 안내(M7-30 · A14 · V1-08).
   await vi.waitFor(() =>
@@ -1117,7 +1117,7 @@ it("makes the relay resident only when the person ticks it, and really turns it 
   const enHint = welcomeStrings(bundledTranslator("en")).remote.residentHint;
   expect(enHint).toContain("carries on with the new version");
   expect(enHint).not.toContain("turn it off and on");
-  await click(document.querySelector("[data-testid=remote-resident]")!);
+  await click(document.querySelector("[data-testid=remote-resident] input")!);
   await vi.waitFor(() => expect(host.resident).toBe(false));
   await vi.waitFor(() =>
     expect(document.querySelector("[data-testid=remote-resident-hint]")).toBeNull(),

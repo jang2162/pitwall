@@ -10,6 +10,7 @@
 // 목록에서 제거(⌘⌫)는 검색 칸이 비어 있을 때만 키를 가져간다 — 검색어를 지우려던 ⌘⌫ 가 프로젝트를 지우지 않게.
 // 클릭은 고르기만 하고 여는 것은 더블클릭이다.
 
+import { Sidebar, SidebarItem, SidebarNav } from "@develma/ui";
 import type { UiLogger } from "@pitwall/logger";
 import type { Project } from "@pitwall/rpc-client";
 import { useQueryClient } from "@tanstack/react-query";
@@ -350,35 +351,23 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         </div>
       )}
       <main className="flex min-h-0 flex-1">
-        <nav
-          aria-label={T.nav.label}
-          className="flex w-[150px] flex-none flex-col gap-0.5 border-r border-ui-border bg-ui-panel p-1.5"
-        >
-          {(
-            [
-              ["projects", T.nav.projects],
-              ["remote", T.nav.remoteHosts],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => setTab(id)}
-              className={`rounded-sm px-2 py-0.5 text-left ${tab === id ? "bg-ui-active" : "hover:bg-ui-hover"}`}
-            >
-              {label}
-            </button>
-          ))}
-          <button
-            type="button"
-            disabled
-            title={T.nav.notYet}
-            className="rounded-sm px-2 py-0.5 text-left text-ui-muted-foreground"
-          >
-            {T.nav.extensions}
-          </button>
-        </nav>
+        <Sidebar className="w-[150px]">
+          <SidebarNav aria-label={T.nav.label}>
+            {(
+              [
+                ["projects", T.nav.projects],
+                ["remote", T.nav.remoteHosts],
+              ] as const
+            ).map(([id, label]) => (
+              <SidebarItem key={id} isActive={tab === id} onPress={() => setTab(id)}>
+                {label}
+              </SidebarItem>
+            ))}
+            <SidebarItem isDisabled title={T.nav.notYet} onPress={() => {}}>
+              {T.nav.extensions}
+            </SidebarItem>
+          </SidebarNav>
+        </Sidebar>
         <RemotePrompts />
         {/* 원격 호스트의 [체크아웃 추가…] 로 만든 원격만인 프로젝트는 곧바로 연다(18-m7-plan M7-11b ①). */}
         {tab === "remote" && (

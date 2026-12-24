@@ -3,6 +3,7 @@
 import { runAction } from "./browser.mjs";
 import { ROOT } from "./data.mjs";
 import { gitAnswers } from "./git-data.mjs";
+import { remoteAnswers } from "./remote-data.mjs";
 import { runAnswers, STOPPED } from "./run-data.mjs";
 
 const settle = (page, ms = 250) => page.waitForTimeout(ms);
@@ -56,6 +57,48 @@ export const SCENES = {
     kind: "welcome",
     overrides: [{ method: "project.list", result: [] }],
     open: (p) => settle(p, 500),
+  },
+  "welcome-remote": {
+    kind: "welcome",
+    overrides: remoteAnswers(),
+    open: async (p) => {
+      await p.getByRole("button", { name: "원격 호스트" }).click();
+      const row = p.locator("[data-remote-host=mini]");
+      await row.getByRole("button", { name: "기기", exact: false }).first().click();
+      await p
+        .getByRole("button", { name: /코드로/ })
+        .first()
+        .click();
+      await settle(p, 300);
+    },
+  },
+  "dialog-new-project": {
+    kind: "welcome",
+    open: async (p) => {
+      await p.getByText("admin-console").last().waitFor();
+      await runAction(p, "project.new");
+      await p.getByRole("dialog").waitFor();
+    },
+  },
+  "dialog-add-checkout": {
+    kind: "welcome",
+    overrides: remoteAnswers(),
+    open: async (p) => {
+      await p.getByRole("button", { name: "원격 호스트" }).click();
+      await p
+        .getByRole("button", { name: /체크아웃 추가/ })
+        .first()
+        .click();
+      await p.getByTestId("add-checkout-dialog").waitFor();
+    },
+  },
+  "dialog-trust": {
+    kind: "project",
+    overrides: [
+      { method: "project.claimTrustPrompt", result: true },
+      { method: "project.trust", result: { projectId: "p1", ownerId: "p1", state: "unasked" } },
+    ],
+    open: (p) => p.getByTestId("trust-dialog").waitFor(),
   },
   "project-empty-editor": { kind: "project", open: project },
   "project-main": { kind: "project", open: withFile() },

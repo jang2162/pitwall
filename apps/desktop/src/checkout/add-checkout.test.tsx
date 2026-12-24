@@ -231,7 +231,7 @@ describe("AddCheckoutDialog", () => {
     await click(button(T.submit));
     expect(fake.judging.size).toBe(1);
     await act(async () => {
-      document.dispatchEvent(
+      document.activeElement!.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }),
       );
     });
