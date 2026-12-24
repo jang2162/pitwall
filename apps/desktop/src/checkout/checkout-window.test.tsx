@@ -677,10 +677,10 @@ it("marks its project tab with unsaved edits, waiting approvals and the other ma
   const mini = approvalStoreFor(MINI);
   const stop = listening(MINI, mini);
   await act(async () => {
-    for (const id of [1, 2]) dismiss(approvalStore, id);
     for (const id of [1, 2]) opened(approvalStore, request(id));
-    dismiss(mini, 1);
+    for (const id of [1, 2]) dismiss(approvalStore, id);
     opened(mini, request(1));
+    dismiss(mini, 1);
   });
   await settle();
   expect(fake.marks.at(-1)).toEqual({ ...none, approvals: 3 });

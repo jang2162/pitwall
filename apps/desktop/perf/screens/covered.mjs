@@ -231,6 +231,37 @@ await Promise.all([
       check(`${how}: 사이를 두면 바로 거절한다`, await t.mcp(), ["deny", "deny"]);
     }),
   ),
+  scenario("허용한 자리에 온 다음 요청의 [거절]", async (t, check) => {
+    // 단추 수와 글의 길이가 요청마다 달라 자리가 겹친다. 겹치는 짝을 먼저 찾는다.
+    const next = { id: 2, tier: "dangerous", answers: ["deny", "once"] };
+    await t.approve(next);
+    const deny = await t.button("거절").boundingBox();
+    await t.page.evaluate(() => window.__stream("mcp.approvals", { kind: "closed", id: 2 }));
+    await t.button("거절").waitFor({ state: "detached" });
+    await t.approve({ id: 1 });
+    await t.pause(UNLOCK);
+    const names = ["이번만 허용", "이 세션 동안 허용"];
+    const boxes = await Promise.all(names.map((name) => t.button(name).boundingBox()));
+    const spots = boxes.map((b) => [
+      Math.max(b.x, deny.x) + 4,
+      Math.min(b.x + b.width, deny.x + deny.width) - 4,
+    ]);
+    const at = spots.findIndex(([from, to]) => from < to);
+    check("겹치는 단추가 있다", at >= 0, true);
+    await t.approve(next);
+    const [x, y] = [spots[at][0], boxes[at].y + boxes[at].height / 2];
+    await t.page.mouse.click(x, y);
+    await t.pause(120);
+    const under = () =>
+      t.page.evaluate(
+        ([px, py]) => document.elementFromPoint(px, py)?.closest("button")?.textContent,
+        [x, y],
+      );
+    check("누른 자리에 [거절] 이 왔다", await under(), "거절");
+    await t.page.mouse.click(x, y);
+    await t.pause(200);
+    check("둘째 누름은 거절이 아니다", await t.mcp(), [["once", "session"][at]]);
+  }),
   scenario("토스트가 떠 있는 동안", async (t, check) => {
     // 토스트도 `role=alertdialog` 다. 가린 창으로 세면 잠금이 영영 풀리지 않는다.
     await t.page.evaluate(() =>

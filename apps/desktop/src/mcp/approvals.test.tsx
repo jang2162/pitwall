@@ -1245,6 +1245,28 @@ it("pressing Deny twice does not deny the next request too", async () => {
   expect(f.answers).toEqual(denied(1, 2, 3));
 });
 
+it("a second click where an allow button was does not deny a request whose Deny took its place", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  const clickOn = async (el: HTMLElement, clientX: number) => {
+    pointerDown(el);
+    await act(
+      async () =>
+        void el.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX }),
+        ),
+    );
+  };
+  await f.push(...[1, 2, 3].map((id) => open(request({ id }))));
+  await advance(ARM_DELAY_MS);
+  await clickOn(button("once")!, 480);
+  await clickOn(button("deny")!, 484);
+  expect(f.answers).toEqual([{ id: 1, answer: "once" }]);
+  // 자리를 옮겨 누른 것은 뜻을 둔 누름이다.
+  await clickOn(button("deny")!, 380);
+  expect(f.answers).toHaveLength(2);
+});
+
 it("Enter pressed twice on an allow button does not deny the next request", async () => {
   fakeClock();
   const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });

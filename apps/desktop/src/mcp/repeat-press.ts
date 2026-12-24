@@ -5,24 +5,30 @@
 /** 이 시간(밀리초) 안에 이어진 누름은 앞 누름의 되풀이다. macOS · Windows 의 두 번 누르기 기본 간격이다. */
 export const REPEAT_PRESS_MS = 500;
 
-/** 누른 수단. 마우스는 단추까지 본다 — 다른 단추로 옮겨 누른 것은 되풀이가 아니다. */
-export type PressedWith = "key" | `pointer:${string}`;
+/** 포인터가 이만큼(px) 안에서 다시 누르면 같은 자리다. */
+const SAME_PLACE_PX = 12;
 
-/** `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다. */
-export const pressedWith = (event: { detail: number }, button: string): PressedWith =>
-  event.detail === 0 ? "key" : `pointer:${button}`;
+/** 답이 된 누름 가운데 되풀이를 가리는 데 쓰는 것. `detail` 이 0 이면 키보드 · 화면 낭독기의 누름이다. */
+export type Press = Pick<MouseEvent, "detail" | "clientX" | "clientY">;
 
 // 창(웹뷰) 하나에 하나다. 다른 머신의 요청이 이어서 떠도 같은 손이다.
-let last: { how: PressedWith; at: number } | undefined;
+let last: { press: Press; at: number } | undefined;
 
 /** 이 누름으로 답했다. */
-export function answeredWith(how: PressedWith): void {
-  last = { how, at: Date.now() };
+export function answeredWith({ detail, clientX, clientY }: Press): void {
+  last = { press: { detail, clientX, clientY }, at: Date.now() };
 }
 
-/** 앞 요청에 답한 누름의 되풀이인가. 참이면 그 누름부터 다시 센다 — 이어진 셋째 · 넷째 누름도 되풀이다. */
-export function repeatsAnswer(how: PressedWith): boolean {
-  if (last?.how !== how || Date.now() - last.at >= REPEAT_PRESS_MS) return false;
+/**
+ * 앞 요청에 답한 누름의 되풀이인가. 포인터는 단추가 아니라 자리로 본다 — 요청마다 단추 수가 달라, 방금 누른 허용의 자리에 다음 요청의
+ * [거절] 이 올 수 있다. 참이면 그 누름부터 다시 센다 — 이어진 셋째 · 넷째 누름도 되풀이다.
+ */
+export function repeatsAnswer(press: Press): boolean {
+  if (!last || Date.now() - last.at >= REPEAT_PRESS_MS) return false;
+  const before = last.press;
+  if ((before.detail === 0) !== (press.detail === 0)) return false;
+  const away = Math.hypot(press.clientX - before.clientX, press.clientY - before.clientY);
+  if (press.detail !== 0 && away > SAME_PLACE_PX) return false;
   last.at = Date.now();
   return true;
 }

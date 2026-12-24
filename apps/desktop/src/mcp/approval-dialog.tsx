@@ -46,7 +46,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
 import { planDiff } from "./plan-diff";
-import { answeredWith, pressedWith, repeatsAnswer } from "./repeat-press";
+import { answeredWith, type Press, repeatsAnswer } from "./repeat-press";
 import { type McpStrings, useMcpStrings } from "./strings";
 
 type Strings = McpStrings["approval"];
@@ -397,20 +397,19 @@ export function ApprovalDialog({
   const press = (answer: McpApprovalAnswer) => {
     pressed.current = armed ? answer : undefined;
   };
-  const allow = (answer: McpApprovalAnswer, event: { detail: number }) => {
+  const allow = (answer: McpApprovalAnswer, event: Press) => {
     if (!armed || !namesOk) return;
     // `detail` 이 0 이면 키보드(Enter · Space)나 프로그램의 누름이다. 포인터 누름은 풀린 뒤에 이 단추에서 시작했어야 한다.
     if (event.detail > 0 && pressed.current !== answer) return;
-    answeredWith(pressedWith(event, answer));
+    answeredWith(event);
     onAnswer(answer);
   };
   /** [거절] 은 잠그지 않는다. 앞 요청에 답한 누름의 되풀이만 버린다. */
-  const deny = (event: { detail: number }) => {
+  const deny = (event: Press) => {
     // 위에 있던 다이얼로그에 치던 키가 이어진 것도 답이 아니다.
     if (event.detail === 0 && justRevealed()) return;
-    const how = pressedWith(event, "deny");
-    if (repeatsAnswer(how)) return;
-    answeredWith(how);
+    if (repeatsAnswer(event)) return;
+    answeredWith(event);
     onAnswer("deny");
   };
   const phrases = useMemo(() => ({ "$ unchanged lines": T.unchangedLines }), [T]);
