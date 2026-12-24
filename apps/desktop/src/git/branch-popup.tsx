@@ -39,7 +39,7 @@ import { canCompareCommits } from "./compare-action";
 import { RECEIVE_ACTION, SEND_ACTION } from "./send/send-feature";
 import { ADD_CHECKOUT_ACTION } from "../checkout/add-checkout";
 import { Tooltip } from "../ui/tooltip";
-import { Popup, POPUP_INPUT } from "../ui/popup";
+import { Popup, POPUP_INPUT, useChosen } from "../ui/popup";
 
 export interface BranchFavorites {
   readonly list: readonly string[];
@@ -74,6 +74,7 @@ function PopupShell({
   onQueryChange,
   onEscape,
   onEmptyBackspace,
+  onAfterClose,
   children,
 }: {
   /** `data-git-popup` — 어느 팝업 · 단계인가(시험이 찾는다). */
@@ -89,11 +90,12 @@ function PopupShell({
   /** 참을 돌려주면 Esc 가 팝업을 닫지 않는다. */
   onEscape?: () => boolean;
   onEmptyBackspace?: () => void;
+  onAfterClose(): void;
   children: ReactNode;
 }) {
   if (!open) return null;
   return (
-    <Popup label={label} onClose={() => onOpenChange(false)}>
+    <Popup label={label} onClose={() => onOpenChange(false)} onAfterClose={onAfterClose}>
       <div
         data-git-popup={kind}
         onKeyDown={(e) => {
@@ -521,6 +523,7 @@ export function BranchPopup({
   const T = useBranchStrings();
   const { registry } = useKeymap();
   useKeymapPopup(open);
+  const after = useChosen();
   const [chosen, setChosen] = useState<BranchRef>();
   const [query, setQuery] = useState("");
   const choose = (ref: BranchRef | undefined) => {
@@ -533,8 +536,8 @@ export function BranchPopup({
   };
   // 닫히며 포커스가 이전 자리로 돌아간 뒤에 한다 — 동작이 대화상자를 띄울 수 있다.
   const run = (step: () => void | Promise<void>) => {
+    after.choose(() => void step());
     close();
-    setTimeout(() => void step(), 0);
   };
   return (
     <PopupShell
@@ -553,6 +556,7 @@ export function BranchPopup({
         return true;
       }}
       onEmptyBackspace={chosen ? () => choose(undefined) : undefined}
+      onAfterClose={after.onAfterClose}
     >
       {chosen ? (
         <RefMenu
@@ -598,6 +602,7 @@ export function VcsPopup({
   const { registry, shortcuts } = useKeymap();
   useRegistryVersion(registry);
   useKeymapPopup(open);
+  const after = useChosen();
   const [query, setQuery] = useState("");
   const actions = registry
     .list()
@@ -612,6 +617,7 @@ export function VcsPopup({
       }}
       label={T.vcs.label}
       title={T.vcs.label}
+      onAfterClose={after.onAfterClose}
       placeholder={T.vcs.placeholder}
       empty={T.vcs.empty}
       query={query}
@@ -623,9 +629,9 @@ export function VcsPopup({
           value={action.id}
           keywords={[action.label, ...(action.keywords ?? [])]}
           onSelect={() => {
+            after.choose(() => registry.run(action.id));
             setQuery("");
             onOpenChange(false);
-            setTimeout(() => registry.run(action.id), 0);
           }}
           className={SEARCH_ITEM_CLASS}
         >

@@ -31,7 +31,7 @@ import { useI18n } from "../i18n/i18n-provider";
 import { useKeymap, useRegistryVersion } from "../keymap/keymap-provider";
 import { isComposingKey } from "../ui/ime";
 import { SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
-import { Popup, POPUP_INPUT } from "../ui/popup";
+import { Popup, POPUP_INPUT, useChosen } from "../ui/popup";
 
 /** 팝업의 탭. `recentFiles` 는 탭 줄 없이 최근 파일만 보인다(⌘E). */
 export type SearchMode =
@@ -121,14 +121,16 @@ export function SearchEverywhere({
   sources: readonly SearchSource[];
 }) {
   const T = useAppStrings();
+  const { choose, onAfterClose } = useChosen();
   if (mode === undefined) return null;
   return (
     <Popup
       width="lg"
       label={modeLabel(T, mode, visibleTabs(sources))}
       onClose={() => onModeChange(undefined)}
+      onAfterClose={onAfterClose}
     >
-      <SearchContent mode={mode} onModeChange={onModeChange} sources={sources} />
+      <SearchContent onChoose={choose} mode={mode} onModeChange={onModeChange} sources={sources} />
     </Popup>
   );
 }
@@ -154,8 +156,11 @@ function SearchContent({
   mode,
   onModeChange,
   sources,
+  onChoose,
 }: {
   mode: SearchMode;
+  /** 팝업이 사라진 뒤에 할 일을 맡긴다. */
+  onChoose(then: () => void): void;
   onModeChange(mode: SearchMode | undefined): void;
   sources: readonly SearchSource[];
 }) {
@@ -183,10 +188,10 @@ function SearchContent({
   }
   const choose = useCallback(
     (then: () => void) => {
+      onChoose(then);
       onModeChange(undefined);
-      setTimeout(then, 0);
     },
-    [onModeChange],
+    [onChoose, onModeChange],
   );
 
   const onKeyDown = (e: ReactKeyboardEvent) => {

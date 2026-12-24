@@ -69,9 +69,23 @@ it("hands a key pressed on the panel to the input, once", async () => {
   expect(keys).toEqual(["ArrowDown", "a", "Enter"]);
 });
 
+it("keeps Tab from the focus trap, which would select the query, when there is nowhere to go", async () => {
+  const seen: string[] = [];
+  const onDocument = (e: Event) => void seen.push((e as KeyboardEvent).key);
+  document.addEventListener("keydown", onDocument);
+  const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+  await act(async () => void input().dispatchEvent(tab));
+  document.removeEventListener("keydown", onDocument);
+  expect(keys).toEqual(["Tab"]);
+  expect(seen).toEqual([]);
+  expect(tab.defaultPrevented).toBe(true);
+});
+
 it("leaves copying to the browser and closes once on Escape", async () => {
   expect(await pressOnPanel({ key: "c", metaKey: true })).toBe(false);
   expect(keys).toEqual([]);
+  expect(document.activeElement).not.toBe(input());
+  for (const key of ["Shift", "Alt", "Meta"]) await pressOnPanel({ key });
   expect(document.activeElement).not.toBe(input());
   await pressOnPanel({ key: "Escape" });
   expect(onClose).toHaveBeenCalledTimes(1);
