@@ -126,22 +126,24 @@ export function useArmed(
 
 /**
  * 다른 다이얼로그에 가려졌다 드러난 지 `delayMs` 가 지나지 않았는가. 잠그지 않는 단추(승인의 [거절])가 쓴다: 위의 창이 닫히면 포커스가 그
- * 단추로 돌아와, 위에서 치던 Enter 의 둘째 누름이 답이 된다. 처음 뜰 때는 참이 아니다.
+ * 단추로 돌아와, 위에서 치던 Enter 의 둘째 누름이 답이 된다. 한 번 풀리면 다시 잠그지 않는 칸(askpass)도 쓴다. 처음 뜰 때는 참이 아니다.
+ *
+ * `at` 은 누른 때(사건의 `timeStamp`)다. 드러난 창을 그리느라 화면이 멈추면 둘째 누름이 늦게 처리되므로, 처리한 때로 재면 샌다.
  */
 export function useJustRevealed(
   delayMs: number,
   within: RefObject<HTMLElement | null>,
-): () => boolean {
+): (at?: number) => boolean {
   const until = useRef(0);
   useEffect(() => {
     let under = covered(within.current);
     const stack = new MutationObserver(() => {
       const now = covered(within.current);
-      if (under && !now) until.current = Date.now() + delayMs;
+      if (under && !now) until.current = performance.now() + delayMs;
       under = now;
     });
     stack.observe(document.body, { childList: true });
     return () => stack.disconnect();
   }, [delayMs, within]);
-  return () => Date.now() < until.current;
+  return (at = performance.now()) => at < until.current;
 }

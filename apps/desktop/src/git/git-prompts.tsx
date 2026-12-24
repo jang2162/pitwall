@@ -45,7 +45,7 @@ import { HostConnectionProvider, useHost } from "../rpc/host";
 import { LOCAL_MACHINE, qualify } from "../checkout/checkout";
 import { useLinkedCheckoutHost, useRemoteMembers } from "../checkout/checkout-hosts";
 import { useMachineName } from "../checkout/machine-mark";
-import { ARM_DELAY_MS, useArmed } from "../ui/armed";
+import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
 import { Button, type ButtonProps } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 
@@ -271,7 +271,8 @@ interface AskpassProps {
  *
  * **뜬 뒤 잠깐 잠근다**(ui/armed.ts). 칸과 단추의 잠금은 따로다:
  * - 칸 · 키: 원격 ssh 의 질문은 뒤에서 저절로 다시 붙다가도 온다. 에디터에 치던 글과 Enter · Esc 가 암호나 취소로 가지 않게, 키가 멎을
- *   때까지 키를 버리고(에디터로도 돌아가지 않는다) 칸을 읽기 전용으로 둔다. 칸을 마우스로 누르면 곧바로 받는다.
+ *   때까지 키를 버리고(에디터로도 돌아가지 않는다) 칸을 읽기 전용으로 둔다. 칸을 마우스로 누르면 곧바로 받는다. 풀린 뒤에 다른 창에
+ *   가려졌다 드러나면 1초 동안 Enter · Esc 만 버린다.
  * - 단추 · 바깥 누름: MCP 승인의 허용 단추와 같은 잠금이다. 뜬 순간의 누름이나 앞 질문의 단추를 두 번 누른 둘째 누름이 모르는 호스트 키를
  *   받아들이거나 취소가 되지 않게 한다. 화면 낭독기의 누름도 같다. `disabled` 가 아니라 `aria-disabled` 다 — 처음 포커스가 단추인 질문이
  *   있다.
@@ -287,8 +288,9 @@ export function AskpassDialog({ prompt, machine, asker = "git", onAnswer }: Askp
   const lockNote = useId();
   const question = useId();
   // 창 전체에서 거른다(제목 · 여백까지). `content` 안에서만 거르면 글을 눌러 포커스가 창 요소로 간 뒤의 Tab 이 [예] 로 간다.
-  const latest = useRef({ armed, pressable });
-  latest.current = { armed, pressable };
+  const justRevealed = useJustRevealed(ARM_DELAY_MS, content);
+  const latest = useRef({ armed, pressable, justRevealed });
+  latest.current = { armed, pressable, justRevealed };
   useEffect(() => {
     const dialog = content.current?.closest("[role=dialog]");
     if (!dialog) return;
@@ -299,7 +301,10 @@ export function AskpassDialog({ prompt, machine, asker = "git", onAnswer }: Askp
       if (!inside(e)) return;
       // 누르고 있는 Enter 는 답이 아니다 — 위에 있던 다이얼로그에 답한 Enter 가 드러난 칸으로 이어진다.
       const held = e.key === "Enter" && e.repeat;
-      if (!held && latest.current.armed) return;
+      // 풀린 칸은 가려졌다 드러나도 다시 잠기지 않는다. 위의 창을 닫은 Esc · Enter 를 두 번 친 둘째만 버린다 — 글자는 이어서 받는다.
+      const again =
+        (e.key === "Enter" || e.key === "Escape") && latest.current.justRevealed(e.timeStamp);
+      if (!held && !again && latest.current.armed) return;
       if (e.key !== "Enter" && (e.metaKey || e.ctrlKey)) return;
       e.preventDefault();
       // 창의 포커스 가두기(react-aria)는 막은 Tab 도 스스로 옮긴다 — 치던 Tab 이 포커스를 [취소] 로 보내지 않게 여기서 끝낸다.

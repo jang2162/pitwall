@@ -362,9 +362,48 @@ describe("the lock right after it opens", () => {
       await uncover();
       expect(locked()).toBe(false);
       act(() => field().focus());
-      expect(key("Enter", { repeat: true })).toBe(true);
       expect(key("p")).toBe(false);
+      wait(ARM_DELAY_MS);
+      expect(key("Enter", { repeat: true })).toBe(true);
       expect(key("Enter")).toBe(false);
+    });
+
+    // 위의 창을 닫은 Esc · Enter 를 두 번 친 둘째가 온다. 칸은 풀린 채라 그대로 두면 취소하거나 치던 암호를 보낸다.
+    it.each(["Escape", "Enter"])("drops %s for a moment after it shows again", async (name) => {
+      ask();
+      wait(ARM_DELAY_MS);
+      field().value = "hun";
+      const uncover = await cover();
+      await uncover();
+      act(() => field().focus());
+      expect(key(name)).toBe(true);
+      expect(key(name, { repeat: true })).toBe(true);
+      wait(ARM_DELAY_MS - 1);
+      expect(key(name)).toBe(true);
+      expect(answers).toEqual([]);
+      // 쓰던 것은 그대로이고 이어서 친다.
+      expect(field().value).toBe("hun");
+      expect(field().readOnly).toBe(false);
+      expect(document.activeElement).toBe(field());
+      expect(key("t")).toBe(false);
+      wait(1);
+      expect(key(name)).toBe(name === "Escape");
+      if (name === "Escape") expect(answers).toEqual([{ kind: "cancel" }]);
+    });
+
+    it("goes by when the key was pressed, not when it is handled", async () => {
+      ask();
+      wait(ARM_DELAY_MS);
+      const uncover = await cover();
+      await uncover();
+      act(() => field().focus());
+      const pressedAt = performance.now() + 100;
+      wait(ARM_DELAY_MS * 2);
+      const late = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      Object.defineProperty(late, "timeStamp", { value: pressedAt });
+      act(() => void field().dispatchEvent(late));
+      expect(late.defaultPrevented).toBe(true);
+      expect(answers).toEqual([]);
     });
 
     it("does not take a mouse press that began before it was covered", async () => {
