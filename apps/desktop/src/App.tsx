@@ -1,3 +1,4 @@
+import { UIProvider } from "@develma/ui";
 import type { UiLogger } from "@pitwall/logger";
 import type { DockviewApi } from "dockview-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -128,56 +129,61 @@ export function App({
         <HostProvider target={target}>
           <WindowCheckouts kind={kind}>
             <I18nProvider log={log}>
-              <KeymapProvider native={native} log={log}>
-                <AppActions native={native} kind={kind} />
-                <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
-                  {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 맨 윗줄이 창을 옮기는 손잡이가 된다. 탭은 탭 줄이 맨 위이고 그 아래 둘째 줄이
+              {/* 토스트는 아직 앱의 것이다(notifications/notifications.tsx). */}
+              <UIProvider toastRegion={false}>
+                <KeymapProvider native={native} log={log}>
+                  <AppActions native={native} kind={kind} />
+                  <div className="flex h-full flex-col bg-ui-background text-ui-foreground">
+                    {/* macOS 에서는 웹뷰가 타이틀바 자리까지 덮으므로 맨 윗줄이 창을 옮기는 손잡이가 된다. 탭은 탭 줄이 맨 위이고 그 아래 둘째 줄이
                     툴바다(20-project-tabs.md 결정 PT-D4) — Win/Linux 에서도 네이티브 타이틀바 아래에 보인다. */}
-                  {(kind === "project" || kind === "welcome") && <TabStrip native={tabsNative} />}
-                  {kind !== "welcome" && (
-                    <header
-                      className="titlebar bg-ui-toolbar"
-                      data-tauri-drag-region
-                      data-toolbar={kind === "project" ? "" : undefined}
-                    >
-                      {kind === "project" ? (
-                        <ProjectToolbar setWindowTitle={native.setWindowTitle} />
-                      ) : (
-                        <WindowTitle kind={kind} />
-                      )}
-                    </header>
-                  )}
-                  {kind === "welcome" && (
-                    <StatusBarProvider>
-                      <WelcomeWindow native={welcomeNative} log={log} />
-                    </StatusBarProvider>
-                  )}
-                  {kind === "project" && (
-                    <ProjectWindow
-                      log={log}
-                      closeWindow={native.closeWindow}
-                      guardClose={native.guardClose}
-                      openProjectWindow={native.openProjectWindow}
-                      reopenProjectWindow={native.reopenProjectWindow}
-                      setTabMarks={tabsNative.setMarks}
-                      onDockApi={onDockApi}
-                    />
-                  )}
-                  {kind === "settings" && <SettingsWindow native={settingsNative} />}
-                  {/* 프로젝트 없는 MCP 승인 요청(16-m5-plan M5-14) — 프로젝트 창은 layout/project-window.tsx 가 자기 프로젝트로 둔다. */}
-                  {(kind === "welcome" || kind === "settings") && <McpApprovals projectId={null} />}
-                  {kind === "file" && (
-                    <FileWindow
-                      native={fileNative}
-                      log={log}
-                      closeWindow={native.closeWindow}
-                      guardClose={native.guardClose}
-                      onDockApi={onDockApi}
-                    />
-                  )}
-                  <KeymapErrorBar />
-                </div>
-              </KeymapProvider>
+                    {(kind === "project" || kind === "welcome") && <TabStrip native={tabsNative} />}
+                    {kind !== "welcome" && (
+                      <header
+                        className="titlebar bg-ui-toolbar"
+                        data-tauri-drag-region
+                        data-toolbar={kind === "project" ? "" : undefined}
+                      >
+                        {kind === "project" ? (
+                          <ProjectToolbar setWindowTitle={native.setWindowTitle} />
+                        ) : (
+                          <WindowTitle kind={kind} />
+                        )}
+                      </header>
+                    )}
+                    {kind === "welcome" && (
+                      <StatusBarProvider>
+                        <WelcomeWindow native={welcomeNative} log={log} />
+                      </StatusBarProvider>
+                    )}
+                    {kind === "project" && (
+                      <ProjectWindow
+                        log={log}
+                        closeWindow={native.closeWindow}
+                        guardClose={native.guardClose}
+                        openProjectWindow={native.openProjectWindow}
+                        reopenProjectWindow={native.reopenProjectWindow}
+                        setTabMarks={tabsNative.setMarks}
+                        onDockApi={onDockApi}
+                      />
+                    )}
+                    {kind === "settings" && <SettingsWindow native={settingsNative} />}
+                    {/* 프로젝트 없는 MCP 승인 요청(16-m5-plan M5-14) — 프로젝트 창은 layout/project-window.tsx 가 자기 프로젝트로 둔다. */}
+                    {(kind === "welcome" || kind === "settings") && (
+                      <McpApprovals projectId={null} />
+                    )}
+                    {kind === "file" && (
+                      <FileWindow
+                        native={fileNative}
+                        log={log}
+                        closeWindow={native.closeWindow}
+                        guardClose={native.guardClose}
+                        onDockApi={onDockApi}
+                      />
+                    )}
+                    <KeymapErrorBar />
+                  </div>
+                </KeymapProvider>
+              </UIProvider>
             </I18nProvider>
           </WindowCheckouts>
         </HostProvider>

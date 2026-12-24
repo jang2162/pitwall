@@ -20,7 +20,11 @@ function boot(osDark: boolean) {
   );
   new Function(source)();
   const root = document.documentElement;
-  return { theme: root.dataset.theme, colorScheme: root.style.colorScheme };
+  return {
+    theme: root.dataset.theme,
+    uiTheme: root.dataset.uiTheme,
+    colorScheme: root.style.colorScheme,
+  };
 }
 
 afterEach(() => {
@@ -33,15 +37,15 @@ afterEach(() => {
 describe("theme-boot.js", () => {
   it("applies a saved manual choice over the OS", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "dark");
-    expect(boot(false)).toEqual({ theme: "dark", colorScheme: "dark" });
+    expect(boot(false)).toEqual({ theme: "dark", uiTheme: "dark", colorScheme: "dark" });
     localStorage.setItem(THEME_STORAGE_KEY, "light");
-    expect(boot(true)).toEqual({ theme: "light", colorScheme: "light" });
+    expect(boot(true)).toEqual({ theme: "light", uiTheme: "light", colorScheme: "light" });
   });
 
   it("follows the OS for system or an unreadable value", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "system");
-    expect(boot(true)).toEqual({ theme: "dark", colorScheme: "dark" });
+    expect(boot(true)).toEqual({ theme: "dark", uiTheme: "dark", colorScheme: "dark" });
     localStorage.setItem(THEME_STORAGE_KEY, "sepia");
-    expect(boot(false)).toEqual({ theme: "light", colorScheme: "light" });
+    expect(boot(false)).toEqual({ theme: "light", uiTheme: "light", colorScheme: "light" });
   });
 });

@@ -11,6 +11,7 @@ import {
   type SystemAppearance,
 } from "./theme-store";
 import { type Appearance, applyTokens, type Theme } from "./tokens";
+import { applyUiTheme } from "./ui-theme";
 
 // 설정 쓰기 경로(RPC)가 생기면 설정으로 이전한다. 지금은 웹뷰의 localStorage 에 둔다 — 설정 계층은 읽기만 있고 UI 가
 // 코어 설정 파일을 직접 쓰지 않으려는 임시 자리다.
@@ -86,7 +87,7 @@ export function tauriWindowTheme(): NativeWindowTheme | undefined {
   };
 }
 
-/** 문서 루트에 토큰 · `data-theme` · `color-scheme` 을 쓴다. `color-scheme` 이 웹뷰의 스크롤바 · 폼 컨트롤 색을 정한다. */
+/** 문서 루트에 토큰과 그에 맞춘 부품의 색 · `data-theme` · `color-scheme` 을 쓴다. `color-scheme` 이 웹뷰의 스크롤바 · 폼 컨트롤 색을 정한다. */
 export function documentThemeApplier(root: HTMLElement) {
   return (theme: Theme, appearance: Appearance) => {
     const values = theme.variants[appearance];
@@ -94,5 +95,6 @@ export function documentThemeApplier(root: HTMLElement) {
     applyTokens(root.style, values);
     root.dataset.theme = appearance;
     root.style.colorScheme = appearance;
+    applyUiTheme(root, values, appearance);
   };
 }

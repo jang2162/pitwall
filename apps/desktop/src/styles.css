@@ -1,3 +1,7 @@
+/* 부품의 CSS 가 먼저다 — 레이어의 차례(`ui` 가 `utilities` 아래)를 이 파일이 정해, 배치를 주는 앱의 클래스가 부품을 이긴다.
+   `@develma/ui/tailwind.css` 는 부르지 않는다: 그 이름(`--color-ui-border` · `-hover` · `-accent` …)이 아래 앱의 이름과 겹친다. 앱이
+   그리는 것은 테마 토큰의 이름을 그대로 쓰고, 부품의 색은 theme/ui-theme.ts 가 같은 토큰에서 만든다. */
+@import "@develma/ui/styles.css";
 @import "tailwindcss";
 
 /* 색은 디자인 토큰(src/theme/tokens.ts)에서만 온다. Tailwind 의 기본 팔레트를 비워 토큰이 아닌 색(`bg-blue-500` 등)을
@@ -57,6 +61,11 @@
   --color-db-production: var(--pw-db-production);
   --color-db-read-only: var(--pw-db-readOnly);
   --color-db-insecure: var(--pw-db-insecure);
+}
+
+/* 부품의 글꼴도 앱의 것이다. */
+:root {
+  --ui-font: var(--font-sans);
 }
 
 html,

@@ -324,11 +324,16 @@ function rustSection() {
   return lines;
 }
 
+// 라이선스 글과, 있으면 `NOTICE`(그 패키지가 남에게서 가져온 것의 고지)를 함께 싣는다.
 function licenseText(dir) {
   const file = readdirSync(dir)
     .filter((f) => /^(licen[cs]e|copying)([.-].*)?$/i.test(f))
     .sort()[0];
-  return file ? readFileSync(join(dir, file), "utf8") : null;
+  if (!file) return null;
+  const notice = readdirSync(dir).find((f) => /^notice([.-].*)?$/i.test(f));
+  return [file, ...(notice ? [notice] : [])]
+    .map((f) => readFileSync(join(dir, f), "utf8").trimEnd())
+    .join("\n\n");
 }
 
 function npmSection() {

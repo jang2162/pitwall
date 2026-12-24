@@ -19,5 +19,7 @@
         ? "dark"
         : "light";
   document.documentElement.dataset.theme = appearance;
+  // `@develma/ui` 부품의 모드. 없으면 OS 를 따라 앱에서 고른 외관과 어긋난다.
+  document.documentElement.dataset.uiTheme = appearance;
   document.documentElement.style.colorScheme = appearance;
 })();
