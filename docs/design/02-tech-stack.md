@@ -8,7 +8,7 @@
 | 코어 언어 | **Rust** (tokio) | git/DB/LSP/DAP/PTY/SSH 생태계가 모두 Rust에 존재 |
 | UI | **React 19 + TypeScript + Vite** | 가상화 리스트 · 그리드 · 에디터 생태계 |
 | UI 상태 | Zustand + TanStack Query | 코어 이벤트 스트림 → 쿼리 캐시 무효화 |
-| UI 컴포넌트 | Radix UI primitives + Tailwind v4 (shadcn/ui 방식) | 키보드 접근성, IDE형 밀도 높은 레이아웃 — 전체 UI 스택은 [10-ui.md](10-ui.md) §3 |
+| UI 컴포넌트 | `@develma/ui`(React Aria 기반, 공개 npm) + Tailwind v4 | 11개 앱이 함께 쓰는 디자인 시스템(06-roadmap.md D91). 키보드 접근성, 크기는 가장 촘촘한 `compact`. 옮기는 순서와 남기는 것은 [21-ui-migration.md](21-ui-migration.md), 전체 UI 스택은 [10-ui.md](10-ui.md) §3 |
 | 레이아웃(도킹) | dockview | 탭/스플릿/도킹 패널 |
 | 에디터 | **CodeMirror 6** | 경량, 뷰어 우선. Monaco 대비 번들 · 메모리 작음 |
 | 구문 강조 | 코어: **tree-sitter** + 내장 언어는 네이티브 문법 크레이트를 정적 링크(외부 확장의 문법은 WASM — M8) / UI: 코어가 준 화면 범위의 캡처 구간을 CodeMirror decoration 으로 그린다. Lezer 문법은 쓰지 않는다 | 언어 범위는 tree-sitter 기준. 처음 정한 WASM 문법에서 되돌린 까닭과 잰 값은 [12-m1-plan.md](12-m1-plan.md) M1-D2 |
