@@ -27,6 +27,7 @@ import { createApprovalStore, type ApprovalStore } from "./approvals";
 import { CLOCK_MS, WindowApprovals } from "./approvals-host";
 import { LISTED, PendingApprovals } from "./pending-approvals";
 import { planDiff } from "./plan-diff";
+import { forgetAnswer, REPEAT_PRESS_MS } from "./repeat-press";
 import { mcpStrings } from "./strings";
 
 declare global {
@@ -52,6 +53,7 @@ let root: Root | undefined;
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   popup.calls = [];
+  forgetAnswer();
 });
 
 afterEach(async () => {
@@ -274,6 +276,7 @@ it("dangerous tools and plans that are never remembered have no third button", a
   expect(dialog()!.dataset.request).toBe("2");
   expect(answerButtons().map((b) => b.answer)).toEqual(["deny", "once"]);
   // Host 가 내지 않은 답도 그리지 않는다.
+  forgetAnswer(); // 앞 답과 사이를 두고 누른다.
   await act(async () => button("deny")!.click());
   await f.push(open(request({ id: 3, answers: ["deny", "once"] })));
   expect(answerButtons().map((b) => b.answer)).toEqual(["deny", "once"]);
@@ -303,6 +306,7 @@ it("two pending requests are shown one after the other", async () => {
   expect(text("mcp-approval-tool")).toBe("second");
   expect(text("mcp-approval-position")).toBe(T.position(1, 1));
   expect(document.activeElement).toBe(button("deny"));
+  forgetAnswer(); // 앞 답과 사이를 두고 누른다.
   await act(async () => button("deny")!.click());
   expect(f.answers).toEqual([
     { id: 1, answer: "once" },
@@ -804,6 +808,8 @@ it("allow buttons are locked for a moment after a request shows; Deny works at o
   // [거절] 은 뜬 순간에도 된다 — 둘째 요청에서 본다.
   await act(async () => button("once")!.click());
   expect(f.answers).toEqual([{ id: 1, answer: "once" }]);
+  // 앞 답의 되풀이로 치지 않을 만큼만 기다린다. 아직 잠겨 있다.
+  await advance(REPEAT_PRESS_MS);
   expect(button("once")!.disabled).toBe(true);
   await act(async () => button("deny")!.click());
   expect(f.answers).toEqual([
@@ -1190,6 +1196,75 @@ it("a dismissed request that comes again with other contents shows itself again"
   await f.push(open(request({ tool: "other_tool" })));
   expect(text("mcp-approval-tool")).toBe("other_tool");
   expect(f.notices).toHaveLength(2);
+});
+
+it("pressing Deny twice does not deny the next request too", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  await f.push(...[1, 2, 3].map((id) => open(request({ id }))));
+  await advance(ARM_DELAY_MS);
+  const denied = (...ids: number[]) => ids.map((id) => ({ id, answer: "deny" }));
+  await clickAt(button("deny")!);
+  // 이어진 누름은 몇 번이든 같은 누름의 되풀이다.
+  for (let i = 0; i < 4; i++) {
+    await advance(REPEAT_PRESS_MS - 100);
+    await clickAt(button("deny")!);
+  }
+  expect(f.answers).toEqual(denied(1));
+  // 사이를 두고 누르면 잠금과 상관없이 바로 거절한다.
+  await advance(REPEAT_PRESS_MS);
+  await clickAt(button("deny")!);
+  expect(f.answers).toEqual(denied(1, 2));
+  // 다른 수단의 누름은 되풀이가 아니다(마우스 뒤의 Enter — `detail` 0).
+  await act(async () => button("deny")!.click());
+  expect(f.answers).toEqual(denied(1, 2, 3));
+});
+
+it("a second click where an allow button was does not deny a request whose Deny took its place", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  const clickOn = async (el: HTMLElement, clientX: number) => {
+    pointerDown(el);
+    await act(
+      async () =>
+        void el.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX }),
+        ),
+    );
+  };
+  await f.push(...[1, 2, 3].map((id) => open(request({ id }))));
+  await advance(ARM_DELAY_MS);
+  await clickOn(button("once")!, 480);
+  await clickOn(button("deny")!, 484);
+  expect(f.answers).toEqual([{ id: 1, answer: "once" }]);
+  // 자리를 옮겨 누른 것은 뜻을 둔 누름이다.
+  await clickOn(button("deny")!, 380);
+  expect(f.answers).toHaveLength(2);
+});
+
+it("Enter pressed twice on an allow button does not deny the next request", async () => {
+  fakeClock();
+  const f = await mount("p1", { armDelayMs: ARM_DELAY_MS });
+  await f.push(open(request({ id: 1 })), open(request({ id: 2 })));
+  await advance(ARM_DELAY_MS);
+  await act(async () => button("once")!.click());
+  await act(async () => button("deny")!.click());
+  expect(f.answers).toEqual([{ id: 1, answer: "once" }]);
+});
+
+it("a held Enter does not deny", async () => {
+  const f = await mount();
+  await f.push(open(request()));
+  const held = new KeyboardEvent("keydown", {
+    key: "Enter",
+    repeat: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  act(() => void button("deny")!.dispatchEvent(held));
+  // 브라우저는 막지 않은 Enter 마다 `click` 을 낸다.
+  expect(held.defaultPrevented).toBe(true);
+  expect(f.answers).toEqual([]);
 });
 
 it("the app's default lock is ARM_DELAY_MS", async () => {

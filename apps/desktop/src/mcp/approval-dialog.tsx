@@ -48,6 +48,7 @@ import { Button } from "../ui/button";
 import { keepOpenWhileComposing } from "../ui/ime";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
 import { planDiff } from "./plan-diff";
+import { answeredWith, type Press, repeatsAnswer } from "./repeat-press";
 import { type McpStrings, useMcpStrings } from "./strings";
 
 type Strings = McpStrings["approval"];
@@ -385,11 +386,18 @@ export function ApprovalDialog({
   const press = (answer: McpApprovalAnswer) => {
     pressed.current = armed ? answer : undefined;
   };
-  const allow = (answer: McpApprovalAnswer, event: { detail: number }) => {
+  const allow = (answer: McpApprovalAnswer, event: Press) => {
     if (!armed || !namesOk) return;
     // `detail` 이 0 이면 키보드(Enter · Space)나 프로그램의 누름이다. 포인터 누름은 풀린 뒤에 이 단추에서 시작했어야 한다.
     if (event.detail > 0 && pressed.current !== answer) return;
+    answeredWith(event);
     onAnswer(answer);
+  };
+  /** [거절] 은 잠그지 않는다. 앞 요청에 답한 누름의 되풀이만 버린다. */
+  const deny = (event: Press) => {
+    if (repeatsAnswer(event)) return;
+    answeredWith(event);
+    onAnswer("deny");
   };
   const phrases = useMemo(() => ({ "$ unchanged lines": T.unchangedLines }), [T]);
   const dangerous = request.tier === "dangerous";
@@ -523,7 +531,16 @@ export function ApprovalDialog({
             <span className="flex-1" />
             {/* 처음 포커스(Enter)는 [거절] 이라 neutral 이다. 차례는 10-ui 「다이얼로그 · 팝업 목록」 이 적은 대로 둔다([거절] [이번만 허용] …) — 허용 단추가
                 Enter 자리(오른쪽 끝)로 옮겨 오지 않게. `dangerous` 등급의 허용은 되돌릴 수 없는 행동이라 danger 다(ui/button.tsx). */}
-            <Button variant="neutral" size="md" data-answer="deny" onClick={() => onAnswer("deny")}>
+            <Button
+              variant="neutral"
+              size="md"
+              data-answer="deny"
+              // 누르고 있는 Enter 는 되풀이마다 `click` 을 낸다. 앞 창에서 누르기 시작한 것일 수 있다.
+              onKeyDown={(e) => {
+                if (e.repeat && e.key === "Enter") e.preventDefault();
+              }}
+              onClick={deny}
+            >
               {T.deny}
             </Button>
             {request.answers.includes("once") && (
