@@ -212,6 +212,12 @@ body > :not(#root, #pw-editor-tooltips) {
   z-index: 2200 !important;
 }
 
+/* 토스트는 먼저 떠 있었어도 대화상자의 가림막 위다. 아래에 깔리면 토스트를 누른 손이 바깥을 누른 것이 되어, 치던 창이 닫힌다. 메뉴는 제
+   층(인라인 z-index)이 더 높아 여전히 토스트 위다. */
+body > [data-react-aria-top-layer]:not(#root, #pw-editor-tooltips) {
+  z-index: 2201 !important;
+}
+
 /* 에디터 툴팁 층(src/editor/tooltip-layer.ts): body 의 user-select: none 을 푼다(호버 · 진단 글을 골라 복사한다). 모달 대화상자 ·
    메뉴가 열려 나머지가 막히면(`inert` 또는 `aria-hidden`) 숨긴다 — 포털이 층 위에 그려지지만(위 절) 모달 동안 층의 툴팁이 남아 보이지
    않게. */
