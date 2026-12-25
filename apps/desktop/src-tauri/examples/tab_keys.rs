@@ -61,6 +61,8 @@ mod probe {
         in_input: bool,
         /// 누른 뒤 이어지는 반복의 수.
         repeats: usize,
+        /// 바로 뒤에 마우스 움직임을 줄지어 넣는다. 웹 프로세스가 답할 때의 `currentEvent` 가 키가 아니게 된다.
+        then_mouse: bool,
         /// 있어야 하는 것: 페이지의 keydown(`seen/…`), 메뉴 이벤트(`menu …`). 온 차례대로.
         expect: &'static [&'static str],
     }
@@ -79,6 +81,7 @@ mod probe {
             flags,
             in_input: false,
             repeats: 0,
+            then_mouse: false,
             expect,
         }
     }
@@ -102,6 +105,11 @@ mod probe {
         key("Up on the page", "\u{F700}", 126, ARROW, &["seen/ArrowUp"]),
         key("Enter on the page", "\r", 36, 0, &["seen/Enter"]),
         key("Escape on the page", "\u{1b}", 53, 0, &["seen/Escape"]),
+        // `TaoView` 의 `cancelOperation:` 은 지금 이벤트의 `keyCode` 를 읽는다. 마우스 이벤트면 앱이 죽는다.
+        Key {
+            then_mouse: true,
+            ..key("Escape, then the mouse", "\u{1b}", 53, 0, &["seen/Escape"])
+        },
         key("F5 on the page", "\u{F708}", 96, FUNCTION, &["seen/F5"]),
         key("Ctrl+K", "\u{b}", 40, CTRL, &["seen/KeyK"]),
         key("Cmd+J, nobody's", "j", 38, CMD, &["seen/cmd-KeyJ"]),
@@ -192,7 +200,16 @@ mod probe {
                     .inner_size(size.width, size.height)
                     .position(4., 40.)
                     .focused(false)
+                    .visible(false)
                     .build()?;
+                // 사람의 화면을 가리지 않게 투명하게 둔다. 보이지 않는 창(`visible(false)`)에는 키 이벤트가 가지 않는다.
+                // SAFETY: `setup` 은 메인 스레드에서 돌고 창은 살아 있다.
+                unsafe {
+                    let ns_window = window.ns_window()?.cast::<AnyObject>();
+                    let () = msg_send![ns_window, setAlphaValue: 0_f64];
+                    let () = msg_send![ns_window, setIgnoresMouseEvents: Bool::YES];
+                }
+                window.show()?;
                 let url = "probe://localhost/".parse().unwrap();
                 let page = WebviewBuilder::new("page", WebviewUrl::CustomProtocol(url));
                 let webview =
@@ -310,6 +327,22 @@ mod probe {
                         if !taken {
                             let () = msg_send![&*app, postEvent: &*event, atStart: Bool::NO];
                         }
+                    }
+                    for _ in 0..if key.then_mouse { 2_000 } else { 0 } {
+                        const MOVED: usize = 5;
+                        let event: Retained<AnyObject> = msg_send![
+                            class(c"NSEvent"),
+                            mouseEventWithType: MOVED,
+                            location: Point(1., 1.),
+                            modifierFlags: 0_usize,
+                            timestamp: 0_f64,
+                            windowNumber: number,
+                            context: std::ptr::null_mut::<AnyObject>(),
+                            eventNumber: 0_isize,
+                            clickCount: 0_isize,
+                            pressure: 0_f32,
+                        ];
+                        let () = msg_send![&*app, postEvent: &*event, atStart: Bool::NO];
                     }
                 }
             })
