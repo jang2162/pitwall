@@ -7,7 +7,7 @@ members = ["crates/*", "apps/desktop/src-tauri", "apps/relay"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
-version = "0.1.0"
+version = "0.2.0"
 publish = false
 
 # 기능(feature)은 쓰는 크레이트가 고른다. 여기서는 버전만 고정한다.

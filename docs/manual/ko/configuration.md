@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/configuration.md @ v0.1.0 -->
+<!-- source: docs/manual/en/configuration.md @ v0.2.0 -->
 
 # 설정
 
