@@ -8,6 +8,7 @@
 //!   에이전트 범위)은 띄우기 · 입력 · 중지(`run.stop` · `run.restart` · `run.input` · `run.resize`)가 `runId` 와 상관없이
 //!   `PERMISSION_DENIED` 이고, 보기(`run.attach`)는 없는 실행이다. 파일 창은 디스패처가 먼저 거절한다(`file_scope` 가 아니다).
 //! - `run.list { projectId }` 는 그 프로젝트 창만.
+//! - `run.overview` 는 프로젝트를 고르지 않은 창(Host 범위)만 — 모든 프로젝트의 도는 실행을 이름과 상태만([`super::overview`]).
 //!
 //! `run.attach` 는 스트림이다: `attached` 하나 → `output` 여럿 → (끝났으면) `exited` 하나. 스트림을 끊어도 실행은 그대로 돈다 —
 //! 다시 붙을 때 받은 마지막 오프셋을 `since` 로 주면 잃은 출력이 없다(버퍼에서 버려진 앞이 아니면). M7 의 다시 붙기가 이 꼴을 쓴다.
@@ -18,12 +19,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use pw_core::registry::exec::{Launch, exec_grant};
 use pw_core::registry::run_seen::{SeenBy, SeenPlace};
-use pw_core::registry::state::scope_may_write;
+use pw_core::registry::state::{only_overview, scope_may_write};
 use pw_rpc::{ConnectionScope, Router, RpcError, StreamSink, code, rpc_method};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{Run, RunExit, RunId, RunInfo, RunState, Runs, no_such_run};
+use super::{Run, RunExit, RunId, RunInfo, RunOverview, RunState, Runs, no_such_run, overview};
 use crate::pty::CHUNK;
 
 #[derive(
@@ -210,6 +211,15 @@ rpc_method! {
         roles: [Owner],
     }
 
+    /// 모든 프로젝트의 도는 실행과 프로젝트마다의 마지막 실행 — 이름과 상태만(명령줄 · 폴더 · 로그는 없다). 열 때 한 번, 그 뒤 실행이
+    /// 시작 · 준비 · 끝날 때마다 지금의 전부를 준다. 프로젝트를 고르지 않은 창의 Host 범위 연결만 연다. 스트림이 없으면 모으지 않는다.
+    pub RunOverviewMethod: "run.overview" {
+        params: (),
+        stream: RunOverview,
+        tier: Read,
+        roles: [Owner],
+    }
+
     /// 실행의 출력을 `since` 오프셋부터 보낸다(앞에 쌓인 것 → 새로 나오는 것 → 끝). 스트림을 끊어도 실행은 돈다.
     pub RunAttach: "run.attach" {
         params: RunAttachParams,
@@ -251,6 +261,28 @@ fn controlling_project(scope: &ConnectionScope) -> Result<&str, RpcError> {
             "only a project window may control its runs",
         )
     })
+}
+
+/// `run.overview` 본체.
+async fn watch_all(runs: Runs, sink: StreamSink<RunOverview>) -> Result<(), RpcError> {
+    let mut changes = overview::subscribe(&runs)
+        .ok_or_else(|| RpcError::internal("runs are not attached to a host yet"))?;
+    let mut sent = None;
+    loop {
+        let runs = runs.clone();
+        let now = tokio::task::spawn_blocking(move || runs.overview())
+            .await
+            .map_err(|e| RpcError::internal(e.to_string()))?;
+        if sent.as_ref() != Some(&now) {
+            sink.send(now.clone()).await?;
+            sent = Some(now);
+        }
+        if changes.recv().await.is_none() {
+            return Ok(());
+        }
+        // 그 사이에 쌓인 것은 한 번에 — 다시 만드는 것이 지금의 전부다.
+        while changes.try_recv().is_some() {}
+    }
 }
 
 /// `run.attach` 본체.
@@ -299,7 +331,8 @@ pub fn register(router: &mut Router, runs: Runs) {
     super::tool::register(router, runs.clone());
     super::exec_tool::register(router, runs.clone());
     super::history::methods::register(router, runs.clone());
-    let (start, stop, restart, list, attach_runs, input, resize) = (
+    let (start, stop, restart, list, every, attach_runs, input, resize) = (
+        runs.clone(),
         runs.clone(),
         runs.clone(),
         runs.clone(),
@@ -338,6 +371,14 @@ pub fn register(router: &mut Router, runs: Runs) {
             async move {
                 runs.restart_window(granted?, scope, seen, window, params)
                     .await
+            }
+        })
+        .stream(RunOverviewMethod, move |ctx, (), sink| {
+            let runs = every.clone();
+            let allowed = only_overview(&ctx);
+            async move {
+                allowed?;
+                watch_all(runs, sink).await
             }
         })
         .unary(RunListMethod, move |ctx, params: RunListParams| {

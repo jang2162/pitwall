@@ -42,6 +42,7 @@ pub mod exec_tool;
 pub mod history;
 pub mod log;
 pub mod methods;
+mod overview;
 pub mod ports;
 mod process;
 pub mod ready;
@@ -75,6 +76,7 @@ pub use history::mask::RunSecrets;
 pub use history::{History, HistoryLimits, HistorySettings};
 pub use log::{LogSlice, Meter, RunLog};
 pub use methods::RunStartParams;
+pub use overview::{RunOverview, RunOverviewItem};
 pub use ports::{RunPort, TOPIC_PORTS};
 pub use process::{ProcessLauncher, ProcessSpec, PtyLauncher};
 pub use ready::{RunReady, RunReadyState, TOPIC_READY};
@@ -1335,6 +1337,22 @@ impl Runs {
             .values()
             .filter(|run| run.state() != RunState::Exited)
             .count()
+    }
+
+    /// 모든 프로젝트의 도는 실행과 마지막 실행([`overview`]). 디스크 IO 를 한다.
+    pub fn overview(&self) -> RunOverview {
+        let runs: Vec<Arc<Run>> = lock(&self.inner.table).runs.values().cloned().collect();
+        let infos: Vec<RunInfo> = runs.iter().map(|run| run.info()).collect();
+        // 기록을 읽지 못해도 도는 실행은 보인다.
+        let saved = match self.inner.history.get().map(|h| h.last_starts()) {
+            None => Default::default(),
+            Some(Ok(saved)) => saved,
+            Some(Err(e)) => {
+                tracing::warn!(target: "pw_run", %e, "cannot read when each project last ran");
+                Default::default()
+            }
+        };
+        RunOverview::of(infos, saved)
     }
 
     /// 그 프로젝트의 실행들(실행 중 · 남은 끝난 실행, 시작 순).

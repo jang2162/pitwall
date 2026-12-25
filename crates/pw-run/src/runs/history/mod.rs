@@ -290,6 +290,11 @@ impl History {
         self.store.list(query)
     }
 
+    /// 프로젝트마다 마지막 시작 시각(Unix 밀리초, 블로킹).
+    pub fn last_starts(&self) -> Result<std::collections::BTreeMap<String, i64>, String> {
+        self.store.last_starts()
+    }
+
     /// 그 프로젝트의 그 실행(블로킹).
     pub fn get(&self, project_id: &str, run_id: &str) -> Result<Option<Record>, String> {
         self.settle(READ_WAIT);

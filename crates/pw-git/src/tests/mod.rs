@@ -3,6 +3,7 @@
 //! Windows 의 취소가 Job 안의 자식까지 기다리는지는 PowerShell 로 만든 가짜 git 으로 본다(`windows_cancel`, Windows 만).
 
 mod diff;
+mod overview_cost;
 mod repo;
 mod status;
 mod worktree;

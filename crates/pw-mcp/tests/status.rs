@@ -229,6 +229,8 @@ impl Fixture {
             approval: None,
             plan_hash: None,
             transport: None,
+            request: None,
+            reason: None,
         }
     }
 }

@@ -1181,3 +1181,67 @@ fn safecrlf_does_not_fail_the_status_like_git() {
     let lf = got.entries.iter().find(|e| e.path == "lf.txt").unwrap();
     assert_eq!(lf.unstaged, Some(GitChange::Modified));
 }
+
+/// `git.overview`: git CLI 와 같은 수, 60초 안의 값은 다시 쓰고 `fresh` 면 다시 센다. 커밋하거나 브랜치를 옮기면 다시 센다.
+#[test]
+fn the_overview_counts_changes_and_unpushed_commits() {
+    let f = Fx::new();
+    let repo = TestRepo::with_commit();
+    repo.add_bare_remote("origin");
+    repo.git(&["push", "-u", "origin", "HEAD"]);
+    let id = f.project(repo.root());
+    let overview = |fresh: bool| {
+        rt().block_on(
+            f.status
+                .overview(crate::status::overview::GitOverviewParams {
+                    project_id: id.clone(),
+                    fresh,
+                }),
+        )
+        .unwrap()
+    };
+    let clean = overview(false);
+    assert_eq!((clean.changes, clean.ahead), (Some(0), Some(0)));
+    assert!(matches!(clean.head, Some(RepoHead::Branch { .. })));
+    fs::write(repo.root().join("new.txt"), "x").unwrap();
+    assert_eq!(overview(false).changes, Some(0), "60초 안의 값을 다시 쓴다");
+    assert_eq!(overview(true).changes, Some(1));
+    fs::write(repo.root().join("second.txt"), "x").unwrap();
+    repo.git(&["commit", "--allow-empty", "-m", "ahead"]);
+    let ahead = overview(false);
+    assert_eq!(
+        (ahead.changes, ahead.ahead),
+        (Some(2), Some(1)),
+        "커밋하면 다시 센다"
+    );
+    repo.git(&["checkout", "-b", "topic"]);
+    let topic = overview(false);
+    assert_eq!(
+        (topic.changes, topic.ahead),
+        (Some(2), None),
+        "upstream 이 없다"
+    );
+}
+
+/// 저장소가 아닌 것 · 폴더가 없는 것 · 읽지 못하는 것이 서로 다르게 보인다.
+#[test]
+fn the_overview_tells_a_missing_folder_from_no_repository() {
+    let f = Fx::new();
+    let overview = |id: &str| {
+        rt().block_on(
+            f.status
+                .overview(crate::status::overview::GitOverviewParams {
+                    project_id: id.to_owned(),
+                    fresh: false,
+                }),
+        )
+    };
+    let plain = f.project(&f._tmp.path().join("plain"));
+    let none = overview(&plain).unwrap();
+    assert_eq!((none.head, none.changes), (None, None));
+    let gone = f._tmp.path().join("gone");
+    let id = f.project(&gone);
+    fs::remove_dir_all(&gone).unwrap();
+    let e = overview(&id).unwrap_err();
+    assert_eq!(e.data.unwrap()["reason"], "rootMissing");
+}

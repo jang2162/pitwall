@@ -250,6 +250,17 @@ impl Store {
         Ok((records, more))
     }
 
+    pub fn last_starts(&self) -> Result<std::collections::BTreeMap<String, i64>, String> {
+        if !self.exists() {
+            return Ok(Default::default());
+        }
+        self.with(|conn| {
+            conn.prepare("SELECT project_id, MAX(started_at) FROM runs GROUP BY project_id")?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        })
+    }
+
     pub fn get(&self, project_id: &str, run_id: &str) -> Result<Option<Record>, String> {
         if !self.exists() {
             return Ok(None);

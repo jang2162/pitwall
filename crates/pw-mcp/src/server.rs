@@ -62,7 +62,7 @@ use tokio_util::sync::CancellationToken;
 use crate::approval::{
     Allowance, ApprovalAsk, AskError, MAX_PENDING_PER_SESSION, McpApprovalAnswer,
 };
-use crate::audit::{AuditApproval, AuditLog, Entry, Outcome, summarize};
+use crate::audit::{AuditApproval, AuditLog, AuditRequest, Entry, Outcome, summarize};
 use crate::catalog::{Catalog, PROJECT_ID, Tool};
 use crate::checkout::{self, CHECKOUT, CheckoutInput, Machines, RemoteAim};
 use crate::client::{CallError, HostClient, Settled};
@@ -326,12 +326,37 @@ struct Unlinked {
 struct Approved {
     mode: AuditApproval,
     hash: String,
+    /// 사람에게 물어 받은 허용이다(묻지 않은 것은 정책 · 앞서 준 허용).
+    asked: bool,
+}
+
+/// 승인을 지난 방식과, 이 호출에서 사람에게 물었는지.
+#[derive(Clone, Copy)]
+struct Granted {
+    mode: AuditApproval,
+    asked: bool,
+}
+
+impl Granted {
+    fn without_asking(mode: AuditApproval) -> Self {
+        Self { mode, asked: false }
+    }
+
+    fn by_person(mode: AuditApproval) -> Self {
+        Self { mode, asked: true }
+    }
+
+    fn request(self) -> Option<AuditRequest> {
+        self.asked.then_some(AuditRequest::Allowed)
+    }
 }
 
 /// 승인을 받지 못한 까닭(에이전트에게 가는 글 · 표지).
 struct Refusal {
     message: String,
     mark: Mark,
+    /// 사람에게 청한 승인이 끝난 꼴(청하지 않았으면 비어 있다).
+    request: Option<AuditRequest>,
 }
 
 impl Refusal {
@@ -339,6 +364,14 @@ impl Refusal {
         Self {
             message,
             mark: Mark::denied(reason),
+            request: None,
+        }
+    }
+
+    fn asked(self, request: AuditRequest) -> Self {
+        Self {
+            request: Some(request),
+            ..self
         }
     }
 
@@ -346,6 +379,7 @@ impl Refusal {
         Self {
             message: Reason::Cancelled.as_str().to_owned(),
             mark: Mark::error(Some(Reason::Cancelled)),
+            request: None,
         }
     }
 }
@@ -591,7 +625,7 @@ impl Session {
                 &name,
                 &args,
                 None,
-                Outcome::Denied,
+                Mark::denied(Reason::NotExposed),
                 Some("tool is not exposed".into()),
                 None,
                 started,
@@ -622,6 +656,7 @@ impl Session {
             Err(message) => Err(Refusal {
                 message,
                 mark: Mark::error(None),
+                request: None,
             }),
         };
         let (unlinked, explicit) = match aimed {
@@ -632,7 +667,7 @@ impl Session {
                     &name,
                     &args,
                     project_id,
-                    refusal.mark.outcome,
+                    refusal.mark,
                     Some(refusal.message.clone()),
                     None,
                     started,
@@ -669,7 +704,7 @@ impl Session {
                     &name,
                     &args,
                     project_id,
-                    refusal.mark.outcome,
+                    refusal.mark,
                     Some(refusal.message.clone()),
                     None,
                     started,
@@ -693,7 +728,7 @@ impl Session {
                         &name,
                         &args,
                         project_id,
-                        Outcome::Denied,
+                        Mark::denied(Reason::NotExposed),
                         Some(reason.clone()),
                         None,
                         started,
@@ -715,7 +750,7 @@ impl Session {
                         &name,
                         &args,
                         project_id,
-                        refusal.mark.outcome,
+                        refusal.mark,
                         Some(refusal.message.clone()),
                         None,
                         started,
@@ -733,7 +768,7 @@ impl Session {
                         &name,
                         &args,
                         project_id,
-                        refusal.mark.outcome,
+                        refusal.mark,
                         Some(refusal.message.clone()),
                         None,
                         started,
@@ -755,7 +790,7 @@ impl Session {
                 &name,
                 &args,
                 project_id,
-                Outcome::Denied,
+                Mark::denied(code),
                 Some(reason.clone()),
                 None,
                 started,
@@ -825,7 +860,7 @@ impl Session {
                     &name,
                     &args,
                     project_id,
-                    Outcome::Error,
+                    Mark::error(None),
                     Some(message.clone()),
                     None,
                     started,
@@ -851,7 +886,7 @@ impl Session {
                                 &name,
                                 &args,
                                 project_id,
-                                Outcome::Error,
+                                Mark::error(None),
                                 Some(message.clone()),
                                 None,
                                 started,
@@ -866,7 +901,7 @@ impl Session {
                             &name,
                             &args,
                             project_id,
-                            Outcome::Error,
+                            Mark::error(None),
                             Some(message.clone()),
                             None,
                             started,
@@ -893,21 +928,13 @@ impl Session {
             }
         };
         let approved = match decided {
-            Ok(mode) => Approved {
-                mode,
+            Ok(granted) => Approved {
+                mode: granted.mode,
                 hash: plan.hash,
+                asked: granted.asked,
             },
             Err(refusal) => {
-                self.audit(
-                    None,
-                    &name,
-                    &args,
-                    project_id,
-                    refusal.mark.outcome,
-                    Some(refusal.message.clone()),
-                    None,
-                    started,
-                );
+                self.audit_refusal(&name, &args, project_id, &refusal, started);
                 drop(hold);
                 return Ok(failed(refusal.message, refusal.mark));
             }
@@ -933,7 +960,7 @@ impl Session {
         plan: &ToolPlan,
         project_id: Option<&str>,
         cancel: &CancellationToken,
-    ) -> Result<AuditApproval, Refusal> {
+    ) -> Result<Granted, Refusal> {
         let name = &tool.name;
         let Approval::Route(route) = &self.inner.services.approval else {
             return Err(Refusal::denied(
@@ -960,11 +987,11 @@ impl Session {
         // 같이 적용하지 않는다 — M7 이 그 세션의 머신 허용 뒤에 얹을지 정한다(지금은 그런 호출이 없다). 이 갈래는 대상 프로젝트의
         // 설정(`policy_for`)보다 앞이라 설정이 정책 자동을 끌 수 없다 — 그런 설정(「정책 자동도 묻기」)을 더하면 이 순서를 바꾼다.
         if plan.rules.policy_auto {
-            return Ok(AuditApproval::Policy);
+            return Ok(Granted::without_asking(AuditApproval::Policy));
         }
         let policy = self.policy_for(project_id, cancel).await?;
         if !dangerous && plan.rules.auto_approve && policy.auto_approves(tier) {
-            return Ok(AuditApproval::Auto);
+            return Ok(Granted::without_asking(AuditApproval::Auto));
         }
         // 기억하는 단위는 늘 그 툴의 것이고 그 계획 등급의 것이다 — 같은 열쇠를 내는 다른 툴에도, 같은 툴의 다른 등급 계획(낮춘
         // `write` 계획에 준 허용 → `exec` 계획)에도 닿지 않는다.
@@ -988,10 +1015,10 @@ impl Session {
         let cli = self.is_cli();
         if let Some(key) = &key {
             if self.session_allows(project_id, key) {
-                return Ok(AuditApproval::Session);
+                return Ok(Granted::without_asking(AuditApproval::Session));
             }
             if cli && project_id.is_some_and(|p| route.cli_allowed(p, key)) {
-                return Ok(AuditApproval::Window);
+                return Ok(Granted::without_asking(AuditApproval::Window));
             }
         }
         let third = key.as_ref().and_then(|_| {
@@ -1030,12 +1057,12 @@ impl Session {
                         .unwrap_or_else(PoisonError::into_inner)
                         .insert((project_id.map(str::to_owned), key));
                 }
-                Ok(AuditApproval::Session)
+                Ok(Granted::by_person(AuditApproval::Session))
             }
-            McpApprovalAnswer::Window => Ok(AuditApproval::Window),
+            McpApprovalAnswer::Window => Ok(Granted::by_person(AuditApproval::Window)),
             // 이 머신 호출에는 [이 머신 허용] 을 싣지 않는다 — 허브가 싣지 않은 답을 거절한다(`AnswerError::NotOffered`).
             McpApprovalAnswer::Once | McpApprovalAnswer::Machine | McpApprovalAnswer::Deny => {
-                Ok(AuditApproval::Once)
+                Ok(Granted::by_person(AuditApproval::Once))
             }
         }
     }
@@ -1050,14 +1077,15 @@ impl Session {
         cancel: &CancellationToken,
     ) -> Result<McpApprovalAnswer, Refusal> {
         let timeout = ask.timeout;
+        let cancelled = || Refusal::cancelled().asked(AuditRequest::Cancelled);
         let answered = tokio::select! {
             answered = route.ask(ask) => answered,
-            () = cancel.cancelled() => return Err(Refusal::cancelled()),
-            () = self.inner.closed.cancelled() => return Err(Refusal::cancelled()),
+            () = cancel.cancelled() => return Err(cancelled()),
+            () = self.inner.closed.cancelled() => return Err(cancelled()),
         };
         // 답과 끊김이 겹쳤으면 돌리지 않는다 — 끊긴 세션의 요청은 [허용] 을 받아도 돌지 않는다.
         if cancel.is_cancelled() || self.inner.closed.is_cancelled() {
-            return Err(Refusal::cancelled());
+            return Err(cancelled());
         }
         let window = match project_id {
             Some(p) => format!("no Pitwall tab of project `{p}` is open"),
@@ -1067,34 +1095,39 @@ impl Session {
             Ok(McpApprovalAnswer::Deny) => Err(Refusal::denied(
                 Reason::ApprovalDenied,
                 format!("the call to `{name}` was denied in Pitwall"),
-            )),
+            )
+            .asked(AuditRequest::Denied)),
             Ok(answer) => Ok(answer),
             Err(AskError::NoWindow) => Err(Refusal::denied(
                 Reason::NeedsApproval,
                 format!(
                     "`{name}` needs approval, and {window} to ask; open it in Pitwall and call again"
                 ),
-            )),
+            )
+            .asked(AuditRequest::NoWindow)),
             Err(AskError::WindowLeft) => Err(Refusal::denied(
                 Reason::NeedsApproval,
                 format!(
                     "the Pitwall tab closed before anyone answered the approval request for `{name}`"
                 ),
-            )),
+            )
+            .asked(AuditRequest::NoWindow)),
             Err(AskError::TimedOut) => Err(Refusal::denied(
                 Reason::ApprovalTimeout,
                 format!(
                     "no one answered the approval request for `{name}` in Pitwall within {} seconds",
                     timeout.as_secs()
                 ),
-            )),
+            )
+            .asked(AuditRequest::TimedOut)),
             Err(AskError::Backlog) => Err(Refusal::denied(
                 Reason::ApprovalBacklog,
                 format!(
                     "`{name}` was not shown for approval: this session already has {MAX_PENDING_PER_SESSION} approval requests waiting in Pitwall; wait for them to be answered and call again"
                 ),
-            )),
-            Err(AskError::Shutdown) => Err(Refusal::cancelled()),
+            )
+            .asked(AuditRequest::Backlog)),
+            Err(AskError::Shutdown) => Err(Refusal::cancelled().asked(AuditRequest::AppClosed)),
         }
     }
 
@@ -1110,7 +1143,7 @@ impl Session {
         aim: &RemoteAim,
         remote_timeout: Option<Duration>,
         cancel: &CancellationToken,
-    ) -> Result<AuditApproval, Refusal> {
+    ) -> Result<Granted, Refusal> {
         let name = &tool.name;
         let Approval::Route(route) = &self.inner.services.approval else {
             return Err(Refusal::denied(
@@ -1138,10 +1171,10 @@ impl Session {
             // 감사의 승인 방식은 `machine` 이다(감사 다섯째 판 — 18-m7-plan M7-29). 세션의 허용인지 CLI 의 창 허용인지는 행의
             // 클라이언트로, 대상 머신은 인자 요약(`checkout`)으로 보인다.
             if self.machine_allows(routing, &aim.machine) {
-                return Ok(AuditApproval::Machine);
+                return Ok(Granted::without_asking(AuditApproval::Machine));
             }
             if cli && route.cli_machine_allowed(routing, &aim.machine) {
-                return Ok(AuditApproval::Machine);
+                return Ok(Granted::without_asking(AuditApproval::Machine));
             }
         }
         let key = if tier == Tier::Read {
@@ -1155,10 +1188,10 @@ impl Session {
         };
         if let Some(key) = &key {
             if self.session_allows(Some(routing), key) {
-                return Ok(AuditApproval::Session);
+                return Ok(Granted::without_asking(AuditApproval::Session));
             }
             if cli && route.cli_allowed(routing, key) {
-                return Ok(AuditApproval::Window);
+                return Ok(Granted::without_asking(AuditApproval::Window));
             }
         }
         let mut answers = vec![McpApprovalAnswer::Deny, McpApprovalAnswer::Once];
@@ -1207,7 +1240,7 @@ impl Session {
                         .unwrap_or_else(PoisonError::into_inner)
                         .insert((routing.to_owned(), aim.machine.clone()));
                 }
-                Ok(AuditApproval::Machine)
+                Ok(Granted::by_person(AuditApproval::Machine))
             }
             McpApprovalAnswer::Session => {
                 if let Some(key) = key {
@@ -1217,10 +1250,12 @@ impl Session {
                         .unwrap_or_else(PoisonError::into_inner)
                         .insert((Some(routing.to_owned()), key));
                 }
-                Ok(AuditApproval::Session)
+                Ok(Granted::by_person(AuditApproval::Session))
             }
-            McpApprovalAnswer::Window => Ok(AuditApproval::Window),
-            McpApprovalAnswer::Once | McpApprovalAnswer::Deny => Ok(AuditApproval::Once),
+            McpApprovalAnswer::Window => Ok(Granted::by_person(AuditApproval::Window)),
+            McpApprovalAnswer::Once | McpApprovalAnswer::Deny => {
+                Ok(Granted::by_person(AuditApproval::Once))
+            }
         }
     }
 
@@ -1293,6 +1328,7 @@ impl Session {
                             "project `{pid}` has no checkout on this computer; give `checkout` with one of its machines"
                         ),
                         mark: Mark::error(None),
+                        request: None,
                     });
                 };
                 let local = local.to_owned();
@@ -1314,12 +1350,14 @@ impl Session {
             return Err(Refusal {
                 message: format!("`{name}` does not take `checkout`"),
                 mark: Mark::error(None),
+                request: None,
             });
         }
         let Some(pid) = project_id.clone() else {
             return Err(Refusal {
                 message: format!("`{name}` with `checkout` needs `projectId`"),
                 mark: Mark::error(None),
+                request: None,
             });
         };
         let machine = if checkout::is_local(&checkout.machine) {
@@ -1333,6 +1371,7 @@ impl Session {
                         checkout.machine
                     ),
                     mark: Mark::error(None),
+                    request: None,
                 })?
         };
         let bundle = bundle_of(machines, &pid)?;
@@ -1343,6 +1382,7 @@ impl Session {
                     checkout.machine
                 ),
                 mark: Mark::error(None),
+                request: None,
             });
         };
         let given = match args.get(WORKTREE) {
@@ -1355,6 +1395,7 @@ impl Session {
                     message: "`worktree` and `checkout.worktree` differ; give the worktree in `checkout` only"
                         .to_owned(),
                     mark: Mark::error(None),
+                    request: None,
                 });
             }
             (a, b) => a.or(b),
@@ -1450,6 +1491,7 @@ impl Session {
                     .ok_or_else(|| Refusal {
                         message: "that machine sent a target answer Pitwall cannot read".to_owned(),
                         mark: Mark::error(None),
+                        request: None,
                     })?;
                 Ok(Duration::from_secs(secs))
             }
@@ -1596,6 +1638,7 @@ impl Session {
                 e => Refusal {
                     message: e.to_string(),
                     mark: Mark::error(None),
+                    request: None,
                 },
             })?;
         policy::of_project(&services.paths, &services.global, &project)
@@ -1667,8 +1710,11 @@ impl Session {
             None
         } else {
             let (mode, hash) = approved.as_ref().map(|a| (a.mode, a.hash.clone())).unzip();
+            let request = approved
+                .as_ref()
+                .and_then(|a| a.asked.then_some(AuditRequest::Allowed));
             match self
-                .begin(&name, &args, project_id.clone(), mode, hash)
+                .begin(&name, &args, project_id.clone(), mode, hash, request)
                 .await
             {
                 Ok(row) => Some(row),
@@ -1683,7 +1729,7 @@ impl Session {
                         &name,
                         &args,
                         project_id,
-                        Outcome::Denied,
+                        Mark::denied(Reason::AuditUnavailable),
                         Some(reason.clone()),
                         None,
                         started,
@@ -1822,7 +1868,7 @@ impl Session {
                 name,
                 args,
                 project_id,
-                Outcome::Error,
+                Mark::error(Some(Reason::TooLarge)),
                 Some(with_detail(message.clone(), detail)),
                 Some(size),
                 started,
@@ -1834,7 +1880,7 @@ impl Session {
             name,
             args,
             project_id,
-            Outcome::Ok,
+            Mark::ok(),
             detail.map(str::to_owned),
             Some(size),
             started,
@@ -1919,7 +1965,7 @@ impl Session {
                 name,
                 args,
                 project_id,
-                mark.outcome,
+                mark,
                 Some(message.clone()),
                 None,
                 started,
@@ -1956,7 +2002,7 @@ impl Session {
             name,
             args,
             project_id,
-            mark.outcome,
+            mark,
             Some(with_detail(logged, note)),
             None,
             started,
@@ -2031,10 +2077,58 @@ impl Session {
         tool: &str,
         args: &Map<String, Value>,
         project_id: Option<String>,
-        outcome: Outcome,
+        mark: Mark,
         detail: Option<String>,
         result_size: Option<usize>,
         started: Instant,
+    ) {
+        self.audit_request(
+            row,
+            tool,
+            args,
+            project_id,
+            mark,
+            detail,
+            result_size,
+            started,
+            None,
+        );
+    }
+
+    /// 승인을 받지 못한 호출의 감사 기록 — 사람에게 물었으면 그 요청이 어떻게 끝났는지도 남긴다.
+    fn audit_refusal(
+        &self,
+        tool: &str,
+        args: &Map<String, Value>,
+        project_id: Option<String>,
+        refusal: &Refusal,
+        started: Instant,
+    ) {
+        self.audit_request(
+            None,
+            tool,
+            args,
+            project_id,
+            refusal.mark,
+            Some(refusal.message.clone()),
+            None,
+            started,
+            refusal.request,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)] // 감사 로그 한 행의 열이다.
+    fn audit_request(
+        &self,
+        row: Option<i64>,
+        tool: &str,
+        args: &Map<String, Value>,
+        project_id: Option<String>,
+        mark: Mark,
+        detail: Option<String>,
+        result_size: Option<usize>,
+        started: Instant,
+        request: Option<AuditRequest>,
     ) {
         let entry = Entry {
             session: self.inner.id.clone(),
@@ -2047,7 +2141,7 @@ impl Session {
             project_id,
             tool: tool.to_owned(),
             args: summarize(&Value::Object(args.clone())),
-            outcome,
+            outcome: mark.outcome,
             detail,
             result_size,
             duration: started.elapsed(),
@@ -2055,6 +2149,8 @@ impl Session {
             approval: None,
             plan_hash: None,
             transport: Some(self.inner.services.transport.to_owned()),
+            request,
+            reason: mark.reason.map(Reason::as_str),
         };
         let job = match row {
             Some(row) => AuditJob::Finish(row, entry),
@@ -2083,6 +2179,7 @@ impl Session {
         project_id: Option<String>,
         approval: Option<AuditApproval>,
         plan_hash: Option<String>,
+        request: Option<AuditRequest>,
     ) -> Result<i64, String> {
         flush_audit(&self.inner.audit).await;
         let entry = Entry {
@@ -2103,6 +2200,8 @@ impl Session {
             approval,
             plan_hash,
             transport: Some(self.inner.services.transport.to_owned()),
+            request,
+            reason: None,
         };
         let log = Arc::clone(&self.inner.services.audit);
         let (row, entry) = tokio::task::spawn_blocking(move || (log.begin(&entry), entry))
@@ -2476,10 +2575,12 @@ fn bundle_of(
                  accepted (project_list lists the ids)"
             ),
             mark: Mark::error(None),
+            request: None,
         }),
         Err(e) => Err(Refusal {
             message: format!("cannot read the projects of this Pitwall: {e}"),
             mark: Mark::error(None),
+            request: None,
         }),
     }
 }
@@ -2749,6 +2850,7 @@ mod tests {
                 approval.map(|(mode, hash)| Approved {
                     mode,
                     hash: hash.to_owned(),
+                    asked: true,
                 }),
                 None,
             )

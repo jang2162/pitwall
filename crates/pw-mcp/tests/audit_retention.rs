@@ -81,6 +81,8 @@ impl Fixture {
                 approval: None,
                 plan_hash: None,
                 transport: None,
+                request: None,
+                reason: None,
             })
             .unwrap();
         rusqlite::Connection::open(log.file())

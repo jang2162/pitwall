@@ -107,6 +107,7 @@ fn error(message: String) -> Refusal {
     Refusal {
         message,
         mark: Mark::error(None),
+        request: None,
     }
 }
 
@@ -165,16 +166,7 @@ impl Session {
         refusal: Refusal,
         started: Instant,
     ) -> CallToolResult {
-        self.audit(
-            None,
-            &tool.name,
-            args,
-            project_id,
-            refusal.mark.outcome,
-            Some(refusal.message.clone()),
-            None,
-            started,
-        );
+        self.audit_refusal(&tool.name, args, project_id, &refusal, started);
         failed(refusal.message, refusal.mark)
     }
 
@@ -397,8 +389,8 @@ impl Session {
             None => self.approve(tool, &plan, Some(&routing), cancel).await,
         };
         drop(hold);
-        let mode = match decided {
-            Ok(mode) => mode,
+        let granted = match decided {
+            Ok(granted) => granted,
             Err(refusal) => return self.refused(tool, &args, project_id, refusal, started),
         };
         // 해시 재확인 — 승인을 기다리는 사이 원본에 더한 커밋 · 움직인 대상은 이 승인으로 돌지 않는다.
@@ -410,13 +402,14 @@ impl Session {
             Err(refusal) => return self.refused(tool, &args, project_id, refusal, started),
         };
         if send_plan(&args, &source, &target, &branch, &again).hash != plan.hash {
-            let refusal = Refusal::denied(
+            let mut refusal = Refusal::denied(
                 Reason::PlanChanged,
                 format!(
                     "the plan of `{name}` changed after it was approved (the source got new commits or the target \
                      branch moved), so nothing was sent; call again to ask for a new approval"
                 ),
             );
+            refusal.request = granted.request();
             return self.refused(tool, &args, project_id, refusal, started);
         }
         let row = match self
@@ -424,8 +417,9 @@ impl Session {
                 &name,
                 &args,
                 project_id.clone(),
-                Some(mode),
+                Some(granted.mode),
                 Some(plan.hash.clone()),
+                granted.request(),
             )
             .await
         {
@@ -473,7 +467,7 @@ impl Session {
                     &name,
                     &args,
                     project_id,
-                    Outcome::Error,
+                    Mark::error(None),
                     Some(message.clone()),
                     None,
                     started,
@@ -489,7 +483,7 @@ impl Session {
                     &name,
                     &args,
                     project_id,
-                    Outcome::Error,
+                    Mark::error(None),
                     Some(message.clone()),
                     None,
                     started,

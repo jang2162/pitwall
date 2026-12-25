@@ -83,6 +83,9 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// - 다섯째 판: 승인 방식 `machine`(18-m7-plan M7-29 — 「이 세션 동안 이 머신 허용」 · CLI 의 머신 허용으로 지나간 다른 머신 호출).
 ///   셋째 판의 꼴로 표를 새로 만들어 옮긴다. 옛 행은 그대로다 — 넷째 판까지 머신 허용은 `session` · `window` 로 적혔고 다시
 ///   해석하지 않는다.
+/// - 여섯째 판: 사람에게 물은 요청이 어떻게 끝났는지(`request` — [`AuditRequest`])와 까닭 코드(`reason` — `marker::Reason`), 그리고
+///   요청 이력([`AuditLog::requests`])의 색인(23-overview-plan.md). 칸만 더하므로 앞 판의 앱(0.2.0)도 이 파일을 그대로 읽고
+///   쓴다 — 그 앱이 쓴 행은 두 칸이 `NULL` 이다.
 const MIGRATIONS: &[&str] = &[
     "CREATE TABLE calls (
          id          INTEGER PRIMARY KEY,
@@ -170,7 +173,20 @@ const MIGRATIONS: &[&str] = &[
      ALTER TABLE calls_v5 RENAME TO calls;
      CREATE INDEX calls_project_at ON calls(project_id, at);
      CREATE INDEX calls_at ON calls(at);",
+    // 여섯째 판. 색인의 조건은 [`IS_REQUEST`] 와 글자까지 같아야 쓰인다.
+    "ALTER TABLE calls ADD COLUMN request TEXT;
+     ALTER TABLE calls ADD COLUMN reason TEXT;
+     CREATE INDEX calls_requests ON calls(id) WHERE request IS NOT NULL OR approval IS NOT NULL;",
 ];
+
+/// 요청 이력에 드는 행: 사람에게 물었거나(`request`) 묻지 않고 승인된 것(`approval`).
+const IS_REQUEST: &str = "(request IS NOT NULL OR approval IS NOT NULL)";
+/// 그 행의 [`McpRequestState`]. 여섯째 판 전의 행과 앞 판의 앱이 쓴 행은 `request` 가 없다 — 「이번만 허용」 은 늘 물은 것이고,
+/// 나머지는 물었는지 알 수 없어 `auto` 로 본다.
+const REQUEST_STATE: &str = "CASE WHEN reason = 'plan_changed' THEN 'changed'
+      WHEN request IS NOT NULL THEN request
+      WHEN approval = 'once' THEN 'allowed'
+      ELSE 'auto' END";
 
 /// 지금 판(`PRAGMA user_version`).
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -280,6 +296,98 @@ impl AuditApproval {
     }
 }
 
+/// 사람에게 청한 승인이 어떻게 끝났는가.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuditRequest {
+    Allowed,
+    Denied,
+    TimedOut,
+    /// 호출이 취소됐거나 세션이 끊겼다.
+    Cancelled,
+    /// 앱이 끝났다. 앱이 죽었으면 행 자체가 없다 — 기다리는 요청은 아직 쓰지 않는다.
+    AppClosed,
+    /// 물을 창이 없었거나 묻는 도중 모두 닫혔다.
+    NoWindow,
+    /// 그 세션의 대기가 상한이라 묻지 않았다.
+    Backlog,
+}
+
+impl AuditRequest {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Allowed => McpRequestState::Allowed.as_str(),
+            Self::Denied => McpRequestState::Denied.as_str(),
+            Self::TimedOut => McpRequestState::TimedOut.as_str(),
+            Self::Cancelled => McpRequestState::Cancelled.as_str(),
+            Self::AppClosed => McpRequestState::AppClosed.as_str(),
+            Self::NoWindow => McpRequestState::NoWindow.as_str(),
+            Self::Backlog => McpRequestState::Backlog.as_str(),
+        }
+    }
+}
+
+/// 요청 이력의 상태.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum McpRequestState {
+    /// 사람이 허용했다. 이번만인지 세션 동안인지는 `approval`, 실행의 결과는 `outcome` 이다.
+    Allowed,
+    /// 규칙이나 앞서 준 허용에 따라 묻지 않고 돌았다.
+    Auto,
+    /// 사람이 거절했다.
+    Denied,
+    /// 시한 안에 답이 없었다.
+    TimedOut,
+    /// 에이전트가 호출을 취소했거나 세션이 끊겼다.
+    Cancelled,
+    /// 앱이 끝났다.
+    AppClosed,
+    /// 물을 창이 없었다.
+    NoWindow,
+    /// 그 세션의 대기가 너무 많아 묻지 않았다.
+    Backlog,
+    /// 허용한 뒤 대상이 달라져 돌지 않았다.
+    Changed,
+}
+
+impl McpRequestState {
+    const ALL: [Self; 9] = [
+        Self::Allowed,
+        Self::Auto,
+        Self::Denied,
+        Self::TimedOut,
+        Self::Cancelled,
+        Self::AppClosed,
+        Self::NoWindow,
+        Self::Backlog,
+        Self::Changed,
+    ];
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Allowed => "allowed",
+            Self::Auto => "auto",
+            Self::Denied => "denied",
+            Self::TimedOut => "timed_out",
+            Self::Cancelled => "cancelled",
+            Self::AppClosed => "app_closed",
+            Self::NoWindow => "no_window",
+            Self::Backlog => "backlog",
+            Self::Changed => "changed",
+        }
+    }
+}
+
 /// 한 호출의 기록.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -302,6 +410,10 @@ pub struct Entry {
     pub plan_hash: Option<String>,
     /// 세션의 전송(`crate::Services::transport` — `socket` · `stdio` · `http` · `relay-socket`, 18-m7-plan M7-25 ⑥).
     pub transport: Option<String>,
+    /// 사람에게 청한 승인의 끝. 묻지 않은 호출은 비어 있다.
+    pub request: Option<AuditRequest>,
+    /// 실패 · 거절의 까닭 코드(`marker::Reason`).
+    pub reason: Option<&'static str>,
 }
 
 /// 감사 로그 파일. 처음 쓸 때 연다.
@@ -376,6 +488,7 @@ impl AuditLog {
         let pending = Entry {
             result_size: None,
             duration: Duration::ZERO,
+            reason: None,
             ..entry.clone()
         };
         self.write(true, |conn| insert(conn, &pending, Outcome::Started))
@@ -573,6 +686,53 @@ pub struct Query {
     pub tool: Option<String>,
 }
 
+/// 요청 이력의 한 줄(`mcp.requests.list` 의 원소). 명령 · SQL 의 원문은 없다 — 인자는 [`summarize`] 의 요약뿐이다.
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct McpRequestRow {
+    /// 행 id. 쪽 넘기기의 커서다.
+    #[specta(type = pw_rpc::JsNumber)]
+    pub id: i64,
+    /// 답이 정해진 시각(Unix 밀리초).
+    #[specta(type = pw_rpc::JsNumber)]
+    pub at: i64,
+    pub session: String,
+    pub client: Option<String>,
+    pub project_id: Option<String>,
+    pub tool: String,
+    /// 인자 요약([`summarize`] 의 JSON 글).
+    pub args: String,
+    pub state: McpRequestState,
+    /// 허용된 방식. 허용되지 않았으면 `null`.
+    pub approval: Option<AuditApproval>,
+    /// 실행의 결과. 돌지 않은 요청은 `denied` · `error` 다.
+    pub outcome: Outcome,
+    #[specta(type = pw_rpc::JsNumber)]
+    pub duration_ms: i64,
+}
+
+/// [`AuditLog::requests`] 의 조건.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RequestQuery {
+    /// 그 프로젝트의 것만. `None` 이면 전부.
+    pub project_id: Option<String>,
+    pub before: Option<i64>,
+    pub limit: usize,
+    /// 그 상태만.
+    pub state: Option<McpRequestState>,
+    /// `state` 가 없을 때, 묻지 않고 돈 것도 싣는다.
+    pub auto: bool,
+}
+
 impl AuditLog {
     /// 최신부터 `query.limit` 행과 그 뒤에 행이 더 있는지. 파일이 없으면 만들지 않고 빈 목록이다. 디스크 IO 를 한다.
     pub fn list(&self, query: &Query) -> Result<(Vec<AuditRow>, bool), String> {
@@ -629,6 +789,73 @@ impl AuditLog {
             rows.truncate(query.limit);
             (rows, more)
         })
+    }
+
+    /// 요청 이력을 최신부터. 오류 글(`detail`)과 계획은 싣지 않는다 — 파일 내용이나 서버의 오류 글이 섞일 수 있다. 파일이 없으면
+    /// 만들지 않고 빈 목록이다. 디스크 IO 를 한다.
+    pub fn requests(&self, query: &RequestQuery) -> Result<(Vec<McpRequestRow>, bool), String> {
+        self.read(|conn| {
+            let mut stmt = conn.prepare(&format!(
+                "SELECT id, at, session, client, project_id, tool, args, outcome, approval, duration_ms, state
+                 FROM (SELECT *, {REQUEST_STATE} AS state FROM calls WHERE {IS_REQUEST})
+                 WHERE (?1 IS NULL OR project_id = ?1)
+                   AND (?2 IS NULL OR id < ?2)
+                   AND CASE WHEN ?3 IS NULL THEN (?4 OR state <> 'auto') ELSE state = ?3 END
+                 ORDER BY id DESC
+                 LIMIT ?5"
+            ))?;
+            let limit = i64::try_from(query.limit.saturating_add(1)).unwrap_or(i64::MAX);
+            stmt.query_map(
+                params![
+                    query.project_id,
+                    query.before,
+                    query.state.map(McpRequestState::as_str),
+                    query.auto,
+                    limit,
+                ],
+                |row| {
+                    let outcome: String = row.get(7)?;
+                    let approval: Option<String> = row.get(8)?;
+                    let state: String = row.get(10)?;
+                    Ok(McpRequestRow {
+                        id: row.get(0)?,
+                        at: row.get(1)?,
+                        session: row.get(2)?,
+                        client: row.get(3)?,
+                        project_id: row.get(4)?,
+                        tool: row.get(5)?,
+                        args: row.get(6)?,
+                        outcome: Outcome::parse(&outcome).unwrap_or(Outcome::Error),
+                        approval: approval.as_deref().and_then(AuditApproval::parse),
+                        duration_ms: row.get(9)?,
+                        // 뒤 판이 더한 값이면 답하지 못한 것으로 본다 — 허용된 것으로 보이지 않게.
+                        state: McpRequestState::ALL
+                            .into_iter()
+                            .find(|s| s.as_str() == state)
+                            .unwrap_or(McpRequestState::Cancelled),
+                    })
+                },
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map(|rows| {
+            let mut rows = rows.unwrap_or_default();
+            let more = rows.len() > query.limit;
+            rows.truncate(query.limit);
+            (rows, more)
+        })
+    }
+
+    /// 프로젝트마다 마지막 호출의 시각(Unix 밀리초). 파일이 없으면 빈 표다. 디스크 IO 를 한다.
+    pub fn last_calls(&self) -> Result<std::collections::BTreeMap<String, i64>, String> {
+        self.read(|conn| {
+            conn.prepare(
+                "SELECT project_id, MAX(at) FROM calls WHERE project_id IS NOT NULL GROUP BY project_id",
+            )?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect()
+        })
+        .map(Option::unwrap_or_default)
     }
 
     /// `since`(Unix 밀리초) 뒤의 툴별 호출 수. `project_id` 가 있으면 그 프로젝트의 행만. 파일이 없으면 빈 표다.
@@ -812,8 +1039,8 @@ fn insert(conn: &mut Connection, e: &Entry, outcome: Outcome) -> rusqlite::Resul
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute(
         "INSERT INTO calls (at, session, client, project_id, tool, args, outcome, detail, result_size, duration_ms,
-                            approval, plan_hash, transport)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                            approval, plan_hash, transport, request, reason)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             now_millis(),
             e.session,
@@ -828,6 +1055,8 @@ fn insert(conn: &mut Connection, e: &Entry, outcome: Outcome) -> rusqlite::Resul
             e.approval.map(AuditApproval::as_str),
             e.plan_hash.as_deref().map(|h| clip(h, MAX_DETAIL)),
             e.transport.as_deref().map(|t| clip(t, MAX_TOOL)),
+            e.request.map(AuditRequest::as_str),
+            e.reason,
         ],
     )?;
     let id = tx.last_insert_rowid();
@@ -841,7 +1070,7 @@ fn update(conn: &mut Connection, id: i64, e: &Entry) -> rusqlite::Result<bool> {
     let changed = tx.execute(
         "UPDATE calls
          SET outcome = ?1, detail = ?2, result_size = ?3, duration_ms = ?4,
-             approval = COALESCE(?5, approval), plan_hash = COALESCE(?6, plan_hash)
+             approval = COALESCE(?5, approval), plan_hash = COALESCE(?6, plan_hash), reason = ?9
          WHERE id = ?7 AND session = ?8 AND outcome = 'started'",
         params![
             e.outcome.as_str(),
@@ -852,6 +1081,7 @@ fn update(conn: &mut Connection, id: i64, e: &Entry) -> rusqlite::Result<bool> {
             e.plan_hash.as_deref().map(|h| clip(h, MAX_DETAIL)),
             id,
             e.session,
+            e.reason,
         ],
     )?;
     tx.commit()?;
@@ -1140,6 +1370,8 @@ mod tests {
             approval: None,
             plan_hash: None,
             transport: None,
+            request: None,
+            reason: None,
         })
         .unwrap();
         let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
@@ -1172,6 +1404,8 @@ mod tests {
             approval: None,
             plan_hash: None,
             transport: None,
+            request: None,
+            reason: None,
         };
         log.record(&entry).unwrap();
         log.record(&Entry {
@@ -1216,6 +1450,8 @@ mod tests {
             approval: None,
             plan_hash: None,
             transport: None,
+            request: None,
+            reason: None,
         }
     }
 
@@ -1259,7 +1495,7 @@ mod tests {
         let log = AuditLog::at(file.clone());
         let rows = all(&log);
         assert_eq!(version(&file), SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 5);
+        assert_eq!(SCHEMA_VERSION, 6);
         let kept: Vec<(i64, &str, Outcome)> = rows
             .iter()
             .map(|r| (r.id, r.tool.as_str(), r.outcome))
@@ -1320,7 +1556,7 @@ mod tests {
         let log = AuditLog::at(file.clone());
         let rows = all(&log);
         assert_eq!(version(&file), SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 5);
+        assert_eq!(SCHEMA_VERSION, 6);
         type Kept<'a> = (i64, Option<AuditApproval>, Option<&'a str>, Option<&'a str>);
         let kept: Vec<Kept> = rows
             .iter()
@@ -1431,7 +1667,7 @@ mod tests {
         let log = AuditLog::at(file.clone());
         let rows = all(&log);
         assert_eq!(version(&file), SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 5);
+        assert_eq!(SCHEMA_VERSION, 6);
         type Kept<'a> = (
             i64,
             Option<AuditApproval>,
@@ -1966,5 +2202,70 @@ mod tests {
             assert_eq!(days, DEFAULT_RETENTION_DAYS, "{bad}");
             assert!(warning.unwrap().contains("retention_days"), "{bad}");
         }
+    }
+
+    /// 여섯째 판으로 올린 파일에 0.2.0(다섯째 판)이 쓴 행도 읽는다. 그 앱의 INSERT 는 새 칸을 모른다.
+    #[test]
+    fn rows_written_by_the_previous_version_stay_readable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = AuditLog::at(tmp.path().join("audit.db"));
+        log.record(&Entry {
+            request: Some(AuditRequest::TimedOut),
+            reason: Some("approval_timeout"),
+            ..entry("new_tool", Some("p"))
+        })
+        .unwrap();
+        let old = Connection::open(log.file()).unwrap();
+        for (tool, approval) in [
+            ("once_tool", Some("once")),
+            ("session_tool", Some("session")),
+            ("read_tool", None),
+        ] {
+            old.execute(
+                "INSERT INTO calls (at, session, client, project_id, tool, args, outcome, detail, result_size, duration_ms,
+                                    approval, plan_hash, transport)
+                 VALUES (1, 's', NULL, 'p', ?1, '{}', 'ok', NULL, 1, 1, ?2, NULL, 'socket')",
+                params![tool, approval],
+            )
+            .unwrap();
+        }
+        let (rows, more) = log
+            .requests(&RequestQuery {
+                limit: 10,
+                auto: true,
+                ..RequestQuery::default()
+            })
+            .unwrap();
+        let seen: Vec<_> = rows.iter().map(|r| (r.tool.as_str(), r.state)).collect();
+        assert_eq!(
+            seen,
+            [
+                ("session_tool", McpRequestState::Auto),
+                ("once_tool", McpRequestState::Allowed),
+                ("new_tool", McpRequestState::TimedOut),
+            ]
+        );
+        assert!(!more);
+        assert_eq!(log.last_calls().unwrap().len(), 1);
+    }
+
+    /// 이력 조회가 조회 호출이 대부분인 표를 훑지 않는다.
+    #[test]
+    fn the_request_history_reads_its_index() {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = AuditLog::at(tmp.path().join("audit.db"));
+        log.record(&entry("t", Some("p"))).unwrap();
+        let plan: String = Connection::open(log.file())
+            .unwrap()
+            .query_row(
+                &format!(
+                    "EXPLAIN QUERY PLAN SELECT id FROM (SELECT *, {REQUEST_STATE} AS state FROM calls WHERE {IS_REQUEST})
+                     WHERE state <> 'auto' ORDER BY id DESC LIMIT 5"
+                ),
+                [],
+                |r| r.get(3),
+            )
+            .unwrap();
+        assert!(plan.contains("calls_requests"), "{plan}");
     }
 }

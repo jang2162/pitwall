@@ -189,6 +189,32 @@ fn upstream(
     }))
 }
 
+/// 지금 브랜치의 upstream 과 ahead/behind. 브랜치가 아니거나(detached · 커밋 없음) upstream 이 없으면 `None`. 다른 브랜치는 세지
+/// 않는다 — [`refs`] 는 로컬 브랜치마다 센다.
+pub fn head_upstream(
+    repo: &gix::Repository,
+    generations: &Generations,
+) -> Result<Option<GitUpstream>, String> {
+    let Some(branch) = repo.head_name().map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let Some(mut reference) = repo
+        .try_find_reference(branch.as_ref())
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(None);
+    };
+    let tip = reference.peel_to_id().map_err(|e| e.to_string())?.detach();
+    let cache = repo.commit_graph_if_enabled().ok().flatten();
+    let (key, known) = generations.take(repo).unzip();
+    let mut counter = Counter::with_known(repo, cache.as_ref(), known.unwrap_or_default());
+    let upstream = upstream(repo, &mut counter, branch.as_ref(), tip);
+    if let Some(key) = key {
+        generations.put(key, counter.known);
+    }
+    upstream
+}
+
 /// git 의 `branch_get_upstream`: `branch.<b>.merge` 를 `branch.<b>.remote` 의 fetch refspec 으로 옮긴 원격 추적 ref. 원격이 `.` 이면
 /// 그 로컬 ref 그대로다.
 pub(crate) fn tracking_ref(

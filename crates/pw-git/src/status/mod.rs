@@ -7,6 +7,7 @@
 //! - 계산은 [`compute`](status), [`refs`](ref 목록 · ahead/behind).
 
 pub mod compute;
+pub mod overview;
 pub mod paths;
 pub mod refs;
 
@@ -261,6 +262,15 @@ rpc_method! {
 }
 
 rpc_method! {
+    /// 프로젝트 하나의 메인 체크아웃 요약: 브랜치, 바뀐 파일의 수, push 하지 않은 커밋의 수. 수는 60초 안의 값을 다시 쓴다.
+    /// 프로젝트를 고르지 않은 창의 Host 범위 연결만 부른다. 프로젝트 폴더가 없으면 not found(`data.reason = "rootMissing"`).
+    pub GitOverviewMethod: "git.overview" {
+        params: overview::GitOverviewParams,
+        result: overview::GitOverview,
+        tier: Read,
+        roles: [Owner],
+    }
+
     /// 로컬 · 원격 브랜치 · 태그 · HEAD · upstream · ahead/behind(gix). 저장소가 없으면 `workTree: null`.
     pub GitRefsMethod: "git.refs" {
         params: GitRepoParams,
@@ -277,6 +287,7 @@ pub struct Status {
     tasks: OnceLock<TaskSpawner>,
     staged: Arc<compute::StagedCache>,
     generations: refs::Generations,
+    counts: overview::Counts,
 }
 
 impl Status {
@@ -286,6 +297,7 @@ impl Status {
             tasks: OnceLock::new(),
             staged: Arc::default(),
             generations: refs::Generations::default(),
+            counts: overview::Counts::default(),
         }
     }
 
@@ -459,6 +471,18 @@ pub fn register(router: &mut Router, status: Arc<Status>) {
         let status = Arc::clone(&for_status);
         async move { status.status(params).await }
     });
+    let for_overview = Arc::clone(&status);
+    router.unary(
+        GitOverviewMethod,
+        move |ctx, params: overview::GitOverviewParams| {
+            let status = Arc::clone(&for_overview);
+            let allowed = pw_core::registry::state::only_overview(&ctx);
+            async move {
+                allowed?;
+                status.overview(params).await
+            }
+        },
+    );
     router.unary(GitRefsMethod, move |_ctx, params: GitRepoParams| {
         let status = Arc::clone(&status);
         async move { blocking(move || status.refs(&params)).await }

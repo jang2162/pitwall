@@ -700,6 +700,11 @@ export type UnaryMethods = {
 	 */
 	"git.operation.skip": { params: GitOperationParams; result: GitOperationResult };
 	/**
+	 * 프로젝트 하나의 메인 체크아웃 요약: 브랜치, 바뀐 파일의 수, push 하지 않은 커밋의 수. 수는 60초 안의 값을 다시 쓴다.
+	 * 프로젝트를 고르지 않은 창의 Host 범위 연결만 부른다. 프로젝트 폴더가 없으면 not found(`data.reason = "rootMissing"`).
+	 */
+	"git.overview": { params: GitOverviewParams; result: GitOverview };
+	/**
 	 * 프로젝트마다 주 루트를 담은 체크아웃의 브랜치(웰컴 창). git 을 실행하지 않고 `HEAD` 파일을 읽는다 — 분리된 HEAD 면 `null`.
 	 */
 	"git.projectBranches": { params: GitProjectBranchesParams; result: GitProjectBranches };
@@ -1196,11 +1201,20 @@ export type UnaryMethods = {
 	 */
 	"mcp.approval.answer": { params: McpApprovalAnswerParams; result: null };
 	/**
+	 * 기다리는 요청 하나의 내용(계획 전부와 여기서 줄 수 있는 답). `mcp.waiting` 을 연 창의 Host 범위 연결만 부른다. 이미 끝난
+	 * 요청이면 not found(`data.reason` 은 `mcp.approval.answer` 와 같다).
+	 */
+	"mcp.approval.open": { params: McpApprovalOpenParams; result: McpApprovalRequest };
+	/**
 	 * 그 프로젝트의 감사 행을 모두 지운다(「에이전트 활동」 패널의 「기록 지우기」 — 화면이 확인을 받은 뒤 부른다). 그 프로젝트
 	 * 창의 연결만 부른다(`project.state.set` 과 같은 판정). 지운 id 는 다시 쓰이지 않는다 — 앞서 받은 커서는 그 뒤의 행을 가리키지
 	 * 않는다.
 	 */
 	"mcp.audit.clear": { params: McpAuditClearParams; result: McpAuditCleared };
+	/**
+	 * 프로젝트마다 마지막 툴 호출의 시각. 창의 Host 범위 연결만 읽는다.
+	 */
+	"mcp.audit.last": { params: null; result: McpLastCall[] };
 	/**
 	 * 감사 로그를 최신부터 쪽 단위로 읽는다. 다른 프로세스(헤드리스 `pitwall mcp` · `pitwall tool`)가 쓴 행도 있다 —
 	 * 그 행은 `mcp.activity` 가 나가지 않으므로 화면이 열릴 때 · 창이 앞으로 올 때 다시 읽는다.
@@ -1231,6 +1245,11 @@ export type UnaryMethods = {
 	 * 붙어 있지 않으면 `NOT_FOUND`.
 	 */
 	"mcp.http.token": { params: null; result: McpHttpTokenView };
+	/**
+	 * 승인 요청의 이력을 최신부터 쪽 단위로. 감사 로그의 행이라 보관 기간이 같다(기본 90일). 명령 · SQL 의 원문은 없다. 지난
+	 * 요청을 다시 허용하는 길은 없다. 다른 프로젝트의 것은 창의 Host 범위 연결만 읽는다.
+	 */
+	"mcp.requests.list": { params: McpRequestsListParams; result: McpRequestsPage };
 	/**
 	 * 이 앱에 열린 MCP 세션(시작 순서): id · 클라이언트 · 세션 프로젝트 · 전송 · 시작 시각 · 호출 수. 열고 닫히면
 	 * `mcp.sessionsChanged`(Host 범위)가 나간다. 앱 없이 뜬 `pitwall mcp` 의 헤드리스 세션은 보이지 않는다.
@@ -1897,6 +1916,13 @@ export type StreamMethods = {
 	 */
 	"mcp.approvals": { params: McpApprovalsParams; item: McpApprovalEvent };
 	/**
+	 * 이 Host 에서 답을 기다리는 승인 요청. 열 때 한 번, 그 뒤 바뀔 때마다 지금의 전부를 준다. 창의 Host 범위 연결(새 탭 화면)은
+	 * 모든 프로젝트의 것을 이름과 상태만 받고, 프로젝트 탭의 연결은 수만 받는다. **이 스트림을 연 창이 있는 동안 탭이 없는
+	 * 프로젝트의 요청도 거절되지 않고 기다린다.** 그 요청의 거절은 `mcp.approval.answer` 로 바로 되고, 허용은 같은 연결이
+	 * `mcp.approval.open` 으로 내용을 연 뒤에만 된다.
+	 */
+	"mcp.waiting": { params: null; item: McpWaiting };
+	/**
 	 * 이 Host 의 열기 요청을 받는다(창이 없는 Host — Relay 에 붙은 Desktop). owner 의 Host 범위 연결만.
 	 */
 	"open.listen": { params: OpenListenParams; item: OpenEvent };
@@ -1920,6 +1946,11 @@ export type StreamMethods = {
 	 * 실행의 출력을 `since` 오프셋부터 보낸다(앞에 쌓인 것 → 새로 나오는 것 → 끝). 스트림을 끊어도 실행은 돈다.
 	 */
 	"run.attach": { params: RunAttachParams; item: RunAttachEvent };
+	/**
+	 * 모든 프로젝트의 도는 실행과 프로젝트마다의 마지막 실행 — 이름과 상태만(명령줄 · 폴더 · 로그는 없다). 열 때 한 번, 그 뒤 실행이
+	 * 시작 · 준비 · 끝날 때마다 지금의 전부를 준다. 프로젝트를 고르지 않은 창의 Host 범위 연결만 연다. 스트림이 없으면 모으지 않는다.
+	 */
+	"run.overview": { params: null; item: RunOverview };
 	/**
 	 * 프로젝트 안의 텍스트 검색. 결과를 파일별 묶음 청크로 보내고 마지막에 `done` 청크 하나를 보낸다. 규칙(ignore · 심링크 ·
 	 * 바이너리 · 50 MiB · 벤더/생성 제외 · 결과 상한)은 `pw_fs::search` 머리 주석. 루트 밖 경로 · 빈 질의 · 잘못된 정규식 ·
@@ -2083,6 +2114,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.operation.abort": {"name":"git.operation.abort","kind":"unary","tier":"write","roles":["owner"],"params":"GitOperationParams","output":"GitOperationResult","doc":" 진행 중 작업을 그만두고 시작 전으로 돌린다(`git <작업> --abort`). 확인은 창이 먼저 한다(결정 M2-D6 ①).\n","mcp":null,"fileScope":false},
 	"git.operation.continue": {"name":"git.operation.continue","kind":"unary","tier":"write","roles":["owner"],"params":"GitOperationParams","output":"GitOperationResult","doc":" 진행 중 작업을 계속한다(`git <작업> --continue`). 충돌을 다 풀지 않았으면 git 의 원문으로 실패한다.\n","mcp":null,"fileScope":false},
 	"git.operation.skip": {"name":"git.operation.skip","kind":"unary","tier":"write","roles":["owner"],"params":"GitOperationParams","output":"GitOperationResult","doc":" 진행 중 작업의 지금 단계를 건너뛴다(`git <작업> --skip`, merge 는 없다).\n","mcp":null,"fileScope":false},
+	"git.overview": {"name":"git.overview","kind":"unary","tier":"read","roles":["owner"],"params":"overview::GitOverviewParams","output":"overview::GitOverview","doc":" 프로젝트 하나의 메인 체크아웃 요약: 브랜치, 바뀐 파일의 수, push 하지 않은 커밋의 수. 수는 60초 안의 값을 다시 쓴다.\n 프로젝트를 고르지 않은 창의 Host 범위 연결만 부른다. 프로젝트 폴더가 없으면 not found(`data.reason = \"rootMissing\"`).\n","mcp":null,"fileScope":false},
 	"git.projectBranches": {"name":"git.projectBranches","kind":"unary","tier":"read","roles":["owner"],"params":"GitProjectBranchesParams","output":"GitProjectBranches","doc":" 프로젝트마다 주 루트를 담은 체크아웃의 브랜치(웰컴 창). git 을 실행하지 않고 `HEAD` 파일을 읽는다 — 분리된 HEAD 면 `null`.\n","mcp":null,"fileScope":false},
 	"git.prompt.answer": {"name":"git.prompt.answer","kind":"unary","tier":"write","roles":["owner"],"params":"GitPromptAnswerParams","output":"()","doc":" 질문의 답. 그 프로젝트 창의 연결만 답할 수 있다. 처음 온 답만 받는다 — 이미 끝난 질문이면 not found, 종류에 맞지 않는\n 답이면 invalid params.\n","mcp":null,"fileScope":false},
 	"git.prompts": {"name":"git.prompts","kind":"stream","tier":"read","roles":["owner"],"params":"GitPromptsParams","output":"GitPromptEvent","doc":" 프로젝트 창이 떠 있는 동안 열어 두는 질문 스트림: askpass 입력과 쓰기 전 미저장 확인. 열 때 아직 열린 질문이 먼저 온다.\n 그 프로젝트 창의 연결만 열 수 있다. 듣는 창이 없으면 askpass 는 바로 실패하고, 작업 트리를 바꾸는 쓰기는 하지 않는다\n (`2006`). 묻는 도중 창이 닫히면 askpass 는 실패하고 미저장 확인은 진행한다.\n","mcp":null,"fileScope":false},
@@ -2186,19 +2218,23 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"machine.register": {"name":"machine.register","kind":"unary","tier":"write","roles":["owner"],"params":"MachineRegisterParams","output":"MachineRegistered","doc":" 묶음 판정: 그 머신의 레지스트리에 `path` 를 루트로 한 프로젝트를 만든다.\n","mcp":null,"fileScope":false},
 	"machine.unregister": {"name":"machine.unregister","kind":"unary","tier":"write","roles":["owner"],"params":"MachineProjectParams","output":"()","doc":" 묶음 판정: `machine.register` 로 만든 프로젝트를 지운다(거절된 더하기의 되돌리기 — 폴더는 그대로).\n","mcp":null,"fileScope":false},
 	"mcp.approval.answer": {"name":"mcp.approval.answer","kind":"unary","tier":"write","roles":["owner"],"params":"McpApprovalAnswerParams","output":"()","doc":" 승인 요청의 답. 프로젝트 요청은 그 프로젝트 창의 연결만, 프로젝트 없는 요청은 그 요청을 받은 창의 연결만 답한다.\n 이미 끝난 요청이면 not found, 그 요청이 받지 않는 답이면 invalid params.\n","mcp":null,"fileScope":false},
+	"mcp.approval.open": {"name":"mcp.approval.open","kind":"unary","tier":"read","roles":["owner"],"params":"McpApprovalOpenParams","output":"McpApprovalRequest","doc":" 기다리는 요청 하나의 내용(계획 전부와 여기서 줄 수 있는 답). `mcp.waiting` 을 연 창의 Host 범위 연결만 부른다. 이미 끝난\n 요청이면 not found(`data.reason` 은 `mcp.approval.answer` 와 같다).\n","mcp":null,"fileScope":false},
 	"mcp.approvals": {"name":"mcp.approvals","kind":"stream","tier":"read","roles":["owner"],"params":"McpApprovalsParams","output":"McpApprovalEvent","doc":" 창이 떠 있는 동안 열어 두는 승인 요청 스트림(16-m5-plan M5-12). 열 때 아직 대기 중인 그 창의 요청이 먼저 온다. 프로젝트\n 요청은 그 프로젝트 창에만, 프로젝트 없는 요청은 가장 최근에 앞에 있던 창 하나에 온다. `projectId` 는 그 프로젝트 창의\n 연결만 줄 수 있다.\n","mcp":null,"fileScope":false},
 	"mcp.audit.clear": {"name":"mcp.audit.clear","kind":"unary","tier":"write","roles":["owner"],"params":"McpAuditClearParams","output":"McpAuditCleared","doc":" 그 프로젝트의 감사 행을 모두 지운다(「에이전트 활동」 패널의 「기록 지우기」 — 화면이 확인을 받은 뒤 부른다). 그 프로젝트\n 창의 연결만 부른다(`project.state.set` 과 같은 판정). 지운 id 는 다시 쓰이지 않는다 — 앞서 받은 커서는 그 뒤의 행을 가리키지\n 않는다.\n","mcp":null,"fileScope":false},
+	"mcp.audit.last": {"name":"mcp.audit.last","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<McpLastCall>","doc":" 프로젝트마다 마지막 툴 호출의 시각. 창의 Host 범위 연결만 읽는다.\n","mcp":null,"fileScope":false},
 	"mcp.audit.list": {"name":"mcp.audit.list","kind":"unary","tier":"read","roles":["owner"],"params":"McpAuditListParams","output":"McpAuditPage","doc":" 감사 로그를 최신부터 쪽 단위로 읽는다. 다른 프로세스(헤드리스 `pitwall mcp` · `pitwall tool`)가 쓴 행도 있다 —\n 그 행은 `mcp.activity` 가 나가지 않으므로 화면이 열릴 때 · 창이 앞으로 올 때 다시 읽는다.\n","mcp":null,"fileScope":false},
 	"mcp.clients.apply": {"name":"mcp.clients.apply","kind":"unary","tier":"exec","roles":["owner"],"params":"McpClientApplyParams","output":"McpClientTarget","doc":" 사람이 승인한 계획(`digest`)대로 쓴다. 계획을 다시 세워 해시가 다르면 쓰지 않는다(`CONFLICT`, `data.reason = \"stale\"`).\n 설정 창 전용.\n","mcp":null,"fileScope":false},
 	"mcp.clients.detect": {"name":"mcp.clients.detect","kind":"unary","tier":"read","roles":["owner"],"params":"McpClientsDetectParams","output":"McpClientsView","doc":" 에이전트 클라이언트(Claude Code · Codex · Cursor)의 설치 여부와 `pitwall` 항목(전역, `projectId` 를 주면 그 프로젝트의\n 파일도). 설정 창 전용.\n","mcp":null,"fileScope":false},
 	"mcp.clients.plan": {"name":"mcp.clients.plan","kind":"unary","tier":"read","roles":["owner"],"params":"McpClientPlanParams","output":"McpClientPlan","doc":" 등록 · 해제의 계획 — 바뀔 diff 또는 부를 CLI 명령줄과 그 해시. 아무것도 쓰지 않는다. 설정 창 전용.\n","mcp":null,"fileScope":false},
 	"mcp.http.regenerateToken": {"name":"mcp.http.regenerateToken","kind":"unary","tier":"write","roles":["owner"],"params":"()","output":"McpHttpTokenView","doc":" 「토큰 새로 만들기」: 새 토큰을 만들어 `$STATE/mcp/http-token` 을 바꾸고, 듣고 있으면 옛 토큰을 곧바로 거절하고 열린 HTTP\n 세션을 모두 닫는다. 새 토큰을 돌려준다. 부르는 연결은 `mcp.http.token` 과 같다.\n","mcp":null,"fileScope":false},
 	"mcp.http.token": {"name":"mcp.http.token","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"McpHttpTokenView","doc":" Streamable HTTP(18-m7-plan M7-25)의 Bearer 토큰(설정 창의 [보기] · [복사]). **설정 창 · 웰컴 창의 연결(Host 범위)만**\n 부른다 — 프로젝트 · 파일 창과 에이전트 범위 연결은 `PERMISSION_DENIED`. 토큰은 로그 · 감사에 남지 않는다. 이 Host 에 HTTP 가\n 붙어 있지 않으면 `NOT_FOUND`.\n","mcp":null,"fileScope":false},
+	"mcp.requests.list": {"name":"mcp.requests.list","kind":"unary","tier":"read","roles":["owner"],"params":"McpRequestsListParams","output":"McpRequestsPage","doc":" 승인 요청의 이력을 최신부터 쪽 단위로. 감사 로그의 행이라 보관 기간이 같다(기본 90일). 명령 · SQL 의 원문은 없다. 지난\n 요청을 다시 허용하는 길은 없다. 다른 프로젝트의 것은 창의 Host 범위 연결만 읽는다.\n","mcp":null,"fileScope":false},
 	"mcp.sessions": {"name":"mcp.sessions","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"Vec<McpSessionInfo>","doc":" 이 앱에 열린 MCP 세션(시작 순서): id · 클라이언트 · 세션 프로젝트 · 전송 · 시작 시각 · 호출 수. 열고 닫히면\n `mcp.sessionsChanged`(Host 범위)가 나간다. 앱 없이 뜬 `pitwall mcp` 의 헤드리스 세션은 보이지 않는다.\n","mcp":null,"fileScope":false},
 	"mcp.settings.get": {"name":"mcp.settings.get","kind":"unary","tier":"read","roles":["owner"],"params":"McpSettingsGetParams","output":"McpSettingsView","doc":" 설정 창 「MCP」 쪽의 값: 전역 `[mcp]` 의 프리셋 · 자동 승인 · 그룹 키 · 감사 보관 일수(Host 가 판정에 쓰는 값)와 전역\n 설정 파일 경로. `projectId` 를 주면 그 프로젝트의 설정 파일들 · 그 파일들이 덮은 `[mcp]` 키 · 그 프로젝트의 자동 승인도\n 싣는다(읽기만). 툴 하나하나의 판정은 `mcp.tools.list` 다.\n","mcp":null,"fileScope":false},
 	"mcp.settings.set": {"name":"mcp.settings.set","kind":"unary","tier":"write","roles":["owner"],"params":"McpSettingsSetParams","output":"McpSettingsView","doc":" 전역 `settings.toml` 의 `[mcp]` 키 하나를 쓴다(`value: null` 이면 지운다). 프로젝트 설정은 쓰지 않는다. 값은 Host 가\n 판정한다 — 모르는 프리셋 · 그룹 · 툴, `auto_approve` 의 `dangerous`, 0 ~ 3650 정수가 아닌 보관 일수는 쓰지 않고\n `INVALID_PARAMS`(`data` 는 `McpSettingRefused`). 쓴 뒤 설정을 다시 읽어 열린 MCP 세션의 툴 목록이 바뀌고\n (`tools/list_changed`), 새 전역 값을 돌려준다.\n","mcp":null,"fileScope":false},
 	"mcp.target": {"name":"mcp.target","kind":"unary","tier":"read","roles":["owner"],"params":"McpTargetParams","output":"McpTarget","doc":" 다른 머신을 겨누는 에이전트 세션이 그 머신의 프로젝트를 겨누기 전에 묻는다(18-m7-plan M7-20 — 이 머신 체크아웃이 없는 묶음):\n 그 프로젝트의 설정으로 그 툴이 켜졌는지와 승인 시한. 설정 파일을 하나라도 읽지 못하면 `PERMISSION_DENIED`\n (`data.reason = \"projectConfigUnreadable\"` — 전역으로 떨어지지 않는다). **에이전트 범위 연결만** 부른다 — 그 세션이 겨눌 수\n 있는 프로젝트(`agent_grant`)만. 디스크에 쓰지 않는다.\n","mcp":null,"fileScope":false},
 	"mcp.tools.list": {"name":"mcp.tools.list","kind":"unary","tier":"read","roles":["owner"],"params":"McpToolsListParams","output":"Vec<McpToolInfo>","doc":" MCP 툴 카탈로그 전부와 지금 노출 판정(켜졌는지 · 그 규칙), 최근 호출 수. 이 앱의 Host 가 처리하는 툴만이다.\n","mcp":null,"fileScope":false},
+	"mcp.waiting": {"name":"mcp.waiting","kind":"stream","tier":"read","roles":["owner"],"params":"()","output":"McpWaiting","doc":" 이 Host 에서 답을 기다리는 승인 요청. 열 때 한 번, 그 뒤 바뀔 때마다 지금의 전부를 준다. 창의 Host 범위 연결(새 탭 화면)은\n 모든 프로젝트의 것을 이름과 상태만 받고, 프로젝트 탭의 연결은 수만 받는다. **이 스트림을 연 창이 있는 동안 탭이 없는\n 프로젝트의 요청도 거절되지 않고 기다린다.** 그 요청의 거절은 `mcp.approval.answer` 로 바로 되고, 허용은 같은 연결이\n `mcp.approval.open` 으로 내용을 연 뒤에만 된다.\n","mcp":null,"fileScope":false},
 	"open.answer": {"name":"open.answer","kind":"unary","tier":"read","roles":["owner"],"params":"OpenAnswerParams","output":"()","doc":" `open.listen` 으로 받은 질문 · 열기 요청에 답한다. owner 의 Host 범위 연결만.\n","mcp":null,"fileScope":false},
 	"open.listen": {"name":"open.listen","kind":"stream","tier":"read","roles":["owner"],"params":"OpenListenParams","output":"OpenEvent","doc":" 이 Host 의 열기 요청을 받는다(창이 없는 Host — Relay 에 붙은 Desktop). owner 의 Host 범위 연결만.\n","mcp":null,"fileScope":false},
 	"openWith.list": {"name":"openWith.list","kind":"unary","tier":"read","roles":["owner"],"params":"OpenWithListParams","output":"OpenWithList","doc":" External tools available on this OS (id · name · contributing extension · whether it opens files too · settings\n format errors) and the default tool. With `projectId`, the default tool is chosen including that project's\n `[open_with] default` (when the session has a project, leaving the key out means the session's project — pass\n `null` for the global default only). Launch commands are not included.\n","mcp":{"group":null,"name":null},"fileScope":false},
@@ -2261,6 +2297,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"run.history.log": {"name":"run.history.log","kind":"unary","tier":"read","roles":["owner"],"params":"RunHistoryLogParams","output":"RunHistoryLog","doc":" 끝난 실행의 저장된 로그(마지막 1 MiB, 비밀 값을 가린 것). 없는 기록 · 다른 프로젝트의 것은 not found.\n","mcp":null,"fileScope":false},
 	"run.input": {"name":"run.input","kind":"unary","tier":"exec","roles":["owner"],"params":"RunInputParams","output":"()","doc":" 실행에 입력을 보낸다. 끝난 실행이면 invalid params.\n","mcp":null,"fileScope":false},
 	"run.list": {"name":"run.list","kind":"unary","tier":"read","roles":["owner"],"params":"RunListParams","output":"RunList","doc":" 그 프로젝트의 실행(실행 중 · 남은 끝난 실행)과 상태 · 끝 코드.\n","mcp":null,"fileScope":false},
+	"run.overview": {"name":"run.overview","kind":"stream","tier":"read","roles":["owner"],"params":"()","output":"RunOverview","doc":" 모든 프로젝트의 도는 실행과 프로젝트마다의 마지막 실행 — 이름과 상태만(명령줄 · 폴더 · 로그는 없다). 열 때 한 번, 그 뒤 실행이\n 시작 · 준비 · 끝날 때마다 지금의 전부를 준다. 프로젝트를 고르지 않은 창의 Host 범위 연결만 연다. 스트림이 없으면 모으지 않는다.\n","mcp":null,"fileScope":false},
 	"run.resize": {"name":"run.resize","kind":"unary","tier":"write","roles":["owner"],"params":"RunResizeParams","output":"()","doc":" 실행 콘솔의 PTY 크기를 바꾼다. 0 인 크기는 invalid params.\n","mcp":null,"fileScope":false},
 	"run.restart": {"name":"run.restart","kind":"unary","tier":"exec","roles":["owner"],"params":"RunRestartParams","output":"RunInfo","doc":" 다시 실행: 중지하고 프로세스 트리가 끝난 것을 본 뒤 같은 구성을 새 실행으로 띄운다(`restartOf` 가 앞 실행). 구성으로 띄운\n 실행은 구성을 다시 읽으므로 `run.start` 와 같은 첫 실행 확인(7001)을 지난다 — 확인이 필요하면 앞 실행을 멈추지 않고 답한다.\n","mcp":null,"fileScope":false},
 	"run.sql.start": {"name":"run.sql.start","kind":"unary","tier":"exec","roles":["owner"],"params":"RunSqlStartParams","output":"RunInfo","doc":" `sql` 실행 구성 하나를 돌린다 — 프로세스를 띄우지 않고 그 DB 연결에서(실행 관리자의 실행 하나: 출력은 `run.attach`, 끝은\n `run.exited`, 중지는 `run.stop`). 파일들은 지금 읽어 분류한다. 그 프로젝트의 창이 아닌 연결 · 미신뢰 프로젝트(연결하지\n 않는다)는 permission denied, `sql` 이 아닌 구성 · 쓸 수 없는 구성은 invalid params, read-only 연결의 조회 밖 문장 ·\n 트랜잭션 제어 문장은 permission denied. 조회가 아닌 문장이 있으면 3001(`data` 는 `RunSqlConfirmRequired`) — 사람이 확인한 뒤\n `confirmed` 를 실어 다시 부른다(파일이 그사이 바뀌었으면 다시 3001). 비밀 · 확인이 필요한 연결은 3101 · 3102.\n","mcp":null,"fileScope":false},
@@ -6842,6 +6879,26 @@ export type GitOperationResult = {
 	moved: GitRefMove | null,
 };
 
+/**  메인 체크아웃의 요약. */
+export type GitOverview = {
+	/**  지금 브랜치 등. 저장소가 없으면 `null` 이고 나머지도 `null` 이다. */
+	head: RepoHead | null,
+	/**  바뀐 파일의 수(스테이징한 것 · 추적하지 않는 것 포함). */
+	changes: number | null,
+	/**  지금 브랜치에서 push 하지 않은 커밋의 수. upstream 이 없으면 `null`. */
+	ahead: number | null,
+	/**  `changes` 와 `ahead` 를 센 시각(Unix 밀리초). */
+	countedAt: number | null,
+	/**  저장소는 있는데 읽지 못하는 형식이면 그 까닭. */
+	unsupported: GitUnsupported | null,
+};
+
+export type GitOverviewParams = {
+	projectId: string,
+	/**  앞서 센 값을 쓰지 않고 다시 센다(화면의 다시 시도 · 새로 고침). */
+	fresh?: boolean,
+};
+
 export type GitPathsParams = {
 	projectId: string,
 	/**  활성 워크트리의 꼭대기(`git.repo` 와 같다). */
@@ -9581,6 +9638,11 @@ export type McpApprovalEvent =
 /**  그 요청을 거뒀다(답 · 시한 초과 · 세션 끊김 · 호출 취소 · 앱 종료). 떠 있는 다이얼로그를 내린다. */
 { kind: "closed"; id: number };
 
+export type McpApprovalOpenParams = {
+	/**  `mcp.waiting` 이 보인 요청의 `id`. */
+	id: number,
+};
+
 /**  창에 보이는 승인 요청. */
 export type McpApprovalRequest = {
 	/**  이 앱 안에서 요청마다 다르다. 답할 때 쓴다. */
@@ -9794,6 +9856,13 @@ export type McpHttpTokenView = {
 	token: string | null,
 };
 
+/**  프로젝트 하나의 마지막 툴 호출. */
+export type McpLastCall = {
+	projectId: string,
+	/**  Unix 밀리초. */
+	at: number,
+};
+
 /**  프로젝트가 덮은 `[mcp]`(읽기만). */
 export type McpProjectSettings = {
 	projectId: string,
@@ -9808,6 +9877,66 @@ export type McpProjectSettings = {
 	autoApprove: Tier[],
 	/**  그 프로젝트의 `[mcp]` 를 읽다 버린 값 · 효과 없는 표의 경고(Host 의 영어 문장 그대로). */
 	warnings: string[],
+};
+
+/**  요청 이력의 한 줄(`mcp.requests.list` 의 원소). 명령 · SQL 의 원문은 없다 — 인자는 [`summarize`] 의 요약뿐이다. */
+export type McpRequestRow = {
+	/**  행 id. 쪽 넘기기의 커서다. */
+	id: number,
+	/**  답이 정해진 시각(Unix 밀리초). */
+	at: number,
+	session: string,
+	client: string | null,
+	projectId: string | null,
+	tool: string,
+	/**  인자 요약([`summarize`] 의 JSON 글). */
+	args: string,
+	state: McpRequestState,
+	/**  허용된 방식. 허용되지 않았으면 `null`. */
+	approval: AuditApproval | null,
+	/**  실행의 결과. 돌지 않은 요청은 `denied` · `error` 다. */
+	outcome: AuditOutcome,
+	durationMs: number,
+};
+
+/**  요청 이력의 상태. */
+export type McpRequestState = 
+/**  사람이 허용했다. 이번만인지 세션 동안인지는 `approval`, 실행의 결과는 `outcome` 이다. */
+"allowed" | 
+/**  규칙이나 앞서 준 허용에 따라 묻지 않고 돌았다. */
+"auto" | 
+/**  사람이 거절했다. */
+"denied" | 
+/**  시한 안에 답이 없었다. */
+"timedOut" | 
+/**  에이전트가 호출을 취소했거나 세션이 끊겼다. */
+"cancelled" | 
+/**  앱이 끝났다. */
+"appClosed" | 
+/**  물을 창이 없었다. */
+"noWindow" | 
+/**  그 세션의 대기가 너무 많아 묻지 않았다. */
+"backlog" | 
+/**  허용한 뒤 대상이 달라져 돌지 않았다. */
+"changed";
+
+export type McpRequestsListParams = {
+	/**  그 프로젝트의 것만. 없으면 모든 프로젝트 — 창의 Host 범위 연결만 뺄 수 있다. */
+	projectId?: string | null,
+	/**  그 상태만. */
+	state?: McpRequestState | null,
+	/**  `state` 가 없을 때, 묻지 않고 돈 것(`auto`)도 싣는다. */
+	auto?: boolean,
+	/**  앞 쪽의 `nextCursor`. */
+	cursor?: string | null,
+	/**  기본 200, 최대 500. */
+	limit?: number | null,
+};
+
+export type McpRequestsPage = {
+	/**  최신부터. */
+	entries: McpRequestRow[],
+	nextCursor: string | null,
 };
 
 /**  등록할 명령 — Pitwall CLI 의 절대 경로와 인자. */
@@ -9993,6 +10122,35 @@ export type McpToolInfo = {
 export type McpToolsListParams = {
 	/**  그 프로젝트의 설정(전역 위에 덮은 것 — 공유 설정은 좁히기만)으로 판정한다. 없으면 전역 설정만. */
 	projectId?: string | null,
+};
+
+/**  `mcp.waiting` 스트림의 항목 — 바뀔 때마다 지금의 전부. */
+export type McpWaiting = {
+	/**  이 Host 에서 기다리는 요청의 수. */
+	total: number,
+	/**  기다리는 요청(id 순). 프로젝트 탭의 연결에는 `null` 이다 — 다른 프로젝트의 것이라 수만 준다. */
+	requests: McpWaitingRequest[] | null,
+};
+
+/**  현황의 목록에 보이는 대기 하나 — 이름과 상태뿐이다. 바뀔 내용(명령줄 · SQL 문장 · 파일)은 `mcp.approval.open` 이 준다. */
+export type McpWaitingRequest = {
+	/**  [`McpApprovalRequest::id`]. */
+	id: number,
+	/**  대상 프로젝트. 프로젝트 없는 쓰기면 `null`. */
+	projectId: string | null,
+	/**  다른 머신을 겨눈 호출이면 그 머신 id. */
+	machine: string | null,
+	/**  요청 에이전트(`이름 버전`). 에이전트가 적은 글이다 — 화면이 거른다. */
+	client: string | null,
+	cli: boolean,
+	tool: string,
+	tier: Tier,
+	/**  계획의 한 줄 요약([`ToolPlan::summary`]). 에이전트가 고른 이름이 섞인다 — 화면이 거른다. */
+	summary: string,
+	/**  시한(초). */
+	timeoutSecs: number,
+	/**  시한이 끝나는 시각(Unix 밀리초). */
+	expiresAt: number,
 };
 
 export type MergeLines = {
@@ -11418,7 +11576,7 @@ export type RunConfirmRequired = {
 	 *  문장은 이 확인 뒤의 위험 확인(`3001`)이 보인다. 사슬이 아니면 비었다.
 	 */
 	steps?: RunShown[],
-	/**  사슬의 차례 한 줄(예: `seed, then (api and web together)`). */
+	/**  사슬의 차례 한 줄(예: `seed, then (api and web together)` — 영어, 구성의 열쇠). `sequence` 를 모르는 앞 판의 창이 보인다. */
 	order?: string | null,
 	/**  사슬의 차례 — 창이 자기 언어와 구성의 이름으로 그린다. 사슬이 아니면 없다. */
 	sequence?: RunOrder | null,
@@ -11623,6 +11781,13 @@ transaction?: SqlTransaction } |
 /**  Configuration ids, in order. */
 configs: string[]; mode?: CompoundMode };
 
+/**  프로젝트 하나의 마지막 실행. */
+export type RunLastStart = {
+	projectId: string,
+	/**  시작 시각(Unix 밀리초). */
+	at: number,
+};
+
 export type RunList = {
 	/**  실행 중인 것과 남은 끝난 것(프로젝트마다 최근 20개), 시작 순. */
 	runs: RunInfo[],
@@ -11664,6 +11829,31 @@ export type RunOutcome =
 "exited" | 
 /**  Pitwall quit unexpectedly while it ran, so how it ended is not known. */
 "unknown";
+
+/**  `run.overview` 스트림의 항목 — 바뀔 때마다 지금의 전부. */
+export type RunOverview = {
+	/**  끝나지 않은 실행(시작 순). */
+	runs: RunOverviewItem[],
+	/**  프로젝트마다 마지막으로 실행을 시작한 때(프로젝트 id 순). 실행 기록을 껐으면 이번에 앱을 켠 뒤의 것만이다. */
+	last: RunLastStart[],
+};
+
+/**  도는 실행 하나. */
+export type RunOverviewItem = {
+	runId: string,
+	projectId: string,
+	/**  구성의 `name`. */
+	name: string,
+	/**  종류([`RunInfo::kind`]). */
+	kind: string,
+	state: RunState,
+	/**  서버의 준비 상태. 서버가 아니면 `null`. */
+	ready: RunReady | null,
+	/**  에이전트가 띄웠다. */
+	byAgent: boolean,
+	/**  시작 시각(Unix 밀리초). */
+	startedAt: number,
+};
 
 /**  A TCP port the run's process tree listens on. */
 export type RunPort = {

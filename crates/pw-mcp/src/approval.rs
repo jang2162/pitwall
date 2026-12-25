@@ -6,8 +6,12 @@
 //! 보이던 창에 닫힘([`McpApprovalEvent::Closed`])을 보낸다.
 //!
 //! - **프로젝트 요청**은 그 프로젝트 창(연결 범위가 그 프로젝트 — `connection_may_write` 와 같은 판정)에만 보이고 그 창만 답한다.
-//!   듣는 그 프로젝트 창이 없으면 **기다리지 않고** 거절한다([`AskError::NoWindow`]). 묻는 도중 마지막 창이 떠나면
-//!   [`AskError::WindowLeft`].
+//!   듣는 그 프로젝트 창이 없으면 대기를 보는 창([`Approvals::watch`])이 있을 때만 기다리고, 그것도 없으면 **기다리지 않고**
+//!   거절한다([`AskError::NoWindow`]). 묻는 도중 답할 창이 모두 떠나면 [`AskError::WindowLeft`].
+//! - **현황**(23-overview-plan.md — 프로젝트를 고르지 않은 화면): 창은 [`Approvals::watch`] 로 모든 프로젝트의 대기를 이름과 상태만
+//!   본다. 거기서는 [거절] 만 된다. 허용은 그 연결이 [`Approvals::open`] 으로 내용을 받은 요청에만 된다
+//!   ([`AnswerError::NotOpened`]) — 화면이 아니라 이 허브가 지킨다. 프로젝트 탭의 연결은 대기의 수만 본다. 프로젝트 탭에 묶이는
+//!   답([`McpApprovalAnswer::Window`], CLI 의 [`McpApprovalAnswer::Machine`])은 현황에서 받지 않는다 — 묶일 탭이 없을 수 있다.
 //! - **프로젝트 없는 요청**(`project_register` · `open_with_upsert`)은 가장 최근에 앞에 있던 창 하나에 보인다([`Approvals::focused`]
 //!   — 앱이 창 포커스를 알린다. 포커스를 모르면 가장 최근에 듣기 시작한 창). 요청에 「이 프로젝트의 것이 아니다」 표지
 //!   (`notThisProject`)가 실린다. 그 창의 연결만 답한다. 그 창이 떠나면 다음 창으로 옮기고, 창이 하나도 없으면 거절한다.
@@ -29,7 +33,7 @@
 //! 에이전트 범위 연결(MCP 세션)은 듣지도 답하지도 못한다 — `mcp.*` 의 문(`methods::WindowsOnly`)이 거절한다. 에이전트가 자기
 //! 요청에 스스로 답하는 길이 없다.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -38,7 +42,7 @@ use pw_core::registry::plan::ToolPlan;
 use pw_core::registry::state::scope_may_write;
 use pw_rpc::{ConnectionScope, SessionId, Tier};
 use serde::{Deserialize, Serialize};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 /// 사람의 답.
 #[derive(
@@ -116,6 +120,46 @@ pub enum McpApprovalEvent {
     },
 }
 
+/// 현황의 목록에 보이는 대기 하나 — 이름과 상태뿐이다. 바뀔 내용(명령줄 · SQL 문장 · 파일)은 `mcp.approval.open` 이 준다.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct McpWaitingRequest {
+    /// [`McpApprovalRequest::id`].
+    #[specta(type = pw_rpc::JsNumber)]
+    pub id: u64,
+    /// 대상 프로젝트. 프로젝트 없는 쓰기면 `null`.
+    pub project_id: Option<String>,
+    /// 다른 머신을 겨눈 호출이면 그 머신 id.
+    pub machine: Option<String>,
+    /// 요청 에이전트(`이름 버전`). 에이전트가 적은 글이다 — 화면이 거른다.
+    pub client: Option<String>,
+    pub cli: bool,
+    pub tool: String,
+    pub tier: Tier,
+    /// 계획의 한 줄 요약([`ToolPlan::summary`]). 에이전트가 고른 이름이 섞인다 — 화면이 거른다.
+    pub summary: String,
+    /// 시한(초).
+    #[specta(type = pw_rpc::JsNumber)]
+    pub timeout_secs: u64,
+    /// 시한이 끝나는 시각(Unix 밀리초).
+    #[specta(type = pw_rpc::JsNumber)]
+    pub expires_at: i64,
+}
+
+/// `mcp.waiting` 스트림의 항목 — 바뀔 때마다 지금의 전부.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct McpWaiting {
+    /// 이 Host 에서 기다리는 요청의 수.
+    pub total: u32,
+    /// 기다리는 요청(id 순). 프로젝트 탭의 연결에는 `null` 이다 — 다른 프로젝트의 것이라 수만 준다.
+    pub requests: Option<Vec<McpWaitingRequest>>,
+}
+
 /// 허용이 기억하는 단위(프로젝트를 뺀 부분): 툴 이름과 계획이 정한 열쇠(`Remember::Key` — 없으면 그 툴 전부)와 계획 등급. 툴
 /// 이름이 늘 들어 있어 한 툴의 허용이 같은 열쇠를 내는 다른 툴에 닿지 않는다. 계획 등급이 들어 있어 계획 등급을 낮추는 툴
 /// (`catalog::LOWERED_PLAN_TIERS`)의 낮은 계획에 준 허용이 같은 툴의 높은 계획에 닿지 않는다(17-m6-plan M6-10 — 등급이 같을 때만
@@ -150,6 +194,9 @@ pub struct ApprovalAsk {
 /// 한 MCP 세션(감사 행의 `session`)이 한꺼번에 기다리게 할 수 있는 승인 요청 수. 넘는 요청은 [`AskError::Backlog`].
 pub const MAX_PENDING_PER_SESSION: usize = 8;
 
+/// 이미 답한 요청의 id 를 기억하는 수([`AnswerError::Answered`]).
+const REMEMBERED_ANSWERS: usize = 256;
+
 /// 답 없이 끝난 까닭.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AskError {
@@ -168,8 +215,12 @@ pub enum AskError {
 /// 답을 받지 않은 까닭.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnswerError {
-    /// 그런 대기 요청이 없다(이미 답했거나 거뒀다).
+    /// 그런 대기 요청이 없다(시한이 지났거나 거뒀거나, 모르는 id 다).
     NotFound,
+    /// 다른 창이 먼저 답했다. 먼저 온 답만 효과가 있다.
+    Answered,
+    /// 현황의 연결이 내용을 받지([`Approvals::open`]) 않고 허용하려 했다.
+    NotOpened,
     /// 그 요청에 답할 창의 연결이 아니다.
     NotYours,
     /// 그 요청이 받지 않는 답이다.
@@ -233,6 +284,10 @@ struct State {
     next_listener: u64,
     next_focus: u64,
     listeners: BTreeMap<u64, Listening>,
+    /// 대기를 보는 창([`Approvals::watch`]). 순번은 `listeners` 와 함께 쓴다.
+    watchers: BTreeMap<u64, Watching>,
+    /// 최근에 답한 요청([`REMEMBERED_ANSWERS`] 개까지).
+    answered: VecDeque<u64>,
     /// 창 식별자(웹뷰 label) → 앞에 온 순번.
     focus: HashMap<String, u64>,
     pending: BTreeMap<u64, Pending>,
@@ -248,6 +303,16 @@ struct Listening {
     window: Option<String>,
     connection: Connection,
     tx: mpsc::UnboundedSender<McpApprovalEvent>,
+}
+
+struct Watching {
+    window: Option<String>,
+    connection: Connection,
+    /// 모든 프로젝트의 대기를 본다(현황). 아니면 수만 본다.
+    all: bool,
+    /// 이 연결이 내용을 받은 요청.
+    opened: BTreeSet<u64>,
+    tx: watch::Sender<McpWaiting>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -274,6 +339,79 @@ impl State {
     fn hears(&self, project: &str) -> bool {
         self.live()
             .any(|(_, l)| l.project.as_deref() == Some(project))
+    }
+
+    /// 대기를 보는 창이 있는가 — 그 프로젝트 탭이 없어도 사람이 요청을 알아채고 답할 수 있다. 창 식별자가 없는 연결은 세지 않는다.
+    fn watched(&self) -> bool {
+        self.watchers.values().any(|w| w.window.is_some())
+    }
+
+    /// 그 프로젝트의 요청에 답할 창이 있는가.
+    fn answerable(&self, project: &str) -> bool {
+        self.hears(project) || self.watched()
+    }
+
+    /// 아직 답이 없는 요청.
+    fn waiting(&self) -> impl Iterator<Item = &McpApprovalRequest> {
+        self.pending
+            .values()
+            .filter(|p| p.reply.is_some())
+            .map(|p| &p.request)
+    }
+
+    fn snapshot(&self, all: bool) -> McpWaiting {
+        McpWaiting {
+            total: u32::try_from(self.waiting().count()).unwrap_or(u32::MAX),
+            requests: all.then(|| self.waiting().map(McpWaitingRequest::of).collect()),
+        }
+    }
+
+    /// 대기가 바뀌었다 — 보는 창에 지금의 것을 준다.
+    fn tell(&self) {
+        for w in self.watchers.values() {
+            w.tx.send_if_modified(|now| {
+                let next = self.snapshot(w.all);
+                let changed = *now != next;
+                *now = next;
+                changed
+            });
+        }
+    }
+
+    /// 현황의 연결로 답할 수 있는 이 연결의 보기.
+    fn overview(&self, by: &Answerer<'_>) -> Option<&Watching> {
+        if *by.scope != ConnectionScope::Host {
+            return None;
+        }
+        self.watchers
+            .values()
+            .find(|w| w.all && w.window.is_some() && w.connection == by.connection)
+    }
+
+    /// 답할 창이 모두 떠난 프로젝트 요청을 끝낸다.
+    fn end_unanswerable(&mut self) {
+        let gone: Vec<u64> = self
+            .pending
+            .iter()
+            .filter(
+                |(_, p)| matches!(&p.route, Route::Project(project) if !self.answerable(project)),
+            )
+            .map(|(id, _)| *id)
+            .collect();
+        for id in gone {
+            if let Some(reply) = self.pending.get_mut(&id).and_then(|p| p.reply.take()) {
+                let _ = reply.send(Err(AskError::WindowLeft));
+            }
+        }
+        self.tell();
+    }
+
+    fn gone(&self, id: u64) -> AnswerError {
+        if self.answered.contains(&id) {
+            AnswerError::Answered
+        } else {
+            AnswerError::NotFound
+        }
     }
 
     /// 프로젝트 없는 요청을 보일 창: 가장 최근에 앞에 온 창의 가장 최근 듣기, 포커스를 모르면 가장 최근 듣기. 창 식별자가 없는
@@ -325,6 +463,32 @@ impl State {
     }
 }
 
+impl McpWaitingRequest {
+    fn of(request: &McpApprovalRequest) -> Self {
+        Self {
+            id: request.id,
+            project_id: request.project_id.clone(),
+            machine: request.machine.clone(),
+            client: request.client.clone(),
+            cli: request.cli,
+            tool: request.tool.clone(),
+            tier: request.tier,
+            summary: request.plan.summary.clone(),
+            timeout_secs: request.timeout_secs,
+            expires_at: request.expires_at,
+        }
+    }
+}
+
+/// 현황에서 받는 답인가. 프로젝트 탭이 열려 있는 동안만 서는 허용은 아니다.
+fn offered_in_overview(request: &McpApprovalRequest, answer: McpApprovalAnswer) -> bool {
+    match answer {
+        McpApprovalAnswer::Window => false,
+        McpApprovalAnswer::Machine => !request.cli,
+        McpApprovalAnswer::Deny | McpApprovalAnswer::Once | McpApprovalAnswer::Session => true,
+    }
+}
+
 impl Approvals {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.inner
@@ -367,6 +531,54 @@ impl Approvals {
             id,
             rx,
         }
+    }
+
+    /// 창이 대기를 보기 시작한다. `all` 이면 모든 프로젝트의 대기를 이름과 상태만(현황 — 범위 판정은 부르는 쪽이 했다), 아니면 수만.
+    /// 이 창이 있는 동안 탭이 없는 프로젝트의 요청도 기다린다. 돌려준 것을 버리면 그만 본다.
+    pub fn watch(&self, all: bool, window: Option<&str>, connection: Connection) -> Watcher {
+        let mut state = self.lock();
+        state.next_listener += 1;
+        let id = state.next_listener;
+        let (tx, rx) = watch::channel(state.snapshot(all));
+        state.watchers.insert(
+            id,
+            Watching {
+                window: window.map(str::to_owned),
+                connection,
+                all,
+                opened: BTreeSet::new(),
+                tx,
+            },
+        );
+        Watcher {
+            approvals: self.clone(),
+            id,
+            rx,
+            first: true,
+        }
+    }
+
+    /// 현황의 연결이 요청 하나의 내용을 연다. 그 연결은 이 뒤에 그 요청을 허용할 수 있다. 돌려주는 답은 현황에서 받는 것뿐이다.
+    pub fn open(&self, by: &Answerer<'_>, id: u64) -> Result<McpApprovalRequest, AnswerError> {
+        let mut state = self.lock();
+        if state.overview(by).is_none() {
+            return Err(AnswerError::NotYours);
+        }
+        let Some(pending) = state.pending.get(&id).filter(|p| p.reply.is_some()) else {
+            return Err(state.gone(id));
+        };
+        let mut request = pending.request.clone();
+        let whole = pending.request.clone();
+        request
+            .answers
+            .retain(|answer| offered_in_overview(&whole, *answer));
+        // 한 연결이 두 번 보고 있으면 둘 다에 적는다 — 답할 때 어느 것을 찾든 같다.
+        for w in state.watchers.values_mut() {
+            if w.all && w.connection == by.connection {
+                w.opened.insert(id);
+            }
+        }
+        Ok(request)
     }
 
     /// 창이 없는 Host(Relay)가 「붙은 owner Desktop 이 있는가」 를 건다(결정 M7-D10 ④). 거짓인 동안 세션은 `write` 이상을 헤드리스처럼
@@ -466,7 +678,7 @@ impl Approvals {
                 return Err(AskError::Shutdown);
             }
             let route = match (&ask.project_id, &desktop) {
-                (Some(project), _) if state.hears(project) => Route::Project(project.clone()),
+                (Some(project), _) if state.answerable(project) => Route::Project(project.clone()),
                 (Some(_), _) => return Err(AskError::NoWindow),
                 (None, Some(device)) => {
                     Route::Listener(state.front_of(device).ok_or(AskError::NoWindow)?)
@@ -515,6 +727,7 @@ impl Approvals {
                     reply: Some(tx),
                 },
             );
+            state.tell();
             (
                 rx,
                 Closing {
@@ -551,17 +764,30 @@ impl Approvals {
     ) -> Result<Option<(String, Vec<pw_core::registry::plan::PlanSeen>)>, AnswerError> {
         let mut state = self.lock();
         let Some(pending) = state.pending.get(&id) else {
-            return Err(AnswerError::NotFound);
+            // 답할 수 없는 연결에는 그 요청이 끝난 까닭을 알리지 않는다.
+            return Err(match by.scope {
+                ConnectionScope::Agent | ConnectionScope::File(_) => AnswerError::NotFound,
+                ConnectionScope::Host | ConnectionScope::Project(_) => state.gone(id),
+            });
         };
-        let may = match &pending.route {
+        let shown = match &pending.route {
             Route::Project(project) => scope_may_write(by.scope, project),
             Route::Listener(listener) => state
                 .listeners
                 .get(listener)
                 .is_some_and(|l| l.connection == by.connection),
         };
-        if !may {
-            return Err(AnswerError::NotYours);
+        // 내용이 가지 않은 연결이면 현황의 길이다: 거절은 되고, 허용은 내용을 연 요청에만 된다.
+        if !shown {
+            let Some(watching) = state.overview(by) else {
+                return Err(AnswerError::NotYours);
+            };
+            if answer != McpApprovalAnswer::Deny && !watching.opened.contains(&id) {
+                return Err(AnswerError::NotOpened);
+            }
+            if !offered_in_overview(&pending.request, answer) {
+                return Err(AnswerError::NotOffered);
+            }
         }
         if !pending.request.answers.contains(&answer) {
             return Err(AnswerError::NotOffered);
@@ -583,6 +809,8 @@ impl Approvals {
         // 구성이 정책 자동이 된다(M7-D9 — 다른 머신 호출에 정책 자동 미적용, 리뷰 F2). 그 머신의 기록은 그 머신 Relay 의 몫(M7-20).
         let seen = match (&pending.route, answer) {
             (_, McpApprovalAnswer::Deny) => None,
+            // 「사람이 본 구성」 은 그 프로젝트 탭의 연결만 기록할 수 있다(`run_seen::SeenBy`). 현황에서 허용한 실행은 다음에 다시 묻는다.
+            _ if !shown => None,
             _ if pending.request.machine.is_some() => None,
             (Route::Project(project), _) if !pending.request.plan.seen.is_empty() => {
                 Some((project.clone(), pending.request.plan.seen.clone()))
@@ -590,11 +818,17 @@ impl Approvals {
             _ => None,
         };
         let pending = state.pending.get_mut(&id).expect("위에서 찾았다");
-        let reply = pending.reply.take().ok_or(AnswerError::NotFound)?;
+        let reply = pending.reply.take().ok_or(AnswerError::Answered)?;
         if reply.send(Ok(answer)).is_err() {
             // 묻던 쪽이 막 그만뒀다 — 허용을 기억하지 않는다.
+            state.tell();
             return Err(AnswerError::NotFound);
         }
+        if state.answered.len() == REMEMBERED_ANSWERS {
+            state.answered.pop_front();
+        }
+        state.answered.push_back(id);
+        state.tell();
         if let Some(entry) = remember {
             state.cli.insert(entry);
         }
@@ -621,6 +855,7 @@ impl Approvals {
                 let _ = reply.send(Err(AskError::Shutdown));
             }
         }
+        state.tell();
     }
 
     /// [`Self::shutdown`] 뒤 승인을 지나던 호출이 모두 끝날 때까지(감사 기록을 큐에 넣을 때까지) 기다린다 — `deadline` 까지.
@@ -659,6 +894,7 @@ impl Drop for Closing {
         let mut state = self.approvals.lock();
         if let Some(pending) = state.pending.remove(&self.id) {
             state.send(&pending.route, &McpApprovalEvent::Closed { id: self.id });
+            state.tell();
         }
     }
 }
@@ -686,19 +922,13 @@ impl Drop for Listener {
         let Some(left) = state.listeners.remove(&self.id) else {
             return;
         };
-        // 그 프로젝트를 듣는 창이 모두 떠났다 — 그 프로젝트의 대기에 답할 창이 없고 CLI 허용도 사라진다.
+        // 그 프로젝트를 듣는 창이 모두 떠났다 — CLI 허용이 사라지고, 대기를 보는 창도 없으면 그 프로젝트의 대기를 끝낸다.
         if let Some(project) = &left.project
             && !state.hears(project)
         {
             state.cli.retain(|(p, _)| p != project);
             state.cli_machines.retain(|(p, _)| p != project);
-            for pending in state.pending.values_mut() {
-                if pending.route == Route::Project(project.clone())
-                    && let Some(reply) = pending.reply.take()
-                {
-                    let _ = reply.send(Err(AskError::WindowLeft));
-                }
-            }
+            state.end_unanswerable();
         }
         // 이 창에 보이던 프로젝트 없는 요청은 다음 창으로 옮긴다. 창이 없으면 거절.
         let moved: Vec<u64> = state
@@ -726,6 +956,33 @@ impl Drop for Listener {
                 }
             }
         }
+    }
+}
+
+/// 한 창의 대기 보기([`Approvals::watch`]). 버리면 빠진다.
+pub struct Watcher {
+    approvals: Approvals,
+    id: u64,
+    rx: watch::Receiver<McpWaiting>,
+    first: bool,
+}
+
+impl Watcher {
+    /// 처음에는 지금의 것, 그 뒤에는 바뀔 때마다. 사이에 여러 번 바뀌었으면 마지막 것만 온다.
+    pub async fn recv(&mut self) -> Option<McpWaiting> {
+        if std::mem::take(&mut self.first) {
+            return Some(self.rx.borrow_and_update().clone());
+        }
+        self.rx.changed().await.ok()?;
+        Some(self.rx.borrow_and_update().clone())
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        let mut state = self.approvals.lock();
+        state.watchers.remove(&self.id);
+        state.end_unanswerable();
     }
 }
 
@@ -906,7 +1163,7 @@ mod tests {
         );
         assert_eq!(
             approvals.answer(&by, request.id, McpApprovalAnswer::Once),
-            Err(AnswerError::NotFound),
+            Err(AnswerError::Answered),
             "이미 답했다"
         );
         assert_eq!(approvals.pending(), 0);
@@ -1280,5 +1537,250 @@ mod tests {
                 "{answer:?} 를 CLI 허용으로 기억했다"
             );
         }
+    }
+
+    const HOST: ConnectionScope = ConnectionScope::Host;
+
+    fn host(n: u64) -> Answerer<'static> {
+        Answerer {
+            scope: &HOST,
+            connection: conn(n),
+        }
+    }
+
+    fn asking(
+        approvals: &Approvals,
+        ask: ApprovalAsk,
+    ) -> tokio::task::JoinHandle<Result<McpApprovalAnswer, AskError>> {
+        let approvals = approvals.clone();
+        tokio::spawn(async move { approvals.ask(ask).await })
+    }
+
+    /// 현황이 받은 다음 목록 가운데 대기가 `n` 개인 것.
+    async fn listed(watcher: &mut Watcher, n: usize) -> Vec<McpWaitingRequest> {
+        loop {
+            let now = within(watcher.recv()).await.expect("the hub is alive");
+            let requests = now.requests.expect("the overview sees the requests");
+            assert_eq!(now.total as usize, requests.len());
+            if requests.len() == n {
+                return requests;
+            }
+        }
+    }
+
+    /// 탭이 없는 프로젝트의 요청은 대기를 보는 창이 있으면 기다리고, 현황에서 거절하면 묻던 쪽이 거절을 받는다.
+    #[tokio::test]
+    async fn a_request_without_a_tab_waits_for_the_overview_and_can_be_denied_there() {
+        let approvals = Approvals::default();
+        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        assert!(listed(&mut overview, 0).await.is_empty());
+        let waiting = asking(&approvals, ask(Some("p"), false));
+        let shown = listed(&mut overview, 1).await.remove(0);
+        assert_eq!(shown.project_id.as_deref(), Some("p"));
+        assert_eq!(shown.tool, "fake_write");
+        // 뒤에 연 그 프로젝트 탭도 같은 요청을 받는다.
+        let mut tab = approvals.listen(Some("p"), Some("w-p"), conn(2));
+        assert_eq!(opened(&mut tab).await.id, shown.id);
+        approvals
+            .answer(&host(1), shown.id, McpApprovalAnswer::Deny)
+            .unwrap();
+        assert_eq!(within(waiting).await.unwrap(), Ok(McpApprovalAnswer::Deny));
+        assert!(listed(&mut overview, 0).await.is_empty());
+        assert_eq!(
+            within(tab.recv()).await,
+            Some(McpApprovalEvent::Closed { id: shown.id }),
+            "프로젝트 탭의 창도 내려간다"
+        );
+    }
+
+    /// 목록에서는 허용할 수 없다 — 내용을 연 연결만, 연 요청만.
+    #[tokio::test]
+    async fn the_overview_allows_only_a_request_whose_content_it_opened() {
+        let approvals = Approvals::default();
+        let mut first = approvals.watch(true, Some("new-tab"), conn(1));
+        let _second = approvals.watch(true, Some("new-tab-2"), conn(2));
+        let one = asking(&approvals, ask(Some("p"), false));
+        let a = listed(&mut first, 1).await.remove(0).id;
+        let two = asking(&approvals, ask(Some("q"), false));
+        let b = listed(&mut first, 2).await.remove(1).id;
+        for answer in [McpApprovalAnswer::Once, McpApprovalAnswer::Session] {
+            assert_eq!(
+                approvals.answer(&host(1), a, answer),
+                Err(AnswerError::NotOpened),
+                "{answer:?}"
+            );
+        }
+        let request = approvals.open(&host(1), a).unwrap();
+        assert_eq!(request.plan, plan());
+        assert_eq!(
+            approvals.answer(&host(2), a, McpApprovalAnswer::Once),
+            Err(AnswerError::NotOpened),
+            "다른 창이 연 것으로는 허용할 수 없다"
+        );
+        assert_eq!(
+            approvals.answer(&host(1), b, McpApprovalAnswer::Once),
+            Err(AnswerError::NotOpened),
+            "다른 요청을 연 것으로는 허용할 수 없다"
+        );
+        approvals
+            .answer(&host(1), a, McpApprovalAnswer::Once)
+            .unwrap();
+        assert_eq!(within(one).await.unwrap(), Ok(McpApprovalAnswer::Once));
+        assert!(!two.is_finished());
+        two.abort();
+    }
+
+    /// 현황이 아닌 연결은 다른 프로젝트의 요청을 열지도 답하지도 못한다: 수만 보는 프로젝트 탭 · 보고 있지 않은 연결 · 창이 없는
+    /// 연결 · 에이전트.
+    #[tokio::test]
+    async fn only_a_window_showing_the_overview_opens_or_answers_other_projects() {
+        let approvals = Approvals::default();
+        let mut tab = approvals.watch(false, Some("w-q"), conn(1));
+        let _windowless = approvals.watch(true, None, conn(2));
+        let waiting = asking(&approvals, ask(Some("p"), false));
+        let now = loop {
+            let now = within(tab.recv()).await.unwrap();
+            if now.total == 1 {
+                break now;
+            }
+        };
+        assert_eq!(now.requests, None, "프로젝트 탭은 수만 본다");
+        let q = ConnectionScope::Project("q".into());
+        for (scope, connection) in [
+            (&q, conn(1)),
+            (&HOST, conn(1)),
+            (&HOST, conn(2)),
+            (&HOST, conn(3)),
+            (&ConnectionScope::Agent, conn(1)),
+        ] {
+            let by = Answerer { scope, connection };
+            assert_eq!(approvals.open(&by, 1), Err(AnswerError::NotYours), "{by:?}");
+            assert_eq!(
+                approvals.answer(&by, 1, McpApprovalAnswer::Deny),
+                Err(AnswerError::NotYours),
+                "{by:?}"
+            );
+        }
+        // 같은 연결이 모두 보고 있어도 범위가 프로젝트 · 에이전트면 현황이 아니다.
+        let _all = approvals.watch(true, Some("w-q"), conn(5));
+        for scope in [&q, &ConnectionScope::Agent] {
+            let by = Answerer {
+                scope,
+                connection: conn(5),
+            };
+            assert_eq!(approvals.open(&by, 1), Err(AnswerError::NotYours), "{by:?}");
+        }
+        assert!(!waiting.is_finished());
+        waiting.abort();
+    }
+
+    /// 두 창이 함께 답하면 먼저 온 것만 받는다. 끝난 요청은 다시 열지도 허용하지도 못한다.
+    #[tokio::test]
+    async fn the_first_answer_wins_and_an_ended_request_cannot_be_allowed_again() {
+        let approvals = Approvals::default();
+        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        let mut tab = approvals.listen(Some("p"), Some("w-p"), conn(2));
+        let p = ConnectionScope::Project("p".into());
+        let by_tab = Answerer {
+            scope: &p,
+            connection: conn(2),
+        };
+        let waiting = asking(&approvals, ask(Some("p"), false));
+        let id = opened(&mut tab).await.id;
+        approvals.open(&host(1), id).unwrap();
+        approvals
+            .answer(&by_tab, id, McpApprovalAnswer::Deny)
+            .unwrap();
+        assert_eq!(
+            approvals.answer(&host(1), id, McpApprovalAnswer::Once),
+            Err(AnswerError::Answered)
+        );
+        assert_eq!(within(waiting).await.unwrap(), Ok(McpApprovalAnswer::Deny));
+        listed(&mut overview, 0).await;
+        // 묻던 쪽이 떠난 뒤에도 같다.
+        assert_eq!(
+            approvals.answer(&host(1), id, McpApprovalAnswer::Once),
+            Err(AnswerError::Answered)
+        );
+        assert_eq!(approvals.open(&host(1), id), Err(AnswerError::Answered));
+        assert_eq!(approvals.open(&host(1), 99), Err(AnswerError::NotFound));
+    }
+
+    /// 답할 창이 모두 닫히면 끝난다. 탭이 없는 프로젝트의 요청은 마지막 현황이 닫힐 때다.
+    #[tokio::test]
+    async fn closing_every_window_ends_the_waiting_requests() {
+        let approvals = Approvals::default();
+        let first = approvals.watch(true, Some("new-tab"), conn(1));
+        let mut second = approvals.watch(true, Some("new-tab-2"), conn(2));
+        let tab = approvals.listen(Some("p"), Some("w-p"), conn(3));
+        let waiting = asking(&approvals, ask(Some("p"), false));
+        listed(&mut second, 1).await;
+        drop(tab);
+        drop(first);
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished(), "아직 현황이 하나 있다");
+        assert_eq!(approvals.pending(), 1);
+        drop(second);
+        assert_eq!(within(waiting).await.unwrap(), Err(AskError::WindowLeft));
+        assert_eq!(
+            within(approvals.ask(ask(Some("p"), false))).await,
+            Err(AskError::NoWindow),
+            "창이 없으면 기다리지 않는다"
+        );
+        // 창이 없는 연결이 보고 있는 것은 창이 아니다.
+        let _windowless = approvals.watch(true, None, conn(4));
+        assert_eq!(
+            within(approvals.ask(ask(Some("p"), false))).await,
+            Err(AskError::NoWindow)
+        );
+    }
+
+    /// 현황만 보고 있어도 시한은 같다.
+    #[tokio::test(start_paused = true)]
+    async fn a_request_seen_only_in_the_overview_times_out() {
+        let approvals = Approvals::default();
+        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        let waiting = asking(&approvals, ask(Some("p"), false));
+        let id = listed(&mut overview, 1).await.remove(0).id;
+        approvals.open(&host(1), id).unwrap();
+        tokio::time::advance(Duration::from_secs(301)).await;
+        assert_eq!(within(waiting).await.unwrap(), Err(AskError::TimedOut));
+        assert_eq!(
+            approvals.answer(&host(1), id, McpApprovalAnswer::Once),
+            Err(AnswerError::NotFound)
+        );
+    }
+
+    /// 프로젝트 탭에 묶이는 허용은 현황에서 고를 수 없고, 현황에서 허용한 것은 「사람이 본 구성」 으로 돌려주지 않는다.
+    #[tokio::test]
+    async fn the_overview_grants_nothing_tied_to_a_project_tab() {
+        let approvals = Approvals::default();
+        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        let mut cli = ask(Some("p"), true);
+        cli.answers.push(McpApprovalAnswer::Machine);
+        cli.remember_machine = Some("m".into());
+        cli.plan = ToolPlan::builder("test.run", Tier::Exec, &serde_json::json!({}))
+            .seen("dev", "sha256:seen")
+            .build();
+        let waiting = asking(&approvals, cli);
+        let id = listed(&mut overview, 1).await.remove(0).id;
+        assert_eq!(
+            approvals.open(&host(1), id).unwrap().answers,
+            [McpApprovalAnswer::Deny, McpApprovalAnswer::Once]
+        );
+        for answer in [McpApprovalAnswer::Window, McpApprovalAnswer::Machine] {
+            assert_eq!(
+                approvals.answer(&host(1), id, answer),
+                Err(AnswerError::NotOffered),
+                "{answer:?}"
+            );
+        }
+        assert_eq!(
+            approvals.answer_seen(&host(1), id, McpApprovalAnswer::Once),
+            Ok(None)
+        );
+        assert_eq!(within(waiting).await.unwrap(), Ok(McpApprovalAnswer::Once));
+        assert!(!approvals.cli_allowed("p", &fake_write()));
+        assert!(!approvals.cli_machine_allowed("p", "m"));
     }
 }

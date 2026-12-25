@@ -208,6 +208,25 @@ pub fn scope_may_write(scope: &ConnectionScope, project_id: &str) -> bool {
     matches!(scope, ConnectionScope::Project(id) if id == project_id)
 }
 
+/// 모든 프로젝트를 한눈에 보는 연결인가(23-overview-plan.md — 프로젝트를 고르지 않은 화면): **창의** Host 범위 연결만이다. 프로젝트
+/// 탭 · 파일 창 · MCP 세션, 창 식별자가 없는 연결은 `PERMISSION_DENIED`(`data.reason = "notOverviewWindow"`) — 다른 프로젝트의
+/// 실행과 요청이 있다는 것을 알리지 않는다.
+pub fn only_overview(ctx: &pw_rpc::Ctx) -> Result<(), pw_rpc::RpcError> {
+    if *ctx.scope() == ConnectionScope::Host && ctx.window().is_some() {
+        return Ok(());
+    }
+    Err(not_overview())
+}
+
+/// [`only_overview`] 의 거절.
+pub fn not_overview() -> pw_rpc::RpcError {
+    pw_rpc::RpcError::new(
+        pw_rpc::code::PERMISSION_DENIED,
+        "only a window that shows every project may read or answer this",
+    )
+    .with_data(serde_json::json!({ "reason": "notOverviewWindow" }))
+}
+
 impl Registry {
     /// 창 상태 파일의 열쇠(`projects/<열쇠>/state.json`). 창 id 는 로컬 프로젝트 id 이거나 행 있는 묶음 id 다(18-m7-plan M7-11b).
     ///

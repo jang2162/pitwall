@@ -1668,6 +1668,9 @@ async fn cancelling_the_call_withdraws_the_request() {
         ("error", Some("cancelled"))
     );
     assert_eq!(f.runs(), 0);
+    let mut tab = Rpc::connect(&f, ConnectionScope::Project(f.alpha.clone())).await;
+    let requests = tab.requests(json!({"projectId": f.alpha})).await;
+    assert_eq!(states(&requests), ["cancelled"]);
 }
 
 /// 승인을 지난 `fake_irreversible` 을 띄우고 지점 앞까지 데려간다. 취소할 수 있는 요청의 손잡이를 돌려준다.
@@ -2508,4 +2511,300 @@ async fn an_allowance_reaches_only_the_plan_tier_it_was_given_for() {
         window.closed(request.id).await;
     }
     assert_eq!(f.launched().len(), 4);
+}
+
+// ---- 현황(23-overview-plan.md): 프로젝트를 고르지 않은 창이 모든 프로젝트의 요청을 보고 답한다 ----
+
+impl Rpc {
+    /// `mcp.waiting` 을 연다. 거절되면 `Err(error)`.
+    async fn watch(&mut self) -> Result<(), Value> {
+        let opened = self.call("mcp.waiting", Value::Null).await;
+        if !opened["error"].is_null() {
+            return Err(opened["error"].clone());
+        }
+        self.0.sink.send(json!({
+            "jsonrpc": "2.0", "method": "stream.credit",
+            "params": {"streamId": opened["result"]["streamId"], "credit": 64}
+        }));
+        let first = self.chunk().await;
+        match first.get("ended") {
+            Some(error) => Err(error.clone()),
+            None => Ok(()),
+        }
+    }
+
+    /// 대기가 `n` 개인 다음 항목.
+    async fn waiting(&mut self, n: u64) -> Value {
+        loop {
+            let now = self.chunk().await;
+            assert!(now.get("ended").is_none(), "{now}");
+            if now["total"] == json!(n) {
+                return now;
+            }
+        }
+    }
+
+    async fn requests(&mut self, params: Value) -> Vec<Value> {
+        let reply = self.call("mcp.requests.list", params).await;
+        reply["result"]["entries"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{reply}"))
+            .clone()
+    }
+}
+
+fn states(rows: &[Value]) -> Vec<&str> {
+    rows.iter().map(|r| r["state"].as_str().unwrap()).collect()
+}
+
+/// 프로젝트 탭이 하나도 없어도 현황이 있으면 요청이 기다린다. 목록에는 이름과 상태만 있고, 허용은 내용을 연 뒤에만 된다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_overview_answers_a_request_of_a_project_without_a_tab() {
+    let f = Fixture::new();
+    let file = f.work("alpha").join("a.txt");
+    std::fs::write(&file, "the content only the dialog shows").unwrap();
+    let mut overview = Rpc::connect(&f, ConnectionScope::Host).await;
+    overview.watch().await.unwrap();
+    let agent = f.agent("agent", &f.work("alpha")).await;
+    let args = json!({"file": file.display().to_string(), "tag": "written"});
+
+    let call = agent.spawn("fake_write", args.clone());
+    let now = overview.waiting(1).await;
+    let shown = &now["requests"][0];
+    assert_eq!(shown["projectId"], json!(f.alpha));
+    assert_eq!(shown["tool"], "fake_write");
+    assert!(
+        !now.to_string().contains("only the dialog shows") && shown.get("plan").is_none(),
+        "목록에 내용이 실렸다: {now}"
+    );
+    let id = shown["id"].clone();
+    let refused = overview
+        .call("mcp.approval.answer", json!({"id": id, "answer": "once"}))
+        .await;
+    assert_eq!(refused["error"]["data"]["reason"], "notOpened", "{refused}");
+    assert!(!call.is_finished());
+    assert_eq!(f.runs(), 0);
+    let opened = overview.call("mcp.approval.open", json!({"id": id})).await;
+    assert!(
+        opened.to_string().contains("only the dialog shows"),
+        "{opened}"
+    );
+    let ok = overview
+        .call("mcp.approval.answer", json!({"id": id, "answer": "once"}))
+        .await;
+    assert!(ok["error"].is_null(), "{ok}");
+    assert_eq!(mark(&within(call).await.unwrap()), Mark::ok());
+    assert_eq!(f.runs(), 1);
+    let late = overview
+        .call("mcp.approval.answer", json!({"id": id, "answer": "deny"}))
+        .await;
+    assert_eq!(late["error"]["code"], json!(pw_rpc::code::NOT_FOUND));
+    assert_eq!(late["error"]["data"]["reason"], "answered");
+
+    // 거절은 목록에서 바로 되고, 에이전트가 거절을 받는다.
+    let call = agent.spawn("fake_write", args);
+    let id = overview.waiting(1).await["requests"][0]["id"].clone();
+    let ok = overview
+        .call("mcp.approval.answer", json!({"id": id, "answer": "deny"}))
+        .await;
+    assert!(ok["error"].is_null(), "{ok}");
+    assert_eq!(
+        mark(&within(call).await.unwrap()),
+        Mark::denied(Reason::ApprovalDenied)
+    );
+    assert_eq!(f.runs(), 1);
+}
+
+/// 모든 프로젝트를 보는 것은 창의 Host 범위 연결뿐이다. 프로젝트 탭은 수와 자기 이력만, 에이전트는 아무것도.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_overview_window_reads_other_projects() {
+    let f = Fixture::new();
+    let mut overview = Rpc::connect(&f, ConnectionScope::Host).await;
+    overview.watch().await.unwrap();
+    let mut tab = Rpc::connect(&f, ConnectionScope::Project(f.beta.clone())).await;
+    tab.watch().await.unwrap();
+    let agent = f.agent("agent", &f.work("alpha")).await;
+    let call = agent.spawn("fake_write", json!({"tag": "x"}));
+    let counted = tab.waiting(1).await;
+    assert_eq!(counted, json!({"total": 1, "requests": null}));
+    let id = overview.waiting(1).await["requests"][0]["id"].clone();
+
+    let mut agent_rpc = Rpc::connect(&f, ConnectionScope::Agent).await;
+    assert_eq!(
+        agent_rpc.watch().await.unwrap_err()["data"]["reason"],
+        "agentSession"
+    );
+    let windowless = Caller {
+        role: Role::Owner,
+        scope: ConnectionScope::Host,
+        window: None,
+    };
+    let mut windowless = Rpc(
+        pw_core::Host::connect(&*f.host, windowless).await.unwrap(),
+        0,
+    );
+    let mut file = Rpc(
+        pw_core::Host::connect(
+            &*f.host,
+            Caller::file(Role::Owner, "/tmp/a.txt".into()).in_window("w-f"),
+        )
+        .await
+        .unwrap(),
+        0,
+    );
+    for (name, rpc) in [
+        ("tab", &mut tab),
+        ("agent", &mut agent_rpc),
+        ("windowless", &mut windowless),
+        ("file", &mut file),
+    ] {
+        for (method, params) in [
+            ("mcp.approval.open", json!({"id": id})),
+            ("mcp.requests.list", json!({})),
+            ("mcp.requests.list", json!({"projectId": f.alpha})),
+            ("mcp.audit.last", Value::Null),
+        ] {
+            let refused = rpc.call(method, params).await;
+            assert_eq!(
+                refused["error"]["code"],
+                json!(pw_rpc::code::PERMISSION_DENIED),
+                "{name} {method}: {refused}"
+            );
+        }
+    }
+    let refused = tab
+        .call("mcp.approval.answer", json!({"id": id, "answer": "deny"}))
+        .await;
+    assert_eq!(refused["error"]["data"]["reason"], "notProjectWindow");
+    // 같은 Host 범위라도 `mcp.waiting` 을 열지 않은 창은 답하지 못한다.
+    let mut other = Rpc::connect(&f, ConnectionScope::Host).await;
+    let refused = other
+        .call("mcp.approval.answer", json!({"id": id, "answer": "deny"}))
+        .await;
+    assert_eq!(refused["error"]["data"]["reason"], "notProjectWindow");
+    assert!(!call.is_finished());
+    // 자기 프로젝트의 이력은 읽는다.
+    assert!(tab.requests(json!({"projectId": f.beta})).await.is_empty());
+    // 창이 모두 떠나면(현황 · 탭) 기다리던 요청이 거절로 끝난다.
+    drop(overview);
+    drop(tab);
+    assert_eq!(
+        mark(&within(call).await.unwrap()),
+        Mark::denied(Reason::NeedsApproval)
+    );
+    let again = agent.call("fake_write", json!({"tag": "x"})).await;
+    assert_eq!(mark(&again), Mark::denied(Reason::NeedsApproval));
+    assert_eq!(f.runs(), 0);
+}
+
+/// 요청 이력: 끝난 꼴을 나눠 적고, 명령 · 내용의 원문이 없고, 지난 요청은 다시 허용할 수 없다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_request_history_says_how_each_request_ended() {
+    let f = Fixture::with_global("[mcp.policy]\napproval_timeout_secs = 2\n");
+    let file = f.work("alpha").join("a.txt");
+    std::fs::write(&file, "BODY-OF-THE-FILE").unwrap();
+    let agent = f.agent("agent", &f.work("alpha")).await;
+    agent.call("project_list", json!({})).await;
+    // 창이 없다.
+    agent.call("fake_write", json!({"tag": "0"})).await;
+    let mut overview = Rpc::connect(&f, ConnectionScope::Host).await;
+    overview.watch().await.unwrap();
+
+    let call = agent.spawn("fake_write", json!({"tag": "1"}));
+    let denied = overview.waiting(1).await["requests"][0]["id"].clone();
+    overview
+        .call(
+            "mcp.approval.answer",
+            json!({"id": denied, "answer": "deny"}),
+        )
+        .await;
+    within(call).await.unwrap();
+
+    let call = agent.spawn("fake_write", json!({"tag": "2"}));
+    let late = overview.waiting(1).await["requests"][0]["id"].clone();
+    within(call).await.unwrap();
+
+    // 허용한 뒤 내용이 바뀌었다.
+    let call = agent.spawn(
+        "fake_write",
+        json!({"file": file.display().to_string(), "tag": "3"}),
+    );
+    let id = overview.waiting(1).await["requests"][0]["id"].clone();
+    overview.call("mcp.approval.open", json!({"id": id})).await;
+    std::fs::write(&file, "changed").unwrap();
+    overview
+        .call("mcp.approval.answer", json!({"id": id, "answer": "once"}))
+        .await;
+    within(call).await.unwrap();
+
+    // 세션 동안 허용하면 다음 호출은 묻지 않는다.
+    let call = agent.spawn("fake_write", json!({"tag": "4"}));
+    let id = overview.waiting(1).await["requests"][0]["id"].clone();
+    overview.call("mcp.approval.open", json!({"id": id})).await;
+    overview
+        .call(
+            "mcp.approval.answer",
+            json!({"id": id, "answer": "session"}),
+        )
+        .await;
+    within(call).await.unwrap();
+    agent.call("fake_write", json!({"tag": "5"})).await;
+
+    // 앱이 끝난다.
+    let call = agent.spawn("other_write", json!({"tag": "6"}));
+    overview.waiting(1).await;
+    let sessions = f.sessions.clone();
+    tokio::task::spawn_blocking(move || sessions.shutdown(Duration::from_secs(5)))
+        .await
+        .unwrap();
+    within(call).await.unwrap();
+    f.rows(8);
+
+    let all = overview.requests(json!({"auto": true})).await;
+    assert_eq!(
+        states(&all),
+        [
+            "appClosed",
+            "auto",
+            "allowed",
+            "changed",
+            "timedOut",
+            "denied",
+            "noWindow"
+        ],
+        "묻지 않는 조회는 없다"
+    );
+    assert_eq!(all[2]["approval"], "session");
+    assert_eq!(all[2]["outcome"], "ok");
+    let text = serde_json::to_string(&all).unwrap();
+    assert!(!text.contains("BODY-OF-THE-FILE"), "{text}");
+    assert!(
+        all.iter()
+            .all(|r| r.get("detail").is_none() && r.get("plan").is_none()),
+        "{text}"
+    );
+    let asked = overview.requests(json!({})).await;
+    assert!(!states(&asked).contains(&"auto") && asked.len() == 6);
+    let only = overview.requests(json!({"state": "timedOut"})).await;
+    assert_eq!(states(&only), ["timedOut"]);
+    let page = overview
+        .call("mcp.requests.list", json!({"limit": 2}))
+        .await;
+    let rest = overview
+        .requests(json!({"cursor": page["result"]["nextCursor"]}))
+        .await;
+    assert_eq!(rest.len(), 4);
+    let last = overview.call("mcp.audit.last", Value::Null).await;
+    assert_eq!(last["result"][0]["projectId"], json!(f.alpha), "{last}");
+
+    for (id, reason) in [(denied, "answered"), (late, "ended")] {
+        for (method, params) in [
+            ("mcp.approval.open", json!({"id": id})),
+            ("mcp.approval.answer", json!({"id": id, "answer": "once"})),
+        ] {
+            let refused = overview.call(method, params).await;
+            assert_eq!(refused["error"]["data"]["reason"], reason, "{refused}");
+        }
+    }
+    assert_eq!(f.runs(), 2, "세션 허용과 그 다음 호출만 돌았다");
 }

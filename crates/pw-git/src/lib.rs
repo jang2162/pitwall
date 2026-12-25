@@ -154,6 +154,12 @@ impl Git {
             .ok_or_else(|| RpcError::internal("git is not attached to a host config"))
     }
 
+    /// 그 프로젝트의 주 루트(있는지는 보지 않는다).
+    pub(crate) fn root(&self, project_id: &str) -> Result<PathBuf, RpcError> {
+        let project = self.host()?.projects.get(project_id);
+        Ok(project.map_err(registry_error)?.root().to_path_buf())
+    }
+
     /// `git.repo`.
     pub fn repo(&self, params: &GitRepoParams) -> Result<GitRepo, RpcError> {
         let repo = match self.open(&params.project_id, params.worktree.as_deref())? {

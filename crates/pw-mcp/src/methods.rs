@@ -9,6 +9,9 @@
 //!   다시 부른다.
 //! - 승인(M5-12): 창이 떠 있는 동안 여는 스트림 `mcp.approvals { projectId? }` 와 그 답 `mcp.approval.answer { id, answer }`
 //!   ([`crate::approval`]). 프로젝트 창은 자기 프로젝트로 열고, 웰컴 · 설정 창은 프로젝트 없이 연다(프로젝트 없는 요청만 받는다).
+//! - 현황(23-overview-plan.md — 프로젝트를 고르지 않은 화면): 모든 프로젝트의 대기를 보는 스트림 `mcp.waiting`, 그 가운데 하나의
+//!   내용을 여는 `mcp.approval.open { id }`, 지난 요청 `mcp.requests.list`, 프로젝트마다의 마지막 호출 `mcp.audit.last`. 다른
+//!   프로젝트의 것이라 창의 Host 범위 연결만 받는다 — 프로젝트 탭의 연결은 대기의 수와 자기 프로젝트의 이력만이다.
 //! - 설정 창 「MCP」 쪽(M5-15): `mcp.settings.get { projectId? }`(읽기) · `mcp.settings.set`(전역 `[mcp]` 한 키 쓰기 — 결정
 //!   M5-D36). 본체는 [`crate::settings`].
 //!   메서드를 더할 때 [`register`] 안의 `router`(그 문을 지나는 [`WindowsOnly`])에 붙이고, 필요한 것은 [`HostParts`] 에서 꺼낸다.
@@ -18,14 +21,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use pw_core::config::{AppPaths, ConfigStore};
 use pw_core::registry::Registry as Projects;
+use pw_core::registry::state::{not_overview, only_overview};
 use pw_rpc::{
     ConnectionScope, Ctx, Router, RpcError, StreamMethod, StreamSink, Tier, UnaryMethod, code,
     rpc_method,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::approval::{AnswerError, Answerer, Connection, McpApprovalAnswer, McpApprovalEvent};
-use crate::audit::{self, AuditLog, AuditRow, Outcome};
+use crate::approval::{
+    AnswerError, Answerer, Connection, McpApprovalAnswer, McpApprovalEvent, McpApprovalRequest,
+    McpWaiting,
+};
+use crate::audit::{self, AuditLog, AuditRow, McpRequestRow, McpRequestState, Outcome};
 use crate::catalog::Catalog;
 use crate::exposure::{self, Exposure, ExposureRule};
 use crate::sessions::{McpSessionInfo, Sessions};
@@ -238,6 +245,99 @@ rpc_method! {
     }
 }
 
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct McpApprovalOpenParams {
+    /// `mcp.waiting` 이 보인 요청의 `id`.
+    #[specta(type = pw_rpc::JsNumber)]
+    pub id: u64,
+}
+
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct McpRequestsListParams {
+    /// 그 프로젝트의 것만. 없으면 모든 프로젝트 — 창의 Host 범위 연결만 뺄 수 있다.
+    #[serde(default)]
+    pub project_id: Option<String>,
+    /// 그 상태만.
+    #[serde(default)]
+    pub state: Option<McpRequestState>,
+    /// `state` 가 없을 때, 묻지 않고 돈 것(`auto`)도 싣는다.
+    #[serde(default)]
+    pub auto: bool,
+    /// 앞 쪽의 `nextCursor`.
+    #[serde(default)]
+    pub cursor: Option<String>,
+    /// 기본 200, 최대 500.
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct McpRequestsPage {
+    /// 최신부터.
+    pub entries: Vec<McpRequestRow>,
+    pub next_cursor: Option<String>,
+}
+
+/// 프로젝트 하나의 마지막 툴 호출.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct McpLastCall {
+    pub project_id: String,
+    /// Unix 밀리초.
+    #[specta(type = pw_rpc::JsNumber)]
+    pub at: i64,
+}
+
+rpc_method! {
+    /// 이 Host 에서 답을 기다리는 승인 요청. 열 때 한 번, 그 뒤 바뀔 때마다 지금의 전부를 준다. 창의 Host 범위 연결(새 탭 화면)은
+    /// 모든 프로젝트의 것을 이름과 상태만 받고, 프로젝트 탭의 연결은 수만 받는다. **이 스트림을 연 창이 있는 동안 탭이 없는
+    /// 프로젝트의 요청도 거절되지 않고 기다린다.** 그 요청의 거절은 `mcp.approval.answer` 로 바로 되고, 허용은 같은 연결이
+    /// `mcp.approval.open` 으로 내용을 연 뒤에만 된다.
+    pub McpWaitingMethod: "mcp.waiting" {
+        params: (),
+        stream: McpWaiting,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// 기다리는 요청 하나의 내용(계획 전부와 여기서 줄 수 있는 답). `mcp.waiting` 을 연 창의 Host 범위 연결만 부른다. 이미 끝난
+    /// 요청이면 not found(`data.reason` 은 `mcp.approval.answer` 와 같다).
+    pub McpApprovalOpen: "mcp.approval.open" {
+        params: McpApprovalOpenParams,
+        result: McpApprovalRequest,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// 승인 요청의 이력을 최신부터 쪽 단위로. 감사 로그의 행이라 보관 기간이 같다(기본 90일). 명령 · SQL 의 원문은 없다. 지난
+    /// 요청을 다시 허용하는 길은 없다. 다른 프로젝트의 것은 창의 Host 범위 연결만 읽는다.
+    pub McpRequestsList: "mcp.requests.list" {
+        params: McpRequestsListParams,
+        result: McpRequestsPage,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// 프로젝트마다 마지막 툴 호출의 시각. 창의 Host 범위 연결만 읽는다.
+    pub McpAuditLast: "mcp.audit.last" {
+        params: (),
+        result: Vec<McpLastCall>,
+        tier: Read,
+        roles: [Owner],
+    }
+}
+
 /// `mcp.http.token` · `mcp.http.regenerateToken` 의 결과.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -421,26 +521,13 @@ impl Mcp {
     /// `mcp.audit.list`. 디스크 IO 를 한다.
     pub fn audit(&self, params: &McpAuditListParams) -> Result<McpAuditPage, RpcError> {
         let parts = self.parts()?;
-        let limit = params.limit.unwrap_or(pw_rpc::DEFAULT_LIST_LIMIT);
-        if limit == 0 || limit > MAX_AUDIT_LIMIT {
-            return Err(RpcError::invalid_params(format!(
-                "limit must be between 1 and {MAX_AUDIT_LIMIT}, got {limit}"
-            )));
-        }
-        let before = params
-            .cursor
-            .as_deref()
-            .map(|c| {
-                c.parse::<i64>()
-                    .map_err(|_| RpcError::invalid_params(format!("bad cursor `{c}`")))
-            })
-            .transpose()?;
+        let (before, limit) = page(params.cursor.as_deref(), params.limit)?;
         let (entries, more) = parts
             .audit
             .list(&audit::Query {
                 project_id: params.project_id.clone(),
                 before,
-                limit: limit as usize,
+                limit,
                 outcome: params.outcome,
                 tool: params.tool.clone(),
             })
@@ -456,6 +543,39 @@ impl Mcp {
 }
 
 impl Mcp {
+    /// `mcp.requests.list`. 범위 판정은 핸들러가 먼저 한다. 디스크 IO 를 한다.
+    pub fn requests(&self, params: &McpRequestsListParams) -> Result<McpRequestsPage, RpcError> {
+        let parts = self.parts()?;
+        let (before, limit) = page(params.cursor.as_deref(), params.limit)?;
+        let (entries, more) = parts
+            .audit
+            .requests(&audit::RequestQuery {
+                project_id: params.project_id.clone(),
+                before,
+                limit,
+                state: params.state,
+                auto: params.auto,
+            })
+            .map_err(RpcError::internal)?;
+        let next_cursor = more
+            .then(|| entries.last().map(|r| r.id.to_string()))
+            .flatten();
+        Ok(McpRequestsPage {
+            entries,
+            next_cursor,
+        })
+    }
+
+    /// `mcp.audit.last`. 디스크 IO 를 한다.
+    pub fn last_calls(&self) -> Result<Vec<McpLastCall>, RpcError> {
+        let calls = self.parts()?.audit.last_calls();
+        Ok(calls
+            .map_err(RpcError::internal)?
+            .into_iter()
+            .map(|(project_id, at)| McpLastCall { project_id, at })
+            .collect())
+    }
+
     /// `mcp.audit.clear`. 범위 판정은 핸들러가 먼저 한다. 디스크 IO 를 한다.
     pub fn clear(&self, params: &McpAuditClearParams) -> Result<McpAuditCleared, RpcError> {
         let parts = self.parts()?;
@@ -467,6 +587,23 @@ impl Mcp {
             deleted: u64::try_from(deleted).unwrap_or(u64::MAX),
         })
     }
+}
+
+/// 쪽 넘기기의 입력: (이 id 앞, 행 수).
+fn page(cursor: Option<&str>, limit: Option<u32>) -> Result<(Option<i64>, usize), RpcError> {
+    let limit = limit.unwrap_or(pw_rpc::DEFAULT_LIST_LIMIT);
+    if limit == 0 || limit > MAX_AUDIT_LIMIT {
+        return Err(RpcError::invalid_params(format!(
+            "limit must be between 1 and {MAX_AUDIT_LIMIT}, got {limit}"
+        )));
+    }
+    let before = cursor
+        .map(|c| {
+            c.parse::<i64>()
+                .map_err(|_| RpcError::invalid_params(format!("bad cursor `{c}`")))
+        })
+        .transpose()?;
+    Ok((before, limit as usize))
 }
 
 /// 에이전트 범위 연결(MCP 세션)이면 거절한다 — `mcp.*` 는 사람의 창이 부른다. 오류 꼴은 `project.setTrust` 의 거절과 같다
@@ -582,21 +719,79 @@ pub fn register(router: &mut Router, mcp: Arc<Mcp>) {
                             mcp.record_seen(ctx.scope(), &project, &steps);
                         }
                     })
+                    .map_err(answer_error)
+            }
+        },
+    );
+    let approvals = mcp.sessions.approvals().clone();
+    router.stream(McpWaitingMethod, move |ctx, (), sink| {
+        let approvals = approvals.clone();
+        async move {
+            let all = match ctx.scope() {
+                ConnectionScope::Host => {
+                    only_overview(&ctx)?;
+                    true
+                }
+                ConnectionScope::Project(_) => false,
+                ConnectionScope::File(_) | ConnectionScope::Agent => {
+                    return Err(not_overview());
+                }
+            };
+            let mut watcher = approvals.watch(all, ctx.window(), Connection::of(ctx.session()));
+            while let Some(now) = watcher.recv().await {
+                sink.send(now).await?;
+            }
+            Ok(())
+        }
+    });
+    let approvals = mcp.sessions.approvals().clone();
+    router.unary(
+        McpApprovalOpen,
+        move |ctx, params: McpApprovalOpenParams| {
+            let approvals = approvals.clone();
+            async move {
+                only_overview(&ctx)?;
+                approvals
+                    .open(
+                        &Answerer {
+                            scope: ctx.scope(),
+                            connection: Connection::of(ctx.session()),
+                        },
+                        params.id,
+                    )
                     .map_err(|e| match e {
-                        AnswerError::NotFound => RpcError::new(
-                            code::NOT_FOUND,
-                            "no such open approval request (already answered or withdrawn)",
-                        ),
-                        AnswerError::NotYours => {
-                            not_project_window("answer the approval requests of")
-                        }
-                        AnswerError::NotOffered => RpcError::invalid_params(
-                            "that answer is not offered for this approval request",
-                        ),
+                        // 이 연결은 현황의 창이지만 `mcp.waiting` 을 열지 않았다.
+                        AnswerError::NotYours => not_overview(),
+                        e => answer_error(e),
                     })
             }
         },
     );
+    let requests = Arc::clone(&mcp);
+    router.unary(
+        McpRequestsList,
+        move |ctx, params: McpRequestsListParams| {
+            let mcp = Arc::clone(&requests);
+            async move {
+                let own = params
+                    .project_id
+                    .as_deref()
+                    .is_some_and(|p| pw_core::registry::state::scope_may_write(ctx.scope(), p));
+                if !own {
+                    only_overview(&ctx)?;
+                }
+                blocking(move || mcp.requests(&params)).await
+            }
+        },
+    );
+    let last = Arc::clone(&mcp);
+    router.unary(McpAuditLast, move |ctx, ()| {
+        let mcp = Arc::clone(&last);
+        async move {
+            only_overview(&ctx)?;
+            blocking(move || mcp.last_calls()).await
+        }
+    });
     let sessions = mcp.sessions.clone();
     router.unary(McpSessions, move |_ctx, ()| {
         let sessions = sessions.clone();
@@ -689,6 +884,33 @@ pub fn register(router: &mut Router, mcp: Arc<Mcp>) {
             blocking(move || mcp.clear(&params)).await
         }
     });
+}
+
+/// 승인 요청에 답하지 못한 까닭. 끝난 요청이면 `NOT_FOUND` 이고 `data.reason` 이 `answered`(다른 창이 먼저 답했다) 또는
+/// `ended`(시한이 지났거나 거뒀다)다.
+fn answer_error(e: AnswerError) -> RpcError {
+    let ended = |message: &str, reason: &str| {
+        RpcError::new(code::NOT_FOUND, message).with_data(serde_json::json!({ "reason": reason }))
+    };
+    match e {
+        AnswerError::Answered => ended(
+            "that approval request was already answered in another window",
+            "answered",
+        ),
+        AnswerError::NotFound => ended(
+            "no such open approval request (it timed out or was withdrawn)",
+            "ended",
+        ),
+        AnswerError::NotOpened => RpcError::new(
+            code::PERMISSION_DENIED,
+            "open the content of the approval request (mcp.approval.open) before allowing it",
+        )
+        .with_data(serde_json::json!({ "reason": "notOpened" })),
+        AnswerError::NotYours => not_project_window("answer the approval requests of"),
+        AnswerError::NotOffered => {
+            RpcError::invalid_params("that answer is not offered for this approval request")
+        }
+    }
 }
 
 /// 그 창의 연결이 아니다(`PERMISSION_DENIED`, `data.reason = "notProjectWindow"` — `mcp.audit.clear` 와 같은 꼴).
