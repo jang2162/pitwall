@@ -1,7 +1,7 @@
 {
   "version": 3,
   "revisions": {
-    "default": 52
+    "default": 60
   },
   "sources": {
     "default:mcp/codegraph": "8ac143155467a0e5d254026b1543abed9100c46229b0172102d16ef1d746e041",
@@ -82,7 +82,7 @@
     "default:rules/rust/00-fmt-lint.md": "b2fc507e90c42fc03b9b9055f2cbdcc4cf77bd5fa252f226848dfe924d3c1559",
     "default:rules/rust/01-toolchain.md": "2d13a448c624eda5bc7ab1dddbfc536707bc9d021b44a1cc982828a0d3681b88",
     "default:rules/wording/00-copy.md": "5685e70d283d8017840d71df18ce1811d48527d05f7a7cf7eff9dd6d2795ef17",
-    "default:rules/wording/01-terms.md": "6a9786c5acd30c218dbfe59b2fdfc4c4d11e9f3d8d1ba3458a9c50817cbb52f4",
+    "default:rules/wording/01-terms.md": "d46dbbe901298ef2803d9941bbeef9de3bd02a793f78468d5a4a373976ca92dd",
     "default:rules/wording/SETUP.md": "44a9d7e1ac7ec3feed8a7b99d4aae4c658596591dc6116d50b416d0524ece692",
     "default:skills/guideline-export": "c2f53367c5fa9bcbe3ddb1506d90220b7f28fe9b802a8ca6f7ac65d800c26494",
     "default:skills/guideline-sync": "34eb20af84575bb1d0d75780d04fbd612a9e0e66bea8d19691a03c3da096abc9",
@@ -654,7 +654,7 @@
       "items": [
         "default:rules/wording/01-terms.md"
       ],
-      "hash": "6a9786c5acd30c218dbfe59b2fdfc4c4d11e9f3d8d1ba3458a9c50817cbb52f4"
+      "hash": "d46dbbe901298ef2803d9941bbeef9de3bd02a793f78468d5a4a373976ca92dd"
     },
     {
       "path": ".guideline/rules/wording/SETUP.md",
