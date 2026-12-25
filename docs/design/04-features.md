@@ -157,11 +157,11 @@ pitwall <path>[:line[:col]]
 
 | ID | 기능 | 우선 |
 |---|---|---|
-| F7-1 | 실행 구성 CRUD (`.pitwall/run/*.toml`) — shell, npm/pnpm 스크립트, gradle/maven 태스크, cargo, go, python, docker-compose, **`mise-task`**, **`sql`**(DB 연결 + SQL 파일 목록 + 트랜잭션 방식 — 프로세스를 띄우지 않고 DB 실행 경로로 돌며 결과 요약은 실행 콘솔에, F6-14) | P0 |
-| F7-2 | 태스크 자동 감지 (package.json scripts, Makefile, justfile, compose 서비스, **mise tasks**(`mise tasks ls --json` — 신뢰한 프로젝트만)) → 원클릭 실행. gradle · maven 태스크는 빌드 스크립트를 돌려야 나오므로 사람이 「태스크 읽기」 를 누를 때만 읽고 캐시한다(06-roadmap.md 결정 D70) | P0 |
+| F7-1 | 실행 구성 CRUD (`.pitwall/run/*.toml`) — shell, **`command`**(프로그램과 인자 — 셸을 거치지 않는다), npm/pnpm 스크립트, gradle/maven 태스크, cargo, go, python, docker-compose, **`mise-task`**, **`sql`**(DB 연결 + SQL 파일 목록 + 트랜잭션 방식 — 프로세스를 띄우지 않고 DB 실행 경로로 돌며 결과 요약은 실행 콘솔에, F6-14) | P0 |
+| F7-2 | 태스크 자동 감지 (package.json scripts 와 패키지 설치, uv, cargo, go, Makefile, justfile, compose 서비스, **mise tasks**(`mise tasks ls --json` — 신뢰한 프로젝트만)) → 원클릭 실행. gradle · maven 태스크는 빌드 스크립트를 돌려야 나오므로 사람이 「태스크 읽기」 를 누를 때만 읽고 캐시한다(06-roadmap.md 결정 D70) | P0 |
 | F7-3 | 실행 콘솔: PTY, ANSI 색상, 검색, 파일:라인 링크 클릭 이동, 로그 레벨 하이라이트 | P0 |
 | F7-4 | 프로세스 관리: 동시 실행, 재시작, 중지(트리 kill), 포트 표시 | P0 |
-| F7-5 | 복합 구성 (여러 구성을 순서/병렬 실행, before-launch 태스크 — `sql` 구성도 낄 수 있다: 시드 · 마이그레이션 뒤 서버 실행) | P1 — M6 에 넣는다(06-roadmap.md 결정 D67) |
+| F7-5 | 복합 구성 (여러 구성을 순서/병렬 실행, before-launch 태스크 — `sql` 구성도 낄 수 있다: 시드 · 마이그레이션 뒤 서버 실행). 준비 조건 `[ready]`(포트 · 로그)가 있는 구성은 서버로 다뤄 끝이 아니라 준비를 기다린다(22-run-history-plan.md) | P1 — M6 에 넣는다(06-roadmap.md 결정 D67) |
 | F7-6 | env / `.env` 파일 / 프로필 지원 — 프로필은 구성 안 `[profiles.<이름>]` 의 env · args 덮어쓰기이고 실행 선택기에서 고른다(17-m6-plan 결정 M6-P4) | P0 |
 | F7-7 | 디버그 (DAP): launch/attach, 브레이크포인트(조건/로그포인트/hit count), 스텝, 콜스택, 변수/워치, 디버그 콘솔(evaluate). 기본 번들 어댑터의 보장: Rust · Node · Python 은 launch · attach, JVM 은 attach 만(06 「리스크」, 17-m6-plan 결정 M6-P20) | P0 (범용 DAP + 기본 번들 어댑터 — 06-roadmap.md 결정 D65) |
 | F7-8 | 예외 브레이크포인트, 핫 리로드/Hot code replace(가능한 어댑터) | P1 — 예외 브레이크포인트(어댑터가 알린 필터 켜고 끄기)는 M6, 핫 리로드는 뒤로(06-roadmap.md 결정 D67) |
@@ -169,6 +169,7 @@ pitwall <path>[:line[:col]]
 | F7-10 | 테스트 러너 통합 (트리 결과, 실패 이동) | P2 |
 | F7-11 | 원격 실행 + 포트 포워딩 | P1 |
 | F7-12 | **`.http` 요청 보내기**(D88 — 19-v1-plan V1-26): `.http` 파일(JetBrains HTTP Client · VS Code REST Client 의 공통부 — `###` 블록, `@var = …` 파일 변수, `{{var}}`, 환경 파일 `http-client.env.json`(공유) · `http-client.private.env.json`(개인 — 비밀, git 에 올리지 않는다))의 요청 줄 옆 거터 ▶ 이 **그 블록 하나**를 보내고 에디터 아래 응답 패널에 상태 · 머리 · 본문(글로만 — HTML 을 그리지 않는다, JSON 은 들여쓰기) · 시간을 보인다. 보내는 것은 사람이 ▶ 을 누를 때뿐이다(열기 · 저장으로는 보내지 않는다, 에이전트 툴 없음 — 05). 문서의 머신(원격 체크아웃이면 그 머신)의 Host 가 보내고 패널에 그 머신이 보인다. 미신뢰 프로젝트는 보내지 않는다. 리다이렉트는 따른다(`# @no-redirect` 면 그대로) — 처음과 다른 origin 으로 넘어가면 사람이 적은 머리를 모두 떼고, 다른 origin 으로 본문을 다시 보내게 되는 단계(상태 코드 · 메서드와 상관없이 — 303 · POST 의 301/302 처럼 GET 으로 바뀌어 본문을 떼는 단계는 간다 — 그때 사람이 적은 `Content-Length` · `Content-Type` 등 본문 머리도 뗀다)와 https → http 강등은 멈추며, Referer 는 보내지 않는다. 패널은 보낸 메서드 · URL(개인 값은 가림) · 리다이렉트 단계 · 멈춘 까닭을, ▶ 풍선은 누르기 전에 풀린 메서드 · URL 과 보내는 머신을 보인다(`http.resolve` — 보내지 않는다. 보이는 URL 의 양방향 제어 · 제어 · 0폭 글자는 `%XX` · `⟨U+XXXX⟩` 표지로), TLS 검증 끄기는 패널의 체크 상자뿐(응답마다 경고), 본문은 1 MiB 에서 자르고 시한은 30초. 개인 환경 파일의 값은 응답 · 로그 · 오류에서 가린다(퍼센트 · 폼 인코딩은 풀어서 견주므로 인코더 · 16진 대소문자와 상관없이, JSON 이스케이프 · base64 꼴도 — 해시 등 다른 변환은 못 잡는다). 6글자 미만의 개인 값은 다른 글에서는 가리지 않고(지나친 가림이 값을 드러낸다) 보낸 URL 의 그 자리와 리다이렉트 URL 의 쿼리 값 · 경로 조각이 통째로 그 값인 칸만 가리며, 패널이 그 변수 이름을 알린다. 링크로 프로젝트(체크아웃) 밖을 가리키는 환경 파일은 읽지 않는다. 응답 처리 스크립트(`> {% %}`)는 돌리지 않고, 본문을 파일에서 읽는 `< path` 는 거절한다 | P1 (V1) |
+| F7-13 | **실행 기록**: 누가 · 어디서 · 무엇을 · 언제 · 얼마나 · 끝 코드를 90일, 끝난 실행의 로그는 비밀을 가린 마지막 1 MiB 를 7일 둔다. 끌 수 있다. 앱이 죽었으면 다음에 켤 때 「결과를 모름」. 에이전트는 `run_history` 로 읽는다(06-roadmap.md D92, 22-run-history-plan.md — 화면은 시안을 확인받은 뒤) | P1 |
 
 ## F8. 다른 환경으로 열기
 
