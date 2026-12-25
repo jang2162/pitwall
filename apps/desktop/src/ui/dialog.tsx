@@ -9,7 +9,7 @@ import {
   Dialog as UiDialog,
   type DialogProps as UiDialogProps,
 } from "@develma/ui";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { useAppStrings } from "../i18n/app-strings";
 import { useKeymapPopup } from "../keymap/keymap-provider";
@@ -52,15 +52,45 @@ function Mark({ testId, marks }: Pick<DialogProps, "testId" | "marks">) {
   );
 }
 
+/** 두 번 누르기로 보는 사이(ms). 운영체제의 기본값과 같다. */
+const DOUBLE_PRESS_MS = 500;
+
+/**
+ * 마지막으로 누른 것이 창이 뜨자마자 바깥을 누른 것인가. 창을 여는 단추를 두 번 누르면 둘째가 바깥에 떨어져, 막 뜬 창이 아무 일도 없던
+ * 것처럼 사라진다.
+ */
+function useEarlyPressOutside(): () => boolean {
+  const early = useRef(false);
+  useEffect(() => {
+    const openedAt = performance.now();
+    const onPress = (e: PointerEvent) => {
+      const inside = e.target instanceof Element && e.target.closest("[role=dialog]") !== null;
+      early.current = !inside && performance.now() - openedAt < DOUBLE_PRESS_MS;
+    };
+    // 바깥을 누른 뒤의 Esc 는 닫는다.
+    const onKey = () => {
+      early.current = false;
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPress, true);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, []);
+  return () => early.current;
+}
+
 /** 떠 있는 대화상자. 닫는 것은 부르는 쪽이 그리지 않는 것이다. */
 export function Dialog({ onClose, children, testId, marks, ...rest }: DialogProps) {
   useKeymapPopup(true);
+  const isEarlyPressOutside = useEarlyPressOutside();
   const T = useAppStrings().parts;
   return (
     <UiDialog
       {...rest}
       isOpen
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !isEarlyPressOutside() && onClose()}
       closeLabel={T.close}
       maximizeLabel={T.maximize}
     >

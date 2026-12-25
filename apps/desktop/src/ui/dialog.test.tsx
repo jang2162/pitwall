@@ -88,3 +88,45 @@ it("reads what a confirmation is about with its title", async () => {
   const id = document.querySelector("[role=dialog]")!.getAttribute("aria-describedby")!;
   expect(document.getElementById(id)?.textContent).toBe("a.txt goes to the trash");
 });
+
+/** 단추를 두 번 누르면 둘째가 막 뜬 창의 바깥에 떨어진다(실행 단추 → 첫 실행 확인). */
+it("stays open when the second press of a double click lands outside, and closes on a later one", async () => {
+  const closed = vi.fn<() => void>();
+  let now = 1_000;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const pressOutside = () =>
+    act(async () => {
+      for (const type of ["pointerdown", "pointerup", "click"])
+        document.body.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" }),
+        );
+    });
+  try {
+    await act(async () =>
+      root.render(
+        <LocalizationProvider l10n={bundledLocalization("ko")}>
+          <Dialog title="Run?" isDismissable onClose={closed}>
+            text
+          </Dialog>
+        </LocalizationProvider>,
+      ),
+    );
+    now += 200;
+    await pressOutside();
+    expect(closed).not.toHaveBeenCalled();
+
+    now += 100;
+    await act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(closed).toHaveBeenCalledTimes(1);
+
+    now += 400;
+    await pressOutside();
+    expect(closed).toHaveBeenCalledTimes(2);
+  } finally {
+    clock.mockRestore();
+  }
+});
