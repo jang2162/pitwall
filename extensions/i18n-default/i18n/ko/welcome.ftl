@@ -47,7 +47,7 @@ welcome-storage-memory = 프로젝트 목록 파일을 열지 못해 목록이 �
 
 welcome-find-label = 프로젝트 선택
 # $path: 열려는 파일 · 폴더
-welcome-find-title = { $path } 파일을 열 프로젝트
+welcome-find-title = { $path }에 사용할 프로젝트
 welcome-find-search = 폴더 경로
 welcome-find-empty = 검색 결과가 없습니다
 welcome-find-loading = 프로젝트 후보를 찾는 중…

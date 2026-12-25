@@ -585,7 +585,7 @@ it("takes a pending find request on mount and walks S2 → S3 → the project wi
     new Set([JSON.stringify({ path: "/w/app/wt/src/App.kt" })]),
   );
   const dialog = document.querySelector("[data-popup]")!;
-  expect(dialog.textContent).toContain("/w/app/wt/src/App.kt 파일을 열 프로젝트");
+  expect(dialog.textContent).toContain("/w/app/wt/src/App.kt에 사용할 프로젝트");
   const items = [...dialog.querySelectorAll<HTMLElement>("[cmdk-item]")];
   expect(items.map((i) => i.textContent)).toEqual([
     "/w/app워크트리의 메인 저장소 (추천)",
@@ -905,7 +905,7 @@ it("opens a dropped file in the project that holds it, and offers S2 for any oth
 
   await act(async () => dropListener!({ kind: "drop", paths: ["/w/x/b.txt"] }));
   await settle();
-  expect(findDialog()?.textContent).toContain("/w/x/b.txt 파일을 열 프로젝트");
+  expect(findDialog()?.textContent).toContain("/w/x/b.txt에 사용할 프로젝트");
   expect(sheet()).toBeNull();
 });
 
