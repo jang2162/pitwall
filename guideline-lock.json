@@ -1,7 +1,7 @@
 {
   "version": 3,
   "revisions": {
-    "default": 60
+    "default": 64
   },
   "sources": {
     "default:mcp/codegraph": "8ac143155467a0e5d254026b1543abed9100c46229b0172102d16ef1d746e041",
@@ -32,8 +32,8 @@
     "default:rules/browser/03-cdp.md": "1fa684076cd604721cf0c080e751ed03bd8266e916a294f3b7c8f82bf4a190ef",
     "default:rules/browser/04-shared-profile.md": "5f306b8212cff5572c7e8d1f2e012cd6ce7bd80e9ae0b1f985d61593635473d5",
     "default:rules/browser/05-page-scripts.md": "f4cd5fd94a30564e33a552a810dc453c75ffa0b59370a2ab821358d31670d3f7",
-    "default:rules/capturebound/00-captures-feedback.md": "fa2369eec8376c71d63544adad5264109df60c6cdabb706b0706935e13c55d7f",
-    "default:rules/capturebound/SETUP.md": "0d3e8d95aaef8cd5cb7cfa9f64d2be99e68ea66ac420dca2e0ef041b8ed4a089",
+    "default:rules/capturebound/00-captures-feedback.md": "2c51fd5685bd21961de910ae97cf36f6187ccb75c4f431c8eea4295daed3d4fb",
+    "default:rules/capturebound/SETUP.md": "0f9a8af062b03e5d24cfe9252ac051907a16b96d4dd4cb59eceab8c3367489c6",
     "default:rules/codegraph/00-index.md": "dfb04e418ad4e592a161c6cc0d895ba534c7191106b3945d91f4c29dde211f8e",
     "default:rules/codegraph/01-orca-setup.md": "4a7e292e43511c21672e3303568cf86e1778fccc3595598d3c692ace7a2cb20f",
     "default:rules/codegraph/SETUP.md": "593bdd9e0711a012643703ac2380b1fe84ffc472d55084975695c8eeb78bbfc9",
@@ -84,10 +84,10 @@
     "default:rules/rust/00-fmt-lint.md": "b2fc507e90c42fc03b9b9055f2cbdcc4cf77bd5fa252f226848dfe924d3c1559",
     "default:rules/rust/01-toolchain.md": "2d13a448c624eda5bc7ab1dddbfc536707bc9d021b44a1cc982828a0d3681b88",
     "default:rules/wording/00-copy.md": "5685e70d283d8017840d71df18ce1811d48527d05f7a7cf7eff9dd6d2795ef17",
-    "default:rules/wording/01-terms.md": "d46dbbe901298ef2803d9941bbeef9de3bd02a793f78468d5a4a373976ca92dd",
+    "default:rules/wording/01-terms.md": "afa0f0793d1cf53beeb964a5b57659a219fcd1d3c1d21475f81c41962dcab4cd",
     "default:rules/wording/SETUP.md": "44a9d7e1ac7ec3feed8a7b99d4aae4c658596591dc6116d50b416d0524ece692",
-    "default:skills/guideline-export": "c2f53367c5fa9bcbe3ddb1506d90220b7f28fe9b802a8ca6f7ac65d800c26494",
-    "default:skills/guideline-sync": "34eb20af84575bb1d0d75780d04fbd612a9e0e66bea8d19691a03c3da096abc9",
+    "default:skills/guideline-export": "fd4aeda4408aaf53d2e3b0438c850f61ab7a4ff7e8a1fccf103ddfdb1a09007a",
+    "default:skills/guideline-sync": "4e2de69051845cb3ede5124963051ad6754558e5c5da9dc6b3f1d027a71f590a",
     "default:skills/orca-worker": "b53a4c02043feb5b545653980ef54aadf3812e20df72f368baf6fcc937d3d930"
   },
   "outputs": [
@@ -306,14 +306,14 @@
       "items": [
         "default:rules/capturebound/00-captures-feedback.md"
       ],
-      "hash": "fa2369eec8376c71d63544adad5264109df60c6cdabb706b0706935e13c55d7f"
+      "hash": "2c51fd5685bd21961de910ae97cf36f6187ccb75c4f431c8eea4295daed3d4fb"
     },
     {
       "path": ".guideline/rules/capturebound/SETUP.md",
       "items": [
         "default:rules/capturebound/SETUP.md"
       ],
-      "hash": "0d3e8d95aaef8cd5cb7cfa9f64d2be99e68ea66ac420dca2e0ef041b8ed4a089"
+      "hash": "0f9a8af062b03e5d24cfe9252ac051907a16b96d4dd4cb59eceab8c3367489c6"
     },
     {
       "path": ".guideline/rules/codegraph/00-index.md",
@@ -670,7 +670,7 @@
       "items": [
         "default:rules/wording/01-terms.md"
       ],
-      "hash": "d46dbbe901298ef2803d9941bbeef9de3bd02a793f78468d5a4a373976ca92dd"
+      "hash": "afa0f0793d1cf53beeb964a5b57659a219fcd1d3c1d21475f81c41962dcab4cd"
     },
     {
       "path": ".guideline/rules/wording/SETUP.md",
@@ -684,21 +684,21 @@
       "items": [
         "default:skills/guideline-export"
       ],
-      "hash": "bcf83cb3a7de5704675b502696999cf222e8df0bb0f4a46b74ed44361751b76c"
+      "hash": "ec268ef36fe17c70ccabb265e395bab79d560a622148c5df260512202821cd0c"
     },
     {
       "path": ".guideline/skills/guideline-sync/SKILL.md",
       "items": [
         "default:skills/guideline-sync"
       ],
-      "hash": "8adcdb614f5e66fcb2598ea3caa30c17d39e27bc426100486763c54222706a8f"
+      "hash": "c5a4ecf0c7be9e772549f012303ec40baa377a3608f532220f34c8f6e08e2f00"
     },
     {
       "path": ".guideline/skills/guideline-sync/todos.md",
       "items": [
         "default:skills/guideline-sync"
       ],
-      "hash": "c5e54b8e0e9eba2fa44842094a58038c513ded570bbd09f043a2ef7edef85805"
+      "hash": "e59ec2e9ce4022087b22210136e5aa2bb6880e553ca1aed821b78c043d8e5b92"
     },
     {
       "path": ".guideline/skills/orca-worker/SKILL.md",
