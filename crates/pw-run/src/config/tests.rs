@@ -553,6 +553,7 @@ fn writing_keeps_comments_and_unknown_keys() {
 
     config.kind = RunKindConfig::Npm {
         script: "dev".into(),
+        args: Vec::new(),
     };
     write(&place, "dev", RunConfigLocation::Shared, Some(&config)).unwrap();
     let text = fs::read_to_string(&path).unwrap();
@@ -1451,4 +1452,145 @@ fn a_personal_project_does_not_read_the_repository_run_files_and_counts_them() {
     let place = RunConfigPlace::new(&f.paths, &personal, None).unwrap();
     assert!(read(&place).configs.is_empty());
     assert_eq!(place.repository_skipped(), 2);
+}
+
+// --- `command` 종류 · `[ready]` · npm 의 `args`(22-run-history-plan) ---------------------------------------------
+
+/// 0.2.0 이 쓴 「사람이 본 구성」 해시의 재료(정규형)가 그대로다 — 새 칸이 없는 구성을 새 버전이 다시 묻지 않는다. 글은 0.2.0 의
+/// 코드가 낸 것을 그대로 옮긴 것이다.
+#[test]
+fn the_canonical_form_of_an_old_config_did_not_change() {
+    let config = parse("name = 'Dev'\ntype = 'npm'\nscript = 'dev'\nenv = { A = '1' }");
+    assert_eq!(
+        config.canonical(),
+        r#"{"cwd":null,"debug":null,"env":{"A":"1"},"envFile":[],"name":"Dev","profiles":{},"script":"dev","type":"npm"}"#
+    );
+}
+
+/// 프로그램과 인자가 칸마다 argv 한 칸이고(셸을 거치지 않는다), 프로필의 `args` 가 통째로 바꾼다.
+#[test]
+fn a_command_config_runs_a_program_with_its_arguments() {
+    let f = Fixture::new();
+    f.run_file(
+        "test.toml",
+        "schema = 1\nname = 'Tests'\ntype = 'command'\nprogram = 'uv'\nargs = ['run', 'pytest', '-k', 'a b; $HOME']\n[profiles.quick]\nargs = ['run', 'pytest', '-x']\n",
+    );
+    let set = read(&f.place());
+    assert_eq!(set.unusable, Vec::new());
+    let config = &set.get("test").expect("a command config").config;
+    let login = shell();
+    let cx = ArgvContext {
+        root: &f.root,
+        cwd: &f.root,
+        login_shell: &login,
+    };
+    assert_eq!(
+        argv(config, None, &cx).unwrap(),
+        strings(&["uv", "run", "pytest", "-k", "a b; $HOME"])
+    );
+    assert_eq!(
+        argv(config, Some("quick"), &cx).unwrap(),
+        strings(&["uv", "run", "pytest", "-x"])
+    );
+}
+
+/// `body` 를 그대로 쓴 구성의 「쓸 수 없음」 까닭.
+fn reason_of(f: &Fixture, body: &str) -> Option<String> {
+    f.run_file("y.toml", &format!("schema = 1\n{body}\n"));
+    let set = read(&f.place());
+    set.unusable
+        .iter()
+        .find(|u| u.id == "y")
+        .map(|u| u.reason.clone())
+}
+
+#[test]
+fn a_command_config_needs_a_program_that_is_not_an_option() {
+    let f = Fixture::new();
+    for (program, why) in [
+        ("", "program is empty"),
+        ("--help", "must not start with `-`"),
+    ] {
+        let reason = reason_of(
+            &f,
+            &format!("name = 'c'\ntype = 'command'\nprogram = '{program}'"),
+        )
+        .expect("unusable");
+        assert!(reason.contains(why), "{reason}");
+    }
+}
+
+/// npm 은 `--` 뒤의 것만 스크립트에 넘긴다. 다른 관리자는 `--` 도 스크립트에 넘기므로 붙이지 않는다.
+#[test]
+fn npm_script_arguments_follow_the_package_manager() {
+    let f = Fixture::new();
+    let config = parse("name = 'n'\ntype = 'npm'\nscript = 'test'\nargs = ['--watch', 'a b']");
+    let login = shell();
+    let cx = ArgvContext {
+        root: &f.root,
+        cwd: &f.root,
+        login_shell: &login,
+    };
+    assert_eq!(
+        argv(&config, None, &cx).unwrap(),
+        strings(&["npm", "run", "test", "--", "--watch", "a b"])
+    );
+    fs::write(f.root.join("pnpm-lock.yaml"), "").unwrap();
+    assert_eq!(
+        argv(&config, None, &cx).unwrap(),
+        strings(&["pnpm", "run", "test", "--watch", "a b"])
+    );
+}
+
+/// 준비 조건은 port 와 log 가운데 하나이고 프로세스가 있는 종류에만 쓴다. 틀리면 그 까닭으로 「쓸 수 없음」 이다.
+#[test]
+fn a_ready_condition_is_validated() {
+    let f = Fixture::new();
+    let shell =
+        |ready: &str| format!("name = 's'\ntype = 'shell'\ncommand = 'x'\n[ready]\n{ready}");
+    for ok in [
+        "port = 5173",
+        "log = 'Started .* in'",
+        "port = 1\ntimeout = '1h'",
+        "port = 1\ntimeout = '1500ms'",
+    ] {
+        assert_eq!(reason_of(&f, &shell(ok)), None, "{ok}");
+    }
+    for (bad, why) in [
+        ("timeout = '5s'", "exactly one of"),
+        ("port = 1\nlog = 'x'", "exactly one of"),
+        ("port = 0", "ready.port"),
+        ("port = 70000", "invalid"),
+        ("log = '('", "ready.log"),
+        ("log = ''", "ready.log"),
+        ("port = 1\ntimeout = '10'", "ready.timeout"),
+        ("port = 1\ntimeout = '0s'", "ready.timeout"),
+        ("port = 1\ntimeout = '2h'", "ready.timeout"),
+    ] {
+        let reason = reason_of(&f, &shell(bad)).unwrap_or_else(|| panic!("{bad} is usable"));
+        assert!(reason.contains(why), "{bad}: {reason}");
+    }
+    let compound = "name = 'c'\ntype = 'compound'\nconfigs = ['a']\n[ready]\nport = 1";
+    let reason = reason_of(&f, compound).expect("unusable");
+    assert!(reason.contains("ready"), "{reason}");
+}
+
+/// 저장 · 읽기를 지나도 새 칸이 남고, 비운 칸은 파일에 적지 않는다.
+#[test]
+fn the_new_fields_round_trip_through_the_file() {
+    let f = Fixture::new();
+    let config = parse(
+        "name = 'web'\ntype = 'command'\nprogram = 'uv'\nargs = ['run', 'serve']\n[ready]\nport = 8000\ntimeout = '30s'",
+    );
+    let place = f.place();
+    write(&place, "web", RunConfigLocation::Shared, Some(&config)).unwrap();
+    let text = fs::read_to_string(f.root.join(".pitwall/run/web.toml")).unwrap();
+    assert!(text.contains("program = \"uv\""), "{text}");
+    assert!(text.contains("port = 8000"), "{text}");
+    assert!(!text.contains("log"), "{text}");
+    assert_eq!(read(&place).get("web").unwrap().config, config);
+    let npm = parse("name = 'n'\ntype = 'npm'\nscript = 'dev'");
+    write(&place, "npm", RunConfigLocation::Shared, Some(&npm)).unwrap();
+    let text = fs::read_to_string(f.root.join(".pitwall/run/npm.toml")).unwrap();
+    assert!(!text.contains("args") && !text.contains("ready"), "{text}");
 }

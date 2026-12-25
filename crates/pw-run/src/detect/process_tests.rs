@@ -209,7 +209,11 @@ fn mise_untrusted_and_broken_outputs_empty_only_that_detector() {
             fake_mise(&s, version, case);
             let detection = detect(&s.root, &exec(&s, true, QUICK));
             let keys: Vec<String> = detection.tasks.iter().map(DetectedTask::key).collect();
-            assert_eq!(keys, ["detected:npm:dev"], "{version} {case}");
+            assert_eq!(
+                keys,
+                ["detected:npm:dev", "detected:npm:install"],
+                "{version} {case}"
+            );
             assert_eq!(
                 detection.problems,
                 [DetectProblem {
@@ -553,7 +557,7 @@ fn a_detector_past_its_time_limit_is_ended_and_only_it_is_emptied() {
         started.elapsed()
     );
     let keys: Vec<String> = detection.tasks.iter().map(DetectedTask::key).collect();
-    assert_eq!(keys, ["detected:npm:dev"]);
+    assert_eq!(keys, ["detected:npm:dev", "detected:npm:install"]);
     assert_eq!(
         detection.problems,
         [DetectProblem {

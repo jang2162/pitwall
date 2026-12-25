@@ -52619,6 +52619,44 @@
               }
             ]
           },
+          "ReadyConfig": {
+            "description": "`[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a\n`compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not\nfor `sql` and `compound`.",
+            "properties": {
+              "log": {
+                "default": null,
+                "description": "Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal\nescapes are removed first).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "default": null,
+                "description": "Ready once this TCP port accepts connections on the machine the configuration runs on.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "timeout": {
+                "default": null,
+                "description": "How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "port",
+              "log",
+              "timeout"
+            ],
+            "type": "object"
+          },
           "RunConfig": {
             "description": "One run configuration: the common fields plus the kind (`type`, [`RunKindConfig`]). Doc comments of the configuration types are\nEnglish — they become the JSON Schema descriptions an agent reads (M6-13, decision M5-D39).",
             "oneOf": [
@@ -52640,8 +52678,42 @@
                 "type": "object"
               },
               {
+                "description": "A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of\nits own (`uv run pytest`).",
+                "properties": {
+                  "args": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "program": {
+                    "description": "A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "command",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "program",
+                  "args"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.",
                 "properties": {
+                  "args": {
+                    "default": [],
+                    "description": "Arguments passed to the script.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "script": {
                     "type": "string"
                   },
@@ -52652,7 +52724,8 @@
                 },
                 "required": [
                   "type",
-                  "script"
+                  "script",
+                  "args"
                 ],
                 "type": "object"
               },
@@ -52900,7 +52973,7 @@
             "properties": {
               "before": {
                 "default": [],
-                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there\nand nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.",
+                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it\nhas `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back\nmakes the configuration unusable.",
                 "items": {
                   "type": "string"
                 },
@@ -52953,6 +53026,18 @@
                 "default": {},
                 "description": "Named overrides picked in the run selector.",
                 "type": "object"
+              },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReadyConfig"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Marks a server and says when it is ready."
               }
             },
             "required": [
@@ -52962,7 +53047,8 @@
               "envFile",
               "profiles",
               "debug",
-              "before"
+              "before",
+              "ready"
             ],
             "type": "object"
           },
@@ -53013,7 +53099,7 @@
             "properties": {
               "args": {
                 "default": null,
-                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).",
+                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
                 "items": {
                   "type": "string"
                 },
@@ -53249,6 +53335,39 @@
             ],
             "type": "string"
           },
+          "ReadyConfig": {
+            "description": "`[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a\n`compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not\nfor `sql` and `compound`.",
+            "properties": {
+              "log": {
+                "default": null,
+                "description": "Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal\nescapes are removed first).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "default": null,
+                "description": "Ready once this TCP port accepts connections on the machine the configuration runs on.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "timeout": {
+                "default": null,
+                "description": "How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
           "RunConfig": {
             "description": "One run configuration: the common fields plus the kind (`type`, [`RunKindConfig`]). Doc comments of the configuration types are\nEnglish — they become the JSON Schema descriptions an agent reads (M6-13, decision M5-D39).",
             "oneOf": [
@@ -53270,8 +53389,41 @@
                 "type": "object"
               },
               {
+                "description": "A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of\nits own (`uv run pytest`).",
+                "properties": {
+                  "args": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "program": {
+                    "description": "A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "command",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "program"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.",
                 "properties": {
+                  "args": {
+                    "default": [],
+                    "description": "Arguments passed to the script.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "script": {
                     "type": "string"
                   },
@@ -53520,7 +53672,7 @@
             "properties": {
               "before": {
                 "default": [],
-                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there\nand nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.",
+                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it\nhas `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back\nmakes the configuration unusable.",
                 "items": {
                   "type": "string"
                 },
@@ -53573,6 +53725,18 @@
                 "default": {},
                 "description": "Named overrides picked in the run selector.",
                 "type": "object"
+              },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReadyConfig"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Marks a server and says when it is ready."
               }
             },
             "required": [
@@ -53600,7 +53764,7 @@
             "properties": {
               "args": {
                 "default": null,
-                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).",
+                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
                 "items": {
                   "type": "string"
                 },
@@ -53753,6 +53917,39 @@
             ],
             "type": "string"
           },
+          "ReadyConfig": {
+            "description": "`[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a\n`compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not\nfor `sql` and `compound`.",
+            "properties": {
+              "log": {
+                "default": null,
+                "description": "Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal\nescapes are removed first).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "default": null,
+                "description": "Ready once this TCP port accepts connections on the machine the configuration runs on.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "timeout": {
+                "default": null,
+                "description": "How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
           "RunConfig": {
             "description": "One run configuration: the common fields plus the kind (`type`, [`RunKindConfig`]). Doc comments of the configuration types are\nEnglish — they become the JSON Schema descriptions an agent reads (M6-13, decision M5-D39).",
             "oneOf": [
@@ -53774,8 +53971,41 @@
                 "type": "object"
               },
               {
+                "description": "A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of\nits own (`uv run pytest`).",
+                "properties": {
+                  "args": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "program": {
+                    "description": "A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "command",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "program"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.",
                 "properties": {
+                  "args": {
+                    "default": [],
+                    "description": "Arguments passed to the script.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "script": {
                     "type": "string"
                   },
@@ -54024,7 +54254,7 @@
             "properties": {
               "before": {
                 "default": [],
-                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there\nand nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.",
+                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it\nhas `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back\nmakes the configuration unusable.",
                 "items": {
                   "type": "string"
                 },
@@ -54077,6 +54307,18 @@
                 "default": {},
                 "description": "Named overrides picked in the run selector.",
                 "type": "object"
+              },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReadyConfig"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Marks a server and says when it is ready."
               }
             },
             "required": [
@@ -54104,7 +54346,7 @@
             "properties": {
               "args": {
                 "default": null,
-                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).",
+                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
                 "items": {
                   "type": "string"
                 },
@@ -55919,6 +56161,44 @@
             ],
             "type": "object"
           },
+          "ReadyConfig": {
+            "description": "`[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a\n`compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not\nfor `sql` and `compound`.",
+            "properties": {
+              "log": {
+                "default": null,
+                "description": "Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal\nescapes are removed first).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "default": null,
+                "description": "Ready once this TCP port accepts connections on the machine the configuration runs on.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "timeout": {
+                "default": null,
+                "description": "How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "port",
+              "log",
+              "timeout"
+            ],
+            "type": "object"
+          },
           "RunConfig": {
             "description": "One run configuration: the common fields plus the kind (`type`, [`RunKindConfig`]). Doc comments of the configuration types are\nEnglish — they become the JSON Schema descriptions an agent reads (M6-13, decision M5-D39).",
             "oneOf": [
@@ -55940,8 +56220,42 @@
                 "type": "object"
               },
               {
+                "description": "A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of\nits own (`uv run pytest`).",
+                "properties": {
+                  "args": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "program": {
+                    "description": "A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "command",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "program",
+                  "args"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.",
                 "properties": {
+                  "args": {
+                    "default": [],
+                    "description": "Arguments passed to the script.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "script": {
                     "type": "string"
                   },
@@ -55952,7 +56266,8 @@
                 },
                 "required": [
                   "type",
-                  "script"
+                  "script",
+                  "args"
                 ],
                 "type": "object"
               },
@@ -56200,7 +56515,7 @@
             "properties": {
               "before": {
                 "default": [],
-                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there\nand nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.",
+                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it\nhas `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back\nmakes the configuration unusable.",
                 "items": {
                   "type": "string"
                 },
@@ -56253,6 +56568,18 @@
                 "default": {},
                 "description": "Named overrides picked in the run selector.",
                 "type": "object"
+              },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReadyConfig"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Marks a server and says when it is ready."
               }
             },
             "required": [
@@ -56262,7 +56589,8 @@
               "envFile",
               "profiles",
               "debug",
-              "before"
+              "before",
+              "ready"
             ],
             "type": "object"
           },
@@ -56271,7 +56599,7 @@
             "properties": {
               "args": {
                 "default": null,
-                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).",
+                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
                 "items": {
                   "type": "string"
                 },
@@ -56551,6 +56879,44 @@
             ],
             "type": "string"
           },
+          "ReadyConfig": {
+            "description": "`[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a\n`compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not\nfor `sql` and `compound`.",
+            "properties": {
+              "log": {
+                "default": null,
+                "description": "Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal\nescapes are removed first).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "default": null,
+                "description": "Ready once this TCP port accepts connections on the machine the configuration runs on.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "timeout": {
+                "default": null,
+                "description": "How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "port",
+              "log",
+              "timeout"
+            ],
+            "type": "object"
+          },
           "RunConfig": {
             "description": "One run configuration: the common fields plus the kind (`type`, [`RunKindConfig`]). Doc comments of the configuration types are\nEnglish — they become the JSON Schema descriptions an agent reads (M6-13, decision M5-D39).",
             "oneOf": [
@@ -56572,8 +56938,42 @@
                 "type": "object"
               },
               {
+                "description": "A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of\nits own (`uv run pytest`).",
+                "properties": {
+                  "args": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "program": {
+                    "description": "A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "command",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "program",
+                  "args"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.",
                 "properties": {
+                  "args": {
+                    "default": [],
+                    "description": "Arguments passed to the script.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "script": {
                     "type": "string"
                   },
@@ -56584,7 +56984,8 @@
                 },
                 "required": [
                   "type",
-                  "script"
+                  "script",
+                  "args"
                 ],
                 "type": "object"
               },
@@ -56832,7 +57233,7 @@
             "properties": {
               "before": {
                 "default": [],
-                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there\nand nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.",
+                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it\nhas `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back\nmakes the configuration unusable.",
                 "items": {
                   "type": "string"
                 },
@@ -56885,6 +57286,18 @@
                 "default": {},
                 "description": "Named overrides picked in the run selector.",
                 "type": "object"
+              },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReadyConfig"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Marks a server and says when it is ready."
               }
             },
             "required": [
@@ -56894,7 +57307,8 @@
               "envFile",
               "profiles",
               "debug",
-              "before"
+              "before",
+              "ready"
             ],
             "type": "object"
           },
@@ -56903,7 +57317,7 @@
             "properties": {
               "args": {
                 "default": null,
-                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).",
+                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
                 "items": {
                   "type": "string"
                 },
@@ -57229,6 +57643,39 @@
             ],
             "type": "string"
           },
+          "ReadyConfig": {
+            "description": "`[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a\n`compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not\nfor `sql` and `compound`.",
+            "properties": {
+              "log": {
+                "default": null,
+                "description": "Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal\nescapes are removed first).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "default": null,
+                "description": "Ready once this TCP port accepts connections on the machine the configuration runs on.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "timeout": {
+                "default": null,
+                "description": "How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
           "RunConfig": {
             "description": "One run configuration: the common fields plus the kind (`type`, [`RunKindConfig`]). Doc comments of the configuration types are\nEnglish — they become the JSON Schema descriptions an agent reads (M6-13, decision M5-D39).",
             "oneOf": [
@@ -57250,8 +57697,41 @@
                 "type": "object"
               },
               {
+                "description": "A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of\nits own (`uv run pytest`).",
+                "properties": {
+                  "args": {
+                    "default": [],
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "program": {
+                    "description": "A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.",
+                    "type": "string"
+                  },
+                  "type": {
+                    "const": "command",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "program"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.",
                 "properties": {
+                  "args": {
+                    "default": [],
+                    "description": "Arguments passed to the script.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
                   "script": {
                     "type": "string"
                   },
@@ -57500,7 +57980,7 @@
             "properties": {
               "before": {
                 "default": [],
-                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there\nand nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.",
+                "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it\nhas `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back\nmakes the configuration unusable.",
                 "items": {
                   "type": "string"
                 },
@@ -57553,6 +58033,18 @@
                 "default": {},
                 "description": "Named overrides picked in the run selector.",
                 "type": "object"
+              },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ReadyConfig"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Marks a server and says when it is ready."
               }
             },
             "required": [
@@ -57580,7 +58072,7 @@
             "properties": {
               "args": {
                 "default": null,
-                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).",
+                "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
                 "items": {
                   "type": "string"
                 },

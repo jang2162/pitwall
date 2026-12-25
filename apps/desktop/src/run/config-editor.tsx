@@ -39,6 +39,8 @@ import {
   type RunFieldSpec,
   type RunFormSchema,
   runFormSchema,
+  shownFields,
+  shownKinds,
 } from "./config-form";
 import { errorText, type RunConfigs, windowRunConfigs } from "./run-configs";
 import { useRunStrings } from "./strings";
@@ -321,14 +323,14 @@ export function RunConfigEditor({
               </div>
               <Field label={T.type} description={kind?.description}>
                 <NativeSelect size="sm" data-field="type" {...register("type")}>
-                  {(schema?.kinds ?? []).map((k) => (
+                  {shownKinds(schema, open.form.type).map((k) => (
                     <option key={k.type} value={k.type} title={k.description}>
                       {k.type}
                     </option>
                   ))}
                 </NativeSelect>
               </Field>
-              {kind?.fields.map(kindField)}
+              {kind && shownFields(kind).map(kindField)}
               <Field label={T.cwd} description={T.cwdHint}>
                 <TextInput size="sm" style={MONO_TEXT} data-field="cwd" {...register("cwd")} />
               </Field>

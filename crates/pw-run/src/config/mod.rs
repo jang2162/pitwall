@@ -16,6 +16,8 @@
 //! [debug]                       # 디버그 세션(M6-17)이 읽는다 — `adapter` · `mode` 밖의 키는 어댑터 틀의 자리
 //! mode = "attach"
 //! port = 5005
+//! [ready]                       # 있으면 서버다 — 사슬이 끝이 아니라 준비를 기다린다([`ready`])
+//! port = 8080
 //! ```
 //!
 //! - **종류**([`RunKindConfig`]): `shell` 만 글(`command` — 로그인 셸의 `-c`)이고, 그 밖은 필드에서 argv 를 만든다 — 필드를 셸
@@ -32,6 +34,7 @@ pub mod argv;
 pub mod graph;
 pub mod methods;
 pub mod read;
+pub mod ready;
 pub mod root;
 pub mod shown;
 pub mod tool;
@@ -43,6 +46,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub use read::{LoadedRunConfig, RunConfigPlace, RunConfigSet, UnusableRunConfig, read};
+pub use ready::{ReadyConfig, ReadyWhen};
 pub use write::{RunConfigEdit, RunConfigLocation, apply, plan, write};
 
 /// 실행 구성 파일의 스키마 버전.
@@ -82,10 +86,14 @@ pub struct RunConfig {
     #[serde(default)]
     pub debug: Option<DebugConfig>,
     /// Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of
-    /// them exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there
-    /// and nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.
+    /// them exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it
+    /// has `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back
+    /// makes the configuration unusable.
     #[serde(default)]
     pub before: Vec<String>,
+    /// Marks a server and says when it is ready.
+    #[serde(default)]
+    pub ready: Option<ReadyConfig>,
 }
 
 /// The kind of configuration (`type`) and its fields. Every kind except `shell` builds its command line from these fields, one
@@ -101,8 +109,21 @@ pub struct RunConfig {
 pub enum RunKindConfig {
     /// A shell command line, passed verbatim to the login shell's `-c` (pipes and expansions are the shell's).
     Shell { command: String },
+    /// A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of
+    /// its own (`uv run pytest`).
+    Command {
+        /// A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.
+        program: String,
+        #[serde(default)]
+        args: Vec<String>,
+    },
     /// A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.
-    Npm { script: String },
+    Npm {
+        script: String,
+        /// Arguments passed to the script.
+        #[serde(default)]
+        args: Vec<String>,
+    },
     /// Gradle tasks. Uses the `gradlew` wrapper when there is one.
     Gradle { tasks: Vec<String> },
     /// Maven goals. Uses the `mvnw` wrapper when there is one.
@@ -244,6 +265,7 @@ impl RunKindConfig {
     pub fn type_name(&self) -> &'static str {
         match self {
             RunKindConfig::Shell { .. } => "shell",
+            RunKindConfig::Command { .. } => "command",
             RunKindConfig::Npm { .. } => "npm",
             RunKindConfig::Gradle { .. } => "gradle",
             RunKindConfig::Maven { .. } => "maven",
@@ -261,7 +283,11 @@ impl RunKindConfig {
     pub fn takes_args(&self) -> bool {
         matches!(
             self,
-            RunKindConfig::Cargo { .. } | RunKindConfig::Go { .. } | RunKindConfig::Python { .. }
+            RunKindConfig::Command { .. }
+                | RunKindConfig::Npm { .. }
+                | RunKindConfig::Cargo { .. }
+                | RunKindConfig::Go { .. }
+                | RunKindConfig::Python { .. }
         )
     }
 }
@@ -275,7 +301,7 @@ pub struct RunProfile {
     /// Applied key by key over the configuration's `env`.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
-    /// Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).
+    /// Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).
     #[serde(default)]
     pub args: Option<Vec<String>>,
 }
@@ -375,20 +401,34 @@ impl DebugConfig {
 
 impl RunConfig {
     /// 정규형: 파싱한 값을 RPC 의 키 이름(camelCase)으로 JSON 으로 쓴 것 — 객체 키는 모든 깊이에서 사전순, 공백 없음, 빈 값도
-    /// 적는다(없는 `cwd` 는 `null`, 빈 `env` 는 `{}`). 예외는 빈 `before` 하나다(M6-21 이 더한 필드 — 없는 것과 같은 글이라 그 전에
+    /// 적는다(없는 `cwd` 는 `null`, 빈 `env` 는 `{}`). 예외는 뒤에 더한 필드다([`Self::drop_unset`] — 없는 것과 같은 글이라 그 전에
     /// 기록한 해시가 그대로 맞는다). 같은 구성(주석 · 공백 · 키 순서 · `env` 를 인라인 표로 쓰든 `[env]` 로
     /// 쓰든, 어느 레이어에 적었든)이면 같은 글이다. 「사람이 본 구성」 해시(M6-11)의 「구성 전체를 파싱한 값」 이다.
     pub fn canonical(&self) -> String {
         let mut value = serde_json::to_value(self).expect("a run config serializes to JSON");
-        // 빈 `before` 는 적지 않는다 — `before` 가 생기기 전에 기록한 「사람이 본 구성」 해시가 그대로 맞는다.
-        if self.before.is_empty()
-            && let Value::Object(map) = &mut value
-        {
-            map.remove("before");
+        if let Value::Object(map) = &mut value {
+            self.drop_unset(map);
         }
         let mut out = String::new();
         write_sorted(&value, &mut out);
         out
+    }
+}
+
+impl RunConfig {
+    /// 처음 스키마 뒤에 더한 필드가 비었으면 `map`(이 구성의 JSON)에서 뺀다 — 그 필드가 생기기 전에 기록한 「사람이 본 구성」 해시가
+    /// 그대로 맞고, 파일에도 빈 칸을 적지 않는다. 필드를 더하면 여기에 더한다(빠뜨리면 모든 구성을 한 번씩 다시 묻는다 — 시험
+    /// `the_canonical_form_of_an_old_config_did_not_change`).
+    pub(crate) fn drop_unset(&self, map: &mut serde_json::Map<String, Value>) {
+        if self.before.is_empty() {
+            map.remove("before");
+        }
+        if self.ready.is_none() {
+            map.remove("ready");
+        }
+        if matches!(&self.kind, RunKindConfig::Npm { args, .. } if args.is_empty()) {
+            map.remove("args");
+        }
     }
 }
 
@@ -486,6 +526,18 @@ pub fn validate(config: &RunConfig, root: &std::path::Path) -> Result<(), String
         }
         debug.connect()?;
     }
+    if let Some(ready) = &config.ready {
+        if matches!(
+            config.kind,
+            RunKindConfig::Sql { .. } | RunKindConfig::Compound { .. }
+        ) {
+            return Err(format!(
+                "`ready` does not apply to type `{}`: it runs no process of its own",
+                config.kind.type_name()
+            ));
+        }
+        ready.parse()?;
+    }
     references("before", &config.before)?;
     if matches!(config.kind, RunKindConfig::Compound { .. }) {
         let unused = [
@@ -522,7 +574,14 @@ fn validate_kind(kind: &RunKindConfig, root: &std::path::Path) -> Result<(), Str
             text("command", command)?;
             no_nul("command", command)
         }
-        RunKindConfig::Npm { script } => arg("script", script),
+        RunKindConfig::Command { program, args } => {
+            arg("program", program)?;
+            argv_items("args", args)
+        }
+        RunKindConfig::Npm { script, args } => {
+            arg("script", script)?;
+            argv_items("args", args)
+        }
         RunKindConfig::Gradle { tasks } | RunKindConfig::Maven { tasks } => {
             if tasks.is_empty() {
                 return Err("tasks is empty".to_owned());
@@ -627,7 +686,7 @@ fn no_nul(what: &str, value: &str) -> Result<(), String> {
 }
 
 /// argv 한 칸이 될 필수 값.
-/// 이름 자리(`script` · `command` · `package` · `module` · `task` · 서비스)라 `-` 로 시작하면 받지 않는다 — 그 프로그램이 옵션으로
+/// 이름 자리(`script` · `program` · `command` · `package` · `module` · `task` · 서비스)라 `-` 로 시작하면 받지 않는다 — 그 프로그램이 옵션으로
 /// 읽어(`npm run --prefix=…`, `python3 -c …`) 실행 선택기 · 승인 계획에 「`npm run <이름>`」 으로 보이는 것과 다른 일을 한다.
 /// 감지된 태스크의 이름은 저장소가 정한다(M6-04). 옵션이 정상인 자리(`args` · `tasks`)는 그대로다.
 fn arg(what: &str, value: &str) -> Result<(), String> {

@@ -402,10 +402,7 @@ pub fn to_file_value(config: &RunConfig) -> Map<String, Value> {
             map.insert((*file).to_owned(), v);
         }
     }
-    // 빈 `before` 는 파일에 적지 않는다(M6-21 전의 파일과 같은 글).
-    if config.before.is_empty() {
-        map.remove("before");
-    }
+    config.drop_unset(&mut map);
     map
 }
 

@@ -10435,6 +10435,23 @@ export type PurlKind = "github" | "generic" | "npm" | "pypi" |
  */
 "openvsx";
 
+/**
+ *  `[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a
+ *  `compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not
+ *  for `sql` and `compound`.
+ */
+export type ReadyConfig = {
+	/**  Ready once this TCP port accepts connections on the machine the configuration runs on. */
+	port?: number | null,
+	/**
+	 *  Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal
+	 *  escapes are removed first).
+	 */
+	log?: string | null,
+	/**  How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out. */
+	timeout?: string | null,
+};
+
 export type RecentParams = {
 	/**  없으면 20. */
 	limit?: number | null,
@@ -11249,10 +11266,13 @@ export type RunConfig = {
 	debug?: DebugConfig | null,
 	/**
 	 *  Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of
-	 *  them exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there
-	 *  and nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.
+	 *  them exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it
+	 *  has `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back
+	 *  makes the configuration unusable.
 	 */
 	before?: string[],
+	/**  Marks a server and says when it is ready. */
+	ready?: ReadyConfig | null,
 } & RunKindConfig;
 
 export type RunConfigDeleteParams = {
@@ -11436,8 +11456,17 @@ export type RunInputParams = {
 export type RunKindConfig = 
 /**  A shell command line, passed verbatim to the login shell's `-c` (pipes and expansions are the shell's). */
 { type: "shell"; command: string } | 
+/**
+ *  A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of
+ *  its own (`uv run pytest`).
+ */
+{ type: "command"; 
+/**  A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`. */
+program: string; args?: string[] } | 
 /**  A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile. */
-{ type: "npm"; script: string } | 
+{ type: "npm"; script: string; 
+/**  Arguments passed to the script. */
+args?: string[] } | 
 /**  Gradle tasks. Uses the `gradlew` wrapper when there is one. */
 { type: "gradle"; tasks: string[] } | 
 /**  Maven goals. Uses the `mvnw` wrapper when there is one. */
@@ -11503,7 +11532,7 @@ export type RunPort = {
 export type RunProfile = {
 	/**  Applied key by key over the configuration's `env`. */
 	env?: { [key in string]: string },
-	/**  Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python). */
+	/**  Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python). */
 	args?: string[] | null,
 };
 
@@ -11547,6 +11576,8 @@ export type RunShown = {
 	definitionSource: string | null,
 	/**  argv · 정의 본문에 비밀처럼 보이는 것(비밀번호가 든 URL · 비밀 이름의 `NAME=값`)이 있다 — 가리지 않고 경고만. */
 	secretLooking: boolean,
+	/**  실행하는 것만으로 패키지를 받을 수 있다(`uv run` 은 명령 전에 환경을 맞춘다 — `detect::preset::may_download`). 확인 창이 적는다. */
+	mayDownload?: boolean,
 	/**  확인하면 「사람이 본 구성」 으로 기록되는가. 거짓이면(해시를 낼 수 없는 구성) 다음에도 묻는다. */
 	recordable: boolean,
 };

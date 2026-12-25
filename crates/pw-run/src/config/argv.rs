@@ -46,10 +46,19 @@ pub fn argv(
             out.push(shell_flag().to_owned());
             out.push(command.clone());
         }
-        RunKindConfig::Npm { script } => {
-            out.push(package_manager(cx).to_owned());
-            out.push("run".to_owned());
-            out.push(script.clone());
+        RunKindConfig::Command { program, args: own } => {
+            out.push(program.clone());
+            out.extend(args(own));
+        }
+        RunKindConfig::Npm { script, args: own } => {
+            let manager = package_manager(cx.root, cx.cwd);
+            out.extend([manager.to_owned(), "run".to_owned(), script.clone()]);
+            let args = args(own);
+            // npm 은 `--` 뒤의 것만 스크립트에 넘긴다. 다른 관리자는 `--` 도 스크립트에 넘긴다.
+            if manager == "npm" && !args.is_empty() {
+                out.push("--".to_owned());
+            }
+            out.extend(args);
         }
         RunKindConfig::Gradle { tasks } => {
             out.push(wrapper(cx, GRADLE_WRAPPER).unwrap_or_else(|| "gradle".to_owned()));
@@ -151,13 +160,13 @@ const MAVEN_WRAPPER: &[&str] = if cfg!(windows) {
 /// 작업 폴더부터 프로젝트 루트까지(둘 다 포함). 작업 폴더가 루트 밖이면 작업 폴더 하나. 둘을 실제 경로로 바꿔 비교한다 — 레지스트리의
 /// 루트가 링크를 지난 경로(`/var/…` 대 `/private/var/…`)거나 Windows verbatim 경로가 섞이면 글로는 루트 안이 아니게 보여 lockfile ·
 /// 래퍼를 놓친다(리뷰 권고 1).
-fn upward(cx: &ArgvContext<'_>) -> Vec<PathBuf> {
+fn upward(root: &Path, cwd: &Path) -> Vec<PathBuf> {
     let real = |p: &Path| {
         std::fs::canonicalize(p)
             .map(pw_core::registry::path::simplify)
             .unwrap_or_else(|_| p.to_path_buf())
     };
-    let (root, cwd) = (real(cx.root), real(cx.cwd));
+    let (root, cwd) = (real(root), real(cwd));
     if !cwd.starts_with(&root) {
         return vec![cwd];
     }
@@ -168,8 +177,8 @@ fn upward(cx: &ArgvContext<'_>) -> Vec<PathBuf> {
 }
 
 /// 작업 폴더에서 루트까지 처음 만나는 lockfile 의 패키지 관리자. 없으면 `npm`.
-fn package_manager(cx: &ArgvContext<'_>) -> &'static str {
-    upward(cx)
+pub fn package_manager(root: &Path, cwd: &Path) -> &'static str {
+    upward(root, cwd)
         .into_iter()
         .find_map(|dir| {
             LOCKFILES
@@ -182,7 +191,7 @@ fn package_manager(cx: &ArgvContext<'_>) -> &'static str {
 
 /// 작업 폴더에서 루트까지 처음 만나는 래퍼 파일의 절대 경로.
 fn wrapper(cx: &ArgvContext<'_>, names: &[&str]) -> Option<String> {
-    upward(cx).into_iter().find_map(|dir| {
+    upward(cx.root, cx.cwd).into_iter().find_map(|dir| {
         names
             .iter()
             .map(|name| dir.join(name))

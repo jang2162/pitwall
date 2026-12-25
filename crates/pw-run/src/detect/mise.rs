@@ -180,6 +180,7 @@ pub fn tasks(stdout: &str) -> Result<Found, String> {
                 profiles: Default::default(),
                 debug: None,
                 before: Vec::new(),
+                ready: None,
             },
             definition: file_definition(&digest, &name),
         });

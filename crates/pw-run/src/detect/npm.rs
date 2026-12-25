@@ -1,4 +1,5 @@
-//! `package.json` 의 `scripts` → 종류 `npm` 의 가상 구성(패키지 관리자는 실행 때 lockfile 로 — [`crate::config::argv`]).
+//! `package.json` 의 `scripts` → 종류 `npm` 의 가상 구성(패키지 관리자는 실행 때 lockfile 로 — [`crate::config::argv`]). 패키지 설치
+//! (`<관리자> install`)는 종류 `command` 의 태스크 하나다 — 관리자는 감지할 때의 lockfile 로 정해 저장된다.
 //!
 //! 정의 본문([`script_definition`])은 그 script 와 npm 이 앞뒤로 함께 돌리는 `pre<이름>` · `post<이름>` 의 본문이다 — 사람이 본
 //! `dev` 의 `postdev` 가 바뀌어도 다시 묻는다.
@@ -7,11 +8,18 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use super::{Budget, DetectContext, DetectedTask, Found, TaskDetector, file, pick_names};
-use crate::config::{RunConfig, RunKindConfig};
+use super::preset::named;
+use super::{
+    Budget, DetectContext, DetectedTask, Found, MAX_TASKS, TaskDetector, file, file_definition,
+    pick_names, sha256_hex,
+};
+use crate::config::RunKindConfig;
+use crate::config::argv::package_manager;
 
 pub const ID: &str = "npm";
 pub const SOURCE: &str = "package.json";
+/// 패키지 설치 태스크의 이름.
+const INSTALL: &str = "install";
 
 pub struct NpmDetector;
 
@@ -31,9 +39,7 @@ impl TaskDetector for NpmDetector {
         let Some((path, text)) = file::read(cx.root, SOURCE)? else {
             return Ok(Found::default());
         };
-        let Some(scripts) = scripts(&text, SOURCE)? else {
-            return Ok(Found::default());
-        };
+        let scripts = scripts(&text, SOURCE)?.unwrap_or_default();
         let mut found = Found::default();
         let not_text = scripts.values().filter(|v| !v.is_string()).count();
         let names = scripts
@@ -48,19 +54,31 @@ impl TaskDetector for NpmDetector {
                 detector: ID,
                 name: name.clone(),
                 source: path.clone(),
-                config: RunConfig {
-                    name: name.clone(),
-                    kind: RunKindConfig::Npm {
+                config: named(
+                    name.clone(),
+                    RunKindConfig::Npm {
                         script: name.clone(),
+                        args: Vec::new(),
                     },
-                    cwd: None,
-                    env: Default::default(),
-                    env_file: Vec::new(),
-                    profiles: Default::default(),
-                    debug: None,
-                    before: Vec::new(),
-                },
+                ),
                 definition,
+            });
+        }
+        // 같은 이름의 script 가 있으면 그것이 먼저다(열쇠가 하나다). 태스크 수의 상한에 찼으면 script 를 밀어내지 않는다.
+        if !scripts.contains_key(INSTALL) && found.tasks.len() < MAX_TASKS {
+            let manager = package_manager(cx.root, cx.root);
+            found.tasks.push(DetectedTask {
+                detector: ID,
+                name: INSTALL.to_owned(),
+                source: path,
+                config: named(
+                    format!("{manager} {INSTALL}"),
+                    RunKindConfig::Command {
+                        program: manager.to_owned(),
+                        args: vec![INSTALL.to_owned()],
+                    },
+                ),
+                definition: file_definition(&sha256_hex(&text), INSTALL),
             });
         }
         if not_text > 0 {

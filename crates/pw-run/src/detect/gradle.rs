@@ -116,6 +116,7 @@ pub(crate) fn build_tasks(
                 profiles: Default::default(),
                 debug: None,
                 before: Vec::new(),
+                ready: None,
             },
             definition: name,
         });

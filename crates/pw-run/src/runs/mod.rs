@@ -1617,7 +1617,7 @@ fn npm_definition(
     root: &Path,
     cwd: &Path,
 ) -> Option<String> {
-    let crate::config::RunKindConfig::Npm { script } = &config.kind else {
+    let crate::config::RunKindConfig::Npm { script, .. } = &config.kind else {
         return None;
     };
     crate::detect::npm::script_definition(root, cwd, script)

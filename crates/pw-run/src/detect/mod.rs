@@ -2,7 +2,7 @@
 //! 찾는다. `run.config.list` 의 `detected` 가 이것이고, 「구성으로 저장」 은 그 `config` 를 `run.config.save`(M6-01 의 쓰기)로 쓴다.
 //!
 //! - **감지기 목록**은 [`DETECTORS`] 하나다. M6-04 는 파일만 읽는 감지기(`package.json` scripts · `Makefile` 대상 · `justfile`
-//!   레시피 · compose 서비스)를 두고, M6-05 가 프로세스를 띄우는 감지기(mise · gradle · maven)를 같은 목록에 더한다.
+//!   레시피 · compose 서비스)를 두고, 도구의 흔한 실행을 표로 적은 [`preset`](uv · cargo · go)이 거기에 더한다. M6-05 가 프로세스를 띄우는 감지기(mise · gradle · maven)를 같은 목록에 더한다.
 //! - **프로세스는 [`DetectExec`] 로만 띄운다.** 감지기는 `std::process` 를 직접 부르지 않는다 — 그래서 미신뢰 프로젝트에서 무엇이
 //!   도는지가 그 실행기 하나로 정해진다(M6-05 가 신뢰 판정을 거기에 건다). 파일만 읽는 감지기는 미신뢰 프로젝트에서도 보인다
 //!   (메인 판정 M6-P6 — 실행은 M6-02 의 신뢰 판정을 지난다).
@@ -30,6 +30,7 @@ pub mod make;
 pub mod maven;
 pub mod mise;
 pub mod npm;
+pub mod preset;
 pub mod refresh;
 pub mod watch;
 
@@ -158,10 +159,13 @@ pub trait TaskDetector: Sync {
     fn detect(&self, cx: &DetectContext<'_>) -> Result<Found, String>;
 }
 
-/// 감지기 목록 — 목록의 순서가 감지 결과의 순서다. 앞의 넷은 파일만 읽고(M6-04), 뒤의 셋은 프로세스를 띄운다(M6-05 — mise 는
+/// 감지기 목록 — 목록의 순서가 감지 결과의 순서다. 앞의 일곱은 파일만 읽고(M6-04 · [`preset`]), 뒤의 셋은 프로세스를 띄운다(M6-05 — mise 는
 /// 신뢰한 프로젝트에서 목록마다, gradle · maven 은 사람이 「태스크 읽기」 를 누를 때만).
 pub static DETECTORS: &[&dyn TaskDetector] = &[
     &npm::NpmDetector,
+    &preset::UV,
+    &preset::CARGO,
+    &preset::GO,
     &make::MakeDetector,
     &just::JustDetector,
     &compose::ComposeDetector,

@@ -1,7 +1,7 @@
 // 실행 구성 편집 폼의 모델(17-m6-plan M6-07 ③): 칸은 생성물 schema.json 의 `RunConfig`(M6-01 의 `schemars` 출력 — MCP 검증과 같은
 // 것)에서 읽는다(10-ui.md 「UI 스택」 의 폼 행 — 칸 · 타입 · 필수 · enum 은 스키마가 정본, db/connection/form.ts 와 같은 꼴). 종류
 // (`type`)마다의 칸은 스키마의 `oneOf` 갈래에서, 공통 칸은 `RunConfig` 의 `properties` 에서 온다. 여기 표로 적는 것은 폼이 직접
-// 그리는 공통 칸(이름 · 작업 폴더 · env · `.env` 파일)과 폼 밖에 두는 칸(프로필 · `[debug]` — 그대로 둔다)뿐이다.
+// 그리는 공통 칸(이름 · 작업 폴더 · env · `.env` 파일)과 폼 밖에 두는 칸(프로필 · `[debug]` · `[ready]` — 그대로 둔다)뿐이다.
 //
 // - 판정(id 꼴 · 루트 밖 `cwd` · 쓸 수 없는 값)은 Host 가 한다 — 저장이 거절하면 그 글을 보인다. 화면은 필수 칸이 비었는지만 막는다.
 // - 주석 · 모르는 키는 Host 의 쓰기(`pw_run::config` 의 `plan` → `apply`)가 지킨다. 폼은 그 구성의 값만 보낸다.
@@ -40,7 +40,24 @@ export interface RunFormSchema {
 /** 폼이 직접 그리는 공통 칸. 스키마의 공통 칸은 모두 이것이거나 [`KEPT`] 다(config-form.test.ts). */
 export const COMMON = ["name", "cwd", "env", "envFile", "before"] as const;
 /** 폼 밖에 두고 그대로 보내는 공통 칸. */
-export const KEPT = ["profiles", "debug"] as const;
+export const KEPT = ["profiles", "debug", "ready"] as const;
+
+/**
+ * 시안을 확인받기 전이라 편집기에 내지 않는 종류와 칸(docs/design/22-run-history-plan.md 「화면」). 칸은 스키마에서 저절로 생기므로 막지
+ * 않으면 정해지지 않은 화면이 나온다. 이미 그 종류인 구성을 열면 보이고, 숨긴 칸의 값은 저장해도 그대로다. 화면이 정해지면 지운다.
+ */
+const PENDING_KINDS: readonly string[] = ["command"];
+const PENDING_FIELDS: Readonly<Record<string, readonly string[]>> = { npm: ["args"] };
+
+/** 편집기의 「종류」 목록. `opened` 는 편집을 시작한 구성의 종류. */
+export function shownKinds(schema: RunFormSchema, opened: string): RunKindSpec[] {
+  return schema.kinds.filter((k) => k.type === opened || !PENDING_KINDS.includes(k.type));
+}
+
+/** 그 종류에서 편집기가 그리는 칸. */
+export function shownFields(kind: RunKindSpec): RunFieldSpec[] {
+  return kind.fields.filter((f) => !PENDING_FIELDS[kind.type]?.includes(f.key));
+}
 
 function resolve(node: JsonSchemaNode, defs: Record<string, JsonSchemaNode>): JsonSchemaNode {
   if (node.$ref) {

@@ -1149,6 +1149,7 @@ fn sql_shown(key: &str, config: &RunConfig) -> confirm::RunShown {
         definition,
         definition_source: None,
         secret_looking: false,
+        may_download: false,
         recordable: false,
     }
 }

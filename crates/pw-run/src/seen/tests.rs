@@ -148,7 +148,7 @@ fn seen_at(
     .unwrap();
     let env = RunEnv::resolve(config, profile, &place.root).unwrap();
     let definition = match &config.kind {
-        RunKindConfig::Npm { script } => {
+        RunKindConfig::Npm { script, .. } => {
             detect::npm::script_definition(&place.root, &cwd, script).unwrap()
         }
         RunKindConfig::MiseTask { task } => Some(format!("echo {task}")),
@@ -380,6 +380,7 @@ fn missing_parts_are_refused_without_values_in_the_error() {
         name: "Web".into(),
         kind: RunKindConfig::Npm {
             script: "dev".into(),
+            args: Vec::new(),
         },
         cwd: None,
         env: BTreeMap::from([("TOKEN".into(), "s3cret".into())]),
@@ -387,6 +388,7 @@ fn missing_parts_are_refused_without_values_in_the_error() {
         profiles: BTreeMap::new(),
         debug: None,
         before: Vec::new(),
+        ready: None,
     };
     fs::write(root.join(".env"), "TOKEN=s3cret\n").unwrap();
     let env = RunEnv::resolve(&npm, None, root).unwrap();
@@ -484,6 +486,7 @@ fn shell(command: &str) -> RunConfig {
         profiles: BTreeMap::new(),
         debug: None,
         before: Vec::new(),
+        ready: None,
     }
 }
 

@@ -9,7 +9,7 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
   "type": "object",
   "properties": {
     "before": {
-      "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server). A failure stops there\nand nothing after it starts. A reference that does not exist or that loops back makes the configuration unusable.",
+      "description": "Configuration ids that run first, in this order, each to its end: this configuration starts only after every one of\nthem exited with code 0 (an `sql` configuration fits here — seed or migrate, then the server), or became ready when it\nhas `ready`. A failure stops there and nothing after it starts. A reference that does not exist or that loops back\nmakes the configuration unusable.",
       "type": "array",
       "default": [],
       "items": {
@@ -63,6 +63,18 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
         "$ref": "#/$defs/RunProfile"
       },
       "default": {}
+    },
+    "ready": {
+      "description": "Marks a server and says when it is ready.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReadyConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "oneOf": [
@@ -84,9 +96,42 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
       ]
     },
     {
+      "description": "A program with its arguments, started as written — no shell, so no pipes or expansions. For any tool without a kind of\nits own (`uv run pytest`).",
+      "type": "object",
+      "properties": {
+        "args": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "program": {
+          "description": "A program name looked up in the runtime environment's PATH, or a path (with `/`) relative to `cwd`.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "command"
+        }
+      },
+      "required": [
+        "type",
+        "program"
+      ]
+    },
+    {
       "description": "A `package.json` script. The package manager (npm, pnpm, yarn, bun) follows the lockfile.",
       "type": "object",
       "properties": {
+        "args": {
+          "description": "Arguments passed to the script.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
         "script": {
           "type": "string"
         },
@@ -377,12 +422,45 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
         "attach"
       ]
     },
+    "ReadyConfig": {
+      "description": "`[ready]`: marks the configuration as a server and says when it is ready. Configurations that run it first (`before`, a\n`compound` sequence) go on once it is ready instead of waiting for it to exit. Set exactly one of `port` and `log`. Not\nfor `sql` and `compound`.",
+      "type": "object",
+      "properties": {
+        "log": {
+          "description": "Ready once a line of the output matches this regular expression (Rust `regex` syntax, up to 1000 characters; terminal\nescapes are removed first).",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "port": {
+          "description": "Ready once this TCP port accepts connections on the machine the configuration runs on.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "default": null,
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "timeout": {
+          "description": "How long to wait, a whole number with a unit: `500ms`, `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      }
+    },
     "RunProfile": {
       "description": "A profile (`[profiles.<name>]`): overrides applied over the configuration when it is picked.",
       "type": "object",
       "properties": {
         "args": {
-          "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (cargo, go, python).",
+          "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
           "type": [
             "array",
             "null"

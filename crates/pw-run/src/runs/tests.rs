@@ -2049,3 +2049,58 @@ mod confirm;
 
 // 사슬을 띄우기 전에 창이 닫힐 때(리뷰 R3).
 mod chain_close;
+
+// ---- 프로그램이 없을 때(22-run-history-plan RH-01) --------------------------------------------------------------------------
+
+/// 없는 프로그램은 띄우기 전에 알린다 — 실행이 생기지 않는다. 작업 폴더 기준 경로로 적은 프로그램은 그 폴더에서 찾는다.
+#[tokio::test]
+async fn a_missing_program_is_reported_before_anything_starts() {
+    let f = Fixture::real();
+    let command = |id: &str, program: &str| {
+        f.config(
+            &f.root.clone(),
+            id,
+            &format!(
+                "name = \"{id}\"\ntype = \"command\"\nprogram = {}",
+                toml_str(program)
+            ),
+        );
+    };
+    for (id, program) in [("a", "pitwall-no-such-tool"), ("b", "./missing.sh")] {
+        command(id, program);
+        let e = try_start(&f, id).unwrap_err();
+        assert_eq!(
+            e.data.as_ref().unwrap()["reason"],
+            "programNotFound",
+            "{e:?}"
+        );
+        assert_eq!(e.data.as_ref().unwrap()["program"], program);
+    }
+    assert_eq!(f.runs.list(&f.project), Vec::new());
+    let script = f.root.join("here.sh");
+    fs::write(&script, "#!/bin/sh\necho ok\n").unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    command("c", "./here.sh");
+    let info = try_start(&f, "c").unwrap();
+    let run = f.runs.find(&f.project, &info.run_id).unwrap();
+    assert_eq!(run.exited().await.code, Some(0));
+}
+
+fn try_start(f: &Fixture, id: &str) -> Result<RunInfo, RpcError> {
+    let grant = exec_grant(
+        &ConnectionScope::Project(f.project.clone()),
+        &f.project,
+        &Launch::Process,
+    )
+    .unwrap();
+    f.runs.start(
+        &grant,
+        None,
+        None,
+        &RunStartParams {
+            project_id: f.project.clone(),
+            config_id: id.to_owned(),
+            ..RunStartParams::default()
+        },
+    )
+}

@@ -15,6 +15,7 @@ fn shell(before: &[&str]) -> RunConfig {
         profiles: BTreeMap::new(),
         debug: None,
         before: before.iter().map(|s| (*s).to_owned()).collect(),
+        ready: None,
     }
 }
 

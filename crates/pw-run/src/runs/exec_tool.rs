@@ -766,7 +766,7 @@ fn summary(key: &str, config: &RunConfig, before: Option<&Before>) -> String {
     }
 }
 
-/// 사람이 보는 계획(머리 주석 「계획 = 띄울 것 그대로」): 띄울 것 · env · `.env` 파일, 그리고 argv 가 비밀처럼 보이면 경고.
+/// 사람이 보는 계획(머리 주석 「계획 = 띄울 것 그대로」): 띄울 것 · env · `.env` 파일, 패키지를 받을 수 있으면 그 알림, argv 가 비밀처럼 보이면 경고.
 pub(super) fn shown_changes(resolved: &Resolved, config: &RunConfig) -> Vec<PlanChange> {
     let mut changes = Vec::new();
     let argv = serde_json::to_string(&resolved.argv).unwrap_or_default();
@@ -814,6 +814,13 @@ pub(super) fn shown_changes(resolved: &Resolved, config: &RunConfig) -> Vec<Plan
         changes.push(PlanChange::Text {
             label: "Environment files".to_owned(),
             text: files,
+        });
+    }
+    if crate::detect::preset::may_download(&config.kind, &resolved.argv) {
+        changes.push(PlanChange::Text {
+            label: "Note".to_owned(),
+            text: "This command can download and install packages before it does its work."
+                .to_owned(),
         });
     }
     if let Some(warning) = shown::secret_warning(resolved.argv.iter().map(String::as_str)) {

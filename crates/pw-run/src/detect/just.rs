@@ -70,6 +70,7 @@ impl TaskDetector for JustDetector {
                     profiles: Default::default(),
                     debug: None,
                     before: Vec::new(),
+                    ready: None,
                 },
                 definition: file_definition(&sha, &recipe),
                 name: recipe,

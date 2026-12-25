@@ -96,8 +96,43 @@ const HOLD: &str = "command read -r _ < \"$1\" && shift && exec \"$@\"";
 /// PTY 로 띄운다.
 pub struct PtyLauncher;
 
+/// 띄울 프로그램이 있는가 — 맨 이름이면 실행의 `PATH`, 경로면 작업 폴더 기준으로. 없으면 띄우기 전에 알린다: 감싼 셸(머리 주석)이
+/// 끝 코드 127 로 끝나 「실행이 실패했다」 로만 보이면 도구가 없는 것인지 모른다. `PATH` 의 상대 칸(`./bin` · 빈 칸)은 셸과 같이 작업
+/// 폴더 기준으로 본다.
+fn program_exists(spec: &ProcessSpec) -> Result<(), RpcError> {
+    let (Some(program), Some((_, path))) = (
+        spec.argv.first(),
+        spec.env.iter().find(|(name, _)| {
+            name == "PATH" || (cfg!(windows) && name.eq_ignore_ascii_case("PATH"))
+        }),
+    ) else {
+        return Ok(());
+    };
+    let named = !program.contains('/') && !(cfg!(windows) && program.contains('\\'));
+    let found = if named {
+        std::env::split_paths(path).any(|dir| {
+            pw_runtime::program::find_program(program, spec.cwd.join(dir).as_os_str()).is_some()
+        })
+    } else {
+        // Windows 는 확장자 없이 적은 경로에 PATHEXT 를 붙여 찾는다 — 여기서 가르지 않고 띄우기에 맡긴다.
+        cfg!(windows)
+            || spec.cwd.join(program).to_str().is_some_and(|full| {
+                pw_runtime::program::find_program(full, path.as_os_str()).is_some()
+            })
+    };
+    if found {
+        return Ok(());
+    }
+    Err(RpcError::invalid_params(format!(
+        "`{program}` was not found{}; install it or check the configuration",
+        if named { " in the run's PATH" } else { "" }
+    ))
+    .with_data(serde_json::json!({ "reason": "programNotFound", "program": program })))
+}
+
 impl ProcessLauncher for PtyLauncher {
     fn launch(&self, spec: &ProcessSpec, output: RunOutput) -> Result<Arc<dyn RunKind>, RpcError> {
+        program_exists(spec)?;
         let runtime = tokio::runtime::Handle::try_current()
             .map_err(|_| RpcError::internal("runs must be started inside the async runtime"))?;
         #[cfg(unix)]

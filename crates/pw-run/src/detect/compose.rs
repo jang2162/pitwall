@@ -70,6 +70,7 @@ impl TaskDetector for ComposeDetector {
                     profiles: Default::default(),
                     debug: None,
                     before: Vec::new(),
+                    ready: None,
                 },
                 name: service,
                 source: path.clone(),

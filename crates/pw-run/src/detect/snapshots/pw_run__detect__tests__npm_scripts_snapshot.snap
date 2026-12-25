@@ -12,6 +12,11 @@ detected:npm:dev
   config: {"cwd":null,"debug":null,"env":{},"envFile":[],"name":"dev","profiles":{},"script":"dev","type":"npm"}
   argv: ["pnpm", "run", "dev"]
   definition: "{\"predev\":\"node scripts/check.js\",\"dev\":\"vite --port 5173\"}"
+detected:npm:install
+  source: package.json
+  config: {"args":["install"],"cwd":null,"debug":null,"env":{},"envFile":[],"name":"pnpm install","profiles":{},"program":"pnpm","type":"command"}
+  argv: ["pnpm", "install"]
+  definition: "sha256:57b26307d05519da5b6007794941888e6bce17d8af7d12f7421ee71fcef7b1d1 install"
 detected:npm:postbuild:prod
   source: package.json
   config: {"cwd":null,"debug":null,"env":{},"envFile":[],"name":"postbuild:prod","profiles":{},"script":"postbuild:prod","type":"npm"}

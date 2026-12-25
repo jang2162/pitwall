@@ -86,6 +86,9 @@ pub struct RunShown {
     pub definition_source: Option<String>,
     /// argv · 정의 본문에 비밀처럼 보이는 것(비밀번호가 든 URL · 비밀 이름의 `NAME=값`)이 있다 — 가리지 않고 경고만.
     pub secret_looking: bool,
+    /// 실행하는 것만으로 패키지를 받을 수 있다(`uv run` 은 명령 전에 환경을 맞춘다 — `detect::preset::may_download`). 확인 창이 적는다.
+    #[serde(default)]
+    pub may_download: bool,
     /// 확인하면 「사람이 본 구성」 으로 기록되는가. 거짓이면(해시를 낼 수 없는 구성) 다음에도 묻는다.
     pub recordable: bool,
 }
@@ -201,6 +204,7 @@ impl Launching<'_> {
             definition: r.definition_shown.clone(),
             definition_source: r.definition_source.clone(),
             secret_looking,
+            may_download: crate::detect::preset::may_download(&r.config.kind, &r.argv),
             recordable,
         }
     }

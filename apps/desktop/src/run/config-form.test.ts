@@ -13,6 +13,8 @@ import {
   missingRequired,
   newForm,
   runFormSchema,
+  shownFields,
+  shownKinds,
 } from "./config-form";
 
 const params = (schemaJson as unknown as { methods: Record<string, { params: JsonSchemaNode }> })
@@ -32,6 +34,10 @@ describe("the run config form", () => {
         "cargo": [
           "args:list",
           "command*:text",
+        ],
+        "command": [
+          "args:list",
+          "program*:text",
         ],
         "compound": [
           "configs*:list",
@@ -56,6 +62,7 @@ describe("the run config form", () => {
           "task*:text",
         ],
         "npm": [
+          "args:list",
           "script*:text",
         ],
         "python": [
@@ -74,6 +81,29 @@ describe("the run config form", () => {
       }
     `);
     expect(schema.commonRequired).toEqual(["name"]);
+  });
+
+  it("keeps kinds and fields without an approved screen out of sight and out of harm", () => {
+    const schema = runFormSchema(params);
+    expect(shownKinds(schema, "shell").map((k) => k.type)).not.toContain("command");
+    expect(shownKinds(schema, "command").map((k) => k.type)).toContain("command");
+    const npm = schema.kinds.find((k) => k.type === "npm")!;
+    expect(shownFields(npm).map((f) => f.key)).toEqual(["script"]);
+    // 보이지 않는 칸 · 폼 밖의 칸도 열어 저장하면 그대로다.
+    const config = {
+      name: "Web",
+      type: "npm",
+      script: "dev",
+      args: ["--host"],
+      ready: { port: 5173, log: null, timeout: "30s" },
+      cwd: null,
+      env: {},
+      envFile: [],
+      profiles: {},
+      debug: null,
+      before: [],
+    } as unknown as Parameters<typeof formOf>[1];
+    expect(configOf(formOf("web", config), schema, config)).toEqual(config);
   });
 
   it("follows the schema rather than a list written here", () => {

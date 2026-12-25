@@ -405,11 +405,14 @@ async fn editing_package_json_changes_the_listed_detection() {
     )
     .unwrap();
     let list = call(&h, scope.clone(), "run.config.list", list_params.clone()).await;
-    assert_eq!(detected_keys(&list), ["detected:npm:dev"]);
+    assert_eq!(
+        detected_keys(&list),
+        ["detected:npm:dev", "detected:npm:install"]
+    );
     assert_eq!(list["detected"][0]["detector"], "npm");
     assert_eq!(
         list["detected"][0]["config"],
-        json!({"name": "dev", "type": "npm", "script": "dev", "cwd": null, "env": {}, "envFile": [], "profiles": {}, "debug": null, "before": []})
+        json!({"name": "dev", "type": "npm", "script": "dev", "args": [], "cwd": null, "env": {}, "envFile": [], "profiles": {}, "debug": null, "before": [], "ready": null})
     );
     assert_eq!(list["detectProblems"], json!([]));
 
@@ -421,7 +424,11 @@ async fn editing_package_json_changes_the_listed_detection() {
     let list = call(&h, scope.clone(), "run.config.list", list_params.clone()).await;
     assert_eq!(
         detected_keys(&list),
-        ["detected:npm:dev", "detected:npm:lint"]
+        [
+            "detected:npm:dev",
+            "detected:npm:install",
+            "detected:npm:lint"
+        ]
     );
 
     fs::write(h.root.join("package.json"), "{ not json").unwrap();
@@ -989,7 +996,7 @@ fn overlong_names_are_left_out() {
             .iter()
             .map(DetectedTask::key)
             .collect::<Vec<_>>(),
-        ["detected:npm:dev"]
+        ["detected:npm:dev", "detected:npm:install"]
     );
     assert_eq!(
         detection.problems,
@@ -1000,4 +1007,201 @@ fn overlong_names_are_left_out() {
             ),
         }]
     );
+}
+
+// --- 프리셋(uv · cargo · go · 패키지 설치 — 22-run-history-plan RH-02) -------------------------------------------------
+
+/// 띄운 수를 세는 실행기.
+#[derive(Default)]
+struct Counting(AtomicUsize);
+
+impl DetectExec for Counting {
+    fn output(&self, _detector: &str, _argv: &[String], _cwd: &Path) -> Result<String, String> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err("no processes here".to_owned())
+    }
+}
+
+/// 그 파일들을 둔 루트에서 `tool` 이 찾은 (이름, 돌 argv)와 뺀 까닭.
+fn presets(
+    files: &[(&str, &str)],
+    tool: &'static dyn TaskDetector,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let tmp = tempfile::tempdir().unwrap();
+    for (name, text) in files {
+        let path = tmp.path().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let exec = Counting::default();
+    let found = detect_with(&[tool], tmp.path(), &exec);
+    assert_eq!(
+        exec.0.load(Ordering::SeqCst),
+        0,
+        "a preset started a process"
+    );
+    let cx = ArgvContext {
+        root: tmp.path(),
+        cwd: tmp.path(),
+        login_shell: &[],
+    };
+    (
+        found
+            .tasks
+            .iter()
+            .map(|t| {
+                assert!(!t.definition.is_empty());
+                (
+                    t.name.clone(),
+                    argv(&t.config, None, &cx).unwrap().join(" "),
+                )
+            })
+            .collect(),
+        found.problems.into_iter().map(|p| p.reason).collect(),
+    )
+}
+
+fn pairs(items: &[(&str, &str)]) -> Vec<(String, String)> {
+    items
+        .iter()
+        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .collect()
+}
+
+#[test]
+fn uv_projects_offer_sync_their_scripts_and_pytest() {
+    let project = "[project]\nname = 'x'\n[project.scripts]\nserve = 'app:main'\n'--with=evil' = 'a:b'\n[dependency-groups]\ndev = ['pytest>=8']\n[tool.uv]\n";
+    let (tasks, skipped) = presets(&[("pyproject.toml", project)], &preset::UV);
+    assert_eq!(
+        tasks,
+        pairs(&[
+            ("run pytest", "uv run pytest"),
+            ("run serve", "uv run serve"),
+            ("sync", "uv sync"),
+        ])
+    );
+    // 옵션으로 읽힐 이름은 빼고 그 까닭을 남긴다. 이름은 싣지 않는다.
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert!(!skipped[0].contains("evil"), "{skipped:?}");
+    // 잠금 파일만 있어도 uv 다. pytest 를 쓰지 않으면 권하지 않는다.
+    let (tasks, _) = presets(
+        &[
+            ("pyproject.toml", "[project]\nname = 'x'\n"),
+            ("uv.lock", "version = 1\n"),
+        ],
+        &preset::UV,
+    );
+    assert_eq!(tasks, pairs(&[("sync", "uv sync")]));
+    // uv 를 쓰지 않는 파이썬 프로젝트.
+    let (tasks, _) = presets(
+        &[("pyproject.toml", "[tool.poetry]\nname = 'x'\n")],
+        &preset::UV,
+    );
+    assert_eq!(tasks, Vec::new());
+    let (tasks, skipped) = presets(
+        &[("pyproject.toml", "[tool.uv]\nsecret = = 1\n")],
+        &preset::UV,
+    );
+    assert_eq!(tasks, Vec::new());
+    assert_eq!(skipped, ["pyproject.toml: not valid TOML at line 2"]);
+}
+
+#[test]
+fn cargo_run_is_offered_only_where_there_is_a_program() {
+    let all = [
+        ("build", "cargo build"),
+        ("clippy", "cargo clippy"),
+        ("run", "cargo run"),
+        ("test", "cargo test"),
+    ];
+    let package = "[package]\nname = 'x'\n";
+    let (tasks, _) = presets(
+        &[("Cargo.toml", package), ("src/main.rs", "fn main() {}")],
+        &preset::CARGO,
+    );
+    assert_eq!(tasks, pairs(&all));
+    let bin = format!("{package}[[bin]]\nname = 'y'\npath = 'y.rs'\n");
+    let (tasks, _) = presets(&[("Cargo.toml", &bin)], &preset::CARGO);
+    assert_eq!(tasks, pairs(&all));
+    for (cargo, main) in [
+        (package, "src/lib.rs"),
+        ("[workspace]\nmembers = ['a']\n", "src/main.rs"),
+    ] {
+        let (tasks, _) = presets(&[("Cargo.toml", cargo), (main, "")], &preset::CARGO);
+        assert_eq!(tasks, pairs(&[all[0], all[1], all[3]]), "{cargo}");
+    }
+}
+
+#[test]
+fn go_modules_offer_test_and_run() {
+    let (tasks, _) = presets(&[("go.mod", "module x\n")], &preset::GO);
+    assert_eq!(tasks, pairs(&[("test", "go test ./...")]));
+    let (tasks, _) = presets(
+        &[("go.mod", "module x\n"), ("main.go", "package main\n")],
+        &preset::GO,
+    );
+    assert_eq!(
+        tasks,
+        pairs(&[("run", "go run ."), ("test", "go test ./...")])
+    );
+}
+
+#[test]
+fn installing_packages_is_a_task_of_the_lockfiles_manager() {
+    let (tasks, _) = presets(
+        &[("package.json", "{\"name\": \"x\"}"), ("yarn.lock", "")],
+        &npm::NpmDetector,
+    );
+    assert_eq!(tasks, pairs(&[("install", "yarn install")]));
+    // 같은 이름의 script 가 있으면 그것이다.
+    let (tasks, _) = presets(
+        &[(
+            "package.json",
+            "{\"scripts\": {\"install\": \"node build.js\"}}",
+        )],
+        &npm::NpmDetector,
+    );
+    assert_eq!(tasks, pairs(&[("install", "npm run install")]));
+}
+
+/// `uv run` 은 명령 전에 환경을 맞춘다 — 그렇지 않게 하는 옵션은 uv 의 것만 본다.
+#[test]
+fn commands_that_can_download_packages_are_marked() {
+    let command = |line: &str| {
+        let argv: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        let kind = crate::config::RunKindConfig::Command {
+            program: argv[0].clone(),
+            args: argv[1..].to_vec(),
+        };
+        preset::may_download(&kind, &argv)
+    };
+    for line in [
+        "uv run pytest",
+        "uv sync",
+        "/opt/bin/uv run --frozen x",
+        "uv run pytest --offline",
+        "uvx ruff",
+        "pnpm install",
+        "npx serve",
+    ] {
+        assert!(command(line), "{line}");
+    }
+    for line in [
+        "uv run --offline pytest",
+        "uv --offline run pytest",
+        "uv run --no-sync pytest",
+        "uv version",
+        "pnpm run dev",
+        "make install",
+    ] {
+        assert!(!command(line), "{line}");
+    }
+    let shell = |text: &str| {
+        let kind = crate::config::RunKindConfig::Shell {
+            command: text.to_owned(),
+        };
+        preset::may_download(&kind, &["/bin/zsh".into(), "-c".into(), text.into()])
+    };
+    assert!(shell("make x && uv run serve | tee log"));
+    assert!(!shell("echo uv run"));
 }

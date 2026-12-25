@@ -56,6 +56,7 @@ impl TaskDetector for MakeDetector {
                     profiles: Default::default(),
                     debug: None,
                     before: Vec::new(),
+                    ready: None,
                 },
                 source: path.clone(),
                 definition: file_definition(&sha, &target),
