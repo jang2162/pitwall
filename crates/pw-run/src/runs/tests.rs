@@ -630,7 +630,11 @@ async fn a_child_ignoring_sigterm_is_killed_after_five_seconds() {
     c.ok::<RunInfo>("run.stop", json!({"runId": run.run_id}))
         .await;
     tokio::time::sleep(Duration::from_secs(4)).await;
-    assert!(alive(leader), "SIGTERM should have been ignored");
+    // 바쁜 기계에서는 4초를 자고 깬 때가 이미 5초 뒤일 수 있다 — 아직 유예 안일 때만 판정한다. 살아 있는지를 시각보다 먼저 읽는다.
+    let still = alive(leader);
+    if asked.elapsed() < Duration::from_secs(5) {
+        assert!(still, "killed before the five seconds were over");
+    }
     let exit = tokio::time::timeout(Duration::from_secs(10), c.exit(&mut a)).await;
     let elapsed = asked.elapsed();
     if alive(leader) {

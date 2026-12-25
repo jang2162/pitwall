@@ -688,8 +688,13 @@ it("asks for quick fixes with only the diagnostics of the code action server fro
     }),
   );
   await act(async () => button("빠른 수정")!.click());
-  await until(() => host.lsp!.called("call:lsp.codeAction.list").length > 0);
-  expect(host.lsp!.called("call:lsp.codeAction.list")).toEqual([
+  // 바쁜 기계에서는 커서가 멈춘 뒤의 전구 요청(`automatic`)이 사이에 온다 — 단추가 부른 것만 본다.
+  const asked = () =>
+    host
+      .lsp!.called("call:lsp.codeAction.list")
+      .filter((params) => (params as { trigger?: string }).trigger !== "automatic");
+  await until(() => asked().length > 0);
+  expect(asked()).toEqual([
     expect.objectContaining({
       from: 3,
       to: 6,
