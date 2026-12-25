@@ -1,7 +1,7 @@
 {
   "version": 3,
   "revisions": {
-    "default": 48
+    "default": 52
   },
   "sources": {
     "default:mcp/codegraph": "8ac143155467a0e5d254026b1543abed9100c46229b0172102d16ef1d746e041",
@@ -35,11 +35,12 @@
     "default:rules/codegraph/00-index.md": "dfb04e418ad4e592a161c6cc0d895ba534c7191106b3945d91f4c29dde211f8e",
     "default:rules/codegraph/01-orca-setup.md": "4a7e292e43511c21672e3303568cf86e1778fccc3595598d3c692ace7a2cb20f",
     "default:rules/codegraph/SETUP.md": "593bdd9e0711a012643703ac2380b1fe84ffc472d55084975695c8eeb78bbfc9",
-    "default:rules/develma-ui/00-screens.md": "d278364c26c55e19bff196060ef24e90c4c7f935b60f87d83165145dca3668cd",
+    "default:rules/develma-ui/00-screens.md": "4a2e5db35f850fb36d4b15b08ba7bbb87dabc133614b73a9632d33fe138da656",
     "default:rules/develma-ui/01-setup-upgrade.md": "69058d2865d7e6a8bebdaf9c8f50ee51c36903d54034e2ebddffccb05619c9b7",
-    "default:rules/develma-ui/02-missing.md": "04abcce8394d48174f22bb4af0f0056636bf88c45ab8c81553dbe11e5e2123d2",
-    "default:rules/develma-ui/03-verify.md": "772b9839f039c7b74d9e2e46fdf7311c6212eae522cabbda0e2da650c113aa10",
-    "default:rules/develma-ui/SETUP.md": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567",
+    "default:rules/develma-ui/02-missing.md": "1bdce0b8bbcad55cb7f95e2bb217bb64ca74dd1157e42074ce128e12aa7dc940",
+    "default:rules/develma-ui/03-verify.md": "b1dd15c67270d0a11c9a0604ef0e90d7d2690c8f5854d6bafe2e370881004e0c",
+    "default:rules/develma-ui/05-declutter.md": "52a77f1be2187dd8f99366ffbad08189043e9c701a7fb7eebc053e1f77679f71",
+    "default:rules/develma-ui/SETUP.md": "34305a6c5e6d0057118ad6a936a283dbc14d5cce6bb27d0b866d8e6633925f32",
     "default:rules/github-release/00-release-flow.md": "c3fca49e2e3213a7171befb41c7235b011a97980d893ca0dea2f8b5ce1c39ba6",
     "default:rules/github-release/01-tag-version.md": "366f3fc7b165c090f4380afce036b45567623c2a30f57e18a5e3e1740a85545e",
     "default:rules/github-release/02-workflow-security.md": "c5f430c35f1673c0b34a6ee892ca73805e90e9af04bbcdccdea35e49e88bfd5e",
@@ -52,7 +53,7 @@
     "default:rules/github-release/macos/SETUP.md": "e3a3ccdae2e3ff481c2a89058c8d1c02f122aed05ec486e086c787cb04d413f9",
     "default:rules/github-release/macos/tauri/00-bundler.md": "91856068b76cb251a1c3f4118903fa211d6785f4aae1c096c09482a38bfd7eef",
     "default:rules/github-release/macos/tauri/01-updater.md": "4972d9124093b8215bf7eacaa25d9d458e23c6a870ec64cdf0768016ccf73e83",
-    "default:rules/github-release/macos/tauri/02-app-update.md": "596bf61ac5c50a0b10b5514b571d889df2127d7e0f43642bf688e3f5aaefdf11",
+    "default:rules/github-release/macos/tauri/02-app-update.md": "4c9b9822c887410f5cb8ff9eb5266db6fa34cca189ddbe9dcb6b3da81fd7c300",
     "default:rules/github-release/macos/tauri/SETUP.md": "a0de607e4b4be58c8fd1a72566a658aa8d75673552ed849f47654ecc17775102",
     "default:rules/lefthook/00-toolchain.md": "b223b18adf7298ad28212e27db517bc9735a47de62fe66d8a735bc36a8cd46c8",
     "default:rules/lefthook/01-pre-push.md": "361009804ad9d897de28aaf2fcbf982ab2d2bb6c1c87f27329cc8977aff0e565",
@@ -80,6 +81,9 @@
     "default:rules/ruler/SETUP.md": "4ec303a0399bc671a5309fdad1852456ca3ee40fd2486a73fad6f2c03a27cb9f",
     "default:rules/rust/00-fmt-lint.md": "b2fc507e90c42fc03b9b9055f2cbdcc4cf77bd5fa252f226848dfe924d3c1559",
     "default:rules/rust/01-toolchain.md": "2d13a448c624eda5bc7ab1dddbfc536707bc9d021b44a1cc982828a0d3681b88",
+    "default:rules/wording/00-copy.md": "5685e70d283d8017840d71df18ce1811d48527d05f7a7cf7eff9dd6d2795ef17",
+    "default:rules/wording/01-terms.md": "6a9786c5acd30c218dbfe59b2fdfc4c4d11e9f3d8d1ba3458a9c50817cbb52f4",
+    "default:rules/wording/SETUP.md": "44a9d7e1ac7ec3feed8a7b99d4aae4c658596591dc6116d50b416d0524ece692",
     "default:skills/guideline-export": "c2f53367c5fa9bcbe3ddb1506d90220b7f28fe9b802a8ca6f7ac65d800c26494",
     "default:skills/guideline-sync": "34eb20af84575bb1d0d75780d04fbd612a9e0e66bea8d19691a03c3da096abc9",
     "default:skills/orca-worker": "b53a4c02043feb5b545653980ef54aadf3812e20df72f368baf6fcc937d3d930"
@@ -321,7 +325,7 @@
       "items": [
         "default:rules/develma-ui/00-screens.md"
       ],
-      "hash": "d278364c26c55e19bff196060ef24e90c4c7f935b60f87d83165145dca3668cd"
+      "hash": "4a2e5db35f850fb36d4b15b08ba7bbb87dabc133614b73a9632d33fe138da656"
     },
     {
       "path": ".guideline/rules/develma-ui/01-setup-upgrade.md",
@@ -335,21 +339,28 @@
       "items": [
         "default:rules/develma-ui/02-missing.md"
       ],
-      "hash": "04abcce8394d48174f22bb4af0f0056636bf88c45ab8c81553dbe11e5e2123d2"
+      "hash": "1bdce0b8bbcad55cb7f95e2bb217bb64ca74dd1157e42074ce128e12aa7dc940"
     },
     {
       "path": ".guideline/rules/develma-ui/03-verify.md",
       "items": [
         "default:rules/develma-ui/03-verify.md"
       ],
-      "hash": "772b9839f039c7b74d9e2e46fdf7311c6212eae522cabbda0e2da650c113aa10"
+      "hash": "b1dd15c67270d0a11c9a0604ef0e90d7d2690c8f5854d6bafe2e370881004e0c"
+    },
+    {
+      "path": ".guideline/rules/develma-ui/05-declutter.md",
+      "items": [
+        "default:rules/develma-ui/05-declutter.md"
+      ],
+      "hash": "52a77f1be2187dd8f99366ffbad08189043e9c701a7fb7eebc053e1f77679f71"
     },
     {
       "path": ".guideline/rules/develma-ui/SETUP.md",
       "items": [
         "default:rules/develma-ui/SETUP.md"
       ],
-      "hash": "523bd0f54eff6cb6ab96ccfb29df7759086bae55f1dc1996d7298771d164e567"
+      "hash": "34305a6c5e6d0057118ad6a936a283dbc14d5cce6bb27d0b866d8e6633925f32"
     },
     {
       "path": ".guideline/rules/github-release/00-release-flow.md",
@@ -440,7 +451,7 @@
       "items": [
         "default:rules/github-release/macos/tauri/02-app-update.md"
       ],
-      "hash": "596bf61ac5c50a0b10b5514b571d889df2127d7e0f43642bf688e3f5aaefdf11"
+      "hash": "4c9b9822c887410f5cb8ff9eb5266db6fa34cca189ddbe9dcb6b3da81fd7c300"
     },
     {
       "path": ".guideline/rules/github-release/macos/tauri/SETUP.md",
@@ -630,6 +641,27 @@
         "default:rules/rust/01-toolchain.md"
       ],
       "hash": "2d13a448c624eda5bc7ab1dddbfc536707bc9d021b44a1cc982828a0d3681b88"
+    },
+    {
+      "path": ".guideline/rules/wording/00-copy.md",
+      "items": [
+        "default:rules/wording/00-copy.md"
+      ],
+      "hash": "5685e70d283d8017840d71df18ce1811d48527d05f7a7cf7eff9dd6d2795ef17"
+    },
+    {
+      "path": ".guideline/rules/wording/01-terms.md",
+      "items": [
+        "default:rules/wording/01-terms.md"
+      ],
+      "hash": "6a9786c5acd30c218dbfe59b2fdfc4c4d11e9f3d8d1ba3458a9c50817cbb52f4"
+    },
+    {
+      "path": ".guideline/rules/wording/SETUP.md",
+      "items": [
+        "default:rules/wording/SETUP.md"
+      ],
+      "hash": "44a9d7e1ac7ec3feed8a7b99d4aae4c658596591dc6116d50b416d0524ece692"
     },
     {
       "path": ".guideline/skills/guideline-export/SKILL.md",

@@ -26,6 +26,7 @@
         "rules/public-docs",
         "rules/ruler",
         "rules/rust",
+        "rules/wording",
         "skills/guideline-export",
         "skills/guideline-sync",
         "skills/orca-worker"

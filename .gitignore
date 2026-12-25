@@ -76,6 +76,7 @@ dist/
 /.ruler/skills/orca-worker/dispatch.md
 /.ruler/skills/orca-worker/worker-start.md
 /.ruler/skills/orca-worker/worktree.md
+/.ruler/wording/99-reference.md
 /docs/guideline/README.md
 /docs/guideline/base/03-comments.md
 /docs/guideline/base/04-citation.md
@@ -104,6 +105,7 @@ dist/
 /docs/guideline/develma-ui/01-setup-upgrade.md
 /docs/guideline/develma-ui/02-missing.md
 /docs/guideline/develma-ui/03-verify.md
+/docs/guideline/develma-ui/05-declutter.md
 /docs/guideline/develma-ui/SETUP.md
 /docs/guideline/github-release/00-release-flow.md
 /docs/guideline/github-release/01-tag-version.md
@@ -142,4 +144,7 @@ dist/
 /docs/guideline/ruler/03-install.md
 /docs/guideline/ruler/SETUP.md
 /docs/guideline/rust/01-toolchain.md
+/docs/guideline/wording/00-copy.md
+/docs/guideline/wording/01-terms.md
+/docs/guideline/wording/SETUP.md
 # END guideline generated files

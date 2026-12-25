@@ -23,7 +23,7 @@
 
 2. 강조색과 크기를 정한다. 프로젝트에 이미 정한 값이 없으면 사용자에게 묻는다. 크기는 편집기와 빽빽한 도구면 `compact`, 일반 웹과 관리 화면이면 `regular`, 손가락으로 쓰는 화면이면 `comfortable` 이다.
 
-3. 색 파일을 만들어 커밋한다. 대비를 못 맞추면 까닭을 적고 멈춘다. 옵션(`--accent-dark`, `--surface`, `--danger`, `--mode`)은 `--help` 와 README 에 있다.
+3. 색 파일을 만들어 커밋한다. 대비를 못 맞추면 이유를 적고 멈춘다. 옵션(`--accent-dark`, `--surface`, `--danger`, `--mode`)은 `--help` 와 README 에 있다.
 
    ```bash
    pnpm exec develma-ui theme --accent '<강조색>' > src/brand.css
