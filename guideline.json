@@ -15,6 +15,7 @@
         "rules/base",
         "rules/base/orca",
         "rules/browser",
+        "rules/capturebound",
         "rules/codegraph",
         "rules/develma-ui",
         "rules/github-release",

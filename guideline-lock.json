@@ -32,6 +32,8 @@
     "default:rules/browser/03-cdp.md": "1fa684076cd604721cf0c080e751ed03bd8266e916a294f3b7c8f82bf4a190ef",
     "default:rules/browser/04-shared-profile.md": "5f306b8212cff5572c7e8d1f2e012cd6ce7bd80e9ae0b1f985d61593635473d5",
     "default:rules/browser/05-page-scripts.md": "f4cd5fd94a30564e33a552a810dc453c75ffa0b59370a2ab821358d31670d3f7",
+    "default:rules/capturebound/00-captures-feedback.md": "fa2369eec8376c71d63544adad5264109df60c6cdabb706b0706935e13c55d7f",
+    "default:rules/capturebound/SETUP.md": "0d3e8d95aaef8cd5cb7cfa9f64d2be99e68ea66ac420dca2e0ef041b8ed4a089",
     "default:rules/codegraph/00-index.md": "dfb04e418ad4e592a161c6cc0d895ba534c7191106b3945d91f4c29dde211f8e",
     "default:rules/codegraph/01-orca-setup.md": "4a7e292e43511c21672e3303568cf86e1778fccc3595598d3c692ace7a2cb20f",
     "default:rules/codegraph/SETUP.md": "593bdd9e0711a012643703ac2380b1fe84ffc472d55084975695c8eeb78bbfc9",
@@ -298,6 +300,20 @@
         "default:rules/browser/05-page-scripts.md"
       ],
       "hash": "f4cd5fd94a30564e33a552a810dc453c75ffa0b59370a2ab821358d31670d3f7"
+    },
+    {
+      "path": ".guideline/rules/capturebound/00-captures-feedback.md",
+      "items": [
+        "default:rules/capturebound/00-captures-feedback.md"
+      ],
+      "hash": "fa2369eec8376c71d63544adad5264109df60c6cdabb706b0706935e13c55d7f"
+    },
+    {
+      "path": ".guideline/rules/capturebound/SETUP.md",
+      "items": [
+        "default:rules/capturebound/SETUP.md"
+      ],
+      "hash": "0d3e8d95aaef8cd5cb7cfa9f64d2be99e68ea66ac420dca2e0ef041b8ed4a089"
     },
     {
       "path": ".guideline/rules/codegraph/00-index.md",

@@ -51,6 +51,7 @@ dist/
 /.ruler/base/orca/05-switch.md
 /.ruler/base/orca/99-reference.md
 /.ruler/browser/99-reference.md
+/.ruler/capturebound/99-reference.md
 /.ruler/codegraph/99-reference.md
 /.ruler/develma-ui/99-reference.md
 /.ruler/github-release/99-reference.md
@@ -98,6 +99,8 @@ dist/
 /docs/guideline/browser/03-cdp.md
 /docs/guideline/browser/04-shared-profile.md
 /docs/guideline/browser/05-page-scripts.md
+/docs/guideline/capturebound/00-captures-feedback.md
+/docs/guideline/capturebound/SETUP.md
 /docs/guideline/codegraph/00-index.md
 /docs/guideline/codegraph/01-orca-setup.md
 /docs/guideline/codegraph/SETUP.md
