@@ -12584,7 +12584,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @develma/ui 0.10.1 (MIT)
+### @develma/ui 0.11.0 (MIT)
 
 Homepage: https://github.com/jang2162/develma-ui#readme
 
