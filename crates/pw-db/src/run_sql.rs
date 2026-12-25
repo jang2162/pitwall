@@ -807,7 +807,11 @@ impl DbSessions {
             relaunch: Relaunch::None,
             size: SIZE,
             restart_of: plan.restart_of.clone(),
-            meta: pw_run::runs::RunMeta::default(),
+            // 비밀을 넘기지 않으므로 끝난 뒤 로그를 디스크에 쓰지 않는다 — 콘솔에 조회 결과의 행이 있다(22-run-history-plan RH-D3).
+            meta: pw_run::runs::RunMeta {
+                config_type: Some("sql".to_owned()),
+                ..Default::default()
+            },
         };
         let sessions = Arc::clone(self);
         let kind_control = Arc::clone(&control);

@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::{ToolHost, structured, text};
 
-/// 완료 기준 ①: 세 툴은 그룹 `run` 의 `read` 툴이다. ⑤: 앱 전용 — 헤드리스 Host 의 목록에 없다.
+/// 완료 기준 ①: 조회 툴은 그룹 `run` 의 `read` 툴이다. ⑤: 앱 전용 — 헤드리스 Host 의 목록에 없다.
 #[test]
 fn the_run_read_tools_are_read_tools_of_the_run_group() {
     let host = ToolHost::app();
@@ -19,7 +19,7 @@ fn the_run_read_tools_are_read_tools_of_the_run_group() {
         pw_mcp::HostKind::Headless,
         Default::default(),
     );
-    for name in ["run_config_list", "run_status", "run_logs"] {
+    for name in ["run_config_list", "run_status", "run_logs", "run_history"] {
         let tool = host.tool(name);
         assert_eq!(
             (tool.group, tool.tier),
@@ -67,6 +67,81 @@ async fn the_tools_answer_through_a_real_session() {
         .await;
     assert_eq!(logs.is_error, Some(true), "{logs:?}");
     assert!(text(&logs).contains("none-1"), "{}", text(&logs));
+    session.close().await;
+}
+
+/// 앱과 같은 조립에서 창이 돌린 실행의 기록을 에이전트가 읽는다(22-run-history-plan RH-06): 가린 로그이고 띄운 자리는 사람이다. 전역 설정으로
+/// 끄면 그 뒤의 실행은 남지 않는다.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_reads_the_masked_log_of_a_past_run() {
+    let host = ToolHost::app();
+    let (alpha, root) = super::run_exec::trusted(&host, "alpha");
+    let dir = root.join(".pitwall/run");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("dev.toml"),
+        "schema = 1\nname = \"Dev\"\ntype = \"command\"\nprogram = \"/bin/sh\"\nargs = [\"-c\", \"echo key=$API_TOKEN; exit 4\"]\n[env]\nAPI_TOKEN = \"tok-9f2e-81bc\"\n",
+    )
+    .unwrap();
+    let start = async || {
+        let params = json!({ "projectId": alpha, "configId": "dev" });
+        let run = match host.window_call(&alpha, "run.start", params.clone()).await {
+            Ok(run) => run,
+            Err(e) => {
+                let mut params = params;
+                params["confirmed"] = e["data"]["hash"].clone();
+                host.window_call(&alpha, "run.start", params).await.unwrap()
+            }
+        };
+        let id = run["runId"].as_str().unwrap().to_owned();
+        // 실제 프로세스의 끝을 기다린다. 시한은 안전판이다.
+        for _ in 0..1000 {
+            let runs = host
+                .window_call(&alpha, "run.list", json!({ "projectId": alpha }))
+                .await
+                .unwrap();
+            let runs = runs["runs"].as_array().unwrap();
+            if runs
+                .iter()
+                .any(|r| r["runId"] == *id && r["state"] == "exited")
+            {
+                return id;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("the run did not end");
+    };
+    let id = start().await;
+    let session = host.session(SessionRequest::default()).await;
+    let list = session
+        .call("run_history", json!({ "projectId": alpha }))
+        .await;
+    let list = structured(&list);
+    assert_eq!(list["runs"][0]["runId"], *id, "{list:?}");
+    assert_eq!(list["runs"][0]["launchedBy"], "person", "{list:?}");
+    assert_eq!(list["runs"][0]["exit"]["code"], 4, "{list:?}");
+    let one = session
+        .call("run_history", json!({ "projectId": alpha, "runId": id }))
+        .await;
+    assert_eq!(structured(&one)["log"]["text"], "key=••••••", "{one:?}");
+
+    let config = host.host.config().unwrap();
+    std::fs::create_dir_all(&config.paths.config).unwrap();
+    std::fs::write(
+        config.paths.config.join("settings.toml"),
+        "schema = 1
+[run.history]
+enabled = false
+",
+    )
+    .unwrap();
+    config.global.reload().unwrap();
+    let off = start().await;
+    let missing = session
+        .call("run_history", json!({ "projectId": alpha, "runId": off }))
+        .await;
+    assert_eq!(missing.is_error, Some(true), "{missing:?}");
     session.close().await;
 }
 

@@ -77,6 +77,7 @@ const APP_TOOLS: &[&str] = &[
     "run_config_delete",
     "run_config_list",
     "run_config_upsert",
+    "run_history",
     "run_logs",
     "run_restart",
     "run_start",
@@ -102,7 +103,8 @@ const PROJECT_RECORD_TOOLS: &[&str] = &[
     // 레지스트리의 레코드(루트 · 이름)와 루트의 빌드 파일 · 설정 폴더만 본다 — 워크트리마다 다르지 않다.
     "project_info",
     // 실행은 Host 범위이고 프로젝트에 속한다(체크아웃이 아니다 — 17-m6-plan M6-P1). 실행마다 띄운 워크트리 · 작업 폴더를 싣는다.
-    // `worktree` 로 거르면 세션 워크트리가 채워져 주 체크아웃에서 띄운 실행이 말없이 빠진다.
+    // `worktree` 로 거르면 세션 워크트리가 채워져 주 체크아웃에서 띄운 실행이 말없이 빠진다. 지난 실행도 같다.
+    "run_history",
     "run_logs",
     // `runId` 로 겨눈다 — 다시 띄우기는 그 실행이 띄운 워크트리를 그대로 쓴다(17-m6-plan M6-14 ⑦).
     "run_restart",

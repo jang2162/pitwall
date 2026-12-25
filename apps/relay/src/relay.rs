@@ -958,6 +958,8 @@ fn daemon(resident: bool) -> ExitCode {
             mcp_sessions.shutdown(std::time::Duration::from_secs(2))
         })
         .await;
+        // Host 가 있는 동안 끝낸다 — 도는 실행의 끝이 기록에 남는다(없으면 다음에 켤 때 「결과를 모름」 이 된다).
+        let _ = tokio::task::spawn_blocking(pw_run::shutdown).await;
         drop(host);
         Ok(ended)
     });

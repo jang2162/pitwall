@@ -473,6 +473,13 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
                 projects: projects.clone(),
                 bus: host.bus().clone(),
             });
+            // 실행 기록과 끝난 실행의 가린 로그(22-run-history-plan). 남길지는 실행마다 전역 설정을 읽어 정한다.
+            {
+                let global = config.global.clone();
+                runs.attach_history(&config.paths.state, Default::default(), move || {
+                    pw_run::runs::HistorySettings::read(&global)
+                });
+            }
             // `.http` 보내기는 레지스트리(프로젝트 루트 · 신뢰)를 쓴다.
             http.attach(pw_http::methods::HostParts {
                 projects: projects.clone(),

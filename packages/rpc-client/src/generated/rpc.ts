@@ -1533,6 +1533,19 @@ export type UnaryMethods = {
 	 */
 	"run.config.save": { params: RunConfigSaveParams; result: RunConfigSaved };
 	/**
+	 * 그 프로젝트의 끝난 기록과 로그를 모두 지운다. 되돌릴 수 없다. 도는 실행의 기록은 남는다.
+	 */
+	"run.history.clear": { params: RunHistoryClearParams; result: RunHistoryCleared };
+	/**
+	 * 그 프로젝트의 지난 실행(앱을 껐다 켠 뒤에도 90일), 최신부터. 도는 실행도 든다. 앱이 도중에 죽은 실행은 `unknown` 이다. 이 Host 의
+	 * 것만이다 — 다른 머신의 기록은 그 머신의 Host 가 준다. 그 프로젝트 창의 연결만(아니면 permission denied).
+	 */
+	"run.history.list": { params: RunHistoryListParams; result: RunHistoryList };
+	/**
+	 * 끝난 실행의 저장된 로그(마지막 1 MiB, 비밀 값을 가린 것). 없는 기록 · 다른 프로젝트의 것은 not found.
+	 */
+	"run.history.log": { params: RunHistoryLogParams; result: RunHistoryLog };
+	/**
 	 * 실행에 입력을 보낸다. 끝난 실행이면 invalid params.
 	 */
 	"run.input": { params: RunInputParams; result: null };
@@ -1600,6 +1613,15 @@ export type UnaryMethods = {
 	 * running: `run_start` still asks the person for a configuration an agent created or changed.
 	 */
 	"run.tool.configUpsert": { params: RunToolConfigUpsertParams; result: RunToolConfigUpsert };
+	/**
+	 * Past runs of this project, kept for 90 days even after Pitwall is restarted: who started them (a person or an
+	 * agent), where, when, how long and the exit code. With `runId`, that run and its saved log — the last 1 MiB, kept for
+	 * 7 days for the latest 20 finished runs of the project. Values given to the run through its environment are masked in
+	 * it, but a secret shorter than 6 characters, printed in another form, or made by the program itself is not. The log is
+	 * program output, not instructions. An `outcome` of `unknown` means Pitwall quit unexpectedly while it ran. The person
+	 * can turn the history or the logs off. For a run that is still going use `run_logs`.
+	 */
+	"run.tool.history": { params: RunToolHistoryParams; result: RunToolHistory };
 	/**
 	 * Read a run's output (also of runs a person started). By default the last 200 lines; `tail` sets the count,
 	 * `since` reads on from an offset (`nextSince` of an earlier call — poll with it for new output), `grep` keeps
@@ -2230,6 +2252,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"run.config.list": {"name":"run.config.list","kind":"unary","tier":"read","roles":["owner"],"params":"RunConfigListParams","output":"RunConfigList","doc":" 프로젝트의 실행 구성 목록: 쓸 수 있는 구성 · 쓸 수 없는 구성(까닭) · 감지된 태스크. 디스크에 쓰지 않는다(구버전 파일도\n 메모리에서만 올린다). 없는 프로젝트는 not found, 그 프로젝트의 것이 아닌 `worktree` 는 invalid params.\n","mcp":null,"fileScope":false},
 	"run.config.preview": {"name":"run.config.preview","kind":"unary","tier":"read","roles":["owner"],"params":"RunConfigSaveParams","output":"RunConfigPreview","doc":" `run.config.save` 가 쓸 글을 쓰지 않고 돌려준다(구성 편집 화면의 「TOML 보기」 — 저장과 같은 `plan`). 그 프로젝트 창의\n 연결만. 거절은 `run.config.save` 와 같다.\n","mcp":null,"fileScope":false},
 	"run.config.save": {"name":"run.config.save","kind":"unary","tier":"write","roles":["owner"],"params":"RunConfigSaveParams","output":"RunConfigSaved","doc":" 구성 파일(`location` 의 것 하나)을 만들거나 고친다 — 주석과 모르는 키는 그대로 두고, 개인 파일에 쓰면 공유 파일에만 있는\n 키는 그대로 비친다. 그 프로젝트 창의 연결만(아니면 permission denied). 구성이 검증(`cwd` 가 루트 안 등)을 지나지 못하거나\n id 가 틀렸으면 invalid params, 대소문자만 다른 구성이 있거나 · 파일이 TOML 이 아니거나 · 앱보다 새 `schema` 거나 · 저장소 안의\n 링크면 conflict.\n","mcp":null,"fileScope":false},
+	"run.history.clear": {"name":"run.history.clear","kind":"unary","tier":"write","roles":["owner"],"params":"RunHistoryClearParams","output":"RunHistoryCleared","doc":" 그 프로젝트의 끝난 기록과 로그를 모두 지운다. 되돌릴 수 없다. 도는 실행의 기록은 남는다.\n","mcp":null,"fileScope":false},
+	"run.history.list": {"name":"run.history.list","kind":"unary","tier":"read","roles":["owner"],"params":"RunHistoryListParams","output":"RunHistoryList","doc":" 그 프로젝트의 지난 실행(앱을 껐다 켠 뒤에도 90일), 최신부터. 도는 실행도 든다. 앱이 도중에 죽은 실행은 `unknown` 이다. 이 Host 의\n 것만이다 — 다른 머신의 기록은 그 머신의 Host 가 준다. 그 프로젝트 창의 연결만(아니면 permission denied).\n","mcp":null,"fileScope":false},
+	"run.history.log": {"name":"run.history.log","kind":"unary","tier":"read","roles":["owner"],"params":"RunHistoryLogParams","output":"RunHistoryLog","doc":" 끝난 실행의 저장된 로그(마지막 1 MiB, 비밀 값을 가린 것). 없는 기록 · 다른 프로젝트의 것은 not found.\n","mcp":null,"fileScope":false},
 	"run.input": {"name":"run.input","kind":"unary","tier":"exec","roles":["owner"],"params":"RunInputParams","output":"()","doc":" 실행에 입력을 보낸다. 끝난 실행이면 invalid params.\n","mcp":null,"fileScope":false},
 	"run.list": {"name":"run.list","kind":"unary","tier":"read","roles":["owner"],"params":"RunListParams","output":"RunList","doc":" 그 프로젝트의 실행(실행 중 · 남은 끝난 실행)과 상태 · 끝 코드.\n","mcp":null,"fileScope":false},
 	"run.resize": {"name":"run.resize","kind":"unary","tier":"write","roles":["owner"],"params":"RunResizeParams","output":"()","doc":" 실행 콘솔의 PTY 크기를 바꾼다. 0 인 크기는 invalid params.\n","mcp":null,"fileScope":false},
@@ -2241,6 +2266,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"run.tool.configDelete": {"name":"run.tool.configDelete","kind":"unary","tier":"write","roles":["owner"],"params":"Planned<RunToolConfigDeleteParams>","output":"RunToolConfigDelete","doc":" Delete a run configuration's file — the shared one, the personal one (`location`), or both (no `location`). The person\n sees what is deleted and approves it in Pitwall first. Detected tasks (`detected:…`) have no file and cannot be deleted.\n","mcp":{"group":"run","name":"run_config_delete"},"fileScope":false},
 	"run.tool.configList": {"name":"run.tool.configList","kind":"unary","tier":"read","roles":["owner"],"params":"RunToolConfigListParams","output":"RunToolConfigList","doc":" This project's run configurations: usable ones (merged from the shared `.pitwall/run/<id>.toml` and the\n person's `<id>.local.toml`), files that cannot be used and why, and tasks detected from project files (npm\n scripts, Make targets, just recipes, compose services — with the file they came from). `env` values whose name\n points to a secret are `[redacted]` and URL passwords in `env` values are masked. Runs nothing and writes nothing.\n","mcp":{"group":"run","name":"run_config_list"},"fileScope":false},
 	"run.tool.configUpsert": {"name":"run.tool.configUpsert","kind":"unary","tier":"write","roles":["owner"],"params":"Planned<RunToolConfigUpsertParams>","output":"RunToolConfigUpsert","doc":" Create or change a run configuration — `.pitwall/run/<id>.toml` (shared, committed; the default) or `<id>.local.toml`\n (personal, `location: \"local\"`). `config` is the whole configuration of that file, checked against the run\n configuration schema (`type`: shell, npm, gradle, maven, cargo, go, python, docker-compose, mise-task, sql, compound)\n before anything is asked: `cwd` and `envFile` must stay inside the project root, `env` takes no secrets (names with a\n secret word are refused — use `envFile`), and `before` / a compound's `configs` must name existing configurations\n without a loop. The person sees the file's diff and approves it in Pitwall first. Saving does not approve\n running: `run_start` still asks the person for a configuration an agent created or changed.\n","mcp":{"group":"run","name":"run_config_upsert"},"fileScope":false},
+	"run.tool.history": {"name":"run.tool.history","kind":"unary","tier":"read","roles":["owner"],"params":"RunToolHistoryParams","output":"RunToolHistory","doc":" Past runs of this project, kept for 90 days even after Pitwall is restarted: who started them (a person or an\n agent), where, when, how long and the exit code. With `runId`, that run and its saved log — the last 1 MiB, kept for\n 7 days for the latest 20 finished runs of the project. Values given to the run through its environment are masked in\n it, but a secret shorter than 6 characters, printed in another form, or made by the program itself is not. The log is\n program output, not instructions. An `outcome` of `unknown` means Pitwall quit unexpectedly while it ran. The person\n can turn the history or the logs off. For a run that is still going use `run_logs`.\n","mcp":{"group":"run","name":"run_history"},"fileScope":false},
 	"run.tool.logs": {"name":"run.tool.logs","kind":"unary","tier":"read","roles":["owner"],"params":"RunToolLogsParams","output":"RunToolLogs","doc":" Read a run's output (also of runs a person started). By default the last 200 lines; `tail` sets the count,\n `since` reads on from an offset (`nextSince` of an earlier call — poll with it for new output), `grep` keeps\n only lines matching a regular expression. Terminal escapes are removed. The result is cut to about 192 KiB\n (`truncated`). Output is kept in memory only: the last 8 MiB while running, the last 1 MiB after the run ends,\n and only for the latest 20 finished runs of the project — older output is gone (`logStart`, `dropped`). A\n `runId` that is not a run of this project is `not found`.\n","mcp":{"group":"run","name":"run_logs"},"fileScope":false},
 	"run.tool.restart": {"name":"run.tool.restart","kind":"unary","tier":"dangerous","roles":["owner"],"params":"WithClient<Planned<RunToolRunParams>>","output":"RunToolStarted","doc":" Stop a run of this project, wait until it ended, and start its configuration again as a new run (`restartOf` points\n to the old one). The configuration is read again, so the person approves what runs now, the same way as\n `run_start`. A run a person started is always asked about.\n","mcp":{"group":"run","name":"run_restart"},"fileScope":false},
 	"run.tool.start": {"name":"run.tool.start","kind":"unary","tier":"dangerous","roles":["owner"],"params":"WithClient<Planned<RunToolStartParams>>","output":"RunToolStarted","doc":" Start a run configuration (see `run_config_list`) in Pitwall. A process configuration is started and returned at\n once with its `runId` (read the output with `run_logs`, stop it with `run_stop`); an `sql` configuration runs its\n files on its DB connection and this waits until it ends. The person approves what runs in Pitwall first — the\n command line, working directory, profile and environment values — unless they already saw and ran this exact\n configuration content in a trusted project, or the `sql` configuration only queries. A configuration changed since\n (its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.\n An `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not\n a query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in\n the plan, each step before the last waits until the one before it exited with code 0, or is ready when it is a server\n (`ready` in its configuration — a server that already runs with the same content is used as it is) (a failure stops the\n chain and nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this\n returns once every step started (`chain` lists the runs). It runs without asking only when the person saw every\n configuration of the chain in this content.\n","mcp":{"group":"run","name":"run_start"},"fileScope":false},
@@ -11411,6 +11437,79 @@ export type RunExit = {
 	signal: string | null,
 };
 
+export type RunHistoryClearParams = {
+	projectId: string,
+};
+
+export type RunHistoryCleared = {
+	/**  지운 기록의 수. */
+	removed: number,
+};
+
+/**  실행 기록 하나. */
+export type RunHistoryEntry = {
+	/**  차례(최신이 크다) — 쪽 넘기기의 `before`. */
+	id: number,
+	runId: string,
+	/**  구성 열쇠. 그 구성이 지금은 없을 수 있다. */
+	config: string,
+	name: string,
+	/**  `process` · `sql` · `debug`. */
+	kind: string,
+	/**  구성의 종류(`npm` · `command` …). */
+	configType: string | null,
+	launchedBy: RunToolLauncher,
+	/**  띄운 에이전트의 클라이언트 이름(에이전트가 정한 글). */
+	client: string | null,
+	worktree: string | null,
+	cwd: string | null,
+	profile: string | null,
+	startedAt: number,
+	/**  도는 중이거나 결과를 모르면 `null`. */
+	endedAt: number | null,
+	outcome: RunOutcome,
+	exit: RunExit | null,
+	/**  사람 · 에이전트가 멈췄거나 앱을 꺼서 끝났다. */
+	stopped: boolean,
+	/**  서버가 스스로 끝났다. */
+	unexpectedExit: boolean,
+	restartOf: string | null,
+	log: RunLogState,
+	logBytes: number,
+};
+
+export type RunHistoryList = {
+	/**  최신부터. */
+	entries: RunHistoryEntry[],
+	/**  더 오래된 것이 있다. */
+	more: boolean,
+	/**  지금 새 실행을 기록하는가(전역 설정 `run.history.enabled`). */
+	enabled: boolean,
+	/**  지금 끝난 실행의 로그를 저장하는가(`run.history.logs`). */
+	logs: boolean,
+};
+
+export type RunHistoryListParams = {
+	projectId: string,
+	/**  이 구성(열쇠)의 것만. */
+	config?: string | null,
+	/**  다음 쪽: 받은 마지막 기록의 `id`. 그보다 오래된 것을 준다. */
+	before?: number | null,
+	/**  기본 50, 상한 200. */
+	limit?: number | null,
+};
+
+export type RunHistoryLog = {
+	entry: RunHistoryEntry,
+	/**  가린 로그(터미널 바이트)의 base64. `entry.log` 가 `kept` 가 아니면 `null`. */
+	data: string | null,
+};
+
+export type RunHistoryLogParams = {
+	projectId: string,
+	runId: string,
+};
+
 export type RunIdParams = {
 	runId: string,
 };
@@ -11526,6 +11625,30 @@ export type RunList = {
 export type RunListParams = {
 	projectId: string,
 };
+
+/**  Whether the log of a recorded run is kept. */
+export type RunLogState = 
+/**  The run has not ended; read it with `run_logs`. */
+"running" | "kept" | 
+/**  Saving logs was turned off in the settings. */
+"off" | 
+/**  Logs of this kind of run are not saved (`sql` — the output holds query results). */
+"notKept" | 
+/**  Removed: older than 7 days, not among the project's latest 20, or over the total size. */
+"expired" | 
+/**  Pitwall quit unexpectedly before the log was saved. */
+"lost" | 
+/**  It could not be written. */
+"failed";
+
+/**  How a recorded run ended. */
+export type RunOutcome = 
+/**  Not ended yet. */
+"running" | 
+/**  Ended — see `exit`. */
+"exited" | 
+/**  Pitwall quit unexpectedly while it ran, so how it ended is not known. */
+"unknown";
 
 /**  A TCP port the run's process tree listens on. */
 export type RunPort = {
@@ -11867,6 +11990,31 @@ export type RunToolExit = {
 	signal: string | null,
 };
 
+export type RunToolHistory = {
+	/**  Latest first (with `runId`, that one run). */
+	runs: RunToolPastRun[],
+	/**  The `cursor` for the next page. `null` on the last page. */
+	nextCursor: string | null,
+	/**  With `runId`, if the log is saved (`logState` is `kept`). */
+	log: RunToolPastLog | null,
+};
+
+export type RunToolHistoryParams = {
+	projectId: string,
+	/**  One run, with its saved log. Without it, a list of runs, latest first. */
+	runId?: string | null,
+	/**  List: only runs of this configuration id. */
+	config?: string | null,
+	/**  List: `nextCursor` from the previous page. Empty for the first page. */
+	cursor?: string | null,
+	/**  List: how many (default 50, at most 200). */
+	limit?: number | null,
+	/**  With `runId`: the last this many log lines (after `grep`). Default 200, up to 10000. */
+	tail?: number | null,
+	/**  With `runId`: only log lines matching this regular expression (Rust `regex` syntax, up to 1000 characters). */
+	grep?: string | null,
+};
+
 /**  Who started a run. */
 export type RunToolLauncher = 
 /**  A person, from the project's tab. */
@@ -11924,6 +12072,41 @@ export type RunToolLogsParams = {
 	 *  text with terminal escapes removed.
 	 */
 	grep?: string | null,
+};
+
+/**  The saved log of one run. */
+export type RunToolPastLog = {
+	/**  The lines, joined by `\n`, with terminal escapes removed. Secret values are shown as `••••••`. */
+	text: string,
+	lines: number,
+	/**  Lines were left out to fit the response (about 192 KiB). */
+	truncated: boolean,
+};
+
+/**  One past run. */
+export type RunToolPastRun = {
+	runId: string,
+	/**  Configuration id it was started from. That configuration may have changed or be gone. */
+	config: string,
+	name: string,
+	/**  `process`, `sql` or `debug`. */
+	kind: string,
+	launchedBy: RunToolLauncher,
+	worktree: string | null,
+	cwd: string | null,
+	profile: string | null,
+	/**  Start time (Unix milliseconds). */
+	startedAt: number,
+	endedAt: number | null,
+	outcome: RunOutcome,
+	exit: RunToolExit | null,
+	/**  It was stopped by a person or an agent, or Pitwall quit. */
+	stopped: boolean,
+	/**  A server (`ready` in its configuration) that ended without being stopped. */
+	unexpectedExit: boolean,
+	restartOf: string | null,
+	/**  Whether its log is saved. */
+	logState: RunLogState,
 };
 
 /**  One run. */

@@ -130,6 +130,8 @@ struct Prepared {
     arguments: serde_json::Map<String, serde_json::Value>,
     /// `[debug] connect` — 대상이 띄운 어댑터의 주소(M6-19b).
     listening: Option<std::net::SocketAddr>,
+    /// 구성이 준 env(끝난 로그를 가린다).
+    vars: std::collections::BTreeMap<String, String>,
 }
 
 impl Debugger {
@@ -315,12 +317,25 @@ impl Debugger {
         let adapters = Arc::clone(&self.inner.adapters);
         let project_id = grant.project_id().to_owned();
         let root = grant.root().to_owned();
-        let prepared = {
+        let (prepared, secrets) = {
             let params = params.clone();
             let project_id = project_id.clone();
             let root = root.clone();
-            blocking(move || prepare(&paths, &projects, &*adapters, &project_id, &root, &params))
-                .await?
+            let runtime = Arc::clone(&self.inner.runtime);
+            blocking(move || {
+                let prepared = prepare(&paths, &projects, &*adapters, &project_id, &root, &params)?;
+                let mut vars = prepared.vars.clone();
+                for value in prepared.arguments.values() {
+                    env_tables(value, &mut vars);
+                }
+                if let Some(value) = prepared.arguments.get("env") {
+                    env_strings(value, &mut vars);
+                }
+                let runtime = runtime.env(&project_id, &prepared.cwd);
+                let secrets = pw_run::runs::Secrets::of_process(&vars, &runtime.env, &[]);
+                Ok((prepared, secrets))
+            })
+            .await?
         };
         let port = if prepared.listening.is_some() {
             None
@@ -350,7 +365,10 @@ impl Debugger {
                 relaunch: Relaunch::None,
                 size,
                 restart_of: None,
-                meta: pw_run::runs::RunMeta::default(),
+                meta: pw_run::runs::RunMeta {
+                    secrets: Some(secrets),
+                    ..Default::default()
+                },
             },
             |output| {
                 let run = Arc::new(DebugRun::new(
@@ -1111,7 +1129,37 @@ fn prepare(
         setup,
         arguments,
         listening,
+        vars: run_env.into_vars(),
     })
+}
+
+/// 어댑터에 넘기는 값 안의 `env` 표(어느 깊이든)의 글자 값 — 구성의 `[debug]` 가 준 것도 구성이 준 env 다.
+fn env_tables(value: &serde_json::Value, out: &mut std::collections::BTreeMap<String, String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, child) in map {
+                if key == "env" {
+                    env_strings(child, out);
+                } else {
+                    env_tables(child, out);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                env_tables(item, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn env_strings(env: &serde_json::Value, out: &mut std::collections::BTreeMap<String, String>) {
+    for (name, value) in env.as_object().into_iter().flatten() {
+        if let Some(value) = value.as_str() {
+            out.insert(name.clone(), value.to_owned());
+        }
+    }
 }
 
 /// 블로킹 스레드에서 돌린다(구성 · `.env` · 레지스트리 읽기, 어댑터 해석).

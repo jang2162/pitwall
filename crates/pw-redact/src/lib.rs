@@ -4,6 +4,8 @@
 //! 비밀)가 같은 규칙을 쓴다: 퍼센트 · URL 인코딩은 정규화해 견주고, JSON 이스케이프 · base64 꼴도 가리며, [`MIN_MASK_CHARS`] 글자보다
 //! 짧은 비밀은 다른 글에서 가리지 않는다.
 
+use std::ops::Range;
+
 /// 가린 자리에 들어가는 글.
 pub const MASK: &str = "••••••";
 
@@ -27,8 +29,7 @@ pub struct Redactor {
 /// 글을 정규화한다: `%XX`(대 · 소문자 16진)는 그 바이트로, `+`(글자든 `%2B` 든)는 공백으로, 그 밖은 그대로. 정규화한 바이트마다 원래 글의 범위를
 /// 함께 준다. 인코더마다 다른 꼴(`encodeURIComponent` 는 `!` 를 두고, Python `quote` 는 `/` 를 두고, Java `URLEncoder` 는 `~` 를
 /// `%7E` · 공백을 `+` 로, 대소문자가 섞인 16진)이 모두 같은 바이트가 된다.
-fn normalize(text: &str) -> (Vec<u8>, Vec<(usize, usize)>) {
-    let bytes = text.as_bytes();
+fn normalize(bytes: &[u8]) -> (Vec<u8>, Vec<(usize, usize)>) {
     let hex = |b: u8| char::from(b).to_digit(16);
     let (mut out, mut spans) = (
         Vec::with_capacity(bytes.len()),
@@ -72,7 +73,7 @@ impl Redactor {
         if secret.chars().count() < MIN_MASK_CHARS {
             return;
         }
-        let (normalized, _) = normalize(secret);
+        let (normalized, _) = normalize(secret.as_bytes());
         if !self.normalized.contains(&normalized) {
             self.normalized.push(normalized);
             self.normalized.sort_by_key(|s| std::cmp::Reverse(s.len()));
@@ -105,8 +106,10 @@ impl Redactor {
     /// (델타 리뷰 2 R1). 일부만 같은 칸은 둔다(지나친 가림을 피한다).
     pub fn redact_url(&self, url: &str) -> String {
         let placed = |part: &str| {
-            let (bytes, _) = normalize(part);
-            self.placed.iter().any(|v| normalize(v).0 == bytes)
+            let (bytes, _) = normalize(part.as_bytes());
+            self.placed
+                .iter()
+                .any(|v| normalize(v.as_bytes()).0 == bytes)
         };
         let (head, query) = match url.split_once('?') {
             Some((h, q)) => (h, Some(q)),
@@ -154,6 +157,28 @@ impl Redactor {
         self.normalized.is_empty()
     }
 
+    /// 바이트 열에서 비밀이 든 범위 모두(겹칠 수 있고 차례가 없다) — [`Self::redact`] 와 같은 꼴들이다. 글이 아닌 것(프로그램의 출력 —
+    /// 깨진 UTF-8 · 터미널 제어가 든 바이트)을 가리는 쪽이 원래 바이트의 자리를 알아야 할 때 쓴다.
+    pub fn find(&self, bytes: &[u8]) -> Vec<Range<usize>> {
+        let mut found = Vec::new();
+        if self.normalized.is_empty() {
+            return found;
+        }
+        let (norm, spans) = normalize(bytes);
+        for secret in self.normalized.iter().filter(|s| !s.is_empty()) {
+            found.extend(
+                memchr::memmem::find_iter(&norm, secret)
+                    .map(|at| spans[at].0..spans[at + secret.len() - 1].1),
+            );
+        }
+        for secret in &self.exact {
+            found.extend(
+                memchr::memmem::find_iter(bytes, secret.as_bytes()).map(|at| at..at + secret.len()),
+            );
+        }
+        found
+    }
+
     pub fn redact(&self, text: &str) -> String {
         let mut out = self.redact_normalized(text);
         for secret in &self.exact {
@@ -169,7 +194,7 @@ impl Redactor {
         if self.normalized.is_empty() {
             return text.to_owned();
         }
-        let (norm, spans) = normalize(text);
+        let (norm, spans) = normalize(text.as_bytes());
         let mut covered = vec![false; text.len()];
         for secret in &self.normalized {
             let n = secret.len();

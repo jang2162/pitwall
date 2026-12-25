@@ -51,7 +51,7 @@ fn masked(value: &str) -> String {
 }
 
 /// 값 안의 `scheme://user:pass@host` 마다의 `(앞, 비밀번호, 뒤)` 자리(바이트). 권한 자리는 다음 `/` · `?` · `#` · 공백 앞까지.
-fn url_passwords(value: &str) -> Vec<(usize, usize)> {
+pub(crate) fn url_passwords(value: &str) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     let mut from = 0;
     while let Some(at) = value[from..].find("://") {

@@ -39,6 +39,7 @@ pub mod chain;
 mod chain_tool;
 pub mod confirm;
 pub mod exec_tool;
+pub mod history;
 pub mod log;
 pub mod methods;
 pub mod ports;
@@ -70,6 +71,8 @@ use crate::config::{ReadyConfig, RunConfigPlace, read};
 use crate::env::RunEnv;
 use crate::pty::Ending;
 
+pub use history::mask::Secrets;
+pub use history::{History, HistoryLimits, HistorySettings};
 pub use log::{LogSlice, Meter, RunLog};
 pub use methods::RunStartParams;
 pub use ports::{RunPort, TOPIC_PORTS};
@@ -151,7 +154,7 @@ pub struct AgentLaunch {
 }
 
 /// [`Runs::start_agent_with`] 의 나머지.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct AgentStart {
     /// PTY 크기(없으면 [`DEFAULT_SIZE`]).
     pub size: Option<(u16, u16)>,
@@ -164,7 +167,7 @@ pub struct AgentStart {
 }
 
 /// 실행에 딸린 것 — 띄우는 내용은 아니고, 띄운 뒤 무엇을 볼지다.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct RunMeta {
     /// 구성의 종류(`type` — `npm` · `command` …).
     pub config_type: Option<String>,
@@ -172,6 +175,8 @@ pub struct RunMeta {
     pub ready: Option<ReadyConfig>,
     /// 띄운 내용의 해시(「사람이 본 구성」 해시, 낼 수 없으면 그 자리의 확인 열쇠). 사슬이 이미 도는 같은 서버를 알아본다.
     pub content: Option<String>,
+    /// 이 실행이 받은 비밀([`history::mask`]). 없으면 끝난 뒤 로그를 디스크에 쓰지 않는다 — 무엇을 가려야 하는지 모른다.
+    pub secrets: Option<Secrets>,
 }
 
 /// 지금 푼 프로세스 구성 하나([`Runs::resolve_process`] — 창의 띄우기와 에이전트의 계획이 같이 쓴다).
@@ -373,6 +378,17 @@ pub struct Run {
     ready: Mutex<Option<RunReady>>,
     /// [`ready::Condition::text`].
     waits_for: Option<String>,
+    /// 기록([`history`]). 띄울 때 꺼져 있었으면 `None` — 끝도 기록하지 않는다.
+    record: Option<Mutex<Recording>>,
+}
+
+/// 실행 하나의 기록이 어디까지 갔는가. 시작이 끝보다 먼저 쓰이게 한다 — 띄우기가 돌아오기 전에 끝나는 프로그램이 있다.
+#[derive(Default)]
+struct Recording {
+    started: bool,
+    /// 시작을 쓰기 전에 온 끝.
+    ended: Option<history::Ended>,
+    done: bool,
 }
 
 #[derive(Default)]
@@ -600,6 +616,7 @@ struct Inner {
     sql_tool: OnceLock<Arc<dyn exec_tool::SqlRunTool>>,
     /// 창의 사슬의 `sql` 단계(M6-21 — pw-db 가 붙인다). 없으면 창이 `sql` 단계가 든 사슬을 거절한다.
     sql_window: OnceLock<Arc<dyn chain::SqlWindowChain>>,
+    history: OnceLock<History>,
     limits: RunLimits,
     meter: Meter,
     table: Mutex<Table>,
@@ -637,6 +654,7 @@ impl Runs {
                 host: OnceLock::new(),
                 sql_tool: OnceLock::new(),
                 sql_window: OnceLock::new(),
+                history: OnceLock::new(),
                 limits,
                 meter: Meter::default(),
                 table: Mutex::default(),
@@ -662,6 +680,23 @@ impl Runs {
     /// 두 번째부터는 무시한다.
     pub fn attach_sql_tool(&self, tool: Arc<dyn exec_tool::SqlRunTool>) {
         let _ = self.inner.sql_tool.set(tool);
+    }
+
+    /// 실행 기록을 켠다: `state` 아래에 두고, 남길지는 실행마다 `settings` 가 답한다. 없으면(시험 등) 아무것도 남기지 않는다. 두 번째부터는
+    /// 무시한다.
+    pub fn attach_history(
+        &self,
+        state: &Path,
+        limits: HistoryLimits,
+        settings: impl Fn() -> HistorySettings + Send + Sync + 'static,
+    ) {
+        self.inner
+            .history
+            .get_or_init(|| History::open(state, &self.inner.nonce, limits, Arc::new(settings)));
+    }
+
+    pub(crate) fn history(&self) -> Option<&History> {
+        self.inner.history.get()
     }
 
     pub fn limits(&self) -> RunLimits {
@@ -814,6 +849,11 @@ impl Runs {
                 config_type: Some(config.kind.type_name().to_owned()),
                 ready: config.ready.clone(),
                 content: Some(token.clone()),
+                secrets: Some(Secrets::of_process(
+                    resolved.run_env.vars(),
+                    &resolved.runtime,
+                    &resolved.argv,
+                )),
             },
             token,
             saw,
@@ -1044,7 +1084,7 @@ impl Runs {
         size: (u16, u16),
         restart_of: Option<RunId>,
         worktree: Option<String>,
-        meta: RunMeta,
+        mut meta: RunMeta,
     ) -> Result<RunInfo, RpcError> {
         let host = self.inner.host()?;
         if !host.projects.is_trusted(project_id) {
@@ -1055,6 +1095,7 @@ impl Runs {
         // 승인된 값 그대로 얹는다 — `.env` 를 다시 읽지 않는다(M6-10).
         let mut env = crate::shell::child_env(&crate::env::apply(&runtime.env, &spec.env));
         let mut argv = spec.argv.clone();
+        meta.secrets = Some(Secrets::of_process(&spec.env, &runtime.env, &argv));
         keep_path_first(
             &mut argv,
             &mut env,
@@ -1155,7 +1196,14 @@ impl Runs {
                 )
             }
         };
+        let record = self
+            .inner
+            .history
+            .get()
+            .filter(|history| history.settings().enabled)
+            .map(|_| Mutex::default());
         let run = Arc::new(Run {
+            record,
             id: id.clone(),
             project_id: new.project_id,
             config: new.config,
@@ -1217,6 +1265,7 @@ impl Runs {
         }
         let info = run.info();
         tracing::info!(target: "pw_run", run = %id, project = %info.project_id, config = %info.config, pid = ?info.pid, launched_by = ?info.launched_by, "run started");
+        self.inner.record_start(&run, &info);
         {
             let mut announced = lock(&run.announced);
             self.inner.publish(&info.project_id, TOPIC_STARTED, &info);
@@ -1475,6 +1524,51 @@ pub fn project_closed(project_id: &str) {
     }
 }
 
+/// 앱이 끝난다(`crate::shutdown` 이 프로세스를 끝내기 **전에** 부른다): 도는 실행의 끝은 사람이 앱을 끈 것이다 — 뜻밖의 끝이 아니다.
+pub(crate) fn quitting() {
+    for run in live_everywhere() {
+        lock(&run.1.status).stop_was_requested = true;
+    }
+}
+
+/// 프로세스를 끝낸 뒤: 실행마다 끝을 기록하고 다 쓰일 때까지 기다린다. 이 뒤에 앱의 프로세스가 끝나므로 뒤의 스레드에 맡겨 둘 수 없다.
+/// 끝 코드는 [`QUIT_EXITS`] 안에 온 것만 적는다.
+pub(crate) fn quit() {
+    let until = std::time::Instant::now() + QUIT_EXITS;
+    while std::time::Instant::now() < until && !live_everywhere().is_empty() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for (inner, run) in live_everywhere() {
+        inner.record_end(&run);
+    }
+    for inner in lock(&MANAGERS).iter().filter_map(Weak::upgrade) {
+        if let Some(history) = inner.history.get()
+            && !history.settle(QUIT_WRITES)
+        {
+            tracing::warn!(target: "pw_run", "the app exits before the run history was written");
+        }
+    }
+}
+
+const QUIT_EXITS: Duration = Duration::from_millis(500);
+const QUIT_WRITES: Duration = Duration::from_secs(3);
+
+fn live_everywhere() -> Vec<(Arc<Inner>, Arc<Run>)> {
+    let managers: Vec<Arc<Inner>> = lock(&MANAGERS).iter().filter_map(Weak::upgrade).collect();
+    managers
+        .into_iter()
+        .flat_map(|inner| {
+            let live: Vec<Arc<Run>> = lock(&inner.table)
+                .runs
+                .values()
+                .filter(|run| run.state() != RunState::Exited)
+                .cloned()
+                .collect();
+            live.into_iter().map(move |run| (Arc::clone(&inner), run))
+        })
+        .collect()
+}
+
 /// [`project_closed`] 가 지금 중지할 실행(끝나지 않은 것, 시작 순). 읽기만 한다 — 웹뷰가 죽어 스스로 묻지 못하는 탭을 닫기 전에 데스크톱
 /// 앱이 대신 물을 때 본다.
 pub fn live_in_project(project_id: &str) -> Vec<RunInfo> {
@@ -1560,8 +1654,60 @@ impl Inner {
         }
     }
 
+    fn record_start(&self, run: &Run, info: &RunInfo) {
+        let (Some(history), Some(record)) = (self.history.get(), &run.record) else {
+            return;
+        };
+        let mut record = lock(record);
+        // 이미 끝났어도 시작의 줄이다 — 끝은 바로 뒤에 온다.
+        history.started(info.clone(), run.meta.config_type.clone());
+        record.started = true;
+        if let Some(ended) = record.ended.take() {
+            history.ended(ended);
+        }
+    }
+
+    /// 끝을 한 번만 기록한다.
+    fn record_end(&self, run: &Run) {
+        let (Some(history), Some(record)) = (self.history.get(), &run.record) else {
+            return;
+        };
+        let mut record = lock(record);
+        if std::mem::replace(&mut record.done, true) {
+            return;
+        }
+        let log = run
+            .meta
+            .secrets
+            .as_ref()
+            .filter(|_| history.settings().logs)
+            .map(|secrets| {
+                let log = lock(&run.log);
+                let want = history.limits().log.saturating_add(secrets.reach());
+                let from = log.end().saturating_sub(want as u64);
+                let slice = log.read(from, want);
+                let tail = history::Tail {
+                    cut: slice.from > 0,
+                    window: slice.bytes,
+                };
+                (tail, secrets.clone())
+            });
+        let ended = history::Ended {
+            info: run.info(),
+            stopped: run.stop_was_requested(),
+            log,
+        };
+        if record.started {
+            history.ended(ended);
+        } else {
+            record.ended = Some(ended);
+        }
+    }
+
     /// 끝난 실행을 줄이고 남길 수를 지킨다(머리 주석 「로그」).
     fn finished(&self, run: &Arc<Run>) {
+        // 줄이기 전에 — 남길 크기의 앞 경계에 걸린 비밀을 알아보려면 그 앞이 필요하다.
+        self.record_end(run);
         lock(&run.log).shrink(self.limits.finished);
         {
             let mut table = lock(&self.table);

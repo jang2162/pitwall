@@ -299,6 +299,9 @@ run.config.delete Unary Write {Owner}
 run.config.list Unary Read {Owner}
 run.config.preview Unary Read {Owner}
 run.config.save Unary Write {Owner}
+run.history.clear Unary Write {Owner}
+run.history.list Unary Read {Owner}
+run.history.log Unary Read {Owner}
 run.input Unary Exec {Owner}
 run.list Unary Read {Owner}
 run.resize Unary Write {Owner}
@@ -310,6 +313,7 @@ run.tasks.refresh Unary Exec {Owner}
 run.tool.configDelete Unary Write {Owner}
 run.tool.configList Unary Read {Owner}
 run.tool.configUpsert Unary Write {Owner}
+run.tool.history Unary Read {Owner}
 run.tool.logs Unary Read {Owner}
 run.tool.restart Unary Dangerous {Owner}
 run.tool.start Unary Dangerous {Owner}

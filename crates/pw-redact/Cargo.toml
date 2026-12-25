@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# `.http` 실행기(pw-http — V1-26)와 DB 드라이버 오류(pw-db-driver — V1-19)가 함께 쓴다. 의존은 JSON 이스케이프 꼴 하나뿐이다.
+# `.http` 실행기(pw-http — V1-26), DB 드라이버 오류(pw-db-driver — V1-19), 끝난 실행의 로그(pw-run — 22-run-history-plan)가 함께 쓴다.
 [dependencies]
+# 비밀 수십 개를 1 MiB 의 로그에서 찾는다(`Redactor::find`). regex 가 이미 쓰는 판.
+memchr = "2"
 serde_json = { workspace = true }

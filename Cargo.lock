@@ -6302,6 +6302,7 @@ dependencies = [
 name = "pw-redact"
 version = "0.2.0"
 dependencies = [
+ "memchr",
  "serde_json",
 ]
 
@@ -6437,11 +6438,13 @@ dependencies = [
  "portable-pty",
  "pw-core",
  "pw-fs",
+ "pw-redact",
  "pw-rpc",
  "pw-runtime",
  "pw-spawn",
  "quick-xml 0.42.0",
  "regex",
+ "rusqlite",
  "schemars 1.2.3",
  "serde",
  "serde_json",

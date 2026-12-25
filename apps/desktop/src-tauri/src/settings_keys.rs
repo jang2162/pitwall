@@ -145,6 +145,8 @@ mod tests {
             "mcp.tools.x",
             "mcp.groups.db",
             "mcp.audit.retention_days",
+            "run.history.enabled",
+            "run.history.logs",
             "mcp.policy.production",
             "mcp.http.port",
             "db.grid_max_rows",

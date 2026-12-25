@@ -388,7 +388,7 @@ rpc_method! {
 
 impl Runs {
     /// 관문을 지난 프로젝트(블로킹 — 레지스트리 읽기).
-    fn tool_grant(
+    pub(super) fn tool_grant(
         &self,
         scope: &ConnectionScope,
         project_id: &str,
@@ -597,7 +597,7 @@ fn tool_state(state: RunState) -> RunToolState {
     }
 }
 
-fn tool_exit(exit: RunExit) -> RunToolExit {
+pub(super) fn tool_exit(exit: RunExit) -> RunToolExit {
     RunToolExit {
         code: exit.code,
         signal: exit.signal,
@@ -643,7 +643,15 @@ pub struct Query {
 
 impl Query {
     pub fn new(params: &RunToolLogsParams) -> Result<Self, RpcError> {
-        if let Some(tail) = params.tail
+        Self::of(params.tail, params.since, params.grep.as_deref())
+    }
+
+    pub(super) fn of(
+        tail: Option<u32>,
+        since: Option<u64>,
+        grep: Option<&str>,
+    ) -> Result<Self, RpcError> {
+        if let Some(tail) = tail
             && tail > MAX_TAIL
         {
             return Err(RpcError::new(
@@ -652,7 +660,7 @@ impl Query {
             )
             .with_data(json!({ "max": MAX_TAIL })));
         }
-        let grep = match &params.grep {
+        let grep = match grep {
             None => None,
             Some(pattern) if pattern.chars().count() > GREP_MAX_CHARS => {
                 return Err(RpcError::new(
@@ -673,8 +681,8 @@ impl Query {
             ),
         };
         Ok(Self {
-            tail: params.tail.map(|t| t as usize),
-            since: params.since,
+            tail: tail.map(|t| t as usize),
+            since,
             grep,
         })
     }
@@ -728,10 +736,46 @@ struct Line {
     text: String,
 }
 
+/// 고른 줄들.
+pub(super) struct Picked {
+    pub text: String,
+    pub lines: u32,
+    pub truncated: bool,
+    from: u64,
+    next: u64,
+    start: u64,
+    end: u64,
+    dropped: u64,
+}
+
 fn logs(run: &Run, query: &Query) -> RunToolLogs {
-    let raw = run.with_log(|log| raw(log, query));
+    let picked = run.with_log(|log| raw(log, query));
     let state = run.state();
     let exit = run.info().exit;
+    let picked = pick(picked, query);
+    RunToolLogs {
+        run_id: run.id().to_owned(),
+        state: Some(tool_state(state)),
+        exit: exit.map(tool_exit),
+        text: picked.text,
+        lines: picked.lines,
+        from: picked.from,
+        next_since: picked.next,
+        log_start: picked.start,
+        log_end: picked.end,
+        truncated: picked.truncated,
+        dropped: picked.dropped,
+    }
+}
+
+/// 저장된 로그(끝난 실행의 가린 바이트)에서 고른다 — 산 버퍼와 같은 줄 가르기 · 상한이다.
+pub(super) fn pick_saved(bytes: &[u8], query: &Query) -> Picked {
+    let mut log = RunLog::new(usize::MAX, super::Meter::default());
+    log.append(bytes);
+    pick(raw(&log, query), query)
+}
+
+fn pick(raw: Raw, query: &Query) -> Picked {
     let to = raw.from + raw.bytes.len() as u64;
     // 줄로 가른다. 창(`SINCE_WINDOW`)이 끝에 못 미쳐 마지막 줄이 창 밖으로 이어지면 그 줄은 다음 호출의 몫이다(그 줄 하나뿐이면
     // 그대로 둔다 — 아래 상한이 자른다).
@@ -806,10 +850,7 @@ fn logs(run: &Run, query: &Query) -> RunToolLogs {
         }
     };
     let from = chosen.first().map_or(next, |l| l.offset);
-    RunToolLogs {
-        run_id: run.id().to_owned(),
-        state: Some(tool_state(state)),
-        exit: exit.map(tool_exit),
+    Picked {
         lines: u32::try_from(chosen.len()).unwrap_or(u32::MAX),
         text: chosen
             .into_iter()
@@ -817,9 +858,9 @@ fn logs(run: &Run, query: &Query) -> RunToolLogs {
             .collect::<Vec<_>>()
             .join("\n"),
         from,
-        next_since: next,
-        log_start: raw.start,
-        log_end: raw.end,
+        next,
+        start: raw.start,
+        end: raw.end,
         truncated,
         dropped: raw.dropped,
     }

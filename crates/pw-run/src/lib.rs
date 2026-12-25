@@ -66,7 +66,10 @@ use crate::pty::{CHUNK, Pty, Spec};
 /// SIGKILL). 끝날 때까지 블로킹한다. 앱이 끝나기 직전(Tauri `RunEvent::Exit`)에 부른다 — 그 뒤 `std::process::exit` 라 Drop 이 돌지
 /// 않는다. 실행의 PTY 도 같은 세션 목록에 들므로 중지 중(SIGTERM 의 5초 안)인 실행도 여기서 끝난다.
 pub fn shutdown() {
+    runs::quitting();
     pty::shutdown_all();
+    // 끝난 실행의 기록까지 쓰고 나간다(22-run-history-plan 「실행 기록과 로그」).
+    runs::quit();
 }
 
 /// 셸이 끝난 뒤 남은 출력을 기다리는 시간. 셸이 띄운 백그라운드 프로세스가 PTY 를 쥐고 있으면 EOF 가 오지 않는다.

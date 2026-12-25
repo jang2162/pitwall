@@ -14,12 +14,16 @@ portable-pty = "0.9.0"
 pw-core = { path = "../pw-core" }
 # `.env` 파일을 루트 안 판정 · 연 핸들 재판정으로 읽는다(17-m6-plan M6-03 ② — `scope::Roots::readable` · `open_inside`).
 pw-fs = { path = "../pw-fs" }
+# 끝난 실행의 로그를 디스크에 쓰기 전에 비밀을 가린다(`runs::history::mask`).
+pw-redact = { path = "../pw-redact" }
 pw-rpc = { path = "../pw-rpc" }
 pw-runtime = { path = "../pw-runtime" }
 # 태스크 감지(M6-05)가 maven 의 effective POM 에서 플러그인 goal 을 읽는다(DTD · 엔티티를 펼치지 않는다). 다른 의존이 이미 쓰는 판.
 quick-xml = "0.42.0"
 # `run_logs` 의 `grep`(17-m6-plan M6-12 ③ — 크기 상한을 건 정규식). pw-git · pw-lang 과 같은 버전.
 regex = "1.13.1"
+# 실행 기록 `$STATE/runs/history.db`(`runs::history`). pw-core 와 같은 판 · 기능.
+rusqlite = { version = "0.41.1", features = ["bundled"] }
 schemars = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

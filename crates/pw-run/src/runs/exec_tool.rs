@@ -767,6 +767,8 @@ pub(super) fn run_meta(config: &RunConfig, content: &str) -> RunMeta {
         config_type: Some(config.kind.type_name().to_owned()),
         ready: config.ready.clone(),
         content: Some(content.to_owned()),
+        // 띄울 때 그 자리의 런타임 환경과 함께 푼다(`Runs::start_spec`).
+        secrets: None,
     }
 }
 
