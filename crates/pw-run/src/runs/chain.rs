@@ -998,6 +998,7 @@ impl Runs {
                     shown: main,
                     steps,
                     order: Some(chain.order_text()),
+                    sequence: Some(chain.order()),
                     title: Some(chain.name.clone()),
                     sql_connections: used
                         .iter()

@@ -8,7 +8,7 @@
 //   원격이면 이 실행 한 번에 그 연결들의 비밀이 나간다).
 // - 처음 포커스는 [취소]다. Esc · 바깥 누르기도 취소다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
-import type { RunConfirmRequired, RunShown } from "@pitwall/rpc-client";
+import type { RunConfirmRequired, RunOrder, RunShown } from "@pitwall/rpc-client";
 import { Download, TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
@@ -103,10 +103,27 @@ function StepRows({ shown }: { shown: RunShown }) {
   );
 }
 
+/** 사슬의 차례 한 줄: 구성의 이름을 이 언어의 말로 잇는다. */
+export function orderLine(
+  order: RunOrder,
+  steps: readonly RunShown[],
+  T: Pick<ReturnType<typeof useRunStrings>["confirm"], "orderThen" | "orderTogether">,
+): string {
+  const line = (node: RunOrder): string => {
+    if (node.kind === "step") return steps[node.index]?.name ?? "?";
+    const items = node.items.map((n) => (n.kind === "step" ? line(n) : `(${line(n)})`));
+    return node.kind === "sequence"
+      ? items.reduce((first, next) => T.orderThen(first, next))
+      : T.orderTogether(items.join(", "));
+  };
+  return line(order);
+}
+
 export function RunConfirmDialog({
   shown,
   steps = [],
   order = null,
+  sequence = null,
   title = null,
   sqlConnections = [],
   onAnswer,
@@ -114,7 +131,9 @@ export function RunConfirmDialog({
   shown: RunShown;
   /** 사슬(`before` · 복합 구성)이면 띄울 단계 모두(띄우는 차례). */
   steps?: RunShown[];
+  /** 앞 판의 Host(다른 머신의 Relay)가 준 영어 한 줄. `sequence` 가 있으면 쓰지 않는다. */
   order?: string | null;
+  sequence?: RunOrder | null;
   /** 제목의 이름 — 사람이 고른 구성(사슬이면 Host 가 준다 — 복합 구성이면 그 이름). 없으면 `shown.name`. */
   title?: string | null;
   /** 사슬의 `sql` 단계가 쓰는 DB 연결(V1-18) — 원격이면 이 실행 한 번에 이 연결들의 비밀이 나간다. */
@@ -123,6 +142,7 @@ export function RunConfirmDialog({
 }) {
   const T = useRunStrings().confirm;
   const bodyId = useId();
+  const inOrder = sequence ? orderLine(sequence, steps, T) : order;
   return (
     <Dialog
       size="lg"
@@ -166,10 +186,10 @@ export function RunConfirmDialog({
         )}
         {steps.length > 0 ? (
           <>
-            {order !== null && (
+            {inOrder !== null && (
               <p data-testid="run-confirm-order" className="text-ui-sm">
                 <span className="text-ui-muted-foreground">{T.order} </span>
-                <span className="font-mono">{order}</span>
+                <span>{inOrder}</span>
               </p>
             )}
             {sqlConnections.length > 0 && (
@@ -245,6 +265,7 @@ export function RunConfirmHost() {
         shown={question.data.shown}
         steps={question.data.steps}
         order={question.data.order}
+        sequence={question.data.sequence}
         title={question.data.title}
         sqlConnections={question.data.sqlConnections ?? []}
         onAnswer={question.answer}

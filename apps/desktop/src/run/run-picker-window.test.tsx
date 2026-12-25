@@ -902,6 +902,13 @@ it("shows every step of a chain in the first-run confirmation, in order (M6-21)"
       CONFIRM.shown,
     ],
     order: "seed, then dev",
+    sequence: {
+      kind: "sequence",
+      items: [
+        { kind: "step", index: 0 },
+        { kind: "step", index: 1 },
+      ],
+    },
     sqlConnections: ["lite"],
   };
   host.handlers["run.start"] = (p) => {
@@ -911,7 +918,8 @@ it("shows every step of a chain in the first-run confirmation, in order (M6-21)"
   };
   await click(byTestId("run-start"));
   await vi.waitFor(() => expect(byTestId("run-confirm-dialog")).not.toBeNull());
-  expect(byTestId("run-confirm-order")?.textContent).toContain("seed, then dev");
+  // 영어 한 줄(`order`)이 아니라 이 언어로, 열쇠가 아니라 이름으로.
+  expect(byTestId("run-confirm-order")?.textContent).toBe("순서: Seed → Dev Server");
   // 비밀을 쓸 연결들을 누르기 전에 한 줄로 보인다(V1-18 리뷰 권고 4).
   expect(byTestId("run-confirm-sql-connections")?.textContent).toContain("lite");
   const steps = [...byTestId("run-confirm-steps")!.querySelectorAll("li[data-step]")];
@@ -944,5 +952,7 @@ it("titles a compound's first-run confirmation with the compound, not its last s
   const title = byTestId("run-confirm-dialog")!.querySelector("h2")?.textContent ?? "";
   expect(title).toContain("Combo");
   expect(title).not.toContain("Dev Server");
+  // 차례를 따로 주지 않는 앞 판의 Host 면 그 한 줄을 보인다.
+  expect(byTestId("run-confirm-order")?.textContent).toContain("build, then dev");
   await click(document.activeElement);
 });

@@ -77,6 +77,14 @@ fn before_runs_first_and_compounds_unfold_in_place() {
         ])
     );
     assert_eq!(c.order_text(), "(seed, then api) and web together");
+    assert_eq!(
+        serde_json::to_value(c.order()).unwrap(),
+        serde_json::json!({"kind": "parallel", "items": [
+            {"kind": "sequence", "items": [{"kind": "step", "index": 0}, {"kind": "step", "index": 1}]},
+            {"kind": "step", "index": 2},
+        ]}),
+        "창은 구성의 이름과 자기 언어로 그린다"
+    );
     assert_eq!(c.compounds.len(), 1);
     assert!(
         c.steps.iter().all(|s| !s.top),

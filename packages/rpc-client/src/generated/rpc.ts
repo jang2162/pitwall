@@ -11420,6 +11420,8 @@ export type RunConfirmRequired = {
 	steps?: RunShown[],
 	/**  사슬의 차례 한 줄(예: `seed, then (api and web together)`). */
 	order?: string | null,
+	/**  사슬의 차례 — 창이 자기 언어와 구성의 이름으로 그린다. 사슬이 아니면 없다. */
+	sequence?: RunOrder | null,
 	/**
 	 *  확인 창의 제목에 쓸 이름 — 사람이 고른 구성(사슬이면 그 구성: 복합 구성이면 복합 구성의 이름, 디버그의 `before` 면 디버그할
 	 *  구성). 사슬이 아니면 없다(`shown.name` 이 그것이다).
@@ -11644,6 +11646,15 @@ export type RunLogState =
 "lost" | 
 /**  It could not be written. */
 "failed";
+
+/**  사슬의 차례([`Node`] 를 창에 주는 꼴). */
+export type RunOrder = 
+/**  단계 하나 — 함께 온 단계 목록(`steps`)의 자리. */
+{ kind: "step"; index: number } | 
+/**  차례로. */
+{ kind: "sequence"; items: RunOrder[] } | 
+/**  함께. */
+{ kind: "parallel"; items: RunOrder[] };
 
 /**  How a recorded run ended. */
 export type RunOutcome = 

@@ -40,6 +40,27 @@ pub enum Node {
     Parallel(Vec<Node>),
 }
 
+/// 사슬의 차례([`Node`] 를 창에 주는 꼴).
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RunOrder {
+    /// 단계 하나 — 함께 온 단계 목록(`steps`)의 자리.
+    Step { index: u32 },
+    /// 차례로.
+    Sequence { items: Vec<RunOrder> },
+    /// 함께.
+    Parallel { items: Vec<RunOrder> },
+}
+
 /// 구성 하나를 띄우는 사슬.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chain {
@@ -76,7 +97,26 @@ impl Chain {
         })
     }
 
-    /// 사람에게 보일 차례 한 줄(예: `seed, then (api and web together)`).
+    /// 창이 자기 언어로 그릴 차례.
+    pub fn order(&self) -> RunOrder {
+        fn of(node: &Node) -> RunOrder {
+            match node {
+                Node::Step(i) => RunOrder::Step {
+                    index: u32::try_from(*i).unwrap_or(u32::MAX),
+                },
+                Node::Sequence(items) => RunOrder::Sequence {
+                    items: items.iter().map(of).collect(),
+                },
+                Node::Parallel(items) => RunOrder::Parallel {
+                    items: items.iter().map(of).collect(),
+                },
+            }
+        }
+        of(&self.root)
+    }
+
+    /// 차례 한 줄(예: `seed, then (api and web together)`). 영어이고 구성의 열쇠다 — 에이전트의 승인 계획과 확인 해시가 쓴다. 창은
+    /// [`Self::order`] 를 그린다.
     pub fn order_text(&self) -> String {
         fn text(chain: &Chain, node: &Node) -> String {
             match node {

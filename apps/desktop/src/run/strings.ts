@@ -223,6 +223,8 @@ export function runStrings(t: Translate) {
       mayDownload: t("run-confirm-may-download"),
       notRecorded: t("run-confirm-not-recorded"),
       order: t("run-confirm-order"),
+      orderThen: (first: string, next: string) => t("run-confirm-order-then", { first, next }),
+      orderTogether: (items: string) => t("run-confirm-order-together", { items }),
       sqlConnections: t("run-confirm-sql-connections"),
       run: t("run-confirm-run"),
       cancel: t("run-confirm-cancel"),

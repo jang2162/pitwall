@@ -45,9 +45,12 @@ pub struct RunConfirmRequired {
     /// 문장은 이 확인 뒤의 위험 확인(`3001`)이 보인다. 사슬이 아니면 비었다.
     #[serde(default)]
     pub steps: Vec<RunShown>,
-    /// 사슬의 차례 한 줄(예: `seed, then (api and web together)`).
+    /// 사슬의 차례 한 줄(예: `seed, then (api and web together)` — 영어, 구성의 열쇠). `sequence` 를 모르는 앞 판의 창이 보인다.
     #[serde(default)]
     pub order: Option<String>,
+    /// 사슬의 차례 — 창이 자기 언어와 구성의 이름으로 그린다. 사슬이 아니면 없다.
+    #[serde(default)]
+    pub sequence: Option<crate::config::graph::RunOrder>,
     /// 확인 창의 제목에 쓸 이름 — 사람이 고른 구성(사슬이면 그 구성: 복합 구성이면 복합 구성의 이름, 디버그의 `before` 면 디버그할
     /// 구성). 사슬이 아니면 없다(`shown.name` 이 그것이다).
     #[serde(default)]
@@ -263,6 +266,7 @@ pub(super) fn confirm_required(hash: String, shown: RunShown) -> RpcError {
         shown,
         steps: Vec::new(),
         order: None,
+        sequence: None,
         title: None,
         sql_connections: Vec::new(),
     })
