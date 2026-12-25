@@ -1,5 +1,5 @@
-// 지은 앱(`vite build` 의 폴더)을 헤드리스 브라우저로 여는 공통 부분. 저장소는 playwright 에 의존하지 않으므로 설치본 경로를
-// `PLAYWRIGHT`(playwright-core 의 폴더)로 받는다.
+// 지은 앱(`vite build` 의 폴더)을 헤드리스 브라우저로 여는 공통 부분. 다른 판의 playwright 로 열려면 그 폴더를
+// `PLAYWRIGHT` 로 준다. 없으면 저장소의 것을 쓴다.
 
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -19,9 +19,7 @@ const TYPES = {
 };
 
 export function playwright() {
-  const path = process.env.PLAYWRIGHT;
-  if (!path) throw new Error("PLAYWRIGHT 에 playwright-core 폴더를 준다");
-  return createRequire(import.meta.url)(path);
+  return createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? "playwright");
 }
 
 /** 폴더 하나를 127.0.0.1 의 빈 포트로 연다. */
@@ -76,7 +74,7 @@ const QUERY = {
 
 /**
  * 창 하나를 연다. `kind` 는 welcome · project · settings.
- * `overrides` 는 `answers()` 앞에 놓을 답, `data` 는 `answers()` 의 인자다.
+ * `overrides` 는 `answers()` 앞에 놓을 답, `data` 는 `answers()` 의 인자다. `frozen` 이면 시계가 흐르지 않는다.
  */
 export async function openWindow(browser, base, kind, options = {}) {
   const { width = 1440, height = 900, dark = false, overrides = [], data, touch = false } = options;
@@ -101,6 +99,7 @@ export async function openWindow(browser, base, kind, options = {}) {
     label: kind === "welcome" ? "t3" : kind === "project" ? "t1" : "settings",
     tabs: tabsFor(kind),
     fixedTime: NOW,
+    frozen: options.frozen ?? false,
   });
   await page.goto(`${base}/${QUERY[kind]}`);
   await page.waitForSelector("#root > *");

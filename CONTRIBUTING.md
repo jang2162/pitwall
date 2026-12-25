@@ -32,6 +32,7 @@ mise trust && mise install && pnpm install
 | 포맷 적용                                                                                                                                                                                                                    | `mise run fmt`                            |
 | RPC 선언에서 TS 타입·JSON Schema·클라이언트 테스트 고정 입력 다시 만들기                                                                                                                                                     | `mise run gen`                            |
 | 데스크톱 앱 아이콘을 로고 원본(`apps/desktop/src-tauri/icons/source/`)에서 다시 만들기                                                                                                                                       | `mise run icons`                          |
+| 자주 보는 화면을 지어낸 자료로 찍기(아래 「화면 캡처」)                                                                                                                                                                      | `mise run captures`                       |
 | 라이선스 검사(cargo-deny licenses·bans·sources, npm) + `THIRD_PARTY_NOTICES.md` 최신 여부                                                                                                                                    | `mise run licenses`                       |
 | `THIRD_PARTY_NOTICES.md` 다시 만들기                                                                                                                                                                                         | `mise run notices`                        |
 | Rust 취약점·관리 중단 공지 검사(네트워크 필요)                                                                                                                                                                               | `mise run advisories`                     |
@@ -64,7 +65,7 @@ cargo nextest run -p pw-fs --run-ignored only -E 'test(=ops::tests::the_os_trash
 cargo nextest run -p pw-fs --release -j 1 -E 'test(/^search::tests::stopping_/) | test(=search::tests::the_stream_sends_files_then_done_and_ends_soon_after_cancel)'   # 검색 취소 100 ms(M1-07 완료 기준)를 벽시계로 판정한다 — debug 빌드는 멈춘 뒤에 한 일로만 판정한다(`crates/pw-fs/src/search/tests.rs` 의 `RELEASE_TIMING`)
 PW_RESET_FUZZ_CASES=200 cargo nextest run -p pw-git -E 'test(/history::tests::fuzz::/)'   # reset 미리보기의 차등 퍼즈 긴 판(조각 넷 × 200 개, 기본 시험은 × 10). 실패하면 시드를 보인다 — PW_RESET_FUZZ_SEED=<시드> PW_RESET_FUZZ_CASES=1 로 그 경우만(`crates/pw-git/src/history/tests/fuzz.rs`)
 cargo nextest run --release -p pw-git -j 1 --run-ignored only -E 'test(=log::tests::perf::the_first_chunk_of_100k_commits_is_within_300ms)' --no-capture   # git 로그 첫 청크 300 ms(M2-03 완료 기준, 합성 10만 커밋 · commit-graph 있음 · 없음). 저장소 생성까지 10~55초가 걸려 `test-release`(CI)에는 넣지 않는다 — 같은 기기에서 손으로 돌린다(M2-22)
-node apps/desktop/perf/run-headless.cjs webkit http://127.0.0.1:<포트>/index.html __diffCheck <playwright-core 경로> [webkit 실행 파일]   # diff 뷰의 계산된 색 · 보기 전환 스크롤을 헤드리스 WebKit 에서 본다(창을 띄우지 않는다). 먼저 `pnpm --filter @pitwall/desktop exec vite build perf/diff-check --config vite.config.ts --outDir <폴더> --emptyOutDir --base ./` 한 폴더를 127.0.0.1 정적 서버로 연다. 저장소는 playwright 에 의존하지 않아 `mise run test` 에 들지 않는다 — diff 색 · 줄 맞춤을 고쳤으면 돌린다(`apps/desktop/perf/diff-check/diff-check.tsx` 머리 주석). playwright-core 가 찾는 브라우저 판본이 캐시(`~/Library/Caches/ms-playwright/`)에 없으면 마지막 인자로 캐시에 있는 실행 파일(`webkit-<판본>/pw_run.sh`)을 준다 — 보고에 그 판본과 UA 를 적는다
+node apps/desktop/perf/run-headless.cjs webkit http://127.0.0.1:<포트>/index.html __diffCheck <playwright-core 경로> [webkit 실행 파일]   # diff 뷰의 계산된 색 · 보기 전환 스크롤을 헤드리스 WebKit 에서 본다(창을 띄우지 않는다). 먼저 `pnpm --filter @pitwall/desktop exec vite build perf/diff-check --config vite.config.ts --outDir <폴더> --emptyOutDir --base ./` 한 폴더를 127.0.0.1 정적 서버로 연다. 브라우저가 있어야 해서 `mise run test` 에 들지 않는다 — diff 색 · 줄 맞춤을 고쳤으면 돌린다(`apps/desktop/perf/diff-check/diff-check.tsx` 머리 주석). playwright-core 가 찾는 브라우저 판본이 캐시(`~/Library/Caches/ms-playwright/`)에 없으면 마지막 인자로 캐시에 있는 실행 파일(`webkit-<판본>/pw_run.sh`)을 준다 — 보고에 그 판본과 UA 를 적는다
 node apps/desktop/perf/screens/shoot.mjs <지은 앱 폴더> <그림 폴더>   # 가짜 Host · 가짜 자료로 앱 화면 전부를 헤드리스 브라우저에서 찍는다. 옮기기 전 · 후의 빌드를 픽셀 · 크기 · 키보드 · 속도로 견주는 것과 준비는 `apps/desktop/perf/screens/README.md`
 node apps/desktop/perf/run-headless.cjs webkit http://127.0.0.1:<포트>/index.html __buttonCheck <playwright-core 경로> [webkit 실행 파일]   # 공용 단추(`src/ui/button.tsx`)의 변형 다섯이 라이트 · 다크에서 실제로 토큰 색으로 칠해지는지 본다. 빌드는 `pnpm --filter @pitwall/desktop exec vite build perf/button-check --config perf/button-check/vite.config.ts --outDir <폴더> --emptyOutDir --base ./`(키맵 제공자 대역이 든 설정). 같은 페이지에 `?dialog=<이름>&theme=<light|dark>` 를 주면 대화상자 하나를 그린다 — 스크린숏용이고 검사는 하지 않는다(`apps/desktop/perf/button-check/button-check.tsx` 머리 주석). 단추의 변형 클래스나 그 토큰을 고쳤으면 돌린다
 node apps/desktop/perf/run-headless.cjs webkit http://127.0.0.1:<포트>/index.html __fontCheck <playwright-core 경로> [webkit 실행 파일]   # 글자 크기 토큰(`text-ui-xs` · `sm` · `base` · `lg`)의 계산된 크기 · 줄 높이를 헤드리스 WebKit 에서 본다. 빌드는 단추 검사와 같은 설정으로 `pnpm --filter @pitwall/desktop exec vite build perf/font-check --config perf/button-check/vite.config.ts --outDir <폴더> --emptyOutDir --base ./`. `?scene=<이름>` 을 주면 대화상자 · 상태바 하나를 그려 글이 든 요소마다 크기 · 줄 높이를 적는다 — 같은 페이지를 바꾸기 전 소스에 놓고 빌드해 전 · 후를 견준다(`apps/desktop/perf/font-check/font-check.tsx` 머리 주석). 글자 크기 토큰이나 그 줄 높이를 고쳤으면 돌린다
@@ -397,6 +398,24 @@ MIT 프로젝트라 의존성은 허용형 라이선스만 쓴다(`docs/design/0
 - npm 은 개발 의존성에 한해 패키지 단위 예외를 `licenses/npm-exceptions.toml` 에 둔다. 항목마다 `package`·`allow`·`reason` 을 모두 쓴다. 같은 패키지가 배포 의존성(`pnpm licenses list --prod`)에 나타나면 검사가 실패하고, 쓰이지 않는 예외는 경고가 난다(지금은 빌드 도구 경유 `caniuse-lite` 의 CC-BY-4.0).
 - 의존성이 아니라 코드·데이터를 저장소에 복사해 넣었으면 그 고지는 `licenses/vendored.md` 에 손으로 쓰고 `mise run notices` 를 돌린다.
 - npm 검사는 지금 OS 에 설치된 패키지만 본다. 다른 OS 전용 바이너리 패키지는 CI 의 해당 OS 잡이 본다.
+
+## 화면 캡처
+
+자주 보는 화면을 찍어 Capturebound(`.capturebound.json`)에 올리고 사람의 피드백을 받는다. 로그인은 컴퓨터마다 한 번 사람이 터미널에서 `pnpm exec capturebound login` 으로 한다. 받은 피드백은 `capturebound` 스킬의 순서로 처리한다.
+
+```bash
+pnpm exec playwright install chromium            # 처음 한 번
+mise run captures                                # 앱을 지어 찍고, 그림 폴더를 마지막 줄에 적는다
+pnpm exec capturebound push <그림 폴더> --dry-run   # 화면 키를 확인한다
+pnpm exec capturebound push <그림 폴더>
+```
+
+- 찍는 화면은 `apps/desktop/perf/screens/captures.mjs` 의 `SHOTS` 에 더하고, 보이는 이름은 `capturebound.yaml` 에 적는다. **키는 한 번 올리면 바꾸지 않는다.** 바꾸면 새 화면이 되고 지난 버전과 피드백은 옛 키에 남는다.
+- **올린 캡처는 지울 수 없다.** 같은 폴더의 지어낸 자료로만 찍고, 실제로 쓰는 앱의 화면을 올리지 않는다. 자료나 장면을 고쳤으면 그림을 열어 본 뒤 올린다.
+- **코드가 같으면 그림도 같아야 한다.** 장면을 더했으면 두 번 찍어 파일이 같은지 본다(실행마다 새 폴더가 생긴다). 글꼴이 운영체제마다 달라 macOS 에서만 찍는다.
+- 설정 이름의 설명처럼 Rust 가 주는 글은 가짜 자료(`data.mjs`)의 것이다. 그 글에 달린 피드백은 Rust 의 원문을 보고 판단한다.
+- 빌드, 훅, CI 는 Capturebound 를 부르지 않는다.
+- `capturebound-mcp` 의 버전을 올리면 스킬을 다시 복사한다: `cp node_modules/capturebound-mcp/skill/SKILL.md .ruler/skills/capturebound/`
 
 ## CI
 

@@ -3,7 +3,7 @@
 //   pnpm --filter @pitwall/desktop exec vite build perf/result-grid --config perf/result-grid/vite.config.ts --outDir <폴더> --emptyOutDir --base ./
 //   PLAYWRIGHT=<playwright-core 폴더> node apps/desktop/perf/result-grid/run.mjs <폴더> [회수=5] [webkit|chromium] [브라우저 실행 파일]
 //
-// 회마다 페이지를 새로 연다(앞 회의 JIT · 캐시가 이어지지 않게). playwright-core 는 저장소 의존성이 아니다(측정 도구) — 설치된 것의
+// 회마다 페이지를 새로 연다(앞 회의 JIT · 캐시가 이어지지 않게). 어느 playwright-core 로 잴지 그
 // 폴더를 `PLAYWRIGHT` 로 준다. 결과는 회마다 한 줄 JSON 이고, 마지막 줄이 중앙값과 판정이다(첫 화면 500 ms, 스크롤은 갱신을 놓치지
 // 않은 프레임 95% 이상 · 간격 중앙값 17 ms 이하 — docs/design/06-roadmap.md 「스크롤 60fps」).
 

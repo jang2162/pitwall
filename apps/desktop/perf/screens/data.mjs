@@ -155,9 +155,14 @@ const KEYS = [
       default: 10,
     },
   ),
-  setting("lsp.*.enabled", { kind: "bool" }, "both", "언어 서버를 켠다"),
-  setting("open_with.default", { kind: "text" }, "both", "「다른 앱으로 열기」 의 기본 앱"),
-  setting("files.exclude", { kind: "textList" }, "both", "트리와 검색에서 뺄 경로"),
+  setting("lsp.*.enabled", { kind: "bool" }, "both", "언어 서버 사용"),
+  setting(
+    "open_with.default",
+    { kind: "text" },
+    "both",
+    "기본 외부 도구(⌘⌥E)의 ID. 비워 두면 ‘다음에서 열기’ 창이 열립니다",
+  ),
+  setting("files.exclude", { kind: "textList" }, "both", "파일 트리와 검색에서 제외할 경로"),
   setting("sample.api_token", { kind: "text" }, "both", "예시 비밀 값", {
     secret: true,
     agentWritable: false,

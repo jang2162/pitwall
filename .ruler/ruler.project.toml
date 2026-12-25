@@ -48,3 +48,8 @@ default_agents = ["claude", "codex", "opencode"]
 
 [agents.claude]
 output_path = "AGENTS.md"
+
+[mcp_servers.capturebound]
+type = "stdio"
+command = "pnpm"
+args = ["exec", "capturebound-mcp"]

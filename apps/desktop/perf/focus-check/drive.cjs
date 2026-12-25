@@ -1,5 +1,5 @@
 // 포커스 검사 페이지(focus-check.tsx)를 헤드리스 WebKit 에서 키보드로 밟고 판정한다. 키는 Playwright 의 `page.keyboard` 로 페이지에
-// 넣는다 — OS 에 키를 보내지 않아 화면 잠금 · 앞 창과 상관없다. 저장소는 playwright 에 의존하지 않으므로 그 설치본 경로를 넘긴다.
+// 넣는다 — OS 에 키를 보내지 않아 화면 잠금 · 앞 창과 상관없다. 어느 playwright 로 열지 그 설치본 경로를 넘긴다.
 //
 //   node apps/desktop/perf/focus-check/drive.cjs <페이지 주소(index.html)> <playwright-core 경로> <스크린숏 폴더> <접두어> [webkit 실행 파일]
 //

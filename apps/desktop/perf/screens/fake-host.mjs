@@ -58,11 +58,11 @@ export function rpcDefaults() {
 }
 
 /** 페이지 안에서 돈다(`page.addInitScript`). 밖의 이름을 쓰지 않는다. */
-export function installFakeNative({ defaults, answers, label, tabs, fixedTime }) {
+export function installFakeNative({ defaults, answers, label, tabs, fixedTime, frozen }) {
   if (fixedTime) {
     const start = performance.now();
     const real = Date;
-    const now = () => fixedTime + (performance.now() - start);
+    const now = () => (frozen ? fixedTime : fixedTime + (performance.now() - start));
     globalThis.Date = class extends real {
       constructor(...args) {
         super(...(args.length ? args : [now()]));

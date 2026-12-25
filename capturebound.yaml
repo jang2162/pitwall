@@ -1,0 +1,20 @@
+# 화면 키마다 보이는 이름이다. 찍는 것은 apps/desktop/perf/screens/captures.mjs 다.
+screens:
+  - { key: welcome/projects, name: 새 탭 · 프로젝트 }
+  - { key: welcome/remote-hosts, name: 새 탭 · 원격 호스트 }
+  - { key: welcome/new-project, name: 새 프로젝트 창 }
+  - { key: project/editor, name: 에디터 }
+  - { key: project/search, name: 통합 검색 }
+  - { key: project/commit, name: 커밋 }
+  - { key: project/git-log, name: Git 로그 }
+  - { key: project/push, name: 푸시 창 }
+  - { key: project/conflicts, name: 충돌 파일 창 }
+  - { key: project/run, name: 실행 }
+  - { key: project/run-confirm, name: 첫 실행 확인 창 }
+  - { key: project/debug, name: 디버그 }
+  - { key: project/db-console, name: DB 콘솔 }
+  - { key: project/db-connection, name: DB 연결 창 }
+  - { key: project/agent-approval, name: 에이전트 승인 창 }
+  - { key: settings/global, name: 전역 설정 }
+  - { key: settings/agents, name: MCP 설정 }
+  - { key: settings/project, name: 프로젝트 설정 }

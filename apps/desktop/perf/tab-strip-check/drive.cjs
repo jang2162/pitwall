@@ -1,5 +1,5 @@
 // 탭 줄 검사 페이지(tab-strip-check.tsx)를 헤드리스 WebKit 에서 마우스 · 키보드로 조작하고 판정한다. 입력은 Playwright 가 페이지에
-// 넣는다 — OS 에 보내지 않는다. 저장소는 playwright 에 의존하지 않으므로 그 설치본 경로를 넘긴다.
+// 넣는다 — OS 에 보내지 않는다. 어느 playwright 로 열지 그 설치본 경로를 넘긴다.
 //
 //   node apps/desktop/perf/tab-strip-check/drive.cjs <페이지 주소(index.html)> <playwright-core 경로> <스크린숏 폴더>
 //

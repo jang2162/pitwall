@@ -1,4 +1,4 @@
-// perf/* 하네스 · 검사 페이지를 헤드리스 브라우저로 연다(창을 앞에 띄우지 않는다). 저장소는 playwright 에 의존하지 않으므로 그
+// perf/* 하네스 · 검사 페이지를 헤드리스 브라우저로 연다(창을 앞에 띄우지 않는다). 어느 playwright 로 열지 그
 // 설치본 경로를 넘긴다.
 //
 //   node apps/desktop/perf/run-headless.cjs <webkit|chromium> <url> <window 전역 이름> <playwright-core 경로> [브라우저 실행 파일]

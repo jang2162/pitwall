@@ -9,7 +9,7 @@
 // 2000 --perf-fixture`)로도 된다 — `?data=` 없이 `log-100k.json` 을 읽으니 그 이름으로 둔다.
 //
 // `vite build` 는 `--emptyOutDir` 없이 — 덤프가 같은 폴더에 있다. 회마다 페이지를 새로 연다(앞 회의 JIT · 캐시가 이어지지 않게).
-// playwright-core 는 저장소 의존성이 아니다(측정 도구) — 설치된 것의 폴더를 `PLAYWRIGHT` 로 준다. 결과는 회마다 한 줄 JSON.
+// 어느 playwright-core 로 잴지 그 폴더를 `PLAYWRIGHT` 로 준다. 결과는 회마다 한 줄 JSON.
 
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
