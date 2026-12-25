@@ -59,6 +59,11 @@ const REGIONS = [
 function detail(over: Partial<GitConflictDetail> = {}): GitConflictDetail {
   return {
     workTree: "/repo",
+    sides: {
+      mine: "ours",
+      ours: { role: "head", branch: "main", commit: null, subject: null },
+      theirs: { role: "commit", branch: "theirs", commit: null, subject: null },
+    },
     file: {
       path: "both.txt",
       kind: "bothModified",

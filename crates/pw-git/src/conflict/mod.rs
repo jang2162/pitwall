@@ -26,6 +26,7 @@
 
 pub mod merge;
 pub mod methods;
+pub mod sides;
 
 #[cfg(test)]
 mod tests;
@@ -92,6 +93,7 @@ impl Git {
         let [base, ours, theirs] = sides.map(|s| s.map(Side::into_rpc));
         Ok(GitConflictDetail {
             work_tree: crate::status::display(&opened.target.work_tree),
+            sides: sides::read(&opened.repo),
             file,
             version,
             base,
@@ -502,6 +504,7 @@ fn list(opened: &Opened) -> Result<GitConflicts, RpcError> {
     }
     Ok(GitConflicts {
         work_tree: crate::status::display(&opened.target.work_tree),
+        sides: sides::read(repo),
         files,
     })
 }

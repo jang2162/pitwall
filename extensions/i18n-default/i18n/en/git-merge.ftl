@@ -62,6 +62,26 @@ git-merge-result-aborted = { $kind } aborted
 # $action: what was being done (the action name)
 git-merge-result-failed = { $action } failed
 
+## The two sides of a conflict. Git's ours and theirs swap in a rebase, so these words are not used (src/git/merge/sides.tsx).
+
+# $side: mine (your change) · other (the other change) · current (HEAD, when Pitwall cannot tell whose it is) · incoming (what was being applied, such as a stash)
+git-merge-side = { $side ->
+        [mine] Yours
+        [other] Theirs
+        [current] Current
+       *[incoming] Incoming
+    }
+# $role: head · onto · commit · revert · patch · unknown, $name: whichever of "branch · short hash subject" is known
+git-merge-side-name = { $role ->
+        [revert] Undoing { $name }
+        [patch] Patch { $name }
+       *[other] { $name }
+    }
+# $label: git-merge-side, $name: git-merge-side-name
+git-merge-side-titled = { $label }: { $name }
+# Git kept no record of what was applied
+git-merge-side-unknown = Changes from a stash, a squash or similar
+
 ## Conflicts dialog.
 
 git-merge-conflicts-title = Conflicted Files
@@ -69,8 +89,6 @@ git-merge-conflicts-loading = Reading conflicts…
 git-merge-conflicts-empty = No conflicts
 # $message: the error text
 git-merge-conflicts-failed = Could not read the conflicts: { $message }
-git-merge-conflicts-ours = Accept Yours
-git-merge-conflicts-theirs = Accept Theirs
 git-merge-conflicts-merge = Merge…
 git-merge-conflicts-close = Close
 git-merge-conflicts-changed = The file changed in the meantime and was left alone — the list was read again
@@ -78,10 +96,20 @@ git-merge-conflicts-changed = The file changed in the meantime and was left alon
 git-merge-conflict-kind = { $kind ->
         [bothModified] both modified
         [bothAdded] both added
-        [addedByUs] added by us
+        [addedByUs] added by you
         [addedByThem] added by them
-        [deletedByUs] deleted by us
+        [deletedByUs] deleted by you
         [deletedByThem] deleted by them
+       *[other] both deleted
+    }
+# The same kinds when Pitwall cannot tell whose side is whose. $kind: as above
+git-merge-conflict-kind-unknown = { $kind ->
+        [bothModified] both modified
+        [bothAdded] both added
+        [addedByUs] added in current
+        [addedByThem] added in incoming
+        [deletedByUs] deleted in current
+        [deletedByThem] deleted in incoming
        *[other] both deleted
     }
 # Why Merge… is off. $reason: binary · large · deleted · submodule · symlink · other
@@ -102,9 +130,7 @@ git-merge-loading = Reading the conflict…
 # $message: the error text
 git-merge-failed = Could not read the conflict: { $message }
 git-merge-gone = This file is no longer in conflict
-git-merge-pane-ours = Yours (ours)
 git-merge-pane-result = Result
-git-merge-pane-theirs = Theirs
 # $count: conflicts not picked yet
 git-merge-unresolved = { $count ->
         [0] All conflicts picked
@@ -117,11 +143,16 @@ git-merge-compare-base = Compare with Base
 git-merge-previous = Previous Conflict
 git-merge-next = Next Conflict
 git-merge-save = Save and Resolve
-git-merge-apply-ours = Apply to result (≫)
-git-merge-apply-theirs = Apply to result (≪)
+git-merge-apply-left = Apply to result (≫)
+git-merge-apply-right = Apply to result (≪)
 git-merge-ignore = Ignore (✕)
-git-merge-pick-ours = Resolve with Yours
-git-merge-pick-theirs = Resolve with Theirs
+# $side: as in git-merge-side
+git-merge-pick = { $side ->
+        [mine] Resolve with Yours
+        [other] Resolve with Theirs
+        [current] Resolve with Current
+       *[incoming] Resolve with Incoming
+    }
 git-merge-side-missing = This side has no file (picking it deletes the file)
 # $count: conflicts not picked yet
 git-merge-save-unresolved-title = { $count ->

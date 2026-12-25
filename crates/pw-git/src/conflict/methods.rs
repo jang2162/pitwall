@@ -10,6 +10,7 @@ use pw_fs::methods::FsContent;
 use pw_rpc::{Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
+use super::sides::ConflictSides;
 use crate::status::GitConflict;
 use crate::write::GitWrite;
 
@@ -31,6 +32,8 @@ pub struct GitConflictsParams {
 pub struct GitConflicts {
     /// 저장소의 작업 트리 꼭대기(절대 경로, `git.repo` 의 `workTree` 와 같은 꼴). 파일 경로는 이 아래의 상대 경로다.
     pub work_tree: String,
+    /// 두 쪽의 이름과 어느 쪽이 사람의 것인지. `files` 의 ours · theirs 는 git 의 뜻 그대로다.
+    pub sides: ConflictSides,
     /// 충돌 중인 경로(index 에 단계 1~3 이 있는 것). 경로순.
     pub files: Vec<ConflictFile>,
 }
@@ -94,6 +97,8 @@ pub struct GitConflictParams {
 #[serde(rename_all = "camelCase")]
 pub struct GitConflictDetail {
     pub work_tree: String,
+    /// 목록(`git.conflicts`)의 `sides` 와 같다.
+    pub sides: ConflictSides,
     /// 목록(`git.conflicts`)의 그 항목.
     pub file: ConflictFile,
     /// 작업 트리 파일의 지금 `version`(`fs.read` 와 같은 값) — `content` · `side` 로 풀 때 `expectedVersion` 으로 돌려준다. 일반
@@ -204,7 +209,7 @@ pub struct ConflictChoice {
     pub expected_version: Option<String>,
 }
 
-/// 해결에서 고르는 쪽.
+/// 해결에서 고르는 쪽. git 의 뜻이다(`git checkout --ours|--theirs`) — rebase 중이면 사람의 커밋은 `theirs` 다([`ConflictSides`]).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
@@ -233,7 +238,7 @@ pub struct GitConflictResolveParams {
 
 rpc_method! {
     /// 충돌 중인 경로 목록: index 단계로 가른 종류(양쪽 수정 · 우리/그쪽 삭제 · 양쪽 추가 …)와 바이너리 · 서브모듈 · 심링크 표시.
-    /// 저장소가 없으면 invalid params.
+    /// ours · theirs 는 git 의 뜻이고, 어느 쪽이 사람의 것인지는 `sides.mine` 이다(rebase 중이면 theirs). 저장소가 없으면 invalid params.
     pub GitConflictsMethod: "git.conflicts" {
         params: GitConflictsParams,
         result: GitConflicts,

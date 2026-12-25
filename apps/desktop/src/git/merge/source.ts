@@ -9,6 +9,7 @@
 import {
   type ConflictFile,
   type ConflictPick,
+  type ConflictSides,
   type GitConflictDetail,
   type GitConflictResolveParams,
   type GitConflicts,
@@ -47,15 +48,37 @@ export function isGone(e: unknown): boolean {
   return e instanceof RpcCallError && e.code === ERROR_CODE.NOT_FOUND;
 }
 
-/** 한쪽을 고른다: 먼저 get 으로 지금 `version` 을 받아 그것을 싣는다. */
+/** 화면이 보인 충돌: 그 파일의 단계와 두 쪽의 이름. */
+export interface ShownConflict {
+  file: ConflictFile;
+  sides: ConflictSides;
+  /** 화면이 받은 `version`. 목록은 받지 않는다. */
+  version?: string | null;
+}
+
+/**
+ * 한쪽을 고른다: 먼저 get 으로 지금 `version` 을 받아 그것을 싣는다. 그 충돌이 화면이 보인 것과 다르면(터미널에서 rebase 를 계속해
+ * 같은 파일이 다른 커밋에서 다시 충돌했다 등) 아무것도 고르지 않고 `undefined` — 단추의 「내 버전」 이 다른 쪽을 가리키게 됐을 수 있다.
+ */
 export async function pickSide(
   source: MergeSource,
-  path: string,
   pick: ConflictPick,
+  shown: ShownConflict,
   worktree: string | undefined,
-): Promise<GitConflicts> {
-  const { version } = await source.conflict(path, worktree);
-  return source.resolve({ path, side: { pick, expectedVersion: version } }, worktree);
+): Promise<GitConflicts | undefined> {
+  const { path } = shown.file;
+  const now = await source.conflict(path, worktree);
+  if (!sameConflict(shown, now) || (shown.version !== undefined && shown.version !== now.version))
+    return undefined;
+  return source.resolve({ path, side: { pick, expectedVersion: now.version } }, worktree);
+}
+
+/** 세 단계의 내용과 두 쪽의 이름이 같다. */
+export function sameConflict(a: ShownConflict, b: ShownConflict): boolean {
+  return (
+    (["base", "ours", "theirs"] as const).every((s) => a.file[s]?.id === b.file[s]?.id) &&
+    JSON.stringify(a.sides) === JSON.stringify(b.sides)
+  );
 }
 
 /** 3-way 머지 문서로 열 수 없는 까닭(한쪽 고르기만 — 결정 M2-D4, M2-11 의 `large`). 열 수 있으면 `undefined`. */

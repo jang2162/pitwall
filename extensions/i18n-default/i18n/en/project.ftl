@@ -713,10 +713,10 @@ git-status-conflicted = Conflict
 git-status-conflict-both-modified = Conflict: both modified
 git-status-conflict-both-added = Conflict: both added
 git-status-conflict-both-deleted = Conflict: both deleted
-git-status-conflict-added-by-us = Conflict: added by us
-git-status-conflict-added-by-them = Conflict: added by them
-git-status-conflict-deleted-by-us = Conflict: deleted by us
-git-status-conflict-deleted-by-them = Conflict: deleted by them
+git-status-conflict-added-by-us = Conflict: added on one side
+git-status-conflict-added-by-them = Conflict: added on one side
+git-status-conflict-deleted-by-us = Conflict: deleted on one side
+git-status-conflict-deleted-by-them = Conflict: deleted on one side
 # $change: the change name (git-status-*)
 git-status-staged = Staged: { $change }
 # $change: the change name (git-status-*)

@@ -2,7 +2,8 @@
 //
 // - 연 때 `git.conflict.get` 으로 세 쪽 · 자동 병합 결과 · 구간을 읽는다(M2-11). 자동 병합 결과가 없으면(바이너리 · 5 MiB 초과 ·
 //   한쪽에서 지움 · 서브모듈 · 심링크) 머지 칸 대신 한쪽 고르기만 보인다.
-// - 세 칸: 왼쪽 ours(읽기 전용) · 가운데 결과 · 오른쪽 theirs(읽기 전용). 결과 칸은 코드 에디터(M1-09 의 `EDITOR_FEATURES` —
+// - 세 칸: 왼쪽 내 버전(읽기 전용) · 가운데 결과 · 오른쪽 상대 버전(읽기 전용). git 의 ours · theirs 가 어느 칸인지는 sides.tsx 가
+//   정한다(rebase 면 왼쪽이 theirs 다). 결과 칸은 코드 에디터(M1-09 의 `EDITOR_FEATURES` —
 //   구문 강조 · 찾기 · 편집 키)를 그대로 쓰고, undo 기록 · 구문 세션은 이 칸의 것이다(파일 문서 모델에 들지 않는다). 양옆은
 //   리비전 파일과 같은 읽기 전용 강조(M2-15). 세 칸은 구간마다 줄을 맞추고 스크롤을 함께 한다(merge-panes.ts).
 // - `clean`(충돌 구간 0개)이어도 index 는 충돌이다 — 고를 충돌 없이 세 칸으로 보이고 저장으로 푼다.
@@ -24,7 +25,13 @@ import {
   lineNumbers,
   type ViewUpdate,
 } from "@codemirror/view";
-import type { ConflictPick, GitConflictDetail, Judgment, RpcClient } from "@pitwall/rpc-client";
+import type {
+  ConflictPick,
+  ConflictSides,
+  GitConflictDetail,
+  Judgment,
+  RpcClient,
+} from "@pitwall/rpc-client";
 import { RpcCallError } from "@pitwall/rpc-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -66,6 +73,7 @@ import {
   alignSpacers,
   compareWithBase,
   type Pane,
+  type RegionLabels,
   resultPaneExtension,
   setSideStates,
   setSpacers,
@@ -78,7 +86,8 @@ import {
   type MergeSession,
   mergeSession,
 } from "./merge-sessions";
-import { isConflict, isGone, mergeSource, pickOnlyReason } from "./source";
+import { conflictKind, sideLabel, sideOrder, SidesLegend, sideTitle } from "./sides";
+import { isConflict, isGone, mergeSource, pickOnlyReason, pickSide, sameConflict } from "./source";
 import { type GitMergeStrings, useGitMergeStrings } from "./strings";
 
 function errorText(e: unknown): string {
@@ -218,11 +227,9 @@ function PickOnly({
     if (!source) return;
     setBusy(true);
     try {
-      const { files } = await source.resolve(
-        { path, side: { pick: side, expectedVersion: detail.version } },
-        worktree,
-      );
-      resolved(files.length);
+      const left = await pickSide(source, side, detail, worktree);
+      if (left) resolved(left.files.length);
+      else notify({ level: "warning", title: T.conflicts.changed });
     } catch (e) {
       if (isConflict(e) || isGone(e)) notify({ level: "warning", title: T.conflicts.changed });
       else if (!(e instanceof RpcCallError && e.code === GIT_FAILED))
@@ -239,10 +246,11 @@ function PickOnly({
     >
       <p className="font-mono text-ui-sm text-ui-foreground">{path}</p>
       <p className="text-ui-muted-foreground">
-        {T.conflicts.kind(detail.file.kind)} — {T.conflicts.pickOnly(reason)}
+        {conflictKind(T, detail.sides, detail.file.kind)} — {T.conflicts.pickOnly(reason)}
       </p>
+      <SidesLegend sides={detail.sides} strings={T} />
       <div className="flex gap-2">
-        {(["ours", "theirs"] as const).map((side) => (
+        {sideOrder(detail.sides).map((side) => (
           <Button
             key={side}
             data-git-pick={side}
@@ -250,7 +258,7 @@ function PickOnly({
             title={missing(side) ? T.doc.sideMissing : undefined}
             onClick={() => void pick(side)}
           >
-            {side === "ours" ? T.doc.pickOurs : T.doc.pickTheirs}
+            {T.doc.pick(sideLabel(detail.sides, side))}
           </Button>
         ))}
       </div>
@@ -467,9 +475,7 @@ function MergeView({
         // 다시 읽는다. 세 쪽이 그대로면 결과 칸은 두고 `version` 만 새로.
         try {
           const again = await source.conflict(path, worktree);
-          const same = (["base", "ours", "theirs"] as const).every(
-            (s) => again[s]?.id === detail[s]?.id,
-          );
+          const same = sameConflict(again, detail);
           session.version = again.version;
           notify({ level: "warning", title: T.doc.saveConflict });
           if (!same) onGone();
@@ -500,9 +506,11 @@ function MergeView({
     };
     if (!parents.ours || !parents.result || !parents.theirs) return;
     const ctx = latestContext.current;
-    const labels = (side: MergeSide) => ({
-      apply: side === "ours" ? T.doc.applyOurs : T.doc.applyTheirs,
+    const [left] = sideOrder(detail.sides);
+    const labels = (side: MergeSide): RegionLabels => ({
+      apply: side === left ? T.doc.applyLeft : T.doc.applyRight,
       ignore: T.doc.ignore,
+      arrow: side === left ? "≫" : "≪",
     });
     const baseCompartments = { ours: new Compartment(), theirs: new Compartment() };
     const sideView = (side: MergeSide) => {
@@ -666,6 +674,8 @@ function MergeView({
     v.focus();
   };
 
+  const [left, right] = sideOrder(detail.sides);
+  const panes: readonly Pane[] = [left, "result", right];
   return (
     <div data-git-merge={path} className="flex h-full min-h-0 flex-col bg-editor-background">
       <div
@@ -714,14 +724,17 @@ function MergeView({
         </Button>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-3">
-        {(["ours", "result", "theirs"] as const satisfies readonly Pane[]).map((pane) => (
+        {panes.map((pane) => (
           <section
             key={pane}
-            aria-label={paneLabel(T, pane)}
+            aria-label={paneLabel(T, detail.sides, pane)}
             className="flex min-h-0 min-w-0 flex-col border-r border-ui-border last:border-r-0"
           >
-            <div className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
-              {paneLabel(T, pane)}
+            <div
+              title={paneLabel(T, detail.sides, pane)}
+              className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
+            >
+              {paneLabel(T, detail.sides, pane)}
             </div>
             <div
               ref={hosts[pane]}
@@ -739,8 +752,8 @@ function MergeView({
   );
 }
 
-function paneLabel(T: GitMergeStrings, pane: Pane): string {
-  return pane === "ours" ? T.doc.ours : pane === "theirs" ? T.doc.theirs : T.doc.result;
+function paneLabel(T: GitMergeStrings, sides: ConflictSides, pane: Pane): string {
+  return pane === "result" ? T.doc.result : sideTitle(T, sides, pane);
 }
 
 function unresolvedCount(input: MergeInput): number {

@@ -10,6 +10,8 @@ mod read;
 #[cfg(unix)]
 mod resolve;
 #[cfg(unix)]
+mod sides;
+#[cfg(unix)]
 mod untrusted;
 #[cfg(unix)]
 mod view_fixture;

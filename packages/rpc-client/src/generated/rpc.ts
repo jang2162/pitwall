@@ -642,7 +642,7 @@ export type UnaryMethods = {
 	"git.conflict.resolve": { params: GitConflictResolveParams; result: GitConflicts };
 	/**
 	 * 충돌 중인 경로 목록: index 단계로 가른 종류(양쪽 수정 · 우리/그쪽 삭제 · 양쪽 추가 …)와 바이너리 · 서브모듈 · 심링크 표시.
-	 * 저장소가 없으면 invalid params.
+	 * ours · theirs 는 git 의 뜻이고, 어느 쪽이 사람의 것인지는 `sides.mine` 이다(rebase 중이면 theirs). 저장소가 없으면 invalid params.
 	 */
 	"git.conflicts": { params: GitConflictsParams; result: GitConflicts };
 	/**
@@ -2041,7 +2041,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.commit.template": {"name":"git.commit.template","kind":"unary","tier":"read","roles":["owner"],"params":"GitCommitTemplateParams","output":"GitCommitTemplate","doc":" `commit.template` 파일의 내용(머리 주석) — 창이 비어 있는 메시지 칸에 미리 채운다. 미신뢰 프로젝트는 저장소 안의 설정이\n 정한 경로를 읽지 않는다.\n","mcp":null,"fileScope":false},
 	"git.conflict.get": {"name":"git.conflict.get","kind":"unary","tier":"read","roles":["owner"],"params":"GitConflictParams","output":"GitConflictDetail","doc":" 충돌 경로 하나: base · ours · theirs 내용과 자동 병합 결과 · 구간(diff3). 충돌 중이 아닌 경로면 not found.\n","mcp":null,"fileScope":false},
 	"git.conflict.resolve": {"name":"git.conflict.resolve","kind":"unary","tier":"write","roles":["owner"],"params":"GitConflictResolveParams","output":"GitConflicts","doc":" 충돌 경로 하나를 해결한다. 작업 트리 파일이 `expectedVersion` 그대로일 때만(아니면 `CONFLICT`): `content` 면 파일에 쓰고\n (원자 쓰기, 프로젝트 파일 쓰기와 같은 경로 규칙 — 앞 폴더가 심링크면 거절) `git add`, `side` 면 그쪽을\n `git checkout --ours|--theirs` 로 꺼내 `git add`(지운 쪽이면 `git rm`, 서브모듈이면 index 만). 미저장 문서 확인을 거친다. 해결\n 뒤의 충돌 목록을 돌려준다.\n","mcp":null,"fileScope":false},
-	"git.conflicts": {"name":"git.conflicts","kind":"unary","tier":"read","roles":["owner"],"params":"GitConflictsParams","output":"GitConflicts","doc":" 충돌 중인 경로 목록: index 단계로 가른 종류(양쪽 수정 · 우리/그쪽 삭제 · 양쪽 추가 …)와 바이너리 · 서브모듈 · 심링크 표시.\n 저장소가 없으면 invalid params.\n","mcp":null,"fileScope":false},
+	"git.conflicts": {"name":"git.conflicts","kind":"unary","tier":"read","roles":["owner"],"params":"GitConflictsParams","output":"GitConflicts","doc":" 충돌 중인 경로 목록: index 단계로 가른 종류(양쪽 수정 · 우리/그쪽 삭제 · 양쪽 추가 …)와 바이너리 · 서브모듈 · 심링크 표시.\n ours · theirs 는 git 의 뜻이고, 어느 쪽이 사람의 것인지는 `sides.mine` 이다(rebase 중이면 theirs). 저장소가 없으면 invalid params.\n","mcp":null,"fileScope":false},
 	"git.containedIn": {"name":"git.containedIn","kind":"unary","tier":"read","roles":["owner"],"params":"GitRevParams","output":"GitContainedIn","doc":" 그 커밋을 담은(조상으로 가진) 브랜치 · 원격 브랜치 · 태그. 모든 ref 에서 이력을 걷는다 — 커밋 상세를 연 뒤 따로 부른다.\n","mcp":null,"fileScope":false},
 	"git.diff": {"name":"git.diff","kind":"unary","tier":"read","roles":["owner"],"params":"GitDiffParams","output":"GitDiff","doc":" 두 쪽(커밋 · index · 작업 트리)의 diff: 바뀐 파일 목록(상태 · 이름 바뀜 · 모드 · 바이너리 · 서브모듈 포인터 · 생성 파일 ·\n 대용량)과 파일별 hunk(`git diff --find-renames -U3` 과 같다). 저장소가 없으면 invalid params.\n","mcp":null,"fileScope":false},
 	"git.discard": {"name":"git.discard","kind":"unary","tier":"write","roles":["owner"],"params":"GitDiscardParams","output":"GitDiscardResult","doc":" 작업 트리의 변경을 버린다(`git restore --worktree` — index 의 것으로). `confirmed: true` 가 있어야 한다(결정 M2-D6 ①).\n untracked · intent-to-add 경로는 지우지도 비우지도 않고 `untracked` 로 돌려준다. 작업 트리가 바뀌므로 미저장 문서를 먼저 확인한다(M2-06).\n","mcp":null,"fileScope":false},
@@ -2972,7 +2972,7 @@ export type ConflictFile = {
 	tooLarge: boolean,
 };
 
-/**  해결에서 고르는 쪽. */
+/**  해결에서 고르는 쪽. git 의 뜻이다(`git checkout --ours|--theirs`) — rebase 중이면 사람의 커밋은 `theirs` 다([`ConflictSides`]). */
 export type ConflictPick = "ours" | "theirs";
 
 /**  한 쪽의 내용. `git.blob` 과 같은 꼴이다. */
@@ -2986,6 +2986,38 @@ export type ConflictSide = {
 	/**  텍스트면 그 글(앞의 BOM 을 뺀 것 — `fs.read` 와 같은 규칙). 바이너리 · 서브모듈 · 대용량이면 `null`. 심링크면 대상 경로다. */
 	content: FsContent | null,
 	judgment: Judgment | null,
+};
+
+/**  한 쪽을 사람이 알아볼 이름. */
+export type ConflictSideName = {
+	role: ConflictSideRole,
+	/**  브랜치의 짧은 이름. rebase 의 `theirs` 는 옮기는 브랜치다. 모르면 `null`. */
+	branch: string | null,
+	/**  커밋(전체 해시). 모르면 `null`. */
+	commit: string | null,
+	/**  그 커밋이나 패치의 제목. `head` · `onto` 는 `null`(브랜치 이름이 뜻을 말한다). */
+	subject: string | null,
+};
+
+export type ConflictSideRole = 
+/**  지금 HEAD. */
+"head" | 
+/**  rebase 로 옮겨 갈 대상. 뒤 단계에서는 이미 옮긴 커밋도 든다. */
+"onto" | 
+/**  들여오는 커밋. */
+"commit" | 
+/**  그 커밋을 되돌린 내용. */
+"revert" | 
+/**  적용하는 패치(am). */
+"patch" | 
+/**  무엇을 들여왔는지 모른다. */
+"unknown";
+
+export type ConflictSides = {
+	/**  사람의 변경이 있는 쪽(git 의 이름). rebase 중이면 `theirs` 다. 진행 중 작업이 없어 가를 수 없으면 `null`. */
+	mine: ConflictPick | null,
+	ours: ConflictSideName,
+	theirs: ConflictSideName,
 };
 
 /**  index 단계 하나. */
@@ -6335,6 +6367,8 @@ export type GitConflict =
 
 export type GitConflictDetail = {
 	workTree: string,
+	/**  목록(`git.conflicts`)의 `sides` 와 같다. */
+	sides: ConflictSides,
 	/**  목록(`git.conflicts`)의 그 항목. */
 	file: ConflictFile,
 	/**
@@ -6382,6 +6416,8 @@ export type GitConflictResolveParams = {
 export type GitConflicts = {
 	/**  저장소의 작업 트리 꼭대기(절대 경로, `git.repo` 의 `workTree` 와 같은 꼴). 파일 경로는 이 아래의 상대 경로다. */
 	workTree: string,
+	/**  두 쪽의 이름과 어느 쪽이 사람의 것인지. `files` 의 ours · theirs 는 git 의 뜻 그대로다. */
+	sides: ConflictSides,
 	/**  충돌 중인 경로(index 에 단계 1~3 이 있는 것). 경로순. */
 	files: ConflictFile[],
 };

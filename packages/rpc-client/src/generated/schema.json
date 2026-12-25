@@ -23912,6 +23912,14 @@
             ],
             "type": "object"
           },
+          "ConflictPick": {
+            "description": "해결에서 고르는 쪽. git 의 뜻이다(`git checkout --ours|--theirs`) — rebase 중이면 사람의 커밋은 `theirs` 다([`ConflictSides`]).",
+            "enum": [
+              "ours",
+              "theirs"
+            ],
+            "type": "string"
+          },
           "ConflictSide": {
             "description": "한 쪽의 내용. `git.blob` 과 같은 꼴이다.",
             "properties": {
@@ -23960,6 +23968,103 @@
               "tooLarge",
               "content",
               "judgment"
+            ],
+            "type": "object"
+          },
+          "ConflictSideName": {
+            "description": "한 쪽을 사람이 알아볼 이름.",
+            "properties": {
+              "branch": {
+                "description": "브랜치의 짧은 이름. rebase 의 `theirs` 는 옮기는 브랜치다. 모르면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commit": {
+                "description": "커밋(전체 해시). 모르면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "$ref": "#/$defs/ConflictSideRole"
+              },
+              "subject": {
+                "description": "그 커밋이나 패치의 제목. `head` · `onto` 는 `null`(브랜치 이름이 뜻을 말한다).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "role",
+              "branch",
+              "commit",
+              "subject"
+            ],
+            "type": "object"
+          },
+          "ConflictSideRole": {
+            "oneOf": [
+              {
+                "const": "head",
+                "description": "지금 HEAD.",
+                "type": "string"
+              },
+              {
+                "const": "onto",
+                "description": "rebase 로 옮겨 갈 대상. 뒤 단계에서는 이미 옮긴 커밋도 든다.",
+                "type": "string"
+              },
+              {
+                "const": "commit",
+                "description": "들여오는 커밋.",
+                "type": "string"
+              },
+              {
+                "const": "revert",
+                "description": "그 커밋을 되돌린 내용.",
+                "type": "string"
+              },
+              {
+                "const": "patch",
+                "description": "적용하는 패치(am).",
+                "type": "string"
+              },
+              {
+                "const": "unknown",
+                "description": "무엇을 들여왔는지 모른다.",
+                "type": "string"
+              }
+            ]
+          },
+          "ConflictSides": {
+            "properties": {
+              "mine": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ConflictPick"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "사람의 변경이 있는 쪽(git 의 이름). rebase 중이면 `theirs` 다. 진행 중 작업이 없어 가를 수 없으면 `null`."
+              },
+              "ours": {
+                "$ref": "#/$defs/ConflictSideName"
+              },
+              "theirs": {
+                "$ref": "#/$defs/ConflictSideName"
+              }
+            },
+            "required": [
+              "mine",
+              "ours",
+              "theirs"
             ],
             "type": "object"
           },
@@ -24278,6 +24383,10 @@
             },
             "type": "array"
           },
+          "sides": {
+            "$ref": "#/$defs/ConflictSides",
+            "description": "목록(`git.conflicts`)의 `sides` 와 같다."
+          },
           "theirs": {
             "anyOf": [
               {
@@ -24301,6 +24410,7 @@
         },
         "required": [
           "workTree",
+          "sides",
           "file",
           "version",
           "base",
@@ -24369,7 +24479,7 @@
             "type": "object"
           },
           "ConflictPick": {
-            "description": "해결에서 고르는 쪽.",
+            "description": "해결에서 고르는 쪽. git 의 뜻이다(`git checkout --ours|--theirs`) — rebase 중이면 사람의 커밋은 `theirs` 다([`ConflictSides`]).",
             "enum": [
               "ours",
               "theirs"
@@ -24503,6 +24613,111 @@
             ],
             "type": "object"
           },
+          "ConflictPick": {
+            "description": "해결에서 고르는 쪽. git 의 뜻이다(`git checkout --ours|--theirs`) — rebase 중이면 사람의 커밋은 `theirs` 다([`ConflictSides`]).",
+            "enum": [
+              "ours",
+              "theirs"
+            ],
+            "type": "string"
+          },
+          "ConflictSideName": {
+            "description": "한 쪽을 사람이 알아볼 이름.",
+            "properties": {
+              "branch": {
+                "description": "브랜치의 짧은 이름. rebase 의 `theirs` 는 옮기는 브랜치다. 모르면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commit": {
+                "description": "커밋(전체 해시). 모르면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "$ref": "#/$defs/ConflictSideRole"
+              },
+              "subject": {
+                "description": "그 커밋이나 패치의 제목. `head` · `onto` 는 `null`(브랜치 이름이 뜻을 말한다).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "role",
+              "branch",
+              "commit",
+              "subject"
+            ],
+            "type": "object"
+          },
+          "ConflictSideRole": {
+            "oneOf": [
+              {
+                "const": "head",
+                "description": "지금 HEAD.",
+                "type": "string"
+              },
+              {
+                "const": "onto",
+                "description": "rebase 로 옮겨 갈 대상. 뒤 단계에서는 이미 옮긴 커밋도 든다.",
+                "type": "string"
+              },
+              {
+                "const": "commit",
+                "description": "들여오는 커밋.",
+                "type": "string"
+              },
+              {
+                "const": "revert",
+                "description": "그 커밋을 되돌린 내용.",
+                "type": "string"
+              },
+              {
+                "const": "patch",
+                "description": "적용하는 패치(am).",
+                "type": "string"
+              },
+              {
+                "const": "unknown",
+                "description": "무엇을 들여왔는지 모른다.",
+                "type": "string"
+              }
+            ]
+          },
+          "ConflictSides": {
+            "properties": {
+              "mine": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ConflictPick"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "사람의 변경이 있는 쪽(git 의 이름). rebase 중이면 `theirs` 다. 진행 중 작업이 없어 가를 수 없으면 `null`."
+              },
+              "ours": {
+                "$ref": "#/$defs/ConflictSideName"
+              },
+              "theirs": {
+                "$ref": "#/$defs/ConflictSideName"
+              }
+            },
+            "required": [
+              "mine",
+              "ours",
+              "theirs"
+            ],
+            "type": "object"
+          },
           "ConflictStage": {
             "description": "index 단계 하나.",
             "properties": {
@@ -24571,6 +24786,10 @@
             },
             "type": "array"
           },
+          "sides": {
+            "$ref": "#/$defs/ConflictSides",
+            "description": "두 쪽의 이름과 어느 쪽이 사람의 것인지. `files` 의 ours · theirs 는 git 의 뜻 그대로다."
+          },
           "workTree": {
             "description": "저장소의 작업 트리 꼭대기(절대 경로, `git.repo` 의 `workTree` 와 같은 꼴). 파일 경로는 이 아래의 상대 경로다.",
             "type": "string"
@@ -24578,6 +24797,7 @@
         },
         "required": [
           "workTree",
+          "sides",
           "files"
         ],
         "type": "object"
@@ -24588,7 +24808,7 @@
       "tier": "write"
     },
     "git.conflicts": {
-      "description": "충돌 중인 경로 목록: index 단계로 가른 종류(양쪽 수정 · 우리/그쪽 삭제 · 양쪽 추가 …)와 바이너리 · 서브모듈 · 심링크 표시.\n저장소가 없으면 invalid params.",
+      "description": "충돌 중인 경로 목록: index 단계로 가른 종류(양쪽 수정 · 우리/그쪽 삭제 · 양쪽 추가 …)와 바이너리 · 서브모듈 · 심링크 표시.\nours · theirs 는 git 의 뜻이고, 어느 쪽이 사람의 것인지는 `sides.mine` 이다(rebase 중이면 theirs). 저장소가 없으면 invalid params.",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -24690,6 +24910,111 @@
             ],
             "type": "object"
           },
+          "ConflictPick": {
+            "description": "해결에서 고르는 쪽. git 의 뜻이다(`git checkout --ours|--theirs`) — rebase 중이면 사람의 커밋은 `theirs` 다([`ConflictSides`]).",
+            "enum": [
+              "ours",
+              "theirs"
+            ],
+            "type": "string"
+          },
+          "ConflictSideName": {
+            "description": "한 쪽을 사람이 알아볼 이름.",
+            "properties": {
+              "branch": {
+                "description": "브랜치의 짧은 이름. rebase 의 `theirs` 는 옮기는 브랜치다. 모르면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commit": {
+                "description": "커밋(전체 해시). 모르면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "$ref": "#/$defs/ConflictSideRole"
+              },
+              "subject": {
+                "description": "그 커밋이나 패치의 제목. `head` · `onto` 는 `null`(브랜치 이름이 뜻을 말한다).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "role",
+              "branch",
+              "commit",
+              "subject"
+            ],
+            "type": "object"
+          },
+          "ConflictSideRole": {
+            "oneOf": [
+              {
+                "const": "head",
+                "description": "지금 HEAD.",
+                "type": "string"
+              },
+              {
+                "const": "onto",
+                "description": "rebase 로 옮겨 갈 대상. 뒤 단계에서는 이미 옮긴 커밋도 든다.",
+                "type": "string"
+              },
+              {
+                "const": "commit",
+                "description": "들여오는 커밋.",
+                "type": "string"
+              },
+              {
+                "const": "revert",
+                "description": "그 커밋을 되돌린 내용.",
+                "type": "string"
+              },
+              {
+                "const": "patch",
+                "description": "적용하는 패치(am).",
+                "type": "string"
+              },
+              {
+                "const": "unknown",
+                "description": "무엇을 들여왔는지 모른다.",
+                "type": "string"
+              }
+            ]
+          },
+          "ConflictSides": {
+            "properties": {
+              "mine": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ConflictPick"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "사람의 변경이 있는 쪽(git 의 이름). rebase 중이면 `theirs` 다. 진행 중 작업이 없어 가를 수 없으면 `null`."
+              },
+              "ours": {
+                "$ref": "#/$defs/ConflictSideName"
+              },
+              "theirs": {
+                "$ref": "#/$defs/ConflictSideName"
+              }
+            },
+            "required": [
+              "mine",
+              "ours",
+              "theirs"
+            ],
+            "type": "object"
+          },
           "ConflictStage": {
             "description": "index 단계 하나.",
             "properties": {
@@ -24758,6 +25083,10 @@
             },
             "type": "array"
           },
+          "sides": {
+            "$ref": "#/$defs/ConflictSides",
+            "description": "두 쪽의 이름과 어느 쪽이 사람의 것인지. `files` 의 ours · theirs 는 git 의 뜻 그대로다."
+          },
           "workTree": {
             "description": "저장소의 작업 트리 꼭대기(절대 경로, `git.repo` 의 `workTree` 와 같은 꼴). 파일 경로는 이 아래의 상대 경로다.",
             "type": "string"
@@ -24765,6 +25094,7 @@
         },
         "required": [
           "workTree",
+          "sides",
           "files"
         ],
         "type": "object"

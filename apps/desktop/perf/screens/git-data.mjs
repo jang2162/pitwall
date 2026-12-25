@@ -150,6 +150,16 @@ export function gitAnswers({ rows = 60, operation = false } = {}) {
       method: "git.conflicts",
       result: {
         workTree: ROOT,
+        sides: {
+          mine: "theirs",
+          ours: { role: "onto", branch: "main", commit: hash(2), subject: null },
+          theirs: {
+            role: "commit",
+            branch: "feature/tax-rules",
+            commit: hash(0),
+            subject: "Split tax rules into a table",
+          },
+        },
         files: [
           conflict("src/TaxRules.kt"),
           conflict("src/InvoiceService.kt", "deletedByThem"),

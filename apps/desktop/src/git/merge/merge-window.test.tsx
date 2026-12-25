@@ -52,7 +52,12 @@ const FIXTURE = fixture as unknown as {
   image: GitConflictDetail;
   typed: string;
   expected: string;
-  rebase: { operation: OperationInfo; abort: GitOperationResult };
+  rebase: {
+    operation: OperationInfo;
+    conflicts: GitConflicts;
+    detail: GitConflictDetail;
+    abort: GitOperationResult;
+  };
 };
 
 const MERGING: OperationInfo = {
@@ -438,7 +443,7 @@ it("resolves the merge fixture in the window: pick a side, ≫ one conflict, typ
     conflictRow("notes.txt")!.querySelector<HTMLButtonElement>("[data-git-merge-open]")!.disabled,
   ).toBe(false);
 
-  // [내 것]: 먼저 get 해서 그 version 을 싣는다.
+  // [내 버전]: 먼저 get 해서 그 version 을 싣는다.
   await click(conflictRow("image.bin")!.querySelector("[data-git-pick=ours]")!);
   await vi.waitFor(() => expect(conflictRow("image.bin")).toBeNull());
   const getIndex = host.calls.findIndex(
@@ -516,7 +521,7 @@ it("resolves the merge fixture in the window: pick a side, ≫ one conflict, typ
 
 it("aborts a rebase from the banner only after the confirmation", async () => {
   host.operation = FIXTURE.rebase.operation;
-  host.conflicts = { workTree: "/repo", files: [] };
+  host.conflicts = { ...host.conflicts, files: [] };
   await mount();
   await vi.waitFor(() => expect(banner()?.dataset.operation).toBe("rebase"));
   expect(banner()!.textContent).toContain("리베이스 진행 중 · main → 4489558 · 1/1 단계");
@@ -651,6 +656,150 @@ it("offers only a side pick for a binary conflict", async () => {
       }),
     ]),
   );
+});
+
+/** `main`(내 브랜치)을 `theirs` 위로 rebase 하다 멈춘 충돌 — 진짜 pw-git 의 출력이다. */
+function rebasing() {
+  host.operation = FIXTURE.rebase.operation;
+  host.conflicts = structuredClone(FIXTURE.rebase.conflicts);
+  host.details = new Map([["conflict.txt", structuredClone(FIXTURE.rebase.detail)]]);
+}
+
+/** 두 쪽이 무엇인지 적은 줄들: [이름, 설명]. */
+const legend = (within = "") =>
+  [...document.querySelectorAll(`${within} [data-git-conflict-side]`)].map((row) =>
+    [...row.children].map((c) => c.textContent),
+  );
+const pickButtons = (path: string) => [
+  ...conflictRow(path)!.querySelectorAll<HTMLButtonElement>("[data-git-pick]"),
+];
+const paneOrder = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-git-merge-pane]")].map((p) => [
+    p.dataset.gitMergePane,
+    p.closest("section")!.getAttribute("aria-label"),
+  ]);
+
+async function openList(path: string) {
+  await act(async () => {
+    windowRegistry()!.run("git.resolveConflicts");
+  });
+  await vi.waitFor(() => expect(conflictRow(path)).not.toBeNull());
+}
+
+it("names both sides of a merge by branch and commit", async () => {
+  await mount();
+  await openList("notes.txt");
+  const { ours, theirs } = FIXTURE.conflicts.sides;
+  const names = [
+    ["내 버전", `main · ${ours.commit!.slice(0, 7)}`],
+    ["상대 버전", `theirs · ${theirs.commit!.slice(0, 7)} theirs`],
+  ];
+  expect(legend("[data-testid=git-conflicts-dialog]")).toEqual(names);
+  expect(pickButtons("notes.txt").map((b) => [b.dataset.gitPick, b.textContent, b.title])).toEqual([
+    ["ours", "내 버전", `내 버전: ${names[0]![1]}`],
+    ["theirs", "상대 버전", `상대 버전: ${names[1]![1]}`],
+  ]);
+});
+
+it("points Yours at the replayed commit in a rebase, in the list and in the merge document", async () => {
+  rebasing();
+  await mount();
+  await openList("conflict.txt");
+  const { ours, theirs } = FIXTURE.rebase.conflicts.sides;
+  const mine = `main · ${theirs.commit!.slice(0, 7)} ours`;
+  const onto = `theirs · ${ours.commit!.slice(0, 7)}`;
+  expect(legend("[data-testid=git-conflicts-dialog]")).toEqual([
+    ["내 버전", mine],
+    ["상대 버전", onto],
+  ]);
+  // git 의 이름(RPC 값)은 그대로고, 화면의 이름과 차례가 뒤집힌다.
+  expect(pickButtons("conflict.txt").map((b) => [b.dataset.gitPick, b.textContent])).toEqual([
+    ["theirs", "내 버전"],
+    ["ours", "상대 버전"],
+  ]);
+
+  await click(conflictRow("conflict.txt")!.querySelector("[data-git-merge-open]")!);
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-git-merge-pane=result] .cm-editor")).not.toBeNull(),
+  );
+  await settle();
+  expect(paneOrder()).toEqual([
+    ["theirs", `내 버전: ${mine}`],
+    ["result", "결과"],
+    ["ours", `상대 버전: ${onto}`],
+  ]);
+  // 왼쪽 칸(내 버전)의 ≫ 가 내 커밋의 줄을 넣는다.
+  const apply = regionButton("theirs", 0, "apply")!;
+  expect([apply.textContent, apply.getAttribute("aria-label")]).toEqual(["≫", "결과에 넣기(≫)"]);
+  expect(regionButton("ours", 0, "apply")!.textContent).toBe("≪");
+  await click(apply);
+  expect(pane("result").state.doc.toString()).toBe("ours\n");
+});
+
+it("sends git's theirs when Yours is picked in a rebase", async () => {
+  rebasing();
+  await mount();
+  await openList("conflict.txt");
+  await click(pickButtons("conflict.txt").find((b) => b.textContent === "내 버전")!);
+  await vi.waitFor(() =>
+    expect(calls("git.conflict.resolve")).toEqual([
+      expect.objectContaining({
+        path: "conflict.txt",
+        side: { pick: "theirs", expectedVersion: "fixture-version" },
+      }),
+    ]),
+  );
+});
+
+it("picks nothing when the shown conflict has become another one", async () => {
+  // 목록은 merge 의 것인데 그사이 같은 파일이 rebase 에서 충돌했다 — 「내 버전」 이 다른 쪽을 가리킨다.
+  await mount();
+  await openList("notes.txt");
+  host.details.set("notes.txt", {
+    ...structuredClone(FIXTURE.detail),
+    sides: FIXTURE.rebase.detail.sides,
+  });
+  await click(pickButtons("notes.txt")[0]!);
+  await vi.waitFor(() => expect(toasts()).toContain("파일이 그사이 바뀌어 고르지 않았다"));
+  expect(calls("git.conflict.resolve")).toEqual([]);
+
+  // 한쪽 고르기만 있는 문서도 같다.
+  await act(async () => {
+    windowRegistry()!.run("git.openMerge", { path: "image.bin" });
+  });
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-git-merge-pick-only]")).not.toBeNull(),
+  );
+  host.details.set("image.bin", { ...structuredClone(FIXTURE.image), version: "changed" });
+  await click(document.querySelector("[data-git-merge-pick-only] [data-git-pick]")!);
+  expect(calls("git.conflict.resolve")).toEqual([]);
+});
+
+it("does not call either side Yours when no operation tells whose it is", async () => {
+  host.operation = null;
+  const unknown = { role: "unknown", branch: null, commit: null, subject: null } as const;
+  host.conflicts = {
+    ...host.conflicts,
+    sides: { ...host.conflicts.sides, mine: null, theirs: unknown },
+    files: host.conflicts.files.map((f) => ({ ...f, kind: "deletedByUs" as const })),
+  };
+  await mount();
+  await openList("notes.txt");
+  expect(pickButtons("notes.txt").map((b) => b.textContent)).toEqual(["현재 버전", "적용할 버전"]);
+  expect(legend("[data-testid=git-conflicts-dialog]")[1]).toEqual([
+    "적용할 버전",
+    "stash나 squash 등으로 적용한 변경",
+  ]);
+  expect(conflictRow("notes.txt")!.textContent).toContain("현재 버전에서 삭제");
+});
+
+it("names the side that deleted a file the way the buttons do in a rebase", async () => {
+  rebasing();
+  // git 의 「우리 쪽」 은 rebase 에서 상대다.
+  host.conflicts.files[0]!.kind = "deletedByUs";
+  await mount();
+  await openList("conflict.txt");
+  expect(conflictRow("conflict.txt")!.textContent).toContain("상대 쪽에서 삭제");
 });
 
 it("shows a clean conflict as three panes with nothing to pick and still resolves it on save", async () => {

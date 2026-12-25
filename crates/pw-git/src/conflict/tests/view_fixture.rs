@@ -159,7 +159,7 @@ fn fixture_value() -> serde_json::Value {
     })
 }
 
-/// rebase 충돌의 `git.operation` 과 [중단] 뒤 HEAD.
+/// rebase 충돌의 `git.operation` · `git.conflicts` · `git.conflict.get` 과 [중단] 뒤 HEAD.
 fn rebase_value() -> serde_json::Value {
     let repo = TestRepo::with_commit();
     block_on(async {
@@ -180,6 +180,26 @@ fn rebase_value() -> serde_json::Value {
         .await
         .unwrap();
         let operation = stopped.operation.expect("the rebase stops on the conflict");
+        let git = f.write.git();
+        let conflicts = git
+            .conflicts(&GitConflictsParams {
+                project_id: f.project.clone(),
+                worktree: None,
+            })
+            .unwrap();
+        let detail = git
+            .conflict(&GitConflictParams {
+                project_id: f.project.clone(),
+                worktree: None,
+                path: d.path.clone(),
+            })
+            .unwrap();
+        let mut value = serde_json::json!({
+            "operation": operation,
+            "conflicts": conflicts,
+            "detail": detail,
+        });
+        relocate(&mut value, &f.repo.root().display().to_string());
         let aborted = f
             .write
             .act(f.caller(), &f.project, None, OperationAction::Abort)
@@ -187,7 +207,8 @@ fn rebase_value() -> serde_json::Value {
             .unwrap();
         assert_eq!(aborted.operation, None);
         assert_eq!(f.repo.head(), tip, "abort puts HEAD back");
-        serde_json::json!({ "operation": operation, "abort": aborted })
+        value["abort"] = serde_json::json!(aborted);
+        value
     })
 }
 

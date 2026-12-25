@@ -698,10 +698,10 @@ git-status-conflicted = 충돌
 git-status-conflict-both-modified = 충돌: 양쪽에서 고침
 git-status-conflict-both-added = 충돌: 양쪽에서 만듦
 git-status-conflict-both-deleted = 충돌: 양쪽에서 지움
-git-status-conflict-added-by-us = 충돌: 이쪽에서 만듦
-git-status-conflict-added-by-them = 충돌: 그쪽에서 만듦
-git-status-conflict-deleted-by-us = 충돌: 이쪽에서 지움
-git-status-conflict-deleted-by-them = 충돌: 그쪽에서 지움
+git-status-conflict-added-by-us = 충돌: 한쪽에서만 추가
+git-status-conflict-added-by-them = 충돌: 한쪽에서만 추가
+git-status-conflict-deleted-by-us = 충돌: 한쪽에서 삭제
+git-status-conflict-deleted-by-them = 충돌: 한쪽에서 삭제
 # $change: 변경 이름(git-status-*)
 git-status-staged = 스테이징됨: { $change }
 # $change: 변경 이름(git-status-*)

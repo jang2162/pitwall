@@ -117,7 +117,7 @@ pitwall <path>[:line[:col]]
 | F5-10 | 체크아웃(로컬/원격 추적 생성), 브랜치 생성/삭제/이름변경 | P0 |
 | F5-11 | fetch / pull(merge·rebase 선택) / push (force-with-lease 확인) | P0 |
 | F5-12 | merge, rebase, cherry-pick, revert, reset(soft/mixed/hard 경고) | P0 (merge/cherry-pick) / P1 (나머지) |
-| F5-13 | **3-way 머지 충돌 해결 도구** (ours · 결과 · theirs 세 칸, base 는 토글로 비교 — 13-m2-plan M2-D4) | P0 |
+| F5-13 | **3-way 머지 충돌 해결 도구** (내 버전 · 결과 · 상대 버전 세 칸, base 는 토글로 비교 — 13-m2-plan M2-D4) | P0 |
 | F5-14 | 인터랙티브 리베이스 UI (reorder/squash/fixup/drop/reword) | P1 |
 | F5-15 | worktree 목록/생성/전환 (일반 git 기능, Orca 전용 연계는 하지 않음) | P1 |
 

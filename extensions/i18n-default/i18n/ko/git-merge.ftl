@@ -58,6 +58,26 @@ git-merge-result-aborted = { $kind }을(를) 중단했다
 # $action: 하려던 일(액션 이름)
 git-merge-result-failed = { $action } 실패
 
+## 충돌의 두 쪽. git 의 ours · theirs 는 rebase 에서 뒤집히므로 그 말을 쓰지 않는다(src/git/merge/sides.tsx).
+
+# $side: mine(사람의 변경) · other(상대의 변경) · current(지금 HEAD — 누구의 것인지 모를 때) · incoming(stash 등 적용하던 것)
+git-merge-side = { $side ->
+        [mine] 내 버전
+        [other] 상대 버전
+        [current] 현재 버전
+       *[incoming] 적용할 버전
+    }
+# $role: head · onto · commit · revert · patch · unknown, $name: 「브랜치 · 짧은 해시 제목」 가운데 있는 것
+git-merge-side-name = { $role ->
+        [revert] { $name } 커밋을 되돌린 내용
+        [patch] 패치 { $name }
+       *[other] { $name }
+    }
+# $label: git-merge-side, $name: git-merge-side-name
+git-merge-side-titled = { $label }: { $name }
+# 무엇을 적용했는지 git 이 남기지 않았다
+git-merge-side-unknown = stash나 squash 등으로 적용한 변경
+
 ## 충돌 목록 다이얼로그.
 
 git-merge-conflicts-title = 충돌 파일
@@ -65,20 +85,28 @@ git-merge-conflicts-loading = 충돌을 읽는 중…
 git-merge-conflicts-empty = 충돌이 없다
 # $message: 오류 원문
 git-merge-conflicts-failed = 충돌을 읽지 못했다: { $message }
-git-merge-conflicts-ours = 내 것
-git-merge-conflicts-theirs = 그쪽 것
 git-merge-conflicts-merge = 병합…
 git-merge-conflicts-close = 닫기
 git-merge-conflicts-changed = 파일이 그사이 바뀌어 고르지 않았다 — 목록을 다시 읽었다
 # 충돌의 갈래(index 단계). $kind: bothModified · bothAdded · addedByUs · addedByThem · deletedByUs · deletedByThem · bothDeleted
 git-merge-conflict-kind = { $kind ->
-        [bothModified] 양쪽에서 고침
+        [bothModified] 양쪽에서 수정
         [bothAdded] 양쪽에서 추가
-        [addedByUs] 우리 쪽에서만 추가
-        [addedByThem] 그쪽에서만 추가
-        [deletedByUs] 우리 쪽에서 지움
-        [deletedByThem] 그쪽에서 지움
-       *[other] 양쪽에서 지움
+        [addedByUs] 내 쪽에서만 추가
+        [addedByThem] 상대 쪽에서만 추가
+        [deletedByUs] 내 쪽에서 삭제
+        [deletedByThem] 상대 쪽에서 삭제
+       *[other] 양쪽에서 삭제
+    }
+# 누구의 것인지 모를 때의 갈래. $kind: 위와 같다
+git-merge-conflict-kind-unknown = { $kind ->
+        [bothModified] 양쪽에서 수정
+        [bothAdded] 양쪽에서 추가
+        [addedByUs] 현재 버전에만 추가
+        [addedByThem] 적용할 버전에만 추가
+        [deletedByUs] 현재 버전에서 삭제
+        [deletedByThem] 적용할 버전에서 삭제
+       *[other] 양쪽에서 삭제
     }
 # [병합…] 을 끈 까닭. $reason: binary · large · deleted · submodule · symlink · other
 git-merge-pick-only = { $reason ->
@@ -98,9 +126,7 @@ git-merge-loading = 충돌을 읽는 중…
 # $message: 오류 원문
 git-merge-failed = 충돌을 읽지 못했다: { $message }
 git-merge-gone = 이 파일은 이미 충돌이 아니다
-git-merge-pane-ours = 내 것(ours)
 git-merge-pane-result = 결과
-git-merge-pane-theirs = 그쪽 것(theirs)
 # $count: 아직 고르지 않은 충돌 수
 git-merge-unresolved = { $count ->
         [0] 모든 충돌을 골랐다
@@ -112,11 +138,16 @@ git-merge-compare-base = base 와 비교
 git-merge-previous = 이전 충돌
 git-merge-next = 다음 충돌
 git-merge-save = 저장하고 해결
-git-merge-apply-ours = 결과에 넣기(≫)
-git-merge-apply-theirs = 결과에 넣기(≪)
+git-merge-apply-left = 결과에 넣기(≫)
+git-merge-apply-right = 결과에 넣기(≪)
 git-merge-ignore = 무시(✕)
-git-merge-pick-ours = 내 것으로 해결
-git-merge-pick-theirs = 그쪽 것으로 해결
+# $side: git-merge-side 와 같다
+git-merge-pick = { $side ->
+        [mine] 내 버전으로 해결
+        [other] 상대 버전으로 해결
+        [current] 현재 버전으로 해결
+       *[incoming] 적용할 버전으로 해결
+    }
 git-merge-side-missing = 이 쪽에는 파일이 없다(고르면 지운다)
 # $count: 아직 고르지 않은 충돌 수
 git-merge-save-unresolved-title = 충돌 { $count }개를 아직 고르지 않았다

@@ -2,7 +2,7 @@
 //
 // - 구간 표시: 충돌은 `git.conflicted` 테두리와 옅은 배경(풀리면 테두리만), 한쪽만 바꾼 구간은 `diff.line.changed` 배경. 그 칸에 줄이
 //   없는 구간(빈 충돌 · 한쪽에서 지운 줄)은 그 자리에 얇은 줄 표시를 단다. 색은 테마 토큰을 읽기만 한다(새 토큰 없음).
-// - 단추 칸: 양옆 칸의 구간 첫 줄에 `≫`(ours) · `≪`(theirs) · `✕` — 누를 수 있는 것은 결과 칸의 상태(merge-model.ts `sideButtons`)가
+// - 단추 칸: 양옆 칸의 구간 첫 줄에 `≫`(왼쪽) · `≪`(오른쪽) · `✕` — 누를 수 있는 것은 결과 칸의 상태(merge-model.ts `sideButtons`)가
 //   정한다. 누르면 문서(merge-document.tsx)가 결과 칸에 그 트랜잭션을 낸다.
 // - 줄 맞춤: 구간마다 세 칸 중 가장 긴 칸에 맞춰 짧은 칸의 구간 뒤에 빈 블록을 단다(줄 높이 × 모자란 줄 수). 구간 사이의 줄은 세 칸이
 //   같으므로 세 칸의 높이가 같아지고, 문서가 스크롤을 맞춘다. 사람이 결과 칸의 구간 밖을 고쳐 줄 수가 바뀌면 그 뒤가 그만큼 어긋난다.
@@ -174,12 +174,19 @@ export function resultMarks(field: StateField<MergeFieldValue>): Extension {
 /** 단추를 눌렀다. */
 export type RegionPress = (index: number, side: MergeSide, action: "apply" | "ignore") => void;
 
+/** 단추의 이름과, 결과 칸을 가리키는 화살표(왼쪽 칸 `≫` · 오른쪽 칸 `≪`). */
+export interface RegionLabels {
+  apply: string;
+  ignore: string;
+  arrow: "≫" | "≪";
+}
+
 class ButtonsMarker extends GutterMarker {
   constructor(
     readonly index: number,
     readonly side: MergeSide,
     readonly actions: readonly ("apply" | "ignore")[],
-    readonly labels: { apply: string; ignore: string },
+    readonly labels: RegionLabels,
     readonly press: RegionPress,
   ) {
     super();
@@ -205,7 +212,7 @@ class ButtonsMarker extends GutterMarker {
         b.dataset.mergeAction = action;
         b.dataset.mergeSide = this.side;
       }
-      b.textContent = action === "ignore" ? "✕" : this.side === "ours" ? "≫" : "≪";
+      b.textContent = action === "ignore" ? "✕" : this.labels.arrow;
       setTooltip(b, this.labels[action]);
       b.setAttribute("aria-label", this.labels[action]);
       b.addEventListener("mousedown", (e) => e.preventDefault());
@@ -222,7 +229,7 @@ class ButtonsMarker extends GutterMarker {
 function buttonsGutter(
   regions: readonly MergeRegion[],
   side: MergeSide,
-  labels: { apply: string; ignore: string },
+  labels: RegionLabels,
   press: RegionPress,
 ): Extension {
   const markers = (state: EditorState) => {
@@ -365,7 +372,7 @@ export function compareWithBase(input: MergeInput, side: MergeSide): Extension {
 export function sidePaneExtension(
   input: MergeInput,
   side: MergeSide,
-  labels: { apply: string; ignore: string },
+  labels: RegionLabels,
   press: RegionPress,
 ): Extension {
   return [

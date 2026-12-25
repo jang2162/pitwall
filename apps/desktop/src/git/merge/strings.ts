@@ -3,10 +3,11 @@
 // 본다.
 
 import { useLocalization } from "@fluent/react";
-import type { GitConflict, RepoOperation } from "@pitwall/rpc-client";
+import type { ConflictSideRole, GitConflict, RepoOperation } from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../../i18n/localization";
+import type { SideLabel } from "./sides";
 
 /** [병합…] 을 끈 까닭. */
 export type PickOnlyReason = "binary" | "large" | "deleted" | "submodule" | "symlink" | "other";
@@ -47,17 +48,23 @@ export function gitMergeStrings(t: Translate) {
       aborted: (k: RepoOperation) => t("git-merge-result-aborted", { kind: kind(k) }),
       failed: (action: string) => t("git-merge-result-failed", { action }),
     },
+    /** 두 쪽의 이름(sides.tsx). */
+    sides: {
+      label: (side: SideLabel) => t("git-merge-side", { side }),
+      name: (role: ConflictSideRole, name: string) => t("git-merge-side-name", { role, name }),
+      titled: (label: string, name: string) => t("git-merge-side-titled", { label, name }),
+      unknown: t("git-merge-side-unknown"),
+    },
     conflicts: {
       title: t("git-merge-conflicts-title"),
       loading: t("git-merge-conflicts-loading"),
       empty: t("git-merge-conflicts-empty"),
       failed: (message: string) => t("git-merge-conflicts-failed", { message }),
-      ours: t("git-merge-conflicts-ours"),
-      theirs: t("git-merge-conflicts-theirs"),
       merge: t("git-merge-conflicts-merge"),
       close: t("git-merge-conflicts-close"),
       changed: t("git-merge-conflicts-changed"),
       kind: (k: GitConflict) => t("git-merge-conflict-kind", { kind: k }),
+      kindOfUnknown: (k: GitConflict) => t("git-merge-conflict-kind-unknown", { kind: k }),
       pickOnly: (reason: PickOnlyReason) => t("git-merge-pick-only", { reason }),
     },
     doc: {
@@ -65,9 +72,7 @@ export function gitMergeStrings(t: Translate) {
       loading: t("git-merge-loading"),
       failed: (message: string) => t("git-merge-failed", { message }),
       gone: t("git-merge-gone"),
-      ours: t("git-merge-pane-ours"),
       result: t("git-merge-pane-result"),
-      theirs: t("git-merge-pane-theirs"),
       unresolved: (count: number) => t("git-merge-unresolved", { count }),
       clean: t("git-merge-clean"),
       applyNonConflicting: t("git-merge-apply-non-conflicting"),
@@ -75,11 +80,10 @@ export function gitMergeStrings(t: Translate) {
       previous: t("git-merge-previous"),
       next: t("git-merge-next"),
       save: t("git-merge-save"),
-      applyOurs: t("git-merge-apply-ours"),
-      applyTheirs: t("git-merge-apply-theirs"),
+      applyLeft: t("git-merge-apply-left"),
+      applyRight: t("git-merge-apply-right"),
       ignore: t("git-merge-ignore"),
-      pickOurs: t("git-merge-pick-ours"),
-      pickTheirs: t("git-merge-pick-theirs"),
+      pick: (side: SideLabel) => t("git-merge-pick", { side }),
       sideMissing: t("git-merge-side-missing"),
       unresolvedTitle: (count: number) => t("git-merge-save-unresolved-title", { count }),
       unresolvedBody: t("git-merge-save-unresolved-body"),
