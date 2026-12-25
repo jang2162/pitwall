@@ -279,7 +279,7 @@ impl History {
     }
 
     /// 밀린 쓰기를 기다리지 않고 지금 디스크에 있는 것(앱이 끝난 뒤 남는 것)을 본다.
-    #[cfg(test)]
+    #[cfg(all(test, unix))] // 부르는 시험이 unix 에만 있다.
     pub(super) fn on_disk(&self, project_id: &str, run_id: &str) -> Option<Record> {
         self.store.get(project_id, run_id).unwrap()
     }
