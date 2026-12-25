@@ -389,7 +389,7 @@ export const SCENES = {
         ...APPROVAL,
         expiresAt: NOW + 300_000,
       });
-      await p.getByRole("button", { name: "거절" }).waitFor();
+      await p.getByRole("button", { name: "거부" }).waitFor();
       // 허용 단추의 잠금이 풀린 모양을 찍는다.
       await settle(p, 1300);
     },

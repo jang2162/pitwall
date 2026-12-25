@@ -419,7 +419,7 @@ it("shows the result in words, with started rows as end unknown, the time taken 
   const approval = (id: number) => byId(id).querySelector("[data-mcp-approval]")!.textContent;
   expect(outcome(1)).toBe("성공");
   expect(outcome(2)).toBe("실패");
-  expect(outcome(3)).toBe("거절");
+  expect(outcome(3)).toBe("거부");
   expect(outcome(4)).toBe("결과 알 수 없음");
   expect([1, 2, 3, 4].map(outcome)).toEqual(
     (["ok", "error", "denied", "started"] as const).map((o) => T.activity.outcome[o]),

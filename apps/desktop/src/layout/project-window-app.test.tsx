@@ -303,7 +303,7 @@ it("toasts an error, keeps it in the notifications tool window and badges the no
   // 기본 레이아웃은 알림 툴 윈도우가 보인다 — 보이는 동안 온 오류는 본 것이다. 접어 두고 시작한다.
   await runAction("모든 툴 윈도우 숨기기");
 
-  await runAction("데모 작업 실행(잘못된 인자");
+  await runAction("데모 작업 실행(잘못된 인수");
   await act(async () =>
     host.emit("task.finished", { taskId: 9, title: "index", status: "failed", error: "disk gone" }),
   );

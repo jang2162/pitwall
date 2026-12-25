@@ -40,13 +40,13 @@ mcp-activity-machine-offline = 연결되어 있지 않습니다. 이 머신에 �
 mcp-activity-column-time = 시각
 mcp-activity-column-client = 클라이언트
 mcp-activity-column-tool = 툴
-mcp-activity-column-args = 인자
+mcp-activity-column-args = 인수
 mcp-activity-column-outcome = 결과
 mcp-activity-column-duration = 소요 시간
 mcp-activity-column-approval = 승인
 mcp-activity-outcome-ok = 성공
 mcp-activity-outcome-error = 실패
-mcp-activity-outcome-denied = 거절
+mcp-activity-outcome-denied = 거부
 # 실행 전에 쓴 행의 끝이 아직 없다 — 도는 중이거나 끝을 쓰기 전에 프로세스가 죽었다
 mcp-activity-outcome-started = 결과 알 수 없음
 mcp-activity-approval-auto = 자동
@@ -131,7 +131,7 @@ mcp-approval-remaining = 남은 시간 { $time }
 # $index: 이 요청의 차례, $total: 이 창의 대기 수
 mcp-approval-position = { $index } / { $total }
 mcp-approval-locked = 실수로 허용하지 않도록 잠시 잠겨 있습니다
-mcp-approval-deny = 거절
+mcp-approval-deny = 거부
 mcp-approval-once = 이번만 허용
 mcp-approval-session = 이 세션 동안 허용
 mcp-approval-window = 이 프로젝트 탭이 열려 있는 동안 CLI 허용

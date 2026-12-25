@@ -54,7 +54,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "dap.*.args",
         pw_core::config::keys::KeyKind::TextList,
-        "실행 인자. 기본 인자를 모두 대체합니다",
+        "실행 인수. 기본 인수를 모두 대체합니다",
         "Replaces the arguments of the definition",
     )
     .scope(pw_core::config::keys::KeyScope::Both)
