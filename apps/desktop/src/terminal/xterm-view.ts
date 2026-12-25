@@ -25,6 +25,7 @@ import {
 
 import { CODE_FONT } from "../editor/extensions/theme";
 import { fileLinkProvider } from "./terminal-links";
+import { XtermIme } from "./xterm-ime";
 
 /** 화면이 링크 · 키를 다룰 때 묻는 지금 값. 쓰는 쪽이 렌더마다 바꿔 넣는 deps 에서 꺼낸다. */
 export interface XtermDeps {
@@ -120,6 +121,7 @@ export class XtermView {
   readonly links: ILinkProvider;
   private readonly fit = new FitAddon();
   private opened = false;
+  private ime: XtermIme | undefined;
   private readonly linkCache = new Map<string, { at: number; ok: Promise<boolean> }>();
 
   constructor(
@@ -157,7 +159,9 @@ export class XtermView {
       open: (target) => this.deps()?.openFile({ ...target, worktree: this.place.worktree() }),
     });
     this.term.attachCustomKeyEventHandler(
-      (e) => !(e.type === "keydown" && (this.deps()?.takesKey(e) ?? false)),
+      (e) =>
+        e.type !== "keydown" ||
+        !((this.ime?.keydown(e) ?? false) || (this.deps()?.takesKey(e) ?? false)),
     );
   }
 
@@ -172,6 +176,7 @@ export class XtermView {
       this.opened = true;
       first = true;
       this.term.open(container);
+      this.ime = new XtermIme(this.term);
       this.loadRenderer();
       this.term.registerLinkProvider(this.links);
     } else if (this.term.element && this.term.element.parentElement !== container) {
@@ -200,6 +205,7 @@ export class XtermView {
   }
 
   dispose(): void {
+    this.ime?.dispose();
     this.term.dispose();
   }
 
