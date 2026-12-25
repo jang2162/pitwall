@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/work-on-a-remote-machine.md @ v0.2.0 -->
+<!-- source: docs/manual/en/how-to/work-on-a-remote-machine.md @ v0.3.0-preview.1 -->
 
 # 원격 머신에서 작업하기
 
