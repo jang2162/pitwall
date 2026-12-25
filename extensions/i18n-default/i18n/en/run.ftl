@@ -230,7 +230,7 @@ run-editor-env-remove = Remove { $name }
 run-editor-env-file = .env files
 run-editor-env-file-hint = Relative to the project root, one per line (applied in order)
 run-editor-before = Before launch
-run-editor-before-hint = Configuration ids, one per line. All must succeed, in order, before this one runs.
+run-editor-before-hint = Configuration ids, one per line. All must succeed, in order, before this one runs. A server with a ready condition only has to become ready.
 run-editor-list-hint = One per line
 run-editor-location = Save to
 run-editor-location-shared = Shared (.pitwall/run/<id>.toml, committed)
@@ -379,3 +379,60 @@ http-body = Body
 http-headers = Headers
 # The border above the response pane (drag to change its height — accessible name).
 http-panel-resize = Response pane height
+
+## Run history · server readiness (22-run-history-plan)
+
+run-ready-waiting = Starting up
+run-ready-timed-out = Not ready in time
+run-unexpected-exit = Exited unexpectedly
+run-unexpected-title = The server exited unexpectedly: { $name }
+run-waiting-for = Waiting for { $server } to be ready. { $config } starts after that.
+run-waiting-port = port { $port }
+run-waiting-log = checking the log
+run-history-title = History
+run-history-all = All configurations
+run-history-filter = Filter by configuration
+run-history-empty = No past runs
+run-history-off = Saving the run history is turned off
+run-history-open-settings = Open Settings
+run-history-yesterday = Yesterday
+run-history-seconds = { $s }s
+run-history-minutes = { $m }m { $s }s
+run-history-hours = { $h }h { $m }m
+run-history-unknown = Result unknown
+run-history-stopped = Stopped
+run-history-no-log = { $state ->
+    [off] Saving logs is turned off
+    [notKept] This log is not saved because it holds query results
+    [expired] The log was removed after its retention period
+    [lost] There is no log because Pitwall quit unexpectedly
+    [running] Still running. See its tab for the log.
+   *[failed] The log could not be saved
+}
+run-history-clear = Delete history
+run-history-clear-title = Delete the run history of this project?
+run-history-clear-body = The records and saved logs of finished runs will be gone. You can’t undo this.
+run-history-clear-confirm = Delete
+run-editor-program = Program
+run-editor-args = Arguments
+run-editor-command-hint = Runs a program without a shell. Choose shell if you need pipes or variable expansion.
+run-editor-ready = Ready when
+run-editor-ready-hint = Configurations that run this one first start once the server is ready.
+run-editor-ready-none = Not used
+run-editor-ready-port = A port opens
+run-editor-ready-log = A log line matches
+run-editor-ready-pattern = Regular expression matching a log line
+run-editor-ready-timeout = Longest wait
+run-editor-ready-timeout-hint = 1s to 1h. 60s if empty
+run-confirm-may-download = Running this can download and install packages.
+run-settings-history = Save run history
+run-settings-history-hint = Keeps who ran what, when, and the result for 90 days.
+run-settings-logs = Save logs of finished runs
+run-settings-logs-hint = Kept for 7 days with secret values masked. Secrets shorter than 6 characters or printed in another form are not masked.
+run-editor-ready-port-number = Port
+run-history-clear-failed = Could not delete the run history
+run-history-list-failed = Could not load the run history. { $error }
+run-history-log-failed = Could not load the log. { $error }
+run-history-more = Show more
+run-history-config-gone = This configuration no longer exists, so it can’t be run again
+run-editor-ready-port-invalid = Enter a number from 1 to 65535.

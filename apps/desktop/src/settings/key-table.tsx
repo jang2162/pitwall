@@ -272,7 +272,7 @@ export function KeyTable({
 }
 
 /** `config.set` 을 부르고 값을 다시 읽는다. 실패하면 번역한 까닭을 돌려준다. */
-function useWrite(target: ConfigScope, projectId: string | null) {
+export function useWrite(target: ConfigScope, projectId: string | null) {
   const S = useSettingsStrings().keys;
   const { client, key: host } = useHost();
   const queries = useQueryClient();

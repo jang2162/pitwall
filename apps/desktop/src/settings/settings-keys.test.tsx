@@ -162,6 +162,8 @@ beforeEach(() => {
     }),
     key("editor.font_family", { kind: "text" }, "global"),
     key("editor.font_size", { kind: "int", min: 6, max: 72 }, "global", { default: 13 }),
+    key("run.history.enabled", { kind: "bool" }, "global", { default: true }),
+    key("run.history.logs", { kind: "bool" }, "global", { default: true }),
     key("lsp.*.enabled", { kind: "bool" }, "both"),
     key("open_with.default", { kind: "text" }, "both"),
     key("sample.api_token", { kind: "text" }, "both", { secret: true, agentWritable: false }),
@@ -322,6 +324,34 @@ it("leaves the keys of the feature sections to those sections", async () => {
     expect(table("global")?.textContent).toContain(T.writesTo("/cfg/settings.toml")),
   );
   expect(row("db.grid_max_rows")).toBeNull();
+  expect(table("global")!.querySelector("[data-setting-key^='run.history']")).toBeNull();
+});
+
+it("turns the run history off, and its logs with it", async () => {
+  await mount();
+  const toggle = (k: string) => row(k)!.querySelector<HTMLInputElement>("input[role=switch]")!;
+  await vi.waitFor(() => expect(toggle("run.history.enabled").checked).toBe(true));
+  expect(toggle("run.history.logs").checked).toBe(true);
+  // 저장하면 Host 가 새 값을 준다.
+  host.values[""]!.entries.push(entry("run.history.enabled", false, "global"));
+  await click(toggle("run.history.enabled"));
+  expect(sets()).toEqual([
+    { scope: "global", projectId: null, key: "run.history.enabled", value: false },
+  ]);
+  await vi.waitFor(() => expect(toggle("run.history.enabled").checked).toBe(false));
+  expect(toggle("run.history.logs").checked).toBe(false);
+  await click(toggle("run.history.logs"));
+  expect(sets()).toHaveLength(1);
+});
+
+it("says why the run history could not be turned off, and stays on", async () => {
+  await mount();
+  const toggle = () => row("run.history.enabled")!.querySelector<HTMLInputElement>("input")!;
+  await vi.waitFor(() => expect(toggle().getAttribute("aria-disabled")).not.toBe("true"));
+  host.refuse = { code: -32001, message: "denied", data: null };
+  await click(toggle());
+  expect(row("run.history.enabled")!.querySelector("[role=alert]")).not.toBeNull();
+  expect(toggle().checked).toBe(true);
 });
 
 // V1 실기 2회차 O-9: 전역 탭에 다녀오면 고른 프로젝트가 풀렸다.

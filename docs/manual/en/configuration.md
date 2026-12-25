@@ -137,7 +137,7 @@ Pitwall 0.2.0 and earlier cannot use `command` configurations, or configurations
 
 ### Wait for a server
 
-Add `[ready]` to a server that other configurations need:
+In the configuration editor, set **Ready when** on a server that other configurations need, or add `[ready]` to its file:
 
 ```toml
 schema = 1
@@ -152,9 +152,11 @@ timeout = "60s"
 
 A configuration with `before = ["database"]` then starts when the port accepts connections. Instead of `port` you can set `log` to a regular expression that matches a line of the output. `timeout` goes from `1s` to `1h`.
 
-If the server ends first or the time runs out, the rest does not start. Pitwall uses a server that already runs, and never restarts one by itself.
+If the server ends first or the time runs out, the rest does not start. Pitwall uses a server that already runs, and never restarts one by itself. When a server ends without being stopped, you get a notification with a **Rerun** button.
 
 ## Run history
+
+Open **History** at the right end of the tabs in the **Run** tool window to see past runs and their logs. In a project on a remote machine, it shows the history of that machine.
 
 Pitwall keeps who started a run, where, when, how long it took and its exit code for 90 days. It saves the last 1 MiB of the log for 7 days, for the latest 20 finished runs of each project and up to 200 MiB in total. Logs of `sql` configurations are not saved, because they hold query results.
 
@@ -166,6 +168,8 @@ Before it saves a log, Pitwall masks:
 
 > [!WARNING]
 > Masking is not complete. It misses values shorter than 6 characters, values printed in another form such as a hash, and secrets that the program creates or reads itself. If your logs can hold such secrets, set `run.history.logs = false`.
+
+To stop saving, turn off **Save run history** or **Save logs of finished runs** in the **Run** section of Settings. To delete what is already saved, use the trash button in **History**.
 
 The files are in `~/.local/state/pitwall/runs/`. Only your user account can read them.
 

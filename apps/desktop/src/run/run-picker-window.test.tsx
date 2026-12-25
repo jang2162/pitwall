@@ -615,6 +615,82 @@ it("refuses to save while a field the schema requires is empty", async () => {
   expect(missing).toEqual(expect.arrayContaining(["name", "command"]));
 });
 
+async function openNewConfig() {
+  await mount();
+  await click(byTestId("run-picker"));
+  await click(
+    [...document.querySelectorAll("[cmdk-item]")].find((e) => e.textContent === "새 구성…")!,
+  );
+  return vi.waitFor(() => {
+    const e = byTestId("run-config-editor");
+    expect(e?.querySelector("[data-field=command]")).not.toBeNull();
+    return e!;
+  });
+}
+
+async function fill(editor: Element, field: string, value: string) {
+  const el = editor.querySelector<HTMLInputElement>(`[data-field=${field}]`)!;
+  const proto = Object.getPrototypeOf(el) as object;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  });
+  await settle();
+}
+
+it("says before the first run that it can download packages, only when it can", async () => {
+  await mount();
+  for (const mayDownload of [false, true]) {
+    host.handlers["run.start"] = () => ({
+      error: {
+        code: 7001,
+        message: "not seen",
+        data: { ...CONFIRM, shown: { ...CONFIRM.shown, mayDownload } } as never,
+      },
+    });
+    await click(byTestId("run-start"));
+    const dialog = await vi.waitFor(() => {
+      expect(byTestId("run-confirm-dialog")).not.toBeNull();
+      return byTestId("run-confirm-dialog")!;
+    });
+    expect(byTestId("run-confirm-download")?.textContent).toBe(
+      mayDownload ? "실행하면 필요한 패키지를 다운로드하고 설치할 수 있습니다." : undefined,
+    );
+    await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
+  }
+});
+
+it("saves any program with its arguments and what it is ready by", async () => {
+  const editor = await openNewConfig();
+  await fill(editor, "type", "command");
+  const labels = [...editor.querySelectorAll("label")].map((l) => l.textContent);
+  expect(labels.indexOf("프로그램*")).toBeGreaterThan(0);
+  expect(labels.indexOf("프로그램*")).toBeLessThan(labels.indexOf("인수"));
+  await fill(editor, "name", "API");
+  await fill(editor, "program", "uv");
+  await fill(editor, "args", "run\nuvicorn\n");
+  expect(editor.querySelector("[data-field=readyPort]")).toBeNull();
+  await fill(editor, "readyBy", "port");
+  await fill(editor, "readyPort", "99999");
+  const save = [...editor.querySelectorAll("button")].find((b) => b.textContent === "저장")!;
+  await click(save);
+  expect(calls("run.config.save")).toHaveLength(0);
+  expect(editor.querySelector("[data-missing=readyPort]")?.textContent).toBe(
+    "1~65535 사이의 숫자를 입력하세요.",
+  );
+  await fill(editor, "readyPort", "8000");
+  await fill(editor, "readyTimeout", "90s");
+  await click(save);
+  expect(calls("run.config.save")[0]?.params).toMatchObject({
+    config: {
+      type: "command",
+      program: "uv",
+      args: ["run", "uvicorn"],
+      ready: { port: 8000, log: null, timeout: "90s" },
+    },
+  });
+});
+
 it("reads gradle tasks only when the person presses the button", async () => {
   await mount();
   await settle();

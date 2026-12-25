@@ -37,7 +37,7 @@ import { SyncSection } from "./sync-section";
 
 /**
  * 전역 탭에서 기능별 절이 맡는 키 — 일반 편집기에 다시 그리지 않는다(`*` 는 한 마디). 언어(LanguageSelect), DB(db-section — `[db]`
- * 여섯), MCP(mcp-section — 전역 `[mcp]` 의 프리셋 · 자동 승인 · 그룹 · 툴 · 감사 보관 · HTTP).
+ * 여섯), 실행(run-settings-section — 기록 저장 둘), MCP(mcp-section — 전역 `[mcp]` 의 프리셋 · 자동 승인 · 그룹 · 툴 · 감사 보관 · HTTP).
  */
 export const SECTION_KEYS: readonly string[] = [
   "ui.language",
@@ -47,6 +47,8 @@ export const SECTION_KEYS: readonly string[] = [
   "db.redis_response_timeout",
   "db.redis_key_separator",
   "db.connect_timeout",
+  "run.history.enabled",
+  "run.history.logs",
   "mcp.preset",
   "mcp.auto_approve",
   "mcp.groups.*",
@@ -55,12 +57,6 @@ export const SECTION_KEYS: readonly string[] = [
   "mcp.http.enabled",
   "mcp.http.port",
 ];
-
-/**
- * 시안을 확인받기 전이라 아직 그리지 않는 키(docs/design/22-run-history-plan.md 「화면」). 일반 편집기는 키 표의 줄을 저절로 그리므로 막지
- * 않으면 정해지지 않은 화면이 나온다. 그 절이 생기면 지운다.
- */
-export const PENDING_KEYS: readonly string[] = ["run.history.enabled", "run.history.logs"];
 
 type TabName = "global" | "project";
 
@@ -173,9 +169,7 @@ function GlobalKeys({ native, query }: { native: SettingsNative; query: string }
   if (failure) return <Failure error={failure} />;
   if (!keys.data || !values.data) return <span className={NOTE}>{S.loading}</span>;
   const rows = keys.data.filter(
-    (def) =>
-      inScope(def, "global") &&
-      ![...SECTION_KEYS, ...PENDING_KEYS].some((k) => sameRow(k, def.key)),
+    (def) => inScope(def, "global") && !SECTION_KEYS.some((k) => sameRow(k, def.key)),
   );
   return (
     <div data-settings-keys="global">

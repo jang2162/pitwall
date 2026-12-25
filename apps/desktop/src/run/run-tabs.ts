@@ -18,7 +18,13 @@
 // 연결을 쓴다). 탭의 열쇠는 이 머신이면 `runId` 그대로, 다른 머신이면 `<머신>/<runId>` 다(두 머신의 같은 번호가 섞이지 않게). 그 머신
 // 연결이 끊겨 콘솔 스트림이 끝나면 다시 붙을 때(`connect` 로 새 클라이언트) `run.attach { since }` 로 받은 끝부터 잇는다.
 
-import type { EventMessage, RpcClient, RunExit, RunInfo } from "@pitwall/rpc-client";
+import type {
+  EventMessage,
+  RpcClient,
+  RunExit,
+  RunHistoryEntry,
+  RunInfo,
+} from "@pitwall/rpc-client";
 
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { SearchAddon } from "@xterm/addon-search";
@@ -27,15 +33,19 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { TerminalScreen } from "../terminal/terminal-session";
 import { xtermDeps } from "../terminal/terminal-tabs";
-import { XtermView } from "../terminal/xterm-view";
+import { type XtermDeps, XtermView } from "../terminal/xterm-view";
 import { confirmAskerOn, type SqlStepAsker, withRunConfirms } from "./run-confirm";
+import type { RiskConfirmAnswer, RiskConfirmQuestion } from "../db/safety/risk-confirm";
 import { sqlConnectionsOf } from "./run-configs";
+import { startSqlRun } from "./sql-run";
 import { LevelHighlighter } from "./run-levels";
 import { RunStream } from "./run-stream";
 
 export const TOPIC_STARTED = "run.started";
 export const TOPIC_EXITED = "run.exited";
 /** 실행의 듣는 포트가 바뀌었다(M6-08 — payload 는 `RunInfo` 전체). */
+/** `pw_run::runs::TOPIC_READY` — 서버의 준비 상태가 바뀌었다. */
+export const TOPIC_READY = "run.ready";
 export const TOPIC_PORTS = "run.ports";
 
 export interface RunTab {
@@ -91,6 +101,8 @@ export interface RunDeps {
   log?(message: string): void;
   /** 사슬의 `sql` 단계 위험 확인에 답한다(다시 실행 — run-confirm.ts `withRunConfirms`). 없으면 그 확인은 오류로 끝난다. */
   askSql?(data: Parameters<SqlStepAsker>[0], machine: string): ReturnType<SqlStepAsker>;
+  /** `sql` 구성 하나의 위험 확인에 답한다(기록의 다시 실행 — sql-run.ts `startSqlRun`). */
+  confirmRisk?(question: RiskConfirmQuestion, machine: string): Promise<RiskConfirmAnswer>;
 }
 
 /** 지금 도는(끝나지 않은) 실행인가. */
@@ -101,6 +113,21 @@ export function isLive(run: RunInfo): boolean {
 /** 탭의 열쇠. 이 머신이면 `runId` 그대로(옛 열쇠 · 저장본이 바뀌지 않게). */
 export function runKey(machine: string, runId: string): string {
   return machine === LOCAL_MACHINE ? runId : `${machine}/${runId}`;
+}
+
+/** 콘솔의 링크 · 키. 콘솔의 경로는 그 실행의 머신 것이다(M7-11 `qualifyOpen`). */
+function linkDeps(
+  d: RunDeps | undefined,
+  place: RunPlace | undefined,
+  machine: string,
+): XtermDeps | undefined {
+  if (!d || !place) return undefined;
+  return xtermDeps({
+    ...d,
+    client: place.client,
+    projectId: place.projectId,
+    openFile: (target) => d.openFile({ ...target, machine }),
+  });
 }
 
 /** 머신 하나의 연결. */
@@ -141,18 +168,7 @@ export class RunConsole {
     readonly machine: string = LOCAL_MACHINE,
   ) {
     this.view = new XtermView(
-      () => {
-        const d = this.deps();
-        const p = this.place();
-        if (!d || !p) return undefined;
-        // 콘솔의 경로는 그 실행의 머신 것이다(M7-11 `qualifyOpen`).
-        return xtermDeps({
-          ...d,
-          client: p.client,
-          projectId: p.projectId,
-          openFile: (target) => d.openFile({ ...target, machine: this.machine }),
-        });
-      },
+      () => linkDeps(this.deps(), this.place(), this.machine),
       theme,
       {
         // 링크의 상대 경로는 그 실행의 작업 폴더 기준(M6-06 ②) — 셸 터미널이 「처음 뜬 폴더」 를 쓰는 것과 같은 판정.
@@ -392,6 +408,7 @@ export class RunTabs {
       if (
         event.topic === TOPIC_STARTED ||
         event.topic === TOPIC_EXITED ||
+        event.topic === TOPIC_READY ||
         event.topic === TOPIC_PORTS
       ) {
         this.upsert(event.payload as unknown as RunInfo, machine);
@@ -409,7 +426,7 @@ export class RunTabs {
     };
     void client
       .subscribe(
-        { projectId, topics: [TOPIC_STARTED, TOPIC_EXITED, TOPIC_PORTS] },
+        { projectId, topics: [TOPIC_STARTED, TOPIC_EXITED, TOPIC_PORTS, TOPIC_READY] },
         onEvent,
         onDropped,
       )
@@ -505,6 +522,11 @@ export class RunTabs {
     });
   }
 
+  /** 그 머신의 콘솔이 쓰는 링크 · 키(저장된 로그 — run-history.tsx). */
+  linkDeps(machine: string): XtermDeps | undefined {
+    return linkDeps(this.deps, this.placeOf(machine), machine);
+  }
+
   tab(key: string): RunTab | undefined {
     return this.store.getState().tabs.find((t) => t.key === key);
   }
@@ -551,31 +573,79 @@ export class RunTabs {
   }
 
   async restart(key: string): Promise<void> {
-    const deps = this.deps;
     const tab = this.tab(key);
-    if (!deps || !tab) return;
-    const place = this.placeOf(tab.machine);
-    if (!place) throw new Error(`the machine ${tab.machine} is not connected`);
+    if (tab) await this.restartRun(tab.run, tab.machine);
+  }
+
+  /** 그 실행을 다시 띄운다 — 탭을 닫았어도 된다(알림의 「다시 실행」). */
+  async restartRun(run: RunInfo, machine: string): Promise<void> {
+    const deps = this.deps;
+    if (!deps) return;
+    const place = this.placeOf(machine);
+    if (!place) throw new Error(`the machine ${machine} is not connected`);
     // 구성을 다시 읽어 띄우므로 첫 실행 확인(M6-07 ⑥ — run-confirm.ts)을 지난다. 취소하면 앞 실행은 그대로 돈다.
-    const runId = tab.run.runId;
+    const { runId } = run;
     // 사슬이면 그 `sql` 단계가 쓰는 연결을 미리 밝힌다(V1-18 — 원격 체크아웃이면 Desktop 이 이 연결들의 비밀에만 답한다). Host 가
     // 다시 읽을 구성(그 실행의 워크트리)을 이 창도 지금 읽어 정한다. 읽지 못하면 빈 목록 — 사슬에 `sql` 단계가 있으면 Host 가 거절한다.
     const sqlConnections = await place.client
       .call("run.config.list", {
-        projectId: tab.run.projectId,
-        ...(tab.run.worktree != null && { worktree: tab.run.worktree }),
+        projectId: run.projectId,
+        ...(run.worktree != null && { worktree: run.worktree }),
       })
-      .then((list) => sqlConnectionsOf(list.configs, tab.run.config))
+      .then((list) => sqlConnectionsOf(list.configs, run.config))
       .catch(() => []);
     // 구성이 사슬(`before` · 복합 구성)이면 `sql` 단계의 위험 확인(3001)도 받는다(M6-21).
     const next = await withRunConfirms(
       (confirmed, sqlConfirmed) =>
         place.client.call("run.restart", { runId, confirmed, sqlConfirmed, sqlConnections }),
-      deps.askSql && ((data) => deps.askSql!(data, tab.machine)),
-      // 확인 창의 머신은 그 탭의 실행이 도는 머신이다 — 실행 선택기의 대상이 아니다(리뷰 B2).
-      confirmAskerOn(tab.machine),
+      deps.askSql && ((data) => deps.askSql!(data, machine)),
+      // 확인 창의 머신은 그 실행이 도는 머신이다 — 실행 선택기의 대상이 아니다(리뷰 B2).
+      confirmAskerOn(machine),
     );
-    if (next) this.upsert(next, tab.machine);
+    if (next) this.upsert(next, machine);
+  }
+
+  /**
+   * 기록의 한 줄을 다시 띄운다. 그 실행은 Host 에 남아 있지 않을 수 있어 `run.restart` 가 아니라 지금의 구성을 새로 띄운다(실행 선택기와
+   * 같은 확인을 지난다).
+   */
+  async startAgain(
+    past: Pick<RunHistoryEntry, "config" | "worktree" | "profile">,
+    machine: string,
+  ): Promise<void> {
+    const deps = this.deps;
+    if (!deps) return;
+    const place = this.placeOf(machine);
+    if (!place) throw new Error(`the machine ${machine} is not connected`);
+    const { client, projectId } = place;
+    const { config: configId, worktree, profile } = past;
+    const { configs } = await client.call("run.config.list", { projectId, worktree });
+    const config = configs.find((c) => c.id === configId)?.config;
+    let next: RunInfo | undefined;
+    if (config?.type === "sql" && (config.before ?? []).length === 0) {
+      const started = await startSqlRun(
+        (params) => client.call("run.sql.start", params),
+        { projectId, worktree, configId, connectionId: config.connection },
+        async (question) => deps.confirmRisk?.(question, machine),
+      );
+      next = started.kind === "started" ? started.run : undefined;
+    } else {
+      next = await withRunConfirms(
+        (confirmed, sqlConfirmed) =>
+          client.call("run.start", {
+            projectId,
+            worktree,
+            configId,
+            profile,
+            confirmed,
+            sqlConfirmed,
+            sqlConnections: sqlConnectionsOf(configs, configId),
+          }),
+        deps.askSql && ((data) => deps.askSql!(data, machine)),
+        confirmAskerOn(machine),
+      );
+    }
+    if (next) this.upsert(next, machine);
   }
 
   setScrollLock(key: string, on: boolean): void {

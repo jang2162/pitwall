@@ -9,7 +9,7 @@
 // - 처음 포커스는 [취소]다. Esc · 바깥 누르기도 취소다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
 import type { RunConfirmRequired, RunShown } from "@pitwall/rpc-client";
-import { TriangleAlert } from "lucide-react";
+import { Download, TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "../ui/button";
@@ -156,6 +156,12 @@ export function RunConfirmDialog({
           >
             <TriangleAlert size={14} aria-hidden className="mt-0.5 flex-none" />
             {T.secretWarning}
+          </p>
+        )}
+        {(shown.mayDownload || steps.some((s) => s.mayDownload)) && (
+          <p data-testid="run-confirm-download" className="flex items-start gap-2 text-ui-sm">
+            <Download size={14} aria-hidden className="mt-0.5 flex-none" />
+            {T.mayDownload}
           </p>
         )}
         {steps.length > 0 ? (

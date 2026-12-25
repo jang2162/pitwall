@@ -222,7 +222,7 @@ run-editor-env-remove = { $name } 제거
 run-editor-env-file = .env 파일
 run-editor-env-file-hint = 프로젝트 기준 경로를 한 줄에 하나씩. 아래 파일의 값이 우선합니다.
 run-editor-before = 먼저 실행
-run-editor-before-hint = 구성 ID를 한 줄에 하나씩. 순서대로 모두 성공해야 이 구성을 실행합니다.
+run-editor-before-hint = 구성 ID를 한 줄에 하나씩. 순서대로 모두 성공해야 이 구성을 실행합니다. 준비 조건이 있는 서버는 준비되면 다음으로 넘어갑니다.
 run-editor-list-hint = 한 줄에 하나씩
 run-editor-location = 저장 위치
 run-editor-location-shared = 공유(.pitwall/run/<id>.toml, 커밋됨)
@@ -368,3 +368,65 @@ http-body = 본문
 http-headers = 헤더
 # 응답 칸 위 경계(끌어서 높이를 바꾼다 — 접근성 이름).
 http-panel-resize = 응답 높이
+
+## 실행 기록 · 서버의 준비(22-run-history-plan)
+
+run-ready-waiting = 준비 중
+run-ready-timed-out = 준비 시간 초과
+run-unexpected-exit = 예기치 않게 종료됨
+# $name: 구성 이름
+run-unexpected-title = 서버가 예기치 않게 종료되었습니다: { $name }
+# $server: 기다리는 서버, $config: 그 뒤에 실행할 구성
+run-waiting-for = { $server } 준비를 기다리는 중입니다. 준비되면 { $config } 구성을 실행합니다.
+# $port: 포트 번호
+run-waiting-port = 포트 { $port }
+run-waiting-log = 로그 확인
+run-history-title = 기록
+run-history-all = 모든 구성
+run-history-filter = 구성 필터
+run-history-empty = 실행 기록이 없습니다
+run-history-off = 실행 기록을 저장하지 않도록 설정되어 있습니다
+run-history-open-settings = 설정 열기
+run-history-yesterday = 어제
+run-history-seconds = { $s }초
+run-history-minutes = { $m }분 { $s }초
+run-history-hours = { $h }시간 { $m }분
+run-history-unknown = 결과를 알 수 없음
+run-history-stopped = 중지됨
+# $state: 로그가 없는 이유
+run-history-no-log = { $state ->
+    [off] 로그를 저장하지 않도록 설정되어 있습니다
+    [notKept] 쿼리 결과가 있어 로그를 저장하지 않습니다
+    [expired] 보관 기간이 지나 로그를 삭제했습니다
+    [lost] Pitwall이 예기치 않게 종료되어 로그가 없습니다
+    [running] 실행 중입니다. 실행 탭에서 로그를 확인하세요.
+   *[failed] 로그를 저장하지 못했습니다
+}
+run-history-clear = 기록 삭제
+run-history-clear-title = 이 프로젝트의 실행 기록을 삭제할까요?
+run-history-clear-body = 끝난 실행의 기록과 저장된 로그가 사라지며 되돌릴 수 없습니다.
+run-history-clear-confirm = 삭제
+run-editor-program = 프로그램
+run-editor-args = 인수
+run-editor-command-hint = 셸을 거치지 않고 프로그램을 실행합니다. 파이프나 변수 확장이 필요하면 shell을 선택하세요.
+run-editor-ready = 준비 조건
+run-editor-ready-hint = 이 구성을 ‘먼저 실행’에 적은 구성은 서버가 준비된 뒤에 시작합니다.
+run-editor-ready-none = 사용 안 함
+run-editor-ready-port = 포트에 연결되면
+run-editor-ready-log = 로그에 나오면
+run-editor-ready-pattern = 로그 한 줄과 맞는 정규식
+run-editor-ready-timeout = 최대 대기 시간
+run-editor-ready-timeout-hint = 1s ~ 1h. 비워 두면 60s
+run-confirm-may-download = 실행하면 필요한 패키지를 다운로드하고 설치할 수 있습니다.
+run-settings-history = 실행 기록 저장
+run-settings-history-hint = 누가, 언제 실행했는지와 결과를 90일 동안 보관합니다.
+run-settings-logs = 끝난 실행의 로그 저장
+run-settings-logs-hint = 비밀 값을 가려 7일 동안 보관합니다. 6자보다 짧거나 형태가 바뀐 비밀 값은 가려지지 않습니다.
+run-editor-ready-port-number = 포트
+run-history-clear-failed = 기록을 삭제하지 못했습니다
+# $error: Host 가 준 이유
+run-history-list-failed = 실행 기록을 불러오지 못했습니다. { $error }
+run-history-log-failed = 로그를 불러오지 못했습니다. { $error }
+run-history-more = 더 보기
+run-history-config-gone = 이 구성이 더 이상 없어 다시 실행할 수 없습니다
+run-editor-ready-port-invalid = 1~65535 사이의 숫자를 입력하세요.

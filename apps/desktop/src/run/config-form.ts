@@ -1,7 +1,7 @@
 // 실행 구성 편집 폼의 모델(17-m6-plan M6-07 ③): 칸은 생성물 schema.json 의 `RunConfig`(M6-01 의 `schemars` 출력 — MCP 검증과 같은
 // 것)에서 읽는다(10-ui.md 「UI 스택」 의 폼 행 — 칸 · 타입 · 필수 · enum 은 스키마가 정본, db/connection/form.ts 와 같은 꼴). 종류
 // (`type`)마다의 칸은 스키마의 `oneOf` 갈래에서, 공통 칸은 `RunConfig` 의 `properties` 에서 온다. 여기 표로 적는 것은 폼이 직접
-// 그리는 공통 칸(이름 · 작업 폴더 · env · `.env` 파일)과 폼 밖에 두는 칸(프로필 · `[debug]` · `[ready]` — 그대로 둔다)뿐이다.
+// 그리는 공통 칸(이름 · 작업 폴더 · env · `.env` 파일 · 준비 조건)과 폼 밖에 두는 칸(프로필 · `[debug]` — 그대로 둔다)뿐이다.
 //
 // - 판정(id 꼴 · 루트 밖 `cwd` · 쓸 수 없는 값)은 Host 가 한다 — 저장이 거절하면 그 글을 보인다. 화면은 필수 칸이 비었는지만 막는다.
 // - 주석 · 모르는 키는 Host 의 쓰기(`pw_run::config` 의 `plan` → `apply`)가 지킨다. 폼은 그 구성의 값만 보낸다.
@@ -38,25 +38,20 @@ export interface RunFormSchema {
 }
 
 /** 폼이 직접 그리는 공통 칸. 스키마의 공통 칸은 모두 이것이거나 [`KEPT`] 다(config-form.test.ts). */
-export const COMMON = ["name", "cwd", "env", "envFile", "before"] as const;
+export const COMMON = ["name", "cwd", "env", "envFile", "before", "ready"] as const;
 /** 폼 밖에 두고 그대로 보내는 공통 칸. */
-export const KEPT = ["profiles", "debug", "ready"] as const;
+export const KEPT = ["profiles", "debug"] as const;
 
-/**
- * 시안을 확인받기 전이라 편집기에 내지 않는 종류와 칸(docs/design/22-run-history-plan.md 「화면」). 칸은 스키마에서 저절로 생기므로 막지
- * 않으면 정해지지 않은 화면이 나온다. 이미 그 종류인 구성을 열면 보이고, 숨긴 칸의 값은 저장해도 그대로다. 화면이 정해지면 지운다.
- */
-const PENDING_KINDS: readonly string[] = ["command"];
-const PENDING_FIELDS: Readonly<Record<string, readonly string[]>> = { npm: ["args"] };
+/** 준비 조건(`[ready]`)을 둘 수 없는 종류 — 프로세스가 없다(`pw_run::config::ready`). */
+const NO_READY: readonly string[] = ["sql", "compound"];
 
-/** 편집기의 「종류」 목록. `opened` 는 편집을 시작한 구성의 종류. */
-export function shownKinds(schema: RunFormSchema, opened: string): RunKindSpec[] {
-  return schema.kinds.filter((k) => k.type === opened || !PENDING_KINDS.includes(k.type));
+export function canWaitReady(type: string): boolean {
+  return !NO_READY.includes(type);
 }
 
-/** 그 종류에서 편집기가 그리는 칸. */
+/** 그 종류의 칸을 편집기가 그리는 차례로. 스키마는 글자 차례라 `command` 의 인수가 프로그램보다 앞에 온다. */
 export function shownFields(kind: RunKindSpec): RunFieldSpec[] {
-  return kind.fields.filter((f) => !PENDING_FIELDS[kind.type]?.includes(f.key));
+  return [...kind.fields].sort((a, b) => Number(b.key === "program") - Number(a.key === "program"));
 }
 
 function resolve(node: JsonSchemaNode, defs: Record<string, JsonSchemaNode>): JsonSchemaNode {
@@ -122,6 +117,14 @@ export async function loadSaveSchema(): Promise<JsonSchemaNode> {
 
 export type RunConfigLocation = "shared" | "local";
 
+export interface RunReadyForm {
+  /** 무엇으로 준비를 아는가. `none` 이면 `[ready]` 가 없다. */
+  by: "none" | "port" | "log";
+  port: string;
+  log: string;
+  timeout: string;
+}
+
 /** 폼의 값. 글 칸은 모두 문자열이다(빈 칸 = 없음, 목록 칸은 한 줄에 하나). */
 export interface RunConfigForm {
   id: string;
@@ -132,6 +135,7 @@ export interface RunConfigForm {
   envFile: string;
   /** 먼저 끝까지 돌릴 구성 id(한 줄에 하나 — 17-m6-plan M6-21). */
   before: string;
+  ready: RunReadyForm;
   /** 종류의 칸(`RunKindSpec.fields` 의 `key`). */
   kind: Record<string, string>;
   location: RunConfigLocation;
@@ -143,6 +147,28 @@ function kindValue(value: unknown): string {
   if (Array.isArray(value)) return value.map(String).join("\n");
   if (value === null || value === undefined) return "";
   return String(value);
+}
+
+const NO_READY_FORM: RunReadyForm = { by: "none", port: "", log: "", timeout: "" };
+
+function readyForm(ready: RunConfig["ready"]): RunReadyForm {
+  if (!ready) return NO_READY_FORM;
+  return {
+    by: ready.log != null ? "log" : "port",
+    port: ready.port != null ? String(ready.port) : "",
+    log: ready.log ?? "",
+    timeout: ready.timeout ?? "",
+  };
+}
+
+function readyOf(form: RunConfigForm): RunConfig["ready"] {
+  const { by, port, log, timeout } = form.ready;
+  if (by === "none" || !canWaitReady(form.type)) return null;
+  return {
+    port: by === "port" ? Number(port) : null,
+    log: by === "log" ? log : null,
+    timeout: timeout.trim() === "" ? null : timeout.trim(),
+  };
 }
 
 /** 구성 → 폼. `location` 은 처음 고를 저장 위치. */
@@ -166,6 +192,7 @@ export function formOf(
     env: Object.entries(config.env ?? {}).map(([name, value]) => ({ name, value })),
     envFile: (config.envFile ?? []).join("\n"),
     before: (config.before ?? []).join("\n"),
+    ready: readyForm(config.ready),
     kind,
     location,
   };
@@ -189,6 +216,7 @@ export function newForm(id: string): RunConfigForm {
     env: [],
     envFile: "",
     before: "",
+    ready: NO_READY_FORM,
     kind: {},
     location: "shared",
   };
@@ -216,6 +244,9 @@ export function configOf(form: RunConfigForm, schema: RunFormSchema, kept?: RunC
     envFile: lines(form.envFile),
     before: lines(form.before),
   };
+  const ready = readyOf(form);
+  // 없던 칸은 보내지 않는다. 있던 것을 지웠으면 `null` 로 알린다.
+  if (ready !== null || kept?.ready !== undefined) out.ready = ready;
   for (const key of KEPT) {
     const value = (kept as unknown as Record<string, unknown> | undefined)?.[key];
     if (value !== undefined) out[key] = value;
@@ -230,11 +261,21 @@ export function configOf(form: RunConfigForm, schema: RunFormSchema, kept?: RunC
   return out as unknown as RunConfig;
 }
 
-/** 비어 있는 필수 칸(공통 칸 `name` 포함)의 key. 목록 칸은 한 줄 이상이어야 한다. */
+function isPort(text: string): boolean {
+  const port = Number(text);
+  return /^\s*\d+\s*$/.test(text) && port >= 1 && port <= 65535;
+}
+
+/** 비어 있는 필수 칸(공통 칸 `name` 포함)의 key. 목록 칸은 한 줄 이상이어야 하고, 준비 조건의 포트는 포트 번호여야 한다. */
 export function missingRequired(form: RunConfigForm, schema: RunFormSchema): string[] {
   const missing: string[] = [];
   if (form.id.trim() === "") missing.push("id");
   if (schema.commonRequired.includes("name") && form.name.trim() === "") missing.push("name");
+  if (canWaitReady(form.type)) {
+    const { by, port, log } = form.ready;
+    if (by === "port" && !isPort(port)) missing.push("readyPort");
+    if (by === "log" && log === "") missing.push("readyLog");
+  }
   const spec = schema.kinds.find((k) => k.type === form.type);
   for (const field of spec?.fields ?? []) {
     if (!field.required) continue;

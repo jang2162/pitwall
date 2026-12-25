@@ -68,7 +68,7 @@ function RunMachine({ machine, tabs }: { machine: string; tabs: RunTabs }) {
     [tabs, client, projectId, machine],
   );
   return client && projectId !== undefined ? (
-    <RunChainNotices client={client} projectId={projectId} />
+    <RunChainNotices client={client} projectId={projectId} machine={machine} tabs={tabs} />
   ) : null;
 }
 
@@ -115,6 +115,10 @@ export function RunFeature({
       setRiskMachine(machine);
       const answer = await risk.confirm(sqlRunQuestion(data));
       return answer === undefined || answer === "busy" ? undefined : answer;
+    },
+    confirmRisk: (question, machine) => {
+      setRiskMachine(machine);
+      return risk.confirm(question);
     },
   });
 

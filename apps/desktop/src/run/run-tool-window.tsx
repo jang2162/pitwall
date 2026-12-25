@@ -1,6 +1,7 @@
 // 「실행」 툴 윈도우(⌘4, 17-m6-plan M6-06 ① ③, 10-ui.md 「5.7 실행 · 터미널」): 실행마다 탭(구성 이름 · 상태 점 · 포트 · 끝 코드 ·
 // 누가 띄웠는지), 왼쪽 툴바(다시 실행 · 중지 · 스크롤 고정 · 지우기 · 찾기), 활성 탭의 콘솔. 탭 · 콘솔은 창별 객체(run-tabs.ts)가
 // 쥐고 Host 에 붙이는 것은 run-feature.tsx 다 — 이 컴포넌트는 그리기만 한다.
+// 맨 오른쪽의 「기록」 탭은 지난 실행이다(run-history.tsx).
 //
 // - 콘솔은 터미널과 같은 xterm 부품이다(terminal/xterm-view.ts — 테마 · 키 경계 · `파일:줄` 링크). 키 경계도 같다: 콘솔에 포커스가
 //   있으면 `terminalFocus` 컨텍스트라 Ctrl+C 등은 실행 중인 프로그램으로 간다.
@@ -11,8 +12,19 @@ import { TextInput } from "@develma/ui";
 import type { RunInfo } from "@pitwall/rpc-client";
 import "@xterm/xterm/css/xterm.css";
 import type { IDockviewPanelProps } from "dockview-react";
-import { ArrowDown, ArrowUp, Bot, Eraser, Lock, RotateCw, Search, Square, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Bot,
+  Eraser,
+  History,
+  Lock,
+  RotateCw,
+  Search,
+  Square,
+  X,
+} from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { useI18n } from "../i18n/i18n-provider";
@@ -21,7 +33,9 @@ import { TERMINAL_FOCUS } from "../terminal/terminal-keys";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { MachineMark, useMachineName } from "../checkout/machine-mark";
 import { useProjectStrings } from "../layout/strings";
+import { RunHistory } from "./run-history";
 import { RunTabPorts } from "./run-ports";
+import { RunWaiting } from "./run-chain";
 import { isLive, type RunConsole, type RunTab, type RunTabs, windowRuns } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 import { Button } from "../ui/button";
@@ -46,9 +60,14 @@ export function RunToolWindow(props: RunToolWindowProps) {
 
 /** 상태 점의 색. */
 function dotClass(run: RunInfo): string {
-  if (run.state === "running") return "bg-git-added";
+  if (run.state === "running")
+    return run.ready && run.ready.state !== "ready"
+      ? "bg-[var(--pw-diagnostic-warning)]"
+      : "bg-git-added";
   if (run.state === "stopping") return "bg-[var(--pw-diagnostic-warning)]";
-  return run.exit?.code === 0 ? "bg-ui-muted-foreground" : "bg-[var(--pw-diagnostic-error)]";
+  return run.exit?.code === 0 && !run.unexpectedExit
+    ? "bg-ui-muted-foreground"
+    : "bg-[var(--pw-diagnostic-error)]";
 }
 
 function startedAt(run: RunInfo, locale: string | undefined): string {
@@ -75,16 +94,53 @@ function RunPanel({ api, tabs = windowRuns() }: RunToolWindowProps) {
   const notify = useNotify();
   const state = useStore(tabs.store);
   const [searching, setSearching] = useState(false);
+  // 「기록」 탭을 보는 중.
+  const [past, setPast] = useState(false);
+  const pastRef = useRef(past);
+  pastRef.current = past;
   const active = state.tabs.find((t) => t.key === state.activeKey);
 
   // 툴 윈도우가 활성이 되면 활성 콘솔에 포커스를 준다.
   useEffect(() => {
     const onActive = () => {
-      if (api.isActive) requestAnimationFrame(() => tabs.active()?.focus());
+      if (api.isActive && !pastRef.current) requestAnimationFrame(() => tabs.active()?.focus());
     };
     const sub = api.onDidActiveChange(onActive);
     return () => sub.dispose();
   }, [api, tabs]);
+
+  // 사람이 띄운 새 실행의 탭이 앞에 왔으면 「기록」 에서 그 탭으로 간다. 탭을 닫아 옆 탭이 앞에 왔거나, 탭이 하나도 없을 때 에이전트가
+  // 띄운 것은 아니다 — 읽던 기록을 빼앗지 않는다.
+  const count = state.tabs.length;
+  const byPerson = active?.run.launchedBy.kind === "window";
+  const seen = useRef({ count, activeKey: state.activeKey });
+  useEffect(() => {
+    const opened = count > seen.current.count && state.activeKey !== seen.current.activeKey;
+    if (opened && byPerson) setPast(false);
+    seen.current = { count, activeKey: state.activeKey };
+  }, [count, state.activeKey, byPerson]);
+
+  // 탭 줄의 ← / → · Home · End. 옮긴 탭이 곧바로 보이고 포커스는 탭 줄에 남는다(콘솔로 가는 것은 누르기 · Enter).
+  const tabList = useRef<HTMLDivElement>(null);
+  const onTabKeys = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    const heads = [...(tabList.current?.querySelectorAll<HTMLElement>("[data-tab-head]") ?? [])];
+    const at = heads.indexOf(e.target as HTMLElement);
+    if (at < 0) return;
+    const to = {
+      ArrowLeft: (at - 1 + heads.length) % heads.length,
+      ArrowRight: (at + 1) % heads.length,
+      Home: 0,
+      End: heads.length - 1,
+    }[e.key];
+    const head = to === undefined ? undefined : heads[to];
+    if (!head) return;
+    e.preventDefault();
+    const key = state.tabs[to!]?.key;
+    setPast(key === undefined);
+    if (key !== undefined) tabs.activate(key);
+    head.focus();
+  };
 
   const fail = (title: string) => (e: unknown) =>
     notify({ level: "error", title, body: e instanceof Error ? e.message : String(e) });
@@ -100,24 +156,42 @@ function RunPanel({ api, tabs = windowRuns() }: RunToolWindowProps) {
   return (
     <>
       <div
+        ref={tabList}
         role="tablist"
         aria-label={T.tabs}
+        onKeyDown={onTabKeys}
         className="flex flex-none items-center gap-0.5 overflow-x-auto border-b border-ui-border px-1"
       >
         {state.tabs.map((tab) => (
           <RunTabButton
             key={tab.key}
             tab={tab}
-            active={tab.key === state.activeKey}
+            active={!past && tab.key === state.activeKey}
             onSelect={() => {
+              setPast(false);
               tabs.activate(tab.key);
               requestAnimationFrame(() => tabs.console(tab.key)?.focus());
             }}
             onClose={() => tabs.close(tab.key)}
           />
         ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={past}
+          tabIndex={past || state.tabs.length === 0 ? 0 : -1}
+          data-tab-head=""
+          data-testid="run-history-tab"
+          onClick={() => setPast(true)}
+          className={`sticky right-0 ml-auto flex flex-none items-center gap-1 rounded-sm px-1.5 py-0.5 ${past ? "bg-ui-active text-ui-foreground" : "bg-ui-panel text-ui-muted-foreground hover:bg-ui-hover"}`}
+        >
+          <History size={12} aria-hidden />
+          {T.history.title}
+        </button>
       </div>
-      <div className="flex min-h-0 flex-1">
+      {!past && <RunWaiting tabs={tabs} />}
+      {past && <RunHistory tabs={tabs} />}
+      <div className={past ? "hidden" : "flex min-h-0 flex-1"}>
         <div
           // ↑ / ↓ 로 단추 사이를 옮긴다(ui/toolbar-keys.ts).
           ref={rovingToolbarRef}
@@ -258,7 +332,7 @@ function RunTabButton({
       {run.launchedBy.kind === "agent" && (
         <Bot size={11} aria-label={T.launchedByAgent(run.launchedBy.client)} />
       )}
-      <button type="button" onClick={onSelect}>
+      <button type="button" tabIndex={active ? 0 : -1} data-tab-head="" onClick={onSelect}>
         {run.name}
       </button>
       {/* 다른 머신의 실행은 그 머신 이름을 글로 보인다(M7-11 의 머신 표지). */}
@@ -273,9 +347,20 @@ function RunTabButton({
           {terminalT.readOnly}
         </span>
       )}
+      {live && run.ready && run.ready.state !== "ready" && (
+        <span
+          data-testid="run-tab-ready"
+          className={`text-ui-sm ${run.ready.state === "timedOut" ? "text-ui-warning" : "text-ui-muted-foreground"}`}
+        >
+          {run.ready.state === "timedOut" ? T.ready.timedOut : T.ready.waiting}
+        </span>
+      )}
       {run.exit && (
-        <span data-testid="run-tab-exit" className="text-ui-sm text-ui-muted-foreground">
-          {T.exit(run.exit)}
+        <span
+          data-testid="run-tab-exit"
+          className={`text-ui-sm ${run.unexpectedExit ? "text-ui-danger" : "text-ui-muted-foreground"}`}
+        >
+          {run.unexpectedExit ? `${T.ready.unexpected} · ${T.exit(run.exit)}` : T.exit(run.exit)}
         </span>
       )}
       {!live && (

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import schemaJson from "../../../../packages/rpc-client/src/generated/schema.json";
 import type { JsonSchemaNode } from "../db/connection/form";
 import {
+  canWaitReady,
   COMMON,
   configOf,
   formOf,
@@ -14,7 +15,6 @@ import {
   newForm,
   runFormSchema,
   shownFields,
-  shownKinds,
 } from "./config-form";
 
 const params = (schemaJson as unknown as { methods: Record<string, { params: JsonSchemaNode }> })
@@ -83,13 +83,15 @@ describe("the run config form", () => {
     expect(schema.commonRequired).toEqual(["name"]);
   });
 
-  it("keeps kinds and fields without an approved screen out of sight and out of harm", () => {
+  it("shows the program before its arguments", () => {
     const schema = runFormSchema(params);
-    expect(shownKinds(schema, "shell").map((k) => k.type)).not.toContain("command");
-    expect(shownKinds(schema, "command").map((k) => k.type)).toContain("command");
-    const npm = schema.kinds.find((k) => k.type === "npm")!;
-    expect(shownFields(npm).map((f) => f.key)).toEqual(["script"]);
-    // 보이지 않는 칸 · 폼 밖의 칸도 열어 저장하면 그대로다.
+    const kind = (type: string) => schema.kinds.find((k) => k.type === type)!;
+    expect(shownFields(kind("command")).map((f) => f.key)).toEqual(["program", "args"]);
+    expect(shownFields(kind("npm")).map((f) => f.key)).toEqual(["args", "script"]);
+  });
+
+  it("writes what a server is ready by, and nothing for kinds that have no process", () => {
+    const schema = runFormSchema(params);
     const config = {
       name: "Web",
       type: "npm",
@@ -103,7 +105,31 @@ describe("the run config form", () => {
       debug: null,
       before: [],
     } as unknown as Parameters<typeof formOf>[1];
-    expect(configOf(formOf("web", config), schema, config)).toEqual(config);
+    const form = formOf("web", config);
+    expect(form.ready).toEqual({ by: "port", port: "5173", log: "", timeout: "30s" });
+    expect(configOf(form, schema, config)).toEqual(config);
+    const ready = (patch: Partial<typeof form.ready>) => ({
+      ...form,
+      ready: { ...form.ready, ...patch },
+    });
+    expect(configOf(ready({ by: "none" }), schema, config).ready).toBeNull();
+    expect(configOf(ready({ by: "log", log: "listening", timeout: " " }), schema).ready).toEqual({
+      port: null,
+      log: "listening",
+      timeout: null,
+    });
+    for (const port of ["", "0", "65536", "http", "80.5"])
+      expect(missingRequired(ready({ port }), schema), port).toContain("readyPort");
+    expect(missingRequired(ready({ by: "log" }), schema)).toContain("readyLog");
+    expect(missingRequired(form, schema)).toEqual([]);
+    expect(configOf({ ...form, type: "sql" }, schema, config).ready).toBeNull();
+    expect(["shell", "npm", "sql", "compound"].map(canWaitReady)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(configOf(ready({ by: "none" }), schema)).not.toHaveProperty("ready");
   });
 
   it("follows the schema rather than a list written here", () => {

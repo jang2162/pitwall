@@ -32,6 +32,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { MONO_TEXT } from "../ui/inputs";
 import {
+  canWaitReady,
   configOf,
   loadSaveSchema,
   missingRequired,
@@ -40,7 +41,6 @@ import {
   type RunFormSchema,
   runFormSchema,
   shownFields,
-  shownKinds,
 } from "./config-form";
 import { errorText, type RunConfigs, windowRunConfigs } from "./run-configs";
 import { useRunStrings } from "./strings";
@@ -125,6 +125,7 @@ export function RunConfigEditor({
   const env = useFieldArray({ control, name: "env" });
   const type = watch("type");
   const location = watch("location");
+  const readyBy = watch("ready.by");
   const [view, setView] = useState<"form" | "toml">("form");
   const [toml, setToml] = useState<{ path: string; text: string } | { error: string }>();
   const [failure, setFailure] = useState<string>();
@@ -198,15 +199,24 @@ export function RunConfigEditor({
     }
   };
 
-  const label = (key: string) =>
-    key === "id" ? T.id : key === "name" ? T.name : key === "cwd" ? T.cwd : key;
+  // 앱이 이름을 준 칸. 나머지는 파일의 키 그대로 보인다.
+  const labels: Readonly<Record<string, string>> = {
+    id: T.id,
+    name: T.name,
+    cwd: T.cwd,
+    program: T.program,
+    args: T.args,
+    readyPort: T.portNumber,
+    readyLog: T.readyPattern,
+  };
+  const label = (key: string) => labels[key] ?? key;
   const problem = (key: string) =>
     missing.includes(key)
       ? {
           isInvalid: true,
           errorMessage: (
             <span role="alert" data-missing={key}>
-              {T.required(label(key))}
+              {key === "readyPort" ? T.portInvalid : T.required(label(key))}
             </span>
           ),
         }
@@ -215,7 +225,7 @@ export function RunConfigEditor({
   const kindField = (field: RunFieldSpec) => (
     <Field
       key={`${type}:${field.key}`}
-      label={field.key}
+      label={label(field.key)}
       isRequired={field.required}
       description={field.kind === "list" ? T.listHint : undefined}
       {...problem(field.key)}
@@ -321,9 +331,12 @@ export function RunConfigEditor({
                   />
                 </Field>
               </div>
-              <Field label={T.type} description={kind?.description}>
+              <Field
+                label={T.type}
+                description={type === "command" ? T.commandHint : kind?.description}
+              >
                 <NativeSelect size="sm" data-field="type" {...register("type")}>
-                  {shownKinds(schema, open.form.type).map((k) => (
+                  {schema.kinds.map((k) => (
                     <option key={k.type} value={k.type} title={k.description}>
                       {k.type}
                     </option>
@@ -387,6 +400,52 @@ export function RunConfigEditor({
                   {...register("before")}
                 />
               </Field>
+              {canWaitReady(type) && (
+                <fieldset className="flex flex-col gap-2" data-testid="run-editor-ready">
+                  <div className="grid grid-cols-3 items-start gap-3">
+                    <Field label={T.ready}>
+                      <NativeSelect size="sm" data-field="readyBy" {...register("ready.by")}>
+                        <option value="none">{T.readyNone}</option>
+                        <option value="port">{T.readyPort}</option>
+                        <option value="log">{T.readyLog}</option>
+                      </NativeSelect>
+                    </Field>
+                    {readyBy === "port" && (
+                      <Field label={T.portNumber} isRequired {...problem("readyPort")}>
+                        <TextInput
+                          size="sm"
+                          style={MONO_TEXT}
+                          inputMode="numeric"
+                          data-field="readyPort"
+                          {...register("ready.port")}
+                        />
+                      </Field>
+                    )}
+                    {readyBy === "log" && (
+                      <Field label={T.readyPattern} isRequired {...problem("readyLog")}>
+                        <TextInput
+                          size="sm"
+                          style={MONO_TEXT}
+                          data-field="readyLog"
+                          {...register("ready.log")}
+                        />
+                      </Field>
+                    )}
+                    {readyBy !== "none" && (
+                      <Field label={T.readyTimeout} description={T.readyTimeoutHint}>
+                        <TextInput
+                          size="sm"
+                          style={MONO_TEXT}
+                          placeholder="60s"
+                          data-field="readyTimeout"
+                          {...register("ready.timeout")}
+                        />
+                      </Field>
+                    )}
+                  </div>
+                  <p className={HINT}>{T.readyHint}</p>
+                </fieldset>
+              )}
               <Field label={T.location}>
                 <RadioGroup
                   value={location}
