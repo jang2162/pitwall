@@ -183,7 +183,7 @@ const GROUP_NAME: Record<CommitGroup, (T: GitCommitStrings) => string> = {
 
 export function CommitToolWindow(_props: IDockviewPanelProps) {
   return (
-    <div className="flex h-full flex-col bg-ui-panel text-ui-foreground">
+    <div className="flex h-full flex-col overflow-y-auto bg-ui-panel text-ui-foreground">
       <CommitView banner={<OperationBanner placement="commit" />} />
     </div>
   );
@@ -239,7 +239,7 @@ function CommitBody({
   const T = useGitCommitStrings();
   const workspace = useEditorWorkspaceOptional();
   const panel = commitPanel();
-  const { refs } = useBranch();
+  const { refs, operation } = useBranch();
   const rows = useMemo(
     () => commitRows(groups, panel.collapsed, panel.stashes),
     [groups, panel.collapsed, panel.stashes],
@@ -368,7 +368,11 @@ function CommitBody({
         </ToolButton>
       </div>
       {banner}
-      <div className="min-h-0 flex-1">{list}</div>
+      {/* 배너와 메시지 칸이 자리를 다 쓰면 목록의 높이가 0 이 된다. 모자라면 툴 윈도우가 통째로 스크롤된다. 평소에는 [커밋] 이 밀려나지
+          않을 만큼만 잡는다. */}
+      <div className="flex-1" style={{ minHeight: ROW * (operation ? 4 : 2) }}>
+        {list}
+      </div>
       <MessageArea feature={feature} />
     </>
   );
@@ -576,7 +580,7 @@ function CommitList({
                   <button
                     type="button"
                     onClick={() => onCollapse("stash")}
-                    className="flex min-w-0 items-center gap-1"
+                    className="flex flex-none items-center gap-1"
                   >
                     {open ? (
                       <ChevronDown size={12} aria-hidden />
@@ -589,22 +593,24 @@ function CommitList({
                   </button>
                   <span
                     data-commit-stash-untracked=""
-                    className="ml-auto flex min-w-0 items-center text-ui-sm font-normal text-ui-muted-foreground"
+                    {...tooltipAttributes(T.stash.includeUntracked)}
+                    className="ml-auto flex min-w-0 items-center text-ui-sm font-normal whitespace-nowrap text-ui-muted-foreground [&_label]:min-w-0 [&_label>*:last-child]:min-w-0"
                   >
                     <Checkbox
                       isSelected={includeUntracked}
                       onChange={(on) => commitPanel.setState({ includeUntracked: on })}
                     >
-                      <span className="text-ui-sm">{T.stash.includeUntracked}</span>
+                      <span className="block truncate text-ui-sm">{T.stash.includeUntracked}</span>
                     </Checkbox>
                   </span>
                   <Button
                     variant="ghost"
                     data-commit-stash-create=""
+                    aria-label={T.stash.create}
                     disabled={disabled}
                     onClick={onStashCreate}
                   >
-                    {T.stash.create}
+                    {T.stash.createShort}
                   </Button>
                 </div>
               );

@@ -99,6 +99,8 @@ git-commit-hunk-changed = The file changed in the meantime; the diff was read ag
 ## Stashes
 
 git-commit-stash-create = Stash Changes…
+# The button in the header row of the Stash group. It shares a narrow tool window with the checkbox beside it
+git-commit-stash-create-short = Stash…
 git-commit-stash-include-untracked = Include untracked
 git-commit-stash-name = Stash Message
 git-commit-stash-hint = Leave empty for git's default message

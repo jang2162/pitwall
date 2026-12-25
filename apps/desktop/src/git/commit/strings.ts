@@ -82,6 +82,7 @@ export function gitCommitStrings(t: Translate) {
     },
     stash: {
       create: t("git-commit-stash-create"),
+      createShort: t("git-commit-stash-create-short"),
       includeUntracked: t("git-commit-stash-include-untracked"),
       name: t("git-commit-stash-name"),
       hint: t("git-commit-stash-hint"),

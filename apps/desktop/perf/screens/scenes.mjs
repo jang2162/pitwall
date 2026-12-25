@@ -230,6 +230,16 @@ export const SCENES = {
         .fill("Split tax rules\n\n세율을 표로 뺀다.");
     },
   },
+  // 배너 · 메시지 칸이 자리를 다 쓰는 가장 빡빡한 꼴이다(아래에 구조 창). 1280x800 에서도 파일 목록이 보여야 한다.
+  "tw-commit-rebase": {
+    kind: "project",
+    overrides: gitAnswers({ operation: true }),
+    open: async (p) => {
+      await project(p);
+      await commit(p);
+      await p.locator("[data-placement=commit]").waitFor();
+    },
+  },
   "tw-database": {
     kind: "project",
     open: action("toolWindow.database", (p) => p.getByText("billing (운영)").waitFor()),

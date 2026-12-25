@@ -90,6 +90,8 @@ git-commit-hunk-changed = 파일이 변경되어 diff를 새로고침했습니�
 ## Stash
 
 git-commit-stash-create = Stash 만들기…
+# 「Stash」 그룹의 머리 줄에 있는 단추. 좁은 툴 윈도우에서 옆의 체크박스와 자리를 나눈다
+git-commit-stash-create-short = 만들기…
 git-commit-stash-include-untracked = 추적되지 않는 파일 포함
 git-commit-stash-name = Stash 메시지
 git-commit-stash-hint = 비워 두면 git의 기본 메시지를 사용합니다
