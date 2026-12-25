@@ -97,7 +97,7 @@ describe("dialog actions", () => {
         onAnswer={() => {}}
       />,
     );
-    expect(icon()).toBe("Pitwall 에서 되돌릴 수 없다");
+    expect(icon()).toBe("되돌릴 수 없음");
     act(() => root!.unmount());
     render(
       <ConfirmDialog
@@ -105,12 +105,12 @@ describe("dialog actions", () => {
           title: "TLS",
           confirm: "저장하고 연결",
           danger: true,
-          dangerLabel: "연결의 보안이 낮아진다",
+          dangerLabel: "연결의 보안이 낮아집니다",
         }}
         onAnswer={() => {}}
       />,
     );
-    expect(icon()).toBe("연결의 보안이 낮아진다");
+    expect(icon()).toBe("연결의 보안이 낮아집니다");
   });
 
   it("blocked git confirm (cannot check what is lost, not dangerous): starts on [Cancel], the action is off", () => {
@@ -168,7 +168,7 @@ describe("dialog actions", () => {
     render(<RunCloseDialog runs={[]} onAnswer={() => {}} />);
     expect(answers()).toEqual([
       ["취소", undefined, true],
-      ["끝내고 닫기", undefined, false],
+      ["중지하고 닫기", undefined, false],
     ]);
   });
 
@@ -200,8 +200,8 @@ describe("dialog actions", () => {
   it("remote close: [End] danger on the left, [Keep and close], the focused [Cancel] unfilled", () => {
     render(<RemoteCloseDialog question={{ title: "t", keep: true }} onAnswer={() => {}} />);
     expect(answers()).toEqual([
-      ["끝내기", "danger", false],
-      ["두고 닫기", "secondary", false],
+      ["중지하고 닫기", "danger", false],
+      ["계속 실행하고 닫기", "secondary", false],
       ["취소", "secondary", true],
     ]);
   });
@@ -215,7 +215,7 @@ describe("dialog actions", () => {
     );
     expect(answers()).toEqual([
       ["취소", undefined, true],
-      ["끝내고 두기", undefined, false],
+      ["오래된 터미널 종료하고 닫기", undefined, false],
     ]);
   });
 

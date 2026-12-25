@@ -513,7 +513,7 @@ it("renames with ⇧F6 through the inline input, the preview and the disk, and u
   await until(() => host.disk.text(LIB) === "pub use crate::neo;\n");
   expect(host.disk.text(MAIN)).toBe("fn neo() {}\nfn main() { neo(); }\n");
   expect(view().state.doc.toString()).toBe("fn neo() {}\nfn main() { neo(); }\n");
-  await until(() => document.body.textContent!.includes("2개 파일을 바꿨다"));
+  await until(() => document.body.textContent!.includes("파일 2개를 변경했습니다"));
   await act(async () => button("되돌리기")!.click());
   await until(() => host.disk.text(LIB) === LIB_TEXT);
   expect(host.disk.text(MAIN)).toBe(MAIN_TEXT);
@@ -662,9 +662,9 @@ it("names the light bulb after the action it runs, with its shortcut", async () 
   await openMain();
   const bulb = () => document.querySelector<HTMLElement>(".pw-lsp-lightbulb");
   await until(() => bulb() !== null);
-  expect(tooltipOf(bulb()!)).toBe("코드 액션 · 빠른 수정 보기 (⌥↩)");
+  expect(tooltipOf(bulb()!)).toBe("코드 액션과 빠른 수정 보기 (⌥↩)");
   expect(bulb()!.getAttribute("role")).toBe("button");
-  expect(bulb()!.getAttribute("aria-label")).toBe("코드 액션 · 빠른 수정 보기");
+  expect(bulb()!.getAttribute("aria-label")).toBe("코드 액션과 빠른 수정 보기");
   expect(bulb()!.hasAttribute("aria-hidden")).toBe(false);
 });
 
@@ -697,7 +697,7 @@ it("asks for quick fixes with only the diagnostics of the code action server fro
       diagnostics: { version: 0, items: [mine] },
     }),
   ]);
-  await until(() => document.body.textContent!.includes("이 자리에는 코드 액션이 없다"));
+  await until(() => document.body.textContent!.includes("사용할 수 있는 코드 액션이 없습니다"));
   expect(currentPopup(view())).toBeNull();
 });
 
@@ -737,7 +737,7 @@ it.each([
     });
     expect(rejections).toEqual([]);
     expect(toastTexts()).toEqual([
-      expect.stringContaining(`이름을 바꾸지 못했다: ${error.message}`),
+      expect.stringContaining(`이름을 변경하지 못했습니다: ${error.message}`),
     ]);
     expect(document.querySelector(".cm-lsp-rename-input")).toBeNull();
     expect(host.lsp!.called("call:lsp.rename")).toEqual([]);
@@ -773,7 +773,7 @@ it("says the language server is not ready yet when prepare answers null while it
   const shown = await renameRefusedWhile([
     { server: "rust-analyzer", progress: { title: "Indexing", message: null, percentage: 37 } },
   ]);
-  expect(shown).toEqual([expect.stringContaining("언어 서버가 아직 준비 중이다")]);
+  expect(shown).toEqual([expect.stringContaining("언어 서버를 준비하는 중입니다")]);
   expect(host.lsp!.called("call:lsp.status.get")).toEqual([{ projectId: "p1" }]);
 });
 
@@ -783,7 +783,7 @@ it("says it cannot be renamed when prepare answers null and that server shows no
     { server: "rust-analyzer", progress: null },
     { server: "taplo", progress: { title: "Indexing", message: null, percentage: 5 } },
   ]);
-  expect(shown).toEqual([expect.stringContaining("이 자리는 이름을 바꿀 수 없다")]);
+  expect(shown).toEqual([expect.stringContaining("여기서는 이름을 변경할 수 없습니다")]);
 });
 
 it("stays quiet without a server for the document (an untrusted project starts none — M4-D8)", async () => {
@@ -909,7 +909,7 @@ it("does not write a server edit whose command ended while the preview was open 
   await act(async () => run.finish!());
   await settle();
   await act(async () => button("적용")!.click());
-  await until(() => document.body.textContent!.includes("명령이 끝나 편집을 적용하지 않았다"));
+  await until(() => document.body.textContent!.includes("명령이 끝나 편집을 적용하지 않았습니다"));
   expect(host.disk.text(LIB)).toBe(LIB_TEXT);
   expect(host.disk.text(MAIN)).toBe(MAIN_TEXT);
   expect(view().state.doc.toString()).toBe(MAIN_TEXT);
@@ -967,7 +967,7 @@ it("stops a rename that touches a file open in another window and says so (H1)",
   const input = document.querySelector<HTMLInputElement>(".cm-lsp-rename-input")!;
   input.value = "neo";
   await keydown({ key: "Enter", code: "Enter" }, input);
-  await until(() => document.body.textContent!.includes("다른 탭이나 창에서 연 파일이 있다"));
+  await until(() => document.body.textContent!.includes("다른 탭이나 창에서 열린 파일이 있습니다"));
   expect(document.body.textContent).toContain("lib.rs");
   expect(document.querySelector("[data-testid='lsp-edit-preview']")).toBeNull();
   expect(host.disk.text(LIB)).toBe(LIB_TEXT);

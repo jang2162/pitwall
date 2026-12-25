@@ -22,10 +22,10 @@ db-console-explain = Explain
 db-console-mode = TX
 db-console-commit = Commit
 db-console-rollback = Rollback
-db-console-not-connected = Not connected — press Connect to open a session.
-db-console-failed = The transaction failed and can only be rolled back — press Rollback.
-db-console-disconnected = The connection was lost — press Connect to reconnect.
-db-console-config-changed = The connection settings changed — commit or roll back, then connect again.
+db-console-not-connected = Not connected
+db-console-failed = The transaction failed and can only be rolled back. Press Rollback.
+db-console-disconnected = The connection was lost. Press Connect to reconnect.
+db-console-config-changed = The connection settings changed. Commit or roll back, then connect again.
 db-console-choose-locked = The connection, database and schema stay while a transaction is open.
 
 ## Results
@@ -68,9 +68,9 @@ db-console-save-failed = Cannot save the console: { $message }
 # $message: the Host's error
 db-console-error = { $message }
 db-console-nothing-to-run = There is no statement to run.
-db-console-explain-one = A plan is for one statement — put the caret in a single statement.
+db-console-explain-one = A plan is for one statement. Put the caret in a single statement.
 db-console-unattended-title = Transactions rolled back while no one was attached
 # $connection: connection name, $since: when the transaction opened, $minutes: minutes kept
-db-console-unattended-body = { $connection } — the transaction opened at { $since } was rolled back after { $minutes } minutes.
+db-console-unattended-body = { $connection }: opened at { $since }. The project was not reopened for { $minutes } minutes.
 # $connection: connection name
-db-console-unattended-body-unknown = { $connection } — its project tab closed, so its open transaction was rolled back.
+db-console-unattended-body-unknown = { $connection }: the project tab was closed.

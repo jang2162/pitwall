@@ -1043,11 +1043,13 @@ it("opens the add-checkout screen for this window's bundle from the branch popup
   await act(async () => item.click());
   await settle();
   const dialog = document.querySelector("[data-testid=add-checkout-dialog]");
-  expect(dialog?.textContent).toContain("「demo」 에 다른 머신의 체크아웃을 더합니다");
+  expect(dialog?.textContent).toContain("‘demo’ 프로젝트에 다른 머신의 체크아웃을 추가합니다");
   // 이미 그 묶음의 멤버인 머신(mini)은 고를 수 없다 — 다른 머신이 없다. 까닭은 「먼저 연결하라」 가 아니라 「한 머신에 체크아웃
   // 하나」 다(실기 O-2 — mini 는 붙어 있다).
-  expect(dialog?.textContent).toContain("연결해 본 머신마다 이 프로젝트의 체크아웃이 이미 있다");
-  expect(dialog?.textContent).not.toContain("먼저 한 번 연결한다");
+  expect(dialog?.textContent).toContain(
+    "연결한 모든 머신에 이미 이 프로젝트의 체크아웃이 있습니다",
+  );
+  expect(dialog?.textContent).not.toContain("먼저 연결하세요");
 });
 
 // 이월(M7-12 ① — 18-m7-plan M7-11b): 활성 체크아웃이 다른 머신이면 그 머신 프로젝트의 신뢰를 묻는다. 다이얼로그 문장에 그 머신 이름이
@@ -1063,7 +1065,7 @@ it("asks to trust another machine's checkout naming that machine, and answers on
   });
   expect(dialog.textContent).toContain("demo-on-mini");
   expect(dialog.querySelector("[data-testid=target-machine]")?.textContent).toBe(
-    "mini 의 체크아웃에서 합니다",
+    "mini의 체크아웃에서 실행합니다",
   );
   const trustButton = [...dialog.querySelectorAll("button")].find((b) => b.textContent === "신뢰");
   await act(async () => trustButton!.click());
@@ -1144,7 +1146,7 @@ it("shows another machine's git password prompt with that machine's name", async
     expect(found).toContain("Password for");
     return found;
   });
-  expect(text).toContain("mini 의 git · ssh 가 묻는다");
+  expect(text).toContain("요청한 머신: mini");
 });
 
 // 실기 2회차 F-7: 원격 체크아웃(활성)의 암호 질문에 넣은 값이 그 머신 연결의 `git.prompt.answer` 에 그대로 실린다 — 빈 값으로 가지
@@ -1371,8 +1373,8 @@ it("asks that machine for language servers and runs in a remote-only bundle wind
   await act(async () => void dock!.getPanel("run")?.api.setActive());
   await settle();
   const runWindow = document.querySelector("[data-tool-window=run]");
-  expect(runWindow?.textContent).not.toContain("Host 에 연결되지 않았다");
-  expect(runWindow?.textContent).toContain("아직 실행한 것이 없다");
+  expect(runWindow?.textContent).not.toContain("Host에 연결되지 않았습니다");
+  expect(runWindow?.textContent).toContain("실행한 작업이 없습니다");
 
   // 언어 서버: 그 머신 파일을 열면 그 머신의 언어 서버에 열고, 상태 표가 그 머신에 그 문서의 상태를 묻는다.
   await push({ file: qualify(MINI, "/work/demo/src/farm.rs"), worktree: REMOTE_MAIN });
@@ -1430,7 +1432,7 @@ it("asks to reopen a bundle window whose bundle went away, without saving its st
     expect(found).not.toBeNull();
     return found!;
   });
-  expect(banner.textContent).toContain("이 프로젝트의 체크아웃 구성이 바뀌었다");
+  expect(banner.textContent).toContain("이 프로젝트의 체크아웃이 변경되었습니다");
   // 붙잡은 보기 — 열린 탭은 그대로다.
   expect(viewWith("edited local text")).toBeDefined();
 

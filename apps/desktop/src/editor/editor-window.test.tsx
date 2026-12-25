@@ -459,7 +459,7 @@ it("gives the view the detected language and reconfigures it on a theme change w
   expect(cursorOf(view!)).toEqual({ line: 4, column: 1 });
 
   // 탭 params 가 바뀌어도(고정) 뷰를 다시 만들지 않는다.
-  await runAction("탭 고정 / 고정 해제");
+  await runAction("탭 고정/고정 해제");
   expect(views()).toEqual([view]);
 });
 
@@ -522,7 +522,7 @@ it("reads queued open requests in their own worktree, switching the tab set for 
   expect(editorTabs().map((t) => t.title)).toEqual(["lib.rs"]);
   expect(cursorOf(views()[0]!).line).toBe(3);
   await press("KeyE", { metaKey: true, altKey: true }, "´");
-  await runAction("Finder 에서 보기");
+  await runAction("Finder에서 보기");
   expect(runCalls().map((c) => [c.tool, c.worktree, c.file])).toEqual([
     [null, "/work/wt1", LIB],
     ["finder", "/work/wt1", LIB],
@@ -584,7 +584,7 @@ it("closes the active tab on ⌘W, the other unpinned tabs on ⌘⌥W, and shows
   await openRequest(README);
   // main.rs 를 고정하고 README 로 돌아간다.
   await openRequest(MAIN);
-  await runAction("탭 고정 / 고정 해제");
+  await runAction("탭 고정/고정 해제");
   await openRequest(README);
 
   await press("KeyW", { metaKey: true, altKey: true }, "∑");
@@ -681,7 +681,7 @@ it("says why a file could not be opened", async () => {
   await openRequest("/work/demo/gone.rs", 3);
   expect(editorTabs()).toEqual([]);
   const toasts = toastNodes().map((t) => t.textContent);
-  expect(toasts.some((t) => t?.includes("파일을 열지 못했다: /work/demo/gone.rs"))).toBe(true);
+  expect(toasts.some((t) => t?.includes("파일을 열지 못했습니다: /work/demo/gone.rs"))).toBe(true);
 });
 
 it("does not read a file larger than 50 MiB and opens a 5 MiB+ file read-only", async () => {
@@ -689,11 +689,11 @@ it("does not read a file larger than 50 MiB and opens a 5 MiB+ file read-only", 
   host.sizes.set(LIB, 6 * MIB);
   await mount();
   await openRequest(MAIN);
-  expect(document.querySelector("[role=status]")?.textContent).toContain("50 MiB 를 넘는 파일");
+  expect(document.querySelector("[role=status]")?.textContent).toContain("50 MiB가 넘는 파일");
   expect(host.calls.filter((c) => c.method === "fs.read")).toEqual([]);
 
   await openRequest(LIB);
-  expect(document.body.textContent).toContain("5 MiB 를 넘는 파일이라 읽기 전용으로 연다");
+  expect(document.body.textContent).toContain("5 MiB가 넘는 파일이라 읽기 전용입니다");
   expect(views()[0]!.state.readOnly).toBe(true);
 });
 
@@ -988,7 +988,7 @@ it("says so when a saved tab's worktree is gone, instead of dropping it or openi
   expect(editorTabs().map((t) => t.path)).toEqual([LIB, MAIN]);
   await vi.waitFor(() => {
     const toasts = toastNodes().map((t) => t.textContent);
-    expect(toasts.some((t) => t?.includes(`파일을 열지 못했다: ${README}`))).toBe(true);
+    expect(toasts.some((t) => t?.includes(`파일을 열지 못했습니다: ${README}`))).toBe(true);
   });
   expect(readScopes(README)).not.toContain(null);
 });
@@ -1497,7 +1497,7 @@ it("shows the banner for an external change over unsaved edits, and Compare show
   );
   expect(sides).toEqual([view!.state.doc.toString(), "theirs\n"]);
 
-  await clickButton(banner()!, "디스크 것 받기");
+  await clickButton(banner()!, "디스크 버전 사용");
   expect(banner()).toBeNull();
   expect(document.querySelector("[data-testid=disk-compare]")).toBeNull();
   expect(view!.state.doc.toString()).toBe("theirs\n");
@@ -1552,7 +1552,7 @@ it("stops ⌘S with a conflict and the banner after a change the watch missed (�
   expect(host.files.get(MAIN)).toBe("theirs\n");
   expect(dirtyTabs()).toEqual([MAIN]);
 
-  await clickButton(banner()!, "내 것 유지");
+  await clickButton(banner()!, "내 편집 유지");
   await press("KeyS", { metaKey: true }, "s");
   expect(host.files.get(MAIN)!.startsWith("mine line 1")).toBe(true);
   expect(dirtyTabs()).toEqual([]);

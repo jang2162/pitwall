@@ -173,6 +173,7 @@ function ProblemsStatusItem() {
   const connected = useStore(diagnosticsUi, (s) => s.connection !== undefined);
   const { registry } = useKeymap();
   if (!connected || !counts) return null;
+  if (counts.error === 0 && counts.warning === 0 && !counts.truncated) return null;
   const more = counts.truncated ? "+" : "";
   return (
     <button

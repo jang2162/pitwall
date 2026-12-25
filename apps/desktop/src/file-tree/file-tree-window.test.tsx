@@ -436,7 +436,7 @@ it("hides and shows ignored target/ with the toolbar toggle", async () => {
   expect(toggle().getAttribute("aria-label")).toBe("무시된 파일 숨기기");
   await click(toggle());
   expect(row("/work/demo/target")).toBeNull();
-  expect(toggle().getAttribute("aria-label")).toBe("무시된 파일 보이기");
+  expect(toggle().getAttribute("aria-label")).toBe("무시된 파일 표시");
   await click(toggle());
   expect(row("/work/demo/target")).not.toBeNull();
 });
@@ -467,7 +467,7 @@ it("disables 「프로젝트 뷰」 when no file is open", async () => {
   await press({ code: "F1", key: "F1", altKey: true });
   const item = [...document.querySelectorAll<HTMLElement>("[cmdk-item]")][0]!;
   expect(item.textContent).toContain("프로젝트 뷰");
-  expect(item.textContent).toContain("열린 파일이 없다");
+  expect(item.textContent).toContain("열린 파일이 없습니다");
   expect(item.getAttribute("aria-disabled")).toBe("true");
 });
 

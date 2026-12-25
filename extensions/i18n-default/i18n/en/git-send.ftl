@@ -20,11 +20,11 @@ git-send-confirm-title = { $branch } from { $from } to { $to }
 git-send-from = From
 git-send-to = To
 git-send-loading = Reading the source branch…
-git-send-not-branch = The source checkout is not on a branch — there is no branch to send
+git-send-not-branch = The source checkout is not on a branch. There is no branch to send.
 git-send-not-connected = That machine is not connected
-git-send-uncommitted = The source has uncommitted changes — they do not go
+git-send-uncommitted = Uncommitted changes are not sent
 # $runs: runs, $terminals: terminals
-git-send-target-busy = { $runs } runs and { $terminals } terminals are running in the target checkout — this does not stop them
+git-send-target-busy = { $runs } runs and { $terminals } terminals are running in the target checkout. Sending changes the files in that checkout.
 git-send-no-force = If the target branch has diverged, the send stops instead of overwriting it
 # The receive confirmation (18-m7-plan M7-27 · B11) — the same fact as the agent approval's "Git hooks". $to: the target machine's name
 git-send-receive-hooks = Git runs the hooks of the repository on { $to } while it fetches, switches and fast-forwards. If its core.hooksPath points into the work tree, those are hooks that come with the received commits
@@ -41,14 +41,14 @@ git-send-created = Created { $branch } on { $to } and checked it out
 # $branch: branch, $to: target machine, $range: "previous hash → new hash"
 git-send-moved = Moved { $branch } on { $to } ({ $range }) and checked it out
 # $branch: branch, $to: target machine
-git-send-same = { $branch } on { $to } was already at that commit — checked it out
+git-send-same = { $branch } on { $to } was already at that commit. Checked it out.
 git-send-uncommitted-left = The source's uncommitted changes did not go
 # $count: files left as LFS pointers
-git-send-lfs = { $count } files stayed LFS pointers — run git lfs pull on that machine
+git-send-lfs = { $count } files stayed LFS pointers. Run git lfs pull on that machine.
 git-send-run-there = Run There
 git-send-terminal-there = Terminal There
 # $branch: branch, $to: target machine
-git-send-stopped = Stopped before updating { $branch } on { $to } — the target is unchanged
+git-send-stopped = Stopped before updating { $branch } on { $to }. The target is unchanged.
 # $ref: the ref holding the received commits
 git-send-incoming = The received commits are in { $ref }
 git-send-reason = { $reason ->

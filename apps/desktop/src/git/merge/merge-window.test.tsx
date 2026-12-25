@@ -498,7 +498,7 @@ it("resolves the merge fixture in the window: pick a side, ≫ one conflict, typ
     });
   });
   await settle();
-  expect(unresolvedText()).toBe("모든 충돌을 골랐다");
+  expect(unresolvedText()).toBe("모든 충돌을 선택했습니다");
 
   // 저장 = 그 결과를 get 의 version 으로.
   await click(document.querySelector("[data-git-merge-save]")!);
@@ -515,7 +515,7 @@ it("resolves the merge fixture in the window: pick a side, ≫ one conflict, typ
   // [계속] → git.operation.continue, 끝나면 알림.
   await click(bannerButton("continue")!);
   await vi.waitFor(() => expect(calls("git.operation.continue")).toHaveLength(1));
-  await vi.waitFor(() => expect(toasts()).toContain("머지을(를) 끝냈다"));
+  await vi.waitFor(() => expect(toasts()).toContain("머지 완료"));
   expect(calls("git.operation.abort")).toHaveLength(0);
 });
 
@@ -530,7 +530,7 @@ it("aborts a rebase from the banner only after the confirmation", async () => {
   // 취소하면 부르지 않는다.
   await click(bannerButton("abort")!);
   await vi.waitFor(() => expect(abortDialog()).not.toBeNull());
-  expect(abortDialog()!.textContent).toContain("리베이스을(를) 중단할까?");
+  expect(abortDialog()!.textContent).toContain("진행 중인 리베이스 작업을 중단할까요?");
   // 위험 표시 — 처음 포커스는 취소다(Enter 한 번에 중단하지 않는다).
   expect(abortDialog()!.getAttribute("role")).toBe("alertdialog");
   expect(document.activeElement?.textContent).toBe("취소");
@@ -547,7 +547,7 @@ it("aborts a rebase from the banner only after the confirmation", async () => {
   await vi.waitFor(() =>
     expect(calls("git.operation.abort")).toEqual([{ projectId: "p1", worktree: null }]),
   );
-  await vi.waitFor(() => expect(toasts()).toContain("리베이스을(를) 중단했다"));
+  await vi.waitFor(() => expect(toasts()).toContain("리베이스 작업을 중단했습니다"));
   // Host 가 HEAD 를 돌렸다 → 진행 중 작업이 없다고 다시 읽으면 배너가 사라진다.
   host.operation = null;
   await act(async () => host.emit("git.refsChanged", { worktree: null }));
@@ -606,7 +606,9 @@ it("re-reads on CONFLICT, keeps the result and saves with the new version", asyn
   host.refuseResolve = { code: -32004, message: "changed" };
   host.details.set("notes.txt", { ...structuredClone(FIXTURE.detail), version: "v2" });
   await click(document.querySelector("[data-git-merge-save]")!);
-  await vi.waitFor(() => expect(toasts()).toContain("파일이 그사이 바뀌어 저장하지 않았다"));
+  await vi.waitFor(() =>
+    expect(toasts()).toContain("파일이 변경되어 저장하지 않고 다시 불러왔습니다"),
+  );
   expect(pane("result").state.doc.toString()).toBe(text);
   await click(document.querySelector("[data-git-merge-save]")!);
   await vi.waitFor(() => expect(calls("git.conflict.resolve")).toHaveLength(2));
@@ -760,7 +762,7 @@ it("picks nothing when the shown conflict has become another one", async () => {
     sides: FIXTURE.rebase.detail.sides,
   });
   await click(pickButtons("notes.txt")[0]!);
-  await vi.waitFor(() => expect(toasts()).toContain("파일이 그사이 바뀌어 고르지 않았다"));
+  await vi.waitFor(() => expect(toasts()).toContain("파일이 변경되어 목록을 새로고침했습니다"));
   expect(calls("git.conflict.resolve")).toEqual([]);
 
   // 한쪽 고르기만 있는 문서도 같다.
@@ -812,7 +814,7 @@ it("shows a clean conflict as three panes with nothing to pick and still resolve
   });
   await mount();
   await openMerge();
-  expect(unresolvedText()).toContain("고를 충돌 구간이 없다");
+  expect(unresolvedText()).toContain("직접 선택할 충돌이 없습니다");
   expect(document.querySelector("[data-merge-action]")).toBeNull();
   await click(document.querySelector("[data-git-merge-save]")!);
   // 고를 것이 없으니 묻지 않고 푼다(index 는 아직 충돌이다).
@@ -889,7 +891,7 @@ it("keeps the result through a pin, a language change, a theme switch and a tab 
   await settle();
   expect(mergeHeader()?.querySelector("[aria-label='고정됨']")).not.toBeNull();
   same();
-  expect(unresolvedText()).toBe("모든 충돌을 골랐다");
+  expect(unresolvedText()).toBe("모든 충돌을 선택했습니다");
 
   await act(async () => theme!.getState().setPreference("dark"));
   await settle();
@@ -995,7 +997,7 @@ it("warns that aborting drops the edited result of open merge tabs", async () =>
   await click(bannerButton("abort")!);
   await vi.waitFor(() => expect(abortDialog()).not.toBeNull());
   expect(abortDialog()!.querySelector("[role=alert]")!.textContent).toContain(
-    "저장하지 않은 머지 탭 1개의 고친 결과도 사라진다",
+    "저장하지 않은 머지 탭 1개의 수정 내용도 사라집니다",
   );
 });
 

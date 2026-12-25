@@ -9,9 +9,9 @@ git-gutter-action-blame-revision = Open a Revision of a File with Blame Annotati
 
 ## Change markers (tooltips of the gutter bars and triangles).
 
-git-gutter-marker-added = Lines added since HEAD — click to show the change
-git-gutter-marker-modified = Lines changed since HEAD — click to show the change
-git-gutter-marker-deleted = Lines deleted since HEAD — click to show the change
+git-gutter-marker-added = Lines added since HEAD. Click to show the change.
+git-gutter-marker-modified = Lines changed since HEAD. Click to show the change.
+git-gutter-marker-deleted = Lines deleted since HEAD. Click to show the change.
 
 ## Inline diff popup.
 
@@ -23,10 +23,10 @@ git-gutter-popup-next = Next Change
 git-gutter-popup-close = Close
 # Which change this is. $index: from 1, $count: all
 git-gutter-popup-position = { $index } / { $count }
-git-gutter-stage-dirty = The document has unsaved edits — save it to stage this change
+git-gutter-stage-dirty = The document has unsaved edits. Save it to stage this change.
 git-gutter-stage-read-only = This document cannot be edited, so the change is not rolled back
 git-gutter-staged-already = This change is already staged
-git-gutter-stage-inexact = This change does not line up with git's diff, so it cannot be staged on its own — pick the lines in the Commit tool window
+git-gutter-stage-inexact = This change does not line up with git's diff, so it cannot be staged on its own. Pick the lines in the Commit tool window.
 git-gutter-stage-disk-changed = The file on disk differs from this document, so nothing was staged
 git-gutter-stage-failed = Could not stage: { $message }
 
@@ -43,9 +43,9 @@ git-blame-uncommitted = Not Committed Yet
 git-blame-inline = { $author }, { $when } · { $subject }
 # Author line of an annotation tooltip (below the hash, the subject below it). $date: author time
 git-blame-tooltip-author = { $author } <{ $email }> · { $date }
-git-blame-boundary = Boundary commit (the first commit or the end of a shallow clone) — this line may not have started here
+git-blame-boundary = The first commit or the end of a shallow clone. This line may be older.
 git-blame-click = Click to select this commit in the Git log
-git-blame-no-moves = Line moves are not tracked — lines moved within the file show the commit that moved them
+git-blame-no-moves = Lines moved within the file show the commit that moved them
 git-blame-loading = Reading blame…
 git-blame-failed = Could not read blame: { $message }
 git-blame-menu-previous = Annotate Previous Revision

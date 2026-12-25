@@ -7,9 +7,9 @@ import { gitDialogStrings, MACHINE_IN_TITLE } from "./strings";
 it("words a push past the point and a cancelled fetch in both languages", () => {
   const ko = gitDialogStrings(bundledTranslator("ko"));
   const en = gitDialogStrings(bundledTranslator("en"));
-  expect(ko.push.uncancellable).toBe("취소할 수 없음 — 끝을 기다린다");
-  expect(en.push.uncancellable).toBe("Can no longer be cancelled — waiting for it to finish");
-  expect(ko.fetch.cancelled).toBe("가져오기를 취소했다");
+  expect(ko.push.uncancellable).toBe("취소할 수 없어 끝날 때까지 기다립니다");
+  expect(en.push.uncancellable).toBe("Can no longer be cancelled. Waiting for it to finish.");
+  expect(ko.fetch.cancelled).toBe("가져오기를 취소했습니다");
   expect(en.fetch.cancelled).toBe("Fetch cancelled");
 });
 
@@ -21,7 +21,7 @@ it("puts another machine's name in front of a remote git title in both languages
   expect(en.common.onMachine("mini", en.push.title)).toBe("mini: Push");
   expect(ko.common.onMachine("mini", ko.fetch.running)).toBe("mini: 원격을 가져오는 중…");
   expect(en.common.onMachine("mini", en.fetch.running)).toBe("mini: Fetching remotes…");
-  expect(ko.common.onMachine(undefined, ko.pull.done)).toBe("업데이트했다");
+  expect(ko.common.onMachine(undefined, ko.pull.done)).toBe("업데이트했습니다");
   expect(en.common.onMachine(undefined, en.pull.done)).toBe("Updated");
 });
 

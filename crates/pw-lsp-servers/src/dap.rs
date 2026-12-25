@@ -34,7 +34,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "dap.*.enabled",
         pw_core::config::keys::KeyKind::Bool,
-        "false 면 그 디버그 어댑터를 쓰지 않는다",
+        "디버그 어댑터 사용",
         "When false the debug adapter is not used",
     )
     .default_value(pw_core::config::keys::KeyDefault::Bool(true))
@@ -45,7 +45,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "dap.*.path",
         pw_core::config::keys::KeyKind::Text,
-        "디버그 어댑터 실행 파일. 없으면 언어 서버와 같은 순서로 찾는다",
+        "디버그 어댑터 실행 파일. 비워 두면 자동으로 찾습니다",
         "Debug adapter executable. Without it, found in the same order as a language server",
     )
     .scope(pw_core::config::keys::KeyScope::Both)
@@ -54,7 +54,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "dap.*.args",
         pw_core::config::keys::KeyKind::TextList,
-        "정의의 인자를 통째로 바꾼다",
+        "실행 인자. 기본 인자를 모두 대체합니다",
         "Replaces the arguments of the definition",
     )
     .scope(pw_core::config::keys::KeyScope::Both)
@@ -63,7 +63,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "dap.*.env",
         pw_core::config::keys::KeyKind::TextMap,
-        "변수마다 정의의 환경 위에 덮는다",
+        "추가할 환경 변수. 같은 이름의 기본값을 덮어씁니다",
         "Laid over the definition environment, variable by variable",
     )
     .scope(pw_core::config::keys::KeyScope::Both)

@@ -8,8 +8,8 @@ mcp-status-label = MCP { $count }
 # $count: same as above
 mcp-status-hint =
     { $count ->
-        [one] 1 agent connected to this project — click to open Agent Activity
-       *[other] { $count } agents connected to this project — click to open Agent Activity
+        [one] 1 agent connected. Open Agent Activity
+       *[other] { $count } agents connected. Open Agent Activity
     }
 
 ## Connected agents in the Agent Activity tool window (M5-13 — moved from the M5-10 session list popup)
@@ -29,7 +29,10 @@ mcp-sessions-calls =
 ## New tab page status bar
 
 # $count: all MCP sessions open in this app
-mcp-welcome-connections = MCP: { $count } connected
+mcp-welcome-connections = { $count ->
+    [one] 1 MCP connection
+   *[other] { $count } MCP connections
+}
 
 ## Agent Activity tool window (16-m5-plan M5-13)
 
@@ -44,8 +47,6 @@ mcp-activity-approvals-more =
 # $agent: requesting agent, $tool: tool name — clicking the row reopens the approval dialog
 mcp-activity-approvals-open = Open the approval dialog for { $tool } from { $agent }
 mcp-activity-log-title = Call log
-# The audit log shows this project's rows together with rows without a project (the per-tool recent call count in Settings > MCP counts this project's rows only)
-mcp-activity-log-scope = Calls on this project and calls without a project
 # Picks whose call log the panel reads: this Desktop or another machine of the window's bundle (read over that machine's link)
 mcp-activity-machine = Machine
 # The picked machine's link is not up; the panel does not open it
@@ -97,13 +98,13 @@ mcp-activity-clear-failed = Cannot clear the call log
 ## Approval dialog and OS notification (16-m5-plan M5-14)
 
 mcp-approval-title = An agent is waiting for approval
-mcp-approval-not-this-project = This request is not for this project — it is a write without a project, so it opened in the most recently focused tab
+mcp-approval-not-this-project = This request is not for this project. It is a write without a project, so it opened in the most recently focused tab.
 mcp-approval-agent = Agent
 mcp-approval-unknown-agent = An agent that did not give its name
 mcp-approval-cli = Called from the CLI (pitwall tool)
 mcp-approval-tool = Tool
 mcp-approval-machine = Machine
-mcp-approval-machine-note = Runs on another machine — auto approve does not apply there
+mcp-approval-machine-note = Runs on another machine. Auto approve does not apply there.
 mcp-approval-agent-on = The agent on { $machine }
 mcp-approval-agent-on-note = An agent running on that machine asks its Pitwall relay; that machine's own auto approve applies
 mcp-approval-tier = Tier
@@ -119,17 +120,17 @@ mcp-approval-changes =
         [one] 1 change
        *[other] { $count } changes
     }
-mcp-approval-no-changes = No list of changes — see the summary
+mcp-approval-no-changes = There is no list of changes. Check the summary.
 mcp-approval-file-added = New file
 mcp-approval-file-deleted = File to delete
 mcp-approval-file-modified = File to change
 mcp-approval-unchanged-lines = $ unchanged lines
 # $count: number of characters shown
-mcp-approval-text-cut = The text is long; only the first { $count } characters are shown — the approval covers all of it
+mcp-approval-text-cut = The text is long; only the first { $count } characters are shown. The approval covers all of it.
 mcp-approval-invisible = Contains invisible characters
 mcp-approval-sql-connection = Connection
 mcp-approval-sql-file = File
-mcp-approval-sql-irreversible = Cannot be undone — some statements commit outside the transaction
+mcp-approval-sql-irreversible = Cannot be undone. Some statements commit outside the transaction.
 # $count: number of statements
 mcp-approval-sql-statements =
     { $count ->
@@ -140,22 +141,22 @@ mcp-approval-sql-statements =
 mcp-approval-sql-statement = Statement { $n } · line { $line }
 # $n: statement number within its file (from 1), $file: the file (relative to the project root), $line: first line
 mcp-approval-sql-statement-in = Statement { $n } · { $file }:{ $line }
-mcp-approval-sql-transaction-all = All files run in one transaction — if any statement fails, nothing is kept
+mcp-approval-sql-transaction-all = All files run in one transaction. If any statement fails, nothing is kept.
 mcp-approval-sql-transaction-per-file = One transaction per file
-mcp-approval-sql-transaction-none = No transaction — every statement commits on its own
+mcp-approval-sql-transaction-none = No transaction. Every statement commits on its own.
 mcp-approval-sql-keeps-files = Even if it fails, the files before the failing one stay committed
 mcp-approval-sql-keeps-statements = Even if it fails, the statements before the failing one stay committed
 # $count: read statements folded away (statements that are not reads are always all shown)
 mcp-approval-sql-folded-reads =
     { $count ->
-        [one] and 1 more read statement, folded — every statement that is not a read is shown
-       *[other] and { $count } more read statements, folded — every statement that is not a read is shown
+        [one] 1 read statement is folded. Every other statement is shown.
+       *[other] { $count } read statements are folded. Every other statement is shown.
     }
 # $time: time left (minutes:seconds)
 mcp-approval-remaining = { $time } left
 # $index: this request's place, $total: requests waiting in this window
-mcp-approval-position = { $index } of { $total }
-mcp-approval-locked = Available in a moment — locked so that a key or click from before the dialog cannot allow it
+mcp-approval-position = { $index } / { $total }
+mcp-approval-locked = Locked for a moment to prevent accidental approval
 mcp-approval-deny = Deny
 mcp-approval-once = Allow once
 mcp-approval-session = Allow for this session
@@ -170,7 +171,6 @@ mcp-approval-notify-agent = An agent
 ## Settings > MCP (16-m5-plan M5-15)
 
 mcp-settings-title = MCP
-mcp-settings-intro = Changes the [mcp] table of the global settings (settings.toml). Project settings are not edited here — open their file.
 mcp-settings-loading = Loading…
 # $error: the host's error text
 mcp-settings-failed = Could not load the MCP settings: { $error }
@@ -180,9 +180,9 @@ mcp-settings-open-failed = Could not open { $path }
 # $warning: the host's own text about a value it did not use
 mcp-settings-warning = Not used from the settings file: { $warning }
 mcp-settings-preset = Preset
-mcp-settings-preset-read-only = read-only — read tools only
-mcp-settings-preset-standard = standard — read and write tools
-mcp-settings-preset-full = full — every tool, including run and DB writes
+mcp-settings-preset-read-only = read-only (read)
+mcp-settings-preset-standard = standard (read, write)
+mcp-settings-preset-full = full (every tool, including run and DB writes)
 mcp-settings-auto-approve = Approve without asking
 mcp-settings-auto-approve-note = Dangerous tools always ask. Calls from another machine are never auto-approved.
 mcp-settings-retention = Keep the agent activity log
@@ -219,7 +219,7 @@ mcp-settings-rule-shared = Turned off by the shared project settings
 mcp-settings-project = Show a project's overrides
 mcp-settings-project-none = None
 mcp-settings-project-files = Project settings files
-mcp-settings-file-shared = .pitwall/project.toml (shared — can only narrow)
+mcp-settings-file-shared = .pitwall/project.toml (shared, can only narrow)
 mcp-settings-file-local = .pitwall/project.local.toml (personal)
 mcp-settings-file-personal = project.toml (personal project)
 mcp-settings-file-missing = not created
@@ -229,10 +229,10 @@ mcp-settings-project-no-overrides = This project sets nothing under [mcp].
 mcp-settings-override-from = ({ $file })
 mcp-settings-project-auto-approve = Approved without asking in this project
 mcp-settings-project-auto-approve-none = none
-mcp-settings-project-note = The switches below always change the global settings. Each tool row also shows the result in this project — a key in the project's own files, or the shared settings narrowing, can keep it different.
+mcp-settings-project-note = The switches below change the global settings. If the project has its own settings, the result in this project can differ.
 mcp-settings-project-sets = This project sets
 # $state: on or off, $why: the rule in that project
-mcp-settings-in-project = In this project: { $state } — { $why }
+mcp-settings-in-project = In this project: { $state } ({ $why })
 mcp-settings-differs-badge = Differs from global
 mcp-settings-state-on = on
 mcp-settings-state-off = off
@@ -252,19 +252,19 @@ mcp-settings-refused-unknown-group = Not a tool group.
 mcp-settings-refused-unknown-tool = Not a tool of this app.
 mcp-settings-refused-retention = Enter a whole number of days, 0 or more.
 mcp-settings-refused-port = Enter a port number from 1 to 65535.
-mcp-settings-http-title = Streamable HTTP
-mcp-settings-http-intro = Agents that cannot start stdio connect over HTTP. Off by default. It listens only on this computer's loopback (127.0.0.1 and ::1) and needs a bearer token. Other users of this computer can reach the port too — only the token stops them.
+mcp-settings-http-title = HTTP connections
+mcp-settings-http-intro = For agents that do not support stdio, connecting from this computer (127.0.0.1, ::1). Other users of this computer can connect too if they know the token.
 mcp-settings-http-enabled = Accept over HTTP
 mcp-settings-http-port = Port
 mcp-settings-http-address = Address
-mcp-settings-http-off = Off — no port is open.
+mcp-settings-http-off = Off
 mcp-settings-http-listening = Listening
 mcp-settings-http-port-in-use = Another program on this computer uses that port, so nothing listens. Pick another port, or if the app just restarted, wait a moment (it retries on its own).
 mcp-settings-http-bind-failed = Could not listen on that port.
 mcp-settings-http-invalid-port = The port in the settings is not valid, so nothing listens.
 mcp-settings-http-token-unavailable = The token file could not be read or written, so nothing listens.
 mcp-settings-http-token = Token
-mcp-settings-http-token-none = None yet — it is made when you turn this on.
+mcp-settings-http-token-none = No token. One is created when you turn this on.
 mcp-settings-http-token-note = It stays the same when the app restarts. It is kept in { $file }, readable only by you.
 mcp-settings-http-show = Show
 mcp-settings-http-hide = Hide
@@ -276,13 +276,13 @@ mcp-settings-http-regenerated = A new token was made.
 mcp-settings-http-token-failed = Could not handle the token: { $error }
 mcp-settings-http-clients = Client settings
 mcp-settings-http-clients-note = Put the token above in place of <token>.
-mcp-settings-refused-edit-on-that-machine = This machine's HTTP endpoint is not turned on from a settings window — edit settings.toml ([mcp.http]) on that machine.
+mcp-settings-refused-edit-on-that-machine = This machine's HTTP endpoint is not turned on from a settings window. Edit settings.toml ([mcp.http]) on that machine.
 mcp-settings-refused-bad-value = The host did not take this value.
 
 ## Password request for a DB connection (16-m5-plan M5-17 ②)
 # $name: connection name
 mcp-db-secret-request-title = Enter the password for connection “{ $name }”
-mcp-db-secret-request-body = An agent needs this connection's password. Enter it here only — it is not passed to the agent.
+mcp-db-secret-request-body = An agent needs this connection's password. Enter it here only. It is not passed to the agent.
 mcp-db-secret-request-action = Enter password
 mcp-clients-title = Register automatically
 mcp-clients-intro = Pitwall adds or removes its entry in the agent's settings. Nothing is written until you approve the change shown.

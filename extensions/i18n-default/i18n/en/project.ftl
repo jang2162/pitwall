@@ -47,7 +47,7 @@ tool-window-header-place-bottom = Bottom
 tool-window-header-place-centre = Centre
 tool-window-header-place-floating = Floating window
 # $name: tool window name (tool-window-*)
-tool-window-placeholder = { $name } — tool window placeholder
+tool-window-placeholder = { $name } tool window
 
 ## Editor tabs (src/editor). One tab = one file; the centre groups are editor groups.
 
@@ -93,7 +93,7 @@ editor-read-only-lossy = Read as UTF-8 · opened read-only because some bytes ar
 # A document of another machine whose link dropped (src/editor/text-viewer.tsx). $machine: the machine's name (alias)
 editor-offline = Disconnected from { $machine } · read-only until it reconnects. Your unsaved changes are still in the tab.
 # The link stopped on a failure (V1 hands-on round 1, O-3) — the reason is on the host's row under Remote Hosts in a new tab
-editor-offline-stopped = It stopped on a failure and does not retry on its own — the reason is under Remote Hosts in a new tab.
+editor-offline-stopped = It does not reconnect on its own. See Remote Hosts in a new tab for the reason.
 editor-offline-retry = Retry
 # The person disconnected the link in a new tab (follow-up A review R-2) — it does not reconnect on its own. $machine: the machine's name (alias)
 editor-offline-by-user = The link to { $machine } was disconnected (Disconnect under Remote Hosts in a new tab) · it does not reconnect on its own. Read-only until then; your unsaved changes are still in the tab.
@@ -365,7 +365,7 @@ file-ops-permanent-body =
     { $files }
 file-ops-permanent-confirm = Delete Permanently
 # $name: the name that is taken
-file-ops-exists = “{ $name }” already exists — nothing was changed
+file-ops-exists = “{ $name }” already exists
 # $message: the original error
 file-ops-create-failed = Could not create: { $message }
 file-ops-rename-failed = Could not rename: { $message }
@@ -384,7 +384,7 @@ file-ops-drop-conflicts =
 file-ops-drop-skipped =
     Skipped special files (FIFO · socket · device):
     { $files }
-file-ops-drop-cancelled = Stopped copying the dropped items — finished ones stay
+file-ops-drop-cancelled = Stopped copying the dropped items. Finished ones stay.
 file-ops-drop-failed = Could not copy the dropped items: { $message }
 
 ## Toolbar (src/layout/project-toolbar.tsx). Button names are the names of the actions they run, so they are not here.
@@ -445,7 +445,7 @@ task-title-git-fetch = Fetching
 task-title-git-pull = Pulling
 task-title-git-push = Pushing
 action-task-demo = Run Demo Task
-action-task-demo-invalid = Run Demo Task (invalid arguments — to check error notifications)
+action-task-demo-invalid = Run Demo Task (invalid arguments, to check error notifications)
 
 ## Notifications
 
@@ -455,8 +455,8 @@ notifications-clear = Clear All
 tool-window-bar-notifications =
     { $count ->
         [0] Notifications
-        [one] Notifications — { $count } unseen error
-       *[other] Notifications — { $count } unseen errors
+        [one] Notifications, { $count } unseen error
+       *[other] Notifications, { $count } unseen errors
     }
 # $level: info | warning | error
 notification-level =
@@ -518,7 +518,7 @@ action-project-untrust = Stop Trusting This Project
 trust-save-failed = Could not save the project trust
 # The trust save got no answer in time (V1 field check 2, F-1). It may have been saved — the status bar shows the value read again.
 trust-save-no-answer = No answer for { $seconds } seconds, so it stopped waiting. Check the trust item in the status bar to see whether it was saved
-bundle-changed = This project's checkouts changed — reopen the tab to follow them
+bundle-changed = This project's checkouts changed. Reopen the tab to follow them.
 bundle-changed-reopen = Reopen
 bundle-changed-failed = Could not reopen the tab
 
@@ -572,9 +572,9 @@ terminal-paste-failed = Could not paste the clipboard into the terminal
 # A path has a control character, or the shell is unknown (its quoting rules are unknown)
 terminal-drop-refused = Did not paste the dropped paths: the terminal’s shell cannot take one of them safely
 # Tooltip of an OSC 8 hyperlink in the terminal or a run console. $url: the address it opens
-terminal-link-hint = { $url } — ⌘/Ctrl+click to open
+terminal-link-hint = { $url } · ⌘/Ctrl+click to open
 # Same, when the text shown is not that address (the program may hide another address behind it)
-terminal-link-hint-differs = The text shown is not this link’s address. Opens { $url } — ⌘/Ctrl+click to open
+terminal-link-hint-differs = The text shown differs from the real address: { $url } · ⌘/Ctrl+click to open
 action-terminal-new-tab = Terminal: New Tab
 action-terminal-close-tab = Terminal: Close Tab
 action-terminal-rename-tab = Terminal: Rename Tab
@@ -593,7 +593,7 @@ terminal-target = Checkout for new terminals
 # $name: tab name, $machine: machine name
 remote-close-title-tab = “{ $name }” is running on { $machine }
 # $terminals · $runs: terminals and runs on other machines
-remote-close-title-window = Things are running on other machines — { $terminals } terminals · { $runs } runs
+remote-close-title-window = Running on other machines: { $terminals } terminals · { $runs } runs
 remote-close-body = [End] ends them on that machine. [Keep and Close] leaves them there; reconnecting or reopening the project picks them up again.
 remote-close-end = End
 remote-close-keep = Keep and Close
@@ -601,15 +601,15 @@ remote-close-cancel = Cancel
 # $limit: detached terminals a machine keeps
 remote-close-limit-title = A machine keeps at most { $limit } detached terminals
 # $mine · $others: terminals of this project · other projects that would end
-remote-close-limit-body = Keeping this ends the oldest detached terminals — { $mine } of this project · { $others } of other projects.
+remote-close-limit-body = Continuing ends the oldest terminals: { $mine } of this project · { $others } of other projects.
 remote-close-limit-confirm = End Them and Keep
 # $message: why the machine refused
 remote-close-keep-failed = Could not keep it on that machine: { $message }
 
 # $machine: that machine's name — the reopened window could not reconnect to where it left terminals and runs (terminal/reattach.tsx)
-remote-reattach-failed = Could not reconnect to { $machine } — the terminals and runs left there are not shown.
-remote-reattach-changed = Another machine answered as { $machine } — not reconnecting; the terminals and runs left there are not shown.
-remote-reattach-gone = { $machine } is no longer a checkout of this project — the terminals and runs left there are not shown.
+remote-reattach-failed = Could not reconnect to { $machine }. The terminals and runs left there are not shown.
+remote-reattach-changed = Another machine answered as { $machine }. Not reconnecting; the terminals and runs left there are not shown.
+remote-reattach-gone = { $machine } is no longer a checkout of this project. The terminals and runs left there are not shown.
 remote-reattach-retry = Try Again
 remote-reattach-dismiss = Dismiss
 
@@ -642,7 +642,7 @@ find-cancelled = Stopped
 # $message: the Host's reason (bad regex, glob, …)
 find-failed = Search failed: { $message }
 # The Host's limit on concurrent searches was hit
-find-busy = Other searches are still running, so this one could not start — try again in a moment
+find-busy = Other searches are still running, so this one could not start. Try again in a moment.
 find-empty = Nothing found
 find-stop = Stop
 find-pin = Open in Tool Window
@@ -682,7 +682,7 @@ git-askpass-confirm-title =
         [ssh] SSH asks for your confirmation to connect to a remote host
        *[git] Git asks for your confirmation
     }
-git-askpass-host-key-title = Unknown host key — connect to this host?
+git-askpass-host-key-title = You have not connected to this host before. Connect?
 git-askpass-machine = Asked by git or ssh on { $machine }
 git-askpass-notice-title =
     { $asker ->
@@ -692,7 +692,7 @@ git-askpass-notice-title =
 # $host: the name in this Desktop's list of remote hosts
 git-askpass-remote-host = Remote host: { $host }
 # While the field or the buttons are locked after the dialog opens
-git-askpass-locked = Locked so a stray key or click cannot answer — pause for a moment
+git-askpass-locked = Locked for a moment to prevent accidental answers
 git-askpass-input = Answer
 git-askpass-submit = OK
 git-askpass-cancel = Cancel
@@ -789,7 +789,7 @@ branch-result-deleted = Deleted branch { $name } ({ $commit })
 branch-result-merged = Merged { $name }
 branch-result-rebased = Rebased { $name }
 branch-result-up-to-date = Already up to date
-branch-result-stopped = Stopped on a conflict — resolve it and continue
+branch-result-stopped = Stopped on a conflict. Resolve it and continue.
 branch-result-failed = { $what } failed
 branch-compare-missing = This tab has no compare view yet
 vcs-popup-label = VCS Operations
@@ -815,7 +815,7 @@ git-doc-author = Author
 git-doc-committer = Committer
 git-doc-parents = Parents
 git-doc-no-parents = None (root commit)
-git-doc-shallow = Shallow clone boundary — the parents are not in this repository
+git-doc-shallow = Shallow clone boundary. The parents are not in this repository.
 git-doc-files = { $count } changed files
 git-doc-no-files = No changed files
 git-doc-compare-heading = From { $a } to { $b }
@@ -829,10 +829,10 @@ git-diff-next = Next difference
 git-diff-previous = Previous difference
 git-diff-changes = { $count } changes
 git-diff-unchanged-lines = $ unchanged lines
-git-diff-generated = Generated file — the diff is collapsed (+{ $added } −{ $removed })
+git-diff-generated = Generated file, collapsed (+{ $added } −{ $removed })
 git-diff-expand = Expand
 git-diff-too-large = The file is too large to show a diff
-git-diff-binary = Binary file — no content diff
+git-diff-binary = Binary files have no diff
 git-diff-submodule = Submodule commit { $old } → { $new }
 git-diff-submodule-none = (none)
 git-diff-error = Could not read this file: { $message }
@@ -850,15 +850,15 @@ lsp-edit-rename-input = New name
 lsp-edit-rename-hint = ↩ to rename · Esc to cancel
 lsp-edit-rename-invalid = This cannot be renamed
 lsp-edit-rename-invalid-reason = This cannot be renamed: { $message }
-lsp-server-not-ready = The language server is still getting ready — try again in a moment
+lsp-server-not-ready = The language server is still getting ready. Try again in a moment.
 lsp-edit-rename-failed = Could not rename: { $message }
 lsp-edit-code-actions = Code actions
 lsp-edit-code-actions-none = No code actions here
 lsp-edit-code-action-failed = Could not apply the code action: { $message }
 lsp-edit-machines = This edit spans files on two machines, so it was not applied. Nothing was changed
 lsp-edit-outside-checkout = This edit would change files outside that checkout, so it was not applied. Nothing was changed. If they belong to another worktree, switch to that worktree and run it again from its document
-lsp-edit-stale = Files changed after the language server read them — try again
-lsp-edit-foreign = A file is open in another tab or window — save it there and try again: { $files }
+lsp-edit-stale = Files changed after the language server read them. Try again.
+lsp-edit-foreign = A file is open in another tab or window. Save it there and try again: { $files }
 lsp-edit-ended = The command ended, so its edit was not applied
 lsp-edit-refused = This edit is not applied: { $message }
 lsp-edit-failed = Could not apply the edit: { $message }
@@ -897,8 +897,8 @@ lsp-edit-preview-delete = Deleted
 # Formatting (15-m4-plan M4-13, src/lsp/format.ts)
 lsp-format-action = Reformat Code
 lsp-format-no-formatter = No formatter for this language
-lsp-format-stale = The document changed while formatting, so the result was not applied — format again
-lsp-format-timed-out = Formatting did not finish within 10 seconds and was stopped — the document is unchanged
+lsp-format-stale = The document changed while formatting, so the result was not applied. Format again.
+lsp-format-timed-out = Formatting did not finish within 10 seconds and was stopped. The document is unchanged.
 lsp-format-failed = Could not format: { $message }
 lsp-format-refused = Not applying the language server's formatting: { $message }
 
@@ -914,14 +914,14 @@ structure-empty-none = No open file
 structure-empty-loading = Reading symbols…
 structure-empty-symbols = No symbols
 structure-failed = Could not read the symbols
-structure-truncated = Too many symbols — only some are shown
+structure-truncated = Too many symbols. Only some are shown.
 structure-too-large = The file is too large for the symbol index
-structure-server-failed = The language server did not answer — showing the symbols read before
+structure-server-failed = The language server did not answer. Showing the symbols read before.
 structure-action-file-structure = File Structure
 structure-popup-placeholder = Filter by symbol name
 structure-popup-empty = No matching symbols
 # $count: rows not shown
-structure-popup-more = { $count } more rows — type more to narrow
+structure-popup-more = { $count } more rows. Type more to narrow.
 # Screen reader row name. $name: symbol name, $kind: kind
 structure-row = { $name }, { $kind }
 structure-kind-module = Module
@@ -974,8 +974,8 @@ lsp-diagnostic-related = Related locations
 # Status bar item. $errors · $warnings: counts, $truncated: yes · no
 lsp-problems-status =
     { $truncated ->
-        [yes] { $errors }+ errors · { $warnings }+ warnings — open the Problems tool window
-       *[no] { $errors } errors · { $warnings } warnings — open the Problems tool window
+        [yes] { $errors }+ errors, { $warnings }+ warnings. Open the Problems tool window
+       *[no] { $errors } errors, { $warnings } warnings. Open the Problems tool window
     }
 action-editor-next-error = Next Error
 action-editor-previous-error = Previous Error

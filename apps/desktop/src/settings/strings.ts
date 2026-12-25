@@ -182,7 +182,6 @@ export function settingsStrings(t: Translate) {
         title: (count: number) => t("settings-sync-review-title", { count }),
         intro: t("settings-sync-review-intro"),
         kept: (count: number) => t("settings-sync-review-kept", { count }),
-        none: t("settings-sync-review-none"),
         wholeFile: t("settings-sync-review-whole-file"),
         local: t("settings-sync-review-local"),
         remote: t("settings-sync-review-remote"),

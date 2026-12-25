@@ -273,7 +273,7 @@ describe("updating an expired server", () => {
       {
         level: "warning",
         title:
-          "rust-analyzer 언어 서버가 만료됐다. 이 서버는 Pitwall 이 설치한 것이 아니다 — /usr/local/bin/rust-analyzer. 그 실행 파일을 새 판으로 바꾼 뒤 [다시 시작] 한다.",
+          "rust-analyzer 언어 서버가 만료되었습니다. Pitwall에서 설치한 서버가 아니므로 실행 파일을 직접 새 버전으로 교체한 뒤 다시 시작하세요: /usr/local/bin/rust-analyzer",
       },
     ]);
     win.dispose();
@@ -298,7 +298,7 @@ describe("updating an expired server", () => {
       {
         level: "warning",
         title:
-          "rust-analyzer 의 새 판이 아직 없다 — 지금 판도 만료됐다. 새 판이 나오면 다시 업데이트한다.",
+          "rust-analyzer 언어 서버가 만료되었지만 새 버전이 아직 없습니다. 나중에 다시 업데이트하세요.",
       },
     ]);
     win.dispose();
@@ -356,7 +356,7 @@ describe("a failed install or update on another machine", () => {
   }
 
   for (const [lang, install, update] of [
-    ["ko", "mini: 설치하지 못했다: rust-analyzer", "mini: rust-analyzer 를 업데이트하지 못했다"],
+    ["ko", "mini: 설치하지 못했습니다: rust-analyzer", "mini: rust-analyzer 업데이트 실패"],
     ["en", "mini: Could not install: rust-analyzer", "mini: Could not update rust-analyzer"],
   ] as const) {
     it(`puts the machine name in front of the failure title (${lang})`, async () => {
@@ -393,7 +393,7 @@ describe("a failed install or update on another machine", () => {
     win.track(doc("local", s));
     await settle();
     await win.install("rust-analyzer", undefined);
-    expect(titles).toEqual(["설치하지 못했다: rust-analyzer"]);
+    expect(titles).toEqual(["설치하지 못했습니다: rust-analyzer"]);
     win.dispose();
   });
 });

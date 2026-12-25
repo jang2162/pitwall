@@ -48,13 +48,13 @@ describe("dbRefusal", () => {
     );
     expect(readOnly).toEqual({ reason: "readOnlyConnection", message: "", statements });
     expect(dbRefusalText(readOnly!, T.refusal)).toBe(
-      "읽기 전용 연결이라 조회만 돌린다 — 이 문장은 돌리지 않았다",
+      "읽기 전용 연결이라 실행하지 않았습니다. 조회만 할 수 있습니다.",
     );
     const untrusted = dbRefusal(
       err(ERROR_CODE.PERMISSION_DENIED, { reason: "untrusted", projectId: "p1" }),
     );
     expect(dbRefusalText(untrusted!, T.refusal)).toBe(
-      "이 프로젝트를 신뢰하지 않아 DB 에 연결하지 않는다 — 프로젝트를 신뢰한 뒤 다시 연결한다",
+      "신뢰하지 않은 프로젝트라 DB에 연결할 수 없습니다. 프로젝트를 신뢰한 뒤 다시 연결하세요.",
     );
     const statement = dbRefusal(
       err(ERROR_CODE.INVALID_PARAMS, {
@@ -203,13 +203,13 @@ describe("dbNoticeText", () => {
   it("says plainly when the outcome is unknown", async () => {
     const t = (n: DbSessionNotice) => dbNoticeText(n, T.notice, () => "10:30");
     expect(t({ kind: "transactionEnded", message: null })).toBe(
-      "트랜잭션이 끝났다. 커밋됐는지 롤백됐는지 서버가 알리지 않았다 — 다른 연결로 확인하라",
+      "트랜잭션이 끝났지만 커밋되었는지 롤백되었는지 알 수 없습니다. 다른 연결에서 확인하세요.",
     );
     expect(t({ kind: "transactionEnded", message: "PROCEDURE failed" })).toContain(
       "PROCEDURE failed",
     );
     expect(t({ kind: "connectionLost", hadTransaction: true, outcomeUnknown: true })).toBe(
-      "커밋 도중 끊겨 결과를 모른다 — 다른 연결로 확인하라",
+      "커밋하는 중에 연결이 끊겨 결과를 알 수 없습니다. 다른 연결에서 확인하세요.",
     );
     expect(t({ kind: "rolledBack", message: "deadlock detected" })).toContain("deadlock detected");
     expect(t({ kind: "transactionUnknown", message: "ping failed" })).toContain("ping failed");

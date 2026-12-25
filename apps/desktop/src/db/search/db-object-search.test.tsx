@@ -188,7 +188,7 @@ it("opens table data on ⌘↩ (Ctrl+Enter on Windows and Linux), also from a Ko
     keymap.registry.register({ id: "db.explorer.reveal", label: "r", args: true, run: reveal });
     await open();
     await type("customers");
-    expect(selected()).toContain(platform === "mac" ? "⌘↩ 데이터" : "Ctrl+Enter 데이터");
+    expect(selected()).toContain(platform === "mac" ? "⌘↩ 데이터 열기" : "Ctrl+Enter 데이터 열기");
     // 조합 중인 키(한글 입력 확정)는 단축키가 아니다 — 같은 수식키라도.
     const openData =
       platform === "mac"
@@ -235,11 +235,11 @@ it("shows nothing for an untrusted project and says why", async () => {
     ),
   );
   expect(names()).toEqual([]);
-  expect(document.body.textContent).toContain("신뢰하지 않은 프로젝트");
+  expect(document.body.textContent).toContain("프로젝트를 신뢰해야 DB 객체를 검색할 수 있습니다");
 });
 
 it("says how names get there when the cache is empty", async () => {
   await open(() => Promise.resolve({ items: [], truncated: false }));
   expect(names()).toEqual([]);
-  expect(document.body.textContent).toContain("DB 탐색기에서 연결을 펼치면");
+  expect(document.body.textContent).toContain("DB 탐색기에서 연결을 펼치세요");
 });

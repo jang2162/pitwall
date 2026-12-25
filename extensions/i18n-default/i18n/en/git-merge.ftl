@@ -56,7 +56,7 @@ git-merge-abort-unsaved = { $count ->
 
 # $kind: the git-merge-kind text
 git-merge-result-done = { $kind } finished
-git-merge-result-stopped = The next step stopped on conflicts — resolve them and continue
+git-merge-result-stopped = The next step stopped on conflicts. Resolve them and continue.
 git-merge-result-skipped = Skipped this step
 git-merge-result-aborted = { $kind } aborted
 # $action: what was being done (the action name)
@@ -91,7 +91,7 @@ git-merge-conflicts-empty = No conflicts
 git-merge-conflicts-failed = Could not read the conflicts: { $message }
 git-merge-conflicts-merge = Merge…
 git-merge-conflicts-close = Close
-git-merge-conflicts-changed = The file changed in the meantime and was left alone — the list was read again
+git-merge-conflicts-changed = The file changed in the meantime and was left alone. The list was read again.
 # The conflict's kind (index stages). $kind: bothModified · bothAdded · addedByUs · addedByThem · deletedByUs · deletedByThem · bothDeleted
 git-merge-conflict-kind = { $kind ->
         [bothModified] both modified
@@ -114,12 +114,12 @@ git-merge-conflict-kind-unknown = { $kind ->
     }
 # Why Merge… is off. $reason: binary · large · deleted · submodule · symlink · other
 git-merge-pick-only = { $reason ->
-        [binary] Binary file — pick one side
-        [large] Larger than 5 MiB — pick one side
-        [deleted] Deleted on one side — pick one side (picking the deleted side deletes it)
-        [submodule] Submodule — pick one side
-        [symlink] Symbolic link — pick one side
-       *[other] No automatic merge — pick one side
+        [binary] Binary file. Pick one side.
+        [large] Larger than 5 MiB. Pick one side.
+        [deleted] Deleted on one side. Pick one side (picking the deleted side deletes it).
+        [submodule] Submodule. Pick one side.
+        [symlink] Symbolic link. Pick one side.
+       *[other] No automatic merge. Pick one side.
     }
 
 ## The 3-way merge document (an editor tab).
@@ -137,7 +137,7 @@ git-merge-unresolved = { $count ->
         [one] 1 conflict left
        *[other] { $count } conflicts left
     }
-git-merge-clean = No conflict regions to pick — look over the three sides and save to resolve
+git-merge-clean = No conflict regions to pick. Look over the three sides and save to resolve.
 git-merge-apply-non-conflicting = Apply All Non-Conflicting Changes
 git-merge-compare-base = Compare with Base
 git-merge-previous = Previous Conflict
@@ -163,5 +163,5 @@ git-merge-save-unresolved-body = Those places are saved as the result shows them
 git-merge-save-unresolved-confirm = Save Anyway
 # $path: the path in the repository
 git-merge-saved = Resolved the conflicts in { $path }
-git-merge-save-conflict = The file changed in the meantime and was not saved — it was read again. The result is kept; saving again overwrites the file
-git-merge-all-resolved = All conflicts are resolved — the operation can continue
+git-merge-save-conflict = The file changed in the meantime and was not saved. It was read again. The result is kept; saving again overwrites the file.
+git-merge-all-resolved = All conflicts are resolved. The operation can continue.

@@ -735,7 +735,7 @@ it("reports a taken name as an error and changes nothing", async () => {
   expect(fsCalls("fs.create").at(-1)?.params).toMatchObject({ path: `${ROOT}/src/lib.rs` });
   expect(host.files.get(`${ROOT}/src/lib.rs`)).toBe("pub fn lib() {}");
   await vi.waitFor(() =>
-    expect(toasts().some((t) => t.includes("「lib.rs」 이(가) 이미 있다"))).toBe(true),
+    expect(toasts().some((t) => t.includes("같은 이름이 이미 있습니다: ‘lib.rs’"))).toBe(true),
   );
 
   // 이름 바꾸기도 같은 이름이면 그대로다.
@@ -751,7 +751,7 @@ it("reports a taken name as an error and changes nothing", async () => {
   await pressInTree({ key: "F6", code: "F6", shiftKey: true });
   await answerName("a/b");
   expect(document.querySelector("[data-testid=file-name-dialog] [role=alert]")?.textContent).toBe(
-    "이름에 / 나 \\ 를 쓸 수 없다",
+    "이름에 /와 \\는 사용할 수 없습니다",
   );
 });
 
@@ -770,8 +770,8 @@ it("asks before deleting, closes the clean tab and keeps the unsaved one with th
   expect(fsCalls("fs.trash")).toHaveLength(0);
 
   await pressInTree({ key: "Backspace", code: "Backspace" });
-  const text = await answerConfirm("휴지통으로 옮기기");
-  expect(text).toContain("「src」 을(를) 휴지통으로 옮긴다");
+  const text = await answerConfirm("휴지통으로 이동");
+  expect(text).toContain("휴지통으로 이동할까요?src");
   expect(text).toContain("lib.rs");
   expect(fsCalls("fs.trash").at(-1)?.params).toMatchObject({
     paths: [`${ROOT}/src`],
@@ -790,7 +790,7 @@ it("deletes permanently only after a second confirmation when there is no trash"
   await mount();
   await selectRow(`${ROOT}/Cargo.toml`);
   await pressInTree({ key: "Backspace", code: "Backspace" });
-  await answerConfirm("휴지통으로 옮기기");
+  await answerConfirm("휴지통으로 이동");
   // 두 번째 확인을 취소하면 남는다.
   const text = await answerConfirm("취소");
   expect(text).toContain("no trash on this volume");
@@ -798,7 +798,7 @@ it("deletes permanently only after a second confirmation when there is no trash"
   expect(fsCalls("fs.trash").map((c) => c.params.permanent)).toEqual([false]);
 
   await pressInTree({ key: "Backspace", code: "Backspace" });
-  await answerConfirm("휴지통으로 옮기기");
+  await answerConfirm("휴지통으로 이동");
   await answerConfirm("영구 삭제");
   expect(fsCalls("fs.trash").map((c) => c.params.permanent)).toEqual([false, false, true]);
   expect(host.files.has(`${ROOT}/Cargo.toml`)).toBe(false);
@@ -837,11 +837,11 @@ it("imports a Finder drop on a folder row into that folder by the drop's number"
       projectId: "p1",
       worktree: null,
       dir: `${ROOT}/src`,
-      title: "드롭한 항목 복사",
+      title: "항목 복사",
     },
   ]);
   await vi.waitFor(() => expect(rowPaths()).toContain(`${ROOT}/src/one.txt`));
-  expect(toasts().some((t) => t.includes("같은 이름이 있어 복사하지 않았다"))).toBe(true);
+  expect(toasts().some((t) => t.includes("같은 이름이 있어 복사하지 않았습니다"))).toBe(true);
 
   // 트리 밖의 드롭은 받지 않는다(터미널 등).
   await act(async () => host.drop!({ id: 8, paths: ["/x"], x: 2000, y: 60 }));
@@ -882,7 +882,7 @@ it.each([
     await vi.waitFor(() => expect(host.files.has(`${top}/src/renamed.rs`)).toBe(true));
     await selectRow(`${top}/src/renamed.rs`);
     await pressInTree({ key: "Backspace", code: "Backspace" });
-    await answerConfirm("휴지통으로 옮기기");
+    await answerConfirm("휴지통으로 이동");
     await vi.waitFor(() => expect(host.files.has(`${top}/src/renamed.rs`)).toBe(false));
     await openPinned(`${top}/src/lib.rs`);
     await typeInEditor("// saved\n");
@@ -928,7 +928,7 @@ it("saves and deletes a file inside a linked worktree from the main checkout's t
   await vi.waitFor(() => expect(host.files.get(`${x}/src/b.rs`)).toBe("// saved\nfn b() {}"));
   await selectRow(`${x}/src/c.rs`);
   await pressInTree({ key: "Backspace", code: "Backspace" });
-  await answerConfirm("휴지통으로 옮기기");
+  await answerConfirm("휴지통으로 이동");
   await vi.waitFor(() => expect(host.files.has(`${x}/src/c.rs`)).toBe(false));
   expect(fsCalls("fs.write").at(-1)?.params).toMatchObject({ worktree: null, reach: "project" });
 });

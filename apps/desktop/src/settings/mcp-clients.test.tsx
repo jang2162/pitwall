@@ -424,7 +424,7 @@ it("quotes only the arguments with spaces when showing a command line", async ()
   // 사람이 읽는 문장은 두 언어가 따로 있다.
   const en = mcpStrings(bundledTranslator("en")).settings.clients;
   expect(en.approve).toBe("Approve and write");
-  expect(C.approve).toBe("승인하고 쓰기");
+  expect(C.approve).toBe("저장");
   expect(en.approvalCommittable).not.toBe(C.approvalCommittable);
 });
 
@@ -498,9 +498,7 @@ it("a codex project registration says codex reads it only in a trusted project",
   expect(approval("codex-project")!.querySelector("[data-codex-trust]")!.textContent).toBe(
     C.approvalCodexTrust,
   );
-  expect(C.approvalCodexTrust).toBe(
-    "Codex 는 그 프로젝트를 Codex 에서 신뢰해야 프로젝트 설정을 읽는다.",
-  );
+  expect(C.approvalCodexTrust).toBe("Codex에서 이 프로젝트를 신뢰해야 설정이 적용됩니다.");
   expect(mcpStrings(bundledTranslator("en")).settings.clients.approvalCodexTrust).toBe(
     "Codex reads a project's settings only after you trust that project in Codex.",
   );

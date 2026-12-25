@@ -27,7 +27,7 @@ git-lost-count = { $count ->
 git-lost-more = …and { $count } more
 git-lost-nothing = Nothing will be lost
 git-lost-unverifiable = Too much would be lost to list it all, so this cannot be done
-git-lost-changed = The working tree changed — check the new list
+git-lost-changed = The working tree changed. Check the new list.
 
 ## Branch create, rename, delete.
 
@@ -67,7 +67,7 @@ git-undo-restored = Restored { $name }
 git-undo-removed = Removed { $name }
 git-undo-failed = Undo failed
 # $name: branch, $commit: short hash it is at now (∅ when gone)
-git-undo-moved-since = { $name } moved to { $commit } since — not undoing
+git-undo-moved-since = { $name } has moved to { $commit }, so it was not undone
 
 ## Reset confirmation.
 
@@ -100,7 +100,7 @@ git-push-terminal-refuses = Git would refuse: { $message }
 # $reason: why git would refuse the push
 git-push-refused = { $reason ->
         [nothing] push.default is "nothing", so git pushes nowhere.
-        [matching] push.default is "matching" — Pitwall does not push every matching branch.
+        [matching] push.default is "matching". Pitwall does not push every matching branch.
         [noUpstream] This branch has no upstream.
         [upstreamNameDiffers] The upstream branch has a different name.
         [notUpstreamRemote] This remote is not the branch's upstream remote.
@@ -117,17 +117,17 @@ git-push-commits = { $count ->
        *[other] { $count } commits to push
     }
 git-push-commits-more = …more not shown
-git-push-no-commits = No new commits — only the ref is sent
+git-push-no-commits = No new commits. Only the ref is sent.
 git-push-set-upstream = Set as upstream
 git-push-force = Force push (with lease)
-git-push-force-unavailable = The remote has no such branch yet — there is nothing to force over
+git-push-force-unavailable = The remote has no such branch yet. There is nothing to force over.
 git-push-force-title = Force push?
 # $remoteRef: ref on the remote, $commit: short hash last seen there
 git-push-force-body = This replaces { $remoteRef } on the remote, last seen at { $commit }. Commits that only the remote has will be lost. If the remote moved since, git refuses and nothing changes (--force-with-lease).
 git-push-force-confirm = Force Push
 git-push-send = Push
 git-push-sending = Pushing…
-git-push-changed = The push target changed since it was shown — check the new target
+git-push-changed = The push target changed since it was shown. Check the new target.
 git-push-rejected = Git rejected the push:
 git-push-pull = Pull…
 # $branch, $remote, $remoteRef: where it actually went
@@ -135,13 +135,13 @@ git-push-done = Pushed { $branch } → { $remote } : { $remoteRef }
 # $refspec: the refspec sent
 git-push-done-refspec = Sent { $refspec }
 git-push-cancelling = Cancelling…
-git-push-uncancellable = Can no longer be cancelled — waiting for it to finish
-git-push-too-late = Could not cancel — the push had already started sending
-git-push-outcome-unknown = Not sure whether it was pushed — it started sending while being stopped. Read the remote again to check
+git-push-uncancellable = Can no longer be cancelled. Waiting for it to finish.
+git-push-too-late = Could not cancel. The push had already started sending.
+git-push-outcome-unknown = Not sure whether it was pushed. It started sending while being stopped. Read the remote again to check.
 # $remoteRef: ref on the remote, $commit: short hash read right after stopping
-git-push-remote-right-after = Right after stopping, { $remoteRef } on the remote was at { $commit } — the remote may still change it
+git-push-remote-right-after = Right after stopping, { $remoteRef } on the remote was at { $commit }. The remote may still change it.
 # $remoteRef: ref on the remote
-git-push-remote-right-after-gone = Right after stopping, the remote had no { $remoteRef } — the remote may still create it
+git-push-remote-right-after-gone = Right after stopping, the remote had no { $remoteRef }. The remote may still create it.
 git-push-reread = Read Remote Again
 # $remoteRef: ref on the remote, $commit: short hash read again after it ended
 git-push-remote-now = { $remoteRef } on the remote is now at { $commit }
@@ -149,7 +149,7 @@ git-push-remote-now = { $remoteRef } on the remote is now at { $commit }
 git-push-remote-gone = The remote has no { $remoteRef }
 # $error: git's text
 git-push-remote-unread = Could not read the remote again: { $error }
-git-push-unknown = Unknown whether it was pushed — the connection was lost. Fetch to read the remote again
+git-push-unknown = Unknown whether it was pushed. The connection was lost. Fetch to read the remote again.
 
 ## Pull dialog (⌘T).
 
@@ -161,10 +161,10 @@ git-pull-remote = Remote
 git-pull-branch = Branch
 # $name: upstream branch
 git-pull-upstream = Upstream: { $name }
-git-pull-no-upstream = This branch has no upstream — choose a remote branch
+git-pull-no-upstream = This branch has no upstream. Choose a remote branch.
 git-pull-send = Update
 git-pull-done = Updated
-git-pull-stopped = Stopped on conflicts — resolve them, then continue or abort in the commit tool window
+git-pull-stopped = Stopped on conflicts. Resolve them, then continue or abort in the commit tool window.
 
 ## Fetch.
 
@@ -186,11 +186,11 @@ settings-git-minimum = Writing needs { $minimum } or newer
 settings-git-writes = Writes
 settings-git-writes-on = On
 # $program: the name searched for
-settings-git-not-found = Off — { $program } was not found
+settings-git-not-found = Off: { $program } was not found
 # $version: found version, $minimum: lowest version that can write
-settings-git-too-old = Off — { $version } is older than { $minimum }
+settings-git-too-old = Off: { $version } is older than { $minimum }
 # $reason: why git --version could not be read
-settings-git-unreadable = Off — the version could not be read: { $reason }
+settings-git-unreadable = Off: the version could not be read ({ $reason })
 settings-git-shell-path = Searched the login shell's PATH. A trusted project's runtime (mise) can put another git first.
 # $reason: why the login shell could not be read
 settings-git-process-path = The login shell could not be read ({ $reason }), so the app's own PATH was searched.

@@ -51,15 +51,15 @@ export function GitSection() {
             <DescriptionList size="sm">
               <DescriptionItem term={T.path}>
                 <code data-testid="settings-git-program" className="font-mono select-all">
-                  {info.program ?? "—"}
+                  {info.program ?? "-"}
                 </code>
                 <div className={NOTE}>
                   {info.configured !== null ? T.configured(info.configured) : T.notConfigured}
                 </div>
               </DescriptionItem>
               <DescriptionItem term={T.version}>
-                <span data-testid="settings-git-version">{info.version ?? "—"}</span>
-                <div className={NOTE}>{T.minimum(info.minimum)}</div>
+                <span data-testid="settings-git-version">{info.version ?? "-"}</span>
+                {info.writesOff && <div className={NOTE}>{T.minimum(info.minimum)}</div>}
               </DescriptionItem>
               <DescriptionItem term={T.writes}>
                 <span

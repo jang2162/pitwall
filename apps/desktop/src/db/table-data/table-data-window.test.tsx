@@ -552,9 +552,9 @@ it("submits edits, an added row and a deleted row through the Host's preview, an
 
   // 변경 대기 표시: 색 + 글자 + 접근성 글(셀 글은 그리드가 그린다).
   expect(grid().getCellContent([1, 0]).displayData).toBe("✎ uno");
-  expect(grid().getCellContent([1, 0]).data).toBe("바뀜: uno");
+  expect(grid().getCellContent([1, 0]).data).toBe("변경됨: uno");
   expect(grid().getCellContent([0, 2]).displayData).toBe("+ 3");
-  expect(grid().getCellContent([1, 1]).data).toBe("지울 행: two");
+  expect(grid().getCellContent([1, 1]).data).toBe("삭제할 행: two");
   expect(grid().getCellContent([2, 0]).displayData).toBe("7");
 
   await click(button("db-table-data-submit"));
@@ -932,7 +932,7 @@ it("adds, deletes and submits with ⌘N, ⌘⌫ and ⌘↩, and reverts with ⌘
   expect(grid().rows).toBe(3);
   await selectRow(0);
   await press({ code: "Backspace", key: "Backspace", metaKey: true });
-  expect(grid().getCellContent([1, 0]).data).toBe("지울 행: one");
+  expect(grid().getCellContent([1, 0]).data).toBe("삭제할 행: one");
   await press({ code: "KeyZ", key: "z", metaKey: true, altKey: true });
   expect(grid().rows).toBe(2);
   expect(q("[data-testid=db-table-data-pending]")).toBeNull();

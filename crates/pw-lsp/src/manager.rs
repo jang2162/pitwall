@@ -136,7 +136,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.idle_shutdown_minutes",
         pw_core::config::keys::KeyKind::Int { min: 0, max: 1440 },
-        "마지막 문서를 닫은 뒤 언어 서버를 끝내기까지(분)",
+        "문서를 모두 닫은 뒤 언어 서버를 종료할 때까지의 시간(분)",
         "Minutes a language server keeps running after its last document closes",
     )
     .default_value(pw_core::config::keys::KeyDefault::Int(10))

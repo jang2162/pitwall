@@ -816,7 +816,9 @@ it("installs a missing server only through the confirmation dialog, then starts 
   await open(WORDS, 1, 1);
   await settle();
   expect(banner()!.dataset.kind).toBe("notInstalled");
-  expect(banner()!.textContent).toContain("Python 언어 서버 basedpyright(MIT)가 없다");
+  expect(banner()!.textContent).toContain(
+    "Python 언어 서버 basedpyright(MIT)가 설치되지 않았습니다",
+  );
   expect(bannerButtons()).toEqual(["install", "settings", "dontAsk"]);
 
   await click(banner()!.querySelector('[data-action="install"]'));
@@ -949,7 +951,7 @@ it("names the executable of an expired server Pitwall did not install, in place 
   await settle();
   expect(banner()!.dataset.kind).toBe("expired");
   expect(banner()!.textContent).toContain(
-    "basedpyright 언어 서버가 만료됐다. 이 서버는 Pitwall 이 설치한 것이 아니다 — /usr/local/bin/basedpyright.",
+    "basedpyright 언어 서버가 만료되었습니다. Pitwall에서 설치한 서버가 아니므로 실행 파일을 직접 새 버전으로 교체한 뒤 다시 시작하세요: /usr/local/bin/basedpyright",
   );
   expect(bannerButtons()).toEqual([]);
   await click(item());
@@ -963,7 +965,7 @@ it("names the executable of an expired server Pitwall did not install, in place 
   expect(called("tools.install")).toEqual([]);
   const en = toolsStrings(bundledTranslator("en"));
   expect(en.popup.expiredExternal("basedpyright", path)).toBe(
-    "The basedpyright build has expired. This server was not installed by Pitwall — /usr/local/bin/basedpyright. Replace that executable with a newer build, then Restart.",
+    "The basedpyright build has expired. Pitwall did not install this server, so replace the executable with a newer build and restart it: /usr/local/bin/basedpyright",
   );
 });
 
@@ -981,10 +983,10 @@ it("says there is no newer build yet when the update finds the latest already in
   expect(called("tools.update")).toHaveLength(1);
   expect(called("lsp.server.restart")).toEqual([]);
   expect(T.popup.noNewerBuild("basedpyright")).toBe(
-    "basedpyright 의 새 판이 아직 없다 — 지금 판도 만료됐다. 새 판이 나오면 다시 업데이트한다.",
+    "basedpyright 언어 서버가 만료되었지만 새 버전이 아직 없습니다. 나중에 다시 업데이트하세요.",
   );
   expect(toolsStrings(bundledTranslator("en")).popup.noNewerBuild("basedpyright")).toBe(
-    "No newer basedpyright build yet — the current one has expired too. Update again once a new build is out.",
+    "No newer basedpyright build yet. The current one has expired too. Update again once a new build is out.",
   );
   expect(item()!.dataset.state).toBe("expired");
 });
@@ -1058,7 +1060,7 @@ it("shows the server runtime to install with mise and no install button for runt
   await settle();
   expect(banner()!.dataset.kind).toBe("runtimeMissing");
   expect(banner()!.textContent).toBe(
-    "서버용 Python >=3.10 가 필요하다 — `mise install python@3.10`(프로젝트 고정은 바꾸지 않는다)",
+    "언어 서버에 Python >=3.10 버전이 필요합니다. `mise install python@3.10` 명령으로 설치하세요. 프로젝트에 고정한 버전은 바뀌지 않습니다.",
   );
   expect(bannerButtons()).toEqual([]);
   await click(item());

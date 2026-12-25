@@ -225,7 +225,7 @@ it("shows a reloaded window the output its runs printed before", async () => {
   });
   await settle();
   expect(tabEls().map((t) => t.dataset.runId)).toEqual(["r1"]);
-  expect(tabEls()[0]!.querySelector("[data-testid=run-tab-exit]")?.textContent).toBe("끝 0");
+  expect(tabEls()[0]!.querySelector("[data-testid=run-tab-exit]")?.textContent).toBe("종료 코드 0");
   const term = windowRuns().console("r1")!.term;
   expect(term.buffer.active.getLine(0)!.translateToString(true)).toBe("VITE ready in 300 ms");
 });
@@ -296,8 +296,8 @@ it("asks before closing the window with runs left, Cancel focused first", async 
   expect(dialog.textContent).toContain("실행 중 2개");
   const items = [...dialog.querySelectorAll<HTMLElement>("[data-testid=run-close-item]")];
   expect(items.map((i) => [i.dataset.launchedBy, i.textContent])).toEqual([
-    ["window", "dev사람이 띄움"],
-    ["agent", "e2e에이전트가 띄움(claude⟨U+202E⟩-code)"],
+    ["window", "dev직접 실행"],
+    ["agent", "e2e에이전트(claude⟨U+202E⟩-code)가 실행"],
   ]);
   expect(document.activeElement?.textContent).toBe("취소");
   await act(async () => (document.activeElement as HTMLButtonElement).click());
@@ -322,7 +322,7 @@ it("asks before closing the window with runs left, Cancel focused first", async 
   });
   await settle();
   const confirm = [...document.querySelectorAll("button")].find(
-    (b) => b.textContent === "끝내고 닫기",
+    (b) => b.textContent === "중지하고 닫기",
   )!;
   await act(async () => confirm.click());
   await expect(answer).resolves.toBe(true);
@@ -361,7 +361,7 @@ it("asks again about a run that started while it was asking, not about the ones 
     );
   const confirm = async () => {
     const button = [...document.querySelectorAll("button")].find(
-      (b) => b.textContent === "끝내고 닫기",
+      (b) => b.textContent === "중지하고 닫기",
     )!;
     await act(async () => button.click());
     await settle();
@@ -423,7 +423,7 @@ it("shows the ports a run listens on and opens them in the browser", async () =>
   expect(chips[0]!.textContent).toBe(":5173");
   // 「모든 주소」 표지는 0.0.0.0 · :: 에 듣는 포트에만.
   expect(chips[1]!.querySelector("[data-testid=run-port-all-addresses]")?.textContent).toBe(
-    "모든 주소",
+    "외부 접속 가능",
   );
   expect(chips[0]!.querySelector("[data-testid=run-port-all-addresses]")).toBeNull();
   expect(chips[0]!.title).toBe("http://localhost:5173 열기");

@@ -631,8 +631,8 @@ it("offers [Undo] after a merge that previews with reset --keep and asks before 
   expect(list.textContent).toContain("src/edited.rs");
   // 30줄까지 보이고 나머지는 수로.
   expect(list.querySelectorAll("li")).toHaveLength(31);
-  expect(list.lastElementChild!.textContent).toBe("…그리고 5개 더");
-  expect(lost.textContent).toContain("이 변경 35개를 잃는다");
+  expect(list.lastElementChild!.textContent).toBe("외 5개");
+  expect(lost.textContent).toContain("다음 변경 35개가 사라집니다");
   expect(reads("git.reset")).toHaveLength(0);
   await click([...lost.querySelectorAll("button")].find((b) => b.textContent === "되돌리기")!);
   await vi.waitFor(() => expect(reads("git.reset")).toHaveLength(1));

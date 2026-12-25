@@ -304,7 +304,7 @@ it("opens a frame outside the project read-only through its token and ends clean
   expect(bar.querySelector("[data-outside-source-path]")?.textContent).toBe("/home/me/.ssh/id_rsa");
   expect(bar.querySelector("[data-outside-source-badge]")?.textContent).toBe("프로젝트 밖");
   expect(bar.querySelector("[data-outside-source-reported]")?.textContent).toBe(
-    "보고된 경로 /main/src/util.rs",
+    "디버거가 알린 경로 /main/src/util.rs",
   );
   expect(
     [...document.querySelectorAll(".dv-default-tab, [data-testid=editor-tab]")].map(
@@ -329,7 +329,7 @@ it("opens a frame outside the project read-only through its token and ends clean
   // 끝 — 툴바 · 프레임을 걷고 「끝남」.
   await act(async () => event("debug.ended", { projectId: "p1", runId: "d1" }));
   await settle();
-  expect(document.querySelector("[data-debug-state=ended]")?.textContent).toBe("끝남");
+  expect(document.querySelector("[data-debug-state=ended]")?.textContent).toBe("종료됨");
   expect(document.querySelectorAll("[data-frame]")).toHaveLength(0);
   expect(windowDebug().current.getState().frame).toBeUndefined();
 });

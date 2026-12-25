@@ -16,7 +16,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         LANGUAGE_KEY,
         pw_core::config::keys::KeyKind::Text,
-        "UI 언어: system(OS 언어를 따른다) 또는 BCP 47 태그(ko, en 등)",
+        "언어: system(운영체제 설정) 또는 ko, en 같은 언어 태그",
         "UI language: system (follows the OS) or a BCP 47 tag such as ko or en",
     )
     .default_value(pw_core::config::keys::KeyDefault::Text("system"))

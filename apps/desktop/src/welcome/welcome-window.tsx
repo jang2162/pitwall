@@ -363,9 +363,6 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                 {label}
               </SidebarItem>
             ))}
-            <SidebarItem isDisabled title={T.nav.notYet} onPress={() => {}}>
-              {T.nav.extensions}
-            </SidebarItem>
           </SidebarNav>
         </Sidebar>
         <RemotePrompts />

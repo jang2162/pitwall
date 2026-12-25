@@ -1005,8 +1005,8 @@ it("asks End / Keep / Cancel when closing a remote shell's tab, Cancel focused, 
     return d!;
   });
   expect([...dialog.querySelectorAll("[data-answer]")].map((b) => b.textContent)).toEqual([
-    "끝내기",
-    "두고 닫기",
+    "중지하고 닫기",
+    "계속 실행하고 닫기",
     "취소",
   ]);
   expect(document.activeElement?.textContent).toBe("취소");
@@ -1028,7 +1028,9 @@ it("asks End / Keep / Cancel when closing a remote shell's tab, Cancel focused, 
   expect(limit.textContent).toContain("다른 프로젝트 1개");
   expect(document.activeElement?.textContent).toBe("취소");
   await click(
-    [...limit.querySelectorAll("button")].find((b) => b.textContent === "끝내고 두기") ?? null,
+    [...limit.querySelectorAll("button")].find(
+      (b) => b.textContent === "오래된 터미널 종료하고 닫기",
+    ) ?? null,
   );
   expect(calls(MINI, "terminal.detach").map((c) => c.params)).toEqual([
     { terminalId: 1, endOldest: false },
@@ -1062,7 +1064,7 @@ it("ends the remote shell on that machine with End, and refuses to keep an untru
   await click(closeMini());
   await click(byTestId("remote-close-dialog")!.querySelector("[data-answer=keep]"));
   expect(windowTerminals().instance(second)).toBeDefined();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("그 머신에 두지 못했다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("계속 실행할 수 없습니다"));
 });
 
 it("asks before closing the window while shells and runs are left on another machine", async () => {
@@ -1751,7 +1753,7 @@ it("connects the machine it left things on when the window reopens, and shows a 
     expect(b).not.toBeNull();
     return b!;
   });
-  expect(banner.textContent).toContain("mini 에 다시 붙지 못했다");
+  expect(banner.textContent).toContain("mini에 다시 연결하지 못했습니다");
   // 못 붙으면 놓는다(링크를 쥐고 있지 않다). 기록은 남는다 — 다음에 다시 열면 또 붙는다.
   await vi.waitFor(() => expect(fake.links).toHaveLength(0));
   expect((fake.saved as { leftOn?: unknown }).leftOn).toEqual([
@@ -1934,7 +1936,7 @@ it("keeps that machine's connection while a remote update runs and says Updated 
     fake.pulls[0]!.reply({ workTree: "/work/demo", operation: null, stopped: false }),
   );
   await settle();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("업데이트했다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("업데이트했습니다"));
 });
 
 // V1-01: 푸시하는 동안 활성 체크아웃을 이 머신으로 바꿔도 그 머신 연결을 쥐어 둔다 — 원격 푸시가 끝나면 「푸시함」 알림이 뜬다.
@@ -1947,7 +1949,7 @@ it("keeps that machine's connection while a remote push runs and says Pushed whe
   expect(fake.links).toHaveLength(1);
   await act(async () => remoteGit("git.push")!.reply(PUSHED));
   await settle();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("푸시함"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("푸시했습니다"));
   // 끝나면 놓는다 — 활성이 이 머신이니 그 머신 링크가 닫힌다.
   await vi.waitFor(() => expect(fake.links).toHaveLength(0));
 });
@@ -1998,7 +2000,7 @@ it("says the push can no longer be cancelled while it waits once that machine's 
   await progress(8, false);
   expect(button().textContent).toBe("취소하는 중…");
   await progress(7, false);
-  expect(button().textContent).toBe("취소할 수 없음 — 끝을 기다린다");
+  expect(button().textContent).toBe("취소할 수 없어 끝날 때까지 기다립니다");
   expect(button().disabled).toBe(true);
   await act(async () =>
     remoteGit("git.push")!.reply({
@@ -2033,8 +2035,8 @@ it("shows the remote read again when a push cancelled too late fails", async () 
     return r!;
   });
   expect(rejected.textContent).toContain("pre-receive hook declined");
-  expect(rejected.textContent).toContain("취소할 수 없었다 — 이미 보내기 시작했다");
-  expect(rejected.textContent).toContain("원격의 refs/heads/main 는 지금 dddddddd 이다");
+  expect(rejected.textContent).toContain("이미 푸시를 시작해 취소하지 못했습니다");
+  expect(rejected.textContent).toContain("현재 원격의 refs/heads/main: dddddddd");
 });
 
 // V1-01 델타 리뷰 F1: Host 가 git 을 끈 사이에 팩 보내기가 시작됐으면 보냈는지 모른다(`2103` · `outcomeUnknown`). 창은 「취소됨」 이라
@@ -2057,20 +2059,20 @@ it("says it is not sure whether it was pushed when the push was stopped as it st
     expect(u).not.toBeNull();
     return u!;
   });
-  expect(unknown.textContent).toContain("보냈는지 확실하지 않다");
+  expect(unknown.textContent).toContain("취소하는 동안 푸시가 시작되어 결과를 알 수 없습니다");
   expect(unknown.textContent).toContain(
-    "끈 직후 원격의 refs/heads/main 는 eeeeeeee 이었다 — 원격이 그 뒤에 바꿀 수 있다",
+    "취소 직후 원격의 refs/heads/main: eeeeeeee. 이후 변경되었을 수 있습니다.",
   );
-  expect(byTestId("git-push-dialog")!.textContent).not.toContain("취소했다");
+  expect(byTestId("git-push-dialog")!.textContent).not.toContain("취소했습니다");
   await click(
-    [...unknown.querySelectorAll("button")].find((b) => b.textContent === "원격 다시 읽기"),
+    [...unknown.querySelectorAll("button")].find((b) => b.textContent === "원격 새로고침"),
   );
   await vi.waitFor(() => expect(remoteGit("git.fetch")).toBeDefined());
   expect(remoteGit("git.fetch")!.machine).toBe(MINI);
   await act(async () => remoteGit("git.fetch")!.reply({ workTree: "/work/demo" }));
   await settle();
   await vi.waitFor(() =>
-    expect(byTestId("git-push-reread")?.textContent).toBe("원격에 refs/heads/main 가 없다"),
+    expect(byTestId("git-push-reread")?.textContent).toBe("원격에 refs/heads/main 없음"),
   );
 });
 
@@ -2109,9 +2111,9 @@ it("says the push could not be cancelled once it was sending, with the remote it
   await settle();
   expect(byTestId("git-push-dialog")).toBeNull();
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("취소할 수 없었다 — 이미 보내기 시작했다"),
+    expect(document.body.textContent).toContain("이미 푸시를 시작해 취소하지 못했습니다"),
   );
-  expect(document.body.textContent).toContain("원격의 refs/heads/main 는 지금 cccccccc 이다");
+  expect(document.body.textContent).toContain("현재 원격의 refs/heads/main: cccccccc");
 });
 
 // V1-01: fetch 도 같다 — 가져오는 동안 그 머신을 쥐어 활성을 바꿔도 「가져왔다」 가 오고, 알림의 [취소] 는 그 머신 연결로 취소한다.
@@ -2128,7 +2130,7 @@ it("keeps that machine's connection while a remote fetch runs and says Fetched w
   expect(fake.links).toHaveLength(1);
   await act(async () => remoteGit("git.fetch")!.reply({ workTree: "/work/demo" }));
   await settle();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("모든 원격을 가져왔습니다"));
   await vi.waitFor(() => expect(fake.links).toHaveLength(0));
 });
 
@@ -2151,10 +2153,10 @@ it("cancels the fetch on that machine with the notification's Cancel", async () 
   await vi.waitFor(() =>
     expect(
       [...document.querySelectorAll("li[data-level]")].map((li) => li.textContent),
-    ).toContainEqual(expect.stringContaining("가져오기를 취소했다")),
+    ).toContainEqual(expect.stringContaining("가져오기를 취소했습니다")),
   );
   expect(document.querySelector("li[data-progress]")).toBeNull();
-  expect(toastTitled("가져오기를 취소했다")).toBeUndefined();
+  expect(toastTitled("가져오기를 취소했습니다")).toBeUndefined();
 });
 
 /** 떠 있는 토스트의 [취소]. */
@@ -2206,7 +2208,7 @@ it("takes the fetching toast away when the fetch ends", async () => {
   await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
   await vi.waitFor(() => expect(toastCancel()).toBeDefined());
   await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
-  await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("모든 원격을 가져왔습니다"));
   await vi.waitFor(() => expect(document.body.textContent).not.toContain("원격을 가져오는 중"));
 });
 
@@ -2221,7 +2223,9 @@ it("names that machine in the push and update dialogs and in their progress and 
   await act(async () => remoteGit("git.push")!.reply(PUSHED));
   await settle();
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("mini: main → origin : refs/heads/main 푸시함"),
+    expect(document.body.textContent).toContain(
+      "mini: 푸시했습니다: main → origin : refs/heads/main",
+    ),
   );
 
   const pull = await updateOnMini();
@@ -2230,13 +2234,15 @@ it("names that machine in the push and update dialogs and in their progress and 
     fake.pulls[0]!.reply({ workTree: "/work/demo", operation: null, stopped: false }),
   );
   await settle();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 업데이트했다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 업데이트했습니다"));
 
   await act(async () => registry().run("git.fetch"));
   await vi.waitFor(() => expect(remoteFetches()).toHaveLength(1));
   await vi.waitFor(() => expect(toastTitled("mini: 원격을 가져오는 중…")).toBeDefined());
   await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
-  await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 원격을 모두 가져왔다"));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("mini: 모든 원격을 가져왔습니다"),
+  );
 });
 
 // v1-tail 리뷰 R5: 창을 막 연 직후라 머신 이름(`remote.hosts.list`)을 아직 모를 때 누른 fetch 도, 결과 알림은 그사이 읽힌 이름을
@@ -2259,7 +2265,9 @@ it("names that machine in a fetch's result even when its name arrived after the 
     expect(document.querySelector("[data-machine]")?.textContent).toBe("mini"),
   );
   await act(async () => remoteFetches()[0]!.reply({ workTree: "/work/demo" }));
-  await vi.waitFor(() => expect(document.body.textContent).toContain("mini: 원격을 모두 가져왔다"));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("mini: 모든 원격을 가져왔습니다"),
+  );
 });
 
 // 같은 까닭으로 끈 fetch 의 기록 행도 그 머신을 단다.
@@ -2273,7 +2281,7 @@ it("names that machine on a cancelled fetch's line", async () => {
   await vi.waitFor(() =>
     expect(
       [...document.querySelectorAll("li[data-level]")].map((li) => li.textContent),
-    ).toContainEqual(expect.stringContaining("mini: 가져오기를 취소했다")),
+    ).toContainEqual(expect.stringContaining("mini: 가져오기를 취소했습니다")),
   );
 });
 
@@ -2289,7 +2297,7 @@ it("names the agent's client on another machine's run tab, with hidden character
   await settle();
   await vi.waitFor(() => expect(runTabs()).toHaveLength(1));
   const title = runTabs()[0]!.getAttribute("title")!;
-  expect(title).toContain("에이전트가 띄움(e2e⟨U+202E⟩m7c 0.1)");
+  expect(title).toContain("에이전트(e2e⟨U+202E⟩m7c 0.1)가 실행");
   expect(title).not.toContain("\u202E");
 });
 
@@ -2306,7 +2314,7 @@ it("says when another machine's checkout reads the repository's settings while t
     return n!;
   });
   expect(note.textContent).toBe(
-    "mini 의 이 체크아웃은 저장소 설정(.pitwall/)을 읽는다 — 이 컴퓨터의 프로젝트는 개인 전용이다.",
+    "이 컴퓨터의 프로젝트는 개인 전용이지만 mini의 이 체크아웃은 저장소 설정(.pitwall/)을 사용합니다.",
   );
 });
 
@@ -2545,7 +2553,7 @@ it("keeps another machine's debug session in view after the active checkout move
   await moveHere();
   expect(windowDebug().store.getState().sessions).toEqual([]);
   // 상태바와 디버그 툴 윈도우(시작 때 열렸다) 둘 다에.
-  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini에 디버그 세션 1개"));
   expect(elsewhereRows()).toHaveLength(2);
   expect(
     document.querySelector(`[data-tool-window] [data-elsewhere-debug="${MINI}"]`),
@@ -2570,7 +2578,7 @@ it("keeps the link of a machine with a live debug session open while the active 
   const connects = calls("local", "remote.connect").length;
   expect(connects).toBeGreaterThan(0);
   await moveHere();
-  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini에 디버그 세션 1개"));
   await settle();
   expect(calls("local", "remote.connect")).toHaveLength(connects);
 
@@ -2602,7 +2610,7 @@ it("turns End off while that machine's link is down and reads its sessions again
     error: { stage: "handshake", kind: "link", message: "the link closed" },
   });
   await vi.waitFor(() => expect(statusRow()?.dataset.link).toBe("disconnected"));
-  expect(statusRow()!.textContent).toContain("mini 에 디버그 세션 — 연결 끊김");
+  expect(statusRow()!.textContent).toContain("mini에 디버그 세션 있음(연결 끊김)");
   const end = statusRow()!.querySelector<HTMLButtonElement>("[data-testid=elsewhere-debug-end]")!;
   expect(end.disabled).toBe(true);
   await click(end);
@@ -2613,7 +2621,7 @@ it("turns End off while that machine's link is down and reads its sessions again
   fake.runs.get(MINI)!.push({ ...fake.runs.get(MINI)![0]!, runId: "d2" });
   const lists = calls(MINI, "run.list").length;
   await link({ state: "connected", machine: MINI });
-  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 2"));
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini에 디버그 세션 2개"));
   expect(calls(MINI, "run.list").length).toBeGreaterThan(lists);
   const again = statusRow()!.querySelector<HTMLButtonElement>("[data-testid=elsewhere-debug-end]")!;
   expect(again.disabled).toBe(false);
@@ -2632,7 +2640,7 @@ it("turns End off while that machine's link is down and reads its sessions again
 it("drops the display when the session ends by itself on that machine", async () => {
   await stopOnMini("/work/demo/src/app.py");
   await moveHere();
-  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini에 디버그 세션 1개"));
   const run = fake.runs.get(MINI)!.find((r) => r.runId === "d1")!;
   run.state = "exited";
   await emit(MINI, "run.exited", run);
@@ -2645,7 +2653,7 @@ it("counts and ends only the debug runs on that machine, not its other runs", as
   fake.runs.get(MINI)!.push({ ...RUN(MINI, "r1", null), runId: "p1" });
   await stopOnMini("/work/demo/src/app.py");
   await moveHere();
-  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini에 디버그 세션 1개"));
   await click(statusRow()!.querySelector("[data-testid=elsewhere-debug-end]"));
   await vi.waitFor(() => expect(elsewhereRows()).toHaveLength(0));
   expect(calls(MINI, "run.stop").map((c) => c.params)).toEqual([{ runId: "d1" }]);
@@ -2666,7 +2674,7 @@ it("shows a session whose start answered after the active checkout moved away", 
   await act(async () => release());
   await settle();
   expect(windowDebug().store.getState().sessions).toEqual([]);
-  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini 에 디버그 세션 1"));
+  await vi.waitFor(() => expect(statusRow()?.textContent).toContain("mini에 디버그 세션 1개"));
 });
 
 // M7-21 리뷰 F2: 원격 세션의 브레이크포인트 목록에서 연 항목(열린 문서가 아닌 줄 — 루트 + 상대 경로)은 그 머신의 파일로 연다.

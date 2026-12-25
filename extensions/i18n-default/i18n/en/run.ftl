@@ -4,7 +4,7 @@
 ## Run tool window
 
 run-tabs-label = Runs
-run-empty = Nothing has run yet. Start a configuration from the run selector.
+run-empty = Nothing has run yet
 run-no-host = Cannot show runs: not connected to the Host
 # $state: running, stopping or exited
 run-state =
@@ -56,19 +56,19 @@ run-port-label = :{ $port }
 # $url: the address the chip opens (http://localhost:<port>, or http://[::1]:<port> for an IPv6-only listener)
 run-port-open = Open { $url }
 # Shown on a port listening on every address (0.0.0.0 or ::), reachable from other machines
-run-port-all-addresses = all addresses
+run-port-all-addresses = reachable from outside
 # A run's port on another machine — it is that machine's port, so this computer's browser does not open it
-run-port-remote = Port { $port } on { $machine } — not reachable from this computer (forward it first)
+run-port-remote = Port { $port } on { $machine }. Forward it to open it on this computer.
 run-port-forward = Forward to Local
 # While the forward is being opened
 run-port-forward-opening = Forwarding…
 # A forwarded port: the chip opens the loopback address the forward listens on. $url: http://127.0.0.1:<local port> (or http://[::1]:<local port>)
-run-port-forwarded = Forwarded — open { $url }
+run-port-forwarded = Open { $url } (forwarded)
 run-port-forward-stop = Stop forwarding
 # The local port is taken on this computer. $port: port number
-run-port-forward-in-use = Port { $port } is already in use on this computer — choose another
+run-port-forward-in-use = Port { $port } is already in use on this computer. Choose another.
 # The port was just released by a forward on this computer and the system still holds it (TIME_WAIT). $port: port number
-run-port-forward-just-used = Port { $port } was just used by a forward on this computer and is still held — try again in a minute or choose another
+run-port-forward-just-used = Port { $port } was just used by a forward on this computer and is still held. Try again in a minute or choose another.
 # Number field for another local port (empty: let the system pick a free port)
 run-port-forward-other = Local port
 run-port-forward-other-hint = A free port on this computer (empty: pick one for me)
@@ -97,14 +97,14 @@ run-forwards-not-loopback = Not opened: forwards listen only on 127.0.0.1 or ::1
 # $port: the local port
 run-forwards-port-in-use = Not opened: local port { $port } is already in use
 # A configured forward: the port was just used by a forward that was turned off. $port: the local port
-run-forwards-port-just-used = Not opened: local port { $port } was just used by a forward that was turned off and is still held — it opens when you reconnect in a minute or so
+run-forwards-port-just-used = Not opened: local port { $port } was just used by a forward that was turned off and is still held. It opens when you reconnect in a minute or so.
 # $message: the error (English)
 run-forwards-failed = Not opened: { $message }
 # Status bar item. $count: number of forwards
 run-forwards-status = { $count } forwarded
 run-forwards-status-hint = { $count ->
-    [one] One port forward — show it
-   *[other] { $count } port forwards — show them
+    [one] Show 1 port forward
+   *[other] Show { $count } port forwards
 }
 
 ## Status bar
@@ -112,7 +112,7 @@ run-forwards-status-hint = { $count ->
 # $count: running runs of this project
 run-status-label = Running { $count }
 # $count: as above
-run-status-hint = { $count } running in this project — click to open the Run tool window
+run-status-hint = { $count } running in this project. Open the Run tool window
 
 ## Closing the project tab with runs left (M6-06 ⑥)
 
@@ -152,7 +152,7 @@ run-picker-group-configs = Configurations
 run-picker-group-detected = Detected
 run-picker-group-unusable = Cannot be used
 # $count: configuration files in the checkout's .pitwall/run/ that a Personal only project does not read
-run-picker-repository-skipped = Personal only — this project keeps its settings outside the repository, so the { $count } configuration file(s) in .pitwall/run/ are not read.
+run-picker-repository-skipped = Personal only. This project keeps its settings outside the repository, so the { $count } configuration file(s) in .pitwall/run/ are not read.
 # $machine: that machine's name — its checkout reads the repository's settings while this computer's project is Personal only (decision D87)
 run-picker-reads-repository = The checkout on { $machine } reads the repository's settings (.pitwall/); the project on this computer is Personal only.
 # $machine: that machine's name — its checkout is Personal only while this computer's project reads the repository's settings (decision D87)
@@ -173,7 +173,7 @@ run-picker-run = Run
 run-picker-debug = Debug
 run-picker-debug-none = This configuration has no [debug] section
 run-picker-debug-install-path = If { $machine } cannot download it, install the adapter there yourself and set its path in that machine's settings: [dap.{ $adapter }] path
-run-picker-debug-active-only = Debugging opens in the active checkout only — make that checkout active or follow the active checkout
+run-picker-debug-active-only = Debugging opens in the active checkout only. Make that checkout active or follow the active checkout.
 # $message: the error text
 run-picker-debug-failed = Could not start debugging: { $message }
 run-picker-stop = Stop
@@ -193,7 +193,7 @@ run-action-edit = Edit run configurations
 
 # $name: configuration name
 run-confirm-title = Run { $name } for the first time
-run-confirm-body = You have not run this content before — an agent may have written it, or it changed outside Pitwall. Look at what will run before you choose.
+run-confirm-body = An agent or someone else may have changed this configuration. Check it before you run it.
 run-confirm-kind = Type
 run-confirm-command = Command
 run-confirm-definition = Definition that runs
@@ -203,7 +203,7 @@ run-confirm-env = Environment variables
 run-confirm-env-none = None
 run-confirm-env-files = .env files
 run-confirm-masked = Looks like a secret, so the value is hidden
-run-confirm-secret-warning = The command holds a value that looks like a secret (an address with a password, or a value named like a secret). It is shown as written, not hidden — check what runs.
+run-confirm-secret-warning = The command contains a value that looks like a password or token, shown as is. Check it before you run it.
 run-confirm-not-recorded = This configuration's content cannot be recorded, so you are asked every time it runs.
 run-confirm-order = Order:
 run-confirm-sql-connections = DB connections whose secrets this run uses:
@@ -214,7 +214,7 @@ run-confirm-cancel = Cancel
 
 run-editor-title-new = New run configuration
 # $name: configuration name
-run-editor-title-edit = Edit run configuration — { $name }
+run-editor-title-edit = Edit run configuration: { $name }
 run-editor-id = Id (file name)
 run-editor-id-hint = Letters, digits, - and _, up to 64
 run-editor-name = Name
@@ -230,11 +230,11 @@ run-editor-env-remove = Remove { $name }
 run-editor-env-file = .env files
 run-editor-env-file-hint = Relative to the project root, one per line (applied in order)
 run-editor-before = Before launch
-run-editor-before-hint = Configuration ids, one per line — each must exit with code 0, in order, before this one starts
+run-editor-before-hint = Configuration ids, one per line. All must succeed, in order, before this one runs.
 run-editor-list-hint = One per line
 run-editor-location = Save to
-run-editor-location-shared = Shared (.pitwall/run/<id>.toml — committed)
-run-editor-location-local = Personal (<id>.local.toml — this machine only)
+run-editor-location-shared = Shared (.pitwall/run/<id>.toml, committed)
+run-editor-location-local = Personal (<id>.local.toml, this machine only)
 run-editor-form = Form
 run-editor-toml = View TOML
 run-editor-toml-hint = Saving writes this content (read-only)
@@ -291,14 +291,14 @@ debug-watches = Watches
 debug-console = Console
 debug-no-frames = Frames appear when the program pauses.
 debug-no-variables = Variables appear when a frame is selected.
-debug-outside-frame = Outside the project — opens read-only
+debug-outside-frame = Outside the project (read-only)
 debug-add-watch = Add a watch expression…
 debug-remove-watch = Remove watch
 debug-console-input = Expression to evaluate in the paused program
 debug-console-hint = Enter runs the expression inside the program. ↑ ↓ go through the history.
 # $count: how many more children the next page loads
 debug-more = { $count } more…
-debug-value-cut = (cut — the value is longer)
+debug-value-cut = (partly shown)
 debug-too-deep = (too deep to show)
 # $message: the error text
 debug-read-failed = Could not read: { $message }
@@ -309,7 +309,7 @@ debug-elsewhere-sessions = { $count ->
     [one] 1 debug session on { $machine }
    *[other] { $count } debug sessions on { $machine }
 }
-debug-elsewhere-disconnected = Debug session on { $machine } — disconnected
+debug-elsewhere-disconnected = Debug session on { $machine } (disconnected)
 debug-elsewhere-end = End
 debug-elsewhere-end-title = End the debug sessions on { $machine }
 debug-elsewhere-end-failed = Could not end the debug sessions on { $machine }
@@ -317,7 +317,7 @@ debug-elsewhere-end-failed = Could not end the debug sessions on { $machine }
 debug-bp-title = Breakpoint · { $file }:{ $line }
 debug-bp-enabled = Enabled
 debug-bp-condition = Condition (pause only when true)
-debug-bp-log-message = Log message (do not pause — { "{" }expr{ "}" } is evaluated)
+debug-bp-log-message = Log message (does not pause, { "{" }expr{ "}" } shows its value)
 debug-bp-hit-condition = Hit count
 debug-bp-remove = Remove
 debug-bp-done = Done
@@ -330,10 +330,10 @@ debug-bp-disabled = Disabled
 # $message: why the adapter could not verify it (may be empty)
 debug-bp-unverified = Not verified by the debugger { $message }
 debug-bp-agent = Set by an agent
-debug-bp-agent-expression = Set by an agent — its expression runs inside the program
+debug-bp-agent-expression = Set by an agent. Its expression runs inside the program.
 debug-bp-list-title = Breakpoints
 debug-bp-list-empty = No breakpoints
-debug-bp-list-unsaved = Unsaved — goes to the debugger when the file is saved
+debug-bp-list-unsaved = Applies after the file is saved
 # $message: the Host's reason (English)
 debug-bp-list-problem = The stored breakpoints could not be read: { $message }
 action-debug-step-over = Step Over
@@ -349,7 +349,7 @@ action-debug-evaluate = Evaluate Expression
 run-chain-failed = { $config } stopped at { $step }; the rest did not start: { $message }
 run-chain-stopped = { $config } was stopped at { $step }; the rest did not start
 # A chain update was over the link limit to the other machine and was left out (19-v1-plan V1-17)
-run-chain-event-dropped = A run chain update was too large and was left out — see the run tab for its state
+run-chain-event-dropped = A run chain update was too large and was left out. See the run tab for its state.
 
 ## .http requests (19-v1-plan V1-26) — the ▶ gutter and the response panel of a .http file.
 
@@ -357,22 +357,22 @@ http-send = Send this request from { $machine }
 http-send-to = Send { $target } from { $machine }
 http-request = Sent: { $target }
 http-redirect = { $status } → { $url }
-http-redirect-cross-origin-body = Stopped: the redirect asks to send the request body again to another host — not sent
-http-redirect-downgrade = Stopped: the redirect goes from https to http — not sent
-http-resolve-failed = Cannot tell where this request goes: { $message } — it would be sent from { $machine }
+http-redirect-cross-origin-body = Stopped: the redirect would send the request body to another host
+http-redirect-downgrade = Stopped: the redirect goes from https to http
+http-resolve-failed = Cannot tell where this request goes: { $message }. It would be sent from { $machine }.
 http-short-secrets = Short private values are not masked in responses: { $names }
-http-skipped-links = Not read — a link pointing outside the project: { $names }
+http-skipped-links = Not read, because the link points outside the project: { $names }
 http-sends-from = Sent from { $machine }
 http-environment = Environment
 http-no-environment = (none)
 http-insecure = Skip TLS certificate verification
 http-insecure-warning = TLS certificate verification was off for this request
-http-private-hint = Secrets in http-client.private.env.json stay on this machine — keep that file out of git (.gitignore)
+http-private-hint = Do not commit http-client.private.env.json, which holds secrets (add it to .gitignore)
 http-idle = Press ▶ next to a request to send it
 http-sending = Sending…
 http-failed = Not sent: { $message }
 http-elapsed = { $ms } ms
-http-truncated = Response cut at { $limit } — the rest was not received
+http-truncated = The response was large, so only { $limit } was received
 http-binary = Binary body ({ $size }) is not shown
 http-handlers-skipped = Response handler scripts (> …) are not run
 http-body = Body

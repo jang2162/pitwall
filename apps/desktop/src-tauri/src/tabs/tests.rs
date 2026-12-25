@@ -2447,13 +2447,13 @@ fn the_native_questions_are_written_in_both_languages() {
     let catalog = pw_i18n::Catalog::from_registry(&registry);
     for (locale, question, lost) in [
         ("en", "tab-hung", "unsaved edits are lost"),
-        ("ko", "tab-hung", "편집을 잃는다"),
+        ("ko", "tab-hung", "편집이 사라집니다"),
         (
             "en",
             "tab-runs",
             "ends these runs and their child processes: dev, web",
         ),
-        ("ko", "tab-runs", "자식 프로세스를 끝낸다: dev, web"),
+        ("ko", "tab-runs", "자식 프로세스가 중지됩니다: dev, web"),
     ] {
         let l = catalog.localizer(&[locale.to_owned()]);
         let mut args = FluentArgs::new();

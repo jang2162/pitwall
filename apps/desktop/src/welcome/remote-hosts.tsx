@@ -106,7 +106,7 @@ export function statusText(status: RemoteStatus, T: WelcomeStrings["remote"]): s
       // 실패로 멈췄다 — 저절로 다시 붙지 않는다는 것을 함께 말한다(V1 실기 1회차 F-3 · O-3: 다시 붙기가 멈춘 것을 알 수 없었다).
       // 실패 글이 이미 [다시 시도] 를 말하는 갈래(인증 · 로컬 네트워크)에는 짧은 꼴을 붙인다 — 같은 단추를 두 번 말하지 않게(리뷰 P-4).
       if (status.error)
-        return `${T.failed(T.stage[status.error.stage])} — ${T.failure[status.error.kind]} ${
+        return `${T.failed(T.stage[status.error.stage])}. ${T.failure[status.error.kind]} ${
           NAMES_RETRY.has(status.error.kind) ? T.stoppedShort : T.stopped
         }`;
       return status.byUser ? T.status.byUser : T.status.idle;
@@ -121,7 +121,7 @@ export function statusText(status: RemoteStatus, T: WelcomeStrings["remote"]): s
       // 로컬 네트워크 차단일 수 있는 실패로 다시 붙는 중이면 할 일(허용 켜기)도 보인다 — 다시 붙기는 이어 간다(F-3). 그동안은
       // [다시 시도] 단추가 없으니 그 단추 대신 「다음 시도에서 저절로 붙는다」 를 말하는 글이다(리뷰 R-1).
       return status.error.kind === "localNetworkBlocked"
-        ? `${next} — ${T.localNetworkRetrying}`
+        ? `${next}. ${T.localNetworkRetrying}`
         : next;
     }
     case "machineChanged":
@@ -287,6 +287,12 @@ function HostUse({ name, onStatus }: { name: string; onStatus(status: RemoteStat
     return () => abort.abort();
   }, [client, name, onStatus]);
   return null;
+}
+
+/** 연결 단계는 붙는 중이거나 실패로 멈췄을 때만 보인다 — 연결된 뒤와 연결하기 전에는 알릴 것이 없다. */
+export function showsStages(status: RemoteStatus): boolean {
+  if (status.state === "connected") return false;
+  return status.state !== "disconnected" || status.error !== null;
 }
 
 function Stages({
@@ -518,7 +524,7 @@ function HostRow({
       {held && live && holdsAfterDisconnect(status) && (
         <span className="text-ui-sm text-ui-muted-foreground">{T.disconnectHolds}</span>
       )}
-      <Stages status={status} path={{ directTried, directStood }} T={T} />
+      {showsStages(status) && <Stages status={status} path={{ directTried, directStood }} T={T} />}
       {held && status.state === "connected" && (
         <Relays name={host.name} canResident={host.ssh} T={T} onError={onError} />
       )}

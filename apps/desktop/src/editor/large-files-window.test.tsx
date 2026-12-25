@@ -491,14 +491,14 @@ it("shows a 1 GB file as not opened within a second without reading a byte, and 
   await mount();
   // 「1초 안에」 는 벽시계가 아니라 진행으로 본다: 안내가 뜨는 데 읽기가 하나도 끼지 않는다(실제 시간 기준은 릴리스 확인 몫).
   await act(async () => projectOpenInbox.push({ file: HUGE }));
-  await vi.waitFor(() => expect(notice()?.textContent).toContain("50 MiB 를 넘는 파일"));
+  await vi.waitFor(() => expect(notice()?.textContent).toContain("50 MiB가 넘는 파일"));
   expect(notice()?.textContent).toContain("1024.0 MiB");
   expect(bytesRead(HUGE)).toBe(0);
   expect(calls("fs.read")).toEqual([]);
   // [앞부분 1 MiB 보기] [hex 로 보기] [외부 도구로 열기].
   expect([...notice()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
     "앞부분 1.0 MiB 보기",
-    "hex 로 보기",
+    "hex로 보기",
     "다음에서 열기…",
   ]);
 
@@ -598,7 +598,7 @@ it("shows the first 1 MiB of a file over 50 MiB as read-only text", async () => 
     ]),
   );
   expect(document.querySelector("[data-testid=raw-text-viewer]")?.textContent).toContain(
-    "앞부분 1.0 MiB 만 보인다(전체 60.0 MiB) · 읽기 전용",
+    "앞부분 1.0 MiB만 표시 중(전체 60.0 MiB) · 읽기 전용",
   );
   const view = views()[0]!;
   expect(view.state.readOnly).toBe(true);
@@ -609,7 +609,7 @@ it("shows the first 1 MiB of a file over 50 MiB as read-only text", async () => 
 it("does not read a FIFO and offers only an external tool", async () => {
   await mount();
   await open(FIFO);
-  expect(notice()?.textContent).toContain("일반 파일이 아니어서(FIFO · 장치 · 소켓) 열지 않는다");
+  expect(notice()?.textContent).toContain("일반 파일이 아니라서 열 수 없습니다(FIFO, 장치, 소켓)");
   expect([...notice()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
     "다음에서 열기…",
   ]);
@@ -617,7 +617,7 @@ it("does not read a FIFO and offers only an external tool", async () => {
   expect(calls("fs.readBytes")).toEqual([]);
   await openTabMenu();
   expect(menuItems()).not.toContain("텍스트로 열기");
-  expect(menuItems()).not.toContain("hex 로 열기");
+  expect(menuItems()).not.toContain("hex로 열기");
 });
 
 it("opens a binary file in hex, and as text or back from the tab menu", async () => {
@@ -634,19 +634,19 @@ it("opens a binary file in hex, and as text or back from the tab menu", async ()
 
   await openTabMenu();
   expect(menuItems()).toContain("텍스트로 열기");
-  expect(menuItems()).not.toContain("hex 로 열기");
+  expect(menuItems()).not.toContain("hex로 열기");
   expect(menuItems()).not.toContain("기본 뷰어로 열기");
   await pickMenu("텍스트로 열기");
   await vi.waitFor(() => expect(views()).toHaveLength(1));
   expect(views()[0]!.state.readOnly).toBe(true);
   expect(views()[0]!.state.doc.toString()).toBe("\x7fELF\0\x01\x02\x03ABC\n�");
   expect(document.querySelector("[data-testid=raw-text-viewer]")?.textContent).toContain(
-    "바이너리 파일을 텍스트로 보인다",
+    "바이너리 파일을 텍스트로 표시 중",
   );
   expect(calls("fs.read").at(-1)).toMatchObject({ offset: 0, length: READ_ONLY_MAX });
 
   await openTabMenu();
-  expect(menuItems()).toContain("hex 로 열기");
+  expect(menuItems()).toContain("hex로 열기");
   expect(menuItems()).toContain("기본 뷰어로 열기");
   await pickMenu("기본 뷰어로 열기");
   await vi.waitFor(() => expect(hexRows()).toHaveLength(1));
@@ -660,7 +660,7 @@ it("opens a text file in hex from the tab menu", async () => {
   expect(views()[0]!.state.doc.toString()).toBe("hi\n");
   await openTabMenu();
   expect(menuItems()).not.toContain("텍스트로 열기");
-  await pickMenu("hex 로 열기");
+  await pickMenu("hex로 열기");
   await vi.waitFor(() => expect(hexRows()[0]?.text).toContain("68 69 0A"));
 });
 
@@ -671,7 +671,7 @@ it("shows EUC-KR text in Hangul, read-only, and no key, save or close writes it 
   expect(view.state.doc.toString()).toBe(HANGUL);
   expect(view.state.readOnly).toBe(true);
   expect(document.querySelector("[data-read-only-notice]")?.textContent).toBe(
-    "EUC-KR 로 읽었다 · UTF-8 이 아니라 읽기 전용으로 연다",
+    "UTF-8이 아닌 파일(EUC-KR) · 읽기 전용",
   );
   expect(document.querySelector("[data-testid=status-encoding]")?.textContent).toBe("EUC-KR");
 
@@ -705,10 +705,10 @@ it("shows UTF-8 with a broken byte in Hangul as UTF-8, read-only, and no key, sa
   expect(view.state.doc.toString()).toBe(`${HANGUL}\uFFFD`);
   expect(view.state.readOnly).toBe(true);
   expect(document.querySelector("[data-read-only-notice]")?.textContent).toBe(
-    "UTF-8 로 읽었다 · 깨진 바이트가 있어(�) 읽기 전용으로 연다",
+    "손상된 바이트(�)가 있는 파일 · 읽기 전용",
   );
   expect(document.querySelector("[data-testid=status-encoding]")?.textContent).toBe(
-    "UTF-8(깨진 바이트 있음)",
+    "UTF-8(손상된 바이트 있음)",
   );
   for (const key of [
     { code: "Backspace", key: "Backspace" },
@@ -747,10 +747,10 @@ it("says the save was blocked when the file turns read-only under unsaved edits,
   await keydown({ code: "KeyS", key: "s", metaKey: true }, view.contentDOM);
   await vi.waitFor(() =>
     expect(toasts()).toContainEqual(
-      expect.stringContaining("이 파일은 이제 읽기 전용이라 쓰지 않았다. 편집은 탭에 남아 있다."),
+      expect.stringContaining("파일이 읽기 전용으로 변경되었습니다. 편집은 탭에 남아 있습니다."),
     ),
   );
-  expect(toasts()).toContainEqual(expect.stringContaining(`저장하지 못했다: ${NOTE}`));
+  expect(toasts()).toContainEqual(expect.stringContaining(`저장하지 못했습니다: ${NOTE}`));
 
   let answer: Promise<boolean> | undefined;
   await act(async () => {
@@ -762,7 +762,9 @@ it("says the save was blocked when the file turns read-only under unsaved edits,
   const save = [...dialog.querySelectorAll("button")].find((b) => b.textContent === "저장")!;
   await click(save);
   expect(await answer).toBe(false);
-  expect(toasts()).toContainEqual(expect.stringContaining("저장하지 못한 파일이 있어 닫지 않았다"));
+  expect(toasts()).toContainEqual(
+    expect.stringContaining("저장하지 못한 파일이 있어 닫지 않았습니다"),
+  );
   expect(view.state.doc.toString()).toBe(`${HANGUL}// 내 편집\n`);
   expect(calls("fs.write")).toEqual([]);
 });
@@ -788,12 +790,12 @@ it("opens files one byte either side of the thresholds as decided", async () => 
     const view = views().at(-1)!;
     expect(view.state.readOnly, name).toBe(true);
     expect(document.querySelector("[data-read-only-notice]")?.textContent).toContain(
-      "5 MiB 를 넘는 파일이라 읽기 전용으로 연다",
+      "5 MiB가 넘는 파일이라 읽기 전용입니다",
     );
   }
   const before = calls("fs.read").length;
   await open("/work/demo/over-50m.txt");
-  expect(notice()?.textContent).toContain("50 MiB 를 넘는 파일이라 열지 않는다");
+  expect(notice()?.textContent).toContain("50 MiB가 넘는 파일은 열 수 없습니다");
   expect(calls("fs.read")).toHaveLength(before);
 });
 

@@ -35,9 +35,6 @@ export function welcomeStrings(t: Translate) {
       label: t("welcome-nav-label"),
       projects: t("welcome-nav-projects"),
       remoteHosts: t("welcome-nav-remote-hosts"),
-      extensions: t("welcome-nav-extensions"),
-      /** 아직 없는 탭에 붙는 설명. */
-      notYet: t("welcome-nav-not-yet"),
     },
     list: {
       label: t("welcome-list-label"),
@@ -92,8 +89,6 @@ export function welcomeStrings(t: Translate) {
       configMode: t("welcome-create-config-mode"),
       repository: t("welcome-create-repository"),
       personal: t("welcome-create-personal"),
-      detected: t("welcome-create-detected"),
-      detectedEmpty: t("welcome-create-detected-empty"),
       cancel: t("welcome-create-cancel"),
       submit: t("welcome-create-submit"),
     },

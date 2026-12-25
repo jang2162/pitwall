@@ -504,7 +504,7 @@ scenario("토스트가 떠 있는 동안", async (t, check) => {
       message: "notification-dropped-too-large",
     }),
   );
-  await t.page.getByText("너무 커서 빠졌다 (×2)").waitFor();
+  await t.page.getByText("너무 커서 표시하지 못했습니다 (×2)").waitFor();
   await t.page.getByRole("treeitem", { name: /README/ }).click();
   await t.page.keyboard.press("Shift+F6");
   await t.page.getByTestId("file-name-dialog").waitFor();

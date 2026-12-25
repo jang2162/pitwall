@@ -51,7 +51,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         SETTINGS_KEY,
         pw_core::config::keys::KeyKind::Text,
-        "git 실행 파일. 없으면 로그인 셸 PATH 의 git",
+        "git 실행 파일. 비워 두면 로그인 셸 PATH의 git",
         "The git executable. Without it, git on the login shell PATH",
     )
     // 기기마다 설치 자리가 다르다 — 설정 동기화(19-v1-plan V1-28)에 싣지 않는다.

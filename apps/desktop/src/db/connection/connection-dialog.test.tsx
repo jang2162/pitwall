@@ -526,7 +526,7 @@ describe("the password", () => {
     const elsewhere = calls.filter((c) => c.method !== "db.secret.set");
     expect(JSON.stringify(elsewhere)).not.toContain(SECRET);
     expect(JSON.stringify(notes)).not.toContain(SECRET);
-    expect(notes).toEqual([{ level: "info", title: T.saved("Prod PG") }]);
+    expect(notes).toEqual([]);
     expect(consoleLines.join("\n")).not.toContain(SECRET);
     expect(document.body.innerHTML).not.toContain(SECRET);
   });
@@ -1157,8 +1157,8 @@ describe("a refused server certificate (10-ui.md §2.5 「서버 인증서 검�
     expect(help.textContent).toContain(T.tlsProblem.hint("wrongPurpose"));
     expect(testid("db-tls-problem-require")).not.toBeNull();
     for (const [locale, noHelp] of [
-      ["ko", "이 인증서를 CA 로 지정해도 풀리지 않는다"],
-      ["en", "setting this certificate as the CA does not help"],
+      ["ko", "이 인증서를 CA로 지정해도 해결되지 않습니다"],
+      ["en", "Setting this certificate as the CA does not help"],
     ] as const) {
       const S = dbConnectionStrings(bundledTranslator(locale)).tlsProblem;
       expect(S.hint("wrongPurpose")).toContain("serverAuth");

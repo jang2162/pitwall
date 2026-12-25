@@ -46,7 +46,7 @@ git-commit-template-unedited = The commit template was not edited; write a messa
 ## Commit result and hook output
 
 git-commit-output = Hook Output
-git-commit-output-failed = Not committed — hook and git output
+git-commit-output-failed = Not committed. Hook and git output
 git-commit-output-close = Close
 # $hash: the new commit (short hash)
 git-commit-done = Committed { $hash }
@@ -71,7 +71,7 @@ git-commit-rollback-kept = { $count ->
        *[other] These { $count } new files are not deleted and stay on disk:
     }
 # $path: file path
-git-commit-rollback-kept-without-staged = { $path } — only the content on disk stays; the staged content is lost
+git-commit-rollback-kept-without-staged = { $path }: only the content on disk stays; the staged content is lost
 # $count: number of submodules
 git-commit-rollback-untouched = { $count ->
         [one] This submodule is left alone; the commit it points at and the changes inside it stay:

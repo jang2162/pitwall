@@ -456,10 +456,10 @@ it("lists the start actions with their shortcuts in an editor area with no tabs"
     dt.nextElementSibling?.textContent,
   ]);
   expect(rows).toEqual([
-    ["모든 곳에서 찾기", "⇧⇧"],
+    ["통합 검색", "⇧⇧"],
     ["파일로 이동", "⇧⌘O"],
     ["최근 파일", "⌘E"],
-    ["액션 찾기", "⇧⌘A"],
+    ["액션 검색", "⇧⌘A"],
     ["프로젝트 툴 윈도우", "⌘1"],
     ["터미널 툴 윈도우", "⌥F12"],
   ]);
@@ -470,9 +470,9 @@ it("drops a start action whose key the user's keymap takes away", async () => {
   await mount();
   const empty = document.querySelector<HTMLElement>('[data-testid="editor-empty"]')!;
   expect([...empty.querySelectorAll("dt")].map((dt) => dt.textContent)).toEqual([
-    "모든 곳에서 찾기",
+    "통합 검색",
     "파일로 이동",
-    "액션 찾기",
+    "액션 검색",
     "프로젝트 툴 윈도우",
     "터미널 툴 윈도우",
   ]);
@@ -507,7 +507,7 @@ const options = (id: string) =>
   )!;
 const hideButton = (id: string) =>
   [...header(id).querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => b.getAttribute("aria-label") === "감추기",
+    (b) => b.getAttribute("aria-label") === "숨기기",
   )!;
 const moveItem = (target: string) =>
   document.querySelector<HTMLElement>(`[role="menuitemradio"][data-move-target="${target}"]`);
@@ -608,7 +608,7 @@ it("marks the current place in the move menu and does not offer it", async () =>
     expect(moveItem(other)!.getAttribute("aria-checked")).toBe("false");
     expect(moveItem(other)!.hasAttribute("data-disabled")).toBe(false);
   }
-  expect(document.querySelector('[role="menu"]')!.textContent).toContain("옮기기");
+  expect(document.querySelector('[role="menu"]')!.textContent).toContain("이동");
 });
 
 it("reaches the move menu with the keyboard and returns the focus to it on Escape", async () => {

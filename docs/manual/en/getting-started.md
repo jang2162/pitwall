@@ -10,7 +10,7 @@ Install Pitwall as the [README](../../../README.md#installation) describes. You 
 
 1. Start Pitwall. A window opens with a new tab.
 2. Select **Open Folder…** and choose a folder, or drop a folder on the window.
-3. Check the detected languages and tools, then select **Create**.
+3. Check the name and where the settings are saved, then select **Create**.
 
 The new tab becomes the project, with the file tree on the left and the **Structure** tool window below it.
 

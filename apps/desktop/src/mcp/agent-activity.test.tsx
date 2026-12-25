@@ -318,10 +318,7 @@ it("opens from the status bar with the pending-approvals slot, the connected age
   const agent = panel()!.querySelector<HTMLElement>("[data-testid=mcp-session]")!;
   expect(agent.textContent).toContain("claude-code 2.1.0");
   expect(agent.textContent).toContain(T.sessions.calls(4));
-  // R6: 이 로그가 무엇을 보이는지 적혀 있고, 프로젝트 없는 행에는 표지가 있다.
-  expect(panel()!.querySelector("[data-testid=mcp-log-scope]")?.textContent).toBe(
-    T.activity.logScope,
-  );
+  // R6: 프로젝트 없는 행에는 표지가 있다.
   expect(host.listCalls[0]).toMatchObject({ projectId: "p1", cursor: null, limit: AUDIT_PAGE });
   expect(rowIds()).toEqual([2, 1]);
   const [cli, mine] = logRows();
@@ -423,7 +420,7 @@ it("shows the result in words, with started rows as end unknown, the time taken 
   expect(outcome(1)).toBe("성공");
   expect(outcome(2)).toBe("실패");
   expect(outcome(3)).toBe("거절");
-  expect(outcome(4)).toBe("끝을 모름");
+  expect(outcome(4)).toBe("결과 알 수 없음");
   expect([1, 2, 3, 4].map(outcome)).toEqual(
     (["ok", "error", "denied", "started"] as const).map((o) => T.activity.outcome[o]),
   );

@@ -572,7 +572,7 @@ it("does not read a Markdown image over 50 MiB beyond its first chunk", async ()
   expect(bigReads.length).toBeGreaterThan(0);
   expect(bigReads.every((r) => r.offset === 0)).toBe(true);
   // 크기와 이유가 자리표시에 있고, 다른 이미지는 그대로 그려진다.
-  expect(blockedTexts()).toEqual(["img0 (이미지가 50 MiB 를 넘어 그리지 않는다: 10240.0 MiB)"]);
+  expect(blockedTexts()).toEqual(["img0 (50 MiB가 넘는 이미지라 표시하지 않습니다: 10240.0 MiB)"]);
   expect(preview()!.querySelector<HTMLImageElement>('img[alt="img1"]')?.src).toMatch(/^blob:/);
 });
 
@@ -585,7 +585,7 @@ it("stops drawing Markdown images once the document reaches 100 MiB", async () =
   for (let i = 0; i < 20 && blockedTexts().length === 0; i++) await settle();
   await settle();
   expect(blockedTexts()).toEqual([
-    "img2 (이 문서의 이미지가 100 MiB · 50 장 한도를 넘어 그리지 않는다)",
+    "img2 (문서의 이미지가 한도(100 MiB, 50장)를 넘어 표시하지 않습니다)",
   ]);
   expect(
     [...preview()!.querySelectorAll("img")].map((i) => [i.alt, i.src.startsWith("blob:")]),

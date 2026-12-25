@@ -118,7 +118,7 @@ describe("ConnectionMark", () => {
 
 describe("TlsMark", () => {
   it.each([
-    { tls: "unverified", text: "서버 인증서를 검증하지 않음" },
+    { tls: "unverified", text: "서버 인증서 검증 안 함" },
     { tls: "plaintext", text: "평문" },
   ] as const)("marks $tls connections", async ({ tls, text }) => {
     const element = await render(<TlsMark tls={tls} />);

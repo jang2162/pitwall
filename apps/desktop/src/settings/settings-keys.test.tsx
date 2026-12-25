@@ -492,12 +492,12 @@ it("words the personal-wins note in both languages", async () => {
   const ko = settingsStrings(bundledTranslator("ko")).keys;
   const en = settingsStrings(bundledTranslator("en")).keys;
   expect(ko.overridden("project.local.toml")).toBe(
-    "개인 파일(project.local.toml)의 값이 이긴다 — 여기서 바꾼 값은 공유 파일에 쓰이고, 개인 값을 지워야 쓰인다",
+    "개인 파일(project.local.toml)의 값이 우선 적용됩니다. 여기서 변경한 값은 개인 값을 삭제해야 적용됩니다.",
   );
   expect(en.overridden("project.local.toml")).toBe(
-    "The personal file (project.local.toml) wins — a change here goes to the shared file and applies once the personal value is removed",
+    "The personal file (project.local.toml) takes priority. A change here applies once the personal value is removed.",
   );
-  expect(ko.overriddenClear).toBe("개인 값 지우기");
+  expect(ko.overriddenClear).toBe("개인 값 삭제");
   expect(en.overriddenClear).toBe("Remove the Personal Value");
 });
 

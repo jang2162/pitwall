@@ -296,10 +296,11 @@ it("counts every session in the welcome window", async () => {
   await mount("welcome");
   const line = () => document.querySelector<HTMLElement>("[data-testid=welcome-mcp]");
   expect(line()?.textContent).toBe(T.welcome.connections(3));
-  expect(line()?.textContent).toBe("MCP: 연결 3");
+  expect(line()?.textContent).toBe("MCP 연결 3개");
 
   host.sessions = [];
   await act(async () => host.emitHost("mcp.sessionsChanged", { total: 0 }));
   await settle();
-  expect(line()?.textContent).toBe("MCP: 연결 0");
+  // 연결이 없으면 보이지 않는다.
+  expect(line()).toBeNull();
 });

@@ -557,7 +557,7 @@ it("shows the usages when the caret is on the declaration itself (①)", async (
     { docId: "d1", version: 0, offset: 4, includeDeclaration: false },
   ]);
   expect(currentPopup(view())?.kind).toBe("locations");
-  expect(popupDom()!.textContent).toContain("「main」 의 사용처 · 2곳");
+  expect(popupDom()!.textContent).toContain("‘main’ 사용처 2곳");
   expect(here().path).toBe(MAIN);
 });
 
@@ -616,7 +616,7 @@ it("pins usages to the Search Results tool window as a file tree and opens a lin
   // 활성 그룹이 툴 윈도우로 옮겨 갔다 — 팝업은 문서 전체에서 본다.
   expect(document.querySelector(".pw-lsp-popup")).toBeNull();
   const tool = document.querySelector<HTMLElement>('[data-tool-window="searchResults"]')!;
-  expect(tool.textContent).toContain("「helper」 의 사용처 · 3곳");
+  expect(tool.textContent).toContain("‘helper’ 사용처 3곳");
   expect(
     [...tool.querySelectorAll<HTMLElement>("[data-search-result]")].map(
       (r) => r.dataset.searchResult,

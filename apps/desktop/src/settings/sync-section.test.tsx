@@ -273,8 +273,9 @@ async function mount(locale = "ko") {
       </ThemeStoreProvider>,
     ),
   );
-  await vi.waitFor(() => expect(part().querySelector("[data-sync-review]")).toBeTruthy());
   await vi.waitFor(() => expect(part().textContent).toContain(S(locale).title));
+  await vi.waitFor(() => expect(calls("sync.review.list").length).toBeGreaterThan(0));
+  await settle();
 }
 
 async function click(element: HTMLElement) {
@@ -363,7 +364,7 @@ it("takes or discards one item or all of them and draws received values as text 
   await vi.waitFor(() => expect(item(REVIEW[0]!.id)).toBeNull());
   await click(button(item(REVIEW[1]!.id), "discard"));
   expect(calls("sync.review.discard")).toEqual([{ ids: [REVIEW[1]!.id] }]);
-  await vi.waitFor(() => expect(list().textContent).toContain(Y.review.none));
+  await vi.waitFor(() => expect(document.querySelector("[data-sync-review]")).toBeNull());
 
   // 여럿이면 전부 받기 · 전부 버리기.
   host.review = [...REVIEW];
@@ -416,14 +417,18 @@ it("hides the review list and its buttons while sync is off and keeps the items"
 it("says the kept review items come back with the same repository, in the singular and the plural", async () => {
   const en = S("en");
   expect(en.review.kept(1)).toMatch(
-    /^1 item waiting for review is kept — turn sync on again with the same repository to take or discard it$/,
+    /^1 unreviewed change remains\. Turn sync on again with the same repository to review it\.$/,
   );
   expect(en.review.kept(2)).toMatch(
-    /^2 items waiting for review are kept — turn sync on again with the same repository to take or discard them$/,
+    /^2 unreviewed changes remain\. Turn sync on again with the same repository to review them\.$/,
   );
   const ko = S("ko");
-  expect(ko.review.kept(1)).toMatch(/^검토 대기 1개는 남아 있다 — 같은 저장소로 다시 켜면 /);
-  expect(ko.review.kept(3)).toMatch(/^검토 대기 3개는 남아 있다 — 같은 저장소로 다시 켜면 /);
+  expect(ko.review.kept(1)).toMatch(
+    /^검토하지 않은 변경 1개가 남아 있습니다\. 같은 저장소로 다시 켜면 /,
+  );
+  expect(ko.review.kept(3)).toMatch(
+    /^검토하지 않은 변경 3개가 남아 있습니다\. 같은 저장소로 다시 켜면 /,
+  );
 });
 
 describe("first sync", () => {
@@ -570,17 +575,23 @@ it("clears the dropped-secrets notice once the next sync reports", async () => {
 // 델타 리뷰 R-b: 빠진 비밀 문장은 단수 · 복수가 언어마다 맞다(같은 ftl 로 만든 글끼리 견주지 않고 글로 단언).
 it("words the dropped-secrets count in the singular and the plural", async () => {
   const en = S("en");
-  expect(en.secretsDropped(1)).toMatch(/^1 secret of this machine was dropped .* Add it again\.$/);
-  expect(en.secretsDropped(2)).toMatch(
-    /^2 secrets of this machine were dropped .* Add them again\.$/,
+  expect(en.secretsDropped(1)).toMatch(
+    /^1 secret was removed from this machine.* Enter it again\.$/,
   );
-  expect(en.review.secretsDropped(1)).toMatch(/^Taking this drops 1 secret of .* so it cannot/);
-  expect(en.review.secretsDropped(2)).toMatch(/^Taking this drops 2 secrets of .* so they cannot/);
+  expect(en.secretsDropped(2)).toMatch(
+    /^2 secrets were removed from this machine.* Enter them again\.$/,
+  );
+  expect(en.review.secretsDropped(1)).toMatch(
+    /^Accepting this removes 1 secret from .* Enter it again afterwards\.$/,
+  );
+  expect(en.review.secretsDropped(2)).toMatch(
+    /^Accepting this removes 2 secrets from .* Enter them again afterwards\.$/,
+  );
   const ko = S("ko");
-  expect(ko.secretsDropped(1)).toMatch(/^이 기기의 비밀 1개가 빠졌다/);
-  expect(ko.secretsDropped(2)).toMatch(/^이 기기의 비밀 2개가 빠졌다/);
-  expect(ko.review.secretsDropped(1)).toMatch(/^받으면 이 기기의 비밀 1개가 빠진다/);
-  expect(ko.review.secretsDropped(3)).toMatch(/^받으면 이 기기의 비밀 3개가 빠진다/);
+  expect(ko.secretsDropped(1)).toMatch(/^이 기기의 비밀 값 1개가 삭제되었습니다/);
+  expect(ko.secretsDropped(2)).toMatch(/^이 기기의 비밀 값 2개가 삭제되었습니다/);
+  expect(ko.review.secretsDropped(1)).toMatch(/^수락하면 이 기기의 비밀 값 1개가 삭제됩니다/);
+  expect(ko.review.secretsDropped(3)).toMatch(/^수락하면 이 기기의 비밀 값 3개가 삭제됩니다/);
 });
 
 // 리뷰 R2: 이미 도는 동기화와 겹친 결과는 오류 줄로만 — 보이던 충돌 화면이 남는다.

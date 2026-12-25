@@ -610,7 +610,9 @@ it("does not put a late answer into a document that changed while formatting", a
   await act(async () => answer(formatted()));
   await settle();
   expect(view().state.doc.toString()).toBe(`// x\n${MAIN_TEXT}`);
-  await until(() => fresh().some((t) => t.includes("포맷하는 사이 문서가 바뀌어")));
+  await until(() =>
+    fresh().some((t) => t.includes("문서가 변경되어 포맷 결과를 적용하지 않았습니다")),
+  );
 });
 
 it("says there is no formatter when the running server cannot format", async () => {
@@ -618,7 +620,7 @@ it("says there is no formatter when the running server cannot format", async () 
   await openMain({ rename: FEATURES.rename });
   const fresh = await toasts();
   await formatKey();
-  await until(() => fresh().some((t) => t.includes("이 언어의 포매터가 없다")));
+  await until(() => fresh().some((t) => t.includes("이 언어의 포매터가 없습니다")));
   expect(host.lsp!.called("call:lsp.format")).toEqual([]);
   expect(view().state.doc.toString()).toBe(MAIN_TEXT);
 });
@@ -644,7 +646,7 @@ it("does not put an answer the host marks not ready into the document and says t
   await formatKey();
   // 알림이 뜨거나 문서가 바뀔 때까지(되돌림 실증에서 시한이 아니라 아래 단언이 실패하게).
   await until(() => fresh().length > 0 || view().state.doc.toString() !== MAIN_TEXT);
-  expect(fresh()).toEqual([expect.stringContaining("언어 서버가 아직 준비 중이다")]);
+  expect(fresh()).toEqual([expect.stringContaining("언어 서버를 준비하는 중입니다")]);
   expect(view().state.doc.toString()).toBe(MAIN_TEXT);
   expect(host.disk.calls).toEqual([]);
   // 웹뷰는 서버 상태를 따로 묻지 않는다 — 판정은 Host 가 한다.

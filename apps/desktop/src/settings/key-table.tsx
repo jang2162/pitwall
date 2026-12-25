@@ -365,16 +365,14 @@ function KeyRow({
   return (
     <div ref={rowRef} data-setting-key={row.key}>
       <SettingsRow
-        label={
-          <code className="font-mono text-ui-sm break-all">
-            <Visible text={row.key} />
-          </code>
-        }
+        label={description}
         status={row.layer ? "changed" : undefined}
         statusLabel={row.layer && <span data-layer={row.layer}>{S.layer[row.layer]}</span>}
         description={
           <>
-            {description}
+            <code className="font-mono break-all">
+              <Visible text={row.key} />
+            </code>
             {row.def.layers === "personal" && ` · ${S.personalOnly}`}
             {row.def.default !== null &&
               !row.redacted &&
@@ -437,8 +435,8 @@ function NewNameRow({
   return (
     <Block data-setting-new={def.key}>
       <div className="flex flex-wrap items-baseline gap-2">
-        <code className="font-mono text-ui-sm">{def.key}</code>
-        <span className={NOTE}>{description}</span>
+        <span>{description}</span>
+        <code className={`font-mono ${NOTE}`}>{def.key}</code>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <TextInput

@@ -108,7 +108,7 @@ export const SCENES = {
   },
   "settings-global-mcp": { kind: "settings", open: scrollTo("MCP") },
   "settings-global-tools": { kind: "settings", open: scrollTo("도구") },
-  "settings-global-other": { kind: "settings", open: scrollTo("그 밖의 설정") },
+  "settings-global-other": { kind: "settings", open: scrollTo("기타 설정") },
   "settings-search": {
     kind: "settings",
     open: async (p) => {

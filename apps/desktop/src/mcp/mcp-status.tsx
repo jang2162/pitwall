@@ -65,5 +65,6 @@ export function McpStatus({ projectId }: { projectId: string }) {
 export function McpConnections() {
   const T = useMcpStrings().welcome;
   const count = useMcpSessions().length;
+  if (count === 0) return null;
   return <span data-testid="welcome-mcp">{T.connections(count)}</span>;
 }

@@ -417,7 +417,7 @@ it("shows the plan and the commits before sending, and sends the plan's target a
     limit: 100,
   });
   expect(byTestId("git-push-commits")!.textContent).toContain("second change");
-  expect(dialog.textContent).toContain("보낼 커밋 2개");
+  expect(dialog.textContent).toContain("푸시할 커밋 2개");
   // upstream 이 있으면 「upstream 으로 정하기」 는 꺼진 채, force 는 꺼진 채다.
   const boxes = [...dialog.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
   expect(boxes.map((b) => b.checked)).toEqual([false, false]);
@@ -438,11 +438,11 @@ it("shows the plan and the commits before sending, and sends the plan's target a
   await vi.waitFor(() => expect(byTestId("git-push-dialog")).toBeNull());
   // 결과 알림: 실제 대상 · 보낸 refspec · 터미널과의 차이.
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("main → origin : refs/heads/main 푸시함"),
+    expect(document.body.textContent).toContain("푸시했습니다: main → origin : refs/heads/main"),
   );
   expect(document.body.textContent).not.toContain("이 컴퓨터:");
-  expect(document.body.textContent).toContain("보낸 것: refs/heads/main:refs/heads/main");
-  expect(document.body.textContent).toContain("터미널의 git push 는 다르게 한다");
+  expect(document.body.textContent).toContain("푸시한 refspec: refs/heads/main:refs/heads/main");
+  expect(document.body.textContent).toContain("터미널의 git push와 다릅니다");
 });
 
 it("sends the planned branch even when HEAD moved to another branch after the plan", async () => {
@@ -489,7 +489,7 @@ it("shows the plan again when the target changed after it was shown (-32004)", a
   await vi.waitFor(() =>
     expect(byTestId("git-push-target")!.textContent).toBe("main → origin : refs/heads/trunk"),
   );
-  expect(byTestId("git-push-notice")!.textContent).toContain("보낼 곳이 바뀌었다");
+  expect(byTestId("git-push-notice")!.textContent).toContain("푸시할 대상이 변경되었습니다");
   expect(calls("git.push")).toHaveLength(1);
   expect(byTestId("git-push-dialog")).not.toBeNull();
 });
@@ -524,7 +524,7 @@ it("says it is unknown whether it was pushed when the connection is lost while s
   await click(button(dialog, "푸시")!);
   await vi.waitFor(() =>
     expect(byTestId("git-push-notice")?.textContent).toBe(
-      "보냈는지 알 수 없다 — 연결이 끊겼다. 원격을 다시 읽어(fetch) 확인한다",
+      "연결이 끊겨 푸시되었는지 알 수 없습니다. 원격을 새로고침(fetch)하여 확인하세요.",
     ),
   );
   expect(byTestId("git-push-dialog")).not.toBeNull();
@@ -624,7 +624,7 @@ it("explains a refusal, lists the candidates, and plans again with the one chose
     if (!el) throw new Error("no refusal");
     return el;
   });
-  expect(refusal.textContent).toContain("이 브랜치에 upstream 이 없다.");
+  expect(refusal.textContent).toContain("이 브랜치에 upstream이 없습니다.");
   expect(calls("git.push.commits")).toHaveLength(0);
   expect(button(byTestId("git-push-dialog")!, "푸시")!.disabled).toBe(true);
   await click(refusal.querySelector("[data-candidate='refs/heads/main']")!);
@@ -691,7 +691,7 @@ it("pulls a chosen remote branch by remote and branch name", async () => {
     remote: "origin",
     branch: "topic",
   });
-  await vi.waitFor(() => expect(document.body.textContent).toContain("충돌로 멈췄다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("충돌로 멈췄습니다"));
 });
 
 it("answers askpass through git.prompt.answer only — the value is not logged, notified or left on screen", async () => {
@@ -815,6 +815,6 @@ it("lists push, update and fetch in the VCS popup (⌃V) — not the args-only u
   await click(items.find((i) => i.getAttribute("data-value") === "git.fetch")!);
   await vi.waitFor(() => expect(calls("git.fetch")).toHaveLength(1));
   expect(calls("git.fetch")[0]!.params).toEqual({ projectId: "p1", worktree: null });
-  await vi.waitFor(() => expect(document.body.textContent).toContain("원격을 모두 가져왔다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("모든 원격을 가져왔습니다"));
   expect(document.body.textContent).not.toContain("이 컴퓨터:");
 });

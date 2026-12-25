@@ -46,7 +46,7 @@ crate::setting_keys! {
     super::keys::SettingKey::new(
         "mcp.auto_approve",
         super::keys::KeyKind::ChoiceList(&["read", "write", "exec"]),
-        "묻지 않고 허용하는 툴 등급. dangerous 는 넣을 수 없다. 커밋되는 공유 설정은 좁히기만 한다",
+        "자동 승인할 툴 등급. dangerous는 사용할 수 없고, 공유 설정에서는 줄이기만 할 수 있습니다",
         "Tool tiers allowed without asking. dangerous cannot be listed. The committed shared settings only narrow it",
     )
     .default_value(super::keys::KeyDefault::List(&[]))
@@ -56,7 +56,7 @@ crate::setting_keys! {
     super::keys::SettingKey::new(
         "mcp.policy.approval_timeout_secs",
         super::keys::KeyKind::Int { min: APPROVAL_TIMEOUT_RANGE.0, max: APPROVAL_TIMEOUT_RANGE.1 },
-        "에이전트 툴 승인을 기다리는 시간(초)",
+        "에이전트 승인 대기 시간(초)",
         "Seconds to wait for a person to answer an agent tool approval",
     )
     .default_value(super::keys::KeyDefault::Int(300))
@@ -67,7 +67,7 @@ crate::setting_keys! {
     super::keys::SettingKey::new(
         "mcp.policy.production",
         super::keys::KeyKind::Choice(&["block", "ask"]),
-        "프로덕션 표지가 있는 DB 에 대한 에이전트 툴: block 은 막고, ask 는 사람이 연 연결이면 호출마다 묻는다",
+        "프로덕션 DB의 에이전트 접근: block은 차단, ask는 직접 연 연결에서만 호출할 때마다 승인 요청",
         "Agent tools on a database marked production: block refuses them, ask asks on every call when a person opened the connection",
     )
     .default_value(super::keys::KeyDefault::Text("block"))

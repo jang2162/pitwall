@@ -138,7 +138,6 @@ export function dbConnectionStrings(t: Translate) {
       ok: (version: string) => t("db-conn-test-ok", { version }),
       okNoVersion: t("db-conn-test-ok-no-version"),
       tls: (tls: TlsStatus) => t("db-conn-test-tls", { tls }),
-      draft: t("db-conn-test-draft"),
       failed: (message: string) => t("db-conn-test-failed", { message }),
       secret: t("db-conn-test-secret"),
       approval: (kind: string) => t("db-conn-test-approval", { kind }),
@@ -170,7 +169,6 @@ export function dbConnectionStrings(t: Translate) {
     },
     saveFailed: (message: string) => t("db-conn-save-failed", { message }),
     secretFailed: (message: string) => t("db-conn-secret-failed", { message }),
-    saved: (name: string) => t("db-conn-saved", { name }),
   };
 }
 

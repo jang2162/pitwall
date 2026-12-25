@@ -220,7 +220,7 @@ it("a request opens the dialog with the agent, tool and tier; the first focus is
   expect(text("mcp-approval-tool")).toBe("fake_write");
   expect(text("mcp-approval-tier")).toBe(T.tier.write);
   expect(text("mcp-approval-summary")).toBe("write a.txt");
-  expect(text("mcp-approval-position")).toBe(T.position(1, 1));
+  expect(text("mcp-approval-position")).toBeNull();
   expect(document.activeElement).toBe(button("deny"));
   expect(popup.calls).toContain(true);
   expect(answerButtons().map((b) => b.answer)).toEqual(["deny", "once", "session"]);
@@ -304,7 +304,8 @@ it("two pending requests are shown one after the other", async () => {
   expect(rows().map((r) => r.dataset.request)).toEqual(["1", "2"]);
   await act(async () => button("once")!.click());
   expect(text("mcp-approval-tool")).toBe("second");
-  expect(text("mcp-approval-position")).toBe(T.position(1, 1));
+  // 하나만 남으면 차례를 보이지 않는다.
+  expect(text("mcp-approval-position")).toBeNull();
   expect(document.activeElement).toBe(button("deny"));
   forgetAnswer(); // 앞 답과 사이를 두고 누른다.
   await act(async () => button("deny")!.click());

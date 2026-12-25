@@ -165,6 +165,6 @@ describe("a self-referencing value", () => {
     }
     // 깊이 상한까지만 읽고 그 아래는 「너무 깊다」.
     expect(asked).toBe(MAX_DEPTH - 1);
-    expect(document.body.textContent).toContain("(너무 깊어 보이지 않는다)");
+    expect(document.body.textContent).toContain("(중첩이 깊어 표시할 수 없음)");
   });
 });

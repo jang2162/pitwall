@@ -363,7 +363,7 @@ it("lists an untrusted project's connections and opens nothing however a row is 
   registry.register({ id: "db.console.open", label: "console", run: vi.fn() });
   await mount();
   expect(document.querySelector("[data-testid=db-explorer-untrusted]")?.textContent).toBe(
-    "이 프로젝트를 신뢰해야 연결할 수 있다 — 지금은 연결 목록만 보인다",
+    "프로젝트를 신뢰해야 연결할 수 있습니다",
   );
   expect(statusOf("pg")).toBe("untrusted");
   const r = row("connection", "pg")!;
@@ -629,7 +629,7 @@ it("drops a connection whose settings changed and reads nothing until it is expa
   host.calls.length = 0;
   await events.emit("config.changed", { changed: ["db/pg"] });
   expect(statusOf("pg")).toBe("configChanged");
-  expect(row("connection", "pg")!.textContent).toContain("설정 바뀜 — 다시 연결");
+  expect(row("connection", "pg")!.textContent).toContain("설정 변경됨, 다시 연결 필요");
   expect(rowsOf("database")).toEqual([]);
   expect(opens()).toEqual([]);
   expect(called("db.connection.list")).toHaveLength(1);
@@ -716,7 +716,7 @@ it("pages objects with Show More and filters them on the server", async () => {
   ]);
   expect(rowsOf("object")).toEqual(["t00011"]);
   expect(document.querySelector(`[data-row="group"][data-connection="pg"]`)!.textContent).toContain(
-    "「t00011」 가 든 것만",
+    "‘t00011’ 검색 결과",
   );
   host.calls.length = 0;
   await mouse(views().firstElementChild!, "click");
@@ -746,7 +746,7 @@ it("counts rows with a read-only page query and names the table as the console w
     expect(ops.notify).toHaveBeenCalledWith({
       level: "info",
       title: "행 수",
-      body: `t00000: ${(1204).toLocaleString()} 행`,
+      body: `t00000: ${(1204).toLocaleString()}행`,
     }),
   );
 });
@@ -776,7 +776,7 @@ it("asks for the approval counting rows needs, and counts again once it is given
     expect(ops.notify).toHaveBeenCalledWith({
       level: "info",
       title: "행 수",
-      body: `t00000: ${(7).toLocaleString()} 행`,
+      body: `t00000: ${(7).toLocaleString()}행`,
     }),
   );
   expect(called("db.connection.approve")).toHaveLength(1);
@@ -822,7 +822,7 @@ it("cannot count rows of another PostgreSQL database than the connection's", asy
   await mouse(tables.firstElementChild!, "click");
   const item = await menuItem("object", "t00000", "rowCount");
   expect(item?.getAttribute("aria-disabled")).toBe("true");
-  expect(item?.textContent).toContain("연결의 기본 DB 가 아닌 DB 의 행 수는 콘솔에서 센다");
+  expect(item?.textContent).toContain("연결의 기본 DB가 아닌 테이블의 행 수는 콘솔에서 확인하세요");
   await closeMenu();
 });
 
@@ -833,7 +833,7 @@ it("deletes a connection only after the dangerous confirmation", async () => {
   expect(called("db.connection.delete")).toEqual([]);
   await choose(await menuItem("connection", "pg", "delete"));
   expect(ops.confirm).toHaveBeenLastCalledWith(
-    expect.objectContaining({ title: "연결 pg 을 지운다", danger: true, confirm: "삭제" }),
+    expect.objectContaining({ title: "‘pg’ 연결을 삭제할까요?", danger: true, confirm: "삭제" }),
   );
   expect(called("db.connection.delete").map((c) => c.params)).toEqual([
     { projectId: PROJECT, worktree: null, connectionId: "pg" },
@@ -933,7 +933,7 @@ it("offers Add Connection on an empty list once the dialog's action exists", asy
   const add = () =>
     document.querySelector<HTMLButtonElement>("[data-testid=db-explorer-empty-add]")!;
   expect(document.querySelector("[data-testid=db-explorer-empty]")?.textContent).toContain(
-    "이 프로젝트에 DB 연결이 없다",
+    "DB 연결이 없습니다",
   );
   expect(add().disabled).toBe(true);
   expect(document.querySelector<HTMLButtonElement>("[data-testid=db-explorer-add]")!.disabled).toBe(
@@ -985,7 +985,7 @@ it("shows a secret-needed connection and the broken approval record before askin
   host.list.stateProblem = "/data/projects/p1/db.json: expected value at line 1";
   await mount();
   expect(statusOf("pg")).toBe("secretRequired");
-  expect(row("connection", "pg")!.textContent).toContain("비밀 필요");
+  expect(row("connection", "pg")!.textContent).toContain("비밀번호 필요");
   expect(document.querySelector("[data-testid=db-explorer-state-problem]")?.textContent).toContain(
     "/data/projects/p1/db.json",
   );
@@ -1226,7 +1226,7 @@ it("tells why a server certificate was refused and offers to edit the connection
   // 드라이버의 영어 글 대신 까닭 한 줄과 두 단추 — 행은 두 줄 높이다. 할 일과 드라이버의 글은 툴팁이다.
   expect(tlsHelp()!.dataset.problem).toBe("unknownIssuer");
   expect(tlsHelp()!.textContent).toBe(
-    "서버 인증서를 신뢰할 수 없다 — 발급한 CA 가 이 컴퓨터의 신뢰 목록에 없다연결 편집검증 없이 연결…",
+    "신뢰할 수 없는 서버 인증서입니다. 발급한 CA가 이 컴퓨터의 신뢰 목록에 없습니다.연결 편집검증 없이 연결…",
   );
   const title = tooltipOf(tlsHelp()!.querySelector("[role=alert]")!);
   expect(title).toContain("CA 인증서");
@@ -1234,7 +1234,7 @@ it("tells why a server certificate was refused and offers to edit the connection
   expect(document.querySelector<HTMLElement>("[data-row=error]")!.style.height).toBe("44px");
   expect(statusOf("my")).toBe("lost");
   expect(row("connection", "my")!.querySelector("[data-status]")!.getAttribute("title")).toContain(
-    "서버 인증서를 신뢰할 수 없다",
+    "신뢰할 수 없는 서버 인증서입니다",
   );
   expect(ariaTreeProblems(tree())).toEqual([]);
 
@@ -1246,12 +1246,12 @@ it("tells why a server certificate was refused and offers to edit the connection
   ops.confirm.mockResolvedValueOnce(false);
   await mouse(requireButton()!, "click");
   const question = ops.confirm.mock.calls[0]![0];
-  expect(question.body).toContain("서버 인증서를 더는 확인하지 않는다");
-  expect(question.body).toContain(".pitwall/db/my.local.toml (개인");
+  expect(question.body).toContain("가짜 서버에 연결되어도 알 수 없습니다");
+  expect(question.body).toContain(".pitwall/db/my.local.toml(개인");
   expect(question.warning).toBeUndefined();
   expect(question.danger).toBe(true);
   // 연결 편집에서 되돌릴 수 있다 — 위험 표시가 「되돌릴 수 없다」 고 하지 않는다.
-  expect(question.dangerLabel).toBe("연결의 보안이 낮아진다");
+  expect(question.dangerLabel).toBe("연결의 보안이 낮아집니다");
   expect(called("db.connection.upsert")).toEqual([]);
 
   // 확인하면 sslmode 만 require 로(개인 파일이 있으면 그곳에) 저장하고 다시 붙는다.
@@ -1321,7 +1321,7 @@ it("does not save over settings that changed while the confirmation was open", a
   expect(called("db.connection.upsert")).toEqual([]);
   expect(ops.notify).toHaveBeenCalledWith({
     level: "warning",
-    title: "저장하지 않았다 — 그사이 「my」 의 설정이 바뀌었다",
+    title: "연결 설정이 변경되어 저장하지 않았습니다: ‘my’",
     body: expect.any(String),
   });
 });
@@ -1331,9 +1331,9 @@ it("names the shared file, warns that a commit reaches the team, and says anothe
   ops.confirm.mockResolvedValue(false);
   await mouse(requireButton()!, "click");
   const shared = ops.confirm.mock.calls[0]![0];
-  expect(shared.body).toContain(".pitwall/db/my.toml (공유)");
-  expect(shared.warning).toContain("커밋하면 팀에도 적용돼");
-  expect(shared.warning).toContain("다른 서버일 수 있다");
+  expect(shared.body).toContain(".pitwall/db/my.toml(공유)");
+  expect(shared.warning).toContain("커밋하면 팀 전체가 서버 인증서를 확인하지 않게 됩니다");
+  expect(shared.warning).toContain("의도한 서버가 아닐 수 있습니다");
 
   // 설정을 저장소 밖에 두는 프로젝트의 파일은 커밋되지 않는다.
   host.override.set("project.get", () => ({ configMode: "personal" }));
@@ -1345,17 +1345,17 @@ it("names the shared file, warns that a commit reaches the team, and says anothe
 
 it("does not suggest setting the CA for a certificate that was not made for a server", async () => {
   await openRefused("wrongPurpose");
-  expect(tlsHelp()!.textContent).toContain("서버용이 아니다");
+  expect(tlsHelp()!.textContent).toContain("서버용 인증서가 아닙니다");
   expect(requireButton()).not.toBeNull();
   expect(tooltipOf(tlsHelp()!.querySelector("[role=alert]")!)).toContain(
-    "이 인증서를 CA 로 지정해도 풀리지 않는다",
+    "이 인증서를 CA로 지정해도 해결되지 않습니다",
   );
 });
 
 it("offers no way around a revoked certificate", async () => {
   registry.register({ id: "db.connection.edit", label: "edit", args: true, run: vi.fn() });
   await openRefused("revoked");
-  expect(tlsHelp()!.textContent).toContain("서버 인증서가 폐기됐다");
+  expect(tlsHelp()!.textContent).toContain("서버 인증서가 폐기되었습니다");
   expect(document.querySelector("[data-testid=db-tls-problem-edit]")).not.toBeNull();
   expect(requireButton()).toBeNull();
   expect(tooltipOf(tlsHelp()!.querySelector("[role=alert]")!)).not.toContain("require");
@@ -1368,7 +1368,7 @@ it("shows the driver's own words when it cannot name the reason", async () => {
   );
   expect(document.querySelector<HTMLElement>("[data-row=error]")!.style.height).toBe("110px");
   expect(row("connection", "my")!.querySelector("[data-status]")!.getAttribute("title")).toContain(
-    "서버 인증서가 거절됐다: “db” certificate is odd: -1",
+    "서버 인증서가 거절되었습니다: “db” certificate is odd: -1",
   );
 });
 
@@ -1382,7 +1382,7 @@ it("shows the plain error row for a TLS error that is not a certificate check, a
   });
   await expand("connection", "my"); // 접는다
   await expand("connection", "my");
-  expect(tlsHelp()!.textContent).toContain("유효 기간이 이 컴퓨터가 받는 것보다 길다");
+  expect(tlsHelp()!.textContent).toContain("서버 인증서의 유효 기간이 이 컴퓨터의 제한보다 깁니다");
   // 「연결 편집」 이 등록되지 않았으면 그 단추를 그리지 않는다.
   expect(document.querySelector("[data-testid=db-tls-problem-edit]")).toBeNull();
   host.override.set("db.connection.upsert", () => {
@@ -1391,6 +1391,6 @@ it("shows the plain error row for a TLS error that is not a certificate check, a
   await mouse(requireButton()!, "click");
   expect(ops.notify).toHaveBeenCalledWith({
     level: "error",
-    title: expect.stringContaining("sslmode require 를 저장하지 못했다"),
+    title: expect.stringContaining("sslmode를 저장하지 못했습니다"),
   });
 });

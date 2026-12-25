@@ -543,7 +543,6 @@ function ConnectionEditor({
         .call("db.secret.clear", { projectId: deps.projectId, connectionId, key: "password" })
         .catch((e: unknown) => console.warn("[db] keychain item not cleared", connectionId, e));
     }
-    deps.notify({ level: "info", title: T.saved(config.name) });
     onClose();
   });
 
@@ -858,7 +857,7 @@ function ConnectionEditor({
           )}
           {unsupportedChosen && (
             <p role="alert" data-testid="db-conn-ssl-unsupported" className="text-ui-warning">
-              {T.ssl.unsupportedChosen} — {unsupportedReason(T.ssl, driver, driverName, sslmode)}
+              {T.ssl.unsupportedChosen} {unsupportedReason(T.ssl, driver, driverName, sslmode)}
             </p>
           )}
           {(["sslrootcert", "sslcert", "sslkey"] as const).map((key) => (
@@ -970,7 +969,7 @@ function ConnectionEditor({
       {summary && (
         <Alert color="warn" role="alert" data-testid="db-conn-ssl-summary" data-warning={summary}>
           {summary === "unsupported"
-            ? `${T.ssl.unsupportedChosen} — ${unsupportedReason(T.ssl, driver, driverName, sslmode)}`
+            ? `${T.ssl.unsupportedChosen} ${unsupportedReason(T.ssl, driver, driverName, sslmode)}`
             : summary === "plaintext"
               ? T.ssl.plaintext
               : T.ssl.unverified}
@@ -986,7 +985,6 @@ function ConnectionEditor({
           {T.ssl.followed(followed.from, followed.to)}
         </p>
       )}
-      <p className={HINT}>{T.test.draft}</p>
       {footer &&
         createPortal(
           <>

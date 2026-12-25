@@ -69,7 +69,7 @@ const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
 
 it.each([
-  ["ko", "저장하지 않은 편집", "이 컴퓨터에서 돌던 터미널", "다시 읽기", "탭 닫기"],
+  ["ko", "저장하지 않은 편집", "이 컴퓨터에서 실행 중이던 터미널", "다시 열기", "탭 닫기"],
   ["en", "Unsaved edits", "Terminals running on this computer", "Reload", "Close Tab"],
 ])(
   "says what was lost and reloads only when asked (%s)",
@@ -103,7 +103,7 @@ it("goes to another tab from its tab strip, and follows the menu's Close", async
 it("says why it could not reload", async () => {
   native.reload.mockRejectedValueOnce("the tab is closed");
   await show("ko");
-  await act(async () => button("다시 읽기").click());
+  await act(async () => button("다시 열기").click());
   expect(document.body.textContent).toContain("the tab is closed");
 });
 

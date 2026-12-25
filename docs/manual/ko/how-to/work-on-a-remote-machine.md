@@ -11,7 +11,7 @@
 
 Pitwall 은 시스템의 `ssh` 를 실행합니다. 키, 에이전트, `ProxyJump`, `known_hosts` 가 평소처럼 적용됩니다.
 
-## 설정에 호스트 더하기
+## 설정에 호스트 추가하기
 
 머신이 `~/.ssh/config` 에 있으면 이 단계를 건너뛰세요.
 
@@ -36,7 +36,7 @@ Pitwall 은 작은 프로그램인 Pitwall Relay 를 SSH 로 그 머신에 복�
 
 ## 포트 전달하기
 
-`settings.toml` 의 그 호스트에 포트를 더하세요. 호스트가 연결되면 열립니다.
+`settings.toml` 의 그 호스트에 포트를 추가하세요. 호스트가 연결되면 열립니다.
 
 ```toml
 [[remote_hosts.port_forwards]]

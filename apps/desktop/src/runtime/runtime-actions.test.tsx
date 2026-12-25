@@ -64,7 +64,7 @@ it("reloads the runtime environment without a notification", async () => {
   const reload = vi.fn(async () => {});
   await mount(store, reload);
   expect(action?.id).toBe("runtime.reload");
-  expect(action?.label).toBe("런타임 환경 다시 읽기");
+  expect(action?.label).toBe("런타임 환경 새로고침");
   await act(async () => action!.run());
   expect(reload).toHaveBeenCalledTimes(1);
   expect(store.getState().items).toEqual([]);
@@ -77,7 +77,7 @@ it("notifies one error when the reload fails", async () => {
   });
   await act(async () => action!.run());
   expect(store.getState().items).toMatchObject([
-    { level: "error", title: "런타임 환경을 다시 읽지 못했다", body: "storage unavailable" },
+    { level: "error", title: "런타임 환경을 새로고침하지 못했습니다", body: "storage unavailable" },
   ]);
   expect(store.getState().unseenErrors).toBe(1);
 });

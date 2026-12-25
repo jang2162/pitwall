@@ -433,11 +433,11 @@ function Review({
       </div>
     );
   }
+  if (items.length === 0 && failed.length === 0 && dropped === 0) return null;
   return (
     <div data-sync-review="" className="mt-2 flex flex-col gap-1">
       <span className="font-semibold">{Y.review.title(items.length)}</span>
       <span className={NOTE}>{Y.review.intro}</span>
-      {items.length === 0 && <span className={NOTE}>{Y.review.none}</span>}
       {items.length > 1 && (
         <div className="flex gap-2">
           <Button data-action="accept-all" disabled={disabled} onClick={() => onDecide(true, null)}>

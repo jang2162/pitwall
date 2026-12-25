@@ -290,8 +290,8 @@ async function findAndRun(label: string) {
 it("asks once for a new project, and trusting it clears the status item for good", async () => {
   await mount();
   expect(host.claims).toBe(1);
-  expect(dialog()?.textContent).toContain("「demo」 프로젝트를 신뢰할까?");
-  expect(trustStatus()?.textContent).toBe("런타임 환경 미적용(신뢰 필요)");
+  expect(dialog()?.textContent).toContain("‘demo’ 프로젝트를 신뢰할까요?");
+  expect(trustStatus()?.textContent).toBe("신뢰하지 않은 프로젝트");
 
   await click(button("신뢰"));
   expect(host.sets).toEqual([true]);
@@ -317,7 +317,7 @@ it("asks once the project is read, naming it, and never shows its id", async () 
   host.heldProject = undefined;
   await act(async () => held.forEach((answer) => answer()));
   await settle();
-  expect(dialog()?.textContent).toContain("「demo」 프로젝트를 신뢰할까?");
+  expect(dialog()?.textContent).toContain("‘demo’ 프로젝트를 신뢰할까요?");
   expect(dialog()?.textContent).not.toContain("p1");
 });
 
@@ -325,13 +325,13 @@ it("names the project by its folder when the registry has no name", async () => 
   host.name = " ";
   host.roots = ["/work/sample/"];
   await mount();
-  expect(dialog()?.textContent).toContain("「sample」 프로젝트를 신뢰할까?");
+  expect(dialog()?.textContent).toContain("‘sample’ 프로젝트를 신뢰할까요?");
 });
 
 it("asks without a name when the project cannot be read", async () => {
   host.projectFails = true;
   await mount();
-  await vi.waitFor(() => expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까?"));
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까요?"));
   expect(dialog()?.textContent).not.toContain("p1");
 });
 
@@ -341,7 +341,7 @@ it("asks without a name when the project cannot be read", async () => {
 it("keeps asking while a project it could not read is read again, and names it once read", async () => {
   host.projectFails = true;
   await mount();
-  await vi.waitFor(() => expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까?"));
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까요?"));
   await vi.waitFor(() => expect(host.projectGets).toBe(4), { timeout: 15_000 });
   await settle();
   host.projectFails = false;
@@ -350,10 +350,10 @@ it("keeps asking while a project it could not read is read again, and names it o
   await act(async () => host.emit("project.changed", { kind: "trust", projectId: "p1" }));
   await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
   await settle();
-  expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까?");
+  expect(dialog()?.textContent).toContain("이 프로젝트를 신뢰할까요?");
   host.heldProject = undefined;
   await act(async () => held.forEach((answer) => answer()));
-  await vi.waitFor(() => expect(dialog()?.textContent).toContain("「demo」 프로젝트를 신뢰할까?"));
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("‘demo’ 프로젝트를 신뢰할까요?"));
 });
 
 // 이 머신 프로젝트는 Windows 데스크톱에서 `\` 경로다(원격 Host 는 유닉스뿐). 루트가 `/` 하나면 폴더 이름이 없어 이름 없는 제목이다.
@@ -369,7 +369,7 @@ it("names a project by its folder on either kind of path", () => {
 it("words the trust question in both languages", () => {
   const ko = projectStrings(bundledTranslator("ko")).trust;
   const en = projectStrings(bundledTranslator("en")).trust;
-  expect(ko.titleUnnamed).toBe("이 프로젝트를 신뢰할까?");
+  expect(ko.titleUnnamed).toBe("이 프로젝트를 신뢰할까요?");
   expect(en.titleUnnamed).toBe("Trust this project?");
   expect(ko.title("demo")).toContain("demo");
   expect(en.title("demo")).toContain("demo");
@@ -402,9 +402,9 @@ it("untrusts from an action and reports a failed save", async () => {
   await click(trustStatus());
   host.storage = "memory";
   await click(button("신뢰"));
-  expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했다");
+  expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했습니다");
   expect(document.body.textContent).toContain("the registry is locked");
-  expect(trustStatus()?.textContent).toBe("런타임 환경 미적용(신뢰를 저장할 수 없음)");
+  expect(trustStatus()?.textContent).toBe("신뢰를 저장할 수 없음");
 });
 
 // V1 실기 2회차 F-1: 다른 머신이 신뢰를 저장하고도 답이 오지 않으면 두 버튼이 영영 잠겼다. 상한까지만 기다리고, 넘으면 다이얼로그를
@@ -427,9 +427,9 @@ it("stops waiting for a trust save that gets no answer, says why, and reads the 
   expect(host.setIds).toHaveLength(1);
   expect(cancelledSets()).toEqual(host.setIds);
   expect(dialog()).toBeNull();
-  expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했다");
+  expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했습니다");
   expect(document.body.textContent).toContain(
-    "15초 동안 답이 없어 기다리기를 멈췄다. 저장됐는지는 상태바의 신뢰 표시로 확인한다",
+    "15초 동안 응답이 없습니다. 저장되었는지 상태바의 신뢰 표시에서 확인하세요.",
   );
   // Host 는 저장했다 — 다시 읽은 신뢰가 상태바 항목을 걷는다.
   expect(trustStatus()).toBeNull();
@@ -438,7 +438,7 @@ it("stops waiting for a trust save that gets no answer, says why, and reads the 
 it("words the no-answer reason in both languages", () => {
   const seconds = TRUST_SAVE_WAIT_MS / 1000;
   expect(projectStrings(bundledTranslator("ko")).trust.noAnswer(seconds)).toBe(
-    "15초 동안 답이 없어 기다리기를 멈췄다. 저장됐는지는 상태바의 신뢰 표시로 확인한다",
+    "15초 동안 응답이 없습니다. 저장되었는지 상태바의 신뢰 표시에서 확인하세요.",
   );
   expect(projectStrings(bundledTranslator("en")).trust.noAnswer(seconds)).toBe(
     "No answer for 15 seconds, so it stopped waiting. Check the trust item in the status bar to see whether it was saved",
@@ -452,7 +452,7 @@ it("neither asks nor offers trust when the registry cannot be saved", async () =
   expect(dialog()).toBeNull();
   const item = trustStatus();
   expect(item?.tagName).toBe("SPAN");
-  expect(item?.textContent).toBe("런타임 환경 미적용(신뢰를 저장할 수 없음)");
+  expect(item?.textContent).toBe("신뢰를 저장할 수 없음");
   await click(item);
   expect(dialog()).toBeNull();
   await findAndRun("이 프로젝트 신뢰…").catch(() => {});

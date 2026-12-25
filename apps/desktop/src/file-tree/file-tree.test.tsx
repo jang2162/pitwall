@@ -268,7 +268,7 @@ it("shows a link that points outside the root as such, and never expands or open
   await render(model);
   const docs = row("/r/docs")!;
   expect(docs.hasAttribute("data-outside")).toBe(true);
-  expect(docs.textContent).toContain("루트 밖을 가리킴");
+  expect(docs.textContent).toContain("프로젝트 밖을 가리킴");
   expect(docs.getAttribute("aria-expanded")).toBeNull();
   await mouse(docs, "dblclick");
   await mouse(row("/r/secret")!, "click");
@@ -311,11 +311,11 @@ it("copies the absolute and the relative path and finds in the folder from the c
   expect(handlers.copy).toHaveBeenLastCalledWith("/r/src/lib.rs");
   await pick("상대 경로 복사");
   expect(handlers.copy).toHaveBeenLastCalledWith("src/lib.rs");
-  await pick("Finder 에서 보기");
+  await pick("Finder에서 보기");
   expect(handlers.reveal).toHaveBeenLastCalledWith("/r/src/lib.rs");
   await pick("다음에서 열기…");
   expect(handlers.openWith).toHaveBeenLastCalledWith("/r/src/lib.rs");
-  await pick("이 폴더에서 찾기");
+  await pick("이 폴더에서 검색");
   expect(handlers.findInFolder).toHaveBeenLastCalledWith(
     expect.objectContaining({ path: "/r/src/lib.rs", dir: false }),
   );

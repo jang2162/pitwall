@@ -130,7 +130,7 @@ function ForwardControl({
           data-testid="run-port-forwarded"
           data-local-port={state.forward.localPort}
           title={T.forwarded(url)}
-          aria-label={`${T.forwarded(url)} — ${title}`}
+          aria-label={`${T.forwarded(url)}: ${title}`}
           onClick={(e) => {
             e.stopPropagation();
             windowRuns().openUrl(url);
@@ -197,7 +197,7 @@ function ForwardControl({
         type="button"
         data-testid="run-port-forward"
         disabled={!link || hostName === undefined || state?.kind === "opening"}
-        aria-label={`${T.forward} — ${title}`}
+        aria-label={`${T.forward}: ${title}`}
         data-failed={failed !== undefined || undefined}
         onClick={(e) => {
           e.stopPropagation();

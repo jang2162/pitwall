@@ -141,7 +141,7 @@ function MarkdownPreview({
       const blocked = (why?: string) => {
         const alt = document.createElement("span");
         alt.className = "pw-image-blocked";
-        alt.title = why ? `${src} — ${why}` : src;
+        alt.title = why ? `${src}: ${why}` : src;
         alt.textContent = why ? `${img.alt || src} (${why})` : img.alt || src;
         img.replaceWith(alt);
       };

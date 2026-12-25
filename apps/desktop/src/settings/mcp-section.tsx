@@ -214,7 +214,7 @@ export function McpSection({ native }: { native: SettingsNative }) {
   };
   const failure = settings.error ?? ofProject.error ?? tools.error;
   return (
-    <Section id="settings-mcp" title={S.title} intro={S.intro}>
+    <Section id="settings-mcp" title={S.title}>
       {(!view || failure || view.warnings.length > 0) && (
         <Block>
           {!view && !failure && <span className={NOTE}>{S.loading}</span>}

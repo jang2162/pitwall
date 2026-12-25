@@ -260,7 +260,7 @@ describe("editFailureText", () => {
         T.fail,
         S.refusal,
       ),
-    ).toBe(`추가 1 — ${T.fail.db("duplicate key")} ${T.fail.undone.edit}`);
+    ).toBe(`추가 1: ${T.fail.db("duplicate key")} ${T.fail.undone.edit}`);
     expect(
       editFailureText(
         err(ERROR_CODE.INVALID_PARAMS, {
@@ -271,7 +271,7 @@ describe("editFailureText", () => {
         T.fail,
         S.refusal,
       ),
-    ).toBe(`수정 1 — ${T.fail.invalid("keyColumnChanged", " · id")}`);
+    ).toBe(`수정 1: ${T.fail.invalid("keyColumnChanged", " · id")}`);
     expect(
       editFailureText(
         err(ERROR_CODE.PERMISSION_DENIED, { reason: "readOnlyConnection" }),

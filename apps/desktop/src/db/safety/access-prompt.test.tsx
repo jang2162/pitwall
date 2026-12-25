@@ -165,8 +165,8 @@ describe("password needed (3101)", () => {
     ];
     const { answer } = await ask(secretError());
     expect(dialog()?.dataset.kind).toBe("secret");
-    expect(dialog()!.textContent).toContain("billing-prod 의 비밀번호");
-    expect(dialog()!.textContent).toContain("저장한 비밀번호가 없다");
+    expect(dialog()!.textContent).toContain("billing-prod 비밀번호");
+    expect(dialog()!.textContent).toContain("저장된 비밀번호가 없습니다");
     expect(rows("db-access-now")).toEqual([
       "postgres",
       "db.internal",
@@ -207,7 +207,9 @@ describe("password needed (3101)", () => {
   it("shows the target the password was saved for next to the one now", async () => {
     const previous = { ...TARGET, host: "db.old", tunnel: null };
     void (await ask(secretError(previous)));
-    expect(dialog()!.textContent).toContain("비밀번호를 저장할 때와 연결 대상이 다르다");
+    expect(dialog()!.textContent).toContain(
+      "저장한 뒤 연결 대상이 변경되어 비밀번호를 보내지 않았습니다",
+    );
     expect(rows("db-access-previous")).toContain("db.old");
     expect(rows("db-access-previous")).toContain("(없음)");
     expect(rows("db-access-now")).toContain("db.internal");
@@ -226,7 +228,7 @@ describe("password needed (3101)", () => {
     await type(PASSWORD);
     await click(button("run"));
     expect(document.querySelector("[data-testid=db-access-failed]")?.textContent).toBe(
-      `하지 못했다: the target changed (${ERROR_CODE.CONFLICT})`,
+      `완료하지 못했습니다: the target changed (${ERROR_CODE.CONFLICT})`,
     );
     expect(dialog()).not.toBeNull();
     fail = undefined;
@@ -330,7 +332,7 @@ describe("each answer reaches only its own question", () => {
     await click(button("run"));
     // 제출 중에는 [취소] 가 기다림만 멈춘다는 것을 적는다.
     expect(document.querySelector("[data-testid=db-access-sending]")?.textContent).toContain(
-      "지금 취소하면 기다림만 멈춘다",
+      "지금 취소해도 이미 보낸 값은 저장되어",
     );
     // 제출이 걸린 동안 [취소] — 그 질문은 거짓으로 끝난다.
     await click(button("cancel"));

@@ -7,6 +7,7 @@ import type {
   ConfigView,
   CreateProjectParams,
   HostInfo,
+  McpSessionInfo,
   KeymapFile,
   OpenWithList,
   OpenWithOutcome,
@@ -54,6 +55,7 @@ const host = vi.hoisted(() => ({
   emitHostEvent: (_topic: string) => {},
   /** `i18n.get` 이 고른 언어. 시험은 기본으로 한국어에 고정한다(브라우저 언어에 기대지 않는다). */
   locale: "ko",
+  mcpSessions: [] as McpSessionInfo[],
   openWithList: { tools: [], default: { kind: "unset" } } as OpenWithList,
   /** `null` 이면 invalid params 오류로 답한다. */
   openWithRun: (_params: OpenWithRunParams): OpenWithOutcome | null => ({
@@ -118,6 +120,8 @@ vi.mock("../tauri-transport", async () => {
           }
           case "events.unsubscribe":
             return reply(null);
+          case "mcp.sessions":
+            return reply(host.mcpSessions);
           case "project.list":
             return reply([...host.projects].sort((a, b) => a.name.localeCompare(b.name)));
           case "bundle.list":
@@ -254,6 +258,7 @@ beforeEach(() => {
   pathKinds = {};
   host.failWrites = undefined;
   host.locale = "ko";
+  host.mcpSessions = [];
   host.openWithList = { tools: [], default: { kind: "unset" } };
   host.openWithRun = () => ({ kind: "noDefault", configured: null });
   for (const fn of Object.values(native)) fn.mockClear();
@@ -384,7 +389,7 @@ it("lists favorites first, then recent, then the rest, and opens the selected ro
 });
 
 it("does not call the list empty before it has arrived", async () => {
-  const empty = () => document.body.textContent!.includes("등록된 프로젝트가 없다");
+  const empty = () => document.body.textContent!.includes("프로젝트가 없습니다");
   host.projects = [];
   host.silent = "project.list";
   await mount().finally(() => (host.silent = undefined));
@@ -580,7 +585,7 @@ it("takes a pending find request on mount and walks S2 → S3 → the project wi
     new Set([JSON.stringify({ path: "/w/app/wt/src/App.kt" })]),
   );
   const dialog = document.querySelector("[data-popup]")!;
-  expect(dialog.textContent).toContain("/w/app/wt/src/App.kt 를 열 프로젝트");
+  expect(dialog.textContent).toContain("/w/app/wt/src/App.kt 파일을 열 프로젝트");
   const items = [...dialog.querySelectorAll<HTMLElement>("[cmdk-item]")];
   expect(items.map((i) => i.textContent)).toEqual([
     "/w/app워크트리의 메인 저장소 (추천)",
@@ -592,8 +597,7 @@ it("takes a pending find request on mount and walks S2 → S3 → the project wi
 
   await press("Enter");
   expect(document.querySelector("[data-popup]")).toBeNull();
-  expect(sheet()?.textContent).toContain("새 프로젝트: app");
-  expect(sheet()?.textContent).toContain("감지된 항목이 없다");
+  expect(sheet()?.textContent).toContain("새 프로젝트");
   await act(async () =>
     sheet()!.querySelector<HTMLInputElement>('input[value="personal"]')!.click(),
   );
@@ -691,7 +695,7 @@ it("opens a dropped folder that is already a project, and offers S3 for a new on
         : null;
   await mount();
   await act(async () => dropListener!({ kind: "enter" }));
-  expect(document.body.textContent).toContain("폴더를 놓으면 새 프로젝트를 만든다");
+  expect(document.body.textContent).toContain("폴더를 놓으면 새 프로젝트를 만듭니다");
   await act(async () => dropListener!({ kind: "drop", paths: ["/w/infra"] }));
   await settle();
   expect(document.body.textContent).not.toContain("폴더를 놓으면");
@@ -700,7 +704,7 @@ it("opens a dropped folder that is already a project, and offers S3 for a new on
 
   await act(async () => dropListener!({ kind: "drop", paths: ["/w/infra/sub"] }));
   await settle();
-  expect(sheet()?.textContent).toContain("새 프로젝트: sub");
+  expect(sheet()?.textContent).toContain("새 프로젝트");
   expect(sheet()?.textContent).toContain("/w/infra/sub");
 });
 
@@ -731,7 +735,7 @@ it("reveals and removes from the context menu, and keeps window shortcuts away w
   // 메뉴가 열린 동안 창 단축키는 꺼져 있으므로 메뉴에 단축키를 적지 않는다.
   expect(menuItems().map((i) => i.textContent)).toEqual([
     "열기",
-    "Finder 에서 보기",
+    "Finder에서 보기",
     "다음에서 열기…",
     "목록에서 제거",
   ]);
@@ -750,7 +754,7 @@ it("reveals and removes from the context menu, and keeps window shortcuts away w
   await act(async () => menuItems()[1]!.click());
   await settle();
   expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-    "Finder 에서 보기 실패: no such folder",
+    "Finder에서 보기 실패: no such folder",
   );
 
   await openMenu(rows()[2]!);
@@ -841,7 +845,7 @@ it("opens only the project window when the chosen folder does not hold the file"
   expect(native.openProjectBeside).toHaveBeenCalledWith({ projectId: "n3" });
   expect(native.openProjectWindow).not.toHaveBeenCalled();
   expect(document.querySelector('[role="status"]')?.textContent).toContain(
-    "/w/x/file.txt 를 담지 않아",
+    "새 프로젝트에 포함되지 않은 파일이라 열지 않았습니다: /w/x/file.txt",
   );
 });
 
@@ -901,7 +905,7 @@ it("opens a dropped file in the project that holds it, and offers S2 for any oth
 
   await act(async () => dropListener!({ kind: "drop", paths: ["/w/x/b.txt"] }));
   await settle();
-  expect(findDialog()?.textContent).toContain("/w/x/b.txt 를 열 프로젝트");
+  expect(findDialog()?.textContent).toContain("/w/x/b.txt 파일을 열 프로젝트");
   expect(sheet()).toBeNull();
 });
 
@@ -953,7 +957,7 @@ it("draws the whole welcome window in English when the host picks en", async () 
   await mount();
   expect(searchInput().placeholder).toBe("Search projects");
   expect(document.querySelector("nav")?.getAttribute("aria-label")).toBe("New Tab");
-  expect(document.querySelector("nav")?.textContent).toBe("ProjectsRemote HostsExtensions");
+  expect(document.querySelector("nav")?.textContent).toBe("ProjectsRemote Hosts");
   expect(button("New Project…")).toBeDefined();
   expect(button("Open Folder…")).toBeDefined();
   expect(rows()[0]!.querySelector('[aria-label="Favorite"]')).not.toBeNull();
@@ -973,8 +977,7 @@ it("draws the whole welcome window in English when the host picks en", async () 
   expect(findDialog()?.textContent).toContain("Choose Folder…");
   await press("Escape", {}, "Escape");
   await press("KeyN", { metaKey: true });
-  expect(sheet()?.textContent).toContain("New Project: ");
-  expect(sheet()?.textContent).toContain("Nothing detected");
+  expect(sheet()?.textContent).toContain("New Project");
   expect(hangul()).toEqual([]);
 });
 
@@ -1186,6 +1189,16 @@ it("shows the registry banner over the remote hosts too", async () => {
 });
 
 it("shows a failed toolbar action and the connection count over the remote hosts too", async () => {
+  host.mcpSessions = [
+    {
+      id: "s1",
+      client: "claude-code 2.1.0",
+      projectId: null,
+      transport: "socket",
+      startedAt: Date.UTC(2026, 10, 17),
+      calls: 0,
+    },
+  ];
   await mount();
   await act(async () => button("원격 호스트")!.click());
   native.pickFolder.mockRejectedValueOnce(new Error("no dialog"));
@@ -1251,7 +1264,7 @@ describe("open with an external tool", () => {
     });
     expect(popupItems().map((i) => i.textContent)).toEqual([
       "Zed",
-      "IntelliJ IDEA쓸 수 없음: `command` is empty",
+      "IntelliJ IDEA사용할 수 없음: `command` is empty",
       "Finder기본",
     ]);
     expect(popupItems()[1]!.getAttribute("data-disabled")).toBe("true");
@@ -1286,7 +1299,7 @@ describe("open with an external tool", () => {
       { projectId: "b", tool: null, worktree: null },
     ]);
     expect(alertText()).toBe(
-      "Zed 로 열지 못했다: 「zed」 를 로그인 셸 PATH 에서 찾지 못했다 — 명령: zed /w/billing-api",
+      "Zed에서 열지 못했습니다: 로그인 셸의 PATH에 ‘zed’ 명령이 없습니다. 명령: zed /w/billing-api",
     );
   });
 
@@ -1295,7 +1308,7 @@ describe("open with an external tool", () => {
     await mount();
     await press("KeyE", { metaKey: true, altKey: true });
     await settle();
-    expect(alertText()).toBe("기본 외부 도구 로 열지 못했다: unknown project (-32602)");
+    expect(alertText()).toBe("기본 외부 도구에서 열지 못했습니다: unknown project (-32602)");
   });
 
   it("asks for a tool when there is no default", async () => {
@@ -1303,7 +1316,7 @@ describe("open with an external tool", () => {
     await mount();
     await press("KeyE", { metaKey: true, altKey: true });
     await settle();
-    expect(popupText()).toContain("기본 도구 「explorer」 는 이 시스템에서 쓸 수 없다");
+    expect(popupText()).toContain("기본 도구 ‘explorer’: 이 시스템에서 사용할 수 없습니다");
     await press("Escape");
     await settle();
     expect(document.querySelector("[data-popup]")).toBeNull();

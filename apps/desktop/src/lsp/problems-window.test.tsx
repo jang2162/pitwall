@@ -509,9 +509,7 @@ it("shows the counts lsp.diagnostics.counts answers in the status bar and asks a
     statusItem()!.querySelector('[data-count="error"]')!.textContent,
   ];
   expect(shown()).toEqual(["7", "3"]);
-  expect(statusItem()!.getAttribute("aria-label")).toBe(
-    "오류 3개 · 경고 7개 — 문제 툴 윈도우 열기",
-  );
+  expect(statusItem()!.getAttribute("aria-label")).toBe("오류 3개, 경고 7개. 문제 툴 윈도우 열기");
   counts = { ...ZERO, error: 4, warning: 1, truncated: true };
   const before = host.diagnosticCalls.filter(([m]) => m === "lsp.diagnostics.counts").length;
   await act(async () => {
@@ -542,10 +540,30 @@ it("shows the counts lsp.diagnostics.counts answers in the status bar and asks a
   expect(after - before).toBeLessThanOrEqual(2);
 });
 
+it("leaves the status bar item out while there is no error or warning, but not when the counts are partial", async () => {
+  let counts: LspDiagnosticsCounts = { ...ZERO, hint: 2 };
+  serveCounts(() => counts);
+  serveList(new Map());
+  await mount();
+  const asked = () => host.diagnosticCalls.filter(([m]) => m === "lsp.diagnostics.counts").length;
+  await vi.waitFor(() => expect(asked()).toBeGreaterThan(0));
+  await settle();
+  expect(statusItem()).toBeNull();
+  counts = { ...ZERO, truncated: true };
+  await emit("lsp.diagnostics", {
+    projectId: "p1",
+    worktree: null,
+    path: MAIN,
+    diagnostics: [],
+    truncated: true,
+  });
+  await vi.waitFor(() => expect(statusItem()).not.toBeNull());
+});
+
 it("shows the partial-view notice only while some file is still cut by a limit", async () => {
   treeHeight(400);
   serveList(new Map());
-  serveCounts(() => ZERO);
+  serveCounts(() => ({ ...ZERO, error: 1 }));
   await mount();
   await openProblems();
   const notice = () => document.querySelector('[data-testid="problems-truncated"]');

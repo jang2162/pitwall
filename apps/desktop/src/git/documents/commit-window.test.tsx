@@ -408,7 +408,7 @@ it("바이너리 · 모드만 바뀐 파일 · 이름 바뀜은 그 까닭을 �
   await select("script.sh");
   const script = document.querySelector(`[data-git-file-diff="script.sh"]`)!;
   expect(script.textContent).toContain("100644 → 100755");
-  expect(script.textContent).toContain("내용은 그대로다");
+  expect(script.textContent).toContain("내용은 변경되지 않았습니다");
   await select("src/new_name.rs");
   expect(document.querySelector(`[data-git-file-diff="src/new_name.rs"]`)!.textContent).toContain(
     "src/old_name.rs",

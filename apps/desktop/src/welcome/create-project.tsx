@@ -142,10 +142,6 @@ export function CreateProjectSheet({
             <Radio value="personal">{T.personal}</Radio>
           </RadioGroup>
         </Field>
-        <section>
-          <h3 className="mb-1 font-medium">{T.detected}</h3>
-          <p className="text-ui-muted-foreground">{T.detectedEmpty}</p>
-        </section>
         {error && (
           <Alert color="danger" role="alert">
             {error}

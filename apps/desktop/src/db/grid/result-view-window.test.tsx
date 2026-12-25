@@ -273,19 +273,19 @@ describe("grid", () => {
     await mount({
       buffer,
       cellMark: (row, column) =>
-        row === 0 && column === 1 ? { kind: "changed", label: "바뀜" } : undefined,
+        row === 0 && column === 1 ? { kind: "changed", label: "변경됨" } : undefined,
     });
     const marked = last().getCellContent([1, 0]);
     expect(marked.themeOverride?.bgCell).toBe(colors.marks.changed);
     expect(marked.displayData).toBe("✎ b");
-    expect(marked.data).toBe("바뀜: b");
+    expect(marked.data).toBe("변경됨: b");
     // NULL 셀의 표지는 NULL 의 모양 · 접근성 글을 지우지 않는다.
     await act(async () => root?.unmount());
-    await mount({ buffer, cellMark: () => ({ kind: "deleted", label: "지울 행" }) });
+    await mount({ buffer, cellMark: () => ({ kind: "deleted", label: "삭제할 행" }) });
     const deletedNull = last().getCellContent([0, 0]);
     expect(deletedNull.themeOverride?.baseFontStyle).toMatch(/^italic /);
     expect(deletedNull.themeOverride?.bgCell).toBe(colors.marks.deleted);
-    expect(deletedNull.data).toBe(`지울 행: ${T.nullValue}`);
+    expect(deletedNull.data).toBe(`삭제할 행: ${T.nullValue}`);
     // 셋의 색이 서로 다르고 보통 배경과도 다르다.
     expect(new Set([colors.background, ...Object.values(colors.marks)]).size).toBe(4);
   });

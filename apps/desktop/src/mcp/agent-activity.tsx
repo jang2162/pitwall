@@ -513,9 +513,6 @@ function CallLog({
         <h3 id={titleId} className="text-ui-sm font-semibold text-ui-muted-foreground uppercase">
           {T.logTitle}
         </h3>
-        <span data-testid="mcp-log-scope" className="min-w-0 truncate text-ui-muted-foreground">
-          {T.logScope}
-        </span>
         <Button
           className="ml-auto"
           data-testid="mcp-clear"

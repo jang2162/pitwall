@@ -128,9 +128,7 @@ it("does not read a restored tab until the person asks", async () => {
   const load = vi.fn(async () => "CREATE VIEW v AS SELECT 1;");
   await mount(false, load);
   expect(load).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain(
-    "다시 연 탭이다 — 읽으면 이 연결의 메타데이터용 연결을 연다",
-  );
+  expect(document.body.textContent).toContain("DDL을 불러오려면 DB에 연결해야 합니다");
   expect(editor()).toBeNull();
   await act(async () => document.querySelector<HTMLElement>("[data-testid=db-ddl-read]")!.click());
   await settle();
@@ -143,7 +141,7 @@ it("shows a failed read as an alert", async () => {
     throw new Error("permission denied for table invoice");
   });
   expect(document.querySelector("[role=alert]")?.textContent).toBe(
-    "읽지 못했다: permission denied for table invoice",
+    "불러오지 못했습니다: permission denied for table invoice",
   );
 });
 
@@ -248,7 +246,7 @@ it("asks for the password a restored tab's read needs, and reads again once it i
   await settle();
   const dialog = document.querySelector<HTMLElement>("[data-testid=db-access-prompt]")!;
   expect(dialog.dataset.kind).toBe("secret");
-  expect(dialog.textContent).toContain("pg 의 비밀번호");
+  expect(dialog.textContent).toContain("pg 비밀번호");
   const input = dialog.querySelector<HTMLInputElement>("[data-testid=db-access-secret]")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "pw");

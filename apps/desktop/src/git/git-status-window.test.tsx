@@ -390,7 +390,7 @@ it("shows each file's letter and color as git status --porcelain says", async ()
   const conflict = row(`${REPO}/src/conflict.rs`)!;
   expect(toneOf(conflict)).toBe("conflicted");
   expect(conflict.className).toContain("text-git-conflicted");
-  expect(conflict.title).toBe("충돌: 양쪽에서 고침");
+  expect(conflict.title).toBe("충돌: 양쪽에서 수정");
   // 스크린 리더는 글자 대신 상태 이름을 읽는다.
   expect(conflict.querySelector("[data-git-letter]")!.getAttribute("aria-label")).toBe("충돌");
   expect(row(`${REPO}/src/both.rs`)!.title).toBe("스테이징됨: 수정됨 · 작업 트리: 수정됨");

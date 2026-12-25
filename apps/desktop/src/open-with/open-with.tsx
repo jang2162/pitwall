@@ -76,7 +76,7 @@ export function describeProblem(T: Strings, problem: LaunchProblem): string {
 /** 실패 결과의 문장. 명령이 있으면 덧붙인다 — 터미널에서 같은 명령을 해 볼 수 있게. */
 export function describeFailure(T: Strings, outcome: OpenWithOutcome & { kind: "failed" }): string {
   const message = T.failed(outcome.label, describeProblem(T, outcome.problem));
-  return outcome.argv.length > 0 ? `${message} — ${T.command(outcome.argv.join(" "))}` : message;
+  return outcome.argv.length > 0 ? `${message}. ${T.command(outcome.argv.join(" "))}` : message;
 }
 
 /** 「다음에서 열기」(⌥F1) · 「기본 외부 도구로 열기」(⌘⌥E). 기본 키는 extensions/keymap-default/keymaps/default.toml. */

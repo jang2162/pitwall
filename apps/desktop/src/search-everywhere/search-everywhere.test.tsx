@@ -613,7 +613,7 @@ it("retries a busy file search every 250 ms while the popup is open, and stops w
   // 열려 있는 동안은 다시 보내고, 바쁘다고 알린다.
   expect(host.fileSearches.length).toBeGreaterThanOrEqual(3);
   expect(popup()!.querySelector("[role=alert]")?.textContent).toBe(
-    "파일 검색이 바쁘다 — 잠시 뒤 다시 찾는다",
+    "다른 파일 검색이 진행 중입니다. 잠시 뒤 자동으로 다시 검색합니다.",
   );
   await press({ code: "Escape", key: "Escape" });
   expect(popup()).toBeNull();
@@ -689,7 +689,9 @@ it("says so when the worktree a recent file was opened from is gone", async () =
   await press({ code: "Enter", key: "Enter" });
   await vi.waitFor(() => {
     const toasts = toastNodes().map((t) => t.textContent);
-    expect(toasts.some((t) => t?.includes("파일을 열지 못했다: /work/demo/src/lib.rs"))).toBe(true);
+    expect(toasts.some((t) => t?.includes("파일을 열지 못했습니다: /work/demo/src/lib.rs"))).toBe(
+      true,
+    );
   });
   // 지금 트리(메인 체크아웃)로 바꿔 열지 않는다.
   expect(statOf("/work/demo/src/lib.rs")).toMatchObject({ worktree: "/work/demo-wt" });

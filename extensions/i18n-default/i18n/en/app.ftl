@@ -125,7 +125,7 @@ settings-language-system = System
 settings-language-failed = Could not change the language: { $error }
 
 settings-orca-title = Open Pitwall from Orca
-settings-orca-intro = In Orca, add an app under Settings → General → Open in menu with the values below. Orca runs the command with the absolute path of a worktree folder or a file appended.
+settings-orca-intro = In Orca, add an app under Settings → General → Open in menu and enter the values below.
 settings-orca-label = Label
 settings-orca-command = Command
 settings-orca-copy = Copy
@@ -152,7 +152,7 @@ settings-orca-detail-installed = { $target } points to this app.
 settings-orca-detail-missing = There is no shell command at { $target }.
 # $points: where the link points
 settings-orca-detail-other-link = { $target } points elsewhere: { $points }
-settings-orca-detail-not-a-link = { $target } is a file Pitwall did not create. Install Shell Command does not replace it — remove it yourself, then check again.
+settings-orca-detail-not-a-link = { $target } is a file Pitwall did not create, so the command cannot be installed. Move or remove it, then check again.
 # $path: the pitwall found on PATH
 settings-orca-detail-works-from-path = { $path } runs this app, and that is what Orca runs, so the shell command at { $target } is not needed.
 # $path: the pitwall found on PATH
@@ -168,12 +168,12 @@ settings-orca-source-transient = Pitwall is running from { $app }, which goes aw
 # $target: the install location
 settings-orca-absolute = Orca cannot find this app on PATH. Enter the absolute path { $target } as the command.
 # $reason: why the login shell environment could not be read
-settings-orca-path-fallback = Could not read the login shell environment, so this used the app's PATH — it may differ from the PATH Orca sees ({ $reason }).
+settings-orca-path-fallback = Could not read the login shell environment, so this used the app's PATH. It may differ from the PATH Orca sees ({ $reason }).
 settings-orca-worktree = Worktrees Orca creates do not have the uncommitted .pitwall/*.local.toml files; Pitwall then reads the ones in the main repository. To copy them into worktrees as well, list literal paths such as .pitwall/project.local.toml in .worktreeinclude at the repository root (Orca does not accept globs).
 
 ## Settings window, DB page (M3-20). The host judges the ranges.
 settings-db-title = Database
-settings-db-intro = The [db] table of the global settings.toml. A changed value applies from the next run and the next connection.
+settings-db-intro = Changes apply from the next run or connection.
 settings-db-loading = Loading…
 settings-db-failed = Could not change the setting: { $error }
 settings-db-grid-max-rows = Grid row limit
@@ -234,7 +234,7 @@ open-with-problem-not-found =
        *[process] “{ $program }” is not on the app's PATH (the login shell PATH could not be read)
     }
 # $path: the bundle folder
-open-with-problem-bundle-path = { $path } is an app bundle, which “open” would run instead of showing — not run
+open-with-problem-bundle-path = App bundles run when opened, so it was not opened: { $path }
 # $program: the program path; $message: the OS error
 open-with-problem-spawn-failed = { $program } could not start ({ $message })
 # $code: the exit code, or "signal" when a signal ended it
@@ -254,8 +254,8 @@ lsp-status-ready = Ready
 lsp-status-progress = { $title } { $percent }%
 lsp-status-progress-unknown = { $title }…
 lsp-status-error = Error
-lsp-status-crashed = Error — stopped
-lsp-status-expired = Expired — update needed
+lsp-status-crashed = Stopped after errors
+lsp-status-expired = Expired, update needed
 lsp-status-restart-needed = Restart needed
 lsp-status-restart-suggested = Restart suggested
 lsp-status-not-installed = Not installed
@@ -267,7 +267,7 @@ lsp-status-offline = Disconnected
 # $count: other servers serving the same document
 lsp-status-more = +{ $count }
 # $server: server id
-lsp-status-hint = Language server { $server } — click for its status
+lsp-status-hint = Show the status of language server { $server }
 
 ## Status popup
 
@@ -279,7 +279,7 @@ lsp-status-found-settings = Configured path
 lsp-status-found-project-local = Inside the project
 lsp-status-found-path = PATH of the runtime environment
 lsp-status-found-installed = Installed by Pitwall
-lsp-status-unknown = —
+lsp-status-unknown = -
 lsp-status-restart = Restart
 lsp-status-stop = Stop
 lsp-status-log = Open Log
@@ -290,7 +290,7 @@ lsp-status-install = Install…
 lsp-status-update = Update
 lsp-status-close = Close
 # $file: the personal settings file written
-lsp-status-disabled-note = Written to { $file } — personal settings that are not committed
+lsp-status-disabled-note = Saved to { $file }. These personal settings are not committed.
 lsp-status-action-failed = Language server action failed
 # $server: server id
 lsp-status-log-title = { $server } log
@@ -298,16 +298,16 @@ lsp-status-log-empty = No log yet
 lsp-status-log-truncated = The beginning is left out (last 256 KiB)
 # $message: why it could not start
 lsp-status-failed-detail = Could not start: { $message }
-lsp-status-crashed-detail = It died five times within three minutes — Restart starts it again
+lsp-status-crashed-detail = It crashed five times within three minutes. Use Restart to start it again.
 lsp-status-expired-detail = The { $server } build has expired (preview builds stop working 30 days after their build date). Update installs the latest version and starts it again.
 lsp-status-update-failed = Could not update { $server }
-lsp-status-expired-external = The { $server } build has expired. This server was not installed by Pitwall — { $path }. Replace that executable with a newer build, then Restart.
-lsp-status-no-newer-build = No newer { $server } build yet — the current one has expired too. Update again once a new build is out.
+lsp-status-expired-external = The { $server } build has expired. Pitwall did not install this server, so replace the executable with a newer build and restart it: { $path }
+lsp-status-no-newer-build = No newer { $server } build yet. The current one has expired too. Update again once a new build is out.
 
 ## Why a server cannot start (banner and popup)
 
 # $tool: JDK, Node or Python, $needed: version range (>=25), $install: the mise command
-lsp-runtime-missing = The server needs { $tool } { $needed } — `{ $install }` (the project's pinned version is not changed)
+lsp-runtime-missing = The server needs { $tool } { $needed }. Install it with `{ $install }`. The version pinned by the project does not change.
 lsp-untrusted = Trust the project to turn on language servers
 lsp-trust = Trust…
 
@@ -324,7 +324,7 @@ lsp-banner-installing = Installing { $server }…
 lsp-banner-failed = Could not install: { $message }
 # Banner and notices of another machine's document (M7-31). $machine is the Desktop alias of that machine.
 lsp-banner-on-machine = { $machine }: { $text }
-lsp-banner-offline = { $machine } is disconnected — the language server status is read again once it reconnects
+lsp-banner-offline = { $machine } is disconnected. The language server status is checked again once it reconnects.
 
 ## License and source confirmation (first time only — decision M4-D2)
 
@@ -340,8 +340,8 @@ tools-confirm-license = License
 tools-confirm-source = Source
 tools-confirm-integrity = Integrity
 tools-confirm-integrity-pinned = Checked against a SHA-256 pinned by Pitwall
-tools-confirm-integrity-none = No checksum — there is no pinned hash to check the download against
-tools-confirm-integrity-vendor = Checked against the distributor's checksum (from the same server as the download — it catches transfer, mirror or CDN tampering, not a compromised server). Not installed if the checksum cannot be fetched
+tools-confirm-integrity-none = No checksum, so tampering with the download cannot be detected
+tools-confirm-integrity-vendor = Checked against the distributor's checksum. This catches tampering in transit, not a compromised server.
 tools-confirm-size = Download size
 tools-confirm-size-unknown = Unknown
 tools-confirm-note = Note
@@ -353,7 +353,7 @@ tools-confirm-update = Update
 ## Settings > Tools
 
 tools-title = Tools
-tools-intro = Pitwall installs language servers and formatters into its data folder (tools) from the Mason registry. The first download of a package asks you to confirm its license and source.
+tools-intro = Installs language servers and formatters from the Mason registry.
 tools-loading = Loading…
 # $error: the error text
 tools-load-failed = Could not load: { $error }
@@ -414,7 +414,7 @@ tools-open-failed = Could not open { $url }: { $message }
 # $name: package, $version: version
 tools-done = { $name } { $version }
 # $runtime: node or python
-tools-runtime-missing = { $runtime } is needed — install it with mise (mise use -g { $runtime })
+tools-runtime-missing = { $runtime } is needed. Install it with mise (mise use -g { $runtime }).
 
 ## Update notice and action
 
@@ -432,7 +432,7 @@ checkout-add-title = Add Remote Checkout
 checkout-add-into = Adds another machine's checkout to “{ $project }”. It must be the same repository (a clone with a common commit).
 checkout-add-new = Makes a new project from a repository on this machine. It has no checkout on this computer.
 checkout-add-machine = Machine
-checkout-add-no-machines = No machine to pick — connect to it once from Remote Hosts in a new tab
+checkout-add-no-machines = You have not connected to any machine yet. Connect from Remote Hosts in a new tab first.
 checkout-add-path = Path
 checkout-add-path-hint = An absolute path on that machine (inside the Relay's roots)
 checkout-add-submit = Add
@@ -444,29 +444,29 @@ checkout-add-connecting = Connecting to { $machine }…
 checkout-add-added = Checkout added
 checkout-add-allow-large = Add Anyway
 # $count: a lower bound of the files counted
-checkout-add-large = This path holds more than { $count } files. Check that you picked the repository folder — or add it anyway
+checkout-add-large = This path holds more than { $count } files. Check that you picked the repository folder.
 checkout-add-not-git = That path is not a git repository
-checkout-add-no-commits = That checkout has no commits yet — Pitwall cannot tell whether it is the same repository
-checkout-add-second-clone = That machine already has a checkout of this project and this path is a separate clone. One checkout per machine — make it a worktree
-checkout-add-already = That path is a checkout (worktree) the machine already has — the branch popup already lists it
+checkout-add-no-commits = That checkout has no commits yet. Pitwall cannot tell whether it is the same repository.
+checkout-add-second-clone = That machine already has another clone of this project. Each machine can have only one. Use a worktree of the existing checkout.
+checkout-add-already = This checkout is already added. Pick it from the branch menu.
 # $machine: machine name
-checkout-add-no-common = It shares no commit with the checkout on { $machine } — it is not the same repository
-checkout-add-shallow = It is a shallow clone, so Pitwall cannot tell whether it matches the checkout on { $machine } — fetch deeper and try again
+checkout-add-no-common = It shares no commit with the checkout on { $machine }. It is not the same repository.
+checkout-add-shallow = It is a shallow clone, so Pitwall cannot tell whether it matches the checkout on { $machine }. Fetch deeper and try again.
 checkout-add-other-bundle = That checkout already belongs to another project
-checkout-add-changed = The project's checkouts changed while checking — add it again
+checkout-add-changed = The project's checkouts changed while checking. Add it again.
 # $machine: that machine's name — this project is Personal only and that machine's Pitwall cannot make it so (decision D87)
-checkout-add-config-mode = This project keeps its settings outside the repository (Personal only), and the Pitwall on { $machine } is too old to do the same — update it and try again
+checkout-add-config-mode = This project keeps its settings outside the repository (Personal only), and the Pitwall on { $machine } is too old to do the same. Update it and try again.
 # $seconds: the time limit in seconds
-checkout-add-timed-out = Stopped: Pitwall could not tell within { $seconds } seconds whether it is the same repository. The history is very large or the machine is slow — try again
+checkout-add-timed-out = Stopped after { $seconds } seconds without confirming that it is the same repository. Try again.
 checkout-add-cancelled = Adding was cancelled
-checkout-add-cancelled-added = Cancelled, but it was already attaching — the checkout was added (the branch popup lists it)
+checkout-add-cancelled-added = The checkout was added before you cancelled. Find it in the branch menu.
 # $machine: machine name, $path: the path on that machine, $config: that machine's relay.toml
-checkout-add-outside-roots = { $path } is outside the folders { $machine } lets Pitwall use. On { $machine }, add it (or a folder above it) to `roots` in { $config } — the next Add picks it up, no restart needed
-checkout-add-no-roots = { $machine } does not let Pitwall use any folder yet. On { $machine }, add { $path } (or a folder above it) to `roots` in { $config } — the next Add picks it up, no restart needed
+checkout-add-outside-roots = { $path } is outside the folders { $machine } lets Pitwall use. On { $machine }, add it (or a folder above it) to `roots` in { $config }. The next Add picks it up, no restart needed.
+checkout-add-no-roots = { $machine } does not let Pitwall use any folder yet. On { $machine }, add { $path } (or a folder above it) to `roots` in { $config }. The next Add picks it up, no restart needed.
 # $machine: machine name, $detail: that machine's reason
 checkout-add-refused = { $machine } refused: { $detail }
-checkout-add-all-taken = Every machine you have connected to already has a checkout of this project — one checkout per machine. To use another folder there, make it a worktree of that checkout
-checkout-add-unavailable = Pitwall is not connected to that machine — connect from Remote Hosts and try again
+checkout-add-all-taken = Every machine you have connected to already has a checkout of this project. Each machine can have only one. To use another folder there, make a worktree.
+checkout-add-unavailable = Pitwall is not connected to that machine. Connect from Remote Hosts and try again.
 # $message: why it failed
 checkout-add-failed = Could not add the checkout: { $message }
 
@@ -512,7 +512,7 @@ settings-keys-layer-personal-tag = Personal
 settings-keys-personal-only = Personal file only
 settings-keys-reset = Reset to Default
 # The personal layer wins the key in the shared tab (V1 field check 2, F-6). $file is the personal file's name (project.local.toml).
-settings-keys-overridden = The personal file ({ $file }) wins — a change here goes to the shared file and applies once the personal value is removed
+settings-keys-overridden = The personal file ({ $file }) takes priority. A change here applies once the personal value is removed.
 settings-keys-overridden-clear = Remove the Personal Value
 settings-keys-default = Default { $value }
 settings-keys-unset = (not set)
@@ -542,9 +542,9 @@ settings-keys-refused-denied = Cannot write: { $error }
 
 ## Settings > Sync (V1-30 — settings/sync-section.tsx)
 settings-sync-title = Settings sync
-settings-sync-intro = Keeps this machine's settings in step with your other machines through a git repository you choose (private, over SSH or a credential helper). Secrets, machine-only values and settings.local.toml are not synced.
-settings-sync-two-ways = If you already sync the settings folder as dotfiles, leave this off — do not use both ways together.
-settings-sync-network = While it is on, the app syncs once with the repository each time it starts (this uses the network).
+settings-sync-intro = Syncs settings with your other machines through a private git repository. Secrets, values specific to this machine and settings.local.toml are left out.
+settings-sync-two-ways = Leave this off if you already sync the settings folder as dotfiles.
+settings-sync-network = When on, the app contacts the repository every time it starts.
 settings-sync-loading = Reading the sync settings…
 settings-sync-failed = Could not read the sync settings: { $error }
 settings-sync-repo = Repository address
@@ -555,24 +555,24 @@ settings-sync-run = Sync now
 settings-sync-running = Syncing…
 settings-sync-device = This machine's name: { $name }
 settings-sync-last-none = Not synced yet
-settings-sync-last-synced = Synced at { $time } — files written on this machine: { $written }
+settings-sync-last-synced = Last synced { $time } · files changed on this machine: { $written }
 settings-sync-last-pushed = Sent to the repository
-settings-sync-last-conflicts = { $time } — stopped because the same keys changed differently on both sides. No file was written
-settings-sync-last-failed = { $time } — could not sync: { $reason }
+settings-sync-last-conflicts = { $time } Stopped because the same settings changed differently on both sides. No file was changed.
+settings-sync-last-failed = { $time } Could not sync: { $reason }
 settings-sync-last-written = Files written before it stopped: { $files }
 settings-sync-message = Details:
 settings-sync-ignored = Ignored keys that are not synced in the received files: { $keys }
 settings-sync-action-failed = Could not do that: { $error }
 settings-sync-reason-not-configured = Sync is off or has no repository address
 settings-sync-reason-invalid-address = That repository address is not accepted (only https, ssh or user@host:path)
-settings-sync-reason-unexpected-git-config = The sync repository's git config holds values Pitwall did not put there — remove that folder and sync again
+settings-sync-reason-unexpected-git-config = The sync repository's git config holds values Pitwall did not put there. Remove that folder and sync again.
 settings-sync-reason-busy = Another sync is running
 settings-sync-reason-git = git failed (including sign-in or network)
 settings-sync-reason-unsafe-repository = The repository holds links, submodules or odd paths, so it stopped. Nothing was done
 settings-sync-reason-too-large = The repository is too large. Nothing was done
 settings-sync-reason-invalid-file = A file on this machine or in the repository cannot be read (not TOML or not UTF-8)
-settings-sync-reason-file-changed = A file on this machine changed while syncing — sync again
-settings-sync-reason-remote-moved = Another machine sent its changes first — sync again
+settings-sync-reason-file-changed = A file on this machine changed while syncing. Sync again.
+settings-sync-reason-remote-moved = Another machine sent its changes first. Sync again.
 settings-sync-reason-io = Could not write a file
 settings-sync-reason-cancelled = Cancelled
 settings-sync-reason-first-sync-choice = Choose how to start
@@ -584,7 +584,7 @@ settings-sync-first-take = Take the repository's
 settings-sync-first-take-note = Replaces this machine's settings with the repository's. Values and files only on this machine are removed. Commands, servers and approval policy wait for review.
 settings-sync-first-merge = Merge
 settings-sync-first-merge-note = Merges key by key. Keys that differ on the two sides show up as conflicts to pick one by one.
-settings-sync-conflicts-title = Conflicts — pick the value to keep for each key
+settings-sync-conflicts-title = Conflicting settings
 settings-sync-conflicts-intro = Only the picked values are written to those keys; everything else syncs as usual. Pick every key to sync.
 settings-sync-conflict-local = This machine
 settings-sync-conflict-remote = Other machine
@@ -593,30 +593,29 @@ settings-sync-conflict-apply = Sync with the picked values
 settings-sync-value-none = (none)
 settings-sync-review-title = Waiting for review: { $count }
 settings-sync-review-intro = Commands, servers, connection targets and approval policy changed on another machine. They are not written to this machine until you take them. Discarding keeps them off this machine.
-settings-sync-review-none = Nothing to review
 settings-sync-review-kept = { $count ->
-    [one] { $count } item waiting for review is kept — turn sync on again with the same repository to take or discard it
-   *[other] { $count } items waiting for review are kept — turn sync on again with the same repository to take or discard them
+    [one] { $count } unreviewed change remains. Turn sync on again with the same repository to review it.
+   *[other] { $count } unreviewed changes remain. Turn sync on again with the same repository to review them.
 }
 settings-sync-review-whole-file = Whole file
 settings-sync-review-local = This machine's value
 settings-sync-review-remote = Received value
 settings-sync-review-from = From { $device } · { $time }
 settings-sync-review-from-unknown = Sender unknown · { $time }
-settings-sync-review-changed = Changed — the received value changed again while waiting
-settings-sync-review-reasked = Asked again — another machine changed the value you discarded
-settings-sync-review-accept = Take
-settings-sync-review-discard = Discard
-settings-sync-review-accept-all = Take all
-settings-sync-review-discard-all = Discard all
+settings-sync-review-changed = The received value changed again while you were reviewing
+settings-sync-review-reasked = Another machine changed the value you rejected
+settings-sync-review-accept = Accept
+settings-sync-review-discard = Reject
+settings-sync-review-accept-all = Accept All
+settings-sync-review-discard-all = Reject All
 settings-sync-review-item-failed = { $key }: { $error }
 settings-sync-review-secrets-dropped = { $count ->
-    [one] Taking this drops { $count } secret of this machine — the received list moved, so it cannot be carried over. Add it again after taking this.
-   *[other] Taking this drops { $count } secrets of this machine — the received list moved, so they cannot be carried over. Add them again after taking this.
+    [one] Accepting this removes { $count } secret from this machine, because the order of the list changed. Enter it again afterwards.
+   *[other] Accepting this removes { $count } secrets from this machine, because the order of the list changed. Enter them again afterwards.
 }
 settings-sync-secrets-dropped = { $count ->
-    [one] { $count } secret of this machine was dropped — the received list moved, so it could not be carried over. Add it again.
-   *[other] { $count } secrets of this machine were dropped — the received list moved, so they could not be carried over. Add them again.
+    [one] { $count } secret was removed from this machine, because the order of the list changed. Enter it again.
+   *[other] { $count } secrets were removed from this machine, because the order of the list changed. Enter them again.
 }
 
 ## Project tab strip (src/tabs/tab-strip.tsx)

@@ -400,7 +400,7 @@ it("shows the number of regex matches for ⌘F, and ⌘⌫ in the find field edi
   expect(document.activeElement).toBe(field);
   await typeInto(field, String.raw`fn\s+\w+`);
   const count = () => document.querySelector("[data-testid=find-count]")!.textContent;
-  expect(count()).toBe("결과 없음");
+  expect(count()).toBe("검색 결과가 없습니다");
   await click(document.querySelector("button[aria-label=정규식]")!);
   expect(count()).toBe("2개");
   await keydown({ code: "Enter", key: "Enter" }, field);

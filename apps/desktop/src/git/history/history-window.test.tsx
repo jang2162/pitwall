@@ -457,7 +457,7 @@ it("⌃⌥H in the tree follows the tree's selection, not the open tab: a chosen
   tree.focus();
   await press(tree, CTRL_ALT_H);
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("폴더의 히스토리는 볼 수 없다"),
+    expect(document.body.textContent).toContain("폴더의 히스토리는 볼 수 없습니다"),
   );
   expect(fileHistoryCalls()).toHaveLength(0);
   expect(tabHeader("c.txt 히스토리")).toBeUndefined();
@@ -500,7 +500,7 @@ it("⌃⌥H in the project tree opens the file's history: the commits of git log
   const renames = historyRows()
     .map((r) => r.querySelector("[data-git-history-rename]")?.textContent)
     .filter(Boolean);
-  expect(renames).toEqual(["이름 바뀜 b.txt → dir/c.txt", "이름 바뀜 a.txt → b.txt"]);
+  expect(renames).toEqual(["이름 변경 b.txt → dir/c.txt", "이름 변경 a.txt → b.txt"]);
   const first = FIXTURE.follow.at(-1)![0];
   expect(historyRow(first).title).toBe("이 커밋에서의 경로: a.txt");
   expect(historyRow(FIXTURE.follow[0]![0]).title).toBe("");
@@ -587,7 +587,9 @@ it("⌃⌥H outside the tree uses the active file tab; the tab menu and the tree
   await mouse(tabHeader("c.txt 히스토리")!, "click");
   (document.activeElement as HTMLElement | null)?.blur();
   await press(document.body, CTRL_ALT_H);
-  await vi.waitFor(() => expect(document.body.textContent).toContain("히스토리를 볼 파일이 없다"));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("히스토리를 볼 파일이 없습니다"),
+  );
   expect(historyTabs()).toHaveLength(1);
 });
 
@@ -637,7 +639,7 @@ it("a 1,000-commit history is virtualized: only the rows on screen exist and the
   });
   await settle();
   expect(historyRow(many[499]!.hash).querySelector("[data-git-history-rename]")!.textContent).toBe(
-    "이름 바뀜 old.txt → dir/c.txt",
+    "이름 변경 old.txt → dir/c.txt",
   );
 });
 
@@ -681,7 +683,9 @@ it("does not open for a path outside the repository and says so", async () => {
   await act(
     async () => void windowRegistry()!.run("git.showFileHistory", { path: "/elsewhere/x.txt" }),
   );
-  await vi.waitFor(() => expect(document.body.textContent).toContain("저장소 밖의 파일이다"));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("저장소에 포함되지 않은 파일입니다"),
+  );
   expect(fileHistoryCalls()).toHaveLength(0);
   expect(document.querySelector("[data-git-history]")).toBeNull();
 });
@@ -698,7 +702,7 @@ it("a file inside a submodule: the menus are off, ⌃⌥H says why, and a submod
   tree.focus();
   await press(tree, CTRL_ALT_H);
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("sub 는 따로 된 저장소(서브모듈 · 중첩 저장소)다"),
+    expect(document.body.textContent).toContain("별도 저장소(sub)의 파일입니다"),
   );
   expect(fileHistoryCalls()).toHaveLength(0);
 
@@ -712,10 +716,10 @@ it("a file inside a submodule: the menus are off, ⌃⌥H says why, and a submod
   await act(async () => void windowRegistry()!.run("git.showFileHistory", { path: FILE }));
   await vi.waitFor(() =>
     expect(status()).toBe(
-      "libs/sub 서브모듈 안의 파일이다 — 히스토리는 그 서브모듈 저장소에서 본다",
+      "서브모듈(libs/sub)의 파일입니다. 해당 저장소를 열어 히스토리를 확인하세요.",
     ),
   );
-  expect(document.body.textContent).not.toContain("이 파일을 바꾼 커밋이 없다");
+  expect(document.body.textContent).not.toContain("이 파일을 변경한 커밋이 없습니다");
 });
 
 it("keeps the rows that came before a failure and shows the Host's reason, not just its code", async () => {
@@ -727,7 +731,9 @@ it("keeps the rows that came before a failure and shows the Host's reason, not j
   };
   await mount();
   await act(async () => void windowRegistry()!.run("git.showFileHistory", { path: FILE }));
-  await vi.waitFor(() => expect(status()).toContain("히스토리를 읽지 못했다: the path `caf"));
+  await vi.waitFor(() =>
+    expect(status()).toContain("히스토리를 불러오지 못했습니다: the path `caf"),
+  );
   expect(status()).toContain("is not UTF-8");
   expect(status()).not.toContain("-32602");
   expect(historyRows().map((r) => r.dataset.gitHistoryRow)).toEqual(

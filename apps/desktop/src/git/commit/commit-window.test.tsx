@@ -637,7 +637,7 @@ it("rolls back the selected file with ⌘⌥Z only after the confirmation", asyn
   );
   await key(document.activeElement!, { key: "z", code: "KeyZ", metaKey: true, altKey: true });
   // 다이얼로그 안의 단추다 — 앞 시험의 토스트(시험 사이에 남는다)에도 「되돌리기」 가 있다.
-  const confirm = dialogButton(await confirmDialog(), "되돌리기");
+  const confirm = dialogButton(await confirmDialog(), "변경 사항 버리기");
   expect(calls("git.discard")).toHaveLength(0);
   await click(confirm);
   await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
@@ -765,7 +765,7 @@ it("rolls back a staged rename with the old path too (review F2)", async () => {
   await act(async () => {
     windowRegistry().run("git.rollback");
   });
-  await click(dialogButton(await confirmDialog(), "되돌리기"));
+  await click(dialogButton(await confirmDialog(), "변경 사항 버리기"));
   await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
   expect(calls("git.unstage")[0]!.params.paths).toEqual(["src/new.rs", "src/old.rs"]);
   expect(calls("git.discard")[0]!.params).toMatchObject({
@@ -844,7 +844,7 @@ const dialogButton = (dialog: HTMLElement, label: string) =>
 /** 위험 표시가 있고 처음 포커스가 취소다(M2-20 의 다른 확인과 같다). */
 function expectDanger(dialog: HTMLElement) {
   expect(dialog.getAttribute("role")).toBe("alertdialog");
-  expect(dialog.querySelector('[aria-label="Pitwall 에서 되돌릴 수 없다"]')).not.toBeNull();
+  expect(dialog.querySelector('[aria-label="되돌릴 수 없음"]')).not.toBeNull();
   expect(document.activeElement).toBe(dialogButton(dialog, "취소"));
 }
 
@@ -876,13 +876,13 @@ function expectLostLike(dialog: HTMLElement, fx: Rollback) {
   expect(new Set(lostLines(dialog).map((l) => l.split(" → ")[0]))).toEqual(
     new Set([...fx.lost, ...fx.lostIndex]),
   );
-  // 남는 것: 「지우지 않고」 아래 줄이 git 이 디스크에 그대로 둔 파일이고, 스테이징한 내용을 잃는 것은 그렇게 적혀 있다.
-  const kept = bodySection(dialog, "지우지 않고");
-  expect(kept.map((l) => l.split(" — ")[0])).toEqual(fx.kept);
+  // 남는 것: 「삭제하지 않습니다」 아래 줄이 git 이 디스크에 그대로 둔 파일이고, 스테이징한 내용을 잃는 것은 그렇게 적혀 있다.
+  const kept = bodySection(dialog, "삭제하지 않습니다");
+  expect(kept.map((l) => l.split(": ")[0])).toEqual(fx.kept);
   expect(
-    kept.filter((l) => l.includes("스테이징한 내용은 잃는다")).map((l) => l.split(" — ")[0]),
+    kept.filter((l) => l.includes("스테이징한 내용은 사라집니다")).map((l) => l.split(": ")[0]),
   ).toEqual(fx.kept.filter((p) => fx.lostIndex.includes(p)));
-  expect(bodySection(dialog, "건드리지 않는다")).toEqual(fx.untouched);
+  expect(bodySection(dialog, "변경하지 않습니다")).toEqual(fx.untouched);
 }
 
 /** 변경 그룹(`stagedToo` 면 스테이징됨 그룹도)의 파일을 모두 고르고 ⌘⌥Z 의 확인을 띄운다. */
@@ -928,7 +928,7 @@ it("rolls back with the requests git ran for that list after the confirmation", 
   host.entries = DISCARD.rollback.entries;
   await openCommitWindow("staged:added.txt");
   const dialog = await rollbackEverything(DISCARD.rollback);
-  await click(dialogButton(dialog, "되돌리기"));
+  await click(dialogButton(dialog, "변경 사항 버리기"));
   await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
   expect(calls("git.unstage").map((c) => c.params.paths)).toEqual([DISCARD.rollback.unstage]);
   expect(calls("git.discard")[0]!.params).toMatchObject({
@@ -945,7 +945,7 @@ it("rolls back only the work tree when only the changes group is chosen, keeping
   expectDanger(dialog);
   expect(lostLines(dialog)).toEqual(fx.lost);
   expectLostLike(dialog, fx);
-  await click(dialogButton(dialog, "되돌리기"));
+  await click(dialogButton(dialog, "변경 사항 버리기"));
   await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
   expect(calls("git.unstage")).toHaveLength(0);
   expect(fx.unstage).toEqual([]);
@@ -960,7 +960,7 @@ it("shows a submodule as left alone, not lost, the way git restore leaves it", a
   const dialog = await rollbackEverything(fx);
   expect(lostLines(dialog)).toEqual(["plain.txt"]);
   expectLostLike(dialog, fx);
-  await click(dialogButton(dialog, "되돌리기"));
+  await click(dialogButton(dialog, "변경 사항 버리기"));
   await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
   expect(calls("git.unstage").map((c) => c.params.paths)).toEqual([fx.unstage]);
   expect(calls("git.discard")[0]!.params).toMatchObject({ paths: fx.discard, confirmed: true });
@@ -975,24 +975,24 @@ it("asks again with the new list when the state changes while the list is shown 
     windowRegistry().run("git.rollback");
   });
   let dialog = await confirmDialog();
-  expect(bodySection(dialog, "지우지 않고")).toEqual(["n"]);
+  expect(bodySection(dialog, "삭제하지 않습니다")).toEqual(["n"]);
   expect(lostLines(dialog)).toEqual([]);
   host.entries = [
     { path: "n", origPath: null, staged: null, unstaged: "modified", conflict: null },
   ];
-  await click(dialogButton(dialog, "되돌리기"));
+  await click(dialogButton(dialog, "변경 사항 버리기"));
   // 보였던 목록과 다르다 — 부르지 않고 새 목록으로 다시 묻는다.
   dialog = await vi.waitFor(() => {
     const d = document.querySelector<HTMLElement>('[data-testid="git-confirm-dialog"]');
-    expect(d?.textContent).toContain("그사이 상태가 바뀌었다");
+    expect(d?.textContent).toContain("파일 상태가 변경되었습니다");
     return d!;
   });
   expect(calls("git.unstage")).toHaveLength(0);
   expect(calls("git.discard")).toHaveLength(0);
   expectDanger(dialog);
   expect(lostLines(dialog)).toEqual(["n"]);
-  expect(bodySection(dialog, "지우지 않고")).toEqual([]);
-  await click(dialogButton(dialog, "되돌리기"));
+  expect(bodySection(dialog, "삭제하지 않습니다")).toEqual([]);
+  await click(dialogButton(dialog, "변경 사항 버리기"));
   await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
   // 커밋된 뒤라 스테이징을 풀 것이 없다 — 작업 트리의 새 편집을 버린다는 것을 보인 뒤에만.
   expect(calls("git.unstage")).toHaveLength(0);
@@ -1007,7 +1007,7 @@ it("shows the hunk's lines before reverting it and sends the request git ran", a
   await click(row("changes:src/app.rs")!);
   const revert = () => document.querySelector<HTMLElement>(".cm-merge-b [data-stage-revert]");
   await vi.waitFor(() => expect(revert()).toBeTruthy());
-  expect(tooltipOf(revert()!)).toBe("이 묶음 되돌리기");
+  expect(tooltipOf(revert()!)).toBe("이 묶음 버리기");
   expect(revert()!.hasAttribute("title")).toBe(false);
   await click(revert()!);
   let dialog = await confirmDialog();
@@ -1037,7 +1037,7 @@ it("shows the hunk's lines before reverting it and sends the request git ran", a
 
   await click(revert()!);
   dialog = await confirmDialog();
-  await click(dialogButton(dialog, "되돌리기"));
+  await click(dialogButton(dialog, "변경 사항 버리기"));
   await vi.waitFor(() => expect(calls("git.discardLines")).toHaveLength(1));
   const { params } = calls("git.discardLines")[0]!;
   expect({ path: params.path, hunks: params.hunks }).toEqual(step.request);
@@ -1065,7 +1065,7 @@ it("names the stash before dropping it and drops the one git dropped", async () 
   host.stashes = DISCARD.stash.after;
   await click(drop()!);
   dialog = await confirmDialog();
-  await click(dialogButton(dialog, "버리기"));
+  await click(dialogButton(dialog, "삭제"));
   await vi.waitFor(() => expect(calls("git.stash.drop")).toHaveLength(1));
   expect(calls("git.stash.drop")[0]!.params).toMatchObject({ index, commit, confirmed: true });
   // 다시 읽은 목록은 git 이 남긴 것이다.

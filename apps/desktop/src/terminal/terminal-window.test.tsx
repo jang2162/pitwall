@@ -354,7 +354,7 @@ it("marks the tab when the shell exits", async () => {
   });
   await settle();
   expect(tabs()[0]!.dataset.ended).toBe("true");
-  expect(tabs()[0]!.textContent).toContain("끝남");
+  expect(tabs()[0]!.textContent).toContain("종료됨");
 });
 
 it("pastes the quoted paths of files dropped on the terminal", async () => {
@@ -396,6 +396,8 @@ it("quotes dropped paths for the terminal's shell and pastes none it cannot take
   await settle();
   expect(host.inputs.join("")).toBe(String.raw`'/a/x\\\';echo pwned;#' `);
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("드롭한 경로를 붙이지 않았다"),
+    expect(document.body.textContent).toContain(
+      "이 셸에 안전하게 입력할 수 없는 경로가 있어 붙여넣지 않았습니다",
+    ),
   );
 });

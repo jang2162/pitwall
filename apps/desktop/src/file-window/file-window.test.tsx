@@ -438,7 +438,7 @@ it("has no file tree, search or terminal: their keys do nothing and their action
   expect(document.querySelector("[data-popup]")).toBeNull();
   expect(calls("search.text")).toEqual([]);
   expect(await findActions("툴 윈도우")).toEqual([]);
-  expect(await findActions("전체에서 찾기")).toEqual([]);
+  expect(await findActions("파일 내용 검색")).toEqual([]);
   // 에디터 액션은 있다.
   expect((await findActions("프로젝트로 열기")).length).toBe(1);
 });
@@ -503,7 +503,7 @@ async function mountHuge() {
     return this.dataset.hexScroll !== undefined ? 400 : (clientHeight?.get?.call(this) ?? 0);
   });
   await mount();
-  await vi.waitFor(() => expect(notice()?.textContent).toContain("50 MiB 를 넘는 파일"));
+  await vi.waitFor(() => expect(notice()?.textContent).toContain("50 MiB가 넘는 파일"));
   expect(calls("fs.read")).toEqual([]);
 }
 
@@ -511,13 +511,13 @@ it("offers the head and hex of a file too large to open, but no external tool", 
   await mountHuge();
   expect([...notice()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
     "앞부분 1.0 MiB 보기",
-    "hex 로 보기",
+    "hex로 보기",
   ]);
 });
 
 it("reads a hex page of a file too large to open through this connection", async () => {
   await mountHuge();
-  await clickButton(notice()!, "hex 로 보기");
+  await clickButton(notice()!, "hex로 보기");
   await vi.waitFor(() =>
     expect(document.querySelector("[data-hex-row]")?.textContent).toContain(
       "68 65 61 64 20 6F 66 20",

@@ -23,13 +23,13 @@ db-table-data-pending = { $count ->
     [one] { $count } unsubmitted change
    *[other] { $count } unsubmitted changes
 }
-db-table-data-not-connected = Not connected — press Connect to open a session and read the table.
-db-table-data-disconnected = The connection was lost — press Connect to reconnect.
-db-table-data-pending-blocks-read = There are unsubmitted changes, so the table is not read again — submit or revert them first.
+db-table-data-not-connected = Not connected
+db-table-data-disconnected = The connection was lost. Press Connect to reconnect.
+db-table-data-pending-blocks-read = There are unsubmitted changes, so the table is not read again. Submit or revert them first.
 # $message: error text
 db-table-data-error = Error: { $message }
 # $statements: statements, $rows: changed rows
-db-table-data-applied = Applied { $statements } statements — { $rows } rows changed.
+db-table-data-applied = Applied { $statements } statements. { $rows } rows changed.
 
 ## Why editing is off
 
@@ -52,17 +52,17 @@ db-table-data-edit-label = Value of { $column }
 db-table-data-edit-null = NULL
 db-table-data-edit-apply = Apply
 db-table-data-edit-cancel = Cancel
-db-table-data-edit-key = Key columns are not edited — an edit that changes the key is not accepted (delete the row and add a new one).
-db-table-data-edit-truncated = This value was cut short, so it is not edited — the whole value was not read.
-db-table-data-edit-deleted = A row to delete is not edited — press Delete Row again to keep it, then edit.
+db-table-data-edit-key = Key columns are not edited. An edit that changes the key is not accepted (delete the row and add a new one).
+db-table-data-edit-truncated = This value was cut short, so it is not edited. The whole value was not read.
+db-table-data-edit-deleted = A row to delete is not edited. Press Delete Row again to keep it, then edit.
 db-table-data-fk-null = The value is NULL, so it points at no row.
-db-table-data-fk-pending = An added row or an edited cell is not followed — a foreign key is followed by the value that was read.
+db-table-data-fk-pending = An added row or an edited cell is not followed. A foreign key is followed by the value that was read.
 
 ## Submit preview
 
 db-table-data-preview-title = Submit Changes
-db-table-data-preview-own = Applies in one transaction and commits — if any statement affects other than one row, everything is rolled back.
-db-table-data-preview-open = Applies inside the open transaction — a failure undoes only this edit, and the commit is separate.
+db-table-data-preview-own = Applies in one transaction and commits. If any statement affects other than one row, everything is rolled back.
+db-table-data-preview-open = Applies inside the open transaction. A failure undoes only this edit, and the commit is separate.
 # $count: statements
 db-table-data-preview-statements = { $count ->
     [one] { $count } statement
@@ -75,16 +75,16 @@ db-table-data-preview-applying = Applying…
 ## Apply failures
 
 # $change: the change ("Update 1" etc.), $rows: affected rows
-db-table-data-fail-row-count = { $change } affected { $rows } rows — another session may have changed or deleted that row.
-db-table-data-fail-changed = The session changed after the preview — submit again to see a new preview.
+db-table-data-fail-row-count = { $change } affected { $rows } rows. Another session may have changed or deleted that row.
+db-table-data-fail-changed = The session changed after the preview. Submit again to see a new preview.
 # $message: the database's error text
 db-table-data-fail-db = The database refused: { $message }
 # $reason: the Host's reason name, $column: column name (empty if none)
 db-table-data-fail-invalid = This change is not accepted ({ $reason }{ $column })
 db-table-data-undone-edit = Nothing changed (the edit transaction was rolled back).
-db-table-data-undone-savepoint = Only this edit was undone — earlier changes in the open transaction remain.
-db-table-data-undone-transaction = The server ended the whole transaction — see the session notice.
-db-table-data-undone-unknown = It is not known whether it was undone — check the table over another connection.
+db-table-data-undone-savepoint = Only this edit was undone. Earlier changes in the open transaction remain.
+db-table-data-undone-transaction = The server ended the whole transaction. See the session notice.
+db-table-data-undone-unknown = It is not known whether it was undone. Check the table over another connection.
 # $index: from 1
 db-table-data-change-update = Update { $index }
 db-table-data-change-insert = Insert { $index }

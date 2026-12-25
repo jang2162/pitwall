@@ -61,7 +61,7 @@ const machineLine = () =>
 
 it("names the remote machine in a remote askpass dialog", () => {
   render("mini");
-  expect(machineLine()?.textContent).toBe("mini 의 git · ssh 가 묻는다");
+  expect(machineLine()?.textContent).toBe("요청한 머신: mini");
   act(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = "";
@@ -579,9 +579,7 @@ describe("the lock right after it opens", () => {
 
   it("says ssh asks and names the host apart from the text the other side sent", () => {
     ask({ text: "Remote host: production\npassword: ", remoteHost: "build-server" });
-    expect(dialog().querySelector("h2")?.textContent).toBe(
-      "원격 호스트에 붙는 ssh 가 인증 정보를 묻는다",
-    );
+    expect(dialog().querySelector("h2")?.textContent).toBe("ssh 인증 정보 입력");
     const host = dialog().querySelector("[data-testid=git-askpass-host]")!;
     expect(host.textContent).toBe("원격 호스트: build-server");
     const sent = [...dialog().querySelectorAll("p")].find((p) =>
@@ -593,7 +591,7 @@ describe("the lock right after it opens", () => {
 
     // git 의 질문에 실린 이름은 읽지 않는다 — 다른 머신의 Relay 가 보낸 것일 수 있다.
     ask({ remoteHost: "build-server" }, "git");
-    expect(dialog().querySelector("h2")?.textContent).toBe("git 이 인증 정보를 묻는다");
+    expect(dialog().querySelector("h2")?.textContent).toBe("git 인증 정보 입력");
     expect(dialog().querySelector("[data-testid=git-askpass-host]")).toBeNull();
   });
 });

@@ -268,10 +268,7 @@ it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, 
     "프로젝트 전환: demo (⇧⌘P)",
   ]);
   expect(named(TOOLBAR_ACTIONS.branch)).toEqual(["브랜치…: main", "브랜치…: main (⌃⇧B)"]);
-  expect(named(TOOLBAR_ACTIONS.search)).toEqual([
-    "모든 곳에서 찾기: 검색",
-    "모든 곳에서 찾기: 검색 (⇧⇧)",
-  ]);
+  expect(named(TOOLBAR_ACTIONS.search)).toEqual(["통합 검색: 검색", "통합 검색: 검색 (⇧⇧)"]);
   for (const action of [TOOLBAR_ACTIONS.project, TOOLBAR_ACTIONS.branch, TOOLBAR_ACTIONS.search]) {
     const b = button(action)!;
     const shown = b.querySelector("span")!.textContent!;

@@ -679,7 +679,9 @@ it("keeps a dropped machine's tab with its unsaved edits read-only, and saves it
   expect(writes(MINI)).toHaveLength(0);
   expect(writes("local")).toHaveLength(0);
   expect(fake.files.get("local")!.get(FILE)!.text).toBe("local text");
-  expect(document.body.textContent).toContain("이 파일의 머신과 연결이 끊겨 쓰지 않았다");
+  expect(document.body.textContent).toContain(
+    "머신과 연결이 끊겼습니다. 편집은 탭에 남아 있습니다",
+  );
 
   // 다시 붙으면 편집 · 저장이 되고, 저장은 그 머신으로만 간다.
   await link({ state: "connected", machine: MINI });
@@ -699,14 +701,14 @@ it("keeps a dropped machine's tab with its unsaved edits read-only, and saves it
 it("says on the offline notice that the link stopped retrying and retries it", async () => {
   await openBoth();
   await link(RECONNECTING);
-  expect(offlineNotice()?.textContent).not.toContain("저절로 다시 붙지 않는다");
+  expect(offlineNotice()?.textContent).not.toContain("자동으로 다시 연결하지 않습니다");
   expect(document.querySelector("[data-offline-retry]")).toBeNull();
   await link({
     state: "disconnected",
     byUser: false,
     error: { stage: "ssh", kind: "localNetworkBlocked", message: "ssh could not connect" },
   });
-  expect(offlineNotice()?.textContent).toContain("저절로 다시 붙지 않는다");
+  expect(offlineNotice()?.textContent).toContain("자동으로 다시 연결하지 않습니다");
   await act(async () => document.querySelector<HTMLElement>("[data-offline-retry]")!.click());
   await settle();
   const retries = fake.calls.get("local")!.filter((c) => c.method === "remote.retry");
@@ -719,9 +721,9 @@ it("says on the offline notice that the person disconnected the link and retries
   await openBoth();
   await link({ state: "disconnected", byUser: true, error: null });
   const said = offlineNotice()?.textContent ?? "";
-  expect(said).toContain("끊었다");
-  expect(said).toContain("저절로 다시 붙지 않는다");
-  expect(said).not.toContain("다시 붙을 때까지");
+  expect(said).toContain("연결이 해제되어");
+  expect(said).toContain("‘원격 호스트’에서 다시 연결하세요");
+  expect(said).not.toContain("다시 연결될 때까지");
   await act(async () => document.querySelector<HTMLElement>("[data-offline-retry]")!.click());
   await settle();
   const retries = fake.calls.get("local")!.filter((c) => c.method === "remote.retry");
@@ -885,14 +887,14 @@ it("opens a 30 MiB worst-case remote file in chunks without any message over the
       void openTab(dock!, { path: qualify(MINI, "/work/demo/ctl.log"), worktree: REMOTE_MAIN }),
   );
   // 통째로는 ~180 MiB 다 — 16 MiB 조각 여럿이 모두 같은 `version` 으로 온다.
-  await vi.waitFor(() => expect(document.body.textContent).toContain("읽기 전용으로 연다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("읽기 전용입니다"));
   const chunks = callsOf(MINI, "fs.readChunk").filter(
     (c) => c.params.path === "/work/demo/ctl.log",
   );
   expect(chunks.length).toBeGreaterThan(10);
   expect(chunks.slice(1).every((c) => c.params.expectedVersion === "1:" + text.length)).toBe(true);
   expect(callsOf(MINI, "fs.read").filter((c) => c.params.length === undefined)).toHaveLength(0);
-  expect(document.body.textContent).not.toContain("열지 않는다");
+  expect(document.body.textContent).not.toContain("열 수 없습니다");
   expect(fake.largest).toBeLessThanOrEqual(16 * MIB + 64 * 1024);
   expect(fake.dropped).toHaveLength(0);
   expect(member().closed).toBe(false);
@@ -907,7 +909,9 @@ it("does not open a remote file over 50 MiB, just like this machine's", async ()
     async () =>
       void openTab(dock!, { path: qualify(MINI, "/work/demo/big.log"), worktree: REMOTE_MAIN }),
   );
-  await vi.waitFor(() => expect(document.body.textContent).toContain("50 MiB 를 넘는 파일이라"));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("50 MiB가 넘는 파일은 열 수 없습니다"),
+  );
   // 열지 않은 큰 파일의 안내다 — [앞부분 보기] · [hex] 는 범위 읽기라 링크 틀 안이다.
   expect(document.querySelector("[data-notice-action=head]")).not.toBeNull();
   expect(callsOf(MINI, "fs.readChunk")).toHaveLength(0);
@@ -992,7 +996,7 @@ it("refuses to send more than 50 MiB to the remote machine", async () => {
   const remote = await openBoth();
   await replace(remote, "a".repeat(50 * MIB + 1));
   await saveActive();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("보내지 않았다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("원격 저장 한도("));
   expect(callsOf(MINI, "fs.writeChunk")).toHaveLength(0);
   expect(writes(MINI)).toHaveLength(0);
   expect(fake.files.get(MINI)!.get(FILE)!.text).toBe("remote text");

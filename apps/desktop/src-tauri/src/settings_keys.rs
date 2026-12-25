@@ -13,7 +13,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::update::CHANNEL_KEY,
         KeyKind::Choice(&["stable", "preview"]),
-        "자동 업데이트 채널: stable 또는 preview",
+        "업데이트 채널(stable, preview)",
         "Automatic update channel: stable or preview",
     )
     .default_value(KeyDefault::Text("stable"))
@@ -22,7 +22,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::update::CHECK_ON_STARTUP_KEY,
         KeyKind::Bool,
-        "앱을 시작할 때 새 버전이 있는지 확인한다(GitHub 에 요청한다). 꺼도 메뉴의 「업데이트 확인…」 은 된다",
+        "앱을 시작할 때 새 버전 확인(GitHub에 접속)",
         "Check for a new version when the app starts (sends a request to GitHub). Check for Updates… in the menu works even when this is off",
     )
     .default_value(KeyDefault::Bool(true))
@@ -31,7 +31,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::diag::CRASH_REPORTS_KEY,
         KeyKind::Bool,
-        "크래시 리포트 전송 동의. 아직 보내지 않는다 — 진단 정보 복사에만 실린다(전송은 v1.0 뒤)",
+        "크래시 리포트 전송 동의. 아직 전송하지 않으며 ‘진단 정보 복사’에만 표시됩니다",
         "Consent to send crash reports. Nothing is sent yet; the value only appears in Copy Diagnostic Info (sending comes after v1.0)",
     )
     .default_value(KeyDefault::Bool(false))
@@ -40,7 +40,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "editor.font_family",
         KeyKind::Text,
-        "코드 글꼴(CSS font-family 값). 없으면 시스템 고정폭(SF Mono → Menlo → Consolas → DejaVu Sans Mono)",
+        "코드 글꼴(CSS font-family). 비워 두면 시스템 고정폭 글꼴",
         "Code font (a CSS font-family value). Without it the system monospace font (SF Mono, Menlo, Consolas, DejaVu Sans Mono)",
     )
     .agent_writable(),
@@ -55,7 +55,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "lsp.lightbulb",
         KeyKind::Bool,
-        "커서 줄에 코드 액션이 있으면 거터에 전구를 둔다",
+        "코드 액션이 있는 줄에 전구 표시",
         "Shows a light bulb in the gutter when the cursor line has code actions",
     )
     .default_value(KeyDefault::Bool(true))

@@ -38,7 +38,6 @@ export function mcpStrings(t: Translate) {
       approvalsOpen: (agent: string, tool: string) =>
         t("mcp-activity-approvals-open", { agent, tool }),
       logTitle: t("mcp-activity-log-title"),
-      logScope: t("mcp-activity-log-scope"),
       machine: t("mcp-activity-machine"),
       machineOffline: t("mcp-activity-machine-offline"),
       column: {
@@ -154,7 +153,6 @@ export function mcpStrings(t: Translate) {
     /** 설정 > MCP(M5-15, settings/mcp-section.tsx). */
     settings: {
       title: t("mcp-settings-title"),
-      intro: t("mcp-settings-intro"),
       loading: t("mcp-settings-loading"),
       failed: (error: string) => t("mcp-settings-failed", { error }),
       openFile: t("mcp-settings-open-file"),

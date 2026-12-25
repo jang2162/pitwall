@@ -456,7 +456,7 @@ it("names both real machines in the confirmation and writes only through the tar
   // 원본의 커밋 안 한 변경 · 대상에서 도는 실행을 알린다(막지 않는다).
   expect(dialog.querySelector("[data-send-note=uncommitted]")).not.toBeNull();
   expect(dialog.querySelector("[data-send-note=busy]")?.textContent).toContain(
-    "실행 1개 · 터미널 0개",
+    "실행 1개와 터미널 0개",
   );
 
   await act(async () => dialog.querySelector<HTMLButtonElement>("[data-send-go]")!.click());
@@ -477,7 +477,7 @@ it("names both real machines in the confirmation and writes only through the tar
     { bundleId: "b-1", source: "local", target: { machine: MINI, worktree: null } },
   ]);
   const done = await vi.waitFor(() => {
-    const found = toastWith("mini 에 만들고 체크아웃했다");
+    const found = toastWith("mini에 feat 브랜치를 만들고 체크아웃했습니다");
     expect(found).toBeDefined();
     return found!;
   });
@@ -490,7 +490,7 @@ it("stops on a diverged target, shows git's text and says the target is unchange
   await mount();
   await sendTo(MINI);
   const toast = await vi.waitFor(() => {
-    const found = toastWith("대상은 바뀌지 않았다");
+    const found = toastWith("대상은 변경되지 않았습니다");
     expect(found).toBeDefined();
     return found!;
   });
@@ -583,7 +583,7 @@ it("asks about the remote checkout's unsaved document when receiving into it", a
   const hooks = confirm()!.querySelector<HTMLElement>("[data-send-note=hooks]");
   expect(hooks?.dataset.machine).toBe(MINI);
   expect(hooks?.textContent).toBe(
-    "mini 의 git 이 가져오기 · 전환 · fast-forward 하며 그 저장소의 훅을 돌린다. core.hooksPath 가 작업 트리 안을 가리키면 그것은 가져오는 커밋에 딸려 온 훅이다",
+    "가져오는 동안 mini에서 저장소의 git 훅이 실행됩니다. core.hooksPath가 작업 트리 안이면 가져온 커밋에 포함된 훅이 실행될 수 있습니다.",
   );
   await act(async () => go.click());
   // 맞추기가 바꿀 `src/main.rs` 는 그 머신의 미저장 문서다 — 묻는다.
@@ -678,11 +678,11 @@ it("opens Run There and Terminal There on the target checkout", async () => {
   await mount();
   await sendTo(MINI);
   const toast = await vi.waitFor(() => {
-    const found = toastWith("거기서 실행");
+    const found = toastWith("대상에서 실행");
     expect(found).toBeDefined();
     return found!;
   });
-  for (const label of ["거기서 실행", "거기서 터미널"]) {
+  for (const label of ["대상에서 실행", "대상에서 터미널 열기"]) {
     const button = [...toast.querySelectorAll<HTMLButtonElement>("button")].find(
       (b) => b.textContent === label,
     )!;
@@ -847,7 +847,9 @@ it("keeps listening to a linked member after a send there lets go of it, on the 
   const opened = fake.memberConnects;
   await sendTo(MINI);
   await vi.waitFor(() => expect(mini.repo.branches.get("feat")).toBe("c1"));
-  await vi.waitFor(() => expect(toastWith("mini 에 만들고 체크아웃했다")).toBeDefined());
+  await vi.waitFor(() =>
+    expect(toastWith("mini에 feat 브랜치를 만들고 체크아웃했습니다")).toBeDefined(),
+  );
   await settle();
   expect(mini.listeners()).toBe(1);
   expect(fake.memberConnects).toBe(opened);

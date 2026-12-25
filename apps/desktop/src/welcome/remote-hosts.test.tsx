@@ -351,6 +351,10 @@ async function click(el: Element) {
 const button = (text: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === text);
 
+/** 확인 창의 단추. 목록의 단추와 글이 같다. */
+const answer = (text: string) =>
+  [...document.querySelectorAll("[role=alertdialog] button")].find((b) => b.textContent === text)!;
+
 async function openRemoteTab() {
   await mount();
   await click(button("원격 호스트")!);
@@ -378,7 +382,7 @@ it("connects through one remote.connect stream, shows each stage and the stage t
   expect(stageMark("ssh")).toBe("done");
   expect(stageMark("install")).toBe("active");
   expect(stageMark("daemon")).toBe("pending");
-  expect(document.body.textContent).toContain("붙는 중 — 설치");
+  expect(document.body.textContent).toContain("연결 중: 설치");
 
   await push({
     state: "disconnected",
@@ -398,8 +402,9 @@ it("connects through one remote.connect stream, shows each stage and the stage t
   expect(host.calls.find((c) => c.method === "remote.retry")!.params).toEqual({ name: "mini" });
 
   await push({ state: "connected", machine: "SHA256:abc" });
-  expect(stageMark("handshake")).toBe("done");
-  await click(button("끊기")!);
+  // 연결된 뒤에는 단계를 보이지 않는다.
+  expect(document.querySelector("[data-stage]")).toBeNull();
+  await click(button("연결 해제")!);
   await vi.waitFor(() =>
     expect(host.calls.filter((c) => c.method === "remote.disconnect")).toHaveLength(1),
   );
@@ -426,7 +431,7 @@ it("offers only trusting the new machine when another machine answered", async (
   await openRemoteTab();
   expect(document.body.textContent).toContain("SHA256:old");
   expect(button("연결")).toBeUndefined();
-  await click(button("이 머신을 새로 믿기")!);
+  await click(button("이 머신을 새로 신뢰")!);
   await vi.waitFor(() =>
     expect(host.calls.find((c) => c.method === "remote.trustMachine")?.params).toEqual({
       name: "mini",
@@ -555,10 +560,12 @@ it("does not tick a direct connection that was not tried", async () => {
   host.hosts = [{ ...mini(), via: "ssh", directTried: false }];
   host.relays = relaysOf([]);
   await connectMini();
+  // 단계는 연결된 동안에는 보이지 않는다 — 다시 연결하는 동안 지난 단계의 표시를 본다.
+  await push({ state: "resuming", machine: "SHA256:abc" });
   const direct = document.querySelector("[data-stage=direct]")!;
   expect(direct.getAttribute("data-mark")).toBe("skipped");
   expect(direct.textContent).not.toContain("✓");
-  expect(direct.getAttribute("title")).toBe("이번 연결에서 해 보지 않았다");
+  expect(direct.getAttribute("title")).toBe("이번 연결에서는 시도하지 않음");
   expect(stageMark("ssh")).toBe("done");
 
   act(() => root?.unmount());
@@ -567,6 +574,7 @@ it("does not tick a direct connection that was not tried", async () => {
   host.connects.clear();
   host.hosts = [{ ...mini(), via: "direct", directTried: true, directStood: true }];
   await connectMini();
+  await push({ state: "resuming", machine: "SHA256:abc" });
   expect(stageMark("direct")).toBe("done");
   expect(document.querySelector("[data-stage=direct]")!.textContent).toContain("✓");
   expect(stageMark("ssh")).toBe("skipped");
@@ -590,9 +598,9 @@ it("tells the person to allow the local network when macOS blocked it", async ()
   expect(said).toContain("SSH 단계에서 실패");
   expect(said).toContain("개인정보 보호 및 보안 → 로컬 네트워크");
   // V1 실기 1회차 F-3: 잠에서 깬 직후의 일시 실패도 같은 오류라 단정하지 않고, 멈췄다는 것을 말한다.
-  expect(said).toContain("막았을 수 있다");
-  expect(said).toContain("저절로 다시 붙지 않는다");
-  expect(said.split("[다시 시도]")).toHaveLength(2);
+  expect(said).toContain("차단했을 수 있습니다");
+  expect(said).toContain("자동으로 다시 연결하지 않습니다");
+  expect(said).not.toContain("‘다시 시도’를 누르세요");
   expect(button("다시 시도")).toBeDefined();
 });
 
@@ -612,12 +620,12 @@ it("keeps counting the retries and names the local network setting while reconne
     },
   });
   const said = document.querySelector("[data-testid=remote-status]")!.textContent;
-  expect(said).toContain("다시 붙는 중 — 4초 뒤 (3번째)");
+  expect(said).toContain("4초 뒤 다시 연결(3번째)");
   expect(said).toContain("로컬 네트워크");
-  expect(said).not.toContain("저절로 다시 붙지 않는다");
+  expect(said).not.toContain("자동으로 다시 연결하지 않습니다");
   // 다시 붙는 중에는 [다시 시도] 단추가 없다 — 허용을 켜면 다음 시도에서 저절로 붙는다(리뷰 R-1).
   expect(said).not.toContain("다시 시도");
-  expect(said).toContain("다음 시도에서 저절로 붙는다");
+  expect(said).toContain("켜면 자동으로 다시 연결합니다");
   expect(button("다시 시도")).toBeUndefined();
 });
 
@@ -638,9 +646,9 @@ it("offers Retry for a link another window held that stopped on a failure", asyn
   ];
   await openRemoteTab();
   const said = document.querySelector("[data-testid=remote-status]")!.textContent;
-  expect(said).toContain("저절로 다시 붙지 않는다");
+  expect(said).toContain("자동으로 다시 연결하지 않습니다");
   // 실패 글이 이미 [다시 시도] 를 말하면 멈춤 글은 그 단추를 되풀이하지 않는다(리뷰 P-4).
-  expect(said.split("[다시 시도]")).toHaveLength(2);
+  expect(said.split("‘다시 시도’")).toHaveLength(2);
   expect(button("연결")).toBeUndefined();
   await click(button("다시 시도")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(1));
@@ -699,12 +707,12 @@ it("shows the old relay daemons of the link and stops one with exactly the value
   host.relays = relaysOf(host.remoteOld);
   await connectMini();
   const text = document.querySelector("[data-testid=remote-relays]")!.textContent;
-  expect(text).toContain("옛 판 Relay 0.9.0 에 실행 1개 · 터미널 2개가 남았다.");
-  expect(text).toContain("옛 판 Relay 0.8.0 이 답하지 않는다");
+  expect(text).toContain("이전 버전 Relay 0.9.0에 실행 1개와 터미널 2개가 남아 있습니다.");
+  expect(text).toContain("이전 버전 Relay 0.8.0: 응답이 없어 종료할 수 없습니다");
   // 다른 Desktop 이 붙은 옛 판은 그 수와 「그 연결도 끊긴다」, 단추 글도 다르다.
   const sharedRow = document.querySelector(`[data-old-relay="${shared.file}"]`)!;
-  expect(sharedRow.textContent).toContain("다른 Desktop 연결 2개가 이 옛 판에 붙어 있다");
-  expect(button("옛 판 끝내기 (연결 2개도 끊김)")).toBeDefined();
+  expect(sharedRow.textContent).toContain("다른 Desktop 2대도 이 Relay에 연결되어 있습니다");
+  expect(button("이전 버전 종료(연결 2개도 끊김)")).toBeDefined();
   // 답하지 않는 옛 판에는 끝내기 단추가 없다.
   expect(document.querySelector("[data-silent-relay] button")).toBeNull();
 
@@ -712,13 +720,15 @@ it("shows the old relay daemons of the link and stops one with exactly the value
   await click(row.querySelector("button")!);
   await vi.waitFor(() => expect(stops()).toHaveLength(1));
   expect(stops()[0]).toEqual({ name: "mini", machine: "SHA256:abc", seen: OLD });
-  await vi.waitFor(() => expect(document.body.textContent).toContain("옛 판 Relay 를 끝냈다."));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("이전 버전 Relay를 종료했습니다."),
+  );
   await vi.waitFor(() =>
     expect(document.querySelector(`[data-old-relay="${OLD.file}"]`)).toBeNull(),
   );
 
   // 다른 Desktop 이 붙은 옛 판도 보인 값(붙은 링크 수 포함) 그대로 싣는다.
-  await click(button("옛 판 끝내기 (연결 2개도 끊김)")!);
+  await click(button("이전 버전 종료(연결 2개도 끊김)")!);
   await vi.waitFor(() => expect(stops()).toHaveLength(2));
   expect(stops()[1]).toEqual({ name: "mini", machine: "SHA256:abc", seen: shared });
 });
@@ -730,17 +740,19 @@ it("does not stop an old daemon that changed after it was seen and asks again wi
   // 사람이 본 뒤 원격에서 터미널이 하나 늘었다(화면은 아직 옛 수).
   const grown = { ...OLD, terminals: 3 };
   host.remoteOld = [grown];
-  await click(button("옛 판 끝내기")!);
+  await click(button("이전 버전 종료")!);
   await vi.waitFor(() => expect(stops()).toHaveLength(1));
   expect(stops()[0]).toEqual({ name: "mini", machine: "SHA256:abc", seen: OLD });
   await vi.waitFor(() =>
-    expect(document.body.textContent).toContain("본 뒤에 바뀌어 끝내지 않았다"),
+    expect(document.body.textContent).toContain("수가 변경되어 종료하지 않았습니다"),
   );
-  await vi.waitFor(() => expect(document.body.textContent).toContain("터미널 3개가 남았다"));
-  await click(button("옛 판 끝내기")!);
+  await vi.waitFor(() => expect(document.body.textContent).toContain("터미널 3개가 남아 있습니다"));
+  await click(button("이전 버전 종료")!);
   await vi.waitFor(() => expect(stops()).toHaveLength(2));
   expect(stops()[1]).toEqual({ name: "mini", machine: "SHA256:abc", seen: grown });
-  await vi.waitFor(() => expect(document.body.textContent).toContain("옛 판 Relay 를 끝냈다."));
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("이전 버전 Relay를 종료했습니다."),
+  );
 });
 
 it("links the pitwall command only when the person ticks it, on the machine it surveyed", async () => {
@@ -772,16 +784,16 @@ it("says under 끊기 that the relay still holds the machine's runs while reconn
   await click(button("연결")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(1));
   await push({ state: "connected", machine: "SHA256:abc" });
-  expect(document.body.textContent).not.toContain("이어 붙기 시한");
+  expect(document.body.textContent).not.toContain("2분 동안 유지됩니다");
   await push({
     state: "reconnecting",
     attempt: 1,
     retryInMs: 1000,
     error: { stage: "handshake", kind: "link", message: "x" },
   });
-  expect(button("끊기")).toBeDefined();
+  expect(button("연결 해제")).toBeDefined();
   expect(document.body.textContent).toContain(
-    "끊어도 Relay 가 이어 붙기 시한(2분) 동안 그 머신의 실행 · 터미널을 쥐고 있다.",
+    "연결을 해제해도 원격의 실행과 터미널은 2분 동안 유지됩니다.",
   );
 });
 
@@ -793,7 +805,7 @@ it("locks the pitwall command box and says why when another file sits there", as
   )!;
   expect(box.disabled).toBe(true);
   expect(document.body.textContent).toContain(
-    "~/.local/bin/pitwall 에 다른 파일이 있어 두지 않는다.",
+    "~/.local/bin/pitwall에 다른 파일이 있어 설치할 수 없습니다.",
   );
   await click(box);
   expect(host.calls.some((c) => c.method === "remote.linkCommand")).toBe(false);
@@ -816,7 +828,7 @@ it("shows the old relay versions only while the host is connected", async () => 
   ] satisfies RemoteStatus[]) {
     await push(status);
     expect(document.querySelector("[data-testid=remote-relays]")).toBeNull();
-    expect(button("옛 판 끝내기")).toBeUndefined();
+    expect(button("이전 버전 종료")).toBeUndefined();
   }
   await push({ state: "connected", machine: "SHA256:abc" });
   await vi.waitFor(() =>
@@ -831,11 +843,11 @@ it("keeps Disconnect while the link resumes", async () => {
   await vi.waitFor(() => expect(host.connects.size).toBe(1));
   await push({ state: "resuming", machine: "SHA256:abc" });
   expect(document.querySelector("[data-testid=remote-status]")!.textContent).toContain(
-    "이어 붙는 중",
+    "다시 연결하는 중",
   );
   // [끊기] 아래 안내(M7-07b) — 이어 붙는 동안 끊어도 Relay 가 시한 동안 쥔다.
-  expect(document.body.textContent).toContain("이어 붙기 시한(2분)");
-  await click(button("끊기")!);
+  expect(document.body.textContent).toContain("원격의 실행과 터미널은 2분 동안 유지됩니다");
+  await click(button("연결 해제")!);
   await vi.waitFor(() =>
     expect(host.calls.filter((c) => c.method === "remote.disconnect")).toHaveLength(1),
   );
@@ -892,7 +904,7 @@ it("lists the host's port forwards with the reason a setting was not opened and 
   expect(rows[1]!.querySelector("[data-testid=remote-forward-traffic]")).toBeNull();
   // 설정에 새로 더한 포워딩은 붙어 있는 호스트에 곧바로 열린다는 안내(M7-30 · A13 → V1-07 · G3).
   expect(document.querySelector("[data-testid=remote-forwards-settings-hint]")!.textContent).toBe(
-    "설정에 더한 포워딩은 붙어 있는 호스트에 곧바로 열린다.",
+    "설정에 추가한 포워딩은 연결된 호스트에서 바로 열립니다.",
   );
   await click(rows[0]!.querySelector("[data-testid=remote-forward-off]")!);
   expect(host.calls.find((c) => c.method === "remote.forward.close")?.params).toEqual({ id: 1 });
@@ -935,19 +947,19 @@ it("lists the relay's devices with role and times and unpairs one after asking, 
     machine: "SHA256:abc",
   });
   const tv = panel.querySelector('[data-device="SHA256:tv"]')!;
-  expect(tv.textContent).toContain("readonly — 조회만");
-  expect(tv.textContent).toContain("마지막 접속");
-  expect(panel.querySelector('[data-device="SHA256:me"]')!.textContent).toContain("이 Desktop");
+  expect(tv.textContent).toContain("readonly(조회만)");
+  expect(tv.textContent).toContain("마지막 사용");
+  expect(panel.querySelector('[data-device="SHA256:me"]')!.textContent).toContain("이 기기");
   expect(panel.querySelector('[data-device="SHA256:me"]')!.textContent).toContain(
-    "마지막 접속 없음",
+    "마지막 사용 없음",
   );
 
   await click(tv.querySelector("button")!);
   expect(unpairs()).toHaveLength(0);
   expect(document.querySelector("[role=alertdialog]")!.textContent).toContain(
-    "tv 을 해제하면 그 기기의 연결 · 터미널이 곧바로 끊기고",
+    "‘tv’ 기기의 연결과 터미널이 바로 끊기고",
   );
-  await click(button("해제한다")!);
+  await click(answer("해제"));
   await vi.waitFor(() => expect(unpairs()).toHaveLength(1));
   expect(unpairs()[0]).toEqual({ name: "mini", machine: "SHA256:abc", device: "SHA256:tv" });
   await vi.waitFor(() => expect(document.querySelector('[data-device="SHA256:tv"]')).toBeNull());
@@ -962,11 +974,11 @@ it("warns before this desktop unpairs itself as the last owner but does not bloc
   const me = document.querySelector('[data-device="SHA256:me"]')!;
   await click(me.querySelector("button")!);
   const ask = document.querySelector("[role=alertdialog]")!;
-  expect(ask.textContent).toContain("마지막 owner 기기다");
-  expect(ask.textContent).toContain("SSH 로 다시 페어링");
+  expect(ask.textContent).toContain("이 기기는 Relay의 마지막 owner입니다");
+  expect(ask.textContent).toContain("SSH로 다시 페어링");
   // [취소] 가 처음 포커스다.
   expect(document.activeElement?.textContent).toBe("취소");
-  await click(button("해제한다")!);
+  await click(answer("해제"));
   await vi.waitFor(() => expect(unpairs()).toHaveLength(1));
 });
 
@@ -984,7 +996,7 @@ it("shows a pairing code for the chosen role on screen only", async () => {
     select.value = "mobile";
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await click(button("코드 띄우기")!);
+  await click(button("코드 만들기")!);
   await vi.waitFor(() =>
     expect(document.querySelector("[data-testid=pairing-code]")?.textContent).toContain("042 917"),
   );
@@ -1002,7 +1014,7 @@ it("takes an expired pairing code off the screen", async () => {
   host.devices = [device({ you: true })];
   await openDevices();
   host.codeExpiresAt = Date.now() + 400;
-  await click(button("코드 띄우기")!);
+  await click(button("코드 만들기")!);
   await vi.waitFor(() =>
     expect(document.querySelector("[data-testid=pairing-code]")?.textContent).toContain("042 917"),
   );
@@ -1031,11 +1043,11 @@ function field(label: string): HTMLInputElement {
 
 it("pairs a manually placed relay with an address picked from the search and a 6-digit code", async () => {
   await openRemoteTab();
-  await click(button("코드로 Relay 붙이기…")!);
-  await click(button("검색")!);
+  await click(button("코드로 연결…")!);
+  await click(button("주변 검색")!);
   const picked = document.querySelector('[data-discovered="mini.tail1234.ts.net"]')!;
   expect(picked.textContent).toContain("Tailscale");
-  expect(picked.textContent).toContain("응답함(누구인지는 페어링이 확인한다)");
+  expect(picked.textContent).toContain("응답함(신원은 페어링할 때 확인)");
   expect(document.querySelector('[data-discovered="192.168.1.30"]')!.textContent).toContain(
     "응답 없음",
   );
@@ -1043,7 +1055,7 @@ it("pairs a manually placed relay with an address picked from the search and a 6
   expect(field("주소").value).toBe("mini.tail1234.ts.net");
   // 이미 있는 이름(mini)은 고를 수 없다 — 다른 이름을 준다.
   expect(button("페어링")!.disabled).toBe(true);
-  await type(field("이 호스트의 이름"), "mini-direct");
+  await type(field("호스트 이름"), "mini-direct");
   await type(field("코드"), "135 79");
   expect(button("페어링")!.disabled).toBe(true);
   // 틀린 코드면 Host 의 거절을 보인다(코드는 글에 없다).
@@ -1067,7 +1079,7 @@ it("pairs a manually placed relay with an address picked from the search and a 6
   await vi.waitFor(() =>
     expect(
       document.querySelector("[data-testid=remote-direct] [role=status]")!.textContent,
-    ).toContain("mini-direct 을 더했다"),
+    ).toContain("‘mini-direct’ 호스트를 추가했습니다"),
   );
   // 코드는 칸에서 지운다.
   expect(field("코드").value).toBe("");
@@ -1112,10 +1124,9 @@ it("makes the relay resident only when the person ticks it, and really turns it 
   );
   // 판을 올려도 상주는 새 판이 잇는다 — 껐다 켜라는 안내는 없다(V1-08 — 판 독립 진입점). 두 언어 모두.
   const hint = document.querySelector("[data-testid=remote-resident-hint]")!.textContent!;
-  expect(hint).toContain("새 판이 이어 띄운다");
-  expect(hint).not.toContain("껐다가 다시 켠다");
+  expect(hint).not.toContain("껐다가 다시 켜세요");
   const enHint = welcomeStrings(bundledTranslator("en")).remote.residentHint;
-  expect(enHint).toContain("carries on with the new version");
+  expect(enHint).toContain("loginctl enable-linger");
   expect(enHint).not.toContain("turn it off and on");
   await click(document.querySelector("[data-testid=remote-resident] input")!);
   await vi.waitFor(() => expect(host.resident).toBe(false));
@@ -1136,7 +1147,7 @@ it("warns in the device section when the relay listens on every interface", asyn
   host.listen = { port: 7420, interfaces: ["all"], wide: true, addresses: ["203.0.113.7:7420"] };
   await openDevices();
   expect(document.querySelector("[data-testid=relay-listen-wide]")!.textContent).toContain(
-    "모든 인터페이스(공인 주소 포함)",
+    "공인 주소를 포함한 모든 네트워크",
   );
   expect(document.querySelector("[data-testid=relay-listen]")!.textContent).toContain(
     "203.0.113.7:7420",
@@ -1153,7 +1164,7 @@ it("says when agent sessions hold the host's link though no window uses it", asy
     expect(el).not.toBeNull();
     return el!;
   });
-  expect(badge.textContent).toBe("에이전트 세션 2개가 쓰는 중");
+  expect(badge.textContent).toBe("에이전트 세션 2개 사용 중");
   expect(badge.title).toContain("창을 모두 닫아도");
   expect(host.connects.size).toBe(0);
 });
@@ -1179,11 +1190,13 @@ it("offers Disconnect, the devices and the resident box for a link another windo
   ];
   host.relays = relaysOf([]);
   await openRemoteTab();
-  await vi.waitFor(() => expect(button("끊기")).toBeDefined());
+  await vi.waitFor(() => expect(button("연결 해제")).toBeDefined());
   expect(button("연결")).toBeUndefined();
   expect(button("기기")).toBeDefined();
-  await vi.waitFor(() => expect(document.body.textContent).toContain("이 머신에 상주시키기"));
-  await click(button("끊기")!);
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("로그인할 때 Relay 자동 실행"),
+  );
+  await click(button("연결 해제")!);
   await confirmDisconnect();
   await vi.waitFor(() => expect(disconnects()).toHaveLength(1));
   expect(host.connects.size).toBe(0);
@@ -1196,7 +1209,7 @@ async function confirmDisconnect() {
     expect(asking()).not.toBeNull();
     return asking()!;
   });
-  await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "끊기")!);
+  await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "연결 해제")!);
 }
 
 // 후속 A 판정(끊기 전 묻기): 다른 창이나 에이전트 세션이 그 링크를 쓰면 [끊기] 가 먼저 그 수를 묻는다. [취소] 면 끊지 않는다.
@@ -1210,17 +1223,19 @@ it("asks before it disconnects a link other windows and agent sessions use", asy
     },
   ];
   await openRemoteTab();
-  await click((await vi.waitFor(() => button("끊기")!))!);
+  await click((await vi.waitFor(() => button("연결 해제")!))!);
   const ask = await vi.waitFor(() => {
     expect(asking()).not.toBeNull();
     return asking()!;
   });
-  expect(ask.textContent).toContain("다른 프로젝트 탭 2개 · 에이전트 1개가 이 연결을 쓴다");
+  expect(ask.textContent).toContain(
+    "다른 프로젝트 탭 2개 · 에이전트 1개에서 이 연결을 사용 중입니다",
+  );
   expect(disconnects()).toHaveLength(0);
   await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
   expect(asking()).toBeNull();
   expect(disconnects()).toHaveLength(0);
-  await click(button("끊기")!);
+  await click(button("연결 해제")!);
   await confirmDisconnect();
   await vi.waitFor(() => expect(disconnects()).toHaveLength(1));
 });
@@ -1230,12 +1245,12 @@ it("names only agent sessions when no other window uses the link", async () => {
     { ...mini({ state: "connected", machine: "SHA256:abc" }), otherWindows: 0, agentSessions: 1 },
   ];
   await openRemoteTab();
-  await click((await vi.waitFor(() => button("끊기")!))!);
+  await click((await vi.waitFor(() => button("연결 해제")!))!);
   const ask = await vi.waitFor(() => {
     expect(asking()).not.toBeNull();
     return asking()!;
   });
-  expect(ask.textContent).toContain("에이전트 1개가 이 연결을 쓴다");
+  expect(ask.textContent).toContain("에이전트 1개에서 이 연결을 사용 중입니다");
   expect(ask.textContent).not.toContain("다른 프로젝트 탭");
 });
 
@@ -1247,7 +1262,7 @@ it("disconnects at once when only this window uses the link", async () => {
   // Host 는 부른 창(이 웰컴 창)을 「다른 창」 에서 뺀다.
   host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), otherWindows: 0 }];
   await push({ state: "connected", machine: "SHA256:abc" });
-  await click(button("끊기")!);
+  await click(button("연결 해제")!);
   await vi.waitFor(() => expect(disconnects()).toHaveLength(1));
   expect(asking()).toBeNull();
 });
@@ -1256,14 +1271,14 @@ it("disconnects at once when only this window uses the link", async () => {
 it("asks before it disconnects when it could not read who uses the link", async () => {
   host.hosts = [{ ...mini({ state: "connected", machine: "SHA256:abc" }), otherWindows: 0 }];
   await openRemoteTab();
-  await vi.waitFor(() => expect(button("끊기")).toBeDefined());
+  await vi.waitFor(() => expect(button("연결 해제")).toBeDefined());
   host.listFails = true;
-  await click(button("끊기")!);
+  await click(button("연결 해제")!);
   const ask = await vi.waitFor(() => {
     expect(asking()).not.toBeNull();
     return asking()!;
   });
-  expect(ask.textContent).toContain("쓰고 있을 수 있다");
+  expect(ask.textContent).toContain("사용 중일 수 있습니다");
   expect(disconnects()).toHaveLength(0);
 });
 
@@ -1281,7 +1296,7 @@ it("offers Disconnect for a link another window holds while it reconnects", asyn
     },
   ];
   await openRemoteTab();
-  await vi.waitFor(() => expect(button("끊기")).toBeDefined());
+  await vi.waitFor(() => expect(button("연결 해제")).toBeDefined());
   expect(button("연결")).toBeUndefined();
-  expect(document.body.textContent).toContain("이어 붙기 시한(2분)");
+  expect(document.body.textContent).toContain("원격의 실행과 터미널은 2분 동안 유지됩니다");
 });

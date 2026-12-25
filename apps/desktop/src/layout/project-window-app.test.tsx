@@ -254,7 +254,7 @@ it("shows a demo task's progress in the status bar and stops it with the cancel 
   expect(item.textContent).toContain("10%");
   expect(item.querySelector("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("10");
 
-  const cancel = item.querySelector<HTMLButtonElement>('button[aria-label="「demo」 취소"]')!;
+  const cancel = item.querySelector<HTMLButtonElement>('button[aria-label="‘demo’ 취소"]')!;
   await act(async () => cancel.click());
   await settle();
   expect(host.cancelled).toEqual([7]);
@@ -310,12 +310,12 @@ it("toasts an error, keeps it in the notifications tool window and badges the no
   await settle();
 
   const toasts = toastNodes().map((t) => t.textContent);
-  expect(toasts.some((t) => t?.includes("작업을 시작하지 못했다"))).toBe(true);
+  expect(toasts.some((t) => t?.includes("작업을 시작하지 못했습니다"))).toBe(true);
   expect(toasts.some((t) => t?.includes("작업 실패: index") && t.includes("disk gone"))).toBe(true);
   expect(badge()).toBe("2");
   // 배지는 읽히지 않고(aria-hidden) 단추 이름이 수를 함께 읽는다 — 숫자만 읽히지 않게.
   expect(bell().querySelector("[data-badge]")!.getAttribute("aria-hidden")).toBe("true");
-  expect(bell().getAttribute("aria-label")).toBe("알림 — 보지 않은 오류 2개");
+  expect(bell().getAttribute("aria-label")).toBe("알림, 확인하지 않은 오류 2개");
   expect(bell().getAttribute("aria-pressed")).toBe("false");
 
   await act(async () => bell().click());
@@ -352,5 +352,5 @@ it("caps the notifications badge at 99+ and still reads the full count", async (
   });
   await settle();
   expect(badge()).toBe("99+");
-  expect(bell().getAttribute("aria-label")).toBe("알림 — 보지 않은 오류 100개");
+  expect(bell().getAttribute("aria-label")).toBe("알림, 확인하지 않은 오류 100개");
 });

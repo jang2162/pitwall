@@ -377,7 +377,7 @@ it("adds the next occurrence with ⌃G (the word first), drops only the last wit
     [14, 17],
     [27, 30],
   ]);
-  expect(statusText("cursor")).toBe("3 커서 (9자)");
+  expect(statusText("cursor")).toBe("커서 3개 (9자)");
   // 한글 입력 상태에서도 물리 키 자리로 맞춘다.
   await keydown({ code: "KeyG", key: "ㅎ", ctrlKey: true, shiftKey: true });
   expect(ranges()).toEqual([
@@ -449,7 +449,7 @@ it("adds a cursor below for each ↓ while ⌥⌥ is held, and a plain ↓ after
     [17, 17],
   ]);
   expect(view().state.selection.mainIndex).toBe(3);
-  expect(statusText("cursor")).toBe("4 커서");
+  expect(statusText("cursor")).toBe("커서 4개");
   await keyup({ code: "AltLeft", key: "Alt" });
   // 수정 키를 뗀 뒤에는 ⌥ 를 한 번만 누른 ↓ 도 커서를 더하지 않는다(⌥↓ 는 보통 키 — 지금은 바인딩이 없다).
   await keydown({ code: "AltLeft", key: "Alt", altKey: true });
@@ -481,7 +481,7 @@ it("selects a rectangle with ⇧+arrows in column mode (⌘⇧8), turning a shor
     [9, 9],
     [13, 15],
   ]);
-  expect(statusText("cursor")).toBe("3 커서 (4자)컬럼");
+  expect(statusText("cursor")).toBe("커서 3개 (4자)컬럼");
   // 위로 거두면 사각형이 줄어든다.
   await shift("ArrowUp");
   expect(ranges()).toEqual([
@@ -662,7 +662,7 @@ it("selects the occurrences around the caret when ⌃⌘G stops at the cap, and 
   // 커서 자리(351행)의 일치가 주 범위다 — 타이핑이 보이는 자리에서 시작한다.
   expect(view().state.doc.lineAt(view().state.selection.main.from).number).toBe(351);
   expect(document.body.textContent).toContain(
-    `일치가 ${MAX_OCCURRENCES}개를 넘어 커서 주변 ${MAX_OCCURRENCES}곳만 골랐다`,
+    `일치 항목이 ${MAX_OCCURRENCES}개를 넘어 커서 주변 ${MAX_OCCURRENCES}곳만 선택했습니다`,
   );
 });
 

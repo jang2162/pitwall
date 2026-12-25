@@ -44,7 +44,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "mcp.preset",
         KeyKind::Choice(&["read-only", "standard", "full"]),
-        "툴 노출 프리셋: read-only 는 읽기, standard 는 읽기 · 쓰기, full 은 전부. 커밋되는 공유 설정은 좁히기만 한다",
+        "툴 프리셋: read-only는 읽기, standard는 읽기와 쓰기, full은 전체. 공유 설정에서는 줄이기만 할 수 있습니다",
         "Tool exposure preset: read-only exposes read tools, standard read and write, full everything. The committed shared settings only narrow it",
     )
     .default_value(KeyDefault::Text("standard"))
@@ -54,7 +54,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "mcp.tools.*",
         KeyKind::Bool,
-        "툴 하나(이름 또는 glob)를 켜거나 끈다. 없으면 그룹 · 프리셋을 따른다",
+        "툴 사용(이름 또는 glob). 지정하지 않으면 그룹과 프리셋에 따릅니다",
         "Turns one tool (a name or a glob) on or off. Without it the group and preset decide",
     )
     .scope(KeyScope::Both)
@@ -63,7 +63,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "mcp.groups.*",
         KeyKind::Bool,
-        "툴 그룹(project · run · debug · db · git · code · open_with 등)을 켜거나 끈다. 없으면 프리셋을 따른다",
+        "툴 그룹 사용(project, run, debug, db, git, code, open_with 등). 지정하지 않으면 프리셋에 따릅니다",
         "Turns a tool group (project, run, debug, db, git, code, open_with and so on) on or off. Without it the preset decides",
     )
     .scope(KeyScope::Both)
@@ -72,14 +72,14 @@ pw_core::setting_keys! {
     SettingKey::new(
         "mcp.audit.retention_days",
         KeyKind::Int { min: 0, max: 3650 },
-        "MCP 감사 로그를 남겨 두는 날 수. 0 은 지우지 않는다",
+        "에이전트 활동 보관 기간(일). 0은 삭제하지 않음",
         "Days to keep the MCP audit log. 0 keeps it forever",
     )
     .default_value(KeyDefault::Int(90)),
     SettingKey::new(
         "mcp.http.enabled",
         KeyKind::Bool,
-        "MCP Streamable HTTP 엔드포인트(127.0.0.1, Bearer 토큰)를 켠다",
+        "MCP HTTP 연결 허용(127.0.0.1, Bearer 토큰 필요)",
         "Turns on the MCP Streamable HTTP endpoint (127.0.0.1, bearer token)",
     )
     .default_value(KeyDefault::Bool(false))
@@ -88,7 +88,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "mcp.http.port",
         KeyKind::Int { min: 1, max: 65_535 },
-        "MCP HTTP 엔드포인트의 포트. 없으면 데스크톱 7425 · Relay 7426",
+        "MCP HTTP 포트. 비워 두면 데스크톱 7425, Relay 7426",
         "Port of the MCP HTTP endpoint. Without it the desktop uses 7425 and a Relay 7426",
     )
     .default_value(KeyDefault::Int(7425))

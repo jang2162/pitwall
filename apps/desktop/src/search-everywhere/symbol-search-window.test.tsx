@@ -714,12 +714,12 @@ it("draws the index results first when the server is slow and puts the server's 
   await gotoSymbol();
   await type("wid");
   await vi.waitFor(() => expect(rows()).toEqual(["index:Widget", "index:wide"]));
-  expect(notes()).toContain("언어 서버의 결과를 기다리는 중…");
+  expect(notes()).toContain("언어 서버의 응답을 기다리는 중…");
   expect(selectedRow()).toBe("index:Widget");
   await vi.waitFor(() => expect(rows()).toEqual(["lsp:WidgetKind", "lsp:Widget", "index:wide"]), {
     timeout: 3000,
   });
-  expect(notes()).not.toContain("언어 서버의 결과를 기다리는 중…");
+  expect(notes()).not.toContain("언어 서버의 응답을 기다리는 중…");
   // 첫 줄에서 옮기지 않았으면 새 첫 줄을 고른다.
   expect(selectedRow()).toBe("lsp:WidgetKind");
 });
@@ -789,7 +789,7 @@ it("says the file list was cancelled and rebuilds it through the file search", a
   await type("wid");
   await vi.waitFor(() =>
     expect(popup()!.querySelector("[data-symbol-rebuild]")?.textContent).toBe(
-      "파일 목록이 취소돼 심볼을 찾지 못했다다시 만들기",
+      "파일 목록 만들기가 취소되어 심볼을 검색하지 못했습니다다시 만들기",
     ),
   );
   expect(rows()).toEqual([]);
@@ -819,14 +819,16 @@ it("keeps the results while the symbol index is busy and asks again", async () =
   await vi.waitFor(() => expect(rows()).toEqual(["index:Widget", "index:wide"]));
   host.symbolBusy = 1;
   await type("wid");
-  await vi.waitFor(() => expect(notes()).toContain("심볼 인덱스가 바쁘다 — 잠시 뒤 다시 찾는다"));
+  await vi.waitFor(() =>
+    expect(notes()).toContain("심볼 인덱스가 사용 중입니다. 잠시 뒤 자동으로 다시 검색합니다."),
+  );
   expect(rows()).toEqual(["index:Widget", "index:wide"]);
   await vi.waitFor(() => expect(rows()).toEqual(["index:Widget", "index:wide"]));
   await vi.waitFor(() =>
     expect(host.symbolSearches.map((s) => s.query)).toEqual(["w", "wid", "wid"]),
   );
   await vi.waitFor(() =>
-    expect(notes()).not.toContain("심볼 인덱스가 바쁘다 — 잠시 뒤 다시 찾는다"),
+    expect(notes()).not.toContain("심볼 인덱스가 사용 중입니다. 잠시 뒤 자동으로 다시 검색합니다."),
   );
 });
 

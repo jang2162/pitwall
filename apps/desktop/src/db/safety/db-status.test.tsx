@@ -291,7 +291,7 @@ describe("the status bar's db item in a project window", () => {
     );
     await settle();
     expect(item()!.dataset.state).toBe("failed");
-    expect(transaction()!.textContent).toBe("· TX 실패 0:05 — 롤백만 된다");
+    expect(transaction()!.textContent).toBe("· TX 실패 0:05, 롤백 필요");
     expect(transaction()!.dataset.warning).toBe("true");
 
     await act(async () =>

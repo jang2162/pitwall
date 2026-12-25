@@ -318,7 +318,7 @@ describe("RiskConfirmDialog", () => {
       connection: DEV,
     });
     expect(document.querySelector("[data-testid=db-confirm-effect]")!.textContent).toBe(
-      "이 문장은 열린 트랜잭션을 먼저 커밋한다 — 실패해도 앞의 변경은 커밋된다",
+      "이 문장을 실행하면 열린 트랜잭션이 먼저 커밋됩니다. 이 문장이 실패해도 이전 변경은 커밋됩니다.",
     );
     expect(document.querySelector("[data-testid=db-confirm-rejected]")!.textContent).toBe(
       T.confirm.rejected.hashMismatch,
@@ -478,9 +478,9 @@ describe("reason wording", () => {
       for (const text of texts) expect(text.trim()).not.toBe("");
     }
     expect(T.reason.replicationReset).toBe(
-      "바이너리 · 릴레이 로그와 복제 위치를 지운다 — 되돌릴 수 없다",
+      "바이너리 · 릴레이 로그와 복제 위치를 삭제하며 되돌릴 수 없습니다",
     );
-    expect(T.cancelRollback.title).toBe("취소하면 트랜잭션 전체가 롤백된다");
+    expect(T.cancelRollback.title).toBe("쓰기를 취소하고 롤백할까요?");
   });
 });
 

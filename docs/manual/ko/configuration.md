@@ -75,7 +75,7 @@ channel = "preview"
 | 항목 | 타입 | 기본값 | 설명 |
 | --- | --- | --- | --- |
 | `mcp.preset` | 선택 | `"standard"` | 노출하는 툴: `read-only`, `standard`, `full` |
-| `mcp.auto_approve` | 목록 | `[]` | 묻지 않고 허용하는 등급: `read`, `write`, `exec` |
+| `mcp.auto_approve` | 목록 | `[]` | 자동 승인하는 등급: `read`, `write`, `exec` |
 | `mcp.tools.<name>` | 참·거짓 | 없음 | 툴 하나를 켜거나 끕니다. 이름에 패턴을 쓸 수 있습니다 |
 | `mcp.groups.<name>` | 참·거짓 | 없음 | `db`, `git` 같은 툴 그룹을 켜거나 끕니다 |
 | `mcp.policy.production` | 선택 | `"block"` | 프로덕션 데이터베이스에 대한 에이전트 호출: `block` 또는 `ask` |
@@ -95,7 +95,7 @@ channel = "preview"
 
 ## 단축키
 
-`keymap.toml` 에 바인딩을 더하세요. `mode = "add"` 를 쓰지 않으면 그 액션의 기본 키를 바꿉니다.
+`keymap.toml` 에 바인딩을 추가하세요. `mode = "add"` 를 쓰지 않으면 그 액션의 기본 키를 바꿉니다.
 
 ```toml
 schema = 1

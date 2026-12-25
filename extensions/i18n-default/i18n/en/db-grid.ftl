@@ -42,12 +42,12 @@ db-grid-format-tsv = TSV
 db-grid-copied = Copied { $count } rows as { $format }
 db-grid-copy-nothing = No cells are selected
 # $row: row number (from 1), $column: column name
-db-grid-copy-truncated = A truncated cell (row { $row }, { $column }) cannot be copied as INSERT — a value cut at the cell limit is not the original
+db-grid-copy-truncated = A partly loaded cell (row { $row }, { $column }) cannot be copied as INSERT
 db-grid-copy-unsupported = This database has no literal for that value, so it cannot be copied as INSERT
 db-grid-copy-nul = A value with a NUL character cannot be written as a literal for this database
 db-grid-copy-too-large = Too many cells are selected to copy as INSERT
 # $limit: size limit (e.g. 1.0 GiB)
-db-grid-copy-clipboard-too-large = The copied text is larger than the clipboard limit ({ $limit }) — select fewer cells
+db-grid-copy-clipboard-too-large = The copied text is larger than the clipboard limit ({ $limit }). Select fewer cells.
 # $message: the error
 db-grid-copy-failed = Could not copy: { $message }
 
@@ -67,7 +67,7 @@ db-grid-detail-json = JSON
 db-grid-detail-hex = Hex
 db-grid-detail-json-invalid = Not valid JSON, shown as text
 # $size: original size, $received: size of the received prefix
-db-grid-detail-truncated = Truncated at the cell limit — original { $size }, received { $received }
+db-grid-detail-truncated = Loaded the first { $received } of { $size }
 # $count: items not shown
 db-grid-detail-more = … { $count } more
 # $shown: size of the part shown, $size: size received

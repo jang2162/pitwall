@@ -24,7 +24,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.*.enabled",
         pw_core::config::keys::KeyKind::Bool,
-        "false 면 그 언어 서버를 쓰지 않는다",
+        "언어 서버 사용",
         "When false the language server is not used",
     )
     .default_value(pw_core::config::keys::KeyDefault::Bool(true))
@@ -35,7 +35,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.*.path",
         pw_core::config::keys::KeyKind::Text,
-        "언어 서버 실행 파일(절대 경로 · PATH 의 이름 · 프로젝트 설정은 루트 기준 상대 경로). 없으면 프로젝트 로컬 → PATH → 설치본",
+        "언어 서버 실행 파일(절대 경로, PATH의 이름, 프로젝트 기준 경로). 비워 두면 프로젝트, PATH, 설치된 도구 순서로 찾습니다",
         "Language server executable (absolute path, a name on PATH, or relative to the root in project settings). Without it: project local, then PATH, then the installed copy",
     )
     .scope(pw_core::config::keys::KeyScope::Both)
@@ -44,7 +44,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.*.args",
         pw_core::config::keys::KeyKind::TextList,
-        "정의의 인자를 통째로 바꾼다",
+        "실행 인자. 기본 인자를 모두 대체합니다",
         "Replaces the arguments of the definition",
     )
     .scope(pw_core::config::keys::KeyScope::Both)
@@ -53,7 +53,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.*.env",
         pw_core::config::keys::KeyKind::TextMap,
-        "변수마다 정의의 환경 위에 덮는다",
+        "추가할 환경 변수. 같은 이름의 기본값을 덮어씁니다",
         "Laid over the definition environment, variable by variable",
     )
     .scope(pw_core::config::keys::KeyScope::Both)
@@ -62,7 +62,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.*.features.disable",
         pw_core::config::keys::KeyKind::ChoiceList(&["diagnostics", "hover", "definition", "implementation", "references", "document_symbol", "workspace_symbol", "completion", "signature_help", "rename", "code_action", "formatting"]),
-        "이 서버에 맡기지 않을 기능(정의의 것에 더한다)",
+        "사용하지 않을 언어 서버 기능",
         "Features not handed to this server (added to the definition list)",
     )
     .default_value(pw_core::config::keys::KeyDefault::List(&[]))
@@ -71,7 +71,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.*.install_prompt",
         pw_core::config::keys::KeyKind::Bool,
-        "서버가 없을 때 탭 위 설치 안내를 띄운다",
+        "언어 서버가 없을 때 설치 안내 표시",
         "Shows the install banner above a tab when the server is missing",
     )
     .default_value(pw_core::config::keys::KeyDefault::Bool(true))
@@ -80,7 +80,7 @@ pw_core::setting_keys! {
     pw_core::config::keys::SettingKey::new(
         "lsp.*.settings",
         pw_core::config::keys::KeyKind::Table,
-        "workspace/configuration 의 답 — 정의 → 전역 → 프로젝트 순으로 깊게 합친다",
+        "언어 서버 설정(workspace/configuration). 프로젝트 설정이 전역 설정보다 우선합니다",
         "Answer to workspace/configuration, deep-merged definition, then global, then project",
     )
     .scope(pw_core::config::keys::KeyScope::Both)

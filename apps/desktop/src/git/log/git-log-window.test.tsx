@@ -668,7 +668,7 @@ it("sends the filter bar and the branch panel as git.log refs and filter", async
     });
     // 걸러진 목록은 그래프가 없다(결정 M2-D2) — 그렇다고 알린다.
     expect(document.querySelector("[data-testid=git-log-status]")!.textContent).toContain(
-      "그래프 없이",
+      "그래프는 표시되지 않습니다",
     );
 
     // 16진 낱말 · 이슈 번호는 메시지다(해시로 묻지도 않는다 — 7자 아래).
@@ -697,7 +697,7 @@ it("sends the filter bar and the branch panel as git.log refs and filter", async
     });
     await vi.waitFor(() =>
       expect(document.querySelector("[data-testid=git-log-status]")!.textContent).toContain(
-        "해시 접두로 찾은 커밋",
+        "해시로 찾은 커밋",
       ),
     );
 
@@ -733,7 +733,7 @@ it("sends the filter bar and the branch panel as git.log refs and filter", async
     });
 
     // 필터 지우기 → 처음 요청과 같다.
-    await mouse(document.querySelector('button[aria-label="필터 지우기"]')!, "click");
+    await mouse(document.querySelector('button[aria-label="필터 초기화"]')!, "click");
     expect(logCalls().at(-1)!.params.filter).toEqual(logCalls()[0]!.params.filter);
 
     // 브랜치 패널: 클릭 = 그것 하나, ⌘+클릭 = 더하기, 다시 클릭 = 풀기. 넘기는 것은 ref 전체 이름.
@@ -768,7 +768,7 @@ it("shows a commit's files, message, parents and branches, and compares two comm
   expect(detail.textContent).toContain("src/main");
   expect(detail.textContent).toContain("App.kt");
   expect(detail.textContent).toContain("feat: add invoice");
-  expect(detail.textContent).toContain("생성");
+  expect(detail.textContent).toContain("자동 생성");
   for (const method of ["git.show", "git.containedIn"])
     expect(host.calls.find((c) => c.method === method)!.params).toMatchObject({
       projectId: "p1",
@@ -822,7 +822,7 @@ it("shows the combined changed files of two or more commits and opens a file's c
   expect(text).toContain("subject 5");
   // 트리는 단일 커밋과 같은 꼴: 폴더 · 상태 글자 · 생성 파일.
   expect(text).toContain("Name.kt");
-  expect(text).toContain("생성");
+  expect(text).toContain("자동 생성");
   const fileItem = (name: string) =>
     [...combined()!.querySelectorAll<HTMLElement>("[role=treeitem]")].find((e) =>
       e.textContent?.startsWith(name),
@@ -987,7 +987,7 @@ it("says how many commits it combines at most instead of asking the Host for mor
   await press({ key: "End", code: "End", shiftKey: true }, list());
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain(
-      "커밋 310개를 골랐다. 합친 변경은 커밋 300개까지 보인다",
+      "커밋 310개를 선택했습니다. 합친 변경은 300개까지 볼 수 있습니다.",
     ),
   );
   expect(host.calls.some((c) => c.method === "git.combinedChanges")).toBe(false);
@@ -1149,15 +1149,15 @@ it("resets hard only after confirming the lost changes, then undoes back with re
   await openLog();
   await mouse(list()!, "contextmenu", 400, rowY(4));
   await act(async () => {
-    menuItem("이 커밋으로 Reset")!.dispatchEvent(
+    menuItem("이 커밋으로 reset")!.dispatchEvent(
       new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
     );
-    menuItem("이 커밋으로 Reset")!.dispatchEvent(
+    menuItem("이 커밋으로 reset")!.dispatchEvent(
       new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }),
     );
   });
   await settle();
-  await mouse(menuItem("이 커밋으로 Reset --hard")!, "click");
+  await mouse(menuItem("이 커밋으로 reset --hard")!, "click");
   expect(host.calls.find((c) => c.method === "git.resetPreview")!.params).toMatchObject({
     commit: hashOf(4),
     mode: "hard",
@@ -1165,7 +1165,7 @@ it("resets hard only after confirming the lost changes, then undoes back with re
   // 확인 전에는 reset 하지 않는다.
   expect(host.calls.some((c) => c.method === "git.reset")).toBe(false);
   const text = await answerConfirm("Reset");
-  expect(text).toContain("이 변경 2개를 잃는다");
+  expect(text).toContain("다음 변경 2개가 사라집니다");
   expect(text).toContain("src/a.rs");
   expect(text).toContain("build/out.txt");
   await vi.waitFor(() =>
@@ -1215,14 +1215,14 @@ it("cancels a hard reset when the confirmation is refused", async () => {
   await openLog();
   await mouse(list()!, "contextmenu", 400, rowY(4));
   await act(async () => {
-    menuItem("이 커밋으로 Reset")!.dispatchEvent(
+    menuItem("이 커밋으로 reset")!.dispatchEvent(
       new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }),
     );
   });
   await settle();
-  await mouse(menuItem("이 커밋으로 Reset --hard")!, "click");
+  await mouse(menuItem("이 커밋으로 reset --hard")!, "click");
   const text = await answerConfirm("취소");
-  expect(text).toContain("잃는 것이 없다");
+  expect(text).toContain("사라지는 변경이 없습니다");
   await settle();
   expect(host.calls.some((c) => c.method === "git.reset")).toBe(false);
 });
@@ -1248,10 +1248,10 @@ it("rebases a dragged branch label onto the label it is dropped on", async () =>
   await pointer("pointermove", from + 10, rowY(1));
   await pointer("pointermove", to, rowY(0));
   await pointer("pointerup", to, rowY(0));
-  await vi.waitFor(() => expect(menuItem("feat/x 를 main 위로 rebase")).toBeDefined());
+  await vi.waitFor(() => expect(menuItem("feat/x 브랜치를 main 위로 rebase")).toBeDefined());
   // 놓은 자리가 지금 브랜치라 merge 도 된다.
-  expect(menuItem("feat/x 를 main 에 merge")!.getAttribute("data-disabled")).toBeNull();
-  await mouse(menuItem("feat/x 를 main 위로 rebase")!, "click");
+  expect(menuItem("feat/x → main merge")!.getAttribute("data-disabled")).toBeNull();
+  await mouse(menuItem("feat/x 브랜치를 main 위로 rebase")!, "click");
   await vi.waitFor(() =>
     expect(host.calls.find((c) => c.method === "git.rebase")!.params).toEqual({
       projectId: "p1",
@@ -1290,10 +1290,10 @@ it("passes the full ref name when a branch and a tag share a short name", async 
     await pointer("pointermove", label.x + 12, rowY(1));
     await pointer("pointermove", to, rowY(0));
     await pointer("pointerup", to, rowY(0));
-    await vi.waitFor(() => expect(menuItem("v1 를 main 에 merge")).toBeDefined());
+    await vi.waitFor(() => expect(menuItem("v1 → main merge")).toBeDefined());
   };
   await dragV1ToMain();
-  await mouse(menuItem("v1 를 main 에 merge")!, "click");
+  await mouse(menuItem("v1 → main merge")!, "click");
   await vi.waitFor(() =>
     expect(host.calls.find((c) => c.method === "git.merge")!.params).toEqual({
       projectId: "p1",
@@ -1452,7 +1452,7 @@ it("git.log.reveal clears a branch filter that leaves the commit out, reloads an
     filter: { author: null, message: null, since: null, until: null, paths: [], hash: null },
   });
   await vi.waitFor(() => expect(detailAsked(hash)).toBe(true));
-  await vi.waitFor(() => expect(document.body.textContent).toContain("필터를 풀었다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("필터를 초기화했습니다"));
   // 브랜치 패널도 「모든 브랜치」 로 돌아왔다.
   expect(branch("refs/heads/feat/x").getAttribute("aria-selected")).toBe("false");
 
@@ -1472,10 +1472,10 @@ it("git.log.reveal clears a branch filter that leaves the commit out, reloads an
   expect(logCalls().at(-1)!.params.refs).toEqual(["refs/heads/main"]);
 });
 
-/** 「필터를 풀었다」 알림의 [필터 되돌리기] 단추들(토스트 · 알림 기록). */
+/** 「필터를 초기화했습니다」 알림의 [필터 되돌리기] 단추들(토스트 · 알림 기록). */
 const restoreButtons = () =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
-    (b) => b.textContent === "필터 되돌리기",
+    (b) => b.textContent === "필터 복원",
   );
 /** 누를 수 있는 [필터 되돌리기]. */
 const restoreButton = () => restoreButtons().find((b) => !b.disabled);
@@ -1501,7 +1501,7 @@ it("git.log.reveal turns the restore button off once the person changes the filt
   await vi.waitFor(() => expect(restoreButton()).toBeUndefined());
   expect(restoreButtons().length).toBeGreaterThan(0);
   expect(restoreButtons().every((b) => b.disabled)).toBe(true);
-  expect(document.body.textContent).toContain("필터를 풀었다");
+  expect(document.body.textContent).toContain("필터를 초기화했습니다");
 });
 
 it("git.log.reveal keeps the filter and warns when no ref reaches the commit", async () => {
@@ -1515,7 +1515,7 @@ it("git.log.reveal keeps the filter and warns when no ref reaches the commit", a
   await mouse(document.querySelector<HTMLElement>('[data-ref="refs/heads/feat/x"]')!, "click");
   const before = logCalls().length;
   await act(async () => void registry()!.run("git.log.reveal", { rev: stray }));
-  await vi.waitFor(() => expect(document.body.textContent).toContain("Git 로그에 없는 커밋이다"));
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Git 로그에 없는 커밋입니다"));
   expect(document.body.textContent).toContain("ffffff");
   // 거르기는 그대로다.
   expect(logCalls().length).toBe(before);

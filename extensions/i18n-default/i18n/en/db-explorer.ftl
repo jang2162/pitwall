@@ -12,13 +12,13 @@ db-explorer-find-placeholder = Table or view name (searched on the server)
 ## Empty and list states.
 
 db-explorer-empty = This project has no database connections
-db-explorer-untrusted = Trust this project to connect — only the connection list is shown
+db-explorer-untrusted = Trust this project to connect
 # $error: error text
 db-explorer-list-failed = Cannot read the connection list: { $error }
 # $problem: why the settings could not be read
 db-explorer-config-problem = Cannot read the project settings: { $problem }
 # $problem: why the approval record could not be read (with its path)
-db-explorer-state-problem = Cannot read the approval record — every password and approval is asked again until then. Fix or remove the record file: { $problem }
+db-explorer-state-problem = Cannot read the approval record. Every password and approval is asked again until then. Fix or remove the record file: { $problem }
 
 ## Connection states (shown as text, not only as color).
 
@@ -26,14 +26,14 @@ db-explorer-status-idle = Not connected
 db-explorer-status-connecting = Connecting
 db-explorer-status-connected = Connected
 db-explorer-status-lost = Disconnected
-db-explorer-status-config-changed = Settings changed — reconnect
+db-explorer-status-config-changed = Settings changed, reconnect
 db-explorer-status-secret-required = Password needed
 db-explorer-status-approval-required = Approval needed
 db-explorer-status-untrusted = Untrusted
 db-explorer-status-invalid = Invalid settings
 # $message: why it was lost
-db-explorer-status-lost-hint = Disconnected: { $message } — expand it again to connect
-db-explorer-status-config-changed-hint = The connection settings changed. It does not reconnect by itself — expand it to connect with the new settings
+db-explorer-status-lost-hint = Disconnected: { $message }. Expand it again to connect.
+db-explorer-status-config-changed-hint = The connection settings changed. It does not reconnect by itself. Expand it to connect with the new settings.
 
 ## Tree groups.
 
@@ -98,4 +98,4 @@ db-explorer-copied = Copied { $name }
 db-explorer-ddl-title = { $name } DDL
 db-explorer-ddl-read = Read DDL
 db-explorer-ddl-reload = Reload
-db-explorer-ddl-restored = This tab was restored — reading it opens this connection's metadata connection
+db-explorer-ddl-restored = Connect to the DB to load the DDL

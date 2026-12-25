@@ -1092,10 +1092,10 @@ it("tells once about transactions Host rolled back while no one was attached", a
   await mount();
   const toasts = () => toastNodes().map((t) => t.textContent);
   await vi.waitFor(() =>
-    expect(toasts()).toEqual([expect.stringContaining("보는 사람이 없어 롤백한 트랜잭션")]),
+    expect(toasts()).toEqual([expect.stringContaining("트랜잭션을 롤백했습니다")]),
   );
   expect(toasts()[0]).toContain("dev db");
-  expect(toasts()[0]).toContain("10분 기다린 뒤 롤백했다");
+  expect(toasts()[0]).toContain("10분 동안 프로젝트를 다시 열지 않았습니다");
   // 토스트는 모듈 전역이라 창을 다시 열어도 남는다 — 걷은 뒤 다시 연다.
   await clearToasts();
   await settle();

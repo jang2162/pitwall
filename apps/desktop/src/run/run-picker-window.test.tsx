@@ -280,8 +280,10 @@ it("disables Run for a configuration that cannot be used and shows why", async (
   await vi.waitFor(() => expect(byTestId("run-picker")?.textContent).toContain("Broken"));
   const run = byTestId("run-start") as HTMLButtonElement;
   expect(run.disabled).toBe(true);
-  expect(tooltipOf(run)).toBe("쓸 수 없음: unknown type `rocket`");
-  expect(byTestId("run-unusable-reason")?.textContent).toBe("쓸 수 없음: unknown type `rocket`");
+  expect(tooltipOf(run)).toBe("사용할 수 없음: unknown type `rocket`");
+  expect(byTestId("run-unusable-reason")?.textContent).toBe(
+    "사용할 수 없음: unknown type `rocket`",
+  );
   // ⌃R 도 띄우지 않는다.
   expect(await press("KeyR", { ctrlKey: true }, "r")).toBe(false);
   expect(calls("run.start")).toHaveLength(0);
@@ -313,7 +315,7 @@ it("says why a Personal only project lists none of the repository's run configur
     return n!;
   });
   expect(note.textContent).toBe(
-    "개인 전용 — 이 프로젝트의 설정은 저장소 밖에 두므로 .pitwall/run/ 의 구성 파일 4개를 읽지 않는다.",
+    "개인 전용 프로젝트라 저장소(.pitwall/run/)의 구성 파일 4개를 사용하지 않습니다.",
   );
   expect(note.getAttribute("data-disabled")).toBe("true");
 });
@@ -359,7 +361,7 @@ it("lists the run actions in Find Action", async () => {
   const items = [...document.querySelectorAll("[cmdk-item]")].map((e) => e.textContent ?? "");
   for (const [label, key] of [
     ["실행(현재 구성)", "⌃R"],
-    ["실행 구성 골라 실행", "⌃⌥R"],
+    ["구성을 선택해 실행", "⌃⌥R"],
     ["실행 중지", "⌘F2"],
     ["실행 구성 편집", ""],
   ] as const)

@@ -42,7 +42,7 @@ export function editFailureText(
   if (refusal) return dbRefusalText(refusal, S);
   const data = dataOf(error);
   const label = (change: DbEditChangeRef | undefined) =>
-    change ? `${T.change[change.kind](change.index + 1)} — ` : "";
+    change ? `${T.change[change.kind](change.index + 1)}: ` : "";
   if (error instanceof RpcCallError && data) {
     const failure = data.failure as unknown as DbEditFailure | undefined;
     const undone =

@@ -155,8 +155,8 @@ it("runs each of several buttons once and keeps the others after one is pressed"
       title: "보냈다",
       body: "본문",
       actions: [
-        { label: "거기서 실행", run },
-        { label: "거기서 터미널", run: terminal },
+        { label: "대상에서 실행", run },
+        { label: "대상에서 터미널 열기", run: terminal },
       ],
     });
   });
@@ -164,7 +164,7 @@ it("runs each of several buttons once and keeps the others after one is pressed"
   const buttons = [
     ...toastNodes()[0]!.querySelectorAll<HTMLButtonElement>("[data-notification-buttons] button"),
   ];
-  expect(buttons.map((b) => b.textContent)).toEqual(["거기서 실행", "거기서 터미널"]);
+  expect(buttons.map((b) => b.textContent)).toEqual(["대상에서 실행", "대상에서 터미널 열기"]);
   expect(toastNodes()[0]!.textContent).toContain("본문");
   await act(async () => buttons[0]!.click());
   expect(run).toHaveBeenCalledTimes(1);
@@ -276,7 +276,7 @@ it("leaves a progress ended by its Cancel in the record as cancelled, without a 
         notifyProgress({
           title,
           cancel: { label: "취소", run: () => {} },
-          cancelled: "가져오기를 취소했다",
+          cancelled: "가져오기를 취소했습니다",
         }),
       );
   });
@@ -285,10 +285,10 @@ it("leaves a progress ended by its Cancel in the record as cancelled, without a 
   await act(async () => void store.getState().act(first!.id));
   await act(async () => handles.forEach((h) => h.end()));
   expect(store.getState().items.map((n) => [n.title, n.progress ?? false, n.action])).toEqual([
-    ["가져오기를 취소했다", false, undefined],
+    ["가져오기를 취소했습니다", false, undefined],
   ]);
   await vi.waitFor(() => expect(toastNodes()).toHaveLength(0));
-  expect(toastNodes().some((t) => t.textContent?.includes("취소했다"))).toBe(false);
+  expect(toastNodes().some((t) => t.textContent?.includes("취소했습니다"))).toBe(false);
 });
 
 it("keeps the newest NOTIFICATION_LIMIT notifications in the record", () => {
@@ -365,7 +365,7 @@ it("shows host notifications of the host scope and of this window's project in t
   expect(hostWide).toMatchObject({ level: "info", title: KO_PROJECT.runtime.reloadFailed });
   expect(project).toMatchObject({
     level: "warning",
-    title: "파일 감시 한도(fs.inotify.max_user_watches)를 넘어 일부 폴더는 5초마다 확인한다",
+    title: "파일 감시 한도(fs.inotify.max_user_watches)를 넘어 일부 폴더는 5초마다 확인합니다",
     body: "/repo",
   });
 

@@ -311,7 +311,8 @@ async function press(init: KeyboardEventInit, target?: Element | null) {
 
 const openPopup = () => press({ code: "KeyF", key: "F", metaKey: true, shiftKey: true });
 const popup = () => document.querySelector<HTMLElement>("[data-find-popup]");
-const queryInput = () => popup()!.querySelector<HTMLInputElement>('input[aria-label="찾을 글자"]')!;
+const queryInput = () =>
+  popup()!.querySelector<HTMLInputElement>('input[aria-label="검색할 내용"]')!;
 
 /** React 가 듣는 input 이벤트로 칸의 값을 바꾼다. */
 async function type(input: HTMLInputElement, value: string) {
@@ -463,7 +464,7 @@ it("shows 「더 있음」 when the Host says there are more results than the li
   await finish(streamId, { matchedFiles: 1, lines: 10_000, truncated: true });
   expect(popup()!.querySelector("[data-testid=find-more]")?.textContent).toBe("더 있음");
   expect(popup()!.querySelector("[data-testid=find-status]")?.textContent).toContain(
-    "1 줄 · 1 파일",
+    "1줄 · 파일 1개",
   );
 });
 
@@ -553,7 +554,7 @@ it("pins the results to the Search Results tool window with ⌘Enter and opens a
       r.getAttribute("data-search-result"),
     );
   expect(items()).toEqual(["/work/demo/src/lib.rs", "/work/demo/src/lib.rs:2"]);
-  expect(panel().textContent).toContain("「TODO」");
+  expect(panel().textContent).toContain("‘TODO’");
 
   const tree = panel().querySelector<HTMLElement>("[role=tree]")!;
   // 항목과 트리 사이에 역할 없는 상자가 없다 — macOS 의 WebKit 이 트리로 내보인다(src/test-support/aria-tree.ts).
@@ -576,14 +577,14 @@ it("searches the folder picked from the file tree's context menu", async () => {
   const src = document.querySelector<HTMLElement>('[data-path="/work/demo/src"]')!;
   await click(src, "contextmenu");
   const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
-    (e) => e.textContent === "이 폴더에서 찾기",
+    (e) => e.textContent === "이 폴더에서 검색",
   )!;
   await click(item);
   expect(popup()).not.toBeNull();
   expect(
     popup()!.querySelector<HTMLElement>('[role=radio][aria-checked="true"]')?.textContent,
   ).toBe("폴더");
-  expect(popup()!.querySelector<HTMLInputElement>('input[aria-label^="찾을 폴더"]')!.value).toBe(
+  expect(popup()!.querySelector<HTMLInputElement>('input[aria-label^="검색할 폴더"]')!.value).toBe(
     "src",
   );
   const { params } = await search("TODO");
@@ -619,7 +620,7 @@ it("starts the due search when ⌘Enter pins right after an edit instead of leav
     files: [result("/work/demo/src/lib.rs", [[2, "// TODO: one", 3]])],
   });
   await finish(host.searches[1]!.streamId, { matchedFiles: 1, lines: 1 });
-  expect(panel().textContent).toContain("「TODO」");
+  expect(panel().textContent).toContain("‘TODO’");
   expect(panel().textContent).not.toContain("찾는 중");
 });
 
@@ -642,7 +643,9 @@ it("shows a translated message when the Host's concurrent search limit is hit", 
   );
   await settle();
   const alert = popup()!.querySelector<HTMLElement>("[role=alert]")!;
-  expect(alert.textContent).toBe("다른 검색이 돌고 있어 시작하지 못했다 — 잠시 뒤 다시 찾는다");
+  expect(alert.textContent).toBe(
+    "다른 검색이 진행 중이라 시작하지 못했습니다. 잠시 뒤 다시 검색하세요.",
+  );
   expect(alert.textContent).not.toContain("busy");
 });
 

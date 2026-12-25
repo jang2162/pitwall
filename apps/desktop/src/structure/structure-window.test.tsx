@@ -575,7 +575,7 @@ it("falls back to the index quietly in an untrusted project, without asking the 
   expect(rows().map((r) => r[0])).toEqual(["Point", "x", "main", "tail"]);
   expect(called("lsp.symbols.document")).toEqual([]);
   // 조용히: 실패 문구 · 알림이 없다.
-  expect(document.body.textContent).not.toContain("심볼을 읽지 못했다");
+  expect(document.body.textContent).not.toContain("심볼을 불러오지 못했습니다");
 });
 
 it.each([
@@ -680,9 +680,7 @@ it("sorts by name with the toggle", async () => {
   await open(MAIN, 1, 1);
   await serverReady(true);
   await openStructure();
-  const sort = structure().querySelector<HTMLButtonElement>(
-    'button[aria-label="이름 순으로 정렬"]',
-  )!;
+  const sort = structure().querySelector<HTMLButtonElement>('button[aria-label="이름순 정렬"]')!;
   await act(async () => sort.click());
   expect(rows().map((r) => r[0])).toEqual(["main", "Point", "x", "tail"]);
   await act(async () => sort.click());
@@ -914,7 +912,7 @@ it("draws only the first rows of a large file in the popup and says how many mor
   await keydown({ code: "F12", key: "F12", metaKey: true }, view().contentDOM);
   expect(popup()!.querySelectorAll("[data-structure-item]")).toHaveLength(300);
   expect(popup()!.querySelector("[data-structure-more]")!.textContent).toBe(
-    "700줄 더 — 더 입력해 좁힌다",
+    "700줄 더 있습니다. 검색어를 더 입력하세요.",
   );
 });
 
@@ -948,7 +946,7 @@ it("survives a deeply nested file from the index in an untrusted project, showin
   expect(document.querySelector(".cm-editor")).not.toBeNull();
   expect(source()).toEqual(["index", "인덱스"]);
   expect(rows()[0]).toEqual(["f0", 1]);
-  expect(structure().textContent).toContain("심볼이 많아 일부만 보인다");
+  expect(structure().textContent).toContain("심볼이 많아 일부만 표시합니다");
   // 맨 끝 줄이 32 단이다.
   const tree = structure().querySelector<HTMLElement>('[role="tree"]')!;
   await act(async () => tree.focus());
@@ -972,7 +970,7 @@ it("does not send a file larger than the index reads, and says so", async () => 
   await open(MAIN, 1, 1);
   await openStructure();
   expect(called("index.file.symbols")).toEqual([]);
-  expect(structure().textContent).toContain("파일이 커서 심볼 인덱스로 읽지 않는다");
+  expect(structure().textContent).toContain("파일이 너무 커서 심볼을 표시할 수 없습니다");
 });
 
 it("draws the index when the first server answer is stale, then asks the server again", async () => {
@@ -1004,7 +1002,9 @@ it("says no file is open in the popup when the active tab is not a file", async 
   await settle();
   await keydown({ code: "F12", key: "F12", metaKey: true });
   expect(popup()).not.toBeNull();
-  expect(popup()!.querySelector("[data-structure-empty]")!.textContent).toBe("열린 파일이 없다");
+  expect(popup()!.querySelector("[data-structure-empty]")!.textContent).toBe(
+    "열린 파일이 없습니다",
+  );
 });
 
 it("keeps a folded symbol folded when a re-read puts a new symbol above it", async () => {
@@ -1136,7 +1136,7 @@ it("selects the cursor's symbol on ⌘F12 even past the first 300 rows of the po
   expect(popup()!.querySelectorAll("[data-structure-item]")).toHaveLength(300);
   expect(selectedItem()).toBe("f901");
   expect(popup()!.querySelector("[data-structure-more]")!.textContent).toBe(
-    "700줄 더 — 더 입력해 좁힌다",
+    "700줄 더 있습니다. 검색어를 더 입력하세요.",
   );
   await keydown({ key: "Enter" }, popup()!.querySelector("input"));
   expect(popup()).toBeNull();
@@ -1189,9 +1189,9 @@ it("keeps the server's tree of a file over 1 MiB when the server fails once, and
   expect(called("lsp.symbols.document")).toHaveLength(2);
   expect(rows().map((r) => r[0])).toEqual(["Point", "x", "main", "tail"]);
   expect(source()).toEqual(["lsp", "LSP · rust-analyzer"]);
-  expect(structure().textContent).not.toContain("파일이 커서 심볼 인덱스로 읽지 않는다");
+  expect(structure().textContent).not.toContain("파일이 너무 커서 심볼을 표시할 수 없습니다");
   expect(structure().querySelector("[data-structure-notice]")!.textContent).toBe(
-    "언어 서버가 답하지 않아 앞서 읽은 심볼을 보인다",
+    "언어 서버가 응답하지 않아 이전 심볼을 표시합니다",
   );
   expect(called("index.file.symbols")).toEqual([]);
   // 서버가 다시 답하면 알림이 걷힌다.
@@ -1200,7 +1200,7 @@ it("keeps the server's tree of a file over 1 MiB when the server fails once, and
   expect(structure().querySelector("[data-structure-notice]")).toBeNull();
   // 서버가 정말 멈추면(능력 칸에서 빠짐) 그때는 「너무 크다」 다.
   await serverReady(false);
-  expect(structure().textContent).toContain("파일이 커서 심볼 인덱스로 읽지 않는다");
+  expect(structure().textContent).toContain("파일이 너무 커서 심볼을 표시할 수 없습니다");
 });
 
 it("asks the server again when its first answer for a file over 1 MiB is stale, instead of saying the file is too large", async () => {
@@ -1212,7 +1212,7 @@ it("asks the server again when its first answer for a file over 1 MiB is stale, 
   await serverReady(true);
   await openStructure();
   expect(called("lsp.symbols.document")).toHaveLength(1);
-  expect(structure().textContent).not.toContain("파일이 커서 심볼 인덱스로 읽지 않는다");
+  expect(structure().textContent).not.toContain("파일이 너무 커서 심볼을 표시할 수 없습니다");
   stale = false;
   for (let i = 0; i < 50 && called("lsp.symbols.document").length < 2; i++)
     await act(async () => new Promise((r) => setTimeout(r, 30)));

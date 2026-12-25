@@ -132,7 +132,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::session::GRID_MAX_ROWS_KEY,
         KeyKind::Int { min: 1, max: 1_000_000 },
-        "DB 결과 그리드가 들고 있는 행의 상한",
+        "결과 그리드의 최대 행 수",
         "Most rows a database result grid holds",
     )
     .default_value(KeyDefault::Int(100_000))
@@ -140,7 +140,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::session::GRID_MAX_BYTES_KEY,
         KeyKind::Int { min: MIB, max: 256 * MIB },
-        "DB 결과 그리드가 들고 있는 셀 바이트 합의 상한",
+        "결과 그리드의 최대 크기(바이트)",
         "Most cell bytes a database result grid holds",
     )
     .default_value(KeyDefault::Int(64 * MIB))
@@ -148,7 +148,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "db.cell_max_bytes",
         KeyKind::Int { min: 1024, max: 16 * MIB },
-        "셀 하나의 상한(넘는 값은 잘려 온다, 바이트)",
+        "셀의 최대 크기(바이트). 넘으면 일부만 불러옵니다",
         "Largest single cell in bytes; longer values arrive cut",
     )
     .default_value(KeyDefault::Int(MIB))
@@ -156,7 +156,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "db.redis_response_timeout",
         KeyKind::Int { min: 1, max: 600 },
-        "Redis 응답을 기다리는 시간(초)",
+        "Redis 응답 제한 시간(초)",
         "Seconds to wait for a Redis reply",
     )
     .default_value(KeyDefault::Int(30))
@@ -164,7 +164,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "db.redis_key_separator",
         KeyKind::Text,
-        "Redis 키 트리의 구분자 처음 값(1 ~ 8 글자, 공백 · 제어 문자 없이)",
+        "Redis 키 구분자(공백과 제어 문자를 뺀 1 ~ 8자)",
         "Initial separator of the Redis key tree (1 to 8 characters, no whitespace or control characters)",
     )
     .default_value(KeyDefault::Text(":"))
@@ -172,7 +172,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         "db.connect_timeout",
         KeyKind::Int { min: 1, max: 600 },
-        "연결 설정에 connect_timeout 이 없을 때의 연결 타임아웃(초)",
+        "기본 연결 제한 시간(초)",
         "Connect timeout in seconds when a connection sets no connect_timeout",
     )
     .default_value(KeyDefault::Int(10))
@@ -180,7 +180,7 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::session::UNATTENDED_MINUTES_KEY,
         KeyKind::Int { min: 1, max: UNATTENDED_MINUTES_MAX },
-        "프로젝트 탭이 닫힌 뒤 열린 트랜잭션을 남겨 두는 시간(분). 지나면 롤백한다",
+        "프로젝트 탭을 닫은 뒤 열린 트랜잭션을 유지할 시간(분). 지나면 롤백합니다",
         "Minutes an open transaction is kept after its project tab closes; then it is rolled back",
     )
     .default_value(KeyDefault::Int(10))

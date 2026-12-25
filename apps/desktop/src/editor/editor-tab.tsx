@@ -131,7 +131,7 @@ export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams
             ●
           </span>
         )}
-        <GitStatusMark decoration={git} strings={gitStrings} className="ml-1.5 not-italic" />
+        <GitStatusMark decoration={git} strings={gitStrings} className="mr-1 ml-1.5 not-italic" />
         <DockviewDefaultTab {...props} closeActionOverride={() => run("editor.closeTab")} />
       </div>
       <ContextMenu {...menu} label={props.api.title ?? shownPath}>

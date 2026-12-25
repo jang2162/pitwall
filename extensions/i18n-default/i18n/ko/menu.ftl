@@ -24,90 +24,88 @@ menu-close = 닫기
 menu-save = 저장
 
 menu-undo = 실행 취소
-menu-redo = 실행 복귀
-menu-cut = 오려두기
-menu-copy = 복사하기
+menu-redo = 다시 실행
+menu-cut = 잘라내기
+menu-copy = 복사
 menu-paste = 붙여넣기
 menu-select-all = 전체 선택
 
 menu-next-project-tab = 다음 프로젝트 탭
 menu-previous-project-tab = 이전 프로젝트 탭
-menu-move-tab-to-new-window = 탭을 새 창으로 옮기기
-menu-move-tab-to-window = 탭을 다른 창으로 옮기기
+menu-move-tab-to-new-window = 탭을 새 창으로 이동
+menu-move-tab-to-window = 탭을 다른 창으로 이동
 menu-minimize = 최소화
 menu-maximize = 확대/축소
 menu-fullscreen = 전체 화면 전환
 
-menu-find-action = 액션 찾기…
+menu-find-action = 액션 검색…
 menu-copy-diagnostics = 진단 정보 복사
 menu-check-updates = 업데이트 확인…
 # 새 버전을 찾은 뒤 menu-check-updates 대신 보인다. $version: 새 버전.
-menu-update-available = { $version } 으로 업데이트…
+menu-update-available = { $version } 버전으로 업데이트…
 
 ## 「Shell 명령 설치」 결과 대화상자(apps/desktop/src-tauri/src/shell_command.rs). $target: 명령을 설치한 자리.
 
 shell-command-title = Shell 명령 설치
-shell-command-installed = 'pitwall' 명령을 { $target } 에 설치했다.
+shell-command-installed = { $target }에 ‘pitwall’ 명령을 설치했습니다.
 
-    터미널에서 `pitwall <경로>` 를 실행하면 Pitwall 에서 연다.
-shell-command-already = { $target } 의 'pitwall' 명령이 이미 이 앱을 연다.
+    터미널에서 `pitwall <경로>`를 실행하면 Pitwall에서 열립니다.
+shell-command-already = ‘pitwall’ 명령이 이미 설치되어 있습니다: { $target }
 # $previous: 옛 링크가 가리키던 것
-shell-command-replaced = 'pitwall' 명령을 { $target } 에 설치했다.
+shell-command-replaced = { $target }에 ‘pitwall’ 명령을 설치했습니다.
 
-    { $previous } 를 가리키던 링크를 바꿨다.
+    이전 링크를 교체했습니다: { $previous }
 # $error: 실패한 이유
-shell-command-failed = 'pitwall' 명령을 설치하지 못했다.
+shell-command-failed = ‘pitwall’ 명령을 설치하지 못했습니다.
 
     { $error }
 
 ## 업데이트 대화상자(apps/desktop/src-tauri/src/update.rs). $app: 앱 이름, $current: 실행 중인 버전, $version: 새 버전.
 
 update-title = 소프트웨어 업데이트
-update-available = { $app } { $version } 이 나왔다. 지금 버전은 { $current } 이다.
+update-available = { $app } { $version } 버전이 있습니다. 현재 버전은 { $current }입니다.
 
-    설치하고 { $app } 를 다시 시작할까?
+    설치하고 다시 시작할까요?
 update-install = 설치하고 다시 시작
 update-later = 나중에
-update-none = { $app } { $current } 가 최신 버전이다.
+update-none = 최신 버전입니다({ $app } { $current }).
 # $reason: update-reason-* 문장 중 하나
-update-check-failed = 업데이트를 확인하지 못했다.
+update-check-failed = 업데이트를 확인하지 못했습니다.
 
     { $reason }
 # $reason: update-reason-* 문장 중 하나
-update-install-failed = { $app } { $version } 을 설치하지 못했다. 지금 버전은 그대로 쓸 수 있다.
+update-install-failed = { $app } { $version } 버전을 설치하지 못했습니다. 현재 버전은 계속 사용할 수 있습니다.
 
     { $reason }
-update-reason-no-manifest = 이 버전의 업데이트 정보가 없다. 릴리스 페이지에서 앱을 직접 받는다.
-update-reason-signature = 받은 파일의 서명이 맞지 않아 설치하지 않았다.
-update-reason-no-package = 새 버전에 이 기기용 파일이 없다.
-update-reason-read-only = { $app } 가 바꿀 수 없는 자리에서 실행 중이다. 응용 프로그램 폴더로 옮겨 거기서 연 뒤 다시 시도한다.
-update-reason-permission = 앱을 바꿀 권한을 얻지 못했다. 관리자 계정으로 다시 시도한다.
-update-reason-app-moved = 앱을 제자리로 되돌리지 못해 다른 이름으로 남겼다. 릴리스 페이지에서 { $app } 를 다시 받는다.
-update-reason-network = 서버가 응답하지 않는다. 네트워크 연결을 확인하고 다시 시도한다.
-update-reason-other = 자세한 내용은 로그에 있다. 릴리스 페이지에서 앱을 직접 받을 수도 있다.
+update-reason-no-manifest = 이 버전의 업데이트 정보가 없습니다. 릴리스 페이지에서 앱을 다운로드하세요.
+update-reason-signature = 다운로드한 파일의 서명이 올바르지 않습니다.
+update-reason-no-package = 새 버전에 이 기기용 파일이 없습니다.
+update-reason-read-only = 앱을 업데이트할 수 없는 위치에서 실행 중입니다. { $app } 앱을 응용 프로그램 폴더로 옮겨 연 뒤 다시 시도하세요.
+update-reason-permission = 앱을 업데이트할 권한이 없습니다. 관리자 계정으로 다시 시도하세요.
+update-reason-app-moved = 앱을 원래 위치로 되돌리지 못해 다른 이름으로 남겼습니다. 릴리스 페이지에서 { $app } 앱을 다시 다운로드하세요.
+update-reason-network = 서버가 응답하지 않습니다. 네트워크 연결을 확인하고 다시 시도하세요.
+update-reason-other = 자세한 내용은 로그에서 확인하세요. 릴리스 페이지에서 직접 다운로드할 수도 있습니다.
 # deb · rpm 설치본은 스스로 업데이트하지 않는다.
-update-package-manager = { $app } { $current } 는 시스템 패키지(deb · rpm)로 설치되어 스스로 업데이트하지 않는다.
+update-package-manager = 시스템 패키지(deb, rpm)로 설치한 { $app } { $current } 버전은 자동으로 업데이트되지 않습니다.
 
-    패키지 관리자로 업데이트하거나 릴리스 페이지에서 새 패키지를 받는다.
+    패키지 관리자로 업데이트하거나 릴리스 페이지에서 새 패키지를 다운로드하세요.
 # 업데이트를 받은 뒤 모든 창을 닫는 중에 한 창이 미저장 확인에서 [취소] 했다.
-update-restart-cancelled = 저장하지 않은 편집이 있는 창이 남아 다시 시작하지 않았다.
+update-restart-cancelled = 저장하지 않은 편집이 있어 다시 시작하지 않았습니다.
 
-    { $app } 를 종료할 때 업데이트를 설치한다.
-update-already-running = 업데이트를 이미 확인하거나 받는 중이다. 잠시 뒤 다시 확인한다.
-update-dev-build = 개발 빌드는 업데이트를 확인하지 않는다.
+    { $app } 앱을 종료할 때 업데이트가 설치됩니다.
+update-already-running = 이미 업데이트를 확인하거나 다운로드하고 있습니다.
+update-dev-build = 개발 빌드에서는 업데이트를 확인할 수 없습니다.
 
 # 닫는 중에 페이지가 멈춘 탭. $name: 프로젝트 이름
-tab-hung-title = 탭이 응답하지 않는다
-tab-hung = 「{ $name }」 탭이 응답하지 않아 저장하지 않은 편집이 있는지 물을 수 없다.
+tab-hung-title = 탭이 응답하지 않습니다
+tab-hung = ‘{ $name }’ 탭이 응답하지 않아 저장하지 않은 편집이 있는지 확인할 수 없습니다.
 
-    닫으면 저장하지 않은 편집을 잃는다. 기다리면 아무것도 닫지 않는다.
-tab-hung-close = 편집을 버리고 닫기
+    닫으면 저장하지 않은 편집이 사라집니다.
+tab-hung-close = 저장하지 않고 닫기
 tab-hung-wait = 기다리기
 
 # 웹뷰가 죽거나 멈춰 스스로 묻지 못하는 탭을 닫으면 끝나는 실행. $name: 프로젝트 이름, $count: 실행 수, $runs: 실행 이름들
 tab-runs-title = 실행 중 { $count }개
-tab-runs = 「{ $name }」 탭을 닫으면 이 실행과 그 자식 프로세스를 끝낸다: { $runs }
-
-    취소하면 아무것도 닫지 않는다.
-tab-runs-close = 끝내고 닫기
+tab-runs = ‘{ $name }’ 탭을 닫으면 다음 실행과 자식 프로세스가 중지됩니다: { $runs }
+tab-runs-close = 중지하고 닫기
 tab-runs-wait = 취소

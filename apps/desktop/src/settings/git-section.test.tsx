@@ -180,7 +180,7 @@ it("says why writes are off", async () => {
   });
   await mount();
   await settle();
-  expect(text("settings-git-version")).toBe("—");
+  expect(text("settings-git-version")).toBe("-");
   expect(text("settings-git-writes")).toBe(T.notFound("git"));
   expect(section().textContent).toContain(T.processPath("timed out"));
 });

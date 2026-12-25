@@ -28,7 +28,7 @@ db-confirm-title-write = These statements change data
 db-confirm-title-unbounded-write = These statements can change many rows at once
 db-confirm-title-ddl = These statements change the schema
 db-confirm-title-destructive = These statements cannot be undone
-db-confirm-title-unread = Some statements could not be analyzed — treated as irreversible because what they do is unknown
+db-confirm-title-unread = Run statements that could not be analyzed?
 
 ## The risky-query confirmation.
 
@@ -159,7 +159,7 @@ db-access-cancel = Cancel
 # $connection: connection name
 db-access-secret-title = Password for { $connection }
 db-access-secret-missing = No password is saved
-db-access-secret-target-changed = The connection target differs from when the password was saved — it was not sent. Enter the password to send to this target
+db-access-secret-target-changed = The connection target differs from when the password was saved. It was not sent. Enter the password to send to this target.
 db-access-secret-unavailable = The keychain cannot be used (locked or no service)
 db-access-secret-label = Password
 db-access-secret-save = Save and Connect
@@ -186,4 +186,4 @@ db-access-sslkey = Client key
 db-access-none = (none)
 # $error: error text
 db-access-failed = Failed: { $error }
-db-access-sending = Sending — Cancel now only stops waiting. A value the host already received is saved and used the next time this connection opens
+db-access-sending = Sending. Cancel now only stops waiting. A value the host already received is saved and used the next time this connection opens.
