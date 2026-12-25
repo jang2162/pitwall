@@ -14,8 +14,8 @@ use pw_runtime::{LoginShell, Runtime};
 use super::chain::{ChainExec, ChainStepRun, RunChainEvent, RunChainState, TOPIC_CHAIN};
 use super::{
     HostParts, LaunchedBy, NewRun, ProcessLauncher, ProcessSpec, Relaunch, RunExit, RunInfo,
-    RunKind, RunLimits, RunOutput, RunState, Runs, cwd_changed, lock, process, project_closed,
-    stopped_while_starting,
+    RunKind, RunLimits, RunMeta, RunOutput, RunState, Runs, cwd_changed, lock, process,
+    project_closed, stopped_while_starting,
 };
 use crate::config::graph::Node;
 
@@ -75,6 +75,7 @@ fn new_run(project: &str, key: &str) -> NewRun {
         relaunch: Relaunch::None,
         size: (80, 24),
         restart_of: None,
+        meta: RunMeta::default(),
     }
 }
 
@@ -123,6 +124,7 @@ fn ends_at_once(runs: &Runs, project: &str, key: &'static str, code: i32) -> Cha
     let (runs, project) = (runs.clone(), project.to_owned());
     ChainStepRun {
         key: key.into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 runs.start_kind(new_run(&project, key), |output| {
@@ -153,6 +155,7 @@ fn launched_after_a_close(
     );
     ChainStepRun {
         key: key.into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 project_closed(&close);
@@ -169,6 +172,7 @@ fn not_launched(key: &'static str, launched: &Arc<AtomicBool>) -> ChainStepRun {
     let launched = Arc::clone(launched);
     ChainStepRun {
         key: key.into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             launched.store(true, Ordering::SeqCst);
             Box::pin(async { Err(RpcError::internal("this step must not start")) })
@@ -296,6 +300,7 @@ async fn a_step_that_failed_on_its_own_stays_failed_when_the_window_closes() {
     let (runs, project_id, slot) = (f.runs.clone(), project.clone(), Arc::clone(&output));
     let prep = ChainStepRun {
         key: "prep".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 runs.start_kind(new_run(&project_id, "prep"), |output| {
@@ -339,6 +344,7 @@ async fn closing_the_window_while_a_step_is_starting_stops_the_chain() {
     let (runs, project_id) = (f.runs.clone(), project.clone());
     let server = ChainStepRun {
         key: "server".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 runs.start_kind(new_run(&project_id, "server"), |output| {
@@ -376,6 +382,7 @@ async fn stopping_a_starting_step_by_id_stops_the_whole_chain() {
     let (runs, project_id) = (f.runs.clone(), project.clone());
     let worker = ChainStepRun {
         key: "worker".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 runs.start_kind(new_run(&project_id, "worker"), |output| {
@@ -387,6 +394,7 @@ async fn stopping_a_starting_step_by_id_stops_the_whole_chain() {
     let (runs, project_id) = (f.runs.clone(), project.clone());
     let server = ChainStepRun {
         key: "server".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 runs.start_kind(new_run(&project_id, "server"), |output| {
@@ -431,6 +439,7 @@ async fn a_launch_failure_stays_failed_when_the_window_closes() {
     let project_id = project.clone();
     let server = ChainStepRun {
         key: "server".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 project_closed(&project_id);
@@ -498,6 +507,7 @@ async fn a_stopped_step_ends_the_chain_stopped_even_when_its_exit_is_seen_first(
     let (runs, project) = (f.runs.clone(), project_id.clone());
     let slow = ChainStepRun {
         key: "slow".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             let chain_ended = Mutex::new(lock(&ended_rx).take());
             Box::pin(async move {
@@ -513,6 +523,7 @@ async fn a_stopped_step_ends_the_chain_stopped_even_when_its_exit_is_seen_first(
     let launched = Arc::clone(&server_launched);
     let server = ChainStepRun {
         key: "server".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             launched.store(true, Ordering::SeqCst);
             Box::pin(async { Err(RpcError::internal("server must not start")) })
@@ -570,6 +581,7 @@ async fn a_step_stopped_before_it_joins_the_chain_ends_the_chain_stopped() {
     let (runs, project) = (f.runs.clone(), project_id.clone());
     let slow = ChainStepRun {
         key: "slow".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             Box::pin(async move {
                 let info = runs.start_kind(new_run(&project, "slow"), |output| {
@@ -584,6 +596,7 @@ async fn a_step_stopped_before_it_joins_the_chain_ends_the_chain_stopped() {
     let launched = Arc::clone(&server_launched);
     let server = ChainStepRun {
         key: "server".into(),
+        server: None,
         launch: Box::new(move |_recheck, _ctl| {
             launched.store(true, Ordering::SeqCst);
             Box::pin(async { Err(RpcError::internal("server must not start")) })

@@ -1369,6 +1369,7 @@ async fn a_run_is_spawned_as_a_run() {
             relaunch: Relaunch::None,
             size: (80, 24),
             restart_of: None,
+            meta: RunMeta::default(),
         },
         |output| PtyLauncher.launch(&spec, output),
     )
@@ -1425,6 +1426,7 @@ fn run_exit_probe() {
                     relaunch: Relaunch::None,
                     size: (80, 24),
                     restart_of: None,
+                    meta: RunMeta::default(),
                 },
                 |output| PtyLauncher.launch(&spec, output),
             )
@@ -1655,6 +1657,7 @@ async fn a_stop_that_arrives_while_starting_still_stops_the_run() {
                 relaunch: Relaunch::None,
                 size: (80, 24),
                 restart_of: None,
+                meta: RunMeta::default(),
             },
             move |output| {
                 // 종류가 서기 전에 창이 닫혔다.
@@ -2049,6 +2052,7 @@ mod confirm;
 
 // 사슬을 띄우기 전에 창이 닫힐 때(리뷰 R3).
 mod chain_close;
+mod ready;
 
 // ---- 프로그램이 없을 때(22-run-history-plan RH-01) --------------------------------------------------------------------------
 

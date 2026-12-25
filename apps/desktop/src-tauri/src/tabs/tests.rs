@@ -682,6 +682,7 @@ impl TestRuns {
             relaunch: pw_run::runs::Relaunch::None,
             size: (80, 24),
             restart_of: None,
+            meta: pw_run::runs::RunMeta::default(),
         };
         self.0
             .start_kind(new, |output| {

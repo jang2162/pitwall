@@ -43,6 +43,7 @@ pub mod log;
 pub mod methods;
 pub mod ports;
 mod process;
+pub mod ready;
 pub mod tool;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -65,7 +66,7 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use crate::config::argv::{ArgvContext, argv};
-use crate::config::{RunConfigPlace, read};
+use crate::config::{ReadyConfig, RunConfigPlace, read};
 use crate::env::RunEnv;
 use crate::pty::Ending;
 
@@ -73,6 +74,7 @@ pub use log::{LogSlice, Meter, RunLog};
 pub use methods::RunStartParams;
 pub use ports::{RunPort, TOPIC_PORTS};
 pub use process::{ProcessLauncher, ProcessSpec, PtyLauncher};
+pub use ready::{RunReady, RunReadyState, TOPIC_READY};
 
 /// 실행 하나의 id. Host 안에서 유일하다(연결마다의 번호가 아니다) — 앞은 Host 를 띄울 때 정한 무작위 글, 뒤는 차례.
 pub type RunId = String;
@@ -157,6 +159,19 @@ pub struct AgentStart {
     pub worktree: Option<String>,
     /// 다시 실행한 앞 실행.
     pub restart_of: Option<RunId>,
+    /// 계획 때 푼 구성의 것(허가의 `RunSpec` 에는 없다 — 띄우는 내용이 아니다).
+    pub meta: RunMeta,
+}
+
+/// 실행에 딸린 것 — 띄우는 내용은 아니고, 띄운 뒤 무엇을 볼지다.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunMeta {
+    /// 구성의 종류(`type` — `npm` · `command` …).
+    pub config_type: Option<String>,
+    /// 서버의 준비 조건.
+    pub ready: Option<ReadyConfig>,
+    /// 띄운 내용의 해시(「사람이 본 구성」 해시, 낼 수 없으면 그 자리의 확인 열쇠). 사슬이 이미 도는 같은 서버를 알아본다.
+    pub content: Option<String>,
 }
 
 /// 지금 푼 프로세스 구성 하나([`Runs::resolve_process`] — 창의 띄우기와 에이전트의 계획이 같이 쓴다).
@@ -263,6 +278,12 @@ pub struct RunInfo {
     pub log_end: u64,
     /// 프로세스 트리가 듣는 TCP 포트(포트 순 — M6-08, [`ports`]). 끝난 실행 · 프로세스가 아닌 종류는 빈 목록.
     pub ports: Vec<RunPort>,
+    /// 서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`.
+    #[serde(default)]
+    pub ready: Option<RunReady>,
+    /// 서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.
+    #[serde(default)]
+    pub unexpected_exit: bool,
 }
 
 /// 실행의 종류(머리 주석 「실행의 종류」). 출력과 끝은 [`RunOutput`] 으로 알린다.
@@ -314,6 +335,7 @@ pub struct NewRun {
     pub relaunch: Relaunch,
     pub size: (u16, u16),
     pub restart_of: Option<RunId>,
+    pub meta: RunMeta,
 }
 
 /// 실행 하나. [`Runs`] 의 표와 그것을 읽는 쪽(`run.attach` 스트림)이 함께 쥔다.
@@ -346,6 +368,11 @@ pub struct Run {
     known: Arc<Mutex<ports::Known>>,
     /// 이 실행을 띄운 사슬(`before` · 복합 구성 — [`chain`]). 사슬이 아직 띄우는 중이면 이 실행의 중지가 사슬 전체를 멈춘다.
     chain: Mutex<Option<Arc<chain::ChainCtl>>>,
+    meta: RunMeta,
+    /// 준비 상태([`ready`]). `status` 다음에 잠근다.
+    ready: Mutex<Option<RunReady>>,
+    /// [`ready::Condition::text`].
+    waits_for: Option<String>,
 }
 
 #[derive(Default)]
@@ -423,7 +450,21 @@ impl Run {
             log_start: log.start(),
             log_end: log.end(),
             ports: lock(&self.ports).clone(),
+            ready: lock(&self.ready).clone(),
+            unexpected_exit: self.meta.ready.is_some()
+                && status.state == RunState::Exited
+                && !status.stop_was_requested,
         }
+    }
+
+    /// 준비를 기다리는 것(시한을 넘긴 사슬의 오류 글).
+    fn waits_for(&self) -> String {
+        self.waits_for.clone().unwrap_or_default()
+    }
+
+    /// 이 실행의 프로세스 트리가 그 포트를 듣는가(폴링이 마지막으로 읽은 것).
+    fn listens(&self, port: u16) -> bool {
+        lock(&self.ports).iter().any(|p| p.port == port)
     }
 
     /// 폴링이 읽은 포트를 둔다. 끝난 실행에는 두지 않는다. 바뀌었으면 참.
@@ -699,6 +740,7 @@ impl Runs {
             },
             size: what.size,
             restart_of: what.restart_of,
+            meta: ready.meta,
         };
         let info = self.start_process(new, ready.argv, ready.env)?;
         if let Some(by) = what.seen {
@@ -768,6 +810,11 @@ impl Runs {
             env,
             seen_hash,
             config_only,
+            meta: RunMeta {
+                config_type: Some(config.kind.type_name().to_owned()),
+                ready: config.ready.clone(),
+                content: Some(token.clone()),
+            },
             token,
             saw,
             shown,
@@ -984,9 +1031,11 @@ impl Runs {
             start.size.unwrap_or(DEFAULT_SIZE),
             start.restart_of,
             start.worktree,
+            start.meta,
         )
     }
 
+    #[allow(clippy::too_many_arguments)] // 허가의 실행 하나와 그 자리.
     fn start_spec(
         &self,
         project_id: &str,
@@ -995,6 +1044,7 @@ impl Runs {
         size: (u16, u16),
         restart_of: Option<RunId>,
         worktree: Option<String>,
+        meta: RunMeta,
     ) -> Result<RunInfo, RpcError> {
         let host = self.inner.host()?;
         if !host.projects.is_trusted(project_id) {
@@ -1021,6 +1071,7 @@ impl Runs {
             relaunch: Relaunch::Spec(Box::new(spec.clone())),
             size,
             restart_of,
+            meta,
         };
         self.start_process(new, argv, env)
     }
@@ -1094,6 +1145,16 @@ impl Runs {
                     .get(before)
                     .is_none_or(|run| run.by_person)
             });
+        let condition = match &new.meta.ready {
+            None => None,
+            Some(config) => {
+                let compose = new.meta.config_type.as_deref() == Some("docker-compose");
+                Some(
+                    ready::Condition::before_launch(config, compose)
+                        .map_err(RpcError::invalid_params)?,
+                )
+            }
+        };
         let run = Arc::new(Run {
             id: id.clone(),
             project_id: new.project_id,
@@ -1124,6 +1185,9 @@ impl Runs {
             ports: Mutex::default(),
             known: Arc::default(),
             chain: Mutex::default(),
+            meta: new.meta,
+            ready: Mutex::new(condition.as_ref().map(ready::Condition::waiting)),
+            waits_for: condition.as_ref().map(ready::Condition::text),
         });
         // 띄우는 동안 나온 출력 · 곧바로 끝난 실행도 받도록 표에 먼저 넣는다.
         lock(&self.inner.table)
@@ -1163,7 +1227,40 @@ impl Runs {
                     .publish(&run.project_id, TOPIC_EXITED, &run.info());
             }
         }
+        if let Some(condition) = condition {
+            match tokio::runtime::Handle::try_current() {
+                Ok(tokio) => {
+                    tokio.spawn(ready::watch(run, Arc::downgrade(&self.inner), condition));
+                }
+                Err(_) => {
+                    tracing::warn!(target: "pw_run", run = %id, "a server started outside the async runtime; its readiness is not watched");
+                }
+            }
+        }
         Ok(info)
+    }
+
+    /// 이미 도는 같은 서버(22-run-history-plan 「준비 조건」): 같은 구성 · 워크트리를 같은 내용으로 띄운, 멈추는 중이 아닌 실행. 여럿이면
+    /// 가장 늦게 띄운 것.
+    fn same_server(
+        &self,
+        project_id: &str,
+        key: &str,
+        server: &chain::ServerStep,
+    ) -> Option<Arc<Run>> {
+        lock(&self.inner.table)
+            .runs
+            .values()
+            .filter(|run| {
+                run.project_id == project_id
+                    && run.config == key
+                    && run.meta.ready.is_some()
+                    && run.meta.content.as_ref() == Some(&server.content)
+                    && run.worktree == server.worktree
+                    && run.state() == RunState::Running
+            })
+            .max_by_key(|run| run.started_at)
+            .cloned()
     }
 
     /// 그 프로젝트의 실행. 없는 실행 · 다른 프로젝트의 실행은 같은 오류([`no_such_run`])다.
@@ -1324,6 +1421,7 @@ impl Runs {
                 size,
                 Some(run.id.clone()),
                 run.worktree.clone(),
+                run.meta.clone(),
             ),
             Relaunch::None => unreachable!("checked above"),
         })
@@ -1440,6 +1538,7 @@ struct Prepared {
     saw: bool,
     /// 첫 실행 확인에 보일 것.
     shown: confirm::RunShown,
+    meta: RunMeta,
 }
 
 impl Inner {

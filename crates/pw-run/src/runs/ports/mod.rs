@@ -368,13 +368,18 @@ pub(super) fn poll(inner: &Arc<Inner>) -> bool {
 /// `run.ports` 를 낸다 — `run.started` · `run.exited` 와 같은 잠금 안에서, 시작을 알린 뒤 끝을 알리기 전에만(끝난 실행을 「실행
 /// 중」 으로 다시 그리지 않게). 상태도 그 잠금 안에서 읽는다.
 fn announce(inner: &Inner, run: &Run) {
+    announce_as(inner, run, TOPIC_PORTS);
+}
+
+/// [`announce`] 를 그 토픽으로(준비 상태 — `super::ready`).
+pub(super) fn announce_as(inner: &Inner, run: &Run, topic: &str) {
     let announced = lock(&run.announced);
     if !announced.started || announced.exited {
         return;
     }
     let info: RunInfo = run.info();
     if info.state != RunState::Exited {
-        inner.publish(&info.project_id, TOPIC_PORTS, &info);
+        inner.publish(&info.project_id, topic, &info);
     }
 }
 

@@ -14,7 +14,8 @@ use pw_runtime::{LoginShell, Runtime};
 
 use super::*;
 use crate::runs::{
-    HostParts, NewRun, ProcessLauncher, ProcessSpec, Relaunch, RunKind, RunLimits, RunOutput,
+    HostParts, NewRun, ProcessLauncher, ProcessSpec, Relaunch, RunKind, RunLimits, RunMeta,
+    RunOutput,
 };
 
 /// 띄우지 않는다(이 시험은 [`Runs::start_kind`] 로만 실행을 만든다).
@@ -117,6 +118,7 @@ impl Fixture {
                     relaunch: Relaunch::None,
                     size: (80, 24),
                     restart_of: None,
+                    meta: RunMeta::default(),
                 },
                 move |output| {
                     *keep.lock().unwrap() = Some(output.clone());

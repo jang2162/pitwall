@@ -46,7 +46,8 @@ use sha2::{Digest, Sha256};
 
 use super::tool::{RunToolRun, tool_run};
 use super::{
-    AgentLaunch, AgentStart, LaunchedBy, Resolved, RunId, RunInfo, Runs, config_of, untrusted,
+    AgentLaunch, AgentStart, LaunchedBy, Resolved, RunId, RunInfo, RunMeta, Runs, config_of,
+    untrusted,
 };
 use crate::config::{RunConfig, RunKindConfig, shown};
 use crate::env::EnvOrigin;
@@ -128,8 +129,9 @@ rpc_method! {
     /// (its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.
     /// An `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not
     /// a query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in
-    /// the plan, each step before the last waits until the one before it exited with code 0 (a failure stops the chain and
-    /// nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this
+    /// the plan, each step before the last waits until the one before it exited with code 0, or is ready when it is a server
+    /// (`ready` in its configuration — a server that already runs with the same content is used as it is) (a failure stops the
+    /// chain and nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this
     /// returns once every step started (`chain` lists the runs). It runs without asking only when the person saw every
     /// configuration of the chain in this content.
     pub RunToolStartMethod: "run.tool.start" {
@@ -233,6 +235,7 @@ pub(super) enum Prepared {
     Process {
         spec: RunSpec,
         content: String,
+        meta: Box<RunMeta>,
     },
     Sql {
         launch: Box<dyn SqlToolLaunch>,
@@ -429,7 +432,15 @@ impl Runs {
             }
             Err(e) => return Err(e),
         };
-        Ok((approved, Prepared::Process { spec, content }))
+        let meta = Box::new(run_meta(&config, &content));
+        Ok((
+            approved,
+            Prepared::Process {
+                spec,
+                content,
+                meta,
+            },
+        ))
     }
 
     /// [`Self::plan_process`] 의 몸(관문의 프로젝트로).
@@ -479,13 +490,18 @@ impl Runs {
                 )
                 .await
             }
-            Prepared::Process { spec, content } => {
+            Prepared::Process {
+                spec,
+                content,
+                meta,
+            } => {
                 let grant = agent_run_grant(agent, &approved)?;
                 let runs = self.clone();
                 let start = AgentStart {
                     size: None,
                     worktree,
                     restart_of: before.map(|b| b.run_id.clone()),
+                    meta: *meta,
                 };
                 let info =
                     blocking(move || runs.start_agent_with(&grant, 0, launched, start)).await?;
@@ -743,6 +759,15 @@ pub(super) fn fallback_content(resolved: &Resolved) -> String {
             .map(|b| format!("{b:02x}"))
             .collect::<String>()
     )
+}
+
+/// 계획 때 푼 구성에서 실행에 딸릴 것.
+pub(super) fn run_meta(config: &RunConfig, content: &str) -> RunMeta {
+    RunMeta {
+        config_type: Some(config.kind.type_name().to_owned()),
+        ready: config.ready.clone(),
+        content: Some(content.to_owned()),
+    }
 }
 
 fn summary(key: &str, config: &RunConfig, before: Option<&Before>) -> String {

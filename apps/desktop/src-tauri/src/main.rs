@@ -1034,6 +1034,7 @@ mod tests {
                         relaunch: Relaunch::None,
                         size: (80, 24),
                         restart_of: None,
+                        meta: pw_run::runs::RunMeta::default(),
                     },
                     |output| PtyLauncher.launch(&spec, output),
                 )

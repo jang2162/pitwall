@@ -350,6 +350,7 @@ impl Debugger {
                 relaunch: Relaunch::None,
                 size,
                 restart_of: None,
+                meta: pw_run::runs::RunMeta::default(),
             },
             |output| {
                 let run = Arc::new(DebugRun::new(

@@ -25,7 +25,7 @@ use pw_rpc::{ConnectionScope, Router, RpcError, code, rpc_method};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{LaunchedBy, Run, RunExit, RunId, RunInfo, RunLog, RunPort, RunState, Runs};
+use super::{LaunchedBy, Run, RunExit, RunId, RunInfo, RunLog, RunPort, RunReady, RunState, Runs};
 use crate::config::read::RunConfigLayer;
 use crate::config::{RunConfig, RunConfigPlace, read, shown};
 use crate::detect::exec::CacheOnly;
@@ -271,6 +271,12 @@ pub struct RunToolRun {
     pub log_end: u64,
     /// TCP ports the run's process tree listens on, read every 2 seconds while it runs. Empty once the run has ended.
     pub ports: Vec<RunPort>,
+    /// For a server (its configuration has `ready`): whether it is ready. `null` for other runs.
+    #[serde(default)]
+    pub ready: Option<RunReady>,
+    /// The server ended without being stopped (even with exit code 0). Pitwall does not start it again.
+    #[serde(default)]
+    pub unexpected_exit: bool,
 }
 
 #[derive(
@@ -355,7 +361,7 @@ rpc_method! {
     }
 
     /// This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,
-    /// exit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall tab)
+    /// exit code or signal, pid, working directory, start and end times, readiness of servers, and whether a person (from the Pitwall tab)
     /// or an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).
     pub RunToolStatusMethod: "run.tool.status" {
         params: RunToolStatusParams,
@@ -621,6 +627,8 @@ pub(crate) fn tool_run(info: RunInfo) -> RunToolRun {
         log_start: info.log_start,
         log_end: info.log_end,
         ports: info.ports,
+        ready: info.ready,
+        unexpected_exit: info.unexpected_exit,
     }
 }
 

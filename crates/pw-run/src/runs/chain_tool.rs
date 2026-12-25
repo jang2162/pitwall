@@ -23,11 +23,11 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::chain::{
-    ChainExec, ChainStepRun, StopChainOnDrop, attach_or_stop, combined, plan_changed,
+    ChainExec, ChainStepRun, ServerStep, StopChainOnDrop, attach_or_stop, combined, plan_changed,
 };
 use super::exec_tool::{
     AgentGrantRef, Before, Prepared, RunToolStarted, SqlToolLaunch, SqlToolRequest, StartTarget,
-    blocking, fallback_content, human_key, shown_changes, with_audit,
+    blocking, fallback_content, human_key, run_meta, shown_changes, with_audit,
 };
 use super::tool::tool_run;
 use super::{AgentLaunch, AgentStart, LaunchedBy, Runs};
@@ -54,6 +54,7 @@ enum AgentStep {
         spec: usize,
         content: String,
         profile: Option<String>,
+        config: Box<RunConfig>,
     },
     Sql {
         key: String,
@@ -236,6 +237,7 @@ impl Runs {
                 spec: specs.len() - 1,
                 content,
                 profile,
+                config: Box::new(config),
             });
         }
         // 복합 구성마다 (열쇠, 해시, 사람이 봤는가).
@@ -315,7 +317,7 @@ impl Runs {
                 .change(PlanChange::Text {
                     label: "Order".to_owned(),
                     text: format!(
-                        "{order}\nEach step before the last waits until the one before it exited with code 0; a failure stops the chain there."
+                        "{order}\nEach step before the last waits until the one before it exited with code 0, or is ready when it is a server; a failure stops the chain there."
                     ),
                 })
                 .target("content", &content)
@@ -396,7 +398,10 @@ impl Runs {
                     spec,
                     content,
                     profile,
+                    config,
                 } => {
+                    let meta = run_meta(&config, &content);
+                    let server = ServerStep::of(&config, &content, worktree.as_deref());
                     let runs = self.clone();
                     let grant = grant.clone().expect("a process step has a grant");
                     let (worktree, session, client, project) = (
@@ -410,6 +415,7 @@ impl Runs {
                     let project_id = project_id.clone();
                     runs_of.push(ChainStepRun {
                         key,
+                        server,
                         launch: Box::new(move |recheck, ctl| {
                             Box::pin(blocking(move || {
                                 if recheck {
@@ -439,6 +445,7 @@ impl Runs {
                                         size: None,
                                         worktree,
                                         restart_of,
+                                        meta,
                                     },
                                 )?;
                                 // 블로킹 작업 안에서 넣는다 — 그사이 호출이 버려져 사슬이 멈췄으면 이 실행도 멈춘다(리뷰 F4).
@@ -465,6 +472,7 @@ impl Runs {
                     let (done_list, project_id) = (Arc::clone(&sql_done), project_id.clone());
                     runs_of.push(ChainStepRun {
                         key,
+                        server: None,
                         launch: Box::new(move |recheck, ctl| {
                             Box::pin(async move {
                                 if recheck {

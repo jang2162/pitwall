@@ -6,6 +6,9 @@
 //! - `before` 와 복합 구성의 `sequence` 는 차례로 — 앞 단계가 **끝 코드 0 으로 끝나야** 다음을 띄운다. 실패(0 이 아닌 끝 코드 ·
 //!   신호 · 띄우기 실패)하면 거기서 멈추고 남은 단계를 띄우지 않는다. `parallel` 은 함께 띄운다. 한 갈래가 실패해도 이미 도는
 //!   실행은 그대로 두고, 아직 띄우지 않은 것은 어느 갈래든 띄우지 않는다.
+//! - **서버 단계**(구성에 `[ready]` 가 있다 — 22-run-history-plan 「준비 조건」)는 끝이 아니라 준비를 기다린다. 시한을 넘기거나 준비 전에
+//!   끝나면 실패다(`notReady`). 시한을 넘긴 서버는 끄지 않는다. 같은 내용의 같은 서버가 이미 돌면 다시 띄우지 않고 그것을 기다린다 —
+//!   그 서버는 사슬의 실행이 아니라 사슬을 멈춰도 돈다.
 //! - 마지막 단계(본 구성)는 띄우고 끝을 기다리지 않는다 — 서버가 그렇다.
 //!
 //! # 띄우는 것은 확인 · 승인 때 푼 내용뿐
@@ -58,12 +61,13 @@ use sha2::{Digest, Sha256};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use super::ready::{self, Waited};
 use super::{
     LaunchedBy, NewRun, Relaunch, Relaunched, Run, RunExit, RunId, RunInfo, RunStartParams, Runs,
     STOPPED_WHILE_STARTING, confirm, lock, size_of, stop_run,
 };
 use crate::config::graph::{self, Chain, Node};
-use crate::config::{RunConfig, RunKindConfig};
+use crate::config::{ReadyConfig, RunConfig, RunKindConfig};
 
 /// 사슬 이벤트의 토픽(프로젝트 범위). payload 는 [`RunChainEvent`].
 pub const TOPIC_CHAIN: &str = "run.chain";
@@ -103,6 +107,9 @@ pub struct RunChainEvent {
     /// 실패한 까닭(영어 한 줄 — 값 없음).
     pub message: Option<String>,
     pub launched_by: LaunchedBy,
+    /// 지금 준비를 기다리는 서버의 실행(이미 돌던 것이면 `runs` 에는 없다).
+    #[serde(default)]
+    pub waiting_for: Vec<RunId>,
 }
 
 pw_rpc::rpc_type!(RunChainEvent);
@@ -113,6 +120,7 @@ pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 /// 사슬 하나의 제어(실행마다 쥔다 — `Run::chain`). 머리 주석 「중지」.
 pub struct ChainCtl {
     state: Mutex<CtlState>,
+    stopping: tokio::sync::Notify,
 }
 
 #[derive(Default)]
@@ -127,6 +135,7 @@ impl ChainCtl {
     fn new() -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::default(),
+            stopping: tokio::sync::Notify::new(),
         })
     }
 
@@ -145,6 +154,7 @@ impl ChainCtl {
             state.runs.iter().filter_map(Weak::upgrade).collect()
         };
         tracing::info!(target: "pw_run", runs = runs.len(), "stopping the whole chain");
+        self.stopping.notify_waiters();
         for run in runs {
             stop_run(&run);
         }
@@ -152,6 +162,17 @@ impl ChainCtl {
 
     fn stopped(&self) -> bool {
         lock(&self.state).stopped
+    }
+
+    /// 멈출 때까지 기다린다.
+    async fn stopped_later(&self) {
+        let notified = self.stopping.notified();
+        tokio::pin!(notified);
+        // 깨우기를 걸어 둔 뒤에 상태를 본다 — 그 사이의 중지를 놓치지 않게.
+        notified.as_mut().enable();
+        if !self.stopped() {
+            notified.await;
+        }
     }
 
     /// 띄운 실행을 사슬에 넣는다. 이미 멈춘 사슬이거나 그 실행이 이미 중지를 받았으면(사슬도 멈춘다) 거짓(부른 쪽이 그 실행을
@@ -204,6 +225,27 @@ pub(crate) struct ChainStepRun {
     /// 띄운 실행은 그 자리에서(블로킹 작업 안에서도) [`attach_or_stop`] 으로 사슬에 넣는다 — 호출이 버려진 뒤 끝난 띄우기도 멈춘
     /// 사슬을 보고 그 실행을 멈춘다(리뷰 F4).
     pub launch: StepLaunch,
+    /// 서버 단계면 그 준비를 기다리는 데 쓸 것.
+    pub server: Option<ServerStep>,
+}
+
+/// 서버 단계(머리 주석 「차례」).
+pub(crate) struct ServerStep {
+    /// 확인 · 승인 때 푼 내용의 해시(`RunMeta::content`).
+    pub content: String,
+    pub worktree: Option<String>,
+    pub ready: ReadyConfig,
+}
+
+impl ServerStep {
+    /// 그 구성이 서버가 아니면 `None`.
+    pub(crate) fn of(config: &RunConfig, content: &str, worktree: Option<&str>) -> Option<Self> {
+        config.ready.clone().map(|ready| Self {
+            content: content.to_owned(),
+            worktree: worktree.map(str::to_owned),
+            ready,
+        })
+    }
 }
 
 /// [`ChainStepRun::launch`] — (다시 볼까, 사슬) → 띄운 실행.
@@ -270,6 +312,32 @@ fn step_failed(key: &str, exit: &RunExit) -> RpcError {
     .with_data(json!({ "reason": "stepFailed", "config": key, "exit": exit }))
 }
 
+/// 서버 단계가 준비되지 않았다(`CONFLICT`, `data.reason = "notReady"`). `exit` 가 없으면 시한을 넘긴 것이고 그 서버는 아직 돈다.
+fn not_ready(
+    key: &str,
+    run_id: &str,
+    waited_for: &str,
+    timeout: std::time::Duration,
+    exit: Option<&RunExit>,
+) -> RpcError {
+    let how = match exit {
+        None => format!(
+            "was not ready within {} s ({waited_for}) and is still running",
+            timeout.as_secs_f64()
+        ),
+        Some(exit) => match (&exit.code, &exit.signal) {
+            (Some(code), _) => format!("exited with code {code} before it was ready"),
+            (None, Some(signal)) => format!("ended by a signal ({signal}) before it was ready"),
+            (None, None) => "ended before it was ready".to_owned(),
+        },
+    };
+    RpcError::new(
+        code::CONFLICT,
+        format!("run config `{key}` {how}; the chain stopped there and did not start the rest"),
+    )
+    .with_data(json!({ "reason": "notReady", "config": key, "runId": run_id, "exit": exit }))
+}
+
 /// 오류의 `data.reason`.
 fn reason_of(e: &RpcError) -> Option<&str> {
     e.data.as_ref()?.get("reason")?.as_str()
@@ -299,6 +367,7 @@ pub(crate) struct ChainExec {
     /// 한 갈래가 실패했다 — 다른 갈래도 남은 것을 띄우지 않는다.
     halted: AtomicBool,
     launched: Mutex<Vec<RunInfo>>,
+    waiting: Mutex<Vec<RunId>>,
     first: Mutex<Option<oneshot::Sender<Result<RunInfo, RpcError>>>>,
     /// 에이전트 호출의 취소(되돌릴 수 없는 지점 뒤에도 남은 단계를 띄우지 않게).
     cancel: Option<CancellationToken>,
@@ -348,6 +417,7 @@ impl ChainExec {
             started: AtomicBool::new(false),
             halted: AtomicBool::new(false),
             launched: Mutex::default(),
+            waiting: Mutex::default(),
             first: Mutex::new(Some(tx)),
             cancel,
             failed: Mutex::default(),
@@ -459,8 +529,16 @@ impl ChainExec {
         {
             return Err(chain_stopped(&key));
         }
+        let ChainStepRun { launch, server, .. } = step;
+        if wait
+            && let Some(server) = &server
+            && let Some(run) = self.runs.same_server(&self.project_id, &key, server)
+        {
+            tracing::info!(target: "pw_run", run = %run.id(), config = %key, "the chain uses the server that is already running");
+            return self.wait_ready(&key, &run, server).await;
+        }
         let recheck = self.started.swap(true, Ordering::SeqCst);
-        let info = match (step.launch)(recheck, Arc::clone(&self.ctl)).await {
+        let info = match launch(recheck, Arc::clone(&self.ctl)).await {
             Ok(info) => info,
             // 띄우는 도중(표에 든 뒤 · 종류가 서기 전)에 온 중지(창 닫기 · 그 실행의 `run.stop`)는 띄우기 오류로 돌아온다 — 중지로만
             // 생기는 오류이므로 사슬을 멈추고 「멈춤」 으로 읽는다. 그 밖의 띄우기 오류는 그대로 실패다.
@@ -475,6 +553,9 @@ impl ChainExec {
         lock(&self.launched).push(info.clone());
         if let Some(tx) = lock(&self.first).take() {
             let _ = tx.send(Ok(info));
+        }
+        if wait && let Some(server) = &server {
+            return self.wait_ready(&key, &run, server).await;
         }
         self.publish(RunChainState::Running);
         if wait {
@@ -502,6 +583,54 @@ impl ChainExec {
         Ok(())
     }
 
+    /// 서버 단계의 준비를 기다린다.
+    async fn wait_ready(
+        &self,
+        key: &str,
+        run: &Arc<Run>,
+        server: &ServerStep,
+    ) -> Result<(), RpcError> {
+        let (_, timeout) = server.ready.parse().map_err(RpcError::invalid_params)?;
+        lock(&self.waiting).push(run.id().to_owned());
+        self.publish(RunChainState::Running);
+        let waited = tokio::select! {
+            waited = ready::wait(run, timeout) => Some(waited),
+            () = self.interrupted() => None,
+        };
+        lock(&self.waiting).retain(|id| id != run.id());
+        match waited {
+            Some(Waited::Ready) => {
+                self.publish(RunChainState::Running);
+                Ok(())
+            }
+            None => {
+                // 에이전트 호출의 취소는 사슬이 띄운 실행까지 멈춘다(기다리던 단계도 — 리뷰 R2). 이미 돌던 서버는 사슬의 것이 아니다.
+                self.ctl.stop();
+                Err(chain_stopped(key))
+            }
+            Some(Waited::Exited(_)) if run.stop_was_requested() => Err(chain_stopped(key)),
+            Some(Waited::Exited(exit)) => Err(not_ready(key, run.id(), "", timeout, Some(&exit))),
+            Some(Waited::TimedOut) => {
+                Err(not_ready(key, run.id(), &run.waits_for(), timeout, None))
+            }
+        }
+    }
+
+    /// 사슬이 멈췄거나 에이전트의 호출이 취소됐다. 사슬의 실행을 기다릴 때는 그 실행의 끝이 멈춤을 알리지만, 이미 돌던 서버는 사슬이
+    /// 멈춰도 끝나지 않는다.
+    async fn interrupted(&self) {
+        let cancelled = async {
+            match &self.cancel {
+                Some(cancel) => cancel.cancelled().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = cancelled => {}
+            () = self.ctl.stopped_later() => {}
+        }
+    }
+
     fn publish(&self, state: RunChainState) {
         let (step, message) = lock(&self.failed).clone().unzip();
         let event = RunChainEvent {
@@ -516,6 +645,7 @@ impl ChainExec {
             step,
             message,
             launched_by: self.launched_by.clone(),
+            waiting_for: lock(&self.waiting).clone(),
         };
         self.runs
             .inner
@@ -969,6 +1099,7 @@ impl Runs {
                 runs_of.push(ChainStepRun {
                     key,
                     launch: Box::new(move |recheck, _ctl| prepared.launch(runs, by, recheck)),
+                    server: None,
                 });
                 continue;
             }
@@ -976,9 +1107,11 @@ impl Runs {
                 .remove(&i)
                 .ok_or_else(|| RpcError::internal("a chain step was not prepared"))?;
             let what = window_step(&params, step, size);
+            let server = ServerStep::of(&step.config, &ready.token, params.worktree.as_deref());
             let (runs, project, by) = (self.clone(), project_id.clone(), launched_by.clone());
             runs_of.push(ChainStepRun {
                 key,
+                server,
                 launch: Box::new(move |recheck, ctl| {
                     Box::pin(async move {
                         blocking(move || {
@@ -1004,6 +1137,7 @@ impl Runs {
                                 },
                                 size: what.size,
                                 restart_of: restart,
+                                meta: ready.meta,
                             };
                             let info = runs.start_process(new, ready.argv, ready.env)?;
                             attach_or_stop(&runs, &project, &ready.key, info, &ctl)

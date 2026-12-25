@@ -1427,6 +1427,7 @@ mod tests {
                     relaunch: Relaunch::None,
                     size: (80, 24),
                     restart_of: None,
+                    meta: pw_run::runs::RunMeta::default(),
                 },
                 |output| Ok(Arc::new(Stub(output)) as Arc<dyn RunKind>),
             )

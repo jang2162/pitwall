@@ -807,6 +807,7 @@ impl DbSessions {
             relaunch: Relaunch::None,
             size: SIZE,
             restart_of: plan.restart_of.clone(),
+            meta: pw_run::runs::RunMeta::default(),
         };
         let sessions = Arc::clone(self);
         let kind_control = Arc::clone(&control);

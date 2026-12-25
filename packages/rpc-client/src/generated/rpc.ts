@@ -1624,15 +1624,16 @@ export type UnaryMethods = {
 	 * (its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.
 	 * An `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not
 	 * a query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in
-	 * the plan, each step before the last waits until the one before it exited with code 0 (a failure stops the chain and
-	 * nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this
+	 * the plan, each step before the last waits until the one before it exited with code 0, or is ready when it is a server
+	 * (`ready` in its configuration — a server that already runs with the same content is used as it is) (a failure stops the
+	 * chain and nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this
 	 * returns once every step started (`chain` lists the runs). It runs without asking only when the person saw every
 	 * configuration of the chain in this content.
 	 */
 	"run.tool.start": { params: RunToolStartParams; result: RunToolStarted };
 	/**
 	 * This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,
-	 * exit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall tab)
+	 * exit code or signal, pid, working directory, start and end times, readiness of servers, and whether a person (from the Pitwall tab)
 	 * or an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).
 	 */
 	"run.tool.status": { params: RunToolStatusParams; result: RunToolStatus };
@@ -2242,8 +2243,8 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"run.tool.configUpsert": {"name":"run.tool.configUpsert","kind":"unary","tier":"write","roles":["owner"],"params":"Planned<RunToolConfigUpsertParams>","output":"RunToolConfigUpsert","doc":" Create or change a run configuration — `.pitwall/run/<id>.toml` (shared, committed; the default) or `<id>.local.toml`\n (personal, `location: \"local\"`). `config` is the whole configuration of that file, checked against the run\n configuration schema (`type`: shell, npm, gradle, maven, cargo, go, python, docker-compose, mise-task, sql, compound)\n before anything is asked: `cwd` and `envFile` must stay inside the project root, `env` takes no secrets (names with a\n secret word are refused — use `envFile`), and `before` / a compound's `configs` must name existing configurations\n without a loop. The person sees the file's diff and approves it in Pitwall first. Saving does not approve\n running: `run_start` still asks the person for a configuration an agent created or changed.\n","mcp":{"group":"run","name":"run_config_upsert"},"fileScope":false},
 	"run.tool.logs": {"name":"run.tool.logs","kind":"unary","tier":"read","roles":["owner"],"params":"RunToolLogsParams","output":"RunToolLogs","doc":" Read a run's output (also of runs a person started). By default the last 200 lines; `tail` sets the count,\n `since` reads on from an offset (`nextSince` of an earlier call — poll with it for new output), `grep` keeps\n only lines matching a regular expression. Terminal escapes are removed. The result is cut to about 192 KiB\n (`truncated`). Output is kept in memory only: the last 8 MiB while running, the last 1 MiB after the run ends,\n and only for the latest 20 finished runs of the project — older output is gone (`logStart`, `dropped`). A\n `runId` that is not a run of this project is `not found`.\n","mcp":{"group":"run","name":"run_logs"},"fileScope":false},
 	"run.tool.restart": {"name":"run.tool.restart","kind":"unary","tier":"dangerous","roles":["owner"],"params":"WithClient<Planned<RunToolRunParams>>","output":"RunToolStarted","doc":" Stop a run of this project, wait until it ended, and start its configuration again as a new run (`restartOf` points\n to the old one). The configuration is read again, so the person approves what runs now, the same way as\n `run_start`. A run a person started is always asked about.\n","mcp":{"group":"run","name":"run_restart"},"fileScope":false},
-	"run.tool.start": {"name":"run.tool.start","kind":"unary","tier":"dangerous","roles":["owner"],"params":"WithClient<Planned<RunToolStartParams>>","output":"RunToolStarted","doc":" Start a run configuration (see `run_config_list`) in Pitwall. A process configuration is started and returned at\n once with its `runId` (read the output with `run_logs`, stop it with `run_stop`); an `sql` configuration runs its\n files on its DB connection and this waits until it ends. The person approves what runs in Pitwall first — the\n command line, working directory, profile and environment values — unless they already saw and ran this exact\n configuration content in a trusted project, or the `sql` configuration only queries. A configuration changed since\n (its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.\n An `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not\n a query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in\n the plan, each step before the last waits until the one before it exited with code 0 (a failure stops the chain and\n nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this\n returns once every step started (`chain` lists the runs). It runs without asking only when the person saw every\n configuration of the chain in this content.\n","mcp":{"group":"run","name":"run_start"},"fileScope":false},
-	"run.tool.status": {"name":"run.tool.status","kind":"unary","tier":"read","roles":["owner"],"params":"RunToolStatusParams","output":"RunToolStatus","doc":" This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,\n exit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall tab)\n or an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).\n","mcp":{"group":"run","name":"run_status"},"fileScope":false},
+	"run.tool.start": {"name":"run.tool.start","kind":"unary","tier":"dangerous","roles":["owner"],"params":"WithClient<Planned<RunToolStartParams>>","output":"RunToolStarted","doc":" Start a run configuration (see `run_config_list`) in Pitwall. A process configuration is started and returned at\n once with its `runId` (read the output with `run_logs`, stop it with `run_stop`); an `sql` configuration runs its\n files on its DB connection and this waits until it ends. The person approves what runs in Pitwall first — the\n command line, working directory, profile and environment values — unless they already saw and ran this exact\n configuration content in a trusted project, or the `sql` configuration only queries. A configuration changed since\n (its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.\n An `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not\n a query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in\n the plan, each step before the last waits until the one before it exited with code 0, or is ready when it is a server\n (`ready` in its configuration — a server that already runs with the same content is used as it is) (a failure stops the\n chain and nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this\n returns once every step started (`chain` lists the runs). It runs without asking only when the person saw every\n configuration of the chain in this content.\n","mcp":{"group":"run","name":"run_start"},"fileScope":false},
+	"run.tool.status": {"name":"run.tool.status","kind":"unary","tier":"read","roles":["owner"],"params":"RunToolStatusParams","output":"RunToolStatus","doc":" This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,\n exit code or signal, pid, working directory, start and end times, readiness of servers, and whether a person (from the Pitwall tab)\n or an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).\n","mcp":{"group":"run","name":"run_status"},"fileScope":false},
 	"run.tool.stop": {"name":"run.tool.stop","kind":"unary","tier":"exec","roles":["owner"],"params":"Planned<RunToolRunParams>","output":"RunToolStopped","doc":" Stop a run of this project (also one a person started — then the person is asked). The process tree gets SIGTERM,\n then SIGKILL after 5 seconds; an `sql` run is interrupted and its open transaction rolled back. Returns at once.\n","mcp":{"group":"run","name":"run_stop"},"fileScope":false},
 	"runtime.get": {"name":"runtime.get","kind":"unary","tier":"read","roles":["owner"],"params":"RuntimeGetParams","output":"RuntimeInfo","doc":" 그 디렉터리에서 띄울 프로세스의 환경: 제공자 · 출처 · 상태(03 「런타임 환경」). 처음이면 로그인 셸을 기다린다(최대 5초 남짓).\n 없는 프로젝트 · 상대 경로 · 프로젝트(와 그 연결 워크트리) 밖의 `dir` 은 invalid params 오류.\n","mcp":null,"fileScope":false},
 	"runtime.reload": {"name":"runtime.reload","kind":"unary","tier":"write","roles":["owner"],"params":"RuntimeReloadParams","output":"()","doc":" 「환경 다시 읽기」: 로그인 셸 환경과 디렉터리별 캐시를 잊고 `runtime.changed` 를 낸다. 셸은 다음 요청에서 다시 돈다\n (백그라운드로 미리 시작한다). 이미 띄운 프로세스(열린 터미널)의 환경은 바뀌지 않는다.\n","mcp":null,"fileScope":false},
@@ -2286,7 +2287,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 };
 
 /** 선언된 이벤트 토픽(`rpc_event!`). 선언 없는 토픽은 구독할 수 없다. */
-export type TopicName = "config.changed" | "config.error" | "db.queryProgress" | "db.schemaChanged" | "db.secretRequested" | "db.sessionChanged" | "debug.breakpoints" | "debug.continued" | "debug.ended" | "debug.output" | "debug.stopped" | "fs.changed" | "git.refsChanged" | "git.statusChanged" | "lsp.applyEdit" | "lsp.diagnostics" | "lsp.showDocument" | "lsp.status" | "mcp.activity" | "mcp.sessionsChanged" | "notification.show" | "project.changed" | "remote.forwards" | "remote.relays" | "remote.status" | "run.chain" | "run.exited" | "run.ports" | "run.started" | "runtime.changed" | "task.finished" | "task.progress";
+export type TopicName = "config.changed" | "config.error" | "db.queryProgress" | "db.schemaChanged" | "db.secretRequested" | "db.sessionChanged" | "debug.breakpoints" | "debug.continued" | "debug.ended" | "debug.output" | "debug.stopped" | "fs.changed" | "git.refsChanged" | "git.statusChanged" | "lsp.applyEdit" | "lsp.diagnostics" | "lsp.showDocument" | "lsp.status" | "mcp.activity" | "mcp.sessionsChanged" | "notification.show" | "project.changed" | "remote.forwards" | "remote.relays" | "remote.status" | "run.chain" | "run.exited" | "run.ports" | "run.ready" | "run.started" | "runtime.changed" | "task.finished" | "task.progress";
 
 /** 토픽 메타데이터(구독할 수 있는 role). `events.subscribe` 는 호출자의 role 이 없는 토픽을 거절한다. */
 export const TOPICS: Record<TopicName, EventMeta> = {
@@ -2318,6 +2319,7 @@ export const TOPICS: Record<TopicName, EventMeta> = {
 	"run.chain": {"name":"run.chain","roles":["owner","mobile","readonly"]},
 	"run.exited": {"name":"run.exited","roles":["owner","mobile","readonly"]},
 	"run.ports": {"name":"run.ports","roles":["owner","mobile","readonly"]},
+	"run.ready": {"name":"run.ready","roles":["owner","mobile","readonly"]},
 	"run.started": {"name":"run.started","roles":["owner","mobile","readonly"]},
 	"runtime.changed": {"name":"runtime.changed","roles":["owner","mobile","readonly"]},
 	"task.finished": {"name":"task.finished","roles":["owner","mobile","readonly"]},
@@ -11231,6 +11233,8 @@ export type RunChainEvent = {
 	/**  실패한 까닭(영어 한 줄 — 값 없음). */
 	message: string | null,
 	launchedBy: LaunchedBy,
+	/**  지금 준비를 기다리는 서버의 실행(이미 돌던 것이면 `runs` 에는 없다). */
+	waitingFor?: string[],
 };
 
 /**  사슬의 상태. */
@@ -11441,6 +11445,10 @@ export type RunInfo = {
 	logEnd: number,
 	/**  프로세스 트리가 듣는 TCP 포트(포트 순 — M6-08, [`ports`]). 끝난 실행 · 프로세스가 아닌 종류는 빈 목록. */
 	ports: RunPort[],
+	/**  서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`. */
+	ready?: RunReady | null,
+	/**  서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다. */
+	unexpectedExit?: boolean,
 };
 
 export type RunInputParams = {
@@ -11535,6 +11543,24 @@ export type RunProfile = {
 	/**  Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python). */
 	args?: string[] | null,
 };
+
+/**  Readiness of a server — a run whose configuration has `ready`. */
+export type RunReady = {
+	state: RunReadyState,
+	/**  The port it waits for, if `ready.port` is set. */
+	port: number | null,
+	/**  The regular expression it waits for in the output, if `ready.log` is set. */
+	log: string | null,
+	timeoutMs: number,
+	/**  When it became ready (Unix milliseconds). */
+	readyAt: number | null,
+};
+
+export type RunReadyState = 
+/**  Started, not ready yet. */
+"waiting" | "ready" | 
+/**  Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later. */
+"timedOut";
 
 export type RunResizeParams = {
 	runId: string,
@@ -11930,6 +11956,10 @@ export type RunToolRun = {
 	logEnd: number,
 	/**  TCP ports the run's process tree listens on, read every 2 seconds while it runs. Empty once the run has ended. */
 	ports: RunPort[],
+	/**  For a server (its configuration has `ready`): whether it is ready. `null` for other runs. */
+	ready?: RunReady | null,
+	/**  The server ended without being stopped (even with exit code 0). Pitwall does not start it again. */
+	unexpectedExit?: boolean,
 };
 
 export type RunToolRunParams = {

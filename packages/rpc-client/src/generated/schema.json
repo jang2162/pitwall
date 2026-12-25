@@ -19138,6 +19138,18 @@
               "projectId": {
                 "type": "string"
               },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RunReady"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`."
+              },
               "restartOf": {
                 "description": "「다시 실행」 으로 이 실행이 이어받은 앞 실행.",
                 "type": [
@@ -19155,6 +19167,11 @@
               },
               "state": {
                 "$ref": "#/$defs/RunState"
+              },
+              "unexpectedExit": {
+                "default": false,
+                "description": "서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.",
+                "type": "boolean"
               },
               "worktree": {
                 "description": "창이 고른 활성 워크트리 꼭대기. 주 체크아웃 · 에이전트가 띄운 실행이면 `null`(에이전트 실행의 작업 폴더는 `cwd`).",
@@ -19182,7 +19199,9 @@
               "restartOf",
               "logStart",
               "logEnd",
-              "ports"
+              "ports",
+              "ready",
+              "unexpectedExit"
             ],
             "type": "object"
           },
@@ -19213,6 +19232,72 @@
               "addresses"
             ],
             "type": "object"
+          },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
           },
           "RunState": {
             "oneOf": [
@@ -52197,6 +52282,18 @@
               "projectId": {
                 "type": "string"
               },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RunReady"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`."
+              },
               "restartOf": {
                 "description": "「다시 실행」 으로 이 실행이 이어받은 앞 실행.",
                 "type": [
@@ -52214,6 +52311,11 @@
               },
               "state": {
                 "$ref": "#/$defs/RunState"
+              },
+              "unexpectedExit": {
+                "default": false,
+                "description": "서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.",
+                "type": "boolean"
               },
               "worktree": {
                 "description": "창이 고른 활성 워크트리 꼭대기. 주 체크아웃 · 에이전트가 띄운 실행이면 `null`(에이전트 실행의 작업 폴더는 `cwd`).",
@@ -52241,7 +52343,9 @@
               "restartOf",
               "logStart",
               "logEnd",
-              "ports"
+              "ports",
+              "ready",
+              "unexpectedExit"
             ],
             "type": "object"
           },
@@ -52272,6 +52376,72 @@
               "addresses"
             ],
             "type": "object"
+          },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
           },
           "RunState": {
             "oneOf": [
@@ -54641,6 +54811,18 @@
               "projectId": {
                 "type": "string"
               },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RunReady"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`."
+              },
               "restartOf": {
                 "description": "「다시 실행」 으로 이 실행이 이어받은 앞 실행.",
                 "type": [
@@ -54658,6 +54840,11 @@
               },
               "state": {
                 "$ref": "#/$defs/RunState"
+              },
+              "unexpectedExit": {
+                "default": false,
+                "description": "서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.",
+                "type": "boolean"
               },
               "worktree": {
                 "description": "창이 고른 활성 워크트리 꼭대기. 주 체크아웃 · 에이전트가 띄운 실행이면 `null`(에이전트 실행의 작업 폴더는 `cwd`).",
@@ -54685,7 +54872,9 @@
               "restartOf",
               "logStart",
               "logEnd",
-              "ports"
+              "ports",
+              "ready",
+              "unexpectedExit"
             ],
             "type": "object"
           },
@@ -54716,6 +54905,72 @@
               "addresses"
             ],
             "type": "object"
+          },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
           },
           "RunState": {
             "oneOf": [
@@ -54937,6 +55192,72 @@
             ],
             "type": "object"
           },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
+          },
           "RunState": {
             "oneOf": [
               {
@@ -55032,6 +55353,18 @@
           "projectId": {
             "type": "string"
           },
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RunReady"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`."
+          },
           "restartOf": {
             "description": "「다시 실행」 으로 이 실행이 이어받은 앞 실행.",
             "type": [
@@ -55049,6 +55382,11 @@
           },
           "state": {
             "$ref": "#/$defs/RunState"
+          },
+          "unexpectedExit": {
+            "default": false,
+            "description": "서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.",
+            "type": "boolean"
           },
           "worktree": {
             "description": "창이 고른 활성 워크트리 꼭대기. 주 체크아웃 · 에이전트가 띄운 실행이면 `null`(에이전트 실행의 작업 폴더는 `cwd`).",
@@ -55076,7 +55414,9 @@
           "restartOf",
           "logStart",
           "logEnd",
-          "ports"
+          "ports",
+          "ready",
+          "unexpectedExit"
         ],
         "type": "object"
       },
@@ -55291,6 +55631,72 @@
             ],
             "type": "object"
           },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
+          },
           "RunState": {
             "oneOf": [
               {
@@ -55386,6 +55792,18 @@
           "projectId": {
             "type": "string"
           },
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RunReady"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`."
+          },
           "restartOf": {
             "description": "「다시 실행」 으로 이 실행이 이어받은 앞 실행.",
             "type": [
@@ -55403,6 +55821,11 @@
           },
           "state": {
             "$ref": "#/$defs/RunState"
+          },
+          "unexpectedExit": {
+            "default": false,
+            "description": "서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.",
+            "type": "boolean"
           },
           "worktree": {
             "description": "창이 고른 활성 워크트리 꼭대기. 주 체크아웃 · 에이전트가 띄운 실행이면 `null`(에이전트 실행의 작업 폴더는 `cwd`).",
@@ -55430,7 +55853,9 @@
           "restartOf",
           "logStart",
           "logEnd",
-          "ports"
+          "ports",
+          "ready",
+          "unexpectedExit"
         ],
         "type": "object"
       },
@@ -55625,6 +56050,72 @@
             ],
             "type": "object"
           },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
+          },
           "RunState": {
             "oneOf": [
               {
@@ -55720,6 +56211,18 @@
           "projectId": {
             "type": "string"
           },
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RunReady"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`."
+          },
           "restartOf": {
             "description": "「다시 실행」 으로 이 실행이 이어받은 앞 실행.",
             "type": [
@@ -55737,6 +56240,11 @@
           },
           "state": {
             "$ref": "#/$defs/RunState"
+          },
+          "unexpectedExit": {
+            "default": false,
+            "description": "서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.",
+            "type": "boolean"
           },
           "worktree": {
             "description": "창이 고른 활성 워크트리 꼭대기. 주 체크아웃 · 에이전트가 띄운 실행이면 `null`(에이전트 실행의 작업 폴더는 `cwd`).",
@@ -55764,7 +56272,9 @@
           "restartOf",
           "logStart",
           "logEnd",
-          "ports"
+          "ports",
+          "ready",
+          "unexpectedExit"
         ],
         "type": "object"
       },
@@ -55892,6 +56402,72 @@
             ],
             "type": "object"
           },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
+          },
           "RunState": {
             "oneOf": [
               {
@@ -55987,6 +56563,18 @@
           "projectId": {
             "type": "string"
           },
+          "ready": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RunReady"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`."
+          },
           "restartOf": {
             "description": "「다시 실행」 으로 이 실행이 이어받은 앞 실행.",
             "type": [
@@ -56004,6 +56592,11 @@
           },
           "state": {
             "$ref": "#/$defs/RunState"
+          },
+          "unexpectedExit": {
+            "default": false,
+            "description": "서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.",
+            "type": "boolean"
           },
           "worktree": {
             "description": "창이 고른 활성 워크트리 꼭대기. 주 체크아웃 · 에이전트가 띄운 실행이면 `null`(에이전트 실행의 작업 폴더는 `cwd`).",
@@ -56031,7 +56624,9 @@
           "restartOf",
           "logStart",
           "logEnd",
-          "ports"
+          "ports",
+          "ready",
+          "unexpectedExit"
         ],
         "type": "object"
       },
@@ -58417,6 +59012,72 @@
             ],
             "type": "object"
           },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
+          },
           "RunToolExit": {
             "properties": {
               "code": {
@@ -58531,6 +59192,18 @@
                   "null"
                 ]
               },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RunReady"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For a server (its configuration has `ready`): whether it is ready. `null` for other runs."
+              },
               "restartOf": {
                 "description": "The run this one restarted.",
                 "type": [
@@ -58549,6 +59222,11 @@
               },
               "state": {
                 "$ref": "#/$defs/RunToolState"
+              },
+              "unexpectedExit": {
+                "default": false,
+                "description": "The server ended without being stopped (even with exit code 0). Pitwall does not start it again.",
+                "type": "boolean"
               },
               "worktree": {
                 "description": "The worktree the person's tab had active, if not the main checkout.",
@@ -58575,7 +59253,9 @@
               "restartOf",
               "logStart",
               "logEnd",
-              "ports"
+              "ports",
+              "ready",
+              "unexpectedExit"
             ],
             "type": "object"
           },
@@ -58633,7 +59313,7 @@
       "tier": "dangerous"
     },
     "run.tool.start": {
-      "description": "Start a run configuration (see `run_config_list`) in Pitwall. A process configuration is started and returned at\nonce with its `runId` (read the output with `run_logs`, stop it with `run_stop`); an `sql` configuration runs its\nfiles on its DB connection and this waits until it ends. The person approves what runs in Pitwall first — the\ncommand line, working directory, profile and environment values — unless they already saw and ran this exact\nconfiguration content in a trusted project, or the `sql` configuration only queries. A configuration changed since\n(its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.\nAn `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not\na query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in\nthe plan, each step before the last waits until the one before it exited with code 0 (a failure stops the chain and\nnothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this\nreturns once every step started (`chain` lists the runs). It runs without asking only when the person saw every\nconfiguration of the chain in this content.",
+      "description": "Start a run configuration (see `run_config_list`) in Pitwall. A process configuration is started and returned at\nonce with its `runId` (read the output with `run_logs`, stop it with `run_stop`); an `sql` configuration runs its\nfiles on its DB connection and this waits until it ends. The person approves what runs in Pitwall first — the\ncommand line, working directory, profile and environment values — unless they already saw and ran this exact\nconfiguration content in a trusted project, or the `sql` configuration only queries. A configuration changed since\n(its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.\nAn `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not\na query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in\nthe plan, each step before the last waits until the one before it exited with code 0, or is ready when it is a server\n(`ready` in its configuration — a server that already runs with the same content is used as it is) (a failure stops the\nchain and nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this\nreturns once every step started (`chain` lists the runs). It runs without asking only when the person saw every\nconfiguration of the chain in this content.",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -58701,6 +59381,72 @@
             ],
             "type": "object"
           },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
+          },
           "RunToolExit": {
             "properties": {
               "code": {
@@ -58815,6 +59561,18 @@
                   "null"
                 ]
               },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RunReady"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For a server (its configuration has `ready`): whether it is ready. `null` for other runs."
+              },
               "restartOf": {
                 "description": "The run this one restarted.",
                 "type": [
@@ -58833,6 +59591,11 @@
               },
               "state": {
                 "$ref": "#/$defs/RunToolState"
+              },
+              "unexpectedExit": {
+                "default": false,
+                "description": "The server ended without being stopped (even with exit code 0). Pitwall does not start it again.",
+                "type": "boolean"
               },
               "worktree": {
                 "description": "The worktree the person's tab had active, if not the main checkout.",
@@ -58859,7 +59622,9 @@
               "restartOf",
               "logStart",
               "logEnd",
-              "ports"
+              "ports",
+              "ready",
+              "unexpectedExit"
             ],
             "type": "object"
           },
@@ -58917,7 +59682,7 @@
       "tier": "dangerous"
     },
     "run.tool.status": {
-      "description": "This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,\nexit code or signal, pid, working directory, start and end times, and whether a person (from the Pitwall tab)\nor an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).",
+      "description": "This project's runs: running ones and the finished ones Pitwall still keeps (the latest 20 per project) — state,\nexit code or signal, pid, working directory, start and end times, readiness of servers, and whether a person (from the Pitwall tab)\nor an agent started it. With `runId`, that run only (`not found` if it is not a run of this project).",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -58968,6 +59733,72 @@
               "addresses"
             ],
             "type": "object"
+          },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
           },
           "RunToolExit": {
             "properties": {
@@ -59083,6 +59914,18 @@
                   "null"
                 ]
               },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RunReady"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For a server (its configuration has `ready`): whether it is ready. `null` for other runs."
+              },
               "restartOf": {
                 "description": "The run this one restarted.",
                 "type": [
@@ -59101,6 +59944,11 @@
               },
               "state": {
                 "$ref": "#/$defs/RunToolState"
+              },
+              "unexpectedExit": {
+                "default": false,
+                "description": "The server ended without being stopped (even with exit code 0). Pitwall does not start it again.",
+                "type": "boolean"
               },
               "worktree": {
                 "description": "The worktree the person's tab had active, if not the main checkout.",
@@ -59127,7 +59975,9 @@
               "restartOf",
               "logStart",
               "logEnd",
-              "ports"
+              "ports",
+              "ready",
+              "unexpectedExit"
             ],
             "type": "object"
           },
@@ -59220,6 +60070,72 @@
             ],
             "type": "object"
           },
+          "RunReady": {
+            "description": "Readiness of a server — a run whose configuration has `ready`.",
+            "properties": {
+              "log": {
+                "description": "The regular expression it waits for in the output, if `ready.log` is set.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "port": {
+                "description": "The port it waits for, if `ready.port` is set.",
+                "format": "uint16",
+                "maximum": 65535,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "readyAt": {
+                "description": "When it became ready (Unix milliseconds).",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "state": {
+                "$ref": "#/$defs/RunReadyState"
+              },
+              "timeoutMs": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "state",
+              "port",
+              "log",
+              "timeoutMs",
+              "readyAt"
+            ],
+            "type": "object"
+          },
+          "RunReadyState": {
+            "oneOf": [
+              {
+                "enum": [
+                  "ready"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "waiting",
+                "description": "Started, not ready yet.",
+                "type": "string"
+              },
+              {
+                "const": "timedOut",
+                "description": "Not ready within its `timeout`. It keeps running, and becomes `ready` if it gets there later.",
+                "type": "string"
+              }
+            ]
+          },
           "RunToolExit": {
             "properties": {
               "code": {
@@ -59334,6 +60250,18 @@
                   "null"
                 ]
               },
+              "ready": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RunReady"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For a server (its configuration has `ready`): whether it is ready. `null` for other runs."
+              },
               "restartOf": {
                 "description": "The run this one restarted.",
                 "type": [
@@ -59352,6 +60280,11 @@
               },
               "state": {
                 "$ref": "#/$defs/RunToolState"
+              },
+              "unexpectedExit": {
+                "default": false,
+                "description": "The server ended without being stopped (even with exit code 0). Pitwall does not start it again.",
+                "type": "boolean"
               },
               "worktree": {
                 "description": "The worktree the person's tab had active, if not the main checkout.",
@@ -59378,7 +60311,9 @@
               "restartOf",
               "logStart",
               "logEnd",
-              "ports"
+              "ports",
+              "ready",
+              "unexpectedExit"
             ],
             "type": "object"
           },
