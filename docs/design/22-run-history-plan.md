@@ -27,7 +27,7 @@ args = ["run", "pytest", "-q"]
 ```
 
 - 필드 하나가 argv 한 칸이다. 파이프 · 확장이 필요하면 `shell` 을 쓴다. `cwd` · `env` · `env_file` · 프로필(`args` 포함) · `before` 는 다른 종류와 같다.
-- **프리셋은 표 한 줄이다**(`pw_run::detect::preset` 의 `TOOLS`): 도구 이름, 그 도구를 알아보는 법, 권하는 구성들. 도구를 더할 때 종류 · argv · 화면을 늘리지 않는다. 저장한 구성은 프리셋이 바뀌어도 그대로다 — 구성 파일에 프리셋 이름을 적지 않는다.
+- **프리셋은 표 한 줄이다**(`pw_run::detect::preset`): 도구 이름, 그 도구를 알아보는 법, 권하는 구성들. 도구를 더할 때 종류 · argv · 화면을 늘리지 않는다. 저장한 구성은 프리셋이 바뀌어도 그대로다 — 구성 파일에 프리셋 이름을 적지 않는다.
 
 | 감지기 | 알아보는 파일 | 권하는 것 | 저장하면 되는 종류 |
 |---|---|---|---|
@@ -73,7 +73,7 @@ timeout = "60s"               # 기본 60초, 1초 ~ 1시간 (`ms` · `s` · `m`
 - **끄기**: 전역 설정 `run.history.enabled`(기록과 로그) · `run.history.logs`(로그만), 둘 다 기본 켜짐. 전역에만 있고 에이전트는 바꾸지 못한다. 끄면 그 뒤의 것부터 남기지 않고, 이미 있는 것은 기한대로 지운다. 바로 지우려면 `run.history.clear`.
 - **앱을 끄면** 돌던 실행을 모두 끝내고 「중지」 로 적은 뒤 끝난다. **앱이 죽으면** 끝이 적히지 않은 줄이 남고, 다음에 켤 때 `unknown`(결과를 모름)으로 고친다. 다른 프로세스가 같은 폴더를 함께 쓸 수 있으므로(Desktop 과 Relay), Host 마다 쥔 잠금 파일(`$STATE/runs/live/`)이 풀려 있는 것만 죽은 것으로 본다.
 - 기록을 쓰지 못해도 실행은 막지 않는다. 경고 로그만 남긴다.
-- **정리**는 실행이 끝날 때, 앱을 켤 때, 하루에 한 번이다.
+- **정리**는 실행이 끝날 때, 앱을 켤 때, 하루에 한 번이다. 실행을 한 번도 띄우지 않으면 파일도 스레드도 만들지 않는다.
 
 ### 비밀 가리기
 
@@ -102,30 +102,38 @@ timeout = "60s"               # 기본 60초, 1초 ~ 1시간 (`ms` · `s` · `m`
 
 - 창: `run.history.list { projectId, before?, limit?, config? }` · `run.history.log { projectId, runId }`(가린 바이트의 base64) · `run.history.clear { projectId }`. 그 프로젝트 탭의 연결만이다.
 - 에이전트: `run_history { projectId, runId?, … }`(조회 등급). `runId` 가 없으면 목록, 있으면 그 실행과 가린 로그의 글(`run_logs` 와 같은 `tail` · `grep` · 응답 상한). 띄운 자리는 사람 · 에이전트만 알린다(`run_status` 와 같다).
-- `run_logs` 는 그대로 메모리의 출력을 가리지 않고 준다. 도는 서버의 로그를 보는 툴이고 05-mcp.md 가 그 한계를 적는다.
+- `run_logs` 는 그대로 메모리의 출력을 가리지 않고 준다 — 앱을 끄기 전이면 끝난 실행도 그렇다. 도는 서버의 로그를 보는 툴이고 05-mcp.md 가 그 한계를 적는다.
 
 ## 옛 자료와 0.2.0
 
 - 새 칸은 모두 선택이다. 0.2.0 의 구성 파일 · 「사람이 본 구성」 기록 · 상태 파일을 옮기지 않는다 — 새 칸이 없는 구성의 내용 해시는 0.2.0 과 같다(다시 묻지 않는다).
-- 0.2.0 이 `type = "command"` 를 만나면 그 구성만 「쓸 수 없음」 이고 나머지는 그대로다. `[ready]` 와 `npm` 의 `args` 는 모르는 키라 **무시한다** — 서버를 `before` 에 둔 사슬은 서버가 끝나기를 기다리고, npm 스크립트는 인자 없이 돈다.
+- 0.2.0 이 새 구성 파일을 만나면(그 판의 코드로 읽어 본 결과다):
+
+| 파일 | 0.2.0 에서 |
+|---|---|
+| `type = "command"` | 그 구성만 「사용할 수 없음」 이고 까닭은 `unknown variant` 다. 나머지 구성은 그대로다 |
+| `command` 구성을 `before` · `configs` 에 둔 구성 | 함께 「사용할 수 없음」 이다 |
+| `[ready]` | **무시한다** — 서버를 `before` 에 둔 사슬은 서버가 끝나기를 기다린다. 0.2.0 의 편집기로 저장해도 칸은 남는다 |
+| `npm` 의 `args` | **무시한다** — 스크립트가 인수 없이 돈다. 0.2.0 의 편집기로 저장하면 칸이 지워진다 |
+| `npm` 의 프로필 `args` | 그 구성이 「사용할 수 없음」 이다 |
 
 ## 화면
 
 시안을 확인받은 뒤에 만들 것: 실행 기록 목록과 지난 로그, 구성 편집의 `command` · 준비 조건 · npm 인자 칸, 기다리는 중 · 뜻밖에 끝남의 표시, 첫 실행 확인의 「패키지를 다운로드할 수 있음」, 기록 끄기 설정.
 
-구성 편집은 스키마에서 칸을 그리고 설정 창은 키 표에서 줄을 그리므로, 그냥 두면 확인받지 않은 칸이 생긴다. `apps/desktop/src/run/config-form.ts` 의 `PENDING` 과 `settings-window.tsx` 의 `PENDING_KEYS` 가 그것을 가린다 — 시안이 정해지면 그 화면과 함께 지운다. 가린 칸의 값은 편집해 저장해도 그대로 남는다.
+구성 편집은 스키마에서 칸을 그리고 설정 창은 키 표에서 줄을 그리므로, 그냥 두면 확인받지 않은 칸이 생긴다. `apps/desktop/src/run/config-form.ts` 의 `PENDING_KINDS` · `PENDING_FIELDS` 와 `settings-window.tsx` 의 `PENDING_KEYS` 가 그것을 가린다 — 시안이 정해지면 그 화면과 함께 지운다. 이미 `command` 인 구성(감지된 uv 태스크를 저장할 때 등)을 열면 다른 종류와 같은 꼴로 칸이 보인다 — 보이지 않으면 고칠 수 없다. 가린 칸의 값은 편집해 저장해도 그대로 남는다.
 
 ## 작업 분할
 
 | 단계 | 내용 | 자리 | 상태 |
 |---|---|---|---|
-| RH-01 | `command` 종류, npm `args`, 프로그램이 없을 때 | `pw_run::config` · `runs::process` | 진행 |
-| RH-02 | 프리셋 표와 uv · cargo · go 감지, 패키지 설치, `mayDownload` | `pw_run::detect::preset` | 진행 |
-| RH-03 | `[ready]` — 판정 · 사슬 · 뜻밖에 끝남 | `pw_run::runs::ready` · `chain` | 진행 |
-| RH-04 | 비밀 가리기 | `pw-redact` · `pw_run::runs::history::mask` | 진행 |
-| RH-05 | 기록 · 로그 파일 · 보관 · 앱이 죽었을 때 · 설정 | `pw_run::runs::history` | 진행 |
-| RH-06 | `run.history.*` · `run_history` | `pw_run::runs::history::methods` · `tool` | 진행 |
-| RH-07 | 화면 시안 | 저장소 밖 | 진행 |
+| RH-01 | `command` 종류, npm `args`, 프로그램이 없을 때 | `pw_run::config` · `runs::process` | 끝 |
+| RH-02 | 프리셋 표와 uv · cargo · go 감지, 패키지 설치, `mayDownload` | `pw_run::detect::preset` | 끝 |
+| RH-03 | `[ready]` — 판정 · 사슬 · 뜻밖에 끝남 | `pw_run::runs::ready` · `chain` | 끝 |
+| RH-04 | 비밀 가리기 | `pw-redact` · `pw_run::runs::history::mask` | 끝 |
+| RH-05 | 기록 · 로그 파일 · 보관 · 앱이 죽었을 때 · 설정 | `pw_run::runs::history` | 끝 |
+| RH-06 | `run.history.*` · `run_history` | `pw_run::runs::history::methods` · `tool` | 끝 |
+| RH-07 | 화면 시안 | 저장소 밖 | 끝 |
 | RH-08 | 화면 | `apps/desktop/src/run` | 주인이 시안을 확인한 뒤 |
 
 ## 결정

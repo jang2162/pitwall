@@ -46,7 +46,7 @@ Cursor, `~/.cursor/mcp.json`:
 
 | 등급 | 예 | 묻는가 |
 | --- | --- | --- |
-| `read` | `git_status`, `db_query`, `run_logs` | 묻지 않습니다. 데이터베이스 연결을 열 때는 물을 수 있습니다 |
+| `read` | `git_status`, `db_query`, `run_logs`, `run_history` | 묻지 않습니다. 데이터베이스 연결을 열 때는 물을 수 있습니다 |
 | `write` | `run_config_upsert`, `settings_set` | 묻습니다 |
 | `exec` | `run_stop` | 묻습니다. 신뢰한 프로젝트이고 그 실행 구성을 본 적이 있으면 묻지 않습니다 |
 | `dangerous` | `db_execute` | 매번 묻습니다 |

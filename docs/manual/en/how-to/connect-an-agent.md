@@ -44,7 +44,7 @@ Every tool has a tier, and the tier decides when Pitwall asks you.
 
 | Tier | Examples | Asks you |
 | --- | --- | --- |
-| `read` | `git_status`, `db_query`, `run_logs` | No. Opening a database connection can still ask |
+| `read` | `git_status`, `db_query`, `run_logs`, `run_history` | No. Opening a database connection can still ask |
 | `write` | `run_config_upsert`, `settings_set` | Yes |
 | `exec` | `run_stop` | Yes, unless the project is trusted and you have seen that run configuration |
 | `dangerous` | `db_execute` | Every time |

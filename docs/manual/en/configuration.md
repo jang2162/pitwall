@@ -82,6 +82,15 @@ channel = "preview"
 | `mcp.http.enabled` | boolean | `false` | Accepts agents over HTTP on this computer, with a token |
 | `mcp.http.port` | integer, 1 to 65535 | `7425` | Port of the HTTP endpoint |
 
+### Run history
+
+These keys work only in the global `settings.toml`.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `run.history.enabled` | boolean | `true` | Keeps a record of each run for 90 days. When off, later runs leave no record and no log |
+| `run.history.logs` | boolean | `true` | Saves the log of finished runs with secret values masked |
+
 ### External tools
 
 | Key | Type | Default | Description |
@@ -113,6 +122,52 @@ name = "Dev Server"
 type = "shell"
 command = "pnpm dev"
 ```
+
+To run a program without a shell, use `command`. Each item of `args` is passed as one argument:
+
+```toml
+schema = 1
+name = "Tests"
+type = "command"
+program = "uv"
+args = ["run", "pytest", "-q"]
+```
+
+Pitwall 0.2.0 and earlier cannot use `command` configurations, or configurations that name one in `before`.
+
+### Wait for a server
+
+Add `[ready]` to a server that other configurations need:
+
+```toml
+schema = 1
+name = "Database"
+type = "docker-compose"
+services = ["db"]
+
+[ready]
+port = 5432
+timeout = "60s"
+```
+
+A configuration with `before = ["database"]` then starts when the port accepts connections. Instead of `port` you can set `log` to a regular expression that matches a line of the output. `timeout` goes from `1s` to `1h`.
+
+If the server ends first or the time runs out, the rest does not start. Pitwall uses a server that already runs, and never restarts one by itself.
+
+## Run history
+
+Pitwall keeps who started a run, where, when, how long it took and its exit code for 90 days. It saves the last 1 MiB of the log for 7 days, for the latest 20 finished runs of each project and up to 200 MiB in total. Logs of `sql` configurations are not saved, because they hold query results.
+
+Before it saves a log, Pitwall masks:
+
+- Every value from `env`, `env_file` and the profile of the configuration.
+- Values of other environment variables whose name points to a secret, such as `GITHUB_TOKEN`.
+- Passwords in URLs and values such as `--token=…` on the command line.
+
+> [!WARNING]
+> Masking is not complete. It misses values shorter than 6 characters, values printed in another form such as a hash, and secrets that the program creates or reads itself. If your logs can hold such secrets, set `run.history.logs = false`.
+
+The files are in `~/.local/state/pitwall/runs/`. Only your user account can read them.
 
 ## Next
 
