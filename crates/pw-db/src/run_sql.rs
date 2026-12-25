@@ -766,6 +766,7 @@ impl DbSessions {
         )
         .await?;
         let tunnel = opened.tunnel;
+        let password = opened.password;
         let conn = match opened.connection {
             DbConnection::Sql(conn) => conn,
             other => {
@@ -807,9 +808,10 @@ impl DbSessions {
             relaunch: Relaunch::None,
             size: SIZE,
             restart_of: plan.restart_of.clone(),
-            // 비밀을 넘기지 않으므로 끝난 뒤 로그를 디스크에 쓰지 않는다 — 콘솔에 조회 결과의 행이 있다(22-run-history-plan RH-D3).
+            // 끝난 뒤 로그를 디스크에 쓰지 않는다 — 콘솔에 조회 결과의 행이 있다(22-run-history-plan RH-D3).
             meta: pw_run::runs::RunMeta {
                 config_type: Some("sql".to_owned()),
+                secrets: pw_run::runs::RunSecrets::not_saved(password.iter().map(|p| p.expose())),
                 ..Default::default()
             },
         };

@@ -37,6 +37,8 @@ pub struct OpenedConnection {
     pub driver: DriverInfo,
     /// 연 때의 연결 설정(비밀 없음).
     pub config: DbConnectionConfig,
+    /// 그 연결이 받은 비밀번호(키체인 · 환경 변수). `sql` 실행의 콘솔을 에이전트에게 줄 때 가린다. 내보내지 않는다.
+    pub password: Option<Secret>,
     /// SSH 터널(M3-11). **연결을 쥐는 동안 이것도 쥔다** — 먼저 버리면 터널이 닫혀 연결이 끊긴다.
     pub tunnel: Option<DbTunnelLease>,
 }
@@ -98,6 +100,7 @@ pub async fn connect_with(
     let marks = DbMarks::of(&resolved.config).tighten(sessions.connections.marks.get(&target));
     grant.check_agent_use(worktree, Some(connection_id), &target, marks)?;
     let config = resolved.config.clone();
+    let password = resolved.spec.password.clone();
     let (info, connection, server, tunnel) =
         open_resolved(sessions, grant, resolved, choice).await?;
     remember_opened(sessions, grant, connection_id, target);
@@ -106,6 +109,7 @@ pub async fn connect_with(
         server,
         driver: info,
         config,
+        password,
         tunnel,
     })
 }

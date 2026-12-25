@@ -332,7 +332,9 @@ impl Debugger {
                     env_strings(value, &mut vars);
                 }
                 let runtime = runtime.env(&project_id, &prepared.cwd);
-                let secrets = pw_run::runs::Secrets::of_process(&vars, &runtime.env, &[]);
+                let command = prepared.arguments.values().flat_map(argument_texts);
+                let command: Vec<String> = command.map(str::to_owned).collect();
+                let secrets = pw_run::runs::RunSecrets::of_process(&vars, &runtime.env, &command);
                 Ok((prepared, secrets))
             })
             .await?
@@ -366,7 +368,7 @@ impl Debugger {
                 size,
                 restart_of: None,
                 meta: pw_run::runs::RunMeta {
-                    secrets: Some(secrets),
+                    secrets,
                     ..Default::default()
                 },
             },
@@ -1151,6 +1153,15 @@ fn env_tables(value: &serde_json::Value, out: &mut std::collections::BTreeMap<St
             }
         }
         _ => {}
+    }
+}
+
+/// 어댑터에 넘기는 값 하나의 글들 — `args` · `vmArgs` 처럼 글자이거나 글자의 목록인 것(명령줄에 든 비밀을 찾는다).
+fn argument_texts(value: &serde_json::Value) -> Vec<&str> {
+    match value {
+        serde_json::Value::String(text) => vec![text],
+        serde_json::Value::Array(items) => items.iter().filter_map(|v| v.as_str()).collect(),
+        _ => Vec::new(),
     }
 }
 

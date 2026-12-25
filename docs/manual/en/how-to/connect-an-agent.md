@@ -64,6 +64,19 @@ You can also turn single tools and groups on or off in **Settings…** under **M
 > [!WARNING]
 > Databases marked as production are blocked for agents by default. Set `mcp.policy.production = "ask"` only if you want to answer each call.
 
+## Secrets in run output
+
+When an agent reads the output of a run or the variables of a debug session, Pitwall replaces these values with `••••••`:
+
+- Environment variables whose name points to a secret, such as `API_TOKEN`, from the configuration, its profile, `.env` files or your shell.
+- Passwords in URLs and values such as `--token=…` on the command line.
+- The database password that an `sql` configuration uses.
+
+Other values stay visible, so the agent still sees `HOST=localhost`. Your own console always shows everything.
+
+> [!WARNING]
+> Masking is not complete. It misses secrets shorter than 6 characters, secrets printed in another form such as a hash, secrets in variables with ordinary names, and secrets that the program creates or reads itself. Pitwall 0.2.0 and earlier do not mask this output, also when a remote machine runs that version.
+
 ## See what the agent did
 
 Open the **Agent Activity** tool window. It lists pending approvals and the call log. Pitwall keeps the log for 90 days by default.

@@ -46,8 +46,8 @@ use sha2::{Digest, Sha256};
 
 use super::tool::{RunToolRun, tool_run};
 use super::{
-    AgentLaunch, AgentStart, LaunchedBy, Resolved, RunId, RunInfo, RunMeta, Runs, config_of,
-    untrusted,
+    AgentLaunch, AgentStart, LaunchedBy, Resolved, RunId, RunInfo, RunMeta, RunSecrets, Runs,
+    config_of, untrusted,
 };
 use crate::config::{RunConfig, RunKindConfig, shown};
 use crate::env::EnvOrigin;
@@ -768,7 +768,7 @@ pub(super) fn run_meta(config: &RunConfig, content: &str) -> RunMeta {
         ready: config.ready.clone(),
         content: Some(content.to_owned()),
         // 띄울 때 그 자리의 런타임 환경과 함께 푼다(`Runs::start_spec`).
-        secrets: None,
+        secrets: RunSecrets::default(),
     }
 }
 

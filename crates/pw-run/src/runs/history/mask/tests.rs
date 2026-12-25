@@ -200,7 +200,8 @@ fn the_values_given_to_a_run_are_collected() {
         "sh TOKEN='shell-token' x",
     ]
     .map(str::to_owned);
-    let s = Secrets::of_process(&given, &runtime, &argv);
+    let RunSecrets { saved, read } = RunSecrets::of_process(&given, &runtime, &argv);
+    let s = saved.unwrap();
     for secret in [
         "plain-value",
         "db@pass1",
@@ -220,6 +221,14 @@ fn the_values_given_to_a_run_are_collected() {
     }
     for kept in ["/Users/someone/x", "/usr/bin", "proxy:80", "--api-key"] {
         assert_eq!(mask(&s, kept), kept);
+    }
+    // 에이전트가 읽을 때는 이름이 비밀 단어인 것만 — 나머지는 같다.
+    assert_eq!(mask(&read, "plain-value"), "plain-value");
+    for secret in ["db%40pass1", TOKEN, "runtime-only-value", "proxypass"] {
+        assert_eq!(mask(&read, secret), MASK, "{secret}");
+    }
+    for secret in ["argument-key", "argument-pass", "shell-token"] {
+        assert_eq!(mask(&read, secret), MASK, "{secret}");
     }
     let shown = format!("{s:?}");
     assert!(
@@ -287,5 +296,47 @@ fn no_layout_of_random_values_survives() {
                 "round {round}: {tail:?} at the start of {left:?}"
             );
         }
+    }
+}
+
+/// 걷은 벌은 에이전트가 받는 글(`clean_line`)과 글자까지 같아야 한다 — 다르면 걷은 뒤에야 이어지는 값을 놓친다. `\r` 은 걷기만 한다.
+#[test]
+fn the_searched_text_is_what_the_agent_gets() {
+    let parts = [
+        "a", "é", "한", "\u{1b}", "[", "]", "31m", "\u{9b}", "\u{9d}", "\u{9c}", "\u{7}", "\\",
+        "(", "B", "\u{85}", "\t", "P", "\u{0}", ";", "\u{1c}", "\u{7f}", "œ",
+    ];
+    let mut seed = 0x1234_5678_9abc_def1_u64;
+    for _ in 0..20_000 {
+        let line: String = (0..12)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                parts[usize::try_from(seed % parts.len() as u64).unwrap()]
+            })
+            .collect();
+        let view = View::without_controls(line.as_bytes());
+        assert_eq!(
+            String::from_utf8_lossy(&view.bytes),
+            crate::runs::tool::clean_line(line.as_bytes()),
+            "{line:?}"
+        );
+    }
+    let s = secrets(&[TOKEN]);
+    let (a, b) = TOKEN.split_at(9);
+    let masked = mask(&s, &format!("x {a}\u{9b}31m{b}\u{9b}0m y"));
+    assert!(!masked.contains(a) && !masked.contains(b), "{masked:?}");
+}
+
+/// 큰 출력은 나눠 훑는다 — 나눈 자리에 걸린 값도 찾는다.
+#[test]
+fn a_value_across_the_scanned_pieces_is_found() {
+    let s = secrets(&[TOKEN]);
+    for at in [CHUNK - 40, CHUNK - 10, CHUNK, 2 * CHUNK - 1] {
+        let text = format!("{}{TOKEN}{}", "x".repeat(at), "y".repeat(CHUNK));
+        let cover = s.cover(text.as_bytes(), false, false, true);
+        assert_eq!(cover.hidden, vec![at..at + TOKEN.len(); 1], "{at}");
+        assert_eq!(cover.until, text.len());
     }
 }

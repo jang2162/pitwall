@@ -71,7 +71,7 @@ use crate::config::{ReadyConfig, RunConfigPlace, read};
 use crate::env::RunEnv;
 use crate::pty::Ending;
 
-pub use history::mask::Secrets;
+pub use history::mask::RunSecrets;
 pub use history::{History, HistoryLimits, HistorySettings};
 pub use log::{LogSlice, Meter, RunLog};
 pub use methods::RunStartParams;
@@ -175,8 +175,8 @@ pub struct RunMeta {
     pub ready: Option<ReadyConfig>,
     /// 띄운 내용의 해시(「사람이 본 구성」 해시, 낼 수 없으면 그 자리의 확인 열쇠). 사슬이 이미 도는 같은 서버를 알아본다.
     pub content: Option<String>,
-    /// 이 실행이 받은 비밀([`history::mask`]). 없으면 끝난 뒤 로그를 디스크에 쓰지 않는다 — 무엇을 가려야 하는지 모른다.
-    pub secrets: Option<Secrets>,
+    /// 이 실행이 받은 비밀([`history::mask`]).
+    pub secrets: RunSecrets,
 }
 
 /// 지금 푼 프로세스 구성 하나([`Runs::resolve_process`] — 창의 띄우기와 에이전트의 계획이 같이 쓴다).
@@ -509,6 +509,11 @@ impl Run {
     /// 거짓이다(띄우는 종류가 「지금 멈추는 중인가」 를 본다).
     pub(crate) fn stop_was_requested(&self) -> bool {
         lock(&self.status).stop_was_requested
+    }
+
+    /// 에이전트에게 주는 글 하나에서 이 실행의 비밀을 가린다(`debug_state` 의 변수 값 — 로그는 [`tool`] 이 버퍼에서 가린다).
+    pub fn masked_for_agent(&self, text: &str) -> String {
+        self.meta.secrets.read.mask_text(text)
     }
 
     /// 로그를 읽는다(M6-12 의 `run_logs` — tail · since · grep 은 [`RunLog`] 의 줄 색인으로).
@@ -849,11 +854,11 @@ impl Runs {
                 config_type: Some(config.kind.type_name().to_owned()),
                 ready: config.ready.clone(),
                 content: Some(token.clone()),
-                secrets: Some(Secrets::of_process(
+                secrets: RunSecrets::of_process(
                     resolved.run_env.vars(),
                     &resolved.runtime,
                     &resolved.argv,
-                )),
+                ),
             },
             token,
             saw,
@@ -1095,7 +1100,7 @@ impl Runs {
         // 승인된 값 그대로 얹는다 — `.env` 를 다시 읽지 않는다(M6-10).
         let mut env = crate::shell::child_env(&crate::env::apply(&runtime.env, &spec.env));
         let mut argv = spec.argv.clone();
-        meta.secrets = Some(Secrets::of_process(&spec.env, &runtime.env, &argv));
+        meta.secrets = RunSecrets::of_process(&spec.env, &runtime.env, &argv);
         keep_path_first(
             &mut argv,
             &mut env,
@@ -1679,6 +1684,7 @@ impl Inner {
         let log = run
             .meta
             .secrets
+            .saved
             .as_ref()
             .filter(|_| history.settings().logs)
             .map(|secrets| {

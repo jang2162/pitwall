@@ -902,6 +902,27 @@ async fn a_driver_error_repeating_the_password_is_masked() {
     );
     assert!(!console.contains("PLANTED"), "{console}");
 
+    // 오류가 아닌 글(여기서는 결과의 열 이름)에 나온 비밀번호는 사람의 콘솔에는 그대로고 에이전트에게는 가린다.
+    e.write("db/q.sql", "SELECT 2;\n");
+    e.pg.respond(
+        "SELECT 2",
+        FakeResponse::rows(1).with_columns(vec![pw_db_types::ColumnMeta {
+            name: SECRET.to_owned(),
+            ..FakeResponse::rows(1).columns[1].clone()
+        }]),
+    );
+    let info = e.start(&mut w, "secretive", None).await.unwrap();
+    let console = e.finished(&info).await;
+    assert!(console.contains(SECRET), "{console}");
+    let run_id = info["runId"].as_str().unwrap();
+    let read = e
+        .runs
+        .find(&e.f.id, run_id)
+        .unwrap()
+        .masked_for_agent(&console);
+    assert!(read.contains("••••••"), "{read}");
+    assert!(!read.contains("PLANTED"), "{read}");
+
     // 연결이 실패해도(오류가 비밀번호를 퍼센트 꼴로 되풀이) RPC 오류에 비밀이 없다.
     e.pg.fail_connect(DbError::new(
         DbErrorKind::Auth,

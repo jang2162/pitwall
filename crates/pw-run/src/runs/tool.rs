@@ -10,7 +10,9 @@
 //!   정보를 읽지 못한다(16-m5-plan M5-10 — `mcp.sessions` 는 에이전트 범위 연결을 거절한다).
 //! - **구성의 env 값**: 키 이름이 비밀을 가리키는 값은 `[redacted]`, 그 밖의 값은 URL 비밀번호 자리를 가린다([`redacted`] —
 //!   판정은 `pw_run::config::shown`). 개인 전용 폴더(앱 설정 폴더)의 `.local.toml` 은 에이전트가 파일 툴로 읽을 수 없는 자리다.
-//! - **로그**: 프로그램이 찍은 출력이라 내용은 가리지 않는다. 터미널 제어(ANSI 이스케이프 · 제어 문자)만 걷는다([`text`]). 응답은
+//! - **로그**: 그 실행이 받은 비밀(`RunSecrets::read` — 이름이 비밀 단어인 것만)을 가리고 터미널 제어(ANSI 이스케이프 · 제어 문자)를
+//!   걷는다([`text`]). 가리기가 먼저다 — `grep` 이 가린 값에 맞으면 글을 주지 않아도 값을 알아낼 수 있다. 사람의 콘솔
+//!   (`run.attach`)은 가리지 않는다. 응답은
 //!   [`LOG_BUDGET`] 안에서 자른다(세션 상한 256 KiB 아래 — 결정 M5-D34). 오프셋은 링 버퍼의 바이트 오프셋(`run.attach` 의 `since`
 //!   와 같다)이다.
 
@@ -18,13 +20,16 @@
 mod tests;
 mod text;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use pw_core::registry::agent::agent_grant;
 use pw_rpc::{ConnectionScope, Router, RpcError, code, rpc_method};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::history::mask::Secrets;
 use super::{LaunchedBy, Run, RunExit, RunId, RunInfo, RunLog, RunPort, RunReady, RunState, Runs};
 use crate::config::read::RunConfigLayer;
 use crate::config::{RunConfig, RunConfigPlace, read, shown};
@@ -320,8 +325,9 @@ pub struct RunToolLogs {
     pub run_id: RunId,
     pub state: Option<RunToolState>,
     pub exit: Option<RunToolExit>,
-    /// The lines, joined by `\n`, with terminal escapes (colors, cursor moves) and control characters removed. A line
-    /// still being written (no newline yet) is included.
+    /// The lines, joined by `\n`, with terminal escapes (colors, cursor moves) and control characters removed. Secret
+    /// values given to the run are shown as `••••••`. A line still being written (no newline yet) is included, except an
+    /// end that may be the start of a secret: it comes with a later call (`nextSince` stays before `logEnd`).
     pub text: String,
     /// Number of lines in `text`.
     pub lines: u32,
@@ -373,7 +379,11 @@ rpc_method! {
 
     /// Read a run's output (also of runs a person started). By default the last 200 lines; `tail` sets the count,
     /// `since` reads on from an offset (`nextSince` of an earlier call — poll with it for new output), `grep` keeps
-    /// only lines matching a regular expression. Terminal escapes are removed. The result is cut to about 192 KiB
+    /// only lines matching a regular expression. Terminal escapes are removed. Secret values given to the run are masked
+    /// (`••••••`, before `grep`): environment variables whose name points to a secret (`TOKEN`, `PASSWORD`, `KEY` …),
+    /// passwords in URLs, `--token=…` style arguments and the database password of an `sql` run. Other values are shown as
+    /// printed, and a secret shorter than 6 characters, printed in another form, or read or made by the program itself is
+    /// not masked. The result is cut to about 192 KiB
     /// (`truncated`). Output is kept in memory only: the last 8 MiB while running, the last 1 MiB after the run ends,
     /// and only for the latest 20 finished runs of the project — older output is gone (`logStart`, `dropped`). A
     /// `runId` that is not a run of this project is `not found`.
@@ -701,15 +711,84 @@ impl Query {
 struct Raw {
     start: u64,
     end: u64,
-    /// `bytes` 의 첫 오프셋.
-    from: u64,
-    bytes: Vec<u8>,
+    /// 읽을 범위.
+    lo: u64,
+    hi: u64,
+    /// 읽을 범위와, 경계에 걸린 비밀을 알아보려고 그 앞뒤로 더 읽은 것. `at` 은 첫 오프셋.
+    window: Vec<u8>,
+    at: u64,
     /// `since` 앞에서 버려진 바이트.
     dropped: u64,
 }
 
-/// 읽을 범위를 줄 색인으로 정하고(버퍼를 처음부터 다시 훑지 않는다 — `tail` 은 [`RunLog::tail_lines`]) 그 범위만 복사한다.
-fn raw(log: &RunLog, query: &Query) -> Raw {
+impl Raw {
+    fn slice(&self, from: u64, to: u64) -> &[u8] {
+        let index = |at: u64| usize::try_from(at - self.at).unwrap_or(usize::MAX);
+        &self.window[index(from)..index(to)]
+    }
+
+    /// 가릴 자리(버퍼의 오프셋)와, 아직 주지 않을 자리. `ended` 는 읽기 전에 실행이 끝나 있었는가.
+    fn cover(&self, secrets: &Secrets, ended: bool) -> Hidden {
+        let to_end = self.at + self.window.len() as u64 == self.end;
+        let cover = secrets.cover(
+            &self.window,
+            self.at == self.start && self.start > 0,
+            to_end && !ended,
+            to_end && ended,
+        );
+        Hidden {
+            ranges: cover
+                .hidden
+                .into_iter()
+                .map(|r| self.at + r.start as u64..self.at + r.end as u64)
+                .collect(),
+            until: self.at + cover.until as u64,
+        }
+    }
+}
+
+/// 가릴 자리([`Raw::cover`]).
+struct Hidden {
+    ranges: Vec<Range<u64>>,
+    until: u64,
+}
+
+impl Hidden {
+    fn nothing() -> Self {
+        Self {
+            ranges: Vec::new(),
+            until: u64::MAX,
+        }
+    }
+
+    /// 버퍼의 `offset` 에 있던 `piece`(줄 하나)를 가린다. 값이 앞이나 뒤 줄에서 이어져도 이 줄의 몫을 가린다.
+    fn mask<'a>(&self, offset: u64, piece: &'a [u8]) -> Cow<'a, [u8]> {
+        let end = offset + piece.len() as u64;
+        let first = self.ranges.partition_point(|r| r.end <= offset);
+        let hits = self.ranges[first..].iter().take_while(|r| r.start < end);
+        let index = |at: u64| usize::try_from(at - offset).unwrap_or(usize::MAX);
+        let mut out = Vec::new();
+        let mut at = 0;
+        for range in hits {
+            let (from, to) = (index(range.start.max(offset)), index(range.end.min(end)));
+            if piece[from..to].iter().all(u8::is_ascii_whitespace) {
+                continue;
+            }
+            out.extend_from_slice(&piece[at..from]);
+            out.extend_from_slice(pw_redact::MASK.as_bytes());
+            at = to;
+        }
+        if at == 0 {
+            return Cow::Borrowed(piece);
+        }
+        out.extend_from_slice(&piece[at..]);
+        Cow::Owned(out)
+    }
+}
+
+/// 읽을 범위를 줄 색인으로 정하고(버퍼를 처음부터 다시 훑지 않는다 — `tail` 은 [`RunLog::tail_lines`]) 그 범위만 복사한다. 앞뒤로 `reach` 바이트를
+/// 더 읽는다.
+fn raw(log: &RunLog, query: &Query, reach: usize) -> Raw {
     let (start, end) = (log.start(), log.end());
     let dropped = query.since.map_or(0, |s| start.saturating_sub(s));
     let mut lo = query.since.map_or(start, |s| s.clamp(start, end));
@@ -720,12 +799,16 @@ fn raw(log: &RunLog, query: &Query) -> Raw {
             None => hi = end.min(lo.saturating_add(SINCE_WINDOW as u64)),
         }
     }
-    let slice = log.read(lo, usize::try_from(hi - lo).unwrap_or(usize::MAX));
+    let at = lo.saturating_sub(reach as u64).max(start);
+    let to = hi.saturating_add(reach as u64).min(end);
+    let slice = log.read(at, usize::try_from(to - at).unwrap_or(usize::MAX));
     Raw {
         start,
         end,
-        from: slice.from,
-        bytes: slice.bytes,
+        lo,
+        hi,
+        window: slice.bytes,
+        at,
         dropped,
     }
 }
@@ -749,10 +832,14 @@ pub(super) struct Picked {
 }
 
 fn logs(run: &Run, query: &Query) -> RunToolLogs {
-    let picked = run.with_log(|log| raw(log, query));
+    let secrets = &run.meta.secrets.read;
+    // 로그보다 먼저 본다 — 끝난 뒤에 읽은 것이어야 더 올 출력이 없다.
+    let ended = run.state() == RunState::Exited;
+    let read = run.with_log(|log| raw(log, query, secrets.reach()));
     let state = run.state();
     let exit = run.info().exit;
-    let picked = pick(picked, query);
+    let hidden = read.cover(secrets, ended);
+    let picked = pick(&read, &hidden, query);
     RunToolLogs {
         run_id: run.id().to_owned(),
         state: Some(tool_state(state)),
@@ -772,21 +859,22 @@ fn logs(run: &Run, query: &Query) -> RunToolLogs {
 pub(super) fn pick_saved(bytes: &[u8], query: &Query) -> Picked {
     let mut log = RunLog::new(usize::MAX, super::Meter::default());
     log.append(bytes);
-    pick(raw(&log, query), query)
+    pick(&raw(&log, query, 0), &Hidden::nothing(), query)
 }
 
-fn pick(raw: Raw, query: &Query) -> Picked {
-    let to = raw.from + raw.bytes.len() as u64;
+fn pick(raw: &Raw, hidden: &Hidden, query: &Query) -> Picked {
+    let window_cut = raw.hi < raw.end;
+    // 값의 앞부분일 수 있는 끝은 다음 호출의 몫이다.
+    let to = raw.hi.min(hidden.until.max(raw.lo));
     // 줄로 가른다. 창(`SINCE_WINDOW`)이 끝에 못 미쳐 마지막 줄이 창 밖으로 이어지면 그 줄은 다음 호출의 몫이다(그 줄 하나뿐이면
     // 그대로 둔다 — 아래 상한이 자른다).
     let mut pieces: Vec<(u64, &[u8])> = Vec::new();
-    let mut offset = raw.from;
-    for piece in raw.bytes.split_inclusive(|&b| b == b'\n') {
+    let mut offset = raw.lo;
+    for piece in raw.slice(raw.lo, to).split_inclusive(|&b| b == b'\n') {
         pieces.push((offset, piece));
         offset += piece.len() as u64;
     }
     let mut next = to;
-    let window_cut = to < raw.end;
     if window_cut
         && pieces.len() > 1
         && pieces.last().is_some_and(|(_, p)| p.last() != Some(&b'\n'))
@@ -797,7 +885,9 @@ fn pick(raw: Raw, query: &Query) -> Picked {
         .into_iter()
         .map(|(offset, piece)| Line {
             offset,
-            text: text::clean_line(piece.strip_suffix(b"\n").unwrap_or(piece)),
+            text: text::clean_line(
+                &hidden.mask(offset, piece.strip_suffix(b"\n").unwrap_or(piece)),
+            ),
         })
         .filter(|l| query.grep.as_ref().is_none_or(|re| re.is_match(&l.text)))
         .collect();

@@ -962,6 +962,37 @@ async fn a_stopped_session_is_read_one_level_within_the_limits() {
     f.stop(&f.project, &run_id).await;
 }
 
+/// 그 실행이 받은 비밀은 `run_logs` 와 같은 규칙으로 가린다 — 자르기 전에. 이름이 평범한 값은 그대로다(22-run-history-plan).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn secrets_given_to_the_session_are_masked_in_its_state() {
+    const TOKEN: &str = "demo-Kq7Vb2Rz8Nw5Jh3Mf6Gs4Pd91Tc";
+    let f = Fixture::new();
+    fs::write(
+        f.root.join(".pitwall/run/app.toml"),
+        format!(
+            "schema = 1\nname = \"app\"\ntype = \"cargo\"\ncommand = \"run\"\n[env]\nAPI_TOKEN = \"{TOKEN}\"\nHOST = \"localhost\"\n[debug]\nprogram = \"target/debug/app\"\n"
+        ),
+    )
+    .unwrap();
+    f.scenario(stopping_scenario().reply(
+        "variables",
+        Reply::body(json!({ "variables": [
+            { "name": "header", "value": format!("\"Bearer {TOKEN}\""), "variablesReference": 0 },
+            // 자르는 자리(512자)에 걸린 값.
+            { "name": "long", "value": format!("{}{TOKEN}", "v".repeat(500)), "variablesReference": 0 },
+            { "name": "host", "value": "\"localhost\"", "variablesReference": 0 }
+        ]})),
+    ));
+    let run_id = f.start(&f.project).await;
+    pause(&f, &run_id).await;
+    let state = f.agent().ok(STATE, json!({ "projectId": f.project })).await;
+    let variables = &state["locals"][0]["variables"];
+    assert_eq!(variables[0]["value"], "\"Bearer ••••••\"");
+    assert_eq!(variables[1]["value"], format!("{}••••••", "v".repeat(500)));
+    assert_eq!(variables[2]["value"], "\"localhost\"");
+    f.stop(&f.project, &run_id).await;
+}
+
 /// ⑦ 다른 프로젝트의 세션은 보이지 않는다: 그 `sessionId` 를 주어도, 주지 않아도 「세션 없음」 이고 그 어댑터에 아무것도 묻지
 /// 않는다(프로젝트 판정을 걷으면 실패).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

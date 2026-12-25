@@ -179,6 +179,53 @@ impl Redactor {
         found
     }
 
+    /// 글이 비밀의 **앞부분**에서 끝났으면 그 시작 자리. `min` 바이트보다 짧게 겹친 것은 보지 않는다. 아직 오는 중인 출력을 읽는 쪽이
+    /// 쓴다 — 값의 나머지는 다음에 온다.
+    pub fn cut_at_end(&self, bytes: &[u8], min: usize) -> Option<usize> {
+        // 퍼센트 꼴이 `%` · `%4` 에서 끊겼으면 그 앞까지로 견준다.
+        let escape = (1..=2).find(|&n| bytes.len() >= n && bytes[bytes.len() - n] == b'%');
+        let (norm, spans) = normalize(&bytes[..bytes.len() - escape.unwrap_or(0)]);
+        let normalized = self.normalized.iter().filter_map(|secret| {
+            let n = overlap(secret.len(), norm.len(), min, |n| {
+                norm.ends_with(&secret[..n])
+            })?;
+            Some(spans[norm.len() - n].0)
+        });
+        let exact = self.exact.iter().filter_map(|secret| {
+            let secret = secret.as_bytes();
+            let n = overlap(secret.len(), bytes.len(), min, |n| {
+                bytes.ends_with(&secret[..n])
+            })?;
+            Some(bytes.len() - n)
+        });
+        normalized.chain(exact).min()
+    }
+
+    /// 글이 비밀의 **뒷부분**으로 시작하면 그 끝 자리 — 앞이 버려진 글에 쓴다.
+    pub fn cut_at_start(&self, bytes: &[u8], min: usize) -> Option<usize> {
+        // `%40` 의 가운데에서 시작했으면 남은 16진 글자를 건너뛴다.
+        let hex = |n: usize| bytes.len() >= n && bytes[..n].iter().all(u8::is_ascii_hexdigit);
+        let normalized = (0..=2).filter(|&skip| hex(skip)).filter_map(|skip| {
+            let (norm, spans) = normalize(&bytes[skip..]);
+            self.normalized
+                .iter()
+                .filter_map(|secret| {
+                    let n = overlap(secret.len(), norm.len(), min, |n| {
+                        norm.starts_with(&secret[secret.len() - n..])
+                    })?;
+                    Some(skip + spans[n - 1].1)
+                })
+                .max()
+        });
+        let exact = self.exact.iter().filter_map(|secret| {
+            let secret = secret.as_bytes();
+            overlap(secret.len(), bytes.len(), min, |n| {
+                bytes.starts_with(&secret[secret.len() - n..])
+            })
+        });
+        normalized.chain(exact).max()
+    }
+
     pub fn redact(&self, text: &str) -> String {
         let mut out = self.redact_normalized(text);
         for secret in &self.exact {
@@ -237,6 +284,11 @@ impl Redactor {
         }
         out
     }
+}
+
+/// 비밀의 일부가 글의 끝(처음)과 겹치는 가장 긴 길이. 비밀 전체는 [`Redactor::find`] 의 몫이다.
+fn overlap(secret: usize, text: usize, min: usize, fits: impl Fn(usize) -> bool) -> Option<usize> {
+    (min.max(1)..secret.min(text + 1)).rev().find(|&n| fits(n))
 }
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

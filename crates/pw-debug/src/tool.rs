@@ -23,7 +23,8 @@
 //! - **`debug_state`**: 그 프로젝트의 디버그 세션만(`Debugger::find` · `sessions_of`) — 다른 프로젝트의 `sessionId` · 끝난 세션 ·
 //!   없는 id 는 모두 오류가 아니라 「세션 없음」 이다(있다는 것을 알리지 않는다). 멈춰 있지 않으면 「실행 중」 만. 멈춰 있으면 정지
 //!   까닭 · 스레드 · 위 [`FRAMES`] 프레임 · 맨 위 프레임의 지역 변수 한 단계(펼치지 않는다)를 싣고, 글은 [`TEXT_LIMIT`] 글자에서
-//!   자르고 응답은 [`STATE_BUDGET`] 안에서 덜어 낸다. 변수 값에는 비밀이 있을 수 있다 — 감사에는 결과가 남지 않는다(인자 요약과
+//!   자르고 응답은 [`STATE_BUDGET`] 안에서 덜어 낸다. 그 실행이 받은 비밀은 `run_logs` 와 같은 규칙으로 가린다
+//!   (`Run::masked_for_agent`) — 프로그램이 스스로 읽거나 만든 비밀은 그대로 보인다. 감사에는 결과가 남지 않는다(인자 요약과
 //!   상세만). 사람의 세션을 읽기만 한다(스텝 · 계속을 부르지 않는다).
 //! - **감사**: 입력의 `condition` · `logMessage` · `hitCondition` 은 글자 수만 남는다(`pw_mcp::audit::CONTENT_WORDS` 의
 //!   `condition` · `log`). 오류 글에 식을 인용하지 않는다.
@@ -825,14 +826,17 @@ impl Debugger {
             return Ok(state);
         };
         state.state = DebugToolSessionState::Stopped;
+        // 이 실행이 받은 비밀은 자르기 전에 가린다 — 자른 뒤에는 앞부분만 남아 알아보지 못한다.
+        let console = self.inner.runs.find(run.project_id(), run.run_id())?;
+        let shown = |text: &str| clip(&console.masked_for_agent(text));
         state.stop = Some(DebugToolStop {
             reason: clip(&stop.reason).0,
-            description: stop.description.as_deref().map(|d| clip(d).0),
+            description: stop.description.as_deref().map(|d| shown(d).0),
             thread_id: stop.thread_id,
             all_threads_stopped: stop.all_threads_stopped,
         });
-        if let Err(e) = read_stopped(&session, stop.thread_id, &mut state).await {
-            state.problem = Some(clip(&e.message).0);
+        if let Err(e) = read_stopped(&session, stop.thread_id, &mut state, &shown).await {
+            state.problem = Some(shown(&e.message).0);
         }
         fit(&mut state);
         Ok(state)
@@ -844,6 +848,7 @@ async fn read_stopped(
     session: &pw_dap::Session,
     thread: Option<i64>,
     state: &mut DebugToolState,
+    shown: &(dyn Fn(&str) -> (String, bool) + Sync),
 ) -> Result<(), RpcError> {
     let threads = session
         .request::<protocol::Threads>(&protocol::Empty {})
@@ -855,7 +860,7 @@ async fn read_stopped(
         .take(THREADS)
         .map(|t| DebugToolThread {
             id: t.id,
-            name: clip(&t.name).0,
+            name: shown(&t.name).0,
         })
         .collect();
     let Some(thread) = thread.or_else(|| threads.threads.first().map(|t| t.id)) else {
@@ -874,12 +879,12 @@ async fn read_stopped(
         .iter()
         .take(FRAMES)
         .map(|f| DebugToolFrame {
-            name: clip(&f.name).0,
+            name: shown(&f.name).0,
             path: f
                 .source
                 .as_ref()
                 .and_then(|s| s.path.as_deref())
-                .map(|p| clip(p).0),
+                .map(|p| shown(p).0),
             line: f.line,
             column: f.column,
         })
@@ -893,7 +898,7 @@ async fn read_stopped(
         .map_err(adapter_error)?;
     for s in scopes.scopes {
         let mut scope = DebugToolScope {
-            name: clip(&s.name).0,
+            name: shown(&s.name).0,
             skipped: s.expensive,
             variables: Vec::new(),
             more: false,
@@ -919,9 +924,9 @@ async fn read_stopped(
                 .into_iter()
                 .take(LOCALS_PER_SCOPE as usize)
                 .map(|v| {
-                    let (name, a) = clip(&v.name);
-                    let (value, b) = clip(&v.value);
-                    let (type_name, c) = match v.type_name.as_deref().map(clip) {
+                    let (name, a) = shown(&v.name);
+                    let (value, b) = shown(&v.value);
+                    let (type_name, c) = match v.type_name.as_deref().map(shown) {
                         Some((t, cut)) => (Some(t), cut),
                         None => (None, false),
                     };

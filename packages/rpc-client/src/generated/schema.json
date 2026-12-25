@@ -59737,7 +59737,7 @@
       "tier": "read"
     },
     "run.tool.logs": {
-      "description": "Read a run's output (also of runs a person started). By default the last 200 lines; `tail` sets the count,\n`since` reads on from an offset (`nextSince` of an earlier call — poll with it for new output), `grep` keeps\nonly lines matching a regular expression. Terminal escapes are removed. The result is cut to about 192 KiB\n(`truncated`). Output is kept in memory only: the last 8 MiB while running, the last 1 MiB after the run ends,\nand only for the latest 20 finished runs of the project — older output is gone (`logStart`, `dropped`). A\n`runId` that is not a run of this project is `not found`.",
+      "description": "Read a run's output (also of runs a person started). By default the last 200 lines; `tail` sets the count,\n`since` reads on from an offset (`nextSince` of an earlier call — poll with it for new output), `grep` keeps\nonly lines matching a regular expression. Terminal escapes are removed. Secret values given to the run are masked\n(`••••••`, before `grep`): environment variables whose name points to a secret (`TOKEN`, `PASSWORD`, `KEY` …),\npasswords in URLs, `--token=…` style arguments and the database password of an `sql` run. Other values are shown as\nprinted, and a secret shorter than 6 characters, printed in another form, or read or made by the program itself is\nnot masked. The result is cut to about 192 KiB\n(`truncated`). Output is kept in memory only: the last 8 MiB while running, the last 1 MiB after the run ends,\nand only for the latest 20 finished runs of the project — older output is gone (`logStart`, `dropped`). A\n`runId` that is not a run of this project is `not found`.",
       "kind": "unary",
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -59888,7 +59888,7 @@
             ]
           },
           "text": {
-            "description": "The lines, joined by `\\n`, with terminal escapes (colors, cursor moves) and control characters removed. A line\nstill being written (no newline yet) is included.",
+            "description": "The lines, joined by `\\n`, with terminal escapes (colors, cursor moves) and control characters removed. Secret\nvalues given to the run are shown as `••••••`. A line still being written (no newline yet) is included, except an\nend that may be the start of a secret: it comes with a later call (`nextSince` stays before `logEnd`).",
             "type": "string"
           },
           "truncated": {

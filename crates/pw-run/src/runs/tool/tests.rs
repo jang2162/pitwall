@@ -102,6 +102,36 @@ impl Fixture {
 
     /// 실행 하나를 만들고 출력 손잡이를 돌려준다.
     fn run(&self, project: &str, launched_by: LaunchedBy) -> (RunId, RunOutput) {
+        self.run_with(project, launched_by, RunMeta::default())
+    }
+
+    /// 비밀을 받은 실행.
+    fn run_given(&self, env: &[(&str, &str)]) -> (RunId, RunOutput) {
+        let env = env
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        let runtime = pw_runtime::RuntimeEnv {
+            path: "/usr/bin".into(),
+            vars: BTreeMap::new(),
+            tools: Default::default(),
+        };
+        self.run_with(
+            &self.project,
+            LaunchedBy::Window { window: None },
+            RunMeta {
+                secrets: crate::runs::RunSecrets::of_process(&env, &runtime, &[]),
+                ..RunMeta::default()
+            },
+        )
+    }
+
+    fn run_with(
+        &self,
+        project: &str,
+        launched_by: LaunchedBy,
+        meta: RunMeta,
+    ) -> (RunId, RunOutput) {
         let slot: Arc<Mutex<Option<RunOutput>>> = Arc::default();
         let keep = Arc::clone(&slot);
         let info = self
@@ -118,7 +148,7 @@ impl Fixture {
                     relaunch: Relaunch::None,
                     size: (80, 24),
                     restart_of: None,
-                    meta: RunMeta::default(),
+                    meta,
                 },
                 move |output| {
                     *keep.lock().unwrap() = Some(output.clone());
@@ -734,4 +764,210 @@ fn config_list_of_a_personal_project_says_why_the_repository_files_are_not_liste
     let note = personal.note.expect("a note says why");
     assert!(note.contains("Personal only"), "{note}");
     assert!(note.contains("1 configuration file(s)"), "{note}");
+}
+
+// --- 비밀 가리기(22-run-history-plan 「에이전트가 읽는 로그」) ------------------------------------------------------------
+
+const TOKEN: &str = "demo-Kq7Vb2Rz8Nw5Jh3Mf6Gs4Pd91Tc";
+const DOTS: &str = pw_redact::MASK;
+
+/// 값의 세 글자보다 많이 이어져 남았는가(퍼센트 꼴은 세 자리가 한 글자다). 두 글자까지는 값의 시작인지 알 수 없어 그대로 나간다.
+fn leaks(text: &str, written: &str) -> Option<String> {
+    let chars: Vec<char> = written.chars().filter(|c| !c.is_whitespace()).collect();
+    chars
+        .windows(if written.starts_with('%') { 9 } else { 4 })
+        .map(|w| w.iter().collect::<String>())
+        .find(|w| text.contains(w))
+}
+
+/// 이름이 비밀 단어인 값만 가린다. 사람의 콘솔은 그대로다.
+#[test]
+fn only_values_with_secret_names_are_masked() {
+    let f = Fixture::new();
+    let (run, output) = f.run_given(&[
+        ("API_TOKEN", TOKEN),
+        ("HOST", "localhost"),
+        ("DATABASE_URL", "postgres://app:dbpass99@localhost/x"),
+    ]);
+    let line =
+        format!("listening on localhost with {TOKEN}, postgres://app:dbpass99@localhost/x\n");
+    output.write(line.as_bytes());
+    let logs = f.logs(f.params(&run)).unwrap();
+    assert_eq!(
+        logs.text,
+        format!("listening on localhost with {DOTS}, postgres://app:{DOTS}@localhost/x")
+    );
+    assert_eq!(logs.next_since, line.len() as u64);
+    let console = f.runs.find(&f.project, &run).unwrap();
+    let raw = console.with_log(|log| log.read(0, 4096).bytes);
+    assert_eq!(raw, line.as_bytes(), "the person's console is not masked");
+}
+
+/// 도는 실행을 커서로 이어 읽는다. 값이 어느 자리에서 끊겨 와도, 어떤 꼴이어도, 두 응답을 이어도 값이 없다.
+#[test]
+fn a_value_that_arrives_in_two_reads_never_gets_out() {
+    let f = Fixture::new();
+    let many = "first-line-of-key\nsecond-line-of-key";
+    let odd = "p@ss w/rd+\u{e9}&1-long";
+    let (run, output) = f.run_given(&[("TOKEN", TOKEN), ("KEY", many), ("PASSWORD", odd)]);
+    let percent: String = odd.bytes().map(|b| format!("%{b:02X}")).collect();
+    let json = serde_json::to_string(odd).unwrap();
+    let (a, b) = TOKEN.split_at(20);
+    let written = [
+        TOKEN.to_owned(),
+        TOKEN
+            .chars()
+            .map(|c| format!("\u{1b}[3{}m{c}", 1))
+            .collect(),
+        format!("{a}\r\n{b}"),
+        many.replace('\n', "\r\n"),
+        percent,
+        json[1..json.len() - 1].to_owned(),
+    ];
+    let mut since = 0;
+    for form in &written {
+        let bytes = format!("value {form} end\n").into_bytes();
+        for cut in 1..bytes.len() {
+            output.write(&bytes[..cut]);
+            let mut p = f.params(&run);
+            p.since = Some(since);
+            let first = f.logs(p.clone()).unwrap();
+            assert!(first.next_since <= first.log_end && !first.truncated);
+            output.write(&bytes[cut..]);
+            p.since = Some(first.next_since);
+            let second = f.logs(p).unwrap();
+            assert_eq!(second.next_since, second.log_end, "{form:?} {cut}");
+            since = second.next_since;
+            let both = format!("{}{}", first.text, second.text);
+            let shown = text::clean_line(form.replace(['\r', '\n'], "").as_bytes());
+            assert_eq!(
+                leaks(&both, &shown),
+                None,
+                "{form:?} cut at {cut}: {both:?}"
+            );
+            assert!(both.starts_with("value ") || cut < 6, "{both:?}");
+            assert!(both.ends_with(" end"), "{form:?} cut at {cut}: {both:?}");
+        }
+    }
+}
+
+/// 아직 오는 중인 끝은 다음 호출의 몫이고, 끝난 실행이면 가려서 준다.
+#[test]
+fn an_unfinished_value_waits_and_is_masked_when_the_run_ends() {
+    let f = Fixture::new();
+    let (run, output) = f.run_given(&[("TOKEN", TOKEN)]);
+    output.write(format!("token: {}", &TOKEN[..12]).as_bytes());
+    let logs = f.logs(f.params(&run)).unwrap();
+    assert_eq!((logs.text.as_str(), logs.next_since), ("token: ", 7));
+    assert_eq!(logs.log_end, 19);
+    assert!(!logs.truncated);
+    output.exited(RunExit::default());
+    let logs = f.logs(f.params(&run)).unwrap();
+    assert_eq!(logs.text, format!("token: {DOTS}"));
+    assert_eq!(logs.next_since, 19);
+}
+
+/// 에이전트가 아무 자리에서 읽어도(값의 가운데 · 한 줄이 창보다 길 때) 값의 뒷부분이 나가지 않는다.
+#[test]
+fn a_read_that_starts_or_ends_inside_a_value_is_masked() {
+    let f = Fixture::new();
+    let (run, output) = f.run_given(&[("TOKEN", TOKEN)]);
+    output.write(format!("ab {TOKEN} cd\n").as_bytes());
+    for since in 4..3 + TOKEN.len() as u64 {
+        let mut p = f.params(&run);
+        p.since = Some(since);
+        assert_eq!(f.logs(p).unwrap().text, format!("{DOTS} cd"), "{since}");
+    }
+    let (run, output) = f.run_given(&[("TOKEN", TOKEN)]);
+    output.write("x".repeat(SINCE_WINDOW - 10).as_bytes());
+    output.write(format!("{TOKEN} end\n").as_bytes());
+    let mut p = f.params(&run);
+    p.since = Some(SINCE_WINDOW as u64 - 100);
+    let logs = f.logs(p.clone()).unwrap();
+    assert_eq!(logs.text, format!("{}{DOTS} end", "x".repeat(90)));
+    p.since = Some(0);
+    let first = f.logs(p.clone()).unwrap();
+    assert!(first.truncated && leaks(&first.text, TOKEN).is_none());
+    p.since = Some(first.next_since);
+    assert_eq!(f.logs(p).unwrap().text, format!("{DOTS} end"));
+}
+
+/// 버퍼가 값의 앞부분을 버렸어도 남은 뒷부분을 주지 않는다.
+#[test]
+fn a_value_whose_start_was_dropped_is_masked() {
+    let cap = 600;
+    let f = Fixture::with_limits(RunLimits {
+        running: cap,
+        ..RunLimits::default()
+    });
+    for lost in 1..TOKEN.len() - 4 {
+        let (run, output) = f.run_given(&[("TOKEN", TOKEN)]);
+        output.write(TOKEN.as_bytes());
+        // 줄 하나라 색인은 첫 줄 시작뿐이고, 앞이 버려지면 그것도 빠진다.
+        output.write("y".repeat(cap - (TOKEN.len() - lost)).as_bytes());
+        let logs = f.logs(f.params(&run)).unwrap();
+        assert_eq!(logs.log_start, lost as u64);
+        assert!(
+            logs.text.starts_with(&format!("{DOTS}yyy")),
+            "{lost}: {}",
+            logs.text
+        );
+        output.exited(RunExit::default());
+    }
+}
+
+/// `grep` 은 가린 글에 맞춘다 — 맞았는지로 값을 한 글자씩 알아낼 수 없다.
+#[test]
+fn grep_cannot_probe_a_masked_value() {
+    let f = Fixture::new();
+    let (run, output) = f.run_given(&[("TOKEN", TOKEN)]);
+    output.write(format!("a TOKEN={TOKEN}\nb\n").as_bytes());
+    let grep = |pattern: &str| {
+        let mut p = f.params(&run);
+        p.grep = Some(pattern.to_owned());
+        f.logs(p).unwrap()
+    };
+    assert_eq!(grep("TOKEN=d").lines, 0);
+    assert_eq!(grep(&TOKEN[..6]).lines, 0);
+    assert_eq!(grep("TOKEN=").text, format!("a TOKEN={DOTS}"));
+}
+
+/// 재는 것(기본 시험에서 빠진다): 8 MiB 로그에 비밀 20개.
+/// `cargo test --release -p pw-run --lib measure_masking -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement"]
+fn measure_masking() {
+    let f = Fixture::new();
+    let env: Vec<(String, String)> = (0..20)
+        .map(|i| {
+            (
+                format!("TOKEN_{i}"),
+                format!("tk_{i:02}_{}", "aZ9x".repeat(8)),
+            )
+        })
+        .collect();
+    let env: Vec<(&str, &str)> = env.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    for (name, given) in [("no secrets", &env[..0]), ("20 secrets", &env[..])] {
+        let (run, output) = f.run_given(given);
+        let line = "2026-12-26T00:00:00Z \u{1b}[32mINFO\u{1b}[0m GET /api/orders?page=3&q=a%20b 200 12ms\n";
+        for _ in 0..(8 * 1024 * 1024 / line.len()) {
+            output.write(line.as_bytes());
+        }
+        let end = f.logs(f.params(&run)).unwrap().log_end;
+        for (what, since, grep) in [
+            ("tail 200", None, None),
+            ("since, 1 MiB", Some(end - (SINCE_WINDOW as u64)), None),
+            ("grep, whole log", None, Some("nothing-matches")),
+        ] {
+            let mut p = f.params(&run);
+            (p.since, p.grep) = (since, grep.map(str::to_owned));
+            let mut best = Duration::MAX;
+            for _ in 0..5 {
+                let at = std::time::Instant::now();
+                f.logs(p.clone()).unwrap();
+                best = best.min(at.elapsed());
+            }
+            println!("[measure] {name}: {what}: {best:?}");
+        }
+    }
 }
