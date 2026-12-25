@@ -280,11 +280,11 @@ scenario("암호에 두 번 친 Enter 와 가려진 승인", async (t, check) =>
     await t.page.keyboard.press("Enter");
   });
   await t.pause(200);
-  check("둘째 Enter 는 거부이 아니다", await t.mcp(), []);
+  check("둘째 Enter 는 거부가 아니다", await t.mcp(), []);
   await t.pause(UNLOCK);
   await t.button("거부").press("Enter");
   await t.pause(200);
-  check("그 뒤의 Enter 는 거부이다", await t.mcp(), ["deny"]);
+  check("그 뒤의 Enter 는 거부다", await t.mcp(), ["deny"]);
 });
 // 풀린 채 있던 창은 가려졌다 드러나도 칸이 다시 잠기지 않는다(쓰던 암호를 잇는다). 위의 승인에 두 번 친 키의 둘째가 답이 되지 않아야 한다.
 const CANCEL = [{ kind: "cancel" }];
@@ -409,7 +409,7 @@ for (const [how, twice] of [
     },
   ],
 ])
-  scenario("[거부] 을 두 번", async (t, check) => {
+  scenario("[거부] 를 두 번", async (t, check) => {
     await t.approve({ id: 1 });
     await t.approve({ id: 2 });
     await t.pause(300);
@@ -475,7 +475,7 @@ scenario("허용한 자리에 온 다음 요청의 [거부]", async (t, check) =
   if (!under.answered) throw new TooSlow("첫 누름이 아직 처리되지 않았다");
   check("누른 자리에 [거부] 이 왔다", under.button, "거부");
   await t.pause(200);
-  check("둘째 누름은 거부이 아니다", await t.mcp(), [["once", "session"][at]]);
+  check("둘째 누름은 거부가 아니다", await t.mcp(), [["once", "session"][at]]);
 });
 scenario(
   "이름 창 위의 승인을 닫는 Escape 두 번",
