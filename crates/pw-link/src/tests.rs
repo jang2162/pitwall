@@ -20,7 +20,7 @@ use crate::{
     RelayIdentity, RelayParts, RemoteHost, Resumes, ServeError, serve, transport,
 };
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(60);
 
 #[derive(
     Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,

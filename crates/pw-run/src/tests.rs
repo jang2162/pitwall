@@ -1190,9 +1190,12 @@ async fn ten_megabytes_reach_a_slow_reader_intact_within_the_buffer_cap() {
 
 /// 로그인 셸이 시간을 넘기면 그 첫 터미널만 기다린다. 냉각(30초) 동안도, 냉각이 끝난 뒤(재시도는 백그라운드)도 터미널은
 /// 기다리지 않고 앱 프로세스 환경을 받는다.
+///
+/// 셸을 기다린 터미널은 `timeout` 을 꽉 채운다. 그래서 「기다리지 않았다」 는 그보다 먼저 열렸는지로 가른다 — 더 짧은 상한은 바쁜
+/// 기기에서 PTY 를 여는 데만도 넘는다(load 34 에서 0.4초를 넘었다).
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_first_terminal_waits_for_a_hanging_login_shell() {
-    let timeout = Duration::from_millis(600);
+    let timeout = Duration::from_secs(3);
     let cooldown = Duration::from_millis(300);
     let f = Fixture::with_login_shell(
         "schema = 1\n[terminal]\nshell = [\"/bin/sh\"]\n",
@@ -1204,7 +1207,6 @@ async fn only_the_first_terminal_waits_for_a_hanging_login_shell() {
     let started = Instant::now();
     c.open(f.create_params(80, 24)).await;
     assert!(started.elapsed() >= timeout, "{:?}", started.elapsed());
-    let quick = Duration::from_millis(400);
     // 냉각 중, 냉각이 끝난 직후(재시도가 시작된다), 재시도도 시간을 넘긴 뒤 다시 냉각이 끝났을 때.
     for wait in [
         Duration::ZERO,
@@ -1215,7 +1217,7 @@ async fn only_the_first_terminal_waits_for_a_hanging_login_shell() {
         let started = Instant::now();
         c.open(f.create_params(80, 24)).await;
         assert!(
-            started.elapsed() < quick,
+            started.elapsed() < timeout,
             "after sleeping {wait:?} the terminal waited {:?}",
             started.elapsed()
         );
