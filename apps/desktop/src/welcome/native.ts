@@ -36,6 +36,8 @@ export interface FindProjectRequest {
   path: string;
   line?: number | null;
   col?: number | null;
+  /** 경로가 폴더다. 새 탭 화면이 요청을 꺼낸 뒤 채운다. */
+  isFolder?: boolean;
 }
 
 /** 경로가 가리키는 것. */

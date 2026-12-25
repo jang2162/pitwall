@@ -73,14 +73,16 @@ export function FindProjectPopup({
       >
         {T.pickFolder}
       </Command.Item>
-      <Command.Item
-        value={FILE_ONLY}
-        forceMount
-        onSelect={onFileOnly}
-        className={SEARCH_ITEM_CLASS}
-      >
-        {T.fileOnly}
-      </Command.Item>
+      {!request.isFolder && (
+        <Command.Item
+          value={FILE_ONLY}
+          forceMount
+          onSelect={onFileOnly}
+          className={SEARCH_ITEM_CLASS}
+        >
+          {T.fileOnly}
+        </Command.Item>
+      )}
     </SearchPopup>
   );
 }

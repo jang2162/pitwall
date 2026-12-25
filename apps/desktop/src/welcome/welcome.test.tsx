@@ -566,6 +566,7 @@ it("filters by a half-composed hangul query and keeps shortcuts working in the s
 
 it("takes a pending find request on mount and walks S2 → S3 → the project window", async () => {
   pending = { path: "/w/app/wt/src/App.kt", line: 12, col: 3 };
+  pathKinds = { "/w/app/wt/src/App.kt": "file" };
   host.candidates = [
     { path: "/w/app", worktreeMain: true, vcs: false, buildFiles: [] },
     { path: "/w/app/wt/src", worktreeMain: false, vcs: false, buildFiles: ["build.gradle.kts"] },
@@ -619,6 +620,7 @@ it("takes a pending find request on mount and walks S2 → S3 → the project wi
 /** S2 「파일만 열기」(M1-24): 프로젝트를 만들지 않고 그 파일 · 줄 · 열로 단일 파일 창을 연다. 실패하면 S2 로 돌아가 이유를 보인다. */
 it("opens the file alone from S2 and comes back to S2 when that fails", async () => {
   pending = { path: "/tmp/x/a.txt", line: 4, col: 2 };
+  pathKinds = { "/tmp/x/a.txt": "file" };
   await mount();
   const fileOnly = () =>
     [...document.querySelectorAll<HTMLElement>("[data-popup] [cmdk-item]")].find(
@@ -638,6 +640,17 @@ it("opens the file alone from S2 and comes back to S2 when that fails", async ()
   await settle();
   expect(document.querySelector("[data-popup]")).not.toBeNull();
   expect(document.body.textContent).toContain("파일 열기 실패: `/tmp/x/a.txt` is not a file");
+});
+
+it("does not offer to open a folder as a file in S2", async () => {
+  pending = { path: "/w/app/wt" };
+  pathKinds = { "/w/app/wt": "dir" };
+  await mount();
+  const items = [...document.querySelectorAll("[data-popup] [cmdk-item]")].map(
+    (i) => i.textContent,
+  );
+  expect(items).toContain("폴더 직접 선택…");
+  expect(items).not.toContain("프로젝트 없이 파일만 열기");
 });
 
 it("opens S2 when a find request arrives later, and goes back to it when the folder dialog is cancelled", async () => {

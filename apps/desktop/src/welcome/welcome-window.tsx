@@ -199,8 +199,13 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     const take = () => {
       native
         .takePendingFindProject()
-        .then((request) => {
-          if (request) setFlow({ kind: "find", request });
+        .then(async (request) => {
+          if (!request) return;
+          const kind = await native.pathKind(request.path).catch(() => "file" as const);
+          setFlow({
+            kind: "find",
+            request: kind === "dir" ? { ...request, isFolder: true } : request,
+          });
         })
         .catch((e: unknown) => failRef.current(e));
     };
