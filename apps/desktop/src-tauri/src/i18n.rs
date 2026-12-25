@@ -104,6 +104,52 @@ pub fn follow_in_native_ui<R: Runtime>(app: &AppHandle<R>, i18n: Arc<I18n>, even
     tauri::async_runtime::spawn(follow(i18n, events, move |l| apply_language(&ui, l)));
 }
 
+/// macOS 가 메뉴에 스스로 넣는 항목(받아쓰기 · 창 배치)과 OS 대화상자를 앱의 언어 설정에 맞춘다. AppKit 은 시스템 언어를 따르므로, 앱이 다른
+/// 언어로 정해졌을 때만 이 프로세스에서 덮는다(저장하지 않는다). AppKit 은 언어를 처음 한 번만 고른다 — 앱을 만들기 전에 부르고, 켜 둔 채 바꾼
+/// 언어는 다시 켠 뒤에 따른다. 고를 수 있는 언어는 `Info.plist` 의 `CFBundleLocalizations` 다.
+#[cfg(target_os = "macos")]
+pub fn localize_appkit(i18n: &I18n) {
+    if i18n.setting() != pw_i18n::LanguageSetting::System {
+        // SAFETY: `main` 이 스레드를 나누기 전이든 뒤든 `NSUserDefaults` 는 스레드에 안전하다.
+        unsafe { set_process_languages(&i18n.locales()) };
+    }
+}
+
+/// # Safety
+/// Foundation 이 떠 있어야 한다(macOS 앱은 늘 그렇다).
+#[cfg(target_os = "macos")]
+unsafe fn set_process_languages(locales: &[String]) {
+    use std::ffi::CString;
+
+    use objc2::msg_send;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject};
+
+    let class = |name| AnyClass::get(name).expect("Foundation is loaded");
+    unsafe {
+        let string = |text: &str| -> Retained<AnyObject> {
+            let text = CString::new(text).unwrap_or_default();
+            msg_send![class(c"NSString"), stringWithUTF8String: text.as_ptr()]
+        };
+        let languages: Retained<AnyObject> = msg_send![class(c"NSMutableArray"), array];
+        for locale in locales {
+            let () = msg_send![&*languages, addObject: &*string(locale)];
+        }
+        let defaults: Retained<AnyObject> =
+            msg_send![class(c"NSUserDefaults"), standardUserDefaults];
+        // 명령줄 인자의 자리(`NSArgumentDomain`). 저장된 설정보다 먼저 읽히고 프로세스와 함께 사라진다.
+        let domain = string("NSArgumentDomain");
+        let old: Option<Retained<AnyObject>> =
+            msg_send![&*defaults, volatileDomainForName: &*domain];
+        let values: Retained<AnyObject> = msg_send![class(c"NSMutableDictionary"), dictionary];
+        if let Some(old) = old {
+            let () = msg_send![&*values, addEntriesFromDictionary: &*old];
+        }
+        let () = msg_send![&*values, setObject: &*languages, forKey: &*string("AppleLanguages")];
+        let () = msg_send![&*defaults, setVolatileDomain: &*values, forName: &*domain];
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -254,5 +300,38 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         task.abort();
         assert_eq!(*seen.lock().unwrap(), 0);
+    }
+
+    /// 번역이 있는 언어를 `Info.plist` 에 빠뜨리면 그 언어에서 macOS 가 넣는 메뉴 항목이 영어로 나온다.
+    #[test]
+    fn info_plist_names_every_built_in_language() {
+        let plist = include_str!("../Info.plist");
+        let listed: Vec<&str> = plist
+            .split("<string>")
+            .skip(1)
+            .filter_map(|rest| rest.split("</string>").next())
+            .collect();
+        assert_eq!(listed, ["en", "ko"]);
+        let mut built_in: Vec<String> = std::fs::read_dir(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../extensions/i18n-default/i18n"
+        ))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| !name.contains('.'))
+        .collect();
+        built_in.sort();
+        assert_eq!(listed, built_in);
+    }
+
+    /// 이 프로세스에서만 바뀐다. `system_locales` 가 읽는 값이 그 값이다.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_process_language_can_be_set_before_the_app_is_made() {
+        // SAFETY: 시험 바이너리에는 WebKit 과 함께 Foundation 이 떠 있다.
+        unsafe { set_process_languages(&["ko".to_owned(), "en".to_owned()]) };
+        assert_eq!(I18n::system_locales(), ["ko", "en"]);
+        unsafe { set_process_languages(&["en".to_owned()]) };
+        assert_eq!(I18n::system_locales(), ["en"]);
     }
 }

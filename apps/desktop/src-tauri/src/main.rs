@@ -427,6 +427,9 @@ fn main() {
             )) as Arc<dyn pw_mcp::checkout::Machines>
         });
 
+    // OS 의 언어 목록(`i18n::init`)을 읽고 전역 설정을 붙인 뒤, 앱을 만들기 전이다.
+    #[cfg(target_os = "macos")]
+    i18n::localize_appkit(&i18n);
     let mut context = context();
     let base_identifier = context.config().identifier.clone();
     let identifier = single_instance_key(&base_identifier, &paths);
