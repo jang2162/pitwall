@@ -62,7 +62,7 @@ db-confirm-kv-bytes = 바이트
 # 보이지 않는 글자(방향 제어 · 0폭 · 제어 문자)를 ⟨U+XXXX⟩ 로 바꿔 보인 글 인자의 표지
 db-confirm-kv-invisible = 보이지 않는 문자 포함
 # $count: 보이지 않은 인자 수
-db-confirm-kv-more = 외 인자 { $count }개
+db-confirm-kv-more = 외 인수 { $count }개
 
 db-confirm-rejected-hash-mismatch = 실행할 문장이 변경되었습니다. 다시 확인하세요.
 db-confirm-rejected-grade-too-low = 더 위험한 문장이 있습니다. 다시 확인하세요.

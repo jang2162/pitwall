@@ -16,6 +16,8 @@ use super::*;
 
 /// 완료 기준의 지연 상한.
 const LATENCY: Duration = Duration::from_millis(300);
+/// OS 가 이 안에 알려 줬으면 늦은 것이 아니다.
+const OS_PROMPT: Duration = Duration::from_millis(100);
 /// 이벤트가 「온다」 만 볼 때 기다리는 시간. 지연을 재는 시험(완료 기준 ①)이 아니면 이것을 쓴다 — 부하가 큰 기계에서는 OS 가
 /// 이벤트를 늦게 넘긴다(macOS 부하 160 에서 새 폴더 이벤트가 0.13~0.67초, 다른 시험이 함께 돌면 0.9초를 넘었다). 오면 곧바로
 /// 돌아오므로 통과하는 시험은 늦어지지 않는다.
@@ -161,6 +163,70 @@ impl Changes {
     }
 }
 
+/// 제품을 거치지 않고 같은 폴더를 보는 감시. OS 가 그 경로를 언제 알려 줬는지 적는다 — 바쁜 기기에서는 OS 부터 늦는다.
+struct OsWatch {
+    _watcher: notify::RecommendedWatcher,
+    seen: std::sync::mpsc::Receiver<(Instant, Vec<PathBuf>)>,
+}
+
+impl OsWatch {
+    fn new(root: &Path) -> Self {
+        use notify::Watcher as _;
+        let (tx, seen) = std::sync::mpsc::channel();
+        let mut watcher =
+            notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                if let Ok(event) = event {
+                    let _ = tx.send((Instant::now(), event.paths));
+                }
+            })
+            .unwrap();
+        watcher
+            .watch(root, notify::RecursiveMode::Recursive)
+            .unwrap();
+        Self {
+            _watcher: watcher,
+            seen,
+        }
+    }
+
+    /// 앞선 동작의 기록을 버린다.
+    fn clear(&self) {
+        while self.seen.try_recv().is_ok() {}
+    }
+
+    /// `path` 를 처음 알려 준 시각.
+    fn first(&self, path: &Path) -> Instant {
+        let deadline = Instant::now() + ARRIVES;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let (at, paths) = self
+                .seen
+                .recv_timeout(left)
+                .unwrap_or_else(|_| panic!("the OS did not report {}", path.display()));
+            if paths.iter().any(|p| p == path) {
+                return at;
+            }
+        }
+    }
+}
+
+/// `started` 의 변경이 `at` 에 온 것이 완료 기준([`LATENCY`]) 안인지 본다. OS 가 늦게 알려 준 만큼만 뺀다. OS 가 제때
+/// ([`OS_PROMPT`]) 알려 줬으면 빼는 것이 없다.
+fn assert_within_latency(what: &str, started: Instant, os: Instant, at: Instant) {
+    let elapsed = at - started;
+    let os_took = os.saturating_duration_since(started);
+    eprintln!("latency {what}: {elapsed:?} (OS {os_took:?})");
+    let late = if os_took > OS_PROMPT {
+        os_took
+    } else {
+        Duration::ZERO
+    };
+    assert!(
+        elapsed.saturating_sub(late) < LATENCY,
+        "{what}: {elapsed:?}, of which the OS took {os_took:?}"
+    );
+}
+
 /// 엔진이 `root` 의 `fs.changed` 를 낸 시각([`engine::PUBLISHED`]).
 fn published(root: &Path) -> Vec<Instant> {
     engine::PUBLISHED
@@ -209,6 +275,8 @@ fn external_changes_arrive_within_300ms() {
         let _lease = watch.acquire(&params(&id)).unwrap();
         // 위에서 만든 `src/doc.md` 의 늦은 기록이 아래 「대상 경로는 한 번」 에 섞이지 않게.
         changes.settle();
+        let os = OsWatch::new(&root);
+        changes.settle();
 
         let target = root.join("src/doc.md");
         let temp = root.join("src/.doc.md.tmp-1");
@@ -251,18 +319,18 @@ fn external_changes_arrive_within_300ms() {
             ),
         ];
         for (name, path, op, kind) in ops {
+            os.clear();
             let started = Instant::now();
             op();
-            let (got, before) = changes.until(&path, LATENCY * 3);
+            let (got, before) = changes.until(&path, ARRIVES);
             let (at, changed) = got.unwrap_or_else(|| {
                 panic!(
                     "{strategy:?} {name}: no fs.changed for {} (got {before:?})",
                     path.display()
                 )
             });
-            let elapsed = at - started;
-            eprintln!("latency {strategy:?} {name}: {elapsed:?}");
-            assert!(elapsed < LATENCY, "{strategy:?} {name}: {elapsed:?}");
+            let what = format!("{strategy:?} {name}");
+            assert_within_latency(&what, started, os.first(&path), at);
             if let Some(kind) = kind {
                 let got = kind_of(&changed, &path);
                 // created · modified 는 설계(03-architecture.md 파일 감시)가 힌트로 정했고 받는 쪽은 둘을 같게 다룬다. macOS
@@ -299,12 +367,15 @@ fn external_changes_arrive_within_300ms() {
             }
         }
         // 이름 바꾸기의 새 이름도 온다(위에서 비운 이벤트 안에 있었을 수 있어 따로 만들어 본다).
+        let again = root.join("src/again.rs");
+        os.clear();
         let started = Instant::now();
-        fs::rename(root.join("src/renamed.rs"), root.join("src/again.rs")).unwrap();
-        let (got, _) = changes.until(&root.join("src/again.rs"), LATENCY * 3);
+        fs::rename(root.join("src/renamed.rs"), &again).unwrap();
+        let (got, _) = changes.until(&again, ARRIVES);
         let (at, _) =
             got.unwrap_or_else(|| panic!("{strategy:?} rename (new name): no fs.changed"));
-        assert!(at - started < LATENCY, "{strategy:?} rename (new name)");
+        let what = format!("{strategy:?} rename (new name)");
+        assert_within_latency(&what, started, os.first(&again), at);
     }
 }
 

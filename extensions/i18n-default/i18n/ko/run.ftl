@@ -69,7 +69,7 @@ run-port-forward-stop = 포워딩 중지
 # 이 컴퓨터에서 그 로컬 포트를 이미 쓴다. $port: 포트 번호
 run-port-forward-in-use = 이 컴퓨터에서 이미 사용 중인 포트입니다: { $port }. 다른 포트를 입력하세요.
 # 이 컴퓨터의 포워딩이 방금 놓아 OS 가 아직 쥔 포트(끝난 연결의 TIME_WAIT). $port: 포트 번호
-run-port-forward-just-used = 방금 사용한 포트라 아직 쓸 수 없습니다: { $port }. 1분쯤 뒤 다시 시도하거나 다른 포트를 입력하세요.
+run-port-forward-just-used = 방금 사용한 포트라 아직 사용할 수 없습니다: { $port }. 1분쯤 뒤 다시 시도하거나 다른 포트를 입력하세요.
 # 다른 로컬 포트를 넣는 칸(비우면 빈 포트를 골라 준다)
 run-port-forward-other = 로컬 포트
 run-port-forward-other-hint = 비워 두면 자동으로 선택합니다

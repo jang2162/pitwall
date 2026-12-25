@@ -121,7 +121,7 @@ async function playOnce(run, options, check) {
           expiresAt: await page.evaluate(() => Date.now() + 300_000),
         },
       });
-      await button("거절").waitFor();
+      await button("거부").waitFor();
     },
     /**
      * 사이를 `gap` 으로 두고 두 번 한다. 앞의 것이 처리되기를 기다리지 않는다 — 기다리면 화면이 바쁠 때 둘째가 실제로 늦게 눌려, 되풀이가
@@ -179,8 +179,8 @@ scenario("가려진 채 1초가 지난 호스트 키", async (t, check) => {
   await t.approve();
   await t.pause(1800);
   await t.within(LOCKED, async () => {
-    await t.press("거절");
-    await t.button("거절").waitFor({ state: "detached" });
+    await t.press("거부");
+    await t.button("거부").waitFor({ state: "detached" });
     await t.press("예");
     await t.page.keyboard.press("Enter");
     await t.page.keyboard.press("Space");
@@ -196,8 +196,8 @@ scenario("풀린 뒤 가려진 호스트 키", async (t, check) => {
   await t.pause(UNLOCK);
   await t.approve();
   await t.within(LOCKED, async () => {
-    await t.press("거절");
-    await t.button("거절").waitFor({ state: "detached" });
+    await t.press("거부");
+    await t.button("거부").waitFor({ state: "detached" });
     await t.press("예");
   });
   check("드러난 순간의 누름", await t.git(), []);
@@ -208,7 +208,7 @@ scenario("가려진 채 뜬 암호 칸", async (t, check) => {
   await t.pause(1800);
   await t.within(LOCKED, async () => {
     await t.page.keyboard.press("Enter");
-    await t.button("거절").waitFor({ state: "detached" });
+    await t.button("거부").waitFor({ state: "detached" });
     await t.page.locator("input[type=password]").evaluate((el) => el.focus());
     await t.page.keyboard.type("ls");
     await t.page.keyboard.press("Enter");
@@ -228,7 +228,7 @@ scenario("누르고 있는 Enter", async (t, check) => {
   // 단추에 따라 누를 때 또는 뗄 때 답한다. 어느 쪽이든 이어지는 Enter 가 드러난 칸의 답이 되지 않아야 한다.
   await t.page.keyboard.down("Enter");
   await t.pause(300);
-  if ((await t.button("거절").count()) === 0)
+  if ((await t.button("거부").count()) === 0)
     await t.page.locator("input[type=password]").evaluate((el) => el.focus());
   for (let i = 0; i < 4; i += 1) {
     await t.page.keyboard.down("Enter");
@@ -237,7 +237,7 @@ scenario("누르고 있는 Enter", async (t, check) => {
   await t.page.keyboard.up("Enter");
   await t.pause(300);
   check("드러난 암호 칸", await t.git(), []);
-  check("위의 승인 창은 거절로 답한다", await t.mcp(), ["deny"]);
+  check("위의 승인 창은 거부로 답한다", await t.mcp(), ["deny"]);
 });
 scenario("마우스를 누른 채 드러난 [예]", async (t, check) => {
   await t.ask({ text: HOST });
@@ -280,11 +280,11 @@ scenario("암호에 두 번 친 Enter 와 가려진 승인", async (t, check) =>
     await t.page.keyboard.press("Enter");
   });
   await t.pause(200);
-  check("둘째 Enter 는 거절이 아니다", await t.mcp(), []);
+  check("둘째 Enter 는 거부가 아니다", await t.mcp(), []);
   await t.pause(UNLOCK);
-  await t.button("거절").press("Enter");
+  await t.button("거부").press("Enter");
   await t.pause(200);
-  check("그 뒤의 Enter 는 거절이다", await t.mcp(), ["deny"]);
+  check("그 뒤의 Enter 는 거부다", await t.mcp(), ["deny"]);
 });
 // 풀린 채 있던 창은 가려졌다 드러나도 칸이 다시 잠기지 않는다(쓰던 암호를 잇는다). 위의 승인에 두 번 친 키의 둘째가 답이 되지 않아야 한다.
 const CANCEL = [{ kind: "cancel" }];
@@ -306,7 +306,7 @@ for (const [who, method, read] of [
       await t.approve();
       await t.within(LOCKED, async () => {
         await t.twice(() => t.tap(key));
-        await t.button("거절").waitFor({ state: "detached" });
+        await t.button("거부").waitFor({ state: "detached" });
         await t.pause(150);
         check("답하지 않았다", await t[read](), []);
         await t.page.keyboard.type("ter");
@@ -326,7 +326,7 @@ for (const key of ["Escape", "Enter"]) {
     // Enter 는 단추가 뗄 때 답하므로 승인을 Host 가 거둔다.
     await t.page.keyboard.down(key);
     if (key === "Enter") await t.closeApproval();
-    await t.button("거절").waitFor({ state: "detached" });
+    await t.button("거부").waitFor({ state: "detached" });
     for (let i = 0; i < 25; i += 1) {
       await t.pause(50);
       await t.page.keyboard.down(key);
@@ -368,8 +368,8 @@ for (const name of ["취소", "확인", "바깥"])
     await t.page.keyboard.type("hun");
     await t.approve();
     await t.within(LOCKED, async () => {
-      await t.press("거절");
-      await t.button("거절").waitFor({ state: "detached" });
+      await t.press("거부");
+      await t.button("거부").waitFor({ state: "detached" });
       if (name === "바깥") await t.page.mouse.click(5, 500);
       else await t.press(name);
     });
@@ -409,46 +409,46 @@ for (const [how, twice] of [
     },
   ],
 ])
-  scenario("[거절] 을 두 번", async (t, check) => {
+  scenario("[거부] 를 두 번", async (t, check) => {
     await t.approve({ id: 1 });
     await t.approve({ id: 2 });
     await t.pause(300);
-    t.at = await t.spot("거절");
+    t.at = await t.spot("거부");
     await twice(t);
     await t.pause(300);
     check(`${how}: 다음 요청은 남는다`, await t.mcp(), ["deny"]);
     await t.pause(400);
-    await t.press("거절");
+    await t.press("거부");
     await t.pause(200);
     const both = ["deny", "deny"];
-    check(`${how}: 사이를 두면 바로 거절한다`, await t.answered(t.mcp, both), both);
+    check(`${how}: 사이를 두면 바로 거부한다`, await t.answered(t.mcp, both), both);
   });
 for (const [how, type, act] of [
   ["마우스", "pointerup", (t, n) => t.click(t.at, n)],
   ["Enter", "keyup", (t) => t.enter()],
 ])
-  scenario("화면이 멈춘 사이의 [거절] 두 번", async (t, check) => {
+  scenario("화면이 멈춘 사이의 [거부] 두 번", async (t, check) => {
     if (engine === "firefox") return;
     // 다음 창을 그리느라 멈춘 동안 누른 것은 늦게 처리된다. 누른 때로 재야 되풀이로 보인다.
     await t.approve({ id: 1 });
     await t.approve({ id: 2 });
-    t.at = await t.spot("거절");
+    t.at = await t.spot("거부");
     await t.stallAfter(type, 900);
     await t.twice((n) => act(t, n));
     await t.pause(300);
     check(`${how}: 다음 요청은 남는다`, await t.mcp(), ["deny"]);
   });
-scenario("허용한 자리에 온 다음 요청의 [거절]", async (t, check) => {
+scenario("허용한 자리에 온 다음 요청의 [거부]", async (t, check) => {
   // 단추 수와 글의 길이가 요청마다 달라 자리가 겹친다. 겹치는 짝을 먼저 찾는다.
   const next = { id: 2, tier: "dangerous", answers: ["deny", "once"] };
   await t.approve(next);
-  await t.spot("거절");
-  const deny = await t.button("거절").boundingBox();
+  await t.spot("거부");
+  const deny = await t.button("거부").boundingBox();
   await t.page.evaluate(() => window.__stream("mcp.approvals", { kind: "closed", id: 2 }));
-  await t.button("거절").waitFor({ state: "detached" });
+  await t.button("거부").waitFor({ state: "detached" });
   await t.approve({ id: 1 });
   await t.pause(UNLOCK);
-  await t.spot("거절");
+  await t.spot("거부");
   const names = ["이번만 허용", "이 세션 동안 허용"];
   const boxes = await Promise.all(names.map((name) => t.button(name).boundingBox()));
   const spots = boxes.map((b) => [
@@ -473,9 +473,9 @@ scenario("허용한 자리에 온 다음 요청의 [거절]", async (t, check) =
   });
   // 첫 누름이 아직 처리되지 않았으면 앞 요청의 단추를 또 누른 것이다.
   if (!under.answered) throw new TooSlow("첫 누름이 아직 처리되지 않았다");
-  check("누른 자리에 [거절] 이 왔다", under.button, "거절");
+  check("누른 자리에 [거부] 이 왔다", under.button, "거부");
   await t.pause(200);
-  check("둘째 누름은 거절이 아니다", await t.mcp(), [["once", "session"][at]]);
+  check("둘째 누름은 거부가 아니다", await t.mcp(), [["once", "session"][at]]);
 });
 scenario(
   "이름 창 위의 승인을 닫는 Escape 두 번",

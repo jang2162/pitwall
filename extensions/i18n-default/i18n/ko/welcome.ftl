@@ -87,7 +87,7 @@ welcome-error-reveal =
 welcome-error-create = 프로젝트 만들기
 welcome-error-find-project = 프로젝트 선택 요청 읽기
 welcome-error-open-file = 파일 열기
-welcome-error-candidates = 프로젝트 후보 찾기
+welcome-error-candidates = 프로젝트 후보 검색
 
 # 원격 호스트 탭(S8 — 18-m7-plan M7-08). 목록은 설정의 [[remote_hosts]] 와 ~/.ssh/config 의 Host 이름이다.
 welcome-remote-label = 원격 호스트 목록
@@ -202,7 +202,7 @@ welcome-remote-devices-confirm-last-owner = 이 기기는 Relay의 마지막 own
 welcome-remote-devices-code-role = 새 기기의 역할
 welcome-remote-devices-show-code = 코드 만들기
 # $until: 코드가 끝나는 시각
-welcome-remote-devices-code-hint = 새 기기에 이 코드를 입력하세요. { $until }까지 한 번만 쓸 수 있고, 세 번 틀리거나 새 코드를 만들면 만료됩니다.
+welcome-remote-devices-code-hint = 새 기기에 이 코드를 입력하세요. { $until }까지 한 번만 사용할 수 있고, 세 번 틀리거나 새 코드를 만들면 만료됩니다.
 
 ## 직접 연결(18-m7-plan M7-24) — QUIC + Noise · 코드 페어링 · 검색 · 상주
 welcome-remote-via-direct = 직접 연결(QUIC)

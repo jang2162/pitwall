@@ -4,7 +4,7 @@
 
 | kind | 처리 |
 | --- | --- |
-| `mcp-build` | `data.text` 는 원본 `mcp/<이름>/README.md` 다. 그 `## 반영할 때 항목 만들기` 절대로(`guideline list` 에서는 「반영할 때 README 로 만듦」 로 보인다) 이 프로젝트의 값을 읽어 항목을 만든다. 쓰기 전에 만든 항목과 값마다 어디서 읽었는지 보여 주고 확인받는다. 읽은 원문에 사용자 정보·토큰(`https://<사용자>:<토큰>@…`)이 있으면 원문을 옮기지 않고 뽑은 값만 적는다. 자리는 `.ruler/ruler.project.toml` 의 `[mcp_servers.<이름>]` 이다(서버가 에이전트마다 다르면 `[agents.<에이전트>.mcp_servers.<이름>]`). `.ruler/ruler.toml` 은 `guideline apply` 가 다시 만든다. 다른 서버·키·서식은 건드리지 않는다 |
+| `mcp-build` | `data.text` 는 원본 `mcp/<이름>/README.md` 다. 그 `## 반영할 때 항목 만들기` 절대로(`guideline list` 에서는 「반영할 때 README로 생성」 로 보인다) 이 프로젝트의 값을 읽어 항목을 만든다. 쓰기 전에 만든 항목과 값마다 어디서 읽었는지 보여 주고 확인받는다. 읽은 원문에 사용자 정보·토큰(`https://<사용자>:<토큰>@…`)이 있으면 원문을 옮기지 않고 뽑은 값만 적는다. 자리는 `.ruler/ruler.project.toml` 의 `[mcp_servers.<이름>]` 이다(서버가 에이전트마다 다르면 `[agents.<에이전트>.mcp_servers.<이름>]`). `.ruler/ruler.toml` 은 `guideline apply` 가 다시 만든다. 다른 서버·키·서식은 건드리지 않는다 |
 | `env` | 설정할 환경 변수(`data.vars`)와 README 의 발급 방법을 알린다 |
 | `setup` | `docs/guideline/<스택>/SETUP.md` 를 읽고 `## 확인` 으로 이미 됐는지 본 뒤, 안 됐으면 `## 세팅` 을 사용자와 함께 한다. 프로젝트가 아직 그 기술을 쓰지 않아도 건너뛰지 않는다 — 스택을 고른 것이 그 기술을 들이기로 한 결정이고, 세팅이 들이는 단계다. 할 수 없는 단계는 건너뛰지 말고 사용자에게 알린다 |
 | `conflict` | 같은 이름의 파일·항목이 이미 있고 원본과 다르다. 차이를 보여 주고 고르게 한다 |
@@ -47,4 +47,4 @@
 | `prepare-manual` | `package.json` 의 `prepare` 가 인자를 붙여 `ruler apply` 를 불러, 그 인자를 받지 않는 `guideline apply` 로 바꾸지 않았다. 보여 주고 사용자가 손으로 `guideline apply` 로 바꾼다(ruler 설정은 `.ruler/ruler.project.toml` 에). 고칠 때까지 `status`·`update` 가 다시 낸다 |
 | `apply-hook` | `package.json` 이 없어 클론 뒤에 에이전트 파일을 만들어 줄 곳이 없다. 프로젝트의 세팅 단계에 `guideline apply` 를 더한다(Orca 면 `orca.yaml` 의 `scripts.setup`) |
 | `adopted` | `propose` 가 뺀 사본이다. 처음 받을 때 이미 원본과 달랐다 — 옛 판이면 올리는 순간 원본 변경을 되돌린다. 차이를 보여 주고, 프로젝트에서 고친 것이 맞을 때만 `guideline propose --only <항목>` 으로 올린다. 옛 판이면 `guideline update --force` 로 맞추자고 한다 |
-| `alias` | 별칭 문제다. 「스택 자리가 바뀜」 면 그 자리의 바꿈 파일을 새 자리(`.guideline/overrides/<새 이름>/`)로 옮기자고 한다. 「원본에 해당 단위 없음」·「같은 별칭을 두 단위에 지정함」 면 `guideline.json` 의 `aliases` 를 고친다 |
+| `alias` | 별칭 문제다. 「스택 위치가 변경됐습니다」 면 그 자리의 바꿈 파일을 새 자리(`.guideline/overrides/<새 이름>/`)로 옮기자고 한다. 「원본에 해당 블록이 없습니다」·「두 블록에 같은 별칭을 지정했습니다」 면 `guideline.json` 의 `aliases` 를 고친다 |

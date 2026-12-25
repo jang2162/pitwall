@@ -435,7 +435,7 @@ task-title-git-fetch = fetch 하는 중
 task-title-git-pull = pull 하는 중
 task-title-git-push = push 하는 중
 action-task-demo = 데모 작업 실행
-action-task-demo-invalid = 데모 작업 실행(잘못된 인자, 오류 알림 확인용)
+action-task-demo-invalid = 데모 작업 실행(잘못된 인수, 오류 알림 확인용)
 
 ## 알림
 

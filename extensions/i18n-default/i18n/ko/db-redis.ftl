@@ -120,7 +120,7 @@ db-redis-console = 명령
 db-redis-console-placeholder = 명령(예: HGETALL user:1)
 db-redis-console-send = 보내기
 db-redis-console-needs-session = 먼저 연결하세요
-db-redis-console-bytes-arg = UTF-8이 아닌 인자(\xHH)는 콘솔에서 보낼 수 없습니다
+db-redis-console-bytes-arg = UTF-8이 아닌 인수(\xHH)는 콘솔에서 보낼 수 없습니다
 # $message: 까닭
 db-redis-console-parse-failed = 명령을 해석하지 못했습니다: { $message }
 ## 나누지 못한 까닭(Host 의 `KvParseRefusal` — redis-cli 와 같은 규칙)
