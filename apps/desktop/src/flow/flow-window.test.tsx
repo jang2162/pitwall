@@ -147,9 +147,12 @@ it("edits a field, saves the file and says when it is not saved", async () => {
   expect(document.body.textContent).toContain("저장하지 않음");
   expect(seen.unsaved.size).toBe(1);
   expect(step("failed").name).toBe("실패한 청구서");
+  // 도는 것은 파일이다. 화면의 것과 다르면 실행하지 못한다.
+  expect(id("flow-run")).toHaveProperty("disabled", true);
   await click(id("flow-save")!);
   expect(step("failed").name).toBe("이번 달 실패");
   expect(seen.unsaved.size).toBe(0);
+  expect(id("flow-run")).toHaveProperty("disabled", false);
 });
 
 it("does not save or run when Enter is pressed in the form", async () => {
@@ -288,9 +291,18 @@ it("puts a problem under its field and keeps the flow from being saved or run", 
   expect(id("flow-save")).toHaveProperty("disabled", true);
   expect(id("flow-run")).toHaveProperty("disabled", true);
   await select("mark");
-  expect(id("flow-form")!.textContent).toContain("‘render’은(는) 앞 단계가 아니어서");
+  expect(id("flow-form")!.textContent).toContain("‘PDF 만들기’은(는) 앞 단계가 아니어서");
   // 칸 아래에 한 번만 말한다.
   expect(id("flow-form-problem")).toBeNull();
+});
+
+it("does not run a saved flow that has a problem", async () => {
+  host.problems = () => [
+    { blocks: true, step: null, field: null, message: "m", code: "circle", names: [] },
+  ];
+  await mount();
+  expect(document.body.textContent).not.toContain("저장하지 않음");
+  expect(id("flow-run")).toHaveProperty("disabled", true);
 });
 
 it("starts a new flow without a file until it is saved", async () => {
@@ -488,4 +500,19 @@ it("shows results as plain text and keeps them out of storage and logs", async (
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain("고객 김");
   expect(JSON.stringify(logged.map((l) => l.mock.calls))).not.toContain("고객 김");
   expect(JSON.stringify(hub.store.getState())).not.toContain("고객 김");
+
+  // 명령의 출력도 같다.
+  host.results.set("render", { rows: null, text: `${secret}\u202e`, cut: false });
+  await act(async () =>
+    host.status({
+      runId: "r1",
+      state: "done",
+      steps: [report("failed", { rowCount: 1 }), report("render", { exitCode: 0 })],
+    }),
+  );
+  await select("render");
+  await settle();
+  const output = id("flow-result")!;
+  expect(output.textContent).toContain('<a href="https://x.example">고객 김</a>⟨U+200B⟩⟨U+202E⟩');
+  expect(output.querySelector("a")).toBeNull();
 });

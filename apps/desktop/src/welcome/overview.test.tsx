@@ -54,6 +54,8 @@ interface FarHost {
 const host = vi.hoisted(() => ({
   projects: [] as unknown[],
   waiting: [] as unknown[],
+  /** 답을 기다리는 흐름(`flow.waiting`). */
+  flows: [] as unknown[],
   runs: { runs: [], last: [] } as unknown,
   /** `mcp.approval.open` 의 답. 없는 id 면 `ended` 로 거절한다. */
   details: new Map<number, unknown>(),
@@ -206,6 +208,8 @@ vi.mock("../tauri-transport", async () => {
           }
           case "mcp.waiting":
             return stream(host.waitingNow());
+          case "flow.waiting":
+            return stream({ items: host.flows });
           case "run.overview":
             return stream(host.runs);
           case "mcp.approval.open": {
@@ -308,6 +312,7 @@ beforeEach(() => {
   forgetAnswer();
   host.projects = [project("a", "billing"), project("b", "indexer"), project("c", "notes")];
   host.waiting = [];
+  host.flows = [];
   host.runs = { runs: [], last: [] };
   host.details = new Map();
   host.reasons = new Map();
@@ -646,6 +651,31 @@ it("agent text cannot break the line, hide characters, or reorder what is next t
   for (const b of line(1).querySelectorAll("button"))
     // eslint-disable-next-line no-control-regex
     expect(b.getAttribute("aria-label")).not.toMatch(/[\n\t\u202e]/);
+});
+
+it("shows a waiting flow by name only, with a way to its project and no way to answer", async () => {
+  const flow = (runId: string, projectId: string, name: string) => ({
+    runId,
+    projectId,
+    name,
+    stepName: "check\u202e",
+    kind: "confirm",
+    expiresAt: Date.now() + 120_000,
+  });
+  host.flows = [flow("r1", "b", "reissue\nbilling"), flow("r2", "gone", "other")];
+  await mount([waiting(1)]);
+  const flows = [...document.querySelectorAll<HTMLElement>("[data-testid=overview-flow]")];
+  expect(flows.map((f) => f.dataset.run)).toEqual(["r1", "r2"]);
+  const text = flows[0]!.textContent!;
+  expect(text).toContain("indexer");
+  for (const mark of ["⟨U+000A⟩", "⟨U+202E⟩"]) expect(text).toContain(mark);
+  // eslint-disable-next-line no-control-regex
+  expect(text).not.toMatch(/[\n\u202e]/);
+  // 답하는 버튼은 없다. 아는 프로젝트면 가는 길만 있다.
+  expect(flows.map((f) => f.querySelectorAll("button").length)).toEqual([1, 0]);
+  await click(flows[0]!.querySelector("button")!);
+  expect(native.openProjectBeside).toHaveBeenLastCalledWith({ projectId: "b" });
+  expect(host.calls.some((c) => c.method === "flow.answer")).toBe(false);
 });
 
 it("opening a project while requests wait keeps this tab", async () => {

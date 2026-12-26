@@ -106,7 +106,7 @@ export function StepForm({
     const found = mine.filter(
       (p) => p.blocks && p.field !== null && fields.includes(plain(p.field)),
     );
-    return found.length > 0 ? found.map(F.problem).join(" ") : undefined;
+    return found.length > 0 ? found.map((p) => F.problem(p, flow.steps)).join(" ") : undefined;
   };
   const set = (path: string[], value: JsonValue, merge = false) =>
     onEdit(
@@ -175,7 +175,7 @@ export function StepForm({
           data-testid="flow-form-problem"
           className={`break-keep ${p.blocks ? "text-ui-danger" : "text-ui-warning"}`}
         >
-          {F.problem(p)}
+          {F.problem(p, flow.steps)}
         </p>
       ))}
       <TextField label={F.form.name} {...text("name")} placeholder={step.id} />
@@ -599,7 +599,7 @@ export function FlowSettings({ flow, problems, disabled, onEdit }: FormProps) {
             role={p.blocks ? "alert" : undefined}
             className={`break-keep ${p.blocks ? "text-ui-danger" : "text-ui-warning"}`}
           >
-            {F.problem(p)}
+            {F.problem(p, flow.steps)}
           </p>
         ))}
       <TextField

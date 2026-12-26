@@ -407,6 +407,15 @@ fn effects_of(statements: &[Planned], in_transaction: bool, manual: bool) -> Vec
     Vec::new()
 }
 
+/// 돌려 달라고 한 것.
+struct Asked {
+    sql: String,
+    /// 문장 번호. 없으면 전부.
+    selected: Option<Vec<u32>>,
+    /// 문장의 `:이름` 에 넣을 값.
+    values: Option<Map<String, Value>>,
+}
+
 impl DbSessions {
     /// 실행 관문(`db.query.execute` · `db.query.explain` 이 함께 쓴다): 그 세션을 연 프로젝트 창 · 설정 재확인 · 나누기와 분류 ·
     /// `check`(요청마다의 추가 거절 — 잠그기 전, 확인을 묻기 전) · 옮길 수 없는 트랜잭션 문장 · read-only 드라이버 · busy(세션 잠금)
@@ -415,9 +424,11 @@ impl DbSessions {
         &self,
         ctx: &Ctx,
         session_id: &str,
-        sql: String,
-        selected: Option<Vec<u32>>,
-        values: Option<Map<String, Value>>,
+        Asked {
+            sql,
+            selected,
+            values,
+        }: Asked,
         confirmed: Option<&DbConfirmed>,
         check: impl FnOnce(&DbSession, SqlDialect, &[Planned]) -> Result<(), RpcError>,
     ) -> Result<Admitted, RpcError> {
@@ -488,9 +499,11 @@ impl DbSessions {
             .admit(
                 &ctx,
                 &params.session_id,
-                params.sql,
-                params.statements,
-                params.params,
+                Asked {
+                    sql: params.sql,
+                    selected: params.statements,
+                    values: params.params,
+                },
                 params.confirmed.as_ref(),
                 |_, _, planned| {
                     if params.query_only {
@@ -562,9 +575,11 @@ impl DbSessions {
             .admit(
                 ctx,
                 &params.session_id,
-                params.sql,
-                params.statements,
-                None,
+                Asked {
+                    sql: params.sql,
+                    selected: params.statements,
+                    values: None,
+                },
                 params.confirmed.as_ref(),
                 explainable,
             )

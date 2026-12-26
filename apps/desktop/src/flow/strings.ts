@@ -203,8 +203,18 @@ export function flowStrings(t: Translate) {
       circle: t("flow-circle"),
     },
     /** 이 언어로 적은 문제. 갈래를 모르면 Host 의 글. */
-    problem: (p: Pick<Problem, "code" | "names" | "message">): string =>
-      p.code in PROBLEMS ? t(`flow-problem-${p.code}`, { names: p.names.join(", ") }) : p.message,
+    problem: (
+      p: Pick<Problem, "code" | "names" | "message">,
+      steps: readonly { id: string; title: string }[],
+    ): string => {
+      if (!(p.code in PROBLEMS)) return p.message;
+      // 단계를 가리키는 문제는 id 대신 그림에 보이는 이름으로 말한다.
+      const names =
+        p.code === "notBefore"
+          ? p.names.map((id) => steps.find((s) => s.id === id)?.title ?? id)
+          : p.names;
+      return t(`flow-problem-${p.code}`, { names: names.join(", ") });
+    },
     confirm: {
       title: (name: string) => t("flow-confirm-title", { name }),
       writes: t("flow-confirm-writes"),

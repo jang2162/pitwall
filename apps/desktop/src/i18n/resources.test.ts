@@ -175,7 +175,7 @@ describe("built-in translations", () => {
       "adviseOneWrite",
       "adviseWriteLast",
     ] as const)
-      flowStrings(t).problem({ code, names: ["a"], message: "" });
+      flowStrings(t).problem({ code, names: ["a"], message: "" }, []);
     for (const reason of ["timedOut", "refused", "unanswered", "changed"] as const)
       flowStrings(t).run.reason(reason);
     for (const format of ["csv", "json", "insert", "tsv"] as const) {

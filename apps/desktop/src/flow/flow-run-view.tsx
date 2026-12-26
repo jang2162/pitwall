@@ -182,10 +182,11 @@ export function StepResult({
         </Button>
       )}
       {(step.reason !== null || step.error !== null) && (
-        <div role="alert" className="flex flex-col gap-1 text-ui-danger">
+        // 표시(`styles.css` 의 ::before)와 글이 한 줄에 나란히 선다.
+        <div role="alert" className="flex items-start gap-1 text-ui-danger">
           {step.reason !== null && <p className="break-keep">{F.run.reason(step.reason)}</p>}
           {step.reason === null && step.error !== null && (
-            <pre className="max-h-48 overflow-auto font-sans break-words whitespace-pre-wrap select-text">
+            <pre className="max-h-48 min-w-0 overflow-auto font-sans break-words whitespace-pre-wrap select-text">
               {agentBlock(step.error).text}
             </pre>
           )}

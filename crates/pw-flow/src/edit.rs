@@ -401,7 +401,10 @@ mod tests {
             set(Some("nope"), &["name"], json!("x")),
             set(Some("failed"), &[], json!("x")),
         ] {
-            assert!(apply(REISSUE, &[bad.clone()]).is_err(), "{bad:?}");
+            assert!(
+                apply(REISSUE, std::slice::from_ref(&bad)).is_err(),
+                "{bad:?}"
+            );
         }
         // 고칠 것이 없으면 글이 그대로다.
         assert_eq!(apply(REISSUE, &[]).unwrap(), REISSUE);

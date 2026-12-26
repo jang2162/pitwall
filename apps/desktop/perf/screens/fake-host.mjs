@@ -107,6 +107,9 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
       conn.subs.set(subscriptionId, params);
       return reply({ subscriptionId });
     }
+    // 장면이 부를 때마다 답을 만든다(고침을 받아 고친 글을 주는 `flow.edit` 등).
+    const live = window.__answer?.(method, params);
+    if (live !== undefined) return reply(live);
     const rule = answers.find((a) => {
       if (a.method !== method) return false;
       // `host` 는 다른 머신의 Host 에 연 연결의 답이다.
