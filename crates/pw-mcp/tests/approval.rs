@@ -2846,16 +2846,16 @@ async fn the_request_history_says_how_each_request_ended() {
         .await;
     within(call).await.unwrap();
 
-    // 세션 동안 허용하면 다음 호출은 묻지 않는다.
+    // 세션 동안 허용하면 다음 호출은 묻지 않는다. 그 허용은 프로젝트 탭만 준다.
+    let mut tab = Rpc::connect(&f, ConnectionScope::Project(f.alpha.clone())).await;
     let call = agent.spawn("fake_write", json!({"tag": "4"}));
     let id = overview.waiting(1).await["requests"][0]["id"].clone();
     overview.call("mcp.approval.open", json!({"id": id})).await;
-    overview
-        .call(
-            "mcp.approval.answer",
-            json!({"id": id, "answer": "session"}),
-        )
-        .await;
+    let session = json!({"id": id, "answer": "session"});
+    let refused = overview.call("mcp.approval.answer", session.clone()).await;
+    assert!(refused["error"].is_object(), "{refused}");
+    let allowed = tab.call("mcp.approval.answer", session).await;
+    assert!(allowed["error"].is_null(), "{allowed}");
     within(call).await.unwrap();
     agent.call("fake_write", json!({"tag": "5"})).await;
 

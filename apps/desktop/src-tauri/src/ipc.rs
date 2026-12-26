@@ -16,7 +16,7 @@
 //! 연결한다(프로젝트를 대상으로 하는 연결은 거절). 프로젝트를 대상으로 하는 연결(범위 [`pw_rpc::ConnectionScope::Project`],
 //! M1-25 의 `project.state.set` 이 본다)은 그 프로젝트의 창(label `project-<id>`, Rust 가 레지스트리를 확인하고 만든다)만 연다 —
 //! 프로젝트 창도 다른 프로젝트로는 연결하지 못하고, 웰컴 · 설정 창은 Host 로만 연결한다. 프로젝트 창의 Host 연결(UI 로그 등)은 그대로
-//! 연다. 호출자에는 그 웹뷰의 label 을 창 식별자로 싣는다([`pw_rpc::Caller::window`]) — 새로고침 · 웹뷰 재시작 뒤 같은 창의 새
+//! 연다. 다른 머신의 Host 는 새 탭 창만, 현황의 메서드만 부르게 연다([`OVERVIEW_METHODS`]). 호출자에는 그 웹뷰의 label 을 창 식별자로 싣는다([`pw_rpc::Caller::window`]) — 새로고침 · 웹뷰 재시작 뒤 같은 창의 새
 //! 연결이 그 창의 DB 세션(열린 트랜잭션)을 이어받는 판정에 쓴다(M3-05).
 //!
 //! 리로드와의 경합은 페이지 세대로 막는다. 웹뷰마다 세대를 두고 `PageLoadEvent::Started` 마다 새 값으로 바꾼다.
@@ -404,14 +404,7 @@ async fn rpc_connect<R: Runtime>(
         .connect(&target, caller)
         .await
         .map_err(|error| IpcError::Host { error })?;
-    // 원격만인 묶음 창의 자기 연결(묶음 id 범위 — `window_target`)은 받는 메서드를 닫힌 표로 좁힌다(`BundleWindowSink`).
-    let sink: Box<dyn FrameSink> = match &target {
-        Target::ProjectId(id) if is_bundle_row_id(id) => Box::new(BundleWindowSink {
-            inner: conn.sink,
-            reply: channel.clone(),
-        }),
-        _ => conn.sink,
-    };
+    let sink = narrowed(&target, conn.sink, &channel);
     let id = state.next_conn.fetch_add(1, Ordering::Relaxed);
     // 웹뷰가 매니저에서 빠진 뒤에 정리([`webview_gone`])가 돈다 — 탭은 `Webview::close` 가, 창은 Tauri 가 Destroyed 를 넘기기 전에
     // 뺀다. 그래서 이 확인과 정리 중 어느 쪽이 먼저든 닫힌 웹뷰의 연결은 남지 않는다.
@@ -433,6 +426,22 @@ async fn rpc_connect<R: Runtime>(
     Ok(id)
 }
 
+/// 이 머신이 아닌 Host 를 고른 대상인가. 라우터가 모르는 id 도 그렇다 — 라우터에 묻고 정하면, 정한 뒤 연결하기 전에 그 머신이 붙었을 때
+/// 좁히지 않은 연결이 열린다.
+fn other_machine(target: &Target) -> bool {
+    matches!(target, Target::HostId(id) if id != crate::LOCAL_HOST_ID)
+}
+
+/// 이 대상으로 연 연결이 넘길 메서드의 판정. 없으면 모두 넘긴다.
+fn narrowing(target: &Target) -> Option<fn(&str) -> bool> {
+    match target {
+        // 원격만인 묶음 창의 자기 연결(묶음 id 범위 — `window_target`).
+        Target::ProjectId(id) if is_bundle_row_id(id) => Some(bundle_window_admits),
+        _ if other_machine(target) => Some(overview_admits),
+        _ => None,
+    }
+}
+
 /// 이 웹뷰가 여는 연결의 호출자(이 모듈 머리 주석). 단일 파일 창이 아니면 owner 전체이고, 프로젝트로 고른 연결의 범위는 Host
 /// Router 가 그 프로젝트로 채운다(`HostRouter::connect`) — 원격 멤버(`Target::Member`)로 연 연결은 그 머신 프로젝트의 `Project`
 /// 범위다(18-m7-plan M7-11).
@@ -443,12 +452,11 @@ fn caller_for<R: Runtime>(
 ) -> Result<Caller, IpcError> {
     let label = webview.label();
     let kind = WindowKind::of_label(label);
-    // 창이 Host 로 고르는 연결은 **이 머신의 Host** 뿐이다(M7-11 리뷰 F1). 붙은 원격 머신의 Host 를 고르면 링크가 그 머신의 Host 범위
-    // owner 연결을 연다 — 그 머신의 모든 프로젝트에 닿는다. 다른 머신은 묶음 멤버(`Target::Member`)로만 연다. 모르는 Host 는 Router 가
-    // `unknownHost` 로 낸다.
-    if let Target::HostId(id) = target
-        && state.router.host(id).is_ok_and(|host| host.is_remote())
-    {
+    // 창이 Host 로 고르는 연결은 **이 머신의 Host** 뿐이다(M7-11 리뷰 F1). 다른 머신의 Host 를 고르면 링크가 그 머신의 Host 범위 owner
+    // 연결을 연다 — 그 머신의 모든 프로젝트에 닿는다. 다른 머신은 묶음 멤버(`Target::Member`)로만 연다.
+    // 예외는 새 탭 창 하나다(24-ssh-commands-plan.md 「다른 머신의 요청과 실행」): 탭을 열지 않은 프로젝트의 요청과 실행을 보이려면 그 범위가
+    // 있어야 한다. 대신 그 연결은 [`OVERVIEW_METHODS`] 만 넘긴다([`narrowing`]). 붙어 있지 않은 머신이면 Router 가 `unknownHost` 로 낸다.
+    if other_machine(target) && kind != Some(WindowKind::Welcome) {
         return Err(IpcError::ProjectScope);
     }
     if kind != Some(WindowKind::File) {
@@ -520,6 +528,23 @@ pub const BUNDLE_WINDOW_WRITES: &[&str] = &[
     "task.cancel",
 ];
 
+/// 새 탭 창이 붙어 있는 다른 머신의 Host 에 부를 수 있는 메서드(24-ssh-commands-plan.md 「다른 머신의 요청과 실행」). 닫힌 표다: 그 연결은
+/// 그 머신의 모든 프로젝트에 닿는 범위라, 현황이 쓰는 것 말고는 읽기도 넘기지 않는다. 승인 규칙은 그 머신의 허브가 지킨다.
+pub const OVERVIEW_METHODS: &[&str] = &[
+    "mcp.approval.answer",
+    "mcp.approval.open",
+    "mcp.waiting",
+    "project.list",
+    "run.overview",
+];
+
+/// 다른 머신의 현황 연결이 이 메서드를 넘기는가([`OVERVIEW_METHODS`]). 이벤트는 구독하지 못한다.
+pub fn overview_admits(method: &str) -> bool {
+    use pw_rpc::protocol::{REQUEST_CANCEL, STREAM_CANCEL, STREAM_CREDIT};
+    [REQUEST_CANCEL, STREAM_CREDIT, STREAM_CANCEL].contains(&method)
+        || OVERVIEW_METHODS.contains(&method)
+}
+
 /// 묶음 id 범위 연결이 이 메서드를 Host 에 넘기는가([`BUNDLE_WINDOW_WRITES`]).
 pub fn bundle_window_admits(method: &str) -> bool {
     use pw_rpc::protocol::{
@@ -542,23 +567,40 @@ pub fn bundle_window_admits(method: &str) -> bool {
         .any(|m| m.meta.name == method && m.meta.tier == pw_rpc::Tier::Read)
 }
 
-/// [`bundle_window_admits`] 를 지나지 않는 요청에는 Host 대신 `PERMISSION_DENIED` 로 답하고(알림이면 버린다), 나머지는 그대로 넘긴다.
-struct BundleWindowSink {
+/// 대상에 맞게 좁힌 `sink`([`narrowing`]).
+fn narrowed(
+    target: &Target,
     inner: Box<dyn FrameSink>,
-    reply: Channel<Value>,
+    reply: &Channel<Value>,
+) -> Box<dyn FrameSink> {
+    match narrowing(target) {
+        Some(admits) => Box::new(NarrowSink {
+            inner,
+            reply: reply.clone(),
+            admits,
+        }),
+        None => inner,
+    }
 }
 
-impl FrameSink for BundleWindowSink {
+/// `admits` 를 지나지 않는 요청에는 Host 대신 `PERMISSION_DENIED` 로 답하고(알림이면 버린다), 나머지는 그대로 넘긴다.
+struct NarrowSink {
+    inner: Box<dyn FrameSink>,
+    reply: Channel<Value>,
+    admits: fn(&str) -> bool,
+}
+
+impl FrameSink for NarrowSink {
     fn send(&self, frame: Value) {
         let Some(method) = frame.get("method").and_then(Value::as_str) else {
             return self.inner.send(frame);
         };
-        if bundle_window_admits(method) {
+        if (self.admits)(method) {
             return self.inner.send(frame);
         }
         tracing::warn!(
             method,
-            "a remote-only bundle window asked for a method outside its table"
+            "a window asked for a method outside the table of its connection"
         );
         if let Some(id) = frame.get("id") {
             let _ = self.reply.send(serde_json::json!({
@@ -566,7 +608,7 @@ impl FrameSink for BundleWindowSink {
                 "id": id,
                 "error": {
                     "code": pw_rpc::code::PERMISSION_DENIED,
-                    "message": format!("a bundle window without a local checkout cannot call `{method}`"),
+                    "message": format!("this window's connection cannot call `{method}`"),
                 },
             }));
         }
@@ -993,17 +1035,22 @@ mod tests {
     struct Machines(Arc<pw_core::registry::bundle::machine::HostMachine>);
 
     /// 다른 머신의 Host 처럼 보이는 Host(`is_remote`) — 링크로 붙은 머신의 자리.
-    struct Remote(LocalHost);
+    struct Remote(&'static str, Arc<LocalHost>);
+
+    fn add_machine(f: &Fixture, host: Arc<LocalHost>) {
+        let machine = Arc::new(Remote("mini", host));
+        f.app.state::<IpcState>().router.add_host(machine).unwrap();
+    }
 
     impl pw_core::Host for Remote {
         fn id(&self) -> &str {
-            self.0.id()
+            self.0
         }
         fn connect(
             &self,
             caller: Caller,
         ) -> pw_core::BoxFuture<'_, Result<pw_core::Connection, HostError>> {
-            self.0.connect(caller)
+            self.1.connect(caller)
         }
         fn is_remote(&self) -> bool {
             true
@@ -1132,7 +1179,7 @@ mod tests {
             assert!(
                 answer["error"]["message"]
                     .as_str()
-                    .is_some_and(|m| m.contains("bundle window")),
+                    .is_some_and(|m| m.contains("connection cannot call")),
                 "{method}: {answer}"
             );
         }
@@ -1332,7 +1379,10 @@ mod tests {
         f.app
             .state::<IpcState>()
             .router
-            .add_host(Arc::new(Remote(LocalHost::new("remote-mini"))))
+            .add_host(Arc::new(Remote(
+                "remote-mini",
+                Arc::new(LocalHost::new("remote-mini")),
+            )))
             .unwrap();
         let settings = window(&f.app, "settings");
         for w in [
@@ -1365,6 +1415,179 @@ mod tests {
             .unwrap_err();
             assert_eq!(err, json!({"kind": "projectScope"}), "{label}");
         }
+    }
+
+    /// 다른 머신의 Host 를 고르면 새 탭 창이 아닌 창은 종류마다 거절된다 — 라우터가 그 머신을 알든 모르든.
+    #[test]
+    fn only_the_new_tab_may_choose_another_machine() {
+        let f = fixture();
+        let refused = |w: &WebviewWindow<MockRuntime>| {
+            let page = invoke(w, "rpc_page", json!({})).unwrap();
+            let target = json!({"hostId": "mini"});
+            invoke(
+                w,
+                "rpc_connect",
+                json!({"target": target, "channel": "__CHANNEL__:97", "page": page}),
+            )
+            .unwrap_err()
+        };
+        let others = [
+            "settings",
+            "project-p1",
+            "project-b-0123456789abcdef",
+            "file-1",
+        ]
+        .map(|label| window(&f.app, label));
+        let welcome = window(&f.app, "welcome-1");
+        let scope = json!({"kind": "projectScope"});
+        for known in [false, true] {
+            if known {
+                add_machine(&f, Arc::new(LocalHost::new("mini")));
+            } else {
+                assert_ne!(refused(&welcome), scope);
+            }
+            for w in &others {
+                assert_eq!(refused(w), scope, "{} known={known}", w.label());
+            }
+        }
+        connect(&welcome, 5, json!({"hostId": "mini"}));
+    }
+
+    /// 새 탭 창이 다른 머신에 연 연결은 현황의 다섯만 넘긴다. 나머지는 읽기 · 쓰기 · 이벤트 구독 모두 Host 에 닿지 않는다.
+    #[test]
+    fn the_connection_to_another_machine_passes_only_the_overview() {
+        let f = fixture();
+        add_machine(&f, Arc::new(LocalHost::new("mini")));
+        let w = window(&f.app, "welcome-1");
+        let conn = connect(&w, 5, json!({"hostId": "mini"}));
+        let ask = |method: &str| {
+            let frame = json!({"jsonrpc": "2.0", "id": method, "method": method, "params": null});
+            send(&w, conn, frame).unwrap();
+            loop {
+                let got = next_frame(&f, 5);
+                if got["id"] == method {
+                    return got["error"]["message"].as_str().unwrap_or("").to_owned();
+                }
+            }
+        };
+        let all = pw_rpc::methods();
+        for method in [
+            "mcp.audit.list",
+            "mcp.requests.list",
+            "config.get",
+            "fs.read",
+            "mcp.approvals",
+            "project.create",
+            "fs.write",
+            "run.start",
+            "terminal.create",
+            pw_rpc::protocol::EVENTS_SUBSCRIBE,
+        ] {
+            assert!(
+                method == pw_rpc::protocol::EVENTS_SUBSCRIBE
+                    || all.iter().any(|m| m.meta.name == method),
+                "no such method: {method}"
+            );
+            assert!(ask(method).contains("connection cannot call"), "{method}");
+        }
+        assert!(!ask("project.list").contains("connection cannot call"));
+        let mut admitted: Vec<&str> = all
+            .iter()
+            .map(|m| m.meta.name)
+            .filter(|name| overview_admits(name))
+            .collect();
+        admitted.sort_unstable();
+        assert_eq!(admitted, OVERVIEW_METHODS);
+    }
+
+    /// 확인한 때에는 모르던 머신이 연결하기 전에 붙어도 그 연결은 좁다. 라우터가 아는 머신인지로 정하면 실패한다.
+    #[test]
+    fn a_machine_that_links_between_the_check_and_the_connection_is_still_narrowed() {
+        let f = fixture();
+        let w = window(&f.app, "welcome-1");
+        let state = f.app.state::<IpcState>();
+        let target = Target::HostId("mini".into());
+        let caller = caller_for(w.as_ref(), &state, &target).unwrap();
+        // 여기서 붙는다.
+        add_machine(&f, Arc::new(LocalHost::new("mini")));
+        let opened = tauri::async_runtime::block_on(state.router.connect(&target, caller)).unwrap();
+        let (tx, replies) = mpsc::channel();
+        let reply = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(json) = body {
+                let _ = tx.send(serde_json::from_str::<Value>(&json).unwrap());
+            }
+            Ok(())
+        });
+        let sink = narrowed(&target, opened.sink, &reply);
+        sink.send(json!({"jsonrpc": "2.0", "id": 1, "method": "mcp.audit.list", "params": {}}));
+        let got = replies.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(got["error"]["code"], pw_rpc::code::PERMISSION_DENIED);
+    }
+
+    /// 앱의 길 그대로: 진짜 에이전트 세션이 다른 머신의 Host 에 청하고, 새 탭 창이 관문을 지나 답한다. 내용을 열지 않은 허용과 「이번만」 이 아닌
+    /// 허용은 그 머신의 허브가 거절한다.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_new_tab_answers_another_machine_through_the_gate() {
+        use crate::mcp_tests::ToolHost;
+        let mini = ToolHost::app();
+        mini.global_settings("[mcp.tools]\nrun_config_upsert = true\n");
+        let project = mini.project("alpha");
+        let f = fixture();
+        add_machine(&f, mini.host.clone());
+        let w = window(&f.app, "welcome-1");
+        let conn = connect(&w, 5, json!({"hostId": "mini"}));
+        let mut last = 0;
+        let mut call = |method: &str, params: Value| {
+            last += 1;
+            send(
+                &w,
+                conn,
+                json!({"jsonrpc": "2.0", "id": last, "method": method, "params": params}),
+            )
+            .unwrap();
+            loop {
+                let got = next_frame(&f, 5);
+                if got["id"] == last {
+                    return got;
+                }
+            }
+        };
+        let stream = call("mcp.waiting", Value::Null)["result"]["streamId"].clone();
+        send(&w, conn, json!({"jsonrpc": "2.0", "method": "stream.credit", "params": {"streamId": stream, "credit": 64}})).unwrap();
+        let session = mini.session(pw_mcp::SessionRequest::default()).await;
+        let config = json!({"name": "dev", "type": "shell", "command": "true"});
+        let args = json!({"projectId": project, "id": "dev", "config": config});
+        let asked = tokio::spawn(async move { session.call("run_config_upsert", args).await });
+        let request = tokio::task::block_in_place(|| {
+            loop {
+                let got = next_frame(&f, 5);
+                let now = &got["params"]["data"];
+                if now["total"] == 1 {
+                    return now["requests"][0].clone();
+                }
+            }
+        });
+        let id = request["id"].clone();
+        let code = |got: Value| got["error"]["data"]["reason"].clone();
+        let answer = |answer: &str| json!({"id": id, "answer": answer});
+        assert_eq!(
+            code(call("mcp.approval.answer", answer("once"))),
+            "notOpened"
+        );
+        let opened = call("mcp.approval.open", json!({"id": id}));
+        assert_eq!(
+            opened["result"]["answers"],
+            json!(["deny", "once"]),
+            "{opened}"
+        );
+        for wide in ["session", "window", "machine"] {
+            let got = call("mcp.approval.answer", answer(wide));
+            assert!(got["error"].is_object(), "{wide}: {got}");
+        }
+        let done = call("mcp.approval.answer", answer("once"));
+        assert!(done["error"].is_null(), "{done}");
+        let result = asked.await.unwrap();
+        assert_ne!(result.is_error, Some(true), "{result:?}");
     }
 
     #[test]

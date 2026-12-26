@@ -38,7 +38,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use pw_core::registry::plan::{Remember, ToolPlan};
+use pw_core::registry::plan::ToolPlan;
 use pw_core::registry::state::scope_may_write;
 use pw_rpc::{ConnectionScope, SessionId, Tier};
 use serde::{Deserialize, Serialize};
@@ -502,17 +502,9 @@ impl McpWaitingRequest {
     }
 }
 
-/// 현황에서 받는 답인가. 프로젝트 탭이 열려 있는 동안만 서는 허용은 아니다. 서버에 보내는 명령은 이번만 허용한다
-/// (24-ssh-commands-plan.md 「승인」).
-fn offered_in_overview(request: &McpApprovalRequest, answer: McpApprovalAnswer) -> bool {
-    match answer {
-        McpApprovalAnswer::Window => false,
-        McpApprovalAnswer::Machine => !request.cli,
-        McpApprovalAnswer::Session => {
-            !matches!(request.plan.rules.remember, Remember::Server { .. })
-        }
-        McpApprovalAnswer::Deny | McpApprovalAnswer::Once => true,
-    }
+/// 현황에서 받는 답인가. 거절과 이번만이다 — 다음 호출까지 여는 허용은 그 프로젝트 탭에서만 준다(24-ssh-commands-plan.md 「승인」).
+fn offered_in_overview(answer: McpApprovalAnswer) -> bool {
+    matches!(answer, McpApprovalAnswer::Deny | McpApprovalAnswer::Once)
 }
 
 impl Approvals {
@@ -600,10 +592,9 @@ impl Approvals {
             return Err(state.gone(id));
         };
         let mut request = pending.request.clone();
-        let whole = pending.request.clone();
         request
             .answers
-            .retain(|answer| offered_in_overview(&whole, *answer));
+            .retain(|answer| offered_in_overview(*answer));
         // 한 연결이 두 번 보고 있으면 둘 다에 적는다 — 답할 때 어느 것을 찾든 같다.
         for w in state.watchers.values_mut() {
             if w.project.is_none() && w.connection == by.connection {
@@ -817,7 +808,7 @@ impl Approvals {
             if answer != McpApprovalAnswer::Deny && !watching.opened.contains(&id) {
                 return Err(AnswerError::NotOpened);
             }
-            if !offered_in_overview(&pending.request, answer) {
+            if !offered_in_overview(answer) {
                 return Err(AnswerError::NotOffered);
             }
         }

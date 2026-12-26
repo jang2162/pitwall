@@ -1263,7 +1263,16 @@ async fn the_overview_reads_and_answers_a_linked_machine() {
         assert_eq!(early["error"]["data"]["reason"], "notOpened", "{early}");
         if open {
             let opened = window.call("mcp.approval.open", json!({"id": key})).await;
-            assert!(opened["error"].is_null(), "{opened}");
+            assert_eq!(
+                opened["result"]["answers"],
+                json!(["deny", "once"]),
+                "{opened}"
+            );
+            // 이번만이 아닌 허용은 내용을 연 뒤에도 그 머신의 허브가 거절한다.
+            for wide in ["session", "window", "machine"] {
+                let refused = window.answer(&key, wide).await;
+                assert!(!refused["error"].is_null(), "{wide}: {refused}");
+            }
         }
         let answer = if open { "once" } else { "deny" };
         let done = window.answer(&key, answer).await;
