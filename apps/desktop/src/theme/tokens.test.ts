@@ -480,6 +480,15 @@ describe("brand accent and state colors", () => {
     }
   });
 
+  // 다크의 선택만 채도 한도가 넓다: 주인이 정한 선택 색(푸른 회색, 2026-12-26)이 글은 0.049, 표는 0.0403 이다. 회색인 현재 줄과 색조로도
+  // 갈리게 고른 값이다. 그 색이 들어갈 만큼만 넓히고, 나머지는 0.04 그대로다.
+  const NEUTRAL = 0.04;
+  const CHOSEN: Record<string, number> = {
+    "dark editor.selectionBackground": 0.05,
+    "dark terminal.selectionBackground": 0.05,
+    "dark grid.selection": 0.041,
+  };
+
   it("keep selections that share a surface with deleted lines, and search matches, neutral", () => {
     for (const appearance of ["light", "dark"] as const) {
       const values = defaultTheme.variants[appearance]!;
@@ -488,9 +497,48 @@ describe("brand accent and state colors", () => {
         "terminal.selectionBackground",
         "grid.selection",
         "ui.matchBackground",
-      ] as const)
-        expect(oklch(values[token]).chroma, `${appearance} ${token}`).toBeLessThanOrEqual(0.04);
+      ] as const) {
+        const name = `${appearance} ${token}`;
+        expect(oklch(values[token]).chroma, name).toBeLessThanOrEqual(CHOSEN[name] ?? NEUTRAL);
+      }
     }
+  });
+});
+
+describe("text selection", () => {
+  // 현재 줄의 바탕(ui.hoverBackground)과 가장 가까워 거기서 먼저 안 보인다. 표의 선택 위 글자(NULL 포함)는 아래 「grid tokens」 가 잰다.
+  const FROM_ACTIVE_LINE = { light: 1.2, dark: 1.3 } as const;
+
+  it("stands out from the active line and keeps plain text at body-text contrast (4.5:1)", () => {
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const surface of ["editor", "terminal"] as const) {
+        const selection = values[`${surface}.selectionBackground`];
+        const line = contrast(selection, values["ui.hoverBackground"]);
+        if (line < FROM_ACTIVE_LINE[appearance])
+          short.push(`${appearance} ${surface} selection on the active line: ${line.toFixed(2)}`);
+        const text = contrast(values[`${surface}.foreground`], selection);
+        if (text < 4.5) short.push(`${appearance} ${surface} text: ${text.toFixed(2)}`);
+      }
+    }
+    expect(short).toEqual([]);
+  });
+
+  it("still shows under the translucent backgrounds of a diff", () => {
+    // diff 의 줄 · 글자 바탕은 선택 층 위에 겹친다. 같은 바탕의 고른 자리와 고르지 않은 자리를 견준다.
+    const short: string[] = [];
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      for (const token of DIFF_TOKENS) {
+        const ratio = contrast(
+          opaqueOver(values[token], values["editor.selectionBackground"]),
+          opaqueOver(values[token], values["editor.background"]),
+        );
+        if (ratio < 1.4) short.push(`${appearance} on ${token}: ${ratio.toFixed(2)} < 1.40`);
+      }
+    }
+    expect(short).toEqual([]);
   });
 });
 
