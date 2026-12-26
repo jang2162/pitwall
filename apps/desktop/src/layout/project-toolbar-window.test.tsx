@@ -364,6 +364,7 @@ it("keeps the status bar to the 10-ui 「S4. 프로젝트 창 (메인)」 list: 
     "fileWindow",
     "host",
     "mcp",
+    "waiting",
     "trust",
     "fileWatch",
     "runtime",

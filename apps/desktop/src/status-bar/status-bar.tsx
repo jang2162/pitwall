@@ -48,6 +48,8 @@ export const STATUS_SLOTS = {
   host: { side: "left", order: 100 },
   /** 이 프로젝트에 붙은 MCP 세션 수 「MCP 2」 — 0 이면 없다(M5-10, src/mcp/mcp-status.tsx). 10-ui 「S4. 프로젝트 창 (메인)」 그림의 Host 다음. */
   mcp: { side: "left", order: 150 },
+  /** 모든 프로젝트에서 승인을 기다리는 요청 수 「승인 대기 2」 — 0 이면 없다. 누르면 현황(23-overview-plan, src/mcp/waiting.tsx). */
+  waiting: { side: "left", order: 160 },
   /** 프로젝트 신뢰 · 「런타임 환경 미적용」(M1-05). */
   trust: { side: "left", order: 200 },
   /** 파일 감시가 OS 한도를 넘어 폴링으로 봄(M1-06). */

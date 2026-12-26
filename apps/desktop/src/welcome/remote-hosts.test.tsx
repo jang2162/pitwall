@@ -422,7 +422,7 @@ it("releases the host when the window leaves the remote tab", async () => {
   await openRemoteTab();
   await click(button("연결")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(1));
-  await click(button("프로젝트")!);
+  await click(button("현황")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(0));
 });
 

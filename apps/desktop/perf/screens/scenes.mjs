@@ -48,9 +48,56 @@ const scrollTo = (text) => async (page) => {
 
 const readme = (page) => page.getByRole("treeitem", { name: /README\.md/ });
 
+/** 현황: 기다리는 요청 하나, 도는 실행 하나, 프로젝트마다의 git 요약. */
+function overviewAnswers() {
+  const git = (projectId, name, changes, ahead) => ({
+    method: "git.overview",
+    when: { projectId },
+    result: {
+      head: { kind: "branch", name, commit: null },
+      changes,
+      ahead,
+      countedAt: NOW,
+      unsupported: null,
+    },
+  });
+  const request = {
+    id: 1,
+    projectId: "p2",
+    machine: null,
+    client: "claude-code 2.1",
+    cli: false,
+    tool: "run_start",
+    tier: "exec",
+    summary: "Run `E2E` (e2e)",
+    timeoutSecs: 300,
+    expiresAt: NOW + 291_000,
+  };
+  const run = {
+    runId: "r1",
+    projectId: "p1",
+    name: "API 서버",
+    kind: "process",
+    state: "running",
+    ready: null,
+    byAgent: false,
+    startedAt: NOW - 42 * 60_000,
+  };
+  return [
+    git("p1", "feat/tax-table", 7, 2),
+    git("p2", "main", 3, 0),
+    {
+      method: "mcp.waiting",
+      chunks: [{ total: 1, elsewhere: 1, unheard: 1, requests: [request] }],
+    },
+    { method: "run.overview", chunks: [{ runs: [run], last: [] }] },
+  ];
+}
+
 export const SCENES = {
   "welcome-projects": {
     kind: "welcome",
+    overrides: overviewAnswers(),
     open: (p) => p.getByText("admin-console").last().waitFor(),
   },
   "welcome-empty": {

@@ -20,6 +20,7 @@ import {
   type TabOpenHere,
   TABS_CHANGED_EVENT,
   TABS_FAILED_EVENT,
+  TABS_OVERVIEW_EVENT,
 } from "./contract";
 import { MODAL } from "../ui/modal-selector";
 
@@ -43,6 +44,10 @@ export interface TabsNative {
   newTab(): Promise<void>;
   /** 새 탭 화면 하나로 새 창을 연다. */
   newWindow(): Promise<void>;
+  /** 새 탭 화면의 현황을 보인다. 이미 있으면 그 탭으로 간다. */
+  overview(): Promise<void>;
+  /** 이 새 탭 화면에: 현황을 보여라(다른 탭의 `overview` · 알림을 눌렀을 때). 해제 함수를 돌려준다. */
+  onOverview(listener: () => void): () => void;
   /** 이 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 열려 있으면 그 탭으로 간다. */
   openHere(open: TabOpenHere): Promise<void>;
   /** 다른 창으로 옮긴다. `null` 이면 새 창. */
@@ -269,6 +274,8 @@ export const tauriTabsNative: TabsNative = {
   reorder: (tab, index) => invoke("tabs_reorder", { tab, index }),
   newTab: () => invoke("tabs_new"),
   newWindow: () => invoke("tabs_new_window"),
+  overview: () => invoke("tabs_overview"),
+  onOverview: (listener) => subscribe<unknown>(TABS_OVERVIEW_EVENT, () => listener()),
   openHere: (open) => invoke("tabs_open_here", { ...open }),
   move: (tab, window) => invoke("tabs_move", { tab, window }),
   moveTargets: () => invoke("tabs_move_targets"),

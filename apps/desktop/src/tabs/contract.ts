@@ -9,6 +9,8 @@ export const TAB_CLOSE_REQUESTED_EVENT = "tabs://close-requested";
 export const TABS_FAILED_EVENT = "tabs://failed";
 /** 다른 창에서 끌어온 탭이 이 탭 줄 위에 있다(payload `TabDragOver`, 떠났으면 `null`). */
 export const TAB_DRAG_OVER_EVENT = "tabs://drag-over";
+/** 이 새 탭 화면의 현황을 보여라(payload 없음). */
+export const TABS_OVERVIEW_EVENT = "tabs://overview";
 /** 이 웹뷰가 든 창의 테마가 바뀌었다(payload `"light"` · `"dark"`). */
 export const WINDOW_THEME_CHANGED_EVENT = "window://theme-changed";
 

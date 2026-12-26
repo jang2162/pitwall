@@ -174,6 +174,7 @@ import { StructureToolWindow } from "../structure/structure-tool-window";
 import { AgentActivityToolWindow } from "../mcp/agent-activity";
 import { ProjectWindowApprovals } from "../mcp/approvals-host";
 import { McpStatus } from "../mcp/mcp-status";
+import { WaitingStatus } from "../mcp/waiting";
 import { RuntimeStatus } from "../runtime/runtime-status";
 import { useRunClosePrompt } from "../run/run-close";
 import { DebugFeature } from "../debug/debug-feature";
@@ -1473,6 +1474,7 @@ function ProjectWindowBody({
       <PreviewHostProvider host={previewHost}>
         {/* Desktop 의 승인은 활성 체크아웃과 무관하게 창의 이 머신 연결로 듣는다(M7-18). */}
         <ProjectWindowApprovals />
+        <WaitingStatus />
         <ProjectTabMarks workspace={workspace} setMarks={setTabMarks} />
         <ActiveCheckoutHost>
           {(active) => (

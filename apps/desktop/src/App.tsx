@@ -24,6 +24,7 @@ import {
 import { CheckoutHostsProvider } from "./checkout/checkout-hosts";
 import { ProjectToolbar } from "./layout/project-toolbar";
 import { ProjectWindow } from "./layout/project-window";
+import { OVERVIEW_APPROVALS } from "./welcome/overview";
 import { McpApprovals } from "./mcp/approvals-host";
 import { projectIdFromQuery } from "./project-open";
 import { HostProvider } from "./rpc/host";
@@ -169,7 +170,11 @@ export function App({
                     {kind === "settings" && <SettingsWindow native={settingsNative} />}
                     {/* 프로젝트 없는 MCP 승인 요청(16-m5-plan M5-14) — 프로젝트 창은 layout/project-window.tsx 가 자기 프로젝트로 둔다. */}
                     {(kind === "welcome" || kind === "settings") && (
-                      <McpApprovals projectId={null} />
+                      <McpApprovals
+                        projectId={null}
+                        // 현황에서 연 승인 창이 있으면 기다린다 — 한 번에 하나다.
+                        yieldTo={OVERVIEW_APPROVALS}
+                      />
                     )}
                     {kind === "file" && (
                       <FileWindow

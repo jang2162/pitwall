@@ -111,6 +111,7 @@ function fakeNative() {
   const notices: ApprovalNotice[] = [];
   let listener: ((reveal: ApprovalReveal) => void) | undefined;
   const native: ApprovalNative = {
+    notifyWaiting: () => {},
     notify: (notice) => notices.push(notice),
     onReveal: (l) => {
       listener = l;

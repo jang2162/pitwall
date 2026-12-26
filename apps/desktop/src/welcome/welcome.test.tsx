@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
+import { showEverything } from "../test-support/on-screen";
 import { fakeTabsNative } from "../test-support/tabs";
 import { expectRovingToolbar } from "../test-support/toolbar";
 import { createThemeStore } from "../theme/theme-store";
@@ -134,6 +135,17 @@ vi.mock("../tauri-transport", async () => {
                 unsupported: host.reftable.includes(p.id) ? "reftable" : null,
               })),
             });
+          case "git.overview": {
+            const { projectId } = m.params as { projectId: string };
+            const name = host.branches[projectId];
+            return reply({
+              head: name ? { kind: "branch", name, commit: null } : null,
+              changes: null,
+              ahead: null,
+              countedAt: null,
+              unsupported: host.reftable.includes(projectId) ? "reftable" : null,
+            });
+          }
           case "project.storage":
             return reply(host.storage);
           case "openWith.list":
@@ -237,6 +249,7 @@ const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  showEverything();
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
   );
@@ -413,12 +426,9 @@ it("shows each project's branch and nothing for a detached HEAD, read again when
   // 분리된 HEAD(c)는 비어 있다.
   expect(branchOf("infra")).toBeNull();
   // 웰컴 창은 읽기만 한다 — git 쓰기를 부르지 않는다.
-  expect(host.calls.filter((c) => c.method.startsWith("git.")).map((c) => c.method)).toEqual(
-    expect.arrayContaining(["git.projectBranches"]),
+  expect([...new Set(host.calls.map((c) => c.method).filter((m) => m.startsWith("git.")))]).toEqual(
+    ["git.overview"],
   );
-  expect(
-    host.calls.filter((c) => c.method.startsWith("git.") && c.method !== "git.projectBranches"),
-  ).toEqual([]);
 
   host.branches = { ...host.branches, c: "release" };
   await act(async () => host.emitHostEvent("project.changed"));
@@ -970,7 +980,7 @@ it("draws the whole welcome window in English when the host picks en", async () 
   await mount();
   expect(searchInput().placeholder).toBe("Search projects");
   expect(document.querySelector("nav")?.getAttribute("aria-label")).toBe("New Tab");
-  expect(document.querySelector("nav")?.textContent).toBe("ProjectsRemote Hosts");
+  expect(document.querySelector("nav")?.textContent).toBe("OverviewRequest historyRemote Hosts");
   expect(button("New Project…")).toBeDefined();
   expect(button("Open Folder…")).toBeDefined();
   expect(rows()[0]!.querySelector('[aria-label="Favorite"]')).not.toBeNull();

@@ -14,6 +14,9 @@
 //!   보낸다 — 웹뷰가 **그 머신 허브의** 그 다이얼로그만 다시 연다(Esc 로 닫았던 것이어도). 요청 id 는 허브마다 세므로 이 Desktop 허브와
 //!   다른 머신 Relay 의 허브가 같은 id 를 낼 수 있다 — 머신이 없으면 엉뚱한 허브의 다이얼로그가 함께 열린다(18-m7-plan M7-29).
 //!
+//! 그 프로젝트를 듣는 탭이 하나도 없는 요청(23-overview-plan.md)은 대기를 보는 웹뷰가 [`mcp_waiting_notify`] 를 부른다. 웹뷰마다 부르므로
+//! 창이 아니라 **앱에 한 번**, 탭 창이 하나도 앞에 없을 때만 알리고, 누르면 현황을 연다.
+//!
 //! 알림의 글은 웹뷰가 지금 언어로 만들고 에이전트가 보낸 이름은 웹뷰가 거른다(`src/mcp/agent-text.ts`). 여기서는 길이만 다시 묶고
 //! 제어 · 보이지 않는 글자를 U+FFFD 로 바꾼다 — 지우면 웹뷰가 드러내려던 흉내(`claude` + 0폭 공백 + `code`)를 오히려 감춘다.
 
@@ -88,6 +91,10 @@ struct NoticeState {
     announced: HashSet<String>,
     /// 낸 알림 id → (창 label, 요청). 창이 앞에 오거나 닫히면 그 창의 것을 지운다.
     shown: HashMap<i32, (String, ApprovalReveal)>,
+    /// 듣는 탭이 없는 요청을 알렸고 그 뒤로 어느 창도 앞에 오지 않았다([`ApprovalNotices::announce_unheard`]).
+    unheard_announced: bool,
+    /// 그 알림의 id. 누르면 현황을 연다. 창이 앞에 와도 지우지 않는다 — 누름보다 먼저 올 수 있다.
+    unheard_shown: Option<i32>,
 }
 
 impl ApprovalNotices {
@@ -142,9 +149,52 @@ impl ApprovalNotices {
         notice
     }
 
+    /// 듣는 탭이 없는 요청이 왔다. 대기를 보는 웹뷰마다 부르므로 앱에 한 번만 알린다. `in_front` 는 탭 창 하나라도 앞에 있는가 — 그 탭이
+    /// 상태바와 알림(또는 현황의 목록)으로 이미 보인다.
+    pub fn announce_unheard(
+        &self,
+        in_front: bool,
+        title: &str,
+        body: &str,
+        notifier: &dyn Notifier,
+        attention: impl FnOnce(),
+    ) -> Notice {
+        if in_front {
+            return Notice::InFront;
+        }
+        let mut state = self.lock();
+        if state.unheard_announced {
+            return Notice::AlreadyAnnounced;
+        }
+        state.unheard_announced = true;
+        let mut notice = Notice::Attention;
+        if notifier.permitted() {
+            state.next = state.next.wrapping_add(1);
+            let id = state.next;
+            match notifier.show(id, &clean(title), &clean(body)) {
+                Ok(()) => {
+                    state.unheard_shown = Some(id);
+                    notice = Notice::Notified;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "could not show the waiting notification; asking for attention only");
+                }
+            }
+        }
+        drop(state);
+        attention();
+        notice
+    }
+
+    /// 사람이 누른 알림 `id` 가 듣는 탭이 없는 요청의 것인가.
+    pub fn tapped_unheard(&self, id: i32) -> bool {
+        self.lock().unheard_shown == Some(id)
+    }
+
     /// 창이 앞에 왔다 — 다음 요청은 다시 알린다.
     pub fn focused(&self, window: &str) {
         let mut state = self.lock();
+        state.unheard_announced = false;
         state.announced.remove(window);
         state.shown.retain(|_, (w, _)| w != window);
     }
@@ -231,6 +281,31 @@ pub async fn mcp_approval_notify<R: Runtime>(
     Ok(())
 }
 
+/// 탭의 웹뷰: 듣는 탭이 없는 요청이 늘었다(`src/mcp/waiting.ts`). 글에는 프로젝트 · 에이전트 · 툴의 이름이 없다 — 프로젝트 탭은 수만 안다.
+#[tauri::command]
+pub async fn mcp_waiting_notify<R: Runtime>(
+    webview: Webview<R>,
+    notices: State<'_, ApprovalNotices>,
+    title: String,
+    body: String,
+) -> Result<(), ()> {
+    let app = webview.app_handle();
+    let in_front = app.webviews().values().any(|w| {
+        matches!(
+            crate::windows::WindowKind::of_label(w.label()),
+            Some(crate::windows::WindowKind::Welcome | crate::windows::WindowKind::Project)
+        ) && crate::ipc::in_front(w)
+    });
+    let notifier = PluginNotifier(app.clone());
+    notices.announce_unheard(in_front, &title, &body, &notifier, || {
+        let window = webview.window();
+        if let Err(error) = window.request_user_attention(Some(UserAttentionType::Critical)) {
+            tracing::warn!(%error, "could not ask for attention for a waiting request");
+        }
+    });
+    Ok(())
+}
+
 /// 알림을 누르면 그 창을 앞으로 가져오고 다이얼로그를 다시 열게 한다. 앱 setup 에서 한 번 부른다.
 pub fn install<R: Runtime>(app: &AppHandle<R>) {
     let handle = app.clone();
@@ -253,7 +328,14 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
 /// 누른 알림 `id` 의 탭을 보이고(다른 창에 있으면 그 창을 앞으로) 그 다이얼로그를 다시 열게 한다. 탭을 보이면 [`ApprovalNotices::focused`]
 /// 가 그 알림을 잊으므로 요청을 먼저 꺼낸다.
 pub(crate) fn open_tapped<R: Runtime>(app: &AppHandle<R>, id: i32) {
-    let Some((label, request)) = app.state::<ApprovalNotices>().tapped(id) else {
+    let notices = app.state::<ApprovalNotices>();
+    if notices.tapped_unheard(id) {
+        if let Err(error) = crate::tabs::open_overview(app) {
+            tracing::warn!(%error, "could not open the overview");
+        }
+        return;
+    }
+    let Some((label, request)) = notices.tapped(id) else {
         return;
     };
     if let Err(error) = crate::tabs::reveal(app, &label) {
@@ -314,6 +396,32 @@ mod tests {
         announce_from(
             notices, window, in_front, request, None, notifier, attention,
         )
+    }
+
+    /// 듣는 탭이 없는 요청은 웹뷰마다 알려 와도 앱에 한 번이고, 창이 앞에 왔다 가면 다시 알린다.
+    #[test]
+    fn an_unheard_request_is_announced_once_for_the_whole_app() {
+        let notices = ApprovalNotices::default();
+        let notifier = FakeNotifier::new(true);
+        let attention = Cell::new(0);
+        let arrive = |in_front| {
+            notices.announce_unheard(in_front, "t", "b", &notifier, || {
+                attention.set(attention.get() + 1);
+            })
+        };
+        assert_eq!(arrive(true), Notice::InFront);
+        assert_eq!(arrive(false), Notice::Notified);
+        assert_eq!(arrive(false), Notice::AlreadyAnnounced);
+        assert_eq!((notifier.shown.borrow().len(), attention.get()), (1, 1));
+        let id = notifier.shown.borrow()[0].0;
+        notices.focused("project-a");
+        assert!(
+            notices.tapped_unheard(id),
+            "누름보다 창이 먼저 앞에 와도 연다"
+        );
+        assert!(!notices.tapped_unheard(id + 1));
+        assert_eq!(notices.tapped(id), None);
+        assert_eq!(arrive(false), Notice::Notified);
     }
 
     fn announce_from(

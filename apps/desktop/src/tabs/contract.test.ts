@@ -45,6 +45,7 @@ import {
   type TabCommandFailed,
   TABS_CHANGED_EVENT,
   TABS_FAILED_EVENT,
+  TABS_OVERVIEW_EVENT,
   WINDOW_THEME_CHANGED_EVENT,
 } from "./contract";
 import { bringForward } from "../lsp/window-focus";
@@ -67,6 +68,7 @@ describe("the contract with src-tauri/src/tabs", () => {
       closeRequested: TAB_CLOSE_REQUESTED_EVENT,
       dragOver: TAB_DRAG_OVER_EVENT,
       failed: TABS_FAILED_EVENT,
+      overview: TABS_OVERVIEW_EVENT,
       themeChanged: WINDOW_THEME_CHANGED_EVENT,
     });
   });
@@ -143,6 +145,7 @@ describe("tauriTabsNative", () => {
     await native.reorder("t", 1);
     await native.newTab();
     await native.newWindow();
+    await native.overview();
     await native.openHere({ projectId: "p", worktree: "/w", file: "/f", line: 1, col: 1 });
     await native.move("t", null);
     await native.moveTargets();

@@ -156,6 +156,10 @@ pub struct McpWaitingRequest {
 pub struct McpWaiting {
     /// 이 Host 에서 기다리는 요청의 수.
     pub total: u32,
+    /// 그 가운데 이 연결의 승인 창에는 뜨지 않는 것 — 다른 프로젝트의 요청. 프로젝트 탭이 알림을 낼지 이것으로 정한다.
+    pub elsewhere: u32,
+    /// 그 가운데 듣는 탭이 하나도 없는 것. 있는 것은 그 탭이 OS 알림을 낸다.
+    pub unheard: u32,
     /// 기다리는 요청(id 순). 프로젝트 탭의 연결에는 `null` 이다 — 다른 프로젝트의 것이라 수만 준다.
     pub requests: Option<Vec<McpWaitingRequest>>,
 }
@@ -308,8 +312,8 @@ struct Listening {
 struct Watching {
     window: Option<String>,
     connection: Connection,
-    /// 모든 프로젝트의 대기를 본다(현황). 아니면 수만 본다.
-    all: bool,
+    /// 이 탭의 프로젝트 — 수만 본다. 없으면 현황이라 모든 프로젝트의 대기를 본다.
+    project: Option<String>,
     /// 이 연결이 내용을 받은 요청.
     opened: BTreeSet<u64>,
     tx: watch::Sender<McpWaiting>,
@@ -359,10 +363,28 @@ impl State {
             .map(|p| &p.request)
     }
 
-    fn snapshot(&self, all: bool) -> McpWaiting {
+    fn snapshot(&self, project: Option<&str>, connection: &Connection) -> McpWaiting {
+        let count = |keep: &dyn Fn(&Route) -> bool| {
+            let n = self
+                .pending
+                .values()
+                .filter(|p| p.reply.is_some() && keep(&p.route))
+                .count();
+            u32::try_from(n).unwrap_or(u32::MAX)
+        };
         McpWaiting {
-            total: u32::try_from(self.waiting().count()).unwrap_or(u32::MAX),
-            requests: all.then(|| self.waiting().map(McpWaitingRequest::of).collect()),
+            total: count(&|_| true),
+            elsewhere: count(&|route| match route {
+                Route::Project(p) => project != Some(p.as_str()),
+                Route::Listener(id) => self
+                    .listeners
+                    .get(id)
+                    .is_none_or(|l| l.connection != *connection),
+            }),
+            unheard: count(&|route| matches!(route, Route::Project(p) if !self.hears(p))),
+            requests: project
+                .is_none()
+                .then(|| self.waiting().map(McpWaitingRequest::of).collect()),
         }
     }
 
@@ -370,7 +392,7 @@ impl State {
     fn tell(&self) {
         for w in self.watchers.values() {
             w.tx.send_if_modified(|now| {
-                let next = self.snapshot(w.all);
+                let next = self.snapshot(w.project.as_deref(), &w.connection);
                 let changed = *now != next;
                 *now = next;
                 changed
@@ -385,7 +407,7 @@ impl State {
         }
         self.watchers
             .values()
-            .find(|w| w.all && w.window.is_some() && w.connection == by.connection)
+            .find(|w| w.project.is_none() && w.window.is_some() && w.connection == by.connection)
     }
 
     /// 답할 창이 모두 떠난 프로젝트 요청을 끝낸다.
@@ -526,6 +548,7 @@ impl Approvals {
                 tx,
             },
         );
+        state.tell();
         Listener {
             approvals: self.clone(),
             id,
@@ -533,19 +556,24 @@ impl Approvals {
         }
     }
 
-    /// 창이 대기를 보기 시작한다. `all` 이면 모든 프로젝트의 대기를 이름과 상태만(현황 — 범위 판정은 부르는 쪽이 했다), 아니면 수만.
+    /// 창이 대기를 보기 시작한다. `project` 가 없으면 모든 프로젝트의 대기를 이름과 상태만(현황 — 범위 판정은 부르는 쪽이 했다), 있으면 그 탭에 수만.
     /// 이 창이 있는 동안 탭이 없는 프로젝트의 요청도 기다린다. 돌려준 것을 버리면 그만 본다.
-    pub fn watch(&self, all: bool, window: Option<&str>, connection: Connection) -> Watcher {
+    pub fn watch(
+        &self,
+        project: Option<&str>,
+        window: Option<&str>,
+        connection: Connection,
+    ) -> Watcher {
         let mut state = self.lock();
         state.next_listener += 1;
         let id = state.next_listener;
-        let (tx, rx) = watch::channel(state.snapshot(all));
+        let (tx, rx) = watch::channel(state.snapshot(project, &connection));
         state.watchers.insert(
             id,
             Watching {
                 window: window.map(str::to_owned),
                 connection,
-                all,
+                project: project.map(str::to_owned),
                 opened: BTreeSet::new(),
                 tx,
             },
@@ -574,7 +602,7 @@ impl Approvals {
             .retain(|answer| offered_in_overview(&whole, *answer));
         // 한 연결이 두 번 보고 있으면 둘 다에 적는다 — 답할 때 어느 것을 찾든 같다.
         for w in state.watchers.values_mut() {
-            if w.all && w.connection == by.connection {
+            if w.project.is_none() && w.connection == by.connection {
                 w.opened.insert(id);
             }
         }
@@ -1572,7 +1600,7 @@ mod tests {
     #[tokio::test]
     async fn a_request_without_a_tab_waits_for_the_overview_and_can_be_denied_there() {
         let approvals = Approvals::default();
-        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        let mut overview = approvals.watch(None, Some("new-tab"), conn(1));
         assert!(listed(&mut overview, 0).await.is_empty());
         let waiting = asking(&approvals, ask(Some("p"), false));
         let shown = listed(&mut overview, 1).await.remove(0);
@@ -1597,8 +1625,8 @@ mod tests {
     #[tokio::test]
     async fn the_overview_allows_only_a_request_whose_content_it_opened() {
         let approvals = Approvals::default();
-        let mut first = approvals.watch(true, Some("new-tab"), conn(1));
-        let _second = approvals.watch(true, Some("new-tab-2"), conn(2));
+        let mut first = approvals.watch(None, Some("new-tab"), conn(1));
+        let _second = approvals.watch(None, Some("new-tab-2"), conn(2));
         let one = asking(&approvals, ask(Some("p"), false));
         let a = listed(&mut first, 1).await.remove(0).id;
         let two = asking(&approvals, ask(Some("q"), false));
@@ -1635,8 +1663,8 @@ mod tests {
     #[tokio::test]
     async fn only_a_window_showing_the_overview_opens_or_answers_other_projects() {
         let approvals = Approvals::default();
-        let mut tab = approvals.watch(false, Some("w-q"), conn(1));
-        let _windowless = approvals.watch(true, None, conn(2));
+        let mut tab = approvals.watch(Some("q"), Some("w-q"), conn(1));
+        let _windowless = approvals.watch(None, None, conn(2));
         let waiting = asking(&approvals, ask(Some("p"), false));
         let now = loop {
             let now = within(tab.recv()).await.unwrap();
@@ -1662,7 +1690,7 @@ mod tests {
             );
         }
         // 같은 연결이 모두 보고 있어도 범위가 프로젝트 · 에이전트면 현황이 아니다.
-        let _all = approvals.watch(true, Some("w-q"), conn(5));
+        let _all = approvals.watch(None, Some("w-q"), conn(5));
         for scope in [&q, &ConnectionScope::Agent] {
             let by = Answerer {
                 scope,
@@ -1678,7 +1706,7 @@ mod tests {
     #[tokio::test]
     async fn the_first_answer_wins_and_an_ended_request_cannot_be_allowed_again() {
         let approvals = Approvals::default();
-        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        let mut overview = approvals.watch(None, Some("new-tab"), conn(1));
         let mut tab = approvals.listen(Some("p"), Some("w-p"), conn(2));
         let p = ConnectionScope::Project("p".into());
         let by_tab = Answerer {
@@ -1706,12 +1734,43 @@ mod tests {
         assert_eq!(approvals.open(&host(1), 99), Err(AnswerError::NotFound));
     }
 
+    /// 프로젝트 탭은 자기 승인 창에 뜨는 요청을 「다른 프로젝트의 것」 으로 세지 않고, 그 프로젝트의 탭이 열리면 듣는 탭이 없는 수가 준다.
+    #[tokio::test]
+    async fn a_tab_counts_the_requests_it_does_not_show_itself() {
+        async fn counts(w: &mut Watcher, total: u32) -> (u32, u32) {
+            loop {
+                let now = within(w.recv()).await.unwrap();
+                if now.total == total {
+                    return (now.elsewhere, now.unheard);
+                }
+            }
+        }
+        let approvals = Approvals::default();
+        let mut tab = approvals.watch(Some("q"), Some("w-q"), conn(1));
+        let _own = approvals.listen(Some("q"), Some("w-q"), conn(1));
+        let _free = approvals.listen(None, Some("new-tab"), conn(2));
+        let mut overview = approvals.watch(None, Some("new-tab"), conn(2));
+        let mine = asking(&approvals, ask(Some("q"), false));
+        assert_eq!(counts(&mut tab, 1).await, (0, 0), "이 탭의 승인 창에 뜬다");
+        let other = asking(&approvals, ask(Some("p"), false));
+        assert_eq!(counts(&mut tab, 2).await, (1, 1));
+        approvals.focused("new-tab");
+        let free = asking(&approvals, ask(None, false));
+        assert_eq!(counts(&mut tab, 3).await, (2, 1), "새 탭 화면에 떴다");
+        assert_eq!(counts(&mut overview, 3).await, (2, 1));
+        let _late = approvals.listen(Some("p"), Some("w-p"), conn(3));
+        assert_eq!(counts(&mut tab, 3).await, (2, 0));
+        for task in [mine, other, free] {
+            task.abort();
+        }
+    }
+
     /// 답할 창이 모두 닫히면 끝난다. 탭이 없는 프로젝트의 요청은 마지막 현황이 닫힐 때다.
     #[tokio::test]
     async fn closing_every_window_ends_the_waiting_requests() {
         let approvals = Approvals::default();
-        let first = approvals.watch(true, Some("new-tab"), conn(1));
-        let mut second = approvals.watch(true, Some("new-tab-2"), conn(2));
+        let first = approvals.watch(None, Some("new-tab"), conn(1));
+        let mut second = approvals.watch(None, Some("new-tab-2"), conn(2));
         let tab = approvals.listen(Some("p"), Some("w-p"), conn(3));
         let waiting = asking(&approvals, ask(Some("p"), false));
         listed(&mut second, 1).await;
@@ -1728,7 +1787,7 @@ mod tests {
             "창이 없으면 기다리지 않는다"
         );
         // 창이 없는 연결이 보고 있는 것은 창이 아니다.
-        let _windowless = approvals.watch(true, None, conn(4));
+        let _windowless = approvals.watch(None, None, conn(4));
         assert_eq!(
             within(approvals.ask(ask(Some("p"), false))).await,
             Err(AskError::NoWindow)
@@ -1739,7 +1798,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_request_seen_only_in_the_overview_times_out() {
         let approvals = Approvals::default();
-        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        let mut overview = approvals.watch(None, Some("new-tab"), conn(1));
         let waiting = asking(&approvals, ask(Some("p"), false));
         let id = listed(&mut overview, 1).await.remove(0).id;
         approvals.open(&host(1), id).unwrap();
@@ -1755,7 +1814,7 @@ mod tests {
     #[tokio::test]
     async fn the_overview_grants_nothing_tied_to_a_project_tab() {
         let approvals = Approvals::default();
-        let mut overview = approvals.watch(true, Some("new-tab"), conn(1));
+        let mut overview = approvals.watch(None, Some("new-tab"), conn(1));
         let mut cli = ask(Some("p"), true);
         cli.answers.push(McpApprovalAnswer::Machine);
         cli.remember_machine = Some("m".into());

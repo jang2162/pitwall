@@ -6,6 +6,7 @@ import type { TabsNative } from "../tabs/native";
 export function fakeTabsNative() {
   const calls: unknown[][] = [];
   const listeners = new Set<(list: TabList) => void>();
+  const overviews = new Set<() => void>();
   const call =
     (name: string) =>
     async (...args: unknown[]) =>
@@ -21,6 +22,11 @@ export function fakeTabsNative() {
     reorder: call("reorder"),
     newTab: call("newTab"),
     newWindow: call("newWindow"),
+    overview: call("overview"),
+    onOverview(listener) {
+      overviews.add(listener);
+      return () => void overviews.delete(listener);
+    },
     openHere: call("openHere"),
     move: call("move"),
     moveTargets: async () => [],
@@ -41,6 +47,8 @@ export function fakeTabsNative() {
   return {
     native,
     calls,
+    /** 네이티브가 이 화면에 현황을 보이라고 한다. */
+    showOverview: () => overviews.forEach((listener) => listener()),
     emit: (list: TabList) => listeners.forEach((listener) => listener(list)),
   };
 }

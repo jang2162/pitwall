@@ -2626,7 +2626,10 @@ async fn only_the_overview_window_reads_other_projects() {
     let agent = f.agent("agent", &f.work("alpha")).await;
     let call = agent.spawn("fake_write", json!({"tag": "x"}));
     let counted = tab.waiting(1).await;
-    assert_eq!(counted, json!({"total": 1, "requests": null}));
+    assert_eq!(
+        counted,
+        json!({"total": 1, "elsewhere": 1, "unheard": 1, "requests": null})
+    );
     let id = overview.waiting(1).await["requests"][0]["id"].clone();
 
     let mut agent_rpc = Rpc::connect(&f, ConnectionScope::Agent).await;

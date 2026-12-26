@@ -13,6 +13,7 @@
 //! | `tabs_reorder` | `tab` · `index` | 그 탭을 빼낸 뒤의 줄에서 `index` 번째 자리로 |
 //! | `tabs_new` | — | 이 창 끝에 새 탭 화면을 열고 보인다 |
 //! | `tabs_new_window` | — | 새 탭 화면 하나로 새 창을 연다 |
+//! | `tabs_overview` | — | 새 탭 화면의 현황을 보인다. 이미 있으면 그 탭으로 가고 [`OVERVIEW_EVENT`] 를 보낸다 |
 //! | `tabs_open_here` | `projectId` · `worktree?` · `file?` · `line?` · `col?` | 부른 새 탭 화면의 자리를 그 프로젝트로 바꾼다. 이미 다른 탭에 있으면 그 탭으로 간다 |
 //! | `tabs_move` | `tab` · `window` | 그 탭을 다른 창(`null` 이면 새 창)으로 옮긴다 |
 //! | `tabs_drag_move` | `tab` · `name` · `at` | 끄는 탭이 줄 밖의 [`DragAt`] 에 있다. `name` 을 단 표지가 포인터를 따라가고 받을 창에 [`DRAG_OVER_EVENT`] 를 보낸다. `false` 면 제 줄 안으로 친다([`DragAt::near`]) |
@@ -45,6 +46,9 @@ pub const FAILED_EVENT: &str = "tabs://failed";
 
 /// 다른 창에서 끌어온 탭이 이 탭 줄 위에 있다. payload [`DragOver`], 떠났으면 `null`.
 pub const DRAG_OVER_EVENT: &str = "tabs://drag-over";
+
+/// 이 새 탭 화면의 현황을 보여라(`tabs_overview` · 알림을 눌렀을 때). payload 없음.
+pub const OVERVIEW_EVENT: &str = "tabs://overview";
 
 /// 이 웹뷰가 든 창의 테마가 바뀌었다. payload 는 `"light"` · `"dark"`.
 pub const THEME_CHANGED_EVENT: &str = "window://theme-changed";
@@ -248,6 +252,7 @@ mod tests {
                 "closeRequested": CLOSE_REQUESTED_EVENT,
                 "dragOver": DRAG_OVER_EVENT,
                 "failed": FAILED_EVENT,
+                "overview": OVERVIEW_EVENT,
                 "themeChanged": THEME_CHANGED_EVENT,
             },
             "list": list,

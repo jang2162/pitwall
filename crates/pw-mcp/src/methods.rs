@@ -727,17 +727,17 @@ pub fn register(router: &mut Router, mcp: Arc<Mcp>) {
     router.stream(McpWaitingMethod, move |ctx, (), sink| {
         let approvals = approvals.clone();
         async move {
-            let all = match ctx.scope() {
+            let project = match ctx.scope() {
                 ConnectionScope::Host => {
                     only_overview(&ctx)?;
-                    true
+                    None
                 }
-                ConnectionScope::Project(_) => false,
+                ConnectionScope::Project(project) => Some(project.as_str()),
                 ConnectionScope::File(_) | ConnectionScope::Agent => {
                     return Err(not_overview());
                 }
             };
-            let mut watcher = approvals.watch(all, ctx.window(), Connection::of(ctx.session()));
+            let mut watcher = approvals.watch(project, ctx.window(), Connection::of(ctx.session()));
             while let Some(now) = watcher.recv().await {
                 sink.send(now).await?;
             }

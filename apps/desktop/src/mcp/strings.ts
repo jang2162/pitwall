@@ -88,10 +88,17 @@ export function mcpStrings(t: Translate) {
     welcome: {
       connections: (count: number) => t("mcp-welcome-connections", { count }),
     },
+    waiting: {
+      count: (count: number) => t("mcp-waiting-count", { count }),
+      elsewhere: t("mcp-waiting-elsewhere"),
+      open: t("mcp-waiting-open"),
+      notifyBody: t("mcp-waiting-notify-body"),
+    },
     approval: {
       title: t("mcp-approval-title"),
       notThisProject: t("mcp-approval-not-this-project"),
       agent: t("mcp-approval-agent"),
+      project: t("mcp-approval-project"),
       unknownAgent: t("mcp-approval-unknown-agent"),
       cli: t("mcp-approval-cli"),
       tool: t("mcp-approval-tool"),

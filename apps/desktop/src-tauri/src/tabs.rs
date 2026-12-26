@@ -1154,6 +1154,13 @@ pub fn open_new_tab<R: Runtime>(app: &AppHandle<R>, place: &NewTabIn) -> tauri::
     Ok(id)
 }
 
+/// 현황을 보인다: 드는 창의 새 탭 화면으로 가고 없으면 연다. 있던 화면은 요청 이력이나 원격 호스트를 보고 있을 수 있어 현황으로 돌아가게
+/// 알린다. 방금 연 화면은 처음부터 현황이다.
+pub fn open_overview<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let id = open_new_tab(app, &NewTabIn::Host)?;
+    app.emit_to(id.as_str(), contract::OVERVIEW_EVENT, ())
+}
+
 /// 탭이 하나뿐인 창을 그 자리로 옮긴다.
 fn move_window<R: Runtime>(app: &AppHandle<R>, label: &str, at: Bounds) -> Result<(), String> {
     let label = label.to_owned();

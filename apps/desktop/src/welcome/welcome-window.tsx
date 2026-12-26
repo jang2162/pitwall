@@ -12,14 +12,15 @@
 
 import { Sidebar, SidebarItem, SidebarNav } from "@develma/ui";
 import type { UiLogger } from "@pitwall/logger";
-import type { Project } from "@pitwall/rpc-client";
+import type { McpWaitingRequest, Project } from "@pitwall/rpc-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
-import { GitBranch, Search, Star } from "lucide-react";
+import { Search, Star } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -53,7 +54,22 @@ import {
   parentDir,
   storageBanner,
 } from "./projects";
+import {
+  type ProjectNames,
+  ProjectCells,
+  RequestHistory,
+  RunningNow,
+  Section,
+  useAgo,
+  useProjectStates,
+  useRuns,
+  WaitingRequests,
+} from "./overview";
 import { useWelcomeStrings } from "./strings";
+import { useUnheardNotice, useWaiting } from "../mcp/waiting";
+import { TabsNativeContext } from "../tabs/native";
+import { usePageVisible } from "../tabs/tab-strip";
+import { Button } from "../ui/button";
 import { WelcomeToolbar } from "./toolbar";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../ui/context-menu";
 
@@ -67,24 +83,11 @@ type Flow =
 /** 가운데 내용의 폭. 창이 넓어도 줄의 이름과 오른쪽 끝(브랜치 · 태그)이 멀어지지 않게 여기서 멈춘다. */
 const COLUMN = "mx-auto w-full max-w-[960px]";
 
+const NO_PROJECTS: readonly Project[] = [];
+const NO_REQUESTS: readonly McpWaitingRequest[] = [];
+
 /** 웰컴 창이 UI 로그(`$STATE/logs/ui.*.log`)에 남기는 것: 네이티브 동작과 실패. */
 export type WelcomeLog = Pick<UiLogger, "info" | "warn">;
-
-/** 행의 현재 브랜치. 없으면(저장소 밖 · 분리된 HEAD) 그리지 않는다. */
-function BranchTag({ name, label }: { name: string | undefined; label(name: string): string }) {
-  if (!name) return null;
-  return (
-    <span
-      data-testid="welcome-branch"
-      aria-label={label(name)}
-      title={label(name)}
-      className="flex max-w-[160px] flex-none items-center gap-1 text-ui-sm text-ui-muted-foreground"
-    >
-      <GitBranch size={11} aria-hidden className="flex-none" />
-      <span className="truncate">{name}</span>
-    </span>
-  );
-}
 
 export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: WelcomeLog }) {
   const { client, key } = useHost();
@@ -93,12 +96,6 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const S = useWelcomeStrings();
   // 줄은 묶음 하나다(18-m7-plan M7-11b ② — welcome/machines.tsx).
   const { rows: list, projects } = useBundleRows();
-  // 행의 현재 브랜치(10-ui.md S1). Host 가 HEAD 파일만 읽는다 — git 을 실행하지 않는다. 분리된 HEAD 면 비어 있다.
-  const branches = useRpcQuery("git.projectBranches", {});
-  const branchOf = useMemo(
-    () => new Map((branches.data?.projects ?? []).map((p) => [p.projectId, p.branch])),
-    [branches.data],
-  );
   const storage = useRpcQuery("project.storage", null);
   const banner = storageBanner(storage.data, S);
   const readOnly = banner?.readOnly === true;
@@ -115,14 +112,26 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const [notice, setNotice] = useState<string>();
   const [dropping, setDropping] = useState(false);
   const { menu, open: openMenu } = useContextMenu();
-  /** 왼쪽 탭(10-ui.md S1 · S8). */
-  const [tab, setTab] = useState<"projects" | "remote">("projects");
+  /** 왼쪽 탭(10-ui.md S1 · S8). `projects` 가 현황이다. */
+  const [tab, setTab] = useState<"projects" | "history" | "remote">("projects");
   const showList = () => setTab("projects");
+  const tabsNative = useContext(TabsNativeContext);
+  useEffect(() => tabsNative.onOverview(() => setTab("projects")), [tabsNative]);
+  /** 현황의 위쪽(요청 · 실행)이 들어갈 자리. */
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
   /** 툴바의 검색 칸 자리. */
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
   useStatusBarItem({ id: "mcp", ...STATUS_SLOTS.mcp, component: McpConnections });
   useStatusBarItem({ id: "theme", side: "right", order: 100, component: StatusThemeSwitcher });
   const statusLabel = useProjectStrings().status.label;
+  // 요청이 기다리게 하는 것은 이 스트림이다 — 어느 메뉴를 보든, 숨어 있든 듣는다(mcp/waiting.tsx).
+  const waiting = useWaiting(client);
+  useUnheardNotice(waiting);
+  const pageVisible = usePageVisible();
+  const overviewShown = pageVisible && tab === "projects";
+  const running = useRuns(overviewShown);
+  const states = useProjectStates(projects.data ?? NO_PROJECTS, running, overviewShown);
+  const ago = useAgo(pageVisible);
 
   const fail = useCallback(
     (what: string) => (e: unknown) => {
@@ -152,8 +161,12 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     [fail, queryClient, key, refreshList],
   );
 
+  // 이 탭의 자리를 프로젝트로 바꾸면 웹뷰가 바뀌는 사이 대기를 보는 창이 없어질 수 있고, 그러면 기다리던 요청이 거부된다.
+  const requestsWait = useRef(false);
+  requestsWait.current = (waiting?.total ?? 0) > 0;
   const openWindow = useCallback(
-    (args: OpenProjectWindowArgs, keepThisTab = false) => {
+    (args: OpenProjectWindowArgs, keep = false) => {
+      const keepThisTab = keep || requestsWait.current;
       setError(undefined);
       setNotice(undefined);
       log?.info(`open project window: ${JSON.stringify(args)}`, "welcome");
@@ -339,6 +352,13 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   };
 
   const T = S;
+  const rowOf = (id: string) => list.find((r) => r.id === id || r.project?.id === id);
+  const names: ProjectNames = {
+    nameOf: (id) => (id === null ? T.overview.noProject : (rowOf(id)?.name ?? id)),
+    known: (id): id is string => id !== null && rowOf(id) !== undefined,
+    goTo: (projectId) => void openWindow({ projectId }, true),
+  };
+  const elsewhere = tab === "projects" ? 0 : (waiting?.total ?? 0);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <WelcomeToolbar
@@ -360,12 +380,24 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
           <SidebarNav aria-label={T.nav.label}>
             {(
               [
-                ["projects", T.nav.projects],
+                ["projects", T.overview.title],
+                ["history", T.overview.history],
                 ["remote", T.nav.remoteHosts],
               ] as const
             ).map(([id, label]) => (
               <SidebarItem key={id} isActive={tab === id} onPress={() => setTab(id)}>
-                {label}
+                <span className="flex w-full items-center gap-2">
+                  {label}
+                  {id === "projects" && elsewhere > 0 && (
+                    <span
+                      role="img"
+                      aria-label={T.overview.navWaiting(elsewhere)}
+                      className="ml-auto text-ui-sm text-ui-accent-text tabular-nums"
+                    >
+                      {elsewhere}
+                    </span>
+                  )}
+                </span>
               </SidebarItem>
             ))}
           </SidebarNav>
@@ -381,6 +413,23 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
             </div>
           </div>
         )}
+        {tab === "history" && (
+          <div className="min-w-0 flex-1 overflow-y-auto">
+            <div className={`${COLUMN} pb-3`}>
+              <RequestHistory names={names} ago={ago} changes={waiting?.total ?? 0} />
+            </div>
+          </div>
+        )}
+        {/* 검색 목록(cmdk) 안의 자리에 그리되 React 로는 밖에 둔다 — 안에 두면 버튼에서 누른 Enter · ↑↓ 를 cmdk 가 고른 프로젝트에 쓴다. */}
+        {topSlot &&
+          createPortal(
+            <>
+              <WaitingRequests requests={waiting?.requests ?? NO_REQUESTS} names={names} />
+              <RunningNow runs={running?.runs ?? []} names={names} ago={ago} />
+              <Section title={T.nav.projects} count={list.length} />
+            </>,
+            topSlot,
+          )}
         <section className={`min-w-0 flex-1 flex-col ${tab === "projects" ? "flex" : "hidden"}`}>
           <Command
             label={T.list.search}
@@ -421,11 +470,25 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
               // 검색 칸의 포커스를 지킨다 — 클릭한 뒤에도 ↑↓ · Enter 가 목록으로 간다.
               onMouseDown={(e) => e.preventDefault()}
             >
-              <Command.List label={T.list.label} className={`${COLUMN} py-1`}>
+              <div ref={setTopSlot} className={COLUMN} />
+              <Command.List label={T.list.label} className={`${COLUMN} pb-3`}>
                 {/* 목록을 받기 전에는 비었다고 하지 않는다. */}
                 {!projects.isPending && (
                   <Command.Empty className="px-3 py-2 text-ui-muted-foreground">
                     {list.length === 0 ? T.list.empty : T.list.noMatch}
+                    {list.length === 0 && (
+                      <span className="flex gap-2 pt-2">
+                        <Button onClick={() => void pickAndOpenFolder()}>
+                          {T.buttons.openFolder}
+                        </Button>
+                        <Button
+                          disabled={readOnly}
+                          onClick={() => setFlow({ kind: "create", root: "" })}
+                        >
+                          {T.buttons.newProject}
+                        </Button>
+                      </span>
+                    )}
                   </Command.Empty>
                 )}
                 {list.map((row) => (
@@ -439,7 +502,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                       else void openWindow({ projectId: row.id });
                     }}
                     onDoubleClick={() => void openWindow({ projectId: row.id })}
-                    className="flex h-[22px] cursor-default items-center gap-2 px-3 data-[selected=true]:bg-ui-active"
+                    className="flex min-h-[26px] cursor-default flex-wrap items-center gap-x-2 px-3 data-[selected=true]:bg-ui-active max-[860px]:py-1"
                   >
                     <Star
                       aria-label={row.favorite ? T.list.favorite : undefined}
@@ -451,16 +514,12 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                           원격만인 줄은 이 머신의 경로가 없다 — 머신 표지가 그 줄을 가른다. */}
                     <span
                       dir="rtl"
-                      className="min-w-0 flex-1 truncate text-left text-ui-muted-foreground"
+                      className="min-w-0 flex-1 basis-[120px] truncate text-left text-ui-muted-foreground"
                       title={row.project?.roots[0]}
                     >
                       {row.project && `\u200e${row.project.roots[0]}\u200e`}
                     </span>
                     <MachineMarks machines={row.machines} />
-                    <BranchTag
-                      name={(row.project && branchOf.get(row.project.id)) ?? undefined}
-                      label={T.list.branch}
-                    />
                     {row.tags.map((tag) => (
                       <span
                         key={tag}
@@ -469,6 +528,16 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                         {tag}
                       </span>
                     ))}
+                    {row.project && (
+                      <span className="flex min-w-0 max-[860px]:w-full max-[860px]:pl-5">
+                        <ProjectCells
+                          project={row.project}
+                          state={states.get(row.project.id)}
+                          ago={ago}
+                          on={overviewShown}
+                        />
+                      </span>
+                    )}
                   </Command.Item>
                 ))}
               </Command.List>

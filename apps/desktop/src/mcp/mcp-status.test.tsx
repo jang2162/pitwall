@@ -240,7 +240,7 @@ it("shows the number of sessions on this project, and nothing at zero", async ()
   // 상태바의 `mcp` 자리(`STATUS_SLOTS.mcp`) — 왼쪽, Host 항목 다음 · 신뢰 항목 앞.
   const slot = item()!.closest<HTMLElement>("[data-status-item]");
   expect(slot?.dataset.statusItem).toBe("mcp");
-  expect(leftItems().join(" ")).toContain("host mcp trust");
+  expect(leftItems().join(" ")).toContain("host mcp waiting trust");
 
   // 세션이 모두 닫히면 `mcp.sessionsChanged` 로 다시 읽고 항목이 사라진다.
   host.sessions = [session("c", "p2")];

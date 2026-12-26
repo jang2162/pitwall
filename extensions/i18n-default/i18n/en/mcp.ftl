@@ -97,8 +97,15 @@ mcp-activity-clear-failed = Cannot clear the call log
 
 ## Approval dialog and OS notification (16-m5-plan M5-14)
 
+# Requests waiting for approval in any project (docs/design/23-overview-plan.md)
+mcp-waiting-count = { $count } waiting
+mcp-waiting-elsewhere = A request in another project is waiting for approval
+mcp-waiting-open = Open overview
+mcp-waiting-notify-body = Review it in the overview
+
 mcp-approval-title = An agent is waiting for approval
 mcp-approval-not-this-project = This request is not for this project. It is a write without a project, so it opened in the most recently focused tab.
+mcp-approval-project = Project
 mcp-approval-agent = Agent
 mcp-approval-unknown-agent = An agent that did not give its name
 mcp-approval-cli = Called from the CLI (pitwall tool)

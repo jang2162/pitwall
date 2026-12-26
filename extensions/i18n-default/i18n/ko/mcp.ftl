@@ -83,8 +83,15 @@ mcp-activity-clear-failed = 호출 기록을 삭제하지 못했습니다
 
 ## 승인 다이얼로그 · OS 알림(16-m5-plan M5-14)
 
+# 모든 프로젝트에서 승인을 기다리는 요청(docs/design/23-overview-plan.md)
+mcp-waiting-count = 승인 대기 { $count }
+mcp-waiting-elsewhere = 다른 프로젝트의 요청이 승인을 기다립니다
+mcp-waiting-open = 현황 열기
+mcp-waiting-notify-body = 현황에서 내용을 확인하세요
+
 mcp-approval-title = 에이전트가 승인을 요청했습니다
 mcp-approval-not-this-project = 이 프로젝트의 요청이 아닙니다. 프로젝트가 없는 쓰기라 가장 최근에 사용한 탭에 표시했습니다.
+mcp-approval-project = 프로젝트
 mcp-approval-agent = 에이전트
 mcp-approval-unknown-agent = 이름을 밝히지 않은 에이전트
 mcp-approval-cli = CLI(pitwall tool)에서 호출

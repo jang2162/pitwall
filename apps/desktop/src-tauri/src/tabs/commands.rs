@@ -109,6 +109,15 @@ pub async fn tabs_new_window<R: Runtime>(webview: Webview<R>) -> Result<(), Stri
 }
 
 #[tauri::command]
+pub async fn tabs_overview<R: Runtime>(webview: Webview<R>) -> Result<(), String> {
+    window_of(&webview)?;
+    blocking(&webview, |app| {
+        super::open_overview(app).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn tabs_open_here<R: Runtime>(
     webview: Webview<R>,
     project_id: String,

@@ -242,3 +242,46 @@ welcome-remote-direct-pair = Pair
 welcome-remote-direct-cancel = Close
 # $name: the added host name
 welcome-remote-direct-paired = Added { $name }.
+
+# 현황(docs/design/23-overview-plan.md)
+overview-title = Overview
+overview-waiting = Requests waiting for approval
+overview-running = Running
+overview-history = Request history
+overview-view = View
+overview-go-to = Go to project
+overview-answered = Already answered in another window
+overview-ended = This request timed out or the agent canceled it
+overview-answer-failed = Could not send the answer. Try again.
+# Accessible name of a button in a request row. $action: button text, $project: project, $tool: tool
+overview-on-request = { $action }: { $project }, { $tool }
+# Accessible name of the number on the Overview menu while another menu is open
+overview-nav-waiting = { $count } waiting for approval
+overview-by-agent = Started by an agent
+overview-no-project = No project
+overview-just-now = Just now
+overview-root-missing = Folder not found
+overview-git-failed = Could not read the Git status
+overview-retry = Retry
+overview-history-filter = Status filter
+overview-history-all = All statuses
+overview-history-more = Show more
+overview-history-failed = Could not load the request history
+overview-history-no-match = No matching requests
+overview-history-empty = No requests yet
+overview-allowed-once = Allowed once
+overview-allowed-session = Allowed for the session
+overview-allowed-failed = Allowed, but failed
+overview-changes = { $count } changed files
+overview-ahead = { $count } unpushed commits
+overview-runs = { $count } running
+overview-agents = { $count } connected agents
+overview-state-allowed = Allowed
+overview-state-auto = Approved automatically
+overview-state-denied = Denied
+overview-state-timed-out = Timed out
+overview-state-cancelled = Canceled by the agent
+overview-state-app-closed = App quit
+overview-state-no-window = No window open
+overview-state-backlog = Too many waiting
+overview-state-changed = Not run, target changed

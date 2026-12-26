@@ -454,6 +454,43 @@ fn tapping_an_approval_notification_shows_its_tab() {
     );
 }
 
+/// 현황은 드는 창에 하나다: 있는 새 탭 화면으로 가서 현황을 보이라고 알리고, 없으면 연다. 듣는 탭이 없는 요청의 알림을 눌러도 같다.
+#[test]
+fn the_overview_goes_to_the_new_tab_that_is_already_open() {
+    use crate::approval_notice::{ApprovalNotices, Notifier, open_tapped};
+    use contract::OVERVIEW_EVENT;
+    struct Quiet;
+    impl Notifier for Quiet {
+        fn permitted(&self) -> bool {
+            true
+        }
+        fn show(&self, _: i32, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    let f = Fixture::new();
+    f.app.manage(ApprovalNotices::default());
+    let a = f.open("a");
+    f.invoke(&a, "tabs_overview", json!({})).unwrap();
+    let with_new = |active: &str| [(strings(&[&a, "welcome-1"]), active.to_owned())];
+    assert_eq!(f.layout(), with_new("welcome-1"));
+    let (tx, heard) = mpsc::channel();
+    f.webview("welcome-1").listen(OVERVIEW_EVENT, move |_| {
+        let _ = tx.send(());
+    });
+    f.invoke(&a, "tabs_show", json!({ "tab": a })).unwrap();
+    f.invoke(&a, "tabs_overview", json!({})).unwrap();
+    assert_eq!(f.layout(), with_new("welcome-1"));
+    assert_eq!(heard.try_iter().count(), 1);
+
+    f.invoke(&a, "tabs_show", json!({ "tab": a })).unwrap();
+    let notices = f.app.state::<ApprovalNotices>();
+    notices.announce_unheard(false, "t", "b", &Quiet, || {});
+    open_tapped(f.handle(), 1);
+    assert_eq!(f.layout(), with_new("welcome-1"));
+    assert_eq!(heard.try_iter().count(), 1);
+}
+
 /// 새 탭 화면에서 고른 프로젝트는 그 자리에 든다. 옛 웹뷰는 남지 않는다.
 #[test]
 fn a_new_tab_becomes_the_project_in_place() {

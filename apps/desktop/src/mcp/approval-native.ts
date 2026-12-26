@@ -24,6 +24,8 @@ export interface ApprovalNotice {
 
 export interface ApprovalNative {
   notify(notice: ApprovalNotice): void;
+  /** 듣는 탭이 없는 요청이 늘었다. 앱에 한 번만, 탭 창이 하나도 앞에 없을 때만 알린다. 누르면 현황이 열린다. */
+  notifyWaiting(notice: { title: string; body: string }): void;
   /** 알림을 눌러 이 창이 앞에 왔다. 해제 함수를 돌려준다. */
   onReveal(listener: (reveal: ApprovalReveal) => void): () => void;
 }
@@ -40,6 +42,11 @@ export const tauriApprovalNative: ApprovalNative = {
   notify: (notice) => {
     invoke("mcp_approval_notify", { ...notice }).catch((error: unknown) =>
       console.warn(LOG, "could not announce the approval request", error),
+    );
+  },
+  notifyWaiting: (notice) => {
+    invoke("mcp_waiting_notify", { ...notice }).catch((error: unknown) =>
+      console.warn(LOG, "could not announce the waiting request", error),
     );
   },
   onReveal: (listener) => {

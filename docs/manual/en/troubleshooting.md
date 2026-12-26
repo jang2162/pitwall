@@ -12,9 +12,9 @@ Find the message or behaviour you see, then follow the fix. This page is for any
 
 ### "needs the Pitwall app" or "need approval in the Pitwall app"
 
-**Cause:** Pitwall is not running. Without the app, only the tools that read projects and settings work.
+**Cause:** Pitwall is not running, or no tab is open. Without the app, only the tools that read projects and settings work.
 
-**Fix:** Start Pitwall and open the project. Then run the call again.
+**Fix:** Start Pitwall and open a tab. Then run the call again.
 
 ### The agent cannot find `pitwall`
 

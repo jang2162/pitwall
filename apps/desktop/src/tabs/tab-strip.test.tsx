@@ -81,6 +81,8 @@ const native: TabsNative = {
     return reorderResult;
   },
   newTab: call("newTab"),
+  overview: async () => {},
+  onOverview: () => () => {},
   newWindow: call("newWindow"),
   openHere: call("openHere"),
   move: call("move"),

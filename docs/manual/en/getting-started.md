@@ -60,7 +60,7 @@ A tab keeps its unsaved edits and terminals when you move it. The **Window** men
 Pitwall opens the same windows and tabs the next time you start it.
 
 > [!NOTE]
-> A project tab from the last time loads when you first select it. Until then, an agent cannot get your approval for that project.
+> A project tab from the last time loads when you first select it. Until then, answer requests for that project in the [overview](how-to/connect-an-agent.md#answer-requests-from-other-projects).
 
 ## 5. Install the `pitwall` command
 

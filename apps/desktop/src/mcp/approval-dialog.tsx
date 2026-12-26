@@ -364,6 +364,8 @@ export interface ApprovalDialogProps {
    * 「<머신> 의 에이전트」 를 Desktop 별명으로 보인다. 이 Desktop 의 허브면 없다.
    */
   origin?: string;
+  /** 프로젝트의 이름 — 프로젝트를 고르지 않은 화면에서 연 창이면 준다. */
+  project?: string;
 }
 
 export function ApprovalDialog({
@@ -376,6 +378,7 @@ export function ApprovalDialog({
   armDelayMs = ARM_DELAY_MS,
   epoch = 0,
   origin,
+  project,
 }: ApprovalDialogProps) {
   const T = useMcpStrings().approval;
   const description = useId();
@@ -530,6 +533,15 @@ export function ApprovalDialog({
         )}
         <p className="text-ui-sm text-ui-muted-foreground">{T.agentText}</p>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+          {project !== undefined && (
+            <>
+              <dt className="text-ui-sm text-ui-muted-foreground">{T.project}</dt>
+              <dd>
+                {/* 프로젝트의 이름도 에이전트가 지었을 수 있다(`project_register`). */}
+                <AgentLine text={project} T={T} testId="mcp-approval-project" />
+              </dd>
+            </>
+          )}
           <dt className="text-ui-sm text-ui-muted-foreground">{T.agent}</dt>
           <dd className="flex min-w-0 flex-col gap-0.5">
             {request.client === null ? (

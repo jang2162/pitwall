@@ -77,6 +77,15 @@ Other values stay visible, so the agent still sees `HOST=localhost`. Your own co
 > [!WARNING]
 > Masking is not complete. It misses secrets shorter than 6 characters, secrets printed in another form such as a hash, secrets in variables with ordinary names, and secrets that the program creates or reads itself. Pitwall 0.2.0 and earlier do not mask this output, also when a remote machine runs that version.
 
+## Answer requests from other projects
+
+A request waits even if its project has no open tab. The status bar shows how many requests wait. Select that number, or press `⌘⇧T`, to open the **Overview**.
+
+- To allow a request, select **View** and read it first. You can only deny from the list.
+- **Request history** lists past requests and how they ended, without the SQL or the command. You cannot allow a past request again.
+
+If you close every tab, Pitwall denies the requests that wait. The overview does not list requests from agents that run on a remote machine.
+
 ## See what the agent did
 
 Open the **Agent Activity** tool window. It lists pending approvals and the call log. Pitwall keeps the log for 90 days by default.

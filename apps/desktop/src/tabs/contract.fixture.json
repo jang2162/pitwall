@@ -6,6 +6,7 @@
     "tabs_reorder": ["index", "tab"],
     "tabs_new": [],
     "tabs_new_window": [],
+    "tabs_overview": [],
     "tabs_open_here": ["col", "file", "line", "projectId", "worktree"],
     "tabs_move": ["tab", "window"],
     "tabs_drag_move": ["at", "name", "tab"],
@@ -29,6 +30,7 @@
     "closeRequested": "tabs://close-requested",
     "dragOver": "tabs://drag-over",
     "failed": "tabs://failed",
+    "overview": "tabs://overview",
     "themeChanged": "window://theme-changed"
   },
   "list": {

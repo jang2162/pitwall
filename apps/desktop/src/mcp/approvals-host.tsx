@@ -68,10 +68,16 @@ export function noticeOf(
 }
 
 /** 창의 승인. 창이 하나씩 둔다(App.tsx · layout/project-window.tsx). */
-export function McpApprovals({ projectId }: { projectId: string | null }) {
+export function McpApprovals({
+  projectId,
+  yieldTo,
+}: {
+  projectId: string | null;
+  yieldTo?: readonly ApprovalStore[];
+}) {
   const { client } = useHost();
   if (!client) return null;
-  return <WindowApprovals client={client} projectId={projectId} />;
+  return <WindowApprovals client={client} projectId={projectId} yieldTo={yieldTo} />;
 }
 
 /**

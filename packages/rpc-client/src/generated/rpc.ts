@@ -10128,6 +10128,10 @@ export type McpToolsListParams = {
 export type McpWaiting = {
 	/**  이 Host 에서 기다리는 요청의 수. */
 	total: number,
+	/**  그 가운데 이 연결의 승인 창에는 뜨지 않는 것 — 다른 프로젝트의 요청. 프로젝트 탭이 알림을 낼지 이것으로 정한다. */
+	elsewhere: number,
+	/**  그 가운데 듣는 탭이 하나도 없는 것. 있는 것은 그 탭이 OS 알림을 낸다. */
+	unheard: number,
 	/**  기다리는 요청(id 순). 프로젝트 탭의 연결에는 `null` 이다 — 다른 프로젝트의 것이라 수만 준다. */
 	requests: McpWaitingRequest[] | null,
 };

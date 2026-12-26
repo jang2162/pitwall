@@ -47589,6 +47589,12 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "description": "`mcp.waiting` 스트림의 항목 — 바뀔 때마다 지금의 전부.",
         "properties": {
+          "elsewhere": {
+            "description": "그 가운데 이 연결의 승인 창에는 뜨지 않는 것 — 다른 프로젝트의 요청. 프로젝트 탭이 알림을 낼지 이것으로 정한다.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "requests": {
             "description": "기다리는 요청(id 순). 프로젝트 탭의 연결에는 `null` 이다 — 다른 프로젝트의 것이라 수만 준다.",
             "items": {
@@ -47604,10 +47610,18 @@
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "unheard": {
+            "description": "그 가운데 듣는 탭이 하나도 없는 것. 있는 것은 그 탭이 OS 알림을 낸다.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "total",
+          "elsewhere",
+          "unheard",
           "requests"
         ],
         "type": "object"

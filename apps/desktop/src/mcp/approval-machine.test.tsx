@@ -93,7 +93,11 @@ function fakeHost() {
   };
 }
 
-const native: ApprovalNative = { notify: () => undefined, onReveal: () => () => undefined };
+const native: ApprovalNative = {
+  notifyWaiting: () => undefined,
+  notify: () => undefined,
+  onReveal: () => () => undefined,
+};
 
 function request(over: Partial<McpApprovalRequest> = {}): McpApprovalRequest {
   return {
@@ -257,6 +261,7 @@ it("a tapped notification reopens only the dialog of the hub that sent it", asyn
   const notices: ApprovalNotice[] = [];
   const listeners = new Set<(reveal: ApprovalReveal) => void>();
   const shared: ApprovalNative = {
+    notifyWaiting: () => {},
     notify: (notice) => notices.push(notice),
     onReveal: (l) => {
       listeners.add(l);

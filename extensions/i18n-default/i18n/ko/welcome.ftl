@@ -234,3 +234,46 @@ welcome-remote-direct-pair = 페어링
 welcome-remote-direct-cancel = 닫기
 # $name: 더한 호스트 이름
 welcome-remote-direct-paired = ‘{ $name }’ 호스트를 추가했습니다.
+
+# 현황(docs/design/23-overview-plan.md)
+overview-title = 현황
+overview-waiting = 승인을 기다리는 요청
+overview-running = 실행 중
+overview-history = 요청 이력
+overview-view = 내용 보기
+overview-go-to = 프로젝트로 이동
+overview-answered = 다른 창에서 이미 답한 요청입니다
+overview-ended = 대기 시간이 지났거나 에이전트가 취소한 요청입니다
+overview-answer-failed = 응답을 보내지 못했습니다. 다시 시도하세요.
+# 요청 줄 버튼의 접근성 이름. $action: 버튼의 글, $project: 프로젝트, $tool: 툴
+overview-on-request = { $action }: { $project }, { $tool }
+# 다른 메뉴를 보는 동안 ‘현황’ 메뉴에 붙는 수의 접근성 이름
+overview-nav-waiting = 승인 대기 { $count }
+overview-by-agent = 에이전트가 실행
+overview-no-project = 프로젝트 없음
+overview-just-now = 방금
+overview-root-missing = 폴더를 찾을 수 없습니다
+overview-git-failed = Git 상태를 불러오지 못했습니다
+overview-retry = 다시 시도
+overview-history-filter = 상태 필터
+overview-history-all = 모든 상태
+overview-history-more = 더 보기
+overview-history-failed = 요청 이력을 불러오지 못했습니다
+overview-history-no-match = 해당하는 요청이 없습니다
+overview-history-empty = 요청 이력이 없습니다
+overview-allowed-once = 이번만 허용
+overview-allowed-session = 세션 동안 허용
+overview-allowed-failed = 허용했으나 실패
+overview-changes = 변경된 파일 { $count }개
+overview-ahead = 푸시하지 않은 커밋 { $count }개
+overview-runs = 실행 중 { $count }개
+overview-agents = 연결된 에이전트 { $count }개
+overview-state-allowed = 허용
+overview-state-auto = 자동 승인
+overview-state-denied = 거부
+overview-state-timed-out = 시간 초과
+overview-state-cancelled = 에이전트가 취소
+overview-state-app-closed = 앱 종료
+overview-state-no-window = 표시할 창 없음
+overview-state-backlog = 대기 한도 초과
+overview-state-changed = 대상이 바뀌어 실행 안 함

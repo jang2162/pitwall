@@ -66,6 +66,9 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("tabs_close", TABS),
     ("tabs_reorder", TABS),
     ("tabs_new", TABS),
+    // 상태바의 「승인 대기」 와 그 알림(src/mcp/waiting.tsx).
+    ("tabs_overview", TABS),
+    ("mcp_waiting_notify", TABS),
     ("tabs_new_window", TABS),
     ("tabs_move", TABS),
     ("tabs_drag_move", TABS),
@@ -145,6 +148,8 @@ mod tests {
         "tabs_close",
         "tabs_reorder",
         "tabs_new",
+        "tabs_overview",
+        "mcp_waiting_notify",
         "tabs_new_window",
         "tabs_move",
         "tabs_drag_move",
