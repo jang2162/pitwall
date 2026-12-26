@@ -120,6 +120,10 @@ search-symbol-kind-impl = 구현
 
 settings-appearance = 외관
 settings-theme = 테마
+settings-size = 화면 크기
+settings-size-note = 양옆 버튼, 탭 줄, 상단 막대, 상태바의 크기입니다
+settings-size-default = 기본
+settings-size-compact = 작게
 settings-language = 언어
 settings-language-system = 시스템
 # $error: 설정을 저장하지 못한 이유

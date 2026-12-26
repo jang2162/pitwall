@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 
 import defaultTheme from "../../../extensions/theme-default/themes/default.json";
 import { App } from "./App";
+import { bootDensity } from "./density/density";
 import { BundledI18nProvider } from "./i18n/i18n-provider";
 import { FirstFrameMark, perfMarkRequested, perfScenarioRequested } from "./perf-mark";
 import { connectHost } from "./tauri-transport";
@@ -37,6 +38,7 @@ import { isCrashedPage, parseWindowKind } from "./window-kind";
 function preparePage() {
   const platform = detectPlatform(navigator.userAgent);
   installWebviewGuards(window, platform);
+  bootDensity();
   document.documentElement.dataset.platform = platform.mac ? "mac" : "other";
   installTooltips();
 }

@@ -38,6 +38,16 @@ pw_core::setting_keys! {
     // 외부 전송 동의(D22)는 그 기기에서 준다 — 한 기기의 동의가 다른 기기의 전송을 켜지 않게 동기화하지 않는다.
     .machine_local(),
     SettingKey::new(
+        crate::density::DENSITY_KEY,
+        KeyKind::Choice(crate::density::DENSITIES),
+        "버튼 레일, 탭 줄, 상단 막대, 상태바의 크기: default(기본) 또는 compact(작게)",
+        "Size of the button rails, tab strip, top bar and status bar: default or compact",
+    )
+    .default_value(KeyDefault::Text("default"))
+    // 화면이 작은 기기에서만 줄인다. 다른 기기까지 줄이지 않게 동기화하지 않는다.
+    .machine_local()
+    .agent_writable(),
+    SettingKey::new(
         "editor.font_family",
         KeyKind::Text,
         "코드 글꼴(CSS font-family). 비워 두면 시스템 고정폭 글꼴",
@@ -153,6 +163,7 @@ mod tests {
             "db.unattended_transaction_minutes",
             "git.path",
             "ui.language",
+            "ui.density",
             "editor.font_size",
             "terminal.shell",
             "open_with.default",
@@ -221,6 +232,7 @@ mod tests {
             "update.channel",
             "update.check_on_startup",
             "diagnostics.crash_reports",
+            "ui.density",
         ];
         // 받은 바뀜을 사람이 검토한 뒤에만 쓰는 키(19-v1-plan V1-28 S1 판정 A): 실행 파일 · 명령 · 인자 · 환경 변수 · 서버 설정,
         // 도구 정의, 에이전트 승인 정책. 목록 밖 줄에 표지를 달거나 목록의 표지를 걷으면 실패한다.

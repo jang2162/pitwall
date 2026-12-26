@@ -4,47 +4,13 @@
 use std::cell::RefCell;
 use std::ffi::CString;
 
-use objc2::encode::{Encode, Encoding};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{class, msg_send};
 use tauri::{AppHandle, Manager, Runtime, Window};
 
+use crate::appkit::{Point, Rect, Size};
 use crate::tabs::Tabs;
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Point {
-    x: f64,
-    y: f64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Size {
-    width: f64,
-    height: f64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Rect {
-    origin: Point,
-    size: Size,
-}
-
-// SAFETY: CoreGraphics 의 같은 이름의 구조체와 꼴이 같다.
-unsafe impl Encode for Point {
-    const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
-}
-// SAFETY: 위와 같다.
-unsafe impl Encode for Size {
-    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
-}
-// SAFETY: 위와 같다.
-unsafe impl Encode for Rect {
-    const ENCODING: Encoding = Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
-}
 
 const HEIGHT: f64 = 24.;
 const PADDING: f64 = 10.;

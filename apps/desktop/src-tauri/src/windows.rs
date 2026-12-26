@@ -468,6 +468,7 @@ fn build_titled<R: Runtime>(
     let window = builder.build()?;
     #[cfg(target_os = "macos")]
     crate::tab_keys::page_first(window.as_ref());
+    crate::density::place_lights(app);
     Ok(window)
 }
 

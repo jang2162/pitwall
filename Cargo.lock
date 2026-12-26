@@ -5385,6 +5385,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tauri-runtime-wry",
  "tempfile",
  "tokio",
  "tokio-util",

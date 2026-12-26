@@ -119,6 +119,10 @@ search-symbol-kind-impl = impl
 
 settings-appearance = Appearance
 settings-theme = Theme
+settings-size = Interface size
+settings-size-note = Size of the side buttons, tab strip, top bar and status bar
+settings-size-default = Default
+settings-size-compact = Small
 settings-language = Language
 settings-language-system = System
 # $error: why the setting could not be saved

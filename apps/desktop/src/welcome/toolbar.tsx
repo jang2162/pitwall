@@ -34,7 +34,7 @@ export function WelcomeToolbar({
       role="toolbar"
       aria-label={label}
       data-tauri-drag-region
-      className="flex h-[28px] flex-none items-center gap-1 bg-ui-toolbar px-1.5 text-ui-sm"
+      className="pw-toolbar flex h-[var(--app-size-toolbar)] flex-none items-center gap-1 bg-ui-toolbar px-1.5"
     >
       {/* 양옆이 같은 폭을 나눠 가져 검색 칸이 창 가운데에 온다. */}
       <div data-tauri-drag-region className="h-full flex-1" />

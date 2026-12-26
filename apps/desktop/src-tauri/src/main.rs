@@ -13,12 +13,15 @@ use tauri::Manager as _;
 
 mod agent_open;
 mod app_commands;
+#[cfg(target_os = "macos")]
+mod appkit;
 mod approval_notice;
 mod cli;
 mod clipboard;
 mod config_log;
 mod db;
 mod debug_attention;
+mod density;
 mod detach;
 mod diag;
 mod drop_import;
@@ -41,6 +44,8 @@ mod shell_command;
 mod tab_keys;
 mod tabs;
 mod tool_cli;
+#[cfg(target_os = "macos")]
+mod traffic_lights;
 mod update;
 mod windows;
 
@@ -389,6 +394,13 @@ fn main() {
         update::Settings::new(host.config().map(|c| c.global.clone()), &paths.state);
     let auto_update = update::auto_check(RELEASE, custom_data(&paths).is_some());
     let channel_events = i18n::subscribe(host.bus());
+    let density_events = i18n::subscribe(host.bus());
+    let global = host.config().map(|c| c.global.clone());
+    let density = density::Current::new(
+        global
+            .as_ref()
+            .map_or(density::Density::Default, density::Density::of),
+    );
     let config_events = config_log::subscribe(host.bus());
     let router = Arc::new(HostRouter::new());
     router
@@ -451,6 +463,7 @@ fn main() {
         .manage(diagnostics)
         .manage(perf)
         .manage(update_settings)
+        .manage(density)
         .manage(mcp_sessions.clone())
         .manage(Arc::clone(&last_input))
         // 메뉴(`menu::build`)가 지금 언어로 글자를 만든다 — 메뉴보다 먼저 등록한다.
@@ -459,7 +472,14 @@ fn main() {
         .on_menu_event(menu::handle)
         .setup(move |app| {
             #[cfg(target_os = "macos")]
-            tab_keys::watch_menu();
+            {
+                tab_keys::watch_menu();
+                let lights = app.state::<density::Current>().lights.clone();
+                lights.install(app);
+            }
+            if let Some(global) = global {
+                density::follow(app.handle(), global, density_events);
+            }
             // 여기까지 왔으면 기존 앱이 없다(있으면 단일 인스턴스 플러그인이 인자를 넘기고 끝냈다).
             if detach::should_detach(
                 detach::parent_pid(),

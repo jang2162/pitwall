@@ -900,7 +900,7 @@ it("shows an empty group only while a button is dragged", async () => {
   expect(group("rightBottom")).toBeNull();
   const rightBar = bar("right");
   expect(rightBar).not.toBeNull();
-  expect(rightBar!.className).toContain("w-8");
+  expect(rightBar!.className).toContain("w-[var(--app-size-rail)]");
   expect(collapsed("rightTop")).toBe(true);
   expect(collapsed("rightBottom")).toBe(true);
 

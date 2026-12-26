@@ -17,6 +17,7 @@ import type { ConfigScope, ConfigValues, Project, SettingKeyInfo } from "@pitwal
 import { NativeSelect, Radio, RadioGroup, SettingsRow, Tab, TabList, Tabs } from "@develma/ui";
 import { useState } from "react";
 
+import { DENSITY_KEY, densityOf } from "../density/density";
 import { useI18n } from "../i18n/i18n-provider";
 import { selectedLanguage } from "../i18n/localization";
 import { useRpcQuery } from "../rpc/host";
@@ -28,7 +29,7 @@ import { SearchInput } from "../ui/inputs";
 import type { SettingsNative } from "./native";
 import { DbSection } from "./db-section";
 import { GitSection } from "./git-section";
-import { KeyTable } from "./key-table";
+import { KeyTable, useWrite } from "./key-table";
 import { McpSection } from "./mcp-section";
 import { OrcaSection } from "./orca-section";
 import { useSettingsStrings } from "./strings";
@@ -41,6 +42,7 @@ import { SyncSection } from "./sync-section";
  */
 export const SECTION_KEYS: readonly string[] = [
   "ui.language",
+  DENSITY_KEY,
   "db.grid_max_rows",
   "db.grid_max_bytes",
   "db.cell_max_bytes",
@@ -128,6 +130,7 @@ function GlobalSections({ native }: { native: SettingsNative }) {
         <SettingsRow label={T.theme}>
           <ThemeSwitcher />
         </SettingsRow>
+        <DensitySelect />
         <LanguageSelect />
       </Section>
       <GitSection />
@@ -323,6 +326,26 @@ function OpenTarget({
 }
 
 /** UI 언어(settings.toml 의 `ui.language`). 고르면 `i18n.setLanguage` 가 그 키만 고쳐 쓰고, 바뀐 언어는 `config.changed` 로 온다. */
+function DensitySelect() {
+  const T = useSettingsStrings().appearance;
+  const write = useWrite("global", null);
+  const density = densityOf(useRpcQuery("config.get", {}).data);
+  const [error, setError] = useState<string>();
+  return (
+    <SettingsRow label={T.size} description={T.sizeNote} error={rowError(error)}>
+      <NativeSelect
+        size="sm"
+        value={density ?? "default"}
+        disabled={density === undefined}
+        onChange={(e) => void write(DENSITY_KEY, e.target.value).then(setError)}
+      >
+        <option value="default">{T.sizes.default}</option>
+        <option value="compact">{T.sizes.compact}</option>
+      </NativeSelect>
+    </SettingsRow>
+  );
+}
+
 function LanguageSelect() {
   const T = useSettingsStrings().appearance;
   const { setting, locales, languages, setLanguage } = useI18n();

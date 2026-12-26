@@ -510,7 +510,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                     onPointerDown={showList}
                     onKeyDown={onSearchKeyDown}
                     placeholder={T.list.search}
-                    className="h-[22px] min-w-0 flex-1 rounded border border-ui-border bg-ui-background pr-2 pl-[25px] outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
+                    className="h-[var(--app-size-search)] min-w-0 flex-1 rounded border border-ui-border bg-ui-background pr-2 pl-[25px] outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent"
                   />
                 </>,
                 searchSlot,

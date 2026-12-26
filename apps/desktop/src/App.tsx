@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 
 import { useAppStrings } from "./i18n/app-strings";
+import { DensitySync } from "./density/density";
 import { I18nProvider, useI18n } from "./i18n/i18n-provider";
 
 import { appActions } from "./keymap/actions";
@@ -130,6 +131,7 @@ export function App({
         <HostProvider target={target}>
           <WindowCheckouts kind={kind}>
             <I18nProvider log={log}>
+              <DensitySync />
               {/* 토스트는 아직 앱의 것이다(notifications/notifications.tsx). */}
               <UIProvider toastRegion={false}>
                 <KeymapProvider native={native} log={log}>

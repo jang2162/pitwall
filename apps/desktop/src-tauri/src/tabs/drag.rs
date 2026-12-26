@@ -16,9 +16,6 @@ use super::{MoveTo, Tabs, on_main, warn_err, work_areas};
 #[cfg(target_os = "macos")]
 mod marker;
 
-/// 탭 줄의 높이(`src/styles.css` 의 `.tab-strip`).
-const STRIP_HEIGHT: f64 = 28.;
-
 /// 놓았는데 받을 창의 탭 자리를 아직 모를 때 그 웹뷰의 답을 기다리는 시간. 넘으면 줄 끝에 넣는다.
 const SLOTS_WITHIN: Duration = Duration::from_millis(300);
 
@@ -83,11 +80,13 @@ pub(super) struct Scene<'a> {
     pub under: Option<Under>,
     /// 제 웹뷰 바로 밖이다([`DragAt::near`]).
     pub near: bool,
+    /// 탭 줄의 높이([`crate::density::strip_height`]).
+    pub strip: f64,
     pub screens: &'a [Bounds],
 }
 
 pub(super) fn aim(scene: Scene<'_>) -> Aim {
-    let on_strip = |u: &Under| (0. ..STRIP_HEIGHT).contains(&u.y);
+    let on_strip = |u: &Under| (0. ..scene.strip).contains(&u.y);
     match scene.under {
         Some(under) if on_strip(&under) && under.window == scene.from => return Aim::Stay,
         Some(under) if on_strip(&under) => {
@@ -195,6 +194,7 @@ fn look<R: Runtime>(
             size,
             under,
             near: at.near,
+            strip: crate::density::strip_height(app),
             screens: &work_areas(app),
         });
         #[cfg(target_os = "macos")]
@@ -402,6 +402,7 @@ mod tests {
                 y,
             }),
             near: false,
+            strip: 28.,
             screens: &[SCREEN],
         }
     }
@@ -432,6 +433,17 @@ mod tests {
             (None, detach),
         ] {
             assert_eq!(aim(scene((300., 200.), under)), expected, "{under:?}");
+        }
+    }
+
+    #[test]
+    fn the_whole_height_of_a_taller_strip_takes_the_tab() {
+        for (y, joins) in [(28., true), (35.9, true), (36., false)] {
+            let aimed = aim(Scene {
+                strip: 36.,
+                ..scene((300., 200.), Some(("main-2", 120., y)))
+            });
+            assert_eq!(matches!(aimed, Aim::Join { .. }), joins, "{y}");
         }
     }
 

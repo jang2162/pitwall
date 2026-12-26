@@ -36,6 +36,7 @@ channel = "preview"
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `ui.language` | text | `"system"` | UI language: `system`, `ko`, `en` or another language tag |
+| `ui.density` | choice | `"default"` | Size of the side buttons, tab strip, top bar and status bar: `default` or `compact` (small). Not synced between machines |
 | `update.channel` | choice | `"stable"` | Update channel: `stable` or `preview` (test versions) |
 | `update.check_on_startup` | boolean | `true` | Checks for a new version on GitHub when the app starts. The menu item works even when this is off |
 | `diagnostics.crash_reports` | boolean | `false` | Consent to send crash reports. Pitwall does not send anything yet |

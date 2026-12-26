@@ -36,7 +36,7 @@ export const TOOLBAR_ACTIONS = {
 
 /** 검색 필드 모양(`field`). 단추가 아니라 글 칸처럼 보여야 해서 공용 단추의 변형을 쓰지 않는다. */
 const SEARCH_FIELD =
-  "flex h-[22px] w-full max-w-[360px] min-w-[120px] items-center gap-1.5 rounded border border-ui-border bg-ui-background px-2 text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent";
+  "flex h-[var(--app-size-search)] w-full max-w-[360px] min-w-[120px] items-center gap-1.5 rounded border border-ui-border bg-ui-background px-2 text-ui-muted-foreground hover:bg-ui-hover focus-visible:outline-1 focus-visible:outline-ui-accent";
 
 /**
  * 액션 하나를 부르는 단추. 이름 · 툴팁(이름과 첫 단축키, ui/tooltip-dom.ts)은 그 액션에서 읽는다. 단추가 글을 보이면(`text` — 프로젝트 · 브랜치 이름,
@@ -193,7 +193,7 @@ export function ProjectToolbar({
       role="toolbar"
       aria-label={T.label}
       data-tauri-drag-region
-      className="flex h-full min-w-0 flex-1 items-center gap-1 text-ui-sm font-normal"
+      className="pw-toolbar flex h-full min-w-0 flex-1 items-center gap-1 font-normal"
     >
       <div data-tauri-drag-region className="flex min-w-0 flex-none items-center gap-1">
         <ProjectButton setWindowTitle={setWindowTitle} />

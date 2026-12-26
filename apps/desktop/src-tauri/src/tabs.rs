@@ -403,6 +403,7 @@ fn build_window<R: Runtime>(
             return Err(e);
         }
         note_bounds(&window);
+        crate::density::place_lights(app);
         Ok(())
     })?
 }

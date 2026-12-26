@@ -40,6 +40,10 @@ const host = vi.hoisted(() => ({
   /** 다음 `config.set` 에 돌려줄 오류(없으면 성공). */
   refuse: null as null | { code: number; message: string; data: unknown },
   calls: [] as { method: string; params: unknown }[],
+  /** `config.get` 의 settings.toml. */
+  settings: undefined as undefined | Record<string, unknown>,
+  /** Host 의 전역 설정이 다시 읽혔다. */
+  configChanged: () => {},
 }));
 
 vi.mock("../tauri-transport", async () => {
@@ -51,6 +55,15 @@ vi.mock("../tauri-transport", async () => {
       const [client, server] = pair();
       const send = (m: object) => server.send(JSON.stringify({ jsonrpc: "2.0", ...m }));
       let next = 1;
+      const subscribed: { id: number; topics: string[] }[] = [];
+      host.configChanged = () => {
+        for (const { id, topics } of subscribed)
+          if (topics.includes("config.changed"))
+            send({
+              method: "events.event",
+              params: { subscriptionId: id, projectId: null, topic: "config.changed", payload: {} },
+            });
+      };
       server.onMessage((text) => {
         const m = JSON.parse(text) as { id?: number; method: string; params?: unknown };
         const reply = (result: unknown) => send({ id: m.id, result });
@@ -59,7 +72,13 @@ vi.mock("../tauri-transport", async () => {
           case "i18n.get":
             return reply(i18nState("ko"));
           case "config.get":
-            return reply({ snapshot: { files: [], notices: [] }, error: null });
+            return reply({
+              snapshot: {
+                files: host.settings ? [{ id: "settings", value: host.settings }] : [],
+                notices: [],
+              },
+              error: null,
+            });
           case "keymap.get":
             return reply({
               id: "pitwall-default",
@@ -100,6 +119,7 @@ vi.mock("../tauri-transport", async () => {
             return reply({ path: "/x", changed: true });
           }
           case "events.subscribe":
+            subscribed.push({ id: next, topics: (m.params as { topics: string[] }).topics });
             return reply({ subscriptionId: next++ });
           case "events.unsubscribe":
             return reply(null);
@@ -198,6 +218,7 @@ beforeEach(() => {
     },
   };
   localStorage.clear();
+  host.settings = undefined;
 });
 
 afterEach(async () => {
@@ -325,6 +346,37 @@ it("leaves the keys of the feature sections to those sections", async () => {
   );
   expect(row("db.grid_max_rows")).toBeNull();
   expect(table("global")!.querySelector("[data-setting-key^='run.history']")).toBeNull();
+});
+
+it("changes the interface size at once and remembers it for the next window", async () => {
+  host.settings = { ui: { density: "compact" } };
+  await mount();
+  const size = () => document.documentElement.dataset.density;
+  await vi.waitFor(() => expect(size()).toBe("compact"));
+  // 표에는 없다 — 외관 절이 맡는다.
+  expect(row("ui.density")).toBeNull();
+  const label = settingsStrings(bundledTranslator("ko")).appearance.size;
+  const select = [...document.querySelectorAll("select")].find((s) =>
+    [...s.labels].some((l) => l.textContent?.includes(label)),
+  )!;
+  expect(select.value).toBe("compact");
+  await act(async () => {
+    setValue(select, "default");
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await settle();
+  expect(sets()).toEqual([
+    { scope: "global", projectId: null, key: "ui.density", value: "default" },
+  ]);
+  host.settings = { ui: { density: "default" } };
+  await act(async () => host.configChanged());
+  await vi.waitFor(() => expect(size()).toBe("default"));
+  expect(localStorage.getItem("pitwall.density")).toBe("default");
+  // 더 새 버전이 적은 모르는 값은 기본 크기다.
+  host.settings = { ui: { density: "cosy" } };
+  await act(async () => host.configChanged());
+  await settle();
+  expect(size()).toBe("default");
 });
 
 it("turns the run history off, and its logs with it", async () => {

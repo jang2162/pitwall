@@ -129,6 +129,8 @@ pw-lsp = { path = "../../../crates/pw-lsp" }
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6.2"
 objc2 = "0.6.5"
+# 떠 있는 창의 신호등을 옮긴다(src/traffic_lights.rs). tauri 가 쓰는 것과 같은 판이다 — tauri 를 올릴 때 함께 올린다.
+tauri-runtime-wry = { version = "2.12.1", default-features = false }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2.190"

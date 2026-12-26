@@ -316,7 +316,7 @@ function StripView({
     <>
       <header
         ref={header}
-        className="tab-strip bg-ui-toolbar text-ui-sm"
+        className="tab-strip bg-ui-toolbar"
         data-tauri-drag-region
         data-tab-strip
         onFocus={(e) => {

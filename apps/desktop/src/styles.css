@@ -63,6 +63,53 @@
   --color-db-insecure: var(--pw-db-insecure);
 }
 
+/* 창의 뼈대(레일 · 탭 줄 · 툴바 · 창 머리 · 상태바)의 크기. 설정 `ui.density` 가 벌을 고른다(density/density.ts). 탭 줄의 높이는 네이티브도 안다
+   (src-tauri/src/density.rs — 신호등과 창 사이의 탭 끌기). 본문의 글자와 목록의 줄 높이는 여기 들지 않는다. */
+:root {
+  --app-size-tab-strip: 36px;
+  --app-size-toolbar: 40px;
+  --app-size-toolbar-button: 30px;
+  --app-size-search: 30px;
+  --app-size-rail: 40px;
+  --app-size-rail-button: 32px;
+  --app-size-rail-icon: 20px;
+  --app-size-tool-header: 32px;
+  --app-size-status-bar: 26px;
+  --app-size-chrome-text: var(--text-ui-base);
+}
+:root[data-density="compact"] {
+  --app-size-tab-strip: 28px;
+  --app-size-toolbar: 28px;
+  --app-size-toolbar-button: 24px;
+  --app-size-search: 22px;
+  --app-size-rail: 32px;
+  --app-size-rail-button: 24px;
+  --app-size-rail-icon: 16px;
+  --app-size-tool-header: 28px;
+  --app-size-status-bar: 22px;
+  --app-size-chrome-text: var(--text-ui-sm);
+}
+
+.pw-chrome-text {
+  font-size: var(--app-size-chrome-text);
+}
+
+/* 툴바 줄. 단추의 높이와 글자는 부품이 읽는 변수로 준다. */
+.pw-toolbar {
+  --ui-h-sm: var(--app-size-toolbar-button);
+  --ui-text-sub: var(--app-size-chrome-text);
+  font-size: var(--app-size-chrome-text);
+}
+/* 아이콘의 `size` 는 작은 크기의 것이다. */
+:root:not([data-density="compact"]) .pw-toolbar svg {
+  width: 16px;
+  height: 16px;
+}
+:root:not([data-density="compact"]) .pw-toolbar svg.lucide-chevron-down {
+  width: 13px;
+  height: 13px;
+}
+
 /* 부품의 글꼴도 앱의 것이다. */
 :root {
   --ui-font: var(--font-sans);
@@ -106,14 +153,13 @@ body {
   display: none;
 }
 
-/* macOS overlay 타이틀바. 높이는 네이티브 타이틀바(28px)와 맞추고,
-   왼쪽 78px 은 기본 위치에 놓인 신호등 버튼 자리다. */
+/* macOS overlay 타이틀바. 높이는 탭 줄과 같다 — 네이티브가 모든 창의 신호등을 그 높이의 가운데에 놓는다. 왼쪽 78px 은 신호등 자리다. */
 :root[data-platform="mac"] .titlebar {
   display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  height: 28px;
+  height: var(--app-size-tab-strip);
   padding-left: 78px;
   padding-right: 78px;
   font-weight: 600;
@@ -126,7 +172,7 @@ body {
   display: flex;
   align-items: center;
   flex: none;
-  height: 28px;
+  height: var(--app-size-toolbar);
   padding-left: 6px;
   padding-right: 6px;
   font-weight: 400;
@@ -138,7 +184,8 @@ body {
   display: flex;
   align-items: center;
   flex: none;
-  height: 28px;
+  height: var(--app-size-tab-strip);
+  font-size: var(--app-size-chrome-text);
 }
 :root[data-platform="mac"] .tab-strip {
   padding-left: 78px;

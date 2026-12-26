@@ -13,6 +13,9 @@ export function settingsStrings(t: Translate) {
     appearance: {
       title: t("settings-appearance"),
       theme: t("settings-theme"),
+      size: t("settings-size"),
+      sizeNote: t("settings-size-note"),
+      sizes: { default: t("settings-size-default"), compact: t("settings-size-compact") },
       language: t("settings-language"),
       languageSystem: t("settings-language-system"),
       languageFailed: (error: string) => t("settings-language-failed", { error }),

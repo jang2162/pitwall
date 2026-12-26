@@ -462,15 +462,15 @@ function ToolWindowButton({
           if (takeSuppressedClick(id)) return;
           if (api) toggleFromToolWindowBar(api, id);
         }}
-        className={`relative flex size-6 flex-none touch-none items-center justify-center rounded-sm select-none ${
+        className={`relative flex size-[var(--app-size-rail-button)] flex-none touch-none items-center justify-center rounded-sm select-none ${
           dragging ? "opacity-50" : ""
         } ${
           open
-            ? `bg-ui-active text-ui-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded-full before:bg-ui-accent ${edge === "left" ? "before:-left-1" : "before:-right-1"}`
+            ? `bg-ui-active text-ui-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded-full before:bg-ui-accent ${edge === "left" ? "before:-left-[3px]" : "before:-right-[3px]"}`
             : "text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
         }`}
       >
-        <Icon size={16} aria-hidden />
+        <Icon aria-hidden className="size-[var(--app-size-rail-icon)]" />
         {badge > 0 && (
           <span
             data-badge
@@ -535,16 +535,17 @@ function ToolWindowBar({ side, api }: { side: "left" | "right"; api: DockviewApi
       <div
         {...(label !== undefined && { role: "group", "aria-label": label })}
         data-tool-window-drop={dock}
-        className={`flex w-7 flex-col items-center gap-1 ${drag !== undefined ? "min-h-12" : ""} ${className} ${dropClass(drag, dock)}`}
+        className={`flex w-[calc(var(--app-size-rail)-4px)] flex-none flex-col items-center gap-1 ${drag !== undefined ? "min-h-12" : ""} ${className} ${dropClass(drag, dock)}`}
       >
         {buttons.map((id) => button(id, dock))}
       </div>
     );
   };
   return (
+    // 낮은 창에서 단추가 넘치면 굴린다. 스크롤바는 폭을 먹어 그리지 않는다.
     <nav
       aria-label={side === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
-      className={`flex w-8 flex-none flex-col items-center gap-1 border-ui-border bg-ui-toolbar py-1 ${side === "left" ? "border-r" : "border-l"}`}
+      className={`flex w-[var(--app-size-rail)] flex-none scrollbar-none flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-ui-border bg-ui-toolbar py-1 ${side === "left" ? "border-r" : "border-l"}`}
     >
       {cell(top, "")}
       {cell(
