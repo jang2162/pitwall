@@ -125,6 +125,12 @@ run = "node scripts/dap-live.mjs"
 description = "Relay 개발 빌드(relay 프로필 · 크기 상한 · 서명 없는 매니페스트 → target/relay-dist/)"
 run = "node scripts/relay-build.mjs"
 
+# 원격 명령(24-ssh-commands-plan.md)을 진짜 sshd 로 보는 시험(live_ssh_command_*) — CI 의 `db-live` 잡과 같은 명령이다. 도커가 없으면
+# 건너뛰고(종료 코드 3) 통과로 세지 않는다. 사람의 ~/.ssh 와 ssh 에이전트는 쓰지 않는다.
+[tasks.test-ssh]
+description = "원격 명령을 로그인 셸이 다른 다섯 사용자의 sshd 컨테이너로 보내는 시험(도커가 없으면 건너뜀)"
+run = "node scripts/ssh-live.mjs"
+
 # relay-live(18-m7-plan M7-05 ③): sshd 컨테이너에 실제 ssh 로 Relay 를 올려 붙는 시험 — CI 의 `relay-live` 잡과 같은 명령이다. 도커가
 # 없으면 건너뛰고(종료 코드 3) 통과로 세지 않는다. **이 기기의 sshd 는 쓰지 않는다.** 컨테이너의 아키텍처(도커 호스트)와 같은 Linux
 # musl 바이너리가 든다 — 예: `mise run test-relay -- --bin target/relay-dist/pitwall-relay-<판>-linux-aarch64`.

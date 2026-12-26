@@ -20,6 +20,9 @@
 //! - **비밀**: askpass 의 답은 ssh 와 도우미 사이로만 간다. ssh 의 stderr 는 진단에 보이되(마지막 4 KiB, 제어 · 양방향 글자 제거)
 //!   로그에 쓰지 않는다.
 
+pub mod command;
+pub mod resolve;
+
 use std::any::Any;
 use std::ffi::OsString;
 use std::io;
@@ -297,6 +300,8 @@ pub fn ssh_check_argv(target: &SshTarget, options: &[String]) -> Result<Vec<OsSt
 enum Remote<'a> {
     Command(&'a str),
     CheckMaster,
+    /// 풀린 설정을 찍기만 한다(`-G` — 붙지 않는다).
+    Config,
 }
 
 fn build_argv(
@@ -313,6 +318,7 @@ fn build_argv(
             argv.push("-O".into());
             argv.push("check".into());
         }
+        Remote::Config => argv.push("-G".into()),
     }
     if let Some(user) = &target.user {
         argv.push("-l".into());
@@ -541,7 +547,11 @@ impl Ssh {
         script: &str,
         args: &[&str],
     ) -> Result<(Command, Option<AskpassSession>), SshError> {
-        let argv = self.argv(script, args)?;
+        Ok(self.launch(self.argv(script, args)?))
+    }
+
+    /// `argv` 로 ssh 를 띄울 채비(환경 · askpass).
+    fn launch(&self, argv: Vec<OsString>) -> (Command, Option<AskpassSession>) {
         let mut command = Command::new(&self.program);
         command.args(argv);
         if let Some(env) = &self.env {
@@ -558,7 +568,7 @@ impl Ssh {
             }
         }
         command.kill_on_drop(true);
-        Ok((command, session))
+        (command, session)
     }
 
     /// 원격 스크립트 하나를 돌린다. `input` 은 원격 명령의 stdin 으로 흘린다(설치의 바이너리 — 다 쓰면 닫는다). ssh 자체가

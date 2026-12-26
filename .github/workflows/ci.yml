@@ -467,6 +467,9 @@ jobs:
       - name: live ssh_tunnel
         if: ${{ !cancelled() }}
         run: mise run test-db -- --ci ssh_tunnel
+      - name: live ssh commands
+        if: ${{ !cancelled() }}
+        run: mise run test-ssh -- --ci
 
   # relay-live(18-m7-plan M7-05 ③ ④): Relay 를 Linux x86_64 musl 정적으로 `relay` 프로필 빌드하고(scripts/relay-build.mjs — `file` 이
   # 정적 링크 · 아키텍처를 보이는지, 크기가 상한(M7-P13 — `pw_release::relay::MAX_BINARY_BYTES`)을 넘지 않는지, 크기는 매 빌드 로그에

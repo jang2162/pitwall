@@ -22,7 +22,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 // 판을 올리면 digest 도 함께.
-const IMAGE = "alpine:3.22@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f";
+export const IMAGE =
+  "alpine:3.22@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f";
 
 export const URL_ENV = "PW_TEST_SSH_URL";
 export const DIR_ENV = "PW_TEST_SSH_DIR";

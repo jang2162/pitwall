@@ -10,6 +10,7 @@
 //! 항목은 빼고 경고한다(다른 항목은 쓴다) — 틀린 포워딩 하나는 그 포워딩만 뺀다. `local_host` 가 루프백인지는 여기서 보지 않는다:
 //! 항목은 남기고 열 때 열지 않은 까닭을 목록에 보인다(결정 M7-D12 — `crate::forward::local_addr`).
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::forward::ForwardSetting;
@@ -17,6 +18,32 @@ use crate::ssh::{SshTarget, check_options};
 
 /// 설정의 키(`settings.toml` 의 `[[remote_hosts]]`).
 pub const KEY: &str = "remote_hosts";
+
+/// 에이전트가 이 서버에 명령을 보낼 때 언제 묻는가(`agent_approval` — 24-ssh-commands-plan.md 「승인」).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentApproval {
+    /// 명령마다. 모르는 값도 이것이다.
+    #[default]
+    Ask,
+    /// 사람이 본 저장한 명령은 묻지 않는다.
+    Saved,
+    /// 에이전트 연결마다 처음 한 번.
+    Session,
+    /// 묻지 않는다.
+    Never,
+}
+
+/// 에이전트에 관한 칸(`production` · `agent` · `agent_approval`). 읽지 못한 값은 엄한 쪽으로 본다.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAccess {
+    /// 운영 서버. 어느 승인 방식이든 에이전트를 막는다.
+    pub production: bool,
+    /// 에이전트에게 이름을 보이고 명령을 받는다.
+    pub agent: bool,
+    pub approval: AgentApproval,
+}
 
 /// 원격 호스트 항목 하나.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +59,7 @@ pub struct RemoteHostSettings {
     pub direct: Option<u16>,
     /// SSH 로 붙는가(직접 연결이 안 될 때 떨어지는 길). `false` 면 직접 연결만.
     pub ssh: bool,
+    pub access: AgentAccess,
 }
 
 impl RemoteHostSettings {
@@ -64,12 +92,63 @@ pub fn read(
         match entry(item) {
             Ok(mut host) => {
                 host.port_forwards = forwards(item, i, &mut warnings);
+                host.access = access(item, i, &mut warnings);
                 hosts.push(host);
             }
             Err(why) => warnings.push(format!("remote_hosts[{i}] is ignored: {why}")),
         }
     }
     (hosts, warnings)
+}
+
+/// 읽지 못해 뺀 항목 가운데 운영 서버로 적힌 것이 있는가. 그 서버가 어디인지 알 수 없어, 같은 서버를 다른 이름으로 저장한 항목을 가려낼
+/// 수 없다 — 있으면 에이전트의 명령을 모두 막는다.
+pub fn unreadable_production(global: Option<&Value>) -> bool {
+    match global {
+        None => false,
+        Some(Value::Array(items)) => items
+            .iter()
+            .enumerate()
+            .any(|(i, item)| entry(item).is_err() && access(item, i, &mut Vec::new()).production),
+        // 목록 자체를 읽지 못했다.
+        Some(_) => true,
+    }
+}
+
+/// 항목의 에이전트 칸. 틀린 값은 항목을 빼지 않고(사람의 연결까지 끊긴다) 엄한 쪽으로 읽고 경고한다.
+fn access(item: &Value, i: usize, warnings: &mut Vec<String>) -> AgentAccess {
+    let mut flag = |key: &str, strict: bool| match item.get(key) {
+        None => false,
+        Some(Value::Bool(b)) => *b,
+        Some(other) => {
+            warnings.push(format!(
+                "remote_hosts[{i}].{key} must be true or false, found {}; it is read as {strict}",
+                kind(other)
+            ));
+            strict
+        }
+    };
+    let (production, agent) = (flag("production", true), flag("agent", false));
+    let approval = match item.get("agent_approval") {
+        None => AgentApproval::Ask,
+        Some(value) => match value.as_str() {
+            Some("ask") => AgentApproval::Ask,
+            Some("saved") => AgentApproval::Saved,
+            Some("session") => AgentApproval::Session,
+            Some("never") => AgentApproval::Never,
+            _ => {
+                warnings.push(format!(
+                    "remote_hosts[{i}].agent_approval must be \"ask\", \"saved\", \"session\" or \"never\"; it is read as \"ask\""
+                ));
+                AgentApproval::Ask
+            }
+        },
+    };
+    AgentAccess {
+        production,
+        agent,
+        approval,
+    }
 }
 
 /// 프로젝트 설정에 `remote_hosts` 가 있으면 그것이 효과가 없다는 경고.
@@ -233,6 +312,7 @@ fn entry(item: &Value) -> Result<RemoteHostSettings, String> {
         port_forwards: Vec::new(),
         direct,
         ssh,
+        access: AgentAccess::default(),
     })
 }
 
@@ -293,6 +373,7 @@ mod tests {
                 port_forwards: Vec::new(),
                 direct: Some(7420),
                 ssh: true,
+                access: AgentAccess::default(),
             }]
         );
         assert!(
@@ -384,5 +465,55 @@ mod tests {
         assert!(warnings.is_empty(), "{warnings:?}");
         let got: Vec<(Option<u16>, bool)> = hosts.iter().map(|h| (h.direct, h.ssh)).collect();
         assert_eq!(got, [(Some(7420), true), (None, true), (Some(7500), false)]);
+    }
+
+    /// 에이전트 칸: 없으면 0.2.0 의 항목과 같고(보이지 않음 · 명령마다), 틀린 값은 항목을 남기고 엄한 쪽으로 읽는다.
+    #[test]
+    fn agent_keys_default_to_closed_and_bad_values_are_read_strictly() {
+        let global = serde_json::json!([
+            {"host": "old"},
+            {"host": "a", "production": true, "agent": true, "agent_approval": "never"},
+            {"host": "b", "agent": true, "agent_approval": "saved"},
+            {"host": "c", "agent": true, "agent_approval": "session"},
+            {"host": "d", "production": "no", "agent": 1, "agent_approval": "always"},
+            {"host": "e", "agent": true, "agent_approval": "Never"},
+            {"host": "f", "agent": true, "agent_approval": false},
+        ]);
+        let (hosts, warnings) = read(Some(&global), None);
+        let got: Vec<_> = hosts
+            .iter()
+            .map(|h| (h.access.production, h.access.agent, h.access.approval))
+            .collect();
+        use AgentApproval::{Ask, Never, Saved, Session};
+        assert_eq!(
+            got,
+            [
+                (false, false, Ask),
+                (true, true, Never),
+                (false, true, Saved),
+                (false, true, Session),
+                (true, false, Ask),
+                (false, true, Ask),
+                (false, true, Ask),
+            ]
+        );
+        assert_eq!(warnings.len(), 5, "{warnings:?}");
+    }
+
+    #[test]
+    fn an_unreadable_entry_marked_production_is_noticed() {
+        let seen = |v: Value| unreadable_production(Some(&v));
+        assert!(!unreadable_production(None));
+        assert!(!seen(
+            serde_json::json!([{"host": "a", "production": true}])
+        ));
+        assert!(!seen(serde_json::json!([{"host": "a", "port": 0}])));
+        assert!(seen(
+            serde_json::json!([{"host": "a", "port": 0, "production": true}])
+        ));
+        assert!(seen(
+            serde_json::json!([{"host": "a", "port": 0, "production": "yes"}])
+        ));
+        assert!(seen(serde_json::json!({"host": "a"})));
     }
 }
