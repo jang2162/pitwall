@@ -315,3 +315,82 @@ async fn an_unknown_revision_fails_with_gits_message_and_the_preview_is_invalid_
         .unwrap_err();
     assert_eq!(e.code, rpc_code::INVALID_PARAMS);
 }
+
+/// 마지막 커밋 취소(`apps/desktop/src/git/log/log-ops.ts` `undoLastCommit`): 부모로 soft reset 하고, [되돌리기] 로 다시 soft reset 한다.
+/// 커밋하지 않은 것까지 모두 그대로이고 같은 커밋이 돌아온다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn undoing_the_last_commit_keeps_every_change_and_brings_the_same_commit_back() {
+    let f = WriteFixture::new(true);
+    f.repo.commit_file("gone.txt", "gone\n", "base");
+    let parent = f.repo.head();
+    fs::remove_file(f.repo.root().join("gone.txt")).unwrap();
+    f.repo.write("new.txt", "committed\n");
+    let last = f.repo.commit_all("last");
+    let tree = f.repo.git(&["write-tree"]);
+    // 그 위에 스테이징한 것 · 하지 않은 것 · 추적하지 않는 것.
+    f.repo.write("README.md", "staged\n");
+    f.repo.git(&["add", "README.md"]);
+    let staged = f.repo.git(&["write-tree"]);
+    f.repo.write("new.txt", "edited\n");
+    f.repo.write("untracked.txt", "untracked\n");
+    assert_ne!(tree, staged);
+    let files = || ["README.md", "new.txt", "untracked.txt", "gone.txt"].map(|path| read(&f, path));
+    let before = files();
+
+    let guarded = |commit: &str, expected: &str| {
+        let mut p = params(&f, commit, ResetMode::Soft, Some(expected));
+        p.expected_ref = Some("refs/heads/main".into());
+        p
+    };
+    let undone = reset(f.write.clone(), f.caller(), guarded(&parent, &last))
+        .await
+        .unwrap();
+    assert_eq!(f.repo.head(), parent);
+    assert_eq!(
+        f.repo.git(&["write-tree"]),
+        staged,
+        "the index is untouched"
+    );
+    assert_eq!(files(), before);
+
+    // 그사이 다른 커밋이 올라간 브랜치 · 다른 브랜치는 취소하지 않는다.
+    for (expected, on) in [(&last, "refs/heads/main"), (&parent, "refs/heads/other")] {
+        let mut p = guarded(&parent, expected);
+        p.expected_ref = Some(on.into());
+        let e = reset(f.write.clone(), f.caller(), p).await.unwrap_err();
+        assert_eq!(e.code, rpc_code::CONFLICT, "{on}");
+    }
+
+    let moved = undone.moved.unwrap();
+    let (back, now) = (moved.previous.unwrap(), moved.current.unwrap());
+    reset(f.write.clone(), f.caller(), guarded(&back, &now))
+        .await
+        .unwrap();
+    assert_eq!(f.repo.head(), last);
+    assert_eq!(f.repo.git(&["write-tree"]), staged);
+    assert_eq!(files(), before);
+}
+
+/// 병합을 끝내지 않은 채로는 git 이 거절한다 — 화면의 판정과 부르는 사이에 병합이 시작돼도 잃는 것이 없다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_soft_reset_during_a_merge_is_refused_and_the_merge_stays() {
+    let f = WriteFixture::new(true);
+    f.repo.commit_file("c.txt", "base\n", "base");
+    f.repo.git(&["checkout", "--quiet", "-b", "theirs"]);
+    f.repo.commit_file("c.txt", "theirs\n", "theirs");
+    f.repo.checkout("main");
+    let parent = f.repo.head();
+    let last = f.repo.commit_file("c.txt", "ours\n", "ours");
+    let merge = f.repo.try_git_in(f.repo.root(), &["merge", "theirs"]);
+    assert!(!merge.status.success());
+    let unmerged = f.repo.git(&["ls-files", "-u"]);
+    reset(
+        f.write.clone(),
+        f.caller(),
+        params(&f, &parent, ResetMode::Soft, Some(&last)),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(f.repo.head(), last);
+    assert_eq!(f.repo.git(&["ls-files", "-u"]), unmerged);
+}

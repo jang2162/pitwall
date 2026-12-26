@@ -20,6 +20,9 @@ git-log-filter-branch = 브랜치
 # $count: 고른 브랜치 수
 git-log-filter-branch-count = 브랜치 { $count }개
 git-log-filter-author = 작성자
+git-log-filter-mine = 내 커밋만
+git-log-filter-mine-active = 내 커밋
+git-log-filter-mine-unknown = 이 저장소에 커밋 메일(user.email)이 설정되어 있지 않습니다
 git-log-filter-date = 날짜
 git-log-filter-since = 부터
 git-log-filter-until = 까지
@@ -86,6 +89,11 @@ git-log-menu-reset-mode = 이 커밋으로 reset --{ $mode }
 git-log-menu-copy-hash = 해시 복사
 git-log-menu-show-commit = 커밋 상세 탭으로 열기
 git-log-menu-compare = 두 커밋 비교 탭으로 열기
+git-log-menu-parent = 부모 커밋으로 이동
+git-log-menu-child = 자식 커밋으로 이동
+git-log-menu-no-parent = 첫 커밋이라 부모가 없습니다
+git-log-menu-no-child = 이 목록에 자식 커밋이 없습니다
+git-log-menu-undo-commit = 마지막 커밋 취소…
 # $source: 끈 라벨, $target: 놓은 자리
 git-log-menu-merge = { $source } → { $target } merge
 # $target: 지금 브랜치가 아닌 놓은 자리
@@ -127,3 +135,23 @@ git-log-reveal-missing = Git 로그에 없는 커밋입니다
 git-log-reveal-missing-body = { $rev }: 어느 브랜치, 태그, HEAD에도 포함되지 않습니다
 # $message: Host 의 오류 원문
 git-log-reveal-failed = 커밋을 찾지 못했습니다: { $message }
+
+## 마지막 커밋 취소(git/log/log-ops.ts `undoLastCommit`)
+
+git-log-undo-title = 마지막 커밋을 취소할까요?
+# $subject: 커밋 제목, $rev: 짧은 해시
+git-log-undo-body =
+    ‘{ $subject }’({ $rev }) 커밋을 취소합니다.
+    변경은 모두 스테이징된 채로 남습니다.
+# $refs: 이 커밋이 있는 원격 브랜치
+git-log-undo-pushed = 이미 푸시한 커밋입니다({ $refs }). 취소해도 원격에는 남고, 다시 푸시하려면 강제 푸시해야 합니다.
+git-log-undo-not-pushed = 아직 푸시하지 않은 커밋입니다.
+git-log-undo-push-unknown = 푸시한 커밋인지 확인하지 못했습니다.
+git-log-undo-confirm = 커밋 취소
+git-log-undo-keep = 그대로 두기
+git-log-undo-changed = 마지막 커밋이 바뀌어 취소하지 않았습니다
+git-log-undo-detached = 브랜치를 체크아웃하지 않은 상태에서는 취소할 수 없습니다
+git-log-undo-merge = 머지 커밋은 취소할 수 없습니다
+git-log-undo-root = 첫 커밋은 취소할 수 없습니다
+git-log-undo-shallow = 기록의 일부만 받은 저장소라 이전 커밋이 없습니다
+git-log-undo-busy = 진행 중인 병합이나 리베이스를 먼저 끝내세요

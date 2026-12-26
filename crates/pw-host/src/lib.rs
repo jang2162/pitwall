@@ -125,6 +125,7 @@ enum Flavor {
 ///   까닭이 없다(M7-10 리뷰 권고 6).
 /// - `openWith.` — 「다른 앱으로 열기」 는 그 머신에서 GUI 프로그램을 띄운다. 창 없는 원격 머신에서는 뜻이 없다(M7-04 리뷰 권고 4).
 /// - `cli.` — 「Shell 명령 설치」 안내(`cli.status`)는 Desktop 앱의 것이다. Relay 는 설치할 Shell 명령이 없다.
+/// - `git.trashUntracked` — 휴지통은 사람이 앉은 컴퓨터의 것이다. 창 없는 원격 머신에서는 사람이 되찾을 길이 없다.
 /// - `mcp.clients.` — 에이전트 클라이언트 자동 등록(19-v1-plan V1-23)은 그 머신의 사람이 설정 창에서 한다. Relay 에는 설정 창이 없다.
 /// - `remote.` — 원격 호스트 · 연결 관리(`pw_remote` — 18-m7-plan M7-08)는 Desktop 의 것이다. Relay 는 다른 머신에 붙지 않는다.
 /// - `sync.` — 기기 간 설정 동기화(19-v1-plan V1-29)는 사람이 그 기기의 설정 창에서 하는 일이다. 링크로 붙은 다른 기기가 이 머신의
@@ -132,6 +133,7 @@ enum Flavor {
 pub const RELAY_EXCLUDED_PREFIXES: &[&str] = &[
     "bundle.",
     "cli.",
+    "git.trashUntracked",
     "mcp.clients.",
     "openWith.",
     "remote.",

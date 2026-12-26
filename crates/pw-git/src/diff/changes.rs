@@ -1,5 +1,6 @@
 //! `git.diff`: 두 쪽의 바뀐 파일 목록과 파일별 hunk.
 //!
+//! - 커밋 ↔ 작업 트리는 짝을 정한 파일 하나만 견준다(`GitDiffParams::pair`). 추적하지 않는 파일도 된다.
 //! - 커밋 ↔ 커밋 · 커밋 ↔ index 는 커밋의 트리를 index 꼴로 펴서 두 index 를 견준다(gix 의 `diff::index`, `git status` 의 HEAD ↔
 //!   index 와 같은 길). 이름 바뀜은 gix 의 추적기로 찾는다 — `git diff --find-renames` 와 같은 기준(내용 50% 이상, 복사는 찾지 않음,
 //!   후보 1000개 상한). 비율 계산은 git 과 달라 경계에 가까운 짝은 갈릴 수 있다.
@@ -130,6 +131,10 @@ enum Pair {
         old: Option<(ObjectId, ObjectId)>,
     },
     IndexWorkTree,
+    /// 커밋의 파일 하나 ↔ 작업 트리의 파일 하나(`GitDiffParams::pair` 로만).
+    TreeWorkTree {
+        old: (ObjectId, ObjectId),
+    },
 }
 
 /// `git.diff` 를 연 저장소에서.
@@ -138,17 +143,23 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
     let pair = pair(repo, params)?;
     let filter = PathFilter::new(params.paths.as_deref())?;
     if let Some(files) = &params.pair {
-        if !matches!(pair, Pair::Trees { .. }) || params.paths.is_some() {
+        if !matches!(pair, Pair::Trees { .. } | Pair::TreeWorkTree { .. }) || params.paths.is_some()
+        {
             return Err(RpcError::invalid_params(
-                "`pair` compares one file of two commits: use it with a commit as `to` and without `paths`",
+                "`pair` compares one file of two commits, or of a commit and the working tree: use it without `paths`",
             ));
         }
         PathFilter::new(Some(&[files.old_path.clone(), files.new_path.clone()]))?;
+    } else if matches!(pair, Pair::TreeWorkTree { .. }) {
+        return Err(RpcError::invalid_params(
+            "a commit and the working tree are compared one file at a time: give `pair`",
+        ));
     }
     let (old_commit, new_commit) = match &pair {
         Pair::Trees { old, new } => (old.map(|(c, _)| c), Some(new.0)),
         Pair::TreeIndex { old } => (old.map(|(c, _)| c), None),
         Pair::IndexWorkTree => (None, None),
+        Pair::TreeWorkTree { old } => (Some(old.0), None),
     };
     let objects = Counted {
         inner: &repo.objects,
@@ -157,13 +168,14 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
     };
     let work_tree = &opened.target.work_tree;
     let roots = match pair {
-        Pair::IndexWorkTree => WorktreeRoots {
+        Pair::IndexWorkTree | Pair::TreeWorkTree { .. } => WorktreeRoots {
             old_root: None,
             new_root: Some(work_tree.clone()),
         },
         _ => WorktreeRoots::default(),
     };
-    let worktree = matches!(pair, Pair::IndexWorkTree).then(|| WorkTree::new(work_tree));
+    let mut worktree = matches!(pair, Pair::IndexWorkTree | Pair::TreeWorkTree { .. })
+        .then(|| WorkTree::new(work_tree));
     let mut cache = repo
         .diff_resource_cache(Mode::ToGit, roots)
         .map_err(internal)?;
@@ -184,7 +196,17 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
             index_changes(repo, lhs, rhs, &filter, &mut cache, &objects)?
         }
         Pair::IndexWorkTree => worktree_changes(opened, &filter, worktree.as_ref())?,
+        Pair::TreeWorkTree { old } => {
+            let lhs = tree_state(repo, Some(old.1))?;
+            match (&params.pair, worktree.as_mut()) {
+                (Some(files), Some(worktree)) => pair_on_disk(opened, &lhs, worktree, files)?
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            }
+        }
     };
+    let on_disk = params.pair.is_some() && worktree.is_some();
     cache.clear_resource_cache_keep_allocation();
     entries.sort_by(|a, b| a.path().cmp(b.path()));
 
@@ -206,6 +228,19 @@ pub fn diff(opened: &Opened, params: &GitDiffParams, stats: &Stats) -> Result<Gi
             &mut budget,
         );
         cache.clear_resource_cache_keep_allocation();
+        // 디스크의 내용은 읽어 봐야 같은지 안다. 같으면 바뀐 것이 없다.
+        if on_disk
+            && file.status == FileStatus::Modified
+            && file.old_mode == file.new_mode
+            && file.added == 0
+            && file.removed == 0
+            && file.error.is_none()
+            && !file.binary
+            && !file.too_large
+            && file.submodule.is_none()
+        {
+            continue;
+        }
         // `git diff -w` 는 공백만 바뀐 파일을 목록에서도 뺀다(이름 · 모드가 바뀐 것은 남긴다).
         if params.ignore_whitespace
             && file.status == FileStatus::Modified
@@ -269,7 +304,7 @@ pub fn without_safecrlf(repo: &mut gix::Repository) -> Result<(), RpcError> {
 fn pair(repo: &gix::Repository, params: &GitDiffParams) -> Result<Pair, RpcError> {
     let invalid = || {
         RpcError::invalid_params(
-            "unsupported diff sides: use commit↔commit (or a commit and its first parent, or the empty tree and a commit), commit↔index, or index↔workTree",
+            "unsupported diff sides: use commit↔commit (or a commit and its first parent, or the empty tree and a commit), commit↔index, index↔workTree, or one file (`pair`) of commit↔workTree",
         )
     };
     match (&params.from, &params.to) {
@@ -319,6 +354,12 @@ fn pair(repo: &gix::Repository, params: &GitDiffParams) -> Result<Pair, RpcError
             })
         }
         (None | Some(DiffSide::Index), DiffSide::WorkTree) => Ok(Pair::IndexWorkTree),
+        (Some(DiffSide::Commit { rev }), DiffSide::WorkTree) => {
+            let commit = super::commit(repo, rev)?;
+            Ok(Pair::TreeWorkTree {
+                old: (commit.id, tree_of(&commit)?),
+            })
+        }
         _ => Err(invalid()),
     }
 }
@@ -371,6 +412,55 @@ fn fixed_pair(
         mode_only: false,
         dirty: false,
     })
+}
+
+/// 커밋의 `oldPath` ↔ 작업 트리의 `newPath`. 추적하지 않는 파일도 본다(사람이 고른 경로 하나다). 폴더 · 특수 파일은 없는 것으로 본다.
+fn pair_on_disk(
+    opened: &Opened,
+    lhs: &gix::index::State,
+    worktree: &mut WorkTree,
+    files: &GitDiffPair,
+) -> Result<Option<Entry>, RpcError> {
+    let old = side_at(lhs, files.old_path.as_str().into());
+    let path: &BStr = files.new_path.as_str().into();
+    let refused = |e: String| RpcError::invalid_params(e);
+    // 링크로 보고 판정해 든 폴더만 본다 — 링크가 아니면 내용을 읽기 전에 [`contents`] 가 파일까지 다시 판정한다.
+    let place = worktree.check(path, IndexMode::SYMLINK).map_err(refused)?;
+    let new = std::fs::symlink_metadata(&place)
+        .ok()
+        .filter(|m| m.is_file() || m.file_type().is_symlink())
+        .map(|m| Side {
+            path: path.to_owned(),
+            mode: disk_mode(&opened.repo, &m, old.as_ref()),
+            id: None,
+        });
+    let index = opened.repo.index_or_empty().map_err(internal)?;
+    worktree.index_id = index.entry_by_path(path).map(|e| e.id);
+    let status = match (&old, &new) {
+        (None, None) => return Ok(None),
+        (None, Some(_)) => FileStatus::Added,
+        (Some(_), None) => FileStatus::Deleted,
+        (Some(o), Some(n)) if class(o.mode) != class(n.mode) => FileStatus::TypeChanged,
+        (Some(o), Some(n)) if o.path != n.path => FileStatus::Renamed,
+        _ => FileStatus::Modified,
+    };
+    Ok(Some(Entry {
+        status,
+        old,
+        new,
+        mode_only: false,
+        dirty: false,
+    }))
+}
+
+/// 디스크 파일의 모드. 실행 비트를 믿지 않는 저장소(`core.fileMode=false`, Windows)에서는 옛 쪽의 것을 따른다.
+fn disk_mode(repo: &gix::Repository, meta: &std::fs::Metadata, old: Option<&Side>) -> IndexMode {
+    let mode = file_mode(meta);
+    let trusts_bit = cfg!(unix) && repo.config_snapshot().boolean("core.fileMode") != Some(false);
+    match old {
+        Some(old) if !trusts_bit && class(old.mode) == 0 && class(mode) == 0 => old.mode,
+        _ => mode,
+    }
 }
 
 /// 두 index 꼴의 차이(이름 바뀜 포함). 거르기는 이름 바뀜을 찾기 전에 한다.
@@ -724,6 +814,8 @@ fn submodule_dirty(repo: &gix::Repository) -> Result<bool, RpcError> {
 pub(crate) struct WorkTree {
     dir: PathBuf,
     roots: Roots,
+    /// 견주는 파일의 index 항목. 옛 쪽이 index 가 아닐 때만 준다([`contents`]).
+    index_id: Option<ObjectId>,
 }
 
 impl WorkTree {
@@ -731,6 +823,7 @@ impl WorkTree {
         Self {
             dir: dir.to_path_buf(),
             roots: Roots::new([dir.to_path_buf()]),
+            index_id: None,
         }
     }
 
@@ -907,7 +1000,7 @@ fn contents(
     // 작업 트리 쪽에는 같은 경로의 index 항목 id 를 준다. 내용은 여전히 디스크에서 읽고(작업 트리 쪽은 캐시를 경로로 찾는다), gix 는
     // 그 id 로 index 의 내용을 보아 git 처럼 「index 의 그 파일에 CRLF 가 있으면 줄바꿈을 바꾸지 않는다」(`core.autocrlf` 의 안전
     // 규칙)를 판정한다 — null id 면 그 판정 없이 CRLF 로 커밋된 파일의 모든 줄을 LF 로 바꿔 견준다.
-    let index_id = worktree.and(entry.old.as_ref().and_then(|s| s.id));
+    let index_id = worktree.and_then(|w| w.index_id.or(entry.old.as_ref().and_then(|s| s.id)));
     let set = |cache: &mut Platform, side: &Option<Side>, which: ResourceKind| {
         let result = match side {
             Some(s) => {

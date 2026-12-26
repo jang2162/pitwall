@@ -57,6 +57,24 @@ impl Mailmap {
     }
 }
 
+impl Mailmap {
+    /// 사람의 메일을 로그의 작성자에 보이는 메일로 바꾼다.
+    pub fn email(&self, name: &str, email: &str) -> String {
+        match &self.0 {
+            Some(map) => map
+                .resolve_cow(gix::actor::SignatureRef {
+                    name: name.into(),
+                    email: email.into(),
+                    time: "0 +0000",
+                })
+                .email
+                .to_str_lossy()
+                .into_owned(),
+            None => email.to_owned(),
+        }
+    }
+}
+
 /// 읽은 커밋의 글자(UTF-8, mailmap 적용, 자르기 전).
 pub struct Text {
     pub author_name: String,

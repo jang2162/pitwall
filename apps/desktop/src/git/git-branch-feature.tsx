@@ -8,7 +8,7 @@
 
 import type { Action } from "@pitwall/keymap";
 import type { GitWorktree } from "@pitwall/rpc-client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useFileDialogs } from "../file-tree/file-dialogs";
 import { useKeymap, useRegisterActions, useSearchSource } from "../keymap/keymap-provider";
@@ -18,7 +18,7 @@ import { activeWorktree } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
 import { useHost } from "../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
-import { createBranchOps } from "./branch-ops";
+import { createBranchOps, windowBranchOps } from "./branch-ops";
 import { BranchPopup, VcsPopup } from "./branch-popup";
 import { branchSearchSource } from "./branch-search";
 import { GitBranchWatch, windowBranch } from "./branch-state";
@@ -142,6 +142,13 @@ export function GitBranchFeature({ projectId, state }: { projectId: string; stat
     [T, state],
   );
   useRegisterActions(actions);
+
+  useEffect(() => {
+    windowBranchOps.setState({ ops });
+    return () => {
+      if (windowBranchOps.getState().ops === ops) windowBranchOps.setState({ ops: undefined });
+    };
+  }, [ops]);
 
   const source = useMemo(() => branchSearchSource(() => ops), [ops]);
   useSearchSource(source);

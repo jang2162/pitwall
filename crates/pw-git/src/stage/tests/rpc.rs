@@ -150,6 +150,7 @@ async fn no_method_is_an_mcp_tool_and_every_method_is_owner_only() {
             "git.stash.list",
             "git.stash.pop",
             "git.stash.push",
+            "git.trashUntracked",
             "git.unstage",
             "git.unstageLines",
         ]

@@ -112,3 +112,15 @@ git-commit-action-open = 커밋…
 git-commit-action-run = 커밋 실행
 git-commit-action-run-and-push = 커밋 후 푸시
 git-commit-action-rollback = 변경 사항 버리기
+
+## 추적되지 않는 파일을 휴지통으로(git/commit/commit-ops.ts `trash`)
+
+git-commit-trash = 휴지통으로 이동…
+git-commit-trash-title = 추적되지 않는 파일 { $count }개를 휴지통으로 이동할까요?
+git-commit-trash-body = 커밋한 적이 없는 파일이라 Git으로는 되돌릴 수 없습니다. 휴지통에서 복원할 수 있습니다.
+git-commit-trash-danger = Git으로 되돌릴 수 없는 작업
+git-commit-trash-confirm = 휴지통으로 이동
+git-commit-trash-repository = 별도 저장소라 휴지통으로 이동할 수 없습니다
+git-commit-trash-other-machine = 다른 머신의 파일은 휴지통으로 이동할 수 없습니다
+git-commit-trash-kept = 그사이 상태가 바뀐 파일 { $count }개는 그대로 두었습니다
+git-commit-trash-failed = 휴지통으로 이동하지 못한 파일 { $count }개는 그대로 두었습니다

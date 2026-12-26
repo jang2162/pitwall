@@ -1657,3 +1657,236 @@ it("has a handle between each of the four panes", async () => {
   );
   expect(names).toEqual(["브랜치 목록 너비", "커밋 상세 너비", "변경 파일 높이"]);
 });
+
+async function closeMenu() {
+  await press({ key: "Escape", code: "Escape" });
+  await menuClosed();
+}
+const callsOf = (method: string) => host.calls.filter((c) => c.method === method);
+const inDialog = () => document.querySelector<HTMLElement>("[data-testid=git-confirm-dialog]");
+const detailHash = () => callsOf("git.show").at(-1)?.params.rev;
+
+it("opens a changed file's diff on double click", async () => {
+  await openFiles();
+  await mouse(changed("src/main/Repo.kt"), "dblclick");
+  await vi.waitFor(() =>
+    expect(
+      callsOf("git.diff").some(
+        (c) =>
+          (c.params.to as { rev?: string }).rev === hashOf(1) &&
+          JSON.stringify(c.params.paths) === '["src/main/Repo.kt"]',
+      ),
+    ).toBe(true),
+  );
+  // 그 리비전의 파일이 아니다.
+  expect(ran).toEqual([]);
+});
+
+it("compares a commit's file with the one in the working folder, unless it is gone", async () => {
+  workTreeHas("/work/demo/src/main/App.kt");
+  await openFiles();
+  await mouse(changed("src/main/Repo.kt"), "contextmenu");
+  await vi.waitFor(() => expect(disabled("작업 폴더의 파일과 비교")).toBe(true));
+  expect(reason("작업 폴더의 파일과 비교")).toContain("지금 작업 폴더에 없는 파일입니다");
+  await closeMenu();
+  await mouse(changed("src/main/App.kt"), "contextmenu");
+  await vi.waitFor(() => expect(disabled("작업 폴더의 파일과 비교")).toBe(false));
+  await mouse(menuItem("작업 폴더의 파일과 비교")!, "click");
+  await menuClosed();
+  await vi.waitFor(() =>
+    expect(callsOf("git.diff").at(-1)!.params).toMatchObject({
+      from: { kind: "commit", rev: hashOf(1) },
+      to: { kind: "workTree" },
+      pair: { oldPath: "src/main/App.kt", newPath: "src/main/App.kt" },
+    }),
+  );
+});
+
+it("goes to the parent and the child with the arrow keys and the menu", async () => {
+  await openLog();
+  const rows = host.rows as LogRow[];
+  const at = rows.findIndex((r, i) => i > 0 && r.parents.length === 1);
+  await clickRow(at);
+  list()!.focus();
+  await press({ key: "ArrowRight", code: "ArrowRight" }, list());
+  await vi.waitFor(() => expect(detailHash()).toBe(rows[at]!.parents[0]));
+  await press({ key: "ArrowLeft", code: "ArrowLeft" }, list());
+  await vi.waitFor(() =>
+    expect(rows.find((r) => r.hash === detailHash())!.parents).toContain(rows[at]!.parents[0]),
+  );
+  // 맨 위 줄에는 자식이 없다.
+  await mouse(list()!, "contextmenu", 400, rowY(0));
+  expect(disabled("자식 커밋으로 이동")).toBe(true);
+  expect(reason("자식 커밋으로 이동")).toContain("이 목록에 자식 커밋이 없습니다");
+});
+
+it("shows only my commits by the whole email, also while the filter is a regular expression", async () => {
+  host.answers.set("git.identity", { email: "me+x@example.com" });
+  await openLog();
+  await mouse(buttonText("작성자")!, "click");
+  const mine = await vi.waitFor(() => {
+    const label = [...document.querySelectorAll("label")].find(
+      (l) => l.textContent === "내 커밋만",
+    );
+    if (!label) throw new Error("no checkbox");
+    return label.querySelector("input")!;
+  });
+  await act(async () => mine.click());
+  await vi.waitFor(() =>
+    expect(logCalls().at(-1)!.params.filter).toMatchObject({ author: "<me+x@example.com>" }),
+  );
+  expect(buttonText("내 커밋")).toBeDefined();
+  await act(async () =>
+    document.querySelector<HTMLElement>('button[aria-label="정규식"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(logCalls().at(-1)!.params.filter).toMatchObject({
+      author: String.raw`<me\+x@example\.com>`,
+      regex: true,
+    }),
+  );
+});
+
+it("offers the branch popup's actions on a branch of the panel, by that branch's full name", async () => {
+  host.answers.set("git.merge", {
+    workTree: "/work/demo",
+    outcome: "upToDate",
+    head: null,
+    moved: null,
+    operation: null,
+  });
+  await openLog();
+  const panel = (ref: string) => document.querySelector<HTMLElement>(`[data-ref="${ref}"]`)!;
+  const items = () =>
+    [...document.querySelectorAll("[role=menuitem]")].map((e) => e.textContent ?? "");
+  await mouse(panel("refs/heads/feat/x"), "contextmenu");
+  await vi.waitFor(() => expect(items()).toHaveLength(7));
+  await mouse(menuItem("삭제")!, "click");
+  await menuClosed();
+  await vi.waitFor(() =>
+    expect(callsOf("git.branch.delete")[0]!.params).toMatchObject({ name: "feat/x", force: false }),
+  );
+  // 지금 브랜치는 지우거나 합칠 수 없다.
+  await mouse(panel("refs/heads/main"), "contextmenu");
+  await vi.waitFor(() => expect(items()).toHaveLength(2));
+  expect(menuItem("삭제")).toBeUndefined();
+});
+
+/** HEAD 의 커밋과 그 부모. */
+function lastCommit(over: Record<string, unknown> = {}) {
+  host.answers.set("git.show", (p: { rev: string }) => ({
+    commit: p.rev,
+    tree: "t",
+    parents: [hashOf(1)],
+    shallow: false,
+    author: { name: "Kim", email: "kim@example.com", time: 1, offset: 0 },
+    committer: { name: "Kim", email: "kim@example.com", time: 1, offset: 0 },
+    message: "feat: add invoice\n\nbody\n",
+    head: true,
+    refs: [],
+    ...over,
+  }));
+}
+const UNDO = "마지막 커밋 취소…";
+async function undoLast() {
+  await mouse(list()!, "contextmenu", 400, rowY(0));
+  await vi.waitFor(() => expect(menuItem(UNDO)).toBeDefined());
+  await mouse(menuItem(UNDO)!, "click");
+}
+
+it("undoes the last commit softly after naming it, and brings the same commit back", async () => {
+  (host.rows as LogRow[])[0] = { ...(host.rows as LogRow[])[0]!, parents: [hashOf(1)] };
+  lastCommit();
+  host.answers.set("git.reset", (p: { commit: string }) => ({
+    workTree: "/work/demo",
+    head: p.commit,
+    moved: {
+      refName: "refs/heads/main",
+      previous: p.commit === hashOf(1) ? hashOf(0) : hashOf(1),
+      current: p.commit,
+    },
+    lost: null,
+  }));
+  await openLog();
+  // HEAD 가 아닌 줄에는 없다.
+  await mouse(list()!, "contextmenu", 400, rowY(2));
+  expect(menuItem(UNDO)).toBeUndefined();
+  await closeMenu();
+  await undoLast();
+  await vi.waitFor(() => expect(inDialog()).not.toBeNull());
+  expect(callsOf("git.reset")).toHaveLength(0);
+  const text = await answerConfirm("커밋 취소");
+  expect(text).toContain("feat: add invoice");
+  expect(text).toContain("변경은 모두 스테이징된 채로 남습니다");
+  expect(text).toContain("아직 푸시하지 않은 커밋입니다");
+  await vi.waitFor(() =>
+    expect(callsOf("git.reset")[0]!.params).toEqual({
+      projectId: "p1",
+      worktree: null,
+      commit: hashOf(1),
+      mode: "soft",
+      expected: hashOf(0),
+      expectedRef: "refs/heads/main",
+    }),
+  );
+  await vi.waitFor(() => expect(buttonText("되돌리기")).toBeDefined());
+  await mouse(buttonText("되돌리기")!, "click");
+  await vi.waitFor(() =>
+    expect(callsOf("git.reset")[1]!.params).toMatchObject({
+      commit: hashOf(0),
+      mode: "soft",
+      expected: hashOf(1),
+      expectedRef: "refs/heads/main",
+    }),
+  );
+});
+
+it("warns that the last commit is pushed, and does nothing when refused", async () => {
+  (host.rows as LogRow[])[0] = { ...(host.rows as LogRow[])[0]!, parents: [hashOf(1)] };
+  lastCommit();
+  host.answers.set("git.containedIn", {
+    refs: [{ name: "origin/main", fullName: "refs/remotes/origin/main", kind: "remoteBranch" }],
+  });
+  await openLog();
+  await undoLast();
+  await vi.waitFor(() => expect(inDialog()?.textContent).toContain("이미 푸시한 커밋입니다"));
+  expect(inDialog()!.textContent).toContain("origin/main");
+  await answerConfirm("그대로 두기");
+  await settle();
+  expect(callsOf("git.reset")).toHaveLength(0);
+});
+
+it("undoes nothing when HEAD or an operation changed while the dialog was open", async () => {
+  (host.rows as LogRow[])[0] = { ...(host.rows as LogRow[])[0]!, parents: [hashOf(1)] };
+  lastCommit();
+  host.answers.set("git.reset", {
+    error: { code: ERROR_CODE.CONFLICT, message: "HEAD is no longer there", data: null },
+  });
+  await openLog();
+  await undoLast();
+  await answerConfirm("커밋 취소");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("마지막 커밋이 바뀌어 취소하지 않았습니다"),
+  );
+  expect(buttonText("되돌리기")).toBeUndefined();
+
+  await undoLast();
+  await vi.waitFor(() => expect(inDialog()).not.toBeNull());
+  host.answers.set("git.operation", { operation: { kind: "merge" } });
+  await answerConfirm("커밋 취소");
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain("진행 중인 병합이나 리베이스를 먼저 끝내세요"),
+  );
+  expect(callsOf("git.reset")).toHaveLength(1);
+
+  // 메뉴를 연 뒤 다른 곳에서 커밋했다: 누른 줄이 더는 마지막 커밋이 아니다.
+  host.answers.set("git.operation", { operation: null });
+  host.answers.set("git.refs", {
+    ...REFS,
+    head: { kind: "branch", name: "main", commit: "e".repeat(40) },
+  });
+  await undoLast();
+  await settle();
+  expect(inDialog()).toBeNull();
+  expect(callsOf("git.reset")).toHaveLength(1);
+});

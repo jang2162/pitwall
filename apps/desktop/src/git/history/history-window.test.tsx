@@ -740,3 +740,42 @@ it("keeps the rows that came before a failure and shows the Host's reason, not j
     FIXTURE.rows.slice(0, 2).map((r) => r.hash),
   );
 });
+
+it("compares two chosen versions of the file, each by its path at that commit", async () => {
+  await openHistoryFromTree();
+  const [newer, older] = [FIXTURE.rows[0]!, FIXTURE.rows.at(-1)!];
+  await mouse(historyRow(newer.hash), "contextmenu");
+  const compare = () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((e) =>
+      e.textContent?.startsWith("선택한 두 버전 비교"),
+    )!;
+  expect(compare().getAttribute("aria-disabled")).toBe("true");
+  expect(compare().textContent).toContain("버전을 두 개 선택하세요");
+  await press(compare(), { key: "Escape", code: "Escape" });
+  await menuClosed();
+
+  const pick = async (hash: string, init: PointerEventInit = {}) => {
+    await act(async () => {
+      historyRow(hash).dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, ...init }),
+      );
+    });
+    await settle();
+  };
+  // 옛것을 먼저 골라도 옛것 → 새것이다.
+  await pick(older.hash);
+  await pick(newer.hash, { metaKey: true });
+  await vi.waitFor(() =>
+    expect(host.calls.filter((c) => c.method === "git.diff").at(-1)!.params).toMatchObject({
+      from: { kind: "commit", rev: older.hash },
+      to: { kind: "commit", rev: newer.hash },
+      pair: { oldPath: older.path, newPath: newer.path },
+    }),
+  );
+  await mouse(historyRow(newer.hash), "contextmenu");
+  expect(compare().getAttribute("aria-disabled")).not.toBe("true");
+  await mouse(compare(), "click");
+  await menuClosed();
+  const title = `(${older.hash.slice(0, 7)} → ${newer.hash.slice(0, 7)})`;
+  await vi.waitFor(() => expect(tabHeader(title)).toBeDefined());
+});

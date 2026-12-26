@@ -15,7 +15,16 @@
 // - 충돌로 멈추면(`outcome: stopped`) 경고 알림만 — 계속 · 중단은 커밋 툴 윈도우(M2-11 · M2-16)의 몫이다. git 이 거절하면 그
 //   원문을 오류 알림의 본문에 둔다.
 
-import type { GitLostChanges, GitRefMove, LogRef, ResetMode, RpcClient } from "@pitwall/rpc-client";
+import {
+  ERROR_CODE,
+  type GitLostChanges,
+  type GitRefMove,
+  type LogRef,
+  type RepoHead,
+  type ResetMode,
+  RpcCallError,
+  type RpcClient,
+} from "@pitwall/rpc-client";
 
 import type { NameQuestion } from "../../file-tree/file-ops";
 import type { NotificationInput } from "../../notifications/notifications";
@@ -92,6 +101,21 @@ export function refNameProblem(name: string, strings: GitLogStrings["dialog"]): 
     [...name].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)
   )
     return strings.nameInvalid;
+  return undefined;
+}
+
+export type UndoCommitProblem = keyof GitLogStrings["undoCommit"]["problem"];
+
+/** 이 커밋을 마지막 커밋으로서 취소할 수 없는 까닭. */
+export function undoCommitProblem(
+  state: { head: RepoHead | null; busy: boolean },
+  parents: number,
+  shallow = false,
+): UndoCommitProblem | undefined {
+  if (state.busy) return "busy";
+  if (state.head?.kind !== "branch") return "detached";
+  if (parents > 1) return "merge";
+  if (parents === 0) return shallow ? "shallow" : "root";
   return undefined;
 }
 
@@ -298,6 +322,74 @@ export class LogOps {
         lost = conflict.lost;
         fingerprint = conflict.fingerprint ?? null;
       }
+    }
+  }
+
+  /**
+   * 마지막 커밋 취소: 커밋만 물리고 변경은 스테이징된 채 남긴다(`reset --soft` 부모). `hash` 는 누른 줄의 커밋이다. 무엇을 취소하는지는 지금의
+   * HEAD 를 다시 읽어 보이고, 확인하는 동안 HEAD 가 움직였으면 Host 가 잠금 안에서 거절한다.
+   */
+  async undoLastCommit(hash: string, label: string) {
+    const U = this.deps.strings.undoCommit;
+    const { client } = this.deps;
+    const warn = (title: string) => this.deps.notify({ level: "warning", title });
+    const last = await this.run(label, async () => {
+      const [refs, { operation }, show] = await Promise.all([
+        client.call("git.refs", this.base),
+        client.call("git.operation", this.base),
+        client.call("git.show", { ...this.base, rev: hash }),
+      ]);
+      return { head: refs.head, operation, show };
+    });
+    if (!last) return;
+    const { head, show } = last;
+    const problem = undoCommitProblem(
+      { head, busy: last.operation !== null },
+      show.parents.length,
+      show.shallow,
+    );
+    if (problem) return warn(U.problem[problem]);
+    if (head?.kind !== "branch" || head.commit !== show.commit) return warn(U.changed);
+    // 원격 추적 브랜치 가운데 이 커밋을 담은 것. 묻지 못했으면 모른다고 적는다.
+    const pushed = await client.call("git.containedIn", { ...this.base, rev: show.commit }).then(
+      ({ refs }) => refs.filter((r) => r.kind === "remoteBranch").map((r) => r.name),
+      () => undefined,
+    );
+    const risky = pushed === undefined || pushed.length > 0;
+    const push =
+      pushed === undefined
+        ? U.pushUnknown
+        : pushed.length > 0
+          ? U.pushed(pushed.slice(0, 3).join(", ") + (pushed.length > 3 ? ", …" : ""))
+          : U.notPushed;
+    const body = U.body(show.message.split("\n", 1)[0]!, short(show.commit));
+    const ok = await this.deps.confirm({
+      title: U.title,
+      body: risky ? body : `${body}\n${push}`,
+      ...(risky && { warning: push, danger: true, dangerLabel: push }),
+      confirm: U.confirm,
+      cancel: U.keep,
+    });
+    if (!ok) return;
+    const now = await this.run(label, () => client.call("git.operation", this.base));
+    if (!now) return;
+    if (now.operation) return warn(U.problem.busy);
+    try {
+      const result = await client.call("git.reset", {
+        ...this.base,
+        commit: show.parents[0]!,
+        mode: "soft",
+        expected: show.commit,
+        expectedRef: `refs/heads/${head.name}`,
+      });
+      if (result.moved) this.deps.moved(result.moved, { kind: "head", mode: "soft" });
+    } catch (e) {
+      if (e instanceof RpcCallError && e.code === ERROR_CODE.CONFLICT) return warn(U.changed);
+      this.deps.notify({
+        level: "error",
+        title: this.deps.strings.result.failed(label),
+        body: errorText(e),
+      });
     }
   }
 

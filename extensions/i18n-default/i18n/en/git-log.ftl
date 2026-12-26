@@ -23,6 +23,9 @@ git-log-filter-branch-count = { $count ->
        *[other] { $count } branches
     }
 git-log-filter-author = Author
+git-log-filter-mine = My commits only
+git-log-filter-mine-active = My commits
+git-log-filter-mine-unknown = This repository has no commit email (user.email)
 git-log-filter-date = Date
 git-log-filter-since = From
 git-log-filter-until = To
@@ -98,6 +101,11 @@ git-log-menu-reset-mode = Reset to This Commit --{ $mode }
 git-log-menu-copy-hash = Copy Hash
 git-log-menu-show-commit = Open Commit Details in a Tab
 git-log-menu-compare = Compare the Two Commits in a Tab
+git-log-menu-parent = Go to Parent Commit
+git-log-menu-child = Go to Child Commit
+git-log-menu-no-parent = This is the first commit and has no parent
+git-log-menu-no-child = The child commit is not in this list
+git-log-menu-undo-commit = Undo Last Commit…
 # $source: the dragged label, $target: where it was dropped
 git-log-menu-merge = Merge { $source } into { $target }
 # $target: a drop target that is not the current branch
@@ -139,3 +147,23 @@ git-log-reveal-missing = The commit is not in the Git log
 git-log-reveal-missing-body = { $rev } is not reachable from any branch, tag or HEAD
 # $message: the Host's error text
 git-log-reveal-failed = Could not find the commit: { $message }
+
+## Undo Last Commit (git/log/log-ops.ts `undoLastCommit`)
+
+git-log-undo-title = Undo the Last Commit?
+# $subject: commit subject, $rev: short hash
+git-log-undo-body =
+    This undoes the commit “{ $subject }” ({ $rev }).
+    All of its changes stay staged.
+# $refs: remote branches that contain the commit
+git-log-undo-pushed = This commit is already pushed ({ $refs }). It stays on the remote, and pushing again needs a force push.
+git-log-undo-not-pushed = This commit has not been pushed yet.
+git-log-undo-push-unknown = Could not check whether this commit was pushed.
+git-log-undo-confirm = Undo Commit
+git-log-undo-keep = Keep Commit
+git-log-undo-changed = The last commit changed, so nothing was undone
+git-log-undo-detached = Cannot undo while no branch is checked out
+git-log-undo-merge = A merge commit cannot be undone
+git-log-undo-root = The first commit cannot be undone
+git-log-undo-shallow = This repository has only part of its history, so there is no earlier commit
+git-log-undo-busy = Finish the merge or rebase in progress first

@@ -415,6 +415,7 @@ task-title-git-commit = git 커밋하는 중
 task-title-git-stage = 변경 사항 스테이징하는 중
 task-title-git-unstage = 스테이징 해제하는 중
 task-title-git-discard = 변경 사항 버리는 중
+task-title-git-trash-untracked = 추적되지 않는 파일을 휴지통으로 이동하는 중
 task-title-git-stash-push = stash 만드는 중
 task-title-git-stash-apply = stash 적용하는 중
 task-title-git-stash-pop = stash 꺼내는 중
@@ -991,6 +992,7 @@ pane-find-preview = 미리보기 높이
 git-files-open = 파일 열기
 git-files-open-revision = 이 리비전의 파일 열기
 git-files-diff = diff 열기
+git-files-diff-local = 작업 폴더의 파일과 비교
 git-files-copy-name = 파일 이름 복사
 git-files-select-all = 파일 모두 선택
 # $count: 고른 파일 수. 메뉴의 접근성 이름

@@ -7,7 +7,8 @@
 //   새」 를 단다(`git.renamed` 색). 그때 경로가 지금 경로와 다른 행은 툴팁에 그 경로를 적는다.
 // - diff 는 M2-15 의 diff 뷰(changes-view.tsx)다: 그 커밋과 첫 부모(루트 커밋은 빈 트리)를 **그 커밋에서의 경로**(이름 바뀜이면
 //   옛 경로도)로 거른 `git.diff`. 더블클릭 · `Enter` 는 같은 diff 를 탭으로 연다(params.git 의 `diff`).
-// - 우클릭: Git 로그에서 선택(`git.log.reveal`) · 커밋 상세(`git.showCommit`) · diff 탭 · 리비전의 파일(`git.openRevisionFile`,
+// - 여럿 고르기는 ⌘클릭 · ⇧클릭 · ⇧화살표다. 둘을 고르면 아래에 두 버전의 차이를 보인다(옛것 → 새것, 저마다 그때 경로로).
+// - 우클릭: 선택한 두 버전 비교 · Git 로그에서 선택(`git.log.reveal`) · 커밋 상세(`git.showCommit`) · diff 탭 · 리비전의 파일(`git.openRevisionFile`,
 //   지운 커밋은 끈다) · 해시 복사. 다른 행의 액션은 이 창에 있을 때만 둔다(`isAvailable`).
 
 import { useI18n } from "../../i18n/i18n-provider";
@@ -17,6 +18,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useKeymap } from "../../keymap/keymap-provider";
+import { keymapPlatform } from "../../keymap/platform";
 import { Split } from "../../ui/split";
 import { useProjectStrings } from "../../layout/strings";
 import { useNotify } from "../../notifications/notifications";
@@ -24,6 +26,15 @@ import { useHost, targetProjectId } from "../../rpc/host";
 import { ChangesView } from "../documents/changes-view";
 import { openGitDocument } from "../documents/git-documents";
 import { type FileRequest, useFileList } from "../files/file-menu";
+import {
+  keep,
+  NOTHING,
+  pick,
+  pickAll,
+  type Picked,
+  type PickMode,
+  pickMode,
+} from "../files/selection";
 import type { GitDocumentSpec } from "../documents/spec";
 import { HistoryModel, type HistorySource } from "./history-model";
 import { type GitHistoryStrings, useGitHistoryStrings } from "./strings";
@@ -68,6 +79,20 @@ export function rowPaths(row: FileHistoryRow): string[] {
   return row.oldPath !== null ? [row.path, row.oldPath] : [row.path];
 }
 
+/** 두 버전의 차이. `rows` 는 목록 차례(새것부터)다. */
+export function versionsSpec(
+  rows: readonly [FileHistoryRow, FileHistoryRow],
+): Extract<GitDocumentSpec, { kind: "pair" }> {
+  const [newer, older] = rows;
+  return {
+    kind: "pair",
+    from: { kind: "commit", rev: older.hash },
+    to: { kind: "commit", rev: newer.hash },
+    oldPath: older.path,
+    path: newer.path,
+  };
+}
+
 function RenameNote({ row, strings: T }: { row: FileHistoryRow; strings: GitHistoryStrings }) {
   if (row.oldPath === null) return null;
   const text =
@@ -94,10 +119,11 @@ function HistoryRow({
   current: string | undefined;
   start: number;
   strings: GitHistoryStrings;
-  onSelect(row: FileHistoryRow): void;
+  onSelect(row: FileHistoryRow, mode: PickMode): void;
   onOpen(row: FileHistoryRow): void;
 }) {
   const formatDate = useFormatDate();
+  const mac = keymapPlatform(navigator.userAgent) === "mac";
   const change = CHANGE[row.change];
   return (
     <div
@@ -108,7 +134,10 @@ function HistoryRow({
       data-path={row.path}
       title={row.path !== current ? T.pathAt(row.path) : undefined}
       onPointerDown={(e) => {
-        if (e.button === 0 || e.button === 2) onSelect(row);
+        const mode = pickMode(e, mac);
+        // 고른 줄을 우클릭하면 고른 것을 그대로 둔다.
+        if (e.button === 0) onSelect(row, mode);
+        else if (e.button === 2 && !selected) onSelect(row, "single");
       }}
       onDoubleClick={() => onOpen(row)}
       style={{
@@ -182,7 +211,7 @@ export function HistoryDocument({
   useSyncExternalStore(model.subscribe, model.getVersion);
   // 액션이 등록 · 해제되면 다시 그린다(메뉴 항목을 둘지가 바뀐다).
   useSyncExternalStore(registry.subscribe, registry.getVersion);
-  const [chosen, setChosen] = useState<string>();
+  const [state, setState] = useState<Picked>(NOTHING);
 
   const source: HistorySource | undefined = useMemo(
     () => (client && projectId ? { client, projectId, worktree } : undefined),
@@ -226,12 +255,20 @@ export function HistoryDocument({
   }, [model, source, path]);
 
   const rows = model.rows;
+  const keys = useMemo(() => rows.map((r) => r.hash), [rows]);
   // 고른 커밋은 해시로 든다. 목록에 없으면(처음 · 다시 받았더니 빠짐) 맨 위 행.
-  const index = Math.max(
-    0,
-    rows.findIndex((r) => r.hash === chosen),
-  );
+  const picked = useMemo(() => {
+    const has = new Set(keys);
+    const kept = keep(state, (k) => has.has(k));
+    return kept.selected.length === 0 && keys[0] !== undefined
+      ? pick(keys, NOTHING, keys[0], "single")
+      : kept;
+  }, [state, keys]);
+  const chosen = useMemo(() => new Set(picked.selected), [picked]);
+  const chosenRows = rows.filter((r) => chosen.has(r.hash));
+  const index = Math.max(0, keys.indexOf(picked.lead ?? ""));
   const row = rows[index];
+  const versions = chosenRows.length === 2 ? versionsSpec([chosenRows[0]!, chosenRows[1]!]) : null;
 
   const scroller = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
@@ -243,11 +280,12 @@ export function HistoryDocument({
     initialRect: { width: 800, height: 300 },
   });
 
-  const select = (next: number) => {
-    const r = rows[Math.min(rows.length - 1, Math.max(0, next))];
-    if (!r) return;
-    setChosen(r.hash);
-    virtual.scrollToIndex(rows.indexOf(r));
+  const select = (next: number, extend: boolean) => {
+    const to = Math.min(rows.length - 1, Math.max(0, next));
+    const key = keys[to];
+    if (key === undefined) return;
+    setState(pick(keys, picked, key, extend ? "range" : "single"));
+    virtual.scrollToIndex(to);
   };
   const openDiff = (r: FileHistoryRow) =>
     openGitDocument(
@@ -256,54 +294,84 @@ export function HistoryDocument({
       D.revisionTitle(baseName(r.path), short(r.hash)),
       worktree,
     );
-  const copyHash = (hash: string) =>
-    void navigator.clipboard.writeText(hash).then(
+  const openVersions = (spec: NonNullable<typeof versions>) =>
+    openGitDocument(
+      workspace,
+      spec,
+      `${baseName(spec.path)} (${T.compared(short(chosenRows[1]!.hash), short(chosenRows[0]!.hash))})`,
+      worktree,
+    );
+  const copyHashes = (of: readonly FileHistoryRow[]) =>
+    void navigator.clipboard.writeText(of.map((r) => r.hash).join("\n")).then(
       () => notify({ level: "info", title: T.copiedHash }),
       (e: unknown) => console.warn("[git] could not copy", e),
     );
 
-  /** 그 커밋에서의 파일(그때 경로 · 그때 내용 · 그때 diff)과 커밋의 항목. */
-  const request = (r: FileHistoryRow | undefined = row): FileRequest => ({
-    worktree,
-    noHistory: true,
-    files: r
-      ? [
-          {
-            path: r.path,
-            diff: rowDiffSpec(r),
-            ...(r.change !== "deleted" && { at: { rev: r.hash, path: r.path } }),
-          },
-        ]
-      : [],
-    extra: r && (
-      <>
-        {registry.isAvailable("git.log.reveal") && (
-          <MenuItem onSelect={() => registry.run("git.log.reveal", { rev: r.hash })}>
-            {T.rowMenu.reveal}
+  /** 고른 커밋에서의 파일(그때 경로 · 그때 내용 · 그때 diff)과 커밋의 항목. */
+  const request = (of: readonly FileHistoryRow[] = chosenRows): FileRequest => {
+    const one = of.length === 1 ? of[0] : undefined;
+    const reason = one ? undefined : T.rowMenu.one;
+    return {
+      worktree,
+      noHistory: true,
+      files: of.map((r) => ({
+        path: r.path,
+        now: path,
+        diff: rowDiffSpec(r),
+        ...(r.change !== "deleted" && { at: { rev: r.hash, path: r.path } }),
+      })),
+      extra: (
+        <>
+          <MenuItem
+            disabled={!versions || of.length !== 2}
+            disabledReason={of.length === 2 ? undefined : T.rowMenu.compareTwo}
+            textValue={T.rowMenu.compare}
+            onSelect={() => versions && openVersions(versions)}
+          >
+            {T.rowMenu.compare}
           </MenuItem>
-        )}
-        {registry.isAvailable("git.showCommit") && (
-          <MenuItem onSelect={() => registry.run("git.showCommit", { rev: r.hash })}>
-            {T.rowMenu.showCommit}
-          </MenuItem>
-        )}
-        <MenuItem onSelect={() => copyHash(r.hash)}>{T.rowMenu.copyHash}</MenuItem>
-      </>
-    ),
-  });
-  const list = useFileList(request);
+          {registry.isAvailable("git.log.reveal") && (
+            <MenuItem
+              disabled={!one}
+              disabledReason={reason}
+              textValue={T.rowMenu.reveal}
+              onSelect={() => one && registry.run("git.log.reveal", { rev: one.hash })}
+            >
+              {T.rowMenu.reveal}
+            </MenuItem>
+          )}
+          {registry.isAvailable("git.showCommit") && (
+            <MenuItem
+              disabled={!one}
+              disabledReason={reason}
+              textValue={T.rowMenu.showCommit}
+              onSelect={() => one && registry.run("git.showCommit", { rev: one.hash })}
+            >
+              {T.rowMenu.showCommit}
+            </MenuItem>
+          )}
+          <MenuItem onSelect={() => copyHashes(of)}>{T.rowMenu.copyHash}</MenuItem>
+        </>
+      ),
+    };
+  };
+  const list = useFileList(
+    () => request(),
+    () => setState(pickAll(keys, picked)),
+  );
 
   const page = () => Math.max(1, Math.floor((scroller.current?.clientHeight ?? 0) / ROW_HEIGHT));
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (row && list.openMenu(e, document.getElementById(`git-history-${row.hash}`))) return;
     // 다른 키와 함께 누른 것은 키맵의 것이다(`⌘↓` 는 파일 열기).
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "ArrowDown") select(index + 1);
-    else if (e.key === "ArrowUp") select(index - 1);
-    else if (e.key === "PageDown") select(index + page());
-    else if (e.key === "PageUp") select(index - page());
-    else if (e.key === "Home") select(0);
-    else if (e.key === "End") select(rows.length - 1);
+    if (e.key === "ArrowDown") select(index + 1, e.shiftKey);
+    else if (e.key === "ArrowUp") select(index - 1, e.shiftKey);
+    else if (e.key === "PageDown") select(index + page(), e.shiftKey);
+    else if (e.key === "PageUp") select(index - page(), e.shiftKey);
+    else if (e.key === "Home") select(0, e.shiftKey);
+    else if (e.key === "End") select(rows.length - 1, e.shiftKey);
+    else if (e.key === "Enter" && versions) openVersions(versions);
     else if (e.key === "Enter" && row) openDiff(row);
     else return;
     e.preventDefault();
@@ -346,6 +414,7 @@ export function HistoryDocument({
               <div
                 ref={scroller}
                 role="listbox"
+                aria-multiselectable
                 aria-label={T.list}
                 aria-activedescendant={row ? `git-history-${row.hash}` : undefined}
                 tabIndex={0}
@@ -361,7 +430,12 @@ export function HistoryDocument({
 
                   const target = rows.find((r) => r.hash === hash);
 
-                  if (target) list.openMenu(e, null, request(target));
+                  if (target)
+                    list.openMenu(
+                      e,
+                      null,
+                      request(chosen.has(target.hash) ? chosenRows : [target]),
+                    );
                   else e.preventDefault();
                 }}
                 className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
@@ -374,11 +448,11 @@ export function HistoryDocument({
                       <HistoryRow
                         key={r.hash}
                         row={r}
-                        selected={r === row}
+                        selected={chosen.has(r.hash)}
                         current={current}
                         start={item.start}
                         strings={T}
-                        onSelect={(x) => setChosen(x.hash)}
+                        onSelect={(x, mode) => setState(pick(keys, picked, x.hash, mode))}
                         onOpen={openDiff}
                       />
                     );
@@ -390,7 +464,24 @@ export function HistoryDocument({
           {
             key: "diff",
             min: 120,
-            children: row ? (
+            children: versions ? (
+              <ChangesView
+                key={`${versions.oldPath}:${JSON.stringify([versions.from, versions.to])}`}
+                from={versions.from}
+                to={versions.to}
+                worktree={worktree}
+                pair={{ oldPath: versions.oldPath, newPath: versions.path }}
+                tree={false}
+                header={
+                  <div
+                    data-git-history-versions=""
+                    className="flex-none border-b border-ui-border px-3 py-1 font-mono text-ui-sm"
+                  >
+                    {T.compared(short(chosenRows[1]!.hash), short(chosenRows[0]!.hash))}
+                  </div>
+                }
+              />
+            ) : row ? (
               <ChangesView
                 key={row.hash}
                 from={undefined}

@@ -123,6 +123,7 @@ git.discardLines Unary Write {Owner}
 git.executable Unary Read {Owner}
 git.fetch Unary Write {Owner}
 git.fileHistory Stream Read {Owner}
+git.identity Unary Read {Owner}
 git.log Stream Read {Owner}
 git.logPage Unary Read {Owner}
 git.merge Unary Write {Owner}
@@ -167,6 +168,7 @@ git.tool.branchList Unary Read {Owner}
 git.tool.diff Unary Read {Owner}
 git.tool.log Unary Read {Owner}
 git.tool.status Unary Read {Owner}
+git.trashUntracked Unary Write {Owner}
 git.unstage Unary Write {Owner}
 git.unstageLines Unary Write {Owner}
 git.watch Stream Read {Owner}

@@ -6,9 +6,10 @@
 import type { GitRefs } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronDown, ChevronRight, GitBranch, Star, Tag } from "lucide-react";
-import { type MouseEvent, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useMemo, useRef, useState } from "react";
 
 import { useKeymap } from "../../keymap/keymap-provider";
+import { ContextMenu, useContextMenu } from "../../ui/context-menu";
 import type { GitLogStrings } from "./strings";
 
 const ROW = 22;
@@ -60,9 +61,20 @@ export interface BranchPanelProps {
   onChoose(refs: string[]): void;
   onCheckout(section: "local" | "remote", name: string): void;
   strings: GitLogStrings["branches"];
+  /** 그 ref 의 우클릭 메뉴. 없으면 메뉴가 없다. */
+  menu?(refName: string): ReactNode;
 }
 
-export function BranchPanel({ refs, chosen, onChoose, onCheckout, strings }: BranchPanelProps) {
+export function BranchPanel({
+  refs,
+  chosen,
+  onChoose,
+  onCheckout,
+  strings,
+  menu,
+}: BranchPanelProps) {
+  const [target, setTarget] = useState<{ refName: string; label: string }>();
+  const { menu: contextMenu, open: openMenu } = useContextMenu();
   const mac = useKeymap().platform === "mac";
   const [closed, setClosed] = useState<ReadonlySet<Section>>(new Set(["tags"]));
   const rows = useMemo(() => panelRows(refs, closed), [refs, closed]);
@@ -133,6 +145,18 @@ export function BranchPanel({ refs, chosen, onChoose, onCheckout, strings }: Bra
                   height: ROW,
                   paddingLeft: row.kind === "ref" ? 22 : 6,
                 }}
+                onContextMenu={(e) => {
+                  // HEAD 줄의 메뉴는 체크아웃한 브랜치의 것이다.
+                  const refName =
+                    row.kind === "ref"
+                      ? row.refName
+                      : row.kind === "head"
+                        ? refs?.branches.find((b) => b.head)?.refName
+                        : undefined;
+                  if (refName === undefined || !menu) return e.preventDefault();
+                  setTarget({ refName, label });
+                  openMenu(e);
+                }}
                 onClick={(e) => click(e, row)}
                 onDoubleClick={() => {
                   if (row.kind === "ref" && row.section !== "tags")
@@ -154,6 +178,11 @@ export function BranchPanel({ refs, chosen, onChoose, onCheckout, strings }: Bra
           })}
         </div>
       </div>
+      {menu && (
+        <ContextMenu {...contextMenu} label={target?.label ?? strings.title}>
+          {target && menu(target.refName)}
+        </ContextMenu>
+      )}
     </div>
   );
 }

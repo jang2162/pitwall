@@ -678,6 +678,10 @@ export type UnaryMethods = {
 	 */
 	"git.fetch": { params: GitFetchParams; result: GitFetchResult };
 	/**
+	 * 이 저장소에서 「나」 — 로그에서 내 커밋을 거를 때 쓴다. 저장소가 없으면 빈 값.
+	 */
+	"git.identity": { params: GitIdentityParams; result: GitIdentity };
+	/**
 	 * `git.log` 의 쪽 단위(결정 M2-D7). 같은 행을 `cursor` 부터 많아야 `limit`(1~500)행. 저장소가 없으면 빈 쪽.
 	 */
 	"git.logPage": { params: GitLogPageParams; result: GitLogPage };
@@ -879,6 +883,12 @@ export type UnaryMethods = {
 	 * staged change · unstaged change · conflict).
 	 */
 	"git.tool.status": { params: GitStatusToolParams; result: GitStatusToolResult };
+	/**
+	 * 추적하지 않는 파일을 휴지통에 넣는다. `confirmed: true` 가 있어야 한다. 지우기 직전에 다시 보아 추적하게 됐거나 무시하게 된 것,
+	 * 폴더, 없어진 것은 `kept` 로 돌려준다. 휴지통에 넣지 못하면 지우지 않고 `failed` 다. 미저장 문서를 먼저 확인한다(M2-06). MCP 툴이
+	 * 아니다.
+	 */
+	"git.trashUntracked": { params: GitTrashUntrackedParams; result: GitTrashUntrackedResult };
 	/**
 	 * 경로의 스테이징을 푼다(`git reset`): index 를 HEAD 의 것으로(HEAD 에 없으면 index 에서 뺀다 — 커밋이 없는 저장소도 된다).
 	 * 충돌 중인 경로는 `git.stage` 처럼 거절한다(HEAD 쪽을 담아 충돌을 조용히 풀지 않는다). 이름 바뀜은 옛 경로와 새 경로를 둘
@@ -2131,6 +2141,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.executable": {"name":"git.executable","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"GitExecutable","doc":" 설정 창 「Git」: git 실행 파일 경로 · 찾은 버전 · 쓰기를 끈 이유. 로그인 셸의 PATH 로 찾고 고정 argv `git --version` 만\n 띄운다(작업 디렉터리는 어느 프로젝트 안도 아닌 곳). 처음이면 로그인 셸을 기다린다.\n","mcp":null,"fileScope":false},
 	"git.fetch": {"name":"git.fetch","kind":"unary","tier":"write","roles":["owner"],"params":"GitFetchParams","output":"GitFetchResult","doc":" fetch: 원격 하나 또는 전부, prune 선택. 인증은 askpass 로 창에 묻는다.\n","mcp":null,"fileScope":false},
 	"git.fileHistory": {"name":"git.fileHistory","kind":"stream","tier":"read","roles":["owner"],"params":"GitFileHistoryParams","output":"FileHistoryChunk","doc":" 이름 바뀜을 따라가는 파일 히스토리(F5-16 — `git log --follow --name-status` 와 같은 커밋 · 순서 · 상태). 행마다 해시 ·\n 부모 · 제목 · 작성자 · 시각 · 그 커밋에서의 경로 · 바뀜(A · M · D · R · C · T)과 이름 바뀜의 원래 경로. 첫 청크는 200행\n 이하, 그 뒤는 500행 이하이고 모인 행은 100 ms 안에 보낸다. 저장소가 없거나 HEAD 가 태어나지 않았으면 청크 없이 끝난다.\n 없는 프로젝트 · 워크트리, 잘못된 경로 · 리비전, 시작 리비전에서 폴더인 경로는 invalid params. 시작 리비전에서 서브모듈 안의\n 경로면 invalid params 이고 `data` 가 `{ detail, submodule }`(서브모듈 자리, 저장소 꼭대기 기준)이다. 걷다가 UTF-8 이 아닌\n 경로가 나오면 그때까지의 행을 보낸 뒤 invalid params 로 끝난다(경로를 U+FFFD 로 바꿔 싣지 않는다).\n","mcp":null,"fileScope":false},
+	"git.identity": {"name":"git.identity","kind":"unary","tier":"read","roles":["owner"],"params":"GitIdentityParams","output":"GitIdentity","doc":" 이 저장소에서 「나」 — 로그에서 내 커밋을 거를 때 쓴다. 저장소가 없으면 빈 값.\n","mcp":null,"fileScope":false},
 	"git.log": {"name":"git.log","kind":"stream","tier":"read","roles":["owner"],"params":"GitLogParams","output":"LogChunk","doc":" 커밋 로그(F5-1 · F5-2). 행마다 해시 · 부모 · 제목 · 작성자 · 시각 · ref 장식 · 레인 배치. 첫 청크는 200행을 배치하자마자\n 보내고(`total` 이 실린다) 나머지는 500행씩. 브랜치 밖의 필터가 켜지면 행의 `graph` 가 `null` 이고 맞는 커밋만 온다.\n 저장소가 없으면 청크 없이 끝난다. 없는 프로젝트 · 워크트리, 모르는 ref, 잘못된 정규식 · 경로 · 해시는 invalid params.\n","mcp":null,"fileScope":false},
 	"git.logPage": {"name":"git.logPage","kind":"unary","tier":"read","roles":["owner"],"params":"GitLogPageParams","output":"GitLogPage","doc":" `git.log` 의 쪽 단위(결정 M2-D7). 같은 행을 `cursor` 부터 많아야 `limit`(1~500)행. 저장소가 없으면 빈 쪽.\n","mcp":null,"fileScope":false},
 	"git.merge": {"name":"git.merge","kind":"unary","tier":"write","roles":["owner"],"params":"GitMergeParams","output":"GitHistoryResult","doc":" 리비전을 지금 브랜치에 merge 한다(`git merge --no-edit`, fast-forward 선택). 충돌이면 `outcome: stopped` 와 진행 중 작업.\n git 이 거절하면(덮어써질 로컬 변경, `--ff-only` 로 못 함 등) 원문으로 실패한다.\n","mcp":null,"fileScope":false},
@@ -2175,6 +2186,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.tool.diff": {"name":"git.tool.diff","kind":"unary","tier":"read","roles":["owner"],"params":"GitDiffToolParams","output":"GitDiffToolResult","doc":" Diff of two sides (commit · index · working tree). By default the list of changed files (status · path · lines\n added · removed); with `detail` or `path`, the hunks as a unified diff. `truncated` when the response size limit\n is reached. invalid params if there is no repository.\n","mcp":{"group":"git","name":"git_diff"},"fileScope":false},
 	"git.tool.log": {"name":"git.tool.log","kind":"unary","tier":"read","roles":["owner"],"params":"GitLogToolParams","output":"GitLogToolResult","doc":" One page of the commit log: for each commit its hash · parents · author · author time · subject · refs pointing\n at it (body with `detail`). Starts at `branch` (HEAD if missing); filters by author · message · time range ·\n path. An empty page if there is no repository or HEAD has no commits yet.\n","mcp":{"group":"git","name":"git_log"},"fileScope":false},
 	"git.tool.status": {"name":"git.tool.status","kind":"unary","tier":"read","roles":["owner"],"params":"GitStatusToolParams","output":"GitStatusToolResult","doc":" Working tree state of the project's git repository: a summary (HEAD · upstream and ahead/behind · operation in\n progress · counts of staged · unstaged · untracked · conflicted files) and one page of the changed files (path ·\n staged change · unstaged change · conflict).\n","mcp":{"group":"git","name":"git_status"},"fileScope":false},
+	"git.trashUntracked": {"name":"git.trashUntracked","kind":"unary","tier":"write","roles":["owner"],"params":"GitTrashUntrackedParams","output":"GitTrashUntrackedResult","doc":" 추적하지 않는 파일을 휴지통에 넣는다. `confirmed: true` 가 있어야 한다. 지우기 직전에 다시 보아 추적하게 됐거나 무시하게 된 것,\n 폴더, 없어진 것은 `kept` 로 돌려준다. 휴지통에 넣지 못하면 지우지 않고 `failed` 다. 미저장 문서를 먼저 확인한다(M2-06). MCP 툴이\n 아니다.\n","mcp":null,"fileScope":false},
 	"git.unstage": {"name":"git.unstage","kind":"unary","tier":"write","roles":["owner"],"params":"GitPathsParams","output":"GitWorkTree","doc":" 경로의 스테이징을 푼다(`git reset`): index 를 HEAD 의 것으로(HEAD 에 없으면 index 에서 뺀다 — 커밋이 없는 저장소도 된다).\n 충돌 중인 경로는 `git.stage` 처럼 거절한다(HEAD 쪽을 담아 충돌을 조용히 풀지 않는다). 이름 바뀜은 옛 경로와 새 경로를 둘\n 다 넘긴다.\n","mcp":null,"fileScope":false},
 	"git.unstageLines": {"name":"git.unstageLines","kind":"unary","tier":"write","roles":["owner"],"params":"GitLinesParams","output":"GitWorkTree","doc":" 스테이징된 diff(HEAD ↔ index)의 hunk · 줄을 골라 스테이징을 푼다(`git apply --cached -R`). 이름이 바뀐 파일은 `oldPath` 를\n 함께 넘긴다.\n","mcp":null,"fileScope":false},
 	"git.watch": {"name":"git.watch","kind":"stream","tier":"read","roles":["owner"],"params":"GitRepoParams","output":"GitWatching","doc":" 프로젝트(활성 워크트리)의 저장소를 감시한다. 스트림이 열려 있는 동안 바뀜이 프로젝트 범위 이벤트 `git.statusChanged` ·\n `git.refsChanged` 로 나가고, 닫으면 놓는다. 첫 항목이 오면 그 뒤의 바뀜은 놓치지 않는다. 작업 트리의 바뀜은 같은 창의\n `fs.watch` 가 열려 있어야 온다.\n","mcp":null,"fileScope":false},
@@ -6599,7 +6611,7 @@ export type GitDiffParams = {
 	 *  - `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 커밋이면 그 커밋(두 커밋 비교),
 	 *    빈 트리(`empty`)면 빈 트리.
 	 *  - `to` 가 index: `from` 은 커밋(없으면 `HEAD`, 커밋이 없는 저장소면 빈 트리) — `git diff --cached`.
-	 *  - `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`.
+	 *  - `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`. `from` 이 커밋이면 `pair` 가 있어야 한다(파일 하나만).
 	 * 
 	 *  그 밖의 짝은 invalid params.
 	 */
@@ -6610,7 +6622,10 @@ export type GitDiffParams = {
 	 *  경로들 사이에서만 찾는다(`git diff -- <경로>` 와 같다).
 	 */
 	paths?: string[] | null,
-	/**  이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋일 때만이고 `paths` 와 함께면 invalid params. */
+	/**
+	 *  이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋이거나, 커밋 ↔ 작업 트리일 때만이고 `paths` 와 함께면 invalid params.
+	 *  작업 트리 쪽은 추적하지 않는 파일도 본다. 내용이 같으면 답이 비어 있다.
+	 */
 	pair?: GitDiffPair | null,
 	/**  공백을 모두 무시한다(`git diff -w`). 공백만 바뀐 파일(이름 · 모드는 그대로)은 목록에서 빠진다. */
 	ignoreWhitespace?: boolean,
@@ -6774,6 +6789,16 @@ export type GitHistoryResult = {
 	moved: GitRefMove | null,
 	/**  `stopped` 일 때 진행 중 작업(M2-06 `git.operation` 과 같다). */
 	operation: OperationInfo | null,
+};
+
+export type GitIdentity = {
+	/**  이 저장소에서 커밋할 때 쓰는 메일(`author.email`, 없으면 `user.email`). 로그의 작성자처럼 mailmap 을 거쳤다. 정하지 않았으면 `null`. */
+	email: string | null,
+};
+
+export type GitIdentityParams = {
+	projectId: string,
+	worktree?: string | null,
 };
 
 export type GitLinesParams = {
@@ -7742,6 +7767,25 @@ export type GitTrack = {
 	ahead: number,
 	/**  Commits only on the upstream (`↓`). */
 	behind: number,
+};
+
+export type GitTrashUntrackedParams = {
+	projectId: string,
+	worktree?: string | null,
+	/**  파일의 경로(`git.status` 의 `path` 그대로). 폴더는 받지 않는다(`kept`). */
+	paths: string[],
+	/**  사람이 확인했다. 거짓이면 아무것도 하지 않는다(invalid params). */
+	confirmed: boolean,
+};
+
+export type GitTrashUntrackedResult = {
+	workTree: string,
+	/**  휴지통에 넣었다(요청 순서). */
+	removed: string[],
+	/**  지금은 추적하지 않는 파일이 아니라 건드리지 않았다. */
+	kept: string[],
+	/**  휴지통에 넣지 못했다. 파일은 그대로 있다. */
+	failed: FsTrashFailure[],
 };
 
 /**  A repository format gix cannot read. The UI shows git features as an "unsupported repository" (not an error). */

@@ -49,6 +49,8 @@ export const OPEN_MAX = 20;
 export interface ListedFile {
   /** 저장소 꼭대기 기준 경로(`/`). */
   path: string;
+  /** 지금의 경로. 뒤에 이름이 바뀐 파일의 옛 버전이면 `path` 와 다르다. */
+  now?: string;
   /** 그 커밋에서의 파일(지운 파일은 지우기 전 커밋). */
   at?: { rev: string; path: string };
   /** 그 파일의 diff 문서. */
@@ -71,12 +73,21 @@ export interface FileRequest {
   closeDialog?(): void;
 }
 
-type Command = "open" | "openRevision" | "diff" | "copyName" | "copyRelativePath" | "copyPath";
+type Command =
+  | "open"
+  | "openRevision"
+  | "diff"
+  | "diffLocal"
+  | "copyName"
+  | "copyRelativePath"
+  | "copyPath";
 
 interface Commands {
   openMenu(at: ContextMenuPoint, request: FileRequest): void;
   run(command: Command, request: FileRequest): void;
 }
+
+const current = (f: ListedFile) => f.now ?? f.path;
 
 const windowCommands = create<{ current: Commands | undefined }>(() => ({ current: undefined }));
 
@@ -133,6 +144,7 @@ export function gitFileActions(
     action("open", F.open, ["Edit Source", "Jump to Source"]),
     action("openRevision", F.openRevision, ["Open Repository Version"]),
     action("diff", F.diff, ["Show Diff"]),
+    action("diffLocal", F.diffLocal, ["Compare with Local"]),
     action("copyName", F.copyName, ["Copy File Name"]),
     action("copyRelativePath", F.copyRelativePath, ["Copy Path From Repository Root"]),
     action("copyPath", F.copyPath, ["Copy Path", "Copy Absolute Path"]),
@@ -228,7 +240,7 @@ export function GitFiles({
     const jobs: Record<Command, (r: FileRequest) => Promise<void> | void> = {
       open: async ({ files, worktree }) => {
         const top = await workTree(worktree);
-        const paths = files.slice(0, OPEN_MAX).map((f) => absolutePath(top, f.path));
+        const paths = files.slice(0, OPEN_MAX).map((f) => absolutePath(top, current(f)));
         // 하나면 그대로 연다 — 없으면 여는 길이 까닭을 알린다. 여럿이면 있는 것만 연다.
         const seen =
           paths.length > 1 ? await Promise.all(paths.map((p) => look(p, worktree))) : ["file"];
@@ -246,6 +258,23 @@ export function GitFiles({
       diff: ({ files, worktree }) =>
         openDocuments(
           files.flatMap((f) => (f.diff ? [f.diff] : [])),
+          worktree,
+        ),
+      diffLocal: ({ files, worktree }) =>
+        openDocuments(
+          files.flatMap((f): GitDocumentSpec[] =>
+            f.at
+              ? [
+                  {
+                    kind: "pair",
+                    from: { kind: "commit", rev: f.at.rev },
+                    to: { kind: "workTree" },
+                    oldPath: f.at.path,
+                    path: current(f),
+                  },
+                ]
+              : [],
+          ),
           worktree,
         ),
       copyName: ({ files }) => copy(files.map((f) => fileName(f.path))),
@@ -271,7 +300,7 @@ export function GitFiles({
           const seen = await Promise.all(
             request.files.map(
               async (f) =>
-                [f.path, await look(absolutePath(top, f.path), request.worktree)] as const,
+                [f.path, await look(absolutePath(top, current(f)), request.worktree)] as const,
             ),
           );
           setMenu((m) => (m && id === opened ? { ...m, seen: new Map(seen) } : m));
@@ -287,7 +316,7 @@ export function GitFiles({
                 projectId,
                 name: "",
                 ...(worktree !== undefined && { worktree }),
-                file: absolutePath(top, files[0]!.path),
+                file: absolutePath(top, current(files[0]!)),
               },
               REVEAL_TOOLS[platform],
             ),
@@ -354,6 +383,7 @@ export function GitFiles({
       {item(F.open, tooMany ?? unreadable, run("open"), keys.open)}
       {files.some((f) => f.at) && item(F.openRevision, tooMany, run("openRevision"))}
       {files.some((f) => f.diff) && item(F.diff, tooMany, run("diff"), keys.diff)}
+      {files.some((f) => f.at) && item(F.diffLocal, tooMany ?? unreadable, run("diffLocal"))}
       <MenuSeparator />
       {extra}
       {extra && <MenuSeparator />}

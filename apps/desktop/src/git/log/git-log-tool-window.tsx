@@ -16,13 +16,14 @@
 //   커밋을 여럿 골랐을 때의 합친 변경 파일 diff 는 작업 공간에 `pair` 문서로 직접 연다(commit-detail.tsx).
 
 import { useI18n } from "../../i18n/i18n-provider";
+import type { Action } from "@pitwall/keymap";
 import type { GitRefMove, GitRefs, LogRef, LogRow, ResetMode } from "@pitwall/rpc-client";
 import type { IDockviewPanelProps } from "dockview-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useFileDialogs } from "../../file-tree/file-dialogs";
-import { useKeymap } from "../../keymap/keymap-provider";
+import { useFirstShortcut, useKeymap, useRegisterActions } from "../../keymap/keymap-provider";
 import {
   type NotificationHandle,
   useNotify,
@@ -35,21 +36,31 @@ import { useTheme } from "../../theme/theme-switcher";
 import { useProjectStrings } from "../../layout/strings";
 import { Button } from "../../ui/button";
 import { Split } from "../../ui/split";
+import { allRefs, refActions, refName, windowBranchOps } from "../branch-ops";
 import { useBranch, windowBranch } from "../branch-state";
+import { useBranchStrings } from "../branch-strings";
+import { canCompareCommits } from "../compare-action";
 import { BranchPanel } from "./branch-panel";
 import { CommitDetail } from "./commit-detail";
 import { FilterBar } from "./filter-bar";
 import { paletteOf } from "./graph-render";
 import { type DropTarget, LogList } from "./log-list";
-import { EMPTY_QUERY, LogModel, type LogQuery, type LogSource, logParams } from "./log-model";
+import {
+  childIndex,
+  EMPTY_QUERY,
+  LogModel,
+  type LogQuery,
+  type LogSource,
+  logParams,
+} from "./log-model";
 import { useGitDialogs } from "../dialogs/git-dialogs";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
 import { useGitDialogStrings } from "../dialogs/strings";
 import { type UndoKind, canUndo } from "../dialogs/undo";
-import { LogOps, refFullName, short } from "./log-ops";
+import { LogOps, refFullName, short, type UndoCommitProblem, undoCommitProblem } from "./log-ops";
 import { logRevealRequests } from "./log-reveal";
-import { useGitLogStrings } from "./strings";
+import { type GitLogStrings, useGitLogStrings } from "./strings";
 import {
   ContextMenu,
   MenuItem,
@@ -82,6 +93,31 @@ function useFormatDate(): (seconds: number) => string {
   }, [locale]);
 }
 
+/** 커밋 목록에 포커스가 있을 때의 액션. `chosen` 은 하나만 고른 커밋이다. */
+export function gitLogActions(
+  M: Pick<GitLogStrings["menu"], "parent" | "child">,
+  log: {
+    chosen(): string | undefined;
+    goToParent(hash: string): void;
+    goToChild(hash: string): void;
+  },
+): Action[] {
+  const action = (id: string, label: string, keywords: string[], go: (hash: string) => void) => ({
+    id,
+    label,
+    keywords,
+    enabled: () => log.chosen() !== undefined,
+    run: () => {
+      const hash = log.chosen();
+      if (hash !== undefined) go(hash);
+    },
+  });
+  return [
+    action("git.log.parent", M.parent, ["Go to Parent Commit"], (hash) => log.goToParent(hash)),
+    action("git.log.child", M.child, ["Go to Child Commit"], (hash) => log.goToChild(hash)),
+  ];
+}
+
 /** 고르기: 클릭 · ⌘ · ⇧ 를 고른 해시 목록(로그 차례)으로. */
 export function selectRows(
   rows: readonly LogRow[],
@@ -106,7 +142,9 @@ export function selectRows(
 function isEmptyQuery(query: LogQuery): boolean {
   return (
     query.refs.length === 0 &&
-    [query.text, query.author, query.since, query.until, query.paths].every((v) => v.trim() === "")
+    [query.text, query.author, query.mine, query.since, query.until, query.paths].every(
+      (v) => v.trim() === "",
+    )
   );
 }
 
@@ -149,7 +187,8 @@ export function GitLogToolWindow({ api }: IDockviewPanelProps) {
 
 export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
   const T = useGitLogStrings();
-  const P = useProjectStrings().panes;
+  const project = useProjectStrings();
+  const P = project.panes;
   const formatDate = useFormatDate();
   const { client, target } = useHost();
   const projectId = targetProjectId(target);
@@ -168,7 +207,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
   const font = useMemo(listFont, []);
   const [model] = useState(() => new LogModel());
   const [query, setQuery] = useState<LogQuery>(EMPTY_QUERY);
-  const { refs } = useBranch();
+  const { refs, operation } = useBranch();
   const [selection, setSelection] = useState<{ selected: string[]; anchor: number }>({
     selected: [],
     anchor: -1,
@@ -178,6 +217,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
   const [reveal, setReveal] = useState<{ index: number; seq: number }>();
   const [, setTick] = useState(0);
   const triggerRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const { menu: contextMenu, open: openMenu } = useContextMenu();
   const pendingDrop = useRef<MenuTarget | undefined>(undefined);
 
@@ -227,6 +267,22 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
     };
   }, [model, source]);
 
+  // 「내 커밋만」 의 메일. 필터를 열 때마다 묻지 않는다 — 설정을 바꾸면 창을 다시 열거나 ref 가 바뀔 때 따라온다.
+  const [me, setMe] = useState<string | null>();
+  useEffect(() => {
+    if (!source) return;
+    let current = true;
+    source.client
+      .call("git.identity", { projectId: source.projectId, worktree: source.worktree ?? null })
+      .then(
+        ({ email }) => current && setMe(email),
+        (e: unknown) => console.warn("[git] could not read the commit email", e),
+      );
+    return () => {
+      current = false;
+    };
+  }, [source, refs]);
+
   const ops = useMemo(
     () =>
       source
@@ -273,14 +329,17 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
   const compare = registry.isAvailable("git.compareCommits")
     ? (a: string, b: string) => void registry.run("git.compareCommits", { a, b })
     : undefined;
-  const openRevisionFile = registry.isAvailable("git.openRevisionFile")
-    ? (rev: string, path: string) => void registry.run("git.openRevisionFile", { rev, path })
-    : undefined;
-  // 합친 변경의 파일 diff 는 에디터 탭이다(커밋 툴 윈도우의 미리보기와 같은 길 — 액션이 아니라 작업 공간에 직접 연다).
+  // 파일 diff 는 에디터 탭이다(커밋 툴 윈도우의 미리보기와 같은 길 — 액션이 아니라 작업 공간에 직접 연다).
   const workspace = useEditorWorkspaceOptional();
   const openDiff = workspace
-    ? (spec: Extract<GitDocumentSpec, { kind: "pair" }>) =>
-        void openGitDocument(workspace, spec, spec.path.split("/").pop() ?? spec.path, worktree)
+    ? (spec: Extract<GitDocumentSpec, { kind: "pair" | "diff" }>) => {
+        const name = spec.path.split("/").pop() ?? spec.path;
+        const title =
+          spec.kind === "diff" && spec.to.kind === "commit"
+            ? project.git.documents.revisionTitle(name, spec.to.rev.slice(0, 7))
+            : name;
+        openGitDocument(workspace, spec, title, worktree);
+      }
     : undefined;
   const copyHashes = (hashes: readonly string[]) => {
     if (hashes.length === 0) return;
@@ -295,6 +354,38 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
     setSelection({ selected: [hash], anchor: index });
     setReveal({ index, seq: (reveal?.seq ?? 0) + 1 });
   };
+
+  // 부모 · 자식으로 가기. 첫 부모로 간다(나머지 부모는 상세의 해시로). 필터에 걸려 목록에 없는 부모는 「로그에서 선택」 처럼 필터를 푼다.
+  const goToParent = (hash: string) => {
+    const parent = model.rows[model.indexOf(hash)]?.parents[0];
+    if (parent === undefined) return;
+    if (model.indexOf(parent) >= 0) selectHash(parent);
+    else logRevealRequests.setState({ rev: parent });
+  };
+  const childOf = (hash: string) => {
+    const index = model.indexOf(hash);
+    return index < 0 ? undefined : model.rows[childIndex(model.rows, index)]?.hash;
+  };
+  const goToChild = (hash: string) => {
+    const child = childOf(hash);
+    if (child !== undefined) selectHash(child);
+  };
+  const go = useRef({ selected, goToParent, goToChild });
+  go.current = { selected, goToParent, goToChild };
+  const actions = useMemo(
+    () =>
+      gitLogActions(T.menu, {
+        chosen: () =>
+          rootRef.current?.querySelector('[role="grid"]')?.contains(document.activeElement) &&
+          go.current.selected.length === 1
+            ? go.current.selected[0]
+            : undefined,
+        goToParent: (hash) => go.current.goToParent(hash),
+        goToChild: (hash) => go.current.goToChild(hash),
+      }),
+    [T],
+  );
+  useRegisterActions(actions);
 
   // 「로그에서 선택」(log-reveal.ts — 다른 화면이 `git.log.reveal { rev }` 로 부른다): 요청을 받아 커밋 해시로 풀고, 그 행이 목록에
   // 오면 고르고 목록에 포커스를 준다. 받은 목록에 없고 `git.log` 가 끝났으면 모든 ref 에서 닿는지 묻고, 닿으면 필터를 풀어 다시
@@ -349,7 +440,6 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
       current = false;
     };
   }, [pending, source]);
-  const rootRef = useRef<HTMLDivElement>(null);
   const version = model.getVersion();
   useEffect(() => {
     const hash = pending?.hash;
@@ -454,6 +544,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
                     : void ops?.checkoutRemote(name, T.menu.checkoutBranch(name))
                 }
                 strings={T.branches}
+                menu={(refName) => <RefItems refName={refName} refs={refs} />}
               />
             ),
           },
@@ -462,7 +553,13 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
             min: 240,
             children: (
               <>
-                <FilterBar query={query} onChange={setQuery} refs={refs} strings={T.filter} />
+                <FilterBar
+                  query={query}
+                  onChange={setQuery}
+                  refs={refs}
+                  strings={T.filter}
+                  me={me}
+                />
                 {moves.map(({ move, kind }) => (
                   <div
                     key={move.refName}
@@ -547,6 +644,18 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
                       onOpen={openCommit}
                       onCompare={compare}
                       onCopy={copyHashes}
+                      onParent={goToParent}
+                      onChild={childOf(menu.row.hash) === undefined ? undefined : goToChild}
+                      undoCommit={
+                        refs?.head && "commit" in refs.head && refs.head.commit === menu.row.hash
+                          ? {
+                              problem: undoCommitProblem(
+                                { head: refs.head, busy: operation !== null },
+                                menu.row.parents.length,
+                              ),
+                            }
+                          : undefined
+                      }
                     />
                   )}
                   {menu?.kind === "drop" && ops && (
@@ -575,7 +684,6 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
                 formatDate={formatDate}
                 onSelectCommit={selectHash}
                 subjectOf={(h) => model.rows[model.indexOf(h)]?.subject}
-                onOpenFile={openRevisionFile}
                 onOpenCommit={openCommit}
                 onOpenDiff={openDiff}
               />
@@ -598,6 +706,20 @@ function useEditorWorkspaceOptional() {
   }
 }
 
+/** 브랜치 목록의 우클릭 메뉴. 브랜치 팝업의 동작 목록과 같다. */
+function RefItems({ refName: name, refs }: { refName: string; refs: GitRefs | undefined }) {
+  const M = useBranchStrings().popup.menu;
+  const { registry } = useKeymap();
+  const ops = windowBranchOps((s) => s.ops);
+  const ref = refs && allRefs(refs).find((r) => refName(r) === name);
+  if (!ref || !ops) return null;
+  return refActions(ref, refs, ops, M, canCompareCommits(registry)).map((a) => (
+    <MenuItem key={a.id} id={a.id} onSelect={() => void a.run()}>
+      {a.label}
+    </MenuItem>
+  ));
+}
+
 function RowMenu({
   target,
   selected,
@@ -607,6 +729,9 @@ function RowMenu({
   onOpen,
   onCompare,
   onCopy,
+  onParent,
+  onChild,
+  undoCommit,
 }: {
   target: Extract<MenuTarget, { kind: "row" }>;
   selected: readonly string[];
@@ -617,9 +742,16 @@ function RowMenu({
   onOpen?(rev: string): void;
   onCompare?(a: string, b: string): void;
   onCopy(hashes: readonly string[]): void;
+  onParent(hash: string): void;
+  /** 없으면 목록에 자식이 없다. */
+  onChild?: ((hash: string) => void) | undefined;
+  /** HEAD 의 커밋일 때만 있다. */
+  undoCommit?: { problem: UndoCommitProblem | undefined } | undefined;
 }) {
   const { row } = target;
   const hash = row.hash;
+  const parentKey = useFirstShortcut("git.log.parent");
+  const childKey = useFirstShortcut("git.log.child");
   // 메뉴는 고른 것 전체에 건다(우클릭한 행이 고른 것 밖이면 그 행만 — log-list 가 먼저 고른다).
   const commits = selected.includes(hash) ? selected : [hash];
   const many = commits.length > 1;
@@ -671,6 +803,16 @@ function RowMenu({
       >
         {T.menu.revert(commits.length)}
       </MenuItem>
+      {undoCommit && (
+        <MenuItem
+          disabled={many || undoCommit.problem !== undefined}
+          disabledReason={undoCommit.problem && T.undoCommit.problem[undoCommit.problem]}
+          textValue={T.menu.undoCommit}
+          onSelect={() => void ops.undoLastCommit(hash, T.menu.undoCommit)}
+        >
+          {T.menu.undoCommit}
+        </MenuItem>
+      )}
       {SEPARATOR}
       <MenuSection label={T.menu.reset}>
         {RESET_MODES.map((mode) => (
@@ -683,6 +825,25 @@ function RowMenu({
           </MenuItem>
         ))}
       </MenuSection>
+      {SEPARATOR}
+      <MenuItem
+        disabled={many || row.parents.length === 0}
+        disabledReason={row.parents.length === 0 ? T.menu.noParent : undefined}
+        shortcut={parentKey}
+        textValue={T.menu.parent}
+        onSelect={() => onParent(hash)}
+      >
+        {T.menu.parent}
+      </MenuItem>
+      <MenuItem
+        disabled={many || !onChild}
+        disabledReason={onChild ? undefined : T.menu.noChild}
+        shortcut={childKey}
+        textValue={T.menu.child}
+        onSelect={() => onChild?.(hash)}
+      >
+        {T.menu.child}
+      </MenuItem>
       {SEPARATOR}
       <MenuItem onSelect={() => onCopy(commits)}>{T.menu.copyHash}</MenuItem>
       {onOpen && (

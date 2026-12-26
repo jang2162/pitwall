@@ -22,7 +22,7 @@ import {
 } from "@codemirror/view";
 import type { GitShow, Signature } from "@pitwall/rpc-client";
 import type { IDockviewPanelProps } from "dockview-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useEditorFont } from "../../editor/editor-font";
 import type { EditorTabParams } from "../../editor/editor-tabs";
@@ -34,6 +34,7 @@ import { useKeymap } from "../../keymap/keymap-provider";
 import { useProjectStrings } from "../../layout/strings";
 import { normalizeText } from "../diff/diff-model";
 import { revisionBlameExtension } from "../gutter/blame-extension";
+import { windowGitStatus } from "../git-status";
 import { gitGutterHost } from "../gutter/host-store";
 import { revisionHighlight, revisionSyntax } from "../diff/revision-syntax";
 import { HistoryDocument } from "../history/history-document";
@@ -250,6 +251,31 @@ function RevisionDocument({
   );
 }
 
+/** 커밋의 파일 ↔ 작업 폴더의 파일. 작업 폴더가 바뀌면 다시 읽는다. */
+function LocalComparison({
+  spec,
+  worktree,
+}: {
+  spec: Extract<GitDocumentSpec, { kind: "pair" }>;
+  worktree: string | undefined;
+}) {
+  const status = windowGitStatus();
+  const version = useSyncExternalStore(
+    useCallback((listener) => status.subscribe(listener), [status]),
+    () => status.getVersion(),
+  );
+  return (
+    <ChangesView
+      from={spec.from}
+      to={spec.to}
+      worktree={worktree}
+      pair={{ oldPath: spec.oldPath, newPath: spec.path }}
+      tree={false}
+      reloadKey={version}
+    />
+  );
+}
+
 export function GitDocumentPanel({
   params,
   spec,
@@ -294,6 +320,8 @@ export function GitDocumentPanel({
         />
       );
     case "pair":
+      if (spec.to.kind === "workTree")
+        return <LocalComparison spec={spec} worktree={params.worktree} />;
       return (
         <ChangesView
           from={spec.from}

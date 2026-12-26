@@ -28,6 +28,8 @@ import {
   type RpcClient,
 } from "@pitwall/rpc-client";
 
+import { create } from "zustand";
+
 import type { NameQuestion } from "../file-tree/file-ops";
 import type { NotificationInput } from "../notifications/notifications";
 import type { BranchStrings } from "./branch-strings";
@@ -363,3 +365,37 @@ export function createBranchOps(deps: BranchOpsDeps) {
 }
 
 export type BranchOps = ReturnType<typeof createBranchOps>;
+
+/** 이 창의 브랜치 동작. git-branch-feature.tsx 가 넣고, 그 화면 밖(Git 로그의 브랜치 목록)이 쓴다. */
+export const windowBranchOps = create<{ ops: BranchOps | undefined }>(() => ({ ops: undefined }));
+
+export interface RefAction {
+  id: "checkout" | "new" | "compare" | "merge" | "rebase" | "rename" | "delete";
+  label: string;
+  run(): void | Promise<void>;
+}
+
+/** 그 ref 로 할 수 있는 일. 브랜치 팝업과 Git 로그의 우클릭 메뉴가 같은 것을 같은 차례로 보인다. */
+export function refActions(
+  ref: BranchRef,
+  refs: GitRefs | undefined,
+  ops: BranchOps,
+  M: BranchStrings["popup"]["menu"],
+  canCompare: boolean,
+): RefAction[] {
+  const current = (refs && headName(refs)) ?? "HEAD";
+  const name = shortName(ref);
+  const local = ref.kind === "local" ? ref.branch : undefined;
+  const isHead = local?.head === true;
+  const actions: (RefAction | false | undefined)[] = [
+    !isHead && { id: "checkout", label: M.checkout, run: () => ops.checkout(ref) },
+    { id: "new", label: M.newFrom(name), run: () => ops.create(ref) },
+    !isHead &&
+      canCompare && { id: "compare", label: M.compare(name, current), run: () => ops.compare(ref) },
+    !isHead && { id: "merge", label: M.merge(name, current), run: () => ops.merge(ref) },
+    !isHead && { id: "rebase", label: M.rebase(current, name), run: () => ops.rebase(ref) },
+    local && { id: "rename", label: M.rename, run: () => ops.rename(local) },
+    local && !isHead && { id: "delete", label: M.delete, run: () => ops.remove(local) },
+  ];
+  return actions.filter((a) => a !== false && a !== undefined);
+}

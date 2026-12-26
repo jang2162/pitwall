@@ -29,6 +29,7 @@ import { short } from "./log-ops";
 import type { GitLogStrings } from "./strings";
 
 type PairSpec = Extract<GitDocumentSpec, { kind: "pair" }>;
+type FileDiffSpec = Extract<GitDocumentSpec, { kind: "pair" | "diff" }>;
 
 export interface DetailSource {
   client: RpcClient;
@@ -122,11 +123,10 @@ export interface CommitDetailProps {
   onSelectCommit(hash: string): void;
   /** 그 커밋의 제목(받은 로그 행에서). 모르면 없다. */
   subjectOf?(hash: string): string | undefined;
-  /** 리비전의 파일 · 커밋 상세 탭(M2-15 의 액션). 그 액션이 이 창에 없으면 없다 — 버튼을 두지 않는다. */
-  onOpenFile?(rev: string, path: string): void;
+  /** 커밋 상세 탭(M2-15 의 액션). 그 액션이 이 창에 없으면 없다 — 버튼을 두지 않는다. */
   onOpenCommit?(rev: string): void;
-  /** 합친 변경의 파일 diff 탭. 에디터 작업 공간 밖(측정 하네스)이면 없다. */
-  onOpenDiff?(spec: PairSpec): void;
+  /** 두 번 누른 파일의 diff 탭. 에디터 작업 공간 밖(측정 하네스)이면 없다. */
+  onOpenDiff?(spec: FileDiffSpec): void;
 }
 
 export function CommitDetail(props: CommitDetailProps) {
@@ -184,9 +184,13 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
                       listed={(file) => listedFile(file, undefined, { kind: "commit", rev })}
                       marks="end"
                       generated={strings.generated}
-                      // 지운 파일은 새 리비전에 없다 — 부모 쪽을 연다.
                       onOpen={(file) =>
-                        props.onOpenFile?.(file.status === "deleted" ? `${rev}^` : rev, file.path)
+                        props.onOpenDiff?.({
+                          kind: "diff",
+                          to: { kind: "commit", rev },
+                          path: file.path,
+                          ...(file.oldPath && { oldPath: file.oldPath }),
+                        })
                       }
                     />
                   </>

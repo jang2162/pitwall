@@ -34,7 +34,11 @@ export function gitHistoryStrings(t: Translate) {
       reveal: t("git-history-menu-reveal"),
       showCommit: t("git-history-menu-show-commit"),
       copyHash: t("git-history-menu-copy-hash"),
+      compare: t("git-history-menu-compare"),
+      compareTwo: t("git-history-menu-compare-two"),
+      one: t("git-history-menu-one"),
     },
+    compared: (from: string, to: string) => t("git-history-compared", { from, to }),
     copiedHash: t("git-history-copied-hash"),
     open: {
       noFile: t("git-history-no-file"),

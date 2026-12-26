@@ -94,6 +94,8 @@ const host = vi.hoisted(() => ({
   moved: undefined as unknown,
   /** 작업 트리에서 폴더인 경로(서브모듈 — `fs.stat` 의 `kind`). */
   dirs: new Set<string>(),
+  /** `git.trashUntracked` 의 답. */
+  trashed: undefined as unknown,
 }));
 
 vi.mock("../../tauri-transport", async () => {
@@ -324,6 +326,8 @@ vi.mock("../../tauri-transport", async () => {
           case "events.unsubscribe":
             subs.delete((m.params as { subscriptionId: number }).subscriptionId);
             return reply(null);
+          case "git.trashUntracked":
+            return reply(host.trashed);
           default:
             return send({ id: m.id, error: { code: -32601, message: `no ${m.method}` } });
         }
@@ -1226,4 +1230,72 @@ it("selects a stash by its row and offers the same three actions on right click"
   const dialog = await confirmDialog();
   expectDanger(dialog);
   expect(calls("git.stash.drop")).toHaveLength(0);
+});
+
+const untracked = (path: string) => change(path, { unstaged: "untracked" });
+const TRASH = "휴지통으로 이동…";
+
+it("moves only the chosen untracked files to the trash, after naming them", async () => {
+  host.entries = [change("a.txt"), untracked("한글.txt"), untracked("keep.txt"), untracked("-rf")];
+  host.trashed = {
+    workTree: "/repo",
+    removed: ["-rf"],
+    kept: [],
+    failed: [{ path: "한글.txt", reason: "unavailable", message: "this volume has no trash" }],
+  };
+  await openCommitWindow("changes:a.txt");
+  await click(row("changes:a.txt")!);
+  await click(row("untracked:한글.txt")!, { metaKey: true });
+  await click(row("untracked:-rf")!, { metaKey: true });
+  await contextMenu(row("untracked:-rf")!);
+  await choose(TRASH);
+  const dialog = await confirmDialog();
+  expect(dialog.textContent).toContain("추적되지 않는 파일 2개를 휴지통으로 이동할까요?");
+  expect(dialog.textContent).toContain("한글.txt");
+  expect(dialog.textContent).toContain("-rf");
+  expect(dialog.textContent).not.toContain("keep.txt");
+  expect(dialog.textContent).not.toContain("a.txt");
+  expect(calls("git.trashUntracked")).toHaveLength(0);
+  await click(dialogButton(dialog, "휴지통으로 이동"));
+  await vi.waitFor(() => expect(calls("git.trashUntracked")).toHaveLength(1));
+  const { paths, confirmed } = calls("git.trashUntracked")[0]!.params;
+  expect([...(paths as string[])].sort()).toEqual(["-rf", "한글.txt"]);
+  expect(confirmed).toBe(true);
+  // 넣지 못한 것은 지우지 않았다고 알린다. 영구 삭제를 권하지 않는다.
+  await vi.waitFor(() =>
+    expect(document.body.textContent).toContain(
+      "휴지통으로 이동하지 못한 파일 1개는 그대로 두었습니다",
+    ),
+  );
+  expect(document.body.textContent).not.toContain("영구 삭제");
+});
+
+it("trashes nothing when cancelled, and leaves out a file staged while the menu was open", async () => {
+  host.entries = [untracked("a"), untracked("b")];
+  await openCommitWindow("untracked:a");
+  await click(row("untracked:a")!);
+  await click(row("untracked:b")!, { metaKey: true });
+  await contextMenu(row("untracked:b")!);
+  host.entries = [untracked("a"), change("b", { staged: "added", unstaged: null })];
+  await act(async () => host.emit("git.statusChanged", { worktree: null, paths: ["b"] }));
+  await vi.waitFor(() => expect(row("staged:b")).not.toBeNull());
+  await choose(TRASH);
+  const dialog = await confirmDialog();
+  expect(dialog.textContent).toContain("추적되지 않는 파일 1개");
+  await click(dialogButton(dialog, "취소"));
+  await settle();
+  expect(calls("git.trashUntracked")).toHaveLength(0);
+});
+
+it("does not trash a separate repository or a tracked file", async () => {
+  host.entries = [change("a.txt"), untracked("nested/")];
+  await openCommitWindow("changes:a.txt");
+  await contextMenu(row("changes:a.txt")!);
+  expect(menuItem(TRASH)).toBeUndefined();
+  await key(document.activeElement!, { key: "Escape", code: "Escape" });
+  await menuClosed();
+  await contextMenu(row("untracked:nested/")!);
+  await vi.waitFor(() => expect(menuItem(TRASH)).toBeDefined());
+  expect(menuItem(TRASH)!.getAttribute("aria-disabled")).toBe("true");
+  expect(menuItem(TRASH)!.textContent).toContain("별도 저장소라");
 });

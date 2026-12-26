@@ -137,7 +137,7 @@ pub struct GitDiffParams {
     /// - `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 커밋이면 그 커밋(두 커밋 비교),
     ///   빈 트리(`empty`)면 빈 트리.
     /// - `to` 가 index: `from` 은 커밋(없으면 `HEAD`, 커밋이 없는 저장소면 빈 트리) — `git diff --cached`.
-    /// - `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`.
+    /// - `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`. `from` 이 커밋이면 `pair` 가 있어야 한다(파일 하나만).
     ///
     /// 그 밖의 짝은 invalid params.
     #[serde(default)]
@@ -147,7 +147,8 @@ pub struct GitDiffParams {
     /// 경로들 사이에서만 찾는다(`git diff -- <경로>` 와 같다).
     #[serde(default)]
     pub paths: Option<Vec<String>>,
-    /// 이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋일 때만이고 `paths` 와 함께면 invalid params.
+    /// 이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋이거나, 커밋 ↔ 작업 트리일 때만이고 `paths` 와 함께면 invalid params.
+    /// 작업 트리 쪽은 추적하지 않는 파일도 본다. 내용이 같으면 답이 비어 있다.
     #[serde(default)]
     pub pair: Option<GitDiffPair>,
     /// 공백을 모두 무시한다(`git diff -w`). 공백만 바뀐 파일(이름 · 모드는 그대로)은 목록에서 빠진다.

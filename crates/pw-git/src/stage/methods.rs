@@ -100,6 +100,34 @@ pub struct GitWorkTree {
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
 #[serde(rename_all = "camelCase")]
+pub struct GitTrashUntrackedParams {
+    pub project_id: String,
+    #[serde(default)]
+    pub worktree: Option<String>,
+    /// 파일의 경로(`git.status` 의 `path` 그대로). 폴더는 받지 않는다(`kept`).
+    pub paths: Vec<String>,
+    /// 사람이 확인했다. 거짓이면 아무것도 하지 않는다(invalid params).
+    pub confirmed: bool,
+}
+
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitTrashUntrackedResult {
+    pub work_tree: String,
+    /// 휴지통에 넣었다(요청 순서).
+    pub removed: Vec<String>,
+    /// 지금은 추적하지 않는 파일이 아니라 건드리지 않았다.
+    pub kept: Vec<String>,
+    /// 휴지통에 넣지 못했다. 파일은 그대로 있다.
+    pub failed: Vec<pw_fs::ops::FsTrashFailure>,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
 pub struct GitDiscardResult {
     pub work_tree: String,
     /// 추적하지 않는 경로라 버리지 않은 것(요청 순서). 버리기는 작업 트리를 index 로 돌리는 것이라 index 에 없는 파일은 대상이
@@ -245,6 +273,18 @@ rpc_method! {
 }
 
 rpc_method! {
+    /// 추적하지 않는 파일을 휴지통에 넣는다. `confirmed: true` 가 있어야 한다. 지우기 직전에 다시 보아 추적하게 됐거나 무시하게 된 것,
+    /// 폴더, 없어진 것은 `kept` 로 돌려준다. 휴지통에 넣지 못하면 지우지 않고 `failed` 다. 미저장 문서를 먼저 확인한다(M2-06). MCP 툴이
+    /// 아니다.
+    pub GitTrashUntrackedMethod: "git.trashUntracked" {
+        params: GitTrashUntrackedParams,
+        result: GitTrashUntrackedResult,
+        tier: Write,
+        roles: [Owner],
+    }
+}
+
+rpc_method! {
     /// 작업 트리 diff(index ↔ 작업 트리)의 hunk · 줄을 골라 스테이징한다(고른 줄로 만든 패치를 `git apply --cached`). 바이너리 ·
     /// 심링크 · 충돌 중 · index 에 없는 파일은 줄 단위로 할 수 없다(invalid params — 파일 단위로). 고른 hunk 가 지금 diff 에 없으면
     /// conflict.
@@ -347,6 +387,7 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
     write_method!(router, write, GitStageMethod, stage);
     write_method!(router, write, GitUnstageMethod, unstage);
     write_method!(router, write, GitDiscardMethod, discard);
+    write_method!(router, write, GitTrashUntrackedMethod, trash_untracked);
     write_method!(router, write, GitStageLinesMethod, stage_lines);
     write_method!(router, write, GitUnstageLinesMethod, unstage_lines);
     write_method!(router, write, GitDiscardLinesMethod, discard_lines);

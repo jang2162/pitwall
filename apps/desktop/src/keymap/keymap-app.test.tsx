@@ -564,7 +564,9 @@ it("works out the reachable keys once per keymap, not once per button", async ()
 it("shows the language in use in the settings window when the setting names it as ko-KR", async () => {
   host.languageSetting = "ko-KR";
   await mount("settings");
-  const select = document.querySelector<HTMLSelectElement>("main select")!;
+  const select = [...document.querySelectorAll<HTMLSelectElement>("main select")].find((s) =>
+    [...s.options].some((o) => o.value === "ko"),
+  )!;
   expect(select.value).toBe("ko");
   expect(select.selectedOptions[0]?.textContent).toBe("한국어");
 });

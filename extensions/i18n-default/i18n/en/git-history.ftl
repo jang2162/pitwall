@@ -40,6 +40,11 @@ git-history-change-type-changed = Type changed
 git-history-menu-reveal = Select in Git Log
 git-history-menu-show-commit = Show Commit Details
 git-history-menu-copy-hash = Copy Hash
+git-history-menu-compare = Compare Two Selected Versions
+git-history-menu-compare-two = Select two versions
+git-history-menu-one = Select a single version
+# $from, $to: short hashes
+git-history-compared = { $from } → { $to }
 git-history-copied-hash = Copied the hash
 
 ## When the file history cannot open (notifications).

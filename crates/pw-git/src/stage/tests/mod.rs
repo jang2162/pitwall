@@ -14,6 +14,8 @@ mod select;
 #[cfg(unix)]
 mod stash;
 #[cfg(unix)]
+mod trash;
+#[cfg(unix)]
 mod untrusted;
 
 #[cfg(unix)]

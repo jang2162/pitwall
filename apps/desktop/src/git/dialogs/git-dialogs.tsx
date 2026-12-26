@@ -31,6 +31,8 @@ export interface GitConfirm {
   /** 잃을 변경(`git.resetPreview`). `fingerprint` 가 `null` 이면 확인할 수 없다 — 확인 단추가 꺼진다. */
   lost?: { changes: GitLostChanges; fingerprint: string | null };
   confirm: string;
+  /** 물러나는 단추. 없으면 「취소」 — 하는 일의 이름에 「취소」 가 들면 따로 준다. */
+  cancel?: string;
   /** 되돌리기 어려운 작업(위험 표시, 처음 포커스는 취소). */
   danger?: boolean;
   /** 위험 표시의 이름. 없으면 「Pitwall 에서 되돌릴 수 없다」 — 되돌릴 수 있는데 위험한 작업은 무엇이 위험한지를 준다. */
@@ -155,7 +157,7 @@ export function GitConfirmDialog({
       }
       description={question.body && <span className="whitespace-pre-line">{question.body}</span>}
       confirmLabel={question.confirm}
-      cancelLabel={T.common.cancel}
+      cancelLabel={question.cancel ?? T.common.cancel}
       danger={question.danger === true}
       blocked={question.lost?.fingerprint === null}
       onAnswer={onAnswer}

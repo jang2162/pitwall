@@ -21,6 +21,8 @@ export interface LogQuery {
   regex: boolean;
   ignoreCase: boolean;
   author: string;
+  /** 「내 커밋만」 이면 내 메일(`git.identity`). `author` 보다 먼저다. 비면 꺼짐. */
+  mine: string;
   /** `YYYY-MM-DD`(그날 0시부터, 이 기기의 시간대). 비면 없음. */
   since: string;
   /** `YYYY-MM-DD`(그날 끝까지). */
@@ -35,6 +37,7 @@ export const EMPTY_QUERY: LogQuery = {
   regex: false,
   ignoreCase: false,
   author: "",
+  mine: "",
   since: "",
   until: "",
   paths: "",
@@ -90,6 +93,8 @@ export function splitPaths(text: string): string[] {
   return paths;
 }
 
+const escapeRegex = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+
 /** 필터 바의 값 → `git.log` 의 `refs` · `filter`. `textAsHash` 면 텍스트 칸을 해시 접두로(모양이 해시일 때만). */
 export function logParams(
   query: LogQuery,
@@ -98,10 +103,12 @@ export function logParams(
   const text = query.text.trim();
   const hash = textAsHash && isHashText(text);
   const paths = splitPaths(query.paths);
+  // 메일 전체에만 맞춘다 — `kim@x.com` 이 `jokim@x.com` 까지 고르지 않게. 로그의 작성자는 「이름 <메일>」 이다.
+  const mine = query.mine && `<${query.regex ? escapeRegex(query.mine) : query.mine}>`;
   return {
     refs: query.refs.length > 0 ? [...query.refs] : null,
     filter: {
-      author: query.author.trim() || null,
+      author: mine || query.author.trim() || null,
       message: !hash && text !== "" ? text : null,
       regex: query.regex,
       ignoreCase: query.ignoreCase,
@@ -137,6 +144,14 @@ export interface LogSource {
   projectId: string;
   /** 활성 워크트리의 꼭대기. 메인 체크아웃이면 없다. */
   worktree?: string;
+}
+
+/** 그 줄의 자식(그 커밋을 부모로 가진 가장 가까운 위 줄). 목록에 없으면 -1. */
+export function childIndex(rows: readonly LogRow[], index: number): number {
+  const hash = rows[index]?.hash;
+  for (let i = index - 1; i >= 0; i--) if (rows[i]!.parents.includes(hash!)) return i;
+  // 날짜 차례에서는 자식이 아래에 올 수도 있다.
+  return rows.findIndex((r) => r.parents.includes(hash!));
 }
 
 export class LogModel {

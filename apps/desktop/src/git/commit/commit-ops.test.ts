@@ -5,7 +5,8 @@ import type { RpcClient } from "@pitwall/rpc-client";
 import { expect, it } from "vitest";
 
 import { bundledTranslator } from "../../i18n/testing";
-import { createCommitOps } from "./commit-ops";
+import { createCommitOps, trashable, trashProblem } from "./commit-ops";
+import { groupEntries } from "./commit-model";
 import { gitCommitStrings } from "./strings";
 
 it("writes from a preview tab to that tab's worktree, null for the main checkout", async () => {
@@ -59,4 +60,25 @@ it("writes from a preview tab to that tab's worktree, null for the main checkout
     ["git.unstageLines", "/repo/.worktrees/other"],
     ["git.stage", "/repo/.worktrees/feat"],
   ]);
+});
+
+it("trashes only untracked files, and only on this computer", () => {
+  const T = gitCommitStrings(bundledTranslator("ko")).trash;
+  const entry = (path: string, unstaged: "untracked" | "modified") => ({
+    path,
+    origPath: null,
+    staged: null,
+    unstaged,
+    conflict: null,
+  });
+  const groups = groupEntries([
+    entry("a", "modified"),
+    entry("n", "untracked"),
+    entry("nested/", "untracked"),
+  ]);
+  const all = [...groups.changes, ...groups.untracked];
+  expect(trashable(all)).toEqual(["n"]);
+  expect(trashProblem(all, "local", T)).toBeUndefined();
+  expect(trashProblem(groups.changes, "local", T)).toBe(T.repository);
+  expect(trashProblem(all, "SHA256:other", T)).toBe(T.otherMachine);
 });

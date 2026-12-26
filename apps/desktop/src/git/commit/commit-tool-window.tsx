@@ -40,7 +40,8 @@ import { tooltipAttributes } from "../../ui/tooltip-dom";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import type { GitDocumentSpec } from "../documents/spec";
-import { activeWorktree } from "../../open-with/active-worktree";
+import { activeWorktree, useActiveMachine } from "../../open-with/active-worktree";
+import { trashProblem } from "./commit-ops";
 import { windowGitStatus } from "../git-status";
 import { gitToneClass } from "../git-status-mark";
 import { type FileRequest, useFileList } from "../files/file-menu";
@@ -345,6 +346,7 @@ function CommitBody({
         onToggleItem={(item) => write(() => feature.ops.toggle([item]))}
         onToggleKeys={(keys) => write(() => feature.ops.toggle(toggleTargets(now(keys))))}
         onRollback={(keys) => write(() => feature.ops.rollback(now(keys)))}
+        onTrash={(keys) => write(() => feature.ops.trash(now(keys)))}
         onMerge={(path) => void feature.registry.run("git.openMerge", { path })}
         onCollapse={toggleCollapsed}
         onStash={(stash, how) =>
@@ -450,6 +452,7 @@ function CommitList({
   onToggleItem,
   onToggleKeys,
   onRollback,
+  onTrash,
   onMerge,
   onCollapse,
   onStash,
@@ -472,6 +475,7 @@ function CommitList({
   /** 고른 파일들을 스테이징하거나 푼다(`toggleTargets`). */
   onToggleKeys(keys: readonly string[]): void;
   onRollback(keys: readonly string[]): void;
+  onTrash(keys: readonly string[]): void;
   onMerge(path: string): void;
   onCollapse(key: string): void;
   onStash(stash: StashEntry, how: "apply" | "pop" | "drop"): void;
@@ -484,6 +488,7 @@ function CommitList({
   const scroller = useRef<HTMLDivElement>(null);
   const mac = keymapPlatform(navigator.userAgent) === "mac";
   const M = useGitMergeStrings();
+  const machine = useActiveMachine();
   const { selected } = picked;
   const chosen = useMemo(() => new Set(selected), [selected]);
   const { menu: stashMenu, open: openStashMenu } = useContextMenu();
@@ -510,6 +515,7 @@ function CommitList({
     const keys = items.map((i) => i.key);
     const staged = items.filter((i) => i.group === "staged").map((i) => i.key);
     const rest = items.filter((i) => i.group === "changes" || i.group === "untracked");
+    const noTrash = trashProblem(items, machine, T.trash);
     const conflict = items.length === 1 && items[0]!.group === "conflicts" ? items[0] : undefined;
     return {
       worktree: activeWorktree(),
@@ -543,6 +549,16 @@ function CommitList({
               {items.some((i) => i.group === "staged" || i.group === "changes") && (
                 <MenuItem disabled={disabled} onSelect={() => onRollback(keys)}>
                   {T.toolbar.rollback}
+                </MenuItem>
+              )}
+              {items.some((i) => i.group === "untracked") && (
+                <MenuItem
+                  disabled={disabled || noTrash !== undefined}
+                  disabledReason={noTrash}
+                  textValue={T.trash.action}
+                  onSelect={() => onTrash(keys)}
+                >
+                  {T.trash.action}
                 </MenuItem>
               )}
             </>

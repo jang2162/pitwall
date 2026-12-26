@@ -6,6 +6,8 @@ mod combined;
 mod compare;
 mod flags;
 mod limits;
+#[cfg(unix)]
+mod on_disk;
 mod release;
 mod show;
 #[cfg(unix)]

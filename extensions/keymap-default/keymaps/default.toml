@@ -612,6 +612,18 @@ win = "ctrl+a"
 linux = "ctrl+a"
 when = "gitFiles"
 
+# Git 로그의 커밋 목록(src/git/log/git-log-tool-window.tsx). IntelliJ 와 같다: 부모로 →, 자식으로 ←.
+
+[[bindings]]
+action = "git.log.parent"
+key = "right"
+when = "gitLog"
+
+[[bindings]]
+action = "git.log.child"
+key = "left"
+when = "gitLog"
+
 # 파일 히스토리(M2-18, src/git/history/git-history.tsx): 트리에 포커스가 있으면 고른 파일, 아니면 활성 에디터 탭의 파일.
 
 [[bindings]]

@@ -16,7 +16,7 @@
 //   늘어난다.
 
 import { matchScore } from "@pitwall/keymap";
-import type { GitBranch, GitWorktree } from "@pitwall/rpc-client";
+import type { GitWorktree } from "@pitwall/rpc-client";
 import { Command } from "cmdk";
 import { ArrowLeft, Star } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -31,9 +31,15 @@ import { useActiveMachine, useActiveWorktree } from "../open-with/active-worktre
 import { useRpcQuery } from "../rpc/host";
 import { isComposingKey } from "../ui/ime";
 import { SEARCH_ITEM_CLASS } from "../ui/search-popup";
-import { type BranchOps, type BranchRef, allRefs, refName, shortName } from "./branch-ops";
+import {
+  type BranchOps,
+  type BranchRef,
+  allRefs,
+  refName,
+  shortName,
+  refActions,
+} from "./branch-ops";
 import { useBranch } from "./branch-state";
-import { headName } from "./branch-status";
 import { type BranchStrings, useBranchStrings } from "./branch-strings";
 import { canCompareCommits } from "./compare-action";
 import { RECEIVE_ACTION, SEND_ACTION } from "./send/send-feature";
@@ -454,13 +460,10 @@ function RefMenu({
   onBack(): void;
 }) {
   const T = useBranchStrings();
-  const M = T.popup.menu;
   const { registry } = useKeymap();
   useRegistryVersion(registry);
   const { refs } = useBranch();
-  const current = (refs && headName(refs)) ?? "HEAD";
   const name = shortName(chosen);
-  const isHead = chosen.kind === "local" && chosen.branch.head;
   const entry = (id: string, label: string, step: () => void | Promise<void>) => (
     <Command.Item
       key={id}
@@ -471,7 +474,6 @@ function RefMenu({
       {label}
     </Command.Item>
   );
-  const local: GitBranch | undefined = chosen.kind === "local" ? chosen.branch : undefined;
   const favored = favorites.list.includes(refName(chosen));
   return (
     <>
@@ -480,15 +482,9 @@ function RefMenu({
         <span className="flex-1 truncate font-semibold">{name}</span>
         <Muted>{T.popup.back}</Muted>
       </Command.Item>
-      {!isHead && entry("checkout", M.checkout, () => ops.checkout(chosen))}
-      {entry("new", M.newFrom(name), () => ops.create(chosen))}
-      {!isHead &&
-        canCompareCommits(registry) &&
-        entry("compare", M.compare(name, current), () => ops.compare(chosen))}
-      {!isHead && entry("merge", M.merge(name, current), () => ops.merge(chosen))}
-      {!isHead && entry("rebase", M.rebase(current, name), () => ops.rebase(chosen))}
-      {local && entry("rename", M.rename, () => ops.rename(local))}
-      {local && !isHead && entry("delete", M.delete, () => ops.remove(local))}
+      {refActions(chosen, refs, ops, T.popup.menu, canCompareCommits(registry)).map((a) =>
+        entry(a.id, a.label, a.run),
+      )}
       {chosen.kind !== "tag" && (
         <Command.Item
           value="menu:favorite"

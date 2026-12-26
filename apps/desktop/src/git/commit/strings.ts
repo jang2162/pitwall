@@ -70,6 +70,17 @@ export function gitCommitStrings(t: Translate) {
       none: t("git-commit-rollback-none"),
       more: (count: number) => t("git-commit-more", { count }),
     },
+    trash: {
+      action: t("git-commit-trash"),
+      title: (count: number) => t("git-commit-trash-title", { count }),
+      body: t("git-commit-trash-body"),
+      danger: t("git-commit-trash-danger"),
+      confirm: t("git-commit-trash-confirm"),
+      repository: t("git-commit-trash-repository"),
+      otherMachine: t("git-commit-trash-other-machine"),
+      kept: (count: number) => t("git-commit-trash-kept", { count }),
+      failed: (count: number) => t("git-commit-trash-failed", { count }),
+    },
     hunk: {
       stage: t("git-commit-hunk-stage"),
       unstage: t("git-commit-hunk-unstage"),

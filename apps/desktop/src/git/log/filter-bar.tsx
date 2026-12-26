@@ -65,9 +65,11 @@ export interface FilterBarProps {
   onChange(query: LogQuery): void;
   refs: GitRefs | undefined;
   strings: GitLogStrings["filter"];
+  /** 내 메일. 정하지 않았으면 `null`, 아직 모르면 없다. */
+  me?: string | null | undefined;
 }
 
-export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
+export function FilterBar({ query, onChange, refs, strings, me }: FilterBarProps) {
   const latest = useRef(query);
   latest.current = query;
   const set = (patch: Partial<LogQuery>) => onChange({ ...latest.current, ...patch });
@@ -130,11 +132,25 @@ export function FilterBar({ query, onChange, refs, strings }: FilterBarProps) {
           </Checkbox>
         ))}
       </Dropdown>
-      <Dropdown label={strings.author} active={query.author.trim() !== ""}>
+      <Dropdown
+        label={query.mine ? strings.mineActive : strings.author}
+        active={query.mine !== "" || query.author.trim() !== ""}
+      >
+        <Checkbox
+          isSelected={query.mine !== ""}
+          isDisabled={!me && query.mine === ""}
+          onChange={(on) => set({ mine: on ? (me ?? "") : "" })}
+        >
+          {strings.mine}
+        </Checkbox>
+        {me === null && (
+          <p className="text-ui-sm text-ui-muted-foreground">{strings.mineUnknown}</p>
+        )}
         <TextInput
           size="sm"
           aria-label={strings.author}
           autoFocus
+          disabled={query.mine !== ""}
           value={author}
           spellCheck={false}
           onChange={(e) => setAuthor(e.target.value)}

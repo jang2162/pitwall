@@ -335,6 +335,7 @@ export function LogList(props: LogListProps) {
         ref={scrollRef}
         data-testid="git-log-list"
         role="grid"
+        data-keymap-context="gitLog"
         aria-label={props.label}
         aria-rowcount={model.rows.length}
         tabIndex={0}

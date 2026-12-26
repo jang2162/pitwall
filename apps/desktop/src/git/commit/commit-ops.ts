@@ -22,6 +22,7 @@ import {
   type StashEntry,
 } from "@pitwall/rpc-client";
 
+import { LOCAL_MACHINE } from "../../checkout/checkout";
 import type { NameQuestion } from "../../file-tree/file-ops";
 import type { NotificationInput } from "../../notifications/notifications";
 import type { GitConfirm } from "../dialogs/git-dialogs";
@@ -54,6 +55,23 @@ const STATS = 500;
 interface Fresh {
   plan: RollbackPlan;
   count: number;
+}
+
+/** 휴지통으로 보낼 수 있는 파일. 상태의 경로가 `/` 로 끝나는 것은 안에 있는 다른 저장소다(목록의 `path` 는 `/` 를 뗀 것이다). */
+export const trashable = (items: readonly CommitItem[]): string[] => [
+  ...new Set(
+    items.filter((i) => i.group === "untracked" && !i.entry.path.endsWith("/")).map((i) => i.path),
+  ),
+];
+
+/** 휴지통으로 보낼 수 없는 까닭. 휴지통은 이 컴퓨터의 것이다. */
+export function trashProblem(
+  items: readonly CommitItem[],
+  machine: string,
+  T: GitCommitStrings["trash"],
+): string | undefined {
+  if (machine !== LOCAL_MACHINE) return T.otherMachine;
+  return trashable(items).length === 0 ? T.repository : undefined;
 }
 
 /** 창이 셈한 잃을 목록의 지문 자리(`null` 이 아니면 확인 단추가 켜진다 — git-dialogs.tsx `GitConfirm.lost`). */
@@ -240,6 +258,46 @@ export function createCommitOps(deps: CommitOpsDeps) {
       }
       deps.notify({ level: "warning", title: T().rollback.unstable });
       return false;
+    },
+
+    /** 추적하지 않는 파일을 휴지통으로. 묻고 나서 고른 것만 한다. 그사이 추적하게 된 것과 휴지통에 넣지 못한 것은 Host 가 남긴다. */
+    async trash(items: readonly CommitItem[]): Promise<boolean> {
+      const paths = trashable(items);
+      if (paths.length === 0) return false;
+      const R = T().trash;
+      const more = T().rollback.more;
+      const ok = await deps.confirm({
+        title: R.title(paths.length),
+        body: R.body,
+        detail: listLines(paths, LISTED, more),
+        confirm: R.confirm,
+        danger: true,
+        dangerLabel: R.danger,
+      });
+      if (!ok) return false;
+      return run(async () => {
+        const { kept, failed } = await host().call("git.trashUntracked", {
+          ...scope(),
+          paths,
+          confirmed: true,
+        });
+        if (kept.length > 0)
+          deps.notify({
+            level: "warning",
+            title: R.kept(kept.length),
+            body: listLines(kept, LISTED, more),
+          });
+        if (failed.length > 0)
+          deps.notify({
+            level: "error",
+            title: R.failed(failed.length),
+            body: listLines(
+              failed.map((f) => `${f.path}: ${f.message}`),
+              LISTED,
+              more,
+            ),
+          });
+      });
     },
 
     /** diff 미리보기의 체크(hunk-staging.ts). `worktree` 는 그 탭의 워크트리. conflict 면 거짓(다시 읽을 차례). */

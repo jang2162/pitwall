@@ -37,6 +37,11 @@ git-history-change-type-changed = 종류 변경됨
 git-history-menu-reveal = Git 로그에서 선택
 git-history-menu-show-commit = 커밋 상세 열기
 git-history-menu-copy-hash = 해시 복사
+git-history-menu-compare = 선택한 두 버전 비교
+git-history-menu-compare-two = 버전을 두 개 선택하세요
+git-history-menu-one = 버전을 하나만 선택하세요
+# $from, $to: 짧은 해시
+git-history-compared = { $from } → { $to }
 git-history-copied-hash = 해시를 복사했습니다
 
 ## 파일 히스토리를 열지 못할 때(알림).

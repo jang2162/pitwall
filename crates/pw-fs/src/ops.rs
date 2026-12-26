@@ -367,6 +367,19 @@ impl Fs {
         self.trash_with(scope, params, &os_trash)
     }
 
+    /// [`Self::trash`] 와 같은 판정을 거쳐, 휴지통 대신 `mover` 로 옮긴다. 사람의 휴지통을 건드리지 않는 시험이 쓴다.
+    #[doc(hidden)]
+    pub fn trash_into(
+        &self,
+        scope: &ConnectionScope,
+        params: &FsTrashParams,
+        mover: &dyn Fn(&Path) -> Result<(), String>,
+    ) -> Result<FsTrashed, RpcError> {
+        self.trash_with(scope, params, &|path| {
+            mover(path).map_err(|description| trash::Error::Unknown { description })
+        })
+    }
+
     pub(crate) fn trash_with(
         &self,
         scope: &ConnectionScope,

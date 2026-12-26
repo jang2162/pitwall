@@ -90,12 +90,68 @@ rpc_method! {
     }
 }
 
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitIdentityParams {
+    pub project_id: String,
+    #[serde(default)]
+    pub worktree: Option<String>,
+}
+
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitIdentity {
+    /// 이 저장소에서 커밋할 때 쓰는 메일(`author.email`, 없으면 `user.email`). 로그의 작성자처럼 mailmap 을 거쳤다. 정하지 않았으면 `null`.
+    pub email: Option<String>,
+}
+
+rpc_method! {
+    /// 이 저장소에서 「나」 — 로그에서 내 커밋을 거를 때 쓴다. 저장소가 없으면 빈 값.
+    pub GitIdentityMethod: "git.identity" {
+        params: GitIdentityParams,
+        result: GitIdentity,
+        tier: Read,
+        roles: [Owner],
+    }
+}
+
+pub(super) fn identity(git: &Git, params: &GitIdentityParams) -> Result<GitIdentity, RpcError> {
+    let Some(opened) = git.open(&params.project_id, params.worktree.as_deref())? else {
+        return Ok(GitIdentity::default());
+    };
+    let config = opened.repo.config_snapshot();
+    let value = |keys: [&str; 2]| {
+        keys.iter()
+            .find_map(|k| config.string(*k))
+            .map(|v| v.to_string().trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+    let name = value(["author.name", "user.name"]).unwrap_or_default();
+    let mailmap = super::commit::Mailmap::of(&opened.repo, opened.trusted);
+    Ok(GitIdentity {
+        email: value(["author.email", "user.email"]).map(|email| mailmap.email(&name, &email)),
+    })
+}
+
 /// 핸들러를 붙인다(`crate::methods::register` 가 부른다).
 pub fn register(router: &mut Router, git: Arc<Git>) {
     let stream_git = Arc::clone(&git);
     router.stream(GitLogMethod, move |_ctx, params: GitLogParams, sink| {
         let git = Arc::clone(&stream_git);
         async move { stream(git, params, &sink).await }
+    });
+    let identity_git = Arc::clone(&git);
+    router.unary(GitIdentityMethod, move |_ctx, params: GitIdentityParams| {
+        let git = Arc::clone(&identity_git);
+        async move {
+            tokio::task::spawn_blocking(move || identity(&git, &params))
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))?
+        }
     });
     router.unary(GitLogPageMethod, move |_ctx, params: GitLogPageParams| {
         let git = Arc::clone(&git);

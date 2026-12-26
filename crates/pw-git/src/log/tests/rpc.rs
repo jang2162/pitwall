@@ -417,3 +417,30 @@ async fn a_linked_worktree_logs_its_own_head() {
         .collect();
     assert_eq!(current, ["feature"]);
 }
+
+/// 「내 커밋만」 이 거르는 메일: 저장소 설정이 먼저이고 로그의 작성자처럼 mailmap 을 거친다. 정하지 않았으면 없다.
+#[test]
+fn identity_is_the_email_the_log_shows_for_my_commits() {
+    let fx = Fx::new();
+    let repo = crate::testing::TestRepo::with_commit();
+    let id = fx.project(repo.root());
+    let me = |fx: &Fx| {
+        let params = crate::log::methods::GitIdentityParams {
+            project_id: id.clone(),
+            worktree: None,
+        };
+        crate::log::methods::identity(&fx.git, &params)
+            .unwrap()
+            .email
+    };
+    repo.git(&["config", "user.email", "old@example.com"]);
+    repo.git(&["config", "user.name", "Kim"]);
+    assert_eq!(me(&fx).as_deref(), Some("old@example.com"));
+    repo.write(".mailmap", "Kim <new@example.com> <old@example.com>\n");
+    assert_eq!(me(&fx).as_deref(), Some("new@example.com"));
+    repo.git(&["config", "author.email", "author@example.com"]);
+    assert_eq!(me(&fx).as_deref(), Some("author@example.com"));
+    repo.git(&["config", "author.email", ""]);
+    repo.git(&["config", "user.email", ""]);
+    assert_eq!(me(&fx), None);
+}

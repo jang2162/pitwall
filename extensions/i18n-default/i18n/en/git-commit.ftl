@@ -121,3 +121,27 @@ git-commit-action-open = Commit…
 git-commit-action-run = Run Commit
 git-commit-action-run-and-push = Commit and Push
 git-commit-action-rollback = Rollback Changes
+
+## Untracked files to the Trash (git/commit/commit-ops.ts `trash`)
+
+git-commit-trash = Move to Trash…
+git-commit-trash-title =
+    { $count ->
+        [1] Move 1 Untracked File to the Trash?
+       *[other] Move { $count } Untracked Files to the Trash?
+    }
+git-commit-trash-body = These files were never committed, so Git cannot bring them back. You can restore them from the Trash.
+git-commit-trash-danger = Git cannot undo this
+git-commit-trash-confirm = Move to Trash
+git-commit-trash-repository = A separate repository cannot be moved to the Trash
+git-commit-trash-other-machine = Files on another machine cannot be moved to the Trash
+git-commit-trash-kept =
+    { $count ->
+        [1] 1 file changed meanwhile and was left as it is
+       *[other] { $count } files changed meanwhile and were left as they are
+    }
+git-commit-trash-failed =
+    { $count ->
+        [1] 1 file could not be moved to the Trash and was left as it is
+       *[other] { $count } files could not be moved to the Trash and were left as they are
+    }

@@ -428,6 +428,7 @@ task-title-git-commit = Committing
 task-title-git-stage = Staging changes
 task-title-git-unstage = Unstaging changes
 task-title-git-discard = Discarding changes
+task-title-git-trash-untracked = Moving untracked files to the Trash
 task-title-git-stash-push = Stashing changes
 task-title-git-stash-apply = Applying a stash
 task-title-git-stash-pop = Popping a stash
@@ -1010,6 +1011,7 @@ pane-find-preview = Preview height
 git-files-open = Open File
 git-files-open-revision = Open File at This Revision
 git-files-diff = Open Diff
+git-files-diff-local = Compare with File in Working Folder
 git-files-copy-name = Copy File Name
 git-files-select-all = Select All Files
 # $count: number of selected files. Accessible name of the menu

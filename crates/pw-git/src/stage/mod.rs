@@ -15,6 +15,9 @@
 //!   - discard = `git restore --worktree`: 작업 트리를 index 의 것으로. index 에 없는 경로와 intent-to-add(`git add -N`) 파일은
 //!     지우지도 비우지도 않고 결과의 `untracked` 로 돌려준다 — intent-to-add 항목은 빈 blob 이라 restore 가 내용을 비우고, 그
 //!     내용은 객체 DB 에 없어 되살릴 수 없다.
+//! - 추적하지 않는 파일 지우기: `git.trashUntracked` 는 휴지통에만 넣는다 — 넣지 못하면 지우지 않고 까닭을 돌려준다. 지우기 직전에 상태를
+//!   다시 읽어 여전히 추적하지 않는 파일만 고르고, 파일마다 index 를 한 번 더 본다(그사이 `git add` 한 것). 폴더는 받지 않는다 — 폴더째
+//!   옮기면 그 안의 무시된 파일(`.env` 등)과 중첩 저장소까지 사라진다. 링크는 링크만 옮긴다.
 //! - 줄 단위: `git.stageLines` · `git.unstageLines` · `git.discardLines`([`lines`]).
 //! - stash: `git.stash.*`([`stash`]).
 //! - 변경 버리기 · stash 버리기는 결정 M2-D6 ① 의 확인 대상이다. 확인 다이얼로그는 창의 몫(M2-20)이고, RPC 는 `confirmed: true` 가
@@ -42,7 +45,8 @@ use lines::Op;
 use methods::{
     GitDiscardLinesParams, GitDiscardParams, GitDiscardResult, GitLinesParams, GitPathsParams,
     GitStashApplyParams, GitStashApplyResult, GitStashDropParams, GitStashList, GitStashListParams,
-    GitStashPushParams, GitStashPushResult, GitWorkTree, HunkSelection,
+    GitStashPushParams, GitStashPushResult, GitTrashUntrackedParams, GitTrashUntrackedResult,
+    GitWorkTree, HunkSelection,
 };
 
 impl GitWrite {
@@ -103,6 +107,60 @@ impl GitWrite {
             }
             ctx.run(pathspecs(&ctx, args, &paths)).await?;
             Ok(work_tree(&ctx))
+        })
+        .await
+    }
+
+    /// `git.trashUntracked`.
+    pub async fn trash_untracked(
+        &self,
+        caller: ConnectionScope,
+        params: GitTrashUntrackedParams,
+    ) -> Result<GitTrashUntrackedResult, WriteError> {
+        confirmed(params.confirmed)?;
+        let paths = checked_paths(&params.paths)?;
+        let scope = caller.clone();
+        let (project_id, worktree) = (params.project_id.clone(), params.worktree.clone());
+        let request = request(
+            caller,
+            params.project_id,
+            params.worktree,
+            "task-title-git-trash-untracked",
+            Changes::Paths(paths.clone()),
+        );
+        let fs = Arc::clone(&self.fs);
+        #[cfg(test)]
+        let mover = self.trash_mover.lock().unwrap().clone();
+        self.run(request, move |ctx| async move {
+            let top = ctx.work_tree().to_path_buf();
+            let trash = move |path: &str| {
+                let params = pw_fs::ops::FsTrashParams {
+                    project_id: project_id.clone(),
+                    worktree: worktree.clone(),
+                    paths: vec![top.join(path).display().to_string()],
+                    permanent: false,
+                    reach: pw_fs::methods::FsWriteReach::Checkout,
+                };
+                #[cfg(test)]
+                if let Some(mover) = &mover {
+                    return fs.trash_into(&scope, &params, &**mover);
+                }
+                fs.trash(&scope, &params)
+            };
+            let done = ctx
+                .read(move |o| {
+                    let mut repo = o.repo.clone();
+                    if !o.trusted {
+                        crate::diff::changes::without_filter_drivers(&mut repo)?;
+                    }
+                    trash_each(&repo, paths, &trash)
+                })
+                .await?
+                .map_err(WriteError::Rpc)?;
+            Ok(GitTrashUntrackedResult {
+                work_tree: work_tree(&ctx).work_tree,
+                ..done
+            })
         })
         .await
     }
@@ -505,6 +563,50 @@ fn pathspecs(ctx: &WriteCtx, args: &[&str], paths: &[String]) -> GitCommand {
         .args(args)
         .args(["--pathspec-from-file=-", "--pathspec-file-nul"])
         .stdin(paths.join("\0"))
+}
+
+/// 지금도 추적하지 않는 파일만 하나씩 `trash` 로 옮긴다(머리 주석).
+fn trash_each(
+    repo: &gix::Repository,
+    paths: Vec<String>,
+    trash: &dyn Fn(&str) -> Result<pw_fs::ops::FsTrashed, RpcError>,
+) -> Result<GitTrashUntrackedResult, RpcError> {
+    let internal = |e: String| RpcError::internal(e);
+    let interrupt = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let untracked: std::collections::BTreeSet<String> =
+        crate::status::compute::status(repo, Some(&paths), &interrupt, None)
+            .map_err(|e| internal(format!("{e:?}")))?
+            .into_iter()
+            .filter(|e| e.unstaged == Some(crate::status::GitChange::Untracked))
+            .map(|e| e.path)
+            .collect();
+    let mut done = GitTrashUntrackedResult::default();
+    for path in paths {
+        let index = repo.index_or_empty().map_err(|e| internal(e.to_string()))?;
+        let added = index.entry_range(path.as_bytes().as_bstr()).is_some();
+        if !untracked.contains(&path) || added {
+            done.kept.push(path);
+            continue;
+        }
+        // 하나가 막혀도 나머지는 한다. 막힌 것은 지우지 않은 채 까닭과 함께 돌려준다.
+        let problem = match trash(&path) {
+            Ok(result) => result
+                .failed
+                .into_iter()
+                .next()
+                .map(|f| (f.reason, f.message)),
+            Err(e) => Some((pw_fs::ops::FsTrashReason::Failed, e.message)),
+        };
+        match problem {
+            None => done.removed.push(path),
+            Some((reason, message)) => done.failed.push(pw_fs::ops::FsTrashFailure {
+                path,
+                reason,
+                message,
+            }),
+        }
+    }
+    Ok(done)
 }
 
 /// 버릴 경로(index 에 있는 파일이거나 그 아래 파일이 있는 폴더)와 버리지 않을 경로로 나눈다. 순서는 그대로다. index 에 없는

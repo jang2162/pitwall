@@ -291,12 +291,19 @@ impl RepoDirs {
     }
 }
 
+/// 경로 하나를 휴지통 대신 옮기는 것.
+#[cfg(test)]
+pub(crate) type TrashMover = Arc<dyn Fn(&Path) -> Result<(), String> + Send + Sync>;
+
 /// 쓰기 실행기 · 창 질의 · askpass. 데스크톱이 하나 만들어 Host 의 Task 를 붙인다([`GitWrite::attach`]).
 pub struct GitWrite {
     git: Arc<Git>,
     askpass: Askpass,
     /// 파일 서비스 — 충돌 해결의 내용 쓰기가 `fs.write` 와 같은 경로별 쓰기 잠금을 쥔다([`pw_fs::Fs::write_lock`]).
-    fs: Arc<pw_fs::Fs>,
+    pub(crate) fs: Arc<pw_fs::Fs>,
+    /// 시험이 휴지통 자리에 끼우는 것(`crate::stage` 의 추적하지 않는 파일 지우기).
+    #[cfg(test)]
+    pub(crate) trash_mover: std::sync::Mutex<Option<TrashMover>>,
     prompts: Prompts,
     locks: lock::RepoLocks,
     tasks: OnceLock<TaskSpawner>,
@@ -314,6 +321,8 @@ impl GitWrite {
             git,
             askpass,
             fs,
+            #[cfg(test)]
+            trash_mover: std::sync::Mutex::new(None),
             prompts: Prompts::default(),
             locks: lock::RepoLocks::default(),
             tasks: OnceLock::new(),

@@ -413,6 +413,7 @@ export function projectStrings(t: Translate) {
         open: t("git-files-open"),
         openRevision: t("git-files-open-revision"),
         diff: t("git-files-diff"),
+        diffLocal: t("git-files-diff-local"),
         copyName: t("git-files-copy-name"),
         copyRelativePath: t("file-tree-copy-relative-path"),
         copyPath: t("action-editor-copy-path"),

@@ -6,6 +6,7 @@ import {
   ERROR_CODE,
   type GitRefs,
   type LogChunk,
+  type LogRow,
   RpcCallError,
   RpcClient,
 } from "@pitwall/rpc-client";
@@ -37,8 +38,9 @@ import {
   LogModel,
   logParams,
   splitPaths,
+  childIndex,
 } from "./log-model";
-import { LogOps, refFullName, refNameProblem, undoModeOf } from "./log-ops";
+import { LogOps, refFullName, refNameProblem, undoModeOf, undoCommitProblem } from "./log-ops";
 import { gitLogStrings } from "./strings";
 import { fixtureRows, RecordingContext } from "./testing";
 
@@ -67,6 +69,7 @@ describe("logParams", () => {
       regex: true,
       ignoreCase: true,
       author: " Kim ",
+      mine: "",
       since: "2026-01-02",
       until: "2026-01-03",
       paths: "src/a.rs,\n docs ,",
@@ -611,4 +614,27 @@ describe("LogOps", () => {
       body: "error: Your local changes would be overwritten",
     });
   });
+});
+
+it("says why a commit cannot be undone as the last one", () => {
+  const branch = { kind: "branch", name: "main", commit: "a" } as const;
+  const on = (head: Parameters<typeof undoCommitProblem>[0]["head"], busy = false) => ({
+    head,
+    busy,
+  });
+  expect(undoCommitProblem(on(branch), 1)).toBeUndefined();
+  expect(undoCommitProblem(on(branch), 2)).toBe("merge");
+  expect(undoCommitProblem(on(branch), 0)).toBe("root");
+  expect(undoCommitProblem(on(branch), 0, true)).toBe("shallow");
+  expect(undoCommitProblem(on({ kind: "detached", commit: "a" }), 1)).toBe("detached");
+  expect(undoCommitProblem(on(branch, true), 1)).toBe("busy");
+});
+
+it("finds the nearest child above a commit, or below when the order is by date", () => {
+  const row = (hash: string, ...parents: string[]) => ({ hash, parents }) as unknown as LogRow;
+  const rows = [row("d", "b"), row("c", "a"), row("b", "a"), row("a")];
+  expect(childIndex(rows, 3)).toBe(2);
+  expect(childIndex(rows, 2)).toBe(0);
+  expect(childIndex(rows, 0)).toBe(-1);
+  expect(childIndex([row("a"), row("b", "a")], 0)).toBe(1);
 });

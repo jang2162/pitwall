@@ -25578,7 +25578,7 @@
               }
             ],
             "default": null,
-            "description": "옛 쪽. 고를 수 있는 짝은 넷이다(결정 M2-D5):\n- `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 커밋이면 그 커밋(두 커밋 비교),\n  빈 트리(`empty`)면 빈 트리.\n- `to` 가 index: `from` 은 커밋(없으면 `HEAD`, 커밋이 없는 저장소면 빈 트리) — `git diff --cached`.\n- `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`.\n\n그 밖의 짝은 invalid params."
+            "description": "옛 쪽. 고를 수 있는 짝은 넷이다(결정 M2-D5):\n- `to` 가 커밋: `from` 이 없으면 그 커밋의 첫 부모(머지 커밋도 첫 부모, 루트 커밋은 빈 트리), 커밋이면 그 커밋(두 커밋 비교),\n  빈 트리(`empty`)면 빈 트리.\n- `to` 가 index: `from` 은 커밋(없으면 `HEAD`, 커밋이 없는 저장소면 빈 트리) — `git diff --cached`.\n- `to` 가 작업 트리: `from` 은 index(없어도 index) — `git diff`. `from` 이 커밋이면 `pair` 가 있어야 한다(파일 하나만).\n\n그 밖의 짝은 invalid params."
           },
           "ignoreWhitespace": {
             "default": false,
@@ -25595,7 +25595,7 @@
               }
             ],
             "default": null,
-            "description": "이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋일 때만이고 `paths` 와 함께면 invalid params."
+            "description": "이 짝 하나만 견준다(이름 바뀜을 찾지 않는다). `to` 가 커밋이거나, 커밋 ↔ 작업 트리일 때만이고 `paths` 와 함께면 invalid params.\n작업 트리 쪽은 추적하지 않는 파일도 본다. 내용이 같으면 답이 비어 있다."
           },
           "paths": {
             "default": null,
@@ -26555,6 +26555,49 @@
         "required": [
           "projectId",
           "path"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
+    "git.identity": {
+      "description": "이 저장소에서 「나」 — 로그에서 내 커밋을 거를 때 쓴다. 저장소가 없으면 빈 값.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "email": {
+            "description": "이 저장소에서 커밋할 때 쓰는 메일(`author.email`, 없으면 `user.email`). 로그의 작성자처럼 mailmap 을 거쳤다. 정하지 않았으면 `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "email"
         ],
         "type": "object"
       },
@@ -34495,6 +34538,128 @@
         "owner"
       ],
       "tier": "read"
+    },
+    "git.trashUntracked": {
+      "description": "추적하지 않는 파일을 휴지통에 넣는다. `confirmed: true` 가 있어야 한다. 지우기 직전에 다시 보아 추적하게 됐거나 무시하게 된 것,\n폴더, 없어진 것은 `kept` 로 돌려준다. 휴지통에 넣지 못하면 지우지 않고 `failed` 다. 미저장 문서를 먼저 확인한다(M2-06). MCP 툴이\n아니다.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "confirmed": {
+            "description": "사람이 확인했다. 거짓이면 아무것도 하지 않는다(invalid params).",
+            "type": "boolean"
+          },
+          "paths": {
+            "description": "파일의 경로(`git.status` 의 `path` 그대로). 폴더는 받지 않는다(`kept`).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "paths",
+          "confirmed"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "FsTrashFailure": {
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/$defs/FsTrashReason"
+              }
+            },
+            "required": [
+              "path",
+              "reason",
+              "message"
+            ],
+            "type": "object"
+          },
+          "FsTrashReason": {
+            "description": "지우지 못한 이유.",
+            "oneOf": [
+              {
+                "const": "unavailable",
+                "description": "이 항목을 넣을 휴지통이 없거나 쓰지 못한다(휴지통이 없는 볼륨 · 환경). 확인 뒤 `permanent` 로 지울 수 있다.",
+                "type": "string"
+              },
+              {
+                "const": "permission",
+                "description": "이 프로세스가 그 항목을 들어 낼 권한이 없다(들어 있는 폴더에 쓰기 권한이 없다). 영구 삭제도 실패한다.",
+                "type": "string"
+              },
+              {
+                "const": "missing",
+                "description": "그사이 없어졌다.",
+                "type": "string"
+              },
+              {
+                "const": "failed",
+                "description": "그 밖의 실패(영구 삭제의 IO 오류 등).",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "failed": {
+            "description": "휴지통에 넣지 못했다. 파일은 그대로 있다.",
+            "items": {
+              "$ref": "#/$defs/FsTrashFailure"
+            },
+            "type": "array"
+          },
+          "kept": {
+            "description": "지금은 추적하지 않는 파일이 아니라 건드리지 않았다.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "description": "휴지통에 넣었다(요청 순서).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workTree": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workTree",
+          "removed",
+          "kept",
+          "failed"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "write"
     },
     "git.unstage": {
       "description": "경로의 스테이징을 푼다(`git reset`): index 를 HEAD 의 것으로(HEAD 에 없으면 index 에서 뺀다 — 커밋이 없는 저장소도 된다).\n충돌 중인 경로는 `git.stage` 처럼 거절한다(HEAD 쪽을 담아 충돌을 조용히 풀지 않는다). 이름 바뀜은 옛 경로와 새 경로를 둘\n다 넘긴다.",
