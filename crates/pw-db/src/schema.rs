@@ -386,6 +386,8 @@ struct ConnKey {
     project: String,
     worktree: Option<String>,
     connection: String,
+    /// 에이전트용 사용자로 읽으면 그 이름 — 창이 원래 사용자로 연 연결 · 캐시를 에이전트에게 내주지 않는다.
+    reader: Option<String>,
 }
 
 /// 메타데이터용 연결 하나의 열쇠. `catalog` 는 DB 마다 따로 여는 드라이버(PG)의 DB.
@@ -1014,7 +1016,8 @@ impl DbSessions {
             connection_id.to_owned(),
         );
         // 신뢰는 캐시를 보기 전에 본다 — 신뢰를 거둔 프로젝트에는 캐시에 든 것도 내주지 않는다.
-        let (config, target) = blocking(move || {
+        let agent = grant.is_agent();
+        let (config, target, reader) = blocking(move || {
             c.trust_gate(&project, wt.as_deref())?;
             let loaded = c.load(&project, wt.as_deref())?;
             let connection = loaded
@@ -1024,7 +1027,12 @@ impl DbSessions {
                 RpcError::invalid_params(format!("db connection `{id}` is invalid: {e}"))
             })?;
             let target = DbTarget::of(&config, &loaded.root);
-            Ok((config, target))
+            let reader = if agent {
+                c.agent_user_name(&loaded, &id)?
+            } else {
+                None
+            };
+            Ok((config, target, reader))
         })
         .await?;
         // 에이전트의 증거는 관문이 판정한 연결 · 대상에만 — 캐시에 든 것도 그 밖에는 내주지 않는다.
@@ -1046,6 +1054,7 @@ impl DbSessions {
             project: grant.project_id().to_owned(),
             worktree: worktree.map(str::to_owned),
             connection: connection_id.to_owned(),
+            reader,
         };
         self.schema.follow_config(&conn, &config);
         let key = request.key(&conn);
@@ -1093,6 +1102,11 @@ impl DbSessions {
         if open.is_none() {
             let opened =
                 crate::connection::connect(self, grant, worktree, connection_id, catalog).await?;
+            // 열쇠를 정한 뒤 에이전트용 사용자가 바뀌었다 — 다른 사용자의 연결을 그 열쇠로 두지 않는다.
+            if opened.agent_user != conn.reader {
+                let _ = opened.connection.close().await;
+                return Err(crate::session::config_changed_error(connection_id));
+            }
             let tunnel = opened.tunnel;
             let sql = match opened.connection {
                 DbConnection::Sql(sql) => sql,

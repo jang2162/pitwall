@@ -231,6 +231,8 @@ pub struct ConfigSource {
     /// 저장소 안의 `.pitwall/` 인가([`Self::project`]). 개인 파일을 쓸 때 링크 · 위치 · `.gitignore` 를 본다
     /// ([`Self::prepare_local_write`]).
     repository: bool,
+    /// 이 id 의 파일만 읽는다([`Self::load_one`]).
+    only: Option<String>,
 }
 
 impl ConfigSource {
@@ -265,6 +267,7 @@ impl ConfigSource {
             writes: true,
             shared: true,
             repository: true,
+            only: None,
         }
     }
 
@@ -293,6 +296,7 @@ impl ConfigSource {
             writes: true,
             shared: true,
             repository: false,
+            only: None,
         })
     }
 
@@ -310,6 +314,7 @@ impl ConfigSource {
             writes: true,
             shared: true,
             repository: false,
+            only: None,
         }
     }
 
@@ -514,6 +519,37 @@ impl ConfigSource {
         self
     }
 
+    /// 하위 폴더 `folder` 의 파일 `id` 하나만 읽는다. 없으면 `None`. [`Self::load`] 의 스냅숏에 들지 않는 폴더를 파일마다 따로 읽을 때 쓴다 —
+    /// 다른 파일이 깨져도 막히지 않는다. 덮기 · 추적 판정은 `load` 와 같다.
+    pub fn load_one(
+        mut self,
+        folder: &'static [&'static str; 1],
+        id: &str,
+    ) -> Result<Option<ConfigFile>, ConfigError> {
+        self.subdirs = folder;
+        let id = format!("{}/{id}", folder[0]);
+        self.only = Some(id.clone());
+        Ok(self.load()?.files.into_iter().find(|f| f.id == id))
+    }
+
+    /// 하위 폴더 `folder` 에 있는 파일 id(폴더 이름 없이, 이름순). 읽지 못하면 빈 목록이다.
+    pub fn ids_in(&self, folder: &str) -> std::collections::BTreeSet<String> {
+        let prefix = format!("{folder}/");
+        let mut broken = Vec::new();
+        std::iter::once((&self.primary, false))
+            .chain(self.local_fallback.as_ref().map(|f| (f, true)))
+            .filter_map(|(scan, local)| {
+                list(&scan.dir, &[folder], &mut broken)
+                    .ok()
+                    .map(|found| (found, local))
+            })
+            .flat_map(|(found, only_local)| {
+                found.into_iter().filter(move |f| f.local || !only_local)
+            })
+            .filter_map(|f| f.id.strip_prefix(&prefix).map(str::to_owned))
+            .collect()
+    }
+
     /// [`Self::load`] 과 같게 읽고, 파일 id 마다 레이어 하나하나의 값(아래부터, `schema` 키는 뺀 것)도 돌려준다. 값마다 어느
     /// 레이어에서 왔는지 보이는 읽기(설정 조회 툴 `settings_get`)가 쓴다.
     pub fn load_layered(&self) -> Result<LayeredSnapshot, ConfigError> {
@@ -529,7 +565,11 @@ impl ConfigSource {
         let mut entries: BTreeMap<String, Entry<'_>> = BTreeMap::new();
         let mut broken = Vec::new();
         let mut judged = Vec::new();
+        let wanted = |id: &str| self.only.as_deref().is_none_or(|only| only == id);
         for found in list(&self.primary.dir, self.subdirs, &mut broken)? {
+            if !wanted(&found.id) {
+                continue;
+            }
             let entry = entries.entry(found.id.clone()).or_default();
             if !found.local {
                 entry.shared = Some((found, &self.primary));
@@ -542,7 +582,7 @@ impl ConfigSource {
         }
         if let Some(fallback) = &self.local_fallback {
             for found in list(&fallback.dir, self.subdirs, &mut broken)? {
-                if found.local {
+                if found.local && wanted(&found.id) {
                     let entry = entries.entry(found.id.clone()).or_default();
                     // 메인 체크아웃의 추적 파일은 그 체크아웃의 커밋된 파일이다 — 워크트리에는 자기 사본이 있다. 읽지 않는다.
                     if entry.local.is_none()

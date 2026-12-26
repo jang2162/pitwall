@@ -39,6 +39,8 @@ pub struct OpenedConnection {
     pub config: DbConnectionConfig,
     /// 그 연결이 받은 비밀번호(키체인 · 환경 변수). `sql` 실행의 콘솔을 에이전트에게 줄 때 가린다. 내보내지 않는다.
     pub password: Option<Secret>,
+    /// 에이전트용 사용자로 붙었으면 그 이름(`crate::agent_user`).
+    pub agent_user: Option<String>,
     /// SSH 터널(M3-11). **연결을 쥐는 동안 이것도 쥔다** — 먼저 버리면 터널이 닫혀 연결이 끊긴다.
     pub tunnel: Option<DbTunnelLease>,
 }
@@ -58,7 +60,7 @@ pub async fn connect(
         connection_id,
         Choice {
             database,
-            schema: None,
+            ..Choice::default()
         },
     )
     .await
@@ -71,6 +73,20 @@ pub struct Choice {
     pub database: Option<String>,
     /// 처음 스키마. 지원 플래그 `schemas` 가 꺼진 드라이버면 연결을 열지 않고 invalid params.
     pub schema: Option<String>,
+    pub user: ConnectAs,
+}
+
+/// 어느 DB 사용자로 붙는가(`crate::agent_user`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ConnectAs {
+    /// 에이전트의 증거면 [`ConnectAs::Reader`], 창의 증거면 [`ConnectAs::Owner`]. 쓰는 길만 [`ConnectAs::Owner`] 를 적는다 — 새 길이
+    /// 고르기를 잊어도 에이전트는 권한이 적은 쪽이다.
+    #[default]
+    ByGrant,
+    /// 에이전트용 사용자. 그 파일이 없으면 원래 사용자.
+    Reader,
+    /// 연결 설정의 사용자.
+    Owner,
 }
 
 /// [`connect`] 에 스키마까지 고른다.
@@ -89,9 +105,16 @@ pub async fn connect_with(
     );
     sessions.test_hooks.before_resolve().await;
     let asker = asker_of(grant);
-    let resolved = blocking(move || {
+    let reads = reads_as_agent(grant, choice.user);
+    let (resolved, agent_user) = blocking(move || {
         let trusted = c.trust_gate(&project, wt.as_deref())?;
-        crate::secret::with_asker(asker.clone(), || c.resolve(&trusted, &id))
+        crate::secret::with_asker(asker.clone(), || {
+            if reads {
+                c.resolve_reader(&trusted, &id)
+            } else {
+                c.resolve(&trusted, &id).map(|r| (r, None))
+            }
+        })
     })
     .await?;
     let target = DbTarget::of_resolved(&resolved);
@@ -110,8 +133,17 @@ pub async fn connect_with(
         driver: info,
         config,
         password,
+        agent_user,
         tunnel,
     })
+}
+
+fn reads_as_agent(grant: &DbGrant, user: ConnectAs) -> bool {
+    match user {
+        ConnectAs::ByGrant => grant.is_agent(),
+        ConnectAs::Reader => true,
+        ConnectAs::Owner => false,
+    }
 }
 
 type Opened = (DriverInfo, DbConnection, ServerInfo, Option<DbTunnelLease>);
@@ -316,6 +348,7 @@ impl DbSessions {
                 .filter(|_| params.draft.is_none()),
         );
         let asker = asker_of(grant);
+        let agent = grant.is_agent();
         let resolved = blocking(move || {
             let trusted = c.trust_gate(&params.project_id, params.worktree.as_deref())?;
             crate::secret::with_asker(asker.clone(), || {
@@ -323,6 +356,7 @@ impl DbSessions {
                     (Some(draft), id) => {
                         c.resolve_draft(&trusted, id.as_deref(), draft, params.secret.clone())
                     }
+                    (None, Some(id)) if agent => c.resolve_reader(&trusted, id).map(|(r, _)| r),
                     (None, Some(id)) => c.resolve(&trusted, id),
                     (None, None) => Err(RpcError::invalid_params(
                         "give connectionId or draft to test",

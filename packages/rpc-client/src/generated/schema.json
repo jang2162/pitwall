@@ -2549,6 +2549,259 @@
       ],
       "tier": "read"
     },
+    "db.agentUser.delete": {
+      "description": "그 사용자를 지운다. 에이전트는 다시 원래 사용자의 읽기 전용으로 읽는다. 그 프로젝트 창만.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "connectionId"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "write"
+    },
+    "db.agentUser.save": {
+      "description": "에이전트가 읽을 때 쓸 DB 사용자를 저장한다. 비밀번호는 `db.secret.set`(`agentPassword`)으로 넣는다. 그 프로젝트 창만.",
+      "kind": "unary",
+      "params": {
+        "$defs": {
+          "DbAgentUser": {
+            "description": "The database user agents read with.",
+            "properties": {
+              "password": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/DbPasswordRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Without it the user connects without a password."
+              },
+              "user": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "user"
+            ],
+            "type": "object"
+          },
+          "DbConfigLocation": {
+            "description": "저장할 파일: 커밋하는 공유 파일 또는 개인 `.local.toml`.",
+            "enum": [
+              "shared",
+              "local"
+            ],
+            "type": "string"
+          },
+          "DbPasswordRef": {
+            "description": "비밀번호의 출처. 파일에서는 `{ secret_ref = \"keychain\" }` · `{ env = \"<변수>\" }` 다.",
+            "oneOf": [
+              {
+                "description": "키체인 항목(`db.secret.set` 으로 넣는다).",
+                "properties": {
+                  "kind": {
+                    "const": "keychain",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "그 프로젝트의 런타임 환경 변수. 연결을 열 때 푼다.",
+                "properties": {
+                  "kind": {
+                    "const": "env",
+                    "type": "string"
+                  },
+                  "variable": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "variable"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "config": {
+            "$ref": "#/$defs/DbAgentUser"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/$defs/DbConfigLocation",
+            "default": "shared"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "connectionId",
+          "config"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "write"
+    },
+    "db.agentUser.test": {
+      "description": "그 사용자로 붙어 보고 쓰기 권한이 있는지 본다. 아무것도 쓰지 않는다. 그 프로젝트 창만.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "connectionId"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "ServerInfo": {
+            "description": "연결을 연 결과(연결 테스트의 답이기도 하다).",
+            "properties": {
+              "tls": {
+                "$ref": "#/$defs/TlsStatus"
+              },
+              "version": {
+                "description": "서버가 알린 판본(`16.4` · `8.4.6` · `11.8.3-MariaDB` …).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "version",
+              "tls"
+            ],
+            "type": "object"
+          },
+          "TlsStatus": {
+            "description": "연결의 TLS 상태(10-ui.md 의 「서버 인증서를 검증하지 않음」 · 「평문」 표지 — M3-19).",
+            "oneOf": [
+              {
+                "const": "verified",
+                "description": "TLS, 인증서를 검증했다.",
+                "type": "string"
+              },
+              {
+                "const": "unverified",
+                "description": "TLS, 인증서를 검증하지 않았다(`require` · `prefer` · `allow`) 또는 이름을 보지 않았다(`verify-ca`).",
+                "type": "string"
+              },
+              {
+                "const": "plaintext",
+                "description": "TLS 없음.",
+                "type": "string"
+              },
+              {
+                "const": "notApplicable",
+                "description": "파일 DB(SQLite) — 네트워크가 없다.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What connecting as the user for agents showed.",
+        "properties": {
+          "server": {
+            "$ref": "#/$defs/ServerInfo"
+          },
+          "user": {
+            "type": "string"
+          },
+          "writes": {
+            "description": "Rights this user has to change something. It should have none. `null` if the rights could not be read.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "user",
+          "server",
+          "writes"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "exec"
+    },
     "db.connection.approve": {
       "description": "사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의\n(값, 대상). 지금 설정에서 나오는 것과 같을 때만\n기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의\n연결 + 신뢰한 프로젝트만.",
       "kind": "unary",
@@ -3685,6 +3938,156 @@
       },
       "result": {
         "$defs": {
+          "DbAgentUser": {
+            "description": "The database user agents read with.",
+            "properties": {
+              "password": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/DbPasswordRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Without it the user connects without a password."
+              },
+              "user": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "user",
+              "password"
+            ],
+            "type": "object"
+          },
+          "DbAgentUserEntry": {
+            "properties": {
+              "connectionId": {
+                "description": "The connection id (the file's name).",
+                "type": "string"
+              },
+              "layers": {
+                "description": "Files the values came from.",
+                "items": {
+                  "$ref": "#/$defs/LayerOrigin"
+                },
+                "type": "array"
+              },
+              "state": {
+                "$ref": "#/$defs/DbAgentUserState"
+              }
+            },
+            "required": [
+              "connectionId",
+              "state",
+              "layers"
+            ],
+            "type": "object"
+          },
+          "DbAgentUserState": {
+            "description": "Whether agents can read with their own database user.",
+            "oneOf": [
+              {
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/DbAgentUser"
+                  },
+                  "kind": {
+                    "const": "ready",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "config"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The keychain has no password for this user and target.",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/DbAgentUser"
+                  },
+                  "kind": {
+                    "const": "secretRequired",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "$ref": "#/$defs/SecretMissing"
+                  },
+                  "target": {
+                    "$ref": "#/$defs/DbSecretTarget"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "config",
+                  "reason",
+                  "target"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The person has not approved the environment variable yet.",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/DbAgentUser"
+                  },
+                  "kind": {
+                    "const": "approvalRequired",
+                    "type": "string"
+                  },
+                  "request": {
+                    "$ref": "#/$defs/DbApprovalRequest"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "config",
+                  "request"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The file is wrong, or no connection has its name. Agents cannot read with this connection until it is fixed.",
+                "properties": {
+                  "kind": {
+                    "const": "invalid",
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "message"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "The file was there before and is gone. Agents read with the connection's own user now.",
+                "properties": {
+                  "kind": {
+                    "const": "gone",
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "user"
+                ],
+                "type": "object"
+              }
+            ]
+          },
           "DbApprovalRequest": {
             "description": "확인을 받아야 열 수 있는 것.",
             "oneOf": [
@@ -4396,6 +4799,14 @@
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "agentUsers": {
+            "default": [],
+            "description": "에이전트용 사용자의 상태(`.pitwall/db-agent/`). 연결이 없는 파일과 없어진 파일도 든다. 신뢰하지 않은 프로젝트에서는 비어 있다.",
+            "items": {
+              "$ref": "#/$defs/DbAgentUserEntry"
+            },
+            "type": "array"
+          },
           "connections": {
             "description": "Sorted by id.",
             "items": {
@@ -4425,7 +4836,8 @@
           "connections",
           "problem",
           "stateProblem",
-          "trusted"
+          "trusted",
+          "agentUsers"
         ],
         "type": "object"
       },
@@ -11492,11 +11904,20 @@
       "params": {
         "$defs": {
           "DbSecretKey": {
-            "description": "비밀의 종류. 지금은 비밀번호 하나다.",
-            "enum": [
-              "password"
-            ],
-            "type": "string"
+            "description": "비밀의 종류.",
+            "oneOf": [
+              {
+                "enum": [
+                  "password"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "agentPassword",
+                "description": "에이전트용 사용자의 비밀번호(`crate::agent_user`).",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -11533,11 +11954,20 @@
       "params": {
         "$defs": {
           "DbSecretKey": {
-            "description": "비밀의 종류. 지금은 비밀번호 하나다.",
-            "enum": [
-              "password"
-            ],
-            "type": "string"
+            "description": "비밀의 종류.",
+            "oneOf": [
+              {
+                "enum": [
+                  "password"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "agentPassword",
+                "description": "에이전트용 사용자의 비밀번호(`crate::agent_user`).",
+                "type": "string"
+              }
+            ]
           },
           "DbSecretTarget": {
             "description": "비밀을 보내도 되는 대상. 이 중 하나라도 바뀌면 저장한 비밀을 쓰지 않는다.",
@@ -15313,6 +15743,15 @@
               "null"
             ]
           },
+          "params": {
+            "additionalProperties": true,
+            "default": null,
+            "description": "Values for the named parameters in the SQL (`:month` → `{ \"month\": \"2026-11\" }`). They are sent as bind values, never\nput into the SQL text. Every name in the SQL needs a value and every value must be used.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "projectId": {
             "type": "string"
           },
@@ -16949,6 +17388,15 @@
               "null"
             ]
           },
+          "params": {
+            "additionalProperties": true,
+            "default": null,
+            "description": "Values for the named parameters in the SQL (`:month` → `{ \"month\": \"2026-11\" }`). They are sent as bind values, never\nput into the SQL text. Every name in the SQL needs a value and every value must be used.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "projectId": {
             "type": "string"
           },
@@ -17622,6 +18070,14 @@
             "description": "Details kept in the audit log — statement count · highest grade · statement hashes (for `file`, its path and\ncontent hash). No SQL text or values.",
             "type": "string"
           },
+          "dbUser": {
+            "default": null,
+            "description": "The separate database user for agents this ran as. Empty when the connection has none and its own user was used in a\nread-only transaction.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "error": {
             "anyOf": [
               {
@@ -17671,7 +18127,8 @@
           "error",
           "notRun",
           "file",
-          "audit"
+          "audit",
+          "dbUser"
         ],
         "type": "object"
       },
@@ -65666,11 +66123,20 @@
       "item": {
         "$defs": {
           "DbSecretKey": {
-            "description": "비밀의 종류. 지금은 비밀번호 하나다.",
-            "enum": [
-              "password"
-            ],
-            "type": "string"
+            "description": "비밀의 종류.",
+            "oneOf": [
+              {
+                "enum": [
+                  "password"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "agentPassword",
+                "description": "에이전트용 사용자의 비밀번호(`crate::agent_user`).",
+                "type": "string"
+              }
+            ]
           },
           "SecretRequestCall": {
             "description": "청을 부른 창의 요청(`crate::secret::SecretCall`).",

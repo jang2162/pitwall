@@ -85,6 +85,18 @@ export type UnaryMethods = {
 	 */
 	"config.values": { params: ConfigValuesParams; result: ConfigValues };
 	/**
+	 * 그 사용자를 지운다. 에이전트는 다시 원래 사용자의 읽기 전용으로 읽는다. 그 프로젝트 창만.
+	 */
+	"db.agentUser.delete": { params: DbAgentUserParams; result: null };
+	/**
+	 * 에이전트가 읽을 때 쓸 DB 사용자를 저장한다. 비밀번호는 `db.secret.set`(`agentPassword`)으로 넣는다. 그 프로젝트 창만.
+	 */
+	"db.agentUser.save": { params: DbAgentUserSaveParams; result: null };
+	/**
+	 * 그 사용자로 붙어 보고 쓰기 권한이 있는지 본다. 아무것도 쓰지 않는다. 그 프로젝트 창만.
+	 */
+	"db.agentUser.test": { params: DbAgentUserParams; result: DbAgentUserTest };
+	/**
 	 * 사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의
 	 * (값, 대상). 지금 설정에서 나오는 것과 같을 때만
 	 * 기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의
@@ -2041,6 +2053,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"config.tool.get": {"name":"config.tool.get","kind":"unary","tier":"read","roles":["owner"],"params":"SettingsGetToolParams","output":"SettingsGetToolResult","doc":" Read settings keys without writing to disk. Without `projectId` (`null`) the global settings; with it, that\n project's merged settings (project settings over the global ones). `key` (a `table.key` prefix) narrows the\n result. Each value carries the layer it came from (builtin · global · shared · personal). Values whose key name\n points at a secret are redacted. Other values are as in the settings files — the same reach as an agent reading\n the files directly.\n","mcp":{"group":"project","name":"settings_get"},"fileScope":false},
 	"config.tool.set": {"name":"config.tool.set","kind":"unary","tier":"write","roles":["owner"],"params":"Planned<SettingsSetToolParams>","output":"SettingsSetToolResult","doc":" Change one settings key of a project, in its personal settings (default, not committed) or its shared settings\n (`layer: \"shared\"`, committed to the repository). Needs approval in Pitwall: the request shows the file, the\n value before and after, and the file's diff. Only keys an agent may write: MCP policy (`[mcp]`), keys that pick\n a program to run (`git.path`, `open_with.tools`, language and debug server commands, `terminal.shell`), secrets\n and a few consent keys are refused, and global settings are not written — a person changes those in the\n settings window. `settings_get` shows the current values.\n","mcp":{"group":"project","name":"settings_set"},"fileScope":false},
 	"config.values": {"name":"config.values","kind":"unary","tier":"read","roles":["owner"],"params":"ConfigValuesParams","output":"ConfigValues","doc":" 설정 창의 값 읽기: 키마다 값 · 레이어(builtin · global · shared · personal), 읽은 파일, `config.set` 이 자리마다 쓸 파일.\n `projectId` 가 없으면 전역, 있으면 그 프로젝트(메인 체크아웃). 비밀 값은 싣지 않는다(`redacted`). 전역만 읽는 부름은 설정 창만,\n 프로젝트 읽기는 설정 창과 그 프로젝트의 창(`config.set` 과 같은 판정) — 프로젝트 읽기의 응답에는 병합된 전역 레이어의 값 ·\n 경로도 실린다. 저장소 안 자리의 파일이 링크면 그 `targets` 는 경로 없이 `link`.\n","mcp":null,"fileScope":false},
+	"db.agentUser.delete": {"name":"db.agentUser.delete","kind":"unary","tier":"write","roles":["owner"],"params":"DbAgentUserParams","output":"()","doc":" 그 사용자를 지운다. 에이전트는 다시 원래 사용자의 읽기 전용으로 읽는다. 그 프로젝트 창만.\n","mcp":null,"fileScope":false},
+	"db.agentUser.save": {"name":"db.agentUser.save","kind":"unary","tier":"write","roles":["owner"],"params":"DbAgentUserSaveParams","output":"()","doc":" 에이전트가 읽을 때 쓸 DB 사용자를 저장한다. 비밀번호는 `db.secret.set`(`agentPassword`)으로 넣는다. 그 프로젝트 창만.\n","mcp":null,"fileScope":false},
+	"db.agentUser.test": {"name":"db.agentUser.test","kind":"unary","tier":"exec","roles":["owner"],"params":"DbAgentUserParams","output":"DbAgentUserTest","doc":" 그 사용자로 붙어 보고 쓰기 권한이 있는지 본다. 아무것도 쓰지 않는다. 그 프로젝트 창만.\n","mcp":null,"fileScope":false},
 	"db.connection.approve": {"name":"db.connection.approve","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionApproveParams","output":"()","doc":" 사람이 확인한 것을 기록한다 — `env` 참조의 (변수, 대상), 루트 밖 SQLite 의 실제 경로, SSH 터널 목적지 · 인증서 파일의\n (값, 대상). 지금 설정에서 나오는 것과 같을 때만\n 기록하고 다르면 conflict 오류(그 사이 설정이 바뀌었다). 확인 기록이 깨져 있으면 덮지 않고 storage unavailable. 그 프로젝트 창의\n 연결 + 신뢰한 프로젝트만.\n","mcp":null,"fileScope":false},
 	"db.connection.delete": {"name":"db.connection.delete","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionParams","output":"()","doc":" 연결 설정 파일(공유 · 개인 둘 다)과 그 연결의 비밀 · 확인 기록을 지운다. 그 프로젝트 창의 연결만.\n","mcp":null,"fileScope":false},
 	"db.connection.forgetMarks": {"name":"db.connection.forgetMarks","kind":"unary","tier":"write","roles":["owner"],"params":"DbConnectionParams","output":"DbConnectionMarkMemory","doc":" 연결 하나의 푼 대상에 기억된 표지를 지운다. 그 프로젝트 창의 연결만 — MCP 세션은 permission denied. 상태 DB 를 쓸 수\n 없으면 storage unavailable(지우지 않는다).\n","mcp":null,"fileScope":false},
@@ -3227,6 +3242,54 @@ export type DatabaseInfo = {
 	name: string,
 };
 
+/**  The database user agents read with. */
+export type DbAgentUser = {
+	user: string,
+	/**  Without it the user connects without a password. */
+	password?: DbPasswordRef | null,
+};
+
+export type DbAgentUserEntry = {
+	/**  The connection id (the file's name). */
+	connectionId: string,
+	state: DbAgentUserState,
+	/**  Files the values came from. */
+	layers: LayerOrigin[],
+};
+
+export type DbAgentUserParams = {
+	projectId: string,
+	worktree?: string | null,
+	connectionId: string,
+};
+
+export type DbAgentUserSaveParams = {
+	projectId: string,
+	worktree?: string | null,
+	connectionId: string,
+	config: DbAgentUser,
+	location?: DbConfigLocation,
+};
+
+/**  Whether agents can read with their own database user. */
+export type DbAgentUserState = { kind: "ready"; config: DbAgentUser } | 
+/**  The keychain has no password for this user and target. */
+{ kind: "secretRequired"; config: DbAgentUser; reason: SecretMissing; target: DbSecretTarget } | 
+/**  The person has not approved the environment variable yet. */
+{ kind: "approvalRequired"; config: DbAgentUser; request: DbApprovalRequest } | 
+/**  The file is wrong, or no connection has its name. Agents cannot read with this connection until it is fixed. */
+{ kind: "invalid"; message: string } | 
+/**  The file was there before and is gone. Agents read with the connection's own user now. */
+{ kind: "gone"; user: string };
+
+/**  What connecting as the user for agents showed. */
+export type DbAgentUserTest = {
+	user: string,
+	server: ServerInfo,
+	/**  Rights this user has to change something. It should have none. `null` if the rights could not be read. */
+	writes: string[] | null,
+};
+
 /**  확인한 것(창이 보여 준 그대로 돌려준다). Host 는 지금 설정과 같을 때만 기록한다 — 다르면 conflict. */
 export type DbApproval = { kind: "env"; variable: string; target: DbSecretTarget } | { kind: "file"; realPath: string } | { kind: "tunnel"; hostRef: string; target: DbSecretTarget; address?: string | null } | { kind: "certFiles"; files: DbCertFiles; target: DbSecretTarget };
 
@@ -3356,6 +3419,8 @@ export type DbConnectionList = {
 	/**  확인 기록(`$DATA/projects/<id>/db.json`)을 읽지 못한 이유. 그동안은 모든 확인을 다시 묻고, 고치거나 지울 때까지 기록하지 않는다. */
 	stateProblem: string | null,
 	trusted: boolean,
+	/**  에이전트용 사용자의 상태(`.pitwall/db-agent/`). 연결이 없는 파일과 없어진 파일도 든다. 신뢰하지 않은 프로젝트에서는 비어 있다. */
+	agentUsers?: DbAgentUserEntry[],
 };
 
 /**  연결 하나의 대상에 대한 표지 기억. */
@@ -4035,8 +4100,10 @@ export type DbSecretClearParams = {
 	key: DbSecretKey,
 };
 
-/**  비밀의 종류. 지금은 비밀번호 하나다. */
-export type DbSecretKey = "password";
+/**  비밀의 종류. */
+export type DbSecretKey = "password" | 
+/**  에이전트용 사용자의 비밀번호(`crate::agent_user`). */
+"agentPassword";
 
 /**  [`TOPIC_SECRET_REQUESTED`] 의 payload. 비밀 값은 없다. */
 export type DbSecretRequested = {
@@ -4519,6 +4586,11 @@ export type DbToolExecuteParams = {
 	 *  statement is `truncated`.
 	 */
 	maxRows?: number | null,
+	/**
+	 *  Values for the named parameters in the SQL (`:month` → `{ "month": "2026-11" }`). They are sent as bind values, never
+	 *  put into the SQL text. Every name in the SQL needs a value and every value must be used.
+	 */
+	params?: { [key in string]: JsonValue } | null,
 };
 
 export type DbToolKvGet = {
@@ -4659,6 +4731,11 @@ export type DbToolQuery = {
 	 *  content hash). No SQL text or values.
 	 */
 	audit: string,
+	/**
+	 *  The separate database user for agents this ran as. Empty when the connection has none and its own user was used in a
+	 *  read-only transaction.
+	 */
+	dbUser?: string | null,
 };
 
 export type DbToolQueryParams = {
@@ -4679,6 +4756,11 @@ export type DbToolQueryParams = {
 	file?: string | null,
 	/**  Maximum rows returned per statement (1 – 10000, default 100). Not paged — past it the statement is `truncated`. */
 	maxRows?: number | null,
+	/**
+	 *  Values for the named parameters in the SQL (`:month` → `{ "month": "2026-11" }`). They are sent as bind values, never
+	 *  put into the SQL text. Every name in the SQL needs a value and every value must be used.
+	 */
+	params?: { [key in string]: JsonValue } | null,
 };
 
 /**  Whether the connection can be opened now, after saving. */

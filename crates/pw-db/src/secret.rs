@@ -35,7 +35,7 @@ pub const SERVICE: &str = "dev.pitwall.db";
 /// 비밀 값의 길이 상한(바이트).
 pub const SECRET_LIMIT: usize = 64 * 1024;
 
-/// 비밀의 종류. 지금은 비밀번호 하나다.
+/// 비밀의 종류.
 #[derive(
     Debug,
     Clone,
@@ -53,14 +53,27 @@ pub const SECRET_LIMIT: usize = 64 * 1024;
 #[serde(rename_all = "camelCase")]
 pub enum DbSecretKey {
     Password,
+    /// 에이전트용 사용자의 비밀번호(`crate::agent_user`).
+    AgentPassword,
 }
 
 impl DbSecretKey {
-    pub const ALL: [Self; 1] = [Self::Password];
+    pub const ALL: [Self; 2] = [Self::Password, Self::AgentPassword];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Password => "password",
+            Self::AgentPassword => "agentPassword",
+        }
+    }
+}
+
+impl DbSecretKey {
+    /// 확인 기록(`db.json`)의 대상 사본의 열쇠.
+    fn approval_key(self, connection_id: &str) -> String {
+        match self {
+            Self::Password => connection_id.to_owned(),
+            Self::AgentPassword => crate::agent_user::approval_key(connection_id),
         }
     }
 }
@@ -549,6 +562,12 @@ impl Connections {
         let config = connection.config.as_ref().map_err(|e| {
             RpcError::invalid_params(format!("the connection config is invalid: {e}"))
         })?;
+        let config = &match params.key {
+            DbSecretKey::Password => config.clone(),
+            DbSecretKey::AgentPassword => {
+                self.agent_config(&loaded, &params.connection_id, config)?
+            }
+        };
         if config.password != Some(DbPasswordRef::Keychain) {
             return Err(RpcError::invalid_params(
                 "the connection does not keep its password in the keychain (`password = { secret_ref = \"keychain\" }`)",
@@ -582,7 +601,7 @@ impl Connections {
         self.secrets
             .set(&account, &Secret::new(raw))
             .map_err(|e| RpcError::internal(format!("cannot write the keychain: {e}")))?;
-        let id = params.connection_id.clone();
+        let id = params.key.approval_key(&params.connection_id);
         self.update_approvals(trusted.id(), move |a| {
             a.secrets.insert(id, target);
         })?;
@@ -604,7 +623,7 @@ impl Connections {
             .map_err(|e| RpcError::internal(format!("cannot write the keychain: {e}")))?;
         tracing::info!(target: "pw_db", %account, "db secret cleared");
         let _writing = lock(&self.writing);
-        let id = params.connection_id.clone();
+        let id = params.key.approval_key(&params.connection_id);
         self.update_approvals(&params.project_id, move |a| {
             a.secrets.remove(&id);
         })

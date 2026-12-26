@@ -369,10 +369,21 @@ impl DbSessions {
         // 첫 호출은 여기서 부작용 없이 돌아간다(연결을 열지 않는다). 승인 뒤에는 위에서 읽은 그 글 · 대상으로만 돈다.
         let approved = input.approve(plan)?;
         grant.approve(&approved);
-        let opened =
-            crate::connection::connect(self, &grant, p.worktree.as_deref(), &p.connection_id, None)
-                .await
-                .map_err(with_audit)?;
+        let opened = crate::connection::connect_with(
+            self,
+            &grant,
+            p.worktree.as_deref(),
+            &p.connection_id,
+            crate::connection::Choice {
+                user: match mode {
+                    ScriptMode::Write => crate::connection::ConnectAs::Owner,
+                    ScriptMode::ReadOnly => crate::connection::ConnectAs::ByGrant,
+                },
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(with_audit)?;
         let tunnel = opened.tunnel;
         let mut conn = match opened.connection {
             DbConnection::Sql(conn) => conn,

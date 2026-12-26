@@ -544,6 +544,9 @@ pub struct DbConnectionList {
     /// 확인 기록(`$DATA/projects/<id>/db.json`)을 읽지 못한 이유. 그동안은 모든 확인을 다시 묻고, 고치거나 지울 때까지 기록하지 않는다.
     pub state_problem: Option<String>,
     pub trusted: bool,
+    /// 에이전트용 사용자의 상태(`.pitwall/db-agent/`). 연결이 없는 파일과 없어진 파일도 든다. 신뢰하지 않은 프로젝트에서는 비어 있다.
+    #[serde(default)]
+    pub agent_users: Vec<crate::agent_user::DbAgentUserEntry>,
 }
 
 #[derive(
@@ -1011,12 +1014,14 @@ impl Connections {
                 problem: None,
                 state_problem,
                 trusted,
+                agent_users: self.agent_users(&loaded, approvals.as_ref()),
             },
             Err(problem) => DbConnectionList {
                 connections: Vec::new(),
                 problem: Some(problem.clone()),
                 state_problem,
                 trusted,
+                agent_users: Vec::new(),
             },
         })
     }
@@ -1190,6 +1195,7 @@ impl Connections {
                     Err(e) => return Err(io_error("remove", file, &e)),
                 }
             }
+            crate::agent_user::remove_files(&loaded, &params.connection_id)?;
             self.forget(&params.project_id, &params.connection_id)?;
             tracing::info!(target: "pw_db", project = %params.project_id, connection = %params.connection_id, "db connection deleted");
         }
@@ -1244,7 +1250,7 @@ pub(crate) fn write_file(path: &Path, contents: &str) -> Result<(), RpcError> {
 }
 
 /// [`write_file`]. `Links::Refuse` 면 쓰기 직전에 `path` 가 링크인지 다시 보고 링크면 거절한다(저장소 안의 개인 파일).
-fn write_file_with(path: &Path, contents: &str, links: Links) -> Result<(), RpcError> {
+pub(crate) fn write_file_with(path: &Path, contents: &str, links: Links) -> Result<(), RpcError> {
     if links == Links::Refuse
         && fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
     {

@@ -757,12 +757,19 @@ impl DbSessions {
         if plan.marks.read_only && !plan.query_only() {
             return Err(plan.refuse_on_read_only().unwrap_err());
         }
-        let opened = crate::connection::connect(
+        let opened = crate::connection::connect_with(
             self,
             grant,
             target.worktree.as_deref(),
             &target.connection,
-            None,
+            crate::connection::Choice {
+                user: if read_only {
+                    crate::connection::ConnectAs::ByGrant
+                } else {
+                    crate::connection::ConnectAs::Owner
+                },
+                ..Default::default()
+            },
         )
         .await?;
         let tunnel = opened.tunnel;

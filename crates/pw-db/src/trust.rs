@@ -322,6 +322,9 @@ pub(crate) struct Approvals {
     /// 워크트리 둘에서 번갈아 열어도 서로의 확인을 덮지 않는다.
     #[serde(default)]
     pub certs: BTreeMap<String, BTreeMap<String, DbCertBinding>>,
+    /// 연결 id → 그 연결에 있던 에이전트용 사용자(`crate::agent_user`). 파일이 없어지면 알리려고 적는다.
+    #[serde(default)]
+    pub agent_users: BTreeMap<String, String>,
 }
 
 /// 드라이버에 줄 연결과 그 바탕.
@@ -516,6 +519,10 @@ impl Connections {
             a.secrets.remove(connection_id);
             a.tunnels.remove(connection_id);
             a.certs.remove(connection_id);
+            let agent = crate::agent_user::approval_key(connection_id);
+            a.env.remove(&agent);
+            a.secrets.remove(&agent);
+            a.agent_users.remove(connection_id);
         })
     }
 
@@ -747,6 +754,62 @@ impl Connections {
         self.resolve_with(&loaded, Some(connection_id), config, None)
     }
 
+    /// [`Self::resolve`] 인데 에이전트용 사용자로(`crate::agent_user`). 그 파일이 없으면 원래 사용자이고 이름이 `None` 이다. 파일이 있는데
+    /// 쓸 수 없으면 오류다 — 원래 사용자로 돌아가지 않는다. 답의 `config` 는 원래 설정 그대로다(대상 · 표지의 판정이 그것을 본다).
+    pub fn resolve_reader(
+        &self,
+        trusted: &TrustedProject,
+        connection_id: &str,
+    ) -> Result<(ResolvedConnection, Option<String>), RpcError> {
+        self.still_trusted(trusted)?;
+        check_connection_id(connection_id)?;
+        let loaded = self.load(trusted.id(), trusted.worktree())?;
+        let config = loaded
+            .get(connection_id)
+            .and_then(|c| c.config.clone().ok());
+        let (approvals, _) = self.approvals(trusted.id())?;
+        let reader = match &config {
+            Some(config) => self.reader(&loaded, connection_id, config, &approvals)?,
+            None => None,
+        };
+        let (Some(config), Some(reader)) = (config, reader) else {
+            return Ok((self.resolve(trusted, connection_id)?, None));
+        };
+        // 터널 · 인증서 파일의 확인은 원래 연결의 것이다. 원래 사용자의 비밀번호는 읽지 않는다.
+        let without_password = DbConnectionConfig {
+            password: None,
+            ..config.clone()
+        };
+        let mut checked = self
+            .check(
+                &loaded,
+                Some(connection_id),
+                &without_password,
+                &approvals,
+                true,
+                None,
+            )
+            .map_err(|blocked| match blocked {
+                Ok(blocked) => blocked.into_error(Some(connection_id)),
+                Err(e) => e,
+            })?;
+        checked.password = reader.password;
+        let server = checked.server.take();
+        let user = reader.config.user.clone().unwrap_or_default();
+        self.remember_agent_user(trusted.id(), connection_id, &user);
+        Ok((
+            ResolvedConnection {
+                connection_id: Some(connection_id.to_owned()),
+                tunnel: config.ssh_tunnel.as_ref().map(|t| t.host_ref.clone()),
+                server,
+                root: loaded.root.clone(),
+                spec: build_spec(&reader.config, &loaded.root, checked, &self.settings),
+                config,
+            },
+            Some(user),
+        ))
+    }
+
     /// 저장하지 않은 초안(연결 테스트 — M3-05 의 `db.connection.test { draft, secret }`)을 드라이버 입력으로 푼다. 저장한 연결과 같은
     /// 판정(신뢰 재확인 · 루트 밖 SQLite 확인 · `env` 확인)을 지난다. `secret` 은 이 요청에만 쓰고 저장하지 않는다. `connection_id` 가
     /// 있으면(저장한 연결을 고치는 중) 그 연결의 기억한 확인 · 저장한 비밀을 쓴다 — 대상이 같을 때만.
@@ -827,6 +890,19 @@ impl Connections {
         };
         match &params.approval {
             DbApproval::Env { variable, target } => {
+                // 원래 사용자의 것이 아니면 에이전트용 사용자의 것인지 본다 — 대상에 사용자 이름이 들어 둘이 겹치지 않는다.
+                let agent = self
+                    .agent_config(&loaded, &params.connection_id, config)
+                    .ok()
+                    .filter(|agent| {
+                        **target == DbSecretTarget::of(agent)
+                            && **target != DbSecretTarget::of(config)
+                    });
+                let id = match agent {
+                    Some(_) => crate::agent_user::approval_key(&params.connection_id),
+                    None => params.connection_id.clone(),
+                };
+                let config = agent.as_ref().unwrap_or(config);
                 let now = match &config.password {
                     Some(DbPasswordRef::Env { variable }) => DbEnvBinding {
                         variable: variable.clone(),
@@ -837,7 +913,6 @@ impl Connections {
                 if now.variable != *variable || now.target != **target {
                     return Err(changed());
                 }
-                let id = params.connection_id.clone();
                 self.update_approvals(trusted.id(), move |a| {
                     a.env.insert(id, now);
                 })?;

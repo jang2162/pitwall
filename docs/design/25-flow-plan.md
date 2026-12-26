@@ -189,8 +189,8 @@ password = { secret_ref = "keychain" }
 | 단계 | 내용 | 자리 | 상태 |
 |---|---|---|---|
 | FL-01 | React Flow 가 세 웹뷰에서 되는지 | 「화면」 | 끝 |
-| FL-02 | 파일 형식, 검사, 저장한 쿼리, 이름 붙은 매개변수 | `pw_flow::{file, check, value, query_file}`, `pw_db_sql::params` | 예정 |
-| FL-03 | 에이전트용 DB 사용자, `db_query` 와 `db_execute` 의 매개변수 | `pw_db::agent_user` | 예정 |
+| FL-02 | 파일 형식, 검사, 저장한 쿼리, 이름 붙은 매개변수 | `pw_flow::{file, check, value, query_file}`, `pw_db_sql::params` | 끝 |
+| FL-03 | 에이전트용 DB 사용자, `db_query` 와 `db_execute` 의 매개변수 | `pw_db::agent_user` | 끝 |
 | FL-04 | 실행, 허락, 기록 | `pw_flow::run` | 예정 |
 | FL-05 | 에이전트 툴 | `pw_flow::tool`, `pw_mcp::exposure` | 예정 |
 | FL-06 | 화면(시안) | | 예정 |

@@ -163,11 +163,13 @@ impl Schemas {
 
     /// 앱이 아는 설정 파일 종류(설계 D23 의 목록). 아직 키 스키마가 없으므로 모두 v1 이고, v0→v1 은 `schema` 를 다는 것뿐이다.
     pub fn builtin() -> Self {
-        ["project", "run", "db", "settings", "keymap", "relay"]
-            .into_iter()
-            .fold(Self::new(), |s, kind| {
-                s.with(kind, Migrator::new().step(v0_to_v1))
-            })
+        [
+            "project", "run", "db", "db-agent", "settings", "keymap", "relay",
+        ]
+        .into_iter()
+        .fold(Self::new(), |s, kind| {
+            s.with(kind, Migrator::new().step(v0_to_v1))
+        })
     }
 }
 

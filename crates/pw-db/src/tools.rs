@@ -349,6 +349,10 @@ pub struct DbToolQuery {
     /// Details kept in the audit log — statement count · highest grade · statement hashes (for `file`, its path and
     /// content hash). No SQL text or values.
     pub audit: String,
+    /// The separate database user for agents this ran as. Empty when the connection has none and its own user was used in a
+    /// read-only transaction.
+    #[serde(default)]
+    pub db_user: Option<String>,
 }
 
 rpc_method! {
@@ -773,6 +777,12 @@ impl DbSessions {
             crate::connection::connect(self, &grant, p.worktree.as_deref(), &p.connection_id, None)
                 .await
                 .map_err(with_audit)?;
+        let db_user = opened.agent_user;
+        let audit = match &db_user {
+            Some(user) => format!("{audit} user={user}"),
+            None => audit.clone(),
+        };
+        let with_audit = |e: RpcError| crate::tools::with_audit(e, &audit);
         let tunnel = opened.tunnel;
         let mut conn = match opened.connection {
             DbConnection::Sql(conn) => conn,
@@ -807,6 +817,7 @@ impl DbSessions {
                 }),
                 file: file_path.clone(),
                 audit: audit.clone(),
+                db_user: db_user.clone(),
             })
             .map_or(0, |s| s.len())
                 + ERROR_ROOM,
@@ -846,6 +857,7 @@ impl DbSessions {
             not_run: ran.not_run,
             file: file_path,
             audit,
+            db_user,
         };
         // 겹방어: 실행 중의 셈이 오류 몫을 넘는 오류 글 등으로 어긋났으면 행을 마저 던다.
         let rows: Vec<Vec<pw_db_types::Row>> = result

@@ -1161,6 +1161,7 @@ impl DbSessions {
             crate::connection::Choice {
                 database: params.database.clone(),
                 schema: params.schema.clone(),
+                user: crate::connection::ConnectAs::Owner,
             },
         )
         .await?;
@@ -1748,6 +1749,7 @@ pub fn register(router: &mut Router, sessions: Arc<DbSessions>) {
     crate::execute::register(router, Arc::clone(&sessions));
     crate::schema::register(router, Arc::clone(&sessions));
     crate::kv::register(router, Arc::clone(&sessions));
+    crate::agent_user::register(router, Arc::clone(&sessions));
     crate::edit::register(router, Arc::clone(&sessions));
     crate::tools::register(router, Arc::clone(&sessions));
     crate::kv_tool::register(router, Arc::clone(&sessions));

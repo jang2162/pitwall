@@ -13,6 +13,9 @@ config.set Unary Write {Owner}
 config.tool.get Unary Read {Owner}
 config.tool.set Unary Write {Owner}
 config.values Unary Read {Owner}
+db.agentUser.delete Unary Write {Owner}
+db.agentUser.save Unary Write {Owner}
+db.agentUser.test Unary Exec {Owner}
 db.connection.approve Unary Write {Owner}
 db.connection.delete Unary Write {Owner}
 db.connection.forgetMarks Unary Write {Owner}
