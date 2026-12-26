@@ -1,0 +1,103 @@
+// 목록에서 여럿 고르기(커밋 툴 윈도우 · 변경 파일 트리 · 충돌 목록이 함께 쓴다). 고른 것은 줄 번호가 아니라 열쇠(파일)로 갖는다 — 목록이
+// 도중에 바뀌어도 다른 파일로 옮겨 가지 않고, 목록에서 사라진 파일은 고른 것에서 빠진다(`keep`).
+
+export interface Picked {
+  readonly selected: readonly string[];
+  /** ⇧ 로 늘릴 때 움직이지 않는 끝. */
+  readonly anchor?: string | undefined;
+  /** 마지막으로 고른 줄 — 화살표가 떠나고 ⇧ 로 늘릴 때 움직이는 끝. */
+  readonly lead?: string | undefined;
+}
+
+export type PickMode = "single" | "toggle" | "range";
+
+export const NOTHING: Picked = { selected: [] };
+
+/** 누름 · ⌘클릭 · ⇧클릭. `keys` 는 보이는 줄의 열쇠(보이는 차례). */
+export function pick(keys: readonly string[], now: Picked, key: string, mode: PickMode): Picked {
+  if (mode === "toggle")
+    return {
+      selected: now.selected.includes(key)
+        ? now.selected.filter((k) => k !== key)
+        : [...now.selected, key],
+      anchor: key,
+      lead: key,
+    };
+  if (mode === "range" && now.anchor !== undefined) {
+    const from = keys.indexOf(now.anchor);
+    const to = keys.indexOf(key);
+    if (from >= 0 && to >= 0)
+      return {
+        selected: keys.slice(Math.min(from, to), Math.max(from, to) + 1),
+        anchor: now.anchor,
+        lead: key,
+      };
+  }
+  return { selected: [key], anchor: key, lead: key };
+}
+
+export type Move = "up" | "down" | "home" | "end";
+
+/** 화살표 · Home · End. ⇧ 면 기준부터 늘린다. 갈 곳이 없으면 `undefined`. */
+export function move(
+  keys: readonly string[],
+  now: Picked,
+  to: Move,
+  extend: boolean,
+): Picked | undefined {
+  if (keys.length === 0) return undefined;
+  const at = now.lead === undefined ? -1 : keys.indexOf(now.lead);
+  const next =
+    to === "home"
+      ? 0
+      : to === "end"
+        ? keys.length - 1
+        : at < 0
+          ? 0
+          : Math.min(keys.length - 1, Math.max(0, at + (to === "down" ? 1 : -1)));
+  return pick(keys, now, keys[next]!, extend ? "range" : "single");
+}
+
+/** 보이는 것을 모두 고른다. 화살표가 떠날 줄은 그대로다. */
+export function pickAll(keys: readonly string[], now: Picked): Picked {
+  if (keys.length === 0) return NOTHING;
+  const lead = now.lead !== undefined && keys.includes(now.lead) ? now.lead : keys[0];
+  return { selected: [...keys], anchor: keys[0], lead };
+}
+
+/** 목록에 남은 것만. 바뀐 것이 없으면 `now` 그대로다. */
+export function keep(now: Picked, has: (key: string) => boolean): Picked {
+  const selected = now.selected.filter(has);
+  const still = (key: string | undefined) => (key !== undefined && has(key) ? key : undefined);
+  const anchor = still(now.anchor);
+  const lead = still(now.lead);
+  if (selected.length === now.selected.length && anchor === now.anchor && lead === now.lead)
+    return now;
+  return { selected, anchor: anchor ?? selected[0], lead: lead ?? selected.at(-1) };
+}
+
+/** 누른 단추 · 키의 뜻. ⌘ 는 macOS 이고 그 밖은 Ctrl 이다(macOS 의 ⌃클릭은 우클릭이다). */
+export function pickMode(
+  e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean },
+  mac: boolean,
+): PickMode {
+  if (e.shiftKey) return "range";
+  return (mac ? e.metaKey : e.ctrlKey) ? "toggle" : "single";
+}
+
+const MOVES: Record<string, Move> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  Home: "home",
+  End: "end",
+};
+
+/** 목록이 직접 받는 키(화살표 · Home · End, ⇧ 와 함께). 다른 조합은 키맵의 것이다. */
+export function moveOf(e: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+}): Move | undefined {
+  return e.metaKey || e.ctrlKey || e.altKey ? undefined : MOVES[e.key];
+}

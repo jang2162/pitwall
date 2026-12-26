@@ -17,7 +17,7 @@ import { gitDialogStrings } from "../dialogs/strings";
 import defaultTheme from "../../../../../extensions/theme-default/themes/default.json";
 import { parseTheme } from "../../theme/tokens";
 import { panelRows, pickRef } from "./branch-panel";
-import { fileRows } from "./commit-detail";
+import { treeRows } from "../files/change-tree";
 import { selectRows } from "./git-log-tool-window";
 import {
   dateWidth,
@@ -232,14 +232,17 @@ describe("selection and panels", () => {
   });
 
   it("builds the changed-file tree with single-child folders joined", () => {
-    const file = (path: string) => ({ path }) as Parameters<typeof fileRows>[0][number];
+    const file = (path: string) => ({ path }) as Parameters<typeof treeRows>[0][number];
     expect(
-      fileRows([
-        file("src/main/kt/App.kt"),
-        file("src/main/kt/Repo.kt"),
-        file("README.md"),
-        file("src/lib.rs"),
-      ]).map((r) => (r.kind === "dir" ? `${r.depth}:${r.path}/` : `${r.depth}:${r.name}`)),
+      treeRows(
+        [
+          file("src/main/kt/App.kt"),
+          file("src/main/kt/Repo.kt"),
+          file("README.md"),
+          file("src/lib.rs"),
+        ],
+        new Set(),
+      ).map((r) => `${r.depth}:${r.name}${r.file ? "" : "/"}`),
     ).toEqual(["0:src/", "1:main/kt/", "2:App.kt", "2:Repo.kt", "1:lib.rs", "0:README.md"]);
   });
 });

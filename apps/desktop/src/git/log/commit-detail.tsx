@@ -19,7 +19,12 @@ import type {
 } from "@pitwall/rpc-client";
 import { useEffect, useRef, useState } from "react";
 
+import { useProjectStrings } from "../../layout/strings";
+import { Split } from "../../ui/split";
+import { listedFile } from "../documents/changes-view";
 import type { GitDocumentSpec } from "../documents/spec";
+import { ChangeTree } from "../files/change-tree";
+import type { ListedFile } from "../files/file-menu";
 import { short } from "./log-ops";
 import type { GitLogStrings } from "./strings";
 
@@ -77,123 +82,6 @@ function useLoad<T>(
   return state && state.key === key ? state.load : { kind: "loading" };
 }
 
-/** 트리에 두는 파일: 단일 커밋의 `DiffFile` 과 합친 변경의 `CombinedFile` 이 함께 갖는 칸. */
-export type TreeFile = Pick<DiffFile, "status" | "path" | "oldPath" | "generated">;
-
-/** 파일 트리의 행: 폴더(깊이)와 파일. 폴더는 한 갈래뿐이면 이어 붙인다(`src/main`). */
-export type FileRow<F extends TreeFile = TreeFile> =
-  | { kind: "dir"; path: string; depth: number }
-  | { kind: "file"; file: F; name: string; depth: number };
-
-export function fileRows<F extends TreeFile>(files: readonly F[]): FileRow<F>[] {
-  interface Dir {
-    dirs: Map<string, Dir>;
-    files: F[];
-  }
-  const root: Dir = { dirs: new Map(), files: [] };
-  for (const file of files) {
-    const parts = file.path.split("/");
-    let dir = root;
-    for (const part of parts.slice(0, -1)) {
-      let next = dir.dirs.get(part);
-      if (!next) {
-        next = { dirs: new Map(), files: [] };
-        dir.dirs.set(part, next);
-      }
-      dir = next;
-    }
-    dir.files.push(file);
-  }
-  const rows: FileRow<F>[] = [];
-  const walk = (dir: Dir, depth: number) => {
-    for (const [name, sub] of [...dir.dirs].sort(([a], [b]) => a.localeCompare(b))) {
-      let path = name;
-      let at = sub;
-      while (at.files.length === 0 && at.dirs.size === 1) {
-        const [childName, child] = [...at.dirs][0]!;
-        path = `${path}/${childName}`;
-        at = child;
-      }
-      rows.push({ kind: "dir", path, depth });
-      walk(at, depth + 1);
-    }
-    for (const file of dir.files)
-      rows.push({ kind: "file", file, name: file.path.split("/").pop()!, depth });
-  };
-  walk(root, 0);
-  return rows;
-}
-
-const LETTER: Record<DiffFile["status"], string> = {
-  added: "A",
-  deleted: "D",
-  modified: "M",
-  renamed: "R",
-  typeChanged: "T",
-};
-
-const TONE: Record<DiffFile["status"], string> = {
-  added: "text-git-added",
-  deleted: "text-git-deleted",
-  modified: "text-git-modified",
-  renamed: "text-git-renamed",
-  typeChanged: "text-git-modified",
-};
-
-function FileTree<F extends TreeFile>({
-  files,
-  strings,
-  onOpen,
-}: {
-  files: readonly F[];
-  strings: GitLogStrings["detail"];
-  onOpen?(file: F): void;
-}) {
-  return (
-    <ul role="tree" aria-label={strings.files(files.length)} className="text-ui-sm">
-      {/* 접고 펴지 않는 고정된 목록이라 차례가 key 다 — 경로는 겹칠 수 있다(다른 폴더 아래의 같은 이름, UTF-8 이 아닌 이름). */}
-      {fileRows(files).map((row, i) =>
-        row.kind === "dir" ? (
-          <li
-            key={i}
-            role="treeitem"
-            aria-expanded
-            className="truncate text-ui-muted-foreground"
-            style={{ paddingLeft: 4 + row.depth * 12 }}
-          >
-            {row.path}
-          </li>
-        ) : (
-          <li
-            key={i}
-            role="treeitem"
-            tabIndex={0}
-            title={row.file.oldPath ? `${row.file.oldPath} → ${row.file.path}` : row.file.path}
-            className={`flex cursor-default items-center gap-1 truncate outline-none hover:bg-ui-hover focus:bg-ui-active ${row.file.generated ? "opacity-60" : ""}`}
-            style={{ paddingLeft: 4 + row.depth * 12 }}
-            onDoubleClick={() => onOpen?.(row.file)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              onOpen?.(row.file);
-            }}
-          >
-            <span className="truncate">{row.name}</span>
-            <span className={`ml-auto shrink-0 font-mono ${TONE[row.file.status]}`}>
-              {LETTER[row.file.status]}
-            </span>
-            {row.file.generated && (
-              <span className="shrink-0 text-ui-sm text-ui-muted-foreground">
-                {strings.generated}
-              </span>
-            )}
-          </li>
-        ),
-      )}
-    </ul>
-  );
-}
-
 /**
  * 합친 변경의 파일 하나를 여는 diff 문서: 목록이 말하는 짝 그대로(옛 쪽 커밋의 옛 경로 ↔ 새 쪽 커밋의 새 경로)다. 옛 쪽 커밋이 없으면
  * (루트 커밋) 빈 트리다.
@@ -206,6 +94,17 @@ export function combinedDiffSpec(file: CombinedFile): PairSpec {
     oldPath: file.oldPath ?? file.path,
     path: file.path,
   };
+}
+
+/** 메뉴가 합친 변경의 파일로 할 수 있는 일: 리비전은 마지막으로 바꾼 커밋(지운 파일은 바꾸기 전 커밋)의 것이다. */
+function combinedListed(file: CombinedFile): ListedFile {
+  const at =
+    file.status !== "deleted"
+      ? { rev: file.newCommit, path: file.path }
+      : file.oldCommit
+        ? { rev: file.oldCommit, path: file.oldPath ?? file.path }
+        : undefined;
+  return { path: file.path, diff: combinedDiffSpec(file), ...(at && { at }) };
 }
 
 /** 한 번에 합칠 수 있는 커밋 수. Host 의 상한(crates/pw-git/src/diff/combined.rs `COMBINED_COMMITS_MAX`)과 같은 값이다. */
@@ -246,6 +145,7 @@ export function CommitDetail(props: CommitDetailProps) {
 
 function SingleDetail(props: CommitDetailProps & { rev: string }) {
   const { source, rev, strings } = props;
+  const P = useProjectStrings().panes;
   const base = source
     ? { projectId: source.projectId, worktree: source.worktree ?? null }
     : undefined;
@@ -261,84 +161,110 @@ function SingleDetail(props: CommitDetailProps & { rev: string }) {
     return <p className="p-2 text-ui-sm text-ui-danger">{strings.failed(show.message)}</p>;
   const commit = show?.kind === "done" ? show.value : undefined;
   return (
-    <div data-testid="git-log-detail" className="flex flex-col gap-2 p-2 text-ui-sm">
-      <section>
-        {diff?.kind === "done" ? (
-          <>
-            <h3 className="font-semibold">{strings.files(diff.value.length)}</h3>
-            <FileTree
-              files={diff.value}
-              strings={strings}
-              // 지운 파일은 새 리비전에 없다 — 부모 쪽을 연다.
-              onOpen={(file) =>
-                props.onOpenFile?.(file.status === "deleted" ? `${rev}^` : rev, file.path)
-              }
-            />
-          </>
-        ) : diff?.kind === "error" ? (
-          <p className="text-ui-danger">{strings.failed(diff.message)}</p>
-        ) : (
-          <p className="text-ui-muted-foreground">{strings.filesLoading}</p>
-        )}
-      </section>
-      {commit && (
-        <>
-          <hr className="border-ui-border" />
-          <pre className="font-sans break-words whitespace-pre-wrap select-text">
-            {commit.message.trimEnd()}
-          </pre>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-            <dt className="text-ui-muted-foreground">{strings.author}</dt>
-            <dd className="select-text">
-              {commit.author.name} &lt;{commit.author.email}&gt; ·{" "}
-              {props.formatDate(commit.author.time)}
-            </dd>
-            <dt className="text-ui-muted-foreground">{strings.committer}</dt>
-            <dd className="select-text">
-              {commit.committer.name} · {props.formatDate(commit.committer.time)}
-            </dd>
-            <dt className="text-ui-muted-foreground">{strings.parents}</dt>
-            <dd className="flex flex-wrap gap-1">
-              {commit.parents.length === 0
-                ? strings.root
-                : commit.parents.map((p) => (
-                    <TextButton
-                      key={p}
-                      className="font-mono"
-                      onClick={() => props.onSelectCommit(p)}
-                    >
-                      {short(p)}
-                    </TextButton>
-                  ))}
-            </dd>
-            <dt className="text-ui-muted-foreground">{strings.containedIn}</dt>
-            <dd data-testid="git-log-contained" className="flex flex-wrap gap-1">
-              {contained?.kind === "done"
-                ? contained.value.refs.length === 0
-                  ? strings.containedNone
-                  : contained.value.refs.map((r) => (
-                      <span key={r.fullName} className="rounded-sm border border-ui-border px-1">
-                        {r.name}
-                      </span>
-                    ))
-                : contained?.kind === "error"
-                  ? strings.failed(contained.message)
-                  : strings.containedLoading}
-            </dd>
-          </dl>
-          {props.onOpenCommit && (
-            <Button className="self-start" onClick={() => props.onOpenCommit?.(rev)}>
-              {strings.openCommit}
-            </Button>
-          )}
-        </>
-      )}
+    <div data-testid="git-log-detail" className="flex min-h-0 flex-1 flex-col text-ui-sm">
+      <Split
+        direction="column"
+        panes={[
+          {
+            key: "files",
+            min: 66,
+            sized: { id: "git.log.files", label: P.changedFiles, initial: { share: 0.5 } },
+            children: (
+              <section className="flex min-h-0 flex-1 flex-col">
+                {diff?.kind === "done" ? (
+                  <>
+                    <h3 className="flex-none px-2 py-1 font-semibold">
+                      {strings.files(diff.value.length)}
+                    </h3>
+                    <ChangeTree
+                      key={rev}
+                      files={diff.value}
+                      label={strings.files(diff.value.length)}
+                      worktree={source?.worktree}
+                      listed={(file) => listedFile(file, undefined, { kind: "commit", rev })}
+                      marks="end"
+                      generated={strings.generated}
+                      // 지운 파일은 새 리비전에 없다 — 부모 쪽을 연다.
+                      onOpen={(file) =>
+                        props.onOpenFile?.(file.status === "deleted" ? `${rev}^` : rev, file.path)
+                      }
+                    />
+                  </>
+                ) : diff?.kind === "error" ? (
+                  <p className="p-2 text-ui-danger">{strings.failed(diff.message)}</p>
+                ) : (
+                  <p className="p-2 text-ui-muted-foreground">{strings.filesLoading}</p>
+                )}
+              </section>
+            ),
+          },
+          {
+            key: "message",
+            min: 66,
+            children: commit && (
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-2">
+                <pre className="font-sans break-words whitespace-pre-wrap select-text">
+                  {commit.message.trimEnd()}
+                </pre>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+                  <dt className="text-ui-muted-foreground">{strings.author}</dt>
+                  <dd className="select-text">
+                    {commit.author.name} &lt;{commit.author.email}&gt; ·{" "}
+                    {props.formatDate(commit.author.time)}
+                  </dd>
+                  <dt className="text-ui-muted-foreground">{strings.committer}</dt>
+                  <dd className="select-text">
+                    {commit.committer.name} · {props.formatDate(commit.committer.time)}
+                  </dd>
+                  <dt className="text-ui-muted-foreground">{strings.parents}</dt>
+                  <dd className="flex flex-wrap gap-1">
+                    {commit.parents.length === 0
+                      ? strings.root
+                      : commit.parents.map((p) => (
+                          <TextButton
+                            key={p}
+                            className="font-mono"
+                            onClick={() => props.onSelectCommit(p)}
+                          >
+                            {short(p)}
+                          </TextButton>
+                        ))}
+                  </dd>
+                  <dt className="text-ui-muted-foreground">{strings.containedIn}</dt>
+                  <dd data-testid="git-log-contained" className="flex flex-wrap gap-1">
+                    {contained?.kind === "done"
+                      ? contained.value.refs.length === 0
+                        ? strings.containedNone
+                        : contained.value.refs.map((r) => (
+                            <span
+                              key={r.fullName}
+                              className="rounded-sm border border-ui-border px-1"
+                            >
+                              {r.name}
+                            </span>
+                          ))
+                      : contained?.kind === "error"
+                        ? strings.failed(contained.message)
+                        : strings.containedLoading}
+                  </dd>
+                </dl>
+                {props.onOpenCommit && (
+                  <Button className="self-start" onClick={() => props.onOpenCommit?.(rev)}>
+                    {strings.openCommit}
+                  </Button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
 
 function CombinedDetail(props: CommitDetailProps) {
   const { source, selected, strings } = props;
+  const P = useProjectStrings().panes;
   const key = source ? selected.join(",") : undefined;
   const changes = useLoad<GitCombinedChanges>(
     key,
@@ -355,37 +281,69 @@ function CombinedDetail(props: CommitDetailProps) {
     COMBINED_DELAY_MS,
   );
   return (
-    <div data-testid="git-log-combined" className="flex flex-col gap-2 p-2 text-ui-sm">
-      <section>
-        <h3 className="font-semibold">{strings.commits(selected.length)}</h3>
-        <ul aria-label={strings.commits(selected.length)}>
-          {selected.map((hash) => (
-            <li key={hash} className="flex gap-2 truncate">
-              <TextButton className="shrink-0 font-mono" onClick={() => props.onSelectCommit(hash)}>
-                {short(hash)}
-              </TextButton>
-              <span className="truncate">{props.subjectOf?.(hash) ?? ""}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <hr className="border-ui-border" />
-      <section>
-        {changes?.kind === "done" ? (
-          <>
-            <h3 className="font-semibold">{strings.files(changes.value.files.length)}</h3>
-            <FileTree
-              files={changes.value.files}
-              strings={strings}
-              onOpen={(file: CombinedFile) => props.onOpenDiff?.(combinedDiffSpec(file))}
-            />
-          </>
-        ) : changes?.kind === "error" ? (
-          <p className="text-ui-danger">{strings.failed(changes.message)}</p>
-        ) : (
-          <p className="text-ui-muted-foreground">{strings.filesLoading}</p>
-        )}
-      </section>
+    <div data-testid="git-log-combined" className="flex min-h-0 flex-1 flex-col text-ui-sm">
+      <Split
+        direction="column"
+        panes={[
+          {
+            key: "commits",
+            min: 48,
+            sized: { id: "git.log.commits", label: P.chosenCommits, initial: { px: 120 } },
+            children: (
+              <section className="flex min-h-0 flex-1 flex-col">
+                <h3 className="flex-none px-2 py-1 font-semibold">
+                  {strings.commits(selected.length)}
+                </h3>
+                <ul
+                  aria-label={strings.commits(selected.length)}
+                  className="min-h-0 flex-1 overflow-auto px-2"
+                >
+                  {selected.map((hash) => (
+                    <li key={hash} className="flex gap-2 truncate">
+                      <TextButton
+                        className="shrink-0 font-mono"
+                        onClick={() => props.onSelectCommit(hash)}
+                      >
+                        {short(hash)}
+                      </TextButton>
+                      <span className="truncate">{props.subjectOf?.(hash) ?? ""}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ),
+          },
+          {
+            key: "files",
+            min: 66,
+            children: (
+              <section className="flex min-h-0 flex-1 flex-col">
+                {changes?.kind === "done" ? (
+                  <>
+                    <h3 className="flex-none px-2 py-1 font-semibold">
+                      {strings.files(changes.value.files.length)}
+                    </h3>
+                    <ChangeTree
+                      key={key}
+                      files={changes.value.files}
+                      label={strings.files(changes.value.files.length)}
+                      worktree={source?.worktree}
+                      listed={combinedListed}
+                      marks="end"
+                      generated={strings.generated}
+                      onOpen={(file: CombinedFile) => props.onOpenDiff?.(combinedDiffSpec(file))}
+                    />
+                  </>
+                ) : changes?.kind === "error" ? (
+                  <p className="p-2 text-ui-danger">{strings.failed(changes.message)}</p>
+                ) : (
+                  <p className="p-2 text-ui-muted-foreground">{strings.filesLoading}</p>
+                )}
+              </section>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

@@ -7,7 +7,7 @@ git-commit-title = Commit
 
 git-commit-refresh = Refresh
 git-commit-rollback = Rollback
-git-commit-show-diff = Show Diff
+git-commit-show-diff = Open Diff
 
 ## Groups. A file checkbox stages the file (files in Staged are checked and unstage when clicked).
 

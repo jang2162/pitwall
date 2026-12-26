@@ -10,8 +10,8 @@ import {
   commitRows,
   groupEntries,
   itemCheck,
-  selectItems,
   templateUnedited,
+  toggleTargets,
   unstagePaths,
   withoutTemplateComments,
 } from "./commit-model";
@@ -73,13 +73,12 @@ describe("groupEntries", () => {
   });
 });
 
-it("selects with click, ⌘ and ⇧ in row order", () => {
-  const rows = commitRows(groupEntries(porcelainEntries(" M a\n M b\n M c")), new Set(), []);
-  let s = selectItems(rows, [], undefined, "changes:a", "single");
-  s = selectItems(rows, s.selected, s.anchor, "changes:c", "range");
-  expect(s.selected).toEqual(["changes:a", "changes:b", "changes:c"]);
-  s = selectItems(rows, s.selected, s.anchor, "changes:b", "toggle");
-  expect(s.selected).toEqual(["changes:a", "changes:c"]);
+it("stages what is left of a mixed selection, and only then unstages it", () => {
+  const g = groupEntries(porcelainEntries("M  a\n M b\n?? c"));
+  const all = [...g.staged, ...g.changes, ...g.untracked];
+  expect(toggleTargets(all).map((i) => i.path)).toEqual(["b", "c"]);
+  expect(toggleTargets(g.staged).map((i) => i.path)).toEqual(["a"]);
+  expect(toggleTargets([])).toEqual([]);
 });
 
 it("drops only the template's untouched comment lines", () => {

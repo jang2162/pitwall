@@ -152,6 +152,8 @@ describe("default keymap overlaps", () => {
         ["⌘W", ["window.close []", "terminal.closeTab [terminalFocus]"]],
         // 텍스트 에디터의 줄로 이동과 hex 뷰어의 오프셋으로 이동 — hex 뷰어는 `editorFocus` 를 가린다(src/keymap/context.ts).
         ["⌘L", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
+        // 에디터의 줄 복제와 파일 목록의 diff 열기(git/files/file-menu.tsx — 목록에 포커스가 있을 때만).
+        ["⌘D", ["editor.duplicateLine [editorFocus]", "git.files.diff [gitFiles]"]],
         // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」 · 「파일 트리」, 포커스로 갈린다).
         ["⇧F6", ["fileTree.rename [fileTree]", "lsp.rename [editorFocus]"]],
         // 업데이트(풀, M2-20)와 터미널의 새 탭 — IntelliJ 처럼 터미널에 포커스가 있으면 새 탭이다.
@@ -161,6 +163,8 @@ describe("default keymap overlaps", () => {
         // 에디터의 선언으로 이동(M4-08)과 DB 탐색기의 DDL 보기(M3-13) — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」 · 「DB」.
         // diff 뷰의 다음 차이(M2-15 — diff 뷰에 포커스)와 디버그의 들어가기(M6-18 — 세션이 도는 동안). diff 뷰 안에서는 포커스 층이 이긴다.
         ["F7", ["diff.nextChange [diffFocus]", "debug.stepInto [debugging]"]],
+        // 파일 목록의 절대 경로 복사와 결과 그리드의 다른 형식으로 복사.
+        ["⇧⌘C", ["git.files.copyPath [gitFiles]", "db.grid.copyAs [dbGridFocus]"]],
         ["⌘B", ["db.explorer.ddl [dbExplorerFocus]", "lsp.gotoDeclaration [editorFocus]"]],
       ],
       win: [
@@ -184,6 +188,8 @@ describe("default keymap overlaps", () => {
         // 새 프로젝트 탭과 터미널의 새 탭(20-project-tabs.md 「탭 줄」) — 터미널에 포커스가 있으면 터미널 탭이다.
         ["Ctrl+Shift+T", ["tabs.new []", "terminal.newTab [terminalFocus]"]],
         ["Ctrl+G", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
+        // 에디터의 줄 복제와 파일 목록의 diff 열기(git/files/file-menu.tsx).
+        ["Ctrl+D", ["editor.duplicateLine [editorFocus]", "git.files.diff [gitFiles]"]],
         // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행).
         [
           "Ctrl+Y",
@@ -195,7 +201,14 @@ describe("default keymap overlaps", () => {
         // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12).
         ["Shift+F6", ["fileTree.rename [fileTree]", "lsp.rename [editorFocus]"]],
         // 터미널의 복사와 결과 그리드의 다른 형식으로 복사(M3-16) — 포커스 범위가 갈린다.
-        ["Ctrl+Shift+C", ["terminal.copy [terminalFocus]", "db.grid.copyAs [dbGridFocus]"]],
+        [
+          "Ctrl+Shift+C",
+          [
+            "terminal.copy [terminalFocus]",
+            "git.files.copyPath [gitFiles]",
+            "db.grid.copyAs [dbGridFocus]",
+          ],
+        ],
         // 변경 롤백(M2)과 테이블 데이터의 변경 되돌리기(M3-17).
         ["Ctrl+Alt+Z", ["git.rollback []", "db.tableData.revert [dbTableDataFocus]"]],
         // diff 뷰의 다음 차이(M2-15)와 디버그의 들어가기(M6-18 — 세션이 도는 동안).
@@ -224,6 +237,8 @@ describe("default keymap overlaps", () => {
         // 새 프로젝트 탭과 터미널의 새 탭(20-project-tabs.md 「탭 줄」) — 터미널에 포커스가 있으면 터미널 탭이다.
         ["Ctrl+Shift+T", ["tabs.new []", "terminal.newTab [terminalFocus]"]],
         ["Ctrl+G", ["editor.gotoLine [editorFocus]", "hex.gotoOffset [hexFocus]"]],
+        // 에디터의 줄 복제와 파일 목록의 diff 열기(git/files/file-menu.tsx).
+        ["Ctrl+D", ["editor.duplicateLine [editorFocus]", "git.files.diff [gitFiles]"]],
         // 에디터의 줄 삭제와 테이블 데이터의 행 삭제(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」 의 그리드 행).
         [
           "Ctrl+Y",
@@ -234,7 +249,14 @@ describe("default keymap overlaps", () => {
         ],
         // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12).
         ["Shift+F6", ["fileTree.rename [fileTree]", "lsp.rename [editorFocus]"]],
-        ["Ctrl+Shift+C", ["terminal.copy [terminalFocus]", "db.grid.copyAs [dbGridFocus]"]],
+        [
+          "Ctrl+Shift+C",
+          [
+            "terminal.copy [terminalFocus]",
+            "git.files.copyPath [gitFiles]",
+            "db.grid.copyAs [dbGridFocus]",
+          ],
+        ],
         // 변경 롤백(M2)과 테이블 데이터의 변경 되돌리기(M3-17).
         ["Ctrl+Alt+Z", ["git.rollback []", "db.tableData.revert [dbTableDataFocus]"]],
         // diff 뷰의 다음 차이(M2-15)와 디버그의 들어가기(M6-18 — 세션이 도는 동안).

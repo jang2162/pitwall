@@ -7,7 +7,7 @@ git-commit-title = 커밋
 
 git-commit-refresh = 새로고침
 git-commit-rollback = 변경 사항 버리기
-git-commit-show-diff = diff 보기
+git-commit-show-diff = diff 열기
 
 ## 그룹. 파일 체크 = 스테이징(스테이징됨 그룹은 체크돼 있고 누르면 스테이징을 푼다).
 

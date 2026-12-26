@@ -29,9 +29,13 @@ import {
 } from "react";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
+import { keymapPlatform } from "../../keymap/platform";
+import { useProjectStrings } from "../../layout/strings";
 import { Button } from "../../ui/button";
+import { ContextMenu, MenuItem, useContextMenu } from "../../ui/context-menu";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { MONO_TEXT } from "../../ui/inputs";
+import { Split } from "../../ui/split";
 import { tooltipAttributes } from "../../ui/tooltip-dom";
 import { useBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
@@ -39,7 +43,19 @@ import type { GitDocumentSpec } from "../documents/spec";
 import { activeWorktree } from "../../open-with/active-worktree";
 import { windowGitStatus } from "../git-status";
 import { gitToneClass } from "../git-status-mark";
+import { type FileRequest, useFileList } from "../files/file-menu";
+import {
+  keep,
+  move,
+  moveOf,
+  NOTHING,
+  pick,
+  pickAll,
+  type Picked,
+  pickMode,
+} from "../files/selection";
 import { OperationBanner } from "../merge/operation-banner";
+import { useGitMergeStrings } from "../merge/strings";
 import {
   type CheckState,
   type CommitGroup,
@@ -51,7 +67,7 @@ import {
   groupCheck,
   groupEntries,
   itemCheck,
-  selectItems,
+  toggleTargets,
 } from "./commit-model";
 import {
   commitFeature,
@@ -237,6 +253,7 @@ function CommitBody({
   onDrawn?(): void;
 }) {
   const T = useGitCommitStrings();
+  const P = useProjectStrings().panes;
   const workspace = useEditorWorkspaceOptional();
   const panel = commitPanel();
   const { refs, operation } = useBranch();
@@ -245,20 +262,26 @@ function CommitBody({
     [groups, panel.collapsed, panel.stashes],
   );
   const [writing, setWriting] = useState(false);
+  const listMin = ROW * (operation ? 4 : 2) + (panel.output ? 60 : 0);
 
   // stash 목록: 처음과 ref 가 바뀔 때(`refs/stash` 도 ref 다 — 터미널의 `git stash` 를 따른다).
   useEffect(() => {
     void reloadStashes(feature);
   }, [feature, refs]);
 
-  // 고른 것 중 사라진 것을 뺀다(스테이징 · 커밋으로 그룹이 바뀜).
+  // 고른 것 중 보이지 않게 된 것을 뺀다(스테이징 · 커밋으로 그룹이 바뀜, 그룹을 접음). 보이지 않는 파일에 쓰기가 닿지 않게.
+  const fileKeys = useMemo(
+    () => rows.flatMap((r) => (r.kind === "file" ? [r.item.key] : [])),
+    [rows],
+  );
   useEffect(() => {
-    const { selected } = commitPanel.getState();
-    if (selected.length === 0) return;
-    const alive = new Set(itemsOf(groups, selected).map((i) => i.key));
-    if (alive.size !== selected.length)
-      commitPanel.setState({ selected: selected.filter((k) => alive.has(k)) });
-  }, [groups]);
+    const { picked, stash } = commitPanel.getState();
+    const visible = new Set(fileKeys);
+    const kept = keep(picked, (k) => visible.has(k));
+    if (kept !== picked) commitPanel.setState({ picked: kept });
+    if (stash !== undefined && !rows.some((r) => r.kind === "stash" && r.stash.commit === stash))
+      commitPanel.setState({ stash: undefined });
+  }, [rows, fileKeys]);
 
   const write = async (job: () => Promise<unknown>) => {
     if (writing) return;
@@ -278,15 +301,17 @@ function CommitBody({
       openGitDocument(workspace, spec, item.path.split("/").pop() ?? item.path, worktree, preview);
       return;
     }
+    if (item.group === "conflicts" && !preview)
+      void feature.registry.run("git.openMerge", { path: item.path });
     if (item.group === "untracked" && workTree !== null)
       void workspace.open({ path: `${workTree}/${item.path}`, worktree, preview });
   };
 
-  const select = (item: CommitItem, mode: "single" | "toggle" | "range") => {
-    const s = commitPanel.getState();
-    const next = selectItems(rows, s.selected, s.anchor, item.key, mode);
-    commitPanel.setState(next);
-    if (mode === "single") open(item, true);
+  /** 고른다. 하나만 골랐으면 그 diff 를 미리 보인다(우클릭으로 고른 것은 아니다). */
+  const select = (picked: Picked, preview: boolean) => {
+    commitPanel.setState({ picked, stash: undefined });
+    const item = picked.selected.length === 1 ? itemsOf(groups, picked.selected)[0] : undefined;
+    if (preview && item) open(item, true);
   };
 
   const toggleCollapsed = (key: string) => {
@@ -296,7 +321,9 @@ function CommitBody({
     commitPanel.setState({ collapsed: next });
   };
 
-  const selectedItems = () => itemsOf(groups, commitPanel.getState().selected);
+  // 메뉴가 떠 있는 동안에도 목록은 바뀐다 — 쓰기는 누른 때의 상태에서 같은 파일을 다시 찾는다.
+  const now = (keys: readonly string[]) => itemsOf(groupEntries(windowGitStatus().entries()), keys);
+  const selectedItems = () => now(commitPanel.getState().picked.selected);
 
   let list: ReactNode;
   if (unsupported) list = <Centered text={T.list.unsupported} />;
@@ -306,7 +333,9 @@ function CommitBody({
       <CommitList
         rows={rows}
         groups={groups}
-        selected={panel.selected}
+        fileKeys={fileKeys}
+        picked={panel.picked}
+        stash={panel.stash}
         disabled={writing}
         onSelect={select}
         onOpen={(item) => open(item, false)}
@@ -314,6 +343,9 @@ function CommitBody({
           write(() => feature.ops.toggle(groups[g].filter((i) => itemCheck(i) !== "none")))
         }
         onToggleItem={(item) => write(() => feature.ops.toggle([item]))}
+        onToggleKeys={(keys) => write(() => feature.ops.toggle(toggleTargets(now(keys))))}
+        onRollback={(keys) => write(() => feature.ops.rollback(now(keys)))}
+        onMerge={(path) => void feature.registry.run("git.openMerge", { path })}
         onCollapse={toggleCollapsed}
         onStash={(stash, how) =>
           write(async () => {
@@ -351,14 +383,14 @@ function CommitBody({
         </ToolButton>
         <ToolButton
           label={T.toolbar.rollback}
-          disabled={writing || panel.selected.length === 0}
+          disabled={writing || panel.picked.selected.length === 0}
           onClick={() => void write(() => feature.ops.rollback(selectedItems()))}
         >
           <Undo2 size={14} aria-hidden />
         </ToolButton>
         <ToolButton
           label={T.toolbar.showDiff}
-          disabled={panel.selected.length === 0}
+          disabled={panel.picked.selected.length === 0}
           onClick={() => {
             const first = selectedItems()[0];
             if (first) open(first, false);
@@ -370,10 +402,28 @@ function CommitBody({
       {banner}
       {/* 배너와 메시지 칸이 자리를 다 쓰면 목록의 높이가 0 이 된다. 모자라면 툴 윈도우가 통째로 스크롤된다. 평소에는 [커밋] 이 밀려나지
           않을 만큼만 잡는다. */}
-      <div className="flex-1" style={{ minHeight: ROW * (operation ? 4 : 2) }}>
-        {list}
-      </div>
-      <MessageArea feature={feature} />
+      <Split
+        direction="column"
+        minSize={listMin + MESSAGE_MIN + 1}
+        panes={[
+          {
+            key: "list",
+            min: listMin,
+            children: (
+              <>
+                <div className="min-h-0 flex-1">{list}</div>
+                <HookOutput />
+              </>
+            ),
+          },
+          {
+            key: "message",
+            min: MESSAGE_MIN,
+            sized: { id: "git.commit", label: P.commitMessage, initial: { px: MESSAGE_HEIGHT } },
+            children: <MessageArea feature={feature} />,
+          },
+        ]}
+      />
     </>
   );
 }
@@ -390,12 +440,17 @@ function useEditorWorkspaceOptional() {
 function CommitList({
   rows,
   groups,
-  selected,
+  fileKeys,
+  picked,
+  stash: pickedStash,
   disabled,
   onSelect,
   onOpen,
   onToggleGroup,
   onToggleItem,
+  onToggleKeys,
+  onRollback,
+  onMerge,
   onCollapse,
   onStash,
   onStashCreate,
@@ -403,12 +458,21 @@ function CommitList({
 }: {
   rows: readonly CommitRow[];
   groups: CommitGroups;
-  selected: readonly string[];
+  /** 보이는 파일의 열쇠(보이는 차례). */
+  fileKeys: readonly string[];
+  picked: Picked;
+  /** 고른 stash 의 커밋. */
+  stash: string | undefined;
   disabled: boolean;
-  onSelect(item: CommitItem, mode: "single" | "toggle" | "range"): void;
+  /** `preview` 면 하나만 고른 파일의 diff 를 미리 보인다. */
+  onSelect(picked: Picked, preview: boolean): void;
   onOpen(item: CommitItem): void;
   onToggleGroup(group: CommitGroup): void;
   onToggleItem(item: CommitItem): void;
+  /** 고른 파일들을 스테이징하거나 푼다(`toggleTargets`). */
+  onToggleKeys(keys: readonly string[]): void;
+  onRollback(keys: readonly string[]): void;
+  onMerge(path: string): void;
   onCollapse(key: string): void;
   onStash(stash: StashEntry, how: "apply" | "pop" | "drop"): void;
   onStashCreate(): void;
@@ -418,7 +482,11 @@ function CommitList({
   const collapsed = commitPanel((s) => s.collapsed);
   const includeUntracked = commitPanel((s) => s.includeUntracked);
   const scroller = useRef<HTMLDivElement>(null);
+  const mac = keymapPlatform(navigator.userAgent) === "mac";
+  const M = useGitMergeStrings();
+  const { selected } = picked;
   const chosen = useMemo(() => new Set(selected), [selected]);
+  const { menu: stashMenu, open: openStashMenu } = useContextMenu();
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -437,26 +505,90 @@ function CommitList({
   const toggleGroup = useCallback((g: CommitGroup) => latest.current.onToggleGroup(g), []);
   const toggleItem = useCallback((i: CommitItem) => latest.current.onToggleItem(i), []);
 
-  const fileRows = rows.flatMap((r) => (r.kind === "file" ? [r.item] : []));
-  const onKeyDown = (e: KeyboardEvent) => {
-    const current = fileRows.findIndex((i) => i.key === selected.at(-1));
-    const move = (to: number) => {
-      const item = fileRows[Math.min(fileRows.length - 1, Math.max(0, to))];
-      if (!item) return;
-      onSelect(item, e.shiftKey ? "range" : "single");
-      const index = rows.findIndex((r) => r.kind === "file" && r.item.key === item.key);
-      virtual.scrollToIndex(index);
+  const request = (of: Picked = picked): FileRequest => {
+    const items = itemsOf(groups, of.selected);
+    const keys = items.map((i) => i.key);
+    const staged = items.filter((i) => i.group === "staged").map((i) => i.key);
+    const rest = items.filter((i) => i.group === "changes" || i.group === "untracked");
+    const conflict = items.length === 1 && items[0]!.group === "conflicts" ? items[0] : undefined;
+    return {
+      worktree: activeWorktree(),
+      files: items.map((item) => {
+        const diff = previewSpec(item);
+        return {
+          path: item.path,
+          ...(diff && { diff }),
+          // 스테이징만 한 새 파일도 커밋한 적이 없다.
+          untracked: item.group === "untracked" || item.entry.staged === "added",
+        };
+      }),
+      ...(items.length > 0 &&
+        !items.every((i) => i.group === "conflicts" && i !== conflict) && {
+          extra: (
+            <>
+              {conflict && (
+                <MenuItem onSelect={() => onMerge(conflict.path)}>{M.conflicts.merge}</MenuItem>
+              )}
+              {rest.length > 0 && (
+                <MenuItem disabled={disabled} onSelect={() => onToggleKeys(rest.map((i) => i.key))}>
+                  {T.list.stage}
+                </MenuItem>
+              )}
+              {staged.length > 0 && (
+                <MenuItem disabled={disabled} onSelect={() => onToggleKeys(staged)}>
+                  {T.list.unstage}
+                </MenuItem>
+              )}
+              {/* 되돌리기는 스테이징됨 · 변경에만 한다(commit-ops.ts `rollback`). 무엇을 잃는지는 확인 창이 보인다. */}
+              {items.some((i) => i.group === "staged" || i.group === "changes") && (
+                <MenuItem disabled={disabled} onSelect={() => onRollback(keys)}>
+                  {T.toolbar.rollback}
+                </MenuItem>
+              )}
+            </>
+          ),
+        }),
     };
-    if (e.key === "ArrowDown") move(current + 1);
-    else if (e.key === "ArrowUp") move(current < 0 ? 0 : current - 1);
-    else if (e.key === "Enter" && current >= 0) onOpen(fileRows[current]!);
-    else if (e.key === " " && current >= 0) {
-      const item = fileRows[current]!;
-      if (itemCheck(item) !== "none") onToggleItem(item);
-    } else return;
+  };
+  const list = useFileList(request, () => onSelect(pickAll(fileKeys, picked), false));
+
+  const stashKeys = rows.flatMap((r) => (r.kind === "stash" ? [`stash:${r.stash.commit}`] : []));
+  const itemOf = (key: string | undefined) =>
+    key === undefined ? undefined : itemsOf(groups, [key])[0];
+  const pickStash = (commit: string) => commitPanel.setState({ picked: NOTHING, stash: commit });
+  const onKeyDown = (e: KeyboardEvent) => {
+    const row = scroller.current?.querySelector("[data-commit-lead]");
+    if (pickedStash !== undefined ? openStashMenu(e, row) : list.openMenu(e, row)) {
+      e.preventDefault();
+      return;
+    }
+    const to = moveOf(e);
+    const lead = pickedStash === undefined ? picked.lead : `stash:${pickedStash}`;
+    if (to) {
+      // ⇧ 는 파일만 늘린다. stash 는 하나씩 고른다.
+      const next = e.shiftKey
+        ? move(fileKeys, picked, to, true)
+        : move([...fileKeys, ...stashKeys], { ...picked, lead }, to, false);
+      if (!next?.lead) return;
+      const stash = next.lead.startsWith("stash:") ? next.lead.slice(6) : undefined;
+      if (stash !== undefined) pickStash(stash);
+      else onSelect(next, true);
+      virtual.scrollToIndex(
+        rows.findIndex((r) =>
+          stash !== undefined
+            ? r.kind === "stash" && r.stash.commit === stash
+            : r.kind === "file" && r.item.key === next.lead,
+        ),
+      );
+    } else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && itemOf(picked.lead))
+      onOpen(itemOf(picked.lead)!);
+    else if (e.key === " " && selected.length > 0) onToggleKeys(selected);
+    else return;
     e.preventDefault();
   };
 
+  const stashRow = rows.find((r) => r.kind === "stash" && r.stash.commit === pickedStash);
+  const menuStash = stashRow?.kind === "stash" ? stashRow.stash : undefined;
   const hasFiles = GROUPS.some((g) => groups[g].length > 0);
   return (
     <div className={`flex h-full flex-col ${FOCUS_FRAME}`}>
@@ -471,7 +603,9 @@ function CommitList({
         role="tree"
         tabIndex={0}
         aria-label={T.title}
+        aria-multiselectable
         data-commit-list=""
+        {...list.listProps}
         onKeyDown={onKeyDown}
         className={`min-h-0 flex-1 overflow-auto text-ui-base ${FOCUS_FRAME_CHILD}`}
       >
@@ -532,13 +666,19 @@ function CommitList({
                   data-commit-path={item.path}
                   title={item.origPath ? `${item.origPath} → ${item.path}` : item.path}
                   style={{ ...style, paddingLeft: 20 }}
-                  onClick={(e) =>
-                    onSelect(
-                      item,
-                      e.shiftKey ? "range" : e.metaKey || e.ctrlKey ? "toggle" : "single",
-                    )
-                  }
-                  onDoubleClick={() => onOpen(item)}
+                  data-commit-lead={item.key === picked.lead ? "" : undefined}
+                  onClick={(e) => {
+                    const mode = pickMode(e, mac);
+                    onSelect(pick(fileKeys, picked, item.key, mode), mode === "single");
+                  }}
+                  onDoubleClick={(e) => {
+                    if (pickMode(e, mac) === "single") onOpen(item);
+                  }}
+                  onContextMenu={(e) => {
+                    const of = active ? picked : pick(fileKeys, picked, item.key, "single");
+                    if (!active) onSelect(of, false);
+                    list.openMenu(e, null, request(of));
+                  }}
                   className={`flex cursor-default items-center gap-1.5 pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"}`}
                 >
                   <StageCheck
@@ -620,16 +760,23 @@ function CommitList({
               <div
                 key={`s:${stash.commit}`}
                 role="treeitem"
+                aria-selected={stash.commit === pickedStash}
                 data-commit-stash={stash.index}
+                data-commit-lead={stash.commit === pickedStash ? "" : undefined}
                 title={stash.message}
                 style={{ ...style, paddingLeft: 20 }}
-                className="group flex cursor-default items-center gap-1.5 pr-1 hover:bg-ui-hover"
+                onClick={() => pickStash(stash.commit)}
+                onContextMenu={(e) => {
+                  pickStash(stash.commit);
+                  openStashMenu(e);
+                }}
+                className={`group flex cursor-default items-center gap-1.5 pr-1 ${stash.commit === pickedStash ? "bg-ui-active" : "hover:bg-ui-hover"}`}
               >
                 <span className="min-w-0 truncate font-mono text-ui-sm text-ui-muted-foreground">
                   {`stash@{${stash.index}}`}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{stash.message}</span>
-                {(["apply", "pop", "drop"] as const).map((how) => (
+                {STASH_ACTIONS.map((how) => (
                   <Button
                     key={how}
                     variant={how === "drop" ? "ghost-danger" : "ghost"}
@@ -645,6 +792,59 @@ function CommitList({
           })}
         </div>
       </div>
+      <ContextMenu
+        {...stashMenu}
+        at={menuStash ? stashMenu.at : null}
+        label={menuStash?.message ?? T.groups.stash}
+        fallbackFocusRef={scroller}
+      >
+        {STASH_ACTIONS.map((how) => (
+          <MenuItem
+            key={how}
+            disabled={disabled}
+            onSelect={() => menuStash && onStash(menuStash, how)}
+          >
+            {T.stash[how]}
+          </MenuItem>
+        ))}
+      </ContextMenu>
+    </div>
+  );
+}
+
+const STASH_ACTIONS = ["apply", "pop", "drop"] as const;
+
+/** 메시지 칸의 처음 높이(다섯 줄)와 최소 높이(두 줄). */
+const MESSAGE_HEIGHT = 192;
+const MESSAGE_MIN = 144;
+
+/** 훅 · git 의 출력. */
+function HookOutput() {
+  const T = useGitCommitStrings();
+  const output = commitPanel((s) => s.output);
+  if (!output) return null;
+  return (
+    <div className="flex max-h-[176px] min-h-0 flex-initial flex-col p-1.5">
+      <div
+        data-commit-output={output.failed ? "failed" : "ok"}
+        className={`flex min-h-0 flex-col rounded-sm border ${output.failed ? "border-git-deleted" : "border-ui-border"}`}
+      >
+        <div className="flex flex-none items-center px-1.5 py-0.5 text-ui-sm">
+          <span className={output.failed ? "text-git-deleted" : "text-ui-muted-foreground"}>
+            {output.failed ? T.result.outputFailed : T.result.output}
+          </span>
+          <Button
+            variant="ghost"
+            className="ml-auto"
+            onClick={() => commitPanel.setState({ output: undefined })}
+          >
+            {T.result.close}
+          </Button>
+        </div>
+        <pre className="min-h-0 overflow-auto px-1.5 pb-1 font-mono text-ui-sm whitespace-pre-wrap select-text">
+          {output.text}
+        </pre>
+      </div>
     </div>
   );
 }
@@ -655,32 +855,9 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
   const amend = commitPanel((s) => s.amend);
   const signoff = commitPanel((s) => s.signoff);
   const busy = commitPanel((s) => s.busy);
-  const output = commitPanel((s) => s.output);
   const [history, setHistory] = useState<readonly string[]>();
   return (
-    <div className="flex max-h-[60%] flex-none flex-col gap-1 border-t border-ui-border p-1.5">
-      {output && (
-        <div
-          data-commit-output={output.failed ? "failed" : "ok"}
-          className={`flex max-h-[160px] min-h-0 flex-col rounded-sm border ${output.failed ? "border-git-deleted" : "border-ui-border"}`}
-        >
-          <div className="flex flex-none items-center px-1.5 py-0.5 text-ui-sm">
-            <span className={output.failed ? "text-git-deleted" : "text-ui-muted-foreground"}>
-              {output.failed ? T.result.outputFailed : T.result.output}
-            </span>
-            <Button
-              variant="ghost"
-              className="ml-auto"
-              onClick={() => commitPanel.setState({ output: undefined })}
-            >
-              {T.result.close}
-            </Button>
-          </div>
-          <pre className="min-h-0 overflow-auto px-1.5 pb-1 font-mono text-ui-sm whitespace-pre-wrap select-text">
-            {output.text}
-          </pre>
-        </div>
-      )}
+    <div className="flex min-h-0 flex-1 flex-col gap-1 p-1.5">
       <div className="relative flex items-center text-ui-sm text-ui-muted-foreground">
         <span>{T.message.label}</span>
         <Button
@@ -725,7 +902,7 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
       </div>
       <Textarea
         size="sm"
-        rows={5}
+        className="min-h-0 flex-1"
         data-commit-message=""
         aria-label={T.message.label}
         placeholder={T.message.label}
@@ -734,7 +911,8 @@ function MessageArea({ feature }: { feature: CommitFeature }) {
         aria-busy={busy}
         spellCheck={false}
         onChange={(e) => setMessage(e.target.value)}
-        style={MONO_TEXT}
+        // 칸의 높이를 따른다(칸은 위의 손잡이로 바꾼다).
+        style={{ ...MONO_TEXT, height: "100%", resize: "none" }}
       />
       <div className="flex items-center gap-3 text-ui-sm">
         <span data-commit-amend="">

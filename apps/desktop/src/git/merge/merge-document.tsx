@@ -53,6 +53,8 @@ import { useNotify } from "../../notifications/notifications";
 import { useHost } from "../../rpc/host";
 import { useTheme } from "../../theme/theme-switcher";
 import { Button } from "../../ui/button";
+import { useProjectStrings } from "../../layout/strings";
+import { Split } from "../../ui/split";
 import { GIT_FAILED } from "../branch-ops";
 import { hostPath } from "../git-prompts";
 import { revisionHighlight, revisionSyntax } from "../diff/revision-syntax";
@@ -337,6 +339,7 @@ function MergeView({
   panelId: string;
   onGone(): void;
 }) {
+  const P = useProjectStrings().panes;
   const T = useGitMergeStrings();
   const source = mergeSource((s) => s.source);
   const docs = gitDocumentSource((s) => s.source);
@@ -723,29 +726,39 @@ function MergeView({
           {T.doc.save}
         </Button>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-3">
-        {panes.map((pane) => (
-          <section
-            key={pane}
-            aria-label={paneLabel(T, detail.sides, pane)}
-            className="flex min-h-0 min-w-0 flex-col border-r border-ui-border last:border-r-0"
-          >
-            <div
-              title={paneLabel(T, detail.sides, pane)}
-              className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
+      <Split
+        direction="row"
+        panes={panes.map((pane, i) => ({
+          key: pane,
+          min: 160,
+          ...(pane !== "result" && {
+            sized:
+              i === 0
+                ? { id: "git.merge.left", label: P.mergeLeft, initial: { share: 1 / 3 } }
+                : { id: "git.merge.right", label: P.mergeRight, initial: { share: 1 / 3 } },
+          }),
+          children: (
+            <section
+              aria-label={paneLabel(T, detail.sides, pane)}
+              className="flex min-h-0 min-w-0 flex-1 flex-col"
             >
-              {paneLabel(T, detail.sides, pane)}
-            </div>
-            <div
-              ref={hosts[pane]}
-              data-git-merge-pane={pane}
-              // 결과 칸은 코드 에디터다 — 에디터 키(찾기 · 줄로 이동 …)가 이 칸을 본다.
-              {...(pane === "result" && { "data-keymap-context": "editorFocus" })}
-              className="min-h-0 flex-1 overflow-hidden select-text"
-            />
-          </section>
-        ))}
-      </div>
+              <div
+                title={paneLabel(T, detail.sides, pane)}
+                className="flex-none truncate border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
+              >
+                {paneLabel(T, detail.sides, pane)}
+              </div>
+              <div
+                ref={hosts[pane]}
+                data-git-merge-pane={pane}
+                // 결과 칸은 코드 에디터다 — 에디터 키(찾기 · 줄로 이동 …)가 이 칸을 본다.
+                {...(pane === "result" && { "data-keymap-context": "editorFocus" })}
+                className="min-h-0 flex-1 overflow-hidden select-text"
+              />
+            </section>
+          ),
+        }))}
+      />
       {find && createPortal(<FindBar view={find.view} host={find.dom} />, find.dom)}
       {dialogs.element}
     </div>

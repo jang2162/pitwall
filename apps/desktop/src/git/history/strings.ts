@@ -33,8 +33,6 @@ export function gitHistoryStrings(t: Translate) {
     rowMenu: {
       reveal: t("git-history-menu-reveal"),
       showCommit: t("git-history-menu-show-commit"),
-      openDiff: t("git-history-menu-open-diff"),
-      openRevision: t("git-history-menu-open-revision"),
       copyHash: t("git-history-menu-copy-hash"),
     },
     copiedHash: t("git-history-copied-hash"),

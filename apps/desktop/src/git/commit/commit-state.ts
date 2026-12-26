@@ -18,6 +18,7 @@ import type { StashEntry } from "@pitwall/rpc-client";
 import { create } from "zustand";
 
 import type { NotificationInput } from "../../notifications/notifications";
+import { NOTHING, type Picked } from "../files/selection";
 import type { CommitOps } from "./commit-ops";
 import { templateUnedited, withoutTemplateComments } from "./commit-model";
 import type { GitCommitStrings } from "./strings";
@@ -43,9 +44,10 @@ export interface CommitPanelState {
   amendFill: { before: string; filled: string } | undefined;
   output: CommitOutput | undefined;
   busy: boolean;
-  /** 고른 파일(`CommitItem.key`)과 ⇧ 의 기준. */
-  selected: readonly string[];
-  anchor: string | undefined;
+  /** 고른 파일(`CommitItem.key`, git/files/selection.ts). */
+  picked: Picked;
+  /** 고른 stash 의 커밋. 파일과 함께 고르지 않는다. */
+  stash: string | undefined;
   collapsed: ReadonlySet<string>;
   stashes: readonly StashEntry[];
   includeUntracked: boolean;
@@ -60,8 +62,8 @@ const INITIAL: CommitPanelState = {
   amendFill: undefined,
   output: undefined,
   busy: false,
-  selected: [],
-  anchor: undefined,
+  picked: NOTHING,
+  stash: undefined,
   collapsed: new Set(),
   stashes: [],
   includeUntracked: false,
@@ -166,8 +168,7 @@ export async function runCommit(feature: CommitFeature, push: boolean): Promise<
     ...(unchanged && { message: "" }),
     amend: false,
     amendFill: undefined,
-    selected: [],
-    anchor: undefined,
+    picked: NOTHING,
     output: output !== "" ? { failed: false, text: result.output } : undefined,
   });
   if (!s.amend) feature.notify({ level: "info", title: T.result.done(short(result.commit)) });

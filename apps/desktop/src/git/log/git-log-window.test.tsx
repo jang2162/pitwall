@@ -16,6 +16,7 @@ import type {
   Project,
   ProjectTrust,
 } from "@pitwall/rpc-client";
+import { ERROR_CODE } from "@pitwall/rpc-client";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
@@ -30,6 +31,7 @@ import { createThemeStore, type ThemeStore } from "../../theme/theme-store";
 import { ThemeStoreProvider } from "../../theme/theme-switcher";
 import { parseTheme } from "../../theme/tokens";
 import { resetWindowBranch } from "../branch-state";
+import { menuClosed } from "../../test-support/menu";
 import { expectRovingToolbar } from "../../test-support/toolbar";
 import { resetWindowGitStatus } from "../git-status";
 import { COMBINED_DELAY_MS } from "./commit-detail";
@@ -853,9 +855,8 @@ it("shows the combined changed files of two or more commits and opens a file's c
     }),
   );
   // Enter 도 연다. 옛 쪽이 없는(루트 커밋에서 더한) 파일은 빈 트리에서.
-  const readme = fileItem("README.md");
-  readme.focus();
-  await press({ key: "Enter", code: "Enter" }, readme);
+  await act(async () => void fileItem("README.md").click());
+  await press({ key: "Enter", code: "Enter" }, combined()!.querySelector("[role=tree]"));
   await vi.waitFor(() =>
     expect(
       host.calls.find(
@@ -1526,4 +1527,133 @@ it("git.log.reveal keeps the filter and warns when no ref reaches the commit", a
   await act(async () => void registry()!.run("git.log.reveal", { rev: "nope" }));
   await vi.waitFor(() => expect(document.body.textContent).toContain("unknown revision: nope"));
   expect(logCalls().length).toBe(before);
+});
+
+/** 커밋 상세의 변경 파일. */
+const changed = (path: string) =>
+  document.querySelector<HTMLElement>(`[data-testid^=git-log] [data-git-change-path="${path}"]`)!;
+const chosen = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-git-change-path][aria-selected=true]")].map(
+    (e) => e.dataset.gitChangePath,
+  );
+const clickFile = (path: string, init: MouseEventInit = {}) =>
+  act(async () => {
+    changed(path).dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, ...init }),
+    );
+  });
+const reason = (label: string) => menuItem(label)!.textContent!.slice(label.length);
+const disabled = (label: string) => menuItem(label)!.getAttribute("aria-disabled") === "true";
+
+/** 작업 트리에 있는 파일(`fs.stat`). 없는 것은 「없다」 로 답한다. */
+function workTreeHas(...paths: string[]) {
+  host.answers.set("git.repo", { repo: { workTree: "/work/demo" } });
+  host.answers.set("fs.stat", (p: { path: string }) =>
+    paths.includes(p.path)
+      ? { path: p.path, kind: "file", target: null, size: 1, mtimeMs: 1, readonly: false }
+      : { error: { code: ERROR_CODE.NOT_FOUND, message: "not found", data: null } },
+  );
+}
+
+async function openFiles() {
+  const copied = vi.fn<(text: string) => Promise<void>>(async () => {});
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation(copied);
+  await openLog();
+  await clickRow(1);
+  await vi.waitFor(() => expect(changed("src/main/App.kt")).not.toBeNull());
+  return copied;
+}
+
+it("selects several changed files and copies a line for each from the menu", async () => {
+  workTreeHas("/work/demo/src/main/App.kt");
+  const copied = await openFiles();
+  await clickFile("Cargo.lock");
+  await clickFile("src/main/App.kt", { metaKey: true });
+  expect(chosen()).toEqual(["src/main/App.kt", "Cargo.lock"]);
+  await clickFile("src/main/Repo.kt");
+  await clickFile("Cargo.lock", { shiftKey: true });
+  expect(chosen()).toEqual(["src/main/Repo.kt", "Cargo.lock"]);
+
+  const choose = async (label: string) => {
+    await mouse(changed("Cargo.lock"), "contextmenu");
+    await vi.waitFor(() => expect(menuItem(label)).toBeDefined());
+    await mouse(menuItem(label)!, "click");
+    await menuClosed();
+  };
+  // 고른 것 위에서 우클릭하면 고른 것이 그대로다. 줄의 차례는 보이는 차례다.
+  await choose("파일 이름 복사");
+  expect(copied).toHaveBeenLastCalledWith("Repo.kt\nCargo.lock");
+  await choose("상대 경로 복사");
+  expect(copied).toHaveBeenLastCalledWith("src/main/Repo.kt\nCargo.lock");
+  await choose("절대 경로 복사");
+  expect(copied).toHaveBeenLastCalledWith("/work/demo/src/main/Repo.kt\n/work/demo/Cargo.lock");
+  // 고른 것 밖에서 우클릭하면 그 줄만이다.
+  await mouse(changed("src/main/App.kt"), "contextmenu");
+  expect(chosen()).toEqual(["src/main/App.kt"]);
+});
+
+it("turns off opening a file that is gone and says why, but still opens it as it was", async () => {
+  workTreeHas("/work/demo/src/main/App.kt");
+  await openFiles();
+  await mouse(changed("src/main/Repo.kt"), "contextmenu");
+  await vi.waitFor(() => expect(disabled("파일 열기")).toBe(true));
+  expect(reason("파일 열기")).toContain("지금 작업 폴더에 없는 파일입니다");
+  expect(disabled("Finder에서 보기")).toBe(true);
+  expect(disabled("절대 경로 복사")).toBe(false);
+  await mouse(menuItem("이 리비전의 파일 열기")!, "click");
+  await menuClosed();
+  expect(ran).toEqual([
+    { id: "git.openRevisionFile", args: { rev: hashOf(1), path: "src/main/Repo.kt" } },
+  ]);
+  // 여럿이면 있는 것이 하나라도 있을 때 켠다. Finder 와 히스토리는 하나만이다.
+  await clickFile("src/main/App.kt", { metaKey: true });
+  await mouse(changed("src/main/App.kt"), "contextmenu");
+  await settle();
+  expect(disabled("파일 열기")).toBe(false);
+  expect(reason("Finder에서 보기")).toBe("파일을 하나만 선택하세요");
+  expect(reason("히스토리 보기")).toBe("파일을 하나만 선택하세요");
+});
+
+it("selects all, extends with ⇧ arrows and copies paths from the keyboard", async () => {
+  workTreeHas();
+  const copied = await openFiles();
+  await clickFile("Cargo.lock");
+  const tree = changed("Cargo.lock").closest("[role=tree]")!;
+  await act(async () => (tree as HTMLElement).focus());
+  await press({ key: "ArrowUp", code: "ArrowUp", shiftKey: true });
+  await press({ key: "ArrowUp", code: "ArrowUp", shiftKey: true });
+  expect(chosen()).toEqual(["src/main/App.kt", "src/main/Repo.kt", "Cargo.lock"]);
+  await press({ key: "ArrowDown", code: "ArrowDown" });
+  expect(chosen()).toEqual(["src/main/Repo.kt"]);
+  await press({ key: "a", code: "KeyA", metaKey: true });
+  expect(chosen()).toHaveLength(3);
+  await press({ key: "c", code: "KeyC", metaKey: true, shiftKey: true });
+  await vi.waitFor(() => expect(copied).toHaveBeenCalled());
+  expect(copied.mock.lastCall![0].split("\n")).toHaveLength(3);
+});
+
+it("drops the files of a folded folder from the selection", async () => {
+  workTreeHas();
+  await openFiles();
+  await clickFile("src/main/App.kt");
+  await clickFile("Cargo.lock", { metaKey: true });
+  const folder = [...changed("Cargo.lock").parentElement!.children].find(
+    (e) => e.textContent === "src/main",
+  )!;
+  await mouse(folder, "click");
+  expect(chosen()).toEqual(["Cargo.lock"]);
+  // 폴더를 우클릭하면 펼치고 그 아래를 모두 고른다.
+  const again = [...changed("Cargo.lock").parentElement!.children].find(
+    (e) => e.textContent === "src/main",
+  )!;
+  await mouse(again, "contextmenu");
+  expect(chosen()).toEqual(["src/main/App.kt", "src/main/Repo.kt"]);
+});
+
+it("has a handle between each of the four panes", async () => {
+  await openFiles();
+  const names = [...document.querySelectorAll('[data-tool-window="git"] [role=separator]')].map(
+    (e) => e.getAttribute("aria-label"),
+  );
+  expect(names).toEqual(["브랜치 목록 너비", "커밋 상세 너비", "변경 파일 높이"]);
 });

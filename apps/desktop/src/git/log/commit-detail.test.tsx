@@ -2,11 +2,14 @@
 // 커밋 상세의 부르기 · 취소 · 늦은 답과 트리의 key(commit-detail.tsx). Host 대신 답을 시험이 쥔 가짜 client 를 준다 — 진짜 client 는
 // 취소한 요청의 늦은 답을 스스로 버리므로(packages/rpc-client), 화면이 버리는지는 취소를 모르는 client 로만 보인다.
 
+import { LocalizationProvider } from "@fluent/react";
 import type { CombinedFile, RpcClient } from "@pitwall/rpc-client";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { fakeTreeLayout } from "../../file-tree/testing";
+import { bundledLocalization } from "../../i18n/testing";
 import { gitDocumentKey, isGitDocumentSpec } from "../documents/spec";
 import {
   COMBINED_DELAY_MS,
@@ -48,13 +51,15 @@ const source = { client, projectId: "p1" };
 async function select(...selected: string[]) {
   await act(async () =>
     root.render(
-      <CommitDetail
-        source={source}
-        selected={selected}
-        strings={strings}
-        formatDate={String}
-        onSelectCommit={() => {}}
-      />,
+      <LocalizationProvider l10n={bundledLocalization("ko")}>
+        <CommitDetail
+          source={source}
+          selected={selected}
+          strings={strings}
+          formatDate={String}
+          onSelectCommit={() => {}}
+        />
+      </LocalizationProvider>,
     ),
   );
 }
@@ -79,6 +84,7 @@ beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   errors = vi.spyOn(console, "error");
+  fakeTreeLayout(600);
   calls = [];
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -158,7 +164,8 @@ it("draws folders and files that share a name without key clashes", async () => 
     file("\ufffd.txt"),
   );
   expect(host.querySelectorAll("[role=treeitem]")).toHaveLength(12);
-  expect(errors).not.toHaveBeenCalled();
+  // 가상 목록은 처음 잴 때 flushSync 경고를 낸다 — key 의 경고만 본다.
+  expect(errors.mock.calls.flat().join("\n")).not.toMatch(/key/i);
 });
 
 it("gives each listed pair its own document", () => {

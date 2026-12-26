@@ -578,6 +578,40 @@ win = "shift+f7"
 linux = "shift+f7"
 when = "diffFocus"
 
+# 파일 목록(src/git/files/file-menu.tsx — 변경 파일 · 커밋 툴 윈도우 · 충돌 목록)에 포커스가 있을 때. IntelliJ 의 변경 목록과 같다: 소스로
+# 가기 F4 · ⌘↓, diff 보기 ⌘D, 경로 복사 ⌘⇧C.
+
+[[bindings]]
+action = "git.files.open"
+key = "f4"
+when = "gitFiles"
+
+[[bindings]]
+action = "git.files.open"
+mac = "cmd+down"
+when = "gitFiles"
+
+[[bindings]]
+action = "git.files.diff"
+mac = "cmd+d"
+win = "ctrl+d"
+linux = "ctrl+d"
+when = "gitFiles"
+
+[[bindings]]
+action = "git.files.copyPath"
+mac = "cmd+shift+c"
+win = "ctrl+shift+c"
+linux = "ctrl+shift+c"
+when = "gitFiles"
+
+[[bindings]]
+action = "git.files.selectAll"
+mac = "cmd+a"
+win = "ctrl+a"
+linux = "ctrl+a"
+when = "gitFiles"
+
 # 파일 히스토리(M2-18, src/git/history/git-history.tsx): 트리에 포커스가 있으면 고른 파일, 아니면 활성 에디터 탭의 파일.
 
 [[bindings]]

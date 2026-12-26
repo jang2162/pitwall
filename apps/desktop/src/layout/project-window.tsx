@@ -62,6 +62,7 @@ import { formatMiB } from "../editor/viewers";
 import { editorActions } from "../editor/editor-actions";
 import { useEditorOperations } from "../editor/editor-operations";
 import { EditorPanel } from "../editor/editor-panel";
+import { PaneSizesProvider } from "../ui/split";
 import { Toasts } from "../ui/toast";
 import { EditorTabHeader } from "../editor/editor-tab";
 import { EDITOR_PANEL, EDITOR_TAB_HEADER, editorPanels, tabParams } from "../editor/editor-tabs";
@@ -95,6 +96,7 @@ import { CommitToolWindow } from "../git/commit/commit-tool-window";
 import { GitBranchFeature } from "../git/git-branch-feature";
 import { GitRemoteFeature } from "../git/dialogs/git-remote-feature";
 import { GitDocuments } from "../git/documents/git-documents";
+import { GitFiles } from "../git/files/file-menu";
 import { GitFileHistory } from "../git/history/git-history";
 import { GitLogToolWindow } from "../git/log/git-log-tool-window";
 import { GitLogReveal } from "../git/log/log-reveal";
@@ -1471,180 +1473,189 @@ function ProjectWindowBody({
 
   return (
     <EditorWorkspaceProvider workspace={workspace}>
-      <PreviewHostProvider host={previewHost}>
-        {/* Desktop 의 승인은 활성 체크아웃과 무관하게 창의 이 머신 연결로 듣는다(M7-18). */}
-        <ProjectWindowApprovals />
-        <WaitingStatus />
-        <ProjectTabMarks workspace={workspace} setMarks={setTabMarks} />
-        <ActiveCheckoutHost>
-          {(active) => (
-            <TargetMachineProvider machine={active.machine}>
-              <ProjectWindowContent
-                activeProject={active.machine === LOCAL_MACHINE ? projectId : active.projectId}
-              >
-                {(activeProject) => (
-                  <div className="flex min-h-0 flex-1 flex-col">
-                    {bundleChange && <BundleChangeBanner change={bundleChange} reopen={reopen} />}
-                    {/* 두고 닫은 다른 머신에 다시 붙지 못했다(실기 O-13). */}
-                    <ReattachBanner />
-                    {projectId !== undefined && <OperationBanner placement="editor" />}
-                    <div className="flex min-h-0 flex-1">
-                      <ToolWindowBar side="left" api={api} />
-                      {projectState.ready ? (
-                        <ProjectDock
-                          storage={projectState.store.layout}
-                          titles={strings.toolWindows}
-                          onApi={(next) => {
-                            setApi(next);
-                            onDockApi?.(next);
-                          }}
-                          emptyArea={EmptyEditorArea}
-                        />
-                      ) : (
-                        <div className="min-w-0 flex-1 bg-editor-background" />
-                      )}
-                      <ToolWindowBar side="right" api={api} />
+      <PaneSizesProvider value={projectState.store.panes}>
+        <PreviewHostProvider host={previewHost}>
+          {/* Desktop 의 승인은 활성 체크아웃과 무관하게 창의 이 머신 연결로 듣는다(M7-18). */}
+          <ProjectWindowApprovals />
+          <WaitingStatus />
+          <ProjectTabMarks workspace={workspace} setMarks={setTabMarks} />
+          <ActiveCheckoutHost>
+            {(active) => (
+              <TargetMachineProvider machine={active.machine}>
+                <ProjectWindowContent
+                  activeProject={active.machine === LOCAL_MACHINE ? projectId : active.projectId}
+                >
+                  {(activeProject) => (
+                    <div className="flex min-h-0 flex-1 flex-col">
+                      {bundleChange && <BundleChangeBanner change={bundleChange} reopen={reopen} />}
+                      {/* 두고 닫은 다른 머신에 다시 붙지 못했다(실기 O-13). */}
+                      <ReattachBanner />
+                      {projectId !== undefined && <OperationBanner placement="editor" />}
+                      <div className="flex min-h-0 flex-1">
+                        <ToolWindowBar side="left" api={api} />
+                        {projectState.ready ? (
+                          <ProjectDock
+                            storage={projectState.store.layout}
+                            titles={strings.toolWindows}
+                            onApi={(next) => {
+                              setApi(next);
+                              onDockApi?.(next);
+                            }}
+                            emptyArea={EmptyEditorArea}
+                          />
+                        ) : (
+                          <div className="min-w-0 flex-1 bg-editor-background" />
+                        )}
+                        <ToolWindowBar side="right" api={api} />
+                      </div>
+                      {/* 활성이 아닌 다른 머신 멤버의 git 질문(미저장 확인 · askpass — 18-m7-plan M7-27). 활성 머신은 아래 `GitPrompts`. */}
+                      <MemberGitPrompts active={active.machine} workspace={workspace} />
+                      <RemotePrompts />
+                      {/* 기능은 활성 체크아웃의 연결 · 그 머신 프로젝트로 돈다(M7-11 ①). 머신이 바뀌면 다시 그린다 — 탭(도킹 영역)은 남는다. */}
+                      <Fragment key={active.machine}>
+                        {/* 다른 머신 체크아웃의 신뢰 — 묻기(그 머신 이름을 문장에 — M7-12 ① · M7-11b) · 상태바 항목 · 액션(V1-06). 이 머신은 창의 `TrustProvider`. */}
+                        {activeProject !== undefined && active.machine !== LOCAL_MACHINE && (
+                          // 대상이 바뀌면 새로 묻는다 — 앞 머신의 떠 있던 질문을 다른 머신 프로젝트로 옮기지 않게(리뷰 R2).
+                          <CheckoutTrust
+                            key={`${active.machine}:${activeProject}`}
+                            projectId={activeProject}
+                            machine={active.machine}
+                          />
+                        )}
+                        {activeProject !== undefined && <FileWatch projectId={activeProject} />}
+                        {activeProject !== undefined && (
+                          <GitStatusWatch projectId={activeProject} />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitBranchFeature projectId={activeProject} state={projectState.store} />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitPrompts
+                            projectId={activeProject}
+                            workspace={workspace}
+                            machineId={active.machine}
+                            // 다른 머신 git 의 암호 질문은 그 머신 이름을 글로 보인다(M7-15 · M7-11b).
+                            machine={
+                              active.machine === LOCAL_MACHINE
+                                ? undefined
+                                : machineName(active.machine)
+                            }
+                          />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitDocuments projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitFiles projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitGutter projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitMerge projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitRemoteFeature projectId={activeProject} />
+                        )}
+                        {activeProject !== undefined && <DbGridFeature />}
+                        {activeProject !== undefined && (
+                          <DbConnectionFeature projectId={activeProject} />
+                        )}
+                        {activeProject !== undefined && (
+                          <DbConsoleFeature
+                            projectId={activeProject}
+                            workspace={workspace}
+                            api={api}
+                          />
+                        )}
+                        {activeProject !== undefined && (
+                          <DbRedisFeature projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <DbObjectSearch projectId={activeProject} api={api} />
+                        )}
+                        {activeProject !== undefined && (
+                          <SymbolSearchFeature projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <DbTableDataFeature
+                            projectId={activeProject}
+                            workspace={workspace}
+                            api={api}
+                          />
+                        )}
+                        {activeProject !== undefined && (
+                          <GitCommitFeature
+                            projectId={activeProject}
+                            state={projectState.store}
+                            workspace={workspace}
+                            api={api}
+                          />
+                        )}
+                        {activeProject !== undefined && <GitFileHistory workspace={workspace} />}
+                        {activeProject !== undefined && <GitLogReveal workspace={workspace} />}
+                        {activeProject !== undefined && (
+                          <ProjectRuntimeActions projectId={activeProject} />
+                        )}
+                        {activeProject !== undefined && <RuntimeStatus projectId={activeProject} />}
+                        {activeProject !== undefined && <McpStatus projectId={activeProject} />}
+                        {activeProject !== undefined && (
+                          <RunPickerFeature projectId={activeProject} api={api} />
+                        )}
+                        {activeProject !== undefined && (
+                          <DebugFeature projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <DbStatus projectId={activeProject} workspace={workspace} api={api} />
+                        )}
+                        {activeProject !== undefined && (
+                          <ProjectOpenWith projectId={activeProject} />
+                        )}
+                        {activeProject !== undefined && <FindInFiles workspace={workspace} />}
+                        {activeProject !== undefined && (
+                          <ProjectSearch
+                            projectId={activeProject}
+                            workspace={workspace}
+                            api={api}
+                            openProjectWindow={openProjectWindow}
+                            recent={recentFiles}
+                          />
+                        )}
+                      </Fragment>
+                      {/* 실행 · 터미널은 머신마다 자기 연결로 붙는다 — 활성 체크아웃이 바뀌어도 다시 그리지 않는다(M7-14). */}
+                      {/* 원격만인 묶음 창도 붙는다 — 그 창의 실행은 모두 다른 머신의 것이다(실기 F-3). */}
+                      <RunFeature projectId={projectId} />
+                      {/* `.http` 의 ▶ — 문서의 머신 연결로 보낸다(19-v1-plan V1-26). */}
+                      <HttpFeature projectId={projectId} />
+                      {/* 창에서 걷힌 다른 머신의 디버그 세션 — 활성 체크아웃이 바뀌어도 남는다(M7-28). */}
+                      <ElsewhereDebugFeature />
+                      <TerminalFeature api={api} />
+                      {/* 다시 연 창이 두고 닫은 머신에 다시 붙는다 — 활성 체크아웃과 상관없다(실기 O-11). */}
+                      <ReattachFeature
+                        state={projectState.store}
+                        ready={projectState.ready}
+                        windowId={windowId}
+                      />
+                      {/* 「원격 체크아웃 추가…」(브랜치 팝업 끝 — 18-m7-plan M7-11b ①). 창의 묶음에 더한다. */}
+                      <AddCheckoutFeature windowProject={windowProject} />
+                      <StatusBar label={strings.status.label} />
+                      {switcher.element}
+                      {editorOperations}
+                      {unsaved.element}
+                      {/* 창을 닫을 때 끝나는 실행은 이 창의 로컬 프로젝트 것이다 — 다른 머신의 것은 `remoteClose` 가 묻는다. */}
+                      <TargetMachineProvider machine={LOCAL_MACHINE}>
+                        {runClose.element}
+                      </TargetMachineProvider>
+                      {remoteClose.element}
+                      <Toasts />
                     </div>
-                    {/* 활성이 아닌 다른 머신 멤버의 git 질문(미저장 확인 · askpass — 18-m7-plan M7-27). 활성 머신은 아래 `GitPrompts`. */}
-                    <MemberGitPrompts active={active.machine} workspace={workspace} />
-                    <RemotePrompts />
-                    {/* 기능은 활성 체크아웃의 연결 · 그 머신 프로젝트로 돈다(M7-11 ①). 머신이 바뀌면 다시 그린다 — 탭(도킹 영역)은 남는다. */}
-                    <Fragment key={active.machine}>
-                      {/* 다른 머신 체크아웃의 신뢰 — 묻기(그 머신 이름을 문장에 — M7-12 ① · M7-11b) · 상태바 항목 · 액션(V1-06). 이 머신은 창의 `TrustProvider`. */}
-                      {activeProject !== undefined && active.machine !== LOCAL_MACHINE && (
-                        // 대상이 바뀌면 새로 묻는다 — 앞 머신의 떠 있던 질문을 다른 머신 프로젝트로 옮기지 않게(리뷰 R2).
-                        <CheckoutTrust
-                          key={`${active.machine}:${activeProject}`}
-                          projectId={activeProject}
-                          machine={active.machine}
-                        />
-                      )}
-                      {activeProject !== undefined && <FileWatch projectId={activeProject} />}
-                      {activeProject !== undefined && <GitStatusWatch projectId={activeProject} />}
-                      {activeProject !== undefined && (
-                        <GitBranchFeature projectId={activeProject} state={projectState.store} />
-                      )}
-                      {activeProject !== undefined && (
-                        <GitPrompts
-                          projectId={activeProject}
-                          workspace={workspace}
-                          machineId={active.machine}
-                          // 다른 머신 git 의 암호 질문은 그 머신 이름을 글로 보인다(M7-15 · M7-11b).
-                          machine={
-                            active.machine === LOCAL_MACHINE
-                              ? undefined
-                              : machineName(active.machine)
-                          }
-                        />
-                      )}
-                      {activeProject !== undefined && (
-                        <GitDocuments projectId={activeProject} workspace={workspace} />
-                      )}
-                      {activeProject !== undefined && (
-                        <GitGutter projectId={activeProject} workspace={workspace} />
-                      )}
-                      {activeProject !== undefined && (
-                        <GitMerge projectId={activeProject} workspace={workspace} />
-                      )}
-                      {activeProject !== undefined && (
-                        <GitRemoteFeature projectId={activeProject} />
-                      )}
-                      {activeProject !== undefined && <DbGridFeature />}
-                      {activeProject !== undefined && (
-                        <DbConnectionFeature projectId={activeProject} />
-                      )}
-                      {activeProject !== undefined && (
-                        <DbConsoleFeature
-                          projectId={activeProject}
-                          workspace={workspace}
-                          api={api}
-                        />
-                      )}
-                      {activeProject !== undefined && (
-                        <DbRedisFeature projectId={activeProject} workspace={workspace} />
-                      )}
-                      {activeProject !== undefined && (
-                        <DbObjectSearch projectId={activeProject} api={api} />
-                      )}
-                      {activeProject !== undefined && (
-                        <SymbolSearchFeature projectId={activeProject} workspace={workspace} />
-                      )}
-                      {activeProject !== undefined && (
-                        <DbTableDataFeature
-                          projectId={activeProject}
-                          workspace={workspace}
-                          api={api}
-                        />
-                      )}
-                      {activeProject !== undefined && (
-                        <GitCommitFeature
-                          projectId={activeProject}
-                          state={projectState.store}
-                          workspace={workspace}
-                          api={api}
-                        />
-                      )}
-                      {activeProject !== undefined && <GitFileHistory workspace={workspace} />}
-                      {activeProject !== undefined && <GitLogReveal workspace={workspace} />}
-                      {activeProject !== undefined && (
-                        <ProjectRuntimeActions projectId={activeProject} />
-                      )}
-                      {activeProject !== undefined && <RuntimeStatus projectId={activeProject} />}
-                      {activeProject !== undefined && <McpStatus projectId={activeProject} />}
-                      {activeProject !== undefined && (
-                        <RunPickerFeature projectId={activeProject} api={api} />
-                      )}
-                      {activeProject !== undefined && (
-                        <DebugFeature projectId={activeProject} workspace={workspace} />
-                      )}
-                      {activeProject !== undefined && (
-                        <DbStatus projectId={activeProject} workspace={workspace} api={api} />
-                      )}
-                      {activeProject !== undefined && <ProjectOpenWith projectId={activeProject} />}
-                      {activeProject !== undefined && <FindInFiles workspace={workspace} />}
-                      {activeProject !== undefined && (
-                        <ProjectSearch
-                          projectId={activeProject}
-                          workspace={workspace}
-                          api={api}
-                          openProjectWindow={openProjectWindow}
-                          recent={recentFiles}
-                        />
-                      )}
-                    </Fragment>
-                    {/* 실행 · 터미널은 머신마다 자기 연결로 붙는다 — 활성 체크아웃이 바뀌어도 다시 그리지 않는다(M7-14). */}
-                    {/* 원격만인 묶음 창도 붙는다 — 그 창의 실행은 모두 다른 머신의 것이다(실기 F-3). */}
-                    <RunFeature projectId={projectId} />
-                    {/* `.http` 의 ▶ — 문서의 머신 연결로 보낸다(19-v1-plan V1-26). */}
-                    <HttpFeature projectId={projectId} />
-                    {/* 창에서 걷힌 다른 머신의 디버그 세션 — 활성 체크아웃이 바뀌어도 남는다(M7-28). */}
-                    <ElsewhereDebugFeature />
-                    <TerminalFeature api={api} />
-                    {/* 다시 연 창이 두고 닫은 머신에 다시 붙는다 — 활성 체크아웃과 상관없다(실기 O-11). */}
-                    <ReattachFeature
-                      state={projectState.store}
-                      ready={projectState.ready}
-                      windowId={windowId}
-                    />
-                    {/* 「원격 체크아웃 추가…」(브랜치 팝업 끝 — 18-m7-plan M7-11b ①). 창의 묶음에 더한다. */}
-                    <AddCheckoutFeature windowProject={windowProject} />
-                    <StatusBar label={strings.status.label} />
-                    {switcher.element}
-                    {editorOperations}
-                    {unsaved.element}
-                    {/* 창을 닫을 때 끝나는 실행은 이 창의 로컬 프로젝트 것이다 — 다른 머신의 것은 `remoteClose` 가 묻는다. */}
-                    <TargetMachineProvider machine={LOCAL_MACHINE}>
-                      {runClose.element}
-                    </TargetMachineProvider>
-                    {remoteClose.element}
-                    <Toasts />
-                  </div>
-                )}
-              </ProjectWindowContent>
-            </TargetMachineProvider>
-          )}
-        </ActiveCheckoutHost>
-      </PreviewHostProvider>
+                  )}
+                </ProjectWindowContent>
+              </TargetMachineProvider>
+            )}
+          </ActiveCheckoutHost>
+        </PreviewHostProvider>
+      </PaneSizesProvider>
     </EditorWorkspaceProvider>
   );
 }

@@ -33,6 +33,7 @@ import { documentThemeApplier } from "../../theme/adapters";
 import { createThemeStore, type ThemeStore } from "../../theme/theme-store";
 import { ThemeStoreProvider } from "../../theme/theme-switcher";
 import { parseTheme } from "../../theme/tokens";
+import { menuClosed } from "../../test-support/menu";
 import { expectOnTooltipLayer, showTestTooltip } from "../../test-support/editor-tooltips";
 import { resetWindowBranch } from "../branch-state";
 import { resetWindowGitStatus } from "../git-status";
@@ -1028,4 +1029,40 @@ it("draws the three panes' tooltips over the merge tab in the tooltip layer and 
   await openMerge();
   expect(pane("result")).toBe(panes[1]);
   expect(hosts.map((h) => h.hidden)).toEqual([false, false, false]);
+});
+
+it("selects conflicts and copies their paths, leaving the pick buttons to their own row", async () => {
+  const copied = vi.fn<(text: string) => Promise<void>>(async () => {});
+  vi.spyOn(navigator.clipboard, "writeText").mockImplementation(copied);
+  await mount();
+  await act(async () => void windowRegistry()!.run("git.resolveConflicts"));
+  await vi.waitFor(() => expect(conflictRow("notes.txt")).not.toBeNull());
+  const grid = conflictRow("notes.txt")!.closest<HTMLElement>("[role=grid]")!;
+  const paths = [...grid.children].map((e) => (e as HTMLElement).dataset.gitConflict!);
+  await click(conflictRow(paths[0]!)!);
+  await act(async () => grid.focus());
+  await act(async () => {
+    grid.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", code: "KeyA", metaKey: true, bubbles: true }),
+    );
+  });
+  expect(grid.querySelectorAll('[aria-selected="true"]')).toHaveLength(paths.length);
+  await act(async () => {
+    conflictRow(paths[0]!)!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
+    );
+  });
+  const item = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+      (e) => e.textContent === "상대 경로 복사",
+    );
+    if (!found) throw new Error("no menu");
+    return found;
+  });
+  await click(item);
+  await menuClosed();
+  expect(copied).toHaveBeenCalledWith(paths.join("\n"));
+  // 메뉴를 닫아도 목록 창은 남고, 고른 것이 여럿이어도 푸는 단추는 부르지 않았다.
+  expect(conflictRow("notes.txt")).not.toBeNull();
+  expect(calls("git.conflict.resolve")).toEqual([]);
 });

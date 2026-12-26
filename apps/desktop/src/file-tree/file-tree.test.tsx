@@ -307,7 +307,7 @@ it("copies the absolute and the relative path and finds in the folder from the c
     await vi.waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
     await settleFrames();
   };
-  await pick("경로 복사");
+  await pick("절대 경로 복사");
   expect(handlers.copy).toHaveBeenLastCalledWith("/r/src/lib.rs");
   await pick("상대 경로 복사");
   expect(handlers.copy).toHaveBeenLastCalledWith("src/lib.rs");

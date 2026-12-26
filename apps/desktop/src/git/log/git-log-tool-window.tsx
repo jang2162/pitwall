@@ -32,7 +32,9 @@ import {
 import { useActiveWorktree } from "../../open-with/active-worktree";
 import { useHost, targetProjectId } from "../../rpc/host";
 import { useTheme } from "../../theme/theme-switcher";
+import { useProjectStrings } from "../../layout/strings";
 import { Button } from "../../ui/button";
+import { Split } from "../../ui/split";
 import { useBranch, windowBranch } from "../branch-state";
 import { BranchPanel } from "./branch-panel";
 import { CommitDetail } from "./commit-detail";
@@ -147,6 +149,7 @@ export function GitLogToolWindow({ api }: IDockviewPanelProps) {
 
 export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
   const T = useGitLogStrings();
+  const P = useProjectStrings().panes;
   const formatDate = useFormatDate();
   const { client, target } = useHost();
   const projectId = targetProjectId(target);
@@ -433,127 +436,153 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0">
-      <div className="w-[clamp(120px,18%,220px)] shrink-0 border-r border-ui-border">
-        <BranchPanel
-          refs={refs}
-          chosen={query.refs}
-          onChoose={(chosen) => setQuery({ ...query, refs: chosen })}
-          onCheckout={(section, name) =>
-            section === "local"
-              ? void ops?.checkoutBranch(name, T.menu.checkoutBranch(name))
-              : void ops?.checkoutRemote(name, T.menu.checkoutBranch(name))
-          }
-          strings={T.branches}
-        />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <FilterBar query={query} onChange={setQuery} refs={refs} strings={T.filter} />
-        {moves.map(({ move, kind }) => (
-          <div
-            key={move.refName}
-            role="status"
-            className="flex items-center gap-2 border-b border-ui-border px-2 py-0.5 text-ui-sm"
-          >
-            <span className="truncate">
-              {T.result.moved(
-                move.refName.replace(/^refs\/heads\//, ""),
-                move.previous ? short(move.previous) : "∅",
-                move.current ? short(move.current) : "∅",
-              )}
-            </span>
-            {canUndo(move, kind) && (
-              <Button
-                onClick={() => {
-                  // 알림(되돌렸다 · 실패)은 undo 가 낸다.
-                  void ops?.undo(move, kind).then((done) => {
-                    if (done) setMoves((m) => m.filter((x) => x.move !== move));
-                  });
-                }}
-              >
-                {T.result.undo}
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              className="ml-auto"
-              onClick={() => setMoves((m) => m.filter((x) => x.move !== move))}
-            >
-              {T.result.dismiss}
-            </Button>
-          </div>
-        ))}
-        <div
-          ref={triggerRef}
-          className="flex min-h-0 flex-1"
-          onContextMenu={(e) => {
-            if (pendingDrop.current) {
-              setMenu(pendingDrop.current);
-              pendingDrop.current = undefined;
-            }
-            openMenu(e);
-          }}
-        >
-          {palette && (
-            <LogList
-              model={model}
-              palette={palette}
-              font={font}
-              selected={selectedSet}
-              onSelect={(index, mode) =>
-                setSelection((s) => selectRows(model.rows, s.selected, s.anchor, index, mode))
-              }
-              onOpen={(row) => openCommit?.(row.hash)}
-              onCopy={() => copyHashes(selected)}
-              onContextRow={(row, ref) => {
-                if (!pendingDrop.current) setMenu({ kind: "row", row, ref });
-              }}
-              onDropLabel={onDropLabel}
-              onDrawn={onDrawn}
-              reveal={reveal}
-              label={T.list}
-              describe={(row) => `${short(row.hash)} ${row.subject} — ${row.authorName}`}
-              formatDate={formatDate}
-            />
-          )}
-        </div>
-        <ContextMenu {...contextMenu} label={menu?.kind === "row" ? menu.row.subject : T.list}>
-          {menu?.kind === "row" && ops && (
-            <RowMenu
-              target={menu}
-              selected={selected}
-              ops={ops}
-              strings={T}
-              isMerge={(h) => (model.rows[model.indexOf(h)]?.parents.length ?? 0) > 1}
-              onOpen={openCommit}
-              onCompare={compare}
-              onCopy={copyHashes}
-            />
-          )}
-          {menu?.kind === "drop" && ops && (
-            <DropMenu target={menu} refs={refs} ops={ops} strings={T} onCompare={compare} />
-          )}
-        </ContextMenu>
-        <div
-          data-testid="git-log-status"
-          className="border-t border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
-        >
-          {status}
-          {model.filtered && ` · ${T.filter.noGraph}`}
-        </div>
-      </div>
-      <div className="w-[clamp(160px,28%,360px)] shrink-0 overflow-auto border-l border-ui-border">
-        <CommitDetail
-          source={source}
-          selected={selected}
-          strings={T.detail}
-          formatDate={formatDate}
-          onSelectCommit={selectHash}
-          subjectOf={(h) => model.rows[model.indexOf(h)]?.subject}
-          onOpenFile={openRevisionFile}
-          onOpenCommit={openCommit}
-          onOpenDiff={openDiff}
-        />
-      </div>
+      <Split
+        direction="row"
+        panes={[
+          {
+            key: "branches",
+            min: 120,
+            sized: { id: "git.log.branches", label: P.branches, initial: { px: 200 } },
+            children: (
+              <BranchPanel
+                refs={refs}
+                chosen={query.refs}
+                onChoose={(chosen) => setQuery({ ...query, refs: chosen })}
+                onCheckout={(section, name) =>
+                  section === "local"
+                    ? void ops?.checkoutBranch(name, T.menu.checkoutBranch(name))
+                    : void ops?.checkoutRemote(name, T.menu.checkoutBranch(name))
+                }
+                strings={T.branches}
+              />
+            ),
+          },
+          {
+            key: "commits",
+            min: 240,
+            children: (
+              <>
+                <FilterBar query={query} onChange={setQuery} refs={refs} strings={T.filter} />
+                {moves.map(({ move, kind }) => (
+                  <div
+                    key={move.refName}
+                    role="status"
+                    className="flex items-center gap-2 border-b border-ui-border px-2 py-0.5 text-ui-sm"
+                  >
+                    <span className="truncate">
+                      {T.result.moved(
+                        move.refName.replace(/^refs\/heads\//, ""),
+                        move.previous ? short(move.previous) : "∅",
+                        move.current ? short(move.current) : "∅",
+                      )}
+                    </span>
+                    {canUndo(move, kind) && (
+                      <Button
+                        onClick={() => {
+                          // 알림(되돌렸다 · 실패)은 undo 가 낸다.
+                          void ops?.undo(move, kind).then((done) => {
+                            if (done) setMoves((m) => m.filter((x) => x.move !== move));
+                          });
+                        }}
+                      >
+                        {T.result.undo}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      className="ml-auto"
+                      onClick={() => setMoves((m) => m.filter((x) => x.move !== move))}
+                    >
+                      {T.result.dismiss}
+                    </Button>
+                  </div>
+                ))}
+                <div
+                  ref={triggerRef}
+                  className="flex min-h-0 flex-1"
+                  onContextMenu={(e) => {
+                    if (pendingDrop.current) {
+                      setMenu(pendingDrop.current);
+                      pendingDrop.current = undefined;
+                    }
+                    openMenu(e);
+                  }}
+                >
+                  {palette && (
+                    <LogList
+                      model={model}
+                      palette={palette}
+                      font={font}
+                      selected={selectedSet}
+                      onSelect={(index, mode) =>
+                        setSelection((s) =>
+                          selectRows(model.rows, s.selected, s.anchor, index, mode),
+                        )
+                      }
+                      onOpen={(row) => openCommit?.(row.hash)}
+                      onCopy={() => copyHashes(selected)}
+                      onContextRow={(row, ref) => {
+                        if (!pendingDrop.current) setMenu({ kind: "row", row, ref });
+                      }}
+                      onDropLabel={onDropLabel}
+                      onDrawn={onDrawn}
+                      reveal={reveal}
+                      label={T.list}
+                      describe={(row) => `${short(row.hash)} ${row.subject} — ${row.authorName}`}
+                      formatDate={formatDate}
+                    />
+                  )}
+                </div>
+                <ContextMenu
+                  {...contextMenu}
+                  label={menu?.kind === "row" ? menu.row.subject : T.list}
+                >
+                  {menu?.kind === "row" && ops && (
+                    <RowMenu
+                      target={menu}
+                      selected={selected}
+                      ops={ops}
+                      strings={T}
+                      isMerge={(h) => (model.rows[model.indexOf(h)]?.parents.length ?? 0) > 1}
+                      onOpen={openCommit}
+                      onCompare={compare}
+                      onCopy={copyHashes}
+                    />
+                  )}
+                  {menu?.kind === "drop" && ops && (
+                    <DropMenu target={menu} refs={refs} ops={ops} strings={T} onCompare={compare} />
+                  )}
+                </ContextMenu>
+                <div
+                  data-testid="git-log-status"
+                  className="border-t border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground"
+                >
+                  {status}
+                  {model.filtered && ` · ${T.filter.noGraph}`}
+                </div>
+              </>
+            ),
+          },
+          {
+            key: "detail",
+            min: 160,
+            sized: { id: "git.log.detail", label: P.commitDetail, initial: { px: 340 } },
+            children: (
+              <CommitDetail
+                source={source}
+                selected={selected}
+                strings={T.detail}
+                formatDate={formatDate}
+                onSelectCommit={selectHash}
+                subjectOf={(h) => model.rows[model.indexOf(h)]?.subject}
+                onOpenFile={openRevisionFile}
+                onOpenCommit={openCommit}
+                onOpenDiff={openDiff}
+              />
+            ),
+          },
+        ]}
+      />
       {dialogs.element}
       {gitDialogs.element}
     </div>

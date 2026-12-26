@@ -17,15 +17,17 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useKeymap } from "../../keymap/keymap-provider";
+import { Split } from "../../ui/split";
 import { useProjectStrings } from "../../layout/strings";
 import { useNotify } from "../../notifications/notifications";
 import { useHost, targetProjectId } from "../../rpc/host";
 import { ChangesView } from "../documents/changes-view";
 import { openGitDocument } from "../documents/git-documents";
+import { type FileRequest, useFileList } from "../files/file-menu";
 import type { GitDocumentSpec } from "../documents/spec";
 import { HistoryModel, type HistorySource } from "./history-model";
 import { type GitHistoryStrings, useGitHistoryStrings } from "./strings";
-import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
+import { MenuItem } from "../../ui/context-menu";
 
 /** 목록 행 높이(px). */
 export const ROW_HEIGHT = 22;
@@ -170,6 +172,7 @@ export function HistoryDocument({
 }) {
   const T = useGitHistoryStrings();
   const D = useProjectStrings().git.documents;
+  const P = useProjectStrings().panes;
   const { client, target } = useHost();
   const projectId = targetProjectId(target);
   const { registry } = useKeymap();
@@ -180,8 +183,6 @@ export function HistoryDocument({
   // 액션이 등록 · 해제되면 다시 그린다(메뉴 항목을 둘지가 바뀐다).
   useSyncExternalStore(registry.subscribe, registry.getVersion);
   const [chosen, setChosen] = useState<string>();
-  const [menuRow, setMenuRow] = useState<FileHistoryRow>();
-  const { menu, open: openMenu } = useContextMenu();
 
   const source: HistorySource | undefined = useMemo(
     () => (client && projectId ? { client, projectId, worktree } : undefined),
@@ -261,12 +262,42 @@ export function HistoryDocument({
       (e: unknown) => console.warn("[git] could not copy", e),
     );
 
+  /** 그 커밋에서의 파일(그때 경로 · 그때 내용 · 그때 diff)과 커밋의 항목. */
+  const request = (r: FileHistoryRow | undefined = row): FileRequest => ({
+    worktree,
+    noHistory: true,
+    files: r
+      ? [
+          {
+            path: r.path,
+            diff: rowDiffSpec(r),
+            ...(r.change !== "deleted" && { at: { rev: r.hash, path: r.path } }),
+          },
+        ]
+      : [],
+    extra: r && (
+      <>
+        {registry.isAvailable("git.log.reveal") && (
+          <MenuItem onSelect={() => registry.run("git.log.reveal", { rev: r.hash })}>
+            {T.rowMenu.reveal}
+          </MenuItem>
+        )}
+        {registry.isAvailable("git.showCommit") && (
+          <MenuItem onSelect={() => registry.run("git.showCommit", { rev: r.hash })}>
+            {T.rowMenu.showCommit}
+          </MenuItem>
+        )}
+        <MenuItem onSelect={() => copyHash(r.hash)}>{T.rowMenu.copyHash}</MenuItem>
+      </>
+    ),
+  });
+  const list = useFileList(request);
+
   const page = () => Math.max(1, Math.floor((scroller.current?.clientHeight ?? 0) / ROW_HEIGHT));
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (row && openMenu(e, document.getElementById(`git-history-${row.hash}`))) {
-      setMenuRow(row);
-      return;
-    }
+    if (row && list.openMenu(e, document.getElementById(`git-history-${row.hash}`))) return;
+    // 다른 키와 함께 누른 것은 키맵의 것이다(`⌘↓` 는 파일 열기).
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowDown") select(index + 1);
     else if (e.key === "ArrowUp") select(index - 1);
     else if (e.key === "PageDown") select(index + page());
@@ -304,95 +335,82 @@ export function HistoryDocument({
           {status}
         </span>
       </div>
-      <div
-        ref={scroller}
-        role="listbox"
-        aria-label={T.list}
-        aria-activedescendant={row ? `git-history-${row.hash}` : undefined}
-        tabIndex={0}
-        data-git-history-list=""
-        onKeyDown={onKeyDown}
-        onContextMenu={(e) => {
-          // 줄 밖에서는 열 메뉴가 없다. 자리만 남기면 다음에 고른 줄의 메뉴가 거기 뜬다.
-          if ((e.target as Element).closest("[role=option]")) openMenu(e);
-          else e.preventDefault();
-        }}
-        className="h-[38%] min-h-[120px] flex-none overflow-auto border-b border-ui-border outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
-      >
-        <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
-          {virtual.getVirtualItems().map((item) => {
-            const r = rows[item.index];
-            if (!r) return null;
-            return (
-              <HistoryRow
-                key={r.hash}
-                row={r}
-                selected={r === row}
-                current={current}
-                start={item.start}
-                strings={T}
-                onSelect={(x) => {
-                  setChosen(x.hash);
-                  setMenuRow(x);
+      <Split
+        direction="column"
+        panes={[
+          {
+            key: "list",
+            min: 88,
+            sized: { id: "git.history", label: P.history, initial: { share: 0.38 } },
+            children: (
+              <div
+                ref={scroller}
+                role="listbox"
+                aria-label={T.list}
+                aria-activedescendant={row ? `git-history-${row.hash}` : undefined}
+                tabIndex={0}
+                data-git-history-list=""
+                {...list.listProps}
+                onKeyDown={onKeyDown}
+                // 줄은 누르는 순간 골라졌다(`HistoryRow`).
+
+                onContextMenu={(e) => {
+                  const hash = (e.target as Element)
+                    .closest("[role=option]")
+                    ?.getAttribute("data-git-history-row");
+
+                  const target = rows.find((r) => r.hash === hash);
+
+                  if (target) list.openMenu(e, null, request(target));
+                  else e.preventDefault();
                 }}
-                onOpen={openDiff}
-              />
-            );
-          })}
-        </div>
-      </div>
-      <ContextMenu {...menu} at={menuRow ? menu.at : null} label={menuRow?.subject ?? T.list}>
-        {menuRow && (
-          <>
-            {registry.isAvailable("git.log.reveal") && (
-              <MenuItem onSelect={() => registry.run("git.log.reveal", { rev: menuRow.hash })}>
-                {T.rowMenu.reveal}
-              </MenuItem>
-            )}
-            {registry.isAvailable("git.showCommit") && (
-              <MenuItem onSelect={() => registry.run("git.showCommit", { rev: menuRow.hash })}>
-                {T.rowMenu.showCommit}
-              </MenuItem>
-            )}
-            <MenuItem onSelect={() => openDiff(menuRow)}>{T.rowMenu.openDiff}</MenuItem>
-            {registry.isAvailable("git.openRevisionFile") && (
-              <MenuItem
-                disabled={menuRow.change === "deleted"}
-                onSelect={() =>
-                  registry.run("git.openRevisionFile", {
-                    rev: menuRow.hash,
-                    path: menuRow.path,
-                  })
-                }
+                className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
               >
-                {T.rowMenu.openRevision}
-              </MenuItem>
-            )}
-            <MenuSeparator />
-            <MenuItem onSelect={() => copyHash(menuRow.hash)}>{T.rowMenu.copyHash}</MenuItem>
-          </>
-        )}
-      </ContextMenu>
-      <div className="min-h-0 flex-1">
-        {row ? (
-          <ChangesView
-            key={row.hash}
-            from={undefined}
-            to={{ kind: "commit", rev: row.hash }}
-            worktree={worktree}
-            paths={rowPaths(row)}
-            tree={false}
-            header={<CommitLine row={row} strings={T} />}
-          />
-        ) : (
-          <div
-            role="status"
-            className="flex h-full items-center justify-center px-4 text-center text-ui-muted-foreground"
-          >
-            {failure ?? (model.status.kind === "done" ? T.empty : T.pick)}
-          </div>
-        )}
-      </div>
+                <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
+                  {virtual.getVirtualItems().map((item) => {
+                    const r = rows[item.index];
+                    if (!r) return null;
+                    return (
+                      <HistoryRow
+                        key={r.hash}
+                        row={r}
+                        selected={r === row}
+                        current={current}
+                        start={item.start}
+                        strings={T}
+                        onSelect={(x) => setChosen(x.hash)}
+                        onOpen={openDiff}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: "diff",
+            min: 120,
+            children: row ? (
+              <ChangesView
+                key={row.hash}
+                from={undefined}
+                to={{ kind: "commit", rev: row.hash }}
+                worktree={worktree}
+                paths={rowPaths(row)}
+                tree={false}
+                header={<CommitLine row={row} strings={T} />}
+              />
+            ) : (
+              <div
+                role="status"
+                className="flex h-full items-center justify-center px-4 text-center text-ui-muted-foreground"
+              >
+                {failure ?? (model.status.kind === "done" ? T.empty : T.pick)}
+              </div>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

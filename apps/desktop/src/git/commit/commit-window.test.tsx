@@ -45,6 +45,7 @@ import { resetWindowGitStatus } from "../git-status";
 import { commitPanel, resetCommitPanel } from "./commit-state";
 import discardFixture from "./fixtures/discard.json";
 import fixture from "./fixtures/stage-commit.json";
+import { menuClosed } from "../../test-support/menu";
 import { tooltipOf } from "../../test-support/tooltip";
 
 declare global {
@@ -895,7 +896,7 @@ async function rollbackEverything({ entries }: Rollback, stagedToo = true) {
     .map((e) => e.path);
   await click(row(stagedToo ? `staged:${staged[0]}` : `changes:${changes[0]}`)!);
   await click(row(`changes:${changes.at(-1)}`)!, { shiftKey: true });
-  expect(commitPanel.getState().selected).toHaveLength(staged.length + changes.length);
+  expect(commitPanel.getState().picked.selected).toHaveLength(staged.length + changes.length);
   await act(async () => {
     windowRegistry().run("git.rollback");
   });
@@ -1097,4 +1098,132 @@ it("offers [Undo] after amend through git.undo.offer and resets soft to the prev
     ...DISCARD.amend.request,
   });
   expect(calls("git.resetPreview")).toHaveLength(0);
+});
+
+const change = (path: string, over: Partial<GitStatusEntry> = {}): GitStatusEntry => ({
+  ...MODIFIED,
+  path,
+  ...over,
+});
+const list = () => document.querySelector<HTMLElement>("[data-commit-list]")!;
+const pickedKeys = () => commitPanel.getState().picked.selected;
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((e) =>
+    e.textContent?.startsWith(label),
+  );
+async function contextMenu(el: Element) {
+  await act(async () => {
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  });
+  await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
+}
+async function choose(label: string) {
+  await vi.waitFor(() => expect(menuItem(label)).toBeDefined());
+  await click(menuItem(label)!);
+  await menuClosed();
+}
+
+it("keeps extending upward with ⇧↑", async () => {
+  host.entries = ["a", "b", "c", "d"].map((p) => change(p));
+  await openCommitWindow("changes:a");
+  await click(row("changes:d")!);
+  await key(list(), { key: "ArrowUp", shiftKey: true });
+  await key(list(), { key: "ArrowUp", shiftKey: true });
+  expect(pickedKeys()).toEqual(["changes:b", "changes:c", "changes:d"]);
+});
+
+it("stages exactly the selected files with Space", async () => {
+  host.entries = [
+    change("a"),
+    change("b"),
+    change("c"),
+    change("d", { staged: "modified", unstaged: null }),
+  ];
+  await openCommitWindow("changes:a");
+  await click(row("changes:a")!);
+  await click(row("changes:c")!, { metaKey: true });
+  await click(row("staged:d")!, { metaKey: true });
+  await key(list(), { key: " " });
+  await vi.waitFor(() => expect(calls("git.stage")).toHaveLength(1));
+  // 스테이징된 것이 섞여도 풀지 않는다.
+  expect(calls("git.stage")[0]!.params.paths).toEqual(["a", "c"]);
+  expect(calls("git.unstage")).toHaveLength(0);
+});
+
+it("follows the chosen files when the list changes under an open menu", async () => {
+  host.entries = ["b", "c", "d"].map((p) => change(p));
+  await openCommitWindow("changes:b");
+  await click(row("changes:b")!);
+  await click(row("changes:c")!, { shiftKey: true });
+  await contextMenu(row("changes:c")!);
+  // 메뉴가 떠 있는 동안: 위에 새 파일이 생기고 c 는 터미널에서 되돌아갔다.
+  host.entries = ["a", "b", "d"].map((p) => change(p));
+  await act(async () => {
+    host.emit("git.statusChanged", { worktree: null, paths: ["a", "c"] });
+  });
+  await vi.waitFor(() => expect(row("changes:a")).not.toBeNull());
+  await choose("스테이징");
+  await vi.waitFor(() => expect(calls("git.stage")).toHaveLength(1));
+  expect(calls("git.stage")[0]!.params.paths).toEqual(["b"]);
+});
+
+it("discards only the selected files, after a dialog that counts and names them", async () => {
+  host.entries = ["a.txt", "b.txt", "c.txt"].map((p) => change(p));
+  await openCommitWindow("changes:a.txt");
+  await click(row("changes:a.txt")!);
+  await click(row("changes:c.txt")!, { metaKey: true });
+  await contextMenu(row("changes:c.txt")!);
+  await choose("변경 사항 버리기");
+  const dialog = await confirmDialog();
+  expectDanger(dialog);
+  expect(dialog.textContent).toContain("파일 2개");
+  expect(dialog.textContent).toContain("a.txt");
+  expect(dialog.textContent).toContain("c.txt");
+  expect(dialog.textContent).not.toContain("b.txt");
+  await click(dialogButton(dialog, "변경 사항 버리기"));
+  await vi.waitFor(() => expect(calls("git.discard")).toHaveLength(1));
+  expect(calls("git.discard")[0]!.params.paths).toEqual(["a.txt", "c.txt"]);
+});
+
+it("drops the files of a folded group from the selection", async () => {
+  host.entries = [change("a"), change("n", { unstaged: "untracked" })];
+  await openCommitWindow("changes:a");
+  await click(row("changes:a")!);
+  await click(row("untracked:n")!, { metaKey: true });
+  await click(document.querySelector('[data-commit-group="untracked"]')!);
+  expect(pickedKeys()).toEqual(["changes:a"]);
+});
+
+it("says a file that was never committed has no history", async () => {
+  host.entries = [change("n", { unstaged: "untracked" })];
+  await openCommitWindow("untracked:n");
+  await contextMenu(row("untracked:n")!);
+  await vi.waitFor(() => expect(menuItem("히스토리 보기")).toBeDefined());
+  expect(menuItem("히스토리 보기")!.textContent).toContain("커밋한 적이 없는 파일입니다");
+  // 버릴 수 있는 변경이 아니다(지우지 않는다).
+  expect(menuItem("변경 사항 버리기")).toBeUndefined();
+});
+
+it("selects a stash by its row and offers the same three actions on right click", async () => {
+  host.stashes = DISCARD.stash.stashes;
+  await openCommitWindow();
+  const { index } = DISCARD.stash.request;
+  const stash = () => document.querySelector<HTMLElement>(`[data-commit-stash="${index}"]`)!;
+  await vi.waitFor(() => expect(stash()).not.toBeNull());
+  await click(row("changes:src/app.rs")!);
+  await click(stash());
+  expect(stash().getAttribute("aria-selected")).toBe("true");
+  // 파일과 함께 고르지 않는다 — 파일에 하는 동작이 뒤에 남지 않게.
+  expect(pickedKeys()).toEqual([]);
+  await contextMenu(stash());
+  expect([...document.querySelectorAll("[role=menuitem]")].map((e) => e.textContent)).toEqual([
+    "적용",
+    "꺼내기",
+    "삭제",
+  ]);
+  await choose("삭제");
+  // 버리기의 확인은 그대로다.
+  const dialog = await confirmDialog();
+  expectDanger(dialog);
+  expect(calls("git.stash.drop")).toHaveLength(0);
 });

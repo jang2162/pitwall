@@ -109,7 +109,7 @@ export function commitActions({
         const groups = groupEntries(windowGitStatus().entries());
         const items = rollbackTargets(
           groups,
-          commitPanel.getState().selected,
+          commitPanel.getState().picked.selected,
           focusInCommitWindow(),
           activeFile(),
         );

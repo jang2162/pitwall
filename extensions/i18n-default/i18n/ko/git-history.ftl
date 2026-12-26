@@ -36,8 +36,6 @@ git-history-change-type-changed = 종류 변경됨
 
 git-history-menu-reveal = Git 로그에서 선택
 git-history-menu-show-commit = 커밋 상세 열기
-git-history-menu-open-diff = 이 diff를 탭으로 열기
-git-history-menu-open-revision = 이 리비전의 파일 열기
 git-history-menu-copy-hash = 해시 복사
 git-history-copied-hash = 해시를 복사했습니다
 

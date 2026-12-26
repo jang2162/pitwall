@@ -36,6 +36,7 @@ import { commitActions } from "../git/commit/commit-feature";
 import { remoteActions } from "../git/dialogs/git-remote-feature";
 import { branchActions } from "../git/git-branch-feature";
 import { gitDocumentActions } from "../git/documents/git-documents";
+import { gitFileActions } from "../git/files/file-menu";
 import { fileHistoryAction } from "../git/history/git-history";
 import { gitHistoryStrings } from "../git/history/strings";
 import { gitGutterActions } from "../git/gutter/git-gutter";
@@ -282,6 +283,7 @@ const ACTION_IDS = new Set(
       fetch() {},
       offer() {},
     }),
+    ...gitFileActions(KO_PROJECT.git.files, { run: () => {} }),
     ...gitDocumentActions({
       source: () => undefined,
       open() {},

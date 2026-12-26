@@ -39,8 +39,6 @@ git-history-change-type-changed = Type changed
 
 git-history-menu-reveal = Select in Git Log
 git-history-menu-show-commit = Show Commit Details
-git-history-menu-open-diff = Open This Diff in a Tab
-git-history-menu-open-revision = Open File at This Revision
 git-history-menu-copy-hash = Copy Hash
 git-history-copied-hash = Copied the hash
 

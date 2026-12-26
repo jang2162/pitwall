@@ -313,29 +313,10 @@ export function templateUnedited(
   return clean(message.replaceAll("\r\n", "\n")) === clean(template.replaceAll("\r\n", "\n"));
 }
 
-/** 고르기: 클릭 · ⌘ · ⇧ 를 고른 키 목록(행 차례)으로. 파일 행만 고른다. */
-export function selectItems(
-  rows: readonly CommitRow[],
-  selected: readonly string[],
-  anchor: string | undefined,
-  key: string,
-  mode: "single" | "toggle" | "range",
-): { selected: string[]; anchor: string } {
-  if (mode === "toggle")
-    return {
-      selected: selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key],
-      anchor: key,
-    };
-  if (mode === "range" && anchor !== undefined) {
-    const keys = rows.flatMap((r) => (r.kind === "file" ? [r.item.key] : []));
-    const from = keys.indexOf(anchor);
-    const to = keys.indexOf(key);
-    if (from >= 0 && to >= 0) {
-      const [a, b] = from <= to ? [from, to] : [to, from];
-      return { selected: keys.slice(a, b + 1), anchor };
-    }
-  }
-  return { selected: [key], anchor: key };
+/** 고른 것에 Space 를 눌렀을 때 바꿀 항목: 스테이징하지 않은 것이 하나라도 있으면 그것들만 스테이징하고, 없으면 모두 푼다. */
+export function toggleTargets(items: readonly CommitItem[]): CommitItem[] {
+  const rest = items.filter((i) => i.group === "changes" || i.group === "untracked");
+  return rest.length > 0 ? rest : items.filter((i) => i.group === "staged");
 }
 
 /** 목록에 보이는 줄(많으면 줄인다). */

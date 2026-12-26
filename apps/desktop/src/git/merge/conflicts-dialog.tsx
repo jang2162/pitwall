@@ -7,12 +7,35 @@
 //   `CONFLICT` 거나, 보인 충돌이 다른 것이 됐으면 고르지 않고 알린 뒤 목록을 다시 읽는다. 지운 쪽을 고르면 그 파일을 지운다(`git rm`).
 // - [병합…] 은 다이얼로그를 닫고 그 파일의 3-way 머지 문서를 연다(액션 `git.openMerge { path }`). 바이너리 · 5 MiB 초과 · 한쪽에서 지움 ·
 //   서브모듈 · 심링크는 머지 문서가 없다 — 단추를 끄고 까닭을 툴팁으로 보인다(결정 M2-D4).
+// - 줄은 여럿 고른다(`ConflictList` — 메뉴와 단축키는 git/files). 쓰기(한쪽 고르기)는 줄의 단추로 그 줄에만 한다.
 
 import type { ConflictFile, ConflictPick, GitConflicts } from "@pitwall/rpc-client";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Button } from "../../ui/button";
 import { Dialog } from "../../ui/dialog";
+import { keymapPlatform } from "../../keymap/platform";
+import { FOCUS_RING_INSET } from "../../ui/focus-ring";
+import { type FileRequest, useFileList } from "../files/file-menu";
+import {
+  keep,
+  move,
+  moveOf,
+  NOTHING,
+  pick,
+  pickAll,
+  type Picked,
+  pickMode,
+} from "../files/selection";
 import { windowGitStatus } from "../git-status";
 import { conflictKind, sideLabel, sideOrder, SidesLegend, sideTitle } from "./sides";
 import { isConflict, isGone, type MergeSource, pickOnlyReason, pickSide } from "./source";
@@ -123,50 +146,161 @@ export function ConflictsDialog({
         <SidesLegend sides={listed.conflicts.sides} strings={T} />
       )}
       {listed.kind === "ready" && listed.conflicts.files.length > 0 && (
-        <ul className="flex flex-col">
-          {listed.conflicts.files.map((file) => {
+        <ConflictList
+          files={listed.conflicts.files}
+          worktree={worktree}
+          label={T.conflicts.title}
+          closeDialog={() => onOpenChange(false)}
+          onMerge={(file) => {
+            if (busy !== undefined || pickOnlyReason(file) !== undefined) return;
+            onOpenChange(false);
+            onMerge(file.path);
+          }}
+        >
+          {(file, row) => {
             const { sides } = listed.conflicts;
             const reason = pickOnlyReason(file);
             const disabled = busy !== undefined;
             return (
-              <li
+              <div
                 key={file.path}
                 data-git-conflict={file.path}
-                className="flex items-center gap-2 border-b border-ui-border py-1 last:border-b-0"
+                {...row}
+                className={`flex items-center gap-2 border-b border-ui-border px-1 py-1 last:border-b-0 ${row["aria-selected"] ? "bg-ui-active" : "hover:bg-ui-hover"}`}
               >
-                <span className="min-w-0 flex-1 truncate font-mono text-ui-sm" title={file.path}>
+                <span
+                  role="gridcell"
+                  className="min-w-0 flex-1 truncate font-mono text-ui-sm"
+                  title={file.path}
+                >
                   {file.path}
                 </span>
-                <span className="flex-none text-ui-sm text-git-conflicted">
+                <span role="gridcell" className="flex-none text-ui-sm text-git-conflicted">
                   {conflictKind(T, sides, file.kind)}
                 </span>
-                {sideOrder(sides).map((side) => (
+                <span role="gridcell" className="flex flex-none items-center gap-2">
+                  {sideOrder(sides).map((side) => (
+                    <Button
+                      key={side}
+                      data-git-pick={side}
+                      disabled={disabled}
+                      title={sideTitle(T, sides, side)}
+                      onClick={() => void pick(listed.conflicts, file, side)}
+                    >
+                      {T.sides.label(sideLabel(sides, side))}
+                    </Button>
+                  ))}
                   <Button
-                    key={side}
-                    data-git-pick={side}
-                    disabled={disabled}
-                    title={sideTitle(T, sides, side)}
-                    onClick={() => void pick(listed.conflicts, file, side)}
+                    data-git-merge-open=""
+                    disabled={disabled || reason !== undefined}
+                    title={reason && T.conflicts.pickOnly(reason)}
+                    onClick={() => {
+                      onOpenChange(false);
+                      onMerge(file.path);
+                    }}
                   >
-                    {T.sides.label(sideLabel(sides, side))}
+                    {T.conflicts.merge}
                   </Button>
-                ))}
-                <Button
-                  data-git-merge-open=""
-                  disabled={disabled || reason !== undefined}
-                  title={reason && T.conflicts.pickOnly(reason)}
-                  onClick={() => {
-                    onOpenChange(false);
-                    onMerge(file.path);
-                  }}
-                >
-                  {T.conflicts.merge}
-                </Button>
-              </li>
+                </span>
+              </div>
             );
-          })}
-        </ul>
+          }}
+        </ConflictList>
       )}
     </Dialog>
+  );
+}
+
+interface RowProps {
+  role: "row";
+  "aria-selected": boolean;
+  onClick(e: MouseEvent): void;
+  onDoubleClick(e: MouseEvent): void;
+  onContextMenu(e: MouseEvent): void;
+}
+
+/**
+ * 충돌 파일을 여럿 고르는 목록(git/files — 이름 · 경로 복사, 열기). 한쪽 고르기는 줄의 단추로 그 줄에만 한다. 줄에 단추가 있어 `listbox` 가
+ * 아니라 `grid` 다.
+ */
+function ConflictList({
+  files,
+  worktree,
+  label,
+  onMerge,
+  closeDialog,
+  children,
+}: {
+  files: readonly ConflictFile[];
+  worktree: string | undefined;
+  label: string;
+  /** 더블클릭 · Enter. */
+  onMerge(file: ConflictFile): void;
+  closeDialog(): void;
+  children(file: ConflictFile, row: RowProps): ReactNode;
+}) {
+  const mac = keymapPlatform(navigator.userAgent) === "mac";
+  const [state, setPicked] = useState<Picked>(NOTHING);
+  const root = useRef<HTMLDivElement>(null);
+  const keys = files.map((f) => f.path);
+  const picked = keep(state, (k) => keys.includes(k));
+  const request = (of: Picked = picked): FileRequest => ({
+    files: keys.flatMap((path) => (of.selected.includes(path) ? [{ path }] : [])),
+    worktree,
+    closeDialog,
+  });
+  const list = useFileList(request, () => setPicked(pickAll(keys, picked)));
+  const lead = files.find((f) => f.path === picked.lead);
+  const onKeyDown = (e: KeyboardEvent) => {
+    // 줄의 단추에서 누른 키는 그 단추의 것이다.
+    if (e.target !== root.current) return;
+    const at = root.current.children[keys.indexOf(picked.lead ?? "")];
+    if (list.openMenu(e, at)) {
+      e.preventDefault();
+      return;
+    }
+    const to = moveOf(e);
+    if (to) {
+      const next = move(keys, picked, to, e.shiftKey);
+      if (next) setPicked(next);
+      root.current.children[keys.indexOf(next?.lead ?? "")]?.scrollIntoView?.({ block: "nearest" });
+    } else if (e.code === "KeyA" && (mac ? e.metaKey : e.ctrlKey))
+      // 대화상자가 떠 있는 동안 창의 키맵은 쉰다(keymap-provider.tsx) — `git.files.selectAll` 이 오지 않는다.
+      setPicked(pickAll(keys, picked));
+    else if (e.key === "Enter" && lead) onMerge(lead);
+    else return;
+    e.preventDefault();
+  };
+  const onButton = (e: MouseEvent) => (e.target as Element).closest("button") !== null;
+  return (
+    <div
+      ref={root}
+      role="grid"
+      aria-label={label}
+      aria-multiselectable
+      tabIndex={0}
+      {...list.listProps}
+      onKeyDown={onKeyDown}
+      className={`flex flex-col ${FOCUS_RING_INSET}`}
+    >
+      {files.map((file) => {
+        const active = picked.selected.includes(file.path);
+        return children(file, {
+          role: "row",
+          "aria-selected": active,
+          onClick: (e) => {
+            if (!onButton(e)) setPicked(pick(keys, picked, file.path, pickMode(e, mac)));
+          },
+          onDoubleClick: (e) => {
+            if (!onButton(e) && pickMode(e, mac) === "single") onMerge(file);
+          },
+          onContextMenu: (e) => {
+            const of = active ? picked : pick(keys, picked, file.path, "single");
+            setPicked(of);
+            list.openMenu(e, null, request(of));
+          },
+        });
+      })}
+    </div>
   );
 }

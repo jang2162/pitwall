@@ -1,7 +1,6 @@
 // 바뀐 파일 트리 + 고른 파일의 diff(커밋 상세 · 두 커밋 비교가 함께 쓴다, 10-ui.md 「에디터 영역 문서 타입」 의 커밋 상세 행).
 //
-// - 트리: 폴더로 묶고 하나뿐인 하위 폴더는 이어 붙인다(`src/git`, IntelliJ 와 같다). 파일 행은 상태 글자(A · M · D · R · T)와 색,
-//   이름이 바뀐 파일은 툴팁에 옛 경로. 처음에는 첫 파일을 고른다. 행이 많아도 보이는 것만 그린다(TanStack Virtual).
+// - 트리는 git/files/change-tree.tsx 다. 처음에는 첫 파일을 고르고, 여럿을 고르면 마지막에 고른 파일의 diff 를 보인다.
 // - 파일 diff 의 접기(13-m2-plan M2-04 · F5-3): 생성 파일(`generated` — `Cargo.lock` 등 Linguist 규칙 · `linguist-generated`)은 접힌
 //   채로 열고 [펼치기]로 연다(문서마다 기억한다). 너무 큰 파일(`tooLarge`)은 hunk 가 없어 「너무 큼」. 응답 상한에 걸려 hunk 가 빠진
 //   파일(`hunksOmitted`)은 고를 때 그 파일만 다시 묻는다. 바이너리 · 서브모듈 포인터 · 읽지 못함은 그 까닭을 보인다.
@@ -12,15 +11,14 @@
 
 import type { DiffFile, DiffSide, GitDiff, GitDiffPair } from "@pitwall/rpc-client";
 import { Checkbox, Segment, SegmentedControl } from "@develma/ui";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 
 import { useEditorFont } from "../../editor/editor-font";
 import { type ProjectStrings, useProjectStrings } from "../../layout/strings";
 import { Button } from "../../ui/button";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
+import { Split } from "../../ui/split";
 import {
   type DiffContent,
   type DiffController,
@@ -28,184 +26,14 @@ import {
   DiffView,
   type DiffViewSlots,
 } from "../diff/diff-view";
+import { ChangeTree } from "../files/change-tree";
+import type { ListedFile } from "../files/file-menu";
 import { gitDocumentSource, loadFileTexts, sidesOf } from "./source";
 
 /** 창 안 diff 뷰가 함께 쓰는 보기(나란히 · 통합). 기억하지 않는다 — 창을 새로 열면 나란히. */
 export const diffPreferences = create<{ mode: DiffMode }>(() => ({ mode: "split" }));
 
 type DocStrings = ProjectStrings["git"]["documents"];
-
-const STATUS_LETTER: Record<DiffFile["status"], { letter: string; tone: string }> = {
-  added: { letter: "A", tone: "text-git-added" },
-  modified: { letter: "M", tone: "text-git-modified" },
-  deleted: { letter: "D", tone: "text-git-deleted" },
-  renamed: { letter: "R", tone: "text-git-renamed" },
-  typeChanged: { letter: "T", tone: "text-git-modified" },
-};
-
-interface Row {
-  key: string;
-  depth: number;
-  name: string;
-  /** 폴더 행이면 없다. */
-  file?: DiffFile;
-  /** 폴더 행의 경로(펼침 키). */
-  dir?: string;
-}
-
-interface Dir {
-  dirs: Map<string, Dir>;
-  files: DiffFile[];
-}
-
-/** 경로들의 트리 행(폴더 먼저, 이름순). 접힌 폴더의 안은 빼고, 하나뿐인 하위 폴더는 이어 붙인다. */
-export function treeRows(files: readonly DiffFile[], collapsed: ReadonlySet<string>): Row[] {
-  const root: Dir = { dirs: new Map(), files: [] };
-  for (const file of files) {
-    const parts = file.path.split("/");
-    let dir = root;
-    for (const part of parts.slice(0, -1)) {
-      let next = dir.dirs.get(part);
-      if (!next) {
-        next = { dirs: new Map(), files: [] };
-        dir.dirs.set(part, next);
-      }
-      dir = next;
-    }
-    dir.files.push(file);
-  }
-  const rows: Row[] = [];
-  const walk = (dir: Dir, prefix: string, depth: number) => {
-    for (const name of [...dir.dirs.keys()].sort()) {
-      let child = dir.dirs.get(name)!;
-      let label = name;
-      while (child.files.length === 0 && child.dirs.size === 1) {
-        const [only, next] = [...child.dirs][0]!;
-        label = `${label}/${only}`;
-        child = next;
-      }
-      const path = prefix ? `${prefix}/${label}` : label;
-      rows.push({ key: `d:${path}`, depth, name: label, dir: path });
-      if (!collapsed.has(path)) walk(child, path, depth + 1);
-    }
-    for (const file of [...dir.files].sort((a, b) => a.path.localeCompare(b.path))) {
-      rows.push({ key: `f:${file.path}`, depth, name: file.path.split("/").pop()!, file });
-    }
-  };
-  walk(root, "", 0);
-  return rows;
-}
-
-const ROW = 22;
-
-function FileTree({
-  files,
-  selected,
-  onSelect,
-}: {
-  files: readonly DiffFile[];
-  selected: string | undefined;
-  onSelect(path: string): void;
-}) {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const rows = useMemo(() => treeRows(files, collapsed), [files, collapsed]);
-  const scroller = useRef<HTMLDivElement>(null);
-  const virtual = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scroller.current,
-    estimateSize: () => ROW,
-    overscan: 10,
-    // 시험 환경(크기를 재지 못함)에서도 앞 행들이 그려지게 처음 높이를 준다.
-    initialRect: { width: 280, height: 600 },
-  });
-  const fileRows = rows.filter((r) => r.file);
-  const move = (dir: 1 | -1) => {
-    const i = fileRows.findIndex((r) => r.file!.path === selected);
-    const next = fileRows[Math.min(fileRows.length - 1, Math.max(0, i + dir))];
-    if (next) {
-      onSelect(next.file!.path);
-      virtual.scrollToIndex(rows.indexOf(next));
-    }
-  };
-  return (
-    <div className={`h-full ${FOCUS_FRAME}`}>
-      <div
-        ref={scroller}
-        role="tree"
-        tabIndex={0}
-        data-git-changes-tree=""
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") move(1);
-          else if (e.key === "ArrowUp") move(-1);
-          else return;
-          e.preventDefault();
-        }}
-        className={`h-full overflow-auto ${FOCUS_FRAME_CHILD}`}
-      >
-        <div role="presentation" style={{ height: virtual.getTotalSize(), position: "relative" }}>
-          {virtual.getVirtualItems().map((item) => {
-            const row = rows[item.index]!;
-            const style = {
-              position: "absolute" as const,
-              top: 0,
-              left: 0,
-              right: 0,
-              height: ROW,
-              transform: `translateY(${item.start}px)`,
-              paddingLeft: 6 + row.depth * 14,
-            };
-            if (row.dir !== undefined) {
-              const open = !collapsed.has(row.dir);
-              return (
-                <div
-                  key={row.key}
-                  role="treeitem"
-                  aria-expanded={open}
-                  style={style}
-                  onClick={() =>
-                    setCollapsed((s) => {
-                      const next = new Set(s);
-                      if (open) next.add(row.dir!);
-                      else next.delete(row.dir!);
-                      return next;
-                    })
-                  }
-                  className="flex cursor-default items-center gap-1 truncate text-ui-muted-foreground hover:bg-ui-hover"
-                >
-                  {open ? (
-                    <ChevronDown size={12} aria-hidden />
-                  ) : (
-                    <ChevronRight size={12} aria-hidden />
-                  )}
-                  {row.name}
-                </div>
-              );
-            }
-            const file = row.file!;
-            const mark = STATUS_LETTER[file.status];
-            const active = file.path === selected;
-            return (
-              <div
-                key={row.key}
-                role="treeitem"
-                aria-selected={active}
-                data-git-change-path={file.path}
-                title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-                style={style}
-                onClick={() => onSelect(file.path)}
-                className={`flex cursor-default items-center gap-1.5 truncate pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"} ${file.generated ? "text-ui-muted-foreground" : ""}`}
-              >
-                <span className="w-3 flex-none" />
-                <span className={`flex-none font-mono text-ui-xs ${mark.tone}`}>{mark.letter}</span>
-                <span className="truncate">{row.name}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function Notice({ text, children }: { text: string; children?: ReactNode }) {
   return (
@@ -321,6 +149,7 @@ function FileDiffPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diff, file, from, to, worktree, ignoreWhitespace, skip, source]);
 
+  const resizeLabel = useProjectStrings().panes.diffOld;
   const phrases = useMemo(() => ({ "$ unchanged lines": T.diff.unchangedLines }), [T]);
 
   let body: ReactNode;
@@ -358,6 +187,7 @@ function FileDiffPane({
         mode={mode}
         syntax={source?.syntax}
         phrases={phrases}
+        resizeLabel={resizeLabel}
         font={font}
         slots={slots}
         onController={onController}
@@ -436,6 +266,35 @@ function DiffToolbar({
   );
 }
 
+/** 메뉴가 그 파일로 할 수 있는 일. 지운 파일은 지우기 전 커밋의 것이고, `from` 이 없으면 첫 부모다(`git.diff` 의 규칙). */
+export function listedFile(
+  file: Pick<DiffFile, "status" | "path" | "oldPath">,
+  from: DiffSide | undefined,
+  to: DiffSide,
+): ListedFile {
+  const rev =
+    file.status !== "deleted"
+      ? to.kind === "commit"
+        ? to.rev
+        : undefined
+      : from === undefined && to.kind === "commit"
+        ? `${to.rev}^`
+        : from?.kind === "commit"
+          ? from.rev
+          : undefined;
+  return {
+    path: file.path,
+    ...(rev !== undefined && { at: { rev, path: file.path } }),
+    diff: {
+      kind: "diff",
+      ...(from && { from }),
+      to,
+      path: file.path,
+      ...(file.oldPath && { oldPath: file.oldPath }),
+    },
+  };
+}
+
 /**
  * `git.diff { from, to }` 의 바뀐 파일과 diff. `header` 는 위에 두는 것(커밋 메시지 · 비교 머리). 파일을 다 읽은 뒤 첫 파일을 고른다.
  */
@@ -465,7 +324,9 @@ export function ChangesView({
   /** 바뀌면 `git.diff` 를 다시 읽는다(스테이징한 뒤 등). */
   reloadKey?: unknown;
 }) {
-  const T = useProjectStrings().git.documents;
+  const strings = useProjectStrings();
+  const T = strings.git.documents;
+  const P = strings.panes;
   const source = gitDocumentSource((s) => s.source);
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
   const [state, setState] = useState<
@@ -517,50 +378,80 @@ export function ChangesView({
   return (
     <div className="flex h-full min-h-0 flex-col bg-editor-background">
       {header}
-      <div className="flex min-h-0 flex-1">
-        {tree && (
-          <div className="flex w-[280px] flex-none flex-col border-r border-ui-border">
-            <div className="flex-none border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
-              {diff ? (diff.files.length > 0 ? T.files(diff.files.length) : T.noFiles) : T.loading}
-            </div>
-            <div className="min-h-0 flex-1">
-              {diff && <FileTree files={diff.files} selected={selected} onSelect={setSelected} />}
-            </div>
-          </div>
-        )}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <DiffToolbar
-            ignoreWhitespace={ignoreWhitespace}
-            onIgnoreWhitespace={setIgnoreWhitespace}
-            controller={controller}
-            path={file?.path}
-          />
-          <div className="min-h-0 flex-1">
-            {state.kind === "failed" ? (
-              <Notice text={T.failed(state.message)} />
-            ) : !diff ? (
-              <Notice text={T.loading} />
-            ) : !file ? (
-              <Notice text={diff.files.length > 0 ? T.pickFile : T.noFiles} />
-            ) : (
-              <FileDiffPane
-                key={file.path}
-                diff={diff}
-                file={file}
-                from={from}
-                to={to}
-                worktree={worktree}
-                pair={pair}
-                ignoreWhitespace={ignoreWhitespace}
-                expanded={expanded.has(file.path)}
-                onExpand={() => setExpanded((s) => new Set(s).add(file.path))}
-                onController={setController}
-                slots={slots?.(ignoreWhitespace)}
-              />
-            )}
-          </div>
-        </div>
-      </div>
+      <Split
+        direction="row"
+        panes={[
+          ...(tree
+            ? [
+                {
+                  key: "files",
+                  min: 140,
+                  sized: { id: "git.changes", label: P.changesTree, initial: { px: 280 } },
+                  children: (
+                    <>
+                      <div className="flex-none border-b border-ui-border px-2 py-0.5 text-ui-sm text-ui-muted-foreground">
+                        {diff
+                          ? diff.files.length > 0
+                            ? T.files(diff.files.length)
+                            : T.noFiles
+                          : T.loading}
+                      </div>
+                      {diff && (
+                        <ChangeTree
+                          files={diff.files}
+                          label={T.files(diff.files.length)}
+                          worktree={worktree}
+                          listed={(f) => listedFile(f, from, to)}
+                          marks="start"
+                          initial={selected}
+                          onLead={(f) => setSelected(f.path)}
+                        />
+                      )}
+                    </>
+                  ),
+                },
+              ]
+            : []),
+          {
+            key: "diff",
+            min: 240,
+            children: (
+              <div className="flex min-w-0 flex-1 flex-col">
+                <DiffToolbar
+                  ignoreWhitespace={ignoreWhitespace}
+                  onIgnoreWhitespace={setIgnoreWhitespace}
+                  controller={controller}
+                  path={file?.path}
+                />
+                <div className="min-h-0 flex-1">
+                  {state.kind === "failed" ? (
+                    <Notice text={T.failed(state.message)} />
+                  ) : !diff ? (
+                    <Notice text={T.loading} />
+                  ) : !file ? (
+                    <Notice text={diff.files.length > 0 ? T.pickFile : T.noFiles} />
+                  ) : (
+                    <FileDiffPane
+                      key={file.path}
+                      diff={diff}
+                      file={file}
+                      from={from}
+                      to={to}
+                      worktree={worktree}
+                      pair={pair}
+                      ignoreWhitespace={ignoreWhitespace}
+                      expanded={expanded.has(file.path)}
+                      onExpand={() => setExpanded((s) => new Set(s).add(file.path))}
+                      onController={setController}
+                      slots={slots?.(ignoreWhitespace)}
+                    />
+                  )}
+                </div>
+              </div>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }
