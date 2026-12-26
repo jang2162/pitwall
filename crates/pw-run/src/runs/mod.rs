@@ -175,6 +175,8 @@ pub struct AgentStart {
 /// 실행에 딸린 것 — 띄우는 내용은 아니고, 띄운 뒤 무엇을 볼지다.
 #[derive(Debug, Clone, Default)]
 pub struct RunMeta {
+    /// 구성의 이름. 에이전트의 허가(`RunSpec`)에는 구성 id 만 있어 여기로 넘긴다. 없으면 구성 id 를 보인다.
+    pub name: Option<String>,
     /// 구성의 종류(`type` — `npm` · `command` …).
     pub config_type: Option<String>,
     /// 서버의 준비 조건.
@@ -874,6 +876,7 @@ impl Runs {
             seen_hash,
             config_only,
             meta: RunMeta {
+                name: Some(config.name.clone()),
                 config_type: Some(config.kind.type_name().to_owned()),
                 ready: config.ready.clone(),
                 content: Some(token.clone()),
@@ -1146,7 +1149,7 @@ impl Runs {
         let new = NewRun {
             project_id: project_id.to_owned(),
             config: spec.config.clone(),
-            name: spec.config.clone(),
+            name: meta.name.clone().unwrap_or_else(|| spec.config.clone()),
             launched_by,
             worktree,
             cwd: Some(cwd),

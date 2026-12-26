@@ -845,6 +845,7 @@ pub(super) fn fallback_content(resolved: &Resolved) -> String {
 /// 계획 때 푼 구성에서 실행에 딸릴 것.
 pub(super) fn run_meta(config: &RunConfig, content: &str) -> RunMeta {
     RunMeta {
+        name: Some(config.name.clone()).filter(|name| !name.is_empty()),
         config_type: Some(config.kind.type_name().to_owned()),
         ready: config.ready.clone(),
         content: Some(content.to_owned()),

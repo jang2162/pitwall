@@ -1234,3 +1234,140 @@ async fn the_window_confirmation_and_the_agent_plan_hash_alike() {
     stop_all(&alpha);
     session.close().await;
 }
+
+/// 프로젝트를 고르지 않은 창이 보는 도는 실행(`run.overview` 의 첫 항목).
+async fn overview(host: &ToolHost) -> Vec<Value> {
+    use pw_core::Host as _;
+    let mut window = host
+        .host
+        .connect(pw_rpc::Caller {
+            role: pw_rpc::Role::Owner,
+            scope: ConnectionScope::Host,
+            window: Some("new-tab".into()),
+        })
+        .await
+        .unwrap();
+    window
+        .sink
+        .send(json!({ "jsonrpc": "2.0", "id": 1, "method": "run.overview", "params": null }));
+    loop {
+        let frame = tokio::time::timeout(Duration::from_secs(10), window.source.recv())
+            .await
+            .expect("no overview")
+            .expect("closed");
+        if frame["id"] == 1 {
+            window.sink.send(json!({
+                "jsonrpc": "2.0", "method": "stream.credit",
+                "params": { "streamId": frame["result"]["streamId"], "credit": 10 },
+            }));
+        } else if frame["method"] == "stream.chunk" {
+            return frame["params"]["data"]["runs"].as_array().unwrap().clone();
+        }
+    }
+}
+
+/// 에이전트가 띄운 실행도 구성의 이름을 보인다 — 툴 결과, 실행 탭(`run.list`), 현황, 실행 기록 모두. 먼저 실행할 구성과 다시 실행한
+/// 것도 같다. 구성 id 는 `config` 에 따로 있다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_an_agent_started_shows_the_name_of_its_configuration() {
+    let host = ToolHost::app();
+    enable(
+        &host,
+        "[mcp]\nauto_approve = [\"write\", \"exec\", \"dangerous\"]",
+    );
+    let (alpha, root) = trusted(&host, "alpha");
+    write_config(
+        &root,
+        "setup",
+        "name = \"준비 작업\"\ntype = \"shell\"\ncommand = \"exit 0\"\n",
+    );
+    write_config(
+        &root,
+        "dev",
+        "name = \"개발 서버\"\ntype = \"shell\"\ncommand = \"sleep 30\"\nbefore = [\"setup\"]\n",
+    );
+    write_config(
+        &root,
+        "alone",
+        "name = \"혼자 도는 것\"\ntype = \"shell\"\ncommand = \"sleep 30\"\n",
+    );
+    for config in ["setup", "dev", "alone"] {
+        window_starts(&host, &alpha, config).await;
+    }
+    stop_all(&alpha);
+    let session = host.session(SessionRequest::default()).await;
+    let named = |runs: &[Value]| {
+        let mut names: Vec<(String, String)> = runs
+            .iter()
+            .map(|r| {
+                (
+                    r["config"].as_str().unwrap_or_default().to_owned(),
+                    r["name"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    };
+    let expected = [
+        ("alone".to_owned(), "혼자 도는 것".to_owned()),
+        ("dev".to_owned(), "개발 서버".to_owned()),
+        ("setup".to_owned(), "준비 작업".to_owned()),
+    ];
+
+    let alone = ok(&start(&session, &alpha, "alone").await);
+    assert_eq!(alone["run"]["config"], "alone");
+    assert_eq!(alone["run"]["name"], "혼자 도는 것");
+    let dev = ok(&start(&session, &alpha, "dev").await);
+    assert_eq!(dev["run"]["name"], "개발 서버", "{dev:?}");
+    let again = ok(&session
+        .call(
+            "run_restart",
+            json!({ "projectId": alpha, "runId": alone["run"]["runId"] }),
+        )
+        .await);
+    assert_eq!(again["run"]["name"], "혼자 도는 것");
+
+    let agents = |runs: Vec<Value>| -> Vec<Value> {
+        runs.into_iter()
+            .filter(|r| r["launchedBy"] == "agent" || r["launchedBy"]["kind"] == "agent")
+            .collect()
+    };
+    let status = ok(&session
+        .call("run_status", json!({ "projectId": alpha }))
+        .await);
+    assert_eq!(
+        named(&agents(status["runs"].as_array().unwrap().clone())),
+        expected,
+        "the tool: {status:?}"
+    );
+    let list = host
+        .window_call(&alpha, "run.list", json!({ "projectId": alpha }))
+        .await
+        .unwrap();
+    assert_eq!(
+        named(&agents(list["runs"].as_array().unwrap().clone())),
+        expected,
+        "the run tabs: {list}"
+    );
+    let mut shown: Vec<String> = overview(&host)
+        .await
+        .iter()
+        .filter(|r| r["byAgent"] == true)
+        .map(|r| r["name"].as_str().unwrap().to_owned())
+        .collect();
+    shown.sort();
+    assert_eq!(shown, ["개발 서버", "혼자 도는 것"], "the overview");
+    let history = host
+        .window_call(&alpha, "run.history.list", json!({ "projectId": alpha }))
+        .await
+        .unwrap();
+    assert_eq!(
+        named(&agents(history["entries"].as_array().unwrap().clone())),
+        expected,
+        "the history: {history}"
+    );
+    stop_all(&alpha);
+    session.close().await;
+}

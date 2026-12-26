@@ -327,6 +327,7 @@ impl Runs {
 /// 가릴 비밀은 명령줄의 비밀 인수와 환경 변수에서 찾는다. 이 컴퓨터의 런타임 환경은 서버에 가지 않는다.
 pub(super) fn ssh_meta(launch: &SshLaunch, content: Option<String>) -> RunMeta {
     RunMeta {
+        name: None,
         config_type: Some(KIND.to_owned()),
         ready: None,
         content,
