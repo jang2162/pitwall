@@ -18,7 +18,13 @@ import { bundledLocalization, bundledTranslator } from "../i18n/testing";
 import { HostConnectionProvider } from "../rpc/host";
 import { act, endTest, it } from "../test-support/ended-test";
 import type { ApprovalNative, ApprovalNotice, ApprovalReveal } from "./approval-native";
-import { createApprovalStore, currentRequest, dismiss } from "./approvals";
+import {
+  createApprovalStore,
+  currentRequest,
+  dismiss,
+  listening,
+  machineApprovalStores,
+} from "./approvals";
 import { WindowApprovals } from "./approvals-host";
 import { PendingApprovals } from "./pending-approvals";
 import { mcpStrings } from "./strings";
@@ -249,6 +255,14 @@ it("lists another machine's agent request beside this Desktop's one with the sam
   act(() => rows[1]!.click());
   expect(mini.getState().front).toBe(1);
   expect(local.getState().front).toBeUndefined();
+});
+
+it("a machine this window no longer hears is not listed", async () => {
+  const mini = createApprovalStore();
+  const stop = listening(MINI, mini);
+  expect(machineApprovalStores.getState()).toEqual({ [MINI]: mini });
+  stop();
+  expect(machineApprovalStores.getState()).toEqual({});
 });
 
 // 18-m7-plan M7-29: OS 알림을 누르면 그 알림을 낸 허브의 다이얼로그만 다시 열린다. 이 Desktop 의 허브와 mini Relay 의 허브가 같은 요청

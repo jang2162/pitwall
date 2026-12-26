@@ -97,6 +97,8 @@ mise run test-release   # 위 release 판정 시험(검색 취소 100 ms · `fs.
 
 **전체 Vitest 가 `Test timed out` 으로 실패하면** `uptime` 의 load average 와 함께, 실패한 파일을 `pnpm exec vitest run <파일>` 로 단독 재실행한 결과를 보고에 적는다 — 단독에서 통과해도 실패를 「원래 흔들리는 시험」 으로 빼지 않는다. 시한(30초)을 넘었다면 느린 기기의 꼬리가 아니라 멈춤부터 의심한다(「시간을 거는 시험을 쓸 때」). 시험 하나가 단독으로 3초를 넘으면 쪼갠다(제품의 재시도를 실제로 기다리는 `trust.test.tsx` 같은 것은 빼고) — Windows 러너는 이 기기의 5배쯤 걸려 시한의 절반에 닿는다. 창 시험은 react 의 `act` · vitest 의 `it` 대신 `apps/desktop/src/test-support/ended-test.ts` 의 `act` · `it` 을 쓰고 `afterEach` 맨 앞에서 `endTest()` 를 기다린다 — 시간 초과한 시험의 본문이 끝나지 않고 계속 돌아 같은 파일의 다음 시험을 줄줄이 실패시키는 것을 끊는다. 시한을 따로 줄 때는 vitest 처럼 세 번째 인자로 준다(`it(name, body, 120_000)`), `it.each` 의 튜플 케이스는 vitest 처럼 펼쳐서 받는다. `endTest()` 앞에 `await` 없는 대입(응답 붙잡기 끄기 · 쌓아 둔 응답 버리기)은 와도 된다 — 붙잡기를 먼저 꺼야 끝난 시험이 새로 낸 요청이 응답을 받아 `endTest` 가 1초를 채우지 않는다(`editor/large-files-window.test.tsx`).
 
+**화면과 Host 를 함께 지나는 시험이 하나 있다.** `mcp_tests::new_tab_links`(데스크톱 크레이트)가 앱과 같은 Host 를 띄우고 `apps/desktop/src/welcome/remote-links.host.test.tsx` 를 Vitest 로 돌린다. 가짜 Host 로는 화면이 놓은 것을 Host 가 거두는 것이 보이지 않을 때 여기에 더하고, 화면 쪽 시험의 수(`SCREEN_TESTS`)를 함께 고친다. `pnpm install` 이 먼저다. 그 파일을 Vitest 로만 돌리면 모두 건너뛴다.
+
 **vitest 는 타입을 보지 않는다.** 웹뷰 시험을 더하거나 고쳤으면 vitest 만 돌리지 말고 `pnpm --filter @pitwall/desktop typecheck`(또는 `mise run lint`)도 돌린다 — 동기 함수를 받지 않는 `it`(`ended-test.ts`) 에 동기 함수를 넘겨도 vitest 는 통과한다.
 
 **남은 흔들림.** 아래 시험이 깨지면 먼저 여기를 본다 — 알려진 흔들림이면 그 실패의 문구 · 그때의 load average · 단독 재실행 결과를 보고에 더하고, 처음 보는 실패면 새 흔들림으로 다룬다(위 문단). 원인을 밝혀 고치면 그 줄을 지운다.

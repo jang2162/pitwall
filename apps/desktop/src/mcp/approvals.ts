@@ -79,12 +79,13 @@ export const machineApprovalStores = createStore<Readonly<Record<string, Approva
 /** 그 머신의 저장소를 듣는 동안 올린다. 돌려준 함수가 내린다. */
 export function listening(machine: string, store: ApprovalStore): () => void {
   machineApprovalStores.setState((s) => ({ ...s, [machine]: store }));
+  // 내릴 때는 바꿔치기다 — `setState` 의 기본은 합치기라 뺀 머신이 남는다.
   return () =>
     machineApprovalStores.setState((s) => {
       if (s[machine] !== store) return s;
       const { [machine]: _gone, ...rest } = s;
       return rest;
-    });
+    }, true);
 }
 
 export function resetApprovals(store: ApprovalStore = approvalStore): void {

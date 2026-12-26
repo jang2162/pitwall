@@ -88,12 +88,22 @@ export function createLinkedMachines(
 
   /** 연결을 잃었다. 요청은 버리고, 도는 것이 있었으면 그때의 것으로 남긴다. */
   function lost(machine: string) {
-    store.setState((s) => {
-      const { [machine]: feed, ...rest } = s;
-      if (!feed?.runs?.runs.length) return rest;
-      const staleAt = feed.staleAt ?? Date.now();
-      return { ...rest, [machine]: { live: false, names: feed.names, runs: feed.runs, staleAt } };
-    });
+    const { [machine]: feed, ...rest } = store.getState();
+    // `setState` 는 받은 것을 옛것에 합친다 — 바꿔치기로 주지 않으면 뺀 머신이 그대로 남아, 끊긴 머신의 요청이 버튼을 단 채 보인다.
+    store.setState(
+      feed?.runs?.runs.length
+        ? {
+            ...rest,
+            [machine]: {
+              live: false,
+              names: feed.names,
+              runs: feed.runs,
+              staleAt: feed.staleAt ?? Date.now(),
+            },
+          }
+        : rest,
+      true,
+    );
   }
 
   function close(machine: string) {

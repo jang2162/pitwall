@@ -431,12 +431,21 @@ it("connects through one remote.connect stream, shows each stage and the stage t
   );
 });
 
-it("releases the host when the window leaves the remote tab", async () => {
+it("keeps the host while the window shows another page, and releases it on Disconnect", async () => {
   await openRemoteTab();
   await click(button("연결")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(1));
+  host.hosts = [mini({ state: "connected", machine: "SHA256:abc" })];
+  await push({ state: "connected", machine: "SHA256:abc" });
+  const opened = () => host.calls.filter((c) => c.method === "remote.connect").length;
+  const before = opened();
   await click(button("현황")!);
+  await click(button("원격 호스트")!);
+  expect(opened()).toBe(before);
+  expect(host.connects.size).toBe(1);
+  await click(button("연결 해제")!);
   await vi.waitFor(() => expect(host.connects.size).toBe(0));
+  expect(disconnects()).toHaveLength(1);
 });
 
 it("offers only trusting the new machine when another machine answered", async () => {
@@ -766,6 +775,21 @@ it("does not stop an old daemon that changed after it was seen and asks again wi
   await vi.waitFor(() =>
     expect(document.body.textContent).toContain("이전 버전 Relay를 종료했습니다."),
   );
+});
+
+it("names the old versions only when there are some, and keeps the check boxes outside that name", async () => {
+  host.relays = { ...relaysOf([]), silent: [] };
+  await connectMini();
+  const named = () => document.querySelector('[aria-label="이전 버전 Relay"]');
+  expect(document.querySelector("[data-testid=remote-relays] input[type=checkbox]")).not.toBeNull();
+  expect(named()).toBeNull();
+  act(() => root!.unmount());
+  document.body.innerHTML = "";
+  host.connects.clear();
+  host.relays = relaysOf([OLD]);
+  await connectMini();
+  expect(named()!.textContent).toContain("0.9.0");
+  expect(named()!.querySelector("input[type=checkbox]")).toBeNull();
 });
 
 it("links the pitwall command only when the person ticks it, on the machine it surveyed", async () => {

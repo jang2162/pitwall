@@ -71,32 +71,6 @@ fn local_host(
     .0
 }
 
-/// [`local_host`] 와 같고 그 Host 의 DB 세션도 돌려준다 — 시험이 실행 길에 끼워 넣는 자리(`DbSessions::test_hooks`)를 쓴다.
-/// `mcp_sessions` 는 시험의 MCP 세션들이 쓰는 등록부와 같은 것을 넘긴다 — 앱처럼 `mcp.approval.answer` RPC 가 그 승인 허브에 닿는다.
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)] // local_host_with 와 같다.
-fn local_host_and_db(
-    paths: AppPaths,
-    diagnostics: Arc<Diagnostics>,
-    extensions: Arc<Registry>,
-    i18n: Arc<I18n>,
-    fs: Arc<Fs>,
-    askpass: pw_git::write::Askpass,
-    mcp_sessions: pw_mcp::sessions::Sessions,
-) -> (LocalHost, Arc<pw_db::DbSessions>) {
-    let (host, db_sessions, _) = local_host_parts(
-        paths,
-        diagnostics,
-        extensions,
-        i18n,
-        fs,
-        askpass,
-        pw_core::open::OpenRequests::default(),
-        mcp_sessions,
-    );
-    (host, db_sessions)
-}
-
 /// 앱이 쓰는 LocalHost.
 /// UI 언어(`i18n`)는 Host 를 만든 뒤 그 전역 설정을 붙인다.
 /// 파일 서비스(`fs`)는 Finder 드롭 들여오기(drop_import.rs)도 쓰므로 부르는 쪽이 만든다.
@@ -128,7 +102,7 @@ fn local_host_with(
     (host, remote)
 }
 
-/// [`local_host_with`] 의 몸통 — 앱의 부품으로 공용 조립(`pw_host::assemble`)을 부른다. DB 세션은 시험([`local_host_and_db`])이
+/// [`local_host_with`] 의 몸통 — 앱의 부품으로 공용 조립(`pw_host::assemble`)을 부른다. DB 세션은 시험(`mcp_tests::ToolHost`)이
 /// 받는다. 앱만의 부품: 비밀은 OS 키체인, `cli.status` 의 「Shell 명령 설치」 대상(shell_command.rs), 설정 창 판정(windows.rs),
 /// 뒤에서 도는 일은 Tauri 의 tokio 런타임.
 #[allow(clippy::too_many_arguments)] // local_host_with 와 같다.

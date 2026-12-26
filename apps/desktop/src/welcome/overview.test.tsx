@@ -856,6 +856,7 @@ const remote = (
   ssh: true,
   access,
 });
+const IDLE = { state: "disconnected", byUser: false, error: null };
 async function link(hosts: unknown[]) {
   host.hosts = hosts;
   await act(async () => {
@@ -962,6 +963,16 @@ it("a request of a machine that disconnected cannot be answered and says so", as
   expect(run.textContent).toContain("렌더 워커");
   expect(run.textContent).toContain(S.stale(S.justNow));
   expect(farAnswers(mini)).toEqual([]);
+});
+
+it("a machine that had nothing running also loses its requests when the link goes", async () => {
+  far("mini", [waiting(5, { projectId: "r1" })]);
+  await mount();
+  expect(inFar("mini", 5, A.deny)).toBeDefined();
+  delete host.far.mini;
+  await link([{ ...remote("mini", "connected"), status: IDLE }]);
+  expect(farLine("mini", 5)!.querySelector("button")).toBeNull();
+  expect(farLine("mini", 5)!.querySelector("[role=status]")!.textContent).toBe(S.stale(S.justNow));
 });
 
 it("while the link resumes nothing can be answered, and the row holds presses when it is back", async () => {

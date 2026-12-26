@@ -1,6 +1,6 @@
 // 웰컴 창의 「원격 호스트」 탭(10-ui.md S8, 18-m7-plan M7-08 ⑤). 목록은 `remote.hosts.list`(설정의 `[[remote_hosts]]` + `~/.ssh/config`
-// 의 Host 이름), 상태가 바뀌면(`remote.status`) 다시 읽는다. [연결] 은 `remote.connect` 스트림을 이 창이 여는 동안 그 호스트를
-// 「쓴다」 — 창이 닫히거나 탭을 떠나면 놓고, 쓰는 것이 모두 없어지면 Host 가 링크를 닫는다(연결은 쓰는 머신만).
+// 의 Host 이름), 상태가 바뀌면(`remote.status`) 다시 읽는다. [연결] 한 호스트는 이 새 탭 창이
+// 붙잡는다(held-hosts.tsx) — 이 화면을 떠나도 이어지고, [연결 해제] 를 누르거나 탭이 닫히면 놓는다.
 //
 // - 진단 칸: 직접 연결 → SSH → 설치 → 데몬 → 핸드셰이크 단계와 실패한 단계(해 보지 않은 단계는 ✓ 가 아니다 — `stageMarks`), 「연결 로그」(`remote.log` — ssh stderr 끝부분, askpass 답은 없다).
 //   로그 · 실패 글은 원격이 준 글이 섞일 수 있어 그대로(번역 없이) 글자로만 보인다 — Host 가 제어 · 양방향 글자를 뺐다.
@@ -36,6 +36,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AddCheckoutDialog, useRefreshBundles } from "../checkout/add-checkout";
 import { Button } from "../ui/button";
 import { AccessDialog, AccessMark } from "./remote-access";
+import type { HeldHosts } from "./held-hosts";
 import { RemoteDevices } from "./remote-devices";
 import { DirectPair } from "./remote-direct";
 import { useAppStrings } from "../i18n/app-strings";
@@ -183,26 +184,30 @@ function Relays({
       });
   };
   return (
-    <section
-      aria-label={T.old.title}
-      data-testid="remote-relays"
-      className="flex flex-col gap-1 text-ui-sm"
-    >
-      {data.old.map((old) => (
-        <div key={old.file} data-old-relay={old.file} className="flex flex-wrap items-center gap-2">
-          <span>{T.old.left(old.version ?? old.file, old.runs, old.terminals)}</span>
-          {old.links > 0 && <span className="text-ui-warning">{T.old.links(old.links)}</span>}
-          <Button disabled={busy} onClick={() => stop(old)}>
-            {old.links > 0 ? T.old.stopLinks(old.links) : T.old.stop}
-          </Button>
-        </div>
-      ))}
-      {data.silent.map((silent) => (
-        <div key={silent.file} data-silent-relay={silent.file}>
-          {T.old.silent(silent.version ?? silent.file)}
-        </div>
-      ))}
-      {said && <div role="status">{said}</div>}
+    <div data-testid="remote-relays" className="flex flex-col gap-1 text-ui-sm">
+      {(data.old.length > 0 || data.silent.length > 0 || said) && (
+        <section aria-label={T.old.title} className="flex flex-col gap-1">
+          {data.old.map((old) => (
+            <div
+              key={old.file}
+              data-old-relay={old.file}
+              className="flex flex-wrap items-center gap-2"
+            >
+              <span>{T.old.left(old.version ?? old.file, old.runs, old.terminals)}</span>
+              {old.links > 0 && <span className="text-ui-warning">{T.old.links(old.links)}</span>}
+              <Button disabled={busy} onClick={() => stop(old)}>
+                {old.links > 0 ? T.old.stopLinks(old.links) : T.old.stop}
+              </Button>
+            </div>
+          ))}
+          {data.silent.map((silent) => (
+            <div key={silent.file} data-silent-relay={silent.file}>
+              {T.old.silent(silent.version ?? silent.file)}
+            </div>
+          ))}
+          {said && <div role="status">{said}</div>}
+        </section>
+      )}
       <Checkbox
         isSelected={data.command === "linked"}
         isDisabled={busy || data.command === "other"}
@@ -214,7 +219,7 @@ function Relays({
         <span className="text-ui-muted-foreground">{T.commandOther}</span>
       )}
       {canResident && <Resident name={name} machine={data.machine} T={T} onError={onError} />}
-    </section>
+    </div>
   );
 }
 
@@ -263,31 +268,6 @@ function Resident({
       )}
     </>
   );
-}
-
-/** 이 창이 그 호스트를 쓰는 동안 `remote.connect` 스트림을 열어 둔다. StrictMode 의 붙였다 떼기는 열기 · 닫기의 짝이다. */
-function HostUse({ name, onStatus }: { name: string; onStatus(status: RemoteStatus): void }) {
-  const { client } = useHost();
-  useEffect(() => {
-    if (!client) return;
-    const abort = new AbortController();
-    void (async () => {
-      try {
-        for await (const status of client.stream(
-          "remote.connect",
-          { name },
-          { signal: abort.signal },
-        )) {
-          if (abort.signal.aborted) return;
-          onStatus(status);
-        }
-      } catch (error) {
-        if (!abort.signal.aborted) console.warn(LOG, "the connection stream ended", name, error);
-      }
-    })();
-    return () => abort.abort();
-  }, [client, name, onStatus]);
-  return null;
 }
 
 /** 연결 단계는 붙는 중이거나 실패로 멈췄을 때만 보인다 — 연결된 뒤와 연결하기 전에는 알릴 것이 없다. */
@@ -554,19 +534,20 @@ function HostRow({
 
 /** 「원격 호스트」 탭. */
 export function RemoteHostsPanel({
+  held,
   onBundleAdded,
 }: {
+  /** 이 창이 붙잡은 호스트. */
+  held: HeldHosts;
   /** 원격만인 새 프로젝트를 더했다 — 웰컴 창이 그 창을 연다. 없으면 [체크아웃 추가…] 가 없다. */
   onBundleAdded?(bundle: ProjectBundle): void;
-} = {}) {
+}) {
   const { client, key } = useHost();
   const [adding, setAdding] = useState<string>();
   const refreshBundles = useRefreshBundles();
   const queryClient = useQueryClient();
   const T = useWelcomeStrings().remote;
   const list = useRpcQuery("remote.hosts.list", null);
-  const [using, setUsing] = useState<readonly string[]>([]);
-  const [live, setLive] = useState<Readonly<Record<string, RemoteStatus>>>({});
   const [logOf, setLogOf] = useState<string>();
   const [error, setError] = useState<string>();
   const [pairing, setPairing] = useState(false);
@@ -592,23 +573,16 @@ export function RemoteHostsPanel({
     return () => invalidation.dispose();
   }, [client, key, queryClient]);
 
-  const onStatus = useMemo(() => {
-    const cache = new Map<string, (status: RemoteStatus) => void>();
-    return (name: string) => {
-      let f = cache.get(name);
-      if (!f) {
-        f = (status) => setLive((now) => ({ ...now, [name]: status }));
-        cache.set(name, f);
-      }
-      return f;
-    };
-  }, []);
-
-  const call = (method: "remote.disconnect" | "remote.retry", name: string) =>
-    client?.call(method, { name }).catch((e: unknown) => {
-      setError(String(e instanceof Error ? e.message : e));
-      console.warn(LOG, method, "failed", e);
-    });
+  const failed = (method: string) => (e: unknown) => {
+    setError(String(e instanceof Error ? e.message : e));
+    console.warn(LOG, method, "failed", e);
+  };
+  // 끊은 뒤에 놓는다 — 먼저 놓으면 사람이 끊었다는 것이 남지 않아 에이전트가 다시 붙일 수 있다.
+  const drop = (name: string) =>
+    client
+      ?.call("remote.disconnect", { name })
+      .then(() => held.release(name))
+      .catch(failed("remote.disconnect"));
 
   // [끊기]: 지금 쓰는 수를 다시 읽어, 다른 창(Host 가 부른 창 — 이 창 — 을 빼고 창마다 하나로 센다)이나 에이전트 세션이 그 링크를 쓰면 먼저 묻는다(후속 A 판정 —
   // 웰컴의 [끊기] 는 그 호스트를 쓰는 모든 창 · 에이전트 세션의 링크를 끊는다, 08 「창과 활성 체크아웃」). 읽지 못하면 묻는다.
@@ -627,7 +601,7 @@ export function RemoteHostsPanel({
     const windows = info.otherWindows ?? 0;
     const agents = info.agentSessions ?? 0;
     if (windows > 0 || agents > 0) setAsking({ name, ask: { windows, agents } });
-    else void call("remote.disconnect", name);
+    else void drop(name);
   };
 
   const hosts = list.data?.hosts ?? [];
@@ -647,16 +621,13 @@ export function RemoteHostsPanel({
           onPaired={() => void list.refetch()}
         />
       )}
-      {using.map((name) => (
-        <HostUse key={name} name={name} onStatus={onStatus(name)} />
-      ))}
       <ul className="relative min-h-0 flex-1 overflow-y-auto">
         {hosts.length === 0 && list.isSuccess && (
           <li className="px-3 py-2 text-ui-muted-foreground">{T.empty}</li>
         )}
         {hosts.map((host) => {
-          const isUsing = using.includes(host.name);
-          const status = (isUsing && live[host.name]) || host.status;
+          const isUsing = held.names.includes(host.name);
+          const status = (isUsing && held.status[host.name]) || host.status;
           return (
             <HostRow
               key={host.name}
@@ -668,15 +639,17 @@ export function RemoteHostsPanel({
               ask={asking?.name === host.name ? asking.ask : undefined}
               onConnect={() => {
                 setError(undefined);
-                setUsing((now) => (now.includes(host.name) ? now : [...now, host.name]));
+                held.hold(host.name);
               }}
               onDisconnect={() => void disconnect(host.name)}
               onConfirmDisconnect={() => {
                 setAsking(undefined);
-                void call("remote.disconnect", host.name);
+                void drop(host.name);
               }}
               onCancelDisconnect={() => setAsking(undefined)}
-              onRetry={() => void call("remote.retry", host.name)}
+              onRetry={() =>
+                void client?.call("remote.retry", { name: host.name }).catch(failed("remote.retry"))
+              }
               onTrust={(machine) =>
                 void client
                   ?.call("remote.trustMachine", { name: host.name, machine })

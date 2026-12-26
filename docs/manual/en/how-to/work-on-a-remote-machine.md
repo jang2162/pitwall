@@ -27,6 +27,8 @@ port = 22
 1. Open a new tab (`⌘⇧T`) and select **Remote Hosts**.
 2. Select the host, then select **Connect**.
 
+The connection stays open while you use the other pages of this tab, such as the overview. It ends when you select **Disconnect**, close the tab, or open a project in it, unless another tab uses the machine.
+
 Pitwall copies a small program, Pitwall Relay, to the machine over SSH and starts it. You do not need to install anything there yourself.
 
 > [!NOTE]

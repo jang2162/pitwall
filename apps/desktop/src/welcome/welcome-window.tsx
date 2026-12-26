@@ -43,6 +43,7 @@ import { isComposingKey } from "../ui/ime";
 import { searchFilter } from "../ui/search-popup";
 import { welcomeActions } from "./actions";
 import { CreateProjectSheet } from "./create-project";
+import { HeldHostUses, useHeldHosts } from "./held-hosts";
 import { RemoteHostsPanel } from "./remote-hosts";
 import { FindProjectPopup } from "./find-project";
 import type { FindProjectRequest, OpenProjectWindowArgs, WelcomeNative } from "./native";
@@ -137,6 +138,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const states = useProjectStates(projects.data ?? NO_PROJECTS, running, overviewShown);
   const ago = useAgo(pageVisible);
   const machines = useLinkedMachines(overviewShown);
+  const heldHosts = useHeldHosts();
   const local = useMemo<Source | undefined>(
     () => client && { key: LOCAL_MACHINE, client },
     [client],
@@ -449,11 +451,13 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
           </SidebarNav>
         </Sidebar>
         <RemotePrompts />
+        <HeldHostUses held={heldHosts} />
         {/* 원격 호스트의 [체크아웃 추가…] 로 만든 원격만인 프로젝트는 곧바로 연다(18-m7-plan M7-11b ①). */}
         {tab === "remote" && (
           <div className="flex min-w-0 flex-1">
             <div className={`${COLUMN} flex min-h-0`}>
               <RemoteHostsPanel
+                held={heldHosts}
                 onBundleAdded={(bundle) => void openWindow({ projectId: bundle.id })}
               />
             </div>
