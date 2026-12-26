@@ -1373,10 +1373,10 @@ describe("broken saved layout", () => {
       () => JSON.stringify({ version: LAYOUT_VERSION, layout: { panels: {} } }),
     ],
     [
-      "an unknown panel",
+      "holding a panel without a kind",
       () => {
         const layout = valid();
-        layout.panels.gone = { id: "gone", contentComponent: "toolWindow", title: "x" };
+        (layout.panels as Record<string, unknown>).gone = null;
         return JSON.stringify({ version: LAYOUT_VERSION, layout });
       },
     ],
@@ -1405,6 +1405,151 @@ describe("broken saved layout", () => {
     expect(restoreLayout(api, storage)).toBe("recovered");
     expect(placement(api)).toEqual(defaultPlacement);
     expect(storage.items.has(LAYOUT_STORAGE_KEY)).toBe(false);
+  });
+});
+
+describe("a save from a later version", () => {
+  type Node = { type: string; data: unknown; size?: number };
+  type Group = { id: string; views: string[]; activeView?: string };
+  const leaves = (node: Node): Group[] =>
+    node.type === "leaf" ? [node.data as Group] : (node.data as Node[]).flatMap(leaves);
+
+  /** 사람이 손댄 레이아웃의 저장본. `change` 가 뒤 버전이 더한 것을 넣는다. */
+  function save(change?: (saved: ReturnType<typeof JSON.parse>, groups: Group[]) => void) {
+    const api = dockview();
+    buildDefaultLayout(api);
+    dragSash(api, "leftTop", { x: 60 });
+    moveToolWindow(api, "git", "leftBottom");
+    moveToolWindow(api, "terminal", "centre");
+    moveToolWindow(api, "problems", "floating");
+    collapseDock(api, "rightTop");
+    const storage = memoryStorage();
+    saveLayout(api, storage);
+    const saved = JSON.parse(storage.items.get(LAYOUT_STORAGE_KEY)!);
+    change?.(saved, leaves(saved.layout.grid.root));
+    return memoryStorage(JSON.stringify(saved));
+  }
+
+  function open(storage: ReturnType<typeof memoryStorage>) {
+    const api = dockview();
+    expect(restoreLayout(api, storage)).toBe("restored");
+    return api;
+  }
+
+  /** 화면에 보이는 것 전부. */
+  const look = (api: DockviewApi) => ({
+    places: placement(api),
+    sizes: docksOf(api),
+    open: DOCKS.filter((d) => isDockOpen(api, d)),
+    fronts: DOCKS.map((d) => cell(api, d).activePanel?.id),
+    centre: centreGroups(api),
+    floating: api.groups
+      .filter((g) => g.api.location.type === "floating")
+      .map((g) => g.panels.map((p) => p.id)),
+  });
+
+  const add = (saved: ReturnType<typeof JSON.parse>, id: string, contentComponent = "toolWindow") =>
+    (saved.layout.panels[id] = { id, contentComponent, title: id });
+  const group = (groups: Group[], id: string) => groups.find((g) => g.id === id)!;
+
+  it.each<[string, Parameters<typeof save>[0]]>([
+    [
+      "behind the open one",
+      (saved, groups) => {
+        add(saved, "later");
+        group(groups, "dock-leftTop").views.push("later");
+      },
+    ],
+    [
+      "alone in a hidden dock",
+      (saved, groups) => {
+        add(saved, "later");
+        const dock = group(groups, "dock-rightBottom");
+        dock.views.push("later");
+        dock.activeView = "later";
+      },
+    ],
+    [
+      "alone in a group in the middle that was active",
+      (saved) => {
+        add(saved, "later", "laterKind");
+        const leaf = (node: Node): Node | undefined =>
+          node.type === "leaf"
+            ? undefined
+            : (node.data as Node[]).some((n) => (n.data as Group).id === EDITOR_AREA_GROUP)
+              ? node
+              : (node.data as Node[]).map(leaf).find(Boolean);
+        (leaf(saved.layout.grid.root)!.data as Node[]).push({
+          type: "leaf",
+          size: 200,
+          data: { id: "later-group", views: ["later"], activeView: "later" },
+        } as Node);
+        saved.layout.activeGroup = "later-group";
+      },
+    ],
+    [
+      "alone in a floating window",
+      (saved) => {
+        add(saved, "later");
+        saved.layout.floatingGroups.push({
+          data: { id: "later-float", views: ["later"], activeView: "later" },
+          position: { left: 10, top: 10, width: 300, height: 200 },
+        });
+      },
+    ],
+    [
+      "in a dock it does not know either",
+      (saved) => {
+        add(saved, "later");
+        add(saved, "slot:laterDock", saved.layout.panels["slot:bottom"].contentComponent);
+        saved.layout.grid.root.data.push({
+          type: "leaf",
+          size: 200,
+          data: { id: "dock-laterDock", views: ["slot:laterDock", "later"], activeView: "later" },
+        });
+      },
+    ],
+    [
+      "closed, with a dock of its own",
+      (saved) => {
+        saved.hidden.later = "laterDock";
+        saved.docks.later = "laterDock";
+        saved.sizes.laterDock = 120;
+      },
+    ],
+  ])("opens as before without a tool window it does not know: %s", (_, change) => {
+    const expected = look(open(save()));
+    const api = open(save(change));
+    expect(look(api)).toEqual(expected);
+    expect(api.getPanel("later")).toBeUndefined();
+    expect(api.groups.every((g) => g.panels.length > 0)).toBe(true);
+    expect(api.activeGroup === undefined || api.groups.includes(api.activeGroup)).toBe(true);
+    expectSkeleton(api);
+  });
+
+  it("shows another tool window of the dock when the unknown one was in front", () => {
+    const api = open(
+      save((saved, groups) => {
+        add(saved, "later");
+        const dock = group(groups, "dock-leftTop");
+        dock.views.push("later");
+        dock.activeView = "later";
+      }),
+    );
+    expect(isDockOpen(api, "leftTop")).toBe(true);
+    expect(placement(api)[cell(api, "leftTop").activePanel!.id]).toBe("leftTop");
+    expect(docksOf(api).left).toBe(320);
+  });
+
+  it("saves again what it opened", () => {
+    const storage = save((saved, groups) => {
+      add(saved, "later");
+      group(groups, "dock-leftTop").views.push("later");
+    });
+    const api = open(storage);
+    saveLayout(api, storage);
+    expect(storage.items.get(LAYOUT_STORAGE_KEY)).not.toContain("later");
+    expect(look(open(storage))).toEqual(look(api));
   });
 });
 

@@ -288,6 +288,21 @@ describe("createProjectState", () => {
 });
 
 describe("readStateFile", () => {
+  it("keeps the active tab when tabs of a kind it does not know are left out", () => {
+    const later = { path: "later", db: { kind: "later", tabId: "t" } };
+    const read = (active: number) =>
+      readStateFile({
+        version: STATE_VERSION,
+        worktrees: {},
+        main: { tabs: [later, { path: "/a" }, later, { path: "/b" }], active },
+      })?.main;
+    expect(read(3)).toMatchObject({ tabs: [{ path: "/a" }, { path: "/b" }], active: 1 });
+    expect(read(1)?.active).toBe(0);
+    // 앞에 있던 탭이 빠졌으면 어느 탭도 가리키지 않는다.
+    expect(read(2)).not.toHaveProperty("active");
+    expect(read(9)).not.toHaveProperty("active");
+  });
+
   it("drops tabs and fields it cannot read, keeping the rest", () => {
     expect(
       readStateFile({
@@ -302,7 +317,7 @@ describe("readStateFile", () => {
             { path: "/d", worktree: null },
             { path: "/e", worktree: 5 },
           ],
-          active: 1,
+          active: 3,
           tree: { root: "/r", expanded: ["/r/x", 5] },
           usedAt: 7,
         },

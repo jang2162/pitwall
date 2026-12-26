@@ -164,12 +164,15 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function readWorktree(value: unknown): WorktreeState | undefined {
   if (!isObject(value) || !Array.isArray(value.tabs)) return undefined;
   const tabs: TabState[] = [];
-  for (const tab of value.tabs as unknown[]) {
+  // `active` 는 저장본의 위치다. 버린 탭이 있으면 위치가 밀리므로 남은 탭의 위치로 옮긴다.
+  let active: number | undefined;
+  for (const [i, tab] of (value.tabs as unknown[]).entries()) {
     if (!isObject(tab) || typeof tab.path !== "string" || tab.path === "") continue;
     const cursor = tab.cursor;
     // DB 문서 탭은 꼴이 맞을 때만 — 깨진 `db` 칸을 파일 경로로 읽지 않는다.
     if (tab.db !== undefined && !isDbDocumentSpec(tab.db)) continue;
     const db = tab.db as DbDocumentSpec | undefined;
+    if (i === value.active) active = tabs.length;
     tabs.push({
       // DB 문서 탭의 키는 저장본의 `path` 를 믿지 않고 문서에서 다시 만든다 — 파일 경로를 키로 가진 DB 탭이 되살아나면 그 파일을
       // 열 때 `openTab` 이 그 탭을 앞으로 가져오고 파일은 열리지 않는다.
@@ -194,7 +197,7 @@ function readWorktree(value: unknown): WorktreeState | undefined {
   const tree = value.tree;
   return {
     tabs,
-    ...(Number.isInteger(value.active) && { active: value.active as number }),
+    ...(active !== undefined && { active }),
     ...(isEditorSplit(value.split) && { split: value.split }),
     ...(isObject(tree) &&
       typeof tree.root === "string" &&

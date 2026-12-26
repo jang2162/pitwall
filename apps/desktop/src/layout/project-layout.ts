@@ -24,8 +24,9 @@
 //
 // dockview 의 구조 바뀜은 `onDidMutateLayout` 하나로 듣고 `settle` 이 셋을 다시 맞춘다.
 //
-// 저장본은 `{ version, layout: dockview.toJSON(), hidden, docks, sizes }` 이다. 읽을 수 없거나(JSON · 버전 · dockview 검사)
-// 이 앱이 모르는 패널이 들어 있으면 버리고 기본 레이아웃으로 연다. 모르는 패널을 그대로 열면 dockview 는 오류 없이 빈 탭을 만든다.
+// 저장본은 `{ version, layout: dockview.toJSON(), hidden, docks, sizes }` 이다. 읽을 수 없으면(JSON · 버전 · dockview 검사)
+// 버리고 기본 레이아웃으로 연다. 뒤 버전이 더한 툴 윈도우 · 칸처럼 이 앱이 모르는 패널은 그것만 빼고 연다 — 그대로 열면 dockview 는
+// 오류 없이 빈 탭을 만든다.
 // 뼈대가 없거나 깨진 저장본(버전 1 의 edge group 저장본 포함)은 버리지 않고 살릴 것을 골라 뼈대를 새로 짠다(`rebuildLayout`).
 //
 // 저장소는 프로젝트 상태(layout/project-state.ts, `$DATA/projects/<id>/state.json`)의 레이아웃 칸이다 — 프로젝트마다 따로다.
@@ -863,7 +864,12 @@ interface SavedLayout {
   sizes: DockSizes;
 }
 
-/** 저장본이 이 앱이 열 수 있는 것인지. 형식 검사는 dockview 의 `fromJSON` 이 한다 — 여기서는 버전과 패널만 본다. */
+const SLOT_IDS: ReadonlySet<string> = new Set([...DOCKS, "editor" as const].map(slotId));
+
+/**
+ * 저장본이 이 앱이 열 수 있는 것인지. 형식 검사는 dockview 의 `fromJSON` 이 한다 — 여기서는 버전과 패널만 본다. 모르는 패널은
+ * 저장본에서 뺀다.
+ */
 function readSaved(raw: string): SavedLayout | undefined {
   let saved: unknown;
   try {
@@ -892,9 +898,14 @@ function readSaved(raw: string): SavedLayout | undefined {
       drop.add(id);
       continue;
     }
-    if (!v1 && component === SLOT_COMPONENT && isSlotPanel({ id })) continue;
+    if (typeof component !== "string") return undefined;
+    if (!v1 && component === SLOT_COMPONENT && SLOT_IDS.has(id)) continue;
     const known = spec(id);
-    if (!known || component !== known.component) return undefined;
+    if (!known) {
+      drop.add(id);
+      continue;
+    }
+    if (component !== known.component) return undefined;
     // 탭 종류는 저장본이 아니라 이 앱의 패널 정의를 따른다 — 툴 윈도우는 dockview 기본 탭이다.
     delete (panel as { tabComponent?: string }).tabComponent;
   }
