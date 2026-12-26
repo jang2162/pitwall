@@ -69,8 +69,13 @@ const OUTCOMES: readonly AuditOutcome[] = ["ok", "error", "denied", "started"];
 const LOAD_AHEAD = 20;
 /** 클라이언트 거르기의 「클라이언트 모름」(`client: null`) 값. 클라이언트 이름으로 나올 수 없는 글이다. */
 const UNKNOWN_CLIENT = "\u0000";
-/** 거르기 · 열 머리 · 줄이 함께 쓰는 열 너비. */
-const COLUMNS = "grid grid-cols-[64px_96px_120px_minmax(80px,1fr)_76px_56px_88px] gap-x-2";
+/**
+ * 열 머리 · 줄이 함께 쓰는 열 너비. 좁은 툴 윈도우(500 px 남짓)에서도 마지막 열까지 보이게 줄어들고, 남는 폭은 인수가 갖는다.
+ * `ACTIVITY_MIN_WIDTH` 는 최소들의 합(사이 8 px 여섯, 양옆 16 px)이다 — 그보다 좁으면 옆으로 굴린다.
+ */
+const COLUMNS =
+  "grid grid-cols-[minmax(52px,64px)_minmax(48px,96px)_minmax(72px,120px)_minmax(40px,1fr)_minmax(44px,76px)_56px_minmax(52px,88px)] gap-x-2";
+const ACTIVITY_MIN_WIDTH = "min-w-[428px]";
 
 type ActivityStrings = McpStrings["activity"];
 
@@ -590,7 +595,7 @@ function CallLog({
           onScroll={onScroll}
           className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
         >
-          <div role="rowgroup" className="sticky top-0 z-10 min-w-[640px] bg-ui-panel">
+          <div role="rowgroup" className={`sticky top-0 z-10 ${ACTIVITY_MIN_WIDTH} bg-ui-panel`}>
             <div
               role="row"
               aria-rowindex={1}
@@ -625,7 +630,7 @@ function CallLog({
           ) : (
             <div
               role="rowgroup"
-              className="relative min-w-[640px]"
+              className={`relative ${ACTIVITY_MIN_WIDTH}`}
               style={{ height: virtualizer.getTotalSize() }}
             >
               {items.map((item) => {
