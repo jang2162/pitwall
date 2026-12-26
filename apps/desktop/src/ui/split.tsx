@@ -42,6 +42,8 @@ export interface Pane {
     /** 손잡이의 접근성 이름: 「브랜치 목록 너비」. */
     label: string;
     initial: PaneInitial;
+    /** 두 문서 사이다: 창과 창 사이처럼 진한 선을 긋는다. */
+    divides?: "documents";
   };
   children: ReactNode;
 }
@@ -145,7 +147,7 @@ export function useSplit(
     },
     handle(id: string, side: "start" | "end", className?: string): ReactNode {
       const i = indexOf(id);
-      const { label, initial } = sized[i]!;
+      const { label, initial, divides } = sized[i]!;
       const fit = fitted[i] ?? { size: 0, min: 0, max: 0 };
       const first = "px" in initial ? initial.px : Math.round(initial.share * total);
       return (
@@ -168,7 +170,7 @@ export function useSplit(
             maxValue={fit.max}
             defaultValue={first}
             isDisabled={fit.max <= fit.min}
-            className={`pw-pane-handle ${className ?? ""}`}
+            className={`${divides ? "pw-document-divider" : "pw-pane-handle"} ${className ?? ""}`}
             onChange={(value) =>
               setHeld((h) => ({
                 total,

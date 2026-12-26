@@ -11,6 +11,7 @@ import { MergeView } from "@codemirror/merge";
 import { EditorState, type Text } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import type { FsRead } from "@pitwall/rpc-client";
+import { editorTheme } from "./extensions/theme";
 import { type CSSProperties, useEffect, useRef } from "react";
 
 import { useProjectStrings } from "../layout/strings";
@@ -90,6 +91,7 @@ const readOnlySide = () => [
   lineNumbers(),
   EditorState.readOnly.of(true),
   EditorView.editable.of(false),
+  editorTheme,
   EditorView.theme({ "&": { height: "100%" } }),
   // 툴팁은 패널에 잘리지 않게 툴팁 층에.
   editorTooltips(),
@@ -101,7 +103,10 @@ export function CompareView({ mine, disk }: { mine: Text; disk: FsRead }) {
   const P = useProjectStrings().panes;
   const host = useRef<HTMLDivElement>(null);
   const split = useSplit("row", [
-    { min: 120, sized: { id: "git.diff", label: P.diffOld, initial: { share: 0.5 } } },
+    {
+      min: 120,
+      sized: { id: "git.diff", label: P.diffOld, initial: { share: 0.5 }, divides: "documents" },
+    },
     { min: 120 },
   ]);
   const mineWidth = split.size("git.diff");

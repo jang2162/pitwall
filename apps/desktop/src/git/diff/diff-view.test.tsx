@@ -95,6 +95,7 @@ function mount(
           onController={(c) => {
             if (c) state.controller = c;
           }}
+          resizeLabel="옛 쪽 너비"
         />
       </TooltipTab.Provider>
     );
@@ -219,6 +220,42 @@ describe("DiffView", () => {
     act(() => state.setMode!("unified"));
     expect(state.controller!.mode).toBe("unified");
     expect(state.controller!.topLine()).toBe(201);
+  });
+
+  it("draws a strong divider between the two sides that moves, resets and outlives the unified view", () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.dataset.split === "row" ? 1001 : 0;
+    });
+    const { host, state } = mount(CONTENT, "split");
+    const divider = () => host.querySelector<HTMLElement>("[role=separator]")!;
+    const old = () =>
+      host.querySelector<HTMLElement>("[data-diff-mode]")!.style.getPropertyValue("--diff-old");
+    const press = (key: string) =>
+      act(() => void divider().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+    const point = (type: string, clientX: number) =>
+      act(
+        () =>
+          void divider().dispatchEvent(
+            new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX }),
+          ),
+      );
+    expect(divider().classList).toContain("pw-document-divider");
+    expect(old()).toBe("501px");
+    point("pointerdown", 500);
+    point("pointermove", 700);
+    expect(divider().hasAttribute("data-dragging")).toBe(true);
+    point("pointerup", 700);
+    expect(old()).toBe("701px");
+    press("ArrowLeft");
+    expect(old()).toBe("685px");
+    act(() => state.setMode!("unified"));
+    expect(divider()).toBeNull();
+    act(() => state.setMode!("split"));
+    expect(old()).toBe("685px");
+    act(() => void divider().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(old()).toBe("501px");
   });
 
   it("F7 의 이동: 다음 · 앞 묶음으로 커서를 옮기고, 끝에서는 옮기지 않는다", () => {

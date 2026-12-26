@@ -256,6 +256,10 @@ body {
 .pw-pane-handle {
   --ui-border: var(--app-inner-line);
 }
+/* 나란히 놓은 두 문서(diff · 디스크와 비교 · 병합) 사이. */
+.pw-document-divider {
+  --ui-border: var(--app-window-line);
+}
 
 /* 나란히 보기의 옛 쪽 폭(git/diff/diff-view.tsx · editor/disk-banner.tsx 의 손잡이가 바꾼다). 새 쪽은 나머지다. */
 .pw-diff-split .cm-mergeViewEditors > .cm-mergeViewEditor:first-child {

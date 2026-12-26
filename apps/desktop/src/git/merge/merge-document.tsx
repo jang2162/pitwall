@@ -738,8 +738,18 @@ function MergeView({
           ...(pane !== "result" && {
             sized:
               i === 0
-                ? { id: "git.merge.left", label: P.mergeLeft, initial: { share: 1 / 3 } }
-                : { id: "git.merge.right", label: P.mergeRight, initial: { share: 1 / 3 } },
+                ? {
+                    id: "git.merge.left",
+                    label: P.mergeLeft,
+                    initial: { share: 1 / 3 },
+                    divides: "documents",
+                  }
+                : {
+                    id: "git.merge.right",
+                    label: P.mergeRight,
+                    initial: { share: 1 / 3 },
+                    divides: "documents",
+                  },
           }),
           children: (
             <section

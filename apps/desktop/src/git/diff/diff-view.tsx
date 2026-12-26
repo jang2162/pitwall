@@ -345,7 +345,15 @@ export function DiffView({
 }: DiffViewProps) {
   // 두 쪽은 merge 가 함께 만들어 칸으로 나눌 수 없다. 옛 쪽의 폭만 CSS 변수로 준다(styles.css `.pw-diff-split`).
   const split = useSplit("row", [
-    { min: 120, sized: { id: "git.diff", label: resizeLabel ?? "", initial: { share: 0.5 } } },
+    {
+      min: 120,
+      sized: {
+        id: "git.diff",
+        label: resizeLabel ?? "",
+        initial: { share: 0.5 },
+        divides: "documents",
+      },
+    },
     { min: 120 },
   ]);
   const host = useRef<HTMLDivElement>(null);
