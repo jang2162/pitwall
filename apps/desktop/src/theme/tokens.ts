@@ -263,7 +263,7 @@ const APPEARANCES = ["light", "dark"] as const;
 /** 나중에 생겨 옛 테마에 없는 토큰. 그 테마의 다른 색으로 만든다 — 테마를 거절하지 않는다. */
 const DERIVED: Partial<Record<TokenName, (value: (token: TokenName) => string) => string>> = {
   "ui.windowBorder": (value) =>
-    `color-mix(in srgb, ${value("ui.border")} 82%, ${value("ui.mutedForeground")})`,
+    `color-mix(in srgb, ${value("ui.border")} 94%, ${value("ui.mutedForeground")})`,
   "ui.innerBorder": (value) => `color-mix(in srgb, ${value("ui.border")} 60%, transparent)`,
 };
 
