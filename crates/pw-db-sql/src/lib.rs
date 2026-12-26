@@ -7,11 +7,13 @@
 //! - [`literal`]: 방언별 리터럴 · 식별자 따옴표와 결과 행의 `INSERT` 글, `db.sql.insertText`(M3-16). 리터럴의 정본 — M3-12 의
 //!   미리보기 글도 이것을 쓴다.
 //! - [`txn`]: 트랜잭션 제어 문장을 `begin` · `commit` · `rollback` 으로 옮기기와 MySQL 암묵 커밋 문장(M3-05).
+//! - [`params`]: 이름 붙은 매개변수(`:month`)를 방언의 자리 표시로(25-flow-plan.md 「값」).
 //! - [`kv_command`]: Redis 명령 분류 `classify_argv` 와 명령 글 토크나이저(M3-09, DBX 차용 — 결정 M3-D15).
 
 pub mod edit;
 pub mod kv_command;
 pub mod literal;
+pub mod params;
 pub mod risk;
 pub mod split;
 pub mod txn;

@@ -1,0 +1,558 @@
+//! 돌리기 전의 검사(25-flow-plan.md). 저장 · 실행 · `flow_validate` 가 모두 이것 하나를 지난다 — 파일을 손으로 고쳐도 실행 앞에서 막힌다.
+//!
+//! 프로젝트의 것(연결, 저장한 쿼리, 실행 구성)은 부르는 쪽이 [`Known`] 으로 준다.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use pw_db_sql::params::{NamedSql, named};
+use pw_db_sql::split::split;
+use pw_db_types::SqlDialect;
+use pw_run::config::shown::is_secret_name;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::file::{
+    CommandSource, Flow, Input, InputKind, Output, Param, QueryStep, SqlSource, Step, StepKind,
+};
+use crate::query_file::SavedQuery;
+use crate::value::{Reference, Template, has_reference};
+
+/// Something wrong with a flow, and how to fix it.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct Problem {
+    /// The flow cannot be saved or run. Otherwise it is advice.
+    pub blocks: bool,
+    /// The step it is about. Empty for the flow itself.
+    pub step: Option<String>,
+    pub field: Option<String>,
+    pub message: String,
+}
+
+/// 프로젝트에 있는 것.
+pub trait Known {
+    /// SQL 연결의 방언. 없는 연결이면 까닭.
+    fn connection(&self, id: &str) -> Result<SqlDialect, String>;
+    fn query(&self, id: &str) -> Result<SavedQuery, String>;
+    /// 단계로 돌릴 수 있는 실행 구성인가.
+    fn run_config(&self, id: &str, profile: Option<&str>) -> Result<(), String>;
+}
+
+struct Checker<'a> {
+    flow: &'a Flow,
+    known: &'a dyn Known,
+    problems: Vec<Problem>,
+}
+
+pub fn check(flow: &Flow, known: &dyn Known) -> Vec<Problem> {
+    let mut c = Checker {
+        flow,
+        known,
+        problems: Vec::new(),
+    };
+    c.inputs();
+    let reach = c.order();
+    for step in &flow.steps {
+        c.step(step, &reach);
+    }
+    for (name, template) in &flow.outputs {
+        let all: BTreeSet<&str> = flow.steps.iter().map(|s| s.id.as_str()).collect();
+        c.references(None, &format!("outputs.{name}"), template, &all, false);
+    }
+    c.advice();
+    c.problems
+}
+
+/// 막는 문제가 있는가.
+pub fn blocked(problems: &[Problem]) -> bool {
+    problems.iter().any(|p| p.blocks)
+}
+
+/// 단계를 돌릴 차례: 앞 단계가 모두 끝난 것 가운데 파일에 먼저 적힌 것. 순환이면 `None`.
+pub fn run_order(flow: &Flow) -> Option<Vec<usize>> {
+    let mut done = BTreeSet::new();
+    let mut order = Vec::with_capacity(flow.steps.len());
+    while order.len() < flow.steps.len() {
+        let next = flow.steps.iter().position(|s| {
+            !done.contains(s.id.as_str()) && s.needs.iter().all(|n| done.contains(n.as_str()))
+        })?;
+        done.insert(flow.steps[next].id.as_str());
+        order.push(next);
+    }
+    Some(order)
+}
+
+/// 쿼리 단계의 글과 이름 붙은 매개변수.
+pub fn step_sql(
+    query: &QueryStep,
+    dialect: SqlDialect,
+    known: &dyn Known,
+) -> Result<(String, NamedSql), String> {
+    let text = match &query.sql {
+        SqlSource::Text(sql) => sql.clone(),
+        SqlSource::Saved(id) => known.query(id)?.sql,
+    };
+    if has_reference(&text) {
+        return Err(
+            "SQL cannot contain `${…}`; write a parameter such as `:id` and give its value in `params`"
+                .to_owned(),
+        );
+    }
+    let sql = named(dialect, &text).map_err(|e| e.to_string())?;
+    match split(dialect, &sql.text).len() {
+        1 => Ok((text, sql)),
+        0 => Err("the SQL is empty".to_owned()),
+        n => Err(format!(
+            "a query step runs one statement, but this has {n}; use one step for each"
+        )),
+    }
+}
+
+/// 받은 입력값을 선언과 견주고 기본값을 채운다.
+pub fn input_values(
+    inputs: &BTreeMap<String, Input>,
+    given: &Map<String, Value>,
+) -> Result<Map<String, Value>, String> {
+    if let Some(name) = given.keys().find(|k| !inputs.contains_key(*k)) {
+        return Err(format!("the flow has no input `{name}`"));
+    }
+    let mut out = Map::new();
+    for (name, input) in inputs {
+        let value = given
+            .get(name)
+            .filter(|v| !v.is_null())
+            .or(input.default.as_ref());
+        match value {
+            Some(value) => {
+                fits(input, value).map_err(|why| format!("input `{name}` {why}"))?;
+                out.insert(name.clone(), value.clone());
+            }
+            None if input.required => return Err(format!("input `{name}` is required")),
+            // 값이 없는 선택 입력은 넣지 않는다 — 쓰는 단계가 「값이 없다」 로 멈춘다.
+            None => {}
+        }
+    }
+    Ok(out)
+}
+
+fn fits(input: &Input, value: &Value) -> Result<(), String> {
+    let ok = match input.kind {
+        InputKind::String => value.is_string(),
+        InputKind::Integer => value.is_i64() || value.is_u64(),
+        InputKind::Number => value.is_number(),
+        InputKind::Boolean => value.is_boolean(),
+    };
+    if !ok {
+        return Err(format!(
+            "must be {}",
+            match input.kind {
+                InputKind::String => "text",
+                InputKind::Integer => "a whole number",
+                InputKind::Number => "a number",
+                InputKind::Boolean => "true or false",
+            }
+        ));
+    }
+    if let (Some(pattern), Value::String(text)) = (&input.pattern, value)
+        && !whole_match(pattern)?.is_match(text)
+    {
+        return Err(format!("does not match `{pattern}`"));
+    }
+    Ok(())
+}
+
+/// `pattern` 은 글 전체에 맞아야 한다 — 앞뒤를 적지 않은 식이 일부만 맞는 값을 지나보내지 않게.
+fn whole_match(pattern: &str) -> Result<regex::Regex, String> {
+    regex::RegexBuilder::new(&format!(r"\A(?:{pattern})\z"))
+        .size_limit(1 << 20)
+        .build()
+        .map_err(|_| format!("has a `pattern` that is not a regular expression: `{pattern}`"))
+}
+
+impl Checker<'_> {
+    fn add(
+        &mut self,
+        blocks: bool,
+        step: Option<&str>,
+        field: Option<&str>,
+        message: impl Into<String>,
+    ) {
+        self.problems.push(Problem {
+            blocks,
+            step: step.map(str::to_owned),
+            field: field.map(str::to_owned),
+            message: message.into(),
+        });
+    }
+
+    fn block(&mut self, step: &str, field: &str, message: impl Into<String>) {
+        self.add(true, Some(step), Some(field), message);
+    }
+
+    fn inputs(&mut self) {
+        for (name, input) in &self.flow.inputs {
+            let field = format!("inputs.{name}");
+            if input.pattern.is_some() && input.kind != InputKind::String {
+                self.add(
+                    true,
+                    None,
+                    Some(&field),
+                    "`pattern` is only for `string` inputs",
+                );
+            } else if let Some(Err(why)) = input.pattern.as_deref().map(whole_match) {
+                self.add(true, None, Some(&field), format!("`{name}` {why}"));
+            } else if let Some(Err(why)) = input.default.as_ref().map(|d| fits(input, d)) {
+                self.add(
+                    true,
+                    None,
+                    Some(&field),
+                    format!("the default of `{name}` {why}"),
+                );
+            }
+            if is_secret_name(name) {
+                self.add(
+                    true,
+                    None,
+                    Some(&field),
+                    format!("`{name}` looks like a secret; inputs are shown and kept in memory. Put it in a `.env` file of a run configuration"),
+                );
+            }
+        }
+    }
+
+    /// 이름과 앞 단계. 단계마다 앞서 끝나는 단계 전부를 돌려준다.
+    fn order(&mut self) -> BTreeMap<String, BTreeSet<String>> {
+        let flow = self.flow;
+        let mut seen = BTreeSet::new();
+        for step in &flow.steps {
+            if !seen.insert(step.id.as_str()) {
+                self.block(
+                    &step.id,
+                    "id",
+                    format!("two steps are called `{}`", step.id),
+                );
+            }
+        }
+        let mut sound = true;
+        for step in &flow.steps {
+            for need in &step.needs {
+                if !seen.contains(need.as_str()) {
+                    sound = false;
+                    self.block(&step.id, "needs", format!("there is no step `{need}`"));
+                }
+            }
+        }
+        if sound && seen.len() == flow.steps.len() && run_order(flow).is_none() {
+            self.add(
+                true,
+                None,
+                Some("steps"),
+                "the steps wait for each other in a circle; remove one `needs`",
+            );
+        }
+        let mut reach: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for step in &flow.steps {
+            let mut all = BTreeSet::new();
+            let mut todo: Vec<&str> = step.needs.iter().map(String::as_str).collect();
+            while let Some(id) = todo.pop() {
+                if all.insert(id.to_owned())
+                    && let Some(s) = flow.steps.iter().find(|s| s.id == id)
+                {
+                    todo.extend(s.needs.iter().map(String::as_str));
+                }
+            }
+            reach.insert(step.id.clone(), all);
+        }
+        reach
+    }
+
+    fn references(
+        &mut self,
+        step: Option<&str>,
+        field: &str,
+        template: &Template,
+        before: &BTreeSet<&str>,
+        item: bool,
+    ) {
+        let flow = self.flow;
+        for reference in template.references() {
+            let problem = match reference {
+                Reference::Input(name) if !flow.inputs.contains_key(name) => {
+                    Some(format!("{reference}: the flow has no input `{name}`"))
+                }
+                Reference::Item(_) if !item => Some(format!(
+                    "{reference} can be used only in `params` of a query step with `batch`"
+                )),
+                Reference::Step { id, path } => match flow.steps.iter().find(|s| s.id == *id) {
+                    None => Some(format!("{reference}: there is no step `{id}`")),
+                    Some(_) if !before.contains(id.as_str()) => Some(format!(
+                        "{reference}: `{id}` does not run before this step; add it to `needs`"
+                    )),
+                    Some(s) => gives(s, &path[0])
+                        .err()
+                        .map(|why| format!("{reference}: {why}")),
+                },
+                _ => None,
+            };
+            if let Some(message) = problem {
+                self.add(true, step, Some(field), message);
+            }
+        }
+    }
+
+    fn step(&mut self, step: &Step, reach: &BTreeMap<String, BTreeSet<String>>) {
+        let id = step.id.as_str();
+        let before: BTreeSet<&str> = reach
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        if let Some(when) = &step.when {
+            self.references(Some(id), "when", &when.value, &before, false);
+            if when.value.whole().is_none() {
+                self.block(
+                    id,
+                    "when",
+                    "`when.value` must be one value, such as `${steps.a.row_count}`",
+                );
+            }
+        }
+        let changes = match &step.kind {
+            StepKind::Query(q) => q.write,
+            StepKind::Command(_) => true,
+            StepKind::Confirm(_) => false,
+        };
+        if step.retry > 0 && matches!(step.kind, StepKind::Confirm(_)) {
+            self.block(id, "retry", "a `confirm` step is not tried again");
+        } else if step.retry > 0 && changes && !step.idempotent {
+            self.block(
+                id,
+                "retry",
+                "a write or a command is tried again only with `idempotent = true` (running it twice gives the same result)",
+            );
+        }
+        match &step.kind {
+            StepKind::Query(q) => self.query(id, q, &before),
+            StepKind::Command(c) => {
+                match &c.what {
+                    CommandSource::Program {
+                        program,
+                        args,
+                        env,
+                        cwd,
+                    } => {
+                        if program.trim().is_empty() || program.chars().any(char::is_control) {
+                            self.block(
+                                id,
+                                "program",
+                                "`program` is empty or has control characters",
+                            );
+                        }
+                        if program.starts_with('-') {
+                            self.block(id, "program", "`program` must not start with `-`");
+                        }
+                        if has_reference(program) {
+                            self.block(id, "program", "`program` cannot contain `${…}`; which program runs is fixed in the file");
+                        }
+                        if let Some(cwd) = cwd {
+                            if has_reference(cwd) {
+                                self.block(id, "cwd", "`cwd` cannot contain `${…}`");
+                            }
+                            let path = std::path::Path::new(cwd);
+                            if path.is_absolute()
+                                || path
+                                    .components()
+                                    .any(|c| c == std::path::Component::ParentDir)
+                            {
+                                self.block(id, "cwd", "`cwd` must be a folder inside the project, written from the project root");
+                            }
+                        }
+                        for (i, arg) in args.iter().enumerate() {
+                            self.references(Some(id), &format!("args[{i}]"), arg, &before, false);
+                        }
+                        for (name, value) in env {
+                            let field = format!("env.{name}");
+                            if !pw_run::config::valid_env_name(name) {
+                                self.block(
+                                    id,
+                                    &field,
+                                    format!("`{name}` is not an environment variable name"),
+                                );
+                            }
+                            if is_secret_name(name) {
+                                self.block(id, &field, format!("`{name}` looks like a secret; this file is committed. Use `run` with a run configuration that reads a `.env` file"));
+                            }
+                            self.references(Some(id), &field, value, &before, false);
+                        }
+                    }
+                    CommandSource::Saved { config, profile } => {
+                        if has_reference(config) || profile.as_deref().is_some_and(has_reference) {
+                            self.block(id, "run", "`run` and `profile` cannot contain `${…}`");
+                        } else if let Err(why) = self.known.run_config(config, profile.as_deref()) {
+                            self.block(id, "run", why);
+                        }
+                    }
+                }
+                if let Some(stdin) = &c.stdin {
+                    self.references(Some(id), "stdin", stdin, &before, false);
+                }
+            }
+            StepKind::Confirm(c) => {
+                if has_reference(&c.message) {
+                    self.block(
+                        id,
+                        "message",
+                        "`message` cannot contain `${…}`; list values in `show`",
+                    );
+                }
+                for (i, shown) in c.show.iter().enumerate() {
+                    self.references(Some(id), &format!("show[{i}]"), shown, &before, false);
+                }
+            }
+        }
+    }
+
+    fn query(&mut self, id: &str, q: &QueryStep, before: &BTreeSet<&str>) {
+        if let Some(batch) = &q.batch {
+            self.references(Some(id), "batch", batch, before, false);
+            if batch.whole().is_none() {
+                self.block(
+                    id,
+                    "batch",
+                    "`batch` must be one list, such as `${steps.a.rows}`",
+                );
+            }
+        }
+        for (name, param) in &q.params {
+            if let Param::Template(t) = param {
+                self.references(
+                    Some(id),
+                    &format!("params.{name}"),
+                    t,
+                    before,
+                    q.batch.is_some(),
+                );
+            }
+        }
+        if q.expect_rows.is_some() && !q.write {
+            self.block(
+                id,
+                "expect_rows",
+                "`expect_rows` is only for `access = \"write\"`",
+            );
+        }
+        let field = match q.sql {
+            SqlSource::Text(_) => "sql",
+            SqlSource::Saved(_) => "query",
+        };
+        // 연결을 몰라도 자리(`${…}`)는 막는다.
+        if let SqlSource::Text(sql) = &q.sql
+            && has_reference(sql)
+        {
+            self.block(
+                id,
+                field,
+                "SQL cannot contain `${…}`; write a parameter such as `:id` and give its value in `params`",
+            );
+            return;
+        }
+        if has_reference(&q.connection) {
+            self.block(id, "connection", "`connection` cannot contain `${…}`");
+            return;
+        }
+        let dialect = match self.known.connection(&q.connection) {
+            Ok(dialect) => dialect,
+            Err(why) => {
+                self.block(id, "connection", why);
+                return;
+            }
+        };
+        match step_sql(q, dialect, self.known) {
+            Err(why) => self.block(id, field, why),
+            Ok((_, sql)) => {
+                let names = sql.names();
+                for name in &names {
+                    if !q.params.contains_key(*name) {
+                        self.block(
+                            id,
+                            "params",
+                            format!("the SQL uses `:{name}`, but `params` has no `{name}`"),
+                        );
+                    }
+                }
+                for name in q.params.keys() {
+                    if !names.contains(name.as_str()) {
+                        self.block(
+                            id,
+                            "params",
+                            format!("`params` has `{name}`, but the SQL does not use `:{name}`"),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn advice(&mut self) {
+        let flow = self.flow;
+        let Some(order) = run_order(flow) else {
+            return;
+        };
+        let writes: Vec<usize> = (0..order.len())
+            .filter(|i| matches!(&flow.steps[order[*i]].kind, StepKind::Query(q) if q.write))
+            .collect();
+        if writes.len() > 1 {
+            let id = &flow.steps[order[writes[0]]].id;
+            self.add(false, Some(id), None, "the flow writes to a database in more than one step; if a later step fails, this one stays. One write as the last step is safer");
+        } else if let [at] = writes.as_slice()
+            && order[at + 1..]
+                .iter()
+                .any(|i| !matches!(flow.steps[*i].kind, StepKind::Confirm(_)))
+        {
+            let id = &flow.steps[order[*at]].id;
+            self.add(false, Some(id), None, "steps run after this write; if one fails, the write stays. A write as the last step is safer");
+        }
+    }
+}
+
+/// 그 단계의 결과에 있는 칸인가.
+fn gives(step: &Step, field: &str) -> Result<(), String> {
+    let fields: &[&str] = match &step.kind {
+        StepKind::Query(_) => &["rows", "row_count", "affected_rows"],
+        StepKind::Command(c) => match c.output {
+            Output::Text => &["text", "exit_code"],
+            Output::Json => &["json", "exit_code"],
+            Output::None => &["exit_code"],
+        },
+        StepKind::Confirm(_) => {
+            return Err(format!(
+                "`{}` is a `confirm` step, which has no result",
+                step.id
+            ));
+        }
+    };
+    if fields.contains(&field) {
+        return Ok(());
+    }
+    let hint = match &step.kind {
+        StepKind::Command(c) if field == "json" && c.output != Output::Json => {
+            " (set `output = \"json\"` on that step)"
+        }
+        _ => "",
+    };
+    Err(format!(
+        "`{}` gives {}{hint}",
+        step.id,
+        fields
+            .iter()
+            .map(|f| format!("`{f}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ))
+}
+
+#[cfg(test)]
+mod tests;

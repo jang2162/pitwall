@@ -243,6 +243,24 @@ struct Splitter<'a> {
     depth: u32,
     /// 괄호 깊이. PG 는 이것이 0 일 때만 `;` 로 나눈다.
     parens: u32,
+    /// 이름 붙은 매개변수와 방언의 자리 표시(`crate::params`).
+    marks: ParamMarks,
+}
+
+/// 문자열 · 인용 · 주석 밖에서 본 매개변수([`param_marks`]).
+#[derive(Debug, Default)]
+pub(crate) struct ParamMarks {
+    /// `:이름` 의 자리(콜론부터).
+    pub named: Vec<Range<usize>>,
+    /// 방언 자신의 자리 표시(PG `$1`, MySQL · SQLite `?`)의 첫 자리.
+    pub native: Option<usize>,
+}
+
+/// `sql` 의 매개변수 자리. 문장 나누기와 같은 렉서라 문자열 · 주석 · 달러 인용 안의 것은 들지 않는다.
+pub(crate) fn param_marks(dialect: SqlDialect, sql: &str) -> ParamMarks {
+    let mut splitter = Splitter::new(dialect, sql.as_bytes());
+    splitter.scan();
+    splitter.marks
 }
 
 impl<'a> Splitter<'a> {
@@ -257,10 +275,42 @@ impl<'a> Splitter<'a> {
             head: Head::Empty,
             depth: 0,
             parens: 0,
+            marks: ParamMarks::default(),
         }
     }
 
     fn run(mut self) -> Vec<Range<usize>> {
+        self.scan();
+        self.out
+    }
+
+    /// `i` 의 `:` 뒤가 이름이면 매개변수로 적는다. `::`(형 변환) · `a[1:n]`(조각) · `라벨:` 은 아니다.
+    fn note_param(&mut self, i: usize) {
+        match self.b[i] {
+            b':' => {
+                let starts = self
+                    .b
+                    .get(i + 1)
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_');
+                let follows = i
+                    .checked_sub(1)
+                    .is_some_and(|p| self.b[p] == b':' || is_word_byte(self.b[p]));
+                if starts && !follows {
+                    let len = self.b[i + 1..]
+                        .iter()
+                        .take_while(|c| c.is_ascii_alphanumeric() || **c == b'_')
+                        .count();
+                    self.marks.named.push(i..i + 1 + len);
+                }
+            }
+            b'?' if self.dialect != SqlDialect::Postgres => {
+                self.marks.native.get_or_insert(i);
+            }
+            _ => {}
+        }
+    }
+
+    fn scan(&mut self) {
         let n = self.b.len();
         let mut i = 0;
         while i < n {
@@ -313,6 +363,7 @@ impl<'a> Splitter<'a> {
                                 .iter()
                                 .take_while(|c| c.is_ascii_digit())
                                 .count();
+                        self.marks.native.get_or_insert(i);
                         self.mark(i, end)
                     } else {
                         self.word(i)
@@ -327,11 +378,13 @@ impl<'a> Splitter<'a> {
                     self.mark(i, i + 1)
                 }
                 _ if is_word_byte(c) => self.word(i),
-                _ => self.mark(i, i + 1),
+                _ => {
+                    self.note_param(i);
+                    self.mark(i, i + 1)
+                }
             };
         }
         self.finish();
-        self.out
     }
 
     /// `i` 에서 구분자가 시작하면 그 길이. 기본 `;` 는 블록 밖(PG 는 괄호 밖도)에서만 나누고, `DELIMITER` 로 바꾼 구분자는 늘

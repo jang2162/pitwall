@@ -1,0 +1,21 @@
+[package]
+name = "pw-flow"
+description = "Pitwall flows: queries and commands run in order, each using the results of the ones before"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pw-db-sql = { path = "../pw-db-sql" }
+pw-db-types = { path = "../pw-db-types" }
+pw-rpc = { path = "../pw-rpc" }
+pw-run = { path = "../pw-run" }
+# 입력값의 `pattern`. 크기 상한을 건다. pw-run 과 같은 버전.
+regex = "1.13.1"
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"] }
+# 흐름 파일은 읽기만 하고 고쳐 쓰지 않는다(글을 통째로 저장한다). pw-lsp 와 같은 버전.
+toml = "1.1.8"

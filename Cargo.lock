@@ -5944,6 +5944,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pw-flow"
+version = "0.3.0-preview.2"
+dependencies = [
+ "pw-db-sql",
+ "pw-db-types",
+ "pw-rpc",
+ "pw-run",
+ "regex",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "specta",
+ "toml 1.1.8+spec-1.1.0",
+]
+
+[[package]]
 name = "pw-fs"
 version = "0.3.0"
 dependencies = [

@@ -1,0 +1,622 @@
+//! 흐름 파일(25-flow-plan.md 「파일」). 읽기만 한다 — 저장은 글을 통째로 쓴다.
+//!
+//! 모르는 `schema` 와 모르는 칸은 오류다. 뒤 판이 더한 칸의 뜻을 모르는 채 돌리거나 지우지 않는다.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::value::Template;
+
+/// 이 판이 읽는 `schema`.
+pub const SCHEMA: i64 = 1;
+/// 파일의 크기 상한.
+pub const MAX_BYTES: usize = 256 * 1024;
+pub const MAX_STEPS: usize = 100;
+pub const MAX_RETRY: u32 = 5;
+const TIMEOUT_MAX: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// 쓸 수 없는 파일의 까닭.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileError {
+    /// 더 새로운 Pitwall 이 만든 파일.
+    Newer {
+        schema: i64,
+    },
+    Invalid(String),
+}
+
+impl std::fmt::Display for FileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Newer { schema } => write!(
+                f,
+                "this flow uses schema {schema}, which this version of Pitwall does not know (it knows {SCHEMA})"
+            ),
+            Self::Invalid(why) => f.write_str(why),
+        }
+    }
+}
+
+/// 읽은 흐름.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Flow {
+    pub name: String,
+    pub description: Option<String>,
+    pub inputs: BTreeMap<String, Input>,
+    /// 파일에 적힌 차례.
+    pub steps: Vec<Step>,
+    pub outputs: BTreeMap<String, Template>,
+}
+
+/// One input of a flow.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Input {
+    #[serde(rename = "type")]
+    pub kind: InputKind,
+    #[serde(default)]
+    pub label: Option<String>,
+    /// A regular expression the whole text must match (only for `string`).
+    #[serde(default)]
+    pub pattern: Option<String>,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    #[specta(type = Option<pw_rpc::JsonValue>)]
+    pub default: Option<Value>,
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum InputKind {
+    String,
+    Integer,
+    Number,
+    Boolean,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub id: String,
+    pub name: Option<String>,
+    pub needs: Vec<String>,
+    pub when: Option<When>,
+    pub timeout: Option<Duration>,
+    pub retry: u32,
+    /// 두 번 돌려도 결과가 같다고 사람이 적었다.
+    pub idempotent: bool,
+    pub kind: StepKind,
+}
+
+impl Step {
+    /// 사람이 보는 이름.
+    pub fn title(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.id)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum StepKind {
+    Query(QueryStep),
+    Command(CommandStep),
+    Confirm(ConfirmStep),
+}
+
+impl StepKind {
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Self::Query(_) => "query",
+            Self::Command(_) => "command",
+            Self::Confirm(_) => "confirm",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct QueryStep {
+    pub connection: String,
+    pub sql: SqlSource,
+    pub write: bool,
+    pub params: BTreeMap<String, Param>,
+    pub batch: Option<Template>,
+    pub expect_rows: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SqlSource {
+    Text(String),
+    /// 저장한 쿼리의 id.
+    Saved(String),
+}
+
+/// 매개변수 하나. 글이면 값의 자리가 들 수 있고, 그 밖은 적은 그대로다.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Param {
+    Template(Template),
+    Literal(Value),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CommandStep {
+    pub what: CommandSource,
+    pub stdin: Option<Template>,
+    pub output: Output,
+    pub allow_leading_dash: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum CommandSource {
+    Program {
+        program: String,
+        args: Vec<Template>,
+        env: BTreeMap<String, Template>,
+        /// 프로젝트 루트 기준.
+        cwd: Option<String>,
+    },
+    /// 저장한 실행 구성.
+    Saved {
+        config: String,
+        profile: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Output {
+    #[default]
+    Text,
+    Json,
+    None,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfirmStep {
+    pub message: String,
+    pub show: Vec<Template>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct When {
+    pub value: Template,
+    pub op: Op,
+    pub than: Value,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum Op {
+    #[serde(rename = "==")]
+    Eq,
+    #[serde(rename = "!=")]
+    Ne,
+    #[serde(rename = ">")]
+    Gt,
+    #[serde(rename = ">=")]
+    Ge,
+    #[serde(rename = "<")]
+    Lt,
+    #[serde(rename = "<=")]
+    Le,
+}
+
+impl When {
+    /// 견준다. 크고 작음은 수끼리만이다 — 글자끼리의 크기는 사람이 뜻한 것이 아닐 때가 많다(`"10" < "9"`).
+    pub fn holds(&self, value: &Value) -> Result<bool, String> {
+        let number = |v: &Value| match v {
+            Value::Number(n) => n.as_f64(),
+            // DB 의 큰 정수와 소수는 글자로 온다.
+            Value::String(s) => s.parse::<f64>().ok().filter(|n| n.is_finite()),
+            _ => None,
+        };
+        let ordered = || match (number(value), number(&self.than)) {
+            (Some(a), Some(b)) => Ok((a, b)),
+            _ => Err("`when` compares sizes of numbers only".to_owned()),
+        };
+        let same = || match (value, &self.than) {
+            (Value::Number(_), _) | (_, Value::Number(_)) => {
+                matches!((number(value), number(&self.than)), (Some(a), Some(b)) if a == b)
+            }
+            (a, b) => a == b,
+        };
+        Ok(match self.op {
+            Op::Eq => same(),
+            Op::Ne => !same(),
+            Op::Gt => ordered().map(|(a, b)| a > b)?,
+            Op::Ge => ordered().map(|(a, b)| a >= b)?,
+            Op::Lt => ordered().map(|(a, b)| a < b)?,
+            Op::Le => ordered().map(|(a, b)| a <= b)?,
+        })
+    }
+}
+
+// --- 파일의 꼴 --------------------------------------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawFlow {
+    #[serde(rename = "schema")]
+    _schema: i64,
+    name: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    inputs: BTreeMap<String, RawInput>,
+    #[serde(default)]
+    steps: Vec<RawStep>,
+    #[serde(default)]
+    outputs: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawInput {
+    #[serde(rename = "type")]
+    kind: InputKind,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    pattern: Option<String>,
+    #[serde(default)]
+    required: bool,
+    #[serde(default)]
+    default: Option<Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWhen {
+    value: String,
+    op: Op,
+    than: Value,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+struct RawStep {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    name: Option<String>,
+    needs: Vec<String>,
+    when: Option<RawWhen>,
+    timeout: Option<String>,
+    retry: Option<u32>,
+    idempotent: Option<bool>,
+    // query
+    connection: Option<String>,
+    sql: Option<String>,
+    query: Option<String>,
+    access: Option<String>,
+    params: Option<BTreeMap<String, Value>>,
+    batch: Option<String>,
+    expect_rows: Option<u64>,
+    // command
+    program: Option<String>,
+    args: Option<Vec<String>>,
+    env: Option<BTreeMap<String, String>>,
+    cwd: Option<String>,
+    run: Option<String>,
+    profile: Option<String>,
+    stdin: Option<String>,
+    output: Option<Output>,
+    allow_leading_dash: Option<bool>,
+    // confirm
+    message: Option<String>,
+    show: Option<Vec<String>>,
+}
+
+impl RawStep {
+    /// 이 종류의 것이 아닌데 적힌 칸.
+    fn misplaced(&self, kind: &str) -> Option<&'static str> {
+        let fields = [
+            ("query", "connection", self.connection.is_some()),
+            ("query", "sql", self.sql.is_some()),
+            ("query", "query", self.query.is_some()),
+            ("query", "access", self.access.is_some()),
+            ("query", "params", self.params.is_some()),
+            ("query", "batch", self.batch.is_some()),
+            ("query", "expect_rows", self.expect_rows.is_some()),
+            ("command", "program", self.program.is_some()),
+            ("command", "args", self.args.is_some()),
+            ("command", "env", self.env.is_some()),
+            ("command", "cwd", self.cwd.is_some()),
+            ("command", "run", self.run.is_some()),
+            ("command", "profile", self.profile.is_some()),
+            ("command", "stdin", self.stdin.is_some()),
+            ("command", "output", self.output.is_some()),
+            (
+                "command",
+                "allow_leading_dash",
+                self.allow_leading_dash.is_some(),
+            ),
+            ("confirm", "message", self.message.is_some()),
+            ("confirm", "show", self.show.is_some()),
+        ];
+        fields
+            .into_iter()
+            .find(|(owner, _, set)| *set && *owner != kind)
+            .map(|(_, field, _)| field)
+    }
+}
+
+/// 흐름 id(= 파일 이름). 실행 구성과 같은 규칙이다 — `.` 이 없어 `<id>.layout.toml` 과 겹치지 않는다.
+pub fn valid_id(id: &str) -> bool {
+    pw_run::config::valid_id(id)
+}
+
+/// 단계 · 입력의 이름. 값의 자리(`${steps.<id>.…}`)에 그대로 들어간다.
+fn valid_name(name: &str) -> bool {
+    name.len() <= 64
+        && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// `10s` · `5m` · `1h`.
+fn duration(text: &str) -> Option<Duration> {
+    let split = text.find(|c: char| !c.is_ascii_digit())?;
+    let (number, unit) = text.split_at(split);
+    let number: u64 = number.parse().ok()?;
+    let seconds = match unit {
+        "s" => number,
+        "m" => number.checked_mul(60)?,
+        "h" => number.checked_mul(3600)?,
+        _ => return None,
+    };
+    let d = Duration::from_secs(seconds);
+    (!d.is_zero() && d <= TIMEOUT_MAX).then_some(d)
+}
+
+/// 파일의 글을 읽는다. 뜻의 검사(순환, 없는 연결 등)는 [`crate::check`] 다.
+pub fn parse(text: &str) -> Result<Flow, FileError> {
+    let invalid = FileError::Invalid;
+    if text.len() > MAX_BYTES {
+        return Err(invalid(format!(
+            "the file is larger than {} KiB",
+            MAX_BYTES / 1024
+        )));
+    }
+    let table: toml::Table = text
+        .parse()
+        .map_err(|e: toml::de::Error| invalid(e.to_string()))?;
+    match table.get("schema").map(|v| v.as_integer()) {
+        Some(Some(SCHEMA)) => {}
+        Some(Some(schema)) if schema > SCHEMA => return Err(FileError::Newer { schema }),
+        None => return Err(invalid(format!("`schema = {SCHEMA}` is missing"))),
+        _ => return Err(invalid(format!("`schema` must be {SCHEMA}"))),
+    }
+    let raw: RawFlow = toml::from_str(text).map_err(|e| invalid(e.to_string()))?;
+    flow(raw).map_err(invalid)
+}
+
+fn flow(raw: RawFlow) -> Result<Flow, String> {
+    if raw.name.trim().is_empty() || raw.name.chars().any(char::is_control) {
+        return Err("`name` is empty or has control characters".to_owned());
+    }
+    if raw.steps.is_empty() {
+        return Err("the flow has no `[[steps]]`".to_owned());
+    }
+    if raw.steps.len() > MAX_STEPS {
+        return Err(format!("a flow has at most {MAX_STEPS} steps"));
+    }
+    let mut inputs = BTreeMap::new();
+    for (name, input) in raw.inputs {
+        if !valid_name(&name) {
+            return Err(format!(
+                "input name `{name}` must be letters, digits, `-` or `_`"
+            ));
+        }
+        inputs.insert(
+            name,
+            Input {
+                kind: input.kind,
+                label: input.label,
+                pattern: input.pattern,
+                required: input.required,
+                default: input.default,
+            },
+        );
+    }
+    let steps = raw.steps.into_iter().map(step).collect::<Result<_, _>>()?;
+    let outputs = raw
+        .outputs
+        .into_iter()
+        .map(|(name, text)| {
+            let t = Template::parse(&text).map_err(|e| format!("output `{name}`: {e}"))?;
+            Ok((name, t))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(Flow {
+        name: raw.name,
+        description: raw.description,
+        inputs,
+        steps,
+        outputs,
+    })
+}
+
+fn step(mut raw: RawStep) -> Result<Step, String> {
+    let id = std::mem::take(&mut raw.id);
+    if !valid_name(&id) {
+        return Err(format!(
+            "step id `{id}` must start with a letter and have only letters, digits, `-` or `_`"
+        ));
+    }
+    let at = |why: String| format!("step `{id}`: {why}");
+    let field = |name: &str, text: &str| {
+        Template::parse(text).map_err(|e| format!("step `{id}`: `{name}`: {e}"))
+    };
+    let kind = raw.kind.clone();
+    if !matches!(kind.as_str(), "query" | "command" | "confirm") {
+        return Err(at(format!(
+            "`type` is `{kind}`; it must be `query`, `command` or `confirm`"
+        )));
+    }
+    if let Some(name) = raw.misplaced(&kind) {
+        return Err(at(format!("a `{kind}` step has no `{name}`")));
+    }
+    let when = raw
+        .when
+        .as_ref()
+        .map(|w| {
+            Ok::<_, String>(When {
+                value: field("when.value", &w.value)?,
+                op: w.op,
+                than: w.than.clone(),
+            })
+        })
+        .transpose()?;
+    let timeout = raw
+        .timeout
+        .as_deref()
+        .map(|t| {
+            duration(t).ok_or_else(|| {
+                at(format!(
+                    "`timeout` is `{t}`; write a number with `s`, `m` or `h`, up to `24h`"
+                ))
+            })
+        })
+        .transpose()?;
+    let retry = raw.retry.unwrap_or(0);
+    if retry > MAX_RETRY {
+        return Err(at(format!("`retry` is at most {MAX_RETRY}")));
+    }
+    let step_kind = match kind.as_str() {
+        "query" => {
+            let sql = match (raw.sql.take(), raw.query.take()) {
+                (Some(sql), None) => SqlSource::Text(sql),
+                (None, Some(id)) => SqlSource::Saved(id),
+                _ => {
+                    return Err(at(
+                        "write either `sql` or `query` (a saved query)".to_owned()
+                    ));
+                }
+            };
+            let write = match raw.access.as_deref() {
+                None | Some("read") => false,
+                Some("write") => true,
+                Some(other) => {
+                    return Err(at(format!(
+                        "`access` is `{other}`; it must be `read` or `write`"
+                    )));
+                }
+            };
+            let mut params = BTreeMap::new();
+            for (name, value) in raw.params.take().unwrap_or_default() {
+                let param = match value {
+                    Value::String(text) => {
+                        Param::Template(field(&format!("params.{name}"), &text)?)
+                    }
+                    Value::Array(_) | Value::Object(_) => {
+                        return Err(at(format!("`params.{name}` must be a single value")));
+                    }
+                    literal => Param::Literal(literal),
+                };
+                params.insert(name, param);
+            }
+            StepKind::Query(QueryStep {
+                connection: raw
+                    .connection
+                    .take()
+                    .ok_or_else(|| at("`connection` is missing".to_owned()))?,
+                sql,
+                write,
+                params,
+                batch: raw
+                    .batch
+                    .as_deref()
+                    .map(|t| field("batch", t))
+                    .transpose()?,
+                expect_rows: raw.expect_rows,
+            })
+        }
+        "command" => {
+            let what = match (raw.program.take(), raw.run.take()) {
+                (Some(program), None) => {
+                    if raw.profile.is_some() {
+                        return Err(at("`profile` goes with `run`".to_owned()));
+                    }
+                    CommandSource::Program {
+                        program,
+                        args: raw
+                            .args
+                            .take()
+                            .unwrap_or_default()
+                            .iter()
+                            .map(|a| field("args", a))
+                            .collect::<Result<_, _>>()?,
+                        env: raw
+                            .env
+                            .take()
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|(k, v)| {
+                                Ok::<_, String>((k.clone(), field(&format!("env.{k}"), &v)?))
+                            })
+                            .collect::<Result<_, _>>()?,
+                        cwd: raw.cwd.take(),
+                    }
+                }
+                (None, Some(config)) => {
+                    if raw.args.is_some() || raw.env.is_some() || raw.cwd.is_some() {
+                        return Err(at(
+                            "a step that uses `run` takes its arguments, environment and folder from that configuration"
+                                .to_owned(),
+                        ));
+                    }
+                    CommandSource::Saved {
+                        config,
+                        profile: raw.profile.take(),
+                    }
+                }
+                _ => {
+                    return Err(at(
+                        "write either `program` or `run` (a run configuration)".to_owned()
+                    ));
+                }
+            };
+            StepKind::Command(CommandStep {
+                what,
+                stdin: raw
+                    .stdin
+                    .as_deref()
+                    .map(|t| field("stdin", t))
+                    .transpose()?,
+                output: raw.output.unwrap_or_default(),
+                allow_leading_dash: raw.allow_leading_dash.unwrap_or(false),
+            })
+        }
+        _ => StepKind::Confirm(ConfirmStep {
+            message: raw
+                .message
+                .take()
+                .filter(|m| !m.trim().is_empty())
+                .ok_or_else(|| at("`message` is missing".to_owned()))?,
+            show: raw
+                .show
+                .take()
+                .unwrap_or_default()
+                .iter()
+                .map(|t| field("show", t))
+                .collect::<Result<_, _>>()?,
+        }),
+    };
+    Ok(Step {
+        id: id.clone(),
+        name: raw.name,
+        needs: raw.needs,
+        when,
+        timeout,
+        retry,
+        idempotent: raw.idempotent.unwrap_or(false),
+        kind: step_kind,
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests;
