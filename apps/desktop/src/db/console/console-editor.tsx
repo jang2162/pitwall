@@ -28,6 +28,7 @@ import { editing } from "../../editor/extensions/editing";
 import { highlight } from "../../editor/extensions/highlight";
 import { navigation } from "../../editor/extensions/navigation";
 import { readOnly as readOnlyFeature } from "../../editor/extensions/read-only";
+import { textDrag } from "../../editor/extensions/text-drag";
 import { theme } from "../../editor/extensions/theme";
 import {
   createSyntaxSessions,
@@ -62,6 +63,7 @@ const CONSOLE_FEATURES: readonly EditorFeature[] = [
   theme,
   highlight,
   editing,
+  textDrag,
   navigation,
   readOnlyFeature,
 ];

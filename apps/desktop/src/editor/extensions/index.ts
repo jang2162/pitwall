@@ -52,6 +52,7 @@ import { multiCursor } from "./multi-cursor";
 import { navigation } from "./navigation";
 import { operations } from "./operations";
 import { readOnly } from "./read-only";
+import { textDrag } from "./text-drag";
 import { theme } from "./theme";
 
 /** 문서의 undo 기록(../live-text.ts). 뷰가 아니라 문서에 있어 탭 사이 · 뷰를 다시 만든 뒤에도 이어진다. */
@@ -150,6 +151,7 @@ export const EDITOR_FEATURES: readonly EditorFeature[] = [
   operations,
   lsp,
   multiCursor,
+  textDrag,
   navigation,
 ];
 

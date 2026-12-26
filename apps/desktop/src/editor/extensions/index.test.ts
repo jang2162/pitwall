@@ -53,6 +53,7 @@ it("assembles one extension per feature, in list order", () => {
     "operations",
     "lsp",
     "multiCursor",
+    "textDrag",
     "navigation",
   ]);
   const seen: string[] = [];
