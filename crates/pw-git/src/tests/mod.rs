@@ -11,6 +11,8 @@ mod worktree;
 #[cfg(unix)]
 mod cli;
 #[cfg(unix)]
+mod names;
+#[cfg(unix)]
 mod untrusted;
 #[cfg(unix)]
 mod watch;
