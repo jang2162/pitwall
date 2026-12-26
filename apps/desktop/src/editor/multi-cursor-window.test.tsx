@@ -32,7 +32,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { act, endTest, it } from "../test-support/ended-test";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
-import { MAX_OCCURRENCES } from "./extensions/multi-cursor";
+import { MAX_CURSORS } from "./extensions/multi-cursor";
 import type { fakeSyntaxServer } from "./syntax-testing";
 import { withTooltips } from "../test-support/editor-tooltips";
 
@@ -247,7 +247,7 @@ const native = {
 const WORDS = "/work/demo/words.py";
 /** 가운데 줄이 짧다(사각 선택이 지나간다). */
 const BLOCK = "/work/demo/block.py";
-/** 모든 일치 선택의 상한(`MAX_OCCURRENCES`)을 넘는 낱말(400 줄). */
+/** 모든 일치 선택의 상한(`MAX_CURSORS`)을 넘는 낱말(1100 줄). */
 const MANY = "/work/demo/many.py";
 /** 커서 셋을 둘 같은 줄 셋. */
 const ROWS = "/work/demo/rows.py";
@@ -267,7 +267,7 @@ beforeEach(() => {
     [WORDS, "foo = 1\nbar = foo\nfoobar = foo\n"],
     [BLOCK, "abcdef\nab\nabcdef\n"],
     [ROWS, "a\nb\nc\n"],
-    [MANY, "foo\n".repeat(400)],
+    [MANY, "foo\n".repeat(1100)],
   ]);
   host.settings = {};
   host.subscribers = [];
@@ -506,16 +506,28 @@ it("drags a rectangle with ⌥ (or in column mode), and ⌥⇧+click — not ⌘
     Object.defineProperty(e, "target", { value: target });
     return e;
   };
-  const rectangular = (init: MouseEventInit) =>
+  // 배치가 없는 환경이라 자리는 정해 준다. 이 시험은 어떤 누름을 누가 받는지만 본다 — 실제 자리는 perf/screens/carets.mjs.
+  vi.spyOn(view(), "posAtCoords").mockReturnValue(9 as never);
+  const styles = (init: MouseEventInit) =>
     view()
       .state.facet(EditorView.mouseSelectionStyle)
-      .some((style) => style(view(), fakeTarget(press(init))) !== null);
+      .map((style) => style(view(), fakeTarget(press(init))))
+      .filter((style) => style !== null);
+  const added = (init: MouseEventInit) =>
+    styles(init)[0]!.get(fakeTarget(press(init)), init.shiftKey ?? false, false).ranges.length;
+  const rectangular = (init: MouseEventInit) => styles(init).length > 0;
   const addsRange = (init: MouseEventInit) =>
     view().state.facet(EditorView.clickAddsSelectionRange)[0]!(press(init));
   expect(rectangular({ altKey: true })).toBe(true);
-  expect(rectangular({ altKey: true, shiftKey: true })).toBe(false);
   expect(rectangular({})).toBe(false);
-  expect(addsRange({ altKey: true, shiftKey: true })).toBe(true);
+  // ⌥⇧+클릭 은 누른 자리에 커서를 하나 더한다. 있던 커서를 누르면 뺀다.
+  expect(added({ altKey: true, shiftKey: true })).toBe(2);
+  await act(async () =>
+    view().dispatch({
+      selection: EditorSelection.create([EditorSelection.cursor(1), EditorSelection.cursor(9)]),
+    }),
+  );
+  expect(added({ altKey: true, shiftKey: true })).toBe(1);
   expect(addsRange({ metaKey: true })).toBe(false);
   expect(addsRange({ ctrlKey: true })).toBe(false);
   await keydown({ code: "Digit8", key: "*", metaKey: true, shiftKey: true });
@@ -656,13 +668,15 @@ it("undoes and redoes an edit made at three cursors in one step, cursors include
 
 it("selects the occurrences around the caret when ⌃⌘G stops at the cap, and says so", async () => {
   await mount();
-  await open(MANY, 351, 1);
+  await open(MANY, 1051, 1);
   await ctrl("KeyG", { metaKey: true });
-  expect(view().state.selection.ranges).toHaveLength(MAX_OCCURRENCES);
-  // 커서 자리(351행)의 일치가 주 범위다 — 타이핑이 보이는 자리에서 시작한다.
-  expect(view().state.doc.lineAt(view().state.selection.main.from).number).toBe(351);
+  expect(view().state.selection.ranges).toHaveLength(MAX_CURSORS);
+  // 커서 자리(1051행)의 일치가 주 범위다 — 타이핑이 보이는 자리에서 시작한다.
+  expect(view().state.doc.lineAt(view().state.selection.main.from).number).toBe(1051);
+  // 수는 UI 언어로 쓴다(1,000).
+  const cap = MAX_CURSORS.toLocaleString("ko");
   expect(document.body.textContent).toContain(
-    `일치 항목이 ${MAX_OCCURRENCES}개를 넘어 커서 주변 ${MAX_OCCURRENCES}곳만 선택했습니다`,
+    `일치 항목이 ${cap}개를 넘어 커서 주변 ${cap}곳만 선택했습니다`,
   );
 });
 
@@ -736,6 +750,65 @@ it("types hangul through an IME composition at all three cursors", async () => {
     [3, 3],
     [7, 7],
     [11, 11],
+  ]);
+});
+
+// 앱의 WebKit(WKWebView)은 두벌식을 조합 이벤트 없이, 앞 글자를 바꾸며 넣는다(terminal/xterm-ime.ts 머리 주석).
+it("types hangul at every cursor when the input method replaces the letter before the caret", async () => {
+  await mount();
+  await open(ROWS, 1, 2);
+  await act(async () =>
+    view().dispatch({
+      selection: EditorSelection.create([1, 3, 5].map((p) => EditorSelection.cursor(p))),
+    }),
+  );
+  for (const [i, data] of ["ㄱ", "가", "간", "가나"].entries())
+    await act(async () => {
+      const text = view().contentDOM.querySelector(".cm-line")!.firstChild as Text;
+      text.data = `a${data}`;
+      document.getSelection()!.collapse(text, text.data.length);
+      view().contentDOM.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          data,
+          inputType: i === 0 ? "insertText" : "insertReplacementText",
+        }),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  expect(view().state.doc.toString()).toBe("a가나\nb가나\nc가나\n");
+  // 한 번에 되돌리고, 커서 셋이 제자리로 온다.
+  await keydown({ code: "KeyZ", key: "z", metaKey: true }, view().contentDOM);
+  expect(view().state.doc.toString()).toBe("a\nb\nc\n");
+  expect(ranges()).toEqual([
+    [1, 1],
+    [3, 3],
+    [5, 5],
+  ]);
+});
+
+it("puts a cursor at the end of each selected line with ⌥⇧G and skips an occurrence with ⌘G", async () => {
+  await mount();
+  await open(WORDS, 1, 1);
+  await act(async () => view().dispatch({ selection: { anchor: 0, head: 20 } }));
+  await keydown({ code: "KeyG", key: "˝", altKey: true, shiftKey: true });
+  expect(ranges()).toEqual([
+    [7, 7],
+    [17, 17],
+    [30, 30],
+  ]);
+  await act(async () => view().dispatch({ selection: { anchor: 1 } }));
+  await ctrl("KeyG");
+  await ctrl("KeyG");
+  await keydown({ code: "KeyG", key: "g", metaKey: true });
+  expect(ranges()).toEqual([
+    [0, 3],
+    [27, 30],
+  ]);
+  await keydown({ code: "KeyG", key: "g", metaKey: true, shiftKey: true });
+  expect(ranges()).toEqual([
+    [0, 3],
+    [14, 17],
   ]);
 });
 

@@ -29,6 +29,8 @@ menu-cut = Cut
 menu-copy = Copy
 menu-paste = Paste
 menu-select-all = Select All
+# Submenu of the multiple caret commands
+menu-carets = Carets
 
 menu-next-project-tab = Next Project Tab
 menu-previous-project-tab = Previous Project Tab

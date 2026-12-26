@@ -208,10 +208,15 @@ action-editor-move-line-up = 줄을 위로 이동
 action-editor-move-line-down = 줄을 아래로 이동
 action-editor-comment-line = 줄 주석 전환
 action-editor-select-next-occurrence = 다음 일치 항목에 커서 추가
+action-editor-skip-occurrence = 다음 일치 항목 건너뛰기
+action-editor-unskip-occurrence = 건너뛴 일치 항목으로 돌아가기
 action-editor-unselect-occurrence = 마지막에 추가한 커서 해제
 action-editor-select-all-occurrences = 모든 일치 항목 선택
 action-editor-add-cursor-above = 위 줄에 커서 추가
 action-editor-add-cursor-below = 아래 줄에 커서 추가
+action-editor-add-cursors-to-line-ends = 선택한 줄 끝마다 커서 추가
+action-editor-next-cursor = 다음 커서로 이동
+action-editor-previous-cursor = 이전 커서로 이동
 action-editor-toggle-column-mode = 컬럼 선택 모드
 action-editor-single-cursor = 커서 하나만 남기기
 # 언어 서버의 자동완성 · 시그니처 도움말(M4-11)
@@ -219,6 +224,8 @@ action-editor-completion = 자동완성
 action-editor-parameter-info = 시그니처 도움말
 # $cap: 모든 일치 선택의 상한(멀티 커서, M4-14)
 editor-occurrences-capped = 일치 항목이 { $cap }개를 넘어 커서 주변 { $cap }곳만 선택했습니다
+# $cap: 둘 수 있는 커서 수
+editor-cursors-capped = 커서는 { $cap }개까지 추가할 수 있습니다
 action-editor-open-as-text = 텍스트로 열기
 action-editor-open-as-hex = hex로 열기
 action-editor-open-as-default = 기본 뷰어로 열기

@@ -87,8 +87,51 @@ const REDO_ACTION: &str = "editor.redo";
 #[cfg(target_os = "macos")]
 const CLI_INSTALL_ACTION: &str = "cli.install";
 
+/// 편집 메뉴 「커서」 의 액션과 메시지 id(액션 검색과 같은 글 — `project.ftl`). `None` 은 구분선. 웹뷰의 같은 액션은
+/// `src/editor/multi-cursor-actions.ts`. 두 번 돌면 결과가 달라지지만(커서가 둘 늘어난다) 단축키를 걸지 않아([`shows_key`]) 메뉴에서
+/// 고른 한 번만 온다.
+const CARET_ITEMS: [Option<(&str, &str)>; 14] = [
+    Some((
+        "editor.selectNextOccurrence",
+        "action-editor-select-next-occurrence",
+    )),
+    Some(("editor.skipOccurrence", "action-editor-skip-occurrence")),
+    Some(("editor.unskipOccurrence", "action-editor-unskip-occurrence")),
+    Some((
+        "editor.unselectOccurrence",
+        "action-editor-unselect-occurrence",
+    )),
+    Some((
+        "editor.selectAllOccurrences",
+        "action-editor-select-all-occurrences",
+    )),
+    None,
+    Some(("editor.addCursorAbove", "action-editor-add-cursor-above")),
+    Some(("editor.addCursorBelow", "action-editor-add-cursor-below")),
+    Some((
+        "editor.addCursorsToLineEnds",
+        "action-editor-add-cursors-to-line-ends",
+    )),
+    None,
+    Some(("editor.nextCursor", "action-editor-next-cursor")),
+    Some(("editor.previousCursor", "action-editor-previous-cursor")),
+    Some((
+        "editor.toggleColumnMode",
+        "action-editor-toggle-column-mode",
+    )),
+    Some(("editor.singleCursor", "action-editor-single-cursor")),
+];
+
 /// 메뉴에서 고른 웹뷰 액션을 포커스된 창에 보내는 이벤트. `src/keymap/native.ts` 의 `MENU_ACTION_EVENT`.
 pub const MENU_ACTION_EVENT: &str = "keymap://run-action";
+
+fn caret_label(action: &str) -> Option<&'static str> {
+    CARET_ITEMS
+        .iter()
+        .flatten()
+        .find(|(id, _)| *id == action)
+        .map(|(_, label)| *label)
+}
 
 /// 키맵 액션 메뉴 항목의 메시지 id.
 fn action_label(action: &str) -> Option<&'static str> {
@@ -108,19 +151,21 @@ fn action_label(action: &str) -> Option<&'static str> {
         REDO_ACTION => "menu-redo",
         #[cfg(target_os = "macos")]
         CLI_INSTALL_ACTION => "menu-install-shell-command",
-        _ => return None,
+        _ => return caret_label(action),
     })
 }
 
 /// 이 항목에 단축키를 거는가. macOS 의 ⌘` 는 메뉴에 걸지 않으면 OS 의 창 돌리기가 가져간다. 페이지가 처리한 키는 메뉴로 오지 않으므로
 /// (`tab_keys.rs`) 한 눌림이 두 번 돌지 않는다. 다른 OS 는 그 차례를 재지 않았고, 탭이 바뀐 뒤 온 둘째는 웹뷰의 가드(웹뷰마다 따로다)가
-/// 거르지 못한다 — 메뉴에 걸지 않고 웹뷰만 받는다.
+/// 거르지 못한다 — 메뉴에 걸지 않고 웹뷰만 받는다. 커서의 키는 에디터의 글자 영역에서만 도는데 메뉴의 키는 자리를 가리지 못한다 — 걸면
+/// 파일 트리에서 누른 ⌃G 가 보이지 않는 커서를 더한다.
 fn shows_key(id: &str) -> bool {
-    cfg!(target_os = "macos")
-        || !matches!(
-            id,
-            NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB | MOVE_TO_NEW_WINDOW
-        )
+    caret_label(id).is_none()
+        && (cfg!(target_os = "macos")
+            || !matches!(
+                id,
+                NEW_TAB | CLOSE_TAB | NEXT_TAB | PREVIOUS_TAB | MOVE_TO_NEW_WINDOW
+            ))
 }
 
 /// 단축키를 누르고 있어 되풀이된 메뉴 이벤트를 버리는 항목인가: 키맵 액션과 「종료」. 키맵 엔진이 반복 keydown 을 다루는 것과 같다 — 반복을
@@ -588,6 +633,21 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             PredefinedMenuItem::select_all(app, Some(&t("menu-select-all")))?,
         ),
     ];
+    let caret_items = CARET_ITEMS
+        .iter()
+        .flatten()
+        .map(|(id, label)| MenuItem::with_id(app, *id, t(label), true, None::<&str>))
+        .collect::<tauri::Result<Vec<_>>>()?;
+    let caret_menu = Submenu::new(app, t("menu-carets"), true)?;
+    {
+        let mut made = caret_items.iter();
+        for item in &CARET_ITEMS {
+            match item.and_then(|_| made.next()) {
+                Some(item) => caret_menu.append(item)?,
+                None => caret_menu.append(&PredefinedMenuItem::separator(app)?)?,
+            }
+        }
+    }
     let edit_menu = {
         #[cfg(target_os = "macos")]
         let [(_, undo), (_, redo)] = &history_items;
@@ -606,6 +666,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 &copy.1,
                 &paste.1,
                 &select_all.1,
+                &PredefinedMenuItem::separator(app)?,
+                &caret_menu,
             ],
         )?
     };
@@ -682,6 +744,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     }
     item("menu-file", Labeled::Submenu(file_menu.clone()));
     item("menu-edit", Labeled::Submenu(edit_menu.clone()));
+    item("menu-carets", Labeled::Submenu(caret_menu.clone()));
     item("menu-window", Labeled::Submenu(window_menu.clone()));
     item("menu-help", Labeled::Submenu(help_menu.clone()));
     for (id, made) in edit_items.into_iter().chain(window_items) {
@@ -709,6 +772,11 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         (window_menu.clone(), previous_tab),
         (window_menu.clone(), move_to_new_window),
     ];
+    entries.extend(
+        caret_items
+            .into_iter()
+            .map(|item| (caret_menu.clone(), item)),
+    );
     #[cfg(target_os = "macos")]
     entries.push((settings_parent, cli_install));
     #[cfg(not(target_os = "macos"))]
@@ -760,7 +828,11 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             let _ = run_in_focused_window(app, event.id().as_ref());
             Ok(())
         }
-        // 포커스된 창이 없으면 되돌릴 에디터가 없다.
+        // 포커스된 창이 없으면 에디터가 없다.
+        id if caret_label(id).is_some() => {
+            let _ = run_in_focused_window(app, id);
+            Ok(())
+        }
         #[cfg(not(target_os = "macos"))]
         UNDO_ACTION | REDO_ACTION => {
             let _ = run_in_focused_window(app, event.id().as_ref());
@@ -881,6 +953,23 @@ mod tests {
         for id in [NEW_WINDOW, COPY_DIAGNOSTICS, CHECK_UPDATES] {
             assert!(!ignores_repeat(id), "{id}");
         }
+    }
+
+    /// 「커서」 항목은 단축키 없이 두 언어의 글을 갖는다 — 메시지가 없으면 메뉴에 id 가 보인다.
+    #[test]
+    fn the_caret_items_have_a_label_in_both_languages_and_no_key() {
+        let texts = [
+            include_str!("../../../../extensions/i18n-default/i18n/en/project.ftl"),
+            include_str!("../../../../extensions/i18n-default/i18n/ko/project.ftl"),
+        ];
+        for (id, label) in CARET_ITEMS.iter().flatten() {
+            assert!(!shows_key(id), "{id}");
+            assert_eq!(action_label(id), Some(*label));
+            for text in texts {
+                assert!(text.contains(&format!("\n{label} = ")), "{label}");
+            }
+        }
+        assert!(shows_key(SAVE_ACTION));
     }
 
     /// 하위 메뉴의 창 이름: 새 탭 화면은 UI 언어의 「새 탭」, 이름이 같은 창은 꼬리로 가르고 `&` 는 살린다.

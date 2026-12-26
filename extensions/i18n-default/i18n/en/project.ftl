@@ -211,10 +211,15 @@ action-editor-move-line-up = Move Line Up
 action-editor-move-line-down = Move Line Down
 action-editor-comment-line = Comment with Line Comment
 action-editor-select-next-occurrence = Add Selection for Next Occurrence
+action-editor-skip-occurrence = Skip to Next Occurrence
+action-editor-unskip-occurrence = Return to Skipped Occurrence
 action-editor-unselect-occurrence = Unselect Occurrence
 action-editor-select-all-occurrences = Select All Occurrences
 action-editor-add-cursor-above = Clone Caret Above
 action-editor-add-cursor-below = Clone Caret Below
+action-editor-add-cursors-to-line-ends = Add Carets to Ends of Selected Lines
+action-editor-next-cursor = Go to Next Caret
+action-editor-previous-cursor = Go to Previous Caret
 action-editor-toggle-column-mode = Column Selection Mode
 action-editor-single-cursor = Remove Secondary Carets
 # Code completion and parameter info from the language server (M4-11)
@@ -222,6 +227,8 @@ action-editor-completion = Basic Completion
 action-editor-parameter-info = Parameter Info
 # $cap: the limit of Select All Occurrences (multiple carets, M4-14)
 editor-occurrences-capped = More than { $cap } occurrences: selected the { $cap } around the caret
+# $cap: how many carets a file can have
+editor-cursors-capped = You can add up to { $cap } carets
 action-editor-open-as-text = Open as Text
 action-editor-open-as-hex = Open as Hex
 action-editor-open-as-default = Open with Default Viewer

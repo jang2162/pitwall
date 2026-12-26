@@ -1,25 +1,20 @@
 // 멀티 커서(15-m4-plan M4-14, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「멀티 커서」 · 「코드 에디터」, F4-9). 커서 여럿 · 다음 일치 · 사각(컬럼) 선택.
 //
 // - 키는 창의 키맵 액션이다(../multi-cursor-actions.ts, 기본 키는 extensions/keymap-default/keymaps/default.toml 「멀티 커서」 묶음):
-//   다음 일치 추가 `⌃G` · 마지막 추가 취소 `⌃⇧G` · 모든 일치 `⌃⌘G` · `⌥⌥` 누른 채 `↑` `↓`(키맵 엔진의 `doubleHold`) · 컬럼 모드
-//   `⌘⇧8` · `Esc` 커서 하나로. 이 모듈은 그 명령과 상태 · 마우스만 갖는다.
-// - 마우스: `⌥+드래그` 사각 선택(`rectangularSelection` — `⌥` 를 누르면 십자 커서), `⌥⇧+클릭` 커서 추가. CodeMirror 기본의
-//   `⌘+클릭`(Win/Linux `Ctrl+클릭`) 커서 추가는 걷는다 — 그 클릭은 「선언으로 이동」(10-ui 「코드 에디터」, M4-08)의 자리다.
+//   다음 일치 추가 `⌃G` · 건너뛰기 `⌘G` · 건너뛴 것으로 돌아가기 `⇧⌘G` · 마지막 추가 취소 `⌃⇧G` · 모든 일치 `⌃⌘G` · 고른 줄마다 끝에
+//   `⌥⇧G` · `⌥⌥` 누른 채 `↑` `↓`(키맵 엔진의 `doubleHold`) · 컬럼 모드 `⌘⇧8` · `Esc` 커서 하나로. 다음 · 이전 커서로 가기는 기본 키가
+//   없다(IntelliJ 에 없는 동작). 이 모듈은 그 명령과 상태 · 마우스만 갖는다.
+// - 마우스: `⌥+드래그` 사각 선택(`rectangularSelection` — `⌥` 를 누르면 십자 커서), `⌥⇧+클릭` 커서 추가 · 빼기(`addWithMouse`). `⌘+클릭`
+//   (Win/Linux `Ctrl+클릭`)은 「선언으로 이동」(10-ui 「코드 에디터」, M4-08)의 자리다.
 // - 컬럼 선택 모드: 켜 두면 `⇧+화살표` 와 드래그가 사각 선택이다. 상태는 뷰(탭)마다이고, 상태바 커서 항목이 「컬럼」 을 붙인다
 //   (../editor-status.tsx). 사각형의 짧은 줄은 줄 끝 커서가 된다(CodeMirror `rectangularSelection` 과 같은 규칙).
-// - 마지막 추가 취소: 다음 일치를 더하기 전의 선택을 쌓아 두고 되돌린다 — CodeMirror 의 `selectNextOccurrence` 는 새 범위를 주
-//   범위로 만들지 않아(`addRange(…, false)`) 선택만 보고는 어느 것이 마지막인지 모른다. 쌓인 것이 없으면(⌥⇧+클릭 · ⌥⌥↓ 로 더한
-//   커서) 주 범위를 뺀다 — 그 둘은 새 커서를 주 범위로 만든다. 범위가 하나면 아무것도 하지 않는다(첫 선택은 남는다).
+// - 주 커서는 마지막에 더한 것이다(IntelliJ). 그래서 `Esc` 를 누르면 그것이 남는다. 모든 일치만 커서 자리의 것이 주 커서다.
+// - 마지막 추가 취소: 다음 일치를 더하기 전의 선택을 쌓아 두고 되돌린다. 쌓인 것이 없으면(⌥⇧+클릭 · ⌥⌥↓ 로 더한 커서) 주 범위를 뺀다.
+//   범위가 하나면 아무것도 하지 않는다(첫 선택은 남는다).
 // - 붙여넣기: 클립보드의 줄 수가 커서 수와 같으면 줄마다 나눠 넣는다(CodeMirror 기본 — 따로 두지 않는다).
-// - 한글 조합: 커서가 여럿일 때 조합 중인 글자는 CodeMirror 가 주 커서의 DOM 바뀜을 다른 범위에 같이 넣는다(기본 동작).
+// - 글자 입력 · 한글 조합은 type-at-cursors.ts.
 
-import {
-  closeSearchPanel,
-  RegExpCursor,
-  selectNextOccurrence as cmSelectNextOccurrence,
-  SearchCursor,
-  searchPanelOpen,
-} from "@codemirror/search";
+import { closeSearchPanel, RegExpCursor, SearchCursor, searchPanelOpen } from "@codemirror/search";
 import {
   countColumn,
   EditorSelection,
@@ -29,6 +24,7 @@ import {
   StateEffect,
   StateField,
   type StateCommand,
+  type Transaction,
 } from "@codemirror/state";
 import {
   type Command,
@@ -39,60 +35,171 @@ import {
 } from "@codemirror/view";
 
 import type { EditorFeature } from ".";
+import { typeAtCursors } from "./type-at-cursors";
 
 /**
- * 모든 일치 선택(⌃⌘G)의 상한. 넘으면 커서 자리의 일치와 그 주변(앞뒤로 가까운 순)에서 이만큼만 고르고 알린다. 커서가 많으면 글자 하나를 넣는 데도 커서 수의 제곱으로
- * 시간이 든다 — CodeMirror 의 편집 명령(입력 · 지우기 · 줄바꿈)이 범위마다 바뀜을 합성한다(`changeByRange`). 이 상한에서 한 글자
- * 넣기가 한 프레임(16 ms) 안팎이 되게 골랐다. 재는 법: multi-cursor.test.ts 의 「types one character at the cap of cursors within a frame」(상한 개수 커서에 `replaceSelection`).
+ * 명령 하나로 두는 커서 수의 상한(IntelliJ 의 기본과 같다). 모든 일치(⌃⌘G)는 커서 자리의 일치와 그 주변에서 이만큼만 고르고 알린다.
+ * 이 수에서 글자 하나를 넣는 것이 한 프레임 안이다(type-at-cursors.ts 가 넣을 때). 지우기 · 줄바꿈은 CodeMirror 의 명령이라 커서 수의
+ * 제곱으로 느려져 50 ~ 75 ms 쯤이다. 재는 법: perf/screens/carets.mjs. 사각 선택은 자르지 않는다 — 고른 줄 일부만 고쳐지면 더 나쁘다.
  */
-export const MAX_OCCURRENCES = 300;
+export const MAX_CURSORS = 1000;
 
 // ── 다음 일치 · 마지막 추가 취소 ──────────────────────────────────────────────────────────────
 
-const pushOccurrence = StateEffect.define<EditorSelection>();
-const popOccurrence = StateEffect.define<null>();
+const setOccurrences = StateEffect.define<Occurrences>();
 
-/** 다음 일치를 더하기 전의 선택들(오래된 것부터). 문서가 바뀌면 따라 옮기고, 다른 길로 선택이 바뀌면 비운다. */
-const occurrenceHistory = StateField.define<readonly EditorSelection[]>({
-  create: () => [],
-  update(stack, tr) {
-    for (const e of tr.effects) {
-      if (e.is(pushOccurrence)) return [...stack, e.value];
-      if (e.is(popOccurrence)) return stack.slice(0, -1);
-    }
-    if (tr.docChanged) return stack.map((s) => s.map(tr.changes));
-    return tr.selection ? [] : stack;
+interface Occurrences {
+  /** 다음 일치를 더하기 전의 선택들(오래된 것부터). */
+  readonly added: readonly EditorSelection[];
+  /** 건너뛴 일치들(오래된 것부터). */
+  readonly skipped: readonly SelectionRange[];
+}
+
+const NO_OCCURRENCES: Occurrences = { added: [], skipped: [] };
+
+/** 문서가 바뀌면 따라 옮기고, 다른 길로 선택이 바뀌면 비운다. */
+const occurrences = StateField.define<Occurrences>({
+  create: () => NO_OCCURRENCES,
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setOccurrences)) return e.value;
+    if (value === NO_OCCURRENCES) return value;
+    if (tr.docChanged)
+      return {
+        added: value.added.map((s) => s.map(tr.changes)),
+        skipped: value.skipped.map((r) => r.map(tr.changes)),
+      };
+    return tr.selection ? NO_OCCURRENCES : value;
   },
 });
 
-/** `⌃G`: 다음 일치를 선택에 더한다. 선택이 없으면 커서의 낱말을 고른다(CodeMirror `selectNextOccurrence`). */
-export const selectNextOccurrence: StateCommand = ({ state, dispatch }) => {
-  const before = state.selection;
-  return cmSelectNextOccurrence({
-    state,
-    dispatch: (tr) =>
-      dispatch(
-        state.update({
-          selection: tr.selection,
-          effects: [...tr.effects, pushOccurrence.of(before)],
-          scrollIntoView: tr.scrollIntoView,
-          userEvent: "select",
-        }),
+/** `after` 뒤에서 처음 맞는 `text` — 끝까지 없으면 처음부터 한 바퀴. `taken` 에 든 것은 지나친다. */
+function nextMatch(
+  state: EditorState,
+  text: string,
+  wholeWord: boolean,
+  after: number,
+  taken: readonly SelectionRange[],
+): { from: number; to: number } | undefined {
+  const starts = new Set(taken.map((r) => r.from));
+  for (const [from, to] of [
+    [after, state.doc.length],
+    [0, Math.min(state.doc.length, after + text.length - 1)],
+  ] as const) {
+    const cursor = new SearchCursor(state.doc, text, from, to);
+    while (!cursor.next().done) {
+      const match = cursor.value;
+      if (starts.has(match.from)) continue;
+      if (wholeWord) {
+        const word = state.wordAt(match.from);
+        if (word?.from !== match.from || word.to !== match.to) continue;
+      }
+      return { from: match.from, to: match.to };
+    }
+  }
+  return undefined;
+}
+
+/** 커서의 낱말을 고른다. 고를 낱말이 없으면 거짓. */
+function selectWords(state: EditorState, dispatch: (tr: Transaction) => void): boolean {
+  const ranges = state.selection.ranges.map((r) => state.wordAt(r.head) ?? r);
+  const selection = EditorSelection.create(ranges, state.selection.mainIndex);
+  if (selection.eq(state.selection)) return false;
+  dispatch(state.update({ selection, scrollIntoView: true, userEvent: "select" }));
+  return true;
+}
+
+/** 주 범위(마지막에 고른 일치)의 다음 일치. 고른 것이 온전한 낱말이면 낱말만 맞춘다. */
+function matchAfterMain(state: EditorState, taken: readonly SelectionRange[]) {
+  const { main, ranges } = state.selection;
+  const text = state.sliceDoc(main.from, main.to);
+  if (ranges.some((r) => state.sliceDoc(r.from, r.to) !== text)) return undefined;
+  const word = state.wordAt(main.head);
+  return nextMatch(state, text, word?.from === main.from && word.to === main.to, main.to, taken);
+}
+
+function goToMatch(
+  state: EditorState,
+  dispatch: (tr: Transaction) => void,
+  match: { from: number; to: number },
+  others: readonly SelectionRange[],
+  value: Occurrences,
+): boolean {
+  dispatch(
+    state.update({
+      // 마지막에 고른 것이 주 범위다(IntelliJ) — Esc 를 누르면 그것이 남고, 화면도 그것을 따라간다.
+      selection: EditorSelection.create(
+        [EditorSelection.range(match.from, match.to), ...others],
+        0,
       ),
-  });
+      effects: setOccurrences.of(value),
+      scrollIntoView: true,
+      userEvent: "select",
+    }),
+  );
+  return true;
+}
+
+/** `⌃G`: 다음 일치를 선택에 더한다. 선택이 없으면 커서의 낱말을 고른다. */
+export function selectNextOccurrence(onCapped?: (cap: number) => void): StateCommand {
+  return ({ state, dispatch }) => {
+    const { ranges } = state.selection;
+    if (ranges.some((r) => r.empty)) return selectWords(state, dispatch);
+    const match = matchAfterMain(state, ranges);
+    if (!match) return false;
+    if (ranges.length >= MAX_CURSORS) {
+      onCapped?.(MAX_CURSORS);
+      return false;
+    }
+    const value = state.field(occurrences, false) ?? NO_OCCURRENCES;
+    return goToMatch(state, dispatch, match, ranges, {
+      added: [...value.added, state.selection],
+      skipped: value.skipped,
+    });
+  };
+}
+
+/** `⌘G`: 마지막에 고른 일치를 빼고 그다음 일치를 고른다. 고른 것이 하나면 다음 일치로 옮겨 간다. */
+export const skipOccurrence: StateCommand = ({ state, dispatch }) => {
+  const { ranges, main } = state.selection;
+  if (ranges.some((r) => r.empty)) return selectWords(state, dispatch);
+  const match = matchAfterMain(state, ranges);
+  if (!match) return false;
+  const value = state.field(occurrences, false) ?? NO_OCCURRENCES;
+  return goToMatch(
+    state,
+    dispatch,
+    match,
+    ranges.filter((r) => r !== main),
+    { added: value.added, skipped: [...value.skipped, main] },
+  );
+};
+
+/** `⇧⌘G`: 마지막에 건너뛴 일치로 돌아간다. */
+export const unskipOccurrence: StateCommand = ({ state, dispatch }) => {
+  const value = state.field(occurrences, false) ?? NO_OCCURRENCES;
+  const last = value.skipped[value.skipped.length - 1];
+  const { ranges, main } = state.selection;
+  if (!last) return false;
+  return goToMatch(
+    state,
+    dispatch,
+    last,
+    ranges.filter((r) => r !== main),
+    { added: value.added, skipped: value.skipped.slice(0, -1) },
+  );
 };
 
 /** `⌃⇧G`: 마지막으로 더한 것을 뺀다. 첫 선택은 남긴다(범위가 하나면 하지 않는다). */
 export const unselectOccurrence: StateCommand = ({ state, dispatch }) => {
   const { ranges, mainIndex } = state.selection;
   if (ranges.length < 2) return false;
-  const stack = state.field(occurrenceHistory, false) ?? [];
-  const last = stack[stack.length - 1];
+  const { added, skipped } = state.field(occurrences, false) ?? NO_OCCURRENCES;
+  const last = added[added.length - 1];
   if (last) {
     dispatch(
       state.update({
         selection: last,
-        effects: popOccurrence.of(null),
+        effects: setOccurrences.of({ added: added.slice(0, -1), skipped }),
         scrollIntoView: true,
         userEvent: "select",
       }),
@@ -125,7 +232,7 @@ function escapeRegExp(text: string): string {
  * `⌃⌘G`: 주 범위의 글자와 같은 곳을 모두 고른다. 주 범위가 비었으면 커서의 낱말이고 그때는 낱말 단위로만 맞춘다 — 낱말 경계를
  * 정규식으로 걸어 낱말 속 일치(`a` 를 찾을 때 모든 낱말의 `a`)는 훑지 않는다. 경계의 글자(문자 · 숫자 · `_`)와 CodeMirror 의
  * 낱말 판정(언어별 `wordChars`)이 다를 수 있어 맞은 것을 `wordAt` 으로 한 번 더 본다. 대소문자를 가린다(`⌃G` 와 같다).
- * 상한(`MAX_OCCURRENCES`)을 넘는 일치가 있으면 커서 자리의 일치를 주 범위로 두고 그 앞뒤로 가까운 순으로 상한까지만 고르고
+ * 상한(`MAX_CURSORS`)을 넘는 일치가 있으면 커서 자리의 일치를 주 범위로 두고 그 앞뒤로 가까운 순으로 상한까지만 고르고
  * `onCapped` 를 부른다 — 앞에서부터 자르면 커서 자리가 빠지고 주 범위가 화면 밖으로 가, 보이지 않는 곳만 고쳐진다.
  */
 export function selectAllOccurrences(onCapped?: (cap: number) => void): StateCommand {
@@ -159,7 +266,7 @@ export function selectAllOccurrences(onCapped?: (cap: number) => void): StateCom
     // 커서 자리에서 앞뒤로 가까운 것부터 상한까지.
     let lo = at;
     let hi = at;
-    while (hi - lo + 1 < MAX_OCCURRENCES && (lo > 0 || hi < starts.length - 1)) {
+    while (hi - lo + 1 < MAX_CURSORS && (lo > 0 || hi < starts.length - 1)) {
       const before = lo > 0 ? from - starts[lo - 1]! : Infinity;
       const after = hi < starts.length - 1 ? starts[hi + 1]! - from : Infinity;
       if (before <= after) lo--;
@@ -175,7 +282,7 @@ export function selectAllOccurrences(onCapped?: (cap: number) => void): StateCom
         userEvent: "select.search.matches",
       }),
     );
-    if (capped) onCapped?.(MAX_OCCURRENCES);
+    if (capped) onCapped?.(MAX_CURSORS);
     return true;
   };
 }
@@ -188,9 +295,13 @@ export function selectAllOccurrences(onCapped?: (cap: number) => void): StateCom
  * CodeMirror 의 `addCursorBelow` 는 화면 좌표로 옮기는데, 에디터는 줄바꿈(soft wrap)을 늘 끄므로 논리 줄 · 열과 같고 이쪽이
  * 그리기 전 상태에서도 맞다.
  */
-function addCursorVertically(forward: boolean): StateCommand {
+function addCursorVertically(forward: boolean, onCapped?: (cap: number) => void): StateCommand {
   return ({ state, dispatch }) => {
     const { ranges } = state.selection;
+    if (ranges.length >= MAX_CURSORS) {
+      onCapped?.(MAX_CURSORS);
+      return false;
+    }
     const added: SelectionRange[] = [];
     for (const r of ranges) {
       const line = state.doc.lineAt(r.head);
@@ -217,8 +328,64 @@ function addCursorVertically(forward: boolean): StateCommand {
   };
 }
 
-export const addCursorAbove = addCursorVertically(false);
-export const addCursorBelow = addCursorVertically(true);
+export const addCursorAbove = (onCapped?: (cap: number) => void) =>
+  addCursorVertically(false, onCapped);
+export const addCursorBelow = (onCapped?: (cap: number) => void) =>
+  addCursorVertically(true, onCapped);
+
+// ── 고른 줄마다 끝에 커서 · 커서 사이를 다니기 ──────────────────────────────────────────────────────
+
+/**
+ * `⌥⇧G`: 고른 줄마다 줄 끝에 커서를 하나씩 둔다. 선택이 다음 줄의 맨 앞에서 끝나면 그 줄은 고른 것이 아니다. 고른 글이 없으면 거짓.
+ * 상한을 넘으면 앞에서부터 그만큼만 두고 알린다.
+ */
+export function addCursorsToLineEnds(onCapped?: (cap: number) => void): StateCommand {
+  return ({ state, dispatch }) => {
+    const { doc, selection } = state;
+    if (selection.ranges.every((r) => r.empty)) return false;
+    const ends = new Set<number>();
+    for (const r of selection.ranges) {
+      const first = doc.lineAt(r.from).number;
+      const last = doc.lineAt(r.to);
+      const count = !r.empty && last.from === r.to ? last.number - 1 : last.number;
+      for (let n = first; n <= count && ends.size <= MAX_CURSORS; n++) ends.add(doc.line(n).to);
+    }
+    const all = [...ends].sort((a, b) => a - b);
+    const kept = all.slice(0, MAX_CURSORS);
+    dispatch(
+      state.update({
+        selection: EditorSelection.create(
+          kept.map((pos) => EditorSelection.cursor(pos)),
+          kept.length - 1,
+        ),
+        scrollIntoView: true,
+        userEvent: "select",
+      }),
+    );
+    if (all.length > kept.length) onCapped?.(MAX_CURSORS);
+    return true;
+  };
+}
+
+/** 다음 · 이전 커서를 주 커서로 삼고 보이게 스크롤한다. 커서는 그대로다. 끝에서 처음으로 돈다. */
+function stepCursor(by: 1 | -1): StateCommand {
+  return ({ state, dispatch }) => {
+    const { ranges, mainIndex } = state.selection;
+    if (ranges.length < 2) return false;
+    const to = (mainIndex + by + ranges.length) % ranges.length;
+    dispatch(
+      state.update({
+        selection: EditorSelection.create(ranges, to),
+        effects: EditorView.scrollIntoView(ranges[to]!, { y: "center" }),
+        userEvent: "select",
+      }),
+    );
+    return true;
+  };
+}
+
+export const nextCursor = stepCursor(1);
+export const previousCursor = stepCursor(-1);
 
 // ── 컬럼 선택 모드 ─────────────────────────────────────────────────────────────────────────
 
@@ -369,18 +536,54 @@ function inColumnMode(event: MouseEvent): boolean {
   return view ? isColumnMode(view.state) : false;
 }
 
+/**
+ * `⌥⇧+클릭` 은 커서를 더하고(있던 커서면 빼고), 끌면 고른 글을, 두 번 누르면 낱말을 더한다. CodeMirror 의 `clickAddsSelectionRange` 로는
+ * 할 수 없다 — `⇧` 를 누르고 있으면 더하지 않고 주 선택을 넓힌다.
+ */
+const addWithMouse = EditorView.mouseSelectionStyle.of((view, event) => {
+  if (event.button !== 0 || !event.altKey || !event.shiftKey || inColumnMode(event)) return null;
+  const at = (e: MouseEvent) => view.posAtCoords({ x: e.clientX, y: e.clientY }, false);
+  const word = event.detail === 2;
+  let start = at(event);
+  let before = view.state.selection;
+  return {
+    update(u) {
+      if (!u.docChanged) return;
+      start = u.changes.mapPos(start);
+      before = before.map(u.changes);
+    },
+    get(e) {
+      const head = at(e);
+      const picked = word ? view.state.wordAt(start) : null;
+      if (picked) return before.addRange(picked);
+      const own = before.ranges.findIndex((r) => r.from <= start && start <= r.to);
+      if (head === start && own >= 0) {
+        if (before.ranges.length < 2) return before;
+        const rest = before.ranges.filter((_, i) => i !== own);
+        const main = Math.min(before.mainIndex, rest.length - 1);
+        return EditorSelection.create(rest, main);
+      }
+      if (before.ranges.length >= MAX_CURSORS) return before;
+      return before.addRange(EditorSelection.range(start, head));
+    },
+  };
+});
+
 export const multiCursor: EditorFeature = {
   id: "multiCursor",
   extension: (c) => [
     EditorState.allowMultipleSelections.of(true),
-    occurrenceHistory,
+    occurrences,
+    typeAtCursors,
     columnState,
     // ⌥⇧+클릭 은 커서 추가라 사각 선택에서 뺀다.
     rectangularSelection({
       eventFilter: (e) => e.button === 0 && ((e.altKey && !e.shiftKey) || inColumnMode(e)),
     }),
     crosshairCursor(),
-    EditorView.clickAddsSelectionRange.of((e) => e.altKey && e.shiftKey),
+    addWithMouse,
+    // CodeMirror 기본의 ⌘ · Ctrl+클릭 커서 추가를 끈다(머리 주석).
+    EditorView.clickAddsSelectionRange.of(() => false),
     keymap.of([
       { key: "Shift-ArrowUp", run: extendRectangle("up") },
       { key: "Shift-ArrowDown", run: extendRectangle("down") },

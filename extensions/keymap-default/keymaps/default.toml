@@ -792,6 +792,22 @@ win = "alt+j"
 linux = "alt+j"
 when = "editorFocus"
 
+# 건너뛰기 · 돌아가기는 IntelliJ 의 「다음 찾기」 · 「이전 찾기」 키다. 일치를 고르는 중에 그 키가 하는 일이 이것이다.
+
+[[bindings]]
+action = "editor.skipOccurrence"
+mac = "cmd+g"
+win = "f3"
+linux = "f3"
+when = "editorFocus"
+
+[[bindings]]
+action = "editor.unskipOccurrence"
+mac = "cmd+shift+g"
+win = "shift+f3"
+linux = "shift+f3"
+when = "editorFocus"
+
 [[bindings]]
 action = "editor.unselectOccurrence"
 mac = "ctrl+shift+g"
@@ -818,6 +834,13 @@ action = "editor.addCursorBelow"
 mac = "alt alt+down"
 win = "ctrl ctrl+down"
 linux = "ctrl ctrl+down"
+when = "editorFocus"
+
+[[bindings]]
+action = "editor.addCursorsToLineEnds"
+mac = "alt+shift+g"
+win = "alt+shift+g"
+linux = "alt+shift+g"
 when = "editorFocus"
 
 [[bindings]]

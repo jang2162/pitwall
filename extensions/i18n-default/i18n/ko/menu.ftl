@@ -29,6 +29,8 @@ menu-cut = 잘라내기
 menu-copy = 복사
 menu-paste = 붙여넣기
 menu-select-all = 전체 선택
+# 여러 커서의 명령을 묶은 하위 메뉴
+menu-carets = 커서
 
 menu-next-project-tab = 다음 프로젝트 탭
 menu-previous-project-tab = 이전 프로젝트 탭

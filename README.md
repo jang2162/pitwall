@@ -103,6 +103,7 @@ To let your agent use these tools, see [Connect an agent](docs/manual/en/how-to/
 
 - [Getting started](docs/manual/en/getting-started.md)
 - [Connect an agent](docs/manual/en/how-to/connect-an-agent.md)
+- [Edit in several places at once](docs/manual/en/how-to/edit-in-several-places.md)
 - [Work on a remote machine](docs/manual/en/how-to/work-on-a-remote-machine.md)
 - [Configuration](docs/manual/en/configuration.md)
 - [Command reference](docs/manual/en/reference.md)

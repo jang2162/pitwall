@@ -12,6 +12,7 @@ node apps/desktop/perf/screens/shoot.mjs /tmp/after /tmp/shots [--engine chromiu
 | -------------- | ------------------------------------------------------------------------------------------ |
 | `shoot.mjs`    | 장면(`scenes.mjs`)마다 그림 · 콘솔 오류 · 가로 넘침                                        |
 | `captures.mjs` | 자주 보는 장면을 Capturebound 에 올릴 이름으로 찍는다(`mise run captures`)                 |
+| `carets.mjs`   | 커서가 여럿일 때의 한글 입력 · 이동 · 마우스 · 복사, 커서 수에 따른 글자 하나의 시간       |
 | `compare.mjs`  | 두 그림 폴더를 픽셀로 견준다                                                               |
 | `measure.mjs`  | 줄 높이 · 보이는 줄 수 · 좁은 폭에서 넘친 줄                                               |
 | `keys.mjs`     | 키보드만으로 하는 일: 포커스가 서는 자리, `Esc` · `Enter`, 단추 · 체크박스에서 누른 단축키 |

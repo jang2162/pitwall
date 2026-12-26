@@ -11,6 +11,7 @@ Choose a language.
 | --- | --- | --- |
 | First project | [Getting started](en/getting-started.md) | [시작하기](ko/getting-started.md) |
 | Agents over MCP | [Connect an agent](en/how-to/connect-an-agent.md) | [에이전트 연결하기](ko/how-to/connect-an-agent.md) |
+| Multiple carets | [Edit in several places at once](en/how-to/edit-in-several-places.md) | [여러 곳을 한 번에 고치기](ko/how-to/edit-in-several-places.md) |
 | Remote machines | [Work on a remote machine](en/how-to/work-on-a-remote-machine.md) | [원격 머신에서 작업하기](ko/how-to/work-on-a-remote-machine.md) |
 | Settings | [Configuration](en/configuration.md) | [설정](ko/configuration.md) |
 | Command line | [Command reference](en/reference.md) | [명령 참조](ko/reference.md) |

@@ -18,13 +18,32 @@ import type { EditorWorkspace } from "./editor-workspace";
 import {
   addCursorAbove,
   addCursorBelow,
+  addCursorsToLineEnds,
   hasExtraCursors,
+  nextCursor,
+  previousCursor,
   selectAllOccurrences,
   selectNextOccurrence,
   singleCursor,
+  skipOccurrence,
   toggleColumnMode,
   unselectOccurrence,
+  unskipOccurrence,
 } from "./extensions/multi-cursor";
+
+/**
+ * 액션 검색에서 찾는 말. 화면은 「커서」 로 부르지만(ko) IntelliJ 의 「캐럿」 · 다른 편집기의 「multiple cursors」 로도 찾는다.
+ */
+const CARETS = [
+  "Multiple Carets",
+  "Multiple Cursors",
+  "Caret",
+  "Cursor",
+  "캐럿",
+  "커서",
+  "멀티 커서",
+  "멀티 캐럿",
+];
 
 export function multiCursorActions(deps: {
   workspace: EditorWorkspace;
@@ -41,19 +60,38 @@ export function multiCursorActions(deps: {
   };
   const state = (run: StateCommand) => (v: EditorView) =>
     run({ state: v.state, dispatch: (tr) => v.dispatch(tr) });
+  const capped = (cap: number) => deps.notify?.({ level: "info", title: T.cursorsCapped(cap) });
+  const several = () => (view()?.state.selection.ranges.length ?? 0) > 1;
+  const selected = () => view()?.state.selection.ranges.some((r) => !r.empty) ?? false;
   return [
     {
       id: "editor.selectNextOccurrence",
       label: T.selectNextOccurrence,
-      keywords: ["Add Selection for Next Occurrence", "Multiple Carets"],
+      keywords: ["Add Selection for Next Occurrence", ...CARETS],
       enabled: hasView,
       repeat: true,
-      run: command(state(selectNextOccurrence)),
+      run: command(state(selectNextOccurrence(capped))),
+    },
+    {
+      id: "editor.skipOccurrence",
+      label: T.skipOccurrence,
+      keywords: ["Skip Occurrence", "Move to Next Occurrence", "Find Next", ...CARETS],
+      enabled: selected,
+      repeat: true,
+      run: command(state(skipOccurrence)),
+    },
+    {
+      id: "editor.unskipOccurrence",
+      label: T.unskipOccurrence,
+      keywords: ["Return to Skipped Occurrence", "Find Previous", ...CARETS],
+      enabled: selected,
+      repeat: true,
+      run: command(state(unskipOccurrence)),
     },
     {
       id: "editor.unselectOccurrence",
       label: T.unselectOccurrence,
-      keywords: ["Unselect Occurrence", "Multiple Carets"],
+      keywords: ["Unselect Occurrence", ...CARETS],
       enabled: hasView,
       repeat: true,
       run: command(state(unselectOccurrence)),
@@ -61,7 +99,7 @@ export function multiCursorActions(deps: {
     {
       id: "editor.selectAllOccurrences",
       label: T.selectAllOccurrences,
-      keywords: ["Select All Occurrences", "Multiple Carets"],
+      keywords: ["Select All Occurrences", ...CARETS],
       enabled: hasView,
       run: command(
         state(
@@ -74,30 +112,53 @@ export function multiCursorActions(deps: {
     {
       id: "editor.addCursorAbove",
       label: T.addCursorAbove,
-      keywords: ["Clone Caret Above", "Multiple Carets"],
+      keywords: ["Clone Caret Above", ...CARETS],
       enabled: hasView,
       repeat: true,
-      run: command(state(addCursorAbove)),
+      run: command(state(addCursorAbove(capped))),
     },
     {
       id: "editor.addCursorBelow",
       label: T.addCursorBelow,
-      keywords: ["Clone Caret Below", "Multiple Carets"],
+      keywords: ["Clone Caret Below", ...CARETS],
       enabled: hasView,
       repeat: true,
-      run: command(state(addCursorBelow)),
+      run: command(state(addCursorBelow(capped))),
+    },
+    {
+      id: "editor.addCursorsToLineEnds",
+      label: T.addCursorsToLineEnds,
+      keywords: ["Add Carets to Ends of Selected Lines", "Split Selection into Lines", ...CARETS],
+      enabled: selected,
+      run: command(state(addCursorsToLineEnds(capped))),
+    },
+    {
+      id: "editor.nextCursor",
+      label: T.nextCursor,
+      keywords: ["Go to Next Caret", ...CARETS],
+      enabled: several,
+      repeat: true,
+      run: command(state(nextCursor)),
+    },
+    {
+      id: "editor.previousCursor",
+      label: T.previousCursor,
+      keywords: ["Go to Previous Caret", ...CARETS],
+      enabled: several,
+      repeat: true,
+      run: command(state(previousCursor)),
     },
     {
       id: "editor.toggleColumnMode",
       label: T.toggleColumnMode,
-      keywords: ["Column Selection Mode", "Block Selection"],
+      keywords: ["Column Selection Mode", "Block Selection", ...CARETS],
       enabled: hasView,
       run: command(state(toggleColumnMode)),
     },
     {
       id: "editor.singleCursor",
       label: T.singleCursor,
-      keywords: ["Remove Secondary Carets", "Escape"],
+      keywords: ["Remove Secondary Carets", "Escape", ...CARETS],
       enabled: () => {
         const v = view();
         return v !== undefined && hasExtraCursors(v.state);

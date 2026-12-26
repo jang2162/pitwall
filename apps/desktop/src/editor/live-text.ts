@@ -34,6 +34,11 @@ import type { LineEnding } from "@pitwall/rpc-client";
 /** 허브가 뷰에 옮긴 트랜잭션. 뷰는 이것을 허브로 다시 보내지 않는다. */
 const synced = Annotation.define<boolean>();
 
+/** 다른 뷰 · undo 기록에서 온 트랜잭션인가. 이것을 고치면 뷰의 텍스트가 허브와 갈라진다. */
+export function isSynced(tr: Transaction): boolean {
+  return tr.annotation(synced) === true;
+}
+
 /** 디스크 텍스트를 넣을 때 차이 계산에 쓰는 시간 상한(ms). 넘으면 덜 촘촘한 차이로 바꾼다. */
 const DIFF_TIMEOUT_MS = 200;
 
