@@ -826,6 +826,13 @@ pub(crate) struct ToolHost {
     /// 그 Host 의 DB 세션 — 시험이 실행 길에 끼워 넣는 자리(`test_hooks`)를 쓴다.
     pub db: Arc<pw_db::DbSessions>,
     /// 그 Host 의 원격 호스트 관리자. 붙는 부품은 시험이 붙인다.
+    #[cfg_attr(
+        windows,
+        expect(
+            dead_code,
+            reason = "only new_tab_links reads it, and that test does not run on Windows"
+        )
+    )]
     pub remote: pw_remote::RemoteHosts,
 }
 

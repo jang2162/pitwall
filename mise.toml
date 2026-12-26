@@ -78,6 +78,8 @@ run = [
   "node --test scripts/db-tls.test.mjs",
   # SSH 터널 시험의 sshd 스크립트(scripts/db-ssh.mjs)의 인자 읽기 — 도커 · ssh-keygen 없이 돈다.
   "node --test scripts/db-ssh.test.mjs",
+  # 원격 명령 시험 스크립트(scripts/ssh-live.mjs)가 돈 시험 수를 색이 든 출력에서도 읽는지 — 도커 없이 돈다.
+  "node --test scripts/ssh-live.test.mjs",
   # 도구 registry 판 올림 스크립트(scripts/tools-registry-bump.mjs)의 리다이렉트 검사 — 네트워크 없이 가짜 fetch 로 돈다.
   "node --test scripts/tools-registry-bump.test.mjs",
   # java-debug 패치 스크립트(scripts/java-debug-patch.mjs)의 diff 읽기 · 한 줄 규칙 · registry.toml 의 [[patched]] 행 — JDK · 네트워크 없이.

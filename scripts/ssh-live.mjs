@@ -12,12 +12,18 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 import { IMAGE } from "./db-ssh.mjs";
 
 /** 돌아야 하는 시험 수. 내리면 리뷰에서 거절한다. */
 export const FLOOR = 8;
 const SHELLS = ["ash", "dash", "bash", "zsh", "fish"];
+
+/** nextest 의 요약 줄에서 돈 시험 수. CI 는 `CARGO_TERM_COLOR=always` 라 수와 글 사이에 색 코드가 낀다. */
+export function testsRun(output) {
+  return Number(/(\d+) tests? run/.exec(stripVTControlCharacters(output))?.[1] ?? 0);
+}
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", ...options });
@@ -147,7 +153,7 @@ function main(argv) {
       { env, encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] },
     );
     process.stderr.write(tests.stderr);
-    const ran = Number(/(\d+) tests? run/.exec(tests.stderr)?.[1] ?? 0);
+    const ran = testsRun(tests.stderr);
     if (tests.status !== 0) return 1;
     if (ran < FLOOR) {
       console.error(`ssh-live: ${ran} tests ran, expected at least ${FLOOR}`);

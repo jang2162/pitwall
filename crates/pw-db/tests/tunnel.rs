@@ -26,9 +26,9 @@ use pw_db::tunnel::{SshTunnels, TunnelEnv};
 use pw_db_driver::fake::{FakeCall, FakeDriver};
 use pw_db_driver::{BoxFuture, Connected, DbDriver, DbResult};
 use pw_db_types::{Capabilities, ConnectionSpec, ServerInfo, SqlDialect, Target};
-use pw_rpc::RpcError;
 #[cfg(unix)]
-use pw_rpc::{ConnectionScope, code as rpc_code};
+use pw_rpc::code as rpc_code;
+use pw_rpc::{ConnectionScope, RpcError};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
