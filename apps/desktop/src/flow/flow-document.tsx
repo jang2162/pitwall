@@ -21,11 +21,12 @@ import { tabParams } from "../editor/editor-tabs";
 import { useEditorWorkspace } from "../editor/editor-workspace";
 import { useNotify } from "../notifications/notifications";
 import { Button } from "../ui/button";
+import { Split } from "../ui/split";
 import { ConnectPopup } from "./connect-popup";
 import { FlowCanvas } from "./flow-canvas";
 import { errorText, type FlowDraft, type Places } from "./flow-draft";
 import { FlowSettings, StepForm } from "./flow-form";
-import type { NodeLook } from "./flow-graph";
+import type { GraphView, NodeLook } from "./flow-graph";
 import { type FlowHub, flowHubStore, type FlowRun, isLive } from "./flow-hub";
 import {
   connectEdits,
@@ -83,7 +84,7 @@ function FlowEditor({
   const [joining, setJoining] = useState<{ from: string; to: string }>();
   const body = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
-  const toPlace = useRef<(at: { x: number; y: number }) => { x: number; y: number }>(undefined);
+  const view = useRef<GraphView>(undefined);
   const narrow = useNarrow(body);
 
   // 탭 이름은 흐름의 이름을 따른다.
@@ -132,15 +133,19 @@ function FlowEditor({
       what.kind === "query" || what.kind === "saved" ? { connection, ...what } : what,
       name,
     );
-    if (at) move({ [made.id]: { x: Math.round(at.x), y: Math.round(at.y) } });
+    if (at)
+      move({
+        ...view.current?.places(),
+        [made.id]: { x: Math.round(at.x), y: Math.round(at.y) },
+      });
     const first: Record<string, JsonValue> = at || !step ? {} : { needs: [step.id] };
     void change([{ op: "addStep", step: { ...made, ...first } }]).then(() => setSelected(made.id));
   };
   const drop = (what: NewStep, at: { x: number; y: number }) => {
     const box = canvas.current?.getBoundingClientRect();
-    if (!box || !toPlace.current) return;
+    if (!box || !view.current) return;
     if (at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom) return;
-    add(what, toPlace.current(at));
+    add(what, view.current.toPlace(at));
   };
   const remove = (ids: string[], lines: { from: string; to: string }[] = []) => {
     if (selected !== undefined && ids.includes(selected)) setSelected(undefined);
@@ -351,41 +356,71 @@ function FlowEditor({
           {side}
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1">
-          {!run && <Palette {...{ catalog }} disabled={locked} onAdd={add} onPlace={drop} />}
-          <div ref={canvas} className="relative min-h-0 min-w-0 flex-1 bg-ui-background">
-            <FlowCanvas
-              label={F.editor.graph}
-              steps={flow.steps}
-              places={s.places}
-              looks={looks}
-              details={details}
-              selected={selected}
-              still={run !== undefined || locked}
-              onSelect={setSelected}
-              onPlaces={move}
-              onConnect={join}
-              onCircle={() => notify({ level: "info", title: F.pick.circle })}
-              onRemove={remove}
-              onReady={(to) => {
-                toPlace.current = to;
-              }}
-            />
-            {joining && (
-              <Joining
-                key={`${joining.from}>${joining.to}`}
-                {...{ flow, joining }}
-                onConnect={(edits) => {
-                  setJoining(undefined);
-                  setSelected(joining.to);
-                  void change(edits);
-                }}
-                onCancel={() => setJoining(undefined)}
-              />
-            )}
-          </div>
-          <Side>{side}</Side>
-        </div>
+        <Split
+          direction="row"
+          panes={[
+            ...(run
+              ? []
+              : [
+                  {
+                    key: "palette",
+                    min: 100,
+                    sized: {
+                      id: "flow.steps",
+                      label: F.editor.resizeSteps,
+                      initial: { px: 148 },
+                    },
+                    children: (
+                      <Palette {...{ catalog }} disabled={locked} onAdd={add} onPlace={drop} />
+                    ),
+                  },
+                ]),
+            {
+              key: "graph",
+              min: 200,
+              children: (
+                <div ref={canvas} className="relative min-h-0 min-w-0 flex-1 bg-ui-background">
+                  <FlowCanvas
+                    label={F.editor.graph}
+                    steps={flow.steps}
+                    places={s.places}
+                    looks={looks}
+                    details={details}
+                    selected={selected}
+                    still={run !== undefined || locked}
+                    onSelect={setSelected}
+                    onPlaces={move}
+                    onConnect={join}
+                    onCircle={() => notify({ level: "info", title: F.pick.circle })}
+                    onRemove={remove}
+                    onReady={(next) => {
+                      view.current = next;
+                    }}
+                  />
+                  {joining && (
+                    <Joining
+                      key={`${joining.from}>${joining.to}`}
+                      {...{ flow, joining }}
+                      onConnect={(edits) => {
+                        setJoining(undefined);
+                        setSelected(joining.to);
+                        void change(edits);
+                      }}
+                      onCancel={() => setJoining(undefined)}
+                    />
+                  )}
+                </div>
+              ),
+            },
+            {
+              // 편집의 양식과 실행의 결과가 같은 크기다 — 오갈 때 그림이 움직이지 않는다.
+              key: "side",
+              min: 220,
+              sized: { id: "flow.side", label: F.editor.resizeSide, initial: { px: 292 } },
+              children: <aside className="flex-1 overflow-auto">{side}</aside>,
+            },
+          ]}
+        />
       )}
       {asking && (
         <FlowRunDialog
@@ -438,10 +473,6 @@ function RunButton({ dirty, blocked, onRun }: { dirty: boolean; blocked: boolean
     </Button>
   );
 }
-
-const Side = ({ children }: { children: ReactNode }) => (
-  <aside className="w-[292px] flex-none overflow-auto border-l border-ui-border">{children}</aside>
-);
 
 const Notice = ({ children }: { children: ReactNode }) => (
   <div

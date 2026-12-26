@@ -168,14 +168,22 @@ export interface FlowGraphProps {
   /** 보기만 한다: 옮기거나 잇지 못한다. */
   still?: boolean;
   onSelect?(id: string | undefined): void;
+  /** 단계를 옮겼다. 보이는 모든 단계의 자리다 — 옮긴 것만 적으면 자리가 없던 나머지를 그 아래에 새로 놓는다([`placed`]). */
   onPlaces?(places: Places): void;
   onConnect?(from: string, to: string): void;
   /** 되돌아오는 선을 이으려 했다. */
   onCircle?(): void;
   /** 지운 단계와, 지운 단계에 붙지 않은 끊은 선. */
   onRemove?(steps: string[], lines: { from: string; to: string }[]): void;
-  /** 화면의 자리를 그림의 자리로 바꾸는 함수를 준다(끌어다 놓기). */
-  onReady?(toPlace: (at: { x: number; y: number }) => { x: number; y: number }): void;
+  onReady?(view: GraphView): void;
+}
+
+/** 끌어다 놓을 때 쓴다. */
+export interface GraphView {
+  /** 화면의 자리를 그림의 자리로. */
+  toPlace(at: { x: number; y: number }): { x: number; y: number };
+  /** 지금 보이는 모든 단계의 자리. */
+  places(): Places;
 }
 
 // 기본값을 매번 새로 만들면 노드를 다시 만드는 일이 끝나지 않는다.
@@ -244,14 +252,26 @@ export default function FlowGraph({
     [edges, cut],
   );
 
+  const latest = useRef(nodes);
+  latest.current = nodes;
+  const shown = useCallback(
+    (): Places =>
+      Object.fromEntries(
+        latest.current.map((n) => [
+          n.id,
+          { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+        ]),
+      ),
+    [],
+  );
   const moved = useRef<Places>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flush = useCallback(() => {
     clearTimeout(timer.current);
     const next = moved.current;
     moved.current = {};
-    if (Object.keys(next).length > 0) onPlaces?.(next);
-  }, [onPlaces]);
+    if (Object.keys(next).length > 0) onPlaces?.({ ...shown(), ...next });
+  }, [onPlaces, shown]);
   // 닫기 직전에 옮긴 것도 적는다.
   const last = useRef(flush);
   last.current = flush;
@@ -327,7 +347,7 @@ export default function FlowGraph({
         );
       }}
       onInit={(flow: ReactFlowInstance<Node<Data>, Edge>) =>
-        onReady?.((at) => flow.screenToFlowPosition(at))
+        onReady?.({ toPlace: (at) => flow.screenToFlowPosition(at), places: shown })
       }
     >
       <Background gap={16} />

@@ -81,6 +81,24 @@ it("puts earlier steps above, keeps saved places and adds new steps below them",
   expect(kept.mark!.y).toBeGreaterThan(kept.render!.y);
 });
 
+it("hands over every step's place when one moves, so the others stay where they are", async () => {
+  const onPlaces = vi.fn();
+  await show({ selected: "render", onPlaces });
+  const node = document.querySelector('.react-flow__node[data-id="render"]')!;
+  await act(async () => {
+    node.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", code: "ArrowDown", bubbles: true }),
+    );
+  });
+  await act(async () => root.render(null));
+  const all = arranged(flow.steps);
+  expect(onPlaces).toHaveBeenCalledTimes(1);
+  const sent = onPlaces.mock.calls[0]![0] as typeof all;
+  expect(sent.failed).toEqual(all.failed);
+  expect(sent.mark).toEqual(all.mark);
+  expect(sent.render!.y).toBeGreaterThan(all.render!.y);
+});
+
 it("marks what an agent added, changed and removed", () => {
   const [a, b, c] = flow.steps as [never, never, never];
   const edited = { ...(b as (typeof flow.steps)[0]), raw: { id: "render", program: "sh" } };

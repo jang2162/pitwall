@@ -85,6 +85,8 @@ export function flowStrings(t: Translate) {
       make: t("flow-create"),
     },
     editor: {
+      resizeSteps: t("flow-resize-steps"),
+      resizeSide: t("flow-resize-side"),
       save: t("flow-save"),
       saving: t("flow-saving"),
       run: t("flow-run"),

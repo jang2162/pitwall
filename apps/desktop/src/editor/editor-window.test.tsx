@@ -1155,6 +1155,36 @@ it("restores a DB document tab with its tab id after a restart, without any conn
   expect(host.calls.filter((c) => String(c.params.path ?? "").startsWith("db:"))).toEqual([]);
 });
 
+it("splits with a flow tab and brings it back in its own group, running nothing", async () => {
+  const spec: DbDocumentSpec = { kind: "flow", tabId: "tab-flow-1", flowId: "reissue" };
+  await mount();
+  await openRequest(LIB);
+  await act(async () => {
+    openTab(dock!, { path: dbDocumentKey(spec), db: spec, title: "청구서" });
+  });
+  await act(
+    async () => void dragTabOnto(panelOf("청구서").id, panelOf("lib.rs").group, { x: 255 }),
+  );
+  const groups = [
+    [["lib.rs"], "lib.rs"],
+    [["청구서"], "청구서"],
+  ];
+  expect(editorGroups()).toEqual(groups);
+  await savedWhen((main) =>
+    expect(main).toMatchObject({
+      split: { direction: "row" },
+      tabs: [{ path: LIB }, { db: spec, title: "청구서" }],
+    }),
+  );
+  host.calls = [];
+  await restart();
+  await vi.waitFor(() => expect(editorGroups()).toEqual(groups));
+  expect(tabParams(panelOf("청구서")).db).toEqual(spec);
+  expect(host.calls.filter((c) => /^flow\.(run|save|answer)|^db\.session/.test(c.method))).toEqual(
+    [],
+  );
+});
+
 it("keys a restored DB document tab by its document, not by the saved path", async () => {
   host.files.set(LIB, "fn lib() {}");
   const spec: DbDocumentSpec = { kind: "redis", tabId: "t-1", connectionId: "c1", database: "0" };

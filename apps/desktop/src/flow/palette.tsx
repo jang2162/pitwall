@@ -132,7 +132,7 @@ export function Palette({
   return (
     <aside
       aria-label={F.editor.add}
-      className="flex w-[148px] flex-none flex-col overflow-auto border-r border-ui-border bg-ui-panel p-1.5"
+      className="flex flex-1 flex-col overflow-auto bg-ui-panel p-1.5"
     >
       <h2 className={HEAD}>{F.editor.add}</h2>
       {kinds}
