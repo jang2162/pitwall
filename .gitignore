@@ -119,10 +119,12 @@ dist/
 /docs/guideline/github-release/macos/01-notarization.md
 /docs/guideline/github-release/macos/02-artifact-checks.md
 /docs/guideline/github-release/macos/03-release.md
+/docs/guideline/github-release/macos/04-channels.md
 /docs/guideline/github-release/macos/SETUP.md
 /docs/guideline/github-release/macos/tauri/00-bundler.md
 /docs/guideline/github-release/macos/tauri/01-updater.md
 /docs/guideline/github-release/macos/tauri/02-app-update.md
+/docs/guideline/github-release/macos/tauri/03-channels.md
 /docs/guideline/github-release/macos/tauri/SETUP.md
 /docs/guideline/lefthook/00-toolchain.md
 /docs/guideline/lefthook/01-pre-push.md

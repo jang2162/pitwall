@@ -49,5 +49,5 @@
    cp node_modules/capturebound-mcp/skill/SKILL.md .ruler/skills/capturebound/
    ```
 
-5. 찍는 너비와 배율을 맞춘다. 서버의 기본은 `desktop-1440` 이 1배, `mobile-390` 이 3배이고, 다른 배율로 찍은 그림은 거절된다. 긴 화면은 3배에서 Chromium 이 한 장에 그릴 수 있는 높이(16384px)를 넘으니 `capturebound.yaml` 의 `profiles` 에 `scale: 2` 로 적는다. `--dry-run` 은 배율이 틀린 것을 알려 주지 않는다. 폰은 `fullPage` 로 찍지 말고 창 높이를 화면 길이로 늘려 찍는다. `fullPage` 는 찍는 동안 폭이 바뀌어 가로 메뉴의 자리가 틀어진다.
+5. 찍는 너비와 배율을 맞춘다. 서버의 기본은 `desktop-1440` 이 1배, `mobile-390` 이 3배이고, 다른 배율로 찍은 그림은 거절된다. 긴 화면은 3배에서 Chromium 이 한 장에 그릴 수 있는 높이(16384px)를 넘으니 `capturebound.yaml` 의 `profiles` 에 `scale: 2` 로 적는다. 0.3.2 부터 `push --dry-run` 이 `capturebound.yaml` 의 `profiles` 와 너비가 다른 이미지를 알리고 실패한다. `profiles` 를 적지 않았거나 `--no-manifest` 를 주면 확인하지 않는다. 폰은 `fullPage` 로 찍지 말고 창 높이를 화면 길이로 늘려 찍는다. `fullPage` 는 찍는 동안 폭이 바뀌어 가로 메뉴의 자리가 틀어진다.
 6. CI 와 로그인할 수 없는 환경에는 `CAPTUREBOUND_TOKEN` 과 `CAPTUREBOUND_SERVER` 를 함께 준다. 서버 주소가 없거나 `.capturebound.json` 과 다르면 아무것도 보내지 않고 실패한다. 둘 다 저장소의 파일이 아니라 셸이나 CI 설정에 둔다.

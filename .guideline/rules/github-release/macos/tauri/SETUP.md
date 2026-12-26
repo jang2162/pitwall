@@ -8,6 +8,7 @@
 - updater 비밀 키 원본과 비밀번호가 저장소 밖 두 곳에 있다.
 - `gh secret list -R <owner>/<repo>` 에 `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 가 있다.
 - 저장소가 공개다.
+- 앱의 설정에 「업데이트 채널」 이 있고 기본이 「정식」 이다. `-preview.N` 태그로 낸 Release 가 prerelease 이고 `latest.json` 을 갖는다.
 
 ## 세팅
 
@@ -41,3 +42,4 @@
 
 6. **(사람, GitHub)** 저장소를 공개로 둔다. 설치된 앱이 로그인 없이 `releases/latest/download/latest.json` 을 읽어야 한다.
 7. **(저장소)** 릴리스 워크플로에 「번들러로 서명할 때」, 「updater」 파일의 단계를 넣고, 앱에는 「앱 안의 업데이트」 파일대로 확인·설치·다시 시작을 넣어 로컬 서버로 한 번 끝까지 돌린다. 첫 릴리스 뒤에는 그다음 릴리스에서 **옛 버전 설치본이 업데이트를 받는지** 확인해야 updater 경로가 검증된다.
+8. **(저장소)** 「시험 버전과 업데이트 채널」(`github-release/macos`)과 「Tauri 의 업데이트 채널」 파일대로 채널을 넣는다. 사람이 실제 앱으로 확인할 버전은 이 채널로 낸다.
