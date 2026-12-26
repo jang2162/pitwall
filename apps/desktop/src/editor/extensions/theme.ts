@@ -29,10 +29,21 @@ export const editorTheme = EditorView.theme({
     color: "var(--pw-ui-foreground)",
   },
   ".cm-panels-top": { borderBottom: "none" },
-  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--pw-ui-hoverBackground)" },
-  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
-    backgroundColor: "var(--pw-editor-selectionBackground)",
+  ".cm-activeLineGutter": { backgroundColor: "var(--pw-ui-hoverBackground)" },
+  // 현재 줄의 바탕은 선택(CodeMirror 의 선택 층은 z-index -2) 아래에 그린다. 줄에 바로 칠하면 불투명한 바탕이 그 줄의 선택을 덮어,
+  // 커서마다 고른 글이 하나도 보이지 않는다.
+  ".cm-activeLine": { backgroundColor: "transparent", position: "relative" },
+  ".cm-activeLine::before": {
+    content: '""',
+    position: "absolute",
+    inset: "0",
+    zIndex: "-3",
+    pointerEvents: "none",
+    backgroundColor: "var(--pw-ui-hoverBackground)",
   },
+  // 포커스가 있을 때의 선택자는 CodeMirror 의 기본 테마와 같아야 이긴다.
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground":
+    { backgroundColor: "var(--pw-editor-selectionBackground)" },
 });
 
 export const theme: EditorFeature = {

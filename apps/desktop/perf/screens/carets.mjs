@@ -290,6 +290,39 @@ if (mac) {
   check("되돌리기", await get(), "a1 b2\n[] []\n", [7, 10]);
 }
 
+// 고른 글이 보이는가: 테마의 색이고, 현재 줄의 바탕이 덮지 않는다. 글자 사이의 빈칸 하나를 실제로 찍어 본다.
+await set("a   b\nc   d\n", [
+  [0, 5],
+  [6, 11],
+]);
+await wait(200);
+const wanted = await page.evaluate(() => {
+  const probe = document.body.appendChild(document.createElement("div"));
+  probe.style.backgroundColor = "var(--pw-editor-selectionBackground)";
+  const color = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return color;
+});
+for (const pos of [2, 8]) {
+  const at = await spot(pos);
+  const png = await page.screenshot({
+    clip: { x: Math.round(at.x), y: Math.round(at.y), width: 2, height: 2 },
+  });
+  const painted = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = new OffscreenCanvas(2, 2).getContext("2d");
+    canvas.drawImage(image, 0, 0);
+    return `rgb(${canvas.getImageData(0, 0, 1, 1).data.slice(0, 3).join(", ")})`;
+  }, png.toString("base64"));
+  // 색 공간을 거치며 1 ~ 2 씩 달라진다.
+  const numbers = (color) => color.match(/\d+/g).map(Number);
+  const near = numbers(painted).every((v, i) => Math.abs(v - numbers(wanted)[i]) <= 3);
+  if (!near) problems.push("고른 글의 색");
+  console.log(`${near ? "ok  " : "FAIL"} 고른 글의 색: ${painted} (테마 ${wanted})`);
+}
+
 // 화면 밖의 커서로 가기.
 await set("line\n".repeat(300), [2, 1402]);
 await page.evaluate(() => window.__native("keymap://run-action", "editor.nextCursor"));
