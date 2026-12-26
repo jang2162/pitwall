@@ -432,11 +432,13 @@ impl Checker<'_> {
                                 self.block(id, "cwd", "`cwd` cannot contain `${…}`");
                             }
                             let path = std::path::Path::new(cwd);
-                            if path.is_absolute()
-                                || path
-                                    .components()
-                                    .any(|c| c == std::path::Component::ParentDir)
-                            {
+                            // Windows 의 `/tmp` · `C:tmp` 는 절대 경로가 아니지만 루트에 이으면 루트를 벗어난다.
+                            if path.components().any(|c| {
+                                !matches!(
+                                    c,
+                                    std::path::Component::Normal(_) | std::path::Component::CurDir
+                                )
+                            }) {
                                 self.block(id, "cwd", "`cwd` must be a folder inside the project, written from the project root");
                             }
                         }

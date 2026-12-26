@@ -237,7 +237,8 @@ fn the_copy_just_made_is_never_removed() {
 fn files_the_app_did_not_name_are_left_alone() {
     let tmp = tempfile::tempdir().unwrap();
     let at = |name: &str| tmp.path().join(name);
-    let others = [
+    // Windows 는 이름 끝의 점을 떼어 진짜 복사본의 이름이 된다.
+    let others: Vec<&str> = [
         "a.db",
         "a.db-wal",
         "a.db-upgrade",
@@ -260,8 +261,11 @@ fn files_the_app_did_not_name_are_left_alone() {
         "b.db.v1",
         "my-a.db.v1",
         "xa.db.v1",
-    ];
-    for name in others {
+    ]
+    .into_iter()
+    .filter(|name| !(cfg!(windows) && name.ends_with('.')))
+    .collect();
+    for name in &others {
         aged(&at(name), 9_000);
     }
     for (n, age) in [

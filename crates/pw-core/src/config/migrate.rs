@@ -624,7 +624,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("b");
         let rel = Path::new("run/dev.toml");
-        let permissions = fs::metadata(tmp.path()).unwrap().permissions();
+        let original = tmp.path().join("dev.toml");
+        fs::write(&original, "x").unwrap();
+        let permissions = fs::metadata(&original).unwrap().permissions();
         let first = write_backup(&dir, rel, 0, "first", permissions.clone()).unwrap();
         let second = write_backup(&dir, rel, 0, "second", permissions).unwrap();
         assert_eq!(first, dir.join("run/dev.toml.v0"));

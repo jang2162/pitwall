@@ -258,7 +258,8 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// 본인만 읽는 새 파일. 이미 있으면 오류다.
+/// 본인만 읽는 새 파일. 이미 있으면 오류다. Windows 에서는 방금 지운 이름이 잠깐 접근 거부로 남는다 — 다른 프로세스가 오래된
+/// 복사본을 지우는 순간이라 다시 해 본다.
 pub(crate) fn private_new(path: &Path) -> io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -267,7 +268,7 @@ pub(crate) fn private_new(path: &Path) -> io::Result<fs::File> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    options.open(path)
+    crate::config::robust::retrying(|| options.open(path))
 }
 
 fn named(path: &Path) -> impl Fn(io::Error) -> io::Error + '_ {
