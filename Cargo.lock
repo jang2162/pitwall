@@ -5956,7 +5956,10 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+ "tokio",
+ "tokio-util",
  "toml 1.1.8+spec-1.1.0",
+ "tracing",
 ]
 
 [[package]]

@@ -36,7 +36,8 @@ toml_edit = "0.25.17"
 # 태스크 감지(17-m6-plan M6-05)가 `mvn help:effective-pom` 의 출력을 받는 임시 폴더(0700, 이름 무작위). 셸 통합(integration.rs)도 쓴다.
 tempfile = "3.27.0"
 # 셸 띄우기 · 레지스트리 읽기를 블로킹 스레드로 보내고, 출력 · 종료를 기다린다. `net` 은 서버의 준비(`runs::ready`)가 포트에 붙어 본다.
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "net"] }
+# `process` · `io-util` 은 PTY 없이 돌리는 명령(`piped`).
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros", "net", "process", "io-util"] }
 tracing = "0.1.44"
 # 「태스크 읽기」(M6-05)를 프로젝트 범위 Host 작업으로 띄울 때 그 취소 토큰(pw-core 의 Task 와 같은 것).
 tokio-util = { workspace = true }

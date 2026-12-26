@@ -29,6 +29,7 @@ pub mod hosted;
 #[cfg(unix)]
 pub mod integration;
 pub mod methods;
+pub mod piped;
 pub mod pty;
 pub mod runs;
 pub mod seen;

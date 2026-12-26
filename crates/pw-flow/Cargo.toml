@@ -17,5 +17,11 @@ schemars = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 specta = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
 # 흐름 파일은 읽기만 하고 고쳐 쓰지 않는다(글을 통째로 저장한다). pw-lsp 와 같은 버전.
 toml = "1.1.8"
+tracing = "0.1.44"
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util", "time"] }

@@ -37,6 +37,7 @@ pub mod desktop_secret;
 pub mod edit;
 pub mod execute;
 pub mod execute_tool;
+pub mod flow_step;
 pub mod gate;
 pub mod kv;
 pub mod kv_tool;
