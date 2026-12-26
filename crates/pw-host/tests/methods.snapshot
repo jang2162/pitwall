@@ -97,6 +97,7 @@ flow.check Unary Read {Owner}
 flow.edit Unary Read {Owner}
 flow.get Unary Read {Owner}
 flow.list Unary Read {Owner}
+flow.plan Unary Read {Owner}
 flow.result Unary Read {Owner}
 flow.run Unary Exec {Owner}
 flow.save Unary Write {Owner}

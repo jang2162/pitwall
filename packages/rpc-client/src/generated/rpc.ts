@@ -560,6 +560,10 @@ export type UnaryMethods = {
 	"flow.get": { params: FlowParams; result: FlowFile };
 	"flow.list": { params: FlowListParams; result: FlowList };
 	/**
+	 * What `flow.run` would run with these inputs. Nothing runs.
+	 */
+	"flow.plan": { params: FlowPlanParams; result: FlowConfirm };
+	/**
 	 * The beginning of what a finished step gave, for the project's window only. Kept in memory until the app closes.
 	 */
 	"flow.result": { params: FlowResultParams; result: {
@@ -2226,6 +2230,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"flow.edit": {"name":"flow.edit","kind":"unary","tier":"read","roles":["owner"],"params":"FlowEditParams","output":"FlowDraft","doc":" Change keys of a draft and check it. The rest of the text (comments, order) stays. Nothing is saved.\n","mcp":null,"fileScope":false},
 	"flow.get": {"name":"flow.get","kind":"unary","tier":"read","roles":["owner"],"params":"FlowParams","output":"FlowFile","doc":"","mcp":null,"fileScope":false},
 	"flow.list": {"name":"flow.list","kind":"unary","tier":"read","roles":["owner"],"params":"FlowListParams","output":"FlowList","doc":"","mcp":null,"fileScope":false},
+	"flow.plan": {"name":"flow.plan","kind":"unary","tier":"read","roles":["owner"],"params":"FlowPlanParams","output":"FlowConfirm","doc":" What `flow.run` would run with these inputs. Nothing runs.\n","mcp":null,"fileScope":false},
 	"flow.result": {"name":"flow.result","kind":"unary","tier":"read","roles":["owner"],"params":"FlowResultParams","output":"Option<FlowStepResult>","doc":" The beginning of what a finished step gave, for the project's window only. Kept in memory until the app closes.\n","mcp":null,"fileScope":false},
 	"flow.run": {"name":"flow.run","kind":"unary","tier":"exec","roles":["owner"],"params":"FlowRunParams","output":"RunInfo","doc":" Run a flow. Content the person has not seen, and any flow that writes to a database, is refused with what to show\n (`FlowConfirm`) until it is confirmed.\n","mcp":null,"fileScope":false},
 	"flow.save": {"name":"flow.save","kind":"unary","tier":"write","roles":["owner"],"params":"FlowSaveParams","output":"FlowSaved","doc":" Save or delete a flow file. A flow with a problem that blocks it is not saved.\n","mcp":null,"fileScope":false},
@@ -6095,6 +6100,8 @@ export type FlowConfirm = {
 	/**  Connection names to type: production connections with a destructive statement. */
 	typeNames: string[],
 	changes: PlanChange[],
+	/**  The person has seen exactly this, so it can run without asking. */
+	known: boolean,
 };
 
 /**  A draft as the editor sees it. Nothing is saved. */
@@ -6158,6 +6165,13 @@ export type FlowParams = {
 	projectId: string,
 	worktree?: string | null,
 	id: string,
+};
+
+export type FlowPlanParams = {
+	projectId: string,
+	worktree?: string | null,
+	id: string,
+	inputs?: { [key in string]: JsonValue },
 };
 
 export type FlowQuerySummary = {

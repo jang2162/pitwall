@@ -15,7 +15,7 @@ use crate::check::Problem;
 use crate::edit::{self, FlowEdit};
 use crate::file::{Flow, MAX_BYTES, StepKind, parse};
 use crate::host::{
-    FlowStatus, FlowStepResult, FlowWaiting, Flows, Target, Who, blocking, seen_key,
+    FlowPlan, FlowStatus, FlowStepResult, FlowWaiting, Flows, Target, Who, blocking, seen_key,
 };
 use crate::query_file::{self, SavedQuery};
 use crate::store::{NodePlace, Store, digest};
@@ -190,6 +190,18 @@ pub struct FlowRunParams {
     pub typed: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowPlanParams {
+    pub project_id: String,
+    #[serde(default)]
+    pub worktree: Option<String>,
+    pub id: String,
+    #[serde(default)]
+    #[specta(type = std::collections::BTreeMap<String, pw_rpc::JsonValue>)]
+    pub inputs: Map<String, Value>,
+}
+
 /// What the person has to see before the flow runs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -203,6 +215,8 @@ pub struct FlowConfirm {
     /// Connection names to type: production connections with a destructive statement.
     pub type_names: Vec<String>,
     pub changes: Vec<PlanChange>,
+    /// The person has seen exactly this, so it can run without asking.
+    pub known: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -291,6 +305,14 @@ rpc_method! {
         params: FlowSaveParams,
         result: FlowSaved,
         tier: Write,
+        roles: [Owner],
+    }
+
+    /// What `flow.run` would run with these inputs. Nothing runs.
+    pub FlowPlanMethod: "flow.plan" {
+        params: FlowPlanParams,
+        result: FlowConfirm,
+        tier: Read,
         roles: [Owner],
     }
 
@@ -539,6 +561,42 @@ impl Flows {
         )
     }
 
+    /// 사람에게 보일 것과, 이미 본 내용인가.
+    fn to_confirm(&self, target: &Target, plan: &FlowPlan) -> Result<FlowConfirm, RpcError> {
+        let seen = plan.seen();
+        let every_time = plan.writes() || seen.is_none();
+        let projects = &self.host()?.projects;
+        let known = !every_time
+            && seen.as_ref().is_some_and(|hash| {
+                projects.human_saw(&target.project_id, &seen_key(&target.id), hash)
+            });
+        Ok(FlowConfirm {
+            hash: plan.hash().to_owned(),
+            name: plan.flow().name.clone(),
+            writes: plan.writes(),
+            production: plan.production(),
+            every_time,
+            type_names: plan.names_to_type().into_iter().collect(),
+            changes: plan.changes(),
+            known,
+        })
+    }
+
+    async fn plan_for_window(
+        &self,
+        scope: &ConnectionScope,
+        p: FlowPlanParams,
+    ) -> Result<FlowConfirm, RpcError> {
+        let who = Who::Window(db_grant(scope, &p.project_id)?);
+        let target = Target {
+            project_id: p.project_id,
+            worktree: p.worktree,
+            id: p.id,
+        };
+        let plan = self.plan(&who, &target, &p.inputs).await?;
+        self.to_confirm(&target, &plan)
+    }
+
     async fn run_from_window(
         &self,
         scope: &ConnectionScope,
@@ -556,24 +614,10 @@ impl Flows {
         let projects = self.host()?.projects.clone();
         let key = seen_key(&target.id);
         let seen = plan.seen();
-        let every_time = plan.writes() || seen.is_none();
-        let known = !every_time
-            && seen
-                .as_ref()
-                .is_some_and(|hash| projects.human_saw(&target.project_id, &key, hash));
-        let names = plan.names_to_type();
+        let data = self.to_confirm(&target, &plan)?;
         let confirmed = p.confirmed.as_deref() == Some(plan.hash())
-            && names.iter().all(|name| p.typed.contains(name));
-        if !known && !confirmed {
-            let data = FlowConfirm {
-                hash: plan.hash().to_owned(),
-                name: plan.flow().name.clone(),
-                writes: plan.writes(),
-                production: plan.production(),
-                every_time,
-                type_names: names.into_iter().collect(),
-                changes: plan.changes(),
-            };
+            && data.type_names.iter().all(|name| p.typed.contains(name));
+        if !data.known && !confirmed {
             return Err(RpcError::new(
                 CONFIRM_REQUIRED,
                 format!("show what flow `{}` runs and confirm it", target.id),
@@ -633,6 +677,11 @@ pub fn register(router: &mut Router, flows: &Flows) {
     router.unary(FlowSaveQueryMethod, move |ctx, p: FlowSaveParams| {
         let (f, scope) = (f.clone(), ctx.scope().clone());
         async move { blocking(move || f.save_query(&scope, &p)).await }
+    });
+    let f = flows.clone();
+    router.unary(FlowPlanMethod, move |ctx, p: FlowPlanParams| {
+        let (f, scope) = (f.clone(), ctx.scope().clone());
+        async move { f.plan_for_window(&scope, p).await }
     });
     let f = flows.clone();
     router.unary(FlowRunMethod, move |ctx, p: FlowRunParams| {

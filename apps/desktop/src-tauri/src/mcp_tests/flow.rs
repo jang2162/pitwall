@@ -736,3 +736,36 @@ async fn a_flow_that_waits_is_listed_by_name_for_the_window_without_a_project() 
         json!([])
     );
 }
+
+/// 보기만 하는 계획은 아무것도 돌리지 않고, 묻는 동안 흐름이 바뀌면 답을 기다리지 않고 멈춘다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_plan_runs_nothing_and_a_question_ends_when_the_flow_changes() {
+    let e = Env::new(ON).await;
+    e.write("mark", WRITE);
+    let plan = e.window("flow.plan", e.run("mark")).await.unwrap();
+    assert_eq!(
+        (&plan["known"], &plan["everyTime"]),
+        (&json!(false), &json!(true))
+    );
+    let step = &plan["changes"][0];
+    assert_eq!(
+        (&step["kind"], &step["expectRows"]),
+        (&json!("flowStep"), &json!(1))
+    );
+    assert_eq!(plan["changes"][1]["kind"], "sql");
+    assert_eq!(e.notes()[1], "two");
+
+    let ask = format!(
+        "[[steps]]\nid = \"ok\"\ntype = \"confirm\"\nmessage = \"Go on?\"\n{}",
+        WRITE.replace("type =", "needs = [\"ok\"]\ntype =")
+    );
+    e.write("ask", &ask);
+    let (_, run) = e.window_runs("ask", json!({})).await;
+    let status = e.until(&run, &["asking"]).await;
+    e.write("ask", &ask.replace("id = 2", "id > 0"));
+    let end = e.ended(&run).await;
+    assert_eq!(end["state"], "failed");
+    assert_eq!(end["steps"][0]["reason"], "changed", "{end}");
+    assert!(e.answer(&run, &status["ask"], true).await.is_err());
+    assert_eq!(e.notes()[1], "two");
+}

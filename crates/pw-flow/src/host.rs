@@ -47,6 +47,8 @@ use crate::store::{Project, Store, digest};
 pub const KIND: &str = "flow";
 /// 답을 기다리는 시간. 지나면 거부다.
 const ANSWER_WAIT: Duration = Duration::from_secs(10 * 60);
+/// 묻는 동안 바뀐 것이 있는지 보는 사이.
+const ASK_LOOK: Duration = Duration::from_secs(1);
 /// 상태를 쥐고 있는 흐름 수.
 const KEPT: usize = 20;
 const LIMITS: StepLimits = StepLimits {
@@ -1082,9 +1084,20 @@ impl Machine {
             status.1 = Some(tx);
         }
         self.flows.changed(&self.live);
+        // 묻는 사이에 흐름이 바뀌면 답을 기다리지 않는다 — 사람이 옛 내용을 보고 있다.
+        let (flows, plan, who) = (self.flows.clone(), Arc::clone(&self.plan), self.who.clone());
+        let changed = async move {
+            loop {
+                tokio::time::sleep(ASK_LOOK).await;
+                if let Err(why) = still_same(&flows, &plan, &who).await {
+                    return why;
+                }
+            }
+        };
         let answer = tokio::select! {
             biased;
             () = self.cancel.cancelled() => Err(StepFailure::Stopped),
+            why = changed => Err(StepFailure::Changed(why)),
             answer = tokio::time::timeout(wait, rx) => match answer {
                 Ok(Ok(true)) => Ok(()),
                 Ok(_) => Err(StepFailure::Refused("the person refused it".to_owned())),
@@ -1102,6 +1115,19 @@ impl Machine {
     }
 }
 
+/// 허락받은 내용이 지금도 그대로인가. 아니면 까닭.
+async fn still_same(flows: &Flows, plan: &FlowPlan, who: &Who) -> Result<(), String> {
+    let now = flows
+        .plan(who, &plan.target, &plan.inputs)
+        .await
+        .map_err(|e| format!("the flow can no longer run: {}", reason(e)))?;
+    if now.hash == plan.hash {
+        Ok(())
+    } else {
+        Err("the flow, or something it uses, changed while it was running".to_owned())
+    }
+}
+
 fn db_failure(e: StepError) -> StepFailure {
     match e {
         StepError::Failed(why) => StepFailure::failed(why),
@@ -1115,16 +1141,7 @@ fn db_failure(e: StepError) -> StepFailure {
 
 impl Machinery for Machine {
     async fn unchanged(&mut self) -> Result<(), String> {
-        let now = self
-            .flows
-            .plan(&self.who, &self.plan.target, &self.plan.inputs)
-            .await
-            .map_err(|e| format!("the flow can no longer run: {}", reason(e)))?;
-        if now.hash == self.plan.hash {
-            Ok(())
-        } else {
-            Err("the flow, or something it uses, changed while it was running".to_owned())
-        }
+        still_same(&self.flows, &self.plan, &self.who).await
     }
 
     async fn query(
