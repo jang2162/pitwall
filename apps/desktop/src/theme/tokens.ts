@@ -178,6 +178,9 @@ export const TOKENS = [
   "ui.foreground",
   "ui.mutedForeground",
   "ui.border",
+  // 창과 창 사이의 선(툴 윈도우 · 에디터 · 레일 · 상태바의 경계)과, 한 창 안을 나누는 옅은 선. 테마에 없으면 만든다(`DERIVED`).
+  "ui.windowBorder",
+  "ui.innerBorder",
   "ui.panelBackground",
   "ui.toolbarBackground",
   "ui.statusBarBackground",
@@ -257,6 +260,13 @@ export interface Theme {
 
 const APPEARANCES = ["light", "dark"] as const;
 
+/** 나중에 생겨 옛 테마에 없는 토큰. 그 테마의 다른 색으로 만든다 — 테마를 거절하지 않는다. */
+const DERIVED: Partial<Record<TokenName, (value: (token: TokenName) => string) => string>> = {
+  "ui.windowBorder": (value) =>
+    `color-mix(in srgb, ${value("ui.border")} 45%, ${value("ui.mutedForeground")})`,
+  "ui.innerBorder": (value) => `color-mix(in srgb, ${value("ui.border")} 60%, transparent)`,
+};
+
 // 마디는 영숫자만 받는다. `-` 를 허용하면 `a.b-c` 와 `a.b.c` 가 같은 변수(`--pw-a-b-c`)가 된다.
 // 대소문자는 그대로 둔다 — CSS 사용자 정의 속성은 대소문자를 가리므로 `ui.fooBar` 와 `ui.foo.bar` 가 갈린다.
 const TOKEN_NAME = /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/;
@@ -285,7 +295,8 @@ export function parseTheme(input: unknown): Theme {
     if (!isObject(values)) throw new Error(`테마 ${id}: ${appearance} 변형이 객체가 아니다`);
     const tokens = {} as TokenValues;
     for (const token of TOKENS) {
-      const value = values[token];
+      const derive = values[token] === undefined ? DERIVED[token] : undefined;
+      const value = derive ? derive((name) => String(values[name])) : values[token];
       if (typeof value !== "string" || value.trim() === "") {
         throw new Error(`테마 ${id}: ${appearance}.${token} 이 없다`);
       }

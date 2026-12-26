@@ -216,12 +216,38 @@ body {
   --dv-activegroup-hiddenpanel-tab-color: var(--pw-tab-inactiveForeground);
   --dv-inactivegroup-visiblepanel-tab-color: var(--pw-tab-inactiveForeground);
   --dv-inactivegroup-hiddenpanel-tab-color: var(--pw-tab-inactiveForeground);
-  --dv-separator-border: var(--pw-ui-border);
+  --dv-separator-border: var(--app-window-line);
   --dv-paneview-header-border-color: var(--pw-ui-border);
   --dv-icon-hover-background-color: var(--pw-ui-hoverBackground);
   --dv-paneview-active-outline-color: var(--pw-ui-accent);
   --dv-active-sash-color: var(--pw-ui-accent);
   --dv-drag-over-background-color: color-mix(in srgb, var(--pw-ui-accent) 25%, transparent);
+}
+
+/* 선은 두 가지다(docs/design/10-ui.md 「구분선」): 창과 창 사이는 진하게, 한 창 안은 옅게. macOS 의 「대비 증가」 에서는 둘 다 글자의 색이다. */
+:root {
+  --app-window-line: var(--pw-ui-windowBorder);
+  --app-inner-line: var(--pw-ui-innerBorder);
+}
+@media (prefers-contrast: more) {
+  :root {
+    --app-window-line: var(--pw-ui-foreground);
+    --app-inner-line: var(--pw-ui-mutedForeground);
+  }
+}
+
+/* 창 안의 것이 창 사이의 선 위로 올라오지 않는다 — 굴러가지 않는 표 머리(`sticky` 의 `z-10`)가 선을 가렸다. */
+[data-tool-window] {
+  isolation: isolate;
+}
+/* 창 안을 가로 · 세로로 나누는 선. 네 변을 두른 테두리(입력 칸 · 배지)와 표의 줄은 그대로다. */
+[data-tool-window]
+  .border-ui-border:is(.border-t, .border-b, .border-l, .border-r):not([role="row"]) {
+  border-color: var(--app-inner-line);
+}
+/* 칸의 손잡이. 부품이 읽는 변수로 준다 — 올림 · 끌기의 색은 부품의 것이 이긴다. */
+.pw-pane-handle {
+  --ui-border: var(--app-inner-line);
 }
 
 /* 나란히 보기의 옛 쪽 폭(git/diff/diff-view.tsx · editor/disk-banner.tsx 의 손잡이가 바꾼다). 새 쪽은 나머지다. */

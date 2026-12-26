@@ -536,7 +536,9 @@ export function NotificationsToolWindow({ api }: IDockviewPanelProps) {
   }, [visible, items, markSeen]);
   return (
     <div className="flex h-full flex-col bg-ui-panel text-ui-sm">
-      <div className="flex flex-none justify-end border-b border-ui-border px-2 py-0.5">
+      <div
+        className={`flex flex-none justify-end px-2 py-0.5 ${items.length === 0 ? "" : "border-b border-ui-border"}`}
+      >
         <button
           type="button"
           disabled={items.length === 0}

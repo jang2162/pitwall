@@ -96,6 +96,35 @@ describe("parseTheme", () => {
     ).toThrow("dark.ui.border");
   });
 
+  it("makes the two line colours from the theme's own when an older theme has neither", () => {
+    const {
+      "ui.windowBorder": _window,
+      "ui.innerBorder": _inner,
+      ...light
+    } = defaultThemeFile.variants.light;
+    const theme = parseTheme({ ...defaultThemeFile, variants: { light } });
+    expect(theme.variants.light!["ui.windowBorder"]).toBe(
+      "color-mix(in srgb, #dfe1e5 45%, #5c606d)",
+    );
+    expect(theme.variants.light!["ui.innerBorder"]).toBe(
+      "color-mix(in srgb, #dfe1e5 60%, transparent)",
+    );
+    // 적어 둔 값이 틀렸으면 만들지 않고 알린다.
+    expect(() =>
+      parseTheme({ ...defaultThemeFile, variants: { light: { ...light, "ui.innerBorder": 3 } } }),
+    ).toThrow("light.ui.innerBorder");
+  });
+
+  it("draws a stronger line between windows than the plain border", () => {
+    for (const appearance of ["light", "dark"] as const) {
+      const values = defaultTheme.variants[appearance]!;
+      const on = (token: "ui.windowBorder" | "ui.border") =>
+        contrast(values[token], values["ui.panelBackground"]);
+      expect(on("ui.windowBorder")).toBeGreaterThan(2.5);
+      expect(on("ui.windowBorder")).toBeGreaterThan(on("ui.border") * 1.8);
+    }
+  });
+
   it("drops tokens this app does not know", () => {
     const theme = parseTheme({
       ...defaultThemeFile,

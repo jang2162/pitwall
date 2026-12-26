@@ -158,7 +158,7 @@ export function useSplit(
           maxValue={fit.max}
           defaultValue={first}
           isDisabled={fit.max <= fit.min}
-          className={className}
+          className={`pw-pane-handle ${className ?? ""}`}
           onChange={(value) =>
             setHeld((h) => ({
               total,

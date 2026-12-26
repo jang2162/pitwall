@@ -40,7 +40,7 @@ export function ToolWindowHeader({ id, api }: { id: string; api: DockviewApi }) 
   return (
     <div
       data-tool-window-header={id}
-      className="flex h-[var(--app-size-tool-header)] flex-none items-center gap-0.5 border-b border-ui-border pr-1 pl-2 pw-chrome-text"
+      className="flex h-[var(--app-size-tool-header)] flex-none items-center gap-0.5 pr-1 pl-2 pw-chrome-text"
     >
       <span className="min-w-0 flex-1 truncate text-ui-foreground">{T.toolWindows[id] ?? id}</span>
       <Menu

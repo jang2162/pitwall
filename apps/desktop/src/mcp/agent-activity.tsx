@@ -359,11 +359,7 @@ function ConnectedAgents({ projectId }: { projectId: string }) {
   const mine = sessionsOf(useMcpSessions(), projectId);
   const title = useId();
   return (
-    <section
-      data-testid="mcp-agents"
-      aria-labelledby={title}
-      className="flex-none border-b border-ui-border px-2 py-1"
-    >
+    <section data-testid="mcp-agents" aria-labelledby={title} className="flex-none px-2 py-1">
       <h3 id={title} className="text-ui-sm font-semibold text-ui-muted-foreground uppercase">
         {T.title}
       </h3>
@@ -514,7 +510,7 @@ function CallLog({
       aria-labelledby={titleId}
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="flex flex-none flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1 text-ui-sm">
+      <div className="flex flex-none flex-wrap items-center gap-1 px-2 py-1 text-ui-sm">
         <h3 id={titleId} className="text-ui-sm font-semibold text-ui-muted-foreground uppercase">
           {T.logTitle}
         </h3>
@@ -528,7 +524,7 @@ function CallLog({
           {T.clear}
         </Button>
       </div>
-      <div className="flex flex-none flex-wrap items-center gap-1 border-b border-ui-border px-2 py-1">
+      <div className="flex flex-none flex-wrap items-center gap-1 px-2 py-1">
         <NativeSelect
           size="sm"
           data-mcp-filter="outcome"
