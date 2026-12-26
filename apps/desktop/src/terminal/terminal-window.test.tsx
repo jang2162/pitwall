@@ -357,6 +357,51 @@ it("marks the tab when the shell exits", async () => {
   expect(tabs()[0]!.textContent).toContain("종료됨");
 });
 
+it("goes to a tab from anywhere on its head and keeps renaming and closing apart", async () => {
+  await mount();
+  const streamId = await openTerminal();
+  const terminals = windowTerminals();
+  const first = terminals.store.getState().activeId!;
+  await act(async () => {
+    chunk(streamId, { kind: "exited", code: 0 });
+    host.send({ method: "stream.end", params: { streamId, status: "completed" } });
+  });
+  let second = 0;
+  await act(async () => void (second = terminals.open()));
+  await settle();
+  const active = () => terminals.store.getState().activeId;
+  const click = async (el: Element) => {
+    await act(async () => (el as HTMLElement).click());
+    await settle();
+  };
+  const head = tabs()[0]!;
+  const ended = [...head.querySelectorAll("span")].find((s) => s.textContent === "종료됨")!;
+  for (const el of [head, ended]) {
+    await act(async () => terminals.activate(second));
+    await click(el);
+    expect(active()).toBe(first);
+  }
+  const tab = head.querySelector<HTMLElement>("[role=tab]")!;
+  expect(tab.tagName).toBe("BUTTON");
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  expect(tab.querySelector("button")).toBeNull();
+  // 이름을 고치는 칸을 눌러도 고치기가 끝나지 않는다.
+  await act(async () => tab.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  const input = head.querySelector("input")!;
+  expect(document.activeElement).toBe(input);
+  await click(input);
+  expect(head.querySelector("input")).toBe(input);
+  await act(async () =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+  );
+  await settle();
+  // 보지 않는 탭을 닫아도 보던 탭이 남는다.
+  await act(async () => terminals.activate(second));
+  await click(head.querySelector('[aria-label$="닫기"]')!);
+  expect(tabs()).toHaveLength(1);
+  expect(active()).toBe(second);
+});
+
 it("pastes the quoted paths of files dropped on the terminal", async () => {
   await mount();
   await openTerminal();

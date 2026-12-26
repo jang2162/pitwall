@@ -24,7 +24,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { useI18n } from "../i18n/i18n-provider";
@@ -39,6 +39,7 @@ import { RunWaiting } from "./run-chain";
 import { isLive, type RunConsole, type RunTab, type RunTabs, windowRuns } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 import { Button } from "../ui/button";
+import { selectsTab } from "../ui/tab-head";
 import { rovingToolbarRef } from "../ui/toolbar-keys";
 import { Tooltip } from "../ui/tooltip";
 
@@ -315,10 +316,11 @@ function RunTabButton({
   const locale = useI18n().locales[0];
   const { run } = tab;
   const live = isLive(run);
+  const status = useId();
   return (
     <div
-      role="tab"
-      aria-selected={active}
+      role="presentation"
+      onClick={selectsTab(onSelect)}
       data-testid="run-tab"
       data-run-id={run.runId}
       data-machine-tab={tab.machine}
@@ -326,13 +328,20 @@ function RunTabButton({
       data-state={run.state}
       data-launched-by={run.launchedBy.kind}
       title={runTabTitle(run, T, locale)}
-      className={`group flex flex-none items-center gap-1 rounded-sm px-1.5 py-0.5 ${active ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
+      className={`group flex flex-none items-center gap-1 self-stretch rounded-sm px-1.5 py-0.5 ${active ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
     >
       <span aria-hidden className={`size-1.5 flex-none rounded-full ${dotClass(run)}`} />
       {run.launchedBy.kind === "agent" && (
         <Bot size={11} aria-label={T.launchedByAgent(run.launchedBy.client)} />
       )}
-      <button type="button" tabIndex={active ? 0 : -1} data-tab-head="" onClick={onSelect}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={active}
+        aria-describedby={`${status}-readonly ${status}-ready ${status}-exit`}
+        tabIndex={active ? 0 : -1}
+        data-tab-head=""
+      >
         {run.name}
       </button>
       {/* 다른 머신의 실행은 그 머신 이름을 글로 보인다(M7-11 의 머신 표지). */}
@@ -340,6 +349,7 @@ function RunTabButton({
       <RunTabPorts run={run} machine={tab.machine} />
       {tab.readOnly && live && (
         <span
+          id={`${status}-readonly`}
           data-testid="run-tab-read-only"
           title={terminalT.readOnlyHint(machineName(tab.machine))}
           className="text-ui-sm text-ui-muted-foreground"
@@ -349,6 +359,7 @@ function RunTabButton({
       )}
       {live && run.ready && run.ready.state !== "ready" && (
         <span
+          id={`${status}-ready`}
           data-testid="run-tab-ready"
           className={`text-ui-sm ${run.ready.state === "timedOut" ? "text-ui-warning" : "text-ui-muted-foreground"}`}
         >
@@ -357,6 +368,7 @@ function RunTabButton({
       )}
       {run.exit && (
         <span
+          id={`${status}-exit`}
           data-testid="run-tab-exit"
           className={`text-ui-sm ${run.unexpectedExit ? "text-ui-danger" : "text-ui-muted-foreground"}`}
         >

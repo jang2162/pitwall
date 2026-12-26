@@ -628,6 +628,68 @@ it("moves along the tabs with ← / → and Home / End, the history tab included
   expect(byTestId("run-history-tab")!.getAttribute("aria-selected")).toBe("true");
 });
 
+it("goes to a tab from anywhere on its head, and leaves its buttons to their own work", async () => {
+  host.runs = [
+    runInfo({ runId: "r1", name: "one", state: "exited", exit: { code: 143, signal: null } }),
+    runInfo({
+      runId: "r2",
+      name: "two",
+      ports: [{ port: 6006, addresses: ["0.0.0.0"], allAddresses: true }],
+    }),
+  ];
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(tabEls()).toHaveLength(2));
+  const [one, two] = tabEls() as [HTMLElement, HTMLElement];
+  const active = () => windowRuns().store.getState().activeKey;
+  const click = (el: Element) => act(async () => (el as HTMLElement).click());
+  const port = two.querySelector<HTMLElement>("[data-testid=run-tab-port]")!;
+  const places: [string, HTMLElement, Element][] = [
+    ["the state dot", one, one.querySelector(".rounded-full")!],
+    ["the exit code", one, one.querySelector("[data-testid=run-tab-exit]")!],
+    ["the padding", one, one],
+    ["beside the port", two, port.parentElement!],
+    ["the name", two, two.querySelector("[data-tab-head]")!],
+  ];
+  for (const [where, head, el] of places) {
+    const [key, other] = head === one ? ["r1", "r2"] : ["r2", "r1"];
+    await act(async () => windowRuns().activate(other!));
+    await click(el);
+    expect(active(), where).toBe(key);
+  }
+  // 「기록」 을 보는 중에도 탭의 여백이 그 탭으로 데려간다.
+  await click(byTestId("run-history-tab")!);
+  await click(one);
+  expect(byTestId("run-history")).toBeNull();
+  // 포트는 주소를 열기만, 닫기는 닫기만 한다.
+  const openUrl = vi.spyOn(windowRuns(), "openUrl").mockImplementation(() => {});
+  await click(port.querySelector("[data-testid=run-port-all-addresses]")!);
+  expect(openUrl).toHaveBeenCalledOnce();
+  expect(active()).toBe("r1");
+  await act(async () => windowRuns().activate("r2"));
+  await click(one.querySelector('[aria-label="‘one’ 닫기"]')!);
+  expect(tabEls().map((t) => t.dataset.runId)).toEqual(["r2"]);
+  expect(active()).toBe("r2");
+});
+
+it("gives the tab role to the element that takes the focus", async () => {
+  host.runs = [
+    runInfo({ runId: "r1", name: "one", state: "exited", exit: { code: 143, signal: null } }),
+  ];
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(tabEls()).toHaveLength(1));
+  const tab = tabEls()[0]!.querySelector<HTMLElement>("[data-tab-head]")!;
+  expect(tab.getAttribute("role")).toBe("tab");
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  // 탭의 아래 요소는 낭독기에 이름으로만 전해진다 — 닫기 버튼은 탭 밖에 있어야 읽힌다.
+  expect(document.querySelector("[role=tablist] [role=tab] button")).toBeNull();
+  const described = tab.getAttribute("aria-describedby")!.split(" ");
+  expect(described.map((id) => document.getElementById(id)?.textContent).join(" ")).toContain(
+    "종료 코드 143",
+  );
+});
+
 it("asks before it deletes the history, starting at cancel, and a double click does not answer", async () => {
   const entries = [pastRun("h1")];
   historyHost(entries);

@@ -13,7 +13,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import "@xterm/xterm/css/xterm.css";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Plus, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import type { DockviewApi } from "dockview-react";
@@ -51,6 +51,7 @@ import {
 } from "./terminal-tabs";
 import { terminalTheme } from "./terminal-theme";
 import { Button } from "../ui/button";
+import { selectsTab } from "../ui/tab-head";
 import { Tooltip } from "../ui/tooltip";
 
 /** 기본 이름이거나 사용자가 바꾼 이름. 다른 머신의 셸은 `remoteName`(있으면)으로 — 「로컬」 이라 부르지 않는다. */
@@ -441,16 +442,17 @@ function TerminalTabButton({
   const machineName = useMachineName();
   const ended = tab.state.kind === "exited" || tab.state.kind === "failed";
   const disconnected = tab.state.kind === "disconnected";
+  const status = useId();
   return (
     <div
-      role="tab"
-      aria-selected={active}
+      role="presentation"
+      onClick={selectsTab(onSelect)}
       data-testid="terminal-tab"
       data-ended={ended || undefined}
       data-machine-tab={tab.machine}
       data-read-only={tab.readOnly || undefined}
       data-disconnected={disconnected || undefined}
-      className={`group flex flex-none items-center gap-1 rounded-sm px-1.5 py-0.5 ${active ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
+      className={`group flex flex-none items-center gap-1 self-stretch rounded-sm px-1.5 py-0.5 ${active ? "bg-ui-active text-ui-foreground" : "text-ui-muted-foreground hover:bg-ui-hover"}`}
     >
       {editing ? (
         <input
@@ -469,7 +471,9 @@ function TerminalTabButton({
       ) : (
         <button
           type="button"
-          onClick={onSelect}
+          role="tab"
+          aria-selected={active}
+          aria-describedby={status}
           onDoubleClick={onStartEdit}
           className={ended ? "line-through opacity-70" : undefined}
         >
@@ -478,9 +482,14 @@ function TerminalTabButton({
       )}
       {/* 다른 머신의 셸은 그 머신 이름을 글로 보인다(M7-11 의 머신 표지 — 색만으로 가르지 않는다). */}
       {tab.machine !== LOCAL_MACHINE && <MachineMark machine={tab.machine} />}
-      {ended && <span className="text-ui-sm text-ui-muted-foreground">{T.exited}</span>}
+      {ended && (
+        <span id={status} className="text-ui-sm text-ui-muted-foreground">
+          {T.exited}
+        </span>
+      )}
       {!ended && disconnected && (
         <span
+          id={status}
           data-testid="terminal-tab-disconnected"
           className="text-ui-sm text-ui-muted-foreground"
         >
@@ -489,6 +498,7 @@ function TerminalTabButton({
       )}
       {!ended && !disconnected && tab.readOnly && (
         <span
+          id={status}
           data-testid="terminal-tab-read-only"
           title={T.readOnlyHint(machineName(tab.machine))}
           className="text-ui-sm text-ui-muted-foreground"
