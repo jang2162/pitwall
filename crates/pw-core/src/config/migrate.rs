@@ -291,7 +291,12 @@ fn migrate_file_with(
             backup: None,
         });
     };
-    let backup = write_backup(backup_dir, rel, migrated.from, &original).map_err(io)?;
+    let permissions = super::robust::retrying(|| fs::metadata(path))
+        .map_err(labeled("read the permissions of", path))
+        .map_err(io)?
+        .permissions();
+    let backup =
+        write_backup(backup_dir, rel, migrated.from, &original, permissions).map_err(io)?;
     write_atomic(path, &doc.to_string()).map_err(io)?;
     prune_backups(backup_dir, rel, &backup);
     Ok(FileMigration {
@@ -315,7 +320,14 @@ fn prune_backups(dir: &Path, rel: &Path, newest: &Path) {
     }
 }
 
-fn write_backup(dir: &Path, rel: &Path, version: u32, contents: &str) -> std::io::Result<PathBuf> {
+/// 원본에는 비밀이 들 수 있다. 본인만 읽는 파일로 만들어 다 쓴 뒤 원본의 권한을 준다.
+fn write_backup(
+    dir: &Path,
+    rel: &Path,
+    version: u32,
+    contents: &str,
+    permissions: fs::Permissions,
+) -> std::io::Result<PathBuf> {
     let base = dir.join(rel);
     if let Some(parent) = base.parent() {
         fs::create_dir_all(parent).map_err(labeled("create the backup folder", parent))?;
@@ -328,15 +340,13 @@ fn write_backup(dir: &Path, rel: &Path, version: u32, contents: &str) -> std::io
     let mut candidate = stem.clone();
     for n in 1.. {
         // create_new 로 열어 이미 있는 보관본을 덮지 않는다.
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
+        match crate::copies::private_new(&candidate) {
             Ok(mut file) => {
                 file.write_all(contents.as_bytes())
                     .and_then(|()| file.sync_all())
                     .map_err(labeled("write the backup", &candidate))?;
+                file.set_permissions(permissions)
+                    .map_err(labeled("set the permissions of", &candidate))?;
                 return Ok(candidate);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -614,8 +624,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("b");
         let rel = Path::new("run/dev.toml");
-        let first = write_backup(&dir, rel, 0, "first").unwrap();
-        let second = write_backup(&dir, rel, 0, "second").unwrap();
+        let permissions = fs::metadata(tmp.path()).unwrap().permissions();
+        let first = write_backup(&dir, rel, 0, "first", permissions.clone()).unwrap();
+        let second = write_backup(&dir, rel, 0, "second", permissions).unwrap();
         assert_eq!(first, dir.join("run/dev.toml.v0"));
         assert_eq!(second, dir.join("run/dev.toml.v0.1"));
         assert_eq!(fs::read_to_string(first).unwrap(), "first");
@@ -676,6 +687,35 @@ mod tests {
             ]
         );
         assert_eq!(names(&backups), ["dev.toml.v0", "run"]);
+    }
+
+    /// 보관본은 원본의 권한을 따른다. 앞서 만든 보관본의 권한은 바꾸지 않는다.
+    #[cfg(unix)]
+    #[test]
+    fn a_backup_has_the_permissions_of_the_original() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        for wanted in [0o600, 0o640, 0o644] {
+            let tmp = tempfile::tempdir().unwrap();
+            let file = tmp.path().join("settings.toml");
+            fs::write(&file, "x = 1\n").unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(wanted)).unwrap();
+            let backups = tmp.path().join("backup");
+            let older = backups.join("settings.toml.v0");
+            aged(&older, 10);
+            fs::set_permissions(&older, fs::Permissions::from_mode(0o664)).unwrap();
+            let backup = migrate_file(
+                &file,
+                Path::new("settings.toml"),
+                Schemas::builtin().get("settings"),
+                &backups,
+            )
+            .unwrap()
+            .backup
+            .unwrap();
+            assert_eq!(mode(&backup), wanted);
+            assert_eq!(mode(&older), 0o664);
+        }
     }
 
     /// 새 내용을 쓰지 못했으면 아무것도 지우지 않는다.
@@ -753,7 +793,9 @@ mod tests {
         // 보관 폴더 자리에 파일이 있다.
         let blocked = tmp.path().join("backup");
         fs::write(&blocked, "").unwrap();
-        let error = write_backup(&blocked, Path::new("run/dev.toml"), 0, "x").unwrap_err();
+        let permissions = fs::metadata(&blocked).unwrap().permissions();
+        let error =
+            write_backup(&blocked, Path::new("run/dev.toml"), 0, "x", permissions).unwrap_err();
         assert!(
             error.to_string().starts_with(&format!(
                 "create the backup folder {}: ",
