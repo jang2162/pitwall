@@ -170,6 +170,7 @@ const WRITE: &str = "[[steps]]\nid = \"mark\"\ntype = \"query\"\nconnection = \"
 const TOUCH: &str =
     "[[steps]]\nid = \"touch\"\ntype = \"command\"\nprogram = \"touch\"\nargs = [\"ran\"]\n";
 /// 앞 단계의 값을 인자로 받는다.
+#[cfg(unix)]
 const FILLED: &str = "[[steps]]\nid = \"say\"\ntype = \"command\"\nneeds = [\"notes\"]\nprogram = \"sh\"\nargs = [\"-c\", 'printf %s \"$1\" > said', \"sh\", \"${steps.notes.rows.0.note}\"]\n";
 
 /// 어느 프리셋도, 흐름을 모르고 적은 `*` 도 이 툴들을 켜지 않는다.
