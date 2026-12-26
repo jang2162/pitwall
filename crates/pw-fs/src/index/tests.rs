@@ -1354,7 +1354,7 @@ async fn a_removed_observer_hears_nothing_more() {
 
 /// 첫 목록(`listed`)과 다시 만든 목록(`rebuilt`)을 가르는 기록자. `only` 가 있으면 그 루트만 받는다(`wants`). `no_changes` 면
 /// `changed` 를 적지 않는다 — 목록의 종류만 보는 시험에서, Windows 가 감시 전에 쓴 파일의 변경을 늦게 알리는 것(NTFS 는 크기 ·
-/// 쓴 시각 변경을 캐시를 비울 때 알린다)이 끼지 않게.
+/// 쓴 시각 변경을 캐시를 비울 때 알린다)과 macOS 가 감시를 열기 직전의 쓰기를 연 뒤에 알리는 것(FSEvents)이 끼지 않게.
 #[derive(Default)]
 struct Kinds {
     seen: Mutex<Vec<String>>,
@@ -1425,9 +1425,9 @@ async fn the_first_list_of_each_opening_is_listed_and_later_ones_are_rebuilt() {
     let (id, root) = f.repo("proj");
     write(&root.join("src/lib.rs"), "");
     let index = FileIndex::new(Arc::clone(&f.fs));
-    // Windows 만 늦은 변경 알림을 거른다 — 유닉스에서는 군더더기 `changed` 도 아래 「다시 걷지 않는다」 단언이 잡는다(리뷰 L4).
+    // Windows 와 macOS 는 늦은 변경 알림을 거른다 — Linux 에서는 군더더기 `changed` 도 아래 「다시 걷지 않는다」 단언이 잡는다(리뷰 L4).
     let kinds = Arc::new(Kinds {
-        no_changes: cfg!(windows),
+        no_changes: cfg!(any(windows, target_os = "macos")),
         ..Kinds::default()
     });
     index.observe_queued(Arc::clone(&kinds) as Arc<dyn FileListObserver>);
