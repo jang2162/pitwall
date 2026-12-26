@@ -170,6 +170,8 @@ export class FakeFlowHost {
               writes: flow.steps.some((s) => s.access === "write"),
               commands: true,
               problem: null,
+              problemCode: null,
+              problemLine: null,
             };
           }),
           queries: [],

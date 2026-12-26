@@ -120,7 +120,9 @@ impl Env {
 #[track_caller]
 fn says<T: std::fmt::Debug>(result: Result<T, StepError>, text: &str) {
     match result {
-        Err(StepError::Failed(why)) => assert!(why.contains(text), "{why}"),
+        Err(e @ (StepError::Failed(_) | StepError::Connect(_) | StepError::RowsDiffer { .. })) => {
+            assert!(e.to_string().contains(text), "{e}")
+        }
         other => panic!("expected a failure with {text:?}, got {other:?}"),
     }
 }

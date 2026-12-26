@@ -38,8 +38,8 @@ use tokio_util::sync::CancellationToken;
 use crate::check::{input_values, run_order};
 use crate::file::{CommandSource, CommandStep, Flow, Param, QueryStep, SqlSource, StepKind};
 use crate::run::{
-    CommandCall, CommandDone, FlowEnd, MAX_BYTES, MAX_ROWS, Machinery, QueryCall, QueryDone,
-    StepFailure, StepReport, StepState, reports, run,
+    CommandCall, CommandDone, FailureKind, FlowEnd, MAX_BYTES, MAX_ROWS, Machinery, QueryCall,
+    QueryDone, RowsDiffer, StepFailure, StepReport, StepState, reports, run,
 };
 use crate::store::{Project, Store, digest};
 
@@ -1142,11 +1142,27 @@ async fn still_same(flows: &Flows, plan: &FlowPlan, who: &Who) -> Result<(), Str
 fn db_failure(e: StepError) -> StepFailure {
     match e {
         StepError::Failed(why) => StepFailure::failed(why),
+        StepError::Connect(ref why) => StepFailure::Failed {
+            message: e.to_string(),
+            exit_code: None,
+            kind: FailureKind::Connection(why.clone()),
+        },
+        StepError::RowsDiffer {
+            item,
+            expected,
+            got,
+        } => StepFailure::Failed {
+            message: e.to_string(),
+            exit_code: None,
+            kind: FailureKind::RowsDiffer(RowsDiffer {
+                item,
+                expected,
+                got,
+            }),
+        },
         StepError::Cancelled => StepFailure::Stopped,
         StepError::TimedOut => StepFailure::TimedOut,
-        StepError::CommitUnknown(why) => StepFailure::Final(format!(
-            "the commit was sent but its result is not known, so the rows may have changed: {why}"
-        )),
+        StepError::CommitUnknown(_) => StepFailure::Final(e.to_string()),
     }
 }
 
@@ -1238,6 +1254,7 @@ impl Machinery for Machine {
                         format!("{ended}\n{said}")
                     },
                     exit_code: code,
+                    kind: FailureKind::Exited(said.to_owned()),
                 })
             }
             PipedEnd::TimedOut => Err(StepFailure::TimedOut),

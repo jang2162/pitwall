@@ -6284,6 +6284,10 @@ export type FlowSummary = {
 	commands: boolean,
 	/**  Why it cannot run. A file made by a newer Pitwall says so here and is not rewritten. */
 	problem: string | null,
+	/**  With `problem`: its kind, for a screen in another language. `other`: the file is read but the flow has problems. */
+	problemCode: ProblemCode | null,
+	/**  The line that could not be read. */
+	problemLine: number | null,
 };
 
 export type FlowToolDeleteParams = {
@@ -11246,6 +11250,12 @@ export type Problem = {
 };
 
 export type ProblemCode = "other" | 
+/**  The file cannot be read. Names: the line, if known. */
+"unreadable" | 
+/**  The file has something this version does not know. Names: the line, if known. */
+"unknownPart" | 
+/**  A newer Pitwall made the file. */
+"newerFile" | 
 /**  Names: the step the value comes from. */
 "notBefore" | 
 /**  Names: the step. */
@@ -12194,6 +12204,14 @@ export type RowBatch = {
 	rows: DbValue[][],
 	/**  커서가 다 읽혔으면 그 끝. `None` 이면 더 읽을 행이 있을 수 있다. */
 	end: StatementEnd | null,
+};
+
+export type RowsDiffer = {
+	/**  Which item, from 1, when the step runs for each item. */
+	item: number | null,
+	expected: number,
+	/**  Empty when the database did not say. */
+	got: number | null,
 };
 
 /**  JSON-RPC 2.0 오류 객체. 와이어 형식 그대로 직렬화된다. `data` 가 없으면 키를 생략한다. */
@@ -13917,7 +13935,13 @@ export type StepReason = "timedOut" | "refused" |
 /**  Nobody answered in time. */
 "unanswered" | 
 /**  The flow or something it uses changed while it ran. */
-"changed";
+"changed" | 
+/**  The command ended with a code other than 0, or without `exitCode` by a signal. */
+"exited" | 
+/**  The database could not be reached. */
+"connection" | 
+/**  Another number of rows changed than the step expects. The step was rolled back. */
+"rowsDiffer";
 
 /**  What one step did. Results, SQL, and input values are never here. */
 export type StepReport = {
@@ -13936,8 +13960,12 @@ export type StepReport = {
 	tries: number,
 	/**  Why it failed. Kept in memory only: it can quote values. */
 	error: string | null,
-	/**  The kind of failure, when Pitwall itself ended the step. */
+	/**  The kind of failure, when Pitwall knows it. */
 	reason: StepReason | null,
+	/**  With a `reason`: the original words of the command or the database. Kept in memory only, like `error`. */
+	detail: string | null,
+	/**  With `rowsDiffer`. */
+	rowsDiffer: RowsDiffer | null,
 };
 
 export type StepState = "waiting" | "running" | "done" | 

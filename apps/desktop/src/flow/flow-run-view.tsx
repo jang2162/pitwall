@@ -160,6 +160,8 @@ export function StepResult({
   if (!step) return null;
   const state = shownState(run, step);
   const shown = done && result?.of === of ? result.value : undefined;
+  const why = F.run.reason(step);
+  const said = why === undefined ? step.error : step.detail;
   return (
     <div
       className="flex flex-col gap-3 p-3"
@@ -181,16 +183,23 @@ export function StepResult({
           {F.ask.open}
         </Button>
       )}
-      {(step.reason !== null || step.error !== null) && (
+      {why !== undefined && (
         // 표시(`styles.css` 의 ::before)와 글이 한 줄에 나란히 선다.
         <div role="alert" className="flex items-start gap-1 text-ui-danger">
-          {step.reason !== null && <p className="break-keep">{F.run.reason(step.reason)}</p>}
-          {step.reason === null && step.error !== null && (
-            <pre className="max-h-48 min-w-0 overflow-auto font-sans break-words whitespace-pre-wrap select-text">
-              {agentBlock(step.error).text}
-            </pre>
-          )}
+          <p className="min-w-0 break-keep">{why}</p>
         </div>
+      )}
+      {said !== null && (
+        // 명령이나 DB 가 준 글 그대로.
+        <pre
+          data-testid="flow-result-said"
+          role={why === undefined ? "alert" : undefined}
+          className={`max-h-48 overflow-auto font-sans break-words whitespace-pre-wrap select-text ${
+            why === undefined ? "text-ui-danger" : "text-ui-sm text-ui-muted-foreground"
+          }`}
+        >
+          {agentBlock(said).text}
+        </pre>
       )}
       {step.state === "failed" && <p className="break-keep">{F.run.notUndone}</p>}
       {shown?.rows && <RowsTable rows={shown.rows} />}

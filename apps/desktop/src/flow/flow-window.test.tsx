@@ -291,7 +291,9 @@ it("puts a problem under its field and keeps the flow from being saved or run", 
   expect(id("flow-save")).toHaveProperty("disabled", true);
   expect(id("flow-run")).toHaveProperty("disabled", true);
   await select("mark");
-  expect(id("flow-form")!.textContent).toContain("‘PDF 만들기’은(는) 앞 단계가 아니어서");
+  expect(id("flow-form")!.textContent).toContain(
+    "앞 단계가 아닌 ‘PDF 만들기’의 값은 쓸 수 없습니다",
+  );
   // 칸 아래에 한 번만 말한다.
   expect(id("flow-form-problem")).toBeNull();
 });
@@ -431,6 +433,8 @@ const report = (stepId: string, over: object = {}) => ({
   tries: 1,
   error: null,
   reason: null,
+  detail: null,
+  rowsDiffer: null,
   ...over,
 });
 
@@ -482,6 +486,44 @@ it("keeps the question when the dialog is dismissed and opens it again", async (
   await act(async () => seen.notices.at(-1)!.action!.run());
   await settle();
   expect(id("flow-ask")).not.toBeNull();
+});
+
+it("says why a step failed in the app's language, with the original words below", async () => {
+  await mount();
+  const show = async (over: object) => {
+    await act(async () =>
+      host.status({
+        runId: "r1",
+        state: "failed",
+        steps: [report("failed", { state: "failed", ...over })],
+      }),
+    );
+    await settle();
+  };
+  await show({
+    error: "expected 1 changed rows, but got 4; nothing was changed",
+    reason: "rowsDiffer",
+    rowsDiffer: { item: 2, expected: 1, got: 4 },
+  });
+  await click(button("실행 보기"));
+  const result = () => id("flow-result")!;
+  expect(result().textContent).toContain("2번째 항목: 1행이 바뀌어야 하는데 4행이 바뀌어");
+  expect(result().textContent).not.toContain("expected 1");
+  await show({
+    error: "the command ended with exit code 3\nno such month",
+    reason: "exited",
+    exitCode: 3,
+    detail: "no such month",
+  });
+  expect(result().textContent).toContain("명령이 실패했습니다(종료 코드 3).");
+  expect(id("flow-result-said")!.textContent).toBe("no such month");
+  await show({ error: "FATAL: no pg_hba.conf entry", reason: "connection", detail: "FATAL: x" });
+  expect(result().textContent).toContain("DB에 연결하지 못했습니다.");
+  expect(id("flow-result-said")!.textContent).toBe("FATAL: x");
+  // 갈래를 모르는 오류(DB 의 문장 오류 등)는 원문 그대로다.
+  await show({ error: 'relation "invoice" does not exist' });
+  expect(id("flow-result-said")!.textContent).toBe('relation "invoice" does not exist');
+  expect(id("flow-result-said")!.getAttribute("role")).toBe("alert");
 });
 
 it("shows results as plain text and keeps them out of storage and logs", async () => {

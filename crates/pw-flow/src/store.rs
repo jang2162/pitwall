@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::check::{Known, Problem, ProblemCode, blocked, check};
-use crate::file::{Flow, MAX_BYTES, parse, valid_id};
+use crate::file::{FileError, Flow, MAX_BYTES, parse, valid_id};
 use crate::query_file::SavedQuery;
 
 pub const FLOWS: &str = "flow";
@@ -184,6 +184,15 @@ impl Store {
     }
 }
 
+/// 화면이 제 언어로 말할, 파일을 쓸 수 없는 까닭의 갈래.
+pub(crate) fn file_code(e: &FileError) -> ProblemCode {
+    match e {
+        FileError::Newer { .. } => ProblemCode::NewerFile,
+        FileError::Unknown(_) => ProblemCode::UnknownPart,
+        FileError::Invalid(_) => ProblemCode::Unreadable,
+    }
+}
+
 /// 검사가 보는 프로젝트의 것.
 pub struct Project {
     store: Store,
@@ -215,8 +224,8 @@ impl Project {
                     step: None,
                     field: None,
                     message: e.to_string(),
-                    code: ProblemCode::Other,
-                    names: Vec::new(),
+                    code: file_code(&e),
+                    names: e.line().iter().map(u32::to_string).collect(),
                 }],
             ),
         }

@@ -70,10 +70,46 @@ struct Facts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StepError {
     Failed(String),
+    /// 연결하지 못했다. DB 나 터널이 준 까닭.
+    Connect(String),
+    /// 바뀐 행 수가 정한 것과 달라 되돌렸다. `item` 은 항목마다 돌 때의 차례(1부터).
+    RowsDiffer {
+        item: Option<u32>,
+        expected: u64,
+        got: Option<u64>,
+    },
     Cancelled,
     TimedOut,
     /// 커밋을 보냈는데 답을 받지 못했다. 바뀌었을 수도 있다.
     CommitUnknown(String),
+}
+
+impl std::fmt::Display for StepError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Failed(why) | Self::Connect(why) => f.write_str(why),
+            Self::RowsDiffer {
+                item,
+                expected,
+                got,
+            } => {
+                if let Some(item) = item {
+                    write!(f, "item {item}: ")?;
+                }
+                let got = got.map_or_else(|| "an unknown number".to_owned(), |n| n.to_string());
+                write!(
+                    f,
+                    "expected {expected} changed rows, but got {got}; nothing was changed"
+                )
+            }
+            Self::Cancelled => f.write_str("it was stopped"),
+            Self::TimedOut => f.write_str("it took longer than its time limit"),
+            Self::CommitUnknown(why) => write!(
+                f,
+                "the commit was sent but its result is not known, so the rows may have changed: {why}"
+            ),
+        }
+    }
 }
 
 impl From<RpcError> for StepError {
@@ -385,7 +421,9 @@ impl DbSessions {
         let opened = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err(StepError::Cancelled),
-            opened = connect_with(self, grant, worktree, id, choice) => opened?,
+            opened = connect_with(self, grant, worktree, id, choice) => {
+                opened.map_err(|e| StepError::Connect(reason(e)))?
+            }
         };
         let _tunnel = opened.tunnel;
         let mut conn = match opened.connection {
@@ -490,10 +528,11 @@ impl Work {
             if let Some(expected) = expect_rows
                 && affected != Some(expected)
             {
-                return Err(fail(format!(
-                    "{which}expected {expected} changed rows, but got {}; nothing was changed",
-                    affected.map_or_else(|| "an unknown number".to_owned(), |n| n.to_string())
-                )));
+                return Err(StepError::RowsDiffer {
+                    item: many.then(|| u32::try_from(at + 1).unwrap_or(u32::MAX)),
+                    expected,
+                    got: affected,
+                });
             }
             total = total.saturating_add(affected.unwrap_or(0));
         }

@@ -191,6 +191,7 @@ async fn nothing_runs_after_a_failure() {
     let end = go(REISSUE, json!({ "month": "2026-11" }), &mut fake).await;
     assert_eq!(message(&end), "the command ended with exit code 2");
     assert_eq!(fake.last["render"].exit_code, Some(2));
+    assert_eq!(fake.last["render"].reason, Some(StepReason::Exited));
     assert_eq!(fake.log.len(), 2);
     assert!(!fake.last.contains_key("mark"));
 }

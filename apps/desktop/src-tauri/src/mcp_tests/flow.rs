@@ -576,10 +576,9 @@ async fn a_changed_or_newer_file_is_not_rewritten() {
         assert!(e.window("flow.save", save).await.is_err());
         assert_eq!(std::fs::read_to_string(e.file("read")).unwrap(), now);
         let list = ok(&agent.call("flow_list", json!({ "projectId": e.id })).await);
-        assert_eq!(
-            list["flows"][0]["problem"].is_string(),
-            says == "not rewritten"
-        );
+        let listed = &list["flows"][0];
+        assert_eq!(listed["problem"].is_string(), says == "not rewritten");
+        assert_eq!(listed["problemCode"].is_string(), says == "not rewritten");
     }
     not_asked(&mut window).await;
     agent.close().await;
@@ -653,6 +652,55 @@ async fn a_destructive_statement_on_production_needs_the_name_typed() {
     assert_eq!(
         e.ended(run["runId"].as_str().unwrap()).await["state"],
         "done"
+    );
+}
+
+/// 화면이 제 언어로 말할 수 있게, 아는 실패는 갈래와 수로 준다. 명령과 DB 의 글은 따로 준다.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failure_pitwall_knows_comes_with_its_kind() {
+    let e = Env::new(ON).await;
+    let failed = async |id: &str| {
+        let (_, run) = e.window_runs(id, json!({})).await;
+        let end = e.ended(&run).await;
+        assert_eq!(end["state"], "failed", "{end}");
+        end["steps"][0].clone()
+    };
+    e.write("rows", &WRITE.replace("id = 2", "id > 0"));
+    let step = failed("rows").await;
+    assert_eq!(step["reason"], "rowsDiffer", "{step}");
+    assert_eq!(
+        step["rowsDiffer"],
+        json!({ "item": null, "expected": 1, "got": 2 })
+    );
+    assert_eq!(e.notes()[1], "two");
+
+    let command = "[[steps]]\nid = \"c\"\ntype = \"command\"\nprogram = \"sh\"\nargs = [\"-c\", \"echo no such month >&2; exit 3\"]\n";
+    e.write("exit", command);
+    let step = failed("exit").await;
+    assert_eq!(
+        (&step["reason"], &step["exitCode"], &step["detail"]),
+        (&json!("exited"), &json!(3), &json!("no such month")),
+        "{step}"
+    );
+
+    e.write("read", READ);
+    std::fs::remove_file(e.root.join("app.db")).unwrap();
+    let step = failed("read").await;
+    assert_eq!(step["reason"], "connection", "{step}");
+    assert!(step["detail"].is_string(), "{step}");
+
+    e.write("broken", "foreach = 1\n");
+    let list = e
+        .window("flow.list", json!({ "projectId": e.id }))
+        .await
+        .unwrap();
+    let broken = &list["flows"][0];
+    assert_eq!(broken["id"], "broken");
+    assert_eq!(
+        (&broken["problemCode"], &broken["problemLine"]),
+        (&json!("unknownPart"), &json!(3)),
+        "{broken}"
     );
 }
 

@@ -19,7 +19,11 @@ flow-retry = 다시 시도
 # $name: 흐름의 이름
 flow-run-named = ‘{ $name }’ 실행
 flow-delete = 삭제
-flow-delete-title = ‘{ $name }’을(를) 삭제할까요?
+flow-delete-title =
+    { $kind ->
+        [query] ‘{ $name }’ 쿼리를 삭제할까요?
+       *[flow] ‘{ $name }’ 흐름을 삭제할까요?
+    }
 flow-delete-body = 흐름 파일을 삭제합니다. 지난 실행 기록은 남습니다.
 flow-delete-query-body = 쿼리 파일을 삭제합니다. 이 쿼리를 쓰는 흐름은 실행할 수 없게 됩니다.
 flow-name = 이름
@@ -171,7 +175,7 @@ flow-pick-stdin = 표준 입력으로
 flow-pick-arg = 인수로
 flow-pick-batch = 항목마다 실행할 목록으로
 flow-pick-show = 보여 줄 값으로
-flow-pick-param = 매개변수 { $name }(으)로
+flow-pick-param = 매개변수로: { $name }
 flow-pick-to = 넣을 곳
 flow-connect = 연결
 flow-circle = 앞 단계로 되돌아가는 선은 이을 수 없습니다
@@ -179,25 +183,39 @@ flow-circle = 앞 단계로 되돌아가는 선은 이을 수 없습니다
 ## 문제와 권장
 
 # $names: 이름들
-flow-problem-notBefore = ‘{ $names }’은(는) 앞 단계가 아니어서 이 값을 쓸 수 없습니다. 선을 다시 잇거나 다른 값을 고르세요.
+flow-problem-notBefore = 앞 단계가 아닌 ‘{ $names }’의 값은 쓸 수 없습니다. 선을 다시 잇거나 다른 값을 고르세요.
 flow-problem-noStep = ‘{ $names }’ 단계가 없습니다.
 flow-problem-noInput = ‘{ $names }’ 입력값이 없습니다.
 flow-problem-noConnection = ‘{ $names }’ DB 연결이 없습니다.
 flow-problem-missingParam = 매개변수 ‘{ $names }’의 값을 고르세요.
-flow-problem-unusedParam = SQL에 ‘{ $names }’이(가) 없습니다.
+flow-problem-unusedParam = SQL에 없는 매개변수입니다: ‘{ $names }’
 flow-problem-emptySql = SQL을 입력하세요.
 flow-problem-manyStatements = 단계 하나에는 SQL 문장을 하나만 적을 수 있습니다. 지금은 { $names }개입니다.
 flow-problem-valueInSql = SQL에는 {"${"}…{"}"}를 쓸 수 없습니다. :이름으로 적고 값을 고르세요.
 flow-problem-noProgram = 실행할 프로그램을 입력하세요.
 flow-problem-circle = 단계가 서로를 기다립니다. 선 하나를 끊으세요.
-flow-problem-secretName = ‘{ $names }’은(는) 비밀 값의 이름으로 보입니다. 비밀 값은 흐름에 적지 마세요.
+flow-problem-secretName = 비밀 값의 이름으로 보입니다: ‘{ $names }’. 비밀 값은 흐름에 적지 마세요.
 flow-problem-adviseConfirm = 앞 단계의 결과로 바로 DB를 바꿉니다. 사이에 확인 단계를 넣는 것이 좋습니다.
 flow-problem-adviseOneWrite = DB를 바꾸는 단계가 여럿입니다. 중간에 실패하면 앞 단계의 변경은 남습니다.
 flow-problem-adviseWriteLast = DB를 바꾸는 단계 뒤에 다른 단계가 있습니다. 뒤에서 실패해도 바뀐 내용은 남습니다.
+# 파일을 쓸 수 없는 까닭. $line 은 줄 번호나 none.
+flow-problem-unreadable =
+    { $line ->
+        [none] 파일을 읽지 못했습니다. 파일을 열어 고치세요.
+       *[other] { $line }번째 줄을 읽지 못했습니다. 파일을 열어 고치세요.
+    }
+flow-problem-unknownPart =
+    { $line ->
+        [none] 이 버전이 모르는 항목이 있습니다. Pitwall을 업데이트하거나 파일을 열어 고치세요.
+       *[other] { $line }번째 줄에 이 버전이 모르는 항목이 있습니다. Pitwall을 업데이트하거나 파일을 열어 고치세요.
+    }
+flow-problem-newerFile = 더 새로운 버전에서 만든 파일입니다. Pitwall을 업데이트하세요.
+flow-has-problems = 고칠 문제가 있습니다. 흐름을 열어 확인하세요.
+flow-query-unreadable = 쿼리 파일을 읽지 못했습니다. 파일을 열어 고치세요.
 
 ## 실행 확인
 
-flow-confirm-title = ‘{ $name }’을(를) 실행합니다
+flow-confirm-title = ‘{ $name }’ 흐름을 실행합니다
 flow-confirm-writes = DB를 바꾸는 단계가 있어 실행할 때마다 확인합니다.
 flow-confirm-command = 처음 보는 내용이거나 지난번과 달라졌습니다. 확인한 뒤 실행하세요.
 flow-confirm-unsaved = 저장한 내용으로 실행합니다. 먼저 저장하세요.
@@ -257,6 +275,18 @@ flow-reason-timedOut = 시간 제한이 지났습니다.
 flow-reason-refused = 확인 단계에서 중지했습니다.
 flow-reason-unanswered = 제한 시간 안에 답하지 않아 중지했습니다.
 flow-reason-changed = 실행하는 동안 흐름이나 흐름이 쓰는 파일이 바뀌어 중지했습니다.
+flow-reason-exited =
+    { $code ->
+        [none] 명령이 신호를 받아 중간에 종료되었습니다.
+       *[other] 명령이 실패했습니다(종료 코드 { $code }).
+    }
+flow-reason-connection = DB에 연결하지 못했습니다. 연결 설정을 확인하세요.
+flow-reason-rowsDiffer =
+    { $got ->
+        [none] 바뀐 행 수를 확인할 수 없어 이 단계의 변경을 모두 되돌렸습니다. { $expected }행이 바뀌어야 합니다.
+       *[other] { $expected }행이 바뀌어야 하는데 { $got }행이 바뀌어, 이 단계의 변경을 모두 되돌렸습니다.
+    }
+flow-reason-item = { $item }번째 항목:
 flow-memory = 결과는 앱을 켜 둔 동안만 볼 수 있습니다.
 flow-no-result = 표시할 결과가 없습니다
 flow-result-cut = 앞부분만 표시합니다.
@@ -271,7 +301,7 @@ flow-ask-left = { $time } 뒤 자동으로 중지
 flow-ask-proceed = 계속
 flow-ask-stop = 여기서 중지
 flow-ask-open = 내용 보기
-flow-ask-waiting = ‘{ $name }’이(가) 확인을 기다립니다
+flow-ask-waiting = ‘{ $name }’ 흐름이 확인을 기다립니다
 flow-ask-gone = 흐름이 바뀌거나 끝나 확인 창을 닫았습니다
 flow-filled-title = 명령에 넘길 값을 확인하세요
 flow-filled = 에이전트가 실행한 흐름입니다. 앞 단계의 결과가 들어간 명령은 실행하기 전에 확인합니다.
@@ -310,7 +340,7 @@ flow-agent-save = 사용자 저장
 flow-agent-save-failed = 에이전트용 DB 사용자를 저장하지 못했습니다
 flow-agent-gone = 에이전트용 DB 사용자 파일이 없어졌습니다. 지금은 에이전트가 연결의 원래 사용자로 읽습니다.
 flow-agent-off-title = 에이전트용 DB 사용자를 끌까요?
-flow-agent-off-body = 끄면 에이전트와 흐름의 읽기가 연결의 원래 사용자 ‘{ $user }’(으)로 돌아갑니다. 원래 사용자의 권한이 더 넓을 수 있습니다.
+flow-agent-off-body = 끄면 에이전트와 흐름이 다시 연결의 원래 사용자(‘{ $user }’)로 읽습니다. 원래 사용자의 권한이 더 넓을 수 있습니다.
 flow-agent-off = 끄기
 flow-agent-after-save = 연결을 저장한 뒤에 설정할 수 있습니다.
 

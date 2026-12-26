@@ -21299,6 +21299,21 @@
                 "type": "string"
               },
               {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
+                "type": "string"
+              },
+              {
                 "const": "notBefore",
                 "description": "Names: the step the value comes from.",
                 "type": "string"
@@ -21528,6 +21543,21 @@
                 "type": "string"
               },
               {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
+                "type": "string"
+              },
+              {
                 "const": "notBefore",
                 "description": "Names: the step the value comes from.",
                 "type": "string"
@@ -21710,6 +21740,21 @@
                 "type": "string"
               },
               {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
+                "type": "string"
+              },
+              {
                 "const": "notBefore",
                 "description": "Names: the step the value comes from.",
                 "type": "string"
@@ -21886,6 +21931,26 @@
                   "null"
                 ]
               },
+              "problemCode": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProblemCode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With `problem`: its kind, for a screen in another language. `other`: the file is read but the flow has problems."
+              },
+              "problemLine": {
+                "description": "The line that could not be read.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
               "steps": {
                 "format": "uint32",
                 "minimum": 0,
@@ -21903,7 +21968,9 @@
               "steps",
               "writes",
               "commands",
-              "problem"
+              "problem",
+              "problemCode",
+              "problemLine"
             ],
             "type": "object"
           },
@@ -21915,6 +21982,78 @@
               "boolean"
             ],
             "type": "string"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           },
           "QueryParam": {
             "properties": {
@@ -23499,6 +23638,39 @@
             ],
             "type": "object"
           },
+          "RowsDiffer": {
+            "properties": {
+              "expected": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "got": {
+                "description": "Empty when the database did not say.",
+                "format": "uint64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "item": {
+                "description": "Which item, from 1, when the step runs for each item.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "item",
+              "expected",
+              "got"
+            ],
+            "type": "object"
+          },
           "StepReason": {
             "oneOf": [
               {
@@ -23517,6 +23689,21 @@
                 "const": "changed",
                 "description": "The flow or something it uses changed while it ran.",
                 "type": "string"
+              },
+              {
+                "const": "exited",
+                "description": "The command ended with a code other than 0, or without `exitCode` by a signal.",
+                "type": "string"
+              },
+              {
+                "const": "connection",
+                "description": "The database could not be reached.",
+                "type": "string"
+              },
+              {
+                "const": "rowsDiffer",
+                "description": "Another number of rows changed than the step expects. The step was rolled back.",
+                "type": "string"
               }
             ]
           },
@@ -23534,6 +23721,13 @@
               },
               "dbUser": {
                 "description": "The separate database user it read with, if there is one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "detail": {
+                "description": "With a `reason`: the original words of the command or the database. Kept in memory only, like `error`.",
                 "type": [
                   "string",
                   "null"
@@ -23576,7 +23770,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The kind of failure, when Pitwall itself ended the step."
+                "description": "The kind of failure, when Pitwall knows it."
               },
               "rowCount": {
                 "description": "Rows read.",
@@ -23586,6 +23780,17 @@
                   "integer",
                   "null"
                 ]
+              },
+              "rowsDiffer": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RowsDiffer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With `rowsDiffer`."
               },
               "state": {
                 "$ref": "#/$defs/StepState"
@@ -23608,7 +23813,9 @@
               "dbUser",
               "tries",
               "error",
-              "reason"
+              "reason",
+              "detail",
+              "rowsDiffer"
             ],
             "type": "object"
           },
@@ -23781,6 +23988,21 @@
                   "adviseOneWrite",
                   "adviseWriteLast"
                 ],
+                "type": "string"
+              },
+              {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
                 "type": "string"
               },
               {
@@ -23973,6 +24195,21 @@
                 "type": "string"
               },
               {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
+                "type": "string"
+              },
+              {
                 "const": "notBefore",
                 "description": "Names: the step the value comes from.",
                 "type": "string"
@@ -24150,6 +24387,26 @@
                   "null"
                 ]
               },
+              "problemCode": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProblemCode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With `problem`: its kind, for a screen in another language. `other`: the file is read but the flow has problems."
+              },
+              "problemLine": {
+                "description": "The line that could not be read.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
               "steps": {
                 "format": "uint32",
                 "minimum": 0,
@@ -24167,7 +24424,9 @@
               "steps",
               "writes",
               "commands",
-              "problem"
+              "problem",
+              "problemCode",
+              "problemLine"
             ],
             "type": "object"
           },
@@ -24179,6 +24438,78 @@
               "boolean"
             ],
             "type": "string"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           },
           "QueryParam": {
             "properties": {
@@ -24356,6 +24687,39 @@
             ],
             "type": "object"
           },
+          "RowsDiffer": {
+            "properties": {
+              "expected": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "got": {
+                "description": "Empty when the database did not say.",
+                "format": "uint64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "item": {
+                "description": "Which item, from 1, when the step runs for each item.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "item",
+              "expected",
+              "got"
+            ],
+            "type": "object"
+          },
           "StepReason": {
             "oneOf": [
               {
@@ -24374,6 +24738,21 @@
                 "const": "changed",
                 "description": "The flow or something it uses changed while it ran.",
                 "type": "string"
+              },
+              {
+                "const": "exited",
+                "description": "The command ended with a code other than 0, or without `exitCode` by a signal.",
+                "type": "string"
+              },
+              {
+                "const": "connection",
+                "description": "The database could not be reached.",
+                "type": "string"
+              },
+              {
+                "const": "rowsDiffer",
+                "description": "Another number of rows changed than the step expects. The step was rolled back.",
+                "type": "string"
               }
             ]
           },
@@ -24391,6 +24770,13 @@
               },
               "dbUser": {
                 "description": "The separate database user it read with, if there is one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "detail": {
+                "description": "With a `reason`: the original words of the command or the database. Kept in memory only, like `error`.",
                 "type": [
                   "string",
                   "null"
@@ -24433,7 +24819,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The kind of failure, when Pitwall itself ended the step."
+                "description": "The kind of failure, when Pitwall knows it."
               },
               "rowCount": {
                 "description": "Rows read.",
@@ -24443,6 +24829,17 @@
                   "integer",
                   "null"
                 ]
+              },
+              "rowsDiffer": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/RowsDiffer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "With `rowsDiffer`."
               },
               "state": {
                 "$ref": "#/$defs/StepState"
@@ -24465,7 +24862,9 @@
               "dbUser",
               "tries",
               "error",
-              "reason"
+              "reason",
+              "detail",
+              "rowsDiffer"
             ],
             "type": "object"
           },
@@ -24737,6 +25136,21 @@
                 "type": "string"
               },
               {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
+                "type": "string"
+              },
+              {
                 "const": "notBefore",
                 "description": "Names: the step the value comes from.",
                 "type": "string"
@@ -24905,6 +25319,21 @@
                   "adviseOneWrite",
                   "adviseWriteLast"
                 ],
+                "type": "string"
+              },
+              {
+                "const": "unreadable",
+                "description": "The file cannot be read. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "unknownPart",
+                "description": "The file has something this version does not know. Names: the line, if known.",
+                "type": "string"
+              },
+              {
+                "const": "newerFile",
+                "description": "A newer Pitwall made the file.",
                 "type": "string"
               },
               {

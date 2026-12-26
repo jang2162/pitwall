@@ -19,7 +19,8 @@ import {
   textOf,
   upstream,
 } from "./flow-model";
-import { useFlowStrings } from "./strings";
+import { agentLine } from "../mcp/agent-text";
+import { isFileProblem, useFlowStrings } from "./strings";
 
 /** 양식이 고를 수 있는 것. */
 export interface Catalog {
@@ -600,6 +601,14 @@ export function FlowSettings({ flow, problems, disabled, onEdit }: FormProps) {
             className={`break-keep ${p.blocks ? "text-ui-danger" : "text-ui-warning"}`}
           >
             {F.problem(p, flow.steps)}
+            {isFileProblem(p.code) && (
+              <span
+                className="mt-1 block text-ui-sm break-words text-ui-muted-foreground"
+                lang="en"
+              >
+                {agentLine(p.message, 300)}
+              </span>
+            )}
           </p>
         ))}
       <TextField

@@ -18,7 +18,7 @@ import { errorText } from "./flow-draft";
 import { type FlowHub, flowHubStore } from "./flow-hub";
 import { readFlow } from "./flow-model";
 import { FlowRunDialog } from "./flow-run-dialog";
-import { useFlowStrings } from "./strings";
+import { isFileProblem, useFlowStrings } from "./strings";
 
 const HEAD =
   "flex items-center gap-1 px-2 pt-2 pb-0.5 text-ui-sm font-semibold text-ui-muted-foreground";
@@ -145,8 +145,18 @@ function FlowLists({ hub }: { hub: FlowHub }) {
       <ul>
         {flows.map((flow) => {
           const name = agentLine(flow.name ?? flow.id);
+          const code = flow.problemCode;
           const line = flow.problem
-            ? agentLine(flow.problem, 300)
+            ? code !== null && isFileProblem(code)
+              ? F.problem(
+                  {
+                    code,
+                    names: flow.problemLine === null ? [] : [String(flow.problemLine)],
+                    message: flow.problem,
+                  },
+                  [],
+                )
+              : F.list.hasProblems
             : [F.list.steps(flow.steps), flow.writes ? F.writes : ""].filter(Boolean).join(" · ");
           return (
             <Line
@@ -154,6 +164,7 @@ function FlowLists({ hub }: { hub: FlowHub }) {
               icon={flow.problem ? <Warn /> : <Mark icon={Workflow} />}
               name={name}
               line={trusted ? line : ""}
+              detail={flow.problem ?? undefined}
               warn={flow.problem !== null}
               disabled={!trusted}
               onOpen={() => open(flow.id, flow.name ?? flow.id)}
@@ -200,11 +211,12 @@ function FlowLists({ hub }: { hub: FlowHub }) {
               name={name}
               line={
                 q.problem
-                  ? agentLine(q.problem, 300)
+                  ? F.list.queryUnreadable
                   : [q.query?.connection ?? "", ...(q.query?.params ?? []).map((p) => `:${p.name}`)]
                       .filter(Boolean)
                       .join(" · ")
               }
+              detail={q.problem ?? undefined}
               warn={q.problem !== null}
               disabled={!trusted || !q.query}
               onOpen={() =>
@@ -251,13 +263,11 @@ function FlowLists({ hub }: { hub: FlowHub }) {
         <ConfirmDialog
           danger
           testId="flow-remove"
-          title={F.list.removeTitle(
-            agentLine(
-              asked.kind === "removeFlow"
-                ? (asked.flow.name ?? asked.flow.id)
-                : (asked.query.query?.name ?? asked.query.id),
-            ),
-          )}
+          title={
+            asked.kind === "removeFlow"
+              ? F.list.removeTitle(agentLine(asked.flow.name ?? asked.flow.id), "flow")
+              : F.list.removeTitle(agentLine(asked.query.query?.name ?? asked.query.id), "query")
+          }
           description={asked.kind === "removeFlow" ? F.list.removeFlow : F.list.removeQuery}
           confirmLabel={F.list.remove}
           cancelLabel={F.cancel}
@@ -294,6 +304,7 @@ function Line({
   icon,
   name,
   line,
+  detail,
   warn,
   disabled,
   onOpen,
@@ -302,6 +313,8 @@ function Line({
   icon: ReactNode;
   name: string;
   line: string;
+  /** Host 의 자세한 글. */
+  detail: string | undefined;
   warn: boolean;
   disabled: boolean;
   onOpen(): void;
@@ -318,6 +331,11 @@ function Line({
               className={`block text-ui-sm break-keep ${warn ? "text-ui-warning" : "text-ui-muted-foreground"}`}
             >
               {line}
+            </span>
+          )}
+          {detail !== undefined && (
+            <span className="block text-ui-sm break-words text-ui-muted-foreground" lang="en">
+              {agentLine(detail, 300)}
             </span>
           )}
         </span>

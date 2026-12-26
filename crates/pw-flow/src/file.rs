@@ -27,14 +27,50 @@ pub enum FileError {
         schema: i64,
     },
     /// 이 판이 모르는 칸이나 단계의 종류가 있다. 뒤 판이 더한 것일 수 있다.
-    Unknown(String),
-    Invalid(String),
+    Unknown(FileFault),
+    Invalid(FileFault),
+}
+
+/// 까닭과 그 자리.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileFault {
+    /// 1부터. 자리를 모르면 없다.
+    pub line: Option<u32>,
+    pub why: String,
+}
+
+impl From<String> for FileFault {
+    fn from(why: String) -> Self {
+        Self { line: None, why }
+    }
+}
+
+impl FileFault {
+    /// 목록과 툴 결과에 한 줄로 보인다. `toml` 의 글은 파일의 줄까지 그린 여러 줄이라 그 안의 까닭만 쓴다.
+    fn of(text: &str, e: &toml::de::Error) -> Self {
+        let line = e
+            .span()
+            .and_then(|s| text.get(..s.start))
+            .and_then(|before| u32::try_from(before.matches('\n').count() + 1).ok());
+        Self {
+            line,
+            why: e.message().trim_end().replace('\n', "; "),
+        }
+    }
 }
 
 impl FileError {
     /// 뜻을 모르는 것이 있는 파일인가 — 앱도 에이전트도 고쳐 쓰지 않는다.
     pub fn is_unknown(&self) -> bool {
         matches!(self, Self::Newer { .. } | Self::Unknown(_))
+    }
+
+    /// 읽지 못한 줄.
+    pub fn line(&self) -> Option<u32> {
+        match self {
+            Self::Newer { .. } => None,
+            Self::Unknown(fault) | Self::Invalid(fault) => fault.line,
+        }
     }
 }
 
@@ -45,7 +81,12 @@ impl std::fmt::Display for FileError {
                 f,
                 "this flow uses schema {schema}, which this version of Pitwall does not know (it knows {SCHEMA})"
             ),
-            Self::Unknown(why) | Self::Invalid(why) => f.write_str(why),
+            Self::Unknown(FileFault { line, why }) | Self::Invalid(FileFault { line, why }) => {
+                if let Some(line) = line {
+                    write!(f, "line {line}: ")?;
+                }
+                f.write_str(why)
+            }
         }
     }
 }
@@ -398,7 +439,7 @@ fn duration(text: &str) -> Option<Duration> {
 
 /// 파일의 글을 읽는다. 뜻의 검사(순환, 없는 연결 등)는 [`crate::check`] 다.
 pub fn parse(text: &str) -> Result<Flow, FileError> {
-    let invalid = FileError::Invalid;
+    let invalid = |why: String| FileError::Invalid(why.into());
     if text.len() > MAX_BYTES {
         return Err(invalid(format!(
             "the file is larger than {} KiB",
@@ -407,7 +448,7 @@ pub fn parse(text: &str) -> Result<Flow, FileError> {
     }
     let table: toml::Table = text
         .parse()
-        .map_err(|e: toml::de::Error| invalid(e.to_string()))?;
+        .map_err(|e| FileError::Invalid(FileFault::of(text, &e)))?;
     match table.get("schema").map(|v| v.as_integer()) {
         Some(Some(SCHEMA)) => {}
         Some(Some(schema)) if schema > SCHEMA => return Err(FileError::Newer { schema }),
@@ -415,26 +456,20 @@ pub fn parse(text: &str) -> Result<Flow, FileError> {
         _ => return Err(invalid(format!("`schema` must be {SCHEMA}"))),
     }
     let raw: RawFlow = toml::from_str(text).map_err(|e| {
-        // 목록과 툴 결과에 한 줄로 보인다. `toml` 의 글은 파일의 줄까지 그린 여러 줄이다.
-        let line = e
-            .span()
-            .and_then(|s| text.get(..s.start))
-            .map(|before| before.matches('\n').count() + 1);
-        let why = match line {
-            Some(line) => format!("line {line}: {}", e.message()),
-            None => e.message().to_owned(),
-        };
+        let fault = FileFault::of(text, &e);
         if e.message().starts_with("unknown field") {
-            FileError::Unknown(why)
+            FileError::Unknown(fault)
         } else {
-            invalid(why)
+            FileError::Invalid(fault)
         }
     })?;
     let unknown_kind = raw.steps.iter().any(|s| !KINDS.contains(&s.kind.as_str()));
-    flow(raw).map_err(if unknown_kind {
-        FileError::Unknown
-    } else {
-        invalid
+    flow(raw).map_err(|why| {
+        if unknown_kind {
+            FileError::Unknown(why.into())
+        } else {
+            invalid(why)
+        }
     })
 }
 

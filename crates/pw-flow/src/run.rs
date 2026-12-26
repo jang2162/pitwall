@@ -34,6 +34,7 @@ pub enum StepFailure {
     Failed {
         message: String,
         exit_code: Option<i32>,
+        kind: FailureKind,
     },
     TimedOut,
     /// 사람이 멈췄다.
@@ -48,11 +49,23 @@ pub enum StepFailure {
     Final(String),
 }
 
+/// 화면이 제 언어로 말할 수 있는 실패의 갈래.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FailureKind {
+    Other,
+    /// 명령이 0 이 아닌 코드나 신호로 끝났다. 명령이 오류 출력에 적은 글.
+    Exited(String),
+    /// DB 에 연결하지 못했다. DB 나 터널이 준 글.
+    Connection(String),
+    RowsDiffer(RowsDiffer),
+}
+
 impl StepFailure {
     pub fn failed(message: impl Into<String>) -> Self {
         Self::Failed {
             message: message.into(),
             exit_code: None,
+            kind: FailureKind::Other,
         }
     }
 }
@@ -160,8 +173,12 @@ pub struct StepReport {
     pub tries: u32,
     /// Why it failed. Kept in memory only: it can quote values.
     pub error: Option<String>,
-    /// The kind of failure, when Pitwall itself ended the step.
+    /// The kind of failure, when Pitwall knows it.
     pub reason: Option<StepReason>,
+    /// With a `reason`: the original words of the command or the database. Kept in memory only, like `error`.
+    pub detail: Option<String>,
+    /// With `rowsDiffer`.
+    pub rows_differ: Option<RowsDiffer>,
 }
 
 #[derive(
@@ -175,6 +192,26 @@ pub enum StepReason {
     Unanswered,
     /// The flow or something it uses changed while it ran.
     Changed,
+    /// The command ended with a code other than 0, or without `exitCode` by a signal.
+    Exited,
+    /// The database could not be reached.
+    Connection,
+    /// Another number of rows changed than the step expects. The step was rolled back.
+    RowsDiffer,
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct RowsDiffer {
+    /// Which item, from 1, when the step runs for each item.
+    pub item: Option<u32>,
+    #[specta(type = pw_rpc::JsNumber)]
+    pub expected: u64,
+    /// Empty when the database did not say.
+    #[specta(type = Option<pw_rpc::JsNumber>)]
+    pub got: Option<u64>,
 }
 
 impl StepReport {
@@ -191,6 +228,8 @@ impl StepReport {
             tries: 0,
             error: None,
             reason: None,
+            detail: None,
+            rows_differ: None,
         }
     }
 }
@@ -316,8 +355,23 @@ fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailu
             machinery.report(&report);
             return FlowEnd::Stopped;
         }
-        StepFailure::Failed { message, exit_code } => {
+        StepFailure::Failed {
+            message,
+            exit_code,
+            kind,
+        } => {
             report.exit_code = exit_code;
+            let (reason, said) = match kind {
+                FailureKind::Other => (None, None),
+                FailureKind::Exited(said) => (Some(StepReason::Exited), Some(said)),
+                FailureKind::Connection(said) => (Some(StepReason::Connection), Some(said)),
+                FailureKind::RowsDiffer(rows) => {
+                    report.rows_differ = Some(rows);
+                    (Some(StepReason::RowsDiffer), None)
+                }
+            };
+            report.reason = reason;
+            report.detail = said.filter(|s| !s.is_empty());
             message
         }
         StepFailure::TimedOut => "it took longer than its time limit".to_owned(),
@@ -411,6 +465,7 @@ async fn once(
                 return Err(StepFailure::Failed {
                     message: format!("the command ended with exit code {}", done.exit_code),
                     exit_code: Some(done.exit_code),
+                    kind: FailureKind::Exited(String::new()),
                 });
             }
             output(c.output, done)

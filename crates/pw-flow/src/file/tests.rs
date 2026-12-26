@@ -56,6 +56,7 @@ fn what_is_wrong_with_a_file_is_one_line_with_its_place() {
             "line 3: unknown field `foreach`",
         ),
         ("schema = 1\nname = 3\n", "line 2: "),
+        ("schema = 1\nname = \"x\"\n[[steps]\n", "line 3: "),
     ] {
         let why = parse(text).unwrap_err().to_string();
         assert!(why.starts_with(says), "{why}");

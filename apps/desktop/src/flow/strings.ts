@@ -2,7 +2,7 @@
 // src/i18n/resources.test.ts 가 본다.
 
 import { useLocalization } from "@fluent/react";
-import type { Problem, ProblemCode, StepReason } from "@pitwall/rpc-client";
+import type { Problem, ProblemCode, StepReason, StepReport } from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../i18n/localization";
@@ -34,12 +34,21 @@ const PROBLEMS: Record<Exclude<ProblemCode, "other">, true> = {
   adviseConfirm: true,
   adviseOneWrite: true,
   adviseWriteLast: true,
+  unreadable: true,
+  unknownPart: true,
+  newerFile: true,
 };
+/** 파일을 쓸 수 없는 까닭. 화면의 말 아래에 Host 의 자세한 글을 함께 보인다. */
+const FILE_PROBLEMS: ReadonlySet<ProblemCode> = new Set(["unreadable", "unknownPart", "newerFile"]);
+export const isFileProblem = (code: ProblemCode) => FILE_PROBLEMS.has(code);
 const REASONS: Record<StepReason, true> = {
   timedOut: true,
   refused: true,
   unanswered: true,
   changed: true,
+  exited: true,
+  connection: true,
+  rowsDiffer: true,
 };
 
 export function flowStrings(t: Translate) {
@@ -64,7 +73,9 @@ export function flowStrings(t: Translate) {
       failed: t("flow-list-failed"),
       run: (name: string) => t("flow-run-named", { name }),
       remove: t("flow-delete"),
-      removeTitle: (name: string) => t("flow-delete-title", { name }),
+      removeTitle: (name: string, kind: "flow" | "query") => t("flow-delete-title", { name, kind }),
+      hasProblems: t("flow-has-problems"),
+      queryUnreadable: t("flow-query-unreadable"),
       removeFlow: t("flow-delete-body"),
       removeQuery: t("flow-delete-query-body"),
       name: t("flow-name"),
@@ -213,7 +224,7 @@ export function flowStrings(t: Translate) {
         p.code === "notBefore"
           ? p.names.map((id) => steps.find((s) => s.id === id)?.title ?? id)
           : p.names;
-      return t(`flow-problem-${p.code}`, { names: names.join(", ") });
+      return t(`flow-problem-${p.code}`, { names: names.join(", "), line: names[0] ?? "none" });
     },
     confirm: {
       title: (name: string) => t("flow-confirm-title", { name }),
@@ -259,7 +270,20 @@ export function flowStrings(t: Translate) {
       tries: (count: number) => t("flow-tries", { count }),
       dbUser: (user: string) => t("flow-db-user", { user }),
       notUndone: t("flow-not-undone"),
-      reason: (reason: StepReason) => (reason in REASONS ? t(`flow-reason-${reason}`) : ""),
+      /** 이 언어로 적은 까닭. 갈래를 모르면 없다(Host 의 글을 보인다). */
+      reason: (
+        step: Pick<StepReport, "reason" | "exitCode" | "rowsDiffer">,
+      ): string | undefined => {
+        const { reason, rowsDiffer: rows } = step;
+        if (reason === null || !(reason in REASONS)) return undefined;
+        const said = t(`flow-reason-${reason}`, {
+          code: String(step.exitCode ?? "none"),
+          expected: String(rows?.expected ?? ""),
+          got: String(rows?.got ?? "none"),
+        });
+        const item = rows?.item ?? null;
+        return item === null ? said : `${t("flow-reason-item", { item: String(item) })} ${said}`;
+      },
       memory: t("flow-memory"),
       noResult: t("flow-no-result"),
       cut: t("flow-result-cut"),

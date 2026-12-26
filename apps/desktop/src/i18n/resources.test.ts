@@ -174,10 +174,25 @@ describe("built-in translations", () => {
       "adviseConfirm",
       "adviseOneWrite",
       "adviseWriteLast",
+      "unreadable",
+      "unknownPart",
+      "newerFile",
     ] as const)
       flowStrings(t).problem({ code, names: ["a"], message: "" }, []);
-    for (const reason of ["timedOut", "refused", "unanswered", "changed"] as const)
-      flowStrings(t).run.reason(reason);
+    for (const reason of [
+      "timedOut",
+      "refused",
+      "unanswered",
+      "changed",
+      "exited",
+      "connection",
+      "rowsDiffer",
+    ] as const)
+      flowStrings(t).run.reason({
+        reason,
+        exitCode: 1,
+        rowsDiffer: { item: 2, expected: 1, got: 4 },
+      });
     for (const format of ["csv", "json", "insert", "tsv"] as const) {
       dbGridStrings(t).copy.copied(format, 2);
     }

@@ -11,14 +11,14 @@ use serde_json::{Map, Value};
 
 use std::collections::BTreeMap;
 
-use crate::check::Problem;
+use crate::check::{Problem, ProblemCode};
 use crate::edit::{self, FlowEdit};
 use crate::file::{Flow, MAX_BYTES, StepKind, parse};
 use crate::host::{
     FlowPlan, FlowStatus, FlowStepResult, FlowWaiting, Flows, Target, Who, blocking, seen_key,
 };
 use crate::query_file::{self, SavedQuery};
-use crate::store::{NodePlace, Store, digest};
+use crate::store::{NodePlace, Store, digest, file_code};
 
 /// 자리 파일의 노드 수. 지운 단계의 것이 남을 수 있어 단계의 상한보다 넉넉하다.
 const MAX_PLACES: usize = 500;
@@ -50,6 +50,10 @@ pub struct FlowSummary {
     pub commands: bool,
     /// Why it cannot run. A file made by a newer Pitwall says so here and is not rewritten.
     pub problem: Option<String>,
+    /// With `problem`: its kind, for a screen in another language. `other`: the file is read but the flow has problems.
+    pub problem_code: Option<ProblemCode>,
+    /// The line that could not be read.
+    pub problem_line: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -341,32 +345,38 @@ rpc_method! {
     }
 }
 
-fn summary(id: String, parsed: Result<Flow, String>, problem: Option<String>) -> FlowSummary {
-    match parsed {
-        Ok(flow) => FlowSummary {
-            id,
-            steps: u32::try_from(flow.steps.len()).unwrap_or(u32::MAX),
-            writes: flow
-                .steps
-                .iter()
-                .any(|s| matches!(&s.kind, StepKind::Query(q) if q.write)),
-            commands: flow
-                .steps
-                .iter()
-                .any(|s| matches!(s.kind, StepKind::Command(_))),
-            name: Some(flow.name),
-            description: flow.description,
-            problem,
-        },
-        Err(why) => FlowSummary {
-            id,
-            name: None,
-            description: None,
-            steps: 0,
-            writes: false,
-            commands: false,
-            problem: Some(why),
-        },
+fn summary(id: String, flow: Flow, problem: Option<String>) -> FlowSummary {
+    FlowSummary {
+        id,
+        steps: u32::try_from(flow.steps.len()).unwrap_or(u32::MAX),
+        writes: flow
+            .steps
+            .iter()
+            .any(|s| matches!(&s.kind, StepKind::Query(q) if q.write)),
+        commands: flow
+            .steps
+            .iter()
+            .any(|s| matches!(s.kind, StepKind::Command(_))),
+        name: Some(flow.name),
+        description: flow.description,
+        problem_code: problem.is_some().then_some(ProblemCode::Other),
+        problem_line: None,
+        problem,
+    }
+}
+
+/// 읽지 못한 흐름.
+fn unread(id: String, why: String, code: ProblemCode, line: Option<u32>) -> FlowSummary {
+    FlowSummary {
+        id,
+        name: None,
+        description: None,
+        steps: 0,
+        writes: false,
+        commands: false,
+        problem: Some(why),
+        problem_code: Some(code),
+        problem_line: line,
     }
 }
 
@@ -404,9 +414,11 @@ impl Flows {
         let store = self.store(project_id, worktree)?;
         let trusted = self.host()?.projects.is_trusted(project_id);
         let read = |id: &str| {
-            let text = store.flow_text(id).map_err(pw_db::flow_step::reason)?;
-            let flow = parse(&text).map_err(|e| e.to_string())?;
-            Ok::<_, String>((text, flow))
+            let text = store
+                .flow_text(id)
+                .map_err(|e| (pw_db::flow_step::reason(e), ProblemCode::Unreadable, None))?;
+            let flow = parse(&text).map_err(|e| (e.to_string(), file_code(&e), e.line()))?;
+            Ok::<_, (String, ProblemCode, Option<u32>)>((text, flow))
         };
         if !trusted {
             let flows = store
@@ -420,6 +432,8 @@ impl Flows {
                     writes: false,
                     commands: false,
                     problem: None,
+                    problem_code: None,
+                    problem_line: None,
                 })
                 .collect();
             return Ok(FlowList {
@@ -435,9 +449,9 @@ impl Flows {
             .map(|id| match read(&id) {
                 Ok((text, flow)) => {
                     let problem = project.sound(&text).err().map(pw_db::flow_step::reason);
-                    summary(id, Ok(flow), problem)
+                    summary(id, flow, problem)
                 }
-                Err(why) => summary(id, Err(why), None),
+                Err((why, code, line)) => unread(id, why, code, line),
             })
             .collect();
         let queries = store

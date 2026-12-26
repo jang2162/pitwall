@@ -41,6 +41,12 @@ pub struct Problem {
 #[serde(rename_all = "camelCase")]
 pub enum ProblemCode {
     Other,
+    /// The file cannot be read. Names: the line, if known.
+    Unreadable,
+    /// The file has something this version does not know. Names: the line, if known.
+    UnknownPart,
+    /// A newer Pitwall made the file.
+    NewerFile,
     /// Names: the step the value comes from.
     NotBefore,
     /// Names: the step.

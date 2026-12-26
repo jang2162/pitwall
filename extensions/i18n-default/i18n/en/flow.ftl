@@ -206,6 +206,20 @@ flow-problem-secretName = “{ $names }” looks like the name of a secret. Do n
 flow-problem-adviseConfirm = This changes the database directly from an earlier result. Consider adding a confirm step in between.
 flow-problem-adviseOneWrite = Several steps change a database. If one fails, the changes of earlier steps stay.
 flow-problem-adviseWriteLast = Other steps run after this one changes the database. If they fail, the changes stay.
+# Why a file cannot be used. $line is a line number or none.
+flow-problem-unreadable =
+    { $line ->
+        [none] The file could not be read. Open it and fix it.
+       *[other] Line { $line } could not be read. Open the file and fix it.
+    }
+flow-problem-unknownPart =
+    { $line ->
+        [none] The file has something this version does not know. Update Pitwall, or open the file and fix it.
+       *[other] Line { $line } has something this version does not know. Update Pitwall, or open the file and fix it.
+    }
+flow-problem-newerFile = A newer version made this file. Update Pitwall.
+flow-has-problems = It has problems to fix. Open the flow to see them.
+flow-query-unreadable = The query file could not be read. Open it and fix it.
 
 ## Run confirmation
 
@@ -289,6 +303,18 @@ flow-reason-timedOut = The time limit passed.
 flow-reason-refused = It was stopped at a confirm step.
 flow-reason-unanswered = It stopped because nobody answered in time.
 flow-reason-changed = It stopped because the flow or a file it uses changed while it ran.
+flow-reason-exited =
+    { $code ->
+        [none] The command was ended by a signal.
+       *[other] The command failed (exit code { $code }).
+    }
+flow-reason-connection = The database could not be reached. Check the connection settings.
+flow-reason-rowsDiffer =
+    { $got ->
+        [none] The number of changed rows is not known, so this step was rolled back. Expected rows: { $expected }.
+       *[other] Expected { $expected } changed rows but got { $got }, so this step was rolled back.
+    }
+flow-reason-item = Item { $item }:
 flow-memory = Results are available only while the app is open.
 flow-no-result = Nothing to show
 flow-result-cut = Only the beginning is shown.

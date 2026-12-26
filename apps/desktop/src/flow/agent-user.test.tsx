@@ -108,7 +108,7 @@ it("says that agents go back to the connection's own user before turning it off"
   expect(toggle().checked).toBe(true);
   await click(toggle());
   const dialog = document.querySelector('[data-testid="db-agent-off"]')!;
-  expect(dialog.textContent).toContain("원래 사용자 ‘app’(으)로 돌아갑니다");
+  expect(dialog.textContent).toContain("연결의 원래 사용자(‘app’)로 읽습니다");
   expect(document.activeElement?.textContent).toBe("취소");
   await click(button("취소"));
   expect(of("db.agentUser.delete")).toEqual([]);

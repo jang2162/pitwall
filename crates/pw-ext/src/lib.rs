@@ -220,6 +220,7 @@ mod tests {
             "db-safety.ftl",
             "db-table-data.ftl",
             "file-window.ftl",
+            "flow.ftl",
             "git-commit.ftl",
             "git-dialogs.ftl",
             "git-gutter.ftl",

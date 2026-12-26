@@ -163,6 +163,37 @@ mod tests {
         assert_eq!(names, [("en", "English"), ("ko", "한국어")]);
     }
 
+    /// 문구 지침: 값 뒤에서 갈리는 조사를 괄호로 함께 적지 않는다. 조사가 필요 없는 문장으로 바꾼다.
+    #[test]
+    fn korean_messages_have_no_particles_in_parentheses() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../extensions/i18n-default/i18n/ko");
+        let mut files = 0;
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            files += 1;
+            for (at, line) in text.lines().enumerate() {
+                for particle in [
+                    "을", "를", "은", "는", "이", "가", "과", "와", "으", "로", "으로", "이나",
+                    "나",
+                ] {
+                    let written = format!("({particle})");
+                    // 앞말에 붙여 적은 것만. 띄어 쓴 괄호는 조사가 아니다.
+                    let attached = line
+                        .match_indices(&written)
+                        .any(|(i, _)| !line[..i].ends_with([' ', '=']));
+                    if attached {
+                        found.push(format!("{}:{}: {written}", path.display(), at + 1));
+                    }
+                }
+            }
+        }
+        assert!(files > 5, "read {files} files");
+        assert!(found.is_empty(), "{found:#?}");
+    }
+
     #[test]
     fn formats_with_variables_and_without_isolation_marks() {
         let ko = builtin().localizer(&["ko".into(), "en".into()]);
