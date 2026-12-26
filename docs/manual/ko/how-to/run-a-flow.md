@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/run-a-flow.md @ v0.3.0-preview.3 -->
+<!-- source: docs/manual/en/how-to/run-a-flow.md @ v0.4.0-preview.1 -->
 
 # 쿼리와 명령을 흐름으로 실행하기
 

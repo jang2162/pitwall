@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/edit-in-several-places.md @ v0.3.0-preview.2 -->
+<!-- source: docs/manual/en/how-to/edit-in-several-places.md @ v0.4.0-preview.1 -->
 
 # 여러 곳을 한 번에 고치기
 
