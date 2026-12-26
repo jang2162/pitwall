@@ -447,7 +447,14 @@ pnpm exec capturebound push <그림 폴더>
 
 - stable 은 `vX.Y.Z`, preview 는 `vX.Y.Z-preview.N`(N 은 0~65535 의 숫자, GitHub Release 를 prerelease 로 낸다). 그 밖의 prerelease(`-rc.1` 등)와 빌드 메타데이터(`+…`)는 거절한다.
 - 태그는 그 커밋의 소스 버전 앞에 `v` 를 붙인 것과 같아야 하고, 태그 커밋이 `origin/main` 의 조상이어야 한다(리뷰를 거친 커밋만 공개한다). 둘 중 하나라도 아니면 워크플로의 `plan` 잡이 실패하고 아무것도 만들지 않는다.
-- 순서: ① 워크스페이스 버전을 올리는 커밋(`Cargo.lock` 도 함께 바뀐다 — `cargo metadata` 한 번이면 갱신된다)을 PR 로 main 에 병합한다. 그 PR 은 `Cargo.toml` 을 바꾸므로 dry-run 이 저절로 돈다 — 통과를 보고 병합한다. ② main 의 그 커밋에 태그를 달아 push 한다(`git tag v0.1.0-preview.1 <커밋> && git push origin v0.1.0-preview.1`). ③ 워크플로가 3 OS 빌드 → 매니페스트 → draft Release 에 자산(`SHA256SUMS` 포함)을 다 올리고, 올라간 이름 · 크기가 만든 것과 같으면 공개한다. 다르면 draft 로 남기고 실패한다.
+- 순서: ① 워크스페이스 버전을 올리는 커밋(`Cargo.lock` 도 함께 바뀐다 — `cargo metadata` 한 번이면 갱신된다)을 PR 로 main 에 병합한다. 그 PR 은 `Cargo.toml` 을 바꾸므로 dry-run 이 저절로 돈다 — 통과를 보고 병합한다. ② main 의 그 커밋에 태그를 달아 push 한다(`git tag v0.1.0-preview.1 <커밋> && git push origin v0.1.0-preview.1`). ③ 워크플로가 3 OS 빌드 → 매니페스트 → draft Release 에 자산(`SHA256SUMS` 포함)을 다 올리고, 올라간 이름 · 크기가 만든 것과 같으면 공개한다. 다르면 draft 로 남기고 실패한다. ④ 공개된 주소에서 받은 앱의 서명 요구 조건이 직전 정식과 같은지 본다. 아래가 아무것도 내지 않아야 한다 — 다르면 macOS 가 사람이 준 권한을 새 앱에 잇지 않는다. 정식을 냈으면 `releases/latest` 가 새 버전이므로 직전 정식의 태그를 적는다.
+  ```bash
+  cd "$(mktemp -d)" && mkdir new last
+  curl -fsSL https://github.com/jang2162/pitwall/releases/download/<새 태그>/Pitwall.app.tar.gz | tar -xz -C new
+  curl -fsSL https://github.com/jang2162/pitwall/releases/download/<직전 정식 태그>/Pitwall.app.tar.gz | tar -xz -C last
+  diff <(codesign -d -r- new/Pitwall.app 2>/dev/null) <(codesign -d -r- last/Pitwall.app 2>/dev/null)
+  ```
+  워크플로도 macOS 잡에서 공개하기 전에 같은 것을 견준다(「Compare the signing requirement …」). 다르면 실패하고, 직전 정식을 받지 못하면 경고만 남긴다.
 - **preview 는 Linux 에 AppImage 만 낸다. deb · rpm 은 stable 태그에서만 빌드 · 첨부한다** — 패키지 관리자(dpkg · rpm)가 `X.Y.Z-preview.N` 을 `X.Y.Z` 보다 높게 정렬해, preview 패키지를 설치한 사람이 같은 X.Y.Z 의 stable 로 올라가지 못한다(rpm 은 Version 에 `-` 도 받지 않는다). preview 를 쓰는 Linux 사용자는 자동 업데이트되는 AppImage 를 쓴다. 규칙은 `crates/pw-release` 의 `linux_bundles` 다.
 - MSI 는 prerelease 를 숫자로만 받아 preview 의 N 을 넷째 칸에 둔다(`0.1.0-preview.2` → `0.1.0.2`). Windows Installer 는 넷째 칸을 비교하지 않지만 Tauri 의 MSI 는 다른 버전을 늘 덮어 설치한다(`bundle.windows.allowDowngrades` 기본값 true).
 
@@ -459,7 +466,7 @@ pnpm exec capturebound push <그림 폴더>
 - **아티팩트에 남는 것(3일)**: 플랫폼마다 `report-<플랫폼>`(산출물 이름과 SHA-256, macOS 는 서명 · 공증 검증 로그)과 `release-manifest`(`latest.json` — 서명 칸은 자리표시 `dry-run` — 와 Release 에 함께 붙는 `THIRD_PARTY_NOTICES.md` · `LICENSE`)뿐이다. dmg · msi · AppImage · deb · rpm · `.app.tar.gz` · `.sig` 는 올리지 않는다 — 공개 저장소의 아티팩트는 로그인한 누구나 받을 수 있어, 올리면 병합 안 된 코드의 서명 · 공증 바이너리가 배포된다. 설치 파일을 손으로 받아 보려면 로컬에서 만든다(아래 「로컬에서 updater 확인」).
 - PR 이 `.github/workflows/release.yml` · `apps/desktop/src-tauri/tauri.release.conf.json` · `apps/desktop/src-tauri/tauri.conf.json` · `apps/desktop/src-tauri/src/update.rs` · `crates/pw-release/` · `scripts/relay-build.mjs` · `rust-toolchain.toml` · `Cargo.toml` · `Cargo.lock` 을 바꾸면 그 PR 에서 돈다(버전을 올린 PR 이 저절로 돈다). 같은 저장소의 브랜치만이다 — 포크 PR 은 Secrets 가 없어 건너뛴다.
 - 이 워크플로가 main 에 들어간 뒤로는 아무 브랜치로나 부른다: Actions → Release → Run workflow, 또는 `gh workflow run release.yml --ref <브랜치>`. `workflow_dispatch` 는 기본 브랜치에 파일이 있어야 다른 브랜치로 부를 수 있다. 태그를 골라 불러도 dry-run 이다 — 공개는 plan 이 이벤트(`push`)까지 보고 한 곳에서 판정한다(`crates/pw-release` 의 `plan`).
-- 볼 것: macOS 잡의 「Verify signing and notarization」 단계(codesign · `lipo` 두 아키텍처 · Info.plist 의 버전 · 식별자 · 실행 파일, 그리고 앱 · DMG · updater 묶음 안의 앱마다 `stapler validate` 와 `spctl` 의 「Notarized Developer ID」. 하나라도 아니면 실패한다. `report-macos` 에도 남는다), `release-manifest` 의 `latest.json`(플랫폼 키 4개).
+- 볼 것: macOS 잡의 「Verify signing and notarization」 단계(codesign · `lipo` 두 아키텍처 · Info.plist 의 버전 · 식별자 · 실행 파일, 그리고 앱 · DMG · updater 묶음 안의 앱마다 `stapler validate` 와 `spctl` 의 「Notarized Developer ID」. 하나라도 아니면 실패한다. `report-macos` 에도 남는다)과 「Compare the signing requirement with the last stable release」 단계(`report-macos` 의 `requirement-macos.log`), `release-manifest` 의 `latest.json`(플랫폼 키 4개).
 
 **Relay 배포물(18-m7-plan M7-05).** 같은 태그로 Relay 바이너리 넷 — `pitwall-relay-<판>-linux-x86_64` · `-linux-aarch64`(musl 정적) · `-macos-aarch64` · `-macos-x86_64`(아키텍처별 — 유니버설은 내지 않는다) — 과 `relay-manifest.json`(이름 · sha256 · 크기, (OS, 아키텍처)마다 한 줄) · `relay-manifest.json.sig` 가 Release 에 붙는다.
 

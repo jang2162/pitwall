@@ -356,6 +356,37 @@ jobs:
           } 2>&1 | tee report/verify-macos.log
           exit "${PIPESTATUS[0]}"
 
+      # macOS 는 마이크 · 파일 접근 같은 권한을 서명의 요구 조건(팀 + 식별자)에 묶는다. 직전 정식과 달라지면 업데이트를 받은 사람의
+      # 권한이 풀리므로 공개하지 않는다. 견줄 앱이 없거나 받지 못하면 알리고 지나간다 — 공개된 뒤 손으로 견준다(CONTRIBUTING.md 「릴리스」).
+      # 로그인 없이 받는다. 토큰이나 Secret 을 쓰지 않는다.
+      - name: Compare the signing requirement with the last stable release (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          app=target/universal-apple-darwin/release/bundle/macos/Pitwall.app
+          log=report/requirement-macos.log
+          last=$(mktemp -d)
+          skip() {
+            echo "not compared: $1" | tee "$log"
+            echo "::warning::the signing requirement was not compared: $1. Compare it by hand after publishing."
+            exit 0
+          }
+          curl -fsSL --retry 3 --max-time 600 -o "$last/app.tar.gz" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/Pitwall.app.tar.gz" || true
+          # macOS 의 curl 은 --retry 와 함께면 404 에도 0 으로 끝난다. 받은 파일을 본다.
+          [ -s "$last/app.tar.gz" ] || skip "no app of a stable release could be downloaded"
+          tar -xzf "$last/app.tar.gz" -C "$last" || skip "the app of the last stable release could not be unpacked"
+          codesign --verify --strict "$last/Pitwall.app" || skip "the app of the last stable release has no valid signature"
+          codesign -d -r- "$last/Pitwall.app" > "$last/want.txt" 2> /dev/null || skip "the last stable release has no signing requirement"
+          codesign -d -r- "$app" > "$last/got.txt" 2> /dev/null
+          {
+            echo "last stable: $(plutil -extract CFBundleShortVersionString raw "$last/Pitwall.app/Contents/Info.plist")"
+            cat "$last/got.txt"
+          } | tee "$log"
+          if ! diff -u "$last/want.txt" "$last/got.txt" | tee -a "$log"; then
+            echo "::error::the signing requirement differs from the last stable release; macOS would drop the permissions people gave to Pitwall"
+            exit 1
+          fi
+
       # 일회용 키의 .sig 는 모으지 않는다. updater 산출물의 서명은 sign-updater 잡(공개) 또는 자리표시(dry-run)다.
       - name: Collect artifacts
         env:

@@ -223,6 +223,27 @@ fn the_disk_image_is_notarized_before_it_is_verified_and_collected() {
     assert!(notarize < verify && verify < position("name: Collect artifacts"));
 }
 
+/// 서명의 요구 조건이 직전 정식과 달라지면 공개하지 않는다. dry-run 도 같은 길이고, 로그인 없이 받는다(토큰 · Secret 이 없다). 견줄 앱이
+/// 없는 것은 실패가 아니다.
+#[test]
+fn the_signing_requirement_is_compared_with_the_last_stable_before_anything_is_collected() {
+    let steps = steps(&job("build"));
+    let position = |needle: &str| steps.iter().position(|s| s.contains(needle)).unwrap();
+    let compare = position("codesign -d -r-");
+    let step = &steps[compare];
+    assert!(position("report/verify-macos.log") < compare, "{step}");
+    assert!(compare < position("name: Collect artifacts"), "{step}");
+    assert!(step.contains("if: matrix.platform == 'macos'\n"), "{step}");
+    assert!(step.contains("releases/latest/download/"), "{step}");
+    assert!(!step.contains("secrets."), "{step}");
+    assert!(!step.contains("github.token"), "{step}");
+    assert!(!step.contains("continue-on-error"), "{step}");
+    // 견주지 못한 까닭마다 알리고 0 으로 끝난다. 다르면 1 이다.
+    assert_eq!(step.matches("|| skip ").count(), 4, "{step}");
+    assert!(step.contains("::warning::"), "{step}");
+    assert!(step.contains("exit 1"), "{step}");
+}
+
 /// Relay 바이너리(18-m7-plan M7-05)는 공개하는 실행만 아티팩트로 올린다 — dry-run 은 항목 · `file` 결과 · 체크섬(글)만.
 #[test]
 fn relay_binaries_are_uploaded_only_by_publishing_runs() {
