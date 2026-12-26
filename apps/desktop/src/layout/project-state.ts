@@ -21,6 +21,7 @@ import type { JsonValue, RpcClient } from "@pitwall/rpc-client";
 import { type DbDocumentSpec, dbDocumentKey, isDbDocumentSpec } from "../db/documents/spec";
 import type { Cursor } from "../editor/editor-workspace";
 import { createPaneSizes } from "../ui/pane-sizes";
+import { type EditorSplit, isEditorSplit } from "./editor-split";
 import { LAYOUT_STORAGE_KEY, type LayoutStorage } from "./project-layout";
 
 /** 형식이 호환되지 않게 바뀌면 올린다. 다른 버전의 저장본은 버리고 기본값으로 연다. */
@@ -53,6 +54,10 @@ export interface TabState {
   cursor?: Cursor;
   /** 화면 맨 위 줄(1부터). */
   top?: number;
+  /** 탭이 든 에디터 그룹(`WorktreeState.split` 의 번호). 그룹이 하나면 없다. */
+  group?: number;
+  /** 그 그룹에서 앞에 보이는 탭. 그룹이 하나면 없다(`WorktreeState.active` 가 그것이다). */
+  shown?: boolean;
 }
 
 /** 워크트리 하나의 탭 묶음(04-features.md 「워크트리 경로 처리 (F2-5)」 의 「워크트리별 상태」). */
@@ -60,6 +65,8 @@ export interface WorktreeState {
   tabs: TabState[];
   /** 활성 탭의 `tabs` 위치. */
   active?: number;
+  /** 에디터 그룹의 나눔. 그룹이 하나면 없다. */
+  split?: EditorSplit;
   /** 파일 트리의 펼침. `root` 가 그때의 트리 루트다 — 루트가 같을 때만 되살린다. */
   tree?: { root: string; expanded: string[] };
   /** 마지막으로 이 묶음을 쓴 시각(ms). 오래된 묶음부터 버린다. */
@@ -180,12 +187,15 @@ function readWorktree(value: unknown): WorktreeState | undefined {
           cursor: { line: cursor.line as number, column: cursor.column as number },
         }),
       ...(Number.isInteger(tab.top) && { top: tab.top as number }),
+      ...(Number.isInteger(tab.group) && { group: tab.group as number }),
+      ...(tab.shown === true && { shown: true }),
     });
   }
   const tree = value.tree;
   return {
     tabs,
     ...(Number.isInteger(value.active) && { active: value.active as number }),
+    ...(isEditorSplit(value.split) && { split: value.split }),
     ...(isObject(tree) &&
       typeof tree.root === "string" &&
       Array.isArray(tree.expanded) && {

@@ -96,6 +96,8 @@ export interface OpenRequest {
   line?: number;
   column?: number;
   preview?: boolean;
+  /** 커서만 두고 포커스는 옮기지 않는다(탭 묶음을 되살릴 때 — layout/worktree-session.ts). */
+  keepFocus?: boolean;
 }
 
 /** 커서를 줄 · 열에 두고 그 줄을 화면 가운데로. 범위를 넘으면 끝으로 붙인다. */
@@ -187,7 +189,7 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
   let api: DockviewApi | undefined;
   let recent: RecentTabs | undefined;
   const views = new Map<string, EditorView>();
-  const pending = new Map<string, Cursor>();
+  const pending = new Map<string, { cursor: Cursor; keepFocus: boolean }>();
   /** 탭을 열기 시작한 시각(performance.now). 첫 그림을 재는 데 쓴다. */
   const openedAt = new Map<string, number>();
   const cursorListeners = new Set<(panelId: string, cursor: Cursor) => void>();
@@ -288,20 +290,20 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
   }
 
   /** 작업 공간이 커서를 둔다(`placing` — 큰 이동으로 기록하지 않는다). */
-  function place(panelId: string, view: EditorView, cursor: Cursor) {
+  function place(panelId: string, view: EditorView, cursor: Cursor, keepFocus = false) {
     placing.add(panelId);
     try {
       placeCursor(view, cursor);
     } finally {
       placing.delete(panelId);
     }
-    view.focus();
+    if (!keepFocus) view.focus();
   }
 
-  function moveCursor(panelId: string, cursor: Cursor) {
+  function moveCursor(panelId: string, cursor: Cursor, keepFocus = false) {
     const view = views.get(panelId);
-    if (view) place(panelId, view, cursor);
-    else pending.set(panelId, cursor);
+    if (view) place(panelId, view, cursor, keepFocus);
+    else pending.set(panelId, { cursor, keepFocus });
   }
 
   function focus(panelId: string) {
@@ -338,7 +340,7 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
     });
     if (created) openedAt.set(panel.id, started);
     if (request.line !== undefined)
-      moveCursor(panel.id, { line: request.line, column: request.column ?? 1 });
+      moveCursor(panel.id, { line: request.line, column: request.column ?? 1 }, request.keepFocus);
     return panel;
   }
 
@@ -494,10 +496,10 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
     /** 탭의 뷰를 등록한다. 기다리던 커서가 있으면 둔다. */
     registerView(panelId: string, view: EditorView): () => void {
       views.set(panelId, view);
-      const cursor = pending.get(panelId);
+      const waiting = pending.get(panelId);
       pending.delete(panelId);
-      if (cursor) place(panelId, view, cursor);
-      else if (refocus.delete(panelId)) view.focus();
+      if (waiting) place(panelId, view, waiting.cursor, waiting.keepFocus);
+      if (refocus.delete(panelId) && (!waiting || waiting.keepFocus)) view.focus();
       return () => {
         if (views.get(panelId) !== view) return;
         views.delete(panelId);

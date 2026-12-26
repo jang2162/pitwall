@@ -218,6 +218,15 @@ export function closeOtherTabs(panel: IDockviewPanel) {
 
 /** 같은 파일을 오른쪽 새 그룹에 연다(⌘\). 워크트리 · 뷰어 · 언어는 따라가고 미리보기 · 고정은 따라가지 않는다. 새 탭이 활성이 된다. */
 export function splitRight(api: DockviewApi, panel: IDockviewPanel): IDockviewPanel {
+  return copyTab(api, panel, { referencePanel: panel.id, direction: "right" });
+}
+
+/** 같은 파일의 탭을 `position` 에 하나 더 연다. 따라가는 것은 `splitRight` 와 같다. */
+export function copyTab(
+  api: DockviewApi,
+  panel: IDockviewPanel,
+  position: { referencePanel: string; direction: "right" } | { referenceGroup: string },
+): IDockviewPanel {
   const { preview: _preview, pinned: _pinned, ...params } = tabParams(panel);
   const path = params.path;
   return api.addPanel({
@@ -226,7 +235,7 @@ export function splitRight(api: DockviewApi, panel: IDockviewPanel): IDockviewPa
     tabComponent: EDITOR_TAB_HEADER,
     title: baseName(path),
     params: params as unknown as Record<string, unknown>,
-    position: { referencePanel: panel.id, direction: "right" },
+    position,
   });
 }
 

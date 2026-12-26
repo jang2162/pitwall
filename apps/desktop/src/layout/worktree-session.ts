@@ -6,7 +6,8 @@
 //   않고 요청도 버린다) → 활성 워크트리를 바꾼다 → 그 워크트리의 묶음을 연다 → 요청의 파일을 연다.
 // - 창이 처음 열리면 활성 워크트리의 묶음을 연다. 첫 요청이 다른 워크트리를 가리키면 그 묶음만 연다(쓸데없이 열었다 닫지 않게).
 // - 탭은 에디터의 공개 열기 길(`workspace.open`)로 다시 연다. 열기 전에 파일이 아직 있는지 보고(`exists`), 사라진 파일의 탭은 조용히
-//   건너뛴다 — 열기 실패 알림을 띄우지 않는다. 분할(에디터 그룹 여럿)은 되살리지 않고 한 그룹에 차례로 연다.
+//   건너뛴다 — 열기 실패 알림을 띄우지 않는다. 분할(에디터 그룹 여럿)은 빈 그룹을 먼저 세우고(editor-split.ts) 탭을 제 그룹에 연다.
+//   탭이 하나도 열리지 않은 그룹은 닫는다.
 // - DB 문서 탭(src/db/documents/spec.ts)도 묶음에 담는다 — 문서의 꼴(`db`)과 탭 이름을 함께. 다시 열 때는 파일을 보지 않고 탭만
 //   연다(`openTab`) — 연결 · 세션 RPC 는 부르지 않는다(결정 M3-D13, 문서가 [연결] 을 기다린다). git 문서 탭은 담지 않는다.
 // - 탭은 그 탭을 연 워크트리로 다시 연다(`TabState.worktree`) — ⌘E · Search Everywhere 는 활성 워크트리를 바꾸지 않고 다른
@@ -20,15 +21,17 @@
 //   다른 머신의 탭(그 머신 연결로 연 탭)은 남는다. 그래서 묶음에도 그 체크아웃 머신의 탭만 담는다.
 
 import { EditorView } from "@codemirror/view";
-import type { DockviewApi, IDockviewPanel } from "dockview-react";
+import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 
 import {
+  copyTab,
   editorPanels,
   isDbTab,
   isEditorPanel,
   isFileTab,
   openTab,
   tabParams,
+  targetGroup,
   togglePinned,
 } from "../editor/editor-tabs";
 import { type Cursor, cursorOf, type EditorWorkspace } from "../editor/editor-workspace";
@@ -36,6 +39,7 @@ import type { FileTreeModel } from "../file-tree/tree-model";
 import { checkoutOfKey, machineOf } from "../checkout/checkout";
 import { requestedWorktree } from "../open-with/active-worktree";
 import type { ProjectOpen } from "../project-open";
+import { buildEditorSplit, readEditorSplit } from "./editor-split";
 import type { ProjectState, TabState, WorktreeKey, WorktreeState } from "./project-state";
 
 export const SAVE_DELAY_MS = 200;
@@ -113,6 +117,32 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
   const queue: ProjectOpen[] = [];
   let chain: Promise<void> = deps.after ?? Promise.resolve();
 
+  /** 탭 하나를 저장할 꼴로. */
+  function tabState(panel: IDockviewPanel, key: WorktreeKey): TabState {
+    const { path, worktree, preview, pinned, db } = tabParams(panel);
+    if (db)
+      return {
+        path,
+        db,
+        ...(panel.title !== undefined && { title: panel.title }),
+        ...(worktree !== key && { worktree: worktree ?? null }),
+        ...(preview && { preview: true }),
+        ...(pinned && { pinned: true }),
+      };
+    const view = workspace.view(panel.id);
+    const last = known.get(panel.id);
+    const cursor = view ? cursorOf(view) : last?.cursor;
+    const top = view ? topLine(view) : last?.top;
+    return {
+      path,
+      ...(worktree !== key && { worktree: worktree ?? null }),
+      ...(preview && { preview: true }),
+      ...(pinned && { pinned: true }),
+      ...(cursor && { cursor }),
+      ...(top !== undefined && top > 1 && { top }),
+    };
+  }
+
   function snapshot(key: WorktreeKey): Omit<WorktreeState, "usedAt"> {
     const panels = api.groups
       .filter((g) => g.api.location.type === "grid")
@@ -122,30 +152,14 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
       // 그 체크아웃 머신의 탭만 — 다른 머신의 탭은 활성 체크아웃을 바꿔도 남는다(머리 주석).
       .filter((p) => panelMachine(p) === checkoutOfKey(key).machine);
     const active = workspace.activeTab();
-    const tabs = panels.map((panel): TabState => {
-      const { path, worktree, preview, pinned, db } = tabParams(panel);
-      if (db)
-        return {
-          path,
-          db,
-          ...(panel.title !== undefined && { title: panel.title }),
-          ...(worktree !== key && { worktree: worktree ?? null }),
-          ...(preview && { preview: true }),
-          ...(pinned && { pinned: true }),
-        };
-      const view = workspace.view(panel.id);
-      const last = known.get(panel.id);
-      const cursor = view ? cursorOf(view) : last?.cursor;
-      const top = view ? topLine(view) : last?.top;
-      return {
-        path,
-        ...(worktree !== key && { worktree: worktree ?? null }),
-        ...(preview && { preview: true }),
-        ...(pinned && { pinned: true }),
-        ...(cursor && { cursor }),
-        ...(top !== undefined && top > 1 && { top }),
-      };
-    });
+    // 툴 윈도우와 섞인 가운데 그룹도 에디터 탭이 있으면 에디터 그룹이다.
+    const groups = [...new Set(panels.map((p) => p.group.id))];
+    const split = readEditorSplit(api, groups);
+    const tabs = panels.map((panel): TabState => ({
+      ...tabState(panel, key),
+      ...(split && { group: groups.indexOf(panel.group.id) }),
+      ...(split && panel.group.activePanel === panel && { shown: true }),
+    }));
     const root = tree.getRoot();
     const treeState =
       root !== undefined && deps.treeWorktree() === key
@@ -155,6 +169,7 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
     return {
       tabs,
       ...(index >= 0 && { active: index }),
+      ...(split && { split }),
       ...(treeState && { tree: treeState }),
     };
   }
@@ -185,14 +200,25 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
   /** 그 워크트리의 묶음을 연다(지금 탭이 없다고 본다). */
   async function restore(key: WorktreeKey) {
     busy++;
+    let groups = new Map<number, DockviewGroupPanel>();
     try {
       const bundle = state.bundle(key);
       if (bundle?.tree) void tree.restoreExpanded(bundle.tree.root, bundle.tree.expanded);
       const opened: (IDockviewPanel | undefined)[] = [];
+      if (bundle?.split && bundle.tabs.length > 0)
+        groups = buildEditorSplit(api, bundle.split, targetGroup(api, workspace.recent()));
       // 해제된 뒤에도 끝까지 연다 — 받은 요청은 이 세션이 마저 처리한다(`after`).
       for (const tab of bundle?.tabs ?? []) {
         const worktree = tab.worktree === undefined ? key : (tab.worktree ?? undefined);
+        const spot = tab.group === undefined ? undefined : groups.get(tab.group);
+        const group = spot && api.getGroup(spot.id) ? spot : undefined;
+        // 여는 길은 활성 그룹에 연다(editor-tabs.ts 의 `targetGroup`). 기다리는 동안 먼저 연 탭이 포커스를 받아 활성 그룹이 바뀔 수
+        // 있어, 여는 자리마다 다시 고르고 다른 그룹에 열렸으면 옮긴다.
+        const settleIn = (panel: IDockviewPanel | undefined) => {
+          if (group && panel && panel.group !== group) panel.api.moveTo({ group });
+        };
         if (tab.db) {
+          group?.api.setActive();
           const { panel } = openTab(api, {
             path: tab.path,
             worktree,
@@ -202,6 +228,7 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
             preview: tab.preview,
             recent: workspace.recent(),
           });
+          settleIn(panel);
           opened.push(panel);
           if (tab.pinned && !tabParams(panel).pinned) togglePinned(panel);
           continue;
@@ -211,6 +238,12 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
           opened.push(undefined);
           continue;
         }
+        group?.api.setActive();
+        // 같은 파일을 두 그룹이 보이고 있었으면 여는 길은 먼저 연 탭으로 간다 — 이 그룹에 그 탭의 짝을 둔다.
+        const twin = opened.find(
+          (p) => p && group && p.group !== group && tabParams(p).path === tab.path,
+        );
+        if (twin && group) copyTab(api, twin, { referenceGroup: group.id });
         // 저장본은 그 체크아웃 머신의 탭이다(접두 없는 경로면 그 머신 — 이 머신 묶음이면 `local`).
         const panel = await workspace.open({
           path: tab.path,
@@ -219,7 +252,10 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
           preview: tab.preview,
           line: tab.cursor?.line,
           column: tab.cursor?.column,
+          // 여러 그룹의 탭이 함께 보인다 — 늦게 그려진 뷰가 활성 탭의 포커스를 가져가지 않게. 포커스는 아래에서 활성 탭에만 준다.
+          keepFocus: true,
         });
+        settleIn(panel);
         opened.push(panel);
         if (!panel) continue;
         known.set(panel.id, { cursor: tab.cursor, top: tab.top });
@@ -228,12 +264,18 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
         if (top !== undefined)
           void whenView(panel.id).then((view) => view && scrollToLine(view, top));
       }
+      for (const [i, tab] of (bundle?.tabs ?? []).entries()) {
+        const panel = opened[i];
+        if (tab.shown && panel && api.getPanel(panel.id)) panel.api.setActive();
+      }
       const active = bundle?.active !== undefined ? opened[bundle.active] : undefined;
       if (active && api.getPanel(active.id)) {
         active.api.setActive();
         workspace.focus(active.id);
       }
     } finally {
+      for (const group of groups.values())
+        if (group.panels.length === 0 && api.getGroup(group.id)) api.removeGroup(group);
       busy--;
       shown = { key };
     }

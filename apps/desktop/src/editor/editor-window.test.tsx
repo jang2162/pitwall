@@ -769,6 +769,96 @@ it("restores five tabs with the active tab, cursor line and a hidden project pan
 
 // 한 시험에서 다시 띄움을 세 번 겪으면 길어 위 시험과 나눈다. 여기서는 저장 디바운스를
 // 기다리지 않고 창을 닫을 때의 즉시 저장(`closeGuard`)으로 저장본을 만든다 — 디바운스는 위 시험과 「한 번만 되살린다」 시험이 본다.
+/** 에디터 그룹마다 든 탭 이름과 앞에 보이는 탭. */
+const editorGroups = () =>
+  dock!.groups
+    .filter((g) => g.panels.some((p) => p.api.component === EDITOR_PANEL))
+    .map((g) => [g.panels.map((p) => p.title), g.activePanel?.title]);
+
+const groupBoxes = () =>
+  dock!.groups
+    .filter((g) => g.panels.some((p) => p.api.component === EDITOR_PANEL))
+    .map((g) => [Math.round(g.width), Math.round(g.height)]);
+
+const savedWhen = (check: (main: NonNullable<ReturnType<typeof savedState>>["main"]) => void) =>
+  vi.waitFor(() => check(savedState()?.main), { timeout: 2000 });
+
+const panelOf = (title: string) => dock!.panels.find((p) => p.title === title)!;
+
+it("brings the split back after a restart: groups, sizes, front tabs, previews and pins", async () => {
+  const files = [1, 2, 3, 4].map((n) => `/work/demo/src/f${n}.rs`);
+  for (const f of files) host.files.set(f, lines(50));
+  await mount();
+  for (const f of files) await openRequest(f, 7);
+  await act(async () => void dragTabOnto(panelOf("f3.rs").id, panelOf("f4.rs").group, { x: 255 }));
+  await settle();
+  await act(async () => void dragTabOnto(panelOf("f4.rs").id, panelOf("f3.rs").group, { y: 595 }));
+  await act(async () => {
+    const params = (title: string) => panelOf(title).params as Record<string, unknown>;
+    panelOf("f3.rs").api.updateParameters({ ...params("f3.rs"), preview: true });
+    panelOf("f1.rs").api.updateParameters({ ...params("f1.rs"), preview: true });
+    togglePinned(panelOf("f4.rs"));
+    panelOf("f1.rs").api.setActive();
+    panelOf("f3.rs").group.api.setSize({ width: 300 });
+    panelOf("f3.rs").api.setActive();
+  });
+  const groups = editorGroups();
+  const boxes = groupBoxes();
+  expect(groups).toEqual([
+    [["f1.rs", "f2.rs"], "f1.rs"],
+    [["f3.rs"], "f3.rs"],
+    [["f4.rs"], "f4.rs"],
+  ]);
+  // 고정은 마지막에 한 일이다 — 탭을 여는 동안의 중간 저장본이 아니다.
+  await savedWhen((main) => {
+    expect(main?.tabs.find((t) => t.path === files[3])).toMatchObject({ pinned: true });
+    expect(main?.tabs[main.active!]?.path).toBe(files[2]);
+  });
+  await settle();
+
+  await restart();
+  await vi.waitFor(() => expect(editorGroups()).toEqual(groups));
+  await settle();
+  for (const [i, box] of groupBoxes().entries())
+    for (const [j, size] of box.entries()) expect(Math.abs(size - boxes[i]![j]!)).toBeLessThan(3);
+  expect(dock!.activePanel?.title).toBe("f3.rs");
+  expect(tabParams(panelOf("f1.rs")).preview).toBe(true);
+  expect(tabParams(panelOf("f3.rs")).preview).toBe(true);
+  expect(tabParams(panelOf("f4.rs")).pinned).toBe(true);
+});
+
+it("brings back one file shown in two groups, each at its own cursor", async () => {
+  await mount();
+  await openRequest(LIB, 5);
+  await press("Backslash", { metaKey: true }, "\\");
+  await openRequest(LIB, 30);
+  await savedWhen((main) => expect(main?.tabs.map((t) => t.cursor?.line)).toEqual([5, 30]));
+  await restart();
+  await vi.waitFor(() =>
+    expect(editorGroups()).toEqual([
+      [["lib.rs"], "lib.rs"],
+      [["lib.rs"], "lib.rs"],
+    ]),
+  );
+  await vi.waitFor(() => expect(views()).toHaveLength(2));
+  expect(views().map((v) => cursorOf(v).line)).toEqual([5, 30]);
+});
+
+it("closes a group whose saved files are all gone", async () => {
+  await mount();
+  await openRequest(LIB);
+  await openRequest(MAIN);
+  await act(
+    async () => void dragTabOnto(panelOf("main.rs").id, panelOf("lib.rs").group, { x: 255 }),
+  );
+  await savedWhen((main) => expect(main).toMatchObject({ split: { direction: "row" } }));
+  host.files.delete(MAIN);
+  await restart();
+  await settle();
+  expect(editorGroups()).toEqual([[["lib.rs"], "lib.rs"]]);
+  expect(dock!.groups.filter((g) => g.panels.length === 0)).toEqual([]);
+});
+
 it("keeps each project's layout and tabs apart across restarts", async () => {
   await mount();
   await openRequest(LIB, 12);
