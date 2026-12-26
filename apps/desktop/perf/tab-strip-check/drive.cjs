@@ -75,8 +75,8 @@ const shown = (s) => {
       const at = `${scene} ${theme}`;
       check(`${at}: tabs start right of the traffic lights`, s.tabs[0].left >= 78, s.tabs[0]);
       check(
-        `${at}: one 28px row`,
-        s.header.bottom - s.header.top === 28 && s.header.top === 0,
+        `${at}: one 36px row`,
+        s.header.bottom - s.header.top === 36 && s.header.top === 0,
         s.header,
       );
       check(`${at}: + is on screen`, s.plus.right <= WIDTH && s.plus.left >= s.strip.right, s.plus);
