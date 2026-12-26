@@ -25,6 +25,7 @@ import type { LspDocument } from "./lsp-sessions";
 import { type LspStatusWindow, docKey, servesDoc, watchStatusWindow } from "./status-window";
 import { runtimeHint } from "../tools/install";
 import { DOM_BUTTON } from "../ui/button";
+import { setTooltip } from "../ui/tooltip-dom";
 
 export interface BannerView {
   kind: "notInstalled" | "runtimeMissing" | "untrusted" | "expired";
@@ -178,8 +179,10 @@ function bannerPanel(doc: LspDocument): Panel {
     if (view.offline) dom.dataset.link = "disconnected";
     else delete dom.dataset.link;
     const text = document.createElement("span");
-    text.className = "min-w-0 flex-1";
+    // 늘 한 줄이다 — 좁은 그룹에서 글이 단추 옆의 남은 폭으로 접히면 배너가 편집기를 가린다. 단추는 다 들어가지 않을 때만 꺾인다.
+    text.className = "min-w-8 flex-1 truncate";
     text.textContent = view.text;
+    setTooltip(text, view.text);
     dom.append(text);
     for (const b of view.buttons) {
       const button = document.createElement("button");

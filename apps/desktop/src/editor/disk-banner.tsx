@@ -16,6 +16,7 @@ import { type CSSProperties, useEffect, useRef } from "react";
 import { useProjectStrings } from "../layout/strings";
 import { Button } from "../ui/button";
 import { useSplit } from "../ui/split";
+import { tooltipAttributes } from "../ui/tooltip-dom";
 import type { TextDocumentState } from "./documents";
 import { useEditorWorkspace } from "./editor-workspace";
 import { editorTooltips, followTab, useTooltipTab } from "./tooltip-layer";
@@ -39,6 +40,8 @@ export function DiskBanner({
   const { documents } = workspace;
   const { disk } = doc;
   if (disk.kind === "same") return null;
+  const text =
+    disk.kind === "changed" ? T.changed : disk.kind === "deleted" ? T.deleted : T.renamed(disk.to);
   const failed = (e: unknown) => console.warn("[editor] banner action failed", path, e);
   return (
     <div
@@ -47,12 +50,8 @@ export function DiskBanner({
       data-disk={disk.kind}
       className="flex flex-none flex-wrap items-center gap-2 border-b border-ui-warning bg-ui-panel px-2 py-1 text-ui-sm"
     >
-      <span className="min-w-0 flex-1 truncate">
-        {disk.kind === "changed"
-          ? T.changed
-          : disk.kind === "deleted"
-            ? T.deleted
-            : T.renamed(disk.to)}
+      <span className="min-w-8 flex-1 truncate" {...tooltipAttributes(text)}>
+        {text}
       </span>
       {disk.kind === "changed" && (
         <>

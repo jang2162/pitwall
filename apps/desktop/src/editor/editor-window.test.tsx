@@ -1583,6 +1583,8 @@ it("shows the banner for an external change over unsaved edits, and Compare show
   putFile(MAIN, "theirs\n");
   await changed([MAIN]);
   await vi.waitFor(() => expect(banner()?.dataset.disk).toBe("changed"));
+  const line = banner()!.querySelector("span")!;
+  expect(line.dataset.tooltip).toBe(line.textContent);
   expect(view!.state.doc.line(1).text).toBe("mine line 1 — some text");
 
   await clickButton(banner()!, "비교");

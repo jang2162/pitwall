@@ -22,6 +22,7 @@ import {
   type WindowProject,
 } from "../checkout/checkout-hosts";
 import { Button } from "../ui/button";
+import { tooltipAttributes } from "../ui/tooltip-dom";
 import { useProjectStrings } from "./strings";
 
 /** 바뀐 묶음 창: 다시 열 곳. 갈 곳을 모르면(옛 로컬 멤버도 사라짐) 없다 — 그때는 다시 열기를 내지 않는다. */
@@ -77,7 +78,9 @@ export function BundleChangeBanner({
       className="flex flex-none items-center gap-2 border-b border-ui-border bg-ui-panel px-3 py-1 text-ui-foreground"
     >
       <TriangleAlert size={12} aria-hidden className="flex-none" />
-      <span className="min-w-0 flex-1 truncate">{T.text}</span>
+      <span className="min-w-0 flex-1 truncate" {...tooltipAttributes(T.text)}>
+        {T.text}
+      </span>
       {change.target !== undefined && reopen && (
         <Button
           disabled={busy}

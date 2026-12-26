@@ -820,6 +820,10 @@ it("installs a missing server only through the confirmation dialog, then starts 
     "Python 언어 서버 basedpyright(MIT)가 설치되지 않았습니다",
   );
   expect(bannerButtons()).toEqual(["install", "settings", "dontAsk"]);
+  // 좁은 그룹에서 한 줄로 잘리고, 잘린 글은 툴팁에 온전히 있다.
+  const line = banner()!.querySelector("span")!;
+  expect([...line.classList]).toContain("truncate");
+  expect(line.dataset.tooltip).toBe(line.textContent);
 
   await click(banner()!.querySelector('[data-action="install"]'));
   // 설치기가 확인을 바란다 — 다이얼로그가 뜨고, 그때까지 확인 값을 실은 설치는 없다.
