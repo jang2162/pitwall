@@ -2949,6 +2949,8 @@ export type ConfigPlaceValue = {
 export type ConfigPlaces = {
 	/**  덮은 값이 있는 파일만, id 순. */
 	files: ConfigPlaceFile[],
+	/**  읽지 못한 파일(사람이 읽을 영어 문장 — 내용은 싣지 않는다). 그 폴더의 값은 `files` 에 없다. */
+	problems: string[],
 };
 
 export type ConfigPlacesParams = {
