@@ -10,7 +10,9 @@ use pw_mcp::exposure::Exposure;
 use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 
-use super::run_exec::{listen, next_request, ok, trusted, window_answers};
+use super::run_exec::{
+    first_item, first_item_in, listen, next_request, ok, trusted, window_answers,
+};
 use super::{ToolHost, ToolSession, text};
 
 const ON: &str = "[mcp.groups]\nflow = true\n";
@@ -366,8 +368,8 @@ async fn a_command_filled_by_an_earlier_step_is_shown_again_before_it_runs() {
         assert!(!e.ran("said"), "it ran before the answer");
         let ask = &status["ask"];
         assert_eq!(ask["kind"], "command");
-        let shown = ask["items"][0]["text"].as_str().unwrap();
-        assert!(shown.contains(&json!(NASTY).to_string()), "{shown}");
+        let args = ask["command"]["args"].as_array().unwrap();
+        assert_eq!(args.last().unwrap(), NASTY);
 
         let mut other = ask.clone();
         other["hash"] = json!("sha256:0");
@@ -593,7 +595,8 @@ async fn moving_a_node_changes_neither_the_flow_nor_what_was_approved() {
     let (asked, run) = e.window_runs("touch", json!({})).await;
     assert_eq!(asked.unwrap()["everyTime"], false);
     e.ended(&run).await;
-    let layout = json!({ "projectId": e.id, "id": "touch", "text": "[touch]\nx = 40\ny = 80\n" });
+    let layout =
+        json!({ "projectId": e.id, "id": "touch", "places": { "touch": { "x": 40, "y": 80 } } });
     e.window("flow.saveLayout", layout).await.unwrap();
     assert_eq!(std::fs::read_to_string(e.file("touch")).unwrap(), before);
     let (asked, run) = e.window_runs("touch", json!({})).await;
@@ -636,4 +639,100 @@ async fn a_destructive_statement_on_production_needs_the_name_typed() {
 
 fn sha256(text: &str) -> String {
     pw_flow::store::digest(text)
+}
+
+/// 편집기가 쓰는 길: 글을 고치고, 저장하고, 자리만 옮긴다. 고치는 것만으로는 아무것도 저장되지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_editor_changes_a_draft_and_saves_it_against_what_it_read() {
+    let e = Env::new(ON).await;
+    e.write("mark", &format!("# 손으로 적은 말\n{WRITE}"));
+    let before = std::fs::read_to_string(e.file("mark")).unwrap();
+    let opened = e.window("flow.get", e.run("mark")).await.unwrap();
+    let edits = json!([
+        { "op": "addStep", "step": { "id": "ok", "type": "confirm", "message": "계속할까요?" } },
+        { "op": "set", "step": "mark", "path": ["needs"], "value": ["ok"] },
+        { "op": "set", "path": ["name"], "value": "새 이름" },
+    ]);
+    let edit = json!({ "projectId": e.id, "text": opened["text"], "edits": edits });
+    let draft = e.window("flow.edit", edit).await.unwrap();
+    assert_eq!(draft["editable"], true);
+    assert_eq!(draft["model"]["steps"].as_array().unwrap().len(), 2);
+    assert!(draft["text"].as_str().unwrap().contains("# 손으로 적은 말"));
+    assert_eq!(std::fs::read_to_string(e.file("mark")).unwrap(), before);
+
+    let save =
+        json!({ "projectId": e.id, "id": "mark", "text": draft["text"], "before": opened["hash"] });
+    let saved = e.window("flow.save", save.clone()).await.unwrap();
+    let text = std::fs::read_to_string(e.file("mark")).unwrap();
+    assert_eq!(text, draft["text"].as_str().unwrap());
+    // 그 사이에 바뀐 파일은 덮지 않는다.
+    std::fs::write(e.file("mark"), before.replace("Flow", "Other")).unwrap();
+    let mut late = save.clone();
+    late["before"] = saved["hash"].clone();
+    let refused = e.window("flow.save", late).await.unwrap_err();
+    assert_eq!(refused["code"], pw_rpc::code::CONFLICT, "{refused}");
+
+    let places = json!({ "mark": { "x": 10.5, "y": -20.0 }, "ok": { "x": 0.0, "y": 0.0 } });
+    let layout = json!({ "projectId": e.id, "id": "mark", "places": places });
+    e.window("flow.saveLayout", layout).await.unwrap();
+    let again = e.window("flow.get", e.run("mark")).await.unwrap();
+    assert_eq!(again["layout"], places);
+}
+
+/// 단계의 결과는 창만 읽는다. 로그에는 값이 없고, 다른 프로젝트의 창은 상태도 못 본다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_projects_window_reads_the_result_of_a_step() {
+    let e = Env::new(ON).await;
+    let (other, _) = trusted(&e.host, "beta");
+    e.write("read", READ);
+    let (_, run) = e.window_runs("read", json!({})).await;
+    e.ended(&run).await;
+    let ask = json!({ "projectId": e.id, "runId": run, "step": "notes" });
+    let result = e.window("flow.result", ask.clone()).await.unwrap();
+    assert_eq!(result["rows"][0]["note"], NASTY);
+    assert_eq!(result["cut"], false);
+    let status = json!({ "projectId": e.id, "runId": run });
+    for (method, p) in [("flow.result", &ask), ("flow.status", &status)] {
+        let refused = e.host.window_call(&other, method, p.clone()).await;
+        assert!(refused.is_err(), "{method}: {refused:?}");
+        let tools = e.host.services.catalog.tools();
+        assert!(tools.iter().all(|t| t.method != method), "{method}");
+    }
+    let agent = e.agent().await;
+    let logs = agent
+        .call("run_logs", json!({ "projectId": e.id, "runId": run }))
+        .await;
+    assert!(!text(&logs).contains("touch pwned"), "{}", text(&logs));
+    agent.close().await;
+}
+
+/// 기다리는 흐름은 프로젝트를 고르지 않은 창에 이름과 시한만 보인다. 값은 없고, 프로젝트의 창은 이 목록을 못 연다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_flow_that_waits_is_listed_by_name_for_the_window_without_a_project() {
+    let e = Env::new(ON).await;
+    assert_eq!(
+        first_item(&e.host, "flow.waiting").await["items"],
+        json!([])
+    );
+    let ask = "[[steps]]\nid = \"ok\"\ntype = \"confirm\"\nname = \"보기\"\nmessage = \"Go on?\"\nneeds = [\"notes\"]\nshow = [\"${steps.notes.rows}\"]\n";
+    e.write("ask", &format!("{READ}{ask}"));
+    let (_, run) = e.window_runs("ask", json!({})).await;
+    let status = e.until(&run, &["asking"]).await;
+    let waiting = first_item(&e.host, "flow.waiting").await;
+    let item = &waiting["items"][0];
+    assert_eq!(item["runId"], run);
+    assert_eq!(item["projectId"], e.id);
+    assert_eq!(
+        (&item["name"], &item["stepName"]),
+        (&json!("Flow"), &json!("보기"))
+    );
+    assert!(!waiting.to_string().contains("touch pwned"), "{waiting}");
+    let scope = pw_rpc::ConnectionScope::Project(e.id.clone());
+    assert_eq!(first_item_in(&e.host, scope, "flow.waiting").await, None);
+    e.answer(&run, &status["ask"], true).await.unwrap();
+    e.ended(&run).await;
+    assert_eq!(
+        first_item(&e.host, "flow.waiting").await["items"],
+        json!([])
+    );
 }

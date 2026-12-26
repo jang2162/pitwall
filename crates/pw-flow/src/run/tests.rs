@@ -78,6 +78,7 @@ impl Machinery for Fake {
         self.confirms.push(shown);
         self.answer.clone()
     }
+    fn result(&mut self, _: usize, _: &Value) {}
     fn report(&mut self, report: &StepReport) {
         self.last.insert(report.id.clone(), report.clone());
     }

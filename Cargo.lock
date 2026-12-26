@@ -5947,7 +5947,7 @@ dependencies = [
 
 [[package]]
 name = "pw-flow"
-version = "0.3.0-preview.2"
+version = "0.3.0-preview.3"
 dependencies = [
  "pw-core",
  "pw-db",
@@ -5964,6 +5964,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "toml 1.1.8+spec-1.1.0",
+ "toml_edit 0.25.17+spec-1.1.0",
  "tracing",
 ]
 

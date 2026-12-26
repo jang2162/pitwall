@@ -8,9 +8,10 @@ use std::path::Path;
 use pw_db_types::SqlDialect;
 use pw_rpc::{RpcError, code};
 use pw_run::config::{RunConfigEdit, RunConfigPlace, RunConfigSet, plan_file, read};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::check::{Known, Problem, blocked, check};
+use crate::check::{Known, Problem, ProblemCode, blocked, check};
 use crate::file::{Flow, MAX_BYTES, parse, valid_id};
 use crate::query_file::SavedQuery;
 
@@ -24,6 +25,18 @@ const MAX_FILES: usize = 1000;
 pub struct Store {
     place: RunConfigPlace,
 }
+
+/// Where one node is in the drawing.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+pub struct NodePlace {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// 단계 id → 자리. 파일은 `[<id>]` 마다 `x` · `y` 다.
+pub type Layout = BTreeMap<String, NodePlace>;
 
 /// 글의 지문(`sha256:<hex>`).
 pub fn digest(text: &str) -> String {
@@ -108,13 +121,15 @@ impl Store {
     }
 
     /// 노드의 자리. 없거나 읽지 못하면 없는 것이다 — 화면이 스스로 놓는다.
-    pub fn layout(&self, id: &str) -> Option<String> {
+    pub fn layout(&self, id: &str) -> Option<Layout> {
         if !valid_id(id) {
             return None;
         }
-        self.text(&format!("{FLOWS}/{id}.layout.toml"))
+        let text = self
+            .text(&format!("{FLOWS}/{id}.layout.toml"))
             .ok()
-            .flatten()
+            .flatten()?;
+        toml::from_str(&text).ok()
     }
 
     pub fn query_text(&self, id: &str) -> Result<String, String> {
@@ -200,6 +215,8 @@ impl Project {
                     step: None,
                     field: None,
                     message: e.to_string(),
+                    code: ProblemCode::Other,
+                    names: Vec::new(),
                 }],
             ),
         }

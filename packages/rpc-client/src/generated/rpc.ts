@@ -553,8 +553,23 @@ export type UnaryMethods = {
 	 * Check a draft without saving it.
 	 */
 	"flow.check": { params: FlowCheckParams; result: FlowChecked };
+	/**
+	 * Change keys of a draft and check it. The rest of the text (comments, order) stays. Nothing is saved.
+	 */
+	"flow.edit": { params: FlowEditParams; result: FlowDraft };
 	"flow.get": { params: FlowParams; result: FlowFile };
 	"flow.list": { params: FlowListParams; result: FlowList };
+	/**
+	 * The beginning of what a finished step gave, for the project's window only. Kept in memory until the app closes.
+	 */
+	"flow.result": { params: FlowResultParams; result: {
+	/**  Rows of a query, or items of a list of objects that a command wrote. */
+	rows: JsonValue[] | null,
+	/**  Text a command wrote. */
+	text: string | null,
+	/**  There was more than this. */
+	cut: boolean,
+} | null };
 	/**
 	 * Run a flow. Content the person has not seen, and any flow that writes to a database, is refused with what to show
 	 * (`FlowConfirm`) until it is confirmed.
@@ -1985,6 +2000,10 @@ export type StreamMethods = {
 	 */
 	"db.query.execute": { params: DbQueryExecuteParams; item: DbQueryEvent };
 	/**
+	 * Flows of every project that wait for the person: names and time limits only, for the window without a project.
+	 */
+	"flow.waiting": { params: null; item: FlowWaiting };
+	/**
 	 * 창의 루트(활성 워크트리)를 감시한다. 스트림이 열려 있는 동안 바뀐 경로가 프로젝트 범위 이벤트 `fs.changed` 로 나가고, 닫으면
 	 * 감시를 놓는다. 항목은 감시 방식이다 — 첫 항목이 오면 그 뒤의 변경은 놓치지 않는다.
 	 */
@@ -2204,8 +2223,10 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"ext.list": {"name":"ext.list","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"()","output":"ExtensionList","doc":" 등록된 확장과 읽는 중에 나온 진단.\n","mcp":null,"fileScope":false},
 	"flow.answer": {"name":"flow.answer","kind":"unary","tier":"exec","roles":["owner"],"params":"FlowAnswerParams","output":"()","doc":" Answer what a running flow asks. Only the project's window can.\n","mcp":null,"fileScope":false},
 	"flow.check": {"name":"flow.check","kind":"unary","tier":"read","roles":["owner"],"params":"FlowCheckParams","output":"FlowChecked","doc":" Check a draft without saving it.\n","mcp":null,"fileScope":false},
+	"flow.edit": {"name":"flow.edit","kind":"unary","tier":"read","roles":["owner"],"params":"FlowEditParams","output":"FlowDraft","doc":" Change keys of a draft and check it. The rest of the text (comments, order) stays. Nothing is saved.\n","mcp":null,"fileScope":false},
 	"flow.get": {"name":"flow.get","kind":"unary","tier":"read","roles":["owner"],"params":"FlowParams","output":"FlowFile","doc":"","mcp":null,"fileScope":false},
 	"flow.list": {"name":"flow.list","kind":"unary","tier":"read","roles":["owner"],"params":"FlowListParams","output":"FlowList","doc":"","mcp":null,"fileScope":false},
+	"flow.result": {"name":"flow.result","kind":"unary","tier":"read","roles":["owner"],"params":"FlowResultParams","output":"Option<FlowStepResult>","doc":" The beginning of what a finished step gave, for the project's window only. Kept in memory until the app closes.\n","mcp":null,"fileScope":false},
 	"flow.run": {"name":"flow.run","kind":"unary","tier":"exec","roles":["owner"],"params":"FlowRunParams","output":"RunInfo","doc":" Run a flow. Content the person has not seen, and any flow that writes to a database, is refused with what to show\n (`FlowConfirm`) until it is confirmed.\n","mcp":null,"fileScope":false},
 	"flow.save": {"name":"flow.save","kind":"unary","tier":"write","roles":["owner"],"params":"FlowSaveParams","output":"FlowSaved","doc":" Save or delete a flow file. A flow with a problem that blocks it is not saved.\n","mcp":null,"fileScope":false},
 	"flow.saveLayout": {"name":"flow.saveLayout","kind":"unary","tier":"write","roles":["owner"],"params":"FlowLayoutParams","output":"()","doc":" Save where the nodes are. The flow file and what the person approved stay as they are.\n","mcp":null,"fileScope":false},
@@ -2219,6 +2240,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"flow.tool.schema": {"name":"flow.tool.schema","kind":"unary","tier":"read","roles":["owner"],"params":"FlowToolProjectParams","output":"FlowToolSchema","doc":" The format of a flow file: its keys, how values pass between steps, the limits, and two examples. Read it before\n writing a flow.\n","mcp":{"group":"flow","name":"flow_schema"},"fileScope":false},
 	"flow.tool.upsert": {"name":"flow.tool.upsert","kind":"unary","tier":"write","roles":["owner"],"params":"Planned<FlowToolUpsertParams>","output":"FlowToolSaved","doc":" Save a flow file. The person sees the difference and approves it in Pitwall first. Saving is not permission to run:\n `flow_run` asks separately. A file with keys this version does not know is not rewritten.\n","mcp":{"group":"flow","name":"flow_upsert"},"fileScope":false},
 	"flow.tool.validate": {"name":"flow.tool.validate","kind":"unary","tier":"read","roles":["owner"],"params":"FlowToolTextParams","output":"FlowToolValidated","doc":" Check a draft without saving it: circles, missing connections, wrong value names, values where they are not\n allowed, names that look like secrets. Every problem says how to fix it.\n","mcp":{"group":"flow","name":"flow_validate"},"fileScope":false},
+	"flow.waiting": {"name":"flow.waiting","kind":"stream","tier":"read","roles":["owner"],"params":"()","output":"FlowWaiting","doc":" Flows of every project that wait for the person: names and time limits only, for the window without a project.\n","mcp":null,"fileScope":false},
 	"fs.copy": {"name":"fs.copy","kind":"unary","tier":"write","roles":["owner"],"params":"FsFromToParams","output":"FsCopied","doc":" 파일이나 폴더(그 아래 전부)를 복사한다. 심링크는 따르지 않고 링크로 복사한다. 대상 이름이 있으면 덮지 않고 `CONFLICT`.\n","mcp":null,"fileScope":false},
 	"fs.create": {"name":"fs.create","kind":"unary","tier":"write","roles":["owner"],"params":"FsCreateParams","output":"FsCreated","doc":" 빈 파일이나 폴더를 만든다. 같은 이름이 있으면 아무것도 바꾸지 않고 `CONFLICT`(`data.path`).\n","mcp":null,"fileScope":false},
 	"fs.list": {"name":"fs.list","kind":"unary","tier":"read","roles":["owner","mobile","readonly"],"params":"FsPathParams","output":"FsList","doc":" 폴더 한 단계의 항목(이름 · 종류 · 크기 · mtime · ignore 여부). 파일 트리가 펼칠 때 부른다.\n","mcp":null,"fileScope":false},
@@ -3958,6 +3980,8 @@ export type DbQueryExecuteParams = {
 	 *  invalid params. 확인을 묻는 일이 없다.
 	 */
 	queryOnly?: boolean,
+	/**  고른 문장의 `:이름` 에 넣을 값. SQL 글에 끼우지 않고 바인드 값으로 보낸다. 없으면 글을 적은 그대로 보낸다. */
+	params?: { [key in string]: JsonValue } | null,
 };
 
 export type DbQueryExplainParams = {
@@ -4423,6 +4447,8 @@ export type DbSqlClassification = {
 	/**  실행 관문이 견주는 해시(세션을 주지 않았으면 어느 세션에도 맞지 않는다). */
 	statementsHash: string,
 	effects: DbTxEffect[],
+	/**  문장들이 쓰는 `:이름`(처음 나온 차례). */
+	params: string[],
 };
 
 export type DbSqlClassifyParams = {
@@ -4436,6 +4462,8 @@ export type DbSqlClassifyParams = {
 	dialect?: SqlDialect | null,
 	sql: string,
 	statements?: number[] | null,
+	/**  고른 문장의 `:이름` 에 넣을 값(`db.query.execute` 와 같다). 해시가 값을 덮는다. */
+	params?: { [key in string]: JsonValue } | null,
 };
 
 export type DbSshHosts = {
@@ -6007,7 +6035,10 @@ export type FlowAsk = {
 	stepName: string,
 	kind: FlowAskKind,
 	message: string | null,
+	/**  Values a `confirm` step shows. */
 	items: FlowAskItem[],
+	/**  The command as it will run. */
+	command: FlowCommandChange | null,
 	/**  Unix milliseconds. It is refused after this. */
 	expiresAt: number,
 };
@@ -6033,6 +6064,26 @@ export type FlowChecked = {
 	problems: Problem[],
 };
 
+/**  흐름의 명령 단계가 띄우는 것. */
+export type FlowCommandChange = {
+	program: string,
+	/**  한 칸이 인자 하나다. */
+	args: string[],
+	folder: string,
+	profile: string | null,
+	/**  비밀 이름의 값은 가렸다. */
+	env: FlowValue[],
+	/**  경로와 내용의 지문. */
+	envFiles: FlowValue[],
+	/**  실제로 도는 정의(npm 스크립트 등). */
+	runs: string | null,
+	stdin: string | null,
+	/**  돌기 전에 패키지를 받을 수 있다. */
+	mayDownload: boolean,
+	/**  비밀처럼 보이는 값이 적힌 그대로 있다. */
+	secretLooking: boolean,
+};
+
 /**  What the person has to see before the flow runs. */
 export type FlowConfirm = {
 	hash: string,
@@ -6046,13 +6097,40 @@ export type FlowConfirm = {
 	changes: PlanChange[],
 };
 
+/**  A draft as the editor sees it. Nothing is saved. */
+export type FlowDraft = {
+	text: string,
+	/**  The file as JSON. Missing when the text is not TOML. */
+	model: JsonValue | null,
+	problems: Problem[],
+	/**  False: it has something this version does not know, so it is not rewritten. */
+	editable: boolean,
+};
+
+/**  One change to the text of a flow. */
+export type FlowEdit = 
+/**  Set one key of a step, or of the flow itself when `step` is missing. `null` removes it. */
+{ op: "set"; step?: string | null; path: string[]; value: JsonValue } | 
+/**  Add a step after the others. */
+{ op: "addStep"; step: JsonValue } | 
+/**  Remove a step and its name in the `needs` of the others. Values taken from it stay, as problems to fix. */
+{ op: "removeStep"; id: string };
+
+export type FlowEditParams = {
+	projectId: string,
+	worktree?: string | null,
+	text: string,
+	/**  없으면 읽고 검사만 한다. */
+	edits?: FlowEdit[],
+};
+
 export type FlowFile = {
 	id: string,
 	text: string,
 	/**  Digest of `text`. Saving sends it back so a file changed meanwhile is not overwritten. */
 	hash: string,
 	/**  Where the nodes are. Missing: the editor places them. */
-	layout: string | null,
+	layout: { [key in string]: NodePlace } | null,
 	problems: Problem[],
 };
 
@@ -6060,7 +6138,7 @@ export type FlowLayoutParams = {
 	projectId: string,
 	worktree?: string | null,
 	id: string,
-	text: string,
+	places: { [key in string]: NodePlace },
 };
 
 export type FlowList = {
@@ -6086,6 +6164,15 @@ export type FlowQuerySummary = {
 	id: string,
 	query: SavedQuery | null,
 	problem: string | null,
+	/**  Digest of the file, which `flow.saveQuery` needs to change it. */
+	hash: string | null,
+};
+
+export type FlowResultParams = {
+	projectId: string,
+	runId: string,
+	/**  단계 id. */
+	step: string,
 };
 
 export type FlowRunParams = {
@@ -6134,6 +6221,41 @@ export type FlowStatus = {
 export type FlowStatusParams = {
 	projectId: string,
 	runId: string,
+};
+
+/**  [`PlanChange::FlowStep`]. */
+export type FlowStepChange = {
+	/**  값의 자리(`${steps.<id>.…}`)가 가리키는 이름. */
+	id: string,
+	name: string,
+	/**  `query` · `command` · `confirm`. */
+	stepKind: string,
+	/**  DB 를 바꾸는 쿼리. */
+	writes: boolean,
+	/**  이 조건이 맞을 때만 돈다. */
+	when: string | null,
+	/**  실패하면 다시 하는 횟수. */
+	retry: number,
+	/**  이 목록의 항목마다 한 번씩 돈다. */
+	batch: string | null,
+	/**  SQL 의 `:이름` 에 들어가는 것. */
+	params: FlowValue[],
+	/**  항목마다(목록이 없으면 한 번에) 바뀌어야 하는 행 수. 쓰기인데 없으면 몇 행이 바뀌어도 커밋한다. */
+	expectRows: number | null,
+	command: FlowCommandChange | null,
+	/**  `confirm` 단계가 묻는 말과 보이는 값. */
+	message: string | null,
+	show: string[],
+};
+
+/**  The beginning of what a step gave. Kept in memory only. */
+export type FlowStepResult = {
+	/**  Rows of a query, or items of a list of objects that a command wrote. */
+	rows: JsonValue[] | null,
+	/**  Text a command wrote. */
+	text: string | null,
+	/**  There was more than this. */
+	cut: boolean,
 };
 
 export type FlowSummary = {
@@ -6269,6 +6391,27 @@ export type FlowToolValidated = {
 	ok: boolean,
 	/**  What is wrong and how to fix it. Without `blocks` it is advice. */
 	problems: Problem[],
+};
+
+/**  이름과 값. 값은 적힌 글이라 `${steps.…}` 가 그대로 있을 수 있다. */
+export type FlowValue = {
+	name: string,
+	value: string,
+};
+
+/**  Flows that wait for the person, in every project. Names and time limits only. */
+export type FlowWaiting = {
+	items: FlowWaitingItem[],
+};
+
+export type FlowWaitingItem = {
+	runId: string,
+	projectId: string,
+	name: string,
+	stepName: string,
+	kind: FlowAskKind,
+	byAgent: boolean,
+	expiresAt: number,
 };
 
 /**  A foreign key. */
@@ -10780,6 +10923,12 @@ export type MethodMeta = {
 	fileScope: boolean,
 };
 
+/**  Where one node is in the drawing. */
+export type NodePlace = {
+	x: number | null,
+	y: number | null,
+};
+
 /**  서버 → 클라이언트 알림의 와이어 형식. [`Notification`] 이 이 형태로 직렬화된다. */
 export type NotificationMessage = {
 	jsonrpc: JsonRpcVersion,
@@ -10996,11 +11145,11 @@ export type PinnedFile = {
 /**  바뀔 것 하나. 다른 꼴이 필요한 툴 행이 갈래를 더한다. */
 export type PlanChange = 
 /**  파일 하나의 앞뒤 내용. 없던 파일이면 `before` 가, 지우는 파일이면 `after` 가 `null`. */
-{ kind: "file"; path: string; before: string | null; after: string | null } | 
+({ kind: "file"; path: string; before: string | null; after: string | null }) & { address?: never; args?: never; connection?: never; env?: never; files?: never; host?: never; irreversible?: never; keepsOnFailure?: never; label?: never; script?: never; secretLooking?: never; statements?: never; text?: never; timeoutSecs?: never; transaction?: never; values?: never } | 
 /**  이름 붙은 글(SQL 문장 · 명령 정의 등). */
-{ kind: "text"; label: string; text: string } | 
+({ kind: "text"; label: string; text: string }) & { address?: never; after?: never; args?: never; before?: never; connection?: never; env?: never; files?: never; host?: never; irreversible?: never; keepsOnFailure?: never; path?: never; script?: never; secretLooking?: never; statements?: never; timeoutSecs?: never; transaction?: never; values?: never } | 
 /**  저장한 서버에 보낼 명령(24-ssh-commands-plan.md). 보낼 것 전부다 — 화면은 줄이지 않고 보인다. */
-{ kind: "ssh"; 
+({ kind: "ssh"; 
 /**  서버 목록의 이름. */
 host: string; 
 /**  실제로 붙는 주소(`사용자@호스트:포트`, 거쳐 가는 서버). */
@@ -11008,7 +11157,13 @@ address: string; timeoutSecs: number; script: string; args: string[];
 /**  `이름=값`. 비밀 이름의 값은 가렸다. */
 env: string[]; 
 /**  스크립트나 인자에 비밀처럼 보이는 값이 그대로 있다. */
-secretLooking: boolean } | 
+secretLooking: boolean }) & { after?: never; before?: never; connection?: never; files?: never; irreversible?: never; keepsOnFailure?: never; label?: never; path?: never; statements?: never; text?: never; transaction?: never; values?: never } | 
+/**  흐름에 줄 입력값(25-flow-plan.md 「허락」). */
+({ kind: "flowInputs"; values: FlowValue[] }) & { address?: never; after?: never; args?: never; before?: never; connection?: never; env?: never; files?: never; host?: never; irreversible?: never; keepsOnFailure?: never; label?: never; path?: never; script?: never; secretLooking?: never; statements?: never; text?: never; timeoutSecs?: never; transaction?: never } | 
+/**  흐름의 단계 하나에서 문장 밖의 것. 쿼리 단계면 바로 뒤의 [`PlanChange::Sql`] 이 그 문장이다. 화면은 줄이지 않고 보인다. */
+{
+	kind: "flowStep",
+} & FlowStepChange | 
 /**
  *  DB 에 보낼 SQL 문장들(16-m5-plan M5-18 의 `db_execute` 가 채운다 — 꼴은 메인 판정 2026-11-17, M5-14 · M5-18 이 같이
  *  쓴다). 승인 다이얼로그(M5-14)는 문장마다 등급을 보이고, 등급이 [`SqlGrade::Destructive`] 인 문장이 하나라도 있으면
@@ -11019,13 +11174,13 @@ secretLooking: boolean } |
  *  대로 — `sql` 글이면 비었다), 문장의 `file` 은 그 목록의 번호다. `transaction` 이 없으면 호출 하나가 트랜잭션 하나다
  *  (`db_execute`). `keepsOnFailure` 면 「실패해도 앞 파일 · 앞 문장이 남는다」 를 보인다(`per_file` · `none`).
  */
-{ kind: "sql"; connection: SqlTarget; 
+({ kind: "sql"; connection: SqlTarget; 
 /**  읽은 SQL 파일들(순서대로). `sql` 글이면 비었다. */
 files: SqlFile[]; statements: SqlStatement[]; 
 /**  트랜잭션 방식. 없으면 문장 전부가 트랜잭션 하나다. */
 transaction: SqlPlanTransaction | null; 
 /**  실패해도 앞 파일(`per_file`) · 앞 문장(`none`)이 남는다. */
-keepsOnFailure: boolean; irreversible: boolean };
+keepsOnFailure: boolean; irreversible: boolean }) & { address?: never; after?: never; args?: never; before?: never; env?: never; host?: never; label?: never; path?: never; script?: never; secretLooking?: never; text?: never; timeoutSecs?: never; values?: never };
 
 export type PlanFormat = "json" | "text";
 
@@ -11070,7 +11225,29 @@ export type Problem = {
 	step: string | null,
 	field: string | null,
 	message: string,
+	/**  What kind it is, for a screen in another language. `other`: only `message` says it. */
+	code: ProblemCode,
+	/**  Names the message mentions, in the order of the message. */
+	names: string[],
 };
+
+export type ProblemCode = "other" | 
+/**  Names: the step the value comes from. */
+"notBefore" | 
+/**  Names: the step. */
+"noStep" | 
+/**  Names: the input. */
+"noInput" | 
+/**  Names: the connection. */
+"noConnection" | 
+/**  Names: the parameter. */
+"missingParam" | 
+/**  Names: the parameter. */
+"unusedParam" | "emptySql" | 
+/**  Names: how many. */
+"manyStatements" | "valueInSql" | "noProgram" | "circle" | 
+/**  Names: the input or variable. */
+"secretName" | "adviseConfirm" | "adviseOneWrite" | "adviseWriteLast";
 
 /**  A registered project. Paths are absolute paths normalized by [`path::normalize`]. */
 export type Project = {
@@ -13722,6 +13899,12 @@ export type StatementStarted = {
 	end: StatementEnd | null,
 };
 
+export type StepReason = "timedOut" | "refused" | 
+/**  Nobody answered in time. */
+"unanswered" | 
+/**  The flow or something it uses changed while it ran. */
+"changed";
+
 /**  What one step did. Results, SQL, and input values are never here. */
 export type StepReport = {
 	id: string,
@@ -13739,6 +13922,8 @@ export type StepReport = {
 	tries: number,
 	/**  Why it failed. Kept in memory only: it can quote values. */
 	error: string | null,
+	/**  The kind of failure, when Pitwall itself ended the step. */
+	reason: StepReason | null,
 };
 
 export type StepState = "waiting" | "running" | "done" | 

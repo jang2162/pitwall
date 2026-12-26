@@ -287,3 +287,26 @@ async fn stopping_and_the_time_limit_end_a_running_statement() {
     });
     assert!(matches!(ended, Err(StepError::Cancelled)), "{ended:?}");
 }
+
+/// 콘솔(`db.query.execute`)의 값도 바인드로 간다 — SQL 이 섞인 값이 글자로만 견줘진다.
+#[tokio::test]
+async fn a_console_value_reaches_the_database_as_text() {
+    let e = Env::new().await;
+    let nasty = "x' or '1'='1";
+    e.write(
+        "insert into t values (3, :n)",
+        json!([{ "n": nasty }]),
+        Some(1),
+    )
+    .await
+    .unwrap();
+    let mut w = e.f.window();
+    let open = json!({ "projectId": e.f.id, "connectionId": "dev", "tabId": "t1" });
+    let opened = w.call("db.session.open", open).await.unwrap();
+    let p = json!({ "sessionId": opened["session"]["sessionId"], "sql": "select id from t where note = :n", "params": { "n": nasty } });
+    let stream = w.start("db.query.execute", p).await.unwrap();
+    let (items, _) = w.collect(stream).await;
+    let rows: Vec<_> = items.iter().filter(|i| i["kind"] == "rows").collect();
+    assert_eq!(rows.len(), 1, "{items:?}");
+    assert_eq!(rows[0]["rows"].as_array().unwrap().len(), 1, "{items:?}");
+}

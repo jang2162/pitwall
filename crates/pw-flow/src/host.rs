@@ -17,7 +17,7 @@ use pw_core::bus::{EventBus, Scope};
 use pw_core::config::AppPaths;
 use pw_core::registry::Registry;
 use pw_core::registry::agent::agent_grant;
-use pw_core::registry::plan::{Approved, PlanChange};
+use pw_core::registry::plan::{Approved, FlowCommandChange, FlowStepChange, FlowValue, PlanChange};
 use pw_core::registry::run_seen::SeenHash;
 use pw_db::DbSessions;
 use pw_db::flow_step::{StepError, StepLimits, StepStatement, StepTarget, reason};
@@ -216,111 +216,109 @@ impl FlowPlan {
 
     /// 사람에게 보일 내용 전부, 도는 차례로.
     pub fn changes(&self) -> Vec<PlanChange> {
-        let text = |label: String, text: String| PlanChange::Text { label, text };
         let mut out = Vec::new();
         if !self.inputs.is_empty() {
-            let lines: Vec<String> = self
-                .inputs
-                .iter()
-                .map(|(name, value)| format!("{name} = {value}"))
-                .collect();
-            out.push(text("Inputs".to_owned(), lines.join("\n")));
+            let values = self.inputs.iter();
+            out.push(PlanChange::FlowInputs {
+                values: values
+                    .map(|(name, value)| FlowValue {
+                        name: name.clone(),
+                        value: plain(value),
+                    })
+                    .collect(),
+            });
         }
         for at in run_order(&self.flow).unwrap_or_default() {
             let step = &self.flow.steps[at];
-            let label = format!("Step {} ({})", step.title(), step.kind.type_name());
-            let mut lines = Vec::new();
-            if let Some(when) = &step.when {
-                lines.push(format!("runs only when: {when}"));
-            }
-            if step.retry > 0 {
-                lines.push(format!("tried again up to {} times", step.retry));
-            }
+            let mut change = FlowStepChange {
+                id: step.id.clone(),
+                name: step.title().to_owned(),
+                step_kind: step.kind.type_name().to_owned(),
+                when: step.when.as_ref().map(ToString::to_string),
+                retry: step.retry,
+                ..FlowStepChange::default()
+            };
+            let mut sql = None;
             match (&step.kind, &self.steps[at]) {
                 (StepKind::Query(q), PlannedStep::Query { statement, .. }) => {
-                    if let Some(batch) = &q.batch {
-                        lines.push(format!("for each item of: {batch}"));
-                    }
-                    for (name, param) in &q.params {
-                        lines.push(match param {
-                            Param::Template(t) => format!(":{name} = {t}"),
-                            Param::Literal(v) => format!(":{name} = {v}"),
-                        });
-                    }
-                    if let Some(n) = q.expect_rows {
-                        lines.push(format!("must change {n} rows each time"));
-                    }
-                    if !lines.is_empty() {
-                        out.push(text(label, lines.join("\n")));
-                    }
-                    out.push(statement.change());
+                    change.writes = q.write;
+                    change.batch = q.batch.as_ref().map(ToString::to_string);
+                    change.expect_rows =
+                        q.expect_rows.map(|n| u32::try_from(n).unwrap_or(u32::MAX));
+                    change.params = q
+                        .params
+                        .iter()
+                        .map(|(name, param)| FlowValue {
+                            name: name.clone(),
+                            value: match param {
+                                Param::Template(t) => t.to_string(),
+                                Param::Literal(v) => v.to_string(),
+                            },
+                        })
+                        .collect();
+                    sql = Some(statement.change());
                 }
                 (StepKind::Command(c), PlannedStep::Command(command)) => {
-                    lines.extend(command_lines(command, None));
-                    if let Some(stdin) = &c.stdin {
-                        lines.push(format!("standard input: {stdin}"));
-                    }
-                    out.push(text(label, lines.join("\n")));
-                    if command.shown().secret_looking {
-                        out.push(text(
-                            "Warning".to_owned(),
-                            format!(
-                                "The command of `{}` has a value that looks like a secret. It is shown as written.",
-                                step.title()
-                            ),
-                        ));
-                    }
+                    change.command = Some(FlowCommandChange {
+                        stdin: c.stdin.as_ref().map(ToString::to_string),
+                        ..command_change(command, None)
+                    });
                 }
                 (StepKind::Confirm(c), _) => {
-                    lines.push(format!("asks: {}", c.message));
-                    out.push(text(label, lines.join("\n")));
+                    change.message = Some(c.message.clone());
+                    change.show = c.show.iter().map(ToString::to_string).collect();
                 }
                 // 계획은 단계의 종류대로 만든다([`Flows::plan`]).
                 _ => {}
             }
+            out.push(PlanChange::FlowStep(Box::new(change)));
+            out.extend(sql);
         }
         out
     }
 }
 
+/// 글이면 그대로, 나머지는 JSON.
+fn plain(value: &Value) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
 /// 명령의 내용. `filled` 가 있으면 푼 인자와 환경이다.
-fn command_lines(command: &StepCommand, filled: Option<&CommandCall>) -> Vec<String> {
+fn command_change(command: &StepCommand, filled: Option<&CommandCall>) -> FlowCommandChange {
     let s = command.shown();
-    let mut lines = Vec::new();
-    let args: Vec<String> = match filled {
+    let args = match filled {
         Some(call) if !call.args.is_empty() => call.args.clone(),
         _ => s.argv.iter().skip(1).cloned().collect(),
     };
-    lines.push(format!(
-        "program: {}",
-        s.argv.first().map_or("", String::as_str)
-    ));
-    // 인자의 경계가 보이게 따옴표로 싼다.
-    lines.extend(args.iter().map(|a| format!("argument: {}", json!(a))));
-    lines.push(format!("folder: {}", s.cwd));
-    if let Some(profile) = &s.profile {
-        lines.push(format!("profile: {profile}"));
-    }
-    for var in &s.env {
-        let value = match filled.and_then(|c| c.env.get(&var.name)) {
+    let env = s.env.iter().map(|var| FlowValue {
+        name: var.name.clone(),
+        value: match filled.and_then(|c| c.env.get(&var.name)) {
             Some(value) => shown::env_value(&var.name, value),
             None => var.value.clone(),
-        };
-        lines.push(format!("environment: {}={value}", var.name));
+        },
+    });
+    FlowCommandChange {
+        program: s.argv.first().cloned().unwrap_or_default(),
+        args,
+        folder: s.cwd.clone(),
+        profile: s.profile.clone(),
+        env: env.collect(),
+        env_files: s
+            .env_files
+            .iter()
+            .map(|f| FlowValue {
+                name: f.path.clone(),
+                value: f.sha256.clone(),
+            })
+            .collect(),
+        runs: s.definition.clone(),
+        stdin: filled.and_then(|c| c.stdin.clone()),
+        may_download: s.may_download,
+        secret_looking: s.secret_looking,
     }
-    for file in &s.env_files {
-        lines.push(format!(
-            "environment file: {} (sha256 {})",
-            file.path, file.sha256
-        ));
-    }
-    if let Some(definition) = &s.definition {
-        lines.push(format!("runs: {definition}"));
-    }
-    if s.may_download {
-        lines.push("may download packages before it runs".to_owned());
-    }
-    lines
 }
 
 /// Something a running flow asks the person.
@@ -336,7 +334,10 @@ pub struct FlowAsk {
     pub step_name: String,
     pub kind: FlowAskKind,
     pub message: Option<String>,
+    /// Values a `confirm` step shows.
     pub items: Vec<FlowAskItem>,
+    /// The command as it will run.
+    pub command: Option<FlowCommandChange>,
     /// Unix milliseconds. It is refused after this.
     #[specta(type = pw_rpc::JsNumber)]
     pub expires_at: u64,
@@ -391,10 +392,105 @@ pub struct FlowStatus {
     pub error: Option<String>,
 }
 
+/// 화면에 보이는 결과의 상한. 뒤 단계가 쓰는 값은 자르지 않는다 — 이것은 사람이 볼 앞부분이다.
+const SHOWN_ROWS: usize = 200;
+const SHOWN_BYTES: usize = 256 * 1024;
+
+/// The beginning of what a step gave. Kept in memory only.
+#[derive(
+    Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowStepResult {
+    /// Rows of a query, or items of a list of objects that a command wrote.
+    #[specta(type = Option<Vec<pw_rpc::JsonValue>>)]
+    pub rows: Option<Vec<Value>>,
+    /// Text a command wrote.
+    pub text: Option<String>,
+    /// There was more than this.
+    pub cut: bool,
+}
+
+impl FlowStepResult {
+    fn of(value: &Value) -> Option<Self> {
+        let list = |rows: &[Value]| {
+            let mut bytes = 0;
+            let shown: Vec<Value> = rows
+                .iter()
+                .take(SHOWN_ROWS)
+                .take_while(|row| {
+                    bytes += row.to_string().len();
+                    bytes <= SHOWN_BYTES
+                })
+                .cloned()
+                .collect();
+            Self {
+                cut: shown.len() < rows.len(),
+                rows: Some(shown),
+                text: None,
+            }
+        };
+        let text = |all: &str| {
+            let end = (0..=all.len().min(SHOWN_BYTES))
+                .rev()
+                .find(|i| all.is_char_boundary(*i))
+                .unwrap_or(0);
+            Self {
+                rows: None,
+                text: Some(all[..end].to_owned()),
+                cut: end < all.len(),
+            }
+        };
+        if let Some(Value::Array(rows)) = value.get("rows") {
+            return Some(list(rows));
+        }
+        match value.get("json") {
+            Some(Value::Array(items)) if items.iter().all(Value::is_object) => {
+                return Some(list(items));
+            }
+            Some(json) => {
+                return Some(text(
+                    &serde_json::to_string_pretty(json).unwrap_or_default(),
+                ));
+            }
+            None => {}
+        }
+        value.get("text").and_then(Value::as_str).map(text)
+    }
+}
+
+/// Flows that wait for the person, in every project. Names and time limits only.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowWaiting {
+    pub items: Vec<FlowWaitingItem>,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowWaitingItem {
+    pub run_id: String,
+    pub project_id: String,
+    pub name: String,
+    pub step_name: String,
+    pub kind: FlowAskKind,
+    pub by_agent: bool,
+    #[specta(type = pw_rpc::JsNumber)]
+    pub expires_at: u64,
+}
+
 /// 도는(돈) 흐름 하나.
 struct Live {
     run_id: String,
     project_id: String,
+    name: String,
+    by_agent: bool,
+    /// 끝난 단계의 결과 앞부분. 메모리에만 있고 창만 읽는다([`Flows::result`]).
+    results: Mutex<BTreeMap<String, FlowStepResult>>,
     status: Mutex<(FlowStatus, Option<oneshot::Sender<bool>>)>,
 }
 
@@ -661,6 +757,8 @@ impl Flows {
             error: None,
         };
         let project_id = plan.target.project_id.clone();
+        let name = plan.flow.name.clone();
+        let by_agent = matches!(who, Who::Agent { .. });
         let (flows, stop) = (self.clone(), cancel.clone());
         let info = self.inner.runs.start_kind(new, move |output| {
             tokio::spawn(async move {
@@ -674,6 +772,9 @@ impl Flows {
         let live = Arc::new(Live {
             run_id: info.run_id.clone(),
             project_id,
+            name,
+            by_agent,
+            results: Mutex::default(),
             status: Mutex::new((
                 FlowStatus {
                     run_id: info.run_id.clone(),
@@ -777,6 +878,68 @@ impl Flows {
 
     pub(crate) fn status(&self, project_id: &str, run_id: &str) -> Result<FlowStatus, RpcError> {
         Ok(lock(&self.find(project_id, run_id)?.status).0.clone())
+    }
+
+    /// 단계 하나의 결과. 창의 증거가 있어야 한다 — 결과에는 고객 정보가 들 수 있다.
+    pub(crate) fn result(
+        &self,
+        window: &DbGrant,
+        run_id: &str,
+        step: &str,
+    ) -> Result<Option<FlowStepResult>, RpcError> {
+        if window.is_agent() {
+            return Err(RpcError::new(
+                code::PERMISSION_DENIED,
+                "only the person sees the result of a step",
+            ));
+        }
+        let live = self.find(window.project_id(), run_id)?;
+        let result = lock(&live.results).get(step).cloned();
+        Ok(result)
+    }
+
+    /// 사람의 답을 기다리는 흐름들. 이름과 시한만이다.
+    pub(crate) fn waiting(&self) -> FlowWaiting {
+        let live = lock(&self.inner.live);
+        let items = live.iter().filter_map(|l| {
+            let status = lock(&l.status);
+            let ask = status.0.ask.as_ref()?;
+            Some(FlowWaitingItem {
+                run_id: l.run_id.clone(),
+                project_id: l.project_id.clone(),
+                name: l.name.clone(),
+                step_name: ask.step_name.clone(),
+                kind: ask.kind,
+                by_agent: l.by_agent,
+                expires_at: ask.expires_at,
+            })
+        });
+        FlowWaiting {
+            items: items.collect(),
+        }
+    }
+
+    /// [`Self::waiting`] 이 바뀔 때마다 지금의 전부를 보낸다.
+    pub(crate) async fn watch_waiting(
+        &self,
+        sink: pw_rpc::StreamSink<FlowWaiting>,
+    ) -> Result<(), RpcError> {
+        let mut changes = self
+            .host()?
+            .bus
+            .subscribe(pw_core::Filter::all().topics([TOPIC_FLOW_CHANGED]));
+        let mut sent = None;
+        loop {
+            let now = self.waiting();
+            if sent.as_ref() != Some(&now) {
+                sink.send(now.clone()).await?;
+                sent = Some(now);
+            }
+            if changes.recv().await.is_none() {
+                return Ok(());
+            }
+            while changes.try_recv().is_some() {}
+        }
     }
 
     /// 물음에 답한다. `window` 는 그 프로젝트 창의 증거다 — 에이전트의 증거로는 답할 수 없다. 먼저 온 답 하나만 듣고, 보인 내용의
@@ -887,6 +1050,7 @@ impl Machine {
         kind: FlowAskKind,
         message: Option<String>,
         items: Vec<FlowAskItem>,
+        command: Option<FlowCommandChange>,
         timeout: Option<Duration>,
     ) -> Result<(), StepFailure> {
         let step = &self.plan.flow.steps[at];
@@ -901,12 +1065,13 @@ impl Machine {
                 .next
                 .fetch_add(1, Ordering::Relaxed)
                 .to_string(),
-            hash: digest(&json!([step.id, kind, message, items]).to_string()),
+            hash: digest(&json!([step.id, kind, message, items, command]).to_string()),
             step: step.id.clone(),
             step_name: step.title().to_owned(),
             kind,
             message,
             items,
+            command,
             expires_at: u64::try_from((now + wait).as_millis()).unwrap_or(u64::MAX),
         };
         let (tx, rx) = oneshot::channel();
@@ -923,7 +1088,7 @@ impl Machine {
             answer = tokio::time::timeout(wait, rx) => match answer {
                 Ok(Ok(true)) => Ok(()),
                 Ok(_) => Err(StepFailure::Refused("the person refused it".to_owned())),
-                Err(_) => Err(StepFailure::Refused("nobody answered in time".to_owned())),
+                Err(_) => Err(StepFailure::Unanswered),
             },
         };
         {
@@ -997,20 +1162,18 @@ impl Machinery for Machine {
             return Err(StepFailure::Final("the step is not a command".to_owned()));
         };
         if call.from_steps && matches!(self.who, Who::Agent { .. }) {
-            let mut items = vec![FlowAskItem {
-                label: "Command".to_owned(),
-                text: command_lines(command, Some(&call)).join("\n"),
-            }];
-            if let Some(stdin) = &call.stdin {
-                items.push(FlowAskItem {
-                    label: "Standard input".to_owned(),
-                    text: stdin.clone(),
-                });
-            }
-            self.ask(step, FlowAskKind::Command, None, items, None)
-                .await?;
+            let filled = command_change(command, Some(&call));
+            self.ask(
+                step,
+                FlowAskKind::Command,
+                None,
+                Vec::new(),
+                Some(filled),
+                None,
+            )
+            .await?;
             // 답을 기다리는 사이에 바뀌었을 수 있다.
-            self.unchanged().await.map_err(StepFailure::Final)?;
+            self.unchanged().await.map_err(StepFailure::Changed)?;
         }
         let secrets = command.secrets();
         let piped = command
@@ -1076,14 +1239,18 @@ impl Machinery for Machine {
             .into_iter()
             .map(|(label, value)| FlowAskItem {
                 label,
-                text: match value {
-                    Value::String(s) => s,
-                    other => other.to_string(),
-                },
+                text: plain(&value),
             })
             .collect();
-        self.ask(step, FlowAskKind::Confirm, message, items, timeout)
+        self.ask(step, FlowAskKind::Confirm, message, items, None, timeout)
             .await
+    }
+
+    fn result(&mut self, step: usize, value: &Value) {
+        if let Some(shown) = FlowStepResult::of(value) {
+            let id = self.plan.flow.steps[step].id.clone();
+            lock(&self.live.results).insert(id, shown);
+        }
     }
 
     fn report(&mut self, report: &StepReport) {

@@ -374,6 +374,11 @@ pub(crate) fn statements_hash(
     part(format!("{dialect:?}").as_bytes());
     for statement in statements {
         part(statement.text.as_bytes());
+        // 값이 바뀌면 다른 실행이다 — 확인한 값으로만 돈다.
+        for value in &statement.params {
+            part(b"param");
+            part(format!("{value:?}").as_bytes());
+        }
     }
     for effect in effects {
         part(format!("{effect:?}").as_bytes());

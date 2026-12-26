@@ -1237,19 +1237,38 @@ async fn the_window_confirmation_and_the_agent_plan_hash_alike() {
 
 /// 프로젝트를 고르지 않은 창이 보는 도는 실행(`run.overview` 의 첫 항목).
 async fn overview(host: &ToolHost) -> Vec<Value> {
+    first_item(host, "run.overview").await["runs"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// 프로젝트를 고르지 않은 창이 연 스트림의 첫 항목.
+pub(super) async fn first_item(host: &ToolHost, method: &str) -> Value {
+    first_item_in(host, ConnectionScope::Host, method)
+        .await
+        .expect("the stream ended without an item")
+}
+
+/// 그 범위의 창이 연 스트림의 첫 항목. 항목 없이 끝나면(거절) `None`.
+pub(super) async fn first_item_in(
+    host: &ToolHost,
+    scope: ConnectionScope,
+    method: &str,
+) -> Option<Value> {
     use pw_core::Host as _;
     let mut window = host
         .host
         .connect(pw_rpc::Caller {
             role: pw_rpc::Role::Owner,
-            scope: ConnectionScope::Host,
+            scope,
             window: Some("new-tab".into()),
         })
         .await
         .unwrap();
     window
         .sink
-        .send(json!({ "jsonrpc": "2.0", "id": 1, "method": "run.overview", "params": null }));
+        .send(json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": null }));
     loop {
         let frame = tokio::time::timeout(Duration::from_secs(10), window.source.recv())
             .await
@@ -1261,7 +1280,9 @@ async fn overview(host: &ToolHost) -> Vec<Value> {
                 "params": { "streamId": frame["result"]["streamId"], "credit": 10 },
             }));
         } else if frame["method"] == "stream.chunk" {
-            return frame["params"]["data"]["runs"].as_array().unwrap().clone();
+            return Some(frame["params"]["data"].clone());
+        } else if frame["method"] == "stream.end" {
+            return None;
         }
     }
 }

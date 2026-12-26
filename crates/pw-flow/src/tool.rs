@@ -689,6 +689,8 @@ impl Machinery for Reads<'_> {
         Err(StepFailure::Final("a preview does not ask".to_owned()))
     }
 
+    fn result(&mut self, _: usize, _: &Value) {}
+
     fn report(&mut self, report: &StepReport) {
         if let Some(kept) = self.reports.iter_mut().find(|r| r.id == report.id) {
             kept.clone_from(report);

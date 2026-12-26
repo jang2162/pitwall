@@ -9,11 +9,19 @@ use pw_run::runs::{LaunchedBy, RunInfo};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use std::collections::BTreeMap;
+
 use crate::check::Problem;
+use crate::edit::{self, FlowEdit};
 use crate::file::{Flow, MAX_BYTES, StepKind, parse};
-use crate::host::{FlowStatus, Flows, Target, Who, blocking, seen_key};
+use crate::host::{
+    FlowStatus, FlowStepResult, FlowWaiting, Flows, Target, Who, blocking, seen_key,
+};
 use crate::query_file::{self, SavedQuery};
-use crate::store::{Store, digest};
+use crate::store::{NodePlace, Store, digest};
+
+/// 자리 파일의 노드 수. 지운 단계의 것이 남을 수 있어 단계의 상한보다 넉넉하다.
+const MAX_PLACES: usize = 500;
 
 /// 확인이 필요하다. `data` 는 [`FlowConfirm`].
 pub const CONFIRM_REQUIRED: i32 = 7201;
@@ -50,6 +58,8 @@ pub struct FlowQuerySummary {
     pub id: String,
     pub query: Option<SavedQuery>,
     pub problem: Option<String>,
+    /// Digest of the file, which `flow.saveQuery` needs to change it.
+    pub hash: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -78,7 +88,7 @@ pub struct FlowFile {
     /// Digest of `text`. Saving sends it back so a file changed meanwhile is not overwritten.
     pub hash: String,
     /// Where the nodes are. Missing: the editor places them.
-    pub layout: Option<String>,
+    pub layout: Option<BTreeMap<String, NodePlace>>,
     pub problems: Vec<Problem>,
 }
 
@@ -125,7 +135,41 @@ pub struct FlowLayoutParams {
     #[serde(default)]
     pub worktree: Option<String>,
     pub id: String,
+    pub places: BTreeMap<String, NodePlace>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowEditParams {
+    pub project_id: String,
+    #[serde(default)]
+    pub worktree: Option<String>,
     pub text: String,
+    /// 없으면 읽고 검사만 한다.
+    #[serde(default)]
+    pub edits: Vec<FlowEdit>,
+}
+
+/// A draft as the editor sees it. Nothing is saved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowDraft {
+    pub text: String,
+    /// The file as JSON. Missing when the text is not TOML.
+    #[specta(type = Option<pw_rpc::JsonValue>)]
+    pub model: Option<Value>,
+    pub problems: Vec<Problem>,
+    /// False: it has something this version does not know, so it is not rewritten.
+    pub editable: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowResultParams {
+    pub project_id: String,
+    pub run_id: String,
+    /// 단계 id.
+    pub step: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -198,6 +242,30 @@ rpc_method! {
     pub FlowCheckMethod: "flow.check" {
         params: FlowCheckParams,
         result: FlowChecked,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// Change keys of a draft and check it. The rest of the text (comments, order) stays. Nothing is saved.
+    pub FlowEditMethod: "flow.edit" {
+        params: FlowEditParams,
+        result: FlowDraft,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// The beginning of what a finished step gave, for the project's window only. Kept in memory until the app closes.
+    pub FlowResultMethod: "flow.result" {
+        params: FlowResultParams,
+        result: Option<FlowStepResult>,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// Flows of every project that wait for the person: names and time limits only, for the window without a project.
+    pub FlowWaitingMethod: "flow.waiting" {
+        params: (),
+        stream: FlowWaiting,
         tier: Read,
         roles: [Owner],
     }
@@ -354,14 +422,19 @@ impl Flows {
             .query_ids()
             .into_iter()
             .map(|id| {
-                let query = store
-                    .query_text(&id)
-                    .and_then(|text| query_file::parse(&id, &text));
+                let text = store.query_text(&id);
+                let hash = text.as_ref().ok().map(|text| digest(text));
+                let query = text.and_then(|text| query_file::parse(&id, &text));
                 let (query, problem) = match query {
                     Ok(query) => (Some(query), None),
                     Err(why) => (None, Some(why)),
                 };
-                FlowQuerySummary { id, query, problem }
+                FlowQuerySummary {
+                    id,
+                    query,
+                    problem,
+                    hash,
+                }
             })
             .collect();
         Ok(FlowList {
@@ -417,17 +490,35 @@ impl Flows {
         }
     }
 
+    fn draft(&self, p: &FlowEditParams) -> Result<FlowDraft, RpcError> {
+        too_large(&p.text)?;
+        let (_, project) = self.project(&p.project_id, p.worktree.as_deref())?;
+        let text = edit::apply(&p.text, &p.edits).map_err(RpcError::invalid_params)?;
+        too_large(&text)?;
+        Ok(FlowDraft {
+            model: text
+                .parse::<toml::Table>()
+                .ok()
+                .and_then(|table| serde_json::to_value(table).ok()),
+            problems: project.problems(&text).1,
+            editable: !matches!(parse(&text), Err(e) if e.is_unknown()),
+            text,
+        })
+    }
+
     fn save_layout(&self, scope: &ConnectionScope, p: &FlowLayoutParams) -> Result<(), RpcError> {
         db_grant(scope, &p.project_id)?;
-        too_large(&p.text)?;
-        toml::from_str::<toml::Table>(&p.text)
-            .map_err(|e| RpcError::invalid_params(e.message().to_owned()))?;
+        if p.places.len() > MAX_PLACES
+            || p.places.iter().any(|(id, at)| {
+                !crate::file::valid_id(id) || !at.x.is_finite() || !at.y.is_finite()
+            })
+        {
+            return Err(RpcError::invalid_params("the places are not usable"));
+        }
+        let text = toml::to_string(&p.places).map_err(|e| RpcError::internal(e.to_string()))?;
         let (store, _) = self.project(&p.project_id, p.worktree.as_deref())?;
         store.flow_text(&p.id)?;
-        apply(
-            store.place(),
-            &store.layout_edit(&p.id, Some(p.text.clone()))?,
-        )
+        apply(store.place(), &store.layout_edit(&p.id, Some(text))?)
     }
 
     fn save_query(
@@ -550,9 +641,32 @@ pub fn register(router: &mut Router, flows: &Flows) {
         async move { f.run_from_window(&scope, window, p).await }
     });
     let f = flows.clone();
-    router.unary(FlowStatusMethod, move |_, p: FlowStatusParams| {
+    router.unary(FlowEditMethod, move |_, p: FlowEditParams| {
         let f = f.clone();
-        async move { f.status(&p.project_id, &p.run_id) }
+        async move { blocking(move || f.draft(&p)).await }
+    });
+    let f = flows.clone();
+    router.unary(FlowStatusMethod, move |ctx, p: FlowStatusParams| {
+        let (f, scope) = (f.clone(), ctx.scope().clone());
+        // 상태에는 출력과 오류의 글이 있다 — 그 프로젝트의 창만 본다.
+        async move {
+            db_grant(&scope, &p.project_id)?;
+            f.status(&p.project_id, &p.run_id)
+        }
+    });
+    let f = flows.clone();
+    router.unary(FlowResultMethod, move |ctx, p: FlowResultParams| {
+        let (f, scope) = (f.clone(), ctx.scope().clone());
+        async move { f.result(&db_grant(&scope, &p.project_id)?, &p.run_id, &p.step) }
+    });
+    let f = flows.clone();
+    router.stream(FlowWaitingMethod, move |ctx, (), sink| {
+        let f = f.clone();
+        let allowed = pw_core::registry::state::only_overview(&ctx);
+        async move {
+            allowed?;
+            f.watch_waiting(sink).await
+        }
     });
     let f = flows.clone();
     router.unary(FlowAnswerMethod, move |ctx, p: FlowAnswerParams| {

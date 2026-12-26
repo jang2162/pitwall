@@ -4,10 +4,12 @@
 //! - [`file`]: `.pitwall/flow/<id>.toml` 읽기. 모르는 `schema` · 모르는 칸이면 쓸 수 없는 흐름이다.
 //! - [`query_file`]: 저장한 쿼리 `.pitwall/queries/<id>.sql`.
 //! - [`check`]: 돌리기 전의 검사. 저장과 실행이 같은 검사를 지난다.
+//! - [`edit`]: 편집기가 글을 고치기. 주석과 차례를 지킨다.
 //! - [`run`]: 단계를 차례로 돌리기.
 //! - [`store`]: 파일 읽고 쓰기. [`host`]: DB 관문 · 실행 관리자에 잇기와 허락. [`methods`]: 창의 RPC. [`tool`]: 에이전트의 툴.
 
 pub mod check;
+pub mod edit;
 pub mod file;
 pub mod host;
 pub mod methods;

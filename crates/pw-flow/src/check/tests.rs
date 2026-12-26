@@ -29,7 +29,14 @@ impl Known for Project {
     }
 }
 
+/// 확인 단계를 권하는 것은 뺀다 — 설계의 예에 늘 붙는다.
 fn problems(text: &str) -> Vec<Problem> {
+    let mut found = every_problem(text);
+    found.retain(|p| p.code != ProblemCode::AdviseConfirm);
+    found
+}
+
+fn every_problem(text: &str) -> Vec<Problem> {
     check(
         &parse(text).unwrap_or_else(|e| panic!("{e}\n{text}")),
         &Project,
@@ -48,8 +55,73 @@ fn refused(from: &str, to: &str, says: &str) {
 }
 
 #[test]
-fn the_design_example_has_no_problem() {
-    assert_eq!(problems(REISSUE), []);
+fn the_design_example_can_run_and_is_advised_to_ask_first() {
+    let found = every_problem(REISSUE);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(!blocked(&found));
+    assert_eq!(found[0].code, ProblemCode::AdviseConfirm);
+    assert_eq!(found[0].step.as_deref(), Some("mark"));
+    // 확인 단계를 사이에 두면 권할 것이 없다. 뒤에 있는 것은 치지 않는다.
+    let confirm = "[[steps]]\nid = \"check\"\ntype = \"confirm\"\nmessage = \"ok?\"\n";
+    let asked = REISSUE
+        .replacen("needs = [\"render\"]", "needs = [\"check\"]", 1)
+        .replacen(
+            "[[steps]]\nid = \"mark\"",
+            &format!("{confirm}needs = [\"render\"]\n\n[[steps]]\nid = \"mark\""),
+            1,
+        );
+    assert_eq!(every_problem(&asked), []);
+    let after = REISSUE.replacen(
+        "[outputs]",
+        &format!("{confirm}needs = [\"mark\"]\n\n[outputs]"),
+        1,
+    );
+    assert_eq!(every_problem(&after).len(), 1);
+}
+
+/// 화면이 제 언어로 말할 문제에는 코드와 이름이 있다.
+#[test]
+fn problems_a_screen_translates_carry_a_code_and_names() {
+    let one = |from: &str, to: &str| {
+        let found = problems(&REISSUE.replacen(from, to, 1));
+        found
+            .into_iter()
+            .find(|p| p.code != ProblemCode::Other)
+            .map(|p| (p.code, p.names))
+            .unwrap_or_else(|| panic!("{to}"))
+    };
+    let names = |n: &str| vec![n.to_owned()];
+    use ProblemCode as C;
+    assert_eq!(
+        one("needs = [\"render\"]", "needs = []"),
+        (C::NotBefore, names("render"))
+    );
+    assert_eq!(
+        one("\"local-pg\"", "\"gone\""),
+        (C::NoConnection, names("gone"))
+    );
+    assert_eq!(
+        one("month = :month", "month = :moon"),
+        (C::MissingParam, names("moon"))
+    );
+    assert_eq!(
+        one("${inputs.month}", "${inputs.moon}"),
+        (C::NoInput, names("moon"))
+    );
+    assert_eq!(
+        one("program = \"uv\"", "program = \"\""),
+        (C::NoProgram, vec![])
+    );
+    assert_eq!(
+        one("where month = :month and status = 'failed'\"", "\"").0,
+        C::UnusedParam
+    );
+    let sql = "select id, customer_id from invoices where month = :month and status = 'failed'";
+    assert_eq!(one(sql, ""), (C::EmptySql, vec![]));
+    assert_eq!(
+        one(sql, "select :month; select 2"),
+        (C::ManyStatements, names("2"))
+    );
 }
 
 #[test]

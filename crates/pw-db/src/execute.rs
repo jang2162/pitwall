@@ -56,10 +56,11 @@ use pw_db_types::{
 };
 use pw_rpc::{Ctx, JsNumber, Router, RpcError, StreamSink, code as rpc_code, rpc_method};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use tokio::sync::{OwnedMutexGuard, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use crate::bind::plan_bound;
 use crate::gate::{
     DbConfirmed, DbStatementClass, DbTxEffect, Planned, Policy, code, db_grant, grade_of, judge,
     on_classifier_thread, plan, refuse_reading_changes, refuse_untranslatable, statements_hash,
@@ -100,6 +101,10 @@ pub struct DbQueryExecuteParams {
     /// invalid params. 확인을 묻는 일이 없다.
     #[serde(default)]
     pub query_only: bool,
+    /// 고른 문장의 `:이름` 에 넣을 값. SQL 글에 끼우지 않고 바인드 값으로 보낸다. 없으면 글을 적은 그대로 보낸다.
+    #[serde(default)]
+    #[specta(type = Option<std::collections::BTreeMap<String, pw_rpc::JsonValue>>)]
+    pub params: Option<Map<String, Value>>,
 }
 
 #[derive(
@@ -236,6 +241,10 @@ pub struct DbSqlClassifyParams {
     pub sql: String,
     #[serde(default)]
     pub statements: Option<Vec<u32>>,
+    /// 고른 문장의 `:이름` 에 넣을 값(`db.query.execute` 와 같다). 해시가 값을 덮는다.
+    #[serde(default)]
+    #[specta(type = Option<std::collections::BTreeMap<String, pw_rpc::JsonValue>>)]
+    pub params: Option<Map<String, Value>>,
 }
 
 #[derive(
@@ -249,6 +258,8 @@ pub struct DbSqlClassification {
     /// 실행 관문이 견주는 해시(세션을 주지 않았으면 어느 세션에도 맞지 않는다).
     pub statements_hash: String,
     pub effects: Vec<DbTxEffect>,
+    /// 문장들이 쓰는 `:이름`(처음 나온 차례).
+    pub params: Vec<String>,
 }
 
 rpc_method! {
@@ -406,6 +417,7 @@ impl DbSessions {
         session_id: &str,
         sql: String,
         selected: Option<Vec<u32>>,
+        values: Option<Map<String, Value>>,
         confirmed: Option<&DbConfirmed>,
         check: impl FnOnce(&DbSession, SqlDialect, &[Planned]) -> Result<(), RpcError>,
     ) -> Result<Admitted, RpcError> {
@@ -415,7 +427,8 @@ impl DbSessions {
         };
         self.recheck(&session).await?;
         let planned =
-            on_classifier_thread(move || plan(dialect, &sql, selected.as_deref())).await??;
+            on_classifier_thread(move || plan_with(dialect, &sql, selected.as_deref(), values))
+                .await??;
         check(&session, dialect, &planned)?;
         refuse_untranslatable(&planned)?;
         refuse_reading_changes(&planned)?;
@@ -477,6 +490,7 @@ impl DbSessions {
                 &params.session_id,
                 params.sql,
                 params.statements,
+                params.params,
                 params.confirmed.as_ref(),
                 |_, _, planned| {
                     if params.query_only {
@@ -550,6 +564,7 @@ impl DbSessions {
                 &params.session_id,
                 params.sql,
                 params.statements,
+                None,
                 params.confirmed.as_ref(),
                 explainable,
             )
@@ -767,16 +782,33 @@ impl DbSessions {
                 "give sessionId, connectionId or dialect",
             ));
         };
-        let (sql, selected) = (params.sql, params.statements);
-        let planned =
-            on_classifier_thread(move || plan(dialect, &sql, selected.as_deref())).await??;
+        let (sql, selected, values) = (params.sql, params.statements, params.params);
+        let (planned, names) = on_classifier_thread(move || {
+            let names = crate::bind::names_used(dialect, &sql, selected.as_deref());
+            plan_with(dialect, &sql, selected.as_deref(), values).map(|planned| (planned, names))
+        })
+        .await??;
         let effects = effects_of(&planned, in_transaction, manual);
         Ok(DbSqlClassification {
             grade: grade_of(&planned),
             statements_hash: statements_hash(session_id.as_deref(), dialect, &planned, &effects),
             statements: planned.iter().map(Planned::class).collect(),
             effects,
+            params: names,
         })
+    }
+}
+
+/// 값이 있으면 그 값을 문장에 단다([`plan_bound`]). 없으면 글을 적은 그대로 본다.
+fn plan_with(
+    dialect: SqlDialect,
+    sql: &str,
+    selected: Option<&[u32]>,
+    values: Option<Map<String, Value>>,
+) -> Result<Vec<Planned>, RpcError> {
+    match values.filter(|v| !v.is_empty()) {
+        Some(values) => plan_bound(dialect, sql, selected, &values),
+        None => plan(dialect, sql, selected),
     }
 }
 
@@ -1083,6 +1115,7 @@ async fn run_statement(
         return (Outcome::Failed(disconnected()), None, false);
     };
     let mut request = ExecuteRequest::new(statement.text.clone(), statement.grade);
+    request.params = statement.params.clone();
     request.cell_limit = grid.cell;
     let begun = running.cancel.run(conn.execute(request)).await;
     let begun = match begun {

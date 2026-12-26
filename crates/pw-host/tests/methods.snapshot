@@ -94,8 +94,10 @@ diag.collect Unary Read {Owner}
 ext.list Unary Read {Owner, Mobile, Readonly}
 flow.answer Unary Exec {Owner}
 flow.check Unary Read {Owner}
+flow.edit Unary Read {Owner}
 flow.get Unary Read {Owner}
 flow.list Unary Read {Owner}
+flow.result Unary Read {Owner}
 flow.run Unary Exec {Owner}
 flow.save Unary Write {Owner}
 flow.saveLayout Unary Write {Owner}
@@ -109,6 +111,7 @@ flow.tool.run Unary Dangerous {Owner}
 flow.tool.schema Unary Read {Owner}
 flow.tool.upsert Unary Write {Owner}
 flow.tool.validate Unary Read {Owner}
+flow.waiting Stream Read {Owner}
 fs.copy Unary Write {Owner}
 fs.create Unary Write {Owner}
 fs.list Unary Read {Owner, Mobile, Readonly}

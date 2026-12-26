@@ -484,6 +484,68 @@ fn reason_rejected(e: &RpcError) -> Option<&str> {
 }
 
 /// 관문은 요청이 아니라 연결의 방언으로 분류한다: MySQL 연결의 `/*! DROP TABLE t */` 는 파괴, PG 연결에서는 조회다.
+/// 콘솔의 매개변수: 글에는 자리만 가고, 고른 문장의 이름만 채우며, 확인은 본 값에만 닿는다.
+#[tokio::test]
+async fn console_values_are_bound_and_a_confirmation_covers_them() {
+    let e = env(true);
+    e.pg.respond("DELETE", FakeResponse::write(1));
+    let mut w = e.f.window();
+    let s = e.open(&mut w, "dev").await;
+    let sql = "SELECT :other;\nDELETE FROM t WHERE note <> :note OR note = ':note'";
+    let classify = |params: Value| json!({ "projectId": e.f.id, "sessionId": s, "sql": sql, "statements": [1], "params": params });
+    let seen = w
+        .call("db.sql.classify", classify(Value::Null))
+        .await
+        .unwrap();
+    assert_eq!(seen["params"], json!(["note"]));
+    let a = w
+        .call("db.sql.classify", classify(json!({ "note": "a" })))
+        .await
+        .unwrap();
+    let b = w
+        .call("db.sql.classify", classify(json!({ "note": "b" })))
+        .await
+        .unwrap();
+    assert_ne!(a["statementsHash"], b["statementsHash"]);
+
+    let call = |note: &str, seen: &Value| {
+        json!({ "sessionId": s, "sql": sql, "statements": [1], "params": { "note": note },
+                "confirmed": { "grade": seen["grade"], "statementsHash": seen["statementsHash"], "name": "dev" } })
+    };
+    let prod = e.open(&mut w, "prod").await;
+    let mut asked = call("b", &a);
+    asked["sessionId"] = json!(prod);
+    // 운영 연결은 쓰기를 확인한다. 값 a 를 본 확인으로 값 b 는 돌지 않는다.
+    let mut pa = classify(json!({ "note": "a" }));
+    pa["sessionId"] = json!(prod);
+    let pa = w.call("db.sql.classify", pa).await.unwrap();
+    asked["confirmed"]["statementsHash"] = pa["statementsHash"].clone();
+    asked["confirmed"]["name"] = json!("prod db");
+    let err = run(&mut w, asked.clone()).await.unwrap_err();
+    assert_eq!(err.code, code::CONFIRM_REQUIRED, "{err:?}");
+    assert!(executed(&e.pg).is_empty());
+    asked["params"]["note"] = json!("a");
+    let items = run(&mut w, asked).await.unwrap();
+    assert_eq!(
+        executed(&e.pg),
+        ["DELETE FROM t WHERE note <> $1 OR note = ':note'"]
+    );
+    // 위치는 적은 글의 것이다.
+    let started = items.iter().find(|i| i["kind"] == "started").unwrap();
+    assert_eq!(started["index"], 1);
+    assert_eq!(started["range"], pa["statements"][0]["range"]);
+    let to = started["range"].to_string();
+    assert!(to.contains(&sql.encode_utf16().count().to_string()), "{to}");
+
+    for params in [json!({ "nope": 1 }), json!({ "note": "a", "other": 1 })] {
+        let p = json!({ "sessionId": s, "sql": sql, "statements": [1], "params": params });
+        assert_eq!(
+            run(&mut w, p).await.unwrap_err().code,
+            rpc_code::INVALID_PARAMS
+        );
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_gate_classifies_with_the_connection_dialect() {
     let e = env(true);

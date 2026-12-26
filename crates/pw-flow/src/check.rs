@@ -29,6 +29,41 @@ pub struct Problem {
     pub step: Option<String>,
     pub field: Option<String>,
     pub message: String,
+    /// What kind it is, for a screen in another language. `other`: only `message` says it.
+    pub code: ProblemCode,
+    /// Names the message mentions, in the order of the message.
+    pub names: Vec<String>,
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum ProblemCode {
+    Other,
+    /// Names: the step the value comes from.
+    NotBefore,
+    /// Names: the step.
+    NoStep,
+    /// Names: the input.
+    NoInput,
+    /// Names: the connection.
+    NoConnection,
+    /// Names: the parameter.
+    MissingParam,
+    /// Names: the parameter.
+    UnusedParam,
+    EmptySql,
+    /// Names: how many.
+    ManyStatements,
+    ValueInSql,
+    NoProgram,
+    Circle,
+    /// Names: the input or variable.
+    SecretName,
+    AdviseConfirm,
+    AdviseOneWrite,
+    AdviseWriteLast,
 }
 
 /// 프로젝트에 있는 것.
@@ -61,7 +96,7 @@ pub fn check(flow: &Flow, known: &dyn Known) -> Vec<Problem> {
         let all: BTreeSet<&str> = flow.steps.iter().map(|s| s.id.as_str()).collect();
         c.references(None, &format!("outputs.{name}"), template, &all, false);
     }
-    c.advice();
+    c.advice(&reach);
     c.problems
 }
 
@@ -184,7 +219,17 @@ impl Checker<'_> {
             step: step.map(str::to_owned),
             field: field.map(str::to_owned),
             message: message.into(),
+            code: ProblemCode::Other,
+            names: Vec::new(),
         });
+    }
+
+    /// 방금 더한 문제의 코드와 이름.
+    fn coded<const N: usize>(&mut self, code: ProblemCode, names: [&str; N]) {
+        if let Some(last) = self.problems.last_mut() {
+            last.code = code;
+            last.names = names.map(str::to_owned).to_vec();
+        }
     }
 
     fn block(&mut self, step: &str, field: &str, message: impl Into<String>) {
@@ -218,6 +263,7 @@ impl Checker<'_> {
                     Some(&field),
                     format!("`{name}` looks like a secret; inputs are shown and kept in memory. Put it in a `.env` file of a run configuration"),
                 );
+                self.coded(ProblemCode::SecretName, [name]);
             }
         }
     }
@@ -251,6 +297,7 @@ impl Checker<'_> {
                 Some("steps"),
                 "the steps wait for each other in a circle; remove one `needs`",
             );
+            self.coded(ProblemCode::Circle, []);
         }
         let mut reach: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for step in &flow.steps {
@@ -278,26 +325,42 @@ impl Checker<'_> {
     ) {
         let flow = self.flow;
         for reference in template.references() {
-            let problem = match reference {
-                Reference::Input(name) if !flow.inputs.contains_key(name) => {
-                    Some(format!("{reference}: the flow has no input `{name}`"))
-                }
-                Reference::Item(_) if !item => Some(format!(
-                    "{reference} can be used only in `params` of a query step with `batch`"
-                )),
+            let (code, name, message) = match reference {
+                Reference::Input(name) if !flow.inputs.contains_key(name) => (
+                    ProblemCode::NoInput,
+                    name.as_str(),
+                    format!("{reference}: the flow has no input `{name}`"),
+                ),
+                Reference::Item(_) if !item => (
+                    ProblemCode::Other,
+                    "",
+                    format!(
+                        "{reference} can be used only in `params` of a query step with `batch`"
+                    ),
+                ),
                 Reference::Step { id, path } => match flow.steps.iter().find(|s| s.id == *id) {
-                    None => Some(format!("{reference}: there is no step `{id}`")),
-                    Some(_) if !before.contains(id.as_str()) => Some(format!(
-                        "{reference}: `{id}` does not run before this step; add it to `needs`"
-                    )),
-                    Some(s) => gives(s, &path[0])
-                        .err()
-                        .map(|why| format!("{reference}: {why}")),
+                    None => (
+                        ProblemCode::NoStep,
+                        id.as_str(),
+                        format!("{reference}: there is no step `{id}`"),
+                    ),
+                    Some(_) if !before.contains(id.as_str()) => (
+                        ProblemCode::NotBefore,
+                        id.as_str(),
+                        format!(
+                            "{reference}: `{id}` does not run before this step; add it to `needs`"
+                        ),
+                    ),
+                    Some(s) => match gives(s, &path[0]) {
+                        Ok(()) => continue,
+                        Err(why) => (ProblemCode::Other, "", format!("{reference}: {why}")),
+                    },
                 },
-                _ => None,
+                _ => continue,
             };
-            if let Some(message) = problem {
-                self.add(true, step, Some(field), message);
+            self.add(true, step, Some(field), message);
+            if code != ProblemCode::Other {
+                self.coded(code, [name]);
             }
         }
     }
@@ -350,6 +413,7 @@ impl Checker<'_> {
                                 "program",
                                 "`program` is empty or has control characters",
                             );
+                            self.coded(ProblemCode::NoProgram, []);
                         }
                         if program.starts_with('-') {
                             self.block(id, "program", "`program` must not start with `-`");
@@ -384,6 +448,7 @@ impl Checker<'_> {
                             }
                             if is_secret_name(name) {
                                 self.block(id, &field, format!("`{name}` looks like a secret; this file is committed. Use `run` with a run configuration that reads a `.env` file"));
+                                self.coded(ProblemCode::SecretName, [name]);
                             }
                             self.references(Some(id), &field, value, &before, false);
                         }
@@ -457,6 +522,7 @@ impl Checker<'_> {
                 field,
                 "SQL cannot contain `${…}`; write a parameter such as `:id` and give its value in `params`",
             );
+            self.coded(ProblemCode::ValueInSql, []);
             return;
         }
         if has_reference(&q.connection) {
@@ -467,11 +533,23 @@ impl Checker<'_> {
             Ok(dialect) => dialect,
             Err(why) => {
                 self.block(id, "connection", why);
+                self.coded(ProblemCode::NoConnection, [&q.connection]);
                 return;
             }
         };
         match step_sql(q, dialect, self.known) {
-            Err(why) => self.block(id, field, why),
+            Err(why) => {
+                let count = match &q.sql {
+                    SqlSource::Text(sql) => split(dialect, sql).len(),
+                    SqlSource::Saved(_) => 1,
+                };
+                self.block(id, field, why);
+                match count {
+                    0 => self.coded(ProblemCode::EmptySql, []),
+                    1 => {}
+                    n => self.coded(ProblemCode::ManyStatements, [&n.to_string()]),
+                }
+            }
             Ok((_, sql)) => {
                 let names = sql.names();
                 for name in &names {
@@ -481,6 +559,7 @@ impl Checker<'_> {
                             "params",
                             format!("the SQL uses `:{name}`, but `params` has no `{name}`"),
                         );
+                        self.coded(ProblemCode::MissingParam, [name]);
                     }
                 }
                 for name in q.params.keys() {
@@ -490,13 +569,37 @@ impl Checker<'_> {
                             "params",
                             format!("`params` has `{name}`, but the SQL does not use `:{name}`"),
                         );
+                        self.coded(ProblemCode::UnusedParam, [name]);
                     }
                 }
             }
         }
     }
 
-    fn advice(&mut self) {
+    /// 앞 결과로 바로 DB 를 고치는 단계. 앞 단계의 값이 무엇인지는 돌아 봐야 안다 — 사람이 한 번 보게 권한다.
+    fn advise_confirm(&mut self, reach: &BTreeMap<String, BTreeSet<String>>) {
+        let flow = self.flow;
+        for step in &flow.steps {
+            let StepKind::Query(q) = &step.kind else {
+                continue;
+            };
+            let from_steps = q.batch.as_ref().is_some_and(Template::from_steps)
+                || q.params
+                    .values()
+                    .any(|p| matches!(p, Param::Template(t) if t.from_steps()));
+            let seen = |id: &String| {
+                flow.steps
+                    .iter()
+                    .any(|s| s.id == *id && matches!(s.kind, StepKind::Confirm(_)))
+            };
+            if q.write && from_steps && !reach.get(&step.id).into_iter().flatten().any(seen) {
+                self.add(false, Some(&step.id), None, "this write uses results of earlier steps without a `confirm` step before it; add one to see the values first");
+                self.coded(ProblemCode::AdviseConfirm, []);
+            }
+        }
+    }
+
+    fn advice(&mut self, reach: &BTreeMap<String, BTreeSet<String>>) {
         let flow = self.flow;
         let Some(order) = run_order(flow) else {
             return;
@@ -507,6 +610,7 @@ impl Checker<'_> {
         if writes.len() > 1 {
             let id = &flow.steps[order[writes[0]]].id;
             self.add(false, Some(id), None, "the flow writes to a database in more than one step; if a later step fails, this one stays. One write as the last step is safer");
+            self.coded(ProblemCode::AdviseOneWrite, []);
         } else if let [at] = writes.as_slice()
             && order[at + 1..]
                 .iter()
@@ -514,7 +618,9 @@ impl Checker<'_> {
         {
             let id = &flow.steps[order[*at]].id;
             self.add(false, Some(id), None, "steps run after this write; if one fails, the write stays. A write as the last step is safer");
+            self.coded(ProblemCode::AdviseWriteLast, []);
         }
+        self.advise_confirm(reach);
     }
 }
 

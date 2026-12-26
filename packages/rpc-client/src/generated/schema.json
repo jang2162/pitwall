@@ -10320,6 +10320,15 @@
             "default": null,
             "description": "확인(`3001` 을 받은 뒤 사람의 확인을 거쳐)."
           },
+          "params": {
+            "additionalProperties": true,
+            "default": null,
+            "description": "고른 문장의 `:이름` 에 넣을 값. SQL 글에 끼우지 않고 바인드 값으로 보낸다. 없으면 글을 적은 그대로 보낸다.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "queryOnly": {
             "default": false,
             "description": "조회 문장 하나만 돌린다(테이블 데이터 M3-17 — 사람이 친 WHERE · ORDER BY 조각으로 만든 문장). 조회가 아닌 문장이 있으면\n아무것도 돌리지 않고 `db.query.page` 와 같은 거절(`PERMISSION_DENIED`, `data.reason = \"notAQuery\"`), 조회가 둘 이상이면\ninvalid params. 확인을 묻는 일이 없다.",
@@ -14132,6 +14141,15 @@
             "default": null,
             "description": "연결이 없는 편집기 표시용 방언."
           },
+          "params": {
+            "additionalProperties": true,
+            "default": null,
+            "description": "고른 문장의 `:이름` 에 넣을 값(`db.query.execute` 와 같다). 해시가 값을 덮는다.",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "projectId": {
             "type": "string"
           },
@@ -14423,6 +14441,13 @@
             "$ref": "#/$defs/RiskGrade",
             "description": "가장 높은 등급."
           },
+          "params": {
+            "description": "문장들이 쓰는 `:이름`(처음 나온 차례).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "statements": {
             "items": {
               "$ref": "#/$defs/DbStatementClass"
@@ -14438,7 +14463,8 @@
           "statements",
           "grade",
           "statementsHash",
-          "effects"
+          "effects",
+          "params"
         ],
         "type": "object"
       },
@@ -21219,6 +21245,10 @@
                 "description": "The flow cannot be saved or run. Otherwise it is advice.",
                 "type": "boolean"
               },
+              "code": {
+                "$ref": "#/$defs/ProblemCode",
+                "description": "What kind it is, for a screen in another language. `other`: only `message` says it."
+              },
               "field": {
                 "type": [
                   "string",
@@ -21227,6 +21257,13 @@
               },
               "message": {
                 "type": "string"
+              },
+              "names": {
+                "description": "Names the message mentions, in the order of the message.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "step": {
                 "description": "The step it is about. Empty for the flow itself.",
@@ -21240,9 +21277,68 @@
               "blocks",
               "step",
               "field",
-              "message"
+              "message",
+              "code",
+              "names"
             ],
             "type": "object"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21256,6 +21352,249 @@
         },
         "required": [
           "problems"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
+    "flow.edit": {
+      "description": "Change keys of a draft and check it. The rest of the text (comments, order) stays. Nothing is saved.",
+      "kind": "unary",
+      "params": {
+        "$defs": {
+          "FlowEdit": {
+            "description": "One change to the text of a flow.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "description": "Set one key of a step, or of the flow itself when `step` is missing. `null` removes it.",
+                "properties": {
+                  "op": {
+                    "const": "set",
+                    "type": "string"
+                  },
+                  "path": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "step": {
+                    "default": null,
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "value": true
+                },
+                "required": [
+                  "op",
+                  "path",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Add a step after the others.",
+                "properties": {
+                  "op": {
+                    "const": "addStep",
+                    "type": "string"
+                  },
+                  "step": true
+                },
+                "required": [
+                  "op",
+                  "step"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Remove a step and its name in the `needs` of the others. Values taken from it stay, as problems to fix.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "removeStep",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "id"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "edits": {
+            "default": [],
+            "description": "없으면 읽고 검사만 한다.",
+            "items": {
+              "$ref": "#/$defs/FlowEdit"
+            },
+            "type": "array"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "text"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "Problem": {
+            "description": "Something wrong with a flow, and how to fix it.",
+            "properties": {
+              "blocks": {
+                "description": "The flow cannot be saved or run. Otherwise it is advice.",
+                "type": "boolean"
+              },
+              "code": {
+                "$ref": "#/$defs/ProblemCode",
+                "description": "What kind it is, for a screen in another language. `other`: only `message` says it."
+              },
+              "field": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "names": {
+                "description": "Names the message mentions, in the order of the message.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "step": {
+                "description": "The step it is about. Empty for the flow itself.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "blocks",
+              "step",
+              "field",
+              "message",
+              "code",
+              "names"
+            ],
+            "type": "object"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "A draft as the editor sees it. Nothing is saved.",
+        "properties": {
+          "editable": {
+            "description": "False: it has something this version does not know, so it is not rewritten.",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "The file as JSON. Missing when the text is not TOML."
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/$defs/Problem"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "model",
+          "problems",
+          "editable"
         ],
         "type": "object"
       },
@@ -21292,12 +21631,34 @@
       },
       "result": {
         "$defs": {
+          "NodePlace": {
+            "description": "Where one node is in the drawing.",
+            "properties": {
+              "x": {
+                "format": "double",
+                "type": "number"
+              },
+              "y": {
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
           "Problem": {
             "description": "Something wrong with a flow, and how to fix it.",
             "properties": {
               "blocks": {
                 "description": "The flow cannot be saved or run. Otherwise it is advice.",
                 "type": "boolean"
+              },
+              "code": {
+                "$ref": "#/$defs/ProblemCode",
+                "description": "What kind it is, for a screen in another language. `other`: only `message` says it."
               },
               "field": {
                 "type": [
@@ -21307,6 +21668,13 @@
               },
               "message": {
                 "type": "string"
+              },
+              "names": {
+                "description": "Names the message mentions, in the order of the message.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "step": {
                 "description": "The step it is about. Empty for the flow itself.",
@@ -21320,9 +21688,68 @@
               "blocks",
               "step",
               "field",
-              "message"
+              "message",
+              "code",
+              "names"
             ],
             "type": "object"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -21335,9 +21762,12 @@
             "type": "string"
           },
           "layout": {
+            "additionalProperties": {
+              "$ref": "#/$defs/NodePlace"
+            },
             "description": "Where the nodes are. Missing: the editor places them.",
             "type": [
-              "string",
+              "object",
               "null"
             ]
           },
@@ -21392,6 +21822,13 @@
         "$defs": {
           "FlowQuerySummary": {
             "properties": {
+              "hash": {
+                "description": "Digest of the file, which `flow.saveQuery` needs to change it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -21415,7 +21852,8 @@
             "required": [
               "id",
               "query",
-              "problem"
+              "problem",
+              "hash"
             ],
             "type": "object"
           },
@@ -21565,6 +22003,78 @@
           "queries"
         ],
         "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
+    "flow.result": {
+      "description": "The beginning of what a finished step gave, for the project's window only. Kept in memory until the app closes.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "projectId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "step": {
+            "description": "단계 id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "projectId",
+          "runId",
+          "step"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "FlowStepResult": {
+            "description": "The beginning of what a step gave. Kept in memory only.",
+            "properties": {
+              "cut": {
+                "description": "There was more than this.",
+                "type": "boolean"
+              },
+              "rows": {
+                "description": "Rows of a query, or items of a list of objects that a command wrote.",
+                "items": true,
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "text": {
+                "description": "Text a command wrote.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "rows",
+              "text",
+              "cut"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/FlowStepResult"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "roles": [
         "owner"
@@ -22075,15 +22585,38 @@
       "description": "Save where the nodes are. The flow file and what the person approved stay as they are.",
       "kind": "unary",
       "params": {
+        "$defs": {
+          "NodePlace": {
+            "description": "Where one node is in the drawing.",
+            "properties": {
+              "x": {
+                "format": "double",
+                "type": "number"
+              },
+              "y": {
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          }
+        },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
           "id": {
             "type": "string"
           },
-          "projectId": {
-            "type": "string"
+          "places": {
+            "additionalProperties": {
+              "$ref": "#/$defs/NodePlace"
+            },
+            "type": "object"
           },
-          "text": {
+          "projectId": {
             "type": "string"
           },
           "worktree": {
@@ -22097,7 +22630,7 @@
         "required": [
           "projectId",
           "id",
-          "text"
+          "places"
         ],
         "type": "object"
       },
@@ -22199,6 +22732,17 @@
               "askId": {
                 "type": "string"
               },
+              "command": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FlowCommandChange"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The command as it will run."
+              },
               "expiresAt": {
                 "description": "Unix milliseconds. It is refused after this.",
                 "format": "uint64",
@@ -22210,6 +22754,7 @@
                 "type": "string"
               },
               "items": {
+                "description": "Values a `confirm` step shows.",
                 "items": {
                   "$ref": "#/$defs/FlowAskItem"
                 },
@@ -22239,6 +22784,7 @@
               "kind",
               "message",
               "items",
+              "command",
               "expiresAt"
             ],
             "type": "object"
@@ -22272,6 +22818,78 @@
               }
             ]
           },
+          "FlowCommandChange": {
+            "description": "흐름의 명령 단계가 띄우는 것.",
+            "properties": {
+              "args": {
+                "description": "한 칸이 인자 하나다.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "env": {
+                "description": "비밀 이름의 값은 가렸다.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "envFiles": {
+                "description": "경로와 내용의 지문.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "mayDownload": {
+                "description": "돌기 전에 패키지를 받을 수 있다.",
+                "type": "boolean"
+              },
+              "profile": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "program": {
+                "type": "string"
+              },
+              "runs": {
+                "description": "실제로 도는 정의(npm 스크립트 등).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secretLooking": {
+                "description": "비밀처럼 보이는 값이 적힌 그대로 있다.",
+                "type": "boolean"
+              },
+              "stdin": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "program",
+              "args",
+              "folder",
+              "profile",
+              "env",
+              "envFiles",
+              "runs",
+              "stdin",
+              "mayDownload",
+              "secretLooking"
+            ],
+            "type": "object"
+          },
           "FlowState": {
             "oneOf": [
               {
@@ -22286,6 +22904,43 @@
               {
                 "const": "asking",
                 "description": "Waits for the person's answer (`ask`).",
+                "type": "string"
+              }
+            ]
+          },
+          "FlowValue": {
+            "description": "이름과 값. 값은 적힌 글이라 `${steps.…}` 가 그대로 있을 수 있다.",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "StepReason": {
+            "oneOf": [
+              {
+                "enum": [
+                  "timedOut",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "unanswered",
+                "description": "Nobody answered in time.",
+                "type": "string"
+              },
+              {
+                "const": "changed",
+                "description": "The flow or something it uses changed while it ran.",
                 "type": "string"
               }
             ]
@@ -22337,6 +22992,17 @@
               "name": {
                 "type": "string"
               },
+              "reason": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/StepReason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The kind of failure, when Pitwall itself ended the step."
+              },
               "rowCount": {
                 "description": "Rows read.",
                 "format": "uint64",
@@ -22366,7 +23032,8 @@
               "exitCode",
               "dbUser",
               "tries",
-              "error"
+              "error",
+              "reason"
             ],
             "type": "object"
           },
@@ -22488,6 +23155,10 @@
                 "description": "The flow cannot be saved or run. Otherwise it is advice.",
                 "type": "boolean"
               },
+              "code": {
+                "$ref": "#/$defs/ProblemCode",
+                "description": "What kind it is, for a screen in another language. `other`: only `message` says it."
+              },
               "field": {
                 "type": [
                   "string",
@@ -22496,6 +23167,13 @@
               },
               "message": {
                 "type": "string"
+              },
+              "names": {
+                "description": "Names the message mentions, in the order of the message.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "step": {
                 "description": "The step it is about. Empty for the flow itself.",
@@ -22509,9 +23187,68 @@
               "blocks",
               "step",
               "field",
-              "message"
+              "message",
+              "code",
+              "names"
             ],
             "type": "object"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -22582,12 +23319,34 @@
       },
       "result": {
         "$defs": {
+          "NodePlace": {
+            "description": "Where one node is in the drawing.",
+            "properties": {
+              "x": {
+                "format": "double",
+                "type": "number"
+              },
+              "y": {
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
           "Problem": {
             "description": "Something wrong with a flow, and how to fix it.",
             "properties": {
               "blocks": {
                 "description": "The flow cannot be saved or run. Otherwise it is advice.",
                 "type": "boolean"
+              },
+              "code": {
+                "$ref": "#/$defs/ProblemCode",
+                "description": "What kind it is, for a screen in another language. `other`: only `message` says it."
               },
               "field": {
                 "type": [
@@ -22597,6 +23356,13 @@
               },
               "message": {
                 "type": "string"
+              },
+              "names": {
+                "description": "Names the message mentions, in the order of the message.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "step": {
                 "description": "The step it is about. Empty for the flow itself.",
@@ -22610,9 +23376,68 @@
               "blocks",
               "step",
               "field",
-              "message"
+              "message",
+              "code",
+              "names"
             ],
             "type": "object"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -22625,9 +23450,12 @@
             "type": "string"
           },
           "layout": {
+            "additionalProperties": {
+              "$ref": "#/$defs/NodePlace"
+            },
             "description": "Where the nodes are. Missing: the editor places them.",
             "type": [
-              "string",
+              "object",
               "null"
             ]
           },
@@ -22683,6 +23511,13 @@
         "$defs": {
           "FlowQuerySummary": {
             "properties": {
+              "hash": {
+                "description": "Digest of the file, which `flow.saveQuery` needs to change it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -22706,7 +23541,8 @@
             "required": [
               "id",
               "query",
-              "problem"
+              "problem",
+              "hash"
             ],
             "type": "object"
           },
@@ -22945,6 +23781,27 @@
             ],
             "type": "object"
           },
+          "StepReason": {
+            "oneOf": [
+              {
+                "enum": [
+                  "timedOut",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "unanswered",
+                "description": "Nobody answered in time.",
+                "type": "string"
+              },
+              {
+                "const": "changed",
+                "description": "The flow or something it uses changed while it ran.",
+                "type": "string"
+              }
+            ]
+          },
           "StepReport": {
             "description": "What one step did. Results, SQL, and input values are never here.",
             "properties": {
@@ -22992,6 +23849,17 @@
               "name": {
                 "type": "string"
               },
+              "reason": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/StepReason"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The kind of failure, when Pitwall itself ended the step."
+              },
               "rowCount": {
                 "description": "Rows read.",
                 "format": "uint64",
@@ -23021,7 +23889,8 @@
               "exitCode",
               "dbUser",
               "tries",
-              "error"
+              "error",
+              "reason"
             ],
             "type": "object"
           },
@@ -23239,6 +24108,10 @@
                 "description": "The flow cannot be saved or run. Otherwise it is advice.",
                 "type": "boolean"
               },
+              "code": {
+                "$ref": "#/$defs/ProblemCode",
+                "description": "What kind it is, for a screen in another language. `other`: only `message` says it."
+              },
               "field": {
                 "type": [
                   "string",
@@ -23247,6 +24120,13 @@
               },
               "message": {
                 "type": "string"
+              },
+              "names": {
+                "description": "Names the message mentions, in the order of the message.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "step": {
                 "description": "The step it is about. Empty for the flow itself.",
@@ -23260,9 +24140,68 @@
               "blocks",
               "step",
               "field",
-              "message"
+              "message",
+              "code",
+              "names"
             ],
             "type": "object"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -23340,6 +24279,10 @@
                 "description": "The flow cannot be saved or run. Otherwise it is advice.",
                 "type": "boolean"
               },
+              "code": {
+                "$ref": "#/$defs/ProblemCode",
+                "description": "What kind it is, for a screen in another language. `other`: only `message` says it."
+              },
               "field": {
                 "type": [
                   "string",
@@ -23348,6 +24291,13 @@
               },
               "message": {
                 "type": "string"
+              },
+              "names": {
+                "description": "Names the message mentions, in the order of the message.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "step": {
                 "description": "The step it is about. Empty for the flow itself.",
@@ -23361,9 +24311,68 @@
               "blocks",
               "step",
               "field",
-              "message"
+              "message",
+              "code",
+              "names"
             ],
             "type": "object"
+          },
+          "ProblemCode": {
+            "oneOf": [
+              {
+                "enum": [
+                  "other",
+                  "emptySql",
+                  "valueInSql",
+                  "noProgram",
+                  "circle",
+                  "adviseConfirm",
+                  "adviseOneWrite",
+                  "adviseWriteLast"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "notBefore",
+                "description": "Names: the step the value comes from.",
+                "type": "string"
+              },
+              {
+                "const": "noStep",
+                "description": "Names: the step.",
+                "type": "string"
+              },
+              {
+                "const": "noInput",
+                "description": "Names: the input.",
+                "type": "string"
+              },
+              {
+                "const": "noConnection",
+                "description": "Names: the connection.",
+                "type": "string"
+              },
+              {
+                "const": "missingParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "unusedParam",
+                "description": "Names: the parameter.",
+                "type": "string"
+              },
+              {
+                "const": "manyStatements",
+                "description": "Names: how many.",
+                "type": "string"
+              },
+              {
+                "const": "secretName",
+                "description": "Names: the input or variable.",
+                "type": "string"
+              }
+            ]
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -23385,6 +24394,87 @@
           "problems"
         ],
         "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
+    "flow.waiting": {
+      "description": "Flows of every project that wait for the person: names and time limits only, for the window without a project.",
+      "item": {
+        "$defs": {
+          "FlowAskKind": {
+            "oneOf": [
+              {
+                "const": "confirm",
+                "description": "A `confirm` step.",
+                "type": "string"
+              },
+              {
+                "const": "command",
+                "description": "A command that an agent's flow filled with values of earlier steps.",
+                "type": "string"
+              }
+            ]
+          },
+          "FlowWaitingItem": {
+            "properties": {
+              "byAgent": {
+                "type": "boolean"
+              },
+              "expiresAt": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "$ref": "#/$defs/FlowAskKind"
+              },
+              "name": {
+                "type": "string"
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "runId": {
+                "type": "string"
+              },
+              "stepName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "runId",
+              "projectId",
+              "name",
+              "stepName",
+              "kind",
+              "byAgent",
+              "expiresAt"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Flows that wait for the person, in every project. Names and time limits only.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/FlowWaitingItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "kind": "stream",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
       },
       "roles": [
         "owner"
@@ -47118,6 +48208,188 @@
       },
       "result": {
         "$defs": {
+          "FlowCommandChange": {
+            "description": "흐름의 명령 단계가 띄우는 것.",
+            "properties": {
+              "args": {
+                "description": "한 칸이 인자 하나다.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "env": {
+                "description": "비밀 이름의 값은 가렸다.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "envFiles": {
+                "description": "경로와 내용의 지문.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "mayDownload": {
+                "description": "돌기 전에 패키지를 받을 수 있다.",
+                "type": "boolean"
+              },
+              "profile": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "program": {
+                "type": "string"
+              },
+              "runs": {
+                "description": "실제로 도는 정의(npm 스크립트 등).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secretLooking": {
+                "description": "비밀처럼 보이는 값이 적힌 그대로 있다.",
+                "type": "boolean"
+              },
+              "stdin": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "program",
+              "args",
+              "folder",
+              "profile",
+              "env",
+              "envFiles",
+              "runs",
+              "stdin",
+              "mayDownload",
+              "secretLooking"
+            ],
+            "type": "object"
+          },
+          "FlowStepChange": {
+            "description": "[`PlanChange::FlowStep`].",
+            "properties": {
+              "batch": {
+                "description": "이 목록의 항목마다 한 번씩 돈다.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "command": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FlowCommandChange"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expectRows": {
+                "description": "항목마다(목록이 없으면 한 번에) 바뀌어야 하는 행 수. 쓰기인데 없으면 몇 행이 바뀌어도 커밋한다.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "값의 자리(`${steps.<id>.…}`)가 가리키는 이름.",
+                "type": "string"
+              },
+              "message": {
+                "description": "`confirm` 단계가 묻는 말과 보이는 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "params": {
+                "description": "SQL 의 `:이름` 에 들어가는 것.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "retry": {
+                "description": "실패하면 다시 하는 횟수.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "show": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "stepKind": {
+                "description": "`query` · `command` · `confirm`.",
+                "type": "string"
+              },
+              "when": {
+                "description": "이 조건이 맞을 때만 돈다.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "writes": {
+                "description": "DB 를 바꾸는 쿼리.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "stepKind",
+              "writes",
+              "when",
+              "retry",
+              "batch",
+              "params",
+              "expectRows",
+              "command",
+              "message",
+              "show"
+            ],
+            "type": "object"
+          },
+          "FlowValue": {
+            "description": "이름과 값. 값은 적힌 글이라 `${steps.…}` 가 그대로 있을 수 있다.",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
           "McpApprovalAnswer": {
             "description": "사람의 답.",
             "oneOf": [
@@ -47253,6 +48525,40 @@
                   "args",
                   "env",
                   "secretLooking"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "흐름에 줄 입력값(25-flow-plan.md 「허락」).",
+                "properties": {
+                  "kind": {
+                    "const": "flowInputs",
+                    "type": "string"
+                  },
+                  "values": {
+                    "items": {
+                      "$ref": "#/$defs/FlowValue"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "values"
+                ],
+                "type": "object"
+              },
+              {
+                "$ref": "#/$defs/FlowStepChange",
+                "description": "흐름의 단계 하나에서 문장 밖의 것. 쿼리 단계면 바로 뒤의 [`PlanChange::Sql`] 이 그 문장이다. 화면은 줄이지 않고 보인다.",
+                "properties": {
+                  "kind": {
+                    "const": "flowStep",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
                 ],
                 "type": "object"
               },
@@ -47681,6 +48987,188 @@
       "description": "창이 떠 있는 동안 열어 두는 승인 요청 스트림(16-m5-plan M5-12). 열 때 아직 대기 중인 그 창의 요청이 먼저 온다. 프로젝트\n요청은 그 프로젝트 창에만, 프로젝트 없는 요청은 가장 최근에 앞에 있던 창 하나에 온다. `projectId` 는 그 프로젝트 창의\n연결만 줄 수 있다.",
       "item": {
         "$defs": {
+          "FlowCommandChange": {
+            "description": "흐름의 명령 단계가 띄우는 것.",
+            "properties": {
+              "args": {
+                "description": "한 칸이 인자 하나다.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "env": {
+                "description": "비밀 이름의 값은 가렸다.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "envFiles": {
+                "description": "경로와 내용의 지문.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "folder": {
+                "type": "string"
+              },
+              "mayDownload": {
+                "description": "돌기 전에 패키지를 받을 수 있다.",
+                "type": "boolean"
+              },
+              "profile": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "program": {
+                "type": "string"
+              },
+              "runs": {
+                "description": "실제로 도는 정의(npm 스크립트 등).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secretLooking": {
+                "description": "비밀처럼 보이는 값이 적힌 그대로 있다.",
+                "type": "boolean"
+              },
+              "stdin": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "program",
+              "args",
+              "folder",
+              "profile",
+              "env",
+              "envFiles",
+              "runs",
+              "stdin",
+              "mayDownload",
+              "secretLooking"
+            ],
+            "type": "object"
+          },
+          "FlowStepChange": {
+            "description": "[`PlanChange::FlowStep`].",
+            "properties": {
+              "batch": {
+                "description": "이 목록의 항목마다 한 번씩 돈다.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "command": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FlowCommandChange"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expectRows": {
+                "description": "항목마다(목록이 없으면 한 번에) 바뀌어야 하는 행 수. 쓰기인데 없으면 몇 행이 바뀌어도 커밋한다.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "값의 자리(`${steps.<id>.…}`)가 가리키는 이름.",
+                "type": "string"
+              },
+              "message": {
+                "description": "`confirm` 단계가 묻는 말과 보이는 값.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "params": {
+                "description": "SQL 의 `:이름` 에 들어가는 것.",
+                "items": {
+                  "$ref": "#/$defs/FlowValue"
+                },
+                "type": "array"
+              },
+              "retry": {
+                "description": "실패하면 다시 하는 횟수.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "show": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "stepKind": {
+                "description": "`query` · `command` · `confirm`.",
+                "type": "string"
+              },
+              "when": {
+                "description": "이 조건이 맞을 때만 돈다.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "writes": {
+                "description": "DB 를 바꾸는 쿼리.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "stepKind",
+              "writes",
+              "when",
+              "retry",
+              "batch",
+              "params",
+              "expectRows",
+              "command",
+              "message",
+              "show"
+            ],
+            "type": "object"
+          },
+          "FlowValue": {
+            "description": "이름과 값. 값은 적힌 글이라 `${steps.…}` 가 그대로 있을 수 있다.",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
           "McpApprovalAnswer": {
             "description": "사람의 답.",
             "oneOf": [
@@ -47905,6 +49393,40 @@
                   "args",
                   "env",
                   "secretLooking"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "흐름에 줄 입력값(25-flow-plan.md 「허락」).",
+                "properties": {
+                  "kind": {
+                    "const": "flowInputs",
+                    "type": "string"
+                  },
+                  "values": {
+                    "items": {
+                      "$ref": "#/$defs/FlowValue"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "values"
+                ],
+                "type": "object"
+              },
+              {
+                "$ref": "#/$defs/FlowStepChange",
+                "description": "흐름의 단계 하나에서 문장 밖의 것. 쿼리 단계면 바로 뒤의 [`PlanChange::Sql`] 이 그 문장이다. 화면은 줄이지 않고 보인다.",
+                "properties": {
+                  "kind": {
+                    "const": "flowStep",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
                 ],
                 "type": "object"
               },

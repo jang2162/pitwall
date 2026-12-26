@@ -136,6 +136,10 @@ pub enum PlanChange {
         /// 스크립트나 인자에 비밀처럼 보이는 값이 그대로 있다.
         secret_looking: bool,
     },
+    /// 흐름에 줄 입력값(25-flow-plan.md 「허락」).
+    FlowInputs { values: Vec<FlowValue> },
+    /// 흐름의 단계 하나에서 문장 밖의 것. 쿼리 단계면 바로 뒤의 [`PlanChange::Sql`] 이 그 문장이다. 화면은 줄이지 않고 보인다.
+    FlowStep(Box<FlowStepChange>),
     /// DB 에 보낼 SQL 문장들(16-m5-plan M5-18 의 `db_execute` 가 채운다 — 꼴은 메인 판정 2026-11-17, M5-14 · M5-18 이 같이
     /// 쓴다). 승인 다이얼로그(M5-14)는 문장마다 등급을 보이고, 등급이 [`SqlGrade::Destructive`] 인 문장이 하나라도 있으면
     /// 연결 이름을 쳐야 허용할 수 있다. `irreversible` 이면 「되돌릴 수 없다」 를 보인다(트랜잭션 밖에서 커밋되는 문장 — MySQL 의
@@ -155,6 +159,69 @@ pub enum PlanChange {
         keeps_on_failure: bool,
         irreversible: bool,
     },
+}
+
+/// 이름과 값. 값은 적힌 글이라 `${steps.…}` 가 그대로 있을 수 있다.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowValue {
+    pub name: String,
+    pub value: String,
+}
+
+/// [`PlanChange::FlowStep`].
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowStepChange {
+    /// 값의 자리(`${steps.<id>.…}`)가 가리키는 이름.
+    pub id: String,
+    pub name: String,
+    /// `query` · `command` · `confirm`.
+    pub step_kind: String,
+    /// DB 를 바꾸는 쿼리.
+    pub writes: bool,
+    /// 이 조건이 맞을 때만 돈다.
+    pub when: Option<String>,
+    /// 실패하면 다시 하는 횟수.
+    pub retry: u32,
+    /// 이 목록의 항목마다 한 번씩 돈다.
+    pub batch: Option<String>,
+    /// SQL 의 `:이름` 에 들어가는 것.
+    pub params: Vec<FlowValue>,
+    /// 항목마다(목록이 없으면 한 번에) 바뀌어야 하는 행 수. 쓰기인데 없으면 몇 행이 바뀌어도 커밋한다.
+    pub expect_rows: Option<u32>,
+    pub command: Option<FlowCommandChange>,
+    /// `confirm` 단계가 묻는 말과 보이는 값.
+    pub message: Option<String>,
+    pub show: Vec<String>,
+}
+
+/// 흐름의 명령 단계가 띄우는 것.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowCommandChange {
+    pub program: String,
+    /// 한 칸이 인자 하나다.
+    pub args: Vec<String>,
+    pub folder: String,
+    pub profile: Option<String>,
+    /// 비밀 이름의 값은 가렸다.
+    pub env: Vec<FlowValue>,
+    /// 경로와 내용의 지문.
+    pub env_files: Vec<FlowValue>,
+    /// 실제로 도는 정의(npm 스크립트 등).
+    pub runs: Option<String>,
+    pub stdin: Option<String>,
+    /// 돌기 전에 패키지를 받을 수 있다.
+    pub may_download: bool,
+    /// 비밀처럼 보이는 값이 적힌 그대로 있다.
+    pub secret_looking: bool,
 }
 
 /// 실행 구성 `sql` 종류의 트랜잭션 방식(`pw_run::config::SqlTransaction` 과 같은 이름 · 같은 직렬화 — pw-core 는 pw-run 에

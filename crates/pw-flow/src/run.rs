@@ -38,8 +38,12 @@ pub enum StepFailure {
     TimedOut,
     /// 사람이 멈췄다.
     Stopped,
-    /// 사람이 거부했거나 답이 오지 않았다.
+    /// 사람이 거부했다.
     Refused(String),
+    /// 답이 시한까지 오지 않았다.
+    Unanswered,
+    /// 도는 사이에 흐름이나 그것이 쓰는 것이 바뀌었다.
+    Changed(String),
     /// 다시 하지 않는다 — 바뀌었는지 알 수 없는 커밋, 도는 사이에 바뀐 파일.
     Final(String),
 }
@@ -113,6 +117,9 @@ pub trait Machinery: Send {
         timeout: Option<Duration>,
     ) -> impl Future<Output = Result<(), StepFailure>> + Send;
 
+    /// 끝난 단계의 값.
+    fn result(&mut self, step: usize, value: &Value);
+
     /// 단계의 상태가 바뀌었다.
     fn report(&mut self, report: &StepReport);
 }
@@ -153,6 +160,21 @@ pub struct StepReport {
     pub tries: u32,
     /// Why it failed. Kept in memory only: it can quote values.
     pub error: Option<String>,
+    /// The kind of failure, when Pitwall itself ended the step.
+    pub reason: Option<StepReason>,
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum StepReason {
+    TimedOut,
+    Refused,
+    /// Nobody answered in time.
+    Unanswered,
+    /// The flow or something it uses changed while it ran.
+    Changed,
 }
 
 impl StepReport {
@@ -168,6 +190,7 @@ impl StepReport {
             db_user: None,
             tries: 0,
             error: None,
+            reason: None,
         }
     }
 }
@@ -242,6 +265,7 @@ pub async fn run(
         report.elapsed_ms = Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
         match done {
             Ok(value) => {
+                machinery.result(at, &value);
                 results.insert(step.id.clone(), value);
                 report.state = StepState::Done;
                 report.error = None;
@@ -279,6 +303,13 @@ pub async fn run(
 }
 
 fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailure) -> FlowEnd {
+    report.reason = match &why {
+        StepFailure::TimedOut => Some(StepReason::TimedOut),
+        StepFailure::Refused(_) => Some(StepReason::Refused),
+        StepFailure::Unanswered => Some(StepReason::Unanswered),
+        StepFailure::Changed(_) => Some(StepReason::Changed),
+        _ => None,
+    };
     let message = match why {
         StepFailure::Stopped => {
             report.state = StepState::Stopped;
@@ -290,7 +321,10 @@ fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailu
             message
         }
         StepFailure::TimedOut => "it took longer than its time limit".to_owned(),
-        StepFailure::Refused(message) | StepFailure::Final(message) => message,
+        StepFailure::Unanswered => "nobody answered in time".to_owned(),
+        StepFailure::Refused(message)
+        | StepFailure::Changed(message)
+        | StepFailure::Final(message) => message,
     };
     report.state = StepState::Failed;
     report.error = Some(message.clone());
@@ -317,7 +351,7 @@ async fn tries(
     };
     loop {
         // 다시 할 때도 본다 — 기다리는 사이에 바뀌었을 수 있다.
-        machinery.unchanged().await.map_err(StepFailure::Final)?;
+        machinery.unchanged().await.map_err(StepFailure::Changed)?;
         if cancel.is_cancelled() {
             return Err(StepFailure::Stopped);
         }
