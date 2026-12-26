@@ -12,7 +12,7 @@
 
 import { Sidebar, SidebarItem, SidebarNav } from "@develma/ui";
 import type { UiLogger } from "@pitwall/logger";
-import type { McpWaitingRequest, Project } from "@pitwall/rpc-client";
+import type { Project } from "@pitwall/rpc-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import { Search, Star } from "lucide-react";
@@ -30,7 +30,7 @@ import { createPortal } from "react-dom";
 
 import { useAppStrings } from "../i18n/app-strings";
 import { useProjectStrings } from "../layout/strings";
-import { type BundleRow, MachineMarks, useBundleRows } from "./machines";
+import { type BundleRow, LOCAL_MACHINE, MachineMarks, useBundleRows } from "./machines";
 import { RemotePrompts } from "../checkout/remote-prompts";
 import { useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { McpConnections } from "../mcp/mcp-status";
@@ -56,16 +56,20 @@ import {
 } from "./projects";
 import {
   type ProjectNames,
+  OpenHosts,
   ProjectCells,
   RequestHistory,
   RunningNow,
+  type RunningRun,
   Section,
   useAgo,
   useProjectStates,
   useRuns,
   WaitingRequests,
 } from "./overview";
+import { type Source, useLinkedMachines } from "./linked-machines";
 import { useWelcomeStrings } from "./strings";
+import type { Asked } from "./waiting-rows";
 import { useUnheardNotice, useWaiting } from "../mcp/waiting";
 import { TabsNativeContext } from "../tabs/native";
 import { usePageVisible } from "../tabs/tab-strip";
@@ -84,7 +88,6 @@ type Flow =
 const COLUMN = "mx-auto w-full max-w-[960px]";
 
 const NO_PROJECTS: readonly Project[] = [];
-const NO_REQUESTS: readonly McpWaitingRequest[] = [];
 
 /** 웰컴 창이 UI 로그(`$STATE/logs/ui.*.log`)에 남기는 것: 네이티브 동작과 실패. */
 export type WelcomeLog = Pick<UiLogger, "info" | "warn">;
@@ -96,6 +99,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const S = useWelcomeStrings();
   // 줄은 묶음 하나다(18-m7-plan M7-11b ② — welcome/machines.tsx).
   const { rows: list, projects } = useBundleRows();
+  const bundles = useRpcQuery("bundle.list", null);
   const storage = useRpcQuery("project.storage", null);
   const banner = storageBanner(storage.data, S);
   const readOnly = banner?.readOnly === true;
@@ -132,6 +136,38 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
   const running = useRuns(overviewShown);
   const states = useProjectStates(projects.data ?? NO_PROJECTS, running, overviewShown);
   const ago = useAgo(pageVisible);
+  const machines = useLinkedMachines(overviewShown);
+  const local = useMemo<Source | undefined>(
+    () => client && { key: LOCAL_MACHINE, client },
+    [client],
+  );
+  /** 이 머신의 요청, 그다음 붙어 있는 머신마다의 요청. */
+  const asked = useMemo<Asked[]>(
+    () => [
+      ...(local ? (waiting?.requests ?? []) : []).map((request) => ({
+        request,
+        source: local!,
+        live: true,
+      })),
+      ...Object.values(machines).flatMap(({ source, live, waiting: theirs }) =>
+        source ? (theirs?.requests ?? []).map((request) => ({ request, source, live })) : [],
+      ),
+    ],
+    [local, waiting, machines],
+  );
+  const linked = useCallback(
+    (source: Source) => source.machine === undefined || machines[source.machine]?.source === source,
+    [machines],
+  );
+  const runs = useMemo<RunningRun[]>(
+    () => [
+      ...(running?.runs ?? []).map((run) => ({ run })),
+      ...Object.entries(machines).flatMap(([machine, feed]) =>
+        (feed.runs?.runs ?? []).map((run) => ({ run, machine, staleAt: feed.staleAt })),
+      ),
+    ],
+    [running, machines],
+  );
 
   const fail = useCallback(
     (what: string) => (e: unknown) => {
@@ -163,7 +199,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
 
   // 이 탭의 자리를 프로젝트로 바꾸면 웹뷰가 바뀌는 사이 대기를 보는 창이 없어질 수 있고, 그러면 기다리던 요청이 거부된다.
   const requestsWait = useRef(false);
-  requestsWait.current = (waiting?.total ?? 0) > 0;
+  requestsWait.current = asked.length > 0;
   const openWindow = useCallback(
     (args: OpenProjectWindowArgs, keep = false) => {
       const keepThisTab = keep || requestsWait.current;
@@ -353,12 +389,22 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
 
   const T = S;
   const rowOf = (id: string) => list.find((r) => r.id === id || r.project?.id === id);
+  /** 다른 머신의 프로젝트가 든 묶음. 이 창이 열 수 있는 것은 묶음이다. */
+  const bundleOf = (id: string, machine: string) =>
+    bundles.data?.find((b) => b.members.some((m) => m.machine === machine && m.projectId === id));
   const names: ProjectNames = {
-    nameOf: (id) => (id === null ? T.overview.noProject : (rowOf(id)?.name ?? id)),
-    known: (id): id is string => id !== null && rowOf(id) !== undefined,
-    goTo: (projectId) => void openWindow({ projectId }, true),
+    nameOf: (id, machine) => {
+      if (id === null) return T.overview.noProject;
+      return (machine === undefined ? rowOf(id)?.name : machines[machine]?.names.get(id)) ?? id;
+    },
+    known: (id, machine): id is string =>
+      id !== null && (machine === undefined ? rowOf(id) : bundleOf(id, machine)) !== undefined,
+    goTo: (id, machine) => {
+      const projectId = machine === undefined ? id : bundleOf(id, machine)?.id;
+      if (projectId !== undefined) void openWindow({ projectId }, true);
+    },
   };
-  const elsewhere = tab === "projects" ? 0 : (waiting?.total ?? 0);
+  const elsewhere = tab === "projects" ? 0 : asked.length;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <WelcomeToolbar
@@ -424,8 +470,9 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
         {topSlot &&
           createPortal(
             <>
-              <WaitingRequests requests={waiting?.requests ?? NO_REQUESTS} names={names} />
-              <RunningNow runs={running?.runs ?? []} names={names} ago={ago} />
+              <OpenHosts onOpen={() => setTab("remote")} />
+              <WaitingRequests asked={asked} linked={linked} names={names} />
+              <RunningNow runs={runs} names={names} ago={ago} />
               <Section title={T.nav.projects} count={list.length} />
             </>,
             topSlot,

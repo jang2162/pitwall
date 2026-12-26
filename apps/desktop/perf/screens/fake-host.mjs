@@ -80,6 +80,8 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
   const listeners = new Map();
   const conns = new Map();
   const streams = [];
+  /** 끊긴 다른 머신. */
+  const gone = new Set();
   const transformCallback = (fn, once = false) => {
     const id = nextCallback++;
     callbacks.set(id, (value) => {
@@ -107,6 +109,8 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
     }
     const rule = answers.find((a) => {
       if (a.method !== method) return false;
+      // `host` 는 다른 머신의 Host 에 연 연결의 답이다.
+      if (a.host !== conn.host) return false;
       return Object.entries(a.when ?? {}).every(
         ([k, v]) => JSON.stringify(params?.[k] ?? null) === JSON.stringify(v),
       );
@@ -139,6 +143,16 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
     for (const s of streams) if (s.method === method) s.chunk(data);
   };
 
+  /** 다른 머신과의 연결을 끊는다(장면이 부른다). */
+  window.__dropHost = (host) => {
+    gone.add(host);
+    for (const [id, conn] of conns)
+      if (conn.host === host) {
+        conns.delete(id);
+        runCallback(conn.channel, { index: conn.index++, message: { pitwallTransport: "closed" } });
+      }
+  };
+
   /** Host 의 이벤트를 보낸다(장면이 부른다). */
   window.__emit = (topic, payload, projectId = null) => {
     for (const conn of conns.values())
@@ -158,8 +172,11 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
       case "rpc_page":
         return 1;
       case "rpc_connect": {
+        const machine = args.target.member?.host ?? args.target.hostId ?? "local";
+        const host = machine === "local" ? undefined : machine;
+        if (gone.has(host)) throw new Error("unknownHost");
         const conn = nextConn++;
-        conns.set(conn, { channel: args.channel.id, index: 0, subs: new Map() });
+        conns.set(conn, { channel: args.channel.id, index: 0, subs: new Map(), host });
         return conn;
       }
       case "rpc_send": {

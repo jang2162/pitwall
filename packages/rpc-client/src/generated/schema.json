@@ -1939,6 +1939,10 @@
               "here": {
                 "description": "이 머신이 쓰는 값. 비밀이면 `null`."
               },
+              "inShared": {
+                "description": "공유 파일에 이 키가 있다.",
+                "type": "boolean"
+              },
               "key": {
                 "type": "string"
               },
@@ -1952,6 +1956,7 @@
             },
             "required": [
               "key",
+              "inShared",
               "shared",
               "here",
               "redacted"
@@ -44329,6 +44334,59 @@
                 "type": "object"
               },
               {
+                "description": "저장한 서버에 보낼 명령(24-ssh-commands-plan.md). 보낼 것 전부다 — 화면은 줄이지 않고 보인다.",
+                "properties": {
+                  "address": {
+                    "description": "실제로 붙는 주소(`사용자@호스트:포트`, 거쳐 가는 서버).",
+                    "type": "string"
+                  },
+                  "args": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "env": {
+                    "description": "`이름=값`. 비밀 이름의 값은 가렸다.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "host": {
+                    "description": "서버 목록의 이름.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "ssh",
+                    "type": "string"
+                  },
+                  "script": {
+                    "type": "string"
+                  },
+                  "secretLooking": {
+                    "description": "스크립트나 인자에 비밀처럼 보이는 값이 그대로 있다.",
+                    "type": "boolean"
+                  },
+                  "timeoutSecs": {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "host",
+                  "address",
+                  "timeoutSecs",
+                  "script",
+                  "args",
+                  "env",
+                  "secretLooking"
+                ],
+                "type": "object"
+              },
+              {
                 "description": "DB 에 보낼 SQL 문장들(16-m5-plan M5-18 의 `db_execute` 가 채운다 — 꼴은 메인 판정 2026-11-17, M5-14 · M5-18 이 같이\n쓴다). 승인 다이얼로그(M5-14)는 문장마다 등급을 보이고, 등급이 [`SqlGrade::Destructive`] 인 문장이 하나라도 있으면\n연결 이름을 쳐야 허용할 수 있다. `irreversible` 이면 「되돌릴 수 없다」 를 보인다(트랜잭션 밖에서 커밋되는 문장 — MySQL 의\nDDL 등).\n\n파일 여럿 · 트랜잭션 방식(17-m6-plan M6-09 ⑥ — 실행 구성의 `sql` 종류, M6-14 · M6-21 이 채운다): `files` 는 읽은 파일들(순서\n대로 — `sql` 글이면 비었다), 문장의 `file` 은 그 목록의 번호다. `transaction` 이 없으면 호출 하나가 트랜잭션 하나다\n(`db_execute`). `keepsOnFailure` 면 「실패해도 앞 파일 · 앞 문장이 남는다」 를 보인다(`per_file` · `none`).",
                 "properties": {
                   "connection": {
@@ -44924,6 +44982,59 @@
                   "kind",
                   "label",
                   "text"
+                ],
+                "type": "object"
+              },
+              {
+                "description": "저장한 서버에 보낼 명령(24-ssh-commands-plan.md). 보낼 것 전부다 — 화면은 줄이지 않고 보인다.",
+                "properties": {
+                  "address": {
+                    "description": "실제로 붙는 주소(`사용자@호스트:포트`, 거쳐 가는 서버).",
+                    "type": "string"
+                  },
+                  "args": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "env": {
+                    "description": "`이름=값`. 비밀 이름의 값은 가렸다.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "host": {
+                    "description": "서버 목록의 이름.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "ssh",
+                    "type": "string"
+                  },
+                  "script": {
+                    "type": "string"
+                  },
+                  "secretLooking": {
+                    "description": "스크립트나 인자에 비밀처럼 보이는 값이 그대로 있다.",
+                    "type": "boolean"
+                  },
+                  "timeoutSecs": {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "host",
+                  "address",
+                  "timeoutSecs",
+                  "script",
+                  "args",
+                  "env",
+                  "secretLooking"
                 ],
                 "type": "object"
               },

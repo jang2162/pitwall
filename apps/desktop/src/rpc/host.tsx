@@ -34,6 +34,8 @@ export function hostInvalidations(host: string): readonly InvalidationRule[] {
     rpcQueryKey(host, "i18n.get"),
     rpcQueryKey(host, "mcp.settings.get"),
     rpcQueryKey(host, "mcp.tools.list"),
+    // 원격 호스트의 명령 권한도 전역 설정이다 — 파일을 고쳐도 현황과 목록의 표지가 맞게.
+    rpcQueryKey(host, "remote.hosts.list"),
   ];
   const projects = [
     rpcQueryKey(host, "project.list"),

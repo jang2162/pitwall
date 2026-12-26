@@ -8,6 +8,7 @@ import type {
   McpRequestRow,
   McpWaitingRequest,
   Project,
+  RemoteAccess,
   RunOverview,
 } from "@pitwall/rpc-client";
 import { createRoot, type Root } from "react-dom/client";
@@ -16,6 +17,7 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
 import { bundledTranslator } from "../i18n/testing";
+import { approvalStore, dismiss, opened, resetApprovals } from "../mcp/approvals";
 import { forgetAnswer, REPEAT_PRESS_MS } from "../mcp/repeat-press";
 import { mcpStrings } from "../mcp/strings";
 import { act, endTest, it } from "../test-support/ended-test";
@@ -33,6 +35,22 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 
+/** 다른 머신 하나. 연결마다 `send` 가 바뀐다. */
+interface FarHost {
+  waiting: { id: number }[];
+  runs: unknown[];
+  details: Map<number, unknown>;
+  projects: unknown[];
+  calls: { method: string; params: never }[];
+  /** 옛 판이라 현황의 메서드를 모른다. */
+  old?: boolean;
+  /** 열린 연결의 수. */
+  opened: number;
+  closed: number;
+  push(): void;
+  drop(): void;
+}
+
 const host = vi.hoisted(() => ({
   projects: [] as unknown[],
   waiting: [] as unknown[],
@@ -47,6 +65,13 @@ const host = vi.hoisted(() => ({
   git: {} as Record<string, object | { error: object }>,
   calls: [] as { method: string; params: never }[],
   next: 1,
+  /** 이 컴퓨터가 아는 원격 호스트(`remote.hosts.list`). */
+  hosts: [] as unknown[],
+  /** 붙어 있는 다른 머신의 Host. */
+  far: {} as Record<string, FarHost>,
+  bundles: [] as unknown[],
+  /** `remote.status` 를 알린다. */
+  linkChanged: () => {},
   /** 열린 스트림: id → 메서드. 연결을 닫으면 그 연결의 것도 끝난다. */
   streams: new Map<number, string>(),
   send: (_message: object) => {},
@@ -61,8 +86,53 @@ vi.mock("../tauri-transport", async () => {
   const { DEFAULT_KEYMAP_TOML } = await import("../keymap/default-keymap");
   const { i18nState } = await import("../i18n/testing");
   return {
-    connectHost: async () => {
+    connectHost: async (target: { hostId?: string }) => {
       const [client, server] = pair();
+      const far = target.hostId === undefined ? undefined : host.far[target.hostId];
+      if (target.hostId !== undefined && target.hostId !== "local") {
+        if (!far) throw new Error("unknownHost");
+        far.opened++;
+        let stream = 0;
+        const send = (m: object) => server.send(JSON.stringify({ jsonrpc: "2.0", ...m }));
+        const now = () => ({
+          total: far.waiting.length,
+          elsewhere: 0,
+          unheard: 0,
+          requests: far.waiting,
+        });
+        far.push = () =>
+          send({ method: "stream.chunk", params: { streamId: stream, data: now() } });
+        far.drop = () => server.close();
+        server.onMessage((text) => {
+          const m = JSON.parse(text) as { id?: number; method: string; params: never };
+          far.calls.push({ method: m.method, params: m.params });
+          const reply = (result: unknown) => send({ id: m.id, result });
+          if (far.old) return send({ id: m.id, error: { code: -32601, message: "no method" } });
+          switch (m.method) {
+            case "mcp.waiting":
+            case "run.overview": {
+              const streamId = host.next++;
+              if (m.method === "mcp.waiting") stream = streamId;
+              reply({ streamId });
+              const data = m.method === "mcp.waiting" ? now() : { runs: far.runs, last: [] };
+              return send({ method: "stream.chunk", params: { streamId, data } });
+            }
+            case "project.list":
+              return reply(far.projects);
+            case "mcp.approval.open":
+              return reply(far.details.get((m.params as { id: number }).id));
+            case "mcp.approval.answer":
+              return reply(null);
+          }
+        });
+        return {
+          transport: client,
+          close: async () => {
+            far.closed++;
+            server.close();
+          },
+        };
+      }
       const mine: number[] = [];
       const send = (m: object) => server.send(JSON.stringify({ jsonrpc: "2.0", ...m }));
       host.send = send;
@@ -100,12 +170,23 @@ vi.mock("../tauri-transport", async () => {
               kind: "base",
               content: DEFAULT_KEYMAP_TOML,
             });
-          case "events.subscribe":
-            return reply({ subscriptionId: host.next++ });
+          case "events.subscribe": {
+            const subscriptionId = host.next++;
+            if (JSON.stringify(m.params).includes("remote.status"))
+              host.linkChanged = () =>
+                send({
+                  method: "events.event",
+                  params: { subscriptionId, topic: "remote.status", payload: null },
+                });
+            return reply({ subscriptionId });
+          }
+          case "remote.hosts.list":
+            return reply({ hosts: host.hosts, warnings: [] });
           case "mcp.sessions":
           case "mcp.audit.last":
-          case "bundle.list":
             return reply([]);
+          case "bundle.list":
+            return reply(host.bundles);
           case "project.list":
             return reply(host.projects);
           case "project.storage":
@@ -233,6 +314,9 @@ beforeEach(() => {
   host.refuse = undefined;
   host.history = [];
   host.git = {};
+  host.hosts = [];
+  host.far = {};
+  host.bundles = [];
   host.calls = [];
   host.streams = new Map();
   tabs = fakeTabsNative();
@@ -735,4 +819,260 @@ it("the history pages, filters, and offers no way to allow again", async () => {
   expect(historyLines()).toHaveLength(1);
   await pick("timedOut");
   expect(document.body.textContent).toContain(S.historyNoMatch);
+});
+
+/** 붙어 있는 머신 하나를 둔다. */
+function far(machine: string, requests: McpWaitingRequest[], over: Partial<FarHost> = {}): FarHost {
+  const made: FarHost = {
+    waiting: requests,
+    runs: [],
+    details: new Map(requests.map((r) => [r.id, detail(r)])),
+    projects: [{ id: "r1", name: `${machine}-app` }],
+    calls: [],
+    opened: 0,
+    closed: 0,
+    push: () => {},
+    drop: () => {},
+    ...over,
+  };
+  host.far[machine] = made;
+  host.hosts.push(remote(machine, "connected"));
+  return made;
+}
+const remote = (
+  machine: string,
+  state: "connected" | "resuming" | "reconnecting",
+  access?: RemoteAccess,
+) => ({
+  name: machine,
+  host: "192.0.2.10",
+  user: "dev",
+  port: null,
+  source: "settings",
+  machine,
+  status: { state, machine },
+  lastLink: null,
+  via: "ssh",
+  ssh: true,
+  access,
+});
+async function link(hosts: unknown[]) {
+  host.hosts = hosts;
+  await act(async () => {
+    host.linkChanged();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await advance(10);
+}
+const farLine = (machine: string, id: number) =>
+  document.querySelector<HTMLElement>(
+    `[data-testid=overview-request][data-origin=${machine}][data-request="${id}"]`,
+  );
+const inFar = (machine: string, id: number, text: string) =>
+  [...farLine(machine, id)!.querySelectorAll("button")].find((b) => b.textContent === text);
+const farAnswers = (h: FarHost) =>
+  h.calls.filter((c) => c.method === "mcp.approval.answer").map((c) => c.params);
+
+it("two machines with the same request id: each answer goes to the machine it came from", async () => {
+  const mini = far("mini", [waiting(1, { projectId: "r1", tool: "mini_tool" })]);
+  const box = far("box", [waiting(1, { projectId: "r1", tool: "box_tool" })]);
+  await mount([waiting(1, { tool: "here_tool" })]);
+  expect(lines()).toHaveLength(3);
+  // 한 목록이고, 다른 머신의 것에는 그 이름이 붙는다.
+  expect(farLine("mini", 1)!.querySelector("[data-machine=mini]")!.textContent).toBe("mini");
+  expect(farLine("mini", 1)!.textContent).toContain("mini-app");
+
+  await click(inFar("box", 1, S.view)!);
+  expect(dialog()!.textContent).toContain("box_tool");
+  expect(dialog()!.querySelector("[data-testid=mcp-approval-origin]")!.textContent).toContain(
+    "box",
+  );
+  await advance(ARM_DELAY_MS);
+  await click(choice("once"), 200);
+  expect(farAnswers(box)).toEqual([{ id: 1, answer: "once" }]);
+  expect([farAnswers(mini), answers()]).toEqual([[], []]);
+
+  await advance(REPEAT_PRESS_MS);
+  await click(inFar("mini", 1, A.deny)!);
+  expect(farAnswers(mini)).toEqual([{ id: 1, answer: "deny" }]);
+  expect([farAnswers(box).length, answers()]).toEqual([1, []]);
+});
+
+it("opens the other machine's request even when this computer has one with the same id", async () => {
+  const mini = far("mini", [waiting(1, { projectId: "r1", tool: "mini_tool" })]);
+  await mount();
+  // 이 컴퓨터의 프로젝트 없는 요청은 제 승인 창이 있다. 닫아 두었다.
+  act(() => {
+    opened(approvalStore, detail(waiting(1, { projectId: null, tool: "here_tool" })));
+    dismiss(approvalStore, 1);
+  });
+  await click(inFar("mini", 1, S.view)!);
+  expect(dialog()!.textContent).toContain("mini_tool");
+  await advance(ARM_DELAY_MS);
+  await click(choice("once"), 200);
+  expect([farAnswers(mini), answers()]).toEqual([[{ id: 1, answer: "once" }], []]);
+  act(() => resetApprovals());
+});
+
+it("offers only once for another machine even if that machine offers more", async () => {
+  const request = waiting(3, { projectId: "r1" });
+  const mini = far("mini", [request]);
+  const base = detail(request);
+  mini.details.set(3, {
+    ...base,
+    machine: "elsewhere",
+    answers: ["deny", "once", "session", "machine"],
+    plan: { ...base.plan, rules: { ...base.plan.rules, remember: { kind: "tool" } } },
+  } satisfies McpApprovalRequest);
+  await mount();
+  await click(inFar("mini", 3, S.view)!);
+  expect(
+    [...dialog()!.querySelectorAll<HTMLElement>("[data-answer]")].map((b) => b.dataset.answer),
+  ).toEqual(["deny", "once"]);
+});
+
+it("a request of a machine that disconnected cannot be answered and says so", async () => {
+  const mini = far("mini", [waiting(5, { projectId: "r1" })], {
+    runs: [
+      {
+        runId: "r",
+        projectId: "r1",
+        name: "렌더 워커",
+        kind: "process",
+        state: "running",
+        ready: null,
+        byAgent: false,
+        startedAt: Date.now(),
+      },
+    ],
+  });
+  await mount();
+  await click(inFar("mini", 5, S.view)!);
+  await advance(ARM_DELAY_MS);
+  await pointer("pointerover");
+  delete host.far.mini;
+  host.hosts = [remote("mini", "reconnecting")];
+  await act(async () => mini.drop());
+  await link(host.hosts);
+  expect(dialog()).toBeNull();
+  expect(farLine("mini", 5)!.querySelector("button")).toBeNull();
+  expect(farLine("mini", 5)!.querySelector("[role=status]")!.textContent).toBe(S.stale(S.justNow));
+  // 도는 것은 언제 것인지와 함께 남는다.
+  const run = document.querySelector("[data-testid=overview-run]")!;
+  expect(run.textContent).toContain("렌더 워커");
+  expect(run.textContent).toContain(S.stale(S.justNow));
+  expect(farAnswers(mini)).toEqual([]);
+});
+
+it("while the link resumes nothing can be answered, and the row holds presses when it is back", async () => {
+  const mini = far("mini", [waiting(6, { projectId: "r1" })]);
+  await mount();
+  await click(inFar("mini", 6, S.view)!);
+  await link([remote("mini", "resuming")]);
+  expect(dialog()).toBeNull();
+  expect(farLine("mini", 6)!.querySelector("button")).toBeNull();
+  expect(farLine("mini", 6)!.textContent).toContain(S.stale(S.justNow));
+  await link([remote("mini", "connected")]);
+  expect(mini.opened).toBe(1);
+  await click(inFar("mini", 6, A.deny)!);
+  expect(farAnswers(mini)).toEqual([]);
+  await advance(SETTLE_MS);
+  await click(inFar("mini", 6, A.deny)!);
+  expect(farAnswers(mini)).toEqual([{ id: 6, answer: "deny" }]);
+});
+
+it("after reconnecting, a request that ended meanwhile is not the new one with its id", async () => {
+  const old = far("mini", [waiting(1, { projectId: "r1", tool: "old_tool" })]);
+  await mount();
+  await click(inFar("mini", 1, S.view)!);
+  await advance(ARM_DELAY_MS);
+  const allow = choice("once");
+  await pointer("pointerover");
+  delete host.far.mini;
+  await act(async () => old.drop());
+  await link([remote("mini", "reconnecting")]);
+  // 그 머신의 Host 가 다시 떠 id 가 1 부터다.
+  const fresh = far("mini", [waiting(1, { projectId: "r1", tool: "new_tool" })]);
+  await link([remote("mini", "connected")]);
+  // 앞 요청의 창에 있던 허용은 어디에도 닿지 않는다.
+  await click(allow, 200);
+  expect([farAnswers(old), farAnswers(fresh)]).toEqual([[], []]);
+  const rows = lines().map((l) => [
+    l.textContent!.includes("old_tool"),
+    !!l.querySelector("button"),
+  ]);
+  expect(rows).toEqual([
+    [true, false],
+    [false, true],
+  ]);
+  expect(dialog()).toBeNull();
+});
+
+it("a row of another machine that moved up holds presses for a moment", async () => {
+  const mini = far("mini", [waiting(1, { projectId: "r1" }), waiting(2, { projectId: "r1" })]);
+  await mount();
+  mini.waiting = [mini.waiting[1]!];
+  await act(async () => mini.push());
+  for (let i = 0; lines().length > 1 && i < 100; i++) await advance(100);
+  expect(lines().map((l) => l.dataset.request)).toEqual(["2"]);
+  await click(inFar("mini", 2, A.deny)!);
+  expect(farAnswers(mini)).toEqual([]);
+  await advance(SETTLE_MS);
+  await click(inFar("mini", 2, A.deny)!);
+  expect(farAnswers(mini)).toEqual([{ id: 2, answer: "deny" }]);
+});
+
+it("a machine too old to answer is left out and this computer is still shown", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  far("mini", [waiting(1, { projectId: "r1" })], { old: true });
+  await mount([waiting(9)]);
+  expect(lines().map((l) => l.dataset.request)).toEqual(["9"]);
+  expect(document.querySelectorAll("[data-testid=overview-run]")).toHaveLength(0);
+  await click(inLine(9, A.deny)!);
+  expect(answers()).toEqual([{ id: 9, answer: "deny" }]);
+});
+
+it("connects only to machines that are already linked, and leaves when the page goes", async () => {
+  const mini = far("mini", []);
+  host.hosts.push(remote("box", "reconnecting"));
+  await mount();
+  expect(mini.opened).toBe(1);
+  expect(called("remote.connect")).toEqual([]);
+  expect(mini.closed).toBe(0);
+  act(() => root!.unmount());
+  root = undefined;
+  await vi.advanceTimersByTimeAsync(0);
+  expect([mini.opened, mini.closed]).toEqual([1, 1]);
+});
+
+it("goes to the project of another machine through its bundle, and offers it only then", async () => {
+  far("mini", [waiting(1, { projectId: "r1" }), waiting(2, { projectId: "r2" })]);
+  host.bundles = [
+    {
+      id: "b-1",
+      name: "app",
+      favorite: false,
+      tags: [],
+      openedAt: null,
+      implicit: false,
+      members: [{ machine: "mini", projectId: "r1" }],
+    },
+  ];
+  await mount();
+  expect(inFar("mini", 2, S.goTo)).toBeUndefined();
+  await click(inFar("mini", 1, S.goTo)!);
+  expect(native.openProjectBeside).toHaveBeenCalledWith({ projectId: "b-1" });
+});
+
+it("names the hosts where agents run commands without approval", async () => {
+  const never = { production: false, agent: true, agentApproval: "never" } as const;
+  host.hosts = [
+    remote("cache-1", "reconnecting", never),
+    remote("db-prod", "reconnecting", { ...never, production: true }),
+    remote("staging", "reconnecting", { ...never, agentApproval: "saved" }),
+  ];
+  await mount();
+  const line = document.querySelector("[data-testid=overview-open-hosts]")!;
+  expect(line.textContent).toContain(S.openHosts);
+  expect([...line.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["cache-1"]);
 });

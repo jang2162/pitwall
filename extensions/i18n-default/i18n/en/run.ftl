@@ -438,3 +438,33 @@ run-history-log-failed = Could not load the log. { $error }
 run-history-more = Show more
 run-history-config-gone = This configuration no longer exists, so it can’t be run again
 run-editor-ready-port-invalid = Enter a number from 1 to 65535.
+
+## 실행 구성 `ssh`(docs/design/24-ssh-commands-plan.md)
+run-editor-ssh-host = Remote host
+run-editor-ssh-host-hint = A host saved in settings.toml. The address is not stored in this file.
+# $name: 호스트 이름
+run-editor-ssh-production = { $name } (production)
+run-editor-ssh-script = Script
+run-editor-ssh-script-hint = The host’s sh runs it once. Refer to arguments as "$1", "$2".
+run-editor-ssh-args-hint = One per line. Spaces and quotes are passed as they are.
+run-editor-ssh-timeout = Time limit
+run-editor-ssh-hint = Sends a command once to a saved remote host. Not for servers that keep running.
+run-confirm-ssh-production = This sends a command to a production server. Check the content and address.
+# $name: 호스트 이름
+run-confirm-ssh-title = Send a command to “{ $name }”
+
+## 머신별 값 비교(src/run/places.tsx)
+run-places-open = Compare values by machine…
+run-places-title = Compare values by machine
+run-places-hint = Shows only values changed in personal files (*.local.toml). Secret values are not shown.
+run-places-setting = Setting
+run-places-shared = Shared value
+run-places-same = Uses shared value
+run-places-none = None
+run-places-secret = Secret value
+run-places-unknown-host = Host not saved
+run-places-close = Close
+run-places-empty = No values changed by machine
+run-places-loading = Loading…
+# $message: 오류 문장
+run-places-failed = Could not load: { $message }

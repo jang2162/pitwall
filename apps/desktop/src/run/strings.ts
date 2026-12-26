@@ -229,6 +229,37 @@ export function runStrings(t: Translate) {
       run: t("run-confirm-run"),
       cancel: t("run-confirm-cancel"),
     },
+    /** 구성 `ssh` 의 칸. */
+    ssh: {
+      host: t("run-editor-ssh-host"),
+      hostHint: t("run-editor-ssh-host-hint"),
+      production: (name: string) => t("run-editor-ssh-production", { name }),
+      script: t("run-editor-ssh-script"),
+      scriptHint: t("run-editor-ssh-script-hint"),
+      argsHint: t("run-editor-ssh-args-hint"),
+      timeout: t("run-editor-ssh-timeout"),
+      hint: t("run-editor-ssh-hint"),
+    },
+    confirmSsh: {
+      production: t("run-confirm-ssh-production"),
+      title: (name: string) => t("run-confirm-ssh-title", { name }),
+    },
+    /** 머신별 값 비교(places.tsx). */
+    places: {
+      open: t("run-places-open"),
+      title: t("run-places-title"),
+      hint: t("run-places-hint"),
+      setting: t("run-places-setting"),
+      shared: t("run-places-shared"),
+      same: t("run-places-same"),
+      none: t("run-places-none"),
+      secret: t("run-places-secret"),
+      unknownHost: t("run-places-unknown-host"),
+      close: t("run-places-close"),
+      empty: t("run-places-empty"),
+      loading: t("run-places-loading"),
+      failed: (message: string) => t("run-places-failed", { message }),
+    },
     /** 구성 편집(M6-07 ③ — config-editor.tsx). */
     editor: {
       titleNew: t("run-editor-title-new"),

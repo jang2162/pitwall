@@ -50,6 +50,8 @@ pub struct ConfigPlaceFile {
 #[serde(rename_all = "camelCase")]
 pub struct ConfigPlaceValue {
     pub key: String,
+    /// 공유 파일에 이 키가 있다.
+    pub in_shared: bool,
     /// 공유 파일의 값. 없거나 비밀이면 `null`.
     #[specta(type = pw_rpc::JsonValue)]
     pub shared: Value,
@@ -141,6 +143,7 @@ fn file(id: &str, layers: &[LayerValue]) -> Option<ConfigPlaceFile> {
              }| {
                 let before = shared_entries.iter().find(|e| e.key == key);
                 ConfigPlaceValue {
+                    in_shared: before.is_some(),
                     shared: before.map(|e| e.value.clone()).unwrap_or_default(),
                     redacted: redacted || before.is_some_and(|e| e.redacted),
                     here: value,
@@ -195,7 +198,7 @@ mod tests {
             ),
             (
                 "run/api.local.toml",
-                "name = \"api\"\n[env]\nPORT = \"4000\"\nAPI_TOKEN = \"mine-t\"\n",
+                "name = \"api\"\n[env]\nPORT = \"4000\"\nAPI_TOKEN = \"mine-t\"\nMY_TOKEN = \"mine-only\"\n",
             ),
             ("run/plain.toml", "name = \"plain\"\n"),
             ("run/mine.local.toml", "name = \"mine\"\n"),
@@ -219,7 +222,7 @@ mod tests {
             .unwrap()
             .id;
         let got = serde_json::to_value(places(&paths, &registry, &id).unwrap()).unwrap();
-        let value = |key: &str, shared: Value, here: Value, redacted: bool| json!({"key": key, "shared": shared, "here": here, "redacted": redacted});
+        let value = |key: &str, shared: Value, here: Value, redacted: bool| json!({"key": key, "inShared": redacted || !shared.is_null(), "shared": shared, "here": here, "redacted": redacted});
         assert_eq!(
             got,
             json!({"files": [
@@ -227,6 +230,7 @@ mod tests {
                     value("ssh_tunnel.host_ref", json!("a"), json!("b"), false)]},
                 {"id": "run/api", "onlyHere": false, "values": [
                     value("env.API_TOKEN", Value::Null, Value::Null, true),
+                    {"key": "env.MY_TOKEN", "inShared": false, "shared": null, "here": null, "redacted": true},
                     value("env.PORT", json!("3000"), json!("4000"), false)]},
                 {"id": "run/mine", "onlyHere": true, "values": [
                     value("name", Value::Null, json!("mine"), false)]},

@@ -2938,6 +2938,8 @@ export type ConfigPlaceFile = {
 
 export type ConfigPlaceValue = {
 	key: string,
+	/**  공유 파일에 이 키가 있다. */
+	inShared: boolean,
 	/**  공유 파일의 값. 없거나 비밀이면 `null`. */
 	shared: JsonValue,
 	/**  이 머신이 쓰는 값. 비밀이면 `null`. */
@@ -10487,6 +10489,16 @@ export type PlanChange =
 { kind: "file"; path: string; before: string | null; after: string | null } | 
 /**  이름 붙은 글(SQL 문장 · 명령 정의 등). */
 { kind: "text"; label: string; text: string } | 
+/**  저장한 서버에 보낼 명령(24-ssh-commands-plan.md). 보낼 것 전부다 — 화면은 줄이지 않고 보인다. */
+{ kind: "ssh"; 
+/**  서버 목록의 이름. */
+host: string; 
+/**  실제로 붙는 주소(`사용자@호스트:포트`, 거쳐 가는 서버). */
+address: string; timeoutSecs: number; script: string; args: string[]; 
+/**  `이름=값`. 비밀 이름의 값은 가렸다. */
+env: string[]; 
+/**  스크립트나 인자에 비밀처럼 보이는 값이 그대로 있다. */
+secretLooking: boolean } | 
 /**
  *  DB 에 보낼 SQL 문장들(16-m5-plan M5-18 의 `db_execute` 가 채운다 — 꼴은 메인 판정 2026-11-17, M5-14 · M5-18 이 같이
  *  쓴다). 승인 다이얼로그(M5-14)는 문장마다 등급을 보이고, 등급이 [`SqlGrade::Destructive`] 인 문장이 하나라도 있으면

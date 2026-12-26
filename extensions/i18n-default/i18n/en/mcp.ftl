@@ -339,3 +339,12 @@ mcp-clients-stale = The settings changed while you were looking. Here is the new
 # $error: why writing failed
 mcp-clients-apply-failed = Could not write: { $error }
 mcp-clients-done = Done.
+
+## 승인 창의 SSH 명령(docs/design/24-ssh-commands-plan.md)
+mcp-approval-ssh-host = Remote host
+mcp-approval-ssh-address = Address
+mcp-approval-ssh-timeout = Time limit
+mcp-approval-ssh-seconds = { $count } s
+mcp-approval-ssh-script = Script
+mcp-approval-ssh-args = Arguments
+mcp-approval-ssh-env = Environment variables

@@ -95,6 +95,15 @@ export function mcpStrings(t: Translate) {
       notifyBody: t("mcp-waiting-notify-body"),
     },
     approval: {
+      ssh: {
+        host: t("mcp-approval-ssh-host"),
+        address: t("mcp-approval-ssh-address"),
+        timeout: t("mcp-approval-ssh-timeout"),
+        seconds: (count: number) => t("mcp-approval-ssh-seconds", { count }),
+        script: t("mcp-approval-ssh-script"),
+        args: t("mcp-approval-ssh-args"),
+        env: t("mcp-approval-ssh-env"),
+      },
       title: t("mcp-approval-title"),
       notThisProject: t("mcp-approval-not-this-project"),
       agent: t("mcp-approval-agent"),

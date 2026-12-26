@@ -1,9 +1,25 @@
-import type { McpWaitingRequest } from "@pitwall/rpc-client";
+import type { McpWaitingRequest, RpcClient } from "@pitwall/rpc-client";
 import { expect, it } from "vitest";
 
-import { dropGone, LINGER_MS, mergeRows, SETTLE_MS, settled } from "./waiting-rows";
+import type { Source } from "./linked-machines";
+import {
+  answerable,
+  type Asked,
+  dropGone,
+  LINGER_MS,
+  mergeRows,
+  SETTLE_MS,
+  settled,
+} from "./waiting-rows";
 
-const request = (id: number) => ({ id }) as McpWaitingRequest;
+const source = (key: string): Source => ({ key, client: {} as RpcClient });
+const HERE = source("local");
+const from = (at: Source, id: number, live = true): Asked => ({
+  request: { id } as McpWaitingRequest,
+  source: at,
+  live,
+});
+const request = (id: number) => from(HERE, id);
 const ids = (rows: ReturnType<typeof mergeRows>) =>
   rows.map((r) => (r.goneAt === undefined ? r.request.id : -r.request.id));
 
@@ -28,4 +44,27 @@ it("drops an ended row only when nobody is on the list, and holds presses on wha
   expect(press(later + SETTLE_MS)).toBe(true);
   // 키보드는 포커스한 줄을 누른다.
   expect(press(later, 0)).toBe(true);
+});
+
+it("tells the same id from two connections apart", () => {
+  const [mini, again] = [source("mini#1"), source("mini#2")];
+  const both = mergeRows([], [from(HERE, 1), from(mini, 1)], 0);
+  expect(new Set(both.map((r) => r.key)).size).toBe(2);
+  // 다시 붙은 연결의 같은 id 는 새 요청이다 — 앞 줄은 끝난 채로 남고 맨 아래에 붙는다.
+  const next = mergeRows(both, [from(HERE, 1), from(again, 1)], 10);
+  expect(next.map((r) => [r.key, r.goneAt])).toEqual([
+    ["local/1", undefined],
+    ["mini#1/1", 10],
+    ["mini#2/1", undefined],
+  ]);
+});
+
+it("a row whose link resumes cannot be answered, and holds presses when it can again", () => {
+  const mini = source("mini#1");
+  const rows = mergeRows([], [from(mini, 1)], 0);
+  const [paused] = mergeRows(rows, [from(mini, 1, false)], 1000);
+  expect([paused!.goneAt, answerable(paused!)]).toEqual([undefined, false]);
+  const [back] = mergeRows([paused!], [from(mini, 1)], 2000);
+  expect(answerable(back!)).toBe(true);
+  expect(settled(back!, { timeStamp: 2000 + SETTLE_MS - 1, detail: 1 })).toBe(false);
 });

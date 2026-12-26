@@ -49,6 +49,11 @@ export function canWaitReady(type: string): boolean {
   return !NO_READY.includes(type);
 }
 
+/** 이 컴퓨터에서 도는 것에만 있는 칸(`cwd` · `before` · `ready` · `debug`)을 쓰는가. 원격 호스트에 한 번 보내는 명령은 쓰지 않는다 — 보내면 Host 가 거절한다. */
+export function runsHere(type: string): boolean {
+  return type !== "ssh";
+}
+
 /** 그 종류의 칸을 편집기가 그리는 차례로. 스키마는 글자 차례라 `command` 의 인수가 프로그램보다 앞에 온다. */
 export function shownFields(kind: RunKindSpec): RunFieldSpec[] {
   return [...kind.fields].sort((a, b) => Number(b.key === "program") - Number(a.key === "program"));
@@ -229,31 +234,45 @@ const lines = (text: string) =>
     .filter((l) => l !== "");
 
 /**
+ * `ssh` 의 인수: 한 줄이 인수 하나이고 앞뒤 공백도 그 값이다. 줄바꿈이 든 인수는 이 칸에 적을 수 없으므로, 고치지 않았으면 있던 목록을 그대로
+ * 보낸다.
+ */
+function sshArgs(raw: string, kept: RunConfig | undefined): string[] {
+  const before = kept?.type === "ssh" ? (kept.args ?? []) : [];
+  if (kindValue(before) === raw) return before;
+  const args = raw.split("\n");
+  if (args.at(-1) === "") args.pop();
+  return args;
+}
+
+/**
  * 폼 → 구성. 고른 종류의 칸만 보낸다(종류를 바꾸면 앞 종류의 칸은 빠진다). `kept` 는 편집을 시작한 구성 — 폼 밖의 칸(프로필 ·
  * `[debug]`)을 그대로 넘긴다.
  */
 export function configOf(form: RunConfigForm, schema: RunFormSchema, kept?: RunConfig): RunConfig {
   const spec = schema.kinds.find((k) => k.type === form.type);
+  const here = runsHere(form.type);
   const out: Record<string, unknown> = {
     name: form.name.trim(),
     type: form.type,
-    cwd: form.cwd.trim() === "" ? null : form.cwd.trim(),
+    cwd: here && form.cwd.trim() !== "" ? form.cwd.trim() : null,
     env: Object.fromEntries(
       form.env.filter((v) => v.name.trim() !== "").map((v) => [v.name.trim(), v.value]),
     ),
     envFile: lines(form.envFile),
-    before: lines(form.before),
+    before: here ? lines(form.before) : [],
   };
   const ready = readyOf(form);
   // 없던 칸은 보내지 않는다. 있던 것을 지웠으면 `null` 로 알린다.
   if (ready !== null || kept?.ready !== undefined) out.ready = ready;
   for (const key of KEPT) {
     const value = (kept as unknown as Record<string, unknown> | undefined)?.[key];
-    if (value !== undefined) out[key] = value;
+    if (value !== undefined && (here || key !== "debug")) out[key] = value;
   }
   for (const field of spec?.fields ?? []) {
     const raw = form.kind[field.key] ?? "";
-    if (field.kind === "list") out[field.key] = lines(raw);
+    if (form.type === "ssh" && field.key === "args") out.args = sshArgs(raw, kept);
+    else if (field.kind === "list") out[field.key] = lines(raw);
     else if (raw.trim() === "") {
       if (field.nullable) out[field.key] = null;
     } else out[field.key] = raw;

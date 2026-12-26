@@ -432,3 +432,33 @@ run-history-log-failed = 로그를 불러오지 못했습니다. { $error }
 run-history-more = 더 보기
 run-history-config-gone = 이 구성이 더 이상 없어 다시 실행할 수 없습니다
 run-editor-ready-port-invalid = 1~65535 사이의 숫자를 입력하세요.
+
+## 실행 구성 `ssh`(docs/design/24-ssh-commands-plan.md)
+run-editor-ssh-host = 원격 호스트
+run-editor-ssh-host-hint = settings.toml에 등록한 호스트입니다. 주소는 이 파일에 저장하지 않습니다.
+# $name: 호스트 이름
+run-editor-ssh-production = { $name }(운영)
+run-editor-ssh-script = 스크립트
+run-editor-ssh-script-hint = 원격 호스트의 sh가 한 번 실행합니다. 인수는 "$1", "$2"로 사용하세요.
+run-editor-ssh-args-hint = 한 줄에 하나씩. 공백과 따옴표도 그대로 전달합니다.
+run-editor-ssh-timeout = 시간 제한
+run-editor-ssh-hint = 등록한 원격 호스트에 명령을 한 번 보냅니다. 계속 실행되는 서버에는 사용할 수 없습니다.
+run-confirm-ssh-production = 운영 서버에 명령을 보냅니다. 내용과 주소를 확인하세요.
+# $name: 호스트 이름
+run-confirm-ssh-title = ‘{ $name }’에 명령을 보냅니다
+
+## 머신별 값 비교(src/run/places.tsx)
+run-places-open = 머신별 값 비교…
+run-places-title = 머신별 값 비교
+run-places-hint = 개인 파일(*.local.toml)에서 바꾼 값만 표시합니다. 비밀 값은 표시하지 않습니다.
+run-places-setting = 설정
+run-places-shared = 공유 값
+run-places-same = 공유 값 사용
+run-places-none = 없음
+run-places-secret = 비밀 값
+run-places-unknown-host = 등록되지 않은 호스트
+run-places-close = 닫기
+run-places-empty = 머신별로 바꾼 값이 없습니다
+run-places-loading = 불러오는 중…
+# $message: 오류 문장
+run-places-failed = 불러오지 못했습니다: { $message }

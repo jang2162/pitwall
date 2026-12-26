@@ -154,9 +154,9 @@ A configuration with `before = ["database"]` then starts when the port accepts c
 
 If the server ends first or the time runs out, the rest does not start. Pitwall uses a server that already runs, and never restarts one by itself. When a server ends without being stopped, you get a notification with a **Rerun** button.
 
-### Send a command to a server
+### Send a command to a remote host
 
-Save the server in your own `settings.toml`. A `[[remote_hosts]]` entry in a project file has no effect.
+Save the host in your own `settings.toml`. A `[[remote_hosts]]` entry in a project file has no effect.
 
 ```toml
 [[remote_hosts]]
@@ -164,7 +164,7 @@ nickname = "staging"
 host = "staging"          # a name from ~/.ssh/config, or an address
 ```
 
-Then add a configuration of type `ssh`:
+Then add a run configuration of type `ssh` in **Edit configurations…**, or write it yourself:
 
 ```toml
 schema = 1
@@ -176,17 +176,25 @@ args = ["/var/lib"]
 timeout = "30s"
 ```
 
-The server's `sh` runs the script once, whatever the login shell is. Put values in `args` or `env`: they arrive unchanged. `timeout` goes from `1s` to `1h` and is `60s` by default. Stopping the run ends the command on the server. If Pitwall cannot confirm that, the run says that it may still be running.
+The host's `sh` runs the script once, whatever the login shell is. Put values in `args` or `env`: they arrive unchanged. `timeout` goes from `1s` to `1h` and is `60s` by default. Stopping the run ends the command on the host. If Pitwall cannot confirm that, the run says that it may still be running.
 
-| Key of `[[remote_hosts]]` | Default | Description |
+Pitwall shows the address, the script and the arguments before the first run, and again when any of them changes. For a production server it asks every time.
+
+To mark a production server or open a host to agents, open a new tab, select **Remote Hosts**, and select **Command access…** on the host. See [Commands on remote hosts](how-to/connect-an-agent.md#commands-on-remote-hosts). Pitwall saves your choices in `settings.toml`:
+
+| Key of `[[remote_hosts]]` | Default | In **Command access…** |
 | --- | --- | --- |
-| `production` | `false` | You confirm every command, and agents are blocked |
-| `agent` | `false` | Agents see the name of the server and can send commands. See [Commands on servers](how-to/connect-an-agent.md#commands-on-servers) |
-| `agent_approval` | `"ask"` | When Pitwall asks you: `ask`, `saved`, `session` or `never` |
+| `production` | `false` | **Production server** |
+| `agent` | `false` | **Allow commands from agents** |
+| `agent_approval` | `"ask"` | **Approval**: `ask`, `saved`, `session` or `never` |
 
 An `ssh` configuration cannot be a step of `before` or of a compound configuration. Pitwall 0.3.0-preview.1 and earlier cannot use `ssh` configurations.
 
-An SSH tunnel of a database connection can also use the name of a saved server.
+An SSH tunnel of a database connection can also use the name of a saved host.
+
+### Compare values between machines
+
+A personal file (`*.local.toml`) can change a run configuration or a database connection on one machine only. To see these values side by side, open **Edit configurations…** and select **Compare values by machine…**. The table has this computer and the machines of the project that are connected. It shows that a secret value exists, but not the value.
 
 ## Run history
 

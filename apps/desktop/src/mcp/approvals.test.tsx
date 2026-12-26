@@ -1335,3 +1335,45 @@ it("with 5,000 statements the clock tick does not redraw the statement list", as
   expect(button("once")!.disabled).toBe(false);
   expect(drawn.mock.calls.length).toBe(first);
 });
+
+it("a command for a server shows the address, the whole script and every argument, with hidden characters marked", async () => {
+  const f = await mount();
+  // 다른 변경의 상한(BLOCK_CHARS)보다 길다.
+  const script = `${"echo padding\n".repeat(3000)}rm -rf "$1"\u202e`;
+  const long = `/${"x".repeat(400)}end`;
+  await f.push(
+    open(
+      request({
+        tool: "ssh_run",
+        plan: {
+          ...request().plan,
+          changes: [
+            {
+              kind: "ssh",
+              host: "staging",
+              address: "deploy@192.0.2.20:22",
+              timeoutSecs: 60,
+              script,
+              args: ["/var/log/billing api", "*.log\u200b", long],
+              env: ["API_TOKEN=•••• (sha256 1a2b3c4d)"],
+              secretLooking: true,
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  expect(text("mcp-approval-ssh-host")).toBe("staging");
+  expect(text("mcp-approval-ssh-address")).toBe("deploy@192.0.2.20:22");
+  expect(text("mcp-approval-ssh-script")).toBe(script.replace("\u202e", "⟨U+202E⟩"));
+  const args = [...dialog()!.querySelectorAll("[data-testid=mcp-approval-ssh-arg]")];
+  expect(args.map((a) => a.textContent)).toEqual(["/var/log/billing api", "*.log⟨U+200B⟩", long]);
+  expect(dialog()!.querySelectorAll("[data-testid=mcp-approval-ssh-arg-invisible]")).toHaveLength(
+    1,
+  );
+  expect(dialog()!.textContent).toContain(T.ssh.seconds(60));
+  expect(text("mcp-approval-ssh-env")).toContain("API_TOKEN=••••");
+  expect(dialog()!.querySelector("[data-testid=mcp-approval-ssh-secret]")).not.toBeNull();
+  // 바뀔 것의 목록이 아니다.
+  expect(dialog()!.textContent).not.toContain(T.changes(1));
+});

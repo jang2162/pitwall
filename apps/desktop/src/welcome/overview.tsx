@@ -24,6 +24,7 @@ import { ArrowUp, Bot, ExternalLink, FileDiff, GitBranch, Play, TriangleAlert } 
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 
+import { MachineMark } from "../checkout/machine-mark";
 import { useI18n } from "../i18n/i18n-provider";
 import { agentLine } from "../mcp/agent-text";
 import { ApprovalDialog, clock } from "../mcp/approval-dialog";
@@ -31,7 +32,6 @@ import { useApprovalClock } from "../mcp/approvals-host";
 import {
   approvalStore,
   type ApprovalStore,
-  closed,
   createApprovalStore,
   currentRequest,
   opened,
@@ -47,7 +47,16 @@ import { rpcQueryKey } from "../rpc/queries";
 import { useRunStrings } from "../run/strings";
 import { Button } from "../ui/button";
 import { useWelcomeStrings } from "./strings";
-import { dropGone, mergeRows, settled, type WaitingRow } from "./waiting-rows";
+import type { Source } from "./linked-machines";
+import { runsUnasked } from "./remote-access";
+import {
+  answerable,
+  type Asked,
+  dropGone,
+  mergeRows,
+  settled,
+  type WaitingRow,
+} from "./waiting-rows";
 
 /** 현황에서 연 요청. 프로젝트 없는 요청의 승인 창(App.tsx)은 이것이 떠 있는 동안 기다린다. */
 export const overviewApprovals = createApprovalStore();
@@ -141,23 +150,48 @@ export function Section({
   );
 }
 
-/** 프로젝트의 이름과 가는 길. 레지스트리에서 지운 프로젝트의 요청 · 기록이 남아 있을 수 있다. */
+/** 프로젝트의 이름과 가는 길. `machine` 은 다른 머신의 프로젝트일 때 그 머신이다. 레지스트리에서 지운 프로젝트의 요청 · 기록이 남아 있을 수 있다. */
 export interface ProjectNames {
-  nameOf(projectId: string | null): string;
-  known(projectId: string | null): projectId is string;
+  nameOf(projectId: string | null, machine?: string): string;
+  known(projectId: string | null, machine?: string): projectId is string;
   /** 이 화면을 남기고 그 프로젝트의 탭을 연다. */
-  goTo(projectId: string): void;
+  goTo(projectId: string, machine?: string): void;
 }
 
 const reasonOf = (error: unknown) => (error as { data?: { reason?: string } }).data?.reason;
 
+/** 에이전트가 승인 없이 명령을 보낼 수 있는 원격 호스트. 없으면 그리지 않는다. 누르면 원격 호스트 목록으로 간다. */
+export function OpenHosts({ onOpen }: { onOpen(): void }) {
+  const S = useWelcomeStrings().overview;
+  const hosts = useRpcQuery("remote.hosts.list", null).data?.hosts ?? [];
+  const open = hosts.filter((h) => runsUnasked(h.access));
+  if (open.length === 0) return null;
+  return (
+    <p
+      data-testid="overview-open-hosts"
+      className="flex flex-wrap items-center gap-x-2 px-3 pt-3 text-ui-sm"
+    >
+      <TriangleAlert size={13} aria-hidden className="flex-none text-ui-warning" />
+      <span>{S.openHosts}:</span>
+      {open.map((h) => (
+        <Button key={h.name} variant="ghost" onClick={onOpen}>
+          {h.name}
+        </Button>
+      ))}
+    </p>
+  );
+}
+
 /** 기다리는 요청. 없으면 그리지 않는다. */
 export function WaitingRequests({
-  requests,
+  asked,
+  linked,
   names,
   armDelayMs,
 }: {
-  requests: readonly McpWaitingRequest[];
+  asked: readonly Asked[];
+  /** 요청이 온 그 연결이 아직 열려 있는가. */
+  linked(source: Source): boolean;
   names: ProjectNames;
   /** 허용 버튼을 잠그는 시간. 시험만 바꾼다. */
   armDelayMs?: number;
@@ -165,80 +199,114 @@ export function WaitingRequests({
   const { client } = useHost();
   const S = useWelcomeStrings().overview;
   const [rows, setRows] = useState<readonly WaitingRow[]>([]);
+  const latest = useRef(rows);
+  latest.current = rows;
   /** 요청이 어떻게 끝났는가. 모르는 동안은 없다. */
-  const [ends, setEnds] = useState<ReadonlyMap<number, string>>(new Map());
+  const [ends, setEnds] = useState<ReadonlyMap<string, string>>(new Map());
   const [failure, setFailure] = useState<string>();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const now = useNow(1000, rows.length > 0);
   /** 누름을 보냈고 답이 오지 않은 요청. */
-  const busy = useRef(new Set<number>());
+  const busy = useRef(new Set<string>());
   useApprovalClock(overviewApprovals);
   const shown = useStore(overviewApprovals);
+  // 저장소에는 하나만 넣는다 — 그 id 는 다른 머신의 요청과 겹칠 수 있어, 누구의 것인지는 줄의 열쇠로 안다.
+  const front = useRef<string>(undefined);
   const current = currentRequest(shown);
+  const currentRow = current && rows.find((r) => r.key === front.current);
 
-  const end = useCallback((id: number, how: string) => setEnds((m) => new Map(m).set(id, how)), []);
+  const end = useCallback(
+    (key: string, how: string) => setEnds((m) => new Map(m).set(key, how)),
+    [],
+  );
+  const closeDialog = useCallback((key?: string) => {
+    if (key !== undefined && front.current !== key) return;
+    front.current = undefined;
+    resetApprovals(overviewApprovals);
+  }, []);
 
-  useEffect(() => setRows((r) => mergeRows(r, requests, performance.now())), [requests]);
+  useEffect(() => setRows((r) => mergeRows(r, asked, performance.now())), [asked]);
   const held = hovered || focused;
   useEffect(() => setRows((r) => dropGone(r, held, performance.now())), [held, now]);
 
   // 연결이 바뀌면 이 화면이 열어 둔 요청은 그 연결의 것이 아니다.
-  useEffect(() => () => resetApprovals(overviewApprovals), [client]);
+  useEffect(() => () => closeDialog(), [client, closeDialog]);
 
-  // 남이 끝낸 요청: 승인 창을 내리고 이유를 묻는다. 끝난 요청은 열리지 않고 이유만 온다.
+  // 남이 끝낸 요청: 승인 창을 내리고 이유를 묻는다. 끝난 요청은 열리지 않고 이유만 온다. 연결이 끊긴 것이면 물을 곳이 없다.
   useEffect(() => {
-    if (!client) return;
     for (const row of rows) {
-      const { id } = row.request;
-      if (row.goneAt === undefined) continue;
-      closed(overviewApprovals, id);
-      if (ends.has(id) || busy.current.has(id)) continue;
-      busy.current.add(id);
-      client
-        .call("mcp.approval.open", { id })
+      const { key, source, request } = row;
+      if (answerable(row)) continue;
+      closeDialog(key);
+      if (row.goneAt === undefined || ends.has(key)) continue;
+      if (!linked(source)) {
+        end(key, S.stale(S.justNow));
+        continue;
+      }
+      if (busy.current.has(key)) continue;
+      busy.current.add(key);
+      source.client
+        .call("mcp.approval.open", { id: request.id })
         .then(
           () => undefined,
-          (error: unknown) => end(id, reasonOf(error) === "answered" ? S.answered : S.ended),
+          (error: unknown) => end(key, reasonOf(error) === "answered" ? S.answered : S.ended),
         )
-        .finally(() => busy.current.delete(id));
+        .finally(() => busy.current.delete(key));
     }
-  }, [client, rows, ends, end, S]);
+  }, [rows, ends, end, linked, closeDialog, S]);
 
   if (!client) return null;
 
   /** 요청이 끝나 있었으면 그 줄에, 아니면 목록 아래에 알린다. */
-  const failed = (id: number) => (error: unknown) => {
+  const failed = (key: string) => (error: unknown) => {
     const reason = reasonOf(error);
     if (reason === "answered" || reason === "ended")
-      end(id, reason === "answered" ? S.answered : S.ended);
+      end(key, reason === "answered" ? S.answered : S.ended);
     else {
-      setEnds((m) => new Map([...m].filter(([key]) => key !== id)));
+      setEnds((m) => new Map([...m].filter(([other]) => other !== key)));
       setFailure(S.answerFailed);
     }
   };
-  const open = (id: number, press: Press) => {
-    if (busy.current.has(id)) return;
+  const open = ({ key, source, request: { id } }: WaitingRow, press: Press) => {
+    if (busy.current.has(key)) return;
     setFailure(undefined);
     // 이어진 둘째 누름이 같은 자리에 뜬 창의 [거부] 에 닿아도 답이 아니다.
     answeredWith(press);
-    // 이 화면이 받은 프로젝트 없는 요청은 그 승인 창이 이미 있다.
-    if (approvalStore.getState().requests.some((r) => r.id === id)) {
+    // 이 화면이 받은 프로젝트 없는 요청은 그 승인 창이 이미 있다. 그 저장소는 이 머신의 것이다.
+    if (
+      source.machine === undefined &&
+      approvalStore.getState().requests.some((r) => r.id === id)
+    ) {
       reveal(approvalStore, id);
       return;
     }
-    busy.current.add(id);
-    client
+    busy.current.add(key);
+    source.client
       .call("mcp.approval.open", { id })
-      .then((request: McpApprovalRequest) => void opened(overviewApprovals, request))
-      .catch(failed(id))
-      .finally(() => busy.current.delete(id));
+      .then((request: McpApprovalRequest) => {
+        // 내용이 오는 사이 끝났거나 끊겼거나 다른 요청의 창이 떴으면 띄우지 않는다.
+        const row = latest.current.find((r) => r.key === key);
+        if (!row || !answerable(row) || currentRequest(overviewApprovals.getState())) return;
+        front.current = key;
+        opened(overviewApprovals, {
+          ...request,
+          answers: request.answers.filter((a) => a === "deny" || a === "once"),
+        });
+      })
+      .catch(failed(key))
+      .finally(() => busy.current.delete(key));
   };
-  const answer = (id: number, choice: McpApprovalAnswer) => {
+  /** 그 요청이 온 연결로만 답한다. */
+  const answer = ({ key }: WaitingRow, choice: McpApprovalAnswer) => {
+    const row = latest.current.find((r) => r.key === key);
+    if (!row || !answerable(row)) return;
     setFailure(undefined);
-    closed(overviewApprovals, id);
-    end(id, S.state(choice === "deny" ? "denied" : "allowed"));
-    client.call("mcp.approval.answer", { id, answer: choice }).catch(failed(id));
+    closeDialog(key);
+    end(key, S.state(choice === "deny" ? "denied" : "allowed"));
+    row.source.client
+      .call("mcp.approval.answer", { id: row.request.id, answer: choice })
+      .catch(failed(key));
   };
   const alive = rows.filter((r) => r.goneAt === undefined);
   return (
@@ -255,17 +323,21 @@ export function WaitingRequests({
           >
             {rows.map((row) => (
               <RequestLine
-                key={row.request.id}
+                key={row.key}
                 request={row.request}
+                machine={row.source.machine}
                 names={names}
-                // 끝난 줄에는 버튼을 두지 않는다 — 이유를 아직 모르면 비워 둔다.
-                end={ends.get(row.request.id) ?? (row.goneAt === undefined ? undefined : "")}
+                // 끝난 줄에는 버튼을 두지 않는다 — 이유를 아직 모르면 비워 둔다. 링크가 이어 붙는 동안도 답할 수 없다.
+                end={
+                  ends.get(row.key) ??
+                  (answerable(row) ? undefined : row.goneAt === undefined ? S.stale(S.justNow) : "")
+                }
                 now={now}
-                onOpen={(e) => settled(row, e) && open(row.request.id, e)}
+                onOpen={(e) => settled(row, e) && open(row, e)}
                 onDeny={(e) => {
                   if (!settled(row, e)) return;
                   answeredWith(e);
-                  answer(row.request.id, "deny");
+                  answer(row, "deny");
                 }}
               />
             ))}
@@ -277,16 +349,17 @@ export function WaitingRequests({
           {failure}
         </p>
       )}
-      {current && (
+      {current && currentRow && (
         <ApprovalDialog
           key={shown.shown.get(current.id)}
           request={current}
-          project={names.nameOf(current.projectId)}
-          index={alive.findIndex((r) => r.request.id === current.id) + 1}
+          origin={currentRow.source.machine}
+          project={names.nameOf(current.projectId, currentRow.source.machine)}
+          index={alive.indexOf(currentRow) + 1}
           total={alive.length}
           now={now}
-          onAnswer={(choice) => answer(current.id, choice)}
-          onDismiss={() => closed(overviewApprovals, current.id)}
+          onAnswer={(choice) => answer(currentRow, choice)}
+          onDismiss={() => closeDialog(currentRow.key)}
           armDelayMs={armDelayMs}
         />
       )}
@@ -296,6 +369,7 @@ export function WaitingRequests({
 
 function RequestLine({
   request: r,
+  machine,
   names,
   end,
   now,
@@ -303,6 +377,7 @@ function RequestLine({
   onDeny,
 }: {
   request: McpWaitingRequest;
+  machine: string | undefined;
   names: ProjectNames;
   /** 끝났으면 그 결과. */
   end: string | undefined;
@@ -312,7 +387,7 @@ function RequestLine({
 }) {
   const S = useWelcomeStrings().overview;
   const A = useMcpStrings().approval;
-  const project = agentLine(names.nameOf(r.projectId), NAME_CHARS);
+  const project = agentLine(names.nameOf(r.projectId, machine), NAME_CHARS);
   const label = (action: string) => S.onRequest(action, project, agentLine(r.tool, NAME_CHARS));
   const { projectId } = r;
   // 끝나면 누르려던 버튼이 사라진다. 포커스가 문서로 빠지지 않게 그 줄이 받는다. 지운 요소의 blur 는 오지 않으므로 받은 것만 적는다.
@@ -328,12 +403,14 @@ function RequestLine({
       ref={line}
       data-testid="overview-request"
       data-request={r.id}
+      data-origin={machine}
       tabIndex={-1}
       className="flex min-h-[30px] flex-wrap items-center gap-x-2 px-3 py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
     >
       <span className="w-[180px] flex-none truncate font-semibold max-[760px]:w-auto max-[760px]:max-w-full">
-        <AgentText text={names.nameOf(r.projectId)} />
+        <AgentText text={names.nameOf(r.projectId, machine)} />
       </span>
+      <MachineMark machine={machine} />
       <span
         className="flex min-w-0 flex-1 basis-[220px] items-baseline gap-2 overflow-hidden"
         title={agentLine(r.summary, TOOLTIP_CHARS)}
@@ -373,11 +450,11 @@ function RequestLine({
           <Button aria-label={label(S.view)} onClick={onOpen}>
             {S.view}
           </Button>
-          {names.known(projectId) && (
+          {names.known(projectId, machine) && (
             <Button
               variant="ghost"
               aria-label={label(S.goTo)}
-              onClick={() => names.goTo(projectId)}
+              onClick={() => names.goTo(projectId, machine)}
             >
               {S.goTo}
             </Button>
@@ -391,20 +468,36 @@ function RequestLine({
   );
 }
 
-function GoToButton({ projectId, names }: { projectId: string; names: ProjectNames }) {
+function GoToButton({
+  projectId,
+  machine,
+  names,
+}: {
+  projectId: string;
+  machine?: string;
+  names: ProjectNames;
+}) {
   const S = useWelcomeStrings().overview;
   return (
     <Button
       variant="ghost"
       size="icon"
       muted
-      aria-label={`${S.goTo}: ${agentLine(names.nameOf(projectId), NAME_CHARS)}`}
+      aria-label={`${S.goTo}: ${agentLine(names.nameOf(projectId, machine), NAME_CHARS)}`}
       tooltip={S.goTo}
-      onClick={() => names.goTo(projectId)}
+      onClick={() => names.goTo(projectId, machine)}
     >
       <ExternalLink size={13} aria-hidden />
     </Button>
   );
+}
+
+export interface RunningRun {
+  readonly run: RunOverview["runs"][number];
+  /** 다른 머신에서 돌면 그 머신. */
+  readonly machine?: string;
+  /** 그 머신과 끊겼으면 끊긴 때. 그때의 상태다. */
+  readonly staleAt?: number;
 }
 
 /** 도는 실행. 없으면 그리지 않는다. */
@@ -413,7 +506,7 @@ export function RunningNow({
   names,
   ago,
 }: {
-  runs: RunOverview["runs"];
+  runs: readonly RunningRun[];
   names: ProjectNames;
   ago: Ago;
 }) {
@@ -423,24 +516,29 @@ export function RunningNow({
   return (
     <Section title={S.running} count={runs.length}>
       <ul>
-        {runs.map((r) => (
+        {runs.map(({ run: r, machine, staleAt }) => (
           <li
-            key={r.runId}
+            key={`${machine ?? ""}/${r.runId}`}
             data-testid="overview-run"
-            className="flex min-h-[26px] items-center gap-2 px-3"
+            className={`flex min-h-[26px] items-center gap-2 px-3 ${staleAt === undefined ? "" : "text-ui-muted-foreground"}`}
           >
             <span className="w-[180px] flex-none truncate font-semibold max-[760px]:w-[120px]">
-              <AgentText text={names.nameOf(r.projectId)} />
+              <AgentText text={names.nameOf(r.projectId, machine)} />
             </span>
-            <span className="size-[7px] flex-none rounded-full bg-git-added" aria-hidden />
+            <MachineMark machine={machine} />
+            {staleAt === undefined && (
+              <span className="size-[7px] flex-none rounded-full bg-git-added" aria-hidden />
+            )}
             {/* 구성은 에이전트도 만든다(`run_config_upsert`). */}
             <AgentText text={r.name} className="min-w-0" />
             <span className="flex-none text-ui-sm text-ui-muted-foreground">
-              {r.ready?.state === "waiting"
-                ? T.ready.waiting
-                : r.ready?.state === "timedOut"
-                  ? T.ready.timedOut
-                  : T.state(r.state)}
+              {staleAt !== undefined
+                ? S.stale(ago(staleAt))
+                : r.ready?.state === "waiting"
+                  ? T.ready.waiting
+                  : r.ready?.state === "timedOut"
+                    ? T.ready.timedOut
+                    : T.state(r.state)}
             </span>
             {r.byAgent && (
               <Bot
@@ -454,7 +552,9 @@ export function RunningNow({
             <span className="flex-none text-ui-sm text-ui-muted-foreground">
               {ago(r.startedAt)}
             </span>
-            {names.known(r.projectId) && <GoToButton projectId={r.projectId} names={names} />}
+            {names.known(r.projectId, machine) && (
+              <GoToButton projectId={r.projectId} machine={machine} names={names} />
+            )}
           </li>
         ))}
       </ul>

@@ -285,3 +285,34 @@ overview-state-app-closed = App quit
 overview-state-no-window = No window open
 overview-state-backlog = Too many waiting
 overview-state-changed = Not run, target changed
+
+## 원격 호스트의 명령 권한(docs/design/24-ssh-commands-plan.md, src/welcome/remote-access.tsx)
+remote-access-open = Command access…
+# $name: 호스트 이름
+remote-access-title = Command access: { $name }
+remote-access-production = Production server
+remote-access-production-hint = Blocks every command from agents. Your own commands ask for confirmation each time.
+remote-access-agent = Allow commands from agents
+remote-access-agent-hint = Agents see the host name and can send commands. The address and user are not shared.
+remote-access-approval = Approval
+remote-access-ask = Approve every command
+remote-access-ask-hint = You review and approve each command.
+remote-access-saved = No approval for reviewed configurations
+remote-access-saved-hint = Run configurations you reviewed run right away. If the content or address changes, approval is required again.
+remote-access-session = Allow for a session
+remote-access-session-hint = Asks the first time. After “Allow for this session”, it does not ask again until that agent disconnects.
+remote-access-never = Run everything without approval
+remote-access-never-hint = Runs every command right away and records it in the request history.
+remote-access-never-warning = An agent misled by text in a log or query result can run any command on this host. Nothing prevents it from deleting files or changing data.
+remote-access-save = Save
+remote-access-cancel = Cancel
+remote-access-mark-production = Production
+# $approval: 승인 방식(remote-access-ask 등)
+remote-access-mark-agent = Agents: { $approval }
+# $message: 오류 문장
+remote-access-save-failed = Could not save: { $message }
+
+## 현황의 원격 호스트와 다른 머신(src/welcome/overview.tsx)
+overview-open-hosts = Hosts where agents run commands without approval
+# $when: 끊긴 때(「3분 전」 · 「방금」)
+overview-stale = Disconnected, as of { $when }

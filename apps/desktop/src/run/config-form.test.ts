@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import type { RunConfig } from "@pitwall/rpc-client";
 import schemaJson from "../../../../packages/rpc-client/src/generated/schema.json";
 import type { JsonSchemaNode } from "../db/connection/form";
 import {
@@ -224,6 +225,48 @@ describe("the run config form", () => {
       script: null,
       args: ["--reload"],
     });
+  });
+
+  it("keeps the arguments of an ssh command exactly as they are", () => {
+    const schema = runFormSchema(params);
+    const kept = {
+      name: "disk",
+      type: "ssh",
+      host: "gone",
+      script: 'df "$1"\n',
+      args: ["  two  spaces ", "", "line\nbreak"],
+      timeout: null,
+    } as RunConfig;
+    const form = formOf("disk", kept);
+    expect(configOf(form, schema, kept)).toMatchObject({
+      host: "gone",
+      script: 'df "$1"\n',
+      args: ["  two  spaces ", "", "line\nbreak"],
+    });
+    // 고치면 한 줄이 인수 하나다. 앞뒤 공백과 빈 줄도 값이다.
+    const edited = { ...form, kind: { ...form.kind, args: " a \n\n'b c'\n" } };
+    expect(configOf(edited, schema, kept)).toMatchObject({ args: [" a ", "", "'b c'"] });
+    const none = { ...form, kind: { ...form.kind, args: "" } };
+    expect(configOf(none, schema, kept)).toMatchObject({ args: [] });
+  });
+
+  it("sends nothing an ssh command cannot have when a configuration becomes one", () => {
+    const schema = runFormSchema(params);
+    const kept = {
+      name: "api",
+      type: "npm",
+      script: "dev",
+      cwd: "web",
+      before: ["db"],
+      ready: { port: 80, log: null, timeout: null },
+      debug: { adapter: "js" },
+      profiles: { fast: { env: { A: "1" } } },
+    } as unknown as RunConfig;
+    const form = { ...formOf("api", kept), type: "ssh" };
+    const out = configOf(form, schema, kept);
+    expect(out).toMatchObject({ type: "ssh", cwd: null, before: [], ready: null });
+    expect(out).not.toHaveProperty("debug");
+    expect(out).toHaveProperty("profiles");
   });
 });
 

@@ -3,40 +3,65 @@
 //
 // - 끝난 줄은 제자리에 버튼 없이 남는다. 포인터나 포커스가 목록에 있는 동안은 빼지 않고, 없으면 결과를 읽을 시간(`LINGER_MS`) 뒤에 뺀다.
 // - 새 요청은 늘 맨 아래에 붙는다.
-// - 새로 생겼거나 자리가 바뀐 줄은 `SETTLE_MS` 동안 포인터 누름을 받지 않는다 — 요청이 없던 화면의 다른 것을 누르던 손일 수 있다.
+// - 새로 생겼거나 자리가 바뀐 줄은 `SETTLE_MS` 동안 포인터 누름을 받지 않는다 — 요청이 없던 화면의 다른 것을 누르던 손일 수 있다. 다른 머신의
+//   링크가 이어 붙어 버튼이 다시 생긴 줄도 같다.
+//
+// 요청 하나는 id 가 아니라 **온 연결과 id** 다(linked-machines.ts 의 `Source`). id 는 머신마다 따로 세어 겹친다.
 
 import type { McpWaitingRequest } from "@pitwall/rpc-client";
+
+import type { Source } from "./linked-machines";
 
 /** 끝난 줄을 남겨 두는 시간(밀리초). */
 export const LINGER_MS = 4000;
 /** 자리가 바뀐 줄이 포인터를 받지 않는 시간(밀리초). */
 export const SETTLE_MS = 500;
 
-export interface WaitingRow {
+/** 기다리는 요청과 그것이 온 연결. */
+export interface Asked {
   readonly request: McpWaitingRequest;
+  readonly source: Source;
+  /** 거짓이면 링크가 이어 붙는 중이라 답할 수 없다. */
+  readonly live: boolean;
+}
+
+export interface WaitingRow extends Asked {
+  readonly key: string;
   /** 이 자리에 온 때(`performance.now()`). */
   readonly placedAt: number;
   /** 목록에서 빠진 것을 안 때. 기다리는 중이면 없다. */
   readonly goneAt?: number;
 }
 
+export function keyOf({ source, request }: Pick<Asked, "source" | "request">): string {
+  return `${source.key}/${request.id}`;
+}
+
+/** 지금 답할 수 있는 줄인가. */
+export function answerable(row: WaitingRow): boolean {
+  return row.goneAt === undefined && row.live;
+}
+
 /** 받은 목록을 지금의 줄에 맞춘다. 바뀐 것이 없으면 같은 배열이다. */
 export function mergeRows(
   rows: readonly WaitingRow[],
-  requests: readonly McpWaitingRequest[],
+  asked: readonly Asked[],
   now: number,
 ): readonly WaitingRow[] {
-  const waiting = new Set(requests.map((r) => r.id));
-  const known = new Set(rows.map((r) => r.request.id));
-  const added = requests.filter((r) => !known.has(r.id));
-  const left = rows.some((r) => r.goneAt === undefined && !waiting.has(r.request.id));
-  if (added.length === 0 && !left) return rows;
-  return [
-    ...rows.map((r) =>
-      r.goneAt === undefined && !waiting.has(r.request.id) ? { ...r, goneAt: now } : r,
-    ),
-    ...added.map((request) => ({ request, placedAt: now })),
-  ];
+  const waiting = new Map(asked.map((a) => [keyOf(a), a]));
+  const known = new Set(rows.map((r) => r.key));
+  let changed = false;
+  const kept = rows.map((r) => {
+    if (r.goneAt !== undefined) return r;
+    const latest = waiting.get(r.key);
+    if (latest?.live === r.live) return r;
+    changed = true;
+    if (!latest) return { ...r, goneAt: now };
+    return { ...r, live: latest.live, placedAt: latest.live ? now : r.placedAt };
+  });
+  const added = [...waiting].filter(([key]) => !known.has(key));
+  if (!changed && added.length === 0) return rows;
+  return [...kept, ...added.map(([key, a]) => ({ ...a, key, placedAt: now }))];
 }
 
 /** 끝난 줄을 뺀다. `held` 는 포인터나 포커스가 목록에 있는가. 바뀐 것이 없으면 같은 배열이다. */

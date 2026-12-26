@@ -40,9 +40,12 @@ import {
   type RunFieldSpec,
   type RunFormSchema,
   runFormSchema,
+  runsHere,
   shownFields,
 } from "./config-form";
 import { errorText, type RunConfigs, windowRunConfigs } from "./run-configs";
+import { PlacesDialog } from "./places";
+import { SshFields } from "./ssh-fields";
 import { useRunStrings } from "./strings";
 
 const HINT = "text-ui-sm text-ui-muted-foreground";
@@ -118,7 +121,9 @@ export function RunConfigEditor({
   configs: RunConfigs;
   onClose(): void;
 }) {
-  const T = useRunStrings().editor;
+  const R = useRunStrings();
+  const T = R.editor;
+  const [placesOpen, setPlacesOpen] = useState(false);
   const { register, control, watch, getValues, setValue, handleSubmit } = useForm<RunConfigForm>({
     defaultValues: open.form,
   });
@@ -208,6 +213,8 @@ export function RunConfigEditor({
     args: T.args,
     readyPort: T.portNumber,
     readyLog: T.readyPattern,
+    host: R.ssh.host,
+    script: R.ssh.script,
   };
   const label = (key: string) => labels[key] ?? key;
   const problem = (key: string) =>
@@ -333,7 +340,13 @@ export function RunConfigEditor({
               </div>
               <Field
                 label={T.type}
-                description={type === "command" ? T.commandHint : kind?.description}
+                description={
+                  type === "command"
+                    ? T.commandHint
+                    : type === "ssh"
+                      ? R.ssh.hint
+                      : kind?.description
+                }
               >
                 <NativeSelect size="sm" data-field="type" {...register("type")}>
                   {schema.kinds.map((k) => (
@@ -343,10 +356,21 @@ export function RunConfigEditor({
                   ))}
                 </NativeSelect>
               </Field>
-              {kind && shownFields(kind).map(kindField)}
-              <Field label={T.cwd} description={T.cwdHint}>
-                <TextInput size="sm" style={MONO_TEXT} data-field="cwd" {...register("cwd")} />
-              </Field>
+              {type === "ssh" ? (
+                <SshFields
+                  register={register}
+                  watch={watch}
+                  setValue={setValue}
+                  problem={problem}
+                />
+              ) : (
+                kind && shownFields(kind).map(kindField)
+              )}
+              {runsHere(type) && (
+                <Field label={T.cwd} description={T.cwdHint}>
+                  <TextInput size="sm" style={MONO_TEXT} data-field="cwd" {...register("cwd")} />
+                </Field>
+              )}
               <fieldset className="flex flex-col gap-1">
                 <legend className="mb-1 font-medium">{T.env}</legend>
                 {env.fields.map((field, i) => (
@@ -391,15 +415,17 @@ export function RunConfigEditor({
                   {...register("envFile")}
                 />
               </Field>
-              <Field label={T.before} description={T.beforeHint}>
-                <Textarea
-                  size="sm"
-                  rows={2}
-                  style={MONO_TEXT}
-                  data-field="before"
-                  {...register("before")}
-                />
-              </Field>
+              {runsHere(type) && (
+                <Field label={T.before} description={T.beforeHint}>
+                  <Textarea
+                    size="sm"
+                    rows={2}
+                    style={MONO_TEXT}
+                    data-field="before"
+                    {...register("before")}
+                  />
+                </Field>
+              )}
               {canWaitReady(type) && (
                 <fieldset className="flex flex-col gap-2" data-testid="run-editor-ready">
                   <div className="grid grid-cols-3 items-start gap-3">
@@ -455,6 +481,9 @@ export function RunConfigEditor({
                   <Radio value="local">{T.locationLocal}</Radio>
                 </RadioGroup>
               </Field>
+              <Button className="self-start" onClick={() => setPlacesOpen(true)}>
+                {R.places.open}
+              </Button>
               {kept && <p className={HINT}>{T.kept}</p>}
             </form>
           </TabPanel>
@@ -489,6 +518,7 @@ export function RunConfigEditor({
             {failure}
           </Alert>
         )}
+        {placesOpen && <PlacesDialog configs={configs} onClose={() => setPlacesOpen(false)} />}
       </div>
     </Dialog>
   );

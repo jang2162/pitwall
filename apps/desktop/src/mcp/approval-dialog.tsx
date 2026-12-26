@@ -42,6 +42,7 @@ import { ConnectionNameField } from "../db/safety/name-confirm";
 import { useDbSafetyStrings } from "../db/safety/strings";
 import { DiffView } from "../git/diff/diff-view";
 import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
+import { useRunStrings } from "../run/strings";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { agentBlock, agentLine, BLOCK_CHARS, hasHidden } from "./agent-text";
@@ -278,6 +279,64 @@ function SqlChange({ change, T }: { change: Extract<PlanChange, { kind: "sql" }>
   );
 }
 
+/** 원격 호스트에 보낼 명령. 허용하기 전 마지막 자리라 스크립트와 인수를 줄이지 않는다(크기는 Host 가 묶는다 — `pw_link::ssh::command`). */
+function SshChange({ change: c, T }: { change: Extract<PlanChange, { kind: "ssh" }>; T: Strings }) {
+  const { secretWarning } = useRunStrings().confirm;
+  const row = (label: string, body: ReactNode) => (
+    <>
+      <dt className="text-ui-sm text-ui-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{body}</dd>
+    </>
+  );
+  const whole = Number.POSITIVE_INFINITY;
+  return (
+    <div data-testid="mcp-approval-ssh" className="flex flex-col gap-2">
+      {c.secretLooking && (
+        <p role="alert" data-testid="mcp-approval-ssh-secret" className="text-ui-warning">
+          {secretWarning}
+        </p>
+      )}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
+        {row(T.ssh.host, <AgentLine text={c.host} T={T} testId="mcp-approval-ssh-host" />)}
+        {row(
+          T.ssh.address,
+          <AgentLine text={c.address} max={whole} T={T} testId="mcp-approval-ssh-address" />,
+        )}
+        {row(T.ssh.timeout, T.ssh.seconds(c.timeoutSecs))}
+        {row(
+          T.ssh.script,
+          <AgentBlock
+            text={c.script}
+            max={whole}
+            T={T}
+            testId="mcp-approval-ssh-script"
+            height="max-h-56"
+          />,
+        )}
+        {c.args.length > 0 &&
+          row(
+            T.ssh.args,
+            <ol className="flex flex-col gap-1">
+              {c.args.map((arg, i) => (
+                <li key={i} className="flex items-baseline gap-2">
+                  <span className="flex-none font-mono text-ui-sm text-ui-muted-foreground">
+                    ${i + 1}
+                  </span>
+                  <AgentLine text={arg} max={whole} T={T} testId="mcp-approval-ssh-arg" />
+                </li>
+              ))}
+            </ol>,
+          )}
+        {c.env.length > 0 &&
+          row(
+            T.ssh.env,
+            <AgentBlock text={c.env.join("\n")} max={whole} T={T} testId="mcp-approval-ssh-env" />,
+          )}
+      </dl>
+    </div>
+  );
+}
+
 function Change({
   change,
   T,
@@ -299,6 +358,8 @@ function Change({
       );
     case "sql":
       return <SqlChange change={change} T={T} />;
+    case "ssh":
+      return <SshChange change={change} T={T} />;
     default: {
       // 새 갈래를 더하는 행이 여기를 채운다 — 빠뜨리면 타입 검사가 실패한다.
       const unknown: never = change;
@@ -324,7 +385,10 @@ const Changes = memo(function Changes({
     return <p className="text-ui-sm text-ui-muted-foreground">{T.noChanges}</p>;
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-ui-sm font-semibold">{T.changes(changes.length)}</h3>
+      {/* 명령은 바뀔 것의 목록이 아니다. */}
+      {changes.some((c) => c.kind !== "ssh") && (
+        <h3 className="text-ui-sm font-semibold">{T.changes(changes.length)}</h3>
+      )}
       {changes.map((change, i) => (
         // 변경은 자리가 곧 순서다.
         <Change key={i} change={change} T={T} phrases={phrases} />

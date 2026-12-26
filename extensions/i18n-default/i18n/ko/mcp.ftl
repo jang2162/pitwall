@@ -313,3 +313,12 @@ mcp-clients-stale = 설정이 변경되었습니다. 새 내용을 확인하세�
 # $error: 쓰지 못한 까닭
 mcp-clients-apply-failed = 저장하지 못했습니다: { $error }
 mcp-clients-done = 저장했습니다.
+
+## 승인 창의 SSH 명령(docs/design/24-ssh-commands-plan.md)
+mcp-approval-ssh-host = 원격 호스트
+mcp-approval-ssh-address = 주소
+mcp-approval-ssh-timeout = 시간 제한
+mcp-approval-ssh-seconds = { $count }초
+mcp-approval-ssh-script = 스크립트
+mcp-approval-ssh-args = 인수
+mcp-approval-ssh-env = 환경 변수

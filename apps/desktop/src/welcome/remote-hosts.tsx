@@ -35,6 +35,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AddCheckoutDialog, useRefreshBundles } from "../checkout/add-checkout";
 import { Button } from "../ui/button";
+import { AccessDialog, AccessMark } from "./remote-access";
 import { RemoteDevices } from "./remote-devices";
 import { DirectPair } from "./remote-direct";
 import { useAppStrings } from "../i18n/app-strings";
@@ -410,6 +411,8 @@ function HostRow({
   const connection = useHost();
   const addLabel = useAppStrings().checkoutAdd.action;
   const [devicesOpen, setDevicesOpen] = useState(false);
+  const [accessOpen, setAccessOpen] = useState(false);
+  const accessLabel = useWelcomeStrings().access.open;
   const { locales } = useI18n();
   const when = (at: number) =>
     new Intl.DateTimeFormat(locales[0], { dateStyle: "short", timeStyle: "short" }).format(at);
@@ -441,6 +444,7 @@ function HostRow({
         <span className="min-w-0 flex-1 truncate text-ui-muted-foreground" title={target}>
           {target}
         </span>
+        <AccessMark access={host.access} />
         <span className="flex-none rounded-sm border border-ui-border px-1 text-ui-xs">
           {T.source[host.source]}
         </span>
@@ -491,9 +495,14 @@ function HostRow({
             {devicesOpen ? T.hideDevices : T.showDevices}
           </Button>
         )}
+        {/* `~/.ssh/config` 에만 있는 호스트에는 명령을 보낼 수 없다 — 설정에 등록해야 한다. */}
+        {host.source === "settings" && (
+          <Button onClick={() => setAccessOpen(true)}>{accessLabel}</Button>
+        )}
         <Button aria-expanded={logOpen} onClick={onToggleLog}>
           {logOpen ? T.hideLog : T.showLog}
         </Button>
+        {accessOpen && <AccessDialog host={host} onClose={() => setAccessOpen(false)} />}
       </div>
       {ask !== undefined && (
         <div

@@ -64,25 +64,33 @@ You can also turn single tools and groups on or off in **Settings…** under **M
 > [!WARNING]
 > Databases marked as production are blocked for agents by default. Set `mcp.policy.production = "ask"` only if you want to answer each call.
 
-## Commands on servers
+## Commands on remote hosts
 
-Agents can send commands only to servers that you open to them with `agent = true` in your `settings.toml`. They see the name of the server, not its address. Turn on `ssh_host_list` and `ssh_run` in **Settings…** under **MCP** if your preset hides them.
+Agents can send commands only to the remote hosts that you open to them. They see the name of the host, not its address.
 
-Choose for each server when Pitwall asks you:
+1. Save the host in your `settings.toml`. See [Send a command to a remote host](../configuration.md#send-a-command-to-a-remote-host).
+2. Open a new tab, select **Remote Hosts**, and select **Command access…** on the host.
+3. Turn on **Allow commands from agents** and choose the approval.
+4. If your preset hides `ssh_host_list` and `ssh_run`, turn them on in **Settings…** under **MCP**.
 
-| `agent_approval` | Saved command that you have seen | New command |
+| Approval | Saved command that you have seen | New command |
 | --- | --- | --- |
-| `ask` (default) | Asks | Asks |
-| `saved` | Does not ask | Asks |
-| `session` | Asks until you allow the session | Asks until you allow the session |
-| `never` | Does not ask | Does not ask |
+| **Approve every command** (default) | Asks | Asks |
+| **No approval for reviewed configurations** | Does not ask | Asks |
+| **Allow for a session** | Asks until you allow the session | Asks until you allow the session |
+| **Run everything without approval** | Does not ask | Does not ask |
 
-A saved command counts as seen only while its script, arguments, time limit and the server's address stay the same. A session is one connection of one agent to one server.
+A saved command counts as seen only while its script, arguments, time limit and the host's address stay the same. A session is one connection of one agent to one host. You allow a session in the project's tab. The overview allows one command at a time.
 
-Only you can change these settings. A repository or an agent cannot. Servers with `production = true` are blocked for agents in every mode, also when you saved the same address under another name. Pitwall cannot tell that a host name and an IP address are the same server, so mark both entries.
+**Production server** blocks agents in every mode, also when you saved the same address under another name.
 
 > [!WARNING]
-> With `never`, text in a log or a query result can trick an agent into running any command on that server. Commands that ran without a question stay in **Request history**.
+> With **Run everything without approval**, text in a log or a query result can trick an agent into running any command on that host. The overview names these hosts. Commands that ran without a question stay in **Request history**.
+
+Pitwall cannot stop these:
+
+- An agent with its own shell can run `ssh` directly, or edit your `settings.toml`. Repositories and Pitwall's tools cannot change command access.
+- Pitwall cannot tell that a host name and an IP address are the same server. Mark both entries as production.
 
 ## Secrets in run output
 
@@ -104,7 +112,7 @@ A request waits even if its project has no open tab. The status bar shows how ma
 - To allow a request, select **View** and read it first. You can only deny from the list.
 - **Request history** lists past requests and how they ended, without the SQL or the command. You cannot allow a past request again.
 
-If you close every tab, Pitwall denies the requests that wait. The overview does not list requests from agents that run on a remote machine.
+If you close every tab, Pitwall denies the requests that wait. The overview also lists requests from agents on remote machines that are connected, with the name of the machine. You cannot answer them while the machine is disconnected. In the overview you can allow a request only once. To allow it for a session, answer in the project's tab.
 
 ## See what the agent did
 

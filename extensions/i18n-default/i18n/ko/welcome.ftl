@@ -277,3 +277,34 @@ overview-state-app-closed = 앱 종료
 overview-state-no-window = 표시할 창 없음
 overview-state-backlog = 대기 한도 초과
 overview-state-changed = 대상이 바뀌어 실행 안 함
+
+## 원격 호스트의 명령 권한(docs/design/24-ssh-commands-plan.md, src/welcome/remote-access.tsx)
+remote-access-open = 명령 권한…
+# $name: 호스트 이름
+remote-access-title = 명령 권한: { $name }
+remote-access-production = 운영 서버
+remote-access-production-hint = 에이전트의 명령을 모두 막습니다. 내가 보내는 명령도 매번 확인합니다.
+remote-access-agent = 에이전트의 명령 허용
+remote-access-agent-hint = 에이전트에게 호스트의 이름을 알리고 명령을 받습니다. 주소와 사용자는 알리지 않습니다.
+remote-access-approval = 승인 방식
+remote-access-ask = 명령마다 승인
+remote-access-ask-hint = 명령을 보낼 때마다 내용을 보고 승인합니다.
+remote-access-saved = 확인한 구성은 승인 없이
+remote-access-saved-hint = 직접 확인한 실행 구성은 바로 실행합니다. 내용이나 주소가 바뀌면 다시 승인을 요청합니다.
+remote-access-session = 세션 동안 허용
+remote-access-session-hint = 처음에 승인을 요청합니다. ‘이 세션 동안 허용’을 누르면 그 에이전트의 연결이 끝날 때까지 요청하지 않습니다.
+remote-access-never = 승인 없이 모두 실행
+remote-access-never-hint = 모든 명령을 바로 실행하고 요청 이력에 남깁니다.
+remote-access-never-warning = 로그나 쿼리 결과에 섞인 글에 속은 에이전트가 이 호스트에서 어떤 명령이든 실행할 수 있습니다. 파일 삭제나 데이터 변경도 막지 못합니다.
+remote-access-save = 저장
+remote-access-cancel = 취소
+remote-access-mark-production = 운영
+# $approval: 승인 방식(remote-access-ask 등)
+remote-access-mark-agent = 에이전트: { $approval }
+# $message: 오류 문장
+remote-access-save-failed = 저장하지 못했습니다: { $message }
+
+## 현황의 원격 호스트와 다른 머신(src/welcome/overview.tsx)
+overview-open-hosts = 에이전트가 승인 없이 명령을 보낼 수 있는 호스트
+# $when: 끊긴 때(「3분 전」 · 「방금」)
+overview-stale = 연결 끊김, { $when } 기준

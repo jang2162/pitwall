@@ -122,6 +122,20 @@ pub enum PlanChange {
     },
     /// 이름 붙은 글(SQL 문장 · 명령 정의 등).
     Text { label: String, text: String },
+    /// 저장한 서버에 보낼 명령(24-ssh-commands-plan.md). 보낼 것 전부다 — 화면은 줄이지 않고 보인다.
+    Ssh {
+        /// 서버 목록의 이름.
+        host: String,
+        /// 실제로 붙는 주소(`사용자@호스트:포트`, 거쳐 가는 서버).
+        address: String,
+        timeout_secs: u32,
+        script: String,
+        args: Vec<String>,
+        /// `이름=값`. 비밀 이름의 값은 가렸다.
+        env: Vec<String>,
+        /// 스크립트나 인자에 비밀처럼 보이는 값이 그대로 있다.
+        secret_looking: bool,
+    },
     /// DB 에 보낼 SQL 문장들(16-m5-plan M5-18 의 `db_execute` 가 채운다 — 꼴은 메인 판정 2026-11-17, M5-14 · M5-18 이 같이
     /// 쓴다). 승인 다이얼로그(M5-14)는 문장마다 등급을 보이고, 등급이 [`SqlGrade::Destructive`] 인 문장이 하나라도 있으면
     /// 연결 이름을 쳐야 허용할 수 있다. `irreversible` 이면 「되돌릴 수 없다」 를 보인다(트랜잭션 밖에서 커밋되는 문장 — MySQL 의

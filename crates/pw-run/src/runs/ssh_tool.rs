@@ -147,10 +147,7 @@ pub(super) fn plan(what: &SshPlan<'_>, input: &impl Serialize) -> Result<ToolPla
                 SshAgentRule::Ask | SshAgentRule::Session => false,
             },
     };
-    let text = |label: &str, text: String| PlanChange::Text {
-        label: label.to_owned(),
-        text,
-    };
+    let mut texts = std::iter::once(&command.script).chain(&command.args);
     let mut builder = ToolPlan::builder(what.method, Tier::Exec, input)
         .summary(what.summary.clone())
         .rules(rules)
@@ -158,37 +155,19 @@ pub(super) fn plan(what: &SshPlan<'_>, input: &impl Serialize) -> Result<ToolPla
             KIND,
             &json!({ "server": to.fingerprint(), "command": command, "rule": rule }),
         )
-        .change(text(
-            "Server",
-            format!(
-                "Name: {}\nAddress: {}\nTime limit: {} s",
-                to.name(),
-                to.address(),
-                command.timeout.as_secs()
-            ),
-        ))
-        .change(text("Script", command.script.clone()));
-    if !command.args.is_empty() {
-        let args = command
-            .args
-            .iter()
-            .enumerate()
-            .map(|(i, a)| format!("${} = {}", i + 1, json!(a)))
-            .collect::<Vec<_>>();
-        builder = builder.change(text("Arguments", args.join("\n")));
-    }
-    if !command.env.is_empty() {
-        let env = command
-            .env
-            .iter()
-            .map(|(name, value)| format!("{name}={}", shown::env_value(name, value)))
-            .collect::<Vec<_>>();
-        builder = builder.change(text("Environment", env.join("\n")));
-    }
-    let texts = std::iter::once(&command.script).chain(&command.args);
-    if let Some(warning) = shown::secret_warning(texts.map(String::as_str)) {
-        builder = builder.change(text("Warning", warning));
-    }
+        .change(PlanChange::Ssh {
+            host: to.name().to_owned(),
+            address: to.address().to_owned(),
+            timeout_secs: command.timeout.as_secs().try_into().unwrap_or(u32::MAX),
+            script: command.script.clone(),
+            args: command.args.clone(),
+            env: command
+                .env
+                .iter()
+                .map(|(name, value)| format!("{name}={}", shown::env_value(name, value)))
+                .collect(),
+            secret_looking: texts.any(|text| shown::secret_looking(text)),
+        });
     if let Some((key, content, _)) = what.saved {
         builder = builder.target("content", &content).seen(key, content);
     }

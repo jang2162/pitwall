@@ -7,7 +7,7 @@ const host = (name, over) => ({
   host: `${name}.example.test`,
   user: "demo",
   port: null,
-  source: "config",
+  source: "sshConfig",
   machine: `SHA256:${name}`,
   status: { state: "disconnected", byUser: false, error: null },
   lastLink: null,
@@ -16,6 +16,7 @@ const host = (name, over) => ({
   otherWindows: 0,
   directPort: null,
   ssh: true,
+  access: { production: false, agent: false, agentApproval: "ask" },
   ...over,
 });
 
@@ -26,6 +27,14 @@ export const remoteAnswers = () => [
       hosts: [
         host("mini", { status: { state: "connected", machine: "SHA256:mini" }, via: "ssh" }),
         host("build-server"),
+        host("staging", {
+          source: "settings",
+          access: { production: false, agent: true, agentApproval: "saved" },
+        }),
+        host("db-prod", {
+          source: "settings",
+          access: { production: true, agent: false, agentApproval: "ask" },
+        }),
       ],
       warnings: [],
     },

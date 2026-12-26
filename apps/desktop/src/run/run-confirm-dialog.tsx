@@ -8,10 +8,12 @@
 //   원격이면 이 실행 한 번에 그 연결들의 비밀이 나간다).
 // - 처음 포커스는 [취소]다. Esc · 바깥 누르기도 취소다. 떠 있는 동안 창의 키맵은 쉰다(창 팝업 규칙).
 
-import type { RunConfirmRequired, RunOrder, RunShown } from "@pitwall/rpc-client";
+import type { RunConfirmRequired, RunOrder, RunShown, RunShownSsh } from "@pitwall/rpc-client";
 import { Download, TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { agentBlock, agentLine, hasHidden } from "../mcp/agent-text";
+import { useMcpStrings } from "../mcp/strings";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { setRunConfirmAsker } from "./run-confirm";
@@ -36,39 +38,108 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** 보이지 않는 문자를 드러낸 글. 줄이지 않는다. */
+function Revealed({
+  text,
+  block = false,
+  testId,
+}: {
+  text: string;
+  block?: boolean;
+  testId: string;
+}) {
+  const { invisible } = useMcpStrings().approval;
+  const whole = Number.POSITIVE_INFINITY;
+  // 여러 줄 글의 줄바꿈과 탭은 그대로 보이므로 숨은 것이 아니다.
+  const hidden = hasHidden(block ? text.replace(/[\t\n]/g, "") : text);
+  return (
+    <>
+      {block ? (
+        <pre data-testid={testId} className={CODE}>
+          {agentBlock(text, whole).text}
+        </pre>
+      ) : (
+        <span data-testid={testId} className="font-mono break-all">
+          {agentLine(text, whole)}
+        </span>
+      )}
+      {hidden && (
+        <span data-testid={`${testId}-invisible`} className="text-ui-warning">
+          {" "}
+          {invisible}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** 원격 호스트에 보낼 명령의 내용(docs/design/24-ssh-commands-plan.md). 저장소의 구성이라 남이 쓴 글일 수 있다 — 승인 창처럼 드러낸다. */
+function SshRows({ ssh }: { ssh: RunShownSsh }) {
+  const T = useMcpStrings().approval.ssh;
+  return (
+    <>
+      <Row label={T.address}>
+        <Revealed text={ssh.address} testId="run-confirm-ssh-address" />
+      </Row>
+      <Row label={T.script}>
+        <Revealed block text={ssh.script} testId="run-confirm-ssh-script" />
+      </Row>
+      {ssh.args.length > 0 && (
+        <Row label={T.args}>
+          <ol className="flex flex-col">
+            {ssh.args.map((arg, i) => (
+              <li key={i}>
+                <span className="font-mono text-ui-muted-foreground">${i + 1}</span>{" "}
+                <Revealed text={arg} testId="run-confirm-ssh-arg" />
+              </li>
+            ))}
+          </ol>
+        </Row>
+      )}
+      <Row label={T.timeout}>{T.seconds(ssh.timeoutSecs)}</Row>
+    </>
+  );
+}
+
 /** 띄울 구성 하나의 내용. */
 function StepRows({ shown }: { shown: RunShown }) {
   const T = useRunStrings().confirm;
   return (
     <div className="flex flex-col gap-2 text-ui-sm">
-      <Row label={T.kind}>
-        <span className="font-mono">{shown.kind}</span>
-      </Row>
-      <Row label={T.command}>
-        <pre data-testid="run-confirm-command" className={CODE}>
-          {shown.argv.map(shownArg).join(" ")}
-        </pre>
-      </Row>
-      {shown.definition !== null && (
-        <Row label={T.definition}>
-          {shown.definitionSource !== null && (
-            <p
-              data-testid="run-confirm-definition-source"
-              className="mb-0.5 font-mono text-ui-sm break-all text-ui-muted-foreground"
-            >
-              {shown.definitionSource}
-            </p>
+      {shown.ssh ? (
+        <SshRows ssh={shown.ssh} />
+      ) : (
+        <>
+          <Row label={T.kind}>
+            <span className="font-mono">{shown.kind}</span>
+          </Row>
+          <Row label={T.command}>
+            <pre data-testid="run-confirm-command" className={CODE}>
+              {shown.argv.map(shownArg).join(" ")}
+            </pre>
+          </Row>
+          {shown.definition !== null && (
+            <Row label={T.definition}>
+              {shown.definitionSource !== null && (
+                <p
+                  data-testid="run-confirm-definition-source"
+                  className="mb-0.5 font-mono text-ui-sm break-all text-ui-muted-foreground"
+                >
+                  {shown.definitionSource}
+                </p>
+              )}
+              <pre data-testid="run-confirm-definition" className={CODE}>
+                {shown.definition}
+              </pre>
+            </Row>
           )}
-          <pre data-testid="run-confirm-definition" className={CODE}>
-            {shown.definition}
-          </pre>
-        </Row>
+          <Row label={T.cwd}>
+            <span data-testid="run-confirm-cwd" className="font-mono">
+              {shown.cwd}
+            </span>
+          </Row>
+        </>
       )}
-      <Row label={T.cwd}>
-        <span data-testid="run-confirm-cwd" className="font-mono">
-          {shown.cwd}
-        </span>
-      </Row>
       {shown.profile !== null && (
         <Row label={T.profile}>
           <span className="font-mono">{shown.profile}</span>
@@ -140,7 +211,9 @@ export function RunConfirmDialog({
   sqlConnections?: string[];
   onAnswer(run: boolean): void;
 }) {
-  const T = useRunStrings().confirm;
+  const R = useRunStrings();
+  const T = R.confirm;
+  const { ssh } = shown;
   const bodyId = useId();
   const inOrder = sequence ? orderLine(sequence, steps, T) : order;
   return (
@@ -148,7 +221,7 @@ export function RunConfirmDialog({
       size="lg"
       isDismissable
       testId="run-confirm-dialog"
-      title={T.title(title ?? shown.name)}
+      title={ssh ? R.confirmSsh.title(ssh.host) : T.title(title ?? shown.name)}
       aria-describedby={bodyId}
       onClose={() => onAnswer(false)}
       // 단추 차례와 처음 포커스([취소])를 바꾸지 않는다 — 손에 익은 누름이 허용이 되지 않게(21-ui-migration 「대화상자」 8).
@@ -166,7 +239,7 @@ export function RunConfirmDialog({
       <div className="flex flex-col gap-3">
         <TargetMachineLine />
         <p id={bodyId} className="text-ui-muted-foreground">
-          {T.body}
+          {ssh?.production ? R.confirmSsh.production : T.body}
         </p>
         {shown.secretLooking && (
           <p

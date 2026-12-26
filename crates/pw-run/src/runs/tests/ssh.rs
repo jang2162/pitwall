@@ -389,14 +389,7 @@ async fn an_approved_command_is_sent_as_written_and_its_secrets_are_masked() {
     let start = params(&f, PATHS[0]);
     let plan = asked(&mut c, PATHS[0], &start).await.unwrap();
     let shown = serde_json::to_string(&plan.changes).unwrap();
-    for want in [
-        "box",
-        "dev@box:22",
-        "df -h",
-        "$1 = ",
-        "/var lib",
-        "API_TOKEN",
-    ] {
+    for want in ["box", "dev@box:22", "df -h", "/var lib", "API_TOKEN"] {
         assert!(shown.contains(want), "{want}: {shown}");
     }
     assert!(!shown.contains("hunter2"), "{shown}");

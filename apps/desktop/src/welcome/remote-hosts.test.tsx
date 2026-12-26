@@ -7,6 +7,7 @@ import type {
   ConfigView,
   HostInfo,
   KeymapFile,
+  RemoteAccess,
   RemoteHostInfo,
   RelayDevice,
   RelayListen,
@@ -55,6 +56,8 @@ const host = vi.hoisted(() => ({
   listen: null as RelayListen | null,
   /** 그 머신의 Relay 가 상주인가(`remote.residentStatus`). */
   resident: false,
+  /** `remote.hosts.setAccess` 가 실패하는 글. */
+  accessFails: undefined as string | undefined,
   /** 참이면 `remote.hosts.list` 가 실패한다(쓰는 수를 읽지 못한 꼴). */
   listFails: false,
 }));
@@ -134,6 +137,15 @@ vi.mock("../tauri-transport", async () => {
                 text: "ssh failed: Permission denied (publickey).",
               },
             ]);
+          case "remote.hosts.setAccess": {
+            if (host.accessFails)
+              return send({ id: m.id, error: { code: -32000, message: host.accessFails } });
+            const p = m.params as { name: string; access: RemoteAccess };
+            host.hosts = host.hosts.map((h) =>
+              h.name === p.name ? { ...h, access: p.access } : h,
+            );
+            return reply(null);
+          }
           case "remote.disconnect":
           case "remote.retry":
           case "remote.prompt.answer":
@@ -305,6 +317,7 @@ beforeEach(() => {
   host.listen = null;
   host.resident = false;
   host.listFails = false;
+  host.accessFails = undefined;
 });
 
 afterEach(() => {
@@ -1299,4 +1312,81 @@ it("offers Disconnect for a link another window holds while it reconnects", asyn
   await vi.waitFor(() => expect(button("연결 해제")).toBeDefined());
   expect(button("연결")).toBeUndefined();
   expect(document.body.textContent).toContain("원격의 실행과 터미널은 2분 동안 유지됩니다");
+});
+
+const W = welcomeStrings(bundledTranslator("ko")).access;
+const accessDialog = () => document.querySelector<HTMLElement>("[data-testid=remote-access]");
+const inDialog = (text: string) =>
+  [...accessDialog()!.querySelectorAll("button")].find((b) => b.textContent === text)!;
+const toggle = (label: string) =>
+  accessDialog()!.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+const approval = (value: string) =>
+  accessDialog()!.querySelector<HTMLInputElement>(`input[type=radio][value=${value}]`)!;
+const accessMark = () => document.querySelector("[data-testid=remote-access-mark]")?.textContent;
+const saved = () =>
+  host.calls.filter((c) => c.method === "remote.hosts.setAccess").map((c) => c.params);
+
+async function openAccess(access?: RemoteAccess) {
+  host.hosts = [{ ...mini(), source: "settings", access }];
+  await openRemoteTab();
+  await click(button(W.open)!);
+}
+
+it("opens a host to agents only through the dialog, starting closed", async () => {
+  await openAccess();
+  expect([toggle(W.production).checked, toggle(W.agent).checked]).toEqual([false, false]);
+  expect(accessDialog()!.querySelector("input[type=radio]")).toBeNull();
+  await click(toggle(W.agent));
+  expect(approval("ask").checked).toBe(true);
+  expect(accessDialog()!.querySelector("[data-testid=remote-access-warning]")).toBeNull();
+  await click(approval("never"));
+  expect(
+    accessDialog()!.querySelector("[data-testid=remote-access-warning]")!.textContent,
+  ).toContain(W.neverWarning);
+  // 저장하기 전에는 아무것도 바뀌지 않았다.
+  expect([saved(), accessMark()]).toEqual([[], undefined]);
+  await click(inDialog(W.save));
+  expect(saved()).toEqual([
+    { name: "mini", access: { production: false, agent: true, agentApproval: "never" } },
+  ]);
+  expect(accessDialog()).toBeNull();
+  expect(accessMark()).toBe(W.markAgent(W.never));
+});
+
+it("a production mark that was not saved does not look saved", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  await openAccess({ production: false, agent: true, agentApproval: "session" });
+  host.accessFails = "settings.toml is read-only";
+  await click(toggle(W.production));
+  expect(toggle(W.production).checked).toBe(true);
+  await click(inDialog(W.save));
+  expect(
+    accessDialog()!.querySelector("[data-testid=remote-access-failure]")!.textContent,
+  ).toContain(W.saveFailed("settings.toml is read-only"));
+  expect([toggle(W.production).checked, toggle(W.agent).checked]).toEqual([false, true]);
+  expect(accessMark()).toBe(W.markAgent(W.session));
+});
+
+it("closing a host that was not saved does not look closed", async () => {
+  await openAccess({ production: false, agent: true, agentApproval: "never" });
+  host.accessFails = "disk full";
+  await click(toggle(W.agent));
+  await click(inDialog(W.save));
+  expect(toggle(W.agent).checked).toBe(true);
+  expect(approval("never").checked).toBe(true);
+  expect(accessMark()).toBe(W.markAgent(W.never));
+  await click(inDialog(W.cancel));
+  expect(accessMark()).toBe(W.markAgent(W.never));
+});
+
+it("a production host locks the agent switch, and ~/.ssh/config hosts have no access to change", async () => {
+  await openAccess({ production: true, agent: true, agentApproval: "never" });
+  expect(accessMark()).toBe(W.markProduction);
+  expect([toggle(W.agent).checked, toggle(W.agent).disabled]).toEqual([false, true]);
+  expect(accessDialog()!.querySelector("[data-testid=remote-access-warning]")).toBeNull();
+  act(() => root!.unmount());
+  document.body.innerHTML = "";
+  host.hosts = [mini()];
+  await openRemoteTab();
+  expect(button(W.open)).toBeUndefined();
 });
