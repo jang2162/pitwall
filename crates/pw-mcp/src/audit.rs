@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use pw_core::copies;
 use rusqlite::{Connection, TransactionBehavior, params};
 use serde_json::{Map, Value};
 
@@ -943,6 +944,8 @@ fn open_waiting(file: &Path, wait: Duration) -> rusqlite::Result<Connection> {
         let _upgrading = upgrade_lock(file, wait).map_err(|e| io(&upgrade_lock_path(file), e))?;
         // 기다린 사이 다른 프로세스가 올렸으면 쓰기 잠금 없이 여기서 끝난다.
         let current: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        // 처음 올리는 단계의 쓰기 잠금 안에서 복사해 그 단계와 함께 남긴다. 뒤 단계는 위의 잠금이 다른 프로세스를 막는다.
+        let (mut first, mut kept) = (true, None);
         for (from, step) in MIGRATIONS.iter().enumerate().skip(current as usize) {
             // 다른 프로세스가 먼저 올렸으면 잠금 안에서 다시 읽은 버전으로 건너뛴다(레지스트리와 같은 규칙).
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -950,9 +953,20 @@ fn open_waiting(file: &Path, wait: Duration) -> rusqlite::Result<Connection> {
             if version as usize > from {
                 continue;
             }
+            let copy = if std::mem::take(&mut first) {
+                copies::copy_database(file, version, BUSY_TIMEOUT).map_err(|e| io(file, e))?
+            } else {
+                None
+            };
             tx.execute_batch(step)?;
             tx.pragma_update(None, "user_version", (from + 1) as u32)?;
+            if let Some(copy) = copy {
+                kept = Some(copy.keep().map_err(|e| io(file, e))?);
+            }
             tx.commit()?;
+        }
+        if let Some(kept) = kept {
+            kept.prune();
         }
     }
     // 연결마다의 설정이라 열 때마다 건다. WAL 의 기본(`FULL`)이지만 빌드 설정에 기대지 않는다.
@@ -1986,7 +2000,100 @@ mod tests {
                 .query_row("SELECT COUNT(*) FROM calls", [], |r| r.get(0))
                 .unwrap();
             assert_eq!(total, OLD_ROWS + 2 * CONNECTIONS as i64, "round {round}");
+            let copies: Vec<String> = files(tmp.path())
+                .into_iter()
+                .filter(|n| n.starts_with("audit.db.v"))
+                .collect();
+            assert_eq!(copies, ["audit.db.v1"], "round {round}");
+            assert_eq!(version(&tmp.path().join("audit.db.v1")), 1);
         }
+    }
+
+    /// 판 `n` 의 파일에 행 하나.
+    fn old_file(file: &Path, n: u32) {
+        let conn = Connection::open(file).unwrap();
+        for step in &MIGRATIONS[..n as usize] {
+            conn.execute_batch(step).unwrap();
+        }
+        conn.pragma_update(None, "user_version", n).unwrap();
+        conn.execute(
+            "INSERT INTO calls (at, session, tool, args, outcome, duration_ms)
+             VALUES (1000, 's0', 't', '{}', 'ok', 0)",
+            [],
+        )
+        .unwrap();
+    }
+
+    fn files(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// 판을 올리면 올리기 전의 파일이 옆에 하나 남는다. 본 파일과 같이 본인만 읽는다. 새 파일 · 지금 판 파일은 남기지 않는다.
+    #[test]
+    fn an_upgrade_keeps_a_copy_of_the_older_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("audit.db");
+        old_file(&file, 4);
+        let log = AuditLog::separate(file.clone());
+        log.record(&entry("t", None)).unwrap();
+        drop(log);
+        AuditLog::separate(file.clone())
+            .record(&entry("t", None))
+            .unwrap();
+        assert_eq!(
+            files(tmp.path()),
+            ["audit.db", "audit.db-upgrade", "audit.db.v4"]
+        );
+        let copy = tmp.path().join("audit.db.v4");
+        assert_eq!(version(&copy), 4);
+        let rows: i64 = Connection::open(&copy)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM calls", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 1);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&copy).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+
+        let new = tempfile::tempdir().unwrap();
+        AuditLog::separate(new.path().join("audit.db"))
+            .record(&entry("t", None))
+            .unwrap();
+        assert_eq!(files(new.path()), ["audit.db", "audit.db-upgrade"]);
+    }
+
+    /// 복사하지 못하면 판을 올리지 않고 열기가 실패한다(쓰기 툴은 감사 불가로 거절된다). 막던 것이 없어지면 다음 열기가 올린다.
+    #[test]
+    fn without_a_copy_the_file_is_not_upgraded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("audit.db");
+        old_file(&file, 4);
+        let blocker = tmp.path().join("audit.db.copying");
+        fs::create_dir(&blocker).unwrap();
+        let log = AuditLog::separate(file.clone());
+        for _ in 0..3 {
+            let error = log.begin(&entry("fake_write", None)).unwrap_err();
+            assert!(error.contains("cannot keep a copy"), "{error}");
+        }
+        assert_eq!(version(&file), 4);
+        assert_eq!(
+            files(tmp.path())
+                .iter()
+                .filter(|n| n.starts_with("audit.db.v"))
+                .count(),
+            0
+        );
+        fs::remove_dir(&blocker).unwrap();
+        log.begin(&entry("fake_write", None)).unwrap();
+        assert_eq!(version(&file), SCHEMA_VERSION);
     }
 
     /// 판 올림은 판 올림 잠금을 쥔 쪽만 한다 — 다른 프로세스가 잠금을 쥔 동안 열기는 판을 올리지 않고 기다리고, 풀리면 판을 다시

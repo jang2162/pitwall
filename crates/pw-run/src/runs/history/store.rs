@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use pw_core::copies::{self, PendingCopy};
 use pw_core::registry::state::valid_id;
 use rusqlite::{Connection, OptionalExtension as _, Row, TransactionBehavior, params};
 
@@ -453,13 +454,19 @@ fn open_db(file: &Path) -> rusqlite::Result<Connection> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         // 다른 프로세스가 먼저 올렸을 수 있다 — 잠금 안에서 다시 본다.
         let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        for step in MIGRATIONS.iter().skip(version as usize) {
-            tx.execute_batch(step)?;
-        }
         if version < SCHEMA {
+            let failed = |e: io::Error| rusqlite::Error::InvalidPath(PathBuf::from(e.to_string()));
+            let copy = copies::copy_database(file, version, BUSY).map_err(failed)?;
+            for step in &MIGRATIONS[version as usize..] {
+                tx.execute_batch(step)?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA)?;
+            let kept = copy.map(PendingCopy::keep).transpose().map_err(failed)?;
+            tx.commit()?;
+            if let Some(kept) = kept {
+                kept.prune();
+            }
         }
-        tx.commit()?;
     }
     Ok(conn)
 }
@@ -564,4 +571,77 @@ fn private_file(file: &Path) -> io::Result<()> {
     }
     #[cfg(not(unix))]
     options.open(file).map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn old_file(file: &Path) {
+        let conn = Connection::open(file).unwrap();
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO runs (run_id, host, project_id, config, name, kind, by_agent, started_at, outcome, log)
+             VALUES ('r', 'h', 'p', 'c', 'n', 'shell', 0, 1, 'exited', 'none')",
+            [],
+        )
+        .unwrap();
+    }
+
+    fn state(file: &Path) -> (u32, i64) {
+        let conn = Connection::open(file).unwrap();
+        (
+            conn.pragma_query_value(None, "user_version", |r| r.get(0))
+                .unwrap(),
+            conn.query_row("SELECT COUNT(*) FROM runs", [], |r| r.get(0))
+                .unwrap(),
+        )
+    }
+
+    /// 구조를 올리면 올리기 전의 파일이 옆에 하나 남는다 — 여럿이 동시에 열어도 하나다. 새 파일은 남기지 않는다.
+    #[test]
+    fn an_upgrade_keeps_one_copy_of_the_older_file() {
+        const OPENERS: usize = 6;
+        for round in 0..10 {
+            let tmp = tempfile::tempdir().unwrap();
+            let file = tmp.path().join(FILE);
+            old_file(&file);
+            let barrier = std::sync::Barrier::new(OPENERS);
+            std::thread::scope(|scope| {
+                for _ in 0..OPENERS {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        open_db(&file).map(drop).unwrap();
+                    });
+                }
+            });
+            assert_eq!(state(&file), (SCHEMA, 1), "round {round}");
+            let mut left = names(tmp.path());
+            // 여러 연결이 한꺼번에 닫히면 SQLite 가 `-wal` · `-shm` 을 남기기도 한다.
+            left.retain(|name| !name.ends_with("-wal") && !name.ends_with("-shm"));
+            left.sort();
+            assert_eq!(left, ["history.db", "history.db.v1"], "round {round}");
+            assert_eq!(state(&tmp.path().join("history.db.v1")), (1, 1));
+        }
+        let new = tempfile::tempdir().unwrap();
+        drop(open_db(&new.path().join(FILE)).unwrap());
+        assert_eq!(names(new.path()), ["history.db"]);
+    }
+
+    /// 복사하지 못하면 구조를 올리지 않고 열기가 실패한다.
+    #[test]
+    fn without_a_copy_the_file_is_not_upgraded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join(FILE);
+        old_file(&file);
+        let blocker = tmp.path().join("history.db.copying");
+        fs::create_dir(&blocker).unwrap();
+        let error = open_db(&file).map(drop).unwrap_err().to_string();
+        assert!(error.contains("cannot keep a copy"), "{error}");
+        assert_eq!(state(&file), (1, 1));
+        fs::remove_dir(&blocker).unwrap();
+        drop(open_db(&file).unwrap());
+        assert_eq!(state(&file), (SCHEMA, 1));
+    }
 }

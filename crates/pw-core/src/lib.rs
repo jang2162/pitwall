@@ -6,6 +6,7 @@
 //! - [`TaskSpawner`] · [`TaskHandle`]: 진행률 · 취소가 있는 장기 작업.
 //! - [`methods`]: Host 자신이 처리하는 RPC 메서드.
 //! - [`config`]: 설정 계층(파일 위치 · 병합 · 스키마 마이그레이션 · 감시).
+//! - [`copies`]: 자료 구조를 올리기 전에 남기는 복사본(설정 파일 · SQLite).
 //! - [`registry`]: 프로젝트 레지스트리(`$DATA/state.db`, 경로 → 프로젝트 해석, 루트 후보).
 //! - [`notification`]: Host 가 창에 알림을 내는 버스 토픽(`notification.show`).
 //! - [`open`]: `project_open` 툴 메서드와 「열기 요청」 자리(데스크톱이 창을 여는 쪽을 붙인다).
@@ -13,6 +14,7 @@
 
 pub mod bus;
 pub mod config;
+pub mod copies;
 mod host;
 mod local;
 pub mod methods;

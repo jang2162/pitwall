@@ -1,7 +1,7 @@
 //! `$DATA/state.db` 의 연결 · 스키마 버전 · 마이그레이션 · 열기 실패 처리.
 //!
 //! 스키마 버전은 SQLite 의 `PRAGMA user_version` 이다. [`MIGRATIONS`] 의 `i` 번째 단계가 버전 `i` 를 `i + 1` 로 올리고,
-//! 단계마다 `BEGIN IMMEDIATE` 트랜잭션 하나라 실패하면 그 단계 전으로 돌아간다. 단계는 지우거나 고치지 않고 뒤에 더하기만 한다
+//! 단계마다 savepoint 하나라 실패하면 그 단계 전으로 돌아간다. 단계는 지우거나 고치지 않고 뒤에 더하기만 한다
 //! — 읽기 전용으로 여는 새 스키마 파일을 이 앱의 질의로 읽을 수 있다는 전제가 여기에 걸려 있다.
 //!
 //! 여러 프로세스(워크트리마다 띄운 앱, 이후 CLI · relay)가 같은 파일을 쓴다. 그래서 쓰기는 모두 `BEGIN IMMEDIATE` 다.
@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
+
+use crate::copies;
 
 /// 레지스트리 파일 이름(`$DATA/` 아래).
 pub const FILE_NAME: &str = "state.db";
@@ -338,6 +340,15 @@ impl Failure {
     }
 }
 
+impl From<std::io::Error> for Failure {
+    fn from(e: std::io::Error) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::ResourceBusy => Failure::Busy(e.to_string()),
+            _ => Failure::Other(e.to_string()),
+        }
+    }
+}
+
 impl From<rusqlite::Error> for Failure {
     fn from(e: rusqlite::Error) -> Self {
         match e.sqlite_error_code() {
@@ -392,7 +403,7 @@ fn try_open(file: &Path, busy: Duration, migrations: &[Migration]) -> Result<Rea
         return read_only(conn, reason);
     }
     use_wal(&conn);
-    migrate(&mut conn, migrations)?;
+    migrate(&mut conn, Some(file), busy, migrations)?;
     match_sync_to_journal(&conn);
     Ok(Ready::Writable(conn))
 }
@@ -536,46 +547,81 @@ fn prepare(conn: &Connection, busy: Duration) -> rusqlite::Result<()> {
     conn.pragma_update(None, "foreign_keys", true)
 }
 
-/// 올릴 것이 있을 때만 단계마다 쓰기 잠금을 먼저 잡고 그 안에서 버전을 다시 읽는다. 다른 프로세스가 같은 새 파일을 동시에 처음
+/// 올릴 것이 있을 때만 쓰기 잠금을 먼저 잡고 그 안에서 버전을 다시 읽는다. 다른 프로세스가 같은 새 파일을 동시에 처음
 /// 열어 먼저 올렸으면 그 단계를 건너뛴다(밖에서 읽은 버전으로 돌리면 `table projects already exists` 로 실패한다).
 /// 이미 최신이면 잠금 없이 끝낸다 — 최신 파일을 여는 것이 다른 프로세스의 쓰기를 기다리지 않게.
-fn migrate(conn: &mut Connection, migrations: &[Migration]) -> Result<(), Failure> {
-    let current: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if current as usize >= migrations.len() {
-        return Ok(());
-    }
-    for (from, step) in migrations.iter().enumerate() {
-        let from = from as u32;
+///
+/// `file` 이 있으면 올리기 전에 그 복사본을 남긴다([`copies`]). 복사와 모든 단계가 쓰기 잠금 하나 안이다: 단계마다 잠금을 놓으면
+/// 함께 연 다른 프로세스가 사이에 끼어들어 중간 버전의 복사본을 또 만든다.
+fn migrate(
+    conn: &mut Connection,
+    file: Option<&Path>,
+    busy: Duration,
+    migrations: &[Migration],
+) -> Result<(), Failure> {
+    let mut seen: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    while (seen as usize) < migrations.len() {
         let refused = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
-            Ok(tx) => {
-                let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-                if version <= from {
-                    step(&tx)?;
-                    tx.pragma_update(None, "user_version", from + 1)?;
-                    tx.commit()?;
-                }
-                continue;
-            }
+            Ok(tx) => return upgrade(tx, file, busy, migrations),
             Err(e) => e,
         };
-        // 쓰기 잠금을 기다리다 시간을 넘겼다. 같은 새 파일을 동시에 처음 연 다른 연결이 그 사이 이 단계를 올리고 곧바로 쓰기를
+        // 쓰기 잠금을 기다리다 시간을 넘겼다. 같은 새 파일을 동시에 처음 연 다른 연결이 그 사이 올리고 곧바로 쓰기를
         // 이어 가면 쓰기 잠금이 비는 틈은 짧아 기다리는 쪽이 계속 진다(디스크 동기화가 느린 Windows 에서 늘 그랬다). 읽기는 그
-        // 틈에도 되므로 버전을 다시 읽어, 이미 올라갔으면 잠금 없이 넘어간다. 다른 연결이 모든 단계를 올렸으면 남은 단계마다
-        // 잠금을 다시 기다리지 않고 곧바로 끝낸다.
-        if refused.sqlite_error_code() == Some(ErrorCode::DatabaseBusy) {
-            #[cfg(test)]
-            LOCK_TIMEOUTS.set(LOCK_TIMEOUTS.get() + 1);
-            let version: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-            if version as usize >= migrations.len() {
-                return Ok(());
-            }
-            if version > from {
-                continue;
-            }
+        // 틈에도 되므로 버전을 다시 읽어, 최신이면 잠금 없이 끝낸다. 조금이라도 올라갔으면(단계마다 커밋하는 앞 판의 앱) 다시
+        // 기다린다.
+        if refused.sqlite_error_code() != Some(ErrorCode::DatabaseBusy) {
+            return Err(refused.into());
         }
-        return Err(refused.into());
+        #[cfg(test)]
+        LOCK_TIMEOUTS.set(LOCK_TIMEOUTS.get() + 1);
+        let version: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version == seen {
+            return Err(refused.into());
+        }
+        seen = version;
     }
     Ok(())
+}
+
+/// 쓰기 잠금 안에서 남은 단계를 올린다. 단계마다 savepoint 라, 실패하면 그 단계 전까지 올린 것을 커밋하고 오류를 준다.
+fn upgrade(
+    tx: Transaction<'_>,
+    file: Option<&Path>,
+    busy: Duration,
+    migrations: &[Migration],
+) -> Result<(), Failure> {
+    let start: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if start as usize >= migrations.len() {
+        return Ok(());
+    }
+    let copy = match file {
+        Some(file) => copies::copy_database(file, start, busy)?,
+        None => None,
+    };
+    let mut failed = None;
+    let mut version = start;
+    for step in &migrations[start as usize..] {
+        tx.execute_batch("SAVEPOINT step")?;
+        let stepped = step(&tx).and_then(|()| {
+            tx.pragma_update(None, "user_version", version + 1)?;
+            tx.execute_batch("RELEASE step")
+        });
+        if let Err(e) = stepped {
+            // 디스크가 찬 것처럼 SQLite 가 트랜잭션을 통째로 걷었으면 savepoint 도 없다 — 오류로 나가 파일은 처음 그대로다.
+            tx.execute_batch("ROLLBACK TO step; RELEASE step")?;
+            failed = Some(e);
+            break;
+        }
+        version += 1;
+    }
+    if version > start {
+        let kept = copy.map(copies::PendingCopy::keep).transpose()?;
+        tx.commit()?;
+        if let (Some(kept), None) = (kept, &failed) {
+            kept.prune();
+        }
+    }
+    failed.map_or(Ok(()), |e| Err(e.into()))
 }
 
 /// 손상된 파일과 그 저널(`-journal` · `-wal` · `-shm`)을 옮기고 새로 만든다. 옮긴 이름은 겹치면 `.1`, `.2` … 를 붙인다.
@@ -605,7 +651,7 @@ fn memory(path: String, mut reason: String, locked_at: Option<Instant>) -> Opene
     // 오류를 돌려줄 뿐이고, 이유는 상태에 남는다.
     let ready = prepare(&conn, Duration::ZERO)
         .map_err(Failure::from)
-        .and_then(|()| migrate(&mut conn, MIGRATIONS));
+        .and_then(|()| migrate(&mut conn, None, Duration::ZERO, MIGRATIONS));
     if let Err(e) = ready {
         reason.push_str(&format!("; in-memory fallback failed: {}", e.into_reason()));
     }

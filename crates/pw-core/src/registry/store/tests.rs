@@ -711,3 +711,184 @@ fn a_corrupt_file_another_process_holds_is_moved_with_its_sidecars() {
     assert_eq!(count(&opened.conn), 0, "새 파일은 옛 WAL 을 읽지 않는다");
     drop(other);
 }
+
+fn add_color(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("ALTER TABLE projects ADD COLUMN color TEXT")
+}
+
+fn add_size(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("ALTER TABLE projects ADD COLUMN size TEXT")
+}
+
+fn fail(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch("CREATE TABLE half_done (x INTEGER); SELECT * FROM no_such_table")
+}
+
+/// 구조를 올리면 올리기 전의 파일이 옆에 하나 남는다. 새 파일과 최신 파일은 남기지 않는다.
+#[test]
+fn an_upgrade_keeps_a_copy_of_the_older_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("state.db");
+    let old = open_with(&file, BUSY_TIMEOUT, &[v0_to_v1]);
+    insert(&old.conn, "kept");
+    drop(old);
+    assert_eq!(
+        entries(tmp.path()),
+        ["state.db"],
+        "a new file needs no copy"
+    );
+
+    let steps: &[Migration] = &[v0_to_v1, add_color, add_size];
+    let opened = open_with(&file, BUSY_TIMEOUT, steps);
+    assert!(matches!(opened.status, StorageStatus::Ok { .. }));
+    assert_eq!(version(&opened.conn), 3);
+    drop(opened);
+    assert_eq!(entries(tmp.path()), ["state.db", "state.db.v1"]);
+    // 앞 판의 앱이 그 복사본을 그대로 연다.
+    let restored = tmp.path().join("restored/state.db");
+    fs::create_dir(restored.parent().unwrap()).unwrap();
+    fs::copy(tmp.path().join("state.db.v1"), &restored).unwrap();
+    let back = open_with(&restored, BUSY_TIMEOUT, &[v0_to_v1]);
+    assert!(
+        matches!(back.status, StorageStatus::Ok { .. }),
+        "{:?}",
+        back.status
+    );
+    assert_eq!((version(&back.conn), count(&back.conn)), (1, 1));
+    drop(back);
+
+    drop(open_with(&file, BUSY_TIMEOUT, steps));
+    assert_eq!(
+        entries(tmp.path()),
+        ["restored", "state.db", "state.db.v1"],
+        "a current file needs no copy"
+    );
+}
+
+/// 복사하지 못하면 구조를 올리지 않는다: 빈 목록으로 뜨고 까닭이 상태에 남으며 파일은 그대로다. 막던 것이 없어지면 올린다.
+#[test]
+fn without_a_copy_the_file_is_not_upgraded() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("state.db");
+    let old = open_with(&file, BUSY_TIMEOUT, &[v0_to_v1]);
+    insert(&old.conn, "kept");
+    drop(old);
+    let blocker = tmp.path().join("state.db.copying");
+    fs::create_dir(&blocker).unwrap();
+
+    let steps: &[Migration] = &[v0_to_v1, add_color];
+    let opened = open_with(&file, BUSY_TIMEOUT, steps);
+    let StorageStatus::Memory { reason, .. } = &opened.status else {
+        panic!("{:?}", opened.status);
+    };
+    assert!(
+        reason.contains("cannot keep a copy") && reason.contains("state.db.copying"),
+        "{reason}"
+    );
+    let conn = Connection::open(&file).unwrap();
+    assert_eq!((version(&conn), count(&conn)), (1, 1));
+    drop(conn);
+
+    fs::remove_dir(&blocker).unwrap();
+    let opened = open_with(&file, BUSY_TIMEOUT, steps);
+    assert!(matches!(opened.status, StorageStatus::Ok { .. }));
+    assert_eq!((version(&opened.conn), count(&opened.conn)), (2, 1));
+}
+
+/// 올리기가 실패하면 앞선 복사본은 지우지 않고, 열기를 되풀이해도 새것이 쌓이지 않는다.
+#[test]
+fn a_failed_upgrade_removes_no_copy_and_adds_none() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("state.db");
+    drop(open_with(&file, BUSY_TIMEOUT, &[v0_to_v1]));
+    for n in 0..5 {
+        fs::write(tmp.path().join(format!("state.db.v0.{}", n + 1)), "old").unwrap();
+    }
+    let before = entries(tmp.path());
+    for _ in 0..3 {
+        let opened = open_with(&file, BUSY_TIMEOUT, &[v0_to_v1, fail]);
+        assert!(matches!(opened.status, StorageStatus::Memory { .. }));
+    }
+    assert_eq!(entries(tmp.path()), before);
+    drop(open_with(&file, BUSY_TIMEOUT, &[v0_to_v1, add_color]));
+    let copies = entries(tmp.path());
+    assert_eq!(copies.len(), 1 + 3, "{copies:?}");
+    assert!(copies.contains(&"state.db.v1".to_owned()), "{copies:?}");
+}
+
+/// 뒤 단계가 실패하면 앞 단계까지 올라간 채로 남는다 — 그때도 처음 구조의 복사본이 있다.
+#[test]
+fn a_partly_upgraded_file_has_a_copy_of_where_it_started() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("state.db");
+    drop(open_with(&file, BUSY_TIMEOUT, &[v0_to_v1]));
+    let older: Vec<String> = (1..=4).map(|n| format!("state.db.v0.{n}")).collect();
+    for name in &older {
+        fs::write(tmp.path().join(name), "old").unwrap();
+    }
+    let steps: &[Migration] = &[v0_to_v1, add_color, fail];
+    for _ in 0..3 {
+        let opened = open_with(&file, BUSY_TIMEOUT, steps);
+        assert!(matches!(opened.status, StorageStatus::Memory { .. }));
+    }
+    assert_eq!(version(&Connection::open(&file).unwrap()), 2);
+    let mut left = entries(tmp.path());
+    left.retain(|name| !older.contains(name));
+    assert_eq!(left, ["state.db", "state.db.v1"]);
+    assert_eq!(entries(tmp.path()).len(), 2 + older.len());
+    assert_eq!(
+        version(&Connection::open(tmp.path().join("state.db.v1")).unwrap()),
+        1
+    );
+}
+
+/// 앞 판 파일을 여럿이 동시에 처음 열어도 모두 열리고, 복사본은 처음 구조의 것 하나뿐이다.
+#[test]
+fn concurrent_upgrades_make_one_copy() {
+    const OPENERS: usize = 6;
+    for round in 0..20 {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("state.db");
+        let old = open_with(&file, BUSY_TIMEOUT, &MIGRATIONS[..2]);
+        insert(&old.conn, "kept");
+        drop(old);
+        let barrier = Arc::new(Barrier::new(OPENERS));
+        let threads: Vec<_> = (0..OPENERS)
+            .map(|_| {
+                let (file, barrier) = (file.clone(), Arc::clone(&barrier));
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    let opened = open(&file, BUSY_TIMEOUT);
+                    (opened.status, version(&opened.conn), count(&opened.conn))
+                })
+            })
+            .collect();
+        for thread in threads {
+            let (status, v, rows) = thread.join().unwrap();
+            assert!(
+                matches!(status, StorageStatus::Ok { .. }),
+                "round {round}: {status:?}"
+            );
+            assert_eq!((v, rows), (supported_version(), 1));
+        }
+        // 여러 연결이 한꺼번에 닫히면 SQLite 가 `-wal` · `-shm` 을 남기기도 한다.
+        let mut left = entries(tmp.path());
+        left.retain(|name| !name.ends_with("-wal") && !name.ends_with("-shm"));
+        assert_eq!(left, ["state.db", "state.db.v2"], "round {round}");
+        let copy = Connection::open(tmp.path().join("state.db.v2")).unwrap();
+        assert_eq!((version(&copy), count(&copy)), (2, 1));
+    }
+}
+
+/// 읽기만 하는 열기(앱 없는 `pitwall mcp`)는 올리지도 복사하지도 않는다.
+#[test]
+fn a_read_only_open_makes_no_copy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("state.db");
+    drop(open_with(&file, BUSY_TIMEOUT, &MIGRATIONS[..2]));
+    assert!(matches!(
+        open_read_only(&file, BUSY_TIMEOUT).status,
+        StorageStatus::Memory { .. }
+    ));
+    assert_eq!(entries(tmp.path()), ["state.db"]);
+}
