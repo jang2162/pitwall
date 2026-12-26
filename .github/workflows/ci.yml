@@ -159,10 +159,21 @@ jobs:
         shell: bash
         run: |
           cargo fetch --locked --target "$(rustc -vV | sed -n 's/^host: //p')" --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl --target aarch64-apple-darwin --target x86_64-apple-darwin
+      # 링커는 디스크가 꽉 차면 까닭을 말하지 않고 죽을 수 있다(출력 파일을 mmap 으로 쓴다). Linux 에서 시험을 다 통과한 뒤 다음 빌드의
+      # ld 가 Bus error 로 죽었는데(CI run 51867368048), 남은 자리를 적어 두지 않아 디스크 탓인지 가릴 수 없었다.
+      - name: disk space before the tests
+        shell: bash
+        run: df -h
       # nextest 의 ci 프로필(.config/nextest.toml)은 첫 실패에서 멈추지 않는다 — 실패한 시험을 한 번에 다 본다.
       - run: mise run test-rust
         env:
           NEXTEST_PROFILE: ci
+      - name: disk space after the tests
+        if: always()
+        shell: bash
+        run: |
+          df -h
+          du -sh target target/debug/deps target/debug/incremental 2> /dev/null || true
 
   test-ts:
     name: test · ts (${{ matrix.os }})
