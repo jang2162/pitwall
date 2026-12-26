@@ -47,6 +47,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     # cargo-about 소스 빌드가 들어가는 첫 실행(캐시 없음)을 감안한 값이다.
     timeout-minutes: 45
+    # test-rust 의 같은 값과 맞춘다 — 다르면 캐시의 키가 갈려 복원하지 못한다.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -110,6 +113,10 @@ jobs:
     # 둘 다 시한에 취소됐다. 캐시 없는 판의 추정은 51 ~ 54분이다. 시험 수는 늘지 않았다(12-08 3072개 → 12-16 3093개) — 느린
     # 것은 캐시 없는 빌드다. 캐시를 main 만 저장하게 한 것(위 머리 주석)이 빗나감을 줄이지만 키가 바뀌는 판은 여전히 차갑다.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 60 || 45 }}
+    # 디버그 정보는 줄 번호까지만 — 시험 바이너리 181개마다 전부 들어가 target 을 키운다. 백트레이스의 파일 · 줄은 남는다.
+    # 이 값은 Rust 캐시의 키에 들어가므로 같은 캐시를 쓰는 lint 와 test-rust 가 같아야 한다.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
