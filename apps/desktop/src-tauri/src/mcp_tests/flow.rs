@@ -609,6 +609,25 @@ async fn moving_a_node_changes_neither_the_flow_nor_what_was_approved() {
     assert_eq!(list["flows"].as_array().unwrap().len(), 1, "{list}");
 }
 
+/// 창의 확인도 본 내용에만 유효하다. 본 뒤에 바뀌었으면 새 내용을 보이고 다시 묻는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_window_confirms_only_the_content_it_saw() {
+    let e = Env::new(ON).await;
+    e.write("mark", WRITE);
+    let seen = e.window("flow.plan", e.run("mark")).await.unwrap();
+    e.write("mark", &WRITE.replace("'marked'", "'other'"));
+    let mut p = e.run("mark");
+    p["confirmed"] = seen["hash"].clone();
+    let asked = e.window("flow.run", p.clone()).await.unwrap_err();
+    assert_eq!(asked["code"], 7201, "{asked}");
+    assert_ne!(asked["data"]["hash"], seen["hash"]);
+    assert_eq!(e.notes()[1], "two");
+    p["confirmed"] = asked["data"]["hash"].clone();
+    let run = e.window("flow.run", p).await.unwrap();
+    e.ended(run["runId"].as_str().unwrap()).await;
+    assert_eq!(e.notes()[1], "other");
+}
+
 /// 창도 운영 연결의 파괴적인 문장에는 연결 이름을 친다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_destructive_statement_on_production_needs_the_name_typed() {
@@ -697,6 +716,16 @@ async fn only_the_projects_window_reads_the_result_of_a_step() {
         assert!(refused.is_err(), "{method}: {refused:?}");
         let tools = e.host.services.catalog.tools();
         assert!(tools.iter().all(|t| t.method != method), "{method}");
+    }
+    // 제 프로젝트의 이름으로 물어도 남의 실행은 없다.
+    for method in ["flow.result", "flow.status"] {
+        let p = json!({ "projectId": other, "runId": run, "step": "notes" });
+        let refused = e.host.window_call(&other, method, p).await.unwrap_err();
+        assert_eq!(
+            refused["code"],
+            pw_rpc::code::NOT_FOUND,
+            "{method}: {refused}"
+        );
     }
     let agent = e.agent().await;
     let logs = agent
