@@ -50,6 +50,25 @@ async fn a_rebase_rewrites_the_branch_onto_upstream_and_reports_its_old_tip() {
     assert_eq!(done.operation, None);
 }
 
+/// 이름이 어떻든 ref 는 리비전으로 넘긴다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unusually_named_upstream_is_still_a_revision() {
+    let f = WriteFixture::new(true);
+    let _window = window(&f);
+    let (main, _) = diverged(&f);
+    f.repo.git(&["update-ref", "refs/tags/--no-stat", &main]);
+    f.repo.checkout("other");
+    let done = rebase(
+        f.write.clone(),
+        f.caller(),
+        params(&f, "refs/tags/--no-stat", None),
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.outcome, HistoryOutcome::Done);
+    assert_eq!(parents(&f, "HEAD"), [main]);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_named_branch_is_checked_out_and_rebased() {
     let f = WriteFixture::new(true);
