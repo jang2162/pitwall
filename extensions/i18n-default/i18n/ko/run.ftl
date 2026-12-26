@@ -406,7 +406,7 @@ run-history-no-log = { $state ->
 }
 run-history-clear = 기록 삭제
 run-history-clear-title = 이 프로젝트의 실행 기록을 삭제할까요?
-run-history-clear-body = 끝난 실행의 기록과 저장된 로그가 사라지며 되돌릴 수 없습니다.
+run-history-clear-body = 끝난 실행의 기록과 저장된 로그가 사라지며 되돌릴 수 없습니다. 업데이트 전에 보관한 모든 프로젝트의 실행 기록 복사본도 함께 삭제됩니다.
 run-history-clear-confirm = 삭제
 run-editor-program = 프로그램
 run-editor-args = 인수

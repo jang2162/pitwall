@@ -8,7 +8,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use rusqlite::types::{ToSqlOutput, ValueRef};
 use rusqlite::{Connection, ErrorCode, OpenFlags};
@@ -150,32 +150,90 @@ fn reserve(stem: &Path) -> io::Result<PathBuf> {
 /// `original` 의 복사본 가운데 최근 [`KEEP`] 개만 남긴다. `original` 은 복사본의 이름에서 `.v<버전>` 을 뺀 경로다(그 파일이 없어도
 /// 된다). 방금 남긴 `newest` 는 시계가 뒤로 갔어도 가장 새것으로 친다.
 ///
-/// 이름이 앱이 만드는 꼴과 정확히 같은 보통 파일만 지운다 — 링크, 폴더, 다른 이름은 세지도 않는다. 순서는 수정 시각이다: 지운 번호를
-/// 다시 쓰므로 이름의 번호는 순서가 아니다. 지우지 못해도 알리지 않는다 — 자료는 이미 올라갔고 다음 올리기에서 다시 지운다.
+/// 순서는 수정 시각이다: 지운 번호를 다시 쓰므로 이름의 번호는 순서가 아니다. 지우지 못해도 알리지 않는다 — 자료는 이미 올라갔고 다음
+/// 올리기에서 다시 지운다.
 pub(crate) fn prune(original: &Path, newest: &Path) {
-    let (Some(dir), Some(name)) = (original.parent(), original.file_name()) else {
+    let Ok(mut copies) = copies_of(original) else {
         return;
     };
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut copies: Vec<_> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let number = copy_number(&entry.file_name(), name)?;
-            // `DirEntry` 의 이 둘은 링크를 따르지 않는다.
-            if !entry.file_type().ok()?.is_file() {
-                return None;
-            }
-            let modified = entry.metadata().ok()?.modified().ok()?;
-            let path = entry.path();
-            Some(((path == newest, modified, number), path))
-        })
-        .collect();
-    copies.sort_by_key(|(age, _)| Reverse(*age));
-    for (_, old) in copies.into_iter().skip(KEEP) {
-        let _ = fs::remove_file(old);
+    copies.sort_by_key(|copy| Reverse((copy.path == newest, copy.modified, copy.number)));
+    for old in copies.into_iter().skip(KEEP) {
+        let _ = fs::remove_file(old.path);
     }
+}
+
+/// `file`(SQLite)의 복사본을 모두 지운다 — 기록을 지울 때 복사본에 든 같은 기록도 없앤다. 복사하다 죽은 앱이 남긴 조각도 지운다.
+///
+/// **부르는 쪽이 `file` 의 쓰기 잠금을 쥔다**(파일이 있으면). 그동안 다른 프로세스가 지울 기록이 든 복사본을 새로 만들지 못하고,
+/// 조각도 지금 쓰는 것이 아니다. 하나라도 지우지 못하면 오류다.
+pub fn remove_all(file: &Path) -> io::Result<()> {
+    remove(file, |_| true)
+}
+
+/// `file`(SQLite)의 복사본 가운데 `cutoff` 보다 먼저 만든 것을 지운다. 안의 행은 모두 복사본보다 먼저 쓰였다.
+pub fn remove_older(file: &Path, cutoff: SystemTime) -> io::Result<()> {
+    remove(file, |modified| modified < cutoff)
+}
+
+fn remove(file: &Path, gone: impl Fn(SystemTime) -> bool) -> io::Result<()> {
+    let mut paths: Vec<_> = copies_of(file)?
+        .into_iter()
+        .filter(|copy| gone(copy.modified))
+        .map(|copy| copy.path)
+        .collect();
+    let partial = with_suffix(file, PARTIAL);
+    if let Ok(m) = fs::symlink_metadata(&partial)
+        && m.file_type().is_file()
+        && gone(m.modified()?)
+    {
+        paths.push(partial);
+    }
+    for path in paths {
+        match fs::remove_file(&path) {
+            // 다른 프로세스가 먼저 지웠다.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            result => result.map_err(named(&path))?,
+        }
+    }
+    Ok(())
+}
+
+struct Copy {
+    path: PathBuf,
+    modified: SystemTime,
+    number: (u32, u32),
+}
+
+/// 지워도 되는 `original` 의 복사본: 이름이 앱이 만드는 꼴과 정확히 같은 보통 파일. 링크, 폴더, 다른 이름은 넣지 않는다.
+fn copies_of(original: &Path) -> io::Result<Vec<Copy>> {
+    let (Some(dir), Some(name)) = (original.parent(), original.file_name()) else {
+        return Ok(Vec::new());
+    };
+    let entries = match fs::read_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries.map_err(named(dir))?,
+    };
+    let mut copies = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(named(dir))?;
+        let Some(number) = copy_number(&entry.file_name(), name) else {
+            continue;
+        };
+        let path = entry.path();
+        // 링크를 따르지 않는다.
+        let metadata = match fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            metadata => metadata.map_err(named(&path))?,
+        };
+        if metadata.file_type().is_file() {
+            copies.push(Copy {
+                modified: metadata.modified().map_err(named(&path))?,
+                path,
+                number,
+            });
+        }
+    }
+    Ok(copies)
 }
 
 /// 이름이 `<original>.v<버전>` 이나 `<original>.v<버전>.<번호>` 면 그 둘(번호가 없으면 0). 앱이 쓰지 않는 표기(`v01`, `.0`)는 아니다.
@@ -200,7 +258,8 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn private_new(path: &Path) -> io::Result<fs::File> {
+/// 본인만 읽는 새 파일. 이미 있으면 오류다.
+pub(crate) fn private_new(path: &Path) -> io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use pw_core::copies::{self, PendingCopy};
 use pw_core::registry::state::valid_id;
@@ -178,13 +178,17 @@ impl Store {
         self.prune();
     }
 
-    /// 기한 · 수 · 합계를 넘은 것을 지운다.
+    /// 기한 · 수 · 합계를 넘은 것을 지운다. 기록의 기한보다 먼저 만든 복사본([`copies`])도 지운다.
     pub fn prune(&self) {
         if !self.exists() {
             return;
         }
         let now = now_ms();
         let before = |age: Duration| now - i64::try_from(age.as_millis()).unwrap_or(i64::MAX);
+        if let Some(cutoff) = SystemTime::now().checked_sub(self.limits.records) {
+            let removed = copies::remove_older(&self.dir.join(FILE), cutoff);
+            self.warn("remove expired copies", removed.map_err(|e| e.to_string()));
+        }
         let gone = self.with(|conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let mut gone: Vec<(String, String)> = Vec::new();
@@ -293,9 +297,13 @@ impl Store {
         }
     }
 
+    /// 복사본([`copies`])은 모두 지운다: 그 프로젝트의 기록이 거기에도 있다. 하나라도 못 지우면 기록도 지우지 않고 오류다.
     pub fn clear(&self, project_id: &str) -> Result<usize, String> {
+        let file = self.dir.join(FILE);
         if !self.exists() {
-            return Ok(0);
+            return copies::remove_all(&file)
+                .map(|()| 0)
+                .map_err(|e| e.to_string());
         }
         let gone = self.with(|conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -307,6 +315,7 @@ impl Store {
                 "DELETE FROM runs WHERE project_id = ?1 AND outcome != 'running'",
                 [project_id],
             )?;
+            copies::remove_all(&file).map_err(copy_failed)?;
             tx.commit()?;
             Ok(gone)
         })?;
@@ -442,6 +451,10 @@ impl Store {
     }
 }
 
+fn copy_failed(e: io::Error) -> rusqlite::Error {
+    rusqlite::Error::InvalidPath(PathBuf::from(e.to_string()))
+}
+
 fn open_db(file: &Path) -> rusqlite::Result<Connection> {
     let mut conn = Connection::open(file)?;
     conn.busy_timeout(BUSY)?;
@@ -455,13 +468,15 @@ fn open_db(file: &Path) -> rusqlite::Result<Connection> {
         // 다른 프로세스가 먼저 올렸을 수 있다 — 잠금 안에서 다시 본다.
         let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if version < SCHEMA {
-            let failed = |e: io::Error| rusqlite::Error::InvalidPath(PathBuf::from(e.to_string()));
-            let copy = copies::copy_database(file, version, BUSY).map_err(failed)?;
+            let copy = copies::copy_database(file, version, BUSY).map_err(copy_failed)?;
             for step in &MIGRATIONS[version as usize..] {
                 tx.execute_batch(step)?;
             }
             tx.pragma_update(None, "user_version", SCHEMA)?;
-            let kept = copy.map(PendingCopy::keep).transpose().map_err(failed)?;
+            let kept = copy
+                .map(PendingCopy::keep)
+                .transpose()
+                .map_err(copy_failed)?;
             tx.commit()?;
             if let Some(kept) = kept {
                 kept.prune();

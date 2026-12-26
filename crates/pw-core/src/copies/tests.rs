@@ -1,5 +1,3 @@
-use std::time::SystemTime;
-
 use rusqlite::TransactionBehavior;
 
 use super::*;
@@ -318,4 +316,47 @@ fn a_folder_that_cannot_be_read_is_skipped() {
         &tmp.path().join("missing/a.db"),
         &tmp.path().join("missing/a.db.v1"),
     );
+}
+
+/// 모두 지울 때도 앱이 만든 복사본과 조각만 지운다. 원본과 그 옆의 다른 것, 폴더, 링크는 그대로다.
+#[test]
+fn removing_all_takes_only_the_copies_and_the_partial() {
+    let tmp = tempfile::tempdir().unwrap();
+    let at = |name: &str| tmp.path().join(name);
+    let mut left = ["a.db", "a.db-wal", "a.db.v1.bak", "a.db.v01", "b.db.v1"]
+        .map(str::to_owned)
+        .to_vec();
+    for name in &left {
+        aged(&at(name), 0);
+    }
+    fs::create_dir(at("a.db.v7")).unwrap();
+    left.push("a.db.v7".to_owned());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(at("a.db"), at("a.db.v8")).unwrap();
+        left.push("a.db.v8".to_owned());
+    }
+    for name in ["a.db.v1", "a.db.v1.1", "a.db.v2", "a.db.v3", "a.db.copying"] {
+        aged(&at(name), 0);
+    }
+    remove_all(&at("a.db")).unwrap();
+    left.sort();
+    assert_eq!(names(tmp.path()), left);
+    remove_all(&tmp.path().join("missing/a.db")).unwrap();
+}
+
+#[test]
+fn only_copies_made_before_the_cutoff_are_removed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let at = |name: &str| tmp.path().join(name);
+    for (name, age) in [
+        ("a.db.v1", 300),
+        ("a.db.v2", 200),
+        ("a.db.v3", 100),
+        ("a.db.copying", 10),
+    ] {
+        aged(&at(name), age);
+    }
+    remove_older(&at("a.db"), SystemTime::now() - Duration::from_secs(150)).unwrap();
+    assert_eq!(names(tmp.path()), ["a.db.copying", "a.db.v3"]);
 }

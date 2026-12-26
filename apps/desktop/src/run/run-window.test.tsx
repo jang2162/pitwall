@@ -19,6 +19,7 @@ import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
 import { createThemeStore } from "../theme/theme-store";
 import { expectRovingToolbar } from "../test-support/toolbar";
+import { clearToasts, toastTexts } from "../test-support/toasts";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { runInfo } from "./fake-run-host";
@@ -39,6 +40,8 @@ const host = vi.hoisted(() => ({
   sent: [] as { method: string; params: Record<string, unknown> }[],
   /** 시험이 정한 답(메서드별). 없으면 「없는 메서드」 다. */
   answers: {} as Record<string, (params: Record<string, unknown>) => unknown>,
+  /** 메서드마다 돌려줄 오류. `answers` 보다 먼저 본다. */
+  errors: {} as Record<string, { code: number; message: string; data?: unknown }>,
   send: (_m: object) => {},
 }));
 
@@ -69,6 +72,8 @@ vi.mock("../tauri-transport", async () => {
         const reply = (result: unknown) => send({ id: m.id, result });
         host.calls.push(m.method);
         host.sent.push({ method: m.method, params: m.params });
+        const error = host.errors[m.method];
+        if (error) return send({ id: m.id, error });
         const answer = host.answers[m.method];
         if (answer) return reply(answer(m.params));
         switch (m.method) {
@@ -166,6 +171,7 @@ beforeEach(() => {
   host.calls = [];
   host.sent = [];
   host.answers = {};
+  host.errors = {};
   settingsOpened = 0;
   localStorage.clear();
   sessionStorage.clear();
@@ -719,6 +725,27 @@ it("asks before it deletes the history, starting at cancel, and a double click d
   await settle();
   expect(sent("run.history.clear")).toEqual([{ projectId: "p1" }]);
   expect(byTestId("run-history-empty")!.textContent).toBe("실행 기록이 없습니다");
+});
+
+it("says a copy goes with the history, and shows why it could not be deleted", async () => {
+  await clearToasts();
+  historyHost([pastRun("h1")]);
+  host.errors["run.history.clear"] = {
+    code: -32003,
+    message: "the run history is unavailable",
+    data: "history.db.v1: Permission denied",
+  };
+  await openHistory();
+  await act(async () => buttonNamed("기록 삭제")!.click());
+  const dialog = await vi.waitFor(
+    () => byTestId("run-history-clear") ?? expect.fail("no confirmation"),
+  );
+  expect(dialog.textContent).toContain("복사본도 함께 삭제됩니다");
+  await act(async () => buttonNamed("삭제", dialog)!.click());
+  await vi.waitFor(() =>
+    expect(toastTexts().join()).toMatch(/기록을 삭제하지 못했습니다.*history\.db\.v1/s),
+  );
+  expect(byTestId("run-history-empty")).toBeNull();
 });
 
 it("runs a past configuration again and goes to its tab, and not one that is gone", async () => {

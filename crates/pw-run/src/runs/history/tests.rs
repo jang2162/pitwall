@@ -303,6 +303,63 @@ fn clearing_removes_one_projects_ended_runs() {
     assert!(all(&history, "a")[0].id > 3);
 }
 
+/// 기록을 지우면 복사본도 지운다. 복사본을 못 지우면 기록도 로그도 지우지 않고 실패한다.
+#[test]
+fn clearing_removes_the_copies_too() {
+    let f = Fixture::new();
+    let history = f.open("h");
+    ran(&history, info("a", "h-1", "x"), 0, "log");
+    assert!(history.settle(LONG));
+    let copies = || {
+        let mut names: Vec<String> = fs::read_dir(f.dir())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.contains(".v"))
+            .collect();
+        names.sort();
+        names
+    };
+    for name in ["history.db.v1", "history.db.v1.1", "history.db.v1.bak"] {
+        fs::write(f.dir().join(name), "x").unwrap();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |mode| fs::set_permissions(f.dir(), fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o500);
+        let error = history.clear("a").unwrap_err();
+        mode(0o700);
+        assert!(error.contains("history.db.v1"), "{error}");
+        assert_eq!(ids(&all(&history, "a")), ["h-1"]);
+        assert_eq!(f.logs(), ["h-1.log"]);
+    }
+    assert_eq!(history.clear("a").unwrap(), 1);
+    assert_eq!(copies(), ["history.db.v1.bak"]);
+}
+
+/// 정리는 기록의 기한보다 먼저 만든 복사본도 지운다.
+#[test]
+fn copies_are_removed_after_the_time_of_the_records() {
+    let f = Fixture::new();
+    let history = f.open("h");
+    ran(&history, info("p", "h-1", "x"), 0, "");
+    assert!(history.settle(LONG));
+    for (name, days) in [("history.db.v1", 91), ("history.db.v1.1", 89)] {
+        let path = f.dir().join(name);
+        fs::write(&path, "x").unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60))
+            .unwrap();
+    }
+    ran(&history, info("p", "h-2", "x"), 0, "");
+    assert!(history.settle(LONG));
+    assert!(!f.dir().join("history.db.v1").exists());
+    assert!(f.dir().join("history.db.v1.1").exists());
+}
+
 /// 줄을 고치기 전에 죽어 남은 로그 파일은 다음에 켤 때 지운다.
 #[test]
 fn a_log_without_a_record_is_removed() {

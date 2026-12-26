@@ -23,6 +23,7 @@ import { App } from "../App";
 import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
 import { createThemeStore } from "../theme/theme-store";
+import { clearToasts, toastTexts } from "../test-support/toasts";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { ACTIVITY_ROW_HEIGHT, WAKE_COALESCE_MS } from "./agent-activity";
@@ -41,6 +42,8 @@ const host = vi.hoisted(() => ({
   audit: [] as AuditRow[],
   listCalls: [] as McpAuditListParams[],
   clearCalls: [] as unknown[],
+  /** `mcp.audit.clear` 가 줄 오류 글. */
+  clearError: undefined as string | undefined,
   /** `events.subscribe` 에 답하기 직전에 부른다(구독 사이에 쓰인 행 흉내). */
   onSubscribe: (_params: { projectId?: string; topics: string[] }) => {},
   emitHost: (_topic: string, _payload: unknown) => {},
@@ -140,6 +143,8 @@ vi.mock("../tauri-transport", async () => {
           case "mcp.audit.clear": {
             const p = m.params as { projectId: string };
             host.clearCalls.push(p);
+            if (host.clearError !== undefined)
+              return send({ id: m.id, error: { code: -32603, message: host.clearError } });
             const before = host.audit.length;
             host.audit = host.audit.filter((r) => r.projectId !== p.projectId);
             return reply({ deleted: before - host.audit.length });
@@ -237,6 +242,7 @@ beforeEach((context) => {
   host.audit = [];
   host.listCalls = [];
   host.clearCalls = [];
+  host.clearError = undefined;
   host.onSubscribe = () => {};
   localStorage.clear();
   // 호출 로그 표(role=table)가 400 px 높이다 — 보이는 줄 수가 정해진다.
@@ -531,6 +537,26 @@ it("reads more pages while the client filter leaves too few rows to fill the vie
     "206",
     "6",
   ]);
+});
+
+it("says a copy goes with the log, and shows why it could not be cleared", async () => {
+  await clearToasts();
+  host.audit = [row(1)];
+  host.clearError = "audit.db.v4: Permission denied";
+  await openPanel();
+  await act(async () => panel()!.querySelector<HTMLElement>("[data-testid=mcp-clear]")!.click());
+  await settle();
+  const dialog = document.querySelector<HTMLElement>("[data-testid=mcp-clear-confirm]")!;
+  expect(dialog.textContent).toContain("복사본도 함께 삭제됩니다");
+  await act(async () =>
+    [...dialog.querySelectorAll("button")]
+      .find((b) => b.textContent === T.activity.clearConfirm)!
+      .click(),
+  );
+  await settle();
+  await vi.waitFor(() => expect(toastTexts().join()).toContain("audit.db.v4: Permission denied"));
+  expect(toastTexts().join()).toContain(T.activity.clearFailed);
+  expect(rowIds()).toEqual([1]);
 });
 
 it("clears the log only after confirmation, keeping rows without a project", async () => {

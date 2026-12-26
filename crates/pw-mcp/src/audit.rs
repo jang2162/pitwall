@@ -522,13 +522,19 @@ impl AuditLog {
             .map(|changed| changed.unwrap_or(false))
     }
 
-    /// 보관 기간이 지난 행(시각이 `days` 일보다 앞선 것)을 지우고 지운 수를 돌려준다. `days` 가 0 이면 지우지 않는다. 파일이
-    /// 없으면 만들지 않는다. 디스크 IO 를 한다.
+    /// 보관 기간이 지난 행(시각이 `days` 일보다 앞선 것)을 지우고 지운 수를 돌려준다. 그보다 먼저 만든 복사본([`copies`])도 지운다 —
+    /// 못 지우면 경고만 남긴다. `days` 가 0 이면 지우지 않는다. 파일이 없으면 만들지 않는다. 디스크 IO 를 한다.
     pub fn prune(&self, days: u32) -> Result<usize, String> {
         if days == 0 {
             return Ok(0);
         }
         let cutoff = now_millis().saturating_sub(i64::from(days).saturating_mul(DAY_MS));
+        if let Ok(millis) = u64::try_from(cutoff)
+            && let Err(e) =
+                copies::remove_older(&self.file, UNIX_EPOCH + Duration::from_millis(millis))
+        {
+            tracing::warn!(%e, "cannot remove an expired copy of the mcp audit log");
+        }
         self.write(false, |conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let n = tx.execute("DELETE FROM calls WHERE at < ?1", params![cutoff])?;
@@ -540,13 +546,22 @@ impl AuditLog {
 
     /// 그 프로젝트의 행을 모두 지우고 지운 수를 돌려준다(`mcp.audit.clear`). 프로젝트 없는 행 · 다른 프로젝트의 행은 남는다.
     /// 파일이 없으면 만들지 않는다. 디스크 IO 를 한다.
+    ///
+    /// 복사본([`copies`])은 모두 지운다: 그 프로젝트의 행이 거기에도 있다. 하나라도 못 지우면 행도 지우지 않고 오류다.
     pub fn clear(&self, project_id: &str) -> Result<usize, String> {
+        if !self.file.exists() {
+            return copies::remove_all(&self.file)
+                .map(|()| 0)
+                .map_err(|e| e.to_string());
+        }
         self.write(false, |conn| {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let n = tx.execute(
                 "DELETE FROM calls WHERE project_id = ?1",
                 params![project_id],
             )?;
+            copies::remove_all(&self.file)
+                .map_err(|e| rusqlite::Error::InvalidPath(PathBuf::from(e.to_string())))?;
             tx.commit()?;
             Ok(n)
         })
@@ -2293,6 +2308,83 @@ mod tests {
         assert_eq!(log.prune(90).unwrap(), 2);
         let left: Vec<i64> = all(&log).iter().map(|r| r.id).collect();
         assert_eq!(left, [edge, fresh]);
+    }
+
+    /// 기록을 지우면 복사본도 지운다. 복사본을 못 지우면 아무 행도 지우지 않고 실패한다. 다른 DB 와 설정의 복사본은 그대로다.
+    #[test]
+    fn clearing_removes_the_copies_too() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("audit.db");
+        old_file(&file, 4);
+        let log = AuditLog::at(file.clone());
+        log.record(&entry("t", Some("p1"))).unwrap();
+        for other in ["audit.db.v1.2", "state.db.v5", "settings.toml.v0"] {
+            fs::write(tmp.path().join(other), "x").unwrap();
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |mode| {
+                fs::set_permissions(tmp.path(), fs::Permissions::from_mode(mode)).unwrap();
+            };
+            mode(0o500);
+            let error = log.clear("p1").unwrap_err();
+            mode(0o700);
+            assert!(error.contains("audit.db.v"), "{error}");
+            assert_eq!(all(&log).len(), 2, "못 지웠으면 행도 남는다");
+        }
+        assert_eq!(log.clear("p1").unwrap(), 1);
+        drop(log);
+        assert_eq!(
+            files(tmp.path()),
+            [
+                "audit.db",
+                "audit.db-upgrade",
+                "settings.toml.v0",
+                "state.db.v5"
+            ]
+        );
+    }
+
+    /// 본 파일을 사람이 치웠어도 남은 복사본을 지운다.
+    #[test]
+    fn clearing_without_the_file_removes_the_copies() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("audit.db.v4"), "x").unwrap();
+        let log = AuditLog::at(tmp.path().join("audit.db"));
+        assert_eq!(log.clear("p1").unwrap(), 0);
+        assert!(files(tmp.path()).is_empty());
+    }
+
+    /// 보관 정리는 기한보다 먼저 만든 복사본도 지운다. 0 이면 지우지 않는다.
+    #[test]
+    fn pruning_removes_the_copies_past_the_retention() {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = AuditLog::at(tmp.path().join("audit.db"));
+        log.record(&entry("t", None)).unwrap();
+        for (name, days) in [
+            ("audit.db.v3", 91),
+            ("audit.db.v4", 89),
+            ("state.db.v5", 91),
+        ] {
+            let path = tmp.path().join(name);
+            fs::write(&path, "x").unwrap();
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60))
+                .unwrap();
+        }
+        let copies = || {
+            let mut names = files(tmp.path());
+            names.retain(|name| name.contains(".v"));
+            names
+        };
+        log.prune(0).unwrap();
+        assert_eq!(copies().len(), 3);
+        log.prune(90).unwrap();
+        assert_eq!(copies(), ["audit.db.v4", "state.db.v5"]);
     }
 
     #[test]

@@ -413,7 +413,7 @@ run-history-no-log = { $state ->
 }
 run-history-clear = Delete history
 run-history-clear-title = Delete the run history of this project?
-run-history-clear-body = The records and saved logs of finished runs will be gone. You can’t undo this.
+run-history-clear-body = The records and saved logs of finished runs will be gone. The copies of the run history kept before updates are also deleted, for all projects. You can’t undo this.
 run-history-clear-confirm = Delete
 run-editor-program = Program
 run-editor-args = Arguments
