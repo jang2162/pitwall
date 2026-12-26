@@ -672,10 +672,12 @@ it("applies the replace range with Tab, the insert range with Enter, and the imp
 it("waits for resolve to bring the auto-import of the accepted item, still in one undo (③)", async () => {
   serveCompletion(() => ({ items: [item("Shape")] }));
   const resolves: unknown[] = [];
-  // resolve 는 ↩ 보다 늦게 온다(목록이 열린 뒤 200 ms) — 받아들이기가 그 답을 기다려야 import 가 든다.
+  // resolve 는 ↩ 보다 늦게 온다(시험이 풀어 줄 때) — 받아들이기가 그 답을 기다려야 import 가 든다.
+  let answer = () => {};
+  const answered = new Promise<void>((r) => (answer = r));
   host.lsp!.handle("lsp.completion.resolve", async (params) => {
     resolves.push(params);
-    await new Promise((r) => setTimeout(r, 200));
+    await answered;
     return {
       server: "ra",
       staleVersion: false,
@@ -690,8 +692,11 @@ it("waits for resolve to bring the auto-import of the accepted item, still in on
   await press("Enter");
   // 아직 resolve 를 기다린다 — 본 편집만 먼저 들어가지 않는다.
   expect(text()).toBe("let s: Sha\n");
-  await act(async () => new Promise((r) => setTimeout(r, 250)));
-  expect(text()).toBe("import { Shape } from './shapes';\nlet s: Shape\n");
+  answer();
+  await vi.waitFor(async () => {
+    await settle();
+    expect(text()).toBe("import { Shape } from './shapes';\nlet s: Shape\n");
+  });
   await keydown({ key: "z", code: "KeyZ", metaKey: true }, view().contentDOM);
   expect(text()).toBe("let s: Sha\n");
   // resolve 는 항목을 답 안의 번호와 그 답의 버전으로 묻는다(Host 가 쥔 원래 항목을 서버에 보낸다 — 리뷰 H-2).
