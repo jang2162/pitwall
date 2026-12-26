@@ -21,6 +21,8 @@ import type { EditorView } from "@codemirror/view";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import type { SyntaxSource } from "../../editor/syntax-sessions";
+import { SaveQueryDialog, useParamValues } from "../../flow/query-dialogs";
+import { useFlowStrings } from "../../flow/strings";
 import { useGitDialogs } from "../../git/dialogs/git-dialogs";
 import { useNotify } from "../../notifications/notifications";
 import { useActiveWorktree, activeWorktree } from "../../open-with/active-worktree";
@@ -207,6 +209,7 @@ function ConsoleBody({
 }: ConsoleDocumentProps & { projectId: string }) {
   const T = useDbConsoleStrings();
   const S = useDbSafetyStrings();
+  const F = useFlowStrings();
   const { client } = useHost();
   const worktree = useActiveWorktree();
   const workspace = useEditorWorkspace();
@@ -214,6 +217,9 @@ function ConsoleBody({
   const risk = useRiskConfirm();
   const dialogs = useGitDialogs();
   const access = useDbAccessPrompt();
+  const params = useParamValues();
+  /** 「쿼리로 저장」 이 보일 SQL. */
+  const [saving, setSaving] = useState<string>();
   const root = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView>(undefined);
   const latest = useRef({
@@ -222,18 +228,20 @@ function ConsoleBody({
     onSpec,
     risk,
     dialogs,
+    params,
     T,
     S,
     color: undefined as string | null | undefined,
     resolveAccess: (_error: unknown, _connectionId: string) => Promise.resolve(false),
   });
-  latest.current = { ...latest.current, client, projectId, onSpec, risk, dialogs, T, S };
+  latest.current = { ...latest.current, client, projectId, onSpec, risk, dialogs, params, T, S };
 
   const [store] = useState(() =>
     createConsoleStore(spec, {
       client: () => latest.current.client,
       projectId,
       worktree: activeWorktree,
+      askParams: (names) => latest.current.params.ask(names),
       confirmRisk: (question) => latest.current.risk.confirm(question),
       confirmCancelRollback: () =>
         latest.current.dialogs.confirm({ ...latest.current.S.cancelRollback, danger: true }),
@@ -566,6 +574,18 @@ function ConsoleBody({
         >
           {T.bar.explain}
         </Button>
+        <Button
+          data-testid="db-console-save-query"
+          disabled={!client}
+          onClick={() => {
+            const view = viewRef.current;
+            if (!view) return;
+            const { from, to, empty } = view.state.selection.main;
+            setSaving(empty ? view.state.doc.toString() : view.state.sliceDoc(from, to));
+          }}
+        >
+          {F.query.save}
+        </Button>
         <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
         <label className="flex items-center gap-1">
           <span>{T.bar.mode}</span>
@@ -608,6 +628,17 @@ function ConsoleBody({
           </span>
         )}
       </div>
+      {params.element}
+      {saving !== undefined && client && (
+        <SaveQueryDialog
+          calls={client}
+          projectId={projectId}
+          worktree={worktree}
+          connection={state.spec.connectionId ?? undefined}
+          sql={saving}
+          onClose={() => setSaving(undefined)}
+        />
+      )}
       <ConsoleNotices
         store={store}
         T={T}

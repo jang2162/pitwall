@@ -20,7 +20,7 @@ import { useI18n } from "../../i18n/i18n-provider";
 import { useRegisterActions } from "../../keymap/keymap-provider";
 import { useNotify } from "../../notifications/notifications";
 import { useHost } from "../../rpc/host";
-import { openConsoleTab } from "./console-tab";
+import { openConsoleTab, openConsoleText } from "./console-tab";
 import { consoleOf, consoleWindow, lastConnection, targetConsole } from "./console-window";
 import { type DbConsoleStrings, useDbConsoleStrings } from "./strings";
 import { useTransactionPrompt } from "./transaction-dialog";
@@ -29,6 +29,12 @@ import { useTransactionPrompt } from "./transaction-dialog";
 export interface ConsoleOpenArgs {
   connectionId?: string | null;
   database?: string | null;
+}
+
+/** `db.console.openText` 의 인자. */
+export interface ConsoleTextArgs extends ConsoleOpenArgs {
+  title: string;
+  text: string;
 }
 
 function openArgs(args: unknown): ConsoleOpenArgs {
@@ -44,6 +50,8 @@ export function consoleActions(deps: {
   strings: DbConsoleStrings["actions"];
   activeTab(): string | undefined;
   open(args: ConsoleOpenArgs): void;
+  /** 글이 든 새 콘솔(저장한 쿼리). 연결하거나 실행하지 않는다. */
+  openText(args: ConsoleTextArgs): void;
 }): Action[] {
   const T = deps.strings;
   const target = () => targetConsole(deps.activeTab());
@@ -53,6 +61,16 @@ export function consoleActions(deps: {
       label: T.open,
       keywords: ["SQL Console", "Query Console", "New Console"],
       run: (args) => deps.open(openArgs(args)),
+    },
+    {
+      id: "db.console.openText",
+      label: T.open,
+      args: true,
+      run: (args) => {
+        const { title, text } = (args ?? {}) as Record<string, unknown>;
+        if (typeof title === "string" && typeof text === "string")
+          deps.openText({ ...openArgs(args), title, text });
+      },
     },
     {
       id: "db.console.run",
@@ -150,8 +168,22 @@ export function DbConsoleFeature({
             },
             T.title,
           ),
+        openText: ({ connectionId, title, text }) => {
+          if (!client) return;
+          openConsoleText(workspace, client, projectId, {
+            connectionId: connectionId ?? lastConnection(projectId) ?? null,
+            title,
+            text,
+          }).catch((e: unknown) =>
+            notify({
+              level: "error",
+              title: T.title,
+              body: e instanceof Error ? e.message : String(e),
+            }),
+          );
+        },
       }),
-    [T, workspace, projectId],
+    [T, workspace, projectId, client, notify],
   );
   useRegisterActions(actions);
 

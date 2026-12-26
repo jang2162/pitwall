@@ -325,6 +325,7 @@ const ACTION_IDS = new Set(
       strings: dbConsoleStrings((id) => id).actions,
       activeTab: () => undefined,
       open() {},
+      openText() {},
     }),
   ]
     .map((a) => a.id)

@@ -21,7 +21,7 @@ import { bundledLocalization, bundledTranslator } from "../i18n/testing";
 import { act, endTest, it } from "../test-support/ended-test";
 import { agentBlock } from "./agent-text";
 import { ARM_DELAY_MS } from "../ui/armed";
-import { STATEMENTS_SHOWN } from "./approval-dialog";
+import { STATEMENTS_SHOWN } from "./plan-changes";
 import type { ApprovalNative, ApprovalNotice, ApprovalReveal } from "./approval-native";
 import { createApprovalStore, type ApprovalStore } from "./approvals";
 import { CLOCK_MS, WindowApprovals } from "./approvals-host";

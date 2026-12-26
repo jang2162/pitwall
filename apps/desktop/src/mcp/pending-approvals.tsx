@@ -16,7 +16,8 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
 import { agentLine } from "./agent-text";
-import { clock, MachineName } from "./approval-dialog";
+import { MachineName } from "./approval-dialog";
+import { clock } from "./clock";
 import { useApprovalClock } from "./approvals-host";
 import { approvalStore, type ApprovalStore, machineApprovalStores, reveal } from "./approvals";
 import { useMcpStrings } from "./strings";

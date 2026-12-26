@@ -433,6 +433,7 @@ describe("confirmationFor", () => {
     grade,
     statementsHash: "h-9",
     effects,
+    params: [],
   });
 
   it("follows the per-grade policy of decision M3-D20", async () => {

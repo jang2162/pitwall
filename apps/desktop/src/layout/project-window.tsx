@@ -23,6 +23,7 @@ import {
   Bot,
   Bug,
   Database,
+  Workflow,
   FolderTree,
   GitBranch,
   GitCommitHorizontal,
@@ -88,6 +89,8 @@ import { DbConnectionFeature } from "../db/connection/connection-feature";
 import { DbExplorerToolWindow } from "../db/explorer/explorer-feature";
 import { DbConsoleFeature } from "../db/console/console-feature";
 import { DbGridFeature } from "../db/grid/db-grid-feature";
+import { FlowFeature } from "../flow/flow-feature";
+import { FlowListToolWindow } from "../flow/flow-list";
 import { DbRedisFeature } from "../db/redis/redis-feature";
 import { DbObjectSearch } from "../db/search/db-object-search";
 import { DbTableDataFeature } from "../db/table-data/table-data-feature";
@@ -237,6 +240,7 @@ const ICONS: Record<string, LucideIcon> = {
   project: FolderTree,
   commit: GitCommitHorizontal,
   database: Database,
+  flow: Workflow,
   search: Search,
   structure: ListTree,
   run: Play,
@@ -259,6 +263,7 @@ const TOOL_WINDOWS: Readonly<Record<string, ComponentType<IDockviewPanelProps>>>
   agent: AgentActivityToolWindow,
   commit: CommitToolWindow,
   database: DbExplorerToolWindow,
+  flow: FlowListToolWindow,
   debug: DebugToolWindow,
   git: GitLogToolWindow,
   notifications: NotificationsToolWindow,
@@ -1571,6 +1576,9 @@ function ProjectWindowBody({
                         )}
                         {activeProject !== undefined && (
                           <DbRedisFeature projectId={activeProject} workspace={workspace} />
+                        )}
+                        {activeProject !== undefined && (
+                          <FlowFeature projectId={activeProject} workspace={workspace} api={api} />
                         )}
                         {activeProject !== undefined && (
                           <DbObjectSearch projectId={activeProject} api={api} />

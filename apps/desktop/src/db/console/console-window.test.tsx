@@ -335,8 +335,9 @@ vi.mock("../../tauri-transport", async () => {
             return reply({
               statements,
               grade,
-              statementsHash: `hash-${chosen.join(",")}`,
+              statementsHash: `hash-${chosen.join(",")}${params.params ? JSON.stringify(params.params) : ""}`,
               effects: [],
+              params: [...new Set([...sql.matchAll(/:([a-z]+)/g)].map((m) => m[1]!))],
             } as DbSqlClassification);
           }
           case "db.query.execute": {
@@ -621,6 +622,45 @@ it("asks before DELETE FROM t: [취소] sends nothing, [실행] carries the stat
     statementsHash: "hash-0",
     name: null,
   });
+});
+
+it("asks for :name values, sends them apart from the SQL and confirms the values too", async () => {
+  host.consoleText = "DELETE FROM t WHERE m = :month";
+  host.grade = () => "unboundedWrite";
+  await mount();
+  await openConsole();
+  await connect();
+  await press(runKey);
+  const dialog = q("[data-testid=flow-query-values]")!;
+  expect(callsOf("db.query.execute")).toEqual([]);
+  const nasty = "'; drop table t; --";
+  const input = dialog.querySelector<HTMLInputElement>('[aria-label=":month"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, nasty);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "실행")!);
+  await click(q("[data-testid=db-risk-confirm] [data-action=run]")!);
+  const [run] = callsOf("db.query.execute");
+  expect(run!.params).toMatchObject({
+    sql: "DELETE FROM t WHERE m = :month",
+    params: { month: nasty },
+    confirmed: { statementsHash: `hash-0${JSON.stringify({ month: nasty })}` },
+  });
+  // 친 값은 콘솔 파일에 적히지 않는다.
+  expect(JSON.stringify(callsOf("project.console.write"))).not.toContain("drop table");
+});
+
+it("runs nothing when the values are cancelled", async () => {
+  host.consoleText = "SELECT :month";
+  await mount();
+  await openConsole();
+  await connect();
+  await press(runKey);
+  const dialog = q("[data-testid=flow-query-values]")!;
+  await click([...dialog.querySelectorAll("button")].find((b) => b.textContent === "취소")!);
+  expect(q("[data-testid=flow-query-values]")).toBeNull();
+  expect(callsOf("db.query.execute")).toEqual([]);
 });
 
 it("rolls back with db.session.rollback in a manual transaction", async () => {

@@ -85,7 +85,10 @@ export function editorActions(deps: {
       id: "editor.save",
       label: T.save,
       keywords: ["Save", "Save File"],
-      enabled: hasFileTab,
+      enabled: () => {
+        const panel = workspace.activeTab();
+        return panel !== undefined && (isFileTab(panel) || workspace.hasUnsavedEdits(panel));
+      },
       run: withTab((panel) => void workspace.save(panel)),
     },
     {

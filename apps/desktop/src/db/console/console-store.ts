@@ -16,6 +16,7 @@
 //   `needsCloseAnswer()` 가 참이다. 묻는 것은 화면의 몫이고 답(`commit` · `rollback`)을 `settleClose` 가 한다.
 
 import type {
+  JsonValue,
   DbConfirmed,
   DbConfirmRequired,
   DbSessionChanged,
@@ -59,6 +60,8 @@ export interface ConsoleDeps {
   confirmRisk(question: RiskConfirmQuestion): Promise<RiskConfirmAnswer>;
   /** `3002` — 「취소하면 트랜잭션 전체가 롤백된다」 를 묻는다. 계속하면 `true`. */
   confirmCancelRollback(): Promise<boolean>;
+  /** 돌릴 문장의 `:이름` 에 넣을 값을 묻는다(flow/query-dialogs.tsx). 취소면 `undefined` — 아무것도 돌지 않는다. */
+  askParams?(names: readonly string[]): Promise<Record<string, JsonValue> | undefined>;
   /** 저장되는 것이 바뀌었다(연결 · DB · 스키마). */
   onSpec(spec: ConsoleSpec): void;
   /** 연결 표지 색(연결 설정의 `color`) — 확인 다이얼로그에 싣는다. */
@@ -182,29 +185,41 @@ function consoleActions(store: StoreApi<ConsoleState>, deps: ConsoleDeps) {
     return answer === undefined || answer === "busy" ? undefined : answer;
   }
 
-  /** 미리 분류해 확인을 받고(`classify`), `call` 이 `3001` 을 주면 그 `data` 로 한 번 더 묻는다. */
+  /**
+   * 미리 분류해 확인을 받고(`classify`), `call` 이 `3001` 을 주면 그 `data` 로 한 번 더 묻는다. `values` 면 문장의 `:이름` 에 넣을 값을 먼저
+   * 받아 그 값까지 덮는 해시로 확인한다 — 확인한 뒤 다른 값이 나가지 않게.
+   */
   async function confirmed<T>(
     opened: DbSessionOpened,
     sql: string,
     statements: number[] | undefined,
-    call: (confirmed: DbConfirmed | null) => Promise<T>,
+    call: (confirmed: DbConfirmed | null, params: Record<string, JsonValue> | null) => Promise<T>,
+    values = false,
   ): Promise<{ ok: true; value: T } | { ok: false }> {
-    const classification = await client().call("db.sql.classify", {
+    const request = {
       projectId: deps.projectId,
       worktree: deps.worktree() ?? null,
       sessionId: opened.session.sessionId,
       sql,
       statements: statements ?? null,
-    });
+    };
+    let classification = await client().call("db.sql.classify", request);
+    let params: Record<string, JsonValue> | null = null;
+    if (values && classification.params.length > 0 && deps.askParams) {
+      const typed = await deps.askParams(classification.params);
+      if (!typed) return { ok: false };
+      params = typed;
+      classification = await client().call("db.sql.classify", { ...request, params });
+    }
     let answer = await ask(opened, confirmationFor(classification, opened), sql);
     for (let attempt = 0; ; attempt++) {
       if (answer === undefined) return { ok: false };
       try {
-        return { ok: true, value: await call(answer) };
+        return { ok: true, value: await call(answer, params) };
       } catch (e) {
-        const request = confirmRequiredOf(e);
-        if (!request || attempt > 0) throw e;
-        answer = await ask(opened, request, sql);
+        const again = confirmRequiredOf(e);
+        if (!again || attempt > 0) throw e;
+        answer = await ask(opened, again, sql);
       }
     }
   }
@@ -362,7 +377,10 @@ function consoleActions(store: StoreApi<ConsoleState>, deps: ConsoleDeps) {
       if (statements && statements.length === 0) return;
       set({ error: undefined, notice: undefined });
       try {
-        await confirmed(opened, sql, statements, async (answer) => {
+        const start = async (
+          answer: DbConfirmed | null,
+          params: Record<string, JsonValue> | null,
+        ) => {
           const query = new QueryRun();
           const controller = new AbortController();
           abort = controller;
@@ -375,6 +393,7 @@ function consoleActions(store: StoreApi<ConsoleState>, deps: ConsoleDeps) {
                 sql,
                 statements: statements ?? null,
                 confirmed: answer,
+                ...(params && { params }),
               },
               controller.signal,
             );
@@ -382,7 +401,8 @@ function consoleActions(store: StoreApi<ConsoleState>, deps: ConsoleDeps) {
             if (abort === controller) abort = undefined;
             set((s) => (s.run?.query === query ? { run: { query, running: false } } : s));
           }
-        });
+        };
+        await confirmed(opened, sql, statements, start, true);
       } catch (e) {
         set({ error: e });
       }

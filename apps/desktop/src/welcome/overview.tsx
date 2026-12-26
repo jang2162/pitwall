@@ -26,8 +26,10 @@ import { useStore } from "zustand";
 
 import { MachineMark } from "../checkout/machine-mark";
 import { useI18n } from "../i18n/i18n-provider";
+import { useWaitingFlows, WaitingFlowLine } from "../flow/waiting-flows";
 import { agentLine } from "../mcp/agent-text";
-import { ApprovalDialog, clock } from "../mcp/approval-dialog";
+import { ApprovalDialog } from "../mcp/approval-dialog";
+import { clock } from "../mcp/clock";
 import { useApprovalClock } from "../mcp/approvals-host";
 import {
   approvalStore,
@@ -206,7 +208,8 @@ export function WaitingRequests({
   const [failure, setFailure] = useState<string>();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const now = useNow(1000, rows.length > 0);
+  const flows = useWaitingFlows(client);
+  const now = useNow(1000, rows.length > 0 || flows.length > 0);
   /** 누름을 보냈고 답이 오지 않은 요청. */
   const busy = useRef(new Set<string>());
   useApprovalClock(overviewApprovals);
@@ -311,8 +314,8 @@ export function WaitingRequests({
   const alive = rows.filter((r) => r.goneAt === undefined);
   return (
     <>
-      {rows.length > 0 && (
-        <Section title={S.waiting} count={alive.length}>
+      {(rows.length > 0 || flows.length > 0) && (
+        <Section title={S.waiting} count={alive.length + flows.length}>
           {/* 요청이 많아도 실행과 프로젝트를 화면 밖으로 밀지 않는다. */}
           <ul
             className="max-h-[40vh] overflow-y-auto"
@@ -339,6 +342,15 @@ export function WaitingRequests({
                   answeredWith(e);
                   answer(row, "deny");
                 }}
+              />
+            ))}
+            {flows.map((f) => (
+              <WaitingFlowLine
+                key={`flow:${f.runId}`}
+                item={f}
+                project={names.nameOf(f.projectId)}
+                now={now}
+                onGo={names.known(f.projectId) ? () => names.goTo(f.projectId) : undefined}
               />
             ))}
           </ul>

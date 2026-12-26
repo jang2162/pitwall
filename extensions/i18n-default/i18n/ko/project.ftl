@@ -5,6 +5,7 @@
 tool-window-project = 프로젝트
 tool-window-commit = 커밋
 tool-window-database = DB 탐색기
+tool-window-flow = 흐름
 tool-window-search = 검색
 tool-window-structure = 구조
 tool-window-run = 실행

@@ -16,6 +16,8 @@
 import type { ObjectRef } from "@pitwall/rpc-client";
 
 export type DbDocumentSpec =
+  /** 흐름(docs/design/25-flow-plan.md, src/flow): `.pitwall/flow/<flowId>.toml` 의 편집기와 실행 보기. 열기만 해서는 아무것도 돌지 않는다. */
+  | { kind: "flow"; tabId: string; flowId: string }
   /**
    * Redis 키 문서(M3-18): 왼쪽 키 트리 + 오른쪽 값 뷰어 + 명령 콘솔. `database` 는 DB 번호(`"0"` …) — 위 막대의 번호 전환이 이 값을
    * 바꾼다(그 번호의 연결로 옮긴다).
@@ -71,6 +73,8 @@ export function dbDocumentDetail(spec: DbDocumentSpec): string {
   switch (spec.kind) {
     case "console":
       return [spec.connectionId, spec.database, spec.schema].filter(Boolean).join(" · ");
+    case "flow":
+      return spec.flowId;
     case "redis":
       return `${spec.connectionId} · DB ${spec.database}`;
     case "ddl":
@@ -96,6 +100,7 @@ const DB_DOCUMENT_SHAPES: { [K in DbDocumentKind]: (v: Record<string, unknown>) 
     ["connectionId", "database", "schema"].every(
       (k) => v[k] === undefined || v[k] === null || str(v, k),
     ),
+  flow: (v) => typeof v.flowId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v.flowId),
   redis: (v) =>
     str(v, "connectionId") && typeof v.database === "string" && /^\d+$/.test(v.database),
   ddl: (v) => str(v, "connectionId") && isObjectRef(v.object),

@@ -676,7 +676,7 @@ describe("a save from before the split docks (version 1)", () => {
       cell(api, "leftTop")
         .panels.filter((p) => !isSlotPanel(p))
         .map((p) => p.id),
-    ).toEqual(["project", "commit", "database", "search", "structure"]);
+    ).toEqual(["project", "commit", "database", "search", "structure", "flow"]);
     expect(openToolWindows(api)).toEqual(["project", "run", "notifications"]);
     expect(isDockOpen(api, "leftBottom")).toBe(false);
     expect(area(api, "bottom").width).toBe(WIDTH);

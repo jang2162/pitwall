@@ -586,7 +586,13 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
     },
 
     /** 탭의 문서를 저장한다(`⌘S`). */
-    save: (panel: IDockviewPanel): Promise<boolean> => save(tabParams(panel).path),
+    save(panel: IDockviewPanel): Promise<boolean> {
+      const tab = [...extraUnsaved.values()].find((t) => t.panelId === panel.id);
+      return tab ? tab.save() : save(tabParams(panel).path);
+    },
+    /** 문서 모델 밖의 편집이 미저장인 탭인가(`markUnsavedTab`). 파일 탭이 아니어도 저장할 수 있다. */
+    hasUnsavedEdits: (panel: IDockviewPanel): boolean =>
+      [...extraUnsaved.values()].some((t) => t.panelId === panel.id),
 
     /** 미저장 편집이 있는 문서를 모두 저장한다. */
     async saveAll(): Promise<boolean> {

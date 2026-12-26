@@ -327,7 +327,7 @@ const collapsed = (name: Dock) => !isDockOpen(dock!, name);
 it("puts the bottom tool windows under a separator at the end of the left bar, each opening its tool window", async () => {
   await mount();
   const top = [...group("leftTop").querySelectorAll(":scope > button")];
-  expect(labels(top)).toEqual(["프로젝트", "커밋", "DB 탐색기", "검색"]);
+  expect(labels(top)).toEqual(["프로젝트", "커밋", "DB 탐색기", "흐름", "검색"]);
   // 왼쪽 아래 칸의 묶음은 왼쪽 위 묶음 바로 아래, 구분선 아래에 있다.
   const lower = bar("left").querySelector<HTMLElement>(
     '[role="group"][aria-label="왼쪽 아래 툴 윈도우"]',
@@ -654,6 +654,7 @@ it("renders one focus root for each tool window", async () => {
     "project",
     "commit",
     "database",
+    "flow",
     "search",
     "structure",
     "run",

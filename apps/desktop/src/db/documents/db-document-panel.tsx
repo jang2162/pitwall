@@ -5,6 +5,7 @@
 import type { ComponentType } from "react";
 
 import type { EditorTabParams } from "../../editor/editor-tabs";
+import { FlowDocument } from "../../flow/flow-document";
 import { ConsoleTab } from "../console/console-tab";
 import { DdlDocument } from "../explorer/ddl-document";
 import { RedisDocument } from "../redis/redis-document";
@@ -20,6 +21,7 @@ export interface DbDocumentProps<K extends DbDocumentKind = DbDocumentKind> {
 
 const DB_DOCUMENTS: { [K in DbDocumentKind]: ComponentType<DbDocumentProps<K>> } = {
   console: ConsoleTab,
+  flow: FlowDocument,
   redis: RedisDocument,
   ddl: DdlDocument,
   tableData: TableDataTab,

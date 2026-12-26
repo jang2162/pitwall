@@ -46,6 +46,7 @@ import { createPortal } from "react-dom";
 import { type UseFormRegisterReturn, useForm } from "react-hook-form";
 
 import type { NotificationInput } from "../../notifications/notifications";
+import { AgentUserFields } from "../../flow/agent-user";
 import { DB_TAG_TOKENS } from "../../theme/tokens";
 import { Button } from "../../ui/button";
 import { Dialog } from "../../ui/dialog";
@@ -886,6 +887,13 @@ function ConnectionEditor({
           {editing && (
             <RememberedMarks deps={deps} connectionId={entry.id} name={entry.config.name} />
           )}
+          <AgentUserFields
+            calls={deps.client}
+            projectId={deps.projectId}
+            worktree={deps.worktree}
+            connectionId={editing ? entry.id : undefined}
+            config={editing ? (entry.config ?? undefined) : undefined}
+          />
           <div className="flex items-end gap-2">
             <Field label={T.options.color} className="flex-1">
               <NativeSelect size="sm" {...register("color")} data-field="color">

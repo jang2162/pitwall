@@ -21,6 +21,7 @@ import { dbSafetyStrings } from "../db/safety/strings";
 import { fileTreeStrings } from "../file-tree/strings";
 import { fileWindowStrings } from "../file-window/strings";
 import { branchStrings } from "../git/branch-strings";
+import { flowStrings } from "../flow/strings";
 import { gitCommitStrings } from "../git/commit/strings";
 import { gitDialogStrings } from "../git/dialogs/strings";
 import { gitGutterStrings } from "../git/gutter/strings";
@@ -150,6 +151,33 @@ describe("built-in translations", () => {
     for (const kind of ["env", "file", "tunnel", "certFiles"])
       dbConnectionStrings(t).test.approval(kind);
     callAll(dbRedisStrings(t));
+    callAll(flowStrings(t));
+    for (const kind of ["rows", "count", "text", "json", "changed", "exit"] as const)
+      flowStrings(t).value({ kind, step: "a" });
+    flowStrings(t).value({ kind: "input", name: "a" });
+    flowStrings(t).value({ kind: "field", step: "a", field: "b" });
+    flowStrings(t).value({ kind: "item" });
+    flowStrings(t).value({ kind: "itemField", field: "b" });
+    for (const code of [
+      "notBefore",
+      "noStep",
+      "noInput",
+      "noConnection",
+      "missingParam",
+      "unusedParam",
+      "emptySql",
+      "manyStatements",
+      "valueInSql",
+      "noProgram",
+      "circle",
+      "secretName",
+      "adviseConfirm",
+      "adviseOneWrite",
+      "adviseWriteLast",
+    ] as const)
+      flowStrings(t).problem({ code, names: ["a"], message: "" });
+    for (const reason of ["timedOut", "refused", "unanswered", "changed"] as const)
+      flowStrings(t).run.reason(reason);
     for (const format of ["csv", "json", "insert", "tsv"] as const) {
       dbGridStrings(t).copy.copied(format, 2);
     }

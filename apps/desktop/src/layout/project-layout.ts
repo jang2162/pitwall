@@ -109,6 +109,7 @@ export const PANELS: readonly PanelSpec[] = [
   { id: "project", home: "leftTop", component: "toolWindow" },
   { id: "commit", home: "leftTop", component: "toolWindow" },
   { id: "database", home: "leftTop", component: "toolWindow" },
+  { id: "flow", home: "leftTop", component: "toolWindow" },
   { id: "search", home: "leftTop", component: "toolWindow" },
   { id: "structure", home: "leftBottom", component: "toolWindow" },
   { id: "run", home: "bottom", component: "toolWindow" },

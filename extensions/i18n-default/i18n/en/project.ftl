@@ -5,6 +5,7 @@
 tool-window-project = Project
 tool-window-commit = Commit
 tool-window-database = Database
+tool-window-flow = Flows
 tool-window-search = Search
 tool-window-structure = Structure
 tool-window-run = Run
