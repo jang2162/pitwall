@@ -131,6 +131,7 @@ async function saysItDisconnected(outcome: Promise<{ error: boolean; text: strin
       T.overview.stale(T.overview.justNow),
     );
     expect(row()!.querySelectorAll("button")).toHaveLength(0);
+    expect(row()!.textContent).toContain("far-app");
   });
   expect((await outcome).error).toBe(true);
 }

@@ -961,6 +961,7 @@ it("a request of a machine that disconnected cannot be answered and says so", as
   // 도는 것은 언제 것인지와 함께 남는다.
   const run = document.querySelector("[data-testid=overview-run]")!;
   expect(run.textContent).toContain("렌더 워커");
+  expect(run.textContent).toContain("mini-app");
   expect(run.textContent).toContain(S.stale(S.justNow));
   expect(farAnswers(mini)).toEqual([]);
 });
@@ -972,6 +973,8 @@ it("a machine that had nothing running also loses its requests when the link goe
   delete host.far.mini;
   await link([{ ...remote("mini", "connected"), status: IDLE }]);
   expect(farLine("mini", 5)!.querySelector("button")).toBeNull();
+  // 줄이 사라질 때까지 프로젝트는 이름으로 보인다.
+  expect(farLine("mini", 5)!.textContent).toContain("mini-app");
   expect(farLine("mini", 5)!.querySelector("[role=status]")!.textContent).toBe(S.stale(S.justNow));
 });
 
