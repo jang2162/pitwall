@@ -188,7 +188,7 @@ To mark a production server or open a host to agents, open a new tab, select **R
 | `agent` | `false` | **Allow commands from agents** |
 | `agent_approval` | `"ask"` | **Approval**: `ask`, `saved`, `session` or `never` |
 
-An `ssh` configuration cannot be a step of `before` or of a compound configuration. Pitwall 0.3.0-preview.1 and earlier cannot use `ssh` configurations.
+An `ssh` configuration cannot be a step of `before` or of a compound configuration. Pitwall 0.2.0 and earlier cannot use `ssh` configurations.
 
 An SSH tunnel of a database connection can also use the name of a saved host.
 

@@ -31,10 +31,11 @@ It is for developers who work with agents such as Claude Code, Codex or Cursor o
 
 - Review history in a commit graph, then stage, commit, merge and resolve conflicts.
 - Query PostgreSQL, MySQL, SQLite and Redis, with a confirmation before destructive statements.
-- Run and debug tasks that Pitwall detects in your project, such as `package.json` scripts and mise tasks.
+- Run and debug tasks that Pitwall detects in your project, such as `package.json` scripts and mise tasks, and read the logs of past runs.
+- See the approval requests, runs and Git state of every project in one tab.
 - Navigate code with language servers for Rust, TypeScript, JavaScript, Python, Java and Kotlin.
 - Send requests from `.http` files and read the responses next to your code.
-- Work on a remote Linux or macOS machine over SSH in the same project tab.
+- Work on a remote Linux or macOS machine over SSH in the same project tab, or send single commands to your servers.
 - Decide which tools agents can use, approve their changes and read the log of every call.
 
 ## Installation
