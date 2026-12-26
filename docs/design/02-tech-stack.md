@@ -161,6 +161,7 @@ pitwall/
 │  ├─ pw-fs/             # 파일 트리, 감시, 검색
 │  ├─ pw-git/            # gix 읽기 + CLI 쓰기
 │  ├─ pw-db*/            # pw-db, pw-db-types, pw-db-sql, pw-db-driver(-pg/-mysql/-sqlite/-redis) (§2.7)
+│  ├─ pw-flow/           # 흐름: 쿼리와 명령을 이어 돌리기. 파일 형식 · 검사 · 저장한 쿼리 · 실행(25-flow-plan.md)
 │  ├─ pw-http/           # .http 요청 파일 — 파싱 · 환경 파일 · 변수 · 보내기(19-v1-plan V1-26)
 │  ├─ pw-redact/         # 글에서 비밀 값 가리기(퍼센트 · JSON · base64 꼴, 6글자 미만은 두기) — `.http` 실행기(pw-http, 19-v1-plan V1-26)와 DB 드라이버 오류(pw-db-driver `redact`, V1-19)가 같이 쓴다
 │  ├─ pw-lsp/            # LSP 클라이언트, 서버 관리자

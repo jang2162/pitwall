@@ -29,6 +29,7 @@
 | [22-run-history-plan.md](22-run-history-plan.md) | 실행 보강 — 일반 명령 · uv · cargo · go 감지 · 준비 조건 · 실행 기록과 비밀 가리기(D92) 설계 · 작업 분할 · 결정 |
 | [23-overview-plan.md](23-overview-plan.md) | 현황 — 프로젝트를 고르지 않은 화면 · 탭이 없는 프로젝트의 요청에 답하기 · 요청 이력(D94) 설계 · 작업 분할 · 결정 |
 | [24-ssh-commands-plan.md](24-ssh-commands-plan.md) | SSH 명령: 저장한 서버에 명령 보내기, 서버마다 에이전트의 승인 방식, 작업 분할과 결정 |
+| [25-flow-plan.md](25-flow-plan.md) | 흐름: 쿼리와 명령을 이어 돌리기, 저장한 쿼리, 에이전트용 읽기 전용 DB 사용자, 작업 분할과 결정 |
 
 ## 한 줄 요약
 
