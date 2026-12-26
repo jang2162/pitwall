@@ -14,6 +14,7 @@ import { EditorView } from "@codemirror/view";
 import type { Judgment } from "@pitwall/rpc-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useDropNotice } from "../../editor/drop-notice";
 import { useEditorFont } from "../../editor/editor-font";
 import type { DocumentChange } from "../../editor/documents";
 import {
@@ -114,6 +115,7 @@ export function ConsoleEditor({
   const host = useRef<HTMLDivElement>(null);
   const appearance = useTheme((s) => s.appearance);
   const font = useEditorFont();
+  const onDropFailed = useDropNotice();
   const latest = useRef({ onChange, onView });
   latest.current = { onChange, onView };
   const [view, setView] = useState<EditorView>();
@@ -131,11 +133,12 @@ export function ConsoleEditor({
       appearance,
       onCursor: () => {},
       history: { undo, redo },
+      onDropFailed,
       ...(sessions && { syntax: sessions.sessions }),
       font,
       createFindPanel: () => ({ dom: document.createElement("div") }),
     }),
-    [panelId, path, readOnly, appearance, sessions, font],
+    [panelId, path, readOnly, appearance, sessions, font, onDropFailed],
   );
   const contextRef = useRef(context);
   contextRef.current = context;

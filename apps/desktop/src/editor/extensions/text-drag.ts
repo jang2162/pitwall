@@ -11,10 +11,18 @@
 //   커서 표시(`cm-dropCursor`)가 선다. 원본이 읽기 전용이면 다른 편집기로 복사만 한다.
 // - Esc · 창이 포커스를 잃는 것 · 편집기 밖(창 밖 포함)에서 떼기는 취소다. 고른 것은 그대로 남는다.
 // - 같은 문서 안에서 옮기기는 트랜잭션 하나라 되돌리기 한 번으로 돌아온다. 다른 문서로 옮기면 문서마다 기록이 따로라 저마다 한 번이다.
+// - 다른 문서로 옮길 때는 글이 대상에 그대로 들어간 것을 본 뒤에만 원본을 지운다. 대상이나 원본의 필터가 막거나 줄이는 것, dispatch 의
+//   오류, 그사이 바뀐 원본에서는 지우지 않고 알린다(`onDropFailed`). 글이 두 곳에 남는 것은 괜찮고, 잃는 것은 안 된다.
 // - 끄는 동안 문서가 바뀌면(디스크에서 다시 읽음 · 다른 탭의 편집) 끌던 범위를 함께 옮길 수 없으므로 그만둔다.
 
 import { isolateHistory } from "@codemirror/commands";
-import { EditorSelection, StateEffect, StateField, type Text } from "@codemirror/state";
+import {
+  EditorSelection,
+  StateEffect,
+  StateField,
+  Text,
+  type Transaction,
+} from "@codemirror/state";
 import { EditorView, layer, RectangleMarker, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 
 import { keymapPlatform } from "../../keymap/platform";
@@ -71,7 +79,7 @@ function show(view: EditorView, drop: Drop | null) {
 }
 
 /** 좌표가 고른 글 위인가. 줄 끝 너머의 빈자리는 고른 글이 아니다. */
-function onSelectedText(view: EditorView, { from, to }: { from: number; to: number }, e: Point) {
+function onSelectedText(view: EditorView, { from, to }: Span, e: Point) {
   const at = view.posAndSideAtCoords(e);
   if (!at) return false;
   const { pos, assoc } = at;
@@ -86,10 +94,31 @@ interface Point {
 }
 const point = (e: MouseEvent): Point => ({ x: e.clientX, y: e.clientY });
 
-const sameDocument = (a: EditorView, b: EditorView) =>
-  a === b ||
-  (a.state.facet(editorContext)?.path === b.state.facet(editorContext)?.path &&
-    a.state.doc.eq(b.state.doc));
+/** 두 뷰가 한 문서 모델을 보이는가. 경로나 글이 같은 것으로는 가리지 않는다 — 알 수 없으면 다른 문서다. */
+function sameDocument(a: EditorView, b: EditorView): boolean {
+  if (a === b) return true;
+  const document = a.state.facet(editorContext)?.document;
+  return document !== undefined && document === b.state.facet(editorContext)?.document;
+}
+
+interface Span {
+  from: number;
+  to: number;
+}
+
+/**
+ * 트랜잭션이 `text` 를 통째로 넣고 `cut` 만 지우면 넣은 자리(바뀐 뒤 위치). 필터가 막거나 줄이거나 더 지웠으면 `undefined`.
+ */
+function landing(tr: Transaction, text: Text, cut: Span | undefined): number | undefined {
+  let at: number | undefined;
+  let outside = false;
+  tr.changes.iterChanges((fromA, toA, fromB, _toB, inserted) => {
+    if (inserted.eq(text)) at = fromB;
+    if (toA > fromA && !(cut && fromA >= cut.from && toA <= cut.to)) outside = true;
+  });
+  const length = tr.startState.doc.length + text.length - (cut ? cut.to - cut.from : 0);
+  return !outside && tr.newDoc.length === length ? at : undefined;
+}
 
 /** 가장자리에서 이 그림에 굴릴 거리. */
 function edgeStep(low: number, high: number, at: number): number {
@@ -106,15 +135,19 @@ class TextDrag {
   private over: EditorView | undefined;
   private frame: number | undefined;
   private readonly win: Window;
+  /** 끌기 시작할 때 원본의 글과, 그중 끄는 글. */
+  private readonly doc: Text;
+  private readonly text: Text;
 
   constructor(
     private readonly view: EditorView,
     private readonly start: Point,
     private readonly pointerId: number | undefined,
-    private readonly range: { from: number; to: number },
-    private readonly text: Text,
+    private readonly range: Span,
     private readonly done: () => void,
   ) {
+    this.doc = view.state.doc;
+    this.text = this.doc.slice(range.from, range.to);
     this.point = start;
     this.win = view.dom.ownerDocument.defaultView!;
     this.win.addEventListener("pointermove", this.move, true);
@@ -225,24 +258,55 @@ class TextDrag {
   };
 
   private drop(target: EditorView, pos: number, copy: boolean) {
-    const insert = { from: pos, insert: this.text };
-    const moveHere = !copy && sameDocument(target, this.view);
-    const changes = target.state.changes(moveHere ? [this.range, insert] : insert);
+    const failed = this.view.state.facet(editorContext)?.onDropFailed;
+    const before = target.state.doc;
+    let moved = false;
+    try {
+      moved = this.transfer(target, pos, copy);
+    } finally {
+      // 오류가 났어도 알린다. 오류는 그대로 올라가 로그에 남는다.
+      if (!moved) failed?.(target.state.doc.eq(before) ? "refused" : "kept");
+    }
+  }
+
+  /** 글을 넣고, 다른 문서로 옮기는 것이면 원본에서 지운다. 시킨 대로 다 됐는가. */
+  private transfer(target: EditorView, pos: number, copy: boolean): boolean {
+    const { range, text } = this;
+    const here = !copy && sameDocument(target, this.view);
+    if (here && !target.state.doc.eq(this.doc)) return false;
+    if (!copy && !here && !this.removal()) return false;
     target.focus();
-    target.dispatch({
+    const insert = { from: pos, insert: text };
+    const changes = target.state.changes(here ? [range, insert] : insert);
+    const tr = target.state.update({
       changes,
       selection: { anchor: changes.mapPos(pos, -1), head: changes.mapPos(pos, 1) },
       scrollIntoView: true,
-      userEvent: moveHere ? "move.drop" : "input.drop",
+      userEvent: here ? "move.drop" : "input.drop",
       annotations: isolateHistory.of("full"),
     });
-    // 다른 문서로 옮기기: 넣은 뒤에 지운다.
-    if (!copy && !moveHere)
-      this.view.dispatch({
-        changes: this.range,
-        userEvent: "delete.drop",
-        annotations: isolateHistory.of("full"),
-      });
+    const at = landing(tr, text, here ? range : undefined);
+    if (at === undefined) return false;
+    target.dispatch(tr);
+    // 뷰의 `dispatchTransactions` 가 받지 않았을 수도 있다 — 문서에서 본다.
+    if (!target.state.doc.slice(at, at + text.length).eq(text)) return false;
+    if (copy || here) return true;
+    const removal = this.removal();
+    if (!removal) return false;
+    this.view.dispatch(removal);
+    return true;
+  }
+
+  /** 원본에서 끌던 글만 지우는 트랜잭션. 원본이 끌기 시작할 때와 다르거나 필터가 막으면 `undefined`. */
+  private removal(): Transaction | undefined {
+    const { state } = this.view;
+    if (!state.doc.eq(this.doc)) return undefined;
+    const tr = state.update({
+      changes: this.range,
+      userEvent: "delete.drop",
+      annotations: isolateHistory.of("full"),
+    });
+    return landing(tr, Text.empty, this.range) === undefined ? undefined : tr;
   }
 }
 
@@ -277,7 +341,6 @@ const dragging = ViewPlugin.fromClass(
         point(e),
         this.pointerId,
         { from, to },
-        view.state.doc.slice(from, to),
         () => (this.drag = undefined),
       );
       return true;

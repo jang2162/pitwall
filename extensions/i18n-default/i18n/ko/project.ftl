@@ -140,6 +140,12 @@ editor-save-read-only = 파일이 읽기 전용으로 변경되었습니다. 편
 editor-save-too-large-for-link = 원격 저장 한도({ $limit })를 넘었습니다. 편집은 탭에 남아 있습니다.
 # 저장하지 못한 알림의 본문: 다른 머신의 문서인데 그 머신과 링크가 끊겼다.
 editor-save-offline = 머신과 연결이 끊겼습니다. 편집은 탭에 남아 있습니다. 다시 연결한 뒤 저장하세요.
+# 고른 글을 끌어 놓았는데 그 자리에 넣을 수 없었다. 아무것도 바뀌지 않았다.
+editor-drop-refused = 고른 글을 놓지 못했습니다
+editor-drop-refused-body = 원래 글은 그대로 있습니다.
+# 고른 글을 다른 문서로 끌어 옮겼는데, 넣은 뒤 원래 문서에서 지우지 못했다.
+editor-drop-kept = 원래 자리의 글을 지우지 못했습니다
+editor-drop-kept-body = 고른 글이 두 문서에 모두 있습니다.
 
 ## 외부 변경 배너(src/editor/disk-banner.tsx). 디스크의 파일이 이 탭의 내용과 달라졌을 때.
 

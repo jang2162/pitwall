@@ -4,7 +4,7 @@
 // 스크롤을 따로 갖고, 탭 단축키(⌘W · ⌘⌥W · ⌃Tab)가 돈다. 편집 · 저장 · 외부 변경(M1-13 완료 기준 ①~⑤)도 여기서 본다.
 
 import { toastNodes } from "../test-support/toasts";
-import { StateEffect } from "@codemirror/state";
+import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView, showTooltip, type Tooltip } from "@codemirror/view";
 import type {
   ConfigView,
@@ -15,6 +15,7 @@ import type {
   HostInfo,
   KeymapFile,
   LangDetectResult,
+  LineEnding,
   OpenWithOutcome,
   Project,
   ProjectTrust,
@@ -22,7 +23,7 @@ import type {
 import type { DockviewApi } from "dockview-react";
 import { act as reactAct, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
@@ -79,6 +80,11 @@ function putFile(path: string, content: string) {
 
 const versionOf = (path: string) =>
   host.files.has(path) ? `${host.mtimes.get(path) ?? 1}:${host.files.get(path)}` : null;
+
+function lineEndingOf(text: string): LineEnding {
+  if (!text.includes("\r\n")) return "lf";
+  return /(^|[^\r])\n/.test(text) ? "mixed" : "crlf";
+}
 
 /** 프로젝트 범위 이벤트를 구독한 연결에 보낸다. */
 async function emit(topic: string, payload: unknown) {
@@ -228,7 +234,7 @@ vi.mock("../tauri-transport", async () => {
                 encoding: "UTF-8",
                 lossy: false,
                 bom: null,
-                lineEnding: host.files.get(real)!.includes("\r\n") ? "crlf" : "lf",
+                lineEnding: lineEndingOf(host.files.get(real)!),
                 longLines: false,
                 sizeClass: sizeClass(),
                 editable: sizeClass() === "editable",
@@ -1687,3 +1693,123 @@ it("turns a preview tab into a normal tab when its file gets an unsaved edit", a
   await typeInto(views()[0]!, 0, "x");
   expect(editorTabs()[0]).toMatchObject({ preview: false });
 });
+
+// 끄는 동안 문서가 바뀌거나 뷰가 다시 구성될 수 있다: 디스크에서 다시 읽음, 통째로 다시 읽음(뷰를 새로 만든다), 언어 서버가 붙거나
+// 테마가 바뀜(context 가 바뀐다). 그 일을 끌기의 단계 사이에 자리를 바꿔 가며 끼운다. 옮기지 못하는 것은 괜찮고, 잃는 것은 안 된다.
+it("never loses dragged text to a document that changes during the drag", async () => {
+  // happy-dom 은 `selectionchange` 를 선택을 쓰는 자리에서 바로 낸다(`typeInto` 의 주석). 브라우저는 나중에 낸다.
+  const early = (e: Event) => e.stopImmediatePropagation();
+  document.addEventListener("selectionchange", early, true);
+  onTestFinished(() => document.removeEventListener("selectionchange", early, true));
+  const token = "DRAGGED";
+  const from = `one\n${token}\nthree\n`;
+  const to = "alpha\nbeta\n";
+  host.files.set(LIB, from);
+  host.files.set(MAIN, to);
+  await mount();
+  await openRequest(MAIN);
+  await openRequest(LIB);
+  await runAction("오른쪽으로 분할");
+  const shows = (view: EditorView, path: string) =>
+    view.state.facet(editorContext)?.path === path && view.dom.isConnected;
+  const viewOf = (path: string) => views().find((v) => shows(v, path))!;
+  // 옮겨 갈 그룹에는 다른 파일만 보인다.
+  await openRequest(MAIN);
+  expect([viewOf(LIB), viewOf(MAIN)].map(Boolean)).toEqual([true, true]);
+
+  const source = () => viewOf(LIB);
+  const target = () => viewOf(MAIN);
+  vi.spyOn(EditorView.prototype, "posAtCoords").mockImplementation((() => 0) as never);
+  vi.spyOn(EditorView.prototype, "posAndSideAtCoords").mockImplementation((() => ({
+    pos: source().state.doc.toString().indexOf(token) + 1,
+    assoc: 1,
+  })) as never);
+  vi.spyOn(EditorView.prototype, "coordsAtPos").mockReturnValue(null);
+  document.elementFromPoint = () => target().contentDOM;
+  const fire = (type: string, x: number, on: EditorView) => {
+    const init = { bubbles: true, cancelable: true, clientX: x, clientY: 5, pointerId: 1 };
+    on.contentDOM.dispatchEvent(
+      type === "mousedown"
+        ? new MouseEvent(type, { detail: 1, ...init })
+        : new PointerEvent(type, init),
+    );
+  };
+  const steps = [
+    () => (fire("pointerdown", 1, source()), fire("mousedown", 1, source())),
+    () => fire("pointermove", 20, source()),
+    () => fire("pointermove", 40, target()),
+    () => fire("pointerup", 40, target()),
+  ];
+  const reread = (path: string, text: string) => () => {
+    putFile(path, text);
+    void changed([path]);
+  };
+  let dark = false;
+  const meanwhile: Record<string, () => void> = {
+    nothing: () => {},
+    "the original is re-read": reread(LIB, `zero\n${from}`),
+    "the target is re-read": reread(MAIN, `zero\n${to}`),
+    "the original is loaded anew": reread(LIB, `zero\r\n${from}`),
+    "the target is loaded anew": reread(MAIN, `zero\r\n${to}`),
+    "the editors are configured anew": () => {
+      dark = !dark;
+      void act(async () => themeStore!.getState().setPreference(dark ? "dark" : "light"));
+    },
+  };
+  const count = (view: EditorView) => view.state.doc.toString().split(token).length - 1;
+  // 두 문서를 처음 글로 되돌리고 끌 글을 고른다: 다른 글(`junk`)을 디스크에 두고 배너에서 받아 저장하지 않은 편집을 버린 뒤, 처음 글을
+  // 읽힌다.
+  const reset = async (junk: string) => {
+    for (const path of [LIB, MAIN]) {
+      putFile(path, junk);
+      await act(async () => viewOf(path).dispatch({ changes: { from: 0, insert: "x" } }));
+    }
+    await changed([LIB, MAIN]);
+    const banners = () => [...document.querySelectorAll<HTMLElement>("[data-testid=disk-banner]")];
+    await vi.waitFor(() => expect(banners()).toHaveLength(2));
+    for (const banner of banners()) await clickButton(banner, "디스크 버전 사용");
+    putFile(LIB, from);
+    putFile(MAIN, to);
+    await changed([LIB, MAIN]);
+    await vi.waitFor(() =>
+      expect([source(), target()].map((v) => v.state.doc.toString())).toEqual([from, to]),
+    );
+    const at = from.indexOf(token);
+    await act(async () =>
+      source().dispatch({ selection: { anchor: at, head: at + token.length } }),
+    );
+  };
+  const results: Record<string, Set<string>> = {};
+  for (const [name, happens] of Object.entries(meanwhile))
+    for (let step = 0; step < steps.length; step++)
+      for (const wait of [undefined, 20]) {
+        if (name === "nothing" && (step > 0 || wait !== undefined)) continue;
+        await reset(`${name} ${step} ${wait}`);
+        for (const [i, go] of steps.entries()) {
+          if (i === step) {
+            happens();
+            if (wait !== undefined) await act(async () => new Promise((r) => setTimeout(r, wait)));
+          }
+          go();
+        }
+        await settle();
+        const left = [count(source()), count(target())] as const;
+        expect(left[0] + left[1], `${name}, step ${step}, ${wait} ms`).toBeGreaterThan(0);
+        (results[name] ??= new Set()).add(left.join(" → "));
+      }
+  expect([...results.nothing!]).toEqual(["0 → 1"]);
+  // 끼운 일이 정말 끌기 도중에 일어났다: 원본이 바뀌면 그만둔다.
+  for (const name of ["the original is re-read", "the original is loaded anew"])
+    expect([...results[name]!], name).toContain("1 → 0");
+
+  // 넣을 수 없는 문서에 놓으면 아무것도 바뀌지 않고 알린다.
+  await reset("refuse");
+  const refuse = EditorState.changeFilter.of(() => false);
+  await act(async () => target().dispatch({ effects: StateEffect.appendConfig.of(refuse) }));
+  await act(async () => steps.forEach((go) => go()));
+  await settle();
+  expect([source(), target()].map((v) => v.state.doc.toString())).toEqual([from, to]);
+  expect(toastNodes().map((n) => n.textContent)).toContainEqual(
+    expect.stringContaining("고른 글을 놓지 못했습니다"),
+  );
+}, 60_000);

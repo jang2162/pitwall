@@ -202,6 +202,8 @@ export function projectStrings(t: Translate) {
       saveReadOnly: t("editor-save-read-only"),
       /** 미저장 편집이 있는 문서의 머신과 링크가 끊겼다(`saveFailed` 알림의 본문, M7-13). */
       saveOffline: t("editor-save-offline"),
+      dropRefused: { title: t("editor-drop-refused"), body: t("editor-drop-refused-body") },
+      dropKept: { title: t("editor-drop-kept"), body: t("editor-drop-kept-body") },
       /** 다른 머신의 문서인데 그 머신과 링크가 끊겼다(읽기 전용 안내, M7-13). `machine`: 머신 이름. */
       offline: (machine: string) => t("editor-offline", { machine }),
       /** 그 링크가 실패로 멈춰 저절로 다시 붙지 않는다(V1 실기 1회차 O-3). */

@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { history, undo } from "@codemirror/commands";
-import { EditorSelection, EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
+import { EditorView, type EditorViewConfig } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EditorFeatureContext } from ".";
+import { LiveText } from "../live-text";
 import { editorContext } from "./context";
 import { dropField, textDrag } from "./text-drag";
 
@@ -14,21 +15,46 @@ const views: EditorView[] = [];
 // happy-dom 은 `selectionchange` 를 고른 자리에서 바로 보내 CodeMirror 의 갱신 안에서 다시 갱신하게 한다. 브라우저는 나중에 보낸다.
 document.addEventListener("selectionchange", (e) => e.stopImmediatePropagation(), true);
 
-function editor(path: string, doc: string, { readOnly = false } = {}): EditorView {
-  const context = { path } as EditorFeatureContext;
+/** 놓지 못했다는 알림. */
+const failures: string[] = [];
+
+interface Options {
+  readOnly?: boolean;
+  /** 이 뷰가 보이는 문서 모델. */
+  live?: LiveText;
+  extra?: Extension;
+  dispatchTransactions?: EditorViewConfig["dispatchTransactions"];
+}
+
+function editor(
+  path: string,
+  doc: string,
+  { readOnly = false, live, extra = [], dispatchTransactions }: Options = {},
+): EditorView {
+  const context = {
+    path,
+    document: live,
+    onDropFailed: (result: string) => void failures.push(result),
+  } as unknown as EditorFeatureContext;
+  const extensions = [
+    live ? [] : history(),
+    editorContext.of(context),
+    textDrag.extension(context),
+    EditorState.readOnly.of(readOnly),
+    EditorState.allowMultipleSelections.of(true),
+    extra,
+  ];
+  const dispatch = live
+    ? (trs: Parameters<LiveText["dispatch"]>[0], view: EditorView) => live.dispatch(trs, view)
+    : dispatchTransactions;
   const view = new EditorView({
     parent: document.body,
-    state: EditorState.create({
-      doc,
-      extensions: [
-        history(),
-        editorContext.of(context),
-        textDrag.extension(context),
-        EditorState.readOnly.of(readOnly),
-        EditorState.allowMultipleSelections.of(true),
-      ],
-    }),
+    state: live
+      ? live.createState(`panel-${views.length}`, extensions).state
+      : EditorState.create({ doc, extensions }),
+    ...(dispatch && { dispatchTransactions: dispatch }),
   });
+  live?.attach(`panel-${views.length}`, view, () => undefined);
   const left = views.push(view) * 100 - 100;
   const pos = (x: number) => Math.min(Math.max(0, x - left), view.state.doc.length);
   view.posAtCoords = ((at: { x: number }) => pos(at.x)) as EditorView["posAtCoords"];
@@ -78,6 +104,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const view of views.splice(0)) view.destroy();
+  failures.length = 0;
   vi.restoreAllMocks();
 });
 
@@ -167,6 +194,140 @@ describe("between editors", () => {
     select(locked, 0, 6);
     drag(101, 13);
     expect([text(a), text(locked)]).toEqual(["one two threelocked", "locked"]);
+  });
+});
+
+/** `from` 과 `to` 사이의 바꿈만 뺀다(고칠 수 없는 구역). */
+const locked = (from: number, to: number) => EditorState.changeFilter.of(() => [from, to]);
+
+describe("never losing the text", () => {
+  const kept = (b: EditorView, other: string) => {
+    expect([text(a), text(b)]).toEqual(["one two three", other]);
+    expect(failures).toEqual(["refused"]);
+  };
+
+  it("keeps the original when the target refuses the text", () => {
+    const b = editor("/b", "other", { extra: EditorState.changeFilter.of(() => false) });
+    drag(2, 105);
+    kept(b, "other");
+  });
+
+  it("keeps the original when the target would take only a part of it", () => {
+    const b = editor("/b", "other", {
+      extra: EditorState.transactionFilter.of((tr) =>
+        tr.docChanged ? { changes: { from: 0, insert: "on" } } : tr,
+      ),
+    });
+    drag(2, 105);
+    kept(b, "other");
+  });
+
+  it("keeps the original when the target drops the transaction", () => {
+    const b = editor("/b", "other", {
+      dispatchTransactions: (trs, view) => view.update(trs.filter((tr) => !tr.docChanged)),
+    });
+    drag(2, 105);
+    kept(b, "other");
+  });
+
+  it("keeps the original when the target throws", () => {
+    const b = editor("/b", "other", {
+      dispatchTransactions: (trs, view) => {
+        if (trs.some((tr) => tr.docChanged)) throw new Error("broken");
+        view.update(trs);
+      },
+    });
+    const thrown: unknown[] = [];
+    const onError = (e: ErrorEvent) => (e.preventDefault(), thrown.push(e.error));
+    window.addEventListener("error", onError);
+    try {
+      drag(2, 105);
+    } catch (e) {
+      thrown.push(e);
+    } finally {
+      window.removeEventListener("error", onError);
+    }
+    expect(thrown).toEqual([new Error("broken")]);
+    kept(b, "other");
+  });
+
+  it("puts nothing in the target when the original cannot be removed", () => {
+    const source = editor("/s", "one two three", { extra: locked(0, 4) });
+    const b = editor("/b", "other");
+    select(source, 0, 4);
+    drag(102, 205);
+    expect([text(source), text(b)]).toEqual(["one two three", "other"]);
+    expect(failures).toEqual(["refused"]);
+  });
+
+  it("puts nothing in the target when something else would be removed instead", () => {
+    const source = editor("/s", "one two three", {
+      extra: EditorState.transactionFilter.of((tr) =>
+        tr.docChanged ? { changes: { from: 4, to: 8 } } : tr,
+      ),
+    });
+    const b = editor("/b", "other");
+    select(source, 0, 4);
+    drag(102, 205);
+    expect([text(source), text(b)]).toEqual(["one two three", "other"]);
+    expect(failures).toEqual(["refused"]);
+  });
+
+  it("removes nothing when the drop changed the original", () => {
+    const b = editor("/b", "other", {
+      extra: EditorView.updateListener.of((u) => {
+        if (u.docChanged) a.dispatch({ changes: { from: 0, insert: "new " } });
+      }),
+    });
+    drag(2, 105);
+    expect([text(a), text(b)]).toEqual(["new one two three", "otherone "]);
+    expect(failures).toEqual(["kept"]);
+  });
+
+  it("keeps the text when it cannot be put at its new place in the same document", () => {
+    const only = editor("/s", "one two three", { extra: locked(11, 13) });
+    select(only, 0, 4);
+    drag(102, 112);
+    expect(text(only)).toBe("one two three");
+    expect(failures).toEqual(["refused"]);
+  });
+});
+
+describe("telling documents apart", () => {
+  // DB 콘솔 둘, 다른 머신의 같은 경로: 글과 경로가 같아도 다른 문서다.
+  it("removes from the original, not from another document with the same path and text", () => {
+    const b = editor("/a", "one two three");
+    drag(2, 113);
+    expect([text(a), text(b)]).toEqual(["two three", "one two threeone "]);
+    expect(failures).toEqual([]);
+  });
+
+  it("does the same between two document models of one path", () => {
+    const init = { text: "one two three", lineEnding: "lf", bom: false } as const;
+    const [one, two] = [new LiveText(init), new LiveText(init)];
+    select(editor("/a", "", { live: one }), 0, 4);
+    editor("/a", "", { live: two });
+    drag(102, 213);
+    expect([one.text.toString(), two.text.toString()]).toEqual(["two three", "one two threeone "]);
+  });
+
+  it("moves inside one document shown in two groups, with one undo", () => {
+    const live = new LiveText({ text: "one two three", lineEnding: "lf", bom: false });
+    const left = editor("/a", "", { live });
+    const right = editor("/a", "", { live });
+    select(left, 0, 4);
+    drag(102, 213);
+    expect([text(left), text(right)]).toEqual(["two threeone ", "two threeone "]);
+    live.undo(right);
+    expect([text(left), text(right)]).toEqual(["one two three", "one two three"]);
+    expect(failures).toEqual([]);
+  });
+
+  it("moves in front of the carriage return of a mixed document", () => {
+    const live = new LiveText({ text: "one\r\ntwo\n", lineEnding: "mixed", bom: false });
+    editor("/m", "", { live });
+    drag(2, 104);
+    expect([text(a), live.serialize()]).toEqual(["two three", "oneone \r\ntwo\n"]);
   });
 });
 

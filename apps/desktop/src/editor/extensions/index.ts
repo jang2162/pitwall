@@ -97,6 +97,13 @@ export interface EditorFeatureContext {
    * 바꾸지 않는 보고(컬럼 모드 켜고 끄기 등)는 넘기지 않아도 된다.
    */
   readonly onCursor: (cursor: EditorCursor, quiet?: boolean) => void;
+  /**
+   * 이 뷰가 보이는 문서 모델(`textDrag`). 한 문서를 보이는 뷰들은 같은 객체를, 다른 문서는 — 다른 머신 · 다른 워크트리의 같은 경로도 —
+   * 다른 객체를 준다. 글이 이 뷰에만 있으면(콘솔 · 병합 결과) 비운다.
+   */
+  readonly document?: object;
+  /** 끈 글을 놓지 못했다(`textDrag`). `refused` 면 아무것도 바뀌지 않았고, `kept` 면 넣었지만 원본에도 남았다. */
+  readonly onDropFailed?: (result: "refused" | "kept") => void;
   /** 문서의 undo · redo(`editing`). 고친 내용은 뷰의 트랜잭션으로 문서에 간다 — 기능이 따로 알릴 것은 없다. */
   readonly history: EditorHistory;
   /** 창의 구문 세션(`highlight`, ../syntax-sessions.ts). Host 에 붙지 않은 창 · 시험에는 없다. */

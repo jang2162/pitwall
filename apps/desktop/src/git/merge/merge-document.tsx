@@ -37,6 +37,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { DocumentChange } from "../../editor/documents";
+import { useDropNotice } from "../../editor/drop-notice";
 import { useEditorFont } from "../../editor/editor-font";
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import {
@@ -399,6 +400,7 @@ function MergeView({
       ),
     [resultDoc],
   );
+  const onDropFailed = useDropNotice();
   const docKey = `git:merge:${path}`;
   const context = useMemo<EditorFeatureContext>(
     () => ({
@@ -410,6 +412,7 @@ function MergeView({
       appearance,
       onCursor: (cursor) => workspace.reportCursor(panelId, cursor),
       history: { undo: (view) => undo(view), redo: (view) => redo(view) },
+      onDropFailed,
       ...(client && { syntax }),
       font,
       createFindPanel,
@@ -425,6 +428,7 @@ function MergeView({
       syntax,
       font,
       createFindPanel,
+      onDropFailed,
     ],
   );
   const latestContext = useRef(context);

@@ -143,6 +143,12 @@ editor-save-read-only = The file is now read-only, so it was not written. Your c
 editor-save-too-large-for-link = Not written: the content for the other machine is larger than { $limit }, too large to send over the link. Your changes are still in the tab.
 # Body of the save-failed notice: a document of another machine whose link dropped.
 editor-save-offline = The file's machine is disconnected, so it was not written. Your changes are still in the tab; save again once it reconnects.
+# The dragged selection could not be put where it was dropped. Nothing changed.
+editor-drop-refused = Could not drop the selected text
+editor-drop-refused-body = The original text is unchanged.
+# The selection was dragged into another document and inserted, but could not be removed from the original one.
+editor-drop-kept = Could not remove the text from its original place
+editor-drop-kept-body = The selected text is now in both documents.
 
 ## External change banner (src/editor/disk-banner.tsx). The file on disk no longer matches this tab.
 

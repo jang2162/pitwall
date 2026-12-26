@@ -33,6 +33,7 @@ import { useTheme } from "../theme/theme-switcher";
 import { Button } from "../ui/button";
 import { CompareView, DiskBanner } from "./disk-banner";
 import type { TextDocumentState } from "./documents";
+import { useDropNotice } from "./drop-notice";
 import { useEditorFont } from "./editor-font";
 import { type EditorTabParams, isFileParams } from "./editor-tabs";
 import { type EditorWorkspace, useEditorWorkspace } from "./editor-workspace";
@@ -81,6 +82,7 @@ function useFeatureContext(
 ): EditorFeatureContext | undefined {
   const appearance = useTheme((s) => s.appearance);
   const font = useEditorFont();
+  const onDropFailed = useDropNotice();
   const language = useDocLanguage(params.path);
   const lsp = useLspDocument(workspace, fileTab, params, text, language);
   const live = text?.live;
@@ -115,6 +117,8 @@ function useFeatureContext(
             appearance,
             onCursor: (cursor, quiet = false) => workspace.reportCursor(panelId, cursor, quiet),
             history: live,
+            document: live,
+            onDropFailed,
             syntax: workspace.syntax,
             font,
             createFindPanel,
@@ -135,6 +139,7 @@ function useFeatureContext(
       appearance,
       font,
       createFindPanel,
+      onDropFailed,
       git,
       lsp,
       debug,
