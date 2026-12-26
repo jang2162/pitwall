@@ -924,6 +924,32 @@ async fn a_terminal_is_spawned_as_a_terminal() {
     assert_eq!(pty.kind(), crate::pty::Kind::Terminal);
 }
 
+/// `cd` 한 뒤의 `terminal.cwd` 는 옮겨 간 폴더다(한글 · 공백이 든 이름 그대로). 다른 세션은 묻지 못한다.
+#[tokio::test(flavor = "multi_thread")]
+async fn cwd_follows_the_shell() {
+    let f = Fixture::new("schema = 1\n");
+    let mut c = f.client();
+    let mut other = f.client();
+    let t = c.open(f.create_params(80, 24)).await;
+    let ask = json!({"terminalId": t.terminal});
+    let cwd = c.call("terminal.cwd", ask.clone()).await.outcome.unwrap();
+    assert_eq!(cwd["cwd"], json!(f.root));
+    c.input(
+        t.terminal,
+        "mkdir -p '하위 폴더' && cd '하위 폴더' && echo MOVED_$((1+1))\n",
+    )
+    .await;
+    c.read_until(t.stream, "MOVED_2").await;
+    let cwd = c.call("terminal.cwd", ask.clone()).await.outcome.unwrap();
+    let got = std::fs::canonicalize(cwd["cwd"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        got,
+        std::fs::canonicalize(f.root.join("하위 폴더")).unwrap()
+    );
+    let refused = other.call("terminal.cwd", ask).await;
+    assert_eq!(refused.outcome.unwrap_err().code, code::INVALID_PARAMS);
+}
+
 /// 크기를 바꾸면 셸이 새 크기를 본다. 바꾸는 것은 셸이 앞 명령 뒤의 프롬프트를 띄운 뒤다: readline(macOS 의 sh = bash 3.2)은 줄을
 /// 읽을 준비를 할 때마다 크기를 읽어(TIOCGWINSZ) 그대로 다시 쓰는데(TIOCSWINSZ, readline `rltty.c` 의 `set_winsize`), 그 두 호출
 /// 사이에 바꾸면 옛 크기로 덮인다. 제품의 TIOCSWINSZ 는 답하기 전에 끝나므로 셸 쪽의 경합이다(덮인 크기는 다음 resize 가 바로잡는다).

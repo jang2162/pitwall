@@ -563,10 +563,21 @@ terminal-copy-failed = 선택한 텍스트를 복사하지 못했습니다
 terminal-paste-failed = 클립보드의 내용을 붙여넣지 못했습니다
 # 경로에 제어 문자가 있거나 셸을 모를 때(따옴표 규칙을 모른다)
 terminal-drop-refused = 이 셸에 안전하게 입력할 수 없는 경로가 있어 붙여넣지 않았습니다
-# 터미널 · 실행 콘솔의 OSC 8 링크 풍선 도움말. $url: 여는 주소
-terminal-link-hint = { $url } · ⌘/Ctrl+클릭하여 열기
-# 같은 것, 보이는 글이 그 주소가 아닐 때(프로그램이 다른 주소를 숨겼을 수 있다)
-terminal-link-hint-differs = 표시된 텍스트와 실제 주소가 다릅니다. 실제 주소: { $url } · ⌘/Ctrl+클릭하여 열기
+# 터미널 · 실행 콘솔의 링크에 마우스를 올렸을 때의 도움말. 줄마다 하나다.
+# 보이는 글이 그 주소가 아닐 때(프로그램이 다른 주소를 숨겼을 수 있다). $url: 여는 주소
+terminal-link-hint-differs = 표시된 텍스트와 실제 주소가 다릅니다
+terminal-link-hint-real = 실제 주소: { $url }
+# 이름을 잘못 읽을 수 있는 주소(‘@’ 앞의 이름, 닮은 글자의 도메인). $host: 접속하는 호스트
+terminal-link-hint-host = 실제 호스트: { $host }
+# $key: ⌘ 또는 Ctrl
+terminal-link-hint-open = { $key }+클릭하여 열기
+# 터미널 · 실행 콘솔의 우클릭 메뉴
+terminal-menu = 터미널 메뉴
+terminal-menu-open = 열기
+terminal-menu-copy-url = 주소 복사
+terminal-menu-copy-path = 경로 복사
+terminal-menu-copy = 복사
+terminal-menu-paste = 붙여넣기
 action-terminal-new-tab = 터미널: 새 탭
 action-terminal-close-tab = 터미널: 탭 닫기
 action-terminal-rename-tab = 터미널: 탭 이름 바꾸기

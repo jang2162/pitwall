@@ -402,6 +402,34 @@ it("goes to a tab from anywhere on its head and keeps renaming and closing apart
   expect(active()).toBe(second);
 });
 
+it("opens a menu on right click, but leaves the click to a program that takes the mouse", async () => {
+  await mount();
+  const streamId = await openTerminal();
+  const items = () =>
+    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((e) => e.dataset.menu);
+  const rightClick = async (init: MouseEventInit = {}) => {
+    await act(async () =>
+      document
+        .querySelector("[data-testid=terminal-view]")!
+        .dispatchEvent(
+          new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, ...init }),
+        ),
+    );
+    await settle();
+  };
+  // vim · htop 처럼 마우스를 받는 프로그램.
+  await act(async () => chunk(streamId, { kind: "output", data: b64("\x1b[?1000hhi") }));
+  await settle();
+  await rightClick();
+  expect(items()).toEqual([]);
+  await rightClick({ shiftKey: true });
+  expect(items()).toEqual(["copy", "paste"]);
+  const readText = vi.fn(async () => "붙인 글");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText } });
+  await act(async () => document.querySelector<HTMLElement>("[data-menu=paste]")!.click());
+  await vi.waitFor(() => expect(host.inputs.join("")).toBe("붙인 글"));
+});
+
 it("pastes the quoted paths of files dropped on the terminal", async () => {
   await mount();
   await openTerminal();

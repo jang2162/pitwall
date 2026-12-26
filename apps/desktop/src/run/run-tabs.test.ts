@@ -7,7 +7,6 @@ import type { IBufferRange, ILink } from "@xterm/xterm";
 import { RpcCallError } from "@pitwall/rpc-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { oscLinkHandler } from "../terminal/xterm-view";
 import { FakeRunHost, runInfo, settle } from "./fake-run-host";
 import { type RunDeps, RunTabs, TOPIC_EXITED, TOPIC_STARTED } from "./run-tabs";
 
@@ -24,7 +23,7 @@ function deps(): RunDeps {
     opensLink: (e) => e.metaKey,
     openFile: (target) => opened.push(target),
     openUrl: (url) => urls.push(url),
-    linkHint: (url, differs) => (differs ? `differs ${url}` : `opens ${url}`),
+    linkHint: (target) => JSON.stringify(target),
     exitedLine: (exit) => `[exit ${exit.code}]`,
     droppedLine: (bytes) => `[dropped ${bytes}]`,
     failedLine: (message) => `[failed ${message}]`,
@@ -52,7 +51,7 @@ function write(key: string, text: string): Promise<void> {
 
 /** 줄 `y`(1부터)의 `파일:줄` 링크. */
 function linksAt(key: string, y: number): Promise<ILink[]> {
-  return new Promise((r) => tabs.console(key)!.view.links.provideLinks(y, (l) => r(l ?? [])));
+  return new Promise((r) => tabs.console(key)!.view.links.files.provideLinks(y, (l) => r(l ?? [])));
 }
 
 const click = (meta = true) => new MouseEvent("click", { metaKey: meta });
@@ -80,6 +79,23 @@ describe("file links in a run console", () => {
       worktree: "/wt",
       path: "/main/app/src/app.ts",
     });
+  });
+
+  it("open the addresses a dev server prints", async () => {
+    tabs.upsert(runInfo({ runId: "r1" }));
+    await write(
+      "r1",
+      "│  - Local:    http://localhost:6006/      │\r\n│  - Network:  http://192.168.0.197:6006/  │\r\n",
+    );
+    for (const y of [1, 2]) {
+      const links = await new Promise<ILink[]>((r) =>
+        tabs.console("r1")!.view.links.urls.provideLinks(y, (l) => r(l ?? [])),
+      );
+      expect(links).toHaveLength(1);
+      links[0]!.activate(click(false), links[0]!.text);
+      links[0]!.activate(click(), links[0]!.text);
+    }
+    expect(urls).toEqual(["http://localhost:6006/", "http://192.168.0.197:6006/"]);
   });
 
   it("open only with ⌘ · Ctrl", async () => {
@@ -110,13 +126,8 @@ describe("escape sequences from the program", () => {
   });
 
   it("open OSC 8 links only for http(s) and only with ⌘ · Ctrl", () => {
-    const handler = oscLinkHandler(() => ({
-      stat: async () => false,
-      takesKey: () => false,
-      opensLink: (e) => e.metaKey,
-      openFile: () => {},
-      openUrl: (url) => urls.push(url),
-    }));
+    tabs.upsert(runInfo({ runId: "r1" }));
+    const handler = tabs.console("r1")!.term.options.linkHandler!;
     handler.activate(click(), "javascript:alert(1)", RANGE);
     handler.activate(click(), "file:///etc/passwd", RANGE);
     handler.activate(click(false), "https://example.com/", RANGE);
@@ -146,9 +157,27 @@ describe("OSC 8 links in a run console", () => {
     handler!.activate(click(false), "https://evil.example/x", range);
     expect(urls).toEqual([]);
     handler!.hover?.(click(false), "https://evil.example/x", range);
-    expect(term.element!.title).toBe("differs https://evil.example/x");
+    const view = tabs.console("r1")!.view;
+    expect(view.linkUnderMouse).toEqual({
+      kind: "url",
+      url: "https://evil.example/x",
+      differs: true,
+    });
+    await vi.waitFor(() =>
+      expect(document.querySelector("[role=tooltip]")?.textContent).toBe(
+        JSON.stringify(view.linkUnderMouse),
+      ),
+    );
+    // 여는 키를 누르고 있는 동안만 손 모양이다.
+    const armed = () => term.element!.hasAttribute("data-link-armed");
+    expect(armed()).toBe(false);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Meta", metaKey: true }));
+    expect(armed()).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Meta" }));
+    expect(armed()).toBe(false);
     handler!.leave?.(click(false), "https://evil.example/x", range);
-    expect(term.element!.hasAttribute("title")).toBe(false);
+    expect(view.linkUnderMouse).toBeUndefined();
+    expect(document.querySelector("[role=tooltip]")).toBeNull();
     handler!.activate(click(), "https://evil.example/x", range);
     expect(urls).toEqual(["https://evil.example/x"]);
   });
@@ -157,7 +186,7 @@ describe("OSC 8 links in a run console", () => {
     const term = await shown("\x1b]8;;https://example.com/\x07example.com\x1b]8;;\x07");
     const range: IBufferRange = { start: { x: 1, y: 1 }, end: { x: 11, y: 1 } };
     term.options.linkHandler!.hover?.(click(false), "https://example.com/", range);
-    expect(term.element!.title).toBe("opens https://example.com/");
+    expect(tabs.console("r1")!.view.linkUnderMouse).toMatchObject({ differs: false });
   });
 });
 

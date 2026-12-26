@@ -41,6 +41,7 @@ import { useTheme } from "../theme/theme-switcher";
 import { keepWithLimit, useRemoteCloseAsk } from "./remote-close";
 import { terminalActions } from "./terminal-actions";
 import { dropHits, dropText, shellQuoting } from "./terminal-drop";
+import { useConsoleMenu } from "./console-menu";
 import { TERMINAL_FOCUS } from "./terminal-keys";
 import {
   type TerminalHosts,
@@ -230,7 +231,7 @@ function TerminalPanel({
     openFile: (target) => void workspace.open(target),
     openUrl: (url) =>
       void openUrl(url).catch((e: unknown) => console.warn("[terminal] link not opened", e)),
-    linkHint: T.linkHint,
+    linkHint: (target) => T.linkHint(target, platform),
     log: (message) => console.info("[terminal]", message),
   });
   const openTarget = useCallback(
@@ -539,13 +540,18 @@ function TerminalView({ instance, visible }: { instance: TerminalInstance; visib
       observer.disconnect();
     };
   }, [instance, visible]);
+  const menu = useConsoleMenu(instance.view);
   return (
-    <div
-      ref={ref}
-      data-keymap-context={TERMINAL_FOCUS}
-      data-testid="terminal-view"
-      className="absolute inset-0 bg-(--pw-terminal-background) pt-0.5 pl-1"
-      style={{ display: visible ? undefined : "none" }}
-    />
+    <>
+      <div
+        ref={ref}
+        data-keymap-context={TERMINAL_FOCUS}
+        data-testid="terminal-view"
+        onContextMenu={menu.onContextMenu}
+        className="absolute inset-0 bg-(--pw-terminal-background) pt-0.5 pl-1"
+        style={{ display: visible ? undefined : "none" }}
+      />
+      {menu.element}
+    </>
   );
 }

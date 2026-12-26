@@ -109,7 +109,7 @@ export function RunFeature({
     droppedLine: T.droppedLine,
     tooLargeLine: T.tooLargeLine,
     failedLine: T.attachFailed,
-    linkHint: terminalStrings.linkHint,
+    linkHint: (target) => terminalStrings.linkHint(target, platform),
     log: (message) => console.info("[run]", message),
     askSql: async (data, machine) => {
       setRiskMachine(machine);

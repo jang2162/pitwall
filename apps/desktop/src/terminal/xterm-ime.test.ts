@@ -75,7 +75,7 @@ function compose(text: string, base: string) {
 }
 
 beforeEach(() => {
-  view = new XtermView(() => undefined, {}, { cwd: () => undefined, worktree: () => undefined });
+  view = new XtermView(() => undefined, {}, { bases: async () => [], worktree: () => undefined });
   view.attach(document.body.appendChild(document.createElement("div")));
   sent = [];
   view.term.onData((data) => sent.push(data));

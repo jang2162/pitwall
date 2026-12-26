@@ -307,3 +307,8 @@ body > [data-react-aria-top-layer]:not(#root, #pw-editor-tooltips) {
 #pw-editor-tooltips:is([aria-hidden="true"], [inert]) {
   display: none;
 }
+
+/* 터미널의 링크는 여는 키(⌘ · Ctrl)를 누르고 있을 때만 손 모양이다(terminal/xterm-view.ts). OSC 8 링크는 xterm 이 늘 켠다. */
+.xterm:not([data-link-armed]) .xterm-cursor-pointer {
+  cursor: text;
+}

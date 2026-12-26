@@ -19,6 +19,7 @@ import type { ITheme, Terminal } from "@xterm/xterm";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import { type Checkout, LOCAL_MACHINE } from "../checkout/checkout";
+import { ShellCwd } from "./shell-cwd";
 import { type SessionState, TerminalSession } from "./terminal-session";
 import { type XtermDeps, XtermView } from "./xterm-view";
 
@@ -77,13 +78,13 @@ export interface TerminalDeps {
   droppedLine?(bytes: number): string;
   /** 창의 키맵이 이 keydown 을 가져가는가(src/terminal/terminal-keys.ts). */
   takesKey(e: KeyboardEvent): boolean;
-  /** 이 클릭이 링크를 여는가(⌘ · Ctrl). */
-  opensLink(e: MouseEvent): boolean;
+  /** 링크를 여는 키(⌘ · Ctrl)가 눌려 있는가. */
+  opensLink: XtermDeps["opensLink"];
   openFile(target: OpenFileTarget): void;
-  /** 외부 브라우저로 연다(OSC 8 링크, xterm-view.ts). 없으면 열지 않는다. */
+  /** 외부 브라우저로 연다(xterm-view.ts). 없으면 열지 않는다. */
   openUrl?(url: string): void;
-  /** OSC 8 링크의 풍선 도움말(xterm-view.ts). */
-  linkHint?(url: string, differs: boolean): string;
+  /** 링크의 도움말(xterm-view.ts). */
+  linkHint?: XtermDeps["linkHint"];
   log?(message: string): void;
 }
 
@@ -102,10 +103,10 @@ export interface LinkDeps {
   client: Pick<RpcClient, "call">;
   projectId: string;
   takesKey(e: KeyboardEvent): boolean;
-  opensLink(e: MouseEvent): boolean;
+  opensLink: XtermDeps["opensLink"];
   openFile(target: OpenFileTarget): void;
   openUrl?(url: string): void;
-  linkHint?(url: string, differs: boolean): string;
+  linkHint?: XtermDeps["linkHint"];
   log?(message: string): void;
 }
 
@@ -117,6 +118,7 @@ export function xtermDeps(deps: LinkDeps | undefined): XtermDeps | undefined {
       deps.client
         .call("fs.stat", { projectId: deps.projectId, worktree: worktree ?? null, path })
         .then((stat) => stat.kind === "file" || stat.target === "file"),
+    home: () => deps.client.call("terminal.home", null).then(({ home }) => home ?? undefined),
     takesKey: deps.takesKey,
     opensLink: deps.opensLink,
     openFile: deps.openFile,
@@ -159,6 +161,7 @@ export class TerminalInstance {
   readonly worktree: string | undefined;
   private readonly cwd: string | undefined;
   private session: TerminalSession | undefined;
+  private readonly shellCwd: ShellCwd;
   private readOnly = false;
   /** 다시 연 떼어진 셸(처음부터 붙는다). */
   private readonly adopted: TerminalInfo | undefined;
@@ -179,13 +182,26 @@ export class TerminalInstance {
       (place.cwd !== undefined ? place.worktree : (place.checkout?.worktree ?? checkout.worktree));
     this.cwd = place.cwd;
     this.view = new XtermView(() => this.viewDeps(), theme, {
-      cwd: () => {
-        const state = this.session?.current;
-        return state && "cwd" in state ? state.cwd : undefined;
+      // 모노레포의 도구와 git 은 셸의 폴더가 아니라 저장소 꼭대기 기준으로도 찍는다.
+      bases: async (line) => {
+        const bases = await this.shellCwd.bases(line);
+        const top = this.worktree;
+        return top === undefined || bases.length === 0 ? bases : [...bases, top];
       },
       worktree: () => this.worktree,
     });
-    this.term.onData((data) => this.session?.input(data));
+    this.shellCwd = new ShellCwd(
+      this.term,
+      () => {
+        const state = this.session?.current;
+        return state && "cwd" in state ? state.cwd : undefined;
+      },
+      () => this.askCwd(),
+    );
+    this.term.onData((data) => {
+      this.shellCwd.typed(data);
+      this.session?.input(data);
+    });
   }
 
   get term(): Terminal {
@@ -263,7 +279,16 @@ export class TerminalInstance {
   /** 스트림을 끊는다. 이 머신의 셸은 끝나고, 다른 머신의 셸은 그 머신에 떼어진다. */
   dispose(): void {
     this.session?.dispose();
+    this.shellCwd.dispose();
     this.view.dispose();
+  }
+
+  /** 셸의 지금 폴더. 물을 수 없거나 그 머신이 모르면 `undefined`. */
+  private async askCwd(): Promise<string | undefined> {
+    const id = this.terminalId;
+    const client = this.hosts()?.connection(this.machine).client;
+    if (id === undefined || !client || this.state.kind !== "running") return undefined;
+    return (await client.call("terminal.cwd", { terminalId: id })).cwd ?? undefined;
   }
 
   /** [끝내기]: 그 머신의 셸을 끝내고 탭을 내린다(다른 머신은 스트림을 끊어도 셸이 남으므로 `terminal.close` 를 부른다). */

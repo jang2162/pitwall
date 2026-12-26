@@ -16,5 +16,6 @@ node apps/desktop/perf/screens/shoot.mjs /tmp/after /tmp/shots [--engine chromiu
 | `measure.mjs`  | 줄 높이 · 보이는 줄 수 · 좁은 폭에서 넘친 줄                                               |
 | `keys.mjs`     | 키보드만으로 하는 일: 포커스가 서는 자리, `Esc` · `Enter`, 단추 · 체크박스에서 누른 단축키 |
 | `css-cost.mjs` | 무엇이 뜰 때마다 문서 전체를 다시 계산하게 하는 CSS 규칙을 찾는다                          |
+| `links.mjs`    | 터미널 링크: 마우스를 올린 모습, ⌘+클릭으로 열리는 것, 우클릭 메뉴, 출력이 흐를 때의 속도  |
 | `prompts.mjs`  | 저절로 뜨는 보안 창(git 암호 · 호스트 키)의 잠금 · 첫 포커스 · 단추 차례                   |
 | `perf.mjs`     | 두 빌드의 속도를 번갈아 잰다. 다른 무거운 일이 없을 때 돌린다                              |

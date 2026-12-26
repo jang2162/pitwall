@@ -83,7 +83,7 @@ export interface RunDeps {
   projectId?: string;
   /** 창의 키맵이 이 keydown 을 가져가는가(src/terminal/terminal-keys.ts). */
   takesKey(e: KeyboardEvent): boolean;
-  opensLink(e: MouseEvent): boolean;
+  opensLink: XtermDeps["opensLink"];
   openFile(target: {
     path: string;
     worktree?: string;
@@ -92,7 +92,7 @@ export interface RunDeps {
     machine?: string;
   }): void;
   openUrl?(url: string): void;
-  linkHint?(url: string, differs: boolean): string;
+  linkHint?: XtermDeps["linkHint"];
   exitedLine(exit: RunExit): string;
   droppedLine(bytes: number): string;
   /** 출력 한 조각이 링크 틀 상한을 넘어 빠졌다는 줄(19-v1-plan V1-17). */
@@ -113,6 +113,11 @@ export function isLive(run: RunInfo): boolean {
 /** 탭의 열쇠. 이 머신이면 `runId` 그대로(옛 열쇠 · 저장본이 바뀌지 않게). */
 export function runKey(machine: string, runId: string): string {
   return machine === LOCAL_MACHINE ? runId : `${machine}/${runId}`;
+}
+
+/** 콘솔의 상대 경로 링크가 기준으로 삼는 폴더: 그 실행의 작업 폴더(M6-06 ②), 그다음 저장소 꼭대기. */
+export function runBases(run: { cwd: string | null; worktree: string | null }): string[] {
+  return [run.cwd, run.worktree].filter((dir) => dir !== null);
 }
 
 /** 콘솔의 링크 · 키. 콘솔의 경로는 그 실행의 머신 것이다(M7-11 `qualifyOpen`). */
@@ -171,8 +176,7 @@ export class RunConsole {
       () => linkDeps(this.deps(), this.place(), this.machine),
       theme,
       {
-        // 링크의 상대 경로는 그 실행의 작업 폴더 기준(M6-06 ②) — 셸 터미널이 「처음 뜬 폴더」 를 쓰는 것과 같은 판정.
-        cwd: () => this.run().cwd ?? undefined,
+        bases: async () => runBases(this.run()),
         worktree: () => this.run().worktree ?? undefined,
       },
       { cursorBlink: false, allowProposedApi: true },

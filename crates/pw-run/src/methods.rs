@@ -170,6 +170,32 @@ pub struct TerminalList {
     pub terminals: Vec<TerminalInfo>,
 }
 
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalCwdParams {
+    pub terminal_id: TerminalId,
+}
+
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalCwd {
+    /// 셸 프로세스의 지금 작업 폴더(절대 경로). OS 가 알려 주지 않거나(Windows) 셸이 끝났으면 `null`.
+    pub cwd: Option<String>,
+}
+
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalHome {
+    /// 이 머신에서 셸이 `~` 로 쓰는 폴더. 모르면 `null`.
+    pub home: Option<String>,
+}
+
 /// `terminal.attach` 스트림의 항목.
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
@@ -269,6 +295,24 @@ rpc_method! {
         tier: Read,
         roles: [Owner],
     }
+
+    /// 셸의 지금 작업 폴더. 출력의 상대 경로를 푸는 데 쓴다 — 셸이 `cd` 하면 `started` 의 `cwd` 와 달라진다. 프로세스를 OS 에
+    /// 물을 뿐 셸에 무엇을 보내거나 셸 설정을 바꾸지 않는다. 끝난 터미널 · 다른 세션이 연 터미널은 `terminal.resize` 와 같이
+    /// 거절한다.
+    pub TerminalCwdMethod: "terminal.cwd" {
+        params: TerminalCwdParams,
+        result: TerminalCwd,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// 이 머신의 홈 폴더. 출력의 `~/…` 를 푸는 데 쓴다(터미널 · 실행 콘솔).
+    pub TerminalHomeMethod: "terminal.home" {
+        params: (),
+        result: TerminalHome,
+        tier: Read,
+        roles: [Owner],
+    }
 }
 
 /// 핸들러를 붙인다. 입력은 핸들러의 동기 구간에서 큐에 넣는다 — 세션은 요청이 온 순서대로 그 구간을 부르므로 키 입력 순서가
@@ -280,6 +324,7 @@ pub fn register(router: &mut Router, terminals: Arc<Terminals>) {
     let detach = Arc::clone(&terminals);
     let attach = Arc::clone(&terminals);
     let list = Arc::clone(&terminals);
+    let cwd = Arc::clone(&terminals);
     let close = terminals;
     router
         .stream(TerminalCreate, move |ctx, params, sink| {
@@ -337,5 +382,17 @@ pub fn register(router: &mut Router, terminals: Arc<Terminals>) {
                     .map(|terminals| TerminalList { terminals });
                 async move { result }
             },
-        );
+        )
+        .unary(TerminalCwdMethod, move |ctx, params: TerminalCwdParams| {
+            let result = cwd
+                .cwd_from(ctx.session(), ctx.scope(), params.terminal_id)
+                .map(|cwd| TerminalCwd { cwd });
+            async move { result }
+        })
+        .unary(TerminalHomeMethod, |_ctx, ()| async {
+            Ok(TerminalHome {
+                home: std::env::home_dir()
+                    .and_then(|home| home.into_os_string().into_string().ok()),
+            })
+        });
 }

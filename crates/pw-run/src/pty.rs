@@ -271,6 +271,18 @@ impl Pty {
         self.pid
     }
 
+    /// 띄운 프로세스의 지금 작업 폴더. 끝났거나 OS 가 알려 주지 않으면(Windows) `None`.
+    pub fn cwd(&self) -> Option<PathBuf> {
+        // 끝난 pid 는 다른 프로세스에 다시 쓰일 수 있다.
+        if self.exit.borrow().is_some() {
+            return None;
+        }
+        #[cfg(unix)]
+        return crate::tree::cwd_of(libc::pid_t::try_from(self.pid?).ok()?);
+        #[cfg(not(unix))]
+        return None;
+    }
+
     /// 띄운 것이 터미널인가 실행인가([`Spec::kind`]).
     pub fn kind(&self) -> Kind {
         self.kind

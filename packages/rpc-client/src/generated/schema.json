@@ -68352,6 +68352,44 @@
       ],
       "tier": "exec"
     },
+    "terminal.cwd": {
+      "description": "셸의 지금 작업 폴더. 출력의 상대 경로를 푸는 데 쓴다 — 셸이 `cd` 하면 `started` 의 `cwd` 와 달라진다. 프로세스를 OS 에\n물을 뿐 셸에 무엇을 보내거나 셸 설정을 바꾸지 않는다. 끝난 터미널 · 다른 세션이 연 터미널은 `terminal.resize` 와 같이\n거절한다.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "terminalId": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "terminalId"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "cwd": {
+            "description": "셸 프로세스의 지금 작업 폴더(절대 경로). OS 가 알려 주지 않거나(Windows) 셸이 끝났으면 `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "cwd"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
+    },
     "terminal.detach": {
       "description": "원격 Host 의 터미널에서 이 연결의 스트림을 떼고 셸은 둔다([두고 닫기] — 18-m7-plan M7-09 ②). 떼어진 터미널은 머신당 16개까지\n— 넘으면 `endOldest` 가 아닐 때 conflict 오류(`data.wouldEnd` · `data.otherProjects`)로 아무것도 하지 않고, `endOldest` 면 가장 오래 떼어진 것부터\n끝낸다. 로컬 Host 는 invalid params(창이 닫히면 끝난다), 프로젝트 창이 아니면 permission denied, 다른 프로젝트의 번호는 없는\n터미널(invalid params).",
       "kind": "unary",
@@ -68396,6 +68434,34 @@
         "owner"
       ],
       "tier": "exec"
+    },
+    "terminal.home": {
+      "description": "이 머신의 홈 폴더. 출력의 `~/…` 를 푸는 데 쓴다(터미널 · 실행 콘솔).",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "null"
+      },
+      "result": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "home": {
+            "description": "이 머신에서 셸이 `~` 로 쓰는 폴더. 모르면 `null`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "home"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
     },
     "terminal.input": {
       "description": "셸에 입력을 보낸다. 끝난 터미널 · 다른 세션이 연 터미널이면 invalid params 오류.",

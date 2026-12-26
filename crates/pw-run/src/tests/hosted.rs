@@ -209,6 +209,10 @@ async fn another_projects_window_sees_no_such_terminal() {
             )
             .await;
         assert_eq!(resize.outcome.unwrap_err().code, code::INVALID_PARAMS);
+        let cwd = o
+            .call("terminal.cwd", json!({"terminalId": terminal}))
+            .await;
+        assert_eq!(cwd.outcome.unwrap_err().code, code::INVALID_PARAMS);
         let (code_, _) = refused(&mut o, "terminal.detach", json!({"terminalId": terminal})).await;
         assert_eq!(code_, code::INVALID_PARAMS);
         // 닫기는 없는 터미널처럼 아무것도 하지 않는다.

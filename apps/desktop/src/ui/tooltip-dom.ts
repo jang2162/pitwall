@@ -225,6 +225,34 @@ function watch(target: Node, options: MutationObserverInit, changed: () => void)
   return () => observer.disconnect();
 }
 
+/**
+ * 요소가 아니라 화면의 자리에 다는 툴팁(캔버스에 그린 터미널 링크). 여닫을 때를 부르는 쪽이 안다 — 돌려준 함수가 걷는다. 지연과 모양은
+ * 위의 층과 같다.
+ */
+export function tooltipAt(box: DOMRectReadOnly, text: string): () => void {
+  const body = document.createElement("div");
+  const timer = setTimeout(() => {
+    body.setAttribute("role", "tooltip");
+    body.setAttribute("data-pw-tooltip", "");
+    // 주소와 경로에는 빈칸이 없다 — 아무 데서나 꺾는다.
+    body.className = `${BODY_CLASS} break-all whitespace-pre-line`;
+    body.textContent = text;
+    document.body.append(body);
+    void computePosition({ getBoundingClientRect: () => box }, body, {
+      strategy: "fixed",
+      placement: "bottom-start",
+      middleware: [offset(GAP), flip({ padding: GAP }), shift({ padding: GAP })],
+    }).then(({ x, y }) => {
+      body.style.left = `${x}px`;
+      body.style.top = `${y}px`;
+    });
+  }, TOOLTIP_DELAY_MS);
+  return () => {
+    clearTimeout(timer);
+    body.remove();
+  };
+}
+
 /** 창에 툴팁 층을 단다. 창마다 한 번(main.tsx). 걷는 함수를 돌려준다(시험). */
 export function installTooltips(): () => void {
   let shown: Shown | undefined;

@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import { type Translate, translator } from "../i18n/localization";
 import { lspEditStrings } from "../lsp/edit-strings";
 import { lspFormatStrings } from "../lsp/format-strings";
+import type { LinkTarget } from "../terminal/terminal-links";
 import { PANELS } from "./project-layout";
 
 /** 툴 윈도우 id(`queryResults`) → 이름 메시지 id(`tool-window-query-results`). */
@@ -559,9 +560,33 @@ export function projectStrings(t: Translate) {
         retry: t("remote-reattach-retry"),
         dismiss: t("remote-reattach-dismiss"),
       },
-      /** OSC 8 링크의 풍선 도움말 — 터미널 · 실행 콘솔(terminal/xterm-view.ts). */
-      linkHint: (url: string, differs: boolean) =>
-        t(differs ? "terminal-link-hint-differs" : "terminal-link-hint", { url }),
+      /** 링크의 도움말 — 터미널 · 실행 콘솔(terminal/xterm-view.ts). 무엇이 열리는지와 여는 법. */
+      linkHint: (target: LinkTarget, platform: Platform) => {
+        const lines =
+          target.kind === "file"
+            ? [[target.path, target.line, target.column].filter((v) => v !== undefined).join(":")]
+            : [
+                ...(target.differs
+                  ? [
+                      t("terminal-link-hint-differs"),
+                      t("terminal-link-hint-real", { url: target.url }),
+                    ]
+                  : [target.url]),
+                ...(target.host !== undefined
+                  ? [t("terminal-link-hint-host", { host: target.host })]
+                  : []),
+              ];
+        lines.push(t("terminal-link-hint-open", { key: platform === "mac" ? "⌘" : "Ctrl" }));
+        return lines.join("\n");
+      },
+      menu: {
+        label: t("terminal-menu"),
+        open: t("terminal-menu-open"),
+        copyUrl: t("terminal-menu-copy-url"),
+        copyPath: t("terminal-menu-copy-path"),
+        copy: t("terminal-menu-copy"),
+        paste: t("terminal-menu-paste"),
+      },
       actions: {
         newTab: t("action-terminal-new-tab"),
         closeTab: t("action-terminal-close-tab"),

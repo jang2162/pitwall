@@ -1801,12 +1801,22 @@ export type UnaryMethods = {
 	 */
 	"terminal.close": { params: TerminalCloseParams; result: null };
 	/**
+	 * 셸의 지금 작업 폴더. 출력의 상대 경로를 푸는 데 쓴다 — 셸이 `cd` 하면 `started` 의 `cwd` 와 달라진다. 프로세스를 OS 에
+	 * 물을 뿐 셸에 무엇을 보내거나 셸 설정을 바꾸지 않는다. 끝난 터미널 · 다른 세션이 연 터미널은 `terminal.resize` 와 같이
+	 * 거절한다.
+	 */
+	"terminal.cwd": { params: TerminalCwdParams; result: TerminalCwd };
+	/**
 	 * 원격 Host 의 터미널에서 이 연결의 스트림을 떼고 셸은 둔다([두고 닫기] — 18-m7-plan M7-09 ②). 떼어진 터미널은 머신당 16개까지
 	 * — 넘으면 `endOldest` 가 아닐 때 conflict 오류(`data.wouldEnd` · `data.otherProjects`)로 아무것도 하지 않고, `endOldest` 면 가장 오래 떼어진 것부터
 	 * 끝낸다. 로컬 Host 는 invalid params(창이 닫히면 끝난다), 프로젝트 창이 아니면 permission denied, 다른 프로젝트의 번호는 없는
 	 * 터미널(invalid params).
 	 */
 	"terminal.detach": { params: TerminalDetachParams; result: TerminalDetached };
+	/**
+	 * 이 머신의 홈 폴더. 출력의 `~/…` 를 푸는 데 쓴다(터미널 · 실행 콘솔).
+	 */
+	"terminal.home": { params: null; result: TerminalHome };
 	/**
 	 * 셸에 입력을 보낸다. 끝난 터미널 · 다른 세션이 연 터미널이면 invalid params 오류.
 	 */
@@ -2373,7 +2383,9 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"terminal.attach": {"name":"terminal.attach","kind":"stream","tier":"exec","roles":["owner"],"params":"TerminalAttachParams","output":"TerminalAttachEvent","doc":" 원격 Host 의 터미널에 다시 붙어 `since` 오프셋부터 출력을 받는다(`attached` 하나 → `output` 여럿 → 끝났으면 `exited`). 스트림을\n 끊어도 셸은 돈다. 그 프로젝트의 창 · owner 만 — 다른 범위는 permission denied, 다른 프로젝트의 번호 · 없는 터미널은 invalid\n params.\n","mcp":null,"fileScope":false},
 	"terminal.close": {"name":"terminal.close","kind":"unary","tier":"exec","roles":["owner"],"params":"TerminalCloseParams","output":"()","doc":" 셸과 그 세션의 프로세스를 끝낸다(SIGHUP, 남으면 SIGKILL). 스트림은 남은 출력과 `exited` 를 보내고 끝난다. 이미 끝난\n 터미널 · 다른 세션이 연 터미널이면 아무것도 하지 않는다. 원격 Host 에서는 그 프로젝트의 창이면 떼어진 터미널도 끝낸다(다른\n 범위는 permission denied).\n","mcp":null,"fileScope":false},
 	"terminal.create": {"name":"terminal.create","kind":"stream","tier":"exec","roles":["owner"],"params":"TerminalCreateParams","output":"TerminalEvent","doc":" 프로젝트의 디렉터리에서 셸을 PTY 로 띄운다(결정 M1-D14: `$SHELL -l`, 전역 설정 `[terminal] shell` 로 덮기). 환경은 그\n 디렉터리의 런타임 환경 + `TERM=xterm-256color` · `COLORTERM=truecolor` · `TERM_PROGRAM=Pitwall`. 출력은 credit 스트림(청크는 16 KiB\n 이하)이고, 소비자가 읽지 않으면 Host 버퍼(512 KiB)가 찬 뒤 셸이 쓰기에서 멈춘다 — 기본 window(32)면 내보낸 청크와 합쳐\n 1 MiB 를 넘지 않는다. `terminalId` 는 이 세션(연결) 안에서만 유효하다. 없는 프로젝트 · 프로젝트 밖이거나 없는\n `cwd` · 0 인 크기면 스트림이 invalid params 오류로, 그 프로젝트의 창이 아닌 연결(웰컴 · 설정 · 다른 프로젝트 창)이면 permission\n denied 오류로, 셸을 띄우지 못하면 internal 오류로 끝난다(`started` 없이).\n","mcp":null,"fileScope":false},
+	"terminal.cwd": {"name":"terminal.cwd","kind":"unary","tier":"read","roles":["owner"],"params":"TerminalCwdParams","output":"TerminalCwd","doc":" 셸의 지금 작업 폴더. 출력의 상대 경로를 푸는 데 쓴다 — 셸이 `cd` 하면 `started` 의 `cwd` 와 달라진다. 프로세스를 OS 에\n 물을 뿐 셸에 무엇을 보내거나 셸 설정을 바꾸지 않는다. 끝난 터미널 · 다른 세션이 연 터미널은 `terminal.resize` 와 같이\n 거절한다.\n","mcp":null,"fileScope":false},
 	"terminal.detach": {"name":"terminal.detach","kind":"unary","tier":"exec","roles":["owner"],"params":"TerminalDetachParams","output":"TerminalDetached","doc":" 원격 Host 의 터미널에서 이 연결의 스트림을 떼고 셸은 둔다([두고 닫기] — 18-m7-plan M7-09 ②). 떼어진 터미널은 머신당 16개까지\n — 넘으면 `endOldest` 가 아닐 때 conflict 오류(`data.wouldEnd` · `data.otherProjects`)로 아무것도 하지 않고, `endOldest` 면 가장 오래 떼어진 것부터\n 끝낸다. 로컬 Host 는 invalid params(창이 닫히면 끝난다), 프로젝트 창이 아니면 permission denied, 다른 프로젝트의 번호는 없는\n 터미널(invalid params).\n","mcp":null,"fileScope":false},
+	"terminal.home": {"name":"terminal.home","kind":"unary","tier":"read","roles":["owner"],"params":"()","output":"TerminalHome","doc":" 이 머신의 홈 폴더. 출력의 `~/…` 를 푸는 데 쓴다(터미널 · 실행 콘솔).\n","mcp":null,"fileScope":false},
 	"terminal.input": {"name":"terminal.input","kind":"unary","tier":"exec","roles":["owner"],"params":"TerminalInputParams","output":"()","doc":" 셸에 입력을 보낸다. 끝난 터미널 · 다른 세션이 연 터미널이면 invalid params 오류.\n","mcp":null,"fileScope":false},
 	"terminal.list": {"name":"terminal.list","kind":"unary","tier":"read","roles":["owner"],"params":"TerminalListParams","output":"TerminalList","doc":" 그 프로젝트의 원격 Host 터미널(붙음 · 떼어짐 · 떼어진 채 끝남). 다시 붙은 창이 읽어 체크아웃마다 다시 연다. 그 프로젝트의\n 창만(아니면 permission denied). 로컬 Host 는 늘 비었다.\n","mcp":null,"fileScope":false},
 	"terminal.resize": {"name":"terminal.resize","kind":"unary","tier":"write","roles":["owner"],"params":"TerminalResizeParams","output":"()","doc":" PTY 크기를 바꾼다(셸은 SIGWINCH 를 받는다). 끝난 터미널 · 다른 세션이 연 터미널 · 0 인 크기는\n invalid params 오류.\n","mcp":null,"fileScope":false},
@@ -13727,6 +13739,15 @@ export type TerminalCreateParams = {
 	rows: number,
 };
 
+export type TerminalCwd = {
+	/**  셸 프로세스의 지금 작업 폴더(절대 경로). OS 가 알려 주지 않거나(Windows) 셸이 끝났으면 `null`. */
+	cwd: string | null,
+};
+
+export type TerminalCwdParams = {
+	terminalId: number,
+};
+
 export type TerminalDetachParams = {
 	terminalId: number,
 	/**
@@ -13762,6 +13783,11 @@ cwd: string } |
  *  포함) `code` 가 `null`.
  */
 { kind: "exited"; code: number | null };
+
+export type TerminalHome = {
+	/**  이 머신에서 셸이 `~` 로 쓰는 폴더. 모르면 `null`. */
+	home: string | null,
+};
 
 /**  Host 수명 터미널 하나(`terminal.list` · `terminal.attach` 의 `attached`). */
 export type TerminalInfo = {

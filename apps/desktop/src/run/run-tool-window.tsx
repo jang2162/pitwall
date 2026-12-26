@@ -29,6 +29,7 @@ import { useStore } from "zustand";
 
 import { useI18n } from "../i18n/i18n-provider";
 import { useNotify, usePanelVisible } from "../notifications/notifications";
+import { useConsoleMenu } from "../terminal/console-menu";
 import { TERMINAL_FOCUS } from "../terminal/terminal-keys";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { MachineMark, useMachineName } from "../checkout/machine-mark";
@@ -457,13 +458,18 @@ function RunView({ runConsole, visible }: { runConsole: RunConsole; visible: boo
       observer.disconnect();
     };
   }, [runConsole, visible]);
+  const menu = useConsoleMenu(runConsole.view);
   return (
-    <div
-      ref={ref}
-      data-keymap-context={TERMINAL_FOCUS}
-      data-testid="run-view"
-      className="absolute inset-0 bg-(--pw-terminal-background) pt-0.5 pl-1"
-      style={{ display: visible ? undefined : "none" }}
-    />
+    <>
+      <div
+        ref={ref}
+        data-keymap-context={TERMINAL_FOCUS}
+        data-testid="run-view"
+        onContextMenu={menu.onContextMenu}
+        className="absolute inset-0 bg-(--pw-terminal-background) pt-0.5 pl-1"
+        style={{ display: visible ? undefined : "none" }}
+      />
+      {menu.element}
+    </>
   );
 }

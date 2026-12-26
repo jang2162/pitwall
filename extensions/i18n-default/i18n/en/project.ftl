@@ -577,10 +577,21 @@ terminal-copy-failed = Could not copy the terminal selection
 terminal-paste-failed = Could not paste the clipboard into the terminal
 # A path has a control character, or the shell is unknown (its quoting rules are unknown)
 terminal-drop-refused = Did not paste the dropped paths: the terminal’s shell cannot take one of them safely
-# Tooltip of an OSC 8 hyperlink in the terminal or a run console. $url: the address it opens
-terminal-link-hint = { $url } · ⌘/Ctrl+click to open
-# Same, when the text shown is not that address (the program may hide another address behind it)
-terminal-link-hint-differs = The text shown differs from the real address: { $url } · ⌘/Ctrl+click to open
+# Tooltip of a link in the terminal or a run console, one message per line.
+# The text shown is not the address (a program may hide another one). $url: the address it opens
+terminal-link-hint-differs = The text shown differs from the real address
+terminal-link-hint-real = Real address: { $url }
+# An address whose host is easy to misread (a name before “@”, look-alike letters). $host: the host it reaches
+terminal-link-hint-host = Real host: { $host }
+# $key: ⌘ or Ctrl
+terminal-link-hint-open = { $key }+click to open
+# Context menu of the terminal and the run consoles
+terminal-menu = Terminal menu
+terminal-menu-open = Open
+terminal-menu-copy-url = Copy Address
+terminal-menu-copy-path = Copy Path
+terminal-menu-copy = Copy
+terminal-menu-paste = Paste
 action-terminal-new-tab = Terminal: New Tab
 action-terminal-close-tab = Terminal: Close Tab
 action-terminal-rename-tab = Terminal: Rename Tab

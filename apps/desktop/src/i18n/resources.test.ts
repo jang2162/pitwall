@@ -119,7 +119,10 @@ describe("built-in translations", () => {
       tabStrings(t).failed(command, "e");
     callAll(mcpStrings(t));
     callAll(runStrings(t));
-    for (const differs of [true, false]) projectStrings(t).terminal.linkHint("https://a/", differs);
+    projectStrings(t).terminal.linkHint(
+      { kind: "url", url: "https://a/", differs: true, host: "b" },
+      "mac",
+    );
     for (const state of ["running", "stopping", "exited"] as const) runStrings(t).state(state);
     for (const exit of [
       { code: 0, signal: null },

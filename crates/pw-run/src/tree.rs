@@ -11,6 +11,7 @@
 //! 없다.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use libc::pid_t;
@@ -264,6 +265,30 @@ pub fn parent_of(pid: pid_t) -> Option<pid_t> {
 /// 프로세스의 작업 폴더의 (장치, inode). 읽지 못하면 `None`.
 #[cfg(target_os = "macos")]
 pub fn cwd_identity(pid: pid_t) -> Option<(u64, u64)> {
+    let info = vnode_paths(pid)?;
+    let stat = &info.pvi_cdir.vip_vi.vi_stat;
+    Some((u64::from(stat.vst_dev), stat.vst_ino))
+}
+
+/// 프로세스의 작업 폴더. 읽지 못하면 `None`.
+#[cfg(target_os = "macos")]
+pub fn cwd_of(pid: pid_t) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt as _;
+    let info = vnode_paths(pid)?;
+    // libc 는 MAXPATHLEN 바이트를 32 × 32 로 적는다.
+    let bytes: Vec<u8> = info
+        .pvi_cdir
+        .vip_path
+        .iter()
+        .flatten()
+        .map(|c| c.cast_unsigned())
+        .take_while(|c| *c != 0)
+        .collect();
+    (!bytes.is_empty()).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(&bytes)))
+}
+
+#[cfg(target_os = "macos")]
+fn vnode_paths(pid: pid_t) -> Option<libc::proc_vnodepathinfo> {
     // SAFETY: 모두 0 인 C 구조체는 올바른 값이다.
     let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
     let size = libc::c_int::try_from(size_of::<libc::proc_vnodepathinfo>()).ok()?;
@@ -277,8 +302,7 @@ pub fn cwd_identity(pid: pid_t) -> Option<(u64, u64)> {
             size,
         )
     };
-    let stat = &info.pvi_cdir.vip_vi.vi_stat;
-    (filled == size).then(|| (u64::from(stat.vst_dev), stat.vst_ino))
+    (filled == size).then_some(info)
 }
 
 /// 폴더 메타데이터의 (장치, inode) — [`cwd_identity`] 와 같은 꼴(macOS 의 `st_dev` 는 32비트다).
@@ -316,6 +340,11 @@ pub fn cwd_identity(pid: pid_t) -> Option<(u64, u64)> {
     std::fs::metadata(format!("/proc/{pid}/cwd"))
         .ok()
         .map(|meta| dir_identity(&meta))
+}
+
+#[cfg(target_os = "linux")]
+pub fn cwd_of(pid: pid_t) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
 }
 
 #[cfg(target_os = "linux")]

@@ -224,6 +224,23 @@ impl Terminals {
             .map_err(RpcError::internal)
     }
 
+    /// `terminal.cwd`([`Self::input_from`] 과 같은 판정). OS 가 모르면 `None`.
+    pub fn cwd_from(
+        &self,
+        owner: SessionId,
+        scope: &ConnectionScope,
+        id: TerminalId,
+    ) -> Result<Option<String>, RpcError> {
+        let pty = if self.hosted_mode() {
+            Arc::clone(self.hosting.find(scope, id)?.pty())
+        } else {
+            self.session(owner, id)?
+        };
+        Ok(pty
+            .cwd()
+            .and_then(|cwd| cwd.into_os_string().into_string().ok()))
+    }
+
     /// `terminal.close`. Host 수명이면 그 프로젝트 창이 아닌 범위는 `PERMISSION_DENIED`, 없는 터미널(다른 프로젝트의 것 포함)은
     /// 아무것도 하지 않는다.
     pub fn close_from(

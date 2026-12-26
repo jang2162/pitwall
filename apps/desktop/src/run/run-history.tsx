@@ -22,6 +22,7 @@ import { useNotify } from "../notifications/notifications";
 import { useActiveMachine } from "../open-with/active-worktree";
 import { useRpcQueryOn } from "../rpc/host";
 import { terminalTheme } from "../terminal/terminal-theme";
+import { useConsoleMenu } from "../terminal/console-menu";
 import { XtermView } from "../terminal/xterm-view";
 import { useTheme } from "../theme/theme-switcher";
 import { Button } from "../ui/button";
@@ -30,7 +31,7 @@ import { Split } from "../ui/split";
 import { ConfirmDialog } from "../ui/dialog";
 import { errorText } from "./run-configs";
 import { LevelHighlighter } from "./run-levels";
-import type { RunTabs } from "./run-tabs";
+import { runBases, type RunTabs } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 
 /** 한 번에 읽는 줄 수. 다시 읽을 때는 보이던 만큼(Host 의 상한 200까지) 읽는다. */
@@ -419,6 +420,7 @@ function SavedLog({
   latest.current = { entry, machine };
   const [screen, setScreen] = useState<{ view: XtermView; levels: LevelHighlighter }>();
   const [failure, setFailure] = useState<string>();
+  const menu = useConsoleMenu(screen?.view);
 
   useEffect(() => {
     const container = ref.current;
@@ -427,7 +429,7 @@ function SavedLog({
       () => tabs.linkDeps(latest.current.machine),
       {},
       {
-        cwd: () => latest.current.entry.cwd ?? undefined,
+        bases: async () => runBases(latest.current.entry),
         worktree: () => latest.current.entry.worktree ?? undefined,
       },
       { cursorBlink: false, allowProposedApi: true },
@@ -490,8 +492,10 @@ function SavedLog({
         ref={ref}
         data-testid="run-history-log"
         data-run-id={runId}
+        onContextMenu={menu.onContextMenu}
         className={`absolute inset-0 pt-0.5 pl-1 ${failure === undefined ? "" : "invisible"}`}
       />
+      {menu.element}
       {failure !== undefined && <NoLog text={failure} />}
     </div>
   );

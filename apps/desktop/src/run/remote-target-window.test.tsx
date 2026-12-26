@@ -1123,7 +1123,7 @@ it("opens a path the remote shell printed on that machine, not this machine's sa
   await shellOut(MINI, 1, `${FILE}:3\r\n`);
   const term = windowTerminals().instance(id)!;
   const links = await new Promise<{ text: string; activate(e: MouseEvent, t: string): void }[]>(
-    (r) => term.view.links.provideLinks(1, (l) => r((l ?? []) as never)),
+    (r) => term.view.links.files.provideLinks(1, (l) => r((l ?? []) as never)),
   );
   expect(links.map((l) => l.text)).toEqual([`${FILE}:3`]);
   // 링크를 고를 때 있는지 본 것도 그 머신이다.
