@@ -156,6 +156,30 @@ describe("findFiles", () => {
   });
 });
 
+// Windows 는 네트워크 경로를 여는 것만으로 그 서버에 로그인 정보를 보낸다.
+it("never asks about a network path, whatever it hides behind", () => {
+  const network = [
+    String.raw`\\evil.example\share\a.txt`,
+    "//evil.example/share/a.txt",
+    String.raw`\/evil.example/share/a.txt`,
+    String.raw`\\?\UNC\evil.example\share\a.txt`,
+    String.raw`\\.\UNC\evil.example\share\a.txt`,
+  ];
+  for (const path of network) {
+    expect(placesOf(path, [String.raw`C:\p`], String.raw`C:\Users\me`), path).toEqual([]);
+    expect(placesOf(`~/${path}`, [String.raw`C:\p`], String.raw`C:\Users\me`), path).toEqual([]);
+    // 셸이 스스로 알린 폴더(OSC 7)도 남이 찍을 수 있다.
+    expect(placesOf("a.txt", [path, String.raw`C:\p`], undefined), path).toEqual([
+      String.raw`C:\p\a.txt`,
+    ]);
+    expect(placesOf("~/a.txt", [], path), path).toEqual([]);
+  }
+  const json = findFiles(String.raw`"\\\\evil.example\\share\\a.txt"`).flatMap((m) => m.paths);
+  expect(json.flatMap((path) => placesOf(path, [String.raw`C:\p`], undefined))).not.toContain(
+    network[0],
+  );
+});
+
 it("resolves a path against each folder it may belong to", () => {
   expect(placesOf("../src/a.rs", ["/p/sub", "/p"], undefined)).toEqual([
     "/p/src/a.rs",

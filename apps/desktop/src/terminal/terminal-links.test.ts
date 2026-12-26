@@ -137,6 +137,16 @@ describe("file links", () => {
     ]);
   });
 
+  it("never ask the Host about a network path", async () => {
+    const term = await terminalWith(
+      String.raw`\\evil.example\share\a.txt //evil.example/share/b.txt \\?\UNC\evil\s\c.txt`,
+      100,
+    );
+    const t = setup(term, [], { bases: async () => [String.raw`C:\p`] });
+    await t.files();
+    expect(t.asked.filter((path) => path.includes("evil") && !path.startsWith("C:"))).toEqual([]);
+  });
+
   it("ask the Host for a bounded number of files a line", async () => {
     const term = await terminalWith(Array.from({ length: 200 }, (_, i) => `d/${i}.ts`).join(" "));
     const t = setup(term, []);

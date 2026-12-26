@@ -234,14 +234,28 @@ export function resolvePath(base: string, path: string): string {
   return `${head}${sep}${out.join(sep)}`;
 }
 
+/**
+ * 다른 컴퓨터를 가리킬 수 있는 경로(`\\서버\공유` · `//서버/공유` · `\\?\UNC\…`). Host 의 `fs.stat` 은 범위를 보기 전에 경로를 실제로 풀어
+ * 보는데(`pw_core::registry::path::normalize`), Windows 는 그때 그 서버에 접속하며 로그인 정보를 보낸다. 터미널의 글은 남이 쓴 것이라 이런
+ * 경로는 묻지 않는다.
+ */
+function isNetworkPath(path: string): boolean {
+  return /^[\\/]{2}/.test(path);
+}
+
 /** 경로 하나가 가리킬 수 있는 절대 경로들. `~` 는 홈으로 푼다(다른 사람의 홈 `~name` 은 풀지 않는다). */
 export function placesOf(
   path: string,
   bases: readonly string[],
   home: string | undefined,
 ): string[] {
-  if (path.startsWith("~"))
-    return home !== undefined && /^~[\\/]/.test(path) ? [resolvePath(home, path.slice(2))] : [];
-  if (isAbsolute(path)) return [resolvePath(bases[0] ?? path, path)];
-  return [...new Set(bases.map((base) => resolvePath(base, path)))];
+  const local = bases.filter((base) => !isNetworkPath(base));
+  if (path.startsWith("~")) {
+    const rest = path.slice(2);
+    if (home === undefined || !/^~[\\/]/.test(path)) return [];
+    return isNetworkPath(home) || isNetworkPath(rest) ? [] : [resolvePath(home, rest)];
+  }
+  if (isNetworkPath(path)) return [];
+  if (isAbsolute(path)) return [resolvePath(local[0] ?? path, path)];
+  return [...new Set(local.map((base) => resolvePath(base, path)))];
 }

@@ -38,7 +38,7 @@ Choose **Trust** for your own code. Choose **Don't Trust** to look around first.
 
 The edges of the window hold the tool windows, such as **Git**, **Database**, **Run** and **Terminal**. The left and right edges each show up to two tool windows, one above the other. The bottom tool window spans the full width of the window. To move a tool window, drag its button on a side bar to another group.
 
-In **Terminal** and **Run**, hold `⌘` and click a web address or a file path to open it. Web addresses open in your browser. Files open in the editor. Point at a link to see what it opens. Right-click it to copy the address or the path.
+In **Terminal** and **Run**, hold `⌘` and click a web address or the path of a file in the project to open it. Web addresses open in your browser. Files open in the editor. Point at a link to see what it opens. Right-click it to copy the address or the path.
 
 ## 4. Open more projects
 

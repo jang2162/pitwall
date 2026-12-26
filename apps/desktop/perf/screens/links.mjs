@@ -36,10 +36,11 @@ const FILES = [
   `${ROOT}/src/paren.ts`,
   `${ROOT}/src/diff.rs`,
   `${ROOT}/sub/only-here.ts`,
-  `/Users/demo/notes.md`,
+  `${ROOT}/notes.md`,
   `${ROOT}/docs/설계 문서.md`,
   LONG,
 ];
+/** Host 는 프로젝트 밖(읽기 범위 밖)도 이렇게 거절한다. */
 const missing = { method: "fs.stat", error: { code: -32602, message: "not found" } };
 
 /** [무엇, 찍는 글, 마우스를 올릴 글, 열려야 하는 것(없으면 링크가 아니다)] */
@@ -49,7 +50,7 @@ const CASES = [
   ["IP 주소", "│  - Network: http://192.168.0.197:6006/ │", "192", "http://192.168.0.197:6006/"],
   ["OSC 8", "\x1b]8;;https://example.com/a\x07문서\x1b]8;;\x07", "문서", "https://example.com/a"],
   ["cd 한 뒤의 상대 경로", "only-here.ts:3", "only", `${ROOT}/sub/only-here.ts`],
-  ["~ 경로", "~/notes.md", "notes", "/Users/demo/notes.md"],
+  ["~ 경로", "~/work/billing-api/notes.md", "notes", `${ROOT}/notes.md`],
   ["(줄,열)", "src/paren.ts(12,5): error", "paren", `${ROOT}/src/paren.ts`],
   ["공백 · 한글", "docs/설계 문서.md:3", "문서", `${ROOT}/docs/설계 문서.md`],
   ["접힌 줄", `${LONG}:7`, "wraps", LONG],
