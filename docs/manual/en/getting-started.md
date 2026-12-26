@@ -80,4 +80,5 @@ The second command opens the file at line 42. If the project already has a tab, 
 - [Connect an agent](how-to/connect-an-agent.md)
 - [Edit in several places at once](how-to/edit-in-several-places.md)
 - [Work on a remote machine](how-to/work-on-a-remote-machine.md)
+- [Run queries and commands as a flow](how-to/run-a-flow.md)
 - [Configuration](configuration.md)

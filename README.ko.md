@@ -106,6 +106,7 @@ open /Applications/Pitwall.app
 - [에이전트 연결하기](docs/manual/ko/how-to/connect-an-agent.md)
 - [여러 곳을 한 번에 고치기](docs/manual/ko/how-to/edit-in-several-places.md)
 - [원격 머신에서 작업하기](docs/manual/ko/how-to/work-on-a-remote-machine.md)
+- [쿼리와 명령을 흐름으로 실행하기](docs/manual/ko/how-to/run-a-flow.md)
 - [설정](docs/manual/ko/configuration.md)
 - [명령 참조](docs/manual/ko/reference.md)
 - [문제 해결](docs/manual/ko/troubleshooting.md)
